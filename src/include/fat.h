@@ -21,16 +21,6 @@
 #define FAT_O_TRUNC  0x08
 #define FAT_O_APPEND 0x10
 
-/* Error codes (negative) in addition to blockdev.h */
-#define E_NOENT   (-2)
-#define E_NOTDIR  (-20)
-#define E_ISDIR   (-21)
-#define E_INVAL   (-22)
-#define E_NOSPC   (-28)
-#define E_EXIST   (-17)
-#define E_NOTEMPTY (-39)
-#define E_NOMEM   (-12)
-#define E_BADFS   (-74)
 
 struct fat_dirent {
     char name[FAT_MAX_NAME];     /* long name if present, else 8.3 */

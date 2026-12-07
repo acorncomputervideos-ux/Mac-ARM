@@ -53,7 +53,7 @@ SRCS_C := $(wildcard src/kernel/*.c src/drivers/*.c src/gfx/*.c src/ui/*.c)
 OBJS   := $(SRCS_S:%.S=$(BUILD)/%.o) $(SRCS_C:%.c=$(BUILD)/%.o)
 DEPS   := $(OBJS:.o=.d)
 
-.PHONY: all clean run run-headless install disasm test sdimage send
+.PHONY: all clean run run-headless install disasm test sdimage send test-usb
 
 all: $(BUILD)/kernel8.img
 
@@ -71,6 +71,17 @@ $(BUILD)/kernel8.elf: $(OBJS) src/arch/aarch64/link.ld
 $(BUILD)/kernel8.img: $(BUILD)/kernel8.elf
 	$(OBJCOPY) -O binary $< $@
 	@echo "Built $@ ($$(wc -c < $@) bytes)"
+
+# USB stack test: the real xHCI/USB/HID code on QEMU's "virt" machine with
+# an emulated xHCI controller, hub, keyboard and mouse (needs qemu).
+USBT_SRCS := tests/usb-virt/start.S tests/usb-virt/hal.c tests/usb-virt/main.c \
+             src/drivers/xhci.c src/kernel/usb.c src/kernel/hid.c src/kernel/kprintf.c
+$(BUILD)/usb-virt/usbtest.elf: $(USBT_SRCS) tests/usb-virt/link.ld $(wildcard src/include/*.h) src/drivers/xhci.h
+	@mkdir -p $(@D)
+	$(CC) $(CFLAGS) -nostdlib -fuse-ld=lld -Wl,-T,tests/usb-virt/link.ld $(USBT_SRCS) -o $@
+
+test-usb: $(BUILD)/usb-virt/usbtest.elf
+	python3 tests/usb-virt/run.py $<
 
 # Send the kernel to a Pi over serial (tools/sendkernel.py), then stay on
 # as a console.  make send PORT=/dev/cu.usbserial-XXXX [BAUD=921600]

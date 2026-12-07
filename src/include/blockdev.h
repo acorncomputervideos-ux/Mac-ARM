@@ -1,6 +1,7 @@
 #pragma once
 #include "types.h"
 #include "mutex.h"
+#include "errors.h"
 
 #define BLOCK_SIZE 512
 #define MAX_BLOCKDEVS 8
@@ -17,12 +18,6 @@ struct blockdev {
     mutex_t lock;
 };
 
-/* Errors: negative return values. */
-#define E_IO      (-5)
-#define E_RANGE   (-34)
-#define E_TIMEOUT (-110)
-#define E_NOMEDIUM (-123)
-#define E_RDONLY  (-30)
 
 int  blockdev_register(struct blockdev *d);
 struct blockdev *blockdev_get(int i);

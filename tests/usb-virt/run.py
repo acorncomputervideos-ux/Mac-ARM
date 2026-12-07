@@ -1,0 +1,147 @@
+#!/usr/bin/env python3
+"""Run the USB stack test harness in QEMU and check its events.
+
+    run.py build/usb-virt/usbtest.elf
+
+QEMU "virt" gets an xHCI controller with a hub, a keyboard behind the hub
+and a mouse. Keys, mouse motion, clicks and hot-plugging are injected
+through the QEMU monitor; the harness prints each kernel event as
+"EV <what> <message>", which this script checks.
+"""
+import os, socket, subprocess, sys, tempfile, time
+
+EV_MOUSE_DOWN, EV_MOUSE_UP, EV_KEY_DOWN, EV_MOUSE_MOVED = 1, 2, 3, 16
+
+def main():
+    elf = sys.argv[1]
+    tmp = tempfile.mkdtemp()
+    mon_path = os.path.join(tmp, "mon.sock")
+    srv = socket.socket()
+    srv.bind(("127.0.0.1", 0))
+    port = srv.getsockname()[1]
+    srv.close()
+    q = subprocess.Popen([
+        "qemu-system-aarch64", "-M", "virt,highmem=off", "-cpu", "cortex-a72", "-m", "256",
+        "-display", "none", "-kernel", elf,
+        "-serial", "tcp:127.0.0.1:%d,server=on,wait=on" % port,
+        "-monitor", "unix:%s,server=on,wait=off" % mon_path,
+        "-device", "qemu-xhci,id=xhci",
+        "-device", "usb-hub,bus=xhci.0,port=1,id=hub",
+        "-device", "usb-kbd,bus=xhci.0,port=1.1,id=kbd",
+        "-device", "usb-mouse,bus=xhci.0,port=2,id=mouse"],
+        stderr=subprocess.DEVNULL)
+    for _ in range(50):
+        try:
+            ser = socket.create_connection(("127.0.0.1", port))
+            break
+        except OSError:
+            time.sleep(0.1)
+    ser.settimeout(0.05)
+    log = ""
+
+    def pump(t):
+        nonlocal log
+        end = time.time() + t
+        while time.time() < end:
+            try:
+                log += ser.recv(4096).decode(errors="replace")
+            except socket.timeout:
+                pass
+
+    def wait(token, t=20):
+        end = time.time() + t
+        while token not in log and time.time() < end:
+            pump(0.1)
+        return token in log
+
+    mon = None
+    def hmp(cmd, settle=0.4):
+        nonlocal mon
+        if mon is None:
+            mon = socket.socket(socket.AF_UNIX)
+            mon.connect(mon_path)
+            mon.settimeout(0.2)
+        mon.send((cmd + "\n").encode())
+        pump(settle)
+
+    fails = []
+    def check(cond, what):
+        print("  %s  %s" % ("ok  " if cond else "FAIL", what))
+        if not cond:
+            fails.append(what)
+
+    def events(since):
+        out = []
+        for line in log[since:].splitlines():
+            p = line.split()
+            if len(p) == 3 and p[0] == "EV":
+                out.append((int(p[1]), int(p[2], 16)))
+        return out
+
+    def chars(evs):
+        return "".join(chr(m & 0xff) for w, m in evs if w == EV_KEY_DOWN)
+
+    try:
+        ok = wait("USB-READY")
+        print(log.strip())
+        print("--- checks ---")
+        check(ok, "enumeration finished")
+        check("keyboard ready" in log, "keyboard behind the hub")
+        check("mouse ready" in log, "mouse on a root port")
+
+        mark = len(log)
+        for k in ["h", "i", "shift-1", "up", "ctrl-c"]:
+            hmp("sendkey " + k)
+        hmp("sendkey caps_lock"); hmp("sendkey b"); hmp("sendkey caps_lock"); hmp("sendkey b")
+        typed = chars(events(mark))
+        check(typed == "hi!\x1e\x03Bb", "typing: got %r" % typed)
+
+        mark = len(log)
+        hmp("sendkey x 900", 1.4)
+        n = chars(events(mark)).count("x")
+        check(n >= 6, "key repeat while held: %d x" % n)
+
+        mark = len(log)
+        hmp("mouse_move 20 -10")
+        hmp("mouse_move 5 3")
+        hmp("mouse_button 1")
+        hmp("mouse_button 0")
+        ev = events(mark)
+        dx = sum(((m & 0xffff) ^ 0x8000) - 0x8000 for w, m in ev if w == EV_MOUSE_MOVED)
+        dy = sum(((m >> 16) ^ 0x8000) - 0x8000 for w, m in ev if w == EV_MOUSE_MOVED)
+        check((dx, dy) == (25, -7), "mouse motion sums to (25, -7): got (%d, %d)" % (dx, dy))
+        clicks = [(w, m) for w, m in ev if w in (EV_MOUSE_DOWN, EV_MOUSE_UP)]
+        check(clicks == [(EV_MOUSE_DOWN, 1), (EV_MOUSE_UP, 1)], "button down then up: %r" % clicks)
+
+        mark = len(log)
+        hmp("device_del mouse", 1.0)
+        check("disconnected" in log[mark:], "mouse unplugged")
+        mark = len(log)
+        hmp("device_add usb-mouse,bus=xhci.0,port=2,id=mouse2", 1.0)
+        wait("mouse ready", 3)
+        check("mouse ready" in log[mark:], "mouse plugged back in")
+        mark = len(log)
+        hmp("mouse_move 7 7")
+        check(any(w == EV_MOUSE_MOVED for w, m in events(mark)), "new mouse moves the pointer")
+
+        mark = len(log)
+        hmp("device_del kbd", 1.0)
+        check("1-5.1" in log[mark:] and "disconnected" in log[mark:], "keyboard unplugged from the hub")
+        mark = len(log)
+        hmp("device_add usb-kbd,bus=xhci.0,port=1.1,id=kbd2", 1.0)
+        wait("keyboard ready", 3)
+        check("keyboard ready" in log[mark:], "keyboard plugged back into the hub")
+        mark = len(log)
+        hmp("sendkey z")
+        check(chars(events(mark)) == "z", "new keyboard types")
+        print("--- tail ---")
+        print("\n".join(l for l in log.splitlines()[-12:]))
+    finally:
+        q.kill()
+    if fails:
+        print("usb: %d check(s) FAILED" % len(fails))
+        sys.exit(1)
+    print("usb: all checks passed")
+
+if __name__ == "__main__":
+    main()

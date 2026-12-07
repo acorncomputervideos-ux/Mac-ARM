@@ -109,7 +109,7 @@ mmu_enable:
     .global tlb_invalidate_all
 tlb_invalidate_all:
     dsb     ishst
-    tlbi    vmalle1
+    tlbi    vmalle1is                   /* all cores share these tables */
     dsb     ish
     isb
     ret

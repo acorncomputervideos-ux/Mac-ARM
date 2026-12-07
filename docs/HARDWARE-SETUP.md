@@ -38,8 +38,10 @@ firmware's rainbow screen.
 
 ## 5. Serial console (strongly recommended)
 
-USB keyboard support is milestone 5. Until then, the pointer is driven over
-serial and all diagnostics are printed there.
+From milestone 5 the built-in keyboard and a USB mouse should work on a
+Pi 400 / Pi 4, but that code has not yet been tested on real hardware (see
+[USB.md](USB.md)). Keep a serial console attached: all diagnostics are
+printed there, and it drives the pointer if USB does not come up.
 
 Use a **3.3 V** USB-to-TTL adapter (never 5 V):
 

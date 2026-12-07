@@ -5,10 +5,12 @@
  *   per-core data -> SoC detection -> UART -> mailbox -> memory map (DTB) ->
  *   MMU + caches -> page allocator -> heap -> self-test ->
  *   interrupt controller + timer tick -> framebuffer -> back buffer ->
- *   UART interrupts -> cores 1-3 -> desktop thread -> scheduler.
+ *   DMA pool -> UART interrupts -> cores 1-3 -> desktop, storage and USB
+ *   threads -> scheduler.
  */
 #include "loader.h"
 #include "board.h"
+#include "dma.h"
 #include "fb.h"
 #include "heap.h"
 #include "irq.h"
@@ -24,6 +26,7 @@
 #include "storage.h"
 #include "timer.h"
 #include "uart.h"
+#include "usbhost.h"
 #include "gfx/gfx.h"
 #include "ui/desktop.h"
 
@@ -43,7 +46,7 @@ void kernel_main(uint64_t dtb, uint64_t boot_el)
     uart_init();
     loader_run(dtb);         /* returns unless a new kernel arrives on serial */
 
-    kprintf("\n\nNinefold 0.5 (milestone 4) - bare-metal AArch64\n");
+    kprintf("\n\nNinefold 0.6 (milestone 5) - bare-metal AArch64\n");
     kprintf("kernel %p..%p, DTB pointer 0x%lx, entered at EL%u\n",
             __kernel_start, __kernel_end, dtb, (unsigned)boot_el);
 
@@ -80,11 +83,13 @@ void kernel_main(uint64_t dtb, uint64_t boot_el)
     if (!gfx_init_screen())
         kprintf("gfx: no memory for back buffer, drawing directly\n");
 
+    dma_init();
     uart_irq_init();
     kprintf("smp: %d cores online\n", smp_start());
 
     if (!thread_create("desktop", desktop_thread, (void *)(uintptr_t)boot_el, 0))
         panic("cannot create desktop thread");
     storage_start();
+    usb_start();
     scheduler();
 }

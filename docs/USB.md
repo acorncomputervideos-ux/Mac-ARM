@@ -1,0 +1,104 @@
+# USB (milestone 5)
+
+Ninefold drives the Pi 4 / Pi 400 USB ports itself: PCIe link, the VIA
+VL805 xHCI controller, USB enumeration, hubs, and HID boot-protocol
+keyboards and mice. The Pi 400's built-in keyboard is a USB keyboard behind
+the VL805's internal USB 2.0 hub, so this is what makes it work.
+
+> **Honest status.** The xHCI driver, USB core, hub driver and HID drivers
+> pass an automated test in QEMU (`make test-usb`, below). The BCM2711 PCIe
+> bring-up and the VL805-specific steps **have not yet run on a real Pi**,
+> because QEMU emulates neither. Expect the first hardware run to need fixes;
+> the serial console (see [HARDWARE-SETUP.md](HARDWARE-SETUP.md)) will show
+> where it stops.
+
+## What happens at boot
+
+The kernel starts a `usb` thread on core 0:
+
+1. **Pi 3 / QEMU raspi3b:** the board has a DWC2 controller, which has no
+   driver. The thread logs that and exits; use the serial console.
+2. **PCIe** (`src/drivers/pcie.c`): reset the bridge, power the SerDes, set up
+   the inbound window (PCI 0–4 GB → ARM 0–4 GB, so DMA addresses are physical
+   addresses), release PERST#, wait for the link, map ARM `0x6_0000_0000`
+   → PCI `0xf800_0000` (64 MB), configure the root bridge for bus 1.
+3. **VL805:** give BAR0 the window address, enable memory and bus mastering,
+   then ask the firmware to reload the VL805's microcode (mailbox tag
+   `0x00030058`, argument `0x100000` = PCI device 01:00.0).
+4. **xHCI** (`src/drivers/xhci.c`): BIOS hand-off, reset, device context
+   array, scratchpad, command ring, event ring, run.
+5. **USB core** (`src/kernel/usb.c`): poll the root ports and hubs every
+   250 ms; enumerate new devices (address, descriptors, configuration) and
+   bind class drivers; tear down unplugged devices, recursively for hubs.
+6. **HID** (`src/kernel/hid.c`): boot protocol, one interrupt transfer in
+   flight per device, events into the kernel event queue.
+
+Everything is polled (every 10 ms); no USB interrupts yet.
+
+Lines to look for on the serial console of a Pi 4 / Pi 400 (the values
+in angle brackets depend on the board):
+
+```
+pcie: link up, gen <g> x1
+pcie: 01:00.0 1106:3483 class 0c0330 (VIA VL805)
+xhci: version <v>, <n> ports, <n> slots, <n>-byte contexts, <n> scratchpad pages
+usb: <port>: <vendor>:<product> "<name>" <speed>, USB <ver>, <n> interface(s)
+usb: <port>: hub with <n> ports
+hid: <port>: keyboard ready (endpoint 0x81, every <n> ms)
+```
+
+If it stops after a `pcie:` line, the PCIe bring-up is at fault; after
+`xhci:`, the controller or the VL805 firmware reset; at a `usb:` timeout
+for a device behind the hub, the transaction-translator path.
+
+## Input
+
+| Device | Becomes |
+|---|---|
+| Keyboard key | `EV_KEY_DOWN`: character (Mac-style codes, e.g. arrows 0x1C–0x1F) \| HID usage << 8 \| modifiers << 16 |
+| Held key | repeats after 500 ms, every 40 ms |
+| Caps Lock | toggled in software, LED set with SET_REPORT |
+| Mouse motion | `EV_MOUSE_MOVED`, dx/dy summed per poll (signed 16 bits each) |
+| Mouse buttons | `EV_MOUSE_DOWN` / `EV_MOUSE_UP`, message = button 1–3 |
+
+Keyboard layout: US only for now. In the desktop, the mouse moves the
+pointer (with acceleration) and the left button clicks; arrow keys still
+move the pointer.
+
+## Testing without a Pi
+
+```sh
+make test-usb
+```
+
+builds `tests/usb-virt/`, a small bare-metal program that runs the **same**
+`xhci.c`, `usb.c` and `hid.c` on QEMU's `virt` machine with QEMU's own xHCI
+controller, a hub, a keyboard behind the hub and a mouse. `run.py` types
+keys, moves and clicks the mouse and unplugs and replugs both devices
+through the QEMU monitor, then checks the events (13 checks).
+
+What this does **not** cover:
+
+- BCM2711 PCIe and the VL805 (QEMU has neither);
+- low/full-speed devices behind a **high-speed** hub (QEMU's hub is
+  full-speed), i.e. the transaction-translator fields — which is exactly how
+  the Pi 400 keyboard is connected;
+- VL805 quirks (Linux applies a few; none are implemented yet).
+
+## Sources of facts
+
+- xHCI: Intel *eXtensible Host Controller Interface for USB, rev. 1.2*.
+- USB 2.0 specification, chapters 9 (devices) and 11 (hubs); HID 1.11.
+- BCM2711 PCIe: Broadcom publishes no manual. Register offsets and the
+  order of the bring-up steps were taken from **reading** the GPL Linux driver
+  `drivers/pci/controller/pcie-brcmstb.c` and the GPL Circle library
+  (`lib/bcmpciehostbridge.cpp`). No code was copied; `pcie.c` is written
+  from those facts.
+- VL805 firmware reset tag: Raspberry Pi firmware mailbox interface (also
+  used by Linux's `rpi_firmware_init_vl805`).
+
+## Not yet
+
+USB interrupts (MSI), mass storage, USB 3 hubs on real hardware, non-US
+keyboard layouts, full HID report descriptor parsing (only the boot
+protocol), audio and network adapters.

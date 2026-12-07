@@ -3,11 +3,12 @@
  *
  * A Platinum-style desktop drawn natively in ARM code: menu bar with
  * pull-down menus, a window with title-bar stripes and widgets, volume
- * icons and a pointer. Input comes from the serial console until the
- * USB (xHCI) driver lands:
+ * icons and a pointer. Input comes from a USB mouse and keyboard (Pi 4 /
+ * Pi 400) or the serial console.
  *
  * It runs as a kernel thread pinned to core 0 and sleeps on the kernel
- * event queue; keys arrive as EV_KEY_DOWN events from the UART interrupt.
+ * event queue: EV_KEY_DOWN from the UART interrupt or the USB keyboard,
+ * EV_MOUSE_MOVED / EV_MOUSE_DOWN from the USB mouse. Keys:
  *
  *   arrow keys / w a s d  move pointer 8 px     W A S D  move 32 px
  *   space or Enter        click                  ?        help on serial
@@ -317,7 +318,7 @@ static void draw_about(rect_t r)
 
     int y = r.y + TITLE_H + 14;
     gfx_pixmap(r.x + 20, y, &logo_pm);
-    gfx_text(r.x + 44, y, "Ninefold 0.5 - Milestone 4", C_BLACK);
+    gfx_text(r.x + 44, y, "Ninefold 0.6 - Milestone 5", C_BLACK);
     gfx_text(r.x + 44, y + 15, "bare-metal AArch64, no Linux underneath", C_SHADOW);
     y += 40;
     gfx_hline(r.x + 16, y - 8, r.w - 32, C_PLAT_DK);
@@ -356,8 +357,7 @@ static void draw_about(rect_t r)
 static void draw_help(rect_t r)
 {
     static const char *const lines[] = {
-        "Input currently comes from the serial console",
-        "(USB keyboard/mouse arrive with the xHCI driver).",
+        "Use a USB mouse (Pi 4 / Pi 400), or the keyboard:",
         "",
         "  arrow keys, w a s d   move the pointer",
         "  W A S D               move faster",
@@ -813,11 +813,31 @@ void desktop_init(uint64_t boot_el)
     kprintf("desktop: drawn in %lu us, presented in %lu us\n", t1 - t0, timer_us() - t1);
 }
 
-static void handle_key(int c)
+/* Mouse motion with simple acceleration: slow movements stay precise,
+ * fast ones cover the 1024-pixel screen without lifting the mouse. */
+static void handle_mouse_moved(uint32_t m)
+{
+    int dx = (int16_t)(m & 0xffff), dy = (int16_t)(m >> 16);
+    int speed = ABS(dx) + ABS(dy);
+    int k = speed > 24 ? 3 : speed > 8 ? 2 : 1;
+    move_cursor(dx * k, dy * k);
+}
+
+static void handle_key(uint32_t msg)
 {
     static int esc;
+    int c = (int)(msg & 0xff);
+    bool usb = (msg >> 8) & 0xff;           /* USB keys carry their HID usage */
+    switch (c) {                            /* USB arrow keys (Mac key codes) */
+    case KEY_UP:    move_cursor(0, -8); return;
+    case KEY_DOWN:  move_cursor(0, 8);  return;
+    case KEY_LEFT:  move_cursor(-8, 0); return;
+    case KEY_RIGHT: move_cursor(8, 0);  return;
+    }
     {
         {
+            if (usb && c == 27)                 /* a real Esc key, not a VT100 sequence */
+                return;
             if (esc == 1) { esc = (c == '[') ? 2 : 0; return; }
             if (esc == 2) {
                 esc = 0;
@@ -853,7 +873,7 @@ static void handle_key(int c)
 void desktop_thread(void *arg)
 {
     desktop_init((uint64_t)(uintptr_t)arg);
-    kprintf("Desktop ready (thread on core %d). Keys: arrows/wasd move, space/Enter click, ? help.\n",
+    kprintf("Desktop ready (thread on core %d). Mouse, or keys: arrows/wasd move, space/Enter click, ? help.\n",
             this_cpu()->id);
     uint64_t last_s = 0;
     for (;;) {
@@ -865,7 +885,11 @@ void desktop_thread(void *arg)
         struct event e;
         while (event_wait(&e, deadline)) {
             if (e.what == EV_KEY_DOWN)
-                handle_key((int)e.message);
+                handle_key(e.message);
+            else if (e.what == EV_MOUSE_MOVED)
+                handle_mouse_moved(e.message);
+            else if (e.what == EV_MOUSE_DOWN && e.message == 1)
+                click(cur_x, cur_y);
             else if (e.what == EV_APP)
                 demo_finished(e.message);
             else if (e.what == EV_DISK) {

@@ -1,0 +1,8 @@
+#pragma once
+#include "types.h"
+int  kprintf(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
+int  ksnprintf(char *buf, size_t n, const char *fmt, ...) __attribute__((format(printf, 3, 4)));
+int  kvsnprintf(char *buf, size_t n, const char *fmt, va_list ap);
+void *memset(void *d, int c, size_t n);
+void *memcpy(void *d, const void *s, size_t n);
+size_t strlen(const char *s);

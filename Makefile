@@ -1,0 +1,93 @@
+# Ninefold - bare-metal Mac OS 9-style environment for Raspberry Pi 400
+#
+#   make            build build/kernel8.img
+#   make run        boot it in QEMU (raspi4b if available, else raspi3b)
+#   make install SDCARD=/Volumes/NINEBOOT   copy boot files to a FAT32 SD card
+#
+# Toolchain: LLVM (clang + ld.lld + llvm-objcopy).
+#   macOS:  brew install llvm lld qemu
+#   Linux:  apt install clang lld llvm qemu-system-arm
+
+UNAME := $(shell uname -s)
+ifeq ($(UNAME),Darwin)
+  # Apple's Xcode clang has no ld.lld / llvm-objcopy; use Homebrew's.
+  LLVM_PREFIX ?= $(shell brew --prefix llvm 2>/dev/null)
+  LLD_PREFIX  ?= $(shell brew --prefix lld 2>/dev/null)
+  ifneq ($(LLVM_PREFIX),)
+    LLVM_BIN := $(LLVM_PREFIX)/bin/
+  endif
+  ifneq ($(LLD_PREFIX),)
+    LLD_BIN := $(LLD_PREFIX)/bin/
+  endif
+endif
+
+CC      := $(LLVM_BIN)clang
+LD      := $(or $(LLD_BIN),$(LLVM_BIN))ld.lld
+OBJCOPY := $(LLVM_BIN)llvm-objcopy
+OBJDUMP := $(LLVM_BIN)llvm-objdump
+
+BUILD   := build
+TARGET  := --target=aarch64-none-elf
+
+# Framebuffer size requested from the firmware.
+FB_WIDTH  ?= 1024
+FB_HEIGHT ?= 768
+
+# -mstrict-align / -mgeneral-regs-only: with the MMU off every data access
+# is Device memory, so unaligned or SIMD accesses would fault.
+CFLAGS  := $(TARGET) -mcpu=cortex-a72 -std=c11 -O2 -g \
+           -ffreestanding -fno-builtin -nostdlib -fno-stack-protector \
+           -fno-pic -mstrict-align -mgeneral-regs-only \
+           -Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers \
+           -Isrc/include -Isrc \
+           -DFB_WIDTH=$(FB_WIDTH) -DFB_HEIGHT=$(FB_HEIGHT)
+ASFLAGS := $(TARGET) -mcpu=cortex-a72 -Isrc/include
+LDFLAGS := -nostdlib -T src/arch/aarch64/link.ld --gc-sections
+
+SRCS_S := $(wildcard src/arch/aarch64/*.S)
+SRCS_C := $(wildcard src/kernel/*.c src/drivers/*.c src/gfx/*.c src/ui/*.c)
+OBJS   := $(SRCS_S:%.S=$(BUILD)/%.o) $(SRCS_C:%.c=$(BUILD)/%.o)
+DEPS   := $(OBJS:.o=.d)
+
+.PHONY: all clean run run-headless install disasm
+
+all: $(BUILD)/kernel8.img
+
+$(BUILD)/%.o: %.S
+	@mkdir -p $(dir $@)
+	$(CC) $(ASFLAGS) -MMD -c $< -o $@
+
+$(BUILD)/%.o: %.c
+	@mkdir -p $(dir $@)
+	$(CC) $(CFLAGS) -MMD -ffunction-sections -fdata-sections -c $< -o $@
+
+$(BUILD)/kernel8.elf: $(OBJS) src/arch/aarch64/link.ld
+	$(LD) $(LDFLAGS) $(OBJS) -o $@
+
+$(BUILD)/kernel8.img: $(BUILD)/kernel8.elf
+	$(OBJCOPY) -O binary $< $@
+	@echo "Built $@ ($$(wc -c < $@) bytes)"
+
+disasm: $(BUILD)/kernel8.elf
+	$(OBJDUMP) -d $< | less
+
+run: $(BUILD)/kernel8.img
+	scripts/qemu.sh $<
+
+run-headless: $(BUILD)/kernel8.img
+	scripts/qemu.sh $< -display none
+
+install: $(BUILD)/kernel8.img
+	@test -n "$(SDCARD)" || { echo "usage: make install SDCARD=/Volumes/NAME"; exit 1; }
+	@test -d "$(SDCARD)" || { echo "$(SDCARD) is not a mounted volume"; exit 1; }
+	@test -f firmware/start4.elf || { echo "Run scripts/fetch-firmware.sh first"; exit 1; }
+	cp firmware/start4.elf firmware/fixup4.dat firmware/bcm2711-rpi-400.dtb "$(SDCARD)/"
+	cp boot/config.txt "$(SDCARD)/config.txt"
+	cp $(BUILD)/kernel8.img "$(SDCARD)/kernel8.img"
+	sync
+	@echo "SD card ready. Eject it before removing: diskutil eject \"$(SDCARD)\""
+
+clean:
+	rm -rf $(BUILD)
+
+-include $(DEPS)

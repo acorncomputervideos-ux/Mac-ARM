@@ -1,0 +1,24 @@
+# Roadmap
+
+Each milestone ends with something that boots on a real Pi 400.
+
+| # | Milestone | Deliverable | Status |
+|---|---|---|---|
+| 0 | **Boot & display** | EL2→EL1, PL011 UART, mailbox, 1024×768×32 framebuffer, Platinum-style shell with menus/window/pointer (serial input), fatal exception screen | **done** |
+| 1 | **Memory** | MMU + D-cache, page tables, physical page allocator (all 4 GB via DTB), kernel heap, cache-coherent mailbox buffers, double-buffered framebuffer | next |
+| 2 | **Interrupts & SMP** | GIC-400, timer IRQ, UART IRQ, secondary cores via spin table, kernel threads, spinlocks | |
+| 3 | **Storage** | EMMC2 SD driver (polled, then DMA), block cache | |
+| 4 | **FAT32** | Read/write FAT32 boot partition; load fonts, pictures and settings from SD; serial kernel loader | |
+| 5 | **USB input** | PCIe root complex, VL805 xHCI (incl. firmware-reset mailbox call), USB enumeration, HID boot-protocol keyboard + mouse → real Pi 400 keyboard | |
+| 6 | **Toolbox core** | Memory Mgr (zones, handles), Resource Mgr, QuickDraw (GrafPort, regions, text), Event/Window/Menu/Control/Dialog Mgr; the current shell rebuilt on top | |
+| 7 | **Finder 0.1** | Real Finder windows over FAT32; resource forks via AppleDouble/MacBinary; HFS/HFS+ read-only (disk images and partitions) | |
+| 8 | **68k apps** | 68k engine + A-trap dispatch; run small 68k apps built with Retro68 | |
+| 9 | **PPC apps** | PEF/CFM loader, PPC interpreter, InterfaceLib thunks; run Retro68 PPC test apps | |
+| 10 | **Speed** | PowerPC→AArch64 JIT | |
+| 11 | **Sound & network** | HDMI audio + Sound Mgr; GENET + lwIP + Open Transport subset | |
+| 12 | **Polish** | Control panels, Appearance themes, wider app compatibility | |
+| opt | **Classic box** | Bare-metal PowerPC Mac emulator for a user-supplied Mac OS 9 | |
+
+Rough effort for one experienced developer part-time: milestones 1–5 in a few
+months; 6–9 in about a year; broad third-party app compatibility is a
+multi-year, multi-contributor effort.

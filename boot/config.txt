@@ -1,0 +1,25 @@
+# Ninefold boot configuration for Raspberry Pi 400 (BCM2711)
+# Read by the VideoCore firmware (start4.elf) before the ARM cores start.
+
+[all]
+arm_64bit=1
+kernel=kernel8.img
+kernel_address=0x80000
+
+# Serial console on GPIO14 (TX, pin 8) / GPIO15 (RX, pin 10), 115200 8N1.
+# The kernel re-routes these pins to the PL011 UART itself.
+enable_uart=1
+uart_2ndstage=0
+
+# Plain firmware framebuffer (no KMS overlay) - the kernel asks the firmware
+# for a 1024x768x32 surface through the mailbox. If your monitor has a
+# different native mode, the firmware scales the image to fit.
+disable_overscan=1
+hdmi_force_hotplug=1
+
+# Uncomment to make the HDMI *signal* exactly 1024x768@60 (DMT mode 16):
+#hdmi_group=2
+#hdmi_mode=16
+
+# Keep the firmware from loading Linux-oriented overlays.
+disable_splash=1

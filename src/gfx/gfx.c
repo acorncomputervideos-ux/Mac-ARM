@@ -1,0 +1,176 @@
+/* Software 2D rendering on the firmware framebuffer. Deliberately simple:
+ * this is the seed of the future QuickDraw-compatible renderer. */
+#include "gfx/gfx.h"
+#include "gfx/font7x13b.h"
+#include "fb.h"
+
+struct surface screen;
+
+void gfx_init_screen(void)
+{
+    screen.px = fb.pixels;
+    screen.w = (int)fb.width;
+    screen.h = (int)fb.height;
+    screen.stride = (int)(fb.pitch / 4);
+    screen.swap_rb = fb.rgb;
+}
+
+static inline uint32_t native(color_t c)
+{
+    if (screen.swap_rb)
+        return ((c & 0xff) << 16) | (c & 0xff00) | ((c >> 16) & 0xff);
+    return c & 0xffffff;
+}
+
+static inline color_t from_native(uint32_t v)
+{
+    if (screen.swap_rb)
+        return ((v & 0xff) << 16) | (v & 0xff00) | ((v >> 16) & 0xff);
+    return v & 0xffffff;
+}
+
+static bool clip(rect_t *r)
+{
+    if (r->x < 0) { r->w += r->x; r->x = 0; }
+    if (r->y < 0) { r->h += r->y; r->y = 0; }
+    if (r->x + r->w > screen.w) r->w = screen.w - r->x;
+    if (r->y + r->h > screen.h) r->h = screen.h - r->y;
+    return r->w > 0 && r->h > 0;
+}
+
+void gfx_pixel(int x, int y, color_t c)
+{
+    if ((unsigned)x < (unsigned)screen.w && (unsigned)y < (unsigned)screen.h)
+        screen.px[y * screen.stride + x] = native(c);
+}
+
+color_t gfx_get_pixel(int x, int y)
+{
+    if ((unsigned)x < (unsigned)screen.w && (unsigned)y < (unsigned)screen.h)
+        return from_native(screen.px[y * screen.stride + x]);
+    return 0;
+}
+
+void gfx_fill(rect_t r, color_t c)
+{
+    if (!clip(&r))
+        return;
+    uint32_t v = native(c);
+    for (int y = r.y; y < r.y + r.h; y++) {
+        uint32_t *p = &screen.px[y * screen.stride + r.x];
+        for (int x = 0; x < r.w; x++)
+            p[x] = v;
+    }
+}
+
+void gfx_hline(int x, int y, int w, color_t c) { gfx_fill(R(x, y, w, 1), c); }
+void gfx_vline(int x, int y, int h, color_t c) { gfx_fill(R(x, y, 1, h), c); }
+
+void gfx_frame(rect_t r, color_t c)
+{
+    gfx_hline(r.x, r.y, r.w, c);
+    gfx_hline(r.x, r.y + r.h - 1, r.w, c);
+    gfx_vline(r.x, r.y, r.h, c);
+    gfx_vline(r.x + r.w - 1, r.y, r.h, c);
+}
+
+void gfx_bevel(rect_t r, color_t light, color_t dark)
+{
+    gfx_hline(r.x, r.y, r.w - 1, light);
+    gfx_vline(r.x, r.y, r.h - 1, light);
+    gfx_hline(r.x + 1, r.y + r.h - 1, r.w - 1, dark);
+    gfx_vline(r.x + r.w - 1, r.y + 1, r.h - 1, dark);
+}
+
+void gfx_pattern(rect_t r, const uint8_t pat[8], color_t fg, color_t bg)
+{
+    if (!clip(&r))
+        return;
+    uint32_t f = native(fg), b = native(bg);
+    for (int y = r.y; y < r.y + r.h; y++) {
+        uint8_t row = pat[y & 7];
+        uint32_t *p = &screen.px[y * screen.stride];
+        for (int x = r.x; x < r.x + r.w; x++)
+            p[x] = (row & (0x80 >> (x & 7))) ? f : b;
+    }
+}
+
+int gfx_font_height(void) { return FONT_H; }
+
+int gfx_text_width(const char *s)
+{
+    int n = 0;
+    while (*s++)
+        n++;
+    return n * FONT_W;
+}
+
+int gfx_text(int x, int y, const char *s, color_t c)
+{
+    int x0 = x;
+    for (; *s; s++, x += FONT_W) {
+        unsigned ch = (unsigned char)*s;
+        if (ch < FONT_FIRST || ch > FONT_LAST)
+            ch = '?';
+        const uint8_t *g = font_data[ch - FONT_FIRST];
+        for (int row = 0; row < FONT_H; row++) {
+            uint8_t bits = g[row];
+            for (int col = 0; bits && col < 8; col++, bits <<= 1)
+                if (bits & 0x80)
+                    gfx_pixel(x + col, y + row, c);
+        }
+    }
+    return x - x0;
+}
+
+static int hexval(char c)
+{
+    if (c >= '0' && c <= '9') return c - '0';
+    if (c >= 'a' && c <= 'f') return c - 'a' + 10;
+    if (c >= 'A' && c <= 'F') return c - 'A' + 10;
+    return 0;
+}
+
+/* rows[0] is the palette: "Kxxxxxx Wxxxxxx ..." (char + 6 hex digits,
+ * space separated); the image rows follow. */
+void gfx_pixmap(int x, int y, const struct pixmap *pm)
+{
+    char keys[16];
+    color_t cols[16];
+    int n = 0;
+    for (const char *p = pm->rows[0]; *p && n < 16;) {
+        keys[n] = p[0];
+        color_t c = 0;
+        for (int i = 1; i <= 6; i++)
+            c = (c << 4) | (color_t)hexval(p[i]);
+        cols[n++] = c;
+        p += 7;
+        while (*p == ' ')
+            p++;
+    }
+    for (int j = 0; j < pm->h; j++) {
+        const char *row = pm->rows[j + 1];
+        for (int i = 0; i < pm->w && row[i]; i++) {
+            for (int k = 0; k < n; k++) {
+                if (row[i] == keys[k]) {
+                    gfx_pixel(x + i, y + j, cols[k]);
+                    break;
+                }
+            }
+        }
+    }
+}
+
+void gfx_save(rect_t r, uint32_t *buf)
+{
+    for (int j = 0; j < r.h; j++)
+        for (int i = 0; i < r.w; i++)
+            *buf++ = gfx_get_pixel(r.x + i, r.y + j);
+}
+
+void gfx_restore(rect_t r, const uint32_t *buf)
+{
+    for (int j = 0; j < r.h; j++)
+        for (int i = 0; i < r.w; i++)
+            gfx_pixel(r.x + i, r.y + j, *buf++);
+}

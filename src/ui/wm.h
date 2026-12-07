@@ -59,7 +59,29 @@ void files_clean_up(rect_t r);
 /* What a drop at global (gx, gy) lands on: the desktop's card or Bin
  * icon (not covered by a window), or nothing. */
 enum { DROP_NONE, DROP_CARD, DROP_BIN };
-int desktop_drop_target(int gx, int gy);           /* View > Clean Up */
+int desktop_drop_target(int gx, int gy);
+
+/* Alerts the Files window puts up ('ALRT' resources in tools/mkrom.py). */
+enum { ALRT_REPLACE = 131, ALRT_EMPTY_BIN = 132 };
+
+/* The Bin: a hidden ".Bin" folder on each writable FAT volume. */
+int files_bin_count(void);                /* items in all the Bins */
+void files_bin_changed(void);             /* count again (volumes came or went) */
+bool files_showing_bin(void);
+void files_open_bin(void);                /* the boot card's Bin, in the Files window */
+void files_move_to_bin(void);             /* the selection */
+int files_empty_bin(void);                /* 0 or the first error */
+bool files_has_selection(void);
+void files_duplicate(rect_t r);           /* File > Duplicate */
+
+/* Renaming in place (the Files window's port must be the current port for
+ * the key, click and idle calls). */
+bool files_renaming(void);
+bool files_rename_begin(void);            /* Return: start, or finish */
+void files_rename_end(bool keep);
+bool files_rename_key(uint8_t c);         /* true: redraw */
+bool files_rename_click(int x, int y, bool shift);
+bool files_rename_idle(uint32_t now);           /* View > Clean Up */
 void viewer_draw_text(rect_t r);
 void viewer_draw_picture(rect_t r);
 enum win_kind viewer_click_picture(rect_t r, int x, int y);

@@ -35,6 +35,10 @@
 #include "toolbox/eventmgr.h"
 #include "toolbox/quickdraw.h"
 #include "toolbox/windows.h"
+#include "toolbox/dialogs.h"
+#include "toolbox/textedit.h"
+#include "toolbox/memory.h"
+#include "macroman.h"
 #include "ui/iconpos.h"
 
 #define MAX_ENTS 256
@@ -144,6 +148,8 @@ const char *files_title(void)
     for (const char *s = cwd; *s; s++)
         if (*s == '/' && s[1])
             t = s + 1;
+    if (!strcmp(t, ".Bin"))
+        return "Bin";
     return *t && *t != '/' ? t : "Volumes";
 }
 
@@ -467,8 +473,24 @@ static void place_icons(int ncols)
     }
 }
 
+static void ren_drop(void);
+struct layout;
+static void ren_draw(const struct layout *L);
+static uint32_t ren_at;                      /* when a slow second click starts editing; 0: none */
+static int ren_idx = SEL_NOTHING;            /* the item being (or about to be) renamed */
+
+/* Does `s` start with `p`? */
+static bool prefix(const char *s, const char *p)
+{
+    while (*p)
+        if (*s++ != *p++)
+            return false;
+    return true;
+}
+
 static void reload(void)
 {
+    ren_drop();
     if (!ents)
         ents = kzalloc(sizeof(struct ent) * MAX_ENTS);
     for (int i = 0; ents && i < nents; i++) {
@@ -698,6 +720,7 @@ void files_draw(rect_t r)
         draw_list(&L);
     else
         draw_icons(&L);
+    ren_draw(&L);
     if (list_err) {
         char b[64];
         ksnprintf(b, sizeof b, "Can't list %s: %s", files_title(), vfs_strerror(list_err));
@@ -868,6 +891,22 @@ static bool folder_of(int idx, char *out, int cap)
     return true;
 }
 
+/* "An item named X already exists here. Replace it?" True for Replace. */
+static bool ask_replace(const char *name, bool moving)
+{
+    char mr[256];
+    Str255 a, b;
+    utf8_to_macroman(name, mr, sizeof mr);
+    c2pstr_copy(a, mr);
+    c2pstr_copy(b, moving ? "moving" : "copying");
+    ParamText(a, b, NULL, NULL);
+    GrafPtr save;
+    GetPort(&save);
+    int item = CautionAlert(ALRT_REPLACE, NULL);
+    SetPort(save);
+    return item == 1;
+}
+
 /* Move item `idx` into the folder `dir` on its volume. */
 static void move_to(int idx, const char *dir)
 {
@@ -882,6 +921,19 @@ static void move_to(int idx, const char *dir)
         if (*c == '/')
             dn = c + 1;
     int r = vfs_rename(from, to);
+    if (r == E_EXIST) {
+        size_t tl = strlen(to);
+        if (prefix(from, to) && from[tl] == '/') {
+            set_msg(C_ERROR, "\"%s\" can't replace the folder it is in.%s", name, "");
+            return;
+        }
+        if (!ask_replace(name, true))
+            return;
+        r = vfs_delete(to);
+        iconpos_forget(to);
+        if (!r)
+            r = vfs_rename(from, to);
+    }
     if (r) {
         set_msg(C_ERROR, "Can't move \"%s\": %s", name, vfs_strerror(r));
         return;
@@ -947,7 +999,15 @@ static void drop_on_card(const struct layout *L, int idx)
     copy_name = name;
     copy_pct = -1;
     copy_progress(NULL, 0, 1);
-    int r = vfs_copy(from, root, made, sizeof made, copy_progress, NULL);
+    int r = vfs_copy(from, root, NULL, made, sizeof made, copy_progress, NULL);
+    if (r == E_EXIST && ask_replace(name, false)) {
+        r = vfs_delete(made);
+        iconpos_forget(made);
+        if (!r) {
+            copy_pct = -1;
+            r = vfs_copy(from, root, NULL, made, sizeof made, copy_progress, NULL);
+        }
+    }
     if (r)
         set_msg(C_ERROR, "Can't copy \"%s\": %s", name, vfs_strerror(r));
     else
@@ -1000,6 +1060,7 @@ enum win_kind files_drag(rect_t r, int x, int y, int gdx, int gdy)
     int32_t off = DragGrayRgn(o, (Point){ (int16_t)(y + gdy), (int16_t)(x + gdx) }, &anywhere, &anywhere, 0);
     DisposeRgn(o);
     last_hit = SEL_NOTHING;                     /* a drag is not the first half of a double-click */
+    ren_at = 0;                                 /* nor a click to rename */
     if (off == (int32_t)0x80008000 || off == 0)
         return WIN_FILES;
     int dh = (int16_t)(off & 0xffff), dv = (int16_t)(off >> 16), ex = x + dh, ey = y + dv;
@@ -1009,7 +1070,7 @@ enum win_kind files_drag(rect_t r, int x, int y, int gdx, int gdy)
         drop_on_card(&L, idx);
         return WIN_FILES;
     case DROP_BIN:
-        set_msg(C_SHADOW, "The Bin can't take items yet: nothing was deleted.%s%s", "", "");
+        files_move_to_bin();
         return WIN_FILES;
     default:
         break;
@@ -1123,12 +1184,478 @@ static int hit_item(const struct layout *L, int x, int y)
     return item < nitems() ? item_index(item) : SEL_NOTHING;
 }
 
+/* ---- the Bin --------------------------------------------------------------------
+ * Each writable FAT volume has its Bin: a folder ".Bin" at its top level
+ * (hidden, as names starting with "." are). The desktop's Bin shows the
+ * boot card's; Empty Bin empties them all. */
+#define BIN_DIR ".Bin"
+static int bin_items = -1;                   /* -1: count again */
+static int bin_vols = -1;                    /* the volumes it was counted for */
+
+static void bin_of(const struct vfs_volume *v, char *out, int cap) { ksnprintf(out, (size_t)cap, "/%s/" BIN_DIR, v->name); }
+
+static int count_visible(void *ctx, const struct vfs_dirent *d)
+{
+    if (d->name[0] != '.' && !d->hidden)
+        (*(int *)ctx)++;
+    return 0;
+}
+
+int files_bin_count(void)
+{
+    if (bin_items < 0 || bin_vols != vfs_volume_count()) {
+        bin_items = 0;
+        bin_vols = vfs_volume_count();
+        for (int i = 0; i < vfs_volume_count(); i++) {
+            struct vfs_volume *v = vfs_volume(i);
+            char p[64];
+            int n = 0;
+            if (v->kind != VFS_FAT)
+                continue;
+            bin_of(v, p, sizeof p);
+            if (!vfs_list(p, count_visible, &n))
+                bin_items += n;
+        }
+    }
+    return bin_items;
+}
+
+void files_bin_changed(void) { bin_items = -1; }
+
+/* Is `path` in a Bin (or the Bin itself)? */
+static bool in_bin(const char *path)
+{
+    const char *s = path + (*path == '/');
+    while (*s && *s != '/')
+        s++;                                    /* past the volume's name */
+    return prefix(s, "/" BIN_DIR) && (!s[5] || s[5] == '/');
+}
+
+bool files_showing_bin(void) { return in_bin(cwd); }
+
+void files_open_bin(void)
+{
+    struct vfs_volume *v;
+    const char *rel;
+    char p[64];
+    if (vfs_resolve("/boot", &v, &rel))
+        return;
+    bin_of(v, p, sizeof p);
+    vfs_mkdir(p);                               /* the first time */
+    files_open(p);
+}
+
+bool files_has_selection(void) { return !at_top() && sel >= 0 && sel < nents; }
+
+void files_move_to_bin(void)
+{
+    if (!files_has_selection())
+        return;
+    struct ent *e = &ents[sel];
+    char from[sizeof cwd + 260], dir[64], to[sizeof cwd + 280], name[64];
+    struct vfs_volume *v;
+    const char *rel;
+    item_path(e, from, sizeof from);
+    ksnprintf(name, sizeof name, "%s", e->d.name);
+    if (vfs_resolve(from, &v, &rel))
+        return;
+    if (in_bin(from))
+        return;                                 /* there already */
+    if (v->kind != VFS_FAT || !v->writable) {
+        set_msg(C_ERROR, "\"%s\" can't go in the Bin: %s", name, vfs_strerror(E_RDONLY));
+        return;
+    }
+    bin_of(v, dir, sizeof dir);
+    int r = vfs_mkdir(dir);
+    if (r && r != E_EXIST) {
+        set_msg(C_ERROR, "There is no Bin on this volume: %s%s", vfs_strerror(r), "");
+        return;
+    }
+    struct vfs_dirent st;
+    ksnprintf(to, sizeof to, "%s/%s", dir, name);
+    for (int i = 2; !vfs_stat(to, &st) && i < 1000; i++)      /* the Bin keeps both */
+        ksnprintf(to, sizeof to, "%s/%s %d", dir, name, i);
+    r = vfs_rename(from, to);
+    if (r) {
+        set_msg(C_ERROR, "Can't move \"%s\" to the Bin: %s", name, vfs_strerror(r));
+        return;
+    }
+    iconpos_forget(from);
+    save_positions();
+    bin_items = -1;
+    reload();
+    set_msg(C_SHADOW, "Moved \"%s\" to the Bin.%s", name, "");
+}
+
+struct names { char (*n)[VFS_MAX_NAME]; int count, cap; };
+
+static int add_name(void *ctx, const struct vfs_dirent *d)
+{
+    struct names *k = ctx;
+    if (k->count == k->cap) {
+        int nc = k->cap ? k->cap * 2 : 32;
+        char (*t)[VFS_MAX_NAME] = kmalloc(sizeof *t * (size_t)nc);
+        if (!t)
+            return 1;
+        if (k->count)
+            memcpy(t, k->n, sizeof *t * (size_t)k->count);
+        kfree(k->n);
+        k->n = t;
+        k->cap = nc;
+    }
+    ksnprintf(k->n[k->count++], VFS_MAX_NAME, "%s", d->name);
+    return 0;
+}
+
+int files_empty_bin(void)
+{
+    int first = 0;
+    for (int i = 0; i < vfs_volume_count(); i++) {
+        struct vfs_volume *v = vfs_volume(i);
+        char dir[64], p[64 + VFS_MAX_NAME];
+        if (v->kind != VFS_FAT || !v->writable)
+            continue;
+        bin_of(v, dir, sizeof dir);
+        struct names k = { 0 };
+        if (vfs_list(dir, add_name, &k))
+            continue;
+        for (int j = 0; j < k.count; j++) {
+            ksnprintf(p, sizeof p, "%s/%s", dir, k.n[j]);
+            int r = vfs_delete(p);
+            if (r && !first)
+                first = r;
+            iconpos_forget(p);
+        }
+        kfree(k.n);
+    }
+    save_positions();
+    bin_items = -1;
+    if (in_bin(cwd))
+        reload();
+    return first;
+}
+
+/* ---- Duplicate --------------------------------------------------------------- */
+static void select_named(const char *name)
+{
+    for (int i = 0; i < nents; i++)
+        if (!strcmp(ents[i].d.name, name))
+            sel = i;
+}
+
+void files_duplicate(rect_t r)
+{
+    if (!files_has_selection())
+        return;
+    struct layout L;
+    layout(r, &L);
+    struct ent *e = &ents[sel];
+    char from[sizeof cwd + 260], name[VFS_MAX_NAME], path[sizeof cwd + 300], made[sizeof cwd + 300];
+    struct vfs_dirent st;
+    item_path(e, from, sizeof from);
+    for (int i = 1; i < 1000; i++) {
+        if (i == 1)
+            ksnprintf(name, sizeof name, "%s copy", e->d.name);
+        else
+            ksnprintf(name, sizeof name, "%s copy %d", e->d.name, i);
+        ksnprintf(path, sizeof path, "%s/%s", cwd, name);
+        if (vfs_stat(path, &st) == E_NOENT)
+            break;
+    }
+    char shown[64];
+    ksnprintf(shown, sizeof shown, "%s", e->d.name);
+    int16_t px = e->px, py = e->py;
+    copy_L = L;
+    copy_name = shown;
+    copy_pct = -1;
+    copy_progress(NULL, 0, 1);
+    int err = vfs_copy(from, cwd, name, made, sizeof made, copy_progress, NULL);
+    if (err) {
+        set_msg(C_ERROR, "Can't duplicate \"%s\": %s", shown, vfs_strerror(err));
+        return;
+    }
+    if (e->placed == PLACE_AUTO && view == FILES_ICONS) {
+        iconpos_set(from, px, py);              /* the original keeps its place; */
+        save_positions();                       /* the copy takes the next free one */
+    }
+    reload();
+    select_named(name);
+    set_msg(C_SHADOW, "Made \"%s\".%s", name, "");
+}
+
+/* ---- renaming in place ----------------------------------------------------------
+ * Return, or a slow second click on the selected item's name, puts its
+ * name in a TextEdit box: Return or a click elsewhere renames, Escape
+ * leaves it as it was. Only on writable volumes. */
+static TEHandle ren_te;
+static bool ren_start;                       /* start editing at the next drawing */
+#define REN_W (CELL_W + 20)
+
+static bool can_rename(int idx)
+{
+    struct vfs_volume *v;
+    const char *rel;
+    return !at_top() && idx >= 0 && idx < nents && !vfs_resolve(cwd, &v, &rel) && v->kind == VFS_FAT &&
+           v->writable;
+}
+
+/* The editing box's top-left and width for item idx (local), or false
+ * if it is not in view. */
+static bool ren_place(const struct layout *L, int idx, int *x, int *y, int *w)
+{
+    if (view == FILES_ICONS) {
+        int ix, iy;
+        icon_at(L, idx, &ix, &iy);
+        *w = REN_W;
+        *x = ix + ICON_SIZE / 2 - REN_W / 2;
+        *y = iy + ICON_SIZE + 2;
+    } else {
+        int row = -1;
+        for (int i = 0; i < L->nrows && top + i < nitems(); i++)
+            if (item_index(top + i) == idx)
+                row = i;
+        if (row < 0)
+            return false;
+        *x = L->col_name - 2;
+        *y = L->row_y + row * ROW_H + 1;
+        *w = MAX(80, L->col_size - 80 - L->col_name);
+    }
+    return *y >= L->c.y && *y < L->status_y;
+}
+
+static bool on_name(const struct layout *L, int idx, int x, int y)
+{
+    if (view == FILES_LIST)
+        return x >= L->col_name && x < L->col_name + ui_text_width(ents[idx].d.name) + 4;
+    int ix, iy;
+    icon_at(L, idx, &ix, &iy);
+    rect_t lb = label_box(ix, iy, ents[idx].d.name);
+    return x >= lb.x && x < lb.x + lb.w && y >= lb.y && y < lb.y + lb.h;
+}
+
+static Rect ren_view(void)
+{
+    Rect d;
+    uint32_t b = deref(ren_te);
+    d.top = (int16_t)rd16(b + teDestRect);
+    d.left = (int16_t)rd16(b + teDestRect + 2);
+    d.right = (int16_t)rd16(b + teDestRect + 6);
+    int lines = MAX(1, (int16_t)rd16(b + teNLines));
+    d.bottom = (int16_t)(d.top + lines * (int16_t)rd16(b + teLineHeight));
+    if (lines == 1) {                           /* one line: the box fits the name */
+        int n = (int16_t)rd16(b + teLength);
+        int tw = n > 0 ? TextWidth(G(deref(TEGetText(ren_te))), 0, (int16_t)n) : 0;
+        int bw = MIN(d.right - d.left, MAX(24, tw + 10));     /* room for the caret */
+        if (view == FILES_ICONS)
+            d.left = (int16_t)((d.left + d.right - bw) / 2);
+        d.right = (int16_t)(d.left + bw);
+    }
+    return d;
+}
+
+/* TextEdit erases whole lines of its destination, which is wider than
+ * the box: while it draws, keep it inside the box. */
+static void ren_clip(bool on)
+{
+    static RgnHandle saved;
+    if (on) {
+        Rect v = ren_view();
+        Rect c = { (int16_t)(v.top - 1), (int16_t)(v.left - 2), (int16_t)(v.bottom + 1), (int16_t)(v.right + 2) };
+        saved = NewRgn();
+        GetClip(saved);
+        ClipRect(&c);
+    } else if (saved) {
+        SetClip(saved);
+        DisposeRgn(saved);
+        saved = 0;
+    }
+}
+
+/* Drawn last, over the icons: a white box with the name being edited. */
+static void ren_draw(const struct layout *L)
+{
+    if (ren_start && !ren_te && ren_idx >= 0 && ren_idx < nents) {
+        int x, y, w;
+        ren_start = false;
+        if (ren_place(L, ren_idx, &x, &y, &w)) {
+            char mr[256];
+            int n = utf8_to_macroman(ents[ren_idx].d.name, mr, sizeof mr);
+            Rect d = { (int16_t)y, (int16_t)x, (int16_t)(y + 400), (int16_t)(x + w) };
+            ren_te = TENew(&d, &d);
+            if (ren_te) {
+                if (view == FILES_ICONS)
+                    TESetAlignment(teCenter, ren_te);
+                TESetText(mr, n, ren_te);
+                TESetSelect(0, 32767, ren_te);
+                TEActivate(ren_te);
+            }
+        }
+    }
+    if (!ren_te)
+        return;
+    Rect v = ren_view();
+    ui_fill(R(v.left - 2, v.top - 1, v.right - v.left + 4, v.bottom - v.top + 2), 0xffffff);
+    ren_clip(true);
+    TEUpdate(&v, ren_te);
+    ren_clip(false);
+    ui_frame(R(v.left - 3, v.top - 2, v.right - v.left + 6, v.bottom - v.top + 4), C_BLACK);
+}
+
+bool files_renaming(void) { return ren_te != 0; }
+
+/* Forget an edit (the window's contents changed under it). */
+static void ren_drop(void)
+{
+    if (ren_te)
+        TEDispose(ren_te);
+    ren_te = 0;
+    ren_idx = SEL_NOTHING;
+    ren_at = 0;
+    ren_start = false;
+}
+
+static void rename_item(int idx, const char *nn)
+{
+    struct ent *e = &ents[idx];
+    char from[sizeof cwd + 260], to[sizeof cwd + 260], old[VFS_MAX_NAME];
+    item_path(e, from, sizeof from);
+    ksnprintf(to, sizeof to, "%s/%s", cwd, nn);
+    ksnprintf(old, sizeof old, "%s", e->d.name);
+    int16_t px = e->px, py = e->py;
+    for (const char *c = nn; *c; c++)
+        if (*c == '/' || *c == ':') {
+            set_msg(C_ERROR, "A name can't contain \"/\" or \":\".%s%s", "", "");
+            return;
+        }
+    int r = vfs_rename(from, to);
+    if (r == E_EXIST) {
+        set_msg(C_ERROR, "The name \"%s\" is already taken. Please choose another.%s", nn, "");
+        return;
+    }
+    if (r) {
+        set_msg(C_ERROR, "Can't rename \"%s\": %s", old, vfs_strerror(r));
+        return;
+    }
+    iconpos_moved(from, to);
+    if (view == FILES_ICONS)
+        iconpos_set(to, px, py);                /* it stays where it is */
+    save_positions();
+    reload();
+    select_named(nn);
+}
+
+/* Finish the edit: rename if `keep` and the name changed. */
+void files_rename_end(bool keep)
+{
+    if (!ren_te) {
+        ren_at = 0;
+        ren_start = false;
+        return;
+    }
+    char mr[256], name[VFS_MAX_NAME];
+    Handle h = TEGetText(ren_te);
+    int n = h ? (int)GetHandleSize(h) : 0;
+    n = MIN(n, (int)sizeof mr - 1);
+    if (n)
+        memcpy(mr, G(deref(h)), (size_t)n);
+    mr[n] = 0;
+    int idx = ren_idx;
+    ren_drop();
+    macroman_to_utf8((const uint8_t *)mr, n, name, sizeof name);
+    if (!keep || idx < 0 || idx >= nents || !name[0] || !strcmp(name, ents[idx].d.name))
+        return;
+    rename_item(idx, name);
+}
+
+/* Return: start editing the selection's name, or finish. */
+bool files_rename_begin(void)
+{
+    if (ren_te) {
+        files_rename_end(true);
+        return true;
+    }
+    if (!files_has_selection())
+        return false;
+    if (!can_rename(sel)) {
+        set_msg(C_SHADOW, "\"%s\" can't be renamed: %s", ents[sel].d.name, vfs_strerror(E_RDONLY));
+        return true;
+    }
+    ren_idx = sel;
+    ren_start = true;
+    return true;
+}
+
+/* A key while editing (the window's port is set). True: redraw. */
+bool files_rename_key(uint8_t c)
+{
+    if (!ren_te)
+        return false;
+    if (c == '\r' || c == 0x03) {
+        files_rename_end(true);
+        return true;
+    }
+    if (c == 0x1b) {
+        files_rename_end(false);
+        return true;
+    }
+    int len = (int)GetHandleSize(TEGetText(ren_te));
+    if (c >= 0x20 && c != 0x7f && len >= 250)
+        return false;
+    ren_clip(true);
+    TEKey(c, ren_te);
+    ren_clip(false);
+    return true;                                /* the box may have grown or shrunk */
+}
+
+/* A click while editing: in the box it goes to TextEdit (true); anywhere
+ * else the edit is finished first (false: handle the click as usual). */
+bool files_rename_click(int x, int y, bool shift)
+{
+    if (!ren_te)
+        return false;
+    Rect v = ren_view();
+    if (x >= v.left && x < v.right && y >= v.top && y < v.bottom) {
+        ren_clip(true);
+        TEClick((Point){ (int16_t)y, (int16_t)x }, shift, ren_te);
+        ren_clip(false);
+        return true;
+    }
+    files_rename_end(true);
+    return false;
+}
+
+/* Between events (the window's port is set). True: redraw. */
+bool files_rename_idle(uint32_t now)
+{
+    if (ren_te) {
+        ren_clip(true);
+        TEIdle(ren_te);
+        ren_clip(false);
+        return false;
+    }
+    if (ren_at && (int32_t)(now - ren_at) >= 0) {
+        ren_at = 0;
+        if (ren_idx == sel && can_rename(ren_idx)) {
+            ren_start = true;
+            return true;
+        }
+    }
+    return false;
+}
+
 enum win_kind files_click(rect_t r, int x, int y, uint32_t when)
 {
     struct layout L;
     layout(r, &L);
     int hit = hit_item(&L, x, y);
     bool dbl = hit != SEL_NOTHING && hit == last_hit && when - last_when <= GetDblTime();
+    /* a second, slower click on the selected item's name: rename it,
+     * once it is clear that no double-click follows */
+    ren_at = 0;
+    if (!dbl && hit >= 0 && hit == sel && on_name(&L, hit, x, y) && can_rename(hit)) {
+        ren_at = when + GetDblTime();
+        ren_idx = hit;
+    }
     last_hit = dbl ? SEL_NOTHING : hit;
     last_when = when;
     msg[0] = 0;

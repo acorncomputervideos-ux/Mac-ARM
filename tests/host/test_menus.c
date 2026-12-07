@@ -118,7 +118,7 @@ int main(int argc, char **argv)
 
     MenuHandle file = GetMenuHandle(129), edit = GetMenuHandle(130), special = GetMenuHandle(132);
     uint8_t t[256];
-    CHECK(file && CountMenuItems(file) == 7, "File has 7 items");
+    CHECK(file && CountMenuItems(file) == 10, "File has 10 items");
     GetMenuItemText(file, 1, t);
     CHECK(t[0] == 10 && !memcmp(t + 1, "New Folder", 10) && ival(file, 1, GetItemCmd) == 'N', "New Folder /N");
     CHECK(!mm_item_enabled(file, 4) && mm_item_enabled(file, 3), "dividers are disabled");
@@ -167,7 +167,9 @@ int main(int argc, char **argv)
     DisposeMenu(wm);
 
     /* MenuKey */
-    CHECK(MenuKey('w') == (129 << 16 | 7), "Cmd-W is Close Window");
+    CHECK(MenuKey('w') == (129 << 16 | 10), "Cmd-W is Close Window");
+    HiliteMenu(0);
+    CHECK(MenuKey('d') == (129 << 16 | 6), "Cmd-D is Duplicate");
     CHECK(px(title_x(list, 129), 5) == 0x3355cc, "MenuKey highlights the title");
     HiliteMenu(0);
     CHECK(px(title_x(list, 129), 5) == 0xdddddd, "HiliteMenu(0)");
@@ -215,7 +217,9 @@ int main(int argc, char **argv)
     run((struct step[]){ { UP, ex + 20, 28 } }, 1);
     CHECK(MenuSelect(e.where) == 0 && same_as(snap), "disabled Undo is not chosen");
 
-    /* keyboard: down twice skips the divider, Return chooses */
+    /* keyboard: down skips disabled items, Return chooses (the desktop
+     * disables Empty Bin while the Bin is empty) */
+    DisableItem(special, 1);
     em_input_mouse_to(sx, 8);
     em_input_button(true, 0);
     em_input_button(false, 0);

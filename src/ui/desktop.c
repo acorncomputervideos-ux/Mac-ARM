@@ -71,9 +71,10 @@ static uint32_t last_click_when;
 /* menu IDs and item numbers (tools/mkrom.py) */
 enum { MENU_APPLE = 128, MENU_FILE, MENU_EDIT, MENU_VIEW, MENU_SPECIAL, MENU_HELP };
 enum { I_ABOUT = 1, I_DESKSET = 3 };
-enum { I_NEW_FOLDER = 1, I_OPEN = 2, I_OPEN_VOLUME = 3, I_GET_INFO = 5, I_CLOSE = 7 };
+enum { I_NEW_FOLDER = 1, I_OPEN = 2, I_OPEN_VOLUME = 3, I_GET_INFO = 5, I_DUPLICATE = 6, I_MOVE_TO_BIN = 8,
+       I_CLOSE = 10 };
 enum { I_AS_ICONS = 1, I_AS_LIST = 2, I_CLEAN_UP = 4 };
-enum { I_MEMTEST = 2, I_CPU = 3, I_PDEMO = 4, I_QDDEMO = 5, I_RESTART = 7, I_SHUTDOWN = 8 };
+enum { I_EMPTY_BIN = 1, I_MEMTEST = 2, I_CPU = 3, I_PDEMO = 4, I_QDDEMO = 5, I_RESTART = 7, I_SHUTDOWN = 8 };
 /* dialogs and alerts (tools/mkrom.py) */
 enum { ALRT_RESTART = 128, ALRT_SHUTDOWN = 129, ALRT_ERROR = 130, DLOG_NEW_FOLDER = 128 };
 enum { NF_CREATE = 1, NF_CANCEL = 2, NF_NAME = 4 };
@@ -138,7 +139,7 @@ static void draw_about(rect_t r)
 
     int y = r.y + TITLE_H + 14;
     ui_blit_keyed(r.x + 18, y - 4, 32, 32, logo32, 32);
-    ui_text(r.x + 60, y, "Ninefold 0.17 - Milestone 7f", C_BLACK);
+    ui_text(r.x + 60, y, "Ninefold 0.18 - Milestone 7g", C_BLACK);
     ui_text(r.x + 60, y + 15, "bare-metal AArch64, no Linux underneath", C_SHADOW);
     y += 40;
     ui_hline(r.x + 16, y - 8, r.w - 32, C_PLAT_DK);
@@ -186,6 +187,9 @@ static void draw_help(rect_t r)
         "window, click to select and double-click (or File > Open)",
         "to open. Drag an icon onto a folder to move it there,",
         "or onto the card's icon to copy it to the card.",
+        "Drag it to the Bin (or File > Move to Bin) to throw it",
+        "away; Special > Empty Bin removes it for good. Return",
+        "renames the selection; File > Duplicate makes a copy.",
         "",
         "Serial: GPIO14 = TX (pin 8), GPIO15 = RX (pin 10),",
         "GND (pin 6), 115200 baud 8N1, 3.3 V levels only.",
@@ -581,11 +585,15 @@ static void hide_kind(int kind)
 }
 
 /* Windows are hidden, not disposed, so they reopen where they were. */
+static void with_files_port(void (*fn)(bool), bool arg);
+
 static void close_window(WindowPtr w)
 {
     int kind = kind_of(w);
     if (kind == WIN_TEXT || kind == WIN_PICTURE)
         viewer_close();
+    if (kind == WIN_FILES && files_renaming())
+        with_files_port(files_rename_end, true);     /* closing keeps the new name, as the Finder does */
     HideWindow(w);
 }
 
@@ -691,7 +699,7 @@ static void draw_desktop(void)
     appearance_draw(R(0, MENU_H, screen.w, screen.h - MENU_H));
     const char *vn = storage_volume_name();
     draw_icon(SEL_SD, &sdcard_pm, vn ? vn : (storage.state == STORAGE_PROBING ? "SD Card" : "No Card"));
-    draw_icon(SEL_BIN, &bin_pm, "Bin");
+    draw_icon(SEL_BIN, files_bin_count() > 0 ? &bin_full_pm : &bin_pm, "Bin");
 }
 
 static void paint_desk_rect(const Rect *g, void *ctx)
@@ -895,6 +903,45 @@ static void new_folder(void)
 }
 
 static void files_opened(int k);
+static void repaint_icons(void);
+
+/* Call fn(arg) with the Files window's port current. */
+static void with_files_port(void (*fn)(bool), bool arg)
+{
+    GrafPtr save;
+    GetPort(&save);
+    if (wins[WIN_FILES])
+        SetPort(wins[WIN_FILES]);
+    fn(arg);
+    SetPort(save);
+}
+
+/* Special > Empty Bin: ask, then delete what is in the Bins. */
+static void empty_bin(void)
+{
+    int n = files_bin_count();
+    if (n <= 0)
+        return;
+    char a[32];
+    Str255 p0, p1;
+    ksnprintf(a, sizeof a, n == 1 ? "1 item" : "%d items", n);
+    c2pstr_copy(p0, a);
+    c2pstr_copy(p1, n == 1 ? "it" : "them");
+    ParamText(p0, p1, NULL, NULL);
+    if (CautionAlert(ALRT_EMPTY_BIN, NULL) != 1)
+        return;
+    int r = files_empty_bin();
+    if (r) {
+        char m[100];
+        ksnprintf(m, sizeof m, "Some items could not be removed: %s.", vfs_strerror(r));
+        error_alert(m);
+    }
+    repaint_icons();
+    if (wins[WIN_FILES]) {
+        sync_controls(WIN_FILES);
+        refresh(WIN_FILES);
+    }
+}
 
 static void adjust_menus(void)
 {
@@ -905,6 +952,21 @@ static void adjust_menus(void)
         EnableItem(f, I_CLOSE);
     else
         DisableItem(f, I_CLOSE);
+    bool can = kind_of(FrontWindow()) == WIN_FILES && files_has_selection();
+    if (can) {
+        EnableItem(f, I_DUPLICATE);
+        EnableItem(f, I_MOVE_TO_BIN);
+    } else {
+        DisableItem(f, I_DUPLICATE);
+        DisableItem(f, I_MOVE_TO_BIN);
+    }
+    MenuHandle sp = GetMenuHandle(MENU_SPECIAL);
+    if (sp) {
+        if (files_bin_count() > 0)
+            EnableItem(sp, I_EMPTY_BIN);
+        else
+            DisableItem(sp, I_EMPTY_BIN);
+    }
     MenuHandle v = GetMenuHandle(MENU_VIEW);
     if (v) {
         CheckItem(v, I_AS_ICONS, files_get_view() == FILES_ICONS);
@@ -919,6 +981,10 @@ static void do_command(int32_t choice)
         return;
     kprintf("menu: %d, item %d\n", id, item);
     HiliteMenu(0);                      /* before any dialog comes up */
+    if (files_renaming()) {             /* a command ends an edit of a name */
+        with_files_port(files_rename_end, true);
+        refresh(WIN_FILES);
+    }
     switch (id) {
     case MENU_APPLE:
         open_kind(item == I_DESKSET ? WIN_DESKSET : WIN_ABOUT);
@@ -935,6 +1001,19 @@ static void do_command(int32_t choice)
             open_volume();
         } else if (item == I_GET_INFO) {
             open_kind(WIN_VOLUME);
+        } else if (item == I_DUPLICATE && kind_of(FrontWindow()) == WIN_FILES) {
+            GrafPtr save;
+            GetPort(&save);
+            SetPort(FrontWindow());
+            files_duplicate(outer_of(FrontWindow()));
+            SetPort(save);
+            sync_controls(WIN_FILES);
+            refresh(WIN_FILES);
+        } else if (item == I_MOVE_TO_BIN && kind_of(FrontWindow()) == WIN_FILES) {
+            files_move_to_bin();
+            sync_controls(WIN_FILES);
+            refresh(WIN_FILES);
+            repaint_icons();
         } else if (item == I_CLOSE && FrontWindow()) {
             close_window(FrontWindow());
         }
@@ -958,6 +1037,9 @@ static void do_command(int32_t choice)
         break;
     case MENU_SPECIAL:
         switch (item) {
+        case I_EMPTY_BIN:
+            empty_bin();
+            break;
         case I_MEMTEST:
             memtest_run();
             memtest_run_smp();
@@ -1062,11 +1144,19 @@ static void content_click(WindowPtr w, Point p, uint32_t when)
     SetPort(save);
     switch (kind) {
     case WIN_FILES: {
+        if (files_renaming()) {
+            bool in_box = files_rename_click(p.h, p.v, false);
+            refresh(WIN_FILES);
+            if (in_box)
+                break;
+        }
         int k = files_click(r, p.h, p.v, when);
         if (k == WIN_FILES && files_can_drag(r, p.h, p.v)) {
             refresh(WIN_FILES);                 /* show the selection before it moves */
-            if (drag_begins(w, p))
+            if (drag_begins(w, p)) {
                 k = files_drag(r, p.h, p.v, gp.h - p.h, gp.v - p.v);
+                repaint_icons();                /* the Bin may be full now */
+            }
         }
         files_opened(k);
         break;
@@ -1114,6 +1204,12 @@ static void desk_click(const EventRecord *e)
     }
     if (dbl && hit == SEL_SD)
         open_volume();
+    if (dbl && hit == SEL_BIN && vfs_volume_count()) {
+        files_open_bin();
+        open_kind(WIN_FILES);
+        update_title(WIN_FILES);
+        refresh(WIN_FILES);
+    }
 }
 
 static void do_mouse_down(const EventRecord *e)
@@ -1166,8 +1262,19 @@ static void do_key(const EventRecord *e)
         return;
     }
     int kind = kind_of(FrontWindow());
-    if (kind == WIN_FILES && (c == '\r' || c == 0x03)) {   /* Return, Enter: open the selection */
-        files_opened(files_open_selection());
+    if (kind == WIN_FILES && files_renaming()) {
+        GrafPtr save;
+        GetPort(&save);
+        SetPort(FrontWindow());
+        bool redraw = files_rename_key((uint8_t)c);
+        SetPort(save);
+        if (redraw)
+            refresh(WIN_FILES);
+        return;
+    }
+    if (kind == WIN_FILES && (c == '\r' || c == 0x03)) {   /* Return, Enter: rename the selection, as the Finder does */
+        if (files_rename_begin())
+            refresh(WIN_FILES);
         return;
     }
     if (kind == WIN_TEXT || kind == WIN_FILES) {    /* scroll */
@@ -1182,6 +1289,7 @@ static void do_key(const EventRecord *e)
 
 static void do_disk(void)
 {
+    files_bin_changed();
     if (vfs_volume_count()) {
         if (toolbox_open_system())
             uifonts_load();
@@ -1221,6 +1329,21 @@ static void idle(void)
     }
     if (files_desktop_changed())
         refresh(WIN_FILES);
+    static int bin_shown = -1;                  /* the Bin's icon: full or empty */
+    int full = files_bin_count() > 0;
+    if (full != bin_shown) {
+        bin_shown = full;
+        repaint_icons();
+    }
+    if (wins[WIN_FILES] && wm_is_visible(wins[WIN_FILES])) {
+        GrafPtr save;
+        GetPort(&save);
+        SetPort(wins[WIN_FILES]);
+        bool redraw = files_rename_idle(TickCount());
+        SetPort(save);
+        if (redraw)
+            refresh(WIN_FILES);
+    }
     uint64_t s = (timer_us() - g_boot_us) / 1000000;
     if (s != last_s) {
         last_s = s;

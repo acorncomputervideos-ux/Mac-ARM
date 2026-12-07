@@ -7,7 +7,7 @@ Mac OS 9: Platinum desktop, Toolbox-compatible APIs and, eventually, classic
 PowerPC and 68k applications through CPU translation. It boots straight from
 the SD card. There is no Linux underneath, and it is not SheepShaver.
 
-> **Status: milestone 7f.** It boots on the Pi 400's Cortex-A72, turns on the
+> **Status: milestone 7g.** It boots on the Pi 400's Cortex-A72, turns on the
 > MMU and caches, manages all RAM, takes interrupts (GIC-400), runs kernel
 > threads on all four cores with preemptive scheduling, reads the SD card
 > (including Apple Partition Map disks), and reads and writes FAT32 with
@@ -48,7 +48,9 @@ the SD card. There is no Linux underneath, and it is not SheepShaver.
 > dropped on a folder the file moves there, and View ▸ Clean Up lines them
 > up. Milestone 7f copies between volumes: drag something from a Mac disk
 > image onto the card's icon and it arrives with its resource fork and
-> Finder info. It cannot run Mac applications yet.
+> Finder info. Milestone 7g adds the Bin (with Empty Bin), File ▸
+> Duplicate, renaming by pressing Return, and a "Replace?" alert when a
+> name is taken. It cannot run Mac applications yet.
 > See [docs/ROADMAP.md](docs/ROADMAP.md).
 
 **The logo** is a "9" made of one strip of paper folded four times: each

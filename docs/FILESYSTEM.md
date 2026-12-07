@@ -360,6 +360,65 @@ after a restart the copied document still shows its application's icon.
 
 ![The copied folder on the card, its document's type and creator kept](media/ninefold-m7f-copied.png)
 
+## The Bin, Duplicate, renaming and replacing (milestone 7g)
+* **The Bin.** Drag an icon onto the Bin on the desktop, or choose
+  File ▸ Move to Bin, and it moves into a hidden `.Bin` folder at the top
+  of its own volume (the Finder keeps a hidden folder for its Trash on
+  each disk in the same way). Nothing is copied, so it is quick and
+  takes no space. A name already in the Bin gets a number: "Notes 2".
+  The Bin's icon fills with paper while anything is in it, also after a
+  restart. Double-click the Bin to see what is in it; drag something
+  out to keep it. Only writable FAT32 volumes have a Bin: HFS volumes
+  and disk images are read-only.
+* **Special ▸ Empty Bin...** asks first ("The Bin contains 3 items. Are
+  you sure you want to permanently remove them?") and then deletes
+  everything in every volume's Bin, folders with what is inside them,
+  and their `._` files (`vfs_delete`, `src/kernel/vfs.c`).
+* **File ▸ Duplicate** (⌘D) copies the selection into the same folder
+  as "Name copy", then "Name copy 2", and so on, resource fork and
+  Finder info included (`vfs_copy` with a name). The copy takes the next
+  free place among the icons and is selected; the original keeps its
+  place.
+* **Renaming.** Press Return, or click the name of a selected item once
+  more after a moment, and the name becomes editable (a TextEdit field
+  over the label, all selected). Return or a click elsewhere renames;
+  Escape keeps the old name. A name that is taken is refused with a
+  message in the status line; "/" and ":" are refused too. The icon
+  keeps its place, and the `._` file is renamed with it.
+* **Replace?** Moving or copying onto a name that is already taken asks
+  "An item named "Read Me" already exists in this location. Do you want
+  to replace it with the one you are copying?" Replace deletes the old
+  item first; Cancel leaves both as they were. A folder cannot be
+  replaced by something inside it.
+
+**Provenance.** Original code. The behaviour follows the Finder as
+Apple's user documentation describes it (Mac OS 8 and 9 Help, "Mac OS 9
+Finder" user guides): Move to Trash, Empty Trash with a confirmation,
+Duplicate naming "copy", renaming by Return or by clicking a selected
+name, and the replace alert. Ninefold calls it the Bin and uses its own
+wording and art; no Finder code or resources are used.
+
+**Tested** by `tests/host/test_vfs.c`: a duplicated file deleted with
+its `._` file, freeing exactly their clusters; a folder of many files
+deleted; `fsck.fat` clean afterwards; deleting the volume itself, an HFS item or
+something missing refused; a copy under a new name; a name FAT cannot
+hold refused. `tests/host/test_menus.c` checks the new File menu and
+⌘D. In QEMU: README.TXT dragged onto the Bin, the Bin window opened, the
+Bin still full after a restart, Empty Bin's alert confirmed and the
+`.Bin` folder then empty (checked with mtools and `fsck.fat`); Duplicate
+and a rename typed over the serial console (and a rename to a taken
+name refused); "Read Me" copied from a Mac disk image to the card twice,
+the second time replacing the first, leaving one "Read Me" and one
+`._Read Me`.
+
+![The Bin window, and the Bin full on the desktop](media/ninefold-m7g-bin.png)
+
+![Empty Bin asks first](media/ninefold-m7g-empty.png)
+
+![Renaming a duplicate in place](media/ninefold-m7g-rename.png)
+
+![Copying onto a name that is taken](media/ninefold-m7g-replace.png)
+
 ## Disk images
 Click a disk image file in the Files window and it is mounted, read-only,
 as one more volume. That works for any image on a FAT32 or HFS volume:
@@ -438,7 +497,9 @@ up to 4096×4096. On a Mac, Preview's *Export...* won't write BMP, but
   for them.
   The picture viewer has a *Use as Desktop Picture* button.
 * **File ▸ New Folder** creates "untitled folder" in the open folder.
-  **File ▸ Get Info** shows the card and volume details.
+  **File ▸ Get Info** shows the card and volume details. **File ▸
+  Duplicate**, **File ▸ Move to Bin**, **Special ▸ Empty Bin** and Return
+  to rename are described in the milestone 7g section.
 * **System menu ▸ Desktop Settings...** has colour swatches and the
   picture mode, with a live preview. Changes save to `settings.txt` straight
   away; if the volume is read-only it says so in red.
@@ -485,9 +546,7 @@ the desktop with all four cores; a corrupted transfer is refused with
 * The HFS Plus attributes file (extended attributes) and hard-link and
   alias resolution.
 * Compressed disk images (NDIF, UDIF `.dmg`).
-* Writing resource forks or Finder info to FAT32 (AppleDouble files are
-  read, not created).
-* exFAT. Dragging to the Bin, to the desktop, or into a folder of another
-  volume (copies go to the card's top level for now); a dialog when a
-  name is taken; copying in the background.
+* exFAT. Dragging to the desktop, or into a folder of another volume
+  (copies go to the card's top level for now); copying in the
+  background; Undo; putting an item back from the Bin where it was.
 * Writing icon positions into Finder info (they go to `positions.txt`).

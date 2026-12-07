@@ -36,6 +36,39 @@ static void clear(struct mac_info *m)
 #define AD_FINFO  9
 #define AD_MAX_ENTRIES 64
 
+static void put32(uint8_t *p, uint32_t x)
+{
+    p[0] = (uint8_t)(x >> 24);
+    p[1] = (uint8_t)(x >> 16);
+    p[2] = (uint8_t)(x >> 8);
+    p[3] = (uint8_t)x;
+}
+
+void mf_appledouble_header(uint8_t out[MF_AD_HEADER], uint32_t type, uint32_t creator, uint16_t flags,
+                           int16_t loc_v, int16_t loc_h, uint32_t rsrc_len)
+{
+    for (int i = 0; i < MF_AD_HEADER; i++)
+        out[i] = 0;
+    put32(out, MF_APPLEDOUBLE);
+    put32(out + 4, 0x00020000);
+    out[25] = 2;                                /* entries */
+    put32(out + 26, AD_FINFO);
+    put32(out + 30, 50);
+    put32(out + 34, 32);
+    put32(out + 38, AD_RSRC);
+    put32(out + 42, MF_AD_HEADER);
+    put32(out + 46, rsrc_len);
+    uint8_t *fi = out + 50;                     /* FInfo (DInfo for a folder: the same offsets for these) */
+    put32(fi, type);
+    put32(fi + 4, creator);
+    fi[8] = (uint8_t)(flags >> 8);
+    fi[9] = (uint8_t)flags;
+    fi[10] = (uint8_t)((uint16_t)loc_v >> 8);
+    fi[11] = (uint8_t)loc_v;
+    fi[12] = (uint8_t)((uint16_t)loc_h >> 8);
+    fi[13] = (uint8_t)loc_h;
+}
+
 int mf_apple_double(mf_reader rd, void *ctx, uint64_t size, struct mac_info *out)
 {
     clear(out);

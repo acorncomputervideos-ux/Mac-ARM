@@ -36,6 +36,14 @@ int mf_apple_double(mf_reader rd, void *ctx, uint64_t size, struct mac_info *out
 /* A MacBinary file of `size` bytes. 0 or E_BADFS. */
 int mf_macbinary(mf_reader rd, void *ctx, uint64_t size, struct mac_info *out);
 
+/* The header of an AppleDouble ("._") file: Finder info (type, creator,
+ * flags, the icon's place; the rest zero) and a resource fork of
+ * `rsrc_len` bytes, which follows the header in the file. A plain
+ * version 2 file as RFC 1740 describes it, with two entries. */
+#define MF_AD_HEADER 82
+void mf_appledouble_header(uint8_t out[MF_AD_HEADER], uint32_t type, uint32_t creator, uint16_t flags,
+                           int16_t loc_v, int16_t loc_h, uint32_t rsrc_len);
+
 /* CRC-16/XMODEM (polynomial 0x1021, start 0), as MacBinary II uses. */
 uint16_t mf_crc16(const uint8_t *p, int n);
 

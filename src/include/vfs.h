@@ -77,8 +77,19 @@ int vfs_list(const char *path, int (*cb)(void *ctx, const struct vfs_dirent *e),
 int vfs_mkdir(const char *path);
 int vfs_unlink(const char *path);                      /* also removes its "._" file */
 /* Rename or move within a volume (FAT only), with its "._" file. Moving to
- * another volume is E_XDEV: that is a copy, which comes later. */
+ * another volume is E_XDEV: that is a copy (vfs_copy). */
 int vfs_rename(const char *from, const char *to);
+
+/* Copy a file or folder (with what is inside) into the folder `to_dir`
+ * on a FAT volume, from any volume. Resource forks and Finder info go
+ * into "._" (AppleDouble) files, as macOS writes them; a MacBinary file
+ * is unpacked ("Note.bin" becomes "Note" and "._Note"). Characters FAT
+ * names cannot hold become "_". The copy's path goes to `made`.
+ * E_EXIST if the name is taken, E_NOSPC if it would not fit, E_RANGE for
+ * a fork of 4 GB or more; on failure nothing of the copy is left.
+ * `progress` (may be NULL) is called as bytes are copied. */
+typedef void (*vfs_progress)(void *ctx, uint64_t done, uint64_t total);
+int vfs_copy(const char *from, const char *to_dir, char *made, int made_cap, vfs_progress progress, void *ctx);
 
 struct vfs_file *vfs_open(const char *path, enum vfs_fork fork, int *err);    /* read-only */
 int vfs_read(struct vfs_file *f, void *buf, uint32_t n);

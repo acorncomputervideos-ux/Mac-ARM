@@ -499,6 +499,68 @@ static int sfn_exists(struct fat_vol *v, uint32_t dir, const uint8_t sn[11], boo
     return r;
 }
 
+#define MAX_TAIL 99999
+
+/* The lowest numeric tail N for which "BASE~N.EXT" (sn: the 8.3 name,
+ * its first `bl` characters the base) is not in folder `dir`. */
+static int free_tail(struct fat_vol *v, uint32_t dir, const uint8_t sn[11], int bl, int *out)
+{
+    uint8_t *used = kzalloc(MAX_TAIL / 8 + 1);
+    if (!used)
+        return E_NOMEM;
+    char ext[4];
+    int el = 0;
+    for (int i = 8; i < 11 && sn[i] != ' '; i++)
+        ext[el++] = (char)sn[i];
+    ext[el] = 0;
+    struct dir_it it;
+    struct fat_dirent d;
+    dir_open(v, dir, &it);
+    int r;
+    while ((r = dir_next(v, &it, &d, true)) == 1) {
+        const char *s = d.short_name, *dot = s, *t = NULL;
+        while (*dot && *dot != '.')
+            dot++;
+        for (const char *c = s; c < dot; c++)
+            if (*c == '~')
+                t = c;
+        /* the same extension */
+        const char *e = *dot ? dot + 1 : dot;
+        int k = 0;
+        while (e[k] && k < el && upc(e[k]) == ext[k])
+            k++;
+        if (!t || k != el || e[k])
+            continue;
+        int num = 0, digits = 0;
+        for (const char *c = t + 1; c < dot && digits < 6; c++, digits++) {
+            if (*c < '0' || *c > '9') {
+                digits = 0;
+                break;
+            }
+            num = num * 10 + (*c - '0');
+        }
+        if (!digits || t + 1 + digits != dot || num < 1 || num > MAX_TAIL)
+            continue;
+        /* the base, as cut for a tail this long */
+        int pl = bl < 8 - (1 + digits) ? bl : 8 - (1 + digits);
+        bool same = (int)(t - s) == pl;
+        for (int i = 0; same && i < pl; i++)
+            same = upc(s[i]) == (char)sn[i];
+        if (same)
+            used[num / 8] |= (uint8_t)(1 << (num % 8));
+    }
+    int n = 1;
+    while (n <= MAX_TAIL && (used[n / 8] >> (n % 8) & 1))
+        n++;
+    kfree(used);
+    if (r < 0)
+        return r;
+    if (n > MAX_TAIL)
+        return E_EXIST;
+    *out = n;
+    return 0;
+}
+
 /* UTF-8 -> UCS-2 (BMP); returns length or -1 if too long. */
 static int to_ucs2(const char *s, uint16_t *out, int max)
 {
@@ -553,27 +615,21 @@ static int dir_add(struct fat_vol *v, uint32_t dir, const char *name, uint8_t at
         if (exists)
             return E_EXIST;
     } else {
-        /* Numeric tail: BASE~N.EXT, as short as the number needs. */
-        uint8_t base[8];
-        memcpy(base, sn, 8);
-        for (int n = 1;; n++) {
-            if (n > 99999)
-                return E_EXIST;
-            char tail[8];
-            int tl = ksnprintf(tail, sizeof tail, "~%d", n);
-            int bl = 0;
-            while (bl < 8 && base[bl] != ' ')
-                bl++;
-            if (bl > 8 - tl)
-                bl = 8 - tl;
-            memset(sn, ' ', 8);
-            memcpy(sn, base, (size_t)bl);
-            memcpy(sn + bl, tail, (size_t)tl);
-            if ((r = sfn_exists(v, dir, sn, &exists)))
-                return r;
-            if (!exists)
-                break;
-        }
+        /* Numeric tail: BASE~N.EXT, as short as the number needs, the
+         * lowest N not taken. One pass over the folder finds the taken
+         * ones (a pass per N would make a folder of similar names slow). */
+        int bl = 0;
+        while (bl < 8 && sn[bl] != ' ')
+            bl++;
+        int n;
+        if ((r = free_tail(v, dir, sn, bl, &n)))
+            return r;
+        char tail[8];
+        int tl = ksnprintf(tail, sizeof tail, "~%d", n);
+        if (bl > 8 - tl)
+            bl = 8 - tl;
+        memset(sn + bl, ' ', (size_t)(8 - bl));
+        memcpy(sn + bl, tail, (size_t)tl);
     }
     int nlfn = exact ? 0 : (ulen + 12) / 13;
     int need = nlfn + 1;

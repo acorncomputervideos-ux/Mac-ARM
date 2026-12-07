@@ -9,7 +9,8 @@ at DEST if given (e.g. --add build/kernel8.img=kernel8.img). --sample adds
 the demo content: ninefold/settings.txt, ninefold/allow-writes (lets the
 kernel write to this volume), ninefold/desktop.bmp, README.TXT and a
 folder with long file names, and "Mac Files": an application with an
-AppleDouble resource fork and a MacBinary document (tools/macfile.py).
+AppleDouble resource fork and a MacBinary document (tools/macfile.py),
+and "Mac Disk.img", a small HFS Plus image (tools/mkhfsplus.py).
 Long names are written as VFAT LFN entries.
 
 mbr (default): 1 FAT32 "NINEBOOT" | 2 type 0xDA scratch (write-tested by the
@@ -306,8 +307,31 @@ def sample_mac_documents():
     }
 
 
+def sample_mac_disk():
+    """A small HFS Plus disk image (original contents) to open, and to copy
+    from onto the card by dragging items to the card's desktop icon."""
+    import mkhfsplus, rsrc, tempfile
+    E = mkhfsplus.Entry
+    notes = rsrc.ResourceFork()
+    notes.add(b"STR ", 128, pstr("A resource that travels with the file."))
+    entries = [
+        E("Read Me", b"This is a Mac disk image: HFS Plus, read-only in Ninefold.\r"
+                     b"Drag an item onto the card's icon on the desktop to copy it.\r",
+          ftype=b"TEXT", creator=b"ttxt", loc=(20, 120)),
+        E("Goodies", folder=True),
+        E("Goodies/Postcard", b"Greetings from an HFS Plus volume.\n", ftype=b"NFSD", creator=b"NFSA"),
+        E("Goodies/Notes", b"Copied files keep their type, creator and resource fork.\n",
+          rsrc=notes.to_bytes(), ftype=b"TEXT", creator=b"ttxt"),
+    ]
+    with tempfile.TemporaryDirectory() as d:
+        path = d + "/disk.img"
+        mkhfsplus.build(path, "Sample Disk", entries, size_mb=2)
+        return open(path, "rb").read()
+
+
 def sample_tree():
     return {
+        "Mac Disk.img": sample_mac_disk(),
         "Mac Files": sample_mac_files(),
         # Documents away from their application: the desktop database finds
         # Sample App in "Mac Files" and gives them its document icon.

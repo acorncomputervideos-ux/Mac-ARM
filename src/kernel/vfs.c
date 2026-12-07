@@ -581,6 +581,311 @@ int vfs_write_file(const char *path, const void *buf, uint32_t len)
     return r == (int)len ? 0 : (r < 0 ? r : E_NOSPC);
 }
 
+/* ---- copying ---- */
+#define COPY_CHUNK (64u * 1024)
+#define COPY_DEPTH 32
+#define FAT_MAX_FILE 0xffffffffull
+
+struct copy {
+    struct fat_vol *fv;
+    uint8_t *buf;
+    uint64_t done, total;
+    vfs_progress progress;
+    void *ctx;
+};
+
+/* `dir` + "/" + `name`, kmalloc'd. */
+static char *join(const char *dir, const char *name)
+{
+    size_t a = strlen(dir), b = strlen(name);
+    char *p = kmalloc(a + b + 2);
+    if (p) {
+        memcpy(p, dir, a);
+        p[a] = '/';
+        memcpy(p + a + 1, name, b + 1);
+    }
+    return p;
+}
+
+/* A name FAT can hold for item `d`: a MacBinary file loses its ".bin"
+ * (it is unpacked), characters FAT refuses become "_". */
+static void fat_name_for(const struct vfs_dirent *d, char *out, int cap)
+{
+    int n = (int)strlen(d->name);
+    if (d->wrap == VFS_MACBINARY && n > 4 && ieq_n(d->name + n - 4, ".bin", 4))
+        n -= 4;
+    if (n > cap - 1)
+        n = cap - 1;
+    for (int i = 0; i < n; i++) {
+        char c = d->name[i];
+        bool bad = (unsigned char)c < 0x20;
+        for (const char *b = "/\\:*?\"<>|"; *b; b++)
+            bad |= c == *b;
+        out[i] = bad ? '_' : c;
+    }
+    out[n] = 0;
+    for (int i = n - 1; i >= 0 && (out[i] == '.' || out[i] == ' '); i--)
+        out[i] = '_';                           /* Windows drops these */
+    if (out[0] == '.' && out[1] == '_')
+        out[0] = '_';                           /* it would be taken for a "._" file */
+    if (!n) {
+        out[0] = '_';
+        out[1] = 0;
+    }
+}
+
+/* Has the item Mac parts that need a "._" file? */
+static bool needs_sidecar(const struct vfs_dirent *d)
+{
+    return d->finder_flags || d->loc_v || d->loc_h || (!d->dir && (d->rsrc_size || d->type || d->creator));
+}
+
+/* A folder's items, read before copying (vfs_list's callback must not
+ * use the volume). */
+struct kids { struct vfs_dirent *e; int n, cap, err; };
+
+static int kids_add(void *ctx, const struct vfs_dirent *e)
+{
+    struct kids *k = ctx;
+    if (k->n == k->cap) {
+        int nc = k->cap ? k->cap * 2 : 16;
+        struct vfs_dirent *t = kmalloc(sizeof *t * (size_t)nc);
+        if (!t) {
+            k->err = E_NOMEM;
+            return 1;
+        }
+        if (k->n)
+            memcpy(t, k->e, sizeof *t * (size_t)k->n);
+        kfree(k->e);
+        k->e = t;
+        k->cap = nc;
+    }
+    k->e[k->n++] = *e;
+    return 0;
+}
+
+static int list_kids(const char *path, struct kids *k)
+{
+    *k = (struct kids){ 0 };
+    int r = vfs_list(path, kids_add, k);
+    if (!r)
+        r = k->err;
+    if (r) {
+        kfree(k->e);
+        k->e = NULL;
+    }
+    return r;
+}
+
+/* What a copy of `path` needs on a volume with `clus`-byte clusters. */
+static int measure(const char *path, const struct vfs_dirent *d, uint32_t clus, uint64_t *need, uint64_t *bytes,
+                   int depth)
+{
+    if (depth > COPY_DEPTH)
+        return E_RANGE;
+    uint64_t side = needs_sidecar(d) ? MF_AD_HEADER + (d->dir ? 0 : d->rsrc_size) : 0;
+    if (!d->dir && (d->size > FAT_MAX_FILE || side > FAT_MAX_FILE))
+        return E_RANGE;
+    *need += (d->dir ? clus : (d->size + clus - 1) / clus * clus) + (side + clus - 1) / clus * clus;
+    if (!d->dir) {
+        *bytes += d->size + d->rsrc_size;
+        return 0;
+    }
+    struct kids k;
+    int r = list_kids(path, &k);
+    for (int i = 0; !r && i < k.n; i++) {
+        char *p = join(path, k.e[i].name);
+        r = p ? measure(p, &k.e[i], clus, need, bytes, depth + 1) : E_NOMEM;
+        kfree(p);
+    }
+    kfree(k.e);
+    return r;
+}
+
+static int copy_fork(struct copy *c, const char *src, enum vfs_fork fork, struct fat_file *dst)
+{
+    int r;
+    struct vfs_file *f = vfs_open(src, fork, &r);
+    if (!f)
+        return r;
+    for (;;) {
+        int n = vfs_read(f, c->buf, COPY_CHUNK);
+        if (n <= 0) {
+            r = n;
+            break;
+        }
+        int w = fat_write(dst, c->buf, (uint32_t)n);
+        if (w != n) {
+            r = w < 0 ? w : E_NOSPC;
+            break;
+        }
+        c->done += (uint32_t)n;
+        if (c->progress)
+            c->progress(c->ctx, c->done, c->total);
+    }
+    vfs_close(f);
+    return r;
+}
+
+/* `drel`'s "._" file: the Finder info and resource fork of `src`. */
+static int write_sidecar(struct copy *c, const char *src, const struct vfs_dirent *d, const char *drel)
+{
+    size_t n = strlen(drel) + 3;
+    char *sc = kmalloc(n);
+    if (!sc)
+        return E_NOMEM;
+    int r = E_INVAL;
+    if (sidecar_path(drel, sc, (int)n)) {
+        uint8_t h[MF_AD_HEADER];
+        uint32_t rl = d->dir ? 0 : (uint32_t)d->rsrc_size;
+        mf_appledouble_header(h, d->dir ? 0 : d->type, d->dir ? 0 : d->creator, d->finder_flags, d->loc_v,
+                              d->loc_h, rl);
+        struct fat_file *f = fat_open(c->fv, sc, FAT_O_WRITE | FAT_O_CREATE | FAT_O_TRUNC, &r);
+        if (f) {
+            r = fat_write(f, h, sizeof h);
+            r = r == (int)sizeof h ? 0 : (r < 0 ? r : E_NOSPC);
+            if (!r && rl)
+                r = copy_fork(c, src, VFS_RSRC, f);
+            fat_close(f);
+        }
+    }
+    kfree(sc);
+    return r;
+}
+
+/* A free name in FAT folder `dir` for `name`: itself, else "name 2"... */
+static char *free_name(struct fat_vol *fv, const char *dir, const char *name)
+{
+    struct fat_dirent fd;
+    char alt[FAT_MAX_NAME];
+    char *p = join(dir, name);
+    for (int i = 2; p && !fat_stat(fv, p, &fd) && i < 1000; i++) {
+        kfree(p);
+        ksnprintf(alt, sizeof alt, "%s %d", name, i);
+        p = join(dir, alt);
+    }
+    return p;
+}
+
+static int copy_item(struct copy *c, const char *src, const struct vfs_dirent *d, const char *drel, int depth)
+{
+    int r;
+    if (depth > COPY_DEPTH)
+        return E_RANGE;
+    if (d->dir) {
+        if ((r = fat_mkdir(c->fv, drel)))
+            return r;
+        if (needs_sidecar(d) && (r = write_sidecar(c, src, d, drel)))
+            return r;
+        struct kids k;
+        if ((r = list_kids(src, &k)))
+            return r;
+        char name[FAT_MAX_NAME];
+        for (int i = 0; !r && i < k.n; i++) {
+            fat_name_for(&k.e[i], name, sizeof name);
+            char *s = join(src, k.e[i].name), *t = free_name(c->fv, drel, name);
+            r = s && t ? copy_item(c, s, &k.e[i], t, depth + 1) : E_NOMEM;
+            kfree(s);
+            kfree(t);
+        }
+        kfree(k.e);
+        return r;
+    }
+    struct fat_file *f = fat_open(c->fv, drel, FAT_O_WRITE | FAT_O_CREATE | FAT_O_TRUNC, &r);
+    if (!f)
+        return r;
+    r = copy_fork(c, src, VFS_DATA, f);
+    fat_close(f);
+    if (!r && needs_sidecar(d))
+        r = write_sidecar(c, src, d, drel);
+    return r;
+}
+
+/* Remove a FAT file or folder and all inside it (a failed copy). */
+static int names_add(void *ctx, const struct fat_dirent *e)
+{
+    struct kids *k = ctx;
+    struct vfs_dirent v = { 0 };
+    ksnprintf(v.name, sizeof v.name, "%s", e->name);
+    return kids_add(k, &v);
+}
+
+static void remove_tree(struct fat_vol *fv, const char *rel, int depth)
+{
+    struct fat_dirent d;
+    if (fat_stat(fv, rel, &d) || depth > COPY_DEPTH + 1)
+        return;
+    if (d.attr & FAT_ATTR_DIR) {
+        struct kids k = { 0 };
+        fat_list(fv, rel, names_add, &k);
+        for (int i = 0; i < k.n; i++) {
+            char *p = join(rel, k.e[i].name);
+            if (p)
+                remove_tree(fv, p, depth + 1);
+            kfree(p);
+        }
+        kfree(k.e);
+    }
+    fat_unlink(fv, rel);
+}
+
+int vfs_copy(const char *from, const char *to_dir, char *made, int made_cap, vfs_progress progress, void *ctx)
+{
+    struct vfs_volume *sv, *dv;
+    const char *srel, *drel;
+    int r = vfs_resolve(from, &sv, &srel);
+    if (!r)
+        r = vfs_resolve(to_dir, &dv, &drel);
+    if (r)
+        return r;
+    if (dv->kind != VFS_FAT || !fat_writable(dv->fat))
+        return E_RDONLY;
+    if (!*srel)
+        return E_INVAL;                             /* a whole volume */
+    struct vfs_dirent d;
+    struct fat_dirent dd;
+    if ((r = vfs_stat(from, &d)) || (r = fat_stat(dv->fat, drel, &dd)))
+        return r;
+    if (!(dd.attr & FAT_ATTR_DIR))
+        return E_NOTDIR;
+    /* not into itself, or a folder inside it */
+    size_t sl = strlen(srel);
+    if (sv == dv && ieq_n(drel, srel, (int)sl) && (drel[sl] == 0 || drel[sl] == '/'))
+        return E_INVAL;
+    char name[FAT_MAX_NAME];
+    fat_name_for(&d, name, sizeof name);
+    char *dst = join(drel, name);
+    if (!dst)
+        return E_NOMEM;
+    struct copy c = { dv->fat, NULL, 0, 0, progress, ctx };
+    uint64_t need = 0;
+    if (!fat_stat(dv->fat, dst, &dd))
+        r = E_EXIST;
+    else if (!(r = measure(from, &d, fat_cluster_bytes(dv->fat), &need, &c.total, 0))) {
+        int64_t free = fat_free_bytes(dv->fat);
+        if (free >= 0 && need > (uint64_t)free)
+            r = E_NOSPC;
+        else if (!(c.buf = kmalloc(COPY_CHUNK)))
+            r = E_NOMEM;
+    }
+    if (!r) {
+        r = copy_item(&c, from, &d, dst, 0);
+        if (r) {
+            remove_tree(dv->fat, dst, 0);
+            size_t n = strlen(dst) + 3;
+            char *sc = kmalloc(n);
+            if (sc && sidecar_path(dst, sc, (int)n))
+                fat_unlink(dv->fat, sc);
+            kfree(sc);
+        }
+    }
+    kfree(c.buf);
+    kfree(dst);
+    if (!r && made)
+        ksnprintf(made, (size_t)made_cap, "%s/%s", to_dir, name);
+    return r;
+}
+
 /* ---- disk images ---- */
 struct image_dev {
     struct blockdev bd;
@@ -697,6 +1002,7 @@ const char *vfs_strerror(int err)
     case E_BADFS:    return "not a volume Ninefold can read";
     case E_TIMEOUT:  return "timed out";
     case E_NOMEDIUM: return "no card";
+    case E_RANGE:    return "too big for FAT32";
     case E_XDEV:     return "on another volume";
     default:         return "error";
     }

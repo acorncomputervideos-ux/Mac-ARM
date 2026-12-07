@@ -9,7 +9,7 @@ directory entries and VFAT long file names.
 |---|---|
 | Reads | files, folders, long names (UTF-16 → UTF-8), 8.3 aliases, NT lower-case flags, volume label |
 | Writes | create, overwrite, append, truncate, new folder, delete (files and empty folders) |
-| Names | case-insensitive lookup; new names get LFN entries plus a unique `NAME~N.EXT` alias |
+| Names | case-insensitive lookup; new names get LFN entries plus a unique `NAME~N.EXT` alias (the lowest free N, found in one pass over the folder) |
 | Metadata | both FAT copies updated; FSInfo free count and next-free hint kept current |
 | Limits | 512-byte sectors only (every SD card); no FAT12/16 or exFAT yet; file timestamps are the kernel's build time until there is a clock |
 
@@ -260,8 +260,8 @@ moves files.
   updated. A folder cannot be moved into itself or a folder inside it,
   and a name already taken is refused (a change of case only is
   allowed). `vfs_rename` moves a file's AppleDouble `._` file with it.
-  Moving to another volume is refused ("on another volume"): copying is
-  not written yet. HFS volumes are read-only.
+  Moving to another volume is a copy (milestone 7f, below). HFS volumes
+  are read-only.
 * **Where an icon goes.** In order: where the user put it in Ninefold;
   else where a Mac put it, read from the Finder info's `fdLocation` /
   `frLocation` (in AppleDouble, MacBinary or on HFS); else the first
@@ -303,6 +303,62 @@ restart; Clean Up; and dragging a file onto "Enclosing Folder".
 ![After View > Clean Up](media/ninefold-m7e-clean-up.png)
 
 ![A file dragged onto "Enclosing Folder"](media/ninefold-m7e-move.png)
+
+## Copying between volumes (milestone 7f)
+Dragging an icon onto the card's icon on the desktop copies it to the
+top level of the card, from any volume: a Mac disk image, an HFS
+partition, or another FAT volume. An item already on the card is moved
+there instead, as the Finder does within one disk.
+
+* **What is copied** (`vfs_copy`, `src/kernel/vfs.c`): the data fork,
+  and, when there is any, the resource fork and Finder info (type,
+  creator, Finder flags, the icon's place) in a `._` AppleDouble file
+  beside it, as macOS stores Mac files on FAT. Folders are copied with
+  everything inside them. A MacBinary file is unpacked on the way:
+  `Note.bin` becomes `Note` and `._Note`.
+* **Names.** Characters FAT names cannot hold (`/ \ : * ? " < > |` and
+  control characters) become `_`; a trailing dot or space becomes `_`.
+  HFS shows `/` in a name as `:`, so "Either/Or" arrives as "Either_Or".
+  Inside a folder, two names that become the same (on a case-sensitive
+  HFSX disk, "README" and "readme") are kept apart as "readme 2".
+* **Before it starts** the whole copy is measured: if it would not fit,
+  it is refused ("disk full") and nothing is written. Forks of 4 GB or
+  more are refused ("too big for FAT32"). If a copy fails part way,
+  what was written is removed again.
+* **Progress** shows in the window's status line as a percentage. The
+  desktop waits for the copy to finish.
+* **The `._` file** is a plain version 2 AppleDouble file (RFC 1740)
+  with two entries, Finder info and resource fork, the layout Apple's
+  developer note describes. macOS writes a longer Finder info entry
+  (with extended attributes after it); both are valid, and Ninefold
+  reads both.
+
+Writing many files into one folder showed that the FAT driver looked
+for a free `NAME~N` alias by scanning the folder once per N, which made
+a folder of 2000 similar names take over a minute to fill on the host.
+It now finds the lowest free N in one pass.
+
+**Provenance.** Original code. The AppleDouble format is from Apple's
+published "AppleSingle/AppleDouble Formats for Foreign Files" developer
+note (RFC 1740). Copying onto a disk's icon follows the Finder's
+behaviour as Apple's user guides describe it; no Finder code is used.
+
+**Tested** by `tests/host/test_vfs.c`: files and folders copied from
+HFS Plus, classic HFS and HFSX images and from the FAT volume itself,
+with both forks checked byte for byte; 2000 files in one folder; an
+empty folder; names FAT cannot hold; a name taken; MacBinary unpacked;
+progress counted; a folder into itself refused; copies of a 16 MB image
+until the volume is full (the last refused before it starts, taking no
+space). `fsck.fat` checks the volume afterwards, and
+`tests/host/check_copies.py` reads the copies with mtools and compares
+the `._` files with what `tools/macfile.py` writes for the same Finder
+info. In QEMU: the sample card's "Mac Disk.img" (an original HFS Plus
+image) is opened and its "Goodies" folder dragged to the card's icon;
+after a restart the copied document still shows its application's icon.
+
+![Dragging a folder from a Mac disk image onto the card](media/ninefold-m7f-copy.png)
+
+![The copied folder on the card, its document's type and creator kept](media/ninefold-m7f-copied.png)
 
 ## Disk images
 Click a disk image file in the Files window and it is mounted, read-only,
@@ -431,6 +487,7 @@ the desktop with all four cores; a corrupted transfer is refused with
 * Compressed disk images (NDIF, UDIF `.dmg`).
 * Writing resource forks or Finder info to FAT32 (AppleDouble files are
   read, not created).
-* exFAT. Copying or moving files between volumes, and dragging to the
-  desktop or the Bin.
+* exFAT. Dragging to the Bin, to the desktop, or into a folder of another
+  volume (copies go to the card's top level for now); a dialog when a
+  name is taken; copying in the background.
 * Writing icon positions into Finder info (they go to `positions.txt`).

@@ -55,7 +55,11 @@ bool files_desktop_changed(void);
  * moving the icon or, dropped on a folder, the file. */
 bool files_can_drag(rect_t r, int x, int y);
 enum win_kind files_drag(rect_t r, int x, int y, int dx, int dy);
-void files_clean_up(rect_t r);           /* View > Clean Up */
+void files_clean_up(rect_t r);
+/* What a drop at global (gx, gy) lands on: the desktop's card or Bin
+ * icon (not covered by a window), or nothing. */
+enum { DROP_NONE, DROP_CARD, DROP_BIN };
+int desktop_drop_target(int gx, int gy);           /* View > Clean Up */
 void viewer_draw_text(rect_t r);
 void viewer_draw_picture(rect_t r);
 enum win_kind viewer_click_picture(rect_t r, int x, int y);

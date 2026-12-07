@@ -24,6 +24,7 @@
 #include "ui/wm.h"
 #include "ui/uidraw.h"
 #include "gfx/bmp.h"
+#include "gfx/gfx.h"
 #include "heap.h"
 #include "kprintf.h"
 #include "settings.h"
@@ -867,12 +868,11 @@ static bool folder_of(int idx, char *out, int cap)
     return true;
 }
 
-static void move_into(int idx, int target)
+/* Move item `idx` into the folder `dir` on its volume. */
+static void move_to(int idx, const char *dir)
 {
-    char dir[sizeof cwd], from[sizeof cwd + 260], to[sizeof cwd + 260];
+    char from[sizeof cwd + 260], to[sizeof cwd + 260];
     struct ent *e = &ents[idx];
-    if (!folder_of(target, dir, sizeof dir))
-        return;
     item_path(e, from, sizeof from);
     ksnprintf(to, sizeof to, "%s/%s", dir, e->d.name);
     char name[64];
@@ -890,6 +890,68 @@ static void move_into(int idx, int target)
     iconpos_save();
     reload();
     set_msg(C_SHADOW, "Moved \"%s\" to \"%s\".", name, dn);
+}
+
+static void move_into(int idx, int target)
+{
+    char dir[sizeof cwd];
+    if (folder_of(target, dir, sizeof dir))
+        move_to(idx, dir);
+}
+
+/* ---- copying to the card ---------------------------------------------------- */
+static struct layout copy_L;                 /* the window, to show progress in */
+static const char *copy_name;
+static int copy_pct;
+
+static void copy_progress(void *ctx, uint64_t done, uint64_t total)
+{
+    (void)ctx;
+    int pct = total ? (int)(done * 100 / total) : 100;
+    if (pct == copy_pct)
+        return;
+    copy_pct = pct;
+    char l[100];
+    ksnprintf(l, sizeof l, "Copying \"%s\": %d%%", copy_name, pct);
+    const struct layout *L = &copy_L;
+    ui_fill(R(L->c.x, L->status_y + 1, L->c.w, L->c.y + L->c.h - L->status_y - 1), C_PLAT_LT);
+    ui_text(L->c.x + 8, L->status_y + 4, l, C_SHADOW);
+    gfx_present();                              /* now, not when the copy is over */
+}
+
+/* The selection dropped on the card's icon: copied to the card's top
+ * level from another volume, moved there from a folder on the card. */
+static void drop_on_card(const struct layout *L, int idx)
+{
+    struct ent *e = &ents[idx];
+    char from[sizeof cwd + 260], root[40], made[300];
+    struct vfs_volume *sv, *cv;
+    const char *r1, *r2;
+    item_path(e, from, sizeof from);
+    if (vfs_resolve(from, &sv, &r1) || vfs_resolve("/boot", &cv, &r2)) {
+        set_msg(C_ERROR, "There is no card to copy to.%s%s", "", "");
+        return;
+    }
+    ksnprintf(root, sizeof root, "/%s", cv->name);
+    if (sv == cv) {
+        bool at_root = true;                    /* only one "/" after the volume's name */
+        for (const char *c = r1 + (*r1 == '/'); *c; c++)
+            at_root &= *c != '/';
+        if (!at_root)
+            move_to(idx, root);
+        return;
+    }
+    char name[64];
+    ksnprintf(name, sizeof name, "%s", e->d.name);
+    copy_L = *L;
+    copy_name = name;
+    copy_pct = -1;
+    copy_progress(NULL, 0, 1);
+    int r = vfs_copy(from, root, made, sizeof made, copy_progress, NULL);
+    if (r)
+        set_msg(C_ERROR, "Can't copy \"%s\": %s", name, vfs_strerror(r));
+    else
+        set_msg(C_SHADOW, "Copied \"%s\" to \"%s\".", name, cv->name);
 }
 
 /* An item's outline, in global coordinates, for DragGrayRgn. */
@@ -941,6 +1003,17 @@ enum win_kind files_drag(rect_t r, int x, int y, int gdx, int gdy)
     if (off == (int32_t)0x80008000 || off == 0)
         return WIN_FILES;
     int dh = (int16_t)(off & 0xffff), dv = (int16_t)(off >> 16), ex = x + dh, ey = y + dv;
+    /* dropped on the desktop's icons */
+    switch (desktop_drop_target(ex + gdx, ey + gdy)) {
+    case DROP_CARD:
+        drop_on_card(&L, idx);
+        return WIN_FILES;
+    case DROP_BIN:
+        set_msg(C_SHADOW, "The Bin can't take items yet: nothing was deleted.%s%s", "", "");
+        return WIN_FILES;
+    default:
+        break;
+    }
     /* dropped on a folder: move it there */
     int target = hit_item(&L, ex, ey);
     char dir[sizeof cwd];

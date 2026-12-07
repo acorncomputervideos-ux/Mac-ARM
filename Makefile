@@ -153,6 +153,7 @@ test: $(BUILD)/System.rsrc $(BUILD)/ROM.rsrc
 	@if command -v mtype >/dev/null; then mtype -i $(BUILD)/tests/fat.img "::/Written by Ninefold.txt" | tail -c 4; echo; \
 	  test "$$(mtype -i $(BUILD)/tests/fat.img '::/New Folder/Renamed, with a long name.txt' | wc -c)" = 3000 && \
 	  test "$$(MTOOLS_SKIP_CHECK=1 mdir -b -i $(BUILD)/tests/fat.img '::/moved inner' | wc -l)" = 21 && \
+	  test "$$(MTOOLS_SKIP_CHECK=1 mdir -b -i $(BUILD)/tests/fat.img '::/Similar' | wc -l)" = 150 && \
 	  echo "mtools: moved files and folders read back" || { echo "mtools: moved files FAILED"; exit 1; }; \
 	  else echo "(mtools not installed: skipped)"; fi
 	@# HFS and HFS+ (read-only): images from tools/mkhfsplus.py (checked by fsck.hfsplus
@@ -164,6 +165,8 @@ test: $(BUILD)/System.rsrc $(BUILD)/ROM.rsrc
 	python3 tests/host/mk_mac_tests.py $(BUILD)/tests/vfs $(BUILD)/tests/hfs
 	$(HOSTCC) -std=c11 -O1 -Wall -Wextra -Isrc/include tests/host/test_vfs.c src/kernel/vfs.c src/kernel/fat.c src/kernel/hfs.c src/kernel/partition.c src/kernel/macfile.c src/kernel/macroman.c -o $(BUILD)/tests/test_vfs
 	$(BUILD)/tests/test_vfs $(BUILD)/tests/vfs > $(BUILD)/tests/vfs.log || { cat $(BUILD)/tests/vfs.log; exit 1; }
+	@if command -v fsck.fat >/dev/null; then fsck.fat -n $(BUILD)/tests/vfs/after.img | tail -1; fi
+	@if command -v mtype >/dev/null && test -f $(BUILD)/tests/vfs/after.img; then python3 tests/host/check_copies.py $(BUILD)/tests/vfs/after.img; fi
 	$(HOSTCC) -std=c11 -O1 -Wall -Wextra -Isrc/include -Isrc tests/host/test_desktopdb.c src/toolbox/desktopdb.c src/toolbox/icons.c src/toolbox/resource_vfs.c src/toolbox/resource.c src/toolbox/memory.c src/kernel/vfs.c src/kernel/fat.c src/kernel/hfs.c src/kernel/partition.c src/kernel/macfile.c src/kernel/macroman.c -o $(BUILD)/tests/test_desktopdb
 	$(BUILD)/tests/test_desktopdb $(BUILD)/tests/vfs
 	$(HOSTCC) -std=c11 -O1 -Wall -Wextra -Isrc/include -Isrc tests/host/test_iconpos.c src/ui/iconpos.c src/kernel/vfs.c src/kernel/fat.c src/kernel/hfs.c src/kernel/partition.c src/kernel/macfile.c src/kernel/macroman.c -o $(BUILD)/tests/test_iconpos

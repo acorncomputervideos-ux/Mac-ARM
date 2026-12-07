@@ -254,6 +254,27 @@ int main(int argc, char **argv)
     CHECK(fat_stat(v, "/README.TXT", &d) == 0);                /* still there after all that */
     printf("    ok\n");
 
+    /* many names that share their first characters: each gets its own
+     * numeric tail (BASE~N), the lowest free, past ~9 and ~99 */
+    printf("numeric tails:\n");
+    CHECK(fat_mkdir(v, "/Similar") == 0);
+    char nm[64];
+    for (int i = 0; i < 150; i++) {
+        snprintf(nm, sizeof nm, "/Similar/Picture number %03d.jpeg", i);
+        f = fat_open(v, nm, FAT_O_WRITE | FAT_O_CREATE, &err);
+        CHECK(f != NULL);
+        if (f) fat_close(f);
+    }
+    CHECK(fat_stat(v, "/Similar/Picture number 000.jpeg", &d) == 0 && !strcmp(d.short_name, "PICTUR~1.JPE"));
+    CHECK(fat_stat(v, "/Similar/Picture number 009.jpeg", &d) == 0 && !strcmp(d.short_name, "PICTU~10.JPE"));
+    CHECK(fat_stat(v, "/Similar/Picture number 149.jpeg", &d) == 0 && !strcmp(d.short_name, "PICT~150.JPE"));
+    CHECK(fat_unlink(v, "/Similar/Picture number 004.jpeg") == 0);          /* ~5 is free again */
+    f = fat_open(v, "/Similar/Picture again.jpeg", FAT_O_WRITE | FAT_O_CREATE, &err);
+    if (f) fat_close(f);
+    CHECK(fat_stat(v, "/Similar/Picture again.jpeg", &d) == 0 && !strcmp(d.short_name, "PICTUR~5.JPE"));
+    CHECK(list(v, "/Similar") == 150);
+    printf("    ok\n");
+
     printf("%lld KB free at end\n", (long long)(fat_free_bytes(v) / 1024));
     fclose(img);
     if (fails) { printf("%d check(s) FAILED\n", fails); return 1; }

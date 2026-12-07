@@ -138,7 +138,7 @@ static void draw_about(rect_t r)
 
     int y = r.y + TITLE_H + 14;
     ui_blit_keyed(r.x + 18, y - 4, 32, 32, logo32, 32);
-    ui_text(r.x + 60, y, "Ninefold 0.16 - Milestone 7e", C_BLACK);
+    ui_text(r.x + 60, y, "Ninefold 0.17 - Milestone 7f", C_BLACK);
     ui_text(r.x + 60, y + 15, "bare-metal AArch64, no Linux underneath", C_SHADOW);
     y += 40;
     ui_hline(r.x + 16, y - 8, r.w - 32, C_PLAT_DK);
@@ -184,8 +184,8 @@ static void draw_help(rect_t r)
         "",
         "Double-click the SD card icon to browse it. In its",
         "window, click to select and double-click (or File > Open)",
-        "to open. Drag an icon to move it, or onto a folder to",
-        "move the file there. View > Clean Up lines icons up.",
+        "to open. Drag an icon onto a folder to move it there,",
+        "or onto the card's icon to copy it to the card.",
         "",
         "Serial: GPIO14 = TX (pin 8), GPIO15 = RX (pin 10),",
         "GND (pin 6), 115200 baud 8N1, 3.3 V levels only.",
@@ -1085,6 +1085,18 @@ static void content_click(WindowPtr w, Point p, uint32_t when)
         }
         break;
     }
+}
+
+int desktop_drop_target(int gx, int gy)
+{
+    WindowPtr w;
+    if (FindWindow((Point){ (int16_t)gy, (int16_t)gx }, &w) != inDesk)
+        return DROP_NONE;
+    if (rect_contains(icon_rect(SEL_SD), gx, gy))
+        return DROP_CARD;
+    if (rect_contains(icon_rect(SEL_BIN), gx, gy))
+        return DROP_BIN;
+    return DROP_NONE;
 }
 
 static void desk_click(const EventRecord *e)

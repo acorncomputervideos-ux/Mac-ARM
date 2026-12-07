@@ -314,6 +314,96 @@ static void test_rename(void)
     CHECK(vfs_stat("/MACFILES/Lonely", &d) == 0 && d.wrap == VFS_PLAIN);
 }
 
+/* ---- copying between volumes ---- */
+struct prog { uint64_t done, total; int calls; };
+static void prog_cb(void *ctx, uint64_t done, uint64_t total)
+{
+    struct prog *p = ctx;
+    CHECK(done > p->done && done <= total);
+    p->done = done;
+    p->total = total;
+    p->calls++;
+}
+static int counted;
+static int count_cb(void *ctx, const struct vfs_dirent *e) { (void)ctx; (void)e; counted++; return 0; }
+static int count(const char *path) { counted = 0; return vfs_list(path, count_cb, NULL) ? -1 : counted; }
+
+static void test_copy(void)
+{
+    printf("Copying between volumes:\n");
+    struct vfs_dirent d;
+    if (vfs_stat("/Ninefold HD/Read Me", &d)) {
+        printf("  (no images: skipped)\n");
+        return;
+    }
+    static uint8_t buf[300000];
+    char made[300];
+    CHECK(vfs_mkdir("/MACFILES/Copies") == 0);
+    /* a file with Finder info and an icon place */
+    CHECK(vfs_copy("/Ninefold HD/Read Me", "/MACFILES/Copies", made, sizeof made, NULL, NULL) == 0);
+    CHECK(!strcmp(made, "/MACFILES/Copies/Read Me"));
+    CHECK(vfs_stat(made, &d) == 0 && d.wrap == VFS_APPLEDOUBLE && d.type == FOURCC("TEXT") &&
+          d.creator == FOURCC("ttxt") && d.loc_v == 150 && d.loc_h == 260 && d.rsrc_size == 0);
+    CHECK(read_fork(made, VFS_DATA, buf, sizeof buf) == 21 && !memcmp(buf, "Hello from HFS Plus.\n", 21));
+    /* a folder: a fragmented file with both forks, counted as it goes */
+    struct prog pr = { 0 };
+    CHECK(vfs_copy("/Ninefold HD/Big", "/MACFILES/Copies", made, sizeof made, prog_cb, &pr) == 0);
+    CHECK(pr.done == 205000 && pr.total == 205000 && pr.calls >= 4);
+    CHECK(read_fork("/MACFILES/Copies/Big/fragmented.bin", VFS_DATA, buf, sizeof buf) == 200000 && is_pattern(buf, 200000, 1));
+    CHECK(read_fork("/MACFILES/Copies/Big/fragmented.bin", VFS_RSRC, buf, sizeof buf) == 5000 && is_pattern(buf, 5000, 2));
+    /* an application, from HFS Plus and from classic HFS */
+    CHECK(vfs_copy("/Ninefold HD/Apps", "/MACFILES/Copies", made, sizeof made, NULL, NULL) == 0);
+    CHECK(vfs_stat("/MACFILES/Copies/Apps/Tiny App", &d) == 0 && d.type == FOURCC("APPL") && d.creator == FOURCC("TINY"));
+    CHECK(read_fork("/MACFILES/Copies/Apps/Tiny App", VFS_RSRC, buf, sizeof buf) == 20000 && is_pattern(buf, 20000, 3));
+    CHECK(vfs_copy("/Classic Disk/Stuff/Classic App", "/MACFILES/Copies/Apps", made, sizeof made, NULL, NULL) == 0);
+    CHECK(read_fork("/MACFILES/Copies/Apps/Classic App", VFS_RSRC, buf, sizeof buf) == 3000 && is_pattern(buf, 3000, 5));
+    /* a folder of many, and an empty one */
+    CHECK(vfs_copy("/Ninefold HD/Many", "/MACFILES/Copies", made, sizeof made, NULL, NULL) == 0);
+    CHECK(count("/MACFILES/Copies/Many") == count("/Ninefold HD/Many") && counted > 100);
+    CHECK(read_fork("/MACFILES/Copies/Many/file0100", VFS_DATA, buf, sizeof buf) == 200 && is_pattern(buf, 200, 100));
+    CHECK(vfs_copy("/Ninefold HD/Empty Folder", "/MACFILES/Copies", made, sizeof made, NULL, NULL) == 0);
+    CHECK(vfs_stat(made, &d) == 0 && d.dir && count(made) == 0);
+    /* names: what FAT cannot hold, and a plain file stays plain */
+    CHECK(vfs_copy("/Ninefold HD/Either:Or", "/MACFILES/Copies", made, sizeof made, NULL, NULL) == 0);
+    CHECK(!strcmp(made, "/MACFILES/Copies/Either_Or") && vfs_stat(made, &d) == 0 && d.wrap == VFS_PLAIN && d.size == 6);
+    CHECK(vfs_copy("/Case Sensitive/README", "/MACFILES/Copies", made, sizeof made, NULL, NULL) == 0);
+    CHECK(vfs_copy("/Case Sensitive/readme", "/MACFILES/Copies", made, sizeof made, NULL, NULL) == E_EXIST);
+    /* MacBinary is unpacked: "Packed.bin" becomes "Packed" with a "._" file */
+    int n = read_fork("/MACFILES/Images/Folder/Packed.bin", VFS_DATA, buf, sizeof buf);
+    CHECK(vfs_copy("/MACFILES/Images/Folder/Packed.bin", "/MACFILES/Copies", made, sizeof made, NULL, NULL) == 0);
+    CHECK(!strcmp(made, "/MACFILES/Copies/Packed") && vfs_stat(made, &d) == 0 && d.wrap == VFS_APPLEDOUBLE &&
+          d.type == FOURCC("PACK") && (int)d.size == n);
+    /* what it refuses, leaving nothing behind */
+    CHECK(vfs_copy("/MACFILES/Lonely", "/Ninefold HD", made, sizeof made, NULL, NULL) == E_RDONLY);
+    CHECK(vfs_copy("/MACFILES/Copies", "/MACFILES/Copies/Big", made, sizeof made, NULL, NULL) == E_INVAL);
+    CHECK(vfs_copy("/MACFILES/Copies", "/MACFILES/Copies", made, sizeof made, NULL, NULL) == E_INVAL);
+    CHECK(vfs_copy("/Ninefold HD/Read Me", "/MACFILES/Copies", made, sizeof made, NULL, NULL) == E_EXIST);
+    CHECK(vfs_copy("/Ninefold HD/Read Me", "/MACFILES/Copies/Read Me", made, sizeof made, NULL, NULL) == E_NOTDIR);
+    CHECK(vfs_copy("/Ninefold HD/Nothing", "/MACFILES/Copies", made, sizeof made, NULL, NULL) == E_NOENT);
+    CHECK(vfs_copy("/Ninefold HD", "/MACFILES/Copies", made, sizeof made, NULL, NULL) == E_INVAL);
+    /* copies of a 16 MB image until the volume is full: the last is
+     * refused before it starts and takes no space */
+    int r = 0, k;
+    char dir[64];
+    for (k = 0; k < 6 && !r; k++) {
+        snprintf(dir, sizeof dir, "/MACFILES/Copies/Full %d", k);
+        CHECK(vfs_mkdir(dir) == 0);
+        int64_t before = vfs_free_bytes(vfs_volume(0));
+        r = vfs_copy("/MACFILES/Images/HFSPlus.img", dir, made, sizeof made, NULL, NULL);
+        CHECK(r == 0 || (r == E_NOSPC && vfs_free_bytes(vfs_volume(0)) == before && count(dir) == 0));
+    }
+    CHECK(r == E_NOSPC && k >= 2);
+    for (int i = 0; i < k; i++) {                  /* make room again */
+        snprintf(dir, sizeof dir, "/MACFILES/Copies/Full %d/HFSPlus.img", i);
+        vfs_unlink(dir);
+        snprintf(dir, sizeof dir, "/MACFILES/Copies/Full %d", i);
+        CHECK(vfs_unlink(dir) == 0);
+    }
+    /* the copy within the volume: a folder next to itself is fine */
+    CHECK(vfs_copy("/MACFILES/Copies/Apps", "/MACFILES/Copies/Big", made, sizeof made, NULL, NULL) == 0);
+    CHECK(read_fork("/MACFILES/Copies/Big/Apps/Classic App", VFS_RSRC, buf, sizeof buf) == 3000);
+}
+
 int main(int argc, char **argv)
 {
     if (argc != 2) { fprintf(stderr, "usage: test_vfs DIR\n"); return 2; }
@@ -327,6 +417,12 @@ int main(int argc, char **argv)
     test_images();
     test_fuzz();
     test_rename();
+    test_copy();
+    /* the volume as the tests left it, for fsck.fat and mtools */
+    snprintf(p, sizeof p, "%s/after.img", argv[1]);
+    FILE *out = fopen(p, "wb");
+    CHECK(out && fwrite(img, 1, img_len, out) == img_len);
+    if (out) fclose(out);
     if (fails) { printf("vfs: %d check(s) FAILED\n", fails); return 1; }
     printf("vfs: all checks passed\n");
     return 0;

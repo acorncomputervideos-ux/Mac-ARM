@@ -1,5 +1,6 @@
 /* The shell's drawing kit on QuickDraw (see uidraw.h). Original code. */
 #include "ui/uidraw.h"
+#include "macroman.h"
 #include "toolbox/quickdraw.h"
 #include "toolbox/fonts.h"
 #include "heap.h"
@@ -66,22 +67,30 @@ enum ui_face ui_select_face(enum ui_face f)
     return old;
 }
 
-int ui_text(int x, int y, const char *s, color_t c)
+/* Shell strings are UTF-8; the fonts are Mac Roman. */
+static int mac_text(const char *s, char *out, int cap) { return utf8_to_macroman(s, out, cap); }
+
+static int draw_mac(int x, int y, const char *m, int n, color_t c)
 {
     use_face();
     color(c);
     MoveTo((int16_t)x, (int16_t)(y + GFX_BASELINE));
-    qd_draw_cstring(s);
-    return ui_text_width(s);
+    DrawText(m, 0, (int16_t)n);
+    return TextWidth(m, 0, (int16_t)n);
+}
+
+int ui_text(int x, int y, const char *s, color_t c)
+{
+    char m[256];
+    return draw_mac(x, y, m, mac_text(s, m, sizeof m), c);
 }
 
 int ui_text_width(const char *s)
 {
+    char m[256];
+    int n = mac_text(s, m, sizeof m);
     use_face();
-    int n = 0;
-    while (s[n])
-        n++;
-    return TextWidth(s, 0, (int16_t)n);
+    return TextWidth(m, 0, (int16_t)n);
 }
 
 int ui_font_height(void)
@@ -94,22 +103,22 @@ int ui_font_height(void)
 
 void ui_text_clipped(int x, int y, const char *s, int maxw, color_t c)
 {
-    if (ui_text_width(s) <= maxw) {
-        ui_text(x, y, s, c);
+    char m[256];
+    int n = mac_text(s, m, sizeof m);
+    use_face();
+    if (TextWidth(m, 0, (int16_t)n) <= maxw) {
+        draw_mac(x, y, m, n, c);
         return;
     }
-    char buf[160];
-    int n = 0, dots = ui_text_width("...");
-    while (s[n] && n < (int)sizeof buf - 4) {
-        buf[n] = s[n];
-        buf[n + 1] = 0;
-        if (ui_text_width(buf) + dots > maxw)
+    m[n++] = (char)0xc9;                    /* Mac Roman ellipsis */
+    int k = n - 1;
+    while (k > 0) {                         /* shorten until name + ellipsis fit */
+        m[k - 1] = (char)0xc9;
+        k--;
+        if (TextWidth(m, 0, (int16_t)(k + 1)) <= maxw)
             break;
-        n++;
     }
-    buf[n] = 0;
-    int w = ui_text(x, y, buf, c);
-    ui_text(x + w, y, "...", c);
+    draw_mac(x, y, m, k + 1, c);
 }
 
 /* ---- images ---- */

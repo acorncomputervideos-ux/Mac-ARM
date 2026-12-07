@@ -137,7 +137,7 @@ static void draw_about(rect_t r)
 
     int y = r.y + TITLE_H + 14;
     ui_pixmap(r.x + 20, y, &logo_pm);
-    ui_text(r.x + 44, y, "Ninefold 0.11 - Milestone 6e", C_BLACK);
+    ui_text(r.x + 44, y, "Ninefold 0.12 - Milestone 7a", C_BLACK);
     ui_text(r.x + 44, y + 15, "bare-metal AArch64, no Linux underneath", C_SHADOW);
     y += 40;
     ui_hline(r.x + 16, y - 8, r.w - 32, C_PLAT_DK);
@@ -232,10 +232,10 @@ static void draw_volume(rect_t r)
     ui_text(x, y, l, C_BLACK); y += lh;
     for (int i = 0; i < vfs_volume_count(); i++) {
         struct vfs_volume *v = vfs_volume(i);
-        int64_t fb = fat_free_bytes(v->fat);
-        ksnprintf(l, sizeof l, "Volume: /%s  FAT32, %lu of %lu MB free, %u-byte clusters, %s",
-                  v->name, fb > 0 ? (uint64_t)fb >> 20 : 0, fat_total_bytes(v->fat) >> 20,
-                  fat_cluster_bytes(v->fat), v->writable ? "writable" : "read-only");
+        int64_t fb = vfs_free_bytes(v);
+        ksnprintf(l, sizeof l, "Volume: /%s  %s, %lu of %lu MB free, %s%s", v->name,
+                  vfs_format_name(v), fb > 0 ? (uint64_t)fb >> 20 : 0, vfs_total_bytes(v) >> 20,
+                  v->writable ? "writable" : "read-only", v->image[0] ? ", disk image" : "");
         ui_text(x, y, l, C_BLACK); y += lh;
     }
     y += 6;

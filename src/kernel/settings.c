@@ -120,7 +120,7 @@ int settings_save(void)
     uint32_t n = 0;
     for (int i = 0; i < nlines; i++)
         n += (uint32_t)ksnprintf(buf + n, MAX_LINES * LINE_LEN - n, "%s\n", lines[i]);
-    struct fat_dirent d;
+    struct vfs_dirent d;
     if (vfs_stat("/boot/ninefold", &d) == E_NOENT)
         vfs_mkdir("/boot/ninefold");
     int r = vfs_write_file(SETTINGS_PATH, buf, n);

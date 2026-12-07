@@ -31,8 +31,11 @@ the SD card. There is no Linux underneath, and it is not SheepShaver.
 > New Folder asks for a name in a dialog, and Restart and Shut Down ask
 > first. Since 6e every window draws its contents with QuickDraw
 > through its own port, and the system font is built in
-> ([docs/TOOLBOX.md](docs/TOOLBOX.md)). It cannot run Mac applications
-> yet.
+> ([docs/TOOLBOX.md](docs/TOOLBOX.md)). Milestone 7a reads the Mac's own
+> disks: HFS and HFS Plus volumes, read-only, with resource forks, from SD
+> card partitions and from disk image files (raw, DiskCopy 4.2,
+> partitioned) ([docs/FILESYSTEM.md](docs/FILESYSTEM.md)). It cannot run
+> Mac applications yet.
 > See [docs/ROADMAP.md](docs/ROADMAP.md).
 
 **This is not Apple's Mac OS 9.** Apple has not released classic Mac OS
@@ -46,14 +49,14 @@ Apple code, ROMs or artwork. See [docs/FEASIBILITY.md](docs/FEASIBILITY.md).
 brew install llvm lld qemu
 make            # -> build/kernel8.img
 make run        # boot in QEMU with a test SD image (raspi4b on QEMU >= 9.0, else raspi3b)
-make test       # host unit tests (needs: brew install dtc; mtools + dosfstools optional)
+make test       # host unit tests (needs: brew install dtc; mtools, dosfstools, hfsutils optional)
 make test-usb   # USB stack (xHCI, hub, keyboard, mouse, hot-plug) on QEMU virt
 make send PORT=/dev/cu.usbserial-XXXX   # load a build onto a real Pi over serial
 ```
 
 Real hardware: [docs/HARDWARE-SETUP.md](docs/HARDWARE-SETUP.md).
 
-![Milestone 6d in QEMU: the New Folder dialog over the Files window](docs/media/ninefold-m6d-new-folder.png)
+![Milestone 7a in QEMU: FAT32 and three HFS disk images mounted side by side](docs/media/ninefold-m7a-volumes.png)
 
 ## Layout
 
@@ -67,7 +70,8 @@ src/drivers/               board detection, PL011 UART, mailbox, framebuffer, ti
 src/kernel/                kernel_main, MMU, memory map/DTB, page allocator, heap,
                            spinlocks, mutexes, scheduler/threads, SMP bring-up, event queue,
                            block devices + cache, partition maps, storage thread,
-                           FAT32 driver, volumes (vfs), settings, serial kernel loader,
+                           FAT32 driver, HFS/HFS Plus reader, volumes and disk images (vfs),
+                           Mac Roman text, settings, serial kernel loader,
                            DMA pool, USB core + hubs, HID keyboard/mouse, USB thread,
                            self-tests, kprintf, exception/panic reporting
 src/gfx/                   2D renderer (seed of QuickDraw), 7x13 bitmap font, BMP decoder
@@ -84,6 +88,7 @@ tools/mkrom.py             builds the built-in resources ('MENU', 'MBAR', 'WIND'
 tools/mksystem.py          builds System.rsrc ('FOND'/'NFNT' fonts) for the SD card
 tools/rsrc.py              resource fork reader/writer
 tools/mksdimg.py           test SD images (MBR/GPT/Apple Partition Map, FAT32 with files)
+tools/mkhfsplus.py         HFS Plus / HFSX volume images from a folder (for tests)
 tools/sendkernel.py        serial kernel loader client + console (no pyserial needed)
 third_party/fonts/         X11 misc-fixed (public domain), bitmaps from Inter (OFL 1.1)
 tests/                     host unit tests and test data; usb-virt/ runs the USB stack

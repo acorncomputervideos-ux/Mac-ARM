@@ -152,6 +152,12 @@ test: $(BUILD)/System.rsrc $(BUILD)/ROM.rsrc
 	  else echo "(fsck.fat not installed: skipped)"; fi
 	@if command -v mtype >/dev/null; then mtype -i $(BUILD)/tests/fat.img "::/Written by Ninefold.txt" | tail -c 4; echo; \
 	  else echo "(mtools not installed: skipped)"; fi
+	@# HFS and HFS+ (read-only): images from tools/mkhfsplus.py (checked by fsck.hfsplus
+	@# if installed), hfsutils and mkfs.hfsplus (if installed), then damaged copies
+	rm -rf $(BUILD)/tests/hfs && python3 tests/host/mk_hfs_tests.py $(BUILD)/tests/hfs
+	$(HOSTCC) -std=c11 -O1 -Wall -Wextra -Isrc/include tests/host/test_hfs.c src/kernel/hfs.c src/kernel/macroman.c -o $(BUILD)/tests/test_hfs
+	$(BUILD)/tests/test_hfs $(BUILD)/tests/hfs > $(BUILD)/tests/hfs.log || { cat $(BUILD)/tests/hfs.log; exit 1; }
+	@grep -E "overflow|damaged|hfs:" $(BUILD)/tests/hfs.log
 	@# Toolbox: Memory Manager
 	$(HOSTCC) -std=c11 -O1 -Wall -Wextra -Isrc/include -Isrc tests/host/test_memory.c src/toolbox/memory.c -o $(BUILD)/tests/test_memory
 	$(BUILD)/tests/test_memory

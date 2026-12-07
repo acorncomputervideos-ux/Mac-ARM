@@ -1,4 +1,4 @@
-# Files, settings and the serial loader (milestone 4)
+# File systems, settings and the serial loader (milestones 4 and 7a)
 
 ## FAT32 driver
 `src/kernel/fat.c` is a clean-room FAT32 implementation written from the
@@ -25,13 +25,85 @@ cluster and deletes. `fsck.fat -n` and mtools then check the result. The
 same test also passes on a volume made by `mkfs.fat` and filled by
 `mcopy`, so both directions agree with other systems.
 
+## HFS and HFS Plus, read-only (milestone 7a)
+`src/kernel/hfs.c` reads the classic Mac file systems. It is original code
+written from the published formats: *Inside Macintosh: Files*, chapter 2
+(HFS), and Apple Technical Note TN1150 (HFS Plus). It contains no Apple
+code. It is a reimplementation, not emulation: no Mac OS code runs.
+
+| | |
+|---|---|
+| Formats | HFS (Mac OS 8.0 and earlier); HFS Plus; HFSX (case-sensitive); HFS Plus inside an HFS wrapper (how Mac OS 8.1–9 formatted most disks) |
+| Reads | folders; files' **data and resource forks**; Finder type, creator and flags; dates; volume name, size and free space |
+| B-trees | catalog and extents overflow, with index levels of any depth; files with any number of extents (the first 3 or 8 in the catalog, the rest from the overflow file) |
+| Names | HFS: Mac Roman. HFS Plus: UTF-16, including characters outside the BMP. Both become UTF-8. A `/` in a Mac name shows as `:`, as in Mac OS X |
+| Lookup | case-insensitive for Latin, Greek and Cyrillic letters (HFSX: exact) |
+| Never | writes. There is no write code at all |
+
+How it finds things: catalog records are sorted by (folder ID, name), and
+the name order uses Apple's case-folding tables. Ninefold does not copy
+those tables. Instead, it searches only for the folder's *thread* record
+(folder ID, empty name), which sorts first under any ordering, and then
+walks that folder's items in order, comparing names itself. A lookup in a
+folder of N items therefore costs O(N); that is fine for now.
+
+Every node read from disk is checked: the offsets, key lengths, record
+sizes, node numbers and extents must make sense. A damaged volume gives
+an error, never a crash.
+
+**Tested on the host** (`make test`, `tests/host/test_hfs.c`) against
+images that other tools made or checked:
+
+* `hfsplus.img` is made by `tools/mkhfsplus.py` (original) and passes
+  `fsck.hfsplus -fn`; 7-Zip extracts the same contents. It holds resource
+  forks, a decomposed `Café`, a name with `/`, a file in 20 extents (so it
+  needs two extents-overflow records) and a folder of 2000 items (a
+  three-level catalog B-tree).
+* `hfsx.img`: `README` beside `readme`, Japanese and emoji names.
+* `hfs.img` is made by **hfsutils** (`hformat`, `hcopy`, `hdel`), so
+  independently of Ninefold. It has a Mac Roman name, a resource fork
+  copied in as MacBinary, and a file spread over the holes left by
+  deleted files.
+* `wrapped.img` is made by `mkfs.hfsplus -w`.
+* Then 300 randomly damaged copies each of the HFS Plus and HFS images
+  are mounted, listed and read. Under AddressSanitizer and UBSan, none
+  of them crashes or hangs.
+
+Optional tools: hfsutils (`brew install hfsutils`) and `mkfs.hfsplus` /
+`fsck.hfsplus` (Linux `hfsprogs`). Without them, those images are skipped.
+
+## Disk images
+Click a disk image file in the Files window and it is mounted, read-only,
+as one more volume. That works for any image on a FAT32 or HFS volume:
+
+| Image | Recognised by |
+|---|---|
+| raw HFS / HFS Plus volume (`.img`, `.dsk`, `.hfs`, `.iso`, `.toast`...) | the volume signature at byte 1024 |
+| **DiskCopy 4.2** (`.image`, `.dc42`; floppy and small disk images) | its 84-byte header: name, data size, tag size, `0x0100` |
+| a whole disk with an **Apple partition map** (CD-ROMs, hard disk images) | the map; each `Apple_HFS` partition becomes a volume |
+
+Not yet: compressed DiskCopy 6 (NDIF) and UDIF `.dmg` images, which are
+read-only compressed formats; for now, convert them on a Mac with
+`hdiutil convert in.dmg -format UDTO -o out` (gives a raw `.cdr`; rename
+it to `.img`). HFS partitions on the SD card itself are mounted at boot,
+after the FAT32 ones.
+
 ## Volumes and paths (`src/kernel/vfs.c`)
-Every FAT32 partition on the card is mounted under its volume name:
+Every FAT32 and HFS partition on the card, and every mounted image, has
+its volume name as the first part of a path:
 
 ```
 /NINEBOOT/ninefold/settings.txt
 /boot/ninefold/settings.txt          "/boot" = the first FAT32 volume
+/Macintosh HD/System Folder/Finder   an HFS volume (read-only)
 ```
+
+Two volumes with the same name become "Name" and "Name 2". The VFS gives
+the rest of the system one interface for both kinds: listing (name,
+folder flag, both fork sizes, type and creator, date, invisible flag),
+open/read/seek on either fork, and whole-file reads. The Resource
+Manager's `OpenResFilePath` uses a file's **resource fork** on HFS, and
+the whole file (as the ROM and System files are stored) on FAT32.
 
 ## Write safety
 A volume is **read-only** unless its root contains the file
@@ -67,7 +139,14 @@ up to 4096×4096. On a Mac, Preview's *Export...* won't write BMP, but
 ## In the desktop
 * **Click the SD card icon** to open the volume as a list: name, size,
   kind, date. Click a folder to open it, `..` to go back, a text file to
-  read it (click the lower or upper half to page), a `.bmp` to view it.
+  read it, a `.bmp` to view it, a disk image to mount it. `..` at a
+  volume's top goes to **Volumes**, the list of everything mounted.
+  On HFS, the kind comes from the Finder type (`TEXT`, `APPL`) and the
+  size counts both forks, as the Finder does.
+* Names are drawn in Mac Roman, the fonts' character set. Accents become
+  the precomposed letter (HFS Plus stores `é` as `e` + `◌́`); characters
+  Mac Roman lacks (Japanese, emoji) show as `?` until there are fonts
+  for them.
   The picture viewer has a *Use as Desktop Picture* button.
 * **File ▸ New Folder** creates "untitled folder" in the open folder.
   **File ▸ Get Info** shows the card and volume details.
@@ -78,6 +157,9 @@ up to 4096×4096. On a Mac, Preview's *Export...* won't write BMP, but
 ![File browser](media/ninefold-m4-files.png)
 ![Picture viewer](media/ninefold-m4-viewer.png)
 ![Desktop Settings with a centred picture](media/ninefold-m4-settings.png)
+![Volumes: the card, a raw HFS Plus image, a DiskCopy 4.2 HFS image and a partitioned image](media/ninefold-m7a-volumes.png)
+![A classic HFS volume from a DiskCopy 4.2 image](media/ninefold-m7a-classic-hfs.png)
+![An HFSX volume: case-sensitive names, and characters the font lacks](media/ninefold-m7a-hfsx.png)
 
 ## Serial kernel loader
 Every boot prints `NINEFOLD-LOADER-READY` on the serial port and listens
@@ -108,6 +190,12 @@ the desktop with all four cores; a corrupted transfer is refused with
 `ERR crc` and the boot continues.
 
 ## Not yet
-Fonts from the SD card are deferred to the Font Manager (milestone 6),
-because a font format and the Toolbox text APIs belong together. HFS/HFS+,
-exFAT, renaming, drag-and-drop and multiple windows are also still to come.
+* Writing to HFS volumes (not planned soon: FAT32 is the read-write disk).
+* HFS Plus journals are not replayed. A volume that was not cleanly
+  unmounted may show the state before its last changes.
+* The HFS Plus attributes file (extended attributes) and hard-link and
+  alias resolution.
+* Compressed disk images (NDIF, UDIF `.dmg`).
+* Resource forks on FAT32 through AppleDouble (`._name`) and MacBinary
+  files: milestone 7b. Finder windows with icons: 7c.
+* exFAT, renaming and drag-and-drop.

@@ -101,8 +101,12 @@ int blk_read(struct blockdev *d, uint64_t lba, uint32_t count, void *buf)
         hits++;
     } else {
         misses++;
+        /* Not under the cache lock: a device can itself read through the
+         * cache (a disk image is a file on another volume). */
+        mutex_unlock(&cache_lock);
         r = raw_io(d, lba, 1, buf, false);
-        if (r == 0 && cache) {
+        mutex_lock(&cache_lock);
+        if (r == 0 && cache && !(e = lookup(disk, dlba))) {
             e = victim();
             e->dev = disk;
             e->lba = dlba;

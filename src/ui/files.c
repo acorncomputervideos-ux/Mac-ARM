@@ -3,7 +3,8 @@
  * picture viewers, on top of the VFS.
  *
  * One click opens: a folder opens in place, ".." goes up, a text file
- * opens in the text viewer and a BMP in the picture viewer.
+ * opens in the text viewer and a BMP in the picture viewer. "/" lists the
+ * mounted volumes; a disk image file is mounted (read-only) when opened.
  */
 #include "ui/wm.h"
 #include "ui/uidraw.h"
@@ -15,11 +16,10 @@
 #define MAX_ENTS 256
 #define ROW_H 17
 
+/* An item: a file or folder, or at "/" a volume (vol >= 0). */
 struct ent {
-    char name[FAT_MAX_NAME];
-    uint8_t attr;
-    uint32_t size;
-    uint16_t wdate;
+    struct vfs_dirent d;
+    int vol;
 };
 
 static struct ent *ents;
@@ -107,31 +107,50 @@ static bool has_ext(const char *name, const char *ext)
     return dot && !icmp(dot + 1, ext);
 }
 
-enum kind { K_FOLDER, K_TEXT, K_PICTURE, K_KERNEL, K_OTHER };
+enum kind { K_VOLUME, K_FOLDER, K_TEXT, K_PICTURE, K_KERNEL, K_IMAGE, K_APP, K_OTHER };
+
+#define FOURCC(a, b, c, d) ((uint32_t)(a) << 24 | (uint32_t)(b) << 16 | (uint32_t)(c) << 8 | (d))
 
 static enum kind kind_of(const struct ent *e)
 {
-    if (e->attr & FAT_ATTR_DIR)
+    const struct vfs_dirent *d = &e->d;
+    if (e->vol >= 0)
+        return K_VOLUME;
+    if (d->dir)
         return K_FOLDER;
+    /* Mac files say what they are (Finder type); others by extension */
+    if (d->type == FOURCC('T', 'E', 'X', 'T') || d->type == FOURCC('t', 't', 'r', 'o'))
+        return K_TEXT;
+    if (d->type == FOURCC('A', 'P', 'P', 'L'))
+        return K_APP;
+    if (d->type == FOURCC('d', 'I', 'm', 'g') || d->type == FOURCC('r', 'o', 'h', 'd'))
+        return K_IMAGE;
     static const char *const text[] = { "txt", "md", "cfg", "ini", "log", "text", "dts", "c", "h", "py" };
     for (unsigned i = 0; i < ARRAY_SIZE(text); i++)
-        if (has_ext(e->name, text[i]))
+        if (has_ext(d->name, text[i]))
             return K_TEXT;
-    if (has_ext(e->name, "bmp"))
+    if (has_ext(d->name, "bmp"))
         return K_PICTURE;
-    if (has_ext(e->name, "img") || has_ext(e->name, "elf"))
+    if (has_ext(d->name, "elf") || (has_ext(d->name, "img") && !memcmp(d->name, "kernel", 6)))
         return K_KERNEL;
+    static const char *const image[] = { "img", "dsk", "image", "hfs", "toast", "iso", "dmg", "dc42", "diskcopy42" };
+    for (unsigned i = 0; i < ARRAY_SIZE(image); i++)
+        if (has_ext(d->name, image[i]))
+            return K_IMAGE;
     return K_OTHER;
 }
 
-static const char *const kind_names[] = { "Folder", "Text document", "BMP picture", "Kernel image", "Document" };
+static const char *const kind_names[] = { "Volume", "Folder", "Text document", "BMP picture", "Kernel image",
+                                          "Disk image", "Application", "Document" };
 
-static bool at_volume_root(void)
+static bool at_top(void) { return !cwd[1]; }      /* "/": the list of volumes */
+
+static bool in_folder(void)                         /* below a volume's root */
 {
-    int slashes = 0;
-    for (const char *s = cwd; *s; s++)
-        slashes += *s == '/';
-    return slashes <= 1;
+    for (const char *s = cwd + 1; *s; s++)
+        if (*s == '/')
+            return true;
+    return false;
 }
 
 const char *files_title(void)
@@ -140,7 +159,7 @@ const char *files_title(void)
     for (const char *s = cwd; *s; s++)
         if (*s == '/' && s[1])
             t = s + 1;
-    return *t ? t : "Files";
+    return *t && *t != '/' ? t : "Volumes";
 }
 
 static void set_msg(color_t c, const char *fmt, const char *a, const char *b)
@@ -150,31 +169,29 @@ static void set_msg(color_t c, const char *fmt, const char *a, const char *b)
 }
 
 /* ---- listing --------------------------------------------------------------- */
-static int collect(void *ctx, const struct fat_dirent *d)
+static int collect(void *ctx, const struct vfs_dirent *d)
 {
     (void)ctx;
     /* Hide dot-files (including macOS "._" and ".Spotlight" clutter) and
-     * hidden/system entries, as the Finder would. */
-    if (d->name[0] == '.' || (d->attr & (FAT_ATTR_HIDDEN | FAT_ATTR_SYSTEM)))
+     * hidden/invisible items, as the Finder would. */
+    if (d->name[0] == '.' || d->hidden)
         return 0;
     if (nents >= MAX_ENTS) {
         truncated = true;
         return 1;
     }
-    struct ent *e = &ents[nents++];
-    memcpy(e->name, d->name, sizeof e->name);
-    e->attr = d->attr;
-    e->size = d->size;
-    e->wdate = d->wdate;
+    ents[nents].d = *d;
+    ents[nents++].vol = -1;
     return 0;
 }
 
 static bool before(const struct ent *a, const struct ent *b)
 {
-    bool fa = a->attr & FAT_ATTR_DIR, fb = b->attr & FAT_ATTR_DIR;
-    if (fa != fb)
-        return fa;
-    return icmp(a->name, b->name) < 0;
+    if (a->vol >= 0 || b->vol >= 0)
+        return a->vol < b->vol;                 /* volumes in mount order */
+    if (a->d.dir != b->d.dir)
+        return a->d.dir;
+    return icmp(a->d.name, b->d.name) < 0;
 }
 
 static void reload(void)
@@ -188,7 +205,20 @@ static void reload(void)
         list_err = E_NOMEM;
         return;
     }
-    list_err = vfs_list(cwd, collect, NULL);
+    list_err = 0;
+    if (at_top()) {
+        for (int i = 0; i < vfs_volume_count() && nents < MAX_ENTS; i++) {
+            struct vfs_volume *v = vfs_volume(i);
+            struct ent *e = &ents[nents++];
+            memset(e, 0, sizeof *e);
+            ksnprintf(e->d.name, sizeof e->d.name, "%s", v->name);
+            e->d.dir = true;
+            e->d.size = vfs_total_bytes(v);
+            e->vol = i;
+        }
+    } else {
+        list_err = vfs_list(cwd, collect, NULL);
+    }
     /* insertion sort: folders first, then by name */
     static struct ent tmp;
     for (int i = 1; i < nents; i++) {
@@ -233,18 +263,22 @@ static void layout(rect_t r, struct layout *L)
     L->scroll = R(L->c.x + L->c.w - 15, L->c.y - 1, 16, L->status_y - L->c.y + 2);
 }
 
-static int total_rows(void) { return nents + (at_volume_root() ? 0 : 1); }
+static int total_rows(void) { return nents + (at_top() ? 0 : 1); }
 
+/* Sizes count both forks, as the Finder does. */
 static void fmt_size(char *b, int n, const struct ent *e)
 {
-    if (e->attr & FAT_ATTR_DIR)
+    uint64_t sz = e->d.size + e->d.rsrc_size;
+    if (e->d.dir && e->vol < 0)
         ksnprintf(b, (size_t)n, "--");
-    else if (e->size < 1024)
-        ksnprintf(b, (size_t)n, "%u bytes", e->size);
-    else if (e->size < 1024 * 1024)
-        ksnprintf(b, (size_t)n, "%u KB", (e->size + 1023) / 1024);
+    else if (sz < 1024)
+        ksnprintf(b, (size_t)n, "%u bytes", (unsigned)sz);
+    else if (sz < 1024 * 1024)
+        ksnprintf(b, (size_t)n, "%u KB", (unsigned)((sz + 1023) / 1024));
+    else if (sz < (1ull << 30))
+        ksnprintf(b, (size_t)n, "%u.%u MB", (unsigned)(sz >> 20), (unsigned)(((sz & 0xFFFFF) * 10) >> 20));
     else
-        ksnprintf(b, (size_t)n, "%u.%u MB", e->size >> 20, ((e->size & 0xFFFFF) * 10) >> 20);
+        ksnprintf(b, (size_t)n, "%u.%u GB", (unsigned)(sz >> 30), (unsigned)(((sz & 0x3FFFFFFF) * 10) >> 30));
 }
 
 void files_draw(rect_t r)
@@ -265,7 +299,7 @@ void files_draw(rect_t r)
         ksnprintf(b, sizeof b, "Can't list %s: %s", files_title(), vfs_strerror(list_err));
         ui_text(L.col_name, L.row_y + 4, b, C_ERROR);
     }
-    bool up = !at_volume_root();
+    bool up = !at_top();
     int total = total_rows();
     for (int i = 0; i < L.nrows && top + i < total; i++) {
         int idx = top + i - (up ? 1 : 0);
@@ -274,18 +308,25 @@ void files_draw(rect_t r)
             ui_fill(R(L.c.x, y, L.lw, ROW_H), 0xf3f3f7);
         if (idx < 0) {
             ui_pixmap(L.c.x + 8, y + 1, &folder_pm);
-            ui_text(L.col_name, y + 2, "..  (enclosing folder)", C_SHADOW);
+            ui_text(L.col_name, y + 2, in_folder() ? "..  (enclosing folder)" : "..  (all volumes)",
+                    C_SHADOW);
             continue;
         }
         struct ent *e = &ents[idx];
         enum kind k = kind_of(e);
-        ui_pixmap(L.c.x + 8, y + 1, k == K_FOLDER ? &folder_pm : k == K_PICTURE ? &pic_pm : &doc_pm);
-        ui_text_clipped(L.col_name, y + 2, e->name, L.col_size - 80 - L.col_name, C_BLACK);
+        ui_pixmap(L.c.x + 8, y + 1, k == K_FOLDER || k == K_VOLUME ? &folder_pm : k == K_PICTURE ? &pic_pm : &doc_pm);
+        ui_text_clipped(L.col_name, y + 2, e->d.name, L.col_size - 80 - L.col_name, C_BLACK);
         fmt_size(b, sizeof b, e);
         ui_text(L.col_size - ui_text_width(b), y + 2, b, C_BLACK);
-        ui_text(L.col_kind, y + 2, kind_names[k], C_BLACK);
-        if (e->wdate) {
-            ksnprintf(b, sizeof b, "%04u-%02u-%02u", (e->wdate >> 9) + 1980, (e->wdate >> 5) & 15, e->wdate & 31);
+        if (k == K_VOLUME) {
+            struct vfs_volume *v = vfs_volume(e->vol);
+            ksnprintf(b, sizeof b, "%s volume%s", vfs_format_name(v), v->image[0] ? " (image)" : "");
+            ui_text(L.col_kind, y + 2, b, C_BLACK);
+        } else {
+            ui_text(L.col_kind, y + 2, kind_names[k], C_BLACK);
+        }
+        if (e->d.year) {
+            ksnprintf(b, sizeof b, "%04u-%02u-%02u", e->d.year, e->d.month, e->d.day);
             ui_text(L.col_date, y + 2, b, C_BLACK);
         }
     }
@@ -297,11 +338,15 @@ void files_draw(rect_t r)
     const char *rel;
     if (msg[0]) {
         ui_text(L.c.x + 8, L.status_y + 4, msg, msg_col);
-    } else if (!vfs_resolve(cwd, &v, &rel)) {
-        int64_t fb = fat_free_bytes(v->fat);
+    } else if (at_top()) {
         char l[100];
-        ksnprintf(l, sizeof l, "%d item%s%s, %lu MB available, %s", nents, nents == 1 ? "" : "s",
-                  truncated ? "+" : "", fb > 0 ? (uint64_t)fb >> 20 : 0,
+        ksnprintf(l, sizeof l, "%d volume%s", nents, nents == 1 ? "" : "s");
+        ui_text(L.c.x + 8, L.status_y + 4, l, C_SHADOW);
+    } else if (!vfs_resolve(cwd, &v, &rel)) {
+        int64_t fb = vfs_free_bytes(v);
+        char l[100];
+        ksnprintf(l, sizeof l, "%d item%s%s, %lu MB available, %s, %s", nents, nents == 1 ? "" : "s",
+                  truncated ? "+" : "", fb > 0 ? (uint64_t)fb >> 20 : 0, vfs_format_name(v),
                   v->writable ? "writable" : "read-only");
         ui_text(L.c.x + 8, L.status_y + 4, l, C_SHADOW);
     }
@@ -322,7 +367,7 @@ enum win_kind files_click(rect_t r, int x, int y)
     int row = top + (y - L.row_y) / ROW_H;
     if (row >= total)
         return WIN_FILES;
-    int idx = row - (at_volume_root() ? 0 : 1);
+    int idx = row - (at_top() ? 0 : 1);
     if (idx < 0) {                       /* ".." */
         int n = (int)strlen(cwd);
         while (n > 1 && cwd[n - 1] != '/')
@@ -333,8 +378,19 @@ enum win_kind files_click(rect_t r, int x, int y)
     }
     struct ent *e = &ents[idx];
     char path[sizeof cwd];
-    ksnprintf(path, sizeof path, "%s/%s", cwd, e->name);
+    ksnprintf(path, sizeof path, "%s/%s", at_top() ? "" : cwd, e->d.name);
     switch (kind_of(e)) {
+    case K_IMAGE: {
+        int v = vfs_mount_image(path);
+        if (v < 0) {
+            set_msg(C_ERROR, "Can't open \"%s\": %s", e->d.name, vfs_strerror(v));
+            return WIN_FILES;
+        }
+        ksnprintf(cwd, sizeof cwd, "/%s", vfs_volume(v)->name);
+        reload();
+        return WIN_FILES;
+    }
+    case K_VOLUME:
     case K_FOLDER:
         if (strlen(path) < sizeof cwd - 1) {
             memcpy(cwd, path, sizeof cwd);
@@ -345,19 +401,19 @@ enum win_kind files_click(rect_t r, int x, int y)
         int err = open_text(path);
         if (!err)
             return WIN_TEXT;
-        set_msg(C_ERROR, "Can't open \"%s\": %s", e->name, vfs_strerror(err));
+        set_msg(C_ERROR, "Can't open \"%s\": %s", e->d.name, vfs_strerror(err));
         return WIN_FILES;
     }
     case K_PICTURE: {
         int err = open_picture(path);
         if (!err)
             return WIN_PICTURE;
-        set_msg(C_ERROR, "Can't open \"%s\": %s", e->name,
+        set_msg(C_ERROR, "Can't open \"%s\": %s", e->d.name,
                 err == E_INVAL ? "not an uncompressed BMP" : vfs_strerror(err));
         return WIN_FILES;
     }
     default:
-        set_msg(C_SHADOW, "\"%s\": no viewer for this kind of file yet.%s", e->name, "");
+        set_msg(C_SHADOW, "\"%s\": no viewer for this kind of file yet.%s", e->d.name, "");
         return WIN_FILES;
     }
 }
@@ -440,7 +496,7 @@ static uint32_t wrap_next(uint32_t p, int cols, uint32_t *s, uint32_t *e)
     *s = p;
     int col = 0;
     uint32_t last_space = 0;
-    while (p < vlen && vtext[p] != '\n') {
+    while (p < vlen && vtext[p] != '\n' && vtext[p] != '\r') {
         if (vtext[p] == ' ')
             last_space = p;
         if ((vtext[p] & 0xC0) != 0x80)  /* count UTF-8 sequences once */
@@ -456,6 +512,8 @@ static uint32_t wrap_next(uint32_t p, int cols, uint32_t *s, uint32_t *e)
         p++;
     }
     *e = p;
+    if (p < vlen && vtext[p] == '\r' && p + 1 < vlen && vtext[p + 1] == '\n')
+        p++;                              /* CR LF: one line end (CR alone: Mac text) */
     return p < vlen ? p + 1 : p;
 }
 
@@ -499,15 +557,10 @@ void viewer_draw_text(rect_t r)
         p = wrap_next(p, cols, &s, &e);
         if (ln >= vline) {
             int k = 0;
-            for (uint32_t i = s; i < e && k < (int)sizeof line - 1; i++) {
+            for (uint32_t i = s; i < e && k < (int)sizeof line - 4; i++) {
                 unsigned char ch = (unsigned char)vtext[i];
                 if (ch == '\t' || ch == '\r') ch = ' ';
-                if (ch >= 0x80) {
-                    if ((ch & 0xC0) == 0x80)
-                        continue;
-                    ch = '?';            /* UTF-8 text: no conversion to Mac Roman yet */
-                }
-                line[k++] = (char)ch;
+                line[k++] = (char)ch;    /* UTF-8: ui_text converts it to the font's Mac Roman */
             }
             line[k] = 0;
             ui_text(c.x + 12, c.y + 8 + (ln - vline) * lh, line, C_BLACK);

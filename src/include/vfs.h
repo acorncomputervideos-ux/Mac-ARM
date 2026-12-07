@@ -1,39 +1,80 @@
 #pragma once
 #include "fat.h"
+#include "hfs.h"
 
-/* Volume-level file access. Paths are absolute and start with a volume
- * name: "/NINEBOOT/ninefold/settings.txt". "/boot/..." is an alias for the
+/* Volume-level file access over FAT32 (read-write) and HFS / HFS+
+ * (read-only). Paths are absolute and start with a volume name:
+ * "/NINEBOOT/ninefold/settings.txt". "/boot/..." is an alias for the
  * first FAT volume (the one the Pi firmware booted from).
  *
- * WRITE SAFETY: a volume is mounted read-only unless its root contains
+ * Volumes come from partitions of the SD card, or from disk image files
+ * on another volume (vfs_mount_image): raw HFS/HFS+ images, DiskCopy 4.2
+ * images, and images with an Apple partition map.
+ *
+ * WRITE SAFETY: a FAT volume is mounted read-only unless its root contains
  * "ninefold/allow-writes". Create that file on a card you are happy for
- * this experimental kernel to modify. */
+ * this experimental kernel to modify. HFS volumes are always read-only. */
 
-#define VFS_MAX_VOLUMES 4
+#define VFS_MAX_VOLUMES 8
+#define VFS_MAX_NAME 256
+
+enum vfs_kind { VFS_FAT, VFS_HFS };
+enum vfs_fork { VFS_DATA, VFS_RSRC };
 
 struct vfs_volume {
     char name[32];
+    enum vfs_kind kind;
     struct fat_vol *fat;
+    struct hfs_vol *hfs;
     struct blockdev *dev;
     bool writable;
+    char image[160];            /* the disk image file it was mounted from, or "" */
 };
 
-/* Mount `dev` as FAT32; returns the volume index or a negative error. */
+struct vfs_dirent {
+    char name[VFS_MAX_NAME];
+    bool dir;
+    bool hidden;                /* FAT hidden/system, HFS invisible */
+    uint64_t size;              /* data fork */
+    uint64_t rsrc_size;         /* resource fork (HFS) */
+    uint32_t type, creator;     /* Finder type and creator (HFS), else 0 */
+    uint16_t year;              /* modification date; 0 if unknown */
+    uint8_t month, day;
+};
+
+struct vfs_file;
+
+/* Mount `dev` as FAT32 / HFS; return the volume index or a negative error. */
 int vfs_mount_fat(struct blockdev *dev);
+int vfs_mount_hfs(struct blockdev *dev, const char *image);
+/* Mount the HFS volume(s) in a disk image file; returns the index of the
+ * first (the existing one if that image is already mounted). */
+int vfs_mount_image(const char *path);
 int vfs_volume_count(void);
 struct vfs_volume *vfs_volume(int i);
+const char *vfs_format_name(struct vfs_volume *v);     /* "FAT32", "HFS", "HFS+" */
+uint64_t vfs_total_bytes(struct vfs_volume *v);
+int64_t vfs_free_bytes(struct vfs_volume *v);          /* -1 if unknown */
 
 /* Split a path into a volume and a volume-relative path. */
 int vfs_resolve(const char *path, struct vfs_volume **vol, const char **rel);
 
-int vfs_stat(const char *path, struct fat_dirent *out);
-int vfs_list(const char *path, int (*cb)(void *ctx, const struct fat_dirent *e), void *ctx);
+int vfs_stat(const char *path, struct vfs_dirent *out);
+/* cb returns non-zero to stop. It must not call into the same volume. */
+int vfs_list(const char *path, int (*cb)(void *ctx, const struct vfs_dirent *e), void *ctx);
 int vfs_mkdir(const char *path);
 int vfs_unlink(const char *path);
-/* Read a whole file (at most `max` bytes) into a kmalloc'd buffer with a
- * terminating NUL after the data. */
+
+struct vfs_file *vfs_open(const char *path, enum vfs_fork fork, int *err);    /* read-only */
+int vfs_read(struct vfs_file *f, void *buf, uint32_t n);
+int vfs_seek(struct vfs_file *f, uint64_t pos);
+uint64_t vfs_size(struct vfs_file *f);
+void vfs_close(struct vfs_file *f);
+
+/* Read a whole file's data fork (at most `max` bytes) into a kmalloc'd
+ * buffer with a terminating NUL after the data. */
 int vfs_read_file(const char *path, void **buf, uint32_t *len, uint32_t max);
-/* Create or replace a file with `len` bytes. */
+/* Create or replace a file with `len` bytes (FAT only). */
 int vfs_write_file(const char *path, const void *buf, uint32_t len);
 
 const char *vfs_strerror(int err);

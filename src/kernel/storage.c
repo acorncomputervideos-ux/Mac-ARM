@@ -131,6 +131,18 @@ static void storage_thread(void *arg)
                 kprintf("vfs: %s: not mounted (%s)\n", name, vfs_strerror(v));
         }
     }
+    /* HFS partitions after the FAT ones: volume 0 stays the boot volume */
+    for (int i = 0; i < storage.parts.n; i++) {
+        struct part_info *p = &storage.parts.p[i];
+        if (p->fs != FS_HFS && p->fs != FS_HFSPLUS)
+            continue;
+        char name[16];
+        ksnprintf(name, sizeof name, "sd0p%d", i + 1);
+        struct blockdev *pd = blockdev_partition(sd, name, p->first, p->count);
+        int v = pd ? vfs_mount_hfs(pd, NULL) : E_NOMEM;
+        if (v < 0)
+            kprintf("vfs: %s: not mounted (%s)\n", name, vfs_strerror(v));
+    }
 
     const char *msg = test_reads(sd);
     if (!msg && scratch) {

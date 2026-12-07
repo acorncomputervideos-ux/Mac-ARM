@@ -25,6 +25,8 @@ make run        # boot in QEMU (raspi4b on QEMU >= 9.0, else raspi3b)
 
 Real hardware: [docs/HARDWARE-SETUP.md](docs/HARDWARE-SETUP.md).
 
+![Milestone 0 in QEMU](docs/screenshot-m0.png)
+
 ## Layout
 
 ```

@@ -201,10 +201,23 @@ void GetWMgrPort(GrafPtr *p) { *p = wport; }
 WindowPtr wm_first_window(void) { return wlist; }
 WindowPtr GetNextWindow(WindowPtr w) { return rd32(w + wNextWindow); }
 
-WindowPtr FrontWindow(void)
+/* The front window of all: the one that is highlighted. */
+static WindowPtr front_of_all(void)
 {
     for (WindowPtr w = wlist; w; w = rd32(w + wNextWindow))
         if (is_visible(w))
+            return w;
+    return 0;
+}
+
+/* FrontWindow: the asking process's front window. Each application sees
+ * only its own windows, as each had its own layer on Mac OS; an
+ * application that closes windows until FrontWindow is NULL must not
+ * close the Finder's. */
+WindowPtr FrontWindow(void)
+{
+    for (WindowPtr w = wlist; w; w = rd32(w + wNextWindow))
+        if (is_visible(w) && (!wm_hooks.mine || wm_hooks.mine(w)))
             return w;
     return 0;
 }
@@ -437,7 +450,7 @@ void HiliteWindow(WindowPtr w, bool on)
 /* Keep the highlighted window equal to the front window. */
 static void update_front(void)
 {
-    WindowPtr f = FrontWindow();
+    WindowPtr f = front_of_all();
     if (f == cur_front)
         return;
     if (cur_front) {
@@ -453,13 +466,16 @@ static void update_front(void)
 
 static bool activate_event(EventRecord *e, bool remove)
 {
-    if (!npend)
+    int k = 0;
+    while (k < npend && wm_hooks.mine && !wm_hooks.mine(pend[k].w))
+        k++;                                    /* another process's window */
+    if (k == npend)
         return false;
     e->what = activateEvt;
-    e->message = pend[0].w;
-    e->modifiers = pend[0].active ? activeFlag : 0;
+    e->message = pend[k].w;
+    e->modifiers = pend[k].active ? activeFlag : 0;
     if (remove) {
-        for (int i = 0; i < npend - 1; i++)
+        for (int i = k; i < npend - 1; i++)
             pend[i] = pend[i + 1];
         npend--;
     }
@@ -469,7 +485,7 @@ static bool activate_event(EventRecord *e, bool remove)
 bool CheckUpdate(EventRecord *e)
 {
     for (WindowPtr w = wlist; w; w = rd32(w + wNextWindow))
-        if (is_visible(w) && !EmptyRgn(rgn_of(w, wUpdateRgn))) {
+        if (is_visible(w) && !EmptyRgn(rgn_of(w, wUpdateRgn)) && (!wm_hooks.mine || wm_hooks.mine(w))) {
             e->what = updateEvt;
             e->message = w;
             return true;
@@ -552,6 +568,8 @@ WindowPtr NewCWindow(Ptr storage, const Rect *bounds, const uint8_t *title, bool
     if (!w)
         return 0;
     memset(G(w), 0, kWindowRecordSize);
+    if (wm_hooks.created)
+        wm_hooks.created(w);
     OpenCPort(w);
     PortSize((int16_t)(bounds->right - bounds->left), (int16_t)(bounds->bottom - bounds->top));
     MovePortTo(bounds->left, bounds->top);
@@ -652,6 +670,8 @@ void CloseWindow(WindowPtr w)
     if (cur == w)
         SetPort(wport);
     update_front();
+    if (wm_hooks.closed)
+        wm_hooks.closed(w);
 }
 
 void DisposeWindow(WindowPtr w)
@@ -668,7 +688,7 @@ void ShowWindow(WindowPtr w)
     wr8(w + wVisible, 1);
     calc_regions(w);
     calc_all_vis();
-    if (FrontWindow() == w)
+    if (front_of_all() == w)
         wr8(w + wHilited, 0);                   /* update_front highlights it */
     PaintOne(w, rgn_of(w, wStrucRgn));
     update_front();

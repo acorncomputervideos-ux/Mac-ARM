@@ -78,6 +78,10 @@ struct em_hooks {
     /* The Window Manager's activate and update events. */
     bool (*activate_event)(EventRecord *e, bool remove);
     bool (*update_event)(EventRecord *e, bool remove);
+    /* The Process Manager: is a queued event for the process asking
+     * (NULL: every event is)? And one was taken from the queue. */
+    bool (*accept)(const EventRecord *e);
+    void (*taken)(const EventRecord *e);
 };
 extern struct em_hooks em_hooks;
 
@@ -89,4 +93,7 @@ void em_input_key(uint8_t ch, uint8_t keycode, bool down, bool repeat);
 void em_input_modifiers(uint16_t mods);     /* cmdKey | shiftKey | ... */
 void em_input_event(int16_t what, uint32_t message);   /* disk, app1 ... */
 Point em_mouse(void);                       /* global */
+/* Is an event (not a null event) waiting for the process asking? Does not
+ * collect new input. */
+bool em_pending(void);
 uint16_t em_modifiers(void);                /* including btnState */

@@ -1,0 +1,52 @@
+#pragma once
+/*
+ * Process Manager - original code; the cooperative model follows Inside
+ * Macintosh: Processes (chapter 1) and the Event Manager's description of
+ * WaitNextEvent in Macintosh Toolbox Essentials, chapter 2.
+ *
+ * Native applications (AArch64 code, docs/NATIVE.md) run beside the
+ * desktop (the Finder, process 0), all on the desktop's kernel thread:
+ * each application has its own stack, and control passes between them
+ * only inside the Event Manager, when an application asks for an event
+ * that is not there yet (WaitNextEvent, GetNextEvent), as on Mac OS from
+ * MultiFinder to Mac OS 9. So the Toolbox never runs on two stacks at
+ * once and needs no locks.
+ *
+ * Events go to the process they belong to: a click to the owner of the
+ * window it lands in (the menu bar: the front process; the desktop: the
+ * Finder), keys to the front process, update and activate events to the
+ * window's owner. A click in another process's window brings that
+ * process to the front, and its menu bar with it.
+ *
+ * As on Mac OS, applications share one address space with no memory
+ * protection. A fault in an application (a bad pointer, an undefined
+ * instruction) ends that application, not the system, when it happens
+ * outside the kernel's locks.
+ */
+#include "toolbox/mactypes.h"
+
+/* ---- Toolbox API ---- */
+void ExitToShell(void) __attribute__((noreturn));   /* quit: close everything it opened */
+
+/* ---- native ---- */
+#define MAX_PROCESSES 8
+
+void proc_init(void);                   /* on the desktop thread, after the Toolbox is up */
+/* Load and start the application at `path` (a FAT or HFS file whose data
+ * fork is an AArch64 ELF image, docs/NATIVE.md), or bring it to the front
+ * if it runs already. 0 or an error (errors.h); `why` (may be NULL) gets a
+ * sentence for the user on failure. */
+int proc_launch(const char *path, char *why, int why_cap);
+bool proc_is_application(const char *path);   /* a native application? */
+int proc_current(void);                  /* 0: the Finder */
+int proc_front(void);
+int proc_count(void);                    /* applications running, the Finder not counted */
+const char *proc_name(int p);            /* NULL if no such process */
+void proc_bring_front(int p);
+/* An application that ended badly since the last call: a sentence for an
+ * alert ("The application "Sketch" has unexpectedly quit..."); false if
+ * none. The desktop asks between events. */
+bool proc_take_notice(char *buf, int cap);
+/* exceptions.c: a fault on the desktop thread. Returns only if it is not
+ * an application's (the system then stops). */
+void proc_fault(uint64_t esr, uint64_t elr, uint64_t far);

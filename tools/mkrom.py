@@ -143,7 +143,7 @@ DIALOGS = [(128, 128, 364, MOVABLE_DBOX, "New Folder", 131)]                  # 
 ZOOM_NO_GROW = 12
 WINDOWS = [
     (1, "About Ninefold", (111, 258, 414, 766)),
-    (2, "Ninefold Help", (161, 288, 458, 736)),
+    (2, "Ninefold Help", (152, 288, 490, 736)),
     (3, "Volume", (121, 66, 444, 694)),
     (4, "CPU Monitor", (101, 248, 494, 776)),
     (5, "Parallel Demo", (81, 298, 434, 726)),

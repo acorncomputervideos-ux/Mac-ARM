@@ -54,6 +54,7 @@
 #include "ui/wm.h"
 #include "ui/uidraw.h"
 #include "vfs.h"
+#include "toolbox/process.h"
 
 /* ---- State --------------------------------------------------------------- */
 static uint64_t g_boot_el;
@@ -139,7 +140,7 @@ static void draw_about(rect_t r)
 
     int y = r.y + TITLE_H + 14;
     ui_blit_keyed(r.x + 18, y - 4, 32, 32, logo32, 32);
-    ui_text(r.x + 60, y, "Ninefold 0.18 - Milestone 7g", C_BLACK);
+    ui_text(r.x + 60, y, "Ninefold 0.19 - Milestone 7h", C_BLACK);
     ui_text(r.x + 60, y + 15, "bare-metal AArch64, no Linux underneath", C_SHADOW);
     y += 40;
     ui_hline(r.x + 16, y - 8, r.w - 32, C_PLAT_DK);
@@ -190,6 +191,8 @@ static void draw_help(rect_t r)
         "Drag it to the Bin (or File > Move to Bin) to throw it",
         "away; Special > Empty Bin removes it for good. Return",
         "renames the selection; File > Duplicate makes a copy.",
+        "Applications (in Applications on the card) open the same",
+        "way; click a window to switch between them.",
         "",
         "Serial: GPIO14 = TX (pin 8), GPIO15 = RX (pin 10),",
         "GND (pin 6), 115200 baud 8N1, 3.3 V levels only.",
@@ -738,7 +741,7 @@ static void repaint_icons(void)
 /* Everything: after the fonts or the desktop picture changed. */
 static void repaint_all(void)
 {
-    for (int i = MENU_APPLE; i <= MENU_HELP; i++)
+    for (int i = MENU_APPLE; i <= MENU_HELP && proc_front() == 0; i++)   /* the Finder's menus */
         if (GetMenuHandle((int16_t)i))
             CalcMenuSize(GetMenuHandle((int16_t)i));
     DrawMenuBar();
@@ -1320,6 +1323,9 @@ static void dispatch(const EventRecord *e)
 static void idle(void)
 {
     static uint64_t last_s;
+    char notice[200];
+    if (proc_take_notice(notice, sizeof notice))
+        error_alert(notice);                /* an application crashed */
     demo_progress();
     if (dt_scanning()) {
         uint64_t t0 = timer_us();
@@ -1395,6 +1401,7 @@ static bool start_toolbox(void)
     SetMenuBar(mbar);
     DrawMenuBar();
     eventsrc_init(screen.w, screen.h);
+    proc_init();                            /* native applications */
     return true;
 }
 

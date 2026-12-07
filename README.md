@@ -7,7 +7,7 @@ Mac OS 9: Platinum desktop, Toolbox-compatible APIs and, eventually, classic
 PowerPC and 68k applications through CPU translation. It boots straight from
 the SD card. There is no Linux underneath, and it is not SheepShaver.
 
-> **Status: milestone 7g.** It boots on the Pi 400's Cortex-A72, turns on the
+> **Status: milestone 7h.** It boots on the Pi 400's Cortex-A72, turns on the
 > MMU and caches, manages all RAM, takes interrupts (GIC-400), runs kernel
 > threads on all four cores with preemptive scheduling, reads the SD card
 > (including Apple Partition Map disks), and reads and writes FAT32 with
@@ -50,7 +50,13 @@ the SD card. There is no Linux underneath, and it is not SheepShaver.
 > image onto the card's icon and it arrives with its resource fork and
 > Finder info. Milestone 7g adds the Bin (with Empty Bin), File ▸
 > Duplicate, renaming by pressing Return, and a "Replace?" alert when a
-> name is taken. It cannot run Mac applications yet.
+> name is taken. Milestone 7h runs native applications: AArch64 programs
+> written in C against Ninefold's Toolbox, several at once alongside the
+> Finder, cooperatively as on Mac OS, each with its own menu bar and
+> windows; one that crashes is closed without taking the system down. Two
+> samples, Sketch and Notes, are on the sample card
+> ([docs/NATIVE.md](docs/NATIVE.md)). It cannot run Mac (68k or PowerPC)
+> applications yet.
 > See [docs/ROADMAP.md](docs/ROADMAP.md).
 
 **The logo** is a "9" made of one strip of paper folded four times: each
@@ -93,7 +99,7 @@ src/kernel/                kernel_main, MMU, memory map/DTB, page allocator, hea
                            spinlocks, mutexes, scheduler/threads, SMP bring-up, event queue,
                            block devices + cache, partition maps, storage thread,
                            FAT32 driver, HFS/HFS Plus reader, volumes and disk images (vfs),
-                           AppleDouble/MacBinary (macfile),
+                           AppleDouble/MacBinary (macfile), native application loader (elfload),
                            Mac Roman text, settings, serial kernel loader,
                            DMA pool, USB core + hubs, HID keyboard/mouse, USB thread,
                            self-tests, kprintf, exception/panic reporting
@@ -102,11 +108,15 @@ src/toolbox/               Toolbox (clean-room Mac APIs): guest memory, Memory M
                            Resource Manager, Font Manager, QuickDraw, Event Manager,
                            Window Manager, Menu Manager, Control Manager, TextEdit,
                            Dialog Manager and alerts, icons and bundles, desktop database,
-                           built-in ROM resources
+                           Process Manager (native applications), built-in ROM resources
 src/ui/                    desktop shell, file browser + viewers, Desktop Settings,
                            CPU Monitor, parallel demo, QuickDraw demo, original artwork;
                            uidraw: the shell's drawing kit on QuickDraw;
                            iconpos: where the user put icons (ninefold/positions.txt)
+sdk/                       building native applications: headers, start-up, call stubs, app.mk
+apps/                      sample native applications: Sketch, Notes (original)
+tools/mkapp.py             packages a native application (program + ._ resource fork)
+tools/nfapi.py             the native application call list (src/toolbox/nfapi.h)
 tools/mkfont.py            PCF/BDF -> C font converter (built-in fallback font)
 tools/makebdf.py           outline/PCF fonts -> BDF bitmaps (run once, needs Pillow)
 tools/mkrom.py             builds the built-in resources ('MENU', 'MBAR', 'WIND', icons) linked into the kernel
@@ -122,7 +132,7 @@ third_party/fonts/         X11 misc-fixed (public domain), bitmaps from Inter (O
 tests/                     host unit tests and test data; usb-virt/ runs the USB stack
                            on QEMU virt
 docs/                      feasibility, architecture, roadmap, memory, kernel, storage,
-                           file system, USB, Toolbox, hardware setup
+                           file system, USB, Toolbox, native applications, hardware setup
 ```
 
 ## Licence

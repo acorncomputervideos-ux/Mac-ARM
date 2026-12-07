@@ -109,11 +109,28 @@ static void pump(void)
         em_hooks.wait(0);
 }
 
+static bool is_input(int what)
+{
+    return what == mouseDown || what == mouseUp || what == keyDown || what == keyUp || what == autoKey;
+}
+
 static bool from_queue(uint16_t mask, EventRecord *e, bool remove)
 {
+    bool held = false;                      /* behind another process's mouseDown */
     for (int i = 0; i < qcount; i++) {
         int k = (qhead + i) % QSIZE;
-        if (!(mask & (1u << queue[k].what)))
+        int what = queue[k].what;
+        if (held && is_input(what))
+            continue;
+        if (em_hooks.accept && !em_hooks.accept(&queue[k])) {
+            /* another process's. A mouseDown decides who is in front, so
+             * the input behind it waits until that process has taken it:
+             * its mouseUp, and keys typed after it, are that process's. */
+            if (what == mouseDown)
+                held = true;
+            continue;
+        }
+        if (!(mask & (1u << what)))
             continue;
         *e = queue[k];
         if (remove) {
@@ -145,8 +162,11 @@ static bool next(uint16_t mask, EventRecord *e, bool remove)
         e->modifiers = (uint16_t)((e->modifiers & ~activeFlag) | (m & activeFlag));
         return true;
     }
-    if (from_queue(mask, e, remove))
+    if (from_queue(mask, e, remove)) {
+        if (remove && em_hooks.taken)
+            em_hooks.taken(e);
         return true;
+    }
     if ((mask & updateMask) && em_hooks.update_event && em_hooks.update_event(e, remove)) {
         uint32_t msg = e->message;
         stamp(e);
@@ -157,6 +177,12 @@ static bool next(uint16_t mask, EventRecord *e, bool remove)
     e->message = 0;
     stamp(e);
     return false;
+}
+
+bool em_pending(void)
+{
+    EventRecord e;
+    return next(everyEvent, &e, false);
 }
 
 bool GetNextEvent(uint16_t mask, EventRecord *e)

@@ -55,7 +55,12 @@ DEPS   := $(OBJS:.o=.d)
 
 .PHONY: all clean run run-headless install disasm test sdimage send test-usb
 
-all: $(BUILD)/kernel8.img $(BUILD)/System.rsrc
+.DEFAULT_GOAL := all
+include sdk/app.mk
+$(eval $(call nf_app,Sketch,apps/sketch/sketch.c,apps/sketch/resources.py))
+$(eval $(call nf_app,Notes,apps/notes/notes.c,apps/notes/resources.py))
+
+all: $(BUILD)/kernel8.img $(BUILD)/System.rsrc $(NF_APPS)
 
 $(BUILD)/%.o: %.S
 	@mkdir -p $(dir $@)
@@ -105,9 +110,9 @@ $(BUILD)/System.rsrc: tools/mksystem.py tools/rsrc.py $(wildcard third_party/fon
 	@mkdir -p $(@D)
 	python3 tools/mksystem.py $@
 
-$(BUILD)/sd.img: $(BUILD)/System.rsrc
+$(BUILD)/sd.img: $(BUILD)/System.rsrc $(NF_APPS)
 	@mkdir -p $(BUILD)
-	python3 tools/mksdimg.py $@ --scheme $(SCHEME) $(if $(filter apm,$(SCHEME)),,--sample --add boot/config.txt --add $(BUILD)/System.rsrc=ninefold/System.rsrc)
+	python3 tools/mksdimg.py $@ --scheme $(SCHEME) $(if $(filter apm,$(SCHEME)),,--sample --add boot/config.txt --add $(BUILD)/System.rsrc=ninefold/System.rsrc $(foreach a,$(NF_APPS),--add $(a)=Applications/$(notdir $(a)) --add $(dir $(a))._$(notdir $(a))=Applications/._$(notdir $(a))))
 
 sdimage:
 	rm -f $(BUILD)/sd.img
@@ -133,7 +138,7 @@ install: $(BUILD)/kernel8.img $(BUILD)/System.rsrc
 # Host-side unit tests for portable kernel code (needs dtc).
 HOSTCC ?= cc
 TB_QD := src/toolbox/quickdraw.c src/toolbox/qdshapes.c src/toolbox/region.c src/toolbox/fonts.c src/toolbox/resource.c src/toolbox/memory.c
-test: $(BUILD)/System.rsrc $(BUILD)/ROM.rsrc
+test: $(BUILD)/System.rsrc $(BUILD)/ROM.rsrc $(BUILD)/apps/Sketch.elf
 	@mkdir -p $(BUILD)/tests
 	dtc -q -I dts -O dtb -o $(BUILD)/tests/pi400-memory.dtb tests/data/pi400-memory.dts
 	$(HOSTCC) -std=c11 -Wall -Isrc/include tests/host/test_fdt.c src/kernel/fdt.c -o $(BUILD)/tests/test_fdt
@@ -207,6 +212,10 @@ test: $(BUILD)/System.rsrc $(BUILD)/ROM.rsrc
 	@# Toolbox: TextEdit and the Dialog Manager (the shell's dialogs and alerts)
 	$(HOSTCC) -std=c11 -O1 -Wall -Wextra -Isrc/include -Isrc tests/host/test_dialogs.c src/toolbox/dialogs.c src/toolbox/textedit.c src/toolbox/controls.c src/toolbox/menus.c src/toolbox/windows.c src/toolbox/eventmgr.c $(TB_QD) -o $(BUILD)/tests/test_dialogs
 	$(BUILD)/tests/test_dialogs $(BUILD)/ROM.rsrc $(BUILD)/System.rsrc
+	@# Native applications: the API list, and the loader on a real application
+	python3 tools/nfapi.py check
+	$(HOSTCC) -std=c11 -O1 -Wall -Wextra -DHOST_TEST -Isrc/include tests/host/test_elfload.c src/kernel/elfload.c -o $(BUILD)/tests/test_elfload
+	$(BUILD)/tests/test_elfload $(BUILD)/apps/Sketch.elf
 
 clean:
 	rm -rf $(BUILD)

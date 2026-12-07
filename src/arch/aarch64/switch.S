@@ -39,3 +39,12 @@ thread_trampoline:
     bl      thread_entry
 1:  wfe
     b       1b
+
+/* First run of an application process (toolbox/process.c): x19 = its
+ * number. proc_main never returns. */
+    .global proc_trampoline
+proc_trampoline:
+    mov     x0, x19
+    bl      proc_main
+1:  wfe
+    b       1b

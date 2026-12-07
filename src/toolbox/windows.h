@@ -103,6 +103,11 @@ struct wm_hooks {
     /* Paint part of the desktop (global coordinates, already clipped to
      * what is visible): the shell's desktop picture and icons. */
     void (*paint_desk)(RgnHandle rgn);
+    /* The Process Manager: a window was made or closed; is a window the
+     * asking process's (for its update and activate events; NULL: all are)? */
+    void (*created)(WindowPtr w);
+    void (*closed)(WindowPtr w);
+    bool (*mine)(WindowPtr w);
 };
 extern struct wm_hooks wm_hooks;
 /* Content rectangle in global coordinates. */

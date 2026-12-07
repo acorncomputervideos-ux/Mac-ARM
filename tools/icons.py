@@ -217,6 +217,31 @@ def sample_doc():
     return c
 
 
+def sketch_app():
+    """Sketch, the native sample application: a sheet with a squiggle and
+    a pencil."""
+    c = Canvas()
+    c.poly([(4, 3), (24, 3), (24, 28), (4, 28)], (255, 255, 255))
+    pts = [(7, 20), (9, 14), (12, 11), (14, 15), (15, 20), (18, 17), (20, 11)]
+    for (x0, y0), (x1, y1) in zip(pts, pts[1:]):
+        c.line(x0, y0, x1, y1, (204, 34, 34))
+        c.line(x0, y0 + 1, x1, y1 + 1, (204, 34, 34))
+    c.poly([(21, 26), (29, 10), (31, 11), (23, 27)], (255, 204, 51))
+    c.poly([(21, 26), (23, 27), (21, 29)], (240, 200, 150))
+    return c
+
+
+def notes_app():
+    """Notes, the second native sample application: a yellow pad with
+    ruled lines."""
+    c = Canvas()
+    c.poly([(5, 4), (27, 4), (27, 29), (5, 29)], (255, 238, 136))
+    c.poly([(5, 4), (27, 4), (27, 8), (5, 8)], (204, 68, 51))
+    for y in (13, 17, 21, 25):
+        c.line(8, y, 24, y, (102, 119, 170))
+    return c
+
+
 def custom_icon():
     """A file's own icon (kHasCustomIcon)."""
     c = Canvas()

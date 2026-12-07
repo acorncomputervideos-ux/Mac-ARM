@@ -29,6 +29,7 @@
 #include "kprintf.h"
 #include "settings.h"
 #include "vfs.h"
+#include "toolbox/process.h"
 #include "toolbox/resource.h"
 #include "toolbox/icons.h"
 #include "toolbox/desktopdb.h"
@@ -761,6 +762,17 @@ static void fourcc(char *b, uint32_t t)
     b[4] = 0;
 }
 
+/* Run a native application (docs/NATIVE.md). */
+static void launch(const char *path, const char *shown)
+{
+    char why[120];
+    set_msg(C_SHADOW, "Opening \"%s\"...%s", shown, "");
+    if (proc_launch(path, why, sizeof why))
+        set_msg(C_ERROR, "Can't open \"%s\": %s.", shown, why);
+    else
+        set_msg(C_SHADOW, "Opened \"%s\".%s", shown, "");
+}
+
 /* What a file without a viewer is: its Finder type and creator, how its
  * Mac parts are stored, and what its resource fork holds. */
 static void mac_file_info(const struct ent *e, const char *path)
@@ -774,6 +786,10 @@ static void mac_file_info(const struct ent *e, const char *path)
     fourcc(t, d->type);
     fourcc(c, d->creator);
     char app[sizeof cwd];
+    if (is_document(e) && dt_get_appl(d->creator, cur_vol(), app, sizeof app) && proc_is_application(app)) {
+        launch(app, d->name);                       /* its native application */
+        return;
+    }
     if (is_document(e) && dt_get_appl(d->creator, cur_vol(), app, sizeof app)) {
         const char *an = app;                       /* its name: the last part of the path */
         for (const char *p = app; *p; p++)
@@ -855,6 +871,13 @@ static enum win_kind open_item(int idx)
                 err == E_INVAL ? "not an uncompressed BMP" : vfs_strerror(err));
         return WIN_FILES;
     }
+    case K_APP:
+        if (proc_is_application(path)) {
+            launch(path, e->d.name);
+            return WIN_FILES;
+        }
+        mac_file_info(e, path);
+        return WIN_FILES;
     default:
         mac_file_info(e, path);
         return WIN_FILES;

@@ -113,3 +113,31 @@ tlb_invalidate_all:
     dsb     ish
     isb
     ret
+
+/* void icache_sync_range(uintptr_t start, size_t size) */
+    .global icache_sync_range
+icache_sync_range:
+    add     x1, x0, x1               /* end */
+    mrs     x3, ctr_el0
+    ubfx    x4, x3, #16, #4          /* DminLine */
+    mov     x2, #4
+    lsl     x2, x2, x4
+    sub     x4, x2, #1
+    bic     x5, x0, x4
+1:  dc      cvau, x5
+    add     x5, x5, x2
+    cmp     x5, x1
+    b.lo    1b
+    dsb     ish
+    and     x4, x3, #0xf             /* IminLine */
+    mov     x2, #4
+    lsl     x2, x2, x4
+    sub     x4, x2, #1
+    bic     x5, x0, x4
+2:  ic      ivau, x5
+    add     x5, x5, x2
+    cmp     x5, x1
+    b.lo    2b
+    dsb     ish
+    isb
+    ret

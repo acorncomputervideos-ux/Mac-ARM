@@ -1,3 +1,5 @@
 build/
 firmware/
 .DS_Store
+build-alt/
+__pycache__/

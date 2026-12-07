@@ -44,9 +44,11 @@ Volume names: FAT12/16/32 boot sector label, HFS Master Directory Block
 catalog B-tree and wait for the HFS+ driver.
 
 ## Write safety
-**The kernel never writes to an ordinary SD card.** Partition devices are
-read-only. The storage self-test writes only to an MBR partition of type
-`0xDA` ("non-FS data"), which only our test images contain.
+Partition devices are read-only by default. The storage self-test writes
+only to an MBR partition of type `0xDA` ("non-FS data"), which only our test
+images contain. From milestone 4, a FAT32 volume becomes writable only if
+it contains `ninefold/allow-writes` (see [FILESYSTEM.md](FILESYSTEM.md)).
+Without that file, **an ordinary SD card is never written.**
 
 ## Testing
 ```sh

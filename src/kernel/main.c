@@ -7,6 +7,7 @@
  *   interrupt controller + timer tick -> framebuffer -> back buffer ->
  *   UART interrupts -> cores 1-3 -> desktop thread -> scheduler.
  */
+#include "loader.h"
 #include "board.h"
 #include "fb.h"
 #include "heap.h"
@@ -40,8 +41,9 @@ void kernel_main(uint64_t dtb, uint64_t boot_el)
     percpu_init(0);
     board_early_init();
     uart_init();
+    loader_run(dtb);         /* returns unless a new kernel arrives on serial */
 
-    kprintf("\n\nNinefold 0.4 (milestone 3) - bare-metal AArch64\n");
+    kprintf("\n\nNinefold 0.5 (milestone 4) - bare-metal AArch64\n");
     kprintf("kernel %p..%p, DTB pointer 0x%lx, entered at EL%u\n",
             __kernel_start, __kernel_end, dtb, (unsigned)boot_el);
 

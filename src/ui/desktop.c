@@ -1,5 +1,5 @@
 /*
- * Ninefold desktop shell - milestone 0.
+ * Ninefold desktop shell.
  *
  * A Platinum-style desktop drawn natively in ARM code: menu bar with
  * pull-down menus, a window with title-bar stripes and widgets, volume
@@ -36,25 +36,8 @@
 #include "ui/pdemo.h"
 #include "storage.h"
 #include "sdhci.h"
-
-/* ---- Palette ----------------------------------------------------------- */
-#define C_BLACK      0x000000
-#define C_WHITE      0xffffff
-#define C_PLAT       0xdddddd
-#define C_PLAT_LT    0xeeeeee
-#define C_PLAT_DK    0x999999
-#define C_SHADOW     0x555555
-#define C_HILITE     0x3355cc
-#define C_DISABLED   0x9a9a9a
-#define C_DESK_FG    0x5a64a8
-#define C_DESK_BG    0x6670b4
-
-#define MENU_H   20
-#define TITLE_H  19
-
-static const uint8_t desk_pattern[8] = {
-    0x88, 0x00, 0x22, 0x00, 0x88, 0x00, 0x22, 0x00,
-};
+#include "ui/wm.h"
+#include "vfs.h"
 
 /* ---- State --------------------------------------------------------------- */
 static uint64_t g_boot_el;
@@ -64,7 +47,6 @@ static int  cur_x = 200, cur_y = 200;
 static bool cur_visible;
 static uint32_t cur_save[CURSOR_W * CURSOR_H];
 
-enum win_kind { WIN_NONE, WIN_ABOUT, WIN_HELP, WIN_VOLUME, WIN_CPU, WIN_DEMO };
 static enum win_kind win = WIN_ABOUT;
 static rect_t win_rect;
 
@@ -80,8 +62,8 @@ struct menu {
 enum { M_SYSTEM, M_FILE, M_EDIT, M_VIEW, M_SPECIAL, M_HELP, M_COUNT };
 
 static struct menu menus[M_COUNT] = {
-    { NULL,      { "About Ninefold...", "-", "(Control Panels", "(Chooser" } },
-    { "File",    { "(New Folder", "(Open", "-", "(Get Info", "-", "Close Window" } },
+    { NULL,      { "About Ninefold...", "-", "Desktop Settings...", "(Chooser" } },
+    { "File",    { "New Folder", "Open Volume", "-", "Get Info", "-", "Close Window" } },
     { "Edit",    { "(Undo", "-", "(Cut", "(Copy", "(Paste", "(Clear", "(Select All" } },
     { "View",    { "(as Icons", "(as List", "-", "Clean Up" } },
     { "Special", { "(Empty Bin...", "Memory Test", "CPU Monitor", "Parallel Demo", "-", "Restart", "Shut Down" } },
@@ -257,7 +239,7 @@ static void draw_title_box(int x, int y)
 
 static rect_t close_box(void) { return R(win_rect.x + 8, win_rect.y + 4, 11, 11); }
 
-static void draw_window_frame(rect_t r, const char *title)
+void draw_window_frame(rect_t r, const char *title)
 {
     gfx_fill(R(r.x + 3, r.y + r.h, r.w, 2), C_SHADOW);       /* drop shadow */
     gfx_fill(R(r.x + r.w, r.y + 3, 2, r.h), C_SHADOW);
@@ -286,6 +268,41 @@ static void draw_window_frame(rect_t r, const char *title)
     gfx_fill(c, C_WHITE);
 }
 
+rect_t window_content(rect_t r)
+{
+    return R(r.x + 6, r.y + TITLE_H + 2, r.w - 12, r.h - TITLE_H - 8);
+}
+
+void draw_button(rect_t r, const char *label, bool def)
+{
+    if (def)
+        gfx_frame(R(r.x - 3, r.y - 3, r.w + 6, r.h + 6), C_BLACK);
+    gfx_fill(r, C_PLAT);
+    gfx_frame(r, C_BLACK);
+    gfx_bevel(R(r.x + 1, r.y + 1, r.w - 2, r.h - 2), C_WHITE, C_PLAT_DK);
+    gfx_text(r.x + (r.w - gfx_text_width(label)) / 2, r.y + (r.h - gfx_font_height()) / 2, label, C_BLACK);
+}
+
+void draw_text_clipped(int x, int y, const char *s, int maxw, color_t c)
+{
+    if (gfx_text_width(s) <= maxw) {
+        gfx_text(x, y, s, c);
+        return;
+    }
+    char buf[160];
+    int n = 0, dots = gfx_text_width("...");
+    while (s[n] && n < (int)sizeof buf - 4) {
+        buf[n] = s[n];
+        buf[n + 1] = 0;
+        if (gfx_text_width(buf) + dots > maxw)
+            break;
+        n++;
+    }
+    buf[n] = 0;
+    gfx_text(x, y, buf, c);
+    gfx_text(x + gfx_text_width(buf), y, "...", c);
+}
+
 static void content_lines(rect_t r, int y, const char *const *lines, int n)
 {
     int lh = gfx_font_height() + 4;
@@ -300,7 +317,7 @@ static void draw_about(rect_t r)
 
     int y = r.y + TITLE_H + 14;
     gfx_pixmap(r.x + 20, y, &logo_pm);
-    gfx_text(r.x + 44, y, "Ninefold 0.4 - Milestone 3", C_BLACK);
+    gfx_text(r.x + 44, y, "Ninefold 0.5 - Milestone 4", C_BLACK);
     gfx_text(r.x + 44, y + 15, "bare-metal AArch64, no Linux underneath", C_SHADOW);
     y += 40;
     gfx_hline(r.x + 16, y - 8, r.w - 32, C_PLAT_DK);
@@ -346,6 +363,9 @@ static void draw_help(rect_t r)
         "  W A S D               move faster",
         "  space / Enter         click",
         "",
+        "Click the SD card icon to browse it. Files menu:",
+        "New Folder, Get Info. System menu: Desktop Settings.",
+        "",
         "Serial: GPIO14 = TX (pin 8), GPIO15 = RX (pin 10),",
         "GND (pin 6), 115200 baud 8N1, 3.3 V levels only.",
     };
@@ -390,7 +410,16 @@ static void draw_volume(rect_t r)
     uint64_t h, m;
     bcache_stats(&h, &m);
     ksnprintf(l, sizeof l, "Cache: %lu hits, %lu misses", h, m);
-    gfx_text(x, y, l, C_BLACK); y += lh + 6;
+    gfx_text(x, y, l, C_BLACK); y += lh;
+    for (int i = 0; i < vfs_volume_count(); i++) {
+        struct vfs_volume *v = vfs_volume(i);
+        int64_t fb = fat_free_bytes(v->fat);
+        ksnprintf(l, sizeof l, "Volume: /%s  FAT32, %lu of %lu MB free, %u-byte clusters, %s",
+                  v->name, fb > 0 ? (uint64_t)fb >> 20 : 0, fat_total_bytes(v->fat) >> 20,
+                  fat_cluster_bytes(v->fat), v->writable ? "writable" : "read-only");
+        gfx_text(x, y, l, C_BLACK); y += lh;
+    }
+    y += 6;
 
     gfx_hline(r.x + 16, y - 4, r.w - 32, C_PLAT_DK);
     ksnprintf(l, sizeof l, "Partition map: %s", part_scheme_name(storage.parts.scheme));
@@ -560,8 +589,12 @@ static void draw_window(void)
 {
     switch (win) {
     case WIN_ABOUT:  win_rect = R(screen.w / 2 - 260, 90, 520, 330); draw_about(win_rect); break;
-    case WIN_HELP:   win_rect = R(screen.w / 2 - 230, 140, 460, 210); draw_help(win_rect); break;
-    case WIN_VOLUME: win_rect = R(60, 100, 620, 330); draw_volume(win_rect); break;
+    case WIN_HELP:   win_rect = R(screen.w / 2 - 230, 140, 460, 270); draw_help(win_rect); break;
+    case WIN_VOLUME: win_rect = R(60, 100, 640, 350); draw_volume(win_rect); break;
+    case WIN_FILES:  win_rect = R(40, 64, 640, 440); files_draw(win_rect); break;
+    case WIN_TEXT:   win_rect = R(70, 50, 640, 500); viewer_draw_text(win_rect); break;
+    case WIN_PICTURE: win_rect = R(60, 50, 660, 500); viewer_draw_picture(win_rect); break;
+    case WIN_DESKSET: win_rect = R(screen.w / 2 - 290, 120, 580, 300); panel_draw(win_rect); break;
     case WIN_CPU:    win_rect = R(screen.w / 2 - 270, 80, 540, 420); draw_cpu(win_rect); break;
     case WIN_DEMO:   win_rect = R(screen.w / 2 - 220, 60, 440, 380); draw_demo(win_rect); break;
     case WIN_NONE:   break;
@@ -594,7 +627,7 @@ static void draw_icon(int i, const struct pixmap *pm, const char *label)
 
 static void draw_desktop(void)
 {
-    gfx_pattern(R(0, MENU_H, screen.w, screen.h - MENU_H), desk_pattern, C_DESK_FG, C_DESK_BG);
+    appearance_draw(R(0, MENU_H, screen.w, screen.h - MENU_H));
     const char *vn = storage_volume_name();
     draw_icon(SEL_SD, &sdcard_pm, vn ? vn : (storage.state == STORAGE_PROBING ? "SD Card" : "No Card"));
     draw_icon(SEL_BIN, &bin_pm, "Bin");
@@ -633,6 +666,29 @@ static void system_shutdown(void)
         __asm__ volatile("wfe");
 }
 
+static void open_volume(void)
+{
+    struct vfs_volume *v = vfs_volume(0);
+    if (!v) {
+        win = WIN_VOLUME;           /* no FAT volume: show the card details */
+        return;
+    }
+    char path[40];
+    ksnprintf(path, sizeof path, "/%s", v->name);
+    files_open(path);
+    win = WIN_FILES;
+}
+
+static void close_window(void)
+{
+    if (win == WIN_TEXT || win == WIN_PICTURE) {
+        viewer_close();
+        win = WIN_FILES;            /* back to the folder it came from */
+    } else {
+        win = WIN_NONE;
+    }
+}
+
 static void menu_action(int m, int item)
 {
     const char *it = menus[m].items[item];
@@ -640,8 +696,25 @@ static void menu_action(int m, int item)
         return;
     kprintf("menu: %s\n", it);
     switch (m) {
-    case M_SYSTEM:  win = WIN_ABOUT; redraw_all(); break;
-    case M_FILE:    win = WIN_NONE; redraw_all(); break;
+    case M_SYSTEM:
+        win = it[0] == 'D' ? WIN_DESKSET : WIN_ABOUT;
+        redraw_all();
+        break;
+    case M_FILE:
+        if (it[0] == 'N') {                 /* New Folder */
+            if (win != WIN_FILES)
+                open_volume();
+            if (win == WIN_FILES)
+                files_new_folder();
+        } else if (it[0] == 'O') {
+            open_volume();
+        } else if (it[0] == 'G') {
+            win = WIN_VOLUME;
+        } else {
+            close_window();
+        }
+        redraw_all();
+        break;
     case M_VIEW:    redraw_all(); break;
     case M_SPECIAL:
         if (it[0] == 'M') {
@@ -684,9 +757,22 @@ static void click(int x, int y)
             if (x >= menus[i].x && x < menus[i].x + menus[i].w)
                 menu_open(i);
     } else if (win != WIN_NONE && rect_contains(close_box(), x, y)) {
-        win = WIN_NONE;
+        close_window();
         cursor_show();
         redraw_all();
+        return;
+    } else if (win != WIN_NONE && rect_contains(win_rect, x, y)) {
+        bool redraw = true;
+        switch (win) {
+        case WIN_FILES:   win = files_click(win_rect, x, y); break;
+        case WIN_TEXT:    win = viewer_click_text(win_rect, x, y); break;
+        case WIN_PICTURE: win = viewer_click_picture(win_rect, x, y); break;
+        case WIN_DESKSET: redraw = panel_click(win_rect, x, y); break;
+        default:          redraw = false; break;
+        }
+        cursor_show();
+        if (redraw)
+            redraw_all();
         return;
     } else {
         int hit = SEL_NONE;
@@ -696,7 +782,7 @@ static void click(int x, int y)
         if (hit != icon_sel) {
             icon_sel = hit;
             if (hit == SEL_SD)
-                win = WIN_VOLUME;
+                open_volume();
             cursor_show();
             redraw_all();
             return;
@@ -782,8 +868,11 @@ void desktop_thread(void *arg)
                 handle_key((int)e.message);
             else if (e.what == EV_APP)
                 demo_finished(e.message);
-            else if (e.what == EV_DISK)
-                redraw_all();      /* new volume name on the icon, window contents */
+            else if (e.what == EV_DISK) {
+                if (vfs_volume_count())
+                    appearance_load();
+                redraw_all();      /* new volume name on the icon, desktop picture */
+            }
             deadline = timer_us();     /* drain the queue, then update */
         }
         demo_progress();

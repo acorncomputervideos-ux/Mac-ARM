@@ -1125,8 +1125,11 @@ int fat_unlink(struct fat_vol *v, const char *path)
         e[0] = 0xE5;
         if ((r = ent_write(v, p, e)))
             goto out;
-        if (i < d->nlfn && (r = dpos_next(v, &p, false)))
+        if (i < d->nlfn && (r = dpos_next(v, &p, false))) {
+            if (r > 0)
+                r = E_BADFS;            /* long-name run past the end */
             goto out;
+        }
     }
     r = chain_free(v, d->cluster);
     int s = fsinfo_flush(v);

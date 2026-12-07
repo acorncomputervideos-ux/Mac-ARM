@@ -4,9 +4,10 @@
  * partition devices, run read self-tests and a benchmark, then post a
  * disk event (EV_DISK, like the classic diskEvt) to the desktop.
  *
- * SAFETY: nothing here writes to a card unless it has an MBR partition of
- * type 0xDA ("non-FS data"), which only our test images create. A normal
- * SD card is never written.
+ * SAFETY: the raw write self-test only runs on an MBR partition of type
+ * 0xDA ("non-FS data"), which only our test images create. FAT32 volumes
+ * are mounted read-only unless they contain "ninefold/allow-writes"
+ * (see vfs.h). A normal SD card is never written.
  */
 #include "storage.h"
 #include "events.h"
@@ -15,6 +16,8 @@
 #include "sched.h"
 #include "sdhci.h"
 #include "timer.h"
+#include "vfs.h"
+#include "settings.h"
 
 struct storage_status storage;
 
@@ -122,6 +125,11 @@ static void storage_thread(void *arg)
                 p->count >> 11, p->label[0] ? "\"" : "", p->label, p->label[0] ? "\"" : "");
         if (p->fs == FS_SCRATCH && pd)
             scratch = pd;
+        if (p->fs == FS_FAT32 && pd) {
+            int v = vfs_mount_fat(pd);
+            if (v < 0)
+                kprintf("vfs: %s: not mounted (%s)\n", name, vfs_strerror(v));
+        }
     }
 
     const char *msg = test_reads(sd);
@@ -136,6 +144,8 @@ static void storage_thread(void *arg)
     storage.read_kbps = benchmark(sd);
     kprintf("sd: sequential read %u KB/s\n", storage.read_kbps);
 
+    if (vfs_volume_count())
+        settings_load();
     storage.state = STORAGE_READY;
     event_post(EV_DISK, 0);
 }

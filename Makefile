@@ -3,6 +3,7 @@
 #   make            build build/kernel8.img
 #   make run        boot it in QEMU (raspi4b if available, else raspi3b)
 #   make install SDCARD=/Volumes/NINEBOOT   copy boot files to a FAT32 SD card
+#   make send PORT=/dev/cu.usbserial-XXXX   load a new build over serial
 #
 # Toolchain: LLVM (clang + ld.lld + llvm-objcopy).
 #   macOS:  brew install llvm lld qemu
@@ -29,6 +30,9 @@ OBJDUMP := $(LLVM_BIN)llvm-objdump
 BUILD   := build
 TARGET  := --target=aarch64-none-elf
 
+# Serial loader: how long each boot waits for tools/sendkernel.py (0 = off).
+LOADER_WAIT_MS ?= 1000
+
 # Framebuffer size requested from the firmware.
 FB_WIDTH  ?= 1024
 FB_HEIGHT ?= 768
@@ -40,7 +44,7 @@ CFLAGS  := $(TARGET) -mcpu=cortex-a72 -std=c11 -O2 -g \
            -fno-pic -mstrict-align -mgeneral-regs-only \
            -Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers \
            -Isrc/include -Isrc \
-           -DFB_WIDTH=$(FB_WIDTH) -DFB_HEIGHT=$(FB_HEIGHT)
+           -DFB_WIDTH=$(FB_WIDTH) -DFB_HEIGHT=$(FB_HEIGHT) -DLOADER_WAIT_MS=$(LOADER_WAIT_MS)
 ASFLAGS := $(TARGET) -mcpu=cortex-a72 -Isrc/include
 LDFLAGS := -nostdlib -T src/arch/aarch64/link.ld --gc-sections
 
@@ -49,7 +53,7 @@ SRCS_C := $(wildcard src/kernel/*.c src/drivers/*.c src/gfx/*.c src/ui/*.c)
 OBJS   := $(SRCS_S:%.S=$(BUILD)/%.o) $(SRCS_C:%.c=$(BUILD)/%.o)
 DEPS   := $(OBJS:.o=.d)
 
-.PHONY: all clean run run-headless install disasm test sdimage
+.PHONY: all clean run run-headless install disasm test sdimage send
 
 all: $(BUILD)/kernel8.img
 
@@ -67,6 +71,12 @@ $(BUILD)/kernel8.elf: $(OBJS) src/arch/aarch64/link.ld
 $(BUILD)/kernel8.img: $(BUILD)/kernel8.elf
 	$(OBJCOPY) -O binary $< $@
 	@echo "Built $@ ($$(wc -c < $@) bytes)"
+
+# Send the kernel to a Pi over serial (tools/sendkernel.py), then stay on
+# as a console.  make send PORT=/dev/cu.usbserial-XXXX [BAUD=921600]
+send: $(BUILD)/kernel8.img
+	@test -n "$(PORT)" || { echo "usage: make send PORT=/dev/cu.usbserial-XXXX [BAUD=921600]"; exit 1; }
+	python3 tools/sendkernel.py $(PORT) $< $(if $(BAUD),--baud $(BAUD))
 
 disasm: $(BUILD)/kernel8.elf
 	$(OBJDUMP) -d $< | less

@@ -75,6 +75,25 @@ void uart_init(void)
     mmio_write(UART_CR, (1 << 0) | (1 << 8) | (1 << 9));  /* EN, TXE, RXE */
 }
 
+void uart_flush(void)
+{
+    while (mmio_read(UART_FR) & FR_BUSY)
+        ;
+}
+
+void uart_set_baud(uint32_t baud)
+{
+    /* divisor * 64 = 48 MHz * 4 / baud, rounded */
+    uint32_t d = (4 * 48000000u + baud / 2) / baud;
+    uart_flush();
+    uint32_t cr = mmio_read(UART_CR);
+    mmio_write(UART_CR, 0);
+    mmio_write(UART_IBRD, d >> 6);
+    mmio_write(UART_FBRD, d & 63);
+    mmio_write(UART_LCRH, (3 << 5) | (1 << 4));    /* LCRH write latches the divisor */
+    mmio_write(UART_CR, cr);
+}
+
 void uart_putc(char c)
 {
     if (c == '\n')

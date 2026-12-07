@@ -57,10 +57,31 @@ screen /dev/cu.usbserial-XXXX 115200  # quit: Ctrl-A then K
 Keys: arrows or `w a s d` move the pointer, `W A S D` move faster,
 space/Enter clicks, `?` prints help, `!` triggers a test exception.
 
+### Faster iteration: load builds over serial
+Once the card has booted Ninefold once, you don't need to copy each new
+build to it. Use this instead of `screen`:
+
+```sh
+make send PORT=/dev/cu.usbserial-XXXX     # then reset or power on the Pi
+```
+
+The Pi boots the kernel on the card, which waits a second for a new one,
+receives it and starts it. The tool then works as the serial console
+(Ctrl-] quits). Details: [FILESYSTEM.md](FILESYSTEM.md#serial-kernel-loader).
+
+### Letting Ninefold write to the card
+Ninefold only reads your card unless you create `ninefold/allow-writes` on
+it. That file enables New Folder and saving Desktop Settings:
+
+```sh
+mkdir -p /Volumes/NINEBOOT/ninefold && echo yes > /Volumes/NINEBOOT/ninefold/allow-writes
+```
+
 ## What a good boot looks like on serial
 
 ```
-Ninefold 0.4 (milestone 3) - bare-metal AArch64
+NINEFOLD-LOADER-READY                         <- 1 s pause: serial loader listening
+Ninefold 0.5 (milestone 4) - bare-metal AArch64
 board: Raspberry Pi 400 (rev 0xc03130), ARM Cortex-A72 @ 1800 MHz, 4096 MB RAM
 memmap: from device tree, 2 RAM region(s):
   RAM 0000000000 - 003b3fffff  (948 MB)       <- exact numbers depend on gpu_mem
@@ -79,12 +100,15 @@ Desktop ready (thread on core 0). ...
 sd: EMMC2 (SDHCI), SDHC/SDXC card '.....' MID 0x.., NNNNN MB, 4-bit @ 25000 kHz ...
 sd: partition map: MBR, 1 partition(s)
   sd0p1: 0x0c                 FAT32      NNNNN MB  "NINEBOOT"
+vfs: /NINEBOOT on sd0p1: FAT32, NNNNN MB, NNNNN MB free, NNNNN-byte clusters, read-only
 sd: self-test passed: read OK (card not written)
 sd: sequential read NNNN KB/s
+settings: /boot/ninefold/settings.txt: not found, using defaults
 ```
 
 The SD Card icon on the desktop should then show `NINEBOOT`. Click it
-for card and partition details. The kernel only *reads* your card.
+to browse the card; File ▸ Get Info shows card and partition details.
+The kernel only *reads* your card (see "Letting Ninefold write" above).
 
 Then try Special → CPU Monitor, Special → Parallel Demo and
 Special → Memory Test.

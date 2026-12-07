@@ -5,13 +5,16 @@ Mac OS 9: Platinum desktop, Toolbox-compatible APIs and, eventually, classic
 PowerPC and 68k applications through CPU translation. It boots straight from
 the SD card. There is no Linux underneath, and it is not SheepShaver.
 
-> **Status: milestone 3.** It boots on the Pi 400's Cortex-A72, turns on the
+> **Status: milestone 4.** It boots on the Pi 400's Cortex-A72, turns on the
 > MMU and caches, manages all RAM, takes interrupts (GIC-400), runs kernel
 > threads on all four cores with preemptive scheduling, reads the SD card
-> (including Apple Partition Map disks), and draws a
-> Platinum-style desktop at 1024×768 with pull-down menus, windows, a CPU
-> Monitor and a parallel fractal demo. You drive the pointer over the serial
-> console for now. It cannot run Mac applications yet.
+> (including Apple Partition Map disks), and reads and writes FAT32 with
+> long file names. It draws a Platinum-style desktop at 1024×768 with
+> pull-down menus, a file browser with text and picture viewers, a Desktop
+> Settings panel that saves to the card, a CPU Monitor and a parallel
+> fractal demo. New builds can be sent over serial, with no SD card swapping.
+> You drive the pointer over the serial console for now. It cannot run Mac
+> applications yet.
 > See [docs/ROADMAP.md](docs/ROADMAP.md).
 
 **This is not Apple's Mac OS 9.** Apple has not released classic Mac OS
@@ -25,12 +28,13 @@ Apple code, ROMs or artwork. See [docs/FEASIBILITY.md](docs/FEASIBILITY.md).
 brew install llvm lld qemu
 make            # -> build/kernel8.img
 make run        # boot in QEMU with a test SD image (raspi4b on QEMU >= 9.0, else raspi3b)
-make test       # host unit tests (needs: brew install dtc)
+make test       # host unit tests (needs: brew install dtc; mtools + dosfstools optional)
+make send PORT=/dev/cu.usbserial-XXXX   # load a build onto a real Pi over serial
 ```
 
 Real hardware: [docs/HARDWARE-SETUP.md](docs/HARDWARE-SETUP.md).
 
-![Milestone 0 in QEMU](docs/screenshot-m0.png)
+![Milestone 4 in QEMU: the SD card in the file browser](docs/media/ninefold-m4-files.png)
 
 ## Layout
 
@@ -43,14 +47,18 @@ src/drivers/               board detection, PL011 UART, mailbox, framebuffer, ti
 src/kernel/                kernel_main, MMU, memory map/DTB, page allocator, heap,
                            spinlocks, mutexes, scheduler/threads, SMP bring-up, event queue,
                            block devices + cache, partition maps, storage thread,
+                           FAT32 driver, volumes (vfs), settings, serial kernel loader,
                            self-tests, kprintf, exception/panic reporting
-src/gfx/                   2D renderer (seed of QuickDraw), 7x13 bitmap font
-src/ui/                    desktop shell, CPU Monitor, parallel demo, original artwork
+src/gfx/                   2D renderer (seed of QuickDraw), 7x13 bitmap font, BMP decoder
+src/ui/                    desktop shell, file browser + viewers, Desktop Settings,
+                           CPU Monitor, parallel demo, original artwork
 tools/mkfont.py            PCF/BDF -> C font converter
-tools/mksdimg.py           test SD images (MBR/GPT/Apple Partition Map, FAT32)
+tools/mksdimg.py           test SD images (MBR/GPT/Apple Partition Map, FAT32 with files)
+tools/sendkernel.py        serial kernel loader client + console (no pyserial needed)
 third_party/fonts/         X11 misc-fixed 7x13B (public domain)
 tests/                     host unit tests and test data
-docs/                      feasibility, architecture, roadmap, memory, kernel, storage, hardware setup
+docs/                      feasibility, architecture, roadmap, memory, kernel, storage,
+                           file system, hardware setup
 ```
 
 ## Licence

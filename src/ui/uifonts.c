@@ -9,7 +9,8 @@ static struct gfx_font_ops ops[GFX_NFACES];
 
 static int draw(void *ctx, int x, int baseline, const char *s, uint32_t pixel)
 {
-    struct fm_target t = { screen.px, screen.stride, 0, 0, screen.w, screen.h };
+    rect_t c = gfx_get_clip();
+    struct fm_target t = { screen.px, screen.stride, c.x, c.y, c.x + c.w, c.y + c.h };
     return fm_draw(ctx, &t, x, baseline, s, -1, pixel);
 }
 

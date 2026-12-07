@@ -1,0 +1,1215 @@
+/*
+ * Window Manager - original implementation (see windows.h).
+ *
+ * Bookkeeping is done with regions, in global coordinates:
+ *   strucRgn  everything the window covers (frame, title bar, shadow)
+ *   contRgn   its content area
+ *   updateRgn the part of the content that needs redrawing
+ * A window's visible area is the desktop (GrayRgn) minus the structure
+ * regions of the visible windows in front of it; its port's visRgn is that
+ * area intersected with its content, in local coordinates. PaintOne draws a
+ * window's frame and erases and invalidates its content within a
+ * "clobbered" region; PaintBehind does that for a window and everything
+ * behind it, down to the desktop.
+ */
+#include "toolbox/windows.h"
+#include "toolbox/menus.h"
+#include "toolbox/fonts.h"
+#include "toolbox/qdint.h"
+#include "kprintf.h"
+
+struct wm_hooks wm_hooks;
+
+static WindowPtr wlist;                     /* front to back */
+static GrafPtr wport;                       /* the Window Manager port: the whole screen */
+static RgnHandle gray;                      /* the desktop: the screen below the menu bar */
+static WindowPtr cur_front;                 /* the highlighted (active) window */
+static struct { WindowPtr w; bool active; } pend[8];
+static int npend;
+static struct { WindowPtr w; RgnHandle vis; } updating[4];
+
+/* Platinum */
+#define C_PLAT     0xdddddd
+#define C_PLAT_DK  0x999999
+#define C_SHADOW   0x555555
+#define C_DISABLED 0x9a9a9a
+#define TITLE_H    19
+#define BORDER     6
+#define TOP        (TITLE_H + 2)
+#define COLLAPSED_H 23
+#define GROW       15
+
+/* WStateData (16 bytes, documented) + Ninefold's flags word */
+#define WS_USER  0
+#define WS_STD   8
+#define WS_FLAGS 16
+#define WS_SIZE  18
+#define WF_COLLAPSED 1
+
+/* ---- small helpers ---- */
+static int proc_of(WindowPtr w) { return (int)(int32_t)rd32(w + wWindowDefProc); }
+static bool is_visible(WindowPtr w) { return rd8(w + wVisible); }
+static bool is_hilited(WindowPtr w) { return rd8(w + wHilited); }
+static bool doc_like(int p) { return p == documentProc || p == noGrowDocProc || p == zoomDocProc || p == zoomNoGrow || p == rDocProc; }
+static bool has_title(int p) { return doc_like(p) || p == movableDBoxProc; }
+static bool has_grow(int p) { return p == documentProc || p == zoomDocProc || p == rDocProc; }
+static bool has_zoom(int p) { return p == zoomDocProc || p == zoomNoGrow; }
+static RgnHandle rgn_of(WindowPtr w, int off) { return rd32(w + (uint32_t)off); }
+
+static uint32_t wsdata(WindowPtr w) { Handle h = rd32(w + wDataHandle); return h ? deref(h) : 0; }
+bool IsWindowCollapsed(WindowPtr w) { uint32_t d = wsdata(w); return d && (rd16(d + WS_FLAGS) & WF_COLLAPSED); }
+
+static void color(uint32_t rgb)
+{
+    RGBColor c = { (uint16_t)((rgb >> 16) * 0x101), (uint16_t)((rgb >> 8 & 0xff) * 0x101), (uint16_t)((rgb & 0xff) * 0x101) };
+    RGBForeColor(&c);
+}
+
+static void fill(int l, int t, int r, int b, uint32_t rgb)
+{
+    Rect x = { (int16_t)t, (int16_t)l, (int16_t)b, (int16_t)r };
+    color(rgb);
+    PaintRect(&x);
+}
+
+static void bevel(int l, int t, int r, int b, uint32_t light, uint32_t dark)
+{
+    fill(l, t, r - 1, t + 1, light);
+    fill(l, t, l + 1, b - 1, light);
+    fill(l + 1, b - 1, r, b, dark);
+    fill(r - 1, t + 1, r, b, dark);
+}
+
+static void frame(int l, int t, int r, int b, uint32_t rgb)
+{
+    Rect x = { (int16_t)t, (int16_t)l, (int16_t)b, (int16_t)r };
+    color(rgb);
+    FrameRect(&x);
+}
+
+static uint32_t port_bounds(WindowPtr w)
+{
+    Handle pm = rd32(w + cpPortPixMap);
+    return deref(pm) + 6;
+}
+
+void wm_content_rect(WindowPtr w, Rect *r)
+{
+    Rect pr, b;
+    rd_rect(w + gpPortRect, &pr);
+    rd_rect(port_bounds(w), &b);
+    *r = pr;
+    OffsetRect(r, (int16_t)-b.left, (int16_t)-b.top);
+}
+
+void wm_vis_global(WindowPtr w, RgnHandle out)
+{
+    Rect b;
+    rd_rect(port_bounds(w), &b);
+    CopyRgn(rgn_of(w, gpVisRgn), out);
+    OffsetRgn(out, (int16_t)-b.left, (int16_t)-b.top);
+}
+
+bool wm_is_visible(WindowPtr w) { return w && rd8(w + wVisible); }
+
+/* The frame rectangle (without the drop shadow). */
+static void frame_rect(WindowPtr w, Rect *f)
+{
+    Rect c;
+    wm_content_rect(w, &c);
+    int p = proc_of(w);
+    if (has_title(p)) {
+        *f = (Rect){ (int16_t)(c.top - TOP), (int16_t)(c.left - BORDER), (int16_t)(c.bottom + BORDER), (int16_t)(c.right + BORDER) };
+        if (IsWindowCollapsed(w))
+            f->bottom = (int16_t)(f->top + COLLAPSED_H);
+    } else if (p == dBoxProc) {
+        *f = c;
+        InsetRect(f, -BORDER, -BORDER);
+    } else {
+        *f = c;
+        InsetRect(f, -1, -1);
+    }
+}
+
+static bool has_shadow(int p) { return has_title(p) || p == dBoxProc || p == altDBoxProc; }
+
+/* Recompute strucRgn and contRgn from the port. */
+static void calc_regions(WindowPtr w)
+{
+    Rect f, c;
+    frame_rect(w, &f);
+    wm_content_rect(w, &c);
+    RgnHandle s = rgn_of(w, wStrucRgn), t = NewRgn();
+    RectRgn(s, &f);
+    if (has_shadow(proc_of(w))) {
+        int k = proc_of(w) == altDBoxProc ? 2 : 3;
+        SetRectRgn(t, (int16_t)(f.left + k), f.bottom, (int16_t)(f.right + 2), (int16_t)(f.bottom + 2));
+        UnionRgn(s, t, s);
+        SetRectRgn(t, f.right, (int16_t)(f.top + k), (int16_t)(f.right + 2), (int16_t)(f.bottom + 2));
+        UnionRgn(s, t, s);
+    }
+    if (IsWindowCollapsed(w))
+        SetEmptyRgn(rgn_of(w, wContRgn));
+    else
+        RectRgn(rgn_of(w, wContRgn), &c);
+    DisposeRgn(t);
+}
+
+/* Desktop minus the structures of the visible windows in front of w
+ * (w == 0: in front of nothing, i.e. all windows). */
+static RgnHandle visible_area(WindowPtr w)
+{
+    RgnHandle a = NewRgn();
+    CopyRgn(gray, a);
+    for (WindowPtr x = wlist; x && x != w; x = rd32(x + wNextWindow))
+        if (is_visible(x))
+            DiffRgn(a, rgn_of(x, wStrucRgn), a);
+    return a;
+}
+
+/* Set every window's visRgn (local coordinates). */
+static void calc_all_vis(void)
+{
+    RgnHandle covered = NewRgn(), v = NewRgn();
+    for (WindowPtr w = wlist; w; w = rd32(w + wNextWindow)) {
+        bool busy = false;
+        for (int i = 0; i < 4; i++)
+            busy |= updating[i].w == w;
+        if (!busy) {
+            if (is_visible(w)) {
+                DiffRgn(gray, covered, v);
+                SectRgn(v, rgn_of(w, wContRgn), v);
+                Rect b;
+                rd_rect(port_bounds(w), &b);
+                OffsetRgn(v, b.left, b.top);
+                CopyRgn(v, rgn_of(w, gpVisRgn));
+            } else {
+                SetEmptyRgn(rgn_of(w, gpVisRgn));
+            }
+        }
+        if (is_visible(w))
+            UnionRgn(covered, rgn_of(w, wStrucRgn), covered);
+    }
+    DisposeRgn(covered);
+    DisposeRgn(v);
+}
+
+void CalcVis(WindowPtr w) { (void)w; calc_all_vis(); }
+void CalcVisBehind(WindowPtr w, RgnHandle r) { (void)w; (void)r; calc_all_vis(); }
+RgnHandle GetGrayRgn(void) { return gray; }
+void GetWMgrPort(GrafPtr *p) { *p = wport; }
+WindowPtr wm_first_window(void) { return wlist; }
+WindowPtr GetNextWindow(WindowPtr w) { return rd32(w + wNextWindow); }
+
+WindowPtr FrontWindow(void)
+{
+    for (WindowPtr w = wlist; w; w = rd32(w + wNextWindow))
+        if (is_visible(w))
+            return w;
+    return 0;
+}
+
+/* ---- drawing: the Platinum window definition ---- */
+static void box_rect(WindowPtr w, int part, Rect *r)
+{
+    Rect f;
+    frame_rect(w, &f);
+    int p = proc_of(w), x;
+    if (part == inGoAway)
+        x = f.left + 8;
+    else if (part == inCollapseBox)
+        x = f.right - 21;
+    else if (has_zoom(p))
+        x = f.right - 38;
+    else
+        x = -10000;
+    *r = (Rect){ (int16_t)(f.top + 4), (int16_t)x, (int16_t)(f.top + 15), (int16_t)(x + 11) };
+}
+
+static bool has_box(WindowPtr w, int part)
+{
+    int p = proc_of(w);
+    if (!doc_like(p))
+        return false;
+    if (part == inGoAway)
+        return rd8(w + wGoAwayFlag);
+    if (part == inZoomIn || part == inZoomOut)
+        return has_zoom(p);
+    return part == inCollapseBox;
+}
+
+static void draw_box(WindowPtr w, int part, bool pressed)
+{
+    Rect r;
+    box_rect(w, part, &r);
+    fill(r.left, r.top, r.right, r.bottom, pressed ? 0x888888 : C_PLAT);
+    frame(r.left, r.top, r.right, r.bottom, C_SHADOW);
+    bevel(r.left + 1, r.top + 1, r.right - 1, r.bottom - 1, pressed ? C_SHADOW : 0xffffff, pressed ? 0xbbbbbb : C_PLAT_DK);
+    if (part == inZoomIn || part == inZoomOut)
+        frame(r.left + 3, r.top + 3, r.left + 8, r.top + 8, C_SHADOW);
+    else if (part == inCollapseBox)
+        fill(r.left + 3, r.top + 5, r.left + 8, r.top + 6, C_SHADOW);
+}
+
+static void draw_title_text(WindowPtr w, const Rect *f, bool active)
+{
+    Handle th = rd32(w + wTitleHandle);
+    if (!th || !rd8(deref(th)))
+        return;
+    TextFont(systemFont);
+    TextSize(12);
+    TextFace(0);
+    uint8_t t[256];
+    memcpy(t, G(deref(th)), 1u + rd8(deref(th)));
+    int tw = StringWidth(t), maxw = f->right - f->left - 90;
+    if (tw > maxw && maxw > 20) {               /* shorten with an ellipsis */
+        while (t[0] > 1 && StringWidth(t) + CharWidth(0xc9) > maxw)
+            t[0]--;
+        t[++t[0]] = 0xc9;
+        tw = StringWidth(t);
+    }
+    int tx = (f->left + f->right - tw) / 2;
+    fill(tx - 8, f->top + 2, tx + tw + 8, f->top + TITLE_H - 1, C_PLAT);
+    color(active ? 0x000000 : C_DISABLED);
+    MoveTo((int16_t)tx, (int16_t)(f->top + 15));
+    DrawString(t);
+}
+
+static void draw_frame(WindowPtr w)
+{
+    Rect f, c;
+    frame_rect(w, &f);
+    wm_content_rect(w, &c);
+    int p = proc_of(w);
+    bool active = is_hilited(w);
+    if (has_shadow(p)) {
+        int k = p == altDBoxProc ? 2 : 3;
+        fill(f.left + k, f.bottom, f.right + 2, f.bottom + 2, C_SHADOW);
+        fill(f.right, f.top + k, f.right + 2, f.bottom + 2, C_SHADOW);
+    }
+    if (p == plainDBox || p == altDBoxProc) {
+        frame(f.left, f.top, f.right, f.bottom, 0x000000);
+        return;
+    }
+    /* the frame ring (the content is not ours to draw) */
+    RgnHandle ring = NewRgn(), inner = NewRgn(), save = NewRgn();
+    RectRgn(ring, &f);
+    if (!IsWindowCollapsed(w)) {
+        RectRgn(inner, &c);
+        DiffRgn(ring, inner, ring);
+    }
+    GetClip(save);
+    SectRgn(save, ring, ring);
+    SetClip(ring);
+    fill(f.left, f.top, f.right, f.bottom, C_PLAT);
+    SetClip(save);
+    frame(f.left, f.top, f.right, f.bottom, 0x000000);
+    bevel(f.left + 1, f.top + 1, f.right - 1, f.bottom - 1, 0xffffff, active ? C_PLAT_DK : C_PLAT);
+    if (has_title(p)) {
+        if (active)
+            for (int k = 0; k < 6; k++) {
+                fill(f.left + 4, f.top + 4 + 2 * k, f.right - 4, f.top + 5 + 2 * k, C_PLAT_DK);
+                fill(f.left + 4, f.top + 5 + 2 * k, f.right - 4, f.top + 6 + 2 * k, 0xffffff);
+            }
+        if (active && doc_like(p)) {
+            if (has_box(w, inGoAway)) draw_box(w, inGoAway, false);
+            if (has_box(w, inZoomIn)) draw_box(w, inZoomIn, false);
+            draw_box(w, inCollapseBox, false);
+        }
+        draw_title_text(w, &f, active);
+    }
+    if (!IsWindowCollapsed(w))
+        frame(c.left - 1, c.top - 1, c.right + 1, c.bottom + 1, active ? C_SHADOW : C_PLAT_DK);
+    DisposeRgn(ring);
+    DisposeRgn(inner);
+    DisposeRgn(save);
+}
+
+static void with_wport_clip(RgnHandle clip, GrafPtr *save)
+{
+    GetPort(save);
+    SetPort(wport);
+    SetClip(clip);
+    PenNormal();
+}
+
+static void end_wport(GrafPtr save)
+{
+    Rect big = { -32767, -32767, 32767, 32767 };
+    ClipRect(&big);
+    SetPort(save);
+}
+
+static void paint_desk(RgnHandle clobbered)
+{
+    RgnHandle a = visible_area(0);
+    SectRgn(a, clobbered, a);
+    if (!EmptyRgn(a)) {
+        if (wm_hooks.paint_desk) {
+            wm_hooks.paint_desk(a);
+        } else {
+            GrafPtr save;
+            with_wport_clip(a, &save);
+            RGBColor fg = { 0x5555, 0x5555, 0x9999 }, bk = { 0x8888, 0x8888, 0xbbbb };
+            RGBForeColor(&fg);
+            RGBBackColor(&bk);
+            FillRgn(a, &qdGray);
+            BackColor(whiteColor);
+            end_wport(save);
+        }
+    }
+    DisposeRgn(a);
+}
+
+void PaintOne(WindowPtr w, RgnHandle clobbered)
+{
+    if (!w) {
+        paint_desk(clobbered);
+        return;
+    }
+    if (!is_visible(w))
+        return;
+    RgnHandle v = visible_area(w), cont = NewRgn();
+    SectRgn(v, rgn_of(w, wStrucRgn), v);
+    SectRgn(v, clobbered, v);
+    if (!EmptyRgn(v)) {
+        GrafPtr save;
+        with_wport_clip(v, &save);
+        draw_frame(w);
+        SectRgn(v, rgn_of(w, wContRgn), cont);
+        if (!EmptyRgn(cont)) {                  /* erase in the window's background colour */
+            RGBColor bk;
+            memcpy(&bk, &(RGBColor){ rd16(w + cpRGBBkColor), rd16(w + cpRGBBkColor + 2), rd16(w + cpRGBBkColor + 4) }, sizeof bk);
+            RGBBackColor(&bk);
+            EraseRgn(cont);
+            BackColor(whiteColor);
+            UnionRgn(rgn_of(w, wUpdateRgn), cont, rgn_of(w, wUpdateRgn));
+        }
+        end_wport(save);
+    }
+    DisposeRgn(v);
+    DisposeRgn(cont);
+}
+
+void PaintBehind(WindowPtr start, RgnHandle clobbered)
+{
+    for (WindowPtr w = start; w; w = rd32(w + wNextWindow))
+        PaintOne(w, clobbered);
+    paint_desk(clobbered);
+}
+
+/* ---- activation ---- */
+static void post_activate(WindowPtr w, bool on)
+{
+    for (int i = 0; i < npend; i++)             /* a later state replaces an earlier one */
+        if (pend[i].w == w) {
+            for (int j = i; j < npend - 1; j++)
+                pend[j] = pend[j + 1];
+            npend--;
+            break;
+        }
+    if (npend < 8) {
+        pend[npend].w = w;
+        pend[npend++].active = on;
+    }
+}
+
+static void redraw_frame(WindowPtr w)
+{
+    RgnHandle v = visible_area(w);
+    SectRgn(v, rgn_of(w, wStrucRgn), v);
+    GrafPtr save;
+    with_wport_clip(v, &save);
+    draw_frame(w);
+    end_wport(save);
+    DisposeRgn(v);
+}
+
+void HiliteWindow(WindowPtr w, bool on)
+{
+    if (!w || (bool)is_hilited(w) == on)
+        return;
+    wr8(w + wHilited, on);
+    if (is_visible(w))
+        redraw_frame(w);
+}
+
+/* Keep the highlighted window equal to the front window. */
+static void update_front(void)
+{
+    WindowPtr f = FrontWindow();
+    if (f == cur_front)
+        return;
+    if (cur_front) {
+        HiliteWindow(cur_front, false);
+        post_activate(cur_front, false);
+    }
+    cur_front = f;
+    if (f) {
+        HiliteWindow(f, true);
+        post_activate(f, true);
+    }
+}
+
+static bool activate_event(EventRecord *e, bool remove)
+{
+    if (!npend)
+        return false;
+    e->what = activateEvt;
+    e->message = pend[0].w;
+    e->modifiers = pend[0].active ? activeFlag : 0;
+    if (remove) {
+        for (int i = 0; i < npend - 1; i++)
+            pend[i] = pend[i + 1];
+        npend--;
+    }
+    return true;
+}
+
+bool CheckUpdate(EventRecord *e)
+{
+    for (WindowPtr w = wlist; w; w = rd32(w + wNextWindow))
+        if (is_visible(w) && !EmptyRgn(rgn_of(w, wUpdateRgn))) {
+            e->what = updateEvt;
+            e->message = w;
+            return true;
+        }
+    return false;
+}
+
+static bool update_event(EventRecord *e, bool remove) { (void)remove; return CheckUpdate(e); }
+
+/* ---- creating windows ---- */
+void InitWindows(void)
+{
+    GrafPtr save;
+    GetPort(&save);
+    wport = NewPortNative(true);
+    Rect sr;
+    GetPortRect(&sr);
+    gray = NewRgn();
+    SetRectRgn(gray, sr.left, kMenuBarHeight, sr.right, sr.bottom);
+    wlist = cur_front = 0;
+    npend = 0;
+    em_hooks.activate_event = activate_event;
+    em_hooks.update_event = update_event;
+    SetPort(save);
+    paint_desk(gray);
+}
+
+static void link_behind(WindowPtr w, WindowPtr behind)
+{
+    if (behind == kFirstWindowOfClass || !wlist) {
+        wr32(w + wNextWindow, wlist);
+        wlist = w;
+        return;
+    }
+    WindowPtr x = wlist;
+    if (behind == kLastWindowOfClass) {
+        while (rd32(x + wNextWindow))
+            x = rd32(x + wNextWindow);
+    } else {
+        while (x && x != behind)
+            x = rd32(x + wNextWindow);
+        if (!x)
+            x = wlist;
+    }
+    wr32(w + wNextWindow, rd32(x + wNextWindow));
+    wr32(x + wNextWindow, w);
+}
+
+static void unlink_window(WindowPtr w)
+{
+    if (wlist == w) {
+        wlist = rd32(w + wNextWindow);
+        return;
+    }
+    for (WindowPtr x = wlist; x; x = rd32(x + wNextWindow))
+        if (rd32(x + wNextWindow) == w) {
+            wr32(x + wNextWindow, rd32(w + wNextWindow));
+            return;
+        }
+}
+
+static void set_title_width(WindowPtr w)
+{
+    GrafPtr save;
+    GetPort(&save);
+    SetPort(wport);
+    TextFont(systemFont);
+    TextSize(12);
+    Handle th = rd32(w + wTitleHandle);
+    wr16(w + wTitleWidth, th ? (uint16_t)StringWidth(G(deref(th))) : 0);
+    SetPort(save);
+}
+
+WindowPtr NewCWindow(Ptr storage, const Rect *bounds, const uint8_t *title, bool visible,
+                     int16_t procID, WindowPtr behind, bool goAway, int32_t refCon)
+{
+    GrafPtr save;
+    GetPort(&save);
+    WindowPtr w = storage ? storage : NewPtrClear(kWindowRecordSize);
+    if (!w)
+        return 0;
+    memset(G(w), 0, kWindowRecordSize);
+    OpenCPort(w);
+    PortSize((int16_t)(bounds->right - bounds->left), (int16_t)(bounds->bottom - bounds->top));
+    MovePortTo(bounds->left, bounds->top);
+    wr16(w + wWindowKind, userKind);
+    wr8(w + wGoAwayFlag, goAway);
+    wr8(w + wSpareFlag, has_zoom(procID));
+    wr32(w + wWindowDefProc, (uint32_t)(int32_t)procID);
+    wr32(w + wRefCon, (uint32_t)refCon);
+    wr32(w + wStrucRgn, NewRgn());
+    wr32(w + wContRgn, NewRgn());
+    wr32(w + wUpdateRgn, NewRgn());
+    Handle th = NewHandle(1 + title[0]);
+    if (th)
+        memcpy(G(deref(th)), title, 1u + title[0]);
+    wr32(w + wTitleHandle, th);
+    Handle ws = NewHandleClear(WS_SIZE);
+    if (ws) {
+        wr_rect(deref(ws) + WS_USER, bounds);
+        Rect std;
+        GetRegionBounds(gray, &std);
+        std.top = (int16_t)(std.top + TOP + 3);
+        std.left = (int16_t)(std.left + BORDER + 3);
+        std.bottom = (int16_t)(std.bottom - BORDER - 5);
+        std.right = (int16_t)(std.right - BORDER - 5);
+        wr_rect(deref(ws) + WS_STD, &std);
+    }
+    wr32(w + wDataHandle, ws);
+    set_title_width(w);
+    calc_regions(w);
+    link_behind(w, behind);
+    SetPort(save);
+    calc_all_vis();
+    if (visible)
+        ShowWindow(w);
+    return w;
+}
+
+WindowPtr NewWindow(Ptr storage, const Rect *bounds, const uint8_t *title, bool visible,
+                    int16_t procID, WindowPtr behind, bool goAway, int32_t refCon)
+{
+    return NewCWindow(storage, bounds, title, visible, procID, behind, goAway, refCon);
+}
+
+WindowPtr GetNewCWindow(int16_t id, Ptr storage, WindowPtr behind)
+{
+    Size len;
+    const uint8_t *r = res_bytes(FOUR_CC('W', 'I', 'N', 'D'), id, &len);
+    /* boundsRect (8), procID (2), visible (2), filler (2), goAwayFlag (2),
+     * refCon (4), title (Str255), then an optional positioning word */
+    if (!r || len < 21 || len < 21 + r[20])
+        return 0;
+    Rect b = { (int16_t)be16(r), (int16_t)be16(r + 2), (int16_t)be16(r + 4), (int16_t)be16(r + 6) };
+    int16_t proc = (int16_t)be16(r + 8);
+    bool vis = be16(r + 10), goAway = be16(r + 14);
+    int32_t ref = (int32_t)be32(r + 16);
+    uint8_t title[256];
+    int tl = r[20];
+    title[0] = (uint8_t)tl;
+    memcpy(title + 1, r + 21, (size_t)tl);
+    uint16_t pos = len >= 21 + tl + 2 ? be16(r + 21 + tl) : 0;
+    if (pos == 0x280a || pos == 0x300a) {       /* centre / alert position on the main screen */
+        Rect s;
+        GetRegionBounds(gray, &s);
+        int wdt = b.right - b.left, hgt = b.bottom - b.top;
+        int left = (s.left + s.right - wdt) / 2;
+        int top = pos == 0x280a ? (s.top + s.bottom - hgt) / 2 : s.top + (s.bottom - s.top - hgt) / 3;
+        b = (Rect){ (int16_t)top, (int16_t)left, (int16_t)(top + hgt), (int16_t)(left + wdt) };
+    }
+    return NewCWindow(storage, &b, title, vis, proc, behind, goAway, ref);
+}
+
+WindowPtr GetNewWindow(int16_t id, Ptr storage, WindowPtr behind) { return GetNewCWindow(id, storage, behind); }
+
+void CloseWindow(WindowPtr w)
+{
+    if (!w)
+        return;
+    HideWindow(w);
+    unlink_window(w);
+    if (cur_front == w)
+        cur_front = 0;
+    for (int i = 0; i < npend; i++)
+        if (pend[i].w == w) {
+            for (int j = i; j < npend - 1; j++)
+                pend[j] = pend[j + 1];
+            npend--;
+            i--;
+        }
+    DisposeRgn(rgn_of(w, wStrucRgn));
+    DisposeRgn(rgn_of(w, wContRgn));
+    DisposeRgn(rgn_of(w, wUpdateRgn));
+    DisposeHandle(rd32(w + wTitleHandle));
+    DisposeHandle(rd32(w + wDataHandle));
+    GrafPtr cur;
+    GetPort(&cur);
+    CloseCPort(w);
+    if (cur == w)
+        SetPort(wport);
+    update_front();
+}
+
+void DisposeWindow(WindowPtr w)
+{
+    CloseWindow(w);
+    DisposePtr(w);
+}
+
+/* ---- showing, hiding, ordering ---- */
+void ShowWindow(WindowPtr w)
+{
+    if (!w || is_visible(w))
+        return;
+    wr8(w + wVisible, 1);
+    calc_regions(w);
+    calc_all_vis();
+    if (FrontWindow() == w)
+        wr8(w + wHilited, 0);                   /* update_front highlights it */
+    PaintOne(w, rgn_of(w, wStrucRgn));
+    update_front();
+}
+
+void HideWindow(WindowPtr w)
+{
+    if (!w || !is_visible(w))
+        return;
+    RgnHandle was = visible_area(w);
+    SectRgn(was, rgn_of(w, wStrucRgn), was);
+    wr8(w + wVisible, 0);
+    calc_all_vis();
+    PaintBehind(rd32(w + wNextWindow), was);
+    SetEmptyRgn(rgn_of(w, wUpdateRgn));
+    DisposeRgn(was);
+    update_front();
+}
+
+void ShowHide(WindowPtr w, bool show) { if (show) ShowWindow(w); else HideWindow(w); }
+
+/* Re-ordering: remember what each window (and the desktop) showed, change
+ * the order, then repaint only what each one newly gained. */
+#define MAXTRACK 32
+struct before { WindowPtr w[MAXTRACK]; RgnHandle vis[MAXTRACK]; int n; RgnHandle desk; };
+
+static void shown_area(WindowPtr w, RgnHandle out)
+{
+    RgnHandle a = visible_area(w);
+    SectRgn(a, rgn_of(w, wStrucRgn), out);
+    DisposeRgn(a);
+}
+
+static void remember(struct before *b)
+{
+    b->n = 0;
+    for (WindowPtr w = wlist; w && b->n < MAXTRACK; w = rd32(w + wNextWindow)) {
+        b->w[b->n] = w;
+        b->vis[b->n] = NewRgn();
+        if (is_visible(w))
+            shown_area(w, b->vis[b->n]);
+        b->n++;
+    }
+    b->desk = visible_area(0);
+}
+
+static void repaint_gains(struct before *b)
+{
+    calc_all_vis();
+    RgnHandle now = NewRgn();
+    for (int i = 0; i < b->n; i++) {
+        if (is_visible(b->w[i])) {
+            shown_area(b->w[i], now);
+            DiffRgn(now, b->vis[i], now);
+            if (!EmptyRgn(now))
+                PaintOne(b->w[i], now);
+        }
+        DisposeRgn(b->vis[i]);
+    }
+    RgnHandle d = visible_area(0);
+    DiffRgn(d, b->desk, d);
+    if (!EmptyRgn(d))
+        paint_desk(d);
+    DisposeRgn(d);
+    DisposeRgn(b->desk);
+    DisposeRgn(now);
+}
+
+void BringToFront(WindowPtr w)
+{
+    if (!w || wlist == w)
+        return;
+    struct before b;
+    remember(&b);
+    unlink_window(w);
+    link_behind(w, kFirstWindowOfClass);
+    repaint_gains(&b);
+}
+
+void SendBehind(WindowPtr w, WindowPtr behind)
+{
+    if (!w || w == behind)
+        return;
+    struct before b;
+    remember(&b);
+    unlink_window(w);
+    link_behind(w, behind ? behind : kLastWindowOfClass);
+    repaint_gains(&b);
+    update_front();
+}
+
+void SelectWindow(WindowPtr w)
+{
+    if (!w)
+        return;
+    BringToFront(w);
+    update_front();
+}
+
+/* ---- finding ---- */
+static int hit(WindowPtr w, Point p)
+{
+    int pr = proc_of(w);
+    Rect c, r;
+    wm_content_rect(w, &c);
+    if (has_title(pr) && is_hilited(w) && doc_like(pr)) {
+        if (has_box(w, inGoAway) && (box_rect(w, inGoAway, &r), PtInRect(p, &r)))
+            return inGoAway;
+        if (has_box(w, inZoomIn) && (box_rect(w, inZoomIn, &r), PtInRect(p, &r))) {
+            uint32_t d = wsdata(w);
+            Rect std;
+            if (d) rd_rect(d + WS_STD, &std);
+            return d && EqualRect(&c, &std) ? inZoomIn : inZoomOut;
+        }
+        if (box_rect(w, inCollapseBox, &r), PtInRect(p, &r))
+            return inCollapseBox;
+    }
+    if (!IsWindowCollapsed(w) && PtInRect(p, &c)) {
+        Rect g = { (int16_t)(c.bottom - GROW), (int16_t)(c.right - GROW), c.bottom, c.right };
+        if (has_grow(pr) && is_hilited(w) && PtInRect(p, &g))
+            return inGrow;
+        return inContent;
+    }
+    return has_title(pr) ? inDrag : inContent;
+}
+
+int16_t FindWindow(Point p, WindowPtr *wp)
+{
+    *wp = 0;
+    if (p.v >= 0 && p.v < kMenuBarHeight)
+        return inMenuBar;
+    for (WindowPtr w = wlist; w; w = rd32(w + wNextWindow))
+        if (is_visible(w) && PtInRgn(p, rgn_of(w, wStrucRgn))) {
+            *wp = w;
+            return (int16_t)hit(w, p);
+        }
+    return inDesk;
+}
+
+/* ---- moving and sizing ---- */
+static void place(WindowPtr w, int left, int top)
+{
+    GrafPtr save;
+    GetPort(&save);
+    SetPort(w);
+    MovePortTo((int16_t)left, (int16_t)top);
+    SetPort(save);
+}
+
+void MoveWindow(WindowPtr w, int16_t h, int16_t v, bool front)
+{
+    Rect c;
+    wm_content_rect(w, &c);
+    int dh = h - c.left, dv = v - c.top;
+    if (dh || dv) {
+        if (!is_visible(w)) {
+            place(w, h, v);
+            calc_regions(w);
+        } else {
+            RgnHandle was = visible_area(w), now, keep = NewRgn(), t = NewRgn();
+            SectRgn(was, rgn_of(w, wStrucRgn), was);
+            place(w, h, v);
+            calc_regions(w);
+            calc_all_vis();
+            OffsetRgn(rgn_of(w, wUpdateRgn), (int16_t)dh, (int16_t)dv);
+            now = visible_area(w);
+            SectRgn(now, rgn_of(w, wStrucRgn), now);
+            /* what was on the screen and still is: move the pixels */
+            CopyRgn(was, keep);
+            OffsetRgn(keep, (int16_t)dh, (int16_t)dv);
+            SectRgn(keep, now, keep);
+            /* ...except where it had pending updates */
+            SectRgn(keep, rgn_of(w, wUpdateRgn), t);
+            DiffRgn(keep, t, keep);
+            if (!EmptyRgn(keep)) {
+                GrafPtr save;
+                Rect d, s;
+                GetRegionBounds(keep, &d);
+                s = d;
+                OffsetRect(&s, (int16_t)-dh, (int16_t)-dv);
+                Rect big = { -32767, -32767, 32767, 32767 };
+                GetPort(&save);
+                SetPort(wport);
+                ClipRect(&big);
+                CopyBits(wport + gpPortBits, wport + gpPortBits, &s, &d, srcCopy, keep);
+                SetPort(save);
+            }
+            DiffRgn(now, keep, t);
+            PaintOne(w, t);
+            DiffRgn(was, rgn_of(w, wStrucRgn), t);
+            PaintBehind(rd32(w + wNextWindow), t);
+            DisposeRgn(was); DisposeRgn(now); DisposeRgn(keep); DisposeRgn(t);
+        }
+    }
+    if (front)
+        SelectWindow(w);
+}
+
+/* Change the content size or collapse state, then repaint what changed. */
+static void reshape(WindowPtr w, void (*change)(WindowPtr, int, int), int a, int b, bool update)
+{
+    if (!is_visible(w)) {
+        change(w, a, b);
+        calc_regions(w);
+        calc_all_vis();
+        return;
+    }
+    RgnHandle was = visible_area(w), oldc = NewRgn(), t = NewRgn(), upd = NewRgn();
+    SectRgn(was, rgn_of(w, wStrucRgn), was);
+    CopyRgn(rgn_of(w, wContRgn), oldc);
+    CopyRgn(rgn_of(w, wUpdateRgn), upd);
+    change(w, a, b);
+    calc_regions(w);
+    calc_all_vis();
+    /* redraw the frame everywhere; content only where it is new */
+    RgnHandle now = visible_area(w);
+    SectRgn(now, rgn_of(w, wStrucRgn), now);
+    SectRgn(oldc, rgn_of(w, wContRgn), oldc);
+    DiffRgn(now, oldc, t);
+    PaintOne(w, t);
+    if (!update) {
+        CopyRgn(upd, rgn_of(w, wUpdateRgn));
+        SectRgn(rgn_of(w, wUpdateRgn), rgn_of(w, wContRgn), rgn_of(w, wUpdateRgn));
+    }
+    DiffRgn(was, rgn_of(w, wStrucRgn), t);
+    PaintBehind(rd32(w + wNextWindow), t);
+    DisposeRgn(was); DisposeRgn(oldc); DisposeRgn(t); DisposeRgn(upd); DisposeRgn(now);
+}
+
+static void do_size(WindowPtr w, int width, int height)
+{
+    GrafPtr save;
+    GetPort(&save);
+    SetPort(w);
+    PortSize((int16_t)width, (int16_t)height);
+    SetPort(save);
+}
+
+void SizeWindow(WindowPtr w, int16_t width, int16_t height, bool update)
+{
+    if (width <= 0 || height <= 0)
+        return;
+    reshape(w, do_size, width, height, update);
+}
+
+static void do_collapse(WindowPtr w, int on, int unused)
+{
+    (void)unused;
+    uint32_t d = wsdata(w);
+    if (d)
+        wr16(d + WS_FLAGS, (uint16_t)(on ? rd16(d + WS_FLAGS) | WF_COLLAPSED : rd16(d + WS_FLAGS) & ~WF_COLLAPSED));
+}
+
+void CollapseWindow(WindowPtr w, bool collapse)
+{
+    if (!doc_like(proc_of(w)) || IsWindowCollapsed(w) == collapse)
+        return;
+    reshape(w, do_collapse, collapse, 0, true);
+}
+
+void ZoomWindow(WindowPtr w, int16_t part, bool front)
+{
+    uint32_t d = wsdata(w);
+    if (!d)
+        return;
+    Rect c, to;
+    wm_content_rect(w, &c);
+    if (part == inZoomOut) {
+        wr_rect(wsdata(w) + WS_USER, &c);
+        rd_rect(wsdata(w) + WS_STD, &to);
+    } else {
+        rd_rect(d + WS_USER, &to);
+    }
+    MoveWindow(w, to.left, to.top, false);
+    SizeWindow(w, (int16_t)(to.right - to.left), (int16_t)(to.bottom - to.top), true);
+    if (front)
+        SelectWindow(w);
+}
+
+/* ---- tracking ---- */
+static void xor_outline(RgnHandle r)
+{
+    RgnHandle in = NewRgn();
+    CopyRgn(r, in);
+    InsetRgn(in, 1, 1);
+    DiffRgn(r, in, in);
+    PenMode(patXor);
+    PenPat(&qdGray);
+    color(0);
+    PaintRgn(in);
+    PenNormal();
+    DisposeRgn(in);
+}
+
+static Point pin(Point p, const Rect *r)
+{
+    p.h = (int16_t)MAX(r->left, MIN(r->right - 1, p.h));
+    p.v = (int16_t)MAX(r->top, MIN(r->bottom - 1, p.v));
+    return p;
+}
+
+int32_t DragGrayRgn(RgnHandle r, Point start, const Rect *limit, const Rect *slop, int16_t axis)
+{
+    GrafPtr save;
+    with_wport_clip(gray, &save);
+    RgnHandle o = NewRgn();
+    CopyRgn(r, o);
+    xor_outline(o);
+    Point cur = start;
+    EventRecord e;
+    for (;;) {
+        bool up = WaitNextEvent(mUpMask, &e, 1, 0);
+        Point p = up ? e.where : em_mouse();
+        Point q = pin(p, limit);
+        if (axis == 1) q.v = start.v;                   /* hAxisOnly */
+        if (axis == 2) q.h = start.h;                   /* vAxisOnly */
+        if (q.h != cur.h || q.v != cur.v) {
+            xor_outline(o);
+            OffsetRgn(o, (int16_t)(q.h - cur.h), (int16_t)(q.v - cur.v));
+            xor_outline(o);
+            cur = q;
+        }
+        if (up) {
+            xor_outline(o);
+            DisposeRgn(o);
+            end_wport(save);
+            if (!PtInRect(p, slop))
+                return (int32_t)0x80008000;
+            return (int32_t)((uint32_t)(uint16_t)(cur.v - start.v) << 16 | (uint16_t)(cur.h - start.h));
+        }
+    }
+}
+
+void DragWindow(WindowPtr w, Point start, const Rect *bounds)
+{
+    if (!(em_modifiers() & cmdKey))
+        SelectWindow(w);
+    Rect lim = *bounds;
+    int32_t off = DragGrayRgn(rgn_of(w, wStrucRgn), start, &lim, &lim, 0);
+    if (off == (int32_t)0x80008000 || !off)
+        return;
+    int dh = (int16_t)(off & 0xffff), dv = (int16_t)(off >> 16);
+    Rect c;
+    wm_content_rect(w, &c);
+    MoveWindow(w, (int16_t)(c.left + dh), (int16_t)(c.top + dv), false);
+}
+
+int32_t GrowWindow(WindowPtr w, Point start, const Rect *size)
+{
+    Rect c, f;
+    wm_content_rect(w, &c);
+    frame_rect(w, &f);
+    int w0 = c.right - c.left, h0 = c.bottom - c.top, nw = w0, nh = h0;
+    GrafPtr save;
+    with_wport_clip(gray, &save);
+    RgnHandle o = NewRgn(), t = NewRgn();
+    #define OUTLINE() do { \
+        SetRectRgn(o, f.left, f.top, (int16_t)(c.left + nw + BORDER), (int16_t)(c.top + nh + BORDER)); \
+        SetRectRgn(t, c.left, c.top, (int16_t)(c.left + nw), (int16_t)(c.top + nh)); \
+        XorRgn(o, t, o); xor_outline(o); } while (0)
+    OUTLINE();
+    EventRecord e;
+    for (;;) {
+        bool up = WaitNextEvent(mUpMask, &e, 1, 0);
+        Point p = up ? e.where : em_mouse();
+        int ww = MAX(size->left, MIN(size->right, w0 + p.h - start.h));
+        int hh = MAX(size->top, MIN(size->bottom, h0 + p.v - start.v));
+        if (ww != nw || hh != nh) {
+            OUTLINE();
+            nw = ww;
+            nh = hh;
+            OUTLINE();
+        }
+        if (up)
+            break;
+    }
+    OUTLINE();
+    #undef OUTLINE
+    DisposeRgn(o);
+    DisposeRgn(t);
+    end_wport(save);
+    if (nw == w0 && nh == h0)
+        return 0;
+    return (int32_t)((uint32_t)nh << 16 | (uint16_t)nw);
+}
+
+static bool track(WindowPtr w, int part)
+{
+    GrafPtr save;
+    RgnHandle v = visible_area(w);
+    with_wport_clip(v, &save);
+    Rect r;
+    box_rect(w, part, &r);
+    bool in = true;
+    draw_box(w, part, true);
+    EventRecord e;
+    for (;;) {
+        bool up = WaitNextEvent(mUpMask, &e, 1, 0);
+        bool now = PtInRect(up ? e.where : em_mouse(), &r);
+        if (now != in) {
+            in = now;
+            draw_box(w, part, in);
+        }
+        if (up)
+            break;
+    }
+    if (in)
+        draw_box(w, part, false);
+    end_wport(save);
+    DisposeRgn(v);
+    return in;
+}
+
+bool TrackGoAway(WindowPtr w, Point p) { (void)p; return track(w, inGoAway); }
+bool TrackBox(WindowPtr w, Point p, int16_t part) { (void)p; return track(w, part == inZoomOut ? inZoomIn : part); }
+
+void DrawGrowIcon(WindowPtr w)
+{
+    if (!is_visible(w) || IsWindowCollapsed(w) || !has_grow(proc_of(w)))
+        return;
+    Rect c;
+    wm_content_rect(w, &c);
+    RgnHandle v = visible_area(w);
+    SectRgn(v, rgn_of(w, wContRgn), v);
+    GrafPtr save;
+    with_wport_clip(v, &save);
+    int l = c.right - GROW, t = c.bottom - GROW;
+    fill(l - 1, c.top, l, c.bottom, 0x000000);          /* scroll bar edges */
+    fill(c.left, t - 1, c.right, t, 0x000000);
+    fill(l, t, c.right, c.bottom, C_PLAT);
+    if (is_hilited(w)) {
+        bevel(l, t, c.right, c.bottom, 0xffffff, C_PLAT_DK);
+        for (int k = 0; k < 3; k++) {                   /* ridges */
+            int x = l + 4 + 3 * k, y = t + 4 + 3 * k;
+            fill(x, y, c.right - 3, y + 1, C_SHADOW);
+            fill(x, y, x + 1, c.bottom - 3, C_SHADOW);
+        }
+    }
+    end_wport(save);
+    DisposeRgn(v);
+}
+
+/* ---- titles, refCon ---- */
+void SetWTitle(WindowPtr w, const uint8_t *t)
+{
+    Handle th = rd32(w + wTitleHandle);
+    if (!th)
+        return;
+    SetHandleSize(th, 1 + t[0]);
+    if (MemError())
+        return;
+    memcpy(G(deref(th)), t, 1u + t[0]);
+    set_title_width(w);
+    if (is_visible(w) && has_title(proc_of(w)))
+        redraw_frame(w);
+}
+
+void GetWTitle(WindowPtr w, uint8_t *t)
+{
+    Handle th = rd32(w + wTitleHandle);
+    t[0] = 0;
+    if (th)
+        memcpy(t, G(deref(th)), 1u + rd8(deref(th)));
+}
+
+void SetWRefCon(WindowPtr w, int32_t r) { wr32(w + wRefCon, (uint32_t)r); }
+int32_t GetWRefCon(WindowPtr w) { return (int32_t)rd32(w + wRefCon); }
+int16_t GetWVariant(WindowPtr w) { return (int16_t)(proc_of(w) & 15); }
+
+/* ---- update regions ---- */
+static void port_offset(GrafPtr p, int *dh, int *dv)
+{
+    Rect b;
+    rd_rect(port_bounds(p), &b);
+    *dh = -b.left;
+    *dv = -b.top;
+}
+
+static bool cur_window(WindowPtr *w)
+{
+    GrafPtr p;
+    GetPort(&p);
+    for (WindowPtr x = wlist; x; x = rd32(x + wNextWindow))
+        if (x == p) {
+            *w = x;
+            return true;
+        }
+    return false;
+}
+
+static void inval(RgnHandle local, bool add)
+{
+    WindowPtr w;
+    if (!cur_window(&w))
+        return;
+    int dh, dv;
+    port_offset(w, &dh, &dv);
+    RgnHandle g = NewRgn();
+    CopyRgn(local, g);
+    OffsetRgn(g, (int16_t)dh, (int16_t)dv);
+    if (add) {
+        SectRgn(g, rgn_of(w, wContRgn), g);
+        UnionRgn(rgn_of(w, wUpdateRgn), g, rgn_of(w, wUpdateRgn));
+    } else {
+        DiffRgn(rgn_of(w, wUpdateRgn), g, rgn_of(w, wUpdateRgn));
+    }
+    DisposeRgn(g);
+}
+
+void InvalRgn(RgnHandle r) { inval(r, true); }
+void ValidRgn(RgnHandle r) { inval(r, false); }
+void InvalRect(const Rect *r) { RgnHandle t = NewRgn(); RectRgn(t, r); inval(t, true); DisposeRgn(t); }
+void ValidRect(const Rect *r) { RgnHandle t = NewRgn(); RectRgn(t, r); inval(t, false); DisposeRgn(t); }
+
+void BeginUpdate(WindowPtr w)
+{
+    int i = 0;
+    while (i < 4 && updating[i].w)
+        i++;
+    if (i == 4)
+        return;
+    RgnHandle save = NewRgn(), u = NewRgn();
+    CopyRgn(rgn_of(w, gpVisRgn), save);
+    updating[i].w = w;
+    updating[i].vis = save;
+    int dh, dv;
+    port_offset(w, &dh, &dv);
+    CopyRgn(rgn_of(w, wUpdateRgn), u);
+    OffsetRgn(u, (int16_t)-dh, (int16_t)-dv);
+    SectRgn(rgn_of(w, gpVisRgn), u, rgn_of(w, gpVisRgn));
+    SetEmptyRgn(rgn_of(w, wUpdateRgn));
+    DisposeRgn(u);
+}
+
+void EndUpdate(WindowPtr w)
+{
+    for (int i = 0; i < 4; i++)
+        if (updating[i].w == w) {
+            CopyRgn(updating[i].vis, rgn_of(w, gpVisRgn));
+            DisposeRgn(updating[i].vis);
+            updating[i].w = 0;
+            calc_all_vis();                     /* in case the window list changed meanwhile */
+            return;
+        }
+}

@@ -12,8 +12,8 @@ Milestone 6 is built in four steps:
 |---|---|---|
 | **6a** | Guest memory, Memory Manager, Resource Manager, Font Manager, fonts loaded from the SD card | **done** |
 | **6b** | QuickDraw: GrafPorts, regions, clipping, patterns, pen, lines, text through ports, CopyBits | **done** |
-| 6c | Event Manager, Window Manager, Menu Manager (from 'MENU' resources) | next |
-| 6d | Control Manager, Dialog Manager ('DLOG'/'DITL'), Alerts; the desktop shell rebuilt on top | |
+| **6c** | Event Manager, Window Manager, Menu Manager (from 'MENU' resources); the desktop shell rebuilt on them | **done** |
+| 6d | Control Manager, Dialog Manager ('DLOG'/'DITL'), Alerts; window contents drawn with QuickDraw and controls | next |
 
 ## Guest memory
 
@@ -192,6 +192,108 @@ drawn entirely through QuickDraw calls in a colour port
 
 ![QuickDraw Demo in QEMU](media/ninefold-m6b-quickdraw.png)
 
+## Event Manager (`src/toolbox/eventmgr.c`, `eventsrc.c`)
+
+- **Calls:** `GetNextEvent`, `WaitNextEvent` (sleep in ticks, `mouseRgn`
+  for mouse-moved `osEvt`s), `EventAvail`, `PostEvent`, `FlushEvents`,
+  `GetMouse`, `Button`, `StillDown`, `WaitMouseUp`, `TickCount`,
+  `GetDblTime`, `GetCaretTime`, `GetKeys`, and the cursor calls
+  `InitCursor`, `SetCursor`, `HideCursor`, `ShowCursor`, `ObscureCursor`.
+- `EventRecord` and the event codes, masks and modifier bits are the
+  documented ones (`btnState` is set while the button is *up*).
+- The queue holds 32 events; when full the oldest is dropped. Activate
+  events come first, then queued events, then update events, then null
+  events, as on Mac OS. Activate and update events are not queued: the
+  Window Manager supplies them.
+- **Input** (`eventsrc.c`) turns the kernel event queue into events. USB
+  keys carry their HID usage, translated to the Mac virtual key codes
+  (`keyCodeMask`). Key-up, auto-key and modifier changes are reported. A
+  right click is a control-click. The serial console is a "mouse keys"
+  pointer device by default (keys in [HARDWARE-SETUP.md](HARDWARE-SETUP.md)).
+- **Cursor:** the pointer is an overlay that `gfx_present` draws over the
+  screen; it is never in the back buffer, so drawing never has to hide
+  it. `SetCursor` takes a 16×16 `Cursor` with mask and hot spot.
+
+## Window Manager (`src/toolbox/windows.c`)
+
+- A window is a `CWindowRecord` in guest memory, in the documented
+  156-byte layout (colour port first, then `windowKind`, `visible`,
+  `hilited`, `strucRgn`, `contRgn`, `updateRgn`, … `refCon`). Every
+  window has a colour port. Regions are in global coordinates.
+- **Calls:** `InitWindows`, `NewWindow`, `NewCWindow`, `GetNewWindow`,
+  `GetNewCWindow` (from 'WIND', with the centring position codes),
+  `CloseWindow`, `DisposeWindow`, `ShowWindow`, `HideWindow`, `ShowHide`,
+  `SelectWindow`, `HiliteWindow`, `BringToFront`, `SendBehind`,
+  `FrontWindow`, `FindWindow`, `MoveWindow`, `SizeWindow`, `DragWindow`,
+  `DragGrayRgn`, `GrowWindow`, `TrackGoAway`, `TrackBox`, `ZoomWindow`,
+  `CollapseWindow`/`IsWindowCollapsed` (Mac OS 8), `DrawGrowIcon`,
+  `SetWTitle`/`GetWTitle`, `SetWRefCon`/`GetWRefCon`, `GetWVariant`,
+  `InvalRect`/`InvalRgn`/`ValidRect`/`ValidRgn`, `BeginUpdate`/`EndUpdate`,
+  `CheckUpdate`, `PaintOne`, `PaintBehind`, `CalcVis`, `CalcVisBehind`,
+  `GetGrayRgn`, `GetWMgrPort`.
+- **Definitions:** document windows (with and without grow and zoom
+  boxes), `dBoxProc`, `plainDBox`, `altDBoxProc`, `movableDBoxProc` and
+  `rDocProc`, drawn by Ninefold's own Platinum-style definition in the
+  Window Manager port. `windowDefProc` holds the procID: there is no
+  'WDEF' code resource support.
+- **Repainting** works the classic way: a window's visible region is the
+  desktop minus the windows in front of it. When the order or position
+  changes, each window repaints only the area it newly gained: its frame
+  is drawn at once, and its content is erased and added to its update
+  region, which the application draws on the update event. `MoveWindow`
+  copies the pixels that stay visible with `CopyBits`.
+
+## Menu Manager (`src/toolbox/menus.c`)
+
+- Menus are `MenuInfo` records in guest memory in the documented layout,
+  so a 'MENU' resource is used as it is. The menu bar list is the
+  documented one, and `GetNewMBar` reads 'MBAR'.
+- **Calls:** `InitMenus`, `NewMenu`, `GetMenu`, `DisposeMenu`,
+  `AppendMenu` and `InsertMenuItem` (with the metacharacters
+  `; ^ ! < / (` and Return), `DeleteMenuItem`, `AppendResMenu`,
+  `InsertMenu`, `DeleteMenu`, `ClearMenuBar`, `DrawMenuBar`,
+  `InvalMenuBar`, `GetMenuBar`, `SetMenuBar`, `GetMenuHandle`,
+  `GetMBarHeight`, `MenuSelect`, `MenuKey`, `HiliteMenu`, `FlashMenuBar`,
+  `CountMenuItems`, `Get`/`SetMenuItemText`, `EnableItem`, `DisableItem`,
+  `CheckItem`, `Set`/`GetItemMark`, `Set`/`GetItemCmd`,
+  `Set`/`GetItemStyle`, `CalcMenuSize`.
+- Menus are **sticky** as in Mac OS 8: press-and-release on a title
+  leaves the menu open, and the next click chooses. The arrow keys and
+  Return work in an open menu; Escape or Command-period cancels. A chosen
+  item blinks.
+- Menus are drawn by Ninefold's own Platinum-style definition with
+  QuickDraw; what is under a menu is saved in an offscreen GWorld and put
+  back with `CopyBits`. A one-character title of `0x14` shows the system
+  logo (the Apple-menu position).
+
+**Not yet:** hierarchical and pop-up menus, 'MDEF' and 'WDEF' code
+resources, colour tables ('mctb', 'wctb'), the Help menu's balloon items,
+`MenuChoice`, and the Window Manager's `GetAuxWin` family.
+
+## Built-in resources (`tools/mkrom.py`)
+
+The kernel carries a small resource file, `build/ROM.rsrc`, linked into
+its image (`src/toolbox/romrsrc.S`). `toolbox_open_rom` opens it at the
+bottom of the resource chain, as a Mac's ROM resources sit below the
+System file. It is all original: the shell's menus ('MENU' 128–133,
+'MBAR' 128) and window templates ('WIND' 128 + kind).
+
+## The desktop shell (`src/ui/desktop.c`)
+
+The desktop is now written as a Toolbox application: `GetNewMBar`,
+`GetNewCWindow` from the built-in resources, and a `WaitNextEvent` loop
+that dispatches with `FindWindow`, `MenuSelect`/`MenuKey`, `DragWindow`,
+`TrackGoAway`, `TrackBox`, and update events. Several windows can be
+open at once. The desktop icons open with a double-click.
+
+Window contents other than the QuickDraw Demo are still drawn with the
+shell's own 2D renderer: on an update event each rectangle of the region
+to redraw (`BeginUpdate` restricts the visible region to it) becomes the
+renderer's clip rectangle. Moving them onto QuickDraw and the Control
+Manager is part of 6d.
+
+![Menus in milestone 6c](media/ninefold-m6c-menus.png)
+
 ## Threading
 
 The Toolbox is single-threaded, like Mac OS: it is only called from the
@@ -200,7 +302,7 @@ through the event queue.
 
 ## Tests
 
-`make test` runs five host test programs for the Toolbox:
+`make test` runs eight host test programs for the Toolbox:
 
 - `test_memory`: directed checks, then 400,000 random operations against a
   shadow model in a roomy zone and a tight one, which exercises purging and
@@ -219,3 +321,21 @@ through the event queue.
   polygons, `OpenRgn`, arcs that tile an oval exactly, `CopyBits` scaling,
   masks and 1-bit sources, `ScrollRect`, `SetOrigin`, text against the
   Font Manager, and drawing into a 1-bit `BitMap`.
+- `test_events`: a fake clock and scripted input in place of the kernel:
+  queue order and overflow, masks, `EventAvail`, `FlushEvents`, activate
+  and update events relative to queued ones, `WaitNextEvent` sleeping and
+  mouse-moved `osEvt`s, `Button`/`StillDown`, modifiers and key codes,
+  `GetKeys`, and the cursor calls.
+- `test_menus`: menus from the built-in 'MENU'/'MBAR' resources and from
+  `AppendMenu`, item attributes, `MenuKey`, and `MenuSelect` driven by
+  scripted mouse and keyboard input (press-drag-release, sticky clicks,
+  keys, cancel). The screen must be exactly what it was after each menu
+  closes.
+- `test_windows`: directed checks (activation order, hiding, sending
+  behind, moving, `GetNewCWindow`, `BeginUpdate`/`EndUpdate`), then 1,500
+  random operations (select, move, hide, show, send behind, size,
+  collapse, zoom, bring to front). Windows paint their content only on
+  update events, as applications do. After every operation each screen
+  pixel must show the front-most window covering it (content or frame)
+  or the desktop, and exactly one window, the front one, must be
+  highlighted.

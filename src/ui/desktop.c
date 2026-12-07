@@ -1,21 +1,21 @@
 /*
- * Ninefold desktop shell.
+ * Ninefold desktop shell: the built-in Finder-like application.
  *
- * A Platinum-style desktop drawn natively in ARM code: menu bar with
- * pull-down menus, a window with title-bar stripes and widgets, volume
- * icons and a pointer. Input comes from a USB mouse and keyboard (Pi 4 /
- * Pi 400) or the serial console.
+ * It is written as a Toolbox application, the way a Mac OS application is:
+ * it opens its menus and window templates from resources (the built-in
+ * ROM resources made by tools/mkrom.py: 'MBAR' 128, 'MENU' 128-133 and
+ * 'WIND' 128+kind), and runs a WaitNextEvent loop. The Window Manager
+ * owns the windows (several can be open; they can be dragged, zoomed,
+ * collapsed and closed), the Menu Manager owns the menu bar, and the Event
+ * Manager turns USB and serial input into events (src/toolbox/eventsrc.c
+ * documents the serial "mouse keys").
  *
- * It runs as a kernel thread pinned to core 0 and sleeps on the kernel
- * event queue: EV_KEY_DOWN from the UART interrupt or the USB keyboard,
- * EV_MOUSE_MOVED / EV_MOUSE_DOWN from the USB mouse. Keys:
+ * Window contents are still drawn with the shell's own gfx helpers (the
+ * QuickDraw Demo window excepted): on an update event each rectangle of
+ * the region to redraw becomes the gfx clip rectangle and the content is
+ * drawn into it. Moving those helpers onto QuickDraw comes later.
  *
- *   arrow keys / w a s d  move pointer 8 px     W A S D  move 32 px
- *   space or Enter        click                  ?        help on serial
- *   !                     trigger a test exception (debug)
- *
- * This file is a deliberately simple precursor of the Window Manager,
- * Menu Manager and Finder; it is replaced piece by piece by the Toolbox.
+ * Runs as a kernel thread pinned to core 0.
  */
 #include "ui/desktop.h"
 #include "ui/art.h"
@@ -30,10 +30,13 @@
 #include "kprintf.h"
 #include "mmio.h"
 #include "timer.h"
-#include "uart.h"
 #include "events.h"
 #include "toolbox/toolbox.h"
 #include "toolbox/quickdraw.h"
+#include "toolbox/eventmgr.h"
+#include "toolbox/eventsrc.h"
+#include "toolbox/menus.h"
+#include "toolbox/windows.h"
 #include "ui/uifonts.h"
 #include "irq.h"
 #include "sched.h"
@@ -47,69 +50,21 @@
 static uint64_t g_boot_el;
 static uint64_t g_boot_us;
 
-static int  cur_x = 200, cur_y = 200;
-static bool cur_visible;
-static uint32_t cur_save[CURSOR_W * CURSOR_H];
-
-static enum win_kind win = WIN_ABOUT;
-static rect_t win_rect;
+static WindowPtr wins[WIN_QD + 1];          /* one window per kind, made on first use */
 
 enum { SEL_NONE = -1, SEL_SD = 0, SEL_BIN = 1 };
 static int icon_sel = SEL_NONE;
+static int last_click_icon = SEL_NONE;
+static uint32_t last_click_when;
 
-struct menu {
-    const char *title;          /* NULL: system logo menu */
-    const char *items[8];       /* "-" separator, "(" prefix = disabled */
-    int x, w;                   /* title hit box, filled at layout time */
-};
+/* menu IDs and item numbers (tools/mkrom.py) */
+enum { MENU_APPLE = 128, MENU_FILE, MENU_EDIT, MENU_VIEW, MENU_SPECIAL, MENU_HELP };
+enum { I_ABOUT = 1, I_DESKSET = 3 };
+enum { I_NEW_FOLDER = 1, I_OPEN_VOLUME = 2, I_GET_INFO = 4, I_CLOSE = 6 };
+enum { I_CLEAN_UP = 4 };
+enum { I_MEMTEST = 2, I_CPU = 3, I_PDEMO = 4, I_QDDEMO = 5, I_RESTART = 7, I_SHUTDOWN = 8 };
 
-enum { M_SYSTEM, M_FILE, M_EDIT, M_VIEW, M_SPECIAL, M_HELP, M_COUNT };
-
-static struct menu menus[M_COUNT] = {
-    { NULL,      { "About Ninefold...", "-", "Desktop Settings...", "(Chooser" } },
-    { "File",    { "New Folder", "Open Volume", "-", "Get Info", "-", "Close Window" } },
-    { "Edit",    { "(Undo", "-", "(Cut", "(Copy", "(Paste", "(Clear", "(Select All" } },
-    { "View",    { "(as Icons", "(as List", "-", "Clean Up" } },
-    { "Special", { "(Empty Bin...", "Memory Test", "CPU Monitor", "Parallel Demo", "QuickDraw Demo", "-", "Restart", "Shut Down" } },
-    { "Help",    { "Ninefold Help" } },
-};
-
-static int open_menu = -1;
-static rect_t menu_drop;
-static uint32_t *menu_save;          /* kmalloc'd while a menu is open */
-
-/* ---- Cursor -------------------------------------------------------------- */
-static rect_t cursor_rect(void) { return R(cur_x, cur_y, CURSOR_W, CURSOR_H); }
-
-static void cursor_hide(void)
-{
-    if (cur_visible) {
-        gfx_restore(cursor_rect(), cur_save);
-        cur_visible = false;
-    }
-}
-
-static void cursor_show(void)
-{
-    if (!cur_visible) {
-        gfx_save(cursor_rect(), cur_save);
-        gfx_pixmap(cur_x, cur_y, &cursor_pm);
-        cur_visible = true;
-    }
-}
-
-/* ---- Menu bar ------------------------------------------------------------ */
-static void draw_menu_title(int i, bool hilite)
-{
-    struct menu *m = &menus[i];
-    rect_t r = R(m->x, 1, m->w, MENU_H - 2);
-    gfx_fill(r, hilite ? C_HILITE : C_PLAT);
-    if (m->title)
-        gfx_text(m->x + 8, 4, m->title, hilite ? C_WHITE : C_BLACK);
-    else
-        gfx_pixmap(m->x + 8, 4, &logo_pm);
-}
-
+/* ---- Menu bar extras ------------------------------------------------------ */
 /* Four small per-core load bars left of the clock. */
 static void draw_cpu_meter(void)
 {
@@ -136,140 +91,18 @@ static void draw_clock(void)
     draw_cpu_meter();
 }
 
-static void draw_menubar(void)
-{
-    gfx_fill(R(0, 0, screen.w, MENU_H), C_PLAT);
-    gfx_hline(0, 0, screen.w, C_WHITE);
-    gfx_hline(0, MENU_H - 2, screen.w, C_PLAT_DK);
-    gfx_hline(0, MENU_H - 1, screen.w, C_BLACK);
 
-    int x = 10;
-    for (int i = 0; i < M_COUNT; i++) {
-        menus[i].x = x;
-        menus[i].w = menus[i].title ? gfx_text_width(menus[i].title) + 16 : 30;
-        x += menus[i].w;
-        draw_menu_title(i, i == open_menu);
-    }
-    draw_clock();
-    /* Rounded screen corners, as on the classic desktop. */
-    gfx_pixel(0, 0, C_BLACK); gfx_pixel(1, 0, C_BLACK); gfx_pixel(0, 1, C_BLACK);
-    int r = screen.w - 1;
-    gfx_pixel(r, 0, C_BLACK); gfx_pixel(r - 1, 0, C_BLACK); gfx_pixel(r, 1, C_BLACK);
+static void draw_logo(int x, int y, bool hilited)
+{
+    (void)hilited;
+    gfx_pixmap(x, y, &logo_pm);
 }
 
-static int menu_item_count(int i)
-{
-    int n = 0;
-    while (n < 8 && menus[i].items[n])
-        n++;
-    return n;
-}
-
-static int item_height(const char *it) { return it[0] == '-' ? 8 : 18; }
-
-static void menu_open(int i)
-{
-    struct menu *m = &menus[i];
-    int n = menu_item_count(i), h = 4, w = 0;
-    for (int k = 0; k < n; k++) {
-        const char *t = m->items[k][0] == '(' ? m->items[k] + 1 : m->items[k];
-        h += item_height(m->items[k]);
-        w = MAX(w, gfx_text_width(t));
-    }
-    w += 40;
-    menu_drop = R(m->x, MENU_H - 1, w + 2, h + 2);   /* +2 for drop shadow */
-    menu_save = kmalloc((size_t)menu_drop.w * (size_t)menu_drop.h * 4);
-    if (!menu_save)
-        return;
-    gfx_save(menu_drop, menu_save);
-
-    rect_t body = R(menu_drop.x, menu_drop.y, w, h);
-    gfx_fill(body, C_PLAT);
-    gfx_frame(body, C_BLACK);
-    gfx_bevel(R(body.x + 1, body.y + 1, body.w - 2, body.h - 2), C_WHITE, C_PLAT_DK);
-    gfx_fill(R(body.x + 2, body.y + body.h, body.w, 2), C_SHADOW);
-    gfx_fill(R(body.x + body.w, body.y + 2, 2, body.h), C_SHADOW);
-
-    int y = body.y + 2;
-    for (int k = 0; k < n; k++) {
-        const char *it = m->items[k];
-        if (it[0] == '-') {
-            gfx_hline(body.x + 1, y + 3, body.w - 2, C_PLAT_DK);
-            gfx_hline(body.x + 1, y + 4, body.w - 2, C_WHITE);
-        } else if (it[0] == '(') {
-            gfx_text(body.x + 16, y + 3, it + 1, C_DISABLED);
-        } else {
-            gfx_text(body.x + 16, y + 3, it, C_BLACK);
-        }
-        y += item_height(it);
-    }
-    open_menu = i;
-    draw_menu_title(i, true);
-}
-
-static void menu_close(void)
-{
-    if (open_menu < 0)
-        return;
-    gfx_restore(menu_drop, menu_save);
-    kfree(menu_save);
-    menu_save = NULL;
-    draw_menu_title(open_menu, false);
-    open_menu = -1;
-}
-
-/* Returns item index under (x, y) in the open menu, or -1. */
-static int menu_hit(int x, int y)
-{
-    if (open_menu < 0 || !rect_contains(menu_drop, x, y))
-        return -1;
-    int iy = menu_drop.y + 2, n = menu_item_count(open_menu);
-    for (int k = 0; k < n; k++) {
-        int h = item_height(menus[open_menu].items[k]);
-        if (y >= iy && y < iy + h)
-            return k;
-        iy += h;
-    }
-    return -1;
-}
-
-/* ---- Windows ------------------------------------------------------------- */
-static void draw_title_box(int x, int y)
-{
-    gfx_fill(R(x, y, 11, 11), C_PLAT);
-    gfx_frame(R(x, y, 11, 11), C_SHADOW);
-    gfx_bevel(R(x + 1, y + 1, 9, 9), C_WHITE, C_PLAT_DK);
-}
-
-static rect_t close_box(void) { return R(win_rect.x + 8, win_rect.y + 4, 11, 11); }
-
+/* ---- Window contents ------------------------------------------------------ */
 void draw_window_frame(rect_t r, const char *title)
 {
-    gfx_fill(R(r.x + 3, r.y + r.h, r.w, 2), C_SHADOW);       /* drop shadow */
-    gfx_fill(R(r.x + r.w, r.y + 3, 2, r.h), C_SHADOW);
-    gfx_fill(r, C_PLAT);
-    gfx_frame(r, C_BLACK);
-    gfx_bevel(R(r.x + 1, r.y + 1, r.w - 2, r.h - 2), C_WHITE, C_PLAT_DK);
-
-    /* Title bar stripes */
-    for (int k = 0; k < 6; k++) {
-        gfx_hline(r.x + 4, r.y + 4 + 2 * k, r.w - 8, C_PLAT_DK);
-        gfx_hline(r.x + 4, r.y + 5 + 2 * k, r.w - 8, C_WHITE);
-    }
-    draw_title_box(r.x + 8, r.y + 4);                  /* close    */
-    draw_title_box(r.x + r.w - 38, r.y + 4);           /* zoom     */
-    gfx_frame(R(r.x + r.w - 35, r.y + 7, 5, 5), C_SHADOW);
-    draw_title_box(r.x + r.w - 21, r.y + 4);           /* collapse */
-    gfx_hline(r.x + r.w - 18, r.y + 9, 5, C_SHADOW);
-
-    int tw = gfx_text_width(title);
-    int tx = r.x + (r.w - tw) / 2;
-    gfx_fill(R(tx - 8, r.y + 2, tw + 16, TITLE_H - 3), C_PLAT);
-    gfx_text(tx, r.y + 4, title, C_BLACK);
-
-    rect_t c = R(r.x + 6, r.y + TITLE_H + 2, r.w - 12, r.h - TITLE_H - 8);
-    gfx_frame(R(c.x - 1, c.y - 1, c.w + 2, c.h + 2), C_SHADOW);
-    gfx_fill(c, C_WHITE);
+    (void)title;
+    gfx_fill(window_content(r), C_WHITE);
 }
 
 rect_t window_content(rect_t r)
@@ -321,7 +154,7 @@ static void draw_about(rect_t r)
 
     int y = r.y + TITLE_H + 14;
     gfx_pixmap(r.x + 20, y, &logo_pm);
-    gfx_text(r.x + 44, y, "Ninefold 0.8 - Milestone 6b", C_BLACK);
+    gfx_text(r.x + 44, y, "Ninefold 0.9 - Milestone 6c", C_BLACK);
     gfx_text(r.x + 44, y + 15, "bare-metal AArch64, no Linux underneath", C_SHADOW);
     y += 40;
     gfx_hline(r.x + 16, y - 8, r.w - 32, C_PLAT_DK);
@@ -360,14 +193,14 @@ static void draw_about(rect_t r)
 static void draw_help(rect_t r)
 {
     static const char *const lines[] = {
-        "Use a USB mouse (Pi 4 / Pi 400), or the keyboard:",
+        "Use a USB mouse and keyboard (Pi 4 / Pi 400), or the",
+        "serial console: w a s d or arrows move the pointer",
+        "(W A S D faster), space clicks, h presses and releases",
+        "the button (to drag a window), ` switches to typing.",
         "",
-        "  arrow keys, w a s d   move the pointer",
-        "  W A S D               move faster",
-        "  space / Enter         click",
-        "",
-        "Click the SD card icon to browse it. Files menu:",
-        "New Folder, Get Info. System menu: Desktop Settings.",
+        "Double-click the SD card icon to browse it. Windows can",
+        "be dragged, zoomed, collapsed and closed; several can be",
+        "open at once. Menus stay open after a click.",
         "",
         "Serial: GPIO14 = TX (pin 8), GPIO15 = RX (pin 10),",
         "GND (pin 6), 115200 baud 8N1, 3.3 V levels only.",
@@ -440,9 +273,6 @@ static void draw_volume(rect_t r)
         gfx_text(x, y, "(no partitions)", C_SHADOW);
 }
 
-static void draw_window(void);
-static void redraw_all(void);
-
 /* ---- CPU Monitor --------------------------------------------------- */
 static const char *const state_names[] = { "-", "ready", "running", "sleeping", "exiting" };
 
@@ -496,16 +326,16 @@ static uint32_t *demo_buf;
 static uint64_t demo_t1, demo_tn;
 static int demo_rows_shown;
 
-static rect_t demo_image_rect(void)
+static rect_t demo_image_rect(rect_t r)
 {
-    return R(win_rect.x + 20, win_rect.y + TITLE_H + 12, PDEMO_W, PDEMO_H);
+    return R(r.x + 20, r.y + TITLE_H + 12, PDEMO_W, PDEMO_H);
 }
 
 static void draw_demo(rect_t r)
 {
     char l[96];
     draw_window_frame(r, "Parallel Demo");
-    rect_t img = demo_image_rect();
+    rect_t img = demo_image_rect(r);
     gfx_frame(R(img.x - 1, img.y - 1, img.w + 2, img.h + 2), C_SHADOW);
     gfx_fill(img, C_PLAT_LT);
     if (demo_buf)
@@ -536,76 +366,153 @@ static void draw_demo(rect_t r)
     }
 }
 
-static void demo_begin(void)
+static void draw_content(int kind, rect_t r)
 {
-    if (demo_phase == DEMO_ONE || demo_phase == DEMO_ALL)
-        return;
-    if (!demo_buf)
-        demo_buf = kmalloc(PDEMO_W * PDEMO_H * 4);
-    if (!demo_buf)
-        return;
-    demo_rows_shown = 0;
-    demo_phase = DEMO_ONE;
-    win = WIN_DEMO;
-    redraw_all();
-    pdemo_start(1, demo_buf, DEMO_ONE);
-}
-
-static void demo_finished(uint32_t tag)
-{
-    if (tag == DEMO_ONE) {
-        demo_t1 = pdemo_elapsed_us();
-        kprintf("demo: 1 thread: %lu ms\n", demo_t1 / 1000);
-        demo_rows_shown = 0;
-        demo_phase = DEMO_ALL;
-        pdemo_start(cpus_online(), demo_buf, DEMO_ALL);
-    } else if (tag == DEMO_ALL) {
-        demo_tn = pdemo_elapsed_us();
-        kprintf("demo: %d threads: %lu ms\n", cpus_online(), demo_tn / 1000);
-        demo_phase = DEMO_DONE;
-    }
-    demo_rows_shown = PDEMO_H;
-    if (win == WIN_DEMO) {
-        cursor_hide();
-        draw_window();
-        cursor_show();
+    switch (kind) {
+    case WIN_ABOUT:   draw_about(r); break;
+    case WIN_HELP:    draw_help(r); break;
+    case WIN_VOLUME:  draw_volume(r); break;
+    case WIN_FILES:   files_draw(r); break;
+    case WIN_TEXT:    viewer_draw_text(r); break;
+    case WIN_PICTURE: viewer_draw_picture(r); break;
+    case WIN_DESKSET: panel_draw(r); break;
+    case WIN_CPU:     draw_cpu(r); break;
+    case WIN_DEMO:    draw_demo(r); break;
+    default:          draw_window_frame(r, ""); break;
     }
 }
 
-/* Show newly finished rows while a pass is running. */
-static void demo_progress(void)
+/* ---- Windows ---------------------------------------------------------------- */
+static int kind_of(WindowPtr w)
 {
-    if (win != WIN_DEMO || !demo_buf || (demo_phase != DEMO_ONE && demo_phase != DEMO_ALL))
-        return;
-    int done = pdemo_rows_done();
-    if (done <= demo_rows_shown)
-        return;
-    rect_t img = demo_image_rect();
-    cursor_hide();
-    gfx_blit(img.x, img.y + demo_rows_shown, PDEMO_W, done - demo_rows_shown,
-             demo_buf + demo_rows_shown * PDEMO_W, PDEMO_W);
-    demo_rows_shown = done;
-    cursor_show();
+    for (int k = 1; k <= WIN_QD; k++)
+        if (w && wins[k] == w)
+            return k;
+    return WIN_NONE;
 }
 
-static void draw_window(void)
+/* The rectangle the content functions expect: the content area outset
+ * by the old frame widths. */
+static rect_t outer_of(WindowPtr w)
 {
-    switch (win) {
-    case WIN_ABOUT:  win_rect = R(screen.w / 2 - 260, 90, 520, 330); draw_about(win_rect); break;
-    case WIN_HELP:   win_rect = R(screen.w / 2 - 230, 140, 460, 270); draw_help(win_rect); break;
-    case WIN_VOLUME: win_rect = R(60, 100, 640, 350); draw_volume(win_rect); break;
-    case WIN_FILES:  win_rect = R(40, 64, 640, 440); files_draw(win_rect); break;
-    case WIN_TEXT:   win_rect = R(70, 50, 640, 500); viewer_draw_text(win_rect); break;
-    case WIN_PICTURE: win_rect = R(60, 50, 660, 500); viewer_draw_picture(win_rect); break;
-    case WIN_DESKSET: win_rect = R(screen.w / 2 - 290, 120, 580, 300); panel_draw(win_rect); break;
-    case WIN_CPU:    win_rect = R(screen.w / 2 - 270, 80, 540, 420); draw_cpu(win_rect); break;
-    case WIN_DEMO:   win_rect = R(screen.w / 2 - 220, 60, 440, 380); draw_demo(win_rect); break;
-    case WIN_QD:     win_rect = R(screen.w / 2 - 306, 56, 612, 384); qddemo_draw(win_rect); break;
-    case WIN_NONE:   break;
+    Rect c;
+    wm_content_rect(w, &c);
+    return R(c.left - 6, c.top - TITLE_H - 2, c.right - c.left + 12, c.bottom - c.top + TITLE_H + 8);
+}
+
+static void set_title(WindowPtr w, const char *s)
+{
+    Str255 t;
+    c2pstr_copy(t, s);
+    SetWTitle(w, t);
+}
+
+static const char *title_for(int kind)
+{
+    switch (kind) {
+    case WIN_VOLUME: {
+        const char *vn = storage_volume_name();
+        return vn ? vn : "SD Card";
+    }
+    case WIN_FILES:   return files_title();
+    case WIN_TEXT:
+    case WIN_PICTURE: return viewer_title();
+    default:          return NULL;
     }
 }
 
-/* ---- Desktop icons ------------------------------------------------------ */
+static void update_title(int kind)
+{
+    const char *t = title_for(kind);
+    if (wins[kind] && t)
+        set_title(wins[kind], t);
+}
+
+/* Redraw a window's whole content at the next update event. */
+static void inval_window(WindowPtr w)
+{
+    GrafPtr save;
+    GetPort(&save);
+    SetPort(w);
+    Rect pr;
+    GetPortRect(&pr);
+    InvalRect(&pr);
+    SetPort(save);
+}
+
+static void refresh(int kind)
+{
+    if (wm_is_visible(wins[kind]))
+        inval_window(wins[kind]);
+}
+
+static void open_kind(int kind)
+{
+    if (!wins[kind])
+        wins[kind] = GetNewCWindow((int16_t)(128 + kind), 0, kFirstWindowOfClass);
+    WindowPtr w = wins[kind];
+    if (!w) {
+        kprintf("desktop: no 'WIND' %d\n", 128 + kind);
+        return;
+    }
+    update_title(kind);
+    if (!wm_is_visible(w))
+        ShowWindow(w);
+    if (IsWindowCollapsed(w))
+        CollapseWindow(w, false);
+    SelectWindow(w);
+    inval_window(w);
+}
+
+static void hide_kind(int kind)
+{
+    if (wm_is_visible(wins[kind]))
+        HideWindow(wins[kind]);
+}
+
+/* Windows are hidden, not disposed, so they reopen where they were. */
+static void close_window(WindowPtr w)
+{
+    int kind = kind_of(w);
+    if (kind == WIN_TEXT || kind == WIN_PICTURE)
+        viewer_close();
+    HideWindow(w);
+}
+
+/* ---- Update events ------------------------------------------------------------ */
+struct upd { int kind; rect_t r; };
+
+static rect_t rect_of(const Rect *g) { return R(g->left, g->top, g->right - g->left, g->bottom - g->top); }
+
+static void update_rect(const Rect *g, void *ctx)
+{
+    struct upd *u = ctx;
+    gfx_set_clip(rect_of(g));
+    draw_content(u->kind, u->r);
+    gfx_clip_reset();
+}
+
+static void do_update(WindowPtr w)
+{
+    GrafPtr save;
+    GetPort(&save);
+    SetPort(w);
+    BeginUpdate(w);
+    int kind = kind_of(w);
+    if (kind == WIN_QD && qd_screen_pixmap()) {
+        qddemo_draw();                      /* QuickDraw clips to the visRgn itself */
+    } else {
+        RgnHandle v = NewRgn();
+        wm_vis_global(w, v);                /* BeginUpdate limited it to the update region */
+        struct upd u = { kind, outer_of(w) };
+        qd_rgn_rects(v, update_rect, &u);
+        DisposeRgn(v);
+    }
+    EndUpdate(w);
+    SetPort(save);
+}
+
+/* ---- Desktop -------------------------------------------------------------------- */
 static rect_t icon_rect(int i)
 {
     int x = screen.w - 80;
@@ -637,16 +544,113 @@ static void draw_desktop(void)
     draw_icon(SEL_BIN, &bin_pm, "Bin");
 }
 
-static void redraw_all(void)
+static void paint_desk_rect(const Rect *g, void *ctx)
 {
-    cursor_hide();
+    (void)ctx;
+    gfx_set_clip(rect_of(g));
     draw_desktop();
-    draw_window();
-    draw_menubar();
-    cursor_show();
+    gfx_clip_reset();
 }
 
-/* ---- Actions --------------------------------------------------------- */
+/* wm_hooks.paint_desk: `rgn` is the visible part of the desktop to paint. */
+static void paint_desk(RgnHandle rgn)
+{
+    qd_rgn_rects(rgn, paint_desk_rect, NULL);
+}
+
+static void repaint_desktop(void)
+{
+    PaintOne(0, GetGrayRgn());
+}
+
+static void repaint_icons(void)
+{
+    RgnHandle r = NewRgn(), t = NewRgn();
+    for (int i = 0; i < 2; i++) {
+        rect_t ir = icon_rect(i);
+        Rect q = { (int16_t)ir.y, (int16_t)(ir.x - 20), (int16_t)(ir.y + ir.h), (int16_t)(ir.x + ir.w + 20) };
+        RectRgn(t, &q);
+        UnionRgn(r, t, r);
+    }
+    PaintOne(0, r);
+    DisposeRgn(r);
+    DisposeRgn(t);
+}
+
+/* Everything: after the fonts or the desktop picture changed. */
+static void repaint_all(void)
+{
+    for (int i = MENU_APPLE; i <= MENU_HELP; i++)
+        if (GetMenuHandle((int16_t)i))
+            CalcMenuSize(GetMenuHandle((int16_t)i));
+    DrawMenuBar();
+    for (int k = 1; k <= WIN_QD; k++)
+        update_title(k);
+    PaintBehind(wm_first_window(), GetGrayRgn());
+}
+
+/* ---- Parallel demo progress -------------------------------------------------- */
+static void demo_begin(void)
+{
+    open_kind(WIN_DEMO);
+    if (demo_phase == DEMO_ONE || demo_phase == DEMO_ALL)
+        return;
+    if (!demo_buf)
+        demo_buf = kmalloc(PDEMO_W * PDEMO_H * 4);
+    if (!demo_buf)
+        return;
+    demo_rows_shown = 0;
+    demo_phase = DEMO_ONE;
+    pdemo_start(1, demo_buf, DEMO_ONE);
+}
+
+static void demo_finished(uint32_t tag)
+{
+    if (tag == DEMO_ONE) {
+        demo_t1 = pdemo_elapsed_us();
+        kprintf("demo: 1 thread: %lu ms\n", demo_t1 / 1000);
+        demo_rows_shown = 0;
+        demo_phase = DEMO_ALL;
+        pdemo_start(cpus_online(), demo_buf, DEMO_ALL);
+    } else if (tag == DEMO_ALL) {
+        demo_tn = pdemo_elapsed_us();
+        kprintf("demo: %d threads: %lu ms\n", cpus_online(), demo_tn / 1000);
+        demo_phase = DEMO_DONE;
+    }
+    demo_rows_shown = PDEMO_H;
+    refresh(WIN_DEMO);
+}
+
+struct rows { rect_t img; int from, to; };
+
+static void blit_rows(const Rect *g, void *ctx)
+{
+    struct rows *r = ctx;
+    gfx_set_clip(rect_of(g));
+    gfx_blit(r->img.x, r->img.y + r->from, PDEMO_W, r->to - r->from,
+             demo_buf + r->from * PDEMO_W, PDEMO_W);
+    gfx_clip_reset();
+}
+
+/* Show newly finished rows while a pass is running, in whatever part of
+ * the window is visible. */
+static void demo_progress(void)
+{
+    WindowPtr w = wins[WIN_DEMO];
+    if (!wm_is_visible(w) || !demo_buf || (demo_phase != DEMO_ONE && demo_phase != DEMO_ALL))
+        return;
+    int done = pdemo_rows_done();
+    if (done <= demo_rows_shown)
+        return;
+    struct rows r = { demo_image_rect(outer_of(w)), demo_rows_shown, done };
+    RgnHandle v = NewRgn();
+    wm_vis_global(w, v);
+    qd_rgn_rects(v, blit_rows, &r);
+    DisposeRgn(v);
+    demo_rows_shown = done;
+}
+
+/* ---- Actions ------------------------------------------------------------------ */
 static void system_restart(void)
 {
     kprintf("Restarting via watchdog...\n");
@@ -660,7 +664,6 @@ static void system_restart(void)
 static void system_shutdown(void) __attribute__((noreturn));
 static void system_shutdown(void)
 {
-    cursor_hide();
     gfx_fill(R(0, 0, screen.w, screen.h), C_BLACK);
     const char *msg = "It is now safe to switch off your computer.";
     gfx_text((screen.w - gfx_text_width(msg)) / 2, screen.h / 2, msg, C_PLAT);
@@ -674,138 +677,217 @@ static void open_volume(void)
 {
     struct vfs_volume *v = vfs_volume(0);
     if (!v) {
-        win = WIN_VOLUME;           /* no FAT volume: show the card details */
+        open_kind(WIN_VOLUME);      /* no FAT volume: show the card details */
         return;
     }
     char path[40];
     ksnprintf(path, sizeof path, "/%s", v->name);
     files_open(path);
-    win = WIN_FILES;
+    open_kind(WIN_FILES);
 }
 
-static void close_window(void)
+static void adjust_menus(void)
 {
-    if (win == WIN_TEXT || win == WIN_PICTURE) {
-        viewer_close();
-        win = WIN_FILES;            /* back to the folder it came from */
-    } else {
-        win = WIN_NONE;
-    }
-}
-
-static void menu_action(int m, int item)
-{
-    const char *it = menus[m].items[item];
-    if (!it || it[0] == '(' || it[0] == '-')
+    MenuHandle f = GetMenuHandle(MENU_FILE);
+    if (!f)
         return;
-    kprintf("menu: %s\n", it);
-    switch (m) {
-    case M_SYSTEM:
-        win = it[0] == 'D' ? WIN_DESKSET : WIN_ABOUT;
-        redraw_all();
+    if (FrontWindow())
+        EnableItem(f, I_CLOSE);
+    else
+        DisableItem(f, I_CLOSE);
+}
+
+static void do_command(int32_t choice)
+{
+    int id = choice >> 16, item = choice & 0xffff;
+    if (!id)
+        return;
+    kprintf("menu: %d, item %d\n", id, item);
+    switch (id) {
+    case MENU_APPLE:
+        open_kind(item == I_DESKSET ? WIN_DESKSET : WIN_ABOUT);
         break;
-    case M_FILE:
-        if (it[0] == 'N') {                 /* New Folder */
-            if (win != WIN_FILES)
+    case MENU_FILE:
+        if (item == I_NEW_FOLDER) {
+            if (!wm_is_visible(wins[WIN_FILES]))
                 open_volume();
-            if (win == WIN_FILES)
+            if (wm_is_visible(wins[WIN_FILES])) {
                 files_new_folder();
-        } else if (it[0] == 'O') {
+                refresh(WIN_FILES);
+            }
+        } else if (item == I_OPEN_VOLUME) {
             open_volume();
-        } else if (it[0] == 'G') {
-            win = WIN_VOLUME;
-        } else {
-            close_window();
+        } else if (item == I_GET_INFO) {
+            open_kind(WIN_VOLUME);
+        } else if (item == I_CLOSE && FrontWindow()) {
+            close_window(FrontWindow());
         }
-        redraw_all();
         break;
-    case M_VIEW:    redraw_all(); break;
-    case M_SPECIAL:
-        if (it[0] == 'M') {
+    case MENU_VIEW:
+        if (item == I_CLEAN_UP)
+            repaint_desktop();
+        break;
+    case MENU_SPECIAL:
+        switch (item) {
+        case I_MEMTEST:
             memtest_run();
             memtest_run_smp();
-            if (win == WIN_ABOUT)
-                redraw_all();
+            refresh(WIN_ABOUT);
             break;
+        case I_CPU:      open_kind(WIN_CPU); break;
+        case I_PDEMO:    demo_begin(); break;
+        case I_QDDEMO:   open_kind(WIN_QD); break;
+        case I_RESTART:  system_restart(); break;
+        case I_SHUTDOWN: system_shutdown();
         }
-        if (it[0] == 'C') {
-            win = WIN_CPU;
-            redraw_all();
-            break;
-        }
-        if (it[0] == 'P') {
-            demo_begin();
-            break;
-        }
-        if (it[0] == 'Q') {
-            win = WIN_QD;
-            redraw_all();
-            break;
-        }
-        if (it[0] == 'R')
-            system_restart();
-        system_shutdown();
         break;
-    case M_HELP:    win = WIN_HELP; redraw_all(); break;
+    case MENU_HELP:
+        open_kind(WIN_HELP);
+        break;
+    }
+    HiliteMenu(0);
+}
+
+/* ---- Mouse and keyboard ------------------------------------------------------- */
+static void open_viewer(int kind)
+{
+    hide_kind(kind == WIN_TEXT ? WIN_PICTURE : WIN_TEXT);   /* one file is open at a time */
+    open_kind(kind);
+}
+
+static void content_click(WindowPtr w, Point p)
+{
+    int kind = kind_of(w);
+    rect_t r = outer_of(w);
+    switch (kind) {
+    case WIN_FILES: {
+        int k = files_click(r, p.h, p.v);
+        update_title(WIN_FILES);
+        refresh(WIN_FILES);
+        if (k == WIN_TEXT || k == WIN_PICTURE)
+            open_viewer(k);
+        break;
+    }
+    case WIN_TEXT:
+        viewer_click_text(r, p.h, p.v);
+        refresh(WIN_TEXT);
+        break;
+    case WIN_PICTURE:
+        if (viewer_click_picture(r, p.h, p.v) == WIN_DESKSET) {
+            repaint_desktop();
+            refresh(WIN_DESKSET);
+        }
+        refresh(WIN_PICTURE);
+        break;
+    case WIN_DESKSET:
+        if (panel_click(r, p.h, p.v)) {
+            repaint_desktop();
+            refresh(WIN_DESKSET);
+        }
+        break;
     }
 }
 
-static void click(int x, int y)
+static void desk_click(const EventRecord *e)
 {
-    cursor_hide();
-    if (open_menu >= 0) {
-        int m = open_menu, item = menu_hit(x, y);
-        menu_close();
-        if (item >= 0) {
-            cursor_show();
-            menu_action(m, item);
-            return;
-        }
-    } else if (y < MENU_H) {
-        for (int i = 0; i < M_COUNT; i++)
-            if (x >= menus[i].x && x < menus[i].x + menus[i].w)
-                menu_open(i);
-    } else if (win != WIN_NONE && rect_contains(close_box(), x, y)) {
-        close_window();
-        cursor_show();
-        redraw_all();
-        return;
-    } else if (win != WIN_NONE && rect_contains(win_rect, x, y)) {
-        bool redraw = true;
-        switch (win) {
-        case WIN_FILES:   win = files_click(win_rect, x, y); break;
-        case WIN_TEXT:    win = viewer_click_text(win_rect, x, y); break;
-        case WIN_PICTURE: win = viewer_click_picture(win_rect, x, y); break;
-        case WIN_DESKSET: redraw = panel_click(win_rect, x, y); break;
-        default:          redraw = false; break;
-        }
-        cursor_show();
-        if (redraw)
-            redraw_all();
-        return;
-    } else {
-        int hit = SEL_NONE;
-        for (int i = 0; i < 2; i++)
-            if (rect_contains(icon_rect(i), x, y) && !(win != WIN_NONE && rect_contains(win_rect, x, y)))
-                hit = i;
-        if (hit != icon_sel) {
-            icon_sel = hit;
-            if (hit == SEL_SD)
-                open_volume();
-            cursor_show();
-            redraw_all();
-            return;
-        }
+    int hit = SEL_NONE;
+    for (int i = 0; i < 2; i++)
+        if (rect_contains(icon_rect(i), e->where.h, e->where.v))
+            hit = i;
+    bool dbl = hit != SEL_NONE && hit == last_click_icon && e->when - last_click_when <= GetDblTime();
+    last_click_icon = dbl ? SEL_NONE : hit;
+    last_click_when = e->when;
+    if (hit != icon_sel) {
+        icon_sel = hit;
+        repaint_icons();
     }
-    cursor_show();
+    if (dbl && hit == SEL_SD)
+        open_volume();
 }
 
-static void move_cursor(int dx, int dy)
+static void do_mouse_down(const EventRecord *e)
 {
-    cursor_hide();
-    cur_x = MAX(0, MIN(screen.w - 1, cur_x + dx));
-    cur_y = MAX(0, MIN(screen.h - 1, cur_y + dy));
-    cursor_show();
+    WindowPtr w;
+    int part = FindWindow(e->where, &w);
+    switch (part) {
+    case inMenuBar:
+        adjust_menus();
+        do_command(MenuSelect(e->where));
+        break;
+    case inDrag: {
+        Rect b = { (int16_t)(MENU_H + 4), 4, (int16_t)(screen.h - 4), (int16_t)(screen.w - 4) };
+        DragWindow(w, e->where, &b);
+        break;
+    }
+    case inGoAway:
+        if (TrackGoAway(w, e->where))
+            close_window(w);
+        break;
+    case inZoomIn:
+    case inZoomOut:
+        if (TrackBox(w, e->where, (int16_t)part)) {
+            ZoomWindow(w, (int16_t)part, true);
+            inval_window(w);                /* the layout follows the size */
+        }
+        break;
+    case inCollapseBox:
+        if (TrackBox(w, e->where, (int16_t)part))
+            CollapseWindow(w, !IsWindowCollapsed(w));
+        break;
+    case inContent:
+        if (w != FrontWindow())
+            SelectWindow(w);
+        else
+            content_click(w, e->where);
+        break;
+    case inDesk:
+        desk_click(e);
+        break;
+    }
+}
+
+static void do_key(const EventRecord *e)
+{
+    int c = (int)(e->message & charCodeMask), code = (int)((e->message & keyCodeMask) >> 8);
+    if (e->modifiers & cmdKey) {
+        adjust_menus();
+        do_command(MenuKey((int16_t)c));
+        return;
+    }
+    WindowPtr f = FrontWindow();
+    if (kind_of(f) == WIN_TEXT) {           /* page through the text */
+        rect_t r = outer_of(f);
+        if (code == 0x7d || code == 0x79 || c == ' ')         /* down arrow, page down */
+            viewer_click_text(r, r.x, r.y + r.h - 2);
+        else if (code == 0x7e || code == 0x74)                /* up arrow, page up */
+            viewer_click_text(r, r.x, r.y);
+        else
+            return;
+        refresh(WIN_TEXT);
+    }
+}
+
+static void do_disk(void)
+{
+    if (vfs_volume_count()) {
+        if (toolbox_open_system())
+            uifonts_load();
+        appearance_load();
+    }
+    repaint_all();          /* new fonts, volume name, desktop picture */
+}
+
+static void dispatch(const EventRecord *e)
+{
+    switch (e->what) {
+    case mouseDown:   do_mouse_down(e); break;
+    case keyDown:
+    case autoKey:     do_key(e); break;
+    case updateEvt:   do_update((WindowPtr)e->message); break;
+    case diskEvt:     do_disk(); break;
+    case app1Evt:     demo_finished(e->message); break;
+    default:          break;
+    }
 }
 
 /* QuickDraw drew straight into the back buffer: present that area. */
@@ -815,133 +897,83 @@ static void qd_dirty(int16_t top, int16_t left, int16_t bottom, int16_t right)
 }
 
 /* ---- Public ------------------------------------------------------------ */
+static bool start_toolbox(void)
+{
+    if (!screen.mac_order || !toolbox_init_quickdraw(screen.w, screen.h, screen.stride * 4)) {
+        kprintf("desktop: QuickDraw is not available on this display\n");
+        return false;
+    }
+    qd_dirty_hook = qd_dirty;
+    if (!toolbox_open_rom()) {
+        kprintf("desktop: the built-in resources are missing\n");
+        return false;
+    }
+    mm_hooks.draw_logo = draw_logo;
+    mm_hooks.draw_extras = draw_clock;
+    wm_hooks.paint_desk = paint_desk;
+    InitWindows();
+    InitMenus();
+    Handle mbar = GetNewMBar(128);
+    if (!mbar) {
+        kprintf("desktop: no 'MBAR' 128\n");
+        return false;
+    }
+    SetMenuBar(mbar);
+    DrawMenuBar();
+    eventsrc_init(screen.w, screen.h);
+    return true;
+}
+
 void desktop_init(uint64_t boot_el)
 {
     g_boot_el = boot_el;
     g_boot_us = timer_us();
-    cur_x = screen.w / 2;
-    cur_y = screen.h / 2 + 60;
-    if (screen.mac_order && !toolbox_init_quickdraw(screen.w, screen.h, screen.stride * 4))
-        kprintf("desktop: QuickDraw is not available\n");
-    qd_dirty_hook = qd_dirty;
     uint64_t t0 = timer_us();
-    redraw_all();
+    if (!start_toolbox()) {
+        desktop_system_error("The desktop needs QuickDraw and its", "built-in resources to start.");
+        return;
+    }
+    open_kind(WIN_ABOUT);
+    EventRecord e;
+    while (GetNextEvent(updateMask | activMask, &e))
+        dispatch(&e);
     uint64_t t1 = timer_us();
     gfx_present();
     kprintf("desktop: drawn in %lu us, presented in %lu us\n", t1 - t0, timer_us() - t1);
 }
 
-/* Mouse motion with simple acceleration: slow movements stay precise,
- * fast ones cover the 1024-pixel screen without lifting the mouse. */
-static void handle_mouse_moved(uint32_t m)
-{
-    int dx = (int16_t)(m & 0xffff), dy = (int16_t)(m >> 16);
-    int speed = ABS(dx) + ABS(dy);
-    int k = speed > 24 ? 3 : speed > 8 ? 2 : 1;
-    move_cursor(dx * k, dy * k);
-}
-
-static void handle_key(uint32_t msg)
-{
-    static int esc;
-    int c = (int)(msg & 0xff);
-    bool usb = (msg >> 8) & 0xff;           /* USB keys carry their HID usage */
-    switch (c) {                            /* USB arrow keys (Mac key codes) */
-    case KEY_UP:    move_cursor(0, -8); return;
-    case KEY_DOWN:  move_cursor(0, 8);  return;
-    case KEY_LEFT:  move_cursor(-8, 0); return;
-    case KEY_RIGHT: move_cursor(8, 0);  return;
-    }
-    {
-        {
-            if (usb && c == 27)                 /* a real Esc key, not a VT100 sequence */
-                return;
-            if (esc == 1) { esc = (c == '[') ? 2 : 0; return; }
-            if (esc == 2) {
-                esc = 0;
-                if (c == 'A') move_cursor(0, -8);
-                else if (c == 'B') move_cursor(0, 8);
-                else if (c == 'C') move_cursor(8, 0);
-                else if (c == 'D') move_cursor(-8, 0);
-                return;
-            }
-            switch (c) {
-            case 27:  esc = 1; break;
-            case 'w': move_cursor(0, -8); break;
-            case 's': move_cursor(0, 8); break;
-            case 'a': move_cursor(-8, 0); break;
-            case 'd': move_cursor(8, 0); break;
-            case 'W': move_cursor(0, -32); break;
-            case 'S': move_cursor(0, 32); break;
-            case 'A': move_cursor(-32, 0); break;
-            case 'D': move_cursor(32, 0); break;
-            case ' ': case '\r': case '\n': click(cur_x, cur_y); break;
-            case '!':   /* deliberate BRK: tests the exception path */
-                kprintf("Triggering a test exception...\n");
-                __asm__ volatile("brk #0x99");
-                break;
-            case '?':
-                kprintf("pointer at %d,%d. arrows/wasd move, WASD fast, space click\n", cur_x, cur_y);
-                break;
-            }
-        }
-    }
-}
-
 void desktop_thread(void *arg)
 {
     desktop_init((uint64_t)(uintptr_t)arg);
-    kprintf("Desktop ready (thread on core %d). Mouse, or keys: arrows/wasd move, space/Enter click, ? help.\n",
+    if (!wm_first_window())
+        for (;;)
+            thread_sleep_ms(1000);
+    kprintf("Desktop ready (thread on core %d). Mouse, or serial keys: wasd/arrows move, space click, h press/release, ` typing, ? help.\n",
             this_cpu()->id);
     uint64_t last_s = 0;
     for (;;) {
         /* Sleep until an event, the next clock second, or (while the demo
          * runs) the next progress update. */
-        uint64_t now = timer_us();
-        uint64_t next_s = g_boot_us + ((now - g_boot_us) / 1000000 + 1) * 1000000;
-        uint64_t deadline = pdemo_running() ? MIN(next_s, now + 100000) : next_s;
-        struct event e;
-        while (event_wait(&e, deadline)) {
-            if (e.what == EV_KEY_DOWN)
-                handle_key(e.message);
-            else if (e.what == EV_MOUSE_MOVED)
-                handle_mouse_moved(e.message);
-            else if (e.what == EV_MOUSE_DOWN && e.message == 1)
-                click(cur_x, cur_y);
-            else if (e.what == EV_APP)
-                demo_finished(e.message);
-            else if (e.what == EV_DISK) {
-                if (vfs_volume_count()) {
-                    if (toolbox_open_system())
-                        uifonts_load();
-                    appearance_load();
-                }
-                redraw_all();      /* new volume name on the icon, desktop picture */
-            }
-            deadline = timer_us();     /* drain the queue, then update */
-        }
+        uint64_t to_next = 1000000 - (timer_us() - g_boot_us) % 1000000;
+        uint32_t sleep = (uint32_t)((to_next * 60 + 999999) / 1000000);
+        if (pdemo_running())
+            sleep = MIN(sleep, 6u);
+        EventRecord e;
+        if (WaitNextEvent(everyEvent, &e, MAX(sleep, 1u), 0))
+            dispatch(&e);
         demo_progress();
 
         uint64_t s = (timer_us() - g_boot_us) / 1000000;
         if (s != last_s) {
             last_s = s;
-            bool over = cur_y < MENU_H;
-            if (over) cursor_hide();
             draw_clock();
-            if (over) cursor_show();
-            if (win == WIN_CPU) {
-                cursor_hide();
-                draw_window();
-                cursor_show();
-            }
+            refresh(WIN_CPU);
         }
-        gfx_present();
     }
 }
 
 void desktop_system_error(const char *line1, const char *line2)
 {
-    cursor_hide();
     rect_t r = R(screen.w / 2 - 250, screen.h / 2 - 70, 500, 130);
     gfx_fill(R(r.x + 3, r.y + r.h, r.w, 3), C_SHADOW);
     gfx_fill(R(r.x + r.w, r.y + 3, 3, r.h), C_SHADOW);

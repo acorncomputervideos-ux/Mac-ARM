@@ -917,6 +917,13 @@ static const uint16_t arrow_mask[16] = {
     0xffc0, 0xffe0, 0xfe00, 0xef00, 0xcf00, 0x0780, 0x0780, 0x0380,
 };
 
+void qd_arrow(Cursor *c)
+{
+    memcpy(c->data, arrow_data, sizeof c->data);
+    memcpy(c->mask, arrow_mask, sizeof c->mask);
+    c->hotSpot = (Point){ 1, 1 };
+}
+
 void InitGraf(Ptr tp)
 {
     port_var = tp;

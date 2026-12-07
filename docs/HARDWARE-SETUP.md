@@ -56,8 +56,12 @@ ls /dev/cu.usbserial*                 # find the adapter
 screen /dev/cu.usbserial-XXXX 115200  # quit: Ctrl-A then K
 ```
 
-Keys: arrows or `w a s d` move the pointer, `W A S D` move faster,
-space/Enter clicks, `?` prints help, `!` triggers a test exception.
+Keys ("mouse keys"): arrows or `w a s d` move the pointer, `W A S D` move
+faster, space/Enter clicks (twice quickly for a double-click), `h` presses
+the button and the next `h` or space releases it (to drag a window),
+`` ` `` switches between the pointer and typing (keys then go to the
+application as key-down events), `?` prints help, `!` triggers a test
+exception.
 
 ### Faster iteration: load builds over serial
 Once the card has booted Ninefold once, you don't need to copy each new

@@ -1,0 +1,842 @@
+/*
+ * Menu Manager - original implementation (see menus.h).
+ */
+#include "toolbox/menus.h"
+#include "toolbox/eventmgr.h"
+#include "toolbox/fonts.h"
+#include "toolbox/qdint.h"
+#include "kprintf.h"
+
+struct mm_hooks mm_hooks;
+
+#define MAXMENUS 16
+static struct { MenuHandle h; int16_t left, width; } bar[MAXMENUS];
+static int nbar;
+static int16_t hilited;                     /* menu ID whose title is highlighted */
+static GrafPtr mport;                       /* a colour port on the whole screen */
+static Ptr glyph_bm;                        /* 1-bit BitMap for the check and command glyphs */
+
+/* Platinum colours */
+#define C_PLAT     0xdddddd
+#define C_PLAT_DK  0x999999
+#define C_HILITE   0x3355cc
+#define C_DISABLED 0x9a9a9a
+
+#define ITEM_H 18
+#define SEP_H  8
+
+/* ---- MenuInfo access ---- */
+static uint32_t mbase(MenuHandle m) { return deref(m); }
+static int16_t menu_id(MenuHandle m) { return (int16_t)rd16(mbase(m) + kMenuID); }
+
+/* Offset (from the start of the record) of item `item`'s text, or 0. */
+static uint32_t item_off(MenuHandle m, int item)
+{
+    uint32_t b = mbase(m), off = kMenuData + 1 + rd8(b + kMenuData);
+    Size size = GetHandleSize(m);
+    for (int i = 1; off < (uint32_t)size && rd8(b + off); i++) {
+        if (i == item)
+            return off;
+        off += 1 + rd8(b + off) + 4;
+    }
+    return 0;
+}
+
+static uint32_t end_off(MenuHandle m)     /* offset of the terminating 0 */
+{
+    uint32_t b = mbase(m), off = kMenuData + 1 + rd8(b + kMenuData);
+    while (rd8(b + off))
+        off += 1 + rd8(b + off) + 4;
+    return off;
+}
+
+int16_t CountMenuItems(MenuHandle m)
+{
+    int n = 0;
+    while (item_off(m, n + 1))
+        n++;
+    return (int16_t)n;
+}
+
+/* item attribute bytes: 0 icon, 1 cmd, 2 mark, 3 style */
+static uint32_t attr(MenuHandle m, int item, int which)
+{
+    uint32_t o = item_off(m, item);
+    return o ? mbase(m) + o + 1 + rd8(mbase(m) + o) + (uint32_t)which : 0;
+}
+
+bool mm_item_enabled(MenuHandle m, int16_t item)
+{
+    uint32_t f = rd32(mbase(m) + kMenuEnableFlags);
+    if (!(f & 1))
+        return false;
+    return item > 31 || (f & (1u << item));
+}
+
+static void set_flag(MenuHandle m, int item, bool on)
+{
+    if (item > 31)
+        return;
+    uint32_t a = mbase(m) + kMenuEnableFlags, f = rd32(a);
+    wr32(a, on ? f | (1u << item) : f & ~(1u << item));
+}
+
+void EnableItem(MenuHandle m, int16_t item) { set_flag(m, item, true); }
+void DisableItem(MenuHandle m, int16_t item) { set_flag(m, item, false); }
+
+static bool is_separator(MenuHandle m, int item)
+{
+    uint32_t o = item_off(m, item);
+    return o && rd8(mbase(m) + o) >= 1 && rd8(mbase(m) + o + 1) == '-';
+}
+
+void GetMenuItemText(MenuHandle m, int16_t item, uint8_t *t)
+{
+    uint32_t o = item_off(m, item);
+    t[0] = 0;
+    if (o)
+        memcpy(t, G(mbase(m) + o), 1 + rd8(mbase(m) + o));
+}
+
+void CheckItem(MenuHandle m, int16_t item, bool c) { SetItemMark(m, item, c ? checkMark : noMark); }
+void SetItemMark(MenuHandle m, int16_t item, int16_t v) { uint32_t a = attr(m, item, 2); if (a) wr8(a, (uint8_t)v); }
+void GetItemMark(MenuHandle m, int16_t item, int16_t *v) { uint32_t a = attr(m, item, 2); *v = a ? rd8(a) : 0; }
+void SetItemCmd(MenuHandle m, int16_t item, int16_t v) { uint32_t a = attr(m, item, 1); if (a) wr8(a, (uint8_t)v); }
+void GetItemCmd(MenuHandle m, int16_t item, int16_t *v) { uint32_t a = attr(m, item, 1); *v = a ? rd8(a) : 0; }
+void SetItemStyle(MenuHandle m, int16_t item, int16_t v) { uint32_t a = attr(m, item, 3); if (a) wr8(a, (uint8_t)v); }
+void GetItemStyle(MenuHandle m, int16_t item, int16_t *v) { uint32_t a = attr(m, item, 3); *v = a ? rd8(a) : 0; }
+
+/* Replace `oldlen` bytes at `off` with `n` bytes from `src` (native). */
+static bool splice(MenuHandle m, uint32_t off, uint32_t oldlen, const uint8_t *src, uint32_t n)
+{
+    Size size = GetHandleSize(m);
+    if (n > oldlen) {
+        SetHandleSize(m, size + (Size)(n - oldlen));
+        if (MemError())
+            return false;
+    }
+    uint8_t *p = G(mbase(m));
+    memmove(p + off + n, p + off + oldlen, (size_t)size - off - oldlen);
+    if (n)
+        memcpy(p + off, src, n);
+    if (n < oldlen)
+        SetHandleSize(m, size - (Size)(oldlen - n));
+    return true;
+}
+
+void SetMenuItemText(MenuHandle m, int16_t item, const uint8_t *t)
+{
+    uint32_t o = item_off(m, item);
+    if (o)
+        splice(m, o, 1 + rd8(mbase(m) + o), t, 1u + t[0]);
+}
+
+/* ---- creating menus ---- */
+static GrafPtr menu_port(void);
+
+void CalcMenuSize(MenuHandle m)
+{
+    GrafPtr save;
+    GetPort(&save);
+    SetPort(menu_port());
+    int n = CountMenuItems(m), w = 0, h = 4;
+    bool cmds = false;
+    for (int i = 1; i <= n; i++) {
+        if (is_separator(m, i)) {
+            h += SEP_H;
+            continue;
+        }
+        h += ITEM_H;
+        int16_t st, cmd;
+        GetItemStyle(m, (int16_t)i, &st);
+        GetItemCmd(m, (int16_t)i, &cmd);
+        TextFace(st);
+        uint8_t t[256];
+        GetMenuItemText(m, (int16_t)i, t);
+        w = MAX(w, StringWidth(t));
+        cmds |= cmd > 0 && cmd < 0x1b;
+    }
+    TextFace(0);
+    w += 16 + 22 + (cmds ? 36 : 0);
+    wr16(mbase(m) + kMenuWidth, (uint16_t)MAX(w, 60));
+    wr16(mbase(m) + kMenuHeight, (uint16_t)h);
+    SetPort(save);
+}
+
+MenuHandle NewMenu(int16_t id, const uint8_t *title)
+{
+    MenuHandle m = NewHandleClear(kMenuData + 1 + title[0] + 1);
+    if (!m)
+        return 0;
+    uint32_t b = mbase(m);
+    wr16(b + kMenuID, (uint16_t)id);
+    wr32(b + kMenuEnableFlags, 0xffffffffu);
+    memcpy(G(b + kMenuData), title, 1u + title[0]);
+    return m;
+}
+
+MenuHandle GetMenu(int16_t resID)
+{
+    MenuHandle m = GetResource(FOUR_CC('M', 'E', 'N', 'U'), resID);
+    if (!m)
+        return 0;
+    HNoPurge(m);
+    wr32(mbase(m) + kMenuProc, 0);          /* the resource holds the MDEF's ID: we draw natively */
+    CalcMenuSize(m);
+    return m;
+}
+
+void DisposeMenu(MenuHandle m)
+{
+    if (!m)
+        return;
+    int16_t id;
+    ResType t;
+    GetResInfo(m, &id, &t, NULL);
+    if (ResError() == noErr && t == FOUR_CC('M', 'E', 'N', 'U'))
+        ReleaseResource(m);
+    else
+        DisposeHandle(m);
+}
+
+/* Parse items in AppendMenu syntax and insert them after `after`. */
+static void add_items(MenuHandle m, const uint8_t *data, int after)
+{
+    int n = data[0], i = 1;
+    int count = CountMenuItems(m);
+    int pos = MIN(MAX(after, 0), count);
+    while (i <= n) {
+        uint8_t rec[256 + 4], text[256];
+        int tl = 0;
+        uint8_t icon = 0, cmd = 0, mark = 0, style = 0;
+        bool disabled = false;
+        for (; i <= n && data[i] != ';' && data[i] != '\r'; i++) {
+            uint8_t c = data[i];
+            if ((c == '^' || c == '!' || c == '<' || c == '/') && i < n) {
+                uint8_t v = data[++i];
+                if (c == '^') icon = (uint8_t)(v - '0');
+                else if (c == '!') mark = v;
+                else if (c == '/') cmd = v;
+                else style |= v == 'B' ? bold : v == 'I' ? italic : v == 'U' ? underline :
+                              v == 'O' ? outline : v == 'S' ? shadow : 0;
+            } else if (c == '(') {
+                disabled = true;
+            } else if (tl < 255) {
+                text[1 + tl++] = c;
+            }
+        }
+        i++;                                /* skip the separator */
+        if (tl == 0)
+            continue;
+        text[0] = (uint8_t)tl;
+        memcpy(rec, text, 1u + (unsigned)tl);
+        rec[1 + tl] = icon;
+        rec[2 + tl] = cmd;
+        rec[3 + tl] = mark;
+        rec[4 + tl] = style;
+        uint32_t off = pos < CountMenuItems(m) ? item_off(m, pos + 1) : end_off(m);
+        if (!splice(m, off, 0, rec, 5u + (unsigned)tl))
+            return;
+        pos++;
+        /* items from pos on move up one: so do their enable bits */
+        if (pos <= 31) {
+            uint32_t fa = mbase(m) + kMenuEnableFlags, f = rd32(fa);
+            uint32_t keep = f & ((1u << pos) - 1), moved = pos < 31 ? (f >> pos) << (pos + 1) : 0;
+            wr32(fa, keep | moved | (disabled ? 0 : 1u << pos));
+        }
+    }
+    CalcMenuSize(m);
+}
+
+void AppendMenu(MenuHandle m, const uint8_t *data) { add_items(m, data, 1 << 14); }
+void InsertMenuItem(MenuHandle m, const uint8_t *data, int16_t after) { add_items(m, data, after); }
+
+void DeleteMenuItem(MenuHandle m, int16_t item)
+{
+    uint32_t o = item_off(m, item);
+    if (!o)
+        return;
+    splice(m, o, 5u + rd8(mbase(m) + o), NULL, 0);
+    if (item <= 31) {                       /* later items move down one */
+        uint32_t a = mbase(m) + kMenuEnableFlags, f = rd32(a);
+        uint32_t low = f & ((1u << item) - 1), high = item < 31 ? (f >> (item + 1)) << item : 0;
+        wr32(a, low | high | 0x80000000u);  /* item 32 (always enabled) becomes 31 */
+    }
+    CalcMenuSize(m);
+}
+
+void AppendResMenu(MenuHandle m, ResType type)
+{
+    int n = CountResources(type);
+    uint8_t names[64][256];
+    int k = 0;
+    for (int i = 1; i <= n && k < 64; i++) {
+        SetResLoad(false);
+        Handle h = GetIndResource(type, (int16_t)i);
+        SetResLoad(true);
+        if (!h)
+            continue;
+        uint8_t nm[256];
+        GetResInfo(h, NULL, NULL, nm);
+        if (!nm[0] || nm[1] == '.' || nm[1] == '%')    /* hidden by convention */
+            continue;
+        int j = k++;
+        while (j > 0) {                     /* insertion sort, case-insensitive */
+            int a = 0, la = names[j - 1][0], lb = nm[0], cmp = 0;
+            for (; a < la && a < lb && !cmp; a++) {
+                int x = names[j - 1][1 + a], y = nm[1 + a];
+                x = x >= 'a' && x <= 'z' ? x - 32 : x;
+                y = y >= 'a' && y <= 'z' ? y - 32 : y;
+                cmp = x - y;
+            }
+            if (!cmp) cmp = la - lb;
+            if (cmp <= 0) break;
+            memcpy(names[j], names[j - 1], 256);
+            j--;
+        }
+        memcpy(names[j], nm, 256);
+    }
+    for (int i = 0; i < k; i++) {
+        /* names may contain metacharacters: add with no parsing */
+        uint8_t rec[260];
+        int tl = names[i][0];
+        memcpy(rec, names[i], 1u + (unsigned)tl);
+        memset(rec + 1 + tl, 0, 4);
+        int pos = CountMenuItems(m);
+        if (!splice(m, end_off(m), 0, rec, 5u + (unsigned)tl))
+            break;
+        EnableItem(m, (int16_t)(pos + 1));
+    }
+    CalcMenuSize(m);
+}
+
+/* ---- the menu bar ---- */
+static GrafPtr menu_port(void)
+{
+    if (!mport) {
+        GrafPtr save;
+        GetPort(&save);
+        mport = NewPortNative(true);
+        SetPort(save);
+    }
+    return mport;
+}
+
+static void make_glyphs(void)
+{
+    /* rows 0-9: command key (our drawing of U+2318), rows 10-19: check mark */
+    static const uint16_t rows[20] = {
+        0x6180, 0x9240, 0x9240, 0x7f80, 0x1200, 0x1200, 0x7f80, 0x9240, 0x9240, 0x6180,
+        0x0000, 0x0040, 0x00c0, 0x0180, 0x8300, 0xc600, 0x6c00, 0x3800, 0x1000, 0x0000,
+    };
+    Ptr bits = NewPtrClear(2 * 20);
+    glyph_bm = NewPtrClear(14);
+    for (int i = 0; i < 20; i++)
+        wr16(bits + 2 * (uint32_t)i, rows[i]);
+    wr32(glyph_bm, bits);
+    wr16(glyph_bm + 4, 2);
+    wr_rect(glyph_bm + 6, &(Rect){ 0, 0, 20, 16 });
+}
+
+void InitMenus(void)
+{
+    nbar = 0;
+    hilited = 0;
+    menu_port();
+    if (!glyph_bm)
+        make_glyphs();
+    DrawMenuBar();
+}
+
+static void color(uint32_t rgb)
+{
+    RGBColor c = { (uint16_t)((rgb >> 16) * 0x101), (uint16_t)((rgb >> 8 & 0xff) * 0x101), (uint16_t)((rgb & 0xff) * 0x101) };
+    RGBForeColor(&c);
+}
+
+static void fill(int l, int t, int r, int b, uint32_t rgb)
+{
+    Rect x = { (int16_t)t, (int16_t)l, (int16_t)b, (int16_t)r };
+    color(rgb);
+    PaintRect(&x);
+}
+
+static int screen_width(void)
+{
+    Rect r;
+    GetPortRect(&r);
+    return r.right - r.left;
+}
+
+static bool is_logo(MenuHandle m)
+{
+    uint32_t t = mbase(m) + kMenuData;
+    return rd8(t) == 1 && rd8(t + 1) == kAppleMenuTitle;
+}
+
+static void layout(void)
+{
+    int x = 10;
+    TextFont(systemFont);
+    TextSize(12);
+    TextFace(0);
+    for (int i = 0; i < nbar; i++) {
+        bar[i].left = (int16_t)x;
+        bar[i].width = (int16_t)(is_logo(bar[i].h) ? 30 : StringWidth(G(mbase(bar[i].h) + kMenuData)) + 16);
+        x += bar[i].width;
+    }
+}
+
+static void draw_title(int i, bool hi)
+{
+    MenuHandle m = bar[i].h;
+    int x = bar[i].left;
+    fill(x, 1, x + bar[i].width, kMenuBarHeight - 2, hi ? C_HILITE : C_PLAT);
+    if (is_logo(m)) {
+        if (mm_hooks.draw_logo)
+            mm_hooks.draw_logo(x + 8, 4, hi);
+        else
+            fill(x + 9, 5, x + 21, 15, hi ? 0xffffff : 0x000000);
+        return;
+    }
+    color(hi ? 0xffffff : mm_item_enabled(m, 0) ? 0x000000 : C_DISABLED);
+    TextFont(systemFont);
+    TextSize(12);
+    MoveTo((int16_t)(x + 8), 15);
+    DrawString(G(mbase(m) + kMenuData));
+}
+
+static int index_of(int16_t id)
+{
+    for (int i = 0; i < nbar; i++)
+        if (menu_id(bar[i].h) == id)
+            return i;
+    return -1;
+}
+
+void DrawMenuBar(void)
+{
+    GrafPtr save;
+    GetPort(&save);
+    SetPort(menu_port());
+    int w = screen_width();
+    fill(0, 0, w, kMenuBarHeight, C_PLAT);
+    fill(0, 0, w, 1, 0xffffff);
+    fill(0, kMenuBarHeight - 2, w, kMenuBarHeight - 1, C_PLAT_DK);
+    fill(0, kMenuBarHeight - 1, w, kMenuBarHeight, 0x000000);
+    layout();
+    for (int i = 0; i < nbar; i++)
+        draw_title(i, menu_id(bar[i].h) == hilited && hilited);
+    /* rounded screen corners, as on the classic desktop */
+    fill(0, 0, 2, 1, 0); fill(0, 1, 1, 2, 0);
+    fill(w - 2, 0, w, 1, 0); fill(w - 1, 1, w, 2, 0);
+    if (mm_hooks.draw_extras)
+        mm_hooks.draw_extras();
+    SetPort(save);
+}
+
+void InvalMenuBar(void) { DrawMenuBar(); }
+int16_t GetMBarHeight(void) { return kMenuBarHeight; }
+
+void InsertMenu(MenuHandle m, int16_t before)
+{
+    if (!m || nbar == MAXMENUS || index_of(menu_id(m)) >= 0)
+        return;
+    int at = before ? index_of(before) : -1;
+    if (at < 0)
+        at = nbar;
+    for (int i = nbar; i > at; i--)
+        bar[i] = bar[i - 1];
+    bar[at].h = m;
+    nbar++;
+}
+
+void DeleteMenu(int16_t id)
+{
+    int i = index_of(id);
+    if (i < 0)
+        return;
+    for (; i < nbar - 1; i++)
+        bar[i] = bar[i + 1];
+    nbar--;
+    if (hilited == id)
+        hilited = 0;
+}
+
+void ClearMenuBar(void) { nbar = 0; hilited = 0; }
+
+MenuHandle GetMenuHandle(int16_t id)
+{
+    int i = index_of(id);
+    return i >= 0 ? bar[i].h : 0;
+}
+
+/* The list handle (Ninefold's own layout): count (2), then a 6-byte entry
+ * for each menu: MenuHandle (4), left edge (2). */
+Handle GetMenuBar(void)
+{
+    Handle h = NewHandleClear(2 + 6 * nbar);
+    if (!h)
+        return 0;
+    wr16(deref(h), (uint16_t)nbar);
+    for (int i = 0; i < nbar; i++) {
+        wr32(deref(h) + 2 + 6 * (uint32_t)i, bar[i].h);
+        wr16(deref(h) + 6 + 6 * (uint32_t)i, (uint16_t)bar[i].left);
+    }
+    return h;
+}
+
+void SetMenuBar(Handle list)
+{
+    if (!list)
+        return;
+    int n = MIN(rd16(deref(list)), MAXMENUS);
+    nbar = 0;
+    for (int i = 0; i < n; i++)
+        bar[nbar++].h = rd32(deref(list) + 2 + 6 * (uint32_t)i);
+    hilited = 0;
+}
+
+Handle GetNewMBar(int16_t id)
+{
+    Size len;
+    const uint8_t *r = res_bytes(FOUR_CC('M', 'B', 'A', 'R'), id, &len);
+    if (!r || len < 2)
+        return 0;
+    int n = be16(r);
+    if (len < 2 + 2 * n)
+        return 0;
+    int16_t ids[MAXMENUS];
+    n = MIN(n, MAXMENUS);
+    for (int i = 0; i < n; i++)
+        ids[i] = (int16_t)be16(r + 2 + 2 * i);      /* copy now: GetMenu may move memory */
+    Handle h = NewHandleClear(2 + 6 * n);
+    if (!h)
+        return 0;
+    int k = 0;
+    for (int i = 0; i < n; i++) {
+        MenuHandle m = GetMenu(ids[i]);
+        if (m)
+            wr32(deref(h) + 2 + 6 * (uint32_t)k++, m);
+    }
+    wr16(deref(h), (uint16_t)k);
+    return h;
+}
+
+void HiliteMenu(int16_t id)
+{
+    if (id == hilited)
+        return;
+    GrafPtr save;
+    GetPort(&save);
+    SetPort(menu_port());
+    layout();
+    int o = index_of(hilited), n = index_of(id);
+    hilited = id;
+    if (o >= 0) draw_title(o, false);
+    if (n >= 0) draw_title(n, true);
+    SetPort(save);
+}
+
+void FlashMenuBar(int16_t id)
+{
+    GrafPtr save;
+    GetPort(&save);
+    SetPort(menu_port());
+    int i = index_of(id);
+    Rect r = { 0, 0, kMenuBarHeight, (int16_t)screen_width() };
+    if (i >= 0)
+        r = (Rect){ 1, bar[i].left, kMenuBarHeight - 2, (int16_t)(bar[i].left + bar[i].width) };
+    InvertRect(&r);
+    SetPort(save);
+}
+
+/* ---- pull-down menus ---- */
+static struct {
+    int index;                              /* in bar[], -1: none */
+    Rect r;                                 /* menu body, global */
+    GWorldPtr save;                         /* the bits behind, with the shadow */
+    int item;                               /* highlighted item, 0: none */
+} open;
+
+static int item_top(MenuHandle m, int item)
+{
+    int y = open.r.top + 2;
+    for (int i = 1; i < item; i++)
+        y += is_separator(m, i) ? SEP_H : ITEM_H;
+    return y;
+}
+
+static void glyph(int which, int x, int y, uint32_t rgb)
+{
+    Rect s = { (int16_t)(which * 10), 0, (int16_t)(which * 10 + 10), 10 };
+    Rect d = { (int16_t)y, (int16_t)x, (int16_t)(y + 10), (int16_t)(x + 10) };
+    color(rgb);
+    CopyBits(glyph_bm, mport + gpPortBits, &s, &d, srcOr, 0);
+}
+
+static void draw_item(MenuHandle m, int item, bool hi)
+{
+    int y = item_top(m, item);
+    Rect r = open.r;
+    if (is_separator(m, item)) {
+        fill(r.left + 1, y + 3, r.right - 1, y + 4, C_PLAT_DK);
+        fill(r.left + 1, y + 4, r.right - 1, y + 5, 0xffffff);
+        return;
+    }
+    bool en = mm_item_enabled(m, (int16_t)item);
+    hi = hi && en;
+    fill(r.left + 1, y, r.right - 1, y + ITEM_H, hi ? C_HILITE : C_PLAT);
+    if (!hi) {                                  /* keep the bevel */
+        fill(r.left + 1, y, r.left + 2, y + ITEM_H, 0xffffff);
+        fill(r.right - 2, y, r.right - 1, y + ITEM_H, C_PLAT_DK);
+        if (item == 1)
+            fill(r.left + 1, r.top + 1, r.right - 1, r.top + 2, 0xffffff);
+    }
+    uint32_t ink = hi ? 0xffffff : en ? 0x000000 : C_DISABLED;
+    int16_t mark, cmd, style;
+    GetItemMark(m, (int16_t)item, &mark);
+    GetItemCmd(m, (int16_t)item, &cmd);
+    GetItemStyle(m, (int16_t)item, &style);
+    if (mark == checkMark)
+        glyph(1, r.left + 4, y + 4, ink);
+    else if (mark) {
+        color(ink);
+        MoveTo((int16_t)(r.left + 4), (int16_t)(y + 14));
+        DrawChar((uint8_t)mark);
+    }
+    uint8_t t[256];
+    GetMenuItemText(m, (int16_t)item, t);
+    color(ink);
+    TextFace(style);
+    MoveTo((int16_t)(r.left + 16), (int16_t)(y + 14));
+    DrawString(t);
+    TextFace(0);
+    if (cmd > 0 && cmd < 0x1b) {
+        glyph(0, r.right - 32, y + 4, ink);
+        color(ink);
+        MoveTo((int16_t)(r.right - 18), (int16_t)(y + 14));
+        DrawChar((uint8_t)cmd);
+    }
+}
+
+static void open_menu(int index)
+{
+    MenuHandle m = bar[index].h;
+    CalcMenuSize(m);
+    int w = (int16_t)rd16(mbase(m) + kMenuWidth), h = (int16_t)rd16(mbase(m) + kMenuHeight);
+    Rect pr;
+    GetPortRect(&pr);
+    int left = MIN(bar[index].left, pr.right - w - 4);
+    open.r = (Rect){ kMenuBarHeight - 1, (int16_t)left, (int16_t)(kMenuBarHeight - 1 + h), (int16_t)(left + w) };
+    open.index = index;
+    open.item = 0;
+    Rect sv = { open.r.top, open.r.left, (int16_t)(open.r.bottom + 2), (int16_t)(open.r.right + 2) };
+    Rect gb = { 0, 0, (int16_t)(sv.bottom - sv.top), (int16_t)(sv.right - sv.left) };
+    open.save = qd_new_gworld(&gb);
+    if (open.save)
+        CopyBits(mport + gpPortBits, open.save + gpPortBits, &sv, &gb, srcCopy, 0);
+    draw_title(index, true);
+    hilited = menu_id(m);
+    Rect r = open.r;
+    fill(r.left, r.top, r.right, r.bottom, C_PLAT);
+    color(0);
+    FrameRect(&r);
+    fill(r.left + 1, r.top + 1, r.right - 1, r.top + 2, 0xffffff);
+    fill(r.left + 1, r.top + 1, r.left + 2, r.bottom - 1, 0xffffff);
+    fill(r.left + 1, r.bottom - 2, r.right - 1, r.bottom - 1, C_PLAT_DK);
+    fill(r.right - 2, r.top + 1, r.right - 1, r.bottom - 1, C_PLAT_DK);
+    fill(r.left + 2, r.bottom, r.right + 2, r.bottom + 2, 0x555555);     /* drop shadow */
+    fill(r.right, r.top + 2, r.right + 2, r.bottom, 0x555555);
+    int n = CountMenuItems(m);
+    for (int i = 1; i <= n; i++)
+        draw_item(m, i, false);
+}
+
+static void close_menu(bool unhilite)
+{
+    if (open.index < 0)
+        return;
+    if (open.save) {
+        Rect sv = { open.r.top, open.r.left, (int16_t)(open.r.bottom + 2), (int16_t)(open.r.right + 2) };
+        Rect gb = { 0, 0, (int16_t)(sv.bottom - sv.top), (int16_t)(sv.right - sv.left) };
+        CopyBits(open.save + gpPortBits, mport + gpPortBits, &gb, &sv, srcCopy, 0);
+        qd_dispose_gworld(open.save);
+        open.save = 0;
+    }
+    if (unhilite) {
+        draw_title(open.index, false);
+        hilited = 0;
+    }
+    open.index = -1;
+}
+
+static void set_item(int item)
+{
+    if (item == open.item)
+        return;
+    MenuHandle m = bar[open.index].h;
+    if (open.item)
+        draw_item(m, open.item, false);
+    open.item = item;
+    if (item)
+        draw_item(m, item, true);
+}
+
+static int title_at(Point p)
+{
+    if (p.v < 0 || p.v >= kMenuBarHeight)
+        return -1;
+    for (int i = 0; i < nbar; i++)
+        if (p.h >= bar[i].left && p.h < bar[i].left + bar[i].width)
+            return i;
+    return -1;
+}
+
+static int item_at(Point p)
+{
+    if (open.index < 0 || !PtInRect(p, &open.r))
+        return 0;
+    MenuHandle m = bar[open.index].h;
+    int n = CountMenuItems(m);
+    for (int i = 1; i <= n; i++) {
+        int y = item_top(m, i), h = is_separator(m, i) ? SEP_H : ITEM_H;
+        if (p.v >= y && p.v < y + h)
+            return is_separator(m, i) || !mm_item_enabled(m, (int16_t)i) ? 0 : i;
+    }
+    return 0;
+}
+
+static void pause_ticks(uint32_t t)
+{
+    uint32_t end = TickCount() + t;
+    while (em_hooks.wait && TickCount() < end)
+        em_hooks.wait((uint64_t)(end - TickCount()) * 1000000 / 60);
+}
+
+/* Next enabled item from `from` in direction d (keyboard navigation). */
+static int step_item(int from, int d)
+{
+    MenuHandle m = bar[open.index].h;
+    int n = CountMenuItems(m);
+    for (int k = 1; k <= n; k++) {
+        int i = ((from - 1 + d * k) % n + n) % n + 1;
+        if (from == 0 && d < 0 && k == 1)
+            i = n;
+        if (!is_separator(m, i) && mm_item_enabled(m, (int16_t)i))
+            return i;
+    }
+    return 0;
+}
+
+int32_t MenuSelect(Point start)
+{
+    GrafPtr save;
+    GetPort(&save);
+    SetPort(menu_port());
+    layout();
+    TextFont(systemFont);
+    TextSize(12);
+    HiliteMenu(0);
+    SetPort(menu_port());
+    open.index = -1;
+    int t = title_at(start);
+    if (t >= 0)
+        open_menu(t);
+    bool sticky = false, keyed = false;
+    int32_t result = 0;
+    for (;;) {
+        Point p = em_mouse();
+        if (!keyed) {
+            int tt = title_at(p);
+            if (tt >= 0 && tt != open.index) {      /* sliding along the bar */
+                close_menu(true);
+                open_menu(tt);
+            }
+            if (open.index >= 0)
+                set_item(item_at(p));
+        }
+        EventRecord e;
+        if (!WaitNextEvent(mDownMask | mUpMask | keyDownMask | autoKeyMask, &e, 2, 0))
+            continue;
+        if (e.what == mouseDown) {
+            keyed = false;
+            if (!sticky)
+                continue;
+            int tt = title_at(e.where);
+            if (tt >= 0 && tt == open.index)
+                break;                          /* the same title again: close */
+            if (tt < 0 && !item_at(e.where))
+                break;                          /* outside: cancel */
+            sticky = false;                     /* track the press; choose on release */
+        } else if (e.what == mouseUp) {
+            if (!keyed && open.index >= 0)
+                set_item(item_at(e.where));
+            if (open.item) {
+                result = (int32_t)menu_id(bar[open.index].h) << 16 | open.item;
+                break;
+            }
+            if (!sticky && title_at(e.where) >= 0 && open.index >= 0) {
+                sticky = true;                  /* a click on a title: stay open */
+                continue;
+            }
+            break;
+        } else {                                /* keyboard */
+            uint8_t c = e.message & charCodeMask;
+            if (c == 0x1b || (c == '.' && (e.modifiers & cmdKey)))
+                break;
+            if (open.index < 0)
+                continue;
+            keyed = true;
+            sticky = true;
+            if (c == 0x1e || c == 0x1f) {
+                set_item(step_item(open.item, c == 0x1f ? 1 : -1));
+            } else if (c == 0x1c || c == 0x1d) {
+                int ni = (open.index + (c == 0x1d ? 1 : nbar - 1)) % nbar;
+                close_menu(true);
+                open_menu(ni);
+            } else if ((c == 0x0d || c == 0x03) && open.item) {
+                result = (int32_t)menu_id(bar[open.index].h) << 16 | open.item;
+                break;
+            }
+        }
+    }
+    if (result) {
+        MenuHandle m = bar[open.index].h;   /* blink the chosen item */
+        int item = open.item;
+        set_item(0);
+        pause_ticks(3);
+        set_item(item);
+        pause_ticks(3);
+        int16_t id = menu_id(m);
+        close_menu(false);
+        hilited = id;
+    } else {
+        close_menu(true);
+    }
+    SetPort(save);
+    return result;
+}
+
+int32_t MenuKey(int16_t ch)
+{
+    uint8_t c = (uint8_t)ch;
+    if (c >= 'a' && c <= 'z')
+        c = (uint8_t)(c - 32);
+    for (int i = nbar - 1; i >= 0; i--) {
+        MenuHandle m = bar[i].h;
+        if (!mm_item_enabled(m, 0))
+            continue;
+        int n = CountMenuItems(m);
+        for (int k = 1; k <= n; k++) {
+            int16_t cmd;
+            GetItemCmd(m, (int16_t)k, &cmd);
+            uint8_t u = (uint8_t)(cmd >= 'a' && cmd <= 'z' ? cmd - 32 : cmd);
+            if (cmd && u == c && mm_item_enabled(m, (int16_t)k)) {
+                HiliteMenu(menu_id(m));
+                return (int32_t)menu_id(m) << 16 | k;
+            }
+        }
+    }
+    return 0;
+}

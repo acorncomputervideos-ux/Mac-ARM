@@ -1,0 +1,279 @@
+/*
+ * Event Manager and cursor routines - original implementation (see
+ * eventmgr.h).
+ */
+#include "toolbox/eventmgr.h"
+#include "kprintf.h"
+
+struct em_hooks em_hooks;
+
+#define QSIZE 32
+static EventRecord queue[QSIZE];
+static int qhead, qcount;
+
+static Point mouse;
+static Rect bounds = { 0, 0, 768, 1024 };
+static bool button;
+static uint16_t mods;                       /* without btnState */
+static KeyMap keys;
+
+static int cursor_level;                    /* 0: visible, < 0: hidden */
+static bool obscured;
+
+static uint64_t now_us(void) { return em_hooks.now_us ? em_hooks.now_us() : 0; }
+uint32_t TickCount(void) { return (uint32_t)(now_us() * 60 / 1000000); }
+uint32_t GetDblTime(void) { return 30; }
+uint32_t GetCaretTime(void) { return 32; }
+
+Point em_mouse(void) { return mouse; }
+uint16_t em_modifiers(void) { return (uint16_t)(mods | (button ? 0 : btnState)); }
+
+static void enqueue(int16_t what, uint32_t message)
+{
+    if (qcount == QSIZE) {                  /* full: the oldest event is lost */
+        qhead = (qhead + 1) % QSIZE;
+        qcount--;
+    }
+    EventRecord *e = &queue[(qhead + qcount++) % QSIZE];
+    e->what = what;
+    e->message = message;
+    e->when = TickCount();
+    e->where = mouse;
+    e->modifiers = em_modifiers();
+}
+
+static void show_cursor_state(void)
+{
+    if (em_hooks.cursor_visible)
+        em_hooks.cursor_visible(cursor_level >= 0 && !obscured);
+}
+
+void em_init(const Rect *mb, Point start)
+{
+    bounds = *mb;
+    mouse = start;
+    qhead = qcount = 0;
+    button = false;
+    mods = 0;
+    memset(keys, 0, sizeof keys);
+    if (em_hooks.cursor_moved)
+        em_hooks.cursor_moved(mouse.h, mouse.v);
+}
+
+void em_input_mouse_to(int x, int y)
+{
+    x = MAX(bounds.left, MIN(bounds.right - 1, x));
+    y = MAX(bounds.top, MIN(bounds.bottom - 1, y));
+    if (x == mouse.h && y == mouse.v)
+        return;
+    mouse.h = (int16_t)x;
+    mouse.v = (int16_t)y;
+    if (em_hooks.cursor_moved)
+        em_hooks.cursor_moved(x, y);
+    if (obscured) {
+        obscured = false;
+        show_cursor_state();
+    }
+}
+
+void em_input_mouse_delta(int dx, int dy) { em_input_mouse_to(mouse.h + dx, mouse.v + dy); }
+
+void em_input_button(bool down, uint16_t extra)
+{
+    if (down == button)
+        return;
+    button = down;
+    uint16_t save = mods;
+    mods |= extra;
+    enqueue(down ? mouseDown : mouseUp, 0);
+    mods = save;
+}
+
+void em_input_key(uint8_t ch, uint8_t keycode, bool down, bool repeat)
+{
+    if (keycode < 128) {
+        if (down) keys[keycode >> 3] |= (uint8_t)(1 << (keycode & 7));
+        else      keys[keycode >> 3] &= (uint8_t)~(1 << (keycode & 7));
+    }
+    enqueue(!down ? keyUp : repeat ? autoKey : keyDown, (uint32_t)keycode << 8 | ch);
+}
+
+void em_input_modifiers(uint16_t m) { mods = m & (cmdKey | shiftKey | alphaLock | optionKey | controlKey); }
+
+void em_input_event(int16_t what, uint32_t message) { enqueue(what, message); }
+
+/* ---- getting events ---- */
+static void pump(void)
+{
+    if (em_hooks.wait)
+        em_hooks.wait(0);
+}
+
+static bool from_queue(uint16_t mask, EventRecord *e, bool remove)
+{
+    for (int i = 0; i < qcount; i++) {
+        int k = (qhead + i) % QSIZE;
+        if (!(mask & (1u << queue[k].what)))
+            continue;
+        *e = queue[k];
+        if (remove) {
+            for (int j = i; j > 0; j--)     /* close the gap (keeps order) */
+                queue[(qhead + j) % QSIZE] = queue[(qhead + j - 1) % QSIZE];
+            qhead = (qhead + 1) % QSIZE;
+            qcount--;
+        }
+        return true;
+    }
+    return false;
+}
+
+static void stamp(EventRecord *e)
+{
+    e->when = TickCount();
+    e->where = mouse;
+    e->modifiers = em_modifiers();
+}
+
+/* Activate events first, then the queue, then update events. */
+static bool next(uint16_t mask, EventRecord *e, bool remove)
+{
+    if ((mask & activMask) && em_hooks.activate_event && em_hooks.activate_event(e, remove)) {
+        uint32_t msg = e->message;
+        uint16_t m = e->modifiers;
+        stamp(e);
+        e->message = msg;
+        e->modifiers = (uint16_t)((e->modifiers & ~activeFlag) | (m & activeFlag));
+        return true;
+    }
+    if (from_queue(mask, e, remove))
+        return true;
+    if ((mask & updateMask) && em_hooks.update_event && em_hooks.update_event(e, remove)) {
+        uint32_t msg = e->message;
+        stamp(e);
+        e->message = msg;
+        return true;
+    }
+    e->what = nullEvent;
+    e->message = 0;
+    stamp(e);
+    return false;
+}
+
+bool GetNextEvent(uint16_t mask, EventRecord *e)
+{
+    pump();
+    return next(mask, e, true);
+}
+
+bool EventAvail(uint16_t mask, EventRecord *e)
+{
+    pump();
+    return next(mask, e, false);
+}
+
+bool WaitNextEvent(uint16_t mask, EventRecord *e, uint32_t sleep, RgnHandle mouseRgn)
+{
+    uint64_t end = now_us() + (uint64_t)sleep * 1000000 / 60;
+    for (;;) {
+        pump();
+        if (next(mask, e, true))
+            return true;
+        if (mouseRgn && (mask & osMask) && !PtInRgn(mouse, mouseRgn)) {
+            e->what = osEvt;
+            e->message = mouseMovedMessage << 24;
+            return true;
+        }
+        uint64_t now = now_us();
+        if (now >= end || !em_hooks.wait)
+            return false;                   /* e is a null event */
+        em_hooks.wait(end - now);
+    }
+}
+
+OSErr PostEvent(int16_t what, uint32_t message)
+{
+    if (what < 0 || what > 15)
+        return 1;                           /* evtNotEnb */
+    enqueue(what, message);
+    return noErr;
+}
+
+void FlushEvents(uint16_t which, uint16_t stop)
+{
+    pump();
+    int n = 0;
+    for (int i = 0; i < qcount; i++) {
+        EventRecord *e = &queue[(qhead + i) % QSIZE];
+        uint16_t bit = (uint16_t)(1u << e->what);
+        if (bit & stop) {                   /* keep it and everything after */
+            for (; i < qcount; i++)
+                queue[(qhead + n++) % QSIZE] = queue[(qhead + i) % QSIZE];
+            break;
+        }
+        if (!(bit & which))
+            queue[(qhead + n++) % QSIZE] = *e;
+    }
+    qcount = n;
+}
+
+void GetMouse(Point *p)
+{
+    pump();
+    *p = mouse;
+    if (qd_port())
+        GlobalToLocal(p);
+}
+
+bool Button(void)
+{
+    pump();
+    return button;
+}
+
+/* Down, and no button event is waiting since the mouseDown just handled. */
+bool StillDown(void)
+{
+    EventRecord e;
+    pump();
+    return button && !from_queue(mDownMask | mUpMask, &e, false);
+}
+
+bool WaitMouseUp(void)
+{
+    EventRecord e;
+    pump();
+    if (from_queue(mUpMask, &e, false)) {
+        from_queue(mUpMask, &e, true);
+        return false;
+    }
+    return button && !from_queue(mDownMask, &e, false);
+}
+
+void GetKeys(KeyMap k) { pump(); memcpy(k, keys, sizeof keys); }
+
+/* ---- cursor ---- */
+void SetCursor(const Cursor *c)
+{
+    uint32_t px[256];
+    for (int y = 0; y < 16; y++)
+        for (int x = 0; x < 16; x++) {
+            bool d = c->data[y] & (0x8000 >> x), m = c->mask[y] & (0x8000 >> x);
+            px[y * 16 + x] = d ? 0xff000000u : m ? 0xffffffffu : 0;
+        }
+    if (em_hooks.cursor_image)
+        em_hooks.cursor_image(px, 16, 16, c->hotSpot.h, c->hotSpot.v);
+}
+
+void InitCursor(void)
+{
+    Cursor a;
+    qd_arrow(&a);
+    SetCursor(&a);
+    cursor_level = 0;
+    obscured = false;
+    show_cursor_state();
+}
+
+void HideCursor(void) { cursor_level--; show_cursor_state(); }
+void ShowCursor(void) { if (cursor_level < 0) cursor_level++; show_cursor_state(); }
+void ObscureCursor(void) { obscured = true; show_cursor_state(); }

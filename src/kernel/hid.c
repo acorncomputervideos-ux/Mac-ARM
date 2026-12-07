@@ -111,6 +111,16 @@ static void keyboard_report(struct hid *h, const uint8_t *r, int n)
         h->repeat_msg = msg;
         h->repeat_at = timer_us() + REPEAT_DELAY_US;
     }
+    for (int i = 2; i < 8; i++) {               /* releases */
+        uint8_t u = h->prev[i];
+        if (u >= 4 && u != 0x39 && !in_report(rep, u)) {
+            int c = usage_char(u, mods, h->caps);
+            if (c >= 0)
+                event_post(EV_KEY_UP, (uint32_t)c | (uint32_t)u << 8 | (uint32_t)mods << 16);
+        }
+    }
+    if (mods != h->prev[0])
+        event_post(EV_MODIFIERS, mods);
     if (h->repeat_key && !in_report(rep, h->repeat_key))
         h->repeat_key = 0;
     for (int i = 0; i < 8; i++)
@@ -232,7 +242,7 @@ void hid_poll(void)
                         (uint16_t)h->iface, &led, 1);
         }
         if (h->repeat_key && now >= h->repeat_at) {
-            event_post(EV_KEY_DOWN, h->repeat_msg);
+            event_post(EV_KEY_DOWN, h->repeat_msg | KEY_REPEAT);
             h->repeat_at = now + REPEAT_RATE_US;
         }
     }

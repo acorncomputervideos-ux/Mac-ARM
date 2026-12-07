@@ -1,0 +1,77 @@
+#pragma once
+/*
+ * Menu Manager - clean-room, after Inside Macintosh: Macintosh Toolbox
+ * Essentials, chapter 3.
+ *
+ * Menus are MenuInfo records in guest memory in the documented layout:
+ *   menuID (2), menuWidth (2), menuHeight (2), menuProc (Handle, 4),
+ *   enableFlags (4), menuData: title (Str255), then for each item its
+ *   text (Str255) and icon, cmdKey, markChar, style (1 byte each),
+ *   ending with a zero byte.
+ * A 'MENU' resource has the same layout, so GetMenu uses it directly.
+ * Menus are drawn by Ninefold's own Platinum-style menu definition, with
+ * QuickDraw; menuProc is not called. Pull-down menus only, for now:
+ * hierarchical and pop-up menus come later.
+ *
+ * Like Mac OS 8, menus are "sticky": a click on a title (press and
+ * release) leaves the menu open, and the next click chooses.
+ */
+#include "toolbox/quickdraw.h"
+
+typedef Handle MenuHandle;
+
+#define checkMark   0x12            /* markChar for a check mark */
+#define noMark      0
+#define kAppleMenuTitle 0x14        /* a title of this one character shows the system logo */
+
+enum {
+    kMenuID = 0, kMenuWidth = 2, kMenuHeight = 4, kMenuProc = 6,
+    kMenuEnableFlags = 10, kMenuData = 14,
+};
+
+void InitMenus(void);
+MenuHandle NewMenu(int16_t menuID, const uint8_t *title);
+MenuHandle GetMenu(int16_t resID);                 /* from a 'MENU' resource */
+void DisposeMenu(MenuHandle m);
+void AppendMenu(MenuHandle m, const uint8_t *data);     /* with metacharacters ; ^ ! < / ( */
+void InsertMenuItem(MenuHandle m, const uint8_t *data, int16_t afterItem);
+void DeleteMenuItem(MenuHandle m, int16_t item);
+void AppendResMenu(MenuHandle m, ResType type);    /* names of all resources of a type, sorted */
+void InsertMenu(MenuHandle m, int16_t beforeID);   /* 0: at the end */
+void DeleteMenu(int16_t menuID);
+void ClearMenuBar(void);
+void DrawMenuBar(void);
+void InvalMenuBar(void);
+Handle GetMenuBar(void);
+void SetMenuBar(Handle list);
+Handle GetNewMBar(int16_t mbarID);                 /* from an 'MBAR' resource */
+MenuHandle GetMenuHandle(int16_t menuID);
+int16_t GetMBarHeight(void);
+
+int32_t MenuSelect(Point start);                   /* menuID << 16 | item, or 0 */
+int32_t MenuKey(int16_t ch);                       /* command-key equivalent */
+void HiliteMenu(int16_t menuID);                   /* 0: none */
+void FlashMenuBar(int16_t menuID);
+
+int16_t CountMenuItems(MenuHandle m);
+void GetMenuItemText(MenuHandle m, int16_t item, uint8_t *text);
+void SetMenuItemText(MenuHandle m, int16_t item, const uint8_t *text);
+void EnableItem(MenuHandle m, int16_t item);       /* item 0: the whole menu */
+void DisableItem(MenuHandle m, int16_t item);
+bool mm_item_enabled(MenuHandle m, int16_t item);
+void CheckItem(MenuHandle m, int16_t item, bool checked);
+void SetItemMark(MenuHandle m, int16_t item, int16_t mark);
+void GetItemMark(MenuHandle m, int16_t item, int16_t *mark);
+void SetItemCmd(MenuHandle m, int16_t item, int16_t cmd);
+void GetItemCmd(MenuHandle m, int16_t item, int16_t *cmd);
+void SetItemStyle(MenuHandle m, int16_t item, int16_t style);
+void GetItemStyle(MenuHandle m, int16_t item, int16_t *style);
+void CalcMenuSize(MenuHandle m);
+
+/* ---- native ---- */
+struct mm_hooks {
+    void (*draw_logo)(int x, int y, bool hilited);  /* the Apple-menu position */
+    void (*draw_extras)(void);                       /* after DrawMenuBar: clock etc. */
+};
+extern struct mm_hooks mm_hooks;
+#define kMenuBarHeight 20

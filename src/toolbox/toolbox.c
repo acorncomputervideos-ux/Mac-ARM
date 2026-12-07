@@ -13,6 +13,26 @@
 
 static int16_t sys_file = -1;
 
+/* ---- built-in resources (romrsrc.S) ---- */
+extern const uint8_t rom_rsrc_start[], rom_rsrc_end[];
+
+static int rom_read(void *ctx, uint32_t off, void *buf, uint32_t n)
+{
+    (void)ctx;
+    if (off + n > (uint32_t)(rom_rsrc_end - rom_rsrc_start))
+        return -1;
+    memcpy(buf, rom_rsrc_start + off, n);
+    return 0;
+}
+
+bool toolbox_open_rom(void)
+{
+    struct res_io r = { rom_read, NULL, NULL, (uint32_t)(rom_rsrc_end - rom_rsrc_start) };
+    int16_t ref = OpenResFileWith(&r, "ROM");
+    kprintf("toolbox: built-in resources: %u bytes, %s\n", r.size, ref > 0 ? "open" : "FAILED");
+    return ref > 0;
+}
+
 void toolbox_init(void)
 {
     uint32_t size = GUEST_MEMORY_MB << 20;

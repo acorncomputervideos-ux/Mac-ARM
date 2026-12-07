@@ -58,6 +58,17 @@ enum gfx_face gfx_select_face(enum gfx_face face);                         /* re
 uint32_t gfx_native_color(color_t c);
 void gfx_mark_dirty(rect_t r);
 
+/* Every primitive draws only inside the clip rectangle. */
+void gfx_set_clip(rect_t r);
+void gfx_clip_reset(void);
+rect_t gfx_get_clip(void);             /* the clip rectangle, within the screen */
+
+/* The pointer is an overlay composited by gfx_present(); it is never in
+ * the back buffer. px: w*h pixels 0xffRRGGBB (opaque) or 0 (transparent). */
+void gfx_cursor_set(const uint32_t *px, int w, int h, int hotx, int hoty);
+void gfx_cursor_move(int x, int y);
+void gfx_cursor_show(bool on);
+
 /* Character-art bitmaps: each char picks a colour from a palette string
  * "<ch>RRGGBB" list; '.' (or ' ') is transparent. */
 struct pixmap {

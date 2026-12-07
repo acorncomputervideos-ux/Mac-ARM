@@ -1,0 +1,237 @@
+/* Host unit test for src/toolbox/menus.c:
+ *
+ *   test_menus ROM.rsrc System.rsrc
+ *
+ * Menus from the shell's 'MENU'/'MBAR' resources and from AppendMenu,
+ * item attributes, MenuKey, and MenuSelect driven by scripted mouse and
+ * keyboard input (press-drag-release, sticky clicks, cancel, keys). */
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include "toolbox/menus.h"
+#include "toolbox/eventmgr.h"
+#include "toolbox/qdint.h"
+#include "toolbox/fonts.h"
+
+void *kmalloc(size_t n) { return malloc(n); }
+void kfree(void *p) { free(p); }
+
+static int fails;
+#define CHECK(c, ...) do { if (!(c)) { printf("FAIL %s:%d: ", __FILE__, __LINE__); printf(__VA_ARGS__); printf("\n"); fails++; } } while (0)
+
+static uint64_t clock_us;
+static uint64_t fake_now(void) { return clock_us; }
+
+/* scripted input */
+enum { MOVE, DOWN, UP, KEY };
+struct step { int what, a, b; };
+static struct step script[32];
+static int nscript, pos;
+static void run(const struct step *s, int n) { memcpy(script, s, sizeof *s * (size_t)n); nscript = n; pos = 0; }
+static void fake_wait(uint64_t timeout)
+{
+    /* one scripted input per wait that sleeps; time passes as asked */
+    clock_us += timeout ? timeout : 0;
+    if (!timeout || pos >= nscript)
+        return;
+    struct step *s = &script[pos++];
+    switch (s->what) {
+    case MOVE: em_input_mouse_to(s->a, s->b); break;
+    case DOWN: em_input_mouse_to(s->a, s->b); em_input_button(true, 0); break;
+    case UP:   em_input_mouse_to(s->a, s->b); em_input_button(false, 0); break;
+    case KEY:  em_input_key((uint8_t)s->a, 0, true, false); break;
+    }
+}
+
+static int fread_at(void *ctx, uint32_t off, void *buf, uint32_t n)
+{
+    FILE *f = ctx;
+    return fseek(f, off, SEEK_SET) || fread(buf, 1, n, f) != n ? -1 : 0;
+}
+static void open_file(const char *path)
+{
+    FILE *fp = fopen(path, "rb");
+    if (!fp) { perror(path); exit(1); }
+    fseek(fp, 0, SEEK_END);
+    static struct res_io io[2];
+    static int n;
+    io[n] = (struct res_io){ fread_at, NULL, fp, (uint32_t)ftell(fp) };
+    CHECK(OpenResFileWith(&io[n++], path) > 0, "open %s", path);
+}
+
+#define SW 640
+#define SH 480
+static Ptr screen;
+static uint32_t snap[SW * SH];
+static void take(uint32_t *buf) { memcpy(buf, G(screen), sizeof snap); }
+static bool same_as(const uint32_t *buf) { return !memcmp(buf, G(screen), sizeof snap); }
+static uint32_t px(int x, int y)
+{
+    uint32_t a = screen + (uint32_t)(y * SW + x) * 4;
+    return (uint32_t)rd8(a + 1) << 16 | (uint32_t)rd8(a + 2) << 8 | rd8(a + 3);
+}
+
+static int title_x(Handle list, int16_t id)
+{
+    int n = rd16(deref(list));
+    for (int i = 0; i < n; i++)
+        if ((int16_t)rd16(deref(rd32(deref(list) + 2 + 6 * (uint32_t)i))) == id)
+            return (int16_t)rd16(deref(list) + 6 + 6 * (uint32_t)i) + 12;
+    return -1;
+}
+
+static int16_t ival(MenuHandle m, int item, void (*get)(MenuHandle, int16_t, int16_t *))
+{
+    int16_t v;
+    get(m, (int16_t)item, &v);
+    return v;
+}
+
+static void pstr(uint8_t *d, const char *s) { c2pstr_copy(d, s); }
+
+int main(int argc, char **argv)
+{
+    if (argc < 3) { printf("usage: test_menus ROM.rsrc System.rsrc\n"); return 2; }
+    uint32_t size = 16u << 20;
+    guest_init(calloc(1, size), size);
+    InitZone(0x1000, size, 128);
+    open_file(argv[1]);
+    open_file(argv[2]);
+    screen = NewPtrClear(SW * SH * 4);
+    qd_init_screen(screen, SW, SH, SW * 4);
+    InitGraf(NewPtrClear(256) + 200);
+    em_hooks = (struct em_hooks){ .wait = fake_wait, .now_us = fake_now };
+    Rect b = { 0, 0, SH, SW };
+    em_init(&b, (Point){ 200, 300 });
+    GrafPtr app = NewPortNative(true);
+    Rect pr;
+    GetPortRect(&pr);
+    EraseRect(&pr);
+
+    InitMenus();
+    Handle mb = GetNewMBar(128);
+    CHECK(mb && rd16(deref(mb)) == 6, "MBAR 128 has 6 menus");
+    SetMenuBar(mb);
+    DrawMenuBar();
+    CHECK(px(5, 5) == 0xdddddd && px(5, 19) == 0 && px(5, 25) == 0xffffff, "menu bar drawn");
+    Handle list = GetMenuBar();
+
+    MenuHandle file = GetMenuHandle(129), edit = GetMenuHandle(130), special = GetMenuHandle(132);
+    uint8_t t[256];
+    CHECK(file && CountMenuItems(file) == 6, "File has 6 items");
+    GetMenuItemText(file, 1, t);
+    CHECK(t[0] == 10 && !memcmp(t + 1, "New Folder", 10) && ival(file, 1, GetItemCmd) == 'N', "New Folder /N");
+    CHECK(!mm_item_enabled(file, 3) && mm_item_enabled(file, 2), "dividers are disabled");
+    CHECK(!mm_item_enabled(edit, 1) && mm_item_enabled(edit, 0), "Undo disabled, Edit enabled");
+    GetMenuItemText(GetMenuHandle(128), 1, t);
+    CHECK(t[0] == 15 && t[15] == 0xc9, "About Ninefold\xc9 in Mac Roman");
+    int w = (int16_t)rd16(deref(special) + kMenuWidth), h = (int16_t)rd16(deref(special) + kMenuHeight);
+    CHECK(w > 100 && h == 4 + 7 * 18 + 8, "CalcMenuSize %dx%d", w, h);
+
+    /* AppendMenu metacharacters, insert and delete */
+    uint8_t d[256];
+    MenuHandle m = NewMenu(200, (pstr(d, "Test"), d));
+    pstr(d, "Alpha/A;(Beta;Gamma!\x12<B;-;Delta^1");
+    AppendMenu(m, d);
+    CHECK(CountMenuItems(m) == 5, "5 items: %d", CountMenuItems(m));
+    GetMenuItemText(m, 3, t);
+    CHECK(t[0] == 5 && !memcmp(t + 1, "Gamma", 5) && ival(m, 3, GetItemMark) == checkMark &&
+          ival(m, 3, GetItemStyle) == bold, "Gamma: checked, bold");
+    CHECK(ival(m, 1, GetItemCmd) == 'A' && !mm_item_enabled(m, 2) && mm_item_enabled(m, 3), "Alpha /A, Beta disabled");
+    pstr(d, "Inserted");
+    InsertMenuItem(m, d, 1);
+    GetMenuItemText(m, 2, t);
+    CHECK(t[0] == 8 && !mm_item_enabled(m, 3) && mm_item_enabled(m, 2) && ival(m, 4, GetItemMark) == checkMark,
+          "insert after 1 shifts text, flags and attributes");
+    DeleteMenuItem(m, 1);
+    GetMenuItemText(m, 1, t);
+    CHECK(t[0] == 8 && !mm_item_enabled(m, 2) && CountMenuItems(m) == 5, "delete shifts back");
+    pstr(d, "Omega, much longer");
+    SetMenuItemText(m, 2, d);
+    GetMenuItemText(m, 2, t);
+    CHECK(t[0] == 18 && ival(m, 3, GetItemMark) == checkMark, "SetMenuItemText");
+    CheckItem(m, 3, false);
+    CHECK(ival(m, 3, GetItemMark) == 0, "CheckItem off");
+    DisableItem(m, 0);
+    CHECK(!mm_item_enabled(m, 1), "whole menu disabled");
+    EnableItem(m, 0);
+
+    /* AppendResMenu: names of 'WIND' resources, sorted */
+    MenuHandle wm = NewMenu(201, (pstr(d, "Windows"), d));
+    AppendResMenu(wm, FOUR_CC('W', 'I', 'N', 'D'));
+    CHECK(CountMenuItems(wm) == 10, "10 WIND names: %d", CountMenuItems(wm));
+    GetMenuItemText(wm, 1, t);
+    uint8_t t2[256];
+    GetMenuItemText(wm, 10, t2);
+    CHECK(t[0] == 14 && !memcmp(t + 1, "About Ninefold", 14) && t2[0] == 6 && !memcmp(t2 + 1, "Volume", 6), "sorted");
+    DisposeMenu(wm);
+
+    /* MenuKey */
+    CHECK(MenuKey('w') == (129 << 16 | 6), "Cmd-W is Close Window");
+    CHECK(px(title_x(list, 129), 5) == 0x3355cc, "MenuKey highlights the title");
+    HiliteMenu(0);
+    CHECK(px(title_x(list, 129), 5) == 0xdddddd, "HiliteMenu(0)");
+    CHECK(MenuKey('z') == 0, "disabled Undo has no key");
+
+    /* MenuSelect: press, drag, release */
+    take(snap);
+    int fx = title_x(list, 129);
+    clock_us = 1000000;
+    em_input_mouse_to(fx, 8);
+    em_input_button(true, 0);
+    EventRecord e;
+    GetNextEvent(everyEvent, &e);
+    run((struct step[]){ { MOVE, fx + 20, 30 }, { MOVE, fx + 20, 45 }, { UP, fx + 20, 48 } }, 3);
+    CHECK(MenuSelect(e.where) == (129 << 16 | 2), "press-drag-release chooses Open Volume");
+    CHECK(px(fx, 5) == 0x3355cc, "title stays highlighted after a choice");
+    HiliteMenu(0);
+    CHECK(same_as(snap), "screen restored after the menu closes");
+
+    /* sticky: click the title, then click an item */
+    em_input_mouse_to(fx, 8);
+    em_input_button(true, 0);
+    em_input_button(false, 0);
+    GetNextEvent(everyEvent, &e);
+    run((struct step[]){ { MOVE, fx + 30, 25 }, { DOWN, fx + 30, 25 }, { UP, fx + 30, 26 } }, 3);
+    CHECK(MenuSelect(e.where) == (129 << 16 | 1), "sticky click chooses New Folder");
+    HiliteMenu(0);
+
+    /* slide to another title while sticky, then cancel by clicking outside */
+    int sx = title_x(list, 132);
+    em_input_mouse_to(fx, 8);
+    em_input_button(true, 0);
+    em_input_button(false, 0);
+    GetNextEvent(everyEvent, &e);
+    run((struct step[]){ { MOVE, sx, 8 }, { MOVE, 600, 400 }, { DOWN, 600, 400 }, { UP, 600, 400 } }, 4);
+    CHECK(MenuSelect(e.where) == 0, "click outside cancels");
+    CHECK(same_as(snap), "nothing left on the screen after cancel");
+    FlushEvents(everyEvent, 0);
+
+    /* releasing over a disabled item chooses nothing */
+    int ex = title_x(list, 130);
+    em_input_mouse_to(ex, 8);
+    em_input_button(true, 0);
+    GetNextEvent(everyEvent, &e);
+    run((struct step[]){ { UP, ex + 20, 28 } }, 1);
+    CHECK(MenuSelect(e.where) == 0 && same_as(snap), "disabled Undo is not chosen");
+
+    /* keyboard: down twice skips the divider, Return chooses */
+    em_input_mouse_to(sx, 8);
+    em_input_button(true, 0);
+    em_input_button(false, 0);
+    GetNextEvent(everyEvent, &e);
+    run((struct step[]){ { KEY, 0x1f, 0 }, { KEY, 0x1f, 0 }, { KEY, 0x1f, 0 }, { KEY, 0x0d, 0 } }, 4);
+    CHECK(MenuSelect(e.where) == (132 << 16 | 4), "keyboard: Empty Bin is disabled, third enabled is Parallel Demo");
+    HiliteMenu(0);
+    em_input_mouse_to(sx, 8);
+    em_input_button(true, 0);
+    em_input_button(false, 0);
+    GetNextEvent(everyEvent, &e);
+    run((struct step[]){ { KEY, 0x1b, 0 } }, 1);
+    CHECK(MenuSelect(e.where) == 0 && same_as(snap), "Escape cancels");
+
+    CHECK(qd_port() == app, "the current port is kept");
+    if (fails) { printf("menus: %d check(s) FAILED\n", fails); return 1; }
+    printf("menus: all checks passed\n");
+    return 0;
+}

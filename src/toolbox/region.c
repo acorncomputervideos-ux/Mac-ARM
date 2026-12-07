@@ -505,3 +505,18 @@ void GetRegionBounds(RgnHandle h, Rect *bounds)
     else
         *bounds = (Rect){ 0, 0, 0, 0 };
 }
+
+/* Call fn for each rectangle of the region (bands x spans, top to bottom). */
+void qd_rgn_rects(RgnHandle h, void (*fn)(const Rect *r, void *ctx), void *ctx)
+{
+    struct nrgn r;
+    nr_init(&r);
+    nr_from_handle(&r, h);
+    for (int i = 0; i < r.nb; i++)
+        for (int k = 0; k < r.b[i].n; k++) {
+            const struct nspan *s = &r.s[r.b[i].first + k];
+            Rect x = { r.b[i].top, s->l, r.b[i].bot, s->r };
+            fn(&x, ctx);
+        }
+    nr_free(&r);
+}

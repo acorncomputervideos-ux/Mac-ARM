@@ -5,7 +5,7 @@ Mac OS 9: Platinum desktop, Toolbox-compatible APIs and, eventually, classic
 PowerPC and 68k applications through CPU translation. It boots straight from
 the SD card. There is no Linux underneath, and it is not SheepShaver.
 
-> **Status: milestone 6b.** It boots on the Pi 400's Cortex-A72, turns on the
+> **Status: milestone 6c.** It boots on the Pi 400's Cortex-A72, turns on the
 > MMU and caches, manages all RAM, takes interrupts (GIC-400), runs kernel
 > threads on all four cores with preemptive scheduling, reads the SD card
 > (including Apple Partition Map disks), and reads and writes FAT32 with
@@ -21,8 +21,11 @@ the SD card. There is no Linux underneath, and it is not SheepShaver.
 > address space), a Resource Manager, and a Font Manager drawing the
 > desktop with bitmap fonts loaded from the SD card. Milestone 6b adds
 > QuickDraw: ports, regions, clipping, patterns, shapes, text and
-> `CopyBits`, drawing into the screen ([docs/TOOLBOX.md](docs/TOOLBOX.md)).
-> It cannot run Mac applications yet.
+> `CopyBits`, drawing into the screen. Milestone 6c adds the Event,
+> Window and Menu Managers, and the desktop is now a Toolbox application:
+> its menus and windows come from resources, several windows can be open,
+> dragged, zoomed and collapsed, and menus are sticky as in Mac OS 8
+> ([docs/TOOLBOX.md](docs/TOOLBOX.md)). It cannot run Mac applications yet.
 > See [docs/ROADMAP.md](docs/ROADMAP.md).
 
 **This is not Apple's Mac OS 9.** Apple has not released classic Mac OS
@@ -43,7 +46,7 @@ make send PORT=/dev/cu.usbserial-XXXX   # load a build onto a real Pi over seria
 
 Real hardware: [docs/HARDWARE-SETUP.md](docs/HARDWARE-SETUP.md).
 
-![Milestone 6b in QEMU: a window drawn entirely through QuickDraw](docs/media/ninefold-m6b-quickdraw.png)
+![Milestone 6c in QEMU: Window Manager windows, one dragged over another](docs/media/ninefold-m6c-windows.png)
 
 ## Layout
 
@@ -62,11 +65,13 @@ src/kernel/                kernel_main, MMU, memory map/DTB, page allocator, hea
                            self-tests, kprintf, exception/panic reporting
 src/gfx/                   2D renderer (seed of QuickDraw), 7x13 bitmap font, BMP decoder
 src/toolbox/               Toolbox (clean-room Mac APIs): guest memory, Memory Manager,
-                           Resource Manager, Font Manager, QuickDraw
+                           Resource Manager, Font Manager, QuickDraw, Event Manager,
+                           Window Manager, Menu Manager, built-in ROM resources
 src/ui/                    desktop shell, file browser + viewers, Desktop Settings,
                            CPU Monitor, parallel demo, QuickDraw demo, original artwork
 tools/mkfont.py            PCF/BDF -> C font converter (built-in fallback font)
 tools/makebdf.py           outline/PCF fonts -> BDF bitmaps (run once, needs Pillow)
+tools/mkrom.py             builds the built-in resources ('MENU', 'MBAR', 'WIND') linked into the kernel
 tools/mksystem.py          builds System.rsrc ('FOND'/'NFNT' fonts) for the SD card
 tools/rsrc.py              resource fork reader/writer
 tools/mksdimg.py           test SD images (MBR/GPT/Apple Partition Map, FAT32 with files)

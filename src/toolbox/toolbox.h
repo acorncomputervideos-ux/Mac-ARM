@@ -14,6 +14,9 @@ void *toolbox_screen_buffer(uint32_t bytes);
 /* Open the system resource file (fonts...) once a volume is mounted. Call
  * from the Toolbox thread (the desktop). Returns true when it is open. */
 bool toolbox_open_system(void);
+/* The built-in resources in the kernel image (menus, window templates):
+ * the bottom of the resource chain, like a Mac's ROM resources. */
+bool toolbox_open_rom(void);
 /* QuickDraw on the screen back buffer: the screen PixMap and the QDGlobals
  * (InitGraf). Returns false if the screen is not in guest memory. */
 bool toolbox_init_quickdraw(int w, int h, int rowbytes);

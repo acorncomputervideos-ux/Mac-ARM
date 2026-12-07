@@ -45,10 +45,10 @@ CFLAGS  := $(TARGET) -mcpu=cortex-a72 -std=c11 -O2 -g \
            -Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers \
            -Isrc/include -Isrc \
            -DFB_WIDTH=$(FB_WIDTH) -DFB_HEIGHT=$(FB_HEIGHT) -DLOADER_WAIT_MS=$(LOADER_WAIT_MS)
-ASFLAGS := $(TARGET) -mcpu=cortex-a72 -Isrc/include
+ASFLAGS := $(TARGET) -mcpu=cortex-a72 -Isrc/include -DROM_RSRC='"$(BUILD)/ROM.rsrc"'
 LDFLAGS := -nostdlib -T src/arch/aarch64/link.ld --gc-sections
 
-SRCS_S := $(wildcard src/arch/aarch64/*.S)
+SRCS_S := $(wildcard src/arch/aarch64/*.S src/toolbox/*.S)
 SRCS_C := $(wildcard src/kernel/*.c src/drivers/*.c src/gfx/*.c src/ui/*.c src/toolbox/*.c)
 OBJS   := $(SRCS_S:%.S=$(BUILD)/%.o) $(SRCS_C:%.c=$(BUILD)/%.o)
 DEPS   := $(OBJS:.o=.d)
@@ -94,6 +94,12 @@ disasm: $(BUILD)/kernel8.elf
 
 # Test SD card image for QEMU (SCHEME=mbr|gpt|apm). Never touches real cards.
 SCHEME ?= mbr
+# Built-in resources (the shell's menus and windows), linked into the kernel
+$(BUILD)/ROM.rsrc: tools/mkrom.py tools/rsrc.py
+	@mkdir -p $(@D)
+	python3 tools/mkrom.py $@
+$(BUILD)/src/toolbox/romrsrc.o: $(BUILD)/ROM.rsrc
+
 # System resources (fonts) for the SD card: /ninefold/System.rsrc
 $(BUILD)/System.rsrc: tools/mksystem.py tools/rsrc.py $(wildcard third_party/fonts/*.bdf)
 	@mkdir -p $(@D)
@@ -126,7 +132,8 @@ install: $(BUILD)/kernel8.img $(BUILD)/System.rsrc
 
 # Host-side unit tests for portable kernel code (needs dtc).
 HOSTCC ?= cc
-test: $(BUILD)/System.rsrc
+TB_QD := src/toolbox/quickdraw.c src/toolbox/qdshapes.c src/toolbox/region.c src/toolbox/fonts.c src/toolbox/resource.c src/toolbox/memory.c
+test: $(BUILD)/System.rsrc $(BUILD)/ROM.rsrc
 	@mkdir -p $(BUILD)/tests
 	dtc -q -I dts -O dtb -o $(BUILD)/tests/pi400-memory.dtb tests/data/pi400-memory.dts
 	$(HOSTCC) -std=c11 -Wall -Isrc/include tests/host/test_fdt.c src/kernel/fdt.c -o $(BUILD)/tests/test_fdt
@@ -162,6 +169,15 @@ test: $(BUILD)/System.rsrc
 	@# Toolbox: QuickDraw, drawing through ports into a 32-bit pixmap
 	$(HOSTCC) -std=c11 -O1 -Wall -Wextra -Isrc/include -Isrc tests/host/test_quickdraw.c src/toolbox/quickdraw.c src/toolbox/qdshapes.c src/toolbox/region.c src/toolbox/fonts.c src/toolbox/resource.c src/toolbox/memory.c -o $(BUILD)/tests/test_quickdraw
 	$(BUILD)/tests/test_quickdraw $(BUILD)/System.rsrc
+	@# Toolbox: Event Manager (scripted input, fake clock)
+	$(HOSTCC) -std=c11 -O1 -Wall -Wextra -Isrc/include -Isrc tests/host/test_events.c src/toolbox/eventmgr.c $(TB_QD) -o $(BUILD)/tests/test_events
+	$(BUILD)/tests/test_events
+	@# Toolbox: Menu Manager (the shell's MENU/MBAR resources, MenuSelect tracking)
+	$(HOSTCC) -std=c11 -O1 -Wall -Wextra -Isrc/include -Isrc tests/host/test_menus.c src/toolbox/menus.c src/toolbox/eventmgr.c $(TB_QD) -o $(BUILD)/tests/test_menus
+	$(BUILD)/tests/test_menus $(BUILD)/ROM.rsrc $(BUILD)/System.rsrc
+	@# Toolbox: Window Manager, against a model of the screen
+	$(HOSTCC) -std=c11 -O1 -Wall -Wextra -Isrc/include -Isrc tests/host/test_windows.c src/toolbox/windows.c src/toolbox/menus.c src/toolbox/eventmgr.c $(TB_QD) -o $(BUILD)/tests/test_windows
+	$(BUILD)/tests/test_windows $(BUILD)/ROM.rsrc $(BUILD)/System.rsrc
 
 clean:
 	rm -rf $(BUILD)

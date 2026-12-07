@@ -23,6 +23,13 @@ static inline void dirty(int x0, int y0, int x1, int y1)
     if (y1 > dy1) dy1 = y1;
 }
 
+static bool clip_to(rect_t *r, int x0, int y0, int x1, int y1)
+{
+    int l = MAX(r->x, x0), t = MAX(r->y, y0), rr = MIN(r->x + r->w, x1), b = MIN(r->y + r->h, y1);
+    *r = R(l, t, rr - l, b - t);
+    return r->w > 0 && r->h > 0;
+}
+
 static void dirty_reset(void)
 {
     dx0 = screen.w; dy0 = screen.h; dx1 = 0; dy1 = 0;
@@ -47,17 +54,14 @@ bool gfx_init_screen(void *buf)
     return true;
 }
 
-void gfx_present(void)
+/* Convert part of the back buffer into the framebuffer. */
+static void convert(int x0, int y0, int x1, int y1)
 {
-    if (!screen.mac_order || dx0 >= dx1 || dy0 >= dy1) {
-        dirty_reset();
-        return;
-    }
     int fstride = (int)(fb.pitch / 4);
-    int n = dx1 - dx0;
-    for (int y = dy0; y < dy1; y++) {
-        const uint32_t *s = &screen.px[y * screen.stride + dx0];
-        volatile uint32_t *d = &fb.pixels[y * fstride + dx0];
+    int n = x1 - x0;
+    for (int y = y0; y < y1; y++) {
+        const uint32_t *s = &screen.px[y * screen.stride + x0];
+        volatile uint32_t *d = &fb.pixels[y * fstride + x0];
         if (screen.swap_rb)
             for (int i = 0; i < n; i++)
                 d[i] = swap_rb(__builtin_bswap32(s[i]) & 0xffffff);
@@ -65,6 +69,88 @@ void gfx_present(void)
             for (int i = 0; i < n; i++)
                 d[i] = __builtin_bswap32(s[i]) & 0xffffff;  /* bytes x R G B -> 0x00RRGGBB */
     }
+}
+
+/* The pointer is an overlay: it is drawn into the framebuffer when the
+ * frame is presented and never into the back buffer, so everything that
+ * draws (QuickDraw included) can ignore it. */
+#define CUR_MAX 32
+static uint32_t cur_px[CUR_MAX * CUR_MAX];     /* 0xffRRGGBB opaque, 0 transparent */
+static int cur_w, cur_h, cur_hx, cur_hy, cur_x, cur_y;
+static bool cur_on, cur_changed;
+static rect_t cur_drawn;                        /* where it is on the display */
+
+void gfx_cursor_set(const uint32_t *px, int w, int h, int hotx, int hoty)
+{
+    cur_w = MIN(w, CUR_MAX);
+    cur_h = MIN(h, CUR_MAX);
+    for (int y = 0; y < cur_h; y++)
+        for (int x = 0; x < cur_w; x++)
+            cur_px[y * CUR_MAX + x] = px[y * w + x];
+    cur_hx = hotx;
+    cur_hy = hoty;
+    cur_changed = true;
+}
+
+void gfx_cursor_move(int x, int y)
+{
+    if (x != cur_x || y != cur_y) {
+        cur_x = x;
+        cur_y = y;
+        cur_changed = true;
+    }
+}
+
+void gfx_cursor_show(bool on)
+{
+    if (on != cur_on) {
+        cur_on = on;
+        cur_changed = true;
+    }
+}
+
+static rect_t cursor_rect(void) { return R(cur_x - cur_hx, cur_y - cur_hy, cur_w, cur_h); }
+
+static void draw_cursor(rect_t r)
+{
+    int fstride = (int)(fb.pitch / 4);
+    rect_t c = r;
+    if (!clip_to(&c, 0, 0, screen.w, screen.h))
+        return;
+    for (int y = c.y; y < c.y + c.h; y++)
+        for (int x = c.x; x < c.x + c.w; x++) {
+            uint32_t v = cur_px[(y - r.y) * CUR_MAX + (x - r.x)];
+            if (v >> 24)
+                fb.pixels[y * fstride + x] = screen.swap_rb ? swap_rb(v & 0xffffff) : (v & 0xffffff);
+        }
+}
+
+static bool overlaps(rect_t a, int x0, int y0, int x1, int y1)
+{
+    return a.w > 0 && a.x < x1 && x0 < a.x + a.w && a.y < y1 && y0 < a.y + a.h;
+}
+
+void gfx_present(void)
+{
+    if (!screen.mac_order) {
+        dirty_reset();
+        return;
+    }
+    bool any = dx0 < dx1 && dy0 < dy1;
+    if (cur_changed && cur_drawn.w) {           /* take the old pointer away */
+        rect_t o = cur_drawn;
+        if (clip_to(&o, 0, 0, screen.w, screen.h))
+            convert(o.x, o.y, o.x + o.w, o.y + o.h);
+        cur_drawn = R(0, 0, 0, 0);
+    }
+    if (any)
+        convert(dx0, dy0, dx1, dy1);
+    rect_t cr = cursor_rect();
+    if (cur_on && cur_w && (cur_changed || !cur_drawn.w || (any && overlaps(cr, dx0, dy0, dx1, dy1)))) {
+        draw_cursor(cr);
+        cur_drawn = cr;
+    }
+    cur_changed = false;
     __asm__ volatile("dsb sy" ::: "memory");
     dirty_reset();
 }
@@ -84,18 +170,29 @@ static inline color_t from_native(uint32_t v)
     return screen.swap_rb ? swap_rb(v) : (v & 0xffffff);
 }
 
+/* Drawing is limited to the clip rectangle (the whole screen by default). */
+static int cx0, cy0, cx1 = 1 << 30, cy1 = 1 << 30;
+
+void gfx_set_clip(rect_t r) { cx0 = r.x; cy0 = r.y; cx1 = r.x + r.w; cy1 = r.y + r.h; }
+void gfx_clip_reset(void) { cx0 = cy0 = 0; cx1 = cy1 = 1 << 30; }
+
+rect_t gfx_get_clip(void)
+{
+    int x0 = MAX(cx0, 0), y0 = MAX(cy0, 0), x1 = MIN(cx1, screen.w), y1 = MIN(cy1, screen.h);
+    return R(x0, y0, MAX(0, x1 - x0), MAX(0, y1 - y0));
+}
+
+
 static bool clip(rect_t *r)
 {
-    if (r->x < 0) { r->w += r->x; r->x = 0; }
-    if (r->y < 0) { r->h += r->y; r->y = 0; }
-    if (r->x + r->w > screen.w) r->w = screen.w - r->x;
-    if (r->y + r->h > screen.h) r->h = screen.h - r->y;
-    return r->w > 0 && r->h > 0;
+    rect_t c = gfx_get_clip();
+    return clip_to(r, c.x, c.y, c.x + c.w, c.y + c.h);
 }
 
 void gfx_pixel(int x, int y, color_t c)
 {
-    if ((unsigned)x < (unsigned)screen.w && (unsigned)y < (unsigned)screen.h) {
+    if ((unsigned)x < (unsigned)screen.w && (unsigned)y < (unsigned)screen.h &&
+        x >= cx0 && x < cx1 && y >= cy0 && y < cy1) {
         screen.px[y * screen.stride + x] = native(c);
         dirty(x, y, x + 1, y + 1);
     }
@@ -170,7 +267,7 @@ uint32_t gfx_native_color(color_t c) { return native(c); }
 
 void gfx_mark_dirty(rect_t r)
 {
-    if (clip(&r))
+    if (clip_to(&r, 0, 0, screen.w, screen.h))
         dirty(r.x, r.y, r.x + r.w, r.y + r.h);
 }
 

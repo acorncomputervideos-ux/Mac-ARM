@@ -1,5 +1,9 @@
-/* Shared pieces of the (precursor) Window Manager used by desktop.c,
- * files.c and panel.c. One document window is open at a time. */
+/* Shared drawing helpers for the shell's window contents (desktop.c,
+ * files.c, panel.c). The windows themselves belong to the Window Manager
+ * (src/toolbox/windows.c); these functions draw only inside a window's
+ * content area. A content function gets the window's outer rectangle `r`
+ * (content outset by 6 px, and 21 px at the top) and draws inside
+ * window_content(r), clipped by the caller to what needs updating. */
 #pragma once
 #include "gfx/gfx.h"
 
@@ -19,7 +23,8 @@
 enum win_kind { WIN_NONE, WIN_ABOUT, WIN_HELP, WIN_VOLUME, WIN_CPU, WIN_DEMO,
                 WIN_FILES, WIN_TEXT, WIN_PICTURE, WIN_DESKSET, WIN_QD };
 
-/* Frame, title bar and white content area of a window. */
+/* Erase a window's content area to white (the title is the Window
+ * Manager's: see SetWTitle). */
 void draw_window_frame(rect_t r, const char *title);
 rect_t window_content(rect_t r);
 /* Platinum push button; `def` draws the default-button ring. */
@@ -27,7 +32,8 @@ void draw_button(rect_t r, const char *label, bool def);
 /* Draw `s` clipped to `maxw` pixels, ending in "..." if cut. */
 void draw_text_clipped(int x, int y, const char *s, int maxw, color_t c);
 
-/* files.c: file browser and viewers. Clicks return the window to show. */
+/* files.c: file browser and viewers. Clicks return the window to show
+ * (viewer_click_picture: WIN_DESKSET when the desktop picture changed). */
 void files_open(const char *path);            /* e.g. "/NINEBOOT" */
 void files_draw(rect_t r);
 enum win_kind files_click(rect_t r, int x, int y);
@@ -38,6 +44,7 @@ enum win_kind viewer_click_text(rect_t r, int x, int y);
 void viewer_draw_picture(rect_t r);
 enum win_kind viewer_click_picture(rect_t r, int x, int y);
 void viewer_close(void);
+const char *viewer_title(void);              /* leaf name of the open file */
 
 /* panel.c: desktop appearance and the Desktop Settings control panel. */
 void appearance_load(void);                  /* after the boot volume mounts */
@@ -46,5 +53,6 @@ bool appearance_set_picture(const char *path, const char **msg);
 void panel_draw(rect_t r);
 bool panel_click(rect_t r, int x, int y);    /* true: desktop needs redraw */
 
-/* qddemo.c: Special > QuickDraw Demo, drawn through QuickDraw. */
-void qddemo_draw(rect_t r);
+/* qddemo.c: Special > QuickDraw Demo, drawn through QuickDraw into the
+ * current port (the demo window, during its update). */
+void qddemo_draw(void);

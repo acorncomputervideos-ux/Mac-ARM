@@ -22,6 +22,7 @@ typedef struct { int16_t top, left, bottom, right; } Rect;
 typedef struct { int16_t v, h; } Point;
 typedef struct { uint8_t pat[8]; } Pattern;
 typedef struct { uint16_t red, green, blue; } RGBColor;
+typedef struct { uint16_t data[16], mask[16]; Point hotSpot; } Cursor;
 
 typedef Handle RgnHandle;
 typedef Handle PolyHandle;
@@ -72,6 +73,8 @@ bool RectInRgn(const Rect *rect, RgnHandle r);
 bool EqualRgn(RgnHandle a, RgnHandle b);
 bool EmptyRgn(RgnHandle r);
 void GetRegionBounds(RgnHandle r, Rect *bounds);
+/* native: each rectangle of a region, top to bottom */
+void qd_rgn_rects(RgnHandle r, void (*fn)(const Rect *r, void *ctx), void *ctx);
 void OpenRgn(void);
 void CloseRgn(RgnHandle dst);
 
@@ -91,7 +94,8 @@ void SubPt(Point src, Point *dst);
 int16_t Random(void);
 
 /* ---- ports and global state (quickdraw.c) ---- */
-void InitGraf(Ptr thePortVar);           /* guest address of the qd.thePort variable */
+void InitGraf(Ptr thePortVar);              /* guest address of the qd.thePort variable */
+void qd_arrow(Cursor *c);                   /* the standard arrow (qd.arrow) */
 void OpenPort(GrafPtr port);
 void InitPort(GrafPtr port);
 void ClosePort(GrafPtr port);

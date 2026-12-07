@@ -1,7 +1,7 @@
 /*
  * Special > QuickDraw Demo: a window whose content is drawn only through
- * QuickDraw calls (src/toolbox/quickdraw.c) in a colour port placed over
- * the window's content area. It exercises shapes, patterns, transfer
+ * QuickDraw calls (src/toolbox/quickdraw.c), in the window's own colour
+ * port. It exercises shapes, patterns, transfer
  * modes, regions, clipping, text in several faces and CopyBits scaling.
  */
 #include "ui/wm.h"
@@ -10,8 +10,9 @@
 #include "kprintf.h"
 #include "timer.h"
 
-static GrafPtr qport;
 static GWorldPtr icon;
+
+static GrafPtr cur_port(void) { GrafPtr p; GetPort(&p); return p; }
 
 static void rgb(uint32_t c)
 {
@@ -218,42 +219,25 @@ static void copybits(void)
     int h = 360;
     for (int k = 1; k <= 4; k++) {
         Rect dst = rc(h, 186, h + 16 * k, 186 + 16 * k);
-        CopyBits(icon + gpPortBits, qport + gpPortBits, &src, &dst, srcCopy, 0);
+        CopyBits(icon + gpPortBits, cur_port() + gpPortBits, &src, &dst, srcCopy, 0);
         h += 16 * k + 8;
     }
     /* stretched, and masked by a region */
     Rect wide = rc(360, 280, 470, 310);
-    CopyBits(icon + gpPortBits, qport + gpPortBits, &src, &wide, srcCopy, 0);
+    CopyBits(icon + gpPortBits, cur_port() + gpPortBits, &src, &wide, srcCopy, 0);
     RgnHandle m = NewRgn();
     OpenRgn();
     Rect mo = rc(496, 258, 576, 338);
     FrameOval(&mo);
     CloseRgn(m);
-    CopyBits(icon + gpPortBits, qport + gpPortBits, &src, &mo, srcCopy, m);
+    CopyBits(icon + gpPortBits, cur_port() + gpPortBits, &src, &mo, srcCopy, m);
     DisposeRgn(m);
 }
 
-void qddemo_draw(rect_t r)
+void qddemo_draw(void)
 {
-    draw_window_frame(r, "QuickDraw Demo");
-    rect_t c = window_content(r);
-    if (!qd_screen_pixmap()) {
-        gfx_text(c.x + 20, c.y + 20, "QuickDraw is not available on this screen.", C_BLACK);
-        return;
-    }
-    GrafPtr save;
-    GetPort(&save);
-    if (!qport)
-        qport = NewPortNative(true);
-    if (!qport)
-        return;
-    SetPort(qport);
-    /* the port covers the content area: local (0,0) is its top-left */
-    PortSize((int16_t)c.w, (int16_t)c.h);
-    MovePortTo((int16_t)c.x, (int16_t)c.y);
     Rect pr;
     GetPortRect(&pr);
-    RectRgn(rd32(qport + gpVisRgn), &pr);
     ClipRect(&pr);
     PenNormal();
     EraseRect(&pr);
@@ -265,5 +249,4 @@ void qddemo_draw(rect_t r)
     text();
     copybits();
     kprintf("qddemo: drawn in %lu us\n", timer_us() - t0);
-    SetPort(save);
 }

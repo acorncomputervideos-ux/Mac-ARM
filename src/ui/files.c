@@ -415,6 +415,15 @@ static uint32_t *vpic;
 static int vpw, vph;
 static char vmsg[100];
 
+const char *viewer_title(void)
+{
+    const char *t = vpath;
+    for (const char *s = vpath; *s; s++)
+        if (*s == '/')
+            t = s + 1;
+    return t;
+}
+
 void viewer_close(void)
 {
     kfree(vtext);
@@ -602,6 +611,7 @@ enum win_kind viewer_click_picture(rect_t r, int x, int y)
         const char *m;
         appearance_set_picture(vpath, &m);
         ksnprintf(vmsg, sizeof vmsg, "%s", m);
+        return WIN_DESKSET;             /* the desktop may have changed */
     }
     return WIN_PICTURE;
 }

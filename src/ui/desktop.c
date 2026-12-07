@@ -6,6 +6,9 @@
  * icons and a pointer. Input comes from the serial console until the
  * USB (xHCI) driver lands:
  *
+ * It runs as a kernel thread pinned to core 0 and sleeps on the kernel
+ * event queue; keys arrive as EV_KEY_DOWN events from the UART interrupt.
+ *
  *   arrow keys / w a s d  move pointer 8 px     W A S D  move 32 px
  *   space or Enter        click                  ?        help on serial
  *   !                     trigger a test exception (debug)
@@ -27,6 +30,10 @@
 #include "mmio.h"
 #include "timer.h"
 #include "uart.h"
+#include "events.h"
+#include "irq.h"
+#include "sched.h"
+#include "ui/pdemo.h"
 
 /* ---- Palette ----------------------------------------------------------- */
 #define C_BLACK      0x000000
@@ -55,7 +62,7 @@ static int  cur_x = 200, cur_y = 200;
 static bool cur_visible;
 static uint32_t cur_save[CURSOR_W * CURSOR_H];
 
-enum win_kind { WIN_NONE, WIN_ABOUT, WIN_HELP, WIN_VOLUME };
+enum win_kind { WIN_NONE, WIN_ABOUT, WIN_HELP, WIN_VOLUME, WIN_CPU, WIN_DEMO };
 static enum win_kind win = WIN_ABOUT;
 static rect_t win_rect;
 
@@ -75,7 +82,7 @@ static struct menu menus[M_COUNT] = {
     { "File",    { "(New Folder", "(Open", "-", "(Get Info", "-", "Close Window" } },
     { "Edit",    { "(Undo", "-", "(Cut", "(Copy", "(Paste", "(Clear", "(Select All" } },
     { "View",    { "(as Icons", "(as List", "-", "Clean Up" } },
-    { "Special", { "(Empty Bin...", "Memory Test", "-", "(Sleep", "Restart", "Shut Down" } },
+    { "Special", { "(Empty Bin...", "Memory Test", "CPU Monitor", "Parallel Demo", "-", "Restart", "Shut Down" } },
     { "Help",    { "Ninefold Help" } },
 };
 
@@ -115,6 +122,20 @@ static void draw_menu_title(int i, bool hilite)
         gfx_pixmap(m->x + 8, 4, &logo_pm);
 }
 
+/* Four small per-core load bars left of the clock. */
+static void draw_cpu_meter(void)
+{
+    int x0 = screen.w - 170;
+    gfx_fill(R(x0, 2, 4 * 7, MENU_H - 4), C_PLAT);
+    for (int i = 0; i < MAX_CPUS; i++) {
+        rect_t b = R(x0 + i * 7, 3, 5, MENU_H - 6);
+        gfx_frame(b, cpus[i].online ? C_SHADOW : C_DISABLED);
+        int h = (int)(cpus[i].load_pct * (uint32_t)(b.h - 2) / 100);
+        if (h)
+            gfx_fill(R(b.x + 1, b.y + b.h - 1 - h, 3, h), cpus[i].load_pct > 75 ? 0xcc5544 : 0x33aa55);
+    }
+}
+
 static void draw_clock(void)
 {
     char buf[32];
@@ -124,6 +145,7 @@ static void draw_clock(void)
     int w = gfx_text_width(buf);
     gfx_fill(R(screen.w - 130, 1, 130 - 12, MENU_H - 2), C_PLAT);
     gfx_text(screen.w - 12 - w, 4, buf, C_BLACK);
+    draw_cpu_meter();
 }
 
 static void draw_menubar(void)
@@ -276,7 +298,7 @@ static void draw_about(rect_t r)
 
     int y = r.y + TITLE_H + 14;
     gfx_pixmap(r.x + 20, y, &logo_pm);
-    gfx_text(r.x + 44, y, "Ninefold 0.2 - Milestone 1", C_BLACK);
+    gfx_text(r.x + 44, y, "Ninefold 0.3 - Milestone 2", C_BLACK);
     gfx_text(r.x + 44, y + 15, "bare-metal AArch64, no Linux underneath", C_SHADOW);
     y += 40;
     gfx_hline(r.x + 16, y - 8, r.w - 32, C_PLAT_DK);
@@ -341,12 +363,162 @@ static void draw_volume(rect_t r)
     content_lines(r, r.y + TITLE_H + 14, lines, ARRAY_SIZE(lines));
 }
 
+static void draw_window(void);
+static void redraw_all(void);
+
+/* ---- CPU Monitor --------------------------------------------------- */
+static const char *const state_names[] = { "-", "ready", "running", "sleeping", "exiting" };
+
+static void draw_cpu(rect_t r)
+{
+    char l[96];
+    draw_window_frame(r, "CPU Monitor");
+    int x = r.x + 20, y = r.y + TITLE_H + 14, lh = gfx_font_height() + 5;
+
+    ksnprintf(l, sizeof l, "%d of %d cores online   interrupts: %s   tick: %u Hz",
+              cpus_online(), MAX_CPUS, irq_controller_name(), HZ);
+    gfx_text(x, y, l, C_BLACK);
+    y += lh + 6;
+
+    for (int i = 0; i < MAX_CPUS; i++) {
+        struct cpu *c = &cpus[i];
+        ksnprintf(l, sizeof l, "Core %d", i);
+        gfx_text(x, y + 2, l, c->online ? C_BLACK : C_DISABLED);
+        rect_t bar = R(x + 60, y, 200, 15);
+        gfx_fill(bar, C_PLAT_LT);
+        int w = c->online ? (int)(c->load_pct * 198 / 100) : 0;
+        gfx_fill(R(bar.x + 1, bar.y + 1, w, bar.h - 2), c->load_pct > 75 ? 0xcc5544 : 0x5577cc);
+        gfx_frame(bar, C_SHADOW);
+        if (c->online)
+            ksnprintf(l, sizeof l, "%3u%%  %lu IRQs", c->load_pct, c->irqs);
+        else
+            ksnprintf(l, sizeof l, "offline");
+        gfx_text(bar.x + bar.w + 10, y + 2, l, C_BLACK);
+        y += lh + 4;
+    }
+
+    y += 6;
+    gfx_hline(r.x + 16, y - 4, r.w - 32, C_PLAT_DK);
+    gfx_text(x, y, "ID  Thread          State     Core  CPU time", C_SHADOW);
+    y += lh;
+    static struct thread snap[MAX_THREADS];
+    int n = thread_snapshot(snap, MAX_THREADS);
+    for (int i = 0; i < n && y < r.y + r.h - 24; i++) {
+        struct thread *t = &snap[i];
+        ksnprintf(l, sizeof l, "%2d  %-14s  %-8s  %4d  %lu.%02lu s", t->id, t->name,
+                  state_names[t->state], t->cpu, t->run_ticks / HZ, t->run_ticks % HZ);
+        gfx_text(x, y, l, C_BLACK);
+        y += lh;
+    }
+}
+
+/* ---- Parallel demo ------------------------------------------------- */
+enum { DEMO_IDLE, DEMO_ONE, DEMO_ALL, DEMO_DONE };
+static int demo_phase = DEMO_IDLE;
+static uint32_t *demo_buf;
+static uint64_t demo_t1, demo_tn;
+static int demo_rows_shown;
+
+static rect_t demo_image_rect(void)
+{
+    return R(win_rect.x + 20, win_rect.y + TITLE_H + 12, PDEMO_W, PDEMO_H);
+}
+
+static void draw_demo(rect_t r)
+{
+    char l[96];
+    draw_window_frame(r, "Parallel Demo");
+    rect_t img = demo_image_rect();
+    gfx_frame(R(img.x - 1, img.y - 1, img.w + 2, img.h + 2), C_SHADOW);
+    gfx_fill(img, C_PLAT_LT);
+    if (demo_buf)
+        gfx_blit(img.x, img.y, PDEMO_W, demo_rows_shown, demo_buf, PDEMO_W);
+
+    int y = img.y + img.h + 10, lh = gfx_font_height() + 4;
+    switch (demo_phase) {
+    case DEMO_ONE:
+        gfx_text(img.x, y, "Pass 1: rendering with 1 thread...", C_BLACK);
+        break;
+    case DEMO_ALL:
+        ksnprintf(l, sizeof l, "Pass 1: 1 thread       %4lu ms", demo_t1 / 1000);
+        gfx_text(img.x, y, l, C_BLACK);
+        ksnprintf(l, sizeof l, "Pass 2: rendering with %d threads...", cpus_online());
+        gfx_text(img.x, y + lh, l, C_BLACK);
+        break;
+    case DEMO_DONE: {
+        ksnprintf(l, sizeof l, "1 thread:  %4lu ms", demo_t1 / 1000);
+        gfx_text(img.x, y, l, C_BLACK);
+        uint64_t x10 = demo_tn ? demo_t1 * 10 / demo_tn : 0;
+        ksnprintf(l, sizeof l, "%d threads: %4lu ms   speed-up %lu.%lux", cpus_online(),
+                  demo_tn / 1000, x10 / 10, x10 % 10);
+        gfx_text(img.x, y + lh, l, C_BLACK);
+        break;
+    }
+    default:
+        break;
+    }
+}
+
+static void demo_begin(void)
+{
+    if (demo_phase == DEMO_ONE || demo_phase == DEMO_ALL)
+        return;
+    if (!demo_buf)
+        demo_buf = kmalloc(PDEMO_W * PDEMO_H * 4);
+    if (!demo_buf)
+        return;
+    demo_rows_shown = 0;
+    demo_phase = DEMO_ONE;
+    win = WIN_DEMO;
+    redraw_all();
+    pdemo_start(1, demo_buf, DEMO_ONE);
+}
+
+static void demo_finished(uint32_t tag)
+{
+    if (tag == DEMO_ONE) {
+        demo_t1 = pdemo_elapsed_us();
+        kprintf("demo: 1 thread: %lu ms\n", demo_t1 / 1000);
+        demo_rows_shown = 0;
+        demo_phase = DEMO_ALL;
+        pdemo_start(cpus_online(), demo_buf, DEMO_ALL);
+    } else if (tag == DEMO_ALL) {
+        demo_tn = pdemo_elapsed_us();
+        kprintf("demo: %d threads: %lu ms\n", cpus_online(), demo_tn / 1000);
+        demo_phase = DEMO_DONE;
+    }
+    demo_rows_shown = PDEMO_H;
+    if (win == WIN_DEMO) {
+        cursor_hide();
+        draw_window();
+        cursor_show();
+    }
+}
+
+/* Show newly finished rows while a pass is running. */
+static void demo_progress(void)
+{
+    if (win != WIN_DEMO || !demo_buf || (demo_phase != DEMO_ONE && demo_phase != DEMO_ALL))
+        return;
+    int done = pdemo_rows_done();
+    if (done <= demo_rows_shown)
+        return;
+    rect_t img = demo_image_rect();
+    cursor_hide();
+    gfx_blit(img.x, img.y + demo_rows_shown, PDEMO_W, done - demo_rows_shown,
+             demo_buf + demo_rows_shown * PDEMO_W, PDEMO_W);
+    demo_rows_shown = done;
+    cursor_show();
+}
+
 static void draw_window(void)
 {
     switch (win) {
     case WIN_ABOUT:  win_rect = R(screen.w / 2 - 260, 90, 520, 330); draw_about(win_rect); break;
     case WIN_HELP:   win_rect = R(screen.w / 2 - 230, 140, 460, 210); draw_help(win_rect); break;
     case WIN_VOLUME: win_rect = R(120, 120, 420, 140); draw_volume(win_rect); break;
+    case WIN_CPU:    win_rect = R(screen.w / 2 - 270, 80, 540, 420); draw_cpu(win_rect); break;
+    case WIN_DEMO:   win_rect = R(screen.w / 2 - 220, 60, 440, 380); draw_demo(win_rect); break;
     case WIN_NONE:   break;
     }
 }
@@ -428,8 +600,18 @@ static void menu_action(int m, int item)
     case M_SPECIAL:
         if (it[0] == 'M') {
             memtest_run();
+            memtest_run_smp();
             if (win == WIN_ABOUT)
                 redraw_all();
+            break;
+        }
+        if (it[0] == 'C') {
+            win = WIN_CPU;
+            redraw_all();
+            break;
+        }
+        if (it[0] == 'P') {
+            demo_begin();
             break;
         }
         if (it[0] == 'R')
@@ -499,22 +681,19 @@ void desktop_init(uint64_t boot_el)
     kprintf("desktop: drawn in %lu us, presented in %lu us\n", t1 - t0, timer_us() - t1);
 }
 
-void desktop_run(void)
+static void handle_key(int c)
 {
-    int esc = 0;
-    uint64_t last_s = 0;
-    kprintf("Desktop ready. Keys: arrows/wasd move, space/Enter click, ? help.\n");
-    for (;;) {
-        int c = uart_getc_nonblock();
-        if (c >= 0) {
-            if (esc == 1) { esc = (c == '[') ? 2 : 0; continue; }
+    static int esc;
+    {
+        {
+            if (esc == 1) { esc = (c == '[') ? 2 : 0; return; }
             if (esc == 2) {
                 esc = 0;
                 if (c == 'A') move_cursor(0, -8);
                 else if (c == 'B') move_cursor(0, 8);
                 else if (c == 'C') move_cursor(8, 0);
                 else if (c == 'D') move_cursor(-8, 0);
-                continue;
+                return;
             }
             switch (c) {
             case 27:  esc = 1; break;
@@ -536,6 +715,31 @@ void desktop_run(void)
                 break;
             }
         }
+    }
+}
+
+void desktop_thread(void *arg)
+{
+    desktop_init((uint64_t)(uintptr_t)arg);
+    kprintf("Desktop ready (thread on core %d). Keys: arrows/wasd move, space/Enter click, ? help.\n",
+            this_cpu()->id);
+    uint64_t last_s = 0;
+    for (;;) {
+        /* Sleep until an event, the next clock second, or (while the demo
+         * runs) the next progress update. */
+        uint64_t now = timer_us();
+        uint64_t next_s = g_boot_us + ((now - g_boot_us) / 1000000 + 1) * 1000000;
+        uint64_t deadline = pdemo_running() ? MIN(next_s, now + 100000) : next_s;
+        struct event e;
+        while (event_wait(&e, deadline)) {
+            if (e.what == EV_KEY_DOWN)
+                handle_key((int)e.message);
+            else if (e.what == EV_APP)
+                demo_finished(e.message);
+            deadline = timer_us();     /* drain the queue, then update */
+        }
+        demo_progress();
+
         uint64_t s = (timer_us() - g_boot_us) / 1000000;
         if (s != last_s) {
             last_s = s;
@@ -543,6 +747,11 @@ void desktop_run(void)
             if (over) cursor_hide();
             draw_clock();
             if (over) cursor_show();
+            if (win == WIN_CPU) {
+                cursor_hide();
+                draw_window();
+                cursor_show();
+            }
         }
         gfx_present();
     }

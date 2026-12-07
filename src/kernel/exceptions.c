@@ -4,10 +4,11 @@
 #include "gfx/gfx.h"
 #include "ui/desktop.h"
 #include "panic.h"
+#include "mmio.h"
 
 struct trap_frame {
     uint64_t x[31];
-    uint64_t pad;
+    uint64_t elr, spsr, pad;
 };
 
 static const char *const kinds[16] = {
@@ -38,8 +39,9 @@ void exception_fatal(uint64_t kind, uint64_t esr, uint64_t elr, uint64_t far,
                      struct trap_frame *tf)
 {
     uint32_t ec = (uint32_t)(esr >> 26) & 0x3f;
+    kprintf_unlocked = true;
 
-    kprintf("\n*** FATAL EXCEPTION: %s ***\n", kinds[kind & 15]);
+    kprintf("\n*** FATAL EXCEPTION on core %d: %s ***\n", (int)(READ_SYSREG(mpidr_el1) & 0xff), kinds[kind & 15]);
     kprintf("ESR_EL1 %016lx (EC %02x: %s)\n", esr, ec, ec_name(ec));
     kprintf("ELR_EL1 %016lx  FAR_EL1 %016lx\n", elr, far);
     for (int i = 0; i < 31; i += 2) {
@@ -65,6 +67,7 @@ void panic(const char *fmt, ...)
     kvsnprintf(msg, sizeof msg, fmt, ap);
     va_end(ap);
     __asm__ volatile("msr daifset, #0xf");
+    kprintf_unlocked = true;
     kprintf("\n*** KERNEL PANIC: %s ***\n", msg);
     if (screen.px)
         desktop_system_error("Kernel panic:", msg);

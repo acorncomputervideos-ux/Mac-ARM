@@ -1,5 +1,6 @@
 #pragma once
 #include "types.h"
+extern bool kprintf_unlocked;
 int  kprintf(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
 int  ksnprintf(char *buf, size_t n, const char *fmt, ...) __attribute__((format(printf, 3, 4)));
 int  kvsnprintf(char *buf, size_t n, const char *fmt, va_list ap);

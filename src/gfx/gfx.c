@@ -225,3 +225,17 @@ void gfx_restore(rect_t r, const uint32_t *buf)
         for (int i = 0; i < r.w; i++)
             gfx_pixel(r.x + i, r.y + j, *buf++);
 }
+
+void gfx_blit(int x, int y, int w, int h, const uint32_t *src, int stride)
+{
+    rect_t r = R(x, y, w, h);
+    if (!clip(&r))
+        return;
+    dirty(r.x, r.y, r.x + r.w, r.y + r.h);
+    for (int j = r.y; j < r.y + r.h; j++) {
+        const uint32_t *s = &src[(j - y) * stride + (r.x - x)];
+        uint32_t *d = &screen.px[j * screen.stride + r.x];
+        for (int i = 0; i < r.w; i++)
+            d[i] = native(s[i]);
+    }
+}

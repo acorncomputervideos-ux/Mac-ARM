@@ -60,7 +60,7 @@ space/Enter clicks, `?` prints help, `!` triggers a test exception.
 ## What a good boot looks like on serial
 
 ```
-Ninefold 0.2 (milestone 1) - bare-metal AArch64
+Ninefold 0.3 (milestone 2) - bare-metal AArch64
 board: Raspberry Pi 400 (rev 0xc03130), ARM Cortex-A72 @ 1800 MHz, 4096 MB RAM
 memmap: from device tree, 2 RAM region(s):
   RAM 0000000000 - 003b3fffff  (948 MB)       <- exact numbers depend on gpu_mem
@@ -68,9 +68,26 @@ memmap: from device tree, 2 RAM region(s):
 mmu: on, 39-bit VA, PA range 2, D+I caches enabled
 pmm: ... MB managed, ... MB free
 memtest: PASSED in ... ms
+irq: GIC-400, 100 Hz tick on core 0
 fb: 1024x768, pitch 4096, ...
+smp: core 1 online
+smp: core 2 online
+smp: core 3 online
+smp: 4 cores online
 desktop: drawn in ... us, presented in ... us
+Desktop ready (thread on core 0). ...
 ```
+
+Then try Special → CPU Monitor, Special → Parallel Demo and
+Special → Memory Test.
+
+**Before the SD card, try `make run` on your Mac.** Homebrew's QEMU (9.0 or
+later) emulates the Pi 4 with its GIC-400, so it tests the Pi 400
+interrupt path. The development container only had a Pi 3 model.
+
+If it stops right after `irq:` or the pointer never moves, the GIC-400
+setup is the suspect. If a core reports `did not respond`, the spin-table
+release is.
 
 If it stops right after `mmu:`, or the screen shows garbage after the MMU
 comes on, please send the full serial log: that points at a cache or

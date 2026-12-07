@@ -4,6 +4,8 @@
 #include "mbox.h"
 #include "mmio.h"
 #include "timer.h"
+#include "irq.h"
+#include "events.h"
 
 #define GPIO_BASE   0x200000
 #define GPFSEL1     (GPIO_BASE + 0x04)
@@ -18,7 +20,9 @@
 #define UART_FBRD   (UART0 + 0x28)
 #define UART_LCRH   (UART0 + 0x2C)
 #define UART_CR     (UART0 + 0x30)
+#define UART_IFLS   (UART0 + 0x34)
 #define UART_IMSC   (UART0 + 0x38)
+#define UART_MIS    (UART0 + 0x40)
 #define UART_ICR    (UART0 + 0x44)
 
 #define FR_TXFF (1 << 5)
@@ -91,4 +95,25 @@ int uart_getc_nonblock(void)
     if (mmio_read(UART_FR) & FR_RXFE)
         return -1;
     return (int)(mmio_read(UART_DR) & 0xFF);
+}
+
+#define INT_RX (1 << 4)
+#define INT_RT (1 << 6)    /* receive timeout: FIFO not empty, line idle */
+
+static void uart_irq(void *arg)
+{
+    (void)arg;
+    int c;
+    while ((c = uart_getc_nonblock()) >= 0)
+        event_post(EV_KEY_DOWN, (uint32_t)c);
+    mmio_write(UART_ICR, INT_RX | INT_RT);
+}
+
+void uart_irq_init(void)
+{
+    irq_register(IRQ_UART0, uart_irq, NULL);
+    mmio_write(UART_IFLS, 0);                 /* RX interrupt at 1/8 full */
+    mmio_write(UART_ICR, 0x7FF);
+    mmio_write(UART_IMSC, INT_RX | INT_RT);
+    irq_enable(IRQ_UART0);
 }

@@ -4,6 +4,9 @@
 #include "board.h"
 #include "kprintf.h"
 #include "panic.h"
+#include "spinlock.h"
+
+static spinlock_t pmm_lock = SPINLOCK_INIT("pmm");
 
 #define NPAGES (MAX_PHYS / PAGE_SIZE)
 static uint64_t bitmap[NPAGES / 64];       /* 1 = used / not RAM */
@@ -29,7 +32,12 @@ static void mark(uint64_t base, uint64_t size, bool use)
     }
 }
 
-void pmm_reserve(uint64_t base, uint64_t size) { mark(base, size, true); }
+void pmm_reserve(uint64_t base, uint64_t size)
+{
+    spin_lock(&pmm_lock);
+    mark(base, size, true);
+    spin_unlock(&pmm_lock);
+}
 
 void pmm_init(void)
 {
@@ -55,7 +63,17 @@ void pmm_init(void)
             (uint64_t)(total_pages >> 8), (uint64_t)(free_pages >> 8));
 }
 
+static uint64_t alloc_locked(size_t n, uint64_t limit);
+
 uint64_t pmm_alloc_below(size_t n, uint64_t limit)
+{
+    spin_lock(&pmm_lock);
+    uint64_t r = alloc_locked(n, limit);
+    spin_unlock(&pmm_lock);
+    return r;
+}
+
+static uint64_t alloc_locked(size_t n, uint64_t limit)
 {
     size_t maxp = MIN((size_t)(limit >> PAGE_SHIFT), (size_t)NPAGES);
     if (!n || n > free_pages)
@@ -94,6 +112,7 @@ void pmm_free(uint64_t phys, size_t n)
     size_t p = phys >> PAGE_SHIFT;
     if (phys & (PAGE_SIZE - 1))
         panic("pmm_free: unaligned address %lx", phys);
+    spin_lock(&pmm_lock);
     for (size_t q = p; q < p + n; q++) {
         if (q >= NPAGES || !used(q))
             panic("pmm_free: page %lx not allocated", (uint64_t)q << PAGE_SHIFT);
@@ -102,6 +121,7 @@ void pmm_free(uint64_t phys, size_t n)
     free_pages += n;
     if (p < hint)
         hint = p;
+    spin_unlock(&pmm_lock);
 }
 
 size_t pmm_free_pages(void)  { return free_pages; }

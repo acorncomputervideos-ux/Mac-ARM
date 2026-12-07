@@ -2,6 +2,11 @@
  * compiler may emit calls to. */
 #include "kprintf.h"
 #include "uart.h"
+#include "spinlock.h"
+#include "mmu.h"
+
+static spinlock_t print_lock = SPINLOCK_INIT("print");
+bool kprintf_unlocked;   /* set when panicking: never wait for the lock */
 
 void *memset(void *d, int c, size_t n)
 {
@@ -72,6 +77,11 @@ static int format(struct out *o, const char *fmt, va_list ap)
         fmt++;
         char pad = ' ';
         int width = 0, lng = 0;
+        bool left = false;
+        if (*fmt == '-') {
+            left = true;
+            fmt++;
+        }
         if (*fmt == '0') {
             pad = '0';
             fmt++;
@@ -110,10 +120,13 @@ static int format(struct out *o, const char *fmt, va_list ap)
             if (!s)
                 s = "(null)";
             int len = (int)strlen(s);
-            while (width-- > len)
-                emit(o, ' ');
+            if (!left)
+                for (; width > len; width--)
+                    emit(o, ' ');
             while (*s)
                 emit(o, *s++);
+            for (; width > len; width--)
+                emit(o, ' ');
             break;
         }
         case '%':
@@ -149,10 +162,16 @@ int ksnprintf(char *buf, size_t n, const char *fmt, ...)
 int kprintf(const char *fmt, ...)
 {
     struct out o = { NULL, 0, 0 };
+    /* Spinlocks use exclusive accesses, which need the MMU and caches on. */
+    bool lock = !kprintf_unlocked && mmu_enabled();
+    if (lock)
+        spin_lock(&print_lock);
     va_list ap;
     va_start(ap, fmt);
     int r = format(&o, fmt, ap);
     va_end(ap);
+    if (lock)
+        spin_unlock(&print_lock);
     return r;
 }
 

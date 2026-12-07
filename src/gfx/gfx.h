@@ -44,6 +44,9 @@ struct pixmap {
 };
 void gfx_pixmap(int x, int y, const struct pixmap *pm);
 
+/* Copy a w x h block of 0xRRGGBB pixels (row stride in pixels). */
+void gfx_blit(int x, int y, int w, int h, const uint32_t *src, int stride);
+
 /* Save / restore a screen region (for menus and the cursor). */
 void gfx_save(rect_t r, uint32_t *buf);
 void gfx_restore(rect_t r, const uint32_t *buf);

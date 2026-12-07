@@ -11,6 +11,9 @@
 #include "pmm.h"
 #include "panic.h"
 #include "kprintf.h"
+#include "spinlock.h"
+
+static spinlock_t heap_lock = SPINLOCK_INIT("heap");
 
 #define HDR_SIZE    16
 #define MAGIC_USED  0x4b4d414c   /* 'KMAL' */
@@ -70,14 +73,20 @@ void *kmalloc(size_t n)
     struct hdr *h;
 
     if (c >= 0) {
-        if (!free_list[c] && !refill(c))
+        spin_lock(&heap_lock);
+        if (!free_list[c] && !refill(c)) {
+            spin_unlock(&heap_lock);
             return NULL;
+        }
         struct free_chunk *fc = free_list[c];
         free_list[c] = fc->next;
         h = (struct hdr *)((uint8_t *)fc - HDR_SIZE);
         if (h->magic != MAGIC_FREE)
             panic("kmalloc: heap corruption at %p", (void *)h);
-        in_use += class_size(c);
+        __atomic_fetch_add(&in_use, class_size(c), __ATOMIC_RELAXED);
+        h->magic = MAGIC_USED;
+        spin_unlock(&heap_lock);
+        return (uint8_t *)h + HDR_SIZE;
     } else {
         size_t pages = (total + PAGE_SIZE - 1) / PAGE_SIZE;
         uint64_t phys = pmm_alloc(pages);
@@ -86,7 +95,7 @@ void *kmalloc(size_t n)
         h = (struct hdr *)(uintptr_t)phys;
         h->cls = CLASS_LARGE;
         h->pages = pages;
-        in_use += pages * PAGE_SIZE;
+        __atomic_fetch_add(&in_use, pages * PAGE_SIZE, __ATOMIC_RELAXED);
     }
     h->magic = MAGIC_USED;
     return (uint8_t *)h + HDR_SIZE;
@@ -111,18 +120,20 @@ void kfree(void *p)
         panic("kfree: bad pointer %p", p);
 
     if (h->cls == CLASS_LARGE) {
-        in_use -= h->pages * PAGE_SIZE;
+        __atomic_fetch_sub(&in_use, h->pages * PAGE_SIZE, __ATOMIC_RELAXED);
         h->magic = MAGIC_FREE;
         pmm_free((uintptr_t)h, h->pages);
         return;
     }
     if (h->cls >= NCLASSES)
         panic("kfree: corrupt header at %p", (void *)h);
+    spin_lock(&heap_lock);
     h->magic = MAGIC_FREE;
-    in_use -= class_size((int)h->cls);
+    __atomic_fetch_sub(&in_use, class_size((int)h->cls), __ATOMIC_RELAXED);
     struct free_chunk *fc = p;
     fc->next = free_list[h->cls];
     free_list[h->cls] = fc;
+    spin_unlock(&heap_lock);
 }
 
-size_t heap_bytes_in_use(void) { return in_use; }
+size_t heap_bytes_in_use(void) { return __atomic_load_n(&in_use, __ATOMIC_RELAXED); }

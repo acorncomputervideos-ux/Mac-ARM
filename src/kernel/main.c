@@ -1,20 +1,25 @@
 /*
  * Ninefold kernel entry.
  *
- * Boot flow: start.S (EL2->EL1, stack, BSS) -> kernel_main:
- *   SoC detection -> UART -> mailbox queries -> memory map (DTB) ->
+ * Boot flow on core 0: start.S (EL2->EL1, stack, BSS) -> kernel_main:
+ *   per-core data -> SoC detection -> UART -> mailbox -> memory map (DTB) ->
  *   MMU + caches -> page allocator -> heap -> self-test ->
- *   framebuffer -> back buffer -> desktop.
+ *   interrupt controller + timer tick -> framebuffer -> back buffer ->
+ *   UART interrupts -> cores 1-3 -> desktop thread -> scheduler.
  */
 #include "board.h"
 #include "fb.h"
 #include "heap.h"
+#include "irq.h"
 #include "kprintf.h"
 #include "memmap.h"
 #include "memtest.h"
 #include "mmu.h"
 #include "panic.h"
+#include "percpu.h"
 #include "pmm.h"
+#include "sched.h"
+#include "smp.h"
 #include "timer.h"
 #include "uart.h"
 #include "gfx/gfx.h"
@@ -22,12 +27,20 @@
 
 extern char __kernel_start[], __kernel_end[];
 
+static void ipi_handler(void *arg)
+{
+    /* Nothing to do: the IPI just wakes an idle core out of WFI so its
+     * scheduler loop looks for runnable threads again. */
+    (void)arg;
+}
+
 void kernel_main(uint64_t dtb, uint64_t boot_el)
 {
+    percpu_init(0);
     board_early_init();
     uart_init();
 
-    kprintf("\n\nNinefold 0.2 (milestone 1) - bare-metal AArch64\n");
+    kprintf("\n\nNinefold 0.3 (milestone 2) - bare-metal AArch64\n");
     kprintf("kernel %p..%p, DTB pointer 0x%lx, entered at EL%u\n",
             __kernel_start, __kernel_end, dtb, (unsigned)boot_el);
 
@@ -46,6 +59,15 @@ void kernel_main(uint64_t dtb, uint64_t boot_el)
     if (!memtest_run())
         panic("memory self-test failed");
 
+    sched_init();
+    irq_init();
+    irq_init_cpu();
+    timer_irq_init();
+    irq_register(IRQ_IPI, ipi_handler, NULL);
+    timer_tick_start();
+    cpus[0].online = true;
+    kprintf("irq: %s, %u Hz tick on core 0\n", irq_controller_name(), HZ);
+
     if (!fb_init(FB_WIDTH, FB_HEIGHT))
         panic("no framebuffer - check config.txt and the HDMI cable");
     if (strcmp(mmu_attr_name((uintptr_t)fb.pixels), "normal-NC") != 0) {
@@ -54,9 +76,11 @@ void kernel_main(uint64_t dtb, uint64_t boot_el)
     }
     if (!gfx_init_screen())
         kprintf("gfx: no memory for back buffer, drawing directly\n");
-    kprintf("gfx: back buffer %p, heap in use %lu KB, %lu MB free\n", screen.px,
-            (uint64_t)(heap_bytes_in_use() >> 10), (uint64_t)(pmm_free_pages() >> 8));
 
-    desktop_init(boot_el);
-    desktop_run();
+    uart_irq_init();
+    kprintf("smp: %d cores online\n", smp_start());
+
+    if (!thread_create("desktop", desktop_thread, (void *)(uintptr_t)boot_el, 0))
+        panic("cannot create desktop thread");
+    scheduler();
 }

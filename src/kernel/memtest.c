@@ -4,13 +4,16 @@
 #include "pmm.h"
 #include "kprintf.h"
 #include "timer.h"
+#include "sched.h"
+#include "percpu.h"
 
-static uint64_t rng = 0x9e3779b97f4a7c15ull;
-static uint64_t rnd(void)
+static uint64_t xorshift(uint64_t *s)
 {
-    rng ^= rng << 13; rng ^= rng >> 7; rng ^= rng << 17;
-    return rng;
+    *s ^= *s << 13; *s ^= *s >> 7; *s ^= *s << 17;
+    return *s;
 }
+static uint64_t rng = 0x9e3779b97f4a7c15ull;
+static uint64_t rnd(void) { return xorshift(&rng); }
 
 static bool test_pages(int count, size_t pages_each)
 {
@@ -92,5 +95,61 @@ bool memtest_run(void)
 
     kprintf("memtest: %s in %lu ms (free pages %lu -> %lu)\n", ok ? "PASSED" : "FAILED",
             (timer_us() - t0) / 1000, (uint64_t)free0, (uint64_t)pmm_free_pages());
+    return ok;
+}
+
+/* ---- SMP heap stress: every core allocates and frees concurrently ---- */
+static int smp_running, smp_failures;
+
+static void smp_worker(void *arg)
+{
+    enum { N = 128 };
+    uint8_t *ptr[N] = { 0 };
+    size_t len[N];
+    uint64_t seed = 0x1234567ull * ((uintptr_t)arg + 1);
+    uint8_t tag = (uint8_t)(uintptr_t)arg;
+
+    for (int r = 0; r < 20000; r++) {
+        int i = (int)(xorshift(&seed) % N);
+        if (ptr[i]) {
+            for (size_t k = 0; k < len[i]; k++)
+                if (ptr[i][k] != (uint8_t)(tag + i + k)) {
+                    __atomic_fetch_add(&smp_failures, 1, __ATOMIC_RELAXED);
+                    break;
+                }
+            kfree(ptr[i]);
+            ptr[i] = NULL;
+        } else {
+            len[i] = (xorshift(&seed) & 15) == 0 ? (size_t)(xorshift(&seed) % 9000)
+                                                 : (size_t)(xorshift(&seed) % 500);
+            ptr[i] = kmalloc(len[i]);
+            if (!ptr[i]) {
+                __atomic_fetch_add(&smp_failures, 1, __ATOMIC_RELAXED);
+                continue;
+            }
+            for (size_t k = 0; k < len[i]; k++)
+                ptr[i][k] = (uint8_t)(tag + i + k);
+        }
+    }
+    for (int i = 0; i < N; i++)
+        kfree(ptr[i]);
+    __atomic_fetch_sub(&smp_running, 1, __ATOMIC_RELEASE);
+}
+
+bool memtest_run_smp(void)
+{
+    int n = cpus_online();
+    uint64_t t0 = timer_us();
+    size_t heap0 = heap_bytes_in_use();
+    smp_failures = 0;
+    smp_running = n;
+    for (int i = 0; i < n; i++)
+        if (!thread_create("memtest", smp_worker, (void *)(uintptr_t)i, i))
+            __atomic_fetch_sub(&smp_running, 1, __ATOMIC_RELEASE);
+    while (__atomic_load_n(&smp_running, __ATOMIC_ACQUIRE) > 0)
+        thread_sleep_ms(10);
+    bool ok = smp_failures == 0 && heap_bytes_in_use() == heap0;
+    kprintf("memtest: SMP heap stress on %d cores %s in %lu ms\n", n,
+            ok ? "PASSED" : "FAILED", (timer_us() - t0) / 1000);
     return ok;
 }

@@ -137,7 +137,7 @@ static void draw_about(rect_t r)
 
     int y = r.y + TITLE_H + 14;
     ui_pixmap(r.x + 20, y, &logo_pm);
-    ui_text(r.x + 44, y, "Ninefold 0.12 - Milestone 7a", C_BLACK);
+    ui_text(r.x + 44, y, "Ninefold 0.13 - Milestone 7b", C_BLACK);
     ui_text(r.x + 44, y + 15, "bare-metal AArch64, no Linux underneath", C_SHADOW);
     y += 40;
     ui_hline(r.x + 16, y - 8, r.w - 32, C_PLAT_DK);

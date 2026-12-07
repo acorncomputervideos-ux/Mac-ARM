@@ -34,8 +34,10 @@ the SD card. There is no Linux underneath, and it is not SheepShaver.
 > ([docs/TOOLBOX.md](docs/TOOLBOX.md)). Milestone 7a reads the Mac's own
 > disks: HFS and HFS Plus volumes, read-only, with resource forks, from SD
 > card partitions and from disk image files (raw, DiskCopy 4.2,
-> partitioned) ([docs/FILESYSTEM.md](docs/FILESYSTEM.md)). It cannot run
-> Mac applications yet.
+> partitioned) ([docs/FILESYSTEM.md](docs/FILESYSTEM.md)). Milestone 7b
+> gives files on the FAT32 card their Mac parts too: resource forks and
+> Finder info from the `._` (AppleDouble) files macOS writes, and from
+> MacBinary files. It cannot run Mac applications yet.
 > See [docs/ROADMAP.md](docs/ROADMAP.md).
 
 **This is not Apple's Mac OS 9.** Apple has not released classic Mac OS
@@ -49,7 +51,7 @@ Apple code, ROMs or artwork. See [docs/FEASIBILITY.md](docs/FEASIBILITY.md).
 brew install llvm lld qemu
 make            # -> build/kernel8.img
 make run        # boot in QEMU with a test SD image (raspi4b on QEMU >= 9.0, else raspi3b)
-make test       # host unit tests (needs: brew install dtc; mtools, dosfstools, hfsutils optional)
+make test       # host unit tests (needs: brew install dtc; mtools, dosfstools, hfsutils, unar optional)
 make test-usb   # USB stack (xHCI, hub, keyboard, mouse, hot-plug) on QEMU virt
 make send PORT=/dev/cu.usbserial-XXXX   # load a build onto a real Pi over serial
 ```
@@ -71,6 +73,7 @@ src/kernel/                kernel_main, MMU, memory map/DTB, page allocator, hea
                            spinlocks, mutexes, scheduler/threads, SMP bring-up, event queue,
                            block devices + cache, partition maps, storage thread,
                            FAT32 driver, HFS/HFS Plus reader, volumes and disk images (vfs),
+                           AppleDouble/MacBinary (macfile),
                            Mac Roman text, settings, serial kernel loader,
                            DMA pool, USB core + hubs, HID keyboard/mouse, USB thread,
                            self-tests, kprintf, exception/panic reporting
@@ -89,6 +92,7 @@ tools/mksystem.py          builds System.rsrc ('FOND'/'NFNT' fonts) for the SD c
 tools/rsrc.py              resource fork reader/writer
 tools/mksdimg.py           test SD images (MBR/GPT/Apple Partition Map, FAT32 with files)
 tools/mkhfsplus.py         HFS Plus / HFSX volume images from a folder (for tests)
+tools/macfile.py           AppleDouble, MacBinary and DiskCopy 4.2 writers
 tools/sendkernel.py        serial kernel loader client + console (no pyserial needed)
 third_party/fonts/         X11 misc-fixed (public domain), bitmaps from Inter (OFL 1.1)
 tests/                     host unit tests and test data; usb-virt/ runs the USB stack

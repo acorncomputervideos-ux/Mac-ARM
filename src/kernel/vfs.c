@@ -1,5 +1,6 @@
 /* Volume table and path resolution on top of the FAT32 and HFS drivers. */
 #include "vfs.h"
+#include "macfile.h"
 #include "partition.h"
 #include "heap.h"
 #include "kprintf.h"
@@ -172,6 +173,109 @@ static void hfs_to_vfs(const struct hfs_dirent *d, struct vfs_dirent *e)
     mac_date(d->modified, e);
 }
 
+/* ---- Mac files on FAT: AppleDouble "._" files and MacBinary ---- */
+static bool ends_with_ci(const char *name, const char *ext)
+{
+    int n = (int)strlen(name), k = (int)strlen(ext);
+    return n > k && ieq_n(name + n - k, ext, k);
+}
+
+static bool macbinary_name(const char *name)
+{
+    return ends_with_ci(name, ".bin") || ends_with_ci(name, ".macbin");
+}
+
+static const char *base_name(const char *rel)
+{
+    const char *b = rel;
+    for (const char *s = rel; *s; s++)
+        if (*s == '/')
+            b = s + 1;
+    return b;
+}
+
+/* "a/b/name" -> "a/b/._name"; false if it does not fit or is a "._" file. */
+static bool sidecar_path(const char *rel, char *out, int cap)
+{
+    const char *b = base_name(rel);
+    if (!*b || (b[0] == '.' && b[1] == '_'))
+        return false;
+    int dir = (int)(b - rel);
+    if (dir + 2 + (int)strlen(b) + 1 > cap)
+        return false;
+    memcpy(out, rel, (size_t)dir);
+    out[dir] = '.';
+    out[dir + 1] = '_';
+    memcpy(out + dir + 2, b, strlen(b) + 1);
+    return true;
+}
+
+static int fat_rd(void *ctx, uint64_t off, void *buf, uint32_t n)
+{
+    struct fat_file *f = ctx;
+    if (off + n > fat_size(f) || fat_seek(f, (uint32_t)off) < 0)
+        return E_IO;
+    return fat_read(f, buf, n) == (int)n ? 0 : E_IO;
+}
+
+/* Open a FAT file and parse it as AppleDouble (sidecar) or MacBinary.
+ * On success the file stays open in *fp. */
+static int fat_mac_open(struct fat_vol *fv, const char *rel, enum vfs_wrap kind,
+                        struct mac_info *mi, struct fat_file **fp)
+{
+    char sc[300];
+    const char *p = rel;
+    if (kind == VFS_APPLEDOUBLE) {
+        if (!sidecar_path(rel, sc, sizeof sc))
+            return E_NOENT;
+        p = sc;
+    }
+    int r;
+    struct fat_file *f = fat_open(fv, p, FAT_O_READ, &r);
+    if (!f)
+        return r;
+    r = kind == VFS_APPLEDOUBLE ? mf_apple_double(fat_rd, f, fat_size(f), mi)
+                                : mf_macbinary(fat_rd, f, fat_size(f), mi);
+    /* a "._" file must be AppleDouble, not AppleSingle */
+    if (!r && kind == VFS_APPLEDOUBLE && mi->has_data)
+        r = E_BADFS;
+    if (r) {
+        fat_close(f);
+        return r;
+    }
+    *fp = f;
+    return 0;
+}
+
+/* Fill in the Mac parts of a FAT entry. `sidecar`: 1 there is a "._"
+ * file, 0 there is none, -1 unknown (look). */
+static void fat_mac_info(struct fat_vol *fv, const char *rel, int sidecar, struct vfs_dirent *e)
+{
+    if (e->dir || (e->name[0] == '.' && e->name[1] == '_'))
+        return;
+    struct mac_info *mi = kmalloc(sizeof *mi);
+    if (!mi)
+        return;
+    struct fat_file *f;
+    if (sidecar != 0 && !fat_mac_open(fv, rel, VFS_APPLEDOUBLE, mi, &f)) {
+        e->wrap = VFS_APPLEDOUBLE;
+        e->rsrc_size = mi->rsrc_len;
+    } else if (macbinary_name(e->name) && !fat_mac_open(fv, rel, VFS_MACBINARY, mi, &f)) {
+        e->wrap = VFS_MACBINARY;
+        e->size = mi->data_len;
+        e->rsrc_size = mi->rsrc_len;
+    } else {
+        kfree(mi);
+        return;
+    }
+    fat_close(f);
+    e->type = mi->type;
+    e->creator = mi->creator;
+    if (mi->finder_flags & 0x4000)                  /* kIsInvisible */
+        e->hidden = true;
+    kfree(mi);
+}
+
 int vfs_stat(const char *path, struct vfs_dirent *out)
 {
     struct vfs_volume *v;
@@ -182,8 +286,10 @@ int vfs_stat(const char *path, struct vfs_dirent *out)
     if (v->kind == VFS_FAT) {
         struct fat_dirent d;
         r = fat_stat(v->fat, rel, &d);
-        if (!r)
+        if (!r) {
             fat_to_vfs(&d, out);
+            fat_mac_info(v->fat, rel, -1, out);
+        }
     } else {
         struct hfs_dirent d;
         r = hfs_stat(v->hfs, rel, &d);
@@ -195,11 +301,62 @@ int vfs_stat(const char *path, struct vfs_dirent *out)
 
 struct list_ctx { int (*cb)(void *, const struct vfs_dirent *); void *ctx; struct vfs_dirent e; };
 
+/* FAT entries are gathered first: their "._" files are read after the
+ * listing, and the callback then runs with the volume unlocked. */
+struct fat_buf { struct vfs_dirent *e; int n, cap, err; };
+
 static int fat_item(void *ctx, const struct fat_dirent *d)
 {
-    struct list_ctx *c = ctx;
-    fat_to_vfs(d, &c->e);
-    return c->cb(c->ctx, &c->e);
+    struct fat_buf *b = ctx;
+    if (b->n == b->cap) {
+        int cap = b->cap ? b->cap * 2 : 64;
+        struct vfs_dirent *e = kmalloc(sizeof *e * (size_t)cap);
+        if (!e) {
+            b->err = E_NOMEM;
+            return 1;
+        }
+        if (b->n)
+            memcpy(e, b->e, sizeof *e * (size_t)b->n);
+        kfree(b->e);
+        b->e = e;
+        b->cap = cap;
+    }
+    fat_to_vfs(d, &b->e[b->n++]);
+    return 0;
+}
+
+static int fat_list_mac(struct vfs_volume *v, const char *rel,
+                        int (*cb)(void *ctx, const struct vfs_dirent *e), void *ctx)
+{
+    struct fat_buf b = { 0 };
+    int r = fat_list(v->fat, rel, fat_item, &b);
+    if (!r)
+        r = b.err;
+    char *p = kmalloc(600);
+    if (!r && !p)
+        r = E_NOMEM;
+    for (int i = 0; !r && i < b.n; i++) {
+        struct vfs_dirent *e = &b.e[i];
+        if (e->name[0] == '.' && e->name[1] == '_')
+            e->hidden = true;                       /* AppleDouble: part of another item */
+        if (e->dir || e->hidden)
+            continue;
+        int sidecar = 0;
+        for (int j = 0; j < b.n && !sidecar; j++)
+            if (b.e[j].name[0] == '.' && b.e[j].name[1] == '_' && !b.e[j].dir &&
+                ieq_n(b.e[j].name + 2, e->name, (int)strlen(b.e[j].name + 2)))
+                sidecar = 1;
+        if (!sidecar && !macbinary_name(e->name))
+            continue;
+        ksnprintf(p, 600, "%s/%s", rel, e->name);
+        fat_mac_info(v->fat, p, sidecar, e);
+    }
+    for (int i = 0; !r && i < b.n; i++)
+        if (cb(ctx, &b.e[i]))
+            break;
+    kfree(p);
+    kfree(b.e);
+    return r;
 }
 
 static int hfs_item(void *ctx, const struct hfs_dirent *d)
@@ -216,14 +373,16 @@ int vfs_list(const char *path, int (*cb)(void *ctx, const struct vfs_dirent *e),
     int r = vfs_resolve(path, &v, &rel);
     if (r)
         return r;
+    if (v->kind == VFS_FAT)
+        return fat_list_mac(v, rel, cb, ctx);
     struct list_ctx *c = kmalloc(sizeof *c);        /* big: keep it off the stack */
     if (!c)
         return E_NOMEM;
     c->cb = cb;
     c->ctx = ctx;
-    r = v->kind == VFS_FAT ? fat_list(v->fat, rel, fat_item, c) : hfs_list(v->hfs, rel, hfs_item, c);
+    r = hfs_list(v->hfs, rel, hfs_item, c);
     kfree(c);
-    return r;
+    return r > 0 ? 0 : r;
 }
 
 int vfs_mkdir(const char *path)
@@ -239,14 +398,25 @@ int vfs_unlink(const char *path)
     struct vfs_volume *v;
     const char *rel;
     int r = vfs_resolve(path, &v, &rel);
-    return r ? r : v->kind != VFS_FAT ? E_RDONLY : fat_unlink(v->fat, rel);
+    if (r)
+        return r;
+    if (v->kind != VFS_FAT)
+        return E_RDONLY;
+    r = fat_unlink(v->fat, rel);
+    char sc[300];
+    if (!r && sidecar_path(rel, sc, sizeof sc))
+        fat_unlink(v->fat, sc);                     /* its AppleDouble file, if any */
+    return r;
 }
 
 /* ---- files ---- */
+/* On FAT a fork can be part of a file (MacBinary, AppleDouble): the
+ * bytes [base, base + len) of it. */
 struct vfs_file {
     enum vfs_kind kind;
     struct fat_file *fat;
     struct hfs_file *hfs;
+    uint64_t base, len, pos;
 };
 
 struct vfs_file *vfs_open(const char *path, enum vfs_fork fork, int *err)
@@ -263,10 +433,25 @@ struct vfs_file *vfs_open(const char *path, enum vfs_fork fork, int *err)
     if (!r) {
         f->kind = v->kind;
         if (v->kind == VFS_FAT) {
-            if (fork == VFS_RSRC)
-                r = E_NOENT;            /* resource forks on FAT come with AppleDouble files (7b) */
-            else
+            struct mac_info mi;
+            memset(&mi, 0, sizeof mi);
+            if (fork == VFS_RSRC) {
+                /* the resource fork: from "._name", else from a MacBinary file */
+                r = fat_mac_open(v->fat, rel, VFS_APPLEDOUBLE, &mi, &f->fat);
+                if (r && macbinary_name(rel))
+                    r = fat_mac_open(v->fat, rel, VFS_MACBINARY, &mi, &f->fat);
+                if (r)
+                    r = E_NOENT;
+                f->base = mi.rsrc_off;
+                f->len = mi.rsrc_len;
+            } else if (macbinary_name(rel) && !fat_mac_open(v->fat, rel, VFS_MACBINARY, &mi, &f->fat)) {
+                f->base = mi.data_off;
+                f->len = mi.data_len;
+            } else {
                 f->fat = fat_open(v->fat, rel, FAT_O_READ, &r);
+                if (f->fat)
+                    f->len = fat_size(f->fat);
+            }
         } else {
             f->hfs = hfs_open(v->hfs, rel, fork == VFS_RSRC ? HFS_RSRC : HFS_DATA, &r);
         }
@@ -282,17 +467,31 @@ struct vfs_file *vfs_open(const char *path, enum vfs_fork fork, int *err)
 
 int vfs_read(struct vfs_file *f, void *buf, uint32_t n)
 {
-    return f->kind == VFS_FAT ? fat_read(f->fat, buf, n) : hfs_read(f->hfs, buf, n);
+    if (f->kind != VFS_FAT)
+        return hfs_read(f->hfs, buf, n);
+    if (f->pos >= f->len)
+        return 0;
+    n = (uint32_t)MIN((uint64_t)n, f->len - f->pos);
+    int r = fat_seek(f->fat, (uint32_t)(f->base + f->pos));
+    if (r < 0)
+        return r;
+    r = fat_read(f->fat, buf, n);
+    if (r > 0)
+        f->pos += (uint32_t)r;
+    return r;
 }
 
 int vfs_seek(struct vfs_file *f, uint64_t pos)
 {
-    if (f->kind == VFS_FAT)
-        return pos > 0xffffffffu ? E_INVAL : fat_seek(f->fat, (uint32_t)pos);
-    return hfs_seek(f->hfs, pos);
+    if (f->kind != VFS_FAT)
+        return hfs_seek(f->hfs, pos);
+    if (pos > f->len)
+        return E_INVAL;
+    f->pos = pos;
+    return 0;
 }
 
-uint64_t vfs_size(struct vfs_file *f) { return f->kind == VFS_FAT ? fat_size(f->fat) : hfs_size(f->hfs); }
+uint64_t vfs_size(struct vfs_file *f) { return f->kind == VFS_FAT ? f->len : hfs_size(f->hfs); }
 
 void vfs_close(struct vfs_file *f)
 {
@@ -410,10 +609,15 @@ int vfs_mount_image(const char *path)
     m->bd.priv = m;
     /* the whole image as a volume, else the HFS partitions of its map */
     int first = vfs_mount_hfs(&m->bd, path);
-    if (first == E_BADFS) {
+    bool parts = false;
+    if (first < 0 && first != E_NOMEM && first != E_NOSPC) {
+        first = E_BADFS;
         struct part_table *t = kmalloc(sizeof *t);
-        if (!t)
+        if (!t) {
+            vfs_close(f);
+            kfree(m);
             return E_NOMEM;
+        }
         partition_scan(part_reader, &m->bd, m->bd.nblocks, t);
         for (int i = 0; i < t->n; i++) {
             if (t->p[i].fs != FS_HFS && t->p[i].fs != FS_HFSPLUS)
@@ -421,15 +625,21 @@ int vfs_mount_image(const char *path)
             char name[16];
             ksnprintf(name, sizeof name, "img%dp%d", nvols, i + 1);
             struct blockdev *pd = blockdev_partition(&m->bd, name, t->p[i].first, t->p[i].count);
+            parts |= pd != NULL;
             int v = pd ? vfs_mount_hfs(pd, path) : E_NOMEM;
             if (v >= 0 && first < 0)
                 first = v;
         }
         kfree(t);
     }
-    if (first < 0)
+    if (first < 0) {
         kprintf("vfs: %s: no HFS volume found (%s)\n", path, vfs_strerror(first));
-    /* a failed image keeps its (small) device: partitions may point to it */
+        if (!parts) {               /* else a registered partition device still points to it */
+            bcache_forget(&m->bd);
+            vfs_close(f);
+            kfree(m);
+        }
+    }
     return first;
 }
 

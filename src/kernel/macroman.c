@@ -127,3 +127,27 @@ int utf8_to_macroman(const char *s, char *out, int cap)
     out[n] = 0;
     return n;
 }
+
+int macroman_to_utf8(const uint8_t *s, int n, char *out, int cap)
+{
+    int o = 0;
+    for (int i = 0; i < n && s[i]; i++) {
+        uint32_t c = s[i] < 0x80 ? s[i] : mac_roman_hi[s[i] - 0x80];
+        int len = c < 0x80 ? 1 : c < 0x800 ? 2 : 3;
+        if (o + len >= cap)
+            break;
+        if (len == 1) {
+            out[o++] = (char)c;
+        } else if (len == 2) {
+            out[o++] = (char)(0xc0 | c >> 6);
+            out[o++] = (char)(0x80 | (c & 0x3f));
+        } else {
+            out[o++] = (char)(0xe0 | c >> 12);
+            out[o++] = (char)(0x80 | (c >> 6 & 0x3f));
+            out[o++] = (char)(0x80 | (c & 0x3f));
+        }
+    }
+    if (cap > 0)
+        out[o] = 0;
+    return o;
+}

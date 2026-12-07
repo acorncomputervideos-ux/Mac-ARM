@@ -33,3 +33,5 @@ struct blockdev *blockdev_partition(struct blockdev *disk, const char *name,
                                     uint64_t first, uint64_t count);
 
 void bcache_stats(uint64_t *hits, uint64_t *misses);
+/* Drop a whole disk's cached blocks (before freeing the device). */
+void bcache_forget(struct blockdev *disk);

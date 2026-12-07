@@ -1,4 +1,4 @@
-# File systems, settings and the serial loader (milestones 4 and 7a)
+# File systems, settings and the serial loader (milestones 4, 7a and 7b)
 
 ## FAT32 driver
 `src/kernel/fat.c` is a clean-room FAT32 implementation written from the
@@ -71,6 +71,79 @@ images that other tools made or checked:
 
 Optional tools: hfsutils (`brew install hfsutils`) and `mkfs.hfsplus` /
 `fsck.hfsplus` (Linux `hfsprogs`). Without them, those images are skipped.
+
+## Mac files on FAT32 (milestone 7b)
+FAT32 has no resource forks and no Finder info. Macs store them beside or
+around the data in one of two published formats, and Ninefold reads both
+(`src/kernel/macfile.c`, original code from *AppleSingle/AppleDouble
+Formats for Foreign Files*, RFC 1740, and the MacBinary I/II/III
+descriptions):
+
+| Format | What it looks like on the card | Where it comes from |
+|---|---|---|
+| **AppleDouble** | `Name` (the data fork) and `._Name` (resource fork + Finder info) | **macOS writes these** whenever the Finder copies a Mac file to a FAT32 card; also `__MACOSX/` in zips, netatalk, unar |
+| **MacBinary** I, II, III | one file, usually `Name.bin`: header, data fork, resource fork | downloads from classic Mac archives; `hcopy -m`; StuffIt, many tools |
+
+The VFS presents either as one Mac file with two forks:
+
+* `._` files are hidden; the item shows its type and creator (so an
+  `APPL` file is an "Application", a `TEXT` file opens in the viewer),
+  and its size counts both forks.
+* Opening the **resource fork** reads it from the `._` file, or from
+  inside the MacBinary file. The Resource Manager's `OpenResFilePath`
+  uses it, so resources of Mac files on FAT32 can be read.
+* Opening the **data fork** of a MacBinary file gives the data fork inside
+  it, not the encoded file.
+* Deleting a file also deletes its `._` file.
+* The Finder's invisible flag hides a file.
+
+MacBinary II and III are recognised by their CRC; MacBinary I has none,
+so it is accepted only when the whole layout matches exactly (zero bytes
+where the format has them, lengths that end the file). Only files named
+`.bin` or `.macbin` are checked, so ordinary files, Pi firmware
+included, are never unpacked by mistake. A damaged `._` file is ignored:
+the file then shows as a plain file.
+
+Clicking a Mac file that has no viewer (an application, say) shows its
+type, creator, how it is stored and what its resource fork holds:
+
+![An application with an AppleDouble resource fork](media/ninefold-m7b-appledouble.png)
+![A MacBinary text document, unpacked](media/ninefold-m7b-macbinary.png)
+
+To put Mac files on the card from your Mac: copy them in the Finder (macOS
+writes the `._` files itself; don't run `dot_clean` on the card, which
+would merge them away again). From a classic Mac archive, `.bin` files can
+be copied as they are. `tools/macfile.py` writes both formats from the
+command line.
+
+**Tested on the host** (`make test`, `tests/host/test_vfs.c`, linking the
+real VFS, FAT32, HFS and partition code) on a FAT32 volume made by
+`mkfs.fat` and `mcopy` (`tests/host/mk_mac_tests.py`):
+
+* `tools/macfile.py`'s output is first checked by other implementations.
+  genisoimage builds an HFS volume from its plain AppleDouble and MacBinary
+  II/III files, and hfsutils reads the right types, creators and forks
+  back. unar reads its macOS-layout `._` files (in a zip, under
+  `__MACOSX/`) the same way. (genisoimage itself cannot take the macOS
+  layout: its reader copies the 3810-byte Finder info entry into a
+  32-byte structure and aborts.)
+* The volume also holds an AppleDouble file written by **unar** and a
+  MacBinary file written by **hfsutils**, so the reader is tested on other
+  writers' files, not only its own.
+* Lookups, listings, both forks, seeking within a fork, delete, invisible
+  files, look-alikes that must stay plain (`firmware.bin`, a damaged `._`
+  file), and the three kinds of disk image on that volume.
+* 15000 damaged AppleDouble and MacBinary headers: each is rejected, or
+  accepted with forks that lie inside the file. 2000 random `.bin`-like
+  files are never taken for MacBinary I.
+
+Optional tools: dosfstools and mtools (needed for this test), unar
+(`brew install unar`), hfsutils, genisoimage (Linux). Each check is
+skipped, with a note, when its tool is missing.
+
+Not yet: AppleSingle files (one file, both forks) are parsed but not
+offered by the VFS; `__MACOSX/` folders from zips unpacked elsewhere are
+shown as they are; writing resource forks.
 
 ## Disk images
 Click a disk image file in the Files window and it is mounted, read-only,
@@ -196,6 +269,6 @@ the desktop with all four cores; a corrupted transfer is refused with
 * The HFS Plus attributes file (extended attributes) and hard-link and
   alias resolution.
 * Compressed disk images (NDIF, UDIF `.dmg`).
-* Resource forks on FAT32 through AppleDouble (`._name`) and MacBinary
-  files: milestone 7b. Finder windows with icons: 7c.
+* Writing resource forks or Finder info to FAT32 (AppleDouble files are
+  read, not created). Finder windows with icons: milestone 7c.
 * exFAT, renaming and drag-and-drop.

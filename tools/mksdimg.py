@@ -8,7 +8,9 @@
 at DEST if given (e.g. --add build/kernel8.img=kernel8.img). --sample adds
 the demo content: ninefold/settings.txt, ninefold/allow-writes (lets the
 kernel write to this volume), ninefold/desktop.bmp, README.TXT and a
-folder with long file names. Long names are written as VFAT LFN entries.
+folder with long file names, and "Mac Files": an application with an
+AppleDouble resource fork and a MacBinary document (tools/macfile.py).
+Long names are written as VFAT LFN entries.
 
 mbr (default): 1 FAT32 "NINEBOOT" | 2 type 0xDA scratch (write-tested by the
                kernel) | 3 type 0xAF with an HFS header named "Macintosh HD"
@@ -248,8 +250,36 @@ file to read it. Delete ninefold/allow-writes to make the volume
 read-only to Ninefold again.
 """
 
+def pstr(t):
+    b = t.encode("mac_roman")
+    return bytes([len(b)]) + b
+
+
+def sample_mac_files():
+    """Mac files as macOS leaves them on a FAT card: an application whose
+    resource fork is in an AppleDouble "._" file, and a MacBinary document."""
+    import macfile, rsrc
+    app = rsrc.ResourceFork()
+    app.add(b"STR ", 128, pstr("Hello from a resource fork on FAT32."))
+    app.add(b"STR#", 128, struct.pack(">H", 2) + pstr("AppleDouble keeps it in \"._Sample App\".") +
+            pstr("Ninefold reads it; it cannot run applications yet."))
+    app.add(b"vers", 1, bytes([0x01, 0x00, 0x80, 0x00, 0, 0]) + pstr("1.0") + pstr("1.0, an original sample"))
+    note = rsrc.ResourceFork()
+    note.add(b"STR ", 128, pstr("A resource inside a MacBinary file."))
+    text = ("This document came to the card as MacBinary: one file holding the\r"
+            "Mac file's name, type (TEXT), creator, data fork and resource fork.\r"
+            "Ninefold unpacks it: the viewer shows the data fork, with Mac line\r"
+            "endings (CR).\r").encode("mac_roman")
+    return {
+        "Sample App": b"",
+        "._Sample App": macfile.appledouble(b"APPL", b"NFSA", app.to_bytes()),
+        "Mac Note.bin": macfile.macbinary(b"Mac Note", b"TEXT", b"ttxt", text, note.to_bytes()),
+    }
+
+
 def sample_tree():
     return {
+        "Mac Files": sample_mac_files(),
         "README.TXT": SAMPLE_README,
         "ninefold": {
             "settings.txt": SAMPLE_SETTINGS,

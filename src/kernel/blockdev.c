@@ -122,6 +122,15 @@ int blk_read(struct blockdev *d, uint64_t lba, uint32_t count, void *buf)
     return r;
 }
 
+void bcache_forget(struct blockdev *disk)
+{
+    mutex_lock(&cache_lock);
+    for (int i = 0; cache && i < NCACHE; i++)
+        if (cache[i].dev == disk)
+            cache[i].valid = false;
+    mutex_unlock(&cache_lock);
+}
+
 int blk_write(struct blockdev *d, uint64_t lba, uint32_t count, const void *buf)
 {
     int r = raw_io(d, lba, count, (void *)buf, true);

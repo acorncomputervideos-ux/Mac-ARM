@@ -158,6 +158,10 @@ test: $(BUILD)/System.rsrc $(BUILD)/ROM.rsrc
 	$(HOSTCC) -std=c11 -O1 -Wall -Wextra -Isrc/include tests/host/test_hfs.c src/kernel/hfs.c src/kernel/macroman.c -o $(BUILD)/tests/test_hfs
 	$(BUILD)/tests/test_hfs $(BUILD)/tests/hfs > $(BUILD)/tests/hfs.log || { cat $(BUILD)/tests/hfs.log; exit 1; }
 	@grep -E "overflow|damaged|hfs:" $(BUILD)/tests/hfs.log
+	python3 tests/host/mk_mac_tests.py $(BUILD)/tests/vfs $(BUILD)/tests/hfs
+	$(HOSTCC) -std=c11 -O1 -Wall -Wextra -Isrc/include tests/host/test_vfs.c src/kernel/vfs.c src/kernel/fat.c src/kernel/hfs.c src/kernel/partition.c src/kernel/macfile.c src/kernel/macroman.c -o $(BUILD)/tests/test_vfs
+	$(BUILD)/tests/test_vfs $(BUILD)/tests/vfs > $(BUILD)/tests/vfs.log || { cat $(BUILD)/tests/vfs.log; exit 1; }
+	@grep -E "damaged|vfs:|skipped" $(BUILD)/tests/vfs.log
 	@# Toolbox: Memory Manager
 	$(HOSTCC) -std=c11 -O1 -Wall -Wextra -Isrc/include -Isrc tests/host/test_memory.c src/toolbox/memory.c -o $(BUILD)/tests/test_memory
 	$(BUILD)/tests/test_memory

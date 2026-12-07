@@ -12,6 +12,7 @@
 #include "heap.h"
 #include "kprintf.h"
 #include "vfs.h"
+#include "toolbox/resource.h"
 
 #define MAX_ENTS 256
 #define ROW_H 17
@@ -356,6 +357,51 @@ void files_draw(rect_t r)
 static int open_text(const char *path);
 static int open_picture(const char *path);
 
+static void fourcc(char *b, uint32_t t)
+{
+    for (int i = 0; i < 4; i++) {
+        char c = (char)(t >> (24 - 8 * i));
+        b[i] = c >= 0x20 && c < 0x7f ? c : '?';
+    }
+    b[4] = 0;
+}
+
+/* What a file without a viewer is: its Finder type and creator, how its
+ * Mac parts are stored, and what its resource fork holds. */
+static void mac_file_info(const struct ent *e, const char *path)
+{
+    const struct vfs_dirent *d = &e->d;
+    if (!d->type && !d->rsrc_size) {
+        set_msg(C_SHADOW, "\"%s\": no viewer for this kind of file yet.%s", d->name, "");
+        return;
+    }
+    char t[5], c[5], res[48] = "";
+    fourcc(t, d->type);
+    fourcc(c, d->creator);
+    if (d->rsrc_size) {
+        int16_t saved = CurResFile(), ref = OpenResFilePath(path);
+        if (ref >= 0) {
+            int types = Count1Types(), n = 0;
+            for (int i = 1; i <= types; i++) {
+                ResType rt;
+                Get1IndType(&rt, (int16_t)i);
+                n += Count1Resources(rt);
+            }
+            CloseResFile(ref);
+            ksnprintf(res, sizeof res, "%d resource%s of %d type%s", n, n == 1 ? "" : "s", types,
+                      types == 1 ? "" : "s");
+        } else {
+            ksnprintf(res, sizeof res, "%u-byte resource fork", (unsigned)d->rsrc_size);
+        }
+        UseResFile(saved);
+    }
+    static const char *const how[] = { "", ", AppleDouble", ", MacBinary" };
+    char b[100];
+    ksnprintf(b, sizeof b, "%s %s/%s%s%s%s", d->type == FOURCC('A', 'P', 'P', 'L') ? "Application" : "Mac file",
+              t, c, how[d->wrap < 3 ? d->wrap : 0], res[0] ? ": " : "", res);
+    set_msg(C_SHADOW, "%s%s", b, "");
+}
+
 enum win_kind files_click(rect_t r, int x, int y)
 {
     struct layout L;
@@ -413,7 +459,7 @@ enum win_kind files_click(rect_t r, int x, int y)
         return WIN_FILES;
     }
     default:
-        set_msg(C_SHADOW, "\"%s\": no viewer for this kind of file yet.%s", e->d.name, "");
+        mac_file_info(e, path);
         return WIN_FILES;
     }
 }

@@ -11,6 +11,12 @@
  * on another volume (vfs_mount_image): raw HFS/HFS+ images, DiskCopy 4.2
  * images, and images with an Apple partition map.
  *
+ * Mac files on FAT32 keep their resource fork and Finder info the way
+ * macOS and older Mac tools store them there (macfile.h): an AppleDouble
+ * "._name" file beside the file, or a MacBinary file ("name.bin"), whose
+ * forks the VFS unpacks. Listings and vfs_open show either as one Mac
+ * file with two forks; "._" files themselves are hidden.
+ *
  * WRITE SAFETY: a FAT volume is mounted read-only unless its root contains
  * "ninefold/allow-writes". Create that file on a card you are happy for
  * this experimental kernel to modify. HFS volumes are always read-only. */
@@ -20,6 +26,8 @@
 
 enum vfs_kind { VFS_FAT, VFS_HFS };
 enum vfs_fork { VFS_DATA, VFS_RSRC };
+/* How a FAT file carries its Mac parts. */
+enum vfs_wrap { VFS_PLAIN, VFS_APPLEDOUBLE, VFS_MACBINARY };
 
 struct vfs_volume {
     char name[32];
@@ -40,6 +48,7 @@ struct vfs_dirent {
     uint32_t type, creator;     /* Finder type and creator (HFS), else 0 */
     uint16_t year;              /* modification date; 0 if unknown */
     uint8_t month, day;
+    uint8_t wrap;               /* enum vfs_wrap */
 };
 
 struct vfs_file;
@@ -60,10 +69,11 @@ int64_t vfs_free_bytes(struct vfs_volume *v);          /* -1 if unknown */
 int vfs_resolve(const char *path, struct vfs_volume **vol, const char **rel);
 
 int vfs_stat(const char *path, struct vfs_dirent *out);
-/* cb returns non-zero to stop. It must not call into the same volume. */
+/* cb returns non-zero to stop (still a success: vfs_list returns 0 or a
+ * negative error). It must not call into the same volume. */
 int vfs_list(const char *path, int (*cb)(void *ctx, const struct vfs_dirent *e), void *ctx);
 int vfs_mkdir(const char *path);
-int vfs_unlink(const char *path);
+int vfs_unlink(const char *path);                      /* also removes its "._" file */
 
 struct vfs_file *vfs_open(const char *path, enum vfs_fork fork, int *err);    /* read-only */
 int vfs_read(struct vfs_file *f, void *buf, uint32_t n);

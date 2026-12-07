@@ -104,10 +104,11 @@ def dlog_res(height, width, proc_id, title, ditl, visible=True, go_away=False, p
 # The shell's menus.
 MENUS = [
     (128, APPLE_TITLE, ["About Ninefold…", "-", "Desktop Settings…", "(Chooser"]),
-    (129, "File", ["New Folder/N", "Open/O", "Open Volume", "-", "Get Info/I", "-", "Close Window/W"]),
+    (129, "File", ["New Folder/N", "Open/O", "Open Volume", "-", "Get Info/I", "Duplicate/D", "-",
+                   "Move to Bin", "-", "Close Window/W"]),
     (130, "Edit", ["(Undo/Z", "-", "(Cut/X", "(Copy/C", "(Paste/V", "(Clear", "(Select All/A"]),
     (131, "View", ["as Icons", "as List", "-", "Clean Up"]),
-    (132, "Special", ["(Empty Bin…", "Memory Test", "CPU Monitor", "Parallel Demo",
+    (132, "Special", ["Empty Bin…", "Memory Test", "CPU Monitor", "Parallel Demo",
                       "QuickDraw Demo", "-", "Restart", "Shut Down"]),
     (133, "Help", ["Ninefold Help/?"]),
 ]
@@ -124,27 +125,35 @@ DITLS = {
     131: [(BUTTON, (96, 266, 116, 344), "Create"), (BUTTON, (96, 178, 116, 256), "Cancel"),
           (STATTEXT | DISABLED, (14, 20, 32, 344), "Name of the new folder:"),
           (EDITTEXT, (46, 23, 62, 341), "untitled folder")],
+    132: [(BUTTON, (90, 300, 110, 380), "Replace"), (BUTTON, (90, 210, 110, 290), "Cancel"),
+          (STATTEXT | DISABLED, (10, 74, 80, 384),
+           "An item named \"^0\" already exists in this location. Do you want to replace it with the "
+           "one you are ^1?")],
+    133: [(BUTTON, (90, 300, 110, 380), "OK"), (BUTTON, (90, 210, 110, 290), "Cancel"),
+          (STATTEXT | DISABLED, (10, 74, 80, 384),
+           "The Bin contains ^0. Are you sure you want to permanently remove ^1?")],
     # The built-in applications (src/apps): Save As, save changes, a note.
-    132: [(BUTTON, (96, 266, 116, 344), "Save"), (BUTTON, (96, 178, 116, 256), "Cancel"),
+    140: [(BUTTON, (96, 266, 116, 344), "Save"), (BUTTON, (96, 178, 116, 256), "Cancel"),
           (STATTEXT | DISABLED, (14, 20, 32, 344), "^0"),
           (EDITTEXT, (46, 23, 62, 341), "untitled")],
-    133: [(BUTTON, (90, 310, 110, 380), "Save"), (BUTTON, (90, 210, 110, 290), "Cancel"),
+    141: [(BUTTON, (90, 310, 110, 380), "Save"), (BUTTON, (90, 210, 110, 290), "Cancel"),
           (BUTTON, (90, 74, 110, 174), "Don't Save"),
           (STATTEXT | DISABLED, (10, 74, 74, 384), "Save changes to \u201c^0\u201d before closing?")],
-    134: [(BUTTON, (90, 310, 110, 380), "OK"), (STATTEXT | DISABLED, (10, 74, 80, 384), "^0")],
+    142: [(BUTTON, (90, 310, 110, 380), "OK"), (STATTEXT | DISABLED, (10, 74, 80, 384), "^0")],
 }
-ALERTS = [(128, 122, 400, 128), (129, 122, 400, 129), (130, 122, 400, 130),   # id, height, width, DITL
-          (131, 122, 400, 133), (132, 122, 400, 134)]
+ALERTS = [(128, 122, 400, 128), (129, 122, 400, 129), (130, 122, 400, 130),    # id, height, width, DITL
+          (131, 122, 400, 132), (132, 122, 400, 133),
+          (140, 122, 400, 141), (141, 122, 400, 142)]   # the built-in apps
 MOVABLE_DBOX = 5
 DIALOGS = [(128, 128, 364, MOVABLE_DBOX, "New Folder", 131),                  # id, height, width, proc, title, DITL
-           (129, 128, 364, MOVABLE_DBOX, "Save", 132)]
+           (129, 128, 364, MOVABLE_DBOX, "Save", 140)]
 
 # The shell's windows: ID = 128 + kind (the kind is also the refCon).
 # Bounds are the content area in global coordinates, for a 1024x768 screen.
 ZOOM_NO_GROW = 12
 WINDOWS = [
     (1, "About Ninefold", (111, 258, 414, 766)),
-    (2, "Ninefold Help", (161, 288, 404, 736)),
+    (2, "Ninefold Help", (161, 288, 458, 736)),
     (3, "Volume", (121, 66, 444, 694)),
     (4, "CPU Monitor", (101, 248, 494, 776)),
     (5, "Parallel Demo", (81, 298, 434, 726)),

@@ -55,7 +55,7 @@ Apps draw only with the Toolbox (QuickDraw, TextEdit, the Control and Dialog
 Managers), so turning them into separate applications later is mostly
 packaging. `src/apps/apps.c` is the glue to the shell, and
 `src/apps/apphelp.c` has the shared Save dialog and alerts (`'DLOG'` 129,
-`'ALRT'` 131 and 132 in the built-in resources). To add an app, write
+`'ALRT'` 140 and 141 in the built-in resources). To add an app, write
 `src/apps/<name>.c` with a `struct app`, declare it in `app.h` and list it in
 `apps[]` in `apps.c`.
 

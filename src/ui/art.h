@@ -82,6 +82,44 @@ static const char *const bin_rows[] = {
 };
 static const struct pixmap bin_pm = { 32, 32, bin_rows };
 
+/* The Bin with something in it: paper above the lid. */
+static const char *const bin_full_rows[] = {
+    "K000000 G909090 Dc8c8c8 Wffffff",
+    "..........KKKK...KKKK...........",
+    "........KKWWWWK.KWWWWK.KKK......",
+    "......KKWWGWWWWKWWGWWWKWWWK.....",
+    ".....KWWWWWGWWWKWWWWGWKWGWWK....",
+    ".....KWGWWWWWWKWWGWWWWWWWWGK....",
+    "....KWWWGWWWGWWWWWWGWWWWGWWWK...",
+    "....KWWWWWWWWWWWWWWWWWWWWWWWK...",
+    "......KKKKKKKKKKKKKKKKKKKK......",
+    ".....KWWWWWWWWWWWWWWWWWWWDK.....",
+    ".....KDDDDDDDDDDDDDDDDDDDGK.....",
+    "......KKKKKKKKKKKKKKKKKKKK......",
+    "......KWDDDDDDDDDDDDDDDDGK......",
+    "......KWDDWGDDWGDDWGDDDDGK......",
+    "......KWDDWGDDWGDDWGDDDDGK......",
+    "......KWDDWGDDWGDDWGDDDDGK......",
+    "......KWDDWGDDWGDDWGDDDDGK......",
+    "......KWDDWGDDWGDDWGDDDDGK......",
+    ".......KWDWGDDWGDDWGDDDGK.......",
+    ".......KWDWGDDWGDDWGDDDGK.......",
+    ".......KWDWGDDWGDDWGDDDGK.......",
+    ".......KWDWGDDWGDDWGDDDGK.......",
+    ".......KWDWGDDWGDDWGDDDGK.......",
+    ".......KWDWGDDWGDDWGDDDGK.......",
+    ".......KWDWGDDWGDDWGDDDGK.......",
+    "........KWDDDDDDDDDDDDGK........",
+    "........KWDDDDDDDDDDDDGK........",
+    "........KWDDDDDDDDDDDDGK........",
+    "........KWGGGGGGGGGGGGGK........",
+    "................................",
+    "................................",
+    "................................",
+    "................................",
+};
+static const struct pixmap bin_full_pm = { 32, 32, bin_full_rows };
+
 /* Pointer, 12x19. */
 #define CURSOR_W 12
 #define CURSOR_H 19

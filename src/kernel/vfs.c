@@ -810,26 +810,58 @@ static int names_add(void *ctx, const struct fat_dirent *e)
     return kids_add(k, &v);
 }
 
-static void remove_tree(struct fat_vol *fv, const char *rel, int depth)
+static int remove_tree(struct fat_vol *fv, const char *rel, int depth)
 {
     struct fat_dirent d;
-    if (fat_stat(fv, rel, &d) || depth > COPY_DEPTH + 1)
-        return;
+    int r = fat_stat(fv, rel, &d);
+    if (r)
+        return r;
+    if (depth > 64)
+        return E_RANGE;
+    int first = 0;
     if (d.attr & FAT_ATTR_DIR) {
         struct kids k = { 0 };
-        fat_list(fv, rel, names_add, &k);
+        first = fat_list(fv, rel, names_add, &k);
+        if (!first)
+            first = k.err;
         for (int i = 0; i < k.n; i++) {
             char *p = join(rel, k.e[i].name);
-            if (p)
-                remove_tree(fv, p, depth + 1);
+            r = p ? remove_tree(fv, p, depth + 1) : E_NOMEM;
+            if (r && !first)
+                first = r;
             kfree(p);
         }
         kfree(k.e);
     }
-    fat_unlink(fv, rel);
+    r = fat_unlink(fv, rel);
+    return first ? first : r;
 }
 
-int vfs_copy(const char *from, const char *to_dir, char *made, int made_cap, vfs_progress progress, void *ctx)
+int vfs_delete(const char *path)
+{
+    struct vfs_volume *v;
+    const char *rel;
+    int r = vfs_resolve(path, &v, &rel);
+    if (r)
+        return r;
+    if (v->kind != VFS_FAT)
+        return E_RDONLY;
+    if (!*rel || (rel[0] == '/' && !rel[1]))
+        return E_INVAL;                             /* the volume itself */
+    struct fat_dirent d;
+    if ((r = fat_stat(v->fat, rel, &d)))
+        return r;
+    r = remove_tree(v->fat, rel, 0);
+    size_t n = strlen(rel) + 3;
+    char *sc = kmalloc(n);
+    if (sc && sidecar_path(rel, sc, (int)n))
+        fat_unlink(v->fat, sc);                     /* its "._" file, if any */
+    kfree(sc);
+    return r;
+}
+
+int vfs_copy(const char *from, const char *to_dir, const char *as, char *made, int made_cap, vfs_progress progress,
+             void *ctx)
 {
     struct vfs_volume *sv, *dv;
     const char *srel, *drel;
@@ -853,7 +885,10 @@ int vfs_copy(const char *from, const char *to_dir, char *made, int made_cap, vfs
     if (sv == dv && ieq_n(drel, srel, (int)sl) && (drel[sl] == 0 || drel[sl] == '/'))
         return E_INVAL;
     char name[FAT_MAX_NAME];
-    fat_name_for(&d, name, sizeof name);
+    if (as)
+        ksnprintf(name, sizeof name, "%s", as);     /* FAT refuses a name it can't hold */
+    else
+        fat_name_for(&d, name, sizeof name);
     char *dst = join(drel, name);
     if (!dst)
         return E_NOMEM;
@@ -881,7 +916,7 @@ int vfs_copy(const char *from, const char *to_dir, char *made, int made_cap, vfs
     }
     kfree(c.buf);
     kfree(dst);
-    if (!r && made)
+    if ((!r || r == E_EXIST) && made)      /* E_EXIST: the item in the way */
         ksnprintf(made, (size_t)made_cap, "%s/%s", to_dir, name);
     return r;
 }

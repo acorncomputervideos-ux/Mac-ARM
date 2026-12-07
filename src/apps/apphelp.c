@@ -1,7 +1,7 @@
 /*
  * Small helpers shared by the built-in applications (original): drawing
  * in 0xRRGGBB colours and C strings, and the Save dialog and alerts from
- * the built-in resources ('DLOG' 129, 'ALRT' 130-132; tools/mkrom.py).
+ * the built-in resources ('DLOG' 129, 'ALRT' 130, 140 and 141; tools/mkrom.py).
  */
 #include "apps/app.h"
 #include "toolbox/quickdraw.h"
@@ -10,7 +10,7 @@
 #include "vfs.h"
 #include "kprintf.h"
 
-enum { ALRT_STOP = 130, ALRT_SAVE_CHANGES = 131, ALRT_NOTE = 132, DLOG_SAVE = 129 };
+enum { ALRT_STOP = 130, ALRT_SAVE_CHANGES = 140, ALRT_NOTE = 141, DLOG_SAVE = 129 };
 enum { SV_SAVE = 1, SV_CANCEL = 2, SV_PROMPT = 3, SV_NAME = 4 };
 
 void app_inval(WindowPtr w)

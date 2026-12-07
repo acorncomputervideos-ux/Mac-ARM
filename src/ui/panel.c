@@ -170,18 +170,6 @@ void appearance_draw(rect_t r)
 }
 
 /* ---- control panel ------------------------------------------------------------- */
-static const char *const radio_rows[2][13] = {
-    { "K000000 Wffffff G999999",
-      "....GGGG....", "..GG....GG..", ".G..WWWW..W.", ".G.WWWWWW.W.", "G.WWWWWWWW.W",
-      "G.WWWWWWWW.W", "G.WWWWWWWW.W", "G.WWWWWWWW.W", ".G.WWWWWW.W.", ".G..WWWW..W.",
-      "..WW....WW..", "....WWWW...." },
-    { "K000000 Wffffff G999999",
-      "....GGGG....", "..GG....GG..", ".G..WWWW..W.", ".G.WWWWWW.W.", "G.WWWKKWWW.W",
-      "G.WWKKKKWW.W", "G.WWKKKKWW.W", "G.WWWKKWWW.W", ".G.WWWWWW.W.", ".G..WWWW..W.",
-      "..WW....WW..", "....WWWW...." },
-};
-static const struct pixmap radio_pm[2] = { { 12, 12, radio_rows[0] }, { 12, 12, radio_rows[1] } };
-
 static rect_t swatch_rect(rect_t c, int i) { return R(c.x + 20 + i * 44, c.y + 34, 36, 26); }
 static rect_t radio_rect(rect_t c, int i) { return R(c.x + 20, c.y + 104 + i * 22, 220, 18); }
 static rect_t preview_rect(rect_t c) { return R(c.x + c.w - 196, c.y + 98, 176, 132); }
@@ -203,12 +191,7 @@ void panel_draw(rect_t r)
     }
     gfx_hline(c.x + 16, c.y + 74, c.w - 32, C_PLAT_DK);
     gfx_text(c.x + 20, c.y + 82, "Desktop picture", C_BLACK);
-    for (int i = 0; i < 3; i++) {
-        rect_t rr = radio_rect(c, i);
-        bool enabled = i == PIC_NONE || pic;
-        gfx_pixmap(rr.x, rr.y + 2, &radio_pm[mode == (enum pic_mode)i]);
-        gfx_text(rr.x + 20, rr.y + 2, mode_labels[i], enabled ? C_BLACK : C_DISABLED);
-    }
+    /* the three radio buttons are Control Manager controls, drawn by the shell */
     char l[120];
     if (pic)
         ksnprintf(l, sizeof l, "Picture: %s (%d x %d)", pic_path, pw, ph);
@@ -260,11 +243,19 @@ bool panel_click(rect_t r, int x, int y)
             save();
             return true;
         }
-    for (int i = 0; i < 3; i++)
-        if (rect_contains(radio_rect(c, i), x, y) && (i == PIC_NONE || pic) && mode != (enum pic_mode)i) {
-            mode = (enum pic_mode)i;
-            save();
-            return true;
-        }
     return false;
+}
+
+rect_t panel_radio_rect(rect_t r, int i) { return radio_rect(window_content(r), i); }
+const char *panel_mode_label(int i) { return mode_labels[i]; }
+int panel_mode(void) { return (int)mode; }
+bool panel_mode_enabled(int i) { return i == PIC_NONE || pic; }
+
+bool panel_set_mode(int i)
+{
+    if (i < 0 || i > 2 || !panel_mode_enabled(i) || mode == (enum pic_mode)i)
+        return false;
+    mode = (enum pic_mode)i;
+    save();
+    return true;
 }

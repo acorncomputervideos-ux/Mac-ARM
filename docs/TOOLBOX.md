@@ -13,7 +13,7 @@ Milestone 6 is built in four steps:
 | **6a** | Guest memory, Memory Manager, Resource Manager, Font Manager, fonts loaded from the SD card | **done** |
 | **6b** | QuickDraw: GrafPorts, regions, clipping, patterns, pen, lines, text through ports, CopyBits | **done** |
 | **6c** | Event Manager, Window Manager, Menu Manager (from 'MENU' resources); the desktop shell rebuilt on them | **done** |
-| 6d | Control Manager, Dialog Manager ('DLOG'/'DITL'), Alerts; window contents drawn with QuickDraw and controls | next |
+| **6d** | Control Manager, TextEdit, Dialog Manager ('DLOG'/'DITL'), Alerts; the shell uses scroll bars, radio buttons, a dialog and alerts | **done** |
 
 ## Guest memory
 
@@ -270,13 +270,115 @@ drawn entirely through QuickDraw calls in a colour port
 resources, colour tables ('mctb', 'wctb'), the Help menu's balloon items,
 `MenuChoice`, and the Window Manager's `GetAuxWin` family.
 
+## Control Manager (`src/toolbox/controls.c`)
+
+Controls are `ControlRecord`s in guest memory in the documented 296-byte
+layout, chained from the window's `controlList`, so that 68k and PowerPC
+code will later see the fields they expect. `contrlDefProc` holds the
+definition ID rather than a 'CDEF' handle: the standard controls are
+built in, in a Platinum look drawn with QuickDraw.
+
+- Kinds: push buttons (0 / 368), check boxes (1 / 369), radio buttons
+  (2 / 370), scroll bars (16, 384, 386 live), progress bars (80),
+  separators (144) and group boxes (160). `useWFont` (+8) draws the title
+  in the window's font instead of the system font.
+- `NewControl`, `GetNewControl` ('CNTL'), `DisposeControl`,
+  `KillControls`, `ShowControl`/`HideControl`, `DrawControls`,
+  `Draw1Control`, `UpdateControls`, `HiliteControl` (255 dims a control).
+- `FindControl`, `TestControl`, `TrackControl`. Arrows and page areas
+  repeat after 18 ticks, then every 3, calling the action procedure; the
+  thumb follows the mouse live and calls the action with `inThumb`.
+  `kUseStoredAction` uses the procedure set with `SetControlAction`.
+- `MoveControl`, `SizeControl`, `Set`/`GetControlValue`, `Minimum`,
+  `Maximum` (values are clamped), `Title`, `Reference`, `Variant`,
+  `GetControlBounds`, `IsControlVisible`/`Active`.
+- `SetControlData` supports the default-button tag (`'dflt'`): the button
+  gets the thick ring of a default button.
+
+Not yet: custom 'CDEF's, pop-up menus, sliders, little arrows, tabs, and
+the rest of the Appearance Manager's control tags. A native C action
+procedure is a host function pointer kept outside guest memory; 68k
+action procedures come with milestone 8.
+
+## TextEdit (`src/toolbox/textedit.c`)
+
+Monostyled TextEdit with the documented `TERec` layout (line starts at
+offset 96): `TENew`, `TEDispose`, `TESetText`, `TEGetText`, `TECalText`,
+`TESetSelect`, `TEActivate`/`TEDeactivate`, `TEIdle` (blinking caret),
+`TEKey` (typing, backspace, forward delete, the four arrows), `TEClick`
+(drag selection, shift-extend, double-click selects a word), `TEUpdate`,
+`TETextBox`, `TEScroll`, `TESetAlignment`, `TEInsert`, `TEDelete`,
+`TECut`/`TECopy`/`TEPaste` with a private scrap, `TEGetOffset`,
+`TEGetPoint`. Lines wrap at word boundaries inside the destination
+rectangle; drawing is clipped to the view rectangle. Not yet: styled text
+('styl'), the Scrap Manager (`TEFromScrap`/`TEToScrap` do nothing), auto
+scrolling and the click loop hook.
+
+## Dialog Manager and alerts (`src/toolbox/dialogs.c`)
+
+A dialog is a `DialogRecord` (170 bytes): a window with `windowKind =
+dialogKind`, then the item list, the TextEdit record its edit fields
+share, the current edit field and the default item. Item lists are
+'DITL's; each item's placeholder holds its control handle or its text
+handle as on the Mac, and the current edit field's text handle *is*
+TextEdit's text, so `GetDialogItemText` reads what was typed.
+
+- `NewDialog`, `NewColorDialog`, `GetNewDialog` ('DLOG'), `CloseDialog`,
+  `DisposeDialog`, `DrawDialog`, `UpdateDialog`.
+- `ModalDialog`, `IsDialogEvent`, `DialogSelect`. The standard filter is
+  always applied: Return and Enter choose the default item, Escape and
+  Command-period the cancel item, with the button flashing. Clicks
+  outside a modal dialog beep (`SysBeep` flashes the menu bar). Tab
+  moves to the next edit field; Command-X/C/V/A work in edit fields.
+  As on the Mac, `ModalDialog` returns each keystroke in an edit field
+  as a hit on that item, so an application loops until a button is hit.
+- `CountDITL`, `Get`/`SetDialogItem`, `Get`/`SetDialogItemText`,
+  `SelectDialogItemText`, `Hide`/`ShowDialogItem` (the documented 16384
+  offset), `FindDialogItem`, `SetDialogDefaultItem`,
+  `SetDialogCancelItem`, `DialogCut`/`Copy`/`Paste`/`Delete`, `ParamText`
+  (^0–^3 in static text).
+- `Alert`, `StopAlert`, `NoteAlert`, `CautionAlert` from 'ALRT'
+  resources: the stage word decides the default button (bit 3: item 2),
+  the cancel item is the button titled "Cancel" (or the only button), and
+  the alert is placed by its positioning word. The stop, note and caution
+  icons are Ninefold's own drawings, made with QuickDraw polygons and
+  ovals; they are not Apple's icons. `PlotIcon` draws 32×32 'ICON's.
+
+Native extensions, until applications can supply 68k code: user items
+are drawn by C functions registered with `dm_set_user_item`, and
+`dm_hooks.other_event` receives what `ModalDialog` would otherwise have
+to drop while a modal dialog is up: other windows' update and activate
+events, null events (the shell keeps its clock and demo running),
+disk events and application events.
+
+Not yet: picture items (drawn as a frame), 'ictb'/'dctb' colour item
+lists, alert sounds, the alert stages' beeps and "show the alert only the
+nth time", and `DLGX`/`dftb` Appearance dialog features beyond default and
+cancel items. Movable modal dialogs can be dragged by their title bar.
+
+## Resource formats
+
+Resources follow the documented Mac formats byte for byte, so that real
+application resources will load unchanged later:
+
+| Type | Layout |
+|---|---|
+| 'WIND' | bounds (8), procID (2), visible (1 + fill), goAway (1 + fill), refCon (4) at 14, title at 18, then an optional positioning word at an even offset |
+| 'DLOG' | bounds, procID, visible, goAway, refCon at 14, item list ID at 18, title at 20, optional positioning word |
+| 'ALRT' | bounds, item list ID, stages (4 × 4 bits), optional positioning word |
+| 'DITL' | count − 1, then per item: placeholder (4), bounds (8), type (1), data length (1), data padded to an even length |
+| 'CNTL' | bounds, value, visible (1 + fill), max, min, procID, refCon at 18, title at 22 |
+
 ## Built-in resources (`tools/mkrom.py`)
 
 The kernel carries a small resource file, `build/ROM.rsrc`, linked into
 its image (`src/toolbox/romrsrc.S`). `toolbox_open_rom` opens it at the
 bottom of the resource chain, as a Mac's ROM resources sit below the
 System file. It is all original: the shell's menus ('MENU' 128–133,
-'MBAR' 128) and window templates ('WIND' 128 + kind).
+'MBAR' 128), window templates ('WIND' 128 + kind), the scroll bar
+('CNTL' 128), the New Folder dialog ('DLOG' 128, 'DITL' 131) and the
+alerts: Restart and Shut Down confirmations and a general error
+('ALRT'/'DITL' 128–130). The messages are Ninefold's own wording.
 
 ## The desktop shell (`src/ui/desktop.c`)
 
@@ -289,8 +391,28 @@ open at once. The desktop icons open with a double-click.
 Window contents other than the QuickDraw Demo are still drawn with the
 shell's own 2D renderer: on an update event each rectangle of the region
 to redraw (`BeginUpdate` restricts the visible region to it) becomes the
-renderer's clip rectangle. Moving them onto QuickDraw and the Control
-Manager is part of 6d.
+renderer's clip rectangle. The Control Manager then draws the window's
+controls over it:
+
+- The Files and Text windows have vertical scroll bars ('CNTL' 128). The
+  arrows scroll by a line, the page areas by a window less one line, and
+  the thumb scrolls live. The arrow, Page Up/Down, Home and End keys and
+  the space bar scroll the front window. A scroll bar is dimmed when
+  there is nothing to scroll or its window is not in front.
+- Desktop Settings chooses the picture mode with three radio buttons;
+  the picture modes are dimmed while there is no picture.
+- File > New Folder asks for the name in a movable modal dialog. A name
+  that is empty, too long or contains `/`, `:` or `\` is refused with a
+  stop alert, and so is a name the file system rejects; the dialog then
+  stays open with the name selected.
+- Special > Restart and Shut Down ask first with a caution alert;
+  Return chooses the action, Escape cancels.
+
+![The Restart confirmation alert](media/ninefold-m6d-alert.png)
+
+![The Text window's scroll bar](media/ninefold-m6d-scroll.png)
+
+![Desktop Settings radio buttons](media/ninefold-m6d-radios.png)
 
 ![Menus in milestone 6c](media/ninefold-m6c-menus.png)
 
@@ -302,7 +424,7 @@ through the event queue.
 
 ## Tests
 
-`make test` runs eight host test programs for the Toolbox:
+`make test` runs ten host test programs for the Toolbox:
 
 - `test_memory`: directed checks, then 400,000 random operations against a
   shadow model in a roomy zone and a tight one, which exercises purging and
@@ -339,3 +461,19 @@ through the event queue.
   pixel must show the front-most window covering it (content or frame)
   or the desktop, and exactly one window, the front one, must be
   highlighted.
+- `test_controls`: control records and their fields, drawing checked at
+  the pixel, values and clamping, hit testing, button tracking, the
+  default ring, every scroll bar part, repeating arrow and page actions
+  while the button is held, `kUseStoredAction`, live thumb dragging,
+  horizontal bars, progress bars, clipping under a window in front,
+  `MoveControl`/`SizeControl`/`DisposeControl`, `GetNewControl` and
+  `KillControls`. `CONTROLS_PPM=file` saves a picture of the controls.
+- `test_dialogs`: TextEdit (wrapping, typing and deleting, cut and paste,
+  offset/point round trips, up and down arrows, clipping to the view,
+  selection highlight, caret blinking, drag and double-click selection),
+  then the New Folder dialog driven by scripted input (typing then
+  Return, Escape, clicking Cancel, a click outside, an inactive default
+  button), item text and selection, hiding and showing items, Tab
+  between two fields, and stop, caution and note alerts with `ParamText`,
+  checking the icons, the buttons and that the screen is restored
+  afterwards. `ALERT_PPM=file` saves a picture of an alert.

@@ -37,10 +37,16 @@ void draw_text_clipped(int x, int y, const char *s, int maxw, color_t c);
 void files_open(const char *path);            /* e.g. "/NINEBOOT" */
 void files_draw(rect_t r);
 enum win_kind files_click(rect_t r, int x, int y);
-void files_new_folder(void);
+int files_new_folder(const char *name);       /* 0 or a vfs error */
+/* Scrolling, by rows (files) or lines (text): the shell's scroll bars. */
+rect_t files_scroll_rect(rect_t r);
+void files_scroll_info(rect_t r, int *top, int *max_top, int *page);
+void files_set_top(int top);
+rect_t viewer_scroll_rect(rect_t r);
+void viewer_scroll_info(rect_t r, int *top, int *max_top, int *page);
+void viewer_set_line(int line);
 const char *files_title(void);
 void viewer_draw_text(rect_t r);
-enum win_kind viewer_click_text(rect_t r, int x, int y);
 void viewer_draw_picture(rect_t r);
 enum win_kind viewer_click_picture(rect_t r, int x, int y);
 void viewer_close(void);
@@ -52,6 +58,12 @@ void appearance_draw(rect_t r);              /* desktop background */
 bool appearance_set_picture(const char *path, const char **msg);
 void panel_draw(rect_t r);
 bool panel_click(rect_t r, int x, int y);    /* true: desktop needs redraw */
+/* The picture-mode radio buttons (controls made by the shell). */
+rect_t panel_radio_rect(rect_t r, int i);
+const char *panel_mode_label(int i);
+int panel_mode(void);
+bool panel_mode_enabled(int i);
+bool panel_set_mode(int i);                  /* true: changed (desktop needs redraw) */
 
 /* qddemo.c: Special > QuickDraw Demo, drawn through QuickDraw into the
  * current port (the demo window, during its update). */

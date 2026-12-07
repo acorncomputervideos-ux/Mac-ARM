@@ -1,0 +1,755 @@
+/*
+ * Control Manager - original implementation (see controls.h).
+ */
+#include "toolbox/controls.h"
+#include "toolbox/eventmgr.h"
+#include "toolbox/fonts.h"
+#include "toolbox/qdint.h"
+#include "toolbox/resource.h"
+#include "kprintf.h"
+
+/* Platinum */
+#define C_PLAT     0xdddddd
+#define C_PLAT_LT  0xeeeeee
+#define C_PLAT_DK  0x999999
+#define C_SHADOW   0x555555
+#define C_DISABLED 0x9a9a9a
+#define C_TRACK    0xbbbbbb
+#define C_PRESSED  0x666666
+#define C_FILL     0x5577cc
+
+#define SB_W 16                 /* scroll bar arrow box and thumb size */
+
+enum ck { CK_BUTTON, CK_CHECK, CK_RADIO, CK_SCROLL, CK_PROGRESS, CK_SEPARATOR, CK_GROUP, CK_NONE };
+
+/* ---- record access ---- */
+static uint32_t cb(ControlHandle c) { return deref(c); }
+static int16_t f16(ControlHandle c, int off) { return (int16_t)rd16(cb(c) + (uint32_t)off); }
+static void s16(ControlHandle c, int off, int v) { wr16(cb(c) + (uint32_t)off, (uint16_t)v); }
+static int proc_of(ControlHandle c) { return (int)(int32_t)rd32(cb(c) + contrlDefProc); }
+static WindowPtr owner_of(ControlHandle c) { return rd32(cb(c) + contrlOwner); }
+static bool visible(ControlHandle c) { return rd8(cb(c) + contrlVis) != 0; }
+static int hil(ControlHandle c) { return rd8(cb(c) + contrlHilite); }
+void GetControlBounds(ControlHandle c, Rect *r) { rd_rect(cb(c) + contrlRect, r); }
+
+static enum ck kind(ControlHandle c)
+{
+    int p = proc_of(c);
+    if (p >= 0 && p < 16)
+        return (p & 7) == 1 ? CK_CHECK : (p & 7) == 2 ? CK_RADIO : CK_BUTTON;
+    if ((p >= 16 && p < 32) || (p >= 384 && p < 400))
+        return CK_SCROLL;
+    if (p >= 80 && p < 96)
+        return CK_PROGRESS;
+    if (p >= 144 && p < 160)
+        return CK_SEPARATOR;
+    if (p >= 160 && p < 176)
+        return CK_GROUP;
+    if (p == 368) return CK_BUTTON;
+    if (p == 369) return CK_CHECK;
+    if (p == 370) return CK_RADIO;
+    return CK_NONE;
+}
+
+static bool use_wfont(ControlHandle c) { int p = proc_of(c); return p >= 0 && p < 16 && (p & useWFont); }
+
+/* Ninefold keeps a small flags word in contrlData for push buttons. */
+#define CF_DEFAULT 1
+static int flags(ControlHandle c) { Handle d = rd32(cb(c) + contrlData); return d ? rd16(deref(d)) : 0; }
+
+/* native action procedures, by control */
+#define MAXACT 64
+static struct { ControlHandle c; ControlActionProcPtr fn; } acts[MAXACT];
+
+/* ---- drawing helpers ---- */
+static void color(uint32_t rgb)
+{
+    RGBColor k = { (uint16_t)((rgb >> 16) * 0x101), (uint16_t)((rgb >> 8 & 0xff) * 0x101), (uint16_t)((rgb & 0xff) * 0x101) };
+    RGBForeColor(&k);
+}
+
+static void fill(int l, int t, int r, int b, uint32_t rgb)
+{
+    Rect x = { (int16_t)t, (int16_t)l, (int16_t)b, (int16_t)r };
+    color(rgb);
+    PaintRect(&x);
+}
+
+static void frame(const Rect *r, uint32_t rgb) { color(rgb); FrameRect(r); }
+
+static void bevel(int l, int t, int r, int b, uint32_t light, uint32_t dark)
+{
+    fill(l, t, r - 1, t + 1, light);
+    fill(l, t, l + 1, b - 1, light);
+    fill(l + 1, b - 1, r, b, dark);
+    fill(r - 1, t + 1, r, b, dark);
+}
+
+/* Drawing happens in the owner's port with the control font; the port's
+ * colours, pen and text settings are put back afterwards. */
+struct saved { GrafPtr port; RGBColor fg, bk; int16_t font, face, size; };
+
+static void begin(ControlHandle c, struct saved *s)
+{
+    GetPort(&s->port);
+    WindowPtr w = owner_of(c);
+    SetPort(w);
+    GetForeColor(&s->fg);
+    GetBackColor(&s->bk);
+    s->font = (int16_t)rd16(w + gpTxFont);
+    s->face = rd8(w + gpTxFace);
+    s->size = (int16_t)rd16(w + gpTxSize);
+    PenNormal();
+    if (!use_wfont(c)) {
+        TextFont(systemFont);
+        TextSize(12);
+        TextFace(normal);
+    }
+}
+
+static void end(const struct saved *s)
+{
+    RGBForeColor(&s->fg);
+    RGBBackColor(&s->bk);
+    TextFont(s->font);
+    TextFace(s->face);
+    TextSize(s->size);
+    PenNormal();
+    SetPort(s->port);
+}
+
+static void title_at(ControlHandle c, int h, int v, uint32_t rgb)
+{
+    color(rgb);
+    MoveTo((int16_t)h, (int16_t)v);
+    DrawString(G(cb(c) + contrlTitle));
+}
+
+/* Baseline that centres one line of text vertically in [top, bottom). */
+static int baseline(int top, int bottom)
+{
+    FontInfo fi;
+    GetFontInfo(&fi);
+    return top + (bottom - top - fi.ascent - fi.descent) / 2 + fi.ascent;
+}
+
+/* ---- the Platinum control definition ---- */
+static void draw_button(ControlHandle c, const Rect *r)
+{
+    bool active = hil(c) != kControlInactivePart, pressed = hil(c) == inButton;
+    if (flags(c) & CF_DEFAULT) {
+        Rect o = *r;
+        InsetRect(&o, -4, -4);
+        color(active ? 0x000000 : C_DISABLED);
+        PenSize(3, 3);
+        FrameRoundRect(&o, 16, 16);
+        PenNormal();
+    }
+    color(pressed ? C_PRESSED : C_PLAT);
+    PaintRoundRect(r, 8, 8);
+    if (!pressed) {
+        fill(r->left + 2, r->top + 1, r->right - 2, r->top + 2, 0xffffff);
+        fill(r->left + 1, r->top + 2, r->left + 2, r->bottom - 2, 0xffffff);
+        fill(r->left + 2, r->bottom - 2, r->right - 2, r->bottom - 1, C_PLAT_DK);
+        fill(r->right - 2, r->top + 2, r->right - 1, r->bottom - 2, C_PLAT_DK);
+    }
+    color(active ? 0x000000 : C_DISABLED);
+    FrameRoundRect(r, 8, 8);
+    int tw = StringWidth(G(cb(c) + contrlTitle));
+    title_at(c, (r->left + r->right - tw) / 2, baseline(r->top, r->bottom),
+             pressed ? 0xffffff : active ? 0x000000 : C_DISABLED);
+}
+
+static void draw_check_or_radio(ControlHandle c, const Rect *r, bool radio)
+{
+    bool active = hil(c) != kControlInactivePart, pressed = hil(c) == inCheckBox;
+    int v = f16(c, contrlValue);
+    int t = r->top + (r->bottom - r->top - 12) / 2;
+    Rect b = { (int16_t)t, r->left, (int16_t)(t + 12), (int16_t)(r->left + 12) };
+    uint32_t ink = active ? 0x000000 : C_DISABLED;
+    if (radio) {
+        color(pressed ? C_TRACK : 0xffffff);
+        PaintOval(&b);
+        color(ink);
+        FrameOval(&b);
+        if (v == 1) {
+            Rect d = b;
+            InsetRect(&d, 3, 3);
+            PaintOval(&d);
+        }
+    } else {
+        fill(b.left, b.top, b.right, b.bottom, pressed ? C_TRACK : 0xffffff);
+        if (!pressed)
+            bevel(b.left + 1, b.top + 1, b.right - 1, b.bottom - 1, C_PLAT, 0xffffff);
+        frame(&b, ink);
+        color(ink);
+        if (v == 1) {                       /* a check mark */
+            PenSize(2, 2);
+            MoveTo((int16_t)(b.left + 2), (int16_t)(b.top + 5));
+            LineTo((int16_t)(b.left + 4), (int16_t)(b.top + 8));
+            LineTo((int16_t)(b.left + 9), (int16_t)(b.top + 2));
+            PenNormal();
+        }
+    }
+    if (v == 2)                             /* mixed */
+        fill(b.left + 3, b.top + 5, b.right - 3, b.top + 7, ink);
+    title_at(c, r->left + 18, baseline(r->top, r->bottom), ink);
+}
+
+/* Scroll bar geometry, along its axis. */
+struct sb { bool vert; int a0, a1;            /* the bar along the axis */
+            int track0, track1;               /* between the arrows */
+            int thumb0;                       /* thumb start, or -1 */
+};
+
+static void sb_geom(ControlHandle c, struct sb *g)
+{
+    Rect r;
+    GetControlBounds(c, &r);
+    g->vert = r.bottom - r.top >= r.right - r.left;
+    g->a0 = g->vert ? r.top : r.left;
+    g->a1 = g->vert ? r.bottom : r.right;
+    g->track0 = g->a0 + SB_W - 1;
+    g->track1 = g->a1 - SB_W + 1;
+    int min = f16(c, contrlMin), max = f16(c, contrlMax), v = f16(c, contrlValue);
+    int room = g->track1 - g->track0 - SB_W;
+    if (max <= min || room < 0 || hil(c) == kControlInactivePart)
+        g->thumb0 = -1;
+    else
+        g->thumb0 = g->track0 + (int)((int32_t)(v - min) * room / (max - min));
+}
+
+/* A rectangle across the bar from along-axis a to b. */
+static Rect across(ControlHandle c, const struct sb *g, int a, int b)
+{
+    Rect r;
+    GetControlBounds(c, &r);
+    if (g->vert)
+        return (Rect){ (int16_t)a, r.left, (int16_t)b, r.right };
+    return (Rect){ r.top, (int16_t)a, r.bottom, (int16_t)b };
+}
+
+static void sb_arrow(ControlHandle c, const struct sb *g, bool up, bool pressed, bool live)
+{
+    Rect b = up ? across(c, g, g->a0, g->a0 + SB_W) : across(c, g, g->a1 - SB_W, g->a1);
+    fill(b.left, b.top, b.right, b.bottom, pressed ? C_PRESSED : C_PLAT);
+    if (!pressed)
+        bevel(b.left + 1, b.top + 1, b.right - 1, b.bottom - 1, 0xffffff, C_PLAT_DK);
+    frame(&b, 0x000000);
+    uint32_t ink = pressed ? 0xffffff : live ? 0x000000 : C_DISABLED;
+    int cx = (b.left + b.right) / 2, cy = (b.top + b.bottom) / 2;
+    for (int i = 0; i < 4; i++) {           /* a triangle, 7 px wide */
+        int len = 2 * i + 1;
+        if (g->vert) {
+            int y = up ? cy - 2 + i : cy + 1 - i;
+            fill(cx - i - 1, y, cx - i - 1 + len, y + 1, ink);
+        } else {
+            int x = up ? cx - 2 + i : cx + 1 - i;
+            fill(x, cy - i - 1, x + 1, cy - i - 1 + len, ink);
+        }
+    }
+}
+
+static void draw_scroll(ControlHandle c, const Rect *r)
+{
+    struct sb g;
+    sb_geom(c, &g);
+    bool live = g.thumb0 >= 0;
+    int h = hil(c);
+    frame(r, 0x000000);
+    Rect t = across(c, &g, g.track0, g.track1);
+    InsetRect(&t, g.vert ? 1 : 0, g.vert ? 0 : 1);
+    fill(t.left, t.top, t.right, t.bottom, live ? C_TRACK : C_PLAT);
+    if (live) {                             /* inner shadow along the top/left */
+        if (g.vert)
+            fill(t.left, t.top, t.left + 1, t.bottom, C_PLAT_DK);
+        else
+            fill(t.left, t.top, t.right, t.top + 1, C_PLAT_DK);
+        if (h == inPageUp || h == inPageDown) {
+            Rect p = h == inPageUp ? across(c, &g, g.track0 + 1, g.thumb0) : across(c, &g, g.thumb0 + SB_W, g.track1 - 1);
+            InsetRect(&p, g.vert ? 1 : 0, g.vert ? 0 : 1);
+            fill(p.left, p.top, p.right, p.bottom, C_PLAT_DK);
+        }
+        Rect th = across(c, &g, g.thumb0, g.thumb0 + SB_W);
+        fill(th.left, th.top, th.right, th.bottom, h == inThumb ? C_PLAT_DK : C_PLAT);
+        bevel(th.left + 1, th.top + 1, th.right - 1, th.bottom - 1, 0xffffff, C_PLAT_DK);
+        frame(&th, 0x000000);
+        int cx = (th.left + th.right) / 2, cy = (th.top + th.bottom) / 2;
+        for (int i = -1; i <= 1; i++) {     /* grip */
+            if (g.vert) {
+                fill(cx - 3, cy + 2 * i, cx + 3, cy + 2 * i + 1, C_SHADOW);
+            } else {
+                fill(cx + 2 * i, cy - 3, cx + 2 * i + 1, cy + 3, C_SHADOW);
+            }
+        }
+    }
+    sb_arrow(c, &g, true, h == inUpButton, live);
+    sb_arrow(c, &g, false, h == inDownButton, live);
+}
+
+static void draw_progress(ControlHandle c, const Rect *r)
+{
+    int min = f16(c, contrlMin), max = f16(c, contrlMax), v = f16(c, contrlValue);
+    bool active = hil(c) != kControlInactivePart;
+    frame(r, C_SHADOW);
+    fill(r->left + 1, r->top + 1, r->right - 1, r->bottom - 1, C_PLAT_LT);
+    if (max > min) {
+        int w = (int)((int32_t)(v - min) * (r->right - r->left - 2) / (max - min));
+        if (w > 0)
+            fill(r->left + 1, r->top + 1, r->left + 1 + w, r->bottom - 1, active ? C_FILL : C_PLAT_DK);
+    }
+}
+
+static void draw_separator(const Rect *r)
+{
+    if (r->bottom - r->top > r->right - r->left) {
+        int x = (r->left + r->right) / 2;
+        fill(x, r->top, x + 1, r->bottom, C_PLAT_DK);
+        fill(x + 1, r->top, x + 2, r->bottom, 0xffffff);
+    } else {
+        int y = (r->top + r->bottom) / 2;
+        fill(r->left, y, r->right, y + 1, C_PLAT_DK);
+        fill(r->left, y + 1, r->right, y + 2, 0xffffff);
+    }
+}
+
+static void draw_group(ControlHandle c, const Rect *r)
+{
+    FontInfo fi;
+    GetFontInfo(&fi);
+    int top = r->top + (fi.ascent + fi.descent) / 2;
+    Rect o = { (int16_t)top, r->left, (int16_t)(r->bottom - 1), (int16_t)(r->right - 1) };
+    frame(&o, C_PLAT_DK);
+    Rect i = { (int16_t)(top + 1), (int16_t)(r->left + 1), r->bottom, r->right };
+    frame(&i, 0xffffff);
+    const uint8_t *t = G(cb(c) + contrlTitle);
+    if (t[0]) {
+        int tw = StringWidth(t);
+        Rect e = { r->top, (int16_t)(r->left + 6), (int16_t)(r->top + fi.ascent + fi.descent), (int16_t)(r->left + 14 + tw) };
+        EraseRect(&e);
+        title_at(c, r->left + 10, r->top + fi.ascent, hil(c) == kControlInactivePart ? C_DISABLED : 0x000000);
+    }
+}
+
+/* What a control covers on screen (the default ring is outside its rect). */
+static void extent(ControlHandle c, Rect *r)
+{
+    GetControlBounds(c, r);
+    if (kind(c) == CK_BUTTON && (flags(c) & CF_DEFAULT))
+        InsetRect(r, -4, -4);
+}
+
+static void draw(ControlHandle c)
+{
+    Rect r, e;
+    GetControlBounds(c, &r);
+    extent(c, &e);
+    enum ck k = kind(c);
+    if (k != CK_SCROLL && k != CK_GROUP)
+        EraseRect(&e);
+    switch (k) {
+    case CK_BUTTON:    draw_button(c, &r); break;
+    case CK_CHECK:     draw_check_or_radio(c, &r, false); break;
+    case CK_RADIO:     draw_check_or_radio(c, &r, true); break;
+    case CK_SCROLL:    draw_scroll(c, &r); break;
+    case CK_PROGRESS:  draw_progress(c, &r); break;
+    case CK_SEPARATOR: draw_separator(&r); break;
+    case CK_GROUP:     draw_group(c, &r); break;
+    case CK_NONE:      break;
+    }
+}
+
+void Draw1Control(ControlHandle c)
+{
+    if (!c || !visible(c))
+        return;
+    struct saved s;
+    begin(c, &s);
+    draw(c);
+    end(&s);
+}
+
+static ControlHandle first(WindowPtr w) { return rd32(w + wControlList); }
+static ControlHandle next(ControlHandle c) { return rd32(cb(c) + contrlNextControl); }
+
+void DrawControls(WindowPtr w)
+{
+    /* oldest first, so newer controls end up on top */
+    ControlHandle list[256];
+    int n = 0;
+    for (ControlHandle c = first(w); c && n < 256; c = next(c))
+        list[n++] = c;
+    while (n--)
+        Draw1Control(list[n]);
+}
+
+void UpdateControls(WindowPtr w, RgnHandle rgn)
+{
+    ControlHandle list[256];
+    int n = 0;
+    for (ControlHandle c = first(w); c && n < 256; c = next(c))
+        list[n++] = c;
+    while (n--) {
+        Rect e;
+        extent(list[n], &e);
+        if (RectInRgn(&e, rgn))
+            Draw1Control(list[n]);
+    }
+}
+
+/* Erase what a visible control covers, and have it redrawn by the
+ * owner's update event (what was under it may need redrawing too). */
+static void erase(ControlHandle c)
+{
+    if (!visible(c))
+        return;
+    GrafPtr save;
+    GetPort(&save);
+    SetPort(owner_of(c));
+    Rect e;
+    extent(c, &e);
+    EraseRect(&e);
+    InvalRect(&e);
+    SetPort(save);
+}
+
+/* ---- creating and disposing ---- */
+ControlHandle NewControl(WindowPtr owner, const Rect *bounds, const uint8_t *title, bool vis,
+                         int16_t value, int16_t min, int16_t max, int16_t procID, int32_t refCon)
+{
+    ControlHandle c = NewHandleClear(kControlRecordSize);
+    if (!c)
+        return 0;
+    uint32_t b = cb(c);
+    wr32(b + contrlNextControl, rd32(owner + wControlList));
+    wr32(owner + wControlList, c);
+    wr32(b + contrlOwner, owner);
+    wr_rect(b + contrlRect, bounds);
+    wr8(b + contrlVis, vis ? 255 : 0);
+    wr16(b + contrlMin, (uint16_t)min);
+    wr16(b + contrlMax, (uint16_t)(max < min ? min : max));
+    wr16(b + contrlValue, (uint16_t)(value < min ? min : value > max ? (max < min ? min : max) : value));
+    wr32(b + contrlDefProc, (uint32_t)(int32_t)procID);
+    wr32(b + contrlRfCon, (uint32_t)refCon);
+    uint8_t n = title ? title[0] : 0;
+    wr8(b + contrlTitle, n);
+    if (n)
+        memcpy(G(b + contrlTitle + 1), title + 1, n);
+    if (kind(c) == CK_BUTTON) {
+        Handle d = NewHandleClear(2);
+        wr32(cb(c) + contrlData, d);
+    }
+    if (vis)
+        Draw1Control(c);
+    return c;
+}
+
+ControlHandle GetNewControl(int16_t id, WindowPtr owner)
+{
+    Size len;
+    const uint8_t *r = res_bytes(FOUR_CC('C', 'N', 'T', 'L'), id, &len);
+    /* boundsRect (8), value, visible, max, min, procID (2 each), refCon (4), title */
+    if (!r || len < 23 || len < 23 + r[22])
+        return 0;
+    Rect b = { (int16_t)be16(r), (int16_t)be16(r + 2), (int16_t)be16(r + 4), (int16_t)be16(r + 6) };
+    uint8_t title[256];
+    memcpy(title, r + 22, 1u + r[22]);
+    return NewControl(owner, &b, title, be16(r + 10) != 0, (int16_t)be16(r + 8), (int16_t)be16(r + 14),
+                      (int16_t)be16(r + 12), (int16_t)be16(r + 16), (int32_t)be32(r + 18));
+}
+
+void DisposeControl(ControlHandle c)
+{
+    if (!c)
+        return;
+    erase(c);
+    WindowPtr w = owner_of(c);
+    if (first(w) == c) {
+        wr32(w + wControlList, next(c));
+    } else {
+        for (ControlHandle x = first(w); x; x = next(x))
+            if (next(x) == c) {
+                wr32(cb(x) + contrlNextControl, next(c));
+                break;
+            }
+    }
+    for (int i = 0; i < MAXACT; i++)
+        if (acts[i].c == c)
+            acts[i].c = 0;
+    Handle d = rd32(cb(c) + contrlData);
+    if (d)
+        DisposeHandle(d);
+    DisposeHandle(c);
+}
+
+void KillControls(WindowPtr w)
+{
+    while (first(w))
+        DisposeControl(first(w));
+}
+
+/* ---- state ---- */
+void ShowControl(ControlHandle c)
+{
+    if (visible(c))
+        return;
+    wr8(cb(c) + contrlVis, 255);
+    Draw1Control(c);
+}
+
+void HideControl(ControlHandle c)
+{
+    if (!visible(c))
+        return;
+    erase(c);
+    wr8(cb(c) + contrlVis, 0);
+}
+
+void HiliteControl(ControlHandle c, int16_t state)
+{
+    if (hil(c) == (state & 0xff))
+        return;
+    wr8(cb(c) + contrlHilite, (uint8_t)state);
+    Draw1Control(c);
+}
+
+static int16_t clamp(ControlHandle c, int v)
+{
+    int min = f16(c, contrlMin), max = f16(c, contrlMax);
+    return (int16_t)(v < min ? min : v > max ? max : v);
+}
+
+void SetControlValue(ControlHandle c, int16_t v)
+{
+    v = clamp(c, v);
+    if (v == f16(c, contrlValue))
+        return;
+    s16(c, contrlValue, v);
+    Draw1Control(c);
+}
+
+void SetControlMinimum(ControlHandle c, int16_t v)
+{
+    s16(c, contrlMin, v);
+    if (f16(c, contrlMax) < v)
+        s16(c, contrlMax, v);
+    s16(c, contrlValue, clamp(c, f16(c, contrlValue)));
+    Draw1Control(c);
+}
+
+void SetControlMaximum(ControlHandle c, int16_t v)
+{
+    if (v < f16(c, contrlMin))
+        v = f16(c, contrlMin);
+    s16(c, contrlMax, v);
+    s16(c, contrlValue, clamp(c, f16(c, contrlValue)));
+    Draw1Control(c);
+}
+
+int16_t GetControlValue(ControlHandle c) { return f16(c, contrlValue); }
+int16_t GetControlMinimum(ControlHandle c) { return f16(c, contrlMin); }
+int16_t GetControlMaximum(ControlHandle c) { return f16(c, contrlMax); }
+int16_t GetControlVariant(ControlHandle c) { return (int16_t)(proc_of(c) & 15); }
+int16_t GetControlHilite(ControlHandle c) { return (int16_t)hil(c); }
+bool IsControlVisible(ControlHandle c) { return visible(c); }
+bool IsControlActive(ControlHandle c) { return hil(c) != kControlInactivePart; }
+void SetControlReference(ControlHandle c, int32_t r) { wr32(cb(c) + contrlRfCon, (uint32_t)r); }
+int32_t GetControlReference(ControlHandle c) { return (int32_t)rd32(cb(c) + contrlRfCon); }
+
+void SetControlTitle(ControlHandle c, const uint8_t *t)
+{
+    memcpy(G(cb(c) + contrlTitle), t, 1u + t[0]);
+    Draw1Control(c);
+}
+
+void GetControlTitle(ControlHandle c, uint8_t *t) { memcpy(t, G(cb(c) + contrlTitle), 1u + rd8(cb(c) + contrlTitle)); }
+
+void SetControlAction(ControlHandle c, ControlActionProcPtr fn)
+{
+    int slot = -1;
+    for (int i = 0; i < MAXACT; i++) {
+        if (acts[i].c == c) { slot = i; break; }
+        if (!acts[i].c && slot < 0)
+            slot = i;
+    }
+    if (slot < 0)
+        return;
+    acts[slot].c = fn ? c : 0;
+    acts[slot].fn = fn;
+}
+
+ControlActionProcPtr GetControlAction(ControlHandle c)
+{
+    for (int i = 0; i < MAXACT; i++)
+        if (acts[i].c == c)
+            return acts[i].fn;
+    return NULL;
+}
+
+OSErr SetControlData(ControlHandle c, int16_t part, ResType tag, Size size, const void *data)
+{
+    (void)part;
+    Handle d = rd32(cb(c) + contrlData);
+    if (tag != kControlPushButtonDefaultTag || kind(c) != CK_BUTTON || !d || size < 1)
+        return -30584;                      /* errDataNotSupported */
+    bool on = *(const uint8_t *)data != 0;
+    if (on == ((flags(c) & CF_DEFAULT) != 0))
+        return noErr;
+    if (!on)
+        erase(c);                           /* the ring goes away */
+    wr16(deref(d), (uint16_t)(on ? flags(c) | CF_DEFAULT : flags(c) & ~CF_DEFAULT));
+    Draw1Control(c);
+    return noErr;
+}
+
+OSErr GetControlData(ControlHandle c, int16_t part, ResType tag, Size size, void *data, Size *actual)
+{
+    (void)part;
+    if (tag != kControlPushButtonDefaultTag || kind(c) != CK_BUTTON || size < 1)
+        return -30584;
+    *(uint8_t *)data = (flags(c) & CF_DEFAULT) != 0;
+    if (actual)
+        *actual = 1;
+    return noErr;
+}
+
+void MoveControl(ControlHandle c, int16_t h, int16_t v)
+{
+    erase(c);
+    Rect r;
+    GetControlBounds(c, &r);
+    OffsetRect(&r, (int16_t)(h - r.left), (int16_t)(v - r.top));
+    wr_rect(cb(c) + contrlRect, &r);
+    Draw1Control(c);
+}
+
+void SizeControl(ControlHandle c, int16_t w, int16_t h)
+{
+    erase(c);
+    Rect r;
+    GetControlBounds(c, &r);
+    r.right = (int16_t)(r.left + w);
+    r.bottom = (int16_t)(r.top + h);
+    wr_rect(cb(c) + contrlRect, &r);
+    Draw1Control(c);
+}
+
+/* ---- hit testing and tracking ---- */
+int16_t TestControl(ControlHandle c, Point p)
+{
+    if (!visible(c) || hil(c) == kControlInactivePart)
+        return 0;
+    Rect r;
+    GetControlBounds(c, &r);
+    if (!PtInRect(p, &r))
+        return 0;
+    switch (kind(c)) {
+    case CK_BUTTON: return inButton;
+    case CK_CHECK:
+    case CK_RADIO:  return inCheckBox;
+    case CK_SCROLL: {
+        struct sb g;
+        sb_geom(c, &g);
+        if (g.thumb0 < 0)
+            return 0;
+        int a = g.vert ? p.v : p.h;
+        if (a < g.a0 + SB_W) return inUpButton;
+        if (a >= g.a1 - SB_W) return inDownButton;
+        if (a < g.thumb0) return inPageUp;
+        if (a >= g.thumb0 + SB_W) return inPageDown;
+        return inThumb;
+    }
+    default:
+        return 0;
+    }
+}
+
+int16_t FindControl(Point p, WindowPtr w, ControlHandle *out)
+{
+    *out = 0;
+    if (!wm_is_visible(w))
+        return 0;
+    for (ControlHandle c = first(w); c; c = next(c)) {
+        int16_t part = TestControl(c, p);
+        if (part) {
+            *out = c;
+            return part;
+        }
+    }
+    return 0;
+}
+
+static Point mouse_local(ControlHandle c, const EventRecord *e, bool up)
+{
+    Point p = up ? e->where : em_mouse();
+    GrafPtr save;
+    GetPort(&save);
+    SetPort(owner_of(c));
+    GlobalToLocal(&p);
+    SetPort(save);
+    return p;
+}
+
+/* Drag the thumb; the value follows the pointer (live scrolling). */
+static void track_thumb(ControlHandle c, Point start, ControlActionProcPtr action)
+{
+    struct sb g;
+    sb_geom(c, &g);
+    int grab = (g.vert ? start.v : start.h) - g.thumb0;
+    int min = f16(c, contrlMin), max = f16(c, contrlMax);
+    int room = g.track1 - g.track0 - SB_W;
+    HiliteControl(c, inThumb);
+    EventRecord e;
+    for (;;) {
+        bool up = WaitNextEvent(mUpMask, &e, 1, 0);
+        Point p = mouse_local(c, &e, up);
+        int pos = (g.vert ? p.v : p.h) - grab - g.track0;
+        pos = pos < 0 ? 0 : pos > room ? room : pos;
+        int v = room > 0 ? min + (int)(((int32_t)pos * (max - min) + room / 2) / room) : min;
+        if (v != f16(c, contrlValue)) {
+            SetControlValue(c, (int16_t)v);
+            if (action)
+                action(c, inThumb);
+        }
+        if (up)
+            break;
+    }
+    HiliteControl(c, 0);
+}
+
+int16_t TrackControl(ControlHandle c, Point start, ControlActionProcPtr action)
+{
+    int16_t part = TestControl(c, start);
+    if (!part)
+        return 0;
+    if (action == kUseStoredAction)
+        action = GetControlAction(c);
+    if (part == inThumb) {
+        track_thumb(c, start, action);
+        return inThumb;
+    }
+    bool repeats = part >= inUpButton && part <= inPageDown;
+    HiliteControl(c, part);
+    bool in = true;
+    if (repeats && action)
+        action(c, part);
+    uint32_t next_at = TickCount() + 18;   /* the first repeat waits a little */
+    EventRecord e;
+    for (;;) {
+        bool up = WaitNextEvent(mUpMask, &e, 1, 0);
+        Point p = mouse_local(c, &e, up);
+        bool now = TestControl(c, p) == part;
+        if (now != in) {
+            in = now;
+            HiliteControl(c, in ? part : 0);
+        }
+        if (up)
+            break;
+        if (in && repeats && action && TickCount() >= next_at) {
+            action(c, part);
+            next_at = TickCount() + 3;
+        }
+    }
+    HiliteControl(c, 0);
+    return in ? part : 0;
+}

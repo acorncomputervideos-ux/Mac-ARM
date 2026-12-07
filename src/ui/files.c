@@ -213,7 +213,8 @@ struct layout {
     rect_t c;
     int hdr_y, row_y, nrows, status_y;
     int col_name, col_size, col_kind, col_date;
-    rect_t up_btn, down_btn;
+    int lw;                         /* list width, left of the scroll bar */
+    rect_t scroll;                  /* the scroll bar (a Control Manager control) */
 };
 
 static void layout(rect_t r, struct layout *L)
@@ -227,8 +228,8 @@ static void layout(rect_t r, struct layout *L)
     L->col_size = L->c.x + 380;     /* right edge */
     L->col_kind = L->c.x + 396;
     L->col_date = L->c.x + 510;
-    L->down_btn = R(L->c.x + L->c.w - 24, L->status_y + 2, 20, 15);
-    L->up_btn = R(L->c.x + L->c.w - 46, L->status_y + 2, 20, 15);
+    L->lw = L->c.w - 15;
+    L->scroll = R(L->c.x + L->c.w - 15, L->c.y - 1, 16, L->status_y - L->c.y + 2);
 }
 
 static int total_rows(void) { return nents + (at_volume_root() ? 0 : 1); }
@@ -245,18 +246,6 @@ static void fmt_size(char *b, int n, const struct ent *e)
         ksnprintf(b, (size_t)n, "%u.%u MB", e->size >> 20, ((e->size & 0xFFFFF) * 10) >> 20);
 }
 
-static void arrow(rect_t b, bool up, bool enabled)
-{
-    gfx_fill(b, C_PLAT);
-    gfx_frame(b, C_SHADOW);
-    gfx_bevel(R(b.x + 1, b.y + 1, b.w - 2, b.h - 2), C_WHITE, C_PLAT_DK);
-    color_t c = enabled ? C_BLACK : C_DISABLED;
-    for (int i = 0; i < 4; i++) {
-        int y = up ? b.y + 5 + i : b.y + 9 - i;
-        gfx_hline(b.x + b.w / 2 - i, y, 2 * i + 1, c);
-    }
-}
-
 void files_draw(rect_t r)
 {
     struct layout L;
@@ -264,8 +253,8 @@ void files_draw(rect_t r)
     draw_window_frame(r, files_title());
     layout(r, &L);
 
-    gfx_fill(R(L.c.x, L.c.y, L.c.w, 19), C_PLAT_LT);
-    gfx_hline(L.c.x, L.c.y + 19, L.c.w, C_PLAT_DK);
+    gfx_fill(R(L.c.x, L.c.y, L.lw, 19), C_PLAT_LT);
+    gfx_hline(L.c.x, L.c.y + 19, L.lw, C_PLAT_DK);
     gfx_text(L.col_name, L.hdr_y, "Name", C_BLACK);
     gfx_text(L.col_size - gfx_text_width("Size"), L.hdr_y, "Size", C_BLACK);
     gfx_text(L.col_kind, L.hdr_y, "Kind", C_BLACK);
@@ -281,7 +270,7 @@ void files_draw(rect_t r)
         int idx = top + i - (up ? 1 : 0);
         int y = L.row_y + i * ROW_H;
         if (i & 1)
-            gfx_fill(R(L.c.x, y, L.c.w, ROW_H), 0xf3f3f7);
+            gfx_fill(R(L.c.x, y, L.lw, ROW_H), 0xf3f3f7);
         if (idx < 0) {
             gfx_pixmap(L.c.x + 8, y + 1, &folder_pm);
             gfx_text(L.col_name, y + 2, "..  (enclosing folder)", C_SHADOW);
@@ -315,8 +304,6 @@ void files_draw(rect_t r)
                   v->writable ? "writable" : "read-only");
         gfx_text(L.c.x + 8, L.status_y + 4, l, C_SHADOW);
     }
-    arrow(L.up_btn, true, top > 0);
-    arrow(L.down_btn, false, top + L.nrows < total);
 }
 
 /* ---- clicks ------------------------------------------------------------------ */
@@ -329,16 +316,7 @@ enum win_kind files_click(rect_t r, int x, int y)
     layout(r, &L);
     int total = total_rows();
     msg[0] = 0;
-    if (rect_contains(L.up_btn, x, y)) {
-        top = MAX(0, top - (L.nrows - 1));
-        return WIN_FILES;
-    }
-    if (rect_contains(L.down_btn, x, y)) {
-        if (top + L.nrows < total)
-            top += L.nrows - 1;
-        return WIN_FILES;
-    }
-    if (y < L.row_y || y >= L.row_y + L.nrows * ROW_H || x < L.c.x || x >= L.c.x + L.c.w)
+    if (y < L.row_y || y >= L.row_y + L.nrows * ROW_H || x < L.c.x || x >= L.c.x + L.lw)
         return WIN_FILES;
     int row = top + (y - L.row_y) / ROW_H;
     if (row >= total)
@@ -383,28 +361,38 @@ enum win_kind files_click(rect_t r, int x, int y)
     }
 }
 
-void files_new_folder(void)
+int files_new_folder(const char *name)
 {
-    char path[sizeof cwd + 32];
-    int r = E_EXIST;
-    for (int n = 1; n < 100 && r == E_EXIST; n++) {
-        if (n == 1)
-            ksnprintf(path, sizeof path, "%s/untitled folder", cwd);
-        else
-            ksnprintf(path, sizeof path, "%s/untitled folder %d", cwd, n);
-        r = vfs_mkdir(path);
-    }
+    char path[sizeof cwd + 260];
+    ksnprintf(path, sizeof path, "%s/%s", cwd, name);
+    int r = vfs_mkdir(path);
     reload();
-    const char *leaf = path;
-    for (const char *s = path; *s; s++)
-        if (*s == '/')
-            leaf = s + 1;
     if (r)
-        set_msg(C_ERROR, "Couldn't create a folder: %s%s", vfs_strerror(r), "");
+        set_msg(C_ERROR, "Couldn't create \"%s\": %s", name, vfs_strerror(r));
     else
-        set_msg(C_BLACK, "Created \"%s\".%s", leaf, "");
+        set_msg(C_BLACK, "Created \"%s\".%s", name, "");
     kprintf("files: new folder %s: %s\n", path, r ? vfs_strerror(r) : "ok");
+    return r;
 }
+
+/* ---- scrolling ---- */
+rect_t files_scroll_rect(rect_t r)
+{
+    struct layout L;
+    layout(r, &L);
+    return L.scroll;
+}
+
+void files_scroll_info(rect_t r, int *t, int *max_top, int *page)
+{
+    struct layout L;
+    layout(r, &L);
+    *t = top;
+    *max_top = MAX(0, total_rows() - L.nrows);
+    *page = MAX(1, L.nrows - 1);
+}
+
+void files_set_top(int t) { top = MAX(0, MIN(t, total_rows() - 1)); }
 
 /* ---- viewers --------------------------------------------------------------------- */
 static char vpath[512];
@@ -474,7 +462,7 @@ static void text_geometry(rect_t r, rect_t *c, int *cols, int *rows)
 {
     *c = window_content(r);
     enum gfx_face old = gfx_select_face(GFX_FACE_MONO);    /* 7 pixels wide, like the built-in font */
-    *cols = (c->w - 24) / 7;
+    *cols = (c->w - 24 - 15) / 7;           /* 15: the scroll bar */
     *rows = (c->h - 30) / (gfx_font_height() + 2);
     gfx_select_face(old);
 }
@@ -526,30 +514,32 @@ void viewer_draw_text(rect_t r)
         ln++;
     }
     gfx_select_face(old);
-    int total = count_lines(cols), pages = (total + rows - 1) / rows;
+    int total = count_lines(cols);
     char st[100];
-    ksnprintf(st, sizeof st, "%u bytes   page %d of %d   click the lower half for the next page",
-              vlen, vline / rows + 1, pages ? pages : 1);
+    ksnprintf(st, sizeof st, "%u bytes   lines %d-%d of %d", vlen, total ? vline + 1 : 0,
+              MIN(vline + rows, total), total);
     gfx_fill(R(c.x, c.y + c.h - 18, c.w, 18), C_PLAT_LT);
     gfx_hline(c.x, c.y + c.h - 18, c.w, C_PLAT_DK);
     gfx_text(c.x + 8, c.y + c.h - 15, st, C_SHADOW);
 }
 
-enum win_kind viewer_click_text(rect_t r, int x, int y)
+rect_t viewer_scroll_rect(rect_t r)
+{
+    rect_t c = window_content(r);
+    return R(c.x + c.w - 15, c.y - 1, 16, c.h - 18 + 2);
+}
+
+void viewer_scroll_info(rect_t r, int *t, int *max_top, int *page)
 {
     rect_t c;
     int cols, rows;
-    (void)x;
     text_geometry(r, &c, &cols, &rows);
-    int total = count_lines(cols);
-    if (y >= c.y + c.h / 2) {
-        if (vline + rows < total)
-            vline += rows;
-    } else {
-        vline = MAX(0, vline - rows);
-    }
-    return WIN_TEXT;
+    *t = vline;
+    *max_top = vtext ? MAX(0, count_lines(cols) - rows) : 0;
+    *page = MAX(1, rows - 1);
 }
+
+void viewer_set_line(int line) { vline = MAX(0, line); }
 
 static int open_picture(const char *path)
 {

@@ -505,8 +505,11 @@ void LineTo(int16_t h, int16_t v)
     GetPen(&a);
     if (rgn_open)
         record_segment(a, b);
-    if (poly_open)
+    if (poly_open) {
+        if (rd16(deref(poly_open)) == 10)
+            poly_add(a);                        /* the polygon starts at the pen location */
         poly_add(b);
+    }
     if (!rgn_open && !poly_open) {
         struct nrgn s;
         nr_init(&s);
@@ -573,10 +576,7 @@ PolyHandle OpenPoly(void)
     if (!poly_open)
         return 0;
     wr16(deref(poly_open), 10);
-    Point p;
-    GetPen(&p);
-    poly_add(p);                                /* the first point is the pen location */
-    HidePen();
+    HidePen();                                  /* the first LineTo adds the pen location */
     return poly_open;
 }
 

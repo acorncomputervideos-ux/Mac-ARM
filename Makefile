@@ -178,6 +178,12 @@ test: $(BUILD)/System.rsrc $(BUILD)/ROM.rsrc
 	@# Toolbox: Window Manager, against a model of the screen
 	$(HOSTCC) -std=c11 -O1 -Wall -Wextra -Isrc/include -Isrc tests/host/test_windows.c src/toolbox/windows.c src/toolbox/menus.c src/toolbox/eventmgr.c $(TB_QD) -o $(BUILD)/tests/test_windows
 	$(BUILD)/tests/test_windows $(BUILD)/ROM.rsrc $(BUILD)/System.rsrc
+	@# Toolbox: Control Manager (scripted tracking, pixels)
+	$(HOSTCC) -std=c11 -O1 -Wall -Wextra -Isrc/include -Isrc tests/host/test_controls.c src/toolbox/controls.c src/toolbox/windows.c src/toolbox/eventmgr.c $(TB_QD) -o $(BUILD)/tests/test_controls
+	$(BUILD)/tests/test_controls $(BUILD)/ROM.rsrc $(BUILD)/System.rsrc
+	@# Toolbox: TextEdit and the Dialog Manager (the shell's dialogs and alerts)
+	$(HOSTCC) -std=c11 -O1 -Wall -Wextra -Isrc/include -Isrc tests/host/test_dialogs.c src/toolbox/dialogs.c src/toolbox/textedit.c src/toolbox/controls.c src/toolbox/menus.c src/toolbox/windows.c src/toolbox/eventmgr.c $(TB_QD) -o $(BUILD)/tests/test_dialogs
+	$(BUILD)/tests/test_dialogs $(BUILD)/ROM.rsrc $(BUILD)/System.rsrc
 
 clean:
 	rm -rf $(BUILD)

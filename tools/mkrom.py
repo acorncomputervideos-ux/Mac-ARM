@@ -6,11 +6,12 @@
 The kernel carries this resource file inside its image and opens it at
 boot, below everything else in the resource chain, the way a Mac's ROM
 resources sit below the System file. It holds what the built-in shell
-needs before any disk is mounted: its menus ('MENU', 'MBAR') and window
-templates ('WIND').
+needs before any disk is mounted: its menus ('MENU', 'MBAR'), window
+templates ('WIND'), control templates ('CNTL'), and alerts and dialogs
+('ALRT', 'DLOG', 'DITL').
 
 Formats: "Inside Macintosh: Macintosh Toolbox Essentials", chapters 3
-(MENU, MBAR) and 4 (WIND).
+(MENU, MBAR), 4 (WIND), 5 (CNTL) and 6 (ALRT, DLOG, DITL).
 """
 import os, struct, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -52,9 +53,40 @@ def mbar_res(ids):
     return struct.pack(">h", len(ids)) + b"".join(struct.pack(">h", i) for i in ids)
 
 
+def pad_even(b):
+    return b + (b"\0" if len(b) & 1 else b"")
+
+
 def wind_res(top, left, bottom, right, proc_id, title, visible=False, go_away=True, ref_con=0, position=0):
-    return (struct.pack(">hhhhhhhhi", top, left, bottom, right, proc_id, int(visible), 0, int(go_away), ref_con)
-            + pstr(title) + (struct.pack(">H", position) if position else b""))
+    """'WIND': boundsRect, procID, visible and goAway (a byte each, then a
+    fill byte), refCon, title, then (word aligned) the positioning word."""
+    d = struct.pack(">hhhhhBxBxi", top, left, bottom, right, proc_id, int(visible), int(go_away), ref_con) + pstr(title)
+    return pad_even(d) + struct.pack(">H", position) if position else d
+
+
+# 'DITL' item types
+USER, BUTTON, CHECKBOX, RADIO, RESCTRL, STATTEXT, EDITTEXT, ICON, DISABLED = 0, 4, 5, 6, 7, 8, 16, 32, 128
+
+
+def ditl_res(items):
+    """items: (type, (top, left, bottom, right), data); data is text, or an
+    ID (int) for icon and resource-control items."""
+    out = struct.pack(">h", len(items) - 1)
+    for typ, (t, l, b, r), data in items:
+        raw = struct.pack(">h", data) if isinstance(data, int) else data.encode("mac_roman")
+        out += pad_even(struct.pack(">Ihhhh", 0, t, l, b, r) + bytes([typ, len(raw)]) + raw)
+    return out
+
+
+def alrt_res(height, width, ditl, stages=0x5555, position=0x300A):
+    """'ALRT': boundsRect, itemsID, stages, positioning."""
+    return struct.pack(">hhhhhHH", 0, 0, height, width, ditl, stages, position)
+
+
+def dlog_res(height, width, proc_id, title, ditl, visible=True, go_away=False, position=0x300A):
+    """'DLOG': boundsRect, procID, visible, goAway, refCon, itemsID, title, positioning."""
+    d = struct.pack(">hhhhhBxBxih", 0, 0, height, width, proc_id, int(visible), int(go_away), 0, ditl) + pstr(title)
+    return pad_even(d) + struct.pack(">H", position)
 
 
 # The shell's menus.
@@ -67,6 +99,23 @@ MENUS = [
                       "QuickDraw Demo", "-", "Restart", "Shut Down"]),
     (133, "Help", ["Ninefold Help/?"]),
 ]
+
+# The shell's alerts and dialogs. An alert's icon comes from the call
+# (StopAlert, NoteAlert, CautionAlert), drawn at (10, 20); text starts at 74.
+CONFIRM_TEXT = "Are you sure you want to {} your computer now?"
+DITLS = {
+    128: [(BUTTON, (90, 300, 110, 380), "Restart"), (BUTTON, (90, 210, 110, 290), "Cancel"),
+          (STATTEXT | DISABLED, (10, 74, 74, 384), CONFIRM_TEXT.format("restart"))],
+    129: [(BUTTON, (90, 300, 110, 380), "Shut Down"), (BUTTON, (90, 210, 110, 290), "Cancel"),
+          (STATTEXT | DISABLED, (10, 74, 74, 384), CONFIRM_TEXT.format("shut down"))],
+    130: [(BUTTON, (90, 310, 110, 380), "OK"), (STATTEXT | DISABLED, (10, 74, 80, 384), "^0")],
+    131: [(BUTTON, (96, 266, 116, 344), "Create"), (BUTTON, (96, 178, 116, 256), "Cancel"),
+          (STATTEXT | DISABLED, (14, 20, 32, 344), "Name of the new folder:"),
+          (EDITTEXT, (46, 23, 62, 341), "untitled folder")],
+}
+ALERTS = [(128, 122, 400, 128), (129, 122, 400, 129), (130, 122, 400, 130)]   # id, height, width, DITL
+MOVABLE_DBOX = 5
+DIALOGS = [(128, 128, 364, MOVABLE_DBOX, "New Folder", 131)]                  # id, height, width, proc, title, DITL
 
 # The shell's windows: ID = 128 + kind (the kind is also the refCon).
 # Bounds are the content area in global coordinates, for a 1024x768 screen.
@@ -85,6 +134,18 @@ WINDOWS = [
 ]
 
 
+def cntl_res(top, left, bottom, right, proc_id, title="", value=0, visible=True, mx=0, mn=0, ref_con=0):
+    """'CNTL': boundsRect, value, visible, max, min, procID, refCon, title."""
+    return struct.pack(">hhhhhhhhhi", top, left, bottom, right, value, int(visible), mx, mn, proc_id, ref_con) + pstr(title)
+
+
+SCROLL_BAR = 16
+# The shell's control templates.
+CONTROLS = [
+    (128, (0, 0, 100, 16), SCROLL_BAR, ""),      # a vertical scroll bar; the shell places it
+]
+
+
 def build():
     rf = ResourceFork()
     for mid, title, items in MENUS:
@@ -92,6 +153,14 @@ def build():
     rf.add(b"MBAR", 128, mbar_res([m[0] for m in MENUS]))
     for kind, title, (t, l, b, r) in WINDOWS:
         rf.add(b"WIND", 128 + kind, wind_res(t, l, b, r, ZOOM_NO_GROW, title, ref_con=kind), name=title)
+    for did, items in DITLS.items():
+        rf.add(b"DITL", did, ditl_res(items))
+    for aid, h, w, ditl in ALERTS:
+        rf.add(b"ALRT", aid, alrt_res(h, w, ditl))
+    for did, h, w, proc, title, ditl in DIALOGS:
+        rf.add(b"DLOG", did, dlog_res(h, w, proc, title, ditl), name=title)
+    for cid, (t, l, b, r), proc, title in CONTROLS:
+        rf.add(b"CNTL", cid, cntl_res(t, l, b, r, proc, title))
     return rf
 
 

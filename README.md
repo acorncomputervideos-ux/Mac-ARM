@@ -24,8 +24,13 @@ the SD card. There is no Linux underneath, and it is not SheepShaver.
 > `CopyBits`, drawing into the screen. Milestone 6c adds the Event,
 > Window and Menu Managers, and the desktop is now a Toolbox application:
 > its menus and windows come from resources, several windows can be open,
-> dragged, zoomed and collapsed, and menus are sticky as in Mac OS 8
-> ([docs/TOOLBOX.md](docs/TOOLBOX.md)). It cannot run Mac applications yet.
+> dragged, zoomed and collapsed, and menus are sticky as in Mac OS 8.
+> Milestone 6d adds the Control Manager (buttons, check boxes, radio
+> buttons, scroll bars, progress bars), monostyled TextEdit and the Dialog
+> Manager with alerts: the Files and Text windows scroll with scroll bars,
+> New Folder asks for a name in a dialog, and Restart and Shut Down ask
+> first ([docs/TOOLBOX.md](docs/TOOLBOX.md)). It cannot run Mac
+> applications yet.
 > See [docs/ROADMAP.md](docs/ROADMAP.md).
 
 **This is not Apple's Mac OS 9.** Apple has not released classic Mac OS
@@ -46,7 +51,7 @@ make send PORT=/dev/cu.usbserial-XXXX   # load a build onto a real Pi over seria
 
 Real hardware: [docs/HARDWARE-SETUP.md](docs/HARDWARE-SETUP.md).
 
-![Milestone 6c in QEMU: Window Manager windows, one dragged over another](docs/media/ninefold-m6c-windows.png)
+![Milestone 6d in QEMU: the New Folder dialog over the Files window](docs/media/ninefold-m6d-new-folder.png)
 
 ## Layout
 
@@ -66,7 +71,8 @@ src/kernel/                kernel_main, MMU, memory map/DTB, page allocator, hea
 src/gfx/                   2D renderer (seed of QuickDraw), 7x13 bitmap font, BMP decoder
 src/toolbox/               Toolbox (clean-room Mac APIs): guest memory, Memory Manager,
                            Resource Manager, Font Manager, QuickDraw, Event Manager,
-                           Window Manager, Menu Manager, built-in ROM resources
+                           Window Manager, Menu Manager, Control Manager, TextEdit,
+                           Dialog Manager and alerts, built-in ROM resources
 src/ui/                    desktop shell, file browser + viewers, Desktop Settings,
                            CPU Monitor, parallel demo, QuickDraw demo, original artwork
 tools/mkfont.py            PCF/BDF -> C font converter (built-in fallback font)

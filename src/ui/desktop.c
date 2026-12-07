@@ -13,7 +13,11 @@
  * Window contents are still drawn with the shell's own gfx helpers (the
  * QuickDraw Demo window excepted): on an update event each rectangle of
  * the region to redraw becomes the gfx clip rectangle and the content is
- * drawn into it. Moving those helpers onto QuickDraw comes later.
+ * drawn into it, then the Control Manager draws the window's controls on
+ * top. The Files and Text windows have scroll bars ('CNTL' 128), Desktop
+ * Settings has radio buttons; New Folder is a dialog ('DLOG' 128),
+ * Restart and Shut Down ask first with a caution alert ('ALRT' 128, 129)
+ * and errors are shown with a stop alert ('ALRT' 130).
  *
  * Runs as a kernel thread pinned to core 0.
  */
@@ -37,6 +41,8 @@
 #include "toolbox/eventsrc.h"
 #include "toolbox/menus.h"
 #include "toolbox/windows.h"
+#include "toolbox/controls.h"
+#include "toolbox/dialogs.h"
 #include "ui/uifonts.h"
 #include "irq.h"
 #include "sched.h"
@@ -51,6 +57,8 @@ static uint64_t g_boot_el;
 static uint64_t g_boot_us;
 
 static WindowPtr wins[WIN_QD + 1];          /* one window per kind, made on first use */
+static ControlHandle sbar[WIN_QD + 1];      /* vertical scroll bars: Files, Text */
+static ControlHandle radios[3];             /* Desktop Settings: picture mode */
 
 enum { SEL_NONE = -1, SEL_SD = 0, SEL_BIN = 1 };
 static int icon_sel = SEL_NONE;
@@ -63,6 +71,9 @@ enum { I_ABOUT = 1, I_DESKSET = 3 };
 enum { I_NEW_FOLDER = 1, I_OPEN_VOLUME = 2, I_GET_INFO = 4, I_CLOSE = 6 };
 enum { I_CLEAN_UP = 4 };
 enum { I_MEMTEST = 2, I_CPU = 3, I_PDEMO = 4, I_QDDEMO = 5, I_RESTART = 7, I_SHUTDOWN = 8 };
+/* dialogs and alerts (tools/mkrom.py) */
+enum { ALRT_RESTART = 128, ALRT_SHUTDOWN = 129, ALRT_ERROR = 130, DLOG_NEW_FOLDER = 128 };
+enum { NF_CREATE = 1, NF_CANCEL = 2, NF_NAME = 4 };
 
 /* ---- Menu bar extras ------------------------------------------------------ */
 /* Four small per-core load bars left of the clock. */
@@ -154,7 +165,7 @@ static void draw_about(rect_t r)
 
     int y = r.y + TITLE_H + 14;
     gfx_pixmap(r.x + 20, y, &logo_pm);
-    gfx_text(r.x + 44, y, "Ninefold 0.9 - Milestone 6c", C_BLACK);
+    gfx_text(r.x + 44, y, "Ninefold 0.10 - Milestone 6d", C_BLACK);
     gfx_text(r.x + 44, y + 15, "bare-metal AArch64, no Linux underneath", C_SHADOW);
     y += 40;
     gfx_hline(r.x + 16, y - 8, r.w - 32, C_PLAT_DK);
@@ -446,10 +457,132 @@ static void refresh(int kind)
         inval_window(wins[kind]);
 }
 
+/* ---- Controls ----------------------------------------------------------------- */
+/* The content functions work in screen coordinates, controls in the
+ * window's local coordinates. */
+static Rect to_local(WindowPtr w, rect_t g)
+{
+    GrafPtr save;
+    GetPort(&save);
+    SetPort(w);
+    Point a = { (int16_t)g.y, (int16_t)g.x }, b = { (int16_t)(g.y + g.h), (int16_t)(g.x + g.w) };
+    GlobalToLocal(&a);
+    GlobalToLocal(&b);
+    SetPort(save);
+    return (Rect){ a.v, a.h, b.v, b.h };
+}
+
+/* Setters that draw only when something changes. */
+static void place(ControlHandle c, Rect r)
+{
+    Rect b;
+    GetControlBounds(c, &b);
+    if (b.left != r.left || b.top != r.top)
+        MoveControl(c, r.left, r.top);
+    if (b.right - b.left != r.right - r.left || b.bottom - b.top != r.bottom - r.top)
+        SizeControl(c, (int16_t)(r.right - r.left), (int16_t)(r.bottom - r.top));
+}
+
+static void set_value(ControlHandle c, int v)
+{
+    if (GetControlValue(c) != v)
+        SetControlValue(c, (int16_t)v);
+}
+
+static void set_max(ControlHandle c, int v)
+{
+    if (GetControlMaximum(c) != v)
+        SetControlMaximum(c, (int16_t)v);
+}
+
+static void set_hilite(ControlHandle c, bool active)
+{
+    int16_t h = active ? 0 : kControlInactivePart;
+    if (GetControlHilite(c) != h)
+        HiliteControl(c, h);
+}
+
+static void scroll_info(int kind, int *top, int *max, int *page)
+{
+    rect_t r = outer_of(wins[kind]);
+    if (kind == WIN_FILES)
+        files_scroll_info(r, top, max, page);
+    else
+        viewer_scroll_info(r, top, max, page);
+    *top = MIN(*top, 32767);
+    *max = MIN(*max, 32767);
+}
+
+static void set_top(int kind, int v)
+{
+    if (kind == WIN_FILES)
+        files_set_top(v);
+    else
+        viewer_set_line(v);
+}
+
+/* Controls are active in the front window only (dimmed behind a dialog,
+ * too); a scroll bar with nothing to scroll and a picture mode without
+ * a picture stay dimmed. */
+static void set_active(int kind, bool active)
+{
+    if (sbar[kind])
+        set_hilite(sbar[kind], active && GetControlMaximum(sbar[kind]) > 0);
+    if (kind == WIN_DESKSET)
+        for (int i = 0; i < 3; i++)
+            if (radios[i])
+                set_hilite(radios[i], active && panel_mode_enabled(i));
+}
+
+/* Bring a window's controls in line with its size and its content. */
+static void sync_controls(int kind)
+{
+    WindowPtr w = wins[kind];
+    if (!w)
+        return;
+    rect_t r = outer_of(w);
+    if (sbar[kind]) {
+        int top, max, page;
+        scroll_info(kind, &top, &max, &page);
+        place(sbar[kind], to_local(w, kind == WIN_FILES ? files_scroll_rect(r) : viewer_scroll_rect(r)));
+        set_max(sbar[kind], max);
+        set_value(sbar[kind], top);
+        set_top(kind, GetControlValue(sbar[kind]));
+    }
+    if (kind == WIN_DESKSET)
+        for (int i = 0; i < 3; i++)
+            if (radios[i]) {
+                place(radios[i], to_local(w, panel_radio_rect(r, i)));
+                set_value(radios[i], panel_mode() == i);
+            }
+    set_active(kind, w == FrontWindow());
+}
+
+static void make_controls(int kind)
+{
+    WindowPtr w = wins[kind];
+    if (kind == WIN_FILES || kind == WIN_TEXT) {
+        sbar[kind] = GetNewControl(128, w);
+        if (sbar[kind])
+            SetControlReference(sbar[kind], kind);
+    } else if (kind == WIN_DESKSET) {
+        for (int i = 0; i < 3; i++) {
+            Str255 t;
+            c2pstr_copy(t, panel_mode_label(i));
+            Rect b = { 0, 0, 18, 220 };
+            radios[i] = NewControl(w, &b, t, true, 0, 0, 1, radioButProc, i);
+        }
+    }
+    sync_controls(kind);
+}
+
 static void open_kind(int kind)
 {
-    if (!wins[kind])
+    if (!wins[kind]) {
         wins[kind] = GetNewCWindow((int16_t)(128 + kind), 0, kFirstWindowOfClass);
+        if (wins[kind])
+            make_controls(kind);
+    }
     WindowPtr w = wins[kind];
     if (!w) {
         kprintf("desktop: no 'WIND' %d\n", 128 + kind);
@@ -492,24 +625,78 @@ static void update_rect(const Rect *g, void *ctx)
     gfx_clip_reset();
 }
 
-static void do_update(WindowPtr w)
+/* The legacy content in whatever part of the window is visible, then its
+ * controls (QuickDraw clips them to the same region). */
+static void draw_window(WindowPtr w)
 {
-    GrafPtr save;
-    GetPort(&save);
-    SetPort(w);
-    BeginUpdate(w);
     int kind = kind_of(w);
     if (kind == WIN_QD && qd_screen_pixmap()) {
         qddemo_draw();                      /* QuickDraw clips to the visRgn itself */
     } else {
         RgnHandle v = NewRgn();
-        wm_vis_global(w, v);                /* BeginUpdate limited it to the update region */
+        wm_vis_global(w, v);
         struct upd u = { kind, outer_of(w) };
         qd_rgn_rects(v, update_rect, &u);
         DisposeRgn(v);
     }
+    DrawControls(w);
+}
+
+static void do_update(WindowPtr w)
+{
+    GrafPtr save;
+    GetPort(&save);
+    SetPort(w);
+    sync_controls(kind_of(w));              /* may add to the update region */
+    BeginUpdate(w);                         /* limits the visRgn to the update region */
+    draw_window(w);
     EndUpdate(w);
     SetPort(save);
+}
+
+/* Redraw now, while a control is being tracked (no update events then). */
+static void redraw_now(WindowPtr w)
+{
+    GrafPtr save;
+    GetPort(&save);
+    SetPort(w);
+    draw_window(w);
+    SetPort(save);
+}
+
+static void scroll_action(ControlHandle c, int16_t part)
+{
+    int kind = (int)GetControlReference(c);
+    int top, max, page;
+    scroll_info(kind, &top, &max, &page);
+    int v = GetControlValue(c);
+    switch (part) {
+    case inUpButton:   v -= 1; break;
+    case inDownButton: v += 1; break;
+    case inPageUp:     v -= page; break;
+    case inPageDown:   v += page; break;
+    case inThumb:      break;           /* the Control Manager moved it already */
+    default:           return;
+    }
+    set_value(c, MAX(0, MIN(v, max)));
+    if (GetControlValue(c) == top)
+        return;
+    set_top(kind, GetControlValue(c));
+    redraw_now(wins[kind]);
+}
+
+/* Scroll from the keyboard (Text window). */
+static void scroll_by(int kind, int lines, int pages)
+{
+    if (!sbar[kind])
+        return;
+    int top, max, page;
+    scroll_info(kind, &top, &max, &page);
+    int v = MAX(0, MIN(top + lines + pages * page, max));
+    if (v != top) {
+        set_top(kind, v);
+        refresh(kind);
+    }
 }
 
 /* ---- Desktop -------------------------------------------------------------------- */
@@ -686,6 +873,73 @@ static void open_volume(void)
     open_kind(WIN_FILES);
 }
 
+/* A stop alert with ^0 replaced by a message. */
+static void error_alert(const char *msg)
+{
+    Str255 t;
+    c2pstr_copy(t, msg);
+    ParamText(t, NULL, NULL, NULL);
+    StopAlert(ALRT_ERROR, NULL);
+}
+
+/* File > New Folder: ask for a name, then make the folder in the folder
+ * the Files window shows. */
+static void new_folder(void)
+{
+    if (!wm_is_visible(wins[WIN_FILES]))
+        open_volume();
+    if (!wm_is_visible(wins[WIN_FILES]))
+        return;
+    DialogPtr d = GetNewDialog(DLOG_NEW_FOLDER, 0, kFirstWindowOfClass);
+    if (!d) {
+        kprintf("desktop: no 'DLOG' %d\n", DLOG_NEW_FOLDER);
+        return;
+    }
+    SetDialogCancelItem(d, NF_CANCEL);
+    SelectDialogItemText(d, NF_NAME, 0, 32767);
+    ShowWindow(d);
+    for (;;) {
+        int16_t item;
+        do
+            ModalDialog(NULL, &item);
+        while (item != NF_CREATE && item != NF_CANCEL);
+        if (item == NF_CANCEL)
+            break;
+        int16_t type;
+        Handle h;
+        Rect box;
+        Str255 p;
+        GetDialogItem(d, NF_NAME, &type, &h, &box);
+        GetDialogItemText(h, p);
+        char name[256];
+        int n = p[0];
+        for (int i = 0; i < n; i++)
+            name[i] = (char)p[1 + i];
+        name[n] = 0;
+        const char *bad = NULL;
+        if (!n)
+            bad = "Please type a name for the new folder.";
+        for (int i = 0; i < n && !bad; i++)
+            if (name[i] == '/' || name[i] == ':' || name[i] == '\\')
+                bad = "A folder name can't contain \"/\", \":\" or \"\\\".";
+        if (!bad && n > 64)
+            bad = "That name is too long.";
+        int err = bad ? 0 : files_new_folder(name);
+        if (err) {
+            static char m[120];
+            ksnprintf(m, sizeof m, "The folder \"%s\" could not be made: %s.", name, vfs_strerror(err));
+            bad = m;
+        }
+        if (!bad)
+            break;
+        error_alert(bad);
+        SelectDialogItemText(d, NF_NAME, 0, 32767);
+    }
+    DisposeDialog(d);
+    update_title(WIN_FILES);
+    refresh(WIN_FILES);
+}
+
 static void adjust_menus(void)
 {
     MenuHandle f = GetMenuHandle(MENU_FILE);
@@ -703,18 +957,14 @@ static void do_command(int32_t choice)
     if (!id)
         return;
     kprintf("menu: %d, item %d\n", id, item);
+    HiliteMenu(0);                      /* before any dialog comes up */
     switch (id) {
     case MENU_APPLE:
         open_kind(item == I_DESKSET ? WIN_DESKSET : WIN_ABOUT);
         break;
     case MENU_FILE:
         if (item == I_NEW_FOLDER) {
-            if (!wm_is_visible(wins[WIN_FILES]))
-                open_volume();
-            if (wm_is_visible(wins[WIN_FILES])) {
-                files_new_folder();
-                refresh(WIN_FILES);
-            }
+            new_folder();
         } else if (item == I_OPEN_VOLUME) {
             open_volume();
         } else if (item == I_GET_INFO) {
@@ -737,8 +987,14 @@ static void do_command(int32_t choice)
         case I_CPU:      open_kind(WIN_CPU); break;
         case I_PDEMO:    demo_begin(); break;
         case I_QDDEMO:   open_kind(WIN_QD); break;
-        case I_RESTART:  system_restart(); break;
-        case I_SHUTDOWN: system_shutdown();
+        case I_RESTART:
+            if (CautionAlert(ALRT_RESTART, NULL) == 1)
+                system_restart();
+            break;
+        case I_SHUTDOWN:
+            if (CautionAlert(ALRT_SHUTDOWN, NULL) == 1)
+                system_shutdown();
+            break;
         }
         break;
     case MENU_HELP:
@@ -755,10 +1011,38 @@ static void open_viewer(int kind)
     open_kind(kind);
 }
 
+/* A click in a control; false if there was none. */
+static bool control_click(WindowPtr w, Point global)
+{
+    GrafPtr save;
+    GetPort(&save);
+    SetPort(w);
+    Point lp = global;
+    GlobalToLocal(&lp);
+    ControlHandle c;
+    int16_t part = FindControl(lp, w, &c);
+    if (part) {
+        int kind = kind_of(w);
+        if (c == sbar[kind]) {
+            TrackControl(c, lp, scroll_action);
+        } else if (kind == WIN_DESKSET && TrackControl(c, lp, NULL)) {
+            if (panel_set_mode((int)GetControlReference(c))) {
+                repaint_desktop();
+                sync_controls(WIN_DESKSET);
+                refresh(WIN_DESKSET);           /* the preview */
+            }
+        }
+    }
+    SetPort(save);
+    return part != 0;
+}
+
 static void content_click(WindowPtr w, Point p)
 {
     int kind = kind_of(w);
     rect_t r = outer_of(w);
+    if (control_click(w, p))
+        return;
     switch (kind) {
     case WIN_FILES: {
         int k = files_click(r, p.h, p.v);
@@ -768,10 +1052,6 @@ static void content_click(WindowPtr w, Point p)
             open_viewer(k);
         break;
     }
-    case WIN_TEXT:
-        viewer_click_text(r, p.h, p.v);
-        refresh(WIN_TEXT);
-        break;
     case WIN_PICTURE:
         if (viewer_click_picture(r, p.h, p.v) == WIN_DESKSET) {
             repaint_desktop();
@@ -854,16 +1134,14 @@ static void do_key(const EventRecord *e)
         do_command(MenuKey((int16_t)c));
         return;
     }
-    WindowPtr f = FrontWindow();
-    if (kind_of(f) == WIN_TEXT) {           /* page through the text */
-        rect_t r = outer_of(f);
-        if (code == 0x7d || code == 0x79 || c == ' ')         /* down arrow, page down */
-            viewer_click_text(r, r.x, r.y + r.h - 2);
-        else if (code == 0x7e || code == 0x74)                /* up arrow, page up */
-            viewer_click_text(r, r.x, r.y);
-        else
-            return;
-        refresh(WIN_TEXT);
+    int kind = kind_of(FrontWindow());
+    if (kind == WIN_TEXT || kind == WIN_FILES) {    /* scroll */
+        if (code == 0x7d || c == 0x1f)              scroll_by(kind, 1, 0);     /* down arrow */
+        else if (code == 0x7e || c == 0x1e)         scroll_by(kind, -1, 0);    /* up arrow */
+        else if (code == 0x79 || c == 0x0c || c == ' ') scroll_by(kind, 0, 1); /* page down */
+        else if (code == 0x74 || c == 0x0b)         scroll_by(kind, 0, -1);    /* page up */
+        else if (code == 0x73 || c == 0x01)         scroll_by(kind, -32767, 0);/* home */
+        else if (code == 0x77 || c == 0x04)         scroll_by(kind, 32767, 0); /* end */
     }
 }
 
@@ -884,10 +1162,37 @@ static void dispatch(const EventRecord *e)
     case keyDown:
     case autoKey:     do_key(e); break;
     case updateEvt:   do_update((WindowPtr)e->message); break;
+    case activateEvt:
+        if (kind_of((WindowPtr)e->message))
+            set_active(kind_of((WindowPtr)e->message), e->modifiers & activeFlag);
+        break;
     case diskEvt:     do_disk(); break;
     case app1Evt:     demo_finished(e->message); break;
     default:          break;
     }
+}
+
+/* Work done between events: the demo's progress and the clock. */
+static void idle(void)
+{
+    static uint64_t last_s;
+    demo_progress();
+    uint64_t s = (timer_us() - g_boot_us) / 1000000;
+    if (s != last_s) {
+        last_s = s;
+        draw_clock();
+        refresh(WIN_CPU);
+    }
+}
+
+/* While a modal dialog or alert is up: the other windows still update,
+ * the clock still ticks and the demo still finishes. */
+static void dialog_event(const EventRecord *e)
+{
+    if (e->what == nullEvent)
+        idle();
+    else
+        dispatch(e);
 }
 
 /* QuickDraw drew straight into the back buffer: present that area. */
@@ -911,6 +1216,7 @@ static bool start_toolbox(void)
     mm_hooks.draw_logo = draw_logo;
     mm_hooks.draw_extras = draw_clock;
     wm_hooks.paint_desk = paint_desk;
+    dm_hooks.other_event = dialog_event;
     InitWindows();
     InitMenus();
     Handle mbar = GetNewMBar(128);
@@ -950,7 +1256,6 @@ void desktop_thread(void *arg)
             thread_sleep_ms(1000);
     kprintf("Desktop ready (thread on core %d). Mouse, or serial keys: wasd/arrows move, space click, h press/release, ` typing, ? help.\n",
             this_cpu()->id);
-    uint64_t last_s = 0;
     for (;;) {
         /* Sleep until an event, the next clock second, or (while the demo
          * runs) the next progress update. */
@@ -961,14 +1266,7 @@ void desktop_thread(void *arg)
         EventRecord e;
         if (WaitNextEvent(everyEvent, &e, MAX(sleep, 1u), 0))
             dispatch(&e);
-        demo_progress();
-
-        uint64_t s = (timer_us() - g_boot_us) / 1000000;
-        if (s != last_s) {
-            last_s = s;
-            draw_clock();
-            refresh(WIN_CPU);
-        }
+        idle();
     }
 }
 

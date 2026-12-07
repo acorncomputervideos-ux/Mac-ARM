@@ -599,19 +599,20 @@ WindowPtr GetNewCWindow(int16_t id, Ptr storage, WindowPtr behind)
 {
     Size len;
     const uint8_t *r = res_bytes(FOUR_CC('W', 'I', 'N', 'D'), id, &len);
-    /* boundsRect (8), procID (2), visible (2), filler (2), goAwayFlag (2),
-     * refCon (4), title (Str255), then an optional positioning word */
-    if (!r || len < 21 || len < 21 + r[20])
+    /* boundsRect (8), procID (2), visible (1) + fill, goAwayFlag (1) + fill,
+     * refCon (4), title (Str255), then an optional word-aligned positioning word */
+    if (!r || len < 19 || len < 19 + r[18])
         return 0;
     Rect b = { (int16_t)be16(r), (int16_t)be16(r + 2), (int16_t)be16(r + 4), (int16_t)be16(r + 6) };
     int16_t proc = (int16_t)be16(r + 8);
-    bool vis = be16(r + 10), goAway = be16(r + 14);
-    int32_t ref = (int32_t)be32(r + 16);
+    bool vis = r[10] || r[11], goAway = r[12] || r[13];       /* a byte and a fill byte each */
+    int32_t ref = (int32_t)be32(r + 14);
     uint8_t title[256];
-    int tl = r[20];
+    int tl = r[18];
     title[0] = (uint8_t)tl;
-    memcpy(title + 1, r + 21, (size_t)tl);
-    uint16_t pos = len >= 21 + tl + 2 ? be16(r + 21 + tl) : 0;
+    memcpy(title + 1, r + 19, (size_t)tl);
+    int po = 19 + tl + ((19 + tl) & 1);         /* the positioning word is word aligned */
+    uint16_t pos = len >= po + 2 ? be16(r + po) : 0;
     if (pos == 0x280a || pos == 0x300a) {       /* centre / alert position on the main screen */
         Rect s;
         GetRegionBounds(gray, &s);

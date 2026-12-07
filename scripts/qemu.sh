@@ -11,4 +11,8 @@ else
     MACHINE=raspi3b
     echo "note: this QEMU has no raspi4b model; using raspi3b" >&2
 fi
-exec qemu-system-aarch64 -M "$MACHINE" -kernel "$IMG" -serial stdio "$@"
+SD=""
+if [ -n "$SDIMG" ] && [ -f "$SDIMG" ]; then
+    SD="-drive file=$SDIMG,if=sd,format=raw"
+fi
+exec qemu-system-aarch64 -M "$MACHINE" -kernel "$IMG" -serial stdio $SD "$@"

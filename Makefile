@@ -49,7 +49,7 @@ SRCS_C := $(wildcard src/kernel/*.c src/drivers/*.c src/gfx/*.c src/ui/*.c)
 OBJS   := $(SRCS_S:%.S=$(BUILD)/%.o) $(SRCS_C:%.c=$(BUILD)/%.o)
 DEPS   := $(OBJS:.o=.d)
 
-.PHONY: all clean run run-headless install disasm test
+.PHONY: all clean run run-headless install disasm test sdimage
 
 all: $(BUILD)/kernel8.img
 
@@ -71,11 +71,21 @@ $(BUILD)/kernel8.img: $(BUILD)/kernel8.elf
 disasm: $(BUILD)/kernel8.elf
 	$(OBJDUMP) -d $< | less
 
-run: $(BUILD)/kernel8.img
-	scripts/qemu.sh $<
+# Test SD card image for QEMU (SCHEME=mbr|gpt|apm). Never touches real cards.
+SCHEME ?= mbr
+$(BUILD)/sd.img:
+	@mkdir -p $(BUILD)
+	python3 tools/mksdimg.py $@ --scheme $(SCHEME)
 
-run-headless: $(BUILD)/kernel8.img
-	scripts/qemu.sh $< -display none
+sdimage:
+	rm -f $(BUILD)/sd.img
+	$(MAKE) $(BUILD)/sd.img SCHEME=$(SCHEME)
+
+run: $(BUILD)/kernel8.img $(BUILD)/sd.img
+	SDIMG=$(BUILD)/sd.img scripts/qemu.sh $<
+
+run-headless: $(BUILD)/kernel8.img $(BUILD)/sd.img
+	SDIMG=$(BUILD)/sd.img scripts/qemu.sh $< -display none
 
 install: $(BUILD)/kernel8.img
 	@test -n "$(SDCARD)" || { echo "usage: make install SDCARD=/Volumes/NAME"; exit 1; }
@@ -94,6 +104,9 @@ test:
 	dtc -q -I dts -O dtb -o $(BUILD)/tests/pi400-memory.dtb tests/data/pi400-memory.dts
 	$(HOSTCC) -std=c11 -Wall -Isrc/include tests/host/test_fdt.c src/kernel/fdt.c -o $(BUILD)/tests/test_fdt
 	$(BUILD)/tests/test_fdt $(BUILD)/tests/pi400-memory.dtb
+	for s in mbr gpt apm; do python3 tools/mksdimg.py $(BUILD)/tests/sd-$$s.img --scheme $$s >/dev/null; done
+	$(HOSTCC) -std=c11 -Wall -Isrc/include tests/host/test_partition.c src/kernel/partition.c -o $(BUILD)/tests/test_partition
+	$(BUILD)/tests/test_partition $(BUILD)/tests/sd-mbr.img $(BUILD)/tests/sd-gpt.img $(BUILD)/tests/sd-apm.img
 
 clean:
 	rm -rf $(BUILD)

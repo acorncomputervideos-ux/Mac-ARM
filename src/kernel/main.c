@@ -20,6 +20,7 @@
 #include "pmm.h"
 #include "sched.h"
 #include "smp.h"
+#include "storage.h"
 #include "timer.h"
 #include "uart.h"
 #include "gfx/gfx.h"
@@ -40,7 +41,7 @@ void kernel_main(uint64_t dtb, uint64_t boot_el)
     board_early_init();
     uart_init();
 
-    kprintf("\n\nNinefold 0.3 (milestone 2) - bare-metal AArch64\n");
+    kprintf("\n\nNinefold 0.4 (milestone 3) - bare-metal AArch64\n");
     kprintf("kernel %p..%p, DTB pointer 0x%lx, entered at EL%u\n",
             __kernel_start, __kernel_end, dtb, (unsigned)boot_el);
 
@@ -82,5 +83,6 @@ void kernel_main(uint64_t dtb, uint64_t boot_el)
 
     if (!thread_create("desktop", desktop_thread, (void *)(uintptr_t)boot_el, 0))
         panic("cannot create desktop thread");
+    storage_start();
     scheduler();
 }

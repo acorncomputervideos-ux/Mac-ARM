@@ -6,6 +6,7 @@
 enum event_what {
     EV_NULL = 0,
     EV_KEY_DOWN = 3,       /* message: character code (as in keyDown)  */
+    EV_DISK = 7,           /* message: 0 = volume ready, <0 = error    */
     EV_APP = 15,           /* message: application-defined (app4Evt)   */
 };
 

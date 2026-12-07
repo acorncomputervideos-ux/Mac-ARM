@@ -7,8 +7,8 @@ Each milestone ends with something that boots on a real Pi 400.
 | 0 | **Boot & display** | EL2→EL1, PL011 UART, mailbox, 1024×768×32 framebuffer, Platinum-style shell with menus/window/pointer (serial input), fatal exception screen | **done** |
 | 1 | **Memory** | MMU + D-cache, page tables, physical page allocator (all 4 GB via DTB), kernel heap, cache-coherent mailbox buffers, double-buffered framebuffer | **done** (see [MEMORY.md](MEMORY.md)) |
 | 2 | **Interrupts & SMP** | GIC-400, timer IRQ, UART IRQ, secondary cores via spin table, kernel threads, spinlocks | **done** (see [KERNEL.md](KERNEL.md)) |
-| 3 | **Storage** | EMMC2 SD driver (polled, then DMA), block cache | next |
-| 4 | **FAT32** | Read/write FAT32 boot partition; load fonts, pictures and settings from SD; serial kernel loader | |
+| 3 | **Storage** | EMMC2 SD driver (polled, then DMA), block cache | **done**: polled PIO, cache, MBR/GPT/APM (see [STORAGE.md](STORAGE.md)) |
+| 4 | **FAT32** | Read/write FAT32 boot partition; load fonts, pictures and settings from SD; serial kernel loader | next |
 | 5 | **USB input** | PCIe root complex, VL805 xHCI (incl. firmware-reset mailbox call), USB enumeration, HID boot-protocol keyboard + mouse → real Pi 400 keyboard | |
 | 6 | **Toolbox core** | Memory Mgr (zones, handles), Resource Mgr, QuickDraw (GrafPort, regions, text), Event/Window/Menu/Control/Dialog Mgr; the current shell rebuilt on top | |
 | 7 | **Finder 0.1** | Real Finder windows over FAT32; resource forks via AppleDouble/MacBinary; HFS/HFS+ read-only (disk images and partitions) | |

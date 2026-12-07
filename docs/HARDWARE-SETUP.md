@@ -60,7 +60,7 @@ space/Enter clicks, `?` prints help, `!` triggers a test exception.
 ## What a good boot looks like on serial
 
 ```
-Ninefold 0.3 (milestone 2) - bare-metal AArch64
+Ninefold 0.4 (milestone 3) - bare-metal AArch64
 board: Raspberry Pi 400 (rev 0xc03130), ARM Cortex-A72 @ 1800 MHz, 4096 MB RAM
 memmap: from device tree, 2 RAM region(s):
   RAM 0000000000 - 003b3fffff  (948 MB)       <- exact numbers depend on gpu_mem
@@ -76,7 +76,15 @@ smp: core 3 online
 smp: 4 cores online
 desktop: drawn in ... us, presented in ... us
 Desktop ready (thread on core 0). ...
+sd: EMMC2 (SDHCI), SDHC/SDXC card '.....' MID 0x.., NNNNN MB, 4-bit @ 25000 kHz ...
+sd: partition map: MBR, 1 partition(s)
+  sd0p1: 0x0c                 FAT32      NNNNN MB  "NINEBOOT"
+sd: self-test passed: read OK (card not written)
+sd: sequential read NNNN KB/s
 ```
+
+The SD Card icon on the desktop should then show `NINEBOOT`. Click it
+for card and partition details. The kernel only *reads* your card.
 
 Then try Special → CPU Monitor, Special → Parallel Demo and
 Special → Memory Test.
@@ -84,6 +92,10 @@ Special → Memory Test.
 **Before the SD card, try `make run` on your Mac.** Homebrew's QEMU (9.0 or
 later) emulates the Pi 4 with its GIC-400, so it tests the Pi 400
 interrupt path. The development container only had a Pi 3 model.
+
+If you see `sd: init failed` or `sd: no card` on the Pi 400 while QEMU
+works, the EMMC2-specific setup (clock source or card power) is the
+suspect. Send the serial log.
 
 If it stops right after `irq:` or the pointer never moves, the GIC-400
 setup is the suspect. If a core reports `did not respond`, the spin-table

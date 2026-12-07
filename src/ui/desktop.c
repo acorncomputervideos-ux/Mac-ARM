@@ -34,6 +34,8 @@
 #include "irq.h"
 #include "sched.h"
 #include "ui/pdemo.h"
+#include "storage.h"
+#include "sdhci.h"
 
 /* ---- Palette ----------------------------------------------------------- */
 #define C_BLACK      0x000000
@@ -298,7 +300,7 @@ static void draw_about(rect_t r)
 
     int y = r.y + TITLE_H + 14;
     gfx_pixmap(r.x + 20, y, &logo_pm);
-    gfx_text(r.x + 44, y, "Ninefold 0.3 - Milestone 2", C_BLACK);
+    gfx_text(r.x + 44, y, "Ninefold 0.4 - Milestone 3", C_BLACK);
     gfx_text(r.x + 44, y + 15, "bare-metal AArch64, no Linux underneath", C_SHADOW);
     y += 40;
     gfx_hline(r.x + 16, y - 8, r.w - 32, C_PLAT_DK);
@@ -353,14 +355,57 @@ static void draw_help(rect_t r)
 
 static void draw_volume(rect_t r)
 {
-    static const char *const lines[] = {
-        "No file system drivers yet.",
-        "",
-        "Planned: EMMC2 SD driver (milestone 3),",
-        "FAT32 (milestone 4), HFS / HFS+ read (milestone 5).",
-    };
-    draw_window_frame(r, "SD Card");
-    content_lines(r, r.y + TITLE_H + 14, lines, ARRAY_SIZE(lines));
+    char l[100];
+    const char *vn = storage_volume_name();
+    draw_window_frame(r, vn ? vn : "SD Card");
+    int x = r.x + 20, y = r.y + TITLE_H + 14, lh = gfx_font_height() + 5;
+
+    if (storage.state == STORAGE_PROBING) {
+        gfx_text(x, y, "Looking for an SD card...", C_BLACK);
+        return;
+    }
+    if (storage.state != STORAGE_READY) {
+        ksnprintf(l, sizeof l, storage.state == STORAGE_NO_CARD ? "No SD card found."
+                  : "The SD card could not be initialised (error %d).", storage.error);
+        gfx_text(x, y, l, C_BLACK);
+        gfx_text(x, y + lh, "Details are on the serial console.", C_SHADOW);
+        return;
+    }
+
+    uint64_t mb = sd_info.blocks >> 11;
+    char size[24];
+    if (mb >= 1024)
+        ksnprintf(size, sizeof size, "%lu.%lu GB", mb / 1024, (mb % 1024) * 10 / 1024);
+    else
+        ksnprintf(size, sizeof size, "%lu MB", mb);
+    ksnprintf(l, sizeof l, "Card:  %s \"%s\"  %s   maker 0x%02x  made %u/%u",
+              sd_info.sdhc ? "SDHC/XC" : "SDSC", sd_info.product, size,
+              sd_info.manufacturer, sd_info.mfg_month, sd_info.mfg_year);
+    gfx_text(x, y, l, C_BLACK); y += lh;
+    ksnprintf(l, sizeof l, "Bus:   %s, %d-bit, %u MHz, PIO     read %u KB/s",
+              sd_info.controller, sd_info.bus_width, sd_info.clock_hz / 1000000, storage.read_kbps);
+    gfx_text(x, y, l, C_BLACK); y += lh;
+    ksnprintf(l, sizeof l, "Test:  %s", storage.selftest_msg);
+    gfx_text(x, y, l, storage.selftest_ok ? C_BLACK : 0xcc2222); y += lh;
+    uint64_t h, m;
+    bcache_stats(&h, &m);
+    ksnprintf(l, sizeof l, "Cache: %lu hits, %lu misses", h, m);
+    gfx_text(x, y, l, C_BLACK); y += lh + 6;
+
+    gfx_hline(r.x + 16, y - 4, r.w - 32, C_PLAT_DK);
+    ksnprintf(l, sizeof l, "Partition map: %s", part_scheme_name(storage.parts.scheme));
+    gfx_text(x, y, l, C_BLACK); y += lh;
+    gfx_text(x, y, " #  Type                  Format     Size      Name", C_SHADOW); y += lh;
+    for (int i = 0; i < storage.parts.n && y < r.y + r.h - 20; i++) {
+        struct part_info *p = &storage.parts.p[i];
+        uint64_t pm = p->count >> 11;
+        ksnprintf(l, sizeof l, "%2d  %-20s  %-9s %5lu MB  %s", i + 1, p->type, fs_kind_name(p->fs),
+                  pm, p->label[0] ? p->label : p->name);
+        gfx_text(x, y, l, C_BLACK);
+        y += lh;
+    }
+    if (!storage.parts.n)
+        gfx_text(x, y, "(no partitions)", C_SHADOW);
 }
 
 static void draw_window(void);
@@ -516,7 +561,7 @@ static void draw_window(void)
     switch (win) {
     case WIN_ABOUT:  win_rect = R(screen.w / 2 - 260, 90, 520, 330); draw_about(win_rect); break;
     case WIN_HELP:   win_rect = R(screen.w / 2 - 230, 140, 460, 210); draw_help(win_rect); break;
-    case WIN_VOLUME: win_rect = R(120, 120, 420, 140); draw_volume(win_rect); break;
+    case WIN_VOLUME: win_rect = R(60, 100, 620, 330); draw_volume(win_rect); break;
     case WIN_CPU:    win_rect = R(screen.w / 2 - 270, 80, 540, 420); draw_cpu(win_rect); break;
     case WIN_DEMO:   win_rect = R(screen.w / 2 - 220, 60, 440, 380); draw_demo(win_rect); break;
     case WIN_NONE:   break;
@@ -550,7 +595,8 @@ static void draw_icon(int i, const struct pixmap *pm, const char *label)
 static void draw_desktop(void)
 {
     gfx_pattern(R(0, MENU_H, screen.w, screen.h - MENU_H), desk_pattern, C_DESK_FG, C_DESK_BG);
-    draw_icon(SEL_SD, &sdcard_pm, "SD Card");
+    const char *vn = storage_volume_name();
+    draw_icon(SEL_SD, &sdcard_pm, vn ? vn : (storage.state == STORAGE_PROBING ? "SD Card" : "No Card"));
     draw_icon(SEL_BIN, &bin_pm, "Bin");
 }
 
@@ -736,6 +782,8 @@ void desktop_thread(void *arg)
                 handle_key((int)e.message);
             else if (e.what == EV_APP)
                 demo_finished(e.message);
+            else if (e.what == EV_DISK)
+                redraw_all();      /* new volume name on the icon, window contents */
             deadline = timer_us();     /* drain the queue, then update */
         }
         demo_progress();

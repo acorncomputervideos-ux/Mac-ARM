@@ -5,7 +5,7 @@ Mac OS 9: Platinum desktop, Toolbox-compatible APIs and, eventually, classic
 PowerPC and 68k applications through CPU translation. It boots straight from
 the SD card. There is no Linux underneath, and it is not SheepShaver.
 
-> **Status: milestone 6a.** It boots on the Pi 400's Cortex-A72, turns on the
+> **Status: milestone 6b.** It boots on the Pi 400's Cortex-A72, turns on the
 > MMU and caches, manages all RAM, takes interrupts (GIC-400), runs kernel
 > threads on all four cores with preemptive scheduling, reads the SD card
 > (including Apple Partition Map disks), and reads and writes FAT32 with
@@ -19,7 +19,9 @@ the SD card. There is no Linux underneath, and it is not SheepShaver.
 > The serial console still works as an input. Milestone 6a starts the
 > Toolbox: a Mac-format Memory Manager (handles in a big-endian guest
 > address space), a Resource Manager, and a Font Manager drawing the
-> desktop with bitmap fonts loaded from the SD card ([docs/TOOLBOX.md](docs/TOOLBOX.md)).
+> desktop with bitmap fonts loaded from the SD card. Milestone 6b adds
+> QuickDraw: ports, regions, clipping, patterns, shapes, text and
+> `CopyBits`, drawing into the screen ([docs/TOOLBOX.md](docs/TOOLBOX.md)).
 > It cannot run Mac applications yet.
 > See [docs/ROADMAP.md](docs/ROADMAP.md).
 
@@ -41,7 +43,7 @@ make send PORT=/dev/cu.usbserial-XXXX   # load a build onto a real Pi over seria
 
 Real hardware: [docs/HARDWARE-SETUP.md](docs/HARDWARE-SETUP.md).
 
-![Milestone 6a in QEMU: the file browser drawn with fonts loaded from the SD card](docs/media/ninefold-m6a-files.png)
+![Milestone 6b in QEMU: a window drawn entirely through QuickDraw](docs/media/ninefold-m6b-quickdraw.png)
 
 ## Layout
 
@@ -60,9 +62,9 @@ src/kernel/                kernel_main, MMU, memory map/DTB, page allocator, hea
                            self-tests, kprintf, exception/panic reporting
 src/gfx/                   2D renderer (seed of QuickDraw), 7x13 bitmap font, BMP decoder
 src/toolbox/               Toolbox (clean-room Mac APIs): guest memory, Memory Manager,
-                           Resource Manager, Font Manager
+                           Resource Manager, Font Manager, QuickDraw
 src/ui/                    desktop shell, file browser + viewers, Desktop Settings,
-                           CPU Monitor, parallel demo, original artwork
+                           CPU Monitor, parallel demo, QuickDraw demo, original artwork
 tools/mkfont.py            PCF/BDF -> C font converter (built-in fallback font)
 tools/makebdf.py           outline/PCF fonts -> BDF bitmaps (run once, needs Pillow)
 tools/mksystem.py          builds System.rsrc ('FOND'/'NFNT' fonts) for the SD card

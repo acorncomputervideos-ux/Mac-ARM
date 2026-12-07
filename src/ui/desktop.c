@@ -33,6 +33,7 @@
 #include "uart.h"
 #include "events.h"
 #include "toolbox/toolbox.h"
+#include "toolbox/quickdraw.h"
 #include "ui/uifonts.h"
 #include "irq.h"
 #include "sched.h"
@@ -69,7 +70,7 @@ static struct menu menus[M_COUNT] = {
     { "File",    { "New Folder", "Open Volume", "-", "Get Info", "-", "Close Window" } },
     { "Edit",    { "(Undo", "-", "(Cut", "(Copy", "(Paste", "(Clear", "(Select All" } },
     { "View",    { "(as Icons", "(as List", "-", "Clean Up" } },
-    { "Special", { "(Empty Bin...", "Memory Test", "CPU Monitor", "Parallel Demo", "-", "Restart", "Shut Down" } },
+    { "Special", { "(Empty Bin...", "Memory Test", "CPU Monitor", "Parallel Demo", "QuickDraw Demo", "-", "Restart", "Shut Down" } },
     { "Help",    { "Ninefold Help" } },
 };
 
@@ -320,7 +321,7 @@ static void draw_about(rect_t r)
 
     int y = r.y + TITLE_H + 14;
     gfx_pixmap(r.x + 20, y, &logo_pm);
-    gfx_text(r.x + 44, y, "Ninefold 0.7 - Milestone 6a", C_BLACK);
+    gfx_text(r.x + 44, y, "Ninefold 0.8 - Milestone 6b", C_BLACK);
     gfx_text(r.x + 44, y + 15, "bare-metal AArch64, no Linux underneath", C_SHADOW);
     y += 40;
     gfx_hline(r.x + 16, y - 8, r.w - 32, C_PLAT_DK);
@@ -599,6 +600,7 @@ static void draw_window(void)
     case WIN_DESKSET: win_rect = R(screen.w / 2 - 290, 120, 580, 300); panel_draw(win_rect); break;
     case WIN_CPU:    win_rect = R(screen.w / 2 - 270, 80, 540, 420); draw_cpu(win_rect); break;
     case WIN_DEMO:   win_rect = R(screen.w / 2 - 220, 60, 440, 380); draw_demo(win_rect); break;
+    case WIN_QD:     win_rect = R(screen.w / 2 - 306, 56, 612, 384); qddemo_draw(win_rect); break;
     case WIN_NONE:   break;
     }
 }
@@ -735,6 +737,11 @@ static void menu_action(int m, int item)
             demo_begin();
             break;
         }
+        if (it[0] == 'Q') {
+            win = WIN_QD;
+            redraw_all();
+            break;
+        }
         if (it[0] == 'R')
             system_restart();
         system_shutdown();
@@ -801,6 +808,12 @@ static void move_cursor(int dx, int dy)
     cursor_show();
 }
 
+/* QuickDraw drew straight into the back buffer: present that area. */
+static void qd_dirty(int16_t top, int16_t left, int16_t bottom, int16_t right)
+{
+    gfx_mark_dirty(R(left, top, right - left, bottom - top));
+}
+
 /* ---- Public ------------------------------------------------------------ */
 void desktop_init(uint64_t boot_el)
 {
@@ -808,6 +821,9 @@ void desktop_init(uint64_t boot_el)
     g_boot_us = timer_us();
     cur_x = screen.w / 2;
     cur_y = screen.h / 2 + 60;
+    if (screen.mac_order && !toolbox_init_quickdraw(screen.w, screen.h, screen.stride * 4))
+        kprintf("desktop: QuickDraw is not available\n");
+    qd_dirty_hook = qd_dirty;
     uint64_t t0 = timer_us();
     redraw_all();
     uint64_t t1 = timer_us();

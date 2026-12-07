@@ -47,7 +47,7 @@ void kernel_main(uint64_t dtb, uint64_t boot_el)
     uart_init();
     loader_run(dtb);         /* returns unless a new kernel arrives on serial */
 
-    kprintf("\n\nNinefold 0.7 (milestone 6a) - bare-metal AArch64\n");
+    kprintf("\n\nNinefold 0.8 (milestone 6b) - bare-metal AArch64\n");
     kprintf("kernel %p..%p, DTB pointer 0x%lx, entered at EL%u\n",
             __kernel_start, __kernel_end, dtb, (unsigned)boot_el);
 
@@ -82,7 +82,7 @@ void kernel_main(uint64_t dtb, uint64_t boot_el)
         kprintf("fb: outside GPU memory region, remapping as non-cacheable\n");
         mmu_map_noncacheable((uintptr_t)fb.pixels, fb.size);
     }
-    if (!gfx_init_screen())
+    if (!gfx_init_screen(toolbox_screen_buffer(fb.width * fb.height * 4)))
         kprintf("gfx: no memory for back buffer, drawing directly\n");
 
     dma_init();

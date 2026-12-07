@@ -1,0 +1,334 @@
+/* Host unit test for QuickDraw (quickdraw.c, qdshapes.c, region.c):
+ *
+ *   test_quickdraw System.rsrc
+ *
+ * Draws into a 32-bit "screen" pixmap in guest memory through ordinary
+ * QuickDraw calls and checks the pixels against small independent models. */
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include "toolbox/qdint.h"
+#include "toolbox/fonts.h"
+
+void *kmalloc(size_t n) { return malloc(n); }
+void kfree(void *p) { free(p); }
+
+static int fails;
+#define CHECK(c, ...) do { if (!(c)) { printf("FAIL %s:%d: ", __FILE__, __LINE__); printf(__VA_ARGS__); printf("\n"); fails++; } } while (0)
+
+#define SW 200
+#define SH 150
+static Ptr screen;
+
+static uint32_t px(int x, int y)
+{
+    uint32_t a = screen + (uint32_t)(y * SW + x) * 4;
+    return (uint32_t)rd8(a + 1) << 16 | (uint32_t)rd8(a + 2) << 8 | rd8(a + 3);
+}
+
+/* Compare the whole screen with want(x, y); report the first difference. */
+#define EXPECT(what, expr) do { \
+    int bad_ = 0; \
+    for (int y = 0; y < SH && !bad_; y++) \
+        for (int x = 0; x < SW && !bad_; x++) { \
+            uint32_t want_ = (expr); \
+            if (px(x, y) != want_) { CHECK(0, "%s: pixel %d,%d is %06x, want %06x", what, x, y, px(x, y), want_); bad_ = 1; } \
+        } \
+} while (0)
+
+static bool in_rect(int x, int y, int l, int t, int r, int b) { return x >= l && x < r && y >= t && y < b; }
+static bool in_oval(int x, int y, int l, int t, int r, int b)
+{
+    long long W = r - l, H = b - t, X = 2 * x + 1 - (l + r), Y = 2 * y + 1 - (t + b);
+    return W > 0 && H > 0 && X * X * H * H + Y * Y * W * W < W * W * H * H;
+}
+static bool pat_bit(const Pattern *p, int x, int y) { return p->pat[y & 7] >> (7 - (x & 7)) & 1; }
+
+static void erase_all(void)
+{
+    Rect r;
+    GetPortRect(&r);
+    EraseRect(&r);
+}
+
+static int dirty_t, dirty_l, dirty_b, dirty_r, dirty_n;
+static void hook(int16_t t, int16_t l, int16_t b, int16_t r) { dirty_t = t; dirty_l = l; dirty_b = b; dirty_r = r; dirty_n++; }
+
+static int fread_at(void *ctx, uint32_t off, void *buf, uint32_t n)
+{
+    FILE *f = ctx;
+    return fseek(f, off, SEEK_SET) || fread(buf, 1, n, f) != n ? -1 : 0;
+}
+
+void report(const char *m, uint32_t ad) { printf("zone: %s at 0x%x\n", m, ad); }
+
+int main(int argc, char **argv)
+{
+    if (argc < 2) { printf("usage: test_quickdraw System.rsrc\n"); return 2; }
+    uint32_t size = 16u << 20;
+    guest_init(calloc(1, size), size);
+    THz z = InitZone(0x1000, size, 128);
+    FILE *fp = fopen(argv[1], "rb");
+    if (!fp) { perror(argv[1]); return 1; }
+    fseek(fp, 0, SEEK_END);
+    struct res_io io = { fread_at, NULL, fp, (uint32_t)ftell(fp) };
+    CHECK(OpenResFileWith(&io, "System.rsrc") > 0, "open System.rsrc");
+
+    screen = NewPtrClear(SW * SH * 4);
+    qd_init_screen(screen, SW, SH, SW * 4);
+    qd_dirty_hook = hook;
+    Ptr globals = NewPtrClear(256);
+    Ptr thePort = globals + 200;
+    InitGraf(thePort);
+    CHECK(!memcmp(G(thePort - 24), qdGray.pat, 8) && rd32(thePort - 122) == screen && rd16(thePort - 122 + 4) == SW * 4,
+          "QDGlobals: gray and screenBits");
+    CHECK(Random() == 16807 % 65536 - 65536 * (16807 % 65536 >= 32768), "Random follows the minimal standard generator");
+
+    GrafPtr port = NewPortNative(true);
+    CHECK(port && rd32(thePort) == port && qd_is_color_port(port), "OpenCPort sets thePort");
+    Rect pr;
+    GetPortRect(&pr);
+    CHECK(pr.right == SW && pr.bottom == SH, "portRect is the screen");
+
+    /* EraseRect, PaintRect with a clip rectangle, dirty hook */
+    erase_all();
+    EXPECT("erase", 0xffffffu);
+    Rect r = { 10, 20, 60, 90 }, c = { 30, 0, 200, 50 };
+    ClipRect(&c);
+    dirty_n = 0;
+    PaintRect(&r);
+    EXPECT("clipped PaintRect", in_rect(x, y, 20, 30, 50, 60) ? 0 : 0xffffff);
+    CHECK(dirty_n == 1 && dirty_t == 30 && dirty_l == 20 && dirty_b == 60 && dirty_r == 50, "dirty hook rect");
+    ClipRect(&pr);
+
+    /* FillOval with a pattern aligned to the bitmap */
+    erase_all();
+    Rect o = { 13, 17, 94, 150 };
+    FillOval(&o, &qdGray);
+    EXPECT("FillOval gray", in_oval(x, y, 17, 13, 150, 94) && pat_bit(&qdGray, x, y) ? 0 : 0xffffff);
+
+    /* InvertRect twice is the identity; invert of white is black */
+    InvertRect(&r);
+    EXPECT("InvertRect", (in_rect(x, y, 20, 10, 90, 60) ^ (in_oval(x, y, 17, 13, 150, 94) && pat_bit(&qdGray, x, y))) ? 0 : 0xffffff);
+    InvertRect(&r);
+    EXPECT("InvertRect twice", in_oval(x, y, 17, 13, 150, 94) && pat_bit(&qdGray, x, y) ? 0 : 0xffffff);
+
+    /* FrameRect with a 3x2 pen */
+    erase_all();
+    PenSize(3, 2);
+    FrameRect(&r);
+    EXPECT("FrameRect 3x2", in_rect(x, y, 20, 10, 90, 60) && !in_rect(x, y, 23, 12, 87, 58) ? 0 : 0xffffff);
+    PenNormal();
+
+    /* FrameOval = oval minus the oval inset by the pen */
+    erase_all();
+    FrameOval(&o);
+    EXPECT("FrameOval", in_oval(x, y, 17, 13, 150, 94) && !in_oval(x, y, 18, 14, 149, 93) ? 0 : 0xffffff);
+
+    /* Lines include both end points; pen patXor */
+    erase_all();
+    MoveTo(10, 10);
+    LineTo(50, 10);
+    LineTo(50, 40);
+    Point pen;
+    GetPen(&pen);
+    EXPECT("LineTo", (y == 10 && x >= 10 && x <= 50) || (x == 50 && y >= 10 && y <= 40) ? 0 : 0xffffff);
+    CHECK(pen.h == 50 && pen.v == 40, "pen moves");
+    PenMode(patXor);
+    MoveTo(10, 10);
+    LineTo(50, 10);
+    EXPECT("LineTo patXor", x == 50 && y > 10 && y <= 40 ? 0 : 0xffffff);      /* the corner was drawn twice */
+    PenNormal();
+    HidePen();
+    MoveTo(0, 0);
+    LineTo(100, 100);
+    ShowPen();
+    EXPECT("hidden pen draws nothing", x == 50 && y > 10 && y <= 40 ? 0 : 0xffffff);
+
+    /* Colour */
+    erase_all();
+    RGBColor red = { 0xffff, 0, 0 }, blue = { 0, 0, 0xffff };
+    RGBForeColor(&red);
+    RGBBackColor(&blue);
+    FillRect(&r, &qdGray);
+    EXPECT("RGB colours", !in_rect(x, y, 20, 10, 90, 60) ? 0xffffff : pat_bit(&qdGray, x, y) ? 0xff0000 : 0x0000ff);
+    CHECK(rd8(screen + (10 * SW + 20) * 4 + 1) == (pat_bit(&qdGray, 20, 10) ? 0xff : 0), "pixels are big-endian xRGB");
+    ForeColor(blackColor);
+    BackColor(whiteColor);
+
+    /* Polygons: a closed rectangle paints like PaintRect */
+    erase_all();
+    MoveTo(10, 10);
+    PolyHandle poly = OpenPoly();
+    LineTo(40, 10); LineTo(40, 30); LineTo(10, 30); LineTo(10, 10);
+    ClosePoly();
+    EXPECT("drawing while a polygon is open draws nothing", 0xffffff);
+    PaintPoly(poly);
+    EXPECT("PaintPoly", in_rect(x, y, 10, 10, 40, 30) ? 0 : 0xffffff);
+    OffsetPoly(poly, 100, 50);
+    ErasePoly(poly);
+    InvertPoly(poly);
+    EXPECT("Offset/InvertPoly", in_rect(x, y, 10, 10, 40, 30) || in_rect(x, y, 110, 60, 140, 80) ? 0 : 0xffffff);
+    KillPoly(poly);
+
+    /* OpenRgn: framed shapes combine by XOR, lines by even-odd */
+    RgnHandle rg = NewRgn(), want = NewRgn(), t = NewRgn();
+    OpenRgn();
+    FrameRect(&(Rect){ 0, 0, 20, 20 });
+    FrameRect(&(Rect){ 5, 5, 15, 15 });
+    CloseRgn(rg);
+    SetRectRgn(want, 0, 0, 20, 20);
+    SetRectRgn(t, 5, 5, 15, 15);
+    DiffRgn(want, t, want);
+    CHECK(EqualRgn(rg, want), "OpenRgn with two frames makes a ring");
+    OpenRgn();
+    MoveTo(30, 30); LineTo(60, 30); LineTo(60, 50); LineTo(30, 50); LineTo(30, 30);
+    CloseRgn(rg);
+    SetRectRgn(want, 30, 30, 60, 50);
+    CHECK(EqualRgn(rg, want), "OpenRgn with lines");
+
+    /* Regions as shapes, FrameRgn */
+    erase_all();
+    OpenRgn();
+    FrameRect(&(Rect){ 20, 20, 80, 80 });
+    FrameOval(&(Rect){ 40, 40, 120, 120 });
+    CloseRgn(rg);
+    PaintRgn(rg);
+    EXPECT("PaintRgn (xor of rect and oval)",
+           (in_rect(x, y, 20, 20, 80, 80) != in_oval(x, y, 40, 40, 120, 120)) ? 0 : 0xffffff);
+    erase_all();
+    SetRectRgn(rg, 10, 10, 50, 40);
+    FrameRgn(rg);
+    EXPECT("FrameRgn", in_rect(x, y, 10, 10, 50, 40) && !in_rect(x, y, 11, 11, 49, 39) ? 0 : 0xffffff);
+
+    /* Round rects and arcs: inside the bounding oval/rect, symmetric */
+    erase_all();
+    PaintRoundRect(&(Rect){ 10, 10, 60, 90 }, 20, 16);
+    CHECK(px(10, 10) == 0xffffff && px(50, 10) == 0 && px(10, 35) == 0 && px(89, 59) == 0xffffff && px(50, 30) == 0, "PaintRoundRect corners");
+    erase_all();
+    /* pixel centres on the start ray are in, on the end ray out */
+    PaintArc(&o, 0, 90);                        /* upper right quarter */
+    EXPECT("PaintArc 0..90", in_oval(x, y, 17, 13, 150, 94) && 2 * x + 1 >= 17 + 150 &&
+           (2 * y + 1 < 13 + 94 || (x == 83 && y == 53)) ? 0 : 0xffffff);   /* the centre goes with 12 o'clock */
+    erase_all();
+    PaintArc(&o, 90, 180);                      /* lower half */
+    EXPECT("PaintArc 90..270", in_oval(x, y, 17, 13, 150, 94) &&
+           (2 * y + 1 > 13 + 94 || (2 * y + 1 == 13 + 94 && 2 * x + 1 > 17 + 150)) ? 0 : 0xffffff);
+
+    /* arcs that tile the circle cover each oval pixel exactly once */
+    static const int16_t cuts[][5] = { { 0, 90, 180, 270, 360 }, { 37, 100, 223, 300, 397 }, { -45, 45, 135, 200, 315 } };
+    for (int k = 0; k < 3; k++) {
+        erase_all();
+        for (int i = 0; i < 4; i++)
+            InvertArc(&o, cuts[k][i], (int16_t)(cuts[k][i + 1] - cuts[k][i]));
+        EXPECT("arcs tile the oval", in_oval(x, y, 17, 13, 150, 94) ? 0 : 0xffffff);
+    }
+    erase_all();
+    PaintArc(&o, 30, 360);
+    EXPECT("PaintArc 360 is the oval", in_oval(x, y, 17, 13, 150, 94) ? 0 : 0xffffff);
+
+    /* CopyBits: scale a 10x10 GWorld by 2 */
+    GWorldPtr gw = qd_new_gworld(&(Rect){ 0, 0, 10, 10 });
+    CHECK(gw && qd_port() == port, "GWorld does not change the port");
+    SetPort(gw);
+    FillRect(&(Rect){ 0, 0, 10, 10 }, &qdGray);
+    SetPort(port);
+    erase_all();
+    CopyBits(gw + gpPortBits, port + gpPortBits, &(Rect){ 0, 0, 10, 10 }, &(Rect){ 20, 30, 40, 50 }, srcCopy, 0);
+    EXPECT("CopyBits x2", in_rect(x, y, 30, 20, 50, 40) && pat_bit(&qdGray, (x - 30) / 2, (y - 20) / 2) ? 0 : 0xffffff);
+    /* srcBic clears where the source is black; mask region limits it */
+    PaintRect(&pr);
+    SetRectRgn(rg, 0, 0, 200, 25);
+    CopyBits(gw + gpPortBits, port + gpPortBits, &(Rect){ 0, 0, 10, 10 }, &(Rect){ 20, 30, 40, 50 }, srcBic, rg);
+    EXPECT("CopyBits srcBic + mask", y < 25 && in_rect(x, y, 30, 20, 50, 40) && pat_bit(&qdGray, (x - 30) / 2, (y - 20) / 2) ? 0xffffff : 0);
+    qd_dispose_gworld(gw);
+
+    /* CopyBits from a 1-bit BitMap, srcOr in colour */
+    Ptr bits = NewPtrClear(2 * 8);
+    for (int i = 0; i < 8; i++)
+        wr8(bits + 2 * (uint32_t)i, (uint8_t)(0x80 >> i));  /* diagonal */
+    Ptr bm = NewPtrClear(14);
+    wr32(bm, bits);
+    wr16(bm + 4, 2);
+    wr_rect(bm + 6, &(Rect){ 0, 0, 8, 16 });
+    erase_all();
+    RGBForeColor(&red);
+    CopyBits(bm, port + gpPortBits, &(Rect){ 0, 0, 8, 16 }, &(Rect){ 100, 100, 108, 116 }, srcOr, 0);
+    EXPECT("CopyBits 1-bit srcOr", x - 100 == y - 100 && x >= 100 && x < 108 ? 0xff0000 : 0xffffff);
+    ForeColor(blackColor);
+
+    /* ScrollRect: content moves, the uncovered strip is erased */
+    erase_all();
+    PaintRect(&(Rect){ 20, 20, 30, 30 });
+    RgnHandle upd = NewRgn();
+    ScrollRect(&(Rect){ 0, 0, 100, 100 }, 5, -10, upd);
+    EXPECT("ScrollRect", in_rect(x, y, 25, 10, 35, 20) ? 0 : 0xffffff);
+    SetRectRgn(want, 0, 0, 100, 100);
+    SetRectRgn(t, 5, 0, 100, 90);
+    DiffRgn(want, t, want);
+    CHECK(EqualRgn(upd, want), "ScrollRect update region");
+
+    /* SetOrigin: local coordinates move, the pixels do not */
+    erase_all();
+    SetOrigin(100, 50);
+    PaintRect(&(Rect){ 50, 100, 60, 110 });
+    Point p = { 0, 0 };
+    LocalToGlobal(&p);
+    CHECK(p.h == -100 && p.v == -50, "LocalToGlobal after SetOrigin: %d,%d", p.h, p.v);
+    p = (Point){ 5, 5 };
+    GlobalToLocal(&p);
+    CHECK(p.h == 105 && p.v == 55, "GlobalToLocal");
+    SetOrigin(0, 0);
+    EXPECT("SetOrigin", in_rect(x, y, 0, 0, 10, 10) ? 0 : 0xffffff);
+
+    /* Text: DrawString matches the Font Manager's renderer, and advances the pen */
+    erase_all();
+    TextFont(kFontSans);
+    TextSize(12);
+    uint8_t s[32];
+    c2pstr_copy(s, "Hello, QuickDraw");
+    MoveTo(20, 40);
+    DrawString(s);
+    GetPen(&pen);
+    CHECK(pen.h == 20 + StringWidth(s) && pen.v == 40 && StringWidth(s) > 60, "DrawString advances by StringWidth");
+    static uint32_t ref[SW * SH];
+    struct fm_font f;
+    fm_get(kFontSans, 12, 0, &f);
+    struct fm_target tg = { ref, SW, 0, 0, SW, SH };
+    fm_draw(&f, &tg, 20, 40, "Hello, QuickDraw", -1, 1);
+    EXPECT("DrawString", ref[y * SW + x] ? 0 : 0xffffff);
+    FontInfo fi;
+    GetFontInfo(&fi);
+    CHECK(fi.ascent > 7 && fi.descent > 0, "GetFontInfo");
+    /* srcCopy fills the text box with the background colour */
+    PaintRect(&pr);
+    TextMode(srcCopy);
+    MoveTo(20, 40);
+    DrawString(s);
+    EXPECT("DrawString srcCopy", ref[y * SW + x] || !in_rect(x, y, 20, 40 - fi.ascent, 20 + StringWidth(s), 40 + fi.descent) ? 0 : 0xffffff);
+    TextMode(srcOr);
+
+    /* An old-style port drawing into a 1-bit BitMap */
+    GrafPtr old = NewPortNative(false);
+    CHECK(!qd_is_color_port(old), "OpenPort makes an old-style port");
+    Ptr b1 = NewPtrClear(4 * 16);
+    wr32(bm, b1);
+    wr16(bm + 4, 4);
+    wr_rect(bm + 6, &(Rect){ 0, 0, 16, 32 });
+    SetPortBits(bm);
+    PortSize(32, 16);
+    ClipRect(&(Rect){ 0, 0, 16, 32 });
+    PaintRect(&(Rect){ 2, 3, 4, 13 });           /* rows 2-3, columns 3..12 */
+    CHECK(rd8(b1 + 8) == 0x1f && rd8(b1 + 9) == 0xf8 && rd8(b1 + 12) == 0x1f && rd8(b1 + 16) == 0, "1-bit PaintRect");
+    FillRect(&(Rect){ 8, 0, 9, 32 }, &qdGray);
+    CHECK(rd8(b1 + 32) == qdGray.pat[0] && rd8(b1 + 35) == qdGray.pat[0], "1-bit FillRect pattern");
+    ClosePort(old);
+
+    SetPort(port);
+    CloseCPort(port);
+    DisposeRgn(rg); DisposeRgn(want); DisposeRgn(t); DisposeRgn(upd);
+    CHECK(mm_check_zone(z, report) == 0, "zone ok");
+    if (fails) { printf("quickdraw: %d check(s) FAILED\n", fails); return 1; }
+    printf("quickdraw: all checks passed\n");
+    return 0;
+}

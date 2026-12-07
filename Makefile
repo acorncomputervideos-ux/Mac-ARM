@@ -148,6 +148,9 @@ test: $(BUILD)/System.rsrc
 	@# Toolbox: Memory Manager
 	$(HOSTCC) -std=c11 -O1 -Wall -Wextra -Isrc/include -Isrc tests/host/test_memory.c src/toolbox/memory.c -o $(BUILD)/tests/test_memory
 	$(BUILD)/tests/test_memory
+	@# Toolbox: QuickDraw regions, against a bitmap model
+	$(HOSTCC) -std=c11 -O1 -Wall -Wextra -Isrc/include -Isrc tests/host/test_region.c src/toolbox/region.c src/toolbox/memory.c -o $(BUILD)/tests/test_region
+	$(BUILD)/tests/test_region
 	@# Toolbox: Resource Manager (files made with tools/rsrc.py)
 	@mkdir -p $(BUILD)/tests/rsrc
 	python3 tests/host/mk_rsrc_tests.py $(BUILD)/tests/rsrc
@@ -156,6 +159,9 @@ test: $(BUILD)/System.rsrc
 	@# Toolbox: Font Manager, against the BDF sources of System.rsrc
 	$(HOSTCC) -std=c11 -O1 -Wall -Wextra -Isrc/include -Isrc tests/host/test_fonts.c src/toolbox/fonts.c src/toolbox/resource.c src/toolbox/memory.c -o $(BUILD)/tests/test_fonts
 	$(BUILD)/tests/test_fonts $(BUILD)/System.rsrc third_party/fonts
+	@# Toolbox: QuickDraw, drawing through ports into a 32-bit pixmap
+	$(HOSTCC) -std=c11 -O1 -Wall -Wextra -Isrc/include -Isrc tests/host/test_quickdraw.c src/toolbox/quickdraw.c src/toolbox/qdshapes.c src/toolbox/region.c src/toolbox/fonts.c src/toolbox/resource.c src/toolbox/memory.c -o $(BUILD)/tests/test_quickdraw
+	$(BUILD)/tests/test_quickdraw $(BUILD)/System.rsrc
 
 clean:
 	rm -rf $(BUILD)

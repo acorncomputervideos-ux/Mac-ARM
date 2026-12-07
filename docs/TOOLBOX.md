@@ -11,8 +11,8 @@ Milestone 6 is built in four steps:
 | Step | Contents | Status |
 |---|---|---|
 | **6a** | Guest memory, Memory Manager, Resource Manager, Font Manager, fonts loaded from the SD card | **done** |
-| 6b | QuickDraw: GrafPorts, regions, clipping, patterns, pen, lines, text through ports, CopyBits | next |
-| 6c | Event Manager, Window Manager, Menu Manager (from 'MENU' resources) | |
+| **6b** | QuickDraw: GrafPorts, regions, clipping, patterns, pen, lines, text through ports, CopyBits | **done** |
+| 6c | Event Manager, Window Manager, Menu Manager (from 'MENU' resources) | next |
 | 6d | Control Manager, Dialog Manager ('DLOG'/'DITL'), Alerts; the desktop shell rebuilt on top | |
 
 ## Guest memory
@@ -22,7 +22,8 @@ and read and write Toolbox data structures directly. Ninefold therefore
 keeps every structure that applications can see in *guest memory*, in the
 exact Mac layout:
 
-- `toolbox_init()` reserves 32 MB of RAM at boot. Guest address 0 is its
+- `toolbox_init()` reserves 48 MB of RAM at boot: a 32 MB system zone
+  from `0x10000`, then the screen's pixels at `0x2000000`. Guest address 0 is its
   first byte; native code reaches guest address `a` as `G(a)`.
 - Guest addresses below `0x10000` are kept free for the low-memory globals
   that classic code expects.
@@ -124,6 +125,73 @@ The desktop draws with these fonts as soon as the SD card is mounted. The
 built-in 7×13 font is the fallback until then, or if `System.rsrc` is
 missing.
 
+## QuickDraw (`src/toolbox/quickdraw.c`, `region.c`, `qdshapes.c`)
+
+QuickDraw draws into the screen's back buffer, which lives in guest
+memory at `0x2000000` as a 32-bit PixMap in Mac byte order (big-endian
+`xRRGGBB`). `gfx_present` converts it to the display's format, so classic
+code can write the screen directly, as it expects to.
+
+- **Ports:** `InitGraf` (QDGlobals at the documented negative offsets from
+  `qd.thePort`: `randSeed`, `screenBits`, `arrow`, the five patterns),
+  `OpenPort`/`InitPort`/`ClosePort`, `OpenCPort`/`InitCPort`/`CloseCPort`,
+  `SetPort`/`GetPort`, `SetPortBits`, `PortSize`, `MovePortTo`,
+  `SetOrigin`, `SetClip`/`GetClip`/`ClipRect`, `GlobalToLocal`/`LocalToGlobal`.
+  `GrafPort` and `CGrafPort` use the documented 108-byte layouts.
+- **Colour and patterns:** `ForeColor`/`BackColor` (the eight old
+  colours), `RGBForeColor`/`RGBBackColor`, `GetForeColor`/`GetBackColor`,
+  `BackPat`, `PenPat`. Colour ports keep their patterns in `PixPat`
+  handles.
+- **Pen and lines:** `PenSize`, `PenMode`, `PenNormal`, `HidePen`/`ShowPen`,
+  `GetPen`, `MoveTo`/`Move`, `LineTo`/`Line`.
+- **Shapes:** Frame/Paint/Erase/Invert/Fill for `Rect`, `Oval`,
+  `RoundRect`, `Arc`, `Rgn` and `Poly`; `OpenPoly`/`ClosePoly`/`KillPoly`/
+  `OffsetPoly`.
+- **Regions:** `NewRgn`, `DisposeRgn`, `CopyRgn`, `SetEmptyRgn`,
+  `SetRectRgn`, `RectRgn`, `OpenRgn`/`CloseRgn`, `OffsetRgn`, `InsetRgn`,
+  `SectRgn`, `UnionRgn`, `DiffRgn`, `XorRgn`, `PtInRgn`, `RectInRgn`,
+  `EqualRgn`, `EmptyRgn`.
+- **Text:** `TextFont`, `TextFace`, `TextMode`, `TextSize`, `DrawChar`,
+  `DrawString`, `DrawText`, `CharWidth`, `StringWidth`, `TextWidth`,
+  `GetFontInfo`, all through the Font Manager.
+- **Bits:** `CopyBits` (any scaling, nearest neighbour, with a mask region,
+  and between 1-bit and 32-bit bitmaps), `ScrollRect`. Offscreen drawing
+  uses 32-bit GWorlds (`qd_new_gworld`, `GetGWorldPixMap`).
+- **Transfer modes:** the 16 boolean modes (`srcCopy` … `notPatBic`),
+  `transparent`; `hilite` currently inverts.
+- **Utilities:** `SetRect`, `OffsetRect`, `InsetRect`, `SectRect`,
+  `UnionRect`, `PtInRect`, `EqualRect`, `EmptyRect`, `Pt2Rect`, `SetPt`,
+  `AddPt`, `SubPt`, `Random` (the Park–Miller generator kept in
+  `qd.randSeed`).
+
+**How it works.** Every drawing call turns its shape into a region and
+intersects it with the port's `visRgn`, `clipRgn`, `portRect` and the
+bounds of its bits. The result is painted with the pattern and mode. A pixel
+belongs to a shape when its centre does. This one rule (in integer
+arithmetic: the kernel has no floating point) defines ovals, arcs, round
+rectangles and polygons, so adjacent shapes and arcs that share an edge never
+overlap or leave gaps. `OpenRgn` combines framed shapes by exclusive-or and
+closed line paths by the even-odd rule.
+
+**Region format.** Regions keep the documented 10-byte header (`rgnSize`,
+`rgnBBox`), and rectangular regions are exactly those 10 bytes, as
+applications assume. Apple never documented the data that follows for
+other shapes, and applications are not supposed to read it. Ninefold
+uses its own format: bands `{top, bottom, n, n × (left, right)}`, ending
+with `0x7FFF`.
+
+**Not done yet:** pictures (`OpenPicture`/`DrawPicture`), indexed
+colour (2/4/8-bit pixels, colour tables, the Palette Manager), colour
+patterns (`PixPat` type 1), the arithmetic modes (`blend`, `addOver`, …),
+italic/outline/shadow text styles, `spExtra`, and `grafProcs`
+bottlenecks.
+
+**Demo.** *Special > QuickDraw Demo* opens a window whose content is
+drawn entirely through QuickDraw calls in a colour port
+(`src/ui/qddemo.c`):
+
+![QuickDraw Demo in QEMU](media/ninefold-m6b-quickdraw.png)
+
 ## Threading
 
 The Toolbox is single-threaded, like Mac OS: it is only called from the
@@ -132,7 +200,7 @@ through the event queue.
 
 ## Tests
 
-`make test` runs three host test programs:
+`make test` runs five host test programs for the Toolbox:
 
 - `test_memory`: directed checks, then 400,000 random operations against a
   shadow model in a roomy zone and a tight one, which exercises purging and
@@ -143,3 +211,11 @@ through the event queue.
 - `test_fonts`: family lookup and strike selection. It also draws every
   ASCII character of each font and compares the pixels with the BDF
   source.
+- `test_region`: every region operation (sect, union, diff, xor, offset,
+  inset, encode/decode) on random regions, checked pixel by pixel against
+  a bitmap model.
+- `test_quickdraw`: draws through ports into a 32-bit pixmap and checks
+  the pixels: clipping, patterns, frames, lines and pen modes, colours,
+  polygons, `OpenRgn`, arcs that tile an oval exactly, `CopyBits` scaling,
+  masks and 1-bit sources, `ScrollRect`, `SetOrigin`, text against the
+  Font Manager, and drawing into a 1-bit `BitMap`.

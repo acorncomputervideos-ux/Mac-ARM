@@ -10,14 +10,17 @@ struct surface {
     uint32_t *px;
     int w, h;
     int stride;      /* in pixels */
-    bool swap_rb;
+    bool swap_rb;    /* framebuffer is RGB rather than BGR */
+    bool mac_order;  /* px holds Mac 32-bit pixels (big-endian xRGB) */
 };
 
-/* `screen` is a back buffer in cached RAM; gfx_present() copies the
- * changed area to the (non-cacheable) firmware framebuffer. */
+/* `screen` is a back buffer in cached RAM, in the Mac 32-bit pixel format
+ * so QuickDraw can draw into it; gfx_present() converts the changed area
+ * into the (non-cacheable) firmware framebuffer. */
 extern struct surface screen;
 
-bool gfx_init_screen(void);
+/* buf: w*h*4 bytes for the back buffer (NULL: allocate one). */
+bool gfx_init_screen(void *buf);
 void gfx_present(void);          /* push dirty area to the display */
 
 void gfx_pixel(int x, int y, color_t c);

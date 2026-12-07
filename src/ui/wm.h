@@ -17,7 +17,7 @@
 #define TITLE_H  19
 
 enum win_kind { WIN_NONE, WIN_ABOUT, WIN_HELP, WIN_VOLUME, WIN_CPU, WIN_DEMO,
-                WIN_FILES, WIN_TEXT, WIN_PICTURE, WIN_DESKSET };
+                WIN_FILES, WIN_TEXT, WIN_PICTURE, WIN_DESKSET, WIN_QD };
 
 /* Frame, title bar and white content area of a window. */
 void draw_window_frame(rect_t r, const char *title);
@@ -45,3 +45,6 @@ void appearance_draw(rect_t r);              /* desktop background */
 bool appearance_set_picture(const char *path, const char **msg);
 void panel_draw(rect_t r);
 bool panel_click(rect_t r, int x, int y);    /* true: desktop needs redraw */
+
+/* qddemo.c: Special > QuickDraw Demo, drawn through QuickDraw. */
+void qddemo_draw(rect_t r);

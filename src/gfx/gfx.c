@@ -7,6 +7,11 @@
 
 struct surface screen;
 
+static inline uint32_t swap_rb(uint32_t c)
+{
+    return ((c & 0xff) << 16) | (c & 0xff00) | ((c >> 16) & 0xff);
+}
+
 /* Dirty rectangle, as inclusive-exclusive bounds. */
 static int dx0, dy0, dx1, dy1;
 
@@ -23,17 +28,19 @@ static void dirty_reset(void)
     dx0 = screen.w; dy0 = screen.h; dx1 = 0; dy1 = 0;
 }
 
-bool gfx_init_screen(void)
+bool gfx_init_screen(void *buf)
 {
     screen.w = (int)fb.width;
     screen.h = (int)fb.height;
     screen.stride = (int)fb.width;
     screen.swap_rb = fb.rgb;
-    screen.px = kzalloc((size_t)screen.w * (size_t)screen.h * 4);
+    screen.mac_order = true;
+    screen.px = buf ? buf : kzalloc((size_t)screen.w * (size_t)screen.h * 4);
     if (!screen.px) {
         /* No memory for a back buffer: draw straight to the display. */
         screen.px = fb.pixels;
         screen.stride = (int)(fb.pitch / 4);
+        screen.mac_order = false;
         return false;
     }
     dirty_reset();
@@ -42,7 +49,7 @@ bool gfx_init_screen(void)
 
 void gfx_present(void)
 {
-    if (screen.px == fb.pixels || dx0 >= dx1 || dy0 >= dy1) {
+    if (!screen.mac_order || dx0 >= dx1 || dy0 >= dy1) {
         dirty_reset();
         return;
     }
@@ -51,29 +58,30 @@ void gfx_present(void)
     for (int y = dy0; y < dy1; y++) {
         const uint32_t *s = &screen.px[y * screen.stride + dx0];
         volatile uint32_t *d = &fb.pixels[y * fstride + dx0];
-        int i = 0;
-        for (; i + 4 <= n; i += 4) {
-            d[i] = s[i]; d[i + 1] = s[i + 1]; d[i + 2] = s[i + 2]; d[i + 3] = s[i + 3];
-        }
-        for (; i < n; i++)
-            d[i] = s[i];
+        if (screen.swap_rb)
+            for (int i = 0; i < n; i++)
+                d[i] = swap_rb(__builtin_bswap32(s[i]) & 0xffffff);
+        else
+            for (int i = 0; i < n; i++)
+                d[i] = __builtin_bswap32(s[i]) & 0xffffff;  /* bytes x R G B -> 0x00RRGGBB */
     }
     __asm__ volatile("dsb sy" ::: "memory");
     dirty_reset();
 }
 
+/* Pixel value stored in screen.px for colour c (0xRRGGBB). */
 static inline uint32_t native(color_t c)
 {
-    if (screen.swap_rb)
-        return ((c & 0xff) << 16) | (c & 0xff00) | ((c >> 16) & 0xff);
-    return c & 0xffffff;
+    if (screen.mac_order)
+        return __builtin_bswap32(c & 0xffffff);         /* bytes: 00 RR GG BB */
+    return screen.swap_rb ? swap_rb(c) : (c & 0xffffff);
 }
 
 static inline color_t from_native(uint32_t v)
 {
-    if (screen.swap_rb)
-        return ((v & 0xff) << 16) | (v & 0xff00) | ((v >> 16) & 0xff);
-    return v & 0xffffff;
+    if (screen.mac_order)
+        return __builtin_bswap32(v) & 0xffffff;
+    return screen.swap_rb ? swap_rb(v) : (v & 0xffffff);
 }
 
 static bool clip(rect_t *r)

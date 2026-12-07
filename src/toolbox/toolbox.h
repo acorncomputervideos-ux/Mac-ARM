@@ -2,10 +2,18 @@
 /* Toolbox start-up (kernel side). */
 #include "toolbox/fonts.h"
 
-#define GUEST_MEMORY_MB 32
-#define SYSTEM_ZONE_START 0x10000   /* below: reserved for low-memory globals */
+#define GUEST_MEMORY_MB   48
+#define SYSTEM_ZONE_START 0x00010000   /* below: reserved for low-memory globals */
+#define SYSTEM_ZONE_END   0x02000000   /* 32 MB system heap */
+#define SCREEN_BUFFER     0x02000000   /* up to 16 MB: the screen's pixels (Mac xRGB) */
 
 void toolbox_init(void);            /* kernel_main: guest memory + system zone */
+/* Native pointer to the screen back buffer in guest memory (NULL if
+ * `bytes` does not fit). The screen PixMap's baseAddr is SCREEN_BUFFER. */
+void *toolbox_screen_buffer(uint32_t bytes);
 /* Open the system resource file (fonts...) once a volume is mounted. Call
  * from the Toolbox thread (the desktop). Returns true when it is open. */
 bool toolbox_open_system(void);
+/* QuickDraw on the screen back buffer: the screen PixMap and the QDGlobals
+ * (InitGraf). Returns false if the screen is not in guest memory. */
+bool toolbox_init_quickdraw(int w, int h, int rowbytes);

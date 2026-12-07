@@ -4,6 +4,7 @@
  * file from the SD card.
  */
 #include "toolbox/toolbox.h"
+#include "toolbox/quickdraw.h"
 #include "kprintf.h"
 #include "panic.h"
 #include "pmm.h"
@@ -19,11 +20,19 @@ void toolbox_init(void)
     if (!pa)
         panic("toolbox: no memory for the guest address space");
     guest_init((void *)(uintptr_t)pa, size);
-    THz z = InitZone(SYSTEM_ZONE_START, size, 128);
+    THz z = InitZone(SYSTEM_ZONE_START, SYSTEM_ZONE_END, 128);
     if (!z)
         panic("toolbox: cannot create the system zone");
-    kprintf("toolbox: %u MB guest memory at 0x%lx, system zone 0x%x-0x%x, %d KB free\n",
-            GUEST_MEMORY_MB, pa, z, size, (int)(FreeMem() >> 10));
+    kprintf("toolbox: %u MB guest memory at 0x%lx, system zone 0x%x-0x%x (%d KB free), screen at 0x%x\n",
+            GUEST_MEMORY_MB, pa, z, SYSTEM_ZONE_END, (int)(FreeMem() >> 10), SCREEN_BUFFER);
+}
+
+void *toolbox_screen_buffer(uint32_t bytes)
+{
+    if (!guest_mem || SCREEN_BUFFER + bytes > guest_size)
+        return NULL;
+    memset(G(SCREEN_BUFFER), 0, bytes);
+    return G(SCREEN_BUFFER);
 }
 
 bool toolbox_open_system(void)
@@ -48,5 +57,21 @@ bool toolbox_open_system(void)
         p2cstr_copy(cname, sizeof cname, name);
         kprintf("  font family %d: %s\n", id, cname);
     }
+    return true;
+}
+
+bool toolbox_init_quickdraw(int w, int h, int rowbytes)
+{
+    static Ptr globals;
+    if (globals)
+        return true;
+    if (!guest_mem || SCREEN_BUFFER + (uint32_t)(h * rowbytes) > guest_size)
+        return false;
+    qd_init_screen(SCREEN_BUFFER, (int16_t)w, (int16_t)h, (int16_t)rowbytes);
+    globals = NewPtrClear(256);             /* QDGlobals: thePort is at +200 */
+    if (!globals || !qd_screen_pixmap())
+        return false;
+    InitGraf(globals + 200);
+    kprintf("toolbox: QuickDraw on a %dx%d 32-bit screen, qd.thePort at 0x%x\n", w, h, globals + 200);
     return true;
 }

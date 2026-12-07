@@ -775,11 +775,14 @@ void CopyBits(Ptr srcBits, Ptr dstBits, const Rect *sr, const Rect *dr, int16_t 
      * current port) ∩ maskRgn; source pixels outside its bounds are skipped */
     struct nrgn clip, t, area;
     nr_init(&clip); nr_init(&t); nr_init(&area);
+    uint32_t *snap = NULL;
     Rect r;
     SectRect(dr, &d.bounds, &r);
     nr_rect(&area, r.left, r.top, r.right, r.bottom);
     struct bits pb;
-    if (port_bits(&pb) && pb.gbase == d.gbase && port_clip(&d, &clip)) {
+    if (port_bits(&pb) && pb.gbase == d.gbase) {
+        if (!port_clip(&d, &clip))
+            goto out;                       /* nothing of the port is visible */
         nr_op(&area, &clip, NR_SECT, &t);
         nr_copy(&area, &t);
     }
@@ -789,7 +792,6 @@ void CopyBits(Ptr srcBits, Ptr dstBits, const Rect *sr, const Rect *dr, int16_t 
         nr_copy(&area, &t);
     }
     /* overlapping copy within one bitmap (scrolling): read from a snapshot */
-    uint32_t *snap = NULL;
     if (s.gbase == d.gbase) {
         snap = qd_alloc(sizeof(uint32_t) * (size_t)sw * (size_t)sh);
         if (!snap)
@@ -850,6 +852,49 @@ void CopyBits(Ptr srcBits, Ptr dstBits, const Rect *sr, const Rect *dr, int16_t 
     dirty(&d, &area.bbox);
 out:
     qd_free(snap);
+    nr_free(&clip); nr_free(&t); nr_free(&area);
+}
+
+/* Native: copy w x h host pixels (0xRRGGBB, row stride in pixels) into
+ * the current port with their top-left corner at (left, top), in local
+ * coordinates and clipped like any drawing. With `keyed`, pixels with a
+ * non-zero top byte are transparent. For the kernel's own images (the
+ * shell's pictures and icons), which live outside guest memory. */
+void qd_blit_native(const uint32_t *px, int w, int h, int stride, int16_t left, int16_t top, bool keyed)
+{
+    struct bits d;
+    if (w <= 0 || h <= 0 || !port_bits(&d))
+        return;
+    struct nrgn clip, t, area;
+    nr_init(&clip); nr_init(&t); nr_init(&area);
+    Rect dr = { top, left, (int16_t)(top + h), (int16_t)(left + w) }, r;
+    SectRect(&dr, &d.bounds, &r);
+    nr_rect(&area, r.left, r.top, r.right, r.bottom);
+    if (!port_clip(&d, &clip))
+        nr_clear(&area);
+    nr_op(&area, &clip, NR_SECT, &t);
+    nr_copy(&area, &t);
+    for (int i = 0; i < area.nb; i++) {
+        const struct nband *bd = &area.b[i];
+        for (int y = bd->top; y < bd->bot; y++) {
+            const uint32_t *row = px + (size_t)(y - top) * (size_t)stride - left;
+            for (int k = 0; k < bd->n; k++) {
+                const struct nspan *sp = &area.s[bd->first + k];
+                for (int x = sp->l; x < sp->r; x++) {
+                    uint32_t c = row[x];
+                    if (keyed && (c >> 24))
+                        continue;
+                    if (d.depth == 32) {
+                        *px32(&d, x, y) = word_of_rgb(c);
+                    } else {
+                        uint32_t lum = ((c >> 16 & 0xff) * 30 + (c >> 8 & 0xff) * 59 + (c & 0xff) * 11) / 100;
+                        bit_set(&d, x, y, lum < 128);
+                    }
+                }
+            }
+        }
+    }
+    dirty(&d, &area.bbox);
     nr_free(&clip); nr_free(&t); nr_free(&area);
 }
 

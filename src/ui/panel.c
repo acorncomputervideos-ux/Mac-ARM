@@ -8,6 +8,7 @@
  *   desktop.picture.mode = tile | center | none
  */
 #include "ui/wm.h"
+#include "ui/uidraw.h"
 #include "gfx/bmp.h"
 #include "heap.h"
 #include "kprintf.h"
@@ -178,33 +179,33 @@ void panel_draw(rect_t r)
 {
     draw_window_frame(r, "Desktop Settings");
     rect_t c = window_content(r);
-    gfx_text(c.x + 20, c.y + 12, "Desktop colour", C_BLACK);
+    ui_text(c.x + 20, c.y + 12, "Desktop colour", C_BLACK);
     for (int i = 0; i < (int)ARRAY_SIZE(swatches); i++) {
         rect_t s = swatch_rect(c, i);
         bool on = swatches[i] == desk_color;
-        gfx_fill(s, swatches[i]);
-        gfx_frame(s, C_BLACK);
+        ui_fill(s, swatches[i]);
+        ui_frame(s, C_BLACK);
         if (on) {
-            gfx_frame(R(s.x - 3, s.y - 3, s.w + 6, s.h + 6), C_BLACK);
-            gfx_frame(R(s.x - 2, s.y - 2, s.w + 4, s.h + 4), C_BLACK);
+            ui_frame(R(s.x - 3, s.y - 3, s.w + 6, s.h + 6), C_BLACK);
+            ui_frame(R(s.x - 2, s.y - 2, s.w + 4, s.h + 4), C_BLACK);
         }
     }
-    gfx_hline(c.x + 16, c.y + 74, c.w - 32, C_PLAT_DK);
-    gfx_text(c.x + 20, c.y + 82, "Desktop picture", C_BLACK);
+    ui_hline(c.x + 16, c.y + 74, c.w - 32, C_PLAT_DK);
+    ui_text(c.x + 20, c.y + 82, "Desktop picture", C_BLACK);
     /* the three radio buttons are Control Manager controls, drawn by the shell */
     char l[120];
     if (pic)
         ksnprintf(l, sizeof l, "Picture: %s (%d x %d)", pic_path, pw, ph);
     else
         ksnprintf(l, sizeof l, "No picture. Open a .bmp file and click");
-    draw_text_clipped(c.x + 20, c.y + 178, l, c.w - 240, C_SHADOW);
+    ui_text_clipped(c.x + 20, c.y + 178, l, c.w - 240, C_SHADOW);
     if (!pic)
-        gfx_text(c.x + 20, c.y + 194, "\"Use as Desktop Picture\".", C_SHADOW);
+        ui_text(c.x + 20, c.y + 194, "\"Use as Desktop Picture\".", C_SHADOW);
 
     /* Miniature screen preview. */
     rect_t p = preview_rect(c);
-    gfx_fill(R(p.x - 6, p.y - 6, p.w + 12, p.h + 18), C_PLAT);
-    gfx_bevel(R(p.x - 6, p.y - 6, p.w + 12, p.h + 18), C_WHITE, C_PLAT_DK);
+    ui_fill(R(p.x - 6, p.y - 6, p.w + 12, p.h + 18), C_PLAT);
+    ui_bevel(R(p.x - 6, p.y - 6, p.w + 12, p.h + 18), C_WHITE, C_PLAT_DK);
     rect_t full = R(0, MENU_H, screen.w, screen.h - MENU_H);
     uint32_t *row = kmalloc((size_t)p.w * 4);
     if (row) {
@@ -212,14 +213,14 @@ void panel_draw(rect_t r)
             int sy = y < 3 ? -1 : full.y + (y - 3) * full.h / (p.h - 3);
             for (int x = 0; x < p.w; x++)
                 row[x] = sy < 0 ? C_PLAT : desk_pixel(full, x * full.w / p.w, sy);
-            gfx_blit(p.x, p.y + y, p.w, 1, row, p.w);
+            ui_blit(p.x, p.y + y, p.w, 1, row, p.w);
         }
         kfree(row);
     }
-    gfx_frame(R(p.x - 1, p.y - 1, p.w + 2, p.h + 2), C_BLACK);
+    ui_frame(R(p.x - 1, p.y - 1, p.w + 2, p.h + 2), C_BLACK);
 
-    gfx_fill(R(c.x, c.y + c.h - 20, c.w, 20), C_PLAT_LT);
-    gfx_hline(c.x, c.y + c.h - 20, c.w, C_PLAT_DK);
+    ui_fill(R(c.x, c.y + c.h - 20, c.w, 20), C_PLAT_LT);
+    ui_hline(c.x, c.y + c.h - 20, c.w, C_PLAT_DK);
     if (!status[0]) {
         struct vfs_volume *v = vfs_volume(0);
         if (!v)
@@ -229,7 +230,7 @@ void panel_draw(rect_t r)
                       v->writable ? "writable" : "read-only, so they won't be kept");
         status_col = C_SHADOW;
     }
-    gfx_text(c.x + 8, c.y + c.h - 16, status, status_col);
+    ui_text(c.x + 8, c.y + c.h - 16, status, status_col);
 }
 
 bool panel_click(rect_t r, int x, int y)

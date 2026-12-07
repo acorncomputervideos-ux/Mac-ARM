@@ -119,8 +119,8 @@ def build_fond(fam_id, sizes, ascent, descent, first, last, wid_max, size_for_me
     return head + assoc
 
 
-def add_fonts(rf):
-    for fam_id, name, faces in FAMILIES:
+def add_fonts(rf, families=None):
+    for fam_id, name, faces in families or FAMILIES:
         sizes = []
         metrics = None
         for fname, size, style in faces:

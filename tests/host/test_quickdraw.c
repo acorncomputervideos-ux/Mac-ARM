@@ -257,6 +257,30 @@ int main(int argc, char **argv)
     EXPECT("CopyBits 1-bit srcOr", x - 100 == y - 100 && x >= 100 && x < 108 ? 0xff0000 : 0xffffff);
     ForeColor(blackColor);
 
+    /* CopyBits into a port with nothing visible draws nothing */
+    RgnHandle vis = (RgnHandle)rd32(port + gpVisRgn);
+    erase_all();
+    SetEmptyRgn(vis);
+    CopyBits(bm, port + gpPortBits, &(Rect){ 0, 0, 8, 16 }, &(Rect){ 100, 100, 108, 116 }, srcCopy, 0);
+    SetRectRgn(vis, 0, 0, SW, SH);
+    EXPECT("CopyBits into an empty visRgn", 0xffffff);
+
+    /* qd_blit_native: host pixels, clipped to the clip region, keyed */
+    static uint32_t img[12 * 20];
+    for (int y = 0; y < 12; y++)
+        for (int x = 0; x < 20; x++)
+            img[y * 20 + x] = (x + y) % 5 == 0 ? 0xff000000u : (uint32_t)(x * 10) << 16 | (uint32_t)(y * 20);
+    erase_all();
+    ClipRect(&(Rect){ 0, 0, SH, 60 });                      /* cut the right part off */
+    qd_blit_native(img, 16, 10, 20, 50, 40, true);           /* a 16x10 window of it at (50,40) */
+    ClipRect(&pr);
+    EXPECT("qd_blit_native", in_rect(x, y, 50, 40, 60, 50) && (x - 50 + y - 40) % 5 != 0
+           ? (uint32_t)((x - 50) * 10) << 16 | (uint32_t)((y - 40) * 20) : 0xffffff);
+    SetEmptyRgn(vis);
+    qd_blit_native(img, 16, 10, 20, 0, 0, false);
+    SetRectRgn(vis, 0, 0, SW, SH);
+    CHECK(px(0, 0) == 0xffffff, "qd_blit_native into an empty visRgn drew");
+
     /* ScrollRect: content moves, the uncovered strip is erased */
     erase_all();
     PaintRect(&(Rect){ 20, 20, 30, 30 });

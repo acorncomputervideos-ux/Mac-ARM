@@ -6,6 +6,7 @@
  * opens in the text viewer and a BMP in the picture viewer.
  */
 #include "ui/wm.h"
+#include "ui/uidraw.h"
 #include "gfx/bmp.h"
 #include "heap.h"
 #include "kprintf.h"
@@ -253,16 +254,16 @@ void files_draw(rect_t r)
     draw_window_frame(r, files_title());
     layout(r, &L);
 
-    gfx_fill(R(L.c.x, L.c.y, L.lw, 19), C_PLAT_LT);
-    gfx_hline(L.c.x, L.c.y + 19, L.lw, C_PLAT_DK);
-    gfx_text(L.col_name, L.hdr_y, "Name", C_BLACK);
-    gfx_text(L.col_size - gfx_text_width("Size"), L.hdr_y, "Size", C_BLACK);
-    gfx_text(L.col_kind, L.hdr_y, "Kind", C_BLACK);
-    gfx_text(L.col_date, L.hdr_y, "Date Modified", C_BLACK);
+    ui_fill(R(L.c.x, L.c.y, L.lw, 19), C_PLAT_LT);
+    ui_hline(L.c.x, L.c.y + 19, L.lw, C_PLAT_DK);
+    ui_text(L.col_name, L.hdr_y, "Name", C_BLACK);
+    ui_text(L.col_size - ui_text_width("Size"), L.hdr_y, "Size", C_BLACK);
+    ui_text(L.col_kind, L.hdr_y, "Kind", C_BLACK);
+    ui_text(L.col_date, L.hdr_y, "Date Modified", C_BLACK);
 
     if (list_err) {
         ksnprintf(b, sizeof b, "Can't list %s: %s", files_title(), vfs_strerror(list_err));
-        gfx_text(L.col_name, L.row_y + 4, b, C_ERROR);
+        ui_text(L.col_name, L.row_y + 4, b, C_ERROR);
     }
     bool up = !at_volume_root();
     int total = total_rows();
@@ -270,39 +271,39 @@ void files_draw(rect_t r)
         int idx = top + i - (up ? 1 : 0);
         int y = L.row_y + i * ROW_H;
         if (i & 1)
-            gfx_fill(R(L.c.x, y, L.lw, ROW_H), 0xf3f3f7);
+            ui_fill(R(L.c.x, y, L.lw, ROW_H), 0xf3f3f7);
         if (idx < 0) {
-            gfx_pixmap(L.c.x + 8, y + 1, &folder_pm);
-            gfx_text(L.col_name, y + 2, "..  (enclosing folder)", C_SHADOW);
+            ui_pixmap(L.c.x + 8, y + 1, &folder_pm);
+            ui_text(L.col_name, y + 2, "..  (enclosing folder)", C_SHADOW);
             continue;
         }
         struct ent *e = &ents[idx];
         enum kind k = kind_of(e);
-        gfx_pixmap(L.c.x + 8, y + 1, k == K_FOLDER ? &folder_pm : k == K_PICTURE ? &pic_pm : &doc_pm);
-        draw_text_clipped(L.col_name, y + 2, e->name, L.col_size - 80 - L.col_name, C_BLACK);
+        ui_pixmap(L.c.x + 8, y + 1, k == K_FOLDER ? &folder_pm : k == K_PICTURE ? &pic_pm : &doc_pm);
+        ui_text_clipped(L.col_name, y + 2, e->name, L.col_size - 80 - L.col_name, C_BLACK);
         fmt_size(b, sizeof b, e);
-        gfx_text(L.col_size - gfx_text_width(b), y + 2, b, C_BLACK);
-        gfx_text(L.col_kind, y + 2, kind_names[k], C_BLACK);
+        ui_text(L.col_size - ui_text_width(b), y + 2, b, C_BLACK);
+        ui_text(L.col_kind, y + 2, kind_names[k], C_BLACK);
         if (e->wdate) {
             ksnprintf(b, sizeof b, "%04u-%02u-%02u", (e->wdate >> 9) + 1980, (e->wdate >> 5) & 15, e->wdate & 31);
-            gfx_text(L.col_date, y + 2, b, C_BLACK);
+            ui_text(L.col_date, y + 2, b, C_BLACK);
         }
     }
 
     /* Status bar: item count, free space, writability, last message. */
-    gfx_fill(R(L.c.x, L.status_y, L.c.w, L.c.y + L.c.h - L.status_y), C_PLAT_LT);
-    gfx_hline(L.c.x, L.status_y, L.c.w, C_PLAT_DK);
+    ui_fill(R(L.c.x, L.status_y, L.c.w, L.c.y + L.c.h - L.status_y), C_PLAT_LT);
+    ui_hline(L.c.x, L.status_y, L.c.w, C_PLAT_DK);
     struct vfs_volume *v;
     const char *rel;
     if (msg[0]) {
-        gfx_text(L.c.x + 8, L.status_y + 4, msg, msg_col);
+        ui_text(L.c.x + 8, L.status_y + 4, msg, msg_col);
     } else if (!vfs_resolve(cwd, &v, &rel)) {
         int64_t fb = fat_free_bytes(v->fat);
         char l[100];
         ksnprintf(l, sizeof l, "%d item%s%s, %lu MB available, %s", nents, nents == 1 ? "" : "s",
                   truncated ? "+" : "", fb > 0 ? (uint64_t)fb >> 20 : 0,
                   v->writable ? "writable" : "read-only");
-        gfx_text(L.c.x + 8, L.status_y + 4, l, C_SHADOW);
+        ui_text(L.c.x + 8, L.status_y + 4, l, C_SHADOW);
     }
 }
 
@@ -461,10 +462,10 @@ static uint32_t wrap_next(uint32_t p, int cols, uint32_t *s, uint32_t *e)
 static void text_geometry(rect_t r, rect_t *c, int *cols, int *rows)
 {
     *c = window_content(r);
-    enum gfx_face old = gfx_select_face(GFX_FACE_MONO);    /* 7 pixels wide, like the built-in font */
+    enum ui_face old = ui_select_face(UI_FACE_MONO);    /* 7 pixels wide, like the built-in font */
     *cols = (c->w - 24 - 15) / 7;           /* 15: the scroll bar */
-    *rows = (c->h - 30) / (gfx_font_height() + 2);
-    gfx_select_face(old);
+    *rows = (c->h - 30) / (ui_font_height() + 2);
+    ui_select_face(old);
 }
 
 static int count_lines(int cols)
@@ -492,8 +493,8 @@ void viewer_draw_text(rect_t r)
     text_geometry(r, &c, &cols, &rows);
     char line[160];
     uint32_t p = 0, s, e;
-    enum gfx_face old = gfx_select_face(GFX_FACE_MONO);
-    int ln = 0, lh = gfx_font_height() + 2;
+    enum ui_face old = ui_select_face(UI_FACE_MONO);
+    int ln = 0, lh = ui_font_height() + 2;
     while (p < vlen && ln < vline + rows) {
         p = wrap_next(p, cols, &s, &e);
         if (ln >= vline) {
@@ -509,18 +510,18 @@ void viewer_draw_text(rect_t r)
                 line[k++] = (char)ch;
             }
             line[k] = 0;
-            gfx_text(c.x + 12, c.y + 8 + (ln - vline) * lh, line, C_BLACK);
+            ui_text(c.x + 12, c.y + 8 + (ln - vline) * lh, line, C_BLACK);
         }
         ln++;
     }
-    gfx_select_face(old);
+    ui_select_face(old);
     int total = count_lines(cols);
     char st[100];
     ksnprintf(st, sizeof st, "%u bytes   lines %d-%d of %d", vlen, total ? vline + 1 : 0,
               MIN(vline + rows, total), total);
-    gfx_fill(R(c.x, c.y + c.h - 18, c.w, 18), C_PLAT_LT);
-    gfx_hline(c.x, c.y + c.h - 18, c.w, C_PLAT_DK);
-    gfx_text(c.x + 8, c.y + c.h - 15, st, C_SHADOW);
+    ui_fill(R(c.x, c.y + c.h - 18, c.w, 18), C_PLAT_LT);
+    ui_hline(c.x, c.y + c.h - 18, c.w, C_PLAT_DK);
+    ui_text(c.x + 8, c.y + c.h - 15, st, C_SHADOW);
 }
 
 rect_t viewer_scroll_rect(rect_t r)
@@ -583,15 +584,15 @@ void viewer_draw_picture(rect_t r)
             const uint32_t *src = vpic + (size_t)(y * vph / sh) * (size_t)vpw;
             for (int x = 0; x < sw; x++)
                 row[x] = src[x * vpw / sw];
-            gfx_blit(ox, oy + y, sw, 1, row, sw);
+            ui_blit(ox, oy + y, sw, 1, row, sw);
         }
         kfree(row);
     }
-    gfx_frame(R(ox - 1, oy - 1, sw + 2, sh + 2), C_SHADOW);
+    ui_frame(R(ox - 1, oy - 1, sw + 2, sh + 2), C_SHADOW);
     char l[100];
     ksnprintf(l, sizeof l, "%d x %d pixels%s", vpw, vph, sw != vpw ? " (reduced to fit)" : "");
-    gfx_text(c.x + 10, c.y + c.h - 25, vmsg[0] ? vmsg : l, vmsg[0] ? C_BLACK : C_SHADOW);
-    draw_button(use_button(c), "Use as Desktop Picture", false);
+    ui_text(c.x + 10, c.y + c.h - 25, vmsg[0] ? vmsg : l, vmsg[0] ? C_BLACK : C_SHADOW);
+    ui_button(use_button(c), "Use as Desktop Picture", false);
 }
 
 enum win_kind viewer_click_picture(rect_t r, int x, int y)

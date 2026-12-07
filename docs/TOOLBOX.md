@@ -14,6 +14,7 @@ Milestone 6 is built in four steps:
 | **6b** | QuickDraw: GrafPorts, regions, clipping, patterns, pen, lines, text through ports, CopyBits | **done** |
 | **6c** | Event Manager, Window Manager, Menu Manager (from 'MENU' resources); the desktop shell rebuilt on them | **done** |
 | **6d** | Control Manager, TextEdit, Dialog Manager ('DLOG'/'DITL'), Alerts; the shell uses scroll bars, radio buttons, a dialog and alerts | **done** |
+| **6e** | Window contents drawn with QuickDraw through each window's port; the system and mono fonts in the built-in resources | **done** |
 
 ## Guest memory
 
@@ -380,6 +381,15 @@ System file. It is all original: the shell's menus ('MENU' 128–133,
 alerts: Restart and Shut Down confirmations and a general error
 ('ALRT'/'DITL' 128–130). The messages are Ninefold's own wording.
 
+It also carries two fonts, made from the same BDF sources as the System
+file: Ninefold System 12 (the system font, family 0) and Ninefold Mono 10
+(family 4). Menus, window titles, dialogs and window contents therefore
+have text before any SD card is read, as a Mac draws with the system
+font from its ROM. The System file on the card, higher in the chain,
+adds the other sizes and families.
+
+![Booted without an SD card: the built-in fonts](media/ninefold-m6e-no-card.png)
+
 ## The desktop shell (`src/ui/desktop.c`)
 
 The desktop is now written as a Toolbox application: `GetNewMBar`,
@@ -388,11 +398,17 @@ that dispatches with `FindWindow`, `MenuSelect`/`MenuKey`, `DragWindow`,
 `TrackGoAway`, `TrackBox`, and update events. Several windows can be
 open at once. The desktop icons open with a double-click.
 
-Window contents other than the QuickDraw Demo are still drawn with the
-shell's own 2D renderer: on an update event each rectangle of the region
-to redraw (`BeginUpdate` restricts the visible region to it) becomes the
-renderer's clip rectangle. The Control Manager then draws the window's
-controls over it:
+Every window's content is drawn with QuickDraw through the window's own
+port, in local coordinates, as an application draws: on an update event
+`BeginUpdate` restricts the visible region to the part that needs
+redrawing and QuickDraw clips to it, so the content functions simply
+draw everything. `src/ui/uidraw.c` is a thin kit over QuickDraw that kept
+the old layouts: fills, frames, bevels, text placed by the top of its
+line, and the shell's pictures and icons, which live in kernel memory
+and are copied in with `qd_blit_native`. The Control Manager then draws
+the window's controls. Only the desktop itself (pattern, picture,
+icons) and the menu bar clock still go to the screen renderer directly.
+The shell's windows and controls are:
 
 - The Files and Text windows have vertical scroll bars ('CNTL' 128). The
   arrows scroll by a line, the page areas by a window less one line, and
@@ -442,7 +458,8 @@ through the event queue.
   the pixels: clipping, patterns, frames, lines and pen modes, colours,
   polygons, `OpenRgn`, arcs that tile an oval exactly, `CopyBits` scaling,
   masks and 1-bit sources, `ScrollRect`, `SetOrigin`, text against the
-  Font Manager, and drawing into a 1-bit `BitMap`.
+  Font Manager, drawing into a 1-bit `BitMap`, `CopyBits` into a port
+  with nothing visible, and `qd_blit_native` (clipping and transparency).
 - `test_events`: a fake clock and scripted input in place of the kernel:
   queue order and overflow, masks, `EventAvail`, `FlushEvents`, activate
   and update events relative to queued ones, `WaitNextEvent` sleeping and

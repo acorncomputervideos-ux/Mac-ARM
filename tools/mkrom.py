@@ -7,8 +7,10 @@ The kernel carries this resource file inside its image and opens it at
 boot, below everything else in the resource chain, the way a Mac's ROM
 resources sit below the System file. It holds what the built-in shell
 needs before any disk is mounted: its menus ('MENU', 'MBAR'), window
-templates ('WIND'), control templates ('CNTL'), and alerts and dialogs
-('ALRT', 'DLOG', 'DITL').
+templates ('WIND'), control templates ('CNTL'), alerts and dialogs
+('ALRT', 'DLOG', 'DITL'), and two fonts ('FOND', 'NFNT'): the system
+font, Ninefold System 12, and Ninefold Mono 10, as a Mac carries its
+system font in ROM. The System file on the SD card adds the others.
 
 Formats: "Inside Macintosh: Macintosh Toolbox Essentials", chapters 3
 (MENU, MBAR), 4 (WIND), 5 (CNTL) and 6 (ALRT, DLOG, DITL).
@@ -16,6 +18,12 @@ Formats: "Inside Macintosh: Macintosh Toolbox Essentials", chapters 3
 import os, struct, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from rsrc import ResourceFork
+import mksystem
+
+ROM_FONTS = [
+    (0, "Ninefold System", [("ninefold-system-12.bdf", 12, 0)]),
+    (4, "Ninefold Mono", [("ninefold-mono-10.bdf", 10, 0)]),
+]
 
 CHECK_MARK = 0x12
 APPLE_TITLE = "\x14"            # a one-character title: the system logo
@@ -161,6 +169,7 @@ def build():
         rf.add(b"DLOG", did, dlog_res(h, w, proc, title, ditl), name=title)
     for cid, (t, l, b, r), proc, title in CONTROLS:
         rf.add(b"CNTL", cid, cntl_res(t, l, b, r, proc, title))
+    mksystem.add_fonts(rf, ROM_FONTS)
     return rf
 
 

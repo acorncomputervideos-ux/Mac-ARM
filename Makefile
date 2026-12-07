@@ -95,7 +95,7 @@ disasm: $(BUILD)/kernel8.elf
 # Test SD card image for QEMU (SCHEME=mbr|gpt|apm). Never touches real cards.
 SCHEME ?= mbr
 # Built-in resources (the shell's menus and windows), linked into the kernel
-$(BUILD)/ROM.rsrc: tools/mkrom.py tools/rsrc.py
+$(BUILD)/ROM.rsrc: tools/mkrom.py tools/mksystem.py tools/rsrc.py $(wildcard third_party/fonts/*.bdf)
 	@mkdir -p $(@D)
 	python3 tools/mkrom.py $@
 $(BUILD)/src/toolbox/romrsrc.o: $(BUILD)/ROM.rsrc

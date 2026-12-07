@@ -208,6 +208,9 @@ GWorldPtr qd_new_gworld(const Rect *bounds);
 void qd_dispose_gworld(GWorldPtr gw);
 PixMapHandle GetGWorldPixMap(GWorldPtr gw);
 
+/* Native: copy host 0xRRGGBB pixels into the current port at (left, top)
+ * (local coordinates, clipped); keyed: a non-zero top byte is transparent. */
+void qd_blit_native(const uint32_t *px, int w, int h, int stride, int16_t left, int16_t top, bool keyed);
 /* Native: wrap 32-bit pixels at a guest address as the screen. */
 void qd_init_screen(Ptr base, int16_t width, int16_t height, int16_t rowBytes);
 /* Called after drawing so the display shows it (set by the kernel). */

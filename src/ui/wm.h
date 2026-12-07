@@ -27,10 +27,6 @@ enum win_kind { WIN_NONE, WIN_ABOUT, WIN_HELP, WIN_VOLUME, WIN_CPU, WIN_DEMO,
  * Manager's: see SetWTitle). */
 void draw_window_frame(rect_t r, const char *title);
 rect_t window_content(rect_t r);
-/* Platinum push button; `def` draws the default-button ring. */
-void draw_button(rect_t r, const char *label, bool def);
-/* Draw `s` clipped to `maxw` pixels, ending in "..." if cut. */
-void draw_text_clipped(int x, int y, const char *s, int maxw, color_t c);
 
 /* files.c: file browser and viewers. Clicks return the window to show
  * (viewer_click_picture: WIN_DESKSET when the desktop picture changed). */

@@ -1,0 +1,171 @@
+/* The shell's drawing kit on QuickDraw (see uidraw.h). Original code. */
+#include "ui/uidraw.h"
+#include "toolbox/quickdraw.h"
+#include "toolbox/fonts.h"
+#include "heap.h"
+
+static enum ui_face face = UI_FACE_SYSTEM;
+
+static void color(color_t c)
+{
+    RGBColor rgb = { (uint16_t)((c >> 16 & 0xff) * 0x101), (uint16_t)((c >> 8 & 0xff) * 0x101),
+                     (uint16_t)((c & 0xff) * 0x101) };
+    RGBForeColor(&rgb);
+}
+
+static Rect qr(rect_t r) { return (Rect){ (int16_t)r.y, (int16_t)r.x, (int16_t)(r.y + r.h), (int16_t)(r.x + r.w) }; }
+
+void ui_fill(rect_t r, color_t c)
+{
+    if (r.w <= 0 || r.h <= 0)
+        return;
+    Rect q = qr(r);
+    color(c);
+    PaintRect(&q);
+}
+
+void ui_hline(int x, int y, int w, color_t c) { ui_fill(R(x, y, w, 1), c); }
+void ui_vline(int x, int y, int h, color_t c) { ui_fill(R(x, y, 1, h), c); }
+
+void ui_frame(rect_t r, color_t c)
+{
+    if (r.w <= 0 || r.h <= 0)
+        return;
+    Rect q = qr(r);
+    color(c);
+    PenNormal();
+    FrameRect(&q);
+}
+
+void ui_bevel(rect_t r, color_t light, color_t dark)
+{
+    ui_hline(r.x, r.y, r.w - 1, light);
+    ui_vline(r.x, r.y, r.h - 1, light);
+    ui_hline(r.x + 1, r.y + r.h - 1, r.w - 1, dark);
+    ui_vline(r.x + r.w - 1, r.y + 1, r.h - 1, dark);
+}
+
+/* ---- text ---- */
+static void use_face(void)
+{
+    if (face == UI_FACE_MONO) {
+        TextFont(kFontMono);
+        TextSize(10);
+    } else {
+        TextFont(systemFont);
+        TextSize(12);
+    }
+    TextFace(normal);
+    TextMode(srcOr);
+}
+
+enum ui_face ui_select_face(enum ui_face f)
+{
+    enum ui_face old = face;
+    face = f;
+    return old;
+}
+
+int ui_text(int x, int y, const char *s, color_t c)
+{
+    use_face();
+    color(c);
+    MoveTo((int16_t)x, (int16_t)(y + GFX_BASELINE));
+    qd_draw_cstring(s);
+    return ui_text_width(s);
+}
+
+int ui_text_width(const char *s)
+{
+    use_face();
+    int n = 0;
+    while (s[n])
+        n++;
+    return TextWidth(s, 0, (int16_t)n);
+}
+
+int ui_font_height(void)
+{
+    use_face();
+    FontInfo fi;
+    GetFontInfo(&fi);
+    return fi.ascent + fi.descent ? fi.ascent + fi.descent : 13;
+}
+
+void ui_text_clipped(int x, int y, const char *s, int maxw, color_t c)
+{
+    if (ui_text_width(s) <= maxw) {
+        ui_text(x, y, s, c);
+        return;
+    }
+    char buf[160];
+    int n = 0, dots = ui_text_width("...");
+    while (s[n] && n < (int)sizeof buf - 4) {
+        buf[n] = s[n];
+        buf[n + 1] = 0;
+        if (ui_text_width(buf) + dots > maxw)
+            break;
+        n++;
+    }
+    buf[n] = 0;
+    int w = ui_text(x, y, buf, c);
+    ui_text(x + w, y, "...", c);
+}
+
+/* ---- images ---- */
+void ui_blit(int x, int y, int w, int h, const uint32_t *src, int stride)
+{
+    qd_blit_native(src, w, h, stride, (int16_t)x, (int16_t)y, false);
+}
+
+static int hexval(char c)
+{
+    return c >= '0' && c <= '9' ? c - '0' : c >= 'a' && c <= 'f' ? c - 'a' + 10 : c >= 'A' && c <= 'F' ? c - 'A' + 10 : 0;
+}
+
+void ui_pixmap(int x, int y, const struct pixmap *pm)
+{
+    char keys[16];
+    color_t cols[16];
+    int n = 0;
+    for (const char *p = pm->rows[0]; *p && n < 16;) {
+        keys[n] = p[0];
+        color_t c = 0;
+        for (int i = 1; i <= 6; i++)
+            c = (c << 4) | (color_t)hexval(p[i]);
+        cols[n++] = c;
+        p += 7;
+        while (*p == ' ')
+            p++;
+    }
+    uint32_t *px = kmalloc((size_t)pm->w * (size_t)pm->h * 4);
+    if (!px)
+        return;
+    for (int j = 0; j < pm->h; j++) {
+        const char *row = pm->rows[j + 1];
+        bool end = false;
+        for (int i = 0; i < pm->w; i++) {
+            uint32_t v = 0xff000000u;               /* transparent */
+            if (!end && !row[i])
+                end = true;
+            for (int k = 0; !end && k < n; k++)
+                if (row[i] == keys[k]) {
+                    v = cols[k];
+                    break;
+                }
+            px[j * pm->w + i] = v;
+        }
+    }
+    qd_blit_native(px, pm->w, pm->h, pm->w, (int16_t)x, (int16_t)y, true);
+    kfree(px);
+}
+
+void ui_button(rect_t r, const char *label, bool def)
+{
+    if (def)
+        ui_frame(R(r.x - 3, r.y - 3, r.w + 6, r.h + 6), 0x000000);
+    ui_fill(r, 0xdddddd);
+    ui_frame(r, 0x000000);
+    ui_bevel(R(r.x + 1, r.y + 1, r.w - 2, r.h - 2), 0xffffff, 0x999999);
+    ui_text(r.x + (r.w - ui_text_width(label)) / 2, r.y + (r.h - ui_font_height()) / 2, label, 0x000000);
+}

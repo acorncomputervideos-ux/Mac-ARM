@@ -10,11 +10,12 @@
  * Manager turns USB and serial input into events (src/toolbox/eventsrc.c
  * documents the serial "mouse keys").
  *
- * Window contents are still drawn with the shell's own gfx helpers (the
- * QuickDraw Demo window excepted): on an update event each rectangle of
- * the region to redraw becomes the gfx clip rectangle and the content is
- * drawn into it, then the Control Manager draws the window's controls on
- * top. The Files and Text windows have scroll bars ('CNTL' 128), Desktop
+ * Window contents are drawn with QuickDraw through each window's port
+ * (src/ui/uidraw.c is a thin kit over it), in local coordinates, so
+ * QuickDraw clips them to whatever part of the window needs drawing; the
+ * Control Manager then draws the window's controls. Only the desktop
+ * (pattern, picture, icons) and the menu bar clock still use the screen
+ * renderer directly. The Files and Text windows have scroll bars ('CNTL' 128), Desktop
  * Settings has radio buttons; New Folder is a dialog ('DLOG' 128),
  * Restart and Shut Down ask first with a caution alert ('ALRT' 128, 129)
  * and errors are shown with a stop alert ('ALRT' 130).
@@ -50,6 +51,7 @@
 #include "storage.h"
 #include "sdhci.h"
 #include "ui/wm.h"
+#include "ui/uidraw.h"
 #include "vfs.h"
 
 /* ---- State --------------------------------------------------------------- */
@@ -113,7 +115,7 @@ static void draw_logo(int x, int y, bool hilited)
 void draw_window_frame(rect_t r, const char *title)
 {
     (void)title;
-    gfx_fill(window_content(r), C_WHITE);
+    ui_fill(window_content(r), C_WHITE);
 }
 
 rect_t window_content(rect_t r)
@@ -121,41 +123,11 @@ rect_t window_content(rect_t r)
     return R(r.x + 6, r.y + TITLE_H + 2, r.w - 12, r.h - TITLE_H - 8);
 }
 
-void draw_button(rect_t r, const char *label, bool def)
-{
-    if (def)
-        gfx_frame(R(r.x - 3, r.y - 3, r.w + 6, r.h + 6), C_BLACK);
-    gfx_fill(r, C_PLAT);
-    gfx_frame(r, C_BLACK);
-    gfx_bevel(R(r.x + 1, r.y + 1, r.w - 2, r.h - 2), C_WHITE, C_PLAT_DK);
-    gfx_text(r.x + (r.w - gfx_text_width(label)) / 2, r.y + (r.h - gfx_font_height()) / 2, label, C_BLACK);
-}
-
-void draw_text_clipped(int x, int y, const char *s, int maxw, color_t c)
-{
-    if (gfx_text_width(s) <= maxw) {
-        gfx_text(x, y, s, c);
-        return;
-    }
-    char buf[160];
-    int n = 0, dots = gfx_text_width("...");
-    while (s[n] && n < (int)sizeof buf - 4) {
-        buf[n] = s[n];
-        buf[n + 1] = 0;
-        if (gfx_text_width(buf) + dots > maxw)
-            break;
-        n++;
-    }
-    buf[n] = 0;
-    gfx_text(x, y, buf, c);
-    gfx_text(x + gfx_text_width(buf), y, "...", c);
-}
-
 static void content_lines(rect_t r, int y, const char *const *lines, int n)
 {
-    int lh = gfx_font_height() + 4;
+    int lh = ui_font_height() + 4;
     for (int i = 0; i < n; i++)
-        gfx_text(r.x + 20, y + i * lh, lines[i], C_BLACK);
+        ui_text(r.x + 20, y + i * lh, lines[i], C_BLACK);
 }
 
 static void draw_about(rect_t r)
@@ -164,11 +136,11 @@ static void draw_about(rect_t r)
     draw_window_frame(r, "About Ninefold");
 
     int y = r.y + TITLE_H + 14;
-    gfx_pixmap(r.x + 20, y, &logo_pm);
-    gfx_text(r.x + 44, y, "Ninefold 0.10 - Milestone 6d", C_BLACK);
-    gfx_text(r.x + 44, y + 15, "bare-metal AArch64, no Linux underneath", C_SHADOW);
+    ui_pixmap(r.x + 20, y, &logo_pm);
+    ui_text(r.x + 44, y, "Ninefold 0.11 - Milestone 6e", C_BLACK);
+    ui_text(r.x + 44, y + 15, "bare-metal AArch64, no Linux underneath", C_SHADOW);
     y += 40;
-    gfx_hline(r.x + 16, y - 8, r.w - 32, C_PLAT_DK);
+    ui_hline(r.x + 16, y - 8, r.w - 32, C_PLAT_DK);
 
     ksnprintf(l[0], 80, "Computer:   %s", board.model);
     ksnprintf(l[1], 80, "Processor:  %s @ %u MHz", board.cpu_name, board.arm_clock_hz / 1000000);
@@ -187,18 +159,18 @@ static void draw_about(rect_t r)
     content_lines(r, y, lines, 9);
 
     /* Memory bar: GPU share | used by kernel | free. */
-    y += 9 * (gfx_font_height() + 4) + 8;
+    y += 9 * (ui_font_height() + 4) + 8;
     int bw = r.w - 40;
     rect_t bar = R(r.x + 20, y, bw, 14);
     uint64_t total = board.ram_mb ? board.ram_mb : 1;
     uint64_t used_mb = (pmm_total_pages() - pmm_free_pages()) >> 8;
     int gpu = (int)((uint64_t)(board.vc_mem_size >> 20) * (uint64_t)bw / total);
     int used = (int)(used_mb * (uint64_t)bw / total);
-    gfx_fill(bar, 0x88aa66);
-    gfx_fill(R(bar.x, bar.y, MAX(gpu, 2), bar.h), 0xcc6655);
-    gfx_fill(R(bar.x + MAX(gpu, 2), bar.y, MAX(used, 2), bar.h), 0x5577cc);
-    gfx_frame(bar, C_BLACK);
-    gfx_text(r.x + 20, y + 18, "red: GPU   blue: in use   green: free", C_SHADOW);
+    ui_fill(bar, 0x88aa66);
+    ui_fill(R(bar.x, bar.y, MAX(gpu, 2), bar.h), 0xcc6655);
+    ui_fill(R(bar.x + MAX(gpu, 2), bar.y, MAX(used, 2), bar.h), 0x5577cc);
+    ui_frame(bar, C_BLACK);
+    ui_text(r.x + 20, y + 18, "red: GPU   blue: in use   green: free", C_SHADOW);
 }
 
 static void draw_help(rect_t r)
@@ -225,17 +197,17 @@ static void draw_volume(rect_t r)
     char l[100];
     const char *vn = storage_volume_name();
     draw_window_frame(r, vn ? vn : "SD Card");
-    int x = r.x + 20, y = r.y + TITLE_H + 14, lh = gfx_font_height() + 5;
+    int x = r.x + 20, y = r.y + TITLE_H + 14, lh = ui_font_height() + 5;
 
     if (storage.state == STORAGE_PROBING) {
-        gfx_text(x, y, "Looking for an SD card...", C_BLACK);
+        ui_text(x, y, "Looking for an SD card...", C_BLACK);
         return;
     }
     if (storage.state != STORAGE_READY) {
         ksnprintf(l, sizeof l, storage.state == STORAGE_NO_CARD ? "No SD card found."
                   : "The SD card could not be initialised (error %d).", storage.error);
-        gfx_text(x, y, l, C_BLACK);
-        gfx_text(x, y + lh, "Details are on the serial console.", C_SHADOW);
+        ui_text(x, y, l, C_BLACK);
+        ui_text(x, y + lh, "Details are on the serial console.", C_SHADOW);
         return;
     }
 
@@ -248,40 +220,40 @@ static void draw_volume(rect_t r)
     ksnprintf(l, sizeof l, "Card:  %s \"%s\"  %s   maker 0x%02x  made %u/%u",
               sd_info.sdhc ? "SDHC/XC" : "SDSC", sd_info.product, size,
               sd_info.manufacturer, sd_info.mfg_month, sd_info.mfg_year);
-    gfx_text(x, y, l, C_BLACK); y += lh;
+    ui_text(x, y, l, C_BLACK); y += lh;
     ksnprintf(l, sizeof l, "Bus:   %s, %d-bit, %u MHz, PIO     read %u KB/s",
               sd_info.controller, sd_info.bus_width, sd_info.clock_hz / 1000000, storage.read_kbps);
-    gfx_text(x, y, l, C_BLACK); y += lh;
+    ui_text(x, y, l, C_BLACK); y += lh;
     ksnprintf(l, sizeof l, "Test:  %s", storage.selftest_msg);
-    gfx_text(x, y, l, storage.selftest_ok ? C_BLACK : 0xcc2222); y += lh;
+    ui_text(x, y, l, storage.selftest_ok ? C_BLACK : 0xcc2222); y += lh;
     uint64_t h, m;
     bcache_stats(&h, &m);
     ksnprintf(l, sizeof l, "Cache: %lu hits, %lu misses", h, m);
-    gfx_text(x, y, l, C_BLACK); y += lh;
+    ui_text(x, y, l, C_BLACK); y += lh;
     for (int i = 0; i < vfs_volume_count(); i++) {
         struct vfs_volume *v = vfs_volume(i);
         int64_t fb = fat_free_bytes(v->fat);
         ksnprintf(l, sizeof l, "Volume: /%s  FAT32, %lu of %lu MB free, %u-byte clusters, %s",
                   v->name, fb > 0 ? (uint64_t)fb >> 20 : 0, fat_total_bytes(v->fat) >> 20,
                   fat_cluster_bytes(v->fat), v->writable ? "writable" : "read-only");
-        gfx_text(x, y, l, C_BLACK); y += lh;
+        ui_text(x, y, l, C_BLACK); y += lh;
     }
     y += 6;
 
-    gfx_hline(r.x + 16, y - 4, r.w - 32, C_PLAT_DK);
+    ui_hline(r.x + 16, y - 4, r.w - 32, C_PLAT_DK);
     ksnprintf(l, sizeof l, "Partition map: %s", part_scheme_name(storage.parts.scheme));
-    gfx_text(x, y, l, C_BLACK); y += lh;
-    gfx_text(x, y, " #  Type                  Format     Size      Name", C_SHADOW); y += lh;
+    ui_text(x, y, l, C_BLACK); y += lh;
+    ui_text(x, y, " #  Type                  Format     Size      Name", C_SHADOW); y += lh;
     for (int i = 0; i < storage.parts.n && y < r.y + r.h - 20; i++) {
         struct part_info *p = &storage.parts.p[i];
         uint64_t pm = p->count >> 11;
         ksnprintf(l, sizeof l, "%2d  %-20s  %-9s %5lu MB  %s", i + 1, p->type, fs_kind_name(p->fs),
                   pm, p->label[0] ? p->label : p->name);
-        gfx_text(x, y, l, C_BLACK);
+        ui_text(x, y, l, C_BLACK);
         y += lh;
     }
     if (!storage.parts.n)
-        gfx_text(x, y, "(no partitions)", C_SHADOW);
+        ui_text(x, y, "(no partitions)", C_SHADOW);
 }
 
 /* ---- CPU Monitor --------------------------------------------------- */
@@ -291,33 +263,33 @@ static void draw_cpu(rect_t r)
 {
     char l[96];
     draw_window_frame(r, "CPU Monitor");
-    int x = r.x + 20, y = r.y + TITLE_H + 14, lh = gfx_font_height() + 5;
+    int x = r.x + 20, y = r.y + TITLE_H + 14, lh = ui_font_height() + 5;
 
     ksnprintf(l, sizeof l, "%d of %d cores online   interrupts: %s   tick: %u Hz",
               cpus_online(), MAX_CPUS, irq_controller_name(), HZ);
-    gfx_text(x, y, l, C_BLACK);
+    ui_text(x, y, l, C_BLACK);
     y += lh + 6;
 
     for (int i = 0; i < MAX_CPUS; i++) {
         struct cpu *c = &cpus[i];
         ksnprintf(l, sizeof l, "Core %d", i);
-        gfx_text(x, y + 2, l, c->online ? C_BLACK : C_DISABLED);
+        ui_text(x, y + 2, l, c->online ? C_BLACK : C_DISABLED);
         rect_t bar = R(x + 60, y, 200, 15);
-        gfx_fill(bar, C_PLAT_LT);
+        ui_fill(bar, C_PLAT_LT);
         int w = c->online ? (int)(c->load_pct * 198 / 100) : 0;
-        gfx_fill(R(bar.x + 1, bar.y + 1, w, bar.h - 2), c->load_pct > 75 ? 0xcc5544 : 0x5577cc);
-        gfx_frame(bar, C_SHADOW);
+        ui_fill(R(bar.x + 1, bar.y + 1, w, bar.h - 2), c->load_pct > 75 ? 0xcc5544 : 0x5577cc);
+        ui_frame(bar, C_SHADOW);
         if (c->online)
             ksnprintf(l, sizeof l, "%3u%%  %lu IRQs", c->load_pct, c->irqs);
         else
             ksnprintf(l, sizeof l, "offline");
-        gfx_text(bar.x + bar.w + 10, y + 2, l, C_BLACK);
+        ui_text(bar.x + bar.w + 10, y + 2, l, C_BLACK);
         y += lh + 4;
     }
 
     y += 6;
-    gfx_hline(r.x + 16, y - 4, r.w - 32, C_PLAT_DK);
-    gfx_text(x, y, "ID  Thread          State     Core  CPU time", C_SHADOW);
+    ui_hline(r.x + 16, y - 4, r.w - 32, C_PLAT_DK);
+    ui_text(x, y, "ID  Thread          State     Core  CPU time", C_SHADOW);
     y += lh;
     static struct thread snap[MAX_THREADS];
     int n = thread_snapshot(snap, MAX_THREADS);
@@ -325,7 +297,7 @@ static void draw_cpu(rect_t r)
         struct thread *t = &snap[i];
         ksnprintf(l, sizeof l, "%2d  %-14s  %-8s  %4d  %lu.%02lu s", t->id, t->name,
                   state_names[t->state], t->cpu, t->run_ticks / HZ, t->run_ticks % HZ);
-        gfx_text(x, y, l, C_BLACK);
+        ui_text(x, y, l, C_BLACK);
         y += lh;
     }
 }
@@ -347,29 +319,29 @@ static void draw_demo(rect_t r)
     char l[96];
     draw_window_frame(r, "Parallel Demo");
     rect_t img = demo_image_rect(r);
-    gfx_frame(R(img.x - 1, img.y - 1, img.w + 2, img.h + 2), C_SHADOW);
-    gfx_fill(img, C_PLAT_LT);
+    ui_frame(R(img.x - 1, img.y - 1, img.w + 2, img.h + 2), C_SHADOW);
+    ui_fill(img, C_PLAT_LT);
     if (demo_buf)
-        gfx_blit(img.x, img.y, PDEMO_W, demo_rows_shown, demo_buf, PDEMO_W);
+        ui_blit(img.x, img.y, PDEMO_W, demo_rows_shown, demo_buf, PDEMO_W);
 
-    int y = img.y + img.h + 10, lh = gfx_font_height() + 4;
+    int y = img.y + img.h + 10, lh = ui_font_height() + 4;
     switch (demo_phase) {
     case DEMO_ONE:
-        gfx_text(img.x, y, "Pass 1: rendering with 1 thread...", C_BLACK);
+        ui_text(img.x, y, "Pass 1: rendering with 1 thread...", C_BLACK);
         break;
     case DEMO_ALL:
         ksnprintf(l, sizeof l, "Pass 1: 1 thread       %4lu ms", demo_t1 / 1000);
-        gfx_text(img.x, y, l, C_BLACK);
+        ui_text(img.x, y, l, C_BLACK);
         ksnprintf(l, sizeof l, "Pass 2: rendering with %d threads...", cpus_online());
-        gfx_text(img.x, y + lh, l, C_BLACK);
+        ui_text(img.x, y + lh, l, C_BLACK);
         break;
     case DEMO_DONE: {
         ksnprintf(l, sizeof l, "1 thread:  %4lu ms", demo_t1 / 1000);
-        gfx_text(img.x, y, l, C_BLACK);
+        ui_text(img.x, y, l, C_BLACK);
         uint64_t x10 = demo_tn ? demo_t1 * 10 / demo_tn : 0;
         ksnprintf(l, sizeof l, "%d threads: %4lu ms   speed-up %lu.%lux", cpus_online(),
                   demo_tn / 1000, x10 / 10, x10 % 10);
-        gfx_text(img.x, y + lh, l, C_BLACK);
+        ui_text(img.x, y + lh, l, C_BLACK);
         break;
     }
     default:
@@ -402,13 +374,20 @@ static int kind_of(WindowPtr w)
     return WIN_NONE;
 }
 
-/* The rectangle the content functions expect: the content area outset
- * by the old frame widths. */
+/* The rectangle the content functions expect, in the window's local
+ * coordinates: the content area (the port rectangle) outset by the old
+ * frame widths, so that window_content() of it is the port rectangle. */
 static rect_t outer_of(WindowPtr w)
 {
     Rect c;
     wm_content_rect(w, &c);
-    return R(c.left - 6, c.top - TITLE_H - 2, c.right - c.left + 12, c.bottom - c.top + TITLE_H + 8);
+    Point o = { c.top, c.left };
+    GrafPtr save;
+    GetPort(&save);
+    SetPort(w);
+    GlobalToLocal(&o);
+    SetPort(save);
+    return R(o.h - 6, o.v - TITLE_H - 2, c.right - c.left + 12, c.bottom - c.top + TITLE_H + 8);
 }
 
 static void set_title(WindowPtr w, const char *s)
@@ -458,18 +437,9 @@ static void refresh(int kind)
 }
 
 /* ---- Controls ----------------------------------------------------------------- */
-/* The content functions work in screen coordinates, controls in the
- * window's local coordinates. */
-static Rect to_local(WindowPtr w, rect_t g)
+static Rect qrect(rect_t r)
 {
-    GrafPtr save;
-    GetPort(&save);
-    SetPort(w);
-    Point a = { (int16_t)g.y, (int16_t)g.x }, b = { (int16_t)(g.y + g.h), (int16_t)(g.x + g.w) };
-    GlobalToLocal(&a);
-    GlobalToLocal(&b);
-    SetPort(save);
-    return (Rect){ a.v, a.h, b.v, b.h };
+    return (Rect){ (int16_t)r.y, (int16_t)r.x, (int16_t)(r.y + r.h), (int16_t)(r.x + r.w) };
 }
 
 /* Setters that draw only when something changes. */
@@ -544,7 +514,7 @@ static void sync_controls(int kind)
     if (sbar[kind]) {
         int top, max, page;
         scroll_info(kind, &top, &max, &page);
-        place(sbar[kind], to_local(w, kind == WIN_FILES ? files_scroll_rect(r) : viewer_scroll_rect(r)));
+        place(sbar[kind], qrect(kind == WIN_FILES ? files_scroll_rect(r) : viewer_scroll_rect(r)));
         set_max(sbar[kind], max);
         set_value(sbar[kind], top);
         set_top(kind, GetControlValue(sbar[kind]));
@@ -552,7 +522,7 @@ static void sync_controls(int kind)
     if (kind == WIN_DESKSET)
         for (int i = 0; i < 3; i++)
             if (radios[i]) {
-                place(radios[i], to_local(w, panel_radio_rect(r, i)));
+                place(radios[i], qrect(panel_radio_rect(r, i)));
                 set_value(radios[i], panel_mode() == i);
             }
     set_active(kind, w == FrontWindow());
@@ -613,32 +583,18 @@ static void close_window(WindowPtr w)
 }
 
 /* ---- Update events ------------------------------------------------------------ */
-struct upd { int kind; rect_t r; };
-
 static rect_t rect_of(const Rect *g) { return R(g->left, g->top, g->right - g->left, g->bottom - g->top); }
 
-static void update_rect(const Rect *g, void *ctx)
-{
-    struct upd *u = ctx;
-    gfx_set_clip(rect_of(g));
-    draw_content(u->kind, u->r);
-    gfx_clip_reset();
-}
-
-/* The legacy content in whatever part of the window is visible, then its
- * controls (QuickDraw clips them to the same region). */
+/* The content, then the controls, through the window's port: QuickDraw
+ * clips both to the visible region (during an update, to the part that
+ * needs redrawing). The port must be the window's. */
 static void draw_window(WindowPtr w)
 {
     int kind = kind_of(w);
-    if (kind == WIN_QD && qd_screen_pixmap()) {
-        qddemo_draw();                      /* QuickDraw clips to the visRgn itself */
-    } else {
-        RgnHandle v = NewRgn();
-        wm_vis_global(w, v);
-        struct upd u = { kind, outer_of(w) };
-        qd_rgn_rects(v, update_rect, &u);
-        DisposeRgn(v);
-    }
+    if (kind == WIN_QD)
+        qddemo_draw();
+    else
+        draw_content(kind, outer_of(w));
     DrawControls(w);
 }
 
@@ -808,17 +764,6 @@ static void demo_finished(uint32_t tag)
     refresh(WIN_DEMO);
 }
 
-struct rows { rect_t img; int from, to; };
-
-static void blit_rows(const Rect *g, void *ctx)
-{
-    struct rows *r = ctx;
-    gfx_set_clip(rect_of(g));
-    gfx_blit(r->img.x, r->img.y + r->from, PDEMO_W, r->to - r->from,
-             demo_buf + r->from * PDEMO_W, PDEMO_W);
-    gfx_clip_reset();
-}
-
 /* Show newly finished rows while a pass is running, in whatever part of
  * the window is visible. */
 static void demo_progress(void)
@@ -829,11 +774,13 @@ static void demo_progress(void)
     int done = pdemo_rows_done();
     if (done <= demo_rows_shown)
         return;
-    struct rows r = { demo_image_rect(outer_of(w)), demo_rows_shown, done };
-    RgnHandle v = NewRgn();
-    wm_vis_global(w, v);
-    qd_rgn_rects(v, blit_rows, &r);
-    DisposeRgn(v);
+    rect_t img = demo_image_rect(outer_of(w));
+    GrafPtr save;
+    GetPort(&save);
+    SetPort(w);
+    ui_blit(img.x, img.y + demo_rows_shown, PDEMO_W, done - demo_rows_shown,
+            demo_buf + demo_rows_shown * PDEMO_W, PDEMO_W);
+    SetPort(save);
     demo_rows_shown = done;
 }
 
@@ -1043,6 +990,11 @@ static void content_click(WindowPtr w, Point p)
     rect_t r = outer_of(w);
     if (control_click(w, p))
         return;
+    GrafPtr save;
+    GetPort(&save);
+    SetPort(w);
+    GlobalToLocal(&p);                      /* the content functions work locally */
+    SetPort(save);
     switch (kind) {
     case WIN_FILES: {
         int k = files_click(r, p.h, p.v);
@@ -1213,6 +1165,7 @@ static bool start_toolbox(void)
         kprintf("desktop: the built-in resources are missing\n");
         return false;
     }
+    uifonts_load();                         /* the ROM's fonts, until the System file opens */
     mm_hooks.draw_logo = draw_logo;
     mm_hooks.draw_extras = draw_clock;
     wm_hooks.paint_desk = paint_desk;

@@ -29,8 +29,10 @@ the SD card. There is no Linux underneath, and it is not SheepShaver.
 > buttons, scroll bars, progress bars), monostyled TextEdit and the Dialog
 > Manager with alerts: the Files and Text windows scroll with scroll bars,
 > New Folder asks for a name in a dialog, and Restart and Shut Down ask
-> first ([docs/TOOLBOX.md](docs/TOOLBOX.md)). It cannot run Mac
-> applications yet.
+> first. Since 6e every window draws its contents with QuickDraw
+> through its own port, and the system font is built in
+> ([docs/TOOLBOX.md](docs/TOOLBOX.md)). It cannot run Mac applications
+> yet.
 > See [docs/ROADMAP.md](docs/ROADMAP.md).
 
 **This is not Apple's Mac OS 9.** Apple has not released classic Mac OS
@@ -74,7 +76,8 @@ src/toolbox/               Toolbox (clean-room Mac APIs): guest memory, Memory M
                            Window Manager, Menu Manager, Control Manager, TextEdit,
                            Dialog Manager and alerts, built-in ROM resources
 src/ui/                    desktop shell, file browser + viewers, Desktop Settings,
-                           CPU Monitor, parallel demo, QuickDraw demo, original artwork
+                           CPU Monitor, parallel demo, QuickDraw demo, original artwork;
+                           uidraw: the shell's drawing kit on QuickDraw
 tools/mkfont.py            PCF/BDF -> C font converter (built-in fallback font)
 tools/makebdf.py           outline/PCF fonts -> BDF bitmaps (run once, needs Pillow)
 tools/mkrom.py             builds the built-in resources ('MENU', 'MBAR', 'WIND') linked into the kernel

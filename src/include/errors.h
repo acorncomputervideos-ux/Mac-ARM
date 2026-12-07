@@ -5,6 +5,7 @@
 #define E_NOMEM    (-12)
 #define E_EXIST    (-17)
 #define E_NODEV    (-19)
+#define E_XDEV     (-18)     /* another volume */
 #define E_NOTDIR   (-20)
 #define E_ISDIR    (-21)
 #define E_INVAL    (-22)

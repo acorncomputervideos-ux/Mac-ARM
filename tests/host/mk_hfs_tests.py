@@ -69,7 +69,7 @@ def main(out):
 
     # ---- HFS Plus ----
     e = [
-        Entry("Read Me", b"Hello from HFS Plus.\n", ftype=b"TEXT", creator=b"ttxt"),
+        Entry("Read Me", b"Hello from HFS Plus.\n", ftype=b"TEXT", creator=b"ttxt", loc=(150, 260)),
         Entry("Cafe\u0301 Menu", b"croissant\n"),
         Entry("Either:Or", b"slash\n"),
         Entry("Apps/Tiny App", b"", rsrc=pattern(20000, 3), ftype=b"APPL", creator=b"TINY"),

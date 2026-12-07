@@ -28,6 +28,7 @@ struct hfs_dirent {
     uint32_t parent;
     uint32_t type, creator;      /* Finder info (files) */
     uint16_t finder_flags;
+    int16_t loc_v, loc_h;        /* the icon's place in its window (Finder info) */
     uint64_t data_size, rsrc_size;
     uint32_t valence;            /* folders: number of items (HFS+ and HFS) */
     uint32_t created, modified;  /* seconds since 1 Jan 1904 */

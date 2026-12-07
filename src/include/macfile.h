@@ -20,6 +20,7 @@
 struct mac_info {
     uint32_t type, creator;         /* Finder info; 0 if none */
     uint16_t finder_flags;
+    int16_t loc_v, loc_h;           /* the icon's place in its window */
     uint64_t data_off, data_len;    /* AppleSingle / MacBinary: where the data fork is */
     uint64_t rsrc_off, rsrc_len;    /* where the resource fork is (len 0: none) */
     bool has_data;                  /* the data fork is inside this file */

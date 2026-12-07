@@ -60,3 +60,6 @@ void fat_close(struct fat_file *f);
 
 int fat_mkdir(struct fat_vol *v, const char *path);
 int fat_unlink(struct fat_vol *v, const char *path);
+/* Rename or move a file or folder within the volume. `to` must not exist;
+ * a folder cannot move into itself. Its data is not copied. */
+int fat_rename(struct fat_vol *v, const char *from, const char *to);

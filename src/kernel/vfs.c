@@ -167,6 +167,8 @@ static void hfs_to_vfs(const struct hfs_dirent *d, struct vfs_dirent *e)
     e->dir = d->dir;
     e->hidden = d->finder_flags & 0x4000;                 /* kIsInvisible */
     e->finder_flags = d->finder_flags;
+    e->loc_v = d->loc_v;
+    e->loc_h = d->loc_h;
     e->size = d->data_size;
     e->rsrc_size = d->rsrc_size;
     e->type = d->type;
@@ -273,6 +275,8 @@ static void fat_mac_info(struct fat_vol *fv, const char *rel, int sidecar, struc
     e->type = mi->type;
     e->creator = mi->creator;
     e->finder_flags = mi->finder_flags;
+    e->loc_v = mi->loc_v;
+    e->loc_h = mi->loc_h;
     if (mi->finder_flags & 0x4000)                  /* kIsInvisible */
         e->hidden = true;
     kfree(mi);
@@ -393,6 +397,37 @@ int vfs_mkdir(const char *path)
     const char *rel;
     int r = vfs_resolve(path, &v, &rel);
     return r ? r : v->kind != VFS_FAT ? E_RDONLY : fat_mkdir(v->fat, rel);
+}
+
+int vfs_rename(const char *from, const char *to)
+{
+    struct vfs_volume *v, *w;
+    const char *rel, *rel2;
+    int r = vfs_resolve(from, &v, &rel);
+    if (!r)
+        r = vfs_resolve(to, &w, &rel2);
+    if (r)
+        return r;
+    if (v != w)
+        return E_XDEV;
+    if (v->kind != VFS_FAT)
+        return E_RDONLY;
+    if (!*rel || !*rel2)
+        return E_INVAL;                             /* a volume's root */
+    if ((r = fat_rename(v->fat, rel, rel2)))
+        return r;
+    /* Its AppleDouble file goes with it. One already at the new name
+     * belongs to no file (the name was free): it is replaced. */
+    char sc[300], sc2[300];
+    struct fat_dirent d;
+    if (sidecar_path(rel, sc, sizeof sc) && sidecar_path(rel2, sc2, sizeof sc2) && !fat_stat(v->fat, sc, &d)) {
+        int s = fat_rename(v->fat, sc, sc2);
+        if (s == E_EXIST && !fat_unlink(v->fat, sc2))
+            s = fat_rename(v->fat, sc, sc2);
+        if (s)
+            kprintf("vfs: moved %s but not its AppleDouble file: %s\n", from, vfs_strerror(s));
+    }
+    return 0;
 }
 
 int vfs_unlink(const char *path)
@@ -662,6 +697,7 @@ const char *vfs_strerror(int err)
     case E_BADFS:    return "not a volume Ninefold can read";
     case E_TIMEOUT:  return "timed out";
     case E_NOMEDIUM: return "no card";
+    case E_XDEV:     return "on another volume";
     default:         return "error";
     }
 }

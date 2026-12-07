@@ -71,6 +71,8 @@ int mf_apple_double(mf_reader rd, void *ctx, uint64_t size, struct mac_info *out
             out->type = be32(fi);
             out->creator = be32(fi + 4);
             out->finder_flags = be16(fi + 8);
+            out->loc_v = (int16_t)be16(fi + 10);
+            out->loc_h = (int16_t)be16(fi + 12);
         }
     }
     return 0;
@@ -126,6 +128,8 @@ int mf_macbinary(mf_reader rd, void *ctx, uint64_t size, struct mac_info *out)
     out->type = be32(h + 65);
     out->creator = be32(h + 69);
     out->finder_flags = (uint16_t)(h[73] << 8 | (version >= 2 ? h[101] : 0));
+    out->loc_v = (int16_t)be16(h + 75);
+    out->loc_h = (int16_t)be16(h + 77);
     out->has_data = true;
     out->data_off = data_off;
     out->data_len = dlen;

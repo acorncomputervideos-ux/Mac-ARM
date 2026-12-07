@@ -204,6 +204,56 @@ int main(int argc, char **argv)
     CHECK(fat_stat(v, "/Doomed", &d) == E_NOENT);
     CHECK(list(v, "/") >= 6);
 
+    /* rename and move */
+    printf("rename and move:\n");
+    f = fat_open(v, "/Rename me.txt", FAT_O_WRITE | FAT_O_CREATE, &err);
+    CHECK(f && fat_write(f, big, 3000) == 3000);
+    fat_close(f);
+    int64_t free1 = fat_free_bytes(v);
+    CHECK(fat_rename(v, "/Rename me.txt", "/New Folder/Renamed, with a long name.txt") == 0);
+    CHECK(fat_stat(v, "/Rename me.txt", &d) == E_NOENT);
+    s = slurp(v, "/New Folder/Renamed, with a long name.txt", &n);
+    CHECK(s && n == 3000 && !memcmp(s, big, 3000));
+    free(s);
+    CHECK(fat_free_bytes(v) == free1);                         /* nothing copied */
+    for (int i = 0; i < 50; i++) {                             /* back and forth: entries reused */
+        CHECK(fat_rename(v, "/New Folder/Renamed, with a long name.txt", "/New Folder/R2") == 0);
+        CHECK(fat_rename(v, "/New Folder/R2", "/New Folder/Renamed, with a long name.txt") == 0);
+    }
+    s = slurp(v, "/New Folder/Renamed, with a long name.txt", &n);
+    CHECK(s && n == 3000 && !memcmp(s, big, 3000));
+    free(s);
+    CHECK(list(v, "/New Folder") == 2);                        /* Inner and the file */
+
+    /* a folder with 20 files moves to the root: its ".." follows */
+    CHECK(fat_rename(v, "/New Folder/Inner", "/Moved Inner") == 0);
+    CHECK(list(v, "/Moved Inner") == 20);
+    CHECK(fat_stat(v, "/New Folder/Inner", &d) == E_NOENT);
+    CHECK(fat_stat(v, "/Moved Inner/../README.TXT", &d) == 0);
+    CHECK(fat_mkdir(v, "/Moved Inner/Sub") == 0);
+    CHECK(fat_stat(v, "/Moved Inner/Sub/../../README.TXT", &d) == 0);
+    /* into another folder, then back to the root */
+    CHECK(fat_rename(v, "/Moved Inner", "/New Folder/Inner again") == 0);
+    CHECK(fat_stat(v, "/New Folder/Inner again/../Renamed, with a long name.txt", &d) == 0);
+    CHECK(fat_stat(v, "/New Folder/Inner again/Sub/../File with long name 39", &d) == 0);
+    CHECK(fat_rename(v, "/New Folder/Inner again", "/Moved Inner") == 0);
+    /* a change of case */
+    CHECK(fat_rename(v, "/Moved Inner", "/moved inner") == 0);
+    CHECK(fat_stat(v, "/moved inner", &d) == 0 && !strcmp(d.name, "moved inner") && (d.attr & FAT_ATTR_DIR));
+    CHECK(list(v, "/moved inner") == 21);
+
+    /* what it refuses */
+    CHECK(fat_rename(v, "/moved inner", "/moved inner/x") == E_INVAL);          /* into itself */
+    CHECK(fat_rename(v, "/moved inner", "/moved inner/Sub/x") == E_INVAL);      /* or deeper */
+    CHECK(fat_rename(v, "/moved inner", "/README.TXT") == E_EXIST);
+    CHECK(fat_rename(v, "/nope", "/nope2") == E_NOENT);
+    CHECK(fat_rename(v, "/README.TXT", "/no such folder/x") == E_NOENT);
+    CHECK(fat_rename(v, "/README.TXT", "/upper.txt/x") == E_NOTDIR);
+    CHECK(fat_rename(v, "/", "/x") == E_INVAL);
+    CHECK(fat_rename(v, "/README.TXT", "/bad:name") == E_INVAL);
+    CHECK(fat_stat(v, "/README.TXT", &d) == 0);                /* still there after all that */
+    printf("    ok\n");
+
     printf("%lld KB free at end\n", (long long)(fat_free_bytes(v) / 1024));
     fclose(img);
     if (fails) { printf("%d check(s) FAILED\n", fails); return 1; }

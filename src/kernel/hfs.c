@@ -482,10 +482,14 @@ static bool parse_record(const struct hfs_vol *v, const uint8_t *key, const uint
         if (e->dir) {
             e->valence = be32(d + 4);
             e->finder_flags = be16(d + 48 + 8);
+            e->loc_v = (int16_t)be16(d + 48 + 10);            /* DInfo.frLocation */
+            e->loc_h = (int16_t)be16(d + 48 + 12);
         } else {
             e->type = be32(d + 48);
             e->creator = be32(d + 52);
             e->finder_flags = be16(d + 56);
+            e->loc_v = (int16_t)be16(d + 58);                 /* FInfo.fdLocation */
+            e->loc_h = (int16_t)be16(d + 60);
             e->data_size = be64(d + 88);
             e->rsrc_size = be64(d + 168);
             if (forks) {
@@ -499,10 +503,14 @@ static bool parse_record(const struct hfs_vol *v, const uint8_t *key, const uint
         e->created = be32(d + 10);
         e->modified = be32(d + 14);
         e->finder_flags = be16(d + 22 + 8);
+        e->loc_v = (int16_t)be16(d + 22 + 10);
+        e->loc_h = (int16_t)be16(d + 22 + 12);
     } else {
         e->type = be32(d + 4);
         e->creator = be32(d + 8);
         e->finder_flags = be16(d + 12);
+        e->loc_v = (int16_t)be16(d + 14);
+        e->loc_h = (int16_t)be16(d + 16);
         e->cnid = be32(d + 20);
         e->data_size = be32(d + 26);
         e->rsrc_size = be32(d + 36);

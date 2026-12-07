@@ -1082,6 +1082,24 @@ out:
     return r;
 }
 
+/* Mark an entry's long-name entries and its short entry deleted. */
+static int ent_delete(struct fat_vol *v, const struct fat_dirent *d)
+{
+    struct dpos p = { d->lfn_clus, d->lfn_idx };
+    uint8_t e[32];
+    for (int i = 0; i <= d->nlfn; i++) {
+        int r = ent_read(v, p, e);
+        if (r)
+            return r;
+        e[0] = 0xE5;
+        if ((r = ent_write(v, p, e)))
+            return r;
+        if (i < d->nlfn && (r = dpos_next(v, &p, false)))
+            return r > 0 ? E_BADFS : r;         /* long-name run past the end */
+    }
+    return 0;
+}
+
 int fat_unlink(struct fat_vol *v, const char *path)
 {
     struct fat_dirent *d = kmalloc(sizeof *d), *x = kmalloc(sizeof *x);
@@ -1116,21 +1134,8 @@ int fat_unlink(struct fat_vol *v, const char *path)
             goto out;
         }
     }
-    /* Mark the long-name entries and the short entry deleted. */
-    struct dpos p = { d->lfn_clus, d->lfn_idx };
-    uint8_t e[32];
-    for (int i = 0; i <= d->nlfn; i++) {
-        if ((r = ent_read(v, p, e)))
-            goto out;
-        e[0] = 0xE5;
-        if ((r = ent_write(v, p, e)))
-            goto out;
-        if (i < d->nlfn && (r = dpos_next(v, &p, false))) {
-            if (r > 0)
-                r = E_BADFS;            /* long-name run past the end */
-            goto out;
-        }
-    }
+    if ((r = ent_delete(v, d)))
+        goto out;
     r = chain_free(v, d->cluster);
     int s = fsinfo_flush(v);
     if (!r)
@@ -1140,5 +1145,106 @@ out:
 done:
     kfree(d);
     kfree(x);
+    return r;
+}
+
+/* ------------------------------------------------------------ rename / move */
+
+/* The cluster of a directory's parent, from its ".." entry (0: the root). */
+static int parent_of(struct fat_vol *v, uint32_t dir, uint32_t *out)
+{
+    uint8_t e[32];
+    int r = ent_read(v, (struct dpos){ dir, 1 }, e);
+    if (r)
+        return r;
+    if (e[0] != '.' || e[1] != '.')
+        return E_BADFS;
+    *out = (uint32_t)rd16(e + 20) << 16 | rd16(e + 26);
+    return 0;
+}
+
+int fat_rename(struct fat_vol *v, const char *from, const char *to)
+{
+    struct fat_dirent *d = kmalloc(sizeof *d), *pd = kmalloc(sizeof *pd), *nd = kmalloc(sizeof *nd);
+    int r;
+    if (!d || !pd || !nd) {
+        r = E_NOMEM;
+        goto done;
+    }
+    mutex_lock(&v->lock);
+    const char *leaf;
+    if (!v->writable) {
+        r = E_RDONLY;
+        goto out;
+    }
+    if ((r = lookup(v, from, d, NULL)))
+        goto out;
+    if (d->cluster == v->root_clus && !d->ent_clus) {
+        r = E_INVAL;                    /* the root */
+        goto out;
+    }
+    r = lookup(v, to, nd, NULL);
+    bool same = !r && nd->ent_clus == d->ent_clus && nd->ent_idx == d->ent_idx;   /* a change of case */
+    if (r != E_NOENT && !same) {
+        if (!r)
+            r = E_EXIST;
+        goto out;
+    }
+    if ((r = lookup(v, to, pd, &leaf)))
+        goto out;
+    if (!(pd->attr & FAT_ATTR_DIR)) {
+        r = E_NOTDIR;
+        goto out;
+    }
+    uint32_t dest = pd->cluster == v->root_clus ? 0 : pd->cluster;
+    bool is_dir = d->attr & FAT_ATTR_DIR;
+    if (is_dir) {
+        /* Not into itself or a folder inside it. */
+        uint32_t c = dest;
+        for (int depth = 0; c; depth++) {
+            if (c == d->cluster || depth > 4096) {
+                r = E_INVAL;
+                goto out;
+            }
+            if ((r = parent_of(v, c, &c)))
+                goto out;
+        }
+    }
+    uint8_t old[32], e[32];
+    struct dpos op = { d->ent_clus, d->ent_idx };
+    if ((r = ent_read(v, op, old)))
+        goto out;
+    /* The new name's entries, then the old entry's contents under it:
+     * attributes, times, first cluster and size stay as they were. */
+    if ((r = dir_add(v, pd->cluster, leaf, old[11], d->cluster, nd)))
+        goto out;
+    struct dpos np = { nd->ent_clus, nd->ent_idx };
+    if ((r = ent_read(v, np, e)))
+        goto out;
+    memcpy(e + 11, old + 11, 21);
+    e[12] = 0;                          /* no lower-case flags: the long name has the case */
+    if ((r = ent_write(v, np, e)))
+        goto out;
+    if ((r = ent_delete(v, d)))
+        goto out;
+    if (is_dir) {
+        uint32_t was;
+        if (!parent_of(v, d->cluster, &was) && was != dest) {
+            if ((r = ent_read(v, (struct dpos){ d->cluster, 1 }, e)))
+                goto out;
+            wr16(e + 20, (uint16_t)(dest >> 16));
+            wr16(e + 26, (uint16_t)dest);
+            r = ent_write(v, (struct dpos){ d->cluster, 1 }, e);
+        }
+    }
+out:;
+    int s = fsinfo_flush(v);
+    if (!r)
+        r = s;
+    mutex_unlock(&v->lock);
+done:
+    kfree(d);
+    kfree(pd);
+    kfree(nd);
     return r;
 }

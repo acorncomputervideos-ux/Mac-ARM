@@ -27,8 +27,8 @@ FIRST_USER_ID = 16
 class Entry:
     """A file or folder. path: '/'-separated, relative to the root."""
     def __init__(self, path, data=None, rsrc=b"", ftype=b"\0\0\0\0", creator=b"\0\0\0\0",
-                 folder=False, fragments=1):
-        self.path, self.data, self.rsrc = path, data or b"", rsrc
+                 folder=False, fragments=1, loc=(0, 0)):
+        self.path, self.data, self.rsrc, self.loc = path, data or b"", rsrc, loc
         self.ftype, self.creator, self.folder, self.fragments = ftype, creator, folder, fragments
 
 
@@ -224,7 +224,7 @@ def build(out, name, entries, size_mb=8, hfsx=False, bsize=4096, cat_node=4096, 
                                      b"".join(struct.pack(">II", s, c) for s, c in group) +
                                      bytes(8 * (8 - len(group)))))
                     start += sum(c for _, c in group)
-            finfo = e.ftype + e.creator + bytes(8)
+            finfo = e.ftype + e.creator + struct.pack(">Hhh", 0, *e.loc) + bytes(2)
             rec = struct.pack(">hHII5I", 2, 0x0002, 0, cid, EPOCH_DATE, EPOCH_DATE, EPOCH_DATE, EPOCH_DATE, 0)
             rec += bytes(16) + finfo + bytes(16) + struct.pack(">II", 0, 0) + forks[0] + forks[1]
             assert len(rec) == 248

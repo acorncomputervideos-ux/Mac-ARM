@@ -204,13 +204,14 @@ def main(out, hfsdir):
             f.write(data)
 
     put("Read Me", b"Hello from a Mac file on FAT.\r")
-    put("._Read Me", macfile.appledouble(b"TEXT", b"ttxt", pattern(4000, 11)))
+    put("._Read Me", macfile.appledouble(b"TEXT", b"ttxt", pattern(4000, 11), loc=(40, 120)))
     put("Plain App", pattern(100, 12))
     put("._Plain App", macfile.appledouble(b"APPL", b"PLAN", pattern(5000, 13), macos=False))
     put("Hidden File", b"secret\n")
     put("._Hidden File", macfile.appledouble(b"TEXT", b"ttxt", b"", flags=0x4000))
     put("Packed.bin", macfile.macbinary(b"Packed", b"PACK", b"MBII", pattern(250, 14), pattern(308, 15)))
-    put("Three.bin", macfile.macbinary(b"Three", b"THRE", b"MB3!", pattern(300, 16), pattern(20, 17), version=3))
+    put("Three.bin", macfile.macbinary(b"Three", b"THRE", b"MB3!", pattern(300, 16), pattern(20, 17), version=3,
+                                       loc=(-7, 300)))
     put("One.bin", macfile.macbinary(b"One", b"ONE ", b"MBI ", pattern(129, 18), pattern(1, 19), version=1))
     fw = bytearray(pattern(5000, 20))
     fw[0:2] = b"\x00\x05"                       # starts like MacBinary, but is not

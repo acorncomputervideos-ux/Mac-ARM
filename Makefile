@@ -151,6 +151,9 @@ test: $(BUILD)/System.rsrc $(BUILD)/ROM.rsrc
 	@if command -v fsck.fat >/dev/null; then fsck.fat -n $(BUILD)/tests/fat.img | tail -1; \
 	  else echo "(fsck.fat not installed: skipped)"; fi
 	@if command -v mtype >/dev/null; then mtype -i $(BUILD)/tests/fat.img "::/Written by Ninefold.txt" | tail -c 4; echo; \
+	  test "$$(mtype -i $(BUILD)/tests/fat.img '::/New Folder/Renamed, with a long name.txt' | wc -c)" = 3000 && \
+	  test "$$(MTOOLS_SKIP_CHECK=1 mdir -b -i $(BUILD)/tests/fat.img '::/moved inner' | wc -l)" = 21 && \
+	  echo "mtools: moved files and folders read back" || { echo "mtools: moved files FAILED"; exit 1; }; \
 	  else echo "(mtools not installed: skipped)"; fi
 	@# HFS and HFS+ (read-only): images from tools/mkhfsplus.py (checked by fsck.hfsplus
 	@# if installed), hfsutils and mkfs.hfsplus (if installed), then damaged copies

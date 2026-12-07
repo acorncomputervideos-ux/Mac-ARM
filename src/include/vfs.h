@@ -47,6 +47,7 @@ struct vfs_dirent {
     uint64_t rsrc_size;         /* resource fork (HFS) */
     uint32_t type, creator;     /* Finder type and creator, else 0 */
     uint16_t finder_flags;      /* Finder flags (kHasCustomIcon, kIsInvisible...) */
+    int16_t loc_v, loc_h;       /* the icon's place in its window, from Finder info; 0, 0 if none */
     uint16_t year;              /* modification date; 0 if unknown */
     uint8_t month, day;
     uint8_t wrap;               /* enum vfs_wrap */
@@ -75,6 +76,9 @@ int vfs_stat(const char *path, struct vfs_dirent *out);
 int vfs_list(const char *path, int (*cb)(void *ctx, const struct vfs_dirent *e), void *ctx);
 int vfs_mkdir(const char *path);
 int vfs_unlink(const char *path);                      /* also removes its "._" file */
+/* Rename or move within a volume (FAT only), with its "._" file. Moving to
+ * another volume is E_XDEV: that is a copy, which comes later. */
+int vfs_rename(const char *from, const char *to);
 
 struct vfs_file *vfs_open(const char *path, enum vfs_fork fork, int *err);    /* read-only */
 int vfs_read(struct vfs_file *f, void *buf, uint32_t n);

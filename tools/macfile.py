@@ -29,13 +29,14 @@ def crc16_xmodem(data):
     return crc
 
 
-def finder_info(ftype, creator, flags=0):
-    return struct.pack(">4s4sH", ftype, creator, flags) + bytes(22)       # FInfo + FXInfo: 32 bytes
+def finder_info(ftype, creator, flags=0, loc=(0, 0)):
+    """FInfo + FXInfo: 32 bytes. loc: the icon's (v, h) in its window."""
+    return struct.pack(">4s4sHhh", ftype, creator, flags, *loc) + bytes(18)
 
 
-def appledouble(ftype, creator, rsrc=b"", flags=0, macos=True):
+def appledouble(ftype, creator, rsrc=b"", flags=0, macos=True, loc=(0, 0)):
     """The bytes of an AppleDouble header file."""
-    fi = finder_info(ftype, creator, flags)
+    fi = finder_info(ftype, creator, flags, loc)
     if macos:
         # macOS: Finder info entry at 50, 3810 bytes long: 32 bytes of Finder
         # info, 2 of padding, then an (empty) extended attributes header.
@@ -63,7 +64,7 @@ def applesingle(ftype, creator, data, rsrc=b""):
     return hdr + finder_info(ftype, creator) + data + rsrc
 
 
-def macbinary(name, ftype, creator, data, rsrc=b"", version=2, flags=0, mtime=0):
+def macbinary(name, ftype, creator, data, rsrc=b"", version=2, flags=0, mtime=0, loc=(0, 0)):
     """MacBinary I, II or III. `name` is Mac Roman bytes (1-63)."""
     assert 1 <= len(name) <= 63
     h = bytearray(128)
@@ -71,6 +72,7 @@ def macbinary(name, ftype, creator, data, rsrc=b"", version=2, flags=0, mtime=0)
     h[2:2 + len(name)] = name
     h[65:69], h[69:73] = ftype, creator
     h[73] = flags >> 8
+    struct.pack_into(">hh", h, 75, *loc)                 # the icon's place in its window
     struct.pack_into(">II", h, 83, len(data), len(rsrc))
     struct.pack_into(">II", h, 91, mtime, mtime)
     if version >= 2:

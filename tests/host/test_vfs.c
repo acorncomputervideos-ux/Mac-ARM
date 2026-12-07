@@ -77,7 +77,10 @@ static void test_fat_mac(void)
     e = find("Packed.bin");                    /* MacBinary II */
     CHECK(e && e->wrap == VFS_MACBINARY && e->type == FOURCC("PACK") && e->creator == FOURCC("MBII") &&
           e->size == 250 && e->rsrc_size == 308);
+    e = find("Read Me");                       /* the icon's place */
+    CHECK(e && e->loc_v == 40 && e->loc_h == 120);
     e = find("Three.bin");                     /* III */
+    CHECK(e && e->loc_v == -7 && e->loc_h == 300);
     CHECK(e && e->wrap == VFS_MACBINARY && e->type == FOURCC("THRE") && e->size == 300 && e->rsrc_size == 20);
     e = find("One.bin");                       /* I */
     CHECK(e && e->wrap == VFS_MACBINARY && e->type == FOURCC("ONE ") && e->size == 129 && e->rsrc_size == 1);
@@ -179,6 +182,8 @@ static void test_images(void)
     nents = 0;
     CHECK(vfs_list("/Ninefold HD/Many", collect, NULL) == 0 && nents == MAXE);   /* stopping is not an error */
     CHECK(vfs_mkdir("/Ninefold HD/New") == E_RDONLY && vfs_unlink("/Ninefold HD/Read Me") == E_RDONLY);
+    struct vfs_dirent rm;
+    CHECK(vfs_stat("/Ninefold HD/Read Me", &rm) == 0 && rm.loc_v == 150 && rm.loc_h == 260);   /* HFS+ Finder info */
 }
 
 /* ---- the parsers on damaged input: never outside the file ---- */
@@ -281,6 +286,34 @@ static void test_fuzz(void)
     }
 }
 
+static void test_rename(void)
+{
+    printf("Moving Mac files:\n");
+    struct vfs_dirent d;
+    /* an AppleDouble file into a folder: its "._" file follows */
+    CHECK(vfs_rename("/MACFILES/Read Me", "/MACFILES/Folder/Read Me Too") == 0);
+    CHECK(vfs_stat("/MACFILES/Folder/Read Me Too", &d) == 0 && d.wrap == VFS_APPLEDOUBLE &&
+          d.type == FOURCC("TEXT") && d.rsrc_size == 4000);
+    CHECK(vfs_stat("/MACFILES/Read Me", &d) == E_NOENT && vfs_stat("/MACFILES/._Read Me", &d) == E_NOENT);
+    uint8_t buf[5000];
+    CHECK(read_fork("/MACFILES/Folder/Read Me Too", VFS_RSRC, buf, sizeof buf) == 4000 && is_pattern(buf, 4000, 11));
+    /* a stale "._" file at the new name is replaced */
+    CHECK(vfs_rename("/MACFILES/Hidden File", "/MACFILES/Orphan") == 0);    /* "._Orphan" was there */
+    CHECK(vfs_stat("/MACFILES/Orphan", &d) == 0 && d.hidden && d.wrap == VFS_APPLEDOUBLE);   /* its own, not the stale one */
+    /* MacBinary: one file */
+    CHECK(vfs_rename("/MACFILES/Packed.bin", "/MACFILES/Folder/Packed.bin") == 0);
+    CHECK(vfs_stat("/MACFILES/Folder/Packed.bin", &d) == 0 && d.wrap == VFS_MACBINARY && d.type == FOURCC("PACK"));
+    /* a folder with a "._" file */
+    CHECK(vfs_rename("/MACFILES/Folder", "/MACFILES/Images/Folder") == 0);
+    CHECK(vfs_stat("/MACFILES/Images/._Folder", &d) == 0 && vfs_stat("/MACFILES/Images/Folder/Inside", &d) == 0);
+    /* what it refuses */
+    CHECK(vfs_rename("/MACFILES/Lonely", "/Ninefold HD/Lonely") == E_XDEV);
+    CHECK(vfs_rename("/Ninefold HD/Read Me", "/Ninefold HD/Read Me 2") == E_RDONLY);
+    CHECK(vfs_rename("/MACFILES", "/MACFILES/x") == E_INVAL);
+    CHECK(vfs_rename("/MACFILES/Lonely", "/MACFILES/firmware.bin") == E_EXIST);
+    CHECK(vfs_stat("/MACFILES/Lonely", &d) == 0 && d.wrap == VFS_PLAIN);
+}
+
 int main(int argc, char **argv)
 {
     if (argc != 2) { fprintf(stderr, "usage: test_vfs DIR\n"); return 2; }
@@ -293,6 +326,7 @@ int main(int argc, char **argv)
     test_fat_mac();
     test_images();
     test_fuzz();
+    test_rename();
     if (fails) { printf("vfs: %d check(s) FAILED\n", fails); return 1; }
     printf("vfs: all checks passed\n");
     return 0;

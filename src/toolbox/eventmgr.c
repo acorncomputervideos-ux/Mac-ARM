@@ -22,7 +22,9 @@ static bool obscured;
 
 static uint64_t now_us(void) { return em_hooks.now_us ? em_hooks.now_us() : 0; }
 uint32_t TickCount(void) { return (uint32_t)(now_us() * 60 / 1000000); }
-uint32_t GetDblTime(void) { return 30; }
+static uint32_t dbl_time = 30;
+uint32_t GetDblTime(void) { return dbl_time; }
+void em_set_dbl_time(uint32_t ticks) { dbl_time = ticks ? ticks : 30; }
 uint32_t GetCaretTime(void) { return 32; }
 
 Point em_mouse(void) { return mouse; }

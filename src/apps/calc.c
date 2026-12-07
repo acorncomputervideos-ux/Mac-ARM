@@ -309,6 +309,7 @@ static void calc_edit(WindowPtr w, int cmd)
 
 const struct app app_calculator = {
     .name = "Calculator", .width = 2 * PAD + 4 * BW + 3 * GAP,
+    .left = 700, .top = 60,
     .height = PAD + DISP_H + PAD + 5 * BH + 4 * GAP + PAD,
     .draw = calc_draw, .click = calc_click, .key = calc_key,
     .edit = calc_edit, .can_edit = calc_can_edit,

@@ -480,7 +480,8 @@ static void ed_edit(WindowPtr w, int cmd)
 
 const struct app app_editor = {
     .name = "Text Editor", .width = 560, .height = 420, .min_w = 200, .min_h = 120,
-    .flags = APP_GROW | APP_FAST_IDLE,
+    .left = 40, .top = 60,
+    .flags = APP_GROW | APP_FAST_IDLE | APP_SCROLLBARS,
     .menu_title = "Text",
     .menu_items = "New Document;Save/S;Save As\xc9;Revert to Saved;(-;Fixed-Width Font",
     .open = ed_open, .draw = ed_draw, .click = ed_click, .key = ed_key, .activate = ed_activate,

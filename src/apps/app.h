@@ -42,6 +42,7 @@ enum app_flags {
     APP_GROW = 1,           /* the window has a size box */
     APP_PANEL = 2,          /* a control panel: listed with Desktop Settings */
     APP_FAST_IDLE = 8,      /* wants idle ~20 times a second (caret, animation) */
+    APP_SCROLLBARS = 16,    /* has scroll bars: the size box draws their edges too */
 };
 
 enum edit_cmd { EDIT_UNDO = 1, EDIT_CUT = 3, EDIT_COPY, EDIT_PASTE, EDIT_CLEAR, EDIT_SELECT_ALL };
@@ -50,6 +51,7 @@ struct app {
     const char *name;               /* Apple menu item and window title */
     int16_t width, height;          /* content size of a new window */
     int16_t min_w, min_h;           /* smallest size (APP_GROW) */
+    int16_t left, top;              /* where the window first opens (0, 0: cascade) */
     uint32_t flags;
     const char *menu_title;         /* the app's own menu, or NULL */
     const char *menu_items;         /* AppendMenu syntax, e.g. "New/N;Open…;(-;Save/S" */

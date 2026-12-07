@@ -48,7 +48,10 @@ the SD card. There is no Linux underneath, and it is not SheepShaver.
 > dropped on a folder the file moves there, and View ▸ Clean Up lines them
 > up. Milestone 7f copies between volumes: drag something from a Mac disk
 > image onto the card's icon and it arrives with its resource fork and
-> Finder info. It cannot run Mac applications yet.
+> Finder info. It cannot run Mac applications yet, but it has a suite of
+> its own built-in apps in the Apple menu: a Text Editor, Calculator, Clock
+> with an alarm, Note Pad, Paint, Console, and Date & Time, Mouse and
+> Keyboard control panels ([docs/APPS.md](docs/APPS.md)).
 > See [docs/ROADMAP.md](docs/ROADMAP.md).
 
 **The logo** is a "9" made of one strip of paper folded four times: each
@@ -100,7 +103,11 @@ src/toolbox/               Toolbox (clean-room Mac APIs): guest memory, Memory M
                            Resource Manager, Font Manager, QuickDraw, Event Manager,
                            Window Manager, Menu Manager, Control Manager, TextEdit,
                            Dialog Manager and alerts, icons and bundles, desktop database,
+                           date and time utilities,
                            built-in ROM resources
+src/apps/                  built-in applications: Text Editor, Calculator, Clock, Note Pad,
+                           Paint, Console, Date & Time / Mouse / Keyboard panels; app.h is
+                           the interface between an app and the shell
 src/ui/                    desktop shell, file browser + viewers, Desktop Settings,
                            CPU Monitor, parallel demo, QuickDraw demo, original artwork;
                            uidraw: the shell's drawing kit on QuickDraw;
@@ -120,7 +127,7 @@ third_party/fonts/         X11 misc-fixed (public domain), bitmaps from Inter (O
 tests/                     host unit tests and test data; usb-virt/ runs the USB stack
                            on QEMU virt
 docs/                      feasibility, architecture, roadmap, memory, kernel, storage,
-                           file system, USB, Toolbox, hardware setup
+                           file system, USB, Toolbox, built-in apps, hardware setup
 ```
 
 ## Licence

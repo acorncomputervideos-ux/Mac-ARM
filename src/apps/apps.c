@@ -98,6 +98,17 @@ bool apps_menu_item(int item)
     return false;
 }
 
+/* The size box, with the scroll bars' edges if the app has scroll bars. */
+static void grow_icon(WindowPtr w, const struct app *a)
+{
+    if (!(a->flags & APP_GROW))
+        return;
+    if (a->flags & APP_SCROLLBARS)
+        DrawGrowIcon(w);
+    else
+        wm_draw_grow_box(w);
+}
+
 static void with_port(WindowPtr w, GrafPtr *save)
 {
     GetPort(save);
@@ -112,6 +123,10 @@ void app_open(const struct app *a)
     if (!wins[i]) {
         int k = opened++ % 8;
         int left = 40 + k * 26, top = 60 + k * 22;
+        if (a->left || a->top) {
+            left = a->left;
+            top = a->top;
+        }
         if (left + a->width > screen.w - 100)
             left = MAX(4, screen.w - 100 - a->width);
         if (top + a->height > screen.h - 8)
@@ -150,8 +165,8 @@ void apps_update(WindowPtr w)
     if (a && a->draw)
         a->draw(w);
     DrawControls(w);
-    if (a && (a->flags & APP_GROW))
-        DrawGrowIcon(w);
+    if (a)
+        grow_icon(w, a);
     EndUpdate(w);
     SetPort(save);
 }
@@ -194,8 +209,7 @@ void apps_activate(WindowPtr w, bool active)
         HiliteControl(c, active ? 0 : kControlInactivePart);
     if (a->activate)
         a->activate(w, active);
-    if (a->flags & APP_GROW)
-        DrawGrowIcon(w);
+    grow_icon(w, a);
     SetPort(save);
 }
 

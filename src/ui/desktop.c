@@ -1061,6 +1061,12 @@ static void files_opened(int k)
         hide_kind(WIN_TEXT);
         return;
     }
+    /* Pictures open in Paint while Paint is open. */
+    if (k == WIN_PICTURE && paint_open_file(viewer_path())) {
+        viewer_close();
+        hide_kind(WIN_PICTURE);
+        return;
+    }
     if (k == WIN_TEXT || k == WIN_PICTURE)
         open_viewer(k);
 }

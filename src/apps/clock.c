@@ -137,6 +137,7 @@ static void copy_face(WindowPtr w)
     app_rgb(0x000000);
     app_rgb_back(0xffffff);
     CopyBits(face + gpPortBits, w + gpPortBits, &src, &dst, srcCopy, 0);
+    app_rgb_back(0xdddddd);
 }
 
 static void draw_text_part(uint32_t now)
@@ -240,6 +241,8 @@ static void clock_open(WindowPtr w)
 {
     Rect fr = app_rect(0, 0, FACE, FACE);
     face = qd_new_gworld(&fr);
+    SetPort(w);
+    app_rgb_back(0xdddddd);                 /* controls erase to the window's grey */
     if (!loaded)
         load_alarm();
     int y = FACE_T + FACE + 64;
@@ -281,5 +284,6 @@ void clock_settings_loaded(void)
 
 const struct app app_clock = {
     .name = "Clock", .width = W, .height = FACE_T + FACE + 96,
+    .left = 650, .top = 330,
     .open = clock_open, .draw = clock_draw, .click = clock_click, .idle = clock_idle,
 };

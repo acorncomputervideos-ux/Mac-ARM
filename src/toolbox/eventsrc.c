@@ -67,6 +67,9 @@ static uint16_t mac_mods(uint32_t usb)
 static bool serial_typing, held;
 static int esc;
 static bool cmd_next;
+static int tracking = 1;                    /* the Mouse control panel: 0 slow, 1 normal, 2 fast */
+
+void eventsrc_set_tracking(int level) { tracking = level < 0 ? 0 : level > 2 ? 2 : level; }
 static int warp = -1, warp_x, warp_y;       /* @x,y; : -1 off, 0 reading x, 1 reading y */
 
 static void serial_click(void)
@@ -159,6 +162,10 @@ static void feed(const struct event *e)
         /* simple acceleration: slow movements stay precise */
         int dx = (int16_t)(e->message & 0xffff), dy = (int16_t)(e->message >> 16);
         int speed = ABS(dx) + ABS(dy), k = speed > 24 ? 3 : speed > 8 ? 2 : 1;
+        if (tracking == 0)
+            k = 1;                                      /* slow: no acceleration */
+        else if (tracking == 2)
+            k = k == 1 ? 2 : k + 1;                     /* fast */
         em_input_mouse_delta(dx * k, dy * k);
         break;
     }

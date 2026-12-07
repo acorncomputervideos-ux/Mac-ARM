@@ -3,23 +3,8 @@
 #pragma once
 #include "gfx/gfx.h"
 
-/* System menu logo: a stylised "9" tile. */
-static const char *const logo_rows[] = {
-    "K000000 B3355cc Wffffff L88aaee",
-    "..KKKKKKKKKK..",
-    ".KBBBBBBBBBBK.",
-    "KBBBBWWWWBBBBK",
-    "KBBBWWBBWWBBBK",
-    "KBBBWWBBWWBBBK",
-    "KBBBBWWWWWBBBK",
-    "KBBBBBBBWWBBBK",
-    "KBBBBBBBWWBBBK",
-    "KBBBBWWWWBBBBK",
-    "KLBBBBBBBBBBLK",
-    ".KLLLLLLLLLLK.",
-    "..KKKKKKKKKK..",
-};
-static const struct pixmap logo_pm = { 14, 12, logo_rows };
+/* The logo is in logo_art.h (made by tools/logo.py). */
+#include "ui/logo_art.h"
 
 /* SD card volume icon, 32x32. */
 static const char *const sdcard_rows[] = {

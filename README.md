@@ -1,3 +1,5 @@
+<p align="center"><img src="docs/media/logo/ninefold-lockup.png" alt="Ninefold" width="420"></p>
+
 # Ninefold — a Mac OS 9-style operating system for the Raspberry Pi 400
 
 An open-source, **ARM-native, bare-metal** operating environment modelled on
@@ -5,7 +7,7 @@ Mac OS 9: Platinum desktop, Toolbox-compatible APIs and, eventually, classic
 PowerPC and 68k applications through CPU translation. It boots straight from
 the SD card. There is no Linux underneath, and it is not SheepShaver.
 
-> **Status: milestone 6c.** It boots on the Pi 400's Cortex-A72, turns on the
+> **Status: milestone 7d.** It boots on the Pi 400's Cortex-A72, turns on the
 > MMU and caches, manages all RAM, takes interrupts (GIC-400), runs kernel
 > threads on all four cores with preemptive scheduling, reads the SD card
 > (including Apple Partition Map disks), and reads and writes FAT32 with
@@ -43,6 +45,13 @@ the SD card. There is no Linux underneath, and it is not SheepShaver.
 > database, built by scanning the volumes, so a document shows its
 > application's icon from any folder. It cannot run Mac applications yet.
 > See [docs/ROADMAP.md](docs/ROADMAP.md).
+
+**The logo** is a "9" made of one strip of paper folded four times: each
+fold shows the strip's other side. It is original artwork, drawn by
+`tools/logo.py`, which writes the SVG and PNGs in `docs/media/logo/` and
+the menu bar and About window versions (`src/ui/logo_art.h`, the
+14-pixel one hinted by hand). The wordmark is set in Inter (SIL Open Font
+License).
 
 **This is not Apple's Mac OS 9.** Apple has not released classic Mac OS
 source code. Ninefold is a clean-room reimplementation based on public
@@ -94,6 +103,7 @@ tools/mkfont.py            PCF/BDF -> C font converter (built-in fallback font)
 tools/makebdf.py           outline/PCF fonts -> BDF bitmaps (run once, needs Pillow)
 tools/mkrom.py             builds the built-in resources ('MENU', 'MBAR', 'WIND', icons) linked into the kernel
 tools/icons.py             Ninefold's icons (original artwork) and icon family encoding
+tools/logo.py              the logo (original artwork): SVG, PNGs and the desktop's logo_art.h
 tools/mksystem.py          builds System.rsrc ('FOND'/'NFNT' fonts) for the SD card
 tools/rsrc.py              resource fork reader/writer
 tools/mksdimg.py           test SD images (MBR/GPT/Apple Partition Map, FAT32 with files)

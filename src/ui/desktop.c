@@ -109,7 +109,7 @@ static void draw_clock(void)
 static void draw_logo(int x, int y, bool hilited)
 {
     (void)hilited;
-    gfx_pixmap(x, y, &logo_pm);
+    gfx_pixmap(x, y - 1, &logo_pm);         /* 14 high, in a 20-pixel bar */
 }
 
 /* ---- Window contents ------------------------------------------------------ */
@@ -137,9 +137,9 @@ static void draw_about(rect_t r)
     draw_window_frame(r, "About Ninefold");
 
     int y = r.y + TITLE_H + 14;
-    ui_pixmap(r.x + 20, y, &logo_pm);
-    ui_text(r.x + 44, y, "Ninefold 0.15 - Milestone 7d", C_BLACK);
-    ui_text(r.x + 44, y + 15, "bare-metal AArch64, no Linux underneath", C_SHADOW);
+    ui_blit_keyed(r.x + 18, y - 4, 32, 32, logo32, 32);
+    ui_text(r.x + 60, y, "Ninefold 0.15 - Milestone 7d", C_BLACK);
+    ui_text(r.x + 60, y + 15, "bare-metal AArch64, no Linux underneath", C_SHADOW);
     y += 40;
     ui_hline(r.x + 16, y - 8, r.w - 32, C_PLAT_DK);
 

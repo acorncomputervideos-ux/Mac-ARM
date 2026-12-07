@@ -2,6 +2,13 @@
 """Build SD card test images for Ninefold (pure Python, no root, no mtools).
 
     mksdimg.py out.img [--scheme mbr|gpt|apm] [--size-mb 64] [--label NINEBOOT]
+                       [--sample] [--add SRC[=DEST]]...
+
+--add copies a host file or folder (recursively) into the FAT32 volume,
+at DEST if given (e.g. --add build/kernel8.img=kernel8.img). --sample adds
+the demo content: ninefold/settings.txt, ninefold/allow-writes (lets the
+kernel write to this volume), ninefold/desktop.bmp, README.TXT and a
+folder with long file names. Long names are written as VFAT LFN entries.
 
 mbr (default): 1 FAT32 "NINEBOOT" | 2 type 0xDA scratch (write-tested by the
                kernel) | 3 type 0xAF with an HFS header named "Macintosh HD"
@@ -14,7 +21,7 @@ The HFS/HFS+ partitions contain only the volume header needed to test
 partition and name detection - they are not complete file systems yet.
 QEMU's SD card emulation requires the image size to be a power of two.
 """
-import argparse, struct, uuid, zlib
+import argparse, os, struct, uuid, zlib
 
 SECTOR = 512
 
@@ -32,7 +39,7 @@ class SparseImage:
 def put(img, lba, data):
     img.write(lba * SECTOR, bytes(data))
 
-def fat32_format(img, first, count, label):
+def fat32_format(img, first, count, label, tree=None):
     rsvd, nfats = 32, 2
     spc = 1 if count < 532480 else 8 if count < 16777216 else 16 if count < 33554432 else 32
     fatsz = -(-(count - rsvd) // ((256 * spc + nfats) // 2))
@@ -48,21 +55,213 @@ def fat32_format(img, first, count, label):
     bs[71:82] = lab
     bs[82:90] = b"FAT32   "
     bs[510:512] = b"\x55\xAA"
+    w = Fat32Writer(img, first, spc, rsvd + nfats * fatsz, clusters)
+    w.write_tree(tree or {}, lab)
     fsinfo = bytearray(SECTOR)
     struct.pack_into("<I", fsinfo, 0, 0x41615252)
-    struct.pack_into("<III", fsinfo, 484, 0x61417272, clusters - 1, 3)
+    struct.pack_into("<III", fsinfo, 484, 0x61417272, clusters - (w.next - 2), w.next)
     struct.pack_into("<I", fsinfo, 508, 0xAA550000)
     for base in (0, 6):                               # primary + backup
         put(img, first + base, bs)
         put(img, first + base + 1, fsinfo)
-    fat = bytearray(SECTOR)
-    struct.pack_into("<III", fat, 0, 0x0FFFFFF8, 0x0FFFFFFF, 0x0FFFFFFF)   # root = cluster 2
+    fat = bytearray(w.next * 4)
+    struct.pack_into("<II", fat, 0, 0x0FFFFFF8, 0x0FFFFFFF)
+    for c, v in w.fat.items():
+        struct.pack_into("<I", fat, c * 4, v)
     for f in range(nfats):
         put(img, first + rsvd + f * fatsz, fat)
-    root = bytearray(SECTOR)
-    root[0:11] = lab
-    root[11] = 0x08                                   # ATTR_VOLUME_ID
-    put(img, first + rsvd + nfats * fatsz, root)
+
+# ---- Populating the volume ----------------------------------------------
+# A tree is a dict: name -> bytes (file) or dict (folder). Files and
+# folders are laid out contiguously from cluster 2 (the root) upwards.
+
+SFN_OK = set(b"ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789$%'-_@~`!(){}^#&")
+DOS_DATE, DOS_TIME = (2026 - 1980) << 9 | 1 << 5 | 1, 9 << 11   # 2026-01-01 09:00
+
+def lfn_checksum(sn):
+    s = 0
+    for c in sn:
+        s = (((s & 1) << 7) + (s >> 1) + c) & 0xFF
+    return s
+
+def short_name(name, taken):
+    """8.3 name for `name`, plus whether long-name entries are needed."""
+    base, dot, ext = name.rpartition(".")
+    if not dot or not base:
+        base, ext = name, ""
+    def clean(part, n):
+        out, exact = bytearray(), True
+        for ch in part:
+            if ch in " .":
+                exact = False
+                continue
+            b = ch.upper().encode("ascii", "replace")[:1]
+            if ch != ch.upper() or b[0] not in SFN_OK:
+                exact = False
+                if b[0] not in SFN_OK:
+                    b = b"_"
+            out += b
+        return out, exact and len(out) <= n
+    b, e1 = clean(base, 8)
+    e, e2 = clean(ext, 3)
+    b = b or bytearray(b"_")
+    sn = bytes(b[:8].ljust(8) + e[:3].ljust(3))
+    if e1 and e2 and sn not in taken:
+        return sn, False
+    for n in range(1, 1000000):
+        tail = b"~%d" % n
+        cand = bytes(b[:8 - len(tail)] + tail).ljust(8) + bytes(e[:3]).ljust(3)
+        if cand not in taken:
+            return cand, True
+    raise ValueError("too many similar names")
+
+def dir_entry(sn, attr, clus, size):
+    e = bytearray(32)
+    e[0:11] = sn
+    e[11] = attr
+    struct.pack_into("<HHHHHHHI", e, 14, DOS_TIME, DOS_DATE, DOS_DATE, clus >> 16,
+                     DOS_TIME, DOS_DATE, clus & 0xFFFF, size)
+    return e
+
+def lfn_entries(name, sn):
+    u = name.encode("utf-16-le")
+    chars = [u[i:i + 2] for i in range(0, len(u), 2)]
+    assert len(chars) <= 255, "name too long: " + name
+    chars.append(b"\0\0")
+    while len(chars) % 13:
+        chars.append(b"\xff\xff")
+    n, chk, out = len(chars) // 13, lfn_checksum(sn), []
+    for ordn in range(n, 0, -1):
+        e = bytearray(32)
+        part = chars[(ordn - 1) * 13: ordn * 13]
+        e[0] = ordn | (0x40 if ordn == n else 0)
+        e[1:11] = b"".join(part[0:5])
+        e[11], e[13] = 0x0F, chk
+        e[14:26] = b"".join(part[5:11])
+        e[28:32] = b"".join(part[11:13])
+        out.append(e)
+    return out
+
+class Fat32Writer:
+    def __init__(self, img, first, spc, data_off, clusters):
+        self.img, self.first, self.spc = img, first, spc
+        self.data_lba = first + data_off
+        self.cbytes = spc * SECTOR
+        self.limit = clusters + 2
+        self.next = 2
+        self.fat = {}
+
+    def alloc(self, nbytes):
+        n = max(1, -(-nbytes // self.cbytes))
+        c = self.next
+        if c + n > self.limit:
+            raise SystemExit("volume full")
+        for i in range(n):
+            self.fat[c + i] = c + i + 1 if i < n - 1 else 0x0FFFFFFF
+        self.next += n
+        return c
+
+    def put_data(self, clus, data):
+        put(self.img, self.data_lba + (clus - 2) * self.spc, data)
+
+    def write_tree(self, tree, label):
+        root = self.alloc(self.dir_bytes(tree, True))
+        self.write_dir(tree, root, 0, label)
+
+    @staticmethod
+    def dir_bytes(tree, is_root):
+        n = 1 if is_root else 2
+        for name in tree:
+            n += 1 + (len(name.encode("utf-16-le")) // 2 + 1 + 12) // 13
+        return (n + 1) * 32
+
+    def write_dir(self, tree, me, parent, label=None):
+        ents, taken = bytearray(), set()
+        if label is not None:
+            ents += dir_entry(label, 0x08, 0, 0)
+        else:
+            ents += dir_entry(b".          ", 0x10, me, 0)
+            ents += dir_entry(b"..         ", 0x10, parent, 0)
+        subdirs = []
+        for name, node in sorted(tree.items(), key=lambda kv: kv[0].lower()):
+            sn, need_lfn = short_name(name, taken)
+            taken.add(sn)
+            if need_lfn:
+                for e in lfn_entries(name, sn):
+                    ents += e
+            if isinstance(node, dict):
+                c = self.alloc(self.dir_bytes(node, False))
+                ents += dir_entry(sn, 0x10, c, 0)
+                subdirs.append((node, c))
+            else:
+                c = self.alloc(len(node)) if node else 0
+                if node:
+                    self.put_data(c, node)
+                ents += dir_entry(sn, 0x20, c, len(node))
+        self.put_data(me, ents)
+        for node, c in subdirs:
+            self.write_dir(node, c, 0 if label is not None else me)
+
+def tree_add(tree, dest, node):
+    parts = [p for p in dest.split("/") if p]
+    for p in parts[:-1]:
+        tree = tree.setdefault(p, {})
+    tree[parts[-1]] = node
+
+def host_tree(path):
+    if os.path.isdir(path):
+        return {n: host_tree(os.path.join(path, n)) for n in os.listdir(path) if not n.startswith(".")}
+    with open(path, "rb") as f:
+        return f.read()
+
+def sample_picture(w=128, h=128):
+    """An original, tileable desktop picture: soft diagonal ripples in the
+    desktop's periwinkle. 24-bit BMP, bottom-up rows."""
+    import math
+    rows = []
+    for y in range(h - 1, -1, -1):
+        row = bytearray()
+        for x in range(w):
+            t = (math.sin(2 * math.pi * (x + y) / w) + math.sin(2 * math.pi * (x - 2 * y) / h)) / 2
+            k = 0.5 + 0.5 * t
+            r, g, b = int(84 + 30 * k), int(94 + 30 * k), int(160 + 40 * k)
+            row += bytes((b, g, r))
+        row += b"\0" * (-len(row) % 4)
+        rows.append(bytes(row))
+    pix = b"".join(rows)
+    hdr = struct.pack("<2sIHHI", b"BM", 54 + len(pix), 0, 0, 54)
+    dib = struct.pack("<IiiHHIIiiII", 40, w, h, 1, 24, 0, len(pix), 2835, 2835, 0, 0)
+    return hdr + dib + pix
+
+SAMPLE_SETTINGS = b"""# Ninefold settings. Edit on any computer; lines are key = value.
+# Colours are RRGGBB hex. Picture modes: tile, center, none.
+desktop.color = 6670b4
+desktop.picture = ninefold/desktop.bmp
+desktop.picture.mode = tile
+"""
+
+SAMPLE_README = b"""Welcome to Ninefold.
+
+This is a FAT32 volume read (and, because ninefold/allow-writes exists,
+written) by the Ninefold kernel. Open folders in the window; open a .txt
+file to read it. Delete ninefold/allow-writes to make the volume
+read-only to Ninefold again.
+"""
+
+def sample_tree():
+    return {
+        "README.TXT": SAMPLE_README,
+        "ninefold": {
+            "settings.txt": SAMPLE_SETTINGS,
+            "allow-writes": b"Ninefold may write to this volume.\n",
+            "desktop.bmp": sample_picture(),
+        },
+        "Documents with a long name": {
+            "Read me first.txt": b"Long file names work in both directions.\n",
+            "A rather long file name, to test LFN chains.txt": b"x" * 5000,
+            "Empty folder": {},
+        },
+    }
 
 def hfs_header(img, first, name, plus=False):
     b = bytearray(SECTOR)
@@ -78,7 +277,7 @@ def hfs_header(img, first, name, plus=False):
 def mbr_entry(boot, ptype, first, count):
     return struct.pack("<B3sB3sII", boot, b"\xFE\xFF\xFF", ptype, b"\xFE\xFF\xFF", first, count)
 
-def build_mbr(img, total, label):
+def build_mbr(img, total, label, tree=None):
     fat_first, fat_count = 2048, total * 3 // 4 - 2048
     scr_first, scr_count = fat_first + fat_count, 16384      # 8 MB scratch
     hfs_first = scr_first + scr_count
@@ -89,14 +288,14 @@ def build_mbr(img, total, label):
                          mbr_entry(0, 0xAF, hfs_first, hfs_count))
     mbr[510:512] = b"\x55\xAA"
     put(img, 0, mbr)
-    fat32_format(img, fat_first, fat_count, label)
+    fat32_format(img, fat_first, fat_count, label, tree)
     hfs_header(img, hfs_first, "Macintosh HD")
 
 def gpt_entry(type_guid, first, last, name):
     n = name.encode("utf-16-le")[:72].ljust(72, b"\0")
     return type_guid.bytes_le + uuid.uuid4().bytes_le + struct.pack("<QQQ", first, last, 0) + n
 
-def build_gpt(img, total, label):
+def build_gpt(img, total, label, tree=None):
     basic = uuid.UUID("EBD0A0A2-B9E5-4433-87C0-68B6B72699C7")
     hfsp = uuid.UUID("48465300-0000-11AA-AA11-00306543ECAC")
     fat_first, fat_last = 2048, total * 3 // 4
@@ -119,7 +318,7 @@ def build_gpt(img, total, label):
     put(img, 2, entries)
     put(img, total - 33, entries)
     put(img, total - 1, header(total - 1, 1, total - 33))
-    fat32_format(img, fat_first, fat_last - fat_first + 1, label)
+    fat32_format(img, fat_first, fat_last - fat_first + 1, label, tree)
     hfs_header(img, hfs_first, "", plus=True)
 
 def apm_entry(nmap, first, count, name, ptype):
@@ -130,7 +329,7 @@ def apm_entry(nmap, first, count, name, ptype):
     struct.pack_into(">I", b, 88, 0x33)               # pmPartStatus: valid, allocated, R/W
     return b
 
-def build_apm(img, total, label):
+def build_apm(img, total, label, tree=None):
     ddr = bytearray(SECTOR)
     struct.pack_into(">HHI", ddr, 0, 0x4552, SECTOR, total)   # 'ER'
     put(img, 0, ddr)
@@ -147,10 +346,18 @@ def main():
     ap.add_argument("--scheme", choices=("mbr", "gpt", "apm"), default="mbr")
     ap.add_argument("--size-mb", type=int, default=64)
     ap.add_argument("--label", default="NINEBOOT")
+    ap.add_argument("--sample", action="store_true", help="add the demo files")
+    ap.add_argument("--add", action="append", default=[], metavar="SRC[=DEST]")
     a = ap.parse_args()
+    tree = sample_tree() if a.sample else {}
+    for spec in a.add:
+        src, _, dest = spec.partition("=")
+        tree_add(tree, dest or os.path.basename(os.path.normpath(src)), host_tree(src))
+    if tree and a.scheme == "apm":
+        ap.error("the APM layout has no FAT32 volume to add files to")
     total = a.size_mb * 1024 * 1024 // SECTOR
     img = SparseImage(a.out, total)
-    {"mbr": build_mbr, "gpt": build_gpt, "apm": build_apm}[a.scheme](img, total, a.label)
+    {"mbr": build_mbr, "gpt": build_gpt, "apm": build_apm}[a.scheme](img, total, a.label, tree)
     img.close()
     print(f"{a.out}: {a.size_mb} MB, {a.scheme.upper()}")
 

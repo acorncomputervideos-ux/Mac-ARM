@@ -75,7 +75,7 @@ disasm: $(BUILD)/kernel8.elf
 SCHEME ?= mbr
 $(BUILD)/sd.img:
 	@mkdir -p $(BUILD)
-	python3 tools/mksdimg.py $@ --scheme $(SCHEME)
+	python3 tools/mksdimg.py $@ --scheme $(SCHEME) $(if $(filter apm,$(SCHEME)),,--sample --add boot/config.txt)
 
 sdimage:
 	rm -f $(BUILD)/sd.img
@@ -107,6 +107,17 @@ test:
 	for s in mbr gpt apm; do python3 tools/mksdimg.py $(BUILD)/tests/sd-$$s.img --scheme $$s >/dev/null; done
 	$(HOSTCC) -std=c11 -Wall -Isrc/include tests/host/test_partition.c src/kernel/partition.c -o $(BUILD)/tests/test_partition
 	$(BUILD)/tests/test_partition $(BUILD)/tests/sd-mbr.img $(BUILD)/tests/sd-gpt.img $(BUILD)/tests/sd-apm.img
+	@# FAT32: cut the volume out of a --sample image, run the driver test on it,
+	@# then let fsck.fat and mtools (if installed) check what it wrote.
+	python3 tools/mksdimg.py $(BUILD)/tests/sd-sample.img --sample >/dev/null
+	dd if=$(BUILD)/tests/sd-sample.img of=$(BUILD)/tests/fat.img bs=512 skip=2048 count=96256 2>/dev/null
+	$(HOSTCC) -std=c11 -Wall -Wextra -Isrc/include tests/host/test_fat.c src/kernel/fat.c -o $(BUILD)/tests/test_fat
+	$(BUILD)/tests/test_fat $(BUILD)/tests/fat.img > $(BUILD)/tests/fat.log || { cat $(BUILD)/tests/fat.log; exit 1; }
+	@tail -1 $(BUILD)/tests/fat.log
+	@if command -v fsck.fat >/dev/null; then fsck.fat -n $(BUILD)/tests/fat.img | tail -1; \
+	  else echo "(fsck.fat not installed: skipped)"; fi
+	@if command -v mtype >/dev/null; then mtype -i $(BUILD)/tests/fat.img "::/Written by Ninefold.txt" | tail -c 4; echo; \
+	  else echo "(mtools not installed: skipped)"; fi
 
 clean:
 	rm -rf $(BUILD)

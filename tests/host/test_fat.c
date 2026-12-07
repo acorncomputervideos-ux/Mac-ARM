@@ -1,0 +1,212 @@
+/* Host unit test for src/kernel/fat.c.
+ *
+ *   test_fat volume.img
+ *
+ * volume.img is a bare FAT32 volume (no partition table), such as one made
+ * with tools/mksdimg.py --sample and cut out with dd. The test reads the
+ * sample files, then writes, appends, truncates, creates folders and
+ * deletes - the Makefile afterwards runs fsck.fat and mtools on the
+ * result to check that other systems agree with what we wrote. */
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <stdarg.h>
+#include "fat.h"
+
+/* ---- shims for the kernel services fat.c uses ---- */
+static FILE *img;
+int blk_read(struct blockdev *d, uint64_t lba, uint32_t count, void *buf)
+{
+    if (lba + count > d->nblocks) return E_RANGE;
+    fseek(img, (long)(lba * 512), SEEK_SET);
+    return fread(buf, 512, count, img) == count ? 0 : E_IO;
+}
+int blk_write(struct blockdev *d, uint64_t lba, uint32_t count, const void *buf)
+{
+    if (!d->writable) return E_RDONLY;
+    if (lba + count > d->nblocks) return E_RANGE;
+    fseek(img, (long)(lba * 512), SEEK_SET);
+    return fwrite(buf, 512, count, img) == count ? 0 : E_IO;
+}
+void mutex_lock(mutex_t *m) { if (m->locked) { puts("FAIL: recursive lock"); exit(1); } m->locked = true; }
+void mutex_unlock(mutex_t *m) { m->locked = false; }
+void *kmalloc(size_t n) { return malloc(n); }
+void *kzalloc(size_t n) { return calloc(1, n); }
+void kfree(void *p) { free(p); }
+int ksnprintf(char *buf, size_t n, const char *fmt, ...)
+{
+    va_list ap;
+    va_start(ap, fmt);
+    int r = vsnprintf(buf, n, fmt, ap);
+    va_end(ap);
+    return r;
+}
+
+static int fails;
+#define CHECK(c) do { if (!(c)) { printf("  FAIL line %d: %s\n", __LINE__, #c); fails++; } } while (0)
+
+static int print_ent(void *ctx, const struct fat_dirent *e)
+{
+    int *n = ctx;
+    (*n)++;
+    printf("    %-12s %c %7u  %s\n", e->short_name, (e->attr & FAT_ATTR_DIR) ? 'd' : '-', e->size, e->name);
+    return 0;
+}
+
+static int list(struct fat_vol *v, const char *path)
+{
+    int n = 0;
+    printf("  %s:\n", path);
+    int r = fat_list(v, path, print_ent, &n);
+    return r ? r : n;
+}
+
+static char *slurp(struct fat_vol *v, const char *path, uint32_t *len)
+{
+    int err;
+    struct fat_file *f = fat_open(v, path, FAT_O_READ, &err);
+    if (!f) return NULL;
+    uint32_t n = fat_size(f);
+    char *b = malloc(n + 1);
+    int r = fat_read(f, b, n);
+    fat_close(f);
+    if (r != (int)n) { free(b); return NULL; }
+    b[n] = 0;
+    if (len) *len = n;
+    return b;
+}
+
+int main(int argc, char **argv)
+{
+    if (argc < 2) { puts("usage: test_fat volume.img"); return 2; }
+    img = fopen(argv[1], "r+b");
+    if (!img) { perror(argv[1]); return 2; }
+    fseek(img, 0, SEEK_END);
+    struct blockdev dev = { .name = "img", .nblocks = (uint64_t)ftell(img) / 512 };
+
+    struct fat_vol *v;
+    int r = fat_mount(&dev, &v);
+    CHECK(r == 0);
+    if (r) return 1;
+    printf("mounted '%s': %llu MB, %u-byte clusters, %lld KB free\n", fat_label(v),
+           (unsigned long long)(fat_total_bytes(v) >> 20), fat_cluster_bytes(v),
+           (long long)(fat_free_bytes(v) / 1024));
+    CHECK(!strcmp(fat_label(v), "NINEBOOT"));
+
+    /* ---- reading ---- */
+    CHECK(list(v, "/") >= 3);
+    CHECK(list(v, "Documents with a long name") == 3);
+    uint32_t n;
+    char *s = slurp(v, "/ninefold/settings.txt", &n);
+    CHECK(s && strstr(s, "desktop.picture.mode = tile"));
+    free(s);
+    s = slurp(v, "/DOCUMENTS WITH A LONG NAME/read ME first.TXT", NULL);   /* case-insensitive */
+    CHECK(s && !strcmp(s, "Long file names work in both directions.\n"));
+    free(s);
+    s = slurp(v, "/Documents with a long name/A rather long file name, to test LFN chains.txt", &n);
+    CHECK(s && n == 5000 && s[0] == 'x' && s[4999] == 'x');
+    free(s);
+    s = slurp(v, "/DOCUME~1/README~1.TXT", NULL);                         /* 8.3 aliases */
+    CHECK(s != NULL);
+    free(s);
+    struct fat_dirent d;
+    CHECK(fat_stat(v, "/nope.txt", &d) == E_NOENT);
+    CHECK(fat_stat(v, "/README.TXT/x", &d) == E_NOTDIR);
+    CHECK(fat_stat(v, "/ninefold/desktop.bmp", &d) == 0 && d.size > 49000);
+    CHECK(fat_stat(v, "/Documents with a long name/Empty folder/..", &d) == 0 && (d.attr & FAT_ATTR_DIR));
+
+    /* ---- read-only until enabled ---- */
+    int err;
+    CHECK(fat_open(v, "/new.txt", FAT_O_WRITE | FAT_O_CREATE, &err) == NULL && err == E_RDONLY);
+    CHECK(fat_mkdir(v, "/x") == E_RDONLY);
+    fat_set_writable(v, true);
+
+    /* ---- writing ---- */
+    int64_t free0 = fat_free_bytes(v);
+    static char big[300000];
+    for (int i = 0; i < (int)sizeof big; i++) big[i] = (char)('a' + i % 26);
+    struct fat_file *f = fat_open(v, "/Written by Ninefold.txt", FAT_O_WRITE | FAT_O_CREATE, &err);
+    CHECK(f != NULL);
+    CHECK(fat_write(f, big, 1000) == 1000);               /* partial sectors */
+    CHECK(fat_write(f, big + 1000, sizeof big - 1000) == (int)sizeof big - 1000);
+    fat_close(f);
+    s = slurp(v, "/written BY ninefold.TXT", &n);
+    CHECK(s && n == sizeof big && !memcmp(s, big, n));
+    free(s);
+    CHECK(fat_free_bytes(v) < free0);
+
+    f = fat_open(v, "/Written by Ninefold.txt", FAT_O_WRITE | FAT_O_APPEND, &err);
+    CHECK(f && fat_write(f, "TAIL", 4) == 4);
+    fat_close(f);
+    s = slurp(v, "/Written by Ninefold.txt", &n);
+    CHECK(s && n == sizeof big + 4 && !memcmp(s + sizeof big, "TAIL", 4));
+    free(s);
+
+    f = fat_open(v, "/ninefold/settings.txt", FAT_O_WRITE | FAT_O_TRUNC, &err);
+    const char *ns = "desktop.color = 336699\n";
+    CHECK(f && fat_write(f, ns, (uint32_t)strlen(ns)) == (int)strlen(ns));
+    fat_close(f);
+    s = slurp(v, "/ninefold/settings.txt", NULL);
+    CHECK(s && !strcmp(s, ns));
+    free(s);
+
+    /* Overwrite in the middle */
+    f = fat_open(v, "/README.TXT", FAT_O_WRITE, &err);
+    CHECK(f && fat_seek(f, 3) == 0 && fat_write(f, "COME", 4) == 4);
+    fat_close(f);
+    s = slurp(v, "/README.TXT", NULL);
+    CHECK(s && !strncmp(s, "WelCOME to", 10));
+    free(s);
+
+    /* Exact 8.3 names get no LFN; mixed case and long names get one, with
+     * numeric tails kept unique. */
+    f = fat_open(v, "/UPPER.TXT", FAT_O_WRITE | FAT_O_CREATE, &err); fat_close(f);
+    CHECK(fat_stat(v, "/upper.txt", &d) == 0 && d.nlfn == 0);
+    for (int i = 0; i < 12; i++) {
+        char p[80];
+        snprintf(p, sizeof p, "/Documents with a long name/Report number %d.txt", i);
+        f = fat_open(v, p, FAT_O_WRITE | FAT_O_CREATE, &err);
+        CHECK(f && fat_write(f, p, (uint32_t)strlen(p)) == (int)strlen(p));
+        fat_close(f);
+    }
+    CHECK(fat_stat(v, "/Documents with a long name/Report number 11.txt", &d) == 0 && d.nlfn == 2);
+    printf("    'Report number 11.txt' -> %s\n", d.short_name);
+    CHECK(fat_open(v, "/bad:name", FAT_O_WRITE | FAT_O_CREATE, &err) == NULL && err == E_INVAL);
+
+    /* Folders: create, fill past one cluster, delete. */
+    CHECK(fat_mkdir(v, "/New Folder") == 0);
+    CHECK(fat_mkdir(v, "/New Folder") == E_EXIST);
+    CHECK(fat_mkdir(v, "/New Folder/Inner") == 0);
+    for (int i = 0; i < 40; i++) {
+        char p[80];
+        snprintf(p, sizeof p, "/New Folder/Inner/File with long name %02d", i);
+        f = fat_open(v, p, FAT_O_WRITE | FAT_O_CREATE, &err);
+        CHECK(f != NULL);
+        fat_close(f);
+    }
+    CHECK(list(v, "/New Folder/Inner") == 40);
+    CHECK(fat_stat(v, "/New Folder/Inner/../Inner/File with long name 39", &d) == 0);
+    CHECK(fat_unlink(v, "/New Folder") == E_NOTEMPTY);
+    for (int i = 0; i < 40; i += 2) {
+        char p[80];
+        snprintf(p, sizeof p, "/New Folder/Inner/File with long name %02d", i);
+        CHECK(fat_unlink(v, p) == 0);
+    }
+    CHECK(list(v, "/New Folder/Inner") == 20);
+    CHECK(fat_mkdir(v, "/Doomed") == 0);
+    f = fat_open(v, "/Doomed/data.bin", FAT_O_WRITE | FAT_O_CREATE, &err);
+    CHECK(f && fat_write(f, big, 100000) == 100000);
+    fat_close(f);
+    int64_t before = fat_free_bytes(v);
+    CHECK(fat_unlink(v, "/Doomed/data.bin") == 0);
+    CHECK(fat_unlink(v, "/Doomed") == 0);
+    CHECK(fat_free_bytes(v) > before);
+    CHECK(fat_stat(v, "/Doomed", &d) == E_NOENT);
+    CHECK(list(v, "/") >= 6);
+
+    printf("%lld KB free at end\n", (long long)(fat_free_bytes(v) / 1024));
+    fclose(img);
+    if (fails) { printf("%d check(s) FAILED\n", fails); return 1; }
+    puts("fat: all checks passed");
+    return 0;
+}

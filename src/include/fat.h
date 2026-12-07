@@ -1,0 +1,72 @@
+#pragma once
+#include "blockdev.h"
+
+/* FAT32 file system. Paths are relative to the volume root and use '/'.
+ * Names are matched case-insensitively; long file names (VFAT LFN) are
+ * read and written. All calls take the volume mutex (threads only). */
+
+#define FAT_MAX_NAME 256
+
+#define FAT_ATTR_RO     0x01
+#define FAT_ATTR_HIDDEN 0x02
+#define FAT_ATTR_SYSTEM 0x04
+#define FAT_ATTR_VOLID  0x08
+#define FAT_ATTR_DIR    0x10
+#define FAT_ATTR_ARCH   0x20
+#define FAT_ATTR_LFN    0x0F
+
+#define FAT_O_READ   0x01
+#define FAT_O_WRITE  0x02
+#define FAT_O_CREATE 0x04
+#define FAT_O_TRUNC  0x08
+#define FAT_O_APPEND 0x10
+
+/* Error codes (negative) in addition to blockdev.h */
+#define E_NOENT   (-2)
+#define E_NOTDIR  (-20)
+#define E_ISDIR   (-21)
+#define E_INVAL   (-22)
+#define E_NOSPC   (-28)
+#define E_EXIST   (-17)
+#define E_NOTEMPTY (-39)
+#define E_NOMEM   (-12)
+#define E_BADFS   (-74)
+
+struct fat_dirent {
+    char name[FAT_MAX_NAME];     /* long name if present, else 8.3 */
+    char short_name[13];
+    uint8_t attr;
+    uint32_t size;
+    uint32_t cluster;
+    uint16_t wdate, wtime;
+    /* location of the short entry and of the first LFN entry */
+    uint32_t ent_clus, ent_idx;
+    uint32_t lfn_clus, lfn_idx;
+    int nlfn;
+};
+
+struct fat_vol;
+struct fat_file;
+
+int  fat_mount(struct blockdev *dev, struct fat_vol **out);
+const char *fat_label(struct fat_vol *v);
+bool fat_writable(struct fat_vol *v);
+void fat_set_writable(struct fat_vol *v, bool rw);
+uint64_t fat_total_bytes(struct fat_vol *v);
+int64_t  fat_free_bytes(struct fat_vol *v);       /* -1 if unknown */
+uint32_t fat_cluster_bytes(struct fat_vol *v);
+
+int fat_stat(struct fat_vol *v, const char *path, struct fat_dirent *out);
+/* Calls cb for each entry (not "." / ".."); cb returns non-zero to stop. */
+int fat_list(struct fat_vol *v, const char *path,
+             int (*cb)(void *ctx, const struct fat_dirent *e), void *ctx);
+
+struct fat_file *fat_open(struct fat_vol *v, const char *path, int flags, int *err);
+int  fat_read(struct fat_file *f, void *buf, uint32_t n);
+int  fat_write(struct fat_file *f, const void *buf, uint32_t n);
+int  fat_seek(struct fat_file *f, uint32_t pos);
+uint32_t fat_size(struct fat_file *f);
+void fat_close(struct fat_file *f);
+
+int fat_mkdir(struct fat_vol *v, const char *path);
+int fat_unlink(struct fat_vol *v, const char *path);

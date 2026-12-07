@@ -368,6 +368,15 @@ cancel items. Movable modal dialogs can be dragged by their title bar.
   tables). These are Ninefold's own calls, not the Icon Utilities API
   (`PlotIconID` and icon suites come later).
 - How the Finder window uses them: [FILESYSTEM.md](FILESYSTEM.md#finder-windows-with-icons-milestone-7c).
+- `icon_bundle_map` lists every file type a bundle gives an icon.
+
+## The desktop database (`src/toolbox/desktopdb.c`)
+- **Calls:** `dt_step` (scan a few folders), `dt_scanning`,
+  `dt_add_appl`, `dt_get_appl` and `dt_get_icon` (what `PBDTGetAPPL` and
+  `PBDTGetIcon` answer, *Inside Macintosh: Files* ch. 9), `dt_generation`,
+  `dt_stats`, `dt_reset`. Ninefold's own calls and its own in-memory
+  database; Apple's `Desktop DB` files are not read.
+- Details: [FILESYSTEM.md](FILESYSTEM.md#the-desktop-database-milestone-7d).
 
 ## Resource formats
 

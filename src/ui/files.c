@@ -11,8 +11,9 @@
  * Icons come, as in the Finder, from (in order) the file's own custom icon
  * (kHasCustomIcon, family -16455 in its resource fork), the application's
  * bundle ('BNDL', 'FREF') for applications, the bundle of the document's
- * creator application when that application is in the same folder, and
- * otherwise the built-in generic icons. See src/toolbox/icons.h.
+ * creator application wherever the desktop database found it, and
+ * otherwise the built-in generic icons. See src/toolbox/icons.h and
+ * src/toolbox/desktopdb.h.
  */
 #include "ui/wm.h"
 #include "ui/uidraw.h"
@@ -23,6 +24,7 @@
 #include "vfs.h"
 #include "toolbox/resource.h"
 #include "toolbox/icons.h"
+#include "toolbox/desktopdb.h"
 #include "toolbox/eventmgr.h"
 
 #define MAX_ENTS 256
@@ -195,11 +197,49 @@ static void take_family(struct ent *e, int16_t id)
     }
 }
 
-/* Applications in this folder, by signature: their bundles give their
- * documents' icons (a one-folder stand-in for the desktop database). */
-#define MAX_APPS 16
-static struct { uint32_t sig; int ent; } apps[MAX_APPS];
-static int napps;
+/* The volume shown, as a vfs index (-1 at "/"). */
+static int cur_vol(void)
+{
+    struct vfs_volume *v;
+    const char *rel;
+    if (at_top() || vfs_resolve(cwd, &v, &rel) < 0)
+        return -1;
+    for (int i = 0; i < vfs_volume_count(); i++)
+        if (vfs_volume(i) == v)
+            return i;
+    return -1;
+}
+
+static bool is_document(const struct ent *e)
+{
+    return e->vol < 0 && !e->d.dir && e->d.creator && kind_of(e) != K_APP;
+}
+
+/* Documents without an icon yet: from the desktop database. Returns true
+ * if any changed. */
+static uint32_t icons_gen;
+
+static bool document_icons(void)
+{
+    bool changed = false;
+    int vol = cur_vol();
+    struct icon32 *ic = NULL;
+    for (int i = 0; i < nents; i++) {
+        struct ent *e = &ents[i];
+        if (e->own || !is_document(e))
+            continue;
+        if (!ic && !(ic = kmalloc(sizeof *ic)))
+            break;
+        if (dt_get_icon(e->d.creator, e->d.type, vol, ic)) {
+            e->own = ic;
+            ic = NULL;
+            changed = true;
+        }
+    }
+    kfree(ic);
+    icons_gen = dt_generation();
+    return changed;
+}
 
 static void assign_icons(void)
 {
@@ -207,7 +247,6 @@ static void assign_icons(void)
     if (!path)
         return;
     int16_t saved = CurResFile();
-    napps = 0;
     for (int i = 0; i < nents; i++) {
         struct ent *e = &ents[i];
         e->icon = generic_for(e);
@@ -217,44 +256,34 @@ static void assign_icons(void)
         if (!custom && !app)
             continue;
         item_path(e, path, sizeof cwd + 260);
+        if (app)
+            dt_add_appl(path, &e->d);       /* the database learns it now, before its scan gets here */
         int16_t ref = OpenResFilePath(path);
         if (ref < 0)
             continue;
-        uint32_t sig = 0;
         int16_t id = custom ? kCustomIconResource : 0;
-        if (app) {
-            int16_t bid = icon_bundle_id(FOURCC('A', 'P', 'P', 'L'), &sig);
-            if (!custom)
-                id = bid;
-        }
+        if (app && !custom)
+            id = icon_bundle_id(FOURCC('A', 'P', 'P', 'L'), NULL);
         take_family(e, id);
-        CloseResFile(ref);
-        if (sig && napps < MAX_APPS) {
-            apps[napps].sig = sig;
-            apps[napps++].ent = i;
-        }
-    }
-    /* documents of those applications */
-    for (int a = 0; a < napps; a++) {
-        bool any = false;
-        for (int i = 0; i < nents && !any; i++)
-            any = !ents[i].own && !ents[i].d.dir && ents[i].d.creator == apps[a].sig && ents[i].vol < 0 &&
-                  kind_of(&ents[i]) != K_APP;
-        if (!any)
-            continue;
-        item_path(&ents[apps[a].ent], path, sizeof cwd + 260);
-        int16_t ref = OpenResFilePath(path);
-        if (ref < 0)
-            continue;
-        for (int i = 0; i < nents; i++) {
-            struct ent *e = &ents[i];
-            if (!e->own && !e->d.dir && e->vol < 0 && e->d.creator == apps[a].sig && kind_of(e) != K_APP)
-                take_family(e, icon_bundle_id(e->d.type, NULL));
-        }
         CloseResFile(ref);
     }
     UseResFile(saved);
     kfree(path);
+    document_icons();
+}
+
+bool files_desktop_changed(void)
+{
+    if (dt_generation() == icons_gen)
+        return false;
+    /* An application may have gone: start again from the generic icons. */
+    for (int i = 0; i < nents; i++)
+        if (ents[i].own && is_document(&ents[i]) && !(ents[i].d.finder_flags & kHasCustomIcon)) {
+            kfree(ents[i].own);
+            ents[i].own = NULL;
+        }
+    document_icons();
+    return true;
 }
 
 static const struct icon32 *icon_of(int idx)
@@ -582,6 +611,15 @@ static void mac_file_info(const struct ent *e, const char *path)
     char t[5], c[5], res[48] = "";
     fourcc(t, d->type);
     fourcc(c, d->creator);
+    char app[sizeof cwd];
+    if (is_document(e) && dt_get_appl(d->creator, cur_vol(), app, sizeof app)) {
+        const char *an = app;                       /* its name: the last part of the path */
+        for (const char *p = app; *p; p++)
+            if (*p == '/')
+                an = p + 1;
+        set_msg(C_SHADOW, "A document of \"%s\" (%s). Ninefold can't run Mac applications yet.", an, t);
+        return;
+    }
     if (d->rsrc_size) {
         int16_t saved = CurResFile(), ref = OpenResFilePath(path);
         if (ref >= 0) {

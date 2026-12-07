@@ -48,6 +48,8 @@ rect_t viewer_scroll_rect(rect_t r);
 void viewer_scroll_info(rect_t r, int *top, int *max_top, int *page);
 void viewer_set_line(int line);
 const char *files_title(void);
+/* The desktop database learned something: true if the window's icons changed. */
+bool files_desktop_changed(void);
 void viewer_draw_text(rect_t r);
 void viewer_draw_picture(rect_t r);
 enum win_kind viewer_click_picture(rect_t r, int x, int y);

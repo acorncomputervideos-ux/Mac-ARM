@@ -39,8 +39,9 @@ the SD card. There is no Linux underneath, and it is not SheepShaver.
 > Finder info from the `._` (AppleDouble) files macOS writes, and from
 > MacBinary files. Milestone 7c makes the Files window a Finder window
 > with icons: an application's own icon from its bundle, its documents'
-> icons, custom icons, and original generic icons. It cannot run Mac
-> applications yet.
+> icons, custom icons, and original generic icons. Milestone 7d adds a desktop
+> database, built by scanning the volumes, so a document shows its
+> application's icon from any folder. It cannot run Mac applications yet.
 > See [docs/ROADMAP.md](docs/ROADMAP.md).
 
 **This is not Apple's Mac OS 9.** Apple has not released classic Mac OS
@@ -84,7 +85,8 @@ src/gfx/                   2D renderer (seed of QuickDraw), 7x13 bitmap font, BM
 src/toolbox/               Toolbox (clean-room Mac APIs): guest memory, Memory Manager,
                            Resource Manager, Font Manager, QuickDraw, Event Manager,
                            Window Manager, Menu Manager, Control Manager, TextEdit,
-                           Dialog Manager and alerts, icons and bundles, built-in ROM resources
+                           Dialog Manager and alerts, icons and bundles, desktop database,
+                           built-in ROM resources
 src/ui/                    desktop shell, file browser + viewers, Desktop Settings,
                            CPU Monitor, parallel demo, QuickDraw demo, original artwork;
                            uidraw: the shell's drawing kit on QuickDraw

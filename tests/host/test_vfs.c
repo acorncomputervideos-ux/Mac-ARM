@@ -8,70 +8,11 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <stdarg.h>
 #include "vfs.h"
 #include "macfile.h"
 #include "fat.h"
 
-/* ---- shims ---- */
-static uint8_t *img;
-static size_t img_len;
-
-static int mem_read(struct blockdev *d, uint64_t lba, uint32_t count, void *buf)
-{
-    (void)d;
-    if ((lba + count) * 512 > img_len) return E_RANGE;
-    memcpy(buf, img + lba * 512, (size_t)count * 512);
-    return 0;
-}
-static int mem_write(struct blockdev *d, uint64_t lba, uint32_t count, const void *buf)
-{
-    (void)d;
-    if ((lba + count) * 512 > img_len) return E_RANGE;
-    memcpy(img + lba * 512, buf, (size_t)count * 512);
-    return 0;
-}
-int blk_read(struct blockdev *d, uint64_t lba, uint32_t count, void *buf)
-{
-    if (lba + count > d->nblocks) return E_RANGE;
-    return d->parent ? blk_read(d->parent, d->offset + lba, count, buf) : d->read(d, lba, count, buf);
-}
-int blk_write(struct blockdev *d, uint64_t lba, uint32_t count, const void *buf)
-{
-    if (lba + count > d->nblocks) return E_RANGE;
-    return d->parent ? blk_write(d->parent, d->offset + lba, count, buf) : d->write(d, lba, count, buf);
-}
-struct blockdev *blockdev_partition(struct blockdev *disk, const char *name, uint64_t first, uint64_t count)
-{
-    struct blockdev *p = calloc(1, sizeof *p);
-    snprintf(p->name, sizeof p->name, "%s", name);
-    p->nblocks = count;
-    p->parent = disk;
-    p->offset = first;
-    return p;
-}
-void bcache_forget(struct blockdev *d) { (void)d; }
-void mutex_lock(mutex_t *m) { if (m->locked) { puts("FAIL: recursive lock"); exit(1); } m->locked = true; }
-void mutex_unlock(mutex_t *m) { m->locked = false; }
-void *kmalloc(size_t n) { return malloc(n); }
-void *kzalloc(size_t n) { return calloc(1, n); }
-void kfree(void *p) { free(p); }
-int kprintf(const char *fmt, ...)
-{
-    va_list ap;
-    va_start(ap, fmt);
-    int r = vprintf(fmt, ap);
-    va_end(ap);
-    return r;
-}
-int ksnprintf(char *buf, size_t n, const char *fmt, ...)
-{
-    va_list ap;
-    va_start(ap, fmt);
-    int r = vsnprintf(buf, n, fmt, ap);
-    va_end(ap);
-    return r;
-}
+#include "vfs_shims.h"
 
 static int fails;
 #define CHECK(c) do { if (!(c)) { printf("  FAIL line %d: %s\n", __LINE__, #c); fails++; } } while (0)
@@ -345,17 +286,9 @@ int main(int argc, char **argv)
     if (argc != 2) { fprintf(stderr, "usage: test_vfs DIR\n"); return 2; }
     char p[512];
     snprintf(p, sizeof p, "%s/fat.img", argv[1]);
-    FILE *fp = fopen(p, "rb");
-    if (!fp) { printf("vfs: no %s (mkfs.fat or mtools missing): skipped\n", p); return 0; }
-    fseek(fp, 0, SEEK_END);
-    img_len = (size_t)ftell(fp);
-    fseek(fp, 0, SEEK_SET);
-    img = malloc(img_len);
-    if (fread(img, 1, img_len, fp) != img_len) return 1;
-    fclose(fp);
-    static struct blockdev dev = { .name = "mem", .read = mem_read, .write = mem_write, .writable = true };
-    dev.nblocks = img_len / 512;
-    CHECK(vfs_mount_fat(&dev) == 0);
+    if (!load_image(p)) { printf("vfs: no %s (mkfs.fat or mtools missing): skipped\n", p); return 0; }
+    mem_dev.nblocks = img_len / 512;
+    CHECK(vfs_mount_fat(&mem_dev) == 0);
     CHECK(vfs_volume(0)->writable);
     test_fat_mac();
     test_images();

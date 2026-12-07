@@ -161,6 +161,8 @@ test: $(BUILD)/System.rsrc $(BUILD)/ROM.rsrc
 	python3 tests/host/mk_mac_tests.py $(BUILD)/tests/vfs $(BUILD)/tests/hfs
 	$(HOSTCC) -std=c11 -O1 -Wall -Wextra -Isrc/include tests/host/test_vfs.c src/kernel/vfs.c src/kernel/fat.c src/kernel/hfs.c src/kernel/partition.c src/kernel/macfile.c src/kernel/macroman.c -o $(BUILD)/tests/test_vfs
 	$(BUILD)/tests/test_vfs $(BUILD)/tests/vfs > $(BUILD)/tests/vfs.log || { cat $(BUILD)/tests/vfs.log; exit 1; }
+	$(HOSTCC) -std=c11 -O1 -Wall -Wextra -Isrc/include -Isrc tests/host/test_desktopdb.c src/toolbox/desktopdb.c src/toolbox/icons.c src/toolbox/resource_vfs.c src/toolbox/resource.c src/toolbox/memory.c src/kernel/vfs.c src/kernel/fat.c src/kernel/hfs.c src/kernel/partition.c src/kernel/macfile.c src/kernel/macroman.c -o $(BUILD)/tests/test_desktopdb
+	$(BUILD)/tests/test_desktopdb $(BUILD)/tests/vfs
 	@grep -E "damaged|vfs:|skipped" $(BUILD)/tests/vfs.log
 	@# Toolbox: Memory Manager
 	$(HOSTCC) -std=c11 -O1 -Wall -Wextra -Isrc/include -Isrc tests/host/test_memory.c src/toolbox/memory.c -o $(BUILD)/tests/test_memory

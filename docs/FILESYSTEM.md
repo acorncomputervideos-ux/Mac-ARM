@@ -161,8 +161,8 @@ Where each icon comes from, in the order the Finder uses
    `'BNDL'` that maps its file types (through `'FREF'` resources) to icon
    families. An application gets its `APPL` icon from its own bundle. A
    document gets its icon from the bundle of its creator application,
-   when that application is in the **same folder** (up to 16 applications
-   per folder are read).
+   wherever on the mounted volumes the **desktop database** (7d, below)
+   found it.
 3. **A generic icon** from Ninefold's ROM: document, folder,
    application, hard disk (HFS volumes), SD card (FAT32 volumes), text,
    picture, disk image, enclosing folder and kernel.
@@ -193,13 +193,61 @@ several types; missing and truncated bundles; and 300 randomly damaged
 bundles under AddressSanitizer. The test card has a *Sample App* with a
 bundle, a document of its own, and a file with a custom icon.
 
-Not yet: the desktop database (a document whose application is in
-another folder gets the generic icon), small `'ics#'` icons (the list
-view scales the large ones down), icon positions, dragging icons and
-*Clean Up*.
+Not yet: small `'ics#'` icons (the list view scales the large ones
+down), icon positions, dragging icons and *Clean Up*.
 
 ![Icons from a bundle, a custom icon and generic icons](media/ninefold-m7c-icons.png)
 ![The list view with small icons](media/ninefold-m7c-list.png)
+
+## The desktop database (milestone 7d)
+A Mac's Finder keeps a *desktop database* on each volume: which
+applications are there, and the icons their bundles give documents. That
+is how a document finds its application's icon from any folder, and how
+the Finder knows which application opens it. Ninefold builds its own,
+in `src/toolbox/desktopdb.c`:
+
+* **Scanning.** Every mounted volume is walked folder by folder, about
+  10 ms at a time between events, so the desktop stays responsive. Disk
+  images mounted later are scanned too. Each application found (Finder
+  type `APPL`) is recorded by its creator, with the file types its
+  `'BNDL'`/`'FREF'` give icons. The serial console reports each volume:
+  `desktop: /NINEBOOT: 6 folders, 1 application`.
+* **Limits.** Folders whose names start with `.` and invisible folders
+  are skipped. At most 24 levels deep, 8192 folders per volume, 4096
+  items per folder and 256 applications. What is left out is counted.
+* **Finding.** `dt_get_appl` finds the application for a creator,
+  preferring one on the same volume as the document. `dt_get_icon` finds
+  the icon any such application's bundle gives a file type. Before using
+  an entry, it checks the application is still there, and forgets it if
+  not; another copy then takes over. Decoded icons are cached.
+* **In the Finder window.** Documents get their application's icon as
+  soon as the scan finds it; the window updates by itself. Opening a
+  document says whose it is: *A document of "Sample App" (NFSD).*
+  **File ▸ Get Info** shows how many applications are known.
+
+**Provenance.** The calls are modelled on the Desktop Manager's
+`PBDTGetAPPL` and `PBDTGetIcon` (*Inside Macintosh: Files*, ch. 9), but
+they are Ninefold's own calls, not that API. The database is Ninefold's
+own and lives in memory. It does **not** read or write the Finder's
+`Desktop DB` / `Desktop DF` files: Apple did not publish their format,
+and Ninefold does not reverse-engineer it.
+
+**Tested** by `tests/host/test_desktopdb.c` through the real VFS and
+Resource Manager, on the test volume's `Desktop/` folder and the HFS
+images: applications nested several folders deep, in AppleDouble and
+MacBinary, with no bundle, a blank creator, or a damaged resource fork;
+one hidden and one too deep (both skipped); two copies of one
+application with different icons (the nearer wins; deleting it hands
+over to the other, past the cache); volumes mounted after a scan;
+preferring a volume; and an application written by hfsutils on a
+classic HFS disk. It runs under AddressSanitizer without leaks.
+
+Not yet: saving the database between boots (it is rebuilt at each
+start; a card with thousands of folders takes a little while), comments
+(`PBDTGetComment`), and noticing applications added while running other
+than in the folder shown.
+
+![Documents away from their application get its icon](media/ninefold-m7d-documents.png)
 
 ## Disk images
 Click a disk image file in the Files window and it is mounted, read-only,

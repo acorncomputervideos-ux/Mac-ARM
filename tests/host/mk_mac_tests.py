@@ -18,6 +18,8 @@ way they reach a FAT card:
   Images/                  HFSPlus.img (raw), Classic.image (DiskCopy 4.2),
                            Partitioned.img (Apple partition map)
   ninefold/allow-writes    so test_vfs can delete
+  Desktop/                 applications and documents in different folders,
+                           for test_desktopdb (see app_fork below)
 
 macfile.py's output is checked first by other implementations: plain
 AppleDouble and MacBinary by genisoimage (which builds an HFS volume from
@@ -26,7 +28,58 @@ runs only if its tools are installed.
 """
 import os, shutil, struct, subprocess, sys, tempfile, zipfile
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "tools"))
-import macfile
+import macfile, icons
+from rsrc import ResourceFork
+
+
+def app_fork(owner, types):
+    """An application's resource fork: a 'BNDL' (owner `owner`) with one
+    'FREF' per (type, colour) and, for each colour that is not None, an
+    icon family that is a square of that colour (pure colours, which the
+    8-bit table has exactly)."""
+    rf = ResourceFork()
+    rf.add(owner, 0, b"\0")
+    icn = [(k, 128 + k) for k, (_, col) in enumerate(types) if col]
+    bndl = owner + struct.pack(">hh", 0, 1)
+    bndl += struct.pack(">4sh", b"ICN#", len(icn) - 1) + b"".join(struct.pack(">hh", *p) for p in icn)
+    bndl += struct.pack(">4sh", b"FREF", len(types) - 1) + b"".join(struct.pack(">hh", k, 128 + k) for k in range(len(types)))
+    rf.add(b"BNDL", 128, bndl)
+    for k, (t, col) in enumerate(types):
+        rf.add(b"FREF", 128 + k, t + struct.pack(">h", k) + b"\0")
+        if col:
+            c = icons.Canvas()
+            c.rect(4, 4, 27, 27, col, None)
+            icons.add_family(rf, 128 + k, c)
+    return rf.to_bytes()
+
+
+RED, GREEN, BLUE, YELLOW = (255, 0, 0), (0, 255, 0), (0, 0, 255), (255, 255, 0)
+
+
+def desktop_files(put, mkdir):
+    """Desktop/ for test_desktopdb."""
+    def ad(name, ftype, creator, data=b"", rsrc=b""):
+        put(name, data)
+        d, base = os.path.split(name)
+        put(os.path.join(d, "._" + base), macfile.appledouble(ftype, creator, rsrc))
+    ad("Desktop/Apps/Deep/Nested/Writer", b"APPL", b"WRTR", b"code",
+       app_fork(b"WRTR", [(b"APPL", RED), (b"WDOC", GREEN), (b"WOLD", None)]))
+    ad("Desktop/Spare/Writer 2", b"APPL", b"WRTR", b"code",
+       app_fork(b"WRTR", [(b"APPL", RED), (b"WDOC", BLUE)]))
+    put("Desktop/Painter.bin", macfile.macbinary(b"Painter", b"APPL", b"PNTR", b"code",
+                                                 app_fork(b"PNTR", [(b"APPL", YELLOW), (b"WPIC", BLUE)])))
+    ad("Desktop/No Bundle App", b"APPL", b"NOBN", b"code", ResourceFork().to_bytes())
+    ad("Desktop/Blank Creator App", b"APPL", b"\0\0\0\0", b"code", app_fork(b"BLNK", [(b"BDOC", GREEN)]))
+    ad("Desktop/Broken App", b"APPL", b"BRKN", b"code", bytes(range(256)) * 4)
+    ad("Desktop/.hidden/Secret App", b"APPL", b"SECR", b"code", app_fork(b"SECR", [(b"SDOC", RED)]))
+    deep = "Desktop/Deep/" + "/".join("d%02d" % i for i in range(1, 27))
+    ad(deep + "/Too Deep App", b"APPL", b"DEEP", b"code", app_fork(b"DEEP", [(b"DDOC", RED)]))
+    ad("Desktop/Documents/Letter", b"WDOC", b"WRTR", b"Dear Sir,\r")
+    ad("Desktop/Documents/Old Letter", b"WOLD", b"WRTR", b"old\r")
+    ad("Desktop/Documents/Picture", b"WPIC", b"PNTR", b"pixels")
+    ad("Desktop/Documents/Orphan", b"ORPH", b"NONE", b"nobody's")
+    for i in range(40):
+        mkdir("Desktop/Many/f%02d" % i)
 
 
 def pattern(n, seed):
@@ -169,6 +222,10 @@ def main(out, hfsdir):
     put("._Folder", macfile.appledouble(b"\0\0\0\0", b"\0\0\0\0", b""))
     put("Folder/Inside", b"inside\n")
     put("ninefold/allow-writes", b"yes\n")
+    def put2(name, data):
+        os.makedirs(os.path.dirname(os.path.join(card, name)), exist_ok=True)
+        put(name, data)
+    desktop_files(put2, lambda d: os.makedirs(os.path.join(card, d), exist_ok=True))
     unar = unar_appledouble(tmp)
     if unar:
         put("Unar Note", b"unar data\n")

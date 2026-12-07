@@ -36,6 +36,7 @@
 #include "mmio.h"
 #include "timer.h"
 #include "events.h"
+#include "toolbox/desktopdb.h"
 #include "toolbox/toolbox.h"
 #include "toolbox/quickdraw.h"
 #include "toolbox/eventmgr.h"
@@ -137,7 +138,7 @@ static void draw_about(rect_t r)
 
     int y = r.y + TITLE_H + 14;
     ui_pixmap(r.x + 20, y, &logo_pm);
-    ui_text(r.x + 44, y, "Ninefold 0.14 - Milestone 7c", C_BLACK);
+    ui_text(r.x + 44, y, "Ninefold 0.15 - Milestone 7d", C_BLACK);
     ui_text(r.x + 44, y + 15, "bare-metal AArch64, no Linux underneath", C_SHADOW);
     y += 40;
     ui_hline(r.x + 16, y - 8, r.w - 32, C_PLAT_DK);
@@ -230,6 +231,11 @@ static void draw_volume(rect_t r)
     uint64_t h, m;
     bcache_stats(&h, &m);
     ksnprintf(l, sizeof l, "Cache: %lu hits, %lu misses", h, m);
+    ui_text(x, y, l, C_BLACK); y += lh;
+    struct dt_stats ds;
+    dt_stats(&ds);
+    ksnprintf(l, sizeof l, "Desktop: %d application%s in %d folder%s%s", ds.apps, ds.apps == 1 ? "" : "s",
+              ds.folders, ds.folders == 1 ? "" : "s", dt_scanning() ? " (still looking)" : "");
     ui_text(x, y, l, C_BLACK); y += lh;
     for (int i = 0; i < vfs_volume_count(); i++) {
         struct vfs_volume *v = vfs_volume(i);
@@ -1154,11 +1160,20 @@ static void dispatch(const EventRecord *e)
     }
 }
 
-/* Work done between events: the demo's progress and the clock. */
+/* Work done between events: the demo's progress, the desktop database's
+ * scan (about 10 ms at a time) and the clock. */
 static void idle(void)
 {
     static uint64_t last_s;
     demo_progress();
+    if (dt_scanning()) {
+        uint64_t t0 = timer_us();
+        while (dt_step(1) && timer_us() - t0 < 10000) { }
+        if (!dt_scanning())
+            refresh(WIN_VOLUME);
+    }
+    if (files_desktop_changed())
+        refresh(WIN_FILES);
     uint64_t s = (timer_us() - g_boot_us) / 1000000;
     if (s != last_s) {
         last_s = s;
@@ -1246,6 +1261,8 @@ void desktop_thread(void *arg)
         uint32_t sleep = (uint32_t)((to_next * 60 + 999999) / 1000000);
         if (pdemo_running())
             sleep = MIN(sleep, 6u);
+        if (dt_scanning())
+            sleep = 1;
         EventRecord e;
         if (WaitNextEvent(everyEvent, &e, MAX(sleep, 1u), 0))
             dispatch(&e);

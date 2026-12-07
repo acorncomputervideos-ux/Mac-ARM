@@ -49,5 +49,9 @@ bool icon_get_family(int16_t id, bool one_deep, struct icon32 *out);
  * bundle's owner signature (the application's creator code), or 0. */
 int16_t icon_bundle_id(uint32_t type, uint32_t *signature);
 
+/* All of the bundle's file types (from its 'FREF's, at most `max`) and the
+ * icon family each gets (0: none); returns how many. */
+int icon_bundle_map(uint32_t *signature, uint32_t *types, int16_t *ids, int max);
+
 /* The Finder's look for a selected icon: darkened. */
 void icon_darken(struct icon32 *ic);

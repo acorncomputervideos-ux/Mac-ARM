@@ -1,0 +1,309 @@
+/* The desktop database (see desktopdb.h). Original code. */
+#include "toolbox/desktopdb.h"
+#include "heap.h"
+#include "kprintf.h"
+
+#define APPL FOUR_CC('A', 'P', 'P', 'L')
+#define DT_MAX_TYPES 32                   /* file types remembered per application */
+#define DT_MAX_ENTRIES 4096               /* items looked at per folder */
+#define DT_PATH 512
+
+/* An application: where it is and what its bundle says. */
+struct appl {
+    char *path;
+    uint32_t sig;
+    int vol;
+    int ntypes;
+    uint32_t types[DT_MAX_TYPES];
+    int16_t ids[DT_MAX_TYPES];
+};
+
+static struct appl apps[DT_MAX_APPS];
+static int napps;
+static uint32_t generation;
+
+/* Folders waiting to be scanned, oldest first. */
+struct folder {
+    struct folder *next;
+    int vol, depth;
+    char path[];
+};
+static struct folder *qhead, *qtail;
+static int queued_vols;                   /* volumes whose root has been queued */
+static int folders_done[VFS_MAX_VOLUMES], waiting[VFS_MAX_VOLUMES];
+static int pending, skipped, volumes_done;
+
+/* Decoded icons, most recently used last. */
+#define CACHE 24
+static struct { uint32_t sig, type; uint32_t gen; bool used; struct icon32 ic; } cache[CACHE];
+static int cache_next;
+
+static char *dup_str(const char *s)
+{
+    size_t n = strlen(s) + 1;
+    char *d = kmalloc(n);
+    if (d)
+        memcpy(d, s, n);
+    return d;
+}
+
+static void forget(int i)
+{
+    kfree(apps[i].path);
+    apps[i] = apps[--napps];
+    generation++;
+}
+
+void dt_reset(void)
+{
+    while (napps)
+        forget(napps - 1);
+    while (qhead) {
+        struct folder *f = qhead;
+        qhead = f->next;
+        kfree(f);
+    }
+    qtail = NULL;
+    queued_vols = pending = skipped = volumes_done = 0;
+    memset(folders_done, 0, sizeof folders_done);
+    memset(waiting, 0, sizeof waiting);
+    for (int i = 0; i < CACHE; i++)
+        cache[i].used = false;
+    generation++;
+}
+
+static int vol_of(const char *path)
+{
+    struct vfs_volume *v;
+    const char *rel;
+    if (vfs_resolve(path, &v, &rel) < 0)
+        return -1;
+    for (int i = 0; i < vfs_volume_count(); i++)
+        if (vfs_volume(i) == v)
+            return i;
+    return -1;
+}
+
+uint32_t dt_add_appl(const char *path, const struct vfs_dirent *d)
+{
+    if (d->dir || d->type != APPL)
+        return 0;
+    struct appl a = { 0 };
+    int16_t saved = CurResFile(), ref = d->rsrc_size ? OpenResFilePath(path) : -1;
+    uint32_t bundle_sig = 0;
+    if (ref >= 0) {
+        a.ntypes = icon_bundle_map(&bundle_sig, a.types, a.ids, DT_MAX_TYPES);
+        CloseResFile(ref);
+    }
+    UseResFile(saved);
+    /* The Finder knows an application by its creator; the bundle's owner
+     * should be the same, and stands in when the creator is blank. */
+    a.sig = d->creator ? d->creator : bundle_sig;
+    if (!a.sig)
+        return 0;
+    a.vol = vol_of(path);
+    for (int i = 0; i < napps; i++)
+        if (!strcmp(apps[i].path, path)) {           /* known: refresh it */
+            a.path = apps[i].path;
+            bool same = apps[i].sig == a.sig && apps[i].ntypes == a.ntypes &&
+                        !memcmp(apps[i].types, a.types, sizeof a.types) && !memcmp(apps[i].ids, a.ids, sizeof a.ids);
+            apps[i] = a;
+            if (!same)
+                generation++;
+            return a.sig;
+        }
+    if (napps >= DT_MAX_APPS || !(a.path = dup_str(path)))
+        return a.sig;
+    apps[napps++] = a;
+    generation++;
+    return a.sig;
+}
+
+/* Is the application still there? */
+static bool still_there(const struct appl *a)
+{
+    struct vfs_dirent d;
+    return vfs_stat(a->path, &d) == 0 && !d.dir && d.type == APPL && (d.creator == a->sig || !d.creator);
+}
+
+static int16_t icon_id(const struct appl *a, uint32_t type)
+{
+    for (int i = 0; i < a->ntypes; i++)
+        if (a->types[i] == type)
+            return a->ids[i];
+    return 0;
+}
+
+/* The application for `creator` (with an icon for `type`, if type is not
+ * 0), preferring volume `prefer`; checks it is still where it was,
+ * forgetting those that are not. */
+static struct appl *find(uint32_t creator, uint32_t type, int prefer)
+{
+    for (int pass = 0; pass < 2; pass++)
+        for (int i = 0; i < napps;) {
+            struct appl *a = &apps[i];
+            if (a->sig != creator || (pass == 0 && a->vol != prefer) || (type && !icon_id(a, type))) {
+                i++;
+                continue;
+            }
+            if (still_there(a))
+                return a;
+            forget(i);                                  /* the last one moved here: look again */
+        }
+    return NULL;
+}
+
+bool dt_get_appl(uint32_t creator, int prefer, char *path, int cap)
+{
+    struct appl *a = creator ? find(creator, 0, prefer) : NULL;
+    if (!a)
+        return false;
+    ksnprintf(path, (size_t)cap, "%s", a->path);
+    return true;
+}
+
+bool dt_get_icon(uint32_t creator, uint32_t type, int prefer, struct icon32 *out)
+{
+    if (!creator)
+        return false;
+    for (int i = 0; i < CACHE; i++)
+        if (cache[i].used && cache[i].gen == generation && cache[i].sig == creator && cache[i].type == type) {
+            *out = cache[i].ic;
+            return true;
+        }
+    struct appl *a = type ? find(creator, type, prefer) : NULL;
+    if (!a)
+        return false;
+    int16_t id = icon_id(a, type);
+    int16_t saved = CurResFile(), ref = OpenResFilePath(a->path);
+    bool ok = ref >= 0 && icon_get_family(id, true, out);
+    if (ref >= 0)
+        CloseResFile(ref);
+    UseResFile(saved);
+    if (ok) {
+        int c = cache_next++ % CACHE;
+        cache[c].used = true;
+        cache[c].gen = generation;
+        cache[c].sig = creator;
+        cache[c].type = type;
+        cache[c].ic = *out;
+    }
+    return ok;
+}
+
+/* ---- the scan ---- */
+
+static void enqueue(int vol, int depth, const char *path)
+{
+    size_t n = strlen(path) + 1;
+    struct folder *f = kmalloc(sizeof *f + n);
+    if (!f) {
+        skipped++;
+        return;
+    }
+    f->next = NULL;
+    f->vol = vol;
+    f->depth = depth;
+    memcpy(f->path, path, n);
+    if (qtail)
+        qtail->next = f;
+    else
+        qhead = f;
+    qtail = f;
+    pending++;
+    waiting[vol]++;
+}
+
+/* One folder's listing: its subfolders' names and its applications. */
+struct listing {
+    struct item { struct item *next; struct vfs_dirent d; } *items;
+    int n;
+};
+
+static int collect(void *ctx, const struct vfs_dirent *d)
+{
+    struct listing *l = ctx;
+    if (l->n >= DT_MAX_ENTRIES)
+        return 1;
+    l->n++;
+    bool folder = d->dir && !d->hidden && d->name[0] != '.';
+    if (!folder && (d->dir || d->type != APPL))
+        return 0;
+    struct item *it = kmalloc(sizeof *it);
+    if (!it)
+        return 1;
+    it->d = *d;
+    it->next = l->items;
+    l->items = it;
+    return 0;
+}
+
+static void scan(struct folder *f)
+{
+    struct listing l = { NULL, 0 };
+    vfs_list(f->path, collect, &l);       /* an unreadable folder is skipped */
+    if (l.n >= DT_MAX_ENTRIES)
+        skipped++;
+    folders_done[f->vol]++;
+    char *path = kmalloc(DT_PATH);
+    while (l.items) {
+        struct item *it = l.items;
+        l.items = it->next;
+        int n = path ? ksnprintf(path, DT_PATH, "%s/%s", f->path, it->d.name) : DT_PATH;
+        if (n >= DT_PATH) {
+            skipped++;
+        } else if (!it->d.dir) {
+            dt_add_appl(path, &it->d);
+        } else if (f->depth >= DT_MAX_DEPTH || folders_done[f->vol] + waiting[f->vol] >= DT_MAX_FOLDERS) {
+            skipped++;
+        } else {
+            enqueue(f->vol, f->depth + 1, path);
+        }
+        kfree(it);
+    }
+    kfree(path);
+}
+
+int dt_step(int folders)
+{
+    while (queued_vols < vfs_volume_count()) {
+        char root[40];
+        ksnprintf(root, sizeof root, "/%s", vfs_volume(queued_vols)->name);
+        enqueue(queued_vols++, 0, root);
+    }
+    int done = 0;
+    while (qhead && done < folders) {
+        struct folder *f = qhead;
+        qhead = f->next;
+        if (!qhead)
+            qtail = NULL;
+        pending--;
+        waiting[f->vol]--;
+        scan(f);
+        done++;
+        if (!waiting[f->vol]) {                        /* that volume is finished */
+            volumes_done++;
+            int n = 0;
+            for (int i = 0; i < napps; i++)
+                n += apps[i].vol == f->vol;
+            kprintf("desktop: /%s: %d folder%s, %d application%s\n", vfs_volume(f->vol)->name,
+                    folders_done[f->vol], folders_done[f->vol] == 1 ? "" : "s", n, n == 1 ? "" : "s");
+        }
+        kfree(f);
+    }
+    return done;
+}
+
+bool dt_scanning(void) { return qhead || queued_vols < vfs_volume_count(); }
+uint32_t dt_generation(void) { return generation; }
+
+void dt_stats(struct dt_stats *s)
+{
+    s->apps = napps;
+    s->folders = 0;
+    for (int i = 0; i < VFS_MAX_VOLUMES; i++)
+        s->folders += folders_done[i];
+    s->volumes = volumes_done;
+    s->pending = pending;
+    s->skipped = skipped;
+}

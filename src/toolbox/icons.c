@@ -107,7 +107,7 @@ static const uint8_t *bndl_map(const uint8_t *b, Size len, ResType t, int *count
     return NULL;
 }
 
-int16_t icon_bundle_id(uint32_t type, uint32_t *signature)
+int icon_bundle_map(uint32_t *signature, uint32_t *types, int16_t *ids, int max)
 {
     if (signature)
         *signature = 0;
@@ -119,26 +119,44 @@ int16_t icon_bundle_id(uint32_t type, uint32_t *signature)
     HLock(bh);                               /* FREF loads below must not move it */
     const uint8_t *b = HandleBytes(bh);
     Size len = GetHandleSize(bh);
-    int16_t found = 0;
     if (len >= 8 && signature)
         *signature = be32(b);
-    int nfref = 0, nicon = 0;
+    int nfref = 0, nicon = 0, n = 0;
     const uint8_t *fref = bndl_map(b, len, RT('F', 'R', 'E', 'F'), &nfref);
     const uint8_t *icon = bndl_map(b, len, RT('I', 'C', 'N', '#'), &nicon);
-    for (int i = 0; fref && icon && i < nfref && !found; i++) {
+    for (int i = 0; fref && i < nfref && n < max; i++) {
         Size fl;
         const uint8_t *f = res(RT('F', 'R', 'E', 'F'), be16s(fref + 4 * i + 2), true, &fl);
-        if (!f || fl < 6 || be32(f) != type)
+        if (!f || fl < 6)
             continue;
-        int16_t local = be16s(f + 4);
-        for (int k = 0; k < nicon; k++)
+        uint32_t t = be32(f);
+        int16_t local = be16s(f + 4), id = 0;
+        for (int k = 0; icon && k < nicon; k++)
             if (be16s(icon + 4 * k) == local) {
-                found = be16s(icon + 4 * k + 2);
+                id = be16s(icon + 4 * k + 2);
                 break;
             }
+        bool dup = false;                    /* the first 'FREF' for a type wins */
+        for (int k = 0; k < n && !dup; k++)
+            dup = types[k] == t;
+        if (!dup) {
+            types[n] = t;
+            ids[n++] = id;
+        }
     }
     HUnlock(bh);
-    return found;
+    return n;
+}
+
+int16_t icon_bundle_id(uint32_t type, uint32_t *signature)
+{
+    uint32_t types[64];
+    int16_t ids[64];
+    int n = icon_bundle_map(signature, types, ids, 64);
+    for (int i = 0; i < n; i++)
+        if (types[i] == type)
+            return ids[i];
+    return 0;
 }
 
 void icon_darken(struct icon32 *ic)

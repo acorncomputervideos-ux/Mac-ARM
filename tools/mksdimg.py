@@ -294,9 +294,24 @@ def sample_mac_files():
     }
 
 
+def sample_mac_documents():
+    import macfile
+    return {
+        "Recipe": b"Bread: flour, water, salt, yeast.\n",
+        "._Recipe": macfile.appledouble(b"NFSD", b"NFSA", b""),
+        "Shopping List": b"Flour\nSalt\n",
+        "._Shopping List": macfile.appledouble(b"NFSD", b"NFSA", b""),
+        "Unknown Document": b"Its application is not on the card.\n",
+        "._Unknown Document": macfile.appledouble(b"WDOC", b"NONE", b""),
+    }
+
+
 def sample_tree():
     return {
         "Mac Files": sample_mac_files(),
+        # Documents away from their application: the desktop database finds
+        # Sample App in "Mac Files" and gives them its document icon.
+        "Mac Documents": sample_mac_documents(),
         "README.TXT": SAMPLE_README,
         "ninefold": {
             "settings.txt": SAMPLE_SETTINGS,

@@ -105,6 +105,11 @@ int main(int argc, char **argv)
     CHECK(icon_bundle_id(T("TDOC"), NULL) == 129, "bundle: TDOC");
     CHECK(icon_bundle_id(T("TOLD"), NULL) == 130, "bundle: TOLD");
     CHECK(icon_bundle_id(T("TEXT"), &sig) == 0 && sig == T("TEST"), "bundle: a type it doesn't own");
+    uint32_t types[4];
+    int16_t ids[4];
+    CHECK(icon_bundle_map(&sig, types, ids, 4) == 3 && sig == T("TEST") && types[0] == T("APPL") && ids[0] == 128 &&
+          types[1] == T("TDOC") && ids[1] == 129 && types[2] == T("TOLD") && ids[2] == 130, "bundle map");
+    CHECK(icon_bundle_map(NULL, types, ids, 1) == 1 && types[0] == T("APPL"), "bundle map: room for one");
     struct icon32 dark = ic;
     icon_darken(&dark);
     int changed = 0, clear_kept = 1;

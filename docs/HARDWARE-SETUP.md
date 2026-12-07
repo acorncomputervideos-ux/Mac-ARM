@@ -57,6 +57,25 @@ screen /dev/cu.usbserial-XXXX 115200  # quit: Ctrl-A then K
 Keys: arrows or `w a s d` move the pointer, `W A S D` move faster,
 space/Enter clicks, `?` prints help, `!` triggers a test exception.
 
+## What a good boot looks like on serial
+
+```
+Ninefold 0.2 (milestone 1) - bare-metal AArch64
+board: Raspberry Pi 400 (rev 0xc03130), ARM Cortex-A72 @ 1800 MHz, 4096 MB RAM
+memmap: from device tree, 2 RAM region(s):
+  RAM 0000000000 - 003b3fffff  (948 MB)       <- exact numbers depend on gpu_mem
+  RAM 0040000000 - 00fbffffff  (3008 MB)
+mmu: on, 39-bit VA, PA range 2, D+I caches enabled
+pmm: ... MB managed, ... MB free
+memtest: PASSED in ... ms
+fb: 1024x768, pitch 4096, ...
+desktop: drawn in ... us, presented in ... us
+```
+
+If it stops right after `mmu:`, or the screen shows garbage after the MMU
+comes on, please send the full serial log: that points at a cache or
+mapping problem specific to real hardware.
+
 ## Troubleshooting
 
 | Symptom | Likely cause |

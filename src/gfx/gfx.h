@@ -13,9 +13,12 @@ struct surface {
     bool swap_rb;
 };
 
+/* `screen` is a back buffer in cached RAM; gfx_present() copies the
+ * changed area to the (non-cacheable) firmware framebuffer. */
 extern struct surface screen;
 
-void gfx_init_screen(void);
+bool gfx_init_screen(void);
+void gfx_present(void);          /* push dirty area to the display */
 
 void gfx_pixel(int x, int y, color_t c);
 color_t gfx_get_pixel(int x, int y);

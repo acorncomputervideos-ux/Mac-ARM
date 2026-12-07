@@ -5,10 +5,11 @@ Mac OS 9: Platinum desktop, Toolbox-compatible APIs and, eventually, classic
 PowerPC and 68k applications through CPU translation. It boots straight from
 the SD card. There is no Linux underneath, and it is not SheepShaver.
 
-> **Status: milestone 0.** It boots on the Pi 400's Cortex-A72, sets up a
-> 1024×768 framebuffer and draws a Platinum-style desktop with working pull-down
-> menus, a window and a pointer. You drive the pointer over the serial console
-> for now. It cannot run Mac applications yet. See [docs/ROADMAP.md](docs/ROADMAP.md).
+> **Status: milestone 1.** It boots on the Pi 400's Cortex-A72, turns on the
+> MMU and caches, manages all RAM (page allocator + kernel heap), and draws a
+> Platinum-style desktop at 1024×768 with working pull-down menus, a window and
+> a pointer. You drive the pointer over the serial console for now. It cannot
+> run Mac applications yet. See [docs/ROADMAP.md](docs/ROADMAP.md).
 
 **This is not Apple's Mac OS 9.** Apple has not released classic Mac OS
 source code. Ninefold is a clean-room reimplementation based on public
@@ -21,6 +22,7 @@ Apple code, ROMs or artwork. See [docs/FEASIBILITY.md](docs/FEASIBILITY.md).
 brew install llvm lld qemu
 make            # -> build/kernel8.img
 make run        # boot in QEMU (raspi4b on QEMU >= 9.0, else raspi3b)
+make test       # host unit tests (needs: brew install dtc)
 ```
 
 Real hardware: [docs/HARDWARE-SETUP.md](docs/HARDWARE-SETUP.md).
@@ -31,14 +33,16 @@ Real hardware: [docs/HARDWARE-SETUP.md](docs/HARDWARE-SETUP.md).
 
 ```
 boot/config.txt            firmware configuration copied to the SD card
-src/arch/aarch64/          start.S (EL2->EL1, BSS, stack), vectors.S, link.ld
+src/arch/aarch64/          start.S (EL2->EL1, BSS, stack), vectors.S, cache.S, link.ld
 src/drivers/               board detection, PL011 UART, mailbox, framebuffer, timer
-src/kernel/                kernel_main, kprintf, exception reporting
+src/kernel/                kernel_main, MMU, memory map/DTB, page allocator, heap,
+                           self-test, kprintf, exception/panic reporting
 src/gfx/                   2D renderer (seed of QuickDraw), 7x13 bitmap font
 src/ui/                    milestone-0 desktop shell and original artwork
 tools/mkfont.py            PCF/BDF -> C font converter
 third_party/fonts/         X11 misc-fixed 7x13B (public domain)
-docs/                      feasibility, architecture, roadmap, hardware setup
+tests/                     host unit tests and test data
+docs/                      feasibility, architecture, roadmap, memory, hardware setup
 ```
 
 ## Licence

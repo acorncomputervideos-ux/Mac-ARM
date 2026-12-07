@@ -3,16 +3,63 @@
 #include "gfx/gfx.h"
 #include "gfx/font7x13b.h"
 #include "fb.h"
+#include "heap.h"
 
 struct surface screen;
 
-void gfx_init_screen(void)
+/* Dirty rectangle, as inclusive-exclusive bounds. */
+static int dx0, dy0, dx1, dy1;
+
+static inline void dirty(int x0, int y0, int x1, int y1)
 {
-    screen.px = fb.pixels;
+    if (x0 < dx0) dx0 = x0;
+    if (y0 < dy0) dy0 = y0;
+    if (x1 > dx1) dx1 = x1;
+    if (y1 > dy1) dy1 = y1;
+}
+
+static void dirty_reset(void)
+{
+    dx0 = screen.w; dy0 = screen.h; dx1 = 0; dy1 = 0;
+}
+
+bool gfx_init_screen(void)
+{
     screen.w = (int)fb.width;
     screen.h = (int)fb.height;
-    screen.stride = (int)(fb.pitch / 4);
+    screen.stride = (int)fb.width;
     screen.swap_rb = fb.rgb;
+    screen.px = kzalloc((size_t)screen.w * (size_t)screen.h * 4);
+    if (!screen.px) {
+        /* No memory for a back buffer: draw straight to the display. */
+        screen.px = fb.pixels;
+        screen.stride = (int)(fb.pitch / 4);
+        return false;
+    }
+    dirty_reset();
+    return true;
+}
+
+void gfx_present(void)
+{
+    if (screen.px == fb.pixels || dx0 >= dx1 || dy0 >= dy1) {
+        dirty_reset();
+        return;
+    }
+    int fstride = (int)(fb.pitch / 4);
+    int n = dx1 - dx0;
+    for (int y = dy0; y < dy1; y++) {
+        const uint32_t *s = &screen.px[y * screen.stride + dx0];
+        volatile uint32_t *d = &fb.pixels[y * fstride + dx0];
+        int i = 0;
+        for (; i + 4 <= n; i += 4) {
+            d[i] = s[i]; d[i + 1] = s[i + 1]; d[i + 2] = s[i + 2]; d[i + 3] = s[i + 3];
+        }
+        for (; i < n; i++)
+            d[i] = s[i];
+    }
+    __asm__ volatile("dsb sy" ::: "memory");
+    dirty_reset();
 }
 
 static inline uint32_t native(color_t c)
@@ -40,8 +87,10 @@ static bool clip(rect_t *r)
 
 void gfx_pixel(int x, int y, color_t c)
 {
-    if ((unsigned)x < (unsigned)screen.w && (unsigned)y < (unsigned)screen.h)
+    if ((unsigned)x < (unsigned)screen.w && (unsigned)y < (unsigned)screen.h) {
         screen.px[y * screen.stride + x] = native(c);
+        dirty(x, y, x + 1, y + 1);
+    }
 }
 
 color_t gfx_get_pixel(int x, int y)
@@ -55,6 +104,7 @@ void gfx_fill(rect_t r, color_t c)
 {
     if (!clip(&r))
         return;
+    dirty(r.x, r.y, r.x + r.w, r.y + r.h);
     uint32_t v = native(c);
     for (int y = r.y; y < r.y + r.h; y++) {
         uint32_t *p = &screen.px[y * screen.stride + r.x];
@@ -86,6 +136,7 @@ void gfx_pattern(rect_t r, const uint8_t pat[8], color_t fg, color_t bg)
 {
     if (!clip(&r))
         return;
+    dirty(r.x, r.y, r.x + r.w, r.y + r.h);
     uint32_t f = native(fg), b = native(bg);
     for (int y = r.y; y < r.y + r.h; y++) {
         uint8_t row = pat[y & 7];

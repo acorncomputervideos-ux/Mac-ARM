@@ -3,6 +3,7 @@
 #include "fb.h"
 #include "gfx/gfx.h"
 #include "ui/desktop.h"
+#include "panic.h"
 
 struct trap_frame {
     uint64_t x[31];
@@ -48,10 +49,25 @@ void exception_fatal(uint64_t kind, uint64_t esr, uint64_t elr, uint64_t far,
             kprintf("x30 %016lx\n", tf->x[30]);
     }
 
-    if (fb.pixels) {
+    if (screen.px) {
         char l1[64], l2[64];
         ksnprintf(l1, sizeof l1, "%s: %s", kinds[kind & 15], ec_name(ec));
         ksnprintf(l2, sizeof l2, "PC %016lx  FAR %016lx", elr, far);
         desktop_system_error(l1, l2);
     }
+}
+
+void panic(const char *fmt, ...)
+{
+    char msg[128];
+    va_list ap;
+    va_start(ap, fmt);
+    kvsnprintf(msg, sizeof msg, fmt, ap);
+    va_end(ap);
+    __asm__ volatile("msr daifset, #0xf");
+    kprintf("\n*** KERNEL PANIC: %s ***\n", msg);
+    if (screen.px)
+        desktop_system_error("Kernel panic:", msg);
+    for (;;)
+        __asm__ volatile("wfe");
 }

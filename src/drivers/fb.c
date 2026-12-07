@@ -29,7 +29,7 @@ static bool try_mode(uint32_t w, uint32_t h)
     if (mbox[alloc_idx] == 0 || mbox[pitch_idx] == 0)
         return false;
 
-    /* The firmware returns a VideoCore bus address; strip the alias bits. */
+    /* The firmware returns a GPU bus address; strip the alias bits. */
     fb.pixels = (uint32_t *)(uintptr_t)(mbox[alloc_idx] & 0x3FFFFFFF);
     fb.size   = mbox[alloc_idx + 1];
     fb.pitch  = mbox[pitch_idx];

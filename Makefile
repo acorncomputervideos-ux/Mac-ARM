@@ -49,7 +49,7 @@ SRCS_C := $(wildcard src/kernel/*.c src/drivers/*.c src/gfx/*.c src/ui/*.c)
 OBJS   := $(SRCS_S:%.S=$(BUILD)/%.o) $(SRCS_C:%.c=$(BUILD)/%.o)
 DEPS   := $(OBJS:.o=.d)
 
-.PHONY: all clean run run-headless install disasm
+.PHONY: all clean run run-headless install disasm test
 
 all: $(BUILD)/kernel8.img
 
@@ -86,6 +86,14 @@ install: $(BUILD)/kernel8.img
 	cp $(BUILD)/kernel8.img "$(SDCARD)/kernel8.img"
 	sync
 	@echo "SD card ready. Eject it before removing: diskutil eject \"$(SDCARD)\""
+
+# Host-side unit tests for portable kernel code (needs dtc).
+HOSTCC ?= cc
+test:
+	@mkdir -p $(BUILD)/tests
+	dtc -q -I dts -O dtb -o $(BUILD)/tests/pi400-memory.dtb tests/data/pi400-memory.dts
+	$(HOSTCC) -std=c11 -Wall -Isrc/include tests/host/test_fdt.c src/kernel/fdt.c -o $(BUILD)/tests/test_fdt
+	$(BUILD)/tests/test_fdt $(BUILD)/tests/pi400-memory.dtb
 
 clean:
 	rm -rf $(BUILD)

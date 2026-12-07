@@ -18,6 +18,11 @@
 #include "gfx/gfx.h"
 #include "board.h"
 #include "fb.h"
+#include "heap.h"
+#include "memmap.h"
+#include "memtest.h"
+#include "mmu.h"
+#include "pmm.h"
 #include "kprintf.h"
 #include "mmio.h"
 #include "timer.h"
@@ -70,13 +75,13 @@ static struct menu menus[M_COUNT] = {
     { "File",    { "(New Folder", "(Open", "-", "(Get Info", "-", "Close Window" } },
     { "Edit",    { "(Undo", "-", "(Cut", "(Copy", "(Paste", "(Clear", "(Select All" } },
     { "View",    { "(as Icons", "(as List", "-", "Clean Up" } },
-    { "Special", { "(Empty Bin...", "-", "(Sleep", "Restart", "Shut Down" } },
+    { "Special", { "(Empty Bin...", "Memory Test", "-", "(Sleep", "Restart", "Shut Down" } },
     { "Help",    { "Ninefold Help" } },
 };
 
 static int open_menu = -1;
 static rect_t menu_drop;
-static uint32_t menu_save[260 * 220];
+static uint32_t *menu_save;          /* kmalloc'd while a menu is open */
 
 /* ---- Cursor -------------------------------------------------------------- */
 static rect_t cursor_rect(void) { return R(cur_x, cur_y, CURSOR_W, CURSOR_H); }
@@ -163,7 +168,8 @@ static void menu_open(int i)
     }
     w += 40;
     menu_drop = R(m->x, MENU_H - 1, w + 2, h + 2);   /* +2 for drop shadow */
-    if (menu_drop.w * menu_drop.h > (int)ARRAY_SIZE(menu_save))
+    menu_save = kmalloc((size_t)menu_drop.w * (size_t)menu_drop.h * 4);
+    if (!menu_save)
         return;
     gfx_save(menu_drop, menu_save);
 
@@ -196,6 +202,8 @@ static void menu_close(void)
     if (open_menu < 0)
         return;
     gfx_restore(menu_drop, menu_save);
+    kfree(menu_save);
+    menu_save = NULL;
     draw_menu_title(open_menu, false);
     open_menu = -1;
 }
@@ -268,7 +276,7 @@ static void draw_about(rect_t r)
 
     int y = r.y + TITLE_H + 14;
     gfx_pixmap(r.x + 20, y, &logo_pm);
-    gfx_text(r.x + 44, y, "Ninefold 0.1 - Milestone 0", C_BLACK);
+    gfx_text(r.x + 44, y, "Ninefold 0.2 - Milestone 1", C_BLACK);
     gfx_text(r.x + 44, y + 15, "bare-metal AArch64, no Linux underneath", C_SHADOW);
     y += 40;
     gfx_hline(r.x + 16, y - 8, r.w - 32, C_PLAT_DK);
@@ -276,25 +284,32 @@ static void draw_about(rect_t r)
     ksnprintf(l[0], 80, "Computer:   %s", board.model);
     ksnprintf(l[1], 80, "Processor:  %s @ %u MHz", board.cpu_name, board.arm_clock_hz / 1000000);
     ksnprintf(l[2], 80, "Built-in memory: %u MB", board.ram_mb);
-    ksnprintf(l[3], 80, "ARM memory (low): %u MB at 0x%08x", board.arm_mem_size >> 20, board.arm_mem_base);
-    ksnprintf(l[4], 80, "GPU memory: %u MB at 0x%08x", board.vc_mem_size >> 20, board.vc_mem_base);
+    ksnprintf(l[3], 80, "Usable RAM: %lu MB in %d region(s) (%s)", memmap_total_ram() >> 20,
+              memmap.nram, memmap.from_dtb ? "device tree" : "mailbox");
+    ksnprintf(l[4], 80, "Free: %lu MB   kernel heap: %lu KB   GPU: %u MB",
+              (uint64_t)(pmm_free_pages() >> 8), (uint64_t)(heap_bytes_in_use() >> 10),
+              board.vc_mem_size >> 20);
     ksnprintf(l[5], 80, "Display:    %ux%u, 32-bit", fb.width, fb.height);
     ksnprintf(l[6], 80, "Firmware:   0x%08x   Board rev 0x%06x", board.fw_revision, board.revision);
     ksnprintf(l[7], 80, "Booted at EL%u, running at EL1", (unsigned)g_boot_el);
-    ksnprintf(l[8], 80, "Peripherals at 0x%08lx", (uint64_t)mmio_base);
+    ksnprintf(l[8], 80, "MMU %s, caches %s, framebuffer %s", mmu_enabled() ? "on" : "off",
+              mmu_enabled() ? "on" : "off", mmu_attr_name((uintptr_t)fb.pixels));
     const char *const lines[] = { l[0], l[1], l[2], l[3], l[4], l[5], l[6], l[7], l[8] };
     content_lines(r, y, lines, 9);
 
-    /* Memory bar: firmware/GPU share vs ARM share of total RAM. */
+    /* Memory bar: GPU share | used by kernel | free. */
     y += 9 * (gfx_font_height() + 4) + 8;
     int bw = r.w - 40;
     rect_t bar = R(r.x + 20, y, bw, 14);
-    uint32_t total = board.ram_mb ? board.ram_mb : 1;
-    int gpu = (int)((uint64_t)(board.vc_mem_size >> 20) * bw / total);
+    uint64_t total = board.ram_mb ? board.ram_mb : 1;
+    uint64_t used_mb = (pmm_total_pages() - pmm_free_pages()) >> 8;
+    int gpu = (int)((uint64_t)(board.vc_mem_size >> 20) * (uint64_t)bw / total);
+    int used = (int)(used_mb * (uint64_t)bw / total);
     gfx_fill(bar, 0x88aa66);
     gfx_fill(R(bar.x, bar.y, MAX(gpu, 2), bar.h), 0xcc6655);
+    gfx_fill(R(bar.x + MAX(gpu, 2), bar.y, MAX(used, 2), bar.h), 0x5577cc);
     gfx_frame(bar, C_BLACK);
-    gfx_text(r.x + 20, y + 18, "red: GPU reserved   green: available to ARM", C_SHADOW);
+    gfx_text(r.x + 20, y + 18, "red: GPU   blue: in use   green: free", C_SHADOW);
 }
 
 static void draw_help(rect_t r)
@@ -395,6 +410,7 @@ static void system_shutdown(void)
     const char *msg = "It is now safe to switch off your computer.";
     gfx_text((screen.w - gfx_text_width(msg)) / 2, screen.h / 2, msg, C_PLAT);
     kprintf("%s\n", msg);
+    gfx_present();
     for (;;)
         __asm__ volatile("wfe");
 }
@@ -410,6 +426,12 @@ static void menu_action(int m, int item)
     case M_FILE:    win = WIN_NONE; redraw_all(); break;
     case M_VIEW:    redraw_all(); break;
     case M_SPECIAL:
+        if (it[0] == 'M') {
+            memtest_run();
+            if (win == WIN_ABOUT)
+                redraw_all();
+            break;
+        }
         if (it[0] == 'R')
             system_restart();
         system_shutdown();
@@ -470,7 +492,11 @@ void desktop_init(uint64_t boot_el)
     g_boot_us = timer_us();
     cur_x = screen.w / 2;
     cur_y = screen.h / 2 + 60;
+    uint64_t t0 = timer_us();
     redraw_all();
+    uint64_t t1 = timer_us();
+    gfx_present();
+    kprintf("desktop: drawn in %lu us, presented in %lu us\n", t1 - t0, timer_us() - t1);
 }
 
 void desktop_run(void)
@@ -518,6 +544,7 @@ void desktop_run(void)
             draw_clock();
             if (over) cursor_show();
         }
+        gfx_present();
     }
 }
 
@@ -535,4 +562,5 @@ void desktop_system_error(const char *line1, const char *line2)
     gfx_text(r.x + 70, r.y + 42, line1, C_BLACK);
     gfx_text(r.x + 70, r.y + 58, line2, C_BLACK);
     gfx_text(r.x + 70, r.y + 96, "Details were written to the serial console.", C_SHADOW);
+    gfx_present();
 }

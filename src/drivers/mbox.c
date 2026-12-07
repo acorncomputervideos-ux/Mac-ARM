@@ -1,7 +1,14 @@
-/* VideoCore mailbox (property channel). With the data cache disabled the
- * buffer needs no cache maintenance; that changes when the MMU is enabled. */
+/* VideoCore mailbox (property channel).
+ *
+ * The buffer lives in cacheable RAM, so it is cleaned to memory before the
+ * GPU reads it and invalidated before the ARM reads the reply. It is passed
+ * as a GPU bus address through the 0xC0000000 alias (uncached, maps to ARM
+ * physical 0..1 GiB on both BCM2837 and BCM2711). */
 #include "mbox.h"
 #include "mmio.h"
+#include "cache.h"
+
+#define GPU_UNCACHED_ALIAS 0xC0000000u
 
 #define MBOX_BASE   0x0000B880
 #define MBOX_READ   (MBOX_BASE + 0x00)
@@ -10,13 +17,14 @@
 #define MBOX_FULL   0x80000000
 #define MBOX_EMPTY  0x40000000
 
-volatile uint32_t mbox[64] __attribute__((aligned(16)));
+/* 64-byte aligned and sized: occupies whole cache lines, shares none. */
+volatile uint32_t mbox[64] __attribute__((aligned(64)));
 
 bool mbox_call(uint8_t ch)
 {
-    uint32_t msg = (uint32_t)((uintptr_t)mbox & ~0xFul) | (ch & 0xF);
+    uint32_t msg = ((uint32_t)(uintptr_t)mbox | GPU_UNCACHED_ALIAS) | (ch & 0xF);
 
-    dsb();
+    dcache_clean_invalidate_range((uintptr_t)mbox, sizeof(mbox));
     while (mmio_read(MBOX_STATUS) & MBOX_FULL)
         ;
     mmio_write(MBOX_WRITE, msg);
@@ -25,7 +33,7 @@ bool mbox_call(uint8_t ch)
         while (mmio_read(MBOX_STATUS) & MBOX_EMPTY)
             ;
         if (mmio_read(MBOX_READ) == msg) {
-            dsb();
+            dcache_invalidate_range((uintptr_t)mbox, sizeof(mbox));
             return mbox[1] == MBOX_RESPONSE;
         }
     }

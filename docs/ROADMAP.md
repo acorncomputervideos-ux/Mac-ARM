@@ -5,8 +5,8 @@ Each milestone ends with something that boots on a real Pi 400.
 | # | Milestone | Deliverable | Status |
 |---|---|---|---|
 | 0 | **Boot & display** | EL2→EL1, PL011 UART, mailbox, 1024×768×32 framebuffer, Platinum-style shell with menus/window/pointer (serial input), fatal exception screen | **done** |
-| 1 | **Memory** | MMU + D-cache, page tables, physical page allocator (all 4 GB via DTB), kernel heap, cache-coherent mailbox buffers, double-buffered framebuffer | next |
-| 2 | **Interrupts & SMP** | GIC-400, timer IRQ, UART IRQ, secondary cores via spin table, kernel threads, spinlocks | |
+| 1 | **Memory** | MMU + D-cache, page tables, physical page allocator (all 4 GB via DTB), kernel heap, cache-coherent mailbox buffers, double-buffered framebuffer | **done** (see [MEMORY.md](MEMORY.md)) |
+| 2 | **Interrupts & SMP** | GIC-400, timer IRQ, UART IRQ, secondary cores via spin table, kernel threads, spinlocks | next |
 | 3 | **Storage** | EMMC2 SD driver (polled, then DMA), block cache | |
 | 4 | **FAT32** | Read/write FAT32 boot partition; load fonts, pictures and settings from SD; serial kernel loader | |
 | 5 | **USB input** | PCIe root complex, VL805 xHCI (incl. firmware-reset mailbox call), USB enumeration, HID boot-protocol keyboard + mouse → real Pi 400 keyboard | |

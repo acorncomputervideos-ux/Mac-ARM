@@ -49,7 +49,7 @@ ASFLAGS := $(TARGET) -mcpu=cortex-a72 -Isrc/include -DROM_RSRC='"$(BUILD)/ROM.rs
 LDFLAGS := -nostdlib -T src/arch/aarch64/link.ld --gc-sections
 
 SRCS_S := $(wildcard src/arch/aarch64/*.S src/toolbox/*.S)
-SRCS_C := $(wildcard src/kernel/*.c src/drivers/*.c src/gfx/*.c src/ui/*.c src/toolbox/*.c)
+SRCS_C := $(wildcard src/kernel/*.c src/drivers/*.c src/gfx/*.c src/ui/*.c src/toolbox/*.c src/apps/*.c)
 OBJS   := $(SRCS_S:%.S=$(BUILD)/%.o) $(SRCS_C:%.c=$(BUILD)/%.o)
 DEPS   := $(OBJS:.o=.d)
 
@@ -207,6 +207,9 @@ test: $(BUILD)/System.rsrc $(BUILD)/ROM.rsrc
 	@# Toolbox: TextEdit and the Dialog Manager (the shell's dialogs and alerts)
 	$(HOSTCC) -std=c11 -O1 -Wall -Wextra -Isrc/include -Isrc tests/host/test_dialogs.c src/toolbox/dialogs.c src/toolbox/textedit.c src/toolbox/controls.c src/toolbox/menus.c src/toolbox/windows.c src/toolbox/eventmgr.c $(TB_QD) -o $(BUILD)/tests/test_dialogs
 	$(BUILD)/tests/test_dialogs $(BUILD)/ROM.rsrc $(BUILD)/System.rsrc
+	@# Built-in applications: the Calculator's decimal arithmetic, Date & Time
+	$(HOSTCC) -std=c11 -O1 -Wall -Wextra -Isrc/include -Isrc tests/host/test_apps.c src/apps/decimal.c src/toolbox/datetime.c -o $(BUILD)/tests/test_apps
+	$(BUILD)/tests/test_apps
 
 clean:
 	rm -rf $(BUILD)

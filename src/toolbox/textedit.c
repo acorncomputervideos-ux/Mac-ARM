@@ -515,6 +515,15 @@ void TEPaste(TEHandle te)
 }
 
 Handle TEScrapHandle(void) { return scrap; }
+
+void te_set_scrap(const void *text, int32_t len)
+{
+    if (!scrap)
+        scrap = NewHandle(0);
+    SetHandleSize(scrap, len);
+    if (!MemError() && len > 0)
+        memcpy(G(deref(scrap)), text, (size_t)len);
+}
 OSErr TEFromScrap(void) { return noErr; }
 OSErr TEToScrap(void) { return noErr; }
 

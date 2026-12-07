@@ -89,4 +89,5 @@ void em_input_key(uint8_t ch, uint8_t keycode, bool down, bool repeat);
 void em_input_modifiers(uint16_t mods);     /* cmdKey | shiftKey | ... */
 void em_input_event(int16_t what, uint32_t message);   /* disk, app1 ... */
 Point em_mouse(void);                       /* global */
+void em_set_dbl_time(uint32_t ticks);       /* GetDblTime (the Mouse control panel) */
 uint16_t em_modifiers(void);                /* including btnState */

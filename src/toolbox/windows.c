@@ -1085,7 +1085,12 @@ static bool track(WindowPtr w, int part)
 bool TrackGoAway(WindowPtr w, Point p) { (void)p; return track(w, inGoAway); }
 bool TrackBox(WindowPtr w, Point p, int16_t part) { (void)p; return track(w, part == inZoomOut ? inZoomIn : part); }
 
-void DrawGrowIcon(WindowPtr w)
+static void draw_grow(WindowPtr w, bool edges);
+
+void DrawGrowIcon(WindowPtr w) { draw_grow(w, true); }
+void wm_draw_grow_box(WindowPtr w) { draw_grow(w, false); }
+
+static void draw_grow(WindowPtr w, bool edges)
 {
     if (!is_visible(w) || IsWindowCollapsed(w) || !has_grow(proc_of(w)))
         return;
@@ -1096,8 +1101,10 @@ void DrawGrowIcon(WindowPtr w)
     GrafPtr save;
     with_wport_clip(v, &save);
     int l = c.right - GROW, t = c.bottom - GROW;
-    fill(l - 1, c.top, l, c.bottom, 0x000000);          /* scroll bar edges */
-    fill(c.left, t - 1, c.right, t, 0x000000);
+    if (edges) {
+        fill(l - 1, c.top, l, c.bottom, 0x000000);      /* scroll bar edges */
+        fill(c.left, t - 1, c.right, t, 0x000000);
+    }
     fill(l, t, c.right, c.bottom, C_PLAT);
     if (is_hilited(w)) {
         bevel(l, t, c.right, c.bottom, 0xffffff, C_PLAT_DK);

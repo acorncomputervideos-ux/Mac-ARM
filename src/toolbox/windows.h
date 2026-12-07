@@ -110,3 +110,5 @@ void wm_content_rect(WindowPtr w, Rect *r);
 /* The window's visible region (its visRgn) in global coordinates. */
 void wm_vis_global(WindowPtr w, RgnHandle out);
 bool wm_is_visible(WindowPtr w);
+/* DrawGrowIcon without the scroll bar edges (a window without scroll bars). */
+void wm_draw_grow_box(WindowPtr w);

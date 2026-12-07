@@ -12,6 +12,8 @@
  *   w a s d / arrows  move 8 px      W A S D   move 32 px
  *   space, Return     click          h         press / release (to drag)
  *   `                 switch to typing (keys go to applications) and back
+ *   @x,y;             move the pointer to x, y (for scripted tests)
+ * While typing, Ctrl-Q (0x11) holds the command key for the next character.
  *   ?                 help           !         test exception (debug)
  */
 #include "toolbox/eventsrc.h"
@@ -64,6 +66,11 @@ static uint16_t mac_mods(uint32_t usb)
 
 static bool serial_typing, held;
 static int esc;
+static bool cmd_next;
+static int tracking = 1;                    /* the Mouse control panel: 0 slow, 1 normal, 2 fast */
+
+void eventsrc_set_tracking(int level) { tracking = level < 0 ? 0 : level > 2 ? 2 : level; }
+static int warp = -1, warp_x, warp_y;       /* @x,y; : -1 off, 0 reading x, 1 reading y */
 
 static void serial_click(void)
 {
@@ -79,11 +86,33 @@ static void serial_char(uint8_t c)
         return;
     }
     if (serial_typing) {
+        if (c == 0x11) {
+            cmd_next = true;
+            return;
+        }
         if (c == '\n')
             c = '\r';
         uint8_t k = key_of_char(c);
+        if (cmd_next)
+            em_input_modifiers(cmdKey);
         em_input_key(c, k, true, false);
         em_input_key(c, k, false, false);
+        if (cmd_next)
+            em_input_modifiers(0);
+        cmd_next = false;
+        return;
+    }
+    if (warp >= 0) {
+        int *v = warp ? &warp_y : &warp_x;
+        if (c >= '0' && c <= '9')
+            *v = *v * 10 + (c - '0');
+        else if (c == ',')
+            warp = 1;
+        else {
+            if (c == ';')
+                em_input_mouse_to(warp_x, warp_y);
+            warp = -1;
+        }
         return;
     }
     if (esc == 1) { esc = c == '[' ? 2 : 0; return; }
@@ -97,6 +126,7 @@ static void serial_char(uint8_t c)
     }
     switch (c) {
     case 27:  esc = 1; break;
+    case '@': warp = 0; warp_x = warp_y = 0; break;
     case 'w': em_input_mouse_delta(0, -8); break;
     case 's': em_input_mouse_delta(0, 8); break;
     case 'a': em_input_mouse_delta(-8, 0); break;
@@ -132,6 +162,10 @@ static void feed(const struct event *e)
         /* simple acceleration: slow movements stay precise */
         int dx = (int16_t)(e->message & 0xffff), dy = (int16_t)(e->message >> 16);
         int speed = ABS(dx) + ABS(dy), k = speed > 24 ? 3 : speed > 8 ? 2 : 1;
+        if (tracking == 0)
+            k = 1;                                      /* slow: no acceleration */
+        else if (tracking == 2)
+            k = k == 1 ? 2 : k + 1;                     /* fast */
         em_input_mouse_delta(dx * k, dy * k);
         break;
     }

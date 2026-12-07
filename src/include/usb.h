@@ -128,5 +128,6 @@ struct usb_device *usb_device_get(int i);
 int  hid_probe(struct usb_device *d, struct usb_interface *ifc);
 void hid_disconnect(struct usb_device *d);
 void hid_poll(void);                /* key repeat, mouse event coalescing */
+void hid_set_repeat(uint32_t delay_us, uint32_t rate_us);   /* delay 0: no repeat */
 int  hid_keyboards(void);
 int  hid_mice(void);

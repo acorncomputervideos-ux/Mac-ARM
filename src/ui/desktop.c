@@ -54,6 +54,8 @@
 #include "ui/wm.h"
 #include "ui/uidraw.h"
 #include "vfs.h"
+#include "apps/app.h"
+#include "toolbox/datetime.h"
 
 /* ---- State --------------------------------------------------------------- */
 static uint64_t g_boot_el;
@@ -94,12 +96,20 @@ static void draw_cpu_meter(void)
     }
 }
 
+/* The time of day once the clock has been set (Date & Time), else the
+ * time since boot. */
 static void draw_clock(void)
 {
     char buf[32];
-    uint64_t s = (timer_us() - g_boot_us) / 1000000;
-    ksnprintf(buf, sizeof buf, "Up %u:%02u:%02u",
-              (unsigned)(s / 3600), (unsigned)(s / 60 % 60), (unsigned)(s % 60));
+    if (dt_clock_set()) {
+        uint32_t t;
+        GetDateTime(&t);
+        dt_format_time(t, false, buf, sizeof buf);
+    } else {
+        uint64_t s = (timer_us() - g_boot_us) / 1000000;
+        ksnprintf(buf, sizeof buf, "Up %u:%02u:%02u",
+                  (unsigned)(s / 3600), (unsigned)(s / 60 % 60), (unsigned)(s % 60));
+    }
     int w = gfx_text_width(buf);
     gfx_fill(R(screen.w - 130, 1, 130 - 12, MENU_H - 2), C_PLAT);
     gfx_text(screen.w - 12 - w, 4, buf, C_BLACK);
@@ -589,6 +599,10 @@ static void with_files_port(void (*fn)(bool), bool arg);
 
 static void close_window(WindowPtr w)
 {
+    if (app_of(w)) {
+        apps_close(w);
+        return;
+    }
     int kind = kind_of(w);
     if (kind == WIN_TEXT || kind == WIN_PICTURE)
         viewer_close();
@@ -615,6 +629,10 @@ static void draw_window(WindowPtr w)
 
 static void do_update(WindowPtr w)
 {
+    if (app_of(w)) {
+        apps_update(w);
+        return;
+    }
     GrafPtr save;
     GetPort(&save);
     SetPort(w);
@@ -945,6 +963,7 @@ static void empty_bin(void)
 
 static void adjust_menus(void)
 {
+    apps_adjust_edit(GetMenuHandle(MENU_EDIT));
     MenuHandle f = GetMenuHandle(MENU_FILE);
     if (!f)
         return;
@@ -987,7 +1006,13 @@ static void do_command(int32_t choice)
     }
     switch (id) {
     case MENU_APPLE:
-        open_kind(item == I_DESKSET ? WIN_DESKSET : WIN_ABOUT);
+        if (item == I_ABOUT || item == I_DESKSET)
+            open_kind(item == I_DESKSET ? WIN_DESKSET : WIN_ABOUT);
+        else
+            apps_menu_item(item);
+        break;
+    case MENU_EDIT:
+        apps_edit(item);
         break;
     case MENU_FILE:
         if (item == I_NEW_FOLDER) {
@@ -1049,17 +1074,24 @@ static void do_command(int32_t choice)
         case I_PDEMO:    demo_begin(); break;
         case I_QDDEMO:   open_kind(WIN_QD); break;
         case I_RESTART:
-            if (CautionAlert(ALRT_RESTART, NULL) == 1)
+            if (CautionAlert(ALRT_RESTART, NULL) == 1 && apps_quit_all()) {
+                dt_save();
                 system_restart();
+            }
             break;
         case I_SHUTDOWN:
-            if (CautionAlert(ALRT_SHUTDOWN, NULL) == 1)
+            if (CautionAlert(ALRT_SHUTDOWN, NULL) == 1 && apps_quit_all()) {
+                dt_save();
                 system_shutdown();
+            }
             break;
         }
         break;
     case MENU_HELP:
         open_kind(WIN_HELP);
+        break;
+    default:
+        apps_menu_command(id, item);
         break;
     }
     HiliteMenu(0);
@@ -1104,6 +1136,19 @@ static void files_opened(int k)
     update_title(WIN_FILES);
     sync_controls(WIN_FILES);
     refresh(WIN_FILES);
+    /* Text opens in the Text Editor when it fits (32 KB), else in the
+     * read-only viewer. */
+    if (k == WIN_TEXT && editor_open_file(viewer_path())) {
+        viewer_close();
+        hide_kind(WIN_TEXT);
+        return;
+    }
+    /* Pictures open in Paint while Paint is open. */
+    if (k == WIN_PICTURE && paint_open_file(viewer_path())) {
+        viewer_close();
+        hide_kind(WIN_PICTURE);
+        return;
+    }
     if (k == WIN_TEXT || k == WIN_PICTURE)
         open_viewer(k);
 }
@@ -1234,8 +1279,17 @@ static void do_mouse_down(const EventRecord *e)
     case inZoomOut:
         if (TrackBox(w, e->where, (int16_t)part)) {
             ZoomWindow(w, (int16_t)part, true);
-            inval_window(w);                /* the layout follows the size */
+            if (app_of(w))
+                apps_zoomed(w);
+            else
+                inval_window(w);            /* the layout follows the size */
         }
+        break;
+    case inGrow:
+        if (w != FrontWindow())
+            SelectWindow(w);
+        else
+            apps_grow(w, e->where);
         break;
     case inCollapseBox:
         if (TrackBox(w, e->where, (int16_t)part))
@@ -1244,6 +1298,8 @@ static void do_mouse_down(const EventRecord *e)
     case inContent:
         if (w != FrontWindow())
             SelectWindow(w);
+        else if (app_of(w))
+            apps_click(w, e);
         else
             content_click(w, e->where, e->when);
         break;
@@ -1259,6 +1315,10 @@ static void do_key(const EventRecord *e)
     if (e->modifiers & cmdKey) {
         adjust_menus();
         do_command(MenuKey((int16_t)c));
+        return;
+    }
+    if (app_of(FrontWindow())) {
+        apps_key(FrontWindow(), e);
         return;
     }
     int kind = kind_of(FrontWindow());
@@ -1294,6 +1354,8 @@ static void do_disk(void)
         if (toolbox_open_system())
             uifonts_load();
         appearance_load();
+        dt_load();
+        apps_settings_loaded();
     }
     repaint_all();          /* new fonts, volume name, desktop picture */
 }
@@ -1306,7 +1368,9 @@ static void dispatch(const EventRecord *e)
     case autoKey:     do_key(e); break;
     case updateEvt:   do_update((WindowPtr)e->message); break;
     case activateEvt:
-        if (kind_of((WindowPtr)e->message))
+        if (app_of((WindowPtr)e->message))
+            apps_activate((WindowPtr)e->message, e->modifiers & activeFlag);
+        else if (kind_of((WindowPtr)e->message))
             set_active(kind_of((WindowPtr)e->message), e->modifiers & activeFlag);
         break;
     case diskEvt:     do_disk(); break;
@@ -1321,6 +1385,7 @@ static void idle(void)
 {
     static uint64_t last_s;
     demo_progress();
+    apps_idle();
     if (dt_scanning()) {
         uint64_t t0 = timer_us();
         while (dt_step(1) && timer_us() - t0 < 10000) { }
@@ -1393,6 +1458,7 @@ static bool start_toolbox(void)
         return false;
     }
     SetMenuBar(mbar);
+    apps_init(GetMenuHandle(MENU_APPLE));
     DrawMenuBar();
     eventsrc_init(screen.w, screen.h);
     return true;
@@ -1433,10 +1499,12 @@ void desktop_thread(void *arg)
             sleep = MIN(sleep, 6u);
         if (dt_scanning())
             sleep = 1;
+        sleep = MIN(sleep, apps_sleep_ticks());
         EventRecord e;
         if (WaitNextEvent(everyEvent, &e, MAX(sleep, 1u), 0))
             dispatch(&e);
         idle();
+        apps_sync_menu();
     }
 }
 

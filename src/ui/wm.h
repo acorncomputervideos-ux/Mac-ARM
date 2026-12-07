@@ -87,6 +87,7 @@ void viewer_draw_picture(rect_t r);
 enum win_kind viewer_click_picture(rect_t r, int x, int y);
 void viewer_close(void);
 const char *viewer_title(void);              /* leaf name of the open file */
+const char *viewer_path(void);               /* its whole path */
 
 /* panel.c: desktop appearance and the Desktop Settings control panel. */
 void appearance_load(void);                  /* after the boot volume mounts */

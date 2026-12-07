@@ -49,6 +49,11 @@ struct out {
     size_t cap, len;
 };
 
+/* The kernel log: the last KLOG_SIZE bytes printed, for the Console. */
+#define KLOG_SIZE 32768
+static char klog[KLOG_SIZE];
+static uint32_t klog_head;                  /* bytes ever printed */
+
 static void emit(struct out *o, char c)
 {
     if (o->buf) {
@@ -56,6 +61,7 @@ static void emit(struct out *o, char c)
             o->buf[o->len] = c;
     } else {
         uart_putc(c);
+        klog[klog_head++ % KLOG_SIZE] = c;
     }
     o->len++;
 }
@@ -184,6 +190,29 @@ int kprintf(const char *fmt, ...)
     if (lock)
         spin_unlock(&print_lock);
     return r;
+}
+
+uint32_t klog_pos(void) { return klog_head; }
+
+uint32_t klog_copy(uint32_t from, char *out, uint32_t cap, uint32_t *start)
+{
+    bool lock = !kprintf_unlocked && mmu_enabled();
+    if (lock)
+        spin_lock(&print_lock);
+    uint32_t head = klog_head;
+    uint32_t oldest = head > KLOG_SIZE ? head - KLOG_SIZE : 0;
+    if (from < oldest)
+        from = oldest;
+    if (head - from > cap)
+        from = head - cap;
+    uint32_t n = head - from;
+    for (uint32_t i = 0; i < n; i++)
+        out[i] = klog[(from + i) % KLOG_SIZE];
+    if (lock)
+        spin_unlock(&print_lock);
+    if (start)
+        *start = from;
+    return n;
 }
 
 int strcmp(const char *a, const char *b)

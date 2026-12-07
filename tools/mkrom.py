@@ -132,11 +132,21 @@ DITLS = {
     133: [(BUTTON, (90, 300, 110, 380), "OK"), (BUTTON, (90, 210, 110, 290), "Cancel"),
           (STATTEXT | DISABLED, (10, 74, 80, 384),
            "The Bin contains ^0. Are you sure you want to permanently remove ^1?")],
+    # The built-in applications (src/apps): Save As, save changes, a note.
+    140: [(BUTTON, (96, 266, 116, 344), "Save"), (BUTTON, (96, 178, 116, 256), "Cancel"),
+          (STATTEXT | DISABLED, (14, 20, 32, 344), "^0"),
+          (EDITTEXT, (46, 23, 62, 341), "untitled")],
+    141: [(BUTTON, (90, 310, 110, 380), "Save"), (BUTTON, (90, 210, 110, 290), "Cancel"),
+          (BUTTON, (90, 74, 110, 174), "Don't Save"),
+          (STATTEXT | DISABLED, (10, 74, 74, 384), "Save changes to \u201c^0\u201d before closing?")],
+    142: [(BUTTON, (90, 310, 110, 380), "OK"), (STATTEXT | DISABLED, (10, 74, 80, 384), "^0")],
 }
 ALERTS = [(128, 122, 400, 128), (129, 122, 400, 129), (130, 122, 400, 130),    # id, height, width, DITL
-          (131, 122, 400, 132), (132, 122, 400, 133)]
+          (131, 122, 400, 132), (132, 122, 400, 133),
+          (140, 122, 400, 141), (141, 122, 400, 142)]   # the built-in apps
 MOVABLE_DBOX = 5
-DIALOGS = [(128, 128, 364, MOVABLE_DBOX, "New Folder", 131)]                  # id, height, width, proc, title, DITL
+DIALOGS = [(128, 128, 364, MOVABLE_DBOX, "New Folder", 131),                  # id, height, width, proc, title, DITL
+           (129, 128, 364, MOVABLE_DBOX, "Save", 140)]
 
 # The shell's windows: ID = 128 + kind (the kind is also the refCon).
 # Bounds are the content area in global coordinates, for a 1024x768 screen.

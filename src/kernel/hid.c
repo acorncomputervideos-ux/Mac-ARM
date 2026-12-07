@@ -17,8 +17,8 @@
 #define HID_SET_IDLE     0x0A
 #define HID_SET_PROTOCOL 0x0B
 
-#define REPEAT_DELAY_US 500000
-#define REPEAT_RATE_US  40000
+/* Key repeat: the Keyboard control panel sets these (hid_set_repeat). */
+static volatile uint32_t repeat_delay_us = 500000, repeat_rate_us = 40000;
 #define MAX_HID 8
 
 struct hid {
@@ -109,7 +109,7 @@ static void keyboard_report(struct hid *h, const uint8_t *r, int n)
         event_post(EV_KEY_DOWN, msg);
         h->repeat_key = u;
         h->repeat_msg = msg;
-        h->repeat_at = timer_us() + REPEAT_DELAY_US;
+        h->repeat_at = timer_us() + repeat_delay_us;
     }
     for (int i = 2; i < 8; i++) {               /* releases */
         uint8_t u = h->prev[i];
@@ -241,13 +241,19 @@ void hid_poll(void)
             usb_control(h->dev, USB_TYPE_CLASS | USB_RCPT_IF, HID_SET_REPORT, 0x0200,
                         (uint16_t)h->iface, &led, 1);
         }
-        if (h->repeat_key && now >= h->repeat_at) {
+        if (h->repeat_key && repeat_delay_us && now >= h->repeat_at) {
             event_post(EV_KEY_DOWN, h->repeat_msg | KEY_REPEAT);
-            h->repeat_at = now + REPEAT_RATE_US;
+            h->repeat_at = now + repeat_rate_us;
         }
     }
     if (acc_dx || acc_dy) {
         event_post(EV_MOUSE_MOVED, (uint16_t)acc_dx | (uint32_t)(uint16_t)acc_dy << 16);
         acc_dx = acc_dy = 0;
     }
+}
+
+void hid_set_repeat(uint32_t delay_us, uint32_t rate_us)
+{
+    repeat_rate_us = rate_us ? rate_us : 40000;
+    repeat_delay_us = delay_us;            /* 0: keys do not repeat */
 }

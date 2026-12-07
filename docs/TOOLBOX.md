@@ -357,6 +357,18 @@ lists, alert sounds, the alert stages' beeps and "show the alert only the
 nth time", and `DLGX`/`dftb` Appearance dialog features beyond default and
 cancel items. Movable modal dialogs can be dragged by their title bar.
 
+## Icons and bundles (`src/toolbox/icons.c`)
+- **Calls:** `icon_get_family` (an `'ICN#'`/`'icl4'`/`'icl8'` family from
+  the current file or along the resource chain), `icon_decode`,
+  `icon_bundle_id` (a file type's icon family from the current file's
+  `'BNDL'` and `'FREF'` resources, and the bundle's owner signature),
+  `icon_darken`, and the standard 4-bit and 8-bit colour tables.
+- **Sources:** *Inside Macintosh: More Macintosh Toolbox* ch. 5,
+  *Macintosh Toolbox Essentials* ch. 7, *Imaging With QuickDraw* (colour
+  tables). These are Ninefold's own calls, not the Icon Utilities API
+  (`PlotIconID` and icon suites come later).
+- How the Finder window uses them: [FILESYSTEM.md](FILESYSTEM.md#finder-windows-with-icons-milestone-7c).
+
 ## Resource formats
 
 Resources follow the documented Mac formats byte for byte, so that real

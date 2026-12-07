@@ -95,7 +95,7 @@ disasm: $(BUILD)/kernel8.elf
 # Test SD card image for QEMU (SCHEME=mbr|gpt|apm). Never touches real cards.
 SCHEME ?= mbr
 # Built-in resources (the shell's menus and windows), linked into the kernel
-$(BUILD)/ROM.rsrc: tools/mkrom.py tools/mksystem.py tools/rsrc.py $(wildcard third_party/fonts/*.bdf)
+$(BUILD)/ROM.rsrc: tools/mkrom.py tools/mksystem.py tools/rsrc.py tools/icons.py $(wildcard third_party/fonts/*.bdf)
 	@mkdir -p $(@D)
 	python3 tools/mkrom.py $@
 $(BUILD)/src/toolbox/romrsrc.o: $(BUILD)/ROM.rsrc
@@ -173,6 +173,9 @@ test: $(BUILD)/System.rsrc $(BUILD)/ROM.rsrc
 	python3 tests/host/mk_rsrc_tests.py $(BUILD)/tests/rsrc
 	$(HOSTCC) -std=c11 -O1 -Wall -Wextra -Isrc/include -Isrc tests/host/test_resource.c src/toolbox/resource.c src/toolbox/memory.c -o $(BUILD)/tests/test_resource
 	$(BUILD)/tests/test_resource $(BUILD)/tests/rsrc
+	python3 tests/host/mk_icon_tests.py $(BUILD)/tests/icons
+	$(HOSTCC) -std=c11 -O1 -Wall -Wextra -Isrc/include -Isrc tests/host/test_icons.c src/toolbox/icons.c src/toolbox/resource.c src/toolbox/memory.c -o $(BUILD)/tests/test_icons
+	$(BUILD)/tests/test_icons $(BUILD)/tests/icons $(BUILD)/ROM.rsrc
 	@# Toolbox: Font Manager, against the BDF sources of System.rsrc
 	$(HOSTCC) -std=c11 -O1 -Wall -Wextra -Isrc/include -Isrc tests/host/test_fonts.c src/toolbox/fonts.c src/toolbox/resource.c src/toolbox/memory.c -o $(BUILD)/tests/test_fonts
 	$(BUILD)/tests/test_fonts $(BUILD)/System.rsrc third_party/fonts

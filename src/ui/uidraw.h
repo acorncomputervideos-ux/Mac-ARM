@@ -29,6 +29,8 @@ void ui_text_clipped(int x, int y, const char *s, int maxw, color_t c);   /* "..
 /* Images that live in kernel memory: 0xRRGGBB pixels, and the shell's
  * character-art icons (struct pixmap, transparent where '.'). */
 void ui_blit(int x, int y, int w, int h, const uint32_t *src, int stride);
+/* The same, transparent where a pixel's top byte is non-zero (icons). */
+void ui_blit_keyed(int x, int y, int w, int h, const uint32_t *src, int stride);
 void ui_pixmap(int x, int y, const struct pixmap *pm);
 
 void ui_button(rect_t r, const char *label, bool def);  /* a drawn (inert) push button */

@@ -45,7 +45,8 @@ struct vfs_dirent {
     bool hidden;                /* FAT hidden/system, HFS invisible */
     uint64_t size;              /* data fork */
     uint64_t rsrc_size;         /* resource fork (HFS) */
-    uint32_t type, creator;     /* Finder type and creator (HFS), else 0 */
+    uint32_t type, creator;     /* Finder type and creator, else 0 */
+    uint16_t finder_flags;      /* Finder flags (kHasCustomIcon, kIsInvisible...) */
     uint16_t year;              /* modification date; 0 if unknown */
     uint8_t month, day;
     uint8_t wrap;               /* enum vfs_wrap */

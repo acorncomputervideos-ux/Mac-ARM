@@ -10,15 +10,19 @@ needs before any disk is mounted: its menus ('MENU', 'MBAR'), window
 templates ('WIND'), control templates ('CNTL'), alerts and dialogs
 ('ALRT', 'DLOG', 'DITL'), and two fonts ('FOND', 'NFNT'): the system
 font, Ninefold System 12, and Ninefold Mono 10, as a Mac carries its
-system font in ROM. The System file on the SD card adds the others.
+system font in ROM. The System file on the SD card adds the others. It
+also holds the generic icon families ('ICN#', 'icl4', 'icl8'), original
+artwork from tools/icons.py, under the standard IDs.
 
 Formats: "Inside Macintosh: Macintosh Toolbox Essentials", chapters 3
-(MENU, MBAR), 4 (WIND), 5 (CNTL) and 6 (ALRT, DLOG, DITL).
+(MENU, MBAR), 4 (WIND), 5 (CNTL) and 6 (ALRT, DLOG, DITL); "Inside
+Macintosh: More Macintosh Toolbox", chapter 5 (icon families).
 """
 import os, struct, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from rsrc import ResourceFork
 import mksystem
+import icons
 
 ROM_FONTS = [
     (0, "Ninefold System", [("ninefold-system-12.bdf", 12, 0)]),
@@ -100,9 +104,9 @@ def dlog_res(height, width, proc_id, title, ditl, visible=True, go_away=False, p
 # The shell's menus.
 MENUS = [
     (128, APPLE_TITLE, ["About Ninefold…", "-", "Desktop Settings…", "(Chooser"]),
-    (129, "File", ["New Folder/N", "Open Volume/O", "-", "Get Info/I", "-", "Close Window/W"]),
+    (129, "File", ["New Folder/N", "Open/O", "Open Volume", "-", "Get Info/I", "-", "Close Window/W"]),
     (130, "Edit", ["(Undo/Z", "-", "(Cut/X", "(Copy/C", "(Paste/V", "(Clear", "(Select All/A"]),
-    (131, "View", ["(as Icons", "(as List", "-", "Clean Up"]),
+    (131, "View", ["as Icons", "as List", "-", "Clean Up"]),
     (132, "Special", ["(Empty Bin…", "Memory Test", "CPU Monitor", "Parallel Demo",
                       "QuickDraw Demo", "-", "Restart", "Shut Down"]),
     (133, "Help", ["Ninefold Help/?"]),
@@ -170,6 +174,8 @@ def build():
     for cid, (t, l, b, r), proc, title in CONTROLS:
         rf.add(b"CNTL", cid, cntl_res(t, l, b, r, proc, title))
     mksystem.add_fonts(rf, ROM_FONTS)
+    for rid, draw in icons.GENERIC:             # the Finder's generic icons
+        icons.add_family(rf, rid, draw())
     return rf
 
 

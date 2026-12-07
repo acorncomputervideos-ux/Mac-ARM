@@ -70,8 +70,8 @@ static uint32_t last_click_when;
 /* menu IDs and item numbers (tools/mkrom.py) */
 enum { MENU_APPLE = 128, MENU_FILE, MENU_EDIT, MENU_VIEW, MENU_SPECIAL, MENU_HELP };
 enum { I_ABOUT = 1, I_DESKSET = 3 };
-enum { I_NEW_FOLDER = 1, I_OPEN_VOLUME = 2, I_GET_INFO = 4, I_CLOSE = 6 };
-enum { I_CLEAN_UP = 4 };
+enum { I_NEW_FOLDER = 1, I_OPEN = 2, I_OPEN_VOLUME = 3, I_GET_INFO = 5, I_CLOSE = 7 };
+enum { I_AS_ICONS = 1, I_AS_LIST = 2, I_CLEAN_UP = 4 };
 enum { I_MEMTEST = 2, I_CPU = 3, I_PDEMO = 4, I_QDDEMO = 5, I_RESTART = 7, I_SHUTDOWN = 8 };
 /* dialogs and alerts (tools/mkrom.py) */
 enum { ALRT_RESTART = 128, ALRT_SHUTDOWN = 129, ALRT_ERROR = 130, DLOG_NEW_FOLDER = 128 };
@@ -137,7 +137,7 @@ static void draw_about(rect_t r)
 
     int y = r.y + TITLE_H + 14;
     ui_pixmap(r.x + 20, y, &logo_pm);
-    ui_text(r.x + 44, y, "Ninefold 0.13 - Milestone 7b", C_BLACK);
+    ui_text(r.x + 44, y, "Ninefold 0.14 - Milestone 7c", C_BLACK);
     ui_text(r.x + 44, y + 15, "bare-metal AArch64, no Linux underneath", C_SHADOW);
     y += 40;
     ui_hline(r.x + 16, y - 8, r.w - 32, C_PLAT_DK);
@@ -181,9 +181,10 @@ static void draw_help(rect_t r)
         "(W A S D faster), space clicks, h presses and releases",
         "the button (to drag a window), ` switches to typing.",
         "",
-        "Double-click the SD card icon to browse it. Windows can",
-        "be dragged, zoomed, collapsed and closed; several can be",
-        "open at once. Menus stay open after a click.",
+        "Double-click the SD card icon to browse it. In its",
+        "window, click to select and double-click (or File > Open)",
+        "to open; View shows icons or a list. Windows can be",
+        "dragged, zoomed and closed. Menus stay open after a click.",
         "",
         "Serial: GPIO14 = TX (pin 8), GPIO15 = RX (pin 10),",
         "GND (pin 6), 115200 baud 8N1, 3.3 V levels only.",
@@ -887,6 +888,8 @@ static void new_folder(void)
     refresh(WIN_FILES);
 }
 
+static void files_opened(int k);
+
 static void adjust_menus(void)
 {
     MenuHandle f = GetMenuHandle(MENU_FILE);
@@ -896,6 +899,11 @@ static void adjust_menus(void)
         EnableItem(f, I_CLOSE);
     else
         DisableItem(f, I_CLOSE);
+    MenuHandle v = GetMenuHandle(MENU_VIEW);
+    if (v) {
+        CheckItem(v, I_AS_ICONS, files_get_view() == FILES_ICONS);
+        CheckItem(v, I_AS_LIST, files_get_view() == FILES_LIST);
+    }
 }
 
 static void do_command(int32_t choice)
@@ -912,6 +920,11 @@ static void do_command(int32_t choice)
     case MENU_FILE:
         if (item == I_NEW_FOLDER) {
             new_folder();
+        } else if (item == I_OPEN) {
+            if (kind_of(FrontWindow()) == WIN_FILES)
+                files_opened(files_open_selection());
+            else
+                open_volume();
         } else if (item == I_OPEN_VOLUME) {
             open_volume();
         } else if (item == I_GET_INFO) {
@@ -921,8 +934,15 @@ static void do_command(int32_t choice)
         }
         break;
     case MENU_VIEW:
-        if (item == I_CLEAN_UP)
+        if (item == I_CLEAN_UP) {
             repaint_desktop();
+        } else if (item == I_AS_ICONS || item == I_AS_LIST) {
+            files_set_view(item == I_AS_ICONS ? FILES_ICONS : FILES_LIST);
+            if (wins[WIN_FILES]) {
+                sync_controls(WIN_FILES);
+                refresh(WIN_FILES);
+            }
+        }
         break;
     case MENU_SPECIAL:
         switch (item) {
@@ -984,7 +1004,17 @@ static bool control_click(WindowPtr w, Point global)
     return part != 0;
 }
 
-static void content_click(WindowPtr w, Point p)
+/* After the Files window opened something. */
+static void files_opened(int k)
+{
+    update_title(WIN_FILES);
+    sync_controls(WIN_FILES);
+    refresh(WIN_FILES);
+    if (k == WIN_TEXT || k == WIN_PICTURE)
+        open_viewer(k);
+}
+
+static void content_click(WindowPtr w, Point p, uint32_t when)
 {
     int kind = kind_of(w);
     rect_t r = outer_of(w);
@@ -997,11 +1027,7 @@ static void content_click(WindowPtr w, Point p)
     SetPort(save);
     switch (kind) {
     case WIN_FILES: {
-        int k = files_click(r, p.h, p.v);
-        update_title(WIN_FILES);
-        refresh(WIN_FILES);
-        if (k == WIN_TEXT || k == WIN_PICTURE)
-            open_viewer(k);
+        files_opened(files_click(r, p.h, p.v, when));
         break;
     }
     case WIN_PICTURE:
@@ -1070,7 +1096,7 @@ static void do_mouse_down(const EventRecord *e)
         if (w != FrontWindow())
             SelectWindow(w);
         else
-            content_click(w, e->where);
+            content_click(w, e->where, e->when);
         break;
     case inDesk:
         desk_click(e);
@@ -1087,6 +1113,10 @@ static void do_key(const EventRecord *e)
         return;
     }
     int kind = kind_of(FrontWindow());
+    if (kind == WIN_FILES && (c == '\r' || c == 0x03)) {   /* Return, Enter: open the selection */
+        files_opened(files_open_selection());
+        return;
+    }
     if (kind == WIN_TEXT || kind == WIN_FILES) {    /* scroll */
         if (code == 0x7d || c == 0x1f)              scroll_by(kind, 1, 0);     /* down arrow */
         else if (code == 0x7e || c == 0x1e)         scroll_by(kind, -1, 0);    /* up arrow */

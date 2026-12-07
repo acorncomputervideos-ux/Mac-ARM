@@ -127,6 +127,11 @@ void ui_blit(int x, int y, int w, int h, const uint32_t *src, int stride)
     qd_blit_native(src, w, h, stride, (int16_t)x, (int16_t)y, false);
 }
 
+void ui_blit_keyed(int x, int y, int w, int h, const uint32_t *src, int stride)
+{
+    qd_blit_native(src, w, h, stride, (int16_t)x, (int16_t)y, true);
+}
+
 static int hexval(char c)
 {
     return c >= '0' && c <= '9' ? c - '0' : c >= 'a' && c <= 'f' ? c - 'a' + 10 : c >= 'A' && c <= 'F' ? c - 'A' + 10 : 0;

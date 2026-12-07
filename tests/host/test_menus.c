@@ -118,10 +118,10 @@ int main(int argc, char **argv)
 
     MenuHandle file = GetMenuHandle(129), edit = GetMenuHandle(130), special = GetMenuHandle(132);
     uint8_t t[256];
-    CHECK(file && CountMenuItems(file) == 6, "File has 6 items");
+    CHECK(file && CountMenuItems(file) == 7, "File has 7 items");
     GetMenuItemText(file, 1, t);
     CHECK(t[0] == 10 && !memcmp(t + 1, "New Folder", 10) && ival(file, 1, GetItemCmd) == 'N', "New Folder /N");
-    CHECK(!mm_item_enabled(file, 3) && mm_item_enabled(file, 2), "dividers are disabled");
+    CHECK(!mm_item_enabled(file, 4) && mm_item_enabled(file, 3), "dividers are disabled");
     CHECK(!mm_item_enabled(edit, 1) && mm_item_enabled(edit, 0), "Undo disabled, Edit enabled");
     GetMenuItemText(GetMenuHandle(128), 1, t);
     CHECK(t[0] == 15 && t[15] == 0xc9, "About Ninefold\xc9 in Mac Roman");
@@ -167,7 +167,7 @@ int main(int argc, char **argv)
     DisposeMenu(wm);
 
     /* MenuKey */
-    CHECK(MenuKey('w') == (129 << 16 | 6), "Cmd-W is Close Window");
+    CHECK(MenuKey('w') == (129 << 16 | 7), "Cmd-W is Close Window");
     CHECK(px(title_x(list, 129), 5) == 0x3355cc, "MenuKey highlights the title");
     HiliteMenu(0);
     CHECK(px(title_x(list, 129), 5) == 0xdddddd, "HiliteMenu(0)");

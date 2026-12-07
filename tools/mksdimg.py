@@ -257,13 +257,26 @@ def pstr(t):
 
 def sample_mac_files():
     """Mac files as macOS leaves them on a FAT card: an application whose
-    resource fork is in an AppleDouble "._" file, and a MacBinary document."""
-    import macfile, rsrc
+    resource fork is in an AppleDouble "._" file, one of its documents,
+    a file with a custom icon, and a MacBinary document."""
+    import icons, macfile, rsrc
     app = rsrc.ResourceFork()
     app.add(b"STR ", 128, pstr("Hello from a resource fork on FAT32."))
     app.add(b"STR#", 128, struct.pack(">H", 2) + pstr("AppleDouble keeps it in \"._Sample App\".") +
             pstr("Ninefold reads it; it cannot run applications yet."))
     app.add(b"vers", 1, bytes([0x01, 0x00, 0x80, 0x00, 0, 0]) + pstr("1.0") + pstr("1.0, an original sample"))
+    # The Finder's bundle: owner 'NFSA'; FREF 128 (APPL) and 129 (NFSD)
+    # use icon families 128 and 129.
+    app.add(b"BNDL", 128, struct.pack(">4shh", b"NFSA", 0, 1) +
+            struct.pack(">4sh4h", b"ICN#", 1, 0, 128, 1, 129) +
+            struct.pack(">4sh4h", b"FREF", 1, 0, 128, 1, 129))
+    app.add(b"FREF", 128, b"APPL" + struct.pack(">h", 0) + b"\0")
+    app.add(b"FREF", 129, b"NFSD" + struct.pack(">h", 1) + b"\0")
+    app.add(b"NFSA", 0, pstr("Ninefold sample application"))
+    icons.add_family(app, 128, icons.sample_app())
+    icons.add_family(app, 129, icons.sample_doc())
+    custom = rsrc.ResourceFork()
+    icons.add_family(custom, -16455, icons.custom_icon())
     note = rsrc.ResourceFork()
     note.add(b"STR ", 128, pstr("A resource inside a MacBinary file."))
     text = ("This document came to the card as MacBinary: one file holding the\r"
@@ -273,6 +286,10 @@ def sample_mac_files():
     return {
         "Sample App": b"",
         "._Sample App": macfile.appledouble(b"APPL", b"NFSA", app.to_bytes()),
+        "Sample Document": b"A document of Sample App.\n",
+        "._Sample Document": macfile.appledouble(b"NFSD", b"NFSA", b""),
+        "Custom Icon": b"This file has its own icon.\n",
+        "._Custom Icon": macfile.appledouble(b"TEXT", b"ttxt", custom.to_bytes(), flags=0x0400),
         "Mac Note.bin": macfile.macbinary(b"Mac Note", b"TEXT", b"ttxt", text, note.to_bytes()),
     }
 

@@ -166,6 +166,7 @@ static void hfs_to_vfs(const struct hfs_dirent *d, struct vfs_dirent *e)
     ksnprintf(e->name, sizeof e->name, "%s", d->name);
     e->dir = d->dir;
     e->hidden = d->finder_flags & 0x4000;                 /* kIsInvisible */
+    e->finder_flags = d->finder_flags;
     e->size = d->data_size;
     e->rsrc_size = d->rsrc_size;
     e->type = d->type;
@@ -271,6 +272,7 @@ static void fat_mac_info(struct fat_vol *fv, const char *rel, int sidecar, struc
     fat_close(f);
     e->type = mi->type;
     e->creator = mi->creator;
+    e->finder_flags = mi->finder_flags;
     if (mi->finder_flags & 0x4000)                  /* kIsInvisible */
         e->hidden = true;
     kfree(mi);

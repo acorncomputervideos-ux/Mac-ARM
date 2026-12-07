@@ -32,7 +32,13 @@ rect_t window_content(rect_t r);
  * (viewer_click_picture: WIN_DESKSET when the desktop picture changed). */
 void files_open(const char *path);            /* e.g. "/NINEBOOT" */
 void files_draw(rect_t r);
-enum win_kind files_click(rect_t r, int x, int y);
+/* A click selects; a double-click (within GetDblTime of the last, on the
+ * same item) opens. Returns the window to show (WIN_TEXT for a text file). */
+enum win_kind files_click(rect_t r, int x, int y, uint32_t when);
+enum win_kind files_open_selection(void);      /* File > Open */
+enum files_view { FILES_ICONS, FILES_LIST };
+enum files_view files_get_view(void);
+void files_set_view(enum files_view v);        /* saved in settings.txt */
 int files_new_folder(const char *name);       /* 0 or a vfs error */
 /* Scrolling, by rows (files) or lines (text): the shell's scroll bars. */
 rect_t files_scroll_rect(rect_t r);

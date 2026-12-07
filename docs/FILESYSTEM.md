@@ -145,6 +145,62 @@ Not yet: AppleSingle files (one file, both forks) are parsed but not
 offered by the VFS; `__MACOSX/` folders from zips unpacked elsewhere are
 shown as they are; writing resource forks.
 
+## Finder windows with icons (milestone 7c)
+The Files window now shows icons, like a Finder window. **View ▸ as Icons**
+and **View ▸ as List** switch between a grid of 32×32 icons and a list
+with small icons, name, size, kind and date. The choice is saved as
+`finder.view` in `settings.txt`. A click selects an item. A double-click,
+**File ▸ Open** (⌘O) or Return opens it.
+
+Where each icon comes from, in the order the Finder uses
+(*Inside Macintosh: Macintosh Toolbox Essentials*, ch. 7):
+
+1. **The file's own icon**: if its Finder flags have `kHasCustomIcon`
+   (0x0400), the icon family with ID −16455 in its resource fork.
+2. **An application's bundle**: an application's resource fork holds a
+   `'BNDL'` that maps its file types (through `'FREF'` resources) to icon
+   families. An application gets its `APPL` icon from its own bundle. A
+   document gets its icon from the bundle of its creator application,
+   when that application is in the **same folder** (up to 16 applications
+   per folder are read).
+3. **A generic icon** from Ninefold's ROM: document, folder,
+   application, hard disk (HFS volumes), SD card (FAT32 volumes), text,
+   picture, disk image, enclosing folder and kernel.
+
+The resource forks come from HFS volumes, AppleDouble `._` files and
+MacBinary files (7a and 7b), so a classic Mac application copied from a
+Mac shows its own icon.
+
+Icon families are decoded by `src/toolbox/icons.c`: `'ICN#'` (1-bit icon
+and mask), `'icl4'` and `'icl8'`, using the deepest one present
+(*Inside Macintosh: More Macintosh Toolbox*, ch. 5). The 4-bit and 8-bit
+colours are the Mac's standard colour tables as published in *Inside
+Macintosh: Imaging With QuickDraw*; the 8-bit table is computed (a 6×6×6
+colour cube plus ramps). A selected icon is drawn darkened, its name
+white on black.
+
+**Provenance.** The code is original, written from the published formats.
+The generic icons are **original artwork** drawn in `tools/icons.py`, not
+copies of Apple's icons; they use the standard resource IDs (−4000
+document, −3999 folder, −3996 application, −3995 hard disk; 9000 up are
+Ninefold's own) so the lookup works like the Mac's.
+
+**Tested** by `tests/host/test_icons.c`: the colour tables against their
+published entries; every ROM icon and test families in all three depths
+against pixels decoded independently in Python
+(`tests/host/mk_icon_tests.py`); one-deep and chain lookups; bundles with
+several types; missing and truncated bundles; and 300 randomly damaged
+bundles under AddressSanitizer. The test card has a *Sample App* with a
+bundle, a document of its own, and a file with a custom icon.
+
+Not yet: the desktop database (a document whose application is in
+another folder gets the generic icon), small `'ics#'` icons (the list
+view scales the large ones down), icon positions, dragging icons and
+*Clean Up*.
+
+![Icons from a bundle, a custom icon and generic icons](media/ninefold-m7c-icons.png)
+![The list view with small icons](media/ninefold-m7c-list.png)
+
 ## Disk images
 Click a disk image file in the Files window and it is mounted, read-only,
 as one more volume. That works for any image on a FAT32 or HFS volume:
@@ -210,10 +266,11 @@ up to 4096×4096. On a Mac, Preview's *Export...* won't write BMP, but
 `sips -s format bmp in.png --out out.bmp` will.
 
 ## In the desktop
-* **Click the SD card icon** to open the volume as a list: name, size,
-  kind, date. Click a folder to open it, `..` to go back, a text file to
-  read it, a `.bmp` to view it, a disk image to mount it. `..` at a
-  volume's top goes to **Volumes**, the list of everything mounted.
+* **Double-click the SD card icon** to open the volume, as icons or a
+  list (see above). Open a folder to go into it, *Enclosing Folder* to go
+  back, a text file to read it, a `.bmp` to view it, a disk image to
+  mount it. *All Volumes* at a volume's top goes to **Volumes**, the list
+  of everything mounted.
   On HFS, the kind comes from the Finder type (`TEXT`, `APPL`) and the
   size counts both forks, as the Finder does.
 * Names are drawn in Mac Roman, the fonts' character set. Accents become
@@ -270,5 +327,5 @@ the desktop with all four cores; a corrupted transfer is refused with
   alias resolution.
 * Compressed disk images (NDIF, UDIF `.dmg`).
 * Writing resource forks or Finder info to FAT32 (AppleDouble files are
-  read, not created). Finder windows with icons: milestone 7c.
+  read, not created).
 * exFAT, renaming and drag-and-drop.

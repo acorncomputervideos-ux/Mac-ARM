@@ -37,7 +37,10 @@ the SD card. There is no Linux underneath, and it is not SheepShaver.
 > partitioned) ([docs/FILESYSTEM.md](docs/FILESYSTEM.md)). Milestone 7b
 > gives files on the FAT32 card their Mac parts too: resource forks and
 > Finder info from the `._` (AppleDouble) files macOS writes, and from
-> MacBinary files. It cannot run Mac applications yet.
+> MacBinary files. Milestone 7c makes the Files window a Finder window
+> with icons: an application's own icon from its bundle, its documents'
+> icons, custom icons, and original generic icons. It cannot run Mac
+> applications yet.
 > See [docs/ROADMAP.md](docs/ROADMAP.md).
 
 **This is not Apple's Mac OS 9.** Apple has not released classic Mac OS
@@ -58,7 +61,7 @@ make send PORT=/dev/cu.usbserial-XXXX   # load a build onto a real Pi over seria
 
 Real hardware: [docs/HARDWARE-SETUP.md](docs/HARDWARE-SETUP.md).
 
-![Milestone 7a in QEMU: FAT32 and three HFS disk images mounted side by side](docs/media/ninefold-m7a-volumes.png)
+![Milestone 7c in QEMU: a Finder window with icons from application bundles](docs/media/ninefold-m7c-icons.png)
 
 ## Layout
 
@@ -81,13 +84,14 @@ src/gfx/                   2D renderer (seed of QuickDraw), 7x13 bitmap font, BM
 src/toolbox/               Toolbox (clean-room Mac APIs): guest memory, Memory Manager,
                            Resource Manager, Font Manager, QuickDraw, Event Manager,
                            Window Manager, Menu Manager, Control Manager, TextEdit,
-                           Dialog Manager and alerts, built-in ROM resources
+                           Dialog Manager and alerts, icons and bundles, built-in ROM resources
 src/ui/                    desktop shell, file browser + viewers, Desktop Settings,
                            CPU Monitor, parallel demo, QuickDraw demo, original artwork;
                            uidraw: the shell's drawing kit on QuickDraw
 tools/mkfont.py            PCF/BDF -> C font converter (built-in fallback font)
 tools/makebdf.py           outline/PCF fonts -> BDF bitmaps (run once, needs Pillow)
-tools/mkrom.py             builds the built-in resources ('MENU', 'MBAR', 'WIND') linked into the kernel
+tools/mkrom.py             builds the built-in resources ('MENU', 'MBAR', 'WIND', icons) linked into the kernel
+tools/icons.py             Ninefold's icons (original artwork) and icon family encoding
 tools/mksystem.py          builds System.rsrc ('FOND'/'NFNT' fonts) for the SD card
 tools/rsrc.py              resource fork reader/writer
 tools/mksdimg.py           test SD images (MBR/GPT/Apple Partition Map, FAT32 with files)

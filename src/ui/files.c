@@ -1,26 +1,41 @@
 /*
- * File browser (a precursor of the Finder's list view) and simple text and
- * picture viewers, on top of the VFS.
+ * The Finder's windows (a first version) and simple text and picture
+ * viewers, on top of the VFS.
  *
- * One click opens: a folder opens in place, ".." goes up, a text file
- * opens in the text viewer and a BMP in the picture viewer. "/" lists the
- * mounted volumes; a disk image file is mounted (read-only) when opened.
+ * A window shows a folder as icons or as a list (View menu). As in the
+ * Finder, a click selects an item and a double-click (or File > Open)
+ * opens it: a folder opens in place, a text file in the text viewer, a
+ * BMP in the picture viewer, a disk image is mounted. "/" lists the
+ * mounted volumes; the first item, "..", goes up.
+ *
+ * Icons come, as in the Finder, from (in order) the file's own custom icon
+ * (kHasCustomIcon, family -16455 in its resource fork), the application's
+ * bundle ('BNDL', 'FREF') for applications, the bundle of the document's
+ * creator application when that application is in the same folder, and
+ * otherwise the built-in generic icons. See src/toolbox/icons.h.
  */
 #include "ui/wm.h"
 #include "ui/uidraw.h"
 #include "gfx/bmp.h"
 #include "heap.h"
 #include "kprintf.h"
+#include "settings.h"
 #include "vfs.h"
 #include "toolbox/resource.h"
+#include "toolbox/icons.h"
+#include "toolbox/eventmgr.h"
 
 #define MAX_ENTS 256
-#define ROW_H 17
+#define ROW_H 18
+#define CELL_W 96
+#define CELL_H 70
 
 /* An item: a file or folder, or at "/" a volume (vol >= 0). */
 struct ent {
     struct vfs_dirent d;
     int vol;
+    int16_t icon;                   /* generic icon family */
+    struct icon32 *own;             /* or its own icon (custom or from a bundle) */
 };
 
 static struct ent *ents;
@@ -30,64 +45,14 @@ static char cwd[512];
 static char msg[100];
 static color_t msg_col;
 static int list_err;
+#define UP_ITEM (-1)
+#define SEL_NOTHING (-2)
 
-/* ---- small original icons (16x14) -------------------------------------- */
-static const char *const folder_rows[] = {
-    "K000000 F9aa4dd Lc4caf0 Dfdfdfd",
-    "..KKKKK.........",
-    ".KLLLLLK........",
-    "KFFFFFFFKKKKKKK.",
-    "KLLLLLLLLLLLLLLK",
-    "KLFFFFFFFFFFFFFK",
-    "KLFFFFFFFFFFFFFK",
-    "KLFFFFFFFFFFFFFK",
-    "KLFFFFFFFFFFFFFK",
-    "KLFFFFFFFFFFFFFK",
-    "KLFFFFFFFFFFFFFK",
-    "KLFFFFFFFFFFFFFK",
-    "KFFFFFFFFFFFFFFK",
-    ".KKKKKKKKKKKKKK.",
-    "................",
-};
-static const struct pixmap folder_pm = { 16, 14, folder_rows };
-
-static const char *const doc_rows[] = {
-    "K000000 Wffffff G999999",
-    "..KKKKKKKK......",
-    "..KWWWWWWKK.....",
-    "..KWWWWWWKWK....",
-    "..KWGGGGWKKKK...",
-    "..KWWWWWWWWWK...",
-    "..KWGGGGGGGWK...",
-    "..KWWWWWWWWWK...",
-    "..KWGGGGGGGWK...",
-    "..KWWWWWWWWWK...",
-    "..KWGGGGGGGWK...",
-    "..KWWWWWWWWWK...",
-    "..KWWWWWWWWWK...",
-    "..KKKKKKKKKKK...",
-    "................",
-};
-static const struct pixmap doc_pm = { 16, 14, doc_rows };
-
-static const char *const pic_rows[] = {
-    "K000000 Wffffff B5577cc Y e0c050 G33aa55",
-    "..KKKKKKKK......",
-    "..KWWWWWWKK.....",
-    "..KWWWWWWKWK....",
-    "..KWWWWWWKKKK...",
-    "..KBBBBBBBBBK...",
-    "..KBBBYYBBBBK...",
-    "..KBBBYYBBBBK...",
-    "..KBBBBBBBGBK...",
-    "..KBBGBBBGGGK...",
-    "..KBGGGBGGGGK...",
-    "..KGGGGGGGGGK...",
-    "..KWWWWWWWWWK...",
-    "..KKKKKKKKKKK...",
-    "................",
-};
-static const struct pixmap pic_pm = { 16, 14, pic_rows };
+static enum files_view view = FILES_ICONS;
+static int sel = SEL_NOTHING;                /* the selected item: an index, UP_ITEM or SEL_NOTHING */
+static int last_hit = SEL_NOTHING;
+static uint32_t last_when;
+static int cols = 1;                         /* icon view: columns at the last layout */
 
 /* ---- helpers ------------------------------------------------------------- */
 static char lc(char c) { return (c >= 'A' && c <= 'Z') ? (char)(c + 32) : c; }
@@ -169,6 +134,181 @@ static void set_msg(color_t c, const char *fmt, const char *a, const char *b)
     msg_col = c;
 }
 
+/* ---- icons -------------------------------------------------------------------- */
+enum { IC_TEXT = 9000, IC_PICTURE, IC_DISK_IMAGE, IC_SD_CARD, IC_UP, IC_KERNEL };
+
+static const int16_t generic_ids[] = {
+    kGenericDocumentIconResource, kGenericFolderIconResource, kGenericApplicationIconResource,
+    kGenericHardDiskIconResource, IC_TEXT, IC_PICTURE, IC_DISK_IMAGE, IC_SD_CARD, IC_UP, IC_KERNEL,
+};
+static struct icon32 *generic[ARRAY_SIZE(generic_ids)];
+
+/* A built-in icon, decoded once from the ROM (or the System file). */
+static const struct icon32 *generic_icon(int16_t id)
+{
+    for (unsigned i = 0; i < ARRAY_SIZE(generic_ids); i++) {
+        if (generic_ids[i] != id)
+            continue;
+        if (!generic[i]) {
+            struct icon32 *ic = kmalloc(sizeof *ic);
+            if (ic && icon_get_family(id, false, ic))
+                generic[i] = ic;
+            else
+                kfree(ic);
+        }
+        return generic[i];
+    }
+    return NULL;
+}
+
+static int16_t generic_for(const struct ent *e)
+{
+    switch (kind_of(e)) {
+    case K_VOLUME: {
+        struct vfs_volume *v = vfs_volume(e->vol);
+        return v && v->kind == VFS_FAT ? IC_SD_CARD : kGenericHardDiskIconResource;
+    }
+    case K_FOLDER:  return kGenericFolderIconResource;
+    case K_TEXT:    return IC_TEXT;
+    case K_PICTURE: return IC_PICTURE;
+    case K_KERNEL:  return IC_KERNEL;
+    case K_IMAGE:   return IC_DISK_IMAGE;
+    case K_APP:     return kGenericApplicationIconResource;
+    default:        return kGenericDocumentIconResource;
+    }
+}
+
+static void item_path(const struct ent *e, char *out, int cap)
+{
+    ksnprintf(out, (size_t)cap, "%s/%s", at_top() ? "" : cwd, e->d.name);
+}
+
+/* Load icon family `id` from the open resource file into e->own. */
+static void take_family(struct ent *e, int16_t id)
+{
+    struct icon32 *ic = kmalloc(sizeof *ic);
+    if (ic && id && icon_get_family(id, true, ic)) {
+        kfree(e->own);
+        e->own = ic;
+    } else {
+        kfree(ic);
+    }
+}
+
+/* Applications in this folder, by signature: their bundles give their
+ * documents' icons (a one-folder stand-in for the desktop database). */
+#define MAX_APPS 16
+static struct { uint32_t sig; int ent; } apps[MAX_APPS];
+static int napps;
+
+static void assign_icons(void)
+{
+    char *path = kmalloc(sizeof cwd + 260);
+    if (!path)
+        return;
+    int16_t saved = CurResFile();
+    napps = 0;
+    for (int i = 0; i < nents; i++) {
+        struct ent *e = &ents[i];
+        e->icon = generic_for(e);
+        if (e->vol >= 0 || e->d.dir || !e->d.rsrc_size)
+            continue;
+        bool custom = e->d.finder_flags & kHasCustomIcon, app = kind_of(e) == K_APP;
+        if (!custom && !app)
+            continue;
+        item_path(e, path, sizeof cwd + 260);
+        int16_t ref = OpenResFilePath(path);
+        if (ref < 0)
+            continue;
+        uint32_t sig = 0;
+        int16_t id = custom ? kCustomIconResource : 0;
+        if (app) {
+            int16_t bid = icon_bundle_id(FOURCC('A', 'P', 'P', 'L'), &sig);
+            if (!custom)
+                id = bid;
+        }
+        take_family(e, id);
+        CloseResFile(ref);
+        if (sig && napps < MAX_APPS) {
+            apps[napps].sig = sig;
+            apps[napps++].ent = i;
+        }
+    }
+    /* documents of those applications */
+    for (int a = 0; a < napps; a++) {
+        bool any = false;
+        for (int i = 0; i < nents && !any; i++)
+            any = !ents[i].own && !ents[i].d.dir && ents[i].d.creator == apps[a].sig && ents[i].vol < 0 &&
+                  kind_of(&ents[i]) != K_APP;
+        if (!any)
+            continue;
+        item_path(&ents[apps[a].ent], path, sizeof cwd + 260);
+        int16_t ref = OpenResFilePath(path);
+        if (ref < 0)
+            continue;
+        for (int i = 0; i < nents; i++) {
+            struct ent *e = &ents[i];
+            if (!e->own && !e->d.dir && e->vol < 0 && e->d.creator == apps[a].sig && kind_of(e) != K_APP)
+                take_family(e, icon_bundle_id(e->d.type, NULL));
+        }
+        CloseResFile(ref);
+    }
+    UseResFile(saved);
+    kfree(path);
+}
+
+static const struct icon32 *icon_of(int idx)
+{
+    if (idx == UP_ITEM)
+        return generic_icon(IC_UP);
+    return ents[idx].own ? ents[idx].own : generic_icon(ents[idx].icon);
+}
+
+static void draw_icon(int x, int y, const struct icon32 *ic, bool selected)
+{
+    if (!ic)
+        return;
+    if (!selected) {
+        ui_blit_keyed(x, y, ICON_SIZE, ICON_SIZE, ic->px, ICON_SIZE);
+        return;
+    }
+    static struct icon32 dark;
+    dark = *ic;
+    icon_darken(&dark);
+    ui_blit_keyed(x, y, ICON_SIZE, ICON_SIZE, dark.px, ICON_SIZE);
+}
+
+/* The list view's small icon: the large one at half size (an opaque
+ * pixel wherever any of its four was, averaging those). */
+static void draw_small_icon(int x, int y, const struct icon32 *ic, bool selected)
+{
+    if (!ic)
+        return;
+    static uint32_t px[16 * 16];
+    for (int sy = 0; sy < 16; sy++)
+        for (int sx = 0; sx < 16; sx++) {
+            uint32_t r = 0, g = 0, b = 0, n = 0;
+            for (int k = 0; k < 4; k++) {
+                uint32_t c = ic->px[(sy * 2 + (k >> 1)) * ICON_SIZE + sx * 2 + (k & 1)];
+                if (c == ICON_CLEAR)
+                    continue;
+                r += c >> 16 & 0xff;
+                g += c >> 8 & 0xff;
+                b += c & 0xff;
+                n++;
+            }
+            if (!n) {
+                px[sy * 16 + sx] = ICON_CLEAR;
+                continue;
+            }
+            r /= n, g /= n, b /= n;
+            if (selected)
+                r >>= 1, g >>= 1, b >>= 1;
+            px[sy * 16 + sx] = r << 16 | g << 8 | b;
+        }
+    ui_blit_keyed(x, y, 16, 16, px, 16);
+}
+
 /* ---- listing --------------------------------------------------------------- */
 static int collect(void *ctx, const struct vfs_dirent *d)
 {
@@ -181,6 +321,7 @@ static int collect(void *ctx, const struct vfs_dirent *d)
         truncated = true;
         return 1;
     }
+    memset(&ents[nents], 0, sizeof ents[nents]);
     ents[nents].d = *d;
     ents[nents++].vol = -1;
     return 0;
@@ -198,9 +339,14 @@ static bool before(const struct ent *a, const struct ent *b)
 static void reload(void)
 {
     if (!ents)
-        ents = kmalloc(sizeof(struct ent) * MAX_ENTS);
+        ents = kzalloc(sizeof(struct ent) * MAX_ENTS);
+    for (int i = 0; ents && i < nents; i++) {
+        kfree(ents[i].own);
+        ents[i].own = NULL;
+    }
     nents = 0;
     top = 0;
+    sel = last_hit = SEL_NOTHING;
     truncated = false;
     if (!ents) {
         list_err = E_NOMEM;
@@ -231,40 +377,70 @@ static void reload(void)
         }
         ents[j + 1] = tmp;
     }
+    assign_icons();
 }
 
 void files_open(const char *path)
 {
     ksnprintf(cwd, sizeof cwd, "%s", path);
     msg[0] = 0;
+    const char *v = settings_get("finder.view", "icons");
+    view = !icmp(v, "list") ? FILES_LIST : FILES_ICONS;
     reload();
 }
 
-/* ---- drawing ---------------------------------------------------------------- */
+enum files_view files_get_view(void) { return view; }
+
+void files_set_view(enum files_view v)
+{
+    if (v == view)
+        return;
+    view = v;
+    top = 0;
+    settings_set("finder.view", v == FILES_LIST ? "list" : "icons");
+    settings_save();
+}
+
+/* ---- layout ------------------------------------------------------------------ */
 struct layout {
     rect_t c;
     int hdr_y, row_y, nrows, status_y;
     int col_name, col_size, col_kind, col_date;
     int lw;                         /* list width, left of the scroll bar */
+    int cols;                       /* icon view */
     rect_t scroll;                  /* the scroll bar (a Control Manager control) */
 };
 
 static void layout(rect_t r, struct layout *L)
 {
     L->c = window_content(r);
-    L->hdr_y = L->c.y + 3;
-    L->row_y = L->c.y + 21;
     L->status_y = L->c.y + L->c.h - 19;
-    L->nrows = (L->status_y - 2 - L->row_y) / ROW_H;
+    L->lw = L->c.w - 15;
+    L->scroll = R(L->c.x + L->c.w - 15, L->c.y - 1, 16, L->status_y - L->c.y + 2);
+    if (view == FILES_LIST) {
+        L->hdr_y = L->c.y + 3;
+        L->row_y = L->c.y + 21;
+        L->nrows = (L->status_y - 2 - L->row_y) / ROW_H;
+        L->cols = 1;
+    } else {
+        L->hdr_y = L->c.y;
+        L->row_y = L->c.y + 6;
+        L->cols = MAX(1, (L->lw - 8) / CELL_W);
+        L->nrows = MAX(1, (L->status_y - L->row_y) / CELL_H);
+    }
     L->col_name = L->c.x + 30;
     L->col_size = L->c.x + 380;     /* right edge */
     L->col_kind = L->c.x + 396;
     L->col_date = L->c.x + 510;
-    L->lw = L->c.w - 15;
-    L->scroll = R(L->c.x + L->c.w - 15, L->c.y - 1, 16, L->status_y - L->c.y + 2);
+    cols = L->cols;
 }
 
-static int total_rows(void) { return nents + (at_top() ? 0 : 1); }
+static int nitems(void) { return nents + (at_top() ? 0 : 1); }
+
+/* Item number (0 = first shown, "..", if any) to entry index. */
+static int item_index(int item) { return item - (at_top() ? 0 : 1); }
+
+static int total_rows(void) { return (nitems() + cols - 1) / cols; }
 
 /* Sizes count both forks, as the Finder does. */
 static void fmt_size(char *b, int n, const struct ent *e)
@@ -282,54 +458,82 @@ static void fmt_size(char *b, int n, const struct ent *e)
         ksnprintf(b, (size_t)n, "%u.%u GB", (unsigned)(sz >> 30), (unsigned)(((sz & 0x3FFFFFFF) * 10) >> 30));
 }
 
-void files_draw(rect_t r)
+static const char *up_label(void) { return in_folder() ? "Enclosing Folder" : "All Volumes"; }
+
+/* ---- drawing ---------------------------------------------------------------- */
+static void draw_list(const struct layout *L)
 {
-    struct layout L;
     char b[64];
-    draw_window_frame(r, files_title());
-    layout(r, &L);
-
-    ui_fill(R(L.c.x, L.c.y, L.lw, 19), C_PLAT_LT);
-    ui_hline(L.c.x, L.c.y + 19, L.lw, C_PLAT_DK);
-    ui_text(L.col_name, L.hdr_y, "Name", C_BLACK);
-    ui_text(L.col_size - ui_text_width("Size"), L.hdr_y, "Size", C_BLACK);
-    ui_text(L.col_kind, L.hdr_y, "Kind", C_BLACK);
-    ui_text(L.col_date, L.hdr_y, "Date Modified", C_BLACK);
-
-    if (list_err) {
-        ksnprintf(b, sizeof b, "Can't list %s: %s", files_title(), vfs_strerror(list_err));
-        ui_text(L.col_name, L.row_y + 4, b, C_ERROR);
-    }
-    bool up = !at_top();
-    int total = total_rows();
-    for (int i = 0; i < L.nrows && top + i < total; i++) {
-        int idx = top + i - (up ? 1 : 0);
-        int y = L.row_y + i * ROW_H;
-        if (i & 1)
-            ui_fill(R(L.c.x, y, L.lw, ROW_H), 0xf3f3f7);
-        if (idx < 0) {
-            ui_pixmap(L.c.x + 8, y + 1, &folder_pm);
-            ui_text(L.col_name, y + 2, in_folder() ? "..  (enclosing folder)" : "..  (all volumes)",
-                    C_SHADOW);
+    ui_fill(R(L->c.x, L->c.y, L->lw, 19), C_PLAT_LT);
+    ui_hline(L->c.x, L->c.y + 19, L->lw, C_PLAT_DK);
+    ui_text(L->col_name, L->hdr_y, "Name", C_BLACK);
+    ui_text(L->col_size - ui_text_width("Size"), L->hdr_y, "Size", C_BLACK);
+    ui_text(L->col_kind, L->hdr_y, "Kind", C_BLACK);
+    ui_text(L->col_date, L->hdr_y, "Date Modified", C_BLACK);
+    int total = nitems();
+    for (int i = 0; i < L->nrows && top + i < total; i++) {
+        int idx = item_index(top + i);
+        int y = L->row_y + i * ROW_H;
+        bool on = idx == sel;
+        if (on)
+            ui_fill(R(L->c.x, y, L->lw, ROW_H), 0x3355cc);
+        else if (i & 1)
+            ui_fill(R(L->c.x, y, L->lw, ROW_H), 0xf3f3f7);
+        color_t fg = on ? 0xffffff : C_BLACK;
+        draw_small_icon(L->c.x + 8, y + 1, icon_of(idx), on);
+        if (idx == UP_ITEM) {
+            ui_text(L->col_name, y + 2, up_label(), on ? fg : C_SHADOW);
             continue;
         }
         struct ent *e = &ents[idx];
         enum kind k = kind_of(e);
-        ui_pixmap(L.c.x + 8, y + 1, k == K_FOLDER || k == K_VOLUME ? &folder_pm : k == K_PICTURE ? &pic_pm : &doc_pm);
-        ui_text_clipped(L.col_name, y + 2, e->d.name, L.col_size - 80 - L.col_name, C_BLACK);
+        ui_text_clipped(L->col_name, y + 2, e->d.name, L->col_size - 80 - L->col_name, fg);
         fmt_size(b, sizeof b, e);
-        ui_text(L.col_size - ui_text_width(b), y + 2, b, C_BLACK);
+        ui_text(L->col_size - ui_text_width(b), y + 2, b, fg);
         if (k == K_VOLUME) {
             struct vfs_volume *v = vfs_volume(e->vol);
             ksnprintf(b, sizeof b, "%s volume%s", vfs_format_name(v), v->image[0] ? " (image)" : "");
-            ui_text(L.col_kind, y + 2, b, C_BLACK);
+            ui_text(L->col_kind, y + 2, b, fg);
         } else {
-            ui_text(L.col_kind, y + 2, kind_names[k], C_BLACK);
+            ui_text(L->col_kind, y + 2, kind_names[k], fg);
         }
         if (e->d.year) {
             ksnprintf(b, sizeof b, "%04u-%02u-%02u", e->d.year, e->d.month, e->d.day);
-            ui_text(L.col_date, y + 2, b, C_BLACK);
+            ui_text(L->col_date, y + 2, b, fg);
         }
+    }
+}
+
+static void draw_icons(const struct layout *L)
+{
+    int total = nitems();
+    for (int item = top * L->cols; item < total && item < (top + L->nrows) * L->cols; item++) {
+        int idx = item_index(item), row = item / L->cols - top, col = item % L->cols;
+        int x = L->c.x + 4 + col * CELL_W, y = L->row_y + row * CELL_H;
+        bool on = idx == sel;
+        draw_icon(x + (CELL_W - ICON_SIZE) / 2, y, icon_of(idx), on);
+        const char *name = idx == UP_ITEM ? up_label() : ents[idx].d.name;
+        /* the name, centred, clipped to the cell */
+        int w = MIN(ui_text_width(name), CELL_W - 6), tx = x + (CELL_W - w) / 2, ty = y + ICON_SIZE + 3;
+        if (on)
+            ui_fill(R(tx - 2, ty - 1, w + 4, ui_font_height() + 1), C_BLACK);
+        ui_text_clipped(tx, ty, name, CELL_W - 6, on ? 0xffffff : idx == UP_ITEM ? C_SHADOW : C_BLACK);
+    }
+}
+
+void files_draw(rect_t r)
+{
+    struct layout L;
+    draw_window_frame(r, files_title());
+    layout(r, &L);
+    if (view == FILES_LIST)
+        draw_list(&L);
+    else
+        draw_icons(&L);
+    if (list_err) {
+        char b[64];
+        ksnprintf(b, sizeof b, "Can't list %s: %s", files_title(), vfs_strerror(list_err));
+        ui_text(L.col_name, L.status_y - 24, b, C_ERROR);
     }
 
     /* Status bar: item count, free space, writability, last message. */
@@ -353,7 +557,7 @@ void files_draw(rect_t r)
     }
 }
 
-/* ---- clicks ------------------------------------------------------------------ */
+/* ---- opening ------------------------------------------------------------------ */
 static int open_text(const char *path);
 static int open_picture(const char *path);
 
@@ -402,19 +606,10 @@ static void mac_file_info(const struct ent *e, const char *path)
     set_msg(C_SHADOW, "%s%s", b, "");
 }
 
-enum win_kind files_click(rect_t r, int x, int y)
+static enum win_kind open_item(int idx)
 {
-    struct layout L;
-    layout(r, &L);
-    int total = total_rows();
     msg[0] = 0;
-    if (y < L.row_y || y >= L.row_y + L.nrows * ROW_H || x < L.c.x || x >= L.c.x + L.lw)
-        return WIN_FILES;
-    int row = top + (y - L.row_y) / ROW_H;
-    if (row >= total)
-        return WIN_FILES;
-    int idx = row - (at_top() ? 0 : 1);
-    if (idx < 0) {                       /* ".." */
+    if (idx == UP_ITEM) {
         int n = (int)strlen(cwd);
         while (n > 1 && cwd[n - 1] != '/')
             n--;
@@ -422,9 +617,11 @@ enum win_kind files_click(rect_t r, int x, int y)
         reload();
         return WIN_FILES;
     }
+    if (idx < 0 || idx >= nents)
+        return WIN_FILES;
     struct ent *e = &ents[idx];
     char path[sizeof cwd];
-    ksnprintf(path, sizeof path, "%s/%s", at_top() ? "" : cwd, e->d.name);
+    item_path(e, path, sizeof path);
     switch (kind_of(e)) {
     case K_IMAGE: {
         int v = vfs_mount_image(path);
@@ -462,6 +659,48 @@ enum win_kind files_click(rect_t r, int x, int y)
         mac_file_info(e, path);
         return WIN_FILES;
     }
+}
+
+enum win_kind files_open_selection(void) { return sel == SEL_NOTHING ? WIN_FILES : open_item(sel); }
+
+/* The item under (x, y), or SEL_NOTHING. */
+static int hit_item(const struct layout *L, int x, int y)
+{
+    if (x < L->c.x || x >= L->c.x + L->lw || y < L->row_y || y >= L->status_y)
+        return SEL_NOTHING;
+    int item;
+    if (view == FILES_LIST) {
+        int row = (y - L->row_y) / ROW_H;
+        if (row >= L->nrows)
+            return SEL_NOTHING;
+        item = top + row;
+    } else {
+        int col = (x - L->c.x - 4) / CELL_W, row = (y - L->row_y) / CELL_H;
+        if (x < L->c.x + 4 || col >= L->cols || row >= L->nrows)
+            return SEL_NOTHING;
+        /* the icon and its name, not the whole cell */
+        int cx = x - (L->c.x + 4 + col * CELL_W), cy = y - (L->row_y + row * CELL_H);
+        if (cy > ICON_SIZE + 3 + ui_font_height() || (cy < ICON_SIZE + 2 && (cx < (CELL_W - ICON_SIZE) / 2 ||
+                                                                          cx >= (CELL_W + ICON_SIZE) / 2)))
+            return SEL_NOTHING;
+        item = (top + row) * L->cols + col;
+    }
+    return item < nitems() ? item_index(item) : SEL_NOTHING;
+}
+
+enum win_kind files_click(rect_t r, int x, int y, uint32_t when)
+{
+    struct layout L;
+    layout(r, &L);
+    int hit = hit_item(&L, x, y);
+    bool dbl = hit != SEL_NOTHING && hit == last_hit && when - last_when <= GetDblTime();
+    last_hit = dbl ? SEL_NOTHING : hit;
+    last_when = when;
+    msg[0] = 0;
+    sel = hit;
+    if (dbl)
+        return open_item(hit);
+    return WIN_FILES;
 }
 
 int files_new_folder(const char *name)

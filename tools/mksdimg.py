@@ -285,7 +285,7 @@ def sample_mac_files():
             "endings (CR).\r").encode("mac_roman")
     return {
         "Sample App": b"",
-        "._Sample App": macfile.appledouble(b"APPL", b"NFSA", app.to_bytes()),
+        "._Sample App": macfile.appledouble(b"APPL", b"NFSA", app.to_bytes(), loc=(100, 300)),   # its place: v, h
         "Sample Document": b"A document of Sample App.\n",
         "._Sample Document": macfile.appledouble(b"NFSD", b"NFSA", b""),
         "Custom Icon": b"This file has its own icon.\n",

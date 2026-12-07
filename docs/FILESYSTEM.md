@@ -249,6 +249,61 @@ than in the folder shown.
 
 ![Documents away from their application get its icon](media/ninefold-m7d-documents.png)
 
+## Moving files and placing icons (milestone 7e)
+Icons in a Finder window now stay where they are put, and dragging them
+moves files.
+
+* **Renaming and moving on FAT32** (`fat_rename`, `src/kernel/fat.c`).
+  The file's new directory entry is written first (with its long name),
+  then the old one is marked deleted, so the file's attributes, times,
+  clusters and size carry over unchanged. A moved folder's `..` entry is
+  updated. A folder cannot be moved into itself or a folder inside it,
+  and a name already taken is refused (a change of case only is
+  allowed). `vfs_rename` moves a file's AppleDouble `._` file with it.
+  Moving to another volume is refused ("on another volume"): copying is
+  not written yet. HFS volumes are read-only.
+* **Where an icon goes.** In order: where the user put it in Ninefold;
+  else where a Mac put it, read from the Finder info's `fdLocation` /
+  `frLocation` (in AppleDouble, MacBinary or on HFS); else the first
+  free place on the grid, in name order, as the Finder places new items.
+  Positions that make no sense (negative, or beyond 4000) are ignored.
+* **`ninefold/positions.txt`.** Ninefold does not write Finder info yet,
+  and HFS volumes are read-only, so the places the user gives are kept in
+  a text file of Ninefold's own on the boot card: one `h v path` line per
+  item, at most 4096 (the oldest go first). It works for every volume
+  and leaves nothing in the folders themselves. When an item is moved,
+  its place is forgotten (it gets a new one in its new folder), and what
+  is inside a moved folder keeps its places. If the file cannot be
+  written, positions are kept until restart and the window says so.
+* **Dragging.** Pressing on the selected icon and moving the mouse a few
+  pixels drags its gray outline (`DragGrayRgn`). Dropped on a folder, or
+  on "Enclosing Folder", the file moves there: *Moved "Mac Note.bin" to
+  "NINEBOOT".* Dropped elsewhere in the window, the icon stays there.
+* **View ▸ Clean Up** moves each icon to the nearest free place on the
+  grid, top-left icons first, and saves the places.
+
+**Provenance.** The behaviour follows the Finder as described in Apple's
+user documentation. `fdLocation` and `frLocation` are read at the
+offsets *Inside Macintosh: Files* gives for `FInfo` and `DInfo` (in
+MacBinary at header offsets 75 and 77). `positions.txt` is Ninefold's
+own format. The code is original: no Finder code is used or copied.
+
+**Tested** by `tests/host/test_fat.c` (renames, moves between folders,
+folders into folders, case changes and every refusal, checked with
+`fsck.fat` and read back with mtools), `tests/host/test_vfs.c` (sidecars
+moved with their files, a stale `._` file replaced, other volumes and
+HFS refused, Finder locations read from AppleDouble, MacBinary and HFS
+Plus), and `tests/host/test_iconpos.c` (saving and reading back, moves,
+deletes, a damaged file, the limit). In QEMU: Sample App opens at the
+place its Finder info gives; a dragged icon keeps its place after a
+restart; Clean Up; and dragging a file onto "Enclosing Folder".
+
+![Dragging an icon](media/ninefold-m7e-drag.png)
+
+![After View > Clean Up](media/ninefold-m7e-clean-up.png)
+
+![A file dragged onto "Enclosing Folder"](media/ninefold-m7e-move.png)
+
 ## Disk images
 Click a disk image file in the Files window and it is mounted, read-only,
 as one more volume. That works for any image on a FAT32 or HFS volume:
@@ -376,4 +431,6 @@ the desktop with all four cores; a corrupted transfer is refused with
 * Compressed disk images (NDIF, UDIF `.dmg`).
 * Writing resource forks or Finder info to FAT32 (AppleDouble files are
   read, not created).
-* exFAT, renaming and drag-and-drop.
+* exFAT. Copying or moving files between volumes, and dragging to the
+  desktop or the Bin.
+* Writing icon positions into Finder info (they go to `positions.txt`).

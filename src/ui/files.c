@@ -6,7 +6,13 @@
  * Finder, a click selects an item and a double-click (or File > Open)
  * opens it: a folder opens in place, a text file in the text viewer, a
  * BMP in the picture viewer, a disk image is mounted. "/" lists the
- * mounted volumes; the first item, "..", goes up.
+ * mounted volumes; the first item goes up ("Enclosing Folder").
+ *
+ * Icons sit where they were put: a position the user gave (iconpos.h),
+ * else the one in the file's Finder info, else the next free place on
+ * the grid. Dragging an icon moves it in the window, or onto a folder
+ * (or "Enclosing Folder") moves the file there; View > Clean Up puts the
+ * icons on the grid.
  *
  * Icons come, as in the Finder, from (in order) the file's own custom icon
  * (kHasCustomIcon, family -16455 in its resource fork), the application's
@@ -26,6 +32,9 @@
 #include "toolbox/icons.h"
 #include "toolbox/desktopdb.h"
 #include "toolbox/eventmgr.h"
+#include "toolbox/quickdraw.h"
+#include "toolbox/windows.h"
+#include "ui/iconpos.h"
 
 #define MAX_ENTS 256
 #define ROW_H 18
@@ -38,7 +47,10 @@ struct ent {
     int vol;
     int16_t icon;                   /* generic icon family */
     struct icon32 *own;             /* or its own icon (custom or from a bundle) */
+    int16_t px, py;                 /* icon view: the icon's top-left, in the folder's coordinates */
+    uint8_t placed;                 /* PLACE_AUTO, PLACE_DISK or PLACE_USER */
 };
+enum { PLACE_AUTO, PLACE_DISK, PLACE_USER };
 
 static struct ent *ents;
 static int nents, top;
@@ -55,6 +67,10 @@ static int sel = SEL_NOTHING;                /* the selected item: an index, UP_
 static int last_hit = SEL_NOTHING;
 static uint32_t last_when;
 static int cols = 1;                         /* icon view: columns at the last layout */
+static int placed_cols = -1;                 /* the columns the automatic places were found for */
+static int16_t up_px, up_py;                 /* "Enclosing Folder": the grid's first place */
+#define STEP 10                              /* icon view: pixels per scroll step */
+#define CELL_X ((CELL_W - ICON_SIZE) / 2)    /* the icon within its cell */
 
 /* ---- helpers ------------------------------------------------------------- */
 static char lc(char c) { return (c >= 'A' && c <= 'Z') ? (char)(c + 32) : c; }
@@ -365,6 +381,91 @@ static bool before(const struct ent *a, const struct ent *b)
     return icmp(a->d.name, b->d.name) < 0;
 }
 
+/* Where each icon goes: the user's place, else the Finder info's (if it
+ * is a sensible one), else found later by place_icons. */
+static void load_positions(void)
+{
+    char path[sizeof cwd + 260];
+    placed_cols = -1;
+    for (int i = 0; i < nents; i++) {
+        struct ent *e = &ents[i];
+        e->placed = PLACE_AUTO;
+        if (at_top())
+            continue;
+        item_path(e, path, sizeof path);
+        if (iconpos_get(path, &e->px, &e->py)) {
+            e->placed = PLACE_USER;
+        } else if (e->d.loc_h > 0 && e->d.loc_v > 0 && e->d.loc_h < 4000 && e->d.loc_v < 4000) {
+            e->px = e->d.loc_h;
+            e->py = e->d.loc_v;
+            e->placed = PLACE_DISK;
+        }
+        if (e->placed != PLACE_AUTO) {
+            e->px = (int16_t)MAX(0, e->px);
+            e->py = (int16_t)MAX(0, e->py);
+        }
+    }
+}
+
+/* Does an icon's cell at (px, py) overlap the cell at (qx, qy)? */
+static bool cells_meet(int px, int py, int qx, int qy)
+{
+    return px < qx + CELL_W - 8 && qx < px + CELL_W - 8 && py < qy + CELL_H - 8 && qy < py + CELL_H - 8;
+}
+
+/* Is the place free of the first `upto` items (and "Enclosing Folder")? */
+static bool place_free(int x, int y, int upto)
+{
+    if (!at_top() && cells_meet(x, y, up_px, up_py))
+        return false;
+    for (int i = 0; i < upto; i++)
+        if (cells_meet(x, y, ents[i].px, ents[i].py))
+            return false;
+    return true;
+}
+
+/* Icons without a place get the first free one on a grid `ncols` wide,
+ * in name order, as the Finder places new items. */
+static void place_icons(int ncols)
+{
+    if (ncols == placed_cols)
+        return;
+    placed_cols = ncols;
+    up_px = CELL_X;
+    up_py = 0;
+    /* those with places first, so the others avoid them; each group
+     * keeps name order (insertion: stable) */
+    struct ent tmp;
+    int k = 0;
+    for (int i = 0; i < nents; i++)
+        if (ents[i].placed != PLACE_AUTO) {
+            tmp = ents[i];
+            for (int j = i; j > k; j--)
+                ents[j] = ents[j - 1];
+            ents[k++] = tmp;
+        }
+    for (int i = k; i < nents; i++) {
+        for (int cell = 0;; cell++) {
+            int x = (cell % ncols) * CELL_W + CELL_X, y = (cell / ncols) * CELL_H;
+            if (place_free(x, y, i)) {
+                ents[i].px = (int16_t)x;
+                ents[i].py = (int16_t)y;
+                break;
+            }
+        }
+    }
+    /* back to name order: folders first */
+    for (int i = 1; i < nents; i++) {
+        tmp = ents[i];
+        int j = i - 1;
+        while (j >= 0 && before(&tmp, &ents[j])) {
+            ents[j + 1] = ents[j];
+            j--;
+        }
+        ents[j + 1] = tmp;
+    }
+}
+
 static void reload(void)
 {
     if (!ents)
@@ -407,6 +508,7 @@ static void reload(void)
         ents[j + 1] = tmp;
     }
     assign_icons();
+    load_positions();
 }
 
 void files_open(const char *path)
@@ -455,7 +557,8 @@ static void layout(rect_t r, struct layout *L)
         L->hdr_y = L->c.y;
         L->row_y = L->c.y + 6;
         L->cols = MAX(1, (L->lw - 8) / CELL_W);
-        L->nrows = MAX(1, (L->status_y - L->row_y) / CELL_H);
+        L->nrows = MAX(1, (L->status_y - L->row_y) / STEP);      /* in scroll steps */
+        place_icons(L->cols);
     }
     L->col_name = L->c.x + 30;
     L->col_size = L->c.x + 380;     /* right edge */
@@ -469,7 +572,16 @@ static int nitems(void) { return nents + (at_top() ? 0 : 1); }
 /* Item number (0 = first shown, "..", if any) to entry index. */
 static int item_index(int item) { return item - (at_top() ? 0 : 1); }
 
-static int total_rows(void) { return (nitems() + cols - 1) / cols; }
+/* List: rows. Icons: scroll steps down to the lowest icon. */
+static int total_rows(void)
+{
+    if (view == FILES_LIST)
+        return nitems();
+    int bottom = at_top() ? 0 : up_py + CELL_H;
+    for (int i = 0; i < nents; i++)
+        bottom = MAX(bottom, ents[i].py + CELL_H);
+    return (bottom + STEP - 1) / STEP;
+}
 
 /* Sizes count both forks, as the Finder does. */
 static void fmt_size(char *b, int n, const struct ent *e)
@@ -533,21 +645,47 @@ static void draw_list(const struct layout *L)
     }
 }
 
+/* Where an item's icon is drawn, and its name's box. */
+static void icon_at(const struct layout *L, int idx, int *x, int *y)
+{
+    int px = idx == UP_ITEM ? up_px : ents[idx].px, py = idx == UP_ITEM ? up_py : ents[idx].py;
+    px = MIN(px, MAX(CELL_X, L->lw - 8 - CELL_W + CELL_X));     /* no sideways scrolling: keep it in view */
+    *x = L->c.x + 4 + px;
+    *y = L->row_y + py - top * STEP;
+}
+
+static const char *name_of(int idx) { return idx == UP_ITEM ? up_label() : ents[idx].d.name; }
+
+static rect_t label_box(int x, int y, const char *name)
+{
+    int w = MIN(ui_text_width(name), CELL_W - 6);
+    return R(x + ICON_SIZE / 2 - w / 2 - 2, y + ICON_SIZE + 2, w + 4, ui_font_height() + 1);
+}
+
+static void draw_one_icon(const struct layout *L, int idx)
+{
+    int x, y;
+    icon_at(L, idx, &x, &y);
+    if (y + CELL_H < L->c.y || y >= L->status_y)
+        return;
+    bool on = idx == sel;
+    draw_icon(x, y, icon_of(idx), on);
+    const char *name = name_of(idx);
+    rect_t lb = label_box(x, y, name);
+    if (on)
+        ui_fill(lb, C_BLACK);
+    ui_text_clipped(lb.x + 2, lb.y + 1, name, CELL_W - 6, on ? 0xffffff : idx == UP_ITEM ? C_SHADOW : C_BLACK);
+}
+
 static void draw_icons(const struct layout *L)
 {
-    int total = nitems();
-    for (int item = top * L->cols; item < total && item < (top + L->nrows) * L->cols; item++) {
-        int idx = item_index(item), row = item / L->cols - top, col = item % L->cols;
-        int x = L->c.x + 4 + col * CELL_W, y = L->row_y + row * CELL_H;
-        bool on = idx == sel;
-        draw_icon(x + (CELL_W - ICON_SIZE) / 2, y, icon_of(idx), on);
-        const char *name = idx == UP_ITEM ? up_label() : ents[idx].d.name;
-        /* the name, centred, clipped to the cell */
-        int w = MIN(ui_text_width(name), CELL_W - 6), tx = x + (CELL_W - w) / 2, ty = y + ICON_SIZE + 3;
-        if (on)
-            ui_fill(R(tx - 2, ty - 1, w + 4, ui_font_height() + 1), C_BLACK);
-        ui_text_clipped(tx, ty, name, CELL_W - 6, on ? 0xffffff : idx == UP_ITEM ? C_SHADOW : C_BLACK);
-    }
+    if (!at_top())
+        draw_one_icon(L, UP_ITEM);
+    for (int i = 0; i < nents; i++)
+        if (i != sel)
+            draw_one_icon(L, i);
+    if (sel >= 0)
+        draw_one_icon(L, sel);                  /* on top */
 }
 
 void files_draw(rect_t r)
@@ -699,6 +837,187 @@ static enum win_kind open_item(int idx)
     }
 }
 
+/* ---- dragging -------------------------------------------------------------- */
+static int hit_item(const struct layout *L, int x, int y);
+
+bool files_can_drag(rect_t r, int x, int y)
+{
+    struct layout L;
+    layout(r, &L);
+    return !at_top() && sel >= 0 && last_hit == sel && hit_item(&L, x, y) == sel;
+}
+
+/* The folder an item stands for as a place to move things into, or false. */
+static bool folder_of(int idx, char *out, int cap)
+{
+    if (idx == UP_ITEM) {
+        if (!in_folder())
+            return false;                       /* "All Volumes" */
+        int n = (int)strlen(cwd);
+        while (n > 1 && cwd[n - 1] != '/')
+            n--;
+        n = MIN(n - 1, cap - 1);                /* without the last "/" */
+        memcpy(out, cwd, (size_t)n);
+        out[n] = 0;
+        return true;
+    }
+    if (idx < 0 || idx >= nents || kind_of(&ents[idx]) != K_FOLDER)
+        return false;
+    item_path(&ents[idx], out, cap);
+    return true;
+}
+
+static void move_into(int idx, int target)
+{
+    char dir[sizeof cwd], from[sizeof cwd + 260], to[sizeof cwd + 260];
+    struct ent *e = &ents[idx];
+    if (!folder_of(target, dir, sizeof dir))
+        return;
+    item_path(e, from, sizeof from);
+    ksnprintf(to, sizeof to, "%s/%s", dir, e->d.name);
+    char name[64];
+    ksnprintf(name, sizeof name, "%s", e->d.name);
+    const char *dn = dir;
+    for (const char *c = dir; *c; c++)
+        if (*c == '/')
+            dn = c + 1;
+    int r = vfs_rename(from, to);
+    if (r) {
+        set_msg(C_ERROR, "Can't move \"%s\": %s", name, vfs_strerror(r));
+        return;
+    }
+    iconpos_moved(from, to);
+    iconpos_save();
+    reload();
+    set_msg(C_SHADOW, "Moved \"%s\" to \"%s\".", name, dn);
+}
+
+/* An item's outline, in global coordinates, for DragGrayRgn. */
+static RgnHandle outline_of(const struct layout *L, int idx, int gdx, int gdy)
+{
+    RgnHandle r = NewRgn(), t = NewRgn();
+    if (view == FILES_LIST) {
+        int row = 0;
+        for (int i = 0; i < nitems(); i++)
+            if (item_index(i) == idx)
+                row = i - top;
+        int y = L->row_y + row * ROW_H;
+        int w = MIN(ui_text_width(ents[idx].d.name), L->col_size - 80 - L->col_name) + 30;
+        SetRectRgn(r, (int16_t)(L->c.x + 6 + gdx), (int16_t)(y + gdy), (int16_t)(L->c.x + 6 + w + gdx),
+                   (int16_t)(y + ROW_H + gdy));
+    } else {
+        int x, y;
+        icon_at(L, idx, &x, &y);
+        rect_t lb = label_box(x, y, name_of(idx));
+        SetRectRgn(r, (int16_t)(x + gdx), (int16_t)(y + gdy), (int16_t)(x + ICON_SIZE + gdx),
+                   (int16_t)(y + ICON_SIZE + gdy));
+        SetRectRgn(t, (int16_t)(lb.x + gdx), (int16_t)(lb.y + gdy), (int16_t)(lb.x + lb.w + gdx),
+                   (int16_t)(lb.y + lb.h + gdy));
+        UnionRgn(r, t, r);
+    }
+    DisposeRgn(t);
+    return r;
+}
+
+static void save_positions(void)
+{
+    int r = iconpos_save();
+    if (r)
+        set_msg(C_ERROR, "Icon positions are kept until restart: %s", vfs_strerror(r), "");
+}
+
+enum win_kind files_drag(rect_t r, int x, int y, int gdx, int gdy)
+{
+    struct layout L;
+    layout(r, &L);
+    int idx = sel;
+    if (idx < 0 || idx >= nents)
+        return WIN_FILES;
+    RgnHandle o = outline_of(&L, idx, gdx, gdy);
+    Rect anywhere = { -32000, -32000, 32000, 32000 };
+    int32_t off = DragGrayRgn(o, (Point){ (int16_t)(y + gdy), (int16_t)(x + gdx) }, &anywhere, &anywhere, 0);
+    DisposeRgn(o);
+    last_hit = SEL_NOTHING;                     /* a drag is not the first half of a double-click */
+    if (off == (int32_t)0x80008000 || off == 0)
+        return WIN_FILES;
+    int dh = (int16_t)(off & 0xffff), dv = (int16_t)(off >> 16), ex = x + dh, ey = y + dv;
+    /* dropped on a folder: move it there */
+    int target = hit_item(&L, ex, ey);
+    char dir[sizeof cwd];
+    if (target != SEL_NOTHING && target != idx && folder_of(target, dir, sizeof dir)) {
+        move_into(idx, target);
+        return WIN_FILES;
+    }
+    /* dropped elsewhere in the window: its new place */
+    if (view == FILES_ICONS && ex >= L.c.x && ex < L.c.x + L.lw && ey >= L.c.y && ey < L.status_y) {
+        struct ent *e = &ents[idx];
+        char path[sizeof cwd + 260];
+        e->px = (int16_t)MAX(0, e->px + dh);
+        e->py = (int16_t)MAX(0, e->py + dv);
+        e->placed = PLACE_USER;
+        item_path(e, path, sizeof path);
+        iconpos_set(path, e->px, e->py);
+        save_positions();
+    }
+    return WIN_FILES;
+}
+
+/* View > Clean Up: each icon to the nearest free place on the grid,
+ * top-left ones first. */
+void files_clean_up(rect_t r)
+{
+    struct layout L;
+    if (view != FILES_ICONS || at_top())
+        return;
+    layout(r, &L);
+    int ncols = L.cols, nrows = nents / ncols + 3, ncells = ncols * nrows;
+    bool *used = kzalloc((size_t)ncells);
+    int *order = kmalloc(sizeof(int) * (size_t)(nents + 1));
+    if (!used || !order) {
+        kfree(used);
+        kfree(order);
+        return;
+    }
+    used[0] = true;                             /* "Enclosing Folder" */
+    for (int i = 0; i < nents; i++)
+        order[i] = i;
+    for (int i = 1; i < nents; i++) {           /* by row, then column */
+        int k = order[i], j = i - 1;
+        while (j >= 0 && (ents[order[j]].py > ents[k].py ||
+                          (ents[order[j]].py == ents[k].py && ents[order[j]].px > ents[k].px))) {
+            order[j + 1] = order[j];
+            j--;
+        }
+        order[j + 1] = k;
+    }
+    char path[sizeof cwd + 260];
+    for (int i = 0; i < nents; i++) {
+        struct ent *e = &ents[order[i]];
+        int best = -1, bd = 0;
+        for (int c = 0; c < ncells; c++) {
+            if (used[c])
+                continue;
+            int dx = (c % ncols) * CELL_W + CELL_X - e->px, dy = (c / ncols) * CELL_H - e->py;
+            int d = dx * dx + dy * dy;
+            if (best < 0 || d < bd) {
+                best = c;
+                bd = d;
+            }
+        }
+        if (best < 0)
+            break;
+        used[best] = true;
+        e->px = (int16_t)((best % ncols) * CELL_W + CELL_X);
+        e->py = (int16_t)((best / ncols) * CELL_H);
+        e->placed = PLACE_USER;
+        item_path(e, path, sizeof path);
+        iconpos_set(path, e->px, e->py);
+    }
+    kfree(used);
+    kfree(order);
+    save_positions();
+}
+
 enum win_kind files_open_selection(void) { return sel == SEL_NOTHING ? WIN_FILES : open_item(sel); }
 
 /* The item under (x, y), or SEL_NOTHING. */
@@ -713,15 +1032,20 @@ static int hit_item(const struct layout *L, int x, int y)
             return SEL_NOTHING;
         item = top + row;
     } else {
-        int col = (x - L->c.x - 4) / CELL_W, row = (y - L->row_y) / CELL_H;
-        if (x < L->c.x + 4 || col >= L->cols || row >= L->nrows)
-            return SEL_NOTHING;
-        /* the icon and its name, not the whole cell */
-        int cx = x - (L->c.x + 4 + col * CELL_W), cy = y - (L->row_y + row * CELL_H);
-        if (cy > ICON_SIZE + 3 + ui_font_height() || (cy < ICON_SIZE + 2 && (cx < (CELL_W - ICON_SIZE) / 2 ||
-                                                                          cx >= (CELL_W + ICON_SIZE) / 2)))
-            return SEL_NOTHING;
-        item = (top + row) * L->cols + col;
+        /* the icon or its name, in the reverse of drawing order: the
+         * selected one (on top), the others, "Enclosing Folder" */
+        for (int k = -1; k <= nents; k++) {
+            int idx = k == -1 ? sel : k == nents ? (at_top() ? SEL_NOTHING : UP_ITEM) : nents - 1 - k;
+            if (idx == SEL_NOTHING || (k >= 0 && k < nents && idx == sel))
+                continue;
+            int ix, iy;
+            icon_at(L, idx, &ix, &iy);
+            rect_t lb = label_box(ix, iy, name_of(idx));
+            if ((x >= ix && x < ix + ICON_SIZE && y >= iy && y < iy + ICON_SIZE) ||
+                (x >= lb.x && x < lb.x + lb.w && y >= lb.y && y < lb.y + lb.h))
+                return idx;
+        }
+        return SEL_NOTHING;
     }
     return item < nitems() ? item_index(item) : SEL_NOTHING;
 }

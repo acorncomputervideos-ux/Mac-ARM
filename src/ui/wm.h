@@ -50,6 +50,12 @@ void viewer_set_line(int line);
 const char *files_title(void);
 /* The desktop database learned something: true if the window's icons changed. */
 bool files_desktop_changed(void);
+/* After a click on an item: may it be dragged (the selection, under the
+ * mouse)? Then files_drag follows the mouse (dx, dy: local to global),
+ * moving the icon or, dropped on a folder, the file. */
+bool files_can_drag(rect_t r, int x, int y);
+enum win_kind files_drag(rect_t r, int x, int y, int dx, int dy);
+void files_clean_up(rect_t r);           /* View > Clean Up */
 void viewer_draw_text(rect_t r);
 void viewer_draw_picture(rect_t r);
 enum win_kind viewer_click_picture(rect_t r, int x, int y);

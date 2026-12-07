@@ -7,7 +7,7 @@ Mac OS 9: Platinum desktop, Toolbox-compatible APIs and, eventually, classic
 PowerPC and 68k applications through CPU translation. It boots straight from
 the SD card. There is no Linux underneath, and it is not SheepShaver.
 
-> **Status: milestone 7d.** It boots on the Pi 400's Cortex-A72, turns on the
+> **Status: milestone 7e.** It boots on the Pi 400's Cortex-A72, turns on the
 > MMU and caches, manages all RAM, takes interrupts (GIC-400), runs kernel
 > threads on all four cores with preemptive scheduling, reads the SD card
 > (including Apple Partition Map disks), and reads and writes FAT32 with
@@ -43,7 +43,10 @@ the SD card. There is no Linux underneath, and it is not SheepShaver.
 > with icons: an application's own icon from its bundle, its documents'
 > icons, custom icons, and original generic icons. Milestone 7d adds a desktop
 > database, built by scanning the volumes, so a document shows its
-> application's icon from any folder. It cannot run Mac applications yet.
+> application's icon from any folder. Milestone 7e lets icons be dragged:
+> within a window they stay where they are put (and where a Mac put them),
+> dropped on a folder the file moves there, and View ▸ Clean Up lines them
+> up. It cannot run Mac applications yet.
 > See [docs/ROADMAP.md](docs/ROADMAP.md).
 
 **The logo** is a "9" made of one strip of paper folded four times: each
@@ -98,7 +101,8 @@ src/toolbox/               Toolbox (clean-room Mac APIs): guest memory, Memory M
                            built-in ROM resources
 src/ui/                    desktop shell, file browser + viewers, Desktop Settings,
                            CPU Monitor, parallel demo, QuickDraw demo, original artwork;
-                           uidraw: the shell's drawing kit on QuickDraw
+                           uidraw: the shell's drawing kit on QuickDraw;
+                           iconpos: where the user put icons (ninefold/positions.txt)
 tools/mkfont.py            PCF/BDF -> C font converter (built-in fallback font)
 tools/makebdf.py           outline/PCF fonts -> BDF bitmaps (run once, needs Pillow)
 tools/mkrom.py             builds the built-in resources ('MENU', 'MBAR', 'WIND', icons) linked into the kernel

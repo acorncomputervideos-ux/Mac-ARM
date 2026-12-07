@@ -378,6 +378,13 @@ cancel items. Movable modal dialogs can be dragged by their title bar.
   database; Apple's `Desktop DB` files are not read.
 - Details: [FILESYSTEM.md](FILESYSTEM.md#the-desktop-database-milestone-7d).
 
+## Icon positions (`src/ui/iconpos.c`)
+- `iconpos_get`, `iconpos_set`, `iconpos_moved`, `iconpos_forget`,
+  `iconpos_save`: where the user put icons, kept in Ninefold's own
+  `ninefold/positions.txt`. Finder info locations are read through
+  `vfs_dirent.loc_h` / `loc_v`. Dragging uses QuickDraw's `DragGrayRgn`.
+- Details: [FILESYSTEM.md](FILESYSTEM.md#moving-files-and-placing-icons-milestone-7e).
+
 ## Resource formats
 
 Resources follow the documented Mac formats byte for byte, so that real

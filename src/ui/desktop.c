@@ -138,7 +138,7 @@ static void draw_about(rect_t r)
 
     int y = r.y + TITLE_H + 14;
     ui_blit_keyed(r.x + 18, y - 4, 32, 32, logo32, 32);
-    ui_text(r.x + 60, y, "Ninefold 0.15 - Milestone 7d", C_BLACK);
+    ui_text(r.x + 60, y, "Ninefold 0.16 - Milestone 7e", C_BLACK);
     ui_text(r.x + 60, y + 15, "bare-metal AArch64, no Linux underneath", C_SHADOW);
     y += 40;
     ui_hline(r.x + 16, y - 8, r.w - 32, C_PLAT_DK);
@@ -184,8 +184,8 @@ static void draw_help(rect_t r)
         "",
         "Double-click the SD card icon to browse it. In its",
         "window, click to select and double-click (or File > Open)",
-        "to open; View shows icons or a list. Windows can be",
-        "dragged, zoomed and closed. Menus stay open after a click.",
+        "to open. Drag an icon to move it, or onto a folder to",
+        "move the file there. View > Clean Up lines icons up.",
         "",
         "Serial: GPIO14 = TX (pin 8), GPIO15 = RX (pin 10),",
         "GND (pin 6), 115200 baud 8N1, 3.3 V levels only.",
@@ -941,6 +941,12 @@ static void do_command(int32_t choice)
         break;
     case MENU_VIEW:
         if (item == I_CLEAN_UP) {
+            WindowPtr fw = FrontWindow();
+            if (fw && kind_of(fw) == WIN_FILES) {
+                files_clean_up(outer_of(fw));
+                sync_controls(WIN_FILES);
+                refresh(WIN_FILES);
+            }
             repaint_desktop();
         } else if (item == I_AS_ICONS || item == I_AS_LIST) {
             files_set_view(item == I_AS_ICONS ? FILES_ICONS : FILES_LIST);
@@ -1020,6 +1026,28 @@ static void files_opened(int k)
         open_viewer(k);
 }
 
+/* After a mouse-down at `p` (local to w): does the mouse move more than
+ * a few pixels before the button comes up? Then it is a drag. */
+static bool drag_begins(WindowPtr w, Point p)
+{
+    GrafPtr save;
+    GetPort(&save);
+    SetPort(w);
+    bool drag = false;
+    EventRecord e;
+    while (StillDown()) {
+        Point q;
+        GetMouse(&q);
+        if (ABS(q.h - p.h) > 3 || ABS(q.v - p.v) > 3) {
+            drag = true;
+            break;
+        }
+        WaitNextEvent(0, &e, 1, 0);
+    }
+    SetPort(save);
+    return drag;
+}
+
 static void content_click(WindowPtr w, Point p, uint32_t when)
 {
     int kind = kind_of(w);
@@ -1027,13 +1055,20 @@ static void content_click(WindowPtr w, Point p, uint32_t when)
     if (control_click(w, p))
         return;
     GrafPtr save;
+    Point gp = p;
     GetPort(&save);
     SetPort(w);
     GlobalToLocal(&p);                      /* the content functions work locally */
     SetPort(save);
     switch (kind) {
     case WIN_FILES: {
-        files_opened(files_click(r, p.h, p.v, when));
+        int k = files_click(r, p.h, p.v, when);
+        if (k == WIN_FILES && files_can_drag(r, p.h, p.v)) {
+            refresh(WIN_FILES);                 /* show the selection before it moves */
+            if (drag_begins(w, p))
+                k = files_drag(r, p.h, p.v, gp.h - p.h, gp.v - p.v);
+        }
+        files_opened(k);
         break;
     }
     case WIN_PICTURE:

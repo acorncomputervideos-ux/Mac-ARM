@@ -55,3 +55,7 @@ OSErr TEToScrap(void);
 Handle TEScrapHandle(void);
 int16_t TEGetOffset(Point pt, TEHandle te);
 Point TEGetPoint(int16_t offset, TEHandle te);
+
+/* ---- native ---- */
+/* Put text on TextEdit's scrap (Copy in an application without TextEdit). */
+void te_set_scrap(const void *text, int32_t len);

@@ -1189,6 +1189,8 @@ const char *viewer_title(void)
     return t;
 }
 
+const char *viewer_path(void) { return vpath; }
+
 void viewer_close(void)
 {
     kfree(vtext);

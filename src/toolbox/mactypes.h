@@ -1,0 +1,85 @@
+#pragma once
+/*
+ * Basic Toolbox types (original; names follow Apple's published API in
+ * "Inside Macintosh" so that a later 68k/PPC trap layer maps 1:1).
+ *
+ * Classic applications all share one 32-bit, big-endian address space: the
+ * "guest" memory. Toolbox data that applications can see (heap zones,
+ * handles, resource maps, fonts, later GrafPorts and window records) lives
+ * there in the exact Mac layout. Native ARM code reaches it through the
+ * accessors below; it never casts guest memory to native structs.
+ *
+ *   Ptr, Handle      32-bit guest addresses (0 = nil)
+ *   G(a)             native pointer to guest address a
+ *   rd16/rd32 ...    big-endian loads/stores at a guest address
+ */
+#include "types.h"
+
+typedef uint32_t Ptr;          /* guest address */
+typedef uint32_t Handle;       /* guest address of a master pointer */
+typedef int32_t  Size;
+typedef int16_t  OSErr;
+typedef uint32_t ResType;      /* four characters, 'FONT' */
+typedef uint32_t OSType;
+typedef uint8_t  Str255[256];  /* Pascal string: length byte + chars */
+
+/* Error codes (Inside Macintosh values). */
+enum {
+    noErr        = 0,
+    memFullErr   = -108,       /* not enough room in heap zone */
+    nilHandleErr = -109,       /* master pointer was nil */
+    memWZErr     = -111,       /* operation on a free block */
+    memPurErr    = -112,       /* tried to purge a locked block */
+    memAdrErr    = -110,       /* address was odd or out of range */
+    memLockedErr = -117,       /* block is locked */
+    resNotFound  = -192,
+    resFNotFound = -193,       /* resource file not found */
+    mapReadErr   = -199,       /* map inconsistent with operation */
+    eofErr       = -39,
+    ioErr        = -36,
+    fnfErr       = -43,
+};
+
+#define FOUR_CC(a, b, c, d) ((uint32_t)(a) << 24 | (uint32_t)(b) << 16 | (uint32_t)(c) << 8 | (uint32_t)(d))
+
+/* ---- guest memory ---- */
+extern uint8_t *guest_mem;     /* native address of guest address 0 */
+extern uint32_t guest_size;
+
+static inline void *G(uint32_t a) { return guest_mem + a; }
+static inline uint32_t GA(const void *p) { return (uint32_t)((const uint8_t *)p - guest_mem); }
+
+static inline uint8_t  rd8(uint32_t a)  { return guest_mem[a]; }
+static inline void     wr8(uint32_t a, uint8_t v) { guest_mem[a] = v; }
+static inline uint16_t rd16(uint32_t a)
+{
+    const uint8_t *p = guest_mem + a;
+    return (uint16_t)(p[0] << 8 | p[1]);
+}
+static inline uint32_t rd32(uint32_t a)
+{
+    const uint8_t *p = guest_mem + a;
+    return (uint32_t)p[0] << 24 | (uint32_t)p[1] << 16 | (uint32_t)p[2] << 8 | p[3];
+}
+static inline void wr16(uint32_t a, uint16_t v)
+{
+    uint8_t *p = guest_mem + a;
+    p[0] = (uint8_t)(v >> 8); p[1] = (uint8_t)v;
+}
+static inline void wr32(uint32_t a, uint32_t v)
+{
+    uint8_t *p = guest_mem + a;
+    p[0] = (uint8_t)(v >> 24); p[1] = (uint8_t)(v >> 16); p[2] = (uint8_t)(v >> 8); p[3] = (uint8_t)v;
+}
+
+/* Big-endian reads from native byte buffers (files, resources). */
+static inline uint16_t be16(const uint8_t *p) { return (uint16_t)(p[0] << 8 | p[1]); }
+static inline uint32_t be32(const uint8_t *p)
+{
+    return (uint32_t)p[0] << 24 | (uint32_t)p[1] << 16 | (uint32_t)p[2] << 8 | p[3];
+}
+
+/* Pascal strings */
+void c2pstr_copy(uint8_t *dst, const char *src);           /* dst: Str255 */
+void p2cstr_copy(char *dst, size_t n, const uint8_t *src);
+bool pstr_equal(const uint8_t *a, const uint8_t *b);       /* ASCII case-insensitive */

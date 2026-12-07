@@ -5,7 +5,7 @@ Mac OS 9: Platinum desktop, Toolbox-compatible APIs and, eventually, classic
 PowerPC and 68k applications through CPU translation. It boots straight from
 the SD card. There is no Linux underneath, and it is not SheepShaver.
 
-> **Status: milestone 5.** It boots on the Pi 400's Cortex-A72, turns on the
+> **Status: milestone 6a.** It boots on the Pi 400's Cortex-A72, turns on the
 > MMU and caches, manages all RAM, takes interrupts (GIC-400), runs kernel
 > threads on all four cores with preemptive scheduling, reads the SD card
 > (including Apple Partition Map disks), and reads and writes FAT32 with
@@ -16,7 +16,11 @@ the SD card. There is no Linux underneath, and it is not SheepShaver.
 > Milestone 5 adds a USB stack (xHCI, hubs, HID keyboard and mouse) that
 > passes automated tests in QEMU; the Pi 4 / Pi 400 PCIe and VL805 bring-up
 > is written but not yet tested on real hardware ([docs/USB.md](docs/USB.md)).
-> The serial console still works as an input. It cannot run Mac applications yet.
+> The serial console still works as an input. Milestone 6a starts the
+> Toolbox: a Mac-format Memory Manager (handles in a big-endian guest
+> address space), a Resource Manager, and a Font Manager drawing the
+> desktop with bitmap fonts loaded from the SD card ([docs/TOOLBOX.md](docs/TOOLBOX.md)).
+> It cannot run Mac applications yet.
 > See [docs/ROADMAP.md](docs/ROADMAP.md).
 
 **This is not Apple's Mac OS 9.** Apple has not released classic Mac OS
@@ -37,7 +41,7 @@ make send PORT=/dev/cu.usbserial-XXXX   # load a build onto a real Pi over seria
 
 Real hardware: [docs/HARDWARE-SETUP.md](docs/HARDWARE-SETUP.md).
 
-![Milestone 4 in QEMU: the SD card in the file browser](docs/media/ninefold-m4-files.png)
+![Milestone 6a in QEMU: the file browser drawn with fonts loaded from the SD card](docs/media/ninefold-m6a-files.png)
 
 ## Layout
 
@@ -55,16 +59,21 @@ src/kernel/                kernel_main, MMU, memory map/DTB, page allocator, hea
                            DMA pool, USB core + hubs, HID keyboard/mouse, USB thread,
                            self-tests, kprintf, exception/panic reporting
 src/gfx/                   2D renderer (seed of QuickDraw), 7x13 bitmap font, BMP decoder
+src/toolbox/               Toolbox (clean-room Mac APIs): guest memory, Memory Manager,
+                           Resource Manager, Font Manager
 src/ui/                    desktop shell, file browser + viewers, Desktop Settings,
                            CPU Monitor, parallel demo, original artwork
-tools/mkfont.py            PCF/BDF -> C font converter
+tools/mkfont.py            PCF/BDF -> C font converter (built-in fallback font)
+tools/makebdf.py           outline/PCF fonts -> BDF bitmaps (run once, needs Pillow)
+tools/mksystem.py          builds System.rsrc ('FOND'/'NFNT' fonts) for the SD card
+tools/rsrc.py              resource fork reader/writer
 tools/mksdimg.py           test SD images (MBR/GPT/Apple Partition Map, FAT32 with files)
 tools/sendkernel.py        serial kernel loader client + console (no pyserial needed)
-third_party/fonts/         X11 misc-fixed 7x13B (public domain)
+third_party/fonts/         X11 misc-fixed (public domain), bitmaps from Inter (OFL 1.1)
 tests/                     host unit tests and test data; usb-virt/ runs the USB stack
                            on QEMU virt
 docs/                      feasibility, architecture, roadmap, memory, kernel, storage,
-                           file system, USB, hardware setup
+                           file system, USB, Toolbox, hardware setup
 ```
 
 ## Licence

@@ -146,10 +146,33 @@ void gfx_pattern(rect_t r, const uint8_t pat[8], color_t fg, color_t bg)
     }
 }
 
-int gfx_font_height(void) { return FONT_H; }
+static const struct gfx_font_ops *faces[GFX_NFACES];
+static enum gfx_face cur_face;
+
+void gfx_set_face(enum gfx_face face, const struct gfx_font_ops *ops) { faces[face] = ops; }
+
+enum gfx_face gfx_select_face(enum gfx_face face)
+{
+    enum gfx_face old = cur_face;
+    cur_face = face;
+    return old;
+}
+
+uint32_t gfx_native_color(color_t c) { return native(c); }
+
+void gfx_mark_dirty(rect_t r)
+{
+    if (clip(&r))
+        dirty(r.x, r.y, r.x + r.w, r.y + r.h);
+}
+
+int gfx_font_height(void) { return faces[cur_face] ? faces[cur_face]->height : FONT_H; }
 
 int gfx_text_width(const char *s)
 {
+    const struct gfx_font_ops *f = faces[cur_face];
+    if (f)
+        return f->width(f->ctx, s);
     int n = 0;
     while (*s++)
         n++;
@@ -158,6 +181,13 @@ int gfx_text_width(const char *s)
 
 int gfx_text(int x, int y, const char *s, color_t c)
 {
+    const struct gfx_font_ops *f = faces[cur_face];
+    if (f) {
+        int base = y + GFX_BASELINE;
+        int w = f->draw(f->ctx, x, base, s, native(c));
+        gfx_mark_dirty(R(x - 2, base - f->ascent, w + 4, f->ascent + f->descent));
+        return w;
+    }
     int x0 = x;
     for (; *s; s++, x += FONT_W) {
         unsigned ch = (unsigned char)*s;

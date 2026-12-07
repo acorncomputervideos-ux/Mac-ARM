@@ -1,0 +1,46 @@
+#pragma once
+/*
+ * Font Manager: font families ('FOND') and bitmapped fonts ('NFNT') from
+ * the resource chain, and a text renderer for them.
+ *
+ * Original implementation from the resource formats in "Inside Macintosh:
+ * Text", chapter 4. Strings are Mac OS Roman bytes.
+ */
+#include "toolbox/resource.h"
+
+/* Family numbers (classic values; see tools/mksystem.py for our fonts). */
+enum { systemFont = 0, applFont = 1, kFontSans = 3, kFontMono = 4 };
+
+/* Style bits */
+enum { normal = 0, bold = 1, italic = 2, underline = 4, outline = 8, shadow = 16, condense = 32, extend = 64 };
+
+void GetFontName(int16_t familyID, uint8_t *name);          /* name: Str255; empty if none */
+void GetFNum(const uint8_t *name, int16_t *familyID);        /* 0 if not found */
+bool RealFont(int16_t familyID, int16_t size);               /* a strike exists at exactly this size */
+
+/* A resolved font: one NFNT strike plus the style bits drawn synthetically. */
+struct fm_font {
+    Handle nfnt;
+    int16_t family, size;
+    uint8_t style, synth;
+};
+
+struct fm_metrics { int ascent, descent, leading, widmax; };
+
+/* Find the best strike for family/size/style (falls back to other sizes,
+ * plain style, the application font, then the system font). */
+bool fm_get(int16_t family, int16_t size, uint8_t style, struct fm_font *out);
+void fm_flush(void);                                          /* after resource files change */
+void fm_metrics(const struct fm_font *f, struct fm_metrics *m);
+int  fm_char_width(const struct fm_font *f, uint8_t c);
+int  fm_text_width(const struct fm_font *f, const char *s, int n);   /* n < 0: up to NUL */
+
+/* Draw into a 32-bit pixel buffer. Pixels outside [x0,x1) x [y0,y1) are
+ * left alone. Returns the advance width. */
+struct fm_target {
+    uint32_t *px;
+    int stride;                  /* pixels per row */
+    int x0, y0, x1, y1;          /* clip rectangle */
+};
+int fm_draw(const struct fm_font *f, const struct fm_target *t, int x, int baseline,
+            const char *s, int n, uint32_t pixel);

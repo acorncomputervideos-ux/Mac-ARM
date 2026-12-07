@@ -27,6 +27,7 @@
 #include "timer.h"
 #include "uart.h"
 #include "usbhost.h"
+#include "toolbox/toolbox.h"
 #include "gfx/gfx.h"
 #include "ui/desktop.h"
 
@@ -46,7 +47,7 @@ void kernel_main(uint64_t dtb, uint64_t boot_el)
     uart_init();
     loader_run(dtb);         /* returns unless a new kernel arrives on serial */
 
-    kprintf("\n\nNinefold 0.6 (milestone 5) - bare-metal AArch64\n");
+    kprintf("\n\nNinefold 0.7 (milestone 6a) - bare-metal AArch64\n");
     kprintf("kernel %p..%p, DTB pointer 0x%lx, entered at EL%u\n",
             __kernel_start, __kernel_end, dtb, (unsigned)boot_el);
 
@@ -64,6 +65,7 @@ void kernel_main(uint64_t dtb, uint64_t boot_el)
     heap_init();
     if (!memtest_run())
         panic("memory self-test failed");
+    toolbox_init();
 
     sched_init();
     irq_init();

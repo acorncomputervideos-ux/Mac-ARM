@@ -45,6 +45,11 @@ mkdir -p /Volumes/NINEBOOT/ninefold
 echo yes > /Volumes/NINEBOOT/ninefold/allow-writes
 ```
 
+## System resources
+`/boot/ninefold/System.rsrc` holds the fonts (and, later, menus, dialogs
+and other system resources). `make install` copies it; see
+[TOOLBOX.md](TOOLBOX.md). Without it the desktop keeps the built-in font.
+
 ## Settings and desktop picture
 `/boot/ninefold/settings.txt` holds `key = value` lines; `#` starts a
 comment. Comments and unknown keys are kept when Ninefold saves the file.

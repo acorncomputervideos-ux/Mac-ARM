@@ -32,6 +32,8 @@
 #include "timer.h"
 #include "uart.h"
 #include "events.h"
+#include "toolbox/toolbox.h"
+#include "ui/uifonts.h"
 #include "irq.h"
 #include "sched.h"
 #include "ui/pdemo.h"
@@ -318,7 +320,7 @@ static void draw_about(rect_t r)
 
     int y = r.y + TITLE_H + 14;
     gfx_pixmap(r.x + 20, y, &logo_pm);
-    gfx_text(r.x + 44, y, "Ninefold 0.6 - Milestone 5", C_BLACK);
+    gfx_text(r.x + 44, y, "Ninefold 0.7 - Milestone 6a", C_BLACK);
     gfx_text(r.x + 44, y + 15, "bare-metal AArch64, no Linux underneath", C_SHADOW);
     y += 40;
     gfx_hline(r.x + 16, y - 8, r.w - 32, C_PLAT_DK);
@@ -893,8 +895,11 @@ void desktop_thread(void *arg)
             else if (e.what == EV_APP)
                 demo_finished(e.message);
             else if (e.what == EV_DISK) {
-                if (vfs_volume_count())
+                if (vfs_volume_count()) {
+                    if (toolbox_open_system())
+                        uifonts_load();
                     appearance_load();
+                }
                 redraw_all();      /* new volume name on the icon, desktop picture */
             }
             deadline = timer_us();     /* drain the queue, then update */

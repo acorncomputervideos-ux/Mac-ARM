@@ -49,13 +49,13 @@ ASFLAGS := $(TARGET) -mcpu=cortex-a72 -Isrc/include
 LDFLAGS := -nostdlib -T src/arch/aarch64/link.ld --gc-sections
 
 SRCS_S := $(wildcard src/arch/aarch64/*.S)
-SRCS_C := $(wildcard src/kernel/*.c src/drivers/*.c src/gfx/*.c src/ui/*.c)
+SRCS_C := $(wildcard src/kernel/*.c src/drivers/*.c src/gfx/*.c src/ui/*.c src/toolbox/*.c)
 OBJS   := $(SRCS_S:%.S=$(BUILD)/%.o) $(SRCS_C:%.c=$(BUILD)/%.o)
 DEPS   := $(OBJS:.o=.d)
 
 .PHONY: all clean run run-headless install disasm test sdimage send test-usb
 
-all: $(BUILD)/kernel8.img
+all: $(BUILD)/kernel8.img $(BUILD)/System.rsrc
 
 $(BUILD)/%.o: %.S
 	@mkdir -p $(dir $@)
@@ -94,9 +94,14 @@ disasm: $(BUILD)/kernel8.elf
 
 # Test SD card image for QEMU (SCHEME=mbr|gpt|apm). Never touches real cards.
 SCHEME ?= mbr
-$(BUILD)/sd.img:
+# System resources (fonts) for the SD card: /ninefold/System.rsrc
+$(BUILD)/System.rsrc: tools/mksystem.py tools/rsrc.py $(wildcard third_party/fonts/*.bdf)
+	@mkdir -p $(@D)
+	python3 tools/mksystem.py $@
+
+$(BUILD)/sd.img: $(BUILD)/System.rsrc
 	@mkdir -p $(BUILD)
-	python3 tools/mksdimg.py $@ --scheme $(SCHEME) $(if $(filter apm,$(SCHEME)),,--sample --add boot/config.txt)
+	python3 tools/mksdimg.py $@ --scheme $(SCHEME) $(if $(filter apm,$(SCHEME)),,--sample --add boot/config.txt --add $(BUILD)/System.rsrc=ninefold/System.rsrc)
 
 sdimage:
 	rm -f $(BUILD)/sd.img
@@ -108,19 +113,20 @@ run: $(BUILD)/kernel8.img $(BUILD)/sd.img
 run-headless: $(BUILD)/kernel8.img $(BUILD)/sd.img
 	SDIMG=$(BUILD)/sd.img scripts/qemu.sh $< -display none
 
-install: $(BUILD)/kernel8.img
+install: $(BUILD)/kernel8.img $(BUILD)/System.rsrc
 	@test -n "$(SDCARD)" || { echo "usage: make install SDCARD=/Volumes/NAME"; exit 1; }
 	@test -d "$(SDCARD)" || { echo "$(SDCARD) is not a mounted volume"; exit 1; }
 	@test -f firmware/start4.elf || { echo "Run scripts/fetch-firmware.sh first"; exit 1; }
 	cp firmware/start4.elf firmware/fixup4.dat firmware/bcm2711-rpi-400.dtb "$(SDCARD)/"
 	cp boot/config.txt "$(SDCARD)/config.txt"
 	cp $(BUILD)/kernel8.img "$(SDCARD)/kernel8.img"
+	mkdir -p "$(SDCARD)/ninefold" && cp $(BUILD)/System.rsrc "$(SDCARD)/ninefold/System.rsrc"
 	sync
 	@echo "SD card ready. Eject it before removing: diskutil eject \"$(SDCARD)\""
 
 # Host-side unit tests for portable kernel code (needs dtc).
 HOSTCC ?= cc
-test:
+test: $(BUILD)/System.rsrc
 	@mkdir -p $(BUILD)/tests
 	dtc -q -I dts -O dtb -o $(BUILD)/tests/pi400-memory.dtb tests/data/pi400-memory.dts
 	$(HOSTCC) -std=c11 -Wall -Isrc/include tests/host/test_fdt.c src/kernel/fdt.c -o $(BUILD)/tests/test_fdt
@@ -139,6 +145,17 @@ test:
 	  else echo "(fsck.fat not installed: skipped)"; fi
 	@if command -v mtype >/dev/null; then mtype -i $(BUILD)/tests/fat.img "::/Written by Ninefold.txt" | tail -c 4; echo; \
 	  else echo "(mtools not installed: skipped)"; fi
+	@# Toolbox: Memory Manager
+	$(HOSTCC) -std=c11 -O1 -Wall -Wextra -Isrc/include -Isrc tests/host/test_memory.c src/toolbox/memory.c -o $(BUILD)/tests/test_memory
+	$(BUILD)/tests/test_memory
+	@# Toolbox: Resource Manager (files made with tools/rsrc.py)
+	@mkdir -p $(BUILD)/tests/rsrc
+	python3 tests/host/mk_rsrc_tests.py $(BUILD)/tests/rsrc
+	$(HOSTCC) -std=c11 -O1 -Wall -Wextra -Isrc/include -Isrc tests/host/test_resource.c src/toolbox/resource.c src/toolbox/memory.c -o $(BUILD)/tests/test_resource
+	$(BUILD)/tests/test_resource $(BUILD)/tests/rsrc
+	@# Toolbox: Font Manager, against the BDF sources of System.rsrc
+	$(HOSTCC) -std=c11 -O1 -Wall -Wextra -Isrc/include -Isrc tests/host/test_fonts.c src/toolbox/fonts.c src/toolbox/resource.c src/toolbox/memory.c -o $(BUILD)/tests/test_fonts
+	$(BUILD)/tests/test_fonts $(BUILD)/System.rsrc third_party/fonts
 
 clean:
 	rm -rf $(BUILD)

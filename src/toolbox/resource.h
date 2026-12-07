@@ -1,0 +1,66 @@
+#pragma once
+/*
+ * Resource Manager (read-only for now): resource files, the resource
+ * chain, and resources loaded into handles.
+ *
+ * Original implementation from the resource fork format and behaviour
+ * documented in "Inside Macintosh: More Macintosh Toolbox", chapter 1.
+ * The resource map of each open file is kept in a handle in its on-disk
+ * layout, and each loaded resource's handle is stored in the map's
+ * reference entry, as on Mac OS.
+ *
+ * Until the File Manager arrives (milestone 7), a "resource file" is a
+ * plain file whose contents are a resource fork (conventionally *.rsrc).
+ */
+#include "toolbox/memory.h"
+
+/* Resource attributes */
+enum {
+    resSysHeap = 64, resPurgeable = 32, resLocked = 16,
+    resProtected = 8, resPreload = 4, resChanged = 2,
+};
+
+/* Where a resource file's bytes come from. */
+struct res_io {
+    int  (*read)(void *ctx, uint32_t off, void *buf, uint32_t n);   /* 0 or error */
+    void (*close)(void *ctx);
+    void *ctx;
+    uint32_t size;
+};
+
+/* Open a resource file. The first file opened becomes the system resource
+ * file (bottom of the chain). The new file becomes the current one.
+ * Returns a reference number (> 0), or -1 (see ResError). */
+int16_t OpenResFileWith(const struct res_io *io, const char *name);
+int16_t OpenResFilePath(const char *path);           /* kernel: through the VFS */
+void    CloseResFile(int16_t refNum);
+int16_t CurResFile(void);
+void    UseResFile(int16_t refNum);
+int16_t HomeResFile(Handle h);
+OSErr   ResError(void);
+void    SetResLoad(bool load);
+
+Handle GetResource(ResType type, int16_t id);
+Handle Get1Resource(ResType type, int16_t id);
+Handle GetNamedResource(ResType type, const uint8_t *name);   /* Pascal string */
+Handle Get1NamedResource(ResType type, const uint8_t *name);
+void   LoadResource(Handle h);
+void   ReleaseResource(Handle h);
+void   DetachResource(Handle h);
+
+int16_t CountResources(ResType type);
+int16_t Count1Resources(ResType type);
+Handle  GetIndResource(ResType type, int16_t index);           /* 1-based */
+Handle  Get1IndResource(ResType type, int16_t index);
+int16_t CountTypes(void);
+int16_t Count1Types(void);
+void    GetIndType(ResType *type, int16_t index);
+void    Get1IndType(ResType *type, int16_t index);
+
+void    GetResInfo(Handle h, int16_t *id, ResType *type, uint8_t *name);  /* name: Str255 or NULL */
+int16_t GetResAttrs(Handle h);
+int32_t GetResourceSizeOnDisk(Handle h);
+
+/* Native convenience: look a resource up by type + id along the chain and
+ * return a native pointer to its bytes (valid until memory moves). */
+const uint8_t *res_bytes(ResType type, int16_t id, Size *len);

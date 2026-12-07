@@ -464,8 +464,10 @@ static uint32_t wrap_next(uint32_t p, int cols, uint32_t *s, uint32_t *e)
 static void text_geometry(rect_t r, rect_t *c, int *cols, int *rows)
 {
     *c = window_content(r);
+    enum gfx_face old = gfx_select_face(GFX_FACE_MONO);    /* 7 pixels wide, like the built-in font */
     *cols = (c->w - 24) / 7;
     *rows = (c->h - 30) / (gfx_font_height() + 2);
+    gfx_select_face(old);
 }
 
 static int count_lines(int cols)
@@ -493,6 +495,7 @@ void viewer_draw_text(rect_t r)
     text_geometry(r, &c, &cols, &rows);
     char line[160];
     uint32_t p = 0, s, e;
+    enum gfx_face old = gfx_select_face(GFX_FACE_MONO);
     int ln = 0, lh = gfx_font_height() + 2;
     while (p < vlen && ln < vline + rows) {
         p = wrap_next(p, cols, &s, &e);
@@ -504,7 +507,7 @@ void viewer_draw_text(rect_t r)
                 if (ch >= 0x80) {
                     if ((ch & 0xC0) == 0x80)
                         continue;
-                    ch = '?';            /* the 7x13 font is ASCII only */
+                    ch = '?';            /* UTF-8 text: no conversion to Mac Roman yet */
                 }
                 line[k++] = (char)ch;
             }
@@ -513,6 +516,7 @@ void viewer_draw_text(rect_t r)
         }
         ln++;
     }
+    gfx_select_face(old);
     int total = count_lines(cols), pages = (total + rows - 1) / rows;
     char st[100];
     ksnprintf(st, sizeof st, "%u bytes   page %d of %d   click the lower half for the next page",

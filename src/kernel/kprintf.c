@@ -25,6 +25,17 @@ void *memcpy(void *d, const void *s, size_t n)
     return d;
 }
 
+void *memmove(void *d, const void *s, size_t n)
+{
+    uint8_t *dp = d;
+    const uint8_t *sp = s;
+    if (dp <= sp || dp >= sp + n)
+        return memcpy(d, s, n);
+    while (n--)
+        dp[n] = sp[n];
+    return d;
+}
+
 size_t strlen(const char *s)
 {
     size_t n = 0;

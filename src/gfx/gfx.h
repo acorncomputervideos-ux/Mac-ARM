@@ -31,10 +31,29 @@ void gfx_bevel(rect_t r, color_t light, color_t dark);
 /* 8x8 one-bit pattern (MSB = left pixel) in two colours. */
 void gfx_pattern(rect_t r, const uint8_t pat[8], color_t fg, color_t bg);
 
-/* Text with the built-in 7x13 bold bitmap font. Returns advance width. */
+/* Text. y is the top of a 13-pixel line; every font is drawn with its
+ * baseline 11 pixels below y, so layouts do not depend on the font.
+ * Until fonts are loaded from the SD card, the built-in 7x13 bold font is
+ * used. Returns the advance width. */
 int  gfx_text(int x, int y, const char *s, color_t c);
 int  gfx_text_width(const char *s);
 int  gfx_font_height(void);
+#define GFX_BASELINE 11
+
+/* Pluggable fonts (the Font Manager provides them, see ui/uifonts.c). */
+enum gfx_face { GFX_FACE_UI, GFX_FACE_MONO, GFX_NFACES };
+struct gfx_font_ops {
+    /* draw with the baseline at `baseline`; pixel is a native framebuffer value */
+    int (*draw)(void *ctx, int x, int baseline, const char *s, uint32_t pixel);
+    int (*width)(void *ctx, const char *s);
+    int height;                  /* line height: ascent + descent */
+    int ascent, descent;
+    void *ctx;
+};
+void gfx_set_face(enum gfx_face face, const struct gfx_font_ops *ops);   /* NULL: built-in */
+enum gfx_face gfx_select_face(enum gfx_face face);                         /* returns the previous */
+uint32_t gfx_native_color(color_t c);
+void gfx_mark_dirty(rect_t r);
 
 /* Character-art bitmaps: each char picks a colour from a palette string
  * "<ch>RRGGBB" list; '.' (or ' ') is transparent. */

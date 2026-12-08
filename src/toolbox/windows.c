@@ -16,6 +16,7 @@
 #include "toolbox/menus.h"
 #include "toolbox/fonts.h"
 #include "toolbox/qdint.h"
+#include "toolbox/resource.h"
 #include "kprintf.h"
 
 struct wm_hooks wm_hooks;
@@ -48,6 +49,60 @@ static struct { WindowPtr w; RgnHandle vis; } updating[4];
 
 /* ---- small helpers ---- */
 static int proc_of(WindowPtr w) { return (int)(int32_t)rd32(w + wWindowDefProc); }
+
+/* ---- window definitions from 'WDEF' resources (8f) ----
+ * A window whose definition ID (procID / 16) is not a built-in one (0, 1)
+ * uses the 'WDEF' of that ID, if there is one and a caller (the 68k
+ * dispatcher) is set: it is sent the documented messages, and it computes
+ * the regions, draws the frame and says which part a point is in. */
+#define MAXCUSTOM 32
+static struct { WindowPtr w; Handle def; void *owner; } custom[MAXCUSTOM];
+static struct wm_defs defs;
+void wm_set_defs(const struct wm_defs *d) { defs = *d; }
+
+static int custom_slot(WindowPtr w)
+{
+    for (int i = 0; i < MAXCUSTOM; i++)
+        if (w && custom[i].w == w)
+            return i;
+    return -1;
+}
+static bool is_custom(WindowPtr w) { return custom_slot(w) >= 0; }
+
+static int32_t wdef(WindowPtr w, int16_t msg, int32_t param)
+{
+    int i = custom_slot(w);
+    if (i < 0 || !defs.call)
+        return 0;
+    return defs.call(custom[i].owner, custom[i].def, (int16_t)(proc_of(w) & 15), w, msg, param);
+}
+
+static void attach_def(WindowPtr w, int16_t procID)
+{
+    int id = (uint16_t)procID >> 4;
+    if (id <= 1 || !defs.call)
+        return;
+    Handle h = GetResource(FOUR_CC('W', 'D', 'E', 'F'), (int16_t)id);
+    if (!h || !deref(h))
+        return;
+    for (int i = 0; i < MAXCUSTOM; i++)
+        if (!custom[i].w) {
+            HLock(h);
+            custom[i].w = w;
+            custom[i].def = h;
+            custom[i].owner = defs.owner ? defs.owner() : NULL;
+            return;
+        }
+}
+
+static void detach_def(WindowPtr w)
+{
+    int i = custom_slot(w);
+    if (i >= 0)
+        custom[i].w = 0;
+}
+
+static int32_t pt_param(Point p) { return (int32_t)((uint32_t)(uint16_t)p.v << 16 | (uint16_t)p.h); }
 static bool is_visible(WindowPtr w) { return rd8(w + wVisible); }
 static bool is_hilited(WindowPtr w) { return rd8(w + wHilited); }
 static bool doc_like(int p) { return p == documentProc || p == noGrowDocProc || p == zoomDocProc || p == zoomNoGrow || p == rDocProc; }
@@ -137,6 +192,10 @@ static bool has_shadow(int p) { return has_title(p) || p == dBoxProc || p == alt
 /* Recompute strucRgn and contRgn from the port. */
 static void calc_regions(WindowPtr w)
 {
+    if (is_custom(w)) {
+        wdef(w, wCalcRgns, 0);
+        return;
+    }
     Rect f, c;
     frame_rect(w, &f);
     wm_content_rect(w, &c);
@@ -291,6 +350,14 @@ static void draw_title_text(WindowPtr w, const Rect *f, bool active)
 
 static void draw_frame(WindowPtr w)
 {
+    if (is_custom(w)) {
+        PenNormal();
+        TextFont(systemFont);
+        TextSize(12);
+        TextFace(0);
+        wdef(w, wDraw, 0);
+        return;
+    }
     Rect f, c;
     frame_rect(w, &f);
     wm_content_rect(w, &c);
@@ -602,6 +669,8 @@ static WindowPtr new_window(Ptr storage, const Rect *bounds, const uint8_t *titl
     }
     wr32(w + wDataHandle, ws);
     set_title_width(w);
+    attach_def(w, procID);
+    wdef(w, wNew, 0);
     calc_regions(w);
     link_behind(w, behind);
     SetPort(save);
@@ -661,6 +730,8 @@ void CloseWindow(WindowPtr w)
     if (!w)
         return;
     HideWindow(w);
+    wdef(w, wDispose, 0);
+    detach_def(w);
     unlink_window(w);
     if (cur_front == w)
         cur_front = 0;
@@ -834,6 +905,13 @@ int16_t FindWindow(Point p, WindowPtr *wp)
         return inMenuBar;
     for (WindowPtr w = wlist; w; w = rd32(w + wNextWindow))
         if (is_visible(w) && PtInRgn(p, rgn_of(w, wStrucRgn))) {
+            if (is_custom(w)) {                 /* wInContent (1)... wInCollapseBox (9): FindWindow's part - 2 */
+                int32_t r = wdef(w, wHit, pt_param(p));
+                if (r <= 0 || r > 9)
+                    continue;
+                *wp = w;
+                return (int16_t)(r + 2);
+            }
             *wp = w;
             return (int16_t)hit(w, p);
         }
@@ -1057,7 +1135,18 @@ int32_t GrowWindow(WindowPtr w, Point start, const Rect *size)
     GrafPtr save;
     with_wport_clip(gray, &save);
     RgnHandle o = NewRgn(), t = NewRgn();
+    bool cust = is_custom(w);
+    Ptr gr = cust ? NewPtr(8) : 0;              /* wGrow's rectangle, for the 'WDEF' */
+    if (cust) {
+        PenNormal();
+        PenMode(patXor);
+        PenPat(&qdGray);
+    }
     #define OUTLINE() do { \
+        if (cust) { \
+            if (gr) { wr_rect(gr, &(Rect){ c.top, c.left, (int16_t)(c.top + nh), (int16_t)(c.left + nw) }); \
+                      wdef(w, wGrow, (int32_t)gr); } \
+            break; } \
         SetRectRgn(o, f.left, f.top, (int16_t)(c.left + nw + BORDER), (int16_t)(c.top + nh + BORDER)); \
         SetRectRgn(t, c.left, c.top, (int16_t)(c.left + nw), (int16_t)(c.top + nh)); \
         XorRgn(o, t, o); xor_outline(o); } while (0)
@@ -1079,6 +1168,10 @@ int32_t GrowWindow(WindowPtr w, Point start, const Rect *size)
     }
     OUTLINE();
     #undef OUTLINE
+    if (gr) {
+        DisposePtr(gr);
+        PenNormal();
+    }
     DisposeRgn(o);
     DisposeRgn(t);
     end_wport(save);
@@ -1114,11 +1207,61 @@ static bool track(WindowPtr w, int part)
     return in;
 }
 
-bool TrackGoAway(WindowPtr w, Point p) { (void)p; return track(w, inGoAway); }
-bool TrackBox(WindowPtr w, Point p, int16_t part) { (void)p; return track(w, part == inZoomOut ? inZoomIn : part); }
+/* A box of a window with a 'WDEF': wDraw with the part's code toggles its
+ * highlight, and wHit says whether the pointer is still in it. */
+static bool track_custom(WindowPtr w, int part)
+{
+    int code = part - 2;
+    GrafPtr save;
+    RgnHandle v = visible_area(w);
+    with_wport_clip(v, &save);
+    bool in = true;
+    wdef(w, wDraw, code);
+    EventRecord e;
+    for (;;) {
+        bool up = WaitNextEvent(mUpMask, &e, 1, 0);
+        int32_t r = wdef(w, wHit, pt_param(up ? e.where : em_mouse()));
+        bool now = r == code || ((code == 5 || code == 6) && (r == 5 || r == 6));
+        if (now != in) {
+            in = now;
+            wdef(w, wDraw, code);
+        }
+        if (up)
+            break;
+    }
+    if (in)
+        wdef(w, wDraw, code);
+    end_wport(save);
+    DisposeRgn(v);
+    return in;
+}
+
+bool TrackGoAway(WindowPtr w, Point p)
+{
+    (void)p;
+    return is_custom(w) ? track_custom(w, inGoAway) : track(w, inGoAway);
+}
+
+bool TrackBox(WindowPtr w, Point p, int16_t part)
+{
+    (void)p;
+    if (is_custom(w))
+        return track_custom(w, part);
+    return track(w, part == inZoomOut ? inZoomIn : part);
+}
 
 void DrawGrowIcon(WindowPtr w)
 {
+    if (is_custom(w)) {
+        if (!is_visible(w))
+            return;
+        GrafPtr save;
+        GetPort(&save);
+        SetPort(w);
+        wdef(w, wDrawGIcon, 0);
+        SetPort(save);
+        return;
+    }
     if (!is_visible(w) || IsWindowCollapsed(w) || !has_grow(proc_of(w)))
         return;
     Rect c;

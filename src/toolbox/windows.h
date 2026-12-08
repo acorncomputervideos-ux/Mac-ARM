@@ -12,9 +12,10 @@
  * draw in a basic port (quickdraw.c keeps them beside it).
  *
  * Window frames are drawn by Ninefold's own Platinum-style window
- * definition with QuickDraw, in the Window Manager port. The
- * windowDefProc field holds the window's definition ID (procID), not a
- * handle to a 'WDEF': only the built-in definition exists.
+ * definition with QuickDraw, in the Window Manager port. A procID whose
+ * definition ID (procID / 16) is 2 or more uses the application's 'WDEF'
+ * of that ID instead, through wm_set_defs (the 68k dispatcher runs it).
+ * The windowDefProc field holds the procID, not a handle to the 'WDEF'.
  */
 #include "toolbox/quickdraw.h"
 #include "toolbox/eventmgr.h"
@@ -112,6 +113,15 @@ struct wm_hooks {
     bool (*mine)(WindowPtr w);
 };
 extern struct wm_hooks wm_hooks;
+
+/* Window definition messages (Inside Macintosh: Macintosh Toolbox
+ * Essentials, 4) and the caller of 'WDEF' code. */
+enum { wDraw = 0, wHit = 1, wCalcRgns = 2, wNew = 3, wDispose = 4, wGrow = 5, wDrawGIcon = 6 };
+struct wm_defs {
+    void *(*owner)(void);           /* whose window is being made (the running 68k application) */
+    int32_t (*call)(void *owner, Handle def, int16_t varCode, WindowPtr w, int16_t msg, int32_t param);
+};
+void wm_set_defs(const struct wm_defs *d);
 /* Content rectangle in global coordinates. */
 void wm_content_rect(WindowPtr w, Rect *r);
 /* The window's visible region (its visRgn) in global coordinates. */

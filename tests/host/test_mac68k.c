@@ -492,6 +492,27 @@ int main(int argc, char **argv)
     }
     CloseResFile(rf);
 
+    /* a window whose definition is a 68k 'WDEF' (8f) */
+    snprintf(path, sizeof path, "%s/wdef.rsrc", argv[3]);
+    rf = open_path(path);
+    UseResFile(rf);
+    if (!launch(rf, "wdef")) {
+        run_to_end("wdef", 5000);
+        uint32_t a5 = app.a5;
+        int n[7];
+        for (int m = 0; m < 7; m++)
+            n[m] = (int16_t)rd16(a5 - 120 + 2 * m);
+        CHECK(!app.crashed && rd32(a5 - 4), "wdef: NewWindow (%s)", app.why);
+        CHECK(n[3] == 1 && n[2] >= 1 && n[0] >= 1 && n[1] >= 1 && n[4] == 1,
+              "wdef: messages new %d, calcRgns %d, draw %d, hit %d, dispose %d", n[3], n[2], n[0], n[1], n[4]);
+        CHECK(rd32(a5 - 12) == inContent && rd32(a5 - 8) == rd32(a5 - 4),
+              "wdef: FindWindow in its region: the WDEF's wInContent (%d)", (int)rd32(a5 - 12));
+        CHECK(rd32(a5 - 16) == inDesk, "wdef: FindWindow outside its region: inDesk (%d)", (int)rd32(a5 - 16));
+        CHECK(!FrontWindow(), "wdef: DisposeWindow");
+        mac68k_unload(&app);
+    }
+    CloseResFile(rf);
+
     /* ---- Hello 68k, compiled with clang ---- */
     if (hello) {
         rf = open_appledouble(hello);

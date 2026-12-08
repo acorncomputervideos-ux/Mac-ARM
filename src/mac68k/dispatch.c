@@ -969,6 +969,45 @@ static int16_t thunk_search(Ptr proc, Ptr a, Ptr b, int16_t alen, int16_t blen)
 
 static const struct lm_hooks list_hooks = { thunk_ldef, thunk_click_loop, thunk_search };
 
+/* ---- window definitions ('WDEF', 8f) ----
+ * FUNCTION MyWindowDef(varCode: INTEGER; theWindow: WindowPtr;
+ *     message: INTEGER; param: LONGINT): LONGINT
+ * Run in the application that made the window, whichever process asked
+ * for the drawing: its low memory (CurrentA5, its QuickDraw globals) is
+ * made current for the call. It can't be running meanwhile: processes
+ * switch only when one waits for an event. */
+static void *wdef_owner(void) { return mac68k_current; }
+
+static int32_t with_app(struct mac68k_app *app, uint32_t proc, int resbytes, const uint32_t *args,
+                        const uint8_t *sizes, int n)
+{
+    if (!app || app->done || !proc)
+        return 0;
+    struct mac68k_app *was = mac68k_current;
+    if (was != app) {
+        mac68k_current = app;
+        mac68k_sync(app);
+    }
+    uint32_t r = call68k(app, proc, resbytes, args, sizes, n);
+    if (was != app) {
+        mac68k_current = was;
+        if (was)
+            mac68k_sync(was);
+    }
+    return (int32_t)r;
+}
+
+static int32_t thunk_wdef(void *owner, Handle def, int16_t var, WindowPtr w, int16_t msg, int32_t param)
+{
+    if (!def || !deref(def))
+        return 0;
+    uint32_t args[4] = { (uint16_t)var, w, (uint16_t)msg, (uint32_t)param };
+    uint8_t sizes[4] = { 2, 4, 2, 4 };
+    return with_app(owner, deref(def), 4, args, sizes, 4);
+}
+
+static const struct wm_defs window_defs = { wdef_owner, thunk_wdef };
+
 static Cell rd_cell(uint32_t a) { return (Cell){ (int16_t)rd16(a), (int16_t)rd16(a + 2) }; }
 static void wr_cell(uint32_t a, Cell c) { wr16(a, (uint16_t)c.v); wr16(a + 2, (uint16_t)c.h); }
 
@@ -1791,6 +1830,7 @@ int mac68k_load(struct mac68k_app *app, int16_t resfile, const char *name, char 
     memset(app, 0, sizeof *app);
     fm_proc_init(&app->fm, NULL);
     make_stubs();
+    wm_set_defs(&window_defs);
     app->resfile = resfile;
     size_t nl = strlen(name);
     if (nl > 31)

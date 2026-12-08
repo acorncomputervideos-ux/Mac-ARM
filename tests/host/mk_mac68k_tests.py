@@ -19,6 +19,7 @@ class Asm:
         self.w = []
         self.labels = {}
         self.fix = []
+        self.fix8 = []
 
     def here(self):
         return 2 * len(self.w)
@@ -52,6 +53,10 @@ class Asm:
     def rts(self): self.words(0x4E75)
     def trap(self, word): self.words(word)
 
+    def bcc_s(self, cond, label):                                          # Bcc.S label
+        self.fix8.append((len(self.w), label))
+        self.words(0x6000 | cond << 8)
+
     def pea_pc(self, label):                                               # pea (label,PC)
         self.words(0x487A)
         self.fix.append((len(self.w), label))
@@ -60,6 +65,10 @@ class Asm:
     def code(self):
         for i, lab in self.fix:
             self.w[i] = (self.labels[lab] - 2 * i) & 0xffff
+        for i, lab in self.fix8:
+            d = self.labels[lab] - (2 * i + 2)
+            assert -128 <= d <= 127 and d != 0
+            self.w[i] |= d & 0xff
         return struct.pack(">%dH" % len(self.w), *self.w)
 
 
@@ -152,6 +161,68 @@ def main(argv):
     a.trap(0xA9F4)
     write(os.path.join(out, "dialog.rsrc"), [(a.code(), 1)], [(1, 0)],
           extra=[(b"DLOG", 128, dlog), (b"DITL", 128, ditl)])
+
+    wdef_app(out)
+
+
+def wdef_code():
+    """A 'WDEF' (original): counts each message in a word at CurrentA5 - 120
+    + 2 * message, makes both regions the rectangle (100,100,200,300) for
+    wCalcRgns, and answers wInContent to wHit. FUNCTION MyWDEF(varCode:
+    INTEGER; theWindow: WindowPtr; message: INTEGER; param: LONGINT): LONGINT"""
+    a = Asm()
+    a.words(0x2078, 0x0904)                    # movea.l (CurrentA5).w,a0
+    a.words(0x302F, 8)                         # move.w (8,sp),d0      ; message
+    a.words(0xD040)                            # add.w d0,d0
+    a.words(0x43E8, -120 & 0xffff)             # lea (-120,a0),a1
+    a.words(0x5271, 0x0000)                    # addq.w #1,(0,a1,d0.w)
+    a.words(0x0C40, 4)                         # cmpi.w #2*wCalcRgns,d0
+    a.bcc_s(6, "notcalc")                      # bne.s
+    a.words(0x226F, 10)                        # movea.l (10,sp),a1    ; theWindow
+    a.words(0x2F29, 114)                       # move.l (strucRgn,a1),-(sp)
+    a.pea_pc("rect")
+    a.trap(0xA8DF)                             # RectRgn
+    a.words(0x226F, 10)
+    a.words(0x2F29, 118)                       # move.l (contRgn,a1),-(sp)
+    a.pea_pc("rect")
+    a.trap(0xA8DF)
+    a.moveq(0, 1)
+    a.bcc_s(0, "done")                         # bra.s
+    a.label("notcalc")
+    a.moveq(0, 1)
+    a.words(0x0C40, 2)                         # cmpi.w #2*wHit,d0
+    a.bcc_s(6, "done")
+    a.moveq(1, 1)                              # wInContent
+    a.label("done")
+    a.words(0x2F41, 16)                        # move.l d1,(16,sp)     ; the result
+    a.words(0x205F)                            # movea.l (sp)+,a0
+    a.words(0x4FEF, 12)                        # lea (12,sp),sp
+    a.words(0x4ED0)                            # jmp (a0)
+    a.label("rect")
+    a.words(100, 100, 200, 300)
+    return a.code()
+
+
+def wdef_app(out):
+    """wdef.rsrc: NewWindow with procID 32 (WDEF 2, variant 0), FindWindow
+    inside and outside it, DisposeWindow. Below A5: -4 the window, -8 what
+    FindWindow gave back, -12 its part inside, -16 its part outside."""
+    a = Asm()
+    a.clr_l_push(); a.clr_l_push(); a.pea_pc("bounds"); a.pea_pc("title")
+    a.move_w_imm_push(0x0100); a.move_w_imm_push(32); a.move_l_imm_push(0xFFFFFFFF)
+    a.move_w_imm_push(0x0100); a.clr_l_push()
+    a.trap(0xA913); a.pop_l_d(0); a.move_l_d_a5(0, -4)          # NewWindow
+    a.clr_w_push(); a.move_l_imm_push(0x00960096); a.pea_a5(-8)
+    a.trap(0xA92C); a.moveq(0, 0); a.pop_w_d(0); a.move_l_d_a5(0, -12)   # FindWindow((150,150))
+    a.clr_w_push(); a.move_l_imm_push(0x00500032); a.pea_a5(-20)
+    a.trap(0xA92C); a.moveq(0, 0); a.pop_w_d(0); a.move_l_d_a5(0, -16)   # FindWindow((80,50))
+    a.push_l_a5(-4); a.trap(0xA914)                              # DisposeWindow
+    a.trap(0xA9F4)
+    a.label("bounds")
+    a.words(110, 110, 190, 290)
+    a.label("title")
+    a.words(0x0157)                                              # "W"
+    write(os.path.join(out, "wdef.rsrc"), [(a.code(), 1)], [(1, 0)], extra=[(b"WDEF", 2, wdef_code())])
 
 
 if __name__ == "__main__":

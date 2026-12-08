@@ -1,4 +1,4 @@
 #pragma once
 /* Ninefold's version, shown by the start-up screen, the About window and the serial log. */
-#define NINEFOLD_VERSION   "0.26"
-#define NINEFOLD_MILESTONE "8g"
+#define NINEFOLD_VERSION   "0.27"
+#define NINEFOLD_MILESTONE "8h"

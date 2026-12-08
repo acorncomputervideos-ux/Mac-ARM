@@ -6,8 +6,9 @@
  * Programmer's Reference Manual and the MC68020 User's Manual. It runs
  * the integer instruction sets of the 68000 and the 68020 (all addressing
  * modes, supervisor state, exceptions and their stack frames). There is
- * no floating point unit and no MMU: F-line instructions take the F-line
- * exception, as on a 68020 without a coprocessor.
+ * MMU. A 68020 can have a 68881/68882 floating-point coprocessor
+ * (has_fpu, src/m68k/fpu.inc, docs/M68K.md); without one, F-line
+ * instructions take the F-line exception.
  *
  * Plain C with no kernel dependencies, so the host tests run this very
  * file. Memory is reached through the callbacks in struct m68k_bus; the
@@ -15,6 +16,8 @@
  */
 #include <stdbool.h>
 #include <stdint.h>
+
+#include "sane/xf.h"
 
 #ifdef HOST_TEST
 #include <setjmp.h>
@@ -70,6 +73,11 @@ struct m68k_cpu {
     uint8_t x, n, z, v, c;      /* condition codes, 0 or 1 */
     uint32_t usp, isp, msp;     /* stack pointers not in a[7] (the active one is stale) */
     uint32_t vbr, sfc, dfc, cacr, caar;
+
+    /* the 68881/68882 floating-point coprocessor (68020 only, when has_fpu) */
+    bool has_fpu;
+    xf fp[8];                   /* FP0-FP7, extended precision values */
+    uint32_t fpcr, fpsr, fpiar;
 
     enum m68k_model model;
     uint32_t addr_mask;         /* 0x00ffffff on the 68000, all 32 bits on the 68020 */

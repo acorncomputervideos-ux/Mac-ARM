@@ -1516,7 +1516,7 @@ static int32_t gestalt(uint32_t sel, uint32_t *resp)
     case FOUR_CC('s', 'y', 's', 'v'): *resp = 0x0700; return 0;   /* the calls of System 7.0 */
     case FOUR_CC('p', 'r', 'o', 'c'): *resp = 3; return 0;        /* gestalt68020 */
     case FOUR_CC('c', 'p', 'u', 't'): *resp = 2; return 0;        /* gestaltCPU68020 */
-    case FOUR_CC('f', 'p', 'u', ' '): *resp = 0; return 0;        /* no FPU */
+    case FOUR_CC('f', 'p', 'u', ' '): *resp = 2; return 0;        /* gestalt68882: the interpreter's coprocessor */
     case FOUR_CC('m', 'm', 'u', ' '): *resp = 0; return 0;        /* no MMU */
     case FOUR_CC('q', 'd', ' ', ' '): *resp = 0x0100; return 0;   /* Color QuickDraw */
     case FOUR_CC('a', 'd', 'd', 'r'): *resp = 5; return 0;        /* 32-bit addressing, capable */
@@ -1674,7 +1674,7 @@ static void os_trap(struct mac68k_app *app, uint16_t w)
         wr16(a0 + 2, 6);                                /* machineType: envMacII, a 68020 Mac */
         wr16(a0 + 4, 0x0700);                           /* systemVersion */
         wr16(a0 + 6, 3);                                /* processor: env68020 */
-        wr8(a0 + 8, 0);                                 /* hasFPU */
+        wr8(a0 + 8, 1);                                 /* hasFPU: a 68881/68882 */
         wr8(a0 + 9, 1);                                 /* hasColorQD */
         wr16(a0 + 10, 0);                               /* keyBoardType: unknown */
         wr16(a0 + 12, 0);                               /* atDrvrVersNum: no AppleTalk */
@@ -1797,7 +1797,7 @@ static const char *vector_name(int v)
     case M68K_VEC_TRAPV: return "an overflow check (TRAPV)";
     case M68K_VEC_PRIVILEGE: return "a privilege violation";
     case M68K_VEC_TRACE: return "a trace exception";
-    case M68K_VEC_LINE_F: return "a floating-point instruction, and Ninefold's 68k processor has no FPU";
+    case M68K_VEC_LINE_F: return "a line-F instruction its 68882 doesn't have (a 68040 or MMU instruction?)";
     case M68K_VEC_FORMAT: return "a format error";
     }
     return "an exception";
@@ -1967,6 +1967,7 @@ int mac68k_load(struct mac68k_app *app, int16_t resfile, const char *name, char 
     struct m68k_bus bus = bus_template;
     bus.ctx = &app->cpu;
     m68k_init(&app->cpu, M68K_68020, &bus);
+    app->cpu.has_fpu = true;                    /* with a 68882, as many Macs of the 68020 years had */
     app->cpu.on_exception = on_exception;
     app->cpu.vbr = 0;
     /* supervisor state with interrupts open, as Mac applications ran */

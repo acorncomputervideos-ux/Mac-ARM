@@ -542,9 +542,12 @@ static int replay(const char *path)
     return bad != 0;
 }
 
+#include "test_m68k_fpu.inc"
+
 int main(int argc, char **argv)
 {
     hand_tests();
+    fpu_tests();
     int rc = fails != 0;
     make_images();
     for (int i = 1; i < argc; i++)

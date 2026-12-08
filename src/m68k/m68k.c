@@ -1517,6 +1517,8 @@ static void line_b(struct m68k_cpu *c, uint16_t op)
     logic_flags(c, r, sz);
 }
 
+#include "fpu.inc"
+
 static void execute(struct m68k_cpu *c, uint16_t op)
 {
     switch (op >> 12) {
@@ -1536,7 +1538,10 @@ static void execute(struct m68k_cpu *c, uint16_t op)
     case 0xa: raise_ex(c, M68K_VEC_LINE_A, EX_PLAIN, c->insn_pc);
     case 0xb: line_b(c, op); return;
     case 0xe: line_e(c, op); return;
-    default: raise_ex(c, M68K_VEC_LINE_F, EX_PLAIN, c->insn_pc);
+    default:
+        if (c->has_fpu && is020(c) && fpu_line_f(c, op))
+            return;
+        raise_ex(c, M68K_VEC_LINE_F, EX_PLAIN, c->insn_pc);
     }
 }
 
@@ -1642,6 +1647,7 @@ void m68k_init(struct m68k_cpu *c, enum m68k_model model, const struct m68k_bus 
     c->addr_mask = model == M68K_68020 ? 0xffffffffu : 0x00ffffffu;
     c->bus = *bus;
     c->sr = M68K_SR_S | M68K_SR_I;
+    fpu_reset_state(c);
 }
 
 void m68k_reset(struct m68k_cpu *c)
@@ -1650,6 +1656,7 @@ void m68k_reset(struct m68k_cpu *c)
     c->x = c->n = c->z = c->v = c->c = 0;
     c->vbr = 0;
     c->stopped = c->halted = false;
+    fpu_reset_state(c);
     if (m68k_setjmp(c->abort) != 0) {
         c->halted = true;
         return;

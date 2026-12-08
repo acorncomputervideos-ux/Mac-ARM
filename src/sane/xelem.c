@@ -470,17 +470,11 @@ xf sane_sin(xfctx *c, xf x) { return trig(c, x, SIN); }
 xf sane_cos(xfctx *c, xf x) { return trig(c, x, COS); }
 xf sane_tan(xfctx *c, xf x) { return trig(c, x, TAN); }
 
-xf sane_atan(xfctx *c, xf x)
+/* atan x for finite x, in working precision */
+static xf atan_w(xfctx *w, xf x)
 {
-    if (x.cls == XF_NAN) return nan_in(c, x);
-    if (x.cls == XF_ZERO) return x;
-    xfctx wc = { XF_NEAREST, 0 }, *w = &wc;
-    if (x.cls == XF_INF) {
-        xf p = pio2();
-        p.sign = x.sign;
-        w->flags |= XF_INEXACT;
-        return done(c, w, p);
-    }
+    if (x.cls == XF_ZERO)
+        return x;
     int sign = x.sign;
     x.sign = 0;
     bool inv = xf_cmp(w, x, xf_one(), false) > 0;
@@ -503,7 +497,173 @@ xf sane_atan(xfctx *c, xf x)
         sum = SUB(pio2(), sum);
     sum.sign = (uint8_t)sign;
     w->flags |= XF_INEXACT;
-    return done(c, w, sum);
+    return sum;
+}
+
+xf sane_atan(xfctx *c, xf x)
+{
+    if (x.cls == XF_NAN) return nan_in(c, x);
+    if (x.cls == XF_ZERO) return x;
+    xfctx wc = { XF_NEAREST, 0 }, *w = &wc;
+    if (x.cls == XF_INF) {
+        xf p = pio2();
+        p.sign = x.sign;
+        w->flags |= XF_INEXACT;
+        return done(c, w, p);
+    }
+    return done(c, w, atan_w(w, x));
+}
+
+/* ---- more functions, for the 68881 (src/m68k/fpu.inc) ---- */
+static xf ln10_w(xfctx *w) { return ln_w(w, I(10)); }
+
+xf xf_asin(xfctx *c, xf x)
+{
+    if (x.cls == XF_NAN) return nan_in(c, x);
+    if (x.cls == XF_ZERO) return x;
+    if (x.cls == XF_INF) return domain(c, NAN_INVTRIG);
+    xfctx wc = { XF_NEAREST, 0 }, *w = &wc;
+    int k = xf_cmp(w, xf_abs(x), xf_one(), false);
+    if (k > 0) return domain(c, NAN_INVTRIG);
+    xf r;
+    if (k == 0) {
+        r = pio2();
+        r.sign = x.sign;
+        w->flags |= XF_INEXACT;
+    } else {
+        xf d = xf_sqrt(w, MUL(SUB(xf_one(), x), ADD(xf_one(), x)), W);   /* sqrt(1 - x^2) */
+        r = atan_w(w, DIV(x, d));
+    }
+    return done(c, w, r);
+}
+
+xf xf_acos(xfctx *c, xf x)
+{
+    if (x.cls == XF_NAN) return nan_in(c, x);
+    if (x.cls == XF_INF) return domain(c, NAN_INVTRIG);
+    xfctx wc = { XF_NEAREST, 0 }, *w = &wc;
+    int k = xf_cmp(w, xf_abs(x), xf_one(), false);
+    if (k > 0) return domain(c, NAN_INVTRIG);
+    if (k == 0 && !x.sign) return xf_zero(0);
+    xf r;
+    if (k == 0) {
+        r = xf_scalb(w, pio2(), 1, W);              /* acos -1 = pi */
+        w->flags |= XF_INEXACT;
+    } else {
+        /* 2 atan(sqrt((1 - x) / (1 + x))) */
+        r = xf_scalb(w, atan_w(w, xf_sqrt(w, DIV(SUB(xf_one(), x), ADD(xf_one(), x)), W)), 1, W);
+        w->flags |= XF_INEXACT;
+    }
+    return done(c, w, r);
+}
+
+xf xf_atanh(xfctx *c, xf x)
+{
+    if (x.cls == XF_NAN) return nan_in(c, x);
+    if (x.cls == XF_ZERO) return x;
+    if (x.cls == XF_INF) return domain(c, NAN_INVTRIG);
+    xfctx wc = { XF_NEAREST, 0 }, *w = &wc;
+    xf a = xf_abs(x);
+    int k = xf_cmp(w, a, xf_one(), false);
+    if (k > 0) return domain(c, NAN_INVTRIG);
+    if (k == 0) { c->flags |= XF_DIVBYZERO; return xf_inf(x.sign); }
+    /* atanh |x| = ln(1 + 2|x| / (1 - |x|)) / 2 */
+    xf r = xf_scalb(w, ln1_w(w, DIV(xf_scalb(w, a, 1, W), SUB(xf_one(), a))), -1, W);
+    r.sign = x.sign;
+    return done(c, w, r);
+}
+
+xf xf_sinh(xfctx *c, xf x)
+{
+    if (x.cls == XF_NAN) return nan_in(c, x);
+    if (x.cls == XF_ZERO || x.cls == XF_INF) return x;
+    if (x.exp > 20) { xf r = exp_huge(c, 0); r.sign = x.sign; return r; }
+    xfctx wc = { XF_NEAREST, 0 }, *w = &wc;
+    /* (E + E / (E + 1)) / 2 with E = e^|x| - 1 */
+    xf e = exp1_w(w, xf_abs(x));
+    xf r = xf_scalb(w, ADD(e, DIV(e, ADD(e, xf_one()))), -1, W);
+    r.sign = x.sign;
+    return done(c, w, r);
+}
+
+xf xf_cosh(xfctx *c, xf x)
+{
+    if (x.cls == XF_NAN) return nan_in(c, x);
+    if (x.cls == XF_ZERO) return xf_one();
+    if (x.cls == XF_INF) return xf_inf(0);
+    if (x.exp > 20) return exp_huge(c, 0);
+    xfctx wc = { XF_NEAREST, 0 }, *w = &wc;
+    xf e = exp_w(w, xf_abs(x));
+    return done(c, w, xf_scalb(w, ADD(e, DIV(xf_one(), e)), -1, W));
+}
+
+xf xf_tanh(xfctx *c, xf x)
+{
+    if (x.cls == XF_NAN) return nan_in(c, x);
+    if (x.cls == XF_ZERO) return x;
+    if (x.cls == XF_INF || x.exp > 7) {            /* |x| >= 256: +-1 */
+        xf r = xf_one();
+        r.sign = x.sign;
+        if (x.cls != XF_INF) c->flags |= XF_INEXACT;
+        return r;
+    }
+    xfctx wc = { XF_NEAREST, 0 }, *w = &wc;
+    /* E / (E + 2) with E = e^(2|x|) - 1 */
+    xf e = exp1_w(w, xf_scalb(w, xf_abs(x), 1, W));
+    xf r = DIV(e, ADD(e, I(2)));
+    r.sign = x.sign;
+    return done(c, w, r);
+}
+
+xf xf_exp10(xfctx *c, xf x)
+{
+    if (x.cls == XF_NAN) return nan_in(c, x);
+    if (x.cls == XF_ZERO) return xf_one();
+    if (x.cls == XF_INF) return x.sign ? xf_zero(0) : x;
+    if (x.exp > 15) return exp_huge(c, x.sign);
+    xfctx wc = { XF_NEAREST, 0 }, *w = &wc;
+    bool odd;
+    if (integral(x, &odd) && x.exp < 5) {
+        int32_t n = (int32_t)xf_to_int(w, x, 32);
+        if (n >= 0 && n <= 27)                        /* 10^27 < 2^90: exact */
+            return done(c, w, ipow_w(w, I(10), (uint32_t)n));
+    }
+    return done(c, w, exp_w(w, MUL(x, ln10_w(w))));
+}
+
+xf xf_log10(xfctx *c, xf x)
+{
+    if (x.cls == XF_NAN) return nan_in(c, x);
+    if (x.sign && x.cls != XF_ZERO) return domain(c, NAN_LOG);
+    if (x.cls == XF_ZERO) { c->flags |= XF_DIVBYZERO; return xf_inf(1); }
+    if (x.cls == XF_INF) return x;
+    if (x.exp == 0 && x.sig.hi == 1ull << 63 && !x.sig.lo) return xf_zero(0);
+    xfctx wc = { XF_NEAREST, 0 }, *w = &wc;
+    /* exact powers of ten (up to 10^27) give their exponent exactly */
+    for (int n = 1; n <= 27; n++) {
+        xf p = ipow_w(w, I(10), (uint32_t)n);
+        if (xf_cmp(w, p, x, false) == 0)
+            return xf_from_int(n);
+    }
+    return done(c, w, DIV(ln_w(w, x), ln10_w(w)));
+}
+
+/* The 68881's constant ROM values that are not exact: pi, e, and logarithms. */
+xf xf_const(xfctx *c, int which)
+{
+    xfctx wc = { XF_NEAREST, 0 }, *w = &wc;
+    xf r;
+    switch (which) {
+    case XF_C_PI: r = xf_scalb(w, pio2(), 1, W); break;
+    case XF_C_E: r = exp_w(w, xf_one()); break;
+    case XF_C_LN2: r = ln2(); break;
+    case XF_C_LN10: r = ln10_w(w); break;
+    case XF_C_LOG2E: r = DIV(xf_one(), ln2()); break;
+    case XF_C_LOG10E: r = DIV(xf_one(), ln10_w(w)); break;
+    default: r = DIV(ln2(), ln10_w(w)); break;        /* log10 2 */
+    }
+    w->flags = XF_INEXACT;
+    return done(c, w, r);
 }
 
 /* ---- random numbers: x <- 16807 x mod (2^31 - 1) ---- */

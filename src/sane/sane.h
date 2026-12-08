@@ -66,6 +66,19 @@ xf sane_tan(xfctx *c, xf x);
 xf sane_atan(xfctx *c, xf x);
 xf sane_random(xfctx *c, xf x);           /* the next of Park and Miller's sequence */
 
+/* Not SANE's: more functions the 68881 has (src/m68k/fpu.inc), in
+ * xelem.c too, rounded to extended in c's direction. */
+xf xf_asin(xfctx *c, xf x);
+xf xf_acos(xfctx *c, xf x);
+xf xf_atanh(xfctx *c, xf x);
+xf xf_sinh(xfctx *c, xf x);
+xf xf_cosh(xfctx *c, xf x);
+xf xf_tanh(xfctx *c, xf x);
+xf xf_exp10(xfctx *c, xf x);
+xf xf_log10(xfctx *c, xf x);
+enum { XF_C_PI, XF_C_E, XF_C_LN2, XF_C_LN10, XF_C_LOG2E, XF_C_LOG10E, XF_C_LOG10_2 };
+xf xf_const(xfctx *c, int which);
+
 /* ---- FP68K and Elems68K (sane.c) ---- */
 /* SANE's environment word: rounding direction in bits 14-13, exception
  * flags in bits 12-8, rounding precision in bits 6-5, halt enables in

@@ -19,6 +19,8 @@ applications, and they run alongside them.
 
 ![Interest in QEMU: a loan worked out with SANE](media/ninefold-m8g-interest.png)
 
+![Plotter in QEMU: values and a Mandelbrot set worked out with 68881 instructions](media/ninefold-m8h-plotter.png)
+
 Since 8c they can use files: the File Manager, the Resource Manager's
 open-by-name calls, Standard File's Open and Save dialogs, and documents
 opened from the Finder ([Files](#files)). Jotter, a small text editor,
@@ -52,6 +54,13 @@ SANE is its own clean-room code, described with its tests and its
 uncertainties in [SANE.md](SANE.md). Interest, an original Retro68
 sample, works out loans with it.
 
+Since 8h, they can also use floating point the way 68k Macs with an FPU
+did: the interpreter has a 68881/68882 coprocessor
+([M68K.md](M68K.md#the-floating-point-coprocessor-milestone-8h)), its
+own code on the same arithmetic as SANE, and `Gestalt` and
+`SysEnvirons` report it. Plotter, an original Retro68 sample compiled
+with `-m68881`, draws a Mandelbrot set with it.
+
 This is a start, not a complete 68k Mac. Applications that keep to the
 parts listed below run; most commercial software uses more (printing,
 sound, a floating-point unit) and will stop with a message that says what it
@@ -70,12 +79,12 @@ was missing. See [Limits](#limits).
 | `sdk68k/`, `tools/link68k.py`, `tools/m68kfix.py`, `tools/m68kspill.py` | Ninefold's own small SDK for building 68k applications from C with clang. |
 | `apps68k/hello/`, `apps68k/jotter/` | Hello 68k and Jotter, original sample applications. |
 | `src/sane/` | Ninefold's own SANE (`Pack4`, `Pack5`), written from Apple's published description of it (8g, [SANE.md](SANE.md)). |
-| `apps68k/retro68/` | Almanac (8e), Swatches (8f) and Interest (8g), original sample applications for Retro68, and the make rules that build them. |
+| `apps68k/retro68/` | Almanac (8e), Swatches (8f), Interest (8g) and Plotter (8h), original sample applications for Retro68, and the make rules that build them. |
 
 **Retro68 is not part of Ninefold.** It is a separate open-source
 project (GPL; its runtime libraries have their own licences) that you
 build yourself if you want it. Ninefold doesn't include it, any part of
-it, or any application built with it. Almanac's, Swatches' and Interest's sources
+it, or any application built with it. Almanac's, Swatches', Interest's and Plotter's sources
 are Ninefold's own and use only Retro68's Multiversal Interfaces, which are open,
 never Apple's Universal Interfaces.
 
@@ -146,7 +155,7 @@ only run software you have the right to use.
    application, and the Process Manager closes its windows and resource
    file and frees its A5 world. A crash ends only the application, with
    an alert naming the cause: an illegal instruction, a bus error with
-   the address, a floating-point instruction, or a trap Ninefold doesn't
+   the address, a line F instruction the coprocessor doesn't have, or a trap Ninefold doesn't
    have, by name ("…because it called Pack6 ($A9ED), which
    Ninefold doesn't have yet").
 
@@ -156,12 +165,13 @@ only run software you have the right to use.
 |---|---|
 | `Gestalt('sysv')` | $0700: the calls of System 7.0 |
 | `Gestalt('proc')`, `('cput')` | a 68020 |
-| `Gestalt('fpu ')`, `('mmu ')`, `('vm  ')` | none |
+| `Gestalt('fpu ')` | 2: a 68882 (since 8h) |
+| `Gestalt('mmu ')`, `('vm  ')` | none |
 | `Gestalt('qd  ')` | $0100: 8-bit Color QuickDraw |
 | `Gestalt('addr')` | 32-bit addressing |
 | `Gestalt('ram ')`, `('lram')` | the size of the Mac heap's address space |
 | anything else | `gestaltUndefSelectorErr` |
-| `SysEnvirons` | a Mac II with a 68020 and Color QuickDraw, System 7.0 |
+| `SysEnvirons` | a Mac II with a 68020, an FPU and Color QuickDraw, System 7.0 |
 | `ROM85` | $3FFF: a 128K ROM or later with Color QuickDraw |
 
 The 68k code runs in supervisor state, as applications did on a real
@@ -313,7 +323,7 @@ Interfaces. It needs CMake, Boost and the GMP, MPFR and MPC libraries, and
 takes a while. Then point Ninefold's build at its `toolchain` folder:
 
 ```
-make RETRO68=/path/to/Retro68-build/toolchain            # builds build/apps68k/Almanac, Swatches, Interest and their ._ files
+make RETRO68=/path/to/Retro68-build/toolchain            # builds build/apps68k/Almanac, Swatches, Interest, Plotter and their ._ files
 make RETRO68=/path/to/Retro68-build/toolchain sdimage    # puts them on the sample card
 make RETRO68=/path/to/Retro68-build/toolchain test       # also runs Almanac and Interest in the host test
 ```
@@ -351,6 +361,17 @@ it is SANE's 80-bit arithmetic: the fields' text goes to decimal records
 functions (`_Elems68K`) and back to text (`Dec2Str`). The Multiversal
 Interfaces don't declare SANE, so Interest declares the few package
 calls it makes in `saneglue.h`, with Retro68's inline trap words.
+
+Plotter (`apps68k/retro68/plotter/`) is compiled with `-m68020 -m68881`,
+so its floating point is coprocessor instructions (`FMUL`, `FADD`,
+`FCMP`, `FBcc`, `FINTRZ`, `FMOVEM` and so on, as GCC emits them, and
+`FSQRT`, `FSIN`, `FCOS`, `FETOX` and `FMOVECR` through a line of inline
+assembly each). It shows a square root, π from the constant ROM,
+sin 1 + cos 1 and e to twelve places, and plots a Mandelbrot set
+(96 × 64 points, 64 iterations, in 80-bit arithmetic) with the number of
+points inside it. It uses no library maths: Retro68's libraries are
+built for soft floating point, whose calling convention for results
+differs from `-m68881` code's.
 
 All of Retro68's 68k samples were run on the host. Hello World (C and
 C++), Dialog (with a 68k user item framing the default button), Raytracer
@@ -467,7 +488,12 @@ Interest was opened from the Finder and showed its four results for the
 amount, rate and years it starts with; typing 250000 and Return gave
 1580.17 a month, 568861.22 in all, 318861.22 of interest and 1747949.49
 saved, the exact values rounded to cents, as in the screenshot above
-([SANE.md](SANE.md#how-it-was-checked)).
+([SANE.md](SANE.md#how-it-was-checked)). For 8h, Plotter was opened
+from the Finder and showed 1.414213562373, 3.141592653590,
+1.381773290676 and 2.718281828459 (each the true value rounded to
+twelve places) and 1618 points in the set, the count the host test gets
+from the same arithmetic on the x87, and drew the set, as in the
+screenshot above.
 
 ## Limits
 
@@ -492,10 +518,12 @@ saved, the exact values rounded to cents, as in the screenshot above
 * **Black-and-white ports** keep only the eight basic QuickDraw colours
   in `fgColor`/`bkColor`, as on a Mac; RGB colours set on them are kept
   beside the port, so Ninefold still draws them in colour.
-* **No floating-point unit**: programs built for a 68881 or 68882 stop
-  at their first floating-point instruction. SANE (`Pack4`, `Pack5`) is
-  there since 8g, with the differences listed in
-  [SANE.md](SANE.md#what-is-uncertain); its halts are never taken.
+* **Floating point**: the 68881/68882 coprocessor is there since 8h,
+  without exception traps and with the other differences listed in
+  [M68K.md](M68K.md#the-floating-point-coprocessor-milestone-8h); 68040
+  FPU instructions are not. SANE (`Pack4`, `Pack5`) is there since 8g,
+  with the differences listed in [SANE.md](SANE.md#what-is-uncertain);
+  its halts are never taken.
 * **Not every Toolbox call is there.** A trap Ninefold lacks ends the
   program with a message that names it (`tools/traps68k.py` has the
   table). Pictures read regions as their bounding box and skip

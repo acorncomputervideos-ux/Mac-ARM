@@ -415,7 +415,7 @@ static bool line_is(int16_t item, const char *want)
     text[text[0] + 1] = 0;
     bool same = strlen(want) == text[0] && !memcmp(text + 1, want, text[0]);
     if (!same)
-        printf("  (Interest item %d: \"%s\")\n", item, (const char *)text + 1);
+        printf("  (dialog item %d: \"%s\")\n", item, (const char *)text + 1);
     return same;
 }
 
@@ -454,6 +454,67 @@ static void test_interest(const char *path)
     run_to_end("Interest", 20000000);
     CHECK(app.done && !app.crashed, "Command-Q quits Interest (%s)", app.why);
     printf("  Interest: %llu instructions, %llu traps\n", (unsigned long long)app.cpu.instructions,
+           (unsigned long long)app.traps);
+    mac68k_unload(&app);
+    CloseResFile(rf);
+}
+
+/* ---- Plotter, built with Retro68 for a 68881 (apps68k/retro68/plotter) ----
+ * Its values, worked out with coprocessor instructions, must be the true
+ * ones to twelve places; its count of points in the Mandelbrot set must be
+ * the host's, worked out the same way in the same 80-bit format (the x87's
+ * on an x86 host); and the plot must be drawn. */
+static long plotter_count(void)
+{
+    long count = 0;
+    for (int y = 0; y < 64; y++)
+        for (int x = 0; x < 96; x++) {
+            volatile long double cx = -2.2L + x * (3.0L / 96), cy = 1.0L - y * (2.0L / 64);
+            volatile long double zx = 0, zy = 0;
+            int i = 0;
+            while (i < 64 && zx * zx + zy * zy <= 4.0L) {
+                long double t = zx * zx - zy * zy + cx;
+                zy = 2 * zx * zy + cy;
+                zx = t;
+                i++;
+            }
+            count += i == 64;
+        }
+    return count;
+}
+
+static void test_plotter(const char *path)
+{
+    int16_t rf = open_appledouble(path);
+    CHECK(rf > 0 && mac68k_is_app(rf), "Plotter is a 68k application");
+    if (rf <= 0)
+        return;
+    UseResFile(rf);
+    if (launch(rf, "Plotter")) {
+        CloseResFile(rf);
+        return;
+    }
+    struct step idle[] = { { MOVE, 300, 300 }, { MOVE, 300, 300 } };
+    drive(idle, 2);
+    CHECK(!app.crashed, "Plotter runs (%s)", app.why);
+    CHECK(line_is(1, "Square root of 2: 1.414213562373"), "Plotter: FSQRT");
+    CHECK(line_is(2, "Pi, from the constant ROM: 3.141592653590"), "Plotter: FMOVECR");
+    CHECK(line_is(3, "sin 1 + cos 1: 1.381773290676"), "Plotter: FSIN, FCOS");
+    CHECK(line_is(4, "e: 2.718281828459"), "Plotter: FETOX");
+#if defined(__x86_64__) || defined(__i386__)
+    char want[64];
+    snprintf(want, sizeof want, "Points in the Mandelbrot set: %ld", plotter_count());
+    CHECK(line_is(5, want), "Plotter: the Mandelbrot set's points, as on the x87");
+#endif
+    /* the plot (content at 60,50; the box at 84,104 in it; 2 pixels a point):
+     * c = -0.2 is inside, c = -2.2 + i is not */
+    CHECK(px(60 + 84 + 2 * 64, 50 + 104 + 2 * 32) == 0x000000, "Plotter: a point in the set is black");
+    CHECK(px(60 + 84 + 4, 50 + 104 + 4) != 0x000000, "Plotter: a point outside is not");
+    struct step quit[] = { { CMDKEY, 'q', 0 }, { MOVE, 300, 300 } };
+    drive(quit, 2);
+    run_to_end("Plotter", 20000000);
+    CHECK(app.done && !app.crashed, "Command-Q quits Plotter (%s)", app.why);
+    printf("  Plotter: %llu instructions, %llu traps\n", (unsigned long long)app.cpu.instructions,
            (unsigned long long)app.traps);
     mac68k_unload(&app);
     CloseResFile(rf);
@@ -697,6 +758,11 @@ int main(int argc, char **argv)
         test_interest(interest);
     else
         printf("  (NINEFOLD_INTEREST not set: Interest, built with Retro68, was not tried)\n");
+    const char *plotter = getenv("NINEFOLD_PLOTTER");
+    if (plotter)
+        test_plotter(plotter);
+    else
+        printf("  (NINEFOLD_PLOTTER not set: Plotter, built with Retro68 for a 68881, was not tried)\n");
 
     printf("test_mac68k: %s\n", fails ? "FAILED" : "all passed");
     return fails ? 1 : 0;

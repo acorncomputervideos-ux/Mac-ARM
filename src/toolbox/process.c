@@ -205,11 +205,17 @@ static void switch_to(int p)
 static void reap(int p)
 {
     struct process *pr = &procs[p];
-    for (int i = 0; i < nowned;)
-        if (owned[i].p == p)
-            DisposeWindow(owned[i].w);          /* win_closed takes it off the list */
-        else
+    for (int i = 0; i < nowned;) {
+        if (owned[i].p != p) {
             i++;
+            continue;
+        }
+        WindowPtr w = owned[i].w;               /* win_closed takes it off the list */
+        if (IsDialogWindow(w))
+            DisposeDialog(w);                   /* its items too, and the Dialog Manager forgets it */
+        else
+            DisposeWindow(w);
+    }
     if (front == p)
         set_front(0);
     if (pr->mbar)
@@ -506,6 +512,10 @@ int proc_open(const char *path, const char *doc, char *why, int why_cap)
     for (int p = 1; p < MAX_PROCESSES; p++)
         if (procs[p].used && !strcmp(procs[p].path, path)) {
             proc_bring_front(p);
+            /* a 68k application that takes Apple events gets the document
+             * as Open Documents, and runs soon to see it (8j) */
+            if (doc && procs[p].m68k && mac68k_open_document(procs[p].m68k, doc))
+                procs[p].wake_us = 0;
             return 0;
         }
     int p = 1;

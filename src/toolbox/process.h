@@ -39,9 +39,10 @@ void proc_init(void);                   /* on the desktop thread, after the Tool
  * sentence for the user on failure. */
 int proc_launch(const char *path, char *why, int why_cap);
 /* The same with a document for it to open (NULL: none). A 68k
- * application gets it as the Finder gave it (AppParmHandle); one already
- * running is brought to the front, without the document (there are no
- * Apple events yet), and so is a native one. */
+ * application gets it as the Finder gave it (AppParmHandle, and an Open
+ * Documents Apple event if it takes them); one already running is brought
+ * to the front and gets Open Documents if it takes Apple events (8j); a
+ * native one is only brought to the front. */
 int proc_open(const char *path, const char *doc, char *why, int why_cap);
 bool proc_is_application(const char *path);   /* a native or 68k application? */
 int proc_current(void);                  /* 0: the Finder */

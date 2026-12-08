@@ -39,6 +39,7 @@
 #include "toolbox/stdfile.h"
 #include "toolbox/scrap.h"
 #include "toolbox/intl.h"
+#include "toolbox/aem.h"
 #include "vfs.h"
 
 #ifdef HOST_TEST
@@ -683,6 +684,7 @@ static bool arg_spec(struct trapctx *t, uint32_t a)
 }
 
 #include "mac68k/moretraps.inc"
+#include "mac68k/aevents.inc"
 
 static void res_note(struct mac68k_app *app, int16_t ref)
 {
@@ -1525,6 +1527,7 @@ static int32_t gestalt(uint32_t sel, uint32_t *resp)
     case FOUR_CC('q', 'd', ' ', ' '): *resp = 0x0100; return 0;   /* Color QuickDraw */
     case FOUR_CC('a', 'd', 'd', 'r'): *resp = 5; return 0;        /* 32-bit addressing, capable */
     case FOUR_CC('v', 'm', ' ', ' '): *resp = 0; return 0;
+    case FOUR_CC('e', 'v', 'n', 't'): *resp = 1; return 0;        /* gestaltAppleEventsPresent (8j) */
     case FOUR_CC('r', 'a', 'm', ' '):
     case FOUR_CC('l', 'r', 'a', 'm'): *resp = guest_size; return 0;
     }
@@ -1992,6 +1995,8 @@ int mac68k_load(struct mac68k_app *app, int16_t resfile, const char *name, char 
     app->cpu.pc = app->jt + 2;          /* the first entry: MOVE.W #seg,-(SP); _LoadSeg */
     sync_static();
     mac68k_sync(app);
+    app->ae_aware = ae_aware(resfile);
+    ae_post_core(app, kAEOpenApplication, NULL, 0);   /* its first event, if it takes Apple events */
     return 0;
 }
 
@@ -2025,6 +2030,13 @@ void mac68k_files(struct mac68k_app *app, const char *home, const char *doc)
      * each file vRefNum (a working directory), fType, versNum, fName
      * (padded to an even length) */
     app->app_parms = NewHandleClear(4);
+    if (doc && app->ae_aware) {                         /* Open Documents in place of Open Application */
+        uint8_t spec[1][70];
+        if (spec_of(doc, spec[0])) {
+            ae_drop_all(app);
+            ae_post_core(app, kAEOpenDocuments, spec, 1);
+        }
+    }
     if (!app->app_parms || !doc)
         return;
     int16_t vref;
@@ -2060,6 +2072,7 @@ void mac68k_unload(struct mac68k_app *app)
             app->res_opened[i] = 0;
         }
     fm_proc_end(&app->fm);
+    ae_drop_all(app);
     if (app->app_parms)
         DisposeHandle(app->app_parms);
     app->app_parms = 0;

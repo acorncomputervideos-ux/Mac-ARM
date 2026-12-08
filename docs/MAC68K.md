@@ -1,4 +1,4 @@
-# Classic 68k applications (milestones 8b to 8i)
+# Classic 68k applications (milestones 8b to 8j)
 
 Ninefold runs small classic Macintosh applications written for the 68k:
 programs whose code is in `'CODE'` resources, the format used from the
@@ -22,6 +22,8 @@ applications, and they run alongside them.
 ![Gazette in QEMU: dates, sorting, the Process Manager, the clipboard and more (8i)](media/ninefold-m8i-gazette.png)
 
 ![Plotter in QEMU: values and a Mandelbrot set worked out with 68881 instructions](media/ninefold-m8h-plotter.png)
+
+![Courier in QEMU: Apple events, and a document the Finder opened while it ran (8j)](media/ninefold-m8j-courier.png)
 
 Since 8c they can use files: the File Manager, the Resource Manager's
 open-by-name calls, Standard File's Open and Save dialogs, and documents
@@ -63,6 +65,14 @@ own code on the same arithmetic as SANE, and `Gestalt` and
 `SysEnvirons` report it. Plotter, an original Retro68 sample compiled
 with `-m68881`, draws a Mandelbrot set with it.
 
+Since 8j, they can use Apple events: the Apple Event Manager (`_Pack8`)
+builds, reads and sends descriptors, lists, records and events, and an
+application that says in its `'SIZE'` resource that it takes high-level
+events is sent the required ones. It gets Open Application when it starts,
+Open Documents for the documents it was opened with, and Open Documents
+again when one of its documents is opened in the Finder while it runs.
+Courier, an original Retro68 sample, shows it ([Apple events](#apple-events-milestone-8j)).
+
 This is a start, not a complete 68k Mac. Applications that keep to the
 parts listed below run; most commercial software uses more (printing,
 sound, a floating-point unit) and will stop with a message that says what it
@@ -81,12 +91,12 @@ was missing. See [Limits](#limits).
 | `sdk68k/`, `tools/link68k.py`, `tools/m68kfix.py`, `tools/m68kspill.py` | Ninefold's own small SDK for building 68k applications from C with clang. |
 | `apps68k/hello/`, `apps68k/jotter/` | Hello 68k and Jotter, original sample applications. |
 | `src/sane/` | Ninefold's own SANE (`Pack4`, `Pack5`), written from Apple's published description of it (8g, [SANE.md](SANE.md)). |
-| `apps68k/retro68/` | Almanac (8e), Swatches (8f), Interest (8g) and Plotter (8h), original sample applications for Retro68, and the make rules that build them. |
+| `apps68k/retro68/` | Almanac (8e), Swatches (8f), Interest (8g), Plotter (8h), Gazette (8i) and Courier (8j), original sample applications for Retro68, and the make rules that build them. |
 
 **Retro68 is not part of Ninefold.** It is a separate open-source
 project (GPL; its runtime libraries have their own licences) that you
 build yourself if you want it. Ninefold doesn't include it, any part of
-it, or any application built with it. Almanac's, Swatches', Interest's and Plotter's sources
+it, or any application built with it. The sources of Almanac, Swatches, Interest, Plotter, Gazette and Courier
 are Ninefold's own and use only Retro68's Multiversal Interfaces, which are open,
 never Apple's Universal Interfaces.
 
@@ -325,9 +335,9 @@ Interfaces. It needs CMake, Boost and the GMP, MPFR and MPC libraries, and
 takes a while. Then point Ninefold's build at its `toolchain` folder:
 
 ```
-make RETRO68=/path/to/Retro68-build/toolchain            # builds build/apps68k/Almanac, Swatches, Interest, Plotter, Gazette and their ._ files
+make RETRO68=/path/to/Retro68-build/toolchain            # builds build/apps68k/Almanac, Swatches, Interest, Plotter, Gazette, Courier and their ._ files
 make RETRO68=/path/to/Retro68-build/toolchain sdimage    # puts them on the sample card
-make RETRO68=/path/to/Retro68-build/toolchain test       # also runs Almanac, Interest, Plotter and Gazette in the host test
+make RETRO68=/path/to/Retro68-build/toolchain test       # also runs Almanac, Interest, Plotter, Gazette and Courier in the host test
 ```
 
 `apps68k/retro68/retro68.mk` builds each application with Retro68's CMake
@@ -387,6 +397,21 @@ through the clipboard (`ZeroScrap`, `PutScrap`, `GetScrap`), `PackBits`,
 Print Manager with no printer (`PrOpen`, `PrError`, `PrintDefault`) and
 `GetStdFilterProc`. The host test checks every line; in QEMU it finds two
 processes, the Finder and itself.
+
+Courier (`apps68k/retro68/courier/`, creator `NfCo`) takes Apple events
+(`isHighLevelEventAware` in its `'SIZE'`). It installs handlers for the
+four required events and one of its own, and lists what happens: what
+`Gestalt` says about Apple events, the Open Application it is sent (with
+the handler's reference constant, 7), `AEGetEventHandler` finding a
+handler again and not finding one it never installed, a "ping" with the
+number 41 that it sends itself with `kAEWaitReply` and whose reply holds
+42 and the word "pong", and an event with no handler, whose reply carries
+`errAEEventNotHandled` (−1708). Its handlers check that they read every
+required parameter (`keyMissedKeywordAttr`), as Inside Macintosh asks.
+A document opened while it runs is listed by name from the `FSSpec` in
+the Open Documents event. *File > Quit* sends Courier a Quit Application event
+with `kAENoReply`, and its quit handler ends the event loop. The sample
+card's Mac Documents folder has a letter for it.
 
 All of Retro68's 68k samples were run on the host. Hello World (C and
 C++), Dialog (with a 68k user item framing the default button), Raytracer
@@ -469,6 +494,60 @@ Multiversal Interfaces. `src/mac68k/moretraps.inc` has the dispatchers.
   Option characters and no dead keys; the `'KCHR'` passed is not read),
   and `_Microseconds` (A0:D0, from the system timer).
 
+## Apple events (milestone 8j)
+
+8j adds the Apple Event Manager, written from *Inside Macintosh:
+Interapplication Communication*; the `_Pack8` selectors and the constants
+were checked against the open Multiversal Interfaces. The data model is in
+`src/toolbox/aem.c`, and the dispatcher and the delivery of events are in
+`src/mac68k/aevents.inc`. All of it is Ninefold's own code.
+
+* **Descriptors, lists and records**: `AECreateDesc`, `AEDisposeDesc`,
+  `AEDuplicateDesc`, `AECoerceDesc`, `AECoercePtr`, `AECreateList`,
+  `AECountItems`, `AEPutPtr`, `AEPutDesc`, `AEGetNthPtr`, `AEGetNthDesc`,
+  `AESizeOfNthItem`, `AEDeleteItem`, and the keyword calls for parameters
+  and attributes (`AEPut`/`AEGet`/`AESizeOf`/`AEDelete` `Param`, `Attribute`,
+  `Ptr` and `Desc`). A list, record or Apple event is a handle in
+  Ninefold's own private format (Apple's is private too and not copied);
+  applications only ever see it through these calls.
+  Coercion is built in: among the integers (`'shor'`, `'long'`, `'magn'`)
+  and booleans (`'bool'`, `'true'`, `'fals'`), among the four-character
+  types (`'type'`, `'enum'`, `'keyw'`), to the same type or `typeWildCard`,
+  and from a single descriptor to a one-item list.
+* **Events**: `AECreateAppleEvent` (with the event class, ID, target,
+  return ID and transaction ID attributes), `AESend`, `AEProcessAppleEvent`,
+  `AEInstallEventHandler`, `AERemoveEventHandler`, `AEGetEventHandler`
+  (an exact class and ID first, then `typeWildCard` for the ID, the class,
+  and both), `AEGetTheCurrentEvent`, `AESetTheCurrentEvent`,
+  `AESuspendTheCurrentEvent`, `AEResumeTheCurrentEvent`,
+  `AEInteractWithUser` (it brings the application forward),
+  `AEGetInteractionAllowed`, `AESetInteractionAllowed` and `AEResetTimer`.
+  `keyMissedKeywordAttr` is worked out from the parameters a handler has
+  not read, so the usual check for required parameters works.
+* **Delivery**: an application whose `'SIZE'` resource sets
+  `isHighLevelEventAware` gets Apple events as `kHighLevelEvent` (23)
+  event records from `WaitNextEvent`, `GetNextEvent` and `EventAvail`
+  (the `highLevelEventMask` bit), with the event class in `message` and the ID
+  in `where`. It is queued Open Application when it starts, or Open
+  Documents (a list of `FSSpec`s) when the Finder opens it with a
+  document. When a document is opened in the Finder while its application
+  already runs, an aware application is brought forward and sent Open
+  Documents. An application that isn't aware gets the document through
+  `AppParmHandle` when it starts, as before, and is only brought forward
+  when it already runs. `Gestalt('evnt')` answers 1.
+* **Sending**: `AESend` sends only to the application itself (a
+  `typeProcessSerialNumber` address of `kCurrentProcess` or its own
+  serial number). With `kAEWaitReply` the handler runs at once and the
+  reply is an Answer event (`'aevt'`/`'ansr'`), with `keyErrorNumber` when
+  the handler failed. With `kAENoReply` or `kAEQueueReply` a copy of the event is
+  queued, to come back through the event loop. Any other address gets
+  `procNotFound`.
+* **Not there**: the Apple Event Object Model (`AEResolve` answers
+  `errAENoSuchObject`; accessors and object callbacks are accepted and not
+  called), coercion and special handlers (accepted and kept nowhere),
+  idle and filter procedures in `AESend` (never needed: nothing waits),
+  and timeouts.
+
 ## Definition procedures
 
 Windows, controls and menus are drawn by Ninefold's own Platinum-style
@@ -515,7 +594,7 @@ native Toolbox:
   `TestControl`; the `'MDEF'` sizes its menu, and a scripted press, drag
   and release on it make `MenuSelect` return the item it chose;
 * three that must end with the right message: an illegal instruction, a
-  trap Ninefold lacks (`Pack8`, the Apple Event Manager, since 8i) and a
+  trap Ninefold lacks (`_Launch`, since 8j) and a
   bus error; and a File Manager call that must
   return its error in D0 and `ioResult` and carry on;
 * Hello 68k itself (when clang could build it): its window opens, its
@@ -538,10 +617,19 @@ native Toolbox:
   scroll bar's arrow scrolls the list a row, and Command-Q quits;
 * Interest, Plotter and Gazette (when `RETRO68` is set): their results,
   line by line. Gazette's ten lines check the calls of 8i through
-  Retro68's own glue (above). Before each application the test closes the
+  Retro68's own glue (above);
+* Courier (when `RETRO68` is set): its `'SIZE'` makes it aware, its five
+  lines (above) are checked, it is sent Open Documents for a document on
+  the card while it runs and lists it, and Command-Q quits it through its
+  quit handler. Before each application the test closes the
   last one's windows and clears the menu bar, as the Process Manager does
   when an application ends: a window left behind would ask for updates
   forever.
+
+`tests/host/test_aem.c` tests the Apple Event Manager's data model by
+itself: descriptors, coercions, lists, records, keyed and numbered
+items, replacing and deleting, Apple events and their attributes, and
+`keyMissedKeywordAttr`.
 
 `tests/host/test_resource.c` writes resources (add, change, rename,
 remove, attributes, unique IDs, read-only files) and
@@ -590,7 +678,14 @@ from the same arithmetic on the x87, and drew the set, as in the
 screenshot above. For 8i, Gazette was opened from the Finder and showed
 the same lines as in the host test, except that the Process Manager
 listed two processes (the Finder and Gazette), as in the screenshot
-above.
+above. For 8j, Courier was opened from the Finder and showed its five
+lines; then, with Courier still running, "Letter for Courier" was opened
+from Mac Documents in the Finder. Courier came forward and listed it from
+the Open Documents event, as in the screenshot above. This found a
+Process Manager bug, fixed in 8j: a dialog left open when an application
+ended was disposed of as a plain window, so the Dialog Manager kept a
+note of it, and the next application's `SetDialogItemText` read freed
+memory.
 
 ## Limits
 
@@ -601,11 +696,14 @@ above.
   File Manager calls complete at once and their completion routines are
   not called. File locking is not kept (FAT has none). Standard File
   ignores dialog hooks, modal filters and custom items. A document opened
-  in the Finder while its 68k application already runs brings the
-  application forward but doesn't give it the document (no Apple
-  events yet).
-* No printing (the Print Manager reports that there is no printer), sound
-  or Apple events. Dates, times and sorting follow the United States
+  in the Finder while its 68k application already runs reaches it only
+  if it takes Apple events (8j); otherwise the application is just
+  brought forward.
+* No printing (the Print Manager reports that there is no printer) or
+  sound. Apple events (8j) go only from an application to itself and
+  from the Finder (Open Application, Open Documents); there is no Apple
+  Event Object Model. The Finder's Shut Down does not yet send Quit
+  Application. Dates, times and sorting follow the United States
   conventions unless the application brings its own `'itl0'`/`'itl1'`.
 * **Definitions:** 68k `'WDEF'`s, `'CDEF'`s, `'MDEF'`s and `'LDEF'`s are
   called, with the messages listed in

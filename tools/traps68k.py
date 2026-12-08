@@ -191,9 +191,9 @@ A900   void GetFNum(ConstStr255Param name, short *familyID)
 A902   Boolean RealFont(short fontNum, short size)
 
 # ---- Event Manager ----
-A970   Boolean GetNextEvent(short eventMask, EventRecord *theEvent)
-A860   Boolean WaitNextEvent(short eventMask, EventRecord *theEvent, long sleep, RgnHandle mouseRgn)
-A971   Boolean EventAvail(short eventMask, EventRecord *theEvent)
+A970 ! Boolean GetNextEvent(short eventMask, EventRecord *theEvent)
+A860 ! Boolean WaitNextEvent(short eventMask, EventRecord *theEvent, long sleep, RgnHandle mouseRgn)
+A971 ! Boolean EventAvail(short eventMask, EventRecord *theEvent)
 A972   void GetMouse(Point *mouseLoc)
 A973   Boolean StillDown(void)
 A974   Boolean Button(void)
@@ -420,6 +420,7 @@ A9F0 ! void LoadSeg(short segID)
 A9F1 ! void UnloadSeg(void *routineAddr)
 A9F4 ! void ExitToShell(void)
 A9F5 ! void GetAppParms(Str255 apName, short *apRefNum, Handle *apParam)
+A816 ! void Pack8(void)
 A9FF ! void Debugger(void)
 ABFF ! void DebugStr(ConstStr255Param debuggerMsg)
 A89F ! void Unimplemented(void)
@@ -585,7 +586,7 @@ OS_TRAPS = {
 # Traps an application may call that Ninefold does not have: named only so
 # that the message when one is called says which. (Apple's trap numbers.)
 KNOWN_MISSING = {
-    0xA816: "Pack8 (Apple Event Manager)", 0xA9F2: "Launch", 0xA9F3: "Chain",
+    0xA9F2: "Launch", 0xA9F3: "Chain",
     0xA9C9: "SysError",
 }
 # File Manager traps (Inside Macintosh: Files): src/toolbox/filemgr.c

@@ -35,6 +35,8 @@ static struct dext *ext_of(DialogPtr d)
     return NULL;
 }
 
+bool IsDialogWindow(WindowPtr w) { return w && ext_of(w); }
+
 /* ---- the item list ---- */
 static Handle items_of(DialogPtr d) { return rd32(d + dItems); }
 int16_t CountDITL(DialogPtr d) { Handle h = items_of(d); return h ? (int16_t)(rd16(deref(h)) + 1) : 0; }

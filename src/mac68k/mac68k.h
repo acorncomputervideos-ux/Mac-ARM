@@ -28,6 +28,8 @@
 #define MAC68K_MAXSEG  64
 #define MAC68K_MAXCB   32
 #define MAC68K_MAXRES  16               /* resource files it opened itself */
+#define MAC68K_MAXAEH  32               /* Apple event handlers */
+#define MAC68K_MAXAEQ  8                /* Apple events waiting */
 
 struct mac68k_app {
     struct m68k_cpu cpu;                /* first: the exception hook gets back to the app from it */
@@ -48,6 +50,15 @@ struct mac68k_app {
     Handle app_parms;                   /* AppParmHandle: the documents it was opened with */
     int16_t res_opened[MAC68K_MAXRES];  /* resource files to close when it ends */
     struct sane_state sane;             /* its floating-point environment (FP68K) */
+    /* Apple events (8j): its handlers, the events waiting for it (data
+     * handles of 'aevt' descriptors), the one WaitNextEvent gave it, and
+     * the one being handled (AEGetTheCurrentEvent) */
+    bool ae_aware;                      /* its 'SIZE' says isHighLevelEventAware */
+    struct { uint32_t cls, id, proc, refcon; } ae_handlers[MAC68K_MAXAEH];
+    Handle ae_queue[MAC68K_MAXAEQ];
+    int ae_queued;
+    Handle ae_received, ae_current;
+    bool ae_suspended;                  /* AESuspendTheCurrentEvent was called */
 };
 
 /* What the host does when an application must end at once (ExitToShell,
@@ -85,6 +96,10 @@ void mac68k_files(struct mac68k_app *app, const char *home, const char *doc);
 /* Give back its memory and close its files (its own resource file is the
  * caller's to close). */
 void mac68k_unload(struct mac68k_app *app);
+/* An 'odoc' Apple event for a document opened in the Finder while the
+ * application runs; false if it doesn't take Apple events (then nothing
+ * is sent). */
+bool mac68k_open_document(struct mac68k_app *app, const char *path);
 /* Low memory the application sees, brought up to date (after a switch). */
 void mac68k_sync(struct mac68k_app *app);
 

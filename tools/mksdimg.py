@@ -304,6 +304,10 @@ def sample_mac_documents():
         "._Shopping List": macfile.appledouble(b"NFSD", b"NFSA", b""),
         "Unknown Document": b"Its application is not on the card.\n",
         "._Unknown Document": macfile.appledouble(b"WDOC", b"NONE", b""),
+        # Courier's (Retro68 sample): opened while it runs, it is sent
+        # Open Documents as an Apple event.
+        "Letter for Courier": b"Delivered by an Apple event.\n",
+        "._Letter for Courier": macfile.appledouble(b"TEXT", b"NfCo", b""),
     }
 
 

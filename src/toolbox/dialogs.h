@@ -60,6 +60,9 @@ void DrawDialog(DialogPtr d);
 void UpdateDialog(DialogPtr d, RgnHandle updateRgn);
 
 int16_t CountDITL(DialogPtr d);
+/* Is this window a dialog the Dialog Manager made? (Close it with
+ * DisposeDialog, not DisposeWindow, or its items are left behind.) */
+bool IsDialogWindow(WindowPtr w);
 void GetDialogItem(DialogPtr d, int16_t item, int16_t *type, Handle *h, Rect *box);
 void SetDialogItem(DialogPtr d, int16_t item, int16_t type, Handle h, const Rect *box);
 void GetDialogItemText(Handle h, uint8_t *text);

@@ -987,36 +987,9 @@ static void tb_RealFont(struct trapctx *t)
     t->sp = sp + 4;
     wr8(t->sp, r ? 1 : 0);
 }
-static void tb_GetNextEvent(struct trapctx *t)
-{
-    uint32_t sp = t->sp;
-    uint32_t p1 = rd32(sp + 0); EventRecord a1; bool h1 = arg_in(t, p1, 16, &a1, sizeof a1, get_evt);
-    if (t->failed) return;
-    bool r = GetNextEvent((int16_t)rd16(sp + 4), &a1);
-    if (h1) put_evt(p1, &a1);
-    t->sp = sp + 6;
-    wr8(t->sp, r ? 1 : 0);
-}
-static void tb_WaitNextEvent(struct trapctx *t)
-{
-    uint32_t sp = t->sp;
-    uint32_t p1 = rd32(sp + 8); EventRecord a1; bool h1 = arg_in(t, p1, 16, &a1, sizeof a1, get_evt);
-    if (t->failed) return;
-    bool r = WaitNextEvent((int16_t)rd16(sp + 12), &a1, rd32(sp + 4), rd32(sp + 0));
-    if (h1) put_evt(p1, &a1);
-    t->sp = sp + 14;
-    wr8(t->sp, r ? 1 : 0);
-}
-static void tb_EventAvail(struct trapctx *t)
-{
-    uint32_t sp = t->sp;
-    uint32_t p1 = rd32(sp + 0); EventRecord a1; bool h1 = arg_in(t, p1, 16, &a1, sizeof a1, get_evt);
-    if (t->failed) return;
-    bool r = EventAvail((int16_t)rd16(sp + 4), &a1);
-    if (h1) put_evt(p1, &a1);
-    t->sp = sp + 6;
-    wr8(t->sp, r ? 1 : 0);
-}
+static void sp_GetNextEvent(struct trapctx *t);
+static void sp_WaitNextEvent(struct trapctx *t);
+static void sp_EventAvail(struct trapctx *t);
 static void tb_GetMouse(struct trapctx *t)
 {
     uint32_t sp = t->sp;
@@ -2348,6 +2321,7 @@ static void sp_LoadSeg(struct trapctx *t);
 static void sp_UnloadSeg(struct trapctx *t);
 static void sp_ExitToShell(struct trapctx *t);
 static void sp_GetAppParms(struct trapctx *t);
+static void sp_Pack8(struct trapctx *t);
 static void sp_Debugger(struct trapctx *t);
 static void sp_DebugStr(struct trapctx *t);
 static void sp_Unimplemented(struct trapctx *t);
@@ -2584,9 +2558,9 @@ static const struct tbtrap tb_traps[] = {
     { 0x0ff, 6, 0, tb_GetFontName, "GetFontName" },
     { 0x100, 8, 0, tb_GetFNum, "GetFNum" },
     { 0x102, 4, 2, tb_RealFont, "RealFont" },
-    { 0x170, 6, 2, tb_GetNextEvent, "GetNextEvent" },
-    { 0x060, 14, 2, tb_WaitNextEvent, "WaitNextEvent" },
-    { 0x171, 6, 2, tb_EventAvail, "EventAvail" },
+    { 0x170, 6, 2, sp_GetNextEvent, "GetNextEvent" },
+    { 0x060, 14, 2, sp_WaitNextEvent, "WaitNextEvent" },
+    { 0x171, 6, 2, sp_EventAvail, "EventAvail" },
     { 0x172, 4, 0, tb_GetMouse, "GetMouse" },
     { 0x173, 0, 2, tb_StillDown, "StillDown" },
     { 0x174, 0, 2, tb_Button, "Button" },
@@ -2799,6 +2773,7 @@ static const struct tbtrap tb_traps[] = {
     { 0x1f1, 4, 0, sp_UnloadSeg, "UnloadSeg" },
     { 0x1f4, 0, 0, sp_ExitToShell, "ExitToShell" },
     { 0x1f5, 12, 0, sp_GetAppParms, "GetAppParms" },
+    { 0x016, 0, 0, sp_Pack8, "Pack8" },
     { 0x1ff, 0, 0, sp_Debugger, "Debugger" },
     { 0x3ff, 4, 0, sp_DebugStr, "DebugStr" },
     { 0x09f, 0, 0, sp_Unimplemented, "Unimplemented" },
@@ -2924,7 +2899,6 @@ static const struct trapname os_names[] = {
 };
 
 static const struct trapname missing_names[] = {
-    { 0xa816, "Pack8 (Apple Event Manager)" },
     { 0xa9c9, "SysError" },
     { 0xa9f2, "Launch" },
     { 0xa9f3, "Chain" },

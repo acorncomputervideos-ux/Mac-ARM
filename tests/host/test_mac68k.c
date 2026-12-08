@@ -133,7 +133,7 @@ static int16_t launch(int16_t rf, const char *name)
      * one's are put away first (a window left behind would ask for updates
      * forever, and its menus would answer the next one's keys). */
     for (WindowPtr w; (w = wm_first_window()) != 0;)
-        DisposeWindow(w);
+        IsDialogWindow(w) ? DisposeDialog(w) : DisposeWindow(w);
     ClearMenuBar();
     int r = mac68k_load(&app, rf, name, why, sizeof why);
     CHECK(r == 0, "%s: load: %s", name, why);
@@ -563,6 +563,49 @@ static void test_gazette(const char *path)
     CloseResFile(rf);
 }
 
+/* ---- Courier, built with Retro68 (apps68k/retro68/courier): Apple events ----
+ * It is high-level-event aware, so it is sent Open Application when it
+ * starts; it installs handlers, sends itself events, and is then sent Open
+ * Documents while it runs, as the Finder does. Command-Q sends it Quit. */
+static void test_courier(const char *path)
+{
+    int16_t rf = open_appledouble(path);
+    CHECK(rf > 0 && mac68k_is_app(rf), "Courier is a 68k application");
+    if (rf <= 0)
+        return;
+    UseResFile(rf);
+    if (launch(rf, "Courier")) {
+        CloseResFile(rf);
+        return;
+    }
+    CHECK(app.ae_aware, "Courier's SIZE says it takes high-level events");
+    struct step idle[] = { { MOVE, 300, 300 }, { MOVE, 300, 300 } };
+    drive(idle, 2);
+    CHECK(!app.crashed, "Courier runs (%s)", app.why);
+    CHECK(line_is(1, "Gestalt: Apple events are there"), "Courier: Gestalt 'evnt'");
+    CHECK(line_is(2, "Open Application (refcon 7)"), "Courier: oapp delivered");
+    CHECK(line_is(3, "Handlers: 5 installed, oapp's found again, none for 'none'"), "Courier: AEGetEventHandler");
+    CHECK(line_is(4, "Ping 41: pong 42"), "Courier: AESend to itself, kAEWaitReply");
+    CHECK(line_is(5, "An event with no handler: AESend 0, the reply's error -1708"), "Courier: errAEEventNotHandled");
+    void *data;
+    uint32_t len;
+    if (!vfs_read_file("/NINEBOOT/Jotter Note", &data, &len, 4096)) {
+        CHECK(mac68k_open_document(&app, "/NINEBOOT/Jotter Note"), "Open Documents is sent to it while it runs");
+        drive(idle, 2);
+        CHECK(line_is(6, "Open Documents: Jotter Note (1 document)"), "Courier: odoc with an FSSpec");
+    } else {
+        printf("  (no card mounted: Open Documents while running was not tried)\n");
+    }
+    struct step q[] = { { CMDKEY, 'q', 0 } };
+    run_script(q, 1);
+    run_to_end("Courier", 20000000);
+    CHECK(app.done && !app.crashed, "Command-Q quits Courier through its quit handler (%s)", app.why);
+    printf("  Courier: %llu instructions, %llu traps\n", (unsigned long long)app.cpu.instructions,
+           (unsigned long long)app.traps);
+    mac68k_unload(&app);
+    CloseResFile(rf);
+}
+
 int main(int argc, char **argv)
 {
     if (argc < 4) { printf("usage: test_mac68k ROM.rsrc System.rsrc TESTDIR [._Hello68k] [CARD.img ._Jotter]\n"); return 2; }
@@ -612,7 +655,7 @@ int main(int argc, char **argv)
         CHECK(rd32(a5 - 16) == TickCount() || rd32(a5 - 16) + 2 >= TickCount(), "TickCount");
         CHECK(rd32(a5 - 20) == 0x0700, "Gestalt('sysv')");
         CHECK(rd32(a5 - 24) != rd32(a5 - 28) && rd32(a5 - 32) == rd32(a5 - 28),
-              "trap addresses: WaitNextEvent is there, Pack8 is _Unimplemented's");
+              "trap addresses: WaitNextEvent is there, Launch is _Unimplemented's");
         CHECK(rd8(a5 - 96) == 5 && !memcmp(G(a5 - 95), "-1234", 5) && (int32_t)rd32(a5 - 36) == -1234,
               "NumToString, StringToNum");
         CHECK(rd32(a5 - 40) == 2 && rd32(a5 - 44) && !FrontWindow(),
@@ -625,7 +668,7 @@ int main(int argc, char **argv)
     CloseResFile(rf);
 
     expect_crash(argv[3], "illegal.rsrc", "doesn't know ($4AFC");
-    expect_crash(argv[3], "missing.rsrc", "Pack8");
+    expect_crash(argv[3], "missing.rsrc", "Launch");
     expect_crash(argv[3], "buserr.rsrc", "$F0000000");
     snprintf(path, sizeof path, "%s/files.rsrc", argv[3]);
     rf = open_path(path);
@@ -811,6 +854,11 @@ int main(int argc, char **argv)
         test_gazette(gazette);
     else
         printf("  (NINEFOLD_GAZETTE not set: Gazette, built with Retro68, was not tried)\n");
+    const char *courier = getenv("NINEFOLD_COURIER");
+    if (courier)
+        test_courier(courier);
+    else
+        printf("  (NINEFOLD_COURIER not set: Courier, built with Retro68, was not tried)\n");
 
     printf("test_mac68k: %s\n", fails ? "FAILED" : "all passed");
     return fails ? 1 : 0;

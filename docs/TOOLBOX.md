@@ -473,6 +473,19 @@ equality of Roman text, and the Script Manager's character, width and
 truncation calls for one script. [MAC68K.md](MAC68K.md#more-of-the-toolbox-milestone-8i)
 lists them and what they don't do.
 
+## Apple Event Manager (`src/toolbox/aem.c`)
+
+Since 8j: descriptors, lists, records and Apple events as handles in the
+guest's memory, in Ninefold's own private format: create, duplicate,
+dispose, count, put, get by keyword or index, size, delete, and coerce
+(integers and booleans, four-character types, a single descriptor to a
+list). It keeps track of the parameters a handler has read, for
+`keyMissedKeywordAttr`. The `_Pack8` dispatcher, handler tables, sending
+and the delivery of the required events to 68k applications are in
+`src/mac68k/aevents.inc`; [MAC68K.md](MAC68K.md#apple-events-milestone-8j)
+says what is there and what isn't. `tests/host/test_aem.c` tests the
+data model by itself.
+
 ## Icons and bundles (`src/toolbox/icons.c`)
 - **Calls:** `icon_get_family` (an `'ICN#'`/`'icl4'`/`'icl8'` family from
   the current file or along the resource chain), `icon_decode`,

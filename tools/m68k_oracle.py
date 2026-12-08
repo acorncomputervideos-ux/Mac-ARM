@@ -14,7 +14,8 @@ STATES random machine states, runs one instruction in Unicorn and writes
 what happened to OUT, which tests/host/test_m68k.c replays through the
 interpreter. A record whose instruction strays outside the test memory is
 marked "skip", and one whose result Motorola leaves undefined (ABCD, SBCD
-and NBCD on digits above 9, a 64-bit MULx.L into one register) "undefined".
+and NBCD on digits above 9, a 64-bit MULx.L into one register, MOVES
+with its own address register) "undefined".
 
 Unicorn's SR register read leaves out flags QEMU computes lazily (and
 spoils them), so the
@@ -57,8 +58,12 @@ def undefined(code, d, reads):
     bcd = bcd_operands(op, d, reads)
     if bcd is not None and any(b >> 4 > 9 or b & 15 > 9 for b in bcd):
         return True
+    # MOVES between An and -(An)/(An)+ of the same An
+    if (op & 0xFF00) == 0x0E00 and (op >> 6) & 3 != 3 and (op >> 3) & 7 in (3, 4) and \
+            ext & 0x8000 and (ext >> 12) & 7 == op & 7:
+        return True
     # MULU.L, MULS.L with a 64-bit product in one register
-    return (op & 0xFFC0) == 0x4C00 and ext & 0x400 and (ext >> 12) & 7 == ext & 7
+    return bool((op & 0xFFC0) == 0x4C00 and ext & 0x400 and (ext >> 12) & 7 == ext & 7)
 
 
 def bcd_operands(op, d, reads):

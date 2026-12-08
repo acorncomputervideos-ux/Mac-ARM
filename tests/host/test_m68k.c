@@ -348,6 +348,16 @@ static const char *ref_difference(uint16_t op, enum m68k_model model, int v, con
     return NULL;
 }
 
+/* MOVES between An and -(An)/(An)+ of the same An: undefined (and vectors
+ * made before tools/m68k_oracle.py knew it call it defined). */
+static bool moves_same_reg(const struct rec_in *r)
+{
+    uint16_t op = (uint16_t)(r->code[0] << 8 | r->code[1]), ext = (uint16_t)(r->code[2] << 8 | r->code[3]);
+    int mode = (op >> 3) & 7;
+    return (op & 0xff00) == 0x0e00 && ((op >> 6) & 3) != 3 && (mode == 3 || mode == 4) &&
+           (ext & 0x8000) && ((ext >> 12) & 7) == (op & 7);
+}
+
 struct tally { uint16_t key; int n; };
 static struct tally tallies[4096];
 static int ntallies;
@@ -397,7 +407,7 @@ static int replay(const char *path)
         }
         if (r.nw > 512) r.nw = 512;
         if (r.status == 2) { skip++; continue; }
-        if (r.status == 3) { undef++; continue; }
+        if (r.status == 3 || moves_same_reg(&r)) { undef++; continue; }
 
         /* the machine as recorded */
         memset(mem, 0, 0x10000);

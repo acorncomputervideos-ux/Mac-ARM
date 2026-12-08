@@ -22,6 +22,8 @@
  *
  * Runs as a kernel thread pinned to core 0.
  */
+#include "version.h"
+#include "ui/bootscreen.h"
 #include "ui/desktop.h"
 #include "ui/art.h"
 #include "gfx/gfx.h"
@@ -108,10 +110,23 @@ static void draw_clock(void)
 }
 
 
+/* The Ninefold icon, 16 pixels in the 20-pixel bar, blended by its alpha
+ * onto the title's grey or, while the menu is down, its highlight. */
 static void draw_logo(int x, int y, bool hilited)
 {
     (void)hilited;
-    gfx_pixmap(x, y - 1, &logo_pm);         /* 14 high, in a 20-pixel bar */
+    x -= 1;
+    y -= 2;
+    for (int j = 0; j < 16; j++)
+        for (int i = 0; i < 16; i++) {
+            uint32_t p = brand_icon16[j * 16 + i], a = p >> 24;
+            if (!a)
+                continue;
+            uint32_t b = a == 255 ? 0 : gfx_get_pixel(x + i, y + j), c = 0;
+            for (int s = 0; s < 24; s += 8)
+                c |= ((((p >> s) & 0xff) * a + ((b >> s) & 0xff) * (255 - a)) / 255) << s;
+            gfx_pixel(x + i, y + j, c);
+        }
 }
 
 /* ---- Window contents ------------------------------------------------------ */
@@ -139,8 +154,8 @@ static void draw_about(rect_t r)
     draw_window_frame(r, "About Ninefold");
 
     int y = r.y + TITLE_H + 14;
-    ui_blit_keyed(r.x + 18, y - 4, 32, 32, logo32, 32);
-    ui_text(r.x + 60, y, "Ninefold 0.20 - Milestone 8a", C_BLACK);
+    ui_blit_keyed(r.x + 18, y - 4, 32, 32, brand_icon32, 32);
+    ui_text(r.x + 60, y, "Ninefold " NINEFOLD_VERSION " - Milestone " NINEFOLD_MILESTONE, C_BLACK);
     ui_text(r.x + 60, y + 15, "bare-metal AArch64, no Linux underneath", C_SHADOW);
     y += 40;
     ui_hline(r.x + 16, y - 8, r.w - 32, C_PLAT_DK);
@@ -1425,6 +1440,7 @@ void desktop_init(uint64_t boot_el)
 
 void desktop_thread(void *arg)
 {
+    bootscreen_wait_for_storage();          /* the desktop draws over the start-up screen */
     desktop_init((uint64_t)(uintptr_t)arg);
     if (!wm_first_window())
         for (;;)

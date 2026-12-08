@@ -1,4 +1,4 @@
-<p align="center"><img src="docs/media/logo/ninefold-lockup.png" alt="Ninefold" width="420"></p>
+<p align="center"><img src="art/brand/Ninefold_OS_Logo_transparent_1024px.png" alt="Ninefold OS" width="420"></p>
 
 # Ninefold — a Mac OS 9-style operating system for the Raspberry Pi 400
 
@@ -62,12 +62,14 @@ the SD card. There is no Linux underneath, and it is not SheepShaver.
 > Mac (68k or PowerPC) applications yet.
 > See [docs/ROADMAP.md](docs/ROADMAP.md).
 
-**The logo** is a "9" made of one strip of paper folded four times: each
-fold shows the strip's other side. It is original artwork, drawn by
-`tools/logo.py`, which writes the SVG and PNGs in `docs/media/logo/` and
-the menu bar and About window versions (`src/ui/logo_art.h`, the
-14-pixel one hinted by hand). The wordmark is set in Inter (SIL Open Font
-License).
+**The logo** is the Ninefold OS "9" face, with the Indigo Computers
+mark. Both were supplied by the project's owner ([art/brand](art/brand/README.md)).
+Ninefold shows them on its start-up screen, which is up from the moment
+the display is on until the desktop is ready
+([a recording in QEMU](docs/media/ninefold-boot.mp4)), and uses the icon
+in the menu bar and the About window. `tools/bootart.py` turns the PNGs
+into the kernel's copies. The earlier folded-strip logo (`tools/logo.py`,
+`docs/media/logo/`) is no longer used.
 
 **This is not Apple's Mac OS 9.** Apple has not released classic Mac OS
 source code. Ninefold is a clean-room reimplementation based on public
@@ -125,7 +127,8 @@ tools/mkfont.py            PCF/BDF -> C font converter (built-in fallback font)
 tools/makebdf.py           outline/PCF fonts -> BDF bitmaps (run once, needs Pillow)
 tools/mkrom.py             builds the built-in resources ('MENU', 'MBAR', 'WIND', icons) linked into the kernel
 tools/icons.py             Ninefold's icons (original artwork) and icon family encoding
-tools/logo.py              the logo (original artwork): SVG, PNGs and the desktop's logo_art.h
+tools/bootart.py           the start-up screen's artwork and the menu bar/About icon, from art/brand
+tools/logo.py              the earlier folded-strip logo (no longer used)
 tools/mksystem.py          builds System.rsrc ('FOND'/'NFNT' fonts) for the SD card
 tools/rsrc.py              resource fork reader/writer
 tools/mksdimg.py           test SD images (MBR/GPT/Apple Partition Map, FAT32 with files)

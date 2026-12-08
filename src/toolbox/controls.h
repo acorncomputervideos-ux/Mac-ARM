@@ -11,7 +11,9 @@
  *
  * Controls are drawn by Ninefold's own Platinum-style control definition
  * with QuickDraw. contrlDefProc holds the control definition ID (procID),
- * not a handle to a 'CDEF': only the built-in definitions exist.
+ * not a handle to a 'CDEF'. A procID whose definition ID (procID >> 4) is
+ * not a built-in one uses the 68k 'CDEF' resource of that ID, if there
+ * is one: it is sent the documented messages (see cm_set_defs).
  *
  * Action procedures are native C functions. Passing kUseStoredAction to
  * TrackControl uses the one set with SetControlAction (the Mac passes
@@ -51,6 +53,15 @@ enum { kControlCheckBoxUncheckedValue = 0, kControlCheckBoxCheckedValue = 1, kCo
 
 /* SetControlData tags */
 #define kControlPushButtonDefaultTag FOUR_CC('d', 'f', 'l', 't')
+
+/* control definition messages */
+enum {
+    drawCntl = 0, testCntl = 1, calcCRgns = 2, initCntl = 3, dispCntl = 4, posCntl = 5,
+    thumbCntl = 6, dragCntl = 7, autoTrack = 8,
+};
+/* Who calls 68k 'CDEF's: the same caller as 'WDEF's (the control handle
+ * goes where the window pointer goes). */
+void cm_set_defs(const struct wm_defs *d);
 
 ControlHandle NewControl(WindowPtr owner, const Rect *bounds, const uint8_t *title, bool visible,
                          int16_t value, int16_t min, int16_t max, int16_t procID, int32_t refCon);

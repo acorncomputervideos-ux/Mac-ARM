@@ -51,6 +51,60 @@ static enum ck kind(ControlHandle c)
     return CK_NONE;
 }
 
+/* ---- 68k control definitions ----
+ * A control whose definition ID (procID >> 4) is none of the built-in
+ * ones uses the 'CDEF' of that ID, if there is one and a caller (the 68k
+ * dispatcher) is set. contrlDefProc keeps the procID; the definition is
+ * kept here, with the application it belongs to. */
+#define MAXCUSTOM 64
+static struct { ControlHandle c; Handle def; void *owner; } custom[MAXCUSTOM];
+static struct wm_defs defs;
+void cm_set_defs(const struct wm_defs *d) { defs = *d; }
+
+static int custom_slot(ControlHandle c)
+{
+    for (int i = 0; i < MAXCUSTOM; i++)
+        if (c && custom[i].c == c)
+            return i;
+    return -1;
+}
+static bool is_custom(ControlHandle c) { return custom_slot(c) >= 0; }
+
+static int32_t cdef(ControlHandle c, int16_t msg, int32_t param)
+{
+    int i = custom_slot(c);
+    if (i < 0 || !defs.call)
+        return 0;
+    return defs.call(custom[i].owner, custom[i].def, (int16_t)(proc_of(c) & 15), c, msg, param);
+}
+
+static void attach_def(ControlHandle c)
+{
+    int id = (uint16_t)proc_of(c) >> 4;
+    if (kind(c) != CK_NONE || !defs.call)
+        return;
+    Handle h = GetResource(FOUR_CC('C', 'D', 'E', 'F'), (int16_t)id);
+    if (!h || !deref(h))
+        return;
+    for (int i = 0; i < MAXCUSTOM; i++)
+        if (!custom[i].c) {
+            HLock(h);
+            custom[i].c = c;
+            custom[i].def = h;
+            custom[i].owner = defs.owner ? defs.owner() : NULL;
+            return;
+        }
+}
+
+static void detach_def(ControlHandle c)
+{
+    int i = custom_slot(c);
+    if (i >= 0)
+        custom[i].c = 0;
+}
+
+static int32_t pt_param(Point p) { return (int32_t)((uint32_t)(uint16_t)p.v << 16 | (uint16_t)p.h); }
+
 static bool use_wfont(ControlHandle c) { int p = proc_of(c); return p >= 0 && p < 16 && (p & useWFont); }
 
 /* Ninefold keeps a small flags word in contrlData for push buttons. */
@@ -344,6 +398,10 @@ static void draw(ControlHandle c)
     Rect r, e;
     GetControlBounds(c, &r);
     extent(c, &e);
+    if (is_custom(c)) {                 /* the definition draws all of it */
+        cdef(c, drawCntl, 0);
+        return;
+    }
     enum ck k = kind(c);
     if (k != CK_SCROLL && k != CK_GROUP)
         EraseRect(&e);
@@ -439,6 +497,8 @@ ControlHandle NewControl(WindowPtr owner, const Rect *bounds, const uint8_t *tit
         Handle d = NewHandleClear(2);
         wr32(cb(c) + contrlData, d);
     }
+    attach_def(c);
+    cdef(c, initCntl, 0);
     if (vis)
         Draw1Control(c);
     return c;
@@ -476,6 +536,11 @@ void DisposeControl(ControlHandle c)
     for (int i = 0; i < MAXACT; i++)
         if (acts[i].c == c)
             acts[i].c = 0;
+    if (is_custom(c)) {                 /* the definition disposes of contrlData itself */
+        cdef(c, dispCntl, 0);
+        detach_def(c);
+        wr32(cb(c) + contrlData, 0);
+    }
     Handle d = rd32(cb(c) + contrlData);
     if (d)
         DisposeHandle(d);
@@ -639,6 +704,8 @@ int16_t TestControl(ControlHandle c, Point p)
 {
     if (!visible(c) || hil(c) == kControlInactivePart)
         return 0;
+    if (is_custom(c))
+        return (int16_t)(cdef(c, testCntl, pt_param(p)) & 0xff);
     Rect r;
     GetControlBounds(c, &r);
     if (!PtInRect(p, &r))
@@ -717,6 +784,54 @@ static void track_thumb(ControlHandle c, Point start, ControlActionProcPtr actio
     HiliteControl(c, 0);
 }
 
+/* A 68k definition's indicator: it drags it itself (dragCntl), or it
+ * gives its region (calcCRgns) and limits (thumbCntl) and the Control
+ * Manager drags a gray outline, then has it move there (posCntl). */
+static int16_t track_custom_thumb(ControlHandle c, Point start, int16_t part)
+{
+    if (cdef(c, dragCntl, 0))
+        return part;
+    uint32_t info = NewPtrClear(18);        /* limitRect, slopRect, axis */
+    RgnHandle rgn = NewRgn();
+    if (!info || !rgn) {
+        if (info) DisposePtr(info);
+        if (rgn) DisposeRgn(rgn);
+        return 0;
+    }
+    wr16(info, (uint16_t)start.v);          /* on entry, where the mouse went down */
+    wr16(info + 2, (uint16_t)start.h);
+    cdef(c, thumbCntl, (int32_t)info);
+    cdef(c, calcCRgns, (int32_t)(rgn | 0x80000000u));
+    Rect limit, slop;
+    rd_rect(info, &limit);
+    rd_rect(info + 8, &slop);
+    int16_t axis = (int16_t)rd16(info + 16);
+    DisposePtr(info);
+
+    /* DragGrayRgn works in global coordinates */
+    GrafPtr save;
+    GetPort(&save);
+    SetPort(owner_of(c));
+    Point o = { 0, 0 };
+    LocalToGlobal(&o);
+    SetPort(save);
+    OffsetRgn(rgn, o.h, o.v);
+    OffsetRect(&limit, o.h, o.v);
+    OffsetRect(&slop, o.h, o.v);
+    Point g = { (int16_t)(start.v + o.v), (int16_t)(start.h + o.h) };
+    HiliteControl(c, part);
+    int32_t off = DragGrayRgn(rgn, g, &limit, &slop, axis);
+    DisposeRgn(rgn);
+    HiliteControl(c, 0);
+    if (off == (int32_t)0x80008000 || !off)
+        return 0;
+    GetPort(&save);
+    SetPort(owner_of(c));
+    cdef(c, posCntl, off);
+    SetPort(save);
+    return part;
+}
+
 int16_t TrackControl(ControlHandle c, Point start, ControlActionProcPtr action)
 {
     int16_t part = TestControl(c, start);
@@ -724,6 +839,8 @@ int16_t TrackControl(ControlHandle c, Point start, ControlActionProcPtr action)
         return 0;
     if (action == kUseStoredAction)
         action = GetControlAction(c);
+    if (is_custom(c) && part >= inThumb)
+        return track_custom_thumb(c, start, part);
     if (part == inThumb) {
         track_thumb(c, start, action);
         return inThumb;

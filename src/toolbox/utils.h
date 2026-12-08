@@ -15,6 +15,14 @@
  * are guest addresses. */
 int32_t Munger(Handle h, int32_t offset, Ptr ptr1, int32_t len1, Ptr ptr2, int32_t len2);
 
+/* Mathematical utilities (Inside Macintosh: Operating System Utilities).
+ * Fixed is a 16.16 fixed-point number in a long. */
+int16_t HiWord(int32_t x);
+int16_t LoWord(int32_t x);
+int32_t FixRatio(int16_t numer, int16_t denom);   /* denom 0: the largest Fixed of numer's sign */
+int32_t FixMul(int32_t a, int32_t b);             /* rounded */
+int16_t FixRound(int32_t x);                      /* to the nearest integer, halves away from 0 */
+
 Handle NewString(const uint8_t *pstr);             /* a 'STR '-style handle */
 void SetString(Handle h, const uint8_t *pstr);
 

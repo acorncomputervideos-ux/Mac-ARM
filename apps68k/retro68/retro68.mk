@@ -17,7 +17,7 @@ ifneq ($(RETRO68),)
 R68_TOOLCHAIN := $(RETRO68)/m68k-apple-macos/cmake/retro68.toolchain.cmake
 
 define r68_app
-$(BUILD)/apps68k/$(1): $(wildcard apps68k/retro68/$(2)/*.c apps68k/retro68/$(2)/*.h) apps68k/retro68/$(2)/CMakeLists.txt
+$(BUILD)/apps68k/$(1): $(wildcard apps68k/retro68/$(2)/*.c apps68k/retro68/$(2)/*.h apps68k/retro68/$(2)/*.r) apps68k/retro68/$(2)/CMakeLists.txt
 	@mkdir -p $$(@D)
 	cmake -S apps68k/retro68/$(2) -B $(BUILD)/retro68/$(2) -DCMAKE_TOOLCHAIN_FILE=$(R68_TOOLCHAIN) > /dev/null
 	cmake --build $(BUILD)/retro68/$(2)
@@ -28,4 +28,5 @@ R68_APPS += $(BUILD)/apps68k/$(1)
 endef
 
 $(eval $(call r68_app,Almanac,almanac))
+$(eval $(call r68_app,Swatches,swatches))
 endif

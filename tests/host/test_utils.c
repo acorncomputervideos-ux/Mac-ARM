@@ -70,6 +70,17 @@ static void test_munger(void)
     DisposeHandle(sh);
 }
 
+static void test_math(void)
+{
+    CHECK(HiWord(0x12345678) == 0x1234 && LoWord(0x12345678) == 0x5678, "HiWord, LoWord");
+    CHECK(HiWord(-2) == -1 && LoWord(-2) == -2, "HiWord, LoWord of a negative long");
+    CHECK(FixRatio(1, 2) == 0x8000 && FixRatio(-3, 2) == -0x18000, "FixRatio");
+    CHECK(FixRatio(5, 0) == INT32_MAX && FixRatio(-5, 0) == INT32_MIN, "FixRatio by 0");
+    CHECK(FixMul(0x18000, 0x20000) == 0x30000 && FixMul(-0x18000, 0x8000) == -0xC000, "FixMul");
+    CHECK(FixMul(0x7FFF0000, 0x7FFF0000) == INT32_MAX, "FixMul overflows to the largest Fixed");
+    CHECK(FixRound(0x18000) == 2 && FixRound(0x17FFF) == 1 && FixRound(-0x18000) == -2, "FixRound");
+}
+
 static void test_dates(void)
 {
     static const struct { uint32_t s; int16_t f[7]; } ref[] = {
@@ -215,6 +226,7 @@ int main(int argc, char **argv)
     struct res_io io = { fread_at, NULL, fp, (uint32_t)ftell(fp), NULL };
     CHECK(OpenResFileWith(&io, "System.rsrc") > 0, "open System.rsrc");
     test_munger();
+    test_math();
     test_dates();
     test_quickdraw();
     CHECK(mm_check_zone(z, report) == 0, "the zone is sound");

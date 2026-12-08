@@ -248,8 +248,13 @@ drawn entirely through QuickDraw calls in a colour port
 
 - A window is a `CWindowRecord` in guest memory, in the documented
   156-byte layout (colour port first, then `windowKind`, `visible`,
-  `hilited`, `strucRgn`, `contRgn`, `updateRgn`, … `refCon`). Every
-  window has a colour port. Regions are in global coordinates.
+  `hilited`, `strucRgn`, `contRgn`, `updateRgn`, … `refCon`). Since 8f,
+  `NewWindow` and `GetNewWindow` give a window a black-and-white
+  `GrafPort` (108 bytes, `portBits` with its bounds) and `NewCWindow` and
+  `GetNewCWindow` a `CGrafPort`, as on a Mac; `NewDialog` and
+  `NewColorDialog` likewise, and `GetNewDialog` and alerts make a colour
+  port when there is a `'dctb'` or `'actb'`. Regions are in global
+  coordinates.
 - **Calls:** `InitWindows`, `NewWindow`, `NewCWindow`, `GetNewWindow`,
   `GetNewCWindow` (from 'WIND', with the centring position codes),
   `CloseWindow`, `DisposeWindow`, `ShowWindow`, `HideWindow`, `ShowHide`,
@@ -264,8 +269,9 @@ drawn entirely through QuickDraw calls in a colour port
 - **Definitions:** document windows (with and without grow and zoom
   boxes), `dBoxProc`, `plainDBox`, `altDBoxProc`, `movableDBoxProc` and
   `rDocProc`, drawn by Ninefold's own Platinum-style definition in the
-  Window Manager port. `windowDefProc` holds the procID: there is no
-  'WDEF' code resource support.
+  Window Manager port. `windowDefProc` holds the procID. Any other
+  definition ID uses a 68k 'WDEF' of that ID, through the 68k
+  dispatcher (8f, [MAC68K.md](MAC68K.md#definition-procedures)).
 - **Repainting** works the classic way: a window's visible region is the
   desktop minus the windows in front of it. When the order or position
   changes, each window repaints only the area it newly gained: its frame
@@ -294,10 +300,14 @@ drawn entirely through QuickDraw calls in a colour port
 - Menus are drawn by Ninefold's own Platinum-style definition with
   QuickDraw; what is under a menu is saved in an offscreen GWorld and put
   back with `CopyBits`. A one-character title of `0x14` shows the system
-  logo (the Apple-menu position).
+  logo (the Apple-menu position). A menu whose `menuProc` is a handle to
+  a 68k 'MDEF' (`GetMenu` loads the one its 'MENU' names) is sized, drawn
+  and tracked by that code instead (8f).
+- While `MenuSelect` runs, every click is the menu's: the Process Manager
+  doesn't give a click over the desktop or another application's window
+  to the Finder or that application (`mm_selecting`).
 
-**Not yet:** hierarchical and pop-up menus, 'MDEF' and 'WDEF' code
-resources, colour tables ('mctb', 'wctb'), the Help menu's balloon items,
+**Not yet:** hierarchical and pop-up menus, colour tables ('mctb', 'wctb'), the Help menu's balloon items,
 `MenuChoice`, and the Window Manager's `GetAuxWin` family.
 
 ## Control Manager (`src/toolbox/controls.c`)
@@ -306,7 +316,10 @@ Controls are `ControlRecord`s in guest memory in the documented 296-byte
 layout, chained from the window's `controlList`, so that 68k and PowerPC
 code will later see the fields they expect. `contrlDefProc` holds the
 definition ID rather than a 'CDEF' handle: the standard controls are
-built in, in a Platinum look drawn with QuickDraw.
+built in, in a Platinum look drawn with QuickDraw. Any other definition
+ID uses a 68k 'CDEF' of that ID (8f), which draws and hit-tests the
+control; its indicator is dragged as a gray outline from `thumbCntl` and
+`calcCRgns` and placed with `posCntl`, unless `dragCntl` drags it itself.
 
 - Kinds: push buttons (0 / 368), check boxes (1 / 369), radio buttons
   (2 / 370), scroll bars (16, 384, 386 live), progress bars (80),
@@ -325,7 +338,7 @@ built in, in a Platinum look drawn with QuickDraw.
 - `SetControlData` supports the default-button tag (`'dflt'`): the button
   gets the thick ring of a default button.
 
-Not yet: custom 'CDEF's, pop-up menus, sliders, little arrows, tabs, and
+Not yet: pop-up menus, sliders, little arrows, tabs, and
 the rest of the Appearance Manager's control tags. A native C action
 procedure is a host function pointer kept outside guest memory; 68k
 action procedures come with milestone 8.
@@ -431,6 +444,11 @@ the documented nil-pointer and negative-length cases), `NewString` and
 `SetString`, and the calendar: `SecondsToDate` and `DateToSeconds`
 (fields out of range carry over, as on the Mac). `test_utils` checks the
 dates against Python's `datetime` and with 100,000 round trips.
+
+Since 8f: the mathematical utilities `HiWord`, `LoWord`, `FixRatio`,
+`FixMul` and `FixRound` (Fixed is 16.16; results that don't fit are the
+largest Fixed of their sign, and a ratio over 0 is too), checked by
+`test_utils`.
 
 ## Icons and bundles (`src/toolbox/icons.c`)
 - **Calls:** `icon_get_family` (an `'ICN#'`/`'icl4'`/`'icl8'` family from

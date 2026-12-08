@@ -131,6 +131,36 @@ void SetMenuItemText(MenuHandle m, int16_t item, const uint8_t *t)
         splice(m, o, 1 + rd8(mbase(m) + o), t, 1u + t[0]);
 }
 
+/* ---- 68k menu definitions ----
+ * A menu whose menuProc is a handle (a 'MDEF' resource, set by GetMenu
+ * from the ID in the 'MENU', or by the application) is sized, drawn and
+ * tracked by that 68k code, through the caller set with mm_set_defs.
+ * A menuProc of 0 is Ninefold's own Platinum definition. */
+static struct mm_defs defs;
+void mm_set_defs(const struct mm_defs *d) { defs = *d; }
+
+static Handle mdef_of(MenuHandle m)
+{
+    Handle h = m && defs.call ? rd32(mbase(m) + kMenuProc) : 0;
+    return h && deref(h) ? h : 0;
+}
+
+/* Call the definition with a menuRect and a whichItem in guest memory. */
+static void mdef(MenuHandle m, int16_t msg, const Rect *r, Point hit, int *item)
+{
+    Handle h = mdef_of(m);
+    uint32_t a = h ? NewPtrClear(10) : 0;
+    if (!a)
+        return;
+    if (r)
+        wr_rect(a, r);
+    wr16(a + 8, (uint16_t)(item ? *item : 0));
+    defs.call(defs.owner ? defs.owner() : NULL, h, msg, m, a, hit, a + 8);
+    if (item)
+        *item = (int16_t)rd16(a + 8);
+    DisposePtr(a);
+}
+
 /* ---- creating menus ---- */
 static GrafPtr menu_port(void);
 
@@ -139,6 +169,11 @@ void CalcMenuSize(MenuHandle m)
     GrafPtr save;
     GetPort(&save);
     SetPort(menu_port());
+    if (mdef_of(m)) {
+        mdef(m, mSizeMsg, NULL, (Point){ 0, 0 }, NULL);
+        SetPort(save);
+        return;
+    }
     int n = CountMenuItems(m), w = 0, h = 4;
     bool cmds = false;
     for (int i = 1; i <= n; i++) {
@@ -181,7 +216,12 @@ MenuHandle GetMenu(int16_t resID)
     if (!m)
         return 0;
     HNoPurge(m);
-    wr32(mbase(m) + kMenuProc, 0);          /* the resource holds the MDEF's ID: we draw natively */
+    /* the resource holds the MDEF's ID in menuProc's first word */
+    int16_t def = (int16_t)rd16(mbase(m) + kMenuProc);
+    Handle h = def && defs.call ? GetResource(FOUR_CC('M', 'D', 'E', 'F'), def) : 0;
+    if (h)
+        HLock(h);
+    wr32(mbase(m) + kMenuProc, h);
     CalcMenuSize(m);
     return m;
 }
@@ -648,6 +688,17 @@ static void open_menu(int index)
     fill(r.right - 2, r.top + 1, r.right - 1, r.bottom - 1, C_PLAT_DK);
     fill(r.left + 2, r.bottom, r.right + 2, r.bottom + 2, 0x555555);     /* drop shadow */
     fill(r.right, r.top + 2, r.right + 2, r.bottom, 0x555555);
+    if (mdef_of(m)) {
+        Rect in = r;                            /* the definition draws inside the frame */
+        InsetRect(&in, 1, 1);
+        RGBColor black = { 0, 0, 0 }, white = { 0xffff, 0xffff, 0xffff };
+        RGBForeColor(&black);
+        RGBBackColor(&white);
+        EraseRect(&in);
+        PenNormal();
+        mdef(m, mDrawMsg, &r, (Point){ 0, 0 }, NULL);
+        return;
+    }
     int n = CountMenuItems(m);
     for (int i = 1; i <= n; i++)
         draw_item(m, i, false);
@@ -707,6 +758,26 @@ static int item_at(Point p)
     return 0;
 }
 
+/* Highlight the item under p: the 68k definition's mChooseMsg, or ours. */
+static void choose_at(Point p)
+{
+    MenuHandle m = bar[open.index].h;
+    if (!mdef_of(m)) {
+        set_item(item_at(p));
+        return;
+    }
+    int item = open.item;
+    mdef(m, mChooseMsg, &open.r, p, &item);
+    open.item = item;
+}
+
+static bool in_menu(Point p)
+{
+    if (open.index >= 0 && mdef_of(bar[open.index].h))
+        return PtInRect(p, &open.r);
+    return item_at(p) != 0;
+}
+
 static void pause_ticks(uint32_t t)
 {
     uint32_t end = TickCount() + t;
@@ -729,7 +800,20 @@ static int step_item(int from, int d)
     return 0;
 }
 
+static int selecting;                       /* inside MenuSelect */
+bool mm_selecting(void) { return selecting > 0; }
+
+static int32_t menu_select(Point start);
+
 int32_t MenuSelect(Point start)
+{
+    selecting++;
+    int32_t r = menu_select(start);
+    selecting--;
+    return r;
+}
+
+static int32_t menu_select(Point start)
 {
     GrafPtr save;
     GetPort(&save);
@@ -754,7 +838,7 @@ int32_t MenuSelect(Point start)
                 open_menu(tt);
             }
             if (open.index >= 0)
-                set_item(item_at(p));
+                choose_at(p);
         }
         EventRecord e;
         if (!WaitNextEvent(mDownMask | mUpMask | keyDownMask | autoKeyMask, &e, 2, 0))
@@ -766,12 +850,12 @@ int32_t MenuSelect(Point start)
             int tt = title_at(e.where);
             if (tt >= 0 && tt == open.index)
                 break;                          /* the same title again: close */
-            if (tt < 0 && !item_at(e.where))
+            if (tt < 0 && !in_menu(e.where))
                 break;                          /* outside: cancel */
             sticky = false;                     /* track the press; choose on release */
         } else if (e.what == mouseUp) {
             if (!keyed && open.index >= 0)
-                set_item(item_at(e.where));
+                choose_at(e.where);
             if (open.item) {
                 result = (int32_t)menu_id(bar[open.index].h) << 16 | open.item;
                 break;
@@ -785,8 +869,8 @@ int32_t MenuSelect(Point start)
             uint8_t c = e.message & charCodeMask;
             if (c == 0x1b || (c == '.' && (e.modifiers & cmdKey)))
                 break;
-            if (open.index < 0)
-                continue;
+            if (open.index < 0 || mdef_of(bar[open.index].h))
+                continue;                       /* a 68k definition is driven by the mouse */
             keyed = true;
             sticky = true;
             if (c == 0x1e || c == 0x1f) {
@@ -804,10 +888,12 @@ int32_t MenuSelect(Point start)
     if (result) {
         MenuHandle m = bar[open.index].h;   /* blink the chosen item */
         int item = open.item;
-        set_item(0);
-        pause_ticks(3);
-        set_item(item);
-        pause_ticks(3);
+        if (!mdef_of(m)) {
+            set_item(0);
+            pause_ticks(3);
+            set_item(item);
+            pause_ticks(3);
+        }
         int16_t id = menu_id(m);
         close_menu(false);
         hilited = id;

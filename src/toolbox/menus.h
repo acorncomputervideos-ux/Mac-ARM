@@ -10,7 +10,8 @@
  *   ending with a zero byte.
  * A 'MENU' resource has the same layout, so GetMenu uses it directly.
  * Menus are drawn by Ninefold's own Platinum-style menu definition, with
- * QuickDraw; menuProc is not called. Pull-down menus only, for now:
+ * QuickDraw, when menuProc is 0; a menuProc that is a handle to a 68k
+ * 'MDEF' is called with the documented messages instead (mm_set_defs). Pull-down menus only, for now:
  * hierarchical and pop-up menus come later.
  *
  * Like Mac OS 8, menus are "sticky": a click on a title (press and
@@ -52,6 +53,7 @@ int32_t MenuSelect(Point start);                   /* menuID << 16 | item, or 0 
 int32_t MenuKey(int16_t ch);                       /* command-key equivalent */
 void HiliteMenu(int16_t menuID);                   /* 0: none */
 void FlashMenuBar(int16_t menuID);
+bool mm_selecting(void);                           /* inside MenuSelect: the mouse is the menus' */
 
 int16_t CountMenuItems(MenuHandle m);
 void GetMenuItemText(MenuHandle m, int16_t item, uint8_t *text);
@@ -67,6 +69,18 @@ void GetItemCmd(MenuHandle m, int16_t item, int16_t *cmd);
 void SetItemStyle(MenuHandle m, int16_t item, int16_t style);
 void GetItemStyle(MenuHandle m, int16_t item, int16_t *style);
 void CalcMenuSize(MenuHandle m);
+
+/* menu definition messages */
+enum { mDrawMsg = 0, mChooseMsg = 1, mSizeMsg = 2, mPopUpMsg = 3 };
+/* Who calls 68k 'MDEF's: PROCEDURE MDEF(message: INTEGER; theMenu:
+ * MenuHandle; VAR menuRect: Rect; hitPt: Point; VAR whichItem: INTEGER),
+ * with menuRect and whichItem in guest memory. */
+struct mm_defs {
+    void *(*owner)(void);           /* the running 68k application */
+    void (*call)(void *owner, Handle def, int16_t msg, MenuHandle m, uint32_t menuRect, Point hit,
+                 uint32_t whichItem);
+};
+void mm_set_defs(const struct mm_defs *d);
 
 /* ---- native ---- */
 struct mm_hooks {

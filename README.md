@@ -7,7 +7,7 @@ Mac OS 9: Platinum desktop, Toolbox-compatible APIs and, eventually, classic
 PowerPC and 68k applications through CPU translation. It boots straight from
 the SD card. There is no Linux underneath, and it is not SheepShaver.
 
-> **Status: milestone 8e.** It boots on the Pi 400's Cortex-A72, turns on the
+> **Status: milestone 8f.** It boots on the Pi 400's Cortex-A72, turns on the
 > MMU and caches, manages all RAM, takes interrupts (GIC-400), runs kernel
 > threads on all four cores with preemptive scheduling, reads the SD card
 > (including Apple Partition Map disks), and reads and writes FAT32 with
@@ -73,7 +73,11 @@ the SD card. There is no Linux underneath, and it is not SheepShaver.
 > runs applications built with Retro68, an open-source GCC toolchain for
 > classic Macs (its samples, and Almanac, an original sample), and adds
 > the List Manager, the QuickDraw calls that were missing and some
-> Toolbox utilities. Retro68 is not included: you build it yourself if
+> Toolbox utilities. Milestone 8f calls an application's own 68k window,
+> control and menu definitions (`'WDEF'`, `'CDEF'`, `'MDEF'`; Swatches,
+> an original sample, draws its menu and slider that way) and gives
+> `NewWindow` a black-and-white port, as on a Mac.
+> Retro68 is not included: you build it yourself if
 > you want it. No Apple ROM or
 > system software is used. Most real 68k software
 > still needs parts Ninefold doesn't have yet (floating point,

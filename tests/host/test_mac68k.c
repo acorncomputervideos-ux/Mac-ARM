@@ -513,6 +513,46 @@ int main(int argc, char **argv)
     }
     CloseResFile(rf);
 
+    /* a control whose definition is a 68k 'CDEF' (8f) */
+    snprintf(path, sizeof path, "%s/cdef.rsrc", argv[3]);
+    rf = open_path(path);
+    UseResFile(rf);
+    if (!launch(rf, "cdef")) {
+        run_to_end("cdef", 5000);
+        uint32_t a5 = app.a5;
+        int n[9];
+        for (int m = 0; m < 9; m++)
+            n[m] = (int16_t)rd16(a5 - 160 + 2 * m);
+        CHECK(!app.crashed && rd32(a5 - 8), "cdef: NewControl (%s)", app.why);
+        CHECK(n[3] == 1 && n[0] >= 1 && n[1] == 1 && n[4] == 1,
+              "cdef: messages init %d, draw %d, test %d, dispose %d", n[3], n[0], n[1], n[4]);
+        CHECK(rd32(a5 - 16) >> 8 & 0xff, "cdef: drawCntl painted the control (GetPixel %08x)", rd32(a5 - 16));
+        CHECK(rd32(a5 - 12) == inButton, "cdef: TestControl gives the CDEF's part (%d)", (int)rd32(a5 - 12));
+        CHECK(!FrontWindow(), "cdef: DisposeWindow");
+        mac68k_unload(&app);
+    }
+    CloseResFile(rf);
+
+    /* a menu whose definition is a 68k 'MDEF' (8f) */
+    snprintf(path, sizeof path, "%s/mdef.rsrc", argv[3]);
+    rf = open_path(path);
+    UseResFile(rf);
+    if (!launch(rf, "mdef")) {
+        struct step ms[] = { { DOWN, 30, 5 }, { MOVE, 40, 40 }, { MOVE, 41, 41 }, { UP, 41, 41 } };
+        steps(ms, 4);
+        run_to_end("mdef", 100000);
+        uint32_t a5 = app.a5;
+        int n[4];
+        for (int m = 0; m < 4; m++)
+            n[m] = (int16_t)rd16(a5 - 180 + 2 * m);
+        CHECK(!app.crashed && rd32(a5 - 4), "mdef: GetMenu (%s)", app.why);
+        CHECK(n[2] >= 1 && n[0] == 1 && n[1] >= 1, "mdef: messages size %d, draw %d, choose %d", n[2], n[0], n[1]);
+        CHECK(rd32(a5 - 12) == (100u << 16 | 40), "mdef: mSizeMsg's size (%08x)", rd32(a5 - 12));
+        CHECK(rd32(a5 - 8) == (200u << 16 | 2), "mdef: MenuSelect gives the MDEF's item (%08x)", rd32(a5 - 8));
+        mac68k_unload(&app);
+    }
+    CloseResFile(rf);
+
     /* ---- Hello 68k, compiled with clang ---- */
     if (hello) {
         rf = open_appledouble(hello);

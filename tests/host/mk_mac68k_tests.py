@@ -163,6 +163,8 @@ def main(argv):
           extra=[(b"DLOG", 128, dlog), (b"DITL", 128, ditl)])
 
     wdef_app(out)
+    cdef_app(out)
+    mdef_app(out)
 
 
 def wdef_code():
@@ -223,6 +225,131 @@ def wdef_app(out):
     a.label("title")
     a.words(0x0157)                                              # "W"
     write(os.path.join(out, "wdef.rsrc"), [(a.code(), 1)], [(1, 0)], extra=[(b"WDEF", 2, wdef_code())])
+
+
+def cdef_code():
+    """A 'CDEF' (original): counts each message in a word at CurrentA5 - 160
+    + 2 * message, paints its rectangle for drawCntl and answers inButton
+    (10) to testCntl. Same calling convention as a 'WDEF'."""
+    a = Asm()
+    a.words(0x2078, 0x0904)                    # movea.l (CurrentA5).w,a0
+    a.words(0x302F, 8)                         # move.w (8,sp),d0      ; message
+    a.words(0xD040)                            # add.w d0,d0
+    a.words(0x43E8, -160 & 0xffff)             # lea (-160,a0),a1
+    a.words(0x5271, 0x0000)                    # addq.w #1,(0,a1,d0.w)
+    a.moveq(0, 1)
+    a.words(0x0C40, 2)                         # cmpi.w #2*testCntl,d0
+    a.bcc_s(6, "notest")
+    a.moveq(10, 1)                             # inButton
+    a.bcc_s(0, "done")
+    a.label("notest")
+    a.words(0x4A40)                            # tst.w d0              ; drawCntl
+    a.bcc_s(6, "done")
+    a.words(0x226F, 10)                        # movea.l (10,sp),a1    ; theControl
+    a.words(0x2251)                            # movea.l (a1),a1
+    a.words(0x4869, 8)                         # pea (contrlRect,a1)
+    a.trap(0xA8A2)                             # PaintRect
+    a.moveq(0, 1)
+    a.label("done")
+    a.words(0x2F41, 16)                        # move.l d1,(16,sp)
+    a.words(0x205F)                            # movea.l (sp)+,a0
+    a.words(0x4FEF, 12)                        # lea (12,sp),sp
+    a.words(0x4ED0)                            # jmp (a0)
+    return a.code()
+
+
+def cdef_app(out):
+    """cdef.rsrc: a window, NewControl with procID 48 (CDEF 3), the colour
+    at the control's middle, TestControl, DisposeControl. Below A5: -4 the
+    window, -8 the control, -12 TestControl's part, -16 GetPixel there
+    (black: true)."""
+    a = Asm()
+    a.clr_l_push(); a.clr_l_push(); a.pea_pc("bounds"); a.pea_pc("title")
+    a.move_w_imm_push(0x0100); a.move_w_imm_push(0); a.move_l_imm_push(0xFFFFFFFF)
+    a.move_w_imm_push(0); a.clr_l_push()
+    a.trap(0xA913); a.pop_l_d(0); a.move_l_d_a5(0, -4)          # NewWindow
+    a.push_l_a5(-4); a.trap(0xA873)                              # SetPort
+    a.clr_l_push(); a.push_l_a5(-4); a.pea_pc("crect"); a.pea_pc("title")
+    a.move_w_imm_push(0x0100); a.clr_w_push(); a.clr_w_push(); a.move_w_imm_push(1)
+    a.move_w_imm_push(48); a.clr_l_push()
+    a.trap(0xA954); a.pop_l_d(0); a.move_l_d_a5(0, -8)          # NewControl
+    a.clr_w_push(); a.move_w_imm_push(30); a.move_w_imm_push(20)
+    a.trap(0xA865); a.moveq(0, 0); a.pop_w_d(0); a.move_l_d_a5(0, -16)   # GetPixel(30, 20)
+    a.clr_w_push(); a.push_l_a5(-8); a.move_l_imm_push(0x0014001E)
+    a.trap(0xA966); a.moveq(0, 0); a.pop_w_d(0); a.move_l_d_a5(0, -12)   # TestControl((20,30))
+    a.push_l_a5(-8); a.trap(0xA955)                              # DisposeControl
+    a.push_l_a5(-4); a.trap(0xA914)                              # DisposeWindow
+    a.trap(0xA9F4)
+    a.label("bounds")
+    a.words(60, 60, 140, 240)
+    a.label("crect")
+    a.words(10, 10, 30, 50)
+    a.label("title")
+    a.words(0x0143)                                              # "C"
+    write(os.path.join(out, "cdef.rsrc"), [(a.code(), 1)], [(1, 0)], extra=[(b"CDEF", 3, cdef_code())])
+
+
+def mdef_code():
+    """A 'MDEF' (original): counts each message in a word at CurrentA5 - 180
+    + 2 * message; mSizeMsg makes the menu 100 by 40; mChooseMsg picks item
+    2 anywhere in the menu, none outside. PROCEDURE MyMDEF(message: INTEGER;
+    theMenu: MenuHandle; VAR menuRect: Rect; hitPt: Point; VAR whichItem:
+    INTEGER)"""
+    a = Asm()
+    a.words(0x2078, 0x0904)                    # movea.l (CurrentA5).w,a0
+    a.words(0x302F, 20)                        # move.w (20,sp),d0     ; message
+    a.words(0xD040)                            # add.w d0,d0
+    a.words(0x43E8, -180 & 0xffff)             # lea (-180,a0),a1
+    a.words(0x5271, 0x0000)                    # addq.w #1,(0,a1,d0.w)
+    a.words(0x0C40, 4)                         # cmpi.w #2*mSizeMsg,d0
+    a.bcc_s(6, "notsize")
+    a.words(0x226F, 16)                        # movea.l (16,sp),a1    ; theMenu
+    a.words(0x2251)                            # movea.l (a1),a1
+    a.words(0x337C, 100, 2)                    # move.w #100,(menuWidth,a1)
+    a.words(0x337C, 40, 4)                     # move.w #40,(menuHeight,a1)
+    a.bcc_s(0, "done")
+    a.label("notsize")
+    a.words(0x0C40, 2)                         # cmpi.w #2*mChooseMsg,d0
+    a.bcc_s(6, "done")
+    a.clr_w_push()                             # PtInRect(hitPt, menuRect^)
+    a.words(0x2F2F, 10)                        # move.l (10,sp),-(sp)  ; hitPt
+    a.words(0x2F2F, 18)                        # move.l (18,sp),-(sp)  ; menuRect
+    a.trap(0xA8AD)
+    a.words(0x121F)                            # move.b (sp)+,d1
+    a.words(0x226F, 4)                         # movea.l (4,sp),a1     ; whichItem
+    a.words(0x4251)                            # clr.w (a1)
+    a.words(0x4A01)                            # tst.b d1
+    a.bcc_s(7, "done")                         # beq.s
+    a.words(0x32BC, 2)                         # move.w #2,(a1)
+    a.label("done")
+    a.words(0x205F)                            # movea.l (sp)+,a0
+    a.words(0x4FEF, 18)                        # lea (18,sp),sp
+    a.words(0x4ED0)                            # jmp (a0)
+    return a.code()
+
+
+def mdef_app(out):
+    """mdef.rsrc: GetMenu 200 (whose 'MENU' names MDEF 5), InsertMenu,
+    DrawMenuBar, MenuSelect at (5,30), DeleteMenu. Below A5: -4 the menu,
+    -8 MenuSelect's result, -12 menuWidth and menuHeight."""
+    a = Asm()
+    a.clr_l_push(); a.move_w_imm_push(200)
+    a.trap(0xA9BF); a.pop_l_d(0); a.move_l_d_a5(0, -4)          # GetMenu
+    a.push_l_a5(-4); a.clr_w_push(); a.trap(0xA935)              # InsertMenu
+    a.trap(0xA937)                                               # DrawMenuBar
+    a.clr_l_push(); a.move_l_imm_push(0x0005001E)
+    a.trap(0xA93D); a.pop_l_d(0); a.move_l_d_a5(0, -8)          # MenuSelect
+    a.words(0x206D, -4 & 0xffff)                                 # movea.l (-4,a5),a0
+    a.words(0x2050)                                              # movea.l (a0),a0
+    a.words(0x2028, 2)                                           # move.l (2,a0),d0
+    a.move_l_d_a5(0, -12)
+    a.clr_w_push(); a.trap(0xA938)                               # HiliteMenu(0)
+    a.move_w_imm_push(200); a.trap(0xA936)                       # DeleteMenu
+    a.trap(0xA9F4)
+    menu = (struct.pack(">hhhhhI", 200, 0, 0, 5, 0, 0xFFFFFFFF) + b"\x01M"
+            + b"\x03One\0\0\0\0" + b"\x03Two\0\0\0\0" + b"\0")
+    write(os.path.join(out, "mdef.rsrc"), [(a.code(), 1)], [(1, 0)],
+          extra=[(b"MDEF", 5, mdef_code()), (b"MENU", 200, menu)])
 
 
 if __name__ == "__main__":

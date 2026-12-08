@@ -110,3 +110,31 @@ uint32_t DateToSeconds(const DateTimeRec *r)
     int64_t days = days_from_civil(y, (int)m + 1, 1) + r->day - 1;
     return (uint32_t)(days * 86400 + (int64_t)r->hour * 3600 + (int64_t)r->minute * 60 + r->second);
 }
+
+/* ---- mathematical utilities ---- */
+int16_t HiWord(int32_t x) { return (int16_t)((uint32_t)x >> 16); }
+int16_t LoWord(int32_t x) { return (int16_t)(uint32_t)x; }
+
+static int32_t fixed_sat(int64_t v)
+{
+    return v > INT32_MAX ? INT32_MAX : v < INT32_MIN ? INT32_MIN : (int32_t)v;
+}
+
+int32_t FixRatio(int16_t numer, int16_t denom)
+{
+    if (!denom)
+        return numer < 0 ? INT32_MIN : INT32_MAX;
+    return fixed_sat(((int64_t)numer << 16) / denom);
+}
+
+int32_t FixMul(int32_t a, int32_t b)
+{
+    int64_t p = (int64_t)a * b;
+    return fixed_sat(p >= 0 ? (p + 0x8000) >> 16 : -((-p + 0x8000) >> 16));
+}
+
+int16_t FixRound(int32_t x)
+{
+    int64_t v = x;
+    return (int16_t)(v >= 0 ? (v + 0x8000) >> 16 : -((-v + 0x8000) >> 16));
+}

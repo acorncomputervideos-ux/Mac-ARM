@@ -2300,6 +2300,41 @@ static void tb_SetString(struct trapctx *t)
     SetString(rd32(sp + 4), q1);
     t->sp = sp + 8;
 }
+static void tb_HiWord(struct trapctx *t)
+{
+    uint32_t sp = t->sp;
+    int16_t r = HiWord(rd32(sp + 0));
+    t->sp = sp + 4;
+    wr16(t->sp, (uint16_t)r);
+}
+static void tb_LoWord(struct trapctx *t)
+{
+    uint32_t sp = t->sp;
+    int16_t r = LoWord(rd32(sp + 0));
+    t->sp = sp + 4;
+    wr16(t->sp, (uint16_t)r);
+}
+static void tb_FixRatio(struct trapctx *t)
+{
+    uint32_t sp = t->sp;
+    uint32_t r = FixRatio((int16_t)rd16(sp + 2), (int16_t)rd16(sp + 0));
+    t->sp = sp + 4;
+    wr32(t->sp, r);
+}
+static void tb_FixMul(struct trapctx *t)
+{
+    uint32_t sp = t->sp;
+    uint32_t r = FixMul(rd32(sp + 4), rd32(sp + 0));
+    t->sp = sp + 8;
+    wr32(t->sp, r);
+}
+static void tb_FixRound(struct trapctx *t)
+{
+    uint32_t sp = t->sp;
+    int16_t r = FixRound(rd32(sp + 0));
+    t->sp = sp + 4;
+    wr16(t->sp, (uint16_t)r);
+}
 static void sp_Munger(struct trapctx *t);
 static void sp_GetCursor(struct trapctx *t);
 static void sp_GetIcon(struct trapctx *t);
@@ -2659,6 +2694,11 @@ static const struct tbtrap tb_traps[] = {
     { 0x1ba, 2, 4, sp_GetString, "GetString" },
     { 0x106, 4, 4, tb_NewString, "NewString" },
     { 0x107, 8, 0, tb_SetString, "SetString" },
+    { 0x06a, 4, 2, tb_HiWord, "HiWord" },
+    { 0x06b, 4, 2, tb_LoWord, "LoWord" },
+    { 0x069, 4, 4, tb_FixRatio, "FixRatio" },
+    { 0x068, 8, 4, tb_FixMul, "FixMul" },
+    { 0x06c, 4, 2, tb_FixRound, "FixRound" },
     { 0x1e0, 24, 4, sp_Munger, "Munger" },
     { 0x1b9, 2, 4, sp_GetCursor, "GetCursor" },
     { 0x1bb, 2, 4, sp_GetIcon, "GetIcon" },

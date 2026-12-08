@@ -1,4 +1,4 @@
-# Classic 68k applications (milestones 8b to 8e)
+# Classic 68k applications (milestones 8b to 8f)
 
 Ninefold runs small classic Macintosh applications written for the 68k:
 programs whose code is in `'CODE'` resources, the format used from the
@@ -14,6 +14,8 @@ applications, and they run alongside them.
 ![Jotter's About box, with its 'PICT', in QEMU](media/ninefold-m8d-about-picture.png)
 
 ![Almanac, built with Retro68, in QEMU: a List Manager list, a double-clicked month](media/ninefold-m8e-almanac.png)
+
+![Swatches in QEMU: its Colour menu drawn by its own 'MDEF', its slider by its own 'CDEF'](media/ninefold-m8f-swatches.png)
 
 Since 8c they can use files: the File Manager, the Resource Manager's
 open-by-name calls, Standard File's Open and Save dialogs, and documents
@@ -33,6 +35,14 @@ Manager (`Pack0`), the QuickDraw calls that were missing (`CopyMask`,
 and some Toolbox utilities (`Munger`, `SecondsToDate`, `DateToSeconds`),
 all in [TOOLBOX.md](TOOLBOX.md).
 
+Since 8f, an application's own definition procedures are called: 68k
+window (`'WDEF'`), control (`'CDEF'`) and menu (`'MDEF'`) definitions
+draw and hit-test their windows, controls and menus
+([Definition procedures](#definition-procedures)), and Swatches, an
+original Retro68 sample, uses a menu and a control definition of its own.
+`NewWindow` and `NewDialog` now make black-and-white `GrafPort`s, as on a
+Mac, and only `NewCWindow` and the colour calls make `CGrafPort`s.
+
 This is a start, not a complete 68k Mac. Applications that keep to the
 parts listed below run; most commercial software uses more (printing,
 floating point, sound) and will stop with a message that says what it
@@ -50,13 +60,13 @@ was missing. See [Limits](#limits).
 | `src/toolbox/stdfile.c` | Ninefold's own Standard File dialogs (8c). |
 | `sdk68k/`, `tools/link68k.py`, `tools/m68kfix.py`, `tools/m68kspill.py` | Ninefold's own small SDK for building 68k applications from C with clang. |
 | `apps68k/hello/`, `apps68k/jotter/` | Hello 68k and Jotter, original sample applications. |
-| `apps68k/retro68/` | Almanac, an original sample application for Retro68, and the make rules that build it (8e). |
+| `apps68k/retro68/` | Almanac (8e) and Swatches (8f), original sample applications for Retro68, and the make rules that build them. |
 
 **Retro68 is not part of Ninefold.** It is a separate open-source
 project (GPL; its runtime libraries have their own licences) that you
 build yourself if you want it. Ninefold doesn't include it, any part of
-it, or any application built with it. Almanac's source is Ninefold's
-own and uses only Retro68's Multiversal Interfaces, which are open,
+it, or any application built with it. Almanac's and Swatches' sources
+are Ninefold's own and use only Retro68's Multiversal Interfaces, which are open,
 never Apple's Universal Interfaces.
 
 **No Apple code is involved.** Ninefold does not contain, load or need an
@@ -293,8 +303,8 @@ Interfaces. It needs CMake, Boost and the GMP, MPFR and MPC libraries, and
 takes a while. Then point Ninefold's build at its `toolchain` folder:
 
 ```
-make RETRO68=/path/to/Retro68-build/toolchain            # builds build/apps68k/Almanac and ._Almanac
-make RETRO68=/path/to/Retro68-build/toolchain sdimage    # puts Almanac on the sample card
+make RETRO68=/path/to/Retro68-build/toolchain            # builds build/apps68k/Almanac, Swatches and their ._ files
+make RETRO68=/path/to/Retro68-build/toolchain sdimage    # puts them on the sample card
 make RETRO68=/path/to/Retro68-build/toolchain test       # also runs Almanac in the host test
 ```
 
@@ -312,13 +322,54 @@ current year, with each month's length and the weekday it starts on
 or drag to select months; the line below counts them, and a double-click
 "opens" one.
 
+Swatches (`apps68k/retro68/swatches/`) shows a colour at a brightness.
+Its Colour menu is drawn by its own menu definition, a grid of eight
+swatches, and its brightness slider by its own control definition: drag
+the knob (the Control Manager drags a gray outline, as on a Mac), or
+click either side of it to move ten steps. Both definitions are compiled
+into the application; a 10-byte `'MDEF'` and `'CDEF'` resource holds 68k
+code that jumps to them (`move.l L1(pc),-(sp)`, `rts`, then the address,
+which the application fills in at start), the usual way to keep a
+definition in an application's own code.
+
 All of Retro68's 68k samples were run on the host. Hello World (C and
 C++), Dialog (with a 68k user item framing the default button), Raytracer
 and Raytracer2 (soft floating point, about 800 million instructions for
-the C++ one) and the Launcher's console all work. WDEFShell runs, but its
-two custom-window commands get plain frames, because Ninefold has no 68k
-window definitions yet ([Limits](#limits)). MPWTool (an MPW tool, not an
+the C++ one) and the Launcher's console all work. Since 8f, WDEFShell's two custom
+windows are drawn by its `'WDEF'` (one reached through a 10-byte stub,
+one a separate code resource), and can be dragged by their title tab.
+MPWTool (an MPW tool, not an
 application) and the system extension sample were not tried.
+
+## Definition procedures
+
+Windows, controls and menus are drawn by Ninefold's own Platinum-style
+definitions, unless an application brings its own (8f):
+
+* **Windows:** a window whose definition ID (`procID >> 4`) is not 0 or 1
+  uses the `'WDEF'` of that ID, if the application has one. It gets the
+  documented messages: `wNew` and `wDispose`, `wCalcRgns` (it sets the
+  structure and content regions), `wDraw` (the frame; with a part code, to
+  highlight a box), `wHit` (for `FindWindow`, `TrackGoAway`, `TrackBox`),
+  `wGrow` (the outline `GrowWindow` drags) and `wDrawGIcon`.
+* **Controls:** a control whose definition ID is none of the built-in ones
+  (push buttons, check boxes, radio buttons, scroll bars, progress bars,
+  separators, group boxes) uses the `'CDEF'` of that ID: `initCntl`,
+  `dispCntl`, `drawCntl`, `testCntl` (for `TestControl`, `FindControl`,
+  `TrackControl`) and, for its indicator, `dragCntl` (if it drags it
+  itself), or `thumbCntl` and `calcCRgns` for the gray outline the Control
+  Manager drags, then `posCntl` to move it there.
+* **Menus:** a `'MENU'` that names an `'MDEF'` (or a menu whose `menuProc`
+  the application sets to one) is sized (`mSizeMsg`), drawn inside its
+  frame and shadow (`mDrawMsg`) and tracked (`mChooseMsg`) by it. The
+  keyboard can't move through such a menu; Command-key equivalents work,
+  from the item data.
+
+Each definition is called as a Pascal function on the application's own
+stack, with its A5 world, so it can call the Toolbox (even the routine
+that called it). `contrlDefProc` and `windowDefProc` keep the definition
+ID, not a handle, as they always have in Ninefold; the handle is kept
+with the window or control.
 
 ## Tests
 
@@ -329,6 +380,12 @@ native Toolbox:
   traps, a call into a second segment through the jump table, `TickCount`,
   `Gestalt`, trap addresses, `NumToString`/`StringToNum`, and `Alert`
   with a 68k filter procedure that chooses the button;
+* a hand-assembled `'WDEF'`, `'CDEF'` and `'MDEF'` (8f) that count the
+  messages they get: the window's regions are the `'WDEF'`'s, so
+  `FindWindow` gives its part inside them and `inDesk` outside; the
+  `'CDEF'` paints its control (read back with `GetPixel`) and answers
+  `TestControl`; the `'MDEF'` sizes its menu, and a scripted press, drag
+  and release on it make `MenuSelect` return the item it chose;
 * three that must end with the right message: an illegal instruction, a
   trap Ninefold lacks and a bus error; and a File Manager call that must
   return its error in D0 and `ioResult` and carry on;
@@ -379,7 +436,13 @@ Dialog Manager's picture item, as in the screenshot above. Jotter's
 8e, Almanac was opened from the Finder; a drag from February to May
 selected four months, a double-click on July opened it, the scroll arrow
 scrolled the list, and *File > Quit* returned to the Finder, as in the
-screenshot above.
+screenshot above. For 8f, Swatches was opened from the Finder: its
+Colour menu showed its swatches and highlighted the one under the
+pointer, choosing green coloured the sample, dragging the knob moved a
+gray outline and then the knob (80% to 41%), and a click to its right
+added ten (51%), as in the screenshot above. This found a Process Manager
+bug, fixed in 8f: a click on an open menu over the desktop went to the
+Finder instead of the application that owned the menu.
 
 ## Limits
 
@@ -394,15 +457,16 @@ screenshot above.
   application forward but doesn't give it the document (no Apple
   events yet).
 * No printing, sound or Apple events.
-* **Standard definitions only:** windows, controls and menus use
-  Ninefold's built-in definitions; a 68k `'WDEF'`, `'CDEF'` or `'MDEF'`
-  is not called (lists do call a 68k `'LDEF'`). A window with a custom
-  definition ID gets a plain frame.
-* **Every window has a colour port.** On a Mac, `NewWindow` makes a
-  black-and-white `GrafPort` and only `NewCWindow` a `CGrafPort`. Ninefold
-  makes colour ports for both, so code that reads `portBits.bounds`
-  straight from a window made with `NewWindow`, instead of going through
-  QuickDraw, reads the wrong field.
+* **Definitions:** 68k `'WDEF'`s, `'CDEF'`s, `'MDEF'`s and `'LDEF'`s are
+  called, with the messages listed in
+  [Definition procedures](#definition-procedures): not `autoTrack`, not
+  the 32-bit region messages `calcCntlRgn` and `calcThumbRgn` (regions
+  are asked for with `calcCRgns`), and no pop-up (`mPopUpMsg`) or
+  hierarchical menus. Ninefold locks a definition's resource while the
+  window, control or menu uses it.
+* **Black-and-white ports** keep only the eight basic QuickDraw colours
+  in `fgColor`/`bkColor`, as on a Mac; RGB colours set on them are kept
+  beside the port, so Ninefold still draws them in colour.
 * **No floating point**: there is no FPU and no SANE (`Pack4`/`Pack5`).
   Programs built for a 68881 or using SANE stop.
 * **Not every Toolbox call is there.** A trap Ninefold lacks ends the

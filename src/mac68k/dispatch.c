@@ -1008,6 +1008,16 @@ static int32_t thunk_wdef(void *owner, Handle def, int16_t var, WindowPtr w, int
 
 static const struct wm_defs window_defs = { wdef_owner, thunk_wdef };
 
+static void thunk_mdef(void *owner, Handle def, int16_t msg, MenuHandle m, uint32_t rect, Point hit, uint32_t item)
+{
+    if (!def || !deref(def))
+        return;
+    uint32_t args[5] = { (uint16_t)msg, m, rect, (uint32_t)(uint16_t)hit.v << 16 | (uint16_t)hit.h, item };
+    uint8_t sizes[5] = { 2, 4, 4, 4, 4 };
+    with_app(owner, deref(def), 0, args, sizes, 5);
+}
+static const struct mm_defs menu_defs = { wdef_owner, thunk_mdef };
+
 static Cell rd_cell(uint32_t a) { return (Cell){ (int16_t)rd16(a), (int16_t)rd16(a + 2) }; }
 static void wr_cell(uint32_t a, Cell c) { wr16(a, (uint16_t)c.v); wr16(a + 2, (uint16_t)c.h); }
 
@@ -1831,6 +1841,8 @@ int mac68k_load(struct mac68k_app *app, int16_t resfile, const char *name, char 
     fm_proc_init(&app->fm, NULL);
     make_stubs();
     wm_set_defs(&window_defs);
+    cm_set_defs(&window_defs);
+    mm_set_defs(&menu_defs);
     app->resfile = resfile;
     size_t nl = strlen(name);
     if (nl > 31)

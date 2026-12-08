@@ -125,6 +125,8 @@ static int whose(const EventRecord *e)
     switch (e->what) {
     case mouseDown: {
         WindowPtr w = 0;
+        if (mm_selecting())
+            return front;                       /* a click on, or away from, an open menu */
         int part = FindWindow(e->where, &w);
         if (part == inMenuBar)
             return front;

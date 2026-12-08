@@ -349,13 +349,27 @@ int main(int argc, char **argv)
     GetRegionBounds(v, &vb);
     CHECK(vb.right - vb.left > 100, "EndUpdate restores visRgn");
 
+    /* NewWindow / GetNewWindow make basic GrafPorts, as on a Mac (8f):
+     * portBits.bounds places the port */
+    WindowPtr bwin = NewWindow(0, &(Rect){ 100, 120, 200, 300 }, (const uint8_t *)"\x02" "bw", false, documentProc,
+                               kFirstWindowOfClass, true, 0);
+    Rect pb;
+    rd_rect(bwin + gpPortBits + 6, &pb);
+    CHECK(!qd_is_color_port(bwin) && pb.top == -100 && pb.left == -120 && content(bwin).top == 100 &&
+          content(bwin).left == 120, "NewWindow: a basic GrafPort, portBits.bounds %d,%d", pb.top, pb.left);
+    DisposeWindow(bwin);
+    bwin = GetNewWindow(129, 0, kFirstWindowOfClass);
+    CHECK(bwin && !qd_is_color_port(bwin), "GetNewWindow: a basic GrafPort");
+    DisposeWindow(bwin);
+    settle();
+
     /* a window from a 'WIND' resource */
     WindowPtr r = GetNewCWindow(129, 0, kFirstWindowOfClass);
     uint8_t t[256];
     GetWTitle(r, t);
     Rect rc = content(r);
     CHECK(r && t[0] == 14 && !memcmp(t + 1, "About Ninefold", 14) && GetWRefCon(r) == 1 && !rd8(r + wVisible) &&
-          rc.top == 111 && rc.left == 258 && GetWVariant(r) == zoomNoGrow, "GetNewCWindow(129)");
+          rc.top == 111 && rc.left == 258 && GetWVariant(r) == zoomNoGrow && qd_is_color_port(r), "GetNewCWindow(129)");
     DisposeWindow(r);
     settle();
     CHECK(model("after DisposeWindow of a hidden window"), "dispose hidden");

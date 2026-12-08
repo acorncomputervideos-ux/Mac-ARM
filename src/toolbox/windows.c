@@ -87,17 +87,18 @@ static void frame(int l, int t, int r, int b, uint32_t rgb)
     FrameRect(&x);
 }
 
-static uint32_t port_bounds(WindowPtr w)
+static Rect port_bounds(WindowPtr w)          /* basic or colour port */
 {
-    Handle pm = rd32(w + cpPortPixMap);
-    return deref(pm) + 6;
+    Rect b = { 0, 0, 0, 0 };
+    qd_port_bounds(w, &b);
+    return b;
 }
 
 void wm_content_rect(WindowPtr w, Rect *r)
 {
     Rect pr, b;
     rd_rect(w + gpPortRect, &pr);
-    rd_rect(port_bounds(w), &b);
+    b = port_bounds(w);
     *r = pr;
     OffsetRect(r, (int16_t)-b.left, (int16_t)-b.top);
 }
@@ -105,7 +106,7 @@ void wm_content_rect(WindowPtr w, Rect *r)
 void wm_vis_global(WindowPtr w, RgnHandle out)
 {
     Rect b;
-    rd_rect(port_bounds(w), &b);
+    b = port_bounds(w);
     CopyRgn(rgn_of(w, gpVisRgn), out);
     OffsetRgn(out, (int16_t)-b.left, (int16_t)-b.top);
 }
@@ -180,7 +181,7 @@ static void calc_all_vis(void)
                 DiffRgn(gray, covered, v);
                 SectRgn(v, rgn_of(w, wContRgn), v);
                 Rect b;
-                rd_rect(port_bounds(w), &b);
+                b = port_bounds(w);
                 OffsetRgn(v, b.left, b.top);
                 CopyRgn(v, rgn_of(w, gpVisRgn));
             } else {
@@ -392,7 +393,7 @@ void PaintOne(WindowPtr w, RgnHandle clobbered)
         SectRgn(v, rgn_of(w, wContRgn), cont);
         if (!EmptyRgn(cont)) {                  /* erase in the window's background colour */
             RGBColor bk;
-            memcpy(&bk, &(RGBColor){ rd16(w + cpRGBBkColor), rd16(w + cpRGBBkColor + 2), rd16(w + cpRGBBkColor + 4) }, sizeof bk);
+            qd_port_back_color(w, &bk);
             RGBBackColor(&bk);
             EraseRgn(cont);
             BackColor(whiteColor);
@@ -559,8 +560,8 @@ static void set_title_width(WindowPtr w)
     SetPort(save);
 }
 
-WindowPtr NewCWindow(Ptr storage, const Rect *bounds, const uint8_t *title, bool visible,
-                     int16_t procID, WindowPtr behind, bool goAway, int32_t refCon)
+static WindowPtr new_window(Ptr storage, const Rect *bounds, const uint8_t *title, bool visible,
+                            int16_t procID, WindowPtr behind, bool goAway, int32_t refCon, bool col)
 {
     GrafPtr save;
     GetPort(&save);
@@ -570,7 +571,10 @@ WindowPtr NewCWindow(Ptr storage, const Rect *bounds, const uint8_t *title, bool
     memset(G(w), 0, kWindowRecordSize);
     if (wm_hooks.created)
         wm_hooks.created(w);
-    OpenCPort(w);
+    if (col)
+        OpenCPort(w);
+    else
+        OpenPort(w);
     PortSize((int16_t)(bounds->right - bounds->left), (int16_t)(bounds->bottom - bounds->top));
     MovePortTo(bounds->left, bounds->top);
     wr16(w + wWindowKind, userKind);
@@ -607,13 +611,20 @@ WindowPtr NewCWindow(Ptr storage, const Rect *bounds, const uint8_t *title, bool
     return w;
 }
 
+WindowPtr NewCWindow(Ptr storage, const Rect *bounds, const uint8_t *title, bool visible,
+                     int16_t procID, WindowPtr behind, bool goAway, int32_t refCon)
+{
+    return new_window(storage, bounds, title, visible, procID, behind, goAway, refCon, true);
+}
+
+/* As on a Mac with Colour QuickDraw, NewWindow makes a basic GrafPort. */
 WindowPtr NewWindow(Ptr storage, const Rect *bounds, const uint8_t *title, bool visible,
                     int16_t procID, WindowPtr behind, bool goAway, int32_t refCon)
 {
-    return NewCWindow(storage, bounds, title, visible, procID, behind, goAway, refCon);
+    return new_window(storage, bounds, title, visible, procID, behind, goAway, refCon, false);
 }
 
-WindowPtr GetNewCWindow(int16_t id, Ptr storage, WindowPtr behind)
+static WindowPtr get_new_window(int16_t id, Ptr storage, WindowPtr behind, bool col)
 {
     Size len;
     const uint8_t *r = res_bytes(FOUR_CC('W', 'I', 'N', 'D'), id, &len);
@@ -639,10 +650,11 @@ WindowPtr GetNewCWindow(int16_t id, Ptr storage, WindowPtr behind)
         int top = pos == 0x280a ? (s.top + s.bottom - hgt) / 2 : s.top + (s.bottom - s.top - hgt) / 3;
         b = (Rect){ (int16_t)top, (int16_t)left, (int16_t)(top + hgt), (int16_t)(left + wdt) };
     }
-    return NewCWindow(storage, &b, title, vis, proc, behind, goAway, ref);
+    return new_window(storage, &b, title, vis, proc, behind, goAway, ref, col);
 }
 
-WindowPtr GetNewWindow(int16_t id, Ptr storage, WindowPtr behind) { return GetNewCWindow(id, storage, behind); }
+WindowPtr GetNewCWindow(int16_t id, Ptr storage, WindowPtr behind) { return get_new_window(id, storage, behind, true); }
+WindowPtr GetNewWindow(int16_t id, Ptr storage, WindowPtr behind) { return get_new_window(id, storage, behind, false); }
 
 void CloseWindow(WindowPtr w)
 {
@@ -1162,7 +1174,7 @@ int16_t GetWVariant(WindowPtr w) { return (int16_t)(proc_of(w) & 15); }
 static void port_offset(GrafPtr p, int *dh, int *dv)
 {
     Rect b;
-    rd_rect(port_bounds(p), &b);
+    b = port_bounds(p);
     *dh = -b.left;
     *dv = -b.top;
 }

@@ -295,8 +295,8 @@ static int16_t ctrl_proc(int type)
     }
 }
 
-DialogPtr NewColorDialog(Ptr storage, const Rect *bounds, const uint8_t *title, bool visible, int16_t procID,
-                         WindowPtr behind, bool goAway, int32_t refCon, Handle items)
+static DialogPtr new_dialog(Ptr storage, const Rect *bounds, const uint8_t *title, bool visible, int16_t procID,
+                            WindowPtr behind, bool goAway, int32_t refCon, Handle items, bool col)
 {
     struct dext *x = ext_of(0);
     if (!x)
@@ -305,7 +305,8 @@ DialogPtr NewColorDialog(Ptr storage, const Rect *bounds, const uint8_t *title, 
         storage = NewPtrClear(kDialogRecordSize);
     if (!storage)
         return 0;
-    DialogPtr d = NewCWindow(storage, bounds, title, false, procID, behind, goAway, refCon);
+    DialogPtr d = col ? NewCWindow(storage, bounds, title, false, procID, behind, goAway, refCon)
+                      : NewWindow(storage, bounds, title, false, procID, behind, goAway, refCon);
     if (!d)
         return 0;
     memset(x, 0, sizeof *x);
@@ -372,10 +373,25 @@ DialogPtr NewColorDialog(Ptr storage, const Rect *bounds, const uint8_t *title, 
     return d;
 }
 
+DialogPtr NewColorDialog(Ptr storage, const Rect *bounds, const uint8_t *title, bool visible, int16_t procID,
+                         WindowPtr behind, bool goAway, int32_t refCon, Handle items)
+{
+    return new_dialog(storage, bounds, title, visible, procID, behind, goAway, refCon, items, true);
+}
+
+/* As on a Mac with Colour QuickDraw: NewDialog makes a basic GrafPort, and
+ * GetNewDialog and alerts a colour one only if a 'dctb' / 'actb' (colour
+ * table) of the same ID exists. RGB colours draw in either. */
 DialogPtr NewDialog(Ptr storage, const Rect *bounds, const uint8_t *title, bool visible, int16_t procID,
                     WindowPtr behind, bool goAway, int32_t refCon, Handle items)
 {
-    return NewColorDialog(storage, bounds, title, visible, procID, behind, goAway, refCon, items);
+    return new_dialog(storage, bounds, title, visible, procID, behind, goAway, refCon, items, false);
+}
+
+static bool has_res(ResType t, int16_t id)
+{
+    Size len;
+    return res_bytes(t, id, &len) != NULL;
 }
 
 static Handle copy_ditl(int16_t id)
@@ -416,8 +432,9 @@ DialogPtr GetNewDialog(int16_t id, Ptr storage, WindowPtr behind)
     Handle items = copy_ditl((int16_t)be16(r + 18));
     if (!items)
         return 0;
-    return NewColorDialog(storage, &b, title, r[10] != 0 || r[11] != 0, (int16_t)be16(r + 8), behind,
-                          r[12] != 0 || r[13] != 0, (int32_t)be32(r + 14), items);
+    return new_dialog(storage, &b, title, r[10] != 0 || r[11] != 0, (int16_t)be16(r + 8), behind,
+                      r[12] != 0 || r[13] != 0, (int32_t)be32(r + 14), items,
+                      has_res(FOUR_CC('d', 'c', 't', 'b'), id));
 }
 
 void CloseDialog(DialogPtr d)
@@ -894,7 +911,8 @@ static int16_t run_alert(int16_t id, ModalFilterProcPtr filter, int icon)
     Handle items = copy_ditl((int16_t)be16(r + 8));
     if (!items)
         return -1;
-    DialogPtr d = NewColorDialog(0, &b, (const uint8_t *)"", false, dBoxProc, kFirstWindowOfClass, false, 0, items);
+    DialogPtr d = new_dialog(0, &b, (const uint8_t *)"", false, dBoxProc, kFirstWindowOfClass, false, 0, items,
+                             has_res(FOUR_CC('a', 'c', 't', 'b'), id));
     if (!d)
         return -1;
     struct dext *x = ext_of(d);

@@ -150,16 +150,76 @@ static uint32_t old_color_rgb(int32_t c)
     }
 }
 
+/* RGB colours in basic (old-style) ports. Colour QuickDraw keeps an RGB
+ * colour given to a basic GrafPort as the best match on the device; the
+ * screen here is direct, so the RGB itself is kept, beside the port (the
+ * record has no room for it), and fgColor/bkColor get the nearest of the
+ * eight basic colours for programs that read them. ForeColor/BackColor,
+ * InitPort and ClosePort forget it. A full table keeps the basic colour. */
+#define MAX_OLD_RGB 96
+static struct { GrafPtr port; bool has[2]; uint32_t rgb[2]; } old_rgb[MAX_OLD_RGB];
+
+static int old_slot(GrafPtr p, bool make)
+{
+    int free_slot = -1;
+    for (int i = 0; i < MAX_OLD_RGB; i++) {
+        if (old_rgb[i].port == p && p)
+            return i;
+        if (!old_rgb[i].port && free_slot < 0)
+            free_slot = i;
+    }
+    if (!make || free_slot < 0)
+        return -1;
+    old_rgb[free_slot].port = p;
+    old_rgb[free_slot].has[0] = old_rgb[free_slot].has[1] = false;
+    return free_slot;
+}
+
+static void old_forget(GrafPtr p)
+{
+    int i = old_slot(p, false);
+    if (i >= 0)
+        old_rgb[i].port = 0;
+}
+
+static int32_t nearest_old_color(uint32_t rgb)
+{
+    int r = (int)(rgb >> 16 & 0xff), g = (int)(rgb >> 8 & 0xff), bl = (int)(rgb & 0xff);
+    int hi = r > g ? (r > bl ? r : bl) : (g > bl ? g : bl), lo = r < g ? (r < bl ? r : bl) : (g < bl ? g : bl);
+    if (hi - lo < 0x40)                         /* greys: black or white by brightness */
+        return (r * 30 + g * 59 + bl * 11) / 100 >= 0x80 ? whiteColor : blackColor;
+    static const int32_t all[8] = { blackColor, whiteColor, redColor, greenColor, blueColor, cyanColor,
+                                    magentaColor, yellowColor };
+    int32_t best = blackColor;
+    long bd = -1;
+    for (int i = 0; i < 8; i++) {
+        uint32_t o = old_color_rgb(all[i]);
+        long dr = (long)(rgb >> 16 & 0xff) - (long)(o >> 16 & 0xff), dg = (long)(rgb >> 8 & 0xff) - (long)(o >> 8 & 0xff),
+             db = (long)(rgb & 0xff) - (long)(o & 0xff);
+        long d = dr * dr + dg * dg + db * db;
+        if (bd < 0 || d < bd) { bd = d; best = all[i]; }
+    }
+    return best;
+}
+
+static uint32_t old_port_rgb(int which)         /* 0: foreground, 1: background */
+{
+    int i = old_slot(the_port, false);
+    if (i >= 0 && old_rgb[i].has[which])
+        return old_rgb[i].rgb[which];
+    return old_color_rgb((int32_t)pf32(which ? gpBkColor : gpFgColor));
+}
+
 static uint32_t fg_rgb(void)
 {
     if (color()) { RGBColor c; rd_rgb(the_port + cpRGBFgColor, &c); return rgb_from(&c); }
-    return old_color_rgb((int32_t)pf32(gpFgColor));
+    return old_port_rgb(0);
 }
 
 static uint32_t bk_rgb(void)
 {
     if (color()) { RGBColor c; rd_rgb(the_port + cpRGBBkColor, &c); return rgb_from(&c); }
-    return old_color_rgb((int32_t)pf32(gpBkColor));
+    return old_port_rgb(1);
 }
 
 /* ---- patterns: inline in old ports, type-0 PixPats in colour ports ---- */
@@ -1107,6 +1167,7 @@ static Rect screen_rect(void)
 
 void InitPort(GrafPtr p)
 {
+    old_forget(p);
     memset(G(p), 0, kGrafPortSize);
     wr16(p + gpDevice, 0);
     Rect r = screen_rect();
@@ -1126,6 +1187,7 @@ void OpenPort(GrafPtr p) { InitPort(p); }
 
 void InitCPort(CGrafPtr p)
 {
+    old_forget(p);
     memset(G(p), 0, kGrafPortSize);
     Rect r = screen_rect();
     PixMapHandle pm = 0;
@@ -1150,6 +1212,7 @@ void OpenCPort(CGrafPtr p) { InitCPort(p); }
 
 void ClosePort(GrafPtr p)
 {
+    old_forget(p);
     DisposeRgn(rd32(p + gpVisRgn));
     DisposeRgn(rd32(p + gpClipRgn));
     wr32(p + gpVisRgn, 0);
@@ -1265,20 +1328,60 @@ static void rgb_to_color(uint32_t rgb, RGBColor *c)
     c->blue = (uint16_t)((rgb & 0xff) * 0x101);
 }
 
-void ForeColor(int32_t c)
+static void old_color(int which, int32_t c)
 {
-    pw32(gpFgColor, (uint32_t)c);
-    if (color()) { RGBColor rc; rgb_to_color(old_color_rgb(c), &rc); wr_rgb(the_port + cpRGBFgColor, &rc); }
+    pw32(which ? gpBkColor : gpFgColor, (uint32_t)c);
+    if (color()) {
+        RGBColor rc;
+        rgb_to_color(old_color_rgb(c), &rc);
+        wr_rgb(the_port + (which ? cpRGBBkColor : cpRGBFgColor), &rc);
+    } else {
+        int i = old_slot(the_port, false);
+        if (i >= 0)
+            old_rgb[i].has[which] = false;
+    }
 }
 
-void BackColor(int32_t c)
+static void rgb_color(int which, const RGBColor *c)
 {
-    pw32(gpBkColor, (uint32_t)c);
-    if (color()) { RGBColor rc; rgb_to_color(old_color_rgb(c), &rc); wr_rgb(the_port + cpRGBBkColor, &rc); }
+    if (!the_port)
+        return;
+    if (color()) {
+        wr_rgb(the_port + (which ? cpRGBBkColor : cpRGBFgColor), c);
+        return;
+    }
+    uint32_t rgb = rgb_from(c);
+    pw32(which ? gpBkColor : gpFgColor, (uint32_t)nearest_old_color(rgb));
+    int i = old_slot(the_port, true);
+    if (i >= 0) {
+        old_rgb[i].has[which] = true;
+        old_rgb[i].rgb[which] = rgb;
+    }
 }
 
-void RGBForeColor(const RGBColor *c) { if (color()) wr_rgb(the_port + cpRGBFgColor, c); }
-void RGBBackColor(const RGBColor *c) { if (color()) wr_rgb(the_port + cpRGBBkColor, c); }
+void ForeColor(int32_t c) { old_color(0, c); }
+void BackColor(int32_t c) { old_color(1, c); }
+void RGBForeColor(const RGBColor *c) { rgb_color(0, c); }
+void RGBBackColor(const RGBColor *c) { rgb_color(1, c); }
+
+void qd_port_back_color(GrafPtr p, RGBColor *c)
+{
+    GrafPtr save = the_port;
+    the_port = p;
+    rgb_to_color(bk_rgb(), c);
+    the_port = save;
+}
+
+bool qd_port_bounds(GrafPtr p, Rect *r)
+{
+    GrafPtr save = the_port;
+    the_port = p;
+    uint32_t bf = bounds_field();
+    the_port = save;
+    if (bf)
+        rd_rect(bf, r);
+    return bf != 0;
+}
 void GetForeColor(RGBColor *c) { rgb_to_color(fg_rgb(), c); }
 void GetBackColor(RGBColor *c) { rgb_to_color(bk_rgb(), c); }
 

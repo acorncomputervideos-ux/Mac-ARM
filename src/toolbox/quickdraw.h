@@ -124,6 +124,10 @@ void RGBBackColor(const RGBColor *c);
 void GetForeColor(RGBColor *c);
 void GetBackColor(RGBColor *c);
 bool qd_is_color_port(GrafPtr p);
+/* A port's background colour (basic ports too) and its portBits.bounds or
+ * PixMap bounds; false if it has none. */
+void qd_port_back_color(GrafPtr p, RGBColor *c);
+bool qd_port_bounds(GrafPtr p, Rect *r);
 PixMapHandle qd_screen_pixmap(void);     /* the main screen */
 
 /* QuickDraw global patterns (also in the guest QDGlobals) */

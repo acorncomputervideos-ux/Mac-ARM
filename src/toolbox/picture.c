@@ -1098,10 +1098,9 @@ void DrawPicture(PicHandle pic, const Rect *dst)
     qd_get_pat(gpPnPat, &pnpat);
     qd_get_pat(gpBkPat, &bkpat);
     uint32_t fg = rd32(port + gpFgColor), bk = rd32(port + gpBkColor);
-    uint8_t rgb[12];
-    bool col = qd_is_color_port(port);
-    if (col)
-        memcpy(rgb, G(port + cpRGBFgColor), 12);
+    RGBColor fgc, bkc;                  /* in basic ports too (kept beside the port) */
+    GetForeColor(&fgc);
+    GetBackColor(&bkc);
     pl.clip0 = NewRgn();
     pl.tmp = NewRgn();
     if (pl.clip0 && pl.tmp) {
@@ -1134,9 +1133,9 @@ void DrawPicture(PicHandle pic, const Rect *dst)
     TextFace(txface);
     TextMode(txmode);
     TextSize(txsize);
+    RGBForeColor(&fgc);
+    RGBBackColor(&bkc);
     wr32(port + gpFgColor, fg);
     wr32(port + gpBkColor, bk);
-    if (col)
-        memcpy(G(port + cpRGBFgColor), rgb, 12);
     HSetState(pic, state);
 }

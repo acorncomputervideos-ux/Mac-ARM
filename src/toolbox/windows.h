@@ -6,8 +6,10 @@
  *
  * A window is a CWindowRecord in guest memory, in the documented 156-byte
  * layout: its colour graphics port first, then the fields below. The
- * structure, content and update regions are in global coordinates. Every
- * window has a colour port (NewWindow makes one too).
+ * structure, content and update regions are in global coordinates. As on
+ * a Mac with Colour QuickDraw, NewWindow and GetNewWindow make a basic
+ * GrafPort and NewCWindow and GetNewCWindow a CGrafPort; RGB colours still
+ * draw in a basic port (quickdraw.c keeps them beside it).
  *
  * Window frames are drawn by Ninefold's own Platinum-style window
  * definition with QuickDraw, in the Window Manager port. The

@@ -348,6 +348,31 @@ int main(int argc, char **argv)
     CHECK(rd8(b1 + 32) == qdGray.pat[0] && rd8(b1 + 35) == qdGray.pat[0], "1-bit FillRect pattern");
     ClosePort(old);
 
+    /* RGB colours in a basic port on the (32-bit) screen: drawn exactly, with
+     * the nearest basic colour in fgColor/bkColor (8f) */
+    GrafPtr bw = NewPortNative(false);
+    PortSize(SW, SH);
+    ClipRect(&(Rect){ 0, 0, SH, SW });
+    RGBColor grey = { 0x8888, 0x8888, 0x8888 }, got;
+    RGBForeColor(&grey);
+    PaintRect(&(Rect){ 20, 20, 30, 30 });
+    GetForeColor(&got);
+    CHECK(px(25, 25) == 0x888888 && got.red == 0x8888 && (int32_t)rd32(bw + gpFgColor) == whiteColor,
+          "basic port: RGBForeColor draws the RGB, fgColor is the nearest basic colour (%06x, %d)", px(25, 25),
+          (int)rd32(bw + gpFgColor));
+    ForeColor(redColor);
+    PaintRect(&(Rect){ 20, 20, 30, 30 });
+    CHECK(px(25, 25) == 0xdd0806 && (int32_t)rd32(bw + gpFgColor) == redColor, "basic port: ForeColor after RGBForeColor");
+    RGBColor dark = { 0x2000, 0x2000, 0x3000 };
+    RGBBackColor(&dark);
+    EraseRect(&(Rect){ 20, 20, 30, 30 });
+    CHECK(px(25, 25) == 0x202030 && (int32_t)rd32(bw + gpBkColor) == blackColor, "basic port: RGBBackColor");
+    ClosePort(bw);
+    OpenPort(bw);
+    GetBackColor(&got);
+    CHECK(got.red == 0xffff && got.blue == 0xffff, "a port opened again has the basic colours");
+    ClosePort(bw);
+
     SetPort(port);
     CloseCPort(port);
     DisposeRgn(rg); DisposeRgn(want); DisposeRgn(t); DisposeRgn(upd);

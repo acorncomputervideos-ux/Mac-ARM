@@ -398,6 +398,67 @@ static void test_almanac(const char *path)
     CloseResFile(rf);
 }
 
+/* ---- Interest, built with Retro68 (apps68k/retro68/interest): SANE ----
+ * Its dialog's result lines are items 8 to 11; the amount field (item 3)
+ * starts selected, so typing replaces it. */
+static bool line_is(int16_t item, const char *want)
+{
+    int16_t type;
+    Handle h;
+    Rect box;
+    uint8_t text[256];
+    WindowPtr d = FrontWindow();
+    if (!d)
+        return false;
+    GetDialogItem(d, item, &type, &h, &box);
+    GetDialogItemText(h, text);
+    text[text[0] + 1] = 0;
+    bool same = strlen(want) == text[0] && !memcmp(text + 1, want, text[0]);
+    if (!same)
+        printf("  (Interest item %d: \"%s\")\n", item, (const char *)text + 1);
+    return same;
+}
+
+static void test_interest(const char *path)
+{
+    int16_t rf = open_appledouble(path);
+    CHECK(rf > 0 && mac68k_is_app(rf), "Interest is a 68k application");
+    if (rf <= 0)
+        return;
+    UseResFile(rf);
+    if (launch(rf, "Interest")) {
+        CloseResFile(rf);
+        return;
+    }
+    struct step idle[] = { { MOVE, 300, 300 }, { MOVE, 300, 300 } };
+    drive(idle, 2);
+    CHECK(!app.crashed, "Interest runs (%s)", app.why);
+    /* 100000 at 6.5% for 30 years */
+    CHECK(line_is(8, "Monthly payment: 632.07"), "Interest: the monthly payment");
+    CHECK(line_is(9, "Paid in all: 227544.49"), "Interest: paid in all");
+    CHECK(line_is(10, "Of which interest: 127544.49"), "Interest: the interest");
+    CHECK(line_is(11, "Saved instead, it grows to: 699179.80"), "Interest: compounded");
+    /* type a new amount, then Return */
+    struct step s[16];
+    int n = 0;
+    typed("250000\r", s, &n);
+    s[n++] = (struct step){ MOVE, 300, 300 };
+    drive(s, n);
+    CHECK(line_is(8, "Monthly payment: 1580.17"), "Interest: 250000 typed in, Return");
+    n = 0;
+    typed("x\r", s, &n);
+    drive(s, n);
+    CHECK(line_is(8, "Please type a number in each box."), "Interest: not a number");
+    struct step quit[] = { { CMDKEY, 'q', 0 }, { MOVE, 300, 300 } };
+    drive(quit, 2);
+    run_to_end("Interest", 20000000);
+    CHECK(app.done && !app.crashed, "Command-Q quits Interest (%s)", app.why);
+    printf("  Interest: %llu instructions, %llu traps\n", (unsigned long long)app.cpu.instructions,
+           (unsigned long long)app.traps);
+    mac68k_unload(&app);
+    CloseResFile(rf);
+}
+
 int main(int argc, char **argv)
 {
     if (argc < 4) { printf("usage: test_mac68k ROM.rsrc System.rsrc TESTDIR [._Hello68k] [CARD.img ._Jotter]\n"); return 2; }
@@ -447,7 +508,7 @@ int main(int argc, char **argv)
         CHECK(rd32(a5 - 16) == TickCount() || rd32(a5 - 16) + 2 >= TickCount(), "TickCount");
         CHECK(rd32(a5 - 20) == 0x0700, "Gestalt('sysv')");
         CHECK(rd32(a5 - 24) != rd32(a5 - 28) && rd32(a5 - 32) == rd32(a5 - 28),
-              "trap addresses: WaitNextEvent is there, Pack4 is _Unimplemented's");
+              "trap addresses: WaitNextEvent is there, Pack6 is _Unimplemented's");
         CHECK(rd8(a5 - 96) == 5 && !memcmp(G(a5 - 95), "-1234", 5) && (int32_t)rd32(a5 - 36) == -1234,
               "NumToString, StringToNum");
         CHECK(rd32(a5 - 40) == 2 && rd32(a5 - 44) && !FrontWindow(),
@@ -460,7 +521,7 @@ int main(int argc, char **argv)
     CloseResFile(rf);
 
     expect_crash(argv[3], "illegal.rsrc", "doesn't know ($4AFC");
-    expect_crash(argv[3], "missing.rsrc", "Pack4");
+    expect_crash(argv[3], "missing.rsrc", "Pack6");
     expect_crash(argv[3], "buserr.rsrc", "$F0000000");
     snprintf(path, sizeof path, "%s/files.rsrc", argv[3]);
     rf = open_path(path);
@@ -553,6 +614,29 @@ int main(int argc, char **argv)
     }
     CloseResFile(rf);
 
+    /* SANE: FP68K, Elems68K and Pack7's decimal calls (8g) */
+    snprintf(path, sizeof path, "%s/sane.rsrc", argv[3]);
+    rf = open_path(path);
+    if (!launch(rf, "sane")) {
+        run_to_end("sane", 10000);
+        uint32_t a5 = app.a5;
+        CHECK(!app.crashed, "sane: ended normally (%s)", app.why);
+        static const uint8_t third[10] = { 0x3f, 0xfd, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xab };
+        CHECK(!memcmp(G(a5 - 20), third, 10), "sane: FDIVI 1 / 3");
+        CHECK(rd8(a5 - 100) == 0 && (int16_t)rd16(a5 - 98) == -10 && rd8(a5 - 96) == 10 &&
+              !memcmp(G(a5 - 95), "3333333333", 10), "sane: FX2DEC to 10 digits");
+        CHECK(rd8(a5 - 200) == 14 && !memcmp(G(a5 - 199), "3.333333333e-1", 14), "sane: Dec2Str \"%.*s\"",
+              rd8(a5 - 200), (const char *)G(a5 - 199));
+        CHECK(rd8(a5 - 162) == 0xff && rd8(a5 - 164) == 0xff, "sane: FCMPX 1/3 < 0.5 sets N and C");
+        CHECK(rd16(a5 - 54) == 3, "sane: log2 8 through Elems68K, FX2I: %d", (int16_t)rd16(a5 - 54));
+        CHECK(rd16(a5 - 56) == 10 && rd8(a5 - 142) == 0 && rd8(a5 - 140) == 1 && rd8(a5 - 136) == 3,
+              "sane: PStr2Dec stops at the x (index %d)", (int16_t)rd16(a5 - 56));
+        CHECK(rd32(a5 - 150) == 0xC0938800 && rd32(a5 - 146) == 0, "sane: FDEC2D -1250 (%08x)", rd32(a5 - 150));
+        CHECK(rd16(a5 - 160) == 0x1000, "sane: the environment has inexact (%04x)", rd16(a5 - 160));
+        mac68k_unload(&app);
+    }
+    CloseResFile(rf);
+
     /* ---- Hello 68k, compiled with clang ---- */
     if (hello) {
         rf = open_appledouble(hello);
@@ -608,6 +692,11 @@ int main(int argc, char **argv)
         test_almanac(almanac);
     else
         printf("  (NINEFOLD_ALMANAC not set: Almanac, built with Retro68, was not tried)\n");
+    const char *interest = getenv("NINEFOLD_INTEREST");
+    if (interest)
+        test_interest(interest);
+    else
+        printf("  (NINEFOLD_INTEREST not set: Interest, built with Retro68, was not tried)\n");
 
     printf("test_mac68k: %s\n", fails ? "FAILED" : "all passed");
     return fails ? 1 : 0;

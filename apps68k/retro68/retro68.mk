@@ -29,4 +29,5 @@ endef
 
 $(eval $(call r68_app,Almanac,almanac))
 $(eval $(call r68_app,Swatches,swatches))
+$(eval $(call r68_app,Interest,interest))
 endif

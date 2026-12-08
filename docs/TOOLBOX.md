@@ -450,6 +450,9 @@ Since 8f: the mathematical utilities `HiWord`, `LoWord`, `FixRatio`,
 largest Fixed of their sign, and a ratio over 0 is too), checked by
 `test_utils`.
 
+Since 8g: SANE, the floating-point packages (`Pack4` and `Pack5`) and
+`Pack7`'s decimal conversions, in `src/sane/`: see [SANE.md](SANE.md).
+
 ## Icons and bundles (`src/toolbox/icons.c`)
 - **Calls:** `icon_get_family` (an `'ICN#'`/`'icl4'`/`'icl8'` family from
   the current file or along the resource chain), `icon_decode`,

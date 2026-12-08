@@ -50,6 +50,7 @@ class Asm:
     def push_l_a5(self, off): self.words(0x2F2D, off)                        # move.l (off,A5),-(sp)
     def pea_a5(self, off): self.words(0x486D, off)                          # pea (off,A5)
     def move_l_imm_a5(self, v, off): self.words(0x2B7C); self.long(v); self.words(off)  # move.l #v,(off,A5)
+    def move_w_imm_a5(self, v, off): self.words(0x3B7C, v, off)            # move.w #v,(off,A5)
     def rts(self): self.words(0x4E75)
     def trap(self, word): self.words(word)
 
@@ -107,7 +108,7 @@ def main(argv):
     a.move_l_imm_d(0x73797376, 0); a.trap(0xA1AD); a.move_l_a_a5(0, -20)  # Gestalt('sysv')
     a.move_l_imm_d(0xA860, 0); a.trap(0xA746); a.move_l_a_a5(0, -24)     # GetToolTrapAddress(WaitNextEvent)
     a.move_l_imm_d(0xA89F, 0); a.trap(0xA746); a.move_l_a_a5(0, -28)     # ... (_Unimplemented)
-    a.move_l_imm_d(0xA9EB, 0); a.trap(0xA746); a.move_l_a_a5(0, -32)     # ... (Pack4: not there)
+    a.move_l_imm_d(0xA9ED, 0); a.trap(0xA746); a.move_l_a_a5(0, -32)     # ... (Pack6: not there)
     a.lea_a5(-96, 0); a.move_l_imm_d(-1234 & 0xffffffff, 0)
     a.move_w_imm_push(0); a.trap(0xA9EE)                   # NumToString(-1234, buf)
     a.lea_a5(-96, 0); a.move_w_imm_push(1); a.trap(0xA9EE) # StringToNum(buf)
@@ -132,8 +133,8 @@ def main(argv):
     # illegal.rsrc: an illegal instruction
     a = Asm(); a.moveq(1, 0); a.words(0x4AFC)
     write(os.path.join(out, "illegal.rsrc"), [(a.code(), 1)], [(1, 0)])
-    # missing.rsrc: a trap Ninefold lacks (Pack4, SANE)
-    a = Asm(); a.move_l_imm_push(0); a.move_l_imm_push(0); a.trap(0xA9EB)
+    # missing.rsrc: a trap Ninefold lacks (Pack6, International Utilities)
+    a = Asm(); a.move_l_imm_push(0); a.move_l_imm_push(0); a.trap(0xA9ED)
     write(os.path.join(out, "missing.rsrc"), [(a.code(), 1)], [(1, 0)])
     # buserr.rsrc: a read from an address with no memory
     a = Asm(); a.words(0x2039); a.long(0xF0000000)         # move.l ($F0000000).l,d0
@@ -165,6 +166,7 @@ def main(argv):
     wdef_app(out)
     cdef_app(out)
     mdef_app(out)
+    sane_app(out)
 
 
 def wdef_code():
@@ -350,6 +352,44 @@ def mdef_app(out):
             + b"\x03One\0\0\0\0" + b"\x03Two\0\0\0\0" + b"\0")
     write(os.path.join(out, "mdef.rsrc"), [(a.code(), 1)], [(1, 0)],
           extra=[(b"MDEF", 5, mdef_code()), (b"MENU", 200, menu)])
+
+
+def sane_app(out):
+    """sane.rsrc: SANE through _FP68K, _Elems68K and _Pack7. Below A5:
+    -20 x (extended), -40 y, -52 an integer, -54 another, -56 an index,
+    -100 a decimal, -104 a decform, -140 another decimal, -142 validPrefix,
+    -150 a double, -160 the environment, -162 and -164 Scc results of a
+    compare, -200 a string (Dec2Str), -300 a Pascal string to scan."""
+    def fp(a, op, *addrs):            # push the operand addresses, last first, then the opword
+        for off in reversed(addrs):
+            a.pea_a5(off)
+        a.move_w_imm_push(op)
+    a = Asm()
+    a.move_l_imm_a5(0x3FFF8000, -20); a.move_l_imm_a5(0, -16); a.move_w_imm_a5(0, -12)   # x = 1
+    a.move_w_imm_a5(3, -52)
+    fp(a, 0x2006, -20, -52); a.trap(0xA9EB)                      # FDIVI: x /= 3
+    a.move_l_imm_a5(0x0000000A, -104)                            # decform: float, 10 digits
+    fp(a, 0x000B, -100, -20, -104); a.trap(0xA9EB)               # FX2DEC
+    a.push_l_a5(-104); a.pea_a5(-100); a.pea_a5(-200)
+    a.move_w_imm_push(3); a.trap(0xA9EE)                         # Dec2Str(f, d, s)
+    a.move_l_imm_a5(0x3FFE8000, -40); a.move_l_imm_a5(0, -36); a.move_w_imm_a5(0, -32)   # y = 0.5
+    fp(a, 0x0008, -20, -40); a.trap(0xA9EB)                      # FCMPX x, y
+    a.words(0x5DED, -162 & 0xffff)                               # slt (-162,a5)
+    a.words(0x55ED, -164 & 0xffff)                               # scs (-164,a5)
+    a.move_l_imm_a5(0x40028000, -40)                             # y = 8
+    fp(a, 0x0002, -40); a.trap(0xA9EC)                           # Elems68K log2: y = 3
+    fp(a, 0x2010, -54, -40); a.trap(0xA9EB)                      # FX2I
+    text = b"  -12.5e2x"
+    pstr = bytes([len(text)]) + text + b"\0"
+    for i in range(0, len(pstr), 4):
+        a.move_l_imm_a5(int.from_bytes(pstr[i:i + 4].ljust(4, b"\0"), "big"), -300 + i)
+    a.move_w_imm_a5(1, -56)
+    a.pea_a5(-300); a.pea_a5(-56); a.pea_a5(-140); a.pea_a5(-142)
+    a.move_w_imm_push(2); a.trap(0xA9EE)                         # PStr2Dec(s, index, d, valid)
+    fp(a, 0x0809, -150, -140); a.trap(0xA9EB)                    # FDEC2D
+    fp(a, 0x0003, -160); a.trap(0xA9EB)                          # FGETENV
+    a.trap(0xA9F4)
+    write(os.path.join(out, "sane.rsrc"), [(a.code(), 1)], [(1, 0)], below=512)
 
 
 if __name__ == "__main__":

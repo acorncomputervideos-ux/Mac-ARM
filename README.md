@@ -7,7 +7,7 @@ Mac OS 9: Platinum desktop, Toolbox-compatible APIs and, eventually, classic
 PowerPC and 68k applications through CPU translation. It boots straight from
 the SD card. There is no Linux underneath, and it is not SheepShaver.
 
-> **Status: milestone 8f.** It boots on the Pi 400's Cortex-A72, turns on the
+> **Status: milestone 8g.** It boots on the Pi 400's Cortex-A72, turns on the
 > MMU and caches, manages all RAM, takes interrupts (GIC-400), runs kernel
 > threads on all four cores with preemptive scheduling, reads the SD card
 > (including Apple Partition Map disks), and reads and writes FAT32 with
@@ -76,12 +76,15 @@ the SD card. There is no Linux underneath, and it is not SheepShaver.
 > Toolbox utilities. Milestone 8f calls an application's own 68k window,
 > control and menu definitions (`'WDEF'`, `'CDEF'`, `'MDEF'`; Swatches,
 > an original sample, draws its menu and slider that way) and gives
-> `NewWindow` a black-and-white port, as on a Mac.
+> `NewWindow` a black-and-white port, as on a Mac. Milestone 8g adds SANE,
+> the floating point 68k Macs did in software (Ninefold's own clean-room
+> code, checked against the x87, glibc and libquadmath; Interest, an
+> original sample, works out loans with it).
 > Retro68 is not included: you build it yourself if
 > you want it. No Apple ROM or
 > system software is used. Most real 68k software
-> still needs parts Ninefold doesn't have yet (floating point,
-> printing), and stops with a
+> still needs parts Ninefold doesn't have yet (printing, sound, an FPU),
+> and stops with a
 > message naming the missing call; PowerPC applications don't run.
 > See [docs/ROADMAP.md](docs/ROADMAP.md).
 
@@ -148,9 +151,12 @@ sdk/                       building native applications: headers, start-up, call
 apps/                      sample native applications: Sketch, Notes (original)
 src/m68k/                  68000/68020 integer interpreter
 src/mac68k/                68k applications: A-trap dispatcher, Segment Loader, low memory
+src/sane/                  SANE: floating point for 68k applications (clean-room, see docs/SANE.md)
 sdk68k/                    building 68k applications with clang: Mac.h, crt0, libc, app68k.mk
-apps68k/                   sample 68k applications: Hello 68k, Jotter (original)
+apps68k/                   sample 68k applications: Hello 68k, Jotter; retro68/: Almanac,
+                           Swatches, Interest (original, built with Retro68)
 tools/traps68k.py          the A-trap table: dispatcher tables (traps_gen.inc), SDK Traps.h + glue
+tools/mksaneconsts.py      SANE's constants (bits of pi/2, ln 2, 2/pi), computed exactly
 tools/link68k.py           links 68k objects into 'CODE' resources and a ._ resource fork
 tools/m68kfix.py           works around a clang m68k code generation bug (see docs/MAC68K.md)
 tools/m68kspill.py         works around two more, in clang's m68k assembly

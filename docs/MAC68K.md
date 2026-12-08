@@ -1,4 +1,4 @@
-# Classic 68k applications (milestones 8b to 8f)
+# Classic 68k applications (milestones 8b to 8g)
 
 Ninefold runs small classic Macintosh applications written for the 68k:
 programs whose code is in `'CODE'` resources, the format used from the
@@ -16,6 +16,8 @@ applications, and they run alongside them.
 ![Almanac, built with Retro68, in QEMU: a List Manager list, a double-clicked month](media/ninefold-m8e-almanac.png)
 
 ![Swatches in QEMU: its Colour menu drawn by its own 'MDEF', its slider by its own 'CDEF'](media/ninefold-m8f-swatches.png)
+
+![Interest in QEMU: a loan worked out with SANE](media/ninefold-m8g-interest.png)
 
 Since 8c they can use files: the File Manager, the Resource Manager's
 open-by-name calls, Standard File's Open and Save dialogs, and documents
@@ -43,9 +45,16 @@ original Retro68 sample, uses a menu and a control definition of its own.
 `NewWindow` and `NewDialog` now make black-and-white `GrafPort`s, as on a
 Mac, and only `NewCWindow` and the colour calls make `CGrafPort`s.
 
+Since 8g, applications can use floating point the way 68k Macs without
+an FPU did: through SANE, the Standard Apple Numerics Environment
+(`_FP68K`, `_Elems68K`, and `_Pack7`'s decimal conversions). Ninefold's
+SANE is its own clean-room code, described with its tests and its
+uncertainties in [SANE.md](SANE.md). Interest, an original Retro68
+sample, works out loans with it.
+
 This is a start, not a complete 68k Mac. Applications that keep to the
 parts listed below run; most commercial software uses more (printing,
-floating point, sound) and will stop with a message that says what it
+sound, a floating-point unit) and will stop with a message that says what it
 was missing. See [Limits](#limits).
 
 ## What is whose
@@ -60,12 +69,13 @@ was missing. See [Limits](#limits).
 | `src/toolbox/stdfile.c` | Ninefold's own Standard File dialogs (8c). |
 | `sdk68k/`, `tools/link68k.py`, `tools/m68kfix.py`, `tools/m68kspill.py` | Ninefold's own small SDK for building 68k applications from C with clang. |
 | `apps68k/hello/`, `apps68k/jotter/` | Hello 68k and Jotter, original sample applications. |
-| `apps68k/retro68/` | Almanac (8e) and Swatches (8f), original sample applications for Retro68, and the make rules that build them. |
+| `src/sane/` | Ninefold's own SANE (`Pack4`, `Pack5`), written from Apple's published description of it (8g, [SANE.md](SANE.md)). |
+| `apps68k/retro68/` | Almanac (8e), Swatches (8f) and Interest (8g), original sample applications for Retro68, and the make rules that build them. |
 
 **Retro68 is not part of Ninefold.** It is a separate open-source
 project (GPL; its runtime libraries have their own licences) that you
 build yourself if you want it. Ninefold doesn't include it, any part of
-it, or any application built with it. Almanac's and Swatches' sources
+it, or any application built with it. Almanac's, Swatches' and Interest's sources
 are Ninefold's own and use only Retro68's Multiversal Interfaces, which are open,
 never Apple's Universal Interfaces.
 
@@ -137,7 +147,7 @@ only run software you have the right to use.
    file and frees its A5 world. A crash ends only the application, with
    an alert naming the cause: an illegal instruction, a bus error with
    the address, a floating-point instruction, or a trap Ninefold doesn't
-   have, by name ("…because it called Pack4 ($A9EB), which
+   have, by name ("…because it called Pack6 ($A9ED), which
    Ninefold doesn't have yet").
 
 ### What the program is told
@@ -303,9 +313,9 @@ Interfaces. It needs CMake, Boost and the GMP, MPFR and MPC libraries, and
 takes a while. Then point Ninefold's build at its `toolchain` folder:
 
 ```
-make RETRO68=/path/to/Retro68-build/toolchain            # builds build/apps68k/Almanac, Swatches and their ._ files
+make RETRO68=/path/to/Retro68-build/toolchain            # builds build/apps68k/Almanac, Swatches, Interest and their ._ files
 make RETRO68=/path/to/Retro68-build/toolchain sdimage    # puts them on the sample card
-make RETRO68=/path/to/Retro68-build/toolchain test       # also runs Almanac in the host test
+make RETRO68=/path/to/Retro68-build/toolchain test       # also runs Almanac and Interest in the host test
 ```
 
 `apps68k/retro68/retro68.mk` builds each application with Retro68's CMake
@@ -331,6 +341,16 @@ into the application; a 10-byte `'MDEF'` and `'CDEF'` resource holds 68k
 code that jumps to them (`move.l L1(pc),-(sp)`, `rts`, then the address,
 which the application fills in at start), the usual way to keep a
 definition in an application's own code.
+
+Interest (`apps68k/retro68/interest/`) works out a loan: type an amount,
+a yearly rate and a number of years, then click *Calculate* or press
+Return, and it shows the monthly payment, the total paid, the interest,
+and what the amount would grow to if saved at that rate instead. All of
+it is SANE's 80-bit arithmetic: the fields' text goes to decimal records
+(`PStr2Dec`), to extended (`_FP68K`), through the annuity and compound
+functions (`_Elems68K`) and back to text (`Dec2Str`). The Multiversal
+Interfaces don't declare SANE, so Interest declares the few package
+calls it makes in `saneglue.h`, with Retro68's inline trap words.
 
 All of Retro68's 68k samples were run on the host. Hello World (C and
 C++), Dialog (with a 68k user item framing the default button), Raytracer
@@ -442,7 +462,12 @@ pointer, choosing green coloured the sample, dragging the knob moved a
 gray outline and then the knob (80% to 41%), and a click to its right
 added ten (51%), as in the screenshot above. This found a Process Manager
 bug, fixed in 8f: a click on an open menu over the desktop went to the
-Finder instead of the application that owned the menu.
+Finder instead of the application that owned the menu. For 8g,
+Interest was opened from the Finder and showed its four results for the
+amount, rate and years it starts with; typing 250000 and Return gave
+1580.17 a month, 568861.22 in all, 318861.22 of interest and 1747949.49
+saved, the exact values rounded to cents, as in the screenshot above
+([SANE.md](SANE.md#how-it-was-checked)).
 
 ## Limits
 
@@ -467,8 +492,10 @@ Finder instead of the application that owned the menu.
 * **Black-and-white ports** keep only the eight basic QuickDraw colours
   in `fgColor`/`bkColor`, as on a Mac; RGB colours set on them are kept
   beside the port, so Ninefold still draws them in colour.
-* **No floating point**: there is no FPU and no SANE (`Pack4`/`Pack5`).
-  Programs built for a 68881 or using SANE stop.
+* **No floating-point unit**: programs built for a 68881 or 68882 stop
+  at their first floating-point instruction. SANE (`Pack4`, `Pack5`) is
+  there since 8g, with the differences listed in
+  [SANE.md](SANE.md#what-is-uncertain); its halts are never taken.
 * **Not every Toolbox call is there.** A trap Ninefold lacks ends the
   program with a message that names it (`tools/traps68k.py` has the
   table). Pictures read regions as their bounding box and skip

@@ -22,6 +22,7 @@
 #include "m68k/m68k.h"
 #include "toolbox/mactypes.h"
 #include "toolbox/filemgr.h"
+#include "sane/sane.h"
 
 #define MAC68K_STACK   (64 * 1024)      /* the application's 68k stack */
 #define MAC68K_MAXSEG  64
@@ -46,6 +47,7 @@ struct mac68k_app {
     struct fm_proc fm;                  /* its open files, working directories, default folder */
     Handle app_parms;                   /* AppParmHandle: the documents it was opened with */
     int16_t res_opened[MAC68K_MAXRES];  /* resource files to close when it ends */
+    struct sane_state sane;             /* its floating-point environment (FP68K) */
 };
 
 /* What the host does when an application must end at once (ExitToShell,

@@ -2724,6 +2724,8 @@ static const struct trapname reg_names[] = {
     { 0xa9e2, "PtrToXHand" },
     { 0xa9e3, "PtrToHand" },
     { 0xa9e4, "HandAndHand" },
+    { 0xa9eb, "Pack4" },
+    { 0xa9ec, "Pack5" },
     { 0xa9ee, "Pack7" },
     { 0xa9ef, "PtrAndHand" },
 };
@@ -2813,8 +2815,6 @@ static const struct trapname missing_names[] = {
     { 0xa88f, "OSDispatch" },
     { 0xa8fd, "PrGlue (printing)" },
     { 0xa9c9, "SysError" },
-    { 0xa9eb, "Pack4 (SANE floating point)" },
-    { 0xa9ec, "Pack5 (SANE elementary functions)" },
     { 0xa9ed, "Pack6 (International Utilities)" },
     { 0xa9f2, "Launch" },
     { 0xa9f3, "Chain" },

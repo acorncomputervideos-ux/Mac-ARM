@@ -1394,7 +1394,89 @@ static bool reg_toolbox(struct mac68k_app *app, uint16_t w)
             c->d[0] = (uint32_t)(neg ? -v : v);
             return true;
         }
+        if (sel == 2 || sel == 4) {                     /* PStr2Dec, CStr2Dec (s, VAR index, VAR d, VAR validPrefix) */
+            uint32_t vp = pop32(c), dp = pop32(c), ip = pop32(c), sp = pop32(c);
+            const char *what = sel == 2 ? "PStr2Dec" : "CStr2Dec";
+            if (!ok_range(vp, 1) || !ok_range(dp, SANE_DECIMAL_SIZE) || !ok_range(ip, 2) || !ok_range(sp, 1)) {
+                end_app(app, "it passed %s an address outside its memory", what);
+                return true;
+            }
+            int len;
+            if (sel == 2) {
+                len = rd8(sp) + 1;                      /* indexes count from 1, past the length byte */
+            } else {
+                for (len = 0; ok_range(sp + (uint32_t)len, 1) && rd8(sp + (uint32_t)len) && len < 32767; len++)
+                    ;
+            }
+            if (!ok_range(sp, (uint32_t)len)) {
+                end_app(app, "it passed %s a string outside its memory", what);
+                return true;
+            }
+            int index = (int16_t)rd16(ip);
+            sane_decimal d;
+            bool valid = false;
+            if (index >= 0 && index <= len) {
+                sane_str2dec(G(sp), len, &index, &d, &valid);
+            } else {
+                int none = len;
+                sane_str2dec(G(sp), len, &none, &d, &valid);
+            }
+            wr16(ip, (uint16_t)index);
+            sane_decimal_write(&d, G(dp));
+            wr8(vp, valid ? 1 : 0);
+            return true;
+        }
+        if (sel == 3) {                                 /* Dec2Str(f: DecForm by value, d, VAR s: DecStr) */
+            uint32_t sp = pop32(c), dp = pop32(c);
+            if (!ok_range(sp, 81) || !ok_range(dp, SANE_DECIMAL_SIZE) || !ok_range(c->a[7], 4)) {
+                end_app(app, "it passed Dec2Str an address outside its memory");
+                return true;
+            }
+            sane_decform f;
+            sane_decform_read(G(c->a[7]), &f);
+            c->a[7] += 4;
+            sane_decimal d;
+            sane_decimal_read(G(dp), &d);
+            char out[81];
+            sane_dec2str(&f, &d, out);
+            c2pstr_copy(G(sp), out);
+            return true;
+        }
         end_app(app, "it called Pack7 with selector %d, which Ninefold doesn't have", sel);
+        return true;
+    }
+    case 0xA9EB:                                        /* Pack4: FP68K */
+    case 0xA9EC: {                                      /* Pack5: Elems68K */
+        bool fp = w == 0xA9EB;
+        uint16_t op = rd16(c->a[7]);
+        int size[3];
+        int n = fp ? sane_fp68k_operands(op, size) : sane_elems68k_operands(op, size);
+        if (n < 0) {
+            end_app(app, "it called %s with operation %04x, which Ninefold doesn't have", fp ? "FP68K" : "Elems68K", op);
+            return true;
+        }
+        uint8_t *opd[3] = { 0 };
+        for (int i = 0; i < n; i++) {
+            uint32_t a = rd32(c->a[7] + 2 + 4u * (uint32_t)i);
+            if (!ok_range(a, (uint32_t)size[i])) {
+                end_app(app, "it passed %s an address outside its memory", fp ? "FP68K" : "Elems68K");
+                return true;
+            }
+            opd[i] = G(a);
+        }
+        c->a[7] += 2 + 4u * (uint32_t)n;
+        if (fp) {
+            struct sane_out out;
+            sane_fp68k(&app->sane, op, opd, &out);
+            if (out.set_ccr) {
+                c->x = out.ccr >> 4 & 1, c->n = out.ccr >> 3 & 1, c->z = out.ccr >> 2 & 1;
+                c->v = out.ccr >> 1 & 1, c->c = out.ccr & 1;
+            }
+            if (out.set_d0)
+                c->d[0] = (c->d[0] & 0xffff0000u) | out.d0;
+        } else {
+            sane_elems68k(&app->sane, op, opd);
+        }
         return true;
     }
     }

@@ -495,6 +495,7 @@ SELECTOR_DISPATCH = {0xAA52: "HighLevelFSDispatch", 0xA9EA: "Pack3", 0xA9E7: "Pa
 REG_TOOLBOX = {
     0xA9E1: "HandToHand", 0xA9E2: "PtrToXHand", 0xA9E3: "PtrToHand", 0xA9E4: "HandAndHand",
     0xA9EF: "PtrAndHand", 0xA9EE: "Pack7", 0xA9C6: "SecondsToDate", 0xA9C7: "DateToSeconds",
+    0xA9EB: "Pack4", 0xA9EC: "Pack5",     # SANE: FP68K and Elems68K (src/sane)
 }
 
 # Operating System traps ($A0xx, the number is the low byte), written by
@@ -520,8 +521,7 @@ OS_TRAPS = {
 # Traps an application may call that Ninefold does not have: named only so
 # that the message when one is called says which. (Apple's trap numbers.)
 KNOWN_MISSING = {
-    0xA9EB: "Pack4 (SANE floating point)",
-    0xA9EC: "Pack5 (SANE elementary functions)", 0xA9ED: "Pack6 (International Utilities)",
+    0xA9ED: "Pack6 (International Utilities)",
     0xA816: "Pack8 (Apple Event Manager)", 0xA9F2: "Launch", 0xA9F3: "Chain",
     0xA9C9: "SysError", 0xA88F: "OSDispatch",
     0xA8FD: "PrGlue (printing)",

@@ -53,6 +53,9 @@ void proc_bring_front(int p);
  * alert ("The application "Sketch" has unexpectedly quit..."); false if
  * none. The desktop asks between events. */
 bool proc_take_notice(char *buf, int cap);
+/* How many applications have ended since boot: the desktop rereads the
+ * folder it shows when this changes (an application may have saved files). */
+unsigned proc_ends(void);
 /* exceptions.c: a fault on the desktop thread. Returns only if it is not
  * an application's (the system then stops). */
 void proc_fault(uint64_t esr, uint64_t elr, uint64_t far);

@@ -9,6 +9,8 @@ applications, and they run alongside them.
 
 ![Hello 68k running in QEMU, launched from the Finder](media/ninefold-m8b-hello68k.png)
 
+![Jotter's Save dialog in QEMU](media/ninefold-m8c-jotter.png)
+
 Since 8c they can use files: the File Manager, the Resource Manager's
 open-by-name calls, Standard File's Open and Save dialogs, and documents
 opened from the Finder ([Files](#files)). Jotter, a small text editor,
@@ -156,7 +158,8 @@ HFS and HFS Plus disks and images):
   68k application on the card launches it with the document in
   `AppParmHandle`, so `CountAppFiles`/`GetAppFiles` (in the SDK) and
   `GetAppParms` find it. The application's default directory is its
-  own folder.
+  own folder. When an application ends, the Finder reads the folder its
+  window shows again, so files the application saved there appear.
 
 Writing needs a writable FAT volume (with `ninefold/allow-writes`, as
 for the Finder). A file opened for writing is kept in memory and written
@@ -264,7 +267,13 @@ being read-only, and files written back when an application ends; then
 
 It also checks that `src/mac68k/traps_gen.inc` matches the trap table.
 In QEMU, Hello 68k was opened from the Finder, took clicks, and quit from
-its File menu.
+its File menu. For 8c, Jotter was opened from the Finder, given text and
+saved through the Save dialog into Applications; after a reboot the
+saved note was on the card (CR line ends, `TEXT`/`NfJt` in its
+AppleDouble file, checked with mtools) with Jotter's document icon, a
+double-click on it opened it in Jotter, the Open dialog listed only text
+files, Save As made a second note, and the Finder's window showed it as
+soon as Jotter quit.
 
 ## Limits
 

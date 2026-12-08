@@ -31,6 +31,7 @@ rect_t window_content(rect_t r);
 /* files.c: file browser and viewers. Clicks return the window to show
  * (viewer_click_picture: WIN_DESKSET when the desktop picture changed). */
 void files_open(const char *path);            /* e.g. "/NINEBOOT" */
+void files_reread(void);                     /* the same folder again, from the card */
 void files_draw(rect_t r);
 /* A click selects; a double-click (within GetDblTime of the last, on the
  * same item) opens. Returns the window to show (WIN_TEXT for a text file). */

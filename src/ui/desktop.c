@@ -1341,6 +1341,15 @@ static void idle(void)
     char notice[200];
     if (proc_take_notice(notice, sizeof notice))
         error_alert(notice);                /* an application crashed */
+    static unsigned ends;
+    if (proc_ends() != ends) {                  /* it may have saved files */
+        ends = proc_ends();
+        files_bin_changed();
+        if (wins[WIN_FILES]) {
+            files_reread();
+            refresh(WIN_FILES);
+        }
+    }
     demo_progress();
     if (dt_scanning()) {
         uint64_t t0 = timer_us();

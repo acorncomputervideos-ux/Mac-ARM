@@ -79,6 +79,7 @@ static void (*hw_wait)(uint64_t timeout_us);
 static uint64_t resumed_us;
 static char notice[200];
 static bool has_notice;
+static unsigned ends;                   /* applications ended so far */
 
 static struct { WindowPtr w; uint8_t p; } owned[MAX_OWNED];
 static int nowned;
@@ -224,6 +225,7 @@ static void reap(int p)
                   pr->why);
         has_notice = true;
     }
+    ends++;
     kprintf("process: \"%s\" ended%s\n", pr->name, pr->crashed ? " (crashed)" : "");
     kfree(pr->stack);
     kfree(pr->img.mem);
@@ -351,6 +353,8 @@ int proc_count(void)
         n += procs[p].used;
     return n;
 }
+
+unsigned proc_ends(void) { return ends; }
 
 bool proc_take_notice(char *buf, int cap)
 {

@@ -544,6 +544,14 @@ void files_open(const char *path)
     reload();
 }
 
+/* After an application has run: it may have created, changed or deleted
+ * files here. (An edit of a name in progress is dropped by reload.) */
+void files_reread(void)
+{
+    if (cwd[0])
+        reload();
+}
+
 enum files_view files_get_view(void) { return view; }
 
 void files_set_view(enum files_view v)

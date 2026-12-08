@@ -1,4 +1,4 @@
-# Classic 68k applications (milestones 8b, 8c)
+# Classic 68k applications (milestones 8b, 8c, 8d)
 
 Ninefold runs small classic Macintosh applications written for the 68k:
 programs whose code is in `'CODE'` resources, the format used from the
@@ -11,14 +11,19 @@ applications, and they run alongside them.
 
 ![Jotter's Save dialog in QEMU](media/ninefold-m8c-jotter.png)
 
+![Jotter's About box, with its 'PICT', in QEMU](media/ninefold-m8d-about-picture.png)
+
 Since 8c they can use files: the File Manager, the Resource Manager's
 open-by-name calls, Standard File's Open and Save dialogs, and documents
 opened from the Finder ([Files](#files)). Jotter, a small text editor,
-shows it.
+shows it. Since 8d they can also write resources (Jotter keeps each
+document's window position and selection in a `'JSTA'` resource in the
+document's resource fork) and use QuickDraw pictures (Jotter's About box
+shows a `'PICT'`).
 
 This is a start, not a complete 68k Mac. Applications that keep to the
-parts listed below run; most commercial software uses more (pictures,
-printing, floating point) and will stop with a message that says what it
+parts listed below run; most commercial software uses more (printing,
+floating point, the List Manager) and will stop with a message that says what it
 was missing. See [Limits](#limits).
 
 ## What is whose
@@ -102,7 +107,7 @@ only run software you have the right to use.
    file and frees its A5 world. A crash ends only the application, with
    an alert naming the cause: an illegal instruction, a bus error with
    the address, a floating-point instruction, or a trap Ninefold doesn't
-   have, by name ("…because it called DrawPicture ($A8F6), which
+   have, by name ("…because it called CopyMask ($A817), which
    Ninefold doesn't have yet").
 
 ### What the program is told
@@ -154,6 +159,11 @@ HFS and HFS Plus disks and images):
   (`mapReadOnly`): its changes stay in memory, as on the Mac. As on the
   Mac, a changed resource can't be released or detached until it is
   written (`resAttrErr`), and protected ones can't be changed or removed.
+* **Pictures** (8d, `src/toolbox/picture.c`): `OpenPicture`,
+  `ClosePicture`, `DrawPicture`, `KillPicture`, `GetPicture`,
+  `PicComment`, and picture items in dialogs and alerts. Version 1 and
+  version 2 pictures are drawn; recording writes extended version 2.
+  Details and limits in [TOOLBOX.md](TOOLBOX.md).
 * **Standard File** (`src/toolbox/stdfile.c`): `SFGetFile`, `SFPutFile`,
   `SFPGetFile`, `SFPPutFile`, `StandardGetFile`, `StandardPutFile`, and
   `CustomGetFile`/`CustomPutFile` without their custom parts. The Open
@@ -266,7 +276,17 @@ native Toolbox:
   given to it as the Finder does, Command-S saves it in place (with its
   LF line ends), a new document goes through the Save dialog (typed
   name, Return) to a `TEXT`/`NfJt` file, and the Open dialog (typing
-  "jot", Return) opens the first again.
+  "jot", Return) opens the first again. Saving also writes the
+  document's `'JSTA'` resource (window position and selection) into its
+  resource fork, read back here with `tools/rsrc.py`'s reader, and
+  reopening the document restores the selection and keeps the Finder
+  info.
+
+`tests/host/test_resource.c` writes resources (add, change, rename,
+remove, attributes, unique IDs, read-only files) and
+`check_rsrc_written.py` reads the result with `tools/rsrc.py`;
+`tests/host/test_picture.c` tests pictures (see
+[TOOLBOX.md](TOOLBOX.md)).
 
 `tests/host/test_filemgr.c` tests the File Manager by itself on the
 sample card and its HFS Plus disk image: volumes, opening, reading and
@@ -283,7 +303,10 @@ saved note was on the card (CR line ends, `TEXT`/`NfJt` in its
 AppleDouble file, checked with mtools) with Jotter's document icon, a
 double-click on it opened it in Jotter, the Open dialog listed only text
 files, Save As made a second note, and the Finder's window showed it as
-soon as Jotter quit.
+soon as Jotter quit. For 8d, Jotter was opened from the Finder and its
+About box (*Apple menu > About Jotter…*) drew its `'PICT'` through the
+Dialog Manager's picture item, as in the screenshot above. Jotter's
+`'JSTA'` resource writing is checked by the host test, not in QEMU.
 
 ## Limits
 
@@ -300,8 +323,10 @@ soon as Jotter quit.
 * No List Manager, printing, sound or Apple events.
 * **No floating point**: there is no FPU and no SANE (`Pack4`/`Pack5`).
   Programs built for a 68881 or using SANE stop.
-* **No pictures** (`OpenPicture`, `DrawPicture`) and a few other QuickDraw
-  calls listed in `KNOWN_MISSING` in `tools/traps68k.py`.
+* **Some QuickDraw calls are missing** (`CopyMask`, `GetPixel`,
+  `Get`/`SetPenState` and others listed in `KNOWN_MISSING` in
+  `tools/traps68k.py`). Pictures read regions as their bounding box and
+  skip QuickTime-compressed images ([TOOLBOX.md](TOOLBOX.md)).
 * **One heap.** All applications share the Toolbox's heap zone; there is
   no separate application zone per program, and `SetApplLimit` and
   `MaxApplZone` don't limit anything.

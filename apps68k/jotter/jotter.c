@@ -365,7 +365,7 @@ static void do_menu(long choice)
     switch (menu) {
     case mApple:
         if (item == iAbout)
-            NoteAlert(kAbout, nil);
+            Alert(kAbout, nil);             /* no alert icon: the About box has its picture */
         break;
     case mFile:
         switch (item) {

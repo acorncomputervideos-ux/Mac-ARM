@@ -5,6 +5,7 @@
 #include "toolbox/menus.h"
 #include "toolbox/fonts.h"
 #include "toolbox/qdint.h"
+#include "toolbox/picture.h"
 #include "toolbox/resource.h"
 #include "kprintf.h"
 
@@ -228,8 +229,12 @@ static void draw_item(DialogPtr d, int n)
             draw_builtin_icon(rd16(item_addr(d, n) + 14), &r);
         break;
     case picItem:
-        color(C_PLAT_DK);
-        FrameRect(&r);
+        if (h) {
+            DrawPicture(h, &r);
+        } else {                            /* no such 'PICT': a frame where it goes */
+            color(C_PLAT_DK);
+            FrameRect(&r);
+        }
         break;
     default: {                              /* user item */
         struct dext *x = ext_of(d);
@@ -343,6 +348,8 @@ DialogPtr NewColorDialog(Ptr storage, const Rect *bounds, const uint8_t *title, 
                 memcpy(G(deref(h)), G(item_addr(d, n) + 14), (size_t)len);
         } else if (type == iconItem && len >= 2) {
             h = GetResource(FOUR_CC('I', 'C', 'O', 'N'), (int16_t)rd16(item_addr(d, n) + 14));
+        } else if (type == picItem && len >= 2) {
+            h = GetPicture((int16_t)rd16(item_addr(d, n) + 14));
         }
         wr32(item_addr(d, n), h);
         if (type == editText && !rd32(d + dTextH)) {     /* the first edit field gets the caret */

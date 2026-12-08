@@ -20,8 +20,9 @@
  * events while a modal dialog or alert is up (ModalDialog would otherwise
  * have to drop them).
  *
- * Not yet: picture items ('PICT' is not supported: they draw as a frame),
- * colour item lists ('ictb', 'dctb'), sounds (alerts flash the menu bar),
+ * Picture items draw their 'PICT' (a frame if there is none).
+ *
+ * Not yet: colour item lists ('ictb', 'dctb'), sounds (alerts flash the menu bar),
  * and 'DLGX'/Appearance dialog features beyond default and cancel items.
  */
 #include "toolbox/controls.h"

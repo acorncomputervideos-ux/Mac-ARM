@@ -1,4 +1,5 @@
-"""Jotter's resources (original): menus, window, alerts, icons, and the
+"""Jotter's resources (original): menus, window, alerts, icons, a picture
+for the About box, and the
 bundle that tells the Finder its documents ('TEXT' files with creator
 'NfJt') are Jotter's. Run by tools/link68k.py, which gives it `rf` (a
 ResourceFork) and `r` (the resource helpers from tools/mkrom.py)."""
@@ -7,6 +8,53 @@ import struct
 import icons
 
 TYPE, CREATOR = b"APPL", b"NfJt"
+PICITEM = 64
+
+
+def about_picture():
+    """'PICT' 128: a notepad and a pencil, 64 x 64, drawn here as an extended
+    version 2 picture (opcodes from Inside Macintosh: Imaging With QuickDraw,
+    appendix A)."""
+    out = bytearray()
+
+    def op(o, data=b""):
+        if len(out) & 1:
+            out.append(0)
+        out.extend(struct.pack(">H", o) + data)
+
+    def rect(t, l, b, r):
+        return struct.pack(">hhhh", t, l, b, r)
+
+    def pt(v, h):
+        return struct.pack(">hh", v, h)
+
+    def fg(rgb):                                # RGBFgCol, from 0xRRGGBB
+        r, g, b = rgb >> 16, rgb >> 8 & 255, rgb & 255
+        op(0x001A, struct.pack(">HHH", r * 257, g * 257, b * 257))
+
+    frame = rect(0, 0, 64, 64)
+    op(0x0011, b"\x02\xff")                      # version 2
+    op(0x0C00, struct.pack(">hhII", -2, 0, 0x480000, 0x480000) + frame + b"\0\0\0\0")
+    op(0x001E)                                  # DefHilite
+    op(0x0001, struct.pack(">h", 10) + frame)   # clip: the frame
+    fg(0x808080); op(0x0031, rect(8, 12, 62, 56))       # shadow
+    fg(0xFFF4B0); op(0x0031, rect(6, 10, 60, 54))       # the paper
+    fg(0xC03030); op(0x0031, rect(6, 10, 14, 54))       # its binding
+    fg(0x80A8E0)
+    for y in range(22, 58, 6):                  # ruled lines
+        op(0x0020, pt(y, 14) + pt(y, 50))
+    fg(0xD02020); op(0x0020, pt(15, 18) + pt(59, 18))   # the margin
+    fg(0x000000); op(0x0030, rect(6, 10, 60, 54))       # outline
+    for x in range(16, 52, 8):                  # rings
+        op(0x0050, rect(3, x, 10, x + 4))
+    op(0x0007, pt(5, 5))                        # pencil: a thick orange stroke
+    fg(0xF0A020); op(0x0020, pt(44, 26) + pt(14, 56))
+    fg(0xF4C8A0); op(0x0020, pt(48, 22) + pt(45, 25))   # the wood
+    op(0x0007, pt(2, 2))
+    fg(0x303030); op(0x0020, pt(50, 20) + pt(49, 21))   # the lead
+    fg(0xE08080); op(0x0007, pt(5, 5)); op(0x0020, pt(13, 57) + pt(11, 59))  # eraser
+    op(0x00FF)
+    return struct.pack(">H", (10 + len(out)) & 0xFFFF) + frame + bytes(out)
 
 
 def resources(rf, r):
@@ -17,11 +65,13 @@ def resources(rf, r):
                                                   "-", "Select All/A"]))
     rf.add(b"MBAR", 128, r.mbar_res([128, 129, 130]))
     rf.add(b"WIND", 128, r.wind_res(60, 80, 460, 600, 4, "untitled", visible=True))
+    rf.add(b"PICT", 128, about_picture())
     rf.add(b"DITL", 128, r.ditl_res([
         (r.BUTTON, (96, 300, 116, 380), "OK"),
-        (r.STATTEXT | r.DISABLED, (10, 74, 88, 384),
+        (r.STATTEXT | r.DISABLED, (10, 84, 88, 384),
          "Jotter 1.0, a small text editor in 68k code, compiled from C with clang. It opens and saves "
          "plain text through Standard File and the File Manager. Original code, in apps68k/jotter."),
+        (PICITEM | r.DISABLED, (12, 10, 76, 74), 128),
     ]))
     rf.add(b"ALRT", 128, r.alrt_res(128, 400, 128))
     rf.add(b"DITL", 129, r.ditl_res([

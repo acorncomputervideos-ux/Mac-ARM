@@ -181,7 +181,30 @@ other shapes, and applications are not supposed to read it. Ninefold
 uses its own format: bands `{top, bottom, n, n × (left, right)}`, ending
 with `0x7FFF`.
 
-**Not done yet:** pictures (`OpenPicture`/`DrawPicture`), indexed
+**Pictures** (8d, `src/toolbox/picture.c`): `OpenPicture`,
+`ClosePicture`, `DrawPicture`, `KillPicture`, `GetPicture` and
+`PicComment`, from the PICT format in *Imaging With QuickDraw* (chapter 7
+and appendix A); no Apple code. `DrawPicture` plays version 1 and
+version 2 pictures, scaled to the destination rectangle: rectangles,
+rounded rectangles, ovals, arcs, polygons, lines, text with its font,
+size and style, pen and fill patterns, RGB colours, the clip, and
+`BitsRect`/`PackBitsRect`/`DirectBitsRect` pixels at 1, 2, 4, 8, 16 and 32
+bits (all four pack types). While a picture is open, what the port draws
+is recorded as an extended version 2 picture instead (pixels as
+`DirectBitsRect` with PackBits planes, as QuickDraw writes them), with
+the clip kept to the picture's frame. Regions in pictures are read as
+their bounding box, because Apple never documented the data inside a
+region; recording writes a region that isn't a rectangle as the
+rectangles it is made of. Full-colour pixel patterns in a picture are
+drawn with their black-and-white pattern, and QuickTime-compressed
+pictures (opcode `$8200`) are skipped. `tests/host/test_picture.c`
+checks that pictures written by Netpbm's `ppmtopict` and by ImageMagick
+draw pixel for pixel as their source images, that recorded pictures play
+back as the drawing they recorded (also scaled, and nested), and that
+3000 damaged pictures neither crash nor corrupt the heap;
+`check_pict_ours.py` has ImageMagick read a picture Ninefold recorded.
+
+**Not done yet:** indexed
 colour (2/4/8-bit pixels, colour tables, the Palette Manager), colour
 patterns (`PixPat` type 1), the arithmetic modes (`blend`, `addOver`, …),
 italic/outline/shadow text styles, `spExtra`, and `grafProcs`
@@ -352,7 +375,8 @@ to drop while a modal dialog is up: other windows' update and activate
 events, null events (the shell keeps its clock and demo running),
 disk events and application events.
 
-Not yet: picture items (drawn as a frame), 'ictb'/'dctb' colour item
+Picture items draw their `'PICT'` (8d); a missing one is drawn as a
+frame. Not yet: 'ictb'/'dctb' colour item
 lists, alert sounds, the alert stages' beeps and "show the alert only the
 nth time", and `DLGX`/`dftb` Appearance dialog features beyond default and
 cancel items. Movable modal dialogs can be dragged by their title bar.

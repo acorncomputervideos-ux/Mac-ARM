@@ -444,6 +444,32 @@ AA52:0E ! void FSpCreateResFile(const FSSpec *spec, OSType creator, OSType fileT
 AA52:0F ! OSErr FSpExchangeFiles(const FSSpec *source, const FSSpec *dest)
 
 # ---- Standard File (Pack3, the selector pushed after the parameters) ----
+A9E7/00 ! void LActivate(Boolean act, ListHandle lHandle)
+A9E7/04 ! short LAddColumn(short count, short colNum, ListHandle lHandle)
+A9E7/08 ! short LAddRow(short count, short rowNum, ListHandle lHandle)
+A9E7/0C ! void LAddToCell(const void *dataPtr, short dataLen, Cell theCell, ListHandle lHandle)
+A9E7/10 ! void LAutoScroll(ListHandle lHandle)
+A9E7/14 ! void LCellSize(Point cSize, ListHandle lHandle)
+A9E7/18 ! Boolean LClick(Point pt, short modifiers, ListHandle lHandle)
+A9E7/1C ! void LClrCell(Cell theCell, ListHandle lHandle)
+A9E7/20 ! void LDelColumn(short count, short colNum, ListHandle lHandle)
+A9E7/24 ! void LDelRow(short count, short rowNum, ListHandle lHandle)
+A9E7/28 ! void LDispose(ListHandle lHandle)
+A9E7/2C ! void LSetDrawingMode(Boolean drawIt, ListHandle lHandle)
+A9E7/30 ! void LDraw(Cell theCell, ListHandle lHandle)
+A9E7/34 ! void LGetCellDataLocation(short *offset, short *len, Cell theCell, ListHandle lHandle)
+A9E7/38 ! void LGetCell(void *dataPtr, short *dataLen, Cell theCell, ListHandle lHandle)
+A9E7/3C ! Boolean LGetSelect(Boolean next, Cell *theCell, ListHandle lHandle)
+A9E7/40 ! long LLastClick(ListHandle lHandle)
+A9E7/44 ! ListHandle LNew(const Rect *rView, const Rect *dataBounds, Point cSize, short theProc, WindowPtr theWindow, Boolean drawIt, Boolean hasGrow, Boolean scrollHoriz, Boolean scrollVert)
+A9E7/48 ! Boolean LNextCell(Boolean hNext, Boolean vNext, Cell *theCell, ListHandle lHandle)
+A9E7/4C ! void LRect(Rect *cellRect, Cell theCell, ListHandle lHandle)
+A9E7/50 ! void LScroll(short dCols, short dRows, ListHandle lHandle)
+A9E7/54 ! Boolean LSearch(const void *dataPtr, short dataLen, void *searchProc, Cell *theCell, ListHandle lHandle)
+A9E7/58 ! void LSetCell(const void *dataPtr, short dataLen, Cell theCell, ListHandle lHandle)
+A9E7/5C ! void LSetSelect(Boolean setIt, Cell theCell, ListHandle lHandle)
+A9E7/60 ! void LSize(short listWidth, short listHeight, ListHandle lHandle)
+A9E7/64 ! void LUpdate(RgnHandle theRgn, ListHandle lHandle)
 A9EA/01 ! void SFPutFile(Point where, ConstStr255Param prompt, ConstStr255Param origName, DlgHookProc dlgHook, SFReply *reply)
 A9EA/02 ! void SFGetFile(Point where, ConstStr255Param prompt, FileFilterProc fileFilter, short numTypes, ConstSFTypeListPtr typeList, DlgHookProc dlgHook, SFReply *reply)
 A9EA/03 ! void SFPPutFile(Point where, ConstStr255Param prompt, ConstStr255Param origName, DlgHookProc dlgHook, SFReply *reply, short dlgID, ModalFilterProc filterProc)
@@ -457,7 +483,7 @@ A9EA/08 ! void CustomGetFile(FileFilterProc fileFilter, short numTypes, ConstSFT
 # Traps that take a selector and dispatch on it: the dispatcher's routine
 # for each (sp_Name). Their calls are the TRAPS lines with "WORD:SS" (the
 # selector in D0) or "WORD/SS" (the selector pushed as a word last).
-SELECTOR_DISPATCH = {0xAA52: "HighLevelFSDispatch", 0xA9EA: "Pack3"}
+SELECTOR_DISPATCH = {0xAA52: "HighLevelFSDispatch", 0xA9EA: "Pack3", 0xA9E7: "Pack0"}
 
 # Toolbox traps that take their parameters in registers: written by hand
 # in dispatch.c, and in sdk68k/osglue.s for the SDK.
@@ -488,7 +514,6 @@ OS_TRAPS = {
 # Traps an application may call that Ninefold does not have: named only so
 # that the message when one is called says which. (Apple's trap numbers.)
 KNOWN_MISSING = {
-    0xA9E7: "Pack0 (List Manager)",
     0xA9EB: "Pack4 (SANE floating point)",
     0xA9EC: "Pack5 (SANE elementary functions)", 0xA9ED: "Pack6 (International Utilities)",
     0xA816: "Pack8 (Apple Event Manager)", 0xA9F2: "Launch", 0xA9F3: "Chain",
@@ -522,9 +547,10 @@ TYPES = {
     "FSSpec *": ("l", 4), "const FSSpec *": ("l", 4), "FInfo *": ("l", 4), "const FInfo *": ("l", 4),
     "SFReply *": ("l", 4), "StandardFileReply *": ("l", 4), "ConstSFTypeListPtr": ("l", 4),
     "FileFilterProc": ("l", 4), "DlgHookProc": ("l", 4), "PenState *": ("l", 4), "const PenState *": ("l", 4),
+    "Cell": ("pt", 4), "Cell *": ("l", 4),
 }
 HANDLES = ("GrafPtr", "RgnHandle", "PolyHandle", "WindowPtr", "MenuHandle", "Handle", "ControlHandle",
-           "TEHandle", "DialogPtr", "StringHandle", "CursHandle", "PatHandle", "PicHandle")
+           "TEHandle", "DialogPtr", "StringHandle", "CursHandle", "PatHandle", "PicHandle", "ListHandle")
 for h in HANDLES:
     TYPES[h] = ("l", 4)
 RESULTS = {"void": "v", "short": "w", "OSErr": "w", "Boolean": "b", "long": "l", "ControlActionProc": "l"}

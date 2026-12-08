@@ -226,6 +226,8 @@ test: $(BUILD)/System.rsrc $(BUILD)/ROM.rsrc $(BUILD)/apps/Sketch.elf $(M68K_APP
 	@# Toolbox: Control Manager (scripted tracking, pixels)
 	$(HOSTCC) -std=c11 -O1 -Wall -Wextra -Isrc/include -Isrc tests/host/test_controls.c src/toolbox/controls.c src/toolbox/windows.c src/toolbox/eventmgr.c $(TB_QD) -o $(BUILD)/tests/test_controls
 	$(BUILD)/tests/test_controls $(BUILD)/ROM.rsrc $(BUILD)/System.rsrc
+	$(HOSTCC) -std=c11 -O1 -Wall -Wextra -Isrc/include -Isrc tests/host/test_lists.c src/toolbox/lists.c src/toolbox/controls.c src/toolbox/windows.c src/toolbox/eventmgr.c $(TB_QD) -o $(BUILD)/tests/test_lists
+	$(BUILD)/tests/test_lists $(BUILD)/ROM.rsrc $(BUILD)/System.rsrc
 	@# Toolbox: TextEdit and the Dialog Manager (the shell's dialogs and alerts)
 	$(HOSTCC) -std=c11 -O1 -Wall -Wextra -Isrc/include -Isrc tests/host/test_dialogs.c src/toolbox/dialogs.c src/toolbox/textedit.c src/toolbox/controls.c src/toolbox/menus.c src/toolbox/windows.c src/toolbox/eventmgr.c $(TB_QD) -o $(BUILD)/tests/test_dialogs
 	$(BUILD)/tests/test_dialogs $(BUILD)/ROM.rsrc $(BUILD)/System.rsrc
@@ -244,7 +246,7 @@ test: $(BUILD)/System.rsrc $(BUILD)/ROM.rsrc $(BUILD)/apps/Sketch.elf $(M68K_APP
 	@# 68k applications: the trap table is current, then the dispatcher on hand-written programs and Hello 68k
 	python3 tools/traps68k.py kernel $(BUILD)/tests/traps_gen.inc && cmp -s $(BUILD)/tests/traps_gen.inc src/mac68k/traps_gen.inc || { echo "src/mac68k/traps_gen.inc is stale: python3 tools/traps68k.py kernel src/mac68k/traps_gen.inc"; exit 1; }
 	python3 tests/host/mk_mac68k_tests.py $(BUILD)/tests/mac68k 129
-	$(HOSTCC) -std=c11 -O1 -Wall -Wextra -DHOST_TEST -Isrc/include -Isrc tests/host/test_mac68k.c src/mac68k/dispatch.c src/m68k/m68k.c src/toolbox/filemgr.c src/toolbox/stdfile.c src/toolbox/resource_vfs.c $(VFS_SRC) src/toolbox/dialogs.c src/toolbox/textedit.c src/toolbox/controls.c src/toolbox/menus.c src/toolbox/windows.c src/toolbox/eventmgr.c $(TB_QD) -o $(BUILD)/tests/test_mac68k
+	$(HOSTCC) -std=c11 -O1 -Wall -Wextra -DHOST_TEST -Isrc/include -Isrc tests/host/test_mac68k.c src/mac68k/dispatch.c src/m68k/m68k.c src/toolbox/lists.c src/toolbox/filemgr.c src/toolbox/stdfile.c src/toolbox/resource_vfs.c $(VFS_SRC) src/toolbox/dialogs.c src/toolbox/textedit.c src/toolbox/controls.c src/toolbox/menus.c src/toolbox/windows.c src/toolbox/eventmgr.c $(TB_QD) -o $(BUILD)/tests/test_mac68k
 	python3 tools/mksdimg.py $(BUILD)/tests/mac68k.img --sample > /dev/null
 	$(BUILD)/tests/test_mac68k $(BUILD)/ROM.rsrc $(BUILD)/System.rsrc $(BUILD)/tests/mac68k $(if $(M68K_APPS),$(dir $(firstword $(M68K_APPS)))._Hello68k $(BUILD)/tests/mac68k.img $(dir $(firstword $(M68K_APPS)))._Jotter)
 

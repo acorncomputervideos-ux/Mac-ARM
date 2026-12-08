@@ -131,6 +131,39 @@ typedef struct {
 typedef struct { short menuID, menuWidth, menuHeight; Handle menuProc; long enableFlags; Str255 menuData; } MenuInfo;
 typedef MenuInfo **MenuHandle;
 typedef Handle ControlHandle;
+
+/* More Macintosh Toolbox 4: the List Manager */
+typedef Point Cell;
+typedef Rect ListBounds;
+typedef char DataArray[32001];
+typedef char *DataPtr, **DataHandle;
+typedef struct ListRec {
+    Rect rView;
+    GrafPtr port;
+    Point indent;
+    Point cellSize;
+    ListBounds visible;
+    ControlHandle vScroll, hScroll;
+    SignedByte selFlags;
+    Boolean lActive;
+    SignedByte lReserved, listFlags;
+    long clikTime;
+    Point clikLoc, mouseLoc;
+    void *lClickLoop;
+    Cell lastClick;
+    long refCon;
+    Handle listDefProc, userHandle;
+    ListBounds dataBounds;
+    DataHandle cells;
+    short maxIndex;
+    short cellArray[1];
+} ListRec, *ListPtr, **ListHandle;
+enum { lOnlyOne = -128, lExtendDrag = 64, lNoDisjoint = 32, lNoExtend = 16, lNoRect = 8,
+       lUseSense = 4, lNoNilHilite = 2 };
+enum { lDoVAutoscroll = 2, lDoHAutoscroll = 1 };
+enum { lInitMsg = 0, lDrawMsg = 1, lHiliteMsg = 2, lCloseMsg = 3 };
+#define LDoDraw(drawIt, lh) LSetDrawingMode(drawIt, lh)
+#define LFind(offset, len, cell, lh) LGetCellDataLocation(offset, len, cell, lh)
 typedef Handle TEHandle;
 
 #pragma pack(pop)

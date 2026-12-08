@@ -27,6 +27,7 @@
 #include "toolbox/quickdraw.h"
 #include "toolbox/picture.h"
 #include "toolbox/utils.h"
+#include "toolbox/lists.h"
 #include "toolbox/fonts.h"
 #include "toolbox/eventmgr.h"
 #include "toolbox/windows.h"
@@ -924,6 +925,168 @@ static void copy_pstr(uint8_t *out, const uint8_t *s, int max)
 }
 
 /* _Pack3 ($A9EA): the selector word on top, then the parameters */
+/* ---- Pack0: the List Manager (src/toolbox/lists.c) ---- */
+/* PROCEDURE MyLDEF(lMessage: INTEGER; lSelect: BOOLEAN; lRect: Rect;
+ *     lCell: Cell; lDataOffset, lDataLen: INTEGER; lHandle: ListHandle) */
+static void thunk_ldef(Handle def, int16_t msg, bool sel, const Rect *r, Cell c, int16_t off, int16_t len,
+                       ListHandle lh)
+{
+    struct mac68k_app *app = mac68k_current;
+    if (!app || !def || !deref(def))
+        return;
+    struct m68k_cpu *cpu = &app->cpu;
+    uint32_t sp0 = cpu->a[7];
+    cpu->a[7] -= 8;                     /* the Rect, below the live stack */
+    uint32_t ra = cpu->a[7];
+    put_rect(ra, r);
+    uint32_t args[7] = { (uint16_t)msg, sel ? 0x100u : 0u, ra, (uint32_t)(uint16_t)c.v << 16 | (uint16_t)c.h,
+                         (uint16_t)off, (uint16_t)len, lh };
+    uint8_t sizes[7] = { 2, 2, 4, 4, 2, 2, 4 };
+    call68k(app, deref(def), 0, args, sizes, 7);
+    cpu->a[7] = sp0;
+}
+
+/* FUNCTION MyClickLoop: BOOLEAN */
+static bool thunk_click_loop(Ptr proc)
+{
+    struct mac68k_app *app = mac68k_current;
+    if (!app)
+        return true;
+    return (call68k(app, proc, 2, NULL, NULL, 0) >> 8) != 0;
+}
+
+/* FUNCTION MySearch(aPtr, bPtr: Ptr; aLen, bLen: INTEGER): INTEGER */
+static int16_t thunk_search(Ptr proc, Ptr a, Ptr b, int16_t alen, int16_t blen)
+{
+    struct mac68k_app *app = mac68k_current;
+    if (!app)
+        return 1;
+    uint32_t args[4] = { a, b, (uint16_t)alen, (uint16_t)blen };
+    uint8_t sizes[4] = { 4, 4, 2, 2 };
+    return (int16_t)call68k(app, proc, 2, args, sizes, 4);
+}
+
+static const struct lm_hooks list_hooks = { thunk_ldef, thunk_click_loop, thunk_search };
+
+static Cell rd_cell(uint32_t a) { return (Cell){ (int16_t)rd16(a), (int16_t)rd16(a + 2) }; }
+static void wr_cell(uint32_t a, Cell c) { wr16(a, (uint16_t)c.v); wr16(a + 2, (uint16_t)c.h); }
+
+static void sp_Pack0(struct trapctx *t)
+{
+    ARGS;
+    unsigned sel = rd16(sp);
+    const struct seltrap *st = sel_args(t, sp, 0xA9E7, sel, "Pack0 (List Manager)");
+    if (!st)
+        return;
+    lm_set_hooks(&list_hooks);
+    uint32_t b = sp + 2, res = 0;
+    ListHandle lh = sel == 0x44 ? 0 : rd32(b);
+    #define I16(o) ((int16_t)rd16(b + (o)))
+    #define BOOL(o) (rd8(b + (o)) != 0)
+    if (sel != 0x44 && (!lh || !deref(lh))) {
+        t->sp = b + st->argbytes;                       /* no list: nothing to do */
+        if (st->resbytes == 2) wr16(t->sp, 0);
+        if (st->resbytes == 4) wr32(t->sp, 0);
+        return;
+    }
+    switch (sel) {
+    case 0x00: LActivate(BOOL(4), lh); break;
+    case 0x04: res = (uint16_t)LAddColumn(I16(6), I16(4), lh); break;
+    case 0x08: res = (uint16_t)LAddRow(I16(6), I16(4), lh); break;
+    case 0x0C: case 0x58: {                             /* LAddToCell, LSetCell */
+        int16_t n = I16(8);
+        uint32_t d = rd32(b + 10);
+        if (n > 0 && !arg_ptr(t, d, (uint32_t)n))
+            return;
+        if (sel == 0x0C) LAddToCell(d, n, rd_cell(b + 4), lh);
+        else LSetCell(d, n, rd_cell(b + 4), lh);
+        break;
+    }
+    case 0x10: LAutoScroll(lh); break;
+    case 0x14: LCellSize(rd_cell(b + 4), lh); break;
+    case 0x18: res = LClick(rd_cell(b + 6), I16(4), lh) ? 0x100 : 0; break;
+    case 0x1C: LClrCell(rd_cell(b + 4), lh); break;
+    case 0x20: LDelColumn(I16(6), I16(4), lh); break;
+    case 0x24: LDelRow(I16(6), I16(4), lh); break;
+    case 0x28: LDispose(lh); break;
+    case 0x2C: LSetDrawingMode(BOOL(4), lh); break;
+    case 0x30: LDraw(rd_cell(b + 4), lh); break;
+    case 0x34: {                                        /* LGetCellDataLocation (LFind) */
+        uint32_t lp = rd32(b + 8), op = rd32(b + 12);
+        if (!arg_ptr(t, lp, 2) || !arg_ptr(t, op, 2))
+            return;
+        int16_t o, n;
+        LGetCellDataLocation(&o, &n, rd_cell(b + 4), lh);
+        wr16(op, (uint16_t)o);
+        wr16(lp, (uint16_t)n);
+        break;
+    }
+    case 0x38: {                                        /* LGetCell */
+        uint32_t lp = rd32(b + 8), d = rd32(b + 12);
+        if (!arg_ptr(t, lp, 2))
+            return;
+        int16_t n = (int16_t)rd16(lp);
+        if (n > 0 && !arg_ptr(t, d, (uint32_t)n))
+            return;
+        LGetCell(d, &n, rd_cell(b + 4), lh);
+        wr16(lp, (uint16_t)n);
+        break;
+    }
+    case 0x3C: case 0x48: {                             /* LGetSelect, LNextCell */
+        uint32_t cp = rd32(b + 4);
+        if (!arg_ptr(t, cp, 4))
+            return;
+        Cell c = rd_cell(cp);
+        bool r = sel == 0x3C ? LGetSelect(BOOL(8), &c, lh) : LNextCell(BOOL(10), BOOL(8), &c, lh);
+        wr_cell(cp, c);
+        res = r ? 0x100 : 0;
+        break;
+    }
+    case 0x40: res = (uint32_t)LLastClick(lh); break;
+    case 0x44: {                                        /* LNew */
+        Rect rv, db;
+        uint32_t rva = rd32(b + 22), dba = rd32(b + 18);
+        if (!arg_ptr(t, rva, 8) || !arg_ptr(t, dba, 8))
+            return;
+        get_rect(rva, &rv);
+        get_rect(dba, &db);
+        res = LNew(&rv, &db, rd_cell(b + 14), I16(12), rd32(b + 8), BOOL(6), BOOL(4), BOOL(2), BOOL(0));
+        break;
+    }
+    case 0x4C: {                                        /* LRect */
+        uint32_t ra = rd32(b + 8);
+        if (!arg_ptr(t, ra, 8))
+            return;
+        Rect r;
+        LRect(&r, rd_cell(b + 4), lh);
+        put_rect(ra, &r);
+        break;
+    }
+    case 0x50: LScroll(I16(6), I16(4), lh); break;
+    case 0x54: {                                        /* LSearch */
+        uint32_t cp = rd32(b + 4), proc = rd32(b + 8), d = rd32(b + 14);
+        int16_t n = I16(12);
+        if (!arg_ptr(t, cp, 4) || (n > 0 && !arg_ptr(t, d, (uint32_t)n)))
+            return;
+        Cell c = rd_cell(cp);
+        bool r = LSearch(d, n, proc, &c, lh);
+        wr_cell(cp, c);
+        res = r ? 0x100 : 0;
+        break;
+    }
+    case 0x5C: LSetSelect(BOOL(8), rd_cell(b + 4), lh); break;
+    case 0x60: LSize(I16(6), I16(4), lh); break;
+    case 0x64: LUpdate(rd32(b + 4), lh); break;
+    }
+    #undef I16
+    #undef BOOL
+    if (t->failed)
+        return;
+    t->sp = b + st->argbytes;
+    if (st->resbytes == 2) wr16(t->sp, (uint16_t)res);
+    if (st->resbytes == 4) wr32(t->sp, res);
+}
+
 static void sp_Pack3(struct trapctx *t)
 {
     ARGS;

@@ -40,6 +40,10 @@ enum { false = 0, true = 1 };
 #define nil ((void *)0)
 #define NULL ((void *)0)
 enum { noErr = 0, memFullErr = -108, resNotFound = -192 };
+/* Resource Manager: errors, resource attributes, resource file attributes */
+enum { resFNotFound = -193, addResFailed = -194, rmvResFailed = -196, resAttrErr = -198, mapReadErr = -199 };
+enum { resSysHeap = 64, resPurgeable = 32, resLocked = 16, resProtected = 8, resPreload = 4, resChanged = 2 };
+enum { mapReadOnly = 128, mapCompact = 64, mapChanged = 32 };
 
 #pragma pack(push, 2)
 

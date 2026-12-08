@@ -3,8 +3,10 @@
  * (original code; docs/MAC68K.md). One document at a time, in a window
  * with TextEdit and a scroll bar. It opens and saves plain text files
  * through Standard File and the File Manager, and opens the document the
- * Finder launched it with. Like Hello 68k, it is an ordinary Mac
- * application: nothing in it is Ninefold-specific.
+ * Finder launched it with. It keeps each document's window position and
+ * selection in a 'JSTA' resource in the document's resource fork, as
+ * classic editors did. Like Hello 68k, it is an ordinary Mac application:
+ * nothing in it is Ninefold-specific.
  */
 #include "Mac.h"
 
@@ -16,6 +18,10 @@ enum { kAbout = 128, kSaveChanges = 129, kError = 130 };
 enum { kMaxText = 32000 };
 #define kCreator 'NfJt'
 #define kTextType 'TEXT'
+#define kStateType 'JSTA'
+enum { kStateID = 128 };
+/* 'JSTA' 128: the window's top left (global), the selection, the top line */
+struct jsta { short top, left, sel_start, sel_end, line; };
 
 /* TERec fields (Inside Macintosh: Text, 2-74) */
 #define TE_SHORT(te, off) (*(short *)(*(te) + (off)))
@@ -207,6 +213,58 @@ static OSErr write_file(const FSSpec *spec)
     return e ? e : c;
 }
 
+/* ---- the document's state, in its resource fork ---- */
+static void save_state(const FSSpec *spec)
+{
+    short saved = CurResFile();
+    FSpCreateResFile(spec, kCreator, kTextType, 0);     /* dupFNErr if it has one: fine */
+    short ref = FSpOpenResFile(spec, fsRdWrPerm);
+    if (ref == -1)
+        return;                         /* not where resources can be written: no state kept */
+    UseResFile(ref);
+    struct jsta st;
+    Point p = { 0, 0 };
+    SetPort(win);
+    LocalToGlobal(&p);
+    st.top = p.v;
+    st.left = p.h;
+    st.sel_start = TE_SHORT(te, teSelStart);
+    st.sel_end = TE_SHORT(te, teSelEnd);
+    st.line = top_line();
+    Handle h = Get1Resource(kStateType, kStateID);
+    if (h) {
+        SetHandleSize(h, sizeof st);
+        if (!MemError()) {
+            memcpy(*h, &st, sizeof st);
+            ChangedResource(h);
+        }
+    } else if ((h = NewHandle(sizeof st))) {
+        memcpy(*h, &st, sizeof st);
+        AddResource(h, kStateType, kStateID, "\pJotter window");
+    }
+    CloseResFile(ref);                  /* writes the changes */
+    UseResFile(saved);
+}
+
+static void restore_state(const FSSpec *spec)
+{
+    short saved = CurResFile();
+    short ref = FSpOpenResFile(spec, fsRdPerm);
+    if (ref == -1)
+        return;
+    Handle h = Get1Resource(kStateType, kStateID);
+    if (h && GetHandleSize(h) >= (Size)sizeof(struct jsta)) {
+        struct jsta st;
+        memcpy(&st, *h, sizeof st);
+        if (st.top >= 40 && st.left >= 0 && st.top < 700 && st.left < 1000)
+            MoveWindow(win, st.left, st.top, true);
+        TESetSelect(st.sel_start, st.sel_end, te);
+        scroll_to(st.line);
+    }
+    CloseResFile(ref);
+    UseResFile(saved);
+}
+
 static Boolean save_as(void)
 {
     StandardFileReply reply;
@@ -222,6 +280,7 @@ static Boolean save_as(void)
     has_file = true;
     dirty = false;
     set_title(file.name);
+    save_state(&file);
     return true;
 }
 
@@ -235,6 +294,7 @@ static Boolean save(void)
         return false;
     }
     dirty = false;
+    save_state(&file);
     return true;
 }
 
@@ -271,6 +331,7 @@ static void open_spec(const FSSpec *spec)
     has_file = true;
     set_title(file.name);
     scroll_to(0);
+    restore_state(spec);
     InvalRect(&win->portRect);
 }
 

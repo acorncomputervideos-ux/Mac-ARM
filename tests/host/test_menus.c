@@ -55,7 +55,7 @@ static void open_file(const char *path)
     fseek(fp, 0, SEEK_END);
     static struct res_io io[2];
     static int n;
-    io[n] = (struct res_io){ fread_at, NULL, fp, (uint32_t)ftell(fp) };
+    io[n] = (struct res_io){ fread_at, NULL, fp, (uint32_t)ftell(fp), NULL };
     CHECK(OpenResFileWith(&io[n++], path) > 0, "open %s", path);
 }
 

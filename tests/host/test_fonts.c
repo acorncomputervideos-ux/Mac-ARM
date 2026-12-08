@@ -89,7 +89,7 @@ int main(int argc, char **argv)
     FILE *fp = fopen(argv[1], "rb");
     if (!fp) { perror(argv[1]); return 1; }
     fseek(fp, 0, SEEK_END);
-    struct res_io io = { fread_at, NULL, fp, (uint32_t)ftell(fp) };
+    struct res_io io = { fread_at, NULL, fp, (uint32_t)ftell(fp), NULL };
     CHECK(OpenResFileWith(&io, "System.rsrc") > 0, "open System.rsrc");
 
     uint8_t name[256];

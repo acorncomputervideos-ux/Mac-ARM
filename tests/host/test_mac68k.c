@@ -84,7 +84,7 @@ static int16_t open_bytes(const uint8_t *p, uint32_t n, const char *name)
     struct mem *m = malloc(sizeof *m);
     *m = (struct mem){ p, n };
     struct res_io *io = malloc(sizeof *io);
-    *io = (struct res_io){ rf_read, NULL, m, n };
+    *io = (struct res_io){ rf_read, NULL, m, n, NULL };
     int16_t cur = CurResFile();
     int16_t r = OpenResFileWith(io, name);
     UseResFile(cur);
@@ -193,6 +193,37 @@ static int read_back(const char *path, char *buf, int cap)
     return (int)len;
 }
 
+/* Find a resource in a resource fork's bytes (written separately from
+ * resource.c, to check what it wrote). Returns its length, or -1. */
+static int fork_find(const uint8_t *b, int n, uint32_t type, int16_t id, const uint8_t **out)
+{
+#define B32(p) ((uint32_t)(p)[0] << 24 | (uint32_t)(p)[1] << 16 | (uint32_t)(p)[2] << 8 | (p)[3])
+#define B16(p) ((uint16_t)((p)[0] << 8 | (p)[1]))
+    if (n < 16)
+        return -1;
+    uint32_t doff = B32(b), moff = B32(b + 4), dlen = B32(b + 8), mlen = B32(b + 12);
+    if (doff + dlen > (uint32_t)n || moff + mlen > (uint32_t)n || mlen < 30)
+        return -1;
+    const uint8_t *m = b + moff, *tl = m + B16(m + 24);
+    int nt = (int16_t)B16(tl) + 1;
+    for (int i = 0; i < nt; i++) {
+        const uint8_t *te = tl + 2 + 8 * i;
+        if (B32(te) != type)
+            continue;
+        for (int j = 0; j <= (int16_t)B16(te + 4); j++) {
+            const uint8_t *r = tl + B16(te + 6) + 12 * j;
+            if ((int16_t)B16(r) != id)
+                continue;
+            const uint8_t *d = b + doff + (B32(r + 4) & 0xffffff);
+            *out = d + 4;
+            return (int)B32(d);
+        }
+    }
+    return -1;
+#undef B32
+#undef B16
+}
+
 static void test_jotter(const char *card, const char *jotter)
 {
     if (!load_image(card)) {
@@ -231,6 +262,21 @@ static void test_jotter(const char *card, const char *jotter)
     CHECK(len == 27 && !memcmp(buf, "Hi! first line\nsecond line\n", 27), "Command-S saved it (%d bytes: %.*s)",
           len, len > 0 ? len : 0, buf);
 
+    /* and its state, in its resource fork (AddResource, CloseResFile) */
+    struct vfs_dirent d;
+    CHECK(!vfs_stat(doc, &d) && d.type == FOUR_CC('T', 'E', 'X', 'T') && d.creator == FOUR_CC('N', 'f', 'J', 't'),
+          "its Finder info kept");
+    int err;
+    struct vfs_file *rf2 = vfs_open(doc, VFS_RSRC, &err);
+    static uint8_t fork[4096];
+    int flen = rf2 ? vfs_read(rf2, fork, sizeof fork) : -1;
+    if (rf2)
+        vfs_close(rf2);
+    const uint8_t *st = NULL;
+    int stlen = flen > 0 ? fork_find(fork, flen, FOUR_CC('J', 'S', 'T', 'A'), 128, &st) : -1;
+    CHECK(stlen == 10 && st[4] == 0 && st[5] == 4 && st[6] == 0 && st[7] == 4,
+          "a 'JSTA' resource in its resource fork, selection 4-4 (fork %d bytes, resource %d)", flen, stlen);
+
     /* close it, a new document, Command-S: the Save dialog; a name, Return */
     struct step s2[60];
     n = 0;
@@ -246,7 +292,6 @@ static void test_jotter(const char *card, const char *jotter)
     CHECK(!app.crashed, "Jotter: still running (%s)", app.why);
     len = read_back("/NINEBOOT/Saved Note", buf, sizeof buf);
     CHECK(len == 11 && !memcmp(buf, "A new note.", 11), "saved through the Save dialog (%d bytes)", len);
-    struct vfs_dirent d;
     CHECK(!vfs_stat("/NINEBOOT/Saved Note", &d) && d.type == FOUR_CC('T', 'E', 'X', 'T') &&
           d.creator == FOUR_CC('N', 'f', 'J', 't'), "a TEXT file of Jotter's");
     CHECK(title_is("Saved Note"), "the window has its name");
@@ -262,6 +307,17 @@ static void test_jotter(const char *card, const char *jotter)
     s3[n++] = (struct step){ MOVE, 300, 300 };
     steps(s3, n);
     CHECK(title_is("Jotter Note"), "opened through the Open dialog");
+
+    /* its selection came back from its 'JSTA': typing goes in after "Hi! " */
+    struct step s4[10];
+    n = 0;
+    typed("X", s4, &n);
+    s4[n++] = (struct step){ CMDKEY, 's', 0 };
+    s4[n++] = (struct step){ MOVE, 300, 300 };
+    steps(s4, n);
+    len = read_back(doc, buf, sizeof buf);
+    CHECK(len == 28 && !memcmp(buf, "Hi! Xfirst line\nsecond line\n", 28),
+          "the selection was restored from the resource (%d bytes: %.*s)", len, len > 0 ? len : 0, buf);
 
     if (getenv("MAC68K_SHOT_JOTTER")) {
         FILE *f = fopen(getenv("MAC68K_SHOT_JOTTER"), "wb");

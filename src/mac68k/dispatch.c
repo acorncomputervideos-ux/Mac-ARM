@@ -637,8 +637,10 @@ static void res_note(struct mac68k_app *app, int16_t ref)
 }
 
 /* Open the resource fork of the file at `path` (fe: fm_path's answer);
- * a file open already gives its reference number again, as on the Mac. */
-static int16_t res_open(struct mac68k_app *app, const char *path, OSErr fe)
+ * a file open already gives its reference number again, as on the Mac.
+ * `perm` is the File Manager permission: fsRdPerm (1) opens the map
+ * read-only (mapReadOnly), anything else lets changes be written. */
+static int16_t res_open(struct mac68k_app *app, const char *path, OSErr fe, int perm)
 {
     if (fe) {
         rm_set_error(fe);
@@ -650,7 +652,7 @@ static int16_t res_open(struct mac68k_app *app, const char *path, OSErr fe)
         rm_set_error(noErr);
         return r;
     }
-    r = OpenResFilePath(path);
+    r = OpenResFilePathPerm(path, perm != 1);
     if (r > 0)
         res_note(app, r);
     return r;
@@ -674,7 +676,7 @@ static void sp_OpenResFile(struct trapctx *t)
     POP(4);
     char path[512];
     OSErr e = fm_path(&t->app->fm, 0, 0, name, path, sizeof path);
-    wr16(t->sp, (uint16_t)res_open(t->app, path, e));
+    wr16(t->sp, (uint16_t)res_open(t->app, path, e, 0));
 }
 
 /* FUNCTION OpenRFPerm(fileName: Str255; vRefNum: INTEGER; permission: SignedByte): INTEGER */
@@ -683,12 +685,13 @@ static void sp_OpenRFPerm(struct trapctx *t)
     ARGS;
     const uint8_t *name = arg_pstr(t, rd32(sp + 4));
     int16_t vref = (int16_t)rd16(sp + 2);
+    int perm = rd8(sp);
     if (t->failed)
         return;
     POP(8);
     char path[512];
     OSErr e = fm_path(&t->app->fm, vref, 0, name, path, sizeof path);
-    wr16(t->sp, (uint16_t)res_open(t->app, path, e));
+    wr16(t->sp, (uint16_t)res_open(t->app, path, e, perm));
 }
 
 /* FUNCTION HOpenResFile(vRefNum: INTEGER; dirID: LONGINT; fileName: Str255; permission: SignedByte): INTEGER */
@@ -698,12 +701,13 @@ static void sp_HOpenResFile(struct trapctx *t)
     int16_t vref = (int16_t)rd16(sp + 10);
     int32_t dir = (int32_t)rd32(sp + 6);
     const uint8_t *name = arg_pstr(t, rd32(sp + 2));
+    int perm = rd8(sp);
     if (t->failed)
         return;
     POP(12);
     char path[512];
     OSErr e = fm_path(&t->app->fm, vref, dir, name, path, sizeof path);
-    wr16(t->sp, (uint16_t)res_open(t->app, path, e));
+    wr16(t->sp, (uint16_t)res_open(t->app, path, e, perm));
 }
 
 /* PROCEDURE CreateResFile(fileName: Str255) */
@@ -825,8 +829,9 @@ static void sp_HighLevelFSDispatch(struct trapctx *t)
         if (!arg_spec(t, spec))
             return;
         OSErr fe = fm_spec_path(p, spec, path, sizeof path);
+        int perm = rd8(sp);
         POP(st->argbytes);
-        wr16(t->sp, (uint16_t)res_open(t->app, path, fe));
+        wr16(t->sp, (uint16_t)res_open(t->app, path, fe, perm));
         return;
     }
     }

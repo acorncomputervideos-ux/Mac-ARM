@@ -1,5 +1,5 @@
 /*
- * Resource Manager - original implementation (read-only for now).
+ * Resource Manager - original implementation.
  *
  * Resource fork layout ("Inside Macintosh: More Macintosh Toolbox" 1-121):
  *   header: data offset, map offset, data length, map length (4 bytes each)
@@ -16,6 +16,7 @@
 
 #define MAX_FILES 16
 #define M_FILEREF    20
+#define M_ATTRS      22
 #define M_TYPELIST   24
 #define M_NAMELIST   26
 #define REF_SIZE     12
@@ -137,11 +138,11 @@ static uint32_t find_ref(struct rfile *f, ResType type, int16_t id, const uint8_
 static Handle load_ref(struct rfile *f, int16_t fref, uint32_t ref)
 {
     Handle h = rd32(map_base(f) + ref + 8);
-    if (h && deref(h)) {
+    uint8_t attrs = rd8(map_base(f) + ref + 4);
+    if (h && (deref(h) || (attrs & resChanged))) {  /* a changed one has no bytes on disk to reload */
         res_err = noErr;
         return h;
     }
-    uint8_t attrs = rd8(map_base(f) + ref + 4);
     uint32_t doff = rd32(map_base(f) + ref + 4) & 0xffffff;
     THz saved = GetZone();
     if ((attrs & resSysHeap) || fref == sys_ref)
@@ -255,6 +256,10 @@ void ReleaseResource(Handle h)
         res_err = resNotFound;
         return;
     }
+    if (rd8(map_base(file(fr)) + ref + 4) & resChanged) {
+        res_err = resAttrErr;                   /* its changes are not written yet */
+        return;
+    }
     wr32(map_base(file(fr)) + ref + 8, 0);
     DisposeHandle(h);
     res_err = noErr;
@@ -266,6 +271,10 @@ void DetachResource(Handle h)
     uint32_t ref;
     if (!locate(h, &fr, &ref)) {
         res_err = resNotFound;
+        return;
+    }
+    if (rd8(map_base(file(fr)) + ref + 4) & resChanged) {
+        res_err = resAttrErr;                   /* its changes are not written yet */
         return;
     }
     wr32(map_base(file(fr)) + ref + 8, 0);
@@ -334,6 +343,10 @@ int32_t GetResourceSizeOnDisk(Handle h)
         return -1;
     }
     struct rfile *f = file(fr);
+    if (rd8(map_base(f) + ref + 4) & resChanged) {
+        res_err = noErr;
+        return GetHandleSize(h);                /* its bytes are in memory */
+    }
     uint8_t lb[4];
     uint32_t doff = rd32(map_base(f) + ref + 4) & 0xffffff;
     if (f->io.read(f->io.ctx, f->data_off + doff, lb, 4)) {
@@ -483,6 +496,10 @@ int16_t OpenResFileWith(const struct res_io *io, const char *name)
     }
     int16_t ref = (int16_t)(slot + 1);
     wr16(deref(f->map) + M_FILEREF, (uint16_t)ref);
+    uint16_t fa = rd16(deref(f->map) + M_ATTRS) & ~mapChanged;
+    if (!io->write)
+        fa |= mapReadOnly;
+    wr16(deref(f->map) + M_ATTRS, fa);
     f->open = true;
     f->seq = next_seq++;
     for (size_t i = 0; name && name[i] && i < sizeof f->name - 1; i++)
@@ -501,6 +518,9 @@ void CloseResFile(int16_t ref)
         res_err = resFNotFound;
         return;
     }
+    UpdateResFile(ref);                         /* as on the Mac: changes are written first */
+    OSErr upd = res_err;
+    f = file(ref);
     for (int t = 0; t < ntypes(f); t++)
         for (int j = 0; j < entry_count(f, t); j++) {
             uint32_t r = ref_entry(f, t, j);
@@ -516,7 +536,421 @@ void CloseResFile(int16_t ref)
     f->open = false;
     if (sys_ref == ref)
         sys_ref = 0;
+    res_err = upd;
+}
+
+/* ---- changing resources ----
+ *
+ * The map stays in its on-disk layout in memory. A change that adds or
+ * removes an entry, or a name, builds a new map handle from the old one
+ * (rebuild); attributes and ids are changed in place. Changed and added
+ * resources carry resChanged: their bytes are in their handles (made
+ * unpurgeable) until UpdateResFile writes the fork again. */
+
+struct edit {
+    uint32_t drop;                  /* reference entry to remove, or 0 */
+    uint32_t rename;                /* reference entry to give new_id and new_name, or 0 */
+    int16_t new_id;
+    const uint8_t *new_name;        /* NULL keeps the name; empty: no name */
+    bool add;                       /* add an entry: */
+    ResType type;
+    int16_t id;
+    const uint8_t *name;            /* NULL or empty: no name */
+    uint8_t attrs;
+    Handle h;
+};
+
+static uint32_t plen(const uint8_t *p) { return p && p[0] ? (uint32_t)p[0] + 1 : 0; }
+
+/* Bytes the name of reference entry r takes in the new map. */
+static uint32_t name_len(struct rfile *f, uint32_t r, const struct edit *e)
+{
+    if (r == e->rename && e->new_name)
+        return plen(e->new_name);
+    uint32_t m = map_base(f);
+    uint16_t no = rd16(m + r + 2);
+    return no == 0xffff ? 0 : (uint32_t)rd8(m + rd16(m + M_NAMELIST) + no) + 1;
+}
+
+/* Put a name into the new map's name list; returns its offset (0xffff: none). */
+static uint16_t put_name(uint32_t nm, uint32_t nl, uint32_t *np, const uint8_t *src, uint32_t n)
+{
+    if (!n)
+        return 0xffff;
+    memmove(G(nm + nl + *np), src, n);
+    uint16_t off = (uint16_t)*np;
+    *np += n;
+    return off;
+}
+
+static void put_added(uint32_t dst, uint32_t nm, uint32_t nl, uint32_t *np, const struct edit *e)
+{
+    wr16(dst, (uint16_t)e->id);
+    wr16(dst + 2, put_name(nm, nl, np, e->name, plen(e->name)));
+    wr32(dst + 4, (uint32_t)e->attrs << 24);    /* no bytes on disk yet */
+    wr32(dst + 8, e->h);
+}
+
+static bool rebuild(struct rfile *f, const struct edit *e)
+{
+    int ont = ntypes(f);
+    int add_t = e->add ? find_type(f, e->type) : -1;
+    bool new_type = e->add && add_t < 0;
+    uint32_t nt = new_type, nr = e->add, names = e->add ? plen(e->name) : 0;
+    for (int t = 0; t < ont; t++) {
+        uint32_t k = t == add_t;
+        for (int j = 0; j < entry_count(f, t); j++) {
+            uint32_t r = ref_entry(f, t, j);
+            if (r == e->drop)
+                continue;
+            k++;
+            names += name_len(f, r, e);
+        }
+        nt += k > 0;
+        nr += k;
+    }
+    uint32_t nl = M_NAMELIST + 2 + 2 + 8 * nt + REF_SIZE * nr;   /* the type list starts at 28 */
+    if (nl - 28 > 0xffff || names > 0xffff) {
+        res_err = addResFailed;                 /* past what the map's 16-bit offsets reach */
+        return false;
+    }
+    THz saved = GetZone();
+    SetZone(SystemZone());
+    Handle nh = NewHandle((Size)(nl + names));
+    SetZone(saved);
+    if (!nh) {
+        res_err = memFullErr;
+        return false;
+    }
+    uint32_t om = map_base(f), nm = deref(nh);   /* (after the allocation: the old map may have moved) */
+    memmove(G(nm), G(om), 28);                  /* header copy, next map, file ref, attributes */
+    wr16(nm + M_ATTRS, rd16(nm + M_ATTRS) | mapChanged);
+    wr16(nm + M_TYPELIST, 28);
+    wr16(nm + M_NAMELIST, (uint16_t)nl);
+    wr16(nm + 28, (uint16_t)(nt - 1));
+    uint32_t te = 30, rl = 2 + 8 * nt, np = 0;  /* rl: offset of the next ref entry from the type list */
+    for (int t = 0; t < ont; t++) {
+        uint32_t first = rl;
+        for (int j = 0; j < entry_count(f, t); j++) {
+            uint32_t r = ref_entry(f, t, j);
+            if (r == e->drop)
+                continue;
+            uint32_t dst = nm + 28 + rl;
+            memmove(G(dst), G(om + r), REF_SIZE);
+            if (r == e->rename)
+                wr16(dst, (uint16_t)e->new_id);
+            uint16_t no = rd16(om + r + 2);
+            if (r == e->rename && e->new_name)
+                wr16(dst + 2, put_name(nm, nl, &np, e->new_name, plen(e->new_name)));
+            else if (no != 0xffff) {
+                uint32_t s = om + rd16(om + M_NAMELIST) + no;
+                wr16(dst + 2, put_name(nm, nl, &np, G(s), (uint32_t)rd8(s) + 1));
+            }
+            rl += REF_SIZE;
+        }
+        if (t == add_t) {
+            put_added(nm + 28 + rl, nm, nl, &np, e);
+            rl += REF_SIZE;
+        }
+        if (rl == first)
+            continue;                           /* its last resource went */
+        wr32(nm + te, entry_type(f, t));
+        wr16(nm + te + 4, (uint16_t)((rl - first) / REF_SIZE - 1));
+        wr16(nm + te + 6, (uint16_t)first);
+        te += 8;
+    }
+    if (new_type) {
+        put_added(nm + 28 + rl, nm, nl, &np, e);
+        wr32(nm + te, e->type);
+        wr16(nm + te + 4, 0);
+        wr16(nm + te + 6, (uint16_t)rl);
+    }
+    DisposeHandle(f->map);
+    f->map = nh;
+    return true;
+}
+
+static void mark_map(struct rfile *f) { wr16(map_base(f) + M_ATTRS, rd16(map_base(f) + M_ATTRS) | mapChanged); }
+
+/* A Pascal string copied out of memory that may move (NULL stays NULL). */
+static const uint8_t *keep_name(uint8_t *buf, const uint8_t *name)
+{
+    if (!name)
+        return NULL;
+    memcpy(buf, name, (size_t)name[0] + 1);
+    return buf;
+}
+
+void AddResource(Handle h, ResType type, int16_t id, const uint8_t *name)
+{
+    struct rfile *f = file(cur_ref);
+    int16_t fr;
+    uint32_t ref;
+    if (!f || !h || locate(h, &fr, &ref)) {     /* nil, or already a resource */
+        res_err = addResFailed;
+        return;
+    }
+    uint8_t nb[256];
+    struct edit e = { .add = true, .type = type, .id = id, .name = keep_name(nb, name), .attrs = resChanged, .h = h };
+    if (!rebuild(f, &e))
+        return;
+    HSetRBit(h);
+    HNoPurge(h);
     res_err = noErr;
+}
+
+void ChangedResource(Handle h)
+{
+    int16_t fr;
+    uint32_t ref;
+    if (!locate(h, &fr, &ref)) {
+        res_err = resNotFound;
+        return;
+    }
+    struct rfile *f = file(fr);
+    uint32_t a = map_base(f) + ref + 4;
+    if (rd8(a) & resProtected) {
+        res_err = resAttrErr;
+        return;
+    }
+    wr8(a, rd8(a) | resChanged);
+    mark_map(f);
+    HNoPurge(h);
+    res_err = noErr;
+}
+
+void RemoveResource(Handle h)
+{
+    int16_t fr;
+    uint32_t ref;
+    if (!locate(h, &fr, &ref)) {
+        res_err = rmvResFailed;
+        return;
+    }
+    struct rfile *f = file(fr);
+    if (rd8(map_base(f) + ref + 4) & resProtected) {
+        res_err = rmvResFailed;
+        return;
+    }
+    struct edit e = { .drop = ref };
+    if (!rebuild(f, &e))
+        return;
+    HClrRBit(h);                                /* the handle is the caller's now */
+    res_err = noErr;
+}
+
+void SetResInfo(Handle h, int16_t id, const uint8_t *name)
+{
+    int16_t fr;
+    uint32_t ref;
+    if (!locate(h, &fr, &ref)) {
+        res_err = resNotFound;
+        return;
+    }
+    struct rfile *f = file(fr);
+    if (rd8(map_base(f) + ref + 4) & resProtected) {
+        res_err = resAttrErr;
+        return;
+    }
+    if (!name) {                                /* the id alone: in place */
+        wr16(map_base(f) + ref, (uint16_t)id);
+        mark_map(f);
+        res_err = noErr;
+        return;
+    }
+    uint8_t nb[256];
+    struct edit e = { .rename = ref, .new_id = id, .new_name = keep_name(nb, name) };
+    if (rebuild(f, &e))
+        res_err = noErr;
+}
+
+void SetResAttrs(Handle h, int16_t attrs)
+{
+    int16_t fr;
+    uint32_t ref;
+    if (!locate(h, &fr, &ref)) {
+        res_err = resNotFound;
+        return;
+    }
+    struct rfile *f = file(fr);
+    wr8(map_base(f) + ref + 4, (uint8_t)attrs);
+    if (attrs & resChanged)
+        HNoPurge(h);
+    mark_map(f);
+    res_err = noErr;
+}
+
+int16_t GetResFileAttrs(int16_t ref)
+{
+    struct rfile *f = file(ref == 0 ? sys_ref : ref);
+    if (!f) {
+        res_err = resFNotFound;
+        return 0;
+    }
+    res_err = noErr;
+    return (int16_t)rd16(map_base(f) + M_ATTRS);
+}
+
+void SetResFileAttrs(int16_t ref, int16_t attrs)
+{
+    struct rfile *f = file(ref == 0 ? sys_ref : ref);
+    if (!f) {
+        res_err = resFNotFound;
+        return;
+    }
+    if (!f->io.write)
+        attrs |= mapReadOnly;                   /* nowhere to write it */
+    wr16(map_base(f) + M_ATTRS, (uint16_t)attrs);
+    res_err = noErr;
+}
+
+static int16_t unique(ResType type, bool one)
+{
+    res_err = noErr;
+    for (int id = 128; id <= 32767; id++) {
+        bool used = false;
+        for (int16_t r = cur_ref; r && !used; r = one ? 0 : below(r))
+            used = find_ref(file(r), type, (int16_t)id, NULL) != 0;
+        if (!used)
+            return (int16_t)id;
+    }
+    return 0;
+}
+
+int16_t UniqueID(ResType type) { return unique(type, false); }
+
+/* On the Mac, SetResPurge(true) has the Memory Manager write a changed
+ * resource before purging it. Here changed resources are never purgeable
+ * (ChangedResource and AddResource make them so), so there is nothing to
+ * install. */
+void SetResPurge(bool install) { (void)install; res_err = noErr; }
+int16_t Unique1ID(ResType type) { return unique(type, true); }
+
+/* The fork again: 256 bytes of header, every resource's length and bytes
+ * (changed ones from their handles, the others from the old fork), then
+ * the map with the new data offsets, no handles and no changed marks. */
+void UpdateResFile(int16_t ref)
+{
+    struct rfile *f = file(ref == 0 ? sys_ref : ref);
+    if (!f) {
+        res_err = resFNotFound;
+        return;
+    }
+    res_err = noErr;
+    uint16_t fa = rd16(map_base(f) + M_ATTRS);
+    bool dirty = fa & mapChanged;
+    for (int t = 0; t < ntypes(f) && !dirty; t++)
+        for (int j = 0; j < entry_count(f, t) && !dirty; j++)
+            dirty = rd8(map_base(f) + ref_entry(f, t, j) + 4) & resChanged;
+    if (!dirty || (fa & mapReadOnly))
+        return;                                 /* nothing to write, or not allowed to */
+    if (!f->io.write) {
+        res_err = wrPermErr;
+        return;
+    }
+    /* sizes first */
+    uint64_t dlen = 0;
+    for (int t = 0; t < ntypes(f); t++)
+        for (int j = 0; j < entry_count(f, t); j++) {
+            uint32_t r = ref_entry(f, t, j), m = map_base(f);
+            uint32_t len;
+            if (rd8(m + r + 4) & resChanged) {
+                Handle h = rd32(m + r + 8);
+                len = h && deref(h) ? (uint32_t)GetHandleSize(h) : 0;
+            } else {
+                uint8_t lb[4];
+                if (f->io.read(f->io.ctx, f->data_off + (rd32(m + r + 4) & 0xffffff), lb, 4)) {
+                    res_err = ioErr;
+                    return;
+                }
+                len = be32(lb);
+            }
+            dlen += 4 + (uint64_t)len;
+        }
+    uint32_t mlen = (uint32_t)GetHandleSize(f->map);
+    if (dlen > 0xffffff) {
+        res_err = dskFulErr;                    /* past the 24-bit data offsets */
+        return;
+    }
+    uint32_t total = 256 + (uint32_t)dlen + mlen;
+    THz saved = GetZone();
+    SetZone(SystemZone());
+    Ptr buf = NewPtr((Size)total);
+    SetZone(saved);
+    if (!buf) {
+        res_err = memFullErr;
+        return;
+    }
+    memset(G(buf), 0, 256);
+    uint32_t moff = 256 + (uint32_t)dlen, bm = buf + moff;
+    memmove(G(bm), G(map_base(f)), mlen);
+    uint32_t hdr[4] = { 256, moff, (uint32_t)dlen, mlen };
+    for (int i = 0; i < 4; i++) {
+        wr32(buf + 4 * (uint32_t)i, hdr[i]);
+        wr32(bm + 4 * (uint32_t)i, hdr[i]);    /* the map starts with a copy of the header */
+    }
+    wr32(bm + 16, 0);                           /* next map handle */
+    wr16(bm + M_FILEREF, 0);
+    wr16(bm + M_ATTRS, fa & ~mapChanged);
+    uint32_t d = 0;
+    OSErr err = noErr;
+    for (int t = 0; t < ntypes(f) && !err; t++)
+        for (int j = 0; j < entry_count(f, t) && !err; j++) {
+            uint32_t r = ref_entry(f, t, j), m = map_base(f);
+            uint8_t attrs = rd8(m + r + 4);
+            uint32_t len, at = buf + 256 + d;
+            if (attrs & resChanged) {
+                Handle h = rd32(m + r + 8);
+                len = h && deref(h) ? (uint32_t)GetHandleSize(h) : 0;
+                if (len)
+                    memmove(G(at + 4), G(deref(h)), len);
+            } else {
+                uint32_t od = f->data_off + (rd32(m + r + 4) & 0xffffff);
+                uint8_t lb[4];
+                err = f->io.read(f->io.ctx, od, lb, 4) ? ioErr : noErr;
+                len = be32(lb);
+                if (!err && len && f->io.read(f->io.ctx, od + 4, G(at + 4), len))
+                    err = ioErr;
+            }
+            wr32(at, len);
+            wr32(bm + r, rd32(m + r));         /* id, name offset */
+            wr32(bm + r + 4, (uint32_t)(attrs & ~resChanged) << 24 | d);
+            wr32(bm + r + 8, 0);
+            d += 4 + len;
+        }
+    if (!err)
+        err = f->io.write(f->io.ctx, G(buf), total);
+    if (!err) {                                 /* the map in memory follows the new fork */
+        uint32_t m = map_base(f);
+        for (int t = 0; t < ntypes(f); t++)
+            for (int j = 0; j < entry_count(f, t); j++) {
+                uint32_t r = ref_entry(f, t, j);
+                wr32(m + r + 4, rd32(bm + r + 4));
+            }
+        wr16(m + M_ATTRS, fa & ~mapChanged);
+        f->data_off = 256;
+        f->data_len = (uint32_t)dlen;
+        f->io.size = total;
+    }
+    DisposePtr(buf);
+    res_err = err;
+}
+
+/* WriteResource writes the whole file (the map with it), which leaves the
+ * resource's bytes on disk as the Mac's does. */
+void WriteResource(Handle h)
+{
+    int16_t fr;
+    uint32_t ref;
+    if (!locate(h, &fr, &ref)) {
+        res_err = resNotFound;
+        return;
+    }
+    if (!(rd8(map_base(file(fr)) + ref + 4) & resChanged)) {
+        res_err = noErr;
+        return;
+    }
+    UpdateResFile(fr);
 }
 
 const uint8_t *res_bytes(ResType type, int16_t id, Size *len)

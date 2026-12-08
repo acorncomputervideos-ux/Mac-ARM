@@ -35,12 +35,13 @@
 #include "toolbox/mactypes.h"
 #include "vfs.h"
 
-/* result codes (Inside Macintosh: Files); ioErr, eofErr and fnfErr are in mactypes.h */
+/* result codes (Inside Macintosh: Files); ioErr, eofErr, fnfErr, dskFulErr
+ * and wrPermErr are in mactypes.h */
 enum {
-    dirFulErr = -33, dskFulErr = -34, nsvErr = -35, bdNamErr = -37, fnOpnErr = -38,
+    dirFulErr = -33, nsvErr = -35, bdNamErr = -37, fnOpnErr = -38,
     posErr = -40, tmfoErr = -42, wPrErr = -44, fLckdErr = -45,
     vLckdErr = -46, fBsyErr = -47, dupFNErr = -48, opWrErr = -49, fm_paramErr = -50, rfNumErr = -51,
-    gfpErr = -52, permErr = -54, wrPermErr = -61, fm_memFullErr = -108, dirNFErr = -120,
+    gfpErr = -52, permErr = -54, fm_memFullErr = -108, dirNFErr = -120,
     tmwdoErr = -121, badMovErr = -122, wrgVolTypErr = -123, notAFileErr = -1302,
 };
 

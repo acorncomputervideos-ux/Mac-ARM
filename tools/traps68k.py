@@ -371,6 +371,19 @@ A80F   void Get1IndType(ResType *theType, short index)
 A9A8   void GetResInfo(Handle theResource, short *theID, ResType *theType, Str255 name)
 A9A6   short GetResAttrs(Handle theResource)
 A9A5   long GetResourceSizeOnDisk(Handle theResource)
+A821   long GetMaxResourceSize(Handle theResource) =GetResourceSizeOnDisk
+A9AB   void AddResource(Handle theData, ResType theType, short theID, ConstStr255Param name)
+A9AA   void ChangedResource(Handle theResource)
+A9AD   void RemoveResource(Handle theResource)
+A9B0   void WriteResource(Handle theResource)
+A999   void UpdateResFile(short refNum)
+A9A9   void SetResInfo(Handle theResource, short theID, ConstStr255Param name)
+A9A7   void SetResAttrs(Handle theResource, short attrs)
+A9F6   short GetResFileAttrs(short refNum)
+A9F7   void SetResFileAttrs(short refNum, short attrs)
+A9C1   short UniqueID(ResType theType)
+A810   short Unique1ID(ResType theType)
+A993   void SetResPurge(Boolean install)
 
 # ---- Toolbox Utilities, Segment Loader, debugging ----
 A9BA ! StringHandle GetString(short stringID)
@@ -457,9 +470,7 @@ KNOWN_MISSING = {
     0xA8F3: "OpenPicture", 0xA8F4: "ClosePicture", 0xA8F5: "KillPicture", 0xA8F6: "DrawPicture",
     0xA9BC: "GetPicture", 0xA817: "CopyMask", 0xA865: "GetPixel", 0xA898: "GetPenState",
     0xA899: "SetPenState", 0xA9E0: "Munger", 0xA906: "NewString", 0xA907: "SetString",
-    0xA9C1: "UniqueID", 0xA9AB: "AddResource", 0xA9B0: "WriteResource", 0xA9AA: "ChangedResource",
-    0xA9AD: "RemoveResource", 0xA999: "UpdateResFile",
-    0xA9A9: "SetResInfo", 0xA9A7: "SetResAttrs", 0xA9E7: "Pack0 (List Manager)",
+    0xA9E7: "Pack0 (List Manager)",
     0xA9EB: "Pack4 (SANE floating point)",
     0xA9EC: "Pack5 (SANE elementary functions)", 0xA9ED: "Pack6 (International Utilities)",
     0xA816: "Pack8 (Apple Event Manager)", 0xA9F2: "Launch", 0xA9F3: "Chain",

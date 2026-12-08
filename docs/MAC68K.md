@@ -144,6 +144,16 @@ HFS and HFS Plus disks and images):
   `HOpenResFile`, `FSpOpenResFile`, and `CreateResFile`,
   `HCreateResFile`, `FSpCreateResFile` (an empty resource fork). Files
   an application opens are closed when it ends.
+* **Writing resources** (8d, `src/toolbox/resource.c`): `AddResource`,
+  `ChangedResource`, `RemoveResource`, `SetResInfo`, `SetResAttrs`,
+  `WriteResource`, `UpdateResFile`, `Get`/`SetResFileAttrs`,
+  `UniqueID`/`Unique1ID`. Changes are made to the map in memory;
+  `UpdateResFile` (and `WriteResource` and `CloseResFile`, which call it)
+  writes the whole resource fork again in the standard layout, to the
+  `._` file on the card. A file opened with `fsRdPerm` is read-only
+  (`mapReadOnly`): its changes stay in memory, as on the Mac. As on the
+  Mac, a changed resource can't be released or detached until it is
+  written (`resAttrErr`), and protected ones can't be changed or removed.
 * **Standard File** (`src/toolbox/stdfile.c`): `SFGetFile`, `SFPutFile`,
   `SFPGetFile`, `SFPPutFile`, `StandardGetFile`, `StandardPutFile`, and
   `CustomGetFile`/`CustomPutFile` without their custom parts. The Open
@@ -278,8 +288,9 @@ soon as Jotter quit.
 ## Limits
 
 * **Files, not everything:** HFS volumes are read-only, and so are
-  MacBinary files; writing resources (`AddResource`, `UpdateResFile`)
-  is not there yet, only creating an empty resource fork. Asynchronous
+  MacBinary files and resources kept in a data fork (as the ROM and
+  System files are), so their resources can't be changed there. An
+  application's own file is opened read-only too. Asynchronous
   File Manager calls complete at once and their completion routines are
   not called. File locking is not kept (FAT has none). Standard File
   ignores dialog hooks, modal filters and custom items. A document opened

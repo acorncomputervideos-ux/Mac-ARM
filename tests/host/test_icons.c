@@ -27,7 +27,7 @@ static int16_t open_file(const char *d, const char *name)
     FILE *f = fopen(path, "rb");
     if (!f) { perror(path); exit(1); }
     fseek(f, 0, SEEK_END);
-    struct res_io io = { fread_at, fclose_cb, f, (uint32_t)ftell(f) };
+    struct res_io io = { fread_at, fclose_cb, f, (uint32_t)ftell(f), NULL };
     int16_t r = OpenResFileWith(&io, name);
     if (r < 0) fclose(f);
     return r;

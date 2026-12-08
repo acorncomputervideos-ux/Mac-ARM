@@ -198,6 +198,7 @@ test: $(BUILD)/System.rsrc $(BUILD)/ROM.rsrc $(BUILD)/apps/Sketch.elf $(M68K_APP
 	python3 tests/host/mk_rsrc_tests.py $(BUILD)/tests/rsrc
 	$(HOSTCC) -std=c11 -O1 -Wall -Wextra -Isrc/include -Isrc tests/host/test_resource.c src/toolbox/resource.c src/toolbox/memory.c -o $(BUILD)/tests/test_resource
 	$(BUILD)/tests/test_resource $(BUILD)/tests/rsrc
+	python3 tests/host/check_rsrc_written.py $(BUILD)/tests/rsrc
 	python3 tests/host/mk_icon_tests.py $(BUILD)/tests/icons
 	$(HOSTCC) -std=c11 -O1 -Wall -Wextra -Isrc/include -Isrc tests/host/test_icons.c src/toolbox/icons.c src/toolbox/resource.c src/toolbox/memory.c -o $(BUILD)/tests/test_icons
 	$(BUILD)/tests/test_icons $(BUILD)/tests/icons $(BUILD)/ROM.rsrc

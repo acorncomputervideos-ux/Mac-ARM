@@ -34,7 +34,12 @@ enum {
     memLockedErr = -117,       /* block is locked */
     resNotFound  = -192,
     resFNotFound = -193,       /* resource file not found */
+    addResFailed = -194,       /* AddResource failed */
+    rmvResFailed = -196,       /* RemoveResource failed */
+    resAttrErr   = -198,       /* attribute inconsistent with operation */
     mapReadErr   = -199,       /* map inconsistent with operation */
+    dskFulErr    = -34,        /* disk full */
+    wrPermErr    = -61,        /* write permission error */
     eofErr       = -39,
     ioErr        = -36,
     fnfErr       = -43,

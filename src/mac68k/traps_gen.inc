@@ -2071,6 +2071,92 @@ static void tb_GetResourceSizeOnDisk(struct trapctx *t)
     t->sp = sp + 4;
     wr32(t->sp, r);
 }
+static void tb_GetMaxResourceSize(struct trapctx *t)
+{
+    uint32_t sp = t->sp;
+    uint32_t r = GetResourceSizeOnDisk(rd32(sp + 0));
+    t->sp = sp + 4;
+    wr32(t->sp, r);
+}
+static void tb_AddResource(struct trapctx *t)
+{
+    uint32_t sp = t->sp;
+    uint8_t *q3 = arg_ptr(t, rd32(sp + 0), 1);
+    if (t->failed) return;
+    AddResource(rd32(sp + 10), rd32(sp + 6), (int16_t)rd16(sp + 4), q3);
+    t->sp = sp + 14;
+}
+static void tb_ChangedResource(struct trapctx *t)
+{
+    uint32_t sp = t->sp;
+    ChangedResource(rd32(sp + 0));
+    t->sp = sp + 4;
+}
+static void tb_RemoveResource(struct trapctx *t)
+{
+    uint32_t sp = t->sp;
+    RemoveResource(rd32(sp + 0));
+    t->sp = sp + 4;
+}
+static void tb_WriteResource(struct trapctx *t)
+{
+    uint32_t sp = t->sp;
+    WriteResource(rd32(sp + 0));
+    t->sp = sp + 4;
+}
+static void tb_UpdateResFile(struct trapctx *t)
+{
+    uint32_t sp = t->sp;
+    UpdateResFile((int16_t)rd16(sp + 0));
+    t->sp = sp + 2;
+}
+static void tb_SetResInfo(struct trapctx *t)
+{
+    uint32_t sp = t->sp;
+    uint8_t *q2 = arg_ptr(t, rd32(sp + 0), 1);
+    if (t->failed) return;
+    SetResInfo(rd32(sp + 6), (int16_t)rd16(sp + 4), q2);
+    t->sp = sp + 10;
+}
+static void tb_SetResAttrs(struct trapctx *t)
+{
+    uint32_t sp = t->sp;
+    SetResAttrs(rd32(sp + 2), (int16_t)rd16(sp + 0));
+    t->sp = sp + 6;
+}
+static void tb_GetResFileAttrs(struct trapctx *t)
+{
+    uint32_t sp = t->sp;
+    int16_t r = GetResFileAttrs((int16_t)rd16(sp + 0));
+    t->sp = sp + 2;
+    wr16(t->sp, (uint16_t)r);
+}
+static void tb_SetResFileAttrs(struct trapctx *t)
+{
+    uint32_t sp = t->sp;
+    SetResFileAttrs((int16_t)rd16(sp + 2), (int16_t)rd16(sp + 0));
+    t->sp = sp + 4;
+}
+static void tb_UniqueID(struct trapctx *t)
+{
+    uint32_t sp = t->sp;
+    int16_t r = UniqueID(rd32(sp + 0));
+    t->sp = sp + 4;
+    wr16(t->sp, (uint16_t)r);
+}
+static void tb_Unique1ID(struct trapctx *t)
+{
+    uint32_t sp = t->sp;
+    int16_t r = Unique1ID(rd32(sp + 0));
+    t->sp = sp + 4;
+    wr16(t->sp, (uint16_t)r);
+}
+static void tb_SetResPurge(struct trapctx *t)
+{
+    uint32_t sp = t->sp;
+    SetResPurge(rd8(sp + 0) != 0);
+    t->sp = sp + 2;
+}
 static void sp_GetString(struct trapctx *t);
 static void sp_GetCursor(struct trapctx *t);
 static void sp_GetIcon(struct trapctx *t);
@@ -2396,6 +2482,19 @@ static const struct tbtrap tb_traps[] = {
     { 0x1a8, 16, 0, tb_GetResInfo, "GetResInfo" },
     { 0x1a6, 4, 2, tb_GetResAttrs, "GetResAttrs" },
     { 0x1a5, 4, 4, tb_GetResourceSizeOnDisk, "GetResourceSizeOnDisk" },
+    { 0x021, 4, 4, tb_GetMaxResourceSize, "GetMaxResourceSize" },
+    { 0x1ab, 14, 0, tb_AddResource, "AddResource" },
+    { 0x1aa, 4, 0, tb_ChangedResource, "ChangedResource" },
+    { 0x1ad, 4, 0, tb_RemoveResource, "RemoveResource" },
+    { 0x1b0, 4, 0, tb_WriteResource, "WriteResource" },
+    { 0x199, 2, 0, tb_UpdateResFile, "UpdateResFile" },
+    { 0x1a9, 10, 0, tb_SetResInfo, "SetResInfo" },
+    { 0x1a7, 6, 0, tb_SetResAttrs, "SetResAttrs" },
+    { 0x1f6, 2, 2, tb_GetResFileAttrs, "GetResFileAttrs" },
+    { 0x1f7, 4, 0, tb_SetResFileAttrs, "SetResFileAttrs" },
+    { 0x1c1, 4, 2, tb_UniqueID, "UniqueID" },
+    { 0x010, 4, 2, tb_Unique1ID, "Unique1ID" },
+    { 0x193, 2, 0, tb_SetResPurge, "SetResPurge" },
     { 0x1ba, 2, 4, sp_GetString, "GetString" },
     { 0x1b9, 2, 4, sp_GetCursor, "GetCursor" },
     { 0x1bb, 2, 4, sp_GetIcon, "GetIcon" },
@@ -2520,15 +2619,7 @@ static const struct trapname missing_names[] = {
     { 0xa8fd, "PrGlue (printing)" },
     { 0xa906, "NewString" },
     { 0xa907, "SetString" },
-    { 0xa999, "UpdateResFile" },
-    { 0xa9a7, "SetResAttrs" },
-    { 0xa9a9, "SetResInfo" },
-    { 0xa9aa, "ChangedResource" },
-    { 0xa9ab, "AddResource" },
-    { 0xa9ad, "RemoveResource" },
-    { 0xa9b0, "WriteResource" },
     { 0xa9bc, "GetPicture" },
-    { 0xa9c1, "UniqueID" },
     { 0xa9c6, "SecondsToDate" },
     { 0xa9c7, "DateToSeconds" },
     { 0xa9c9, "SysError" },

@@ -50,6 +50,9 @@ MenuHandle GetMenuHandle(int16_t menuID);
 int16_t GetMBarHeight(void);
 
 int32_t MenuSelect(Point start);                   /* menuID << 16 | item, or 0 */
+/* A pop-up menu with `item` at (top, left), global; tracked while the button is down. */
+int32_t PopUpMenuSelect(MenuHandle m, int16_t top, int16_t left, int16_t item);
+void InsertResMenu(MenuHandle m, ResType type, int16_t after);
 int32_t MenuKey(int16_t ch);                       /* command-key equivalent */
 void HiliteMenu(int16_t menuID);                   /* 0: none */
 void FlashMenuBar(int16_t menuID);

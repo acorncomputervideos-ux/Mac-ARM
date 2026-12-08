@@ -37,6 +37,8 @@
 #include "toolbox/dialogs.h"
 #include "toolbox/filemgr.h"
 #include "toolbox/stdfile.h"
+#include "toolbox/scrap.h"
+#include "toolbox/intl.h"
 #include "vfs.h"
 
 #ifdef HOST_TEST
@@ -679,6 +681,8 @@ static bool arg_spec(struct trapctx *t, uint32_t a)
     bad(t, "an FSSpec outside its memory");
     return false;
 }
+
+#include "mac68k/moretraps.inc"
 
 static void res_note(struct mac68k_app *app, int16_t ref)
 {
@@ -1689,6 +1693,7 @@ static void os_trap(struct mac68k_app *app, uint16_t w)
             return;
         }
         break;
+    case 0x93: os_microseconds(c); return;              /* Microseconds: A0 high, D0 low */
     case 0x98: set_d0(c, 0); return;                    /* HWPriv: caches, nothing to do */
     case 0xBD: set_d0(c, 0); return;                    /* FlushCodeCache: no cache to flush */
     }
@@ -1903,6 +1908,14 @@ static void make_stubs(void)
     }
     wr16(MAC68K_RETURN, 0x4E71);        /* never run: callbacks stop when they get here */
     wr16(MAC68K_EXIT, 0xA9F4);          /* _ExitToShell */
+    /* FUNCTION filter(d, VAR event, VAR item): BOOLEAN; FALSE: ModalDialog
+     * handles the event itself (Return, Escape, Command-period included). */
+    static const uint16_t std_filter[] = { 0x205F,          /* MOVE.L (SP)+,A0   the return address */
+                                           0x4FEF, 0x000C,  /* LEA 12(SP),SP     the parameters */
+                                           0x4257,          /* CLR.W (SP)        FALSE */
+                                           0x4ED0 };        /* JMP (A0) */
+    for (unsigned i = 0; i < sizeof std_filter / sizeof std_filter[0]; i++)
+        wr16(MAC68K_STDFILTER + 2u * i, std_filter[i]);
 }
 
 bool mac68k_is_app(int16_t resfile)

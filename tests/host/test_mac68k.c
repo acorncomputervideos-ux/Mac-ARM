@@ -128,6 +128,13 @@ static struct mac68k_app app;
 static int16_t launch(int16_t rf, const char *name)
 {
     char why[120] = "";
+    /* On Ninefold each process has its own menu bar, and its windows close
+     * when it ends; here applications run one after another, so the last
+     * one's are put away first (a window left behind would ask for updates
+     * forever, and its menus would answer the next one's keys). */
+    for (WindowPtr w; (w = wm_first_window()) != 0;)
+        DisposeWindow(w);
+    ClearMenuBar();
     int r = mac68k_load(&app, rf, name, why, sizeof why);
     CHECK(r == 0, "%s: load: %s", name, why);
     return (int16_t)r;
@@ -520,6 +527,42 @@ static void test_plotter(const char *path)
     CloseResFile(rf);
 }
 
+/* ---- Gazette, built with Retro68 (apps68k/retro68/gazette): milestone 8i's Toolbox ---- */
+static void test_gazette(const char *path)
+{
+    int16_t rf = open_appledouble(path);
+    CHECK(rf > 0 && mac68k_is_app(rf), "Gazette is a 68k application");
+    if (rf <= 0)
+        return;
+    UseResFile(rf);
+    if (launch(rf, "Gazette")) {
+        CloseResFile(rf);
+        return;
+    }
+    struct step idle[] = { { MOVE, 300, 300 }, { MOVE, 300, 300 } };
+    drive(idle, 2);
+    CHECK(!app.crashed, "Gazette runs (%s)", app.why);
+    CHECK(line_is(1, "Tuesday, December 8, 2026"), "Gazette: IUDateString, long");
+    CHECK(line_is(2, "12/8/26 1:05 PM, inches, itl0 and itl1"), "Gazette: short date, IUTimeString, IUMetric, IUGetIntl");
+    CHECK(line_is(3, "Apple apple banana \x83" "clair eclair zebra"), "Gazette: IUMagString's order");
+    CHECK(line_is(4, "Process: Gazette, an APPL, found in the list of 1"), "Gazette: Process Manager");
+    CHECK(line_is(5, "Scrap: 24 bytes back, \"Hello from the clipboard\"; no PICT: -102"), "Gazette: Scrap Manager");
+    CHECK(line_is(6, "PackBits: 64 bytes to 20, unpacked the same; StuffHex CAFE"), "Gazette: PackBits, UnpackBits, StuffHex");
+    CHECK(line_is(7, "StringToDate: 12/25/2026, a Friday, day 359; 10 characters, status 2"), "Gazette: Script Manager dates");
+    CHECK(line_is(8, "KeyTranslate: Aq; a sente\xc9 (truncated); time goes on"), "Gazette: KeyTranslate, TruncString, Microseconds");
+    CHECK(line_is(9, "TempNewHandle: 1000 bytes (the size is right); some free"), "Gazette: temporary memory");
+    CHECK(line_is(11, "Print Manager: PrError -43, a page of 540 x 720 at 72 dpi; a standard filter"),
+          "Gazette: Print Manager (no printer), GetStdFilterProc");
+    struct step q[] = { { CMDKEY, 'q', 0 } };
+    run_script(q, 1);
+    run_to_end("Gazette", 20000000);
+    CHECK(app.done && !app.crashed, "Command-Q quits Gazette (%s)", app.why);
+    printf("  Gazette: %llu instructions, %llu traps\n", (unsigned long long)app.cpu.instructions,
+           (unsigned long long)app.traps);
+    mac68k_unload(&app);
+    CloseResFile(rf);
+}
+
 int main(int argc, char **argv)
 {
     if (argc < 4) { printf("usage: test_mac68k ROM.rsrc System.rsrc TESTDIR [._Hello68k] [CARD.img ._Jotter]\n"); return 2; }
@@ -569,7 +612,7 @@ int main(int argc, char **argv)
         CHECK(rd32(a5 - 16) == TickCount() || rd32(a5 - 16) + 2 >= TickCount(), "TickCount");
         CHECK(rd32(a5 - 20) == 0x0700, "Gestalt('sysv')");
         CHECK(rd32(a5 - 24) != rd32(a5 - 28) && rd32(a5 - 32) == rd32(a5 - 28),
-              "trap addresses: WaitNextEvent is there, Pack6 is _Unimplemented's");
+              "trap addresses: WaitNextEvent is there, Pack8 is _Unimplemented's");
         CHECK(rd8(a5 - 96) == 5 && !memcmp(G(a5 - 95), "-1234", 5) && (int32_t)rd32(a5 - 36) == -1234,
               "NumToString, StringToNum");
         CHECK(rd32(a5 - 40) == 2 && rd32(a5 - 44) && !FrontWindow(),
@@ -582,7 +625,7 @@ int main(int argc, char **argv)
     CloseResFile(rf);
 
     expect_crash(argv[3], "illegal.rsrc", "doesn't know ($4AFC");
-    expect_crash(argv[3], "missing.rsrc", "Pack6");
+    expect_crash(argv[3], "missing.rsrc", "Pack8");
     expect_crash(argv[3], "buserr.rsrc", "$F0000000");
     snprintf(path, sizeof path, "%s/files.rsrc", argv[3]);
     rf = open_path(path);
@@ -763,6 +806,11 @@ int main(int argc, char **argv)
         test_plotter(plotter);
     else
         printf("  (NINEFOLD_PLOTTER not set: Plotter, built with Retro68 for a 68881, was not tried)\n");
+    const char *gazette = getenv("NINEFOLD_GAZETTE");
+    if (gazette)
+        test_gazette(gazette);
+    else
+        printf("  (NINEFOLD_GAZETTE not set: Gazette, built with Retro68, was not tried)\n");
 
     printf("test_mac68k: %s\n", fails ? "FAILED" : "all passed");
     return fails ? 1 : 0;

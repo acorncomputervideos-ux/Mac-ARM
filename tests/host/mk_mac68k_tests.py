@@ -108,7 +108,7 @@ def main(argv):
     a.move_l_imm_d(0x73797376, 0); a.trap(0xA1AD); a.move_l_a_a5(0, -20)  # Gestalt('sysv')
     a.move_l_imm_d(0xA860, 0); a.trap(0xA746); a.move_l_a_a5(0, -24)     # GetToolTrapAddress(WaitNextEvent)
     a.move_l_imm_d(0xA89F, 0); a.trap(0xA746); a.move_l_a_a5(0, -28)     # ... (_Unimplemented)
-    a.move_l_imm_d(0xA9ED, 0); a.trap(0xA746); a.move_l_a_a5(0, -32)     # ... (Pack6: not there)
+    a.move_l_imm_d(0xA816, 0); a.trap(0xA746); a.move_l_a_a5(0, -32)     # ... (Pack8: not there)
     a.lea_a5(-96, 0); a.move_l_imm_d(-1234 & 0xffffffff, 0)
     a.move_w_imm_push(0); a.trap(0xA9EE)                   # NumToString(-1234, buf)
     a.lea_a5(-96, 0); a.move_w_imm_push(1); a.trap(0xA9EE) # StringToNum(buf)
@@ -133,8 +133,8 @@ def main(argv):
     # illegal.rsrc: an illegal instruction
     a = Asm(); a.moveq(1, 0); a.words(0x4AFC)
     write(os.path.join(out, "illegal.rsrc"), [(a.code(), 1)], [(1, 0)])
-    # missing.rsrc: a trap Ninefold lacks (Pack6, International Utilities)
-    a = Asm(); a.move_l_imm_push(0); a.move_l_imm_push(0); a.trap(0xA9ED)
+    # missing.rsrc: a trap Ninefold lacks (Pack8, the Apple Event Manager)
+    a = Asm(); a.move_l_imm_push(0); a.move_l_imm_push(0); a.trap(0xA816)
     write(os.path.join(out, "missing.rsrc"), [(a.code(), 1)], [(1, 0)])
     # buserr.rsrc: a read from an address with no memory
     a = Asm(); a.words(0x2039); a.long(0xF0000000)         # move.l ($F0000000).l,d0

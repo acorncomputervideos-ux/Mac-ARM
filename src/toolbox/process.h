@@ -48,6 +48,7 @@ int proc_current(void);                  /* 0: the Finder */
 int proc_front(void);
 int proc_count(void);                    /* applications running, the Finder not counted */
 const char *proc_name(int p);            /* NULL if no such process */
+const char *proc_path(int p);            /* its application file; NULL: the Finder, or none */
 void proc_bring_front(int p);
 /* An application that ended badly since the last call: a sentence for an
  * alert ("The application "Sketch" has unexpectedly quit..."); false if

@@ -592,8 +592,11 @@ void FlashMenuBar(int16_t id)
 }
 
 /* ---- pull-down menus ---- */
+#define POPUP 1000
+
 static struct {
-    int index;                              /* in bar[], -1: none */
+    int index;                              /* in bar[], -1: none; POPUP: a pop-up menu */
+    MenuHandle m;                           /* the open menu */
     Rect r;                                 /* menu body, global */
     GWorldPtr save;                         /* the bits behind, with the shadow */
     int item;                               /* highlighted item, 0: none */
@@ -660,6 +663,8 @@ static void draw_item(MenuHandle m, int item, bool hi)
     }
 }
 
+static void draw_body(void);
+
 static void open_menu(int index)
 {
     MenuHandle m = bar[index].h;
@@ -670,14 +675,22 @@ static void open_menu(int index)
     int left = MIN(bar[index].left, pr.right - w - 4);
     open.r = (Rect){ kMenuBarHeight - 1, (int16_t)left, (int16_t)(kMenuBarHeight - 1 + h), (int16_t)(left + w) };
     open.index = index;
+    open.m = m;
+    draw_title(index, true);
+    hilited = menu_id(m);
+    draw_body();
+}
+
+/* Save what's behind open.r and draw the open menu there. */
+static void draw_body(void)
+{
+    MenuHandle m = open.m;
     open.item = 0;
     Rect sv = { open.r.top, open.r.left, (int16_t)(open.r.bottom + 2), (int16_t)(open.r.right + 2) };
     Rect gb = { 0, 0, (int16_t)(sv.bottom - sv.top), (int16_t)(sv.right - sv.left) };
     open.save = qd_new_gworld(&gb);
     if (open.save)
         CopyBits(mport + gpPortBits, open.save + gpPortBits, &sv, &gb, srcCopy, 0);
-    draw_title(index, true);
-    hilited = menu_id(m);
     Rect r = open.r;
     fill(r.left, r.top, r.right, r.bottom, C_PLAT);
     color(0);
@@ -715,7 +728,7 @@ static void close_menu(bool unhilite)
         qd_dispose_gworld(open.save);
         open.save = 0;
     }
-    if (unhilite) {
+    if (unhilite && open.index != POPUP) {
         draw_title(open.index, false);
         hilited = 0;
     }
@@ -726,7 +739,7 @@ static void set_item(int item)
 {
     if (item == open.item)
         return;
-    MenuHandle m = bar[open.index].h;
+    MenuHandle m = open.m;
     if (open.item)
         draw_item(m, open.item, false);
     open.item = item;
@@ -748,7 +761,7 @@ static int item_at(Point p)
 {
     if (open.index < 0 || !PtInRect(p, &open.r))
         return 0;
-    MenuHandle m = bar[open.index].h;
+    MenuHandle m = open.m;
     int n = CountMenuItems(m);
     for (int i = 1; i <= n; i++) {
         int y = item_top(m, i), h = is_separator(m, i) ? SEP_H : ITEM_H;
@@ -761,7 +774,7 @@ static int item_at(Point p)
 /* Highlight the item under p: the 68k definition's mChooseMsg, or ours. */
 static void choose_at(Point p)
 {
-    MenuHandle m = bar[open.index].h;
+    MenuHandle m = open.m;
     if (!mdef_of(m)) {
         set_item(item_at(p));
         return;
@@ -773,7 +786,7 @@ static void choose_at(Point p)
 
 static bool in_menu(Point p)
 {
-    if (open.index >= 0 && mdef_of(bar[open.index].h))
+    if (open.index >= 0 && mdef_of(open.m))
         return PtInRect(p, &open.r);
     return item_at(p) != 0;
 }
@@ -788,7 +801,7 @@ static void pause_ticks(uint32_t t)
 /* Next enabled item from `from` in direction d (keyboard navigation). */
 static int step_item(int from, int d)
 {
-    MenuHandle m = bar[open.index].h;
+    MenuHandle m = open.m;
     int n = CountMenuItems(m);
     for (int k = 1; k <= n; k++) {
         int i = ((from - 1 + d * k) % n + n) % n + 1;
@@ -857,7 +870,7 @@ static int32_t menu_select(Point start)
             if (!keyed && open.index >= 0)
                 choose_at(e.where);
             if (open.item) {
-                result = (int32_t)menu_id(bar[open.index].h) << 16 | open.item;
+                result = (int32_t)menu_id(open.m) << 16 | open.item;
                 break;
             }
             if (!sticky && title_at(e.where) >= 0 && open.index >= 0) {
@@ -869,7 +882,7 @@ static int32_t menu_select(Point start)
             uint8_t c = e.message & charCodeMask;
             if (c == 0x1b || (c == '.' && (e.modifiers & cmdKey)))
                 break;
-            if (open.index < 0 || mdef_of(bar[open.index].h))
+            if (open.index < 0 || mdef_of(open.m))
                 continue;                       /* a 68k definition is driven by the mouse */
             keyed = true;
             sticky = true;
@@ -880,13 +893,13 @@ static int32_t menu_select(Point start)
                 close_menu(true);
                 open_menu(ni);
             } else if ((c == 0x0d || c == 0x03) && open.item) {
-                result = (int32_t)menu_id(bar[open.index].h) << 16 | open.item;
+                result = (int32_t)menu_id(open.m) << 16 | open.item;
                 break;
             }
         }
     }
     if (result) {
-        MenuHandle m = bar[open.index].h;   /* blink the chosen item */
+        MenuHandle m = open.m;   /* blink the chosen item */
         int item = open.item;
         if (!mdef_of(m)) {
             set_item(0);
@@ -902,6 +915,100 @@ static int32_t menu_select(Point start)
     }
     SetPort(save);
     return result;
+}
+
+/* A pop-up menu: opened with item `item` at (top, left), tracked while
+ * the button is down; the result as MenuSelect's. */
+int32_t PopUpMenuSelect(MenuHandle m, int16_t top, int16_t left, int16_t item)
+{
+    if (!m || !deref(m))
+        return 0;
+    GrafPtr save;
+    GetPort(&save);
+    SetPort(menu_port());
+    TextFont(systemFont);
+    TextSize(12);
+    selecting++;
+    CalcMenuSize(m);
+    int w = (int16_t)rd16(mbase(m) + kMenuWidth), h = (int16_t)rd16(mbase(m) + kMenuHeight);
+    Rect pr;
+    GetPortRect(&pr);
+    open.m = m;
+    open.index = POPUP;
+    open.r = (Rect){ 0, 0, (int16_t)h, (int16_t)w };
+    int y = top - item_top(m, item >= 1 && item <= CountMenuItems(m) ? item : 1);  /* `item` at top */
+    if (y + h > pr.bottom - 4)
+        y = pr.bottom - 4 - h;
+    if (y < kMenuBarHeight)
+        y = kMenuBarHeight;
+    int x = MIN(left, pr.right - w - 4);
+    if (x < 0)
+        x = 0;
+    open.r = (Rect){ (int16_t)y, (int16_t)x, (int16_t)(y + h), (int16_t)(x + w) };
+    draw_body();
+    int32_t result = 0;
+    for (;;) {
+        choose_at(em_mouse());
+        EventRecord e;
+        if (!WaitNextEvent(mUpMask | keyDownMask, &e, 2, 0))
+            continue;
+        if (e.what == keyDown) {
+            uint8_t c = e.message & charCodeMask;
+            if (c == 0x1b || (c == '.' && (e.modifiers & cmdKey)))
+                break;
+            continue;
+        }
+        choose_at(e.where);
+        if (open.item)
+            result = (int32_t)menu_id(m) << 16 | open.item;
+        break;
+    }
+    if (result && !mdef_of(m)) {
+        int it = open.item;
+        set_item(0);
+        pause_ticks(3);
+        set_item(it);
+        pause_ticks(3);
+    }
+    close_menu(false);
+    selecting--;
+    SetPort(save);
+    return result;
+}
+
+/* InsertResMenu: the names of a type's resources, after item `after` */
+void InsertResMenu(MenuHandle m, ResType type, int16_t after)
+{
+    int n0 = CountMenuItems(m);
+    if (after < 0)
+        after = 0;
+    if (after >= n0) {
+        AppendResMenu(m, type);
+        return;
+    }
+    /* add them at the end, then move the tail (items after `after`) behind them */
+    AppendResMenu(m, type);
+    int added = CountMenuItems(m) - n0;
+    for (int k = 0; k < n0 - after; k++) {
+        uint8_t t[256];
+        int16_t mark, cmd, style;
+        int src = after + 1;                /* the first old item still before the new ones */
+        bool en = mm_item_enabled(m, (int16_t)src);
+        GetMenuItemText(m, (int16_t)src, t);
+        GetItemMark(m, (int16_t)src, &mark);
+        GetItemCmd(m, (int16_t)src, &cmd);
+        GetItemStyle(m, (int16_t)src, &style);
+        DeleteMenuItem(m, (int16_t)src);
+        int pos = CountMenuItems(m);
+        AppendMenu(m, (const uint8_t *)"\x01" "x");
+        SetMenuItemText(m, (int16_t)(pos + 1), t);
+        SetItemMark(m, (int16_t)(pos + 1), mark);
+        SetItemCmd(m, (int16_t)(pos + 1), cmd);
+        SetItemStyle(m, (int16_t)(pos + 1), style);
+        if (!en)
+            DisableItem(m, (int16_t)(pos + 1));
+    }
+    (void)added;
 }
 
 int32_t MenuKey(int16_t ch)

@@ -351,11 +351,13 @@ offset 96): `TENew`, `TEDispose`, `TESetText`, `TEGetText`, `TECalText`,
 `TEKey` (typing, backspace, forward delete, the four arrows), `TEClick`
 (drag selection, shift-extend, double-click selects a word), `TEUpdate`,
 `TETextBox`, `TEScroll`, `TESetAlignment`, `TEInsert`, `TEDelete`,
-`TECut`/`TECopy`/`TEPaste` with a private scrap, `TEGetOffset`,
+`TECut`/`TECopy`/`TEPaste`, `TEGetOffset`,
 `TEGetPoint`. Lines wrap at word boundaries inside the destination
-rectangle; drawing is clipped to the view rectangle. Not yet: styled text
-('styl'), the Scrap Manager (`TEFromScrap`/`TEToScrap` do nothing), auto
-scrolling and the click loop hook.
+rectangle; drawing is clipped to the view rectangle. Since 8i the TextEdit
+scrap is the low-memory `TEScrpHandle`/`TEScrpLength`, copying also puts
+the text on the desk scrap, and `TEFromScrap`/`TEToScrap` move it between
+them. Not yet: styled text ('styl'), auto scrolling and the click loop
+hook.
 
 ## Dialog Manager and alerts (`src/toolbox/dialogs.c`)
 
@@ -452,6 +454,24 @@ largest Fixed of their sign, and a ratio over 0 is too), checked by
 
 Since 8g: SANE, the floating-point packages (`Pack4` and `Pack5`) and
 `Pack7`'s decimal conversions, in `src/sane/`: see [SANE.md](SANE.md).
+
+## Scrap Manager (`src/toolbox/scrap.c`)
+
+Since 8i: the desk scrap, one handle in the system zone for every
+application, in the documented format (a type, a length and the data,
+padded to an even length, for each item), described by `ScrapStuff` at
+$960: `ZeroScrap` (its count goes up), `PutScrap`, `GetScrap` (the
+length, and the item's offset; `noTypeErr` if there is none), `InfoScrap`,
+and `LoadScrap`/`UnloadScrap`, which have nothing to do because the scrap
+is never on disk.
+
+## International Utilities and Script Manager (`src/toolbox/intl.c`)
+
+Since 8i: Ninefold's own United States `'itl0'` and `'itl1'` tables
+(unless a resource file has them), dates and times as text, sorting and
+equality of Roman text, and the Script Manager's character, width and
+truncation calls for one script. [MAC68K.md](MAC68K.md#more-of-the-toolbox-milestone-8i)
+lists them and what they don't do.
 
 ## Icons and bundles (`src/toolbox/icons.c`)
 - **Calls:** `icon_get_family` (an `'ICN#'`/`'icl4'`/`'icl8'` family from

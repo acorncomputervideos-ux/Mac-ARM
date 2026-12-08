@@ -667,6 +667,11 @@ void ParamText(const uint8_t *p0, const uint8_t *p1, const uint8_t *p2, const ui
             params[i][0] = 0;
 }
 
+void dm_param_get(int i, uint8_t out[256])
+{
+    memcpy(out, params[i & 3], 1u + params[i & 3][0]);
+}
+
 void DialogCut(DialogPtr d) { if (te_of(d)) WITH_WHITE(d, TECut(te_of(d))); }
 void DialogCopy(DialogPtr d) { if (te_of(d)) TECopy(te_of(d)); }
 void DialogPaste(DialogPtr d) { if (te_of(d)) WITH_WHITE(d, TEPaste(te_of(d))); }

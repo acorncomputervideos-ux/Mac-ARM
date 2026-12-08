@@ -8,12 +8,11 @@
 #include "toolbox/textedit.h"
 #include "toolbox/eventmgr.h"
 #include "toolbox/qdint.h"
+#include "toolbox/scrap.h"
 #include "kprintf.h"
 
 #define HILITE_BG 0xccccff
 #define MAXLEN    32000
-
-static Handle scrap;
 
 /* ---- record access ---- */
 static uint32_t tb(TEHandle te) { return deref(te); }
@@ -483,16 +482,43 @@ void TEKey(uint8_t key, TEHandle te)
     }
 }
 
+/* ---- the TextEdit scrap and the desk scrap ----
+ * TextEdit's own scrap is the handle and length in low memory
+ * (TEScrpHandle, TEScrpLength), so programs that reach it there see it.
+ * Copying text also puts it on the desk scrap (the Clipboard), so other
+ * applications can paste it; TEFromScrap and TEToScrap move text between
+ * the two, as in Inside Macintosh. */
+#define LM_TEScrpLength 0xAB0u
+#define LM_TEScrpHandle 0xAB4u
+
+static Handle te_scrap(void)
+{
+    Handle h = rd32(LM_TEScrpHandle);
+    if (!h) {
+        THz z = GetZone();
+        SetZone(SystemZone());
+        h = NewHandle(0);
+        SetZone(z);
+        wr32(LM_TEScrpHandle, h);
+        wr16(LM_TEScrpLength, 0);
+    }
+    return h;
+}
+
 void TECopy(TEHandle te)
 {
     int ss = g16(te, teSelStart), se = g16(te, teSelEnd);
     if (ss == se)
         return;
-    if (!scrap)
-        scrap = NewHandle(0);
-    SetHandleSize(scrap, se - ss);
-    if (!MemError())
-        memcpy(G(deref(scrap)), txt(te) + ss, (size_t)(se - ss));
+    Handle h = te_scrap();
+    if (!h)
+        return;
+    SetHandleSize(h, se - ss);
+    if (MemError())
+        return;
+    memcpy(G(deref(h)), txt(te) + ss, (size_t)(se - ss));
+    wr16(LM_TEScrpLength, (uint16_t)(se - ss));
+    scrap_put_text(G(deref(h)), se - ss);
 }
 
 void TECut(TEHandle te)
@@ -503,20 +529,55 @@ void TECut(TEHandle te)
 
 void TEPaste(TEHandle te)
 {
-    if (!scrap)
+    Handle h = rd32(LM_TEScrpHandle);
+    if (!h || !deref(h))
         return;
-    int n = (int)GetHandleSize(scrap);
+    int n = (int16_t)rd16(LM_TEScrpLength);
+    int size = (int)GetHandleSize(h);
+    if (n < 0 || n > size)
+        n = size;
     uint8_t *copy = qd_alloc((size_t)(n > 0 ? n : 1));
     if (!copy)
         return;
-    memcpy(copy, G(deref(scrap)), (size_t)n);
+    memcpy(copy, G(deref(h)), (size_t)n);
     replace(te, copy, n);
     qd_free(copy);
 }
 
-Handle TEScrapHandle(void) { return scrap; }
-OSErr TEFromScrap(void) { return noErr; }
-OSErr TEToScrap(void) { return noErr; }
+Handle TEScrapHandle(void) { return te_scrap(); }
+
+OSErr TEFromScrap(void)
+{
+    Handle h = te_scrap();
+    if (!h)
+        return memFullErr;
+    int32_t n = GetScrap(h, FOUR_CC('T', 'E', 'X', 'T'), NULL);
+    if (n < 0)
+        return (OSErr)n;
+    if (n > MAXLEN) {
+        n = MAXLEN;
+        SetHandleSize(h, n);
+    }
+    wr16(LM_TEScrpLength, (uint16_t)n);
+    return noErr;
+}
+
+OSErr TEToScrap(void)
+{
+    Handle h = te_scrap();
+    if (!h)
+        return memFullErr;
+    int32_t e = ZeroScrap();
+    if (e)
+        return (OSErr)e;
+    int n = (int16_t)rd16(LM_TEScrpLength);
+    if (n < 0 || n > GetHandleSize(h))
+        n = (int)GetHandleSize(h);
+    HLock(h);
+    e = PutScrap(n, FOUR_CC('T', 'E', 'X', 'T'), deref(h));
+    HUnlock(h);
+    return (OSErr)e;
+}
 
 /* ---- the mouse ---- */
 static bool word_char(uint8_t c) { return (c >= '0' && c <= '9') || (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || c >= 0x80 || c == '_' || c == '\''; }

@@ -56,6 +56,13 @@ struct mac68k_app {
 struct mac68k_hooks {
     void (*ended)(struct mac68k_app *app);
     void (*log)(const char *msg);       /* DebugStr, and what the dispatcher has to say */
+    /* The Process Manager's processes (0: the Finder), for _OSDispatch;
+     * unset (the host tests): the application is the only process. */
+    int (*proc_current)(void);
+    int (*proc_front)(void);
+    const char *(*proc_name)(int p);    /* NULL: no such process */
+    const char *(*proc_path)(int p);    /* its application file, or NULL */
+    void (*proc_bring_front)(int p);
 };
 extern struct mac68k_hooks mac68k_hooks;
 /* The application the traps and callbacks are for (the kernel sets it
@@ -86,3 +93,4 @@ void mac68k_sync(struct mac68k_app *app);
 #define MAC68K_OS_STUBS  0x3800         /* 256 x 4 bytes: each trap word, then RTS */
 #define MAC68K_RETURN    0x3C00         /* where callbacks into 68k code return to */
 #define MAC68K_EXIT      0x3C04         /* _ExitToShell, if main returns */
+#define MAC68K_STDFILTER 0x3C08         /* GetStdFilterProc's filter: FALSE, Ninefold's own handling */

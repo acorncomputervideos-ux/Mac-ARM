@@ -340,6 +340,11 @@ void proc_init(void)
     wm_hooks.mine = mine;
     mac68k_hooks.ended = m68k_ended;
     mac68k_hooks.log = m68k_log;
+    mac68k_hooks.proc_current = proc_current;
+    mac68k_hooks.proc_front = proc_front;
+    mac68k_hooks.proc_name = proc_name;
+    mac68k_hooks.proc_path = proc_path;
+    mac68k_hooks.proc_bring_front = proc_bring_front;
     kprintf("process: %d Toolbox calls for native applications (API %d)\n", (int)ARRAY_SIZE(nf_table),
             NF_API_VERSION);
 }
@@ -347,6 +352,7 @@ void proc_init(void)
 int proc_current(void) { return cur; }
 int proc_front(void) { return front; }
 const char *proc_name(int p) { return p >= 0 && p < MAX_PROCESSES && procs[p].used ? procs[p].name : NULL; }
+const char *proc_path(int p) { return p > 0 && p < MAX_PROCESSES && procs[p].used ? procs[p].path : NULL; }
 
 int proc_count(void)
 {

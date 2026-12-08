@@ -1,4 +1,4 @@
-# Classic 68k applications (milestones 8b to 8g)
+# Classic 68k applications (milestones 8b to 8i)
 
 Ninefold runs small classic Macintosh applications written for the 68k:
 programs whose code is in `'CODE'` resources, the format used from the
@@ -18,6 +18,8 @@ applications, and they run alongside them.
 ![Swatches in QEMU: its Colour menu drawn by its own 'MDEF', its slider by its own 'CDEF'](media/ninefold-m8f-swatches.png)
 
 ![Interest in QEMU: a loan worked out with SANE](media/ninefold-m8g-interest.png)
+
+![Gazette in QEMU: dates, sorting, the Process Manager, the clipboard and more (8i)](media/ninefold-m8i-gazette.png)
 
 ![Plotter in QEMU: values and a Mandelbrot set worked out with 68881 instructions](media/ninefold-m8h-plotter.png)
 
@@ -323,9 +325,9 @@ Interfaces. It needs CMake, Boost and the GMP, MPFR and MPC libraries, and
 takes a while. Then point Ninefold's build at its `toolchain` folder:
 
 ```
-make RETRO68=/path/to/Retro68-build/toolchain            # builds build/apps68k/Almanac, Swatches, Interest, Plotter and their ._ files
+make RETRO68=/path/to/Retro68-build/toolchain            # builds build/apps68k/Almanac, Swatches, Interest, Plotter, Gazette and their ._ files
 make RETRO68=/path/to/Retro68-build/toolchain sdimage    # puts them on the sample card
-make RETRO68=/path/to/Retro68-build/toolchain test       # also runs Almanac and Interest in the host test
+make RETRO68=/path/to/Retro68-build/toolchain test       # also runs Almanac, Interest, Plotter and Gazette in the host test
 ```
 
 `apps68k/retro68/retro68.mk` builds each application with Retro68's CMake
@@ -373,6 +375,19 @@ points inside it. It uses no library maths: Retro68's libraries are
 built for soft floating point, whose calling convention for results
 differs from `-m68881` code's.
 
+Gazette (`apps68k/retro68/gazette/`) lists what the calls of milestone 8i
+answer, one per line: a long date and a short date and time
+(`IUDateString`, `IUTimeString`, `IsMetric`, `GetIntlResource`), six words
+sorted with `IUMagString`, its own process (`GetCurrentProcess`,
+`GetProcessInformation`, `GetNextProcess`, `SameProcess`), a round trip
+through the clipboard (`ZeroScrap`, `PutScrap`, `GetScrap`), `PackBits`,
+`UnpackBits` and `StuffHex`, a date read from text with its weekday
+(`StringToDate`, `LongDateToSeconds`, `LongSecondsToDate`),
+`KeyTranslate`, `TruncString`, `Microseconds`, temporary memory, and the
+Print Manager with no printer (`PrOpen`, `PrError`, `PrintDefault`) and
+`GetStdFilterProc`. The host test checks every line; in QEMU it finds two
+processes, the Finder and itself.
+
 All of Retro68's 68k samples were run on the host. Hello World (C and
 C++), Dialog (with a 68k user item framing the default button), Raytracer
 and Raytracer2 (soft floating point, about 800 million instructions for
@@ -381,6 +396,78 @@ windows are drawn by its `'WDEF'` (one reached through a 10-byte stub,
 one a separate code resource), and can be dragged by their title tab.
 MPWTool (an MPW tool, not an
 application) and the system extension sample were not tried.
+
+## More of the Toolbox (milestone 8i)
+
+8i fills in calls that ordinary applications make early, often before
+they open a window, so that they don't stop at the first one Ninefold
+lacked. All of it is Ninefold's own code, written from the descriptions
+in Inside Macintosh (volumes I and II, *Text*, *Processes*, *Memory*,
+*More Macintosh Toolbox*); the selectors were checked against the open
+Multiversal Interfaces. `src/mac68k/moretraps.inc` has the dispatchers.
+
+* **Scrap Manager** (`src/toolbox/scrap.c`): `ZeroScrap`, `PutScrap`,
+  `GetScrap`, `InfoScrap`, `LoadScrap`, `UnloadScrap`, with `ScrapStuff`
+  at its low-memory address ($960). The desk scrap is one handle in the
+  system zone, shared by every application, so a 68k program's Copy can
+  be pasted in another. TextEdit's scrap is the low-memory `TEScrpHandle`
+  and `TEScrpLength`, and `TECopy` and `TECut` also put the text on the
+  desk scrap; `TEFromScrap` and `TEToScrap` move it between the two.
+* **International Utilities** (`Pack6`, `src/toolbox/intl.c`):
+  `IUDateString`, `IUTimeString`, their `P` forms with an `'itl0'`/`'itl1'`
+  handle, `IUGetIntl`/`GetIntlResource`, `IUSetIntl`, `IUMetric`,
+  `IUMagString`, `IUMagIDString` and their `P` forms, `IUClearCache`.
+  The tables are Ninefold's own, for the United States (12-hour time, M/D/Y
+  short dates, "Tuesday, December 8, 2026"), built in the documented
+  `Intl0Rec`/`Intl1Rec` layouts unless the application's resource file has
+  `'itl0'` or `'itl1'` resources, which are then used. Sorting compares
+  letters by their base letter, ignoring case and diacritical marks, with
+  ligatures as their letters; ties go to upper case, then unmarked
+  letters, then the character codes. This is close to the Roman `'itl2'`
+  order but not checked against it.
+* **Script Manager** (`_ScriptUtil`): one script, Roman. `FontScript`,
+  `IntlScript`, `FontToScript`, `KeyScript`, `GetScriptManagerVariable`,
+  `GetScriptVariable` (the set calls are accepted and change nothing),
+  `CharByte`, `CharType`, `Pixel2Char`, `Char2Pixel`, `Transliterate`
+  (case only), `FindWord` (letters, digits and underscores make words),
+  `HiliteText`, `DrawJust` and `MeasureJust` (no justification: the slop
+  is ignored), `VisibleLength`, `TruncString` and `TruncText` (an ellipsis
+  at the end or in the middle), `LongSecondsToDate` and
+  `LongDateToSeconds` (64-bit seconds, the proleptic Gregorian calendar),
+  `StringToDate` (month/day/year) and `StringToTime` ("1:05 PM",
+  "13:05:30"), `InitDateCache`.
+* **Process Manager** (`_OSDispatch`): `GetCurrentProcess`,
+  `GetFrontProcess`, `GetNextProcess`, `GetProcessInformation` (name, type `'APPL'`, or
+  `'FNDR'` and `'MACS'` for the Finder, the signature from the
+  application file's Finder info, its `FSSpec`, its heap), `SetFrontProcess`,
+  `WakeUpProcess` (nothing to wake) and `SameProcess`. A process serial
+  number is {0, $100 + the process's slot}; `kCurrentProcess` works.
+* **Temporary memory**: `TempNewHandle`, `TempHLock`, `TempHUnlock`,
+  `TempDisposeHandle`, `TempFreeMem`, `TempMaxMem`, `TempTopMem`. There
+  is no MultiFinder temporary heap: the handles come from the
+  application's zone (which is the shared heap, see Limits).
+* **Print Manager** (`_PrGlue`): Ninefold has no printer drivers, and says
+  so the way a Mac with no printer chosen does. `PrOpen` leaves `PrError`
+  at `fnfErr` (−43), `PrOpenDoc` and the page calls do nothing,
+  `PrintDefault` and `PrValidate` fill a US Letter `TPrint` (72 dpi, a
+  7.5 × 10-inch page), and Page Setup and Print (`PrStlDialog`,
+  `PrJobDialog`) show an alert that Ninefold can't print yet and return
+  FALSE, as if cancelled.
+* **Dialogs**: `_DialogDispatch`'s `SetDialogDefaultItem`,
+  `SetDialogCancelItem`, `SetDialogTracksCursor` and `GetStdFilterProc`,
+  whose filter (6 bytes of 68k code in low memory) returns FALSE, so that
+  `ModalDialog`'s own handling of Return, Enter, Escape and Command-period
+  takes over; `CouldDialog`, `FreeDialog`, `CouldAlert`, `FreeAlert`
+  (nothing to preload) and `ErrorSound` (alerts beep with `SysBeep`).
+* **Menus and controls**: `PopUpMenuSelect` (the menu opens with the
+  chosen item at the given point, and is tracked until the button comes
+  up), `InsertResMenu`, `DragControl` (a gray outline, then `MoveControl`),
+  `GetCVariant`, `GetWVariant`.
+* **Utilities**: `PackBits` and `UnpackBits` (the documented run-length
+  format), `StuffHex`, `KeyTranslate` (the US keyboard layout of the
+  published virtual key codes, with Shift, Caps Lock and Control; no
+  Option characters and no dead keys; the `'KCHR'` passed is not read),
+  and `_Microseconds` (A0:D0, from the system timer).
 
 ## Definition procedures
 
@@ -428,7 +515,8 @@ native Toolbox:
   `TestControl`; the `'MDEF'` sizes its menu, and a scripted press, drag
   and release on it make `MenuSelect` return the item it chose;
 * three that must end with the right message: an illegal instruction, a
-  trap Ninefold lacks and a bus error; and a File Manager call that must
+  trap Ninefold lacks (`Pack8`, the Apple Event Manager, since 8i) and a
+  bus error; and a File Manager call that must
   return its error in D0 and `ioResult` and carry on;
 * Hello 68k itself (when clang could build it): its window opens, its
   text is drawn, a scripted click leaves a purple mark, and Command-Q
@@ -447,7 +535,13 @@ native Toolbox:
   info;
 * Almanac (when `RETRO68` is set): a click on February and a Shift-click
   on May select four months, a double-click on July selects it alone, the
-  scroll bar's arrow scrolls the list a row, and Command-Q quits.
+  scroll bar's arrow scrolls the list a row, and Command-Q quits;
+* Interest, Plotter and Gazette (when `RETRO68` is set): their results,
+  line by line. Gazette's ten lines check the calls of 8i through
+  Retro68's own glue (above). Before each application the test closes the
+  last one's windows and clears the menu bar, as the Process Manager does
+  when an application ends: a window left behind would ask for updates
+  forever.
 
 `tests/host/test_resource.c` writes resources (add, change, rename,
 remove, attributes, unique IDs, read-only files) and
@@ -493,7 +587,10 @@ from the Finder and showed 1.414213562373, 3.141592653590,
 1.381773290676 and 2.718281828459 (each the true value rounded to
 twelve places) and 1618 points in the set, the count the host test gets
 from the same arithmetic on the x87, and drew the set, as in the
-screenshot above.
+screenshot above. For 8i, Gazette was opened from the Finder and showed
+the same lines as in the host test, except that the Process Manager
+listed two processes (the Finder and Gazette), as in the screenshot
+above.
 
 ## Limits
 
@@ -507,7 +604,9 @@ screenshot above.
   in the Finder while its 68k application already runs brings the
   application forward but doesn't give it the document (no Apple
   events yet).
-* No printing, sound or Apple events.
+* No printing (the Print Manager reports that there is no printer), sound
+  or Apple events. Dates, times and sorting follow the United States
+  conventions unless the application brings its own `'itl0'`/`'itl1'`.
 * **Definitions:** 68k `'WDEF'`s, `'CDEF'`s, `'MDEF'`s and `'LDEF'`s are
   called, with the messages listed in
   [Definition procedures](#definition-procedures): not `autoTrack`, not

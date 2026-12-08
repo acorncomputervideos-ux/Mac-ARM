@@ -7,7 +7,7 @@ Mac OS 9: Platinum desktop, Toolbox-compatible APIs and, eventually, classic
 PowerPC and 68k applications through CPU translation. It boots straight from
 the SD card. There is no Linux underneath, and it is not SheepShaver.
 
-> **Status: milestone 8h.** It boots on the Pi 400's Cortex-A72, turns on the
+> **Status: milestone 8i.** It boots on the Pi 400's Cortex-A72, turns on the
 > MMU and caches, manages all RAM, takes interrupts (GIC-400), runs kernel
 > threads on all four cores with preemptive scheduling, reads the SD card
 > (including Apple Partition Map disks), and reads and writes FAT32 with
@@ -83,11 +83,17 @@ the SD card. There is no Linux underneath, and it is not SheepShaver.
 > interpreter a 68881/68882 floating-point coprocessor (Ninefold's own
 > code on the same arithmetic, checked against the x87), so programs
 > compiled for an FPU run; Plotter, an original sample built with
-> `-m68881`, draws a Mandelbrot set with it.
+> `-m68881`, draws a Mandelbrot set with it. Milestone 8i fills in more of
+> the Toolbox that ordinary programs call: the clipboard (Scrap Manager,
+> shared with TextEdit), dates, times and sorting (International
+> Utilities, with Ninefold's own US tables), the Script Manager's common
+> calls, the Process Manager's process list, temporary memory, a Print
+> Manager that reports there is no printer, pop-up menus, `PackBits` and
+> `KeyTranslate`; Gazette, an original sample, shows them.
 > Retro68 is not included: you build it yourself if
 > you want it. No Apple ROM or
 > system software is used. Most real 68k software
-> still needs parts Ninefold doesn't have yet (printing, sound, a 68040),
+> still needs parts Ninefold doesn't have yet (printing, sound, Apple events, a 68040),
 > and stops with a
 > message naming the missing call; PowerPC applications don't run.
 > See [docs/ROADMAP.md](docs/ROADMAP.md).

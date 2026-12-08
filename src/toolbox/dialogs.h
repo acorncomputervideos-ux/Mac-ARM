@@ -75,6 +75,7 @@ void DialogCopy(DialogPtr d);
 void DialogPaste(DialogPtr d);
 void DialogDelete(DialogPtr d);
 void ParamText(const uint8_t *p0, const uint8_t *p1, const uint8_t *p2, const uint8_t *p3);
+void dm_param_get(int i, uint8_t out[256]);   /* ParamText string i, to put back later */
 
 int16_t Alert(int16_t alertID, ModalFilterProcPtr filter);    /* 'ALRT' + its 'DITL' */
 int16_t StopAlert(int16_t alertID, ModalFilterProcPtr filter);

@@ -424,6 +424,66 @@ A9FF ! void Debugger(void)
 ABFF ! void DebugStr(ConstStr255Param debuggerMsg)
 A89F ! void Unimplemented(void)
 
+# ---- Scrap Manager (8i, toolbox/scrap.c) ----
+A9FC   long ZeroScrap(void)
+A9FE   long PutScrap(long length, ResType theType, void *source)
+A9FD   long GetScrap(Handle hDest, ResType theType, long *offset)
+A9FB   long LoadScrap(void)
+A9FA   long UnloadScrap(void)
+A9F9   Ptr InfoScrap(void)
+
+# ---- more of the Toolbox (8i) ----
+A80B   long PopUpMenuSelect(MenuHandle menu, short top, short left, short popUpItem)
+A951   void InsertResMenu(MenuHandle theMenu, ResType theType, short afterItem)
+A809   short GetCVariant(ControlHandle theControl) =GetControlVariant
+A80A   short GetWVariant(WindowPtr theWindow)
+A967 ! void DragControl(ControlHandle theControl, Point startPt, const Rect *limitRect, const Rect *slopRect, short axis)
+A979 ! void CouldDialog(short dialogID)
+A97A ! void FreeDialog(short dialogID)
+A989 ! void CouldAlert(short alertID)
+A98A ! void FreeAlert(short alertID)
+A98C ! void ErrorSound(void *soundProc)
+A8CF ! void PackBits(Ptr *srcPtr, Ptr *dstPtr, short srcBytes)
+A8D0 ! void UnpackBits(Ptr *srcPtr, Ptr *dstPtr, short dstBytes)
+A866 ! void StuffHex(void *thingPtr, ConstStr255Param s)
+A9C3 ! long KeyTranslate(const void *transData, short keycode, long *state)
+
+# ---- International Utilities (Pack6, the selector pushed after the parameters; toolbox/intl.c) ----
+A9ED/00 ! void IUDateString(long dateTime, short longFlag, Str255 result)
+A9ED/02 ! void IUTimeString(long dateTime, Boolean wantSeconds, Str255 result)
+A9ED/04 ! Boolean IUMetric(void)
+A9ED/06 ! Handle IUGetIntl(short theID)
+A9ED/08 ! void IUSetIntl(short refNum, short theID, Handle intlHandle)
+A9ED/0A ! short IUMagString(const void *aPtr, const void *bPtr, short aLen, short bLen)
+A9ED/0C ! short IUMagIDString(const void *aPtr, const void *bPtr, short aLen, short bLen)
+A9ED/0E ! void IUDatePString(long dateTime, short longFlag, Str255 result, Handle intlHandle)
+A9ED/10 ! void IUTimePString(long dateTime, Boolean wantSeconds, Str255 result, Handle intlHandle)
+A9ED/18 ! void IUClearCache(void)
+A9ED/1A ! short IUMagPString(const void *aPtr, const void *bPtr, short aLen, short bLen, Handle itl2Handle)
+A9ED/1C ! short IUMagIDPString(const void *aPtr, const void *bPtr, short aLen, short bLen, Handle itl2Handle)
+
+# ---- Process Manager and temporary memory (_OSDispatch, the selector pushed after the parameters) ----
+A88F/15 ! long TempMaxMem(long *grow)
+A88F/16 ! Ptr TempTopMem(void)
+A88F/18 ! long TempFreeMem(void)
+A88F/1D ! Handle TempNewHandle(long logicalSize, short *resultCode)
+A88F/1E ! void TempHLock(Handle h, short *resultCode)
+A88F/1F ! void TempHUnlock(Handle h, short *resultCode)
+A88F/20 ! void TempDisposeHandle(Handle h, short *resultCode)
+A88F/37 ! OSErr GetCurrentProcess(void *PSN)
+A88F/38 ! OSErr GetNextProcess(void *PSN)
+A88F/39 ! OSErr GetFrontProcess(void *PSN)
+A88F/3A ! OSErr GetProcessInformation(const void *PSN, void *info)
+A88F/3B ! OSErr SetFrontProcess(const void *PSN)
+A88F/3C ! OSErr WakeUpProcess(const void *PSN)
+A88F/3D ! OSErr SameProcess(const void *PSN1, const void *PSN2, Boolean *result)
+
+# ---- Dialog Manager (_DialogDispatch, the selector in D0) ----
+AA68:03 ! OSErr GetStdFilterProc(long *theProc)
+AA68:04 ! OSErr SetDialogDefaultItem(DialogPtr theDialog, short newItem)
+AA68:05 ! OSErr SetDialogCancelItem(DialogPtr theDialog, short newItem)
+AA68:06 ! OSErr SetDialogTracksCursor(DialogPtr theDialog, Boolean tracks)
+
 # ---- Resource Manager: opening and creating resource files (by name) ----
 A997 ! short OpenResFile(ConstStr255Param fileName)
 A9C4 ! short OpenRFPerm(ConstStr255Param fileName, short vRefNum, SignedByte permission)
@@ -488,7 +548,10 @@ A9EA/08 ! void CustomGetFile(FileFilterProc fileFilter, short numTypes, ConstSFT
 # Traps that take a selector and dispatch on it: the dispatcher's routine
 # for each (sp_Name). Their calls are the TRAPS lines with "WORD:SS" (the
 # selector in D0) or "WORD/SS" (the selector pushed as a word last).
-SELECTOR_DISPATCH = {0xAA52: "HighLevelFSDispatch", 0xA9EA: "Pack3", 0xA9E7: "Pack0"}
+SELECTOR_DISPATCH = {0xAA52: "HighLevelFSDispatch", 0xA9EA: "Pack3", 0xA9E7: "Pack0", 0xA9ED: "Pack6",
+                     0xA88F: "OSDispatch", 0xAA68: "DialogDispatch",
+                     # long selectors, written by hand (no SDK prototypes yet)
+                     0xA8B5: "ScriptUtil", 0xA8FD: "PrGlue"}
 
 # Toolbox traps that take their parameters in registers: written by hand
 # in dispatch.c, and in sdk68k/osglue.s for the SDK.
@@ -502,6 +565,7 @@ REG_TOOLBOX = {
 # hand in dispatch.c. The flag bits 9 and 10 (NewHandle,CLEAR,SYS) are not
 # part of the number.
 OS_TRAPS = {
+    0x93: "Microseconds",
     0x1E: "NewPtr", 0x1F: "DisposePtr", 0x20: "SetPtrSize", 0x21: "GetPtrSize",
     0x22: "NewHandle", 0x23: "DisposeHandle", 0x24: "SetHandleSize", 0x25: "GetHandleSize",
     0x26: "HandleZone", 0x27: "ReallocateHandle", 0x28: "RecoverHandle", 0x29: "HLock",
@@ -521,10 +585,8 @@ OS_TRAPS = {
 # Traps an application may call that Ninefold does not have: named only so
 # that the message when one is called says which. (Apple's trap numbers.)
 KNOWN_MISSING = {
-    0xA9ED: "Pack6 (International Utilities)",
     0xA816: "Pack8 (Apple Event Manager)", 0xA9F2: "Launch", 0xA9F3: "Chain",
-    0xA9C9: "SysError", 0xA88F: "OSDispatch",
-    0xA8FD: "PrGlue (printing)",
+    0xA9C9: "SysError",
 }
 # File Manager traps (Inside Macintosh: Files): src/toolbox/filemgr.c
 for n, s in {0x00: "Open", 0x01: "Close", 0x02: "Read", 0x03: "Write", 0x07: "GetVolInfo",
@@ -554,12 +616,13 @@ TYPES = {
     "SFReply *": ("l", 4), "StandardFileReply *": ("l", 4), "ConstSFTypeListPtr": ("l", 4),
     "FileFilterProc": ("l", 4), "DlgHookProc": ("l", 4), "PenState *": ("l", 4), "const PenState *": ("l", 4),
     "Cell": ("pt", 4), "Cell *": ("l", 4),
+    "Ptr *": ("l", 4), "Boolean *": ("l", 4), "Ptr": ("l", 4),
 }
 HANDLES = ("GrafPtr", "RgnHandle", "PolyHandle", "WindowPtr", "MenuHandle", "Handle", "ControlHandle",
            "TEHandle", "DialogPtr", "StringHandle", "CursHandle", "PatHandle", "PicHandle", "ListHandle")
 for h in HANDLES:
     TYPES[h] = ("l", 4)
-RESULTS = {"void": "v", "short": "w", "OSErr": "w", "Boolean": "b", "long": "l", "ControlActionProc": "l"}
+RESULTS = {"void": "v", "short": "w", "OSErr": "w", "Boolean": "b", "long": "l", "ControlActionProc": "l", "Ptr": "l"}
 for h in HANDLES:
     RESULTS[h] = "l"
 

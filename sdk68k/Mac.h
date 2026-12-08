@@ -64,6 +64,10 @@ typedef Region *RgnPtr;
 typedef RgnPtr *RgnHandle;
 typedef struct { short polySize; Rect polyBBox; Point polyPoints[1]; } Polygon;
 typedef Polygon **PolyHandle;
+/* Imaging With QuickDraw 7: a picture: picSize, picFrame, then opcodes */
+typedef struct { short picSize; Rect picFrame; } Picture;
+typedef Picture *PicPtr;
+typedef PicPtr *PicHandle;
 
 /* Imaging With QuickDraw 3-5 */
 typedef struct GrafPort {

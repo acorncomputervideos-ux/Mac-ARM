@@ -207,7 +207,7 @@ void sh_edges(struct nrgn *out, const Point *a, const Point *b, int n)
                 continue;                                 /* does not cross this row */
             int64_t x0 = a[i].h, x1 = b[i].h;
             /* crossing x in 1/65536 pixel */
-            xs[k++] = (x0 << 16) + ((x1 - x0) << 16) * (yc - y0) / (y1 - y0);
+            xs[k++] = x0 * 65536 + (x1 - x0) * 65536 * (yc - y0) / (y1 - y0);
         }
         for (int i = 1; i < k; i++)                       /* insertion sort: few crossings */
             for (int j = i; j > 0 && xs[j - 1] > xs[j]; j--) {

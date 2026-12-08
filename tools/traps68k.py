@@ -148,6 +148,13 @@ A8E7   void XorRgn(RgnHandle srcRgnA, RgnHandle srcRgnB, RgnHandle dstRgn)
 A8E8   Boolean PtInRgn(Point pt, RgnHandle rgn)
 A8E9   Boolean RectInRgn(const Rect *r, RgnHandle rgn)
 A8E3   Boolean EqualRgn(RgnHandle rgnA, RgnHandle rgnB)
+# pictures (Imaging With QuickDraw 7): src/toolbox/picture.c
+A8F3   PicHandle OpenPicture(const Rect *picFrame)
+A8F4   void ClosePicture(void)
+A8F5   void KillPicture(PicHandle myPicture)
+A8F6   void DrawPicture(PicHandle myPicture, const Rect *dstRect)
+A9BC   PicHandle GetPicture(short picID)
+A8F2   void PicComment(short kind, short dataSize, Handle dataHandle)
 A8E2   Boolean EmptyRgn(RgnHandle rgn)
 A8D2   void FrameRgn(RgnHandle rgn)
 A8D3   void PaintRgn(RgnHandle rgn)
@@ -467,8 +474,7 @@ OS_TRAPS = {
 # Traps an application may call that Ninefold does not have: named only so
 # that the message when one is called says which. (Apple's trap numbers.)
 KNOWN_MISSING = {
-    0xA8F3: "OpenPicture", 0xA8F4: "ClosePicture", 0xA8F5: "KillPicture", 0xA8F6: "DrawPicture",
-    0xA9BC: "GetPicture", 0xA817: "CopyMask", 0xA865: "GetPixel", 0xA898: "GetPenState",
+    0xA817: "CopyMask", 0xA865: "GetPixel", 0xA898: "GetPenState",
     0xA899: "SetPenState", 0xA9E0: "Munger", 0xA906: "NewString", 0xA907: "SetString",
     0xA9E7: "Pack0 (List Manager)",
     0xA9EB: "Pack4 (SANE floating point)",
@@ -506,7 +512,7 @@ TYPES = {
     "FileFilterProc": ("l", 4), "DlgHookProc": ("l", 4),
 }
 HANDLES = ("GrafPtr", "RgnHandle", "PolyHandle", "WindowPtr", "MenuHandle", "Handle", "ControlHandle",
-           "TEHandle", "DialogPtr", "StringHandle", "CursHandle", "PatHandle")
+           "TEHandle", "DialogPtr", "StringHandle", "CursHandle", "PatHandle", "PicHandle")
 for h in HANDLES:
     TYPES[h] = ("l", 4)
 RESULTS = {"void": "v", "short": "w", "OSErr": "w", "Boolean": "b", "long": "l", "ControlActionProc": "l"}

@@ -25,6 +25,7 @@
 #include "toolbox/memory.h"
 #include "toolbox/resource.h"
 #include "toolbox/quickdraw.h"
+#include "toolbox/picture.h"
 #include "toolbox/fonts.h"
 #include "toolbox/eventmgr.h"
 #include "toolbox/windows.h"

@@ -8,6 +8,7 @@
  * (bounds.topLeft is the local position of its first pixel).
  */
 #include "toolbox/qdshapes.h"
+#include "toolbox/picture.h"
 #include "toolbox/fonts.h"
 #include "kprintf.h"
 
@@ -189,6 +190,8 @@ static void get_pat(int which, Pattern *p)
     memcpy(p->pat, G(the_port + (uint32_t)which), 8);
 }
 
+void qd_get_pat(int which, Pattern *p) { get_pat(which, p); }
+
 static void set_pat(int which, const Pattern *p)
 {
     if (color()) {
@@ -337,6 +340,10 @@ static void frame_of(struct nrgn *shape, const struct nrgn *inner)
 /* ---- rectangles, ovals, round rects, arcs ---- */
 static void rect_verb(enum verb v, const Rect *r, const Pattern *pat)
 {
+    if (!rgn_open && pic_recording()) {
+        pic_rec_shape(PIC_RECT, v, r, 0, 0, pat);
+        return;
+    }
     struct nrgn s, in;
     nr_init(&s); nr_init(&in);
     sh_rect(&s, r);
@@ -364,6 +371,10 @@ void FillRect(const Rect *r, const Pattern *p) { rect_verb(FILL, r, p); }
 
 static void oval_verb(enum verb v, const Rect *r, const Pattern *pat)
 {
+    if (!rgn_open && pic_recording()) {
+        pic_rec_shape(PIC_OVAL, v, r, 0, 0, pat);
+        return;
+    }
     struct nrgn s, in;
     nr_init(&s); nr_init(&in);
     sh_oval(&s, r);
@@ -389,6 +400,10 @@ void FillOval(const Rect *r, const Pattern *p) { oval_verb(FILL, r, p); }
 
 static void rrect_verb(enum verb v, const Rect *r, int ow, int oh, const Pattern *pat)
 {
+    if (!rgn_open && pic_recording()) {
+        pic_rec_shape(PIC_RRECT, v, r, ow, oh, pat);
+        return;
+    }
     struct nrgn s, in;
     nr_init(&s); nr_init(&in);
     sh_roundrect(&s, r, ow, oh);
@@ -415,6 +430,10 @@ void FillRoundRect(const Rect *r, int16_t ow, int16_t oh, const Pattern *p) { rr
 
 static void arc_verb(enum verb v, const Rect *r, int start, int arc, const Pattern *pat)
 {
+    if (!rgn_open && pic_recording()) {
+        pic_rec_shape(PIC_ARC, v, r, start, arc, pat);
+        return;
+    }
     struct nrgn s;
     nr_init(&s);
     if (v == FRAME) {                           /* only the curved edge, pen-thick */
@@ -437,6 +456,10 @@ void FillArc(const Rect *r, int16_t s, int16_t a, const Pattern *p) { arc_verb(F
 /* ---- regions as shapes ---- */
 static void rgn_verb(enum verb v, RgnHandle h, const Pattern *pat)
 {
+    if (!rgn_open && pic_recording()) {
+        pic_rec_rgn(v, h, pat);
+        return;
+    }
     struct nrgn s, in;
     nr_init(&s); nr_init(&in);
     nr_from_handle(&s, h);
@@ -510,7 +533,9 @@ void LineTo(int16_t h, int16_t v)
             poly_add(a);                        /* the polygon starts at the pen location */
         poly_add(b);
     }
-    if (!rgn_open && !poly_open) {
+    if (!rgn_open && !poly_open && pic_recording()) {
+        pic_rec_line(a, b);
+    } else if (!rgn_open && !poly_open) {
         struct nrgn s;
         nr_init(&s);
         sh_line(&s, a, b, pf16(gpPnSize + 2), pf16(gpPnSize));
@@ -623,6 +648,10 @@ static int poly_points(PolyHandle p, Point **pts)
 
 static void poly_verb(enum verb v, PolyHandle ph, const Pattern *pat)
 {
+    if (!rgn_open && !poly_open && pic_recording()) {
+        pic_rec_poly(v, ph, pat);
+        return;
+    }
     Point *p = NULL;
     int n = poly_points(ph, &p);
     if (n < 2) {
@@ -706,6 +735,11 @@ void DrawText(const void *text, int16_t first, int16_t count)
     int w = fm_text_width(&f, s, count), h = m.ascent + m.descent + 2;
     Point pen;
     GetPen(&pen);
+    if (!rgn_open && pic_recording()) {
+        pic_rec_text(pen, (const uint8_t *)s, count);
+        MoveTo((int16_t)(pen.h + w), pen.v);
+        return;
+    }
     int pad = 8, mw = w + 2 * pad;
     uint32_t *mask = qd_alloc(sizeof(uint32_t) * (size_t)mw * (size_t)h);
     if (mask) {
@@ -780,6 +814,20 @@ void CopyBits(Ptr srcBits, Ptr dstBits, const Rect *sr, const Rect *dr, int16_t 
     SectRect(dr, &d.bounds, &r);
     nr_rect(&area, r.left, r.top, r.right, r.bottom);
     struct bits pb;
+    if (port_bits(&pb) && pb.gbase == d.gbase && pic_recording()) {
+        uint32_t *px = qd_alloc(sizeof(uint32_t) * (size_t)sw * (size_t)sh);
+        if (px) {                               /* into a picture: the source pixels */
+            for (int y = 0; y < sh; y++)
+                for (int x = 0; x < sw; x++) {
+                    int sx = sr->left + x, sy = sr->top + y;
+                    bool in = sx >= s.bounds.left && sx < s.bounds.right && sy >= s.bounds.top && sy < s.bounds.bottom;
+                    px[y * sw + x] = in ? src_rgb(&s, sx, sy) : 0xffffff;
+                }
+            pic_rec_pixels(px, sw, sh, dr, mode);
+            qd_free(px);
+        }
+        goto out;
+    }
     if (port_bits(&pb) && pb.gbase == d.gbase) {
         if (!port_clip(&d, &clip))
             goto out;                       /* nothing of the port is visible */
@@ -865,6 +913,20 @@ void qd_blit_native(const uint32_t *px, int w, int h, int stride, int16_t left, 
     struct bits d;
     if (w <= 0 || h <= 0 || !port_bits(&d))
         return;
+    if (pic_recording()) {
+        uint32_t *rows = qd_alloc(sizeof(uint32_t) * (size_t)w * (size_t)h);
+        if (rows) {                             /* left-alone pixels become white */
+            for (int y = 0; y < h; y++)
+                for (int x = 0; x < w; x++) {
+                    uint32_t c = px[(size_t)y * (size_t)stride + (size_t)x];
+                    rows[y * w + x] = keyed && (c >> 24) ? 0xffffff : c & 0xffffff;
+                }
+            Rect dr = { top, left, (int16_t)(top + h), (int16_t)(left + w) };
+            pic_rec_pixels(rows, w, h, &dr, keyed ? srcOr : srcCopy);
+            qd_free(rows);
+        }
+        return;
+    }
     struct nrgn clip, t, area;
     nr_init(&clip); nr_init(&t); nr_init(&area);
     Rect dr = { top, left, (int16_t)(top + h), (int16_t)(left + w) }, r;

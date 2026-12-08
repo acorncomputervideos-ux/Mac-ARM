@@ -718,6 +718,48 @@ static void tb_EqualRgn(struct trapctx *t)
     t->sp = sp + 8;
     wr8(t->sp, r ? 1 : 0);
 }
+static void tb_OpenPicture(struct trapctx *t)
+{
+    uint32_t sp = t->sp;
+    uint32_t p0 = rd32(sp + 0); Rect a0; bool h0 = arg_in(t, p0, 8, &a0, sizeof a0, get_rect);
+    if (t->failed) return;
+    uint32_t r = OpenPicture(h0 ? &a0 : NULL);
+    t->sp = sp + 4;
+    wr32(t->sp, r);
+}
+static void tb_ClosePicture(struct trapctx *t)
+{
+    uint32_t sp = t->sp;
+    ClosePicture();
+    t->sp = sp + 0;
+}
+static void tb_KillPicture(struct trapctx *t)
+{
+    uint32_t sp = t->sp;
+    KillPicture(rd32(sp + 0));
+    t->sp = sp + 4;
+}
+static void tb_DrawPicture(struct trapctx *t)
+{
+    uint32_t sp = t->sp;
+    uint32_t p1 = rd32(sp + 0); Rect a1; bool h1 = arg_in(t, p1, 8, &a1, sizeof a1, get_rect);
+    if (t->failed) return;
+    DrawPicture(rd32(sp + 4), h1 ? &a1 : NULL);
+    t->sp = sp + 8;
+}
+static void tb_GetPicture(struct trapctx *t)
+{
+    uint32_t sp = t->sp;
+    uint32_t r = GetPicture((int16_t)rd16(sp + 0));
+    t->sp = sp + 2;
+    wr32(t->sp, r);
+}
+static void tb_PicComment(struct trapctx *t)
+{
+    uint32_t sp = t->sp;
+    PicComment((int16_t)rd16(sp + 6), (int16_t)rd16(sp + 4), rd32(sp + 0));
+    t->sp = sp + 8;
+}
 static void tb_EmptyRgn(struct trapctx *t)
 {
     uint32_t sp = t->sp;
@@ -2275,6 +2317,12 @@ static const struct tbtrap tb_traps[] = {
     { 0x0e8, 8, 2, tb_PtInRgn, "PtInRgn" },
     { 0x0e9, 8, 2, tb_RectInRgn, "RectInRgn" },
     { 0x0e3, 8, 2, tb_EqualRgn, "EqualRgn" },
+    { 0x0f3, 4, 4, tb_OpenPicture, "OpenPicture" },
+    { 0x0f4, 0, 0, tb_ClosePicture, "ClosePicture" },
+    { 0x0f5, 4, 0, tb_KillPicture, "KillPicture" },
+    { 0x0f6, 8, 0, tb_DrawPicture, "DrawPicture" },
+    { 0x1bc, 2, 4, tb_GetPicture, "GetPicture" },
+    { 0x0f2, 8, 0, tb_PicComment, "PicComment" },
     { 0x0e2, 4, 2, tb_EmptyRgn, "EmptyRgn" },
     { 0x0d2, 4, 0, tb_FrameRgn, "FrameRgn" },
     { 0x0d3, 4, 0, tb_PaintRgn, "PaintRgn" },
@@ -2612,14 +2660,9 @@ static const struct trapname missing_names[] = {
     { 0xa899, "SetPenState" },
     { 0xa8b5, "ScalePt" },
     { 0xa8b6, "MapPt" },
-    { 0xa8f3, "OpenPicture" },
-    { 0xa8f4, "ClosePicture" },
-    { 0xa8f5, "KillPicture" },
-    { 0xa8f6, "DrawPicture" },
     { 0xa8fd, "PrGlue (printing)" },
     { 0xa906, "NewString" },
     { 0xa907, "SetString" },
-    { 0xa9bc, "GetPicture" },
     { 0xa9c6, "SecondsToDate" },
     { 0xa9c7, "DateToSeconds" },
     { 0xa9c9, "SysError" },

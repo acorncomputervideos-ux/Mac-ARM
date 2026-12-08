@@ -877,7 +877,12 @@ bool LClick(Point pt, int16_t mods, ListHandle lh)
         EventRecord e;
         up = WaitNextEvent(mUpMask, &e, 1, 0);
         Point m;
-        GetMouse(&m);
+        if (up) {                               /* where the button came up, not where it is now */
+            m = e.where;
+            GlobalToLocal(&m);
+        } else {
+            GetMouse(&m);
+        }
         put_pt(L(lh) + lrMouseLoc, m);
         Ptr loop = rd32(L(lh) + lrClikLoop);
         if (loop && hooks.click_loop && !hooks.click_loop(loop))

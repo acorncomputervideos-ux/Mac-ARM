@@ -148,6 +148,7 @@ def main(argv):
     a.move_l_imm_push(0x12345678); a.pea_a5(-20); a.trap(0xA98E)     # SetDialogItem(d, 1, 8, h, &box)
     a.push_l_a5(-4); a.move_w_imm_push(1); a.pea_a5(-8); a.pea_a5(-12); a.pea_a5(-28)
     a.trap(0xA98D)                                               # GetDialogItem(d, 1, &type, &h, &box)
+    a.push_l_a5(-4); a.trap(0xA983)                              # DisposeDialog(d)
     a.trap(0xA9F4)
     write(os.path.join(out, "dialog.rsrc"), [(a.code(), 1)], [(1, 0)],
           extra=[(b"DLOG", 128, dlog), (b"DITL", 128, ditl)])

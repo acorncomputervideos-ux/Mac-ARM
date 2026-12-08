@@ -1,4 +1,4 @@
-# Classic 68k applications (milestones 8b, 8c, 8d)
+# Classic 68k applications (milestones 8b to 8e)
 
 Ninefold runs small classic Macintosh applications written for the 68k:
 programs whose code is in `'CODE'` resources, the format used from the
@@ -13,6 +13,8 @@ applications, and they run alongside them.
 
 ![Jotter's About box, with its 'PICT', in QEMU](media/ninefold-m8d-about-picture.png)
 
+![Almanac, built with Retro68, in QEMU: a List Manager list, a double-clicked month](media/ninefold-m8e-almanac.png)
+
 Since 8c they can use files: the File Manager, the Resource Manager's
 open-by-name calls, Standard File's Open and Save dialogs, and documents
 opened from the Finder ([Files](#files)). Jotter, a small text editor,
@@ -21,9 +23,19 @@ document's window position and selection in a `'JSTA'` resource in the
 document's resource fork) and use QuickDraw pictures (Jotter's About box
 shows a `'PICT'`).
 
+Since 8e, applications built with [Retro68](https://github.com/autc04/Retro68),
+an open-source GCC toolchain for classic Macs, run too: Retro68's own
+samples (Hello World in C and C++, the dialog sample, both raytracers)
+and Almanac, an original sample that uses the new List Manager
+([Retro68](#applications-built-with-retro68)). 8e also added the List
+Manager (`Pack0`), the QuickDraw calls that were missing (`CopyMask`,
+`GetPixel`, `Get`/`SetPenState`, `MapRect` and the other mapping calls)
+and some Toolbox utilities (`Munger`, `SecondsToDate`, `DateToSeconds`),
+all in [TOOLBOX.md](TOOLBOX.md).
+
 This is a start, not a complete 68k Mac. Applications that keep to the
 parts listed below run; most commercial software uses more (printing,
-floating point, the List Manager) and will stop with a message that says what it
+floating point, sound) and will stop with a message that says what it
 was missing. See [Limits](#limits).
 
 ## What is whose
@@ -38,6 +50,14 @@ was missing. See [Limits](#limits).
 | `src/toolbox/stdfile.c` | Ninefold's own Standard File dialogs (8c). |
 | `sdk68k/`, `tools/link68k.py`, `tools/m68kfix.py`, `tools/m68kspill.py` | Ninefold's own small SDK for building 68k applications from C with clang. |
 | `apps68k/hello/`, `apps68k/jotter/` | Hello 68k and Jotter, original sample applications. |
+| `apps68k/retro68/` | Almanac, an original sample application for Retro68, and the make rules that build it (8e). |
+
+**Retro68 is not part of Ninefold.** It is a separate open-source
+project (GPL; its runtime libraries have their own licences) that you
+build yourself if you want it. Ninefold doesn't include it, any part of
+it, or any application built with it. Almanac's source is Ninefold's
+own and uses only Retro68's Multiversal Interfaces, which are open,
+never Apple's Universal Interfaces.
 
 **No Apple code is involved.** Ninefold does not contain, load or need an
 Apple ROM, System file or any other Apple software, and nothing here was
@@ -257,6 +277,49 @@ Workarounds for the young LLVM back end:
 The output is meant to be an ordinary 68k application, but it has only
 been run on Ninefold, not on a real Mac or another emulator.
 
+## Applications built with Retro68
+
+[Retro68](https://github.com/autc04/Retro68) is a GCC-based toolchain for
+68k and PowerPC Macs, with a C library and C++. It is a much more complete
+compiler than the SDK above. Its applications are ordinary 68k
+applications: several `'CODE'` segments, a `'RELA'` relocation resource
+for each, which the program applies itself at start, and patches of
+`ExitToShell` and the Segment Loader traps so that it can tidy up when it
+quits. Ninefold runs them unchanged.
+
+To build Retro68, follow its README. Ninefold uses only the open
+**Multiversal Interfaces**, so build it without Apple's Universal
+Interfaces. It needs CMake, Boost and the GMP, MPFR and MPC libraries, and
+takes a while. Then point Ninefold's build at its `toolchain` folder:
+
+```
+make RETRO68=/path/to/Retro68-build/toolchain            # builds build/apps68k/Almanac and ._Almanac
+make RETRO68=/path/to/Retro68-build/toolchain sdimage    # puts Almanac on the sample card
+make RETRO68=/path/to/Retro68-build/toolchain test       # also runs Almanac in the host test
+```
+
+`apps68k/retro68/retro68.mk` builds each application with Retro68's CMake
+support (`add_application`). It then copies the AppleDouble file Retro68
+writes (`%Almanac.ad`, holding the Finder info and the resource fork) to
+`._Almanac` beside an empty data fork, which is how Ninefold keeps a Mac
+file on a FAT card. You can copy any Retro68 application to a card the
+same way: an empty file named after the application in `Applications`,
+and its `%Name.ad` renamed to `._Name` beside it.
+
+Almanac (`apps68k/retro68/almanac/almanac.c`) lists the months of the
+current year, with each month's length and the weekday it starts on
+(worked out with `DateToSeconds` and `SecondsToDate`). Click, Shift-click
+or drag to select months; the line below counts them, and a double-click
+"opens" one.
+
+All of Retro68's 68k samples were run on the host. Hello World (C and
+C++), Dialog (with a 68k user item framing the default button), Raytracer
+and Raytracer2 (soft floating point, about 800 million instructions for
+the C++ one) and the Launcher's console all work. WDEFShell runs, but its
+two custom-window commands get plain frames, because Ninefold has no 68k
+window definitions yet ([Limits](#limits)). MPWTool (an MPW tool, not an
+application) and the system extension sample were not tried.
+
 ## Tests
 
 `make test` runs `tests/host/test_mac68k.c` on the host, with the
@@ -272,6 +335,9 @@ native Toolbox:
 * Hello 68k itself (when clang could build it): its window opens, its
   text is drawn, a scripted click leaves a purple mark, and Command-Q
   quits it;
+* a dialog program: `SetDialogItem` gives an item a new type, handle
+  and box, and `GetDialogItem` reads them back (8e: the dispatcher used
+  to read these parameters two bytes off, which crashed the host);
 * Jotter, on a card image with the real FAT driver: it opens the document
   given to it as the Finder does, Command-S saves it in place (with its
   LF line ends), a new document goes through the Save dialog (typed
@@ -280,7 +346,10 @@ native Toolbox:
   document's `'JSTA'` resource (window position and selection) into its
   resource fork, read back here with `tools/rsrc.py`'s reader, and
   reopening the document restores the selection and keeps the Finder
-  info.
+  info;
+* Almanac (when `RETRO68` is set): a click on February and a Shift-click
+  on May select four months, a double-click on July selects it alone, the
+  scroll bar's arrow scrolls the list a row, and Command-Q quits.
 
 `tests/host/test_resource.c` writes resources (add, change, rename,
 remove, attributes, unique IDs, read-only files) and
@@ -306,7 +375,11 @@ files, Save As made a second note, and the Finder's window showed it as
 soon as Jotter quit. For 8d, Jotter was opened from the Finder and its
 About box (*Apple menu > About Jotter…*) drew its `'PICT'` through the
 Dialog Manager's picture item, as in the screenshot above. Jotter's
-`'JSTA'` resource writing is checked by the host test, not in QEMU.
+`'JSTA'` resource writing is checked by the host test, not in QEMU. For
+8e, Almanac was opened from the Finder; a drag from February to May
+selected four months, a double-click on July opened it, the scroll arrow
+scrolled the list, and *File > Quit* returned to the Finder, as in the
+screenshot above.
 
 ## Limits
 
@@ -320,24 +393,36 @@ Dialog Manager's picture item, as in the screenshot above. Jotter's
   in the Finder while its 68k application already runs brings the
   application forward but doesn't give it the document (no Apple
   events yet).
-* No List Manager, printing, sound or Apple events.
+* No printing, sound or Apple events.
+* **Standard definitions only:** windows, controls and menus use
+  Ninefold's built-in definitions; a 68k `'WDEF'`, `'CDEF'` or `'MDEF'`
+  is not called (lists do call a 68k `'LDEF'`). A window with a custom
+  definition ID gets a plain frame.
+* **Every window has a colour port.** On a Mac, `NewWindow` makes a
+  black-and-white `GrafPort` and only `NewCWindow` a `CGrafPort`. Ninefold
+  makes colour ports for both, so code that reads `portBits.bounds`
+  straight from a window made with `NewWindow`, instead of going through
+  QuickDraw, reads the wrong field.
 * **No floating point**: there is no FPU and no SANE (`Pack4`/`Pack5`).
   Programs built for a 68881 or using SANE stop.
-* **Some QuickDraw calls are missing** (`CopyMask`, `GetPixel`,
-  `Get`/`SetPenState` and others listed in `KNOWN_MISSING` in
-  `tools/traps68k.py`). Pictures read regions as their bounding box and
-  skip QuickTime-compressed images ([TOOLBOX.md](TOOLBOX.md)).
+* **Not every Toolbox call is there.** A trap Ninefold lacks ends the
+  program with a message that names it (`tools/traps68k.py` has the
+  table). Pictures read regions as their bounding box and skip
+  QuickTime-compressed images ([TOOLBOX.md](TOOLBOX.md)).
 * **One heap.** All applications share the Toolbox's heap zone; there is
   no separate application zone per program, and `SetApplLimit` and
   `MaxApplZone` don't limit anything.
 * **No protection.** As on a real Mac, a program can write over the
   Toolbox's data. The Toolbox trusts the handles and pointers a program
-  passes. The dispatcher checks that addresses are inside the Mac heap's
-  address space, so a wild pointer ends the program rather than the
-  system, but it can still damage other programs' data.
+  passes. The dispatcher checks the addresses it reads parameters
+  through, so a wild pointer there ends the program rather than the
+  system. But a handle, window or dialog pointer passed to the Toolbox is
+  used as it is, so a wild one can crash Ninefold, and any program can
+  damage other programs' data.
 * **Far-model segments** (32-bit jump tables) and `'DATA'`-initialised
-  globals from other compilers are not loaded. Applications built with
-  Retro68 or with MPW/THINK C have not been tried.
+  globals the Segment Loader would set up are not loaded. Retro68
+  applications set up their own and run; applications built with MPW or
+  THINK C have not been tried.
 * **Speed.** The interpreter decodes every instruction; it is fast
   enough for simple programs, not for games.
 * **No real-time clock**, as above.

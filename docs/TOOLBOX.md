@@ -406,7 +406,10 @@ All the calls are there: `LNew`, `LDispose`, `LAddRow`, `LAddColumn`,
 `LClick` follows the documented selection rules (plain click and drag
 selects a range, Shift extends it, Command toggles cells, the `selFlags`
 bits such as `lOnlyOne` and `lNoExtend`), scrolls while the pointer is
-outside the list, tracks the scroll bars, and reports double-clicks.
+outside the list, tracks the scroll bars, and reports double-clicks
+(a second click on the same cell within the double-click time). The
+click ends on the cell where the button came up, which may not be where
+the pointer is by the time `LClick` sees the mouse-up event.
 
 The standard list definition draws each cell's data as text in the
 port's font and inverts selected cells (only while the list is active).

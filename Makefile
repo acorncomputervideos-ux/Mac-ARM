@@ -60,10 +60,11 @@ include sdk/app.mk
 $(eval $(call nf_app,Sketch,apps/sketch/sketch.c,apps/sketch/resources.py))
 $(eval $(call nf_app,Notes,apps/notes/notes.c,apps/notes/resources.py))
 include sdk68k/app68k.mk
+include apps68k/retro68/retro68.mk
 $(eval $(call m68k_app,Hello68k,apps68k/hello/hello.c,apps68k/hello/resources.py))
 $(eval $(call m68k_app,Jotter,apps68k/jotter/jotter.c,apps68k/jotter/resources.py))
 
-all: $(BUILD)/kernel8.img $(BUILD)/System.rsrc $(NF_APPS) $(M68K_APPS)
+all: $(BUILD)/kernel8.img $(BUILD)/System.rsrc $(NF_APPS) $(M68K_APPS) $(R68_APPS)
 
 $(BUILD)/%.o: %.S
 	@mkdir -p $(dir $@)
@@ -113,9 +114,9 @@ $(BUILD)/System.rsrc: tools/mksystem.py tools/rsrc.py $(wildcard third_party/fon
 	@mkdir -p $(@D)
 	python3 tools/mksystem.py $@
 
-$(BUILD)/sd.img: $(BUILD)/System.rsrc $(NF_APPS) $(M68K_APPS)
+$(BUILD)/sd.img: $(BUILD)/System.rsrc $(NF_APPS) $(M68K_APPS) $(R68_APPS)
 	@mkdir -p $(BUILD)
-	python3 tools/mksdimg.py $@ --scheme $(SCHEME) $(if $(filter apm,$(SCHEME)),,--sample --add boot/config.txt --add $(BUILD)/System.rsrc=ninefold/System.rsrc $(foreach a,$(NF_APPS) $(M68K_APPS),--add $(a)=Applications/$(notdir $(a)) --add $(dir $(a))._$(notdir $(a))=Applications/._$(notdir $(a))))
+	python3 tools/mksdimg.py $@ --scheme $(SCHEME) $(if $(filter apm,$(SCHEME)),,--sample --add boot/config.txt --add $(BUILD)/System.rsrc=ninefold/System.rsrc $(foreach a,$(NF_APPS) $(M68K_APPS) $(R68_APPS),--add $(a)=Applications/$(notdir $(a)) --add $(dir $(a))._$(notdir $(a))=Applications/._$(notdir $(a))))
 
 sdimage:
 	rm -f $(BUILD)/sd.img
@@ -142,7 +143,7 @@ install: $(BUILD)/kernel8.img $(BUILD)/System.rsrc
 HOSTCC ?= cc
 VFS_SRC := src/kernel/vfs.c src/kernel/fat.c src/kernel/hfs.c src/kernel/partition.c src/kernel/macfile.c src/kernel/macroman.c
 TB_QD := src/toolbox/quickdraw.c src/toolbox/picture.c src/toolbox/qdshapes.c src/toolbox/region.c src/toolbox/fonts.c src/toolbox/resource.c src/toolbox/memory.c src/toolbox/utils.c
-test: $(BUILD)/System.rsrc $(BUILD)/ROM.rsrc $(BUILD)/apps/Sketch.elf $(M68K_APPS)
+test: $(BUILD)/System.rsrc $(BUILD)/ROM.rsrc $(BUILD)/apps/Sketch.elf $(M68K_APPS) $(R68_APPS)
 	@mkdir -p $(BUILD)/tests
 	dtc -q -I dts -O dtb -o $(BUILD)/tests/pi400-memory.dtb tests/data/pi400-memory.dts
 	$(HOSTCC) -std=c11 -Wall -Isrc/include tests/host/test_fdt.c src/kernel/fdt.c -o $(BUILD)/tests/test_fdt
@@ -248,7 +249,7 @@ test: $(BUILD)/System.rsrc $(BUILD)/ROM.rsrc $(BUILD)/apps/Sketch.elf $(M68K_APP
 	python3 tests/host/mk_mac68k_tests.py $(BUILD)/tests/mac68k 129
 	$(HOSTCC) -std=c11 -O1 -Wall -Wextra -DHOST_TEST -Isrc/include -Isrc tests/host/test_mac68k.c src/mac68k/dispatch.c src/m68k/m68k.c src/toolbox/lists.c src/toolbox/filemgr.c src/toolbox/stdfile.c src/toolbox/resource_vfs.c $(VFS_SRC) src/toolbox/dialogs.c src/toolbox/textedit.c src/toolbox/controls.c src/toolbox/menus.c src/toolbox/windows.c src/toolbox/eventmgr.c $(TB_QD) -o $(BUILD)/tests/test_mac68k
 	python3 tools/mksdimg.py $(BUILD)/tests/mac68k.img --sample > /dev/null
-	$(BUILD)/tests/test_mac68k $(BUILD)/ROM.rsrc $(BUILD)/System.rsrc $(BUILD)/tests/mac68k $(if $(M68K_APPS),$(dir $(firstword $(M68K_APPS)))._Hello68k $(BUILD)/tests/mac68k.img $(dir $(firstword $(M68K_APPS)))._Jotter)
+	$(if $(R68_APPS),NINEFOLD_ALMANAC=$(BUILD)/apps68k/._Almanac )$(BUILD)/tests/test_mac68k $(BUILD)/ROM.rsrc $(BUILD)/System.rsrc $(BUILD)/tests/mac68k $(if $(M68K_APPS),$(dir $(firstword $(M68K_APPS)))._Hello68k $(BUILD)/tests/mac68k.img $(dir $(firstword $(M68K_APPS)))._Jotter)
 
 # Reference results for the 68k interpreter (docs/M68K.md): a few minutes each.
 M68K_PYTHON ?= python3

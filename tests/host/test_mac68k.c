@@ -30,7 +30,7 @@ static int fails;
 static uint64_t clock_us;
 static uint64_t fake_now(void) { return clock_us; }
 
-enum { MOVE, DOWN, UP, KEY, CMDKEY };
+enum { MOVE, DOWN, UP, KEY, CMDKEY, SHIFTDOWN, SHIFTUP };
 struct step { int what, a, b; };
 static struct step script[64];
 static int nscript, pos;
@@ -50,8 +50,10 @@ static void fake_wait(uint64_t timeout)
         return;
     }
     em_input_mouse_to(s->a, s->b);
-    if (s->what == DOWN) em_input_button(true, 0);
-    if (s->what == UP) em_input_button(false, 0);
+    if (s->what == SHIFTDOWN || s->what == SHIFTUP) em_input_modifiers(shiftKey);
+    if (s->what == DOWN || s->what == SHIFTDOWN) em_input_button(true, 0);
+    if (s->what == UP || s->what == SHIFTUP) em_input_button(false, 0);
+    if (s->what == SHIFTUP) em_input_modifiers(0);
 }
 
 static void logmsg(const char *m) { printf("  (%s)\n", m); }
@@ -339,6 +341,63 @@ static void test_jotter(const char *card, const char *jotter)
     CloseResFile(rf);
 }
 
+/* ---- Almanac, built with Retro68 (apps68k/retro68/almanac) ----
+ * Its window (content at 60,70) lists the months in rows of 16 pixels
+ * from 84; a selected row is inverted to its right end (x 360). */
+static void drive(const struct step *s, int n)
+{
+    run_script(s, n);
+    for (int i = 0; i < 400 && pos < nscript && !app.done; i++)
+        mac68k_run(&app, 20000);
+}
+static bool row_selected(int row) { return px(356, 92 + 16 * row) == 0x000000; }
+static void rows(char *out)
+{
+    out[0] = 0;
+    for (int r = 0; r < 8; r++)
+        strcat(out, row_selected(r) ? "#" : ".");
+}
+
+static void test_almanac(const char *path)
+{
+    int16_t rf = open_appledouble(path);
+    CHECK(rf > 0 && mac68k_is_app(rf), "Almanac is a 68k application");
+    if (rf <= 0)
+        return;
+    UseResFile(rf);
+    if (launch(rf, "Almanac")) {
+        CloseResFile(rf);
+        return;
+    }
+    char got[16];
+    /* February, then Shift-click May: four months */
+    struct step pick[] = { { DOWN, 150, 108 }, { UP, 150, 108 }, { MOVE, 150, 108 }, { MOVE, 150, 108 },
+                           { SHIFTDOWN, 150, 156 }, { SHIFTUP, 150, 156 }, { MOVE, 150, 156 }, { MOVE, 150, 156 } };
+    drive(pick, 8);
+    CHECK(!app.crashed, "Almanac runs (%s)", app.why);
+    rows(got);
+    CHECK(!strcmp(got, ".####..."), "click February, Shift-click May: %s", got);
+    /* a double-click on July selects it alone */
+    struct step dbl[] = { { DOWN, 150, 188 }, { UP, 150, 188 }, { DOWN, 150, 188 }, { UP, 150, 188 },
+                          { MOVE, 150, 188 }, { MOVE, 150, 188 } };
+    drive(dbl, 6);
+    rows(got);
+    CHECK(!strcmp(got, "......#."), "double-click July: %s", got);
+    /* the scroll bar's down arrow scrolls a row: July moves up */
+    struct step arrow[] = { { DOWN, 368, 204 }, { UP, 368, 204 }, { MOVE, 368, 204 }, { MOVE, 368, 204 } };
+    drive(arrow, 4);
+    rows(got);
+    CHECK(!strcmp(got, ".....#.."), "the down arrow scrolls the list: %s", got);
+    struct step quit[] = { { CMDKEY, 'q', 0 }, { MOVE, 300, 300 } };
+    drive(quit, 2);
+    run_to_end("Almanac", 20000000);
+    CHECK(app.done && !app.crashed, "Command-Q quits Almanac (%s)", app.why);
+    printf("  Almanac: %llu instructions, %llu traps\n", (unsigned long long)app.cpu.instructions,
+           (unsigned long long)app.traps);
+    mac68k_unload(&app);
+    CloseResFile(rf);
+}
+
 int main(int argc, char **argv)
 {
     if (argc < 4) { printf("usage: test_mac68k ROM.rsrc System.rsrc TESTDIR [._Hello68k] [CARD.img ._Jotter]\n"); return 2; }
@@ -428,6 +487,7 @@ int main(int argc, char **argv)
               got.bottom == 40 && got.right == 200,
               "dialog: SetDialogItem's type, handle and box read back (%d %08x %d,%d,%d,%d)", rd16(a5 - 8),
               rd32(a5 - 12), got.top, got.left, got.bottom, got.right);
+        CHECK(!FrontWindow(), "dialog: DisposeDialog closed it");
         mac68k_unload(&app);
     }
     CloseResFile(rf);
@@ -481,6 +541,12 @@ int main(int argc, char **argv)
         test_jotter(card, jotter);
     else
         printf("  (no card image and ._Jotter given: Jotter was not tried)\n");
+
+    const char *almanac = getenv("NINEFOLD_ALMANAC");
+    if (almanac)
+        test_almanac(almanac);
+    else
+        printf("  (NINEFOLD_ALMANAC not set: Almanac, built with Retro68, was not tried)\n");
 
     printf("test_mac68k: %s\n", fails ? "FAILED" : "all passed");
     return fails ? 1 : 0;

@@ -260,6 +260,17 @@ int main(int argc, char **argv)
     p = press(50, y3);
     LClick(p, cmdKey, lh);
     CHECK(selected(lh, sel) == 3 && !strcmp(sel, "1,0 2,0 4,0 "), "command toggles: %s", sel);
+    /* the button came up on the cell and the mouse moved on before LClick
+     * looked: the click is where the button came up */
+    p = press(50, y1);
+    em_input_button(false, 0);
+    em_input_mouse_to(content.left + 50, content.top + y4);
+    clock_us += 3000000;
+    CHECK(!LClick(p, 0, lh), "a quick click: not a double-click");
+    CHECK(selected(lh, sel) == 1 && !strcmp(sel, "1,0 "), "a quick click selects where the button came up: %s", sel);
+    p = press(50, y4);
+    CHECK(!LClick(p, 0, lh) && selected(lh, sel) == 1 && !strcmp(sel, "4,0 "),
+          "then a click on another cell is not a double-click: %s", sel);
     struct step drag[] = { { MOVE, content.left + 50, content.top + y1 }, { MOVE, content.left + 50, content.top + y3 },
                            { UP, content.left + 50, content.top + y3 } };
     run(drag, 3);

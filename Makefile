@@ -49,7 +49,7 @@ ASFLAGS := $(TARGET) -mcpu=cortex-a72 -Isrc/include -DROM_RSRC='"$(BUILD)/ROM.rs
 LDFLAGS := -nostdlib -T src/arch/aarch64/link.ld --gc-sections
 
 SRCS_S := $(wildcard src/arch/aarch64/*.S src/toolbox/*.S)
-SRCS_C := $(wildcard src/kernel/*.c src/drivers/*.c src/gfx/*.c src/ui/*.c src/toolbox/*.c src/m68k/*.c)
+SRCS_C := $(wildcard src/kernel/*.c src/drivers/*.c src/gfx/*.c src/ui/*.c src/toolbox/*.c src/m68k/*.c src/mac68k/*.c)
 OBJS   := $(SRCS_S:%.S=$(BUILD)/%.o) $(SRCS_C:%.c=$(BUILD)/%.o)
 DEPS   := $(OBJS:.o=.d)
 
@@ -59,8 +59,10 @@ DEPS   := $(OBJS:.o=.d)
 include sdk/app.mk
 $(eval $(call nf_app,Sketch,apps/sketch/sketch.c,apps/sketch/resources.py))
 $(eval $(call nf_app,Notes,apps/notes/notes.c,apps/notes/resources.py))
+include sdk68k/app68k.mk
+$(eval $(call m68k_app,Hello68k,apps68k/hello/hello.c,apps68k/hello/resources.py))
 
-all: $(BUILD)/kernel8.img $(BUILD)/System.rsrc $(NF_APPS)
+all: $(BUILD)/kernel8.img $(BUILD)/System.rsrc $(NF_APPS) $(M68K_APPS)
 
 $(BUILD)/%.o: %.S
 	@mkdir -p $(dir $@)
@@ -110,9 +112,9 @@ $(BUILD)/System.rsrc: tools/mksystem.py tools/rsrc.py $(wildcard third_party/fon
 	@mkdir -p $(@D)
 	python3 tools/mksystem.py $@
 
-$(BUILD)/sd.img: $(BUILD)/System.rsrc $(NF_APPS)
+$(BUILD)/sd.img: $(BUILD)/System.rsrc $(NF_APPS) $(M68K_APPS)
 	@mkdir -p $(BUILD)
-	python3 tools/mksdimg.py $@ --scheme $(SCHEME) $(if $(filter apm,$(SCHEME)),,--sample --add boot/config.txt --add $(BUILD)/System.rsrc=ninefold/System.rsrc $(foreach a,$(NF_APPS),--add $(a)=Applications/$(notdir $(a)) --add $(dir $(a))._$(notdir $(a))=Applications/._$(notdir $(a))))
+	python3 tools/mksdimg.py $@ --scheme $(SCHEME) $(if $(filter apm,$(SCHEME)),,--sample --add boot/config.txt --add $(BUILD)/System.rsrc=ninefold/System.rsrc $(foreach a,$(NF_APPS) $(M68K_APPS),--add $(a)=Applications/$(notdir $(a)) --add $(dir $(a))._$(notdir $(a))=Applications/._$(notdir $(a))))
 
 sdimage:
 	rm -f $(BUILD)/sd.img
@@ -138,7 +140,7 @@ install: $(BUILD)/kernel8.img $(BUILD)/System.rsrc
 # Host-side unit tests for portable kernel code (needs dtc).
 HOSTCC ?= cc
 TB_QD := src/toolbox/quickdraw.c src/toolbox/qdshapes.c src/toolbox/region.c src/toolbox/fonts.c src/toolbox/resource.c src/toolbox/memory.c
-test: $(BUILD)/System.rsrc $(BUILD)/ROM.rsrc $(BUILD)/apps/Sketch.elf
+test: $(BUILD)/System.rsrc $(BUILD)/ROM.rsrc $(BUILD)/apps/Sketch.elf $(M68K_APPS)
 	@mkdir -p $(BUILD)/tests
 	dtc -q -I dts -O dtb -o $(BUILD)/tests/pi400-memory.dtb tests/data/pi400-memory.dts
 	$(HOSTCC) -std=c11 -Wall -Isrc/include tests/host/test_fdt.c src/kernel/fdt.c -o $(BUILD)/tests/test_fdt
@@ -224,6 +226,11 @@ test: $(BUILD)/System.rsrc $(BUILD)/ROM.rsrc $(BUILD)/apps/Sketch.elf
 	else \
 	  $(BUILD)/tests/test_m68k && echo "(Unicorn not installed for $(M68K_PYTHON): reference vectors skipped, see docs/M68K.md)"; \
 	fi
+	@# 68k applications: the trap table is current, then the dispatcher on hand-written programs and Hello 68k
+	python3 tools/traps68k.py kernel $(BUILD)/tests/traps_gen.inc && cmp -s $(BUILD)/tests/traps_gen.inc src/mac68k/traps_gen.inc || { echo "src/mac68k/traps_gen.inc is stale: python3 tools/traps68k.py kernel src/mac68k/traps_gen.inc"; exit 1; }
+	python3 tests/host/mk_mac68k_tests.py $(BUILD)/tests/mac68k 129
+	$(HOSTCC) -std=c11 -O1 -Wall -Wextra -DHOST_TEST -Isrc/include -Isrc tests/host/test_mac68k.c src/mac68k/dispatch.c src/m68k/m68k.c src/toolbox/dialogs.c src/toolbox/textedit.c src/toolbox/controls.c src/toolbox/menus.c src/toolbox/windows.c src/toolbox/eventmgr.c $(TB_QD) -o $(BUILD)/tests/test_mac68k
+	$(BUILD)/tests/test_mac68k $(BUILD)/ROM.rsrc $(BUILD)/System.rsrc $(BUILD)/tests/mac68k $(if $(M68K_APPS),$(dir $(firstword $(M68K_APPS)))._Hello68k)
 
 # Reference results for the 68k interpreter (docs/M68K.md): a few minutes each.
 M68K_PYTHON ?= python3

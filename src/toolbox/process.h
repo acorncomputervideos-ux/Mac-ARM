@@ -33,11 +33,12 @@ void ExitToShell(void) __attribute__((noreturn));   /* quit: close everything it
 
 void proc_init(void);                   /* on the desktop thread, after the Toolbox is up */
 /* Load and start the application at `path` (a FAT or HFS file whose data
- * fork is an AArch64 ELF image, docs/NATIVE.md), or bring it to the front
+ * fork is an AArch64 ELF image, docs/NATIVE.md, or whose resource fork
+ * holds 68k 'CODE', docs/MAC68K.md), or bring it to the front
  * if it runs already. 0 or an error (errors.h); `why` (may be NULL) gets a
  * sentence for the user on failure. */
 int proc_launch(const char *path, char *why, int why_cap);
-bool proc_is_application(const char *path);   /* a native application? */
+bool proc_is_application(const char *path);   /* a native or 68k application? */
 int proc_current(void);                  /* 0: the Finder */
 int proc_front(void);
 int proc_count(void);                    /* applications running, the Finder not counted */

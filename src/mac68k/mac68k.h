@@ -1,0 +1,75 @@
+#pragma once
+/*
+ * Classic 68k Macintosh applications on Ninefold (docs/MAC68K.md).
+ * Original code.
+ *
+ * A 68k application is a file whose resource fork holds the program as
+ * 'CODE' resources (Inside Macintosh: Processes, the Segment Loader).
+ * Ninefold runs it with its 68020 interpreter (src/m68k) and answers its
+ * Toolbox calls, A-line traps, with its own native Toolbox: the trap
+ * dispatcher reads the parameters from the 68k stack or registers, calls
+ * the native routine and puts the result back. Toolbox data the program
+ * sees (windows, ports, handles, menus) is already in guest memory in the
+ * Mac's own layout, so the program reads and writes it directly.
+ *
+ * This file is portable C (no kernel calls): the host tests run a real
+ * 68k application through it. The kernel's Process Manager (process.c)
+ * gives each application its own stack and switches between them.
+ *
+ * What it is not: it does not contain or need any Apple ROM or system
+ * software. Every routine behind a trap is Ninefold's own.
+ */
+#include "m68k/m68k.h"
+#include "toolbox/mactypes.h"
+
+#define MAC68K_STACK   (64 * 1024)      /* the application's 68k stack */
+#define MAC68K_MAXSEG  64
+#define MAC68K_MAXCB   32
+
+struct mac68k_app {
+    struct m68k_cpu cpu;                /* first: the exception hook gets back to the app from it */
+    int16_t resfile;                    /* its resource fork: CODE and its other resources */
+    uint8_t name[32];                   /* CurApName, a Pascal string */
+    Ptr world;                          /* stack, then the A5 world (NewPtrClear) */
+    uint32_t a5, stack_top, jt, jt_size;
+    Handle seg[MAC68K_MAXSEG];          /* loaded CODE segments */
+    uint32_t qd_port_var;               /* &qd.thePort from InitGraf, or 0 */
+    bool done, crashed;
+    char why[160];                      /* how it crashed: "it ..." */
+    int depth;                          /* calls from the Toolbox back into 68k code */
+    uint32_t filter, track;             /* the 68k ModalDialog filter / TrackControl action now */
+    struct { uint32_t ref, proc; int16_t item; } actions[MAC68K_MAXCB], users[MAC68K_MAXCB];
+    uint32_t patch_tb[1024], patch_os[256];   /* SetTrapAddress: 68k routines in place of traps */
+    uint64_t traps;                     /* statistics */
+};
+
+/* What the host does when an application must end at once (ExitToShell,
+ * or a crash: app->crashed and app->why say which). The kernel switches
+ * away for good; if it returns, the trap returns and mac68k_run stops. */
+struct mac68k_hooks {
+    void (*ended)(struct mac68k_app *app);
+    void (*log)(const char *msg);       /* DebugStr, and what the dispatcher has to say */
+};
+extern struct mac68k_hooks mac68k_hooks;
+/* The application the traps and callbacks are for (the kernel sets it
+ * when it switches processes). */
+extern struct mac68k_app *mac68k_current;
+
+/* Is this resource file a 68k application (it has 'CODE' 0)? */
+bool mac68k_is_app(int16_t resfile);
+/* Set up the application in `resfile` (open, any current file): its A5
+ * world, jump table and CPU. 0, or -1 with a sentence in `why`. */
+int mac68k_load(struct mac68k_app *app, int16_t resfile, const char *name, char *why, int cap);
+/* Run it until it quits or crashes, or until `budget` instructions have
+ * run (0: no limit). Returns false once it has ended. */
+bool mac68k_run(struct mac68k_app *app, uint64_t budget);
+/* Give back its memory (its resource file is the caller's to close). */
+void mac68k_unload(struct mac68k_app *app);
+/* Low memory the application sees, brought up to date (after a switch). */
+void mac68k_sync(struct mac68k_app *app);
+
+/* Where the dispatcher keeps its stubs in low memory (see dispatch.c). */
+#define MAC68K_TB_STUBS  0x3000         /* 1024 x 2 bytes: each trap word, auto-pop */
+#define MAC68K_OS_STUBS  0x3800         /* 256 x 4 bytes: each trap word, then RTS */
+#define MAC68K_RETURN    0x3C00         /* where callbacks into 68k code return to */
+#define MAC68K_EXIT      0x3C04         /* _ExitToShell, if main returns */

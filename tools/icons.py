@@ -242,6 +242,20 @@ def notes_app():
     return c
 
 
+def hello68k_app():
+    """Hello 68k, the sample 68k application: a processor chip with pins,
+    and on it one of the purple marks the application leaves."""
+    c = Canvas()
+    for y in range(7, 27, 4):                   # pins, left and right
+        c.rect(3, y, 8, y + 2, (204, 204, 204))
+        c.rect(24, y, 29, y + 2, (204, 204, 204))
+    c.rect(7, 4, 25, 29, (68, 68, 85))          # the package
+    c.disc(16, 16, 6, (255, 255, 255))
+    c.disc(16, 16, 5, (102, 35, 151))
+    c.set(9, 6, (255, 255, 255))                # pin 1
+    return c
+
+
 def custom_icon():
     """A file's own icon (kHasCustomIcon)."""
     c = Canvas()
@@ -307,7 +321,7 @@ def render(fam, depth):
 
 
 def preview(path):
-    draws = [d for _, d in GENERIC] + [sample_app, sample_doc, custom_icon]
+    draws = [d for _, d in GENERIC] + [sample_app, sample_doc, hello68k_app, custom_icon]
     scale, pad = 3, 4
     w, h = len(draws) * (N + pad) * scale, 3 * (N + pad) * scale
     px = [[(200, 200, 230)] * w for _ in range(h)]

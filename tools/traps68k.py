@@ -1,0 +1,703 @@
+#!/usr/bin/env python3
+"""The A-line traps Ninefold implements for 68k applications (original code;
+docs/MAC68K.md).
+
+    traps68k.py kernel OUT.inc      the dispatcher's tables (src/mac68k/traps_gen.inc)
+    traps68k.py sdk OUTDIR          the 68k SDK's prototypes and glue (Traps.h, glue.s)
+    traps68k.py names               list the traps, one per line
+
+A classic Mac application calls the Toolbox with A-line instructions: a
+16-bit word $Axxx the 68000 does not know, which makes the processor take
+the "line 1010" exception. The Mac OS handler (the Trap Dispatcher) looks
+the number up in a table and runs the routine. Ninefold's handler
+(src/mac68k/dispatch.c) does the same, with routines that are Ninefold's
+own native Toolbox.
+
+Two kinds of trap (Inside Macintosh: Operating System Utilities, "Trap
+Manager"):
+
+  * Toolbox traps, $A800-$AFFF: Pascal calling conventions. The caller
+    makes room for the result, pushes the parameters left to right, and
+    runs the trap; the routine removes the parameters and leaves the
+    result on the stack. These are generated from the table below.
+  * Operating System traps, $A000-$A7FF: parameters and results in
+    registers (A0, A1, D0...). These are written by hand in dispatch.c
+    (OS_TRAPS below only names them).
+
+Each TRAPS line is a C prototype as a C programmer calls it with the SDK
+(sdk68k/), with the trap word in front. Parameter types decide how the
+dispatcher reads them from the 68k stack:
+
+  short, char                 a word (Pascal INTEGER, CHAR)
+  Boolean                     a word with the value in its high byte
+  long, pointers, handles     a long, passed on as a guest address
+  Point                       a long: v, then h
+  const Rect *, Rect *        a pointer; the Rect is copied in (and back out)
+  Str255 / ConstStr255Param   a pointer to a Pascal string, used in place
+  ... see TYPES.
+
+A '!' after the trap word marks a trap whose routine is written by hand in
+dispatch.c (sp_Name); the table then only gives its parameters to the SDK.
+'=Native' at the end names the Ninefold routine when it differs.
+
+The trap numbers are those Apple published (Inside Macintosh; the MPW
+interface file Traps.h). The prototypes follow Inside Macintosh; they are
+written here from that documentation, not copied from Apple's headers.
+"""
+import os
+import re
+import sys
+
+TRAPS = r"""
+# ---- QuickDraw (Imaging With QuickDraw) ----
+A86E ! void InitGraf(void *globalPtr)
+A850   void InitCursor(void)
+A851   void SetCursor(const Cursor *crsr)
+A852   void HideCursor(void)
+A853   void ShowCursor(void)
+A856   void ObscureCursor(void)
+A873   void SetPort(GrafPtr port)
+A874   void GetPort(GrafPtr *port)
+A87D   void ClosePort(GrafPtr port)
+A875   void SetPortBits(const BitMap *bm)
+A876   void PortSize(short width, short height)
+A877   void MovePortTo(short left, short top)
+A878   void SetOrigin(short h, short v)
+A879   void SetClip(RgnHandle rgn)
+A87A   void GetClip(RgnHandle rgn)
+A87B   void ClipRect(const Rect *r)
+A87C   void BackPat(const Pattern *pat)
+A896   void HidePen(void)
+A897   void ShowPen(void)
+A89A   void GetPen(Point *pt)
+A89B   void PenSize(short width, short height)
+A89C   void PenMode(short mode)
+A89D   void PenPat(const Pattern *pat)
+A89E   void PenNormal(void)
+A893   void MoveTo(short h, short v)
+A894   void Move(short dh, short dv)
+A891   void LineTo(short h, short v)
+A892   void Line(short dh, short dv)
+A887   void TextFont(short font)
+A888   void TextFace(short face)
+A889   void TextMode(short mode)
+A88A   void TextSize(short size)
+A883   void DrawChar(short ch)
+A884   void DrawString(ConstStr255Param s)
+A885   void DrawText(const void *textBuf, short firstByte, short byteCount)
+A88D   short CharWidth(short ch)
+A88C   short StringWidth(ConstStr255Param s)
+A886   short TextWidth(const void *textBuf, short firstByte, short byteCount)
+A88B   void GetFontInfo(FontInfo *info)
+A862   void ForeColor(long color)
+A863   void BackColor(long color)
+AA14   void RGBForeColor(const RGBColor *color)
+AA15   void RGBBackColor(const RGBColor *color)
+AA19   void GetForeColor(RGBColor *color)
+AA1A   void GetBackColor(RGBColor *color)
+A8A7   void SetRect(Rect *r, short left, short top, short right, short bottom)
+A8A8   void OffsetRect(Rect *r, short dh, short dv)
+A8A9   void InsetRect(Rect *r, short dh, short dv)
+A8AA   Boolean SectRect(const Rect *src1, const Rect *src2, Rect *dstRect)
+A8AB   void UnionRect(const Rect *src1, const Rect *src2, Rect *dstRect)
+A8A6   Boolean EqualRect(const Rect *rect1, const Rect *rect2)
+A8AE   Boolean EmptyRect(const Rect *r)
+A8AD   Boolean PtInRect(Point pt, const Rect *r)
+A8AC   void Pt2Rect(Point pt1, Point pt2, Rect *dstRect)
+A87E   void AddPt(Point src, Point *dst)
+A87F   void SubPt(Point src, Point *dst)
+A880   void SetPt(Point *pt, short h, short v)
+A881 ! Boolean EqualPt(Point pt1, Point pt2)
+A8A1   void FrameRect(const Rect *r)
+A8A2   void PaintRect(const Rect *r)
+A8A3   void EraseRect(const Rect *r)
+A8A4   void InvertRect(const Rect *r)
+A8A5   void FillRect(const Rect *r, const Pattern *pat)
+A8B7   void FrameOval(const Rect *r)
+A8B8   void PaintOval(const Rect *r)
+A8B9   void EraseOval(const Rect *r)
+A8BA   void InvertOval(const Rect *r)
+A8BB   void FillOval(const Rect *r, const Pattern *pat)
+A8B0   void FrameRoundRect(const Rect *r, short ovalWidth, short ovalHeight)
+A8B1   void PaintRoundRect(const Rect *r, short ovalWidth, short ovalHeight)
+A8B2   void EraseRoundRect(const Rect *r, short ovalWidth, short ovalHeight)
+A8B3   void InvertRoundRect(const Rect *r, short ovalWidth, short ovalHeight)
+A8B4   void FillRoundRect(const Rect *r, short ovalWidth, short ovalHeight, const Pattern *pat)
+A8BE   void FrameArc(const Rect *r, short startAngle, short arcAngle)
+A8BF   void PaintArc(const Rect *r, short startAngle, short arcAngle)
+A8C0   void EraseArc(const Rect *r, short startAngle, short arcAngle)
+A8C1   void InvertArc(const Rect *r, short startAngle, short arcAngle)
+A8C2   void FillArc(const Rect *r, short startAngle, short arcAngle, const Pattern *pat)
+A870   void LocalToGlobal(Point *pt)
+A871   void GlobalToLocal(Point *pt)
+A861   short Random(void)
+A8D8   RgnHandle NewRgn(void)
+A8D9   void DisposeRgn(RgnHandle rgn)
+A8DC   void CopyRgn(RgnHandle srcRgn, RgnHandle dstRgn)
+A8DD   void SetEmptyRgn(RgnHandle rgn)
+A8DE   void SetRectRgn(RgnHandle rgn, short left, short top, short right, short bottom)
+A8DF   void RectRgn(RgnHandle rgn, const Rect *r)
+A8DA   void OpenRgn(void)
+A8DB   void CloseRgn(RgnHandle dstRgn)
+A8E0   void OffsetRgn(RgnHandle rgn, short dh, short dv)
+A8E1   void InsetRgn(RgnHandle rgn, short dh, short dv)
+A8E4   void SectRgn(RgnHandle srcRgnA, RgnHandle srcRgnB, RgnHandle dstRgn)
+A8E5   void UnionRgn(RgnHandle srcRgnA, RgnHandle srcRgnB, RgnHandle dstRgn)
+A8E6   void DiffRgn(RgnHandle srcRgnA, RgnHandle srcRgnB, RgnHandle dstRgn)
+A8E7   void XorRgn(RgnHandle srcRgnA, RgnHandle srcRgnB, RgnHandle dstRgn)
+A8E8   Boolean PtInRgn(Point pt, RgnHandle rgn)
+A8E9   Boolean RectInRgn(const Rect *r, RgnHandle rgn)
+A8E3   Boolean EqualRgn(RgnHandle rgnA, RgnHandle rgnB)
+A8E2   Boolean EmptyRgn(RgnHandle rgn)
+A8D2   void FrameRgn(RgnHandle rgn)
+A8D3   void PaintRgn(RgnHandle rgn)
+A8D4   void EraseRgn(RgnHandle rgn)
+A8D5   void InvertRgn(RgnHandle rgn)
+A8D6   void FillRgn(RgnHandle rgn, const Pattern *pat)
+A8EF   void ScrollRect(const Rect *r, short dh, short dv, RgnHandle updateRgn)
+A8EC   void CopyBits(const BitMap *srcBits, const BitMap *dstBits, const Rect *srcRect, const Rect *dstRect, short mode, RgnHandle maskRgn)
+A8CB   PolyHandle OpenPoly(void)
+A8CC   void ClosePoly(void)
+A8CD   void KillPoly(PolyHandle poly)
+A8CE   void OffsetPoly(PolyHandle poly, short dh, short dv)
+A8C6   void FramePoly(PolyHandle poly)
+A8C7   void PaintPoly(PolyHandle poly)
+A8C8   void ErasePoly(PolyHandle poly)
+A8C9   void InvertPoly(PolyHandle poly)
+A8CA   void FillPoly(PolyHandle poly, const Pattern *pat)
+
+# ---- Font Manager ----
+A8FE ! void InitFonts(void)
+A8FF   void GetFontName(short familyID, Str255 name)
+A900   void GetFNum(ConstStr255Param name, short *familyID)
+A902   Boolean RealFont(short fontNum, short size)
+
+# ---- Event Manager ----
+A970   Boolean GetNextEvent(short eventMask, EventRecord *theEvent)
+A860   Boolean WaitNextEvent(short eventMask, EventRecord *theEvent, long sleep, RgnHandle mouseRgn)
+A971   Boolean EventAvail(short eventMask, EventRecord *theEvent)
+A972   void GetMouse(Point *mouseLoc)
+A973   Boolean StillDown(void)
+A974   Boolean Button(void)
+A975   long TickCount(void)
+A976   void GetKeys(KeyMap theKeys)
+A977   Boolean WaitMouseUp(void)
+A9B4 ! void SystemTask(void)
+A9B3 ! void SystemClick(const EventRecord *theEvent, WindowPtr theWindow)
+A9B2 ! Boolean SystemEvent(const EventRecord *theEvent)
+A9B5 ! void SystemMenu(long menuResult)
+A9B6 ! short OpenDeskAcc(ConstStr255Param deskAccName)
+
+# ---- Window Manager ----
+A912 ! void InitWindows(void)
+A910   void GetWMgrPort(GrafPtr *wPort)
+A913   WindowPtr NewWindow(void *wStorage, const Rect *boundsRect, ConstStr255Param title, Boolean visible, short procID, WindowPtr behind, Boolean goAwayFlag, long refCon)
+AA45   WindowPtr NewCWindow(void *wStorage, const Rect *boundsRect, ConstStr255Param title, Boolean visible, short procID, WindowPtr behind, Boolean goAwayFlag, long refCon)
+A9BD   WindowPtr GetNewWindow(short windowID, void *wStorage, WindowPtr behind)
+AA46   WindowPtr GetNewCWindow(short windowID, void *wStorage, WindowPtr behind)
+A914   void DisposeWindow(WindowPtr theWindow)
+A92D   void CloseWindow(WindowPtr theWindow)
+A915   void ShowWindow(WindowPtr theWindow)
+A916   void HideWindow(WindowPtr theWindow)
+A908   void ShowHide(WindowPtr theWindow, Boolean showFlag)
+A91F   void SelectWindow(WindowPtr theWindow)
+A91C   void HiliteWindow(WindowPtr theWindow, Boolean fHilite)
+A920   void BringToFront(WindowPtr theWindow)
+A921   void SendBehind(WindowPtr theWindow, WindowPtr behindWindow)
+A924   WindowPtr FrontWindow(void)
+A92C   short FindWindow(Point thePoint, WindowPtr *theWindow)
+A91B   void MoveWindow(WindowPtr theWindow, short hGlobal, short vGlobal, Boolean front)
+A91D   void SizeWindow(WindowPtr theWindow, short w, short h, Boolean fUpdate)
+A925   void DragWindow(WindowPtr theWindow, Point startPt, const Rect *boundsRect)
+A905   long DragGrayRgn(RgnHandle theRgn, Point startPt, const Rect *limitRect, const Rect *slopRect, short axis, IgnoredProc actionProc)
+A92B   long GrowWindow(WindowPtr theWindow, Point startPt, const Rect *bBox)
+A91E   Boolean TrackGoAway(WindowPtr theWindow, Point thePt)
+A83B   Boolean TrackBox(WindowPtr theWindow, Point thePt, short partCode)
+A83A   void ZoomWindow(WindowPtr theWindow, short partCode, Boolean front)
+A904   void DrawGrowIcon(WindowPtr theWindow)
+A91A   void SetWTitle(WindowPtr theWindow, ConstStr255Param title)
+A919   void GetWTitle(WindowPtr theWindow, Str255 title)
+A918   void SetWRefCon(WindowPtr theWindow, long data)
+A917   long GetWRefCon(WindowPtr theWindow)
+A928   void InvalRect(const Rect *badRect)
+A927   void InvalRgn(RgnHandle badRgn)
+A92A   void ValidRect(const Rect *goodRect)
+A929   void ValidRgn(RgnHandle goodRgn)
+A922   void BeginUpdate(WindowPtr theWindow)
+A923   void EndUpdate(WindowPtr theWindow)
+A911   Boolean CheckUpdate(EventRecord *theEvent)
+A90C   void PaintOne(WindowPtr window, RgnHandle clobberedRgn)
+A90D   void PaintBehind(WindowPtr startWindow, RgnHandle clobberedRgn)
+A909   void CalcVis(WindowPtr window)
+A90A   void CalcVisBehind(WindowPtr startWindow, RgnHandle clobberedRgn)
+
+# ---- Menu Manager ----
+A930 ! void InitMenus(void)
+A931   MenuHandle NewMenu(short menuID, ConstStr255Param menuTitle)
+A9BF   MenuHandle GetMenu(short resourceID)
+A932   void DisposeMenu(MenuHandle theMenu)
+A933   void AppendMenu(MenuHandle menu, ConstStr255Param data)
+A826   void InsertMenuItem(MenuHandle theMenu, ConstStr255Param itemString, short afterItem)
+A952   void DeleteMenuItem(MenuHandle theMenu, short item)
+A94D   void AppendResMenu(MenuHandle theMenu, ResType theType)
+A935   void InsertMenu(MenuHandle theMenu, short beforeID)
+A936   void DeleteMenu(short menuID)
+A934   void ClearMenuBar(void)
+A937   void DrawMenuBar(void)
+A93B   Handle GetMenuBar(void)
+A93C   void SetMenuBar(Handle menuList)
+A9C0   Handle GetNewMBar(short menuBarID)
+A949   MenuHandle GetMenuHandle(short menuID)
+A93D   long MenuSelect(Point startPt)
+A93E   long MenuKey(short ch)
+A938   void HiliteMenu(short menuID)
+A94C   void FlashMenuBar(short menuID)
+A950   short CountMenuItems(MenuHandle theMenu)
+A946   void GetMenuItemText(MenuHandle theMenu, short item, Str255 itemString)
+A947   void SetMenuItemText(MenuHandle theMenu, short item, ConstStr255Param itemString)
+A939   void EnableItem(MenuHandle theMenu, short item)
+A93A   void DisableItem(MenuHandle theMenu, short item)
+A945   void CheckItem(MenuHandle theMenu, short item, Boolean checked)
+A944   void SetItemMark(MenuHandle theMenu, short item, short markChar)
+A943   void GetItemMark(MenuHandle theMenu, short item, short *markChar)
+A84F   void SetItemCmd(MenuHandle theMenu, short item, short cmdChar)
+A84E   void GetItemCmd(MenuHandle theMenu, short item, short *cmdChar)
+A942   void SetItemStyle(MenuHandle theMenu, short item, short chStyle)
+A941   void GetItemStyle(MenuHandle theMenu, short item, Style *chStyle)
+A948   void CalcMenuSize(MenuHandle theMenu)
+A94B   void PlotIcon(const Rect *theRect, Handle theIcon)
+
+# ---- Control Manager ----
+A954   ControlHandle NewControl(WindowPtr owningWindow, const Rect *boundsRect, ConstStr255Param controlTitle, Boolean initiallyVisible, short initialValue, short minimumValue, short maximumValue, short procID, long controlReference)
+A9BE   ControlHandle GetNewControl(short resourceID, WindowPtr owningWindow)
+A955   void DisposeControl(ControlHandle theControl)
+A956   void KillControls(WindowPtr theWindow)
+A957   void ShowControl(ControlHandle theControl)
+A958   void HideControl(ControlHandle theControl)
+A969   void DrawControls(WindowPtr theWindow)
+A96D   void Draw1Control(ControlHandle theControl)
+A953   void UpdateControls(WindowPtr theWindow, RgnHandle updateRegion)
+A95D   void HiliteControl(ControlHandle theControl, short hiliteState)
+A96C   short FindControl(Point testPoint, WindowPtr theWindow, ControlHandle *theControl)
+A966   short TestControl(ControlHandle theControl, Point testPoint)
+A968 ! short TrackControl(ControlHandle theControl, Point startPoint, ControlActionProc actionProc)
+A959   void MoveControl(ControlHandle theControl, short h, short v)
+A95C   void SizeControl(ControlHandle theControl, short w, short h)
+A963   void SetControlValue(ControlHandle theControl, short newValue)
+A960   short GetControlValue(ControlHandle theControl)
+A964   void SetControlMinimum(ControlHandle theControl, short newMinimum)
+A961   short GetControlMinimum(ControlHandle theControl)
+A965   void SetControlMaximum(ControlHandle theControl, short newMaximum)
+A962   short GetControlMaximum(ControlHandle theControl)
+A95F   void SetControlTitle(ControlHandle theControl, ConstStr255Param title)
+A95E   void GetControlTitle(ControlHandle theControl, Str255 title)
+A95B   void SetControlReference(ControlHandle theControl, long data)
+A95A   long GetControlReference(ControlHandle theControl)
+A96B ! void SetControlAction(ControlHandle theControl, ControlActionProc actionProc)
+A96A ! ControlActionProc GetControlAction(ControlHandle theControl)
+
+# ---- TextEdit ----
+A9CC ! void TEInit(void)
+A9D2   TEHandle TENew(const Rect *destRect, const Rect *viewRect)
+A9CD   void TEDispose(TEHandle hTE)
+A9CF   void TESetText(const void *text, long length, TEHandle hTE)
+A9CB   Handle TEGetText(TEHandle hTE)
+A9D0   void TECalText(TEHandle hTE)
+A9D1   void TESetSelect(long selStart, long selEnd, TEHandle hTE)
+A9D8   void TEActivate(TEHandle hTE)
+A9D9   void TEDeactivate(TEHandle hTE)
+A9DA   void TEIdle(TEHandle hTE)
+A9DC   void TEKey(short key, TEHandle hTE)
+A9D4   void TEClick(Point pt, Boolean fExtend, TEHandle h)
+A9D3   void TEUpdate(const Rect *rUpdate, TEHandle hTE)
+A9CE   void TETextBox(const void *text, long length, const Rect *box, short just)
+A9DD   void TEScroll(short dh, short dv, TEHandle hTE)
+A9DF   void TESetAlignment(short just, TEHandle hTE)
+A9DE   void TEInsert(const void *text, long length, TEHandle hTE)
+A9D7   void TEDelete(TEHandle hTE)
+A9D6   void TECut(TEHandle hTE)
+A9D5   void TECopy(TEHandle hTE)
+A9DB   void TEPaste(TEHandle hTE)
+A83C   short TEGetOffset(Point pt, TEHandle hTE)
+
+# ---- Dialog Manager ----
+A97B ! void InitDialogs(long resumeProc)
+A97C   DialogPtr GetNewDialog(short dialogID, void *dStorage, WindowPtr behind)
+A97D   DialogPtr NewDialog(void *dStorage, const Rect *boundsRect, ConstStr255Param title, Boolean visible, short procID, WindowPtr behind, Boolean goAwayFlag, long refCon, Handle items)
+A982   void CloseDialog(DialogPtr theDialog)
+A983   void DisposeDialog(DialogPtr theDialog)
+A991 ! void ModalDialog(ModalFilterProc modalFilter, short *itemHit)
+A97F   Boolean IsDialogEvent(const EventRecord *theEvent)
+A980   Boolean DialogSelect(const EventRecord *theEvent, DialogPtr *theDialog, short *itemHit)
+A981   void DrawDialog(DialogPtr theDialog)
+A978   void UpdateDialog(DialogPtr theDialog, RgnHandle updateRgn)
+A98D   void GetDialogItem(DialogPtr theDialog, short itemNo, short *itemType, Handle *item, Rect *box)
+A98E ! void SetDialogItem(DialogPtr theDialog, short itemNo, short itemType, Handle item, const Rect *box)
+A990   void GetDialogItemText(Handle item, Str255 text)
+A98F   void SetDialogItemText(Handle item, ConstStr255Param text)
+A97E   void SelectDialogItemText(DialogPtr theDialog, short itemNo, short strtSel, short endSel)
+A827   void HideDialogItem(DialogPtr theDialog, short itemNo)
+A828   void ShowDialogItem(DialogPtr theDialog, short itemNo)
+A984   short FindDialogItem(DialogPtr theDialog, Point thePt)
+A98B   void ParamText(ConstStr255Param param0, ConstStr255Param param1, ConstStr255Param param2, ConstStr255Param param3)
+A985 ! short Alert(short alertID, ModalFilterProc modalFilter)
+A986 ! short StopAlert(short alertID, ModalFilterProc modalFilter)
+A987 ! short NoteAlert(short alertID, ModalFilterProc modalFilter)
+A988 ! short CautionAlert(short alertID, ModalFilterProc modalFilter)
+A9C8   void SysBeep(short duration)
+
+# ---- Resource Manager ----
+A994   short CurResFile(void)
+A998   void UseResFile(short refNum)
+A99A   void CloseResFile(short refNum)
+A9A4   short HomeResFile(Handle theResource)
+A9AF   short ResError(void)
+A99B   void SetResLoad(Boolean load)
+A9A0   Handle GetResource(ResType theType, short theID)
+A81F   Handle Get1Resource(ResType theType, short theID)
+A9A1   Handle GetNamedResource(ResType theType, ConstStr255Param name)
+A820   Handle Get1NamedResource(ResType theType, ConstStr255Param name)
+A9A2   void LoadResource(Handle theResource)
+A9A3   void ReleaseResource(Handle theResource)
+A992   void DetachResource(Handle theResource)
+A99C   short CountResources(ResType theType)
+A80D   short Count1Resources(ResType theType)
+A99D   Handle GetIndResource(ResType theType, short index)
+A80E   Handle Get1IndResource(ResType theType, short index)
+A99E   short CountTypes(void)
+A81C   short Count1Types(void)
+A99F   void GetIndType(ResType *theType, short index)
+A80F   void Get1IndType(ResType *theType, short index)
+A9A8   void GetResInfo(Handle theResource, short *theID, ResType *theType, Str255 name)
+A9A6   short GetResAttrs(Handle theResource)
+A9A5   long GetResourceSizeOnDisk(Handle theResource)
+
+# ---- Toolbox Utilities, Segment Loader, debugging ----
+A9BA ! StringHandle GetString(short stringID)
+A9B9 ! CursHandle GetCursor(short cursorID)
+A9BB ! Handle GetIcon(short iconID)
+A9B8 ! PatHandle GetPattern(short patternID)
+A9F0 ! void LoadSeg(short segID)
+A9F1 ! void UnloadSeg(void *routineAddr)
+A9F4 ! void ExitToShell(void)
+A9F5 ! void GetAppParms(Str255 apName, short *apRefNum, Handle *apParam)
+A9FF ! void Debugger(void)
+ABFF ! void DebugStr(ConstStr255Param debuggerMsg)
+A89F ! void Unimplemented(void)
+"""
+
+# Toolbox traps that take their parameters in registers: written by hand
+# in dispatch.c, and in sdk68k/osglue.s for the SDK.
+REG_TOOLBOX = {
+    0xA9E1: "HandToHand", 0xA9E2: "PtrToXHand", 0xA9E3: "PtrToHand", 0xA9E4: "HandAndHand",
+    0xA9EF: "PtrAndHand", 0xA9EE: "Pack7",
+}
+
+# Operating System traps ($A0xx, the number is the low byte), written by
+# hand in dispatch.c. The flag bits 9 and 10 (NewHandle,CLEAR,SYS) are not
+# part of the number.
+OS_TRAPS = {
+    0x1E: "NewPtr", 0x1F: "DisposePtr", 0x20: "SetPtrSize", 0x21: "GetPtrSize",
+    0x22: "NewHandle", 0x23: "DisposeHandle", 0x24: "SetHandleSize", 0x25: "GetHandleSize",
+    0x26: "HandleZone", 0x27: "ReallocateHandle", 0x28: "RecoverHandle", 0x29: "HLock",
+    0x2A: "HUnlock", 0x2B: "EmptyHandle", 0x2C: "InitApplZone", 0x2D: "SetApplLimit",
+    0x2E: "BlockMove", 0x2F: "PostEvent", 0x30: "OSEventAvail", 0x31: "GetOSEvent",
+    0x32: "FlushEvents", 0x36: "MoreMasters", 0x39: "ReadDateTime", 0x3B: "Delay",
+    0x3C: "CmpString", 0x40: "ResrvMem", 0x49: "HPurge", 0x4A: "HNoPurge",
+    0x4B: "SetGrowZone", 0x4C: "CompactMem", 0x4D: "PurgeMem", 0x54: "UprString",
+    0x55: "StripAddress", 0x61: "MaxBlock", 0x62: "PurgeSpace", 0x63: "MaxApplZone",
+    0x64: "MoveHHi", 0x65: "StackSpace", 0x66: "NewEmptyHandle", 0x67: "HSetRBit",
+    0x68: "HClrRBit", 0x69: "HGetState", 0x6A: "HSetState", 0x1A: "GetZone",
+    0x1B: "SetZone", 0x1C: "FreeMem", 0x1D: "MaxMem", 0x46: "GetTrapAddress",
+    0x47: "SetTrapAddress", 0x90: "SysEnvirons", 0xAD: "Gestalt", 0x98: "HWPriv",
+}
+
+# Traps an application may call that Ninefold does not have: named only so
+# that the message when one is called says which. (Apple's trap numbers.)
+KNOWN_MISSING = {
+    0xA8F3: "OpenPicture", 0xA8F4: "ClosePicture", 0xA8F5: "KillPicture", 0xA8F6: "DrawPicture",
+    0xA9BC: "GetPicture", 0xA817: "CopyMask", 0xA865: "GetPixel", 0xA898: "GetPenState",
+    0xA899: "SetPenState", 0xA9E0: "Munger", 0xA906: "NewString", 0xA907: "SetString",
+    0xA9C1: "UniqueID", 0xA9AB: "AddResource", 0xA9B0: "WriteResource", 0xA9AA: "ChangedResource",
+    0xA9AD: "RemoveResource", 0xA999: "UpdateResFile", 0xA997: "OpenResFile", 0xA9B1: "CreateResFile",
+    0xA9A9: "SetResInfo", 0xA9A7: "SetResAttrs", 0xA9E7: "Pack0 (List Manager)",
+    0xA9EA: "Pack3 (Standard File)", 0xA9EB: "Pack4 (SANE floating point)",
+    0xA9EC: "Pack5 (SANE elementary functions)", 0xA9ED: "Pack6 (International Utilities)",
+    0xA816: "Pack8 (Apple Event Manager)", 0xA9F2: "Launch", 0xA9F3: "Chain",
+    0xA9C6: "SecondsToDate", 0xA9C7: "DateToSeconds", 0xA9C9: "SysError", 0xA88F: "OSDispatch",
+    0xA8B5: "ScalePt", 0xA8B6: "MapPt", 0xA88E: "SpaceExtra", 0xA864: "ColorBit", 0xA8FD: "PrGlue (printing)",
+}
+# file system traps (Inside Macintosh: Files)
+for n, s in {0x00: "Open", 0x01: "Close", 0x02: "Read", 0x03: "Write", 0x07: "GetVolInfo",
+             0x08: "Create", 0x09: "Delete", 0x0A: "OpenRF", 0x0B: "Rename", 0x0C: "GetFileInfo",
+             0x0D: "SetFileInfo", 0x11: "Allocate", 0x12: "GetEOF", 0x13: "SetEOF", 0x14: "FlushVol",
+             0x15: "GetVol", 0x16: "SetVol", 0x18: "GetFPos", 0x44: "SetFPos", 0x60: "HFSDispatch"}.items():
+    OS_TRAPS.setdefault(n, s)
+FILE_TRAPS = {0x00, 0x01, 0x02, 0x03, 0x07, 0x08, 0x09, 0x0A, 0x0B, 0x0C, 0x0D, 0x11, 0x12, 0x13,
+              0x14, 0x15, 0x16, 0x18, 0x44, 0x60}
+
+# C type -> (dispatcher kind, bytes on the Pascal stack)
+TYPES = {
+    "short": ("w", 2), "Boolean": ("b", 2), "long": ("l", 4), "Point": ("pt", 4),
+    "ResType": ("l", 4),
+    "const Rect *": ("rect", 4), "Rect *": ("rect_io", 4),
+    "Point *": ("pt_io", 4), "short *": ("w_io", 4), "Style *": ("c_io", 4),
+    "ResType *": ("l_io", 4), "GrafPtr *": ("l_io", 4), "WindowPtr *": ("l_io", 4),
+    "ControlHandle *": ("l_io", 4), "DialogPtr *": ("l_io", 4), "Handle *": ("l_io", 4),
+    "ConstStr255Param": ("pstr", 4), "Str255": ("pstr", 4),
+    "const Pattern *": ("pat", 4), "const RGBColor *": ("rgb", 4), "RGBColor *": ("rgb_io", 4),
+    "EventRecord *": ("evt_io", 4), "const EventRecord *": ("evt", 4),
+    "FontInfo *": ("fi_io", 4), "const Cursor *": ("cursor", 4), "KeyMap": ("keymap", 4),
+    "const void *": ("data", 4), "void *": ("l", 4), "const BitMap *": ("l", 4),
+    "IgnoredProc": ("ignore", 4), "ControlActionProc": ("l", 4), "ModalFilterProc": ("l", 4),
+}
+HANDLES = ("GrafPtr", "RgnHandle", "PolyHandle", "WindowPtr", "MenuHandle", "Handle", "ControlHandle",
+           "TEHandle", "DialogPtr", "StringHandle", "CursHandle", "PatHandle")
+for h in HANDLES:
+    TYPES[h] = ("l", 4)
+RESULTS = {"void": "v", "short": "w", "Boolean": "b", "long": "l", "ControlActionProc": "l"}
+for h in HANDLES:
+    RESULTS[h] = "l"
+
+PROTO = re.compile(r"^([0-9A-F]{4})\s+(!?)\s*(.+?)\s+(\w+)\((.*)\)\s*(?:=(\w+))?$")
+
+
+class Trap:
+    def __init__(self, word, special, result, name, params, native):
+        self.word, self.special, self.result, self.name = word, special, result, name
+        self.params, self.native = params, native or name
+
+    @property
+    def argbytes(self):
+        return sum(TYPES[t][1] for t, _ in self.params)
+
+
+def parse():
+    traps = []
+    for line in TRAPS.strip().splitlines():
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+        m = PROTO.match(line)
+        if not m:
+            sys.exit("traps68k: cannot read: " + line)
+        word, special, result, name, plist, native = m.groups()
+        params = []
+        if plist.strip() != "void":
+            for p in plist.split(","):
+                p = p.strip()
+                pm = re.match(r"^(.*?)(\w+)$", p)
+                ctype = pm.group(1).strip()
+                if ctype not in TYPES:
+                    sys.exit("traps68k: %s: unknown parameter type '%s'" % (name, ctype))
+                params.append((ctype, pm.group(2)))
+        if result not in RESULTS:
+            sys.exit("traps68k: %s: unknown result type '%s'" % (name, result))
+        traps.append(Trap(int(word, 16), bool(special), result, name, params, native))
+    words = [t.word for t in traps] + list(REG_TOOLBOX)
+    if len(set(words)) != len(words):
+        sys.exit("traps68k: a trap word is listed twice")
+    for t in traps:
+        if t.word < 0xA800:
+            sys.exit("traps68k: %s: $%04X is not a Toolbox trap" % (t.name, t.word))
+    return traps
+
+
+# ---- the kernel's dispatcher ----
+def c_arg(kind, off, i, pre, post):
+    """C expression for one parameter at stack offset `off`; may add
+    statements before (pre) and after (post) the call."""
+    v = "a%d" % i
+    if kind == "w":
+        return "(int16_t)rd16(sp + %d)" % off
+    if kind == "b":
+        return "rd8(sp + %d) != 0" % off
+    if kind == "l":
+        return "rd32(sp + %d)" % off
+    if kind == "ignore":
+        return None
+    if kind == "pt":
+        return "arg_pt(sp + %d)" % off
+    addr = "rd32(sp + %d)" % off
+    direct = {"pstr": ("uint8_t *", 1), "data": ("void *", 1), "keymap": ("uint8_t *", 16),
+              "pat": ("const Pattern *", 8)}
+    if kind in direct:
+        ctype, size = direct[kind]
+        pre.append("%sq%d = arg_ptr(t, %s, %d);" % (ctype + ("" if ctype.endswith("*") else " "), i, addr, size))
+        return "q%d" % i
+    conv = {
+        "rect": ("Rect", 8, "get_rect", None), "rect_io": ("Rect", 8, "get_rect", "put_rect"),
+        "pt_io": ("Point", 4, "get_pt", "put_pt"), "w_io": ("int16_t", 2, "get_w", "put_w"),
+        "c_io": ("int16_t", 1, "get_c", "put_c"), "l_io": ("uint32_t", 4, "get_l", "put_l"),
+        "rgb": ("RGBColor", 6, "get_rgb", None), "rgb_io": ("RGBColor", 6, "get_rgb", "put_rgb"),
+        "evt": ("EventRecord", 16, "get_evt", None), "evt_io": ("EventRecord", 16, "get_evt", "put_evt"),
+        "fi_io": ("FontInfo", 8, "get_fi", "put_fi"), "cursor": ("Cursor", 68, "get_cursor", None),
+    }[kind]
+    ctype, size, get, put = conv
+    pre.append("uint32_t p%d = %s; %s %s; bool h%d = arg_in(t, p%d, %d, &%s, sizeof %s, %s);"
+               % (i, addr, ctype, v, i, i, size, v, v, get))
+    if put:
+        post.append("if (h%d) %s(p%d, &%s);" % (i, put, i, v))
+    if put:
+        return "&%s" % v                # out parameters always get somewhere to write
+    return "h%d ? &%s : NULL" % (i, v)
+
+
+def kernel(out):
+    traps = parse()
+    lines = ["/* Generated by tools/traps68k.py from its table: do not edit. */\n"]
+    for t in traps:
+        if t.special:
+            lines.append("static void sp_%s(struct trapctx *t);\n" % t.name)
+            continue
+        pre, post, args = [], [], []
+        off = t.argbytes
+        for i, (ctype, _) in enumerate(t.params):
+            kind, size = TYPES[ctype]
+            off -= size
+            a = c_arg(kind, off, i, pre, post)
+            if a is not None:
+                args.append(a)
+        call = "%s(%s)" % (t.native, ", ".join(args))
+        r = RESULTS[t.result]
+        body = ["    uint32_t sp = t->sp;"] + ["    " + p for p in pre]
+        if pre:
+            body.append("    if (t->failed) return;")
+        if r == "v":
+            body.append("    %s;" % call)
+        else:
+            body.append("    %s r = %s;" % ({"w": "int16_t", "b": "bool", "l": "uint32_t"}[r], call))
+        body += ["    " + p for p in post]
+        body.append("    t->sp = sp + %d;" % t.argbytes)
+        if r == "w":
+            body.append("    wr16(t->sp, (uint16_t)r);")
+        elif r == "b":
+            body.append("    wr8(t->sp, r ? 1 : 0);")
+        elif r == "l":
+            body.append("    wr32(t->sp, r);")
+        lines.append("static void tb_%s(struct trapctx *t)\n{\n%s\n}\n" % (t.name, "\n".join(body)))
+    lines.append("\nstatic const struct tbtrap tb_traps[] = {\n")
+    for t in traps:
+        fn = ("sp_" if t.special else "tb_") + t.name
+        lines.append("    { 0x%03x, %d, %d, %s, \"%s\" },\n"
+                     % (t.word & 0x3ff, t.argbytes, {"v": 0, "w": 2, "b": 2, "l": 4}[RESULTS[t.result]],
+                        fn, t.name))
+    lines.append("};\n\nstatic const struct trapname reg_names[] = {\n")
+    for w, n in sorted(REG_TOOLBOX.items()):
+        lines.append("    { 0x%04x, \"%s\" },\n" % (w, n))
+    lines.append("};\n\nstatic const struct trapname os_names[] = {\n")
+    for w, n in sorted(OS_TRAPS.items()):
+        lines.append("    { 0x%02x, \"%s\" },\n" % (w, n))
+    lines.append("};\n\nstatic const struct trapname missing_names[] = {\n")
+    for w, n in sorted(KNOWN_MISSING.items()):
+        lines.append("    { 0x%04x, \"%s\" },\n" % (w, n))
+    lines.append("};\n\n#define FILE_TRAP(n) (%s)\n" % " || ".join("(n) == 0x%02x" % n for n in sorted(FILE_TRAPS)))
+    with open(out, "w") as f:
+        f.write("".join(lines))
+    print("traps68k: %s: %d stack-based Toolbox traps (%d written by hand), %d others"
+          % (out, len(traps), sum(t.special for t in traps), len(REG_TOOLBOX) + len(OS_TRAPS)))
+
+
+# ---- the SDK: C prototypes, and glue from the C calling convention to Pascal's ----
+# The glue is written as instruction words (LLVM 18's m68k assembler reads
+# few mnemonics); the encodings are from the M68000 Programmer's Reference
+# Manual, and `make test` disassembles them to check (tests/host/check_glue68k.py).
+LINK_A6 = [0x4E56, 0x0000]          # link.w  a6,#0
+SAVE_D2 = [0x2F02]                  # move.l  d2,-(sp)
+UNLK_RTS = [0x241F, 0x4E5E, 0x4E75] # move.l  (sp)+,d2 / unlk a6 / rts
+PUSH = {"w": 0x3F2E, "b": 0x1F2E}   # move.w / move.b (d16,a6),-(sp)
+PUSH_L = 0x2F2E                     # move.l  (d16,a6),-(sp)
+ROOM = {"w": [0x4267], "b": [0x4267], "l": [0x42A7], "v": []}       # clr.w / clr.l -(sp)
+TAKE = {"w": [0x301F, 0x48C0],      # move.w (sp)+,d0 / ext.l d0
+        "b": [0x7000, 0x101F],      # moveq #0,d0 / move.b (sp)+,d0
+        "l": [0x201F, 0x2040],      # move.l (sp)+,d0 / movea.l d0,a0
+        "v": []}
+
+# register-based calls: C name, C prototype, words. Arguments: 4(sp), 8(sp)...
+LD_D0_4, LD_A0_4, LD_A0_8, LD_A1_8, LD_D0_8, LD_D0_C = (
+    [0x202F, 4], [0x206F, 4], [0x206F, 8], [0x226F, 8], [0x202F, 8], [0x202F, 12])
+RTS = [0x4E75]
+REG_GLUE = [
+    ("NewHandle", LD_D0_4 + [0xA122, 0x2008] + RTS),          # move.l a0,d0
+    ("NewHandleClear", LD_D0_4 + [0xA322, 0x2008] + RTS),
+    ("NewPtr", LD_D0_4 + [0xA11E, 0x2008] + RTS),
+    ("NewPtrClear", LD_D0_4 + [0xA31E, 0x2008] + RTS),
+    ("DisposeHandle", LD_A0_4 + [0xA023] + RTS),
+    ("DisposePtr", LD_A0_4 + [0xA01F] + RTS),
+    ("HLock", LD_A0_4 + [0xA029] + RTS),
+    ("HUnlock", LD_A0_4 + [0xA02A] + RTS),
+    ("GetHandleSize", LD_A0_4 + [0xA025, 0x4A80, 0x6A02, 0x7000] + RTS),   # tst.l d0 / bpl.s / moveq #0
+    ("SetHandleSize", LD_A0_4 + LD_D0_8 + [0xA024] + RTS),
+    ("BlockMove", LD_A0_4 + LD_A1_8 + LD_D0_C + [0xA02E] + RTS),
+    ("MoreMasters", [0xA036] + RTS),
+    ("MaxApplZone", [0xA063] + RTS),
+    ("FreeMem", [0xA01C] + RTS),
+    ("MemError", [0x3038, 0x0220, 0x48C0] + RTS),             # move.w $220.w,d0 / ext.l (MemErr)
+    # FlushEvents: D0 = stopMask << 16 | whichMask
+    ("FlushEvents", LD_D0_8 + [0x4840, 0x302F, 6, 0xA032] + RTS),       # swap / move.w 6(sp),d0
+    ("Gestalt", LD_D0_4 + [0xA1AD, 0x226F, 8, 0x2288, 0x48C0] + RTS),   # move.l a0,(a1) / ext.l d0
+    ("NumToString", LD_D0_4 + LD_A0_8 + [0x3F3C, 0, 0xA9EE] + RTS),    # move.w #0,-(sp) / _Pack7
+    ("StringToNum", LD_A0_4 + [0x3F3C, 1, 0xA9EE, 0x226F, 8, 0x2280] + RTS),   # move.l d0,(a1)
+    ("Delay", LD_A0_4 + [0xA03B, 0x226F, 8, 0x2209, 0x6702, 0x2280] + RTS),   # move.l a1,d1 / beq.s
+]
+
+
+def words(ws):
+    return "".join("\t.short\t%s\n" % ", ".join("0x%04X" % w for w in ws[i:i + 8])
+                   for i in range(0, len(ws), 8))
+
+
+def sdk(outdir):
+    traps = parse()
+    h = ["/* Generated by tools/traps68k.py: the Toolbox calls a 68k application\n"
+         " * can make (sdk68k/Mac.h includes this). Do not edit. */\n\n"]
+    s = ["; Generated by tools/traps68k.py: C calls to A-line traps. Arguments\n",
+         "; arrive as 4-byte stack slots (the C convention clang uses); each stub\n",
+         "; passes them the Pascal way (or in registers), runs the trap and returns\n",
+         "; the result in D0 (pointers also in A0). D2 is saved: traps may change it.\n",
+         "\t.text\n"]
+    n = 0
+    for t in traps:
+        if t.name in ("Unimplemented",):
+            continue
+        params = ", ".join("%s%s%s" % (c, "" if c.endswith("*") else " ", nm) for c, nm in t.params) or "void"
+        h.append("%s %s(%s);\n" % (t.result, t.name, params))
+        r = RESULTS[t.result]
+        w = LINK_A6 + SAVE_D2 + ROOM[r]
+        for i, (ctype, _) in enumerate(t.params):
+            kind, size = TYPES[ctype]
+            slot = 8 + 4 * i
+            if kind in PUSH:
+                w += [PUSH[kind], slot + (3 if kind == "b" else 2)]
+            else:
+                w += [PUSH_L, slot]
+        w += [t.word] + TAKE[r] + UNLK_RTS
+        s.append("\t.globl\t%s\n%s:\n%s" % (t.name, t.name, words(w)))
+        n += 1
+    for name, w in REG_GLUE:
+        s.append("\t.globl\t%s\n%s:\n%s" % (name, name, words(w)))
+    with open(os.path.join(outdir, "Traps.h"), "w") as f:
+        f.write("".join(h))
+    with open(os.path.join(outdir, "glue.s"), "w") as f:
+        f.write("".join(s))
+    print("traps68k: %s: %d stack-based calls, %d register-based" % (outdir, n, len(REG_GLUE)))
+
+
+def names():
+    for t in parse():
+        print("%04X %s" % (t.word, t.name))
+    for w, n in sorted(REG_TOOLBOX.items()):
+        print("%04X %s (registers)" % (w, n))
+    for w, n in sorted(OS_TRAPS.items()):
+        print("A0%02X %s (OS)" % (w, n))
+
+
+if __name__ == "__main__":
+    if len(sys.argv) == 3 and sys.argv[1] == "kernel":
+        kernel(sys.argv[2])
+    elif len(sys.argv) == 3 and sys.argv[1] == "sdk":
+        sdk(sys.argv[2])
+    elif len(sys.argv) == 2 and sys.argv[1] == "names":
+        names()
+    else:
+        sys.exit(__doc__)

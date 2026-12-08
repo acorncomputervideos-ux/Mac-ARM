@@ -83,9 +83,11 @@ struct m68k_cpu {
     bool halted;                /* double fault */
     int irq_level;              /* 0-7, set with m68k_set_irq */
 
-    /* Called for an exception before it is taken. Return true when the
-     * handler dealt with it (the A-line trap dispatcher will): the CPU
-     * then goes on at cpu->pc. */
+    /* Called for an exception (any but reset) before it is taken. Return
+     * true when the handler dealt with it (the A-line trap dispatcher,
+     * src/mac68k): the CPU then goes on at cpu->pc, with no frame pushed.
+     * The instruction is at insn_pc, its first word in ir; for a bus or
+     * address error, ex.fault_addr is the address. */
     bool (*on_exception)(struct m68k_cpu *cpu, int vector);
 
     /* Tests: take no exception, only remember it (last_vector) and stop

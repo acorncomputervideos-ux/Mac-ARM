@@ -1,0 +1,1249 @@
+/*
+ * The A-line trap dispatcher and Segment Loader for 68k applications
+ * (see mac68k.h, docs/MAC68K.md). Original code, from the conventions
+ * Inside Macintosh documents (Operating System Utilities: the Trap
+ * Manager; Processes: the Segment Loader; Memory: the A5 world). No Apple
+ * code: the routines behind the traps are Ninefold's native Toolbox.
+ *
+ * A trap is the instruction word $Axxx. The interpreter hands it to
+ * on_exception before taking the "line 1010" exception; this file runs
+ * the routine and lets the program go on after the trap word, as the Mac
+ * OS Trap Dispatcher does.
+ *
+ *  - Toolbox traps ($A800-$AFFF; the number is the low 10 bits) take
+ *    Pascal-convention parameters on the stack: traps_gen.inc, made by
+ *    tools/traps68k.py, has one routine per trap that reads them, calls
+ *    the native routine and leaves the result in the space the caller
+ *    made. Bit 10 is "auto-pop": the return address on top of the stack
+ *    is popped and returned to (glue that JSRs to a trap word).
+ *  - Operating System traps ($A000-$A7FF; the number is the low byte;
+ *    bits 9 and 10 are flags such as CLEAR and SYS) take registers and
+ *    return a result code in D0, with the condition codes set from D0.W:
+ *    written by hand below.
+ */
+#include "mac68k/mac68k.h"
+#include "toolbox/memory.h"
+#include "toolbox/resource.h"
+#include "toolbox/quickdraw.h"
+#include "toolbox/fonts.h"
+#include "toolbox/eventmgr.h"
+#include "toolbox/windows.h"
+#include "toolbox/menus.h"
+#include "toolbox/controls.h"
+#include "toolbox/textedit.h"
+#include "toolbox/dialogs.h"
+
+#ifdef HOST_TEST
+#include <stdio.h>
+#include <string.h>
+#define ksnprintf snprintf
+#else
+#include "kprintf.h"
+#endif
+
+struct mac68k_hooks mac68k_hooks;
+struct mac68k_app *mac68k_current;
+
+/* ---- low-memory globals (Inside Macintosh's addresses) ---- */
+enum {
+    LM_MemTop = 0x108, LM_HeapEnd = 0x114, LM_TheZone = 0x118, LM_ApplLimit = 0x130,
+    LM_Ticks = 0x16A, LM_Time = 0x20C, LM_MemErr = 0x220, LM_ROM85 = 0x28E, LM_SysZone = 0x2A6,
+    LM_ApplZone = 0x2AA, LM_DoubleTime = 0x2F0, LM_CaretTime = 0x2F4, LM_Lo3Bytes = 0x31A,
+    LM_ScrnBase = 0x824, LM_CurApRefNum = 0x900, LM_CurrentA5 = 0x904, LM_CurStackBase = 0x908,
+    LM_CurApName = 0x910, LM_CurJTOffset = 0x934, LM_WindowList = 0x9D6, LM_OneOne = 0xA02,
+    LM_MinusOne = 0xA06, LM_ResErr = 0xA60, LM_MBarHeight = 0xBAA,
+};
+
+/* There is no clock: the date starts at 1 January 2026 when Ninefold
+ * starts (seconds from 1 January 1904, the Mac's epoch). */
+#define BOOT_TIME ((uint32_t)(122u * 365u + 30u) * 86400u)
+
+/* ---- the trap routines' context ---- */
+struct trapctx {
+    struct mac68k_app *app;
+    uint32_t sp;                        /* the 68k stack: parameters on entry, result on exit */
+    uint16_t word;
+    bool failed;                        /* the application has been ended */
+};
+struct tbtrap { uint16_t num; uint8_t argbytes, resbytes; void (*fn)(struct trapctx *); const char *name; };
+struct trapname { uint16_t word; const char *name; };
+
+static void say(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
+static void end_app(struct mac68k_app *app, const char *fmt, ...) __attribute__((format(printf, 2, 3)));
+
+static void say(const char *fmt, ...)
+{
+    char buf[200];
+    __builtin_va_list ap;
+    __builtin_va_start(ap, fmt);
+#ifdef HOST_TEST
+    vsnprintf(buf, sizeof buf, fmt, ap);
+#else
+    kvsnprintf(buf, sizeof buf, fmt, ap);
+#endif
+    __builtin_va_end(ap);
+    if (mac68k_hooks.log)
+        mac68k_hooks.log(buf);
+}
+
+static void end_app(struct mac68k_app *app, const char *fmt, ...)
+{
+    if (app->done)
+        return;
+    if (fmt) {
+        __builtin_va_list ap;
+        __builtin_va_start(ap, fmt);
+#ifdef HOST_TEST
+        vsnprintf(app->why, sizeof app->why, fmt, ap);
+#else
+        kvsnprintf(app->why, sizeof app->why, fmt, ap);
+#endif
+        __builtin_va_end(ap);
+        app->crashed = true;
+    }
+    app->done = true;
+    app->cpu.halted = true;             /* stops m68k_run, and any callback loop */
+    if (mac68k_hooks.ended)
+        mac68k_hooks.ended(app);
+}
+
+static void bad(struct trapctx *t, const char *what)
+{
+    if (!t->failed)
+        end_app(t->app, "it passed the Toolbox %s", what);
+    t->failed = true;
+}
+
+/* ---- reading and writing parameters ---- */
+static bool ok_range(uint32_t a, uint32_t n) { return a < guest_size && n <= guest_size - a; }
+
+static void *arg_ptr(struct trapctx *t, uint32_t a, uint32_t n)
+{
+    if (!a)
+        return NULL;
+    if (!ok_range(a, n)) {
+        bad(t, "an address outside its memory");
+        return NULL;
+    }
+    return G(a);
+}
+
+static Point arg_pt(uint32_t a) { return (Point){ (int16_t)rd16(a), (int16_t)rd16(a + 2) }; }
+
+typedef void (*getter)(uint32_t a, void *out);
+
+static bool arg_in(struct trapctx *t, uint32_t a, uint32_t n, void *out, size_t outsize, getter get)
+{
+    memset(out, 0, outsize);
+    if (!a)
+        return false;
+    if (!ok_range(a, n)) {
+        bad(t, "an address outside its memory");
+        return false;
+    }
+    get(a, out);
+    return true;
+}
+
+static void get_rect(uint32_t a, void *o)
+{
+    Rect *r = o;
+    r->top = (int16_t)rd16(a), r->left = (int16_t)rd16(a + 2);
+    r->bottom = (int16_t)rd16(a + 4), r->right = (int16_t)rd16(a + 6);
+}
+static void put_rect(uint32_t a, const void *o)
+{
+    const Rect *r = o;
+    wr16(a, (uint16_t)r->top), wr16(a + 2, (uint16_t)r->left);
+    wr16(a + 4, (uint16_t)r->bottom), wr16(a + 6, (uint16_t)r->right);
+}
+static void get_pt(uint32_t a, void *o) { *(Point *)o = arg_pt(a); }
+static void put_pt(uint32_t a, const void *o)
+{
+    wr16(a, (uint16_t)((const Point *)o)->v);
+    wr16(a + 2, (uint16_t)((const Point *)o)->h);
+}
+static void get_w(uint32_t a, void *o) { *(int16_t *)o = (int16_t)rd16(a); }
+static void put_w(uint32_t a, const void *o) { wr16(a, (uint16_t)*(const int16_t *)o); }
+static void get_c(uint32_t a, void *o) { *(int16_t *)o = rd8(a); }
+static void put_c(uint32_t a, const void *o) { wr8(a, (uint8_t)*(const int16_t *)o); }
+static void get_l(uint32_t a, void *o) { *(uint32_t *)o = rd32(a); }
+static void put_l(uint32_t a, const void *o) { wr32(a, *(const uint32_t *)o); }
+static void get_rgb(uint32_t a, void *o)
+{
+    RGBColor *c = o;
+    c->red = rd16(a), c->green = rd16(a + 2), c->blue = rd16(a + 4);
+}
+static void put_rgb(uint32_t a, const void *o)
+{
+    const RGBColor *c = o;
+    wr16(a, c->red), wr16(a + 2, c->green), wr16(a + 4, c->blue);
+}
+/* EventRecord: what, message, when, where (v, h), modifiers: 16 bytes */
+static void get_evt(uint32_t a, void *o)
+{
+    EventRecord *e = o;
+    e->what = (int16_t)rd16(a), e->message = rd32(a + 2), e->when = rd32(a + 6);
+    e->where = arg_pt(a + 10), e->modifiers = rd16(a + 14);
+}
+static void put_evt(uint32_t a, const void *o)
+{
+    const EventRecord *e = o;
+    wr16(a, (uint16_t)e->what), wr32(a + 2, e->message), wr32(a + 6, e->when);
+    put_pt(a + 10, &e->where);
+    wr16(a + 14, e->modifiers);
+}
+static void get_fi(uint32_t a, void *o)
+{
+    FontInfo *f = o;
+    f->ascent = (int16_t)rd16(a), f->descent = (int16_t)rd16(a + 2);
+    f->widMax = (int16_t)rd16(a + 4), f->leading = (int16_t)rd16(a + 6);
+}
+static void put_fi(uint32_t a, const void *o)
+{
+    const FontInfo *f = o;
+    wr16(a, (uint16_t)f->ascent), wr16(a + 2, (uint16_t)f->descent);
+    wr16(a + 4, (uint16_t)f->widMax), wr16(a + 6, (uint16_t)f->leading);
+}
+static void get_cursor(uint32_t a, void *o)
+{
+    Cursor *c = o;
+    for (int i = 0; i < 16; i++) {
+        c->data[i] = rd16(a + 2 * (uint32_t)i);
+        c->mask[i] = rd16(a + 32 + 2 * (uint32_t)i);
+    }
+    c->hotSpot = arg_pt(a + 64);
+}
+
+#include "mac68k/traps_gen.inc"
+
+static const struct tbtrap *tb_index[1024];
+static bool reg_toolbox_known(uint16_t n);
+
+/* ---- the stack ---- */
+static void push16(struct m68k_cpu *c, uint16_t v) { c->a[7] -= 2; wr16(c->a[7], v); }
+static void push32(struct m68k_cpu *c, uint32_t v) { c->a[7] -= 4; wr32(c->a[7], v); }
+static uint32_t pop32(struct m68k_cpu *c) { uint32_t v = rd32(c->a[7]); c->a[7] += 4; return v; }
+static uint16_t pop16(struct m68k_cpu *c) { uint16_t v = rd16(c->a[7]); c->a[7] += 2; return v; }
+
+/* ---- calling 68k code from the Toolbox (filters, action procedures) ---- */
+/* Runs the Pascal-convention routine at `proc` with the parameters in
+ * args (sizes 2 or 4), and returns its result (resbytes 0, 2 or 4). The
+ * registers are as they were afterwards, as the Mac's callers expect. */
+static uint32_t call68k(struct mac68k_app *app, uint32_t proc, int resbytes, const uint32_t *args,
+                        const uint8_t *sizes, int n)
+{
+    struct m68k_cpu *c = &app->cpu;
+    if (app->done || app->depth > 8)
+        return 0;
+    struct m68k_cpu saved = *c;
+    c->a[7] -= (uint32_t)resbytes;
+    if (resbytes)
+        memset(G(c->a[7]), 0, (size_t)resbytes);
+    uint32_t result_at = c->a[7];
+    for (int i = 0; i < n; i++) {
+        if (sizes[i] == 2)
+            push16(c, (uint16_t)args[i]);
+        else
+            push32(c, args[i]);
+    }
+    push32(c, MAC68K_RETURN);
+    c->pc = proc;
+    app->depth++;
+    uint64_t steps = 0;
+    while (c->pc != MAC68K_RETURN && !app->done && !c->halted) {
+        m68k_step(c);
+        if ((++steps & 4095) == 0)
+            wr32(LM_Ticks, TickCount());
+    }
+    app->depth--;
+    uint32_t r = resbytes == 2 ? rd16(result_at) : resbytes == 4 ? rd32(result_at) : 0;
+    if (!app->done && c->a[7] != result_at)
+        say("mac68k: a callback at %08x left the stack %d bytes off", proc, (int)(c->a[7] - result_at));
+    uint64_t ran = c->instructions;
+    bool done = app->done, halted = c->halted;
+    *c = saved;                         /* includes the outer instruction's abort buffer */
+    c->instructions = ran;
+    c->halted = halted;
+    (void)done;
+    return r;
+}
+
+static uint32_t cb_find(const struct mac68k_app *app, bool users, uint32_t ref, int16_t item)
+{
+    for (int i = 0; i < MAC68K_MAXCB; i++) {
+        const uint32_t *r = users ? &app->users[i].ref : &app->actions[i].ref;
+        if (*r == ref && (!users || app->users[i].item == item))
+            return users ? app->users[i].proc : app->actions[i].proc;
+    }
+    return 0;
+}
+
+static void cb_set(struct mac68k_app *app, bool users, uint32_t ref, int16_t item, uint32_t proc)
+{
+    int free_slot = -1;
+    for (int i = 0; i < MAC68K_MAXCB; i++) {
+        uint32_t r = users ? app->users[i].ref : app->actions[i].ref;
+        int16_t it = users ? app->users[i].item : 0;
+        if (r == ref && it == item) {
+            free_slot = i;
+            break;
+        }
+        if (!r && free_slot < 0)
+            free_slot = i;
+    }
+    if (free_slot < 0) {
+        say("mac68k: too many 68k callback procedures; one is ignored");
+        return;
+    }
+    if (users)
+        app->users[free_slot].ref = proc ? ref : 0, app->users[free_slot].item = item,
+        app->users[free_slot].proc = proc;
+    else
+        app->actions[free_slot].ref = proc ? ref : 0, app->actions[free_slot].proc = proc;
+}
+
+/* PROCEDURE action(theControl: ControlHandle; partCode: INTEGER); the
+ * thumb's has no parameters (Macintosh Toolbox Essentials 5-109). */
+static void run_action(uint32_t proc, ControlHandle ch, int16_t part)
+{
+    struct mac68k_app *app = mac68k_current;
+    if (!app || !proc)
+        return;
+    uint32_t args[2] = { ch, (uint16_t)part };
+    uint8_t sizes[2] = { 4, 2 };
+    call68k(app, proc, 0, args, sizes, part == 129 ? 0 : 2);
+}
+static void thunk_stored_action(ControlHandle ch, int16_t part)
+{
+    if (mac68k_current)
+        run_action(cb_find(mac68k_current, false, ch, 0), ch, part);
+}
+static void thunk_track_action(ControlHandle ch, int16_t part)
+{
+    if (mac68k_current)
+        run_action(mac68k_current->track, ch, part);
+}
+
+/* FUNCTION filter(theDialog: DialogPtr; VAR theEvent: EventRecord; VAR itemHit: INTEGER): BOOLEAN */
+static bool thunk_filter(DialogPtr d, EventRecord *e, int16_t *item)
+{
+    struct mac68k_app *app = mac68k_current;
+    if (!app || !app->filter)
+        return false;
+    struct m68k_cpu *c = &app->cpu;
+    uint32_t sp0 = c->a[7];
+    c->a[7] -= 18;                      /* room for the event and the item, below the live stack */
+    uint32_t ev = c->a[7], it = c->a[7] + 16;
+    put_evt(ev, e);
+    wr16(it, (uint16_t)*item);
+    uint32_t args[3] = { d, ev, it };
+    uint8_t sizes[3] = { 4, 4, 4 };
+    uint32_t r = call68k(app, app->filter, 2, args, sizes, 3);
+    get_evt(ev, e);
+    *item = (int16_t)rd16(it);
+    c->a[7] = sp0;
+    return (r >> 8) != 0;
+}
+
+/* PROCEDURE userItem(theWindow: WindowPtr; itemNo: INTEGER) */
+static void thunk_user_item(DialogPtr d, int16_t item)
+{
+    struct mac68k_app *app = mac68k_current;
+    if (!app)
+        return;
+    uint32_t proc = cb_find(app, true, d, item);
+    if (!proc)
+        return;
+    GrafPtr port;
+    GetPort(&port);
+    uint32_t args[2] = { d, (uint16_t)item };
+    uint8_t sizes[2] = { 4, 2 };
+    call68k(app, proc, 0, args, sizes, 2);
+    SetPort(port);
+}
+
+/* ---- Toolbox traps written by hand ---- */
+#define POP(n) (t->sp = sp + (n))
+#define ARGS uint32_t sp = t->sp
+
+static void sp_InitGraf(struct trapctx *t)
+{
+    ARGS;
+    uint32_t tp = rd32(sp);
+    POP(4);
+    if (!ok_range(tp - 202, 206)) {
+        bad(t, "a QuickDraw globals address outside its memory");
+        return;
+    }
+    struct mac68k_app *app = t->app;
+    app->qd_port_var = tp;
+    wr32(app->a5, tp);                  /* (A5) points to qd.thePort */
+    /* the QDGlobals as seen from thePort (Imaging With QuickDraw 2-36) */
+    memcpy(G(tp - 8), qdWhite.pat, 8);
+    memcpy(G(tp - 16), qdBlack.pat, 8);
+    memcpy(G(tp - 24), qdGray.pat, 8);
+    memcpy(G(tp - 32), qdLtGray.pat, 8);
+    memcpy(G(tp - 40), qdDkGray.pat, 8);
+    Cursor arrow;
+    qd_arrow(&arrow);
+    for (int i = 0; i < 16; i++) {
+        wr16(tp - 108 + 2 * (uint32_t)i, arrow.data[i]);
+        wr16(tp - 76 + 2 * (uint32_t)i, arrow.mask[i]);
+    }
+    put_pt(tp - 44, &arrow.hotSpot);
+    PixMapHandle pm = qd_screen_pixmap();
+    if (pm && deref(pm)) {
+        uint32_t p = deref(pm), sb = tp - 122;
+        wr32(sb, rd32(p));
+        wr16(sb + 4, rd16(p + 4) & 0x3fff);
+        memcpy(G(sb + 6), G(p + 6), 8);
+    }
+    wr32(tp - 126, 1);                  /* randSeed */
+    wr32(tp, qd_port());
+}
+
+static void sp_nothing(struct trapctx *t) { (void)t; }
+static void sp_InitFonts(struct trapctx *t) { sp_nothing(t); }
+static void sp_InitWindows(struct trapctx *t) { sp_nothing(t); }
+static void sp_InitMenus(struct trapctx *t) { sp_nothing(t); }
+static void sp_TEInit(struct trapctx *t) { sp_nothing(t); }
+static void sp_SystemTask(struct trapctx *t) { sp_nothing(t); }
+static void sp_InitDialogs(struct trapctx *t) { ARGS; POP(4); }
+static void sp_SystemClick(struct trapctx *t) { ARGS; POP(8); }
+static void sp_SystemMenu(struct trapctx *t) { ARGS; POP(4); }
+static void sp_SystemEvent(struct trapctx *t) { ARGS; POP(4); wr16(t->sp, 0); }   /* no desk accessories */
+static void sp_OpenDeskAcc(struct trapctx *t) { ARGS; POP(4); wr16(t->sp, 0); }
+static void sp_UnloadSeg(struct trapctx *t) { ARGS; POP(4); }        /* segments stay loaded */
+
+static void sp_EqualPt(struct trapctx *t)
+{
+    ARGS;
+    bool eq = rd32(sp) == rd32(sp + 4);
+    POP(8);
+    wr8(t->sp, eq);
+}
+
+static void sp_TrackControl(struct trapctx *t)
+{
+    ARGS;
+    uint32_t ch = rd32(sp + 8), proc = rd32(sp);
+    Point p = arg_pt(sp + 4);
+    struct mac68k_app *app = t->app;
+    uint32_t saved = app->track;
+    ControlActionProcPtr fn = NULL;
+    if (proc == 0xffffffffu)
+        fn = kUseStoredAction;
+    else if (proc) {
+        app->track = proc;
+        fn = thunk_track_action;
+    }
+    int16_t part = TrackControl(ch, p, fn);
+    app->track = saved;
+    POP(12);
+    wr16(t->sp, (uint16_t)part);
+}
+
+static void sp_SetControlAction(struct trapctx *t)
+{
+    ARGS;
+    uint32_t ch = rd32(sp + 4), proc = rd32(sp);
+    POP(8);
+    cb_set(t->app, false, ch, 0, proc);
+    SetControlAction(ch, proc && proc != 0xffffffffu ? thunk_stored_action : NULL);
+}
+
+static void sp_GetControlAction(struct trapctx *t)
+{
+    ARGS;
+    uint32_t ch = rd32(sp);
+    POP(4);
+    wr32(t->sp, cb_find(t->app, false, ch, 0));
+}
+
+static void sp_ModalDialog(struct trapctx *t)
+{
+    ARGS;
+    uint32_t filter = rd32(sp + 4), item_at = rd32(sp);
+    POP(8);
+    if (item_at && !ok_range(item_at, 2)) {
+        bad(t, "an address outside its memory");
+        return;
+    }
+    struct mac68k_app *app = t->app;
+    uint32_t saved = app->filter;
+    app->filter = filter;
+    int16_t item = 0;
+    ModalDialog(filter ? thunk_filter : NULL, &item);
+    app->filter = saved;
+    if (item_at)
+        wr16(item_at, (uint16_t)item);
+}
+
+static void alert(struct trapctx *t, int16_t (*fn)(int16_t, ModalFilterProcPtr))
+{
+    ARGS;
+    int16_t id = (int16_t)rd16(sp + 4);
+    uint32_t filter = rd32(sp);
+    POP(6);
+    struct mac68k_app *app = t->app;
+    uint32_t saved = app->filter;
+    app->filter = filter;
+    int16_t item = fn(id, filter ? thunk_filter : NULL);
+    app->filter = saved;
+    wr16(t->sp, (uint16_t)item);
+}
+static void sp_Alert(struct trapctx *t) { alert(t, Alert); }
+static void sp_StopAlert(struct trapctx *t) { alert(t, StopAlert); }
+static void sp_NoteAlert(struct trapctx *t) { alert(t, NoteAlert); }
+static void sp_CautionAlert(struct trapctx *t) { alert(t, CautionAlert); }
+
+static void sp_SetDialogItem(struct trapctx *t)
+{
+    ARGS;
+    uint32_t d = rd32(sp + 14), h = rd32(sp + 4), box_at = rd32(sp);
+    int16_t item = (int16_t)rd16(sp + 12), type = (int16_t)rd16(sp + 10);
+    Rect box;
+    bool has = arg_in(t, box_at, 8, &box, sizeof box, get_rect);
+    if (t->failed)
+        return;
+    POP(18);
+    SetDialogItem(d, item, type, h, has ? &box : NULL);
+    if ((type & 0x7f) == 0) {           /* userItem: the "handle" is a 68k drawing procedure */
+        cb_set(t->app, true, d, item, h);
+        dm_set_user_item(d, item, h ? thunk_user_item : NULL);
+    }
+}
+
+static void get_res(struct trapctx *t, ResType type)
+{
+    ARGS;
+    int16_t id = (int16_t)rd16(sp);
+    POP(2);
+    wr32(t->sp, GetResource(type, id));
+}
+static void sp_GetString(struct trapctx *t) { get_res(t, FOUR_CC('S', 'T', 'R', ' ')); }
+static void sp_GetCursor(struct trapctx *t) { get_res(t, FOUR_CC('C', 'U', 'R', 'S')); }
+static void sp_GetIcon(struct trapctx *t) { get_res(t, FOUR_CC('I', 'C', 'O', 'N')); }
+static void sp_GetPattern(struct trapctx *t) { get_res(t, FOUR_CC('P', 'A', 'T', ' ')); }
+
+static void sp_GetAppParms(struct trapctx *t)
+{
+    ARGS;
+    uint32_t name = rd32(sp + 8), ref = rd32(sp + 4), parm = rd32(sp);
+    POP(12);
+    if ((name && !ok_range(name, 32)) || (ref && !ok_range(ref, 2)) || (parm && !ok_range(parm, 4))) {
+        bad(t, "an address outside its memory");
+        return;
+    }
+    if (name)
+        memcpy(G(name), t->app->name, (size_t)t->app->name[0] + 1);
+    if (ref)
+        wr16(ref, (uint16_t)t->app->resfile);
+    if (parm)
+        wr32(parm, 0);
+}
+
+static void sp_ExitToShell(struct trapctx *t)
+{
+    t->failed = true;                   /* nothing more to do for this trap */
+    end_app(t->app, NULL);
+}
+
+static void sp_Debugger(struct trapctx *t)
+{
+    (void)t;
+    say("mac68k: the application called Debugger; there is none, so it goes on");
+}
+
+static void sp_DebugStr(struct trapctx *t)
+{
+    ARGS;
+    uint32_t s = rd32(sp);
+    POP(4);
+    char msg[256] = "";
+    if (s && ok_range(s, 256))
+        p2cstr_copy(msg, sizeof msg, G(s));
+    say("mac68k: DebugStr: %s", msg);
+}
+
+static void sp_Unimplemented(struct trapctx *t)
+{
+    t->failed = true;
+    end_app(t->app, "it called _Unimplemented");
+}
+
+/* ---- the Segment Loader ---- */
+static bool load_segment(struct mac68k_app *app, int16_t seg)
+{
+    if (seg < 1 || seg >= MAC68K_MAXSEG) {
+        end_app(app, "it asked for code segment %d, which can't be", seg);
+        return false;
+    }
+    if (app->seg[seg])
+        return true;
+    int16_t cur = CurResFile();
+    UseResFile(app->resfile);
+    Handle h = Get1Resource(FOUR_CC('C', 'O', 'D', 'E'), seg);
+    UseResFile(cur);
+    if (!h || !deref(h) || GetHandleSize(h) < 4) {
+        end_app(app, "its code segment %d (CODE %d) is missing", seg, seg);
+        return false;
+    }
+    HLock(h);
+    HNoPurge(h);
+    uint32_t code = deref(h);
+    uint16_t first = rd16(code), count = rd16(code + 2);
+    if (first == 0xffff) {
+        end_app(app, "its code is in the 32-bit (\"far model\") segment format, which Ninefold doesn't load yet");
+        return false;
+    }
+    if ((uint32_t)first + 8u * count > app->jt_size) {
+        end_app(app, "its CODE %d names jump table entries that don't exist", seg);
+        return false;
+    }
+    for (uint32_t i = 0; i < count; i++) {
+        uint32_t e = app->jt + first + 8 * i;
+        if (rd16(e + 2) != 0x3F3C)      /* already loaded, or not ours */
+            continue;
+        uint16_t off = rd16(e);
+        wr16(e, (uint16_t)seg);
+        wr16(e + 2, 0x4EF9);            /* JMP (xxx).L */
+        wr32(e + 4, code + 4 + off);
+    }
+    app->seg[seg] = h;
+    return true;
+}
+
+/* _LoadSeg runs from an unloaded jump table entry (MOVE.W #seg,-(SP);
+ * _LoadSeg): load the segment, then go to the entry, now a JMP. */
+static void sp_LoadSeg(struct trapctx *t)
+{
+    ARGS;
+    int16_t seg = (int16_t)rd16(sp);
+    POP(2);
+    struct mac68k_app *app = t->app;
+    if (!load_segment(app, seg)) {
+        t->failed = true;
+        return;
+    }
+    uint32_t at = app->cpu.insn_pc;
+    if (at >= app->jt + 6 && at < app->jt + app->jt_size && (at - app->jt) % 8 == 6)
+        app->cpu.pc = at - 4;           /* the entry's JMP */
+}
+
+/* ---- Toolbox traps that take registers ---- */
+static void set_d0(struct m68k_cpu *c, int32_t err)
+{
+    c->d[0] = (uint32_t)err;
+    c->z = (err & 0xffff) == 0, c->n = (err >> 15) & 1, c->v = c->c = 0;
+}
+
+static void mem_result(struct m68k_cpu *c)
+{
+    OSErr e = MemError();
+    wr16(LM_MemErr, (uint16_t)e);
+    set_d0(c, e);
+}
+
+static bool reg_toolbox(struct mac68k_app *app, uint16_t w)
+{
+    struct m68k_cpu *c = &app->cpu;
+    switch (w) {
+    case 0xA9E1: {                                      /* HandToHand: A0 -> A0, D0 */
+        Handle h = c->a[0];
+        OSErr e = HandToHand(&h);
+        c->a[0] = h;
+        set_d0(c, e);
+        return true;
+    }
+    case 0xA9E3: {                                      /* PtrToHand: A0 src, D0 size -> A0, D0 */
+        Handle h = 0;
+        OSErr e = ok_range(c->a[0], c->d[0]) ? PtrToHand(c->a[0], &h, (Size)c->d[0]) : memAdrErr;
+        c->a[0] = h;
+        set_d0(c, e);
+        return true;
+    }
+    case 0xA9E2: {                                      /* PtrToXHand: A0 src, A1 dst, D0 size */
+        Handle h = c->a[1];
+        OSErr e = memAdrErr;
+        if (ok_range(c->a[0], c->d[0])) {
+            SetHandleSize(h, (Size)c->d[0]);
+            e = MemError();
+            if (!e)
+                BlockMove(c->a[0], deref(h), (Size)c->d[0]);
+        }
+        c->a[0] = h;
+        set_d0(c, e);
+        return true;
+    }
+    case 0xA9E4: {                                      /* HandAndHand: A0 src, A1 dst */
+        OSErr e = HandAndHand(c->a[0], c->a[1]);
+        c->a[0] = c->a[1];
+        set_d0(c, e);
+        return true;
+    }
+    case 0xA9EF: {                                      /* PtrAndHand: A0 ptr, A1 handle, D0 size */
+        OSErr e = ok_range(c->a[0], c->d[0]) ? PtrAndHand(c->a[0], c->a[1], (Size)c->d[0]) : memAdrErr;
+        c->a[0] = c->a[1];
+        set_d0(c, e);
+        return true;
+    }
+    case 0xA9EE: {                                      /* Pack7: Binary-Decimal Conversion */
+        uint16_t sel = pop16(c);
+        if (sel == 0) {                                 /* NumToString: D0 number, A0 string */
+            if (!ok_range(c->a[0], 12)) {
+                end_app(app, "it passed NumToString an address outside its memory");
+                return true;
+            }
+            char buf[16];
+            ksnprintf(buf, sizeof buf, "%ld", (long)(int32_t)c->d[0]);
+            c2pstr_copy(G(c->a[0]), buf);
+            return true;
+        }
+        if (sel == 1) {                                 /* StringToNum: A0 string -> D0 */
+            if (!ok_range(c->a[0], 1) || !ok_range(c->a[0], (uint32_t)rd8(c->a[0]) + 1)) {
+                end_app(app, "it passed StringToNum an address outside its memory");
+                return true;
+            }
+            const uint8_t *s = G(c->a[0]);
+            int32_t v = 0;
+            bool neg = false;
+            for (int i = 1; i <= s[0]; i++) {
+                if (i == 1 && (s[i] == '-' || s[i] == '+'))
+                    neg = s[i] == '-';
+                else
+                    v = v * 10 + (s[i] - '0');  /* as on the Mac: other characters give odd numbers */
+            }
+            c->d[0] = (uint32_t)(neg ? -v : v);
+            return true;
+        }
+        end_app(app, "it called Pack7 with selector %d, which Ninefold doesn't have", sel);
+        return true;
+    }
+    }
+    return false;
+}
+
+/* ---- trap addresses: GetTrapAddress and SetTrapAddress ----
+ * Every trap has a stub in low memory: a Toolbox trap word with the
+ * auto-pop bit (so a JSR to it works like the trap), or an OS trap word
+ * and RTS. An application that asks where a trap is gets its stub; a
+ * trap Ninefold lacks answers with _Unimplemented's, which is how
+ * applications test whether a trap is there. */
+static bool tb_have(uint16_t n) { return tb_index[n] || reg_toolbox_known(n); }
+
+static uint32_t trap_address(struct mac68k_app *app, bool toolbox, uint16_t n)
+{
+    if (toolbox) {
+        n &= 0x3ff;
+        if (app->patch_tb[n])
+            return app->patch_tb[n];
+        return MAC68K_TB_STUBS + 2u * (tb_have(n) ? n : 0x09f);
+    }
+    n &= 0xff;
+    if (app->patch_os[n])
+        return app->patch_os[n];
+    return MAC68K_OS_STUBS + 4u * n;
+}
+
+/* Old-style trap numbers (Inside Macintosh II-384): 0-$4F, $54 and $57
+ * are OS traps. */
+static bool old_style_is_os(uint16_t n) { n &= 0x1ff; return n <= 0x4f || n == 0x54 || n == 0x57; }
+
+/* ---- Operating System traps ---- */
+static int32_t gestalt(uint32_t sel, uint32_t *resp)
+{
+    switch (sel) {
+    case FOUR_CC('s', 'y', 's', 'v'): *resp = 0x0700; return 0;   /* the calls of System 7.0 */
+    case FOUR_CC('p', 'r', 'o', 'c'): *resp = 3; return 0;        /* gestalt68020 */
+    case FOUR_CC('c', 'p', 'u', 't'): *resp = 2; return 0;        /* gestaltCPU68020 */
+    case FOUR_CC('f', 'p', 'u', ' '): *resp = 0; return 0;        /* no FPU */
+    case FOUR_CC('m', 'm', 'u', ' '): *resp = 0; return 0;        /* no MMU */
+    case FOUR_CC('q', 'd', ' ', ' '): *resp = 0x0100; return 0;   /* Color QuickDraw */
+    case FOUR_CC('a', 'd', 'd', 'r'): *resp = 5; return 0;        /* 32-bit addressing, capable */
+    case FOUR_CC('v', 'm', ' ', ' '): *resp = 0; return 0;
+    case FOUR_CC('r', 'a', 'm', ' '):
+    case FOUR_CC('l', 'r', 'a', 'm'): *resp = guest_size; return 0;
+    }
+    *resp = 0;
+    return -5551;                                                 /* gestaltUndefSelectorErr */
+}
+
+static bool pstr_ok(uint32_t a, uint32_t n) { return ok_range(a, n ? n : 1); }
+
+static void os_trap(struct mac68k_app *app, uint16_t w)
+{
+    struct m68k_cpu *c = &app->cpu;
+    uint16_t n = w & 0xff;
+    bool clear = w & 0x200, sys = w & 0x400;
+    (void)sys;                                          /* one heap zone */
+    uint32_t a0 = c->a[0], d0 = c->d[0];
+    switch (n) {
+    case 0x1E: c->a[0] = clear ? NewPtrClear((Size)d0) : NewPtr((Size)d0); mem_result(c); return;
+    case 0x1F: DisposePtr(a0); mem_result(c); return;
+    case 0x20: SetPtrSize(a0, (Size)d0); mem_result(c); return;
+    case 0x21: { Size s = GetPtrSize(a0); OSErr e = MemError(); wr16(LM_MemErr, (uint16_t)e);
+                 set_d0(c, e ? e : s); return; }
+    case 0x22: c->a[0] = clear ? NewHandleClear((Size)d0) : NewHandle((Size)d0); mem_result(c); return;
+    case 0x23: DisposeHandle(a0); mem_result(c); return;
+    case 0x24: SetHandleSize(a0, (Size)d0); mem_result(c); return;
+    case 0x25: { Size s = GetHandleSize(a0); OSErr e = MemError(); wr16(LM_MemErr, (uint16_t)e);
+                 set_d0(c, e ? e : s); return; }
+    case 0x26: c->a[0] = HandleZone(a0); mem_result(c); return;
+    case 0x27: ReallocateHandle(a0, (Size)d0); mem_result(c); return;
+    case 0x28: c->a[0] = RecoverHandle(a0); wr16(LM_MemErr, (uint16_t)MemError()); return;
+    case 0x29: HLock(a0); mem_result(c); return;
+    case 0x2A: HUnlock(a0); mem_result(c); return;
+    case 0x2B: EmptyHandle(a0); mem_result(c); return;
+    case 0x49: HPurge(a0); mem_result(c); return;
+    case 0x4A: HNoPurge(a0); mem_result(c); return;
+    case 0x64: MoveHHi(a0); mem_result(c); return;
+    case 0x67: HSetRBit(a0); mem_result(c); return;
+    case 0x68: HClrRBit(a0); mem_result(c); return;
+    case 0x69: { uint8_t s = HGetState(a0); OSErr e = MemError(); set_d0(c, e ? e : s); return; }
+    case 0x6A: HSetState(a0, (uint8_t)d0); mem_result(c); return;
+    case 0x66: c->a[0] = NewEmptyHandle(); mem_result(c); return;
+    case 0x2C: case 0x2D: case 0x63: case 0x40: case 0x36: case 0x4B: case 0x1B:
+        set_d0(c, 0);                                   /* one zone, already as big as it gets */
+        return;
+    case 0x2E:                                          /* BlockMove: A0 src, A1 dst, D0 count */
+        if ((int32_t)d0 > 0) {
+            if (!ok_range(a0, d0) || !ok_range(c->a[1], d0)) {
+                end_app(app, "it called BlockMove with an address outside its memory");
+                return;
+            }
+            memmove(G(c->a[1]), G(a0), d0);
+        }
+        set_d0(c, 0);
+        return;
+    case 0x1A: c->a[0] = GetZone(); set_d0(c, 0); return;
+    case 0x1C: c->d[0] = (uint32_t)FreeMem(); return;
+    case 0x1D: { Size grow; c->d[0] = (uint32_t)MaxMem(&grow); c->a[0] = (uint32_t)grow; return; }
+    case 0x61: c->d[0] = (uint32_t)MaxBlock(); return;
+    case 0x62: c->d[0] = (uint32_t)FreeMem(); c->a[0] = (uint32_t)MaxBlock(); return;
+    case 0x4C: c->d[0] = (uint32_t)CompactMem((Size)d0); return;
+    case 0x4D: PurgeMem((Size)d0); mem_result(c); return;
+    case 0x65: c->d[0] = c->a[7] - app->world; return;            /* StackSpace */
+    case 0x55: return;                                  /* StripAddress: 32-bit clean, D0 as it is */
+    case 0x2F: set_d0(c, PostEvent((int16_t)a0, d0)); return;
+    case 0x32: FlushEvents((uint16_t)d0, (uint16_t)(d0 >> 16)); set_d0(c, 0); return;
+    case 0x30:                                          /* OSEventAvail / GetOSEvent: D0 mask, A0 event */
+    case 0x31: {
+        if (!ok_range(a0, 16)) {
+            end_app(app, "it asked for an event with an address outside its memory");
+            return;
+        }
+        EventRecord e;
+        uint16_t mask = (uint16_t)d0 & (uint16_t)~(1u << updateEvt | 1u << activateEvt);
+        bool got = n == 0x30 ? EventAvail(mask, &e) : GetNextEvent(mask, &e);
+        put_evt(a0, &e);
+        set_d0(c, got ? 0 : -1);
+        return;
+    }
+    case 0x39:                                          /* ReadDateTime: A0 -> seconds */
+        if (ok_range(a0, 4))
+            wr32(a0, BOOT_TIME + TickCount() / 60);
+        set_d0(c, 0);
+        return;
+    case 0x3B: {                                        /* Delay: A0 ticks -> D0 final ticks */
+        uint32_t end = TickCount() + a0;
+        while (TickCount() < end && !app->done) {
+            EventRecord e;
+            WaitNextEvent(0, &e, end - TickCount(), 0);
+        }
+        c->d[0] = TickCount();
+        return;
+    }
+    case 0x3C: {                                        /* CmpString: A0, A1, D0 = len1 << 16 | len2 */
+        uint32_t l1 = d0 >> 16, l2 = d0 & 0xffff;
+        if (!pstr_ok(a0, l1) || !pstr_ok(c->a[1], l2)) {
+            end_app(app, "it compared strings outside its memory");
+            return;
+        }
+        bool same = l1 == l2;
+        for (uint32_t i = 0; same && i < l1; i++) {
+            uint8_t x = rd8(a0 + i), y = rd8(c->a[1] + i);
+            if (!(w & 0x400) && x >= 'a' && x <= 'z')   /* without CASE: case doesn't matter */
+                x -= 32;
+            if (!(w & 0x400) && y >= 'a' && y <= 'z')
+                y -= 32;
+            same = x == y;
+        }
+        set_d0(c, same ? 0 : 1);
+        return;
+    }
+    case 0x54:                                          /* UprString: A0 chars, D0 length */
+        if (!pstr_ok(a0, d0 & 0xffff)) {
+            end_app(app, "it called UprString with an address outside its memory");
+            return;
+        }
+        for (uint32_t i = 0; i < (d0 & 0xffff); i++)
+            if (rd8(a0 + i) >= 'a' && rd8(a0 + i) <= 'z')
+                wr8(a0 + i, rd8(a0 + i) - 32);
+        return;
+    case 0x46: {                                        /* GetTrapAddress, N- forms */
+        bool toolbox = (w & 0x200) ? (w & 0x400) != 0 : !old_style_is_os((uint16_t)d0);
+        c->a[0] = trap_address(app, toolbox, (uint16_t)d0);
+        set_d0(c, 0);
+        return;
+    }
+    case 0x47: {                                        /* SetTrapAddress: A0 address, D0 trap */
+        bool toolbox = (w & 0x200) ? (w & 0x400) != 0 : !old_style_is_os((uint16_t)d0);
+        uint16_t num = toolbox ? (uint16_t)(d0 & 0x3ff) : (uint16_t)(d0 & 0xff);
+        uint32_t stub = toolbox ? MAC68K_TB_STUBS + 2u * num : MAC68K_OS_STUBS + 4u * num;
+        uint32_t *slot = toolbox ? &app->patch_tb[num] : &app->patch_os[num];
+        *slot = a0 == stub ? 0 : a0;
+        say("mac68k: the application put its own routine at %08x in place of trap %s $%03x", a0,
+            toolbox ? "Toolbox" : "OS", num);
+        set_d0(c, 0);
+        return;
+    }
+    case 0x90:                                          /* SysEnvirons: D0 version, A0 record */
+        if (!ok_range(a0, 16)) {
+            end_app(app, "it called SysEnvirons with an address outside its memory");
+            return;
+        }
+        wr16(a0, 2);                                    /* environsVersion */
+        wr16(a0 + 2, 6);                                /* machineType: envMacII, a 68020 Mac */
+        wr16(a0 + 4, 0x0700);                           /* systemVersion */
+        wr16(a0 + 6, 3);                                /* processor: env68020 */
+        wr8(a0 + 8, 0);                                 /* hasFPU */
+        wr8(a0 + 9, 1);                                 /* hasColorQD */
+        wr16(a0 + 10, 0);                               /* keyBoardType: unknown */
+        wr16(a0 + 12, 0);                               /* atDrvrVersNum: no AppleTalk */
+        wr16(a0 + 14, 0);                               /* sysVRefNum */
+        set_d0(c, 0);
+        return;
+    case 0xAD:                                          /* Gestalt: D0 selector -> A0 response */
+        if ((w & 0x600) == 0) {
+            uint32_t r;
+            set_d0(c, gestalt(d0, &r));
+            c->a[0] = r;
+            return;
+        }
+        break;
+    case 0x98: set_d0(c, 0); return;                    /* HWPriv: caches, nothing to do */
+    }
+    const char *name = NULL;
+    for (unsigned i = 0; i < sizeof os_names / sizeof os_names[0]; i++)
+        if (os_names[i].word == n)
+            name = os_names[i].name;
+    if (FILE_TRAP(n))
+        end_app(app, "it used the File Manager (_%s), which Ninefold doesn't give 68k applications yet",
+                name ? name : "?");
+    else if (name)
+        end_app(app, "it called _%s ($%04X), which Ninefold doesn't have yet", name, w);
+    else
+        end_app(app, "it called the unknown trap $%04X", w);
+}
+
+/* ---- dispatching ---- */
+static bool reg_toolbox_known(uint16_t n)
+{
+    for (unsigned i = 0; i < sizeof reg_names / sizeof reg_names[0]; i++)
+        if ((reg_names[i].word & 0x3ff) == n)
+            return true;
+    return false;
+}
+
+static void toolbox_trap(struct mac68k_app *app, uint16_t w)
+{
+    struct m68k_cpu *c = &app->cpu;
+    uint16_t n = w & 0x3ff;
+    uint32_t ret = c->insn_pc + 2;
+    bool from_stub = c->insn_pc >= MAC68K_TB_STUBS && c->insn_pc < MAC68K_TB_STUBS + 2048;
+    if (w & 0x400)
+        ret = pop32(c);                 /* auto-pop: called through glue (or our stub) */
+    if (app->patch_tb[n] && !from_stub) {
+        push32(c, ret);
+        c->pc = app->patch_tb[n];
+        return;
+    }
+    c->pc = ret;
+    uint16_t word = (uint16_t)(0xA800 | n);
+    if (reg_toolbox(app, word))
+        return;
+    const struct tbtrap *tt = tb_index[n];
+    if (!tt) {
+        const char *name = NULL;
+        for (unsigned i = 0; i < sizeof missing_names / sizeof missing_names[0]; i++)
+            if (missing_names[i].word == word)
+                name = missing_names[i].name;
+        if (name)
+            end_app(app, "it called %s ($%04X), which Ninefold doesn't have yet", name, word);
+        else
+            end_app(app, "it called the Toolbox trap $%04X, which Ninefold doesn't have yet", word);
+        return;
+    }
+    if (!ok_range(c->a[7], (uint32_t)tt->argbytes + tt->resbytes)) {
+        end_app(app, "its stack pointer is outside its memory");
+        return;
+    }
+    struct trapctx t = { app, c->a[7], word, false };
+    tt->fn(&t);
+    if (!t.failed)
+        c->a[7] = t.sp;
+}
+
+void mac68k_sync(struct mac68k_app *app)
+{
+    wr32(LM_Ticks, TickCount());
+    wr32(LM_Time, BOOT_TIME + TickCount() / 60);
+    wr32(LM_CurrentA5, app->a5);
+    wr32(LM_CurStackBase, app->stack_top);
+    wr32(LM_ApplLimit, app->world);
+    wr32(LM_HeapEnd, app->world);
+    wr16(LM_CurApRefNum, (uint16_t)app->resfile);
+    memcpy(G(LM_CurApName), app->name, 32);
+    wr16(LM_CurJTOffset, 32);
+    wr16(LM_MBarHeight, (uint16_t)GetMBarHeight());
+    wr32(LM_WindowList, wm_first_window());
+    wr16(LM_MemErr, (uint16_t)MemError());
+    wr16(LM_ResErr, (uint16_t)ResError());
+    if (app->qd_port_var)
+        wr32(app->qd_port_var, qd_port());
+}
+
+static void sync_static(void)
+{
+    wr32(LM_MemTop, guest_size);
+    wr16(LM_ROM85, 0x3fff);             /* a 128K ROM or later, with Color QuickDraw */
+    wr32(LM_SysZone, SystemZone());
+    wr32(LM_ApplZone, ApplicationZone());
+    wr32(LM_TheZone, GetZone());
+    wr32(LM_DoubleTime, GetDblTime());
+    wr32(LM_CaretTime, GetCaretTime());
+    wr32(LM_Lo3Bytes, 0x00ffffff);
+    wr32(LM_OneOne, 0x00010001);
+    wr32(LM_MinusOne, 0xffffffff);
+    PixMapHandle pm = qd_screen_pixmap();
+    wr32(LM_ScrnBase, pm && deref(pm) ? rd32(deref(pm)) : 0);
+}
+
+static const char *vector_name(int v)
+{
+    switch (v) {
+    case M68K_VEC_BUS_ERROR: return "a bus error";
+    case M68K_VEC_ADDRESS_ERROR: return "an address error";
+    case M68K_VEC_ILLEGAL: return "an illegal instruction";
+    case M68K_VEC_ZERO_DIVIDE: return "a division by zero";
+    case M68K_VEC_CHK: return "a failed range check (CHK)";
+    case M68K_VEC_TRAPV: return "an overflow check (TRAPV)";
+    case M68K_VEC_PRIVILEGE: return "a privilege violation";
+    case M68K_VEC_TRACE: return "a trace exception";
+    case M68K_VEC_LINE_F: return "a floating-point instruction, and Ninefold's 68k processor has no FPU";
+    case M68K_VEC_FORMAT: return "a format error";
+    }
+    return "an exception";
+}
+
+static bool on_exception(struct m68k_cpu *c, int vector)
+{
+    struct mac68k_app *app = (struct mac68k_app *)c;
+    if (vector == M68K_VEC_LINE_A) {
+        uint16_t w = c->ir;
+        app->traps++;
+        mac68k_current = app;
+        if (w & 0x0800)
+            toolbox_trap(app, w);
+        else {
+            c->pc = c->insn_pc + 2;
+            if (app->patch_os[w & 0xff] && !(c->insn_pc >= MAC68K_OS_STUBS && c->insn_pc < MAC68K_OS_STUBS + 1024)) {
+                push32(c, c->pc);
+                c->pc = app->patch_os[w & 0xff];
+            } else {
+                os_trap(app, w);
+            }
+        }
+        mac68k_current = app;
+        if (!app->done)
+            mac68k_sync(app);
+        return true;
+    }
+    /* the Mac would show a system error here; the Mac's ID is the vector's
+     * number, less one, for vectors 2-11 */
+    int id = vector >= 2 && vector <= 11 ? vector - 1 : vector >= 32 && vector < 48 ? 0 : 11;
+    if (vector >= M68K_VEC_TRAP && vector < M68K_VEC_TRAP + 16)
+        end_app(app, "it ran TRAP #%d, which Ninefold has no handler for", vector - M68K_VEC_TRAP);
+    else if (vector == M68K_VEC_BUS_ERROR)
+        end_app(app, "it used memory that isn't there (address $%08X, at $%08X; system error 1)",
+                c->ex.fault_addr, c->insn_pc);
+    else if (vector == M68K_VEC_ILLEGAL)
+        end_app(app, "it ran an instruction the processor doesn't know ($%04X at $%08X; system error 3)",
+                c->ir, c->insn_pc);
+    else
+        end_app(app, "of %s at $%08X (system error %d)", vector_name(vector), c->insn_pc, id);
+    return true;
+}
+
+/* ---- the memory the CPU sees: guest memory, nothing else ---- */
+static uint8_t bus_r8(void *ctx, uint32_t a)
+{
+    struct m68k_cpu *c = ctx;
+    if (a >= guest_size)
+        m68k_bus_error(c, a, false);
+    return guest_mem[a];
+}
+static uint16_t bus_r16(void *ctx, uint32_t a)
+{
+    struct m68k_cpu *c = ctx;
+    if (a >= guest_size - 1)
+        m68k_bus_error(c, a, false);
+    return rd16(a);
+}
+static uint32_t bus_r32(void *ctx, uint32_t a)
+{
+    struct m68k_cpu *c = ctx;
+    if (a >= guest_size - 3)
+        m68k_bus_error(c, a, false);
+    return rd32(a);
+}
+static void bus_w8(void *ctx, uint32_t a, uint8_t v)
+{
+    struct m68k_cpu *c = ctx;
+    if (a >= guest_size)
+        m68k_bus_error(c, a, true);
+    guest_mem[a] = v;
+}
+static void bus_w16(void *ctx, uint32_t a, uint16_t v)
+{
+    struct m68k_cpu *c = ctx;
+    if (a >= guest_size - 1)
+        m68k_bus_error(c, a, true);
+    wr16(a, v);
+}
+static void bus_w32(void *ctx, uint32_t a, uint32_t v)
+{
+    struct m68k_cpu *c = ctx;
+    if (a >= guest_size - 3)
+        m68k_bus_error(c, a, true);
+    wr32(a, v);
+}
+
+/* ---- loading and running ---- */
+static void make_stubs(void)
+{
+    static bool made;
+    if (made)
+        return;
+    made = true;
+    for (unsigned i = 0; i < sizeof tb_traps / sizeof tb_traps[0]; i++)
+        tb_index[tb_traps[i].num] = &tb_traps[i];
+    for (uint16_t n = 0; n < 1024; n++)
+        wr16(MAC68K_TB_STUBS + 2u * n, (uint16_t)(0xA800 | 0x400 | n));
+    for (uint16_t n = 0; n < 256; n++) {
+        wr16(MAC68K_OS_STUBS + 4u * n, (uint16_t)(0xA000 | n));
+        wr16(MAC68K_OS_STUBS + 4u * n + 2, 0x4E75);
+    }
+    wr16(MAC68K_RETURN, 0x4E71);        /* never run: callbacks stop when they get here */
+    wr16(MAC68K_EXIT, 0xA9F4);          /* _ExitToShell */
+}
+
+bool mac68k_is_app(int16_t resfile)
+{
+    int16_t cur = CurResFile();
+    UseResFile(resfile);
+    bool load = true;
+    SetResLoad(false);
+    Handle h = Get1Resource(FOUR_CC('C', 'O', 'D', 'E'), 0);
+    SetResLoad(load);
+    UseResFile(cur);
+    return h != 0;
+}
+
+int mac68k_load(struct mac68k_app *app, int16_t resfile, const char *name, char *why, int cap)
+{
+    memset(app, 0, sizeof *app);
+    make_stubs();
+    app->resfile = resfile;
+    size_t nl = strlen(name);
+    if (nl > 31)
+        nl = 31;
+    app->name[0] = (uint8_t)nl;
+    memcpy(app->name + 1, name, nl);
+
+    int16_t cur = CurResFile();
+    UseResFile(resfile);
+    Handle h0 = Get1Resource(FOUR_CC('C', 'O', 'D', 'E'), 0);
+    UseResFile(cur);
+    if (!h0 || !deref(h0) || GetHandleSize(h0) < 16) {
+        ksnprintf(why, (size_t)cap, "it has no jump table (CODE 0)");
+        return -1;
+    }
+    uint32_t c0 = deref(h0);
+    uint32_t above = rd32(c0), below = rd32(c0 + 4), jt_size = rd32(c0 + 8), jt_off = rd32(c0 + 12);
+    if (jt_off != 32 || above < 32 + jt_size || jt_size > (uint32_t)GetHandleSize(h0) - 16 ||
+        above > (4u << 20) || below > (16u << 20)) {
+        ksnprintf(why, (size_t)cap, "its jump table (CODE 0) is not one Ninefold can read");
+        return -1;
+    }
+    if (jt_size < 8 || rd16(c0 + 16 + 2) != 0x3F3C || rd16(c0 + 16 + 6) != 0xA9F0) {
+        ksnprintf(why, (size_t)cap, "its jump table is in a format Ninefold doesn't load yet");
+        return -1;
+    }
+    app->world = NewPtrClear((Size)(MAC68K_STACK + below + above));
+    if (!app->world) {
+        ksnprintf(why, (size_t)cap, "there is not enough memory");
+        return -1;
+    }
+    app->stack_top = app->world + MAC68K_STACK;
+    app->a5 = app->stack_top + below;
+    app->jt = app->a5 + 32;
+    app->jt_size = jt_size;
+    memcpy(G(app->jt), G(c0 + 16), jt_size);
+    ReleaseResource(h0);
+
+    static const struct m68k_bus bus_template = { 0, bus_r8, bus_r16, bus_r32, bus_w8, bus_w16, bus_w32 };
+    struct m68k_bus bus = bus_template;
+    bus.ctx = &app->cpu;
+    m68k_init(&app->cpu, M68K_68020, &bus);
+    app->cpu.on_exception = on_exception;
+    app->cpu.vbr = 0;
+    /* supervisor state with interrupts open, as Mac applications ran */
+    app->cpu.a[7] = app->stack_top;
+    m68k_set_sr(&app->cpu, M68K_SR_S);
+    app->cpu.a[7] = app->stack_top;
+    push32(&app->cpu, MAC68K_EXIT);     /* if the first routine returns, the application quits */
+    app->cpu.a[5] = app->a5;
+    app->cpu.pc = app->jt + 2;          /* the first entry: MOVE.W #seg,-(SP); _LoadSeg */
+    sync_static();
+    mac68k_sync(app);
+    return 0;
+}
+
+bool mac68k_run(struct mac68k_app *app, uint64_t budget)
+{
+    struct m68k_cpu *c = &app->cpu;
+    uint64_t start = c->instructions;
+    mac68k_current = app;
+    while (!app->done) {
+        for (int i = 0; i < 4096 && !app->done; i++)
+            m68k_step(c);
+        if (app->done)
+            break;
+        wr32(LM_Ticks, TickCount());
+        if (c->halted)
+            end_app(app, "of a double fault (an exception while taking another)");
+        else if (c->stopped)
+            end_app(app, "it stopped the processor (STOP), and nothing will wake it");
+        if (budget && c->instructions - start >= budget)
+            break;
+    }
+    return !app->done;
+}
+
+void mac68k_unload(struct mac68k_app *app)
+{
+    for (int i = 0; i < MAC68K_MAXSEG; i++)
+        if (app->seg[i]) {
+            HUnlock(app->seg[i]);
+            ReleaseResource(app->seg[i]);
+            app->seg[i] = 0;
+        }
+    if (app->world)
+        DisposePtr(app->world);
+    app->world = 0;
+    if (mac68k_current == app)
+        mac68k_current = NULL;
+}

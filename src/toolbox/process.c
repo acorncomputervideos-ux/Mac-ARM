@@ -2,6 +2,12 @@
  * Process Manager: native applications beside the Finder (see process.h).
  * Original code.
  *
+ * A classic 68k application (docs/MAC68K.md) is a process like any other:
+ * its process runs the 68k interpreter on the process's own stack, and
+ * the interpreter calls the native Toolbox for each A-line trap, so when
+ * the 68k code asks for an event, the Event Manager gives control back
+ * here exactly as it does for a native application.
+ *
  * All processes run on the desktop's kernel thread. Process 0 is the
  * Finder (the desktop's own code, on the thread's stack); each
  * application has a stack of its own, and context_switch moves between
@@ -27,6 +33,7 @@
 #include "toolbox/controls.h"
 #include "toolbox/textedit.h"
 #include "toolbox/dialogs.h"
+#include "mac68k/mac68k.h"
 #include "elfload.h"
 #include "vfs.h"
 #include "heap.h"
@@ -54,6 +61,7 @@ struct process {
     struct context ctx;                 /* while it is not running */
     uint8_t *stack;
     struct elf_image img;
+    struct mac68k_app *m68k;            /* a 68k application: its CPU and A5 world; NULL: native */
     struct nf_api api;
     int16_t resfile;                    /* its resource fork, -1: none */
     int16_t curres;                     /* CurResFile while it is not running */
@@ -184,6 +192,9 @@ static void switch_to(int p)
     if (procs[p].port)
         SetPort(procs[p].port);
     UseResFile(procs[p].curres);
+    mac68k_current = procs[p].m68k;
+    if (mac68k_current)
+        mac68k_sync(mac68k_current);    /* its low memory: CurrentA5, CurApName, Ticks... */
     resumed_us = timer_us();
     context_switch(&procs[from].ctx, &procs[p].ctx);
 }
@@ -200,6 +211,10 @@ static void reap(int p)
         set_front(0);
     if (pr->mbar)
         DisposeHandle(pr->mbar);
+    if (pr->m68k) {
+        mac68k_unload(pr->m68k);                /* its segments are its resource file's */
+        kfree(pr->m68k);
+    }
     if (pr->resfile >= 0)
         CloseResFile(pr->resfile);
     UseResFile(procs[0].curres);
@@ -225,9 +240,29 @@ static void run(int p)
 
 void proc_main(uint64_t p)
 {
-    ((nf_entry)procs[p].img.entry)(&procs[p].api);
+    if (procs[p].m68k)
+        mac68k_run(procs[p].m68k, 0);           /* until it quits or crashes (m68k_ended) */
+    else
+        ((nf_entry)procs[p].img.entry)(&procs[p].api);
     ExitToShell();
 }
+
+/* The dispatcher's word that a 68k application has ended: _ExitToShell,
+ * or a crash (an illegal instruction, a trap Ninefold lacks...). */
+static void m68k_ended(struct mac68k_app *app)
+{
+    if (cur == 0 || procs[cur].m68k != app)
+        return;
+    if (app->crashed) {
+        procs[cur].crashed = true;
+        ksnprintf(procs[cur].why, sizeof procs[cur].why, "%s", app->why);
+        kprintf("process: \"%s\" (68k) crashed: %s (PC %08x)\n", procs[cur].name, app->why,
+                (unsigned)app->cpu.insn_pc);
+    }
+    ExitToShell();
+}
+
+static void m68k_log(const char *msg) { kprintf("68k: %s\n", msg); }
 
 void ExitToShell(void)
 {
@@ -299,6 +334,8 @@ void proc_init(void)
     wm_hooks.created = win_created;
     wm_hooks.closed = win_closed;
     wm_hooks.mine = mine;
+    mac68k_hooks.ended = m68k_ended;
+    mac68k_hooks.log = m68k_log;
     kprintf("process: %d Toolbox calls for native applications (API %d)\n", (int)ARRAY_SIZE(nf_table),
             NF_API_VERSION);
 }
@@ -336,11 +373,8 @@ void proc_bring_front(int p)
         }
 }
 
-bool proc_is_application(const char *path)
+static bool is_elf(const char *path)
 {
-    struct vfs_dirent d;
-    if (vfs_stat(path, &d) || d.type != FOUR_CC('A', 'P', 'P', 'L') || d.size < 64)
-        return false;
     int err;
     struct vfs_file *f = vfs_open(path, VFS_DATA, &err);
     if (!f)
@@ -349,6 +383,90 @@ bool proc_is_application(const char *path)
     int n = vfs_read(f, m, 4);
     vfs_close(f);
     return n == 4 && m[0] == 0x7f && m[1] == 'E' && m[2] == 'L' && m[3] == 'F';
+}
+
+/* A classic 68k application: its resource fork has a jump table, CODE 0. */
+static bool is_68k(const char *path)
+{
+    int16_t saved = CurResFile();
+    int16_t rf = OpenResFilePath(path);
+    UseResFile(saved);
+    if (rf < 0)
+        return false;
+    bool r = mac68k_is_app(rf);
+    CloseResFile(rf);
+    UseResFile(saved);
+    return r;
+}
+
+bool proc_is_application(const char *path)
+{
+    struct vfs_dirent d;
+    if (vfs_stat(path, &d) || d.type != FOUR_CC('A', 'P', 'P', 'L'))
+        return false;
+    return (d.size >= 64 && is_elf(path)) || is_68k(path);
+}
+
+static void set_names(struct process *pr, const char *path)
+{
+    ksnprintf(pr->path, sizeof pr->path, "%s", path);
+    const char *name = path;
+    for (const char *c = path; *c; c++)
+        if (*c == '/')
+            name = c + 1;
+    ksnprintf(pr->name, sizeof pr->name, "%s", name);
+}
+
+/* The stack the process's native code (for a 68k one: the interpreter
+ * and the Toolbox it calls) runs on; it starts in proc_main. */
+static void start_context(struct process *pr, int p)
+{
+    pr->ctx.sp = ((uintptr_t)pr->stack + APP_STACK) & ~(uintptr_t)15;
+    pr->ctx.lr = (uintptr_t)proc_trampoline;
+    pr->ctx.x19 = (uint64_t)p;
+}
+
+static int launch_68k(int p, const char *path, char *why, int why_cap)
+{
+    struct process *pr = &procs[p];
+    int16_t saved = CurResFile();
+    int16_t rf = OpenResFilePath(path);
+    UseResFile(saved);
+    if (rf < 0 || !mac68k_is_app(rf)) {
+        if (rf >= 0)
+            CloseResFile(rf);
+        UseResFile(saved);
+        ksnprintf(why, (size_t)why_cap, "it is not an application Ninefold can run");
+        return E_INVAL;
+    }
+    pr->m68k = kmalloc(sizeof *pr->m68k);
+    pr->stack = kmalloc(APP_STACK);
+    set_names(pr, path);
+    char lw[100] = "";
+    if (!pr->m68k || !pr->stack || mac68k_load(pr->m68k, rf, pr->name, lw, sizeof lw)) {
+        if (!pr->m68k || !pr->stack)
+            ksnprintf(why, (size_t)why_cap, "there is not enough memory");
+        else
+            ksnprintf(why, (size_t)why_cap, "%s", lw);
+        kfree(pr->m68k);
+        kfree(pr->stack);
+        CloseResFile(rf);
+        UseResFile(saved);
+        memset(pr, 0, sizeof *pr);
+        return E_INVAL;
+    }
+    mac68k_current = NULL;                      /* switch_to sets it */
+    pr->used = true;
+    pr->resfile = rf;
+    pr->curres = rf;                            /* its own resources come first, as on a Mac */
+    UseResFile(saved);
+    GetWMgrPort(&pr->port);
+    start_context(pr, p);
+    kprintf("process: \"%s\" (68k) loaded: A5 world at %08x, %u bytes of jump table\n", pr->name,
+            (unsigned)pr->m68k->a5, (unsigned)pr->m68k->jt_size);
+    set_front(p);
+    run(p);                                     /* until it first waits */
+    return 0;
 }
 
 int proc_launch(const char *path, char *why, int why_cap)
@@ -377,6 +495,8 @@ int proc_launch(const char *path, char *why, int why_cap)
     }
     struct process *pr = &procs[p];
     memset(pr, 0, sizeof *pr);
+    if (!is_elf(path))
+        return launch_68k(p, path, why, why_cap);
     void *file;
     uint32_t len;
     int r = vfs_read_file(path, &file, &len, ELF_MAX_IMAGE + (1u << 20));
@@ -402,12 +522,7 @@ int proc_launch(const char *path, char *why, int why_cap)
         return E_NOMEM;
     }
     pr->used = true;
-    ksnprintf(pr->path, sizeof pr->path, "%s", path);
-    const char *name = path;
-    for (const char *c = path; *c; c++)
-        if (*c == '/')
-            name = c + 1;
-    ksnprintf(pr->name, sizeof pr->name, "%s", name);
+    set_names(pr, path);
 
     /* its resource fork joins the chain, the Finder's current file stays */
     int16_t saved = CurResFile();
@@ -423,9 +538,7 @@ int proc_launch(const char *path, char *why, int why_cap)
     pr->api.guest_mem = guest_mem;
     pr->api.path = pr->path;
 
-    pr->ctx.sp = ((uintptr_t)pr->stack + APP_STACK) & ~(uintptr_t)15;
-    pr->ctx.lr = (uintptr_t)proc_trampoline;
-    pr->ctx.x19 = (uint64_t)p;
+    start_context(pr, p);
     kprintf("process: \"%s\" loaded at %p, %lu KB, %d relocations\n", pr->name, (void *)pr->img.base,
             (unsigned long)(pr->img.size >> 10), pr->img.relocs);
     set_front(p);

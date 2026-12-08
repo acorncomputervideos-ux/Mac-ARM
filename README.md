@@ -7,7 +7,7 @@ Mac OS 9: Platinum desktop, Toolbox-compatible APIs and, eventually, classic
 PowerPC and 68k applications through CPU translation. It boots straight from
 the SD card. There is no Linux underneath, and it is not SheepShaver.
 
-> **Status: milestone 8a.** It boots on the Pi 400's Cortex-A72, turns on the
+> **Status: milestone 8b.** It boots on the Pi 400's Cortex-A72, turns on the
 > MMU and caches, manages all RAM, takes interrupts (GIC-400), runs kernel
 > threads on all four cores with preemptive scheduling, reads the SD card
 > (including Apple Partition Map disks), and reads and writes FAT32 with
@@ -58,8 +58,15 @@ the SD card. There is no Linux underneath, and it is not SheepShaver.
 > ([docs/NATIVE.md](docs/NATIVE.md)). Milestone 8a adds the first piece
 > for 68k applications: an interpreter for the 68000 and 68020 integer
 > instruction sets, written from Motorola's manuals and checked opcode by
-> opcode against a reference ([docs/M68K.md](docs/M68K.md)). It cannot run
-> Mac (68k or PowerPC) applications yet.
+> opcode against a reference ([docs/M68K.md](docs/M68K.md)). Milestone 8b
+> runs small classic 68k applications on it: their Toolbox calls (A-line
+> traps) go to Ninefold's own Toolbox, their code segments load through a
+> Segment Loader, and the Finder opens them as processes beside native
+> ones. A sample, Hello 68k, is built from C with clang and is on the
+> sample card ([docs/MAC68K.md](docs/MAC68K.md)). No Apple ROM or system
+> software is used. Most real 68k software still needs parts Ninefold
+> doesn't have yet (files, pictures, floating point), and stops with a
+> message naming the missing call; PowerPC applications don't run.
 > See [docs/ROADMAP.md](docs/ROADMAP.md).
 
 **The logo** is the Ninefold OS "9" face, with the Indigo Computers
@@ -84,6 +91,8 @@ make            # -> build/kernel8.img
 make run        # boot in QEMU with a test SD image (raspi4b on QEMU >= 9.0, else raspi3b)
 make test       # host unit tests (needs: brew install dtc; mtools, dosfstools, hfsutils, unar optional)
                 # the 68k interpreter's reference check also wants Unicorn: see docs/M68K.md
+                # Hello 68k is built only if your clang can target m68k
+                # (clang --print-targets | grep m68k); otherwise it is skipped: see docs/MAC68K.md
 make test-usb   # USB stack (xHCI, hub, keyboard, mouse, hot-plug) on QEMU virt
 make send PORT=/dev/cu.usbserial-XXXX   # load a build onto a real Pi over serial
 ```
@@ -121,6 +130,13 @@ src/ui/                    desktop shell, file browser + viewers, Desktop Settin
                            iconpos: where the user put icons (ninefold/positions.txt)
 sdk/                       building native applications: headers, start-up, call stubs, app.mk
 apps/                      sample native applications: Sketch, Notes (original)
+src/m68k/                  68000/68020 integer interpreter
+src/mac68k/                68k applications: A-trap dispatcher, Segment Loader, low memory
+sdk68k/                    building 68k applications with clang: Mac.h, crt0, libc, app68k.mk
+apps68k/                   sample 68k application: Hello 68k (original)
+tools/traps68k.py          the A-trap table: dispatcher tables (traps_gen.inc), SDK Traps.h + glue
+tools/link68k.py           links 68k objects into 'CODE' resources and a ._ resource fork
+tools/m68kfix.py           works around a clang m68k code generation bug (see docs/MAC68K.md)
 tools/mkapp.py             packages a native application (program + ._ resource fork)
 tools/nfapi.py             the native application call list (src/toolbox/nfapi.h)
 tools/mkfont.py            PCF/BDF -> C font converter (built-in fallback font)

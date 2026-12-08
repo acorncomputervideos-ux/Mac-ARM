@@ -1543,7 +1543,7 @@ static void execute(struct m68k_cpu *c, uint16_t op)
 /* ---- taking exceptions ---- */
 static void take(struct m68k_cpu *c, const struct pending *p)
 {
-    if (c->on_exception && p->vector >= M68K_VEC_ILLEGAL && c->on_exception(c, p->vector))
+    if (c->on_exception && p->vector >= M68K_VEC_BUS_ERROR && c->on_exception(c, p->vector))
         return;
     uint16_t old = m68k_get_sr(c);
     uint16_t nsr = (uint16_t)((old | M68K_SR_S) & ~(M68K_SR_T1 | M68K_SR_T0));

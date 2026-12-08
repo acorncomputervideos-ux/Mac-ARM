@@ -1,0 +1,260 @@
+/* Host test for src/mac68k (68k applications: the trap dispatcher and the
+ * Segment Loader):
+ *
+ *   test_mac68k ROM.rsrc System.rsrc TESTDIR [._Hello68k]
+ *
+ * TESTDIR holds the hand-written programs from mk_mac68k_tests.py: memory
+ * traps, a second code segment, Gestalt, trap addresses, Pack7, a 68k
+ * filter procedure called back from Alert, and four ways to end badly.
+ * With ._Hello68k (built with clang, sdk68k/), the real application runs
+ * with scripted input: its window is drawn, a click leaves a mark, and
+ * Command-Q quits it. */
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include "mac68k/mac68k.h"
+#include "toolbox/dialogs.h"
+#include "toolbox/menus.h"
+#include "toolbox/windows.h"
+#include "toolbox/qdint.h"
+#include "toolbox/resource.h"
+
+void *kmalloc(size_t n) { return malloc(n); }
+void kfree(void *p) { free(p); }
+
+static int fails;
+#define CHECK(c, ...) do { if (!(c)) { printf("FAIL %s:%d: ", __FILE__, __LINE__); printf(__VA_ARGS__); printf("\n"); fails++; } } while (0)
+
+static uint64_t clock_us;
+static uint64_t fake_now(void) { return clock_us; }
+
+enum { MOVE, DOWN, UP, KEY, CMDKEY };
+struct step { int what, a, b; };
+static struct step script[64];
+static int nscript, pos;
+static void run_script(const struct step *s, int n) { memcpy(script, s, sizeof *s * (size_t)n); nscript = n; pos = 0; }
+static void fake_wait(uint64_t timeout)
+{
+    clock_us += timeout ? timeout : 1000;
+    if (!timeout || pos >= nscript)
+        return;
+    struct step *s = &script[pos++];
+    if (s->what == KEY || s->what == CMDKEY) {
+        if (s->what == CMDKEY)
+            em_input_modifiers(cmdKey);
+        em_input_key((uint8_t)s->a, 0, true, false);
+        em_input_key((uint8_t)s->a, 0, false, false);
+        em_input_modifiers(0);
+        return;
+    }
+    em_input_mouse_to(s->a, s->b);
+    if (s->what == DOWN) em_input_button(true, 0);
+    if (s->what == UP) em_input_button(false, 0);
+}
+
+static void logmsg(const char *m) { printf("  (%s)\n", m); }
+
+/* ---- resource files ---- */
+struct mem { const uint8_t *p; uint32_t n; };
+static int mem_read(void *ctx, uint32_t off, void *buf, uint32_t n)
+{
+    struct mem *m = ctx;
+    if (off > m->n || n > m->n - off)
+        return -1;
+    memcpy(buf, m->p + off, n);
+    return 0;
+}
+static uint8_t *slurp(const char *path, uint32_t *len)
+{
+    FILE *f = fopen(path, "rb");
+    if (!f) { perror(path); exit(1); }
+    fseek(f, 0, SEEK_END);
+    long n = ftell(f);
+    fseek(f, 0, SEEK_SET);
+    uint8_t *p = malloc((size_t)n);
+    if (fread(p, 1, (size_t)n, f) != (size_t)n) { perror(path); exit(1); }
+    fclose(f);
+    *len = (uint32_t)n;
+    return p;
+}
+static int16_t open_bytes(const uint8_t *p, uint32_t n, const char *name)
+{
+    struct mem *m = malloc(sizeof *m);
+    *m = (struct mem){ p, n };
+    struct res_io *io = malloc(sizeof *io);
+    *io = (struct res_io){ mem_read, NULL, m, n };
+    int16_t cur = CurResFile();
+    int16_t r = OpenResFileWith(io, name);
+    UseResFile(cur);
+    CHECK(r > 0, "open %s", name);
+    return r;
+}
+static int16_t open_path(const char *path)
+{
+    uint32_t n;
+    uint8_t *p = slurp(path, &n);
+    return open_bytes(p, n, path);
+}
+/* the resource fork out of an AppleDouble file (RFC 1740): entry 2 */
+static int16_t open_appledouble(const char *path)
+{
+    uint32_t n;
+    uint8_t *p = slurp(path, &n);
+    if (n < 26 || be32(p) != 0x00051607) { printf("FAIL %s is not AppleDouble\n", path); fails++; return -1; }
+    int count = be16(p + 24);
+    for (int i = 0; i < count; i++) {
+        const uint8_t *e = p + 26 + 12 * i;
+        if (be32(e) == 2)
+            return open_bytes(p + be32(e + 4), be32(e + 8), path);
+    }
+    return -1;
+}
+
+#define SW 640
+#define SH 480
+static Ptr screen;
+static uint32_t px(int x, int y)
+{
+    uint32_t a = screen + (uint32_t)(y * SW + x) * 4;
+    return (uint32_t)rd8(a + 1) << 16 | (uint32_t)rd8(a + 2) << 8 | rd8(a + 3);
+}
+
+static struct mac68k_app app;
+
+static int16_t launch(int16_t rf, const char *name)
+{
+    char why[120] = "";
+    int r = mac68k_load(&app, rf, name, why, sizeof why);
+    CHECK(r == 0, "%s: load: %s", name, why);
+    return (int16_t)r;
+}
+
+static void run_to_end(const char *name, uint64_t budget)
+{
+    uint64_t start = app.cpu.instructions;
+    while (mac68k_run(&app, 100000) && app.cpu.instructions - start < budget)
+        ;
+    CHECK(app.done, "%s: still running after %llu instructions (pc %08x)", name,
+          (unsigned long long)(app.cpu.instructions - start), app.cpu.pc);
+}
+
+static void expect_crash(const char *dir, const char *file, const char *words)
+{
+    char path[512];
+    snprintf(path, sizeof path, "%s/%s", dir, file);
+    int16_t rf = open_path(path);
+    if (launch(rf, file))
+        return;
+    run_to_end(file, 1000);
+    CHECK(app.crashed && strstr(app.why, words), "%s: crashed (%d) because \"%s\", want \"%s\"", file,
+          app.crashed, app.why, words);
+    printf("  %s: \"...because %s\"\n", file, app.why);
+    mac68k_unload(&app);
+    CloseResFile(rf);
+}
+
+int main(int argc, char **argv)
+{
+    if (argc < 4) { printf("usage: test_mac68k ROM.rsrc System.rsrc TESTDIR [._Hello68k]\n"); return 2; }
+    uint32_t size = 24u << 20;
+    guest_init(calloc(1, size), size);
+    InitZone(0x10000, size, 256);       /* below: low memory, as in the kernel */
+    open_path(argv[1]);
+    open_path(argv[2]);
+    screen = NewPtrClear(SW * SH * 4);
+    qd_init_screen(screen, SW, SH, SW * 4);
+    InitGraf(NewPtrClear(256) + 200);
+    em_hooks = (struct em_hooks){ .wait = fake_wait, .now_us = fake_now };
+    Rect sb = { 0, 0, SH, SW };
+    em_init(&sb, (Point){ 200, 300 });
+    InitWindows();
+    InitMenus();
+    GrafPtr wmgr;
+    GetWMgrPort(&wmgr);
+    SetPort(wmgr);
+    mac68k_hooks.log = logmsg;
+
+    /* ---- the hand-written programs ---- */
+    char path[512];
+    snprintf(path, sizeof path, "%s/traps.rsrc", argv[3]);
+    int16_t rf = open_path(path);
+    CHECK(mac68k_is_app(rf), "traps.rsrc is a 68k application");
+    if (!launch(rf, "traps")) {
+        uint32_t a5 = app.a5;
+        CHECK(rd16(0x934) == 32 && rd32(0x904) == a5, "CurJTOffset, CurrentA5 in low memory");
+        run_to_end("traps", 200000);
+        CHECK(!app.crashed, "traps: ended normally (%s)", app.why);
+        Handle h = rd32(a5 - 4);
+        CHECK(h && GetHandleSize(h) == 300 && (int32_t)rd32(a5 - 8) == 300, "NewHandle, SetHandleSize, GetHandleSize: %d",
+              (int)rd32(a5 - 8));
+        CHECK(rd32(a5 - 12) == 42 && app.seg[2], "a routine in CODE 2, through the jump table and _LoadSeg");
+        CHECK(rd16(app.jt + 8 + 2) == 0x4EF9 && rd32(app.jt + 8 + 4) == deref(app.seg[2]) + 4,
+              "the jump table entry now jumps into the loaded segment");
+        CHECK(rd32(a5 - 16) == TickCount() || rd32(a5 - 16) + 2 >= TickCount(), "TickCount");
+        CHECK(rd32(a5 - 20) == 0x0700, "Gestalt('sysv')");
+        CHECK(rd32(a5 - 24) != rd32(a5 - 28) && rd32(a5 - 32) == rd32(a5 - 28),
+              "trap addresses: WaitNextEvent is there, DrawPicture is _Unimplemented's");
+        CHECK(rd8(a5 - 96) == 5 && !memcmp(G(a5 - 95), "-1234", 5) && (int32_t)rd32(a5 - 36) == -1234,
+              "NumToString, StringToNum");
+        CHECK(rd32(a5 - 40) == 2 && rd32(a5 - 44) && !FrontWindow(),
+              "Alert with a 68k filter procedure: it was called with the alert and chose item 2 (got %d)",
+              (int)rd32(a5 - 40));
+        printf("  traps: %llu instructions, %llu traps\n", (unsigned long long)app.cpu.instructions,
+               (unsigned long long)app.traps);
+        mac68k_unload(&app);
+    }
+    CloseResFile(rf);
+
+    expect_crash(argv[3], "illegal.rsrc", "doesn't know ($4AFC");
+    expect_crash(argv[3], "missing.rsrc", "DrawPicture");
+    expect_crash(argv[3], "buserr.rsrc", "$F0000000");
+    expect_crash(argv[3], "files.rsrc", "File Manager (_Open)");
+
+    /* ---- Hello 68k, compiled with clang ---- */
+    if (argc > 4) {
+        rf = open_appledouble(argv[4]);
+        CHECK(rf > 0 && mac68k_is_app(rf), "Hello68k is a 68k application");
+        UseResFile(rf);                 /* as the Process Manager does: its resources come first */
+        if (rf > 0 && !launch(rf, "Hello 68k")) {
+            /* a click in the window (WIND 128: 70,60 - 380,540), then Command-Q */
+            struct step s[] = { { MOVE, 300, 300 }, { MOVE, 300, 300 }, { DOWN, 200, 250 }, { UP, 200, 250 },
+                                { MOVE, 200, 250 }, { MOVE, 200, 250 } };
+            run_script(s, 6);
+            for (int i = 0; i < 200 && pos < nscript && !app.done; i++)
+                mac68k_run(&app, 20000);
+            CHECK(!app.crashed, "Hello 68k: running (%s)", app.why);
+            WindowPtr w = FrontWindow();
+            CHECK(w && rd32(app.qd_port_var) == w, "its window is in front, and qd.thePort is it");
+            /* text in the window's top band, the purple spot where we clicked */
+            int dark = 0;
+            for (int y = 80; y < 100; y++)
+                for (int x = 70; x < 250; x++)
+                    dark += px(x, y) == 0x000000;
+            CHECK(dark > 100, "\"Hello from 68k code!\" drawn (%d black pixels)", dark);
+            CHECK(px(200, 250) == 0x662397, "the click left a purple mark (pixel %06x)", px(200, 250));
+            CHECK(px(200 + 20, 250) != 0x662397, "only 12 pixels wide");
+            if (getenv("MAC68K_SHOT")) {   /* a picture of the screen, to look at */
+                FILE *f = fopen(getenv("MAC68K_SHOT"), "wb");
+                fprintf(f, "P6\n%d %d\n255\n", SW, SH);
+                for (int y = 0; y < SH; y++)
+                    for (int x = 0; x < SW; x++) {
+                        uint32_t v = px(x, y);
+                        fputc((int)(v >> 16), f), fputc((int)(v >> 8 & 255), f), fputc((int)(v & 255), f);
+                    }
+                fclose(f);
+            }
+            struct step q[] = { { CMDKEY, 'q', 0 } };
+            run_script(q, 1);
+            run_to_end("Hello 68k", 20000000);
+            CHECK(app.done && !app.crashed, "Command-Q quits it (%s)", app.why);
+            printf("  Hello 68k: %llu instructions, %llu traps\n", (unsigned long long)app.cpu.instructions,
+                   (unsigned long long)app.traps);
+            mac68k_unload(&app);
+        }
+    } else {
+        printf("  (no ._Hello68k given: the compiled application was not tried)\n");
+    }
+
+    printf("test_mac68k: %s\n", fails ? "FAILED" : "all passed");
+    return fails ? 1 : 0;
+}

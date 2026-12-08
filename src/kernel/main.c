@@ -3,7 +3,7 @@
  *
  * Boot flow on core 0: start.S (EL2->EL1, stack, BSS) -> kernel_main:
  *   per-core data -> SoC detection -> UART -> mailbox -> memory map (DTB) ->
- *   MMU + caches -> page allocator -> heap -> self-test ->
+ *   MMU + caches -> page allocator -> heap -> self-tests ->
  *   interrupt controller + timer tick -> framebuffer -> back buffer ->
  *   DMA pool -> UART interrupts -> cores 1-3 -> desktop, storage and USB
  *   threads -> scheduler.
@@ -27,6 +27,7 @@
 #include "timer.h"
 #include "uart.h"
 #include "usbhost.h"
+#include "m68k/selftest.h"
 #include "toolbox/toolbox.h"
 #include "gfx/gfx.h"
 #include "ui/desktop.h"
@@ -65,6 +66,7 @@ void kernel_main(uint64_t dtb, uint64_t boot_el)
     heap_init();
     if (!memtest_run())
         panic("memory self-test failed");
+    m68k_selftest();
     toolbox_init();
 
     sched_init();

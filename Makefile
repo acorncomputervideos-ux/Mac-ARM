@@ -49,7 +49,7 @@ ASFLAGS := $(TARGET) -mcpu=cortex-a72 -Isrc/include -DROM_RSRC='"$(BUILD)/ROM.rs
 LDFLAGS := -nostdlib -T src/arch/aarch64/link.ld --gc-sections
 
 SRCS_S := $(wildcard src/arch/aarch64/*.S src/toolbox/*.S)
-SRCS_C := $(wildcard src/kernel/*.c src/drivers/*.c src/gfx/*.c src/ui/*.c src/toolbox/*.c)
+SRCS_C := $(wildcard src/kernel/*.c src/drivers/*.c src/gfx/*.c src/ui/*.c src/toolbox/*.c src/m68k/*.c)
 OBJS   := $(SRCS_S:%.S=$(BUILD)/%.o) $(SRCS_C:%.c=$(BUILD)/%.o)
 DEPS   := $(OBJS:.o=.d)
 
@@ -216,6 +216,21 @@ test: $(BUILD)/System.rsrc $(BUILD)/ROM.rsrc $(BUILD)/apps/Sketch.elf
 	python3 tools/nfapi.py check
 	$(HOSTCC) -std=c11 -O1 -Wall -Wextra -DHOST_TEST -Isrc/include tests/host/test_elfload.c src/kernel/elfload.c -o $(BUILD)/tests/test_elfload
 	$(BUILD)/tests/test_elfload $(BUILD)/apps/Sketch.elf
+	@# 68k interpreter: hand-written cases, then (with Unicorn) every opcode against a reference
+	$(HOSTCC) -std=c11 -O2 -Wall -Wextra -DHOST_TEST -Isrc/include -Isrc tests/host/test_m68k.c src/m68k/m68k.c -o $(BUILD)/tests/test_m68k
+	@if $(M68K_PYTHON) -c "import unicorn" 2>/dev/null; then \
+	  $(MAKE) --no-print-directory $(BUILD)/tests/m68k/v68000.bin $(BUILD)/tests/m68k/v68020.bin && \
+	  $(BUILD)/tests/test_m68k $(BUILD)/tests/m68k/v68000.bin $(BUILD)/tests/m68k/v68020.bin; \
+	else \
+	  $(BUILD)/tests/test_m68k && echo "(Unicorn not installed for $(M68K_PYTHON): reference vectors skipped, see docs/M68K.md)"; \
+	fi
+
+# Reference results for the 68k interpreter (docs/M68K.md): a few minutes each.
+M68K_PYTHON ?= python3
+M68K_STATES ?= 1
+$(BUILD)/tests/m68k/v%.bin: tools/m68k_oracle.py
+	@mkdir -p $(dir $@)
+	$(M68K_PYTHON) tools/m68k_oracle.py $* $@ $(M68K_STATES)
 
 clean:
 	rm -rf $(BUILD)

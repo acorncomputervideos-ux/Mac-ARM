@@ -7,7 +7,7 @@ Mac OS 9: Platinum desktop, Toolbox-compatible APIs and, eventually, classic
 PowerPC and 68k applications through CPU translation. It boots straight from
 the SD card. There is no Linux underneath, and it is not SheepShaver.
 
-> **Status: milestone 7h.** It boots on the Pi 400's Cortex-A72, turns on the
+> **Status: milestone 8a.** It boots on the Pi 400's Cortex-A72, turns on the
 > MMU and caches, manages all RAM, takes interrupts (GIC-400), runs kernel
 > threads on all four cores with preemptive scheduling, reads the SD card
 > (including Apple Partition Map disks), and reads and writes FAT32 with
@@ -55,8 +55,11 @@ the SD card. There is no Linux underneath, and it is not SheepShaver.
 > Finder, cooperatively as on Mac OS, each with its own menu bar and
 > windows; one that crashes is closed without taking the system down. Two
 > samples, Sketch and Notes, are on the sample card
-> ([docs/NATIVE.md](docs/NATIVE.md)). It cannot run Mac (68k or PowerPC)
-> applications yet.
+> ([docs/NATIVE.md](docs/NATIVE.md)). Milestone 8a adds the first piece
+> for 68k applications: an interpreter for the 68000 and 68020 integer
+> instruction sets, written from Motorola's manuals and checked opcode by
+> opcode against a reference ([docs/M68K.md](docs/M68K.md)). It cannot run
+> Mac (68k or PowerPC) applications yet.
 > See [docs/ROADMAP.md](docs/ROADMAP.md).
 
 **The logo** is a "9" made of one strip of paper folded four times: each
@@ -78,6 +81,7 @@ brew install llvm lld qemu
 make            # -> build/kernel8.img
 make run        # boot in QEMU with a test SD image (raspi4b on QEMU >= 9.0, else raspi3b)
 make test       # host unit tests (needs: brew install dtc; mtools, dosfstools, hfsutils, unar optional)
+                # the 68k interpreter's reference check also wants Unicorn: see docs/M68K.md
 make test-usb   # USB stack (xHCI, hub, keyboard, mouse, hot-plug) on QEMU virt
 make send PORT=/dev/cu.usbserial-XXXX   # load a build onto a real Pi over serial
 ```

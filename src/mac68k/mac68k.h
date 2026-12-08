@@ -22,6 +22,7 @@
 #include "m68k/m68k.h"
 #include "toolbox/mactypes.h"
 #include "toolbox/filemgr.h"
+#include "toolbox/eventmgr.h"
 #include "sane/sane.h"
 
 #define MAC68K_STACK   (64 * 1024)      /* the application's 68k stack */
@@ -30,6 +31,17 @@
 #define MAC68K_MAXRES  16               /* resource files it opened itself */
 #define MAC68K_MAXAEH  32               /* Apple event handlers */
 #define MAC68K_MAXAEQ  8                /* Apple events waiting */
+
+/* An Apple event on its way (8k): the data handle of its 'aevt'
+ * descriptor, who sent it (a process; -1 for the system, which wants no
+ * reply), how (kAENoReply 1, kAEQueueReply 2, kAEWaitReply 3) and its
+ * return ID, which the reply carries back. */
+struct mac68k_ae {
+    Handle ev;
+    int16_t from;
+    uint8_t mode;
+    int16_t rtid;
+};
 
 struct mac68k_app {
     struct m68k_cpu cpu;                /* first: the exception hook gets back to the app from it */
@@ -50,15 +62,21 @@ struct mac68k_app {
     Handle app_parms;                   /* AppParmHandle: the documents it was opened with */
     int16_t res_opened[MAC68K_MAXRES];  /* resource files to close when it ends */
     struct sane_state sane;             /* its floating-point environment (FP68K) */
-    /* Apple events (8j): its handlers, the events waiting for it (data
-     * handles of 'aevt' descriptors), the one WaitNextEvent gave it, and
-     * the one being handled (AEGetTheCurrentEvent) */
+    /* Apple events (8j, 8k): its handlers, the events waiting for it, the
+     * one WaitNextEvent gave it, the one being handled
+     * (AEGetTheCurrentEvent), the ones suspended with the reply each
+     * owes, and the reply it waits for in AESend */
     bool ae_aware;                      /* its 'SIZE' says isHighLevelEventAware */
     struct { uint32_t cls, id, proc, refcon; } ae_handlers[MAC68K_MAXAEH];
-    Handle ae_queue[MAC68K_MAXAEQ];
+    struct mac68k_ae ae_queue[MAC68K_MAXAEQ];
     int ae_queued;
-    Handle ae_received, ae_current;
+    struct mac68k_ae ae_received;       /* .ev 0: none */
+    Handle ae_current;
     bool ae_suspended;                  /* AESuspendTheCurrentEvent was called */
+    struct { struct mac68k_ae ae; Handle reply; } ae_held[MAC68K_MAXAEQ];
+    bool ae_waiting;                    /* in AESend, for the reply to ae_wait_rtid */
+    int16_t ae_wait_rtid, ae_wait_from;
+    Handle ae_reply;                    /* it came */
 };
 
 /* What the host does when an application must end at once (ExitToShell,
@@ -74,6 +92,17 @@ struct mac68k_hooks {
     const char *(*proc_name)(int p);    /* NULL: no such process */
     const char *(*proc_path)(int p);    /* its application file, or NULL */
     void (*proc_bring_front)(int p);
+    /* Apple events between processes (8k); unset: an application can
+     * send only to itself. ae_send delivers `ae` to process `to` (taking
+     * the handle on noErr): procNotFound, or connectionInvalid (-609) if
+     * it doesn't take Apple events. ae_reply gives process `to` the reply
+     * (an 'ansr' event's handle) to the event it sent with return ID
+     * `rtid` and `mode`, taking the handle on noErr. ae_wait lets the
+     * others run until app->ae_reply is set, process `from` has ended
+     * (false), or TickCount() reaches `until`. */
+    OSErr (*ae_send)(int to, const struct mac68k_ae *ae);
+    OSErr (*ae_reply)(int to, Handle reply, int16_t rtid, uint8_t mode);
+    bool (*ae_wait)(struct mac68k_app *app, uint32_t until, int from);
 };
 extern struct mac68k_hooks mac68k_hooks;
 /* The application the traps and callbacks are for (the kernel sets it
@@ -100,6 +129,29 @@ void mac68k_unload(struct mac68k_app *app);
  * application runs; false if it doesn't take Apple events (then nothing
  * is sent). */
 bool mac68k_open_document(struct mac68k_app *app, const char *path);
+
+/* ---- Apple events between processes (8k), for the Process Manager ---- */
+/* Queue an event for it (it then owns the handle). False if it doesn't
+ * take Apple events or too many are waiting: the handle is still the
+ * caller's. */
+bool mac68k_ae_post(struct mac68k_app *app, const struct mac68k_ae *ae);
+/* The reply to an event it sent: taken if it waits for this one, or
+ * (queue) queued as an Answer event for its 'ansr' handler. False: not
+ * taken, the handle is still the caller's. */
+bool mac68k_ae_reply(struct mac68k_app *app, Handle reply, int16_t rtid, bool queue);
+/* For the Event Manager (em_hooks.high_level): its next Apple event as a
+ * kHighLevelEvent record, if mask has highLevelEventMask. */
+bool mac68k_high_level_event(struct mac68k_app *app, uint16_t mask, EventRecord *e, bool remove);
+/* A new Apple event (class, ID, a new return ID), addressed to nobody in
+ * particular, with no parameters: its data handle, or 0. And an Answer
+ * event for return ID `rtid`, with keyErrorNumber if err isn't noErr. */
+Handle mac68k_ae_new(uint32_t cls, uint32_t id, int16_t *rtid);
+Handle mac68k_ae_answer(int16_t rtid, OSErr err);
+OSErr mac68k_ae_error(Handle reply);    /* its keyErrorNumber, noErr if none */
+/* Read an event: its class and ID, and (if not NULL) the paths of the
+ * FSSpecs in its direct object, a list (at most max, each cap bytes);
+ * the number found. */
+int mac68k_ae_read(Handle ev, uint32_t *cls, uint32_t *id, char (*paths)[256], int max);
 /* Low memory the application sees, brought up to date (after a switch). */
 void mac68k_sync(struct mac68k_app *app);
 

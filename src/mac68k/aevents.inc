@@ -9,12 +9,15 @@
  * An application whose 'SIZE' -1 resource sets isHighLevelEventAware gets
  * an Open Application event, or Open Documents with the document the
  * Finder opened it with, as its first event, and Open Documents for a
- * document opened later while it runs. It can send Apple events to
- * itself (AESend to kCurrentProcess or its own serial number). Ninefold
- * has no other Apple event senders or receivers yet.
+ * document opened later while it runs. Since 8k it can send Apple events
+ * to other applications that take them and to the Finder (by process
+ * serial number or signature), through the Process Manager's hooks; the
+ * reply comes back to it at once (kAEWaitReply: AESend waits while the
+ * others run) or later as an Answer event (kAEQueueReply).
  */
 enum { kHighLevelEvent = 23, highLevelEventMask = 0x400 };
 enum { kAENoReply = 1, kAEQueueReply = 2, kAEWaitReply = 3 };
+enum { connectionInvalid = -609 };                        /* the process doesn't take high-level events */
 
 static bool ae_aware(int16_t resfile)
 {
@@ -30,14 +33,14 @@ static bool ae_aware(int16_t resfile)
 /* A guest AEDesc for a moment (two of them: 16 bytes); 0 if no memory. */
 static uint32_t ae_scratch(void) { return NewPtrClear(16); }
 
-static void ae_queue(struct mac68k_app *app, Handle ev)
+static bool ae_queue(struct mac68k_app *app, const struct mac68k_ae *ae)
 {
     if (app->ae_queued == MAC68K_MAXAEQ) {
-        DisposeHandle(ev);
-        say("mac68k: an Apple event was dropped: %d are waiting already", MAC68K_MAXAEQ);
-        return;
+        say("mac68k: an Apple event was refused: %d are waiting already", MAC68K_MAXAEQ);
+        return false;
     }
-    app->ae_queue[app->ae_queued++] = ev;
+    app->ae_queue[app->ae_queued++] = *ae;
+    return true;
 }
 
 /* oapp, or odoc / pdoc with these documents (FSSpecs: 70 bytes each, native) */
@@ -66,7 +69,9 @@ static void ae_post_core(struct mac68k_app *app, uint32_t id, const uint8_t (*sp
     if (!e) {
         uint8_t src[2] = { 0, 3 };                      /* keyEventSourceAttr: kAELocalProcess */
         ae_put_ptr(d, 0, keyEventSourceAttr, typeShortInteger, src, 2, true);
-        ae_queue(app, rd32(d + 4));
+        struct mac68k_ae ae = { rd32(d + 4), -1, kAENoReply, 0 };
+        if (!ae_queue(app, &ae))
+            ae_dispose_desc(d);
     } else
         ae_dispose_desc(d);
     DisposePtr(d);
@@ -99,19 +104,29 @@ bool mac68k_open_document(struct mac68k_app *app, const char *path)
 static void ae_drop_all(struct mac68k_app *app)
 {
     for (int i = 0; i < app->ae_queued; i++)
-        DisposeHandle(app->ae_queue[i]);
+        DisposeHandle(app->ae_queue[i].ev);
     app->ae_queued = 0;
-    if (app->ae_received)
-        DisposeHandle(app->ae_received);
-    app->ae_received = 0;
+    if (app->ae_received.ev)
+        DisposeHandle(app->ae_received.ev);
+    app->ae_received.ev = 0;
+    for (int i = 0; i < MAC68K_MAXAEQ; i++)
+        if (app->ae_held[i].ae.ev) {
+            DisposeHandle(app->ae_held[i].ae.ev);
+            if (app->ae_held[i].reply)
+                DisposeHandle(app->ae_held[i].reply);
+            app->ae_held[i].ae.ev = 0;
+        }
+    if (app->ae_reply)
+        DisposeHandle(app->ae_reply);
+    app->ae_reply = 0;
 }
 
 /* ---- events through the Event Manager ---- */
-static bool ae_event_for(struct mac68k_app *app, int16_t mask, bool take, EventRecord *e)
+bool mac68k_high_level_event(struct mac68k_app *app, uint16_t mask, EventRecord *e, bool remove)
 {
-    if (!(mask & highLevelEventMask) || !app->ae_queued)
+    if (!app || !(mask & highLevelEventMask) || !app->ae_queued)
         return false;
-    Handle h = app->ae_queue[0];
+    Handle h = app->ae_queue[0].ev;
     uint32_t d = ae_scratch();
     if (!d)
         return false;
@@ -127,16 +142,18 @@ static bool ae_event_for(struct mac68k_app *app, int16_t mask, bool take, EventR
     e->what = kHighLevelEvent;
     e->message = cls;
     e->where = (Point){ (int16_t)(id >> 16), (int16_t)id };
-    e->when = TickCount();
-    if (take) {
-        if (app->ae_received)
-            DisposeHandle(app->ae_received);            /* never accepted */
-        app->ae_received = h;
+    if (remove) {
+        if (app->ae_received.ev)
+            DisposeHandle(app->ae_received.ev);         /* never accepted: no reply goes back */
+        app->ae_received = app->ae_queue[0];
         memmove(&app->ae_queue[0], &app->ae_queue[1], sizeof app->ae_queue[0] * (size_t)--app->ae_queued);
     }
     return true;
 }
 
+/* The Event Manager's hook (em_hooks.high_level) gives these to the
+ * application through the calls themselves; the dispatcher only has to
+ * keep the 16-byte record. */
 static void event_trap(struct trapctx *t, int kind)        /* 0 GetNextEvent, 1 WaitNextEvent, 2 EventAvail */
 {
     uint32_t sp = t->sp;
@@ -148,9 +165,7 @@ static void event_trap(struct trapctx *t, int kind)        /* 0 GetNextEvent, 1 
         return;
     int16_t mask = (int16_t)rd16(sp + args);
     bool r;
-    if (ae_event_for(t->app, mask, kind != 2, &a1))
-        r = true;
-    else if (kind == 1)
+    if (kind == 1)
         r = WaitNextEvent(mask, &a1, rd32(sp + 4), rd32(sp + 0));
     else
         r = kind == 0 ? GetNextEvent(mask, &a1) : EventAvail(mask, &a1);
@@ -207,43 +222,90 @@ static OSErr ae_dispatch(struct mac68k_app *app, uint32_t ev, uint32_t reply)
     return e;
 }
 
-/* Is this address descriptor this application? */
-static bool ae_is_self(struct mac68k_app *app, uint32_t addr)
+/* A process's signature: the Finder's, or its application file's creator. */
+static uint32_t pm_signature(int p)
 {
-    (void)app;
-    if (rd32(addr) != typeProcessSerialNumber || !rd32(addr + 4) || GetHandleSize(rd32(addr + 4)) < 8)
-        return false;
-    uint32_t p = deref(rd32(addr + 4));
-    if (rd32(p))
-        return false;
-    uint32_t lo = rd32(p + 4);
-    return lo == kCurrentProcess || lo == PSN_BASE + (uint32_t)pm_current();
+    if (p == 0 && mac68k_hooks.proc_name)
+        return FOUR_CC('M', 'A', 'C', 'S');
+    const char *path = mac68k_hooks.proc_path ? mac68k_hooks.proc_path(p) : NULL;
+    struct vfs_dirent d;
+    return path && *path && vfs_stat(path, &d) == 0 ? d.creator : 0;
 }
 
-/* AESend: only to itself. */
-static OSErr ae_send(struct mac68k_app *app, uint32_t ev, uint32_t reply, int32_t mode)
+/* The process an address descriptor names; errAEUnknownAddressType or
+ * procNotFound (negative) if none. */
+static int ae_target(struct mac68k_app *app, uint32_t addr)
+{
+    (void)app;
+    uint32_t type = rd32(addr);
+    Handle h = rd32(addr + 4);
+    uint32_t n = h ? (uint32_t)GetHandleSize(h) : 0, p = h ? deref(h) : 0;
+    if (type == typeProcessSerialNumber && n >= 8) {
+        int q = pm_of(p);
+        return q >= 0 ? q : procNotFound;
+    }
+    if (type == typeApplSignature && n >= 4) {
+        uint32_t sig = rd32(p);
+        if (sig && pm_signature(pm_current()) == sig)
+            return pm_current();
+        for (int q = 0; q < 32; q++)
+            if (q != pm_current() && pm_exists(q) && pm_signature(q) == sig)
+                return q;
+        return procNotFound;
+    }
+    return errAEUnknownAddressType;
+}
+
+static int16_t ae_rtid(uint32_t ev)
+{
+    uint8_t b[2] = { 0, 0 };
+    ae_get(ev, 0, keyReturnIDAttr, true, typeShortInteger, NULL, NULL, b, 2, NULL, 0);
+    return (int16_t)(b[0] << 8 | b[1]);
+}
+
+/* A reply goes back to whoever sent the event: queued for itself, or
+ * through the Process Manager. The reply's handle is taken in any case. */
+static void ae_route_reply(struct mac68k_app *app, const struct mac68k_ae *ae, Handle reply)
+{
+    if (!reply)
+        return;
+    if (ae->from < 0 || ae->mode == kAENoReply) {
+        DisposeHandle(reply);
+        return;
+    }
+    if (ae->from == pm_current()) {
+        if (!mac68k_ae_reply(app, reply, ae->rtid, true))
+            DisposeHandle(reply);
+        return;
+    }
+    if (!mac68k_hooks.ae_reply || mac68k_hooks.ae_reply(ae->from, reply, ae->rtid, ae->mode) != noErr)
+        DisposeHandle(reply);
+}
+
+/* AESend: to itself, or (8k) to another process. */
+static OSErr ae_send(struct mac68k_app *app, uint32_t ev, uint32_t reply, int32_t mode, int32_t timeout)
 {
     ae_set_null(reply);
     if (rd32(ev) != typeAppleEvent || !ae_is_aggregate(ev))
         return errAENotAppleEvent;
+    int how = mode & 3;
+    if (how != kAENoReply && how != kAEQueueReply && how != kAEWaitReply)
+        return errAEUnknownSendMode;
     uint32_t s = ae_scratch();
     if (!s)
         return memFullErr;
     OSErr e = ae_get(ev, 0, keyAddressAttr, true, typeWildCard, NULL, NULL, NULL, 0, NULL, s);
-    bool self = !e && ae_is_self(app, s);
+    int to = e ? errAEUnknownAddressType : ae_target(app, s);
     ae_dispose_desc(s);
-    if (e) {
+    if (to < 0) {
         DisposePtr(s);
-        return errAEUnknownAddressType;
+        return (OSErr)to;
     }
-    if (!self) {
-        DisposePtr(s);
-        return procNotFound;                            /* no other process takes Apple events yet */
-    }
-    uint8_t src[2] = { 0, 2 };                          /* kAESameProcess */
-    if ((mode & 3) == kAEWaitReply) {
+    int me = pm_current();
+    if (to == me && how == kAEWaitReply) {
         /* handled at once; the reply is an Apple event (kAEAnswer) */
-        e = ae_create_event(kCoreEventClass, kAEAnswer, 0, 0, 0, reply);
+        uint8_t src[2] = { 0, 2 };                      /* kAESameProcess */
+        e = ae_create_event(kCoreEventClass, kAEAnswer, 0, ae_rtid(ev), 0, reply);
         if (!e) {
             ae_put_ptr(ev, 0, keyEventSourceAttr, typeShortInteger, src, 2, true);
             ae_dispatch(app, ev, reply);                /* its error goes in the reply */
@@ -251,16 +313,91 @@ static OSErr ae_send(struct mac68k_app *app, uint32_t ev, uint32_t reply, int32_
         DisposePtr(s);
         return e;
     }
-    if ((mode & 3) != kAENoReply && (mode & 3) != kAEQueueReply) {
-        DisposePtr(s);
-        return errAEUnknownSendMode;
-    }
+    /* A copy goes: from another process it says where it came from
+     * (kAELocalProcess, and the sender's serial number as its address). */
     e = ae_duplicate(ev, s);
-    if (!e) {
-        ae_put_ptr(s, 0, keyEventSourceAttr, typeShortInteger, src, 2, true);
-        ae_queue(app, rd32(s + 4));
+    if (e) {
+        DisposePtr(s);
+        return e;
+    }
+    uint8_t src[2] = { 0, (uint8_t)(to == me ? 2 : 3) };
+    ae_put_ptr(s, 0, keyEventSourceAttr, typeShortInteger, src, 2, true);
+    if (to != me) {
+        uint8_t psn[8] = { 0, 0, 0, 0, 0, 0, (uint8_t)((PSN_BASE + me) >> 8), (uint8_t)(PSN_BASE + me) };
+        uint32_t a = s + 8;
+        if (!ae_create_desc(typeProcessSerialNumber, psn, 8, a)) {
+            ae_put_desc(s, 0, keyAddressAttr, a, true);
+            ae_dispose_desc(a);
+        }
+    }
+    struct mac68k_ae out = { rd32(s + 4), (int16_t)me, (uint8_t)how, ae_rtid(ev) };
+    if (to == me)
+        e = ae_queue(app, &out) ? noErr : memFullErr;
+    else
+        e = mac68k_hooks.ae_send ? mac68k_hooks.ae_send(to, &out) : procNotFound;
+    if (e) {
+        ae_dispose_desc(s);
+        DisposePtr(s);
+        return e;
     }
     DisposePtr(s);
+    if (how != kAEWaitReply)
+        return noErr;
+    /* Wait while the others run: about a minute by default
+     * (kAEDefaultTimeout), for ever with kNoTimeOut. */
+    uint32_t now = TickCount();
+    uint32_t until = timeout == -2 ? 0xFFFFFFFFu : now + (uint32_t)(timeout == -1 || timeout < 0 ? 3600 : timeout);
+    if (until < now)
+        until = 0xFFFFFFFFu;
+    if (app->ae_reply)
+        DisposeHandle(app->ae_reply);
+    app->ae_reply = 0;
+    app->ae_waiting = true;
+    app->ae_wait_rtid = out.rtid;
+    app->ae_wait_from = (int16_t)to;
+    bool alive = mac68k_hooks.ae_wait && mac68k_hooks.ae_wait(app, until, to);
+    app->ae_waiting = false;
+    mac68k_current = app;
+    mac68k_sync(app);
+    if (app->ae_reply) {
+        wr32(reply, typeAppleEvent), wr32(reply + 4, app->ae_reply);
+        app->ae_reply = 0;
+        return noErr;
+    }
+    return alive ? errAETimeout : connectionInvalid;
+}
+
+/* Handle a received event: call its handler with a reply if one is
+ * wanted, and send the reply back unless the handler suspended it. */
+static OSErr ae_handle(struct mac68k_app *app, struct mac68k_ae ae)
+{
+    uint32_t d = ae_scratch();
+    if (!d) {
+        DisposeHandle(ae.ev);
+        return memFullErr;
+    }
+    wr32(d, typeAppleEvent), wr32(d + 4, ae.ev);
+    bool wanted = ae.from >= 0 && ae.mode != kAENoReply;
+    if (!wanted || ae_create_event(kCoreEventClass, kAEAnswer, 0, ae.rtid, 0, d + 8))
+        ae_set_null(d + 8);
+    app->ae_suspended = false;
+    OSErr e = ae_dispatch(app, d, d + 8);
+    Handle reply = rd32(d + 8) == typeAppleEvent ? rd32(d + 12) : 0;
+    if (app->ae_suspended) {
+        int i = 0;
+        while (i < MAC68K_MAXAEQ && app->ae_held[i].ae.ev)
+            i++;
+        if (i < MAC68K_MAXAEQ) {
+            app->ae_held[i].ae = ae;
+            app->ae_held[i].reply = reply;
+            DisposePtr(d);
+            return e;
+        }
+        app->ae_suspended = false;                      /* nowhere to keep it: finished now */
+    }
+    ae_route_reply(app, &ae, reply);
+    DisposeHandle(ae.ev);
+    DisposePtr(d);
     return e;
 }
 
@@ -430,32 +567,20 @@ static void sp_Pack8(struct trapctx *t)
         uint32_t ev = DESC(22), reply = DESC(18);
         if (t->failed)
             return;
-        e = ae_send(app, ev, reply, (int32_t)L(14));
+        e = ae_send(app, ev, reply, (int32_t)L(14), (int32_t)L(8));
         break;
     }
     case 0x1B: {                                        /* AEProcessAppleEvent(theEventRecord) */
         uint32_t er = L(0);
         if (!arg_ptr(t, er, 16))
             return;
-        if (rd16(er) != kHighLevelEvent || !app->ae_received) {
+        if (rd16(er) != kHighLevelEvent || !app->ae_received.ev) {
             e = errAENotAppleEvent;
             break;
         }
-        uint32_t d = ae_scratch();
-        if (!d) {
-            e = memFullErr;
-            break;
-        }
-        Handle h = app->ae_received;
-        app->ae_received = 0;
-        wr32(d, typeAppleEvent), wr32(d + 4, h);
-        ae_set_null(d + 8);                             /* no reply is wanted */
-        app->ae_suspended = false;
-        e = ae_dispatch(app, d, d + 8);
-        if (!app->ae_suspended)
-            ae_dispose_desc(d);
-        ae_dispose_desc(d + 8);
-        DisposePtr(d);
+        struct mac68k_ae ae = app->ae_received;
+        app->ae_received.ev = 0;
+        e = ae_handle(app, ae);
         break;
     }
     case 0x1F: {                                        /* AEInstallEventHandler(class, id, proc, refcon, isSys) */
@@ -512,7 +637,7 @@ static void sp_Pack8(struct trapctx *t)
         if (t->failed)
             return;
         (void)d;
-        app->ae_suspended = true;                       /* AEProcessAppleEvent leaves it alone */
+        app->ae_suspended = true;                       /* AEProcessAppleEvent keeps it and its reply */
         break;
     }
     case 0x18: {                                        /* AEResumeTheCurrentEvent(evt, reply, dispatcher, refcon) */
@@ -526,6 +651,18 @@ static void sp_Pack8(struct trapctx *t)
             uint32_t args[3] = { ev, reply, L(0) };
             static const uint8_t sizes[3] = { 4, 4, 4 };
             call68k(app, proc, 2, args, sizes, 3);
+        }
+        Handle h = rd32(ev) == typeAppleEvent ? rd32(ev + 4) : 0;
+        int i = 0;
+        while (i < MAC68K_MAXAEQ && (!h || app->ae_held[i].ae.ev != h))
+            i++;
+        if (i < MAC68K_MAXAEQ) {                        /* now the reply goes back */
+            struct mac68k_ae ae = app->ae_held[i].ae;
+            Handle r = app->ae_held[i].reply;
+            app->ae_held[i].ae.ev = 0;
+            if (rd32(reply) == typeAppleEvent && rd32(reply + 4) == r)
+                ae_set_null(reply);                     /* it is the reply's now: don't dispose of it twice */
+            ae_route_reply(app, &ae, r);
         }
         ae_dispose_desc(ev);
         break;
@@ -571,4 +708,100 @@ static void sp_Pack8(struct trapctx *t)
         return;
     t->sp = sp + argbytes;
     wr16(t->sp, (uint16_t)e);
+}
+
+/* ---- for the Process Manager (8k) ---- */
+bool mac68k_ae_post(struct mac68k_app *app, const struct mac68k_ae *ae)
+{
+    return app && app->ae_aware && ae_queue(app, ae);
+}
+
+bool mac68k_ae_reply(struct mac68k_app *app, Handle reply, int16_t rtid, bool queue)
+{
+    if (!app)
+        return false;
+    if (app->ae_waiting && rtid == app->ae_wait_rtid && !app->ae_reply) {
+        app->ae_reply = reply;
+        return true;
+    }
+    struct mac68k_ae ae = { reply, -1, kAENoReply, rtid };
+    return queue && mac68k_ae_post(app, &ae);
+}
+
+Handle mac68k_ae_new(uint32_t cls, uint32_t id, int16_t *rtid)
+{
+    uint32_t d = ae_scratch();
+    if (!d)
+        return 0;
+    Handle h = 0;
+    if (!ae_create_event(cls, id, 0, -1, 0, d)) {
+        h = rd32(d + 4);
+        if (rtid)
+            *rtid = ae_rtid(d);
+    }
+    DisposePtr(d);
+    return h;
+}
+
+Handle mac68k_ae_answer(int16_t rtid, OSErr err)
+{
+    uint32_t d = ae_scratch();
+    if (!d)
+        return 0;
+    Handle h = 0;
+    if (!ae_create_event(kCoreEventClass, kAEAnswer, 0, rtid, 0, d)) {
+        if (err) {
+            uint8_t eb[2] = { (uint8_t)((uint16_t)err >> 8), (uint8_t)err };
+            ae_put_ptr(d, 0, keyErrorNumber, typeShortInteger, eb, 2, false);
+        }
+        h = rd32(d + 4);
+    }
+    DisposePtr(d);
+    return h;
+}
+
+int mac68k_ae_read(Handle ev, uint32_t *cls, uint32_t *id, char (*paths)[256], int max)
+{
+    uint32_t d = ae_scratch();
+    if (!d)
+        return 0;
+    wr32(d, typeAppleEvent), wr32(d + 4, ev);
+    uint8_t b[70];
+    *cls = *id = 0;
+    if (!ae_get(d, 0, keyEventClassAttr, true, typeType, NULL, NULL, b, 4, NULL, 0))
+        *cls = be32(b);
+    if (!ae_get(d, 0, keyEventIDAttr, true, typeType, NULL, NULL, b, 4, NULL, 0))
+        *id = be32(b);
+    int n = 0;
+    int32_t count = 0;
+    if (paths && !ae_get(d, 0, keyDirectObject, false, typeAEList, NULL, NULL, NULL, 0, NULL, d + 8)) {
+        ae_count(d + 8, &count);
+        uint32_t spec = NewPtrClear(70);
+        static struct fm_proc fm;                       /* volumes and directory IDs are the same for all */
+        for (int32_t i = 1; spec && i <= count && n < max; i++) {
+            int32_t got = 0;
+            if (ae_get(d + 8, i, 0, false, typeFSS, NULL, NULL, b, 70, &got, 0) || got != 70)
+                continue;
+            memcpy(G(spec), b, 70);
+            if (fm_spec_path(&fm, spec, paths[n], 256) == noErr)
+                n++;
+        }
+        if (spec)
+            DisposePtr(spec);
+        ae_dispose_desc(d + 8);
+    }
+    DisposePtr(d);
+    return n;
+}
+
+OSErr mac68k_ae_error(Handle reply)
+{
+    uint32_t d = ae_scratch();
+    if (!d)
+        return noErr;
+    wr32(d, typeAppleEvent), wr32(d + 4, reply);
+    uint8_t b[2] = { 0, 0 };
+    ae_get(d, 0, keyErrorNumber, false, typeShortInteger, NULL, NULL, b, 2, NULL, 0);
+    DisposePtr(d);
+    return (OSErr)(int16_t)(b[0] << 8 | b[1]);
 }

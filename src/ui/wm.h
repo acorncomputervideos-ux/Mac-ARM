@@ -37,6 +37,7 @@ void files_draw(rect_t r);
  * same item) opens. Returns the window to show (WIN_TEXT for a text file). */
 enum win_kind files_click(rect_t r, int x, int y, uint32_t when);
 enum win_kind files_open_selection(void);      /* File > Open */
+int files_open_path(const char *path, enum win_kind *kind);   /* as a double-click (Apple events, 8k) */
 enum files_view { FILES_ICONS, FILES_LIST };
 enum files_view files_get_view(void);
 void files_set_view(enum files_view v);        /* saved in settings.txt */

@@ -173,6 +173,14 @@ static bool next(uint16_t mask, EventRecord *e, bool remove)
         e->message = msg;
         return true;
     }
+    if (em_hooks.high_level && em_hooks.high_level(mask, e, remove)) {
+        uint32_t msg = e->message;
+        Point id = e->where;                    /* the event ID, not the mouse */
+        stamp(e);
+        e->message = msg;
+        e->where = id;
+        return true;
+    }
     e->what = nullEvent;
     e->message = 0;
     stamp(e);

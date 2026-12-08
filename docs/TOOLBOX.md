@@ -232,9 +232,11 @@ drawn entirely through QuickDraw calls in a colour port
 - `EventRecord` and the event codes, masks and modifier bits are the
   documented ones (`btnState` is set while the button is *up*).
 - The queue holds 32 events; when full the oldest is dropped. Activate
-  events come first, then queued events, then update events, then null
-  events, as on Mac OS. Activate and update events are not queued: the
-  Window Manager supplies them.
+  events come first, then queued events, then update events, then
+  high-level events (Apple events, since 8k), then null events, as on
+  Mac OS. Activate and update events are not queued: the Window Manager
+  supplies them. The Process Manager supplies the high-level events, each
+  to the process it is for.
 - **Input** (`eventsrc.c`) turns the kernel event queue into events. USB
   keys carry their HID usage, translated to the Mac virtual key codes
   (`keyCodeMask`). Key-up, auto-key and modifier changes are reported. A
@@ -482,9 +484,12 @@ dispose, count, put, get by keyword or index, size, delete, and coerce
 list). It keeps track of the parameters a handler has read, for
 `keyMissedKeywordAttr`. The `_Pack8` dispatcher, handler tables, sending
 and the delivery of the required events to 68k applications are in
-`src/mac68k/aevents.inc`; [MAC68K.md](MAC68K.md#apple-events-milestone-8j)
+`src/mac68k/aevents.inc`; [MAC68K.md](MAC68K.md#apple-events-milestones-8j-and-8k)
 says what is there and what isn't. `tests/host/test_aem.c` tests the
-data model by itself.
+data model by itself. Since 8k Apple events also go between
+applications and to the Finder, through the Process Manager
+(`src/toolbox/process.c`), which keeps the Finder's queue and sends Quit
+Application at Restart and Shut Down.
 
 ## Icons and bundles (`src/toolbox/icons.c`)
 - **Calls:** `icon_get_family` (an `'ICN#'`/`'icl4'`/`'icl8'` family from
@@ -579,7 +584,10 @@ The shell's windows and controls are:
   stop alert, and so is a name the file system rejects; the dialog then
   stays open with the name selected.
 - Special > Restart and Shut Down ask first with a caution alert;
-  Return chooses the action, Escape cancels.
+  Return chooses the action, Escape cancels. Since 8k they then ask each
+  running application to quit with a Quit Application Apple event, and
+  are cancelled, with a stop alert that says why, if one can't be asked,
+  refuses or hasn't quit after 20 seconds.
 
 ![The Restart confirmation alert](media/ninefold-m6d-alert.png)
 

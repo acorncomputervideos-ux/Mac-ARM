@@ -33,4 +33,5 @@ $(eval $(call r68_app,Interest,interest))
 $(eval $(call r68_app,Plotter,plotter))
 $(eval $(call r68_app,Gazette,gazette))
 $(eval $(call r68_app,Courier,courier))
+$(eval $(call r68_app,Telegraph,telegraph))
 endif

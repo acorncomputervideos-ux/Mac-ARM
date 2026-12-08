@@ -35,10 +35,11 @@ struct step { int what, a, b; };
 static struct step script[64];
 static int nscript, pos;
 static void run_script(const struct step *s, int n) { memcpy(script, s, sizeof *s * (size_t)n); nscript = n; pos = 0; }
+static int nested;                      /* another application runs while one waits in AESend */
 static void fake_wait(uint64_t timeout)
 {
     clock_us += timeout ? timeout : 1000;
-    if (!timeout || pos >= nscript)
+    if (!timeout || pos >= nscript || nested)
         return;
     struct step *s = &script[pos++];
     if (s->what == KEY || s->what == CMDKEY) {
@@ -57,6 +58,13 @@ static void fake_wait(uint64_t timeout)
 }
 
 static void logmsg(const char *m) { printf("  (%s)\n", m); }
+
+/* Apple events reach the application running now, as the Process
+ * Manager gives them to the process asking. */
+static bool high_level(uint16_t mask, EventRecord *e, bool remove)
+{
+    return mac68k_high_level_event(mac68k_current, mask, e, remove);
+}
 
 /* ---- resource files ---- */
 struct mem { const uint8_t *p; uint32_t n; };
@@ -408,13 +416,12 @@ static void test_almanac(const char *path)
 /* ---- Interest, built with Retro68 (apps68k/retro68/interest): SANE ----
  * Its dialog's result lines are items 8 to 11; the amount field (item 3)
  * starts selected, so typing replaces it. */
-static bool line_is(int16_t item, const char *want)
+static bool line_of(WindowPtr d, int16_t item, const char *want)
 {
     int16_t type;
     Handle h;
     Rect box;
     uint8_t text[256];
-    WindowPtr d = FrontWindow();
     if (!d)
         return false;
     GetDialogItem(d, item, &type, &h, &box);
@@ -425,6 +432,7 @@ static bool line_is(int16_t item, const char *want)
         printf("  (dialog item %d: \"%s\")\n", item, (const char *)text + 1);
     return same;
 }
+static bool line_is(int16_t item, const char *want) { return line_of(FrontWindow(), item, want); }
 
 static void test_interest(const char *path)
 {
@@ -584,7 +592,7 @@ static void test_courier(const char *path)
     CHECK(!app.crashed, "Courier runs (%s)", app.why);
     CHECK(line_is(1, "Gestalt: Apple events are there"), "Courier: Gestalt 'evnt'");
     CHECK(line_is(2, "Open Application (refcon 7)"), "Courier: oapp delivered");
-    CHECK(line_is(3, "Handlers: 5 installed, oapp's found again, none for 'none'"), "Courier: AEGetEventHandler");
+    CHECK(line_is(3, "Handlers: 6 installed, oapp's found again, none for 'none'"), "Courier: AEGetEventHandler");
     CHECK(line_is(4, "Ping 41: pong 42"), "Courier: AESend to itself, kAEWaitReply");
     CHECK(line_is(5, "An event with no handler: AESend 0, the reply's error -1708"), "Courier: errAEEventNotHandled");
     void *data;
@@ -604,6 +612,219 @@ static void test_courier(const char *path)
            (unsigned long long)app.traps);
     mac68k_unload(&app);
     CloseResFile(rf);
+}
+
+/* ---- Telegraph and Courier together (8k): Apple events between them ----
+ * As the Process Manager does: Courier is process 1, Telegraph process 2,
+ * the Finder process 0 (here a stand-in that answers Open Documents).
+ * Telegraph runs; while it waits in AESend, Courier runs. */
+static struct mac68k_app app2;
+static struct mac68k_app *tp[3] = { NULL, &app, &app2 };
+static int running = 1;
+static GrafPtr ports[3];
+static int16_t curres[3];
+static struct mac68k_ae finder_ev;
+static uint32_t finder_cls, finder_id;
+static char finder_path[256];
+
+static int t_current(void) { return running; }
+static const char *t_name(int p)
+{
+    if (p == 0)
+        return "Finder";
+    if (p < 1 || p > 2 || !tp[p]->a5 || tp[p]->done)
+        return NULL;
+    return p == 1 ? "Courier" : "Telegraph";
+}
+static const char *t_path(int p) { return !t_name(p) || !p ? NULL : p == 1 ? "/NINEBOOT/Courier" : "/NINEBOOT/Telegraph"; }
+
+static void switch_proc(int p)
+{
+    GetPort(&ports[running]);
+    curres[running] = CurResFile();
+    running = p;
+    SetPort(ports[p]);
+    UseResFile(curres[p]);
+    mac68k_current = tp[p];
+    mac68k_sync(tp[p]);
+}
+
+static OSErr t_reply(int to, Handle reply, int16_t rtid, uint8_t mode)
+{
+    if (to == 0 || !t_name(to))
+        return -600;
+    return mac68k_ae_reply(tp[to], reply, rtid, mode == 2) ? noErr : -609;
+}
+
+static OSErr t_send(int to, const struct mac68k_ae *ae)
+{
+    if (to == 0) {
+        if (finder_ev.ev)
+            return memFullErr;
+        finder_ev = *ae;
+        return noErr;
+    }
+    if (!t_name(to))
+        return -600;
+    return mac68k_ae_post(tp[to], ae) ? noErr : -609;
+}
+
+static void fake_finder(void)
+{
+    if (!finder_ev.ev)
+        return;
+    char paths[1][256];
+    int n = mac68k_ae_read(finder_ev.ev, &finder_cls, &finder_id, paths, 1);
+    if (n)
+        snprintf(finder_path, sizeof finder_path, "%s", paths[0]);
+    Handle r = mac68k_ae_answer(finder_ev.rtid, n ? noErr : -1715);
+    if (r && t_reply(finder_ev.from, r, finder_ev.rtid, finder_ev.mode) != noErr)
+        DisposeHandle(r);
+    DisposeHandle(finder_ev.ev);
+    finder_ev.ev = 0;
+}
+
+static bool t_wait(struct mac68k_app *w, uint32_t until, int from)
+{
+    int me = running;
+    bool ok = true;
+    nested++;
+    while (!w->ae_reply) {
+        if (from == 0) {
+            fake_finder();
+            break;
+        }
+        if (!t_name(from)) {
+            ok = false;
+            break;
+        }
+        if (TickCount() >= until)
+            break;
+        switch_proc(from);
+        mac68k_run(tp[from], 20000);
+        switch_proc(me);
+        clock_us += 16667;
+    }
+    nested--;
+    return ok;
+}
+
+static void run_other(int p, uint64_t budget)        /* let process p run a while */
+{
+    int me = running;
+    switch_proc(p);
+    for (int i = 0; i < 20 && !tp[p]->done; i++)
+        mac68k_run(tp[p], budget / 20);
+    switch_proc(me);
+}
+
+static void drive2(const struct step *s, int n)
+{
+    run_script(s, n);
+    for (int i = 0; i < 400 && pos < nscript && !app2.done; i++)
+        mac68k_run(&app2, 20000);
+    for (int i = 0; i < 20 && !app2.done; i++)
+        mac68k_run(&app2, 20000);
+}
+
+static WindowPtr window_titled(const char *want)
+{
+    for (WindowPtr w = wm_first_window(); w; w = GetNextWindow(w)) {
+        Str255 t;
+        GetWTitle(w, t);
+        if (t[0] == strlen(want) && !memcmp(t + 1, want, t[0]))
+            return w;
+    }
+    return 0;
+}
+
+static void click_at(int x, int y)
+{
+    struct step s[] = { { MOVE, x, y }, { DOWN, x, y }, { UP, x, y }, { MOVE, x, y } };
+    drive2(s, 4);
+}
+
+static void test_telegraph(const char *courier, const char *telegraph)
+{
+    /* The applications' files, as the Process Manager knows them: their
+     * Finder info gives their signatures. */
+    CHECK(!vfs_write_file("/NINEBOOT/Courier", "", 0) &&
+          !vfs_set_finder_info("/NINEBOOT/Courier", FOUR_CC('A', 'P', 'P', 'L'), FOUR_CC('N', 'f', 'C', 'o'), 0) &&
+          !vfs_write_file("/NINEBOOT/Telegraph", "", 0) &&
+          !vfs_set_finder_info("/NINEBOOT/Telegraph", FOUR_CC('A', 'P', 'P', 'L'), FOUR_CC('N', 'f', 'T', 'g'), 0),
+          "Courier and Telegraph on the card");
+    int16_t rf1 = open_appledouble(courier), rf2 = open_appledouble(telegraph);
+    CHECK(rf1 > 0 && rf2 > 0 && mac68k_is_app(rf2), "Telegraph is a 68k application");
+    if (rf1 <= 0 || rf2 <= 0)
+        return;
+    mac68k_hooks.proc_current = t_current;
+    mac68k_hooks.proc_name = t_name;
+    mac68k_hooks.proc_path = t_path;
+    mac68k_hooks.ae_send = t_send;
+    mac68k_hooks.ae_reply = t_reply;
+    mac68k_hooks.ae_wait = t_wait;
+    running = 1;
+    UseResFile(rf1);
+    if (launch(rf1, "Courier"))
+        return;
+    struct step idle[] = { { MOVE, 600, 700 }, { MOVE, 600, 700 } };
+    drive(idle, 2);
+    CHECK(!app.crashed && line_is(2, "Open Application (refcon 7)"), "Courier runs (%s)", app.why);
+
+    GrafPtr wmgr;
+    GetWMgrPort(&wmgr);
+    ports[2] = wmgr;
+    UseResFile(rf2);
+    curres[2] = rf2;
+    char why[120] = "";
+    int r = mac68k_load(&app2, rf2, "Telegraph", why, sizeof why);
+    CHECK(r == 0, "Telegraph: load: %s", why);
+    if (r)
+        return;
+    mac68k_files(&app2, "/NINEBOOT", NULL);
+    switch_proc(2);
+    drive2(idle, 2);
+    WindowPtr tg = window_titled("Telegraph"), co = window_titled("Courier");
+    CHECK(!app2.crashed && tg && co, "Telegraph runs beside Courier (%s)", app2.why);
+    CHECK(line_of(tg, 5, "Courier is running"), "Telegraph finds Courier by its signature (GetNextProcess)");
+
+    click_at(126, 470);                         /* Ping Courier */
+    CHECK(line_of(tg, 6, "Ping 41: Courier answered 42 and \"pong\""), "Telegraph: ping, kAEWaitReply, Courier's reply");
+    click_at(236, 470);                         /* Send a Note */
+    CHECK(line_of(tg, 7, "Note: sent \"Hello from Telegraph\", no reply wanted"), "Telegraph: kAENoReply");
+    run_other(1, 200000);
+    CHECK(line_of(co, 6, "Note from Telegraph: Hello from Telegraph"), "Courier: the note, and who sent it");
+    click_at(346, 470);                         /* Open Letter: to the Finder */
+    CHECK(finder_cls == FOUR_CC('a', 'e', 'v', 't') && finder_id == FOUR_CC('o', 'd', 'o', 'c') &&
+          !strcmp(finder_path, "/NINEBOOT/Mac Documents/Letter for Courier"),
+          "the Finder got Open Documents for the letter (\"%s\")", finder_path);
+    CHECK(line_of(tg, 8, "Finder: it opened \"Letter for Courier\""), "Telegraph: the Finder's reply");
+    click_at(456, 470);                         /* Quit Courier */
+    CHECK(line_of(tg, 9, "Quit: Courier agreed to quit"), "Telegraph: Courier answered Quit Application");
+    run_other(1, 2000000);
+    CHECK(app.done && !app.crashed, "Courier quit when Telegraph asked (%s)", app.why);
+    drive2(idle, 2);
+    CHECK(line_of(tg, 5, "Courier isn't running"), "Telegraph sees Courier gone");
+    click_at(126, 470);
+    CHECK(line_of(tg, 6, "Ping 41: error -600 (it isn't running)"), "Telegraph: procNotFound");
+    printf("  Telegraph and Courier: %llu and %llu instructions\n", (unsigned long long)app2.cpu.instructions,
+           (unsigned long long)app.cpu.instructions);
+
+    mac68k_unload(&app);
+    CloseResFile(rf1);
+    DeleteMenu(128);                            /* Courier's menus go with it */
+    DeleteMenu(129);
+    struct step q[] = { { CMDKEY, 'q', 0 } };
+    drive2(q, 1);
+    CHECK(app2.done && !app2.crashed, "Command-Q quits Telegraph (%s)", app2.why);
+    mac68k_unload(&app2);
+    CloseResFile(rf2);
+    mac68k_hooks.proc_current = NULL;
+    mac68k_hooks.proc_name = NULL;
+    mac68k_hooks.proc_path = NULL;
+    mac68k_hooks.ae_send = NULL;
+    mac68k_hooks.ae_reply = NULL;
+    mac68k_hooks.ae_wait = NULL;
 }
 
 int main(int argc, char **argv)
@@ -626,7 +847,7 @@ int main(int argc, char **argv)
     screen = NewPtrClear(SW * SH * 4);
     qd_init_screen(screen, SW, SH, SW * 4);
     InitGraf(NewPtrClear(256) + 200);
-    em_hooks = (struct em_hooks){ .wait = fake_wait, .now_us = fake_now };
+    em_hooks = (struct em_hooks){ .wait = fake_wait, .now_us = fake_now, .high_level = high_level };
     Rect sb = { 0, 0, SH, SW };
     em_init(&sb, (Point){ 200, 300 });
     InitWindows();
@@ -859,6 +1080,11 @@ int main(int argc, char **argv)
         test_courier(courier);
     else
         printf("  (NINEFOLD_COURIER not set: Courier, built with Retro68, was not tried)\n");
+    const char *telegraph = getenv("NINEFOLD_TELEGRAPH");
+    if (courier && telegraph && card && jotter)
+        test_telegraph(courier, telegraph);
+    else
+        printf("  (NINEFOLD_TELEGRAPH, NINEFOLD_COURIER or the card not given: Telegraph was not tried)\n");
 
     printf("test_mac68k: %s\n", fails ? "FAILED" : "all passed");
     return fails ? 1 : 0;

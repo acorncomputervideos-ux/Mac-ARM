@@ -862,6 +862,18 @@ static void error_alert(const char *msg)
     StopAlert(ALRT_ERROR, NULL);
 }
 
+/* Before Restart and Shut Down: applications are asked to quit (8k). */
+static bool quit_applications(const char *what)
+{
+    char why[160], msg[220];
+    if (proc_quit_all(why, sizeof why))
+        return true;
+    ksnprintf(msg, sizeof msg, "%s was cancelled: %s", what, why);
+    kprintf("desktop: %s\n", msg);
+    error_alert(msg);
+    return false;
+}
+
 /* File > New Folder: ask for a name, then make the folder in the folder
  * the Files window shows. */
 static void new_folder(void)
@@ -1067,11 +1079,11 @@ static void do_command(int32_t choice)
         case I_PDEMO:    demo_begin(); break;
         case I_QDDEMO:   open_kind(WIN_QD); break;
         case I_RESTART:
-            if (CautionAlert(ALRT_RESTART, NULL) == 1)
+            if (CautionAlert(ALRT_RESTART, NULL) == 1 && quit_applications("Restart"))
                 system_restart();
             break;
         case I_SHUTDOWN:
-            if (CautionAlert(ALRT_SHUTDOWN, NULL) == 1)
+            if (CautionAlert(ALRT_SHUTDOWN, NULL) == 1 && quit_applications("Shut Down"))
                 system_shutdown();
             break;
         }
@@ -1316,6 +1328,36 @@ static void do_disk(void)
     repaint_all();          /* new fonts, volume name, desktop picture */
 }
 
+/* An Apple event from an application (8k): Open Documents opens each
+ * item as a double-click would; Open Application is nothing to do. */
+static void do_apple_event(void)
+{
+    static char paths[8][256];
+    uint32_t cls, id;
+    int n = 0;
+    if (!proc_finder_event(&cls, &id, paths, 8, &n))
+        return;
+    OSErr err = -1708;                          /* errAEEventNotHandled */
+    if (cls == FOUR_CC('a', 'e', 'v', 't') && id == FOUR_CC('o', 'a', 'p', 'p'))
+        err = noErr;
+    else if (cls == FOUR_CC('a', 'e', 'v', 't') && id == FOUR_CC('o', 'd', 'o', 'c')) {
+        err = n ? noErr : -1715;                /* errAEParamMissed: no documents */
+        for (int i = 0; i < n; i++) {
+            enum win_kind k;
+            kprintf("desktop: an application asked to open %s\n", paths[i]);
+            struct vfs_dirent d;
+            bool folder = vfs_stat(paths[i], &d) == 0 && d.dir;
+            if (files_open_path(paths[i], &k))
+                err = -43;                      /* fnfErr */
+            else if (folder)
+                open_kind(WIN_FILES);           /* shows it */
+            else
+                files_opened(k);
+        }
+    }
+    proc_finder_done(err);
+}
+
 static void dispatch(const EventRecord *e)
 {
     switch (e->what) {
@@ -1329,6 +1371,7 @@ static void dispatch(const EventRecord *e)
         break;
     case diskEvt:     do_disk(); break;
     case app1Evt:     demo_finished(e->message); break;
+    case 23:          do_apple_event(); break;      /* kHighLevelEvent */
     default:          break;
     }
 }

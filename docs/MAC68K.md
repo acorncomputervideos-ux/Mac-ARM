@@ -1,4 +1,4 @@
-# Classic 68k applications (milestones 8b to 8j)
+# Classic 68k applications (milestones 8b to 8k)
 
 Ninefold runs small classic Macintosh applications written for the 68k:
 programs whose code is in `'CODE'` resources, the format used from the
@@ -24,6 +24,8 @@ applications, and they run alongside them.
 ![Plotter in QEMU: values and a Mandelbrot set worked out with 68881 instructions](media/ninefold-m8h-plotter.png)
 
 ![Courier in QEMU: Apple events, and a document the Finder opened while it ran (8j)](media/ninefold-m8j-courier.png)
+
+![Telegraph and Courier in QEMU: a ping answered across applications, and a note with its sender's name (8k)](media/ninefold-m8k-telegraph.png)
 
 Since 8c they can use files: the File Manager, the Resource Manager's
 open-by-name calls, Standard File's Open and Save dialogs, and documents
@@ -71,7 +73,13 @@ application that says in its `'SIZE'` resource that it takes high-level
 events is sent the required ones. It gets Open Application when it starts,
 Open Documents for the documents it was opened with, and Open Documents
 again when one of its documents is opened in the Finder while it runs.
-Courier, an original Retro68 sample, shows it ([Apple events](#apple-events-milestone-8j)).
+Courier, an original Retro68 sample, shows it ([Apple events](#apple-events-milestones-8j-and-8k)).
+
+Since 8k, applications send Apple events to each other and to the
+Finder, and wait for the replies while the others run. The Finder opens
+the documents an application asks it to, and Restart and Shut Down ask
+applications to quit with Apple events. Telegraph, an original Retro68
+sample, sends events to Courier and to the Finder.
 
 This is a start, not a complete 68k Mac. Applications that keep to the
 parts listed below run; most commercial software uses more (printing,
@@ -91,12 +99,12 @@ was missing. See [Limits](#limits).
 | `sdk68k/`, `tools/link68k.py`, `tools/m68kfix.py`, `tools/m68kspill.py` | Ninefold's own small SDK for building 68k applications from C with clang. |
 | `apps68k/hello/`, `apps68k/jotter/` | Hello 68k and Jotter, original sample applications. |
 | `src/sane/` | Ninefold's own SANE (`Pack4`, `Pack5`), written from Apple's published description of it (8g, [SANE.md](SANE.md)). |
-| `apps68k/retro68/` | Almanac (8e), Swatches (8f), Interest (8g), Plotter (8h), Gazette (8i) and Courier (8j), original sample applications for Retro68, and the make rules that build them. |
+| `apps68k/retro68/` | Almanac (8e), Swatches (8f), Interest (8g), Plotter (8h), Gazette (8i), Courier (8j) and Telegraph (8k), original sample applications for Retro68, and the make rules that build them. |
 
 **Retro68 is not part of Ninefold.** It is a separate open-source
 project (GPL; its runtime libraries have their own licences) that you
 build yourself if you want it. Ninefold doesn't include it, any part of
-it, or any application built with it. The sources of Almanac, Swatches, Interest, Plotter, Gazette and Courier
+it, or any application built with it. The sources of Almanac, Swatches, Interest, Plotter, Gazette, Courier and Telegraph
 are Ninefold's own and use only Retro68's Multiversal Interfaces, which are open,
 never Apple's Universal Interfaces.
 
@@ -335,9 +343,9 @@ Interfaces. It needs CMake, Boost and the GMP, MPFR and MPC libraries, and
 takes a while. Then point Ninefold's build at its `toolchain` folder:
 
 ```
-make RETRO68=/path/to/Retro68-build/toolchain            # builds build/apps68k/Almanac, Swatches, Interest, Plotter, Gazette, Courier and their ._ files
+make RETRO68=/path/to/Retro68-build/toolchain            # builds build/apps68k/Almanac, Swatches, Interest, Plotter, Gazette, Courier, Telegraph and their ._ files
 make RETRO68=/path/to/Retro68-build/toolchain sdimage    # puts them on the sample card
-make RETRO68=/path/to/Retro68-build/toolchain test       # also runs Almanac, Interest, Plotter, Gazette and Courier in the host test
+make RETRO68=/path/to/Retro68-build/toolchain test       # also runs Almanac, Interest, Plotter, Gazette, Courier and Telegraph in the host test
 ```
 
 `apps68k/retro68/retro68.mk` builds each application with Retro68's CMake
@@ -400,7 +408,7 @@ processes, the Finder and itself.
 
 Courier (`apps68k/retro68/courier/`, creator `NfCo`) takes Apple events
 (`isHighLevelEventAware` in its `'SIZE'`). It installs handlers for the
-four required events and one of its own, and lists what happens: what
+four required events and two of its own, and lists what happens: what
 `Gestalt` says about Apple events, the Open Application it is sent (with
 the handler's reference constant, 7), `AEGetEventHandler` finding a
 handler again and not finding one it never installed, a "ping" with the
@@ -411,7 +419,20 @@ required parameter (`keyMissedKeywordAttr`), as Inside Macintosh asks.
 A document opened while it runs is listed by name from the `FSSpec` in
 the Open Documents event. *File > Quit* sends Courier a Quit Application event
 with `kAENoReply`, and its quit handler ends the event loop. The sample
-card's Mac Documents folder has a letter for it.
+card's Mac Documents folder has a letter for it. Since 8k it also takes
+notes from other applications (`'NfCo'`/`'note'`) and shows each with the
+name of the process that sent it, from the event's address attribute.
+
+Telegraph (`apps68k/retro68/telegraph/`, creator `NfTg`) sends Apple
+events to Courier and to the Finder, addressed by signature
+(`typeApplSignature`). Its buttons send Courier a ping and wait for the
+answer (42 and "pong"), send Courier a note with no reply wanted, send
+the Finder Open Documents for the letter on the sample card (the Finder
+opens it in Courier, and starts Courier if it isn't running), and send
+Courier Quit Application. Its first line says whether Courier is
+running, from the Process Manager's list (`GetNextProcess`,
+`GetProcessInformation`). An event sent to Courier when it isn't running
+gets `procNotFound` (−600).
 
 All of Retro68's 68k samples were run on the host. Hello World (C and
 C++), Dialog (with a 68k user item framing the default button), Raytracer
@@ -494,7 +515,7 @@ Multiversal Interfaces. `src/mac68k/moretraps.inc` has the dispatchers.
   Option characters and no dead keys; the `'KCHR'` passed is not read),
   and `_Microseconds` (A0:D0, from the system timer).
 
-## Apple events (milestone 8j)
+## Apple events (milestones 8j and 8k)
 
 8j adds the Apple Event Manager, written from *Inside Macintosh:
 Interapplication Communication*; the `_Pack8` selectors and the constants
@@ -535,18 +556,52 @@ were checked against the open Multiversal Interfaces. The data model is in
   Documents. An application that isn't aware gets the document through
   `AppParmHandle` when it starts, as before, and is only brought forward
   when it already runs. `Gestalt('evnt')` answers 1.
-* **Sending**: `AESend` sends only to the application itself (a
-  `typeProcessSerialNumber` address of `kCurrentProcess` or its own
-  serial number). With `kAEWaitReply` the handler runs at once and the
-  reply is an Answer event (`'aevt'`/`'ansr'`), with `keyErrorNumber` when
-  the handler failed. With `kAENoReply` or `kAEQueueReply` a copy of the event is
-  queued, to come back through the event loop. Any other address gets
-  `procNotFound`.
+* **Sending to itself** (8j): to a `typeProcessSerialNumber` address of
+  `kCurrentProcess`, its own serial number or (8k) its own signature.
+  With `kAEWaitReply` the handler runs at once and the reply is an Answer
+  event (`'aevt'`/`'ansr'`), with `keyErrorNumber` when the handler
+  failed. With `kAENoReply` or `kAEQueueReply` a copy of the event is
+  queued, to come back through the event loop.
+* **Sending to others** (8k): to another application that takes Apple
+  events, or to the Finder, addressed by process serial number or by
+  signature (`typeApplSignature`: an application file's creator, or
+  `'MACS'` for the Finder). A copy of the event is queued for it. The copy's
+  `keyEventSourceAttr` is `kAELocalProcess`, and its `keyAddressAttr` is the
+  sender's process serial number, so a handler can tell who sent it. When
+  the receiver's handler returns, the Answer event goes back. With
+  `kAEWaitReply`, `AESend` waits for it while the other applications run (the
+  Process Manager switches away), and returns it as the reply. The wait lasts
+  up to the timeout: `kAEDefaultTimeout` is about a minute (3600 ticks),
+  `kNoTimeOut` waits for ever, and anything else is a number of ticks. After
+  the timeout `AESend` returns `errAETimeout` (−1712), or `connectionInvalid`
+  (−609) if the receiver ended first. With `kAEQueueReply` the answer comes
+  later as an event, for the application's `'ansr'` handler. An application
+  that isn't running gets `procNotFound` (−600), and one that doesn't take
+  Apple events (a native application, or a 68k one without
+  `isHighLevelEventAware`) gets `connectionInvalid`. A suspended event's
+  reply goes back when it is resumed.
+* **The Finder** (8k) takes Open Documents: it opens each item as a
+  double-click would (a folder in its window, an application, a document in
+  its application, a text file or picture in its viewer) and answers
+  `fnfErr` for an item that isn't there. It accepts Open Application and
+  answers `errAEEventNotHandled` to everything else.
+* **Restart and Shut Down** (8k) send each application Quit Application
+  (`kAEQueueReply`) and wait up to 20 seconds while they quit. If an
+  application answers with an error (it was cancelled, for instance) or
+  hasn't quit by then, the Finder cancels and says so. If an application
+  can't be asked (a native one, or a 68k one that doesn't take Apple
+  events), nothing is sent and the Finder says to quit it first. On a Mac
+  the Process Manager quit such applications by choosing Quit from their
+  File menu for them; Ninefold doesn't.
 * **Not there**: the Apple Event Object Model (`AEResolve` answers
   `errAENoSuchObject`; accessors and object callbacks are accepted and not
-  called), coercion and special handlers (accepted and kept nowhere),
-  idle and filter procedures in `AESend` (never needed: nothing waits),
-  and timeouts.
+  called), coercion and special handlers (accepted and kept nowhere), and
+  `AESend`'s idle and filter procedures: they are not called, so an
+  application's windows aren't updated while it waits for a reply. There is
+  no `AEInteractWithUser` negotiation between applications (the
+  application asking is brought forward), and no Apple events to other
+  computers (`typeTargetID`) or to native applications. Two applications
+  waiting for each other's replies both wait until the timeout.
 
 ## Definition procedures
 
@@ -621,7 +676,17 @@ native Toolbox:
 * Courier (when `RETRO68` is set): its `'SIZE'` makes it aware, its five
   lines (above) are checked, it is sent Open Documents for a document on
   the card while it runs and lists it, and Command-Q quits it through its
-  quit handler. Before each application the test closes the
+  quit handler;
+* Telegraph and Courier together (8k, when `RETRO68` is set): the test
+  plays the Process Manager, with Courier as process 1, Telegraph as
+  process 2 and a stand-in Finder. Courier runs while Telegraph waits in
+  `AESend`, with the current process, port and resource file switched as
+  the kernel switches them. Telegraph finds Courier by signature. Its
+  ping comes back answered, and its note reaches Courier, which shows it
+  with Telegraph's name. The Finder gets Open Documents with the letter's
+  path, and Telegraph sees the Finder's reply. Courier answers Quit
+  Application and quits, after which Telegraph sees it gone and its ping
+  gets `procNotFound`. Before each application the test closes the
   last one's windows and clears the menu bar, as the Process Manager does
   when an application ends: a window left behind would ask for updates
   forever.
@@ -685,7 +750,16 @@ the Open Documents event, as in the screenshot above. This found a
 Process Manager bug, fixed in 8j: a dialog left open when an application
 ended was disposed of as a plain window, so the Dialog Manager kept a
 note of it, and the next application's `SetDialogItemText` read freed
-memory.
+memory. For 8k, Courier and then Telegraph were opened from the Finder.
+Telegraph's ping came back from Courier, its note appeared in Courier
+with Telegraph's name (as in the screenshot above), and its Open Letter
+made the Finder open the letter in Courier, which came forward and
+listed it. With Telegraph alone, Open Letter started Courier with the
+letter, and Quit Courier ended it. Telegraph then said Courier wasn't
+running. Shut Down with both running asked each to quit, both ended,
+and the machine shut down. With Notes (a native application) running,
+Shut Down was cancelled, with an alert saying that "Notes" can't be
+asked to quit, and nothing was sent to Courier.
 
 ## Limits
 
@@ -700,10 +774,10 @@ memory.
   if it takes Apple events (8j); otherwise the application is just
   brought forward.
 * No printing (the Print Manager reports that there is no printer) or
-  sound. Apple events (8j) go only from an application to itself and
-  from the Finder (Open Application, Open Documents); there is no Apple
-  Event Object Model. The Finder's Shut Down does not yet send Quit
-  Application. Dates, times and sorting follow the United States
+  sound. Apple events (8j, 8k) go between 68k applications that take
+  them and the Finder on this computer, but there is no Apple Event
+  Object Model and no scripting. Restart and Shut Down are cancelled
+  while an application that can't be asked to quit is open. Dates, times and sorting follow the United States
   conventions unless the application brings its own `'itl0'`/`'itl1'`.
 * **Definitions:** 68k `'WDEF'`s, `'CDEF'`s, `'MDEF'`s and `'LDEF'`s are
   called, with the messages listed in

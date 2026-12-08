@@ -218,6 +218,9 @@ static void reap(int p)
     }
     if (front == p)
         set_front(0);
+    for (int q = 1; q < MAX_PROCESSES; q++)    /* anyone waiting for its reply waits no more */
+        if (procs[q].used && procs[q].m68k && procs[q].m68k->ae_waiting && procs[q].m68k->ae_wait_from == p)
+            procs[q].wake_us = 0;
     if (pr->mbar)
         DisposeHandle(pr->mbar);
     if (pr->m68k) {
@@ -327,6 +330,162 @@ static void proc_wait(uint64_t timeout)
         hw_wait(until - now);
 }
 
+/* ---- Apple events between processes (8k) ----
+ * 68k applications that take them keep their own queues (mac68k); the
+ * Finder's are here. The Finder sends Quit Application at Shut Down and
+ * reads the replies itself. */
+enum { procNotFound = -600, connectionInvalid = -609, kAENoReply = 1, kAEQueueReply = 2 };
+#define FINDER_AEQ 8
+static struct mac68k_ae finder_q[FINDER_AEQ];
+static int finder_n;
+static struct mac68k_ae finder_got;             /* the one WaitNextEvent announced */
+static struct { int16_t rtid; bool asked, came; OSErr err; } quit_asked[MAX_PROCESSES];
+
+static bool alive(int p) { return p >= 0 && p < MAX_PROCESSES && procs[p].used; }
+
+static OSErr pm_ae_send(int to, const struct mac68k_ae *ae)
+{
+    if (!alive(to))
+        return procNotFound;
+    if (to == 0) {
+        if (finder_n == FINDER_AEQ)
+            return memFullErr;
+        finder_q[finder_n++] = *ae;
+        return noErr;
+    }
+    if (!procs[to].m68k || !mac68k_ae_post(procs[to].m68k, ae))
+        return connectionInvalid;
+    procs[to].wake_us = 0;                      /* it runs soon to see it */
+    return noErr;
+}
+
+static OSErr pm_ae_reply(int to, Handle reply, int16_t rtid, uint8_t mode)
+{
+    if (!alive(to))
+        return procNotFound;
+    if (to == 0) {                              /* an answer to the Finder's Quit */
+        for (int p = 1; p < MAX_PROCESSES; p++)
+            if (quit_asked[p].asked && !quit_asked[p].came && quit_asked[p].rtid == rtid) {
+                quit_asked[p].came = true;
+                quit_asked[p].err = mac68k_ae_error(reply);
+            }
+        DisposeHandle(reply);
+        return noErr;
+    }
+    if (!procs[to].m68k || !mac68k_ae_reply(procs[to].m68k, reply, rtid, mode == kAEQueueReply))
+        return connectionInvalid;
+    procs[to].wake_us = 0;
+    return noErr;
+}
+
+static bool pm_ae_wait(struct mac68k_app *app, uint32_t until, int from)
+{
+    while (!app->ae_reply) {
+        if (!alive(from))
+            return false;
+        uint32_t now = TickCount();
+        if (now >= until)
+            return true;
+        uint32_t left = until - now;
+        proc_wait((uint64_t)(left < 6 ? left : 6) * 1000000 / 60);
+    }
+    return true;
+}
+
+static bool high_level(uint16_t mask, EventRecord *e, bool remove)
+{
+    int p = asker();
+    if (p != 0)
+        return procs[p].m68k && mac68k_high_level_event(procs[p].m68k, mask, e, remove);
+    if (!(mask & 0x0400) || !finder_n)          /* highLevelEventMask */
+        return false;
+    uint32_t cls, id;
+    mac68k_ae_read(finder_q[0].ev, &cls, &id, NULL, 0);
+    memset(e, 0, sizeof *e);
+    e->what = 23;                               /* kHighLevelEvent */
+    e->message = cls;
+    e->where = (Point){ (int16_t)(id >> 16), (int16_t)id };
+    if (remove) {
+        if (finder_got.ev)
+            proc_finder_done(-1708);            /* errAEEventNotHandled: it was never looked at */
+        finder_got = finder_q[0];
+        memmove(&finder_q[0], &finder_q[1], sizeof finder_q[0] * (size_t)--finder_n);
+    }
+    return true;
+}
+
+bool proc_finder_event(uint32_t *cls, uint32_t *id, char (*paths)[256], int max, int *npaths)
+{
+    if (!finder_got.ev)
+        return false;
+    int n = mac68k_ae_read(finder_got.ev, cls, id, paths, max);
+    if (npaths)
+        *npaths = n;
+    return true;
+}
+
+void proc_finder_done(OSErr err)
+{
+    struct mac68k_ae ae = finder_got;
+    if (!ae.ev)
+        return;
+    finder_got.ev = 0;
+    if (ae.from >= 0 && ae.mode != kAENoReply) {
+        Handle reply = mac68k_ae_answer(ae.rtid, err);
+        if (reply && pm_ae_reply(ae.from, reply, ae.rtid, ae.mode) != noErr)
+            DisposeHandle(reply);
+    }
+    DisposeHandle(ae.ev);
+}
+
+bool proc_quit_all(char *why, int cap)
+{
+    if (cur != 0)
+        return false;
+    for (int p = 1; p < MAX_PROCESSES; p++)
+        if (procs[p].used && !(procs[p].m68k && procs[p].m68k->ae_aware)) {
+            ksnprintf(why, (size_t)cap, "\"%s\" can't be asked to quit. Quit it, then try again.", procs[p].name);
+            return false;
+        }
+    memset(quit_asked, 0, sizeof quit_asked);
+    for (int p = 1; p < MAX_PROCESSES; p++) {
+        if (!procs[p].used)
+            continue;
+        int16_t rtid = 0;
+        Handle h = mac68k_ae_new(FOUR_CC('a', 'e', 'v', 't'), FOUR_CC('q', 'u', 'i', 't'), &rtid);
+        struct mac68k_ae ae = { h, 0, kAEQueueReply, rtid };
+        if (!h || pm_ae_send(p, &ae) != noErr) {
+            if (h)
+                DisposeHandle(h);
+            ksnprintf(why, (size_t)cap, "\"%s\" couldn't be asked to quit.", procs[p].name);
+            return false;
+        }
+        quit_asked[p].asked = true;
+        quit_asked[p].rtid = rtid;
+        kprintf("process: asked \"%s\" to quit\n", procs[p].name);
+    }
+    uint64_t until = timer_us() + 20000000;
+    for (;;) {
+        int left = -1;
+        for (int p = 1; p < MAX_PROCESSES; p++) {
+            if (!procs[p].used)
+                continue;
+            if (quit_asked[p].came && quit_asked[p].err) {
+                ksnprintf(why, (size_t)cap, "\"%s\" didn't quit (error %d).", procs[p].name, quit_asked[p].err);
+                return false;
+            }
+            left = p;
+        }
+        if (left < 0)
+            return true;
+        if (timer_us() >= until) {
+            ksnprintf(why, (size_t)cap, "\"%s\" hasn't quit.", procs[left].name);
+            return false;
+        }
+        proc_wait(100000);                      /* the others run */
+    }
+}
+
 /* ---- the outside ---- */
 void proc_init(void)
 {
@@ -341,6 +500,7 @@ void proc_init(void)
     em_hooks.wait = proc_wait;
     em_hooks.accept = accept;
     em_hooks.taken = taken;
+    em_hooks.high_level = high_level;
     wm_hooks.created = win_created;
     wm_hooks.closed = win_closed;
     wm_hooks.mine = mine;
@@ -351,6 +511,9 @@ void proc_init(void)
     mac68k_hooks.proc_name = proc_name;
     mac68k_hooks.proc_path = proc_path;
     mac68k_hooks.proc_bring_front = proc_bring_front;
+    mac68k_hooks.ae_send = pm_ae_send;
+    mac68k_hooks.ae_reply = pm_ae_reply;
+    mac68k_hooks.ae_wait = pm_ae_wait;
     kprintf("process: %d Toolbox calls for native applications (API %d)\n", (int)ARRAY_SIZE(nf_table),
             NF_API_VERSION);
 }

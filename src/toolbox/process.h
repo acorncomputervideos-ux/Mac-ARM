@@ -55,6 +55,19 @@ void proc_bring_front(int p);
  * alert ("The application "Sketch" has unexpectedly quit..."); false if
  * none. The desktop asks between events. */
 bool proc_take_notice(char *buf, int cap);
+/* The Finder's Apple events (8k), from applications. After WaitNextEvent
+ * gave it a kHighLevelEvent: the event's class and ID, and the paths of
+ * the FSSpecs in its direct object (at most max); false if there is none.
+ * Then proc_finder_done with the result, which goes back in the reply if
+ * the sender wants one. */
+bool proc_finder_event(uint32_t *cls, uint32_t *id, char (*paths)[256], int max, int *npaths);
+void proc_finder_done(OSErr err);
+/* Shut Down and Restart: ask every application to quit with a Quit
+ * Application Apple event, and wait (up to 20 seconds) while they do.
+ * True when none is left; false, with a sentence in why, if one doesn't
+ * take Apple events (nothing is sent then), answers with an error (it
+ * was cancelled) or is still open. */
+bool proc_quit_all(char *why, int cap);
 /* How many applications have ended since boot: the desktop rereads the
  * folder it shows when this changes (an application may have saved files). */
 unsigned proc_ends(void);

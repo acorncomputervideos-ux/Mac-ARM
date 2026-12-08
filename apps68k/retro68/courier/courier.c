@@ -10,7 +10,9 @@
  * sends itself a 'ping' with a number and waits for the reply, and an
  * event it has no handler for, to see the error come back in the reply.
  * File > Quit sends it a Quit Application event, which its quit handler
- * answers by quitting.
+ * answers by quitting. Since 8k other applications send it events too:
+ * Telegraph pings it, sends it notes ('NfCo'/'note', shown with the name
+ * of the process that sent them) and asks it to quit.
  */
 #include <Multiverse.h>
 
@@ -18,7 +20,7 @@
 
 enum { kAppleMenu = 128, kFileMenu = 129, kQuitItem = 1 };
 enum { kGestalt = 1, kFirst, kHandlers, kPing, kUnhandled, kLater };
-enum { kCourierClass = 'NfCo', kPing_ = 'ping', kNobody = 'nobd', keyNumber = 'numb' };
+enum { kCourierClass = 'NfCo', kPing_ = 'ping', kNote = 'note', kNobody = 'nobd', keyNumber = 'numb' };
 
 static DialogPtr dlg;
 static Boolean quitting;
@@ -155,6 +157,37 @@ static pascal OSErr ping(const AppleEvent *evt, AppleEvent *reply, long refcon)
     return noErr;
 }
 
+/* A note from another application: its text, and who sent it (the
+ * event's address attribute is the sender's process serial number). */
+static pascal OSErr note(const AppleEvent *evt, AppleEvent *reply, long refcon)
+{
+    (void)reply, (void)refcon;
+    char text[64] = { 0 };
+    DescType type;
+    Size size = 0;
+    ProcessSerialNumber from;
+    OSErr e = AEGetParamPtr((AppleEvent *)evt, keyDirectObject, typeChar, &type, (Ptr)text, sizeof text - 1, &size);
+    if (e)
+        return e;
+    Str255 s = { 0 }, name = { 0 };
+    pcat(s, "Note");
+    if (AEGetAttributePtr((AppleEvent *)evt, keyAddressAttr, typeProcessSerialNumber, &type, (Ptr)&from,
+                          sizeof from, &size) == noErr) {
+        ProcessInfoRec info;
+        info.processInfoLength = sizeof info;
+        info.processName = name;
+        info.processAppSpec = NULL;
+        if (GetProcessInformation(&from, &info) == noErr) {
+            pcat(s, " from ");
+            pcatp(s, name);
+        }
+    }
+    pcat(s, ": ");
+    pcat(s, text);
+    set_line(events++ ? kLater : kFirst, s);
+    return noErr;
+}
+
 static OSErr to_self(AEEventClass cls, AEEventID id, AppleEvent *evt)
 {
     ProcessSerialNumber me = { 0, kCurrentProcess };
@@ -268,12 +301,13 @@ int main(void)
     AEInstallEventHandler(kCoreEventClass, kAEPrintDocuments, NewAEEventHandlerUPP(print_docs), 0, false);
     AEInstallEventHandler(kCoreEventClass, kAEQuitApplication, NewAEEventHandlerUPP(quit_app), 0, false);
     AEInstallEventHandler(kCourierClass, kPing_, NewAEEventHandlerUPP(ping), 0, false);
+    AEInstallEventHandler(kCourierClass, kNote, NewAEEventHandlerUPP(note), 0, false);
     AEEventHandlerUPP h = NULL;
     long refcon = 0;
     s[0] = 0;
     pcat(s, AEGetEventHandler(kCoreEventClass, kAEOpenApplication, &h, &refcon, false) == noErr &&
                     h == NewAEEventHandlerUPP(open_app) && refcon == 7
-                ? "Handlers: 5 installed, oapp's found again"
+                ? "Handlers: 6 installed, oapp's found again"
                 : "Handlers: oapp's not found");
     if (AEGetEventHandler(kCoreEventClass, 'none', &h, &refcon, false) == errAEHandlerNotFound)
         pcat(s, ", none for 'none'");

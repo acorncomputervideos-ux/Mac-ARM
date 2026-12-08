@@ -82,6 +82,10 @@ struct em_hooks {
      * (NULL: every event is)? And one was taken from the queue. */
     bool (*accept)(const EventRecord *e);
     void (*taken)(const EventRecord *e);
+    /* The Process Manager: a high-level event (kHighLevelEvent, an Apple
+     * event) for the process asking, if mask has highLevelEventMask; after
+     * the queue's events and updates (8k). */
+    bool (*high_level)(uint16_t mask, EventRecord *e, bool remove);
 };
 extern struct em_hooks em_hooks;
 

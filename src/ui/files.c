@@ -832,6 +832,8 @@ static void mac_file_info(const struct ent *e, const char *path)
     set_msg(C_SHADOW, "%s%s", b, "");
 }
 
+static enum win_kind open_ent(const struct ent *e, const char *path);
+
 static enum win_kind open_item(int idx)
 {
     msg[0] = 0;
@@ -848,6 +850,40 @@ static enum win_kind open_item(int idx)
     struct ent *e = &ents[idx];
     char path[sizeof cwd];
     item_path(e, path, sizeof path);
+    return open_ent(e, path);
+}
+
+/* Open an item at `path` as a double-click does: a folder in the Files
+ * window, an application, a document in its application, a text file or
+ * picture in its viewer. 0, or E_NOENT if there is no such item. For the
+ * Finder's Open Documents Apple event (8k). */
+int files_open_path(const char *path, enum win_kind *kind)
+{
+    struct ent e;
+    memset(&e, 0, sizeof e);
+    e.vol = -1;
+    *kind = WIN_FILES;
+    int err = vfs_stat(path, &e.d);
+    if (err)
+        return err;
+    if (e.d.dir) {
+        if (strlen(path) >= sizeof cwd)
+            return E_INVAL;
+        ksnprintf(cwd, sizeof cwd, "%s", path);
+        reload();
+        return 0;
+    }
+    const char *name = path;
+    for (const char *c = path; *c; c++)
+        if (*c == '/')
+            name = c + 1;
+    ksnprintf(e.d.name, sizeof e.d.name, "%s", name);
+    *kind = open_ent(&e, path);
+    return 0;
+}
+
+static enum win_kind open_ent(const struct ent *e, const char *path)
+{
     char app[sizeof cwd];
     if (is_document(e) && dt_get_appl(e->d.creator, cur_vol(), app, sizeof app) && proc_is_application(app)) {
         launch_doc(app, path, e->d.name);           /* a document of an application here: it opens it */

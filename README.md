@@ -7,7 +7,7 @@ Mac OS 9: Platinum desktop, Toolbox-compatible APIs and, eventually, classic
 PowerPC and 68k applications through CPU translation. It boots straight from
 the SD card. There is no Linux underneath, and it is not SheepShaver.
 
-> **Status: milestone 8j.** It boots on the Pi 400's Cortex-A72, turns on the
+> **Status: milestone 8k.** It boots on the Pi 400's Cortex-A72, turns on the
 > MMU and caches, manages all RAM, takes interrupts (GIC-400), runs kernel
 > threads on all four cores with preemptive scheduling, reads the SD card
 > (including Apple Partition Map disks), and reads and writes FAT32 with
@@ -94,7 +94,10 @@ the SD card. There is no Linux underneath, and it is not SheepShaver.
 > required events for programs that take them (Open Application, and Open
 > Documents also when a document is opened in the Finder while its
 > program runs), and events a program sends itself; Courier, an original
-> sample, shows them.
+> sample, shows them. Milestone 8k lets programs send Apple events to
+> each other and to the Finder and wait for the replies, and Restart and
+> Shut Down ask programs to quit; Telegraph, an original sample, talks
+> to Courier and the Finder.
 > Retro68 is not included: you build it yourself if
 > you want it. No Apple ROM or
 > system software is used. Most real 68k software

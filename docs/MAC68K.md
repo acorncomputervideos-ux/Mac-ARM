@@ -107,7 +107,7 @@ only run software you have the right to use.
    file and frees its A5 world. A crash ends only the application, with
    an alert naming the cause: an illegal instruction, a bus error with
    the address, a floating-point instruction, or a trap Ninefold doesn't
-   have, by name ("…because it called CopyMask ($A817), which
+   have, by name ("…because it called Pack4 ($A9EB), which
    Ninefold doesn't have yet").
 
 ### What the program is told

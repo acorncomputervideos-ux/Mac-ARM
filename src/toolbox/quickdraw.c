@@ -1397,3 +1397,151 @@ int16_t Random(void)
     int16_t r = (int16_t)(seed & 0xffff);
     return r == -32768 ? 0 : r;
 }
+
+/* ---- 8e: pixels, pen state, masks, mapping (Imaging With QuickDraw) ---- */
+
+/* Is the pixel at (h, v), in local coordinates of the current port, not
+ * white? On a black-and-white port, that is: is it black. */
+bool GetPixel(int16_t h, int16_t v)
+{
+    struct bits b;
+    if (!port_bits(&b) || h < b.bounds.left || h >= b.bounds.right || v < b.bounds.top || v >= b.bounds.bottom)
+        return false;
+    if (b.depth == 32)
+        return rgb_of_word(*px32(&b, h, v)) != 0xffffff;
+    return bit_get(&b, h, v);
+}
+
+void GetPenState(PenState *s)
+{
+    GetPen(&s->pnLoc);
+    s->pnSize.v = pf16(gpPnSize);
+    s->pnSize.h = pf16(gpPnSize + 2);
+    s->pnMode = pf16(gpPnMode);
+    get_pat(gpPnPat, &s->pnPat);
+}
+
+void SetPenState(const PenState *s)
+{
+    MoveTo(s->pnLoc.h, s->pnLoc.v);
+    PenSize(s->pnSize.h, s->pnSize.v);
+    PenMode(s->pnMode);
+    PenPat(&s->pnPat);
+}
+
+void SpaceExtra(int32_t extra) { if (the_port) pw32(gpSpExtra, (uint32_t)extra); }
+
+/* Copy the source where the mask is black, as srcCopy: the mask is mapped
+ * onto the destination rectangle like the source. */
+void CopyMask(Ptr srcBits, Ptr maskBits, Ptr dstBits, const Rect *sr, const Rect *mr, const Rect *dr)
+{
+    struct bits m;
+    if (!resolve_bits(maskBits, &m))
+        return;
+    int mw = mr->right - mr->left, mh = mr->bottom - mr->top;
+    int dw = dr->right - dr->left, dh = dr->bottom - dr->top;
+    if (mw <= 0 || mh <= 0 || dw <= 0 || dh <= 0)
+        return;
+    struct nrgn r;
+    nr_init(&r);
+    for (int y = dr->top; y < dr->bottom; y++) {
+        nr_add_band(&r, y, y + 1);
+        int my = mr->top + (int)((int64_t)(y - dr->top) * mh / dh);
+        for (int x = dr->left; x < dr->right; x++) {
+            int mx = mr->left + (int)((int64_t)(x - dr->left) * mw / dw);
+            if (mx < m.bounds.left || mx >= m.bounds.right || my < m.bounds.top || my >= m.bounds.bottom)
+                continue;
+            bool black = m.depth == 32 ? rgb_of_word(*px32(&m, mx, my)) != 0xffffff : bit_get(&m, mx, my);
+            if (black)
+                nr_add_span(&r, x, x + 1);
+        }
+    }
+    nr_finish(&r);
+    RgnHandle h = NewRgn();
+    if (h && !r.oom) {
+        nr_to_handle(&r, h);
+        CopyBits(srcBits, dstBits, sr, dr, srcCopy, h);
+    }
+    if (h)
+        DisposeRgn(h);
+    nr_free(&r);
+}
+
+static int16_t map1(int v, int s0, int s1, int d0, int d1)
+{
+    if (s1 == s0)
+        return (int16_t)v;
+    return (int16_t)(d0 + (int)((int64_t)(v - s0) * (d1 - d0) / (s1 - s0)));
+}
+
+/* A width and height scaled from one rectangle's size to the other's;
+ * at least 1, as pen sizes need. */
+void ScalePt(Point *p, const Rect *s, const Rect *d)
+{
+    int sw = s->right - s->left, sh = s->bottom - s->top;
+    if (sw > 0) p->h = (int16_t)((int64_t)p->h * (d->right - d->left) / sw);
+    if (sh > 0) p->v = (int16_t)((int64_t)p->v * (d->bottom - d->top) / sh);
+    if (p->h < 1) p->h = 1;
+    if (p->v < 1) p->v = 1;
+}
+
+void MapPt(Point *p, const Rect *s, const Rect *d)
+{
+    p->h = map1(p->h, s->left, s->right, d->left, d->right);
+    p->v = map1(p->v, s->top, s->bottom, d->top, d->bottom);
+}
+
+void MapRect(Rect *r, const Rect *s, const Rect *d)
+{
+    Point a = { r->top, r->left }, b = { r->bottom, r->right };
+    MapPt(&a, s, d);
+    MapPt(&b, s, d);
+    *r = (Rect){ a.v, a.h, b.v, b.h };
+}
+
+/* Every band edge and span edge is mapped; the mapping keeps order, so the
+ * result is the region scaled (edges that meet merge). */
+void MapRgn(RgnHandle rgn, const Rect *s, const Rect *d)
+{
+    if (!rgn || s->right <= s->left || s->bottom <= s->top || d->right <= d->left || d->bottom <= d->top)
+        return;
+    struct nrgn a, b;
+    nr_init(&a); nr_init(&b);
+    nr_from_handle(&a, rgn);
+    for (int i = 0; i < a.nb; i++) {
+        const struct nband *bd = &a.b[i];
+        nr_add_band(&b, map1(bd->top, s->top, s->bottom, d->top, d->bottom),
+                    map1(bd->bot, s->top, s->bottom, d->top, d->bottom));
+        for (int k = 0; k < bd->n; k++) {
+            const struct nspan *sp = &a.s[bd->first + k];
+            nr_add_span(&b, map1(sp->l, s->left, s->right, d->left, d->right),
+                        map1(sp->r, s->left, s->right, d->left, d->right));
+        }
+    }
+    nr_finish(&b);
+    if (!b.oom)
+        nr_to_handle(&b, rgn);
+    nr_free(&a); nr_free(&b);
+}
+
+void MapPoly(PolyHandle poly, const Rect *s, const Rect *d)
+{
+    uint32_t q = poly ? deref(poly) : 0;
+    if (!q)
+        return;
+    int n = (rd16(q) - 10) / 4;
+    for (int i = 0; i < n; i++) {
+        uint32_t at = q + 10 + 4 * (uint32_t)i;
+        Point p = { (int16_t)rd16(at), (int16_t)rd16(at + 2) };
+        MapPt(&p, s, d);
+        wr16(at, (uint16_t)p.v);
+        wr16(at + 2, (uint16_t)p.h);
+    }
+    Rect bb;
+    rd_rect(q + 2, &bb);
+    MapRect(&bb, s, d);
+    wr_rect(q + 2, &bb);
+}
+
+/* Which plane to draw in, for printers with colour planes: kept, no effect. */
+void ColorBit(int16_t which) { if (the_port) pw32(gpColrBit, (uint32_t)which); }

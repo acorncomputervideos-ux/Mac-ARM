@@ -200,6 +200,21 @@ void GetFontInfo(FontInfo *info);
 void CopyBits(Ptr srcBits, Ptr dstBits, const Rect *srcRect, const Rect *dstRect,
               int16_t mode, RgnHandle maskRgn);
 void ScrollRect(const Rect *r, int16_t dh, int16_t dv, RgnHandle updateRgn);
+void CopyMask(Ptr srcBits, Ptr maskBits, Ptr dstBits, const Rect *srcRect, const Rect *maskRect,
+              const Rect *dstRect);
+bool GetPixel(int16_t h, int16_t v);
+
+/* ---- pen state, mapping (8e) ---- */
+typedef struct { Point pnLoc, pnSize; int16_t pnMode; Pattern pnPat; } PenState;
+void GetPenState(PenState *s);
+void SetPenState(const PenState *s);
+void SpaceExtra(int32_t extra);                    /* Fixed; kept in the port, not yet applied */
+void ColorBit(int16_t whichBit);
+void ScalePt(Point *p, const Rect *srcRect, const Rect *dstRect);
+void MapPt(Point *p, const Rect *srcRect, const Rect *dstRect);
+void MapRect(Rect *r, const Rect *srcRect, const Rect *dstRect);
+void MapRgn(RgnHandle rgn, const Rect *srcRect, const Rect *dstRect);
+void MapPoly(PolyHandle poly, const Rect *srcRect, const Rect *dstRect);
 PixMapHandle NewPixMap32(int16_t width, int16_t height);   /* pixels in a separate handle */
 void DisposePixMap32(PixMapHandle pm);
 

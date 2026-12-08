@@ -26,6 +26,7 @@
 #include "toolbox/resource.h"
 #include "toolbox/quickdraw.h"
 #include "toolbox/picture.h"
+#include "toolbox/utils.h"
 #include "toolbox/fonts.h"
 #include "toolbox/eventmgr.h"
 #include "toolbox/windows.h"
@@ -528,6 +529,55 @@ static void get_res(struct trapctx *t, ResType type)
     POP(2);
     wr32(t->sp, GetResource(type, id));
 }
+/* PenState: pnLoc, pnSize (Points: v, h), pnMode, pnPat: 18 bytes */
+static void sp_GetPenState(struct trapctx *t)
+{
+    ARGS;
+    uint32_t a = rd32(sp);
+    POP(4);
+    if (!ok_range(a, 18)) {
+        bad(t, "an address outside its memory");
+        return;
+    }
+    PenState s;
+    GetPenState(&s);
+    wr16(a, (uint16_t)s.pnLoc.v); wr16(a + 2, (uint16_t)s.pnLoc.h);
+    wr16(a + 4, (uint16_t)s.pnSize.v); wr16(a + 6, (uint16_t)s.pnSize.h);
+    wr16(a + 8, (uint16_t)s.pnMode);
+    memcpy(G(a + 10), s.pnPat.pat, 8);
+}
+
+static void sp_SetPenState(struct trapctx *t)
+{
+    ARGS;
+    uint32_t a = rd32(sp);
+    POP(4);
+    if (!ok_range(a, 18)) {
+        bad(t, "an address outside its memory");
+        return;
+    }
+    PenState s;
+    s.pnLoc = (Point){ (int16_t)rd16(a), (int16_t)rd16(a + 2) };
+    s.pnSize = (Point){ (int16_t)rd16(a + 4), (int16_t)rd16(a + 6) };
+    s.pnMode = (int16_t)rd16(a + 8);
+    memcpy(s.pnPat.pat, G(a + 10), 8);
+    SetPenState(&s);
+}
+
+/* Munger(h, offset, ptr1, len1, ptr2, len2): long */
+static void sp_Munger(struct trapctx *t)
+{
+    ARGS;
+    uint32_t h = rd32(sp + 20), p1 = rd32(sp + 12), p2 = rd32(sp + 4);
+    int32_t off = (int32_t)rd32(sp + 16), l1 = (int32_t)rd32(sp + 8), l2 = (int32_t)rd32(sp);
+    POP(24);
+    if ((p1 && l1 > 0 && !ok_range(p1, (uint32_t)l1)) || (p2 && l2 > 0 && !ok_range(p2, (uint32_t)l2))) {
+        bad(t, "an address outside its memory");
+        return;
+    }
+    wr32(t->sp, (uint32_t)Munger(h, off, p1, l1, p2, l2));
+}
+
 static void sp_GetString(struct trapctx *t) { get_res(t, FOUR_CC('S', 'T', 'R', ' ')); }
 static void sp_GetCursor(struct trapctx *t) { get_res(t, FOUR_CC('C', 'U', 'R', 'S')); }
 static void sp_GetIcon(struct trapctx *t) { get_res(t, FOUR_CC('I', 'C', 'O', 'N')); }
@@ -1078,6 +1128,28 @@ static bool reg_toolbox(struct mac68k_app *app, uint16_t w)
         OSErr e = ok_range(c->a[0], c->d[0]) ? PtrAndHand(c->a[0], c->a[1], (Size)c->d[0]) : memAdrErr;
         c->a[0] = c->a[1];
         set_d0(c, e);
+        return true;
+    }
+    case 0xA9C6: {                                      /* SecondsToDate: D0 seconds, A0 record */
+        if (!ok_range(c->a[0], 14)) {
+            end_app(app, "it passed SecondsToDate an address outside its memory");
+            return true;
+        }
+        DateTimeRec d;
+        SecondsToDate(c->d[0], &d);
+        const int16_t f[7] = { d.year, d.month, d.day, d.hour, d.minute, d.second, d.dayOfWeek };
+        for (int i = 0; i < 7; i++)
+            wr16(c->a[0] + 2u * (uint32_t)i, (uint16_t)f[i]);
+        return true;
+    }
+    case 0xA9C7: {                                      /* DateToSeconds: A0 record -> D0 */
+        if (!ok_range(c->a[0], 14)) {
+            end_app(app, "it passed DateToSeconds an address outside its memory");
+            return true;
+        }
+        DateTimeRec d = { (int16_t)rd16(c->a[0]), (int16_t)rd16(c->a[0] + 2), (int16_t)rd16(c->a[0] + 4),
+                          (int16_t)rd16(c->a[0] + 6), (int16_t)rd16(c->a[0] + 8), (int16_t)rd16(c->a[0] + 10), 0 };
+        c->d[0] = DateToSeconds(&d);
         return true;
     }
     case 0xA9EE: {                                      /* Pack7: Binary-Decimal Conversion */

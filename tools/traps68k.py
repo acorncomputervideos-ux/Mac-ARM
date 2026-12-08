@@ -163,6 +163,17 @@ A8D5   void InvertRgn(RgnHandle rgn)
 A8D6   void FillRgn(RgnHandle rgn, const Pattern *pat)
 A8EF   void ScrollRect(const Rect *r, short dh, short dv, RgnHandle updateRgn)
 A8EC   void CopyBits(const BitMap *srcBits, const BitMap *dstBits, const Rect *srcRect, const Rect *dstRect, short mode, RgnHandle maskRgn)
+A817   void CopyMask(const BitMap *srcBits, const BitMap *maskBits, const BitMap *dstBits, const Rect *srcRect, const Rect *maskRect, const Rect *dstRect)
+A865   Boolean GetPixel(short h, short v)
+A898 ! void GetPenState(PenState *pnState)
+A899 ! void SetPenState(const PenState *pnState)
+A88E   void SpaceExtra(long extra)
+A864   void ColorBit(short whichBit)
+A8F8   void ScalePt(Point *pt, const Rect *srcRect, const Rect *dstRect)
+A8F9   void MapPt(Point *pt, const Rect *srcRect, const Rect *dstRect)
+A8FA   void MapRect(Rect *r, const Rect *srcRect, const Rect *dstRect)
+A8FB   void MapRgn(RgnHandle rgn, const Rect *srcRect, const Rect *dstRect)
+A8FC   void MapPoly(PolyHandle poly, const Rect *srcRect, const Rect *dstRect)
 A8CB   PolyHandle OpenPoly(void)
 A8CC   void ClosePoly(void)
 A8CD   void KillPoly(PolyHandle poly)
@@ -394,6 +405,9 @@ A993   void SetResPurge(Boolean install)
 
 # ---- Toolbox Utilities, Segment Loader, debugging ----
 A9BA ! StringHandle GetString(short stringID)
+A906   StringHandle NewString(ConstStr255Param theString)
+A907   void SetString(StringHandle theString, ConstStr255Param strNew)
+A9E0 ! long Munger(Handle h, long offset, const void *ptr1, long len1, const void *ptr2, long len2)
 A9B9 ! CursHandle GetCursor(short cursorID)
 A9BB ! Handle GetIcon(short iconID)
 A9B8 ! PatHandle GetPattern(short patternID)
@@ -449,7 +463,7 @@ SELECTOR_DISPATCH = {0xAA52: "HighLevelFSDispatch", 0xA9EA: "Pack3"}
 # in dispatch.c, and in sdk68k/osglue.s for the SDK.
 REG_TOOLBOX = {
     0xA9E1: "HandToHand", 0xA9E2: "PtrToXHand", 0xA9E3: "PtrToHand", 0xA9E4: "HandAndHand",
-    0xA9EF: "PtrAndHand", 0xA9EE: "Pack7",
+    0xA9EF: "PtrAndHand", 0xA9EE: "Pack7", 0xA9C6: "SecondsToDate", 0xA9C7: "DateToSeconds",
 }
 
 # Operating System traps ($A0xx, the number is the low byte), written by
@@ -474,14 +488,12 @@ OS_TRAPS = {
 # Traps an application may call that Ninefold does not have: named only so
 # that the message when one is called says which. (Apple's trap numbers.)
 KNOWN_MISSING = {
-    0xA817: "CopyMask", 0xA865: "GetPixel", 0xA898: "GetPenState",
-    0xA899: "SetPenState", 0xA9E0: "Munger", 0xA906: "NewString", 0xA907: "SetString",
     0xA9E7: "Pack0 (List Manager)",
     0xA9EB: "Pack4 (SANE floating point)",
     0xA9EC: "Pack5 (SANE elementary functions)", 0xA9ED: "Pack6 (International Utilities)",
     0xA816: "Pack8 (Apple Event Manager)", 0xA9F2: "Launch", 0xA9F3: "Chain",
-    0xA9C6: "SecondsToDate", 0xA9C7: "DateToSeconds", 0xA9C9: "SysError", 0xA88F: "OSDispatch",
-    0xA8B5: "ScalePt", 0xA8B6: "MapPt", 0xA88E: "SpaceExtra", 0xA864: "ColorBit", 0xA8FD: "PrGlue (printing)",
+    0xA9C9: "SysError", 0xA88F: "OSDispatch",
+    0xA8FD: "PrGlue (printing)",
 }
 # File Manager traps (Inside Macintosh: Files): src/toolbox/filemgr.c
 for n, s in {0x00: "Open", 0x01: "Close", 0x02: "Read", 0x03: "Write", 0x07: "GetVolInfo",
@@ -509,7 +521,7 @@ TYPES = {
     "SignedByte": ("b", 2), "OSType": ("l", 4), "ScriptCode": ("w", 2), "long *": ("l_io", 4),
     "FSSpec *": ("l", 4), "const FSSpec *": ("l", 4), "FInfo *": ("l", 4), "const FInfo *": ("l", 4),
     "SFReply *": ("l", 4), "StandardFileReply *": ("l", 4), "ConstSFTypeListPtr": ("l", 4),
-    "FileFilterProc": ("l", 4), "DlgHookProc": ("l", 4),
+    "FileFilterProc": ("l", 4), "DlgHookProc": ("l", 4), "PenState *": ("l", 4), "const PenState *": ("l", 4),
 }
 HANDLES = ("GrafPtr", "RgnHandle", "PolyHandle", "WindowPtr", "MenuHandle", "Handle", "ControlHandle",
            "TEHandle", "DialogPtr", "StringHandle", "CursHandle", "PatHandle", "PicHandle")
@@ -715,6 +727,8 @@ REG_GLUE = [
     ("Gestalt", LD_D0_4 + [0xA1AD, 0x226F, 8, 0x2288, 0x48C0] + RTS),   # move.l a0,(a1) / ext.l d0
     ("NumToString", LD_D0_4 + LD_A0_8 + [0x3F3C, 0, 0xA9EE] + RTS),    # move.w #0,-(sp) / _Pack7
     ("StringToNum", LD_A0_4 + [0x3F3C, 1, 0xA9EE, 0x226F, 8, 0x2280] + RTS),   # move.l d0,(a1)
+    ("SecondsToDate", LD_D0_4 + LD_A0_8 + [0xA9C6] + RTS),
+    ("DateToSeconds", LD_A0_4 + [0xA9C7, 0x226F, 8, 0x2280] + RTS),          # move.l d0,(a1)
     ("Delay", LD_A0_4 + [0xA03B, 0x226F, 8, 0x2209, 0x6702, 0x2280] + RTS),   # move.l a1,d1 / beq.s
 ]
 # The File Manager's parameter-block calls: OSErr PBxxxSync(void *pb). A0 =

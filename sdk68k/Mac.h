@@ -64,6 +64,8 @@ typedef Region *RgnPtr;
 typedef RgnPtr *RgnHandle;
 typedef struct { short polySize; Rect polyBBox; Point polyPoints[1]; } Polygon;
 typedef Polygon **PolyHandle;
+/* Imaging With QuickDraw 3-34 */
+typedef struct { Point pnLoc; Point pnSize; short pnMode; Pattern pnPat; } PenState;
 /* Imaging With QuickDraw 7: a picture: picSize, picFrame, then opcodes */
 typedef struct { short picSize; Rect picFrame; } Picture;
 typedef Picture *PicPtr;
@@ -329,6 +331,10 @@ void FlushEvents(short whichMask, short stopMask);
 OSErr Gestalt(OSType selector, long *response);
 void NumToString(long theNum, Str255 theString);
 void StringToNum(ConstStr255Param theString, long *theNum);
+/* Operating System Utilities: the calendar (registers: SecondsToDate, DateToSeconds) */
+typedef struct { short year, month, day, hour, minute, second, dayOfWeek; } DateTimeRec;
+void SecondsToDate(unsigned long secs, DateTimeRec *d);
+void DateToSeconds(const DateTimeRec *d, unsigned long *secs);
 void Delay(long numTicks, unsigned long *finalTicks);
 
 /* File Manager parameter-block calls (glue.s): the block in A0, the result in D0 */

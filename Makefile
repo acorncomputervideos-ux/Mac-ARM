@@ -141,7 +141,7 @@ install: $(BUILD)/kernel8.img $(BUILD)/System.rsrc
 # Host-side unit tests for portable kernel code (needs dtc).
 HOSTCC ?= cc
 VFS_SRC := src/kernel/vfs.c src/kernel/fat.c src/kernel/hfs.c src/kernel/partition.c src/kernel/macfile.c src/kernel/macroman.c
-TB_QD := src/toolbox/quickdraw.c src/toolbox/picture.c src/toolbox/qdshapes.c src/toolbox/region.c src/toolbox/fonts.c src/toolbox/resource.c src/toolbox/memory.c
+TB_QD := src/toolbox/quickdraw.c src/toolbox/picture.c src/toolbox/qdshapes.c src/toolbox/region.c src/toolbox/fonts.c src/toolbox/resource.c src/toolbox/memory.c src/toolbox/utils.c
 test: $(BUILD)/System.rsrc $(BUILD)/ROM.rsrc $(BUILD)/apps/Sketch.elf $(M68K_APPS)
 	@mkdir -p $(BUILD)/tests
 	dtc -q -I dts -O dtb -o $(BUILD)/tests/pi400-memory.dtb tests/data/pi400-memory.dts
@@ -212,6 +212,8 @@ test: $(BUILD)/System.rsrc $(BUILD)/ROM.rsrc $(BUILD)/apps/Sketch.elf $(M68K_APP
 	$(HOSTCC) -std=c11 -O1 -Wall -Wextra -Isrc/include -Isrc tests/host/test_picture.c $(TB_QD) -o $(BUILD)/tests/test_picture
 	$(BUILD)/tests/test_picture $(BUILD)/System.rsrc $(BUILD)/tests/pict
 	python3 tests/host/check_pict_ours.py $(BUILD)/tests/pict
+	$(HOSTCC) -std=c11 -O1 -Wall -Wextra -Isrc/include -Isrc tests/host/test_utils.c $(TB_QD) -o $(BUILD)/tests/test_utils
+	$(BUILD)/tests/test_utils $(BUILD)/System.rsrc
 	@# Toolbox: Event Manager (scripted input, fake clock)
 	$(HOSTCC) -std=c11 -O1 -Wall -Wextra -Isrc/include -Isrc tests/host/test_events.c src/toolbox/eventmgr.c $(TB_QD) -o $(BUILD)/tests/test_events
 	$(BUILD)/tests/test_events

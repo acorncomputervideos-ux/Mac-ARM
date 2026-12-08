@@ -388,7 +388,7 @@ int main(int argc, char **argv)
         CHECK(rd32(a5 - 16) == TickCount() || rd32(a5 - 16) + 2 >= TickCount(), "TickCount");
         CHECK(rd32(a5 - 20) == 0x0700, "Gestalt('sysv')");
         CHECK(rd32(a5 - 24) != rd32(a5 - 28) && rd32(a5 - 32) == rd32(a5 - 28),
-              "trap addresses: WaitNextEvent is there, CopyMask is _Unimplemented's");
+              "trap addresses: WaitNextEvent is there, Pack4 is _Unimplemented's");
         CHECK(rd8(a5 - 96) == 5 && !memcmp(G(a5 - 95), "-1234", 5) && (int32_t)rd32(a5 - 36) == -1234,
               "NumToString, StringToNum");
         CHECK(rd32(a5 - 40) == 2 && rd32(a5 - 44) && !FrontWindow(),
@@ -401,7 +401,7 @@ int main(int argc, char **argv)
     CloseResFile(rf);
 
     expect_crash(argv[3], "illegal.rsrc", "doesn't know ($4AFC");
-    expect_crash(argv[3], "missing.rsrc", "CopyMask");
+    expect_crash(argv[3], "missing.rsrc", "Pack4");
     expect_crash(argv[3], "buserr.rsrc", "$F0000000");
     snprintf(path, sizeof path, "%s/files.rsrc", argv[3]);
     rf = open_path(path);

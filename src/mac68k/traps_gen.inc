@@ -816,6 +816,88 @@ static void tb_CopyBits(struct trapctx *t)
     CopyBits(rd32(sp + 18), rd32(sp + 14), h2 ? &a2 : NULL, h3 ? &a3 : NULL, (int16_t)rd16(sp + 4), rd32(sp + 0));
     t->sp = sp + 22;
 }
+static void tb_CopyMask(struct trapctx *t)
+{
+    uint32_t sp = t->sp;
+    uint32_t p3 = rd32(sp + 8); Rect a3; bool h3 = arg_in(t, p3, 8, &a3, sizeof a3, get_rect);
+    uint32_t p4 = rd32(sp + 4); Rect a4; bool h4 = arg_in(t, p4, 8, &a4, sizeof a4, get_rect);
+    uint32_t p5 = rd32(sp + 0); Rect a5; bool h5 = arg_in(t, p5, 8, &a5, sizeof a5, get_rect);
+    if (t->failed) return;
+    CopyMask(rd32(sp + 20), rd32(sp + 16), rd32(sp + 12), h3 ? &a3 : NULL, h4 ? &a4 : NULL, h5 ? &a5 : NULL);
+    t->sp = sp + 24;
+}
+static void tb_GetPixel(struct trapctx *t)
+{
+    uint32_t sp = t->sp;
+    bool r = GetPixel((int16_t)rd16(sp + 2), (int16_t)rd16(sp + 0));
+    t->sp = sp + 4;
+    wr8(t->sp, r ? 1 : 0);
+}
+static void sp_GetPenState(struct trapctx *t);
+static void sp_SetPenState(struct trapctx *t);
+static void tb_SpaceExtra(struct trapctx *t)
+{
+    uint32_t sp = t->sp;
+    SpaceExtra(rd32(sp + 0));
+    t->sp = sp + 4;
+}
+static void tb_ColorBit(struct trapctx *t)
+{
+    uint32_t sp = t->sp;
+    ColorBit((int16_t)rd16(sp + 0));
+    t->sp = sp + 2;
+}
+static void tb_ScalePt(struct trapctx *t)
+{
+    uint32_t sp = t->sp;
+    uint32_t p0 = rd32(sp + 8); Point a0; bool h0 = arg_in(t, p0, 4, &a0, sizeof a0, get_pt);
+    uint32_t p1 = rd32(sp + 4); Rect a1; bool h1 = arg_in(t, p1, 8, &a1, sizeof a1, get_rect);
+    uint32_t p2 = rd32(sp + 0); Rect a2; bool h2 = arg_in(t, p2, 8, &a2, sizeof a2, get_rect);
+    if (t->failed) return;
+    ScalePt(&a0, h1 ? &a1 : NULL, h2 ? &a2 : NULL);
+    if (h0) put_pt(p0, &a0);
+    t->sp = sp + 12;
+}
+static void tb_MapPt(struct trapctx *t)
+{
+    uint32_t sp = t->sp;
+    uint32_t p0 = rd32(sp + 8); Point a0; bool h0 = arg_in(t, p0, 4, &a0, sizeof a0, get_pt);
+    uint32_t p1 = rd32(sp + 4); Rect a1; bool h1 = arg_in(t, p1, 8, &a1, sizeof a1, get_rect);
+    uint32_t p2 = rd32(sp + 0); Rect a2; bool h2 = arg_in(t, p2, 8, &a2, sizeof a2, get_rect);
+    if (t->failed) return;
+    MapPt(&a0, h1 ? &a1 : NULL, h2 ? &a2 : NULL);
+    if (h0) put_pt(p0, &a0);
+    t->sp = sp + 12;
+}
+static void tb_MapRect(struct trapctx *t)
+{
+    uint32_t sp = t->sp;
+    uint32_t p0 = rd32(sp + 8); Rect a0; bool h0 = arg_in(t, p0, 8, &a0, sizeof a0, get_rect);
+    uint32_t p1 = rd32(sp + 4); Rect a1; bool h1 = arg_in(t, p1, 8, &a1, sizeof a1, get_rect);
+    uint32_t p2 = rd32(sp + 0); Rect a2; bool h2 = arg_in(t, p2, 8, &a2, sizeof a2, get_rect);
+    if (t->failed) return;
+    MapRect(&a0, h1 ? &a1 : NULL, h2 ? &a2 : NULL);
+    if (h0) put_rect(p0, &a0);
+    t->sp = sp + 12;
+}
+static void tb_MapRgn(struct trapctx *t)
+{
+    uint32_t sp = t->sp;
+    uint32_t p1 = rd32(sp + 4); Rect a1; bool h1 = arg_in(t, p1, 8, &a1, sizeof a1, get_rect);
+    uint32_t p2 = rd32(sp + 0); Rect a2; bool h2 = arg_in(t, p2, 8, &a2, sizeof a2, get_rect);
+    if (t->failed) return;
+    MapRgn(rd32(sp + 8), h1 ? &a1 : NULL, h2 ? &a2 : NULL);
+    t->sp = sp + 12;
+}
+static void tb_MapPoly(struct trapctx *t)
+{
+    uint32_t sp = t->sp;
+    uint32_t p1 = rd32(sp + 4); Rect a1; bool h1 = arg_in(t, p1, 8, &a1, sizeof a1, get_rect);
+    uint32_t p2 = rd32(sp + 0); Rect a2; bool h2 = arg_in(t, p2, 8, &a2, sizeof a2, get_rect);
+    if (t->failed) return;
+    MapPoly(rd32(sp + 8), h1 ? &a1 : NULL, h2 ? &a2 : NULL);
+    t->sp = sp + 12;
+}
 static void tb_OpenPoly(struct trapctx *t)
 {
     uint32_t sp = t->sp;
@@ -2200,6 +2282,24 @@ static void tb_SetResPurge(struct trapctx *t)
     t->sp = sp + 2;
 }
 static void sp_GetString(struct trapctx *t);
+static void tb_NewString(struct trapctx *t)
+{
+    uint32_t sp = t->sp;
+    uint8_t *q0 = arg_ptr(t, rd32(sp + 0), 1);
+    if (t->failed) return;
+    uint32_t r = NewString(q0);
+    t->sp = sp + 4;
+    wr32(t->sp, r);
+}
+static void tb_SetString(struct trapctx *t)
+{
+    uint32_t sp = t->sp;
+    uint8_t *q1 = arg_ptr(t, rd32(sp + 0), 1);
+    if (t->failed) return;
+    SetString(rd32(sp + 4), q1);
+    t->sp = sp + 8;
+}
+static void sp_Munger(struct trapctx *t);
 static void sp_GetCursor(struct trapctx *t);
 static void sp_GetIcon(struct trapctx *t);
 static void sp_GetPattern(struct trapctx *t);
@@ -2331,6 +2431,17 @@ static const struct tbtrap tb_traps[] = {
     { 0x0d6, 8, 0, tb_FillRgn, "FillRgn" },
     { 0x0ef, 12, 0, tb_ScrollRect, "ScrollRect" },
     { 0x0ec, 22, 0, tb_CopyBits, "CopyBits" },
+    { 0x017, 24, 0, tb_CopyMask, "CopyMask" },
+    { 0x065, 4, 2, tb_GetPixel, "GetPixel" },
+    { 0x098, 4, 0, sp_GetPenState, "GetPenState" },
+    { 0x099, 4, 0, sp_SetPenState, "SetPenState" },
+    { 0x08e, 4, 0, tb_SpaceExtra, "SpaceExtra" },
+    { 0x064, 2, 0, tb_ColorBit, "ColorBit" },
+    { 0x0f8, 12, 0, tb_ScalePt, "ScalePt" },
+    { 0x0f9, 12, 0, tb_MapPt, "MapPt" },
+    { 0x0fa, 12, 0, tb_MapRect, "MapRect" },
+    { 0x0fb, 12, 0, tb_MapRgn, "MapRgn" },
+    { 0x0fc, 12, 0, tb_MapPoly, "MapPoly" },
     { 0x0cb, 0, 4, tb_OpenPoly, "OpenPoly" },
     { 0x0cc, 0, 0, tb_ClosePoly, "ClosePoly" },
     { 0x0cd, 4, 0, tb_KillPoly, "KillPoly" },
@@ -2544,6 +2655,9 @@ static const struct tbtrap tb_traps[] = {
     { 0x010, 4, 2, tb_Unique1ID, "Unique1ID" },
     { 0x193, 2, 0, tb_SetResPurge, "SetResPurge" },
     { 0x1ba, 2, 4, sp_GetString, "GetString" },
+    { 0x106, 4, 4, tb_NewString, "NewString" },
+    { 0x107, 8, 0, tb_SetString, "SetString" },
+    { 0x1e0, 24, 4, sp_Munger, "Munger" },
     { 0x1b9, 2, 4, sp_GetCursor, "GetCursor" },
     { 0x1bb, 2, 4, sp_GetIcon, "GetIcon" },
     { 0x1b8, 2, 4, sp_GetPattern, "GetPattern" },
@@ -2562,6 +2676,8 @@ static const struct tbtrap tb_traps[] = {
 };
 
 static const struct trapname reg_names[] = {
+    { 0xa9c6, "SecondsToDate" },
+    { 0xa9c7, "DateToSeconds" },
     { 0xa9e1, "HandToHand" },
     { 0xa9e2, "PtrToXHand" },
     { 0xa9e3, "PtrToHand" },
@@ -2651,22 +2767,9 @@ static const struct trapname os_names[] = {
 
 static const struct trapname missing_names[] = {
     { 0xa816, "Pack8 (Apple Event Manager)" },
-    { 0xa817, "CopyMask" },
-    { 0xa864, "ColorBit" },
-    { 0xa865, "GetPixel" },
-    { 0xa88e, "SpaceExtra" },
     { 0xa88f, "OSDispatch" },
-    { 0xa898, "GetPenState" },
-    { 0xa899, "SetPenState" },
-    { 0xa8b5, "ScalePt" },
-    { 0xa8b6, "MapPt" },
     { 0xa8fd, "PrGlue (printing)" },
-    { 0xa906, "NewString" },
-    { 0xa907, "SetString" },
-    { 0xa9c6, "SecondsToDate" },
-    { 0xa9c7, "DateToSeconds" },
     { 0xa9c9, "SysError" },
-    { 0xa9e0, "Munger" },
     { 0xa9e7, "Pack0 (List Manager)" },
     { 0xa9eb, "Pack4 (SANE floating point)" },
     { 0xa9ec, "Pack5 (SANE elementary functions)" },

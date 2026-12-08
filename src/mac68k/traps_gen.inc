@@ -2765,6 +2765,7 @@ static const struct trapname os_names[] = {
     { 0x90, "SysEnvirons" },
     { 0x98, "HWPriv" },
     { 0xad, "Gestalt" },
+    { 0xbd, "FlushCodeCache" },
 };
 
 static const struct trapname missing_names[] = {

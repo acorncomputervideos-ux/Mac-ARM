@@ -414,6 +414,24 @@ int main(int argc, char **argv)
     }
     CloseResFile(rf);
 
+    /* SetDialogItem's parameters, in Pascal order on the stack */
+    snprintf(path, sizeof path, "%s/dialog.rsrc", argv[3]);
+    rf = open_path(path);
+    UseResFile(rf);
+    if (!launch(rf, "dialog")) {
+        run_to_end("dialog", 2000);
+        uint32_t a5 = app.a5;
+        Rect got;
+        rd_rect(a5 - 28, &got);
+        CHECK(!app.crashed && rd32(a5 - 4), "dialog: GetNewDialog from DLOG 128 (%s)", app.why);
+        CHECK(rd16(a5 - 8) == 8 && rd32(a5 - 12) == 0x12345678 && got.top == 20 && got.left == 30 &&
+              got.bottom == 40 && got.right == 200,
+              "dialog: SetDialogItem's type, handle and box read back (%d %08x %d,%d,%d,%d)", rd16(a5 - 8),
+              rd32(a5 - 12), got.top, got.left, got.bottom, got.right);
+        mac68k_unload(&app);
+    }
+    CloseResFile(rf);
+
     /* ---- Hello 68k, compiled with clang ---- */
     if (hello) {
         rf = open_appledouble(hello);

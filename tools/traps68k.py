@@ -509,6 +509,7 @@ OS_TRAPS = {
     0x68: "HClrRBit", 0x69: "HGetState", 0x6A: "HSetState", 0x1A: "GetZone",
     0x1B: "SetZone", 0x1C: "FreeMem", 0x1D: "MaxMem", 0x46: "GetTrapAddress",
     0x47: "SetTrapAddress", 0x90: "SysEnvirons", 0xAD: "Gestalt", 0x98: "HWPriv",
+    0xBD: "FlushCodeCache",
 }
 
 # Traps an application may call that Ninefold does not have: named only so

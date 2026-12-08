@@ -46,6 +46,9 @@ class Asm:
     def pop_l_d(self, d): self.words(0x201F | d << 9)
     def pop_w_d(self, d): self.words(0x301F | d << 9)
     def jsr_a5(self, off): self.words(0x4EAD, off)
+    def push_l_a5(self, off): self.words(0x2F2D, off)                        # move.l (off,A5),-(sp)
+    def pea_a5(self, off): self.words(0x486D, off)                          # pea (off,A5)
+    def move_l_imm_a5(self, v, off): self.words(0x2B7C); self.long(v); self.words(off)  # move.l #v,(off,A5)
     def rts(self): self.words(0x4E75)
     def trap(self, word): self.words(word)
 
@@ -65,9 +68,11 @@ def jump_table(entries, below):
     return struct.pack(">IIII", 32 + len(jt), below, len(jt), 32) + jt
 
 
-def write(path, segments, entries, below=256):
+def write(path, segments, entries, below=256, extra=()):
     rf = rsrc.ResourceFork()
     rf.add(b"CODE", 0, jump_table(entries, below))
+    for typ, rid, data in extra:
+        rf.add(typ, rid, data)
     first = 0
     for n, (code, count) in enumerate(segments, 1):
         rf.add(b"CODE", n, struct.pack(">HH", first, count) + code)
@@ -129,6 +134,23 @@ def main(argv):
     a = Asm(); a.lea_a5(-80, 0); a.trap(0xA000); a.move_l_d_a5(0, -4)
     a.trap(0xA9F4)
     write(os.path.join(out, "files.rsrc"), [(a.code(), 1)], [(1, 0)])
+
+    # dialog.rsrc: GetNewDialog, then SetDialogItem gives item 1 a new type
+    # and box, and GetDialogItem reads them back. Below A5: -4 the dialog,
+    # -8 the type and -12 the handle GetDialogItem gave, -20 the new box.
+    dlog = struct.pack(">4hhBBBBihB", 60, 60, 160, 260, 1, 1, 0, 0, 0, 0, 128, 0) + b"\0"
+    ditl = struct.pack(">hI4hB", 0, 0, 10, 10, 30, 100, 136) + bytes([2]) + b"Hi"
+    a = Asm()
+    a.clr_l_push(); a.move_w_imm_push(128); a.clr_l_push(); a.move_l_imm_push(0xFFFFFFFF)
+    a.trap(0xA97C); a.pop_l_d(0); a.move_l_d_a5(0, -4)          # GetNewDialog(128, nil, -1)
+    a.move_l_imm_a5(0x0014001E, -20); a.move_l_imm_a5(0x002800C8, -16)   # box (20,30,40,200)
+    a.push_l_a5(-4); a.move_w_imm_push(1); a.move_w_imm_push(8)
+    a.move_l_imm_push(0x12345678); a.pea_a5(-20); a.trap(0xA98E)     # SetDialogItem(d, 1, 8, h, &box)
+    a.push_l_a5(-4); a.move_w_imm_push(1); a.pea_a5(-8); a.pea_a5(-12); a.pea_a5(-28)
+    a.trap(0xA98D)                                               # GetDialogItem(d, 1, &type, &h, &box)
+    a.trap(0xA9F4)
+    write(os.path.join(out, "dialog.rsrc"), [(a.code(), 1)], [(1, 0)],
+          extra=[(b"DLOG", 128, dlog), (b"DITL", 128, ditl)])
 
 
 if __name__ == "__main__":

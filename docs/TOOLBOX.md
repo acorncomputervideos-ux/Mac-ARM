@@ -207,8 +207,14 @@ back as the drawing they recorded (also scaled, and nested), and that
 **Not done yet:** indexed
 colour (2/4/8-bit pixels, colour tables, the Palette Manager), colour
 patterns (`PixPat` type 1), the arithmetic modes (`blend`, `addOver`, …),
-italic/outline/shadow text styles, `spExtra`, and `grafProcs`
-bottlenecks.
+italic/outline/shadow text styles, `spExtra` (`SpaceExtra` keeps it in
+the port but text doesn't use it yet), and `grafProcs` bottlenecks.
+
+**Since 8e:** `GetPixel`, `GetPenState`/`SetPenState`, `CopyMask` (the
+source where the mask is black, mapped onto the destination like the
+source), `ScalePt`, `MapPt`, `MapRect`, `MapRgn` (every band and span
+edge mapped, so the region scales exactly) and `MapPoly`; `SpaceExtra`
+and `ColorBit` are kept in the port. Checked by `tests/host/test_utils.c`.
 
 **Demo.** *Special > QuickDraw Demo* opens a window whose content is
 drawn entirely through QuickDraw calls in a colour port
@@ -381,6 +387,48 @@ lists, alert sounds, the alert stages' beeps and "show the alert only the
 nth time", and `DLGX`/`dftb` Appearance dialog features beyond default and
 cancel items. Movable modal dialogs can be dragged by their title bar.
 
+## List Manager (`src/toolbox/lists.c`)
+
+An original implementation (8e) of the List Manager in *Inside
+Macintosh: More Macintosh Toolbox*, chapter 4, reached by 68k
+applications through `Pack0`. A list is a handle to a `ListRec` in the
+documented layout, because applications read its fields (`rView`,
+`visible`, `cellSize`, `dataBounds`, `vScroll`...). Cells are kept as
+documented: all their data in the `cells` handle, in row order, with
+`cellArray` holding each cell's offset (bit 15: selected), so a list
+holds at most 32,767 bytes of data.
+
+All the calls are there: `LNew`, `LDispose`, `LAddRow`, `LAddColumn`,
+`LDelRow`, `LDelColumn`, `LSetCell`, `LAddToCell`, `LClrCell`,
+`LGetCell`, `LFind`, `LGetSelect`, `LSetSelect`, `LNextCell`, `LRect`,
+`LSearch`, `LSize`, `LCellSize`, `LDoDraw`, `LDraw`, `LScroll`,
+`LAutoScroll`, `LUpdate`, `LActivate`, `LClick` and `LLastClick`.
+`LClick` follows the documented selection rules (plain click and drag
+selects a range, Shift extends it, Command toggles cells, the `selFlags`
+bits such as `lOnlyOne` and `lNoExtend`), scrolls while the pointer is
+outside the list, tracks the scroll bars, and reports double-clicks.
+
+The standard list definition draws each cell's data as text in the
+port's font and inverts selected cells (only while the list is active).
+A list made with another `procID` uses the application's `'LDEF'`
+resource of that ID; its code, like click-loop and search procedures, is
+68k code that the dispatcher runs. A change of selection redraws the
+cell (`lDrawMsg` with `lSelect`) rather than sending `lHiliteMsg`, which
+custom definitions draw correctly either way; custom `'LDEF'`s run only
+for 68k applications.
+
+`tests/host/test_lists.c` checks the record, cell data through inserting
+and deleting rows and columns, selection, searching, drawing, scrolling
+and the scroll bar, and clicks driven by scripted mouse input.
+
+## Toolbox utilities (`src/toolbox/utils.c`)
+
+Since 8e: `Munger` (search, replace, insert and delete in a handle, with
+the documented nil-pointer and negative-length cases), `NewString` and
+`SetString`, and the calendar: `SecondsToDate` and `DateToSeconds`
+(fields out of range carry over, as on the Mac). `test_utils` checks the
+dates against Python's `datetime` and with 100,000 round trips.
+
 ## Icons and bundles (`src/toolbox/icons.c`)
 - **Calls:** `icon_get_family` (an `'ICN#'`/`'icl4'`/`'icl8'` family from
   the current file or along the resource chain), `icon_decode`,
@@ -492,7 +540,9 @@ through the event queue.
 
 ## Tests
 
-`make test` runs ten host test programs for the Toolbox:
+`make test` runs these host test programs for the Toolbox (with
+`test_picture`, `test_utils` and `test_lists`, described above, since 8d
+and 8e):
 
 - `test_memory`: directed checks, then 400,000 random operations against a
   shadow model in a roomy zone and a tight one, which exercises purging and

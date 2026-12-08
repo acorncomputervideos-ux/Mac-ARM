@@ -509,13 +509,14 @@ static void sp_CautionAlert(struct trapctx *t) { alert(t, CautionAlert); }
 static void sp_SetDialogItem(struct trapctx *t)
 {
     ARGS;
-    uint32_t d = rd32(sp + 14), h = rd32(sp + 4), box_at = rd32(sp);
-    int16_t item = (int16_t)rd16(sp + 12), type = (int16_t)rd16(sp + 10);
+    /* pushed in order: theDialog (4), itemNo (2), itemType (2), item (4), box (4) */
+    uint32_t d = rd32(sp + 12), h = rd32(sp + 4), box_at = rd32(sp);
+    int16_t item = (int16_t)rd16(sp + 10), type = (int16_t)rd16(sp + 8);
     Rect box;
     bool has = arg_in(t, box_at, 8, &box, sizeof box, get_rect);
     if (t->failed)
         return;
-    POP(18);
+    POP(16);
     SetDialogItem(d, item, type, h, has ? &box : NULL);
     if ((type & 0x7f) == 0) {           /* userItem: the "handle" is a 68k drawing procedure */
         cb_set(t->app, true, d, item, h);
@@ -1558,6 +1559,7 @@ static void os_trap(struct mac68k_app *app, uint16_t w)
         }
         break;
     case 0x98: set_d0(c, 0); return;                    /* HWPriv: caches, nothing to do */
+    case 0xBD: set_d0(c, 0); return;                    /* FlushCodeCache: no cache to flush */
     }
     const char *name = NULL;
     for (unsigned i = 0; i < sizeof os_names / sizeof os_names[0]; i++)

@@ -384,7 +384,46 @@ A9F5 ! void GetAppParms(Str255 apName, short *apRefNum, Handle *apParam)
 A9FF ! void Debugger(void)
 ABFF ! void DebugStr(ConstStr255Param debuggerMsg)
 A89F ! void Unimplemented(void)
+
+# ---- Resource Manager: opening and creating resource files (by name) ----
+A997 ! short OpenResFile(ConstStr255Param fileName)
+A9C4 ! short OpenRFPerm(ConstStr255Param fileName, short vRefNum, SignedByte permission)
+A81A ! short HOpenResFile(short vRefNum, long dirID, ConstStr255Param fileName, SignedByte permission)
+A9B1 ! void CreateResFile(ConstStr255Param fileName)
+A81B ! void HCreateResFile(short vRefNum, long dirID, ConstStr255Param fileName)
+
+# ---- File Manager, FSSpec calls (_HighLevelFSDispatch, the selector in D0) ----
+AA52:01 ! OSErr FSMakeFSSpec(short vRefNum, long dirID, ConstStr255Param fileName, FSSpec *spec)
+AA52:02 ! OSErr FSpOpenDF(const FSSpec *spec, SignedByte permission, short *refNum)
+AA52:03 ! OSErr FSpOpenRF(const FSSpec *spec, SignedByte permission, short *refNum)
+AA52:04 ! OSErr FSpCreate(const FSSpec *spec, OSType creator, OSType fileType, ScriptCode scriptTag)
+AA52:05 ! OSErr FSpDirCreate(const FSSpec *spec, ScriptCode scriptTag, long *createdDirID)
+AA52:06 ! OSErr FSpDelete(const FSSpec *spec)
+AA52:07 ! OSErr FSpGetFInfo(const FSSpec *spec, FInfo *fndrInfo)
+AA52:08 ! OSErr FSpSetFInfo(const FSSpec *spec, const FInfo *fndrInfo)
+AA52:09 ! OSErr FSpSetFLock(const FSSpec *spec)
+AA52:0A ! OSErr FSpRstFLock(const FSSpec *spec)
+AA52:0B ! OSErr FSpRename(const FSSpec *spec, ConstStr255Param newName)
+AA52:0C ! OSErr FSpCatMove(const FSSpec *source, const FSSpec *dest)
+AA52:0D ! short FSpOpenResFile(const FSSpec *spec, SignedByte permission)
+AA52:0E ! void FSpCreateResFile(const FSSpec *spec, OSType creator, OSType fileType, ScriptCode scriptTag)
+AA52:0F ! OSErr FSpExchangeFiles(const FSSpec *source, const FSSpec *dest)
+
+# ---- Standard File (Pack3, the selector pushed after the parameters) ----
+A9EA/01 ! void SFPutFile(Point where, ConstStr255Param prompt, ConstStr255Param origName, DlgHookProc dlgHook, SFReply *reply)
+A9EA/02 ! void SFGetFile(Point where, ConstStr255Param prompt, FileFilterProc fileFilter, short numTypes, ConstSFTypeListPtr typeList, DlgHookProc dlgHook, SFReply *reply)
+A9EA/03 ! void SFPPutFile(Point where, ConstStr255Param prompt, ConstStr255Param origName, DlgHookProc dlgHook, SFReply *reply, short dlgID, ModalFilterProc filterProc)
+A9EA/04 ! void SFPGetFile(Point where, ConstStr255Param prompt, FileFilterProc fileFilter, short numTypes, ConstSFTypeListPtr typeList, DlgHookProc dlgHook, SFReply *reply, short dlgID, ModalFilterProc filterProc)
+A9EA/05 ! void StandardPutFile(ConstStr255Param prompt, ConstStr255Param defaultName, StandardFileReply *reply)
+A9EA/06 ! void StandardGetFile(FileFilterProc fileFilter, short numTypes, ConstSFTypeListPtr typeList, StandardFileReply *reply)
+A9EA/07 ! void CustomPutFile(ConstStr255Param prompt, ConstStr255Param defaultName, StandardFileReply *reply, short dlgID, Point where, DlgHookProc dlgHook, ModalFilterProc filterProc, short *activeList, void *activate, void *yourDataPtr)
+A9EA/08 ! void CustomGetFile(FileFilterProc fileFilter, short numTypes, ConstSFTypeListPtr typeList, StandardFileReply *reply, short dlgID, Point where, DlgHookProc dlgHook, ModalFilterProc filterProc, short *activeList, void *activate, void *yourDataPtr)
 """
+
+# Traps that take a selector and dispatch on it: the dispatcher's routine
+# for each (sp_Name). Their calls are the TRAPS lines with "WORD:SS" (the
+# selector in D0) or "WORD/SS" (the selector pushed as a word last).
+SELECTOR_DISPATCH = {0xAA52: "HighLevelFSDispatch", 0xA9EA: "Pack3"}
 
 # Toolbox traps that take their parameters in registers: written by hand
 # in dispatch.c, and in sdk68k/osglue.s for the SDK.
@@ -419,22 +458,21 @@ KNOWN_MISSING = {
     0xA9BC: "GetPicture", 0xA817: "CopyMask", 0xA865: "GetPixel", 0xA898: "GetPenState",
     0xA899: "SetPenState", 0xA9E0: "Munger", 0xA906: "NewString", 0xA907: "SetString",
     0xA9C1: "UniqueID", 0xA9AB: "AddResource", 0xA9B0: "WriteResource", 0xA9AA: "ChangedResource",
-    0xA9AD: "RemoveResource", 0xA999: "UpdateResFile", 0xA997: "OpenResFile", 0xA9B1: "CreateResFile",
+    0xA9AD: "RemoveResource", 0xA999: "UpdateResFile",
     0xA9A9: "SetResInfo", 0xA9A7: "SetResAttrs", 0xA9E7: "Pack0 (List Manager)",
-    0xA9EA: "Pack3 (Standard File)", 0xA9EB: "Pack4 (SANE floating point)",
+    0xA9EB: "Pack4 (SANE floating point)",
     0xA9EC: "Pack5 (SANE elementary functions)", 0xA9ED: "Pack6 (International Utilities)",
     0xA816: "Pack8 (Apple Event Manager)", 0xA9F2: "Launch", 0xA9F3: "Chain",
     0xA9C6: "SecondsToDate", 0xA9C7: "DateToSeconds", 0xA9C9: "SysError", 0xA88F: "OSDispatch",
     0xA8B5: "ScalePt", 0xA8B6: "MapPt", 0xA88E: "SpaceExtra", 0xA864: "ColorBit", 0xA8FD: "PrGlue (printing)",
 }
-# file system traps (Inside Macintosh: Files)
+# File Manager traps (Inside Macintosh: Files): src/toolbox/filemgr.c
 for n, s in {0x00: "Open", 0x01: "Close", 0x02: "Read", 0x03: "Write", 0x07: "GetVolInfo",
              0x08: "Create", 0x09: "Delete", 0x0A: "OpenRF", 0x0B: "Rename", 0x0C: "GetFileInfo",
-             0x0D: "SetFileInfo", 0x11: "Allocate", 0x12: "GetEOF", 0x13: "SetEOF", 0x14: "FlushVol",
-             0x15: "GetVol", 0x16: "SetVol", 0x18: "GetFPos", 0x44: "SetFPos", 0x60: "HFSDispatch"}.items():
+             0x0D: "SetFileInfo", 0x10: "Allocate", 0x11: "GetEOF", 0x12: "SetEOF", 0x13: "FlushVol",
+             0x14: "GetVol", 0x15: "SetVol", 0x17: "Eject", 0x18: "GetFPos", 0x41: "SetFilLock",
+             0x42: "RstFilLock", 0x44: "SetFPos", 0x45: "FlushFile", 0x60: "HFSDispatch"}.items():
     OS_TRAPS.setdefault(n, s)
-FILE_TRAPS = {0x00, 0x01, 0x02, 0x03, 0x07, 0x08, 0x09, 0x0A, 0x0B, 0x0C, 0x0D, 0x11, 0x12, 0x13,
-              0x14, 0x15, 0x16, 0x18, 0x44, 0x60}
 
 # C type -> (dispatcher kind, bytes on the Pascal stack)
 TYPES = {
@@ -450,22 +488,28 @@ TYPES = {
     "FontInfo *": ("fi_io", 4), "const Cursor *": ("cursor", 4), "KeyMap": ("keymap", 4),
     "const void *": ("data", 4), "void *": ("l", 4), "const BitMap *": ("l", 4),
     "IgnoredProc": ("ignore", 4), "ControlActionProc": ("l", 4), "ModalFilterProc": ("l", 4),
+    # hand-written calls only (their sizes, for the SDK's glue)
+    "SignedByte": ("b", 2), "OSType": ("l", 4), "ScriptCode": ("w", 2), "long *": ("l_io", 4),
+    "FSSpec *": ("l", 4), "const FSSpec *": ("l", 4), "FInfo *": ("l", 4), "const FInfo *": ("l", 4),
+    "SFReply *": ("l", 4), "StandardFileReply *": ("l", 4), "ConstSFTypeListPtr": ("l", 4),
+    "FileFilterProc": ("l", 4), "DlgHookProc": ("l", 4),
 }
 HANDLES = ("GrafPtr", "RgnHandle", "PolyHandle", "WindowPtr", "MenuHandle", "Handle", "ControlHandle",
            "TEHandle", "DialogPtr", "StringHandle", "CursHandle", "PatHandle")
 for h in HANDLES:
     TYPES[h] = ("l", 4)
-RESULTS = {"void": "v", "short": "w", "Boolean": "b", "long": "l", "ControlActionProc": "l"}
+RESULTS = {"void": "v", "short": "w", "OSErr": "w", "Boolean": "b", "long": "l", "ControlActionProc": "l"}
 for h in HANDLES:
     RESULTS[h] = "l"
 
-PROTO = re.compile(r"^([0-9A-F]{4})\s+(!?)\s*(.+?)\s+(\w+)\((.*)\)\s*(?:=(\w+))?$")
+PROTO = re.compile(r"^([0-9A-F]{4})(?:([:/])([0-9A-F]{2}))?\s+(!?)\s*(.+?)\s+(\w+)\((.*)\)\s*(?:=(\w+))?$")
 
 
 class Trap:
-    def __init__(self, word, special, result, name, params, native):
+    def __init__(self, word, special, result, name, params, native, how=None, sel=0):
         self.word, self.special, self.result, self.name = word, special, result, name
         self.params, self.native = params, native or name
+        self.how, self.sel = how, sel           # selector: ':' in D0, '/' pushed last
 
     @property
     def argbytes(self):
@@ -481,7 +525,7 @@ def parse():
         m = PROTO.match(line)
         if not m:
             sys.exit("traps68k: cannot read: " + line)
-        word, special, result, name, plist, native = m.groups()
+        word, how, sel, special, result, name, plist, native = m.groups()
         params = []
         if plist.strip() != "void":
             for p in plist.split(","):
@@ -493,8 +537,10 @@ def parse():
                 params.append((ctype, pm.group(2)))
         if result not in RESULTS:
             sys.exit("traps68k: %s: unknown result type '%s'" % (name, result))
-        traps.append(Trap(int(word, 16), bool(special), result, name, params, native))
-    words = [t.word for t in traps] + list(REG_TOOLBOX)
+        if how and (not special or int(word, 16) not in SELECTOR_DISPATCH):
+            sys.exit("traps68k: %s: a selector call must be '!' and in SELECTOR_DISPATCH" % name)
+        traps.append(Trap(int(word, 16), bool(special), result, name, params, native, how, int(sel or "0", 16)))
+    words = [t.word for t in traps if not t.how] + list(REG_TOOLBOX) + list(SELECTOR_DISPATCH)
     if len(set(words)) != len(words):
         sys.exit("traps68k: a trap word is listed twice")
     for t in traps:
@@ -546,7 +592,11 @@ def c_arg(kind, off, i, pre, post):
 def kernel(out):
     traps = parse()
     lines = ["/* Generated by tools/traps68k.py from its table: do not edit. */\n"]
+    for w, n in sorted(SELECTOR_DISPATCH.items()):
+        lines.append("static void sp_%s(struct trapctx *t);\n" % n)
     for t in traps:
+        if t.how:
+            continue
         if t.special:
             lines.append("static void sp_%s(struct trapctx *t);\n" % t.name)
             continue
@@ -577,7 +627,11 @@ def kernel(out):
             body.append("    wr32(t->sp, r);")
         lines.append("static void tb_%s(struct trapctx *t)\n{\n%s\n}\n" % (t.name, "\n".join(body)))
     lines.append("\nstatic const struct tbtrap tb_traps[] = {\n")
+    for w, n in sorted(SELECTOR_DISPATCH.items()):
+        lines.append("    { 0x%03x, 0, 0, sp_%s, \"%s\" },\n" % (w & 0x3ff, n, n))
     for t in traps:
+        if t.how:
+            continue
         fn = ("sp_" if t.special else "tb_") + t.name
         lines.append("    { 0x%03x, %d, %d, %s, \"%s\" },\n"
                      % (t.word & 0x3ff, t.argbytes, {"v": 0, "w": 2, "b": 2, "l": 4}[RESULTS[t.result]],
@@ -591,7 +645,13 @@ def kernel(out):
     lines.append("};\n\nstatic const struct trapname missing_names[] = {\n")
     for w, n in sorted(KNOWN_MISSING.items()):
         lines.append("    { 0x%04x, \"%s\" },\n" % (w, n))
-    lines.append("};\n\n#define FILE_TRAP(n) (%s)\n" % " || ".join("(n) == 0x%02x" % n for n in sorted(FILE_TRAPS)))
+    lines.append("};\n\n/* calls by selector: trap word, selector, parameter and result bytes */\n"
+                 "static const struct seltrap sel_traps[] = {\n")
+    for t in traps:
+        if t.how:
+            lines.append("    { 0x%04x, %d, %d, %d, \"%s\" },\n"
+                         % (t.word, t.sel, t.argbytes, {"v": 0, "w": 2, "b": 2, "l": 4}[RESULTS[t.result]], t.name))
+    lines.append("};\n")
     with open(out, "w") as f:
         f.write("".join(lines))
     print("traps68k: %s: %d stack-based Toolbox traps (%d written by hand), %d others"
@@ -640,6 +700,28 @@ REG_GLUE = [
     ("StringToNum", LD_A0_4 + [0x3F3C, 1, 0xA9EE, 0x226F, 8, 0x2280] + RTS),   # move.l d0,(a1)
     ("Delay", LD_A0_4 + [0xA03B, 0x226F, 8, 0x2209, 0x6702, 0x2280] + RTS),   # move.l a1,d1 / beq.s
 ]
+# The File Manager's parameter-block calls: OSErr PBxxxSync(void *pb). A0 =
+# the block; the result comes back in D0 (and ioResult). Inside Macintosh:
+# Files gives the trap words; _HFSDispatch takes its selector in D0.
+PB_CALLS = [
+    ("PBOpenSync", 0xA000, None), ("PBCloseSync", 0xA001, None), ("PBReadSync", 0xA002, None),
+    ("PBWriteSync", 0xA003, None), ("PBGetVInfoSync", 0xA007, None), ("PBCreateSync", 0xA008, None),
+    ("PBDeleteSync", 0xA009, None), ("PBOpenRFSync", 0xA00A, None), ("PBRenameSync", 0xA00B, None),
+    ("PBGetFInfoSync", 0xA00C, None), ("PBSetFInfoSync", 0xA00D, None), ("PBAllocateSync", 0xA010, None),
+    ("PBGetEOFSync", 0xA011, None), ("PBSetEOFSync", 0xA012, None), ("PBFlushVolSync", 0xA013, None),
+    ("PBGetVolSync", 0xA014, None), ("PBSetVolSync", 0xA015, None), ("PBGetFPosSync", 0xA018, None),
+    ("PBSetFPosSync", 0xA044, None), ("PBFlushFileSync", 0xA045, None),
+    ("PBHOpenSync", 0xA200, None), ("PBHOpenRFSync", 0xA20A, None), ("PBHCreateSync", 0xA208, None),
+    ("PBHDeleteSync", 0xA209, None), ("PBHRenameSync", 0xA20B, None), ("PBHGetFInfoSync", 0xA20C, None),
+    ("PBHSetFInfoSync", 0xA20D, None), ("PBHGetVInfoSync", 0xA207, None), ("PBHGetVolSync", 0xA214, None),
+    ("PBHSetVolSync", 0xA215, None),
+    ("PBOpenWDSync", 0xA260, 0x01), ("PBCloseWDSync", 0xA260, 0x02), ("PBCatMoveSync", 0xA260, 0x05),
+    ("PBDirCreateSync", 0xA260, 0x06), ("PBGetWDInfoSync", 0xA260, 0x07), ("PBGetFCBInfoSync", 0xA260, 0x08),
+    ("PBGetCatInfoSync", 0xA260, 0x09), ("PBSetCatInfoSync", 0xA260, 0x0A), ("PBExchangeFilesSync", 0xA260, 0x17),
+    ("PBHOpenDFSync", 0xA260, 0x1A), ("PBMakeFSSpecSync", 0xA260, 0x1B), ("PBHGetVolParmsSync", 0xA260, 0x30),
+]
+for name, trap, sel in PB_CALLS:
+    REG_GLUE.append((name, LD_A0_4 + ([0x7000 | sel] if sel is not None else []) + [trap, 0x48C0] + RTS))
 
 
 def words(ws):
@@ -671,6 +753,10 @@ def sdk(outdir):
                 w += [PUSH[kind], slot + (3 if kind == "b" else 2)]
             else:
                 w += [PUSH_L, slot]
+        if t.how == "/":
+            w += [0x3F3C, t.sel]            # move.w #selector,-(sp)
+        elif t.how == ":":
+            w += [0x7000 | t.sel]           # moveq #selector,d0
         w += [t.word] + TAKE[r] + UNLK_RTS
         s.append("\t.globl\t%s\n%s:\n%s" % (t.name, t.name, words(w)))
         n += 1

@@ -7,7 +7,7 @@ Mac OS 9: Platinum desktop, Toolbox-compatible APIs and, eventually, classic
 PowerPC and 68k applications through CPU translation. It boots straight from
 the SD card. There is no Linux underneath, and it is not SheepShaver.
 
-> **Status: milestone 8b.** It boots on the Pi 400's Cortex-A72, turns on the
+> **Status: milestone 8c.** It boots on the Pi 400's Cortex-A72, turns on the
 > MMU and caches, manages all RAM, takes interrupts (GIC-400), runs kernel
 > threads on all four cores with preemptive scheduling, reads the SD card
 > (including Apple Partition Map disks), and reads and writes FAT32 with
@@ -63,9 +63,13 @@ the SD card. There is no Linux underneath, and it is not SheepShaver.
 > traps) go to Ninefold's own Toolbox, their code segments load through a
 > Segment Loader, and the Finder opens them as processes beside native
 > ones. A sample, Hello 68k, is built from C with clang and is on the
-> sample card ([docs/MAC68K.md](docs/MAC68K.md)). No Apple ROM or system
-> software is used. Most real 68k software still needs parts Ninefold
-> doesn't have yet (files, pictures, floating point), and stops with a
+> sample card ([docs/MAC68K.md](docs/MAC68K.md)). Milestone 8c gives them
+> files: a File Manager on Ninefold's volumes, resource files by name,
+> Standard File's Open and Save dialogs, and documents opened from the
+> Finder; Jotter, a small 68k text editor, opens and saves text on the
+> card. No Apple ROM or system software is used. Most real 68k software
+> still needs parts Ninefold doesn't have yet (pictures, floating point,
+> printing), and stops with a
 > message naming the missing call; PowerPC applications don't run.
 > See [docs/ROADMAP.md](docs/ROADMAP.md).
 
@@ -123,7 +127,7 @@ src/toolbox/               Toolbox (clean-room Mac APIs): guest memory, Memory M
                            Resource Manager, Font Manager, QuickDraw, Event Manager,
                            Window Manager, Menu Manager, Control Manager, TextEdit,
                            Dialog Manager and alerts, icons and bundles, desktop database,
-                           Process Manager (native applications), built-in ROM resources
+                           File Manager, Standard File, Process Manager, built-in ROM resources
 src/ui/                    desktop shell, file browser + viewers, Desktop Settings,
                            CPU Monitor, parallel demo, QuickDraw demo, original artwork;
                            uidraw: the shell's drawing kit on QuickDraw;
@@ -133,10 +137,11 @@ apps/                      sample native applications: Sketch, Notes (original)
 src/m68k/                  68000/68020 integer interpreter
 src/mac68k/                68k applications: A-trap dispatcher, Segment Loader, low memory
 sdk68k/                    building 68k applications with clang: Mac.h, crt0, libc, app68k.mk
-apps68k/                   sample 68k application: Hello 68k (original)
+apps68k/                   sample 68k applications: Hello 68k, Jotter (original)
 tools/traps68k.py          the A-trap table: dispatcher tables (traps_gen.inc), SDK Traps.h + glue
 tools/link68k.py           links 68k objects into 'CODE' resources and a ._ resource fork
 tools/m68kfix.py           works around a clang m68k code generation bug (see docs/MAC68K.md)
+tools/m68kspill.py         works around two more, in clang's m68k assembly
 tools/mkapp.py             packages a native application (program + ._ resource fork)
 tools/nfapi.py             the native application call list (src/toolbox/nfapi.h)
 tools/mkfont.py            PCF/BDF -> C font converter (built-in fallback font)

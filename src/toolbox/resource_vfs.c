@@ -44,5 +44,7 @@ int16_t OpenResFilePath(const char *path)
     int16_t ref = OpenResFileWith(&io, name);
     if (ref < 0)
         vclose(f);                              /* not a resource file */
+    else
+        rm_set_path(ref, path);
     return ref;
 }

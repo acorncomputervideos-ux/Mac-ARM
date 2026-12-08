@@ -1,14 +1,17 @@
 /* Host test for src/mac68k (68k applications: the trap dispatcher and the
  * Segment Loader):
  *
- *   test_mac68k ROM.rsrc System.rsrc TESTDIR [._Hello68k]
+ *   test_mac68k ROM.rsrc System.rsrc TESTDIR [._Hello68k] [CARD.img ._Jotter]
  *
  * TESTDIR holds the hand-written programs from mk_mac68k_tests.py: memory
  * traps, a second code segment, Gestalt, trap addresses, Pack7, a 68k
  * filter procedure called back from Alert, and four ways to end badly.
  * With ._Hello68k (built with clang, sdk68k/), the real application runs
  * with scripted input: its window is drawn, a click leaves a mark, and
- * Command-Q quits it. */
+ * Command-Q quits it. With a card image (mksdimg.py --sample) and ._Jotter,
+ * the text editor opens a document as the Finder gives it, saves it,
+ * saves a new one through the Save dialog and opens it again through the
+ * Open dialog, all with the File Manager on the real FAT driver. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -19,8 +22,7 @@
 #include "toolbox/qdint.h"
 #include "toolbox/resource.h"
 
-void *kmalloc(size_t n) { return malloc(n); }
-void kfree(void *p) { free(p); }
+#include "vfs_shims.h"
 
 static int fails;
 #define CHECK(c, ...) do { if (!(c)) { printf("FAIL %s:%d: ", __FILE__, __LINE__); printf(__VA_ARGS__); printf("\n"); fails++; } } while (0)
@@ -56,7 +58,7 @@ static void logmsg(const char *m) { printf("  (%s)\n", m); }
 
 /* ---- resource files ---- */
 struct mem { const uint8_t *p; uint32_t n; };
-static int mem_read(void *ctx, uint32_t off, void *buf, uint32_t n)
+static int rf_read(void *ctx, uint32_t off, void *buf, uint32_t n)
 {
     struct mem *m = ctx;
     if (off > m->n || n > m->n - off)
@@ -82,7 +84,7 @@ static int16_t open_bytes(const uint8_t *p, uint32_t n, const char *name)
     struct mem *m = malloc(sizeof *m);
     *m = (struct mem){ p, n };
     struct res_io *io = malloc(sizeof *io);
-    *io = (struct res_io){ mem_read, NULL, m, n };
+    *io = (struct res_io){ rf_read, NULL, m, n };
     int16_t cur = CurResFile();
     int16_t r = OpenResFileWith(io, name);
     UseResFile(cur);
@@ -153,9 +155,146 @@ static void expect_crash(const char *dir, const char *file, const char *words)
     CloseResFile(rf);
 }
 
+/* ---- Jotter: files ---- */
+static void steps(const struct step *s, int n)
+{
+    run_script(s, n);
+    for (int i = 0; i < 2000 && pos < nscript && !app.done; i++)
+        mac68k_run(&app, 20000);
+    for (int i = 0; i < 20 && !app.done; i++)        /* and let it finish what they started */
+        mac68k_run(&app, 20000);
+    CHECK(pos == nscript, "the script ran to its end (%d of %d steps)", pos, nscript);
+}
+
+static void typed(const char *text, struct step *s, int *n)
+{
+    for (; *text; text++)
+        s[(*n)++] = (struct step){ KEY, (uint8_t)*text, 0 };
+}
+
+static bool title_is(const char *want)
+{
+    WindowPtr w = FrontWindow();
+    if (!w)
+        return false;
+    Str255 t;
+    GetWTitle(w, t);
+    return t[0] == strlen(want) && !memcmp(t + 1, want, t[0]);
+}
+
+static int read_back(const char *path, char *buf, int cap)
+{
+    void *data;
+    uint32_t len;
+    if (vfs_read_file(path, &data, &len, (uint32_t)cap))
+        return -1;
+    memcpy(buf, data, len);
+    kfree(data);
+    return (int)len;
+}
+
+static void test_jotter(const char *card, const char *jotter)
+{
+    if (!load_image(card)) {
+        CHECK(0, "no card image %s", card);
+        return;
+    }
+    mem_dev.nblocks = img_len / 512;
+    uint32_t first = img[0x1be + 8] | img[0x1be + 9] << 8 | img[0x1be + 10] << 16 | (uint32_t)img[0x1be + 11] << 24;
+    uint32_t count = img[0x1be + 12] | img[0x1be + 13] << 8 | img[0x1be + 14] << 16 | (uint32_t)img[0x1be + 15] << 24;
+    CHECK(vfs_mount_fat(blockdev_partition(&mem_dev, "sd0p1", first, count)) == 0, "mount the card");
+    const char *doc = "/NINEBOOT/Jotter Note";
+    CHECK(!vfs_write_file(doc, "first line\nsecond line\n", 23) &&
+          !vfs_set_finder_info(doc, FOUR_CC('T', 'E', 'X', 'T'), FOUR_CC('N', 'f', 'J', 't'), 0),
+          "a text document of Jotter's on the card");
+
+    int16_t rf = open_appledouble(jotter);
+    CHECK(rf > 0 && mac68k_is_app(rf), "Jotter is a 68k application");
+    UseResFile(rf);
+    if (rf <= 0 || launch(rf, "Jotter"))
+        return;
+    mac68k_files(&app, "/NINEBOOT", doc);       /* as the Finder opens a document */
+    struct step none[] = { { MOVE, 300, 300 }, { MOVE, 300, 300 } };
+    steps(none, 2);
+    CHECK(!app.crashed, "Jotter: running (%s)", app.why);
+    CHECK(title_is("Jotter Note"), "it opened the document the Finder gave it (AppParmHandle)");
+
+    /* type at the start, then Command-S: saved in place, with its LF line ends */
+    struct step s1[40];
+    int n = 0;
+    typed("Hi! ", s1, &n);
+    s1[n++] = (struct step){ CMDKEY, 's', 0 };
+    s1[n++] = (struct step){ MOVE, 300, 300 };
+    steps(s1, n);
+    char buf[256];
+    int len = read_back(doc, buf, sizeof buf);
+    CHECK(len == 27 && !memcmp(buf, "Hi! first line\nsecond line\n", 27), "Command-S saved it (%d bytes: %.*s)",
+          len, len > 0 ? len : 0, buf);
+
+    /* close it, a new document, Command-S: the Save dialog; a name, Return */
+    struct step s2[60];
+    n = 0;
+    s2[n++] = (struct step){ CMDKEY, 'w', 0 };
+    s2[n++] = (struct step){ CMDKEY, 'n', 0 };
+    typed("A new note.", s2, &n);
+    s2[n++] = (struct step){ CMDKEY, 's', 0 };
+    s2[n++] = (struct step){ MOVE, 300, 300 };
+    typed("Saved Note", s2, &n);                /* replaces "untitled", selected */
+    s2[n++] = (struct step){ KEY, 13, 0 };
+    s2[n++] = (struct step){ MOVE, 300, 300 };
+    steps(s2, n);
+    CHECK(!app.crashed, "Jotter: still running (%s)", app.why);
+    len = read_back("/NINEBOOT/Saved Note", buf, sizeof buf);
+    CHECK(len == 11 && !memcmp(buf, "A new note.", 11), "saved through the Save dialog (%d bytes)", len);
+    struct vfs_dirent d;
+    CHECK(!vfs_stat("/NINEBOOT/Saved Note", &d) && d.type == FOUR_CC('T', 'E', 'X', 'T') &&
+          d.creator == FOUR_CC('N', 'f', 'J', 't'), "a TEXT file of Jotter's");
+    CHECK(title_is("Saved Note"), "the window has its name");
+
+    /* Command-O: the Open dialog, in the same folder; type "jot" to pick Jotter Note, Return */
+    struct step s3[20];
+    n = 0;
+    s3[n++] = (struct step){ CMDKEY, 'w', 0 };
+    s3[n++] = (struct step){ CMDKEY, 'o', 0 };
+    s3[n++] = (struct step){ MOVE, 300, 300 };
+    typed("jot", s3, &n);
+    s3[n++] = (struct step){ KEY, 13, 0 };
+    s3[n++] = (struct step){ MOVE, 300, 300 };
+    steps(s3, n);
+    CHECK(title_is("Jotter Note"), "opened through the Open dialog");
+
+    if (getenv("MAC68K_SHOT_JOTTER")) {
+        FILE *f = fopen(getenv("MAC68K_SHOT_JOTTER"), "wb");
+        fprintf(f, "P6\n%d %d\n255\n", SW, SH);
+        for (int y = 0; y < SH; y++)
+            for (int x = 0; x < SW; x++) {
+                uint32_t v = px(x, y);
+                fputc((int)(v >> 16), f), fputc((int)(v >> 8 & 255), f), fputc((int)(v & 255), f);
+            }
+        fclose(f);
+    }
+    struct step q[] = { { CMDKEY, 'q', 0 } };
+    run_script(q, 1);
+    run_to_end("Jotter", 20000000);
+    CHECK(app.done && !app.crashed, "Command-Q quits it (%s)", app.why);
+    printf("  Jotter: %llu instructions, %llu traps\n", (unsigned long long)app.cpu.instructions,
+           (unsigned long long)app.traps);
+    mac68k_unload(&app);
+    CloseResFile(rf);
+}
+
 int main(int argc, char **argv)
 {
-    if (argc < 4) { printf("usage: test_mac68k ROM.rsrc System.rsrc TESTDIR [._Hello68k]\n"); return 2; }
+    if (argc < 4) { printf("usage: test_mac68k ROM.rsrc System.rsrc TESTDIR [._Hello68k] [CARD.img ._Jotter]\n"); return 2; }
+    const char *hello = NULL, *card = NULL, *jotter = NULL;
+    for (int i = 4; i < argc; i++) {
+        if (strstr(argv[i], "._Hello68k"))
+            hello = argv[i];
+        else if (strstr(argv[i], "._Jotter"))
+            jotter = argv[i];
+        else if (strstr(argv[i], ".img"))
+            card = argv[i];
+    }
     uint32_t size = 24u << 20;
     guest_init(calloc(1, size), size);
     InitZone(0x10000, size, 256);       /* below: low memory, as in the kernel */
@@ -208,11 +347,20 @@ int main(int argc, char **argv)
     expect_crash(argv[3], "illegal.rsrc", "doesn't know ($4AFC");
     expect_crash(argv[3], "missing.rsrc", "DrawPicture");
     expect_crash(argv[3], "buserr.rsrc", "$F0000000");
-    expect_crash(argv[3], "files.rsrc", "File Manager (_Open)");
+    snprintf(path, sizeof path, "%s/files.rsrc", argv[3]);
+    rf = open_path(path);
+    if (!launch(rf, "files")) {
+        run_to_end("files", 1000);
+        int16_t e = (int16_t)rd32(app.a5 - 4);
+        CHECK(!app.crashed && e < 0 && (int16_t)rd16(app.a5 - 80 + 16) == e,
+              "files: _Open of nothing: an error in D0 and ioResult (%d), no crash (%s)", e, app.why);
+        mac68k_unload(&app);
+    }
+    CloseResFile(rf);
 
     /* ---- Hello 68k, compiled with clang ---- */
-    if (argc > 4) {
-        rf = open_appledouble(argv[4]);
+    if (hello) {
+        rf = open_appledouble(hello);
         CHECK(rf > 0 && mac68k_is_app(rf), "Hello68k is a 68k application");
         UseResFile(rf);                 /* as the Process Manager does: its resources come first */
         if (rf > 0 && !launch(rf, "Hello 68k")) {
@@ -254,6 +402,11 @@ int main(int argc, char **argv)
     } else {
         printf("  (no ._Hello68k given: the compiled application was not tried)\n");
     }
+
+    if (card && jotter)
+        test_jotter(card, jotter);
+    else
+        printf("  (no card image and ._Jotter given: Jotter was not tried)\n");
 
     printf("test_mac68k: %s\n", fails ? "FAILED" : "all passed");
     return fails ? 1 : 0;

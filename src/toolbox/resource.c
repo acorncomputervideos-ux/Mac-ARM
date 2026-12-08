@@ -27,6 +27,7 @@ struct rfile {
     Handle map;
     uint32_t data_off, data_len;
     char name[32];
+    char path[256];             /* where it came from (OpenResFilePath), or "" */
 };
 
 static struct rfile files[MAX_FILES];
@@ -36,6 +37,26 @@ static OSErr res_err;
 static bool res_load = true;
 
 OSErr ResError(void) { return res_err; }
+void rm_set_error(OSErr e) { res_err = e; }
+
+void rm_set_path(int16_t ref, const char *path)
+{
+    if (ref >= 1 && ref <= MAX_FILES && files[ref - 1].open) {
+        size_t n = strlen(path);
+        if (n >= sizeof files[ref - 1].path)
+            n = 0;                      /* too long to remember: not found again */
+        memcpy(files[ref - 1].path, path, n);
+        files[ref - 1].path[n] = 0;
+    }
+}
+
+int16_t rm_find_path(const char *path)
+{
+    for (int i = 0; i < MAX_FILES; i++)
+        if (files[i].open && files[i].path[0] && !strcmp(files[i].path, path))
+            return (int16_t)(i + 1);
+    return -1;
+}
 void SetResLoad(bool load) { res_load = load; }
 int16_t CurResFile(void) { return cur_ref; }
 

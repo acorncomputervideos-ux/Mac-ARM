@@ -132,6 +132,8 @@ typedef Handle (*IgnoredProc)(void);
  * by other compilers.) */
 typedef void *ControlActionProc;
 typedef void *ModalFilterProc;
+typedef void *FileFilterProc;
+typedef void *DlgHookProc;
 
 /* event kinds and masks (Macintosh Toolbox Essentials, chapter 2) */
 enum { nullEvent = 0, mouseDown = 1, mouseUp = 2, keyDown = 3, keyUp = 4, autoKey = 5,
@@ -162,6 +164,141 @@ enum { ok = 1, cancel = 2, userItem = 0, btnCtrl = 4, ctrlItem = 4, statText = 8
 
 #define WindowFirst ((WindowPtr)-1L)
 
+/* ---- files (Inside Macintosh: Files) ---- */
+#pragma pack(push, 2)
+typedef short ScriptCode;
+typedef struct { OSType fdType, fdCreator; unsigned short fdFlags; Point fdLocation; short fdFldr; } FInfo;
+typedef struct { Rect frRect; unsigned short frFlags; Point frLocation; short frView; } DInfo;
+typedef struct { short vRefNum; long parID; Str63 name; } FSSpec;
+typedef FSSpec *FSSpecPtr;
+typedef OSType SFTypeList[4];
+typedef const OSType *ConstSFTypeListPtr;
+typedef struct {
+    Boolean good, copy;
+    OSType fType;
+    short vRefNum;                      /* a working directory */
+    short version;
+    Str63 fName;
+} SFReply;
+typedef struct {
+    Boolean sfGood, sfReplacing;
+    OSType sfType;
+    FSSpec sfFile;
+    ScriptCode sfScript;
+    short sfFlags;
+    Boolean sfIsFolder, sfIsVolume;
+    long sfReserved1;
+    short sfReserved2;
+} StandardFileReply;
+typedef struct { short vRefNum; OSType fType; short versNum; Str255 fName; } AppFile;
+
+/* parameter blocks: the 24-byte header, then the call's fields */
+#define PB_HEADER \
+    void *qLink; short qType, ioTrap; Ptr ioCmdAddr; void *ioCompletion; \
+    OSErr ioResult; StringPtr ioNamePtr; short ioVRefNum;
+typedef struct {
+    PB_HEADER
+    short ioRefNum;
+    SignedByte ioVersNum, ioPermssn;
+    Ptr ioMisc, ioBuffer;
+    long ioReqCount, ioActCount;
+    short ioPosMode;
+    long ioPosOffset;
+} IOParam;
+typedef struct {
+    PB_HEADER
+    short ioFRefNum;
+    SignedByte ioFVersNum, filler1;
+    short ioFDirIndex;
+    SignedByte ioFlAttrib, ioFlVersNum;
+    FInfo ioFlFndrInfo;
+    long ioDirID;                       /* ioFlNum in FileParam */
+    unsigned short ioFlStBlk;
+    long ioFlLgLen, ioFlPyLen;
+    unsigned short ioFlRStBlk;
+    long ioFlRLgLen, ioFlRPyLen;
+    unsigned long ioFlCrDat, ioFlMdDat;
+} FileParam;
+typedef struct {
+    PB_HEADER
+    long filler2;
+    short ioVolIndex;
+    unsigned long ioVCrDate, ioVLsMod;
+    short ioVAtrb;
+    unsigned short ioVNmFls, ioVBitMap, ioAllocPtr, ioVNmAlBlks;
+    long ioVAlBlkSiz, ioVClpSiz;
+    unsigned short ioAlBlSt;
+    long ioVNxtCNID;
+    unsigned short ioVFrBlk, ioVSigWord;
+    short ioVDrvInfo, ioVDRefNum, ioVFSID;
+    unsigned long ioVBkUp;
+    unsigned short ioVSeqNum;
+    long ioVWrCnt, ioVFilCnt, ioVDirCnt;
+    long ioVFndrInfo[8];
+} HVolumeParam;
+typedef union { IOParam ioParam; FileParam fileParam; HVolumeParam volumeParam; } ParamBlockRec;
+typedef ParamBlockRec *ParmBlkPtr;
+typedef union { IOParam ioParam; FileParam fileParam; HVolumeParam volumeParam; } HParamBlockRec;
+typedef HParamBlockRec *HParmBlkPtr;
+typedef struct {
+    PB_HEADER
+    short ioFRefNum;
+    SignedByte ioFVersNum, filler1;
+    short ioFDirIndex;
+    SignedByte ioFlAttrib, ioACUser;
+    FInfo ioFlFndrInfo;
+    long ioDirID;
+    unsigned short ioFlStBlk;
+    long ioFlLgLen, ioFlPyLen;
+    unsigned short ioFlRStBlk;
+    long ioFlRLgLen, ioFlRPyLen;
+    unsigned long ioFlCrDat, ioFlMdDat, ioFlBkDat;
+    char ioFlXFndrInfo[16];
+    long ioFlParID, ioFlClpSiz;
+} HFileInfo;
+typedef struct {
+    PB_HEADER
+    short ioFRefNum;
+    SignedByte ioFVersNum, filler1;
+    short ioFDirIndex;
+    SignedByte ioFlAttrib, ioACUser;
+    DInfo ioDrUsrWds;
+    long ioDrDirID;
+    unsigned short ioDrNmFls;
+    short filler3[9];
+    unsigned long ioDrCrDat, ioDrMdDat, ioDrBkDat;
+    char ioDrFndrInfo[16];
+    long ioDrParID;
+} DirInfo;
+typedef union { HFileInfo hFileInfo; DirInfo dirInfo; } CInfoPBRec;
+typedef CInfoPBRec *CInfoPBPtr;
+typedef struct {
+    PB_HEADER
+    short filler1, ioWDIndex;
+    long ioWDProcID;
+    short ioWDVRefNum;
+    short filler2[7];
+    long ioWDDirID;
+} WDPBRec;
+typedef WDPBRec *WDPBPtr;
+#undef PB_HEADER
+#pragma pack(pop)
+
+/* permissions, positioning modes, Finder flags */
+enum { fsCurPerm = 0, fsRdPerm = 1, fsWrPerm = 2, fsRdWrPerm = 3, fsRdWrShPerm = 4 };
+enum { fsAtMark = 0, fsFromStart = 1, fsFromLEOF = 2, fsFromMark = 3 };
+enum { kIsInvisible = 0x4000, kHasBundle = 0x2000, kHasCustomIcon = 0x0400, kIsStationery = 0x0800 };
+enum { appOpen = 0, appPrint = 1 };
+enum { fsRtParID = 1, fsRtDirID = 2 };
+/* result codes */
+enum {
+    dirFulErr = -33, dskFulErr = -34, nsvErr = -35, ioErr = -36, bdNamErr = -37, fnOpnErr = -38,
+    eofErr = -39, posErr = -40, tmfoErr = -42, fnfErr = -43, wPrErr = -44, fLckdErr = -45,
+    vLckdErr = -46, fBsyErr = -47, dupFNErr = -48, opWrErr = -49, paramErr = -50, rfNumErr = -51,
+    permErr = -54, wrPermErr = -61, dirNFErr = -120, tmwdoErr = -121, badMovErr = -122,
+    notAFileErr = -1302,
+};
+
 #include "Traps.h"
 
 /* Register-based calls (osglue.s) */
@@ -185,6 +322,86 @@ OSErr Gestalt(OSType selector, long *response);
 void NumToString(long theNum, Str255 theString);
 void StringToNum(ConstStr255Param theString, long *theNum);
 void Delay(long numTicks, unsigned long *finalTicks);
+
+/* File Manager parameter-block calls (glue.s): the block in A0, the result in D0 */
+OSErr PBOpenSync(ParmBlkPtr pb);
+OSErr PBCloseSync(ParmBlkPtr pb);
+OSErr PBReadSync(ParmBlkPtr pb);
+OSErr PBWriteSync(ParmBlkPtr pb);
+OSErr PBGetVInfoSync(ParmBlkPtr pb);
+OSErr PBCreateSync(ParmBlkPtr pb);
+OSErr PBDeleteSync(ParmBlkPtr pb);
+OSErr PBOpenRFSync(ParmBlkPtr pb);
+OSErr PBRenameSync(ParmBlkPtr pb);
+OSErr PBGetFInfoSync(ParmBlkPtr pb);
+OSErr PBSetFInfoSync(ParmBlkPtr pb);
+OSErr PBAllocateSync(ParmBlkPtr pb);
+OSErr PBGetEOFSync(ParmBlkPtr pb);
+OSErr PBSetEOFSync(ParmBlkPtr pb);
+OSErr PBFlushVolSync(ParmBlkPtr pb);
+OSErr PBGetVolSync(ParmBlkPtr pb);
+OSErr PBSetVolSync(ParmBlkPtr pb);
+OSErr PBGetFPosSync(ParmBlkPtr pb);
+OSErr PBSetFPosSync(ParmBlkPtr pb);
+OSErr PBFlushFileSync(ParmBlkPtr pb);
+OSErr PBHOpenSync(HParmBlkPtr pb);
+OSErr PBHOpenRFSync(HParmBlkPtr pb);
+OSErr PBHCreateSync(HParmBlkPtr pb);
+OSErr PBHDeleteSync(HParmBlkPtr pb);
+OSErr PBHRenameSync(HParmBlkPtr pb);
+OSErr PBHGetFInfoSync(HParmBlkPtr pb);
+OSErr PBHSetFInfoSync(HParmBlkPtr pb);
+OSErr PBHGetVInfoSync(HParmBlkPtr pb);
+OSErr PBHGetVolSync(WDPBPtr pb);
+OSErr PBHSetVolSync(WDPBPtr pb);
+OSErr PBOpenWDSync(WDPBPtr pb);
+OSErr PBCloseWDSync(WDPBPtr pb);
+OSErr PBCatMoveSync(void *pb);
+OSErr PBDirCreateSync(HParmBlkPtr pb);
+OSErr PBGetWDInfoSync(WDPBPtr pb);
+OSErr PBGetFCBInfoSync(void *pb);
+OSErr PBGetCatInfoSync(CInfoPBPtr pb);
+OSErr PBSetCatInfoSync(CInfoPBPtr pb);
+OSErr PBExchangeFilesSync(HParmBlkPtr pb);
+OSErr PBHOpenDFSync(HParmBlkPtr pb);
+OSErr PBMakeFSSpecSync(HParmBlkPtr pb);
+OSErr PBHGetVolParmsSync(HParmBlkPtr pb);
+
+/* The File Manager's high-level calls (files68k.c, on the calls above) */
+OSErr FSOpen(ConstStr255Param fileName, short vRefNum, short *refNum);
+OSErr OpenRF(ConstStr255Param fileName, short vRefNum, short *refNum);
+OSErr HOpen(short vRefNum, long dirID, ConstStr255Param fileName, SignedByte permission, short *refNum);
+OSErr HOpenDF(short vRefNum, long dirID, ConstStr255Param fileName, SignedByte permission, short *refNum);
+OSErr HOpenRF(short vRefNum, long dirID, ConstStr255Param fileName, SignedByte permission, short *refNum);
+OSErr FSRead(short refNum, long *count, void *buffPtr);
+OSErr FSWrite(short refNum, long *count, const void *buffPtr);
+OSErr FSClose(short refNum);
+OSErr GetEOF(short refNum, long *logEOF);
+OSErr SetEOF(short refNum, long logEOF);
+OSErr GetFPos(short refNum, long *filePos);
+OSErr SetFPos(short refNum, short posMode, long posOff);
+OSErr Allocate(short refNum, long *count);
+OSErr Create(ConstStr255Param fileName, short vRefNum, OSType creator, OSType fileType);
+OSErr HCreate(short vRefNum, long dirID, ConstStr255Param fileName, OSType creator, OSType fileType);
+OSErr FSDelete(ConstStr255Param fileName, short vRefNum);
+OSErr HDelete(short vRefNum, long dirID, ConstStr255Param fileName);
+OSErr Rename(ConstStr255Param oldName, short vRefNum, ConstStr255Param newName);
+OSErr HRename(short vRefNum, long dirID, ConstStr255Param oldName, ConstStr255Param newName);
+OSErr GetFInfo(ConstStr255Param fileName, short vRefNum, FInfo *fndrInfo);
+OSErr SetFInfo(ConstStr255Param fileName, short vRefNum, const FInfo *fndrInfo);
+OSErr HGetFInfo(short vRefNum, long dirID, ConstStr255Param fileName, FInfo *fndrInfo);
+OSErr HSetFInfo(short vRefNum, long dirID, ConstStr255Param fileName, const FInfo *fndrInfo);
+OSErr GetVol(StringPtr volName, short *vRefNum);
+OSErr SetVol(ConstStr255Param volName, short vRefNum);
+OSErr HGetVol(StringPtr volName, short *vRefNum, long *dirID);
+OSErr HSetVol(ConstStr255Param volName, short vRefNum, long dirID);
+OSErr FlushVol(ConstStr255Param volName, short vRefNum);
+OSErr DirCreate(short vRefNum, long parentDirID, ConstStr255Param directoryName, long *createdDirID);
+OSErr GetWDInfo(short wdRefNum, short *vRefNum, long *dirID, long *procID);
+/* the documents the Finder opened the application with (AppParmHandle) */
+void CountAppFiles(short *message, short *count);
+void GetAppFiles(short index, AppFile *theFile);
+void ClrAppFiles(short index);
 
 /* the application's QuickDraw globals (crt0.s) */
 extern QDGlobals qd;

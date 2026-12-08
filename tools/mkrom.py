@@ -132,11 +132,27 @@ DITLS = {
     133: [(BUTTON, (90, 300, 110, 380), "OK"), (BUTTON, (90, 210, 110, 290), "Cancel"),
           (STATTEXT | DISABLED, (10, 74, 80, 384),
            "The Bin contains ^0. Are you sure you want to permanently remove ^1?")],
+    # Standard File (src/toolbox/stdfile.c), with the IDs the Mac used: Open, Save, Replace.
+    # Items: 1 Open/Save, 2 Cancel, 3 folder pop-up, 4 list (with its scroll bar), 5 Desktop,
+    # 6 the volume's name; Save adds 7 the prompt and 8 the name.
+    -6042: [(BUTTON, (134, 252, 154, 332), "Open"), (BUTTON, (162, 252, 182, 332), "Cancel"),
+            (USER, (6, 12, 24, 232), ""), (USER, (32, 12, 182, 232), ""),
+            (BUTTON, (64, 252, 84, 332), "Desktop"), (STATTEXT | DISABLED, (34, 252, 50, 340), "")],
+    -6043: [(BUTTON, (150, 252, 170, 332), "Save"), (BUTTON, (178, 252, 198, 332), "Cancel"),
+            (USER, (6, 12, 24, 232), ""), (USER, (32, 12, 140, 232), ""),
+            (BUTTON, (64, 252, 84, 332), "Desktop"), (STATTEXT | DISABLED, (34, 252, 50, 340), ""),
+            (STATTEXT | DISABLED, (148, 12, 164, 232), "Save as:"),
+            (EDITTEXT, (174, 15, 190, 229), "")],
+    -3996: [(BUTTON, (90, 300, 110, 380), "Replace"), (BUTTON, (90, 210, 110, 290), "Cancel"),
+            (STATTEXT | DISABLED, (10, 74, 80, 384),
+             "An item named \"^0\" already exists in this location. Do you want to replace it?")],
 }
 ALERTS = [(128, 122, 400, 128), (129, 122, 400, 129), (130, 122, 400, 130),    # id, height, width, DITL
-          (131, 122, 400, 132), (132, 122, 400, 133)]
+          (131, 122, 400, 132), (132, 122, 400, 133), (-3996, 122, 400, -3996)]
 MOVABLE_DBOX = 5
-DIALOGS = [(128, 128, 364, MOVABLE_DBOX, "New Folder", 131)]                  # id, height, width, proc, title, DITL
+DBOX = 1
+DIALOGS = [(128, 128, 364, MOVABLE_DBOX, "New Folder", 131),                  # id, height, width, proc, title, DITL
+           (-6042, 196, 344, DBOX, "", -6042), (-6043, 212, 344, DBOX, "", -6043)]                  # id, height, width, proc, title, DITL
 
 # The shell's windows: ID = 128 + kind (the kind is also the refCon).
 # Bounds are the content area in global coordinates, for a 1024x768 screen.

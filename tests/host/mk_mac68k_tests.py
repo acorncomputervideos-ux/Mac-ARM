@@ -124,8 +124,10 @@ def main(argv):
     # buserr.rsrc: a read from an address with no memory
     a = Asm(); a.words(0x2039); a.long(0xF0000000)         # move.l ($F0000000).l,d0
     write(os.path.join(out, "buserr.rsrc"), [(a.code(), 1)], [(1, 0)])
-    # files.rsrc: the File Manager (_Open), which 68k applications don't get yet
-    a = Asm(); a.lea_a5(-80, 0); a.trap(0xA000)
+    # files.rsrc: _Open with a parameter block naming no file: an error in
+    # D0 (and ioResult), and the program goes on to ExitToShell
+    a = Asm(); a.lea_a5(-80, 0); a.trap(0xA000); a.move_l_d_a5(0, -4)
+    a.trap(0xA9F4)
     write(os.path.join(out, "files.rsrc"), [(a.code(), 1)], [(1, 0)])
 
 

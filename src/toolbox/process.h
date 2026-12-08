@@ -38,6 +38,11 @@ void proc_init(void);                   /* on the desktop thread, after the Tool
  * if it runs already. 0 or an error (errors.h); `why` (may be NULL) gets a
  * sentence for the user on failure. */
 int proc_launch(const char *path, char *why, int why_cap);
+/* The same with a document for it to open (NULL: none). A 68k
+ * application gets it as the Finder gave it (AppParmHandle); one already
+ * running is brought to the front, without the document (there are no
+ * Apple events yet), and so is a native one. */
+int proc_open(const char *path, const char *doc, char *why, int why_cap);
 bool proc_is_application(const char *path);   /* a native or 68k application? */
 int proc_current(void);                  /* 0: the Finder */
 int proc_front(void);

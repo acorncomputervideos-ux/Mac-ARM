@@ -426,7 +426,7 @@ static void start_context(struct process *pr, int p)
     pr->ctx.x19 = (uint64_t)p;
 }
 
-static int launch_68k(int p, const char *path, char *why, int why_cap)
+static int launch_68k(int p, const char *path, const char *doc, char *why, int why_cap)
 {
     struct process *pr = &procs[p];
     int16_t saved = CurResFile();
@@ -455,6 +455,14 @@ static int launch_68k(int p, const char *path, char *why, int why_cap)
         memset(pr, 0, sizeof *pr);
         return E_INVAL;
     }
+    char home[sizeof pr->path];                 /* its folder: the default directory */
+    ksnprintf(home, sizeof home, "%s", path);
+    for (int i = (int)strlen(home) - 1; i > 0; i--)
+        if (home[i] == '/') {
+            home[i] = 0;
+            break;
+        }
+    mac68k_files(pr->m68k, home, doc);
     mac68k_current = NULL;                      /* switch_to sets it */
     pr->used = true;
     pr->resfile = rf;
@@ -469,7 +477,9 @@ static int launch_68k(int p, const char *path, char *why, int why_cap)
     return 0;
 }
 
-int proc_launch(const char *path, char *why, int why_cap)
+int proc_launch(const char *path, char *why, int why_cap) { return proc_open(path, NULL, why, why_cap); }
+
+int proc_open(const char *path, const char *doc, char *why, int why_cap)
 {
     char w[100];
     if (!why) {
@@ -496,7 +506,7 @@ int proc_launch(const char *path, char *why, int why_cap)
     struct process *pr = &procs[p];
     memset(pr, 0, sizeof *pr);
     if (!is_elf(path))
-        return launch_68k(p, path, why, why_cap);
+        return launch_68k(p, path, doc, why, why_cap);
     void *file;
     uint32_t len;
     int r = vfs_read_file(path, &file, &len, ELF_MAX_IMAGE + (1u << 20));

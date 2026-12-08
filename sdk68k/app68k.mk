@@ -28,14 +28,18 @@ $(BUILD)/sdk68k/Traps.h $(BUILD)/sdk68k/glue.s: tools/traps68k.py
 $(BUILD)/sdk68k/glue.o: $(BUILD)/sdk68k/glue.s
 	$(M68K_CC) $(M68K_TARGET) -c $< -o $@
 
-# C -> IR -> fixed IR -> object
-$(BUILD)/m68k/%.o: %.c sdk68k/Mac.h $(BUILD)/sdk68k/Traps.h tools/m68kfix.py
+# C -> IR -> fixed IR -> assembly -> fixed assembly -> object (two clang
+# bugs: tools/m68kfix.py, tools/m68kspill.py)
+$(BUILD)/m68k/%.o: %.c sdk68k/Mac.h $(BUILD)/sdk68k/Traps.h tools/m68kfix.py tools/m68kspill.py
 	@mkdir -p $(@D)
 	$(M68K_CC) $(M68K_CFLAGS) -S -emit-llvm $< -o $(@:.o=.ll)
 	python3 tools/m68kfix.py $(@:.o=.ll) $(@:.o=.fixed.ll) $(notdir $(basename $<))
-	$(M68K_CC) $(M68K_TARGET) -O2 -fpic -ffixed-a5 -c $(@:.o=.fixed.ll) -o $@
+	$(M68K_CC) $(M68K_TARGET) -O2 -fpic -ffixed-a5 -S $(@:.o=.fixed.ll) -o $(@:.o=.s)
+	python3 tools/m68kspill.py $(@:.o=.s) $(@:.o=.fixed.s)
+	$(M68K_CC) $(M68K_TARGET) -c $(@:.o=.fixed.s) -o $@
 
-M68K_RT := $(BUILD)/m68k/sdk68k/crt0.o $(BUILD)/m68k/sdk68k/libc68k.o $(BUILD)/sdk68k/glue.o
+M68K_RT := $(BUILD)/m68k/sdk68k/crt0.o $(BUILD)/m68k/sdk68k/libc68k.o $(BUILD)/m68k/sdk68k/files68k.o \
+          $(BUILD)/sdk68k/glue.o
 
 define m68k_app
 $(BUILD)/apps68k/$(1): $(patsubst %.c,$(BUILD)/m68k/%.o,$(2)) $(M68K_RT) $(3) tools/link68k.py

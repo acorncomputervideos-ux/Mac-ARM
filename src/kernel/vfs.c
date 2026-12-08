@@ -581,6 +581,99 @@ int vfs_write_file(const char *path, const void *buf, uint32_t len)
     return r == (int)len ? 0 : (r < 0 ? r : E_NOSPC);
 }
 
+/* ---- Mac parts of FAT files, for the File Manager ---- */
+/* Write `rel`'s "._" file: Finder info and a resource fork of `rlen`
+ * bytes; with nothing to keep, remove it. */
+static int put_sidecar(struct vfs_volume *v, const char *rel, uint32_t type, uint32_t creator, uint16_t flags,
+                       int16_t loc_v, int16_t loc_h, const void *rsrc, uint32_t rlen)
+{
+    size_t n = strlen(rel) + 3;
+    char *sc = kmalloc(n);
+    if (!sc)
+        return E_NOMEM;
+    int r = E_INVAL;
+    if (sidecar_path(rel, sc, (int)n)) {
+        if (!type && !creator && !flags && !loc_v && !loc_h && !rlen) {
+            struct fat_dirent fd;
+            r = fat_stat(v->fat, sc, &fd) ? 0 : fat_unlink(v->fat, sc);
+        } else {
+            uint8_t h[MF_AD_HEADER];
+            mf_appledouble_header(h, type, creator, flags, loc_v, loc_h, rlen);
+            struct fat_file *f = fat_open(v->fat, sc, FAT_O_WRITE | FAT_O_CREATE | FAT_O_TRUNC, &r);
+            if (f) {
+                r = fat_write(f, h, sizeof h);
+                r = r == (int)sizeof h ? 0 : (r < 0 ? r : E_NOSPC);
+                if (!r && rlen) {
+                    r = fat_write(f, rsrc, rlen);
+                    r = r == (int)rlen ? 0 : (r < 0 ? r : E_NOSPC);
+                }
+                fat_close(f);
+            }
+        }
+    }
+    kfree(sc);
+    return r;
+}
+
+/* A FAT file that can take new Mac parts: plain or with a "._" file. */
+static int mac_writable(const char *path, struct vfs_volume **v, const char **rel, struct vfs_dirent *d)
+{
+    int r = vfs_resolve(path, v, rel);
+    if (r)
+        return r;
+    if ((*v)->kind != VFS_FAT || !(*v)->writable)
+        return E_RDONLY;
+    if ((r = vfs_stat(path, d)))
+        return r;
+    if (d->dir)
+        return E_ISDIR;
+    return d->wrap == VFS_MACBINARY ? E_RDONLY : 0;    /* would need repacking */
+}
+
+int vfs_write_fork(const char *path, enum vfs_fork fork, const void *buf, uint32_t len)
+{
+    struct vfs_volume *v;
+    const char *rel;
+    struct vfs_dirent d;
+    int r = mac_writable(path, &v, &rel, &d);
+    if (r)
+        return r;
+    if (fork == VFS_DATA)
+        return vfs_write_file(path, buf, len);
+    return put_sidecar(v, rel, d.type, d.creator, d.finder_flags, d.loc_v, d.loc_h, buf, len);
+}
+
+int vfs_set_finder_info(const char *path, uint32_t type, uint32_t creator, uint16_t flags)
+{
+    struct vfs_volume *v;
+    const char *rel;
+    struct vfs_dirent d;
+    int r = mac_writable(path, &v, &rel, &d);
+    if (r)
+        return r;
+    if (d.type == type && d.creator == creator && d.finder_flags == flags)
+        return 0;
+    void *rsrc = NULL;
+    uint32_t rlen = 0;
+    if (d.rsrc_size) {                              /* the resource fork stays */
+        if (d.rsrc_size > 0x7fffffff)
+            return E_RANGE;
+        rlen = (uint32_t)d.rsrc_size;
+        rsrc = kmalloc(rlen);
+        if (!rsrc)
+            return E_NOMEM;
+        struct vfs_file *f = vfs_open(path, VFS_RSRC, &r);
+        if (f) {
+            r = vfs_read(f, rsrc, rlen) == (int)rlen ? 0 : E_IO;
+            vfs_close(f);
+        }
+    }
+    if (!r)
+        r = put_sidecar(v, rel, type, creator, flags, d.loc_v, d.loc_h, rsrc, rlen);
+    kfree(rsrc);
+    return r;
+}
+
 /* ---- copying ---- */
 #define COPY_CHUNK (64u * 1024)
 #define COPY_DEPTH 32

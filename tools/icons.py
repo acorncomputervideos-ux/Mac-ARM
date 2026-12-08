@@ -256,6 +256,38 @@ def hello68k_app():
     return c
 
 
+def jotter_app():
+    """Jotter, the 68k text editor: a yellow note pad with ruled lines and
+    a pencil across it."""
+    c = Canvas()
+    c.rect(5, 3, 24, 29, (255, 238, 136))           # the pad
+    c.rect(5, 3, 24, 6, (204, 68, 68))              # its binding
+    for y in range(10, 28, 3):
+        c.line(8, y, 21, y, (136, 153, 204))
+    for i in range(14):                             # the pencil, top right to bottom left
+        x, y = 28 - i, 6 + i
+        c.set(x, y, (0, 0, 0)), c.set(x - 1, y, (255, 170, 0)), c.set(x - 2, y, (255, 170, 0))
+        c.set(x - 3, y, (0, 0, 0))
+    c.set(14, 20, (0, 0, 0)), c.set(13, 21, (0, 0, 0)), c.set(12, 22, (0, 0, 0))
+    return c
+
+
+def jotter_doc():
+    """A Jotter document: a page with a folded corner and lines of text,
+    a yellow band at the top."""
+    c = Canvas()
+    c.rect(6, 1, 25, 30, (255, 255, 255))
+    for i in range(6):                              # the folded corner
+        for j in range(6 - i):
+            c.set(25 - j, 1 + i, None)
+    c.line(19, 1, 25, 7)
+    c.line(19, 1, 19, 7), c.line(19, 7, 25, 7)
+    c.rect(7, 9, 24, 11, (255, 238, 136), None)
+    for y in range(14, 29, 3):
+        c.line(9, y, 22 if y % 2 else 18, y, (85, 85, 85))
+    return c
+
+
 def custom_icon():
     """A file's own icon (kHasCustomIcon)."""
     c = Canvas()

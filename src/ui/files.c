@@ -762,16 +762,18 @@ static void fourcc(char *b, uint32_t t)
     b[4] = 0;
 }
 
-/* Run a native application (docs/NATIVE.md). */
-static void launch(const char *path, const char *shown)
+/* Run an application (docs/NATIVE.md, docs/MAC68K.md), with a document
+ * to open (doc, or NULL). */
+static void launch_doc(const char *path, const char *doc, const char *shown)
 {
     char why[120];
     set_msg(C_SHADOW, "Opening \"%s\"...%s", shown, "");
-    if (proc_launch(path, why, sizeof why))
+    if (proc_open(path, doc, why, sizeof why))
         set_msg(C_ERROR, "Can't open \"%s\": %s.", shown, why);
     else
         set_msg(C_SHADOW, "Opened \"%s\".%s", shown, "");
 }
+static void launch(const char *path, const char *shown) { launch_doc(path, NULL, shown); }
 
 /* What a file without a viewer is: its Finder type and creator, how its
  * Mac parts are stored, and what its resource fork holds. */
@@ -787,7 +789,7 @@ static void mac_file_info(const struct ent *e, const char *path)
     fourcc(c, d->creator);
     char app[sizeof cwd];
     if (is_document(e) && dt_get_appl(d->creator, cur_vol(), app, sizeof app) && proc_is_application(app)) {
-        launch(app, d->name);                       /* its native application */
+        launch_doc(app, path, d->name);             /* its application */
         return;
     }
     if (is_document(e) && dt_get_appl(d->creator, cur_vol(), app, sizeof app)) {
@@ -838,6 +840,11 @@ static enum win_kind open_item(int idx)
     struct ent *e = &ents[idx];
     char path[sizeof cwd];
     item_path(e, path, sizeof path);
+    char app[sizeof cwd];
+    if (is_document(e) && dt_get_appl(e->d.creator, cur_vol(), app, sizeof app) && proc_is_application(app)) {
+        launch_doc(app, path, e->d.name);           /* a document of an application here: it opens it */
+        return WIN_FILES;
+    }
     switch (kind_of(e)) {
     case K_IMAGE: {
         int v = vfs_mount_image(path);

@@ -38,6 +38,11 @@ int16_t CurResFile(void);
 void    UseResFile(int16_t refNum);
 int16_t HomeResFile(Handle h);
 OSErr   ResError(void);
+void    rm_set_error(OSErr e);                      /* for the File Manager: a file not there... */
+/* The VFS path a resource file was opened from (OpenResFilePath records
+ * it), to find a file that is open already. -1 if none. */
+void    rm_set_path(int16_t ref, const char *path);
+int16_t rm_find_path(const char *path);
 void    SetResLoad(bool load);
 
 Handle GetResource(ResType type, int16_t id);

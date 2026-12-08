@@ -1,4 +1,4 @@
-# Classic 68k applications (milestone 8b)
+# Classic 68k applications (milestones 8b, 8c)
 
 Ninefold runs small classic Macintosh applications written for the 68k:
 programs whose code is in `'CODE'` resources, the format used from the
@@ -9,10 +9,15 @@ applications, and they run alongside them.
 
 ![Hello 68k running in QEMU, launched from the Finder](media/ninefold-m8b-hello68k.png)
 
+Since 8c they can use files: the File Manager, the Resource Manager's
+open-by-name calls, Standard File's Open and Save dialogs, and documents
+opened from the Finder ([Files](#files)). Jotter, a small text editor,
+shows it.
+
 This is a start, not a complete 68k Mac. Applications that keep to the
-parts listed below run; most commercial software uses more (files,
-pictures, printing, floating point) and will stop with a message that
-says what it was missing. See [Limits](#limits).
+parts listed below run; most commercial software uses more (pictures,
+printing, floating point) and will stop with a message that says what it
+was missing. See [Limits](#limits).
 
 ## What is whose
 
@@ -22,8 +27,10 @@ says what it was missing. See [Limits](#limits).
 | `src/mac68k/dispatch.c` | Ninefold's own A-trap dispatcher, Segment Loader and low memory. |
 | `src/toolbox/` | Ninefold's own clean-room Toolbox, written from *Inside Macintosh*. The 68k programs call it. |
 | `tools/traps68k.py` | The trap table: trap numbers and Pascal calling conventions, from *Inside Macintosh*. Generates the dispatcher's tables and the SDK's headers and glue. |
-| `sdk68k/`, `tools/link68k.py`, `tools/m68kfix.py` | Ninefold's own small SDK for building 68k applications from C with clang. |
-| `apps68k/hello/` | Hello 68k, an original sample application. |
+| `src/toolbox/filemgr.c` | Ninefold's own File Manager, written from *Inside Macintosh: Files*, on its VFS (8c). |
+| `src/toolbox/stdfile.c` | Ninefold's own Standard File dialogs (8c). |
+| `sdk68k/`, `tools/link68k.py`, `tools/m68kfix.py`, `tools/m68kspill.py` | Ninefold's own small SDK for building 68k applications from C with clang. |
+| `apps68k/hello/`, `apps68k/jotter/` | Hello 68k and Jotter, original sample applications. |
 
 **No Apple code is involved.** Ninefold does not contain, load or need an
 Apple ROM, System file or any other Apple software, and nothing here was
@@ -114,6 +121,60 @@ The 68k code runs in supervisor state, as applications did on a real
 68k Mac. The clock (`Time`, `ReadDateTime`) starts at 1 January 2026 at
 boot; Ninefold has no real-time clock yet.
 
+## Files
+
+A 68k application reaches files the way a Mac application does, and
+Ninefold answers with its own code on its own volumes (the FAT32 card,
+HFS and HFS Plus disks and images):
+
+* **The File Manager** (`src/toolbox/filemgr.c`): the parameter-block
+  traps (`_Open`, `_Read`, `_Write`, `_GetEOF`, `_SetFPos`, `_Create`,
+  `_Delete`, `_Rename`, `_GetFileInfo`, `_GetVol`, `_HOpen`... and
+  `_HFSDispatch`: `PBGetCatInfo`, `PBOpenWD`, `PBDirCreate`,
+  `PBCatMove`, `PBMakeFSSpec` and others) and the FSSpec calls
+  (`FSMakeFSSpec`, `FSpOpenDF`, `FSpCreate`, `FSpDelete`, `FSpRename`,
+  `FSpCatMove`, `FSpExchangeFiles`...). The application's parameter
+  blocks and FSSpecs are read and written in place, in the Mac's layout.
+  Volumes get reference numbers -1, -2... in mount order; directories
+  get HFS-style IDs (2 for a root), given out as they are first seen;
+  working directories are numbered from -32000.
+* **Resource files by name:** `OpenResFile`, `OpenRFPerm`,
+  `HOpenResFile`, `FSpOpenResFile`, and `CreateResFile`,
+  `HCreateResFile`, `FSpCreateResFile` (an empty resource fork). Files
+  an application opens are closed when it ends.
+* **Standard File** (`src/toolbox/stdfile.c`): `SFGetFile`, `SFPutFile`,
+  `SFPGetFile`, `SFPPutFile`, `StandardGetFile`, `StandardPutFile`, and
+  `CustomGetFile`/`CustomPutFile` without their custom parts. The Open
+  dialog lists a folder in the Mac's order, with a pop-up of the folders
+  above it and a Desktop button for the volumes; it filters by file type
+  and calls the application's 68k file filter. Arrow keys, Command-up
+  and Command-down, typing a name's first letters and double-clicks work
+  as on the Mac. The Save dialog has the name field and asks before
+  replacing a file. Its `'DLOG'`, `'DITL'` and `'ALRT'` resources
+  (IDs -6042, -6043, -3996, as the Mac's) are Ninefold's, in its ROM.
+* **Documents from the Finder:** opening a document whose creator is a
+  68k application on the card launches it with the document in
+  `AppParmHandle`, so `CountAppFiles`/`GetAppFiles` (in the SDK) and
+  `GetAppParms` find it. The application's default directory is its
+  own folder.
+
+Writing needs a writable FAT volume (with `ninefold/allow-writes`, as
+for the Finder). A file opened for writing is kept in memory and written
+back when it is closed or flushed, or when the application ends (up to
+16 MB a fork). Resource forks and Finder info go into the `._` file
+beside the file, as macOS writes them. Names are Mac Roman, at most 31
+characters: a longer name on the card is shown shortened with `#` and a
+few hex digits, as Mac OS 9 showed long HFS Plus names, and characters
+FAT can't store become `_` there.
+
+**Jotter** (`apps68k/jotter/`) is the sample: one text document at a
+time in a window with TextEdit and a scroll bar; New, Open, Close, Save,
+Save As and Quit; Cut, Copy, Paste, Clear and Select All. Its documents
+are `TEXT` files with creator `NfJt`, so the Finder opens them in
+Jotter. A file with LF or CR LF line ends (from macOS, Linux or Windows)
+is read as Mac text and written back with LF if that is what it had.
+Like any TextEdit application it holds at most 32,000 characters.
+
 ## Building a 68k application
 
 The SDK builds 68k applications from C with clang, whose LLVM back end
@@ -148,15 +209,27 @@ $(eval $(call m68k_app,Hello68k,apps68k/hello/hello.c,apps68k/hello/resources.py
   and writes the data fork and the `._` AppleDouble file with the
   `APPL` type and creator.
 
-Two workarounds for the young LLVM back end:
+Workarounds for the young LLVM back end:
 
 * At `-O2` without `-fpic`, clang 18 emits PC-relative stores to
   globals, which the 68k doesn't have. `tools/m68kfix.py` makes every
   writable internal global external in the IR, and the code is built
   with `-fpic`, so globals go through a table; `crt0` fixes up the
   table's absolute addresses at start.
+* It spills 16-bit values to 2-byte stack slots with 4-byte `movem.l`,
+  overwriting half of the next slot, and it sign-extends address
+  registers with `ext.l %aN`, which the 68k doesn't have (its object
+  writer silently encodes `ext.l %dN` instead). So C goes to assembly,
+  `tools/m68kspill.py` turns those into `movem.w` and `movea.w`, and the
+  assembly is assembled. (Jotter found the first: a pointer kept across
+  calls came back as $FFFFxxxx. Hello 68k had been running the second
+  wrongly without it showing.)
 * Its assembler doesn't accept every 68k mnemonic, so the trap glue in
   `glue.s` is written out as instruction words.
+* Procedures the Toolbox calls back (filters, action procedures) use the
+  Pascal convention, which clang can't produce, so SDK programs pass
+  `nil` for them; the dispatcher does call 68k procedures written in
+  assembly or by other compilers.
 
 The output is meant to be an ordinary 68k application, but it has only
 been run on Ninefold, not on a real Mac or another emulator.
@@ -170,11 +243,24 @@ native Toolbox:
   traps, a call into a second segment through the jump table, `TickCount`,
   `Gestalt`, trap addresses, `NumToString`/`StringToNum`, and `Alert`
   with a 68k filter procedure that chooses the button;
-* four that must end with the right message: an illegal instruction, a
-  trap Ninefold lacks, a bus error, and the File Manager;
+* three that must end with the right message: an illegal instruction, a
+  trap Ninefold lacks and a bus error; and a File Manager call that must
+  return its error in D0 and `ioResult` and carry on;
 * Hello 68k itself (when clang could build it): its window opens, its
   text is drawn, a scripted click leaves a purple mark, and Command-Q
-  quits it.
+  quits it;
+* Jotter, on a card image with the real FAT driver: it opens the document
+  given to it as the Finder does, Command-S saves it in place (with its
+  LF line ends), a new document goes through the Save dialog (typed
+  name, Return) to a `TEXT`/`NfJt` file, and the Open dialog (typing
+  "jot", Return) opens the first again.
+
+`tests/host/test_filemgr.c` tests the File Manager by itself on the
+sample card and its HFS Plus disk image: volumes, opening, reading and
+writing at positions, newline mode, create, delete, rename, move,
+exchange, the catalog in order, long names, working directories, HFS
+being read-only, and files written back when an application ends; then
+`fsck.fat` checks the card.
 
 It also checks that `src/mac68k/traps_gen.inc` matches the trap table.
 In QEMU, Hello 68k was opened from the Finder, took clicks, and quit from
@@ -182,9 +268,16 @@ its File menu.
 
 ## Limits
 
-* **No File Manager** for 68k programs: `_Open`, `_Read`, `PBGetCatInfo`
-  and the rest end the application with a message. Neither are Standard
-  File, the List Manager, printing, sound or AppleEvents.
+* **Files, not everything:** HFS volumes are read-only, and so are
+  MacBinary files; writing resources (`AddResource`, `UpdateResFile`)
+  is not there yet, only creating an empty resource fork. Asynchronous
+  File Manager calls complete at once and their completion routines are
+  not called. File locking is not kept (FAT has none). Standard File
+  ignores dialog hooks, modal filters and custom items. A document opened
+  in the Finder while its 68k application already runs brings the
+  application forward but doesn't give it the document (no Apple
+  events yet).
+* No List Manager, printing, sound or Apple events.
 * **No floating point**: there is no FPU and no SANE (`Pack4`/`Pack5`).
   Programs built for a 68881 or using SANE stop.
 * **No pictures** (`OpenPicture`, `DrawPicture`) and a few other QuickDraw

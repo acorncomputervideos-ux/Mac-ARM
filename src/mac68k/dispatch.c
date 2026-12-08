@@ -32,6 +32,9 @@
 #include "toolbox/controls.h"
 #include "toolbox/textedit.h"
 #include "toolbox/dialogs.h"
+#include "toolbox/filemgr.h"
+#include "toolbox/stdfile.h"
+#include "vfs.h"
 
 #ifdef HOST_TEST
 #include <stdio.h>
@@ -52,6 +55,7 @@ enum {
     LM_ScrnBase = 0x824, LM_CurApRefNum = 0x900, LM_CurrentA5 = 0x904, LM_CurStackBase = 0x908,
     LM_CurApName = 0x910, LM_CurJTOffset = 0x934, LM_WindowList = 0x9D6, LM_OneOne = 0xA02,
     LM_MinusOne = 0xA06, LM_ResErr = 0xA60, LM_MBarHeight = 0xBAA,
+    LM_SFSaveDisk = 0x214, LM_CurDirStore = 0x398, LM_AppParmHandle = 0xAEC,
 };
 
 /* There is no clock: the date starts at 1 January 2026 when Ninefold
@@ -67,6 +71,7 @@ struct trapctx {
 };
 struct tbtrap { uint16_t num; uint8_t argbytes, resbytes; void (*fn)(struct trapctx *); const char *name; };
 struct trapname { uint16_t word; const char *name; };
+struct seltrap { uint16_t word; uint8_t sel, argbytes, resbytes; const char *name; };
 
 static void say(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
 static void end_app(struct mac68k_app *app, const char *fmt, ...) __attribute__((format(printf, 2, 3)));
@@ -541,7 +546,7 @@ static void sp_GetAppParms(struct trapctx *t)
     if (ref)
         wr16(ref, (uint16_t)t->app->resfile);
     if (parm)
-        wr32(parm, 0);
+        wr32(parm, t->app->app_parms);
 }
 
 static void sp_ExitToShell(struct trapctx *t)
@@ -571,6 +576,386 @@ static void sp_Unimplemented(struct trapctx *t)
 {
     t->failed = true;
     end_app(t->app, "it called _Unimplemented");
+}
+
+/* ---- files: FSSpec calls, resource files by name, Standard File ----
+ * The File Manager (toolbox/filemgr.c) works on the guest's own parameter
+ * blocks and FSSpecs; these routines take the parameters off the stack. */
+static const struct seltrap *find_sel(uint16_t word, unsigned sel)
+{
+    for (unsigned i = 0; i < sizeof sel_traps / sizeof sel_traps[0]; i++)
+        if (sel_traps[i].word == word && sel_traps[i].sel == sel)
+            return &sel_traps[i];
+    return NULL;
+}
+
+/* A selector call's parameters must be in its memory; false (and the
+ * application ended) if it isn't one Ninefold has, or they aren't. */
+static const struct seltrap *sel_args(struct trapctx *t, uint32_t sp, uint16_t word, unsigned sel, const char *what)
+{
+    const struct seltrap *st = find_sel(word, sel);
+    if (!st) {
+        t->failed = true;
+        end_app(t->app, "it called %s with selector %u, which Ninefold doesn't have", what, sel);
+        return NULL;
+    }
+    if (!ok_range(sp, (uint32_t)st->argbytes + st->resbytes + 2)) {
+        t->failed = true;
+        end_app(t->app, "its stack pointer is outside its memory");
+        return NULL;
+    }
+    return st;
+}
+
+/* A Pascal string parameter (NULL stays NULL). */
+static const uint8_t *arg_pstr(struct trapctx *t, uint32_t a)
+{
+    if (!a)
+        return NULL;
+    if (!ok_range(a, 1) || !ok_range(a, (uint32_t)rd8(a) + 1u)) {
+        bad(t, "a string outside its memory");
+        return NULL;
+    }
+    return G(a);
+}
+
+static bool arg_spec(struct trapctx *t, uint32_t a)
+{
+    if (a && ok_range(a, 70))
+        return true;
+    bad(t, "an FSSpec outside its memory");
+    return false;
+}
+
+static void res_note(struct mac68k_app *app, int16_t ref)
+{
+    for (int i = 0; i < MAC68K_MAXRES; i++)
+        if (!app->res_opened[i]) {
+            app->res_opened[i] = ref;
+            return;
+        }
+}
+
+/* Open the resource fork of the file at `path` (fe: fm_path's answer);
+ * a file open already gives its reference number again, as on the Mac. */
+static int16_t res_open(struct mac68k_app *app, const char *path, OSErr fe)
+{
+    if (fe) {
+        rm_set_error(fe);
+        return -1;
+    }
+    int16_t r = rm_find_path(path);
+    if (r > 0) {
+        UseResFile(r);
+        rm_set_error(noErr);
+        return r;
+    }
+    r = OpenResFilePath(path);
+    if (r > 0)
+        res_note(app, r);
+    return r;
+}
+
+static void res_create(const char *path, OSErr fe, OSType creator, OSType type)
+{
+    if (fe && fe != fnfErr)
+        rm_set_error(fe);
+    else
+        rm_set_error(fm_create_resource_fork(path, creator, type));
+}
+
+/* FUNCTION OpenResFile(fileName: Str255): INTEGER */
+static void sp_OpenResFile(struct trapctx *t)
+{
+    ARGS;
+    const uint8_t *name = arg_pstr(t, rd32(sp));
+    if (t->failed)
+        return;
+    POP(4);
+    char path[512];
+    OSErr e = fm_path(&t->app->fm, 0, 0, name, path, sizeof path);
+    wr16(t->sp, (uint16_t)res_open(t->app, path, e));
+}
+
+/* FUNCTION OpenRFPerm(fileName: Str255; vRefNum: INTEGER; permission: SignedByte): INTEGER */
+static void sp_OpenRFPerm(struct trapctx *t)
+{
+    ARGS;
+    const uint8_t *name = arg_pstr(t, rd32(sp + 4));
+    int16_t vref = (int16_t)rd16(sp + 2);
+    if (t->failed)
+        return;
+    POP(8);
+    char path[512];
+    OSErr e = fm_path(&t->app->fm, vref, 0, name, path, sizeof path);
+    wr16(t->sp, (uint16_t)res_open(t->app, path, e));
+}
+
+/* FUNCTION HOpenResFile(vRefNum: INTEGER; dirID: LONGINT; fileName: Str255; permission: SignedByte): INTEGER */
+static void sp_HOpenResFile(struct trapctx *t)
+{
+    ARGS;
+    int16_t vref = (int16_t)rd16(sp + 10);
+    int32_t dir = (int32_t)rd32(sp + 6);
+    const uint8_t *name = arg_pstr(t, rd32(sp + 2));
+    if (t->failed)
+        return;
+    POP(12);
+    char path[512];
+    OSErr e = fm_path(&t->app->fm, vref, dir, name, path, sizeof path);
+    wr16(t->sp, (uint16_t)res_open(t->app, path, e));
+}
+
+/* PROCEDURE CreateResFile(fileName: Str255) */
+static void sp_CreateResFile(struct trapctx *t)
+{
+    ARGS;
+    const uint8_t *name = arg_pstr(t, rd32(sp));
+    if (t->failed)
+        return;
+    POP(4);
+    char path[512];
+    OSErr e = fm_path(&t->app->fm, 0, 0, name, path, sizeof path);
+    res_create(path, e, 0, 0);
+}
+
+/* PROCEDURE HCreateResFile(vRefNum: INTEGER; dirID: LONGINT; fileName: Str255) */
+static void sp_HCreateResFile(struct trapctx *t)
+{
+    ARGS;
+    int16_t vref = (int16_t)rd16(sp + 8);
+    int32_t dir = (int32_t)rd32(sp + 4);
+    const uint8_t *name = arg_pstr(t, rd32(sp));
+    if (t->failed)
+        return;
+    POP(10);
+    char path[512];
+    OSErr e = fm_path(&t->app->fm, vref, dir, name, path, sizeof path);
+    res_create(path, e, 0, 0);
+}
+
+/* _HighLevelFSDispatch ($AA52): the FSSpec calls, selector in D0 */
+static void sp_HighLevelFSDispatch(struct trapctx *t)
+{
+    ARGS;
+    struct fm_proc *p = &t->app->fm;
+    unsigned sel = t->app->cpu.d[0] & 0xff;
+    const struct seltrap *st = sel_args(t, sp, 0xAA52, sel, "_HighLevelFSDispatch");
+    if (!st)
+        return;
+    OSErr e = noErr;
+    char path[512];
+    switch (sel) {
+    case 1: {                                           /* FSMakeFSSpec(vRefNum, dirID, fileName, spec) */
+        uint32_t name = rd32(sp + 4), spec = rd32(sp);
+        if (name)
+            arg_pstr(t, name);
+        if (!arg_spec(t, spec))
+            return;
+        if (t->failed)
+            return;
+        e = fm_make_spec(p, (int16_t)rd16(sp + 12), (int32_t)rd32(sp + 8), name, spec);
+        break;
+    }
+    case 2: case 3: {                                   /* FSpOpenDF/RF(spec, permission, VAR refNum) */
+        uint32_t spec = rd32(sp + 6), ref = rd32(sp);
+        if (!arg_spec(t, spec) || !arg_ptr(t, ref, 2))
+            return;
+        int16_t r = 0;
+        e = fm_spec_open(p, spec, sel == 3, (int8_t)rd8(sp + 4), &r);
+        wr16(ref, (uint16_t)r);
+        break;
+    }
+    case 4: case 14: {                                  /* FSpCreate / FSpCreateResFile(spec, creator, type, script) */
+        uint32_t spec = rd32(sp + 10);
+        if (!arg_spec(t, spec))
+            return;
+        OSType creator = rd32(sp + 6), type = rd32(sp + 2);
+        if (sel == 4) {
+            e = fm_spec_create(p, spec, creator, type);
+        } else {
+            OSErr fe = fm_spec_path(p, spec, path, sizeof path);
+            res_create(path, fe, creator, type);
+        }
+        break;
+    }
+    case 5: {                                           /* FSpDirCreate(spec, script, VAR createdDirID) */
+        uint32_t spec = rd32(sp + 6), out = rd32(sp);
+        if (!arg_spec(t, spec) || (out && !arg_ptr(t, out, 4)))
+            return;
+        int32_t dir = 0;
+        e = fm_spec_dir_create(p, spec, &dir);
+        if (out)
+            wr32(out, (uint32_t)dir);
+        break;
+    }
+    case 6: case 9: case 10: {                          /* FSpDelete, FSpSetFLock, FSpRstFLock(spec) */
+        uint32_t spec = rd32(sp);
+        if (!arg_spec(t, spec))
+            return;
+        if (sel == 6)
+            e = fm_spec_delete(p, spec);
+        else                                            /* no locked files on FAT */
+            e = fm_spec_path(p, spec, path, sizeof path);
+        break;
+    }
+    case 7: case 8: {                                   /* FSpGetFInfo / FSpSetFInfo(spec, fndrInfo) */
+        uint32_t spec = rd32(sp + 4), fi = rd32(sp);
+        if (!arg_spec(t, spec) || !arg_ptr(t, fi, 16))
+            return;
+        e = sel == 7 ? fm_spec_get_finfo(p, spec, fi) : fm_spec_set_finfo(p, spec, fi);
+        break;
+    }
+    case 11: {                                          /* FSpRename(spec, newName) */
+        uint32_t spec = rd32(sp + 4), name = rd32(sp);
+        if (!arg_spec(t, spec) || !arg_pstr(t, name))
+            return;
+        e = fm_spec_rename(p, spec, name);
+        break;
+    }
+    case 12: case 15: {                                 /* FSpCatMove / FSpExchangeFiles(a, b) */
+        uint32_t a = rd32(sp + 4), b = rd32(sp);
+        if (!arg_spec(t, a) || !arg_spec(t, b))
+            return;
+        e = sel == 12 ? fm_spec_move(p, a, b) : fm_spec_exchange(p, a, b);
+        break;
+    }
+    case 13: {                                          /* FSpOpenResFile(spec, permission): INTEGER */
+        uint32_t spec = rd32(sp + 2);
+        if (!arg_spec(t, spec))
+            return;
+        OSErr fe = fm_spec_path(p, spec, path, sizeof path);
+        POP(st->argbytes);
+        wr16(t->sp, (uint16_t)res_open(t->app, path, fe));
+        return;
+    }
+    }
+    POP(st->argbytes);
+    if (st->resbytes)
+        wr16(t->sp, (uint16_t)e);
+}
+
+/* -- Standard File -- */
+struct sf_filter {
+    struct mac68k_app *app;
+    uint32_t proc, pb, your_data;
+    bool custom;
+};
+
+/* FUNCTION filter(pb: CInfoPBPtr): BOOLEAN; CustomGetFile's has yourDataPtr too. TRUE hides the file. */
+static bool sf_hide(void *ctx, const char *path)
+{
+    struct sf_filter *f = ctx;
+    memset(G(f->pb), 0, 108 + 64);
+    int16_t vref;
+    int32_t par;
+    if (fm_path_spec(path, &vref, &par, G(f->pb + 108)) || fm_cat_info_path(path, f->pb))
+        return false;
+    wr32(f->pb + 18, f->pb + 108);                      /* ioNamePtr */
+    uint32_t args[2] = { f->pb, f->your_data };
+    uint8_t sizes[2] = { 4, 4 };
+    return (call68k(f->app, f->proc, 2, args, sizes, f->custom ? 2 : 1) >> 8) != 0;
+}
+
+static void copy_pstr(uint8_t *out, const uint8_t *s, int max)
+{
+    int n = s ? s[0] : 0;
+    if (n > max)
+        n = max;
+    out[0] = (uint8_t)n;
+    if (n)
+        memcpy(out + 1, s + 1, (size_t)n);
+}
+
+/* _Pack3 ($A9EA): the selector word on top, then the parameters */
+static void sp_Pack3(struct trapctx *t)
+{
+    ARGS;
+    struct mac68k_app *app = t->app;
+    unsigned sel = rd16(sp);
+    const struct seltrap *st = sel_args(t, sp, 0xA9EA, sel, "Pack3 (Standard File)");
+    if (!st)
+        return;
+    uint32_t b = sp + 2;
+    bool put = sel == 1 || sel == 3 || sel == 5 || sel == 7;
+    bool sfnew = sel >= 5;                              /* StandardFileReply, not SFReply */
+    uint32_t prompt = 0, name = 0, reply = 0, filter = 0, types = 0, your_data = 0;
+    int ntypes = -1;
+    switch (sel) {
+    case 1: prompt = rd32(b + 12), name = rd32(b + 8), reply = rd32(b); break;
+    case 2: prompt = rd32(b + 18), filter = rd32(b + 14), ntypes = (int16_t)rd16(b + 12),
+            types = rd32(b + 8), reply = rd32(b); break;
+    case 3: prompt = rd32(b + 18), name = rd32(b + 14), reply = rd32(b + 6); break;
+    case 4: prompt = rd32(b + 24), filter = rd32(b + 20), ntypes = (int16_t)rd16(b + 18),
+            types = rd32(b + 14), reply = rd32(b + 6); break;
+    case 5: prompt = rd32(b + 8), name = rd32(b + 4), reply = rd32(b); break;
+    case 6: filter = rd32(b + 10), ntypes = (int16_t)rd16(b + 8), types = rd32(b + 4), reply = rd32(b); break;
+    case 7: prompt = rd32(b + 34), name = rd32(b + 30), reply = rd32(b + 26); break;
+    case 8: filter = rd32(b + 36), ntypes = (int16_t)rd16(b + 34), types = rd32(b + 30),
+            reply = rd32(b + 26), your_data = rd32(b); break;
+    }
+    uint8_t pr[256], nm[64];
+    const uint8_t *ps = arg_pstr(t, prompt), *ns = arg_pstr(t, name);
+    if (!arg_ptr(t, reply, sfnew ? 88 : 74) || t->failed)
+        return;
+    copy_pstr(pr, ps, 255);
+    copy_pstr(nm, ns, 63);
+    uint32_t tl[64];
+    if (ntypes > 64)
+        ntypes = 64;
+    if (ntypes >= 0 && types) {
+        if (!arg_ptr(t, types, 4u * (uint32_t)ntypes))
+            return;
+        for (int i = 0; i < ntypes; i++)
+            tl[i] = rd32(types + 4u * (uint32_t)i);
+    } else {
+        ntypes = -1;
+    }
+    struct sf_request rq = { put, ps ? pr : NULL, ns ? nm : NULL, ntypes, tl, NULL, NULL };
+    struct sf_filter f = { app, filter, 0, your_data, sel == 8 };
+    if (filter && !put) {
+        f.pb = NewPtrClear(108 + 64);
+        if (f.pb) {
+            rq.hide = sf_hide;
+            rq.ctx = &f;
+        }
+    }
+    POP(2 + st->argbytes);
+    static struct sf_reply out;
+    sf_run(&app->fm, &rq, &out);
+    if (f.pb)
+        DisposePtr(f.pb);
+
+    int16_t vref = 0;
+    int32_t par = 0;
+    uint8_t fname[64] = { 0 };
+    if (out.good) {
+        OSErr e = fm_path_spec(out.path, &vref, &par, fname);
+        if (e && !(e == fnfErr && put))         /* a Save's file needn't be there yet */
+            out.good = false;
+    }
+    if (out.good) {
+        wr16(LM_SFSaveDisk, (uint16_t)-vref);
+        wr32(LM_CurDirStore, (uint32_t)par);
+    }
+    if (sfnew) {
+        memset(G(reply), 0, 88);
+        wr8(reply, out.good);
+        wr8(reply + 1, out.replacing);
+        wr32(reply + 2, out.type);
+        wr16(reply + 6, (uint16_t)vref);
+        wr32(reply + 8, (uint32_t)par);
+        memcpy(G(reply + 12), fname, 64);
+        wr16(reply + 76, 0);                            /* sfScript: smSystemScript would be -1; Roman */
+        wr16(reply + 78, out.flags);
+    } else {
+        memset(G(reply), 0, 74);
+        wr8(reply, out.good);
+        wr32(reply + 2, out.type);
+        if (out.good)
+            wr16(reply + 6, (uint16_t)fm_open_wd(&app->fm, vref, par));
+        copy_pstr(G(reply + 10), fname, 63);
+    }
 }
 
 /* ---- the Segment Loader ---- */
@@ -779,6 +1164,14 @@ static void os_trap(struct mac68k_app *app, uint16_t w)
     bool clear = w & 0x200, sys = w & 0x400;
     (void)sys;                                          /* one heap zone */
     uint32_t a0 = c->a[0], d0 = c->d[0];
+    if (fm_is_call(w)) {
+        if (!ok_range(a0, 2)) {
+            end_app(app, "it called the File Manager with a parameter block outside its memory");
+            return;
+        }
+        set_d0(c, fm_call(&app->fm, w, a0, (uint16_t)d0));
+        return;
+    }
     switch (n) {
     case 0x1E: c->a[0] = clear ? NewPtrClear((Size)d0) : NewPtr((Size)d0); mem_result(c); return;
     case 0x1F: DisposePtr(a0); mem_result(c); return;
@@ -929,10 +1322,7 @@ static void os_trap(struct mac68k_app *app, uint16_t w)
     for (unsigned i = 0; i < sizeof os_names / sizeof os_names[0]; i++)
         if (os_names[i].word == n)
             name = os_names[i].name;
-    if (FILE_TRAP(n))
-        end_app(app, "it used the File Manager (_%s), which Ninefold doesn't give 68k applications yet",
-                name ? name : "?");
-    else if (name)
+    if (name)
         end_app(app, "it called _%s ($%04X), which Ninefold doesn't have yet", name, w);
     else
         end_app(app, "it called the unknown trap $%04X", w);
@@ -1001,6 +1391,7 @@ void mac68k_sync(struct mac68k_app *app)
     wr32(LM_WindowList, wm_first_window());
     wr16(LM_MemErr, (uint16_t)MemError());
     wr16(LM_ResErr, (uint16_t)ResError());
+    wr32(LM_AppParmHandle, app->app_parms);
     if (app->qd_port_var)
         wr32(app->qd_port_var, qd_port());
 }
@@ -1155,6 +1546,7 @@ bool mac68k_is_app(int16_t resfile)
 int mac68k_load(struct mac68k_app *app, int16_t resfile, const char *name, char *why, int cap)
 {
     memset(app, 0, sizeof *app);
+    fm_proc_init(&app->fm, NULL);
     make_stubs();
     app->resfile = resfile;
     size_t nl = strlen(name);
@@ -1233,6 +1625,36 @@ bool mac68k_run(struct mac68k_app *app, uint64_t budget)
     return !app->done;
 }
 
+void mac68k_files(struct mac68k_app *app, const char *home, const char *doc)
+{
+    fm_proc_init(&app->fm, home);
+    if (app->app_parms)
+        DisposeHandle(app->app_parms);
+    /* AppParmHandle (Inside Macintosh II-57): message, count, then for
+     * each file vRefNum (a working directory), fType, versNum, fName
+     * (padded to an even length) */
+    app->app_parms = NewHandleClear(4);
+    if (!app->app_parms || !doc)
+        return;
+    int16_t vref;
+    int32_t par;
+    uint8_t name[64];
+    struct vfs_dirent d;
+    if (fm_path_spec(doc, &vref, &par, name) || vfs_stat(doc, &d) || d.dir)
+        return;
+    uint32_t len = 4 + 8 + (((uint32_t)name[0] + 2) & ~1u);
+    SetHandleSize(app->app_parms, (Size)len);
+    if (MemError())
+        return;
+    uint32_t h = deref(app->app_parms);
+    wr16(h, 0);                                         /* appOpen */
+    wr16(h + 2, 1);
+    wr16(h + 4, (uint16_t)fm_open_wd(&app->fm, vref, par));
+    wr32(h + 6, d.type);
+    wr16(h + 10, 0);
+    memcpy(G(h + 12), name, (size_t)name[0] + 1);
+}
+
 void mac68k_unload(struct mac68k_app *app)
 {
     for (int i = 0; i < MAC68K_MAXSEG; i++)
@@ -1241,6 +1663,15 @@ void mac68k_unload(struct mac68k_app *app)
             ReleaseResource(app->seg[i]);
             app->seg[i] = 0;
         }
+    for (int i = 0; i < MAC68K_MAXRES; i++)
+        if (app->res_opened[i]) {
+            CloseResFile(app->res_opened[i]);
+            app->res_opened[i] = 0;
+        }
+    fm_proc_end(&app->fm);
+    if (app->app_parms)
+        DisposeHandle(app->app_parms);
+    app->app_parms = 0;
     if (app->world)
         DisposePtr(app->world);
     app->world = 0;

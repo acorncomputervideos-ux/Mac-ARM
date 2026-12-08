@@ -108,5 +108,11 @@ void vfs_close(struct vfs_file *f);
 int vfs_read_file(const char *path, void **buf, uint32_t *len, uint32_t max);
 /* Create or replace a file with `len` bytes (FAT only). */
 int vfs_write_file(const char *path, const void *buf, uint32_t len);
+/* Replace one fork of an existing file on a writable FAT volume (the
+ * resource fork goes into its "._" file, keeping its Finder info), or set
+ * its Finder info (keeping its resource fork). E_RDONLY on HFS, on a
+ * read-only volume, and for a MacBinary file (it would need repacking). */
+int vfs_write_fork(const char *path, enum vfs_fork fork, const void *buf, uint32_t len);
+int vfs_set_finder_info(const char *path, uint32_t type, uint32_t creator, uint16_t flags);
 
 const char *vfs_strerror(int err);

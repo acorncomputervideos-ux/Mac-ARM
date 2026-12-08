@@ -21,10 +21,12 @@
  */
 #include "m68k/m68k.h"
 #include "toolbox/mactypes.h"
+#include "toolbox/filemgr.h"
 
 #define MAC68K_STACK   (64 * 1024)      /* the application's 68k stack */
 #define MAC68K_MAXSEG  64
 #define MAC68K_MAXCB   32
+#define MAC68K_MAXRES  16               /* resource files it opened itself */
 
 struct mac68k_app {
     struct m68k_cpu cpu;                /* first: the exception hook gets back to the app from it */
@@ -41,6 +43,9 @@ struct mac68k_app {
     struct { uint32_t ref, proc; int16_t item; } actions[MAC68K_MAXCB], users[MAC68K_MAXCB];
     uint32_t patch_tb[1024], patch_os[256];   /* SetTrapAddress: 68k routines in place of traps */
     uint64_t traps;                     /* statistics */
+    struct fm_proc fm;                  /* its open files, working directories, default folder */
+    Handle app_parms;                   /* AppParmHandle: the documents it was opened with */
+    int16_t res_opened[MAC68K_MAXRES];  /* resource files to close when it ends */
 };
 
 /* What the host does when an application must end at once (ExitToShell,
@@ -63,7 +68,13 @@ int mac68k_load(struct mac68k_app *app, int16_t resfile, const char *name, char 
 /* Run it until it quits or crashes, or until `budget` instructions have
  * run (0: no limit). Returns false once it has ended. */
 bool mac68k_run(struct mac68k_app *app, uint64_t budget);
-/* Give back its memory (its resource file is the caller's to close). */
+/* Its files (after mac68k_load, before it runs): the default folder is
+ * the VFS folder `home` (where the application is), and `doc`, if not
+ * NULL, is a document to open, given to it as the Finder does
+ * (AppParmHandle: CountAppFiles, GetAppParms). */
+void mac68k_files(struct mac68k_app *app, const char *home, const char *doc);
+/* Give back its memory and close its files (its own resource file is the
+ * caller's to close). */
 void mac68k_unload(struct mac68k_app *app);
 /* Low memory the application sees, brought up to date (after a switch). */
 void mac68k_sync(struct mac68k_app *app);

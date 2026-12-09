@@ -989,6 +989,12 @@ static enum win_kind open_ent(const struct ent *e, const char *path)
         launch_doc(app, path, e->d.name);           /* a document of an application here: it opens it */
         return WIN_FILES;
     }
+    /* HTML files from elsewhere open in the Web Browser, when it is on the card */
+    if (!e->d.dir && e->vol < 0 && (has_ext(e->d.name, "html") || has_ext(e->d.name, "htm")) &&
+        dt_get_appl(FOURCC('N', 'f', 'W', 'b'), 0, app, sizeof app) && proc_is_application(app)) {
+        launch_doc(app, path, e->d.name);
+        return WIN_FILES;
+    }
     switch (kind_of(e)) {
     case K_IMAGE: {
         int v = vfs_mount_image(path);

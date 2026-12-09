@@ -34,6 +34,13 @@ plays a tone for each reply: the quicker the reply, the higher the tone.
 
 ![Sonar on QEMU's Pi 3, which has no Ethernet driver](media/ninefold-m11-sonar.png)
 
+## Web Browser
+
+`apps/browser` reads web pages over plain HTTP with the same calls
+(`NetLookup`, `NetTCPConnect`, `NetTCPSend`, `NetTCPReceive`). It is on
+the desktop. See [BROWSER.md](BROWSER.md). There is no HTTPS: Ninefold
+has no TLS yet.
+
 ## Wi-Fi
 
 Milestone 13 adds Wi-Fi for the Pi 400 and the Pi 4. It is **written and

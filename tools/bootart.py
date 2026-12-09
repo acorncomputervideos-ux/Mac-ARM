@@ -36,6 +36,7 @@ IMAGES = [
     # name, file, width on screen
     ("boot_lockup", "Ninefold_OS_Logo_transparent_1024px.png", 440),
     ("boot_maker", "Indigo_Computers_purple_900x240.png", 170),
+    ("about_lockup", "Ninefold_OS_Logo_transparent_1024px.png", 150),   # About This Computer
 ]
 
 

@@ -18,6 +18,7 @@
 #include "version.h"
 #include "ui/boot_art.h"
 #include "ui/bootscreen.h"
+#include "ui/uidraw.h"
 
 #define BOOT_SOFT   0x5d5666        /* status text */
 #define BOOT_FAINT  0x8a8394        /* the version */
@@ -124,6 +125,27 @@ static void draw_image(int x, int y, const struct boot_image *im, int fade)
             row[i] = al ? mix(bg_at(x + i, y + line), col, al, 255) : bg_at(x + i, y + line);
         }
         gfx_blit(x, y + line, im->w, 1, row, im->w);
+    }
+}
+
+void bootscreen_about_logo_size(int *w, int *h)
+{
+    *w = about_lockup.w;
+    *h = about_lockup.h;
+}
+
+void bootscreen_about_logo(int x, int y, uint32_t bg)
+{
+    static uint32_t row[256];
+    const struct boot_image *im = &about_lockup;
+    struct rle_reader c = { im->rle, 0, 0, 0 }, a = { im->alpha, 0, 0, 0 };
+    for (int line = 0; line < im->h; line++) {
+        for (int i = 0; i < im->w; i++) {
+            uint32_t col = im->palette[rle_next(&c)];
+            int al = rle_next(&a);
+            row[i] = al ? mix(bg, col, al, 255) : bg;
+        }
+        ui_blit(x, y + line, im->w, 1, row, im->w);
     }
 }
 

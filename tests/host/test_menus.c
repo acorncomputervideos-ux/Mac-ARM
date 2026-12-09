@@ -136,7 +136,7 @@ int main(int argc, char **argv)
     CHECK(!mm_item_enabled(file, 4) && mm_item_enabled(file, 3), "dividers are disabled");
     CHECK(!mm_item_enabled(edit, 1) && mm_item_enabled(edit, 0), "Undo disabled, Edit enabled");
     GetMenuItemText(GetMenuHandle(128), 1, t);
-    CHECK(t[0] == 15 && t[15] == 0xc9, "About Ninefold\xc9 in Mac Roman");
+    CHECK(t[0] == 20 && t[20] == 0xc9, "About This Computer\xc9 in Mac Roman");
     int w = (int16_t)rd16(deref(special) + kMenuWidth), h = (int16_t)rd16(deref(special) + kMenuHeight);
     CHECK(w > 100 && h == 4 + 8 * 18 + 8, "CalcMenuSize %dx%d", w, h);
 
@@ -175,7 +175,7 @@ int main(int argc, char **argv)
     GetMenuItemText(wm, 1, t);
     uint8_t t2[256];
     GetMenuItemText(wm, 15, t2);
-    CHECK(t[0] == 14 && !memcmp(t + 1, "About Ninefold", 14) && t2[0] == 6 && !memcmp(t2 + 1, "Volume", 6), "sorted");
+    CHECK(t[0] == 19 && !memcmp(t + 1, "About This Computer", 19) && t2[0] == 6 && !memcmp(t2 + 1, "Volume", 6), "sorted");
     DisposeMenu(wm);
 
     /* MenuKey */

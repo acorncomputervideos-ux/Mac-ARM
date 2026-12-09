@@ -106,7 +106,7 @@ def dlog_res(height, width, proc_id, title, ditl, visible=True, go_away=False, p
 
 # The shell's menus.
 MENUS = [
-    (128, APPLE_TITLE, ["About Ninefold…", "-", "Appearance…", "Date & Time…", "Desktop Settings…", "Keyboard…",
+    (128, APPLE_TITLE, ["About This Computer…", "-", "Appearance…", "Date & Time…", "Desktop Settings…", "Keyboard…",
                           "Network…", "Sound…", "Wi-Fi…", "-", "(Chooser"]),
     (129, "File", ["New Folder/N", "Open/O", "Open Volume", "-", "Get Info/I", "Duplicate/D", "-",
                    "Move to Bin", "Put Away/Y", "-", "Close Window/W"]),
@@ -162,7 +162,7 @@ DIALOGS = [(128, 128, 364, MOVABLE_DBOX, "New Folder", 131),                  # 
 # Bounds are the content area in global coordinates, for a 1024x768 screen.
 ZOOM_NO_GROW = 12
 WINDOWS = [
-    (1, "About Ninefold", (111, 258, 414, 766)),
+    (1, "About This Computer", (101, 252, 461, 772)),
     (2, "Ninefold Help", (152, 288, 490, 736)),
     (3, "Volume", (121, 66, 444, 694)),
     (4, "CPU Monitor", (101, 248, 494, 776)),

@@ -82,6 +82,7 @@ struct process {
     struct fm_proc fm;                  /* a native application's open files and default folder */
     THz zone;                           /* a native application's heap; 0: the system zone */
     Ptr zone_blk;                       /* the system-zone block it is in */
+    uint32_t heap_size;                 /* its size */
     struct nf_ae ae;                    /* a native application's Apple events */
     char why[120];                      /* how it crashed */
 };
@@ -111,6 +112,21 @@ static int owner_of(WindowPtr w)
         if (owned[i].w == w)
             return owned[i].p;
     return 0;
+}
+
+bool proc_memory(int p, uint32_t *given, uint32_t *used)
+{
+    if (p <= 0 || p >= MAX_PROCESSES || !procs[p].used || procs[p].done)
+        return false;
+    const struct process *pr = &procs[p];
+    /* given: heap, stack and (native) code; in use: what its heap holds
+     * and its code (the stack is not counted: it is mostly empty) */
+    uint64_t code = pr->m68k ? 0 : pr->img.size;
+    uint64_t g = (pr->zone ? (uint64_t)pr->heap_size : 0) + (pr->stack ? APP_STACK : 0) + code;
+    uint64_t u = (pr->zone ? (uint64_t)zone_used(pr->zone) : 0) + code;
+    *given = (uint32_t)MIN(g, 0xffffffffu);
+    *used = (uint32_t)MIN(u, *given);
+    return true;
 }
 
 static void win_created(WindowPtr w)
@@ -478,6 +494,7 @@ static bool new_heap(struct process *pr, uint32_t extra)
     if (!pr->zone_blk)
         return false;
     pr->zone = InitZone(pr->zone_blk, pr->zone_blk + size, 64);
+    pr->heap_size = size;
     SetZone(z);                                 /* (InitZone does not make it current) */
     if (!pr->zone) {
         DisposePtr(pr->zone_blk);

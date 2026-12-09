@@ -72,7 +72,7 @@ static ControlHandle radios[PANEL_MODES];             /* Desktop Settings: pictu
 /* Desktop icons: the card, the Bin (at the bottom), and each other
  * volume (an HFS partition or a mounted disk image) below the card:
  * volume i (from 1) is icon SEL_VOL + i - 1. */
-enum { SEL_NONE = -1, SEL_SD = 0, SEL_BIN = 1, SEL_VOL = 2 };
+enum { SEL_NONE = -1, SEL_SD = 0, SEL_BIN = 1, SEL_WEB = 2, SEL_VOL = 3 };
 #define MAX_DESK_VOLS 8
 static int icon_sel = SEL_NONE;
 static int last_click_icon = SEL_NONE;
@@ -181,47 +181,135 @@ static void content_lines(rect_t r, int y, const char *const *lines, int n)
         ui_text(r.x + 20, y + i * lh, lines[i], C_BLACK);
 }
 
+/* "1,024 MB", "903 MB", "1.3 MB", "640 K" */
+static void fmt_mem(char *out, int cap, uint64_t bytes)
+{
+    uint64_t kb = bytes >> 10, mb = bytes >> 20;
+    if (kb < 1024)
+        ksnprintf(out, cap, "%u K", (unsigned)kb);
+    else if (mb < 10)
+        ksnprintf(out, cap, "%u.%u MB", (unsigned)mb, (unsigned)((bytes - (mb << 20)) * 10 >> 20));
+    else if (mb >= 1000)
+        ksnprintf(out, cap, "%u,%03u MB", (unsigned)(mb / 1000), (unsigned)(mb % 1000));
+    else
+        ksnprintf(out, cap, "%u MB", (unsigned)mb);
+}
+
+/* A 16x16 icon at x, y over white: 0xTTRRGGBB pixels (icon_half's) */
+static void about_icon16(int x, int y, const uint32_t *px)
+{
+    uint32_t row[16];
+    for (int j = 0; j < 16; j++) {
+        for (int i = 0; i < 16; i++)
+            row[i] = icon_over(px[j * 16 + i], C_WHITE);
+        ui_blit(x, y + j, 16, 1, row, 16);
+    }
+}
+
+/* One program's row: its icon, name, the memory it was given and a bar
+ * with the part in use filled, as About This Computer shows them. */
+/* the brand icon's 0xAARRGGBB (alpha) as icon pixels (0xTT: transparency) */
+static const uint32_t *brand16_as_icon(void)
+{
+    static uint32_t px[16 * 16];
+    for (int i = 0; i < 16 * 16; i++)
+        px[i] = (255 - (brand_icon16[i] >> 24)) << 24 | (brand_icon16[i] & 0xffffff);
+    return px;
+}
+
+static void about_row(rect_t c, int y, const uint32_t *icon16, const char *name, uint64_t given, uint64_t used)
+{
+    char sz[24];
+    if (icon16)
+        about_icon16(c.x + 16, y + 1, icon16);
+    ui_text_clipped(c.x + 40, y + 2, name, 190, C_BLACK);
+    fmt_mem(sz, sizeof sz, given);
+    ui_text(c.x + 300 - ui_text_width(sz), y + 2, sz, C_BLACK);
+    rect_t bar = R(c.x + 316, y + 5, c.w - 336, 10);
+    ui_fill(bar, C_WHITE);
+    ui_fill(R(bar.x + 1, bar.y + 1, bar.w - 2, bar.h - 2), C_PLAT_LT);
+    int fill = given ? (int)((uint64_t)(bar.w - 2) * MIN(used, given) / given) : 0;
+    ui_fill(R(bar.x + 1, bar.y + 1, MAX(fill, 1), bar.h - 2), C_FILL);
+    ui_frame(bar, C_BLACK);
+}
+
+/* About This Computer: laid out as Mac OS 8 and 9 lay theirs out (the
+ * system's logo and version, the memory figures, then each program with
+ * the memory it has and how much of it is in use); Ninefold's own
+ * drawing and artwork. */
 static void draw_about(rect_t r)
 {
-    char l[9][80];
-    draw_window_frame(r, "About Ninefold");
+    char v[96];
+    draw_window_frame(r, "About This Computer");
+    rect_t c = window_content(r);
+    int lw, lh, fh = ui_font_height() + 5;
+    bootscreen_about_logo_size(&lw, &lh);
+    bootscreen_about_logo(c.x + 12, c.y + 10, C_WHITE);
 
-    int y = r.y + TITLE_H + 14;
-    ui_blit_keyed(r.x + 18, y - 4, 32, 32, brand_icon32, 32);
-    ui_text(r.x + 60, y, "Ninefold " NINEFOLD_VERSION " - Milestone " NINEFOLD_MILESTONE, C_BLACK);
-    ui_text(r.x + 60, y + 15, "bare-metal AArch64, no Linux underneath", C_SHADOW);
-    y += 40;
-    ui_hline(r.x + 16, y - 8, r.w - 32, C_PLAT_DK);
+    int x = c.x + lw + 30, vx = x + 140, y = c.y + 14;
+    ui_text(x, y, "Version: Ninefold " NINEFOLD_VERSION, C_BLACK);
+    ui_text(x, y + 15, "Milestone " NINEFOLD_MILESTONE ", bare-metal AArch64", C_SHADOW);
+    y += 38;
+    uint64_t used_pages = pmm_total_pages() - pmm_free_pages();
+    struct { const char *label; char val[64]; } facts[4] = { { "Built-in Memory:", "" }, { "Virtual Memory:", "Off" },
+                                                            { "Unused Memory:", "" }, { "Processor:", "" } };
+    fmt_mem(facts[0].val, 64, (uint64_t)board.ram_mb << 20);
+    fmt_mem(facts[2].val, 64, (uint64_t)pmm_free_pages() << 12);
+    ksnprintf(facts[3].val, 64, "%s, %u MHz", board.cpu_name, board.arm_clock_hz / 1000000);
+    for (int i = 0; i < 4; i++) {
+        ui_text(x, y + i * fh, facts[i].label, C_BLACK);
+        ui_text_clipped(vx, y + i * fh, facts[i].val, c.x + c.w - vx - 10, C_BLACK);
+    }
 
-    ksnprintf(l[0], 80, "Computer:   %s", board.model);
-    ksnprintf(l[1], 80, "Processor:  %s @ %u MHz", board.cpu_name, board.arm_clock_hz / 1000000);
-    ksnprintf(l[2], 80, "Built-in memory: %u MB", board.ram_mb);
-    ksnprintf(l[3], 80, "Usable RAM: %lu MB in %d region(s) (%s)", memmap_total_ram() >> 20,
-              memmap.nram, memmap.from_dtb ? "device tree" : "mailbox");
-    ksnprintf(l[4], 80, "Free: %lu MB   kernel heap: %lu KB   GPU: %u MB",
-              (uint64_t)(pmm_free_pages() >> 8), (uint64_t)(heap_bytes_in_use() >> 10),
+    /* the line under the top, as a groove */
+    int top = c.y + MAX(lh + 20, 14 + 38 + 4 * fh + 6);
+    ui_hline(c.x + 8, top, c.w - 16, C_PLAT_DK);
+    ui_hline(c.x + 8, top + 1, c.w - 16, C_PLAT_LT);
+
+    /* The programs: Ninefold itself, then each application. */
+    int ry = top + 8, row_h = 22, bottom = c.y + c.h - 2 * (ui_font_height() + 3) - 10;
+    uint64_t apps_given = 0;
+    for (int p = 1; p < MAX_PROCESSES; p++) {
+        uint32_t g, u;
+        if (proc_memory(p, &g, &u))
+            apps_given += g;
+    }
+    uint64_t sys = (used_pages << 12) > apps_given ? (used_pages << 12) - apps_given : 0;
+    about_row(c, ry, brand16_as_icon(), "Ninefold", sys, sys);
+    ry += row_h;
+    int hidden = 0;
+    for (int p = 1; p < MAX_PROCESSES; p++) {
+        uint32_t g, u;
+        if (!proc_memory(p, &g, &u))
+            continue;
+        if (ry + row_h > bottom) {
+            hidden++;
+            continue;
+        }
+        uint32_t px[16 * 16];
+        const struct icon32 *ic = proc_icon(p);
+        static struct icon32 generic;
+        if (!ic && icon_get_family(kGenericApplicationIconResource, false, &generic))
+            ic = &generic;
+        if (ic)
+            icon_half(ic, px, false);
+        about_row(c, ry, ic ? px : NULL, proc_name(p) ? proc_name(p) : "?", g, u);
+        ry += row_h;
+    }
+    if (hidden) {
+        ksnprintf(v, sizeof v, "and %d more", hidden);
+        ui_text(c.x + 40, ry + 2, v, C_SHADOW);
+    }
+
+    /* the details, small and grey, at the foot */
+    int fy = c.y + c.h - 2 * (ui_font_height() + 3) - 6;
+    ui_hline(c.x + 8, fy - 4, c.w - 16, C_PLAT_LT);
+    ksnprintf(v, sizeof v, "%s   Display %ux%u   GPU memory %u MB", board.model, fb.width, fb.height,
               board.vc_mem_size >> 20);
-    ksnprintf(l[5], 80, "Display:    %ux%u, 32-bit", fb.width, fb.height);
-    ksnprintf(l[6], 80, "Firmware:   0x%08x   Board rev 0x%06x", board.fw_revision, board.revision);
-    ksnprintf(l[7], 80, "Booted at EL%u, running at EL1", (unsigned)g_boot_el);
-    ksnprintf(l[8], 80, "MMU %s, caches %s, framebuffer %s", mmu_enabled() ? "on" : "off",
-              mmu_enabled() ? "on" : "off", mmu_attr_name((uintptr_t)fb.pixels));
-    const char *const lines[] = { l[0], l[1], l[2], l[3], l[4], l[5], l[6], l[7], l[8] };
-    content_lines(r, y, lines, 9);
-
-    /* Memory bar: GPU share | used by kernel | free. */
-    y += 9 * (ui_font_height() + 4) + 8;
-    int bw = r.w - 40;
-    rect_t bar = R(r.x + 20, y, bw, 14);
-    uint64_t total = board.ram_mb ? board.ram_mb : 1;
-    uint64_t used_mb = (pmm_total_pages() - pmm_free_pages()) >> 8;
-    int gpu = (int)((uint64_t)(board.vc_mem_size >> 20) * (uint64_t)bw / total);
-    int used = (int)(used_mb * (uint64_t)bw / total);
-    ui_fill(bar, 0x88aa66);
-    ui_fill(R(bar.x, bar.y, MAX(gpu, 2), bar.h), 0xcc6655);
-    ui_fill(R(bar.x + MAX(gpu, 2), bar.y, MAX(used, 2), bar.h), C_FILL);
-    ui_frame(bar, C_BLACK);
-    ui_text(r.x + 20, y + 18, "red: GPU   blue: in use   green: free", C_SHADOW);
+    ui_text_clipped(c.x + 16, fy, v, c.w - 32, C_SHADOW);
+    ksnprintf(v, sizeof v, "Firmware 0x%08x   rev 0x%06x   EL%u to EL1   MMU %s, framebuffer %s", board.fw_revision,
+              board.revision, (unsigned)g_boot_el, mmu_enabled() ? "on" : "off", mmu_attr_name((uintptr_t)fb.pixels));
+    ui_text_clipped(c.x + 16, fy + ui_font_height() + 3, v, c.w - 32, C_SHADOW);
 }
 
 static void draw_help(rect_t r)
@@ -728,6 +816,28 @@ static void scroll_by(int kind, int lines, int pages)
 }
 
 /* ---- Desktop -------------------------------------------------------------------- */
+/* The Web Browser on the card (Applications/Web Browser): its path in
+ * `out`, or false if the card has none. Its desktop icon shows only then. */
+static bool web_browser_path(char *out, int cap)
+{
+    static uint32_t seen = ~0u;
+    static bool there;
+    static char path[96];
+    if (vfs_generation() != seen) {             /* look again when the volumes change */
+        seen = vfs_generation();
+        struct vfs_volume *v = vfs_volume(0);
+        struct vfs_dirent st;
+        there = false;
+        if (v) {
+            ksnprintf(path, sizeof path, "/%s/Applications/Web Browser", v->name);
+            there = vfs_stat(path, &st) == 0 && !st.dir;
+        }
+    }
+    if (there && out)
+        ksnprintf(out, (size_t)cap, "%s", path);
+    return there;
+}
+
 static int desk_icons(void) { return SEL_VOL + MIN(MAX(vfs_volume_count() - 1, 0), MAX_DESK_VOLS); }
 
 static rect_t icon_rect(int i)
@@ -735,6 +845,8 @@ static rect_t icon_rect(int i)
     int x = screen.w - 80;
     if (i == SEL_BIN)
         return R(x, screen.h - 80, 64, 56);
+    if (i == SEL_WEB)                           /* just above the Bin */
+        return R(x, screen.h - 150, 64, 56);
     int slot = i == SEL_SD ? 0 : i - SEL_VOL + 1;
     return R(x, MENU_H + 20 + slot * 70, 64, 56);
 }
@@ -771,7 +883,7 @@ static const struct icon32 *disk_icon(void)
 
 /* The card, and the Bin empty and full: Ninefold's own families 9003,
  * 9006 and 9007 (tools/icons.py); the old pixmaps if they are missing. */
-enum { IC_SD_CARD = 9003, IC_BIN_EMPTY = 9006, IC_BIN_FULL = 9007, IC_USB = 9008 };
+enum { IC_SD_CARD = 9003, IC_BIN_EMPTY = 9006, IC_BIN_FULL = 9007, IC_USB = 9008, IC_WEB = 9010 };
 
 static const struct icon32 *usb_icon(void)
 {
@@ -837,6 +949,10 @@ static void draw_desktop(void)
     for (int i = SEL_VOL; i < desk_icons(); i++)
         draw_icon32(i, storage_disk_kind(i - SEL_VOL + 1) == DISK_USB ? usb_icon() : disk_icon(),
                     icon_volume(i)->name);
+    if (web_browser_path(NULL, 0)) {
+        static struct icon32 *web;
+        draw_icon32(SEL_WEB, rom_icon(IC_WEB, &web), "Web Browser");
+    }
     bool full = files_bin_count() > 0;
     draw_rom_icon(SEL_BIN, full ? IC_BIN_FULL : IC_BIN_EMPTY, full ? &bin_full_pm : &bin_pm, "Bin");
 }
@@ -1003,6 +1119,18 @@ static void volumes_changed(void)
     files_volumes_changed();
     if (icon_sel >= desk_icons())
         icon_sel = SEL_NONE;
+}
+
+/* The Web Browser icon, double-clicked. */
+static void open_web_browser(void)
+{
+    char path[96], why[120], msg[200];
+    if (!web_browser_path(path, sizeof path))
+        return;
+    if (proc_open(path, NULL, why, sizeof why)) {
+        ksnprintf(msg, sizeof msg, "The Web Browser can't be opened: %s.", why);
+        error_alert(msg);
+    }
 }
 
 /* Put Away / Eject / dragging to the Bin, for a volume on the desktop
@@ -1501,7 +1629,7 @@ static void desk_click(const EventRecord *e)
 {
     int hit = SEL_NONE;
     for (int i = 0; i < desk_icons(); i++)
-        if (rect_contains(icon_rect(i), e->where.h, e->where.v))
+        if (rect_contains(icon_rect(i), e->where.h, e->where.v) && (i != SEL_WEB || web_browser_path(NULL, 0)))
             hit = i;
     bool dbl = hit != SEL_NONE && hit == last_click_icon && e->when - last_click_when <= GetDblTime();
     last_click_icon = dbl ? SEL_NONE : hit;
@@ -1528,6 +1656,8 @@ static void desk_click(const EventRecord *e)
     }
     if (dbl && hit == SEL_SD)
         open_volume();
+    if (dbl && hit == SEL_WEB)
+        open_web_browser();
     if (dbl && hit >= SEL_VOL && icon_volume(hit)) {
         char path[40];
         ksnprintf(path, sizeof path, "/%s", icon_volume(hit)->name);
@@ -1786,6 +1916,19 @@ static void idle(void)
         last_s = s;
         draw_clock();
         refresh(WIN_CPU);
+        if (wins[WIN_ABOUT]) {                  /* when its figures change */
+            static uint64_t about_sig;
+            uint64_t sig = pmm_free_pages();
+            for (int p = 1; p < MAX_PROCESSES; p++) {
+                uint32_t g, u;
+                if (proc_memory(p, &g, &u))
+                    sig = sig * 31 + g + (u >> 10) + (uint64_t)p;
+            }
+            if (sig != about_sig) {
+                about_sig = sig;
+                refresh(WIN_ABOUT);
+            }
+        }
         if (datepanel_live())
             refresh(WIN_DATETIME);
         if (wins[WIN_NETWORK] && netpanel_changed())

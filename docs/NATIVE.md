@@ -5,6 +5,10 @@ AArch64 that call the Ninefold Toolbox directly. Two samples come on the
 sample card, in its `Applications` folder: **Sketch** (draw with the
 mouse) and **Notes** (type notes with TextEdit). Several applications run
 at once alongside the Finder, each with its own menu bar and windows.
+Later ones are written the same way: Sonar ([NETWORK.md](NETWORK.md))
+and Web Browser ([BROWSER.md](BROWSER.md), the biggest so far). Web
+Browser is built as `WebBrowser`, because make doesn't handle spaces in
+file names, and goes on the card as `Applications/Web Browser`.
 
 ![Notes, Sketch and the Finder running together](media/ninefold-native-apps.png)
 

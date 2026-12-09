@@ -555,6 +555,29 @@ def sonar_app():
     return c
 
 
+def web_browser_app():
+    """Web Browser: a blue globe with meridians, with a white page curling
+    in front of it at the lower right."""
+    import math
+    c = Art()
+    c.ellipse(14, 14, 12.5, 12.5, Radial((9.5, 8.5), 16, c8(150, 215, 255), c8(46, 136, 232), c8(18, 64, 156)), c8(10, 36, 100), w=1.1)
+    grid = (1, 1, 1, 0.55)
+    for rx in (5, 9.6):
+        pts = [(14 + rx * math.sin(math.radians(t)), 14 - 11.7 * math.cos(math.radians(t))) for t in range(0, 185, 10)]
+        c.line(pts, grid, 0.8)
+        c.line([(28 - x, y) for x, y in pts], grid, 0.8)
+    c.line([(14, 2.3), (14, 25.7)], grid, 0.8)
+    for y, half in ((8, 9.8), (14, 11.9), (20, 9.8)):
+        c.line([(14 - half, y), (14 + half, y)], grid, 0.8)
+    c.ellipse(9.5, 8, 4.2, 2.8, Radial((9.5, 8), 5, (1, 1, 1, 0.45), (1, 1, 1, 0.0)))
+    page = lin_v(15, 31, c8(255, 255, 255), c8(214, 220, 232))
+    c.poly([(17.5, 15.5), (26, 15.5), (30.5, 20), (30.5, 30.5), (17.5, 30.5)], page, INK, w=1.0)
+    c.poly([(26, 15.5), (26, 20), (30.5, 20)], c8(190, 196, 210), INK, w=0.8)
+    for y in (22.5, 25, 27.5):
+        c.line([(19.8, y), (28.2, y)], c8(46, 110, 220), 1.0)
+    return c
+
+
 def speaker():
     """Sound: a speaker cone in a graphite cabinet face, with two sound
     waves to the right (start-up screen)."""
@@ -852,7 +875,7 @@ GENERIC = [
     (-4000, document), (-3999, folder), (-3996, application), (-3995, hard_disk),
     (9000, text_document), (9001, picture), (9002, disk_image), (9003, sd_card),
     (9004, enclosing_folder), (9005, kernel), (9006, bin_empty), (9007, bin_full), (9008, usb_drive),
-    (9009, shared_library),
+    (9009, shared_library), (9010, web_browser_app),
 ]
 
 

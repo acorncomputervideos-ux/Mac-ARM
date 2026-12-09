@@ -52,6 +52,10 @@ const char *proc_name(int p);            /* NULL if no such process */
 const char *proc_path(int p);            /* its application file; NULL: the Finder, or none */
 void proc_bring_front(int p);
 bool proc_hidden(int p);
+/* About This Computer: the memory process p (1..) was given (its heap,
+ * stack and code) and how much of its heap is in use. false: no such
+ * application. */
+bool proc_memory(int p, uint32_t *given, uint32_t *used);
 struct icon32;
 const struct icon32 *proc_icon(int p);      /* its icon (32x32); NULL: the Finder or none */                  /* hidden with the Application menu */
 /* An application that ended badly since the last call: a sentence for an

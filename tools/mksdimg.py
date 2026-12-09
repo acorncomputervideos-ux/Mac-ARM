@@ -346,6 +346,42 @@ def desktop_pictures():
             for f in sorted(os.listdir(WALLPAPERS)) if f.endswith(".jpg")}
 
 
+SAMPLE_PAGE = """<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>A Sample Page</title></head>
+<body>
+<h1>A sample page</h1>
+<p>This page is a file on the card. Web Browser shows <b>bold</b>,
+<i>italic</i>, <u>underlined</u> and <tt>typewriter</tt> text, and
+characters such as caf\u00e9, na\u00efve, \u00a9 and &euro;.</p>
+<h2>A list and a table</h2>
+<ol><li>First</li><li>Second, with a <a href="Second%20Page.html">link to
+another page</a></li><li>Third</li></ol>
+<table border="1"><tr><th>Planet</th><th>Moons</th></tr>
+<tr><td>Earth</td><td>1</td></tr><tr><td>Mars</td><td>2</td></tr></table>
+<h2>Preformatted</h2>
+<pre>
+  10 PRINT "HELLO"
+  20 GOTO 10
+</pre>
+<blockquote>A quotation, indented from both sides.</blockquote>
+<p><a href="#end">Jump to the end</a></p>
+<hr>
+<p id="end">The end. <img alt="a picture would be here"></p>
+</body></html>
+""".encode("utf-8")
+
+SAMPLE_PAGE2 = b"""<html><head><title>Second Page</title></head><body>
+<h2>The second page</h2>
+<p>You followed a link between two files. Use <b>Back</b> to return.
+The list below is long, to try the scroll bar, Page Up, Page Down, Home
+and End.</p>
+<ol>
+""" + b"".join(b"<li>Line %d of a long list</li>\n" % i for i in range(1, 81)) + b"""</ol>
+<p><a href="Sample%20Page.html#end">Back to the end of the sample page</a></p>
+</body></html>
+"""
+
+
 def sample_tree():
     return {
         "Mac Disk.img": sample_mac_disk(),
@@ -359,6 +395,12 @@ def sample_tree():
             "allow-writes": b"Ninefold may write to this volume.\n",
             "desktop.bmp": sample_picture(),
             "Desktop Pictures": desktop_pictures(),
+        },
+        # local pages for the Web Browser (opened from the Finder, or with
+        # File > Open File...); the first links to the second
+        "Web Pages": {
+            "Sample Page.html": SAMPLE_PAGE,
+            "Second Page.html": SAMPLE_PAGE2,
         },
         "Documents with a long name": {
             "Read me first.txt": b"Long file names work in both directions.\n",

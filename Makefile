@@ -60,6 +60,9 @@ include sdk/app.mk
 $(eval $(call nf_app,Sketch,apps/sketch/sketch.c,apps/sketch/resources.py))
 $(eval $(call nf_app,Notes,apps/notes/notes.c,apps/notes/resources.py))
 $(eval $(call nf_app,Sonar,apps/sonar/sonar.c,apps/sonar/resources.py))
+# built as WebBrowser (make and spaces don't mix); on the card it is "Web Browser"
+$(eval $(call nf_app,WebBrowser,apps/browser/browser.c,apps/browser/resources.py))
+$(BUILD)/apps/WebBrowser.elf: apps/browser/core.c apps/browser/core.h
 include sdk68k/app68k.mk
 include apps68k/retro68/retro68.mk
 $(eval $(call m68k_app,Hello68k,apps68k/hello/hello.c,apps68k/hello/resources.py))
@@ -128,7 +131,7 @@ $(BUILD)/System.rsrc: tools/mksystem.py tools/rsrc.py $(wildcard third_party/fon
 
 $(BUILD)/sd.img: tools/mksdimg.py art/wallpapers $(BUILD)/System.rsrc $(NF_APPS) $(M68K_APPS) $(R68_APPS) $(PPC_APPS) $(PPC_LIBS)
 	@mkdir -p $(BUILD)
-	python3 tools/mksdimg.py $@ --scheme $(SCHEME) $(if $(filter apm,$(SCHEME)),,--sample --add boot/config.txt --add $(BUILD)/System.rsrc=ninefold/System.rsrc $(foreach a,$(NF_APPS) $(M68K_APPS) $(R68_APPS),--add $(a)=Applications/$(notdir $(a)) --add $(dir $(a))._$(notdir $(a))=Applications/._$(notdir $(a))) $(foreach a,$(PPC_APPS) $(PPC_LIBS),--add $(a)=Applications/PowerPC/$(notdir $(a)) --add $(dir $(a))._$(notdir $(a))=Applications/PowerPC/._$(notdir $(a))))
+	python3 tools/mksdimg.py $@ --scheme $(SCHEME) $(if $(filter apm,$(SCHEME)),,--sample --add boot/config.txt --add $(BUILD)/System.rsrc=ninefold/System.rsrc --add "$(BUILD)/apps/WebBrowser=Applications/Web Browser" --add "$(BUILD)/apps/._WebBrowser=Applications/._Web Browser" $(foreach a,$(filter-out %/WebBrowser,$(NF_APPS)) $(M68K_APPS) $(R68_APPS),--add $(a)=Applications/$(notdir $(a)) --add $(dir $(a))._$(notdir $(a))=Applications/._$(notdir $(a))) $(foreach a,$(PPC_APPS) $(PPC_LIBS),--add $(a)=Applications/PowerPC/$(notdir $(a)) --add $(dir $(a))._$(notdir $(a))=Applications/PowerPC/._$(notdir $(a))))
 
 sdimage:
 	rm -f $(BUILD)/sd.img
@@ -237,6 +240,9 @@ test: $(BUILD)/System.rsrc $(BUILD)/ROM.rsrc $(BUILD)/apps/Sketch.elf $(M68K_APP
 	  tail -1 $(BUILD)/tests/jpeg.log; \
 	else echo "(Pillow not installed for python3: the JPEG decoder was not tested)"; fi
 	python3 tests/host/check_pict_ours.py $(BUILD)/tests/pict
+	@# Web Browser core: URLs (RFC 3986 examples), HTTP heads, HTML layout, fuzzing
+	$(HOSTCC) -std=c11 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined tests/host/test_browser.c -o $(BUILD)/tests/test_browser
+	$(BUILD)/tests/test_browser
 	$(HOSTCC) -std=c11 -O1 -Wall -Wextra -Isrc/include -Isrc tests/host/test_utils.c $(TB_QD) -lm -o $(BUILD)/tests/test_utils
 	$(BUILD)/tests/test_utils $(BUILD)/System.rsrc
 	@# Network stack: a scripted peer, then fuzzing (AddressSanitizer + UBSan)

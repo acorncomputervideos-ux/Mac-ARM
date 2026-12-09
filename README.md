@@ -186,6 +186,25 @@ JPEG decoder of its own, and they fill the screen.
 
 ![The Dusk theme and its picture](docs/media/ninefold-themes-dusk.png)
 
+**Web Browser** (0.49) is on the desktop, above the Bin. It is a small
+browser written for Ninefold, not a port of an existing one
+([docs/BROWSER.md](docs/BROWSER.md)). It reads HTML over plain HTTP with
+Ninefold's own TCP/IP stack. It shows headings, lists, links, simple
+tables and forms in Ninefold's fonts, and it opens `.html` files from the
+Finder. There is **no HTTPS yet** (Ninefold has no TLS), and no
+JavaScript, style sheets or pictures. Its start page points to sites
+that still serve plain HTTP, such as FrogFind. Fetching over a real
+network hasn't been tried on a Pi 400 yet: QEMU's Pi machine has no
+network device Ninefold can drive.
+
+**About This Computer** (Apple menu) is laid out like Mac OS 9's. It
+shows the version, built-in and unused memory and the processor, then a
+row for Ninefold and each open program with its icon, its memory and a
+bar for how much of it is in use
+([screenshot](docs/media/ninefold-about-this-computer.png)).
+
+![Web Browser's start page](docs/media/ninefold-browser-home.png)
+
 **This is not Apple's Mac OS 9.** Apple has not released classic Mac OS
 source code. Ninefold is a clean-room reimplementation based on public
 documentation (*Inside Macintosh*, Apple Technical Notes). It contains no

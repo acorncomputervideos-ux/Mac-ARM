@@ -87,20 +87,6 @@ enum { ALRT_RESTART = 128, ALRT_SHUTDOWN = 129, ALRT_ERROR = 130, DLOG_NEW_FOLDE
 enum { NF_CREATE = 1, NF_CANCEL = 2, NF_NAME = 4 };
 
 /* ---- Menu bar extras ------------------------------------------------------ */
-/* Four small per-core load bars left of the clock. */
-static void draw_cpu_meter(void)
-{
-    int x0 = screen.w - 170;
-    gfx_fill(R(x0, 2, 4 * 7, MENU_H - 4), C_PLAT);
-    for (int i = 0; i < MAX_CPUS; i++) {
-        rect_t b = R(x0 + i * 7, 3, 5, MENU_H - 6);
-        gfx_frame(b, cpus[i].online ? C_SHADOW : C_DISABLED);
-        int h = (int)(cpus[i].load_pct * (uint32_t)(b.h - 2) / 100);
-        if (h)
-            gfx_fill(R(b.x + 1, b.y + b.h - 1 - h, 3, h), cpus[i].load_pct > 75 ? 0xcc5544 : 0x33aa55);
-    }
-}
-
 static void draw_clock(void)
 {
     char buf[32];
@@ -110,7 +96,6 @@ static void draw_clock(void)
     int w = gfx_text_width(buf);
     gfx_fill(R(screen.w - 130, 1, 130 - 12, MENU_H - 2), C_PLAT);
     gfx_text(screen.w - 12 - w, 4, buf, C_BLACK);
-    draw_cpu_meter();
 }
 
 
@@ -1557,7 +1542,7 @@ static bool start_toolbox(void)
     mm_hooks.draw_logo = draw_logo;
     mm_hooks.draw_extras = draw_clock;
     mm_hooks.draw_app_icon = draw_app_icon;
-    mm_hooks.right_margin = 176;            /* the CPU meter and the clock */
+    mm_hooks.right_margin = 136;            /* the clock */
     wm_hooks.paint_desk = paint_desk;
     dm_hooks.other_event = dialog_event;
     InitWindows();

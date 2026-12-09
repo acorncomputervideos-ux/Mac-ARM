@@ -138,6 +138,11 @@ the SD card. There is no Linux underneath, and it is not SheepShaver.
 > panels, six colour themes that apply in every program, and 36 more
 > traps for 68k programs ([docs/APPEARANCE.md](docs/APPEARANCE.md),
 > [screenshot](docs/media/ninefold-m12-panels.png)).
+> Milestone 13 adds Wi-Fi for the Pi 400 (and Pi 4): Ninefold's own
+> driver for the Broadcom/Cypress chip, scanning, WPA2 and open networks,
+> and a Wi-Fi control panel ([docs/NETWORK.md](docs/NETWORK.md#wi-fi),
+> [screenshot](docs/media/ninefold-m13-wifi.png)). It is tested only
+> against a simulated chip and is **not yet tried on a real Pi 400**.
 > Retro68 is not included: you build it yourself if
 > you want it. No Apple ROM or
 > system software is used. Most real 68k software

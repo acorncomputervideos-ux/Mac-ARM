@@ -148,6 +148,8 @@ install: $(BUILD)/kernel8.img $(BUILD)/System.rsrc
 	cp boot/config.txt "$(SDCARD)/config.txt"
 	cp $(BUILD)/kernel8.img "$(SDCARD)/kernel8.img"
 	mkdir -p "$(SDCARD)/ninefold" && cp $(BUILD)/System.rsrc "$(SDCARD)/ninefold/System.rsrc"
+	@if [ -d firmware/brcm ]; then mkdir -p "$(SDCARD)/brcm" && cp firmware/brcm/brcmfmac* "$(SDCARD)/brcm/" && echo "Wi-Fi firmware copied to brcm/"; \
+	 else echo "No Wi-Fi firmware (firmware/brcm): Wi-Fi will be off. Re-run scripts/fetch-firmware.sh."; fi
 	sync
 	@echo "SD card ready. Eject it before removing: diskutil eject \"$(SDCARD)\""
 
@@ -233,6 +235,8 @@ test: $(BUILD)/System.rsrc $(BUILD)/ROM.rsrc $(BUILD)/apps/Sketch.elf $(M68K_APP
 	@# Network stack: a scripted peer, then fuzzing (AddressSanitizer + UBSan)
 	$(HOSTCC) -std=c11 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined -Isrc/include -Isrc tests/host/test_net.c src/net/net.c -o $(BUILD)/tests/test_net
 	$(BUILD)/tests/test_net
+	$(HOSTCC) -std=c11 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined -Isrc/include -Isrc tests/host/test_wifi.c src/drivers/cyw43.c src/net/sha1.c -o $(BUILD)/tests/test_wifi
+	$(BUILD)/tests/test_wifi
 	$(HOSTCC) -std=c11 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined -Isrc/include -Isrc tests/host/test_sound.c src/toolbox/sound.c src/drivers/iec958.c src/toolbox/memory.c src/toolbox/resource.c -o $(BUILD)/tests/test_sound
 	$(BUILD)/tests/test_sound
 	@# Toolbox: keyboard layouts ('KCHR') and KeyTranslate

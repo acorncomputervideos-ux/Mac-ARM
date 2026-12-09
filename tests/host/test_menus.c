@@ -171,7 +171,7 @@ int main(int argc, char **argv)
     /* AppendResMenu: names of 'WIND' resources, sorted */
     MenuHandle wm = NewMenu(201, (pstr(d, "Windows"), d));
     AppendResMenu(wm, FOUR_CC('W', 'I', 'N', 'D'));
-    CHECK(CountMenuItems(wm) == 15, "15 WIND names: %d", CountMenuItems(wm));
+    CHECK(CountMenuItems(wm) == 16, "16 WIND names: %d", CountMenuItems(wm));
     GetMenuItemText(wm, 1, t);
     uint8_t t2[256];
     GetMenuItemText(wm, 15, t2);

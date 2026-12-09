@@ -12,8 +12,13 @@ make run                          # optional: try it in QEMU first
 ## 2. Get the firmware
 
 ```sh
-scripts/fetch-firmware.sh         # start4.elf, fixup4.dat, bcm2711-rpi-400.dtb
+scripts/fetch-firmware.sh         # start4.elf, fixup4.dat, bcm2711-rpi-400.dtb, brcm/ (Wi-Fi)
 ```
+
+The Wi-Fi files in `firmware/brcm/` are the chip's own firmware (Cypress and
+Synaptics binaries, licences in `firmware/brcm/COPYRIGHT`). `make install`
+copies them to `brcm/` on the card. Without them Ninefold runs as before,
+with Wi-Fi off. See [NETWORK.md](NETWORK.md#wi-fi).
 
 ## 3. Prepare the SD card
 
@@ -26,7 +31,8 @@ make install SDCARD=/Volumes/NINEBOOT
 diskutil eject /dev/disk4
 ```
 
-The card then contains only: `start4.elf fixup4.dat bcm2711-rpi-400.dtb config.txt kernel8.img`.
+The card then contains `start4.elf fixup4.dat bcm2711-rpi-400.dtb config.txt kernel8.img`,
+`ninefold/` and, with the Wi-Fi firmware, `brcm/`.
 
 The Pi 400 bootloader lives in its EEPROM, so no `bootcode.bin` is needed.
 

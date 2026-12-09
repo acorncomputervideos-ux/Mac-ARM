@@ -81,7 +81,7 @@ static uint32_t last_click_when;
 /* menu IDs and item numbers (tools/mkrom.py) */
 enum { MENU_APPLE = 128, MENU_FILE, MENU_EDIT, MENU_VIEW, MENU_SPECIAL, MENU_HELP };
 enum { I_ABOUT = 1, I_APPEARANCE = 3, I_DATETIME = 4, I_DESKSET = 5, I_KEYBOARD = 6, I_NETWORK = 7,
-       I_SOUND = 8 };
+       I_SOUND = 8, I_WIFI = 9 };
 enum { I_NEW_FOLDER = 1, I_OPEN = 2, I_OPEN_VOLUME = 3, I_GET_INFO = 5, I_DUPLICATE = 6, I_MOVE_TO_BIN = 8,
        I_PUT_AWAY = 9, I_CLOSE = 11 };
 enum { I_AS_ICONS = 1, I_AS_LIST = 2, I_BY_NAME = 4, I_BY_KIND = 7, I_CLEAN_UP = 9 };
@@ -426,6 +426,7 @@ static void draw_content(int kind, rect_t r)
     case WIN_APPEARANCE: appearpanel_draw(r); break;
     case WIN_SOUND:   soundpanel_draw(r); break;
     case WIN_NETWORK: netpanel_draw(r); break;
+    case WIN_WIFI: wifipanel_draw(r); break;
     case WIN_CPU:     draw_cpu(r); break;
     case WIN_DEMO:    draw_demo(r); break;
     default:          draw_window_frame(r, ""); break;
@@ -1201,7 +1202,8 @@ static void do_command(int32_t choice)
     case MENU_APPLE:
         open_kind(item == I_DESKSET ? WIN_DESKSET : item == I_KEYBOARD ? WIN_KEYBOARD
                   : item == I_DATETIME ? WIN_DATETIME : item == I_APPEARANCE ? WIN_APPEARANCE
-                  : item == I_SOUND ? WIN_SOUND : item == I_NETWORK ? WIN_NETWORK : WIN_ABOUT);
+                  : item == I_SOUND ? WIN_SOUND : item == I_NETWORK ? WIN_NETWORK
+                  : item == I_WIFI ? WIN_WIFI : WIN_ABOUT);
         break;
     case MENU_FILE:
         if (item == I_NEW_FOLDER) {
@@ -1461,6 +1463,10 @@ static void content_click(WindowPtr w, Point p, uint32_t when)
         if (netpanel_click(r, p.h, p.v))
             refresh(WIN_NETWORK);
         break;
+    case WIN_WIFI:
+        if (wifipanel_click(r, p.h, p.v))
+            refresh(WIN_WIFI);
+        break;
     case WIN_DATETIME: {
         bool redraw;
         if (datepanel_click(r, p.h, p.v, &redraw))
@@ -1610,6 +1616,11 @@ static void do_key(const EventRecord *e)
     if (kind == WIN_NETWORK) {
         if (netpanel_key((uint8_t)c))
             refresh(WIN_NETWORK);
+        return;
+    }
+    if (kind == WIN_WIFI) {
+        if (wifipanel_key((uint8_t)c))
+            refresh(WIN_WIFI);
         return;
     }
     if (kind == WIN_DATETIME) {
@@ -1777,6 +1788,8 @@ static void idle(void)
             refresh(WIN_DATETIME);
         if (wins[WIN_NETWORK] && netpanel_changed())
             refresh(WIN_NETWORK);
+        if (wins[WIN_WIFI] && wifipanel_changed())
+            refresh(WIN_WIFI);
     }
     clock_idle();
 }

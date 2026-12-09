@@ -64,7 +64,7 @@ kernel over UART, so you don't swap SD cards for every build).
 
 ### Drivers (order of need)
 UART → mailbox → framebuffer (done) → GIC/timer → EMMC2 SD → PCIe → xHCI
-(VL805) → USB HID → GENET Ethernet → HDMI audio → Wi-Fi (late).
+(VL805) → USB HID → GENET Ethernet → HDMI audio → Wi-Fi (milestone 13, see [NETWORK.md](NETWORK.md#wi-fi)).
 
 ### Toolbox
 Native C implementations of the documented APIs (*Inside Macintosh*),

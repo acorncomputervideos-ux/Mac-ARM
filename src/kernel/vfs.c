@@ -813,8 +813,10 @@ static int copy_fork(struct copy *c, const char *src, enum vfs_fork fork, struct
             break;
         }
         c->done += (uint32_t)n;
-        if (c->progress)
-            c->progress(c->ctx, c->done, c->total);
+        if (c->progress && !c->progress(c->ctx, c->done, c->total)) {
+            r = E_CANCELED;
+            break;
+        }
     }
     vfs_close(f);
     return r;
@@ -1132,6 +1134,7 @@ const char *vfs_strerror(int err)
     case E_NOMEDIUM: return "no card";
     case E_RANGE:    return "too big for FAT32";
     case E_XDEV:     return "on another volume";
+    case E_CANCELED: return "stopped";
     default:         return "error";
     }
 }

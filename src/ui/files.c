@@ -29,6 +29,7 @@
 #include "kprintf.h"
 #include "settings.h"
 #include "vfs.h"
+#include "timer.h"
 #include "toolbox/process.h"
 #include "toolbox/resource.h"
 #include "toolbox/icons.h"
@@ -36,6 +37,7 @@
 #include "toolbox/eventmgr.h"
 #include "toolbox/quickdraw.h"
 #include "toolbox/windows.h"
+#include "toolbox/controls.h"
 #include "toolbox/dialogs.h"
 #include "toolbox/textedit.h"
 #include "toolbox/memory.h"
@@ -1019,24 +1021,150 @@ static void move_to(int idx, const char *dir)
 }
 
 
-/* ---- copying to the card ---------------------------------------------------- */
+/* ---- copying: progress, and a window with Stop ---------------------------------
+ * The window's status line shows a copy's progress as it goes. One that
+ * takes more than half a second also gets a "Copy" window, as the Finder
+ * had: the name, a bar, how much of how much, and Stop (or Escape, or
+ * Command-period), which ends it with nothing of the copy left. */
+#define COPY_WINDOW_US 500000
 static struct layout copy_L;                 /* the window, to show progress in */
 static const char *copy_name;
 static int copy_pct;
+static struct {
+    uint64_t start;
+    WindowPtr w;
+    ControlHandle stop;
+    bool stopped;
+    int drawn;                               /* the bar's width drawn, -1: nothing yet */
+} cw;
 
-static void copy_progress(void *ctx, uint64_t done, uint64_t total)
+static void size_text(char *out, int cap, uint64_t n)
+{
+    if (n < 1024)
+        ksnprintf(out, (size_t)cap, "%u bytes", (unsigned)n);
+    else if (n < 1024 * 1024)
+        ksnprintf(out, (size_t)cap, "%u KB", (unsigned)((n + 1023) / 1024));
+    else
+        ksnprintf(out, (size_t)cap, "%u.%u MB", (unsigned)(n >> 20), (unsigned)((n & 0xfffff) * 10 >> 20));
+}
+
+static void copy_begin(const struct layout *L, const char *name)
+{
+    copy_L = *L;
+    copy_name = name;
+    copy_pct = -1;
+    cw.start = timer_us();
+    cw.stopped = false;
+}
+
+static void copy_window_draw(uint64_t done, uint64_t total, bool all)
+{
+    GrafPtr save;
+    GetPort(&save);
+    SetPort(cw.w);
+    const int bw = 320;
+    int fill = total ? (int)((uint64_t)bw * done / total) : bw;
+    if (all) {
+        char l[300];
+        ui_fill(R(0, 0, 360, 92), C_PLAT);
+        ksnprintf(l, sizeof l, "Copying \"%s\"", copy_name);
+        ui_text_clipped(20, 12, l, bw, C_BLACK);
+        ui_bevel(R(19, 33, bw + 2, 12), C_SHADOW, C_WHITE);
+        ui_fill(R(20, 34, bw, 10), C_WHITE);
+        cw.drawn = 0;
+        Draw1Control(cw.stop);
+    }
+    if (fill != cw.drawn || all) {
+        ui_fill(R(20, 34, fill, 10), 0x3355cc);
+        char a[24], b[24], l[80];
+        size_text(a, sizeof a, done);
+        size_text(b, sizeof b, total);
+        ksnprintf(l, sizeof l, "%s of %s", a, b);
+        ui_fill(R(20, 52, 220, 16), C_PLAT);
+        ui_text(20, 52, l, C_SHADOW);
+        cw.drawn = fill;
+    }
+    SetPort(save);
+}
+
+static void copy_window_open(void)
+{
+    Rect b = { 0, 0, 92, 360 };
+    OffsetRect(&b, (int16_t)((screen.w - 360) / 2), (int16_t)(screen.h / 3));
+    cw.w = NewCWindow(0, &b, (const uint8_t *)"\x04" "Copy", true, movableDBoxProc, kFirstWindowOfClass,
+                      false, 0);
+    if (!cw.w)
+        return;
+    Rect sb = { 56, 270, 76, 340 };
+    cw.stop = NewControl(cw.w, &sb, (const uint8_t *)"\x04" "Stop", true, 0, 0, 1, pushButProc, 0);
+    cw.drawn = -1;
+}
+
+static void copy_end(void)
+{
+    if (cw.w) {
+        DisposeWindow(cw.w);                   /* its control too */
+        cw.w = 0;
+        cw.stop = 0;
+    }
+}
+
+/* Stop, Escape or Command-period; the window moves by its title bar. */
+static void copy_window_events(uint64_t done, uint64_t total)
+{
+    EventRecord e;
+    while (GetNextEvent(mDownMask | keyDownMask, &e)) {
+        if (e.what == keyDown) {
+            uint8_t c = e.message & charCodeMask;
+            if (c == 0x1b || (c == '.' && (e.modifiers & cmdKey)))
+                cw.stopped = true;
+            continue;
+        }
+        WindowPtr w;
+        int part = FindWindow(e.where, &w);
+        if (w != cw.w)
+            continue;                          /* the copy comes first */
+        if (part == inDrag) {
+            Rect lim = { 24, 4, (int16_t)(screen.h - 4), (int16_t)(screen.w - 4) };
+            DragWindow(w, e.where, &lim);
+            copy_window_draw(done, total, true);
+        } else if (part == inContent) {
+            GrafPtr save;
+            GetPort(&save);
+            SetPort(w);
+            Point p = e.where;
+            GlobalToLocal(&p);
+            ControlHandle c;
+            if (FindControl(p, w, &c) && c == cw.stop && TrackControl(c, p, NULL))
+                cw.stopped = true;
+            SetPort(save);
+        }
+    }
+}
+
+static bool copy_progress(void *ctx, uint64_t done, uint64_t total)
 {
     (void)ctx;
     int pct = total ? (int)(done * 100 / total) : 100;
-    if (pct == copy_pct)
-        return;
-    copy_pct = pct;
-    char l[100];
-    ksnprintf(l, sizeof l, "Copying \"%s\": %d%%", copy_name, pct);
-    const struct layout *L = &copy_L;
-    ui_fill(R(L->c.x, L->status_y + 1, L->c.w, L->c.y + L->c.h - L->status_y - 1), C_PLAT_LT);
-    ui_text(L->c.x + 8, L->status_y + 4, l, C_SHADOW);
+    if (pct != copy_pct) {
+        copy_pct = pct;
+        char l[100];
+        ksnprintf(l, sizeof l, "Copying \"%s\": %d%%", copy_name, pct);
+        const struct layout *L = &copy_L;
+        ui_fill(R(L->c.x, L->status_y + 1, L->c.w, L->c.y + L->c.h - L->status_y - 1), C_PLAT_LT);
+        ui_text(L->c.x + 8, L->status_y + 4, l, C_SHADOW);
+    }
+    if (!cw.w && done < total && timer_us() - cw.start > COPY_WINDOW_US) {
+        copy_window_open();
+        if (cw.w)
+            copy_window_draw(done, total, true);
+    } else if (cw.w) {
+        copy_window_draw(done, total, false);
+    }
+    if (cw.w)
+        copy_window_events(done, total);
     gfx_present();                              /* now, not when the copy is over */
+    return !cw.stopped;
 }
 
 /* The parent folder of a path ("/V/a/b" -> "/V/a"). */
@@ -1102,18 +1230,22 @@ static void drop_into(const struct layout *L, int idx, const char *dir, bool cop
         }
         as = cname;
     }
-    copy_L = *L;
-    copy_name = name;
-    copy_pct = -1;
+    copy_begin(L, name);
     copy_progress(NULL, 0, 1);
     int r = vfs_copy(from, dir, as, made, sizeof made, copy_progress, NULL);
+    copy_end();
     if (r == E_EXIST && ask_replace(name, false)) {
         r = vfs_delete(made);
         iconpos_forget(made);
         if (!r) {
-            copy_pct = -1;
+            copy_begin(L, name);
             r = vfs_copy(from, dir, as, made, sizeof made, copy_progress, NULL);
+            copy_end();
         }
+    }
+    if (r == E_CANCELED) {
+        set_msg(C_SHADOW, "Stopped copying \"%s\".%s", name, "");
+        return;
     }
     if (r) {
         set_msg(C_ERROR, "Can't copy \"%s\": %s", name, vfs_strerror(r));
@@ -1585,11 +1717,14 @@ void files_duplicate(rect_t r)
     char shown[64];
     ksnprintf(shown, sizeof shown, "%s", e->d.name);
     int16_t px = e->px, py = e->py;
-    copy_L = L;
-    copy_name = shown;
-    copy_pct = -1;
+    copy_begin(&L, shown);
     copy_progress(NULL, 0, 1);
     int err = vfs_copy(from, cwd, name, made, sizeof made, copy_progress, NULL);
+    copy_end();
+    if (err == E_CANCELED) {
+        set_msg(C_SHADOW, "Stopped duplicating \"%s\".%s", shown, "");
+        return;
+    }
     if (err) {
         set_msg(C_ERROR, "Can't duplicate \"%s\": %s", shown, vfs_strerror(err));
         return;

@@ -17,3 +17,4 @@
 #define E_BADFS    (-74)
 #define E_TIMEOUT  (-110)
 #define E_NOMEDIUM (-123)
+#define E_CANCELED (-125)     /* stopped by the user */

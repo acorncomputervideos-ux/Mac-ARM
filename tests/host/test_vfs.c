@@ -317,13 +317,19 @@ static void test_rename(void)
 /* ---- copying between volumes ---- */
 #define vfs_copy_(from, to, made, cap, prog, ctx) vfs_copy(from, to, NULL, made, cap, prog, ctx)
 struct prog { uint64_t done, total; int calls; };
-static void prog_cb(void *ctx, uint64_t done, uint64_t total)
+static bool prog_cb(void *ctx, uint64_t done, uint64_t total)
 {
     struct prog *p = ctx;
     CHECK(done > p->done && done <= total);
     p->done = done;
     p->total = total;
     p->calls++;
+    return true;
+}
+static bool stop_cb(void *ctx, uint64_t done, uint64_t total)   /* Stop, after the second chunk */
+{
+    (void)done, (void)total;
+    return ++*(int *)ctx < 2;
 }
 static int counted;
 static int count_cb(void *ctx, const struct vfs_dirent *e) { (void)ctx; (void)e; counted++; return 0; }
@@ -350,6 +356,11 @@ static void test_copy(void)
     struct prog pr = { 0 };
     CHECK(vfs_copy_("/Ninefold HD/Big", "/MACFILES/Copies", made, sizeof made, prog_cb, &pr) == 0);
     CHECK(pr.done == 205000 && pr.total == 205000 && pr.calls >= 4);
+    /* stopped part way: E_CANCELED, and nothing of it left */
+    int stops = 0;
+    CHECK(vfs_copy("/Ninefold HD/Big", "/MACFILES/Copies", "Big stopped", made, sizeof made, stop_cb, &stops) == E_CANCELED);
+    CHECK(stops == 2 && vfs_stat("/MACFILES/Copies/Big stopped", &d) == E_NOENT);
+    CHECK(vfs_stat("/MACFILES/Copies/._Big stopped", &d) == E_NOENT);
     CHECK(read_fork("/MACFILES/Copies/Big/fragmented.bin", VFS_DATA, buf, sizeof buf) == 200000 && is_pattern(buf, 200000, 1));
     CHECK(read_fork("/MACFILES/Copies/Big/fragmented.bin", VFS_RSRC, buf, sizeof buf) == 5000 && is_pattern(buf, 5000, 2));
     /* an application, from HFS Plus and from classic HFS */

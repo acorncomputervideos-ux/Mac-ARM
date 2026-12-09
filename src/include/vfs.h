@@ -92,8 +92,10 @@ int vfs_delete(const char *path);
  * (on E_EXIST, the path of the item in the way).
  * E_EXIST if the name is taken, E_NOSPC if it would not fit, E_RANGE for
  * a fork of 4 GB or more; on failure nothing of the copy is left.
- * `progress` (may be NULL) is called as bytes are copied. */
-typedef void (*vfs_progress)(void *ctx, uint64_t done, uint64_t total);
+ * `progress` (may be NULL) is called as bytes are copied; when it returns
+ * false the copy stops, nothing of it is left, and the result is
+ * E_CANCELED. */
+typedef bool (*vfs_progress)(void *ctx, uint64_t done, uint64_t total);
 int vfs_copy(const char *from, const char *to_dir, const char *name, char *made, int made_cap, vfs_progress progress,
              void *ctx);
 

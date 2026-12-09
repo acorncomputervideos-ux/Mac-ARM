@@ -7,7 +7,7 @@ Mac OS 9: Platinum desktop, Toolbox-compatible APIs and, eventually, classic
 PowerPC and 68k applications through CPU translation. It boots straight from
 the SD card. There is no Linux underneath, and it is not SheepShaver.
 
-> **Status: milestone 9b.** It boots on the Pi 400's Cortex-A72, turns on the
+> **Status: refinement R1** (after milestone 9b). It boots on the Pi 400's Cortex-A72, turns on the
 > MMU and caches, manages all RAM, takes interrupts (GIC-400), runs kernel
 > threads on all four cores with preemptive scheduling, reads the SD card
 > (including Apple Partition Map disks), and reads and writes FAT32 with
@@ -101,7 +101,11 @@ the SD card. There is no Linux underneath, and it is not SheepShaver.
 > with the processor: an interpreter for the PowerPC instructions
 > programs run, checked instruction by instruction against a reference
 > ([docs/PPC.md](docs/PPC.md)); milestone 9b adds its floating point,
-> IEEE arithmetic done in software. Nothing runs on it yet.
+> IEEE arithmetic done in software. Nothing runs on it yet. Refinement
+> R1 polishes the desktop: an Application menu to switch between and
+> hide programs, desktop icons for every volume, dragging that moves or
+> copies into any folder or volume, Put Away from the Bin, and a Copy
+> window with a Stop button.
 > Retro68 is not included: you build it yourself if
 > you want it. No Apple ROM or
 > system software is used. Most real 68k software

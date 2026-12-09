@@ -618,6 +618,13 @@ The shell's windows and controls are:
   volume's top level if that folder has gone. Each Bin remembers where
   its items came from in a hidden `.origins` file (one line for each:
   its name in the Bin, a tab, its old path); Empty Bin removes it too.
+- **The Copy window** (R1c): a copy (dragging, Duplicate) shows its
+  progress in the window's status line, and one that takes longer than
+  half a second also gets a movable "Copy" window with the name, a bar,
+  how much of how much, and a Stop button (Escape and Command-period
+  stop too). `vfs_copy`'s progress callback returns whether to go on;
+  a stopped copy ends with `E_CANCELED` and nothing of it left on the
+  card. Other programs keep running while the Finder copies.
 
 ![The Restart confirmation alert](media/ninefold-m6d-alert.png)
 

@@ -284,6 +284,41 @@ drawn entirely through QuickDraw calls in a colour port
   screen; it is never in the back buffer, so drawing never has to hide
   it. `SetCursor` takes a 16×16 `Cursor` with mask and hot spot.
 
+## Keyboard layouts (`src/toolbox/kchr.c`)
+
+- Layouts are `'KCHR'` resources in the ROM, made by `tools/kchr.py` from
+  a table of each layout's keys (written for Ninefold from the printed
+  keyboards; no Apple resource is used): U.S., British, German, French,
+  Spanish, Italian, Swedish, Danish, Norwegian and Portuguese.
+- The format is the documented one (*Inside Macintosh: Text*, "Keyboard
+  Resources"): a modifier map choosing one of six tables (plain, Shift,
+  Caps Lock, Option, Option-Shift, Control), then dead-key records each
+  listing its completions and the accent to type when none matches.
+  Either Alt key is Option, so Alt Gr types the symbols printed on the
+  right of the keys.
+- `KeyTranslate` works on any version-2 `'KCHR'` an application passes it
+  (and keeps its dead-key state); `kbd_translate` is the same through the
+  layout in use. A dead key types nothing; the next key gives the
+  combined letter (`^` then `e` is `ê`), or the accent then the key.
+- The **Keyboard** control panel (Apple menu) lists the layouts, saves the
+  choice as `keyboard.layout` in `settings.txt`, and has a line to try it.
+
+## Date and time (`src/kernel/clock.c`)
+
+- The Pi 400 has no battery-backed clock and Ninefold has no network, so
+  the time is an offset from the ARM generic timer. It is saved as
+  `clock.time` (Mac seconds) when set, every 15 minutes, and at Restart
+  and Shut Down; at start the clock carries on from it. Time spent
+  switched off is lost, so the clock is behind after a power-off until it
+  is set again. With no saved time it counts from the time the kernel was
+  built, and Date & Time says so in red.
+- `GetDateTime`, `ReadDateTime`, `SetDateTime` and the low-memory `Time`
+  use it, as do the dates of files written to FAT volumes.
+- The **Date & Time** control panel (Apple menu): click a field, then type
+  digits or use the arrows (or Tab and the arrow keys), and click Set or
+  press Return. Options: 24-hour clock (`clock.24h`) and the menu-bar
+  clock (`clock.menubar`).
+
 ## Window Manager (`src/toolbox/windows.c`)
 
 - A window is a `CWindowRecord` in guest memory, in the documented

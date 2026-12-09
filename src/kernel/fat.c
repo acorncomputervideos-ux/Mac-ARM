@@ -75,10 +75,18 @@ static uint32_t ents_per_clus(struct fat_vol *v) { return v->spc * (BLOCK_SIZE /
 static uint32_t clus_sec(struct fat_vol *v, uint32_t c) { return v->data_start + (c - 2) * v->spc; }
 static bool clus_ok(struct fat_vol *v, uint32_t c) { return c >= 2 && c < v->nclusters + 2; }
 
-/* Timestamps: there is no RTC on the Pi, so files carry the kernel's build
- * time until the Date & Time control panel (and NTP) exist. */
+static void (*clock_fn)(uint16_t *date, uint16_t *time);
+
+void fat_set_clock(void (*fn)(uint16_t *date, uint16_t *time)) { clock_fn = fn; }
+
+/* The time for new and written files: the system clock, or (in host tests
+ * and before the clock is set up) the time this file was compiled. */
 static void now_dos(uint16_t *date, uint16_t *time)
 {
+    if (clock_fn) {
+        clock_fn(date, time);
+        return;
+    }
     static const char mon[] = "JanFebMarAprMayJunJulAugSepOctNovDec";
     const char *d = __DATE__, *t = __TIME__;     /* "Mmm dd yyyy", "hh:mm:ss" */
     int m = 1;

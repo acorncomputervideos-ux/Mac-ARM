@@ -104,7 +104,7 @@ disasm: $(BUILD)/kernel8.elf
 # Test SD card image for QEMU (SCHEME=mbr|gpt|apm). Never touches real cards.
 SCHEME ?= mbr
 # Built-in resources (the shell's menus and windows), linked into the kernel
-$(BUILD)/ROM.rsrc: tools/mkrom.py tools/mksystem.py tools/rsrc.py tools/icons.py $(wildcard third_party/fonts/*.bdf)
+$(BUILD)/ROM.rsrc: tools/mkrom.py tools/mksystem.py tools/rsrc.py tools/icons.py tools/kchr.py $(wildcard third_party/fonts/*.bdf)
 	@mkdir -p $(@D)
 	python3 tools/mkrom.py $@
 $(BUILD)/src/toolbox/romrsrc.o: $(BUILD)/ROM.rsrc
@@ -218,6 +218,9 @@ test: $(BUILD)/System.rsrc $(BUILD)/ROM.rsrc $(BUILD)/apps/Sketch.elf $(M68K_APP
 	python3 tests/host/check_pict_ours.py $(BUILD)/tests/pict
 	$(HOSTCC) -std=c11 -O1 -Wall -Wextra -Isrc/include -Isrc tests/host/test_utils.c $(TB_QD) -o $(BUILD)/tests/test_utils
 	$(BUILD)/tests/test_utils $(BUILD)/System.rsrc
+	@# Toolbox: keyboard layouts ('KCHR') and KeyTranslate
+	$(HOSTCC) -std=c11 -O1 -Wall -Wextra -Isrc/include -Isrc tests/host/test_kchr.c src/toolbox/kchr.c $(TB_QD) -o $(BUILD)/tests/test_kchr
+	$(BUILD)/tests/test_kchr $(BUILD)/ROM.rsrc
 	@# Toolbox: Apple event descriptors, lists, records and events
 	$(HOSTCC) -std=c11 -O1 -Wall -Wextra -Isrc/include -Isrc tests/host/test_aem.c src/toolbox/aem.c src/toolbox/memory.c -o $(BUILD)/tests/test_aem
 	$(BUILD)/tests/test_aem
@@ -268,7 +271,7 @@ test: $(BUILD)/System.rsrc $(BUILD)/ROM.rsrc $(BUILD)/apps/Sketch.elf $(M68K_APP
 	@# 68k applications: the trap table is current, then the dispatcher on hand-written programs and Hello 68k
 	python3 tools/traps68k.py kernel $(BUILD)/tests/traps_gen.inc && cmp -s $(BUILD)/tests/traps_gen.inc src/mac68k/traps_gen.inc || { echo "src/mac68k/traps_gen.inc is stale: python3 tools/traps68k.py kernel src/mac68k/traps_gen.inc"; exit 1; }
 	python3 tests/host/mk_mac68k_tests.py $(BUILD)/tests/mac68k 129
-	$(HOSTCC) -std=c11 -O1 -Wall -Wextra -DHOST_TEST -Isrc/include -Isrc tests/host/test_mac68k.c src/mac68k/dispatch.c src/m68k/m68k.c src/toolbox/lists.c src/toolbox/filemgr.c src/toolbox/stdfile.c src/toolbox/resource_vfs.c $(VFS_SRC) src/toolbox/dialogs.c src/toolbox/textedit.c src/toolbox/controls.c src/toolbox/menus.c src/toolbox/windows.c src/toolbox/eventmgr.c $(TB_QD) $(SANE_SRC) -o $(BUILD)/tests/test_mac68k
+	$(HOSTCC) -std=c11 -O1 -Wall -Wextra -DHOST_TEST -Isrc/include -Isrc tests/host/test_mac68k.c src/mac68k/dispatch.c src/toolbox/kchr.c src/m68k/m68k.c src/toolbox/lists.c src/toolbox/filemgr.c src/toolbox/stdfile.c src/toolbox/resource_vfs.c $(VFS_SRC) src/toolbox/dialogs.c src/toolbox/textedit.c src/toolbox/controls.c src/toolbox/menus.c src/toolbox/windows.c src/toolbox/eventmgr.c $(TB_QD) $(SANE_SRC) -o $(BUILD)/tests/test_mac68k
 	python3 tools/mksdimg.py $(BUILD)/tests/mac68k.img --sample > /dev/null
 	$(if $(R68_APPS),NINEFOLD_ALMANAC=$(BUILD)/apps68k/._Almanac NINEFOLD_INTEREST=$(BUILD)/apps68k/._Interest NINEFOLD_PLOTTER=$(BUILD)/apps68k/._Plotter NINEFOLD_GAZETTE=$(BUILD)/apps68k/._Gazette NINEFOLD_COURIER=$(BUILD)/apps68k/._Courier NINEFOLD_TELEGRAPH=$(BUILD)/apps68k/._Telegraph )$(BUILD)/tests/test_mac68k $(BUILD)/ROM.rsrc $(BUILD)/System.rsrc $(BUILD)/tests/mac68k $(if $(M68K_APPS),$(dir $(firstword $(M68K_APPS)))._Hello68k $(BUILD)/tests/mac68k.img $(dir $(firstword $(M68K_APPS)))._Jotter)
 

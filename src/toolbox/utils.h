@@ -31,3 +31,8 @@ void SetString(Handle h, const uint8_t *pstr);
 typedef struct { int16_t year, month, day, hour, minute, second, dayOfWeek; } DateTimeRec;
 void SecondsToDate(uint32_t secs, DateTimeRec *d);
 uint32_t DateToSeconds(const DateTimeRec *d);
+/* The current time (GetDateTime, ReadDateTime, the low-memory Time): the
+ * kernel's clock once SetDateTimeSource has named it; a fixed time before. */
+void GetDateTime(uint32_t *secs);
+void SetDateTime(uint32_t secs);            /* ignored without a source */
+void SetDateTimeSource(uint32_t (*get)(void), void (*set)(uint32_t));

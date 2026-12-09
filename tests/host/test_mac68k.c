@@ -24,6 +24,10 @@
 
 #include "vfs_shims.h"
 
+/* the keyboard layouts' setting (kchr.c): none here */
+const char *settings_get(const char *key, const char *def) { (void)key; return def; }
+void settings_set(const char *key, const char *value) { (void)key; (void)value; }
+
 static int fails;
 #define CHECK(c, ...) do { if (!(c)) { printf("FAIL %s:%d: ", __FILE__, __LINE__); printf(__VA_ARGS__); printf("\n"); fails++; } } while (0)
 

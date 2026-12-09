@@ -15,7 +15,8 @@
  *   (src/toolbox/intl.c) unless the application has 'itl0'/'itl1';
  * - temporary memory comes from the application's own heap;
  * - the Print Manager reports that there is no printer;
- * - KeyTranslate knows the US keyboard only, without dead keys.
+ * - KeyTranslate uses the 'KCHR' it is given (src/toolbox/kchr.c),
+ *   dead keys included; keys a KCHR leaves empty get the US ones.
  */
 
 /* ---- small helpers ---- */
@@ -897,13 +898,20 @@ static void sp_KeyTranslate(struct trapctx *t)
 {
     ARGS;
     POP(10);
-    uint32_t state = rd32(sp);
+    uint32_t state = rd32(sp), data = rd32(sp + 6);
     uint16_t code = rd16(sp + 4);
     if (state && !arg_ptr(t, state, 4))
         return;
+    uint32_t st = state ? rd32(state) : 0, r = 0;
+    if (data && data < guest_size && guest_size - data >= 260 && rd16(data) == 2) {
+        uint32_t len = MIN(guest_size - data, 65536u);
+        r = kchr_translate(Gn(data, len), len, code, &st);
+    }
+    if (!r && !st)
+        r = us_key(code & 0x7f, code >> 8);
     if (state)
-        wr32(state, 0);
-    wr32(t->sp, us_key(code & 0x7f, code >> 8));
+        wr32(state, st);
+    wr32(t->sp, r);
 }
 
 /* Microseconds: A0 the high long, D0 the low */

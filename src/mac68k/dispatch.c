@@ -22,6 +22,7 @@
  *    written by hand below.
  */
 #include "mac68k/mac68k.h"
+#include "toolbox/kchr.h"
 #include "toolbox/memory.h"
 #include "toolbox/resource.h"
 #include "toolbox/quickdraw.h"
@@ -66,7 +67,12 @@ enum {
 
 /* There is no clock: the date starts at 1 January 2026 when Ninefold
  * starts (seconds from 1 January 1904, the Mac's epoch). */
-#define BOOT_TIME ((uint32_t)(122u * 365u + 30u) * 86400u)
+static uint32_t now_secs(void)
+{
+    uint32_t t;
+    GetDateTime(&t);
+    return t;
+}
 
 /* ---- the trap routines' context ---- */
 struct trapctx {
@@ -1635,7 +1641,11 @@ static void os_trap(struct mac68k_app *app, uint16_t w)
     }
     case 0x39:                                          /* ReadDateTime: A0 -> seconds */
         if (ok_range(a0, 4))
-            wr32(a0, BOOT_TIME + TickCount() / 60);
+            wr32(a0, now_secs());
+        set_d0(c, 0);
+        return;
+    case 0x3A:                                          /* SetDateTime: D0 seconds */
+        SetDateTime(c->d[0]);
         set_d0(c, 0);
         return;
     case 0x3B: {                                        /* Delay: A0 ticks -> D0 final ticks */
@@ -1780,7 +1790,7 @@ static void toolbox_trap(struct mac68k_app *app, uint16_t w)
 void mac68k_sync(struct mac68k_app *app)
 {
     wr32(LM_Ticks, TickCount());
-    wr32(LM_Time, BOOT_TIME + TickCount() / 60);
+    wr32(LM_Time, now_secs());
     wr32(LM_CurrentA5, app->a5);
     wr32(LM_CurStackBase, app->stack_top);
     wr32(LM_ApplLimit, app->world);

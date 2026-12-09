@@ -81,6 +81,26 @@ static int64_t days_from_civil(int64_t y, int m, int d)
     return era * 146097 + doe - 719468 + 24107;       /* 1970-01-01 is day 24107 since 1904 */
 }
 
+static uint32_t (*time_source)(void);
+static void (*time_setter)(uint32_t);
+
+void SetDateTimeSource(uint32_t (*get)(void), void (*set)(uint32_t))
+{
+    time_source = get;
+    time_setter = set;
+}
+
+void SetDateTime(uint32_t secs)
+{
+    if (time_setter)
+        time_setter(secs);
+}
+
+void GetDateTime(uint32_t *secs)
+{
+    *secs = time_source ? time_source() : (uint32_t)(122u * 365u + 30u) * 86400u;   /* 1 January 2026 */
+}
+
 void SecondsToDate(uint32_t secs, DateTimeRec *r)
 {
     int64_t days = secs / 86400, rem = secs % 86400;

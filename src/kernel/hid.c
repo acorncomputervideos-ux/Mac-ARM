@@ -3,8 +3,9 @@
  * into kernel events: EV_KEY_DOWN with Mac-style character codes,
  * EV_MOUSE_DOWN/UP and coalesced EV_MOUSE_MOVED.
  *
- * Keyboard layout: US for now (the Pi 400 also ships in UK and other
- * layouts; keyboard layouts become KCHR-style resources in the Toolbox).
+ * The character in each key event is the U.S. one; the Toolbox turns the
+ * key (its HID usage) into the character of the chosen layout, through a
+ * 'KCHR' resource (toolbox/kchr.c). Caps Lock travels as KEY_CAPS.
  */
 #include "usb.h"
 #include "drivers/xhci.h"
@@ -71,6 +72,7 @@ static int usage_char(uint8_t u, uint8_t mods, bool caps)
     case 0x51: return KEY_DOWN;
     case 0x52: return KEY_UP;
     case 0x58: return KEY_RETURN;              /* keypad Enter */
+    case 0x64: return shift ? '|' : '\\';      /* the ISO key left of Z */
     default:   return -1;
     }
 }
@@ -105,7 +107,7 @@ static void keyboard_report(struct hid *h, const uint8_t *r, int n)
         int c = usage_char(u, mods, h->caps);
         if (c < 0)
             continue;
-        uint32_t msg = (uint32_t)c | (uint32_t)u << 8 | (uint32_t)mods << 16;
+        uint32_t msg = (uint32_t)c | (uint32_t)u << 8 | (uint32_t)mods << 16 | (h->caps ? KEY_CAPS : 0);
         event_post(EV_KEY_DOWN, msg);
         h->repeat_key = u;
         h->repeat_msg = msg;
@@ -116,7 +118,8 @@ static void keyboard_report(struct hid *h, const uint8_t *r, int n)
         if (u >= 4 && u != 0x39 && !in_report(rep, u)) {
             int c = usage_char(u, mods, h->caps);
             if (c >= 0)
-                event_post(EV_KEY_UP, (uint32_t)c | (uint32_t)u << 8 | (uint32_t)mods << 16);
+                event_post(EV_KEY_UP, (uint32_t)c | (uint32_t)u << 8 | (uint32_t)mods << 16 |
+                                      (h->caps ? KEY_CAPS : 0));
         }
     }
     if (mods != h->prev[0])

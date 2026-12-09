@@ -16,6 +16,7 @@
  */
 #include "toolbox/eventsrc.h"
 #include "toolbox/eventmgr.h"
+#include "toolbox/kchr.h"
 #include "gfx/gfx.h"
 #include "events.h"
 #include "kprintf.h"
@@ -39,7 +40,14 @@ static const uint8_t hid_mac[0x53] = {
     [0x4f] = 0x7c, [0x50] = 0x7b, [0x51] = 0x7d, [0x52] = 0x7e,
 };
 
-static uint8_t mac_key(uint8_t usage) { return usage < sizeof hid_mac ? hid_mac[usage] : 0x7f; }
+static uint8_t mac_key(uint8_t usage)
+{
+    if (usage == 0x32)                  /* ISO # (where ANSI has \) */
+        return 0x2a;
+    if (usage == 0x64)                  /* the ISO key left of Z */
+        return 0x0a;
+    return usage < sizeof hid_mac ? hid_mac[usage] : 0x7f;
+}
 
 /* The key a US keyboard would have used for a character (serial input). */
 static uint8_t key_of_char(uint8_t c)
@@ -58,6 +66,7 @@ static uint16_t mac_mods(uint32_t usb)
     if (usb & MOD_CMD)    m |= cmdKey;
     if (usb & MOD_SHIFT)  m |= shiftKey;
     if (usb & MOD_OPTION) m |= optionKey;
+    if (usb & 0x40)       m |= rightOptionKey;  /* right Alt: AltGr */
     if (usb & MOD_CTRL)   m |= controlKey;
     return m;
 }
@@ -151,8 +160,19 @@ static void feed(const struct event *e)
                 serial_char(c);
             break;
         }
-        em_input_modifiers(mac_mods(e->message >> 16));
-        em_input_key(c, mac_key(usage), e->what == EV_KEY_DOWN, e->message & KEY_REPEAT);
+        uint16_t mods = mac_mods(e->message >> 16) | ((e->message & KEY_CAPS) ? alphaLock : 0);
+        em_input_modifiers(mods);
+        /* the character from the keyboard layout (dead keys wait for the next key) */
+        uint8_t vk = mac_key(usage);
+        bool down = e->what == EV_KEY_DOWN;
+        uint32_t t = kbd_translate(vk, mods, !down, c);
+        if (!t && down)
+            break;
+        if ((t >> 16) & 0xff) {                        /* an accent that did not combine */
+            em_input_key((uint8_t)(t >> 16), vk, true, false);
+            em_input_key((uint8_t)(t >> 16), vk, false, false);
+        }
+        em_input_key((uint8_t)t, vk, down, e->message & KEY_REPEAT);
         break;
     }
     case EV_DISK:

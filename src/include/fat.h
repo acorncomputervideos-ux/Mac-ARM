@@ -43,6 +43,9 @@ void fat_unmount(struct fat_vol *v);           /* no file of it may be open */
 const char *fat_label(struct fat_vol *v);
 bool fat_writable(struct fat_vol *v);
 void fat_set_writable(struct fat_vol *v, bool rw);
+/* Where new and written files get their date and time (the kernel's clock);
+ * unset, they get the time fat.c was compiled. */
+void fat_set_clock(void (*fn)(uint16_t *date, uint16_t *time));
 uint64_t fat_total_bytes(struct fat_vol *v);
 int64_t  fat_free_bytes(struct fat_vol *v);       /* -1 if unknown */
 uint32_t fat_cluster_bytes(struct fat_vol *v);

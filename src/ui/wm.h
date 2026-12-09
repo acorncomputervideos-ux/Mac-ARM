@@ -21,7 +21,8 @@
 #define TITLE_H  19
 
 enum win_kind { WIN_NONE, WIN_ABOUT, WIN_HELP, WIN_VOLUME, WIN_CPU, WIN_DEMO,
-                WIN_FILES, WIN_TEXT, WIN_PICTURE, WIN_DESKSET, WIN_QD };
+                WIN_FILES, WIN_TEXT, WIN_PICTURE, WIN_DESKSET, WIN_QD,
+                WIN_KEYBOARD, WIN_DATETIME, WIN_LAST = WIN_DATETIME };
 
 /* Erase a window's content area to white (the title is the Window
  * Manager's: see SetWTitle). */
@@ -122,6 +123,17 @@ const char *panel_mode_label(int i);
 int panel_mode(void);
 bool panel_mode_enabled(int i);
 bool panel_set_mode(int i);                  /* true: changed (desktop needs redraw) */
+
+/* ctlpanels.c: the Keyboard and Date & Time control panels. */
+void kbdpanel_draw(rect_t r);
+bool kbdpanel_click(rect_t r, int x, int y);         /* true: redraw */
+bool kbdpanel_key(uint8_t ch);                       /* true: redraw */
+void datepanel_draw(rect_t r);
+bool datepanel_click(rect_t r, int x, int y, bool *redraw);   /* true: the menu bar changed */
+bool datepanel_key(uint8_t ch, uint8_t code, bool *menubar);  /* true: redraw */
+bool datepanel_live(void);                           /* showing the running clock */
+/* desktop.c: the time as the menu bar shows it ("Wed 2:05 PM" or "14:05"). */
+void clock_text(uint32_t secs, char *buf, size_t n, bool weekday);
 
 /* qddemo.c: Special > QuickDraw Demo, drawn through QuickDraw into the
  * current port (the demo window, during its update). */

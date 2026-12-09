@@ -18,6 +18,8 @@ the SD card. There is no Linux underneath, and it is not SheepShaver.
 > Milestone 5 adds a USB stack (xHCI, hubs, HID keyboard and mouse) that
 > passes automated tests in QEMU; the Pi 4 / Pi 400 PCIe and VL805 bring-up
 > is written but not yet tested on real hardware ([docs/USB.md](docs/USB.md)).
+> R4 adds USB sticks and card readers, ten keyboard layouts and a clock
+> kept across restarts (the Pi 400 has no battery clock).
 > The serial console still works as an input. Milestone 6a starts the
 > Toolbox: a Mac-format Memory Manager (handles in a big-endian guest
 > address space), a Resource Manager, and a Font Manager drawing the

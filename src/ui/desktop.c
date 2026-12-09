@@ -57,13 +57,16 @@
 #include "ui/uidraw.h"
 #include "vfs.h"
 #include "toolbox/process.h"
+#include "toolbox/utils.h"
+#include "toolbox/kchr.h"
+#include "clock.h"
 
 /* ---- State --------------------------------------------------------------- */
 static uint64_t g_boot_el;
 static uint64_t g_boot_us;
 
-static WindowPtr wins[WIN_QD + 1];          /* one window per kind, made on first use */
-static ControlHandle sbar[WIN_QD + 1];      /* vertical scroll bars: Files, Text */
+static WindowPtr wins[WIN_LAST + 1];          /* one window per kind, made on first use */
+static ControlHandle sbar[WIN_LAST + 1];      /* vertical scroll bars: Files, Text */
 static ControlHandle radios[3];             /* Desktop Settings: picture mode */
 
 /* Desktop icons: the card, the Bin (at the bottom), and each other
@@ -77,7 +80,7 @@ static uint32_t last_click_when;
 
 /* menu IDs and item numbers (tools/mkrom.py) */
 enum { MENU_APPLE = 128, MENU_FILE, MENU_EDIT, MENU_VIEW, MENU_SPECIAL, MENU_HELP };
-enum { I_ABOUT = 1, I_DESKSET = 3 };
+enum { I_ABOUT = 1, I_DESKSET = 3, I_KEYBOARD = 4, I_DATETIME = 5 };
 enum { I_NEW_FOLDER = 1, I_OPEN = 2, I_OPEN_VOLUME = 3, I_GET_INFO = 5, I_DUPLICATE = 6, I_MOVE_TO_BIN = 8,
        I_PUT_AWAY = 9, I_CLOSE = 11 };
 enum { I_AS_ICONS = 1, I_AS_LIST = 2, I_BY_NAME = 4, I_BY_KIND = 7, I_CLEAN_UP = 9 };
@@ -88,12 +91,29 @@ enum { ALRT_RESTART = 128, ALRT_SHUTDOWN = 129, ALRT_ERROR = 130, DLOG_NEW_FOLDE
 enum { NF_CREATE = 1, NF_CANCEL = 2, NF_NAME = 4 };
 
 /* ---- Menu bar extras ------------------------------------------------------ */
+/* The time as the menu bar shows it: "Wed 2:05 PM" or "Wed 14:05". */
+void clock_text(uint32_t secs, char *buf, size_t n, bool weekday)
+{
+    static const char days[] = "SunMonTueWedThuFriSat";
+    DateTimeRec d;
+    SecondsToDate(secs, &d);
+    char day[5] = "";
+    if (weekday) {
+        memcpy(day, days + (d.dayOfWeek - 1) * 3, 3);
+        day[3] = ' ';
+        day[4] = 0;
+    }
+    if (clock_24h())
+        ksnprintf(buf, n, "%s%d:%02d", day, d.hour, d.minute);
+    else
+        ksnprintf(buf, n, "%s%d:%02d %s", day, (d.hour + 11) % 12 + 1, d.minute, d.hour < 12 ? "AM" : "PM");
+}
+
 static void draw_clock(void)
 {
-    char buf[32];
-    uint64_t s = (timer_us() - g_boot_us) / 1000000;
-    ksnprintf(buf, sizeof buf, "Up %u:%02u:%02u",
-              (unsigned)(s / 3600), (unsigned)(s / 60 % 60), (unsigned)(s % 60));
+    char buf[32] = "";
+    if (clock_in_menubar())
+        clock_text(clock_now(), buf, sizeof buf, true);
     int w = gfx_text_width(buf);
     gfx_fill(R(screen.w - 130, 1, 130 - 12, MENU_H - 2), C_PLAT);
     gfx_text(screen.w - 12 - w, 4, buf, C_BLACK);
@@ -400,6 +420,8 @@ static void draw_content(int kind, rect_t r)
     case WIN_TEXT:    viewer_draw_text(r); break;
     case WIN_PICTURE: viewer_draw_picture(r); break;
     case WIN_DESKSET: panel_draw(r); break;
+    case WIN_KEYBOARD: kbdpanel_draw(r); break;
+    case WIN_DATETIME: datepanel_draw(r); break;
     case WIN_CPU:     draw_cpu(r); break;
     case WIN_DEMO:    draw_demo(r); break;
     default:          draw_window_frame(r, ""); break;
@@ -409,7 +431,7 @@ static void draw_content(int kind, rect_t r)
 /* ---- Windows ---------------------------------------------------------------- */
 static int kind_of(WindowPtr w)
 {
-    for (int k = 1; k <= WIN_QD; k++)
+    for (int k = 1; k <= WIN_LAST; k++)
         if (w && wins[k] == w)
             return k;
     return WIN_NONE;
@@ -850,7 +872,7 @@ static void repaint_all(void)
         if (GetMenuHandle((int16_t)i))
             CalcMenuSize(GetMenuHandle((int16_t)i));
     DrawMenuBar();
-    for (int k = 1; k <= WIN_QD; k++)
+    for (int k = 1; k <= WIN_LAST; k++)
         update_title(k);
     PaintBehind(wm_first_window(), GetGrayRgn());
 }
@@ -1173,7 +1195,8 @@ static void do_command(int32_t choice)
     }
     switch (id) {
     case MENU_APPLE:
-        open_kind(item == I_DESKSET ? WIN_DESKSET : WIN_ABOUT);
+        open_kind(item == I_DESKSET ? WIN_DESKSET : item == I_KEYBOARD ? WIN_KEYBOARD
+                  : item == I_DATETIME ? WIN_DATETIME : WIN_ABOUT);
         break;
     case MENU_FILE:
         if (item == I_NEW_FOLDER) {
@@ -1258,12 +1281,16 @@ static void do_command(int32_t choice)
         case I_PDEMO:    demo_begin(); break;
         case I_QDDEMO:   open_kind(WIN_QD); break;
         case I_RESTART:
-            if (CautionAlert(ALRT_RESTART, NULL) == 1 && quit_applications("Restart"))
+            if (CautionAlert(ALRT_RESTART, NULL) == 1 && quit_applications("Restart")) {
+                clock_save();
                 system_restart();
+            }
             break;
         case I_SHUTDOWN:
-            if (CautionAlert(ALRT_SHUTDOWN, NULL) == 1 && quit_applications("Shut Down"))
+            if (CautionAlert(ALRT_SHUTDOWN, NULL) == 1 && quit_applications("Shut Down")) {
+                clock_save();
                 system_shutdown();
+            }
             break;
         }
         break;
@@ -1413,6 +1440,18 @@ static void content_click(WindowPtr w, Point p, uint32_t when)
             refresh(WIN_DESKSET);
         }
         break;
+    case WIN_KEYBOARD:
+        if (kbdpanel_click(r, p.h, p.v))
+            refresh(WIN_KEYBOARD);
+        break;
+    case WIN_DATETIME: {
+        bool redraw;
+        if (datepanel_click(r, p.h, p.v, &redraw))
+            draw_clock();
+        if (redraw)
+            refresh(WIN_DATETIME);
+        break;
+    }
     }
 }
 
@@ -1546,6 +1585,19 @@ static void do_key(const EventRecord *e)
         return;
     }
     int kind = kind_of(FrontWindow());
+    if (kind == WIN_KEYBOARD) {
+        if (kbdpanel_key((uint8_t)c))
+            refresh(WIN_KEYBOARD);
+        return;
+    }
+    if (kind == WIN_DATETIME) {
+        bool mb;
+        if (datepanel_key((uint8_t)c, (uint8_t)code, &mb))
+            refresh(WIN_DATETIME);
+        if (mb)
+            draw_clock();
+        return;
+    }
     if (kind == WIN_FILES && files_renaming()) {
         GrafPtr save;
         GetPort(&save);
@@ -1592,6 +1644,11 @@ static void do_disk(void)
         if (toolbox_open_system())
             uifonts_load();
         appearance_load();
+        static bool kbd_done;
+        if (!kbd_done) {                    /* the layout saved in settings.txt */
+            kbd_done = true;
+            kbd_load_setting();
+        }
     }
     repaint_all();          /* new fonts, volume name, desktop picture */
 }
@@ -1693,7 +1750,10 @@ static void idle(void)
         last_s = s;
         draw_clock();
         refresh(WIN_CPU);
+        if (datepanel_live())
+            refresh(WIN_DATETIME);
     }
+    clock_idle();
 }
 
 /* While a modal dialog or alert is up: the other windows still update,
@@ -1727,6 +1787,7 @@ static bool start_toolbox(void)
     uifonts_load();                         /* the ROM's fonts, until the System file opens */
     mm_hooks.draw_logo = draw_logo;
     mm_hooks.draw_extras = draw_clock;
+    SetDateTimeSource(clock_now, clock_set);
     mm_hooks.draw_app_icon = draw_app_icon;
     mm_hooks.right_margin = 136;            /* the clock */
     wm_hooks.paint_desk = paint_desk;

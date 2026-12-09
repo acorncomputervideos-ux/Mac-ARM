@@ -29,6 +29,7 @@ enum {
 enum {
     activeFlag = 0x0001, btnState = 0x0080, cmdKey = 0x0100, shiftKey = 0x0200,
     alphaLock = 0x0400, optionKey = 0x0800, controlKey = 0x1000,
+    rightShiftKey = 0x2000, rightOptionKey = 0x4000, rightControlKey = 0x8000,
 };
 #define charCodeMask 0x000000ffu
 #define keyCodeMask  0x0000ff00u

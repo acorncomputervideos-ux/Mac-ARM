@@ -61,9 +61,41 @@ for a device behind the hub, the transaction-translator path.
 | Mouse motion | `EV_MOUSE_MOVED`, dx/dy summed per poll (signed 16 bits each) |
 | Mouse buttons | `EV_MOUSE_DOWN` / `EV_MOUSE_UP`, message = button 1–3 |
 
-Keyboard layout: US only for now. In the desktop, the mouse moves the
-pointer (with acceleration) and the left button clicks; arrow keys still
-move the pointer.
+Keyboard layout: the HID driver reports where a key is (its usage) and
+which modifiers are down, including Caps Lock; the Event Manager turns that
+into a Mac virtual key code and a character through the layout chosen in
+the **Keyboard** control panel (`'KCHR'` resources, see
+[TOOLBOX.md](TOOLBOX.md#keyboard-layouts-srctoolboxkchrc)). The ISO key left
+of Z and the ISO `#` key have their own codes, so British and European
+keyboards get every key. In the desktop, the mouse moves the pointer (with
+acceleration) and the left button clicks; arrow keys still move the pointer.
+
+## Mass storage (`src/kernel/msc.c`)
+
+USB sticks, card readers and disks that speak the **Bulk-Only Transport**
+(class 8, subclass 6, protocol 0x50; almost all of them):
+
+- `xhci.c` opens the two bulk endpoints; a transfer that times out is
+  stopped (Stop Endpoint, Set TR Dequeue Pointer) and a stalled one is
+  cleared, so a misbehaving device cannot wedge the controller.
+- Each command is a 31-byte CBW, the data, and a 13-byte CSW; on a phase
+  error the driver does the reset recovery (Bulk-Only Mass Storage Reset,
+  then Clear Feature on both endpoints).
+- SCSI: INQUIRY, TEST UNIT READY (waiting up to 5 s for slow card
+  readers), REQUEST SENSE, READ CAPACITY (10, then 16 above 2 TB),
+  MODE SENSE(6) for the write-protect switch, READ/WRITE (10 or 16),
+  SYNCHRONIZE CACHE before eject, START STOP UNIT to eject.
+- Each disk is a block device `usbN`. A thread reads its partition map and
+  mounts what it finds (FAT32 read-write, HFS/HFS+ read-only, as on the
+  card); a volume appears on the desktop with a USB icon.
+- **Eject** (Special menu, Command-E, or dragging the icon to the Bin)
+  unmounts the disk's volumes — disk images on them first — and refuses
+  while files are open. Pulling a stick out without ejecting unmounts it
+  at once: windows showing it go back to the volume list, and open files
+  return "disk removed".
+
+Not done: the UAS protocol (USB 3 disks fall back to Bulk-Only), more than
+one LUN per device, CBI floppy drives.
 
 ## Testing without a Pi
 
@@ -75,7 +107,9 @@ builds `tests/usb-virt/`, a small bare-metal program that runs the **same**
 `xhci.c`, `usb.c` and `hid.c` on QEMU's `virt` machine with QEMU's own xHCI
 controller, a hub, a keyboard behind the hub and a mouse. `run.py` types
 keys, moves and clicks the mouse and unplugs and replugs both devices
-through the QEMU monitor, then checks the events (13 checks).
+through the QEMU monitor, then checks the events. It also plugs in a USB
+stick (at SuperSpeed and at full speed behind the hub), reads, writes and
+reads back, pulls it out mid-use, and plugs it in write-protected.
 
 What this does **not** cover:
 
@@ -99,6 +133,6 @@ What this does **not** cover:
 
 ## Not yet
 
-USB interrupts (MSI), mass storage, USB 3 hubs on real hardware, non-US
-keyboard layouts, full HID report descriptor parsing (only the boot
-protocol), audio and network adapters.
+USB interrupts (MSI), USB 3 hubs on real hardware, full HID report
+descriptor parsing (only the boot protocol), UAS disks, audio and network
+adapters. Mass storage and keyboard layouts are done (R4).

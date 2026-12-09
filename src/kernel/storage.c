@@ -19,6 +19,8 @@
 #include "vfs.h"
 #include "settings.h"
 #include "usb.h"
+#include "clock.h"
+#include "fat.h"
 
 struct storage_status storage;
 
@@ -159,12 +161,14 @@ static void storage_thread(void *arg)
 
     if (vfs_volume_count())
         settings_load();
+    clock_load();
     storage.state = STORAGE_READY;
     event_post(EV_DISK, 0);
 }
 
 void storage_start(void)
 {
+    fat_set_clock(clock_dos);
     storage.state = STORAGE_PROBING;
     thread_create("storage", storage_thread, NULL, -1);
 }

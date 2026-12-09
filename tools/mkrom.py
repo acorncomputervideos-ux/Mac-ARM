@@ -23,6 +23,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from rsrc import ResourceFork
 import mksystem
 import icons
+import kchr
 
 ROM_FONTS = [
     (0, "Ninefold System", False, [("ninefold-system-12.bdf", 12, 0)]),
@@ -103,7 +104,7 @@ def dlog_res(height, width, proc_id, title, ditl, visible=True, go_away=False, p
 
 # The shell's menus.
 MENUS = [
-    (128, APPLE_TITLE, ["About Ninefold…", "-", "Desktop Settings…", "(Chooser"]),
+    (128, APPLE_TITLE, ["About Ninefold…", "-", "Desktop Settings…", "Keyboard…", "Date & Time…", "(Chooser"]),
     (129, "File", ["New Folder/N", "Open/O", "Open Volume", "-", "Get Info/I", "Duplicate/D", "-",
                    "Move to Bin", "Put Away/Y", "-", "Close Window/W"]),
     (130, "Edit", ["(Undo/Z", "-", "(Cut/X", "(Copy/C", "(Paste/V", "(Clear", "Select All/A"]),
@@ -168,6 +169,8 @@ WINDOWS = [
     (8, "Picture", (71, 66, 544, 714)),
     (9, "Desktop Settings", (141, 228, 414, 796)),
     (10, "QuickDraw Demo", (77, 212, 434, 812)),
+    (11, "Keyboard", (161, 292, 461, 732)),
+    (12, "Date & Time", (171, 262, 451, 762)),
 ]
 
 
@@ -201,6 +204,8 @@ def build():
     mksystem.add_fonts(rf, ROM_FONTS)
     for rid, draw in icons.GENERIC:             # the Finder's generic icons
         icons.add_family(rf, rid, draw())
+    for rid, name, data in kchr.resources():    # keyboard layouts
+        rf.add(b"KCHR", rid, data, name=name)
     return rf
 
 

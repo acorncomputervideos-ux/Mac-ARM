@@ -202,8 +202,10 @@ when it is closed, when Notes quits, and when the Finder asks it to quit
 for a shut down. Its notes have a document icon of their own (its
 bundle's `FREF` for `TEXT`).
 
-An application without the flag can't be asked to quit: Shut Down asks
-to quit it by hand first, as before.
+Sketch takes Open Application and Quit Application (it keeps no
+documents, so it quits without asking). An application without the flag
+can't be asked to quit: Shut Down asks the user to quit it by hand
+first, as before.
 
 ## Memory
 

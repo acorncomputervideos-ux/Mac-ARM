@@ -216,6 +216,23 @@ static void update(WindowPtr w)
     EndUpdate(w);
 }
 
+/* The required Apple events (R2c): a window to draw in at the start;
+ * Quit when the Finder shuts down (drawings are not kept, so there is
+ * nothing to ask). */
+static OSErr do_open_app(const AppleEvent *ev, AppleEvent *reply, int32_t refcon)
+{
+    (void)ev, (void)reply, (void)refcon;
+    new_window();
+    return noErr;
+}
+
+static OSErr do_quit(const AppleEvent *ev, AppleEvent *reply, int32_t refcon)
+{
+    (void)ev, (void)reply, (void)refcon;
+    quitting = true;
+    return noErr;
+}
+
 int main(void)
 {
     Handle mbar = GetNewMBar(MBAR_ID);
@@ -224,7 +241,8 @@ int main(void)
     SetMenuBar(mbar);
     DrawMenuBar();
     InitCursor();
-    new_window();
+    AEInstallEventHandler(kCoreEventClass, kAEOpenApplication, do_open_app, 0, false);
+    AEInstallEventHandler(kCoreEventClass, kAEQuitApplication, do_quit, 0, false);
     while (!quitting) {
         EventRecord e;
         if (!WaitNextEvent(everyEvent, &e, 30, 0))
@@ -242,6 +260,9 @@ int main(void)
             break;
         case updateEvt:
             update((WindowPtr)e.message);
+            break;
+        case kHighLevelEvent:
+            AEProcessAppleEvent(&e);
             break;
         }
     }

@@ -541,6 +541,40 @@ def sonar_app():
     return c
 
 
+def speaker():
+    """Sound: a speaker cone in a graphite cabinet face, with two sound
+    waves to the right (start-up screen)."""
+    import math
+    c = Art()
+    body = lin_v(9, 23, c8(96, 100, 116), c8(40, 42, 54))
+    c.rect(3.5, 10.5, 10, 21.5, body, c8(16, 16, 24), r=1.5)
+    c.poly([(9.5, 10.5), (17.5, 4.5), (17.5, 27.5), (9.5, 21.5)],
+           Linear((9, 4), (18, 28), c8(130, 134, 150), c8(60, 62, 78), c8(30, 32, 42)), c8(16, 16, 24))
+    c.line([(10.5, 11.6), (16.5, 7.2)], (1, 1, 1, 0.35), 0.8)
+    for r, a in ((6.5, 0.95), (11, 0.7)):
+        pts = [(17.5 + r * math.cos(math.radians(t)), 16 + r * math.sin(math.radians(t))) for t in range(-45, 50, 5)]
+        c.line(pts, c8(102, 35, 151, a), 2.0)
+    return c
+
+
+def network():
+    """Network: a blue globe with meridians and parallels, lit from the
+    upper left (start-up screen)."""
+    import math
+    c = Art()
+    c.ellipse(16, 16, 13, 13, Radial((11.5, 10.5), 17, c8(140, 210, 255), c8(40, 130, 230), c8(16, 60, 150)), c8(10, 36, 100), w=1.1)
+    grid = (1, 1, 1, 0.55)
+    for rx in (5.2, 10):
+        pts = [(16 + rx * math.sin(math.radians(t)), 16 - 12.2 * math.cos(math.radians(t))) for t in range(0, 185, 10)]
+        c.line(pts, grid, 0.8)
+        c.line([(32 - x, y) for x, y in pts], grid, 0.8)
+    c.line([(16, 3.6), (16, 28.4)], grid, 0.8)
+    for y, half in ((9.5, 10.2), (16, 12.4), (22.5, 10.2)):
+        c.line([(16 - half, y), (16 + half, y)], grid, 0.8)
+    c.ellipse(11, 9.5, 4.5, 3, Radial((11, 9.5), 5, (1, 1, 1, 0.45), (1, 1, 1, 0.0)))
+    return c
+
+
 def pad(c, x0, y0, x1, y1, lines, paper_top=c8(255, 246, 170), paper_bottom=c8(250, 226, 110)):
     c.rect(x0, y0, x1, y1, lin_v(y0, y1, paper_top, paper_bottom), c8(130, 110, 40), r=1)
     for y in lines:

@@ -98,13 +98,17 @@ void kernel_main(uint64_t dtb, uint64_t boot_el)
     uart_irq_init();
     bootscreen_step(20, "Starting the processors...");
     kprintf("smp: %d cores online\n", smp_start());
+    bootscreen_part(BOOT_PART_CPU);
     bootscreen_step(35, "Starting USB and storage...");
 
     audio_start();                       /* the Sound Manager's hooks, before anything can beep */
+    bootscreen_part(BOOT_PART_SOUND);
     if (!thread_create("desktop", desktop_thread, (void *)(uintptr_t)boot_el, 0))
         panic("cannot create desktop thread");
     storage_start();
     usb_start();
+    bootscreen_part(BOOT_PART_USB);
     net_start();
+    bootscreen_part(BOOT_PART_NETWORK);
     scheduler();
 }

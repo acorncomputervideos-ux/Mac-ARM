@@ -1811,8 +1811,14 @@ static void qd_dirty(int16_t top, int16_t left, int16_t bottom, int16_t right)
 }
 
 /* ---- Public ------------------------------------------------------------ */
-static bool start_toolbox(void)
+/* QuickDraw, the ROM's resources and its fonts: early, so the start-up
+ * screen can write with the System font while the SD card is read. */
+static bool start_fonts(void)
 {
+    static int done;                        /* 0: not tried, 1: ok, -1: failed */
+    if (done)
+        return done > 0;
+    done = -1;
     if (!screen.mac_order || !toolbox_init_quickdraw(screen.w, screen.h, screen.stride * 4)) {
         kprintf("desktop: QuickDraw is not available on this display\n");
         return false;
@@ -1823,6 +1829,14 @@ static bool start_toolbox(void)
         return false;
     }
     uifonts_load();                         /* the ROM's fonts, until the System file opens */
+    done = 1;
+    return true;
+}
+
+static bool start_toolbox(void)
+{
+    if (!start_fonts())
+        return false;
     mm_hooks.draw_logo = draw_logo;
     mm_hooks.draw_extras = draw_clock;
     SetDateTimeSource(clock_now, clock_set);
@@ -1864,6 +1878,8 @@ void desktop_init(uint64_t boot_el)
 
 void desktop_thread(void *arg)
 {
+    start_fonts();
+    bootscreen_fonts_ready();               /* with the System font, or the built-in one */
     bootscreen_wait_for_storage();          /* the desktop draws over the start-up screen */
     desktop_init((uint64_t)(uintptr_t)arg);
     if (!wm_first_window())

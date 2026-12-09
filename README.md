@@ -162,7 +162,12 @@ the SD card. There is no Linux underneath, and it is not SheepShaver.
 mark. Both were supplied by the project's owner ([art/brand](art/brand/README.md)).
 Ninefold shows them on its start-up screen, which is up from the moment
 the display is on until the desktop is ready
-([a recording in QEMU](docs/media/ninefold-boot.mp4)), and uses the icon
+([a recording in QEMU](docs/media/ninefold-boot.mp4),
+[a still](docs/media/ninefold-boot-screen.png)): the logo fades in on a
+soft gradient, a bar in the logo's indigo-to-amber colours fills, the
+status line is in the System font, and a row of icons along the bottom
+shows each part as it starts (processors, sound, USB, network, the SD
+card). It uses the icon
 in the menu bar and the About window. `tools/bootart.py` turns the PNGs
 into the kernel's copies. The earlier folded-strip logo (`tools/logo.py`,
 `docs/media/logo/`) is no longer used.
@@ -239,7 +244,7 @@ tools/mkfont.py            PCF/BDF -> C font converter (built-in fallback font)
 tools/makebdf.py           outline/PCF fonts -> BDF bitmaps (run once, needs Pillow)
 tools/mkrom.py             builds the built-in resources ('MENU', 'MBAR', 'WIND', icons) linked into the kernel
 tools/icons.py             Ninefold's icons (original artwork) and icon family encoding
-tools/bootart.py           the start-up screen's artwork and the menu bar/About icon, from art/brand
+tools/bootart.py           the start-up screen's artwork and icon row, and the menu bar/About icon
 tools/logo.py              the earlier folded-strip logo (no longer used)
 tools/mksystem.py          builds System.rsrc ('FOND'/'NFNT' fonts) for the SD card
 tools/rsrc.py              resource fork reader/writer

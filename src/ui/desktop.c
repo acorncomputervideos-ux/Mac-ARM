@@ -112,6 +112,32 @@ static void draw_clock(void)
 
 /* The Ninefold icon, 16 pixels in the 20-pixel bar, blended by its alpha
  * onto the title's grey or, while the menu is down, its highlight. */
+static void draw_logo(int x, int y, bool hilited);
+
+/* The Application menu's title: the front application's icon at half
+ * size (each pixel the average of the opaque ones of its four), or, for
+ * the Finder, the system's. */
+static void draw_app_icon(int x, int y, bool hilited)
+{
+    const struct icon32 *ic = proc_icon(proc_front());
+    if (!ic) {
+        draw_logo(x + 1, y + 2, hilited);
+        return;
+    }
+    for (int sy = 0; sy < 16; sy++)
+        for (int sx = 0; sx < 16; sx++) {
+            uint32_t r = 0, g = 0, b = 0, n = 0;
+            for (int k = 0; k < 4; k++) {
+                uint32_t c = ic->px[(sy * 2 + (k >> 1)) * ICON_SIZE + sx * 2 + (k & 1)];
+                if (c == ICON_CLEAR)
+                    continue;
+                r += c >> 16 & 0xff, g += c >> 8 & 0xff, b += c & 0xff, n++;
+            }
+            if (n)
+                gfx_pixel(x + sx, y + sy, (r / n) << 16 | (g / n) << 8 | b / n);
+        }
+}
+
 static void draw_logo(int x, int y, bool hilited)
 {
     (void)hilited;
@@ -1456,6 +1482,8 @@ static bool start_toolbox(void)
     uifonts_load();                         /* the ROM's fonts, until the System file opens */
     mm_hooks.draw_logo = draw_logo;
     mm_hooks.draw_extras = draw_clock;
+    mm_hooks.draw_app_icon = draw_app_icon;
+    mm_hooks.right_margin = 176;            /* the CPU meter and the clock */
     wm_hooks.paint_desk = paint_desk;
     dm_hooks.other_event = dialog_event;
     InitWindows();

@@ -308,6 +308,19 @@ drawn entirely through QuickDraw calls in a colour port
 - While `MenuSelect` runs, every click is the menu's: the Process Manager
   doesn't give a click over the desktop or another application's window
   to the Finder or that application (`mm_selecting`).
+- **The Application menu** (R1a) is the system's, at the right end of
+  every menu bar (left of the CPU meter and the clock), as on Mac OS 8
+  and 9. Its title is the front application's icon (from its bundle, or
+  the generic application icon; the system logo for the Finder) and name.
+  It lists Hide *front*, Hide Others, Show All, then the Finder and every
+  running application, native or 68k, with a check by the front one.
+  Choosing one brings it forward; Hide takes away a process's windows
+  until it comes forward again or Show All. The Process Manager fills it
+  each time it opens (`mm_hooks.app_build`) and gets the choice
+  (`app_choose`); `MenuSelect` returns 0, so applications never see it.
+  It is not in the application's menu list (`GetMenuBar`), `DeleteMenu`
+  and `ClearMenuBar` leave it, and the arrow keys reach it. Its ID is
+  `kApplicationMenuID` (−16489).
 
 **Not yet:** hierarchical and pop-up menus, colour tables ('mctb', 'wctb'), the Help menu's balloon items,
 `MenuChoice`, and the Window Manager's `GetAuxWin` family.

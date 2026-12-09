@@ -33,6 +33,7 @@
 #include "toolbox/controls.h"
 #include "toolbox/textedit.h"
 #include "toolbox/dialogs.h"
+#include "toolbox/icons.h"
 #include "mac68k/mac68k.h"
 #include "elfload.h"
 #include "vfs.h"
@@ -68,6 +69,8 @@ struct process {
     GrafPtr port;                       /* its port while it is not running */
     Handle mbar;                        /* its menu list while it is not in front */
     uint64_t wake_us;                   /* runs again at (or on an event) */
+    bool hidden;                        /* Hide in the Application menu */
+    struct icon32 *icon;                /* its icon, once asked for (proc_icon) */
     char why[120];                      /* how it crashed */
 };
 
@@ -83,6 +86,8 @@ static unsigned ends;                   /* applications ended so far */
 
 static struct { WindowPtr w; uint8_t p; } owned[MAX_OWNED];
 static int nowned;
+static struct { WindowPtr w; uint8_t p; } hid[MAX_OWNED];  /* windows Hide took away */
+static int nhid;
 
 void proc_trampoline(void);
 void context_switch(struct context *old, struct context *new);
@@ -111,6 +116,11 @@ static void win_created(WindowPtr w)
 
 static void win_closed(WindowPtr w)
 {
+    for (int i = 0; i < nhid; i++)
+        if (hid[i].w == w) {
+            hid[i] = hid[--nhid];
+            break;
+        }
     for (int i = 0; i < nowned; i++)
         if (owned[i].w == w) {
             owned[i] = owned[--nowned];
@@ -146,9 +156,14 @@ static int whose(const EventRecord *e)
 static bool accept(const EventRecord *e) { return whose(e) == asker(); }
 static bool mine(WindowPtr w) { return owner_of(w) == asker(); }
 
+static void show_process(int p);
+
 static void set_front(int p)
 {
-    if (p == front || !procs[p].used)
+    if (!procs[p].used)
+        return;
+    show_process(p);
+    if (p == front)
         return;
     HiliteMenu(0);
     if (procs[front].mbar)
@@ -175,6 +190,159 @@ static void set_front(int p)
     if (n)
         SelectWindow(ws[0]);
 }
+
+/* ---- the Application menu ---- */
+static void show_process(int p)
+{
+    if (!procs[p].hidden)
+        return;
+    procs[p].hidden = false;
+    for (int i = 0; i < nhid;) {
+        if (hid[i].p != p) {
+            i++;
+            continue;
+        }
+        WindowPtr w = hid[i].w;
+        hid[i] = hid[--nhid];
+        ShowWindow(w);
+    }
+}
+
+/* Hide p's windows; if it was in front, the next process that shows
+ * comes forward (the Finder, failing any other). */
+static void hide_process(int p)
+{
+    if (!procs[p].used || procs[p].hidden)
+        return;
+    procs[p].hidden = true;
+    WindowPtr ws[MAX_OWNED];
+    int n = 0;
+    for (WindowPtr w = wm_first_window(); w && n < MAX_OWNED; w = GetNextWindow(w))
+        if (owner_of(w) == p && wm_is_visible(w))
+            ws[n++] = w;
+    for (int i = 0; i < n && nhid < MAX_OWNED; i++) {
+        hid[nhid].w = ws[i];
+        hid[nhid++].p = (uint8_t)p;
+        HideWindow(ws[i]);
+    }
+    if (p != front)
+        return;
+    int next = 0;
+    for (WindowPtr w = wm_first_window(); w; w = GetNextWindow(w))  /* the frontmost window shown */
+        if (wm_is_visible(w) && !procs[owner_of(w)].hidden) {
+            next = owner_of(w);
+            break;
+        }
+    if (procs[next].hidden)
+        for (next = 0; next < MAX_PROCESSES && (!procs[next].used || procs[next].hidden); next++)
+            ;
+    if (next < MAX_PROCESSES)
+        proc_bring_front(next);
+}
+
+static int shown_count(void)
+{
+    int n = 0;
+    for (int p = 0; p < MAX_PROCESSES; p++)
+        n += procs[p].used && !procs[p].hidden;
+    return n;
+}
+
+static int8_t app_item[MAX_PROCESSES + 5];  /* item -> process, -1: a command */
+
+static void pstr(uint8_t *out, const char *a, const char *b)
+{
+    int n = 0;
+    for (; *a && n < 255; a++)
+        out[1 + n++] = (uint8_t)*a;
+    for (; b && *b && n < 255; b++)
+        out[1 + n++] = (uint8_t)*b;
+    out[0] = (uint8_t)n;
+}
+
+static void app_title(uint8_t *name) { pstr(name, procs[front].name, NULL); }
+
+static void app_build(MenuHandle m)
+{
+    while (CountMenuItems(m))
+        DeleteMenuItem(m, 1);
+    uint8_t t[256];
+    AppendMenu(m, (const uint8_t *)"\x07" "x;x;x;-");  /* the text is set below: names may hold metacharacters */
+    pstr(t, "Hide ", procs[front].name);
+    SetMenuItemText(m, 1, t);
+    SetMenuItemText(m, 2, (const uint8_t *)"\x0b" "Hide Others");
+    SetMenuItemText(m, 3, (const uint8_t *)"\x08" "Show All");
+    bool others = shown_count() > 1, any_hidden = false;
+    for (int p = 0; p < MAX_PROCESSES; p++)
+        any_hidden |= procs[p].used && procs[p].hidden;
+    if (!others) {
+        DisableItem(m, 1);
+        DisableItem(m, 2);
+    }
+    if (!any_hidden)
+        DisableItem(m, 3);
+    for (int i = 0; i < 4; i++)
+        app_item[i] = -1;
+    int item = 4;
+    for (int p = 0; p < MAX_PROCESSES; p++) {
+        if (!procs[p].used)
+            continue;
+        AppendMenu(m, (const uint8_t *)"\x01" "x");
+        pstr(t, procs[p].name, NULL);
+        SetMenuItemText(m, (int16_t)++item, t);
+        app_item[item - 1] = (int8_t)p;
+        if (p == front)
+            CheckItem(m, (int16_t)item, true);
+    }
+}
+
+static void app_choose(int16_t item)
+{
+    if (item == 1) {
+        hide_process(front);
+    } else if (item == 2) {
+        for (int p = 0; p < MAX_PROCESSES; p++)
+            if (p != front && procs[p].used)
+                hide_process(p);
+    } else if (item == 3) {
+        for (int p = 0; p < MAX_PROCESSES; p++)
+            if (procs[p].used)
+                show_process(p);
+    } else if (item >= 5 && item <= (int)ARRAY_SIZE(app_item) && app_item[item - 1] >= 0) {
+        proc_bring_front(app_item[item - 1]);
+    }
+}
+
+/* An application's icon: its bundle's, else the generic one; NULL for the
+ * Finder (the desktop draws the system's). */
+const struct icon32 *proc_icon(int p)
+{
+    if (p <= 0 || p >= MAX_PROCESSES || !procs[p].used)
+        return NULL;
+    struct process *pr = &procs[p];
+    if (pr->icon)
+        return pr->icon;
+    struct icon32 *ic = kmalloc(sizeof *ic);
+    if (!ic)
+        return NULL;
+    bool ok = false;
+    if (pr->resfile >= 0) {
+        int16_t saved = CurResFile();
+        UseResFile(pr->resfile);
+        int16_t id = icon_bundle_id(FOUR_CC('A', 'P', 'P', 'L'), NULL);
+        ok = id && icon_get_family(id, true, ic);
+        UseResFile(saved);
+    }
+    if (!ok)
+        ok = icon_get_family(kGenericApplicationIconResource, false, ic);
+    if (!ok) {
+        kfree(ic);
+        return NULL;
+    }
+    return pr->icon = ic;
+}
+
+bool proc_hidden(int p) { return p >= 0 && p < MAX_PROCESSES && procs[p].used && procs[p].hidden; }
 
 /* A click that went to a process in the back brings it forward. */
 static void taken(const EventRecord *e)
@@ -240,6 +408,7 @@ static void reap(int p)
     kprintf("process: \"%s\" ended%s\n", pr->name, pr->crashed ? " (crashed)" : "");
     kfree(pr->stack);
     kfree(pr->img.mem);
+    kfree(pr->icon);
     memset(pr, 0, sizeof *pr);
 }
 
@@ -504,6 +673,9 @@ void proc_init(void)
     wm_hooks.created = win_created;
     wm_hooks.closed = win_closed;
     wm_hooks.mine = mine;
+    mm_hooks.app_title = app_title;
+    mm_hooks.app_build = app_build;
+    mm_hooks.app_choose = app_choose;
     mac68k_hooks.ended = m68k_ended;
     mac68k_hooks.log = m68k_log;
     mac68k_hooks.proc_current = proc_current;

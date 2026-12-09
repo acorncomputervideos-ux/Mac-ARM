@@ -71,6 +71,18 @@ static uint32_t px(int x, int y)
     return (uint32_t)rd8(a + 1) << 16 | (uint32_t)rd8(a + 2) << 8 | rd8(a + 3);
 }
 
+/* the Application menu's hooks, as the Process Manager's */
+static int built, chosen;
+static void fake_app_title(uint8_t *t) { memcpy(t, "\x06" "Finder", 7); }
+static void fake_app_build(MenuHandle m)
+{
+    while (CountMenuItems(m))
+        DeleteMenuItem(m, 1);
+    AppendMenu(m, (const uint8_t *)"\x2d" "Hide Finder;Hide Others;Show All;-;Finder;Sketch");
+    built++;
+}
+static void fake_app_choose(int16_t item) { chosen = item; }
+
 static int title_x(Handle list, int16_t id)
 {
     int n = rd16(deref(list));
@@ -233,6 +245,41 @@ int main(int argc, char **argv)
     GetNextEvent(everyEvent, &e);
     run((struct step[]){ { KEY, 0x1b, 0 } }, 1);
     CHECK(MenuSelect(e.where) == 0 && same_as(snap), "Escape cancels");
+
+    /* The Application menu: the system's, at the right end of every bar */
+    HiliteMenu(0);
+    mm_hooks.right_margin = 40;
+    mm_hooks.app_title = fake_app_title;
+    mm_hooks.app_build = fake_app_build;
+    mm_hooks.app_choose = fake_app_choose;
+    DrawMenuBar();
+    CHECK(GetMenuHandle(kApplicationMenuID) != 0, "the Application menu is in the bar");
+    Handle l2 = GetMenuBar();
+    CHECK(rd16(deref(l2)) == rd16(deref(list)), "GetMenuBar leaves it out: it is not the application's");
+    int ax = SW - 40 - 12;                  /* in its title, at the right */
+    em_input_mouse_to(ax, 8);
+    em_input_button(true, 0);
+    em_input_button(false, 0);
+    GetNextEvent(everyEvent, &e);
+    run((struct step[]){ { MOVE, SW - 40, 90 }, { DOWN, SW - 40, 90 }, { UP, SW - 40, 90 } }, 3);
+    CHECK(MenuSelect(e.where) == 0, "a choice in the Application menu is not the application's");
+    CHECK(built == 1 && chosen == 5, "it was built when opened (%d) and item 5 went to the hook (%d)", built, chosen);
+    CHECK(GetMenuHandle(130) && same_as(snap) == false, "the bar shows it");
+    DeleteMenu(kApplicationMenuID);
+    CHECK(GetMenuHandle(kApplicationMenuID) != 0 && GetMenuHandle(132) != 0, "DeleteMenu can't take it away");
+    ClearMenuBar();
+    CHECK(GetMenuHandle(kApplicationMenuID) != 0, "it stays when the bar is cleared");
+    SetMenuBar(l2);
+    /* keyboard: left from the first menu wraps round to it */
+    em_input_mouse_to(title_x(list, 128), 8);
+    em_input_button(true, 0);
+    em_input_button(false, 0);
+    GetNextEvent(everyEvent, &e);
+    chosen = 0;
+    run((struct step[]){ { KEY, 0x1c, 0 }, { KEY, 0x1f, 0 }, { KEY, 0x0d, 0 } }, 3);
+    CHECK(MenuSelect(e.where) == 0 && chosen == 1, "arrow keys reach it: Hide chosen (%d)", chosen);
+    mm_hooks.app_build = NULL;
+    DrawMenuBar();
 
     CHECK(qd_port() == app, "the current port is kept");
     if (fails) { printf("menus: %d check(s) FAILED\n", fails); return 1; }

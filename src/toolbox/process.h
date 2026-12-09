@@ -51,6 +51,9 @@ int proc_count(void);                    /* applications running, the Finder not
 const char *proc_name(int p);            /* NULL if no such process */
 const char *proc_path(int p);            /* its application file; NULL: the Finder, or none */
 void proc_bring_front(int p);
+bool proc_hidden(int p);
+struct icon32;
+const struct icon32 *proc_icon(int p);      /* its icon (32x32); NULL: the Finder or none */                  /* hidden with the Application menu */
 /* An application that ended badly since the last call: a sentence for an
  * alert ("The application "Sketch" has unexpectedly quit..."); false if
  * none. The desktop asks between events. */

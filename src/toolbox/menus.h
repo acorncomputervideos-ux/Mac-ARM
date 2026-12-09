@@ -23,6 +23,7 @@ typedef Handle MenuHandle;
 
 #define checkMark   0x12            /* markChar for a check mark */
 #define noMark      0
+#define kApplicationMenuID (-16489)  /* the Process Manager's menu at the right */
 #define kAppleMenuTitle 0x14        /* a title of this one character shows the system logo */
 
 enum {
@@ -89,6 +90,17 @@ void mm_set_defs(const struct mm_defs *d);
 struct mm_hooks {
     void (*draw_logo)(int x, int y, bool hilited);  /* the Apple-menu position */
     void (*draw_extras)(void);                       /* after DrawMenuBar: clock etc. */
+    int16_t right_margin;                            /* pixels at the right the extras use */
+    /* The Application menu (the Process Manager's): with app_build set, every
+     * menu bar ends with it, at the right. Its title is the front
+     * application's name (app_title, a Str255) after its icon
+     * (draw_app_icon, 16x16 at x, y); app_build fills it each time it opens,
+     * and a choice goes to app_choose, never to the application: MenuSelect
+     * returns 0 for it. */
+    void (*app_title)(uint8_t *name);
+    void (*draw_app_icon)(int x, int y, bool hilited);
+    void (*app_build)(MenuHandle m);
+    void (*app_choose)(int16_t item);
 };
 extern struct mm_hooks mm_hooks;
 #define kMenuBarHeight 20

@@ -10,8 +10,10 @@
 struct mm_hooks mm_hooks;
 
 #define MAXMENUS 16
-static struct { MenuHandle h; int16_t left, width; } bar[MAXMENUS];
+static struct { MenuHandle h; int16_t left, width; } bar[MAXMENUS + 1];   /* + the Application menu */
 static int nbar;
+static MenuHandle appm;                     /* the Application menu, the system's */
+static uint8_t apptitle[64];                /* its title: the front application's name */
 static int16_t hilited;                     /* menu ID whose title is highlighted */
 static GrafPtr mport;                       /* a colour port on the whole screen */
 static Ptr glyph_bm;                        /* 1-bit BitMap for the check and command glyphs */
@@ -414,6 +416,21 @@ static bool is_logo(MenuHandle m)
     return rd8(t) == 1 && rd8(t + 1) == kAppleMenuTitle;
 }
 
+/* The titles in the bar: the application's menus, then (when the Process
+ * Manager provides one) the Application menu, kept at the right end of
+ * every menu bar in slot nbar. */
+static int ntitles(void)
+{
+    if (!mm_hooks.app_build)
+        return nbar;
+    if (!appm)
+        appm = NewMenu(kApplicationMenuID, (const uint8_t *)"\x01?");
+    if (!appm)
+        return nbar;
+    bar[nbar].h = appm;
+    return nbar + 1;
+}
+
 static void layout(void)
 {
     int x = 10;
@@ -425,6 +442,17 @@ static void layout(void)
         bar[i].width = (int16_t)(is_logo(bar[i].h) ? 30 : StringWidth(G(mbase(bar[i].h) + kMenuData)) + 16);
         x += bar[i].width;
     }
+    if (ntitles() > nbar) {
+        apptitle[0] = 0;
+        if (mm_hooks.app_title)
+            mm_hooks.app_title(apptitle);
+        if (!apptitle[0])
+            memcpy(apptitle, "\x0b" "Application", 12);
+        int w = StringWidth(apptitle) + 16 + 20;            /* a 16-pixel icon, then the name */
+        int left = screen_width() - mm_hooks.right_margin - w;
+        bar[nbar].left = (int16_t)MAX(left, x);
+        bar[nbar].width = (int16_t)w;
+    }
 }
 
 static void draw_title(int i, bool hi)
@@ -432,6 +460,19 @@ static void draw_title(int i, bool hi)
     MenuHandle m = bar[i].h;
     int x = bar[i].left;
     fill(x, 1, x + bar[i].width, kMenuBarHeight - 2, hi ? C_HILITE : C_PLAT);
+    if (m == appm && i == nbar) {
+        int tx = x + 8;
+        if (mm_hooks.draw_app_icon) {
+            mm_hooks.draw_app_icon(x + 8, 2, hi);
+            tx += 20;
+        }
+        color(hi ? 0xffffff : 0x000000);
+        TextFont(systemFont);
+        TextSize(12);
+        MoveTo((int16_t)tx, 15);
+        DrawString(apptitle);
+        return;
+    }
     if (is_logo(m)) {
         if (mm_hooks.draw_logo)
             mm_hooks.draw_logo(x + 8, 4, hi);
@@ -448,7 +489,8 @@ static void draw_title(int i, bool hi)
 
 static int index_of(int16_t id)
 {
-    for (int i = 0; i < nbar; i++)
+    int n = ntitles();
+    for (int i = 0; i < n; i++)
         if (menu_id(bar[i].h) == id)
             return i;
     return -1;
@@ -465,7 +507,8 @@ void DrawMenuBar(void)
     fill(0, kMenuBarHeight - 2, w, kMenuBarHeight - 1, C_PLAT_DK);
     fill(0, kMenuBarHeight - 1, w, kMenuBarHeight, 0x000000);
     layout();
-    for (int i = 0; i < nbar; i++)
+    int n = ntitles();
+    for (int i = 0; i < n; i++)
         draw_title(i, menu_id(bar[i].h) == hilited && hilited);
     /* rounded screen corners, as on the classic desktop */
     fill(0, 0, 2, 1, 0); fill(0, 1, 1, 2, 0);
@@ -494,7 +537,7 @@ void InsertMenu(MenuHandle m, int16_t before)
 void DeleteMenu(int16_t id)
 {
     int i = index_of(id);
-    if (i < 0)
+    if (i < 0 || i >= nbar)                 /* the Application menu stays */
         return;
     for (; i < nbar - 1; i++)
         bar[i] = bar[i + 1];
@@ -668,6 +711,8 @@ static void draw_body(void);
 static void open_menu(int index)
 {
     MenuHandle m = bar[index].h;
+    if (m == appm && mm_hooks.app_build)
+        mm_hooks.app_build(m);              /* the running applications, now */
     CalcMenuSize(m);
     int w = (int16_t)rd16(mbase(m) + kMenuWidth), h = (int16_t)rd16(mbase(m) + kMenuHeight);
     Rect pr;
@@ -751,7 +796,8 @@ static int title_at(Point p)
 {
     if (p.v < 0 || p.v >= kMenuBarHeight)
         return -1;
-    for (int i = 0; i < nbar; i++)
+    int n = ntitles();
+    for (int i = 0; i < n; i++)
         if (p.h >= bar[i].left && p.h < bar[i].left + bar[i].width)
             return i;
     return -1;
@@ -889,7 +935,8 @@ static int32_t menu_select(Point start)
             if (c == 0x1e || c == 0x1f) {
                 set_item(step_item(open.item, c == 0x1f ? 1 : -1));
             } else if (c == 0x1c || c == 0x1d) {
-                int ni = (open.index + (c == 0x1d ? 1 : nbar - 1)) % nbar;
+                int nt = ntitles();
+                int ni = (open.index + (c == 0x1d ? 1 : nt - 1)) % nt;
                 close_menu(true);
                 open_menu(ni);
             } else if ((c == 0x0d || c == 0x03) && open.item) {
@@ -908,6 +955,13 @@ static int32_t menu_select(Point start)
             pause_ticks(3);
         }
         int16_t id = menu_id(m);
+        if (id == kApplicationMenuID) {     /* the system's: the application never sees it */
+            close_menu(true);
+            SetPort(save);
+            if (mm_hooks.app_choose)
+                mm_hooks.app_choose((int16_t)(result & 0xffff));
+            return 0;
+        }
         close_menu(false);
         hilited = id;
     } else {

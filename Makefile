@@ -49,7 +49,7 @@ ASFLAGS := $(TARGET) -mcpu=cortex-a72 -Isrc/include -DROM_RSRC='"$(BUILD)/ROM.rs
 LDFLAGS := -nostdlib -T src/arch/aarch64/link.ld --gc-sections
 
 SRCS_S := $(wildcard src/arch/aarch64/*.S src/toolbox/*.S)
-SRCS_C := $(wildcard src/kernel/*.c src/drivers/*.c src/gfx/*.c src/ui/*.c src/toolbox/*.c src/m68k/*.c src/mac68k/*.c src/sane/*.c)
+SRCS_C := $(wildcard src/kernel/*.c src/drivers/*.c src/gfx/*.c src/ui/*.c src/toolbox/*.c src/m68k/*.c src/mac68k/*.c src/sane/*.c src/ppc/*.c)
 OBJS   := $(SRCS_S:%.S=$(BUILD)/%.o) $(SRCS_C:%.c=$(BUILD)/%.o)
 DEPS   := $(OBJS:.o=.d)
 
@@ -250,6 +250,14 @@ test: $(BUILD)/System.rsrc $(BUILD)/ROM.rsrc $(BUILD)/apps/Sketch.elf $(M68K_APP
 	else \
 	  $(BUILD)/tests/test_m68k && echo "(Unicorn not installed for $(M68K_PYTHON): reference vectors skipped, see docs/M68K.md)"; \
 	fi
+	@# PowerPC interpreter: hand-written cases, then (with Unicorn) every instruction against a reference
+	$(HOSTCC) -std=c11 -O2 -Wall -Wextra -DHOST_TEST -D_GNU_SOURCE -Isrc/include -Isrc tests/host/test_ppc.c src/ppc/ppc.c -o $(BUILD)/tests/test_ppc
+	@if $(M68K_PYTHON) -c "import unicorn" 2>/dev/null; then \
+	  $(MAKE) --no-print-directory $(BUILD)/tests/ppc/v750.bin && \
+	  $(BUILD)/tests/test_ppc $(BUILD)/tests/ppc/v750.bin; \
+	else \
+	  $(BUILD)/tests/test_ppc && echo "(Unicorn not installed for $(M68K_PYTHON): reference vectors skipped, see docs/PPC.md)"; \
+	fi
 	@# SANE: the constants are current; the arithmetic against the x87, conversions against glibc
 	python3 tools/mksaneconsts.py $(BUILD)/tests/sane_consts.inc && cmp -s $(BUILD)/tests/sane_consts.inc src/sane/consts.inc || { echo "src/sane/consts.inc is stale: python3 tools/mksaneconsts.py src/sane/consts.inc"; exit 1; }
 	$(HOSTCC) -std=c11 -O1 -Wall -Wextra -Isrc/include -Isrc tests/host/test_sane.c $(SANE_SRC) $(QUADMATH) -lm -o $(BUILD)/tests/test_sane
@@ -267,6 +275,13 @@ M68K_STATES ?= 1
 $(BUILD)/tests/m68k/v%.bin: tools/m68k_oracle.py
 	@mkdir -p $(dir $@)
 	$(M68K_PYTHON) tools/m68k_oracle.py $* $@ $(M68K_STATES)
+
+# Reference results for the PowerPC interpreter (docs/PPC.md), with the
+# same Python: under a minute at the default STATES.
+PPC_STATES ?= 300
+$(BUILD)/tests/ppc/v750.bin: tools/ppc_oracle.py
+	@mkdir -p $(dir $@)
+	$(M68K_PYTHON) tools/ppc_oracle.py $@ $(PPC_STATES)
 
 clean:
 	rm -rf $(BUILD)

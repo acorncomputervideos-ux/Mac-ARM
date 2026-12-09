@@ -28,6 +28,7 @@
 #include "uart.h"
 #include "usbhost.h"
 #include "m68k/selftest.h"
+#include "ppc/selftest.h"
 #include "toolbox/toolbox.h"
 #include "gfx/gfx.h"
 #include "ui/bootscreen.h"
@@ -69,6 +70,7 @@ void kernel_main(uint64_t dtb, uint64_t boot_el)
     if (!memtest_run())
         panic("memory self-test failed");
     m68k_selftest();
+    ppc_selftest();
     toolbox_init();
 
     sched_init();

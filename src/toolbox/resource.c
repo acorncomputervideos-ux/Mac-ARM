@@ -29,6 +29,7 @@ struct rfile {
     uint32_t data_off, data_len;
     char name[32];
     char path[256];             /* where it came from (OpenResFilePath), or "" */
+    THz zone;                   /* where its resources load: the zone current when it was opened */
 };
 
 static struct rfile files[MAX_FILES];
@@ -49,6 +50,19 @@ void rm_set_path(int16_t ref, const char *path)
         memcpy(files[ref - 1].path, path, n);
         files[ref - 1].path[n] = 0;
     }
+}
+
+void rm_set_zone(int16_t ref, THz z)
+{
+    if (ref >= 1 && ref <= MAX_FILES && files[ref - 1].open)
+        files[ref - 1].zone = z;
+}
+
+void rm_close_zone(THz z)
+{
+    for (int i = 0; i < MAX_FILES; i++)
+        if (files[i].open && files[i].zone == z)
+            CloseResFile((int16_t)(i + 1));
 }
 
 int16_t rm_find_path(const char *path)
@@ -145,8 +159,10 @@ static Handle load_ref(struct rfile *f, int16_t fref, uint32_t ref)
     }
     uint32_t doff = rd32(map_base(f) + ref + 4) & 0xffffff;
     THz saved = GetZone();
-    if ((attrs & resSysHeap) || fref == sys_ref)
+    if ((attrs & resSysHeap) || fref == sys_ref || !f->zone)
         SetZone(SystemZone());
+    else
+        SetZone(f->zone);
     if (!h) {
         h = NewEmptyHandle();
         if (!h) {
@@ -482,6 +498,7 @@ int16_t OpenResFileWith(const struct res_io *io, const char *name)
     f->data_off = doff;
     f->data_len = dlen;
     THz saved = GetZone();
+    f->zone = saved;
     SetZone(SystemZone());                      /* maps live in the system heap */
     f->map = NewHandle((Size)mlen);
     SetZone(saved);

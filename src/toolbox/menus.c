@@ -358,7 +358,10 @@ static GrafPtr menu_port(void)
     if (!mport) {
         GrafPtr save;
         GetPort(&save);
+        THz z = GetZone();
+        SetZone(SystemZone());                  /* the system's, whoever asks first */
         mport = NewPortNative(true);
+        SetZone(z);
         SetPort(save);
     }
     return mport;
@@ -371,8 +374,11 @@ static void make_glyphs(void)
         0x6180, 0x9240, 0x9240, 0x7f80, 0x1200, 0x1200, 0x7f80, 0x9240, 0x9240, 0x6180,
         0x0000, 0x0040, 0x00c0, 0x0180, 0x8300, 0xc600, 0x6c00, 0x3800, 0x1000, 0x0000,
     };
+    THz z = GetZone();
+    SetZone(SystemZone());                      /* the system's, whoever draws first */
     Ptr bits = NewPtrClear(2 * 20);
     glyph_bm = NewPtrClear(14);
+    SetZone(z);
     for (int i = 0; i < 20; i++)
         wr16(bits + 2 * (uint32_t)i, rows[i]);
     wr32(glyph_bm, bits);
@@ -423,8 +429,12 @@ static int ntitles(void)
 {
     if (!mm_hooks.app_build)
         return nbar;
-    if (!appm)
+    if (!appm) {
+        THz z = GetZone();
+        SetZone(SystemZone());                  /* it outlives any application */
         appm = NewMenu(kApplicationMenuID, (const uint8_t *)"\x01?");
+        SetZone(z);
+    }
     if (!appm)
         return nbar;
     bar[nbar].h = appm;

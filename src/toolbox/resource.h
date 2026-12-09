@@ -56,6 +56,12 @@ void    rm_set_error(OSErr e);                      /* for the File Manager: a f
  * it), to find a file that is open already. -1 if none. */
 void    rm_set_path(int16_t ref, const char *path);
 int16_t rm_find_path(const char *path);
+/* Ninefold: a file's resources load into the zone current when it was
+ * opened (the System and ROM files' into the system zone); rm_set_zone
+ * changes it, rm_close_zone closes every file whose zone is z (before z
+ * is freed: an application's heap, when it quits). */
+void    rm_set_zone(int16_t ref, THz z);
+void    rm_close_zone(THz z);
 void    SetResLoad(bool load);
 
 Handle GetResource(ResType type, int16_t id);

@@ -173,19 +173,38 @@ files; files it leaves open are closed when it quits. Notes uses these
 to open and save `TEXT` files, which 68k programs such as Jotter can
 read too.
 
+## Memory
+
+Each native application has a heap of its own (R2): a zone made with
+`InitZone` inside one block of the system zone, current whenever the
+application runs, as an application heap is on a Mac (*Inside
+Macintosh: Memory*). `NewHandle`, `NewPtr` and the Toolbox calls that
+allocate for it (windows, regions, TextEdit records, menus) take memory
+from it, and so do the resources of its own resource file and of any
+resource file it opens. When it quits (or crashes) the Process Manager
+disposes of its windows, closes its files and resource files, and frees
+the block: whatever the application leaked goes with it.
+
+The heap is 1 MB, or the preferred size of the application's `SIZE`
+resource (ID -1) between 128 KB and 8 MB. An application that runs out
+gets `memFullErr` from its own heap; it cannot use up the system's.
+What the system keeps for every application (the Application menu, the
+menu bar's port, the clipboard, resources of the System and ROM files)
+is allocated in the system zone. 68k programs still use the system zone;
+giving them heaps of their own is R3.
+
+![Eleven applications at once, in the Application menu](media/ninefold-r2-many-apps.png)
+
 ## Limits, for now
 
 * **No memory protection.** Applications share the kernel's address
   space, as on classic Mac OS. Wild writes into memory that exists (the
   kernel, another application) are not caught; only accesses to unmapped
   addresses and undefined instructions are.
-* **One heap.** Handles and pointers come from the system zone; there is
-  no application heap zone yet, so what an application leaks stays
-  allocated after it quits.
 * **One resource chain.** An application's resource file sits on the
   chain while it is current, above the System and ROM resources.
 * **No floating point** in applications (see above).
-* At most 7 applications at once.
+* At most 15 applications at once (native and 68k together).
 
 ## Tests
 

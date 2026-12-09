@@ -36,6 +36,12 @@ THz  ApplicationZone(void);
 THz  HandleZone(Handle h);
 THz  PtrZone(Ptr p);
 OSErr MemError(void);
+/* Ninefold: a zone stops being one (its memory is about to be freed:
+ * every handle and pointer in it goes with it). The current zone, if it
+ * was, becomes the system zone. */
+void zone_forget(THz z);
+/* Ninefold: bytes in use in a zone, block headers and master pointers included. */
+Size zone_used(THz z);
 
 /* Handles */
 Handle NewHandle(Size n);

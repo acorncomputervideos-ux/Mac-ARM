@@ -18,6 +18,9 @@
  *   - the entry point is main(void); returning from it quits, as
  *     ExitToShell does;
  *   - no floating point yet (the compiler flags in sdk/app.mk forbid it);
+ *   - the application heap is 1 MB unless a 'SIZE' resource (ID -1)
+ *     asks for another preferred size (128 KB to 8 MB); it is freed,
+ *     with everything in it, when the application quits;
  *   - memset, memcpy, memmove, strlen, strcmp, memcmp and ksnprintf (a
  *     snprintf) are the C library; kprintf writes to the serial console.
  */

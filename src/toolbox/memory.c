@@ -37,7 +37,7 @@ uint32_t guest_size;
 #define TAG_NONREL 0x40
 #define TAG_REL    0x80
 
-#define MAX_ZONES 8
+#define MAX_ZONES 24
 static THz zones[MAX_ZONES];
 static int nzones;
 static THz cur_zone, sys_zone;
@@ -192,7 +192,7 @@ ok:
 /* ---- zones ---- */
 static THz zone_of_addr(uint32_t a)
 {
-    for (int i = 0; i < nzones; i++)
+    for (int i = nzones - 1; i >= 0; i--)       /* innermost first: a zone may sit in another's block */
         if (a >= zones[i] && a < bklim(zones[i]))
             return zones[i];
     return 0;
@@ -228,6 +228,24 @@ static bool more_masters(THz z)
     }
     wr32(z + Z_HFSTFREE, head);
     return true;
+}
+
+void zone_forget(THz z)
+{
+    for (int i = 0; i < nzones; i++)
+        if (zones[i] == z) {
+            for (int j = i + 1; j < nzones; j++)
+                zones[j - 1] = zones[j];
+            nzones--;
+            break;
+        }
+    if (cur_zone == z)
+        cur_zone = sys_zone;
+}
+
+Size zone_used(THz z)
+{
+    return (Size)(bklim(z) - (z + Z_HEAPDATA) - rd32(z + Z_ZCBFREE));
 }
 
 void MoreMasters(void)

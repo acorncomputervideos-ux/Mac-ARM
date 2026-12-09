@@ -181,6 +181,49 @@ static void random_run(uint32_t size, unsigned seed)
     free(guest_mem);
 }
 
+/* An application heap: a zone inside a system-zone block, its own
+ * allocations, then forgotten and freed all at once. */
+static void nested(void)
+{
+    uint32_t size = 4u << 20;
+    guest_init(calloc(1, size), size);
+    THz sys = InitZone(0x1000, size, 64);
+    Size free0 = FreeMem();
+    Ptr blk = NewPtr(256 * 1024);
+    CHECK(blk, "block for the application zone");
+    THz app = InitZone(blk, blk + 256 * 1024, 32);
+    CHECK(app && GetZone() == sys && SystemZone() == sys, "InitZone of a second zone leaves the current one");
+    SetZone(app);
+    CHECK(ApplicationZone() == app, "ApplicationZone");
+    Handle hs[50];
+    Ptr ps[50];
+    for (int i = 0; i < 50; i++) {
+        hs[i] = NewHandle(1000 + i);
+        ps[i] = NewPtr(200);
+        CHECK(hs[i] && ps[i], "allocation %d in the application zone", i);
+        CHECK(HandleZone(hs[i]) == app && PtrZone(ps[i]) == app, "innermost zone found (%d)", i);
+        CHECK(hs[i] > blk && hs[i] < blk + 256 * 1024 && ps[i] > blk && ps[i] < blk + 256 * 1024,
+              "inside its block (%d)", i);
+    }
+    for (int i = 0; i < 50; i += 2)
+        DisposeHandle(hs[i]);
+    CHECK(mm_check_zone(app, report) == 0, "application zone ok");
+    CHECK(zone_used(app) > 25 * 1000, "zone_used counts what is left (%d)", (int)zone_used(app));
+    SetZone(sys);
+    Handle sh = NewHandle(100);
+    CHECK(HandleZone(sh) == sys, "system allocations stay in the system zone");
+    SetZone(app);
+    zone_forget(app);
+    CHECK(GetZone() == sys, "forgetting the current zone makes the system zone current");
+    CHECK(PtrZone(ps[1]) == sys, "a forgotten zone's blocks are the system block's");
+    DisposePtr(blk);
+    CHECK(MemError() == noErr, "the application's block is freed");
+    DisposeHandle(sh);
+    CHECK(mm_check_zone(sys, report) == 0, "system zone ok after");
+    CHECK(FreeMem() == free0, "all memory back (%d vs %d)", (int)FreeMem(), (int)free0);
+    free(guest_mem);
+}
+
 int main(void)
 {
     uint32_t size = 4u << 20;
@@ -191,6 +234,7 @@ int main(void)
     directed(z);
     free(guest_mem);
 
+    nested();
     random_run(4u << 20, 12345);        /* roomy: compaction, MoveHHi */
     random_run(1u << 20, 777);          /* tight: purging, out of memory */
     if (fails) { printf("memory: %d check(s) FAILED\n", fails); return 1; }

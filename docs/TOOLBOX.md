@@ -50,6 +50,14 @@ header layouts:
 - **Copying:** `BlockMove`, `HandToHand`, `PtrToHand`, `PtrAndHand`,
   `HandAndHand`.
 
+Zones can nest: an application heap is a zone inside a nonrelocatable
+block of the system zone (R2), and `HandleZone`/`PtrZone` find the
+innermost. `zone_forget` (Ninefold's own) stops a zone being one before
+its block is freed. The Resource Manager loads a file's resources into
+the zone that was current when the file was opened (the System and ROM
+files': the system zone), and `rm_close_zone` closes an application's
+files before its heap goes.
+
 Allocation is first-fit. When a request does not fit, the zone is
 compacted (unlocked relocatable blocks slide down and their master
 pointers are updated). If that is not enough, purgeable blocks are

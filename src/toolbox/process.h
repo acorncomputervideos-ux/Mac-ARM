@@ -29,7 +29,7 @@
 void ExitToShell(void) __attribute__((noreturn));   /* quit: close everything it opened */
 
 /* ---- native ---- */
-#define MAX_PROCESSES 8
+#define MAX_PROCESSES 16                /* the Finder and 15 applications */
 
 void proc_init(void);                   /* on the desktop thread, after the Toolbox is up */
 /* Load and start the application at `path` (a FAT or HFS file whose data

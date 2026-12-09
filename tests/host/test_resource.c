@@ -288,6 +288,26 @@ int main(int argc, char **argv)
     test_writing(dir);
     CHECK(mm_check_zone(z, report) == 0, "zone consistent after writing");
 
+    /* An application's heap: a file opened while its zone is current loads
+     * there, the system file's resources still go to the system zone, and
+     * rm_close_zone closes the application's files before its heap goes. */
+    Ptr blk = NewPtr(256 * 1024);
+    THz app = InitZone(blk, blk + 256 * 1024, 32);
+    CHECK(app, "application zone");
+    SetZone(app);
+    int16_t c = open_file(dir, "b.rsrc");
+    CHECK(c > 0, "open in the application zone");
+    Handle ah = Get1Resource(T("STR "), 128);
+    CHECK(ah && HandleZone(ah) == app, "its resources load in its zone");
+    UseResFile(a);
+    Handle sh = Get1Resource(T("STR "), 129);
+    CHECK(sh && HandleZone(sh) == z, "the system file's stay in the system zone");
+    rm_close_zone(app);
+    CHECK(GetResource(T("STR "), 200) == 0, "its file is closed");
+    zone_forget(app);
+    DisposePtr(blk);
+    CHECK(GetZone() == z && mm_check_zone(z, report) == 0, "system zone consistent after the heap goes");
+
     if (fails) { printf("resource: %d check(s) FAILED\n", fails); return 1; }
     printf("resource: all checks passed\n");
     return 0;

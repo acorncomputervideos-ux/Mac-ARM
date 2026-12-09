@@ -47,6 +47,9 @@
 #include "errors.h"
 
 #define APP_STACK   (256 * 1024)
+#define HEAP_DEFAULT (1024 * 1024)      /* a native application's heap, without a SIZE resource */
+#define HEAP_MIN    (128 * 1024)
+#define HEAP_MAX    (8 * 1024 * 1024)
 #define SLICE_US    20000               /* an application that never waits yields this often */
 #define MAX_OWNED   128
 
@@ -74,6 +77,8 @@ struct process {
     bool hidden;                        /* Hide in the Application menu */
     struct icon32 *icon;                /* its icon, once asked for (proc_icon) */
     struct fm_proc fm;                  /* a native application's open files and default folder */
+    THz zone;                           /* a native application's heap; 0: the system zone */
+    Ptr zone_blk;                       /* the system-zone block it is in */
     char why[120];                      /* how it crashed */
 };
 
@@ -376,6 +381,7 @@ static void switch_to(int p)
     if (procs[p].port)
         SetPort(procs[p].port);
     UseResFile(procs[p].curres);
+    SetZone(procs[p].zone ? procs[p].zone : SystemZone());
     mac68k_current = procs[p].m68k;
     if (mac68k_current)
         mac68k_sync(mac68k_current);    /* its low memory: CurrentA5, CurApName, Ticks... */
@@ -412,6 +418,13 @@ static void reap(int p)
     }
     if (pr->resfile >= 0)
         CloseResFile(pr->resfile);
+    if (pr->zone) {
+        rm_close_zone(pr->zone);                /* files it opened: their resources are in its heap */
+        fm_flush();                             /* fonts it may have had */
+        kprintf("process: \"%s\" left %u bytes in its heap; freed\n", pr->name, (unsigned)zone_used(pr->zone));
+        zone_forget(pr->zone);
+        DisposePtr(pr->zone_blk);               /* everything it allocated, all at once */
+    }
     UseResFile(procs[0].curres);
     InitCursor();                               /* it may have hidden it */
     if (pr->crashed) {
@@ -425,6 +438,43 @@ static void reap(int p)
     kfree(pr->img.mem);
     kfree(pr->icon);
     memset(pr, 0, sizeof *pr);
+}
+
+/* A native application's heap: a zone of its own in a block of the system
+ * zone, as big as its SIZE resource's preferred size asks (within limits).
+ * Its resources load there; all of it is freed when it quits. */
+static bool new_heap(struct process *pr)
+{
+    uint32_t size = HEAP_DEFAULT;
+    if (pr->resfile >= 0) {
+        UseResFile(pr->resfile);
+        Handle h = Get1Resource(0x53495A45 /* 'SIZE' */, -1);
+        if (h && GetHandleSize(h) >= 10) {
+            size = rd32(deref(h) + 2);
+            if (size < HEAP_MIN)
+                size = HEAP_MIN;
+            if (size > HEAP_MAX)
+                size = HEAP_MAX;
+        }
+        if (h)
+            ReleaseResource(h);
+    }
+    THz z = GetZone();
+    SetZone(SystemZone());
+    pr->zone_blk = NewPtr((Size)size);
+    SetZone(z);
+    if (!pr->zone_blk)
+        return false;
+    pr->zone = InitZone(pr->zone_blk, pr->zone_blk + size, 64);
+    SetZone(z);                                 /* (InitZone does not make it current) */
+    if (!pr->zone) {
+        DisposePtr(pr->zone_blk);
+        pr->zone_blk = 0;
+        return false;
+    }
+    if (pr->resfile >= 0)
+        rm_set_zone(pr->resfile, pr->zone);
+    return true;
 }
 
 /* From the Finder: run p until it gives control back. */
@@ -911,6 +961,16 @@ int proc_open(const char *path, const char *doc, char *why, int why_cap)
     int16_t saved = CurResFile();
     pr->resfile = OpenResFilePath(path);
     pr->curres = pr->resfile >= 0 ? pr->resfile : saved;
+    if (!new_heap(pr)) {
+        if (pr->resfile >= 0)
+            CloseResFile(pr->resfile);
+        UseResFile(saved);
+        kfree(pr->stack);
+        kfree(pr->img.mem);
+        memset(pr, 0, sizeof *pr);
+        ksnprintf(why, (size_t)why_cap, "there is not enough memory");
+        return E_NOMEM;
+    }
     UseResFile(saved);
     GetWMgrPort(&pr->port);
 
@@ -973,6 +1033,7 @@ void proc_fault(uint64_t esr, uint64_t elr, uint64_t far)
     if (procs[0].port)
         SetPort(procs[0].port);
     UseResFile(procs[0].curres);
+    SetZone(SystemZone());
     struct context gone;
     __asm__ volatile("msr daifclr, #2" ::: "memory");
     context_switch(&gone, &procs[0].ctx);

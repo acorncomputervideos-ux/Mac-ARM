@@ -3,13 +3,17 @@
  * control panel. Settings live in /boot/ninefold/settings.txt:
  *
  *   desktop.color = 6670b4              RRGGBB
- *   desktop.picture = ninefold/desktop.bmp   (relative to /boot, or a
- *                                             full path like /VOL/x.bmp)
- *   desktop.picture.mode = tile | center | none
+ *   desktop.picture = ninefold/Desktop Pictures/Platinum Arc.jpg
+ *                         (relative to /boot, or a full path like /VOL/x.bmp;
+ *                          a BMP or a JPEG)
+ *   desktop.picture.mode = fill | tile | center | none
+ *
+ * "fill" scales the picture to cover the whole screen (cropping what
+ * doesn't fit), with bilinear filtering, once; drawing then copies.
  */
 #include "ui/wm.h"
 #include "ui/uidraw.h"
-#include "gfx/bmp.h"
+#include "gfx/image.h"
 #include "heap.h"
 #include "kprintf.h"
 #include "settings.h"
@@ -17,14 +21,18 @@
 
 #define DEFAULT_COLOR 0x6670b4
 
-enum pic_mode { PIC_NONE, PIC_TILE, PIC_CENTER };
-static const char *const mode_keys[] = { "none", "tile", "center" };
-static const char *const mode_labels[] = { "No picture (pattern only)", "Tile picture", "Centre picture" };
+enum pic_mode { PIC_NONE, PIC_TILE, PIC_CENTER, PIC_FILL, N_MODES };
+_Static_assert(N_MODES == PANEL_MODES, "the Desktop Settings radio buttons");
+static const char *const mode_keys[] = { "none", "tile", "center", "fill" };
+static const char *const mode_labels[] = { "No picture (pattern only)", "Tile picture", "Centre picture",
+                                           "Fill screen" };
 
 static color_t desk_color = DEFAULT_COLOR;
 static enum pic_mode mode = PIC_NONE;
 static uint32_t *pic;
 static int pw, ph;
+static uint32_t *fillpx;        /* the picture scaled to cover the screen */
+static int fw, fh;
 static char pic_path[256];
 static char status[100];
 static color_t status_col;
@@ -68,11 +76,14 @@ static int load_picture(const char *path)
         return r;
     uint32_t *px;
     int w, h;
-    r = bmp_decode(data, len, &px, &w, &h);
+    r = image_decode(data, len, &px, &w, &h);
     kfree(data);
     if (r)
         return r;
     kfree(pic);
+    if (fillpx != pic)
+        kfree(fillpx);
+    fillpx = NULL;
     pic = px;
     pw = w;
     ph = h;
@@ -85,7 +96,7 @@ void appearance_load(void)
     desk_color = settings_get_hex("desktop.color", DEFAULT_COLOR) & 0xffffff;
     const char *m = settings_get("desktop.picture.mode", "none");
     mode = PIC_NONE;
-    for (int i = 0; i < 3; i++)
+    for (int i = 0; i < N_MODES; i++)
         if (!strcmp(m, mode_keys[i]))
             mode = (enum pic_mode)i;
     const char *p = settings_get("desktop.picture", "");
@@ -133,16 +144,97 @@ bool appearance_set_picture(const char *path, const char **msg)
         *msg = m;
         return false;
     }
-    mode = (pw <= 256 && ph <= 256) ? PIC_TILE : PIC_CENTER;   /* small ones tile */
+    mode = (pw <= 256 && ph <= 256) ? PIC_TILE : PIC_FILL;   /* small ones tile */
     save();
     ksnprintf(m, sizeof m, "Desktop picture set. %s", status);
     *msg = m;
     return true;
 }
 
+/* A theme's picture: ninefold/Desktop Pictures/<name>.jpg on the boot
+ * volume, filling the screen. true: the desktop changed. */
+bool appearance_theme_picture(const char *name)
+{
+    if (!name || !name[0])
+        return false;
+    char rel[200];
+    ksnprintf(rel, sizeof rel, "%s/%s.jpg", DESKTOP_PICTURES, name);
+    if (pic && mode == PIC_FILL && !strcmp(pic_path, rel))
+        return false;
+    int r = load_picture(rel);
+    kprintf("desktop: theme picture %s: %s\n", rel, r ? vfs_strerror(r) : "ok");
+    if (r)
+        return false;
+    mode = PIC_FILL;
+    save();
+    return true;
+}
+
 /* ---- drawing the desktop ------------------------------------------------------ */
+/* Scale the picture to cover screen.w x screen.h, centred, cropping the
+ * overflow: bilinear, 16.16 fixed point. A picture the size of the
+ * screen is used as it is. */
+static bool make_fill(void)
+{
+    if (!pic)
+        return false;
+    if (fillpx && fw == screen.w && fh == screen.h)
+        return true;
+    if (fillpx != pic)
+        kfree(fillpx);
+    fillpx = NULL;
+    fw = screen.w;
+    fh = screen.h;
+    if (pw == fw && ph == fh) {
+        fillpx = pic;
+        return true;
+    }
+    uint32_t *out = kmalloc((size_t)fw * (size_t)fh * 4);
+    if (!out)
+        return false;
+    /* scale = max(fw/pw, fh/ph); step = 1/scale in 16.16 */
+    uint64_t step = (uint64_t)fw * (uint64_t)ph >= (uint64_t)fh * (uint64_t)pw
+                        ? ((uint64_t)pw << 16) / (uint64_t)fw
+                        : ((uint64_t)ph << 16) / (uint64_t)fh;
+    /* source position of output pixel centre x: (x + 0.5) * step - 0.5 + offset,
+     * where offset centres the crop */
+    int64_t ox = (((int64_t)pw << 16) - (int64_t)step * fw) / 2;
+    int64_t oy = (((int64_t)ph << 16) - (int64_t)step * fh) / 2;
+    for (int y = 0; y < fh; y++) {
+        int64_t sy = oy + (int64_t)step * y + (int64_t)step / 2 - 0x8000;
+        if (sy < 0)
+            sy = 0;
+        int y0 = (int)(sy >> 16), y1 = MIN(y0 + 1, ph - 1);
+        uint32_t wy = (uint32_t)(sy & 0xffff) >> 8;     /* 0..255 */
+        if (y0 >= ph)
+            y0 = y1 = ph - 1;
+        const uint32_t *r0 = pic + (size_t)y0 * (size_t)pw, *r1 = pic + (size_t)y1 * (size_t)pw;
+        uint32_t *o = out + (size_t)y * (size_t)fw;
+        for (int x = 0; x < fw; x++) {
+            int64_t sx = ox + (int64_t)step * x + (int64_t)step / 2 - 0x8000;
+            if (sx < 0)
+                sx = 0;
+            int x0 = (int)(sx >> 16), x1 = MIN(x0 + 1, pw - 1);
+            uint32_t wx = (uint32_t)(sx & 0xffff) >> 8;
+            if (x0 >= pw)
+                x0 = x1 = pw - 1;
+            uint32_t a = r0[x0], b = r0[x1], c = r1[x0], d = r1[x1], v = 0;
+            for (int sh = 0; sh < 24; sh += 8) {
+                uint32_t top = ((a >> sh & 0xff) * (256 - wx) + (b >> sh & 0xff) * wx);
+                uint32_t bot = ((c >> sh & 0xff) * (256 - wx) + (d >> sh & 0xff) * wx);
+                v |= ((top * (256 - wy) + bot * wy + 32768) >> 16) << sh;
+            }
+            o[x] = v;
+        }
+    }
+    fillpx = out;
+    return true;
+}
+
 static color_t desk_pixel(rect_t r, int x, int y)
 {
+    if (mode == PIC_FILL && make_fill() && x >= 0 && y >= 0 && x < fw && y < fh)
+        return fillpx[(size_t)y * (size_t)fw + (size_t)x];
     if (pic && mode == PIC_TILE)
         return pic[(size_t)((y - r.y) % ph) * (size_t)pw + (size_t)((x - r.x) % pw)];
     if (pic && mode == PIC_CENTER) {
@@ -155,6 +247,10 @@ static color_t desk_pixel(rect_t r, int x, int y)
 
 void appearance_draw(rect_t r)
 {
+    if (mode == PIC_FILL && make_fill() && r.x >= 0 && r.y >= 0 && r.x + r.w <= fw && r.y + r.h <= fh) {
+        gfx_blit(r.x, r.y, r.w, r.h, fillpx + (size_t)r.y * (size_t)fw + (size_t)r.x, fw);
+        return;
+    }
     if (pic && mode == PIC_TILE) {
         for (int y = r.y; y < r.y + r.h; y += ph)
             for (int x = r.x; x < r.x + r.w; x += pw)
@@ -194,13 +290,17 @@ void panel_draw(rect_t r)
     ui_text(c.x + 20, c.y + 82, "Desktop picture", C_BLACK);
     /* the three radio buttons are Control Manager controls, drawn by the shell */
     char l[120];
+    const char *base = pic_path;
+    for (const char *q = pic_path; *q; q++)
+        if (*q == '/')
+            base = q + 1;
     if (pic)
-        ksnprintf(l, sizeof l, "Picture: %s (%d x %d)", pic_path, pw, ph);
+        ksnprintf(l, sizeof l, "Picture: %s (%d x %d)", base, pw, ph);
     else
-        ksnprintf(l, sizeof l, "No picture. Open a .bmp file and click");
-    ui_text_clipped(c.x + 20, c.y + 178, l, c.w - 240, C_SHADOW);
+        ksnprintf(l, sizeof l, "No picture. Open a picture file and click");
+    ui_text_clipped(c.x + 20, c.y + 200, l, c.w - 240, C_SHADOW);
     if (!pic)
-        ui_text(c.x + 20, c.y + 194, "\"Use as Desktop Picture\".", C_SHADOW);
+        ui_text(c.x + 20, c.y + 216, "\"Use as Desktop Picture\".", C_SHADOW);
 
     /* Miniature screen preview. */
     rect_t p = preview_rect(c);
@@ -239,7 +339,7 @@ bool panel_click(rect_t r, int x, int y)
     for (int i = 0; i < (int)ARRAY_SIZE(swatches); i++)
         if (rect_contains(swatch_rect(c, i), x, y) && desk_color != swatches[i]) {
             desk_color = swatches[i];
-            if (mode == PIC_TILE)       /* a tiled picture would hide the colour */
+            if (mode == PIC_TILE || mode == PIC_FILL)   /* the picture would hide the colour */
                 mode = PIC_NONE;
             save();
             return true;
@@ -254,7 +354,7 @@ bool panel_mode_enabled(int i) { return i == PIC_NONE || pic; }
 
 bool panel_set_mode(int i)
 {
-    if (i < 0 || i > 2 || !panel_mode_enabled(i) || mode == (enum pic_mode)i)
+    if (i < 0 || i >= N_MODES || !panel_mode_enabled(i) || mode == (enum pic_mode)i)
         return false;
     mode = (enum pic_mode)i;
     save();

@@ -7,7 +7,8 @@
 --add copies a host file or folder (recursively) into the FAT32 volume,
 at DEST if given (e.g. --add build/kernel8.img=kernel8.img). --sample adds
 the demo content: ninefold/settings.txt, ninefold/allow-writes (lets the
-kernel write to this volume), ninefold/desktop.bmp, README.TXT and a
+kernel write to this volume), ninefold/desktop.bmp, the desktop pictures
+from art/wallpapers in "ninefold/Desktop Pictures", README.TXT and a
 folder with long file names, and "Mac Files": an application with an
 AppleDouble resource fork and a MacBinary document (tools/macfile.py),
 and "Mac Disk.img", a small HFS Plus image (tools/mkhfsplus.py).
@@ -237,10 +238,13 @@ def sample_picture(w=128, h=128):
     return hdr + dib + pix
 
 SAMPLE_SETTINGS = b"""# Ninefold settings. Edit on any computer; lines are key = value.
-# Colours are RRGGBB hex. Picture modes: tile, center, none.
+# Colours are RRGGBB hex. Picture modes: fill, tile, center, none.
+# The Appearance control panel's themes each have a picture in
+# "ninefold/Desktop Pictures"; ninefold/desktop.bmp is a small tile.
+appearance.theme = Platinum
 desktop.color = 6670b4
-desktop.picture = ninefold/desktop.bmp
-desktop.picture.mode = tile
+desktop.picture = ninefold/Desktop Pictures/Platinum Arc.jpg
+desktop.picture.mode = fill
 """
 
 SAMPLE_README = b"""Welcome to Ninefold.
@@ -333,6 +337,15 @@ def sample_mac_disk():
         return open(path, "rb").read()
 
 
+WALLPAPERS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "art", "wallpapers")
+
+
+def desktop_pictures():
+    """The desktop pictures (art/wallpapers/*.jpg, 1024x768 JPEGs)."""
+    return {f: open(os.path.join(WALLPAPERS, f), "rb").read()
+            for f in sorted(os.listdir(WALLPAPERS)) if f.endswith(".jpg")}
+
+
 def sample_tree():
     return {
         "Mac Disk.img": sample_mac_disk(),
@@ -345,6 +358,7 @@ def sample_tree():
             "settings.txt": SAMPLE_SETTINGS,
             "allow-writes": b"Ninefold may write to this volume.\n",
             "desktop.bmp": sample_picture(),
+            "Desktop Pictures": desktop_pictures(),
         },
         "Documents with a long name": {
             "Read me first.txt": b"Long file names work in both directions.\n",

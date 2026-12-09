@@ -518,7 +518,9 @@ static char ap_status[96];
 static bool ap_err;
 
 static rect_t ap_list(rect_t c) { return R(c.x + 20, c.y + 32, 170, AP_ROW * theme_count() + 4); }
-static rect_t ap_smooth(rect_t c) { return R(c.x + 220, c.y + 196, 240, 18); }
+static rect_t ap_picture(rect_t c) { return R(c.x + 220, c.y + 192, 300, 18); }
+static rect_t ap_smooth(rect_t c) { return R(c.x + 220, c.y + 214, 240, 18); }
+static bool ap_follow = true;      /* appearance.picture: the theme sets the desktop picture */
 
 void appearpanel_draw(rect_t r)
 {
@@ -568,6 +570,8 @@ void appearpanel_draw(rect_t r)
     ui_fill(sel, ui_theme.text_hilite);
     ui_text(sel.x + 3, sel.y + 1, "selected", C_BLACK);
 
+    rect_t pc = ap_picture(c);
+    checkbox(pc.x, pc.y, "Theme sets the desktop picture", ap_follow);
     rect_t sm = ap_smooth(c);
     checkbox(sm.x, sm.y, "Smooth text", fm_smooth_text);
     wrap(sm.x + 18, sm.y + 22, c.x + c.w - sm.x - 36,
@@ -588,8 +592,18 @@ bool appearpanel_click(rect_t r, int x, int y)
             return false;
         theme_choose(theme_at(i)->name);
         settings_set("appearance.theme", theme_at(i)->name);
+        if (ap_follow)
+            appearance_theme_picture(theme_at(i)->picture);   /* saves settings.txt itself */
         note_saved(ap_status, sizeof ap_status, &ap_err);
         kprintf("appearance: theme %s\n", theme_at(i)->name);
+        return true;
+    }
+    if (rect_contains(ap_picture(c), x, y)) {
+        ap_follow = !ap_follow;
+        settings_set("appearance.picture", ap_follow ? "theme" : "own");
+        if (ap_follow)
+            appearance_theme_picture(ui_theme.picture);
+        note_saved(ap_status, sizeof ap_status, &ap_err);
         return true;
     }
     if (rect_contains(ap_smooth(c), x, y)) {
@@ -937,6 +951,7 @@ void prefs_load(void)
     if (t && !theme_choose(t))
         kprintf("appearance: no theme \"%s\"\n", t);
     fm_smooth_text = strcmp(settings_get("appearance.smooth", "on"), "off") != 0;
+    ap_follow = strcmp(settings_get("appearance.picture", "theme"), "own") != 0;
     const char *a = settings_get("sound.alert", NULL);
     if (a)
         snd_set_alert_name(a);

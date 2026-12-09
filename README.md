@@ -178,6 +178,14 @@ in the menu bar and the About window. `tools/bootart.py` turns the PNGs
 into the kernel's copies. The earlier folded-strip logo (`tools/logo.py`,
 `docs/media/logo/`) is no longer used.
 
+**The desktop pictures** are the Ninefold OS wallpaper collection, also
+from the project's owner ([art/wallpapers](art/wallpapers/README.md)):
+ten pictures, one for each Appearance theme, which change with it
+([docs/APPEARANCE.md](docs/APPEARANCE.md)). Ninefold reads them with a
+JPEG decoder of its own, and they fill the screen.
+
+![The Dusk theme and its picture](docs/media/ninefold-themes-dusk.png)
+
 **This is not Apple's Mac OS 9.** Apple has not released classic Mac OS
 source code. Ninefold is a clean-room reimplementation based on public
 documentation (*Inside Macintosh*, Apple Technical Notes). It contains no
@@ -218,7 +226,7 @@ src/kernel/                kernel_main, MMU, memory map/DTB, page allocator, hea
                            Mac Roman text, settings, serial kernel loader,
                            DMA pool, USB core + hubs, HID keyboard/mouse, USB thread,
                            self-tests, kprintf, exception/panic reporting
-src/gfx/                   2D renderer (seed of QuickDraw), 7x13 bitmap font, BMP decoder
+src/gfx/                   2D renderer (seed of QuickDraw), 7x13 bitmap font, BMP and JPEG decoders
 src/toolbox/               Toolbox (clean-room Mac APIs): guest memory, Memory Manager,
                            Resource Manager, Font Manager, QuickDraw, Event Manager,
                            Window Manager, Menu Manager, Control Manager, TextEdit,

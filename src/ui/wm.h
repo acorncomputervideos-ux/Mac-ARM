@@ -113,6 +113,9 @@ const char *viewer_title(void);              /* leaf name of the open file */
 void appearance_load(void);                  /* after the boot volume mounts */
 void appearance_draw(rect_t r);              /* desktop background */
 bool appearance_set_picture(const char *path, const char **msg);
+#define DESKTOP_PICTURES "ninefold/Desktop Pictures"   /* on the boot volume */
+bool appearance_theme_picture(const char *name);  /* <DESKTOP_PICTURES>/<name>.jpg; true: changed */
+#define PANEL_MODES 4                              /* none, tile, centre, fill */
 void panel_draw(rect_t r);
 bool panel_click(rect_t r, int x, int y);    /* true: desktop needs redraw */
 /* The picture-mode radio buttons (controls made by the shell). */

@@ -688,7 +688,7 @@ The shell's windows and controls are:
   the thumb scrolls live. The arrow, Page Up/Down, Home and End keys and
   the space bar scroll the front window. A scroll bar is dimmed when
   there is nothing to scroll or its window is not in front.
-- Desktop Settings chooses the picture mode with three radio buttons;
+- Desktop Settings chooses the picture mode with four radio buttons;
   the picture modes are dimmed while there is no picture.
 - File > New Folder asks for the name in a movable modal dialog. A name
   that is empty, too long or contains `/`, `:` or `\` is refused with a

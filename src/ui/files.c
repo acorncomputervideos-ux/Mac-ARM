@@ -23,7 +23,7 @@
  */
 #include "ui/wm.h"
 #include "ui/uidraw.h"
-#include "gfx/bmp.h"
+#include "gfx/image.h"
 #include "gfx/gfx.h"
 #include "heap.h"
 #include "kprintf.h"
@@ -147,7 +147,8 @@ static enum kind kind_of(const struct ent *e)
     for (unsigned i = 0; i < ARRAY_SIZE(text); i++)
         if (has_ext(d->name, text[i]))
             return K_TEXT;
-    if (has_ext(d->name, "bmp"))
+    if (d->type == FOURCC('J', 'P', 'E', 'G') || has_ext(d->name, "bmp") || has_ext(d->name, "jpg") ||
+        has_ext(d->name, "jpeg"))
         return K_PICTURE;
     if (has_ext(d->name, "elf") || (has_ext(d->name, "img") && !memcmp(d->name, "kernel", 6)))
         return K_KERNEL;
@@ -158,7 +159,7 @@ static enum kind kind_of(const struct ent *e)
     return K_OTHER;
 }
 
-static const char *const kind_names[] = { "Volume", "Folder", "Text document", "BMP picture", "Kernel image",
+static const char *const kind_names[] = { "Volume", "Folder", "Text document", "Picture", "Kernel image",
                                           "Disk image", "Application", "Shared library",
                                           "Document" };
 
@@ -1018,7 +1019,7 @@ static enum win_kind open_ent(const struct ent *e, const char *path)
         if (!err)
             return WIN_PICTURE;
         set_msg(C_ERROR, "Can't open \"%s\": %s", e->d.name,
-                err == E_INVAL ? "not an uncompressed BMP" : vfs_strerror(err));
+                err == E_INVAL ? "not a BMP or JPEG picture Ninefold can read" : vfs_strerror(err));
         return WIN_FILES;
     }
     case K_APP:
@@ -2679,7 +2680,7 @@ static int open_picture(const char *path)
     int r = vfs_read_file(path, (void **)&data, &len, 32 * 1024 * 1024);
     if (r)
         return r;
-    r = bmp_decode(data, len, &vpic, &vpw, &vph);
+    r = image_decode(data, len, &vpic, &vpw, &vph);
     kfree(data);
     if (r)
         return r;

@@ -18,6 +18,7 @@ struct theme {
     uint32_t hilite;        /* the chosen menu item, selected icons and rows */
     uint32_t fill;          /* progress bars */
     uint32_t text_hilite;   /* selected text in TextEdit */
+    const char *picture;    /* its desktop picture: ninefold/Desktop Pictures/<picture>.jpg */
 };
 
 extern struct theme ui_theme;            /* the current theme's colours */

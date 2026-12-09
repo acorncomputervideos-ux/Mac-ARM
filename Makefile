@@ -126,7 +126,7 @@ $(BUILD)/System.rsrc: tools/mksystem.py tools/rsrc.py $(wildcard third_party/fon
 	@mkdir -p $(@D)
 	python3 tools/mksystem.py $@
 
-$(BUILD)/sd.img: $(BUILD)/System.rsrc $(NF_APPS) $(M68K_APPS) $(R68_APPS) $(PPC_APPS) $(PPC_LIBS)
+$(BUILD)/sd.img: tools/mksdimg.py art/wallpapers $(BUILD)/System.rsrc $(NF_APPS) $(M68K_APPS) $(R68_APPS) $(PPC_APPS) $(PPC_LIBS)
 	@mkdir -p $(BUILD)
 	python3 tools/mksdimg.py $@ --scheme $(SCHEME) $(if $(filter apm,$(SCHEME)),,--sample --add boot/config.txt --add $(BUILD)/System.rsrc=ninefold/System.rsrc $(foreach a,$(NF_APPS) $(M68K_APPS) $(R68_APPS),--add $(a)=Applications/$(notdir $(a)) --add $(dir $(a))._$(notdir $(a))=Applications/._$(notdir $(a))) $(foreach a,$(PPC_APPS) $(PPC_LIBS),--add $(a)=Applications/PowerPC/$(notdir $(a)) --add $(dir $(a))._$(notdir $(a))=Applications/PowerPC/._$(notdir $(a))))
 
@@ -229,6 +229,13 @@ test: $(BUILD)/System.rsrc $(BUILD)/ROM.rsrc $(BUILD)/apps/Sketch.elf $(M68K_APP
 	python3 tests/host/mk_pict_tests.py $(BUILD)/tests/pict
 	$(HOSTCC) -std=c11 -O1 -Wall -Wextra -Isrc/include -Isrc tests/host/test_picture.c $(TB_QD) -o $(BUILD)/tests/test_picture
 	$(BUILD)/tests/test_picture $(BUILD)/System.rsrc $(BUILD)/tests/pict
+	@# JPEG (desktop pictures): against Pillow's libjpeg, damaged files under ASan
+	@if python3 -c "import PIL" 2>/dev/null; then \
+	  rm -rf $(BUILD)/tests/jpeg && python3 tests/host/mk_jpeg_tests.py $(BUILD)/tests/jpeg art/wallpapers/*.jpg && \
+	  $(HOSTCC) -std=c11 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined -Isrc/include -Isrc tests/host/test_jpeg.c src/gfx/jpeg.c -o $(BUILD)/tests/test_jpeg && \
+	  { $(BUILD)/tests/test_jpeg $(BUILD)/tests/jpeg > $(BUILD)/tests/jpeg.log || { cat $(BUILD)/tests/jpeg.log; exit 1; }; } && \
+	  tail -1 $(BUILD)/tests/jpeg.log; \
+	else echo "(Pillow not installed for python3: the JPEG decoder was not tested)"; fi
 	python3 tests/host/check_pict_ours.py $(BUILD)/tests/pict
 	$(HOSTCC) -std=c11 -O1 -Wall -Wextra -Isrc/include -Isrc tests/host/test_utils.c $(TB_QD) -lm -o $(BUILD)/tests/test_utils
 	$(BUILD)/tests/test_utils $(BUILD)/System.rsrc

@@ -98,7 +98,7 @@ int main(int argc, char **argv)
     CHECK(list(v, "Documents with a long name") == 3);
     uint32_t n;
     char *s = slurp(v, "/ninefold/settings.txt", &n);
-    CHECK(s && strstr(s, "desktop.picture.mode = tile"));
+    CHECK(s && strstr(s, "desktop.picture.mode = fill"));
     free(s);
     s = slurp(v, "/DOCUMENTS WITH A LONG NAME/read ME first.TXT", NULL);   /* case-insensitive */
     CHECK(s && !strcmp(s, "Long file names work in both directions.\n"));
@@ -113,6 +113,8 @@ int main(int argc, char **argv)
     CHECK(fat_stat(v, "/nope.txt", &d) == E_NOENT);
     CHECK(fat_stat(v, "/README.TXT/x", &d) == E_NOTDIR);
     CHECK(fat_stat(v, "/ninefold/desktop.bmp", &d) == 0 && d.size > 49000);
+    CHECK(fat_stat(v, "/ninefold/Desktop Pictures/Platinum Arc.jpg", &d) == 0 && d.size > 50000);
+    CHECK(list(v, "/ninefold/Desktop Pictures") == 10);
     CHECK(fat_stat(v, "/Documents with a long name/Empty folder/..", &d) == 0 && (d.attr & FAT_ATTR_DIR));
 
     /* ---- read-only until enabled ---- */

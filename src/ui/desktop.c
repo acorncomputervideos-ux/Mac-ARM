@@ -67,7 +67,7 @@ static uint64_t g_boot_us;
 
 static WindowPtr wins[WIN_LAST + 1];          /* one window per kind, made on first use */
 static ControlHandle sbar[WIN_LAST + 1];      /* vertical scroll bars: Files, Text */
-static ControlHandle radios[3];             /* Desktop Settings: picture mode */
+static ControlHandle radios[PANEL_MODES];             /* Desktop Settings: picture mode */
 
 /* Desktop icons: the card, the Bin (at the bottom), and each other
  * volume (an HFS partition or a mounted disk image) below the card:
@@ -567,7 +567,7 @@ static void set_active(int kind, bool active)
     if (sbar[kind])
         set_hilite(sbar[kind], active && GetControlMaximum(sbar[kind]) > 0);
     if (kind == WIN_DESKSET)
-        for (int i = 0; i < 3; i++)
+        for (int i = 0; i < PANEL_MODES; i++)
             if (radios[i])
                 set_hilite(radios[i], active && panel_mode_enabled(i));
 }
@@ -588,7 +588,7 @@ static void sync_controls(int kind)
         set_top(kind, GetControlValue(sbar[kind]));
     }
     if (kind == WIN_DESKSET)
-        for (int i = 0; i < 3; i++)
+        for (int i = 0; i < PANEL_MODES; i++)
             if (radios[i]) {
                 place(radios[i], qrect(panel_radio_rect(r, i)));
                 set_value(radios[i], panel_mode() == i);
@@ -604,7 +604,7 @@ static void make_controls(int kind)
         if (sbar[kind])
             SetControlReference(sbar[kind], kind);
     } else if (kind == WIN_DESKSET) {
-        for (int i = 0; i < 3; i++) {
+        for (int i = 0; i < PANEL_MODES; i++) {
             Str255 t;
             c2pstr_copy(t, panel_mode_label(i));
             Rect b = { 0, 0, 18, 220 };
@@ -1452,8 +1452,10 @@ static void content_click(WindowPtr w, Point p, uint32_t when)
             refresh(WIN_KEYBOARD);
         break;
     case WIN_APPEARANCE:
-        if (appearpanel_click(r, p.h, p.v))
+        if (appearpanel_click(r, p.h, p.v)) {
+            sync_controls(WIN_DESKSET);         /* the theme may have set a picture */
             repaint_all();                      /* new colours everywhere */
+        }
         break;
     case WIN_SOUND:
         if (soundpanel_click(r, p.h, p.v))

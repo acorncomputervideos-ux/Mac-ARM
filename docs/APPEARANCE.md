@@ -11,17 +11,39 @@ colours they use:
 - progress bars
 - selected text
 
-Six themes come with Ninefold, with colours of its own: Platinum (the
-default), Graphite, Sage, Sand, Lavender and Ocean. A theme applies
-everywhere: in the Finder, in native programs and in 68k programs.
-Black, white and the colours inside icons and pictures stay as they are.
+Ten themes come with Ninefold, with colours of its own: Platinum (the
+default), Graphite, Sage, Sand, Lavender, Ocean, Dusk, Mist, Aurora and
+Midnight. A theme applies everywhere: in the Finder, in native programs
+and in 68k programs. Black, white and the colours inside icons and
+pictures stay as they are.
+
+Each theme also has a **desktop picture** from the Ninefold OS wallpaper
+collection ([art/wallpapers](../art/wallpapers/README.md)), kept on the
+card in `ninefold/Desktop Pictures`:
+
+| Theme | Picture | Theme | Picture |
+|---|---|---|---|
+| Platinum | Platinum Arc | Ocean | Glass Tides |
+| Graphite | Blue Horizons | Dusk | Coastal Dusk |
+| Sage | Autumn Woodland | Mist | Mountain Mist |
+| Sand | Desert Light | Aurora | Aurora Night |
+| Lavender | Lavender Flow | Midnight | Midnight Water |
 
 The **Appearance** control panel (Apple menu) lists the themes with a
-sample and turns smooth (anti-aliased) text on or off. Both settings are
-kept in `settings.txt` as `appearance.theme` and `appearance.smooth`.
+sample. Choosing one changes the colours and, while *Theme sets the
+desktop picture* is on, puts its picture on the desktop, filling the
+screen. Turn it off to keep a picture of your own (Desktop Settings, or
+*Use as Desktop Picture* in the picture viewer) when you change theme.
+The panel also turns smooth (anti-aliased) text on or off. The settings
+are kept in `settings.txt` as `appearance.theme`, `appearance.picture`
+(`theme` or `own`) and `appearance.smooth`; the picture itself is in
+`desktop.picture`.
 
-The themes are in `src/toolbox/theme.c`. Adding one is one line of
-colours. This is not Apple's Appearance Manager: its calls
+![The Dusk theme with Coastal Dusk](media/ninefold-themes-dusk.png)
+
+The themes are in `src/toolbox/theme.c`. Adding one is one line: its
+colours and the name of its picture (a `.jpg` in `Desktop Pictures`;
+without the file the desktop stays as it is). This is not Apple's Appearance Manager: its calls
 (`RegisterAppearanceClient`, theme brushes, `'appr'` from Gestalt) are
 not there.
 
@@ -29,9 +51,9 @@ not there.
 
 | Panel | What it does | Settings |
 |---|---|---|
-| Appearance | theme, smooth text | `appearance.*` |
+| Appearance | theme (and its desktop picture), smooth text | `appearance.*` |
 | Date & Time | the clock, 12 or 24 hours, the menu-bar clock | `clock.*` |
-| Desktop Settings | desktop colour, pattern or picture | `desktop.*` |
+| Desktop Settings | desktop colour, pattern or picture (fill, tile or centre) | `desktop.*` |
 | Keyboard | the keyboard layout | `keyboard.layout` |
 | Network | DHCP or a fixed address ([NETWORK.md](NETWORK.md)) | `net.*` |
 | Sound | alert sound, volumes ([SOUND.md](SOUND.md)) | `sound.*` |

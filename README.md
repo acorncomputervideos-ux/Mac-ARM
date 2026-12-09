@@ -117,6 +117,10 @@ the SD card. There is no Linux underneath, and it is not SheepShaver.
 > ([screenshot](docs/media/ninefold-r2i-icons.png)).
 > Each 68k program has its own heap, freed when it quits, and a bad
 > handle or address from a program ends that program, not Ninefold.
+> The Finder selects several items at once (Shift-click, a selection
+> rectangle, Select All), moves the selection with the arrow keys or by
+> typing a name, and sorts lists by name, date, size or kind
+> ([screenshot](docs/media/ninefold-r1d-selection.png)).
 > Retro68 is not included: you build it yourself if
 > you want it. No Apple ROM or
 > system software is used. Most real 68k software

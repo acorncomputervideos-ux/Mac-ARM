@@ -80,7 +80,8 @@ enum { MENU_APPLE = 128, MENU_FILE, MENU_EDIT, MENU_VIEW, MENU_SPECIAL, MENU_HEL
 enum { I_ABOUT = 1, I_DESKSET = 3 };
 enum { I_NEW_FOLDER = 1, I_OPEN = 2, I_OPEN_VOLUME = 3, I_GET_INFO = 5, I_DUPLICATE = 6, I_MOVE_TO_BIN = 8,
        I_PUT_AWAY = 9, I_CLOSE = 11 };
-enum { I_AS_ICONS = 1, I_AS_LIST = 2, I_CLEAN_UP = 4 };
+enum { I_AS_ICONS = 1, I_AS_LIST = 2, I_BY_NAME = 4, I_BY_KIND = 7, I_CLEAN_UP = 9 };
+enum { I_SELECT_ALL = 7 };
 enum { I_EMPTY_BIN = 1, I_MEMTEST = 2, I_CPU = 3, I_PDEMO = 4, I_QDDEMO = 5, I_RESTART = 7, I_SHUTDOWN = 8 };
 /* dialogs and alerts (tools/mkrom.py) */
 enum { ALRT_RESTART = 128, ALRT_SHUTDOWN = 129, ALRT_ERROR = 130, DLOG_NEW_FOLDER = 128 };
@@ -1063,6 +1064,15 @@ static void adjust_menus(void)
     if (v) {
         CheckItem(v, I_AS_ICONS, files_get_view() == FILES_ICONS);
         CheckItem(v, I_AS_LIST, files_get_view() == FILES_LIST);
+        for (int i = I_BY_NAME; i <= I_BY_KIND; i++)    /* the menu's order is the enum's */
+            CheckItem(v, (int16_t)i, (int)files_get_sort() == i - I_BY_NAME);
+    }
+    MenuHandle ed = GetMenuHandle(MENU_EDIT);
+    if (ed) {
+        if (kind_of(FrontWindow()) == WIN_FILES)
+            EnableItem(ed, I_SELECT_ALL);
+        else
+            DisableItem(ed, I_SELECT_ALL);
     }
 }
 
@@ -1115,6 +1125,12 @@ static void do_command(int32_t choice)
             close_window(FrontWindow());
         }
         break;
+    case MENU_EDIT:
+        if (item == I_SELECT_ALL && kind_of(FrontWindow()) == WIN_FILES) {
+            files_select_all();
+            refresh(WIN_FILES);
+        }
+        break;
     case MENU_VIEW:
         if (item == I_CLEAN_UP) {
             WindowPtr fw = FrontWindow();
@@ -1124,6 +1140,12 @@ static void do_command(int32_t choice)
                 refresh(WIN_FILES);
             }
             repaint_desktop();
+        } else if (item >= I_BY_NAME && item <= I_BY_KIND) {
+            files_set_sort((enum files_sort)(item - I_BY_NAME));
+            if (wins[WIN_FILES]) {
+                sync_controls(WIN_FILES);
+                refresh(WIN_FILES);
+            }
         } else if (item == I_AS_ICONS || item == I_AS_LIST) {
             files_set_view(item == I_AS_ICONS ? FILES_ICONS : FILES_LIST);
             if (wins[WIN_FILES]) {
@@ -1227,6 +1249,31 @@ static bool drag_begins(WindowPtr w, Point p)
     return drag;
 }
 
+/* A selection rectangle, from an empty place in a Files window to where
+ * the mouse comes up (p: local); the window is redrawn as it goes. */
+static void marquee(WindowPtr w, rect_t r, Point p)
+{
+    GrafPtr save;
+    GetPort(&save);
+    SetPort(w);
+    bool extend = (em_modifiers() & (shiftKey | cmdKey)) != 0;
+    Point last = p;
+    EventRecord e;
+    while (StillDown()) {
+        Point q;
+        GetMouse(&q);
+        if (q.h != last.h || q.v != last.v) {
+            last = q;
+            files_marquee_to(r, q.h, q.v, extend);
+            redraw_now(w);
+        }
+        WaitNextEvent(0, &e, 1, 0);
+    }
+    files_marquee_end();
+    SetPort(save);
+    refresh(WIN_FILES);
+}
+
 static void content_click(WindowPtr w, Point p, uint32_t when)
 {
     int kind = kind_of(w);
@@ -1250,10 +1297,15 @@ static void content_click(WindowPtr w, Point p, uint32_t when)
         int k = files_click(r, p.h, p.v, when);
         if (k == WIN_FILES && files_can_drag(r, p.h, p.v)) {
             refresh(WIN_FILES);                 /* show the selection before it moves */
+            redraw_now(w);
             if (drag_begins(w, p)) {
                 k = files_drag(r, p.h, p.v, gp.h - p.h, gp.v - p.v);
                 repaint_icons();                /* the Bin may be full now */
+            } else {
+                files_click_up();
             }
+        } else if (k == WIN_FILES && files_marquee_begin(r, p.h, p.v)) {
+            marquee(w, r, p);
         }
         files_opened(k);
         break;
@@ -1366,6 +1418,22 @@ static void do_mouse_down(const EventRecord *e)
 static void do_key(const EventRecord *e)
 {
     int c = (int)(e->message & charCodeMask), code = (int)((e->message & keyCodeMask) >> 8);
+    int arrow = code == 0x7b || c == 0x1c ? 0 : code == 0x7c || c == 0x1d ? 1
+              : code == 0x7e || c == 0x1e ? 2 : code == 0x7d || c == 0x1f ? 3 : -1;
+    bool in_files = kind_of(FrontWindow()) == WIN_FILES && !files_renaming();
+    if ((e->modifiers & cmdKey) && in_files && (c == 0x08 || code == 0x33)) {
+        do_command((int32_t)MENU_FILE << 16 | I_MOVE_TO_BIN);  /* Command-Delete */
+        return;
+    }
+    if ((e->modifiers & cmdKey) && in_files && (arrow == 2 || arrow == 3)) {
+        if (arrow == 2 ? files_enclosing() : files_has_selection()) {
+            if (arrow == 3)
+                files_opened(files_open_selection());           /* Command-Down: open */
+            sync_controls(WIN_FILES);
+            refresh(WIN_FILES);
+        }
+        return;
+    }
     if (e->modifiers & cmdKey) {
         adjust_menus();
         do_command(MenuKey((int16_t)c));
@@ -1385,6 +1453,18 @@ static void do_key(const EventRecord *e)
     if (kind == WIN_FILES && (c == '\r' || c == 0x03)) {   /* Return, Enter: rename the selection, as the Finder does */
         if (files_rename_begin())
             refresh(WIN_FILES);
+        return;
+    }
+    if (kind == WIN_FILES && arrow >= 0) {          /* move the selection */
+        files_arrow(outer_of(FrontWindow()), arrow);
+        sync_controls(WIN_FILES);
+        refresh(WIN_FILES);
+        return;
+    }
+    if (kind == WIN_FILES && c > ' ' && c < 0x7f) {  /* type a name to select it */
+        files_type(outer_of(FrontWindow()), (char)c, e->when);
+        sync_controls(WIN_FILES);
+        refresh(WIN_FILES);
         return;
     }
     if (kind == WIN_TEXT || kind == WIN_FILES) {    /* scroll */

@@ -39,6 +39,15 @@ enum win_kind files_click(rect_t r, int x, int y, uint32_t when);
 enum win_kind files_open_selection(void);      /* File > Open */
 int files_open_path(const char *path, enum win_kind *kind);   /* as a double-click (Apple events, 8k) */
 enum files_view { FILES_ICONS, FILES_LIST };
+enum files_sort { SORT_NAME, SORT_DATE, SORT_SIZE, SORT_KIND };   /* saved in settings.txt */
+enum files_sort files_get_sort(void);
+void files_set_sort(enum files_sort by);
+/* Keys (R1d): an arrow (0 left, 1 right, 2 up, 3 down) moves the
+ * selection; typed letters select the first item whose name starts
+ * with them, or the one after; Command-Up opens the enclosing folder. */
+void files_arrow(rect_t r, int dir);
+void files_type(rect_t r, char c, uint32_t when);
+bool files_enclosing(void);
 enum files_view files_get_view(void);
 void files_set_view(enum files_view v);        /* saved in settings.txt */
 int files_new_folder(const char *name);       /* 0 or a vfs error */
@@ -76,7 +85,14 @@ void files_open_bin(void);                /* the boot card's Bin, in the Files w
 void files_move_to_bin(void);             /* the selection */
 void files_put_away(void);                /* the selection in a Bin: back where it came from */
 int files_empty_bin(void);                /* 0 or the first error */
-bool files_has_selection(void);
+bool files_has_selection(void);           /* one or more items (R1d: any number) */
+void files_select_all(void);              /* Edit > Select All */
+/* Dragging a selection rectangle from an empty place: begin (false if
+ * (x, y) is on an item), follow the mouse (extend: Shift held), end. */
+bool files_marquee_begin(rect_t r, int x, int y);
+void files_marquee_to(rect_t r, int x, int y, bool extend);
+void files_marquee_end(void);
+void files_click_up(void);                /* the mouse came up without a drag */
 void files_duplicate(rect_t r);           /* File > Duplicate */
 
 /* Renaming in place (the Files window's port must be the current port for

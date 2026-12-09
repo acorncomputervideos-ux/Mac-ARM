@@ -680,6 +680,28 @@ The shell's windows and controls are:
   stop too). `vfs_copy`'s progress callback returns whether to go on;
   a stopped copy ends with `E_CANCELED` and nothing of it left on the
   card. Other programs keep running while the Finder copies.
+- **Selecting several items** (R1d): Shift-click (or Command-click) adds
+  an item to the selection or takes it out; dragging from an empty place
+  draws a dotted rectangle that selects what it touches (with Shift, it
+  adds to the selection); Edit > Select All (Command-A) selects every
+  item. Open, Move to Bin (also Command-Delete), Put Away, Duplicate and
+  dragging (to a folder, a volume's icon, the Bin, or to new places in
+  the window) work on the whole selection, and the status line sums it
+  up ("Moved 3 items to the Bin."); the first error stops nothing but is
+  the one shown. A plain click on an item of a selection keeps the
+  selection, so that it can be dragged, and selects that item alone if
+  the mouse comes up without a drag, as in the Finder.
+- **Keys** (R1d): the arrow keys move the selection (in the icon view to
+  the nearest icon that way); typing selects the first item whose name
+  comes at or after what was typed (a pause of a second starts again);
+  Command-Down opens the selection and Command-Up the enclosing folder,
+  with the folder you came from selected. Return still renames.
+- **Sorting** (R1d): View > by Name, by Date, by Size, by Kind, or a
+  click on a column's title in the list view. Name puts folders first;
+  Date is newest first; Size is biggest first, folders last; Kind sorts
+  by kind, then name. The column it is sorted by is shaded, as in
+  Mac OS 8 and 9. The choice is kept in `settings.txt` (`finder.sort`);
+  in the icon view it orders the icons that have no place yet.
 
 ![The Restart confirmation alert](media/ninefold-m6d-alert.png)
 

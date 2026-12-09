@@ -1,10 +1,16 @@
-# The PowerPC interpreter (milestones 9a and 9b)
+# PowerPC applications (milestones 9a, 9b and 9c)
 
-Milestone 9 runs classic PowerPC applications. Its first piece,
-milestone 9a, is the processor: an interpreter for the 32-bit PowerPC
-instructions an application runs in user state, in `src/ppc/`;
-milestone 9b adds its floating point. Nothing runs on it yet: the PEF loader, the Code Fragment Manager and the
-Toolbox calls from PowerPC code come next (see [ROADMAP.md](ROADMAP.md)).
+Milestone 9 runs classic PowerPC applications. Milestone 9a is the
+processor: an interpreter for the 32-bit PowerPC instructions an
+application runs in user state, in `src/ppc/`; milestone 9b adds its
+floating point. Milestone 9c loads and runs PowerPC applications on it:
+a loader for PEF code fragments, a small Code Fragment Manager, an
+InterfaceLib that reaches Ninefold's Toolbox, and a Mixed Mode for
+callbacks (see [below](#running-powerpc-applications-milestone-9c)).
+Three of the Retro68 sample programs run as PowerPC applications, in
+the host test and on the card.
+
+![The PowerPC build of Almanac in Ninefold](media/ninefold-m9c-ppc.png)
 
 ## What it is, and where it comes from
 
@@ -193,3 +199,187 @@ so.
 Results at the time of writing (milestone 9b): no differences in the
 hand-written cases, nor in any replayed record at 300 states per
 instruction (44,528 records) or at 1000 (147,961).
+
+## Running PowerPC applications (milestone 9c)
+
+Everything here is original code, written for Ninefold from the
+published descriptions: *Inside Macintosh: PowerPC System Software*
+(the PEF container, the loader section, the relocation and pattern-data
+opcodes, routine descriptors and procInfo) and *Mac OS Runtime
+Architectures*. No Apple code is in it, and no Apple library is loaded:
+"InterfaceLib" is Ninefold's own clean-room stand-in, under the name
+PowerPC applications import. It is not an emulation of a Power
+Macintosh either: there is no Mac ROM, no nanokernel and no 68k
+emulator from Apple. Ninefold's own 68k interpreter and Toolbox do that
+work.
+
+| | |
+|---|---|
+| `src/ppc/pef.h`, `src/ppc/pef.c` | the PEF loader: sections, pattern data, imports, relocations, exports |
+| `src/mac68k/powerpc.inc` | running a fragment: InterfaceLib, Mixed Mode, the process (part of the 68k dispatcher) |
+| `src/mac68k/ppcglue_gen.inc` | InterfaceLib's routines, made by `tools/traps68k.py ppc` |
+| `tests/host/test_pef.c` | the loader's host test |
+| `tools/pefinfo.py` | lists a fragment's sections, entry points and imports |
+
+### What makes an application a PowerPC one
+
+A `'cfrg'` resource (ID 0) with a member for the `'pwpc'` architecture,
+used as an application, whose code is in the data fork. Ninefold reads
+the member's offset and length (0 meaning to the end of the fork) and
+its stack size (256 KB when it says none; at least 64 KB, at most 4 MB).
+A file with both a `'cfrg'` and `'CODE'` resources (a "fat"
+application) runs its 68k code for now, which Ninefold has run longer;
+a Power Macintosh would choose the PowerPC code.
+
+### The loader
+
+`pef_load()` checks the container header (`Joy!` `peff` `pwpc`,
+version 1) and every section header, then makes each instantiated
+section in the application's heap: code and constant sections copied,
+data sections copied or unpacked from pattern data (all five opcodes:
+zero, block copy, repeated block, and the two interleaved forms), the
+rest of each section zeroed. The loader section gives the imported
+libraries and symbols, the relocations, and the main, init and term
+entry points; a copy of it stays for the exports, which
+`pef_find_export()` looks up in its hash table.
+
+Each imported symbol is resolved by the caller (for an application,
+InterfaceLib, below). A weak symbol, or any symbol of a weak library,
+that isn't there becomes 0, as on Mac OS; a strong one that isn't there
+stops the launch with a message that names it and its library ("it
+needs `DragWindow` (from InterfaceLib), which Ninefold doesn't have").
+
+Every relocation opcode in the book is done: `BySectDWithSkip`, the run
+group (`BySectC`, `BySectD`, `TVector12`, `TVector8`, `VTable8`,
+`ImportRun`), the small-index group (`SmByImport`, `SmSetSectC`,
+`SmSetSectD`, `SmBySection`), `IncrPosition`, `SmRepeat`,
+`SetPosition`, `LgByImport`, `LgRepeat` and `LgSetOrBySection`. Every
+offset, count and index is checked against the section and the tables
+before it is used, so a broken or hostile file is refused rather than
+writing outside its sections.
+
+### InterfaceLib
+
+Each symbol an application imports from InterfaceLib becomes a
+transition vector in the system heap whose code address is a
+`sc` instruction Ninefold keeps at a fixed address, and whose second
+word is the routine's number. When the application calls it, the
+interpreter stops at the `sc`, and Ninefold looks at r2 to see which
+routine it was.
+
+Most routines (603 at present) are run through the 68k Toolbox Ninefold
+already has: `tools/traps68k.py` holds, for every Toolbox call the 68k
+SDK knows, the 68k glue that pushes its arguments and makes the trap
+(or the selector and trap of a package or dispatcher). `traps68k.py ppc`
+writes the same glue as data for the PowerPC side. A call copies the
+arguments from r3-r10 and the stack (the PowerPC calling convention)
+into a C-convention 68k frame, runs the glue on the application's 68k
+processor, and returns D0 in r3. The Toolbox code a 68k application
+calls and a PowerPC application calls is therefore the same code, and
+is tested by both.
+
+A few routines are native to Ninefold instead, because on a Power
+Macintosh they have no 68k trap (or their 68k form passes registers the
+glue can't give): `NewRoutineDescriptor`, `DisposeRoutineDescriptor`,
+`CallUniversalProc`, `BlockMoveData`, and the high-level File Manager
+calls (`FSOpen`, `OpenRF`, `FSClose`, `FSRead`, `FSWrite`, `GetFPos`,
+`SetFPos`, `GetEOF`, `SetEOF`, `Create`, `FSDelete`, `GetVRefNum`,
+`FlushVol`, `GetVol`, `SetVol`), which Retro68's C library uses. The
+file calls build a parameter block and go to the same File Manager as
+68k programs.
+
+`tools/pefinfo.py --missing App.pef` lists what an application imports
+that Ninefold's InterfaceLib doesn't have, before it is tried.
+
+### Mixed Mode: callbacks into PowerPC code
+
+The Toolbox calls application code back: event handlers, list and
+control actions, filters. A PowerPC application hands it a routine
+descriptor (a UPP) made by `NewRoutineDescriptor`: 32 bytes starting
+with the 68k instruction `_MixedModeMagic` ($AAFE), then the procInfo
+(the calling convention, and the size of the result and of each
+argument), the ISA and the routine. When 68k code (the Toolbox, through
+the dispatcher) jumps to a descriptor, the $AAFE trap takes the
+arguments off the 68k stack by the procInfo (Pascal or C convention),
+calls the PowerPC routine on the application's PowerPC stack, and puts
+the result back as the 68k caller expects. Callbacks nest (a callback
+that calls the Toolbox that calls back again) up to eight deep.
+`CallUniversalProc` does the other direction for a descriptor of 68k
+code, and calls a PowerPC routine directly.
+
+One deliberate difference: `NewRoutineDescriptor` gives back the
+descriptor it already made for the same routine, procInfo and ISA,
+where Mac OS made a new one each time. Programs compare UPPs (Courier
+checks that `AEGetEventHandler` gives back the handler it installed,
+against a second `NewAEEventHandlerUPP(open_app)`), and a UPP made in a
+loop and never disposed of then costs nothing. `DisposeRoutineDescriptor`
+leaves such a shared descriptor in place.
+
+### The process
+
+A PowerPC application is a process like a 68k one, and shares its
+plumbing: an application heap of its own (sized from its `'SIZE'`
+resource and its sections), a small 68k world for the glue and the
+Toolbox's callbacks, the resource fork open, the Apple event queue, the
+Application menu. Its PowerPC stack is in its heap. The init routine,
+if the fragment has one, runs first with a `CFragInitBlock`; then the
+main entry point (`__start` for Retro68), with LR pointing at a second
+`sc` that ends the process (as `ExitToShell`) if `main` returns.
+
+A crash ends the application only, as for a 68k one, with a message
+saying what happened: an illegal instruction, a trap, a load or store
+outside the application's memory, a jump into it, or a misaligned
+`lwarx`/`stwcx.`.
+
+### What doesn't work yet
+
+* **Only InterfaceLib.** An application that imports any other shared
+  library (MathLib, ControlsLib, AppearanceLib, QuickTime, its own
+  libraries) is refused, naming the first symbol it needs. Retro68's
+  applications link their C library statically and import only
+  InterfaceLib (and weakly, a few others).
+* **No data imports.** InterfaceLib's low-memory and QuickDraw globals
+  (`qd` lives in the application, as on Mac OS) are not exported as
+  data symbols.
+* **Register-based callbacks.** Mixed Mode handles the Pascal and C
+  conventions on the stack; procInfos for register-based routines
+  (some definition procedures and low-level hooks) are not supported,
+  nor are `CallUniversalProc`s with more than 13 arguments.
+* **Fat applications** run their 68k code (above).
+* **Speed.** The interpreter runs each instruction in C. The PowerPC
+  Almanac's start (about 60,000 PowerPC instructions and 1,900 Toolbox
+  calls) is instant, but heavy computation is slow; milestone 10 is a
+  translator.
+
+### Building PowerPC applications
+
+The samples build with Retro68 configured for PowerPC (its
+`build-toolchain.bash --no-68k --no-carbon` gives one alongside or
+instead of the 68k toolchain), named by `RETRO68PPC`:
+
+    make RETRO68=~/Retro68-build/toolchain RETRO68PPC=~/Retro68-ppc/toolchain test
+
+Each becomes `build/appsppc/Name` (the PEF container, the data fork)
+and `build/appsppc/._Name` (its resources and Finder info), and goes on
+the card in `Applications/PowerPC/`. `make test` runs each again in the
+68k host test as a PowerPC application, with the same checks
+(Telegraph's Apple events to and from another PowerPC process
+included).
+
+Almanac, Courier and Telegraph build for both processors. The other
+four samples are 68k programs at the source level, not because of a
+limit in Ninefold: Plotter is built with `-m68020 -m68881`, Gazette has
+68k inline assembly, Interest calls the 68k SANE packages directly, and
+Swatches uses `HiWord`/`LoWord`, which the PowerPC interfaces leave to
+the program.
+
+### How the loader is checked
+
+`tests/host/test_pef.c` builds containers by hand: one for each
+relocation opcode and each pattern-data opcode, with the values worked
+out from the book, exports through the hash table, weak and strong
+imports that aren't there, a relocation outside its section, files cut
+short, and 4,000 randomly damaged containers, all under AddressSanitizer
+and UndefinedBehaviorSanitizer, with the heap checked for leaks after
+each. The whole path (loading, InterfaceLib, Mixed Mode, the process)
+is checked by running the Retro68 samples in `test_mac68k`.

@@ -38,3 +38,32 @@ $(eval $(call r68_app,Gazette,gazette,NfGz))
 $(eval $(call r68_app,Courier,courier,NfCo))
 $(eval $(call r68_app,Telegraph,telegraph,NfTg))
 endif
+
+# The same applications built for the PowerPC (9c; docs/PPC.md):
+# RETRO68PPC names a Retro68 toolchain built with PowerPC support (the
+# directory holding powerpc-apple-macos/). Almanac, Courier and Telegraph
+# build for both; each becomes $(BUILD)/appsppc/Name, its data fork the
+# PEF code fragment, beside ._Name with its resources. The others use
+# 68k features (inline 68k code, 68k definition stubs, the 68881).
+RETRO68PPC ?=
+PPC_APPS :=
+
+ifneq ($(RETRO68PPC),)
+PPC_TOOLCHAIN := $(RETRO68PPC)/powerpc-apple-macos/cmake/retroppc.toolchain.cmake
+
+define ppc_app
+$(BUILD)/appsppc/$(1): $(wildcard apps68k/retro68/$(2)/*.c apps68k/retro68/$(2)/*.h apps68k/retro68/$(2)/*.r) apps68k/retro68/$(2)/CMakeLists.txt tools/r68bundle.py tools/icons.py
+	@mkdir -p $$(@D)
+	cmake -S apps68k/retro68/$(2) -B $(BUILD)/retroppc/$(2) -DCMAKE_TOOLCHAIN_FILE=$(PPC_TOOLCHAIN) > /dev/null
+	cmake --build $(BUILD)/retroppc/$(2)
+	cp '$(BUILD)/retroppc/$(2)/%$(1).ad' $$(@D)/._$(1)
+	python3 tools/r68bundle.py $$(@D)/._$(1) $(3) $(2)_app
+	cp '$(BUILD)/retroppc/$(2)/$(1).pef' $$@
+
+PPC_APPS += $(BUILD)/appsppc/$(1)
+endef
+
+$(eval $(call ppc_app,Almanac,almanac,NfAl))
+$(eval $(call ppc_app,Courier,courier,NfCo))
+$(eval $(call ppc_app,Telegraph,telegraph,NfTg))
+endif

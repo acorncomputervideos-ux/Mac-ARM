@@ -65,7 +65,7 @@ include apps68k/retro68/retro68.mk
 $(eval $(call m68k_app,Hello68k,apps68k/hello/hello.c,apps68k/hello/resources.py))
 $(eval $(call m68k_app,Jotter,apps68k/jotter/jotter.c,apps68k/jotter/resources.py))
 
-all: $(BUILD)/kernel8.img $(BUILD)/System.rsrc $(NF_APPS) $(M68K_APPS) $(R68_APPS)
+all: $(BUILD)/kernel8.img $(BUILD)/System.rsrc $(NF_APPS) $(M68K_APPS) $(R68_APPS) $(PPC_APPS)
 
 $(BUILD)/%.o: %.S
 	@mkdir -p $(dir $@)
@@ -126,9 +126,9 @@ $(BUILD)/System.rsrc: tools/mksystem.py tools/rsrc.py $(wildcard third_party/fon
 	@mkdir -p $(@D)
 	python3 tools/mksystem.py $@
 
-$(BUILD)/sd.img: $(BUILD)/System.rsrc $(NF_APPS) $(M68K_APPS) $(R68_APPS)
+$(BUILD)/sd.img: $(BUILD)/System.rsrc $(NF_APPS) $(M68K_APPS) $(R68_APPS) $(PPC_APPS)
 	@mkdir -p $(BUILD)
-	python3 tools/mksdimg.py $@ --scheme $(SCHEME) $(if $(filter apm,$(SCHEME)),,--sample --add boot/config.txt --add $(BUILD)/System.rsrc=ninefold/System.rsrc $(foreach a,$(NF_APPS) $(M68K_APPS) $(R68_APPS),--add $(a)=Applications/$(notdir $(a)) --add $(dir $(a))._$(notdir $(a))=Applications/._$(notdir $(a))))
+	python3 tools/mksdimg.py $@ --scheme $(SCHEME) $(if $(filter apm,$(SCHEME)),,--sample --add boot/config.txt --add $(BUILD)/System.rsrc=ninefold/System.rsrc $(foreach a,$(NF_APPS) $(M68K_APPS) $(R68_APPS),--add $(a)=Applications/$(notdir $(a)) --add $(dir $(a))._$(notdir $(a))=Applications/._$(notdir $(a))) $(foreach a,$(PPC_APPS),--add $(a)=Applications/PowerPC/$(notdir $(a)) --add $(dir $(a))._$(notdir $(a))=Applications/PowerPC/._$(notdir $(a))))
 
 sdimage:
 	rm -f $(BUILD)/sd.img
@@ -160,7 +160,7 @@ TB_QD := src/toolbox/theme.c src/toolbox/fixmath.c src/toolbox/quickdraw.c src/t
 SANE_SRC := src/sane/xf.c src/sane/xdec.c src/sane/xelem.c src/sane/sane.c
 # libquadmath, where the host compiler has it, is the reference for SANE's elementary functions
 QUADMATH := $(shell echo 'int main(void){return 0;}' | $(HOSTCC) -x c - -lquadmath -o /dev/null 2>/dev/null && echo -DHAVE_QUADMATH -lquadmath)
-test: $(BUILD)/System.rsrc $(BUILD)/ROM.rsrc $(BUILD)/apps/Sketch.elf $(M68K_APPS) $(R68_APPS)
+test: $(BUILD)/System.rsrc $(BUILD)/ROM.rsrc $(BUILD)/apps/Sketch.elf $(M68K_APPS) $(R68_APPS) $(PPC_APPS)
 	@mkdir -p $(BUILD)/tests
 	dtc -q -I dts -O dtb -o $(BUILD)/tests/pi400-memory.dtb tests/data/pi400-memory.dts
 	$(HOSTCC) -std=c11 -Wall -Isrc/include tests/host/test_fdt.c src/kernel/fdt.c -o $(BUILD)/tests/test_fdt
@@ -285,6 +285,11 @@ test: $(BUILD)/System.rsrc $(BUILD)/ROM.rsrc $(BUILD)/apps/Sketch.elf $(M68K_APP
 	else \
 	  $(BUILD)/tests/test_ppc && echo "(Unicorn not installed for $(M68K_PYTHON): reference vectors skipped, see docs/PPC.md)"; \
 	fi
+	@# PEF loader (9c): every relocation and pattern-data opcode, damaged containers, under ASan
+	$(HOSTCC) -std=c11 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined -DHOST_TEST -Isrc/include -Isrc tests/host/test_pef.c src/ppc/pef.c src/toolbox/memory.c -o $(BUILD)/tests/test_pef
+	$(BUILD)/tests/test_pef
+	@# the PowerPC InterfaceLib table is current
+	python3 tools/traps68k.py ppc $(BUILD)/tests/ppcglue_gen.inc && cmp -s $(BUILD)/tests/ppcglue_gen.inc src/mac68k/ppcglue_gen.inc || { echo "src/mac68k/ppcglue_gen.inc is stale: python3 tools/traps68k.py ppc src/mac68k/ppcglue_gen.inc"; exit 1; }
 	@# SANE: the constants are current; the arithmetic against the x87, conversions against glibc
 	python3 tools/mksaneconsts.py $(BUILD)/tests/sane_consts.inc && cmp -s $(BUILD)/tests/sane_consts.inc src/sane/consts.inc || { echo "src/sane/consts.inc is stale: python3 tools/mksaneconsts.py src/sane/consts.inc"; exit 1; }
 	$(HOSTCC) -std=c11 -O1 -Wall -Wextra -Isrc/include -Isrc tests/host/test_sane.c $(SANE_SRC) $(QUADMATH) -lm -o $(BUILD)/tests/test_sane
@@ -292,9 +297,9 @@ test: $(BUILD)/System.rsrc $(BUILD)/ROM.rsrc $(BUILD)/apps/Sketch.elf $(M68K_APP
 	@# 68k applications: the trap table is current, then the dispatcher on hand-written programs and Hello 68k
 	python3 tools/traps68k.py kernel $(BUILD)/tests/traps_gen.inc && cmp -s $(BUILD)/tests/traps_gen.inc src/mac68k/traps_gen.inc || { echo "src/mac68k/traps_gen.inc is stale: python3 tools/traps68k.py kernel src/mac68k/traps_gen.inc"; exit 1; }
 	python3 tests/host/mk_mac68k_tests.py $(BUILD)/tests/mac68k 129
-	$(HOSTCC) -std=c11 -O1 -Wall -Wextra -DHOST_TEST -Isrc/include -Isrc tests/host/test_mac68k.c src/mac68k/dispatch.c src/toolbox/kchr.c src/m68k/m68k.c src/toolbox/lists.c src/toolbox/sound.c src/toolbox/filemgr.c src/toolbox/stdfile.c src/toolbox/resource_vfs.c $(VFS_SRC) src/toolbox/dialogs.c src/toolbox/textedit.c src/toolbox/controls.c src/toolbox/menus.c src/toolbox/windows.c src/toolbox/eventmgr.c $(TB_QD) $(SANE_SRC) -o $(BUILD)/tests/test_mac68k
+	$(HOSTCC) -std=c11 -O1 -Wall -Wextra -DHOST_TEST -Isrc/include -Isrc tests/host/test_mac68k.c src/mac68k/dispatch.c src/toolbox/kchr.c src/m68k/m68k.c src/ppc/ppc.c src/ppc/pef.c src/toolbox/lists.c src/toolbox/sound.c src/toolbox/filemgr.c src/toolbox/stdfile.c src/toolbox/resource_vfs.c $(VFS_SRC) src/toolbox/dialogs.c src/toolbox/textedit.c src/toolbox/controls.c src/toolbox/menus.c src/toolbox/windows.c src/toolbox/eventmgr.c $(TB_QD) $(SANE_SRC) -o $(BUILD)/tests/test_mac68k
 	python3 tools/mksdimg.py $(BUILD)/tests/mac68k.img --sample > /dev/null
-	$(if $(R68_APPS),NINEFOLD_ALMANAC=$(BUILD)/apps68k/._Almanac NINEFOLD_INTEREST=$(BUILD)/apps68k/._Interest NINEFOLD_PLOTTER=$(BUILD)/apps68k/._Plotter NINEFOLD_GAZETTE=$(BUILD)/apps68k/._Gazette NINEFOLD_COURIER=$(BUILD)/apps68k/._Courier NINEFOLD_TELEGRAPH=$(BUILD)/apps68k/._Telegraph )$(BUILD)/tests/test_mac68k $(BUILD)/ROM.rsrc $(BUILD)/System.rsrc $(BUILD)/tests/mac68k $(if $(M68K_APPS),$(dir $(firstword $(M68K_APPS)))._Hello68k $(BUILD)/tests/mac68k.img $(dir $(firstword $(M68K_APPS)))._Jotter)
+	$(if $(R68_APPS),NINEFOLD_ALMANAC=$(BUILD)/apps68k/._Almanac NINEFOLD_INTEREST=$(BUILD)/apps68k/._Interest NINEFOLD_PLOTTER=$(BUILD)/apps68k/._Plotter NINEFOLD_GAZETTE=$(BUILD)/apps68k/._Gazette NINEFOLD_COURIER=$(BUILD)/apps68k/._Courier NINEFOLD_TELEGRAPH=$(BUILD)/apps68k/._Telegraph )$(if $(PPC_APPS),NINEFOLD_PPC_ALMANAC=$(BUILD)/appsppc/._Almanac NINEFOLD_PPC_COURIER=$(BUILD)/appsppc/._Courier NINEFOLD_PPC_TELEGRAPH=$(BUILD)/appsppc/._Telegraph )$(BUILD)/tests/test_mac68k $(BUILD)/ROM.rsrc $(BUILD)/System.rsrc $(BUILD)/tests/mac68k $(if $(M68K_APPS),$(dir $(firstword $(M68K_APPS)))._Hello68k $(BUILD)/tests/mac68k.img $(dir $(firstword $(M68K_APPS)))._Jotter)
 
 # Reference results for the 68k interpreter (docs/M68K.md): a few minutes each.
 M68K_PYTHON ?= python3

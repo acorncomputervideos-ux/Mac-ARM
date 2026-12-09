@@ -878,10 +878,30 @@ static bool is_68k(const char *path)
     UseResFile(saved);
     if (rf < 0)
         return false;
-    bool r = mac68k_is_app(rf);
+    uint32_t off, len, stack;
+    bool r = mac68k_is_app(rf) || mac68k_is_ppc_app(rf, &off, &len, &stack);
     CloseResFile(rf);
     UseResFile(saved);
     return r;
+}
+
+/* A PowerPC application's code fragment (9c): the part of its data fork
+ * its 'cfrg' resource names, in a kmalloc'd buffer. */
+#define PPC_CODE_MAX (24u << 20)
+static uint8_t *read_fragment(const char *path, uint32_t off, uint32_t len, uint32_t *got)
+{
+    void *all = NULL;
+    uint32_t n = 0;
+    if (vfs_read_file(path, &all, &n, PPC_CODE_MAX) || off > n) {
+        kfree(all);
+        return NULL;
+    }
+    if (!len || len > n - off)
+        len = n - off;
+    if (off)
+        memmove(all, (uint8_t *)all + off, len);
+    *got = len;
+    return all;
 }
 
 bool proc_is_application(const char *path)
@@ -917,11 +937,20 @@ static int launch_68k(int p, const char *path, const char *doc, char *why, int w
     int16_t saved = CurResFile();
     int16_t rf = OpenResFilePath(path);
     UseResFile(saved);
-    if (rf < 0 || !mac68k_is_app(rf)) {
+    uint32_t frag_off = 0, frag_len = 0, frag_stack = 0, code_len = 0;
+    bool ppc = rf >= 0 && !mac68k_is_app(rf) && mac68k_is_ppc_app(rf, &frag_off, &frag_len, &frag_stack);
+    if (rf < 0 || (!ppc && !mac68k_is_app(rf))) {
         if (rf >= 0)
             CloseResFile(rf);
         UseResFile(saved);
         ksnprintf(why, (size_t)why_cap, "it is not an application Ninefold can run");
+        return E_INVAL;
+    }
+    uint8_t *code = ppc ? read_fragment(path, frag_off, frag_len, &code_len) : NULL;
+    if (ppc && !code) {
+        CloseResFile(rf);
+        UseResFile(saved);
+        ksnprintf(why, (size_t)why_cap, "its PowerPC code can't be read");
         return E_INVAL;
     }
     pr->m68k = kmalloc(sizeof *pr->m68k);
@@ -932,14 +961,21 @@ static int launch_68k(int p, const char *path, const char *doc, char *why, int w
     /* R3: a heap of its own, as on a Mac: what its SIZE resource prefers,
      * and room for its stack and A5 world. Its code, its resources and
      * everything it allocates go there, and all of it goes when it quits. */
-    uint32_t world = mac68k_world_size(rf);
+    uint32_t world = ppc ? mac68k_ppc_size(code, code_len, frag_stack) : mac68k_world_size(rf);
     bool heap = world && pr->m68k && pr->stack && new_heap(pr, world);
     THz z = GetZone();
     if (heap)
         SetZone(pr->zone);
-    if (!heap || mac68k_load(pr->m68k, rf, pr->name, lw, sizeof lw)) {
+    int loaded = !heap ? -1
+                 : ppc ? mac68k_load_ppc(pr->m68k, rf, pr->name, code, code_len, frag_stack, lw, sizeof lw)
+                       : mac68k_load(pr->m68k, rf, pr->name, lw, sizeof lw);
+    kfree(code);
+    code = NULL;
+    if (loaded) {
         SetZone(z);
-        if (!world)
+        if (!world && ppc)
+            ksnprintf(why, (size_t)why_cap, "its PowerPC code is not in a format Ninefold can read");
+        else if (!world)
             ksnprintf(why, (size_t)why_cap, "it has no jump table (CODE 0)");
         else if (!heap)
             ksnprintf(why, (size_t)why_cap, "there is not enough memory");
@@ -973,8 +1009,13 @@ static int launch_68k(int p, const char *path, const char *doc, char *why, int w
     UseResFile(saved);
     GetWMgrPort(&pr->port);
     start_context(pr, p);
-    kprintf("process: \"%s\" (68k) loaded: A5 world at %08x, %u bytes of jump table\n", pr->name,
-            (unsigned)pr->m68k->a5, (unsigned)pr->m68k->jt_size);
+    if (ppc)
+        kprintf("process: \"%s\" (PowerPC) loaded: code at %08x, data at %08x, %u imports, %u relocations\n",
+                pr->name, (unsigned)pr->m68k->frag.addr[0], (unsigned)pr->m68k->frag.addr[1],
+                (unsigned)pr->m68k->frag.nimports, (unsigned)pr->m68k->frag.nrelocs);
+    else
+        kprintf("process: \"%s\" (68k) loaded: A5 world at %08x, %u bytes of jump table\n", pr->name,
+                (unsigned)pr->m68k->a5, (unsigned)pr->m68k->jt_size);
     set_front(p);
     run(p);                                     /* until it first waits */
     return 0;

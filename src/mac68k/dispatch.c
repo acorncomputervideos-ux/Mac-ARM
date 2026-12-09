@@ -87,6 +87,8 @@ struct trapname { uint16_t word; const char *name; };
 struct seltrap { uint16_t word; uint8_t sel, argbytes, resbytes; const char *name; };
 
 static void say(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
+static void mixed_mode(struct mac68k_app *app);                 /* powerpc.inc */
+static bool ppc_run_app(struct mac68k_app *app, uint64_t budget);
 static void end_app(struct mac68k_app *app, const char *fmt, ...) __attribute__((format(printf, 2, 3)));
 
 static void say(const char *fmt, ...)
@@ -1770,6 +1772,10 @@ static void toolbox_trap(struct mac68k_app *app, uint16_t w)
     }
     c->pc = ret;
     uint16_t word = (uint16_t)(0xA800 | n);
+    if (word == 0xAAFE) {               /* _MixedModeMagic: a routine descriptor (9c) */
+        mixed_mode(app);
+        return;
+    }
     if (reg_toolbox(app, word))
         return;
     const struct tbtrap *tt = tb_index[n];
@@ -1962,6 +1968,8 @@ static void make_stubs(void)
     }
     wr16(MAC68K_RETURN, 0x4E71);        /* never run: callbacks stop when they get here */
     wr16(MAC68K_EXIT, 0xA9F4);          /* _ExitToShell */
+    for (uint32_t a = MAC68K_PPC_IMPORT; a <= MAC68K_PPC_EXIT; a += 4)
+        wr32(a, 0x44000002);            /* sc: InterfaceLib, the end of a callback, the end of main */
     /* FUNCTION filter(d, VAR event, VAR item): BOOLEAN; FALSE: ModalDialog
      * handles the event itself (Return, Escape, Command-period included). */
     static const uint16_t std_filter[] = { 0x205F,          /* MOVE.L (SP)+,A0   the return address */
@@ -2068,6 +2076,8 @@ int mac68k_load(struct mac68k_app *app, int16_t resfile, const char *name, char 
 
 bool mac68k_run(struct mac68k_app *app, uint64_t budget)
 {
+    if (app->ppc)
+        return ppc_run_app(app, budget);
     struct m68k_cpu *c = &app->cpu;
     uint64_t start = c->instructions;
     mac68k_current = app;
@@ -2145,6 +2155,16 @@ void mac68k_unload(struct mac68k_app *app)
     if (app->world)
         DisposePtr(app->world);
     app->world = 0;
+    if (app->ppc) {
+        pef_unload(&app->frag);
+        if (app->ppc_stack)
+            DisposePtr(app->ppc_stack);
+        app->ppc_stack = 0;
+    }
     if (mac68k_current == app)
         mac68k_current = NULL;
 }
+
+/* ---- PowerPC applications (9c) ---- */
+#include "mac68k/ppcglue_gen.inc"
+#include "mac68k/powerpc.inc"

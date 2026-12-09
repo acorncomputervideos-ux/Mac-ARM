@@ -113,6 +113,10 @@ static int16_t open_path(const char *path)
     return open_bytes(p, n, path);
 }
 /* the resource fork out of an AppleDouble file (RFC 1740): entry 2 */
+/* which AppleDouble file each resource file came from: a PowerPC
+ * application's code is in the data fork beside it (9c) */
+static struct { int16_t rf; char path[512]; } ad_paths[16];
+
 static int16_t open_appledouble(const char *path)
 {
     uint32_t n;
@@ -121,10 +125,88 @@ static int16_t open_appledouble(const char *path)
     int count = be16(p + 24);
     for (int i = 0; i < count; i++) {
         const uint8_t *e = p + 26 + 12 * i;
-        if (be32(e) == 2)
-            return open_bytes(p + be32(e + 4), be32(e + 8), path);
+        if (be32(e) == 2) {
+            int16_t rf = open_bytes(p + be32(e + 4), be32(e + 8), path);
+            for (int k = 0; k < 16; k++)
+                if (!ad_paths[k].rf || ad_paths[k].rf == rf) {
+                    ad_paths[k].rf = rf;
+                    snprintf(ad_paths[k].path, sizeof ad_paths[k].path, "%s", path);
+                    break;
+                }
+            return rf;
+        }
     }
     return -1;
+}
+
+static uint8_t *read_all(const char *path, uint32_t *len)
+{
+    FILE *f = fopen(path, "rb");
+    if (!f)
+        return NULL;
+    fseek(f, 0, SEEK_END);
+    long n = ftell(f);
+    fseek(f, 0, SEEK_SET);
+    uint8_t *b = malloc((size_t)(n > 0 ? n : 1));
+    if (b && fread(b, 1, (size_t)n, f) != (size_t)n) {
+        free(b);
+        b = NULL;
+    }
+    fclose(f);
+    *len = (uint32_t)n;
+    return b;
+}
+
+static bool is_ppc(int16_t rf)
+{
+    uint32_t off, len, stack;
+    return rf > 0 && !mac68k_is_app(rf) && mac68k_is_ppc_app(rf, &off, &len, &stack);
+}
+
+static bool is_app(int16_t rf) { return rf > 0 && (mac68k_is_app(rf) || is_ppc(rf)); }
+
+/* Load the 68k or PowerPC application in resource file rf. For the
+ * PowerPC, ._Name's data fork, Name, holds the code fragment. */
+static int load_any(struct mac68k_app *a, int16_t rf, const char *name, char *why, int cap)
+{
+    if (mac68k_is_app(rf))
+        return mac68k_load(a, rf, name, why, cap);
+    uint32_t off = 0, len = 0, stack = 0, n = 0;
+    if (!mac68k_is_ppc_app(rf, &off, &len, &stack)) {
+        snprintf(why, (size_t)cap, "not an application");
+        return -1;
+    }
+    char data[512] = "";
+    for (int k = 0; k < 16; k++)
+        if (ad_paths[k].rf == rf)
+            snprintf(data, sizeof data, "%s", ad_paths[k].path);
+    char *u = strstr(data, "._");
+    if (u)
+        memmove(u, u + 2, strlen(u + 2) + 1);
+    uint8_t *code = read_all(data, &n);
+    if (!code || off > n) {
+        free(code);
+        snprintf(why, (size_t)cap, "no data fork at %s", data);
+        return -1;
+    }
+    if (!len || len > n - off)
+        len = n - off;
+    int r = mac68k_load_ppc(a, rf, name, code + off, len, stack, why, cap);
+    free(code);
+    if (!r)
+        printf("  %s (PowerPC): code at %08x, data at %08x, %u imports, %u relocation instructions\n", name,
+               a->frag.addr[0], a->frag.addr[1], a->frag.nimports, a->frag.nrelocs);
+    return r;
+}
+
+/* how much it ran: instructions of its own processor, and Toolbox calls */
+static unsigned long long ran(const struct mac68k_app *a)
+{
+    return (unsigned long long)(a->ppc ? a->pcpu.instructions : a->cpu.instructions);
+}
+static unsigned long long calls(const struct mac68k_app *a)
+{
+    return (unsigned long long)(a->ppc ? a->ppc_calls : a->traps);
 }
 
 #define SW 640
@@ -148,18 +230,18 @@ static int16_t launch(int16_t rf, const char *name)
     for (WindowPtr w; (w = wm_first_window()) != 0;)
         IsDialogWindow(w) ? DisposeDialog(w) : DisposeWindow(w);
     ClearMenuBar();
-    int r = mac68k_load(&app, rf, name, why, sizeof why);
+    int r = load_any(&app, rf, name, why, sizeof why);
     CHECK(r == 0, "%s: load: %s", name, why);
     return (int16_t)r;
 }
 
 static void run_to_end(const char *name, uint64_t budget)
 {
-    uint64_t start = app.cpu.instructions;
-    while (mac68k_run(&app, 100000) && app.cpu.instructions - start < budget)
+    unsigned long long start = ran(&app);
+    while (mac68k_run(&app, 100000) && ran(&app) - start < budget)
         ;
-    CHECK(app.done, "%s: still running after %llu instructions (pc %08x)", name,
-          (unsigned long long)(app.cpu.instructions - start), app.cpu.pc);
+    CHECK(app.done, "%s: still running after %llu instructions (pc %08x)", name, ran(&app) - start,
+          app.ppc ? app.pcpu.pc : app.cpu.pc);
 }
 
 static void expect_crash(const char *dir, const char *file, const char *words)
@@ -381,7 +463,7 @@ static void rows(char *out)
 static void test_almanac(const char *path)
 {
     int16_t rf = open_appledouble(path);
-    CHECK(rf > 0 && mac68k_is_app(rf), "Almanac is a 68k application");
+    CHECK(is_app(rf), "Almanac is an application");
     if (rf <= 0)
         return;
     UseResFile(rf);
@@ -412,8 +494,8 @@ static void test_almanac(const char *path)
     drive(quit, 2);
     run_to_end("Almanac", 20000000);
     CHECK(app.done && !app.crashed, "Command-Q quits Almanac (%s)", app.why);
-    printf("  Almanac: %llu instructions, %llu traps\n", (unsigned long long)app.cpu.instructions,
-           (unsigned long long)app.traps);
+    printf("  Almanac%s: %llu instructions, %llu Toolbox calls\n", app.ppc ? " (PowerPC)" : "", ran(&app),
+           calls(&app));
     mac68k_unload(&app);
     CloseResFile(rf);
 }
@@ -576,6 +658,7 @@ static void test_gazette(const char *path)
     CloseResFile(rf);
 }
 
+
 /* ---- Courier, built with Retro68 (apps68k/retro68/courier): Apple events ----
  * It is high-level-event aware, so it is sent Open Application when it
  * starts; it installs handlers, sends itself events, and is then sent Open
@@ -583,7 +666,7 @@ static void test_gazette(const char *path)
 static void test_courier(const char *path)
 {
     int16_t rf = open_appledouble(path);
-    CHECK(rf > 0 && mac68k_is_app(rf), "Courier is a 68k application");
+    CHECK(is_app(rf), "Courier is an application");
     if (rf <= 0)
         return;
     UseResFile(rf);
@@ -613,8 +696,8 @@ static void test_courier(const char *path)
     run_script(q, 1);
     run_to_end("Courier", 20000000);
     CHECK(app.done && !app.crashed, "Command-Q quits Courier through its quit handler (%s)", app.why);
-    printf("  Courier: %llu instructions, %llu traps\n", (unsigned long long)app.cpu.instructions,
-           (unsigned long long)app.traps);
+    printf("  Courier%s: %llu instructions, %llu Toolbox calls\n", app.ppc ? " (PowerPC)" : "", ran(&app),
+           calls(&app));
     mac68k_unload(&app);
     CloseResFile(rf);
 }
@@ -759,7 +842,7 @@ static void test_telegraph(const char *courier, const char *telegraph)
           !vfs_set_finder_info("/NINEBOOT/Telegraph", FOUR_CC('A', 'P', 'P', 'L'), FOUR_CC('N', 'f', 'T', 'g'), 0),
           "Courier and Telegraph on the card");
     int16_t rf1 = open_appledouble(courier), rf2 = open_appledouble(telegraph);
-    CHECK(rf1 > 0 && rf2 > 0 && mac68k_is_app(rf2), "Telegraph is a 68k application");
+    CHECK(is_app(rf1) && is_app(rf2), "Courier and Telegraph are applications");
     if (rf1 <= 0 || rf2 <= 0)
         return;
     mac68k_hooks.proc_current = t_current;
@@ -782,7 +865,7 @@ static void test_telegraph(const char *courier, const char *telegraph)
     UseResFile(rf2);
     curres[2] = rf2;
     char why[120] = "";
-    int r = mac68k_load(&app2, rf2, "Telegraph", why, sizeof why);
+    int r = load_any(&app2, rf2, "Telegraph", why, sizeof why);
     CHECK(r == 0, "Telegraph: load: %s", why);
     if (r)
         return;
@@ -812,8 +895,8 @@ static void test_telegraph(const char *courier, const char *telegraph)
     CHECK(line_of(tg, 5, "Courier isn't running"), "Telegraph sees Courier gone");
     click_at(126, 470);
     CHECK(line_of(tg, 6, "Ping 41: error -600 (it isn't running)"), "Telegraph: procNotFound");
-    printf("  Telegraph and Courier: %llu and %llu instructions\n", (unsigned long long)app2.cpu.instructions,
-           (unsigned long long)app.cpu.instructions);
+    printf("  Telegraph and Courier%s: %llu and %llu instructions\n", app.ppc ? " (PowerPC)" : "", ran(&app2),
+           ran(&app));
 
     mac68k_unload(&app);
     CloseResFile(rf1);
@@ -1127,6 +1210,19 @@ int main(int argc, char **argv)
         test_telegraph(courier, telegraph);
     else
         printf("  (NINEFOLD_TELEGRAPH, NINEFOLD_COURIER or the card not given: Telegraph was not tried)\n");
+
+    /* 9c: the same programs built for the PowerPC, under the same checks */
+    const char *almanac_ppc = getenv("NINEFOLD_PPC_ALMANAC");
+    const char *courier_ppc = getenv("NINEFOLD_PPC_COURIER");
+    const char *telegraph_ppc = getenv("NINEFOLD_PPC_TELEGRAPH");
+    if (almanac_ppc)
+        test_almanac(almanac_ppc);
+    if (courier_ppc)
+        test_courier(courier_ppc);
+    if (courier_ppc && telegraph_ppc && card && jotter)
+        test_telegraph(courier_ppc, telegraph_ppc);
+    if (!almanac_ppc)
+        printf("  (NINEFOLD_PPC_ALMANAC not set: no PowerPC applications were tried; see docs/PPC.md)\n");
 
     printf("test_mac68k: %s\n", fails ? "FAILED" : "all passed");
     return fails ? 1 : 0;

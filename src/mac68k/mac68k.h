@@ -20,6 +20,8 @@
  * software. Every routine behind a trap is Ninefold's own.
  */
 #include "m68k/m68k.h"
+#include "ppc/ppc.h"
+#include "ppc/pef.h"
 #include "toolbox/mactypes.h"
 #include "toolbox/filemgr.h"
 #include "toolbox/eventmgr.h"
@@ -78,6 +80,20 @@ struct mac68k_app {
     bool ae_waiting;                    /* in AESend, for the reply to ae_wait_rtid */
     int16_t ae_wait_rtid, ae_wait_from;
     Handle ae_reply;                    /* it came */
+    /* A PowerPC application (9c): its code fragment, its PowerPC stack
+     * and processor. The 68k processor above stays: the Toolbox glue and
+     * callbacks run on it, as on a Power Macintosh. */
+    bool ppc;
+    bool ppc_started;                   /* its init routine has run */
+    struct pef_fragment frag;
+    Ptr ppc_stack;
+    uint32_t ppc_stack_top;
+    struct ppc_cpu pcpu;
+    uint64_t ppc_calls;                 /* InterfaceLib calls, a statistic */
+    /* The routine descriptors NewRoutineDescriptor made, so the same
+     * (routine, procInfo, ISA) gives the same UPP back */
+    Ptr ppc_rd[64];
+    int ppc_nrd;
 };
 
 /* What the host does when an application must end at once (ExitToShell,
@@ -112,6 +128,22 @@ extern struct mac68k_app *mac68k_current;
 
 /* Is this resource file a 68k application (it has 'CODE' 0)? */
 bool mac68k_is_app(int16_t resfile);
+
+/* ---- PowerPC applications (9c; docs/PPC.md) ---- */
+/* Is this resource file a PowerPC application: a 'cfrg' 0 resource with
+ * an application fragment for the PowerPC in the data fork? Then where
+ * the fragment is (length 0: to the end of the data fork) and the stack
+ * it asks for (0: the default). */
+bool mac68k_is_ppc_app(int16_t resfile, uint32_t *offset, uint32_t *length, uint32_t *stack);
+/* The memory it needs: its sections, stacks and a little more; 0 if the
+ * fragment is not a PEF container Ninefold can read. */
+uint32_t mac68k_ppc_size(const uint8_t *code, uint32_t len, uint32_t stack);
+/* Set up the PowerPC application whose resources are in `resfile` and
+ * whose code fragment is code[0..len): its sections, imports, stack and
+ * processor. 0, or -1 with a sentence in `why`. mac68k_run, _files and
+ * _unload then work as for a 68k application. */
+int mac68k_load_ppc(struct mac68k_app *app, int16_t resfile, const char *name, const uint8_t *code,
+                    uint32_t len, uint32_t stack, char *why, int cap);
 /* The memory its stack and A5 world need (from CODE 0), or 0 if CODE 0
  * is missing or unreadable. The Process Manager makes its heap that much
  * bigger. */
@@ -166,3 +198,10 @@ void mac68k_sync(struct mac68k_app *app);
 #define MAC68K_RETURN    0x3C00         /* where callbacks into 68k code return to */
 #define MAC68K_EXIT      0x3C04         /* _ExitToShell, if main returns */
 #define MAC68K_STDFILTER 0x3C08         /* GetStdFilterProc's filter: FALSE, Ninefold's own handling */
+/* PowerPC (9c): three `sc` instructions. An InterfaceLib transition
+ * vector points at the first (its TOC word is the call's number); the
+ * second is the return address of a call from the Toolbox into PowerPC
+ * code; the third, of the application's main routine. */
+#define MAC68K_PPC_IMPORT 0x3C20
+#define MAC68K_PPC_RETURN 0x3C24
+#define MAC68K_PPC_EXIT   0x3C28

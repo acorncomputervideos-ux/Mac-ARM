@@ -103,7 +103,11 @@ the SD card. There is no Linux underneath, and it is not SheepShaver.
 > with the processor: an interpreter for the PowerPC instructions
 > programs run, checked instruction by instruction against a reference
 > ([docs/PPC.md](docs/PPC.md)); milestone 9b adds its floating point,
-> IEEE arithmetic done in software. Nothing runs on it yet. Refinement
+> IEEE arithmetic done in software. Milestone 9c runs PowerPC
+> applications on it: a PEF loader and Code Fragment Manager, and an
+> InterfaceLib of Ninefold's own that reaches the same Toolbox 68k
+> programs use, with Mixed Mode for callbacks; Almanac, Courier and
+> Telegraph built for PowerPC with Retro68 run, Apple events and all. Refinement
 > R1 polishes the desktop: an Application menu to switch between and
 > hide programs, desktop icons for every volume, dragging that moves or
 > copies into any folder or volume, Put Away from the Bin, and a Copy
@@ -148,7 +152,10 @@ the SD card. There is no Linux underneath, and it is not SheepShaver.
 > system software is used. Most real 68k software
 > still needs parts Ninefold doesn't have yet (printing, MacTCP, Colour QuickDraw's devices, a 68040),
 > and stops with a
-> message naming the missing call; PowerPC applications don't run.
+> message naming the missing call. PowerPC applications that import
+> anything but InterfaceLib (or a call Ninefold's InterfaceLib lacks)
+> are refused with a message naming it, and PowerPC code is interpreted,
+> not yet translated, so it is slow for heavy work.
 > See [docs/ROADMAP.md](docs/ROADMAP.md).
 
 **The logo** is the Ninefold OS "9" face, with the Indigo Computers
@@ -214,7 +221,7 @@ sdk/                       building native applications: headers, start-up, call
 apps/                      sample native applications: Sketch, Notes (original)
 src/m68k/                  68000/68020 interpreter, with a 68881/68882 FPU (fpu.inc)
 src/mac68k/                68k applications: A-trap dispatcher, Segment Loader, low memory
-src/ppc/                   the PowerPC interpreter (original code, see docs/PPC.md)
+src/ppc/                   the PowerPC interpreter and PEF loader (original code, see docs/PPC.md)
 src/sane/                  SANE: floating point for 68k applications (clean-room, see docs/SANE.md)
 sdk68k/                    building 68k applications with clang: Mac.h, crt0, libc, app68k.mk
 apps68k/                   sample 68k applications: Hello 68k, Jotter; retro68/: Almanac,
@@ -222,6 +229,7 @@ apps68k/                   sample 68k applications: Hello 68k, Jotter; retro68/:
 tools/traps68k.py          the A-trap table: dispatcher tables (traps_gen.inc), SDK Traps.h + glue
 tools/mksaneconsts.py      SANE's constants (bits of pi/2, ln 2, 2/pi), computed exactly
 tools/link68k.py           links 68k objects into 'CODE' resources and a ._ resource fork
+tools/pefinfo.py           lists a PEF fragment's sections and imports, and what Ninefold lacks
 tools/ppc_oracle.py        reference results for the PowerPC interpreter, with Unicorn (see docs/PPC.md)
 tools/m68kfix.py           works around a clang m68k code generation bug (see docs/MAC68K.md)
 tools/m68kspill.py         works around two more, in clang's m68k assembly

@@ -356,6 +356,14 @@ file on a FAT card. You can copy any Retro68 application to a card the
 same way: an empty file named after the application in `Applications`,
 and its `%Name.ad` renamed to `._Name` beside it.
 
+Almanac, Courier and Telegraph also build as PowerPC applications with a
+Retro68 configured for PowerPC (`RETRO68PPC=...`, milestone 9c). A
+PowerPC application's code is its data fork (`Name.pef`), so on the card
+it is that file, not an empty one, beside its `._Name`. The host test
+runs them through the same checks, and their Toolbox calls reach this
+dispatcher through the same 68k glue; see
+[PPC.md](PPC.md#running-powerpc-applications-milestone-9c).
+
 Almanac (`apps68k/retro68/almanac/almanac.c`) lists the months of the
 current year, with each month's length and the weekday it starts on
 (worked out with `DateToSeconds` and `SecondsToDate`). Click, Shift-click

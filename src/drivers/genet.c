@@ -7,11 +7,15 @@
  * the order of the steps below were taken from reading the GPL Linux
  * drivers (drivers/net/ethernet/broadcom/genet/, drivers/net/phy/
  * broadcom.c) and the GPL U-Boot driver (drivers/net/bcmgenet.c); no code
- * was copied. The PHY registers 0-10 are the standard IEEE 802.3 clause 22
- * ones.
+ * was copied. The offsets, ring set-up, transmit flags and PHY delay
+ * bits were then checked line by line against U-Boot's bcmgenet.c and
+ * Linux's bcmgenet.h, brcmphy.h, broadcom.c and bcm-phy-lib.c (v6.6).
+ * The PHY registers 0-10 are the standard IEEE 802.3 clause 22 ones.
  *
- * Only the default queue (ring 16) is used, as U-Boot does: 256
- * descriptors of 12 bytes, split between receive and transmit. Receive
+ * Only the default queue (ring 16) is used, as U-Boot does: receive and
+ * transmit each have 256 descriptors of 12 bytes inside the controller,
+ * and the hardware's 16-bit producer and consumer counters (which cannot
+ * be reset) pick the descriptor (counter mod 256). Receive
  * buffers start with 2 bytes of padding (RBUF_ALIGN_2B); there is no
  * 64-byte status block. The MAC is put in promiscuous mode and the stack
  * keeps the frames meant for it.
@@ -115,15 +119,16 @@
 #define DMA_TX_QTAG      (0x3fu << 7)
 #define DMA_RX_ERRORS    0x001f                     /* overrun, CRC, length, ... */
 
-#define RX_DESCS   128
-#define TX_DESCS   128
+#define RX_DESCS   DESCS
+#define TX_DESCS   DESCS
+#define TX_BUFS    32                               /* frames in flight */
 #define BUF_LEN    2048
 #define RX_PAD     2
 
 static inline uint32_t rd(uint32_t off) { return *(volatile uint32_t *)(GENET_BASE + off); }
 static inline void wr(uint32_t off, uint32_t v) { *(volatile uint32_t *)(GENET_BASE + off) = v; }
 
-static uint8_t *rxbuf[RX_DESCS], *txbuf[TX_DESCS];
+static uint8_t *rxbuf[RX_DESCS], *txbuf[TX_BUFS];
 static uint32_t rx_cons, tx_prod;
 static int phy_addr = 1;
 static struct netif gnif;
@@ -131,7 +136,7 @@ static struct genet_link link;
 
 /* The descriptor memory is inside the controller, in each DMA block. */
 static uint32_t rx_desc(int i) { return RDMA + (uint32_t)(i * DESC_SIZE); }
-static uint32_t tx_desc(int i) { return TDMA + (uint32_t)((RX_DESCS + i) * DESC_SIZE); }
+static uint32_t tx_desc(int i) { return TDMA + (uint32_t)(i * DESC_SIZE); }
 
 /* ---- MDIO and the PHY ---------------------------------------------------- */
 static int mdio_read(int reg)
@@ -203,52 +208,50 @@ static void phy_start(void)
 /* ---- the MAC ------------------------------------------------------------- */
 static void dma_stop(void)
 {
-    wr(RDMA + DMA_CTRL_OFF + DMA_CTRL, 0);
-    wr(TDMA + DMA_CTRL_OFF + DMA_CTRL, 0);
-    uint64_t end = timer_us() + 10000;
-    while ((!(rd(RDMA + DMA_CTRL_OFF + DMA_STATUS) & DMA_DISABLED)
-            || !(rd(TDMA + DMA_CTRL_OFF + DMA_STATUS) & DMA_DISABLED)) && timer_us() < end)
-        ;
+    wr(RDMA + DMA_CTRL_OFF + DMA_CTRL, rd(RDMA + DMA_CTRL_OFF + DMA_CTRL) & ~DMA_EN);
+    wr(TDMA + DMA_CTRL_OFF + DMA_CTRL, rd(TDMA + DMA_CTRL_OFF + DMA_CTRL) & ~DMA_EN);
+    wr(UMAC_TX_FLUSH, 1);
+    delay_us(10);
+    wr(UMAC_TX_FLUSH, 0);
 }
 
 static void rings_start(void)
 {
-    /* receive: every descriptor owns a buffer */
-    for (int i = 0; i < RX_DESCS; i++) {
+    uint32_t r = RDMA + RING_OFF, t = TDMA + RING_OFF;
+
+    /* receive */
+    wr(RDMA + DMA_CTRL_OFF + DMA_SCB_BURST_SIZE, 8);
+    wr(r + DMA_START_ADDR, 0);
+    wr(r + RDMA_READ_PTR, 0);
+    wr(r + RDMA_WRITE_PTR, 0);
+    wr(r + DMA_END_ADDR, RX_DESCS * DESC_SIZE / 4 - 1);
+    rx_cons = rd(r + RDMA_PROD_INDEX) & 0xffff;    /* the counter cannot be reset */
+    wr(r + RDMA_CONS_INDEX, rx_cons);
+    wr(r + DMA_RING_BUF_SIZE, (uint32_t)RX_DESCS << 16 | BUF_LEN);
+    wr(r + RDMA_XON_XOFF_THRESH, 5u << 16 | (RX_DESCS >> 4));
+    wr(RDMA + DMA_CTRL_OFF + DMA_RING_CFG, 1u << RING);
+    for (int i = 0; i < RX_DESCS; i++) {           /* every descriptor owns a buffer */
         uint64_t a = dma_addr(rxbuf[i]);
         wr(rx_desc(i) + 4, (uint32_t)a);
         wr(rx_desc(i) + 8, (uint32_t)(a >> 32));
-        wr(rx_desc(i) + 0, (uint32_t)BUF_LEN << 16);
+        wr(rx_desc(i) + 0, (uint32_t)BUF_LEN << 16 | DMA_OWN);
     }
-    uint32_t r = RDMA + RING_OFF, t = TDMA + RING_OFF;
-    wr(r + RDMA_PROD_INDEX, 0);
-    wr(r + RDMA_CONS_INDEX, 0);
-    wr(r + DMA_RING_BUF_SIZE, (uint32_t)RX_DESCS << 16 | BUF_LEN);
-    wr(r + DMA_START_ADDR, 0);
-    wr(r + DMA_END_ADDR, RX_DESCS * DESC_SIZE / 4 - 1);
-    wr(r + RDMA_XON_XOFF_THRESH, 5u << 16 | (RX_DESCS >> 4));
-    wr(r + RDMA_READ_PTR, 0);
-    wr(r + RDMA_WRITE_PTR, 0);
-    wr(RDMA + DMA_CTRL_OFF + DMA_RING_CFG, 1u << RING);
-    rx_cons = 0;
 
-    /* transmit: the descriptors after the receive ones */
-    wr(t + TDMA_PROD_INDEX, 0);
-    wr(t + TDMA_CONS_INDEX, 0);
+    /* transmit */
+    wr(TDMA + DMA_CTRL_OFF + DMA_SCB_BURST_SIZE, 8);
+    wr(t + DMA_START_ADDR, 0);
+    wr(t + TDMA_READ_PTR, 0);
+    wr(t + TDMA_WRITE_PTR, 0);
+    wr(t + DMA_END_ADDR, TX_DESCS * DESC_SIZE / 4 - 1);
+    tx_prod = rd(t + TDMA_CONS_INDEX) & 0xffff;
+    wr(t + TDMA_PROD_INDEX, tx_prod);
     wr(t + DMA_MBUF_DONE_THRESH, 1);
     wr(t + TDMA_FLOW_PERIOD, 0);
     wr(t + DMA_RING_BUF_SIZE, (uint32_t)TX_DESCS << 16 | BUF_LEN);
-    wr(t + DMA_START_ADDR, RX_DESCS * DESC_SIZE / 4);
-    wr(t + DMA_END_ADDR, (RX_DESCS + TX_DESCS) * DESC_SIZE / 4 - 1);
-    wr(t + TDMA_READ_PTR, RX_DESCS * DESC_SIZE / 4);
-    wr(t + TDMA_WRITE_PTR, RX_DESCS * DESC_SIZE / 4);
     wr(TDMA + DMA_CTRL_OFF + DMA_RING_CFG, 1u << RING);
-    tx_prod = 0;
 
-    wr(RDMA + DMA_CTRL_OFF + DMA_SCB_BURST_SIZE, 8);
-    wr(TDMA + DMA_CTRL_OFF + DMA_SCB_BURST_SIZE, 8);
-    wr(RDMA + DMA_CTRL_OFF + DMA_CTRL, DMA_EN | DMA_RING_EN);
     wr(TDMA + DMA_CTRL_OFF + DMA_CTRL, DMA_EN | DMA_RING_EN);
+    wr(RDMA + DMA_CTRL_OFF + DMA_CTRL, rd(RDMA + DMA_CTRL_OFF + DMA_CTRL) | DMA_EN | DMA_RING_EN);
 }
 
 static int g_transmit(struct netif *n, const void *frame, size_t len)
@@ -260,11 +263,12 @@ static int g_transmit(struct netif *n, const void *frame, size_t len)
         return E_RANGE;
     uint32_t t = TDMA + RING_OFF;
     uint32_t cons = rd(t + TDMA_CONS_INDEX) & 0xffff;
-    if (((tx_prod - cons) & 0xffff) >= TX_DESCS)
+    if (((tx_prod - cons) & 0xffff) >= TX_BUFS)
         return E_BUSY;                              /* all in flight */
     int i = (int)(tx_prod % TX_DESCS);
-    memcpy(txbuf[i], frame, len);
-    uint64_t a = dma_addr(txbuf[i]);
+    uint8_t *buf = txbuf[tx_prod % TX_BUFS];
+    memcpy(buf, frame, len);
+    uint64_t a = dma_addr(buf);
     wr(tx_desc(i) + 4, (uint32_t)a);
     wr(tx_desc(i) + 8, (uint32_t)(a >> 32));
     __atomic_thread_fence(__ATOMIC_SEQ_CST);
@@ -317,16 +321,18 @@ bool genet_check_link(struct genet_link *out)
             full = common & 0x0040;
         link.speed = speed;
         link.full_duplex = full;
+        uint32_t oob = rd(EXT_RGMII_OOB_CTRL);
+        wr(EXT_RGMII_OOB_CTRL, (oob & ~OOB_DISABLE) | RGMII_LINK | RGMII_MODE_EN | ID_MODE_DIS);
         uint32_t cmd = rd(UMAC_CMD) & ~(CMD_SPEED_MASK | CMD_HD_EN);
         cmd |= (uint32_t)(speed == 1000 ? 2 : speed == 100 ? 1 : 0) << CMD_SPEED_SHIFT;
         if (!full)
             cmd |= CMD_HD_EN;
-        wr(UMAC_CMD, cmd);
-        uint32_t oob = rd(EXT_RGMII_OOB_CTRL);
-        wr(EXT_RGMII_OOB_CTRL, (oob & ~OOB_DISABLE) | RGMII_LINK);
+        wr(UMAC_CMD, cmd | CMD_TX_EN | CMD_RX_EN);
         kprintf("genet: link up, %d Mb/s %s duplex\n", speed, full ? "full" : "half");
-    } else if (changed)
+    } else if (changed) {
+        wr(UMAC_CMD, rd(UMAC_CMD) & ~(CMD_TX_EN | CMD_RX_EN));
         kprintf("genet: link down\n");
+    }
     link.up = up;
     if (out)
         *out = link;
@@ -355,7 +361,7 @@ struct netif *genet_init(void)
     for (int i = 0; i < RX_DESCS; i++)
         if (!(rxbuf[i] = dma_alloc(BUF_LEN, 64)))
             return NULL;
-    for (int i = 0; i < TX_DESCS; i++)
+    for (int i = 0; i < TX_BUFS; i++)
         if (!(txbuf[i] = dma_alloc(BUF_LEN, 64)))
             return NULL;
 
@@ -382,10 +388,10 @@ struct netif *genet_init(void)
     wr(UMAC_MAC0, (uint32_t)gnif.mac[0] << 24 | (uint32_t)gnif.mac[1] << 16 | (uint32_t)gnif.mac[2] << 8 | gnif.mac[3]);
     wr(UMAC_MAC1, (uint32_t)gnif.mac[4] << 8 | gnif.mac[5]);
 
-    /* RGMII to the external PHY, the MAC adding no transmit delay of its own
-     * ("rgmii-rxid": ID_MODE_DIS clear) */
+    /* RGMII to the external PHY. "rgmii-rxid": the PHY delays the receive
+     * clock and the MAC's own delay mode is off (ID_MODE_DIS, set when the
+     * link comes up, as U-Boot does). */
     wr(SYS_PORT_CTRL, PORT_MODE_EXT_GPHY);
-    wr(EXT_RGMII_OOB_CTRL, (rd(EXT_RGMII_OOB_CTRL) | RGMII_MODE_EN) & ~ID_MODE_DIS);
 
     dma_stop();
     rings_start();
@@ -395,7 +401,7 @@ struct netif *genet_init(void)
         return NULL;
     }
     phy_start();
-    wr(UMAC_CMD, rd(UMAC_CMD) | CMD_PROMISC | CMD_TX_EN | CMD_RX_EN);
+    wr(UMAC_CMD, rd(UMAC_CMD) | CMD_PROMISC);      /* transmit and receive start with the link */
 
     gnif.name = "eth0";
     gnif.mtu = 1500;

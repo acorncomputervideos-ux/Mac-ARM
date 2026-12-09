@@ -38,6 +38,7 @@
 #include "toolbox/nffiles.h"
 #include "toolbox/nfaevents.h"
 #include "toolbox/sound.h"
+#include "toolbox/nfnet.h"
 #include "mac68k/mac68k.h"
 #include "elfload.h"
 #include "vfs.h"
@@ -397,6 +398,7 @@ static void reap(int p)
 {
     struct process *pr = &procs[p];
     snd_owner_ended((uint32_t)p + 1);           /* its sounds stop before its heap goes */
+    nfnet_owner_ended((uint32_t)p + 1);         /* its connections are closed */
     for (int i = 0; i < nowned;) {
         if (owned[i].p != p) {
             i++;
@@ -1063,6 +1065,7 @@ int proc_open(const char *path, const char *doc, char *why, int why_cap)
     pr->api.table = nf_table;
     pr->api.guest_mem = guest_mem;
     pr->api.path = pr->path;
+    pr->api.guest_size = guest_size;
     char home[sizeof pr->path];                 /* its default folder: its own */
     ksnprintf(home, sizeof home, "%s", path);
     for (int i = (int)strlen(home) - 1; i > 0; i--)

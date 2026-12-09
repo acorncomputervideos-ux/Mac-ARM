@@ -485,6 +485,15 @@ AA68:04 ! OSErr SetDialogDefaultItem(DialogPtr theDialog, short newItem)
 AA68:05 ! OSErr SetDialogCancelItem(DialogPtr theDialog, short newItem)
 AA68:06 ! OSErr SetDialogTracksCursor(DialogPtr theDialog, Boolean tracks)
 
+# ---- Sound Manager (toolbox/sound.c; Inside Macintosh: Sound) ----
+A807 ! OSErr SndNewChannel(SndChannelPtr *chan, short synth, long init, void *userRoutine)
+A801 ! OSErr SndDisposeChannel(SndChannelPtr chan, Boolean quietNow)
+A803 ! OSErr SndDoCommand(SndChannelPtr chan, const SndCommand *cmd, Boolean noWait)
+A804 ! OSErr SndDoImmediate(SndChannelPtr chan, const SndCommand *cmd)
+A805 ! OSErr SndPlay(SndChannelPtr chan, Handle sndHdl, Boolean async)
+A806 ! OSErr SndControl(short id, SndCommand *cmd)
+A802 ! OSErr SndAddModifier(SndChannelPtr chan, void *modifier, short id, long init)
+
 # ---- Resource Manager: opening and creating resource files (by name) ----
 A997 ! short OpenResFile(ConstStr255Param fileName)
 A9C4 ! short OpenRFPerm(ConstStr255Param fileName, short vRefNum, SignedByte permission)
@@ -552,7 +561,7 @@ A9EA/08 ! void CustomGetFile(FileFilterProc fileFilter, short numTypes, ConstSFT
 SELECTOR_DISPATCH = {0xAA52: "HighLevelFSDispatch", 0xA9EA: "Pack3", 0xA9E7: "Pack0", 0xA9ED: "Pack6",
                      0xA88F: "OSDispatch", 0xAA68: "DialogDispatch",
                      # long selectors, written by hand (no SDK prototypes yet)
-                     0xA8B5: "ScriptUtil", 0xA8FD: "PrGlue"}
+                     0xA8B5: "ScriptUtil", 0xA8FD: "PrGlue", 0xA800: "SoundDispatch"}
 
 # Toolbox traps that take their parameters in registers: written by hand
 # in dispatch.c, and in sdk68k/osglue.s for the SDK.
@@ -618,6 +627,8 @@ TYPES = {
     "FileFilterProc": ("l", 4), "DlgHookProc": ("l", 4), "PenState *": ("l", 4), "const PenState *": ("l", 4),
     "Cell": ("pt", 4), "Cell *": ("l", 4),
     "Ptr *": ("l", 4), "Boolean *": ("l", 4), "Ptr": ("l", 4),
+    "SndChannelPtr": ("l", 4), "SndChannelPtr *": ("l", 4), "const SndCommand *": ("l", 4),
+    "SndCommand *": ("l", 4),
 }
 HANDLES = ("GrafPtr", "RgnHandle", "PolyHandle", "WindowPtr", "MenuHandle", "Handle", "ControlHandle",
            "TEHandle", "DialogPtr", "StringHandle", "CursHandle", "PatHandle", "PicHandle", "ListHandle")

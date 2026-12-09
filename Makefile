@@ -59,6 +59,7 @@ DEPS   := $(OBJS:.o=.d)
 include sdk/app.mk
 $(eval $(call nf_app,Sketch,apps/sketch/sketch.c,apps/sketch/resources.py))
 $(eval $(call nf_app,Notes,apps/notes/notes.c,apps/notes/resources.py))
+$(eval $(call nf_app,Sonar,apps/sonar/sonar.c,apps/sonar/resources.py))
 include sdk68k/app68k.mk
 include apps68k/retro68/retro68.mk
 $(eval $(call m68k_app,Hello68k,apps68k/hello/hello.c,apps68k/hello/resources.py))

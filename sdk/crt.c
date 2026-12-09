@@ -7,6 +7,17 @@
 
 const void *const *__nf_table;          /* sdk/stubs.S calls through it */
 uint8_t *guest_mem;                     /* mactypes.h: G(), rd16, wr32 ... */
+uint32_t guest_size;
+uint32_t guest_faults, guest_fault_addr;
+
+/* An address outside guest memory (mactypes.h gx): a bug in this program,
+ * so it ends, as the kernel ends a 68k program that does the same. */
+void guest_fault(uint32_t a)
+{
+    guest_faults++;
+    guest_fault_addr = a;
+    ExitToShell();
+}
 extern const uint32_t __nf_count;       /* entries this application uses */
 
 void _start(const struct nf_api *api) __attribute__((section(".text.start")));
@@ -17,6 +28,7 @@ void _start(const struct nf_api *api)
         return;
     __nf_table = api->table;
     guest_mem = api->guest_mem;
+    guest_size = api->guest_size;
     main();
     ExitToShell();
 }

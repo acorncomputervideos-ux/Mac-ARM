@@ -21,6 +21,7 @@
 #include "toolbox/windows.h"
 #include "toolbox/qdint.h"
 #include "toolbox/resource.h"
+#include "toolbox/sound.h"
 
 #include "vfs_shims.h"
 
@@ -1005,6 +1006,25 @@ int main(int argc, char **argv)
               "sane: PStr2Dec stops at the x (index %d)", (int16_t)rd16(a5 - 56));
         CHECK(rd32(a5 - 150) == 0xC0938800 && rd32(a5 - 146) == 0, "sane: FDEC2D -1250 (%08x)", rd32(a5 - 150));
         CHECK(rd16(a5 - 160) == 0x1000, "sane: the environment has inexact (%04x)", rd16(a5 - 160));
+        mac68k_unload(&app);
+    }
+    CloseResFile(rf);
+
+    /* the Sound Manager through its traps and _SoundDispatch (11e) */
+    snprintf(path, sizeof path, "%s/sound.rsrc", argv[3]);
+    rf = open_path(path);
+    if (!launch(rf, "sound")) {
+        int open_before = snd_channels_open();
+        run_to_end("sound", 2000);
+        uint32_t a5 = app.a5;
+        CHECK(!app.crashed, "sound: ended normally (%s)", app.why);
+        CHECK(rd32(a5 - 8) == 0 && rd32(a5 - 4), "sound: SndNewChannel gave a channel (%d)", (int16_t)rd32(a5 - 8));
+        CHECK(rd32(a5 - 12) == SndSoundManagerVersion(), "sound: SndSoundManagerVersion %08x", rd32(a5 - 12));
+        CHECK(rd32(a5 - 16) == 0, "sound: SndDoCommand freqDurationCmd (%d)", (int16_t)rd32(a5 - 16));
+        CHECK(rd32(a5 - 20) == 0 && rd8(a5 - 80 + 12) == 1,
+              "sound: SndChannelStatus says busy with the note (%d, busy %d)", (int16_t)rd32(a5 - 20), rd8(a5 - 68));
+        CHECK(rd32(a5 - 24) == 0 && snd_channels_open() == open_before,
+              "sound: SndDisposeChannel (%d), no channel left open", (int16_t)rd32(a5 - 24));
         mac68k_unload(&app);
     }
     CloseResFile(rf);

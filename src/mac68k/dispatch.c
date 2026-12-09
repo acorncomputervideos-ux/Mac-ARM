@@ -41,6 +41,7 @@
 #include "toolbox/scrap.h"
 #include "toolbox/intl.h"
 #include "toolbox/aem.h"
+#include "toolbox/sound.h"
 #include "vfs.h"
 
 #ifdef HOST_TEST
@@ -691,6 +692,7 @@ static bool arg_spec(struct trapctx *t, uint32_t a)
 
 #include "mac68k/moretraps.inc"
 #include "mac68k/aevents.inc"
+#include "mac68k/soundtraps.inc"
 
 static void res_note(struct mac68k_app *app, int16_t ref)
 {
@@ -1534,6 +1536,10 @@ static int32_t gestalt(uint32_t sel, uint32_t *resp)
     case FOUR_CC('a', 'd', 'd', 'r'): *resp = 5; return 0;        /* 32-bit addressing, capable */
     case FOUR_CC('v', 'm', ' ', ' '): *resp = 0; return 0;
     case FOUR_CC('e', 'v', 'n', 't'): *resp = 1; return 0;        /* gestaltAppleEventsPresent (8j) */
+    /* gestaltSoundAttr: stereo (0), mixing (1), SndPlayDoubleBuffer (10),
+     * several channels (11), 16-bit (12); no sound input (Inside
+     * Macintosh: Sound, "Gestalt Selector and Response Bits") */
+    case FOUR_CC('s', 'n', 'd', ' '): *resp = 1u << 0 | 1u << 1 | 1u << 10 | 1u << 11 | 1u << 12; return 0;
     case FOUR_CC('r', 'a', 'm', ' '):
     case FOUR_CC('l', 'r', 'a', 'm'): *resp = guest_size; return 0;
     }

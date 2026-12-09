@@ -139,6 +139,21 @@ static void native_cb(SndChannelPtr c, const SndCommand *cmd)
     cb_count++;
 }
 
+/* the double-back: fill the buffer again (value 1000 * fill number) */
+static int db_fills;
+static Ptr db_bufs[2];
+static void db_back(SndChannelPtr c, const SndCommand *cmd)
+{
+    (void)c;
+    if (cmd->cmd != SND_DOUBLEBACK)
+        return;
+    Ptr b = (Ptr)cmd->param2;
+    CHECK(b == db_bufs[cmd->param1 & 1], "double-back names its buffer");
+    db_fills++;
+    for (int k = 0; k < 1000; k++) wr16(b + 16 + 2 * (uint32_t)k, (uint16_t)(1000 * db_fills));
+    wr32(b + 4, 1u | (db_fills == 4 ? 4u : 0u));        /* ready; the 4th is the last */
+}
+
 int main(void)
 {
     setvbuf(stdout, NULL, _IONBF, 0);
@@ -442,6 +457,42 @@ int main(void)
         SndDisposeChannel(fc, true);
         capturing = true;
         CHECK(snd_channels_open() == 0, "fuzz: channels closed");
+    }
+
+    /* 14b. SndPlayDoubleBuffer: 16-bit mono at 44.1 kHz, 1000 frames per
+     * buffer, refilled from the double-back (a native callback here) with
+     * the buffer's number of fills; the fourth fill is the last */
+    {
+        SndChannelPtr db = 0;
+        SndNewChannel(&db, sampledSynth, 0, 0);
+        Ptr hdr = NewPtrClear(24);
+        Ptr bufs[2];
+        for (int i = 0; i < 2; i++) {
+            bufs[i] = NewPtrClear(16 + 2000);
+            wr32(bufs[i], 1000);
+            for (int k = 0; k < 1000; k++) wr16(bufs[i] + 16 + 2 * (uint32_t)k, (uint16_t)(1000 * (i + 1)));
+            wr32(bufs[i] + 4, 1);                           /* dbBufferReady */
+            wr32(hdr + 12 + 4 * (uint32_t)i, bufs[i]);
+        }
+        wr16(hdr, 1); wr16(hdr + 2, 16); wr16(hdr + 4, 0); wr32(hdr + 8, 44100u << 16);
+        db_fills = 2;
+        db_bufs[0] = bufs[0]; db_bufs[1] = bufs[1];
+        snd_set_native_callback(db, db_back);
+        cap_reset();
+        CHECK(SndPlayDoubleBuffer(db, hdr) == noErr, "SndPlayDoubleBuffer");
+        play_and_drain(db);
+        CHECK(last_nonzero(0) == 4000, "four buffers, back to back: %u", last_nonzero(0));
+        int gaps = 0;
+        for (uint32_t i = 0; i < 4000; i++) if (!cap[2 * i]) gaps++;
+        CHECK(gaps == 0, "no gaps between buffers (%d silent frames)", gaps);
+        CHECK(cap[2 * 500] == 1000 && cap[2 * 1500] == 2000 && cap[2 * 2500] == 3000 && cap[2 * 3500] == 4000,
+              "the refilled data plays: %d %d %d %d", cap[1000], cap[3000], cap[5000], cap[7000]);
+        wr16(hdr + 4, (uint16_t)-1);
+        CHECK(SndPlayDoubleBuffer(db, hdr) == badFormat, "compressed double buffers refused");
+        SndDisposeChannel(db, true);
+        Handle h = snd_std((const uint8_t *)"\x80\x80", 2, 22050, 1);
+        int32_t off = 0;
+        CHECK(GetSoundHeaderOffset(h, &off) == noErr && off == 20, "GetSoundHeaderOffset %d", off);
     }
 
     /* 15. HDMI audio: IEC 958 subframes, checked against an independent

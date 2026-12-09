@@ -23,6 +23,7 @@ struct nf_api {
     const void *const *table;
     uint8_t *guest_mem;                 /* native address of guest address 0 */
     const char *path;                   /* the application file, as a VFS path */
+    uint32_t guest_size;                /* bytes of guest memory (mactypes.h gx) */
 };
 
 typedef void (*nf_entry)(const struct nf_api *api);

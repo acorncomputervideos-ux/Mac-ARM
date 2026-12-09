@@ -65,6 +65,11 @@ struct chan {
     SndCommand cb[MAX_CBS];
     int cbh, cbn;
     snd_native_callback native_cb;
+    /* SndPlayDoubleBuffer */
+    uint32_t dbl_hdr;                  /* guest address of the header; 0: not double buffering */
+    int dbl_cur;                       /* the buffer playing (0, 1); -1: waiting for one */
+    int dbl_next;                      /* the one to play next */
+    bool dbl_last;                     /* the buffer playing is the last */
     /* status */
     uint64_t played, started;
 };
@@ -143,6 +148,7 @@ static void chan_reset(struct chan *c)
     c->timbre = 0;
     c->wt_addr = 0;
     c->wt_len = 0;
+    c->dbl_hdr = 0;
 }
 
 OSErr SndNewChannel(SndChannelPtr *chanp, int16_t synth, int32_t init, uint32_t userRoutine)
@@ -193,7 +199,7 @@ bool snd_busy(SndChannelPtr p)
 {
     lock();
     struct chan *c = find(p);
-    bool busy = c && (c->qn || c->wait || c->v.on || c->tone || c->cbn);
+    bool busy = c && (c->qn || c->wait || c->v.on || c->tone || c->cbn || c->dbl_hdr);
     unlock();
     return busy;
 }
@@ -249,6 +255,8 @@ void snd_set_native_callback(SndChannelPtr p, snd_native_callback fn)
         c->native_cb = fn;
     unlock();
 }
+
+void SndSetNativeCallBack(SndChannelPtr p, snd_native_callback fn) { snd_set_native_callback(p, fn); }
 
 void snd_owner_ended(uint32_t owner)
 {
@@ -384,6 +392,7 @@ static void do_command(struct chan *c, const SndCommand *cmd, bool immediate)
     case quietCmd:
         stop_sound(c);
         c->wait = 0;
+        c->dbl_hdr = 0;                 /* double buffering stops too */
         break;
     case flushCmd:
         c->qh = c->qn = 0;
@@ -560,6 +569,129 @@ static int32_t tone_next(struct chan *c)
     return s * c->amp / 255 / 4;        /* a note at full amplitude is a quarter of full scale */
 }
 
+/* ---- double buffering ----
+ * SndDoubleBufferHeader: numChannels 0, sampleSize 2, compressionID 4,
+ * packetSize 6, sampleRate 8, bufferPtr[2] 12 and 16, doubleBack 20.
+ * SndDoubleBuffer: numFrames 0, flags 4, userInfo[2] 8, soundData 16. */
+enum { dbBufferReady = 1, dbLastBuffer = 4 };
+
+static void dbl_stop(struct chan *c)
+{
+    c->dbl_hdr = 0;
+    c->v.on = false;
+    c->buffer_blocks = false;
+}
+
+/* Start buffer i if the program has made it ready; else wait for it. */
+static void dbl_start(struct chan *c, int i)
+{
+    uint32_t h = c->dbl_hdr;
+    uint32_t b = rd32(h + 12 + 4 * (uint32_t)i);
+    if (b < 0x100 || b + 16 > guest_size) {
+        dbl_stop(c);
+        return;
+    }
+    uint32_t flags = rd32(b + 4);
+    if (!(flags & dbBufferReady)) {
+        c->dbl_cur = -1;
+        c->dbl_next = i;
+        return;
+    }
+    uint16_t nch = rd16(h), bits = rd16(h + 2);
+    struct voice v = { 0 };
+    v.on = true;
+    v.addr = b + 16;
+    v.frames = rd32(b);
+    v.nch = (uint8_t)(nch == 2 ? 2 : 1);
+    v.bytes = (uint8_t)(bits == 16 ? 2 : 1);
+    v.rate = rd32(h + 8);
+    if ((uint64_t)v.frames * v.nch * v.bytes > guest_size - v.addr || !v.rate) {
+        dbl_stop(c);
+        return;
+    }
+    v.step = step_for(v.rate, c->rate_mult);
+    c->v = v;
+    c->buffer_blocks = true;            /* commands wait while it plays */
+    c->dbl_cur = i;
+    c->dbl_last = flags & dbLastBuffer;
+}
+
+/* The buffer playing is over: hand it back to the program (its doubleBack
+ * routine, through snd_idle), then play the other. */
+static void dbl_done(struct chan *c)
+{
+    int i = c->dbl_cur;
+    if (i < 0)
+        return;
+    uint32_t b = rd32(c->dbl_hdr + 12 + 4 * (uint32_t)i);
+    wr32(b + 4, rd32(b + 4) & ~(uint32_t)dbBufferReady);
+    if (c->dbl_last) {
+        dbl_stop(c);
+        return;
+    }
+    SndCommand back = { SND_DOUBLEBACK, (int16_t)i, (int32_t)b };
+    put_cb(c, &back);
+    c->dbl_cur = -1;
+    c->dbl_next = i ^ 1;
+}
+
+OSErr SndPlayDoubleBuffer(SndChannelPtr p, uint32_t hdr)
+{
+    if (!hdr || hdr + 24 > guest_size)
+        return paramErr;
+    uint16_t nch = rd16(hdr), bits = rd16(hdr + 2);
+    int16_t comp = (int16_t)rd16(hdr + 4);
+    if ((nch != 1 && nch != 2) || (bits != 8 && bits != 16) || comp != 0)
+        return badFormat;
+    lock();
+    struct chan *c = find(p);
+    if (!c) {
+        unlock();
+        return badChannel;
+    }
+    c->dbl_hdr = hdr;
+    c->dbl_cur = -1;
+    c->dbl_next = 0;
+    c->dbl_last = false;
+    c->tone = false;
+    unlock();
+    return noErr;
+}
+
+/* The offset of the sound header in a 'snd ' resource: the data offset
+ * of its first soundCmd or bufferCmd. */
+OSErr GetSoundHeaderOffset(Handle h, int32_t *offset)
+{
+    if (!h || !rd32(h))
+        return nilHandleErr;
+    uint32_t d = rd32(h);
+    Size size = GetHandleSize(h);
+    if (size < 6)
+        return badFormat;
+    uint32_t at;
+    uint16_t format = rd16(d);
+    if (format == 1) {
+        uint16_t nmods = rd16(d + 2);
+        at = d + 4 + nmods * 6u;
+    } else if (format == 2)
+        at = d + 4;
+    else
+        return badFormat;
+    if ((Size)(at - d) + 2 > size)
+        return badFormat;
+    uint16_t n = rd16(at);
+    at += 2;
+    for (uint16_t i = 0; i < n && (Size)(at - d) + 8 <= size; i++, at += 8) {
+        uint16_t cmd = rd16(at);
+        if (cmd == (dataOffsetFlag | soundCmd) || cmd == (dataOffsetFlag | bufferCmd)) {
+            if (offset)
+                *offset = (int32_t)rd32(at + 4);
+            return noErr;
+        }
+    }
+    return badFormat;
+}
+
 static bool chan_blocked(const struct chan *c)
 {
     return c->paused || c->wait || (c->buffer_blocks && c->v.on);
@@ -568,8 +700,13 @@ static bool chan_blocked(const struct chan *c)
 static void mix_channel(struct chan *c, int32_t *acc, uint32_t frames)
 {
     for (uint32_t i = 0; i < frames; i++) {
-        if (c->v.on && !c->v.loop && (c->v.pos >> 32) >= c->v.frames)
+        if (c->v.on && !c->v.loop && (c->v.pos >> 32) >= c->v.frames) {
             c->v.on = false;            /* over: the next command starts on this frame */
+            if (c->dbl_hdr)
+                dbl_done(c);
+        }
+        if (c->dbl_hdr && c->dbl_cur < 0)
+            dbl_start(c, c->dbl_next);
         if (c->buffer_blocks && !c->v.on)
             c->buffer_blocks = false;
         while (!chan_blocked(c) && c->qn) {
@@ -640,13 +777,13 @@ void snd_idle(void)
             SndCommand cmd = c->cb[c->cbh];
             c->cbh = (c->cbh + 1) % MAX_CBS;
             c->cbn--;
-            uint32_t g = c->guest;
+            uint32_t g = c->guest, hdr = c->dbl_hdr;
             snd_native_callback ncb = c->native_cb;
             unlock();
             if (ncb)
-                ncb(g, &cmd);
+                ncb(g, &cmd);                   /* native: double-backs come here too */
             else if (snd_platform.callback) {
-                uint32_t routine = rd32(g + scCallBack);
+                uint32_t routine = cmd.cmd == SND_DOUBLEBACK ? (hdr ? rd32(hdr + 20) : 0) : rd32(g + scCallBack);
                 if (routine)
                     snd_platform.callback(g, routine, &cmd);
             }

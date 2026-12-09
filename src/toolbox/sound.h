@@ -76,6 +76,8 @@ OSErr SndDoImmediate(SndChannelPtr chan, const SndCommand *cmd);
 OSErr SndPlay(SndChannelPtr chan, Handle sndHdl, bool async);
 OSErr SndChannelStatus(SndChannelPtr chan, int16_t length, SCStatus *status);
 OSErr SndControl(int16_t id, SndCommand *cmd);
+OSErr SndPlayDoubleBuffer(SndChannelPtr chan, uint32_t header);   /* SndDoubleBufferHeader in guest memory */
+OSErr GetSoundHeaderOffset(Handle sndHdl, int32_t *offset);
 uint32_t SndSoundManagerVersion(void);   /* NumVersion */
 OSErr GetDefaultOutputVolume(int32_t *level);
 OSErr SetDefaultOutputVolume(int32_t level);
@@ -86,7 +88,17 @@ OSErr SndSetSysBeepState(int16_t state);
 /* SysBeep is in dialogs.c: it plays the alert sound (snd_alert) and
  * flashes the menu bar when the sound is off or cannot be heard. */
 
-/* ---- Ninefold ---- */
+/* Ninefold, for native programs: their callback routines (and
+ * double-backs, see SND_DOUBLEBACK) are C functions, given here instead of
+ * in SndNewChannel's userRoutine. */
+typedef void (*snd_native_callback)(SndChannelPtr chan, const SndCommand *cmd);
+void SndSetNativeCallBack(SndChannelPtr chan, snd_native_callback fn);
+
+/* ---- native ---- */
+/* Ninefold. A callback the mixer queues for a double buffer that has
+ * played: param1 the buffer (0, 1), param2 its address; the routine is
+ * the header's doubleBack. */
+#define SND_DOUBLEBACK 0xFFFF
 struct snd_platform {
     void (*lock)(void);                /* around everything shared with the mixer */
     void (*unlock)(void);
@@ -106,9 +118,7 @@ void snd_owner_ended(uint32_t owner);  /* a program ended: its channels go */
 bool snd_alert(void);                  /* play the alert sound; false: not heard */
 const char *snd_alert_name(void);      /* the chosen alert sound */
 void snd_set_alert_name(const char *name);
-/* Native programs: a callback routine that is a native function. */
-typedef void (*snd_native_callback)(SndChannelPtr chan, const SndCommand *cmd);
-void snd_set_native_callback(SndChannelPtr chan, snd_native_callback fn);
+void snd_set_native_callback(SndChannelPtr chan, snd_native_callback fn);   /* = SndSetNativeCallBack */
 bool snd_busy(SndChannelPtr chan);     /* something playing or queued */
 int snd_channels_open(void);
 /* MIDI note value to a frequency (Hz, 16.16 fixed point) */

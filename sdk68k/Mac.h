@@ -235,6 +235,25 @@ typedef struct {
 } StandardFileReply;
 typedef struct { short vRefNum; OSType fType; short versNum; Str255 fName; } AppFile;
 
+/* Sound Manager (Inside Macintosh: Sound, chapter 2) */
+typedef struct { unsigned short cmd; short param1; long param2; } SndCommand;
+typedef struct SndChannel {
+    struct SndChannel *nextChan;
+    Ptr firstMod;
+    void *callBack;                     /* pascal void (*)(SndChannelPtr, SndCommand *) */
+    long userInfo, wait;
+    SndCommand cmdInProgress;
+    short flags, qLength, qHead, qTail;
+    SndCommand queue[128];
+} SndChannel, *SndChannelPtr;
+enum { squareWaveSynth = 1, waveTableSynth = 3, sampledSynth = 5 };
+enum { nullCmd = 0, quietCmd = 3, flushCmd = 4, reInitCmd = 5, waitCmd = 10, pauseCmd = 11, resumeCmd = 12,
+       callBackCmd = 13, syncCmd = 14, availableCmd = 24, versionCmd = 25, freqDurationCmd = 40, restCmd = 41,
+       freqCmd = 42, ampCmd = 43, timbreCmd = 44, getAmpCmd = 45, volumeCmd = 46, getVolumeCmd = 47,
+       waveTableCmd = 60, soundCmd = 80, bufferCmd = 81, rateCmd = 82, getRateCmd = 85,
+       rateMultiplierCmd = 86, getRateMultiplierCmd = 87 };
+#define dataOffsetFlag 0x8000
+
 /* parameter blocks: the 24-byte header, then the call's fields */
 #define PB_HEADER \
     void *qLink; short qType, ioTrap; Ptr ioCmdAddr; void *ioCompletion; \

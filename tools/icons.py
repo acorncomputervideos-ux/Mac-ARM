@@ -529,6 +529,18 @@ def sketch_app():
     return c
 
 
+def sonar_app():
+    """Sonar, the native network and sound sample: a green radar screen
+    with rings and a returning blip."""
+    c = Art()
+    c.ellipse(16, 16, 13.5, 13.5, lin_v(2, 30, c8(30, 90, 60), c8(10, 45, 30)), INK, w=1.2)
+    for r in (4.5, 9):
+        c.ellipse(16, 16, r, r, None, c8(120, 230, 150, 0.75), w=0.9)
+    c.line([(16, 16), (26, 8)], c8(170, 255, 190), 1.4)
+    c.ellipse(22.5, 11, 1.9, 1.9, c8(240, 255, 170), c8(60, 120, 40))
+    return c
+
+
 def pad(c, x0, y0, x1, y1, lines, paper_top=c8(255, 246, 170), paper_bottom=c8(250, 226, 110)):
     c.rect(x0, y0, x1, y1, lin_v(y0, y1, paper_top, paper_bottom), c8(130, 110, 40), r=1)
     for y in lines:
@@ -830,7 +842,8 @@ ALL = None
 def preview(path):
     draws = [d for _, d in GENERIC] + [sample_app, sample_doc, sketch_app, notes_app, notes_doc, hello68k_app,
                                         jotter_app, jotter_doc, custom_icon, almanac_app, swatches_app,
-                                        interest_app, plotter_app, gazette_app, courier_app, telegraph_app]
+                                        interest_app, plotter_app, gazette_app, courier_app, telegraph_app,
+                                        sonar_app]
     scale, pad_ = 3, 4
     bg = (200, 200, 230)
     w, h = len(draws) * (N + pad_) * scale, 4 * (N + pad_) * scale

@@ -167,6 +167,7 @@ def main(argv):
     cdef_app(out)
     mdef_app(out)
     sane_app(out)
+    sound_app(out)
 
 
 def wdef_code():
@@ -390,6 +391,34 @@ def sane_app(out):
     fp(a, 0x0003, -160); a.trap(0xA9EB)                          # FGETENV
     a.trap(0xA9F4)
     write(os.path.join(out, "sane.rsrc"), [(a.code(), 1)], [(1, 0)], below=512)
+
+
+def sound_app(out):
+    """sound.rsrc: the Sound Manager through its own traps and
+    _SoundDispatch (11e). Below A5: -4 the channel, -8 SndNewChannel's
+    result, -12 SndSoundManagerVersion, -16 SndDoCommand's result, -20
+    SndChannelStatus's, -24 SndDisposeChannel's, -40 a SndCommand, -80 an
+    SCStatus."""
+    a = Asm()
+    a.move_l_imm_a5(0, -4)
+    a.clr_w_push(); a.pea_a5(-4); a.move_w_imm_push(1)          # squareWaveSynth
+    a.move_l_imm_push(0); a.move_l_imm_push(0)
+    a.trap(0xA807)                                               # SndNewChannel(&chan, 1, 0, nil)
+    a.moveq(0, 0); a.pop_w_d(0); a.move_l_d_a5(0, -8)
+    a.clr_l_push(); a.move_l_imm_d(0x000C0008, 0); a.trap(0xA800)   # SndSoundManagerVersion
+    a.pop_l_d(0); a.move_l_d_a5(0, -12)
+    a.move_w_imm_a5(40, -40); a.move_w_imm_a5(2000, -38); a.move_l_imm_a5(60, -36)   # freqDurationCmd, 1 s, note 60
+    a.clr_w_push(); a.push_l_a5(-4); a.pea_a5(-40); a.move_w_imm_push(0x0100)
+    a.trap(0xA803)                                               # SndDoCommand(chan, cmd, true)
+    a.moveq(0, 0); a.pop_w_d(0); a.move_l_d_a5(0, -16)
+    a.clr_w_push(); a.push_l_a5(-4); a.move_w_imm_push(24); a.pea_a5(-80)
+    a.move_l_imm_d(0x05100008, 0); a.trap(0xA800)                # SndChannelStatus(chan, 24, &status)
+    a.moveq(0, 0); a.pop_w_d(0); a.move_l_d_a5(0, -20)
+    a.clr_w_push(); a.push_l_a5(-4); a.move_w_imm_push(0x0100)
+    a.trap(0xA801)                                               # SndDisposeChannel(chan, true)
+    a.moveq(0, 0); a.pop_w_d(0); a.move_l_d_a5(0, -24)
+    a.trap(0xA9F4)
+    write(os.path.join(out, "sound.rsrc"), [(a.code(), 1)], [(1, 0)])
 
 
 if __name__ == "__main__":

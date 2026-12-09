@@ -34,6 +34,8 @@
 #include "toolbox/textedit.h"
 #include "toolbox/dialogs.h"
 #include "toolbox/icons.h"
+#include "toolbox/filemgr.h"
+#include "toolbox/nffiles.h"
 #include "mac68k/mac68k.h"
 #include "elfload.h"
 #include "vfs.h"
@@ -71,6 +73,7 @@ struct process {
     uint64_t wake_us;                   /* runs again at (or on an event) */
     bool hidden;                        /* Hide in the Application menu */
     struct icon32 *icon;                /* its icon, once asked for (proc_icon) */
+    struct fm_proc fm;                  /* a native application's open files and default folder */
     char why[120];                      /* how it crashed */
 };
 
@@ -342,6 +345,16 @@ const struct icon32 *proc_icon(int p)
     return pr->icon = ic;
 }
 
+/* The calling application's File Manager state (nffiles.c): a 68k
+ * application's own, else its process's (the Finder has one too). */
+struct fm_proc *proc_fm(void)
+{
+    struct process *pr = &procs[cur];
+    if (pr->m68k)
+        return &pr->m68k->fm;
+    return &pr->fm;
+}
+
 bool proc_hidden(int p) { return p >= 0 && p < MAX_PROCESSES && procs[p].used && procs[p].hidden; }
 
 /* A click that went to a process in the back brings it forward. */
@@ -391,6 +404,8 @@ static void reap(int p)
             procs[q].wake_us = 0;
     if (pr->mbar)
         DisposeHandle(pr->mbar);
+    if (!pr->m68k)
+        fm_proc_end(&pr->fm);                   /* its files closed, what it wrote written */
     if (pr->m68k) {
         mac68k_unload(pr->m68k);                /* its segments are its resource file's */
         kfree(pr->m68k);
@@ -664,6 +679,7 @@ void proc_init(void)
     ksnprintf(procs[0].name, sizeof procs[0].name, "Finder");
     procs[0].resfile = -1;
     procs[0].curres = CurResFile();
+    fm_proc_init(&procs[0].fm, NULL);
     cur = front = 0;
     hw_wait = em_hooks.wait;
     em_hooks.wait = proc_wait;
@@ -904,6 +920,14 @@ int proc_open(const char *path, const char *doc, char *why, int why_cap)
     pr->api.table = nf_table;
     pr->api.guest_mem = guest_mem;
     pr->api.path = pr->path;
+    char home[sizeof pr->path];                 /* its default folder: its own */
+    ksnprintf(home, sizeof home, "%s", path);
+    for (int i = (int)strlen(home) - 1; i > 0; i--)
+        if (home[i] == '/') {
+            home[i] = 0;
+            break;
+        }
+    fm_proc_init(&pr->fm, home);
 
     start_context(pr, p);
     kprintf("process: \"%s\" loaded at %p, %lu KB, %d relocations\n", pr->name, (void *)pr->img.base,

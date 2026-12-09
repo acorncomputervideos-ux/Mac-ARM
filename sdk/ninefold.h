@@ -34,6 +34,7 @@
 #include "toolbox/textedit.h"
 #include "toolbox/dialogs.h"
 #include "toolbox/process.h"
+#include "toolbox/nffiles.h"
 
 int main(void);
 

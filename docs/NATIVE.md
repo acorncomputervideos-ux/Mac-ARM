@@ -158,6 +158,21 @@ The serial console gets the details: the exception, and the program
 counter as an offset into the application's image (look it up with
 `llvm-objdump -d build/apps/Name.elf`).
 
+## Files
+
+Applications use the File Manager's FSSpec calls (*Inside Macintosh:
+Files*): `FSMakeFSSpec`, `FSpCreate`, `FSpOpenDF`, `FSpOpenRF`,
+`FSpDelete`, `FSpRename`, `FSpGetFInfo`/`FSpSetFInfo`, `FSRead`,
+`FSWrite`, `GetEOF`/`SetEOF`, `GetFPos`/`SetFPos`, `FSClose`, and the
+Standard File dialogs `StandardGetFile` and `StandardPutFile`. They are
+`src/toolbox/nffiles.c`: thin wrappers that pass native structures
+(`FSSpec`, `FInfo`, `StandardFileReply`, declared in
+`src/toolbox/nffiles.h`) to the same File Manager 68k programs use. Each
+application has its own default directory (its folder) and its own open
+files; files it leaves open are closed when it quits. Notes uses these
+to open and save `TEXT` files, which 68k programs such as Jotter can
+read too.
+
 ## Limits, for now
 
 * **No memory protection.** Applications share the kernel's address
@@ -170,9 +185,6 @@ counter as an offset into the application's image (look it up with
 * **One resource chain.** An application's resource file sits on the
   chain while it is current, above the System and ROM resources.
 * **No floating point** in applications (see above).
-* **No File Manager calls** for applications yet, so Notes cannot save.
-* **No Application menu.** Bring an application forward by clicking one
-  of its windows, or by opening it again in the Finder.
 * At most 7 applications at once.
 
 ## Tests

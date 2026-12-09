@@ -25,13 +25,14 @@ import sys
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 LIST = os.path.join(ROOT, "src", "toolbox", "nfapi.h")
 HEADERS = ["memory", "resource", "quickdraw", "fonts", "eventmgr", "windows", "menus",
-           "controls", "textedit", "dialogs", "process"]
+           "controls", "textedit", "dialogs", "process", "nffiles"]
 
 # Left out: they set up or reset what every application shares, or take
 # native kernel arguments.
 EXCLUDE = {
     "InitZone", "SetZone", "InitGraf", "OpenPort", "InitPort", "OpenCPort", "InitCPort",
     "NewPortNative", "InitWindows", "InitMenus", "OpenResFileWith", "OpenResFilePath",
+    "OpenResFilePathPerm",
 }
 
 # Calls from outside the Toolbox headers: the C library the kernel has.

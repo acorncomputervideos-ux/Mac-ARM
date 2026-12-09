@@ -42,6 +42,15 @@ OSErr MemError(void);
 void zone_forget(THz z);
 /* Ninefold: bytes in use in a zone, block headers and master pointers included. */
 Size zone_used(THz z);
+/* Ninefold: is z a zone (InitZone made it, and it was not forgotten)? */
+bool zone_is(THz z);
+/* Ninefold: what ApplicationZone answers (the Process Manager sets the
+ * running program's heap; 0: the current zone). */
+void mm_set_appl_zone(THz z);
+/* Ninefold (R3): calls refused because what they were given was not a
+ * handle or pointer of a zone (a disposed handle, a pointer into a
+ * block, a random number), and the last such address. */
+extern uint32_t mm_bad_calls, mm_bad_addr;
 
 /* Handles */
 Handle NewHandle(Size n);

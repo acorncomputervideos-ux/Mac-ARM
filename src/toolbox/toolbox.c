@@ -36,7 +36,9 @@ bool toolbox_open_rom(void)
 void toolbox_init(void)
 {
     uint32_t size = GUEST_MEMORY_MB << 20;
-    uint64_t pa = pmm_alloc(size >> 12);
+    /* and 64 KB of slack after it, so that a copy that starts in guest
+     * memory and runs a little past its end stays in this block (R3) */
+    uint64_t pa = pmm_alloc((size + (64u << 10)) >> 12);
     if (!pa)
         panic("toolbox: no memory for the guest address space");
     guest_init((void *)(uintptr_t)pa, size);

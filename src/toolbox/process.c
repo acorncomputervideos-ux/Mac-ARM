@@ -384,6 +384,7 @@ static void switch_to(int p)
         SetPort(procs[p].port);
     UseResFile(procs[p].curres);
     SetZone(procs[p].zone ? procs[p].zone : SystemZone());
+    mm_set_appl_zone(procs[p].zone);
     mac68k_current = procs[p].m68k;
     if (mac68k_current)
         mac68k_sync(mac68k_current);    /* its low memory: CurrentA5, CurApName, Ticks... */
@@ -447,7 +448,7 @@ static void reap(int p)
 /* A native application's heap: a zone of its own in a block of the system
  * zone, as big as its SIZE resource's preferred size asks (within limits).
  * Its resources load there; all of it is freed when it quits. */
-static bool new_heap(struct process *pr)
+static bool new_heap(struct process *pr, uint32_t extra)
 {
     uint32_t size = HEAP_DEFAULT;
     if (pr->resfile >= 0) {
@@ -465,6 +466,7 @@ static bool new_heap(struct process *pr)
         if (h)
             ReleaseResource(h);
     }
+    size += extra;                              /* a 68k program's stack and A5 world */
     THz z = GetZone();
     SetZone(SystemZone());
     pr->zone_blk = NewPtr((Size)size);
@@ -583,20 +585,71 @@ static struct { int16_t rtid; bool asked, came; OSErr err; } quit_asked[MAX_PROC
 
 static bool alive(int p) { return p >= 0 && p < MAX_PROCESSES && procs[p].used; }
 
+/* R3: what goes from one process to another must outlive the sender's
+ * heap: a copy in the system zone (h itself if it is there already), or
+ * 0 if there is no room. */
+static Handle to_system(Handle h)
+{
+    if (!h || HandleZone(h) == SystemZone())
+        return h;
+    THz z = GetZone();
+    SetZone(SystemZone());
+    Handle c = h;
+    OSErr e = HandToHand(&c);
+    SetZone(z);
+    return e ? 0 : c;
+}
+
+/* Hand over `h` (taking it) by giving `give` its system-zone copy; if give
+ * refuses, the copy goes and h is still the caller's. */
+static OSErr hand_over(Handle h, OSErr (*give)(int, Handle, int16_t, uint8_t, const struct mac68k_ae *),
+                       int to, int16_t rtid, uint8_t mode, const struct mac68k_ae *ae)
+{
+    Handle c = to_system(h);
+    if (!c)
+        return memFullErr;
+    OSErr e = give(to, c, rtid, mode, ae);
+    if (c != h) {
+        if (e)
+            DisposeHandle(c);
+        else
+            DisposeHandle(h);
+    }
+    return e;
+}
+
+static OSErr give_event(int to, Handle c, int16_t rtid, uint8_t mode, const struct mac68k_ae *ae)
+{
+    (void)rtid;
+    (void)mode;
+    struct mac68k_ae copy = *ae;
+    copy.ev = c;
+    if (to == 0) {
+        if (finder_n == FINDER_AEQ)
+            return memFullErr;
+        finder_q[finder_n++] = copy;
+        return noErr;
+    }
+    if (procs[to].m68k ? !mac68k_ae_post(procs[to].m68k, &copy)
+                       : !nfae_post(&procs[to].ae, &(struct nfae_msg){ c, ae->from, ae->mode, ae->rtid }))
+        return connectionInvalid;
+    procs[to].wake_us = 0;                      /* it runs soon to see it */
+    return noErr;
+}
+
 static OSErr pm_ae_send(int to, const struct mac68k_ae *ae)
 {
     if (!alive(to))
         return procNotFound;
-    if (to == 0) {
-        if (finder_n == FINDER_AEQ)
-            return memFullErr;
-        finder_q[finder_n++] = *ae;
-        return noErr;
-    }
-    if (procs[to].m68k ? !mac68k_ae_post(procs[to].m68k, ae)
-                       : !nfae_post(&procs[to].ae, &(struct nfae_msg){ ae->ev, ae->from, ae->mode, ae->rtid }))
+    return hand_over(ae->ev, give_event, to, 0, 0, ae);
+}
+
+static OSErr give_reply(int to, Handle c, int16_t rtid, uint8_t mode, const struct mac68k_ae *ae)
+{
+    (void)ae;
+    if (!procs[to].m68k || !mac68k_ae_reply(procs[to].m68k, c, rtid, mode == kAEQueueReply))
         return connectionInvalid;
-    procs[to].wake_us = 0;                      /* it runs soon to see it */
+    procs[to].wake_us = 0;
     return noErr;
 }
 
@@ -613,10 +666,7 @@ static OSErr pm_ae_reply(int to, Handle reply, int16_t rtid, uint8_t mode)
         DisposeHandle(reply);
         return noErr;
     }
-    if (!procs[to].m68k || !mac68k_ae_reply(procs[to].m68k, reply, rtid, mode == kAEQueueReply))
-        return connectionInvalid;
-    procs[to].wake_us = 0;
-    return noErr;
+    return hand_over(reply, give_reply, to, rtid, mode, NULL);
 }
 
 OSErr proc_ae_reply(int to, Handle reply, int16_t rtid, uint8_t mode) { return pm_ae_reply(to, reply, rtid, mode); }
@@ -872,16 +922,33 @@ static int launch_68k(int p, const char *path, const char *doc, char *why, int w
     }
     pr->m68k = kmalloc(sizeof *pr->m68k);
     pr->stack = kmalloc(APP_STACK);
+    pr->resfile = rf;
     set_names(pr, path);
     char lw[100] = "";
-    if (!pr->m68k || !pr->stack || mac68k_load(pr->m68k, rf, pr->name, lw, sizeof lw)) {
-        if (!pr->m68k || !pr->stack)
+    /* R3: a heap of its own, as on a Mac: what its SIZE resource prefers,
+     * and room for its stack and A5 world. Its code, its resources and
+     * everything it allocates go there, and all of it goes when it quits. */
+    uint32_t world = mac68k_world_size(rf);
+    bool heap = world && pr->m68k && pr->stack && new_heap(pr, world);
+    THz z = GetZone();
+    if (heap)
+        SetZone(pr->zone);
+    if (!heap || mac68k_load(pr->m68k, rf, pr->name, lw, sizeof lw)) {
+        SetZone(z);
+        if (!world)
+            ksnprintf(why, (size_t)why_cap, "it has no jump table (CODE 0)");
+        else if (!heap)
             ksnprintf(why, (size_t)why_cap, "there is not enough memory");
         else
             ksnprintf(why, (size_t)why_cap, "%s", lw);
         kfree(pr->m68k);
         kfree(pr->stack);
         CloseResFile(rf);
+        if (pr->zone) {
+            rm_close_zone(pr->zone);
+            zone_forget(pr->zone);
+            DisposePtr(pr->zone_blk);
+        }
         UseResFile(saved);
         memset(pr, 0, sizeof *pr);
         return E_INVAL;
@@ -894,6 +961,7 @@ static int launch_68k(int p, const char *path, const char *doc, char *why, int w
             break;
         }
     mac68k_files(pr->m68k, home, doc);
+    SetZone(z);
     mac68k_current = NULL;                      /* switch_to sets it */
     pr->used = true;
     pr->resfile = rf;
@@ -974,7 +1042,7 @@ int proc_open(const char *path, const char *doc, char *why, int why_cap)
     int16_t saved = CurResFile();
     pr->resfile = OpenResFilePath(path);
     pr->curres = pr->resfile >= 0 ? pr->resfile : saved;
-    if (!new_heap(pr)) {
+    if (!new_heap(pr, 0)) {
         if (pr->resfile >= 0)
             CloseResFile(pr->resfile);
         UseResFile(saved);

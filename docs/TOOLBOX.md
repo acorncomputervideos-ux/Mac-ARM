@@ -58,6 +58,13 @@ the zone that was current when the file was opened (the System and ROM
 files': the system zone), and `rm_close_zone` closes an application's
 files before its heap goes.
 
+Every handle and pointer passed in is checked against its block before
+anything changes (R3): a disposed handle, a pointer into a block, a
+block of master pointers or the block a heap lives in is refused with
+`memWZErr` and counted in `mm_bad_calls`. Every guest-memory accessor is
+bounds-checked; an address outside guest memory goes to address 0 and
+is counted in `guest_faults` (see [MAC68K.md](MAC68K.md#memory-r3)).
+
 Allocation is first-fit. When a request does not fit, the zone is
 compacted (unlocked relocatable blocks slide down and their master
 pointers are updated). If that is not enough, purgeable blocks are

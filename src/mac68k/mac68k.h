@@ -52,6 +52,7 @@ struct mac68k_app {
     Handle seg[MAC68K_MAXSEG];          /* loaded CODE segments */
     uint32_t qd_port_var;               /* &qd.thePort from InitGraf, or 0 */
     bool done, crashed;
+    bool bad_reported;                  /* the Memory Manager refused something of its (R3) */
     char why[160];                      /* how it crashed: "it ..." */
     int depth;                          /* calls from the Toolbox back into 68k code */
     uint32_t filter, track;             /* the 68k ModalDialog filter / TrackControl action now */
@@ -111,6 +112,10 @@ extern struct mac68k_app *mac68k_current;
 
 /* Is this resource file a 68k application (it has 'CODE' 0)? */
 bool mac68k_is_app(int16_t resfile);
+/* The memory its stack and A5 world need (from CODE 0), or 0 if CODE 0
+ * is missing or unreadable. The Process Manager makes its heap that much
+ * bigger. */
+uint32_t mac68k_world_size(int16_t resfile);
 /* Set up the application in `resfile` (open, any current file): its A5
  * world, jump table and CPU. 0, or -1 with a sentence in `why`. */
 int mac68k_load(struct mac68k_app *app, int16_t resfile, const char *name, char *why, int cap);

@@ -130,8 +130,8 @@ only run software you have the right to use.
    file macOS writes beside it; on an HFS disk or image they are the
    file's own.
 2. **The A5 world.** `mac68k_load` reads `'CODE'` 0 (the sizes above and
-   below A5 and the jump table) and allocates, in one block in the Mac
-   heap: a 64 KB 68k stack, the application's globals below A5, and the
+   below A5 and the jump table) and allocates, in one block in the
+   program's own heap (see [Memory](#memory-r3)): a 64 KB 68k stack, the application's globals below A5, and the
    area above A5 with the jump table at A5+32. `(A5)` points at
    `qd.thePort` once the program calls `InitGraf`.
 3. **The Segment Loader.** The program starts at its first jump table
@@ -491,7 +491,7 @@ Multiversal Interfaces. `src/mac68k/moretraps.inc` has the dispatchers.
 * **Temporary memory**: `TempNewHandle`, `TempHLock`, `TempHUnlock`,
   `TempDisposeHandle`, `TempFreeMem`, `TempMaxMem`, `TempTopMem`. There
   is no MultiFinder temporary heap: the handles come from the
-  application's zone (which is the shared heap, see Limits).
+  application's own heap.
 * **Print Manager** (`_PrGlue`): Ninefold has no printer drivers, and says
   so the way a Mac with no printer chosen does. `PrOpen` leaves `PrError`
   at `fnfErr` (−43), `PrOpenDoc` and the page calls do nothing,
@@ -602,6 +602,44 @@ were checked against the open Multiversal Interfaces. The data model is in
   application asking is brought forward), and no Apple events to other
   computers (`typeTargetID`) or to native applications. Two applications
   waiting for each other's replies both wait until the timeout.
+
+## Memory (R3)
+
+Each 68k program gets a heap of its own, as on a Mac (*Inside Macintosh:
+Memory*, ch. 1): a zone in a block of the system heap, as big as its
+`'SIZE'` resource's preferred size, plus room for its stack and A5
+world. Its code segments, its resources and everything it allocates go
+there, and the Process Manager frees it all at once when the program
+quits or crashes (the serial log says how much was left in it).
+`ApplicationZone`, `GetZone` and the low-memory `ApplZone` and `TheZone`
+name it while the program runs; `SetZone` takes only a real zone
+(`memAZErr` otherwise); `MoreMasters` adds master pointers.
+`NewPtr`, `NewHandle` and `ReallocateHandle` with the SYS bit
+(`NewPtrSys`, `NewHandleSys`...) allocate in the system heap.
+
+What must outlive a program is made in the system heap: the desk scrap,
+TextEdit's scrap, and Apple events and replies sent to other programs
+(the Process Manager copies them there on the way, so a reply survives
+its sender quitting).
+
+**Checking what programs pass.** The Memory Manager checks every handle
+and pointer before it changes anything. A handle must be a master
+pointer in use, whose block points back at it; an empty one must lie in a
+block of master pointers and not be on the free list. A pointer must be
+the start of a nonrelocatable block, not a block of master pointers and
+not the block a heap lives in. Anything else (a handle disposed of
+twice, a pointer into a block, a random number) is refused with
+`memWZErr` and the zone is left alone. The first refusal of a program is
+reported in the serial log; the program goes on, because many Mac
+programs got away with such calls.
+
+**Guest memory is confined.** Every access the Toolbox makes to guest
+memory (`rd8`...`wr32`, `G`) is checked against its size. An address
+outside it is redirected to guest address 0 and counted; when that
+happens during a trap, the program is ended with "it gave the Toolbox an
+address outside its memory", and the Toolbox goes on. A copy that starts
+inside guest memory and runs a little past its end stays in 64 KB of
+slack the kernel allocates after it.
 
 ## Definition procedures
 
@@ -799,16 +837,14 @@ asked to quit, and nothing was sent to Courier.
   program with a message that names it (`tools/traps68k.py` has the
   table). Pictures read regions as their bounding box and skip
   QuickTime-compressed images ([TOOLBOX.md](TOOLBOX.md)).
-* **One heap.** All applications share the Toolbox's heap zone; there is
-  no separate application zone per program, and `SetApplLimit` and
-  `MaxApplZone` don't limit anything.
-* **No protection.** As on a real Mac, a program can write over the
-  Toolbox's data. The Toolbox trusts the handles and pointers a program
-  passes. The dispatcher checks the addresses it reads parameters
-  through, so a wild pointer there ends the program rather than the
-  system. But a handle, window or dialog pointer passed to the Toolbox is
-  used as it is, so a wild one can crash Ninefold, and any program can
-  damage other programs' data.
+* **A fixed heap.** Each program's heap is as big as its `'SIZE'`
+  resource prefers (128 KB to 8 MB, 1 MB without one), and does not
+  grow: `SetApplLimit` and `MaxApplZone` don't change it.
+* **Protection is partial.** All programs share one address space, as on
+  a Mac, so a program's own 68k code can still write over another's data
+  or the Toolbox's. What R3 protects is the system from what programs
+  *pass* it (see [Memory](#memory-r3)). A window or dialog pointer that
+  is not one is still used as it is, inside guest memory.
 * **Far-model segments** (32-bit jump tables) and `'DATA'`-initialised
   globals the Segment Loader would set up are not loaded. Retro68
   applications set up their own and run; applications built with MPW or

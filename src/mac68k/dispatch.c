@@ -1542,8 +1542,16 @@ static void os_trap(struct mac68k_app *app, uint16_t w)
     struct m68k_cpu *c = &app->cpu;
     uint16_t n = w & 0xff;
     bool clear = w & 0x200, sys = w & 0x400;
-    (void)sys;                                          /* one heap zone */
     uint32_t a0 = c->a[0], d0 = c->d[0];
+    /* NewPtr, NewHandle, ReallocateHandle with the SYS bit allocate in
+     * the system heap, which outlives the program (R3) */
+    if (sys && (n == 0x1E || n == 0x22 || n == 0x27)) {
+        THz z = GetZone();
+        SetZone(SystemZone());
+        os_trap(app, (uint16_t)(w & ~0x400));
+        SetZone(z);
+        return;
+    }
     if (fm_is_call(w)) {
         if (!ok_range(a0, 2)) {
             end_app(app, "it called the File Manager with a parameter block outside its memory");
@@ -1577,8 +1585,19 @@ static void os_trap(struct mac68k_app *app, uint16_t w)
     case 0x69: { uint8_t s = HGetState(a0); OSErr e = MemError(); set_d0(c, e ? e : s); return; }
     case 0x6A: HSetState(a0, (uint8_t)d0); mem_result(c); return;
     case 0x66: c->a[0] = NewEmptyHandle(); mem_result(c); return;
-    case 0x2C: case 0x2D: case 0x63: case 0x40: case 0x36: case 0x4B: case 0x1B:
-        set_d0(c, 0);                                   /* one zone, already as big as it gets */
+    case 0x36: MoreMasters(); mem_result(c); return;
+    case 0x1B:                                          /* SetZone: A0 a zone */
+        if (zone_is(a0)) {
+            SetZone(a0);
+            wr32(LM_TheZone, a0);
+            set_d0(c, 0);
+        } else {
+            set_d0(c, memAZErr);
+        }
+        wr16(LM_MemErr, (uint16_t)c->d[0]);
+        return;
+    case 0x2C: case 0x2D: case 0x63: case 0x40: case 0x4B:
+        set_d0(c, 0);                                   /* its heap is already as big as it gets */
         return;
     case 0x2E:                                          /* BlockMove: A0 src, A1 dst, D0 count */
         if ((int32_t)d0 > 0) {
@@ -1766,6 +1785,8 @@ void mac68k_sync(struct mac68k_app *app)
     wr32(LM_CurStackBase, app->stack_top);
     wr32(LM_ApplLimit, app->world);
     wr32(LM_HeapEnd, app->world);
+    wr32(LM_ApplZone, ApplicationZone());
+    wr32(LM_TheZone, GetZone());
     wr16(LM_CurApRefNum, (uint16_t)app->resfile);
     memcpy(G(LM_CurApName), app->name, 32);
     wr16(LM_CurJTOffset, 32);
@@ -1816,6 +1837,7 @@ static bool on_exception(struct m68k_cpu *c, int vector)
     struct mac68k_app *app = (struct mac68k_app *)c;
     if (vector == M68K_VEC_LINE_A) {
         uint16_t w = c->ir;
+        uint32_t faults = guest_faults, refused = mm_bad_calls;
         app->traps++;
         mac68k_current = app;
         if (w & 0x0800)
@@ -1830,6 +1852,18 @@ static bool on_exception(struct m68k_cpu *c, int vector)
             }
         }
         mac68k_current = app;
+        /* R3: an address the Toolbox was given that is outside the
+         * guest's memory ends the program (on a Mac it would have crashed
+         * the machine); a handle or pointer the Memory Manager refused is
+         * only reported, as Mac programs often got away with those. */
+        if (guest_faults != faults)
+            end_app(app, "it gave the Toolbox an address outside its memory ($%08X, in trap $%04X)",
+                    guest_fault_addr, w);
+        if (mm_bad_calls != refused && !app->bad_reported) {
+            app->bad_reported = true;
+            say("%.*s: the Memory Manager refused $%08X, which is not a handle or pointer (trap $%04X)",
+                app->name[0], (const char *)app->name + 1, mm_bad_addr, w);
+        }
         if (!app->done)
             mac68k_sync(app);
         return true;
@@ -1931,6 +1965,21 @@ bool mac68k_is_app(int16_t resfile)
     SetResLoad(load);
     UseResFile(cur);
     return h != 0;
+}
+
+uint32_t mac68k_world_size(int16_t resfile)
+{
+    int16_t cur = CurResFile();
+    UseResFile(resfile);
+    Handle h0 = Get1Resource(FOUR_CC('C', 'O', 'D', 'E'), 0);
+    UseResFile(cur);
+    if (!h0 || !deref(h0) || GetHandleSize(h0) < 16)
+        return 0;
+    uint32_t above = rd32(deref(h0)), below = rd32(deref(h0) + 4);
+    ReleaseResource(h0);                            /* it loads again into its own heap */
+    if (above > (4u << 20) || below > (16u << 20))
+        return 0;
+    return MAC68K_STACK + above + below + 1024;     /* and its block header, rounding */
 }
 
 int mac68k_load(struct mac68k_app *app, int16_t resfile, const char *name, char *why, int cap)

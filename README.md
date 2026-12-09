@@ -115,6 +115,8 @@ the SD card. There is no Linux underneath, and it is not SheepShaver.
 > Icons are Ninefold's own shaded drawings with soft edges, stored as
 > 32-bit icons with an alpha mask
 > ([screenshot](docs/media/ninefold-r2i-icons.png)).
+> Each 68k program has its own heap, freed when it quits, and a bad
+> handle or address from a program ends that program, not Ninefold.
 > Retro68 is not included: you build it yourself if
 > you want it. No Apple ROM or
 > system software is used. Most real 68k software

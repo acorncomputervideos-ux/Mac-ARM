@@ -12,6 +12,13 @@
 
 uint8_t *guest_mem;
 uint32_t guest_size;
+uint32_t guest_faults, guest_fault_addr;
+
+void guest_fault(uint32_t a)
+{
+    guest_faults++;
+    guest_fault_addr = a;
+}
 
 /* zone header fields */
 #define Z_BKLIM      0
@@ -33,6 +40,7 @@ uint32_t guest_size;
 #define HDR      12
 #define MIN_BLOCK 16
 
+#define MASTERS    0x01                         /* B_FLAGS of a block of master pointers */
 #define TAG_FREE   0x00
 #define TAG_NONREL 0x40
 #define TAG_REL    0x80
@@ -40,21 +48,24 @@ uint32_t guest_size;
 #define MAX_ZONES 24
 static THz zones[MAX_ZONES];
 static int nzones;
-static THz cur_zone, sys_zone;
+static THz cur_zone, sys_zone, appl_zone;
 static OSErr mem_err;
+uint32_t mm_bad_calls, mm_bad_addr;
 
 OSErr MemError(void) { return mem_err; }
 THz GetZone(void) { return cur_zone; }
 void SetZone(THz z) { cur_zone = z; }
 THz SystemZone(void) { return sys_zone; }
-THz ApplicationZone(void) { return cur_zone; }
+THz ApplicationZone(void) { return appl_zone ? appl_zone : cur_zone; }
+void mm_set_appl_zone(THz z) { appl_zone = z; }
 
 void guest_init(void *mem, uint32_t size)
 {
     guest_mem = mem;
     guest_size = size;
     nzones = 0;
-    cur_zone = sys_zone = 0;
+    cur_zone = sys_zone = appl_zone = 0;
+    guest_faults = guest_fault_addr = mm_bad_calls = mm_bad_addr = 0;
 }
 
 /* ---- block helpers ---- */
@@ -221,6 +232,7 @@ static bool more_masters(THz z)
     if (!b)
         return false;
     wr32(b + B_REL, z);
+    wr8(b + B_FLAGS, MASTERS);                  /* not a pointer anyone may dispose of */
     uint32_t first = b + HDR, head = rd32(z + Z_HFSTFREE);
     for (int i = n - 1; i >= 0; i--) {
         wr32(first + 4 * (uint32_t)i, head);
@@ -241,6 +253,16 @@ void zone_forget(THz z)
         }
     if (cur_zone == z)
         cur_zone = sys_zone;
+    if (appl_zone == z)
+        appl_zone = 0;
+}
+
+bool zone_is(THz z)
+{
+    for (int i = 0; i < nzones; i++)
+        if (zones[i] == z)
+            return true;
+    return false;
 }
 
 Size zone_used(THz z)
@@ -283,10 +305,106 @@ THz InitZone(uint32_t start, uint32_t limit, int16_t cMoreMasters)
 }
 
 /* ---- handles ---- */
+/* ---- checking what callers pass (R3) ----
+ * A program can hand the Memory Manager anything: a handle it already
+ * disposed of, a pointer into the middle of a block, a random number.
+ * On a Mac that corrupted the heap; here every handle and pointer is
+ * checked against the block it names before anything is changed, and a
+ * bad one is refused (memWZErr, or nilHandleErr for nil) and counted in
+ * mm_bad_calls. */
+static void bad(uint32_t a)
+{
+    mm_bad_calls++;
+    mm_bad_addr = a;
+}
+
+static bool on_free_list(THz z, Handle h)
+{
+    uint32_t n = 0;
+    for (uint32_t m = rd32(z + Z_HFSTFREE); m; m = rd32(m)) {
+        if (m == h)
+            return true;
+        if (++n > (1u << 20) || zone_of_addr(m) != z)
+            break;
+    }
+    return false;
+}
+
+/* Is h in one of z's blocks of master pointers? (Walks the zone: only
+ * for empty handles, which have no block to check against.) */
+static bool in_masters(THz z, uint32_t h)
+{
+    uint32_t lim = bklim(z);
+    for (uint32_t b = z + Z_HEAPDATA; b < lim;) {
+        uint32_t n = bsize(b);
+        if (n < MIN_BLOCK || b + n > lim)
+            return false;
+        if (h < b + n)
+            return h >= b + HDR && btag(b) == TAG_NONREL && rd8(b + B_FLAGS) == MASTERS;
+        b += n;
+    }
+    return false;
+}
+
+/* Is h a handle (a master pointer in use)? Its zone and its block (0 if
+ * it is empty). */
+static bool hvalid(Handle h, THz *zp, uint32_t *bp)
+{
+    *bp = 0;
+    if (!h || (h & 3) || h >= guest_size - 4)
+        return false;
+    THz z = zone_of_addr(h);
+    if (!z || h < z + Z_HEAPDATA)
+        return false;
+    if (zp)
+        *zp = z;
+    uint32_t p = rd32(h);
+    if (!p)
+        return in_masters(z, h) && !on_free_list(z, h);
+    uint32_t b = p - HDR;
+    if ((p & 3) || p < z + Z_HEAPDATA + HDR || p >= bklim(z) || btag(b) != TAG_REL ||
+        z + rd32(b + B_REL) != h || bsize(b) < MIN_BLOCK || b + bsize(b) > bklim(z))
+        return false;
+    *bp = b;
+    return true;
+}
+
+/* The block of a handle that is not empty, or 0 (mem_err set). */
 static uint32_t hblock(Handle h)
 {
-    uint32_t p = h ? rd32(h) : 0;
-    return p ? p - HDR : 0;
+    uint32_t b;
+    if (!hvalid(h, NULL, &b)) {
+        if (h)
+            bad(h);
+        return 0;
+    }
+    return b;
+}
+
+/* Does block b hold a zone (a heap inside it)? Such a block is the
+ * Process Manager's to free, never a program's. */
+static bool holds_zone(uint32_t b)
+{
+    for (int i = 0; i < nzones; i++)
+        if (zones[i] >= b && zones[i] < b + bsize(b))
+            return true;
+    return false;
+}
+
+/* Is p a nonrelocatable block a program may resize or dispose of? Its
+ * zone and block. */
+static bool pvalid(Ptr p, THz *zp, uint32_t *bp)
+{
+    if (!p || (p & 3) || p < HDR || p >= guest_size)
+        return false;
+    uint32_t b = p - HDR;
+    THz z = zone_of_addr(b);
+    if (!z || b < z + Z_HEAPDATA || btag(b) != TAG_NONREL || rd32(b + B_REL) != z ||
+        rd8(b + B_FLAGS) == MASTERS || bsize(b) < MIN_BLOCK || b + bsize(b) > bklim(z) || holds_zone(b))
+        return false;
+    *zp = z;
+    *bp = b;
+    return true;
 }
 
 static Handle new_handle(Size n, bool clear)
@@ -334,12 +452,14 @@ Handle NewEmptyHandle(void)
 
 void DisposeHandle(Handle h)
 {
-    THz z = HandleZone(h);
-    if (!z) {
-        mem_err = nilHandleErr;
+    THz z;
+    uint32_t b;
+    if (!hvalid(h, &z, &b)) {
+        if (h)
+            bad(h);
+        mem_err = h ? memWZErr : nilHandleErr;
         return;
     }
-    uint32_t b = hblock(h);
     if (b) {
         free_block(z, b);
         wr16(z + Z_CNTHANDLES, (uint16_t)(rd16(z + Z_CNTHANDLES) - 1));
@@ -397,10 +517,13 @@ static bool resize_in_place(THz z, uint32_t b, Size n)
 
 void SetHandleSize(Handle h, Size n)
 {
-    THz z = HandleZone(h);
-    uint32_t b = hblock(h);
-    if (!z || !b || n < 0) {
-        mem_err = !b ? nilHandleErr : memAdrErr;
+    THz z = 0;
+    uint32_t b = 0;
+    bool ok = hvalid(h, &z, &b);
+    if (!ok && h)
+        bad(h);
+    if (!b || n < 0) {
+        mem_err = !ok && h ? memWZErr : !b ? nilHandleErr : memAdrErr;
         return;
     }
     mem_err = noErr;
@@ -436,10 +559,12 @@ void SetHandleSize(Handle h, Size n)
 
 void EmptyHandle(Handle h)
 {
-    THz z = HandleZone(h);
-    uint32_t b = hblock(h);
-    if (!z) {
-        mem_err = nilHandleErr;
+    THz z;
+    uint32_t b;
+    if (!hvalid(h, &z, &b)) {
+        if (h)
+            bad(h);
+        mem_err = h ? memWZErr : nilHandleErr;
         return;
     }
     if (b) {
@@ -456,12 +581,14 @@ void EmptyHandle(Handle h)
 
 void ReallocateHandle(Handle h, Size n)
 {
-    THz z = HandleZone(h);
-    if (!z) {
-        mem_err = nilHandleErr;
+    THz z;
+    uint32_t b;
+    if (!hvalid(h, &z, &b) || n < 0) {
+        if (h && n >= 0)
+            bad(h);
+        mem_err = h ? memWZErr : nilHandleErr;
         return;
     }
-    uint32_t b = hblock(h);
     if (b && (rd8(b + B_FLAGS) & kHandleLockedMask)) {
         mem_err = memLockedErr;
         return;
@@ -483,14 +610,15 @@ void ReallocateHandle(Handle h, Size n)
 
 Handle RecoverHandle(Ptr p)
 {
-    uint32_t b = p - HDR;
-    THz z = zone_of_addr(b);
-    if (!z || btag(b) != TAG_REL) {
+    uint32_t b = p - HDR, x;
+    THz z = p >= HDR ? zone_of_addr(b) : 0;
+    Handle h = z && btag(b) == TAG_REL ? z + rd32(b + B_REL) : 0;
+    if (!h || !hvalid(h, NULL, &x) || x != b) {
         mem_err = memAdrErr;
         return 0;
     }
     mem_err = noErr;
-    return z + rd32(b + B_REL);
+    return h;
 }
 
 static void set_flag(Handle h, uint8_t set, uint8_t clr)
@@ -523,7 +651,7 @@ void MoveHHi(Handle h)
 {
     THz z = HandleZone(h);
     uint32_t b = hblock(h);
-    if (!z || !b) {
+    if (!b) {
         mem_err = nilHandleErr;
         return;
     }
@@ -583,9 +711,11 @@ Ptr NewPtrClear(Size n) { return new_ptr(n, true); }
 
 void DisposePtr(Ptr p)
 {
-    uint32_t b = p - HDR;
-    THz z = p ? zone_of_addr(b) : 0;
-    if (!z || btag(b) != TAG_NONREL) {
+    THz z;
+    uint32_t b;
+    if (!pvalid(p, &z, &b)) {
+        if (p)
+            bad(p);
         mem_err = memWZErr;
         return;
     }
@@ -595,8 +725,11 @@ void DisposePtr(Ptr p)
 
 Size GetPtrSize(Ptr p)
 {
-    uint32_t b = p - HDR;
-    if (!p || !zone_of_addr(b) || btag(b) != TAG_NONREL) {
+    THz z;
+    uint32_t b;
+    if (!pvalid(p, &z, &b)) {
+        if (p)
+            bad(p);
         mem_err = memWZErr;
         return 0;
     }
@@ -606,9 +739,11 @@ Size GetPtrSize(Ptr p)
 
 void SetPtrSize(Ptr p, Size n)
 {
-    uint32_t b = p - HDR;
-    THz z = p ? zone_of_addr(b) : 0;
-    if (!z || btag(b) != TAG_NONREL || n < 0) {
+    THz z;
+    uint32_t b;
+    if (!pvalid(p, &z, &b) || n < 0) {
+        if (p && n >= 0)
+            bad(p);
         mem_err = memWZErr;
         return;
     }

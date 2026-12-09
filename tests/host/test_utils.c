@@ -8,6 +8,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <math.h>
 #include "toolbox/qdint.h"
 #include "toolbox/utils.h"
 #include "toolbox/resource.h"
@@ -214,6 +215,52 @@ static int fread_at(void *ctx, uint32_t off, void *buf, uint32_t n)
     return fseek(f, off, SEEK_SET) || fread(buf, 1, n, f) != n ? -1 : 0;
 }
 
+/* The fixed-point utilities of milestone 12 (toolbox/fixmath.c), against
+ * the host's floating point. */
+static void test_fixmath(void)
+{
+    double worst_sin = 0, worst_atan = 0;
+    srand(12);
+    for (int i = 0; i < 20000; i++) {
+        int32_t x = (int32_t)((uint32_t)rand() << 16 ^ (uint32_t)rand()) % (40 << 16);   /* -40 to 40 radians */
+        double r = x / 65536.0;
+        double es = fabs(FracSin(x) / 1073741824.0 - sin(r)), ec = fabs(FracCos(x) / 1073741824.0 - cos(r));
+        if (es > worst_sin) worst_sin = es;
+        if (ec > worst_sin) worst_sin = ec;
+        int32_t a = rand() % 2000001 - 1000000, b = rand() % 2000001 - 1000000;
+        double ea = fabs(FixATan2(a, b) / 65536.0 - atan2(b, a));
+        if ((a || b) && ea > worst_atan) worst_atan = ea;
+    }
+    CHECK(worst_sin < 1e-6, "FracSin, FracCos within 1e-6 of sin, cos (worst %g)", worst_sin);
+    CHECK(worst_atan < 1e-4, "FixATan2 within a Fixed's step of atan2 (worst %g)", worst_atan);
+    CHECK(FracSqrt(0x40000000) == 0x40000000 && abs(FracSqrt((int32_t)0x80000000u) - 0x5A82799A) <= 1,
+          "FracSqrt 1 and 2 (%08x)", (unsigned)FracSqrt((int32_t)0x80000000u));
+    CHECK(FixDiv(0x30000, 0x20000) == 0x18000 && FixDiv(1, 0) == 0x7fffffff && FixDiv(-1, 0) == (int32_t)0x80000000,
+          "FixDiv");
+    CHECK(FracMul(0x20000000, 0x20000000) == 0x10000000 && FracDiv(0x10000000, 0x40000000) == 0x10000000,
+          "FracMul, FracDiv");
+    CHECK(Long2Fix(3) == 0x30000 && Long2Fix(40000) == 0x7fffffff && Fix2Long(0x28000) == 3 && Fix2Long(-0x28000) == -2,
+          "Long2Fix, Fix2Long (%d)", Fix2Long(-0x28000));
+    CHECK(Fix2Frac(0x10000) == 0x40000000 && Frac2Fix(0x40000000) == 0x10000, "Fix2Frac, Frac2Fix");
+    uint8_t bits[4] = { 0 };
+    BitSet(bits, 0);
+    BitSet(bits, 9);
+    BitSet(bits, 31);
+    CHECK(bits[0] == 0x80 && bits[1] == 0x40 && bits[3] == 0x01 && BitTst(bits, 9) && !BitTst(bits, 10),
+          "BitSet, BitTst count from the high bit of the first byte");
+    BitClr(bits, 9);
+    CHECK(bits[1] == 0, "BitClr");
+    CHECK(BitShift(1, 4) == 16 && BitShift((int32_t)0x80000000u, -31) == 1 && BitNot(0) == -1, "BitShift, BitNot");
+    int32_t hi;
+    uint32_t lo;
+    LongMul(0x40000000, -8, &hi, &lo);
+    CHECK(hi == -2 && lo == 0, "LongMul (%d %08x)", hi, lo);
+    CHECK(PtToAngleOf(0, 0, 100, 200, 0, 100) == 0 && PtToAngleOf(0, 0, 100, 200, 50, 200) == 90 &&
+          PtToAngleOf(0, 0, 100, 200, 100, 100) == 180 && PtToAngleOf(0, 0, 100, 200, 0, 200) == 45 &&
+          PtToAngleOf(0, 0, 100, 200, 50, 0) == 270,
+          "PtToAngle: clockwise from 12 o'clock, corners at 45 (%d)", PtToAngleOf(0, 0, 100, 200, 0, 200));
+}
+
 int main(int argc, char **argv)
 {
     if (argc < 2) { printf("usage: test_utils System.rsrc\n"); return 2; }
@@ -227,6 +274,7 @@ int main(int argc, char **argv)
     CHECK(OpenResFileWith(&io, "System.rsrc") > 0, "open System.rsrc");
     test_munger();
     test_math();
+    test_fixmath();
     test_dates();
     test_quickdraw();
     CHECK(mm_check_zone(z, report) == 0, "the zone is sound");

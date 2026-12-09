@@ -168,6 +168,7 @@ def main(argv):
     mdef_app(out)
     sane_app(out)
     sound_app(out)
+    compat_app(out)
 
 
 def wdef_code():
@@ -419,6 +420,32 @@ def sound_app(out):
     a.moveq(0, 0); a.pop_w_d(0); a.move_l_d_a5(0, -24)
     a.trap(0xA9F4)
     write(os.path.join(out, "sound.rsrc"), [(a.code(), 1)], [(1, 0)])
+
+
+def compat_app(out):
+    """compat.rsrc: traps added for compatibility (12), checking their
+    results and that each takes its parameters off the stack. Below A5:
+    -4 FixDiv(3, 2), -8 BitShift(1, 4), -12 PinRect, -16 SystemEdit,
+    -20 the stack pointer before, -24 after, -40 LongMul's Int64Bit,
+    -48 a Rect (10,20,30,40)."""
+    a = Asm()
+    a.words(0x2B4F, -20 & 0xffff)                                # move.l sp,(-20,a5)
+    a.clr_l_push(); a.move_l_imm_push(0x30000); a.move_l_imm_push(0x20000)
+    a.trap(0xA84D); a.pop_l_d(0); a.move_l_d_a5(0, -4)           # FixDiv
+    a.clr_l_push(); a.move_l_imm_push(1); a.move_w_imm_push(4)
+    a.trap(0xA85C); a.pop_l_d(0); a.move_l_d_a5(0, -8)           # BitShift
+    a.move_l_imm_a5(0x000A0014, -48); a.move_l_imm_a5(0x001E0028, -44)
+    a.clr_l_push(); a.pea_a5(-48); a.move_l_imm_push(0x00630000)   # v 99, h 0
+    a.trap(0xA94E); a.pop_l_d(0); a.move_l_d_a5(0, -12)          # PinRect
+    a.clr_w_push(); a.move_w_imm_push(3)
+    a.trap(0xA9C2); a.moveq(0, 0); a.pop_w_d(0); a.move_l_d_a5(0, -16)   # SystemEdit
+    a.move_l_imm_push(0x40000000); a.move_l_imm_push(-8 & 0xffffffff); a.pea_a5(-40)
+    a.trap(0xA867)                                               # LongMul
+    a.move_w_imm_push(0x0100); a.trap(0xA814)                    # SetFractEnable(true)
+    a.trap(0xA9E6)                                               # InitAllPacks
+    a.words(0x2B4F, -24 & 0xffff)                                # move.l sp,(-24,a5)
+    a.trap(0xA9F4)
+    write(os.path.join(out, "compat.rsrc"), [(a.code(), 1)], [(1, 0)])
 
 
 if __name__ == "__main__":

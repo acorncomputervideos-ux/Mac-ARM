@@ -1029,6 +1029,24 @@ int main(int argc, char **argv)
     }
     CloseResFile(rf);
 
+    /* traps added for compatibility (12) */
+    snprintf(path, sizeof path, "%s/compat.rsrc", argv[3]);
+    rf = open_path(path);
+    if (!launch(rf, "compat")) {
+        run_to_end("compat", 2000);
+        uint32_t a5 = app.a5;
+        CHECK(!app.crashed, "compat: ended normally (%s)", app.why);
+        CHECK(rd32(a5 - 4) == 0x18000 && rd32(a5 - 8) == 16, "compat: FixDiv %08x, BitShift %d", rd32(a5 - 4),
+              rd32(a5 - 8));
+        CHECK(rd32(a5 - 12) == (29u << 16 | 20), "compat: PinRect %08x", rd32(a5 - 12));
+        CHECK(rd32(a5 - 16) == 0, "compat: SystemEdit false");
+        CHECK(rd32(a5 - 40) == 0xfffffffe && rd32(a5 - 36) == 0, "compat: LongMul %08x %08x", rd32(a5 - 40), rd32(a5 - 36));
+        CHECK(rd32(a5 - 20) == rd32(a5 - 24), "compat: the stack is where it was (%08x, %08x)", rd32(a5 - 20),
+              rd32(a5 - 24));
+        mac68k_unload(&app);
+    }
+    CloseResFile(rf);
+
     /* ---- Hello 68k, compiled with clang ---- */
     if (hello) {
         rf = open_appledouble(hello);

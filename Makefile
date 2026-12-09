@@ -154,7 +154,7 @@ install: $(BUILD)/kernel8.img $(BUILD)/System.rsrc
 # Host-side unit tests for portable kernel code (needs dtc).
 HOSTCC ?= cc
 VFS_SRC := src/kernel/vfs.c src/kernel/fat.c src/kernel/hfs.c src/kernel/partition.c src/kernel/macfile.c src/kernel/macroman.c
-TB_QD := src/toolbox/theme.c src/toolbox/quickdraw.c src/toolbox/picture.c src/toolbox/qdshapes.c src/toolbox/region.c src/toolbox/fonts.c src/toolbox/resource.c src/toolbox/memory.c src/toolbox/utils.c src/toolbox/scrap.c src/toolbox/intl.c src/toolbox/aem.c
+TB_QD := src/toolbox/theme.c src/toolbox/fixmath.c src/toolbox/quickdraw.c src/toolbox/picture.c src/toolbox/qdshapes.c src/toolbox/region.c src/toolbox/fonts.c src/toolbox/resource.c src/toolbox/memory.c src/toolbox/utils.c src/toolbox/scrap.c src/toolbox/intl.c src/toolbox/aem.c
 SANE_SRC := src/sane/xf.c src/sane/xdec.c src/sane/xelem.c src/sane/sane.c
 # libquadmath, where the host compiler has it, is the reference for SANE's elementary functions
 QUADMATH := $(shell echo 'int main(void){return 0;}' | $(HOSTCC) -x c - -lquadmath -o /dev/null 2>/dev/null && echo -DHAVE_QUADMATH -lquadmath)
@@ -228,7 +228,7 @@ test: $(BUILD)/System.rsrc $(BUILD)/ROM.rsrc $(BUILD)/apps/Sketch.elf $(M68K_APP
 	$(HOSTCC) -std=c11 -O1 -Wall -Wextra -Isrc/include -Isrc tests/host/test_picture.c $(TB_QD) -o $(BUILD)/tests/test_picture
 	$(BUILD)/tests/test_picture $(BUILD)/System.rsrc $(BUILD)/tests/pict
 	python3 tests/host/check_pict_ours.py $(BUILD)/tests/pict
-	$(HOSTCC) -std=c11 -O1 -Wall -Wextra -Isrc/include -Isrc tests/host/test_utils.c $(TB_QD) -o $(BUILD)/tests/test_utils
+	$(HOSTCC) -std=c11 -O1 -Wall -Wextra -Isrc/include -Isrc tests/host/test_utils.c $(TB_QD) -lm -o $(BUILD)/tests/test_utils
 	$(BUILD)/tests/test_utils $(BUILD)/System.rsrc
 	@# Network stack: a scripted peer, then fuzzing (AddressSanitizer + UBSan)
 	$(HOSTCC) -std=c11 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined -Isrc/include -Isrc tests/host/test_net.c src/net/net.c -o $(BUILD)/tests/test_net

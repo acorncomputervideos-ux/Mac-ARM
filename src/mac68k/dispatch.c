@@ -693,6 +693,7 @@ static bool arg_spec(struct trapctx *t, uint32_t a)
 #include "mac68k/moretraps.inc"
 #include "mac68k/aevents.inc"
 #include "mac68k/soundtraps.inc"
+#include "mac68k/compattraps.inc"
 
 static void res_note(struct mac68k_app *app, int16_t ref)
 {

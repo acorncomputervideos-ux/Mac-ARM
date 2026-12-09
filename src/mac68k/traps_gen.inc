@@ -2420,6 +2420,42 @@ static void sp_OpenRFPerm(struct trapctx *t);
 static void sp_HOpenResFile(struct trapctx *t);
 static void sp_CreateResFile(struct trapctx *t);
 static void sp_HCreateResFile(struct trapctx *t);
+static void sp_FracSqrt(struct trapctx *t);
+static void sp_FracSin(struct trapctx *t);
+static void sp_FracCos(struct trapctx *t);
+static void sp_FixATan2(struct trapctx *t);
+static void sp_FixDiv(struct trapctx *t);
+static void sp_FracMul(struct trapctx *t);
+static void sp_FracDiv(struct trapctx *t);
+static void sp_Long2Fix(struct trapctx *t);
+static void sp_Fix2Long(struct trapctx *t);
+static void sp_Fix2Frac(struct trapctx *t);
+static void sp_Frac2Fix(struct trapctx *t);
+static void sp_BitAnd(struct trapctx *t);
+static void sp_BitOr(struct trapctx *t);
+static void sp_BitXor(struct trapctx *t);
+static void sp_BitNot(struct trapctx *t);
+static void sp_BitShift(struct trapctx *t);
+static void sp_BitTst(struct trapctx *t);
+static void sp_BitSet(struct trapctx *t);
+static void sp_BitClr(struct trapctx *t);
+static void sp_LongMul(struct trapctx *t);
+static void sp_DeltaPoint(struct trapctx *t);
+static void sp_PinRect(struct trapctx *t);
+static void sp_PtToAngle(struct trapctx *t);
+static void sp_SetFractEnable(struct trapctx *t);
+static void sp_SetFScaleDisable(struct trapctx *t);
+static void sp_SetMenuFlash(struct trapctx *t);
+static void sp_InitPack(struct trapctx *t);
+static void sp_InitAllPacks(struct trapctx *t);
+static void sp_CloseDeskAcc(struct trapctx *t);
+static void sp_CharExtra(struct trapctx *t);
+static void sp_SystemEdit(struct trapctx *t);
+static void sp_InvalMenuBar(struct trapctx *t);
+static void sp_GetCWMgrPort(struct trapctx *t);
+static void sp_TEStyleNew(struct trapctx *t);
+static void sp_TEPinScroll(struct trapctx *t);
+static void sp_ShieldCursor(struct trapctx *t);
 
 static const struct tbtrap tb_traps[] = {
     { 0x000, 0, 0, sp_SoundDispatch, "SoundDispatch" },
@@ -2818,6 +2854,42 @@ static const struct tbtrap tb_traps[] = {
     { 0x01a, 12, 2, sp_HOpenResFile, "HOpenResFile" },
     { 0x1b1, 4, 0, sp_CreateResFile, "CreateResFile" },
     { 0x01b, 10, 0, sp_HCreateResFile, "HCreateResFile" },
+    { 0x049, 4, 4, sp_FracSqrt, "FracSqrt" },
+    { 0x048, 4, 4, sp_FracSin, "FracSin" },
+    { 0x047, 4, 4, sp_FracCos, "FracCos" },
+    { 0x018, 8, 4, sp_FixATan2, "FixATan2" },
+    { 0x04d, 8, 4, sp_FixDiv, "FixDiv" },
+    { 0x04a, 8, 4, sp_FracMul, "FracMul" },
+    { 0x04b, 8, 4, sp_FracDiv, "FracDiv" },
+    { 0x03f, 4, 4, sp_Long2Fix, "Long2Fix" },
+    { 0x040, 4, 4, sp_Fix2Long, "Fix2Long" },
+    { 0x041, 4, 4, sp_Fix2Frac, "Fix2Frac" },
+    { 0x042, 4, 4, sp_Frac2Fix, "Frac2Fix" },
+    { 0x058, 8, 4, sp_BitAnd, "BitAnd" },
+    { 0x05b, 8, 4, sp_BitOr, "BitOr" },
+    { 0x059, 8, 4, sp_BitXor, "BitXor" },
+    { 0x05a, 4, 4, sp_BitNot, "BitNot" },
+    { 0x05c, 6, 4, sp_BitShift, "BitShift" },
+    { 0x05d, 8, 2, sp_BitTst, "BitTst" },
+    { 0x05e, 8, 0, sp_BitSet, "BitSet" },
+    { 0x05f, 8, 0, sp_BitClr, "BitClr" },
+    { 0x067, 12, 0, sp_LongMul, "LongMul" },
+    { 0x14f, 8, 4, sp_DeltaPoint, "DeltaPoint" },
+    { 0x14e, 8, 4, sp_PinRect, "PinRect" },
+    { 0x0c3, 12, 0, sp_PtToAngle, "PtToAngle" },
+    { 0x014, 2, 0, sp_SetFractEnable, "SetFractEnable" },
+    { 0x034, 2, 0, sp_SetFScaleDisable, "SetFScaleDisable" },
+    { 0x14a, 2, 0, sp_SetMenuFlash, "SetMenuFlash" },
+    { 0x1e5, 2, 0, sp_InitPack, "InitPack" },
+    { 0x1e6, 0, 0, sp_InitAllPacks, "InitAllPacks" },
+    { 0x1b7, 2, 0, sp_CloseDeskAcc, "CloseDeskAcc" },
+    { 0x223, 4, 0, sp_CharExtra, "CharExtra" },
+    { 0x1c2, 2, 2, sp_SystemEdit, "SystemEdit" },
+    { 0x01d, 0, 0, sp_InvalMenuBar, "InvalMenuBar" },
+    { 0x248, 4, 0, sp_GetCWMgrPort, "GetCWMgrPort" },
+    { 0x03e, 8, 4, sp_TEStyleNew, "TEStyleNew" },
+    { 0x012, 8, 0, sp_TEPinScroll, "TEPinScroll" },
+    { 0x055, 8, 0, sp_ShieldCursor, "ShieldCursor" },
 };
 
 static const struct trapname reg_names[] = {

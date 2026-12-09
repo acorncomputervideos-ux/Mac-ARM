@@ -295,7 +295,7 @@ test: $(BUILD)/System.rsrc $(BUILD)/ROM.rsrc $(BUILD)/apps/Sketch.elf $(M68K_APP
 	$(HOSTCC) -std=c11 -O1 -Wall -Wextra -Isrc/include -Isrc tests/host/test_sane.c $(SANE_SRC) $(QUADMATH) -lm -o $(BUILD)/tests/test_sane
 	$(BUILD)/tests/test_sane
 	@# MathLib for PowerPC applications (9f): against the host's libm, under ASan
-	$(HOSTCC) -std=c11 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined -Isrc/include -Isrc tests/host/test_mathlib.c src/ppc/mathlib.c $(SANE_SRC) -lm -o $(BUILD)/tests/test_mathlib
+	$(HOSTCC) -std=c11 -O1 -g -Wall -Wextra -frounding-math -fsanitize=address,undefined -fno-sanitize-recover=undefined -Isrc/include -Isrc tests/host/test_mathlib.c src/ppc/mathlib.c $(SANE_SRC) -lm -o $(BUILD)/tests/test_mathlib
 	$(BUILD)/tests/test_mathlib
 	@# 68k applications: the trap table is current, then the dispatcher on hand-written programs and Hello 68k
 	python3 tools/traps68k.py kernel $(BUILD)/tests/traps_gen.inc && cmp -s $(BUILD)/tests/traps_gen.inc src/mac68k/traps_gen.inc || { echo "src/mac68k/traps_gen.inc is stale: python3 tools/traps68k.py kernel src/mac68k/traps_gen.inc"; exit 1; }

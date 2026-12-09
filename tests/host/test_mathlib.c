@@ -5,12 +5,19 @@
  * within two units in the last place of glibc's, which is itself up to
  * about 1.6 off in places (tanh near 1, sinh near 0.7: checked against
  * 50-digit arithmetic, MathLib's results there are the closer ones).
+ *
+ * The exception flags are compared too: all five for the exact functions,
+ * invalid and division by zero for the others (glibc's inexact, overflow
+ * and underflow for them follow its own rounding, a bit or two away), and
+ * the exact functions again in each of the four rounding modes.
  */
+#include <fenv.h>
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include "ppc/mathlib.h"
+#include "sane/xf.h"
 
 static int fails, checks;
 
@@ -60,6 +67,29 @@ static double (*const d_dd[])(double, double) = { atan2, pow, fmod, remainder, c
 static const char *const d_dd_names[] = { "atan2", "pow", "fmod", "remainder", "copysign", "fdim", "fmax", "fmin", "hypot",
                                           "nextafterd" };
 
+/* the host's flags, as MathLib's (XF_...), after clearing them for a call */
+static unsigned host_flags(void)
+{
+    int e = fetestexcept(FE_ALL_EXCEPT);
+    return (e & FE_INVALID ? XF_INVALID : 0u) | (e & FE_DIVBYZERO ? XF_DIVBYZERO : 0u) |
+           (e & FE_OVERFLOW ? XF_OVERFLOW : 0u) | (e & FE_UNDERFLOW ? XF_UNDERFLOW : 0u) |
+           (e & FE_INEXACT ? XF_INEXACT : 0u);
+}
+
+static void check_flags(const char *name, double x, double y, unsigned got, unsigned want, unsigned mask)
+{
+    checks++;
+    if ((got ^ want) & mask) {
+        if (fails++ < 30)
+            printf("FAIL %s(%.17g, %.17g) flags %02x, want %02x (compared: %02x)\n", name, x, y, got & mask,
+                   want & mask, mask);
+    }
+}
+
+static const int host_round[4] = { FE_TONEAREST, FE_TOWARDZERO, FE_UPWARD, FE_DOWNWARD };   /* by FPSCR RN */
+enum { ALL_FLAGS = XF_INVALID | XF_DIVBYZERO | XF_OVERFLOW | XF_UNDERFLOW | XF_INEXACT,
+       SURE_FLAGS = XF_INVALID | XF_DIVBYZERO };
+
 static bool exact(const char *n)
 {
     static const char *const e[] = { "sqrt", "fabs", "floor", "ceil", "trunc", "rint", "nearbyint", "round", "logb",
@@ -97,7 +127,22 @@ int main(void)
             double x = i < ns ? special[i] : rnd();
             struct mathlib_call c = { .x = bits(x) };
             mathlib_run(k, &c);
-            check(d_d_names[f], x, 0, c.result, bits(d_d[f](x)), tol);
+            feclearexcept(FE_ALL_EXCEPT);
+            double want = d_d[f](x);
+            unsigned wf = host_flags();
+            check(d_d_names[f], x, 0, c.result, bits(want), tol);
+            check_flags(d_d_names[f], x, 0, c.flags, wf, tol ? SURE_FLAGS : ALL_FLAGS);
+            for (int r = 1; !tol && r < 4 && i % 4 == 0; r++) {     /* the other rounding modes */
+                struct mathlib_call d = { .x = bits(x), .round = r };
+                mathlib_run(k, &d);
+                fesetround(host_round[r]);
+                feclearexcept(FE_ALL_EXCEPT);
+                want = d_d[f](x);
+                wf = host_flags();
+                fesetround(FE_TONEAREST);
+                check(d_d_names[f], x, r, d.result, bits(want), 0);
+                check_flags(d_d_names[f], x, r, d.flags, wf, ALL_FLAGS);
+            }
         }
     }
     for (unsigned f = 0; f < sizeof d_dd / sizeof d_dd[0]; f++) {
@@ -112,7 +157,22 @@ int main(void)
             }
             struct mathlib_call c = { .x = bits(x), .y = bits(y) };
             mathlib_run(k, &c);
-            check(d_dd_names[f], x, y, c.result, bits(d_dd[f](x, y)), tol);
+            feclearexcept(FE_ALL_EXCEPT);
+            double want = d_dd[f](x, y);
+            unsigned wf = host_flags();
+            check(d_dd_names[f], x, y, c.result, bits(want), tol);
+            check_flags(d_dd_names[f], x, y, c.flags, wf, tol ? SURE_FLAGS : ALL_FLAGS);
+            for (int r = 1; !tol && r < 4 && i % 4 == 0; r++) {
+                struct mathlib_call d = { .x = bits(x), .y = bits(y), .round = r };
+                mathlib_run(k, &d);
+                fesetround(host_round[r]);
+                feclearexcept(FE_ALL_EXCEPT);
+                want = d_dd[f](x, y);
+                wf = host_flags();
+                fesetround(FE_TONEAREST);
+                check(d_dd_names[f], x, y, d.result, bits(want), 0);
+                check_flags(d_dd_names[f], x, y, d.flags, wf, ALL_FLAGS);
+            }
         }
     }
     /* the others */
@@ -122,8 +182,18 @@ int main(void)
         double x = i < ns ? special[i] : rnd();
         int n = rand() % 2200 - 1100;
         struct mathlib_call c = { .x = bits(x), .n = n };
-        mathlib_run(kl, &c);
-        check("ldexp", x, n, c.result, bits(ldexp(x, n)), 0);
+        for (int r = 0; r < 4; r++) {                       /* ldexp: in each rounding mode */
+            c.round = r;
+            mathlib_run(kl, &c);
+            fesetround(host_round[r]);
+            feclearexcept(FE_ALL_EXCEPT);
+            double want = ldexp(x, n);
+            unsigned wf = host_flags();
+            fesetround(FE_TONEAREST);
+            check("ldexp", x, n, c.result, bits(want), 0);
+            check_flags("ldexp", x, n, c.flags, wf, ALL_FLAGS);
+        }
+        c.round = 0;
         int e = 0;
         double m = frexp(x, &e);
         mathlib_run(kf, &c);

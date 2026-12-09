@@ -123,7 +123,7 @@ static bool has_ext(const char *name, const char *ext)
     return dot && !icmp(dot + 1, ext);
 }
 
-enum kind { K_VOLUME, K_FOLDER, K_TEXT, K_PICTURE, K_KERNEL, K_IMAGE, K_APP, K_OTHER };
+enum kind { K_VOLUME, K_FOLDER, K_TEXT, K_PICTURE, K_KERNEL, K_IMAGE, K_APP, K_LIBRARY, K_OTHER };
 
 #define FOURCC(a, b, c, d) ((uint32_t)(a) << 24 | (uint32_t)(b) << 16 | (uint32_t)(c) << 8 | (d))
 
@@ -139,6 +139,8 @@ static enum kind kind_of(const struct ent *e)
         return K_TEXT;
     if (d->type == FOURCC('A', 'P', 'P', 'L'))
         return K_APP;
+    if (d->type == FOURCC('s', 'h', 'l', 'b'))            /* a PowerPC shared library (9f) */
+        return K_LIBRARY;
     if (d->type == FOURCC('d', 'I', 'm', 'g') || d->type == FOURCC('r', 'o', 'h', 'd'))
         return K_IMAGE;
     static const char *const text[] = { "txt", "md", "cfg", "ini", "log", "text", "dts", "c", "h", "py" };
@@ -157,7 +159,8 @@ static enum kind kind_of(const struct ent *e)
 }
 
 static const char *const kind_names[] = { "Volume", "Folder", "Text document", "BMP picture", "Kernel image",
-                                          "Disk image", "Application", "Document" };
+                                          "Disk image", "Application", "Shared library",
+                                          "Document" };
 
 static bool at_top(void) { return !cwd[1]; }      /* "/": the list of volumes */
 
@@ -191,11 +194,11 @@ static void set_msg(color_t c, const char *fmt, const char *a, const char *b)
 }
 
 /* ---- icons -------------------------------------------------------------------- */
-enum { IC_TEXT = 9000, IC_PICTURE, IC_DISK_IMAGE, IC_SD_CARD, IC_UP, IC_KERNEL, IC_USB = 9008 };
+enum { IC_TEXT = 9000, IC_PICTURE, IC_DISK_IMAGE, IC_SD_CARD, IC_UP, IC_KERNEL, IC_USB = 9008, IC_LIBRARY };
 
 static const int16_t generic_ids[] = {
     kGenericDocumentIconResource, kGenericFolderIconResource, kGenericApplicationIconResource,
-    kGenericHardDiskIconResource, IC_TEXT, IC_PICTURE, IC_DISK_IMAGE, IC_SD_CARD, IC_UP, IC_KERNEL, IC_USB,
+    kGenericHardDiskIconResource, IC_TEXT, IC_PICTURE, IC_DISK_IMAGE, IC_SD_CARD, IC_UP, IC_KERNEL, IC_USB, IC_LIBRARY,
 };
 static struct icon32 *generic[ARRAY_SIZE(generic_ids)];
 
@@ -234,6 +237,7 @@ static int16_t generic_for(const struct ent *e)
     case K_KERNEL:  return IC_KERNEL;
     case K_IMAGE:   return IC_DISK_IMAGE;
     case K_APP:     return kGenericApplicationIconResource;
+    case K_LIBRARY: return IC_LIBRARY;
     default:        return kGenericDocumentIconResource;
     }
 }
@@ -270,7 +274,8 @@ static int cur_vol(void)
 
 static bool is_document(const struct ent *e)
 {
-    return e->vol < 0 && !e->d.dir && e->d.creator && kind_of(e) != K_APP;
+    /* a shared library isn't opened by the application that made it */
+    return e->vol < 0 && !e->d.dir && e->d.creator && kind_of(e) != K_APP && kind_of(e) != K_LIBRARY;
 }
 
 /* Documents without an icon yet: from the desktop database. Returns true
@@ -919,7 +924,9 @@ static void mac_file_info(const struct ent *e, const char *path)
     }
     static const char *const how[] = { "", ", AppleDouble", ", MacBinary" };
     char b[100];
-    ksnprintf(b, sizeof b, "%s %s/%s%s%s%s", d->type == FOURCC('A', 'P', 'P', 'L') ? "Application" : "Mac file",
+    ksnprintf(b, sizeof b, "%s %s/%s%s%s%s", d->type == FOURCC('A', 'P', 'P', 'L')   ? "Application"
+              : d->type == FOURCC('s', 'h', 'l', 'b') ? "Shared library"
+                                                      : "Mac file",
               t, c, how[d->wrap < 3 ? d->wrap : 0], res[0] ? ": " : "", res);
     set_msg(C_SHADOW, "%s%s", b, "");
 }

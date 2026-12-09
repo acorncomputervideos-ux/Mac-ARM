@@ -465,6 +465,20 @@ def disk_image():
     return c
 
 
+def shared_library():
+    """A PowerPC shared library: a page holding two jigsaw pieces, one
+    fitted into the other."""
+    c = document()
+    blue = lin_v(12, 22, c8(120, 180, 255), c8(30, 100, 210))
+    gold = lin_v(12, 22, c8(255, 222, 120), c8(220, 150, 20))
+    c.rect(16, 13, 24.5, 22, gold, c8(130, 80, 0), r=1)
+    c.ellipse(16.6, 17.5, 2.3, 2.3, blue, c8(20, 60, 140))    # the blue piece's knob, in the gold one
+    c.rect(7.5, 13, 15.5, 22, blue, c8(20, 60, 140), r=1)
+    c.rect(8.5, 14, 14.5, 16, (1, 1, 1, 0.4), r=0.8)
+    c.rect(19, 14, 23.5, 16, (1, 1, 1, 0.4), r=0.8)
+    return c
+
+
 def chip(c, body_top, body_bottom, pin=c8(205, 205, 215)):
     for y in range(7, 27, 4):                       # pins, left and right
         c.rect(3, y, 8, y + 2, lin_v(y, y + 2, WHITE, pin), c8(110, 110, 120), r=0.5)
@@ -838,6 +852,7 @@ GENERIC = [
     (-4000, document), (-3999, folder), (-3996, application), (-3995, hard_disk),
     (9000, text_document), (9001, picture), (9002, disk_image), (9003, sd_card),
     (9004, enclosing_folder), (9005, kernel), (9006, bin_empty), (9007, bin_full), (9008, usb_drive),
+    (9009, shared_library),
 ]
 
 

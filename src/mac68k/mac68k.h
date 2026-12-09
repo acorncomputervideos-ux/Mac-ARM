@@ -69,6 +69,7 @@ struct mac68k_app {
     Handle seg[MAC68K_MAXSEG];          /* loaded CODE segments */
     uint32_t qd_port_var;               /* &qd.thePort from InitGraf, or 0 */
     bool done, crashed;
+    bool ending;                        /* its libraries' term routines are running (9f) */
     bool bad_reported;                  /* the Memory Manager refused something of its (R3) */
     char why[160];                      /* how it crashed: "it ..." */
     int depth;                          /* calls from the Toolbox back into 68k code */

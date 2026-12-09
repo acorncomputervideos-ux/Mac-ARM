@@ -3,3 +3,6 @@ abacus_gcd
 abacus_factorial
 abacus_grow
 abacus_calls
+abacus_name
+abacus_init
+abacus_term

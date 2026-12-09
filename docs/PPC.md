@@ -399,6 +399,7 @@ library is loaded or included.
 | `src/toolbox/process.c` | where a library is looked for on the card |
 | `apps68k/retro68/abacus` | Abacus and AbacusLib, the sample |
 | `tests/host/test_mathlib.c` | MathLib against the host's C library |
+| `tools/pefentry.py` | names a library's init and term routines, which Retro68's MakePEF leaves out |
 
 ### Finding a library
 
@@ -448,7 +449,9 @@ data with the one the application imports); `kFindCFrag` only looks;
 `kPrivateCFragCopy` loads a separate copy. A connection ID is
 `'CF'` in its high half and the library's slot in the low half.
 `CloseConnection` runs the library's term routine and unloads it once
-nothing imports it and no connection is open. The errors are the ones
+nothing imports it and no connection is open. When the application
+quits (not when it crashes), every library's term routine runs, the
+ones that use others first. The errors are the ones
 documented: `cfragNoLibraryErr` (-2804), `cfragNoSymbolErr` (-2802),
 `cfragConnectionIDErr` (-2801), `cfragFragmentFormatErr` (-2806), `cfragUnresolvedErr` (-2807),
 `cfragImportTooOldErr` and `cfragImportTooNewErr` (-2813, -2814),
@@ -474,15 +477,17 @@ underflow, division by zero, invalid), as the C99 Annex F special cases
 say (`pow(-8, 1.0/3)` is a NaN with invalid; `pow(-0, -3)` is -infinity
 with division by zero).
 
-`tests/host/test_mathlib.c` checks about 190,000 values against the
-host's C library, in the default rounding mode: the exact functions
-(`sqrt`, rounding, `fmod`, `remainder`, `frexp`, `ldexp` and the like)
-bit for bit, the elementary ones within 2 units in the last place of
+`tests/host/test_mathlib.c` checks about 470,000 results and sets of
+flags against the host's C library: the exact functions (`sqrt`,
+rounding, `fmod`, `remainder`, `fdim`, `ldexp` and the like) bit for
+bit and with all five exception flags the same, in each of the four
+rounding modes; the elementary ones within 2 units in the last place of
 glibc (where they differ, a 50-digit computation found Ninefold's result
-the closer one in the cases checked), over ordinary values and the
-special ones (zeros, infinities, NaNs, denormals, the edges of each
-function); and that a directed rounding mode reaches the result. The
-exception flags are not compared yet.
+the closer one in the cases checked), with the same invalid and
+division-by-zero flags; over ordinary values and the special ones
+(zeros, infinities, NaNs, denormals, the edges of each function).
+Their inexact, overflow and underflow flags aren't compared: glibc's
+follow its own rounding of results a bit or two away.
 
 Not there: `__fpclassifyd` and `relation`, whose return values Ninefold
 can't check against a published source; `gamma`, `lgamma`, `erf`,
@@ -495,25 +500,27 @@ The sample: an application, Abacus, and a shared library of its own,
 AbacusLib (`apps68k/retro68/abacus`), PowerPC only. AbacusLib is built
 the way Retro68's SharedLibrary sample shows (an XCOFF shared object
 with an export list, MakePEF, then Rez with a `'cfrg'` naming it), and
-imports `pow` from MathLib in turn. Abacus imports AbacusLib and
+imports `pow` from MathLib in turn. Its init routine keeps the name it
+was started under, and its term routine leaves its count of calls in
+`ApplScratch` as Abacus quits. Abacus imports AbacusLib and
 MathLib, and shows five lines: calls into AbacusLib; `sqrt` and `sin`
 from MathLib; an AbacusLib call that uses MathLib; AbacusLib found
 again by name (`GetSharedLibrary`, `FindSymbol`, `CountSymbols`), with
 its count of calls showing it is the same copy; and
 `GetSharedLibrary("NoSuchLib")`, which gives -2804. On the card both
-files go in `Applications/PowerPC/`.
+files go in `Applications/PowerPC/`, the library with the Finder's
+shared-library icon (two pieces fitted together); opening it shows its
+details rather than starting Abacus.
 
-`test_mac68k` runs it with the same checks: each line, its count still
-going after Again, the loaded libraries the same after
+`test_mac68k` runs it with the same checks: each line (the library's
+name coming from its init routine), its count still going after Again,
+the term routine's mark after Command-Q, the loaded libraries the same after
 `CloseConnection`, and, with AbacusLib hidden, a launch refused with
 the message above. `tests/host/test_pef.c` checks the exports by index
 and the imported-library list.
 
 ### What doesn't work yet (shared libraries)
 
-* **Term routines at quit.** A library's term routine runs on
-  `CloseConnection`, not when the application quits; its memory goes
-  with the application's heap either way.
 * **Data imports from the built-in libraries** (as in 9c); a library of
   the program's own may export data, which Retro68 can't make.
 * **No sharing between applications.** Each has its own copy of every
@@ -522,5 +529,8 @@ and the imported-library list.
   QuickTime, the Thread Manager and the rest. Weak imports of them load
   as 0.
 * Retro68's MakePEF writes "no main" as section 1, offset -1, where the
-  book says section -1; the loader takes either.
+  book says section -1; the loader takes either. MakePEF names no init
+  or term routine either: `tools/pefentry.py Lib.pef --init f --term g`
+  points them at exported routines, as the Mac OS linkers' `-init` and
+  `-term` did.
 

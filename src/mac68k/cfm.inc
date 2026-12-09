@@ -296,6 +296,22 @@ static bool cfm_init_pending(struct mac68k_app *app)
     return !app->done;
 }
 
+/* The application quits (9f): each library's term routine, the ones that
+ * use others first, so each still has what it needs. Mac OS ran them as
+ * the application's context closed; a library that crashes in one ends
+ * the application there, as a crash anywhere else would. */
+static void cfm_term_all(struct mac68k_app *app)
+{
+    for (int i = app->ppc_nlibs - 1; i >= 0 && !app->done; i--) {
+        struct mac68k_ppclib *e = &app->ppc_libs[i];
+        if (e->builtin < 0 && e->inited && e->frag.term) {
+            uint32_t tv = e->frag.term;
+            e->frag.term = 0;                       /* once */
+            ppc_call(app, tv, NULL, 0);
+        }
+    }
+}
+
 static void cfm_unload_all(struct mac68k_app *app)
 {
     for (int i = 0; i < app->ppc_nlibs; i++)

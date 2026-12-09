@@ -10,7 +10,8 @@
  *   3. a call into AbacusLib that uses MathLib itself (pow);
  *   4. AbacusLib again, found by name at run time: GetSharedLibrary,
  *      CountSymbols and FindSymbol. It is the same copy, so its count of
- *      calls includes the ones above;
+ *      calls includes the ones above, and its name is the one its init
+ *      routine was given;
  *   5. GetSharedLibrary asked for a library that isn't there.
  * Again (or Return) works them out afresh; File > Quit or Command-Q quits.
  */
@@ -140,7 +141,9 @@ static void calculate(void)
         cat(s, "GetSharedLibrary(AbacusLib) failed: ");
         num(s, e);
     } else {
-        cat(s, "Found by name: AbacusLib ");
+        cat(s, "Found by name: ");
+        cat(s, abacus_name());          /* as its init routine was told */
+        cat(s, " ");
         if (FindSymbol(conn, P("\pabacus_version"), &sym, &cls) == noErr && cls == kTVectorSymbol) {
             long v = ((LongFn)sym)();
             num(s, v >> 8);

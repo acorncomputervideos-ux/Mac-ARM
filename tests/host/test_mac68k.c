@@ -586,6 +586,8 @@ static void test_abacus(const char *path)
     printf("  Abacus without its library: \"...because %s\"\n", why);
 
     int found = libs_found;
+    wr32(0x0A78, 0);                    /* ApplScratch: AbacusLib's term routine writes there */
+    wr32(0x0A7C, 0);
     if (launch(rf, "Abacus")) {
         CloseResFile(rf);
         return;
@@ -598,18 +600,21 @@ static void test_abacus(const char *path)
     CHECK(line_is(2, "AbacusLib: gcd(1071, 462) = 21, 12! = 479001600"), "calls into AbacusLib");
     CHECK(line_is(3, "MathLib: sqrt(2) = 1.414214, sin(30\xA1) = 0.500000"), "MathLib's sqrt and sin");
     CHECK(line_is(4, "1000 saved at 5% for 10 years: 1628.89"), "AbacusLib uses MathLib's pow");
-    CHECK(line_is(5, "Found by name: AbacusLib 1.0, 5 symbols, 4 calls"), "GetSharedLibrary finds the same copy");
+    CHECK(line_is(5, "Found by name: AbacusLib 1.0, 8 symbols, 4 calls"),
+          "GetSharedLibrary finds the same copy, started by its init routine");
     CHECK(line_is(6, "Asked for NoSuchLib: error -2804"), "a missing library is cfragNoLibraryErr");
     /* Return works it all out again: the library's count carries on */
     struct step again[] = { { KEY, '\r', 0 }, { MOVE, 300, 300 }, { MOVE, 301, 300 } };
     drive(again, 3);
-    CHECK(line_is(5, "Found by name: AbacusLib 1.0, 5 symbols, 8 calls"), "AbacusLib keeps its data");
+    CHECK(line_is(5, "Found by name: AbacusLib 1.0, 8 symbols, 8 calls"), "AbacusLib keeps its data");
     CHECK(app.ppc_nlibs == n, "GetSharedLibrary and CloseConnection leave the loaded libraries as they were (%d, %d)",
           n, app.ppc_nlibs);
     struct step quit[] = { { CMDKEY, 'q', 0 }, { MOVE, 300, 300 } };
     drive(quit, 2);
     run_to_end("Abacus", 20000000);
     CHECK(app.done && !app.crashed, "Command-Q quits Abacus (%s)", app.why);
+    CHECK(rd32(0x0A78) == 0x41624C62 && rd32(0x0A7C) == 8, "AbacusLib's term routine ran as Abacus quit (%08x %u)",
+          rd32(0x0A78), rd32(0x0A7C));
     printf("  Abacus (PowerPC): %d code fragments, %llu instructions, %llu Toolbox calls\n", app.ppc_nlibs,
            ran(&app), calls(&app));
     mac68k_unload(&app);

@@ -92,6 +92,7 @@ static void say(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
 static void mixed_mode(struct mac68k_app *app);                 /* powerpc.inc */
 static bool ppc_run_app(struct mac68k_app *app, uint64_t budget);
 static void cfm_unload_all(struct mac68k_app *app);
+static void cfm_term_all(struct mac68k_app *app);
 static void end_app(struct mac68k_app *app, const char *fmt, ...) __attribute__((format(printf, 2, 3)));
 
 static void say(const char *fmt, ...)
@@ -113,6 +114,15 @@ static void end_app(struct mac68k_app *app, const char *fmt, ...)
 {
     if (app->done)
         return;
+    /* A PowerPC application quitting: its libraries' term routines first,
+     * while it can still run code (not after a crash, nor a second time
+     * if one of them quits too). */
+    if (!fmt && app->ppc && !app->ending) {
+        app->ending = true;
+        cfm_term_all(app);
+        if (app->done)
+            return;
+    }
     if (fmt) {
         __builtin_va_list ap;
         __builtin_va_start(ap, fmt);

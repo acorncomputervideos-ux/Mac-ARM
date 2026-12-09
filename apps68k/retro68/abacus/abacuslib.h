@@ -7,5 +7,6 @@ long abacus_gcd(long a, long b);
 unsigned long abacus_factorial(short n);
 double abacus_grow(double amount, double rate, short years);
 long abacus_calls(void);                /* how many of the calls above were made */
+const char *abacus_name(void);          /* the name its init routine was given */
 
 #endif

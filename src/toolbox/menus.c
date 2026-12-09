@@ -191,7 +191,7 @@ void CalcMenuSize(MenuHandle m)
         uint8_t t[256];
         GetMenuItemText(m, (int16_t)i, t);
         w = MAX(w, StringWidth(t));
-        cmds |= cmd > 0 && cmd < 0x1b;
+        cmds |= cmd > 0x20;                 /* a key; 0x1B-0x1F are special */
     }
     TextFace(0);
     w += 16 + 22 + (cmds ? 36 : 0);
@@ -321,6 +321,11 @@ void AppendResMenu(MenuHandle m, ResType type)
         uint8_t nm[256];
         GetResInfo(h, NULL, NULL, nm);
         if (!nm[0] || nm[1] == '.' || nm[1] == '%')    /* hidden by convention */
+            continue;
+        bool dup = false;                   /* the same name further down the chain (ROM fonts) */
+        for (int d = 0; d < k && !dup; d++)
+            dup = pstr_equal(names[d], nm);
+        if (dup)
             continue;
         int j = k++;
         while (j > 0) {                     /* insertion sort, case-insensitive */
@@ -708,7 +713,7 @@ static void draw_item(MenuHandle m, int item, bool hi)
     MoveTo((int16_t)(r.left + 16), (int16_t)(y + 14));
     DrawString(t);
     TextFace(0);
-    if (cmd > 0 && cmd < 0x1b) {
+    if (cmd > 0x20) {
         glyph(0, r.right - 32, y + 4, ink);
         color(ink);
         MoveTo((int16_t)(r.right - 18), (int16_t)(y + 14));

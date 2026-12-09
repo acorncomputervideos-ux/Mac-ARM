@@ -18,9 +18,11 @@ void GetFontName(int16_t familyID, uint8_t *name);          /* name: Str255; emp
 void GetFNum(const uint8_t *name, int16_t *familyID);        /* 0 if not found */
 bool RealFont(int16_t familyID, int16_t size);               /* a strike exists at exactly this size */
 
-/* A resolved font: one NFNT strike plus the style bits drawn synthetically. */
+/* A resolved font: one NFNT strike (and its 'NGRY' greymap, if the strike
+ * has one) plus the style bits drawn synthetically. */
 struct fm_font {
     Handle nfnt;
+    Handle grey;                 /* anti-aliased glyphs, or 0 */
     int16_t family, size;
     uint8_t style, synth;
 };
@@ -36,11 +38,20 @@ int  fm_char_width(const struct fm_font *f, uint8_t c);
 int  fm_text_width(const struct fm_font *f, const char *s, int n);   /* n < 0: up to NUL */
 
 /* Draw into a 32-bit pixel buffer. Pixels outside [x0,x1) x [y0,y1) are
- * left alone. Returns the advance width. */
+ * left alone. Returns the advance width.
+ *   FM_SET    pixels of the 1-bit glyphs are set to `pixel`
+ *   FM_BLEND  smooth text: `pixel` is blended into the buffer by the glyph
+ *             coverage, byte by byte (so any 32-bit channel order works)
+ *   FM_COVER  the coverage (0-255) itself is stored, keeping the larger
+ *             value where glyphs overlap; `pixel` is ignored
+ * Without a greymap, FM_BLEND and FM_COVER draw the 1-bit glyphs at full
+ * coverage. */
+enum fm_mode { FM_SET, FM_BLEND, FM_COVER };
 struct fm_target {
     uint32_t *px;
     int stride;                  /* pixels per row */
     int x0, y0, x1, y1;          /* clip rectangle */
+    enum fm_mode mode;
 };
 int fm_draw(const struct fm_font *f, const struct fm_target *t, int x, int baseline,
             const char *s, int n, uint32_t pixel);

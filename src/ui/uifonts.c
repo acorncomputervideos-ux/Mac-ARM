@@ -10,7 +10,7 @@ static struct gfx_font_ops ops[GFX_NFACES];
 static int draw(void *ctx, int x, int baseline, const char *s, uint32_t pixel)
 {
     rect_t c = gfx_get_clip();
-    struct fm_target t = { screen.px, screen.stride, c.x, c.y, c.x + c.w, c.y + c.h };
+    struct fm_target t = { screen.px, screen.stride, c.x, c.y, c.x + c.w, c.y + c.h, FM_BLEND };
     return fm_draw(ctx, &t, x, baseline, s, -1, pixel);
 }
 
@@ -24,6 +24,8 @@ static void setup(enum gfx_face face, int16_t family, int16_t size, uint8_t styl
         return;
     }
     HNoPurge(fonts[face].nfnt);             /* used on every redraw */
+    if (fonts[face].grey)
+        HNoPurge(fonts[face].grey);
     fm_metrics(&fonts[face], &m);
     ops[face] = (struct gfx_font_ops){ draw, width, m.ascent + m.descent, m.ascent, m.descent, &fonts[face] };
     gfx_set_face(face, &ops[face]);

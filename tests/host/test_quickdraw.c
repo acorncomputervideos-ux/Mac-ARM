@@ -318,9 +318,11 @@ int main(int argc, char **argv)
     static uint32_t ref[SW * SH];
     struct fm_font f;
     fm_get(kFontSans, 12, 0, &f);
-    struct fm_target tg = { ref, SW, 0, 0, SW, SH };
-    fm_draw(&f, &tg, 20, 40, "Hello, QuickDraw", -1, 1);
-    EXPECT("DrawString", ref[y * SW + x] ? 0 : 0xffffff);
+    struct fm_target tg = { ref, SW, 0, 0, SW, SH, FM_COVER };
+    fm_draw(&f, &tg, 20, 40, "Hello, QuickDraw", -1, 0);
+    /* smooth: black blended over white by the coverage */
+#define SMOOTH(c) ((c) >= 255 ? 0u : (uint32_t)(255 + (-255 * (int)(c) + 127) / 255) * 0x010101u)
+    EXPECT("DrawString", SMOOTH(ref[y * SW + x]));
     FontInfo fi;
     GetFontInfo(&fi);
     CHECK(fi.ascent > 7 && fi.descent > 0, "GetFontInfo");
@@ -329,7 +331,7 @@ int main(int argc, char **argv)
     TextMode(srcCopy);
     MoveTo(20, 40);
     DrawString(s);
-    EXPECT("DrawString srcCopy", ref[y * SW + x] || !in_rect(x, y, 20, 40 - fi.ascent, 20 + StringWidth(s), 40 + fi.descent) ? 0 : 0xffffff);
+    EXPECT("DrawString srcCopy", in_rect(x, y, 20, 40 - fi.ascent, 20 + StringWidth(s), 40 + fi.descent) ? SMOOTH(ref[y * SW + x]) : 0);
     TextMode(srcOr);
 
     /* An old-style port drawing into a 1-bit BitMap */

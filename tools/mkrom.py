@@ -25,8 +25,8 @@ import mksystem
 import icons
 
 ROM_FONTS = [
-    (0, "Ninefold System", [("ninefold-system-12.bdf", 12, 0)]),
-    (4, "Ninefold Mono", [("ninefold-mono-10.bdf", 10, 0)]),
+    (0, "Ninefold System", False, [("ninefold-system-12.bdf", 12, 0)]),
+    (4, "Ninefold Mono", True, [("ninefold-mono-10.bdf", 10, 0)]),
 ]
 
 CHECK_MARK = 0x12

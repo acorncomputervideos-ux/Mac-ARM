@@ -8,13 +8,16 @@
  * File Manager and Standard File (R2), and open again with File > Open.
  * It takes the required Apple events (R2c): the Finder opens its
  * documents in it, and asks it to quit when shutting down; a changed note
- * asks to be saved before it closes.
+ * asks to be saved before it closes. The Font and Size menus set the
+ * typeface of a note (the whole note: TextEdit here is monostyled).
  */
 #include "ninefold.h"
 
 enum { MBAR_ID = 128, WIND_ID = 128, ALRT_ABOUT = 128, ALRT_SAVE = 129 };
 enum { SAVE_SAVE = 1, SAVE_CANCEL = 2, SAVE_DONT = 3 };
-enum { M_APPLE = 128, M_FILE = 129, M_EDIT = 130 };
+enum { M_APPLE = 128, M_FILE = 129, M_EDIT = 130, M_FONT = 131, M_SIZE = 132 };
+enum { NOTE_FONT = 3, NOTE_SIZE = 12 };     /* Ninefold Sans 12, the application font */
+static const int16_t sizes[] = { 9, 10, 12, 14, 18, 24 };
 enum { I_ABOUT = 1 };
 enum { I_NEW = 1, I_OPEN = 2, I_CLOSE = 4, I_SAVE = 5, I_SAVE_AS = 6, I_QUIT = 8 };
 enum { MAX_TEXT = 32000 };                  /* TextEdit's limit */
@@ -62,6 +65,8 @@ static WindowPtr new_note(void)
         return 0;
     }
     SetPort(w);
+    TextFont(NOTE_FONT);
+    TextSize(NOTE_SIZE);
     Rect r;
     text_rect(&r);
     TEHandle te = TENew(&r, &r);
@@ -312,8 +317,52 @@ static OSErr do_quit(const AppleEvent *ev, AppleEvent *reply, int32_t refcon)
     return quit_notes() ? noErr : userCanceledErr;
 }
 
+/* ---- typefaces ---- */
+static void set_font(WindowPtr w, int16_t family, int16_t size)
+{
+    TEHandle te = te_of(w);
+    if (!te)
+        return;
+    SetPort(w);
+    TextFont(family);
+    TextSize(size);
+    FontInfo fi;
+    GetFontInfo(&fi);
+    uint32_t b = deref(te);
+    wr16(b + teTxFont, (uint16_t)family);
+    wr16(b + teTxSize, (uint16_t)size);
+    wr16(b + teLineHeight, (uint16_t)(fi.ascent + fi.descent + fi.leading));
+    wr16(b + teFontAscent, (uint16_t)fi.ascent);
+    TECalText(te);
+    Rect r;
+    GetPortRect(&r);
+    EraseRect(&r);
+    InvalRect(&r);
+}
+
+static int16_t font_of(WindowPtr w) { return w && te_of(w) ? (int16_t)rd16(deref(te_of(w)) + teTxFont) : -1; }
+static int16_t size_of(WindowPtr w) { return w && te_of(w) ? (int16_t)rd16(deref(te_of(w)) + teTxSize) : -1; }
+
+/* Check the front note's font and size. */
+static void mark_fonts(void)
+{
+    MenuHandle fm = GetMenuHandle(M_FONT), sm = GetMenuHandle(M_SIZE);
+    WindowPtr w = FrontWindow();
+    int16_t fam = font_of(w), size = size_of(w);
+    for (int i = 1; i <= CountMenuItems(fm); i++) {
+        uint8_t name[256];
+        int16_t id;
+        GetMenuItemText(fm, (int16_t)i, name);
+        GetFNum(name, &id);
+        CheckItem(fm, (int16_t)i, w && id == fam);
+    }
+    for (unsigned i = 0; i < sizeof sizes / sizeof sizes[0]; i++)
+        CheckItem(sm, (int16_t)(i + 1), w && sizes[i] == size);
+}
+
 static void update_menus(void)
 {
+    mark_fonts();
     MenuHandle f = GetMenuHandle(M_FILE), e = GetMenuHandle(M_EDIT);
     bool any = FrontWindow() != 0;
     int items[] = { I_CUT, I_COPY, I_PASTE, I_CLEAR, I_SELECT_ALL };
@@ -375,6 +424,19 @@ static void do_command(int32_t mc)
             TEDelete(te);
         else if (item == I_SELECT_ALL)
             TESetSelect(0, 32767, te);
+        break;
+    case M_FONT:
+        if (te) {
+            uint8_t name[256];
+            int16_t id;
+            GetMenuItemText(GetMenuHandle(M_FONT), (int16_t)item, name);
+            GetFNum(name, &id);
+            set_font(w, id, size_of(w));
+        }
+        break;
+    case M_SIZE:
+        if (te && item >= 1 && item <= (int)(sizeof sizes / sizeof sizes[0]))
+            set_font(w, font_of(w), sizes[item - 1]);
         break;
     }
     HiliteMenu(0);
@@ -473,6 +535,7 @@ int main(void)
     if (!mbar)
         return 1;
     SetMenuBar(mbar);
+    AppendResMenu(GetMenuHandle(M_FONT), 0x464f4e44u);     /* 'FOND': the installed families */
     DrawMenuBar();
     InitCursor();
     /* The first event is Open Application (a new note) or Open Documents. */

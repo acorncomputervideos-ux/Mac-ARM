@@ -15,12 +15,14 @@ def resources(rf, r):
                                                   "Save As…", "-", "Quit/Q"]))
     rf.add(b"MENU", 130, r.menu_res(130, "Edit", ["(Undo/Z", "-", "Cut/X", "Copy/C", "Paste/V", "Clear",
                                                   "-", "Select All/A"]))
-    rf.add(b"MBAR", 128, r.mbar_res([128, 129, 130]))
+    rf.add(b"MENU", 131, r.menu_res(131, "Font", []))      # filled with the font families at launch
+    rf.add(b"MENU", 132, r.menu_res(132, "Size", ["9", "10", "12", "14", "18", "24"]))
+    rf.add(b"MBAR", 128, r.mbar_res([128, 129, 130, 131, 132]))
     rf.add(b"WIND", 128, r.wind_res(90, 300, 330, 700, 4, "Note 1"))
     rf.add(b"DITL", 128, r.ditl_res([
         (r.BUTTON, (90, 300, 110, 380), "OK"),
         (r.STATTEXT | r.DISABLED, (10, 74, 80, 384),
-         "Notes 1.2, a native Ninefold application: notes typed with TextEdit, "
+         "Notes 1.3, a native Ninefold application: notes typed with TextEdit, "
          "saved as text files. Original code, in apps/notes."),
     ]))
     rf.add(b"ALRT", 128, r.alrt_res(122, 400, 128))
@@ -35,7 +37,7 @@ def resources(rf, r):
     # SIZE -1: isHighLevelEventAware (it takes the required Apple events),
     # a 1 MB heap (512 KB at least)
     rf.add(b"SIZE", -1, struct.pack(">HII", 0x0040, 1024 * 1024, 512 * 1024))
-    rf.add(b"vers", 1, bytes([1, 0x20, 0x80, 0, 0, 0]) + r.pstr("1.2") + r.pstr("1.2, a native Ninefold application"))
+    rf.add(b"vers", 1, bytes([1, 0x30, 0x80, 0, 0, 0]) + r.pstr("1.3") + r.pstr("1.3, a native Ninefold application"))
     # the Finder's bundle: the application (local ID 0) and its notes, TEXT files (local ID 1)
     rf.add(b"BNDL", 128, struct.pack(">4shh", CREATOR, 0, 1) +
            struct.pack(">4shhhhh", b"ICN#", 1, 0, 128, 1, 129) +

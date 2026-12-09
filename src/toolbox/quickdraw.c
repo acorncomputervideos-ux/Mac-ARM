@@ -782,6 +782,72 @@ void GetFontInfo(FontInfo *info)
     info->leading = (int16_t)m.leading;
 }
 
+/* Smooth text: in a 32-bit destination, srcOr and srcCopy text with a
+ * greymap is blended into the pixels by its coverage (the foreground colour
+ * over what is there), inside the port's clip. Other modes, 1-bit
+ * destinations and region recording take the 1-bit path below. */
+static bool smooth_text(const struct fm_font *f, const char *s, int count, Point pen,
+                        const struct fm_metrics *m, int w, int h, int pad, int mw)
+{
+    struct bits b;
+    int mode = pf16(gpTxMode);
+    if ((mode != srcOr && mode != srcCopy) || !port_bits(&b) || b.depth != 32)
+        return false;
+    uint32_t *cov = qd_alloc(sizeof(uint32_t) * (size_t)mw * (size_t)h);
+    if (!cov)
+        return false;
+    memset(cov, 0, sizeof(uint32_t) * (size_t)mw * (size_t)h);
+    struct fm_target t = { cov, mw, 0, 0, mw, h, FM_COVER };
+    fm_draw(f, &t, pad, m->ascent, s, count, 0);
+    if (mode == srcCopy) {
+        struct nrgn box;
+        nr_init(&box);
+        nr_rect(&box, pen.h, pen.v - m->ascent, pen.h + w, pen.v + m->descent);
+        paint(&box, &qdWhite, patCopy);
+        nr_free(&box);
+    }
+    struct nrgn clip;
+    nr_init(&clip);
+    if (port_clip(&b, &clip)) {
+        uint32_t ink = word_of_rgb(fg_rgb());
+        int x0 = pen.h - pad, y0 = pen.v - m->ascent;
+        Rect drawn = { 0x7fff, 0x7fff, -0x7fff, -0x7fff };
+        struct nr_cursor cur;
+        nr_cursor_init(&cur, &clip);
+        for (int r = 0; r < h; r++) {
+            int y = y0 + r, ns;
+            const struct nspan *sp = nr_row(&cur, y, &ns);
+            for (int k = 0; k < ns; k++) {
+                int l = MAX(sp[k].l, x0), rt = MIN(sp[k].r, x0 + mw);
+                for (int x = l; x < rt; x++) {
+                    uint32_t c = cov[r * mw + (x - x0)];
+                    if (!c)
+                        continue;
+                    uint32_t *p = px32(&b, x, y);
+                    if (c >= 255) {
+                        *p = ink;
+                    } else {
+                        uint32_t o = *p, out = 0;
+                        for (int sh = 0; sh < 32; sh += 8) {
+                            int a = (int)((o >> sh) & 0xff), bb = (int)((ink >> sh) & 0xff);
+                            out |= (uint32_t)(a + ((bb - a) * (int)c + 127) / 255) << sh;
+                        }
+                        *p = out;
+                    }
+                    if (x < drawn.left) drawn.left = (int16_t)x;
+                    if (x >= drawn.right) drawn.right = (int16_t)(x + 1);
+                    if (y < drawn.top) drawn.top = (int16_t)y;
+                    if (y >= drawn.bottom) drawn.bottom = (int16_t)(y + 1);
+                }
+            }
+        }
+        dirty(&b, &drawn);
+    }
+    nr_free(&clip);
+    qd_free(cov);
+    return true;
+}
+
 /* Render the text as a 1-bit mask, turn it into a region, and paint that
  * in the text mode: srcOr ink only, srcCopy also the background box. */
 void DrawText(const void *text, int16_t first, int16_t count)
@@ -801,10 +867,14 @@ void DrawText(const void *text, int16_t first, int16_t count)
         return;
     }
     int pad = 8, mw = w + 2 * pad;
+    if (!rgn_open && f.grey && smooth_text(&f, s, count, pen, &m, w, h, pad, mw)) {
+        MoveTo((int16_t)(pen.h + w), pen.v);
+        return;
+    }
     uint32_t *mask = qd_alloc(sizeof(uint32_t) * (size_t)mw * (size_t)h);
     if (mask) {
         memset(mask, 0, sizeof(uint32_t) * (size_t)mw * (size_t)h);
-        struct fm_target t = { mask, mw, 0, 0, mw, h };
+        struct fm_target t = { mask, mw, 0, 0, mw, h, FM_SET };
         fm_draw(&f, &t, pad, m.ascent, s, count, 1);
         struct nrgn ink, box;
         nr_init(&ink); nr_init(&box);

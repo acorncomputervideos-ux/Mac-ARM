@@ -154,7 +154,7 @@ int main(int argc, char **argv)
           rd8(b + contrlVis) == 255 && rd32(b + contrlRfCon) == 77 && rd8(b + contrlTitle) == 2 &&
           !memcmp(G(b + contrlTitle + 1), "OK", 2) && rd32(b + contrlDefProc) == pushButProc,
           "ControlRecord fields");
-    CHECK(lpx(60, 30) == 0xdddddd && lpx(20, 30) == 0x000000, "button drawn: face %06x, frame %06x", lpx(60, 30), lpx(20, 30));
+    CHECK(lpx(35, 24) == 0xdddddd && lpx(20, 30) == 0x000000, "button drawn: face %06x, frame %06x", lpx(35, 24), lpx(20, 30));
 
     Rect cr = { 60, 20, 78, 140 }, rr2 = { 90, 20, 108, 140 }, rr3 = { 110, 20, 128, 140 };
     ControlHandle chk = NewControl(win, &cr, (const uint8_t *)"\x05" "Check", true, 0, 0, 1, checkBoxProc, 0);
@@ -194,7 +194,7 @@ int main(int argc, char **argv)
     CHECK(FindControl((Point){ 119, 30 }, win, &hit) == inCheckBox && hit == r2, "FindControl radio");
     CHECK(FindControl((Point){ 200, 300 }, win, &hit) == 0 && !hit, "FindControl miss");
     HiliteControl(ok, kControlInactivePart);
-    CHECK(TestControl(ok, (Point){ 30, 50 }) == 0 && lpx(60, 30) == 0xdddddd && lpx(20, 30) == 0x9a9a9a, "inactive: no hits, gray frame");
+    CHECK(TestControl(ok, (Point){ 30, 50 }) == 0 && lpx(35, 24) == 0xdddddd && lpx(20, 30) == 0x9a9a9a, "inactive: no hits, gray frame");
     HiliteControl(ok, 0);
     HideControl(chk);
     CHECK(TestControl(chk, (Point){ 69, 80 }) == 0 && lpx(26, box_t + 5) == 0xffffff, "hidden: erased, no hits");
@@ -227,7 +227,7 @@ int main(int argc, char **argv)
 
     /* pressed look, as during tracking */
     HiliteControl(ok, inButton);
-    CHECK(lpx(60, 25) == 0x666666, "pressed button is dark: %06x", lpx(60, 25));
+    CHECK(lpx(35, 25) == 0x666666, "pressed button is dark: %06x", lpx(35, 25));
     HiliteControl(ok, 0);
 
     /* default ring */
@@ -340,7 +340,7 @@ int main(int argc, char **argv)
     settle();
     uint8_t t[256];
     GetControlTitle(ok, t);
-    CHECK(t[0] == 6 && !memcmp(t + 1, "Cancel", 6) && lpx(60, 30) == 0xdddddd, "uncovered and redrawn by its update");
+    CHECK(t[0] == 6 && !memcmp(t + 1, "Cancel", 6) && lpx(35, 24) == 0xdddddd, "uncovered and redrawn by its update");
 
     /* ---- moving, sizing, disposing ---- */
     MoveControl(ok, 200, 20);

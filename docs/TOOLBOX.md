@@ -110,7 +110,19 @@ resource chain, in the formats documented in *Inside Macintosh: Text*.
   then the system font. `fm_draw` and `fm_text_width` handle drawing and
   measuring.
 - **Synthetic styles:** bold and underline (QuickDraw-style
-  emboldening adds 1 pixel per character).
+  emboldening adds 1 pixel per character). A bold-italic request gets the
+  italic strike, emboldened.
+- **Smooth text:** each strike can have an `'NGRY'` resource with the
+  same ID as its NFNT: the glyphs as 4-bit coverage (anti-aliased),
+  a Ninefold format described at the top of `fonts.c`. Its metrics and
+  advances are the NFNT's, so smooth and 1-bit text take the same room.
+  `fm_draw` has three modes: `FM_SET` draws the 1-bit glyphs, `FM_BLEND`
+  blends the colour into the pixels by coverage (the desktop's own text),
+  and `FM_COVER` returns the coverage. QuickDraw's `DrawText` blends
+  `srcOr` and `srcCopy` text in the foreground colour into 32-bit ports,
+  inside the port's clip; other transfer modes, 1-bit bitmaps and text
+  recorded into regions use the 1-bit glyphs. Classic applications and
+  native ones get smooth text without changes.
 
 ### Ninefold's fonts
 
@@ -118,17 +130,28 @@ resource chain, in the formats documented in *Inside Macintosh: Text*.
 `third_party/fonts/`. The file goes on the SD card at
 `ninefold/System.rsrc`; `make sdimage` and `make install` put it there.
 
-| Family ID | Name | Sizes | Made from | Plays the role of |
+| Family ID | Name | Sizes (plain, bold, italic) | Made from | Plays the role of |
 |---|---|---|---|---|
-| 0 | Ninefold System | 12 | Inter Bold, rendered to bitmaps | the system font (menus, titles) |
-| 3 | Ninefold Sans | 9, 10, 12, 12 bold | Inter Medium / Regular / Bold | the application font (`applFont` = 1 maps here) |
-| 4 | Ninefold Mono | 10, 10 bold | X.Org misc-fixed 7×13 (public domain) | the fixed-width font |
+| 0 | Ninefold System | 12 | Inter SemiBold | the system font (menus, titles) |
+| 2 | Ninefold Book | 9, 10, 12, 14, 18, 24 | Caladea | a book serif (New York's number) |
+| 3 | Ninefold Sans | 9, 10, 12, 14, 18, 24 | Inter | the application font (`applFont` = 1 maps here) |
+| 4 | Ninefold Mono | 9, 10, 12, 14 | JetBrains Mono | the fixed-width font |
+| 20 | Ninefold Serif | 9, 10, 12, 14, 18, 24 | Liberation Serif (Times metrics) | Times's number |
+| 21 | Ninefold Grotesque | 9, 10, 12, 14, 18, 24 | Liberation Sans (Helvetica/Arial metrics) | Helvetica's number |
+| 22 | Ninefold Typewriter | 9, 10, 12, 14 | Liberation Mono (Courier metrics) | Courier's number |
 
 The family numbers are the classic ones that applications ask for by
-number. The names and the glyphs are our own. No Apple fonts are included
-or needed. Inter is under the SIL Open Font License 1.1 (see
-`third_party/fonts/OFL.txt`). The bitmaps were made once with
-`tools/makebdf.py`, which needs Pillow; building Ninefold does not.
+number, so a program that asks for Times, Helvetica or Courier by number
+gets a font with matching widths. The names and the glyphs are our own
+renderings: no Apple fonts are included or needed. The source fonts are
+under the SIL Open Font License 1.1, and our versions keep their
+licences and use Ninefold names (see `third_party/README.md`). The
+greymaps were rendered once by `tools/makefonts.sh`, which needs Pillow
+and the outline fonts; building Ninefold does not. `tools/mksystem.py`
+turns each into an NFNT (the greymap thresholded) plus an NGRY.
+
+Notes has Font and Size menus (`AppendResMenu` with `'FOND'`; it lists a
+family once, even when the ROM has it too).
 
 The desktop draws with these fonts as soon as the SD card is mounted. The
 built-in 7×13 font is the fallback until then, or if `System.rsrc` is

@@ -6,14 +6,11 @@
  * window_content(r), clipped by the caller to what needs updating. */
 #pragma once
 #include "gfx/gfx.h"
+#include "toolbox/theme.h"
 
 #define C_BLACK      0x000000
 #define C_WHITE      0xffffff
-#define C_PLAT       0xdddddd
-#define C_PLAT_LT    0xeeeeee
-#define C_PLAT_DK    0x999999
 #define C_SHADOW     0x555555
-#define C_HILITE     0x3355cc
 #define C_DISABLED   0x9a9a9a
 #define C_ERROR      0xcc2222
 
@@ -22,7 +19,8 @@
 
 enum win_kind { WIN_NONE, WIN_ABOUT, WIN_HELP, WIN_VOLUME, WIN_CPU, WIN_DEMO,
                 WIN_FILES, WIN_TEXT, WIN_PICTURE, WIN_DESKSET, WIN_QD,
-                WIN_KEYBOARD, WIN_DATETIME, WIN_LAST = WIN_DATETIME };
+                WIN_KEYBOARD, WIN_DATETIME, WIN_APPEARANCE, WIN_SOUND, WIN_NETWORK,
+                WIN_LAST = WIN_NETWORK };
 
 /* Erase a window's content area to white (the title is the Window
  * Manager's: see SetWTitle). */
@@ -132,6 +130,15 @@ void datepanel_draw(rect_t r);
 bool datepanel_click(rect_t r, int x, int y, bool *redraw);   /* true: the menu bar changed */
 bool datepanel_key(uint8_t ch, uint8_t code, bool *menubar);  /* true: redraw */
 bool datepanel_live(void);                           /* showing the running clock */
+void appearpanel_draw(rect_t r);
+bool appearpanel_click(rect_t r, int x, int y);      /* true: everything needs redrawing */
+void soundpanel_draw(rect_t r);
+bool soundpanel_click(rect_t r, int x, int y);       /* true: redraw */
+void netpanel_draw(rect_t r);
+bool netpanel_click(rect_t r, int x, int y);         /* true: redraw */
+bool netpanel_key(uint8_t ch);                       /* true: redraw */
+bool netpanel_changed(void);                         /* what it shows changed */
+void prefs_load(void);                               /* theme, text, sound from settings.txt */
 /* desktop.c: the time as the menu bar shows it ("Wed 2:05 PM" or "14:05"). */
 void clock_text(uint32_t secs, char *buf, size_t n, bool weekday);
 

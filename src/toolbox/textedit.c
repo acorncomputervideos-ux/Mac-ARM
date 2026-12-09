@@ -11,7 +11,8 @@
 #include "toolbox/scrap.h"
 #include "kprintf.h"
 
-#define HILITE_BG 0xccccff
+#include "toolbox/theme.h"
+#define HILITE_BG (ui_theme.text_hilite)
 #define MAXLEN    32000
 
 /* ---- record access ---- */

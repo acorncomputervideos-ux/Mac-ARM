@@ -12,8 +12,7 @@
 
 struct dm_hooks dm_hooks;
 
-#define C_PLAT    0xdddddd
-#define C_PLAT_DK 0x999999
+#include "toolbox/theme.h"
 #define HIDDEN    8192                      /* HideDialogItem moves items right by 16384 */
 
 static uint8_t params[4][256];

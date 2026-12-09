@@ -287,6 +287,8 @@ static inline void put(const struct fm_target *t, uint32_t *p, int cov, uint32_t
     }
 }
 
+bool fm_smooth_text = true;
+
 int fm_draw(const struct fm_font *f, const struct fm_target *t, int x, int baseline,
             const char *str, int n, uint32_t pixel)
 {
@@ -294,7 +296,7 @@ int fm_draw(const struct fm_font *f, const struct fm_target *t, int x, int basel
     if (!strike(f, &s))
         return 0;
     struct greymap gm = { 0 };
-    bool smooth = t->mode != FM_SET && greymap(f, &gm);
+    bool smooth = fm_smooth_text && t->mode != FM_SET && greymap(f, &gm);
     int pen = x, top = baseline - s.ascent, emb = (f->synth & bold) ? 1 : 0;
     int rowbytes = 2 * s.rw;
     for (int i = 0; n < 0 ? str[i] != 0 : i < n; i++) {

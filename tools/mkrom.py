@@ -106,7 +106,8 @@ def dlog_res(height, width, proc_id, title, ditl, visible=True, go_away=False, p
 
 # The shell's menus.
 MENUS = [
-    (128, APPLE_TITLE, ["About Ninefold…", "-", "Desktop Settings…", "Keyboard…", "Date & Time…", "(Chooser"]),
+    (128, APPLE_TITLE, ["About Ninefold…", "-", "Appearance…", "Date & Time…", "Desktop Settings…", "Keyboard…",
+                          "Network…", "Sound…", "-", "(Chooser"]),
     (129, "File", ["New Folder/N", "Open/O", "Open Volume", "-", "Get Info/I", "Duplicate/D", "-",
                    "Move to Bin", "Put Away/Y", "-", "Close Window/W"]),
     (130, "Edit", ["(Undo/Z", "-", "(Cut/X", "(Copy/C", "(Paste/V", "(Clear", "Select All/A"]),
@@ -173,6 +174,9 @@ WINDOWS = [
     (10, "QuickDraw Demo", (77, 212, 434, 812)),
     (11, "Keyboard", (161, 292, 461, 732)),
     (12, "Date & Time", (171, 262, 451, 762)),
+    (13, "Appearance", (151, 232, 451, 792)),
+    (14, "Sound", (161, 252, 441, 772)),
+    (15, "Network", (141, 242, 431, 782)),
 ]
 
 

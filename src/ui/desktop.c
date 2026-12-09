@@ -80,7 +80,8 @@ static uint32_t last_click_when;
 
 /* menu IDs and item numbers (tools/mkrom.py) */
 enum { MENU_APPLE = 128, MENU_FILE, MENU_EDIT, MENU_VIEW, MENU_SPECIAL, MENU_HELP };
-enum { I_ABOUT = 1, I_DESKSET = 3, I_KEYBOARD = 4, I_DATETIME = 5 };
+enum { I_ABOUT = 1, I_APPEARANCE = 3, I_DATETIME = 4, I_DESKSET = 5, I_KEYBOARD = 6, I_NETWORK = 7,
+       I_SOUND = 8 };
 enum { I_NEW_FOLDER = 1, I_OPEN = 2, I_OPEN_VOLUME = 3, I_GET_INFO = 5, I_DUPLICATE = 6, I_MOVE_TO_BIN = 8,
        I_PUT_AWAY = 9, I_CLOSE = 11 };
 enum { I_AS_ICONS = 1, I_AS_LIST = 2, I_BY_NAME = 4, I_BY_KIND = 7, I_CLEAN_UP = 9 };
@@ -218,7 +219,7 @@ static void draw_about(rect_t r)
     int used = (int)(used_mb * (uint64_t)bw / total);
     ui_fill(bar, 0x88aa66);
     ui_fill(R(bar.x, bar.y, MAX(gpu, 2), bar.h), 0xcc6655);
-    ui_fill(R(bar.x + MAX(gpu, 2), bar.y, MAX(used, 2), bar.h), 0x5577cc);
+    ui_fill(R(bar.x + MAX(gpu, 2), bar.y, MAX(used, 2), bar.h), C_FILL);
     ui_frame(bar, C_BLACK);
     ui_text(r.x + 20, y + 18, "red: GPU   blue: in use   green: free", C_SHADOW);
 }
@@ -338,7 +339,7 @@ static void draw_cpu(rect_t r)
         rect_t bar = R(x + 60, y, 200, 15);
         ui_fill(bar, C_PLAT_LT);
         int w = c->online ? (int)(c->load_pct * 198 / 100) : 0;
-        ui_fill(R(bar.x + 1, bar.y + 1, w, bar.h - 2), c->load_pct > 75 ? 0xcc5544 : 0x5577cc);
+        ui_fill(R(bar.x + 1, bar.y + 1, w, bar.h - 2), c->load_pct > 75 ? 0xcc5544 : C_FILL);
         ui_frame(bar, C_SHADOW);
         if (c->online)
             ksnprintf(l, sizeof l, "%3u%%  %lu IRQs", c->load_pct, c->irqs);
@@ -422,6 +423,9 @@ static void draw_content(int kind, rect_t r)
     case WIN_DESKSET: panel_draw(r); break;
     case WIN_KEYBOARD: kbdpanel_draw(r); break;
     case WIN_DATETIME: datepanel_draw(r); break;
+    case WIN_APPEARANCE: appearpanel_draw(r); break;
+    case WIN_SOUND:   soundpanel_draw(r); break;
+    case WIN_NETWORK: netpanel_draw(r); break;
     case WIN_CPU:     draw_cpu(r); break;
     case WIN_DEMO:    draw_demo(r); break;
     default:          draw_window_frame(r, ""); break;
@@ -1196,7 +1200,8 @@ static void do_command(int32_t choice)
     switch (id) {
     case MENU_APPLE:
         open_kind(item == I_DESKSET ? WIN_DESKSET : item == I_KEYBOARD ? WIN_KEYBOARD
-                  : item == I_DATETIME ? WIN_DATETIME : WIN_ABOUT);
+                  : item == I_DATETIME ? WIN_DATETIME : item == I_APPEARANCE ? WIN_APPEARANCE
+                  : item == I_SOUND ? WIN_SOUND : item == I_NETWORK ? WIN_NETWORK : WIN_ABOUT);
         break;
     case MENU_FILE:
         if (item == I_NEW_FOLDER) {
@@ -1444,6 +1449,18 @@ static void content_click(WindowPtr w, Point p, uint32_t when)
         if (kbdpanel_click(r, p.h, p.v))
             refresh(WIN_KEYBOARD);
         break;
+    case WIN_APPEARANCE:
+        if (appearpanel_click(r, p.h, p.v))
+            repaint_all();                      /* new colours everywhere */
+        break;
+    case WIN_SOUND:
+        if (soundpanel_click(r, p.h, p.v))
+            refresh(WIN_SOUND);
+        break;
+    case WIN_NETWORK:
+        if (netpanel_click(r, p.h, p.v))
+            refresh(WIN_NETWORK);
+        break;
     case WIN_DATETIME: {
         bool redraw;
         if (datepanel_click(r, p.h, p.v, &redraw))
@@ -1590,6 +1607,11 @@ static void do_key(const EventRecord *e)
             refresh(WIN_KEYBOARD);
         return;
     }
+    if (kind == WIN_NETWORK) {
+        if (netpanel_key((uint8_t)c))
+            refresh(WIN_NETWORK);
+        return;
+    }
     if (kind == WIN_DATETIME) {
         bool mb;
         if (datepanel_key((uint8_t)c, (uint8_t)code, &mb))
@@ -1645,9 +1667,10 @@ static void do_disk(void)
             uifonts_load();
         appearance_load();
         static bool kbd_done;
-        if (!kbd_done) {                    /* the layout saved in settings.txt */
+        if (!kbd_done) {                    /* the layout and other settings in settings.txt */
             kbd_done = true;
             kbd_load_setting();
+            prefs_load();
         }
     }
     repaint_all();          /* new fonts, volume name, desktop picture */
@@ -1752,6 +1775,8 @@ static void idle(void)
         refresh(WIN_CPU);
         if (datepanel_live())
             refresh(WIN_DATETIME);
+        if (wins[WIN_NETWORK] && netpanel_changed())
+            refresh(WIN_NETWORK);
     }
     clock_idle();
 }

@@ -724,7 +724,7 @@ static void draw_list(const struct layout *L)
         int y = L->row_y + i * ROW_H;
         bool on = is_on(idx);
         if (on)
-            ui_fill(R(L->c.x, y, L->lw, ROW_H), 0x3355cc);
+            ui_fill(R(L->c.x, y, L->lw, ROW_H), C_HILITE);
         else if (i & 1)
             ui_fill(R(L->c.x, y, L->lw, ROW_H), 0xf3f3f7);
         color_t fg = on ? 0xffffff : C_BLACK;
@@ -1213,7 +1213,7 @@ static void copy_window_draw(uint64_t done, uint64_t total, bool all)
         Draw1Control(cw.stop);
     }
     if (fill != cw.drawn || all) {
-        ui_fill(R(20, 34, fill, 10), 0x3355cc);
+        ui_fill(R(20, 34, fill, 10), C_FILL);
         char a[24], b[24], l[80];
         size_text(a, sizeof a, done);
         size_text(b, sizeof b, total);

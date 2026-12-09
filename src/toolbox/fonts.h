@@ -53,5 +53,8 @@ struct fm_target {
     int x0, y0, x1, y1;          /* clip rectangle */
     enum fm_mode mode;
 };
+/* Smooth (anti-aliased) text where a font has a grey strike: the
+ * Appearance control panel turns it off (appearance.smooth). */
+extern bool fm_smooth_text;
 int fm_draw(const struct fm_font *f, const struct fm_target *t, int x, int baseline,
             const char *s, int n, uint32_t pixel);

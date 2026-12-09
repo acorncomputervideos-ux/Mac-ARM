@@ -19,9 +19,7 @@ static GrafPtr mport;                       /* a colour port on the whole screen
 static Ptr glyph_bm;                        /* 1-bit BitMap for the check and command glyphs */
 
 /* Platinum colours */
-#define C_PLAT     0xdddddd
-#define C_PLAT_DK  0x999999
-#define C_HILITE   0x3355cc
+#include "toolbox/theme.h"
 #define C_DISABLED 0x9a9a9a
 
 #define ITEM_H 18

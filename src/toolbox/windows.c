@@ -30,8 +30,7 @@ static int npend;
 static struct { WindowPtr w; RgnHandle vis; } updating[4];
 
 /* Platinum */
-#define C_PLAT     0xdddddd
-#define C_PLAT_DK  0x999999
+#include "toolbox/theme.h"
 #define C_SHADOW   0x555555
 #define C_DISABLED 0x9a9a9a
 #define TITLE_H    19

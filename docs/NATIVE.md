@@ -173,6 +173,38 @@ files; files it leaves open are closed when it quits. Notes uses these
 to open and save `TEXT` files, which 68k programs such as Jotter can
 read too.
 
+## Apple events
+
+An application that sets `isHighLevelEventAware` in its `SIZE` -1
+resource takes the required Apple events (R2c), as a Mac application
+does (*Inside Macintosh: Interapplication Communication*, chapters 3
+to 5): Open Application or Open Documents as its first event, Open
+Documents when the Finder opens one of its documents while it runs, and
+Quit Application when the Finder shuts down or restarts. They arrive
+from `WaitNextEvent` as `kHighLevelEvent`; `AEProcessAppleEvent` calls the
+handler installed with `AEInstallEventHandler`, and the reply, with the
+handler's error, goes back to the sender. A Quit Application handler
+that returns `userCanceledErr` stops the shut down. A handler that needs
+to ask the user something calls `AEInteractWithUser` first, which brings
+the application to the front.
+
+To read an event there are `AEGetParamDesc`, `AEGetParamPtr`,
+`AEGetAttributePtr`, `AECountItems`, `AEGetNthPtr`, `AEPutParamPtr` and
+`AEDisposeDesc` (`src/toolbox/nfaevents.c`): wrappers over the Apple
+Event Manager's core (`src/toolbox/aem.c`), with `AEDesc` a native
+struct of the same two fields. A `typeFSS` item comes back as a native
+`FSSpec`. Sending Apple events from native applications is not here yet.
+
+Notes uses them: double-clicking one of its notes in the Finder opens it
+in Notes, whether or not Notes is running; and a note with unsaved
+changes asks "Save changes to the note ... before closing (quitting)?"
+when it is closed, when Notes quits, and when the Finder asks it to quit
+for a shut down. Its notes have a document icon of their own (its
+bundle's `FREF` for `TEXT`).
+
+An application without the flag can't be asked to quit: Shut Down asks
+to quit it by hand first, as before.
+
 ## Memory
 
 Each native application has a heap of its own (R2): a zone made with
@@ -208,6 +240,12 @@ giving them heaps of their own is R3.
 
 ## Tests
 
+* `tests/host/test_nfaevents.c` (R2c) runs the native Apple event calls
+  on the host with the real Apple Event Manager core and stand-ins for
+  the Process Manager and File Manager: Open Application, Open Documents
+  read back as a native `FSSpec`, Quit Application answered with
+  `errAEEventNotHandled` and with a handler's `userCanceledErr`,
+  wildcard handlers, the bounded queue, and every handle disposed of.
 * `make test` builds Sketch and runs `tests/host/test_elfload.c`: the
   real loader loads `build/apps/Sketch.elf` on the host; every relocation
   is checked against the file's own relocation section (read

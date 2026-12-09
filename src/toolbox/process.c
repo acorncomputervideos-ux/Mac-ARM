@@ -36,6 +36,7 @@
 #include "toolbox/icons.h"
 #include "toolbox/filemgr.h"
 #include "toolbox/nffiles.h"
+#include "toolbox/nfaevents.h"
 #include "mac68k/mac68k.h"
 #include "elfload.h"
 #include "vfs.h"
@@ -79,6 +80,7 @@ struct process {
     struct fm_proc fm;                  /* a native application's open files and default folder */
     THz zone;                           /* a native application's heap; 0: the system zone */
     Ptr zone_blk;                       /* the system-zone block it is in */
+    struct nf_ae ae;                    /* a native application's Apple events */
     char why[120];                      /* how it crashed */
 };
 
@@ -410,8 +412,10 @@ static void reap(int p)
             procs[q].wake_us = 0;
     if (pr->mbar)
         DisposeHandle(pr->mbar);
-    if (!pr->m68k)
-        fm_proc_end(&pr->fm);                   /* its files closed, what it wrote written */
+    if (!pr->m68k) {
+        fm_proc_end(&pr->fm);
+        nfae_drop(&pr->ae);
+    }                   /* its files closed, what it wrote written */
     if (pr->m68k) {
         mac68k_unload(pr->m68k);                /* its segments are its resource file's */
         kfree(pr->m68k);
@@ -449,6 +453,8 @@ static bool new_heap(struct process *pr)
     if (pr->resfile >= 0) {
         UseResFile(pr->resfile);
         Handle h = Get1Resource(0x53495A45 /* 'SIZE' */, -1);
+        if (h && GetHandleSize(h) >= 2)
+            pr->ae.aware = (rd16(deref(h)) & 0x0040) != 0;  /* isHighLevelEventAware */
         if (h && GetHandleSize(h) >= 10) {
             size = rd32(deref(h) + 2);
             if (size < HEAP_MIN)
@@ -587,7 +593,8 @@ static OSErr pm_ae_send(int to, const struct mac68k_ae *ae)
         finder_q[finder_n++] = *ae;
         return noErr;
     }
-    if (!procs[to].m68k || !mac68k_ae_post(procs[to].m68k, ae))
+    if (procs[to].m68k ? !mac68k_ae_post(procs[to].m68k, ae)
+                       : !nfae_post(&procs[to].ae, &(struct nfae_msg){ ae->ev, ae->from, ae->mode, ae->rtid }))
         return connectionInvalid;
     procs[to].wake_us = 0;                      /* it runs soon to see it */
     return noErr;
@@ -612,6 +619,10 @@ static OSErr pm_ae_reply(int to, Handle reply, int16_t rtid, uint8_t mode)
     return noErr;
 }
 
+OSErr proc_ae_reply(int to, Handle reply, int16_t rtid, uint8_t mode) { return pm_ae_reply(to, reply, rtid, mode); }
+
+struct nf_ae *proc_ae(void) { return cur != 0 && !procs[cur].m68k ? &procs[cur].ae : NULL; }
+
 static bool pm_ae_wait(struct mac68k_app *app, uint32_t until, int from)
 {
     while (!app->ae_reply) {
@@ -630,7 +641,8 @@ static bool high_level(uint16_t mask, EventRecord *e, bool remove)
 {
     int p = asker();
     if (p != 0)
-        return procs[p].m68k && mac68k_high_level_event(procs[p].m68k, mask, e, remove);
+        return procs[p].m68k ? mac68k_high_level_event(procs[p].m68k, mask, e, remove)
+                             : nfae_high_level(&procs[p].ae, mask, e, remove);
     if (!(mask & 0x0400) || !finder_n)          /* highLevelEventMask */
         return false;
     uint32_t cls, id;
@@ -677,7 +689,7 @@ bool proc_quit_all(char *why, int cap)
     if (cur != 0)
         return false;
     for (int p = 1; p < MAX_PROCESSES; p++)
-        if (procs[p].used && !(procs[p].m68k && procs[p].m68k->ae_aware)) {
+        if (procs[p].used && !(procs[p].m68k ? procs[p].m68k->ae_aware : procs[p].ae.aware)) {
             ksnprintf(why, (size_t)cap, "\"%s\" can't be asked to quit. Quit it, then try again.", procs[p].name);
             return false;
         }
@@ -915,7 +927,8 @@ int proc_open(const char *path, const char *doc, char *why, int why_cap)
             proc_bring_front(p);
             /* a 68k application that takes Apple events gets the document
              * as Open Documents, and runs soon to see it (8j) */
-            if (doc && procs[p].m68k && mac68k_open_document(procs[p].m68k, doc))
+            if (doc && (procs[p].m68k ? mac68k_open_document(procs[p].m68k, doc)
+                                      : nfae_required(&procs[p].ae, doc)))
                 procs[p].wake_us = 0;
             return 0;
         }
@@ -989,6 +1002,7 @@ int proc_open(const char *path, const char *doc, char *why, int why_cap)
         }
     fm_proc_init(&pr->fm, home);
 
+    nfae_required(&pr->ae, doc);                /* Open Application, or Open Documents */
     start_context(pr, p);
     kprintf("process: \"%s\" loaded at %p, %lu KB, %d relocations\n", pr->name, (void *)pr->img.base,
             (unsigned long)(pr->img.size >> 10), pr->img.relocs);

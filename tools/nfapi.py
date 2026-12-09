@@ -25,7 +25,7 @@ import sys
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 LIST = os.path.join(ROOT, "src", "toolbox", "nfapi.h")
 HEADERS = ["memory", "resource", "quickdraw", "fonts", "eventmgr", "windows", "menus",
-           "controls", "textedit", "dialogs", "process", "nffiles"]
+           "controls", "textedit", "dialogs", "process", "nffiles", "nfaevents"]
 
 # Left out: they set up or reset what every application shares, or take
 # native kernel arguments.

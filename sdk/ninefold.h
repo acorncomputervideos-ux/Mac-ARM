@@ -38,6 +38,7 @@
 #include "toolbox/dialogs.h"
 #include "toolbox/process.h"
 #include "toolbox/nffiles.h"
+#include "toolbox/nfaevents.h"
 
 int main(void);
 

@@ -6,10 +6,14 @@
  * the Edit menu working in an application of its own, alongside the
  * Finder and Sketch. Notes are saved as text files (type 'TEXT') with the
  * File Manager and Standard File (R2), and open again with File > Open.
+ * It takes the required Apple events (R2c): the Finder opens its
+ * documents in it, and asks it to quit when shutting down; a changed note
+ * asks to be saved before it closes.
  */
 #include "ninefold.h"
 
-enum { MBAR_ID = 128, WIND_ID = 128, ALRT_ABOUT = 128 };
+enum { MBAR_ID = 128, WIND_ID = 128, ALRT_ABOUT = 128, ALRT_SAVE = 129 };
+enum { SAVE_SAVE = 1, SAVE_CANCEL = 2, SAVE_DONT = 3 };
 enum { M_APPLE = 128, M_FILE = 129, M_EDIT = 130 };
 enum { I_ABOUT = 1 };
 enum { I_NEW = 1, I_OPEN = 2, I_CLOSE = 4, I_SAVE = 5, I_SAVE_AS = 6, I_QUIT = 8 };
@@ -19,7 +23,7 @@ enum { MAX_TEXT = 32000 };                  /* TextEdit's limit */
 
 /* Each note window's file, if it has one. */
 #define MAX_NOTES 32
-static struct note { WindowPtr w; bool has_file; FSSpec spec; } notes[MAX_NOTES];
+static struct note { WindowPtr w; bool has_file, changed; FSSpec spec; } notes[MAX_NOTES];
 
 static struct note *note_of(WindowPtr w)
 {
@@ -85,13 +89,20 @@ static WindowPtr new_note(void)
     return w;
 }
 
-static void close_note(WindowPtr w)
+static void dispose_note(WindowPtr w)
 {
     struct note *n = note_of(w);
     if (n)
         n->w = 0;
     TEDispose(te_of(w));
     DisposeWindow(w);
+}
+
+static void mark_changed(WindowPtr w)
+{
+    struct note *n = note_of(w);
+    if (n)
+        n->changed = true;
 }
 
 /* ---- files ---- */
@@ -131,6 +142,7 @@ static bool write_note(WindowPtr w, struct note *n)
         file_error("write the file", e);
         return false;
     }
+    n->changed = false;
     return true;
 }
 
@@ -162,15 +174,22 @@ static void save(WindowPtr w)
         save_as(w);
 }
 
-static void open_note(void)
+static bool same_spec(const FSSpec *a, const FSSpec *b)
 {
-    OSType types[1] = { TEXT_TYPE };
-    StandardFileReply reply;
-    StandardGetFile(NULL, 1, types, &reply);
-    if (!reply.sfGood)
-        return;
+    return a->vRefNum == b->vRefNum && a->parID == b->parID && a->name[0] == b->name[0] &&
+           !memcmp(a->name + 1, b->name + 1, a->name[0]);
+}
+
+/* Open the note in this file (or bring forward its window, if it is open). */
+static void open_spec(const FSSpec *spec)
+{
+    for (int i = 0; i < MAX_NOTES; i++)
+        if (notes[i].w && notes[i].has_file && same_spec(&notes[i].spec, spec)) {
+            SelectWindow(notes[i].w);
+            return;
+        }
     int16_t ref;
-    OSErr e = FSpOpenDF(&reply.sfFile, fsRdPerm, &ref);
+    OSErr e = FSpOpenDF(spec, fsRdPerm, &ref);
     if (e != noErr) {
         file_error("open the file", e);
         return;
@@ -198,7 +217,7 @@ static void open_note(void)
         TEHandle te = te_of(w);
         TESetText(G(buf), len, te);
         TESetSelect(0, 0, te);
-        n->spec = reply.sfFile;
+        n->spec = *spec;
         n->has_file = true;
         SetWTitle(w, n->spec.name);
         Rect r;
@@ -206,6 +225,91 @@ static void open_note(void)
         InvalRect(&r);
     }
     DisposePtr(buf);
+}
+
+static void open_note(void)
+{
+    OSType types[1] = { TEXT_TYPE };
+    StandardFileReply reply;
+    StandardGetFile(NULL, 1, types, &reply);
+    if (reply.sfGood)
+        open_spec(&reply.sfFile);
+}
+
+static void handle_event(EventRecord *e);
+
+/* Close a note, asking first whether to save it if it has changed. False
+ * if the user cancelled (or the save did not happen). */
+static bool close_note(WindowPtr w, bool quitting)
+{
+    struct note *n = note_of(w);
+    if (n && n->changed) {
+        uint8_t title[256];
+        GetWTitle(w, title);
+        HiliteMenu(0);                          /* the menu chosen from (Quit, Close) is done with */
+        AEInteractWithUser(-1, NULL, NULL);     /* asked by the Finder (Shut Down): come forward */
+        SelectWindow(w);
+        EventRecord ev;                         /* it shows its note as it is, active, behind the alert */
+        while (GetNextEvent(activMask | updateMask, &ev))
+            handle_event(&ev);
+        ParamText(title, (const uint8_t *)(quitting ? "\x08" "quitting" : "\x07" "closing"), NULL, NULL);
+        int16_t item = CautionAlert(ALRT_SAVE, NULL);
+        if (item == SAVE_CANCEL)
+            return false;
+        if (item == SAVE_SAVE) {
+            SetPort(w);
+            save(w);
+            if (n->changed)
+                return false;                   /* Save As was cancelled, or the write failed */
+        }
+    }
+    dispose_note(w);
+    return true;
+}
+
+/* Close every note (each may ask to be saved); false if one stays. */
+static bool quit_notes(void)
+{
+    while (FrontWindow())
+        if (!close_note(FrontWindow(), true))
+            return false;
+    quitting = true;
+    return true;
+}
+
+/* ---- the required Apple events ---- */
+static OSErr do_open_app(const AppleEvent *ev, AppleEvent *reply, int32_t refcon)
+{
+    (void)ev, (void)reply, (void)refcon;
+    new_note();
+    return noErr;
+}
+
+static OSErr do_open_docs(const AppleEvent *ev, AppleEvent *reply, int32_t refcon)
+{
+    (void)reply, (void)refcon;
+    AEDescList docs;
+    OSErr e = AEGetParamDesc(ev, keyDirectObject, typeAEList, &docs);
+    if (e != noErr)
+        return e;
+    int32_t n = 0;
+    AECountItems(&docs, &n);
+    for (int32_t i = 1; i <= n; i++) {
+        FSSpec spec;
+        AEKeyword key;
+        DescType type;
+        int32_t got;
+        if (AEGetNthPtr(&docs, i, typeFSS, &key, &type, &spec, (int32_t)sizeof spec, &got) == noErr)
+            open_spec(&spec);
+    }
+    AEDisposeDesc(&docs);
+    return noErr;
+}
+
+static OSErr do_quit(const AppleEvent *ev, AppleEvent *reply, int32_t refcon)
+{
+    (void)ev, (void)reply, (void)refcon;
+    return quit_notes() ? noErr : userCanceledErr;
 }
 
 static void update_menus(void)
@@ -252,13 +356,15 @@ static void do_command(int32_t mc)
         else if (item == I_SAVE_AS && w)
             save_as(w);
         else if (item == I_CLOSE && w)
-            close_note(w);
+            close_note(w, false);
         else if (item == I_QUIT)
-            quitting = true;
+            quit_notes();
         break;
     case M_EDIT:
         if (!te)
             break;
+        if (item == I_CUT || item == I_PASTE || item == I_CLEAR)
+            mark_changed(w);
         if (item == I_CUT)
             TECut(te);
         else if (item == I_COPY)
@@ -290,7 +396,7 @@ static void mouse_down(const EventRecord *e)
     }
     case inGoAway:
         if (TrackGoAway(w, e->where))
-            close_note(w);
+            close_note(w, false);
         break;
     case inContent:
         if (w != FrontWindow()) {
@@ -316,6 +422,8 @@ static void key_down(const EventRecord *e)
     WindowPtr w = FrontWindow();
     if (w) {
         SetPort(w);
+        if (c < 0x1c || c > 0x1f)               /* the arrow keys only move */
+            mark_changed(w);
         TEKey(c, te_of(w));
     }
 }
@@ -331,6 +439,34 @@ static void update(WindowPtr w)
     EndUpdate(w);
 }
 
+static void handle_event(EventRecord *e)
+{
+    switch (e->what) {
+    case mouseDown:
+        mouse_down(e);
+        break;
+    case keyDown:
+    case autoKey:
+        key_down(e);
+        break;
+    case updateEvt:
+        update((WindowPtr)e->message);
+        break;
+    case kHighLevelEvent:
+        AEProcessAppleEvent(e);
+        break;
+    case activateEvt: {
+        WindowPtr w = (WindowPtr)e->message;
+        SetPort(w);
+        if (e->modifiers & activeFlag)
+            TEActivate(te_of(w));
+        else
+            TEDeactivate(te_of(w));
+        break;
+    }
+    }
+}
+
 int main(void)
 {
     Handle mbar = GetNewMBar(MBAR_ID);
@@ -339,7 +475,10 @@ int main(void)
     SetMenuBar(mbar);
     DrawMenuBar();
     InitCursor();
-    new_note();
+    /* The first event is Open Application (a new note) or Open Documents. */
+    AEInstallEventHandler(kCoreEventClass, kAEOpenApplication, do_open_app, 0, false);
+    AEInstallEventHandler(kCoreEventClass, kAEOpenDocuments, do_open_docs, 0, false);
+    AEInstallEventHandler(kCoreEventClass, kAEQuitApplication, do_quit, 0, false);
     while (!quitting) {
         EventRecord e;
         WindowPtr f = FrontWindow();
@@ -347,29 +486,9 @@ int main(void)
             TEIdle(te_of(f));                   /* the caret blinks */
         if (!WaitNextEvent(everyEvent, &e, 15, 0))
             continue;
-        switch (e.what) {
-        case mouseDown:
-            mouse_down(&e);
-            break;
-        case keyDown:
-        case autoKey:
-            key_down(&e);
-            break;
-        case updateEvt:
-            update((WindowPtr)e.message);
-            break;
-        case activateEvt: {
-            WindowPtr w = (WindowPtr)e.message;
-            SetPort(w);
-            if (e.modifiers & activeFlag)
-                TEActivate(te_of(w));
-            else
-                TEDeactivate(te_of(w));
-            break;
-        }
-        }
+        handle_event(&e);
     }
     while (FrontWindow())
-        close_note(FrontWindow());
+        dispose_note(FrontWindow());
     return 0;
 }

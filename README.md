@@ -107,7 +107,9 @@ the SD card. There is no Linux underneath, and it is not SheepShaver.
 > copies into any folder or volume, Put Away from the Bin, and a Copy
 > window with a Stop button. R2 gives native applications the File
 > Manager (Notes opens and saves), a heap of their own freed when they
-> quit, and room for 15 programs at once.
+> quit, and room for 15 programs at once. Native applications also take
+> the required Apple events: the Finder opens Notes's documents in it,
+> and Shut Down asks it to quit, with a chance to save changes.
 > Retro68 is not included: you build it yourself if
 > you want it. No Apple ROM or
 > system software is used. Most real 68k software

@@ -242,6 +242,17 @@ def notes_app():
     return c
 
 
+def notes_doc():
+    """A Notes document: a page with a folded corner, Notes's red band at
+    the top and blue ruled lines."""
+    c = Canvas()
+    page(c)
+    c.rect(6, 2, 19, 5, (204, 68, 51))
+    for y in range(11, 28, 3):
+        c.line(8, y, 23 if y < 25 else 17, y, (102, 119, 170))
+    return c
+
+
 def hello68k_app():
     """Hello 68k, the sample 68k application: a processor chip with pins,
     and on it one of the purple marks the application leaves."""

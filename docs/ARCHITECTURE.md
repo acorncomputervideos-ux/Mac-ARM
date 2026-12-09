@@ -17,11 +17,11 @@ not use it as its product name).
  |  Toolbox - clean-room, native ARM C                              |
  |  Memory Mgr  Resource Mgr  QuickDraw  Font Mgr  Event Mgr        |
  |  Window/Menu/Control/Dialog/List Mgr  TextEdit  Appearance       |
- |  File Mgr (HFS API)  Process Mgr  Sound Mgr  Open Transport      |
+ |  File Mgr (HFS API)  Process Mgr  Sound Mgr  Net calls (own API) |
  +------------------------------------------------------------------+
  |  Ninefold kernel (AArch64, EL1)                                  |
  |  MMU & physical memory  GIC-400 IRQs  timers  SMP  tasks         |
- |  VFS: FAT32, HFS, HFS+     block cache     lwIP                  |
+ |  VFS: FAT32, HFS, HFS+     block cache     TCP/IP (own stack)    |
  +------------------------------------------------------------------+
  |  Drivers: UART  mailbox  framebuffer/DMA  EMMC2 (SD)             |
  |           PCIe + xHCI (VL805) + USB HID   GENET Ethernet  audio  |

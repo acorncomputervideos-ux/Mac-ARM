@@ -603,6 +603,23 @@ were checked against the open Multiversal Interfaces. The data model is in
   computers (`typeTargetID`) or to native applications. Two applications
   waiting for each other's replies both wait until the timeout.
 
+## Sound and more traps (milestones 11 and 12)
+
+68k programs get the Sound Manager: `SndNewChannel`, `SndDisposeChannel`,
+`SndDoCommand`, `SndDoImmediate`, `SndPlay`, `SndControl` and
+`_SoundDispatch` (`$A800`). Its selector in D0 has the number of
+parameter words in the high byte, the routine in the next byte, and the
+part in the low word. The values are the Multiversal Interfaces' values.
+Callbacks run as 68k code. Gestalt `'snd '` reports sound output and
+stereo. Sound input and MACE are not there. See [SOUND.md](SOUND.md) and
+`src/mac68k/soundtraps.inc`.
+
+Milestone 12 adds the traps listed in
+[APPEARANCE.md](APPEARANCE.md#compatibility-milestone-12)
+(`src/mac68k/compattraps.inc`). The host test runs two hand-assembled
+programs, `sound.rsrc` and `compat.rsrc`. They check the results and
+that each trap leaves the stack balanced.
+
 ## Memory (R3)
 
 Each 68k program gets a heap of its own, as on a Mac (*Inside Macintosh:

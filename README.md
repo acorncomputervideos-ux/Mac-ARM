@@ -126,10 +126,22 @@ the SD card. There is no Linux underneath, and it is not SheepShaver.
 > The hard disk, SD card and Bin have new icons, and the Bin shows
 > when it has something in it
 > ([picture](docs/media/ninefold-disk-bin-icons.png)).
+> Milestone 11 adds sound and networking. Ninefold's own Sound Manager
+> mixes channels, notes and sampled `'snd '` resources at 44.1 kHz for 68k
+> and native programs, and `SysBeep` plays one of five original alert
+> sounds ([docs/SOUND.md](docs/SOUND.md)). Ninefold's own TCP/IP stack
+> (DHCP, DNS, ping, TCP, UDP) is tested against QEMU's network, and native
+> programs can use it. Sonar, a sample, pings a host and plays a tone
+> for each reply ([docs/NETWORK.md](docs/NETWORK.md)). The Pi 4 / Pi 400
+> HDMI audio and Ethernet drivers are written but **not yet tried on real
+> hardware**. Milestone 12 adds Appearance, Sound and Network control
+> panels, six colour themes that apply in every program, and 36 more
+> traps for 68k programs ([docs/APPEARANCE.md](docs/APPEARANCE.md),
+> [screenshot](docs/media/ninefold-m12-panels.png)).
 > Retro68 is not included: you build it yourself if
 > you want it. No Apple ROM or
 > system software is used. Most real 68k software
-> still needs parts Ninefold doesn't have yet (printing, sound, a 68040),
+> still needs parts Ninefold doesn't have yet (printing, MacTCP, Colour QuickDraw's devices, a 68040),
 > and stops with a
 > message naming the missing call; PowerPC applications don't run.
 > See [docs/ROADMAP.md](docs/ROADMAP.md).

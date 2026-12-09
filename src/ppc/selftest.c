@@ -8,10 +8,15 @@
  *   0004  li r4,100          0014  lwz r5,0x1000(0)     -> DSI, dar 0x1000
  *   0008  add r3,r3,r4
  *   000c  addic. r4,r4,-1 ; bne 0008   (0x000c, 0x0010; stw follows)
+ *
+ * and, first, a little floating point in software: in single precision,
+ * (1/3) * 3 rounds back to exactly 1 (lfs, fdivs, fmadds, stfs).
  */
 #include "kprintf.h"
 #include "ppc/ppc.h"
 #include "ppc/selftest.h"
+
+#include <stddef.h>
 
 #define MEM_SIZE 0x200
 
@@ -33,6 +38,11 @@ static void w32(void *c, uint32_t a, uint32_t v) { w16(c, a, (uint16_t)(v >> 16)
 bool ppc_selftest(void)
 {
     static const uint32_t code[] = {
+        0xC0200180,     /* lfs f1,0x180(0)      1.0 */
+        0xC0400184,     /* lfs f2,0x184(0)      3.0 */
+        0xEC611024,     /* fdivs f3,f1,f2 */
+        0xECA3F8BA,     /* fmadds f5,f3,f2,f31 (f31 = 0): 1/3 * 3 */
+        0xD0A00188,     /* stfs f5,0x188(0) */
         0x38600000,     /* li r3,0 */
         0x38800064,     /* li r4,100 */
         0x7C632214,     /* add r3,r3,r4 */
@@ -45,13 +55,15 @@ bool ppc_selftest(void)
         mem[i] = 0;
     for (unsigned i = 0; i < sizeof code / sizeof code[0]; i++)
         w32(NULL, 4 * i, code[i]);
+    w32(NULL, 0x180, 0x3F800000);
+    w32(NULL, 0x184, 0x40400000);
 
     struct ppc_bus bus = { NULL, r8, r16, r32, w8, w16, w32 };
     ppc_init(&cpu, &bus);
     ppc_run(&cpu, 1000);
 
-    bool ok = cpu.ex.vector == PPC_EXC_DSI && cpu.ex.dar == 0x1000 && cpu.pc == 0x18 &&
-              cpu.gpr[3] == 5050 && r32(NULL, 0x100) == 5050;
+    bool ok = cpu.ex.vector == PPC_EXC_DSI && cpu.ex.dar == 0x1000 && cpu.pc == 0x2C &&
+              cpu.gpr[3] == 5050 && r32(NULL, 0x100) == 5050 && r32(NULL, 0x188) == 0x3F800000;
     kprintf("ppc: interpreter self-test %s\n", ok ? "ok" : "FAILED");
     return ok;
 }

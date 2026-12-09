@@ -13,9 +13,10 @@
  * the instruction and is reported to the caller (ppc_step's return value,
  * cpu->ex), which plays the part of the operating system.
  *
- * Floating point is milestone 9b; until then the FP instructions take the
- * floating-point unavailable exception, as on a CPU with MSR[FP] clear.
- * There is no AltiVec: its instructions are illegal, as on a 750.
+ * Floating point (src/ppc/fpu.inc) is IEEE arithmetic done in integers,
+ * with the FPSCR; floating-point exceptions never trap (MSR[FE0,FE1] are
+ * zero, as Mac OS runs programs). There is no AltiVec, and no fsqrt:
+ * their instructions are illegal, as on a 750.
  *
  * Plain C with no kernel dependencies, so the host tests run this very
  * file. Memory is reached through the callbacks in struct ppc_bus, which
@@ -46,7 +47,6 @@ enum {
     PPC_EXC_ISI = 0x400,            /* an instruction fetch the bus refused */
     PPC_EXC_ALIGNMENT = 0x600,      /* lwarx or stwcx. not on a word (ex.dar) */
     PPC_EXC_PROGRAM = 0x700,        /* ex.srr1 says why: PPC_PROGRAM_* */
-    PPC_EXC_FP_UNAVAILABLE = 0x800,
     PPC_EXC_SYSCALL = 0xC00,        /* sc; ex.srr0 is the next instruction */
 };
 
@@ -85,6 +85,8 @@ struct ppc_cpu {
     uint32_t xer;
     uint32_t lr, ctr;
     uint32_t pc;
+    uint64_t fpr[32];           /* IEEE doubles, as bits */
+    uint32_t fpscr;
 
     struct ppc_bus bus;
 

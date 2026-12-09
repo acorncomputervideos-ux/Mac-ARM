@@ -161,6 +161,8 @@ static bool branch_taken(struct ppc_cpu *cpu, uint32_t bo, uint32_t bi)
     return ctr_ok && cond_ok;
 }
 
+#include "fpu.inc"
+
 /* ---- the instruction groups ---- */
 
 static void op_cr_logical(struct ppc_cpu *cpu, uint32_t i, int xo)
@@ -449,9 +451,16 @@ static void op31(struct ppc_cpu *cpu, uint32_t i)
     case 598: case 854:                                             /* sync eieio */
         return;
 
-    /* floating point: milestone 9b */
-    case 535: case 567: case 599: case 631: case 663: case 695: case 727: case 759: case 983:
-        raise_ex(cpu, PPC_EXC_FP_UNAVAILABLE, 0, 0);
+    /* floating point, indexed */
+    case 535: fp_load_single(cpu, rd, ea); return;                                  /* lfsx */
+    case 599: fp_load_double(cpu, rd, ea); return;                                  /* lfdx */
+    case 663: fp_store_single(cpu, rd, ea); return;                                 /* stfsx */
+    case 727: fp_store_double(cpu, rd, ea); return;                                 /* stfdx */
+    case 567: ea = g[ra] + b; fp_load_single(cpu, rd, ea); g[ra] = ea; return;      /* lfsux */
+    case 631: ea = g[ra] + b; fp_load_double(cpu, rd, ea); g[ra] = ea; return;      /* lfdux */
+    case 695: ea = g[ra] + b; fp_store_single(cpu, rd, ea); g[ra] = ea; return;     /* stfsux */
+    case 759: ea = g[ra] + b; fp_store_double(cpu, rd, ea); g[ra] = ea; return;     /* stfdux */
+    case 983: wr32(cpu, ea, (uint32_t)cpu->fpr[rd]); return;                        /* stfiwx */
 
     /* supervisor only */
     case 83: case 146: case 210: case 242: case 306: case 370: case 470: case 566: case 595: case 659:
@@ -564,9 +573,20 @@ static void execute(struct ppc_cpu *cpu, uint32_t i)
             wr32(cpu, ea, g[k]);
         return;
 
-    /* floating point: milestone 9b */
-    case 48: case 49: case 50: case 51: case 52: case 53: case 54: case 55: case 59: case 63:
-        raise_ex(cpu, PPC_EXC_FP_UNAVAILABLE, 0, 0);
+    /* floating point */
+    case 48: fp_load_single(cpu, rd, ra0(cpu, i) + simm); return;                   /* lfs */
+    case 50: fp_load_double(cpu, rd, ra0(cpu, i) + simm); return;                   /* lfd */
+    case 52: fp_store_single(cpu, rd, ra0(cpu, i) + simm); return;                  /* stfs */
+    case 54: fp_store_double(cpu, rd, ra0(cpu, i) + simm); return;                  /* stfd */
+    case 49: ea = a + simm; fp_load_single(cpu, rd, ea); g[ra] = ea; return;        /* lfsu */
+    case 51: ea = a + simm; fp_load_double(cpu, rd, ea); g[ra] = ea; return;        /* lfdu */
+    case 53: ea = a + simm; fp_store_single(cpu, rd, ea); g[ra] = ea; return;       /* stfsu */
+    case 55: ea = a + simm; fp_store_double(cpu, rd, ea); g[ra] = ea; return;       /* stfdu */
+    case 59:
+        if (!(i & 0x20) || !fp_arith(cpu, i, true))
+            illegal(cpu);
+        return;
+    case 63: fp_op63(cpu, i); return;
     default:
         illegal(cpu);
     }

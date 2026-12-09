@@ -243,7 +243,7 @@ static void hand_tests(void)
     check(one(0x7C6000A6) == PPC_EXC_PROGRAM && cpu.ex.srr1 == PPC_PROGRAM_PRIVILEGED, "mfmsr privileged");
     check(one(0) == PPC_EXC_PROGRAM && cpu.ex.srr1 == PPC_PROGRAM_ILLEGAL, "illegal");
     check(one(0x44000002) == PPC_EXC_SYSCALL && cpu.pc == CODE + 4, "sc");
-    check(one(0xFC22182A) == PPC_EXC_FP_UNAVAILABLE, "fadd: no FPU yet");
+    check(one(0xFC20182C) == PPC_EXC_PROGRAM && cpu.ex.srr1 == PPC_PROGRAM_ILLEGAL, "fsqrt: not on a 750");
     cpu.gpr[4] = 0x200000;
     check(one(0x80640000) == PPC_EXC_DSI && cpu.ex.dar == 0x200000 && cpu.gpr[3] == 1, "load fault");
     check(one(0x49000000) == 0 && cpu.pc == CODE + 0x01000000, "branch out of memory");
@@ -253,6 +253,170 @@ static void hand_tests(void)
     uint64_t n = cpu.instructions;
     one(0x7C6C42E6);                                    /* mftb r3 */
     check(cpu.gpr[3] == (uint32_t)n, "mftb");
+}
+
+/* ---- floating point: the basics, and where the architecture and QEMU differ ---- */
+
+static uint64_t D(double d) { uint64_t v; memcpy(&v, &d, 8); return v; }
+
+/* A-form: op frD,frA,frC,frB (xo in bits 1-5) */
+static uint32_t fa(int op, int xo, int d, int a, int b, int c, int rc)
+{
+    return (uint32_t)op << 26 | d << 21 | a << 16 | b << 11 | c << 6 | xo << 1 | rc;
+}
+
+static uint32_t fx(int xo, int d, int a, int b, int rc)
+{
+    return 63u << 26 | d << 21 | a << 16 | b << 11 | xo << 1 | rc;
+}
+
+static void fp_tests(void)
+{
+    reset();
+
+    /* fadd, fdiv: results, FI, FPRF */
+    cpu.fpr[2] = D(1.0); cpu.fpr[3] = D(2.0);
+    one(fa(63, 21, 1, 2, 3, 0, 0));
+    check(cpu.fpr[1] == D(3.0) && !(cpu.fpscr & 0x00020000) && (cpu.fpscr >> 12 & 0x1F) == 0x04, "fadd 1+2");
+    cpu.fpr[3] = D(3.0);
+    one(fa(63, 18, 1, 2, 3, 0, 0));
+    check(cpu.fpr[1] == D(1.0 / 3.0) && (cpu.fpscr & 0x82020000) == 0x82020000, "fdiv 1/3: XX, FX, FI");
+
+    /* fmadd rounds once: (1 + 2^-30)^2 - 1 keeps the 2^-60 term */
+    cpu.fpscr = 0;
+    cpu.fpr[2] = D(1.0 + 0x1p-30); cpu.fpr[3] = D(-1.0);
+    one(fa(63, 29, 1, 2, 3, 2, 0));                     /* fmadd f1,f2,f2,f3 */
+    check(cpu.fpr[1] == D(0x1p-29 + 0x1p-60), "fmadd single rounding");
+
+    /* fnmadd rounds, then negates: in round-toward-+inf, -(1 + 2^-60 rounded up) */
+    cpu.fpscr = 2;
+    cpu.fpr[2] = D(1.0); cpu.fpr[4] = D(1.0); cpu.fpr[3] = D(0x1p-60);
+    one(fa(63, 31, 1, 2, 3, 4, 0));                     /* fnmadd f1,f2,f4,f3 */
+    check(cpu.fpr[1] == D(-(1.0 + 0x1p-52)), "fnmadd rounds before negating");
+
+    /* single precision: fadds rounds to single; a single denormal is classed as one */
+    cpu.fpscr = 0;
+    cpu.fpr[2] = D(1.0); cpu.fpr[3] = D(0x1p-30);
+    one(fa(59, 21, 1, 2, 3, 0, 0));
+    check(cpu.fpr[1] == D(1.0) && (cpu.fpscr & 0x00020000), "fadds rounds to single");
+    cpu.fpr[2] = D(0x1p-130); cpu.fpr[3] = D(0x1p-131);
+    one(fa(59, 21, 1, 2, 3, 0, 0));
+    check(cpu.fpr[1] == D(0x1p-130 + 0x1p-131) && (cpu.fpscr >> 12 & 0x1F) == 0x14, "fadds single denormal class");
+
+    /* invalid: inf - inf gives the default NaN, VXISI, VX, FX */
+    cpu.fpscr = 0;
+    cpu.fpr[2] = D(__builtin_inf()); cpu.fpr[3] = D(__builtin_inf());
+    one(fa(63, 20, 1, 2, 3, 0, 1));                     /* fsub. */
+    check(cpu.fpr[1] == 0x7FF8000000000000ull && (cpu.fpscr & 0xA0800000) == 0xA0800000 &&
+          (cpu.cr >> 24 & 0xF) == 0xA, "fsub. inf-inf");
+    /* FX is set only when an exception bit goes from 0 to 1 */
+    cpu.fpscr &= ~0x80000000u;
+    one(fa(63, 20, 1, 2, 3, 0, 0));
+    check(!(cpu.fpscr & 0x80000000u), "FX: no new exception, no FX");
+    /* an enabled invalid operation leaves the target alone */
+    cpu.fpscr = 0x80;                                   /* VE */
+    cpu.fpr[1] = D(5.0);
+    one(fa(63, 20, 1, 2, 3, 0, 0));
+    check(cpu.fpr[1] == D(5.0) && (cpu.fpscr & 0x40000000), "VE: target kept, FEX");
+    /* zero divide */
+    cpu.fpscr = 0;
+    cpu.fpr[2] = D(1.0); cpu.fpr[3] = D(0.0);
+    one(fa(63, 18, 1, 2, 3, 0, 0));
+    check(cpu.fpr[1] == D(__builtin_inf()) && (cpu.fpscr & 0x04000000), "fdiv by zero: ZX, inf");
+    cpu.fpscr = 0;
+    one(fa(59, 24, 1, 0, 3, 0, 0));                     /* fres f1,f3 (zero) */
+    check(cpu.fpr[1] == D(__builtin_inf()) && (cpu.fpscr & 0x04000000), "fres of zero: ZX");
+
+    /* overflow and underflow, plain and enabled (the exponent-adjusted result) */
+    cpu.fpscr = 0;
+    cpu.fpr[2] = D(0x1p1000); cpu.fpr[3] = D(0x1p100);
+    one(fa(63, 25, 1, 2, 0, 3, 0));                     /* fmul */
+    check(cpu.fpr[1] == D(__builtin_inf()) && (cpu.fpscr & 0x12000000) == 0x12000000, "overflow");
+    cpu.fpscr = 0x40;                                   /* OE */
+    one(fa(63, 25, 1, 2, 0, 3, 0));
+    check(cpu.fpr[1] == D(0x1p-436) && (cpu.fpscr & 0x50000000) == 0x50000000, "OE: adjusted result");
+    cpu.fpscr = 0;
+    cpu.fpr[2] = D(0x1p-1000); cpu.fpr[3] = D(0x1p-60);
+    one(fa(63, 25, 1, 2, 0, 3, 0));
+    check(cpu.fpr[1] == D(0x1p-1060) && !(cpu.fpscr & 0x08000000), "exact denormal: no UX");
+    cpu.fpr[3] = D(0x1p-60 * 3);
+    one(fa(63, 25, 1, 2, 0, 3, 0));
+    check(cpu.fpr[1] == D(0x1p-1060 * 3) && !(cpu.fpscr & 0x08000000), "exact denormal: no UX (2)");
+    cpu.fpr[2] = D(1.0 / 3.0); cpu.fpr[3] = D(0x1p-1060);
+    one(fa(63, 25, 1, 2, 0, 3, 0));
+    check((cpu.fpscr & 0x0A000000) == 0x0A000000, "inexact denormal: UX, XX");
+
+    /* a single-precision denormal has fewer bits: 2^-140 + 2^-160 loses the 2^-160 */
+    cpu.fpscr = 0;
+    cpu.fpr[2] = D(0x1p-140); cpu.fpr[3] = D(0x1p-160);
+    one(fa(59, 21, 1, 2, 3, 0, 0));
+    check(cpu.fpr[1] == D(0x1p-140) && (cpu.fpscr & 0x0A000000) == 0x0A000000, "fadds denormalizes: UX, XX");
+    /* UE enabled: an exact tiny result still underflows, exponent-adjusted */
+    cpu.fpscr = 0x20;
+    cpu.fpr[2] = D(0x1p-1000); cpu.fpr[3] = D(0x1p-60);
+    one(fa(63, 25, 1, 2, 0, 3, 0));
+    check(cpu.fpr[1] == D(0x1p476) && (cpu.fpscr & 0x48000000) == 0x48000000 && !(cpu.fpscr & 0x02000000),
+          "UE: exact tiny result adjusted, UX");
+    /* fmadd: SNaN times infinity plus infinity is only VXSNAN */
+    cpu.fpscr = 0;
+    cpu.fpr[2] = 0x7FF0000000000001ull; cpu.fpr[3] = D(__builtin_inf()); cpu.fpr[4] = D(-__builtin_inf());
+    one(fa(63, 29, 1, 2, 4, 3, 0));
+    check(cpu.fpr[1] == 0x7FF8000000000001ull && (cpu.fpscr & 0x01F80000) == 0x01000000, "fmadd SNaN*inf-inf");
+
+    /* conversions */
+    cpu.fpscr = 0;
+    cpu.fpr[3] = D(-5.5);
+    one(fx(14, 1, 0, 3, 0));                            /* fctiw: to nearest even */
+    check((uint32_t)cpu.fpr[1] == (uint32_t)-6, "fctiw -5.5");
+    one(fx(15, 1, 0, 3, 0));                            /* fctiwz */
+    check((uint32_t)cpu.fpr[1] == (uint32_t)-5, "fctiwz -5.5");
+    cpu.fpr[3] = D(1e30);
+    one(fx(14, 1, 0, 3, 0));
+    check((uint32_t)cpu.fpr[1] == 0x7FFFFFFF && (cpu.fpscr & 0x100), "fctiw of a large positive number");
+    cpu.fpr[3] = D(1.0 + 0x1p-30);
+    one(fx(12, 1, 0, 3, 0));                            /* frsp */
+    check(cpu.fpr[1] == D(1.0) && (cpu.fpscr & 0x00020000), "frsp");
+
+    /* loads and stores of singles */
+    put32(0x6000, 0x3FC00000);                          /* 1.5f */
+    cpu.gpr[4] = 0x6000;
+    one(0xC0240000);                                    /* lfs f1,0(r4) */
+    check(cpu.fpr[1] == D(1.5), "lfs");
+    put32(0x6000, 0x00000001);                          /* the smallest single denormal */
+    one(0xC0240000);
+    check(cpu.fpr[1] == D(0x1p-149), "lfs denormal");
+    cpu.fpr[1] = D(0x1p-140);
+    one(0xD0240004);                                    /* stfs f1,4(r4) */
+    check(mem[0x6004] == 0 && mem[0x6006] == 0x02 && mem[0x6007] == 0, "stfs denormalizes");
+    cpu.fpr[1] = D(2.5);
+    one(0xD8240008);                                    /* stfd f1,8(r4) */
+    check(mem[0x6008] == 0x40 && mem[0x6009] == 0x04 && mem[0x600F] == 0, "stfd");
+
+    /* compares: fcmpo of a NaN sets VXVC, FPCC unordered; FI and C stay */
+    cpu.fpscr = 0x00030000;                             /* FI, C */
+    cpu.fpr[2] = 0x7FF8000000000000ull; cpu.fpr[3] = D(1.0);
+    one(fx(32, 7 << 2, 2, 3, 0));                       /* fcmpo cr7,f2,f3 */
+    check((cpu.cr & 0xF) == 1 && (cpu.fpscr & 0x00080000) && (cpu.fpscr & 0x00031000) == 0x00031000,
+          "fcmpo unordered");
+    cpu.fpr[2] = D(-0.0); cpu.fpr[3] = D(0.0);
+    one(fx(0, 6 << 2, 2, 3, 0));                        /* fcmpu cr6,f2,f3 */
+    check((cpu.cr >> 4 & 0xF) == 2, "fcmpu -0 == +0");
+
+    /* fsel, fabs, fneg, mffs, mtfsfi, mtfsb1 */
+    cpu.fpr[2] = D(-0.0); cpu.fpr[3] = D(7.0); cpu.fpr[4] = D(9.0);
+    one(fa(63, 23, 1, 2, 3, 4, 0));                     /* fsel f1,f2,f4,f3 */
+    check(cpu.fpr[1] == D(9.0), "fsel takes -0 as >= 0");
+    one(fx(264, 1, 0, 2, 0));
+    check(cpu.fpr[1] == D(0.0), "fabs");
+    cpu.fpscr = 0x12345678;
+    one(fx(583, 1, 0, 0, 0));
+    check(cpu.fpr[1] == 0x12345678, "mffs");
+    cpu.fpscr = 0;
+    one(63u << 26 | 3 << 23 | 0xB << 12 | 134 << 1);    /* mtfsfi 3,0xB: VXVC, FI, C */
+    check(cpu.fpscr == 0x200B0000, "mtfsfi sets FI; VX follows");
+    cpu.fpscr = 0;
+    one(fx(38, 3, 0, 0, 0));                            /* mtfsb1 OX */
+    check(cpu.fpscr == 0x90000000, "mtfsb1 OX sets FX");
 }
 
 /* ---- the vectors ---- */
@@ -269,7 +433,6 @@ static int unicorn_intr(const struct ppc_cpu *c)
     switch (c->ex.vector) {
     case PPC_EXC_ALIGNMENT: return 5;
     case PPC_EXC_PROGRAM: return c->ex.srr1 == PPC_PROGRAM_ILLEGAL ? 96 : 6;
-    case PPC_EXC_FP_UNAVAILABLE: return 7;
     case PPC_EXC_SYSCALL: return 8;
     default: return -1;
     }
@@ -296,7 +459,7 @@ static int replay(const char *path)
     uint8_t *buf = malloc((size_t)len);
     if (fread(buf, 1, (size_t)len, f) != (size_t)len) { fclose(f); return 1; }
     fclose(f);
-    if (len < 12 || memcmp(buf, "PPCV", 4) || rd32le(buf + 4) != 1) {
+    if (len < 12 || memcmp(buf, "PPCV", 4) || rd32le(buf + 4) != 2) {
         printf("%s: not a vectors file\n", path);
         return 1;
     }
@@ -307,17 +470,28 @@ static int replay(const char *path)
     const uint8_t *p = buf + 12;
     int bad = 0, ran = 0, skipped = 0;
     for (uint32_t n = 0; n < count; n++) {
+        /* a record: status, interrupt, writes, instruction, flags, FPSCR bits not compared;
+         * then the state before (GPRs, CR, XER, LR, CTR, FPSCR, FPRs) and after (the same
+         * with PC after CTR), then the bytes written */
         int status = p[0], intr = p[1], nw = p[2] | p[3] << 8;
-        uint32_t insn = rd32le(p + 4), in[36], want[37];
-        for (int k = 0; k < 36; k++) in[k] = rd32le(p + 8 + 4 * k);
-        for (int k = 0; k < 37; k++) want[k] = rd32le(p + 152 + 4 * k);
-        const uint8_t *wr = p + 300;
+        uint32_t insn = rd32le(p + 4), flags = rd32le(p + 8), ignore = rd32le(p + 12), in[36], want[37];
+        for (int k = 0; k < 36; k++) in[k] = rd32le(p + 16 + 4 * k);
+        uint32_t fpscr_in = rd32le(p + 160), fpscr_want = rd32le(p + 568);
+        uint64_t fin[32], fwant[32];
+        for (int k = 0; k < 32; k++) {
+            fin[k] = rd32le(p + 164 + 8 * k) | (uint64_t)rd32le(p + 168 + 8 * k) << 32;
+            fwant[k] = rd32le(p + 572 + 8 * k) | (uint64_t)rd32le(p + 576 + 8 * k) << 32;
+        }
+        for (int k = 0; k < 37; k++) want[k] = rd32le(p + 420 + 4 * k);
+        const uint8_t *wr = p + 828;
         p = wr + 5 * nw;
         if (status >= 2) { skipped++; continue; }
 
         ppc_init(&cpu, &bus);
         memcpy(cpu.gpr, in, sizeof cpu.gpr);
         cpu.cr = in[32]; cpu.xer = in[33]; cpu.lr = in[34]; cpu.ctr = in[35];
+        cpu.fpscr = fpscr_in;
+        memcpy(cpu.fpr, fin, sizeof cpu.fpr);
         put32(CODE, insn);
         nwlog = 0;
         cpu.pc = CODE;
@@ -335,9 +509,22 @@ static int replay(const char *path)
                 got[36] = want[36] = 0;     /* Unicorn's pc after an interrupt means nothing */
         } else if (v)
             snprintf(why, sizeof why, "exception %#x (srr1 %#x), none expected", v, cpu.ex.srr1);
+        if (ignore & 0x80000000u) {         /* FX not compared: nor its copy in CR1 */
+            got[32] &= ~0x08000000u;
+            want[32] &= ~0x08000000u;
+        }
         for (int k = 0; k < 37 && !why[0]; k++)
             if (got[k] != want[k])
                 snprintf(why, sizeof why, "%s = %08x, expected %08x", reg_names[k], got[k], want[k]);
+        if (!why[0] && (cpu.fpscr & ~ignore) != (fpscr_want & ~ignore))
+            snprintf(why, sizeof why, "fpscr = %08x, expected %08x (in %08x)", cpu.fpscr, fpscr_want, fpscr_in);
+        for (int k = 0; k < 32 && !why[0]; k++) {
+            uint64_t m = flags & 1 ? 0xFFFFFFFFu : ~0ull;
+            if ((cpu.fpr[k] & m) != (fwant[k] & m))
+                snprintf(why, sizeof why, "f%d = %016llx, expected %016llx (in %016llx, fpscr %08x)", k,
+                         (unsigned long long)cpu.fpr[k], (unsigned long long)fwant[k], (unsigned long long)fin[k],
+                         fpscr_in);
+        }
         /* stores: every byte expected, and nothing else */
         for (int k = 0; k < nw && !why[0]; k++) {
             uint32_t a = rd32le(wr + 5 * k);
@@ -373,6 +560,7 @@ int main(int argc, char **argv)
     mem = malloc(MEM_SIZE);
     image = malloc(MEM_SIZE);
     hand_tests();
+    fp_tests();
     int rc = failures != 0;
     printf("test_ppc: %d hand-written failures\n", failures);
     for (int k = 1; k < argc; k++)

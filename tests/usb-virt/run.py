@@ -3,8 +3,9 @@
 
     run.py build/usb-virt/usbtest.elf
 
-QEMU "virt" gets an xHCI controller with a hub, a keyboard behind the hub
-and a mouse. Keys, mouse motion, clicks and hot-plugging are injected
+QEMU "virt" gets an xHCI controller with a hub, a keyboard behind the hub,
+a mouse and a USB stick (a 16 MB image with "NF-BLOCK <n>" at the start of
+each block). Keys, mouse motion, clicks and hot-plugging are injected
 through the QEMU monitor; the harness prints each kernel event as
 "EV <what> <message>", which this script checks.
 """
@@ -16,6 +17,11 @@ def main():
     elf = sys.argv[1]
     tmp = tempfile.mkdtemp()
     mon_path = os.path.join(tmp, "mon.sock")
+    img = os.path.join(tmp, "stick.img")
+    nblocks = 32768
+    with open(img, "wb") as f:
+        for n in range(nblocks):
+            f.write(("NF-BLOCK %d" % n).encode().ljust(512, b"\0"))
     srv = socket.socket()
     srv.bind(("127.0.0.1", 0))
     port = srv.getsockname()[1]
@@ -28,7 +34,9 @@ def main():
         "-device", "qemu-xhci,id=xhci",
         "-device", "usb-hub,bus=xhci.0,port=1,id=hub",
         "-device", "usb-kbd,bus=xhci.0,port=1.1,id=kbd",
-        "-device", "usb-mouse,bus=xhci.0,port=2,id=mouse"],
+        "-device", "usb-mouse,bus=xhci.0,port=2,id=mouse",
+        "-drive", "if=none,id=stickd,format=raw,file=" + img,
+        "-device", "usb-storage,bus=xhci.0,port=3,drive=stickd,id=stick"],
         stderr=subprocess.DEVNULL)
     for _ in range(50):
         try:
@@ -134,6 +142,27 @@ def main():
         mark = len(log)
         hmp("sendkey z")
         check(chars(events(mark)) == "z", "new keyboard types")
+        # USB stick: brought up, read (single blocks, a 300-block read in
+        # three commands), written, unplugged, then plugged in write-protected.
+        wait("MSC-WRITE", 10)
+        check("MSC-ATTACH usb0 %d rw" % nblocks in log, "USB stick: %d blocks, writable" % nblocks)
+        check("MSC-READ usb0 ok" in log, "USB stick: reads return the right blocks")
+        check("MSC-WRITE usb0 ok" in log, "USB stick: a written block reads back")
+        mark = len(log)
+        hmp("device_del stick", 1.5)
+        wait("MSC-AFTER-GONE", 3)
+        check("MSC-DETACH usb0" in log[mark:], "USB stick unplugged")
+        check("MSC-AFTER-GONE -19" in log[mark:], "reads after unplugging fail with E_NODEV")
+        with open(img, "rb") as f:
+            f.seek(5 * 512)
+            check(f.read(10) == b"NF-WRITTEN", "the write reached the image file")
+        mark = len(log)
+        hmp("drive_add 0 if=none,id=stickro,format=raw,readonly=on,file=" + img, 0.5)
+        hmp("device_add usb-storage,bus=xhci.0,port=1.2,drive=stickro,id=stick2", 1.0)
+        wait("MSC-WRITE", 10)
+        check("MSC-ATTACH usb1 %d ro" % nblocks in log[mark:], "write-protected stick seen as read-only")
+        check("MSC-READ usb1 ok" in log[mark:], "write-protected stick reads (full-speed, behind the hub)")
+        check("MSC-WRITE usb1 refused" in log[mark:], "write-protected stick refuses writes")
         print("--- tail ---")
         print("\n".join(l for l in log.splitlines()[-12:]))
     finally:

@@ -18,6 +18,7 @@
 #include "timer.h"
 #include "vfs.h"
 #include "settings.h"
+#include "usb.h"
 
 struct storage_status storage;
 
@@ -176,4 +177,133 @@ const char *storage_volume_name(void)
         if (storage.parts.p[i].label[0])
             return storage.parts.p[i].label;
     return NULL;
+}
+
+/* ---- removable disks (R4) ---------------------------------------------------------- */
+/* Mount what is on a disk: its FAT32 partitions, then HFS ones; or, with
+ * no partition map (most USB sticks have one, some floppy-style ones
+ * don't), the whole disk. */
+static int mount_volumes(struct blockdev *disk, const char *prefix)
+{
+    struct part_table *t = kmalloc(sizeof *t);
+    if (!t)
+        return 0;
+    partition_scan(disk_reader, disk, disk->nblocks, t);
+    kprintf("%s: partition map: %s, %d partition(s)\n", disk->name, part_scheme_name(t->scheme), t->n);
+    int n = 0;
+    for (int pass = 0; pass < 2; pass++)
+        for (int i = 0; i < t->n; i++) {
+            struct part_info *p = &t->p[i];
+            bool fat = p->fs == FS_FAT32, hfs = p->fs == FS_HFS || p->fs == FS_HFSPLUS;
+            if (pass == 0 ? !fat : !hfs)
+                continue;
+            char name[16];
+            ksnprintf(name, sizeof name, "%s%sp%d", disk->name, prefix, i + 1);
+            struct blockdev *pd = blockdev_partition(disk, name, p->first, p->count);
+            int v = !pd ? E_NOMEM : fat ? vfs_mount_fat(pd) : vfs_mount_hfs(pd, NULL);
+            if (v < 0)
+                kprintf("vfs: %s: not mounted (%s)\n", name, vfs_strerror(v));
+            else
+                n++;
+        }
+    if (!n) {
+        int v = vfs_mount_fat(disk);
+        if (v == E_BADFS)
+            v = vfs_mount_hfs(disk, NULL);
+        if (v >= 0)
+            n++;
+        else
+            kprintf("%s: no volume Ninefold can read (%s)\n", disk->name, vfs_strerror(v));
+    }
+    kfree(t);
+    return n;
+}
+
+static void usb_mount_thread(void *arg)
+{
+    struct blockdev *disk = arg;
+    /* The SD card first: its first volume is the boot volume, volume 0. */
+    while (storage.state == STORAGE_PROBING)
+        thread_sleep_ms(50);
+    mount_volumes(disk, "");
+    disk->mounting--;
+    event_post(EV_DISK, 0);
+}
+
+/* From the USB thread, with the USB lock held: no I/O here. */
+void storage_usb_attach(struct blockdev *disk)
+{
+    if (blockdev_register(disk) < 0) {
+        kprintf("%s: too many disks\n", disk->name);
+        return;
+    }
+    disk->mounting++;
+    if (!thread_create("usbdisk", usb_mount_thread, disk, -1)) {
+        disk->mounting--;
+        kprintf("%s: cannot create a thread to mount it\n", disk->name);
+    }
+}
+
+void storage_usb_detach(struct blockdev *disk)
+{
+    (void)disk;                         /* already marked gone; storage_reap does the rest */
+    event_post(EV_DISK, 0);
+}
+
+static bool registered(struct blockdev *d)
+{
+    for (int i = 0; i < blockdev_count(); i++)
+        if (blockdev_get(i) == d)
+            return true;
+    return false;
+}
+
+void storage_reap(void)
+{
+    for (int i = 0; i < blockdev_count(); i++) {
+        struct blockdev *d = blockdev_get(i);
+        if (!d || d->parent || !d->removable || !d->gone || d->mounting)
+            continue;
+        int n = vfs_unmount_disk(d, true);
+        kprintf("%s: removed; %d volume(s) unmounted\n", d->name, n < 0 ? 0 : n);
+        if (n >= 0) {
+            blockdev_unregister(d);
+            if (d->release)
+                d->release(d);
+            i = -1;                     /* the registry changed */
+        }
+    }
+}
+
+enum disk_kind storage_disk_kind(int vol)
+{
+    struct vfs_volume *v = vfs_volume(vol);
+    if (!v)
+        return DISK_SD;
+    if (v->image[0])
+        return DISK_IMAGE;
+    return vfs_volume_disk(v)->removable ? DISK_USB : DISK_SD;
+}
+
+int storage_eject(int vol)
+{
+    struct vfs_volume *v = vfs_volume(vol);
+    if (!v)
+        return E_INVAL;
+    struct blockdev *disk = vfs_volume_disk(v);
+    enum disk_kind k = storage_disk_kind(vol);
+    if (k == DISK_SD)
+        return E_INVAL;
+    if (disk->mounting)
+        return E_BUSY;
+    int n = vfs_unmount_disk(disk, false);
+    if (n < 0)
+        return n;
+    if (k == DISK_USB && registered(disk)) {
+        disk->ejected = true;
+        if (disk->eject)
+            disk->eject(disk);
+        kprintf("%s: put away; it can be pulled out\n", disk->name);
+    }
+    return n;
 }

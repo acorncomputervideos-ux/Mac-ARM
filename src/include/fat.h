@@ -39,6 +39,7 @@ struct fat_vol;
 struct fat_file;
 
 int  fat_mount(struct blockdev *dev, struct fat_vol **out);
+void fat_unmount(struct fat_vol *v);           /* no file of it may be open */
 const char *fat_label(struct fat_vol *v);
 bool fat_writable(struct fat_vol *v);
 void fat_set_writable(struct fat_vol *v, bool rw);

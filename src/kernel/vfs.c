@@ -7,6 +7,12 @@
 
 static struct vfs_volume vols[VFS_MAX_VOLUMES];
 static int nvols;
+static uint32_t generation;
+/* Mounting appends to the table (from the storage threads too);
+ * unmounting (the desktop) takes entries out. */
+static mutex_t table_lock = MUTEX_INIT("vfs-volumes");
+
+uint32_t vfs_generation(void) { return generation; }
 
 static bool ieq_n(const char *a, const char *b, int n)
 {
@@ -54,21 +60,35 @@ int vfs_mount_fat(struct blockdev *dev)
     int r = fat_mount(dev, &fv);
     if (r)
         return r;
+    struct fat_dirent d;
+    bool rw = fat_stat(fv, "ninefold/allow-writes", &d) == 0 && !(d.attr & FAT_ATTR_DIR);
+    bool wp = rw && blockdev_root(dev)->removable && !blockdev_root(dev)->writable;
+    if (wp)
+        rw = false;                             /* the disk's write-protect switch is on */
+    fat_set_writable(fv, rw);
+    int64_t fb = fat_free_bytes(fv);
+    mutex_lock(&table_lock);
+    if (nvols >= VFS_MAX_VOLUMES) {
+        mutex_unlock(&table_lock);
+        fat_unmount(fv);
+        return E_NOSPC;
+    }
     struct vfs_volume *v = &vols[nvols];
     memset(v, 0, sizeof *v);
     set_name(v, fat_label(fv), dev->name);
     v->kind = VFS_FAT;
     v->fat = fv;
     v->dev = dev;
-    struct fat_dirent d;
-    v->writable = fat_stat(fv, "ninefold/allow-writes", &d) == 0 && !(d.attr & FAT_ATTR_DIR);
-    fat_set_writable(fv, v->writable);
-    int64_t fb = fat_free_bytes(fv);
+    v->writable = rw;
     kprintf("vfs: /%s on %s: FAT32, %lu MB, %ld MB free, %u-byte clusters, %s\n", v->name,
             dev->name, fat_total_bytes(fv) >> 20, fb < 0 ? -1L : (long)(fb >> 20),
             fat_cluster_bytes(fv),
-            v->writable ? "read-write (ninefold/allow-writes found)" : "read-only");
-    return nvols++;
+            rw ? "read-write (ninefold/allow-writes found)" : wp ? "read-only (write-protected)" : "read-only");
+    __atomic_thread_fence(__ATOMIC_RELEASE);    /* the entry before the count */
+    int idx = nvols++;
+    generation++;
+    mutex_unlock(&table_lock);
+    return idx;
 }
 
 int vfs_mount_hfs(struct blockdev *dev, const char *image)
@@ -79,6 +99,12 @@ int vfs_mount_hfs(struct blockdev *dev, const char *image)
     int r = hfs_mount(dev, &hv);
     if (r)
         return r;
+    mutex_lock(&table_lock);
+    if (nvols >= VFS_MAX_VOLUMES) {
+        mutex_unlock(&table_lock);
+        hfs_unmount(hv);
+        return E_NOSPC;
+    }
     struct vfs_volume *v = &vols[nvols];
     memset(v, 0, sizeof *v);
     set_name(v, hfs_label(hv), dev->name);
@@ -89,7 +115,11 @@ int vfs_mount_hfs(struct blockdev *dev, const char *image)
     kprintf("vfs: /%s on %s: %s, %lu MB, %lu MB free, read-only%s%s\n", v->name, dev->name,
             vfs_format_name(v), hfs_total_bytes(hv) >> 20, hfs_free_bytes(hv) >> 20,
             image ? ", image " : "", image ? image : "");
-    return nvols++;
+    __atomic_thread_fence(__ATOMIC_RELEASE);
+    int idx = nvols++;
+    generation++;
+    mutex_unlock(&table_lock);
+    return idx;
 }
 
 int vfs_volume_count(void) { return nvols; }
@@ -454,7 +484,47 @@ struct vfs_file {
     struct fat_file *fat;
     struct hfs_file *hfs;
     uint64_t base, len, pos;
+    void *vol;                  /* the volume's fat_vol or hfs_vol */
+    struct vfs_file *next, *prev;
 };
+
+/* Open files, so that a volume in use is not unmounted. */
+static struct vfs_file *open_files;
+static spinlock_t open_lock = SPINLOCK_INIT("vfs-open");
+
+static void track(struct vfs_file *f, void *vol)
+{
+    f->vol = vol;
+    spin_lock(&open_lock);
+    f->next = open_files;
+    f->prev = NULL;
+    if (open_files)
+        open_files->prev = f;
+    open_files = f;
+    spin_unlock(&open_lock);
+}
+
+static void untrack(struct vfs_file *f)
+{
+    spin_lock(&open_lock);
+    if (f->prev)
+        f->prev->next = f->next;
+    else
+        open_files = f->next;
+    if (f->next)
+        f->next->prev = f->prev;
+    spin_unlock(&open_lock);
+}
+
+static bool vol_in_use(void *vol)
+{
+    bool used = false;
+    spin_lock(&open_lock);
+    for (struct vfs_file *f = open_files; f && !used; f = f->next)
+        used = f->vol == vol;
+    spin_unlock(&open_lock);
+    return used;
+}
 
 struct vfs_file *vfs_open(const char *path, enum vfs_fork fork, int *err)
 {
@@ -495,6 +565,8 @@ struct vfs_file *vfs_open(const char *path, enum vfs_fork fork, int *err)
         if (r) {
             kfree(f);
             f = NULL;
+        } else {
+            track(f, v->kind == VFS_FAT ? (void *)v->fat : (void *)v->hfs);
         }
     }
     if (err)
@@ -532,6 +604,7 @@ uint64_t vfs_size(struct vfs_file *f) { return f->kind == VFS_FAT ? f->len : hfs
 
 void vfs_close(struct vfs_file *f)
 {
+    untrack(f);
     if (f->kind == VFS_FAT)
         fat_close(f->fat);
     else
@@ -1115,6 +1188,79 @@ int vfs_mount_image(const char *path)
     return first;
 }
 
+/* ---- unmounting ---- */
+struct blockdev *vfs_volume_disk(struct vfs_volume *v) { return blockdev_root(v->dev); }
+
+static void image_free(struct blockdev *disk)
+{
+    struct image_dev *m = disk->priv;
+    vfs_close(m->f);
+    kfree(m);
+}
+
+int vfs_unmount_disk(struct blockdev *disk, bool force)
+{
+    if (nvols && vfs_volume_disk(&vols[0]) == disk)
+        return E_BUSY;                          /* the boot volume stays */
+    /* Disk images whose files are on this disk go first: they hold files
+     * open on it. */
+    for (int i = 0; i < nvols; i++) {
+        struct vfs_volume *host;
+        const char *rel;
+        if (!vols[i].image[0] || vfs_resolve(vols[i].image, &host, &rel) || vfs_volume_disk(host) != disk)
+            continue;
+        int r = vfs_unmount_disk(vfs_volume_disk(&vols[i]), force);
+        if (r < 0)
+            return r;
+        i = -1;                                 /* the table changed */
+    }
+    bool busy = false;
+    for (int i = 0; i < nvols; i++)
+        if (vfs_volume_disk(&vols[i]) == disk)
+            busy |= vol_in_use(vols[i].kind == VFS_FAT ? (void *)vols[i].fat : (void *)vols[i].hfs);
+    if (busy && !force)
+        return E_BUSY;
+
+    int n = 0;
+    mutex_lock(&table_lock);
+    for (int i = 0; i < nvols;) {
+        struct vfs_volume *v = &vols[i];
+        if (vfs_volume_disk(v) != disk) {
+            i++;
+            continue;
+        }
+        kprintf("vfs: /%s unmounted%s\n", v->name, busy ? " (files were still open on it)" : "");
+        if (!busy) {                            /* else the open files still point to it */
+            if (v->kind == VFS_FAT)
+                fat_unmount(v->fat);
+            else
+                hfs_unmount(v->hfs);
+        }
+        for (int k = i; k + 1 < nvols; k++)
+            vols[k] = vols[k + 1];
+        nvols--;
+        n++;
+    }
+    generation++;
+    mutex_unlock(&table_lock);
+
+    /* Its partition devices, unless open files still point to them. */
+    for (int i = 0; i < blockdev_count();) {
+        struct blockdev *p = blockdev_get(i);
+        if (p && p->parent == disk) {
+            blockdev_unregister(p);
+            if (!busy)
+                kfree(p);
+        } else {
+            i++;
+        }
+    }
+    bcache_forget(disk);
+    if (disk->read == image_read && !busy)
+        image_free(disk);
+    return n;
+}
+
 const char *vfs_strerror(int err)
 {
     switch (err) {
@@ -1135,6 +1281,8 @@ const char *vfs_strerror(int err)
     case E_RANGE:    return "too big for FAT32";
     case E_XDEV:     return "on another volume";
     case E_CANCELED: return "stopped";
+    case E_BUSY:     return "in use";
+    case E_NODEV:    return "disk removed";
     default:         return "error";
     }
 }

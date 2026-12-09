@@ -4,6 +4,7 @@
 #define E_IO       (-5)
 #define E_NOMEM    (-12)
 #define E_EXIST    (-17)
+#define E_BUSY     (-16)     /* in use */
 #define E_NODEV    (-19)
 #define E_XDEV     (-18)     /* another volume */
 #define E_NOTDIR   (-20)

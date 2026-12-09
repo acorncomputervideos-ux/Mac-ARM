@@ -29,6 +29,7 @@
 #include "kprintf.h"
 #include "settings.h"
 #include "vfs.h"
+#include "storage.h"
 #include "timer.h"
 #include "toolbox/process.h"
 #include "toolbox/resource.h"
@@ -190,11 +191,11 @@ static void set_msg(color_t c, const char *fmt, const char *a, const char *b)
 }
 
 /* ---- icons -------------------------------------------------------------------- */
-enum { IC_TEXT = 9000, IC_PICTURE, IC_DISK_IMAGE, IC_SD_CARD, IC_UP, IC_KERNEL };
+enum { IC_TEXT = 9000, IC_PICTURE, IC_DISK_IMAGE, IC_SD_CARD, IC_UP, IC_KERNEL, IC_USB = 9008 };
 
 static const int16_t generic_ids[] = {
     kGenericDocumentIconResource, kGenericFolderIconResource, kGenericApplicationIconResource,
-    kGenericHardDiskIconResource, IC_TEXT, IC_PICTURE, IC_DISK_IMAGE, IC_SD_CARD, IC_UP, IC_KERNEL,
+    kGenericHardDiskIconResource, IC_TEXT, IC_PICTURE, IC_DISK_IMAGE, IC_SD_CARD, IC_UP, IC_KERNEL, IC_USB,
 };
 static struct icon32 *generic[ARRAY_SIZE(generic_ids)];
 
@@ -220,8 +221,12 @@ static int16_t generic_for(const struct ent *e)
 {
     switch (kind_of(e)) {
     case K_VOLUME: {
-        struct vfs_volume *v = vfs_volume(e->vol);
-        return v && v->kind == VFS_FAT ? IC_SD_CARD : kGenericHardDiskIconResource;
+        switch (storage_disk_kind(e->vol)) {
+        case DISK_USB:   return IC_USB;
+        case DISK_IMAGE: return kGenericHardDiskIconResource;
+        default:         return vfs_volume(e->vol) && vfs_volume(e->vol)->kind == VFS_FAT ? IC_SD_CARD
+                                                                                         : kGenericHardDiskIconResource;
+        }
     }
     case K_FOLDER:  return kGenericFolderIconResource;
     case K_TEXT:    return IC_TEXT;
@@ -1823,7 +1828,7 @@ static int hit_item(const struct layout *L, int x, int y)
  * boot card's; Empty Bin empties them all. */
 #define BIN_DIR ".Bin"
 static int bin_items = -1;                   /* -1: count again */
-static int bin_vols = -1;                    /* the volumes it was counted for */
+static int64_t bin_vols = -1;                /* the volumes it was counted for (generation) */
 
 static void bin_of(const struct vfs_volume *v, char *out, int cap) { ksnprintf(out, (size_t)cap, "/%s/" BIN_DIR, v->name); }
 
@@ -1836,9 +1841,9 @@ static int count_visible(void *ctx, const struct vfs_dirent *d)
 
 int files_bin_count(void)
 {
-    if (bin_items < 0 || bin_vols != vfs_volume_count()) {
+    if (bin_items < 0 || bin_vols != vfs_generation()) {
         bin_items = 0;
-        bin_vols = vfs_volume_count();
+        bin_vols = vfs_generation();
         for (int i = 0; i < vfs_volume_count(); i++) {
             struct vfs_volume *v = vfs_volume(i);
             char p[64];
@@ -1865,6 +1870,32 @@ static bool in_bin(const char *path)
 }
 
 bool files_showing_bin(void) { return in_bin(cwd); }
+
+/* Volumes came or went: a window on one that is gone goes back to the
+ * list of volumes. */
+void files_volumes_changed(void)
+{
+    bin_items = -1;
+    if (!cwd[0])
+        return;
+    struct vfs_volume *v;
+    const char *rel;
+    if (!at_top() && vfs_resolve(cwd, &v, &rel) < 0) {
+        char gone[64];
+        const char *s = cwd + 1;
+        int n = 0;
+        while (s[n] && s[n] != '/' && n < (int)sizeof gone - 1) {
+            gone[n] = s[n];
+            n++;
+        }
+        gone[n] = 0;
+        ksnprintf(cwd, sizeof cwd, "/");
+        reload();
+        set_msg(C_SHADOW, "\"%s\" is no longer available.", gone, "");
+        return;
+    }
+    reload();
+}
 
 void files_open_bin(void)
 {

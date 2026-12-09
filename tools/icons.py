@@ -348,6 +348,43 @@ def hard_disk():
     return c
 
 
+def usb_drive():
+    """A USB flash drive lying diagonally, plug to the upper right: a glossy
+    blue body with a rounded end and a loop for a key ring, a metal plug
+    with its two square windows, and a small activity light."""
+    import math
+    c = Art()
+    a = math.radians(-38)
+    cx, cy = 15.2, 16.8
+    def at(x, y, k=1.12):
+        x, y = x * k, y * k
+        return (cx + x * math.cos(a) - y * math.sin(a), cy + x * math.sin(a) + y * math.cos(a))
+    def rounded(x0, y0, x1, y1, r, n=6):
+        pts = []
+        for (px, py, a0) in ((x1 - r, y0 + r, -90), (x1 - r, y1 - r, 0), (x0 + r, y1 - r, 90), (x0 + r, y0 + r, 180)):
+            for k in range(n + 1):
+                t = math.radians(a0 + 90 * k / n)
+                pts.append(at(px + r * math.cos(t), py + r * math.sin(t)))
+        return pts
+    # the plug: a metal shell with two windows
+    shell = Linear(at(0, -4), at(0, 4), c8(250, 250, 255), c8(214, 216, 228), c8(160, 162, 178))
+    c.poly([at(8, -3.6), at(16.5, -3.6), at(16.5, 3.6), at(8, 3.6)], shell, INK)
+    for x in (11, 13.8):
+        c.poly([at(x, -1.9), at(x + 1.7, -1.9), at(x + 1.7, -0.3), at(x, -0.3)], c8(52, 54, 70), c8(30, 30, 40, 0.8), 0.5)
+    c.line([at(8.5, -2.8), at(16, -2.8)], (1, 1, 1, 0.9), 0.7)
+    # the body
+    body = Linear(at(0, -5.5), at(0, 5.5), c8(110, 180, 255), c8(40, 110, 230), c8(22, 62, 168), c8(16, 40, 120))
+    c.poly(rounded(-14, -5.5, 9, 5.5, 3), body, c8(10, 24, 80))
+    c.poly(rounded(-12.6, -4.4, 7.6, -0.6, 1.8), Linear(at(0, -4.4), at(0, -0.6), (1, 1, 1, 0.55), (1, 1, 1, 0.08)))
+    c.line([at(7.2, -4.6), at(7.2, 4.6)], c8(10, 24, 80, 0.7), 0.8)          # where the cap would end
+    # a loop for a key ring, and the light
+    c.ellipse(*at(-11.3, 0), 1.7, 1.7, c8(14, 30, 90), (1, 1, 1, 0.5), 0.6)
+    lx, ly = at(3.5, 2.6)
+    c.ellipse(lx, ly, 2.4, 2.4, Radial((lx, ly), 2.2, c8(140, 255, 140, 0.7), c8(40, 220, 60, 0.0)))
+    c.ellipse(lx, ly, 0.9, 0.9, Radial((lx - 0.3, ly - 0.3), 1.0, c8(230, 255, 220), c8(40, 210, 60)))
+    return c
+
+
 def sd_card():
     """A memory card: a dark body with the corner cut off, gold contacts
     along the top, a lock switch on its edge and a printed label."""
@@ -737,7 +774,7 @@ def add_family(rf, rid, art):
 GENERIC = [
     (-4000, document), (-3999, folder), (-3996, application), (-3995, hard_disk),
     (9000, text_document), (9001, picture), (9002, disk_image), (9003, sd_card),
-    (9004, enclosing_folder), (9005, kernel), (9006, bin_empty), (9007, bin_full),
+    (9004, enclosing_folder), (9005, kernel), (9006, bin_empty), (9007, bin_full), (9008, usb_drive),
 ]
 
 

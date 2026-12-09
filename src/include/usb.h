@@ -37,7 +37,11 @@ enum { USB_FULL = 1, USB_LOW = 2, USB_HIGH = 3, USB_SUPER = 4 };
 #define USB_DT_SS_HUB    0x2A
 
 #define USB_CLASS_HID 3
+#define USB_CLASS_MSC 8
 #define USB_CLASS_HUB 9
+
+#define USB_EP_BULK 2
+#define USB_EP_INTR 3
 
 struct usb_setup {
     uint8_t type, req;
@@ -98,7 +102,9 @@ struct usb_device {
     bool gone;
 };
 
-/* An interrupt IN pipe with one transfer in flight at a time. */
+/* A pipe with one transfer in flight at a time: an interrupt IN pipe
+ * (HID; completion through `complete`) or a bulk pipe (mass storage;
+ * synchronous, through xhci_bulk). */
 struct usb_pipe {
     struct usb_device *dev;
     int dci;                        /* xHCI device context index */
@@ -108,10 +114,14 @@ struct usb_pipe {
     bool busy;
     void (*complete)(struct usb_pipe *p, int code, int actual);
     void *ctx;
+    /* the last transfer's result (set before `complete` is called) */
+    volatile bool done;
+    int code, actual;
 };
 
 /* Completion codes passed to pipe callbacks (xHCI numbering). */
 #define USB_CC_SUCCESS 1
+#define USB_CC_STALL   6
 #define USB_CC_SHORT   13
 
 int usb_control(struct usb_device *d, uint8_t type, uint8_t req, uint16_t value,
@@ -130,3 +140,20 @@ void hid_disconnect(struct usb_device *d);
 void hid_poll(void);                /* key repeat, mouse event coalescing */
 int  hid_keyboards(void);
 int  hid_mice(void);
+
+/* Mass storage (msc.c): Bulk-Only Transport, SCSI transparent command set. */
+int  msc_probe(struct usb_device *d, struct usb_interface *ifc);
+void msc_disconnect(struct usb_device *d);
+int  msc_count(void);
+
+/* The whole stack is guarded by one lock: usb_host_poll takes it, and so
+ * does anything another thread calls (a mass storage read or write). */
+void usb_lock(void);
+void usb_unlock(void);
+
+/* Where msc.c hands over a disk it has brought up or lost (storage.c in
+ * the kernel; the test harness has its own). Called with the USB lock
+ * held, from the USB thread: they must not do I/O on the disk themselves. */
+struct blockdev;
+void storage_usb_attach(struct blockdev *disk);
+void storage_usb_detach(struct blockdev *disk);

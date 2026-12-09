@@ -4,7 +4,7 @@
 #include "errors.h"
 
 #define BLOCK_SIZE 512
-#define MAX_BLOCKDEVS 8
+#define MAX_BLOCKDEVS 16
 
 struct blockdev {
     char name[16];
@@ -16,10 +16,20 @@ struct blockdev {
     struct blockdev *parent;             /* partitions: the whole disk */
     uint64_t offset;                     /* partitions: first LBA on parent */
     mutex_t lock;
+    /* Removable disks (USB): */
+    bool removable;
+    volatile bool gone;                  /* unplugged: all I/O fails with E_NODEV */
+    bool ejected;                        /* put away by the user; still plugged in */
+    volatile int mounting;               /* a thread is mounting its volumes */
+    void (*eject)(struct blockdev *d);   /* flush and stop, before it is pulled out */
+    void (*release)(struct blockdev *d); /* free it: unplugged and nothing uses it */
 };
 
 
 int  blockdev_register(struct blockdev *d);
+void blockdev_unregister(struct blockdev *d);
+/* The whole disk a device is on (itself if it is not a partition). */
+struct blockdev *blockdev_root(struct blockdev *d);
 struct blockdev *blockdev_get(int i);
 int  blockdev_count(void);
 

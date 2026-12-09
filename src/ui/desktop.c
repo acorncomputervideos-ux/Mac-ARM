@@ -82,7 +82,7 @@ enum { I_NEW_FOLDER = 1, I_OPEN = 2, I_OPEN_VOLUME = 3, I_GET_INFO = 5, I_DUPLIC
        I_PUT_AWAY = 9, I_CLOSE = 11 };
 enum { I_AS_ICONS = 1, I_AS_LIST = 2, I_BY_NAME = 4, I_BY_KIND = 7, I_CLEAN_UP = 9 };
 enum { I_SELECT_ALL = 7 };
-enum { I_EMPTY_BIN = 1, I_MEMTEST = 2, I_CPU = 3, I_PDEMO = 4, I_QDDEMO = 5, I_RESTART = 7, I_SHUTDOWN = 8 };
+enum { I_EMPTY_BIN = 1, I_EJECT = 2, I_MEMTEST = 3, I_CPU = 4, I_PDEMO = 5, I_QDDEMO = 6, I_RESTART = 8, I_SHUTDOWN = 9 };
 /* dialogs and alerts (tools/mkrom.py) */
 enum { ALRT_RESTART = 128, ALRT_SHUTDOWN = 129, ALRT_ERROR = 130, DLOG_NEW_FOLDER = 128 };
 enum { NF_CREATE = 1, NF_CANCEL = 2, NF_NAME = 4 };
@@ -744,7 +744,14 @@ static const struct icon32 *disk_icon(void)
 
 /* The card, and the Bin empty and full: Ninefold's own families 9003,
  * 9006 and 9007 (tools/icons.py); the old pixmaps if they are missing. */
-enum { IC_SD_CARD = 9003, IC_BIN_EMPTY = 9006, IC_BIN_FULL = 9007 };
+enum { IC_SD_CARD = 9003, IC_BIN_EMPTY = 9006, IC_BIN_FULL = 9007, IC_USB = 9008 };
+
+static const struct icon32 *usb_icon(void)
+{
+    static struct icon32 *ic;
+    const struct icon32 *u = rom_icon(IC_USB, &ic);
+    return u ? u : disk_icon();
+}
 
 static void draw_rom_icon(int i, int16_t id, const struct pixmap *fallback, const char *label)
 {
@@ -801,7 +808,8 @@ static void draw_desktop(void)
     const char *vn = storage_volume_name();
     draw_rom_icon(SEL_SD, IC_SD_CARD, &sdcard_pm, vn ? vn : (storage.state == STORAGE_PROBING ? "SD Card" : "No Card"));
     for (int i = SEL_VOL; i < desk_icons(); i++)
-        draw_icon32(i, disk_icon(), icon_volume(i)->name);
+        draw_icon32(i, storage_disk_kind(i - SEL_VOL + 1) == DISK_USB ? usb_icon() : disk_icon(),
+                    icon_volume(i)->name);
     bool full = files_bin_count() > 0;
     draw_rom_icon(SEL_BIN, full ? IC_BIN_FULL : IC_BIN_EMPTY, full ? &bin_full_pm : &bin_pm, "Bin");
 }
@@ -956,6 +964,54 @@ static bool quit_applications(const char *what)
     return false;
 }
 
+/* Volumes came or went (a USB disk, a disk image): everything that
+ * remembers volumes by number starts again. */
+static void volumes_changed(void)
+{
+    static uint32_t seen = ~0u;
+    if (vfs_generation() == seen)
+        return;
+    seen = vfs_generation();
+    dt_reset();
+    files_volumes_changed();
+    if (icon_sel >= desk_icons())
+        icon_sel = SEL_NONE;
+}
+
+/* Put Away / Eject / dragging to the Bin, for a volume on the desktop
+ * (vfs index): unmount everything on its disk. */
+static void eject_volume(int vol)
+{
+    struct vfs_volume *v = vfs_volume(vol);
+    if (!v)
+        return;
+    char name[40], msg[200];
+    ksnprintf(name, sizeof name, "%s", v->name);
+    int r = storage_eject(vol);
+    if (r == E_INVAL) {
+        ksnprintf(msg, sizeof msg, "\"%s\" holds Ninefold and cannot be put away.", name);
+        error_alert(msg);
+    } else if (r == E_BUSY) {
+        ksnprintf(msg, sizeof msg, "The disk \"%s\" could not be put away, because it contains items "
+                  "that are in use.", name);
+        error_alert(msg);
+    } else if (r < 0) {
+        ksnprintf(msg, sizeof msg, "The disk \"%s\" could not be put away: %s.", name, vfs_strerror(r));
+        error_alert(msg);
+    } else {
+        kprintf("desktop: put away \"%s\"\n", name);
+    }
+    icon_sel = SEL_NONE;
+    volumes_changed();
+    repaint_all();
+}
+
+/* The desktop volume selected, as a vfs index, or -1. */
+static int selected_volume(void)
+{
+    return icon_sel >= SEL_VOL && icon_volume(icon_sel) ? icon_sel - SEL_VOL + 1 : -1;
+}
+
 /* File > New Folder: ask for a name, then make the folder in the folder
  * the Files window shows. */
 static void new_folder(void)
@@ -1072,7 +1128,8 @@ static void adjust_menus(void)
         DisableItem(f, I_DUPLICATE);
         DisableItem(f, I_MOVE_TO_BIN);
     }
-    if (can && files_showing_bin())
+    bool desk_vol = selected_volume() >= 0 && kind_of(FrontWindow()) != WIN_FILES;
+    if ((can && files_showing_bin()) || desk_vol)
         EnableItem(f, I_PUT_AWAY);
     else
         DisableItem(f, I_PUT_AWAY);
@@ -1082,6 +1139,10 @@ static void adjust_menus(void)
             EnableItem(sp, I_EMPTY_BIN);
         else
             DisableItem(sp, I_EMPTY_BIN);
+        if (selected_volume() >= 0)
+            EnableItem(sp, I_EJECT);
+        else
+            DisableItem(sp, I_EJECT);
     }
     MenuHandle v = GetMenuHandle(MENU_VIEW);
     if (v) {
@@ -1139,6 +1200,8 @@ static void do_command(int32_t choice)
             sync_controls(WIN_FILES);
             refresh(WIN_FILES);
             repaint_icons();
+        } else if (item == I_PUT_AWAY && kind_of(FrontWindow()) != WIN_FILES && selected_volume() >= 0) {
+            eject_volume(selected_volume());
         } else if (item == I_PUT_AWAY && kind_of(FrontWindow()) == WIN_FILES) {
             files_put_away();
             sync_controls(WIN_FILES);
@@ -1179,6 +1242,10 @@ static void do_command(int32_t choice)
         break;
     case MENU_SPECIAL:
         switch (item) {
+        case I_EJECT:
+            if (selected_volume() >= 0)
+                eject_volume(selected_volume());
+            break;
         case I_EMPTY_BIN:
             empty_bin();
             break;
@@ -1379,6 +1446,22 @@ static void desk_click(const EventRecord *e)
         icon_sel = hit;
         repaint_icons();
     }
+    /* A disk dragged to the Bin is put away. */
+    if (!dbl && hit >= SEL_VOL && icon_volume(hit) && StillDown()) {
+        rect_t ir = icon_rect(hit);
+        RgnHandle o = NewRgn();
+        SetRectRgn(o, (int16_t)ir.x, (int16_t)ir.y, (int16_t)(ir.x + ir.w), (int16_t)(ir.y + ir.h));
+        Rect anywhere = { -32000, -32000, 32000, 32000 };
+        int32_t off = DragGrayRgn(o, e->where, &anywhere, &anywhere, 0);
+        DisposeRgn(o);
+        last_click_icon = SEL_NONE;
+        if (off != (int32_t)0x80008000 && off) {
+            int ex = e->where.h + (int16_t)(off & 0xffff), ey = e->where.v + (int16_t)(off >> 16);
+            if (rect_contains(icon_rect(SEL_BIN), ex, ey))
+                eject_volume(hit - SEL_VOL + 1);
+        }
+        return;
+    }
     if (dbl && hit == SEL_SD)
         open_volume();
     if (dbl && hit >= SEL_VOL && icon_volume(hit)) {
@@ -1502,6 +1585,8 @@ static void do_key(const EventRecord *e)
 
 static void do_disk(void)
 {
+    storage_reap();             /* USB disks pulled out */
+    volumes_changed();
     files_bin_changed();
     if (vfs_volume_count()) {
         if (toolbox_open_system())
@@ -1587,9 +1672,9 @@ static void idle(void)
         refresh(WIN_FILES);
     static int bin_shown = -1, vols_shown = -1; /* the Bin's icon: full or empty; the volumes */
     int full = files_bin_count() > 0;
-    if (full != bin_shown || vfs_volume_count() != vols_shown) {
+    if (full != bin_shown || (int)vfs_generation() != vols_shown) {
         bin_shown = full;
-        vols_shown = vfs_volume_count();
+        vols_shown = (int)vfs_generation();
         if (icon_sel >= desk_icons())
             icon_sel = SEL_NONE;
         repaint_icons();

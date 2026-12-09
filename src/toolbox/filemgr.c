@@ -440,6 +440,63 @@ struct lst {
 };
 static struct lst cache = { .vol = -1 };
 
+/* ---- volumes coming and going (R4) ----
+ * Volumes are numbered by their place in the VFS table, and unmounting one
+ * moves those after it down. The names of the volumes as last seen map the
+ * old numbers to the new; what was on a volume that is gone is forgotten
+ * (its working directories and directory IDs), and its open files are
+ * closed, so later calls on them fail with rfNumErr. */
+static char known[VFS_MAX_VOLUMES][32];
+static int nknown;
+static uint32_t known_gen = ~0u;
+
+static void sync_vols(void)
+{
+    uint32_t g = vfs_generation();
+    if (g == known_gen)
+        return;
+    int map[VFS_MAX_VOLUMES];
+    bool moved = false;
+    for (int i = 0; i < nknown; i++) {
+        map[i] = -1;
+        for (int k = 0; k < vfs_volume_count(); k++)
+            if (!strcmp(vfs_volume(k)->name, known[i]))
+                map[i] = k;
+        moved |= map[i] != i;
+    }
+    if (moved) {
+        for (int i = 0; i < ndirs; i++)
+            if (dirs[i].vol < nknown)
+                dirs[i].vol = map[dirs[i].vol] < 0 ? 0xff : (uint8_t)map[dirs[i].vol];
+        for (int i = 0; i < MAX_WDS; i++)
+            if (wds[i].used && wds[i].vol < nknown) {
+                if (map[wds[i].vol] < 0)
+                    wds[i].used = false;
+                else
+                    wds[i].vol = (uint8_t)map[wds[i].vol];
+            }
+        for (int i = 0; i < MAX_FCBS; i++)
+            if (fcbs[i].used && fcbs[i].vol < nknown) {
+                if (map[fcbs[i].vol] >= 0) {
+                    fcbs[i].vol = (uint8_t)map[fcbs[i].vol];
+                    continue;
+                }
+                kprintf("fm: file \"%s\" closed: its volume is gone\n", fcbs[i].path ? fcbs[i].path : "?");
+                if (fcbs[i].f)
+                    vfs_close(fcbs[i].f);
+                kfree(fcbs[i].buf);
+                kfree(fcbs[i].path);
+                memset(&fcbs[i], 0, sizeof fcbs[i]);
+            }
+        cache.vol = -1;
+        gen++;
+    }
+    nknown = vfs_volume_count();
+    for (int i = 0; i < nknown; i++)
+        ksnprintf(known[i], sizeof known[i], "%s", vfs_volume(i)->name);
+    known_gen = g;
+}
+
 static int add_ent(void *ctx, const struct vfs_dirent *e)
 {
     struct lst *l = ctx;
@@ -1460,6 +1517,7 @@ OSErr fm_call(struct fm_proc *p, uint16_t trap, uint32_t pb, uint16_t sel)
 {
     if (!ok(pb, 50))
         return fm_paramErr;
+    sync_vols();
     bool h = trap & 0x200;
     uint32_t hdir = h ? rd32(pb + 48) : 0;
     struct where w;
@@ -1771,6 +1829,7 @@ OSErr fm_path_spec(const char *path, int16_t *vref, int32_t *parent, uint8_t nam
 
 int32_t fm_dir_id(const char *path)
 {
+    sync_vols();
     char c[FM_PATH];
     int vol = canon(path, c, sizeof c);
     return vol < 0 ? 0 : (int32_t)dir_id(vol, c);
@@ -1780,6 +1839,7 @@ int16_t fm_open_wd(struct fm_proc *p, int16_t vref, int32_t dir)
 {
     int vol;
     uint32_t d;
+    sync_vols();
     if (base(p, vref, (uint32_t)dir, &vol, &d))
         return 0;
     return d == 2 ? vref_of(vol) : open_wd(p ? p->owner : 0, vol, d, 0);
@@ -1788,6 +1848,7 @@ int16_t fm_open_wd(struct fm_proc *p, int16_t vref, int32_t dir)
 int fm_list(const char *path, struct fm_item **out)
 {
     *out = NULL;
+    sync_vols();
     char c[FM_PATH];
     int vol = canon(path, c, sizeof c);
     if (vol < 0)

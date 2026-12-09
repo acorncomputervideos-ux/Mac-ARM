@@ -86,3 +86,8 @@ void harness_fault(uint64_t kind, uint64_t esr, uint64_t elr, uint64_t far)
     for (;;)
         __asm__ volatile("wfe");
 }
+
+/* Single-threaded: the USB lock and block device locks are no-ops. */
+#include "mutex.h"
+void mutex_lock(mutex_t *m) { (void)m; }
+void mutex_unlock(mutex_t *m) { (void)m; }

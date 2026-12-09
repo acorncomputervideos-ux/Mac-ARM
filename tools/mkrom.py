@@ -108,7 +108,7 @@ MENUS = [
                    "Move to Bin", "Put Away/Y", "-", "Close Window/W"]),
     (130, "Edit", ["(Undo/Z", "-", "(Cut/X", "(Copy/C", "(Paste/V", "(Clear", "Select All/A"]),
     (131, "View", ["as Icons", "as List", "-", "by Name", "by Date", "by Size", "by Kind", "-", "Clean Up"]),
-    (132, "Special", ["Empty Bin…", "Memory Test", "CPU Monitor", "Parallel Demo",
+    (132, "Special", ["Empty Bin…", "Eject/E", "Memory Test", "CPU Monitor", "Parallel Demo",
                       "QuickDraw Demo", "-", "Restart", "Shut Down"]),
     (133, "Help", ["Ninefold Help/?"]),
 ]

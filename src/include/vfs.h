@@ -62,6 +62,18 @@ int vfs_mount_hfs(struct blockdev *dev, const char *image);
  * first (the existing one if that image is already mounted). */
 int vfs_mount_image(const char *path);
 int vfs_volume_count(void);
+/* Changes whenever a volume is mounted or unmounted: volume indices kept
+ * from before are stale. */
+uint32_t vfs_generation(void);
+/* Unmount every volume on `disk` (a whole disk: an SD card, a USB disk or
+ * a disk image), and first the disk images mounted from files on it. With
+ * files open on them it fails with E_BUSY, unless `force` (the disk is
+ * gone): then the open files fail from now on. Partition devices of the
+ * disk are unregistered and freed; a disk image's device is closed and
+ * freed. Returns the number of volumes unmounted. Not for volume 0. */
+int vfs_unmount_disk(struct blockdev *disk, bool force);
+/* The whole disk a volume is on. */
+struct blockdev *vfs_volume_disk(struct vfs_volume *v);
 struct vfs_volume *vfs_volume(int i);
 const char *vfs_format_name(struct vfs_volume *v);     /* "FAT32", "HFS", "HFS+" */
 uint64_t vfs_total_bytes(struct vfs_volume *v);

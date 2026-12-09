@@ -138,7 +138,7 @@ int main(int argc, char **argv)
     GetMenuItemText(GetMenuHandle(128), 1, t);
     CHECK(t[0] == 15 && t[15] == 0xc9, "About Ninefold\xc9 in Mac Roman");
     int w = (int16_t)rd16(deref(special) + kMenuWidth), h = (int16_t)rd16(deref(special) + kMenuHeight);
-    CHECK(w > 100 && h == 4 + 7 * 18 + 8, "CalcMenuSize %dx%d", w, h);
+    CHECK(w > 100 && h == 4 + 8 * 18 + 8, "CalcMenuSize %dx%d", w, h);
 
     /* AppendMenu metacharacters, insert and delete */
     uint8_t d[256];

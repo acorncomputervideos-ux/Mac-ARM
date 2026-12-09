@@ -777,6 +777,8 @@ int fat_mount(struct blockdev *dev, struct fat_vol **out)
     return 0;
 }
 
+void fat_unmount(struct fat_vol *v) { kfree(v); }
+
 const char *fat_label(struct fat_vol *v) { return v->label; }
 bool fat_writable(struct fat_vol *v) { return v->writable; }
 uint32_t fat_cluster_bytes(struct fat_vol *v) { return cbytes(v); }

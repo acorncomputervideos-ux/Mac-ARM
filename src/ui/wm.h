@@ -81,6 +81,7 @@ enum { ALRT_REPLACE = 131, ALRT_EMPTY_BIN = 132 };
 int files_bin_count(void);                /* items in all the Bins */
 void files_bin_changed(void);             /* count again (volumes came or went) */
 bool files_showing_bin(void);
+void files_volumes_changed(void);
 void files_open_bin(void);                /* the boot card's Bin, in the Files window */
 void files_move_to_bin(void);             /* the selection */
 void files_put_away(void);                /* the selection in a Bin: back where it came from */

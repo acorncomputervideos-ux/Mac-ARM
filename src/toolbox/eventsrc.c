@@ -15,6 +15,7 @@
  *   ?                 help           !         test exception (debug)
  */
 #include "toolbox/eventsrc.h"
+#include "toolbox/sound.h"
 #include "toolbox/eventmgr.h"
 #include "toolbox/kchr.h"
 #include "gfx/gfx.h"
@@ -190,6 +191,7 @@ static void feed(const struct event *e)
 static void wait(uint64_t timeout_us)
 {
     struct event e;
+    snd_idle();                             /* sound callbacks for the running program */
     gfx_present();
     uint64_t deadline = timer_us() + timeout_us;
     while (event_wait(&e, deadline)) {

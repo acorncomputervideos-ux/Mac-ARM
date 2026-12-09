@@ -37,6 +37,7 @@
 #include "toolbox/filemgr.h"
 #include "toolbox/nffiles.h"
 #include "toolbox/nfaevents.h"
+#include "toolbox/sound.h"
 #include "mac68k/mac68k.h"
 #include "elfload.h"
 #include "vfs.h"
@@ -395,6 +396,7 @@ static void switch_to(int p)
 static void reap(int p)
 {
     struct process *pr = &procs[p];
+    snd_owner_ended((uint32_t)p + 1);           /* its sounds stop before its heap goes */
     for (int i = 0; i < nowned;) {
         if (owned[i].p != p) {
             i++;

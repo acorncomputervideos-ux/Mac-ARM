@@ -28,6 +28,7 @@
 #include "uart.h"
 #include "usbhost.h"
 #include "nethost.h"
+#include "audiohost.h"
 #include "m68k/selftest.h"
 #include "ppc/selftest.h"
 #include "toolbox/toolbox.h"
@@ -99,6 +100,7 @@ void kernel_main(uint64_t dtb, uint64_t boot_el)
     kprintf("smp: %d cores online\n", smp_start());
     bootscreen_step(35, "Starting USB and storage...");
 
+    audio_start();                       /* the Sound Manager's hooks, before anything can beep */
     if (!thread_create("desktop", desktop_thread, (void *)(uintptr_t)boot_el, 0))
         panic("cannot create desktop thread");
     storage_start();

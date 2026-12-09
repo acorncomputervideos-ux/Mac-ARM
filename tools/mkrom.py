@@ -12,7 +12,8 @@ templates ('WIND'), control templates ('CNTL'), alerts and dialogs
 font, Ninefold System 12, and Ninefold Mono 10, as a Mac carries its
 system font in ROM. The System file on the SD card adds the others. It
 also holds the generic icon families ('ICN#', 'icl4', 'icl8'), original
-artwork from tools/icons.py, under the standard IDs.
+artwork from tools/icons.py, under the standard IDs, and the alert
+sounds ('snd '), synthesized by tools/sounds.py.
 
 Formats: "Inside Macintosh: Macintosh Toolbox Essentials", chapters 3
 (MENU, MBAR), 4 (WIND), 5 (CNTL) and 6 (ALRT, DLOG, DITL); "Inside
@@ -24,6 +25,7 @@ from rsrc import ResourceFork
 import mksystem
 import icons
 import kchr
+import sounds
 
 ROM_FONTS = [
     (0, "Ninefold System", False, [("ninefold-system-12.bdf", 12, 0)]),
@@ -206,6 +208,7 @@ def build():
         icons.add_family(rf, rid, draw())
     for rid, name, data in kchr.resources():    # keyboard layouts
         rf.add(b"KCHR", rid, data, name=name)
+    sounds.add_sounds(rf)                       # alert sounds ('snd ')
     return rf
 
 

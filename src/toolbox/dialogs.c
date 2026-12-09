@@ -2,6 +2,7 @@
  * Dialog Manager - original implementation (see dialogs.h).
  */
 #include "toolbox/dialogs.h"
+#include "toolbox/sound.h"
 #include "toolbox/menus.h"
 #include "toolbox/fonts.h"
 #include "toolbox/qdint.h"
@@ -679,9 +680,14 @@ void DialogCopy(DialogPtr d) { if (te_of(d)) TECopy(te_of(d)); }
 void DialogPaste(DialogPtr d) { if (te_of(d)) WITH_WHITE(d, TEPaste(te_of(d))); }
 void DialogDelete(DialogPtr d) { if (te_of(d)) WITH_WHITE(d, TEDelete(te_of(d))); }
 
+/* The alert sound; when it cannot be heard (no sound output, the volume
+ * or the alert sound off), the menu bar flashes instead, as on a Mac with
+ * the volume at 0. */
 void SysBeep(int16_t duration)
 {
     (void)duration;
+    if (snd_alert())
+        return;
     FlashMenuBar(0);
     EventRecord e;
     uint32_t until = TickCount() + 6;

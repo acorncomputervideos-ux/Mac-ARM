@@ -23,3 +23,6 @@ hdmi_force_hotplug=1
 
 # Keep the firmware from loading Linux-oriented overlays.
 disable_splash=1
+
+# HDMI mode with audio (not DVI), so that Ninefold's HDMI sound can be heard.
+hdmi_drive=2

@@ -53,6 +53,82 @@ bool icon_decode(const uint8_t *icn, Size icn_len, const uint8_t *icl4, Size icl
     return true;
 }
 
+/* One plane of 'il32': a byte n < 0x80 is followed by n + 1 literal
+ * bytes, n >= 0x80 by one byte repeated n - 125 times. Returns the bytes
+ * used, 0 if the data runs out. */
+static Size unpack_plane(const uint8_t *d, Size len, uint8_t *out, int n)
+{
+    Size i = 0;
+    int k = 0;
+    while (k < n) {
+        if (i >= len)
+            return 0;
+        int b = d[i++];
+        if (b >= 0x80) {
+            int run = b - 125;
+            if (i >= len || k + run > n)
+                return 0;
+            for (int j = 0; j < run; j++)
+                out[k++] = d[i];
+            i++;
+        } else {
+            int run = b + 1;
+            if (i + (Size)run > len || k + run > n)
+                return 0;
+            for (int j = 0; j < run; j++)
+                out[k++] = d[i++];
+        }
+    }
+    return i;
+}
+
+bool icon_decode32(const uint8_t *il32, Size il32_len, const uint8_t *l8mk, Size l8mk_len, struct icon32 *out)
+{
+    enum { NPX = ICON_SIZE * ICON_SIZE };
+    static uint8_t plane[3][NPX];
+    if (!il32 || !l8mk || l8mk_len < NPX)
+        return false;
+    Size pos = 0;
+    if (il32_len == 4 * NPX)                    /* uncompressed ARGB, as some tools write it */
+        for (int i = 0; i < NPX; i++)
+            for (int c = 0; c < 3; c++)
+                plane[c][i] = il32[4 * i + 1 + c];
+    else
+        for (int c = 0; c < 3; c++) {
+            Size used = unpack_plane(il32 + pos, il32_len - pos, plane[c], NPX);
+            if (!used)
+                return false;
+            pos += used;
+        }
+    for (int i = 0; i < NPX; i++) {
+        uint32_t a = l8mk[i];
+        out->px[i] = a ? (255 - a) << 24 | (uint32_t)plane[0][i] << 16 | (uint32_t)plane[1][i] << 8 | plane[2][i]
+                       : ICON_CLEAR;
+    }
+    return true;
+}
+
+void icon_half(const struct icon32 *ic, uint32_t out[16 * 16], bool darken)
+{
+    for (int sy = 0; sy < 16; sy++)
+        for (int sx = 0; sx < 16; sx++) {
+            uint32_t r = 0, g = 0, b = 0, a = 0;
+            for (int k = 0; k < 4; k++) {
+                uint32_t c = ic->px[(sy * 2 + (k >> 1)) * ICON_SIZE + sx * 2 + (k & 1)];
+                uint32_t w = 255 - (c >> 24);
+                r += (c >> 16 & 0xff) * w, g += (c >> 8 & 0xff) * w, b += (c & 0xff) * w, a += w;
+            }
+            if (!a) {
+                out[sy * 16 + sx] = ICON_CLEAR;
+                continue;
+            }
+            r /= a, g /= a, b /= a;
+            if (darken)
+                r >>= 1, g >>= 1, b >>= 1;
+            out[sy * 16 + sx] = (255 - (a + 2) / 4) << 24 | r << 16 | g << 8 | b;
+        }
+}
+
 static const uint8_t *res(ResType t, int16_t id, bool one_deep, Size *len)
 {
     Handle h = one_deep ? Get1Resource(t, id) : GetResource(t, id);
@@ -66,8 +142,16 @@ static const uint8_t *res(ResType t, int16_t id, bool one_deep, Size *len)
 
 bool icon_get_family(int16_t id, bool one_deep, struct icon32 *out)
 {
-    /* Look all three up first, then read them: a resource load can move
-     * memory, so pointers are fetched again afterwards. */
+    /* The 32-bit image if there is one. Look resources up first, then
+     * read them: a resource load can move memory, so pointers are fetched
+     * again afterwards. */
+    Size n32 = 0, nm = 0;
+    if (res(RT('i', 'l', '3', '2'), id, one_deep, &n32) && res(RT('l', '8', 'm', 'k'), id, one_deep, &nm)) {
+        const uint8_t *d = res(RT('i', 'l', '3', '2'), id, one_deep, &n32);
+        const uint8_t *m = res(RT('l', '8', 'm', 'k'), id, one_deep, &nm);
+        if (icon_decode32(d, n32, m, nm, out))
+            return true;
+    }
     Size n1 = 0, n4 = 0, n8 = 0;
     if (!res(RT('I', 'C', 'N', '#'), id, one_deep, &n1))
         return false;
@@ -164,6 +248,6 @@ void icon_darken(struct icon32 *ic)
     for (int i = 0; i < ICON_SIZE * ICON_SIZE; i++) {
         uint32_t c = ic->px[i];
         if (c != ICON_CLEAR)
-            ic->px[i] = (c >> 1) & 0x7f7f7f;
+            ic->px[i] = (c & 0xff000000u) | ((c >> 1) & 0x7f7f7f);
     }
 }

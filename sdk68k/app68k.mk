@@ -42,7 +42,7 @@ M68K_RT := $(BUILD)/m68k/sdk68k/crt0.o $(BUILD)/m68k/sdk68k/libc68k.o $(BUILD)/m
           $(BUILD)/sdk68k/glue.o
 
 define m68k_app
-$(BUILD)/apps68k/$(1): $(patsubst %.c,$(BUILD)/m68k/%.o,$(2)) $(M68K_RT) $(3) tools/link68k.py
+$(BUILD)/apps68k/$(1): $(patsubst %.c,$(BUILD)/m68k/%.o,$(2)) $(M68K_RT) $(3) tools/link68k.py tools/icons.py
 	@mkdir -p $$(@D)
 	python3 tools/link68k.py $$@ $(3) $(M68K_RT) $(patsubst %.c,$(BUILD)/m68k/%.o,$(2))
 

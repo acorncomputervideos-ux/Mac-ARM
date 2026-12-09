@@ -30,7 +30,7 @@ $(BUILD)/apps/$(1).elf: $(2) $(BUILD)/sdk/crt.o $(BUILD)/sdk/stubs.o sdk/ninefol
 	$$(CC) $$(NF_CFLAGS) -ffunction-sections -fdata-sections -c $(2) -o $$(@:.elf=.o)
 	$$(LD) $$(NF_LDFLAGS) $(BUILD)/sdk/crt.o $$(@:.elf=.o) $(BUILD)/sdk/stubs.o -o $$@
 
-$(BUILD)/apps/$(1): $(BUILD)/apps/$(1).elf $(3) tools/mkapp.py
+$(BUILD)/apps/$(1): $(BUILD)/apps/$(1).elf $(3) tools/mkapp.py tools/icons.py
 	python3 tools/mkapp.py $(BUILD)/apps/$(1).elf $(3) $$@
 
 NF_APPS += $(BUILD)/apps/$(1)

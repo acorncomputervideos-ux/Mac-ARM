@@ -112,6 +112,9 @@ the SD card. There is no Linux underneath, and it is not SheepShaver.
 > and Shut Down asks it to quit, with a chance to save changes.
 > Text is smooth (anti-aliased) everywhere, in seven font families
 > made from freely licensed fonts under Ninefold names.
+> Icons are Ninefold's own shaded drawings with soft edges, stored as
+> 32-bit icons with an alpha mask
+> ([screenshot](docs/media/ninefold-r2i-icons.png)).
 > Retro68 is not included: you build it yourself if
 > you want it. No Apple ROM or
 > system software is used. Most real 68k software

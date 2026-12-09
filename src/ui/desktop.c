@@ -113,17 +113,13 @@ static void draw_app_icon(int x, int y, bool hilited)
         draw_logo(x + 1, y + 2, hilited);
         return;
     }
+    uint32_t px[16 * 16];
+    icon_half(ic, px, false);
     for (int sy = 0; sy < 16; sy++)
         for (int sx = 0; sx < 16; sx++) {
-            uint32_t r = 0, g = 0, b = 0, n = 0;
-            for (int k = 0; k < 4; k++) {
-                uint32_t c = ic->px[(sy * 2 + (k >> 1)) * ICON_SIZE + sx * 2 + (k & 1)];
-                if (c == ICON_CLEAR)
-                    continue;
-                r += c >> 16 & 0xff, g += c >> 8 & 0xff, b += c & 0xff, n++;
-            }
-            if (n)
-                gfx_pixel(x + sx, y + sy, (r / n) << 16 | (g / n) << 8 | b / n);
+            uint32_t c = px[sy * 16 + sx];
+            if (c != ICON_CLEAR)
+                gfx_pixel(x + sx, y + sy, icon_over(c, c >> 24 ? gfx_get_pixel(x + sx, y + sy) : 0));
         }
 }
 
@@ -765,8 +761,10 @@ static void draw_icon32(int i, const struct icon32 *ic, const char *label)
             icon_darken(&dark);
         for (int y = 0; y < ICON_SIZE; y++)      /* straight to the screen, as the desktop draws */
             for (int x = 0; x < ICON_SIZE; x++)
-                if (dark.px[y * ICON_SIZE + x] != ICON_CLEAR)
-                    gfx_pixel(cx - 16 + x, r.y + y, dark.px[y * ICON_SIZE + x]);
+                if (dark.px[y * ICON_SIZE + x] != ICON_CLEAR) {
+                    uint32_t c = dark.px[y * ICON_SIZE + x];
+                    gfx_pixel(cx - 16 + x, r.y + y, icon_over(c, c >> 24 ? gfx_get_pixel(cx - 16 + x, r.y + y) : 0));
+                }
     }
     int tw = gfx_text_width(label);
     rect_t lr = R(cx - tw / 2 - 2, r.y + 36, tw + 4, gfx_font_height() + 2);

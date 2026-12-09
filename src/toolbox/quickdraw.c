@@ -1035,8 +1035,9 @@ out:
 
 /* Native: copy w x h host pixels (0xRRGGBB, row stride in pixels) into
  * the current port with their top-left corner at (left, top), in local
- * coordinates and clipped like any drawing. With `keyed`, pixels with a
- * non-zero top byte are transparent. For the kernel's own images (the
+ * coordinates and clipped like any drawing. With `keyed`, the top byte
+ * is the transparency: 0 opaque, 0xff clear, in between blended over
+ * what is there (half or more is clear in 1-bit). For the kernel's own images (the
  * shell's pictures and icons), which live outside guest memory. */
 void qd_blit_native(const uint32_t *px, int w, int h, int stride, int16_t left, int16_t top, bool keyed)
 {
@@ -1049,7 +1050,7 @@ void qd_blit_native(const uint32_t *px, int w, int h, int stride, int16_t left, 
             for (int y = 0; y < h; y++)
                 for (int x = 0; x < w; x++) {
                     uint32_t c = px[(size_t)y * (size_t)stride + (size_t)x];
-                    rows[y * w + x] = keyed && (c >> 24) ? 0xffffff : c & 0xffffff;
+                    rows[y * w + x] = keyed && (c >> 24) >= 0x80 ? 0xffffff : c & 0xffffff;
                 }
             Rect dr = { top, left, (int16_t)(top + h), (int16_t)(left + w) };
             pic_rec_pixels(rows, w, h, &dr, keyed ? srcOr : srcCopy);
@@ -1073,10 +1074,16 @@ void qd_blit_native(const uint32_t *px, int w, int h, int stride, int16_t left, 
             for (int k = 0; k < bd->n; k++) {
                 const struct nspan *sp = &area.s[bd->first + k];
                 for (int x = sp->l; x < sp->r; x++) {
-                    uint32_t c = row[x];
-                    if (keyed && (c >> 24))
+                    uint32_t c = row[x], t = keyed ? c >> 24 : 0;
+                    if (t == 0xff || (t >= 0x80 && d.depth != 32))
                         continue;
                     if (d.depth == 32) {
+                        if (t) {                /* blend over what is there */
+                            uint32_t u = rgb_of_word(*px32(&d, x, y)), o = 0;
+                            for (int s = 0; s < 24; s += 8)
+                                o |= ((((c >> s) & 0xff) * (255 - t) + ((u >> s) & 0xff) * t + 127) / 255) << s;
+                            c = o;
+                        }
                         *px32(&d, x, y) = word_of_rgb(c);
                     } else {
                         uint32_t lum = ((c >> 16 & 0xff) * 30 + (c >> 8 & 0xff) * 59 + (c & 0xff) * 11) / 100;

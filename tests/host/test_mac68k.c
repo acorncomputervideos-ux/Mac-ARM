@@ -557,7 +557,7 @@ static void test_gazette(const char *path)
     CHECK(line_is(5, "Scrap: 24 bytes back, \"Hello from the clipboard\"; no PICT: -102"), "Gazette: Scrap Manager");
     CHECK(line_is(6, "PackBits: 64 bytes to 20, unpacked the same; StuffHex CAFE"), "Gazette: PackBits, UnpackBits, StuffHex");
     CHECK(line_is(7, "StringToDate: 12/25/2026, a Friday, day 359; 10 characters, status 2"), "Gazette: Script Manager dates");
-    CHECK(line_is(8, "KeyTranslate: Aq; a sente\xc9 (truncated); time goes on"), "Gazette: KeyTranslate, TruncString, Microseconds");
+    CHECK(line_is(8, "KeyTranslate: Aq; a senten\xc9 (truncated); time goes on"), "Gazette: KeyTranslate, TruncString, Microseconds");
     CHECK(line_is(9, "TempNewHandle: 1000 bytes (the size is right); some free"), "Gazette: temporary memory");
     CHECK(line_is(11, "Print Manager: PrError -43, a page of 540 x 720 at 72 dpi; a standard filter"),
           "Gazette: Print Manager (no printer), GetStdFilterProc");

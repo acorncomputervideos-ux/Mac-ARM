@@ -98,6 +98,26 @@ int main(int argc, char **argv)
     CHECK(icon_get_family(129, true, &ic) && compare(&ic, "129") == 0, "family 129 (icl4)");
     CHECK(icon_get_family(130, true, &ic) && compare(&ic, "130") == 0, "family 130 (ICN#)");
     CHECK(icon_get_family(kCustomIconResource, true, &ic) && compare(&ic, "custom") == 0, "custom icon");
+    CHECK(icon_get_family(131, true, &ic) && compare(&ic, "131") == 0, "family 131 (il32 + l8mk)");
+    int soft = 0;
+    for (int i = 0; i < ICON_SIZE * ICON_SIZE; i++)
+        soft += (ic.px[i] >> 24) != 0 && ic.px[i] != ICON_CLEAR;
+    CHECK(soft > 20, "32-bit icon has soft edges and a shadow (%d partly clear pixels)", soft);
+    {
+        uint32_t half[16 * 16];
+        icon_half(&ic, half, false);
+        int op = 0, cl = 0;
+        for (int i = 0; i < 256; i++)
+            op += half[i] >> 24 == 0, cl += half[i] == ICON_CLEAR;
+        CHECK(op > 60 && cl > 0 && half[0] == ICON_CLEAR, "half size: %d opaque, %d clear", op, cl);
+        CHECK(icon_over(0x00123456, 0xffffff) == 0x123456 && icon_over(ICON_CLEAR, 0xabcdef) == 0xabcdef &&
+              icon_over(0x80000000, 0xffffff) == 0x808080, "icon_over");
+    }
+    CHECK(!icon_decode32(NULL, 0, NULL, 0, &ic), "il32: nothing");
+    {
+        static uint8_t m[1024], bad[3] = { 0x85, 1, 0x00 };
+        CHECK(!icon_decode32(bad, 3, m, 1024, &ic), "il32: data runs out");
+    }
     CHECK(!icon_get_family(-4000, true, &ic), "one deep: the ROM's icons are not in the app");
     CHECK(icon_get_family(-4000, false, &ic), "along the chain they are");
     uint32_t sig;
@@ -115,7 +135,7 @@ int main(int argc, char **argv)
     int changed = 0, clear_kept = 1;
     for (int i = 0; i < ICON_SIZE * ICON_SIZE; i++) {
         changed += dark.px[i] != ic.px[i];
-        clear_kept &= (ic.px[i] == ICON_CLEAR) == (dark.px[i] == ICON_CLEAR);
+        clear_kept &= (ic.px[i] == ICON_CLEAR) == (dark.px[i] == ICON_CLEAR) && (ic.px[i] >> 24) == (dark.px[i] >> 24);
     }
     CHECK(changed > 100 && clear_kept, "darken");
     CloseResFile(app);

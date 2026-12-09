@@ -547,6 +547,23 @@ Application at Restart and Shut Down.
   (`PlotIconID` and icon suites come later).
 - How the Finder window uses them: [FILESYSTEM.md](FILESYSTEM.md#finder-windows-with-icons-milestone-7c).
 - `icon_bundle_map` lists every file type a bundle gives an icon.
+- **32-bit icons with soft edges** (R2i): `icon_get_family` uses an
+  `'il32'` (32×32 colour) and `'l8mk'` (8-bit alpha) pair first, the
+  format of Mac OS 8.5's icon suites, as published in the Icon Services
+  documentation: each of the red, green and blue planes is run-length
+  packed (a byte n < 0x80 is followed by n+1 literal bytes; n ≥ 0x80 by
+  one byte repeated n−125 times). `icon_decode32` unpacks them. Older
+  files keep working through `'icl8'`, `'icl4'` and `'ICN#'`.
+  Decoded pixels are `0xTTRRGGBB`, where TT is transparency (0 opaque,
+  255 clear). `icon_over` blends one pixel over another and `icon_half`
+  makes the 16×16 small icon by averaging. QuickDraw's native blit
+  blends by TT.
+- **The icons themselves** are Ninefold's own drawings, made by
+  `tools/icons.py` (a small drawing kit with 4×4 supersampling,
+  gradients and a soft shadow). They are not Apple's icons. Every family
+  is written in all four forms, so 1-bit and 8-bit screens still get a
+  hand-tuned picture. `tools/r68bundle.py` gives a Retro68 application a
+  creator, `'BNDL'`, `'FREF'` and an icon family after it is linked.
 
 ## The desktop database (`src/toolbox/desktopdb.c`)
 - **Calls:** `dt_step` (scan a few folders), `dt_scanning`,

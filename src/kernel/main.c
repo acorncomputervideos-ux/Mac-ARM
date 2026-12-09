@@ -27,6 +27,7 @@
 #include "timer.h"
 #include "uart.h"
 #include "usbhost.h"
+#include "nethost.h"
 #include "m68k/selftest.h"
 #include "ppc/selftest.h"
 #include "toolbox/toolbox.h"
@@ -102,5 +103,6 @@ void kernel_main(uint64_t dtb, uint64_t boot_el)
         panic("cannot create desktop thread");
     storage_start();
     usb_start();
+    net_start();
     scheduler();
 }

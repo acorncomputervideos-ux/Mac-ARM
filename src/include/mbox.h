@@ -10,6 +10,7 @@
 /* Property tags used so far (Raspberry Pi firmware mailbox interface). */
 #define TAG_GET_FW_REVISION    0x00000001
 #define TAG_GET_BOARD_REV      0x00010002
+#define TAG_GET_MAC_ADDRESS    0x00010003
 #define TAG_GET_BOARD_SERIAL   0x00010004
 #define TAG_GET_ARM_MEMORY     0x00010005
 #define TAG_GET_VC_MEMORY      0x00010006

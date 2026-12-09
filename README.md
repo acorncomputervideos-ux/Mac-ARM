@@ -121,6 +121,9 @@ the SD card. There is no Linux underneath, and it is not SheepShaver.
 > rectangle, Select All), moves the selection with the arrow keys or by
 > typing a name, and sorts lists by name, date, size or kind
 > ([screenshot](docs/media/ninefold-r1d-selection.png)).
+> The hard disk, SD card and Bin have new icons, and the Bin shows
+> when it has something in it
+> ([picture](docs/media/ninefold-disk-bin-icons.png)).
 > Retro68 is not included: you build it yourself if
 > you want it. No Apple ROM or
 > system software is used. Most real 68k software

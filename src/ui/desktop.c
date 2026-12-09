@@ -720,19 +720,41 @@ static struct vfs_volume *icon_volume(int i)
     return i >= SEL_VOL && i < desk_icons() ? vfs_volume(i - SEL_VOL + 1) : NULL;
 }
 
-/* An icon32 on the desktop, darkened when selected. */
+static void draw_icon(int i, const struct pixmap *pm, const char *label);
 static void draw_icon32(int i, const struct icon32 *ic, const char *label);
+
+/* A built-in icon family, decoded once (NULL if the ROM lacks it). */
+static const struct icon32 *rom_icon(int16_t id, struct icon32 **slot)
+{
+    if (!*slot) {
+        *slot = kmalloc(sizeof **slot);
+        if (*slot && !icon_get_family(id, false, *slot)) {
+            kfree(*slot);
+            *slot = NULL;
+        }
+    }
+    return *slot;
+}
+
 static const struct icon32 *disk_icon(void)
 {
     static struct icon32 *ic;
-    if (!ic) {
-        ic = kmalloc(sizeof *ic);
-        if (ic && !icon_get_family(kGenericHardDiskIconResource, false, ic)) {
-            kfree(ic);
-            ic = NULL;
-        }
-    }
-    return ic;
+    return rom_icon(kGenericHardDiskIconResource, &ic);
+}
+
+/* The card, and the Bin empty and full: Ninefold's own families 9003,
+ * 9006 and 9007 (tools/icons.py); the old pixmaps if they are missing. */
+enum { IC_SD_CARD = 9003, IC_BIN_EMPTY = 9006, IC_BIN_FULL = 9007 };
+
+static void draw_rom_icon(int i, int16_t id, const struct pixmap *fallback, const char *label)
+{
+    static struct icon32 *cache[3];
+    int k = id == IC_SD_CARD ? 0 : id == IC_BIN_EMPTY ? 1 : 2;
+    const struct icon32 *ic = rom_icon(id, &cache[k]);
+    if (ic)
+        draw_icon32(i, ic, label);
+    else
+        draw_icon(i, fallback, label);
 }
 
 static void draw_icon(int i, const struct pixmap *pm, const char *label)
@@ -777,10 +799,11 @@ static void draw_desktop(void)
 {
     appearance_draw(R(0, MENU_H, screen.w, screen.h - MENU_H));
     const char *vn = storage_volume_name();
-    draw_icon(SEL_SD, &sdcard_pm, vn ? vn : (storage.state == STORAGE_PROBING ? "SD Card" : "No Card"));
+    draw_rom_icon(SEL_SD, IC_SD_CARD, &sdcard_pm, vn ? vn : (storage.state == STORAGE_PROBING ? "SD Card" : "No Card"));
     for (int i = SEL_VOL; i < desk_icons(); i++)
         draw_icon32(i, disk_icon(), icon_volume(i)->name);
-    draw_icon(SEL_BIN, files_bin_count() > 0 ? &bin_full_pm : &bin_pm, "Bin");
+    bool full = files_bin_count() > 0;
+    draw_rom_icon(SEL_BIN, full ? IC_BIN_FULL : IC_BIN_EMPTY, full ? &bin_full_pm : &bin_pm, "Bin");
 }
 
 static void paint_desk_rect(const Rect *g, void *ctx)

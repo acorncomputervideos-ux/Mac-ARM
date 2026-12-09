@@ -571,6 +571,14 @@ Application at Restart and Shut Down.
   is written in all four forms, so 1-bit and 8-bit screens still get a
   hand-tuned picture. `tools/r68bundle.py` gives a Retro68 application a
   creator, `'BNDL'`, `'FREF'` and an icon family after it is linked.
+- **Disks and the Bin** (0.40): the hard disk is a metal drive with a
+  front panel and a green light; the SD card is a dark card with gold
+  contacts, a lock switch and a blue "SD" label; the Bin is a ribbed
+  metal can with its lid on, or, when it holds something, with papers
+  piled above the rim and the lid tipped open (families 9003, 9006 and
+  9007). The desktop draws its card and Bin icons from these families
+  and falls back to its older built-in pictures if the ROM lacks them
+  ([picture](media/ninefold-disk-bin-icons.png)).
 
 ## The desktop database (`src/toolbox/desktopdb.c`)
 - **Calls:** `dt_step` (scan a few folders), `dt_scanning`,

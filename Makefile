@@ -49,11 +49,11 @@ ASFLAGS := $(TARGET) -mcpu=cortex-a72 -Isrc/include -DROM_RSRC='"$(BUILD)/ROM.rs
 LDFLAGS := -nostdlib -T src/arch/aarch64/link.ld --gc-sections
 
 SRCS_S := $(wildcard src/arch/aarch64/*.S src/toolbox/*.S)
-SRCS_C := $(wildcard src/kernel/*.c src/drivers/*.c src/gfx/*.c src/ui/*.c src/toolbox/*.c src/m68k/*.c src/mac68k/*.c src/sane/*.c src/ppc/*.c)
+SRCS_C := $(wildcard src/net/*.c src/kernel/*.c src/drivers/*.c src/gfx/*.c src/ui/*.c src/toolbox/*.c src/m68k/*.c src/mac68k/*.c src/sane/*.c src/ppc/*.c)
 OBJS   := $(SRCS_S:%.S=$(BUILD)/%.o) $(SRCS_C:%.c=$(BUILD)/%.o)
 DEPS   := $(OBJS:.o=.d)
 
-.PHONY: all clean run run-headless install disasm test sdimage send test-usb
+.PHONY: all clean run run-headless install disasm test sdimage send test-usb test-net
 
 .DEFAULT_GOAL := all
 include sdk/app.mk
@@ -91,6 +91,17 @@ $(BUILD)/usb-virt/usbtest.elf: $(USBT_SRCS) tests/usb-virt/link.ld $(wildcard sr
 
 test-usb: $(BUILD)/usb-virt/usbtest.elf
 	python3 tests/usb-virt/run.py $<
+
+# Network stack test: src/net/net.c over virtio-net on QEMU's "virt"
+# machine and its user-mode network, against servers run.py starts.
+NETT_SRCS := tests/usb-virt/start.S tests/usb-virt/hal.c tests/net-virt/main.c \
+             src/drivers/virtio.c src/drivers/virtio_net.c src/net/net.c src/kernel/kprintf.c
+$(BUILD)/net-virt/nettest.elf: $(NETT_SRCS) tests/usb-virt/link.ld $(wildcard src/include/*.h) src/drivers/virtio.h
+	@mkdir -p $(@D)
+	$(CC) $(CFLAGS) -nostdlib -fuse-ld=lld -Wl,-T,tests/usb-virt/link.ld $(NETT_SRCS) -o $@
+
+test-net: $(BUILD)/net-virt/nettest.elf
+	python3 tests/net-virt/run.py $<
 
 # Send the kernel to a Pi over serial (tools/sendkernel.py), then stay on
 # as a console.  make send PORT=/dev/cu.usbserial-XXXX [BAUD=921600]
@@ -218,6 +229,9 @@ test: $(BUILD)/System.rsrc $(BUILD)/ROM.rsrc $(BUILD)/apps/Sketch.elf $(M68K_APP
 	python3 tests/host/check_pict_ours.py $(BUILD)/tests/pict
 	$(HOSTCC) -std=c11 -O1 -Wall -Wextra -Isrc/include -Isrc tests/host/test_utils.c $(TB_QD) -o $(BUILD)/tests/test_utils
 	$(BUILD)/tests/test_utils $(BUILD)/System.rsrc
+	@# Network stack: a scripted peer, then fuzzing (AddressSanitizer + UBSan)
+	$(HOSTCC) -std=c11 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined -Isrc/include -Isrc tests/host/test_net.c src/net/net.c -o $(BUILD)/tests/test_net
+	$(BUILD)/tests/test_net
 	@# Toolbox: keyboard layouts ('KCHR') and KeyTranslate
 	$(HOSTCC) -std=c11 -O1 -Wall -Wextra -Isrc/include -Isrc tests/host/test_kchr.c src/toolbox/kchr.c $(TB_QD) -o $(BUILD)/tests/test_kchr
 	$(BUILD)/tests/test_kchr $(BUILD)/ROM.rsrc

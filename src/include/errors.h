@@ -14,6 +14,12 @@
 #define E_RDONLY   (-30)
 #define E_PIPE     (-32)     /* USB: endpoint stalled */
 #define E_RANGE    (-34)
+#define E_AGAIN    (-11)     /* not yet: try again */
+#define E_NOTCONN  (-107)    /* network: not connected */
+#define E_CONNREFUSED (-111) /* network: refused (reset) */
+#define E_CONNRESET (-104)   /* network: reset by the other end */
+#define E_HOSTUNREACH (-113) /* network: no route, or no answer */
+#define E_NETDOWN  (-100)    /* network: no interface or no address */
 #define E_NOTEMPTY (-39)
 #define E_BADFS    (-74)
 #define E_TIMEOUT  (-110)

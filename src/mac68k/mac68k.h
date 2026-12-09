@@ -45,6 +45,21 @@ struct mac68k_ae {
     int16_t rtid;
 };
 
+#define MAC68K_PPC_LIBS 16                /* shared libraries an application can have */
+/* Where a PowerPC application's shared libraries come from (9f): the
+ * host looks for the library fragment called `name` (the application's
+ * own file, then beside it, then the Extensions folder) and gives its
+ * bytes, which `release` gives back, and its versions from 'cfrg'. */
+struct mac68k_libcode {
+    uint8_t *data;
+    uint32_t len;
+    uint32_t current, old_def;          /* 0: no version */
+};
+struct mac68k_libfinder {
+    bool (*find)(void *ctx, const char *name, struct mac68k_libcode *out);
+    void (*release)(void *ctx, uint8_t *data);
+    void *ctx;
+};
 struct mac68k_app {
     struct m68k_cpu cpu;                /* first: the exception hook gets back to the app from it */
     int16_t resfile;                    /* its resource fork: CODE and its other resources */
@@ -94,6 +109,19 @@ struct mac68k_app {
      * (routine, procInfo, ISA) gives the same UPP back */
     Ptr ppc_rd[64];
     int ppc_nrd;
+    /* Its shared libraries (9f): the ones it imports, loaded before it,
+     * and the ones it opens with GetSharedLibrary. Ninefold's own
+     * (InterfaceLib, MathLib ...) have no fragment. */
+    struct mac68k_ppclib {
+        char name[64];
+        int8_t builtin;                 /* -1: a PEF fragment; else which of Ninefold's */
+        bool inited;                    /* its initialization routine has run */
+        bool imported;                  /* another fragment imports it: it stays loaded */
+        int16_t opened;                 /* GetSharedLibrary connections to it */
+        struct pef_fragment frag;
+    } ppc_libs[MAC68K_PPC_LIBS];
+    int ppc_nlibs;
+    struct mac68k_libfinder libfinder;
 };
 
 /* What the host does when an application must end at once (ExitToShell,
@@ -130,6 +158,14 @@ extern struct mac68k_app *mac68k_current;
 bool mac68k_is_app(int16_t resfile);
 
 /* ---- PowerPC applications (9c; docs/PPC.md) ---- */
+/* Find a library fragment called `name` (case doesn't matter) in this
+ * resource file's 'cfrg' 0: for the PowerPC, in the data fork. Then where
+ * it is (length 0: to the end) and its versions. For hosts' finders. */
+bool mac68k_cfrg_library(int16_t resfile, const char *name, uint32_t *offset, uint32_t *length,
+                         uint32_t *current, uint32_t *old_def);
+/* The memory the libraries the fragment imports (and theirs) need, found
+ * with lf; what can't be found counts nothing. */
+uint32_t mac68k_ppc_libs_size(const uint8_t *code, uint32_t len, const struct mac68k_libfinder *lf);
 /* Is this resource file a PowerPC application: a 'cfrg' 0 resource with
  * an application fragment for the PowerPC in the data fork? Then where
  * the fragment is (length 0: to the end of the data fork) and the stack
@@ -143,7 +179,7 @@ uint32_t mac68k_ppc_size(const uint8_t *code, uint32_t len, uint32_t stack);
  * processor. 0, or -1 with a sentence in `why`. mac68k_run, _files and
  * _unload then work as for a 68k application. */
 int mac68k_load_ppc(struct mac68k_app *app, int16_t resfile, const char *name, const uint8_t *code,
-                    uint32_t len, uint32_t stack, char *why, int cap);
+                    uint32_t len, uint32_t stack, const struct mac68k_libfinder *lf, char *why, int cap);
 /* The memory its stack and A5 world need (from CODE 0), or 0 if CODE 0
  * is missing or unreadable. The Process Manager makes its heap that much
  * bigger. */

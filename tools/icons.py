@@ -681,6 +681,23 @@ def interest_app():
     return c
 
 
+def abacus_app():
+    """Abacus: a wooden frame with beads on three rods."""
+    c = Art()
+    wood = lin_v(3, 29, c8(196, 140, 80), c8(130, 80, 35))
+    c.rect(3, 4, 29, 28, wood, c8(80, 45, 15), r=1.5)
+    c.rect(6, 7, 26, 25, lin_v(7, 25, c8(255, 248, 230), c8(235, 222, 195)), c8(110, 70, 30))
+    beads = ((c8(230, 60, 60), c8(150, 20, 30)), (c8(250, 200, 70), c8(190, 120, 10)),
+             (c8(80, 150, 230), c8(30, 80, 160)))
+    for k, (hi, lo) in enumerate(beads):
+        y = 11 + k * 5.5
+        c.line([(6, y), (26, y)], c8(90, 60, 30), 0.9)
+        for j, x in enumerate((9, 12.5, 16) if k != 1 else (9, 19.5, 23)):
+            c.ellipse(x, y, 1.9, 2.1, lin_v(y - 2, y + 2, hi, lo), c8(60, 30, 20))
+            c.ellipse(x - 0.6, y - 0.8, 0.7, 0.5, (1, 1, 1, 0.55))
+    return c
+
+
 def plotter_app():
     """Plotter: graph paper with a curve."""
     c = Art()
@@ -876,7 +893,7 @@ ALL = None
 def preview(path):
     draws = [d for _, d in GENERIC] + [sample_app, sample_doc, sketch_app, notes_app, notes_doc, hello68k_app,
                                         jotter_app, jotter_doc, custom_icon, almanac_app, swatches_app,
-                                        interest_app, plotter_app, gazette_app, courier_app, telegraph_app,
+                                        interest_app, abacus_app, plotter_app, gazette_app, courier_app, telegraph_app,
                                         sonar_app]
     scale, pad_ = 3, 4
     bg = (200, 200, 230)

@@ -353,7 +353,9 @@ static int fail(struct pef_fragment *f, char *why, int cap, const char *fmt, con
 static bool entry(struct pef_fragment *f, int32_t sect, uint32_t off, uint32_t *out)
 {
     *out = 0;
-    if (sect == -1)
+    /* none: section -1, or (as Retro68's MakePEF writes for a library
+     * without a main) a section with offset -1 */
+    if (sect == -1 || off == 0xffffffffu)
         return true;
     if (sect < 0 || sect >= f->nsect || !f->addr[sect] || off > f->size[sect] || f->size[sect] - off < 8)
         return false;
@@ -515,6 +517,100 @@ bool pef_find_export(const struct pef_fragment *f, const char *name, uint32_t *a
         return true;
     }
     return false;
+}
+
+/* The export table, if the kept loader section holds a sound one. */
+static bool exports(const struct pef_fragment *f, const uint8_t **ld, uint32_t *strings, uint64_t *keys,
+                    uint64_t *table, uint32_t *n)
+{
+    if (!f->loader || f->loader_len < 56)
+        return false;
+    *ld = Gn(f->loader, f->loader_len);
+    uint32_t len = f->loader_len, hash = be32(*ld + 44), power = be32(*ld + 48);
+    *strings = be32(*ld + 40);
+    *n = be32(*ld + 52);
+    if (power > 16 || *n > 65536 || *strings > len)
+        return false;
+    *keys = hash + 4ull * (1u << power);
+    *table = *keys + 4ull * *n;
+    return *table + 10ull * *n <= len;
+}
+
+uint32_t pef_export_count(const struct pef_fragment *f)
+{
+    const uint8_t *ld;
+    uint32_t strings, n;
+    uint64_t keys, table;
+    return exports(f, &ld, &strings, &keys, &table, &n) ? n : 0;
+}
+
+bool pef_export_at(const struct pef_fragment *f, uint32_t i, char *name, int cap, uint32_t *addr, int *cls)
+{
+    const uint8_t *ld;
+    uint32_t strings, n, len = f->loader_len;
+    uint64_t keys, table;
+    if (!exports(f, &ld, &strings, &keys, &table, &n) || i >= n || cap < 1)
+        return false;
+    uint32_t nl = be32(ld + keys + 4 * i) >> 16;
+    const uint8_t *e = ld + table + 10 * i;
+    uint32_t off = be32(e) & 0xffffff;
+    if (off > len - strings || nl > len - strings - off)
+        return false;
+    int16_t sect = (int16_t)be16(e + 8);
+    uint32_t v = be32(e + 4);
+    if (sect == -2)
+        *addr = v;
+    else if (sect >= 0 && sect < f->nsect && f->addr[sect] && v < f->size[sect])
+        *addr = f->addr[sect] + v;
+    else
+        return false;
+    uint32_t k = nl < (uint32_t)cap - 1 ? nl : (uint32_t)cap - 1;
+    memcpy(name, ld + strings + off, k);
+    name[k] = 0;
+    if (cls)
+        *cls = e[0] & 0x0f;
+    return true;
+}
+
+int pef_imported_libraries(const uint8_t *d, uint32_t len, struct pef_library *out, int max)
+{
+    if (!pef_is_container(d, len))
+        return -1;
+    uint32_t nsect = be16(d + 32);
+    if (nsect > PEF_MAX_SECTIONS || 40 + 28 * nsect > len)
+        return -1;
+    const uint8_t *ld = NULL;
+    uint32_t ldlen = 0;
+    for (uint32_t s = 0; s < nsect; s++) {
+        const uint8_t *h = d + 40 + 28 * s;
+        uint32_t clen = be32(h + 16), coff = be32(h + 20);
+        if (h[24] == SECT_LOADER && coff <= len && clen <= len - coff) {
+            ld = d + coff;
+            ldlen = clen;
+        }
+    }
+    if (!ld || ldlen < 56)
+        return -1;
+    uint32_t nlibs = be32(ld + 24), strings = be32(ld + 40);
+    if (nlibs > 256 || 56ull + 24ull * nlibs > ldlen)
+        return -1;
+    for (uint32_t l = 0; l < nlibs; l++) {
+        const uint8_t *lib = ld + 56 + 24 * l;
+        const char *name = lstr(ld, ldlen, strings, be32(lib));
+        if (!name)
+            return -1;
+        if ((int)l >= max)
+            continue;
+        size_t k = strlen(name);
+        if (k > sizeof out[l].name - 1)
+            k = sizeof out[l].name - 1;
+        memcpy(out[l].name, name, k);
+        out[l].name[k] = 0;
+        out[l].old_imp = be32(lib + 4);
+        out[l].current = be32(lib + 8);
+        out[l].weak = lib[20] & 0x40;
+    }
+    return (int)nlibs;
 }
 
 void pef_unload(struct pef_fragment *f)

@@ -33,21 +33,55 @@
 #define PPC_STACK_MAX (4u << 20)
 
 /* Calls that are not Toolbox traps: written here. Their numbers follow
- * the glue's. */
+ * the glue's: first these, then the Code Fragment Manager's (9f), then
+ * MathLib's (src/ppc/mathlib.c). */
 enum {
     N_NewRoutineDescriptor, N_DisposeRoutineDescriptor, N_CallUniversalProc,
     N_BlockMoveData,
     N_FSOpen, N_OpenRF, N_FSClose, N_FSRead, N_FSWrite, N_GetFPos, N_SetFPos, N_GetEOF, N_SetEOF,
     N_Create, N_FSDelete, N_GetVRefNum, N_FlushVol, N_GetVol, N_SetVol,
-    N_NATIVE
+    N_GetSharedLibrary, N_GetDiskFragment, N_GetMemFragment, N_FindSymbol, N_CountSymbols, N_GetIndSymbol,
+    N_CloseConnection,
+    N_MATH,                                 /* then MathLib's, mathlib_fns[] order */
 };
-static const char *const native_names[N_NATIVE] = {
+static const char *const native_names[N_MATH] = {
     "NewRoutineDescriptor", "DisposeRoutineDescriptor", "CallUniversalProc",
     "BlockMoveData",
     "FSOpen", "OpenRF", "FSClose", "FSRead", "FSWrite", "GetFPos", "SetFPos", "GetEOF", "SetEOF",
     "Create", "FSDelete", "GetVRefNum", "FlushVol", "GetVol", "SetVol",
+    "GetSharedLibrary", "GetDiskFragment", "GetMemFragment", "FindSymbol", "CountSymbols", "GetIndSymbol",
+    "CloseConnection",
 };
+#define N_NATIVE (N_MATH + (uint32_t)mathlib_count)
 #define N_GLUE (sizeof ppc_glue_index / sizeof ppc_glue_index[0])
+
+static const char *native_name(uint32_t k)
+{
+    return k < N_MATH ? native_names[k] : mathlib_fns[k - N_MATH].name;
+}
+
+/* Ninefold's own libraries (9f), and what each exports: the Toolbox
+ * (InterfaceLib, and the libraries later systems moved parts of it to),
+ * the Code Fragment Manager's calls, MathLib. */
+enum { G_TOOLBOX = 1, G_CFM = 2, G_MATH = 4 };
+static const struct { const char *name; uint8_t groups; } builtin_libs[] = {
+    { "InterfaceLib", G_TOOLBOX | G_CFM },
+    { "CFragManager", G_CFM },
+    { "MathLib", G_MATH },
+    { "AppearanceLib", G_TOOLBOX },
+    { "ControlsLib", G_TOOLBOX },
+    { "DialogsLib", G_TOOLBOX },
+    { "MenusLib", G_TOOLBOX },
+    { "WindowsLib", G_TOOLBOX },
+    { "FontManager", G_TOOLBOX },
+    { "QuickDrawText", G_TOOLBOX },
+};
+#define N_BUILTIN ((int)(sizeof builtin_libs / sizeof builtin_libs[0]))
+
+static int native_group(uint32_t k)
+{
+    return k >= N_MATH ? G_MATH : k >= N_GetSharedLibrary ? G_CFM : G_TOOLBOX;
+}
 
 /* the glue, and a transition vector per call, in the system heap */
 static uint32_t glue_base, tvec_base;
@@ -95,56 +129,30 @@ static int glue_find(const char *name)
     return -1;
 }
 
-/* The Code Fragment Manager's import lookup: InterfaceLib only. */
-static bool ppc_resolve(void *ctx, const char *lib, const char *sym, int cls, uint32_t *addr)
+/* A symbol of one of Ninefold's own libraries: its transition vector. */
+static bool builtin_symbol(int b, const char *sym, uint32_t *addr)
 {
-    (void)ctx;
-    if (strcmp(lib, "InterfaceLib") || cls != PEF_TVECT_SYMBOL)
-        return false;
-    int i = glue_find(sym);
-    if (i < 0)
-        for (int k = 0; k < N_NATIVE; k++)
-            if (!strcmp(sym, native_names[k]))
-                i = (int)N_GLUE + k;
+    uint8_t g = builtin_libs[b].groups;
+    int i = (g & G_TOOLBOX) ? glue_find(sym) : -1;
+    for (uint32_t k = 0; i < 0 && k < N_NATIVE; k++)
+        if ((native_group(k) & g) && !strcmp(sym, native_name(k)))
+            i = (int)(N_GLUE + k);
     if (i < 0)
         return false;
     *addr = tvec_base + 8 * (uint32_t)i;
     return true;
 }
 
+static bool ppc_resolve(void *ctx, const char *lib, const char *sym, int cls, uint32_t *addr);
+static bool cfrg_member(int16_t resfile, int usage, const char *name, uint32_t *offset, uint32_t *length,
+                        uint32_t *stack, uint32_t *current, uint32_t *old_def);
+static uint32_t cfm_native(struct mac68k_app *app, int n);
+static uint32_t math_native(struct mac68k_app *app, int k);
+
 /* ---- the 'cfrg' resource ---- */
 bool mac68k_is_ppc_app(int16_t resfile, uint32_t *offset, uint32_t *length, uint32_t *stack)
 {
-    int16_t cur = CurResFile();
-    UseResFile(resfile);
-    Handle h = Get1Resource(FOUR_CC('c', 'f', 'r', 'g'), 0);
-    UseResFile(cur);
-    if (!h || !deref(h))
-        return false;
-    uint32_t p = deref(h), n = (uint32_t)GetHandleSize(h);
-    bool found = false;
-    /* the header: 32 bytes, version 1 at 8, the member count at 30; each
-     * member: architecture, ..., stack size at 16, usage at 22 (1: an
-     * application), where at 23 (1: the data fork), offset, length, ...,
-     * its own size at 40 */
-    if (n >= 32 && rd32(p + 8) == 1) {
-        uint32_t count = rd16(p + 30), m = 32;
-        for (uint32_t i = 0; i < count && m + 42 <= n; i++) {
-            uint32_t size = rd16(p + m + 40);
-            if (rd32(p + m) == FOUR_CC('p', 'w', 'p', 'c') && rd8(p + m + 22) == 1 && rd8(p + m + 23) == 1) {
-                *offset = rd32(p + m + 24);
-                *length = rd32(p + m + 28);
-                *stack = rd32(p + m + 16);
-                found = true;
-                break;
-            }
-            if (size < 42)
-                break;
-            m += size;
-        }
-    }
-    ReleaseResource(h);
-    return found;
+    return cfrg_member(resfile, 1, NULL, offset, length, stack, NULL, NULL);
 }
 
 static uint32_t ppc_stack_size(uint32_t stack)
@@ -154,7 +162,8 @@ static uint32_t ppc_stack_size(uint32_t stack)
     return stack < PPC_STACK_MIN ? PPC_STACK_MIN : stack > PPC_STACK_MAX ? PPC_STACK_MAX : stack;
 }
 
-uint32_t mac68k_ppc_size(const uint8_t *code, uint32_t len, uint32_t stack)
+/* the memory a fragment's sections take, 0 if it can't be read */
+static uint32_t pef_mem(const uint8_t *code, uint32_t len)
 {
     if (!pef_is_container(code, len))
         return 0;
@@ -168,7 +177,13 @@ uint32_t mac68k_ppc_size(const uint8_t *code, uint32_t len, uint32_t stack)
             return 0;
         total += sz + 4096;                         /* its block, alignment and header */
     }
-    return total + ppc_stack_size(stack) + MAC68K_STACK + 4096;
+    return total;
+}
+
+uint32_t mac68k_ppc_size(const uint8_t *code, uint32_t len, uint32_t stack)
+{
+    uint32_t m = pef_mem(code, len);
+    return m ? m + ppc_stack_size(stack) + MAC68K_STACK + 4096 : 0;
 }
 
 /* ---- the PowerPC's memory: guest memory, nothing else ---- */
@@ -456,6 +471,10 @@ static uint32_t ppc_native(struct mac68k_app *app, int n)
         return 0;
     }
     default:
+        if (n >= N_MATH)
+            return math_native(app, n - N_MATH);
+        if (n >= N_GetSharedLibrary)
+            return cfm_native(app, n);
         return ppc_file_call(app, n);
     }
 }
@@ -576,6 +595,8 @@ static uint32_t ppc_file_call(struct mac68k_app *app, int n)
     return (uint32_t)(int32_t)paramErr;
 }
 
+#include "mac68k/cfm.inc"
+
 /* r2 holds the call's number (the transition vector's TOC word). */
 static void ppc_import(struct mac68k_app *app)
 {
@@ -655,7 +676,7 @@ static bool ppc_exception(struct mac68k_app *app)
 
 /* ---- loading and running ---- */
 int mac68k_load_ppc(struct mac68k_app *app, int16_t resfile, const char *name, const uint8_t *code,
-                    uint32_t len, uint32_t stack, char *why, int cap)
+                    uint32_t len, uint32_t stack, const struct mac68k_libfinder *lf, char *why, int cap)
 {
     memset(app, 0, sizeof *app);
     fm_proc_init(&app->fm, NULL);
@@ -665,6 +686,8 @@ int mac68k_load_ppc(struct mac68k_app *app, int16_t resfile, const char *name, c
     mm_set_defs(&menu_defs);
     app->resfile = resfile;
     app->ppc = true;
+    if (lf)
+        app->libfinder = *lf;
     size_t nl = strlen(name);
     if (nl > 31)
         nl = 31;
@@ -687,7 +710,8 @@ int mac68k_load_ppc(struct mac68k_app *app, int16_t resfile, const char *name, c
     app->stack_top = app->world + MAC68K_STACK;
     app->a5 = app->stack_top + 128;
     app->ppc_stack_top = app->ppc_stack + ss;
-    if (pef_load(&app->frag, code, len, ppc_resolve, app, why, cap)) {
+    /* the libraries it imports (and theirs), then it */
+    if (cfm_load_imports(app, code, len, why, cap) || pef_load(&app->frag, code, len, ppc_resolve, app, why, cap)) {
         mac68k_unload(app);
         return -1;
     }
@@ -732,7 +756,8 @@ static bool ppc_run_app(struct mac68k_app *app, uint64_t budget)
     mac68k_current = app;
     if (!app->ppc_started) {
         app->ppc_started = true;
-        if (app->frag.init) {
+        cfm_init_pending(app);                      /* its libraries' initialization routines */
+        if (app->frag.init && !app->done) {
             /* its initialization routine, given a CFragInitBlock (Mac OS
              * Runtime Architectures 3-15): nothing in it Ninefold fills in
              * but the fragment's location kind (in the data fork) */

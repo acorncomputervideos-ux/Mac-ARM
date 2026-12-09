@@ -4,9 +4,12 @@ code; a development aid for docs/PPC.md, from the layout in "Mac OS
 Runtime Architectures", chapter 8).
 
     pefinfo.py FILE              the data fork holding the container
-    pefinfo.py --missing FILE    only the imports Ninefold's InterfaceLib
-                                 doesn't have (src/mac68k/ppcglue_gen.inc
-                                 and powerpc.inc's native calls)
+    pefinfo.py --missing FILE    only the imports from Ninefold's own
+                                 libraries (InterfaceLib, MathLib, ...) that
+                                 they don't have (src/mac68k/ppcglue_gen.inc,
+                                 powerpc.inc's native calls, src/ppc/mathlib.c);
+                                 a library that isn't one of those must be
+                                 found beside the application (9f)
 """
 import os
 import re
@@ -44,17 +47,36 @@ def read(path):
             w, = struct.unpack(">I", ld[56 + 24 * nlibs + 4 * k:60 + 24 * nlibs + 4 * k])
             imports.append((lib, cstr(ld, stro + (w & 0xffffff)), CLASSES.get((w >> 24) & 15, "?"),
                             bool(w >> 24 & 0x80) or bool(opts & 0x40)))
-    return sects, (ms, mo), (is_, io), (ts, to), imports, nrel
+    exports = []
+    keys = hasho + 4 * (1 << power)
+    table = keys + 4 * nexp
+    for k in range(nexp):
+        key, = struct.unpack(">I", ld[keys + 4 * k:keys + 4 * k + 4])
+        w, val, sect = struct.unpack(">IIh", ld[table + 10 * k:table + 10 * k + 10])
+        name = ld[stro + (w & 0xffffff):stro + (w & 0xffffff) + (key >> 16)].decode("mac_roman")
+        exports.append((name, CLASSES.get((w >> 24) & 15, "?"), sect, val))
+    return sects, (ms, mo), (is_, io), (ts, to), imports, nrel, exports
 
 
 def ninefold_names():
+    """Ninefold's own libraries: {name: the symbols it exports}."""
     here = os.path.dirname(os.path.abspath(__file__))
     root = os.path.dirname(here)
-    names = set(re.findall(r'\{ "(\w+)", \d+ \}', open(os.path.join(root, "src/mac68k/ppcglue_gen.inc")).read()))
-    inc = open(os.path.join(root, "src/mac68k/powerpc.inc")).read()
-    m = re.search(r"native_names\[N_NATIVE\] = \{(.*?)\};", inc, re.S)
-    names |= set(re.findall(r'"(\w+)"', m.group(1)))
-    return names
+    src = lambda p: open(os.path.join(root, p)).read()
+    toolbox = set(re.findall(r'\{ "(\w+)", \d+ \}', src("src/mac68k/ppcglue_gen.inc")))
+    inc = src("src/mac68k/powerpc.inc")
+    m = re.search(r"native_names\[N_MATH\] = \{(.*?)\};", inc, re.S)
+    native = re.findall(r'"(\w+)"', m.group(1))
+    cfm = set(native[native.index("GetSharedLibrary"):])
+    toolbox |= set(native) - cfm
+    m = re.search(r"mathlib_fns\[\] = \{(.*?)\};", src("src/ppc/mathlib.c"), re.S)
+    math = set(re.findall(r'"(\w+)"', m.group(1)))
+    groups = {"G_TOOLBOX": toolbox, "G_CFM": cfm, "G_MATH": math}
+    m = re.search(r"builtin_libs\[\] = \{(.*?)\};", inc, re.S)
+    libs = {}
+    for name, g in re.findall(r'\{ "(\w+)", ([\w| ]+) \}', m.group(1)):
+        libs[name] = set().union(*(groups[x.strip()] for x in g.split("|")))
+    return libs
 
 
 def main():
@@ -64,22 +86,27 @@ def main():
         args = args[1:]
     if len(args) != 1:
         sys.exit(__doc__)
-    sects, main_, init, term, imports, nrel = read(args[0])
+    sects, main_, init, term, imports, nrel, exports = read(args[0])
     if missing:
         have = ninefold_names()
         for lib, name, cls, weak in imports:
-            if lib != "InterfaceLib" or name not in have:
+            if lib in have and name not in have[lib]:
                 print("%s %s (%s%s)" % (lib, name, cls, ", weak" if weak else ""))
         return
     for i, kind, total, unp, clen, coff, align, inst in sects:
         print("section %d: %-16s %7d bytes in memory, %7d in the file%s" %
               (i, kind, total, clen, "" if inst else " (not instantiated)"))
     for what, (s, o) in (("main", main_), ("init", init), ("term", term)):
-        if s >= 0:
+        if s >= 0 and o != 0xffffffff:         # MakePEF writes "none" as offset -1
             print("%s: section %d + 0x%x" % (what, s, o))
     print("%d imports, relocations for %d sections" % (len(imports), nrel))
     for lib, name, cls, weak in imports:
         print("  %s %s (%s%s)" % (lib, name, cls, ", weak" if weak else ""))
+    if exports:
+        print("%d exports" % len(exports))
+        for name, cls, sect, val in sorted(exports):
+            where = "section %d + 0x%x" % (sect, val) if sect >= 0 else "absolute 0x%x" % val
+            print("  %s (%s, %s)" % (name, cls, where))
 
 
 if __name__ == "__main__":

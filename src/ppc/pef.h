@@ -69,5 +69,25 @@ int pef_load(struct pef_fragment *f, const uint8_t *data, uint32_t len,
 /* An exported symbol's address (and class), false if not exported. */
 bool pef_find_export(const struct pef_fragment *f, const char *name, uint32_t *addr, int *cls);
 
+/* Its exported symbols by index (0 .. pef_export_count - 1), for the Code
+ * Fragment Manager's CountSymbols and GetIndSymbol: the name (cut to
+ * cap - 1 characters), address and class. false: no such index. */
+uint32_t pef_export_count(const struct pef_fragment *f);
+bool pef_export_at(const struct pef_fragment *f, uint32_t i, char *name, int cap, uint32_t *addr, int *cls);
+
+/* A library a container imports from (9f): its name, the oldest and
+ * current versions of it the importer works with (0: any), and whether
+ * it may be missing (weak). */
+struct pef_library {
+    char name[64];
+    uint32_t old_imp, current;
+    bool weak;
+};
+
+/* The libraries the container in data[0..len) imports from, in order,
+ * without loading it: how many there are (at most `max` are filled in),
+ * or -1 if it isn't a container or its loader section is damaged. */
+int pef_imported_libraries(const uint8_t *data, uint32_t len, struct pef_library *out, int max);
+
 /* Give back its memory. */
 void pef_unload(struct pef_fragment *f);

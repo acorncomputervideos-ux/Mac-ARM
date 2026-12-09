@@ -12,6 +12,7 @@
  * the text editor opens a document as the Finder gives it, saves it,
  * saves a new one through the Save dialog and opens it again through the
  * Open dialog, all with the File Manager on the real FAT driver. */
+#include <dirent.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -165,6 +166,61 @@ static bool is_ppc(int16_t rf)
 
 static bool is_app(int16_t rf) { return rf > 0 && (mac68k_is_app(rf) || is_ppc(rf)); }
 
+/* The host's library finder (9f): the "._" AppleDouble files in the
+ * application's folder whose 'cfrg' has the library; its data fork is the
+ * file of the same name without "._". */
+static char lib_dir[512];
+static int libs_found;
+static bool hide_libs;                  /* as if the libraries weren't there */
+
+static bool host_find_library(void *ctx, const char *name, struct mac68k_libcode *out)
+{
+    const char *dir = ctx;
+    if (hide_libs)
+        return false;
+    DIR *d = opendir(dir);
+    if (!d)
+        return false;
+    struct dirent *e;
+    bool ok = false;
+    while (!ok && (e = readdir(d))) {
+        if (strncmp(e->d_name, "._", 2))
+            continue;
+        char path[1024];
+        snprintf(path, sizeof path, "%s/%s", dir, e->d_name);
+        int16_t saved = CurResFile();
+        int16_t rf = open_appledouble(path);
+        UseResFile(saved);
+        if (rf <= 0)
+            continue;
+        uint32_t off, len, cur, old, n = 0;
+        if (mac68k_cfrg_library(rf, name, &off, &len, &cur, &old)) {
+            snprintf(path, sizeof path, "%s/%s", dir, e->d_name + 2);
+            uint8_t *all = read_all(path, &n);
+            if (all && off <= n) {
+                if (!len || len > n - off)
+                    len = n - off;
+                memmove(all, all + off, len);
+                *out = (struct mac68k_libcode){ all, len, cur, old };
+                ok = true;
+                libs_found++;
+            } else {
+                free(all);
+            }
+        }
+        CloseResFile(rf);
+        UseResFile(saved);
+    }
+    closedir(d);
+    return ok;
+}
+
+static void host_release_library(void *ctx, uint8_t *data)
+{
+    (void)ctx;
+    free(data);
+}
+
 /* Load the 68k or PowerPC application in resource file rf. For the
  * PowerPC, ._Name's data fork, Name, holds the code fragment. */
 static int load_any(struct mac68k_app *a, int16_t rf, const char *name, char *why, int cap)
@@ -191,7 +247,14 @@ static int load_any(struct mac68k_app *a, int16_t rf, const char *name, char *wh
     }
     if (!len || len > n - off)
         len = n - off;
-    int r = mac68k_load_ppc(a, rf, name, code + off, len, stack, why, cap);
+    snprintf(lib_dir, sizeof lib_dir, "%s", data);
+    char *slash = strrchr(lib_dir, '/');
+    if (slash)
+        *slash = 0;
+    else
+        snprintf(lib_dir, sizeof lib_dir, ".");
+    static const struct mac68k_libfinder lf = { host_find_library, host_release_library, lib_dir };
+    int r = mac68k_load_ppc(a, rf, name, code + off, len, stack, &lf, why, cap);
     free(code);
     if (!r)
         printf("  %s (PowerPC): code at %08x, data at %08x, %u imports, %u relocation instructions\n", name,
@@ -496,6 +559,59 @@ static void test_almanac(const char *path)
     CHECK(app.done && !app.crashed, "Command-Q quits Almanac (%s)", app.why);
     printf("  Almanac%s: %llu instructions, %llu Toolbox calls\n", app.ppc ? " (PowerPC)" : "", ran(&app),
            calls(&app));
+    mac68k_unload(&app);
+    CloseResFile(rf);
+}
+
+/* ---- Abacus and AbacusLib, built with Retro68 (apps68k/retro68/abacus):
+ * PowerPC shared libraries (9f). Its dialog's lines are items 2 to 6. */
+static bool line_is(int16_t item, const char *want);
+
+static void test_abacus(const char *path)
+{
+    int16_t rf = open_appledouble(path);
+    CHECK(is_app(rf), "Abacus is an application");
+    if (rf <= 0)
+        return;
+    UseResFile(rf);
+
+    /* without AbacusLib beside it, it doesn't start, and says why */
+    char why[200] = "";
+    hide_libs = true;
+    int r = load_any(&app, rf, "Abacus", why, sizeof why);
+    hide_libs = false;
+    CHECK(r != 0 && strstr(why, "\"AbacusLib\""), "Abacus without AbacusLib: %d, \"%s\"", r, why);
+    if (!r)
+        mac68k_unload(&app);
+    printf("  Abacus without its library: \"...because %s\"\n", why);
+
+    int found = libs_found;
+    if (launch(rf, "Abacus")) {
+        CloseResFile(rf);
+        return;
+    }
+    CHECK(libs_found == found + 1, "AbacusLib was found beside Abacus (%d)", libs_found - found);
+    int n = app.ppc_nlibs;
+    struct step idle[] = { { MOVE, 300, 300 }, { MOVE, 301, 300 } };
+    drive(idle, 2);
+    CHECK(!app.crashed, "Abacus runs (%s)", app.why);
+    CHECK(line_is(2, "AbacusLib: gcd(1071, 462) = 21, 12! = 479001600"), "calls into AbacusLib");
+    CHECK(line_is(3, "MathLib: sqrt(2) = 1.414214, sin(30\xA1) = 0.500000"), "MathLib's sqrt and sin");
+    CHECK(line_is(4, "1000 saved at 5% for 10 years: 1628.89"), "AbacusLib uses MathLib's pow");
+    CHECK(line_is(5, "Found by name: AbacusLib 1.0, 5 symbols, 4 calls"), "GetSharedLibrary finds the same copy");
+    CHECK(line_is(6, "Asked for NoSuchLib: error -2804"), "a missing library is cfragNoLibraryErr");
+    /* Return works it all out again: the library's count carries on */
+    struct step again[] = { { KEY, '\r', 0 }, { MOVE, 300, 300 }, { MOVE, 301, 300 } };
+    drive(again, 3);
+    CHECK(line_is(5, "Found by name: AbacusLib 1.0, 5 symbols, 8 calls"), "AbacusLib keeps its data");
+    CHECK(app.ppc_nlibs == n, "GetSharedLibrary and CloseConnection leave the loaded libraries as they were (%d, %d)",
+          n, app.ppc_nlibs);
+    struct step quit[] = { { CMDKEY, 'q', 0 }, { MOVE, 300, 300 } };
+    drive(quit, 2);
+    run_to_end("Abacus", 20000000);
+    CHECK(app.done && !app.crashed, "Command-Q quits Abacus (%s)", app.why);
+    printf("  Abacus (PowerPC): %d code fragments, %llu instructions, %llu Toolbox calls\n", app.ppc_nlibs,
+           ran(&app), calls(&app));
     mac68k_unload(&app);
     CloseResFile(rf);
 }
@@ -1221,6 +1337,9 @@ int main(int argc, char **argv)
         test_courier(courier_ppc);
     if (courier_ppc && telegraph_ppc && card && jotter)
         test_telegraph(courier_ppc, telegraph_ppc);
+    const char *abacus = getenv("NINEFOLD_PPC_ABACUS");
+    if (abacus)
+        test_abacus(abacus);
     if (!almanac_ppc)
         printf("  (NINEFOLD_PPC_ALMANAC not set: no PowerPC applications were tried; see docs/PPC.md)\n");
 

@@ -219,7 +219,7 @@ work.
 | `src/mac68k/powerpc.inc` | running a fragment: InterfaceLib, Mixed Mode, the process (part of the 68k dispatcher) |
 | `src/mac68k/ppcglue_gen.inc` | InterfaceLib's routines, made by `tools/traps68k.py ppc` |
 | `tests/host/test_pef.c` | the loader's host test |
-| `tools/pefinfo.py` | lists a fragment's sections, entry points and imports |
+| `tools/pefinfo.py` | lists a fragment's sections, entry points, imports and exports |
 
 ### What makes an application a PowerPC one
 
@@ -333,11 +333,9 @@ outside the application's memory, a jump into it, or a misaligned
 
 ### What doesn't work yet
 
-* **Only InterfaceLib.** An application that imports any other shared
-  library (MathLib, ControlsLib, AppearanceLib, QuickTime, its own
-  libraries) is refused, naming the first symbol it needs. Retro68's
-  applications link their C library statically and import only
-  InterfaceLib (and weakly, a few others).
+* **Shared libraries** came in 9f (below). Libraries Ninefold has no
+  stand-in for (QuickTime, Open Transport, StdCLib and the rest) are
+  refused unless the application imports them weakly.
 * **No data imports.** InterfaceLib's low-memory and QuickDraw globals
   (`qd` lives in the application, as on Mac OS) are not exported as
   data symbols.
@@ -383,3 +381,146 @@ short, and 4,000 randomly damaged containers, all under AddressSanitizer
 and UndefinedBehaviorSanitizer, with the heap checked for leaks after
 each. The whole path (loading, InterfaceLib, Mixed Mode, the process)
 is checked by running the Retro68 samples in `test_mac68k`.
+
+## Shared libraries (milestone 9f)
+
+![Abacus, a PowerPC application with a shared library of its own](media/ninefold-m9f-abacus.png)
+
+Ninefold's Code Fragment Manager loads shared libraries as well as
+applications: PEF fragments of their own, and a set of built-in ones.
+As in 9c, all of it is original code written from *Inside Macintosh:
+PowerPC System Software* and *Mac OS Runtime Architectures*; no Apple
+library is loaded or included.
+
+| | |
+|---|---|
+| `src/mac68k/cfm.inc` | the Code Fragment Manager: finding, loading, versions, init routines, the calls below |
+| `src/ppc/mathlib.h`, `src/ppc/mathlib.c` | MathLib, a clean-room stand-in, on Ninefold's SANE arithmetic |
+| `src/toolbox/process.c` | where a library is looked for on the card |
+| `apps68k/retro68/abacus` | Abacus and AbacusLib, the sample |
+| `tests/host/test_mathlib.c` | MathLib against the host's C library |
+
+### Finding a library
+
+An imported library is first matched, by name and without regard to
+case, against Ninefold's own libraries:
+
+| Library | What it exports |
+|---|---|
+| `InterfaceLib` | the Toolbox (9c), and the Code Fragment Manager calls |
+| `CFragManager` | the Code Fragment Manager calls |
+| `MathLib` | the floating-point functions below |
+| `AppearanceLib`, `ControlsLib`, `DialogsLib`, `MenusLib`, `WindowsLib`, `FontManager`, `QuickDrawText` | the same Toolbox routines as InterfaceLib, for programs linked against the split Mac OS 8 and 9 libraries |
+
+Anything else is a library of the program's own, looked for, as Mac OS
+did, in this order: a `'cfrg'` member of the application's own file,
+then the files of type `'shlb'` in the application's folder, then those
+in `ninefold/Extensions` on the card. A file is a match when its
+`'cfrg'` has a library member for the PowerPC (`usage` 0) with that
+name; its data fork, from the member's offset and length, is the PEF
+container. The file's name does not matter.
+
+A library that imports others has them loaded first, depth first, so
+each is ready before anything that uses it; one that imports itself
+through others is refused rather than looping. Versions are checked as
+the book says: a library's current version must be at least the
+importer's oldest acceptable one, and the library's oldest definition
+no newer than the version the importer was linked against (0 meaning
+none was given). A missing or unacceptable library stops the launch,
+naming it ("it needs the shared library "AbacusLib", which isn't beside
+it or in ninefold/Extensions"), unless it was imported weakly, in which
+case its symbols are 0. Each library's init routine runs, with its
+`CFragInitBlock` (connection, locator and name), after the libraries it
+needs and before the application's own; a failing one stops the
+launch.
+
+Each application has its own copy of each library (its data sections
+included), as with Mac OS's default "per context" sharing: two
+applications using AbacusLib don't see each other's data.
+
+### The calls
+
+`GetSharedLibrary`, `GetDiskFragment`, `GetMemFragment`, `FindSymbol`,
+`CountSymbols`, `GetIndSymbol` and `CloseConnection`, from InterfaceLib
+or CFragManager. `kReferenceCFrag` gives a connection to the copy
+already loaded, if there is one (so a library found by name shares its
+data with the one the application imports); `kFindCFrag` only looks;
+`kPrivateCFragCopy` loads a separate copy. A connection ID is
+`'CF'` in its high half and the library's slot in the low half.
+`CloseConnection` runs the library's term routine and unloads it once
+nothing imports it and no connection is open. The errors are the ones
+documented: `cfragNoLibraryErr` (-2804), `cfragNoSymbolErr` (-2802),
+`cfragConnectionIDErr` (-2801), `cfragFragmentFormatErr` (-2806), `cfragUnresolvedErr` (-2807),
+`cfragImportTooOldErr` and `cfragImportTooNewErr` (-2813, -2814),
+`cfragInitLoopErr` (-2815), `cfragInitFunctionErr` (-2821),
+`cfragArchitectureErr` (-2823) and `cfragNoPrivateMemErr` (-2809).
+Symbols from a built-in library are transition vectors only.
+
+### MathLib
+
+MathLib's functions are worked out with Ninefold's 80-bit SANE
+arithmetic (milestone 8g) and rounded once to double, so the results
+are those of `fp.h` on a Power Macintosh, give or take the last bit
+for the transcendental ones: `sqrt`, `sin`, `cos`, `tan`, `asin`,
+`acos`, `atan`, `atan2`, `sinh`, `cosh`, `tanh`, `asinh`, `acosh`,
+`atanh`, `exp`, `exp2`, `expm1`, `log`, `log2`, `log10`, `log1p`,
+`logb`, `pow`, `hypot`, `fabs`, `floor`, `ceil`, `trunc`, `rint`,
+`nearbyint`, `round`, `rinttol`, `roundtol`, `fmod`, `remainder`,
+`copysign`, `fdim`, `fmax`, `fmin`, `nextafterd`, `ldexp`, `scalb`,
+`frexp`, `modf`, and `__isnand`, `__isfinited`, `__isnormald`,
+`__signbitd`. Each follows the rounding mode in the application's
+FPSCR, and raises its exception flags there (inexact, overflow,
+underflow, division by zero, invalid), as the C99 Annex F special cases
+say (`pow(-8, 1.0/3)` is a NaN with invalid; `pow(-0, -3)` is -infinity
+with division by zero).
+
+`tests/host/test_mathlib.c` checks about 190,000 values against the
+host's C library, in the default rounding mode: the exact functions
+(`sqrt`, rounding, `fmod`, `remainder`, `frexp`, `ldexp` and the like)
+bit for bit, the elementary ones within 2 units in the last place of
+glibc (where they differ, a 50-digit computation found Ninefold's result
+the closer one in the cases checked), over ordinary values and the
+special ones (zeros, infinities, NaNs, denormals, the edges of each
+function); and that a directed rounding mode reaches the result. The
+exception flags are not compared yet.
+
+Not there: `__fpclassifyd` and `relation`, whose return values Ninefold
+can't check against a published source; `gamma`, `lgamma`, `erf`,
+`erfc`; the `long double` forms; and the decimal conversions
+(`dec2num`, `num2dec` and the like).
+
+### Abacus and AbacusLib
+
+The sample: an application, Abacus, and a shared library of its own,
+AbacusLib (`apps68k/retro68/abacus`), PowerPC only. AbacusLib is built
+the way Retro68's SharedLibrary sample shows (an XCOFF shared object
+with an export list, MakePEF, then Rez with a `'cfrg'` naming it), and
+imports `pow` from MathLib in turn. Abacus imports AbacusLib and
+MathLib, and shows five lines: calls into AbacusLib; `sqrt` and `sin`
+from MathLib; an AbacusLib call that uses MathLib; AbacusLib found
+again by name (`GetSharedLibrary`, `FindSymbol`, `CountSymbols`), with
+its count of calls showing it is the same copy; and
+`GetSharedLibrary("NoSuchLib")`, which gives -2804. On the card both
+files go in `Applications/PowerPC/`.
+
+`test_mac68k` runs it with the same checks: each line, its count still
+going after Again, the loaded libraries the same after
+`CloseConnection`, and, with AbacusLib hidden, a launch refused with
+the message above. `tests/host/test_pef.c` checks the exports by index
+and the imported-library list.
+
+### What doesn't work yet (shared libraries)
+
+* **Term routines at quit.** A library's term routine runs on
+  `CloseConnection`, not when the application quits; its memory goes
+  with the application's heap either way.
+* **Data imports from the built-in libraries** (as in 9c); a library of
+  the program's own may export data, which Retro68 can't make.
+* **No sharing between applications.** Each has its own copy of every
+  library, including the ones whose `'cfrg'` asks for global sharing.
+* **Libraries Ninefold doesn't provide**: StdCLib, Open Transport,
+  QuickTime, the Thread Manager and the rest. Weak imports of them load
+  as 0.
+* Retro68's MakePEF writes "no main" as section 1, offset -1, where the
+  book says section -1; the loader takes either.
+

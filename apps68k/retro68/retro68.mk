@@ -42,11 +42,13 @@ endif
 # The same applications built for the PowerPC (9c; docs/PPC.md):
 # RETRO68PPC names a Retro68 toolchain built with PowerPC support (the
 # directory holding powerpc-apple-macos/). Almanac, Courier and Telegraph
-# build for both; each becomes $(BUILD)/appsppc/Name, its data fork the
+# build for both, and Abacus (with its library AbacusLib) is PowerPC
+# only; each becomes $(BUILD)/appsppc/Name, its data fork the
 # PEF code fragment, beside ._Name with its resources. The others use
 # 68k features (inline 68k code, 68k definition stubs, the 68881).
 RETRO68PPC ?=
 PPC_APPS :=
+PPC_LIBS :=
 
 ifneq ($(RETRO68PPC),)
 PPC_TOOLCHAIN := $(RETRO68PPC)/powerpc-apple-macos/cmake/retroppc.toolchain.cmake
@@ -66,4 +68,13 @@ endef
 $(eval $(call ppc_app,Almanac,almanac,NfAl))
 $(eval $(call ppc_app,Courier,courier,NfCo))
 $(eval $(call ppc_app,Telegraph,telegraph,NfTg))
+$(eval $(call ppc_app,Abacus,abacus,NfAb))
+
+# Abacus imports AbacusLib (9f), a shared library built beside it: its
+# data fork is the PEF fragment, ._AbacusLib its 'cfrg'. On the card it
+# goes in the same folder as Abacus, where the Code Fragment Manager looks.
+$(BUILD)/appsppc/AbacusLib: $(BUILD)/appsppc/Abacus
+	cp '$(BUILD)/retroppc/abacus/%AbacusLib.ad' $(BUILD)/appsppc/._AbacusLib
+	cp '$(BUILD)/retroppc/abacus/AbacusLib.pef' $@
+PPC_LIBS := $(BUILD)/appsppc/AbacusLib
 endif

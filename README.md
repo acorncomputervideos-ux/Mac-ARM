@@ -107,7 +107,12 @@ the SD card. There is no Linux underneath, and it is not SheepShaver.
 > applications on it: a PEF loader and Code Fragment Manager, and an
 > InterfaceLib of Ninefold's own that reaches the same Toolbox 68k
 > programs use, with Mixed Mode for callbacks; Almanac, Courier and
-> Telegraph built for PowerPC with Retro68 run, Apple events and all. Refinement
+> Telegraph built for PowerPC with Retro68 run, Apple events and all.
+> Milestone 9f adds shared libraries: a program's own PEF libraries,
+> found beside it or in `ninefold/Extensions`, the Code Fragment
+> Manager's calls (`GetSharedLibrary`, `FindSymbol` and the rest), and
+> a clean-room MathLib on Ninefold's SANE arithmetic; Abacus and
+> AbacusLib, an original sample, use all three. Refinement
 > R1 polishes the desktop: an Application menu to switch between and
 > hide programs, desktop icons for every volume, dragging that moves or
 > copies into any folder or volume, Put Away from the Bin, and a Copy
@@ -152,9 +157,10 @@ the SD card. There is no Linux underneath, and it is not SheepShaver.
 > system software is used. Most real 68k software
 > still needs parts Ninefold doesn't have yet (printing, MacTCP, Colour QuickDraw's devices, a 68040),
 > and stops with a
-> message naming the missing call. PowerPC applications that import
-> anything but InterfaceLib (or a call Ninefold's InterfaceLib lacks)
-> are refused with a message naming it, and PowerPC code is interpreted,
+> message naming the missing call. PowerPC applications that need a
+> library Ninefold doesn't provide (StdCLib, Open Transport, QuickTime)
+> or a call its InterfaceLib lacks are refused with a message naming
+> it, and PowerPC code is interpreted,
 > not yet translated, so it is slow for heavy work.
 > See [docs/ROADMAP.md](docs/ROADMAP.md).
 

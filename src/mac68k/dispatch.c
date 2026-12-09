@@ -43,6 +43,8 @@
 #include "toolbox/aem.h"
 #include "toolbox/sound.h"
 #include "vfs.h"
+#include "ppc/mathlib.h"
+#include "sane/xf.h"
 
 #ifdef HOST_TEST
 #include <stdio.h>
@@ -89,6 +91,7 @@ struct seltrap { uint16_t word; uint8_t sel, argbytes, resbytes; const char *nam
 static void say(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
 static void mixed_mode(struct mac68k_app *app);                 /* powerpc.inc */
 static bool ppc_run_app(struct mac68k_app *app, uint64_t budget);
+static void cfm_unload_all(struct mac68k_app *app);
 static void end_app(struct mac68k_app *app, const char *fmt, ...) __attribute__((format(printf, 2, 3)));
 
 static void say(const char *fmt, ...)
@@ -2157,6 +2160,7 @@ void mac68k_unload(struct mac68k_app *app)
     app->world = 0;
     if (app->ppc) {
         pef_unload(&app->frag);
+        cfm_unload_all(app);
         if (app->ppc_stack)
             DisposePtr(app->ppc_stack);
         app->ppc_stack = 0;

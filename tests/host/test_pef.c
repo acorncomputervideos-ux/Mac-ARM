@@ -237,6 +237,21 @@ static void good(void)
     CHECK(pef_find_export(&f, "__start", &a, &cls) && a == S2 + 0xF0 && cls == PEF_TVECT_SYMBOL, "export __start");
     CHECK(pef_find_export(&f, "absval", &a, &cls) && a == 0x1234 && cls == PEF_DATA_SYMBOL, "export absval");
     CHECK(!pef_find_export(&f, "absva", &a, &cls) && !pef_find_export(&f, "nothing", &a, &cls), "no such export");
+    /* the exports by index (CountSymbols, GetIndSymbol) */
+    char nm[8];
+    bool both = pef_export_count(&f) == 2;
+    for (uint32_t i = 0; both && i < 2; i++)
+        both = pef_export_at(&f, i, nm, sizeof nm, &a, &cls) &&
+               (strcmp(nm, "__start") ? !strcmp(nm, "absval") && a == 0x1234 : a == S2 + 0xF0);
+    CHECK(both && !pef_export_at(&f, 2, nm, sizeof nm, &a, &cls), "the exports by index");
+    CHECK(pef_export_at(&f, 0, nm, 4, &a, &cls) && strlen(nm) == 3, "an export's name cut to fit");
+    /* the libraries it imports, from the container alone */
+    struct pef_library libs[2];
+    int n = pef_imported_libraries(buf, blen, libs, 1);
+    CHECK(n == 2 && !strcmp(libs[0].name, "LibA") && !libs[0].weak, "the imported libraries");
+    n = pef_imported_libraries(buf, blen, libs, 2);
+    CHECK(n == 2 && !strcmp(libs[1].name, "LibB") && !libs[1].old_imp && !libs[1].current, "...both of them");
+    CHECK(pef_imported_libraries(buf, 100, libs, 2) == -1, "...not from a truncated container");
     pef_unload(&f);
     CHECK(FreeMem() == before, "unload gives back every block");
 }
@@ -255,6 +270,17 @@ static void failures_clean(void)
     build(false, true);
     CHECK(pef_load(&f, buf, blen, resolver, NULL, why, sizeof why) == -1, "a relocation past the section stops the load");
     CHECK(strstr(why, "damaged") != NULL, "...as damage");
+    CHECK(FreeMem() == before, "...leaving nothing behind");
+
+    /* MakePEF writes a library without a main as section 1, offset -1 */
+    build(false, false);
+    uint32_t L = (uint32_t)buf[40 + 28 * 3 + 20] << 24 | (uint32_t)buf[40 + 28 * 3 + 21] << 16 |
+                 (uint32_t)buf[40 + 28 * 3 + 22] << 8 | buf[40 + 28 * 3 + 23];
+    put32(L, 1); put32(L + 4, 0xFFFFFFFF);
+    CHECK(pef_load(&f, buf, blen, resolver, NULL, why, sizeof why) == 0 && !f.main, "a main at offset -1 is none");
+    pef_unload(&f);
+    put32(L + 4, 0x7FFFFFF0);
+    CHECK(pef_load(&f, buf, blen, resolver, NULL, why, sizeof why) == -1, "a main past its section is damage");
     CHECK(FreeMem() == before, "...leaving nothing behind");
 
     build(false, false);

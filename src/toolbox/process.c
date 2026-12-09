@@ -904,6 +904,91 @@ static uint8_t *read_fragment(const char *path, uint32_t off, uint32_t len, uint
     return all;
 }
 
+/* ---- PowerPC shared libraries (9f) ----
+ * The Code Fragment Manager asks for a library by its fragment name. It
+ * is looked for, as on a Mac, in the application's own file, then in the
+ * files of type 'shlb' beside it, then in the Extensions folder
+ * (ninefold/Extensions on the card). */
+#define LIB_EXTENSIONS "/boot/ninefold/Extensions"
+
+static bool lib_in_resfile(int16_t rf, const char *path, const char *name, struct mac68k_libcode *out)
+{
+    uint32_t off, len, cur, old;
+    if (!mac68k_cfrg_library(rf, name, &off, &len, &cur, &old))
+        return false;
+    uint32_t got = 0;
+    uint8_t *d = read_fragment(path, off, len, &got);
+    if (!d)
+        return false;
+    *out = (struct mac68k_libcode){ d, got, cur, old };
+    return true;
+}
+
+static bool lib_in_file(const char *path, const char *name, struct mac68k_libcode *out)
+{
+    int16_t saved = CurResFile();
+    int16_t rf = OpenResFilePath(path);
+    UseResFile(saved);
+    if (rf < 0)
+        return false;
+    bool ok = lib_in_resfile(rf, path, name, out);
+    CloseResFile(rf);
+    UseResFile(saved);
+    return ok;
+}
+
+struct lib_dir { char names[24][VFS_MAX_NAME]; int n; };
+
+static int lib_dir_entry(void *ctx, const struct vfs_dirent *e)
+{
+    struct lib_dir *d = ctx;
+    if (!e->dir && e->type == FOUR_CC('s', 'h', 'l', 'b') && d->n < 24)
+        ksnprintf(d->names[d->n++], VFS_MAX_NAME, "%s", e->name);
+    return 0;
+}
+
+static bool lib_in_folder(const char *dir, const char *skip, const char *name, struct mac68k_libcode *out)
+{
+    static struct lib_dir d;
+    d.n = 0;
+    if (vfs_list(dir, lib_dir_entry, &d))
+        return false;
+    char path[sizeof procs[0].path];
+    for (int i = 0; i < d.n; i++) {
+        ksnprintf(path, sizeof path, "%s/%s", dir, d.names[i]);
+        if (skip && !strcmp(path, skip))
+            continue;
+        if (lib_in_file(path, name, out))
+            return true;
+    }
+    return false;
+}
+
+static bool find_library(void *ctx, const char *name, struct mac68k_libcode *out)
+{
+    struct process *pr = ctx;
+    if (pr->resfile >= 0 && lib_in_resfile(pr->resfile, pr->path, name, out))
+        return true;
+    char home[sizeof pr->path];
+    ksnprintf(home, sizeof home, "%s", pr->path);
+    for (int i = (int)strlen(home) - 1; i > 0; i--)
+        if (home[i] == '/') {
+            home[i] = 0;
+            break;
+        }
+    if (lib_in_folder(home, pr->path, name, out) || lib_in_folder(LIB_EXTENSIONS, pr->path, name, out)) {
+        kprintf("process: \"%s\" uses the shared library \"%s\"\n", pr->name, name);
+        return true;
+    }
+    return false;
+}
+
+static void release_library(void *ctx, uint8_t *data)
+{
+    (void)ctx;
+    kfree(data);
+}
+
 bool proc_is_application(const char *path)
 {
     struct vfs_dirent d;
@@ -961,13 +1046,16 @@ static int launch_68k(int p, const char *path, const char *doc, char *why, int w
     /* R3: a heap of its own, as on a Mac: what its SIZE resource prefers,
      * and room for its stack and A5 world. Its code, its resources and
      * everything it allocates go there, and all of it goes when it quits. */
+    struct mac68k_libfinder lf = { find_library, release_library, pr };
     uint32_t world = ppc ? mac68k_ppc_size(code, code_len, frag_stack) : mac68k_world_size(rf);
+    if (ppc && world)
+        world += mac68k_ppc_libs_size(code, code_len, &lf) + (256u << 10);   /* and room to open more */
     bool heap = world && pr->m68k && pr->stack && new_heap(pr, world);
     THz z = GetZone();
     if (heap)
         SetZone(pr->zone);
     int loaded = !heap ? -1
-                 : ppc ? mac68k_load_ppc(pr->m68k, rf, pr->name, code, code_len, frag_stack, lw, sizeof lw)
+                 : ppc ? mac68k_load_ppc(pr->m68k, rf, pr->name, code, code_len, frag_stack, &lf, lw, sizeof lw)
                        : mac68k_load(pr->m68k, rf, pr->name, lw, sizeof lw);
     kfree(code);
     code = NULL;

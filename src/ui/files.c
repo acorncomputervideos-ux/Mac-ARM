@@ -1018,12 +1018,6 @@ static void move_to(int idx, const char *dir)
     set_msg(C_SHADOW, "Moved \"%s\" to \"%s\".", name, dn);
 }
 
-static void move_into(int idx, int target)
-{
-    char dir[sizeof cwd];
-    if (folder_of(target, dir, sizeof dir))
-        move_to(idx, dir);
-}
 
 /* ---- copying to the card ---------------------------------------------------- */
 static struct layout copy_L;                 /* the window, to show progress in */
@@ -1045,47 +1039,89 @@ static void copy_progress(void *ctx, uint64_t done, uint64_t total)
     gfx_present();                              /* now, not when the copy is over */
 }
 
-/* The selection dropped on the card's icon: copied to the card's top
- * level from another volume, moved there from a folder on the card. */
-static void drop_on_card(const struct layout *L, int idx)
+/* The parent folder of a path ("/V/a/b" -> "/V/a"). */
+static void parent_of(const char *path, char *out, int cap)
+{
+    int n = (int)strlen(path);
+    while (n > 1 && path[n - 1] != '/')
+        n--;
+    n = MIN(n - 1, cap - 1);
+    memcpy(out, path, (size_t)MAX(n, 0));
+    out[MAX(n, 0)] = 0;
+}
+
+/* Item `idx` dropped on the folder `dir` (any volume's): moved there on
+ * its own volume, copied there from another one, or copied with Option
+ * held, as the Finder does. */
+static void drop_into(const struct layout *L, int idx, const char *dir, bool copy)
 {
     struct ent *e = &ents[idx];
-    char from[sizeof cwd + 260], root[40], made[300];
-    struct vfs_volume *sv, *cv;
+    char from[sizeof cwd + 260], made[sizeof cwd + 300], here[sizeof cwd + 260];
+    struct vfs_volume *sv, *dv;
     const char *r1, *r2;
     item_path(e, from, sizeof from);
-    if (vfs_resolve(from, &sv, &r1) || vfs_resolve("/boot", &cv, &r2)) {
-        set_msg(C_ERROR, "There is no card to copy to.%s%s", "", "");
-        return;
-    }
-    ksnprintf(root, sizeof root, "/%s", cv->name);
-    if (sv == cv) {
-        bool at_root = true;                    /* only one "/" after the volume's name */
-        for (const char *c = r1 + (*r1 == '/'); *c; c++)
-            at_root &= *c != '/';
-        if (!at_root)
-            move_to(idx, root);
-        return;
-    }
     char name[64];
     ksnprintf(name, sizeof name, "%s", e->d.name);
+    if (vfs_resolve(from, &sv, &r1) || vfs_resolve(dir, &dv, &r2)) {
+        set_msg(C_ERROR, "Can't find where \"%s\" should go.%s", name, "");
+        return;
+    }
+    size_t fl = strlen(from);
+    if (!strcmp(dir, from) || (prefix(dir, from) && dir[fl] == '/')) {
+        set_msg(C_ERROR, "\"%s\" can't go inside itself.%s", name, "");
+        return;
+    }
+    parent_of(from, here, sizeof here);
+    if (sv == dv && !copy) {
+        if (strcmp(here, dir))
+            move_to(idx, dir);                  /* (already there: nothing to do) */
+        return;
+    }
+    if (!dv->writable) {
+        set_msg(C_ERROR, "Can't copy \"%s\": %s", name, vfs_strerror(E_RDONLY));
+        return;
+    }
+    const char *dn = dir;
+    for (const char *c = dir; *c; c++)
+        if (*c == '/' && c[1])
+            dn = c + 1;
+    bool same_place = !strcmp(here, dir);       /* Option-drag within its folder: a copy beside it */
+    char cname[VFS_MAX_NAME];
+    const char *as = NULL;
+    if (same_place) {
+        struct vfs_dirent st;
+        char path[sizeof cwd + 300];
+        for (int i = 1; i < 1000; i++) {
+            if (i == 1)
+                ksnprintf(cname, sizeof cname, "%s copy", name);
+            else
+                ksnprintf(cname, sizeof cname, "%s copy %d", name, i);
+            ksnprintf(path, sizeof path, "%s/%s", dir, cname);
+            if (vfs_stat(path, &st) == E_NOENT)
+                break;
+        }
+        as = cname;
+    }
     copy_L = *L;
     copy_name = name;
     copy_pct = -1;
     copy_progress(NULL, 0, 1);
-    int r = vfs_copy(from, root, NULL, made, sizeof made, copy_progress, NULL);
+    int r = vfs_copy(from, dir, as, made, sizeof made, copy_progress, NULL);
     if (r == E_EXIST && ask_replace(name, false)) {
         r = vfs_delete(made);
         iconpos_forget(made);
         if (!r) {
             copy_pct = -1;
-            r = vfs_copy(from, root, NULL, made, sizeof made, copy_progress, NULL);
+            r = vfs_copy(from, dir, as, made, sizeof made, copy_progress, NULL);
         }
     }
-    if (r)
+    if (r) {
         set_msg(C_ERROR, "Can't copy \"%s\": %s", name, vfs_strerror(r));
-    else
-        set_msg(C_SHADOW, "Copied \"%s\" to \"%s\".", name, cv->name);
+        return;
+    }
+    if (!strcmp(dir, cwd) || same_place)
+        reload();
+    set_msg(C_SHADOW, "Copied \"%s\" to \"%s\".", name, dn);
 }
 
 /* An item's outline, in global coordinates, for DragGrayRgn. */
@@ -1138,10 +1174,12 @@ enum win_kind files_drag(rect_t r, int x, int y, int gdx, int gdy)
     if (off == (int32_t)0x80008000 || off == 0)
         return WIN_FILES;
     int dh = (int16_t)(off & 0xffff), dv = (int16_t)(off >> 16), ex = x + dh, ey = y + dv;
+    bool copy = em_modifiers() & optionKey;
+    char dir[sizeof cwd];
     /* dropped on the desktop's icons */
-    switch (desktop_drop_target(ex + gdx, ey + gdy)) {
-    case DROP_CARD:
-        drop_on_card(&L, idx);
+    switch (desktop_drop_target(ex + gdx, ey + gdy, dir, sizeof dir)) {
+    case DROP_VOLUME:
+        drop_into(&L, idx, dir, copy);
         return WIN_FILES;
     case DROP_BIN:
         files_move_to_bin();
@@ -1151,9 +1189,12 @@ enum win_kind files_drag(rect_t r, int x, int y, int gdx, int gdy)
     }
     /* dropped on a folder: move it there */
     int target = hit_item(&L, ex, ey);
-    char dir[sizeof cwd];
     if (target != SEL_NOTHING && target != idx && folder_of(target, dir, sizeof dir)) {
-        move_into(idx, target);
+        drop_into(&L, idx, dir, copy);
+        return WIN_FILES;
+    }
+    if (copy && target == SEL_NOTHING && ex >= L.c.x && ex < L.c.x + L.lw && ey >= L.c.y && ey < L.status_y) {
+        drop_into(&L, idx, cwd, true);          /* Option-drag in its own window: a copy */
         return WIN_FILES;
     }
     /* dropped elsewhere in the window: its new place */
@@ -1321,6 +1362,56 @@ void files_open_bin(void)
 
 bool files_has_selection(void) { return !at_top() && sel >= 0 && sel < nents; }
 
+/* Where things in a Bin came from: "/V/.Bin/.origins", a line for each,
+ * "name in the Bin<TAB>the path it had". */
+#define ORIGINS "/.origins"
+
+/* Take the line for `binned` out of the list (into `was`, if not NULL),
+ * and add `add` instead (if not NULL). */
+static bool origins_edit(const char *bin, const char *binned, char *was, int cap, const char *add)
+{
+    char path[80];
+    ksnprintf(path, sizeof path, "%s" ORIGINS, bin);
+    void *buf = NULL;
+    uint32_t len = 0;
+    if (vfs_read_file(path, &buf, &len, 64 * 1024))
+        len = 0;
+    size_t bl = strlen(binned), cap_out = len + (add ? strlen(add) + bl + 4 : 0) + 1;
+    char *out = kmalloc(cap_out), *s = buf;
+    if (!out) {
+        kfree(buf);
+        return false;
+    }
+    bool found = false;
+    size_t n = 0;
+    for (uint32_t i = 0; i < len;) {
+        uint32_t j = i;
+        while (j < len && s[j] != '\n')
+            j++;
+        bool it = j - i > bl && !memcmp(s + i, binned, bl) && s[i + bl] == '\t';
+        if (it && !found) {
+            found = true;
+            if (was) {
+                int wl = MIN((int)(j - i - bl - 1), cap - 1);
+                memcpy(was, s + i + bl + 1, (size_t)wl);
+                was[wl] = 0;
+            }
+        } else if (j > i) {
+            memcpy(out + n, s + i, j - i);
+            n += j - i;
+            out[n++] = '\n';
+        }
+        i = j + 1;
+    }
+    if (add)
+        n += (size_t)ksnprintf(out + n, cap_out - n, "%s\t%s\n", binned, add);
+    if (found || add)
+        vfs_write_file(path, out, (uint32_t)n);
+    kfree(out);
+    kfree(buf);
+    return found;
+}
+
 void files_move_to_bin(void)
 {
     if (!files_has_selection())
@@ -1354,11 +1445,66 @@ void files_move_to_bin(void)
         set_msg(C_ERROR, "Can't move \"%s\" to the Bin: %s", name, vfs_strerror(r));
         return;
     }
+    const char *bn = to + strlen(dir) + 1;
+    origins_edit(dir, bn, NULL, 0, from);      /* for Put Away */
     iconpos_forget(from);
     save_positions();
     bin_items = -1;
     reload();
     set_msg(C_SHADOW, "Moved \"%s\" to the Bin.%s", name, "");
+}
+
+/* File > Put Away: an item in a Bin goes back to the folder it came from
+ * (its volume's top level if that folder has gone). */
+void files_put_away(void)
+{
+    if (!files_has_selection() || !in_bin(cwd))
+        return;
+    struct ent *e = &ents[sel];
+    char from[sizeof cwd + 260], bin[64], was[sizeof cwd + 260], dir[sizeof cwd + 260], name[64];
+    struct vfs_volume *v;
+    const char *rel;
+    item_path(e, from, sizeof from);
+    ksnprintf(name, sizeof name, "%s", e->d.name);
+    if (vfs_resolve(from, &v, &rel))
+        return;
+    bin_of(v, bin, sizeof bin);
+    parent_of(from, dir, sizeof dir);
+    if (strcmp(dir, bin))
+        return;                                 /* inside a folder in the Bin: drag it out */
+    struct vfs_dirent st;
+    bool known = origins_edit(bin, name, was, sizeof was, NULL);
+    if (known)
+        parent_of(was, dir, sizeof dir);
+    if (!known || vfs_stat(dir, &st) || !st.dir) {
+        ksnprintf(dir, sizeof dir, "/%s", v->name);
+        ksnprintf(was, sizeof was, "%s/%s", dir, name);
+    }
+    int r = vfs_rename(from, was);
+    if (r == E_EXIST) {
+        const char *wn = was + strlen(dir) + 1;
+        if (!ask_replace(wn, true)) {
+            origins_edit(bin, name, NULL, 0, was);  /* keep it for next time */
+            return;
+        }
+        r = vfs_delete(was);
+        iconpos_forget(was);
+        if (!r)
+            r = vfs_rename(from, was);
+    }
+    if (r) {
+        if (known)
+            origins_edit(bin, name, NULL, 0, was);
+        set_msg(C_ERROR, "Can't put away \"%s\": %s", name, vfs_strerror(r));
+        return;
+    }
+    bin_items = -1;
+    reload();
+    const char *dn = dir;
+    for (const char *c = dir; *c; c++)
+        if (*c == '/' && c[1])
+            dn = c + 1;
+    set_msg(C_SHADOW, "Put \"%s\" back in \"%s\".", was + strlen(dir) + 1, dn);
 }
 
 struct names { char (*n)[VFS_MAX_NAME]; int count, cap; };

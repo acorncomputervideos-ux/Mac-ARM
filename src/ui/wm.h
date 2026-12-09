@@ -60,8 +60,10 @@ enum win_kind files_drag(rect_t r, int x, int y, int dx, int dy);
 void files_clean_up(rect_t r);
 /* What a drop at global (gx, gy) lands on: the desktop's card or Bin
  * icon (not covered by a window), or nothing. */
-enum { DROP_NONE, DROP_CARD, DROP_BIN };
-int desktop_drop_target(int gx, int gy);
+enum { DROP_NONE, DROP_VOLUME, DROP_BIN };
+/* What a drag ends on at (gx, gy): a volume's desktop icon (its top
+ * folder in dir), the Bin, or nothing. */
+int desktop_drop_target(int gx, int gy, char *dir, int cap);
 
 /* Alerts the Files window puts up ('ALRT' resources in tools/mkrom.py). */
 enum { ALRT_REPLACE = 131, ALRT_EMPTY_BIN = 132 };
@@ -72,6 +74,7 @@ void files_bin_changed(void);             /* count again (volumes came or went) 
 bool files_showing_bin(void);
 void files_open_bin(void);                /* the boot card's Bin, in the Files window */
 void files_move_to_bin(void);             /* the selection */
+void files_put_away(void);                /* the selection in a Bin: back where it came from */
 int files_empty_bin(void);                /* 0 or the first error */
 bool files_has_selection(void);
 void files_duplicate(rect_t r);           /* File > Duplicate */

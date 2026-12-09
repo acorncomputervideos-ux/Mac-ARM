@@ -601,6 +601,23 @@ The shell's windows and controls are:
   running application to quit with a Quit Application Apple event, and
   are cancelled, with a stop alert that says why, if one can't be asked,
   refuses or hasn't quit after 20 seconds.
+- **Desktop icons for every volume** (R1b): below the card, each other
+  volume (an HFS partition or a mounted disk image) has its icon, and
+  double-clicking it opens it in the Files window. The Bin sits at the
+  bottom right.
+- **Dragging** (R1b): an item dropped on a folder in the window, on
+  "Enclosing Folder", or on a volume's desktop icon is moved there when
+  it is on the same volume and copied there from another volume, as the
+  Finder does (with the Replace alert when the name is taken, and the
+  copy's progress in the window's status line). Holding Option copies
+  instead of moving; Option-dragging an item within its own window makes
+  "*name* copy". A folder can't go inside itself, and a read-only volume
+  says so.
+- **Put Away** (File menu, Command-Y; R1b): an item in a Bin goes back
+  to the folder it was in when it was moved to the Bin, or to its
+  volume's top level if that folder has gone. Each Bin remembers where
+  its items came from in a hidden `.origins` file (one line for each:
+  its name in the Bin, a tab, its old path); Empty Bin removes it too.
 
 ![The Restart confirmation alert](media/ninefold-m6d-alert.png)
 

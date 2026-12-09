@@ -66,7 +66,11 @@ static WindowPtr wins[WIN_QD + 1];          /* one window per kind, made on firs
 static ControlHandle sbar[WIN_QD + 1];      /* vertical scroll bars: Files, Text */
 static ControlHandle radios[3];             /* Desktop Settings: picture mode */
 
-enum { SEL_NONE = -1, SEL_SD = 0, SEL_BIN = 1 };
+/* Desktop icons: the card, the Bin (at the bottom), and each other
+ * volume (an HFS partition or a mounted disk image) below the card:
+ * volume i (from 1) is icon SEL_VOL + i - 1. */
+enum { SEL_NONE = -1, SEL_SD = 0, SEL_BIN = 1, SEL_VOL = 2 };
+#define MAX_DESK_VOLS 8
 static int icon_sel = SEL_NONE;
 static int last_click_icon = SEL_NONE;
 static uint32_t last_click_when;
@@ -75,7 +79,7 @@ static uint32_t last_click_when;
 enum { MENU_APPLE = 128, MENU_FILE, MENU_EDIT, MENU_VIEW, MENU_SPECIAL, MENU_HELP };
 enum { I_ABOUT = 1, I_DESKSET = 3 };
 enum { I_NEW_FOLDER = 1, I_OPEN = 2, I_OPEN_VOLUME = 3, I_GET_INFO = 5, I_DUPLICATE = 6, I_MOVE_TO_BIN = 8,
-       I_CLOSE = 10 };
+       I_PUT_AWAY = 9, I_CLOSE = 11 };
 enum { I_AS_ICONS = 1, I_AS_LIST = 2, I_CLEAN_UP = 4 };
 enum { I_EMPTY_BIN = 1, I_MEMTEST = 2, I_CPU = 3, I_PDEMO = 4, I_QDDEMO = 5, I_RESTART = 7, I_SHUTDOWN = 8 };
 /* dialogs and alerts (tools/mkrom.py) */
@@ -715,11 +719,38 @@ static void scroll_by(int kind, int lines, int pages)
 }
 
 /* ---- Desktop -------------------------------------------------------------------- */
+static int desk_icons(void) { return SEL_VOL + MIN(MAX(vfs_volume_count() - 1, 0), MAX_DESK_VOLS); }
+
 static rect_t icon_rect(int i)
 {
     int x = screen.w - 80;
-    int y = MENU_H + 20 + i * 70;
-    return R(x, y, 64, 56);
+    if (i == SEL_BIN)
+        return R(x, screen.h - 80, 64, 56);
+    int slot = i == SEL_SD ? 0 : i - SEL_VOL + 1;
+    return R(x, MENU_H + 20 + slot * 70, 64, 56);
+}
+
+/* The volume an icon stands for, or NULL. */
+static struct vfs_volume *icon_volume(int i)
+{
+    if (i == SEL_SD)
+        return vfs_volume(0);
+    return i >= SEL_VOL && i < desk_icons() ? vfs_volume(i - SEL_VOL + 1) : NULL;
+}
+
+/* An icon32 on the desktop, darkened when selected. */
+static void draw_icon32(int i, const struct icon32 *ic, const char *label);
+static const struct icon32 *disk_icon(void)
+{
+    static struct icon32 *ic;
+    if (!ic) {
+        ic = kmalloc(sizeof *ic);
+        if (ic && !icon_get_family(kGenericHardDiskIconResource, false, ic)) {
+            kfree(ic);
+            ic = NULL;
+        }
+    }
+    return ic;
 }
 
 static void draw_icon(int i, const struct pixmap *pm, const char *label)
@@ -738,11 +769,33 @@ static void draw_icon(int i, const struct pixmap *pm, const char *label)
     gfx_text(lr.x + 2, lr.y + 1, label, icon_sel == i ? C_WHITE : C_BLACK);
 }
 
+static void draw_icon32(int i, const struct icon32 *ic, const char *label)
+{
+    rect_t r = icon_rect(i);
+    int cx = r.x + r.w / 2;
+    if (ic) {
+        static struct icon32 dark;
+        dark = *ic;
+        if (icon_sel == i)
+            icon_darken(&dark);
+        for (int y = 0; y < ICON_SIZE; y++)      /* straight to the screen, as the desktop draws */
+            for (int x = 0; x < ICON_SIZE; x++)
+                if (dark.px[y * ICON_SIZE + x] != ICON_CLEAR)
+                    gfx_pixel(cx - 16 + x, r.y + y, dark.px[y * ICON_SIZE + x]);
+    }
+    int tw = gfx_text_width(label);
+    rect_t lr = R(cx - tw / 2 - 2, r.y + 36, tw + 4, gfx_font_height() + 2);
+    gfx_fill(lr, icon_sel == i ? C_BLACK : C_WHITE);
+    gfx_text(lr.x + 2, lr.y + 1, label, icon_sel == i ? C_WHITE : C_BLACK);
+}
+
 static void draw_desktop(void)
 {
     appearance_draw(R(0, MENU_H, screen.w, screen.h - MENU_H));
     const char *vn = storage_volume_name();
     draw_icon(SEL_SD, &sdcard_pm, vn ? vn : (storage.state == STORAGE_PROBING ? "SD Card" : "No Card"));
+    for (int i = SEL_VOL; i < desk_icons(); i++)
+        draw_icon32(i, disk_icon(), icon_volume(i)->name);
     draw_icon(SEL_BIN, files_bin_count() > 0 ? &bin_full_pm : &bin_pm, "Bin");
 }
 
@@ -765,18 +818,14 @@ static void repaint_desktop(void)
     PaintOne(0, GetGrayRgn());
 }
 
+/* The column of icons at the right (volumes come and go there). */
 static void repaint_icons(void)
 {
-    RgnHandle r = NewRgn(), t = NewRgn();
-    for (int i = 0; i < 2; i++) {
-        rect_t ir = icon_rect(i);
-        Rect q = { (int16_t)ir.y, (int16_t)(ir.x - 20), (int16_t)(ir.y + ir.h), (int16_t)(ir.x + ir.w + 20) };
-        RectRgn(t, &q);
-        UnionRgn(r, t, r);
-    }
+    RgnHandle r = NewRgn();
+    rect_t ir = icon_rect(SEL_SD);
+    SetRectRgn(r, (int16_t)(ir.x - 40), (int16_t)ir.y, (int16_t)screen.w, (int16_t)screen.h);
     PaintOne(0, r);
     DisposeRgn(r);
-    DisposeRgn(t);
 }
 
 /* Everything: after the fonts or the desktop picture changed. */
@@ -1016,6 +1065,10 @@ static void adjust_menus(void)
         DisableItem(f, I_DUPLICATE);
         DisableItem(f, I_MOVE_TO_BIN);
     }
+    if (can && files_showing_bin())
+        EnableItem(f, I_PUT_AWAY);
+    else
+        DisableItem(f, I_PUT_AWAY);
     MenuHandle sp = GetMenuHandle(MENU_SPECIAL);
     if (sp) {
         if (files_bin_count() > 0)
@@ -1067,6 +1120,11 @@ static void do_command(int32_t choice)
             refresh(WIN_FILES);
         } else if (item == I_MOVE_TO_BIN && kind_of(FrontWindow()) == WIN_FILES) {
             files_move_to_bin();
+            sync_controls(WIN_FILES);
+            refresh(WIN_FILES);
+            repaint_icons();
+        } else if (item == I_PUT_AWAY && kind_of(FrontWindow()) == WIN_FILES) {
+            files_put_away();
             sync_controls(WIN_FILES);
             refresh(WIN_FILES);
             repaint_icons();
@@ -1233,22 +1291,27 @@ static void content_click(WindowPtr w, Point p, uint32_t when)
     }
 }
 
-int desktop_drop_target(int gx, int gy)
+int desktop_drop_target(int gx, int gy, char *dir, int cap)
 {
     WindowPtr w;
     if (FindWindow((Point){ (int16_t)gy, (int16_t)gx }, &w) != inDesk)
         return DROP_NONE;
-    if (rect_contains(icon_rect(SEL_SD), gx, gy))
-        return DROP_CARD;
     if (rect_contains(icon_rect(SEL_BIN), gx, gy))
         return DROP_BIN;
+    for (int i = 0; i < desk_icons(); i++) {
+        struct vfs_volume *v = icon_volume(i);
+        if (v && rect_contains(icon_rect(i), gx, gy)) {
+            ksnprintf(dir, (size_t)cap, "/%s", v->name);
+            return DROP_VOLUME;
+        }
+    }
     return DROP_NONE;
 }
 
 static void desk_click(const EventRecord *e)
 {
     int hit = SEL_NONE;
-    for (int i = 0; i < 2; i++)
+    for (int i = 0; i < desk_icons(); i++)
         if (rect_contains(icon_rect(i), e->where.h, e->where.v))
             hit = i;
     bool dbl = hit != SEL_NONE && hit == last_click_icon && e->when - last_click_when <= GetDblTime();
@@ -1260,6 +1323,14 @@ static void desk_click(const EventRecord *e)
     }
     if (dbl && hit == SEL_SD)
         open_volume();
+    if (dbl && hit >= SEL_VOL && icon_volume(hit)) {
+        char path[40];
+        ksnprintf(path, sizeof path, "/%s", icon_volume(hit)->name);
+        files_open(path);
+        open_kind(WIN_FILES);
+        update_title(WIN_FILES);
+        refresh(WIN_FILES);
+    }
     if (dbl && hit == SEL_BIN && vfs_volume_count()) {
         files_open_bin();
         open_kind(WIN_FILES);
@@ -1428,10 +1499,13 @@ static void idle(void)
     }
     if (files_desktop_changed())
         refresh(WIN_FILES);
-    static int bin_shown = -1;                  /* the Bin's icon: full or empty */
+    static int bin_shown = -1, vols_shown = -1; /* the Bin's icon: full or empty; the volumes */
     int full = files_bin_count() > 0;
-    if (full != bin_shown) {
+    if (full != bin_shown || vfs_volume_count() != vols_shown) {
         bin_shown = full;
+        vols_shown = vfs_volume_count();
+        if (icon_sel >= desk_icons())
+            icon_sel = SEL_NONE;
         repaint_icons();
     }
     if (wins[WIN_FILES] && wm_is_visible(wins[WIN_FILES])) {

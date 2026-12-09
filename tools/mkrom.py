@@ -105,7 +105,7 @@ def dlog_res(height, width, proc_id, title, ditl, visible=True, go_away=False, p
 MENUS = [
     (128, APPLE_TITLE, ["About Ninefold…", "-", "Desktop Settings…", "(Chooser"]),
     (129, "File", ["New Folder/N", "Open/O", "Open Volume", "-", "Get Info/I", "Duplicate/D", "-",
-                   "Move to Bin", "-", "Close Window/W"]),
+                   "Move to Bin", "Put Away/Y", "-", "Close Window/W"]),
     (130, "Edit", ["(Undo/Z", "-", "(Cut/X", "(Copy/C", "(Paste/V", "(Clear", "(Select All/A"]),
     (131, "View", ["as Icons", "as List", "-", "Clean Up"]),
     (132, "Special", ["Empty Bin…", "Memory Test", "CPU Monitor", "Parallel Demo",

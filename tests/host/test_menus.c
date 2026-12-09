@@ -130,7 +130,7 @@ int main(int argc, char **argv)
 
     MenuHandle file = GetMenuHandle(129), edit = GetMenuHandle(130), special = GetMenuHandle(132);
     uint8_t t[256];
-    CHECK(file && CountMenuItems(file) == 10, "File has 10 items");
+    CHECK(file && CountMenuItems(file) == 11, "File has 11 items");
     GetMenuItemText(file, 1, t);
     CHECK(t[0] == 10 && !memcmp(t + 1, "New Folder", 10) && ival(file, 1, GetItemCmd) == 'N', "New Folder /N");
     CHECK(!mm_item_enabled(file, 4) && mm_item_enabled(file, 3), "dividers are disabled");
@@ -179,7 +179,8 @@ int main(int argc, char **argv)
     DisposeMenu(wm);
 
     /* MenuKey */
-    CHECK(MenuKey('w') == (129 << 16 | 10), "Cmd-W is Close Window");
+    CHECK(MenuKey('w') == (129 << 16 | 11), "Cmd-W is Close Window");
+    CHECK(MenuKey('y') == (129 << 16 | 9), "Cmd-Y is Put Away");
     HiliteMenu(0);
     CHECK(MenuKey('d') == (129 << 16 | 6), "Cmd-D is Duplicate");
     CHECK(px(title_x(list, 129), 5) == 0x3355cc, "MenuKey highlights the title");

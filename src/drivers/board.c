@@ -70,6 +70,19 @@ void board_query(void)
         board.vc_mem_base = a;
         board.vc_mem_size = b;
     }
+    /* The firmware starts the ARM at a low clock (600 MHz on a Pi 400);
+     * an operating system raises it. Ask for the maximum the firmware
+     * allows (1.8 GHz on a Pi 400, 1.5 GHz on most Pi 4s); the firmware
+     * sets the voltage to suit, and still throttles if the chip gets hot. */
+    a = CLOCK_ARM;
+    if (mbox_tag(TAG_GET_MAX_CLOCK_RATE, &a, &b, 1) && b > 100000000 && b <= 3000000000u) {
+        uint32_t max = b;
+        mbox[0] = 9 * 4; mbox[1] = MBOX_REQUEST;
+        mbox[2] = TAG_SET_CLOCK_RATE; mbox[3] = 12; mbox[4] = 0;
+        mbox[5] = CLOCK_ARM; mbox[6] = max; mbox[7] = 0;    /* skip turbo = 0 */
+        mbox[8] = MBOX_TAG_LAST;
+        mbox_call(MBOX_CH_PROP);
+    }
     a = CLOCK_ARM;
     if (mbox_tag(TAG_GET_CLOCK_RATE, &a, &b, 1))
         board.arm_clock_hz = b;

@@ -11,9 +11,11 @@ kernel_address=0x80000
 enable_uart=1
 uart_2ndstage=0
 
-# Plain firmware framebuffer (no KMS overlay) - the kernel asks the firmware
-# for a 1024x768x32 surface through the mailbox. If your monitor has a
-# different native mode, the firmware scales the image to fit.
+# Screen size. Ninefold draws at this size; the firmware scales it to the
+# monitor. Desktop Settings can change these two lines (restart to apply).
+# Remove both to use the monitor's own size (up to 2048x1536).
+framebuffer_width=1024
+framebuffer_height=768
 disable_overscan=1
 hdmi_force_hotplug=1
 

@@ -266,7 +266,89 @@ void appearance_draw(rect_t r)
     }
 }
 
+/* ---- screen size: the framebuffer_width/height lines of /boot/config.txt ------- */
+#define CONFIG_PATH "/boot/config.txt"
+static const uint16_t sizes[][2] = {
+    { 1024, 768 }, { 1280, 1024 }, { 1440, 900 }, { 1680, 1050 }, { 1920, 1080 }, { 0, 0 },
+};
+static int cur_size = -2;       /* -2 not read yet, -1 something else */
+
+static bool line_key(const char *l, const char *e, const char *key, uint32_t *val)
+{
+    size_t n = strlen(key);
+    if ((size_t)(e - l) <= n || memcmp(l, key, n) != 0 || l[n] != '=')
+        return false;
+    uint32_t v = 0;
+    for (l += n + 1; l < e && *l >= '0' && *l <= '9'; l++)
+        v = v * 10 + (uint32_t)(*l - '0');
+    *val = v;
+    return true;
+}
+
+static void read_size(void)
+{
+    char *buf = NULL;
+    uint32_t len = 0, w = 0, h = 0;
+    cur_size = -1;
+    if (vfs_read_file(CONFIG_PATH, (void **)&buf, &len, 64 * 1024))
+        return;
+    for (uint32_t i = 0; i < len;) {
+        uint32_t j = i;
+        while (j < len && buf[j] != '\n')
+            j++;
+        line_key(buf + i, buf + j, "framebuffer_width", &w);
+        line_key(buf + i, buf + j, "framebuffer_height", &h);
+        i = j + 1;
+    }
+    kfree(buf);
+    for (int k = 0; k < (int)ARRAY_SIZE(sizes); k++)
+        if (sizes[k][0] == w && sizes[k][1] == h)
+            cur_size = k;
+}
+
+/* Rewrites config.txt with the chosen size, keeping every other line. */
+static int write_size(int k)
+{
+    char *buf = NULL;
+    uint32_t len = 0, w = 0;
+    int r = vfs_read_file(CONFIG_PATH, (void **)&buf, &len, 64 * 1024);
+    if (r)
+        return r;
+    char *out = kmalloc(len + 96);
+    if (!out) {
+        kfree(buf);
+        return E_NOMEM;
+    }
+    uint32_t n = 0;
+    bool done = false;
+    for (uint32_t i = 0; i < len;) {
+        uint32_t j = i;
+        while (j < len && buf[j] != '\n')
+            j++;
+        if (line_key(buf + i, buf + j, "framebuffer_width", &w) ||
+            line_key(buf + i, buf + j, "framebuffer_height", &w)) {
+            if (!done && sizes[k][0])
+                n += (uint32_t)ksnprintf(out + n, 96, "framebuffer_width=%u\nframebuffer_height=%u\n",
+                                         sizes[k][0], sizes[k][1]);
+            done = true;
+        } else {
+            memcpy(out + n, buf + i, (j < len ? j + 1 : j) - i);
+            n += (j < len ? j + 1 : j) - i;
+        }
+        i = j + 1;
+    }
+    if (!done && sizes[k][0])
+        n += (uint32_t)ksnprintf(out + n, 96, "%s[all]\nframebuffer_width=%u\nframebuffer_height=%u\n",
+                                 n && out[n - 1] != '\n' ? "\n" : "", sizes[k][0], sizes[k][1]);
+    r = vfs_write_file(CONFIG_PATH, out, n);
+    kfree(out);
+    kfree(buf);
+    kprintf("panel: screen size %ux%u: %s\n", sizes[k][0], sizes[k][1], r ? vfs_strerror(r) : "ok");
+    return r;
+}
+
 /* ---- control panel ------------------------------------------------------------- */
+static rect_t size_rect(rect_t c, int i) { return R(c.x + 20 + i * 88, c.y + c.h - 50, 82, 20); }
 static rect_t swatch_rect(rect_t c, int i) { return R(c.x + 20 + i * 44, c.y + 34, 36, 26); }
 static rect_t radio_rect(rect_t c, int i) { return R(c.x + 20, c.y + 104 + i * 22, 220, 18); }
 static rect_t preview_rect(rect_t c) { return R(c.x + c.w - 196, c.y + 98, 176, 132); }
@@ -319,6 +401,24 @@ void panel_draw(rect_t r)
     }
     ui_frame(R(p.x - 1, p.y - 1, p.w + 2, p.h + 2), C_BLACK);
 
+    if (cur_size == -2)
+        read_size();
+    ui_hline(c.x + 16, c.y + c.h - 76, c.w - 32, C_PLAT_DK);
+    char cs[80];
+    ksnprintf(cs, sizeof cs, "Screen size (now %d x %d; restart to change)", screen.w, screen.h);
+    ui_text(c.x + 20, c.y + c.h - 68, cs, C_BLACK);
+    for (int i = 0; i < (int)ARRAY_SIZE(sizes); i++) {
+        rect_t b = size_rect(c, i);
+        char l[16];
+        if (sizes[i][0])
+            ksnprintf(l, sizeof l, "%u x %u", sizes[i][0], sizes[i][1]);
+        else
+            ksnprintf(l, sizeof l, "Monitor's");
+        ui_fill(b, i == cur_size ? C_BLACK : C_PLAT_LT);
+        ui_frame(b, C_BLACK);
+        ui_text_clipped(b.x + 5, b.y + 4, l, b.w - 8, i == cur_size ? C_WHITE : C_BLACK);
+    }
+
     ui_fill(R(c.x, c.y + c.h - 20, c.w, 20), C_PLAT_LT);
     ui_hline(c.x, c.y + c.h - 20, c.w, C_PLAT_DK);
     if (!status[0]) {
@@ -342,6 +442,20 @@ bool panel_click(rect_t r, int x, int y)
             if (mode == PIC_TILE || mode == PIC_FILL)   /* the picture would hide the colour */
                 mode = PIC_NONE;
             save();
+            return true;
+        }
+    for (int i = 0; i < (int)ARRAY_SIZE(sizes); i++)
+        if (rect_contains(size_rect(c, i), x, y) && i != cur_size) {
+            int r = write_size(i);
+            if (!r) {
+                cur_size = i;
+                ksnprintf(status, sizeof status, "Screen size saved to config.txt. Restart to use it.");
+                status_col = C_BLACK;
+            } else {
+                ksnprintf(status, sizeof status, "Screen size not saved: %s%s", vfs_strerror(r),
+                          r == E_RDONLY ? " (add ninefold/allow-writes)" : "");
+                status_col = C_ERROR;
+            }
             return true;
         }
     return false;

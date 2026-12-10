@@ -151,22 +151,33 @@ int pcie_init(void)
     return 0;
 }
 
-uintptr_t pcie_enable_xhci(void)
+bool pcie_find_xhci(void)
 {
     uint32_t id = pcie_cfg_read(1, 0, 0, 0x00);
     uint32_t cls = pcie_cfg_read(1, 0, 0, 0x08) >> 8;
     if (id == 0xffffffff || id == 0) {
         kprintf("pcie: nothing at 01:00.0\n");
-        return 0;
+        return false;
     }
     kprintf("pcie: 01:00.0 %04x:%04x class %06x%s\n", id & 0xffff, id >> 16, cls,
             id == 0x34831106 ? " (VIA VL805)" : "");
     if (cls != 0x0c0330) {
         kprintf("pcie: 01:00.0 is not an xHCI controller\n");
-        return 0;
+        return false;
     }
+    return true;
+}
+
+uintptr_t pcie_enable_xhci(void)
+{
     pcie_cfg_write(1, 0, 0, 0x10, PCIE_BUS_WINDOW);   /* BAR0, 64-bit */
     pcie_cfg_write(1, 0, 0, 0x14, 0);
-    pcie_cfg_write(1, 0, 0, 0x04, pcie_cfg_read(1, 0, 0, 0x04) | 0x0006);
+    pcie_cfg_write(1, 0, 0, 0x04, pcie_cfg_read(1, 0, 0, 0x04) | 0x0006);   /* MEM | MASTER */
+    uint32_t bar = pcie_cfg_read(1, 0, 0, 0x10), cmd = pcie_cfg_read(1, 0, 0, 0x04);
+    kprintf("pcie: 01:00.0 BAR0 0x%08x, command 0x%04x\n", bar, cmd & 0xffff);
+    if ((bar & ~0xfu) != PCIE_BUS_WINDOW || !(cmd & 2)) {
+        kprintf("pcie: 01:00.0 did not take its address\n");
+        return 0;
+    }
     return (uintptr_t)PCIE_CPU_WINDOW;
 }

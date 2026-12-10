@@ -286,9 +286,21 @@ int xhci_init(struct xhci **out, uintptr_t mmio)
     if (!x)
         return E_NOMEM;
     x->base = mmio;
-    uint32_t cap = rd(mmio + CAP_CAPLENGTH);
-    if (cap == 0xffffffff || (cap & 0xff) < 0x20) {
-        kprintf("xhci: no controller at 0x%lx (read 0x%08x)\n", (uint64_t)mmio, cap);
+    /* CAPLENGTH is a multiple of 4 from 0x20, HCIVERSION 0.9 to 1.x. Over
+     * PCIe a chip that doesn't answer reads as 0xffffffff or 0xdeaddead:
+     * wait a little for it (its firmware may still be loading), then give
+     * up rather than use a nonsense offset. */
+    uint32_t cap = 0;
+    bool sane = false;
+    for (int i = 0; i < 50 && !sane; i++) {
+        cap = rd(mmio + CAP_CAPLENGTH);
+        uint32_t len = cap & 0xff, ver = cap >> 16;
+        sane = len >= 0x20 && len <= 0x80 && !(len & 3) && ver >= 0x0090 && ver < 0x0200;
+        if (!sane)
+            delay_us(10000);
+    }
+    if (!sane) {
+        kprintf("xhci: no working controller at 0x%lx (read 0x%08x)\n", (uint64_t)mmio, cap);
         kfree(x);
         return E_NODEV;
     }
@@ -300,8 +312,14 @@ int xhci_init(struct xhci **out, uintptr_t mmio)
     x->max_slots = MIN((int)(hcs1 & 0xff), XHCI_MAX_SLOTS);
     x->max_ports = (int)(hcs1 >> 24);
     x->csz = (hcc1 & 4) ? 64 : 32;
-    x->db = mmio + (rd(mmio + CAP_DBOFF) & ~3u);
-    x->rt = mmio + (rd(mmio + CAP_RTSOFF) & ~0x1fu);
+    uint32_t dboff = rd(mmio + CAP_DBOFF) & ~3u, rtsoff = rd(mmio + CAP_RTSOFF) & ~0x1fu;
+    if (dboff >= 0x100000 || rtsoff >= 0x100000 || !x->max_ports) {   /* outside the 1 MB window */
+        kprintf("xhci: nonsense registers (DBOFF 0x%x, RTSOFF 0x%x, %d ports)\n", dboff, rtsoff, x->max_ports);
+        kfree(x);
+        return E_NODEV;
+    }
+    x->db = mmio + dboff;
+    x->rt = mmio + rtsoff;
 
     bios_handoff(x, hcc1);
     if (!wait_reg(x->op + OP_USBSTS, STS_CNR, 0, 1000))

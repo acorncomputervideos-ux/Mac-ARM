@@ -31,18 +31,30 @@ static void usb_thread(void *arg)
         usb_status = "PCIe link failed";
         thread_exit();
     }
-    uintptr_t regs = pcie_enable_xhci();
-    if (!regs) {
+    if (!pcie_find_xhci()) {
         usb_status = "no USB controller";
         thread_exit();
     }
     /* The VL805 is reset by PCIe PERST#; the firmware must then reload its
-     * microcode (from the EEPROM on Pi 400 / later Pi 4s) before the xHCI
-     * registers work. The argument is the device's PCI address, 01:00.0. */
+     * microcode (from the EEPROM, or on the Pi 400 and later Pi 4s from the
+     * boot EEPROM's copy) before the xHCI registers work. As Linux does, ask
+     * first and set the chip up afterwards: the load resets the chip, which
+     * clears its BAR and command register. The argument is the device's
+     * PCI address, 01:00.0. The chip shows its firmware version at 0x50. */
     uint32_t a = 1u << 20, b = 0;
     if (!mbox_tag(TAG_NOTIFY_XHCI_RESET, &a, &b, 1))
         kprintf("usb: firmware did not acknowledge the VL805 reset (old firmware?)\n");
-
+    uint32_t ver = 0;
+    for (int i = 0; i < 100 && !ver; i++) {         /* up to 100 ms */
+        thread_sleep_ms(1);
+        ver = pcie_cfg_read(1, 0, 0, 0x50);
+    }
+    kprintf("usb: VL805 firmware version %08x\n", ver);
+    uintptr_t regs = pcie_enable_xhci();
+    if (!regs) {
+        usb_status = "USB controller did not start";
+        thread_exit();
+    }
     struct xhci *x;
     int r = xhci_init(&x, regs);
     if (r) {

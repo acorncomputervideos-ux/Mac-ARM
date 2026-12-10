@@ -127,7 +127,5 @@ static (about 6 MB), so the heap stays small.
 
   QEMU's Raspberry Pi machine has no network device Ninefold can drive,
   so there the browser shows its "Not connected" page.
-- **Not yet tried:** fetching real pages over a network, on a Pi 400. The
-  TCP/IP stack under it is tested against QEMU's network on the "virt"
-  machine (`make test-net`). The browser's own fetch code has only been
-  checked by reading it.
+- **On a real Pi 400** (0.49.1): pages load over Ethernet, reported by
+  the project's owner.

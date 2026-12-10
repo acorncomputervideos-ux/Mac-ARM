@@ -5,12 +5,15 @@ VL805 xHCI controller, USB enumeration, hubs, and HID boot-protocol
 keyboards and mice. The Pi 400's built-in keyboard is a USB keyboard behind
 the VL805's internal USB 2.0 hub, so this is what makes it work.
 
-> **Honest status.** The xHCI driver, USB core, hub driver and HID drivers
+> **Status.** The xHCI driver, USB core, hub driver and HID drivers
 > pass an automated test in QEMU (`make test-usb`, below). The BCM2711 PCIe
-> bring-up and the VL805-specific steps **have not yet run on a real Pi**,
-> because QEMU emulates neither. Expect the first hardware run to need fixes;
-> the serial console (see [HARDWARE-SETUP.md](HARDWARE-SETUP.md)) will show
-> where it stops.
+> bring-up and the VL805 steps, which QEMU emulates neither of, **work on a
+> real Pi 400 since 0.49.1**, with its built-in keyboard and a mouse. The
+> first hardware run (0.49) stopped with a data abort: the VL805 was given
+> its address before the firmware loaded its microcode, and that load
+> resets the chip. 0.49.1 asks the firmware first, as Linux does, and the
+> xHCI driver now rejects registers that read as nonsense instead of
+> using them.
 
 ## What happens at boot
 

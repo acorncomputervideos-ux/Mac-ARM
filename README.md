@@ -16,8 +16,9 @@ the SD card. There is no Linux underneath, and it is not SheepShaver.
 > Settings panel that saves to the card, a CPU Monitor and a parallel
 > fractal demo. New builds can be sent over serial, with no SD card swapping.
 > Milestone 5 adds a USB stack (xHCI, hubs, HID keyboard and mouse) that
-> passes automated tests in QEMU; the Pi 4 / Pi 400 PCIe and VL805 bring-up
-> is written but not yet tested on real hardware ([docs/USB.md](docs/USB.md)).
+> passes automated tests in QEMU, and since 0.49.1 works on a real Pi 400:
+> PCIe, the VL805 controller and the built-in keyboard and a mouse
+> ([docs/USB.md](docs/USB.md)).
 > R4 adds USB sticks and card readers, ten keyboard layouts and a clock
 > kept across restarts (the Pi 400 has no battery clock).
 > The serial console still works as an input. Milestone 6a starts the
@@ -142,8 +143,8 @@ the SD card. There is no Linux underneath, and it is not SheepShaver.
 > (DHCP, DNS, ping, TCP, UDP) is tested against QEMU's network, and native
 > programs can use it. Sonar, a sample, pings a host and plays a tone
 > for each reply ([docs/NETWORK.md](docs/NETWORK.md)). The Pi 4 / Pi 400
-> HDMI audio and Ethernet drivers are written but **not yet tried on real
-> hardware**. Milestone 12 adds Appearance, Sound and Network control
+> Ethernet driver works on a real Pi 400 (0.49.1); the HDMI audio driver
+> is written but **not yet confirmed on real hardware**. Milestone 12 adds Appearance, Sound and Network control
 > panels, six colour themes that apply in every program, and 36 more
 > traps for 68k programs ([docs/APPEARANCE.md](docs/APPEARANCE.md),
 > [screenshot](docs/media/ninefold-m12-panels.png)).
@@ -193,9 +194,8 @@ Ninefold's own TCP/IP stack. It shows headings, lists, links, simple
 tables and forms in Ninefold's fonts, and it opens `.html` files from the
 Finder. There is **no HTTPS yet** (Ninefold has no TLS), and no
 JavaScript, style sheets or pictures. Its start page points to sites
-that still serve plain HTTP, such as FrogFind. Fetching over a real
-network hasn't been tried on a Pi 400 yet: QEMU's Pi machine has no
-network device Ninefold can drive.
+that still serve plain HTTP, such as FrogFind. It works on a real Pi 400
+over Ethernet (0.49.1).
 
 **About This Computer** (Apple menu) is laid out like Mac OS 9's. It
 shows the version, built-in and unused memory and the processor, then a

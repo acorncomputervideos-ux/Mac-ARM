@@ -5,8 +5,8 @@
  * offsets and the order of the steps below are facts taken from reading the
  * GPL Linux driver (drivers/pci/controller/pcie-brcmstb.c) and the
  * GPL Circle bare-metal library (lib/bcmpciehostbridge.cpp); no code was
- * copied from either. The sequence has NOT yet been run on real hardware by
- * this project - treat failures here as likely, and see docs/USB.md.
+ * copied from either. It works on a real Pi 400 since 0.49.1, which set up
+ * the VL805 only after the firmware has loaded its microcode (docs/USB.md).
  *
  * Address plan:
  *   outbound: ARM 0x6_0000_0000 (64 MB) -> PCI 0xf800_0000 (VL805 registers)

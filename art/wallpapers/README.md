@@ -22,6 +22,11 @@ as the collection delivered them: progressive JPEGs with 4:2:0 chroma.
 | Aurora Night | Aurora |
 | Midnight Water | Midnight |
 
+"Flower Power" (no theme) is different: it was drawn for Ninefold by
+`tools/flowerpower.py` (original 1960s-style daisies, made from code) and
+is covered by the code's licence. `python3 tools/flowerpower.py OUT.jpg 1920 1080`
+makes it at any size.
+
 The collection also holds each picture at 1280×720, 1366×768, 1600×900,
 1920×1080, 2560×1440 and 3840×2160. Only the size Ninefold shows is kept
 here; a larger one works too (the *Fill screen* mode scales it down), at

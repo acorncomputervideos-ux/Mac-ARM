@@ -1646,8 +1646,8 @@ static void desk_click(const EventRecord *e)
         Rect anywhere = { -32000, -32000, 32000, 32000 };
         int32_t off = DragGrayRgn(o, e->where, &anywhere, &anywhere, 0);
         DisposeRgn(o);
-        last_click_icon = SEL_NONE;
-        if (off != (int32_t)0x80008000 && off) {
+        if (off != (int32_t)0x80008000 && off) {      /* moved: a drag, not the first click of a double-click */
+            last_click_icon = SEL_NONE;
             int ex = e->where.h + (int16_t)(off & 0xffff), ey = e->where.v + (int16_t)(off >> 16);
             if (rect_contains(icon_rect(SEL_BIN), ex, ey))
                 eject_volume(hit - SEL_VOL + 1);

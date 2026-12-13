@@ -5,6 +5,9 @@
 #include "heap.h"
 
 #define MAX_DIM 4096
+#ifndef MAX_PIXELS
+#define MAX_PIXELS (16u << 20)
+#endif
 
 static uint32_t le32(const uint8_t *p) { return p[0] | p[1] << 8 | p[2] << 16 | (uint32_t)p[3] << 24; }
 static uint16_t le16(const uint8_t *p) { return (uint16_t)(p[0] | p[1] << 8); }
@@ -23,6 +26,8 @@ int bmp_decode(const uint8_t *d, uint32_t len, uint32_t **out, int *ow, int *oh)
     if (topdown)
         h = -h;
     if (w <= 0 || h <= 0 || w > MAX_DIM || h > MAX_DIM)
+        return E_INVAL;
+    if ((uint64_t)(uint32_t)w * (uint32_t)h > MAX_PIXELS)
         return E_INVAL;
     if (!(comp == 0 || (comp == 3 && bpp == 32)))
         return E_INVAL;                  /* BI_RGB, or BI_BITFIELDS 32-bit */

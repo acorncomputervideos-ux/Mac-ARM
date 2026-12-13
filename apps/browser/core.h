@@ -131,8 +131,11 @@ struct bw_doc {
     bool truncated;           /* too big: the rest was left out */
 };
 
-/* Lay the page out `width` pixels wide. html: the document's bytes;
- * plain: text/plain (shown as it is, in the fixed-width font). */
+/* Lay the page out `width` pixels wide. Embedded <style> rules and
+ * inline style attributes support simple element, class and ID selectors;
+ * font family/size/weight/style, text color, underline, text alignment
+ * and display:none. External stylesheets and box layout are not handled.
+ * `plain`: text/plain (shown as it is, in the fixed-width font). */
 void bw_layout(struct bw_doc *d, const char *html, size_t n, enum bw_charset cs, bool plain, int width);
 /* What a <meta charset> or the bytes themselves say, when the response
  * didn't (http_charset may be "" or NULL). */

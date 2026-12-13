@@ -1070,6 +1070,7 @@ static void to_utf8(const char *s, char *out, int cap)
 /* ---- local files ---- */
 static bool load_spec(const FSSpec *spec, const char *url, bool push)
 {
+    clear_image_page();
     int16_t ref;
     if (FSpOpenDF(spec, fsRdPerm, &ref) != noErr)
         return false;

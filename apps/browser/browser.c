@@ -1238,6 +1238,11 @@ static void open_file(void)
 static void update_menus(void)
 {
     MenuHandle g = GetMenuHandle(M_GO);
+    struct bw_url u;
+    if (bw_url_parse(page_url, &u) && (bw_eq(u.scheme, "http") || bw_eq(u.scheme, "https")))
+        EnableItem(g, I_ADD_BOOKMARK);
+    else
+        DisableItem(g, I_ADD_BOOKMARK);
     if (can_back())
         EnableItem(g, I_BACK);
     else

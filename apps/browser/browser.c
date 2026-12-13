@@ -2,13 +2,12 @@
  * Web Browser - a native Ninefold application (original code;
  * docs/BROWSER.md).
  *
- * A small, plain web browser: it fetches pages over HTTP with the
- * network calls (Net..., docs/NETWORK.md), reads their HTML with its own
- * core (core.c: URLs, HTTP, HTML layout) and draws them with QuickDraw
- * in Ninefold's fonts. Links, back and forward, simple forms (GET and
- * POST), anchors and text files work; scripts, style sheets and pictures
- * are left out, and so is HTTPS, which needs encryption (TLS) that
- * Ninefold doesn't have yet. Its start page is a 'TEXT' resource.
+ * A small web browser: it fetches pages over HTTP with the network calls
+ * (Net..., docs/NETWORK.md), reads their HTML with its own core (core.c:
+ * URLs, HTTP, HTML layout and a small CSS subset) and draws them with
+ * QuickDraw in Ninefold's fonts. Links, back and forward, simple forms
+ * (GET and POST), anchors and text files work. Scripts, pictures and
+ * HTTPS are not supported yet. Its start page is a 'TEXT' resource.
  */
 #include "ninefold.h"
 #include "core.c"

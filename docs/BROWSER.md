@@ -112,6 +112,10 @@ families:
 
 Sizes run from 9 to 24 points (Mono stops at 14).
 
+The image viewer uses the JPEG and BMP decoders already in Ninefold,
+limited to 512 × 384 pixels to keep its temporary buffers within the
+browser's 4 MB Toolbox heap.
+
 Fetching runs a step at a time from the event loop:
 `DNS → connect → send → receive`, with time limits. The window stays
 responsive while a page loads, and Stop works. The page buffers are

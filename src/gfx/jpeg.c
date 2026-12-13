@@ -21,7 +21,9 @@
 #include "heap.h"
 
 #define MAX_DIM    8192
+#ifndef MAX_PIXELS
 #define MAX_PIXELS (24u << 20)
+#endif
 
 /* the order in which a block's 64 coefficients are sent (T.81 figure A.6) */
 static const uint8_t zigzag[64] = {

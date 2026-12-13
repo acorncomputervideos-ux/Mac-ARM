@@ -25,10 +25,10 @@ $(BUILD)/sdk/stubs.o: sdk/stubs.S src/toolbox/nfapi.h
 	$(CC) $(TARGET) -mcpu=cortex-a72 -Isrc -c $< -o $@
 
 define nf_app
-$(BUILD)/apps/$(1).elf: $(2) $(NF_EXTRA_OBJS_$(1)) $(BUILD)/sdk/crt.o $(BUILD)/sdk/stubs.o sdk/ninefold.h
+$(BUILD)/apps/$(1).elf: $(2) $(NF_EXTRA_OBJS_$(1)) $(NF_EXTRA_LIBS_$(1)) $(BUILD)/sdk/crt.o $(BUILD)/sdk/stubs.o sdk/ninefold.h
 	@mkdir -p $$(@D)
 	$$(CC) $$(NF_CFLAGS) -ffunction-sections -fdata-sections -c $(2) -o $$(@:.elf=.o)
-	$$(LD) $$(NF_LDFLAGS) $(BUILD)/sdk/crt.o $$(@:.elf=.o) $(NF_EXTRA_OBJS_$(1)) $(BUILD)/sdk/stubs.o -o $$@
+	$$(LD) $$(NF_LDFLAGS) $(BUILD)/sdk/crt.o $$(@:.elf=.o) $(NF_EXTRA_OBJS_$(1)) $(BUILD)/sdk/stubs.o $(NF_EXTRA_LIBS_$(1)) -o $$@
 
 $(BUILD)/apps/$(1): $(BUILD)/apps/$(1).elf $(3) tools/mkapp.py tools/icons.py
 	python3 tools/mkapp.py $(BUILD)/apps/$(1).elf $(3) $$@

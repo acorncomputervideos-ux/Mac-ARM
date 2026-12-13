@@ -7,13 +7,19 @@
  * URLs, HTTP, HTML layout and a small CSS subset) and draws them with
  * QuickDraw in Ninefold's fonts. Links, back and forward, simple forms
  * (GET and POST), anchors, JPEG/BMP images and text files work. Embedded
- * images, scripts and HTTPS are not supported yet. Its start page is a
+ * images and scripts are not supported yet. Its start page is a
  * 'TEXT' resource.
  */
 #include "ninefold.h"
 #include "gfx/bmp.h"
 #include "gfx/jpeg.h"
 #include "core.c"
+
+int browser_tls_start(const char *host);
+int browser_tls_handshake(int conn);
+int browser_tls_send(int conn, const void *data, int len);
+int browser_tls_receive(int conn, void *data, int cap);
+void browser_tls_close(void);
 
 /* The image decoders use the kernel heap API. Back those calls with this
  * process's Toolbox heap and expose guest bytes as native pointers. */
@@ -71,7 +77,7 @@ static int16_t file_vref;
 static int32_t file_dir;
 
 /* loading */
-static enum { L_IDLE, L_DNS, L_CONNECT, L_SEND, L_RECV } ld_state;
+static enum { L_IDLE, L_DNS, L_CONNECT, L_TLS, L_SEND, L_RECV } ld_state;
 static struct {
     struct bw_url u;
     char url[BW_URL_MAX];
@@ -808,8 +814,10 @@ static void error_page(const char *url, bool push, const char *head, const char 
 
 static void stop_loading(const char *why)
 {
-    if (ld_state >= L_CONNECT && ld.conn >= 0)
+    if (ld_state >= L_CONNECT && ld.conn >= 0) {
+        browser_tls_close();
         NetTCPAbort(ld.conn);
+    }
     ld.conn = -1;
     ld_state = L_IDLE;
     if (why)
@@ -870,6 +878,7 @@ static bool decode_image_page(const uint8_t *data, size_t len)
 /* The response is all here (or the connection ended). */
 static void finish_load(void)
 {
+    browser_tls_close();
     NetTCPClose(ld.conn);
     ld.conn = -1;
     ld_state = L_IDLE;
@@ -891,6 +900,13 @@ static void finish_load(void)
         }
         char next[BW_URL_MAX];
         bw_url_resolve(ld.url, h.location, next, sizeof next);
+        struct bw_url next_u;
+        if (bw_eq(ld.u.scheme, "https") && bw_url_parse(next, &next_u) &&
+            bw_eq(next_u.scheme, "http")) {
+            error_page(ld.url, ld.push, "Secure redirect refused",
+                       "This page tried to continue over unencrypted HTTP. Open the HTTP address yourself if you trust it.");
+            return;
+        }
         bool keep_post = ld.is_post && (h.status == 307 || h.status == 308);
         int redirects = ld.redirects;
         bool push = ld.push;
@@ -914,7 +930,10 @@ static void finish_load(void)
         doc.title[0] = 0;
         status_msg[0] = 0;
         page_ready(ld.url, ld.push, ld.want_scroll);
-        set_status("JPEG/BMP image, %d by %d", image_width, image_height);
+        if (bw_eq(ld.u.scheme, "https"))
+            set_status("HTTPS secure (TLS 1.2), JPEG/BMP %d by %d", image_width, image_height);
+        else
+            set_status("JPEG/BMP image, %d by %d", image_width, image_height);
         return;
     }
     bool html = !h.ctype[0] || bw_eq(h.ctype, "text/html") || bw_eq(h.ctype, "application/xhtml+xml");
@@ -934,6 +953,8 @@ static void finish_load(void)
     if (h.status >= 400)
         ksnprintf(status_msg, sizeof status_msg, "The server answered %d.", h.status);
     page_ready(ld.url, ld.push, ld.want_scroll);
+    if (bw_eq(ld.u.scheme, "https") && !status_msg[0])
+        set_status("HTTPS secure (TLS 1.2)");
     if (recv_n >= BODY_MAX)
         set_status("The page is bigger than 2 MB: only its beginning is shown.");
 }
@@ -958,7 +979,8 @@ static void step_load(void)
             error_page(ld.url, ld.push, "Can't find the server", d);
             return;
         }
-        ld.conn = NetTCPConnect(ld.ip, (uint16_t)(ld.u.port ? ld.u.port : 80));
+        bool secure = bw_eq(ld.u.scheme, "https");
+        ld.conn = NetTCPConnect(ld.ip, (uint16_t)(ld.u.port ? ld.u.port : (secure ? 443 : 80)));
         if (ld.conn < 0) {
             stop_loading(NULL);
             error_page(ld.url, ld.push, "Can't connect", "The network refused to open a connection.");
@@ -971,7 +993,24 @@ static void step_load(void)
     if (ld_state == L_CONNECT) {
         int st = NetTCPState(ld.conn);
         if (st == kNetEstablished) {
-            ld_state = L_SEND;
+            if (bw_eq(ld.u.scheme, "https")) {
+                if (!NetClockIsSet()) {
+                    stop_loading(NULL);
+                    error_page(ld.url, ld.push, "Set the clock before using HTTPS",
+                               "Set Date & Time to the correct UTC time, then try again. HTTPS checks certificate dates.");
+                    return;
+                }
+                if (browser_tls_start(ld.u.host) < 0) {
+                    stop_loading(NULL);
+                    error_page(ld.url, ld.push, "HTTPS could not start",
+                               "The hardware random source or clock is unavailable. The browser will not make an insecure connection.");
+                    return;
+                }
+                ld_state = L_TLS;
+                set_status("Securing connection to %s", ld.u.host);
+            } else {
+                ld_state = L_SEND;
+            }
             ld.last_tick = now;
         } else if (st == kNetClosed || now - ld.last_tick > 20 * 60) {
             stop_loading(NULL);
@@ -982,9 +1021,27 @@ static void step_load(void)
             return;
         }
     }
+    if (ld_state == L_TLS) {
+        int hs = browser_tls_handshake(ld.conn);
+        if (hs > 0) {
+            ld_state = L_SEND;
+            ld.last_tick = now;
+        } else if (hs < 0) {
+            stop_loading(NULL);
+            error_page(ld.url, ld.push, "HTTPS certificate check failed",
+                       "The TLS handshake failed. Check the UTC clock, site name and certificate; no unencrypted fallback was attempted.");
+            return;
+        } else if (now - ld.last_tick > 60 * 60) {
+            stop_loading(NULL);
+            error_page(ld.url, ld.push, "HTTPS handshake timed out", "The secure connection did not finish in time.");
+            return;
+        }
+    }
     if (ld_state == L_SEND) {
         while (ld.req_sent < ld.req_n) {
-            int k = NetTCPSend(ld.conn, ld.req + ld.req_sent, ld.req_n - ld.req_sent);
+            int k = bw_eq(ld.u.scheme, "https")
+                ? browser_tls_send(ld.conn, ld.req + ld.req_sent, ld.req_n - ld.req_sent)
+                : NetTCPSend(ld.conn, ld.req + ld.req_sent, ld.req_n - ld.req_sent);
             if (k == E_AGAIN || k == 0)
                 return;
             if (k < 0) {
@@ -1005,7 +1062,9 @@ static void step_load(void)
                 finish_load();
                 return;
             }
-            int k = NetTCPReceive(ld.conn, recv_buf + recv_n, (int)(BODY_MAX - recv_n));
+            int k = bw_eq(ld.u.scheme, "https")
+                ? browser_tls_receive(ld.conn, recv_buf + recv_n, (int)(BODY_MAX - recv_n))
+                : NetTCPReceive(ld.conn, recv_buf + recv_n, (int)(BODY_MAX - recv_n));
             if (k == E_AGAIN)
                 break;
             if (k == 0 || k < 0) {
@@ -1181,17 +1240,7 @@ static void go(const char *typed, bool push, const char *post, int32_t want_scro
         open_file_url(&u, url, push);
         return;
     }
-    if (bw_eq(u.scheme, "https")) {
-        char d[BW_URL_MAX + 400], plain[BW_URL_MAX];
-        u.port = 0;
-        ksnprintf(u.scheme, sizeof u.scheme, "http");
-        bw_url_format(&u, plain, sizeof plain);
-        ksnprintf(d, sizeof d, "Secure (https) sites need encryption (TLS), which Ninefold doesn't have yet. "
-                  "Some sites also answer without it: <a href=\"%s\">try %s</a>.", plain, plain);
-        error_page(url, push, "This is a secure site", d);
-        return;
-    }
-    if (!bw_eq(u.scheme, "http")) {
+    if (!bw_eq(u.scheme, "http") && !bw_eq(u.scheme, "https")) {
         char d[200];
         ksnprintf(d, sizeof d, "The browser can't follow %s: links.", u.scheme);
         set_status("%s", d);
@@ -1240,7 +1289,7 @@ static void go(const char *typed, bool push, const char *post, int32_t want_scro
     ksnprintf(address, sizeof address, "%s", url);
     addr_focus = false;
     if (NetParseAddress(u.host, &ld.ip)) {
-        ld.conn = NetTCPConnect(ld.ip, (uint16_t)(u.port ? u.port : 80));
+        ld.conn = NetTCPConnect(ld.ip, (uint16_t)(u.port ? u.port : (bw_eq(u.scheme, "https") ? 443 : 80)));
         ld_state = ld.conn >= 0 ? L_CONNECT : L_IDLE;
         if (ld.conn < 0) {
             error_page(url, push, "Can't connect", "The network refused to open a connection.");

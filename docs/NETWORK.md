@@ -14,8 +14,9 @@ Open Transport.
 | Kernel network thread: link watching, DHCP or a fixed address from `settings.txt` | `src/kernel/nethost.c` | done |
 | Network control panel: state, hardware address, DHCP or a fixed address, router and DNS, applied at once | `src/ui/ctlpanels.c` | done |
 | Native programs: `Net...` calls (information, address parsing, DNS, ping, TCP client and server, UDP) | `src/toolbox/nfnet.h` | done; connections belong to the program and close when it quits; Sonar uses them |
-| BCM2711 hardware RNG200 | `src/drivers/rng200.c` | initialized on Pi 4 / Pi 400; `NetGetRandom` returns hardware bytes or an error, never a clock-derived fallback |
+| BCM2711 hardware RNG200 | `src/drivers/rng200.c` | implemented for Pi 4 / Pi 400; `NetGetRandom` returns hardware bytes or an error, never a clock-derived fallback; hardware not yet verified |
 | Clock-state query for TLS certificate dates | `NetClockIsSet` | reports whether the clock has been set since boot; resumed and build-time guesses do not count |
+| Clock read for TLS certificate dates | `NetGetTime` | returns Mac seconds; the browser requires Date & Time to be set to UTC |
 | 68k programs: MacTCP or Open Transport | | **not yet**. The MacTCP resolver is not described in the Multiversal Interfaces, which are Ninefold's only source for Apple's interfaces |
 
 ## Settings
@@ -38,10 +39,9 @@ plays a tone for each reply: the quicker the reply, the higher the tone.
 
 ## Web Browser
 
-`apps/browser` reads web pages over plain HTTP with the same calls
-(`NetLookup`, `NetTCPConnect`, `NetTCPSend`, `NetTCPReceive`). It is on
-the desktop. See [BROWSER.md](BROWSER.md). There is no HTTPS: Ninefold
-has no TLS yet.
+`apps/browser` reads web pages over HTTP and HTTPS with the same calls
+(`NetLookup`, `NetTCPConnect`, `NetTCPSend`, `NetTCPReceive`). HTTPS uses
+BearSSL TLS 1.2 and the hardware RNG. See [BROWSER.md](BROWSER.md).
 
 ## Wi-Fi
 

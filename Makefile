@@ -26,6 +26,7 @@ CC      := $(LLVM_BIN)clang
 LD      := $(or $(LLD_BIN),$(LLVM_BIN))ld.lld
 OBJCOPY := $(LLVM_BIN)llvm-objcopy
 OBJDUMP := $(LLVM_BIN)llvm-objdump
+AR      := $(if $(LLVM_BIN),$(LLVM_BIN)llvm-ar,llvm-ar)
 
 BUILD   := build
 TARGET  := --target=aarch64-none-elf
@@ -62,6 +63,8 @@ $(eval $(call nf_app,Notes,apps/notes/notes.c,apps/notes/resources.py))
 $(eval $(call nf_app,Sonar,apps/sonar/sonar.c,apps/sonar/resources.py))
 # built as WebBrowser (make and spaces don't mix); on the card it is "Web Browser"
 NF_EXTRA_OBJS_WebBrowser := $(BUILD)/apps/browser-jpeg.o $(BUILD)/apps/browser-bmp.o
+NF_EXTRA_OBJS_WebBrowser += $(BUILD)/apps/browser-tls.o
+NF_EXTRA_LIBS_WebBrowser := $(BUILD)/libbearssl.a
 $(eval $(call nf_app,WebBrowser,apps/browser/browser.c,apps/browser/resources.py))
 $(BUILD)/apps/browser-jpeg.o: src/gfx/jpeg.c src/gfx/jpeg.h src/include/heap.h
 	@mkdir -p $(@D)
@@ -69,6 +72,16 @@ $(BUILD)/apps/browser-jpeg.o: src/gfx/jpeg.c src/gfx/jpeg.h src/include/heap.h
 $(BUILD)/apps/browser-bmp.o: src/gfx/bmp.c src/gfx/bmp.h src/include/heap.h
 	@mkdir -p $(@D)
 	$(CC) $(NF_CFLAGS) -DMAX_PIXELS='(512u * 384u)' -ffunction-sections -fdata-sections -c $< -o $@
+$(BUILD)/apps/browser-tls.o: apps/browser/tls.c apps/browser/trust_anchors.inc third_party/bearssl/inc/bearssl.h
+	@mkdir -p $(@D)
+	$(CC) $(NF_CFLAGS) -Ithird_party/bearssl/compat -Ithird_party/bearssl/inc -Ithird_party/bearssl/src -ffunction-sections -fdata-sections -c $< -o $@
+BEARSSL_SRCS := $(wildcard third_party/bearssl/src/*.c third_party/bearssl/src/*/*.c)
+BEARSSL_OBJS := $(patsubst third_party/bearssl/src/%.c,$(BUILD)/bearssl/%.o,$(BEARSSL_SRCS))
+$(BUILD)/bearssl/%.o: third_party/bearssl/src/%.c third_party/bearssl/src/config.h
+	@mkdir -p $(@D)
+	$(CC) $(NF_CFLAGS) -Ithird_party/bearssl/compat -Ithird_party/bearssl/inc -Ithird_party/bearssl/src -ffunction-sections -fdata-sections -c $< -o $@
+$(BUILD)/libbearssl.a: $(BEARSSL_OBJS)
+	$(AR) rcs $@ $^
 $(BUILD)/apps/WebBrowser.elf: apps/browser/core.c apps/browser/core.h
 include sdk68k/app68k.mk
 include apps68k/retro68/retro68.mk

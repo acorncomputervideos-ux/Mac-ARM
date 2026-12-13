@@ -53,6 +53,7 @@ int NetGetRandom(void *out, int len)
 }
 
 bool NetClockIsSet(void) { return clock_state() == CLOCK_SET; }
+uint32_t NetGetTime(void) { return clock_now(); }
 
 bool NetParseAddress(const char *s, uint32_t *ip) { return s && ip && net_parse_ip(s, ip); }
 void NetFormatAddress(uint32_t ip, char *out, int cap) { if (out && cap > 0) net_format_ip(ip, out, (size_t)cap); }

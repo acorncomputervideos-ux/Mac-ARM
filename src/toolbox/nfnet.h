@@ -27,6 +27,7 @@ enum { kNetClosed = 0, kNetListen, kNetSynSent, kNetSynReceived, kNetEstablished
 void NetGetInfo(NetInfo *info);
 int NetGetRandom(void *out, int len);              /* BCM2711 hardware RNG; 0 when filled */
 bool NetClockIsSet(void);                          /* Date & Time set since boot */
+uint32_t NetGetTime(void);                         /* Mac seconds since 1904; local time */
 bool NetParseAddress(const char *s, uint32_t *ip);
 void NetFormatAddress(uint32_t ip, char *out, int cap);
 int  NetLookup(const char *name, uint32_t *ip);       /* DNS: 0 (ip set), E_AGAIN, or an error */

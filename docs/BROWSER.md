@@ -40,7 +40,10 @@ were generated from Python's codecs.
   - Anchors (`#name`, `id`) and `<base>`.
   - The page title goes in the window's title bar.
   - Pictures show their `alt` text in brackets.
-  - Scripts and style sheets are skipped.
+  - Embedded and inline CSS support simple element, class and ID selectors,
+    text color, font family and size, bold, italic, underline, centered
+    text, and `display:none`.
+  - JavaScript is skipped.
 - **Text encoding.** It reads UTF-8, ISO 8859-1 / Windows-1252 and Mac
   Roman, from the HTTP header, `<meta charset>`, or by looking at the
   bytes. It shows them in Mac Roman, the character set of Ninefold's
@@ -79,8 +82,10 @@ were generated from Python's codecs.
   - [info.cern.ch](http://info.cern.ch/) is the first web site.
 
   These are third-party sites, not part of Ninefold.
-- **No JavaScript, CSS or pictures.** Colours, fonts and layout from style
-  sheets are ignored, and tables are not laid out as grids.
+- **No JavaScript or pictures yet.** CSS support is limited to embedded
+  rules and inline styles; it does not load external stylesheets or handle
+  box layout, backgrounds, positioning or responsive media rules. Tables
+  are not laid out as grids.
 - **No cookies, downloads or proxy settings.**
 - **One page at a time**, up to 2 MB of HTML.
 

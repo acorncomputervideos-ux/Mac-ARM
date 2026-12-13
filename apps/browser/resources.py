@@ -43,8 +43,8 @@ file on your disks.</li>
 
 <h3>What it can't do yet</h3>
 <p>There is no secure <tt>https://</tt> (Ninefold has no TLS yet), no
-JavaScript, no style sheets and no pictures: images show their
-description in brackets instead. Most modern sites need HTTPS, so FrogFind
+JavaScript, and no embedded pictures yet. JPEG and BMP image links can be
+opened in the browser. Most modern sites need HTTPS, so FrogFind
 is the best way in.</p>
 
 <hr>
@@ -70,13 +70,12 @@ def resources(rf, r):
         (r.BUTTON, (110, 300, 130, 380), "OK"),
         (r.STATTEXT | r.DISABLED, (10, 74, 100, 384),
          "Web Browser 1.0, a native Ninefold application. It reads HTML "
-         "over plain HTTP (no HTTPS, scripts or pictures yet). Original "
+         "over plain HTTP (JPEG/BMP links work; no HTTPS, scripts or embedded pictures yet). Original "
          "code, in apps/browser."),
     ]))
     rf.add(b"ALRT", 128, r.alrt_res(142, 400, 128))
-    # isHighLevelEventAware; the page buffers are static, so the heap is
-    # only for the Toolbox's own use
-    rf.add(b"SIZE", -1, struct.pack(">HII", 0x0040, 1024 * 1024, 512 * 1024))
+    # Image decoding and PixMaps use the app's Toolbox heap.
+    rf.add(b"SIZE", -1, struct.pack(">HII", 0x0040, 4 * 1024 * 1024, 2 * 1024 * 1024))
     rf.add(b"vers", 1, bytes([1, 0, 0x80, 0, 0, 0]) + r.pstr("1.0") +
            r.pstr("1.0, a native Ninefold application"))
     rf.add(b"BNDL", 128, struct.pack(">4shh", CREATOR, 0, 1) +

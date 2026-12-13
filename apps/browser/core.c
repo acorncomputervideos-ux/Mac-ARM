@@ -707,6 +707,33 @@ enum bw_charset bw_guess_charset(const char *html, size_t n, const char *http_ch
 
 enum { SIZE_9, SIZE_10, SIZE_12, SIZE_14, SIZE_18, SIZE_24 };
 
+enum {
+    CSS_COLOR = 1u << 0, CSS_SIZE = 1u << 1, CSS_FAMILY = 1u << 2,
+    CSS_BOLD = 1u << 3, CSS_ITALIC = 1u << 4, CSS_ULINE = 1u << 5,
+    CSS_CENTER = 1u << 6, CSS_DISPLAY = 1u << 7
+};
+
+struct css_style {
+    uint16_t set;
+    int8_t color, size, family, bold, italic, uline, center, display_none;
+};
+
+struct css_frame {
+    char tag[16];
+    struct css_style previous;
+    int previous_hidden;
+};
+
+struct css_rule {
+    char selector[64];
+    struct css_style style;
+};
+
+#define CSS_RULES_MAX 64
+#define CSS_STACK_MAX 64
+static struct css_rule css_rules[CSS_RULES_MAX];
+static int css_rule_count;
+
 struct lay {
     struct bw_doc *d;
     enum bw_charset cs;
@@ -732,6 +759,9 @@ struct lay {
     int button;                 /* in <button>: its label is being collected */
     char label[64];
     int label_n;
+    struct css_style css;
+    struct css_frame css_stack[CSS_STACK_MAX];
+    int css_depth, css_overflow, css_hidden;
 };
 
 static uint8_t cur_style(const struct lay *l)
@@ -746,18 +776,29 @@ static uint8_t cur_style(const struct lay *l)
     else
         size = SIZE_12;
     size += l->big - l->small;
+    if (l->css.set & CSS_FAMILY)
+        fam = l->css.family;
+    if (l->css.set & CSS_SIZE)
+        size = l->css.size;
     if (size < SIZE_9)
         size = SIZE_9;
     if (size > SIZE_24)
         size = SIZE_24;
-    int face = (l->bold || l->head ? BW_BOLD : 0) | (l->italic ? BW_ITALIC : 0) |
-               (l->uline || l->link >= 0 ? BW_ULINE : 0);
+    int is_bold = l->css.set & CSS_BOLD ? l->css.bold : (l->bold || l->head);
+    int is_italic = l->css.set & CSS_ITALIC ? l->css.italic : l->italic;
+    int is_uline = l->css.set & CSS_ULINE ? l->css.uline : l->uline;
+    int face = (is_bold ? BW_BOLD : 0) | (is_italic ? BW_ITALIC : 0) |
+               (is_uline || l->link >= 0 ? BW_ULINE : 0);
     return BW_STYLE(fam, size, face);
 }
 
 static int cur_colour(const struct lay *l)
 {
-    return l->link >= 0 ? BW_LINK : l->grey ? BW_GREY : BW_BLACK;
+    if (l->link >= 0)
+        return BW_LINK;
+    if (l->grey)
+        return BW_GREY;
+    return l->css.set & CSS_COLOR ? l->css.color : BW_BLACK;
 }
 
 static uint32_t pool_add(struct lay *l, const char *s, int n)
@@ -817,7 +858,8 @@ static void end_line(struct lay *l)
         if (r->x + r->w > maxx)
             maxx = r->x + r->w;
     }
-    int shift = l->center && any ? (l->right - (int)maxx) / 2 : 0;
+    int centered = l->css.set & CSS_CENTER ? l->css.center : l->center;
+    int shift = centered && any ? (l->right - (int)maxx) / 2 : 0;
     if (shift < 0)
         shift = 0;
     for (int i = l->line_start; i < d->nruns; i++) {
@@ -930,6 +972,8 @@ static void add_word(struct lay *l, const char *w, int n)
 /* Text between tags, already in Mac Roman. */
 static void add_text(struct lay *l, const char *s, int n)
 {
+    if (l->css_hidden)
+        return;
     if (l->button) {
         for (int i = 0; i < n && l->label_n < (int)sizeof l->label - 1; i++)
             if (!(bw_space(s[i]) && (!l->label_n || l->label[l->label_n - 1] == ' ')))
@@ -1100,6 +1144,270 @@ static bool has_attr(const char *t, int n, const char *name)
     return attr(t, n, name, v, sizeof v);
 }
 
+static void css_trim(char *s)
+{
+    size_t n = strlen(s), a = 0;
+    while (a < n && bw_space(s[a]))
+        a++;
+    while (n > a && bw_space(s[n - 1]))
+        n--;
+    if (a)
+        memmove(s, s + a, n - a);
+    s[n - a] = 0;
+}
+
+static bool css_contains(const char *s, const char *needle)
+{
+    size_t n = strlen(needle);
+    for (; *s; s++) {
+        size_t i = 0;
+        while (i < n && s[i] && bw_lower(s[i]) == bw_lower(needle[i])) i++;
+        if (i == n) return true;
+    }
+    return false;
+}
+
+static int css_colour(const char *s)
+{
+    if (bw_eq(s, "black") || bw_eq(s, "#000") || bw_eq(s, "#000000")) return BW_BLACK;
+    if (bw_eq(s, "blue") || bw_eq(s, "navy") || bw_eq(s, "#00f") || bw_eq(s, "#0000ff")) return BW_LINK;
+    if (bw_eq(s, "gray") || bw_eq(s, "grey") || bw_eq(s, "#808080") || bw_eq(s, "#888")) return BW_GREY;
+    if (bw_eq(s, "red") || bw_eq(s, "maroon") || bw_eq(s, "#f00") || bw_eq(s, "#ff0000")) return BW_RED;
+    return -1;
+}
+
+static int css_size(const char *s)
+{
+    if (bw_eq(s, "xx-small")) return SIZE_9;
+    if (bw_eq(s, "x-small") || bw_eq(s, "small")) return SIZE_10;
+    if (bw_eq(s, "medium")) return SIZE_12;
+    if (bw_eq(s, "large")) return SIZE_14;
+    if (bw_eq(s, "x-large")) return SIZE_18;
+    if (bw_eq(s, "xx-large")) return SIZE_24;
+    int value = 0, i = 0;
+    while (bw_digit(s[i])) {
+        value = value * 10 + s[i++] - '0';
+        if (value > 1000) return -1;
+    }
+    if (!value || (s[i] && !bw_starts(s + i, strlen(s + i), "px") &&
+                   !bw_starts(s + i, strlen(s + i), "pt")))
+        return -1;
+    if (s[i] == 'p' && s[i + 1] == 't') {
+        if (value <= 9) return SIZE_9;
+        if (value <= 10) return SIZE_10;
+        if (value <= 12) return SIZE_12;
+        if (value <= 14) return SIZE_14;
+        if (value <= 18) return SIZE_18;
+        return SIZE_24;
+    }
+    if (value <= 10) return SIZE_9;
+    if (value <= 11) return SIZE_10;
+    if (value <= 13) return SIZE_12;
+    if (value <= 16) return SIZE_14;
+    if (value <= 21) return SIZE_18;
+    return SIZE_24;
+}
+
+static void css_property(struct css_style *v, const char *name, char *value)
+{
+    css_trim(value);
+    if (bw_eq(name, "color")) {
+        int c = css_colour(value);
+        if (c >= 0) v->set |= CSS_COLOR, v->color = (int8_t)c;
+    } else if (bw_eq(name, "font-size")) {
+        int s = css_size(value);
+        if (s >= 0) v->set |= CSS_SIZE, v->size = (int8_t)s;
+    } else if (bw_eq(name, "font-family")) {
+        if (css_contains(value, "monospace") || css_contains(value, "courier"))
+            v->set |= CSS_FAMILY, v->family = BW_MONO;
+        else if (css_contains(value, "sans-serif") || css_contains(value, "arial"))
+            v->set |= CSS_FAMILY, v->family = BW_SANS;
+        else if (css_contains(value, "serif"))
+            v->set |= CSS_FAMILY, v->family = BW_SERIF;
+    } else if (bw_eq(name, "font-weight")) {
+        v->set |= CSS_BOLD;
+        v->bold = bw_eq(value, "bold") || bw_eq(value, "bolder") ||
+                  (bw_digit(value[0]) && value[0] >= '6');
+    } else if (bw_eq(name, "font-style")) {
+        v->set |= CSS_ITALIC;
+        v->italic = bw_eq(value, "italic") || bw_eq(value, "oblique");
+    } else if (bw_eq(name, "text-decoration")) {
+        v->set |= CSS_ULINE;
+        v->uline = css_contains(value, "underline");
+    } else if (bw_eq(name, "text-align")) {
+        v->set |= CSS_CENTER;
+        v->center = bw_eq(value, "center");
+    } else if (bw_eq(name, "display")) {
+        v->set |= CSS_DISPLAY;
+        v->display_none = bw_eq(value, "none");
+    }
+}
+
+static void css_declarations(struct css_style *v, const char *s, size_t n)
+{
+    size_t i = 0;
+    while (i < n) {
+        while (i < n && (bw_space(s[i]) || s[i] == ';')) i++;
+        size_t start = i;
+        while (i < n && s[i] != ':' && s[i] != ';') i++;
+        if (i >= n || s[i] != ':') {
+            while (i < n && s[i] != ';') i++;
+            continue;
+        }
+        char name[32], value[64];
+        size_t nn = i - start;
+        if (nn >= sizeof name) nn = sizeof name - 1;
+        memcpy(name, s + start, nn); name[nn] = 0; css_trim(name);
+        start = ++i;
+        while (i < n && s[i] != ';') i++;
+        size_t vn = i - start;
+        if (vn >= sizeof value) vn = sizeof value - 1;
+        memcpy(value, s + start, vn); value[vn] = 0; css_trim(value);
+        css_property(v, name, value);
+    }
+}
+
+static void css_add_rule(const char *selector, size_t sn, const char *decl, size_t dn)
+{
+    while (sn && bw_space(*selector)) selector++, sn--;
+    while (sn && bw_space(selector[sn - 1])) sn--;
+    if (!sn || sn >= sizeof css_rules[0].selector || css_rule_count >= CSS_RULES_MAX || selector[0] == '@')
+        return;
+    for (size_t i = 0; i < sn; i++)
+        if (bw_space(selector[i]) || selector[i] == '>' || selector[i] == '+' || selector[i] == '~')
+            return;                         /* simple element, class or id selectors only */
+    struct css_rule *r = &css_rules[css_rule_count++];
+    memcpy(r->selector, selector, sn); r->selector[sn] = 0;
+    memset(&r->style, 0, sizeof r->style);
+    css_declarations(&r->style, decl, dn);
+}
+
+static void css_parse_rules(const char *s, size_t n)
+{
+    size_t i = 0;
+    while (i < n && css_rule_count < CSS_RULES_MAX) {
+        while (i < n && bw_space(s[i])) i++;
+        if (i + 1 < n && s[i] == '/' && s[i + 1] == '*') {
+            i += 2;
+            while (i + 1 < n && !(s[i] == '*' && s[i + 1] == '/')) i++;
+            i = i + 1 < n ? i + 2 : n;
+            continue;
+        }
+        size_t ss = i;
+        while (i < n && s[i] != '{') i++;
+        if (i == n) break;
+        size_t se = i++, ds = i;
+        while (i < n && s[i] != '}') i++;
+        size_t de = i;
+        size_t part = ss;
+        for (size_t k = ss; k <= se; k++)
+            if (k == se || s[k] == ',') {
+                css_add_rule(s + part, k - part, s + ds, de - ds);
+                part = k + 1;
+            }
+        if (i < n) i++;
+    }
+}
+
+static void css_read_styles(const char *h, size_t n)
+{
+    css_rule_count = 0;
+    for (size_t i = 0; i + 6 < n && css_rule_count < CSS_RULES_MAX; i++) {
+        if (h[i] != '<' || !bw_starts(h + i + 1, n - i - 1, "style") ||
+            (i + 6 < n && !bw_space(h[i + 6]) && h[i + 6] != '>'))
+            continue;
+        size_t body = i + 6;
+        while (body < n && h[body] != '>') body++;
+        if (body == n) break;
+        body++;
+        size_t end = body;
+        while (end + 7 < n && !(h[end] == '<' && h[end + 1] == '/' &&
+                                bw_starts(h + end + 2, n - end - 2, "style")))
+            end++;
+        css_parse_rules(h + body, end - body);
+        i = end;
+    }
+}
+
+static bool css_class_has(const char *classes, const char *token, size_t tn)
+{
+    size_t i = 0;
+    while (classes[i]) {
+        while (bw_space(classes[i])) i++;
+        size_t start = i;
+        while (classes[i] && !bw_space(classes[i])) i++;
+        if (i - start == tn && !memcmp(classes + start, token, tn)) return true;
+    }
+    return false;
+}
+
+static bool css_matches(const char *name, const char *attrs, int n, const char *sel)
+{
+    if (strcmp(sel, "*") == 0) return true;
+    size_t tag_n = 0;
+    while (sel[tag_n] && sel[tag_n] != '.' && sel[tag_n] != '#') tag_n++;
+    if (tag_n) {
+        if (strlen(name) != tag_n) return false;
+        for (size_t i = 0; i < tag_n; i++)
+            if (bw_lower(name[i]) != bw_lower(sel[i])) return false;
+    }
+    if (!sel[tag_n]) return tag_n != 0;
+    char value[128];
+    if (sel[tag_n] == '.')
+        return attr(attrs, n, "class", value, sizeof value) && css_class_has(value, sel + tag_n + 1, strlen(sel + tag_n + 1));
+    if (sel[tag_n] == '#')
+        return attr(attrs, n, "id", value, sizeof value) && !strcmp(value, sel + tag_n + 1);
+    return false;
+}
+
+static bool css_void_tag(const char *name)
+{
+    return bw_eq(name, "area") || bw_eq(name, "base") || bw_eq(name, "br") || bw_eq(name, "col") ||
+           bw_eq(name, "embed") || bw_eq(name, "hr") || bw_eq(name, "img") || bw_eq(name, "input") ||
+           bw_eq(name, "link") || bw_eq(name, "meta") || bw_eq(name, "param") || bw_eq(name, "source") ||
+           bw_eq(name, "track") || bw_eq(name, "wbr");
+}
+
+static void css_enter(struct lay *l, const char *name, const char *attrs, int n)
+{
+    if (l->css_depth >= CSS_STACK_MAX) { l->css_overflow++; return; }
+    struct css_frame *f = &l->css_stack[l->css_depth++];
+    bw_copy(f->tag, sizeof f->tag, name, -1);
+    f->previous = l->css;
+    f->previous_hidden = l->css_hidden;
+    l->css.set &= (uint16_t)~CSS_DISPLAY;      /* display is not inherited */
+    for (int i = 0; i < css_rule_count; i++)
+        if (css_matches(name, attrs, n, css_rules[i].selector)) {
+            struct css_style *s = &css_rules[i].style;
+            if (s->set & CSS_COLOR) l->css.set |= CSS_COLOR, l->css.color = s->color;
+            if (s->set & CSS_SIZE) l->css.set |= CSS_SIZE, l->css.size = s->size;
+            if (s->set & CSS_FAMILY) l->css.set |= CSS_FAMILY, l->css.family = s->family;
+            if (s->set & CSS_BOLD) l->css.set |= CSS_BOLD, l->css.bold = s->bold;
+            if (s->set & CSS_ITALIC) l->css.set |= CSS_ITALIC, l->css.italic = s->italic;
+            if (s->set & CSS_ULINE) l->css.set |= CSS_ULINE, l->css.uline = s->uline;
+            if (s->set & CSS_CENTER) l->css.set |= CSS_CENTER, l->css.center = s->center;
+            if (s->set & CSS_DISPLAY) l->css.set |= CSS_DISPLAY, l->css.display_none = s->display_none;
+        }
+    char inline_style[512];
+    if (attr(attrs, n, "style", inline_style, sizeof inline_style))
+        css_declarations(&l->css, inline_style, strlen(inline_style));
+    if ((l->css.set & CSS_DISPLAY) && l->css.display_none)
+        l->css_hidden++;
+}
+
+static bool css_leave(struct lay *l, const char *name)
+{
+    if (l->css_overflow) { l->css_overflow--; return l->css_hidden > 0; }
+    int i = l->css_depth - 1;
+    while (i >= 0 && !bw_eq(l->css_stack[i].tag, name)) i--;
+    if (i < 0) return l->css_hidden > 0;
+    bool was_hidden = l->css_hidden > 0;
+    l->css = l->css_stack[i].previous;
+    l->css_hidden = l->css_stack[i].previous_hidden;
+    l->css_depth = i;
+    return was_hidden;
+}
+
 static void add_anchor(struct lay *l, const char *name)
 {
     struct bw_doc *d = l->d;
@@ -1204,6 +1512,12 @@ static void open_tag(struct lay *l, const char *name, const char *t, int n)
 {
     struct bw_doc *d = l->d;
     char v[BW_URL_MAX];
+    bool void_tag = css_void_tag(name);
+    css_enter(l, name, t, n);
+    if (l->css_hidden) {
+        if (void_tag) css_leave(l, name);
+        return;
+    }
     if (attr(t, n, "id", v, sizeof v))
         add_anchor(l, v);
 #define IS(s) bw_eq(name, s)
@@ -1384,6 +1698,8 @@ static void open_tag(struct lay *l, const char *name, const char *t, int n)
         add_text(l, "\xd2", 1);
     }
 #undef IS
+    if (void_tag)
+        css_leave(l, name);
 }
 
 static void dec(int *v)
@@ -1394,6 +1710,8 @@ static void dec(int *v)
 
 static void close_tag(struct lay *l, const char *name)
 {
+    if (css_leave(l, name))
+        return;
 #define IS(s) bw_eq(name, s)
     if (IS("script") || IS("style") || IS("head") || IS("select") || IS("svg") || IS("template") ||
         IS("iframe") || IS("object") || IS("noembed") || IS("datalist") || IS("textarea")) {
@@ -1510,6 +1828,10 @@ void bw_layout(struct bw_doc *d, const char *h, size_t n, enum bw_charset cs, bo
     d->title[0] = d->base[0] = 0;
     d->width = d->height = 0;
     d->truncated = false;
+    if (!plain)
+        css_read_styles(h, n);
+    else
+        css_rule_count = 0;
     static struct lay L;
     struct lay *l = &L;
     memset(l, 0, sizeof *l);

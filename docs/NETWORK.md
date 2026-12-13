@@ -14,6 +14,8 @@ Open Transport.
 | Kernel network thread: link watching, DHCP or a fixed address from `settings.txt` | `src/kernel/nethost.c` | done |
 | Network control panel: state, hardware address, DHCP or a fixed address, router and DNS, applied at once | `src/ui/ctlpanels.c` | done |
 | Native programs: `Net...` calls (information, address parsing, DNS, ping, TCP client and server, UDP) | `src/toolbox/nfnet.h` | done; connections belong to the program and close when it quits; Sonar uses them |
+| BCM2711 hardware RNG200 | `src/drivers/rng200.c` | initialized on Pi 4 / Pi 400; `NetGetRandom` returns hardware bytes or an error, never a clock-derived fallback |
+| Clock-state query for TLS certificate dates | `NetClockIsSet` | reports whether the clock has been set since boot; resumed and build-time guesses do not count |
 | 68k programs: MacTCP or Open Transport | | **not yet**. The MacTCP resolver is not described in the Multiversal Interfaces, which are Ninefold's only source for Apple's interfaces |
 
 ## Settings

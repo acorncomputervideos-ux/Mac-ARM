@@ -62,7 +62,7 @@ def resources(rf, r):
                                                   "(Paste/V", "(Clear"]))
     rf.add(b"MENU", 131, r.menu_res(131, "Go", ["Back/[", "Forward/]", "-", "Reload/R",
                                                 "Stop/.", "-", "Home", "-",
-                                                "Bookmark This Page", "Bookmarks"]))
+                                                "Bookmark This Page", "Bookmarks/B"]))
     rf.add(b"MBAR", 128, r.mbar_res([128, 129, 130, 131]))
     # zoomDocProc (8): a grow box and a zoom box
     rf.add(b"WIND", 128, r.wind_res(44, 10, 758, 1014, 8, "Web Browser"))

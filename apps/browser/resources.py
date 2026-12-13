@@ -61,7 +61,8 @@ def resources(rf, r):
     rf.add(b"MENU", 130, r.menu_res(130, "Edit", ["(Undo/Z", "-", "(Cut/X", "(Copy/C",
                                                   "(Paste/V", "(Clear"]))
     rf.add(b"MENU", 131, r.menu_res(131, "Go", ["Back/[", "Forward/]", "-", "Reload/R",
-                                                "Stop/.", "-", "Home"]))
+                                                "Stop/.", "-", "Home", "-",
+                                                "Bookmark This Page", "Bookmarks"]))
     rf.add(b"MBAR", 128, r.mbar_res([128, 129, 130, 131]))
     # zoomDocProc (8): a grow box and a zoom box
     rf.add(b"WIND", 128, r.wind_res(44, 10, 758, 1014, 8, "Web Browser"))
@@ -85,3 +86,4 @@ def resources(rf, r):
     rf.add(CREATOR, 0, r.pstr("Web Browser, a native Ninefold application"))
     rf.add(b"TEXT", 128, HOME.encode("mac_roman"))
     icons.add_family(rf, 128, icons.web_browser_app())
+

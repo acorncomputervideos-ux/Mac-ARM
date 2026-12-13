@@ -6,11 +6,20 @@
  * (Net..., docs/NETWORK.md), reads their HTML with its own core (core.c:
  * URLs, HTTP, HTML layout and a small CSS subset) and draws them with
  * QuickDraw in Ninefold's fonts. Links, back and forward, simple forms
- * (GET and POST), anchors and text files work. Scripts, pictures and
- * HTTPS are not supported yet. Its start page is a 'TEXT' resource.
+ * (GET and POST), anchors, JPEG/BMP images and text files work. Embedded
+ * images, scripts and HTTPS are not supported yet. Its start page is a
+ * 'TEXT' resource.
  */
 #include "ninefold.h"
+#include "gfx/bmp.h"
+#include "gfx/jpeg.h"
 #include "core.c"
+
+/* The image decoders use the kernel heap API. Back those calls with this
+ * process's Toolbox heap and expose guest bytes as native pointers. */
+void *kmalloc(size_t n) { Ptr p = NewPtr((Size)n); return p ? G(p) : NULL; }
+void *kzalloc(size_t n) { Ptr p = NewPtrClear((Size)n); return p ? G(p) : NULL; }
+void kfree(void *p) { if (p) DisposePtr(GA(p)); }
 
 enum { MBAR_ID = 128, WIND_ID = 128, ALRT_ABOUT = 128, TEXT_HOME = 128 };
 enum { M_APPLE = 128, M_FILE = 129, M_EDIT = 130, M_GO = 131 };
@@ -41,6 +50,9 @@ static enum bw_charset body_cs;
 static char page_url[BW_URL_MAX];       /* the page shown */
 static int32_t scroll;                  /* pixels from the page's top */
 static int scale = 1;                   /* scroll bar units: pixels per value */
+static bool image_page;
+static PixMapHandle image_pixmap;
+static int image_width, image_height;
 
 /* typing */
 static char address[BW_URL_MAX];        /* the address bar, Mac Roman */
@@ -81,6 +93,7 @@ static void go(const char *url, bool push, const char *post, int32_t want_scroll
 static void show_html(const char *html, const char *url, bool push);
 static void show_bookmarks(bool push);
 static bool add_bookmark(void);
+static void clear_image_page(void);
 
 /* ---- fonts: the core's styles as QuickDraw's ---- */
 static const int16_t families[4] = { kFontSans, 2 /* Ninefold Book */, kFontMono, 21 /* Ninefold Grotesque */ };
@@ -360,6 +373,30 @@ static void draw_page(void)
     RGBColor white = { 0xffff, 0xffff, 0xffff };
     RGBForeColor(&white);
     PaintRect(&c);
+    if (image_page && image_pixmap) {
+        int vw = c.right - c.left, vh = c.bottom - c.top;
+        int dw = image_width, dh = image_height;
+        if (dw > vw || dh > vh) {
+            if ((int64_t)vw * image_height <= (int64_t)vh * image_width) {
+                dw = vw;
+                dh = (int)((int64_t)image_height * vw / image_width);
+            } else {
+                dh = vh;
+                dw = (int)((int64_t)image_width * vh / image_height);
+            }
+        }
+        if (dw < 1) dw = 1;
+        if (dh < 1) dh = 1;
+        Rect src = { 0, 0, (int16_t)image_height, (int16_t)image_width };
+        Rect dst = { (int16_t)(c.top + (vh - dh) / 2), (int16_t)(c.left + (vw - dw) / 2),
+                     (int16_t)(c.top + (vh + dh) / 2), (int16_t)(c.left + (vw + dw) / 2) };
+        CopyBits(deref(image_pixmap), win + gpPortBits, &src, &dst, srcCopy, 0);
+        grey(0);
+        TextFace(0);
+        Rect big = { -32000, -32000, 32000, 32000 };
+        ClipRect(&big);
+        return;
+    }
     int ox = c.left, oy = c.top - (int)scroll;
     int32_t top = scroll - 40, bottom = scroll + (c.bottom - c.top) + 40;
     for (int i = 0; i < doc.nruns; i++) {
@@ -570,6 +607,7 @@ static void page_ready(const char *url, bool push, int32_t want_scroll)
 /* An HTML page made here (the start page, errors). */
 static void show_html(const char *html, const char *url, bool push)
 {
+    clear_image_page();
     size_t n = strlen(html);
     if (n > BODY_MAX)
         n = BODY_MAX;
@@ -780,6 +818,55 @@ static void stop_loading(const char *why)
     draw_toolbar();
 }
 
+static void clear_image_page(void)
+{
+    if (image_pixmap)
+        DisposePixMap32(image_pixmap);
+    image_pixmap = 0;
+    image_width = image_height = 0;
+    image_page = false;
+}
+
+static bool decode_image_page(const uint8_t *data, size_t len)
+{
+    uint32_t *pixels = NULL;
+    int w = 0, h = 0, e;
+    if (len > UINT32_MAX)
+        return false;
+    if (jpeg_is_jpeg(data, (uint32_t)len))
+        e = jpeg_decode(data, (uint32_t)len, &pixels, &w, &h);
+    else if (len >= 2 && data[0] == 'B' && data[1] == 'M')
+        e = bmp_decode(data, (uint32_t)len, &pixels, &w, &h);
+    else
+        return false;
+    if (e || !pixels || w <= 0 || h <= 0)
+        return false;
+    if (w > 512 || h > 384) {
+        kfree(pixels);
+        return false;
+    }
+
+    PixMapHandle pm = NewPixMap32((int16_t)w, (int16_t)h);
+    if (!pm) {
+        kfree(pixels);
+        return false;
+    }
+    HLock(pm);
+    Ptr pixmap = deref(pm);
+    Ptr base = rd32(pixmap);
+    for (int y = 0; y < h; y++)
+        for (int x = 0; x < w; x++)
+            wr32(base + (uint32_t)y * (uint32_t)w * 4 + (uint32_t)x * 4,
+                 pixels[(size_t)y * (size_t)w + (size_t)x] & 0x00ffffffu);
+    kfree(pixels);
+    clear_image_page();
+    image_pixmap = pm;
+    image_width = w;
+    image_height = h;
+    image_page = true;
+    return true;
+}
+
 /* The response is all here (or the connection ended). */
 static void finish_load(void)
 {
@@ -815,6 +902,21 @@ static void finish_load(void)
     size_t n = recv_n - (size_t)head;
     if (h.chunked)
         n = bw_http_dechunk(b, n);
+    if (bw_starts(h.ctype, strlen(h.ctype), "image/")) {
+        if (!decode_image_page((const uint8_t *)b, n)) {
+            error_page(ld.url, ld.push, "Can't show this image",
+                       "The browser can display JPEG and BMP pictures up to 512 by 384 pixels.");
+            return;
+        }
+        body_n = 0;
+        body_plain = false;
+        body_cs = BW_UTF8;
+        doc.title[0] = 0;
+        status_msg[0] = 0;
+        page_ready(ld.url, ld.push, ld.want_scroll);
+        set_status("JPEG/BMP image, %d by %d", image_width, image_height);
+        return;
+    }
     bool html = !h.ctype[0] || bw_eq(h.ctype, "text/html") || bw_eq(h.ctype, "application/xhtml+xml");
     bool text = !html && bw_starts(h.ctype, strlen(h.ctype), "text/");
     if (!html && !text) {
@@ -1036,6 +1138,7 @@ static void open_file_url(const struct bw_url *u, const char *url, bool push)
 /* ---- going places ---- */
 static void go(const char *typed, bool push, const char *post, int32_t want_scroll)
 {
+    clear_image_page();
     if (ld_state != L_IDLE)
         stop_loading(NULL);
     struct bw_url u;

@@ -52,6 +52,9 @@ were generated from Python's codecs.
   - Buttons: Back, Forward, Reload/Stop and Home.
   - An address bar. Words that aren't an address are searched with
     FrogFind.
+  - Bookmarks: choose **Go > Bookmark This Page** to save a page, then
+    **Go > Bookmarks** to open the saved list. Up to 32 web addresses are
+    kept in `Web Bookmarks.nf` at the boot volume's root.
   - A scroll bar, plus the arrow keys, Page Up/Down, Home and End.
   - Tab moves to the address bar. Escape stops a page that is loading.
 - **Local files.**
@@ -78,7 +81,7 @@ were generated from Python's codecs.
   These are third-party sites, not part of Ninefold.
 - **No JavaScript, CSS or pictures.** Colours, fonts and layout from style
   sheets are ignored, and tables are not laid out as grids.
-- **No cookies, downloads, bookmarks or proxy settings.**
+- **No cookies, downloads or proxy settings.**
 - **One page at a time**, up to 2 MB of HTML.
 
 ## How it is built
@@ -129,3 +132,4 @@ static (about 6 MB), so the heap stays small.
   so there the browser shows its "Not connected" page.
 - **On a real Pi 400** (0.49.1): pages load over Ethernet, reported by
   the project's owner.
+

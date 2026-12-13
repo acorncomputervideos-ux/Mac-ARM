@@ -10,6 +10,8 @@
 #include "errors.h"
 #include "net.h"
 #include "nethost.h"
+#include "clock.h"
+#include "rng200.h"
 #include "kprintf.h"
 
 #define SLOTS 64
@@ -42,6 +44,15 @@ void NetGetInfo(NetInfo *info)
         memcpy(info->mac, mac, 6);
     ksnprintf(info->status, sizeof info->status, "%s", net_status);
 }
+
+int NetGetRandom(void *out, int len)
+{
+    if (len < 0 || len > 256 || (len && !out))
+        return E_INVAL;
+    return rng200_read(out, (size_t)len);
+}
+
+bool NetClockIsSet(void) { return clock_state() == CLOCK_SET; }
 
 bool NetParseAddress(const char *s, uint32_t *ip) { return s && ip && net_parse_ip(s, ip); }
 void NetFormatAddress(uint32_t ip, char *out, int cap) { if (out && cap > 0) net_format_ip(ip, out, (size_t)cap); }

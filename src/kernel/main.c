@@ -21,6 +21,7 @@
 #include "panic.h"
 #include "percpu.h"
 #include "pmm.h"
+#include "rng200.h"
 #include "sched.h"
 #include "smp.h"
 #include "storage.h"
@@ -81,6 +82,7 @@ void kernel_main(uint64_t dtb, uint64_t boot_el)
     timer_irq_init();
     irq_register(IRQ_IPI, ipi_handler, NULL);
     timer_tick_start();
+    rng200_init();
     cpus[0].online = true;
     kprintf("irq: %s, %u Hz tick on core 0\n", irq_controller_name(), HZ);
 

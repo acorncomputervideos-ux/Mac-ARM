@@ -727,6 +727,7 @@ struct css_frame {
 struct css_rule {
     char selector[64];
     struct css_style style;
+    uint8_t specificity;
 };
 
 #define CSS_RULES_MAX 64
@@ -1278,6 +1279,11 @@ static void css_add_rule(const char *selector, size_t sn, const char *decl, size
             return;                         /* simple element, class or id selectors only */
     struct css_rule *r = &css_rules[css_rule_count++];
     memcpy(r->selector, selector, sn); r->selector[sn] = 0;
+    size_t tag_n = 0;
+    while (tag_n < sn && selector[tag_n] != '.' && selector[tag_n] != '#') tag_n++;
+    r->specificity = selector[tag_n] == '#' ? 3 : selector[tag_n] == '.' ? 2 :
+                     selector[0] == '*' ? 0 : 1;
+    if (tag_n && selector[0] != '*') r->specificity++;
     memset(&r->style, 0, sizeof r->style);
     css_declarations(&r->style, decl, dn);
 }
@@ -1376,8 +1382,12 @@ static void css_enter(struct lay *l, const char *name, const char *attrs, int n)
     f->previous = l->css;
     f->previous_hidden = l->css_hidden;
     l->css.set &= (uint16_t)~CSS_DISPLAY;      /* display is not inherited */
-    for (int i = 0; i < css_rule_count; i++)
-        if (css_matches(name, attrs, n, css_rules[i].selector)) {
+    /* Apply weaker selectors first. Within each specificity, later rules
+     * replace earlier ones; inline declarations are applied afterward. */
+    for (int specificity = 0; specificity <= 4; specificity++)
+      for (int i = 0; i < css_rule_count; i++)
+        if (css_rules[i].specificity == specificity &&
+            css_matches(name, attrs, n, css_rules[i].selector)) {
             struct css_style *s = &css_rules[i].style;
             if (s->set & CSS_COLOR) l->css.set |= CSS_COLOR, l->css.color = s->color;
             if (s->set & CSS_SIZE) l->css.set |= CSS_SIZE, l->css.size = s->size;

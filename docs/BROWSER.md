@@ -27,8 +27,10 @@ were generated from Python's codecs.
   - It reads chunked and plain bodies.
   - It follows up to eight redirections.
   - Text that isn't HTML (`text/plain`) is shown as it is.
-  - For other content types (pictures, downloads), it shows a page saying
-    what the type is.
+  - JPEG and BMP URLs or image links up to 512 × 384 pixels open in a
+    fitted image viewer.
+    Embedded `<img>` tags still show their `alt` text; PNG and other
+    image formats are not decoded.
 - **HTML layout.** Its own engine lays out pages as wrapped text in
   Ninefold's smooth fonts.
   - Text styles: headings, paragraphs, bold, italic, underline and
@@ -82,7 +84,7 @@ were generated from Python's codecs.
   - [info.cern.ch](http://info.cern.ch/) is the first web site.
 
   These are third-party sites, not part of Ninefold.
-- **No JavaScript or pictures yet.** CSS support is limited to embedded
+- **No JavaScript or embedded pictures yet.** CSS support is limited to embedded
   rules and inline styles; it does not load external stylesheets or handle
   box layout, backgrounds, positioning or responsive media rules. Tables
   are not laid out as grids.
@@ -94,7 +96,7 @@ were generated from Python's codecs.
 | File | What |
 |------|------|
 | `apps/browser/core.c`, `core.h` | URLs, HTTP heads and chunked bodies, character sets and references, HTML layout into positioned runs, hit testing. Has no Ninefold calls, so it is tested on the host. |
-| `apps/browser/browser.c` | The application: window, toolbar, scroll bar, drawing with QuickDraw, the HTTP fetch state machine, history, forms, files and Apple events. |
+| `apps/browser/browser.c` | The application: window, toolbar, scroll bar, drawing with QuickDraw, the HTTP fetch state machine, JPEG/BMP image view, history, forms, files and Apple events. |
 | `apps/browser/resources.py` | Menus, window, About box, `SIZE`, icons, and the start page (`'TEXT'` 128). |
 | `tools/icons.py` `web_browser_app` | The icon: a globe and a page. It is drawn as the app's own icon and as ROM family 9010 for the desktop. |
 

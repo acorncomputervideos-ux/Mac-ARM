@@ -61,7 +61,14 @@ $(eval $(call nf_app,Sketch,apps/sketch/sketch.c,apps/sketch/resources.py))
 $(eval $(call nf_app,Notes,apps/notes/notes.c,apps/notes/resources.py))
 $(eval $(call nf_app,Sonar,apps/sonar/sonar.c,apps/sonar/resources.py))
 # built as WebBrowser (make and spaces don't mix); on the card it is "Web Browser"
+NF_EXTRA_OBJS_WebBrowser := $(BUILD)/apps/browser-jpeg.o $(BUILD)/apps/browser-bmp.o
 $(eval $(call nf_app,WebBrowser,apps/browser/browser.c,apps/browser/resources.py))
+$(BUILD)/apps/browser-jpeg.o: src/gfx/jpeg.c src/gfx/jpeg.h src/include/heap.h
+	@mkdir -p $(@D)
+	$(CC) $(NF_CFLAGS) -DMAX_PIXELS='(512u * 384u)' -ffunction-sections -fdata-sections -c $< -o $@
+$(BUILD)/apps/browser-bmp.o: src/gfx/bmp.c src/gfx/bmp.h src/include/heap.h
+	@mkdir -p $(@D)
+	$(CC) $(NF_CFLAGS) -DMAX_PIXELS='(512u * 384u)' -ffunction-sections -fdata-sections -c $< -o $@
 $(BUILD)/apps/WebBrowser.elf: apps/browser/core.c apps/browser/core.h
 include sdk68k/app68k.mk
 include apps68k/retro68/retro68.mk

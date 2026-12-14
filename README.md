@@ -202,7 +202,9 @@ over Ethernet (0.49.1).
 shows the version, built-in and unused memory and the processor, then a
 row for Ninefold and each open program with its icon, its memory and a
 bar for how much of it is in use
-([screenshot](docs/media/ninefold-about-this-computer.png)).
+([screenshot](docs/media/ninefold-about-this-computer.png)). Since
+0.50.1 it no longer opens by itself at start-up; `desktop.about = on` in
+`ninefold/settings.txt` brings that back.
 
 ![Web Browser's start page](docs/media/ninefold-browser-home.png)
 

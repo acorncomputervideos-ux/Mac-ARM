@@ -785,8 +785,8 @@ static void ppc_jit_end(struct mac68k_app *app)
     struct ppc_jit *j = app->pcpu.jit;
     if (!j)
         return;
-    kprintf("ppc: translator: %llu blocks, %llu instructions interpreted, %llu flushes, %llu instructions in all\n",
-            (unsigned long long)j->blocks, (unsigned long long)j->fallbacks, (unsigned long long)j->flushes,
+    kprintf("ppc: translator: %llu blocks, %llu linked, %llu instructions interpreted, %llu flushes, %llu instructions in all\n",
+            (unsigned long long)j->blocks, (unsigned long long)j->links, (unsigned long long)j->fallbacks, (unsigned long long)j->flushes,
             (unsigned long long)app->pcpu.instructions);
     kfree(j->code);
     kfree(j);

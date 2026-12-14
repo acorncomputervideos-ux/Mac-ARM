@@ -30,10 +30,13 @@
 #define OFF_PC    offsetof(struct ppc_cpu, pc)
 #define OFF_FPR   offsetof(struct ppc_cpu, fpr)
 #define OFF_INS   offsetof(struct ppc_cpu, instructions)
+#define OFF_LIMIT offsetof(struct ppc_cpu, jit_limit)
+#define OFF_LINK  offsetof(struct ppc_cpu, jit_link)
 
 _Static_assert(OFF_GPR == 0, "gpr first");
 _Static_assert(OFF_FPR % 8 == 0 && OFF_INS % 8 == 0, "64-bit fields aligned");
 _Static_assert(OFF_INS < 32760 && OFF_FPR + 256 < 32760, "fields within a scaled offset");
+_Static_assert(OFF_LIMIT % 8 == 0 && OFF_LINK % 8 == 0 && OFF_LINK < 32760, "link fields aligned");
 
 #define MAX_BLOCK   32                  /* PowerPC instructions in a block */
 #define BLOCK_WORDS 8192                /* the most AArch64 words one may take */
@@ -117,6 +120,9 @@ enum { ZR = 31 };
 #define BCOND(cond)     (0x54000000u | (uint32_t)(cond))
 #define CBZW(t)         (0x34000000u | (uint32_t)(t))
 #define RET             0xD65F03C0u
+#define NOP             0xD503201Fu
+#define B_TO(from, to)  (0x14000000u | ((uint32_t)((to) - (from)) & 0x3FFFFFFu))
+#define ADR_BACK4(d)    (0x10000000u | (((uint32_t)-4 >> 2) & 0x7FFFF) << 5 | (uint32_t)(d))
 
 /* ---- the emitter ---- */
 
@@ -208,10 +214,29 @@ static void exit_w9(struct ctx *c, int n, int status)
     e(c, RET);
 }
 
+/* To a known pc, carrying on: while under cpu->jit_limit, through a slot
+ * that ppc_jit_run later turns into a branch straight to the next block;
+ * the return path leaves the slot's address in cpu->jit_link. */
 static void exit_to(struct ctx *c, uint32_t pc, int n, int status)
 {
     mov32(c, 9, pc);
-    exit_w9(c, n, status);
+    if (status) {
+        exit_w9(c, n, status);
+        return;
+    }
+    e(c, STRW_C(9, OFF_PC));
+    e(c, LDRX_C(10, OFF_INS));
+    if (n)
+        e(c, ADDXI(10, 10, n));
+    e(c, STRX_C(10, OFF_INS));
+    e(c, LDRX_C(11, OFF_LIMIT));
+    e(c, CMPX(10, 11));
+    e(c, BCOND(HS) | 2u << 5);                  /* over the slot */
+    e(c, NOP);                                  /* the slot */
+    e(c, ADR_BACK4(12));
+    e(c, STRX_C(12, OFF_LINK));
+    e(c, MOVZW(0, 0));
+    e(c, RET);
 }
 
 /* ---- condition register and XER ---- */
@@ -851,19 +876,32 @@ uint64_t ppc_jit_run(struct ppc_cpu *cpu, uint64_t n)
     struct ppc_jit *jit = cpu->jit;
     uint64_t start = cpu->instructions;
     cpu->ex.vector = 0;
+    cpu->jit_limit = start + n;
+    cpu->jit_link = 0;                          /* the host may have moved pc since */
     while (cpu->instructions - start < n) {
         if (cpu->icbi != jit->icbi_seen) {
             jit->icbi_seen = cpu->icbi;
             ppc_jit_flush(jit);
+            cpu->jit_link = 0;
         }
         uint32_t pc = cpu->pc, h = (pc >> 2) & (PPC_JIT_ENTRIES - 1);
         uint32_t *code;
+        uint64_t flushes = jit->flushes;
         if (jit->table[h].off && jit->table[h].pc == pc)
             code = jit->code + jit->table[h].off - 1;
         else
             code = compile(jit, cpu, pc);
+        /* the block before ended at this one's pc: link them */
+        uint32_t *slot = (uint32_t *)cpu->jit_link;
+        cpu->jit_link = 0;
+        if (code && slot && jit->flushes == flushes && *slot == NOP) {
+            *slot = B_TO(slot, code);
+            sync_code(slot, slot + 1);
+            jit->links++;
+        }
         if (code && ((block_fn)(void *)code)(cpu, cpu->mem, cpu->mem_size) == 0)
             continue;
+        cpu->jit_link = 0;
         jit->fallbacks++;
         if (ppc_step(cpu))
             break;

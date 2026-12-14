@@ -226,7 +226,12 @@ static int both(const uint32_t *prog, int n, const struct ppc_cpu *init, const u
     b.mem = mem_b;
     b.mem_size = MEM_SIZE;
     ppc_jit_init(&jit, &b, code_buf, CODE_BYTES);
-    run_interp(&b);
+    if (t & 1) {
+        bus_cpu = &b;
+        for (int k = 0; k < 20000 && !b.ex.vector; k++)
+            ppc_run(&b, 1 + (uint64_t)(k % 7));
+    } else
+        run_interp(&b);
     int bad = compare(&a, &b, what, t);
     if (bad)
         dump(prog, n);

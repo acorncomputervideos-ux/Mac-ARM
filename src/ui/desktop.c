@@ -52,10 +52,12 @@
 #include "sched.h"
 #include "ui/pdemo.h"
 #include "storage.h"
+#include "settings.h"
 #include "sdhci.h"
 #include "ui/wm.h"
 #include "ui/uidraw.h"
 #include "vfs.h"
+#include "settings.h"
 #include "toolbox/process.h"
 #include "toolbox/utils.h"
 #include "toolbox/kchr.h"
@@ -2003,6 +2005,8 @@ static bool start_toolbox(void)
     return true;
 }
 
+static bool desktop_started;
+
 void desktop_init(uint64_t boot_el)
 {
     g_boot_el = boot_el;
@@ -2012,12 +2016,16 @@ void desktop_init(uint64_t boot_el)
         desktop_system_error("The desktop needs QuickDraw and its", "built-in resources to start.");
         return;
     }
-    open_kind(WIN_ABOUT);
+    /* About This Computer is in the Apple menu; "desktop.about = on" in
+     * settings.txt opens it at start-up too, as before 0.50.1 */
+    if (!strcmp(settings_get("desktop.about", "off"), "on"))
+        open_kind(WIN_ABOUT);
     EventRecord e;
     while (GetNextEvent(updateMask | activMask, &e))
         dispatch(&e);
     uint64_t t1 = timer_us();
     gfx_present();
+    desktop_started = true;
     kprintf("desktop: drawn in %lu us, presented in %lu us\n", t1 - t0, timer_us() - t1);
 }
 
@@ -2027,7 +2035,7 @@ void desktop_thread(void *arg)
     bootscreen_fonts_ready();               /* with the System font, or the built-in one */
     bootscreen_wait_for_storage();          /* the desktop draws over the start-up screen */
     desktop_init((uint64_t)(uintptr_t)arg);
-    if (!wm_first_window())
+    if (!desktop_started)                   /* the system error is on the screen */
         for (;;)
             thread_sleep_ms(1000);
     kprintf("Desktop ready (thread on core %d). Mouse, or serial keys: wasd/arrows move, space click, h press/release, ` typing, ? help.\n",

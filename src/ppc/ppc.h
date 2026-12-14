@@ -118,6 +118,8 @@ struct ppc_cpu {
     uint32_t icbi;
     struct ppc_jit *jit;
     uint64_t (*fast_run)(struct ppc_cpu *cpu, uint64_t n);
+    uint64_t jit_limit;         /* translated code goes from block to block until this count */
+    uintptr_t jit_link;         /* the exit the last block left by, to be linked to the next */
 };
 
 void ppc_init(struct ppc_cpu *cpu, const struct ppc_bus *bus);

@@ -578,11 +578,19 @@ go back to the interpreter, which then does exactly what it always did.
 So after each block the processor is in the state the interpreter would
 have left, and exceptions are the interpreter's.
 
+**Blocks linked together (0.50.1).** A block that ends by going to a
+known address (a branch, the instruction after a branch not taken, or the
+end of a long block) leaves through a slot. The first time it does, Ninefold
+turns that slot into a branch straight to the next block, so a loop runs
+from block to block without coming back to C. Each such exit still counts
+its instructions and goes back to Ninefold once the budget it was given is
+spent (`cpu->jit_limit`), so programs still share the processor.
+Returns through LR or CTR, whose target can change, are not linked.
+
 The PowerPC registers stay in memory (the `struct ppc_cpu`), and every
 translated instruction loads and stores the ones it uses. That is simple
-and easy to check. Keeping registers in AArch64 registers across a
-block, and jumping straight from block to block, would be faster again;
-they are not done yet.
+and easy to check. Keeping registers in AArch64 registers across a block
+would be faster again; it is not done yet.
 
 **Code that changes.** A program that writes instructions must run
 `icbi` before it runs them, as on a real PowerPC; the translator then
@@ -602,15 +610,17 @@ qemu-user-static`, and is skipped without them. The test does three things:
 * It runs each program twice, by the interpreter alone and with the
   translator, and checks that every register, the instruction count, any
   exception and every byte of memory agree.
+* Half of the translated runs stop every few instructions, so they also
+  stop in the middle of linked blocks.
 * It also runs hand-written programs (a CTR loop, calls and returns,
   code rewritten and then announced with `icbi`) and times a loop both
   ways.
 
 Under qemu-aarch64 the translator runs that loop about 13 times as fast
-as the interpreter. How much faster a real Pi is depends on the program.
+as the interpreter without linked blocks, and about 35-40 times with them. How much faster a real Pi is depends on the program.
 On the card, Almanac for PowerPC starts and runs with the translator.
 
 **Turning it off.** Put `ppc.jit = off` in `ninefold/settings.txt`.
 PowerPC programs are then interpreted, as before 0.50. When a PowerPC
 program quits, the serial log says how many blocks were translated and
-how many instructions were left to the interpreter.
+linked, and how many instructions were left to the interpreter.

@@ -32,7 +32,7 @@ struct ppc_jit {
     uint32_t icbi_seen;
     struct { uint32_t pc, off; } table[PPC_JIT_ENTRIES];   /* off: code index + 1, 0 if empty */
     /* statistics */
-    uint64_t blocks, flushes, fallbacks;
+    uint64_t blocks, flushes, fallbacks, links;
 };
 
 /* Set up `jit` with `code_bytes` of executable memory at `code`, and make

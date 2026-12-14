@@ -53,7 +53,7 @@ SRCS_C := $(wildcard src/net/*.c src/kernel/*.c src/drivers/*.c src/gfx/*.c src/
 OBJS   := $(SRCS_S:%.S=$(BUILD)/%.o) $(SRCS_C:%.c=$(BUILD)/%.o)
 DEPS   := $(OBJS:.o=.d)
 
-.PHONY: all clean run run-headless install disasm test sdimage send test-usb test-net
+.PHONY: all clean run run-headless install disasm test sdimage send test-usb test-net test-ppcjit
 
 .DEFAULT_GOAL := all
 include sdk/app.mk
@@ -92,6 +92,21 @@ USBT_SRCS := tests/usb-virt/start.S tests/usb-virt/hal.c tests/usb-virt/main.c \
 $(BUILD)/usb-virt/usbtest.elf: $(USBT_SRCS) tests/usb-virt/link.ld $(wildcard src/include/*.h) src/drivers/xhci.h
 	@mkdir -p $(@D)
 	$(CC) $(CFLAGS) -nostdlib -fuse-ld=lld -Wl,-T,tests/usb-virt/link.ld $(USBT_SRCS) -o $@
+
+# The PowerPC translator (milestone 10) makes AArch64 code, so its test is
+# built for AArch64 Linux and run under qemu-aarch64 (docs/PPC.md):
+#   apt install gcc-aarch64-linux-gnu qemu-user-static
+AARCH64_LINUX_CC ?= aarch64-linux-gnu-gcc
+QEMU_AARCH64 ?= qemu-aarch64-static
+PPCJIT_CASES ?= 3000
+test-ppcjit:
+	@mkdir -p $(BUILD)/tests
+	@if command -v $(AARCH64_LINUX_CC) >/dev/null 2>&1 && command -v $(QEMU_AARCH64) >/dev/null 2>&1; then \
+	  $(AARCH64_LINUX_CC) -std=c11 -O2 -Wall -Wextra -static -DHOST_TEST -D_GNU_SOURCE -Isrc/include -Isrc tests/host/test_ppcjit.c src/ppc/ppc.c src/ppc/jit.c -o $(BUILD)/tests/test_ppcjit && \
+	  $(QEMU_AARCH64) $(BUILD)/tests/test_ppcjit $(PPCJIT_CASES); \
+	else \
+	  echo "($(AARCH64_LINUX_CC) or $(QEMU_AARCH64) not installed: PowerPC translator test skipped, see docs/PPC.md)"; \
+	fi
 
 test-usb: $(BUILD)/usb-virt/usbtest.elf
 	python3 tests/usb-virt/run.py $<
@@ -298,6 +313,7 @@ test: $(BUILD)/System.rsrc $(BUILD)/ROM.rsrc $(BUILD)/apps/Sketch.elf $(M68K_APP
 	else \
 	  $(BUILD)/tests/test_ppc && echo "(Unicorn not installed for $(M68K_PYTHON): reference vectors skipped, see docs/PPC.md)"; \
 	fi
+	@$(MAKE) --no-print-directory test-ppcjit
 	@# PEF loader (9c): every relocation and pattern-data opcode, damaged containers, under ASan
 	$(HOSTCC) -std=c11 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined -DHOST_TEST -Isrc/include -Isrc tests/host/test_pef.c src/ppc/pef.c src/toolbox/memory.c -o $(BUILD)/tests/test_pef
 	$(BUILD)/tests/test_pef

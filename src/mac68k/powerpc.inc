@@ -737,6 +737,7 @@ int mac68k_load_ppc(struct mac68k_app *app, int16_t resfile, const char *name, c
     struct ppc_bus pb = pbus_template;
     pb.ctx = &app->pcpu;
     ppc_init(&app->pcpu, &pb);
+    ppc_jit_start(app);
     struct ppc_cpu *p = &app->pcpu;
     p->gpr[1] = (app->ppc_stack_top - 64) & ~15u;   /* a back chain of 0 */
     p->lr = MAC68K_PPC_EXIT;
@@ -748,6 +749,55 @@ int mac68k_load_ppc(struct mac68k_app *app, int16_t resfile, const char *name, c
     ae_post_core(app, kAEOpenApplication, NULL, 0);
     return 0;
 }
+
+/* ---- the translator (src/ppc/jit.c), on the Pi; "ppc.jit = off" in
+ * settings.txt leaves PowerPC code to the interpreter ---- */
+#if defined(__aarch64__) && !defined(HOST_TEST)
+#include "ppc/jit.h"
+#include "heap.h"
+#include "settings.h"
+#define PPC_JIT_CODE (4u << 20)
+
+static void ppc_jit_start(struct mac68k_app *app)
+{
+    if (!strcmp(settings_get("ppc.jit", "on"), "off"))
+        return;
+    struct ppc_jit *j = kmalloc(sizeof *j);
+    void *code = kmalloc(PPC_JIT_CODE);
+    if (!j || !code) {
+        kfree(j);
+        kfree(code);
+        return;
+    }
+    app->pcpu.mem = guest_mem;
+    app->pcpu.mem_size = guest_size;
+    ppc_jit_init(j, &app->pcpu, code, PPC_JIT_CODE);
+}
+
+static void ppc_jit_code_loaded(struct mac68k_app *app)
+{
+    if (app->pcpu.jit)
+        ppc_jit_flush(app->pcpu.jit);
+}
+
+static void ppc_jit_end(struct mac68k_app *app)
+{
+    struct ppc_jit *j = app->pcpu.jit;
+    if (!j)
+        return;
+    kprintf("ppc: translator: %llu blocks, %llu instructions interpreted, %llu flushes, %llu instructions in all\n",
+            (unsigned long long)j->blocks, (unsigned long long)j->fallbacks, (unsigned long long)j->flushes,
+            (unsigned long long)app->pcpu.instructions);
+    kfree(j->code);
+    kfree(j);
+    app->pcpu.jit = NULL;
+    app->pcpu.fast_run = NULL;
+}
+#else
+static void ppc_jit_start(struct mac68k_app *app) { (void)app; }
+static void ppc_jit_code_loaded(struct mac68k_app *app) { (void)app; }
+static void ppc_jit_end(struct mac68k_app *app) { (void)app; }
+#endif
 
 static bool ppc_run_app(struct mac68k_app *app, uint64_t budget)
 {

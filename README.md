@@ -161,8 +161,9 @@ the SD card. There is no Linux underneath, and it is not SheepShaver.
 > message naming the missing call. PowerPC applications that need a
 > library Ninefold doesn't provide (StdCLib, Open Transport, QuickTime)
 > or a call its InterfaceLib lacks are refused with a message naming
-> it, and PowerPC code is interpreted,
-> not yet translated, so it is slow for heavy work.
+> it. Since 0.50 PowerPC code is translated to ARM code as it runs
+> (integer work, loads, stores and branches; floating-point arithmetic is
+> still interpreted), which is much faster but not yet measured on a Pi.
 > See [docs/ROADMAP.md](docs/ROADMAP.md).
 
 **The logo** is the Ninefold OS "9" face, with the Indigo Computers
@@ -259,7 +260,7 @@ sdk/                       building native applications: headers, start-up, call
 apps/                      sample native applications: Sketch, Notes (original)
 src/m68k/                  68000/68020 interpreter, with a 68881/68882 FPU (fpu.inc)
 src/mac68k/                68k applications: A-trap dispatcher, Segment Loader, low memory
-src/ppc/                   the PowerPC interpreter and PEF loader (original code, see docs/PPC.md)
+src/ppc/                   the PowerPC interpreter, translator (JIT) and PEF loader (original code, see docs/PPC.md)
 src/sane/                  SANE: floating point for 68k applications (clean-room, see docs/SANE.md)
 sdk68k/                    building 68k applications with clang: Mac.h, crt0, libc, app68k.mk
 apps68k/                   sample 68k applications: Hello 68k, Jotter; retro68/: Almanac,

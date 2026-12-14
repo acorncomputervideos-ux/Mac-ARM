@@ -108,6 +108,16 @@ struct ppc_cpu {
 
     uint64_t instructions;      /* executed, a statistic */
     ppc_jmp abort;              /* bus errors end the instruction */
+
+    /* For the translator (src/ppc/jit.c): memory the bus reaches directly,
+     * guest address a at mem[a] for a < mem_size, and the JIT itself.
+     * With fast_run set, ppc_run hands over to it. icbi counts the icbi
+     * instructions run, so that the JIT forgets code that changed. */
+    uint8_t *mem;
+    uint32_t mem_size;
+    uint32_t icbi;
+    struct ppc_jit *jit;
+    uint64_t (*fast_run)(struct ppc_cpu *cpu, uint64_t n);
 };
 
 void ppc_init(struct ppc_cpu *cpu, const struct ppc_bus *bus);

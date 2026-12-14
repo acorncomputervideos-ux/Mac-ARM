@@ -207,6 +207,7 @@ static int cfm_load_code(struct mac68k_app *app, const char *name, const uint8_t
             app->ppc_nlibs--;
         return -1;
     }
+    ppc_jit_code_loaded(app);
     return i;
 }
 

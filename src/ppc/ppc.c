@@ -446,7 +446,10 @@ static void op31(struct ppc_cpu *cpu, uint32_t i)
         for (int k = 0; k < 32; k += 4)
             wr32(cpu, ea + k, 0);
         return;
-    case 54: case 86: case 246: case 278: case 982:                 /* dcbst dcbf dcbtst dcbt icbi */
+    case 982:                                                       /* icbi */
+        cpu->icbi++;
+        return;
+    case 54: case 86: case 246: case 278:                           /* dcbst dcbf dcbtst dcbt */
     case 758:                                                       /* dcba */
     case 598: case 854:                                             /* sync eieio */
         return;
@@ -621,6 +624,8 @@ int ppc_step(struct ppc_cpu *cpu)
 
 uint64_t ppc_run(struct ppc_cpu *cpu, uint64_t n)
 {
+    if (cpu->fast_run)
+        return cpu->fast_run(cpu, n);
     uint64_t done = 0;
     while (done < n) {
         if (ppc_step(cpu))

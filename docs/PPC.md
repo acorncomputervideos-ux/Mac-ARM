@@ -1,4 +1,4 @@
-# PowerPC applications (milestones 9a, 9b and 9c)
+# PowerPC applications (milestones 9a, 9b, 9c and 10)
 
 Milestone 9 runs classic PowerPC applications. Milestone 9a is the
 processor: an interpreter for the 32-bit PowerPC instructions an
@@ -534,3 +534,83 @@ and the imported-library list.
   points them at exported routines, as the Mac OS linkers' `-init` and
   `-term` did.
 
+## The translator (milestone 10)
+
+Since 0.50, PowerPC code on the Pi is not only interpreted: a translator
+(`src/ppc/jit.c`, original code) turns it into AArch64 code a block at a
+time and runs that. A block is up to 32 PowerPC instructions, ending at a
+branch. Translated blocks are kept (4 MB of code for each PowerPC program,
+emptied when it fills up), so a loop is translated once.
+
+| | |
+|---|---|
+| `src/ppc/jit.h`, `src/ppc/jit.c` | the translator: original code, from the Arm and PowerPC architecture books |
+| `tests/host/test_ppcjit.c` | its test: random programs run by the interpreter and by the translator, compared |
+
+**What it translates:** the instructions programs spend most of their time in:
+* integer arithmetic, with the carrying and extended forms and the `.`
+  forms;
+* multiply and divide;
+* logical instructions, rotates, shifts and `cntlzw`;
+* compares, and the condition-register instructions (`mcrf`, `crand`
+  and the rest, `mfcr`, `mtcrf`);
+* `mfspr` and `mtspr` for LR, CTR and XER;
+* every load and store of bytes, halfwords and words, including
+  byte-reversed, update and indexed forms;
+* `lmw` and `stmw`;
+* floating-point double loads and stores;
+* the cache hints, which do nothing;
+* every branch.
+
+**What it leaves to the interpreter:** everything else:
+* floating-point arithmetic;
+* the `o` forms, which set XER's OV;
+* traps and `sc`;
+* `lwarx` and `stwcx.`;
+* the string instructions;
+* `dcbz`;
+* `mftb`.
+
+A block stops before such an instruction, the interpreter runs that one,
+and translation carries on after it. A load or store outside the
+program's memory, and a division the architecture leaves undefined, also
+go back to the interpreter, which then does exactly what it always did.
+So after each block the processor is in the state the interpreter would
+have left, and exceptions are the interpreter's.
+
+The PowerPC registers stay in memory (the `struct ppc_cpu`), and every
+translated instruction loads and stores the ones it uses. That is simple
+and easy to check. Keeping registers in AArch64 registers across a
+block, and jumping straight from block to block, would be faster again;
+they are not done yet.
+
+**Code that changes.** A program that writes instructions must run
+`icbi` before it runs them, as on a real PowerPC; the translator then
+forgets every block. It also forgets them when Ninefold loads a shared
+library. Each translated block goes through `dc cvau` / `ic ivau` before
+it runs.
+
+**How it is checked.** `make test-ppcjit`, also part of `make test`,
+builds `tests/host/test_ppcjit.c` for AArch64 Linux and runs it under
+`qemu-aarch64`. It needs `apt install gcc-aarch64-linux-gnu
+qemu-user-static`, and is skipped without them. The test does three things:
+* It makes thousands of random programs of 40 instructions, run from
+  random registers and memory. The programs mix translated instructions
+  (with registers pointing into memory, so loads and stores happen, and
+  some that fault), instructions only the interpreter runs, and forward
+  branches of every kind.
+* It runs each program twice, by the interpreter alone and with the
+  translator, and checks that every register, the instruction count, any
+  exception and every byte of memory agree.
+* It also runs hand-written programs (a CTR loop, calls and returns,
+  code rewritten and then announced with `icbi`) and times a loop both
+  ways.
+
+Under qemu-aarch64 the translator runs that loop about 13 times as fast
+as the interpreter. How much faster a real Pi is depends on the program.
+On the card, Almanac for PowerPC starts and runs with the translator.
+
+**Turning it off.** Put `ppc.jit = off` in `ninefold/settings.txt`.
+PowerPC programs are then interpreted, as before 0.50. When a PowerPC
+program quits, the serial log says how many blocks were translated and
+how many instructions were left to the interpreter.

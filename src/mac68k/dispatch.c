@@ -91,6 +91,9 @@ struct seltrap { uint16_t word; uint8_t sel, argbytes, resbytes; const char *nam
 static void say(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
 static void mixed_mode(struct mac68k_app *app);                 /* powerpc.inc */
 static bool ppc_run_app(struct mac68k_app *app, uint64_t budget);
+static void ppc_jit_start(struct mac68k_app *app);              /* powerpc.inc: the translator */
+static void ppc_jit_code_loaded(struct mac68k_app *app);
+static void ppc_jit_end(struct mac68k_app *app);
 static void cfm_unload_all(struct mac68k_app *app);
 static void cfm_term_all(struct mac68k_app *app);
 static void end_app(struct mac68k_app *app, const char *fmt, ...) __attribute__((format(printf, 2, 3)));
@@ -2169,6 +2172,7 @@ void mac68k_unload(struct mac68k_app *app)
         DisposePtr(app->world);
     app->world = 0;
     if (app->ppc) {
+        ppc_jit_end(app);
         pef_unload(&app->frag);
         cfm_unload_all(app);
         if (app->ppc_stack)

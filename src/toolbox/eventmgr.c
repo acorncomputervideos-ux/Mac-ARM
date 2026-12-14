@@ -26,6 +26,7 @@ uint32_t GetDblTime(void) { return 30; }
 uint32_t GetCaretTime(void) { return 32; }
 
 Point em_mouse(void) { return mouse; }
+bool em_button(void) { return button; }
 uint16_t em_modifiers(void) { return (uint16_t)(mods | (button ? 0 : btnState)); }
 
 static void enqueue(int16_t what, uint32_t message)

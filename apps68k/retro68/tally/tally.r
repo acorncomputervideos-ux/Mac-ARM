@@ -15,6 +15,7 @@ resource 'DITL' (128) {
         { 88, 16, 104, 504 }, StaticText { disabled, "" };
         { 112, 16, 128, 504 }, StaticText { disabled, "" };
         { 164, 16, 180, 416 }, StaticText { disabled, "StdCLib, the C library" };
+        { 136, 16, 152, 504 }, StaticText { disabled, "" };
     }
 };
 

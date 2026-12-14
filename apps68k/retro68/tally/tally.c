@@ -6,13 +6,14 @@
  * library call it makes is such an import, and Ninefold's own StdCLib
  * (src/ppc/stdclib.c) answers it. PowerPC only.
  *
- * The window shows five lines:
+ * The window shows six lines:
  *   1. sprintf with %f, %e, %#x and %06d;
  *   2. a file: five lines written with fprintf, read back with fgets and
  *      sscanf, summed, and the total formatted with %g;
  *   3. qsort and bsearch, which call back into Tally's comparison;
  *   4. fopen of a file that isn't there: errno and strerror;
- *   5. today's date: time, localtime and strftime.
+ *   5. today's date: time, localtime and strftime;
+ *   6. the low-memory accessors from InterfaceLib (lowmem.c).
  * Each line also goes to the console (Ninefold's serial log) with printf.
  * Again (or Return) works them out afresh; File > Quit or Command-Q quits.
  * Lines in files end with '\r', the Mac's line end (MPW's '\n').
@@ -31,7 +32,9 @@
 #define P(s) ((ConstStr255Param)(s))
 
 enum { kAppleMenu = 128, kFileMenu = 129, kQuitItem = 1 };
-enum { kAgain = 1, kFormat = 2, kFile = 3, kSort = 4, kErrno = 5, kDate = 6 };
+enum { kAgain = 1, kFormat = 2, kFile = 3, kSort = 4, kErrno = 5, kDate = 6, kLowMem = 8 };
+
+void tally_lowmem(char *s, short mbar);
 
 static DialogPtr dlg;
 static Boolean quitting;
@@ -117,6 +120,9 @@ static void calculate(void)
     strftime(s + strlen(s), 100, "%A %d %B %Y", localtime(&now));
     sprintf(s + strlen(s), " (run %d)", runs);
     set_line(kDate, s);
+
+    tally_lowmem(s, GetMBarHeight());
+    set_line(kLowMem, s);
 }
 
 static void do_menu(long choice)

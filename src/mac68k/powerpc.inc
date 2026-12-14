@@ -52,21 +52,27 @@ static const char *const native_names[N_MATH] = {
     "GetSharedLibrary", "GetDiskFragment", "GetMemFragment", "FindSymbol", "CountSymbols", "GetIndSymbol",
     "CloseConnection",
 };
+/* the low-memory accessors' table (tools/lowmem.py; lowmem.inc) */
+enum { LMK_VALUE, LMK_POINT, LMK_STRUCT, LMK_STR, LMK_BYTES, LMK_INDEX };
+#include "mac68k/lowmem_gen.inc"
+
 #define N_STDC (N_MATH + (uint32_t)mathlib_count)     /* then StdCLib's, stdc_names[] order */
-#define N_NATIVE (N_STDC + (uint32_t)stdc_count)
+#define N_LM (N_STDC + (uint32_t)stdc_count)          /* then the low-memory accessors, lm_fns[] order */
+#define N_NATIVE (N_LM + (uint32_t)LM_COUNT)
 #define N_GLUE (sizeof ppc_glue_index / sizeof ppc_glue_index[0])
 
 static const char *native_name(uint32_t k)
 {
-    return k < N_MATH ? native_names[k] : k < N_STDC ? mathlib_fns[k - N_MATH].name : stdc_names[k - N_STDC];
+    return k < N_MATH ? native_names[k] : k < N_STDC ? mathlib_fns[k - N_MATH].name
+         : k < N_LM ? stdc_names[k - N_STDC] : lm_fns[k - N_LM].name;
 }
 
 /* Ninefold's own libraries (9f), and what each exports: the Toolbox
  * (InterfaceLib, and the libraries later systems moved parts of it to),
  * the Code Fragment Manager's calls, MathLib. */
-enum { G_TOOLBOX = 1, G_CFM = 2, G_MATH = 4, G_STDC = 8 };
+enum { G_TOOLBOX = 1, G_CFM = 2, G_MATH = 4, G_STDC = 8, G_LOWMEM = 16 };
 static const struct { const char *name; uint8_t groups; } builtin_libs[] = {
-    { "InterfaceLib", G_TOOLBOX | G_CFM },
+    { "InterfaceLib", G_TOOLBOX | G_CFM | G_LOWMEM },
     { "CFragManager", G_CFM },
     { "MathLib", G_MATH },
     { "StdCLib", G_STDC },
@@ -82,7 +88,7 @@ static const struct { const char *name; uint8_t groups; } builtin_libs[] = {
 
 static int native_group(uint32_t k)
 {
-    return k >= N_STDC ? G_STDC : k >= N_MATH ? G_MATH : k >= N_GetSharedLibrary ? G_CFM : G_TOOLBOX;
+    return k >= N_LM ? G_LOWMEM : k >= N_STDC ? G_STDC : k >= N_MATH ? G_MATH : k >= N_GetSharedLibrary ? G_CFM : G_TOOLBOX;
 }
 
 /* the glue, and a transition vector per call, in the system heap */
@@ -151,6 +157,7 @@ static bool cfrg_member(int16_t resfile, int usage, const char *name, uint32_t *
 static uint32_t cfm_native(struct mac68k_app *app, int n);
 static uint32_t math_native(struct mac68k_app *app, int k);
 static uint32_t stdc_native(struct mac68k_app *app, int k);
+static uint32_t lm_native(struct mac68k_app *app, int k);
 static bool stdc_data(struct mac68k_app *app, int b, const char *sym, uint32_t *addr);
 
 /* ---- the 'cfrg' resource ---- */
@@ -475,6 +482,8 @@ static uint32_t ppc_native(struct mac68k_app *app, int n)
         return 0;
     }
     default:
+        if (n >= (int)N_LM)
+            return lm_native(app, n - (int)N_LM);
         if (n >= (int)N_STDC)
             return stdc_native(app, n - (int)N_STDC);
         if (n >= N_MATH)
@@ -603,6 +612,7 @@ static uint32_t ppc_file_call(struct mac68k_app *app, int n)
 
 #include "mac68k/cfm.inc"
 #include "mac68k/stdclib.inc"
+#include "mac68k/lowmem.inc"
 
 /* r2 holds the call's number (the transition vector's TOC word). */
 static void ppc_import(struct mac68k_app *app)

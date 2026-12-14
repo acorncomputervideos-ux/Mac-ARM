@@ -98,6 +98,7 @@ void em_input_key(uint8_t ch, uint8_t keycode, bool down, bool repeat);
 void em_input_modifiers(uint16_t mods);     /* cmdKey | shiftKey | ... */
 void em_input_event(int16_t what, uint32_t message);   /* disk, app1 ... */
 Point em_mouse(void);                       /* global */
+bool em_button(void);                       /* down, as last seen; no pumping */
 /* Is an event (not a null event) waiting for the process asking? Does not
  * collect new input. */
 bool em_pending(void);

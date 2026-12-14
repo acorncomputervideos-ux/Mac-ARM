@@ -67,6 +67,8 @@ enum {
     LM_CurApName = 0x910, LM_CurJTOffset = 0x934, LM_WindowList = 0x9D6, LM_OneOne = 0xA02,
     LM_MinusOne = 0xA06, LM_ResErr = 0xA60, LM_MBarHeight = 0xBAA,
     LM_SFSaveDisk = 0x214, LM_CurDirStore = 0x398, LM_AppParmHandle = 0xAEC,
+    LM_MBState = 0x172, LM_MTemp = 0x828, LM_RawMouse = 0x82C, LM_Mouse = 0x830, LM_CurMap = 0xA5A,
+    LM_ResLoad = 0xA5E,
 };
 
 /* There is no clock: the date starts at 1 January 2026 when Ninefold
@@ -1838,6 +1840,13 @@ void mac68k_sync(struct mac68k_app *app)
     wr16(LM_MemErr, (uint16_t)MemError());
     wr16(LM_ResErr, (uint16_t)ResError());
     wr32(LM_AppParmHandle, app->app_parms);
+    wr16(LM_CurMap, (uint16_t)CurResFile());
+    Point m = em_mouse();                       /* global; the Toolbox has no separate raw one */
+    for (uint32_t at = LM_MTemp; at <= LM_Mouse; at += 4) {
+        wr16(at, (uint16_t)m.v);
+        wr16(at + 2, (uint16_t)m.h);
+    }
+    wr8(LM_MBState, em_button() ? 0x00 : 0x80);    /* bit 7 set while the button is up */
     if (app->qd_port_var)
         wr32(app->qd_port_var, qd_port());
 }

@@ -12,6 +12,6 @@ add_library(StdCLib SHARED stdclib_stub.c)
 set_target_properties(StdCLib PROPERTIES LINK_FLAGS -Wl,-bE:${CMAKE_CURRENT_SOURCE_DIR}/stdclib.exp
                       COMPILE_OPTIONS "-fno-builtin;-w")
 
-add_application(Tally tally.c tally.r)
+add_application(Tally tally.c lowmem.c tally.r)
 target_link_libraries(Tally StdCLib)
 set_target_properties(Tally PROPERTIES COMPILE_OPTIONS "-Wall;-fno-builtin")

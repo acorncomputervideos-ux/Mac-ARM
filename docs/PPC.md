@@ -291,6 +291,59 @@ file calls build a parameter block and go to the same File Manager as
 `tools/pefinfo.py --missing App.pef` lists what an application imports
 that Ninefold's InterfaceLib doesn't have, before it is tried.
 
+### Low memory
+
+The system globals keep their 68k addresses on a Power Macintosh, and
+PowerPC code reaches them two ways. It can read and write them directly
+(guest memory starts at 0 for the PowerPC as for the 68k, so this always
+worked), or it can call the accessor functions of Universal Interfaces'
+`LowMem.h`, which InterfaceLib exports: `LMGetTicks`, `LMGetCurApName`,
+`LMSetApplScratch` and the rest, 391 of them for 196 globals. Programs
+built with Apple's or Metrowerks' tools call the functions; Retro68's
+headers make them inline reads.
+
+Ninefold has all 391 (`src/mac68k/lowmem.inc`, with the table made by
+`tools/lowmem.py`). They read and write low memory (one for the whole system, as on a
+Mac), as a 68k program's own reads and writes do. Before each get, Ninefold fills
+in the globals it keeps up to date (`Ticks`, `Time`, `CurApName`,
+`CurApRefNum`, `CurrentA5`, `CurStackBase`, the zones, `MBarHeight`,
+`WindowList`, `MemErr`, `ResErr`, `CurMap`, the mouse's location and
+button, and the rest of `mac68k_sync`). Two sets reach the Toolbox
+itself: `LMSetTheZone` changes the current zone and `LMSetResLoad` the
+Resource Manager's flag. Each kind of global is passed the way
+`LowMem.h` declares it:
+
+* values of 1, 2 or 4 bytes as themselves;
+* `Point`s returned through a pointer in r3, as every structure result is
+  on the PowerPC, and set by value;
+* `Rect`s, `Pattern`s, `RGBColor`s and the `Cursor` through a pointer,
+  both ways;
+* strings (`CurApName`, `FinderName`, `SysResName`) and byte arrays and
+  queue headers (`ApplScratch`, `ToolScratch`, `EventQueue`) got as
+  their address, set by copying (a string cut to fit);
+* the tables `DAStrings`, `Lvl2DT` and `ExtStsDT` by index.
+
+The names, and which globals have a get or a set, are InterfaceLib's
+exports as Retro68's import library lists them. The addresses and types
+are Inside Macintosh's, checked against the multiversal definitions
+Retro68 uses where they have the global (176 of the 196). There they
+disagree once: multiversal puts `MouseLocation` at $82C, which Inside
+Macintosh gives as `RawMouse`, with `Mouse` at $830; Ninefold follows
+Inside Macintosh. Globals Ninefold doesn't keep (the serial ports, the
+SCSI and sound hardware, the journaling hooks) read as whatever a
+program last wrote there, 0 at first.
+
+InterfaceLib exports almost no data as such: in Retro68's list its one
+data symbol is `CallComponentUPP`, which Ninefold doesn't have (the
+Component Manager isn't there). `qd` lives in the application, as on
+Mac OS.
+
+Tally's sixth line calls eight of the accessors (`lowmem.c`, which
+declares them itself, away from Retro68's inline ones) and checks each
+against a direct read of the same address: `Ticks`, `CurApName`,
+`ApplScratch` set and read back, `DAStrings` by index, `MBarHeight`,
+and `MouseLocation`'s structure result.
+
 ### Mixed Mode: callbacks into PowerPC code
 
 The Toolbox calls application code back: event handlers, list and
@@ -336,9 +389,7 @@ outside the application's memory, a jump into it, or a misaligned
 * **Shared libraries** came in 9f (below). Libraries Ninefold has no
   stand-in for (QuickTime, Open Transport and the rest) are
   refused unless the application imports them weakly.
-* **No data imports.** InterfaceLib's low-memory and QuickDraw globals
-  (`qd` lives in the application, as on Mac OS) are not exported as
-  data symbols.
+* **Low memory** came later (0.51.1): see [Low memory](#low-memory).
 * **Register-based callbacks.** Mixed Mode handles the Pascal and C
   conventions on the stack; procInfos for register-based routines
   (some definition procedures and low-level hooks) are not supported,
@@ -595,7 +646,8 @@ been run with: MPW-built applications haven't been tried.
 ### What doesn't work yet (shared libraries)
 
 * **Data imports from the built-in libraries**, except StdCLib's
-  `errno` and `_iob`; a library of
+  `errno` and `_iob` (InterfaceLib has hardly any: see
+  [Low memory](#low-memory)); a library of
   the program's own may export data, which Retro68 can't make.
 * **No sharing between applications.** Each has its own copy of every
   library, including the ones whose `'cfrg'` asks for global sharing.

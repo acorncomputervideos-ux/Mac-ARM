@@ -69,8 +69,13 @@ static bool ppc_resolve(void *ctx, const char *lib, const char *sym, int cls, ui
     if (i < 0)
         return false;                               /* a weak library that isn't there */
     struct mac68k_ppclib *e = &app->ppc_libs[i];
-    if (e->builtin >= 0)
-        return cls == PEF_TVECT_SYMBOL && builtin_symbol(e->builtin, sym, addr);
+    if (e->builtin >= 0) {
+        /* errno and _iob are data; taken whatever class the import says,
+         * as Retro68's MakePEF marks every import a transition vector */
+        if (cls == PEF_TVECT_SYMBOL && builtin_symbol(e->builtin, sym, addr))
+            return true;
+        return stdc_data(app, e->builtin, sym, addr);
+    }
     return pef_find_export(&e->frag, sym, addr, NULL);
 }
 
@@ -582,7 +587,11 @@ static uint32_t cfm_native(struct mac68k_app *app, int n)
         struct mac68k_ppclib *e = &app->ppc_libs[i];
         uint32_t addr = 0;
         int cls = PEF_TVECT_SYMBOL;
-        bool ok = e->builtin >= 0 ? builtin_symbol(e->builtin, name, &addr) : pef_find_export(&e->frag, name, &addr, &cls);
+        bool ok;
+        if (e->builtin < 0)
+            ok = pef_find_export(&e->frag, name, &addr, &cls);
+        else if (!(ok = builtin_symbol(e->builtin, name, &addr)) && (ok = stdc_data(app, e->builtin, name, &addr)))
+            cls = PEF_DATA_SYMBOL;
         if (!ok)
             return (uint32_t)(int32_t)cfragNoSymbolErr;
         put_out(r[5], addr, 4);

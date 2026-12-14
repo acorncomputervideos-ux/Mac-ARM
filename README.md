@@ -159,7 +159,7 @@ the SD card. There is no Linux underneath, and it is not SheepShaver.
 > still needs parts Ninefold doesn't have yet (printing, MacTCP, Colour QuickDraw's devices, a 68040),
 > and stops with a
 > message naming the missing call. PowerPC applications that need a
-> library Ninefold doesn't provide (StdCLib, Open Transport, QuickTime)
+> library Ninefold doesn't provide (Open Transport, QuickTime)
 > or a call its InterfaceLib lacks are refused with a message naming
 > it. Since 0.50 PowerPC code is translated to ARM code as it runs
 > (integer work, loads, stores and branches, and since 0.50.2 floating

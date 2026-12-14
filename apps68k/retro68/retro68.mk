@@ -69,6 +69,10 @@ $(eval $(call ppc_app,Almanac,almanac,NfAl))
 $(eval $(call ppc_app,Courier,courier,NfCo))
 $(eval $(call ppc_app,Telegraph,telegraph,NfTg))
 $(eval $(call ppc_app,Abacus,abacus,NfAb))
+$(eval $(call ppc_app,Tally,tally,NfTy))
+
+# Tally imports StdCLib, which Ninefold supplies: the stand-in it links
+# against stays in its build directory.
 
 # Abacus imports AbacusLib (9f), a shared library built beside it: its
 # data fork is the PEF fragment, ._AbacusLib its 'cfrg'. On the card it

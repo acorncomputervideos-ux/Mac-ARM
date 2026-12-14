@@ -566,6 +566,8 @@ static void test_almanac(const char *path)
 /* ---- Abacus and AbacusLib, built with Retro68 (apps68k/retro68/abacus):
  * PowerPC shared libraries (9f). Its dialog's lines are items 2 to 6. */
 static bool line_is(int16_t item, const char *want);
+static bool line_starts(int16_t item, const char *want);
+static bool line_has(int16_t item, const char *want);
 
 static void test_abacus(const char *path)
 {
@@ -621,6 +623,42 @@ static void test_abacus(const char *path)
     CloseResFile(rf);
 }
 
+/* ---- Tally, built with Retro68 (apps68k/retro68/tally): StdCLib. Every
+ * C library call it makes is imported from "StdCLib", which Ninefold
+ * supplies. Its dialog's lines are items 2 to 6. */
+static void test_tally(const char *path)
+{
+    int16_t rf = open_appledouble(path);
+    CHECK(is_app(rf), "Tally is an application");
+    if (rf <= 0)
+        return;
+    UseResFile(rf);
+    if (launch(rf, "Tally")) {
+        CloseResFile(rf);
+        return;
+    }
+    struct step idle[] = { { MOVE, 300, 300 }, { MOVE, 301, 300 } };
+    drive(idle, 2);
+    CHECK(!app.crashed, "Tally runs (%s)", app.why);
+    CHECK(line_is(2, "sprintf: 3.14159 | 2.718e+00 | 0x2a | -00042"), "sprintf through StdCLib");
+    CHECK(line_is(3, "File: 5 lines (31 bytes) read back, sum 18.75, strtod 1500"),
+          "fopen, fprintf, fgets, sscanf, fseek, ftell, strtod");
+    CHECK(line_is(4, "qsort: 1 3 7 19 42 88; bsearch finds 19 at 3"), "qsort and bsearch call back into Tally");
+    CHECK(line_is(5, "Missing file: NULL, errno 2 (No such file or directory)"), "errno, imported as data, and strerror");
+    CHECK(line_starts(6, "Today: ") && line_has(6, "(run 1)"), "time, localtime, strftime");
+    struct step again[] = { { KEY, '\r', 0 }, { MOVE, 300, 300 }, { MOVE, 301, 300 } };
+    drive(again, 3);
+    CHECK(line_has(6, "(run 2)") && line_is(3, "File: 5 lines (31 bytes) read back, sum 18.75, strtod 1500"),
+          "again: the file is written afresh");
+    struct step quit[] = { { CMDKEY, 'q', 0 }, { MOVE, 300, 300 } };
+    drive(quit, 2);
+    run_to_end("Tally", 20000000);
+    CHECK(app.done && !app.crashed, "Command-Q quits Tally (%s)", app.why);
+    printf("  Tally (PowerPC): StdCLib, %llu instructions, %llu calls\n", ran(&app), calls(&app));
+    mac68k_unload(&app);
+    CloseResFile(rf);
+}
+
 /* ---- Interest, built with Retro68 (apps68k/retro68/interest): SANE ----
  * Its dialog's result lines are items 8 to 11; the amount field (item 3)
  * starts selected, so typing replaces it. */
@@ -641,6 +679,38 @@ static bool line_of(WindowPtr d, int16_t item, const char *want)
     return same;
 }
 static bool line_is(int16_t item, const char *want) { return line_of(FrontWindow(), item, want); }
+
+/* the front dialog's item as a C string */
+static const char *line_text(int16_t item)
+{
+    static uint8_t text[257];
+    int16_t type;
+    Handle h;
+    Rect box;
+    text[0] = 0;
+    if (!FrontWindow())
+        return "";
+    GetDialogItem(FrontWindow(), item, &type, &h, &box);
+    GetDialogItemText(h, text);
+    text[text[0] + 1] = 0;
+    return (const char *)text + 1;
+}
+static bool line_starts(int16_t item, const char *want)
+{
+    const char *t = line_text(item);
+    bool ok = !strncmp(t, want, strlen(want));
+    if (!ok)
+        printf("  (dialog item %d: \"%s\")\n", item, t);
+    return ok;
+}
+static bool line_has(int16_t item, const char *want)
+{
+    const char *t = line_text(item);
+    bool ok = strstr(t, want) != NULL;
+    if (!ok)
+        printf("  (dialog item %d: \"%s\")\n", item, t);
+    return ok;
+}
 
 static void test_interest(const char *path)
 {
@@ -1345,6 +1415,9 @@ int main(int argc, char **argv)
     const char *abacus = getenv("NINEFOLD_PPC_ABACUS");
     if (abacus)
         test_abacus(abacus);
+    const char *tally = getenv("NINEFOLD_PPC_TALLY");
+    if (tally)
+        test_tally(tally);
     if (!almanac_ppc)
         printf("  (NINEFOLD_PPC_ALMANAC not set: no PowerPC applications were tried; see docs/PPC.md)\n");
 

@@ -334,7 +334,7 @@ outside the application's memory, a jump into it, or a misaligned
 ### What doesn't work yet
 
 * **Shared libraries** came in 9f (below). Libraries Ninefold has no
-  stand-in for (QuickTime, Open Transport, StdCLib and the rest) are
+  stand-in for (QuickTime, Open Transport and the rest) are
   refused unless the application imports them weakly.
 * **No data imports.** InterfaceLib's low-memory and QuickDraw globals
   (`qd` lives in the application, as on Mac OS) are not exported as
@@ -519,13 +519,87 @@ the term routine's mark after Command-Q, the loaded libraries the same after
 the message above. `tests/host/test_pef.c` checks the exports by index
 and the imported-library list.
 
+### StdCLib
+
+StdCLib is the C library that MPW-built PowerPC applications import
+(`printf`, `fopen`, `malloc`, `strtod` and the rest). Ninefold's is a
+clean-room one (`src/ppc/stdclib.c`, original code written from the C
+standard and the MPW conventions, no Apple source): a built-in library
+like MathLib, whose calls run in the kernel with the application's
+memory reached through checked guest addresses. A bad pointer ends the
+application with a message ("it gave StdCLib memory outside its own")
+rather than touching anything else.
+
+What it has (111 functions and two data symbols, `errno` and `_iob`):
+
+* **Memory and strings**: the `mem*` and `str*` functions, `strtok`,
+  `strerror`; `malloc`, `calloc`, `realloc` and `free` on the
+  application's heap (`NewPtr`).
+* **Numbers**: `atoi`, `atol`, `atof`, `strtol`, `strtoul`, `strtod`,
+  `abs`, `labs`, `div`, `ldiv`, `rand`, `srand`; `qsort` and `bsearch`,
+  calling the application's comparison function through Mixed Mode.
+* **The program**: `exit`, `abort`, `atexit` (run in reverse order as
+  the application quits), `getenv` (always NULL), `system`.
+* **ctype**: `isalpha` and the rest, `toupper`, `tolower`, as functions.
+* **stdio**: `fopen`, `freopen`, `fclose`, `fread`, `fwrite`, `fgetc`,
+  `fgets`, `fputc`, `fputs`, `getc`, `getchar`, `gets`, `putc`,
+  `putchar`, `puts`, `ungetc`, `fseek`, `ftell`, `fgetpos`, `fsetpos`,
+  `rewind`, `feof`, `ferror`, `clearerr`, `fflush`, `remove`, `rename`,
+  `setbuf`, `setvbuf`, `_filbuf`, `_flsbuf`; the `printf` and `scanf`
+  families, `snprintf` and `vsnprintf` included; `perror`. Files are
+  opened through the File Manager in the application's default folder;
+  a new file is made `'TEXT'`. `stdout` and `stderr` go, a line at a
+  time, to the serial log, marked with the application's name.
+* **Time**: `time`, `clock`, `difftime`, `mktime`, `localtime`,
+  `gmtime`, `asctime`, `ctime`, `strftime`; `setlocale` (the "C" locale
+  only).
+
+It follows MPW's conventions: `'\n'` is 13 and `'\r'` 10, so text files
+have Mac line ends; `time_t` counts seconds since 1904 in local time;
+`clock()` counts ticks (60 a second); `long` is 32 bits and `long
+double` is taken as `double`; `errno` takes the Unix numbers. The
+kernel has no floating-point registers, so `printf`'s `%e`, `%f` and
+`%g` and `strtod` work in integers with exact big-number arithmetic:
+both round correctly, halfway cases included.
+
+`tests/host/test_stdclib.c` checks about 360,000 results against the
+host's C library (glibc): 60,000 `printf` formats (20,000 integer,
+40,000 double, with every flag, width and precision), 20,000 `strtod`
+texts (halfway cases among them), 20,000 `strtol`/`strtoul` strings,
+`sscanf`, the string and ctype functions, `malloc`, `qsort` and
+`bsearch`, files on an in-memory disk, the time functions against
+`gmtime_r`, and the double-to-single rounding `%f` scanning needs.
+
+The sample is Tally (`apps68k/retro68/tally`), a PowerPC application
+whose every C call goes to StdCLib: Retro68 has no StdCLib to link
+against, so Tally links against a stub library of that name (an export
+list, nothing more), placed before Retro68's own C library. Its window
+shows five lines: `sprintf` with several formats; a file written with
+`fprintf`, read back with `fgets` and `strtod`; `qsort` and `bsearch`;
+`errno` after opening a missing file; and the date from `time`,
+`localtime` and `strftime`, with a count of runs. Each line is printed
+to `stdout` too, so it appears in the serial log. `test_mac68k` runs
+it and checks each line.
+
+Not there yet: `setjmp`/`longjmp`, `signal`/`raise`, `localeconv`,
+the ctype tables (`__p_CType`, for macros that index them; the
+functions work), hexadecimal floats (`%a`), `stdin` input (reading it
+gives end of file), `wchar_t` functions, and time zones (`gmtime` is
+`localtime`), `tmpnam`, `tmpfile`. `FILE`s are 24 bytes in `_iob[20]`
+with `_cnt` kept at 0, so `getc` and `putc` macros always call
+`_filbuf` and `_flsbuf`; Ninefold's layout is its own reading of MPW's,
+not checked against MPW's headers, so code that reaches into `FILE`
+for anything else may not work. Tally is the only application it has
+been run with: MPW-built applications haven't been tried.
+
 ### What doesn't work yet (shared libraries)
 
-* **Data imports from the built-in libraries** (as in 9c); a library of
+* **Data imports from the built-in libraries**, except StdCLib's
+  `errno` and `_iob`; a library of
   the program's own may export data, which Retro68 can't make.
 * **No sharing between applications.** Each has its own copy of every
   library, including the ones whose `'cfrg'` asks for global sharing.
-* **Libraries Ninefold doesn't provide**: StdCLib, Open Transport,
+* **Libraries Ninefold doesn't provide**: Open Transport,
   QuickTime, the Thread Manager and the rest. Weak imports of them load
   as 0.
 * Retro68's MakePEF writes "no main" as section 1, offset -1, where the

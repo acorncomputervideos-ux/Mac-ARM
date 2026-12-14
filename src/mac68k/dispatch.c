@@ -44,6 +44,7 @@
 #include "toolbox/sound.h"
 #include "vfs.h"
 #include "ppc/mathlib.h"
+#include "ppc/stdclib.h"
 #include "sane/xf.h"
 
 #ifdef HOST_TEST
@@ -96,6 +97,8 @@ static void ppc_jit_code_loaded(struct mac68k_app *app);
 static void ppc_jit_end(struct mac68k_app *app);
 static void cfm_unload_all(struct mac68k_app *app);
 static void cfm_term_all(struct mac68k_app *app);
+static void stdc_end(struct mac68k_app *app);                   /* stdclib.inc */
+static void stdc_free(struct mac68k_app *app);
 static void end_app(struct mac68k_app *app, const char *fmt, ...) __attribute__((format(printf, 2, 3)));
 
 static void say(const char *fmt, ...)
@@ -125,6 +128,7 @@ static void end_app(struct mac68k_app *app, const char *fmt, ...)
         cfm_term_all(app);
         if (app->done)
             return;
+        stdc_end(app);
     }
     if (fmt) {
         __builtin_va_list ap;
@@ -2175,6 +2179,7 @@ void mac68k_unload(struct mac68k_app *app)
         ppc_jit_end(app);
         pef_unload(&app->frag);
         cfm_unload_all(app);
+        stdc_free(app);
         if (app->ppc_stack)
             DisposePtr(app->ppc_stack);
         app->ppc_stack = 0;

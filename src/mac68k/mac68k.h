@@ -38,6 +38,8 @@
  * descriptor, who sent it (a process; -1 for the system, which wants no
  * reply), how (kAENoReply 1, kAEQueueReply 2, kAEWaitReply 3) and its
  * return ID, which the reply carries back. */
+struct stdc;
+
 struct mac68k_ae {
     Handle ev;
     int16_t from;
@@ -123,6 +125,10 @@ struct mac68k_app {
     } ppc_libs[MAC68K_PPC_LIBS];
     int ppc_nlibs;
     struct mac68k_libfinder libfinder;
+    /* its C library (StdCLib), made when first used: Ninefold's state,
+     * and the block of its memory with errno and _iob */
+    struct stdc *stdc;
+    uint32_t stdc_data;
 };
 
 /* What the host does when an application must end at once (ExitToShell,

@@ -52,22 +52,24 @@ static const char *const native_names[N_MATH] = {
     "GetSharedLibrary", "GetDiskFragment", "GetMemFragment", "FindSymbol", "CountSymbols", "GetIndSymbol",
     "CloseConnection",
 };
-#define N_NATIVE (N_MATH + (uint32_t)mathlib_count)
+#define N_STDC (N_MATH + (uint32_t)mathlib_count)     /* then StdCLib's, stdc_names[] order */
+#define N_NATIVE (N_STDC + (uint32_t)stdc_count)
 #define N_GLUE (sizeof ppc_glue_index / sizeof ppc_glue_index[0])
 
 static const char *native_name(uint32_t k)
 {
-    return k < N_MATH ? native_names[k] : mathlib_fns[k - N_MATH].name;
+    return k < N_MATH ? native_names[k] : k < N_STDC ? mathlib_fns[k - N_MATH].name : stdc_names[k - N_STDC];
 }
 
 /* Ninefold's own libraries (9f), and what each exports: the Toolbox
  * (InterfaceLib, and the libraries later systems moved parts of it to),
  * the Code Fragment Manager's calls, MathLib. */
-enum { G_TOOLBOX = 1, G_CFM = 2, G_MATH = 4 };
+enum { G_TOOLBOX = 1, G_CFM = 2, G_MATH = 4, G_STDC = 8 };
 static const struct { const char *name; uint8_t groups; } builtin_libs[] = {
     { "InterfaceLib", G_TOOLBOX | G_CFM },
     { "CFragManager", G_CFM },
     { "MathLib", G_MATH },
+    { "StdCLib", G_STDC },
     { "AppearanceLib", G_TOOLBOX },
     { "ControlsLib", G_TOOLBOX },
     { "DialogsLib", G_TOOLBOX },
@@ -80,7 +82,7 @@ static const struct { const char *name; uint8_t groups; } builtin_libs[] = {
 
 static int native_group(uint32_t k)
 {
-    return k >= N_MATH ? G_MATH : k >= N_GetSharedLibrary ? G_CFM : G_TOOLBOX;
+    return k >= N_STDC ? G_STDC : k >= N_MATH ? G_MATH : k >= N_GetSharedLibrary ? G_CFM : G_TOOLBOX;
 }
 
 /* the glue, and a transition vector per call, in the system heap */
@@ -148,6 +150,8 @@ static bool cfrg_member(int16_t resfile, int usage, const char *name, uint32_t *
                         uint32_t *stack, uint32_t *current, uint32_t *old_def);
 static uint32_t cfm_native(struct mac68k_app *app, int n);
 static uint32_t math_native(struct mac68k_app *app, int k);
+static uint32_t stdc_native(struct mac68k_app *app, int k);
+static bool stdc_data(struct mac68k_app *app, int b, const char *sym, uint32_t *addr);
 
 /* ---- the 'cfrg' resource ---- */
 bool mac68k_is_ppc_app(int16_t resfile, uint32_t *offset, uint32_t *length, uint32_t *stack)
@@ -471,6 +475,8 @@ static uint32_t ppc_native(struct mac68k_app *app, int n)
         return 0;
     }
     default:
+        if (n >= (int)N_STDC)
+            return stdc_native(app, n - (int)N_STDC);
         if (n >= N_MATH)
             return math_native(app, n - N_MATH);
         if (n >= N_GetSharedLibrary)
@@ -596,6 +602,7 @@ static uint32_t ppc_file_call(struct mac68k_app *app, int n)
 }
 
 #include "mac68k/cfm.inc"
+#include "mac68k/stdclib.inc"
 
 /* r2 holds the call's number (the transition vector's TOC word). */
 static void ppc_import(struct mac68k_app *app)

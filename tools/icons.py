@@ -735,6 +735,21 @@ def abacus_app():
     return c
 
 
+def tally_app():
+    """Tally: a ruled sheet with tally marks, four and a stroke through."""
+    c = Art()
+    c.rect(5, 3, 27, 29, lin_v(3, 29, WHITE, c8(240, 236, 220)), INK, r=1.2)
+    for k in range(4):
+        y = 8 + k * 5.5
+        c.line([(7, y), (25, y)], c8(150, 190, 235, 0.7), 0.7)
+    c.line([(9.5, 4), (9.5, 28)], c8(230, 120, 120, 0.8), 0.7)
+    for k in range(4):
+        x = 12.5 + k * 3
+        c.line([(x, 11), (x, 22)], c8(40, 60, 140), 1.6)
+    c.line([(10.5, 20.5), (24.5, 12.5)], c8(200, 40, 50), 1.6)
+    return c
+
+
 def plotter_app():
     """Plotter: graph paper with a curve."""
     c = Art()
@@ -931,7 +946,7 @@ ALL = None
 def preview(path):
     draws = [d for _, d in GENERIC] + [sample_app, sample_doc, sketch_app, notes_app, notes_doc, hello68k_app,
                                         jotter_app, jotter_doc, custom_icon, almanac_app, swatches_app,
-                                        interest_app, abacus_app, plotter_app, gazette_app, courier_app, telegraph_app,
+                                        interest_app, abacus_app, tally_app, plotter_app, gazette_app, courier_app, telegraph_app,
                                         sonar_app]
     scale, pad_ = 3, 4
     bg = (200, 200, 230)

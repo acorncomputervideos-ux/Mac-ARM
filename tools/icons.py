@@ -1,12 +1,17 @@
 #!/usr/bin/env python3
 """Ninefold's icons (original artwork) and icon family encoding.
 
-Each icon is drawn from simple shapes on a 32x32 canvas, then encoded as a
-Mac icon family ("Inside Macintosh: More Macintosh Toolbox", ch. 5):
+Each icon is drawn from simple shapes, then encoded as a Mac icon family ("Inside Macintosh: More Macintosh Toolbox", ch. 5):
 
   ICN#  128 bytes of 1-bit icon + 128 bytes of mask (rows of 4 bytes)
   icl4  512 bytes, 4 bits a pixel, the standard 16-colour table
   icl8  1024 bytes, 8 bits a pixel, the standard 256-colour table
+  il32  32-bit colour: the red, green and blue planes, each compressed
+        (see rle_channel), as Mac OS 8.5's Icon Services reads them
+  l8mk  1024 bytes: an 8-bit mask (alpha) for il32
+
+The drawings are made at 4x4 samples a pixel (soft edges), with
+gradients and a soft shadow, then encoded at every depth.
 
     icons.py preview OUT.ppm      all icons side by side, for looking at
 """
@@ -41,214 +46,902 @@ def nearest(c, table, n):
     return min(range(n), key=lambda i: sum((a - b) ** 2 for a, b in zip(c, table(i))))
 
 
-# ---- a tiny rasteriser ----
-class Canvas:
+# ---- the drawing kit: shapes at 4x4 samples a pixel, then averaged ----
+SS = 4                      # samples per pixel, each way
+M = N * SS
+
+
+def mix(a, b, t):
+    return tuple(a[i] + (b[i] - a[i]) * t for i in range(len(a)))
+
+
+def rgba(c):
+    return c if len(c) == 4 else (c[0], c[1], c[2], 1.0)
+
+
+class Linear:
+    """A linear gradient from p0 to p1 (icon pixels) through colours,
+    evenly spaced."""
+    def __init__(self, p0, p1, *stops):
+        self.p0, self.d = p0, (p1[0] - p0[0], p1[1] - p0[1])
+        self.n2 = self.d[0] ** 2 + self.d[1] ** 2 or 1
+        self.stops = [(i / (len(stops) - 1), rgba(c)) for i, c in enumerate(stops)]   # evenly spaced
+
+    def t(self, x, y):
+        return ((x - self.p0[0]) * self.d[0] + (y - self.p0[1]) * self.d[1]) / self.n2
+
+    def __call__(self, x, y):
+        t = min(max(self.t(x, y), 0.0), 1.0)
+        for (t0, c0), (t1, c1) in zip(self.stops, self.stops[1:]):
+            if t <= t1:
+                return mix(c0, c1, (t - t0) / (t1 - t0) if t1 > t0 else 0)
+        return self.stops[-1][1]
+
+
+class Radial(Linear):
+    def __init__(self, centre, radius, *stops):
+        Linear.__init__(self, centre, (centre[0] + radius, centre[1]), *stops)
+        self.r = radius
+
+    def t(self, x, y):
+        return ((x - self.p0[0]) ** 2 + (y - self.p0[1]) ** 2) ** 0.5 / self.r
+
+
+def lin_v(y0, y1, *stops):
+    return Linear((0, y0), (0, y1), *stops)
+
+
+def lin_h(x0, x1, *stops):
+    return Linear((x0, 0), (x1, 0), *stops)
+
+
+def in_rrect(x, y, x0, y0, x1, y1, r):
+    if x < x0 or x >= x1 or y < y0 or y >= y1:
+        return False
+    if r <= 0:
+        return True
+    cx = x0 + r if x < x0 + r else x1 - r if x > x1 - r else x
+    cy = y0 + r if y < y0 + r else y1 - r if y > y1 - r else y
+    return (x - cx) ** 2 + (y - cy) ** 2 <= r * r
+
+
+def in_poly(x, y, pts):
+    inside = False
+    for (ax, ay), (bx, by) in zip(pts, pts[1:] + pts[:1]):
+        if (ay <= y) != (by <= y) and x < ax + (y - ay) * (bx - ax) / (by - ay):
+            inside = not inside
+    return inside
+
+
+def seg_dist2(x, y, ax, ay, bx, by):
+    dx, dy = bx - ax, by - ay
+    t = ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy or 1)
+    t = min(max(t, 0.0), 1.0)
+    return (x - ax - t * dx) ** 2 + (y - ay - t * dy) ** 2
+
+
+class Art:
+    """An icon being drawn: premultiplied RGBA samples, M x M. Coordinates
+    are icon pixels (floats); pixel (i, j) covers [i, i+1) x [j, j+1)."""
     def __init__(self):
-        self.p = [[None] * N for _ in range(N)]
+        self.r, self.g, self.b, self.a = ([0.0] * (M * M) for _ in range(4))
 
-    def set(self, x, y, c):
-        if 0 <= x < N and 0 <= y < N:
-            self.p[y][x] = c
+    def paint(self, box, inside, fill):
+        """Composite `fill` (colour or gradient) over the samples in box
+        (x0, y0, x1, y1) where inside(x, y)."""
+        x0, y0, x1, y1 = box
+        f = fill if callable(fill) else (lambda c: (lambda x, y: c))(rgba(fill))
+        for j in range(max(0, int(y0 * SS)), min(M, int(y1 * SS) + 2)):
+            y = (j + 0.5) / SS
+            for i in range(max(0, int(x0 * SS)), min(M, int(x1 * SS) + 2)):
+                x = (i + 0.5) / SS
+                if not inside(x, y):
+                    continue
+                cr, cg, cb, ca = f(x, y)
+                if ca <= 0:
+                    continue
+                k = j * M + i
+                q = 1 - ca
+                self.r[k] = cr * ca + self.r[k] * q
+                self.g[k] = cg * ca + self.g[k] * q
+                self.b[k] = cb * ca + self.b[k] * q
+                self.a[k] = ca + self.a[k] * q
 
-    def rect(self, x0, y0, x1, y1, fill, edge=(0, 0, 0)):
-        """Inclusive corners."""
-        for y in range(y0, y1 + 1):
-            for x in range(x0, x1 + 1):
-                on_edge = edge is not None and (x in (x0, x1) or y in (y0, y1))
-                self.set(x, y, edge if on_edge else fill)
-
-    def line(self, x0, y0, x1, y1, c=(0, 0, 0)):
-        dx, dy = abs(x1 - x0), -abs(y1 - y0)
-        sx, sy = (1 if x0 < x1 else -1), (1 if y0 < y1 else -1)
-        err = dx + dy
-        while True:
-            self.set(x0, y0, c)
-            if (x0, y0) == (x1, y1):
-                break
-            e2 = 2 * err
-            if e2 >= dy:
-                err += dy
-                x0 += sx
-            if e2 <= dx:
-                err += dx
-                y0 += sy
-
-    def poly(self, pts, fill, edge=(0, 0, 0)):
-        """Fill (pixel centres, even-odd), then outline."""
+    def rect(self, x0, y0, x1, y1, fill, edge=None, r=0, w=1.0):
+        """A (rounded) rectangle with edges at x0..x1, y0..y1; the edge
+        line, if any, is inside it, w pixels wide."""
+        box = (x0, y0, x1, y1)
+        if edge is None:
+            self.paint(box, lambda x, y: in_rrect(x, y, x0, y0, x1, y1, r), fill)
+            return
+        self.paint(box, lambda x, y: in_rrect(x, y, x0, y0, x1, y1, r) and
+                   not in_rrect(x, y, x0 + w, y0 + w, x1 - w, y1 - w, max(r - w, 0)), edge)
         if fill is not None:
-            for y in range(N):
-                cy = y + 0.5
-                xs = []
-                for (ax, ay), (bx, by) in zip(pts, pts[1:] + pts[:1]):
-                    if (ay <= cy) != (by <= cy):
-                        xs.append(ax + (cy - ay) * (bx - ax) / (by - ay))
-                xs.sort()
-                for a, b in zip(xs[::2], xs[1::2]):
-                    for x in range(N):
-                        if a <= x + 0.5 < b:
-                            self.set(x, y, fill)
-        if edge is not None:
-            for (ax, ay), (bx, by) in zip(pts, pts[1:] + pts[:1]):
-                self.line(int(ax), int(ay), int(bx), int(by), edge)
+            self.paint(box, lambda x, y: in_rrect(x, y, x0 + w, y0 + w, x1 - w, y1 - w, max(r - w, 0)), fill)
 
-    def disc(self, cx, cy, r, c):
+    def ellipse(self, cx, cy, rx, ry, fill, edge=None, w=1.0):
+        box = (cx - rx, cy - ry, cx + rx, cy + ry)
+        def inn(x, y, sx, sy):
+            return sx > 0 and sy > 0 and ((x - cx) / sx) ** 2 + ((y - cy) / sy) ** 2 <= 1
+        if edge is not None:
+            self.paint(box, lambda x, y: inn(x, y, rx, ry) and not inn(x, y, rx - w, ry - w), edge)
+            if fill is not None:
+                self.paint(box, lambda x, y: inn(x, y, rx - w, ry - w), fill)
+        else:
+            self.paint(box, lambda x, y: inn(x, y, rx, ry), fill)
+
+    def poly(self, pts, fill, edge=None, w=1.0):
+        """A polygon, filled; the edge line is centred on its outline (put
+        the corners on pixel centres, x.5, for crisp 1-pixel lines)."""
+        xs, ys = [p[0] for p in pts], [p[1] for p in pts]
+        box = (min(xs) - w, min(ys) - w, max(xs) + w, max(ys) + w)
+        if fill is not None:
+            self.paint(box, lambda x, y: in_poly(x, y, pts), fill)
+        if edge is not None:
+            self.line(pts + pts[:1], edge, w)
+
+    def line(self, pts, colour, w=1.0):
+        """A polyline of width w with round ends."""
+        h2 = (w / 2) ** 2
+        segs = list(zip(pts, pts[1:]))
+        xs, ys = [p[0] for p in pts], [p[1] for p in pts]
+        box = (min(xs) - w, min(ys) - w, max(xs) + w, max(ys) + w)
+        self.paint(box, lambda x, y: any(seg_dist2(x, y, a[0], a[1], b[0], b[1]) <= h2 for a, b in segs), colour)
+
+    def pixels(self, shadow=True):
+        """32x32 rows of (r, g, b, a) floats (straight alpha, 0-255 colour),
+        with a soft shadow below and to the right."""
+        A = [[0.0] * N for _ in range(N)]
+        C = [[(0.0, 0.0, 0.0)] * N for _ in range(N)]
+        n = SS * SS
         for y in range(N):
             for x in range(N):
-                if (x + 0.5 - cx) ** 2 + (y + 0.5 - cy) ** 2 <= r * r:
-                    self.set(x, y, c)
+                r = g = b = a = 0.0
+                for j in range(y * SS, y * SS + SS):
+                    k0 = j * M + x * SS
+                    for k in range(k0, k0 + SS):
+                        r += self.r[k]; g += self.g[k]; b += self.b[k]; a += self.a[k]
+                A[y][x] = a / n
+                C[y][x] = (r / n, g / n, b / n)               # premultiplied
+        if shadow:
+            K = [(dx, dy, wt) for dx, dy, wt in
+                 [(0, 0, 4), (-1, 0, 2), (1, 0, 2), (0, -1, 2), (0, 1, 2), (-1, -1, 1), (1, -1, 1), (-1, 1, 1), (1, 1, 1)]]
+            S = [[0.0] * N for _ in range(N)]
+            for y in range(N):
+                for x in range(N):
+                    v = 0.0
+                    for dx, dy, wt in K:
+                        sx, sy = x - 1 - dx, y - 2 - dy             # offset 1 right, 2 down
+                        if 0 <= sx < N and 0 <= sy < N:
+                            v += A[sy][sx] * wt
+                    S[y][x] = 0.30 * v / 16
+            for y in range(N):
+                for x in range(N):
+                    a, s = A[y][x], S[y][x]
+                    A[y][x] = a + s * (1 - a)                       # shadow under the art
+        out = []
+        for y in range(N):
+            row = []
+            for x in range(N):
+                a = A[y][x]
+                if a <= 1 / 255:
+                    row.append(None)
+                    continue
+                r, g, b = C[y][x]
+                row.append((min(r / a * 255, 255), min(g / a * 255, 255), min(b / a * 255, 255), a))
+            out.append(row)
+        return out
 
 
-WHITE, BLACK = (255, 255, 255), (0, 0, 0)
-LGRAY, GRAY, DGRAY = (221, 221, 221), (170, 170, 170), (85, 85, 85)
+# ---- colours ----
+WHITE, BLACK = (1, 1, 1), (0, 0, 0)
+INK = (0.16, 0.16, 0.22)                    # outlines: near black, a little cool
+GREY_LINE = (0.62, 0.62, 0.68)
 
 
-# ---- the icons ----
-def page(c, fold=LGRAY):
-    c.poly([(5, 1), (20, 1), (26, 7), (26, 30), (5, 30)], WHITE)
-    c.poly([(20, 1), (20, 7), (26, 7)], fold)
+def c8(r, g, b, a=1.0):
+    return (r / 255, g / 255, b / 255, a)
+
+
+# ---- the icons (original artwork) ----
+def page(c, fold=True, x0=6.5, x1=26.5):
+    """A sheet of paper with a folded corner (outline on pixel centres)."""
+    f = 6
+    pts = [(x0, 1.5), (x1 - f, 1.5), (x1, 1.5 + f), (x1, 29.5), (x0, 29.5)]
+    c.poly(pts, lin_v(1, 30, WHITE, c8(236, 236, 244)), INK)
+    c.line([(x0 + 1, 2.5), (x1 - f - 0.5, 2.5)], (1, 1, 1, 0.9))
+    c.poly([(x1 - f, 1.5), (x1 - f, 1.5 + f), (x1, 1.5 + f)],
+           Linear((x1 - f, 1.5 + f), (x1 - f / 2, 1.5 + f / 2), c8(205, 205, 218), c8(250, 250, 255)), INK)
+    c.line([(x1 - f + 0.5, 2.5 + f), (x1 - 0.5, 2.5 + f)], (0, 0, 0, 0.12))
 
 
 def document():
-    c = Canvas()
+    c = Art()
     page(c)
     return c
 
 
+def text_lines(c, x0, x1, ys, colour=c8(120, 124, 140), short=()):
+    for i, y in enumerate(ys):
+        end = x0 + (x1 - x0) * (0.55 if i in short else 1)
+        c.line([(x0, y), (end, y)], colour, 1.0)
+
+
 def text_document():
     c = document()
-    for y in range(11, 28, 3):
-        c.line(8, y, 23 if y < 25 else 16, y, GRAY)
+    text_lines(c, 9.5, 23.5, [11.5, 14.5, 17.5, 20.5, 23.5, 26.5], short=(2, 5))
     return c
 
 
 def picture():
     c = document()
-    c.rect(8, 10, 23, 26, (153, 204, 255), BLACK)
-    c.poly([(9, 25), (13, 18), (16, 21), (19, 16), (22, 25)], (51, 153, 51), None)
-    c.disc(12.5, 13.5, 2, (255, 204, 0))
+    c.rect(8.5, 10, 24, 25, lin_v(10, 25, c8(120, 180, 250), c8(200, 228, 255)), c8(60, 70, 100))
+    c.ellipse(13, 14.5, 2.2, 2.2, Radial((12.4, 13.9), 2.4, c8(255, 240, 150), c8(255, 190, 30)))
+    c.poly([(9.5, 24), (13.5, 18), (16.5, 21), (19.5, 16.5), (23, 24)], lin_v(16, 24, c8(110, 190, 90), c8(40, 120, 50)))
     return c
+
+
+def tile(c, x0, y0, x1, y1, top, bottom, edge, r=4):
+    """A rounded tile with a gradient, a glossy top and an outline."""
+    c.rect(x0, y0, x1, y1, lin_v(y0, y1, top, bottom), edge, r=r)
+    c.rect(x0 + 1.5, y0 + 1.2, x1 - 1.5, y0 + (y1 - y0) * 0.45,
+           lin_v(y0, y0 + (y1 - y0) * 0.45, (1, 1, 1, 0.45), (1, 1, 1, 0.08)), r=r - 1.5)
+
+
+def spark(c, cx, cy, size, colour=WHITE):
+    c.ellipse(cx, cy, size * 0.9, size * 0.9, Radial((cx, cy), size, (1, 1, 1, 0.55), (1, 1, 1, 0.0)))
+    c.poly([(cx, cy - size), (cx + size * 0.22, cy - size * 0.22), (cx + size, cy), (cx + size * 0.22, cy + size * 0.22),
+            (cx, cy + size), (cx - size * 0.22, cy + size * 0.22), (cx - size, cy), (cx - size * 0.22, cy - size * 0.22)],
+           colour)
 
 
 def application():
-    c = Canvas()
-    c.rect(5, 5, 28, 28, (51, 0, 102), None)                               # shadow
-    c.rect(3, 3, 26, 26, (102, 51, 204))                                     # a tile
-    c.line(4, 4, 25, 4, (153, 102, 255))
-    c.line(4, 4, 4, 25, (153, 102, 255))
-    for d in range(-6, 7):                                                    # a white spark
-        c.set(15 + d, 15, WHITE)
-        c.set(15, 15 + d, WHITE)
-    for d in (-3, -2, -1, 1, 2, 3):
-        c.set(15 + d, 15 + d, WHITE)
-        c.set(15 + d, 15 - d, WHITE)
+    c = Art()
+    tile(c, 3, 3, 28, 28, c8(170, 130, 255), c8(80, 30, 170), c8(45, 15, 100))
+    spark(c, 15.5, 15.5, 8.5)
     return c
 
 
+FOLDER_EDGE = c8(62, 62, 140)
+
+
 def folder(c=None):
-    c = c or Canvas()
-    c.poly([(2, 7), (4, 5), (12, 5), (14, 7)], (204, 204, 255))              # the tab
-    c.poly([(1, 8), (30, 8), (30, 27), (1, 27)], (153, 153, 255))
-    c.line(2, 9, 29, 9, (204, 204, 255))
-    c.line(2, 26, 29, 26, (102, 102, 204))
+    c = c or Art()
+    c.poly([(2.5, 9.5), (2.5, 6.5), (4.5, 4.5), (11.5, 4.5), (13.5, 6.5), (28.5, 6.5), (28.5, 9.5)],
+           lin_v(4, 10, c8(190, 190, 255), c8(150, 150, 238)), FOLDER_EDGE)
+    c.rect(1.5 - 0.5, 8.5 - 0.5, 30, 28, lin_v(8, 28, c8(200, 200, 255), c8(132, 132, 232)), FOLDER_EDGE, r=1.5)
+    c.line([(2.5, 9.6), (28.5, 9.6)], (1, 1, 1, 0.75))
+    c.line([(2.5, 26.4), (28.5, 26.4)], c8(100, 100, 210, 0.8))
     return c
 
 
 def enclosing_folder():
     c = folder()
-    c.poly([(16, 11), (22, 17), (18, 17), (18, 24), (14, 24), (14, 17), (10, 17)], WHITE)
+    c.poly([(16, 11.5), (22, 17.5), (18.5, 17.5), (18.5, 24), (13.5, 24), (13.5, 17.5), (10, 17.5)], WHITE, FOLDER_EDGE)
     return c
 
 
 def hard_disk():
-    c = Canvas()
-    c.poly([(1, 12), (5, 8), (31, 8), (31, 21), (27, 25), (1, 25)], (204, 204, 204))
-    c.poly([(1, 12), (27, 12), (27, 25), (1, 25)], (187, 187, 187))
-    c.line(27, 12, 31, 8)
-    c.rect(4, 20, 10, 22, DGRAY, None)
-    c.disc(23.5, 21.5, 1.2, (0, 204, 0))
+    """A drive in a brushed-metal case, seen from above and to the left:
+    top and side faces, a front panel with a groove, a dark activity
+    window and a glowing green light, vents on the side."""
+    c = Art()
+    metal_top = Linear((4, 6), (28, 12), c8(252, 252, 255), c8(226, 228, 236), c8(244, 245, 250))
+    c.poly([(1.5, 12.5), (6.5, 6.5), (30.5, 6.5), (25.5, 12.5)], metal_top, INK)
+    c.line([(7, 7.6), (29, 7.6)], (1, 1, 1, 0.9))
+    c.poly([(25.5, 12.5), (30.5, 6.5), (30.5, 21.5), (25.5, 27.5)],
+           lin_v(7, 27, c8(176, 178, 192), c8(118, 120, 136)), INK)
+    for k in range(3):                               # vents on the side
+        y = 13.5 + k * 3.2
+        c.line([(26.8, y + 1.6), (29.2, y - 1.3)], c8(80, 82, 98, 0.9), 1.0)
+        c.line([(27.2, y + 2.4), (29.4, y - 0.4)], (1, 1, 1, 0.35), 0.6)
+    front = lin_v(12, 28, c8(240, 241, 247), c8(214, 216, 226), c8(186, 188, 200), c8(160, 162, 176))
+    c.rect(1, 12, 26, 28, front, INK, r=1.2)
+    c.line([(2.5, 13.5), (24.5, 13.5)], (1, 1, 1, 0.95))         # bevel: light above,
+    c.line([(2.5, 26.4), (24.5, 26.4)], c8(110, 112, 126, 0.7))   # dark below
+    c.line([(2.5, 17.4), (24.5, 17.4)], c8(130, 132, 148, 0.8), 0.8)   # the panel's groove
+    c.line([(2.5, 18.3), (24.5, 18.3)], (1, 1, 1, 0.8), 0.8)
+    c.rect(4, 20.5, 16, 24.5, lin_v(20.5, 24.5, c8(34, 36, 46), c8(78, 82, 98)), c8(20, 20, 28), r=1)
+    c.line([(5, 21.6), (15, 21.6)], (1, 1, 1, 0.18), 0.6)
+    c.ellipse(21, 22.5, 3.2, 3.2, Radial((21, 22.5), 3.2, c8(120, 255, 120, 0.75), c8(40, 220, 60, 0.0)))
+    c.ellipse(21, 22.5, 1.5, 1.5, Radial((20.5, 22), 1.6, c8(220, 255, 210), c8(30, 200, 50)), c8(10, 90, 20, 0.9), 0.5)
+    return c
+
+
+def usb_drive():
+    """A USB flash drive lying diagonally, plug to the upper right: a glossy
+    blue body with a rounded end and a loop for a key ring, a metal plug
+    with its two square windows, and a small activity light."""
+    import math
+    c = Art()
+    a = math.radians(-38)
+    cx, cy = 15.2, 16.8
+    def at(x, y, k=1.12):
+        x, y = x * k, y * k
+        return (cx + x * math.cos(a) - y * math.sin(a), cy + x * math.sin(a) + y * math.cos(a))
+    def rounded(x0, y0, x1, y1, r, n=6):
+        pts = []
+        for (px, py, a0) in ((x1 - r, y0 + r, -90), (x1 - r, y1 - r, 0), (x0 + r, y1 - r, 90), (x0 + r, y0 + r, 180)):
+            for k in range(n + 1):
+                t = math.radians(a0 + 90 * k / n)
+                pts.append(at(px + r * math.cos(t), py + r * math.sin(t)))
+        return pts
+    # the plug: a metal shell with two windows
+    shell = Linear(at(0, -4), at(0, 4), c8(250, 250, 255), c8(214, 216, 228), c8(160, 162, 178))
+    c.poly([at(8, -3.6), at(16.5, -3.6), at(16.5, 3.6), at(8, 3.6)], shell, INK)
+    for x in (11, 13.8):
+        c.poly([at(x, -1.9), at(x + 1.7, -1.9), at(x + 1.7, -0.3), at(x, -0.3)], c8(52, 54, 70), c8(30, 30, 40, 0.8), 0.5)
+    c.line([at(8.5, -2.8), at(16, -2.8)], (1, 1, 1, 0.9), 0.7)
+    # the body
+    body = Linear(at(0, -5.5), at(0, 5.5), c8(110, 180, 255), c8(40, 110, 230), c8(22, 62, 168), c8(16, 40, 120))
+    c.poly(rounded(-14, -5.5, 9, 5.5, 3), body, c8(10, 24, 80))
+    c.poly(rounded(-12.6, -4.4, 7.6, -0.6, 1.8), Linear(at(0, -4.4), at(0, -0.6), (1, 1, 1, 0.55), (1, 1, 1, 0.08)))
+    c.line([at(7.2, -4.6), at(7.2, 4.6)], c8(10, 24, 80, 0.7), 0.8)          # where the cap would end
+    # a loop for a key ring, and the light
+    c.ellipse(*at(-11.3, 0), 1.7, 1.7, c8(14, 30, 90), (1, 1, 1, 0.5), 0.6)
+    lx, ly = at(3.5, 2.6)
+    c.ellipse(lx, ly, 2.4, 2.4, Radial((lx, ly), 2.2, c8(140, 255, 140, 0.7), c8(40, 220, 60, 0.0)))
+    c.ellipse(lx, ly, 0.9, 0.9, Radial((lx - 0.3, ly - 0.3), 1.0, c8(230, 255, 220), c8(40, 210, 60)))
     return c
 
 
 def sd_card():
-    c = Canvas()
-    c.poly([(7, 1), (21, 1), (26, 6), (26, 30), (7, 30)], (51, 51, 102))
-    for x in (9, 12, 15, 18, 21):
-        c.rect(x, 3, x + 1, 7, (255, 204, 0), None)
-    c.rect(10, 13, 23, 26, WHITE, None)
-    for y in (16, 19, 22):
-        c.line(12, y, 21, y, GRAY)
+    """A memory card: a dark body with the corner cut off, gold contacts
+    along the top, a lock switch on its edge and a printed label."""
+    c = Art()
+    body = [(5.5, 1.5), (21.5, 1.5), (27.5, 7.5), (27.5, 30.5), (5.5, 30.5)]
+    c.poly(body, Linear((5, 2), (28, 30), c8(78, 82, 96), c8(46, 48, 60), c8(28, 30, 38)), c8(12, 12, 20))
+    c.line([(6.5, 2.6), (21, 2.6), (26.4, 8)], (1, 1, 1, 0.30), 0.8)        # a highlight on the top edges
+    for k, x in enumerate((8, 10.6, 13.2, 15.8, 18.4)):
+        c.rect(x, 3.4, x + 1.9, 8.6, lin_v(3.4, 8.6, c8(255, 236, 150), c8(222, 170, 40), c8(176, 124, 18)),
+               c8(120, 84, 10, 0.9), r=0.5, w=0.6)
+    c.rect(21, 6.6, 22.9, 8.6, lin_v(6.6, 8.6, c8(255, 236, 150), c8(176, 124, 18)), c8(120, 84, 10, 0.9), r=0.5, w=0.6)
+    c.rect(4.2, 10, 6.6, 16.5, lin_v(10, 16.5, c8(250, 250, 255), c8(196, 198, 210)), c8(30, 30, 40), r=0.6, w=0.6)  # lock
+    label = Linear((8, 11), (25, 28), c8(70, 170, 255), c8(36, 110, 230), c8(28, 70, 180))
+    c.rect(8.5, 11, 25, 28, label, c8(14, 40, 110, 0.9), r=1.6, w=0.7)
+    c.rect(9.3, 11.8, 24.2, 17.5, lin_v(11.8, 17.5, (1, 1, 1, 0.38), (1, 1, 1, 0.04)), r=1.2)
+    s_pts = [(15.6, 15.6), (13.4, 15.2), (12.5, 16.6), (13.5, 18.2), (15.1, 18.8), (15.9, 20.4), (14.9, 21.8), (12.4, 21.4)]
+    c.line(s_pts, WHITE, 1.4)                                                # "SD", in white
+    c.line([(17.5, 15.5), (17.5, 21.7)], WHITE, 1.4)
+    c.line([(17.5, 15.5), (19.2, 15.6), (20.7, 16.9), (21.1, 18.6), (20.7, 20.3), (19.2, 21.6), (17.5, 21.7)], WHITE, 1.4)
+    c.line([(11.5, 24.8), (22, 24.8)], (1, 1, 1, 0.55), 0.9)
+    return c
+
+
+def bin_body(c, full, rim=9.5):
+    """The Bin: a tapered, ribbed metal can with its lid."""
+    body = [(7, rim), (25, rim), (23.2, 29.5), (8.8, 29.5)]
+    metal = lin_h(7, 25, c8(150, 152, 166), c8(236, 238, 246), c8(250, 250, 255), c8(206, 208, 220), c8(126, 128, 144))
+    c.poly(body, metal, INK)
+    for k in range(5):                                   # ribs, closer together at the bottom
+        xt = 10 + k * 3
+        xb = 11.2 + k * 2.4
+        c.line([(xt, rim + 2.2), (xb, 27.4)], c8(100, 102, 118, 0.75), 0.9)
+        c.line([(xt + 0.9, rim + 2.2), (xb + 0.8, 27.4)], (1, 1, 1, 0.65), 0.7)
+    c.rect(8.5, 27.2, 23.5, 30, lin_h(8.5, 23.5, c8(120, 122, 136), c8(210, 212, 224), c8(110, 112, 126)), INK, r=1)
+    if not full:
+        c.rect(4.5, 5.5, 27.5, rim + 1, lin_h(4.5, 27.5, c8(140, 142, 158), c8(244, 245, 252), c8(222, 224, 234),
+                                             c8(120, 122, 138)), INK, r=1.5)
+        c.line([(6, 6.8), (26, 6.8)], (1, 1, 1, 0.9), 0.8)
+        c.rect(12.5, 2.5, 19.5, 6, None, INK, r=1.5, w=1.2)          # the handle
+        c.line([(13.6, 3.6), (18.4, 3.6)], (1, 1, 1, 0.7), 0.6)
+
+
+def bin_empty():
+    c = Art()
+    bin_body(c, False)
+    return c
+
+
+def bin_full():
+    """The Bin with things in it: papers piled above the rim and the lid
+    hinged open at the right, resting on them."""
+    import math
+    c = Art()
+    c.poly([(6.5, 12.5), (5, 4.5), (11.5, 3.2), (13, 12.5)], lin_v(3, 12, WHITE, c8(224, 226, 236)), c8(90, 92, 110))
+    text_lines(c, 7, 11, [6.6, 8.6], c8(140, 144, 165))
+    c.ellipse(15.5, 10.2, 3.6, 2.8, Radial((14.6, 9.4), 4, WHITE, c8(208, 212, 226)), c8(90, 92, 110), 0.8)
+    c.line([(13.4, 9.6), (15.6, 10.8), (17.6, 9.8)], c8(150, 154, 172), 0.6)   # crumples
+    c.ellipse(10.5, 11.6, 2.6, 1.7, Radial((10, 11), 3, c8(255, 246, 170), c8(236, 210, 90)), c8(120, 100, 30), 0.8)
+    bin_body(c, True, rim=12)
+    a_ = math.radians(24)
+    def rot(x, y, cx=28.0, cy=12.3):
+        return (cx + (x - cx) * math.cos(a_) - (y - cy) * math.sin(a_),
+                cy + (x - cx) * math.sin(a_) + (y - cy) * math.cos(a_))
+    lid = [rot(8, 8.6), rot(28.5, 8.6), rot(28.5, 12.3), rot(8, 12.3)]
+    c.poly(lid, Linear(rot(8, 10), rot(28.5, 10), c8(140, 142, 158), c8(244, 245, 252), c8(222, 224, 234),
+                       c8(120, 122, 138)), INK)
+    c.line([rot(9.5, 9.7), rot(27, 9.7)], (1, 1, 1, 0.9), 0.8)
+    c.line([rot(15, 8.6), rot(15, 6.6), rot(20.5, 6.6), rot(20.5, 8.6)], INK, 1.2)   # its handle
     return c
 
 
 def disk_image():
     c = document()
-    c.poly([(8, 17), (10, 15), (23, 15), (23, 22), (21, 24), (8, 24)], (204, 204, 204))
-    c.line(21, 17, 21, 24)
-    c.line(8, 17, 21, 17)
-    c.disc(18.5, 21.5, 1, (0, 204, 0))
+    c.poly([(8.5, 17.5), (10.5, 15.5), (23.5, 15.5), (21.5, 17.5)], c8(235, 235, 242), INK)
+    c.poly([(21.5, 17.5), (23.5, 15.5), (23.5, 22.5), (21.5, 24.5)], c8(160, 160, 172), INK)
+    c.rect(8, 17, 22, 25, lin_v(17, 25, c8(225, 225, 235), c8(180, 180, 192)), INK)
+    c.ellipse(18.5, 21.5, 1.2, 1.2, c8(40, 210, 40))
     return c
 
 
+def shared_library():
+    """A PowerPC shared library: a page holding two jigsaw pieces, one
+    fitted into the other."""
+    c = document()
+    blue = lin_v(12, 22, c8(120, 180, 255), c8(30, 100, 210))
+    gold = lin_v(12, 22, c8(255, 222, 120), c8(220, 150, 20))
+    c.rect(16, 13, 24.5, 22, gold, c8(130, 80, 0), r=1)
+    c.ellipse(16.6, 17.5, 2.3, 2.3, blue, c8(20, 60, 140))    # the blue piece's knob, in the gold one
+    c.rect(7.5, 13, 15.5, 22, blue, c8(20, 60, 140), r=1)
+    c.rect(8.5, 14, 14.5, 16, (1, 1, 1, 0.4), r=0.8)
+    c.rect(19, 14, 23.5, 16, (1, 1, 1, 0.4), r=0.8)
+    return c
+
+
+def chip(c, body_top, body_bottom, pin=c8(205, 205, 215)):
+    for y in range(7, 27, 4):                       # pins, left and right
+        c.rect(3, y, 8, y + 2, lin_v(y, y + 2, WHITE, pin), c8(110, 110, 120), r=0.5)
+        c.rect(24, y, 29, y + 2, lin_v(y, y + 2, WHITE, pin), c8(110, 110, 120), r=0.5)
+    c.rect(7, 3.5, 25, 29, lin_v(3, 29, body_top, body_bottom), c8(15, 15, 22), r=2)
+    c.line([(8.5, 5), (23.5, 5)], (1, 1, 1, 0.25))
+    c.ellipse(10, 7, 0.9, 0.9, (1, 1, 1, 0.5))       # pin 1
+
+
 def kernel():
-    c = Canvas()
-    for y in range(9, 24, 3):
-        c.line(4, y, 27, y, GRAY)
-    c.rect(8, 6, 23, 26, (34, 34, 34), BLACK)
-    c.rect(11, 9, 20, 13, (0, 153, 255), None)
+    c = Art()
+    chip(c, c8(80, 80, 96), c8(30, 30, 40))
+    c.rect(11, 11, 21, 21, lin_v(11, 21, c8(90, 190, 255), c8(0, 100, 200)), c8(0, 50, 110), r=1.5)
+    c.rect(12, 12, 20, 15.5, (1, 1, 1, 0.35), r=1)
     return c
 
 
 def sample_app():
-    """The sample application on the test card."""
-    c = Canvas()
-    c.poly([(3, 6), (28, 6), (28, 27), (3, 27)], (255, 204, 102))
-    c.rect(3, 6, 28, 10, (204, 102, 0), BLACK)
-    for x in range(6, 26, 4):
-        c.disc(x + 1.5, 19.5, 1.5, (204, 51, 0))
+    """The sample application on the test card: a little window of dots."""
+    c = Art()
+    c.rect(3, 5, 29, 28, lin_v(5, 28, c8(255, 236, 190), c8(250, 196, 110)), c8(120, 60, 0), r=2)
+    c.rect(3, 5, 29, 11, lin_v(5, 11, c8(240, 140, 40), c8(190, 80, 0)), c8(120, 60, 0), r=2)
+    c.line([(5, 6.6), (27, 6.6)], (1, 1, 1, 0.45))
+    for x in range(7, 27, 5):
+        c.ellipse(x + 1, 19.5, 2, 2, Radial((x + 0.4, 18.9), 2.4, c8(255, 140, 90), c8(180, 30, 0)))
     return c
 
 
 def sample_doc():
     """Its documents."""
     c = document()
-    c.rect(8, 10, 23, 13, (204, 102, 0), None)
+    c.rect(9, 10, 23.5, 13.5, lin_v(10, 14, c8(240, 140, 40), c8(190, 80, 0)), r=1)
     for x in range(9, 23, 4):
-        c.disc(x + 1.5, 20.5, 1.5, (204, 51, 0))
+        c.ellipse(x + 1.5, 20.5, 1.6, 1.6, Radial((x + 1, 20), 2, c8(255, 140, 90), c8(180, 30, 0)))
+    return c
+
+
+def pencil(c, tip, end, width=3.4):
+    """A yellow pencil from its tip to its end, with a pink eraser."""
+    (tx, ty), (ex, ey) = tip, end
+    L = ((ex - tx) ** 2 + (ey - ty) ** 2) ** 0.5
+    ux, uy = (ex - tx) / L, (ey - ty) / L
+    nx, ny = -uy * width / 2, ux * width / 2
+    at = lambda d, s: (tx + ux * d + nx * s, ty + uy * d + ny * s)
+    cone = 4.2
+    c.poly([at(cone, -1), at(L - 3, -1), at(L - 3, 1), at(cone, 1)],
+           Linear(at(0, -1), at(0, 1), c8(255, 230, 110), c8(255, 190, 30), c8(215, 140, 0)), c8(110, 70, 0))
+    c.poly([at(L - 3, -1), at(L, -1), at(L, 1), at(L - 3, 1)], Linear(at(0, -1), at(0, 1), c8(255, 190, 200), c8(220, 110, 130)),
+           c8(120, 50, 60))
+    c.poly([at(0, 0), at(cone, -1), at(cone, 1)], c8(240, 205, 160), c8(110, 70, 0))
+    c.poly([at(0, 0), at(1.6, -0.4), at(1.6, 0.4)], c8(50, 50, 60))
+
+
+def sketch_app():
+    """Sketch, the native sample application: a sheet with a squiggle and
+    a pencil."""
+    c = Art()
+    c.rect(3.5, 2.5, 24.5, 28.5, lin_v(2, 29, WHITE, c8(232, 234, 244)), INK)
+    pts = [(7, 21), (9, 15), (12, 11.5), (14, 15.5), (15, 20), (18, 17), (20.5, 11)]
+    c.line(pts, c8(205, 35, 45), 1.8)
+    pencil(c, (20.5, 27.5), (30, 7.5))
+    return c
+
+
+def sonar_app():
+    """Sonar, the native network and sound sample: a green radar screen
+    with rings and a returning blip."""
+    c = Art()
+    c.ellipse(16, 16, 13.5, 13.5, lin_v(2, 30, c8(30, 90, 60), c8(10, 45, 30)), INK, w=1.2)
+    for r in (4.5, 9):
+        c.ellipse(16, 16, r, r, None, c8(120, 230, 150, 0.75), w=0.9)
+    c.line([(16, 16), (26, 8)], c8(170, 255, 190), 1.4)
+    c.ellipse(22.5, 11, 1.9, 1.9, c8(240, 255, 170), c8(60, 120, 40))
+    return c
+
+
+def calculator_app():
+    """Calculator: a grey calculator with a green display and coloured keys."""
+    c = Art()
+    c.rect(5, 2.5, 27, 29.5, lin_v(2, 30, c8(225, 228, 236), c8(160, 165, 180)), INK, r=3)
+    c.rect(8, 5.5, 24, 11, lin_v(5, 11, c8(220, 240, 200), c8(180, 210, 160)), c8(60, 80, 50), r=1)
+    c.line([(15, 8.3), (22.5, 8.3)], c8(40, 60, 30), 1.2)
+    for row in range(4):
+        for col in range(3):
+            x, y = 8 + col * 5.6, 13.5 + row * 4
+            last = col == 2
+            fill = lin_v(y, y + 3, c8(150, 175, 235), c8(80, 110, 200)) if last else \
+                lin_v(y, y + 3, WHITE, c8(200, 202, 212))
+            c.rect(x, y, x + 4.4, y + 3, fill, c8(70, 72, 90), r=0.8)
+    return c
+
+
+def clock_app():
+    """Clock: a round clock face with a blue rim, hands at ten past ten."""
+    c = Art()
+    c.ellipse(16, 16, 13.5, 13.5, lin_v(2, 30, c8(90, 110, 160), c8(40, 55, 100)), INK, w=1.2)
+    c.ellipse(16, 16, 11, 11, lin_v(5, 27, WHITE, c8(236, 236, 228)))
+    for i in range(12):
+        import math
+        a = math.radians(i * 30)
+        r0, r1 = (8, 10) if i % 3 else (7, 10)
+        c.line([(16 + math.sin(a) * r0, 16 - math.cos(a) * r0), (16 + math.sin(a) * r1, 16 - math.cos(a) * r1)],
+               c8(60, 60, 70), 0.9)
+    c.line([(16, 16), (11, 12.5)], INK, 1.8)
+    c.line([(16, 16), (21.5, 9.5)], INK, 1.4)
+    c.line([(16, 16), (16, 25)], c8(210, 40, 40), 0.7)
+    c.ellipse(16, 16, 1.3, 1.3, c8(210, 40, 40))
+    return c
+
+
+def paint_app():
+    """Paint: an artist's palette with blobs of colour and a brush."""
+    c = Art()
+    c.ellipse(15, 17, 12.5, 10.5, lin_v(6, 28, c8(240, 210, 160), c8(200, 150, 90)), c8(110, 70, 20), w=1.1)
+    c.ellipse(11, 22, 2.6, 2.2, c8(200, 150, 90))
+    for (x, y, col) in [(9, 13, c8(220, 40, 40)), (14.5, 10.5, c8(250, 200, 40)), (20.5, 12, c8(60, 160, 60)),
+                        (22, 18.5, c8(50, 90, 210))]:
+        c.ellipse(x, y, 2.3, 2.1, col, c8(60, 40, 20), w=0.6)
+    c.line([(16, 27), (29, 6)], c8(140, 90, 40), 2.2)
+    c.line([(29, 6), (30.5, 3.5)], c8(60, 50, 50), 2.6)
+    return c
+
+
+def paint_doc():
+    """A Paint picture: a page with a red sun over green hills."""
+    c = document()
+    c.rect(9, 9, 24, 24, lin_v(9, 24, c8(140, 190, 240), c8(210, 230, 250)))
+    c.ellipse(19, 14, 3, 3, c8(230, 70, 40))
+    c.poly([(9, 24), (9, 19), (14, 16.5), (19, 20), (24, 18), (24, 24)], c8(80, 160, 70))
+    return c
+
+
+def notepad_app():
+    """Note Pad: a stack of yellow pages, the top one turned up at a corner."""
+    c = Art()
+    pad(c, 7.5, 5.5, 28.5, 29.5, [])
+    pad(c, 4.5, 3, 25.5, 27, [11.5, 15.5, 19.5])
+    c.poly([(25.5, 21), (25.5, 27), (19.5, 27)], c8(240, 215, 90), c8(150, 120, 20))
+    return c
+
+
+def console_app():
+    """Console: a dark screen with green lines of text and a prompt."""
+    c = Art()
+    c.rect(3, 5, 29, 26, lin_v(5, 26, c8(60, 64, 75), c8(25, 28, 34)), INK, r=2.5)
+    c.rect(5.5, 7.5, 26.5, 23.5, c8(20, 24, 30))
+    for i, w in enumerate([16, 11, 14, 7]):
+        c.line([(7.5, 10 + i * 3.4), (7.5 + w, 10 + i * 3.4)], c8(130, 230, 140), 1.2)
+    c.rect(12, 26, 20, 29, lin_v(26, 29, c8(150, 150, 160), c8(90, 90, 100)), INK)
+    return c
+
+
+def web_browser_app():
+    """Web Browser: a blue globe with meridians, with a white page curling
+    in front of it at the lower right."""
+    import math
+    c = Art()
+    c.ellipse(14, 14, 12.5, 12.5, Radial((9.5, 8.5), 16, c8(150, 215, 255), c8(46, 136, 232), c8(18, 64, 156)), c8(10, 36, 100), w=1.1)
+    grid = (1, 1, 1, 0.55)
+    for rx in (5, 9.6):
+        pts = [(14 + rx * math.sin(math.radians(t)), 14 - 11.7 * math.cos(math.radians(t))) for t in range(0, 185, 10)]
+        c.line(pts, grid, 0.8)
+        c.line([(28 - x, y) for x, y in pts], grid, 0.8)
+    c.line([(14, 2.3), (14, 25.7)], grid, 0.8)
+    for y, half in ((8, 9.8), (14, 11.9), (20, 9.8)):
+        c.line([(14 - half, y), (14 + half, y)], grid, 0.8)
+    c.ellipse(9.5, 8, 4.2, 2.8, Radial((9.5, 8), 5, (1, 1, 1, 0.45), (1, 1, 1, 0.0)))
+    page = lin_v(15, 31, c8(255, 255, 255), c8(214, 220, 232))
+    c.poly([(17.5, 15.5), (26, 15.5), (30.5, 20), (30.5, 30.5), (17.5, 30.5)], page, INK, w=1.0)
+    c.poly([(26, 15.5), (26, 20), (30.5, 20)], c8(190, 196, 210), INK, w=0.8)
+    for y in (22.5, 25, 27.5):
+        c.line([(19.8, y), (28.2, y)], c8(46, 110, 220), 1.0)
+    return c
+
+
+def speaker():
+    """Sound: a speaker cone in a graphite cabinet face, with two sound
+    waves to the right (start-up screen)."""
+    import math
+    c = Art()
+    body = lin_v(9, 23, c8(96, 100, 116), c8(40, 42, 54))
+    c.rect(3.5, 10.5, 10, 21.5, body, c8(16, 16, 24), r=1.5)
+    c.poly([(9.5, 10.5), (17.5, 4.5), (17.5, 27.5), (9.5, 21.5)],
+           Linear((9, 4), (18, 28), c8(130, 134, 150), c8(60, 62, 78), c8(30, 32, 42)), c8(16, 16, 24))
+    c.line([(10.5, 11.6), (16.5, 7.2)], (1, 1, 1, 0.35), 0.8)
+    for r, a in ((6.5, 0.95), (11, 0.7)):
+        pts = [(17.5 + r * math.cos(math.radians(t)), 16 + r * math.sin(math.radians(t))) for t in range(-45, 50, 5)]
+        c.line(pts, c8(102, 35, 151, a), 2.0)
+    return c
+
+
+def network():
+    """Network: a blue globe with meridians and parallels, lit from the
+    upper left (start-up screen)."""
+    import math
+    c = Art()
+    c.ellipse(16, 16, 13, 13, Radial((11.5, 10.5), 17, c8(140, 210, 255), c8(40, 130, 230), c8(16, 60, 150)), c8(10, 36, 100), w=1.1)
+    grid = (1, 1, 1, 0.55)
+    for rx in (5.2, 10):
+        pts = [(16 + rx * math.sin(math.radians(t)), 16 - 12.2 * math.cos(math.radians(t))) for t in range(0, 185, 10)]
+        c.line(pts, grid, 0.8)
+        c.line([(32 - x, y) for x, y in pts], grid, 0.8)
+    c.line([(16, 3.6), (16, 28.4)], grid, 0.8)
+    for y, half in ((9.5, 10.2), (16, 12.4), (22.5, 10.2)):
+        c.line([(16 - half, y), (16 + half, y)], grid, 0.8)
+    c.ellipse(11, 9.5, 4.5, 3, Radial((11, 9.5), 5, (1, 1, 1, 0.45), (1, 1, 1, 0.0)))
+    return c
+
+
+def pad(c, x0, y0, x1, y1, lines, paper_top=c8(255, 246, 170), paper_bottom=c8(250, 226, 110)):
+    c.rect(x0, y0, x1, y1, lin_v(y0, y1, paper_top, paper_bottom), c8(130, 110, 40), r=1)
+    for y in lines:
+        c.line([(x0 + 3, y), (x1 - 3, y)], c8(110, 130, 200, 0.85), 1)
+    c.rect(x0, y0, x1, y0 + 4.5, lin_v(y0, y0 + 4.5, c8(235, 90, 70), c8(170, 40, 30)), c8(110, 20, 10), r=1)
+    c.line([(x0 + 1.5, y0 + 1.5), (x1 - 1.5, y0 + 1.5)], (1, 1, 1, 0.4))
+
+
+def notes_app():
+    """Notes, the second native sample application: a yellow pad with
+    ruled lines."""
+    c = Art()
+    pad(c, 4.5, 3, 27.5, 29.5, [12.5, 16.5, 20.5, 24.5])
+    return c
+
+
+def notes_doc():
+    """A Notes document: a page with a folded corner, Notes's red band at
+    the top and blue ruled lines."""
+    c = Art()
+    page(c)
+    c.rect(7.5, 2.5, 20, 5.5, lin_v(2, 6, c8(235, 90, 70), c8(170, 40, 30)))
+    text_lines(c, 9.5, 23.5, [11.5, 14.5, 17.5, 20.5, 23.5, 26.5], c8(110, 130, 200), short=(5,))
+    return c
+
+
+def hello68k_app():
+    """Hello 68k, the sample 68k application: a processor chip with pins,
+    and on it one of the purple marks the application leaves."""
+    c = Art()
+    chip(c, c8(90, 90, 110), c8(40, 40, 55))
+    c.ellipse(16, 16.5, 6.2, 6.2, WHITE)
+    c.ellipse(16, 16.5, 5.2, 5.2, Radial((14.5, 15), 6.5, c8(170, 100, 235), c8(80, 20, 140)))
+    c.ellipse(14.6, 14.8, 1.8, 1.2, (1, 1, 1, 0.5))
+    return c
+
+
+def jotter_app():
+    """Jotter, the 68k text editor: a yellow note pad with ruled lines and
+    a pencil across it."""
+    c = Art()
+    pad(c, 4, 2.5, 24.5, 29.5, [10.5, 13.5, 16.5, 19.5, 22.5, 25.5])
+    pencil(c, (13, 23), (29.5, 5))
+    return c
+
+
+def jotter_doc():
+    """A Jotter document: a page with a folded corner and lines of text,
+    a yellow band at the top."""
+    c = Art()
+    page(c)
+    c.rect(8, 8.5, 24.5, 11.5, lin_v(8, 12, c8(255, 240, 140), c8(240, 200, 60)), r=1)
+    text_lines(c, 9.5, 23.5, [14.5, 17.5, 20.5, 23.5, 26.5], c8(85, 85, 95), short=(1, 4))
+    return c
+
+
+# ---- the Retro68 samples (tools/r68bundle.py gives them these) ----
+def almanac_app():
+    """Almanac: a desk calendar page."""
+    c = Art()
+    c.rect(4, 5, 28, 29, lin_v(5, 29, WHITE, c8(232, 234, 244)), INK, r=2)
+    c.rect(4, 5, 28, 11, lin_v(5, 11, c8(235, 80, 70), c8(170, 30, 30)), c8(110, 20, 20), r=2)
+    c.line([(6, 6.5), (26, 6.5)], (1, 1, 1, 0.4))
+    for x in (9, 23):                                   # the rings
+        c.rect(x - 1, 2.5, x + 1, 8, lin_h(x - 1, x + 1, c8(230, 230, 240), c8(120, 120, 130)), c8(60, 60, 70), r=1)
+    for row in range(4):
+        for col in range(5):
+            x, y = 7 + col * 4.2, 14 + row * 3.6
+            hl = row == 2 and col == 3
+            c.rect(x, y, x + 2.6, y + 2.2, c8(220, 60, 50) if hl else c8(150, 155, 175), r=0.5)
+    return c
+
+
+def swatches_app():
+    """Swatches: a fan of colour cards."""
+    c = Art()
+    import math
+    cols = [c8(230, 60, 60), c8(250, 170, 40), c8(250, 225, 60), c8(70, 180, 80), c8(60, 130, 230), c8(140, 80, 210)]
+    px, py = 8, 27
+    for i, col in enumerate(cols):
+        a = math.radians(-80 + i * 14)
+        ux, uy = math.cos(a), math.sin(a)
+        nx, ny = -uy, ux
+        L, W = 21, 2.6
+        pts = [(px - nx * W, py - ny * W), (px + ux * L - nx * W, py + uy * L - ny * W),
+               (px + ux * L + nx * W, py + uy * L + ny * W), (px + nx * W, py + ny * W)]
+        c.poly(pts, col, c8(40, 40, 50))
+        c.line([(px + ux * (L - 5), py + uy * (L - 5)), (px + ux * (L - 1.5), py + uy * (L - 1.5))], (1, 1, 1, 0.45), 1.6)
+    c.ellipse(px, py, 1.6, 1.6, c8(200, 200, 210), c8(60, 60, 70))
+    return c
+
+
+def interest_app():
+    """Interest: coins and a rising bar chart."""
+    c = Art()
+    for i, h in enumerate((6, 10, 15, 21)):
+        x = 4 + i * 6
+        c.rect(x, 27 - h, x + 5, 27, lin_h(x, x + 5, c8(110, 210, 110), c8(30, 130, 50)), c8(20, 80, 30), r=0.8)
+    c.line([(3, 27.5), (29, 27.5)], INK, 1)
+    for k in range(3):
+        y = 21 - k * 2.2
+        c.ellipse(24, y, 5.5, 2.4, lin_v(y - 2.4, y + 2.4, c8(255, 230, 120), c8(200, 140, 10)), c8(120, 80, 0))
+    c.ellipse(23, 15.9, 2.5, 0.8, (1, 1, 1, 0.5))
+    return c
+
+
+def abacus_app():
+    """Abacus: a wooden frame with beads on three rods."""
+    c = Art()
+    wood = lin_v(3, 29, c8(196, 140, 80), c8(130, 80, 35))
+    c.rect(3, 4, 29, 28, wood, c8(80, 45, 15), r=1.5)
+    c.rect(6, 7, 26, 25, lin_v(7, 25, c8(255, 248, 230), c8(235, 222, 195)), c8(110, 70, 30))
+    beads = ((c8(230, 60, 60), c8(150, 20, 30)), (c8(250, 200, 70), c8(190, 120, 10)),
+             (c8(80, 150, 230), c8(30, 80, 160)))
+    for k, (hi, lo) in enumerate(beads):
+        y = 11 + k * 5.5
+        c.line([(6, y), (26, y)], c8(90, 60, 30), 0.9)
+        for j, x in enumerate((9, 12.5, 16) if k != 1 else (9, 19.5, 23)):
+            c.ellipse(x, y, 1.9, 2.1, lin_v(y - 2, y + 2, hi, lo), c8(60, 30, 20))
+            c.ellipse(x - 0.6, y - 0.8, 0.7, 0.5, (1, 1, 1, 0.55))
+    return c
+
+
+def plotter_app():
+    """Plotter: graph paper with a curve."""
+    c = Art()
+    import math
+    c.rect(3, 3, 29, 29, lin_v(3, 29, WHITE, c8(234, 240, 250)), INK, r=1.5)
+    for k in range(1, 6):
+        v = 3 + k * 26 / 6
+        c.line([(v, 4), (v, 28)], c8(150, 190, 235, 0.6), 0.7)
+        c.line([(4, v), (28, v)], c8(150, 190, 235, 0.6), 0.7)
+    c.line([(16, 4), (16, 28)], c8(90, 90, 110), 0.9)
+    c.line([(4, 16), (28, 16)], c8(90, 90, 110), 0.9)
+    pts = [(4.5 + t * 23 / 40, 16 - 8.5 * math.sin(t / 40 * 2 * math.pi)) for t in range(41)]
+    c.line(pts, c8(220, 40, 60), 1.8)
+    return c
+
+
+def gazette_app():
+    """Gazette: a newspaper."""
+    c = Art()
+    c.poly([(4.5, 4.5), (25.5, 3.5), (27.5, 27.5), (6.5, 28.5)], lin_v(3, 29, c8(250, 248, 238), c8(225, 222, 210)), INK)
+    c.poly([(7, 6.5), (24, 5.7), (24.3, 9.5), (7.3, 10.3)], c8(40, 40, 50))
+    for k in range(5):
+        y = 13 + k * 3
+        c.line([(7.5 + k * 0.1, y + 0.35), (15, y)], c8(120, 120, 130), 1)
+    c.poly([(16.5, 12.5), (24.5, 12.1), (24.9, 20), (16.9, 20.4)], lin_v(12, 21, c8(150, 190, 235), c8(70, 120, 190)))
+    for k in range(2):
+        y = 23 + k * 3
+        c.line([(8, y + 0.3), (25, y - 0.4)], c8(120, 120, 130), 1)
+    return c
+
+
+def courier_app():
+    """Courier: an envelope with a stamp."""
+    c = Art()
+    c.rect(2, 8, 30, 26, lin_v(8, 26, c8(255, 252, 240), c8(230, 222, 200)), c8(110, 95, 60), r=1)
+    c.line([(2.8, 8.8), (16, 18), (29.2, 8.8)], c8(140, 125, 90), 1.1)
+    c.line([(2.8, 25.2), (12, 17)], c8(180, 168, 140), 0.9)
+    c.line([(29.2, 25.2), (20, 17)], c8(180, 168, 140), 0.9)
+    c.rect(22, 10, 28, 16, lin_v(10, 16, c8(120, 90, 230), c8(70, 40, 170)), c8(255, 255, 255), r=0.5)
+    c.ellipse(25, 13, 1.4, 1.4, (1, 1, 1, 0.8))
+    return c
+
+
+def telegraph_app():
+    """Telegraph: a spark of electricity on a blue tile."""
+    c = Art()
+    tile(c, 3, 3, 28, 28, c8(110, 170, 255), c8(20, 70, 180), c8(10, 40, 110))
+    c.poly([(18, 5.5), (9, 17), (15, 17), (12.5, 26), (22, 13.5), (16, 13.5)],
+           lin_v(5, 26, c8(255, 250, 180), c8(255, 200, 30)), c8(150, 100, 0))
     return c
 
 
 def custom_icon():
     """A file's own icon (kHasCustomIcon)."""
-    c = Canvas()
-    c.disc(16, 16, 15, BLACK)
-    c.disc(16, 16, 14, (255, 102, 153))
-    c.disc(16, 16, 9, (255, 255, 153))
-    c.disc(16, 16, 4, (255, 51, 51))
+    c = Art()
+    c.ellipse(15.5, 15.5, 14, 14, Radial((12, 11), 19, c8(255, 170, 200), c8(220, 50, 110)), c8(110, 20, 50))
+    c.ellipse(15.5, 15.5, 9, 9, Radial((13, 13), 11, c8(255, 255, 200), c8(245, 215, 80)), c8(150, 110, 0, 0.7))
+    c.ellipse(15.5, 15.5, 4, 4, Radial((14.5, 14.5), 5, c8(255, 120, 100), c8(200, 20, 20)))
+    c.ellipse(11, 9.5, 4.5, 2.6, (1, 1, 1, 0.35))
     return c
 
 
 # ---- encoding ----
-def family(canvas):
-    """{'ICN#', 'icl4', 'icl8': bytes} for a canvas."""
+def rle_channel(data):
+    """The 32-bit icon compression of 'il32' (as in icns files): a byte
+    n < 0x80 is followed by n + 1 literal bytes; n >= 0x80 repeats the next
+    byte n - 125 times (3 to 130)."""
+    out, i, lit = bytearray(), 0, bytearray()
+    def flush():
+        while lit:
+            chunk = lit[:128]
+            out.append(len(chunk) - 1)
+            out.extend(chunk)
+            del lit[:128]
+    while i < len(data):
+        j = i
+        while j < len(data) and data[j] == data[i] and j - i < 130:
+            j += 1
+        if j - i >= 3:
+            flush()
+            out += bytes([j - i + 125, data[i]])
+            i = j
+        else:
+            lit.append(data[i])
+            i += 1
+    flush()
+    return bytes(out)
+
+
+def family(art):
+    """{'ICN#', 'icl4', 'icl8', 'il32', 'l8mk': bytes} for an icon. The
+    32-bit image ('il32', with its 8-bit mask 'l8mk', as Mac OS 8.5 added
+    them) has the soft edges and shadow; the older ones are for 1-, 4- and
+    8-bit programs and screens: their mask is where the art is half
+    opaque or more."""
+    px = art.pixels() if isinstance(art, Art) else art
     icon, mask = bytearray(128), bytearray(128)
     l4, l8 = bytearray(512), bytearray(1024)
+    R, G, B, A = bytearray(1024), bytearray(1024), bytearray(1024), bytearray(1024)
+    cache = {}
     for y in range(N):
         for x in range(N):
-            c = canvas.p[y][x]
-            i, bit = y * 4 + x // 8, 0x80 >> (x % 8)
-            if c is None:
-                continue
-            mask[i] |= bit
-            if 0.30 * c[0] + 0.59 * c[1] + 0.11 * c[2] < 110:
-                icon[i] |= bit
+            p = px[y][x]
             k = y * N + x
-            l8[k] = nearest(c, clut8, 256)
-            l4[k // 2] |= nearest(c, clut4, 16) << (0 if k % 2 else 4)
-    return {b"ICN#": bytes(icon + mask), b"icl4": bytes(l4), b"icl8": bytes(l8)}
+            if p is None:
+                continue
+            r, g, b, a = p
+            R[k], G[k], B[k], A[k] = int(r + 0.5), int(g + 0.5), int(b + 0.5), int(a * 255 + 0.5)
+            if a < 0.5:
+                continue
+            i, bit = y * 4 + x // 8, 0x80 >> (x % 8)
+            mask[i] |= bit
+            c = tuple(int(v * a + 255 * (1 - a) + 0.5) for v in (r, g, b))    # over white
+            def solid(xx, yy):
+                q = px[yy][xx] if 0 <= xx < N and 0 <= yy < N else None
+                return q is not None and q[3] >= 0.5
+            edge = not all(solid(x + dx, y + dy) for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)))
+            if edge or 0.30 * c[0] + 0.59 * c[1] + 0.11 * c[2] < 135:
+                icon[i] |= bit                      # 1-bit: the outline and the darker parts
+            if c not in cache:
+                cache[c] = (nearest(c, clut8, 256), nearest(c, clut4, 16))
+            n8, n4 = cache[c]
+            l8[k] = n8
+            l4[k // 2] |= n4 << (0 if k % 2 else 4)
+    il32 = rle_channel(bytes(R)) + rle_channel(bytes(G)) + rle_channel(bytes(B))
+    return {b"ICN#": bytes(icon + mask), b"icl4": bytes(l4), b"icl8": bytes(l8),
+            b"il32": il32, b"l8mk": bytes(A)}
 
 
-def add_family(rf, rid, canvas):
-    for t, data in family(canvas).items():
+def add_family(rf, rid, art):
+    for t, data in family(art).items():
         rf.add(t, rid, data)
 
 
@@ -257,13 +950,25 @@ def add_family(rf, rid, canvas):
 GENERIC = [
     (-4000, document), (-3999, folder), (-3996, application), (-3995, hard_disk),
     (9000, text_document), (9001, picture), (9002, disk_image), (9003, sd_card),
-    (9004, enclosing_folder), (9005, kernel),
+    (9004, enclosing_folder), (9005, kernel), (9006, bin_empty), (9007, bin_full), (9008, usb_drive),
+    (9009, shared_library), (9010, web_browser_app),
 ]
 
 
-def render(fam, depth):
+def render(fam, depth, bg=(200, 200, 230)):
     """Decode a family the way icons.c does: rows of (r, g, b) or None."""
     icn, mask = fam[b"ICN#"][:128], fam[b"ICN#"][128:]
+    if depth == 32:
+        d, chans = fam[b"il32"], []
+        pos = 0
+        for _ in range(3):
+            ch, used = decode_channel(d[pos:])
+            chans.append(ch)
+            pos += used
+        A = fam[b"l8mk"]
+        return [[None if not A[y * N + x] else
+                 tuple((chans[k][y * N + x] * A[y * N + x] + bg[k] * (255 - A[y * N + x])) // 255 for k in range(3))
+                 for x in range(N)] for y in range(N)]
     out = []
     for y in range(N):
         row = []
@@ -276,26 +981,48 @@ def render(fam, depth):
             elif depth == 4:
                 row.append(clut4(fam[b"icl4"][k // 2] >> (0 if k % 2 else 4) & 15))
             else:
-                row.append(BLACK if icn[i] & bit else WHITE)
+                row.append(BLACK8 if icn[i] & bit else WHITE8)
         out.append(row)
     return out
 
 
+def decode_channel(d, n=1024):
+    out, i = bytearray(), 0
+    while len(out) < n:
+        b = d[i]
+        if b >= 0x80:
+            out += bytes([d[i + 1]]) * (b - 125)
+            i += 2
+        else:
+            out += d[i + 1:i + 2 + b]
+            i += 2 + b
+    assert len(out) == n
+    return bytes(out), i
+
+
+WHITE8, BLACK8 = (255, 255, 255), (0, 0, 0)
+ALL = None
+
+
 def preview(path):
-    draws = [d for _, d in GENERIC] + [sample_app, sample_doc, custom_icon]
-    scale, pad = 3, 4
-    w, h = len(draws) * (N + pad) * scale, 3 * (N + pad) * scale
-    px = [[(200, 200, 230)] * w for _ in range(h)]
+    draws = [d for _, d in GENERIC] + [sample_app, sample_doc, sketch_app, notes_app, notes_doc, hello68k_app,
+                                        jotter_app, jotter_doc, custom_icon, almanac_app, swatches_app,
+                                        interest_app, abacus_app, plotter_app, gazette_app, courier_app, telegraph_app,
+                                        sonar_app]
+    scale, pad_ = 3, 4
+    bg = (200, 200, 230)
+    w, h = len(draws) * (N + pad_) * scale, 4 * (N + pad_) * scale
+    px = [[bg] * w for _ in range(h)]
     for i, d in enumerate(draws):
         fam = family(d())
-        for row, depth in enumerate((8, 4, 1)):
-            img = render(fam, depth)
+        for row, depth in enumerate((32, 8, 4, 1)):
+            img = render(fam, depth, bg)
             for y in range(N):
                 for x in range(N):
                     if img[y][x]:
                         for sy in range(scale):
                             for sx in range(scale):
-                                px[(row * (N + pad) + y) * scale + sy][(i * (N + pad) + x) * scale + sx] = img[y][x]
+                                px[(row * (N + pad_) + y) * scale + sy][(i * (N + pad_) + x) * scale + sx] = img[y][x]
     with open(path, "wb") as f:
         f.write(b"P6 %d %d 255\n" % (w, h))
         f.write(bytes(v for r in px for p in r for v in p))

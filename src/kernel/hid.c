@@ -3,8 +3,9 @@
  * into kernel events: EV_KEY_DOWN with Mac-style character codes,
  * EV_MOUSE_DOWN/UP and coalesced EV_MOUSE_MOVED.
  *
- * Keyboard layout: US for now (the Pi 400 also ships in UK and other
- * layouts; keyboard layouts become KCHR-style resources in the Toolbox).
+ * The character in each key event is the U.S. one; the Toolbox turns the
+ * key (its HID usage) into the character of the chosen layout, through a
+ * 'KCHR' resource (toolbox/kchr.c). Caps Lock travels as KEY_CAPS.
  */
 #include "usb.h"
 #include "drivers/xhci.h"
@@ -17,8 +18,8 @@
 #define HID_SET_IDLE     0x0A
 #define HID_SET_PROTOCOL 0x0B
 
-/* Key repeat: the Keyboard control panel sets these (hid_set_repeat). */
-static volatile uint32_t repeat_delay_us = 500000, repeat_rate_us = 40000;
+#define REPEAT_DELAY_US 500000
+#define REPEAT_RATE_US  40000
 #define MAX_HID 8
 
 struct hid {
@@ -71,6 +72,7 @@ static int usage_char(uint8_t u, uint8_t mods, bool caps)
     case 0x51: return KEY_DOWN;
     case 0x52: return KEY_UP;
     case 0x58: return KEY_RETURN;              /* keypad Enter */
+    case 0x64: return shift ? '|' : '\\';      /* the ISO key left of Z */
     default:   return -1;
     }
 }
@@ -105,18 +107,19 @@ static void keyboard_report(struct hid *h, const uint8_t *r, int n)
         int c = usage_char(u, mods, h->caps);
         if (c < 0)
             continue;
-        uint32_t msg = (uint32_t)c | (uint32_t)u << 8 | (uint32_t)mods << 16;
+        uint32_t msg = (uint32_t)c | (uint32_t)u << 8 | (uint32_t)mods << 16 | (h->caps ? KEY_CAPS : 0);
         event_post(EV_KEY_DOWN, msg);
         h->repeat_key = u;
         h->repeat_msg = msg;
-        h->repeat_at = timer_us() + repeat_delay_us;
+        h->repeat_at = timer_us() + REPEAT_DELAY_US;
     }
     for (int i = 2; i < 8; i++) {               /* releases */
         uint8_t u = h->prev[i];
         if (u >= 4 && u != 0x39 && !in_report(rep, u)) {
             int c = usage_char(u, mods, h->caps);
             if (c >= 0)
-                event_post(EV_KEY_UP, (uint32_t)c | (uint32_t)u << 8 | (uint32_t)mods << 16);
+                event_post(EV_KEY_UP, (uint32_t)c | (uint32_t)u << 8 | (uint32_t)mods << 16 |
+                                      (h->caps ? KEY_CAPS : 0));
         }
     }
     if (mods != h->prev[0])
@@ -241,19 +244,13 @@ void hid_poll(void)
             usb_control(h->dev, USB_TYPE_CLASS | USB_RCPT_IF, HID_SET_REPORT, 0x0200,
                         (uint16_t)h->iface, &led, 1);
         }
-        if (h->repeat_key && repeat_delay_us && now >= h->repeat_at) {
+        if (h->repeat_key && now >= h->repeat_at) {
             event_post(EV_KEY_DOWN, h->repeat_msg | KEY_REPEAT);
-            h->repeat_at = now + repeat_rate_us;
+            h->repeat_at = now + REPEAT_RATE_US;
         }
     }
     if (acc_dx || acc_dy) {
         event_post(EV_MOUSE_MOVED, (uint16_t)acc_dx | (uint32_t)(uint16_t)acc_dy << 16);
         acc_dx = acc_dy = 0;
     }
-}
-
-void hid_set_repeat(uint32_t delay_us, uint32_t rate_us)
-{
-    repeat_rate_us = rate_us ? rate_us : 40000;
-    repeat_delay_us = delay_us;            /* 0: keys do not repeat */
 }

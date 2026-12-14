@@ -3,8 +3,8 @@
 #pragma once
 #include "gfx/gfx.h"
 
-/* The logo is in logo_art.h (made by tools/logo.py). */
-#include "ui/logo_art.h"
+/* The Ninefold icon is in brand_icons.h (made by tools/bootart.py from art/brand). */
+#include "ui/brand_icons.h"
 
 /* SD card volume icon, 32x32. */
 static const char *const sdcard_rows[] = {

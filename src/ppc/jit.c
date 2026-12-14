@@ -1,0 +1,872 @@
+/*
+ * The PowerPC to AArch64 translator (src/ppc/jit.h, docs/PPC.md).
+ *
+ * Original code. The AArch64 encodings are from the Arm Architecture
+ * Reference Manual for A-profile; the PowerPC semantics are the
+ * interpreter's (src/ppc/ppc.c), which the host test compares it with.
+ *
+ * A translated block is a function
+ *     int block(struct ppc_cpu *cpu, uint8_t *mem, uint32_t mem_size)
+ * that keeps the PowerPC registers in *cpu, works in x0-x17 (which the
+ * AAPCS64 lets it clobber; x18 is left alone), and returns 0 having run
+ * to a branch (cpu->pc says where next), or 1 with cpu->pc at an
+ * instruction for the interpreter. Either way cpu->instructions counts
+ * what it ran.
+ *
+ * Registers in a block: x0 cpu, x1 mem, w2 mem_size, w15/w16/w17 the
+ * highest addresses a halfword, word or doubleword may start at, plus
+ * one; w3-w14 scratch.
+ */
+#include "ppc/jit.h"
+
+#include <stdbool.h>
+#include <stddef.h>
+
+#define OFF_GPR   offsetof(struct ppc_cpu, gpr)
+#define OFF_CR    offsetof(struct ppc_cpu, cr)
+#define OFF_XER   offsetof(struct ppc_cpu, xer)
+#define OFF_LR    offsetof(struct ppc_cpu, lr)
+#define OFF_CTR   offsetof(struct ppc_cpu, ctr)
+#define OFF_PC    offsetof(struct ppc_cpu, pc)
+#define OFF_FPR   offsetof(struct ppc_cpu, fpr)
+#define OFF_INS   offsetof(struct ppc_cpu, instructions)
+
+_Static_assert(OFF_GPR == 0, "gpr first");
+_Static_assert(OFF_FPR % 8 == 0 && OFF_INS % 8 == 0, "64-bit fields aligned");
+_Static_assert(OFF_INS < 32760 && OFF_FPR + 256 < 32760, "fields within a scaled offset");
+
+#define MAX_BLOCK   32                  /* PowerPC instructions in a block */
+#define BLOCK_WORDS 8192                /* the most AArch64 words one may take */
+#define MAX_FIX     160
+
+/* ---- AArch64 encodings ---- */
+
+enum { EQ = 0, NE = 1, HS = 2, LO = 3, HI = 8, LS = 9, GE = 10, LT = 11, GT = 12, LE = 13 };
+enum { ZR = 31 };
+
+#define RRR(base, d, n, m) ((uint32_t)(base) | (uint32_t)(m) << 16 | (uint32_t)(n) << 5 | (uint32_t)(d))
+#define RR(base, d, n)     ((uint32_t)(base) | (uint32_t)(n) << 5 | (uint32_t)(d))
+
+#define ADDW(d, n, m)   RRR(0x0B000000, d, n, m)
+#define SUBW(d, n, m)   RRR(0x4B000000, d, n, m)
+#define ADDSW(d, n, m)  RRR(0x2B000000, d, n, m)
+#define SUBSW(d, n, m)  RRR(0x6B000000, d, n, m)
+#define ADCSW(d, n, m)  RRR(0x3A000000, d, n, m)
+#define SBCSW(d, n, m)  RRR(0x7A000000, d, n, m)
+#define ANDW(d, n, m)   RRR(0x0A000000, d, n, m)
+#define BICW(d, n, m)   RRR(0x0A200000, d, n, m)
+#define ORRW(d, n, m)   RRR(0x2A000000, d, n, m)
+#define ORNW(d, n, m)   RRR(0x2A200000, d, n, m)
+#define EORW(d, n, m)   RRR(0x4A000000, d, n, m)
+#define EONW(d, n, m)   RRR(0x4A200000, d, n, m)
+#define LSLVX(d, n, m)  RRR(0x9AC02000, d, n, m)
+#define LSRVX(d, n, m)  RRR(0x9AC02400, d, n, m)
+#define ASRVX(d, n, m)  RRR(0x9AC02800, d, n, m)
+#define RORVW(d, n, m)  RRR(0x1AC02C00, d, n, m)
+#define SDIVW(d, n, m)  RRR(0x1AC00C00, d, n, m)
+#define UDIVW(d, n, m)  RRR(0x1AC00800, d, n, m)
+#define MULW(d, n, m)   RRR(0x1B007C00, d, n, m)
+#define SMULL(d, n, m)  RRR(0x9B207C00, d, n, m)
+#define UMULL(d, n, m)  RRR(0x9BA07C00, d, n, m)
+#define CMPX(n, m)      RRR(0xEB00001F, 0, n, m)
+#define CMPW(n, m)      SUBSW(ZR, n, m)
+#define MOVW(d, m)      ORRW(d, ZR, m)
+#define ORRW_LSL(d, n, m, sh) (ORRW(d, n, m) | (uint32_t)(sh) << 10)
+
+/* loads and stores at x1 + w(m), zero-extended */
+#define LDRW_R(t, m)    RRR(0xB8604800, t, 1, m)
+#define STRW_R(t, m)    RRR(0xB8204800, t, 1, m)
+#define LDRH_R(t, m)    RRR(0x78604800, t, 1, m)
+#define STRH_R(t, m)    RRR(0x78204800, t, 1, m)
+#define LDRB_R(t, m)    RRR(0x38604800, t, 1, m)
+#define STRB_R(t, m)    RRR(0x38204800, t, 1, m)
+#define LDRX_R(t, m)    RRR(0xF8604800, t, 1, m)
+#define STRX_R(t, m)    RRR(0xF8204800, t, 1, m)
+
+/* loads and stores of *cpu fields */
+#define LDRW_C(t, off)  (0xB9400000u | (uint32_t)((off) / 4) << 10 | 0u << 5 | (uint32_t)(t))
+#define STRW_C(t, off)  (0xB9000000u | (uint32_t)((off) / 4) << 10 | 0u << 5 | (uint32_t)(t))
+#define LDRX_C(t, off)  (0xF9400000u | (uint32_t)((off) / 8) << 10 | 0u << 5 | (uint32_t)(t))
+#define STRX_C(t, off)  (0xF9000000u | (uint32_t)((off) / 8) << 10 | 0u << 5 | (uint32_t)(t))
+
+#define REVW(d, n)      RR(0x5AC00800, d, n)
+#define REV16W(d, n)    RR(0x5AC00400, d, n)
+#define REVX(d, n)      RR(0xDAC00C00, d, n)
+#define CLZW(d, n)      RR(0x5AC01000, d, n)
+#define SXTBW(d, n)     RR(0x13001C00, d, n)
+#define SXTHW(d, n)     RR(0x13003C00, d, n)
+#define SXTWX(d, n)     RR(0x93407C00, d, n)
+#define LSRX32(d, n)    RR(0xD360FC00, d, n)
+#define AND1W(d, n)     RR(0x12000000, d, n)
+#define EOR1W(d, n)     RR(0x52000000, d, n)
+#define AND63W(d, n)    RR(0x12001400, d, n)
+#define ADDWI(d, n, i)  (RR(0x11000000, d, n) | (uint32_t)(i) << 10)
+#define SUBWI(d, n, i)  (RR(0x51000000, d, n) | (uint32_t)(i) << 10)
+#define ADDXI(d, n, i)  (RR(0x91000000, d, n) | (uint32_t)(i) << 10)
+#define CMPWI(n, i)     (RR(0x7100001F, 0, n) | (uint32_t)(i) << 10)
+#define CMNWI(n, i)     (RR(0x3100001F, 0, n) | (uint32_t)(i) << 10)
+#define CCMPW(n, m, cond, nzcv) (0x7A400000u | (uint32_t)(m) << 16 | (uint32_t)(cond) << 12 | (uint32_t)(n) << 5 | (uint32_t)(nzcv))
+#define EXTRW(d, n, m, lsb) (RRR(0x13800000, d, n, m) | (uint32_t)(lsb) << 10)
+#define UBFXW(d, n, lsb, w) (RR(0x53000000, d, n) | (uint32_t)(lsb) << 16 | (uint32_t)((lsb) + (w) - 1) << 10)
+#define BFIW(d, n, lsb, w)  (RR(0x33000000, d, n) | (uint32_t)((32 - (lsb)) & 31) << 16 | (uint32_t)((w) - 1) << 10)
+#define CSET(d, cond)   (0x1A9F07E0u | (uint32_t)((cond) ^ 1) << 12 | (uint32_t)(d))
+#define MOVZW(d, i)     (0x52800000u | (uint32_t)(i) << 5 | (uint32_t)(d))
+#define MOVZW16(d, i)   (0x52A00000u | (uint32_t)(i) << 5 | (uint32_t)(d))
+#define MOVKW16(d, i)   (0x72A00000u | (uint32_t)(i) << 5 | (uint32_t)(d))
+#define MOVNW(d, i)     (0x12800000u | (uint32_t)(i) << 5 | (uint32_t)(d))
+#define BCOND(cond)     (0x54000000u | (uint32_t)(cond))
+#define CBZW(t)         (0x34000000u | (uint32_t)(t))
+#define RET             0xD65F03C0u
+
+/* ---- the emitter ---- */
+
+struct ctx {
+    uint32_t *p, *end;
+    bool full;
+    uint32_t pc;                    /* the instruction being translated */
+    int n;                          /* instructions before it in the block */
+    struct { uint32_t *at; uint32_t pc; int n, status; } fix[MAX_FIX];
+    int nfix;
+};
+
+static void e(struct ctx *c, uint32_t w)
+{
+    if (c->p < c->end)
+        *c->p++ = w;
+    else
+        c->full = true;
+}
+
+static void mov32(struct ctx *c, int d, uint32_t v)
+{
+    if (!(v & 0xFFFF0000u))
+        e(c, MOVZW(d, v));
+    else if (!(v & 0xFFFF))
+        e(c, MOVZW16(d, v >> 16));
+    else if ((v & 0xFFFF0000u) == 0xFFFF0000u)
+        e(c, MOVNW(d, ~v & 0xFFFF));
+    else {
+        e(c, MOVZW(d, v & 0xFFFF));
+        e(c, MOVKW16(d, v >> 16));
+    }
+}
+
+/* d = n + v, using tmp if v does not fit an immediate */
+static void add_imm(struct ctx *c, int d, int n, uint32_t v, int tmp)
+{
+    if (v == 0) {
+        if (d != n)
+            e(c, MOVW(d, n));
+    } else if (v < 4096)
+        e(c, ADDWI(d, n, v));
+    else if (-v < 4096)
+        e(c, SUBWI(d, n, -v));
+    else {
+        mov32(c, tmp, v);
+        e(c, ADDW(d, n, tmp));
+    }
+}
+
+static void get(struct ctx *c, int reg, int r) { e(c, LDRW_C(reg, OFF_GPR + 4 * r)); }
+static void put(struct ctx *c, int reg, int r) { e(c, STRW_C(reg, OFF_GPR + 4 * r)); }
+static void get0(struct ctx *c, int reg, int r)          /* rA, or 0 for r0 */
+{
+    if (r)
+        get(c, reg, r);
+    else
+        e(c, MOVZW(reg, 0));
+}
+
+/* a branch (B.cond or CBZ, imm19 still 0) to a side exit */
+static void side_exit(struct ctx *c, uint32_t insn, uint32_t pc, int n, int status)
+{
+    if (c->nfix >= MAX_FIX) {
+        c->full = true;
+        return;
+    }
+    c->fix[c->nfix].at = c->p;
+    c->fix[c->nfix].pc = pc;
+    c->fix[c->nfix].n = n;
+    c->fix[c->nfix].status = status;
+    c->nfix++;
+    e(c, insn);
+}
+
+/* back to the interpreter for the instruction being translated */
+static void fault_if(struct ctx *c, uint32_t insn) { side_exit(c, insn, c->pc, c->n, 1); }
+
+/* store pc (in w9), count n instructions, return status */
+static void exit_w9(struct ctx *c, int n, int status)
+{
+    e(c, STRW_C(9, OFF_PC));
+    if (n) {
+        e(c, LDRX_C(10, OFF_INS));
+        e(c, ADDXI(10, 10, n));
+        e(c, STRX_C(10, OFF_INS));
+    }
+    e(c, MOVZW(0, status));
+    e(c, RET);
+}
+
+static void exit_to(struct ctx *c, uint32_t pc, int n, int status)
+{
+    mov32(c, 9, pc);
+    exit_w9(c, n, status);
+}
+
+/* ---- condition register and XER ---- */
+
+/* CR field f from the flags of a compare */
+static void crf_from_flags(struct ctx *c, int f, bool sgn)
+{
+    e(c, CSET(11, sgn ? LT : LO));
+    e(c, CSET(12, sgn ? GT : HI));
+    e(c, CSET(13, EQ));
+    e(c, LDRW_C(14, OFF_XER));
+    e(c, UBFXW(14, 14, 31, 1));                 /* SO */
+    e(c, ORRW_LSL(14, 14, 13, 1));
+    e(c, ORRW_LSL(14, 14, 12, 2));
+    e(c, ORRW_LSL(14, 14, 11, 3));
+    e(c, LDRW_C(13, OFF_CR));
+    e(c, BFIW(13, 14, 28 - 4 * f, 4));
+    e(c, STRW_C(13, OFF_CR));
+}
+
+static void record(struct ctx *c, int reg)
+{
+    e(c, CMPWI(reg, 0));
+    crf_from_flags(c, 0, true);
+}
+
+static void ca_from_reg(struct ctx *c, int reg)     /* XER[CA] = bit 0 of reg */
+{
+    e(c, LDRW_C(14, OFF_XER));
+    e(c, BFIW(14, reg, 29, 1));
+    e(c, STRW_C(14, OFF_XER));
+}
+
+static void ca_from_flags(struct ctx *c)            /* XER[CA] = C */
+{
+    e(c, CSET(11, HS));
+    ca_from_reg(c, 11);
+}
+
+static void ca_to_flags(struct ctx *c)              /* C = XER[CA] */
+{
+    e(c, LDRW_C(12, OFF_XER));
+    e(c, UBFXW(11, 12, 29, 1));
+    e(c, CMPWI(11, 1));
+}
+
+/* ---- instruction fields (as ppc.c) ---- */
+
+#define OPCD(i)  ((i) >> 26)
+#define RD(i)    ((int)(((i) >> 21) & 31))
+#define RA(i)    ((int)(((i) >> 16) & 31))
+#define RB(i)    ((int)(((i) >> 11) & 31))
+#define MB(i)    ((int)(((i) >> 6) & 31))
+#define ME(i)    ((int)(((i) >> 1) & 31))
+#define XO(i)    (((i) >> 1) & 0x3FF)
+#define RC(i)    ((i) & 1)
+#define OE(i)    (((i) >> 10) & 1)
+#define SIMM(i)  ((uint32_t)(int32_t)(int16_t)(i))
+#define UIMM(i)  ((i) & 0xFFFF)
+#define CRFD(i)  ((int)(((i) >> 23) & 7))
+#define CRFS(i)  ((int)(((i) >> 18) & 7))
+
+static uint32_t ppc_mask(int mb, int me)
+{
+    uint32_t m1 = 0xFFFFFFFFu >> mb;
+    uint32_t m2 = me == 31 ? 0 : 0xFFFFFFFFu >> (me + 1);
+    return mb <= me ? m1 & ~m2 : m1 | ~m2;
+}
+
+/* ---- translation: 0 not translated, 1 translated, 2 translated and the block ends ---- */
+
+enum { T_NO, T_OK, T_END };
+
+static int t_branch(struct ctx *c, uint32_t bo, int bi, int kind, uint32_t target, bool lk)
+{
+    enum { IMM, TO_LR, TO_CTR };
+    if (kind == TO_CTR && !(bo & 4))
+        return T_NO;                            /* invalid: the interpreter raises it */
+    if (kind != IMM) {
+        e(c, LDRW_C(8, kind == TO_LR ? OFF_LR : OFF_CTR));
+        mov32(c, 6, 0xFFFFFFFCu);
+        e(c, ANDW(8, 8, 6));
+    }
+    if (lk) {
+        mov32(c, 6, c->pc + 4);
+        e(c, STRW_C(6, OFF_LR));
+    }
+    if (!(bo & 4)) {
+        e(c, LDRW_C(6, OFF_CTR));
+        e(c, SUBWI(6, 6, 1));
+        e(c, STRW_C(6, OFF_CTR));
+    }
+    if (!(bo & 4) || !(bo & 0x10)) {
+        bool have = false;
+        if (!(bo & 4)) {
+            e(c, CMPWI(6, 0));
+            e(c, CSET(7, (bo & 2) ? EQ : NE));
+            have = true;
+        }
+        if (!(bo & 0x10)) {
+            e(c, LDRW_C(11, OFF_CR));
+            e(c, UBFXW(11, 11, 31 - bi, 1));
+            if (!(bo & 8))
+                e(c, EOR1W(11, 11));
+            e(c, have ? ANDW(7, 7, 11) : MOVW(7, 11));
+        }
+        side_exit(c, CBZW(7), c->pc + 4, c->n + 1, 0);
+    }
+    if (kind == IMM)
+        exit_to(c, target, c->n + 1, 0);
+    else {
+        e(c, MOVW(9, 8));
+        exit_w9(c, c->n + 1, 0);
+    }
+    return T_END;
+}
+
+/* loads and stores */
+enum { LZ, LA, LBR, ST, STBR, LFD, STFD };
+
+static int t_mem(struct ctx *c, uint32_t i, int size, int kind, bool update, bool indexed)
+{
+    int rd = RD(i), ra = RA(i), rb = RB(i);
+    if (update)
+        get(c, 3, ra);
+    else if (indexed && !ra) {
+        get(c, 3, rb);
+        indexed = false;
+    } else
+        get0(c, 3, ra);
+    if (indexed) {
+        get(c, 4, rb);
+        e(c, ADDW(3, 3, 4));
+    } else if (OPCD(i) != 31)
+        add_imm(c, 3, 3, SIMM(i), 4);
+    e(c, CMPW(3, size == 1 ? 2 : size == 2 ? 15 : size == 4 ? 16 : 17));
+    fault_if(c, BCOND(HS));
+    switch (kind) {
+    case LZ: case LA: case LBR:
+        e(c, size == 1 ? LDRB_R(5, 3) : size == 2 ? LDRH_R(5, 3) : LDRW_R(5, 3));
+        if (kind != LBR && size == 2)
+            e(c, REV16W(5, 5));
+        else if (kind != LBR && size == 4)
+            e(c, REVW(5, 5));
+        if (kind == LA)
+            e(c, SXTHW(5, 5));
+        put(c, 5, rd);
+        break;
+    case ST: case STBR:
+        get(c, 5, rd);
+        if (kind != STBR && size == 2)
+            e(c, REV16W(5, 5));
+        else if (kind != STBR && size == 4)
+            e(c, REVW(5, 5));
+        e(c, size == 1 ? STRB_R(5, 3) : size == 2 ? STRH_R(5, 3) : STRW_R(5, 3));
+        break;
+    case LFD:
+        e(c, LDRX_R(5, 3));
+        e(c, REVX(5, 5));
+        e(c, STRX_C(5, OFF_FPR + 8 * rd));
+        break;
+    case STFD:
+        e(c, LDRX_C(5, OFF_FPR + 8 * rd));
+        e(c, REVX(5, 5));
+        e(c, STRX_R(5, 3));
+        break;
+    }
+    if (update)
+        put(c, 3, ra);
+    return T_OK;
+}
+
+static int t_multiple(struct ctx *c, uint32_t i, bool store)
+{
+    int rd = RD(i), n = 32 - rd;
+    get0(c, 3, RA(i));
+    add_imm(c, 3, 3, SIMM(i), 4);
+    e(c, SUBWI(6, 2, 4 * n - 1));               /* the last word must start below size - 3 */
+    e(c, CMPW(3, 6));
+    fault_if(c, BCOND(HS));
+    for (int k = rd; k < 32; k++) {
+        if (store) {
+            get(c, 5, k);
+            e(c, REVW(5, 5));
+            e(c, STRW_R(5, 3));
+        } else {
+            e(c, LDRW_R(5, 3));
+            e(c, REVW(5, 5));
+            put(c, 5, k);
+        }
+        if (k < 31)
+            e(c, ADDWI(3, 3, 4));
+    }
+    return T_OK;
+}
+
+static int t_shift_right_algebraic(struct ctx *c, uint32_t i)
+{
+    /* w5 rS, w7 the shift (0-63): x6 = sign-extended rS >> sh, CA when
+     * rS is negative and ones were shifted out */
+    e(c, SXTWX(8, 5));
+    e(c, ASRVX(6, 8, 7));
+    e(c, LSLVX(13, 6, 7));
+    e(c, CMPX(13, 8));
+    e(c, CSET(11, NE));
+    e(c, UBFXW(12, 5, 31, 1));
+    e(c, ANDW(11, 11, 12));
+    ca_from_reg(c, 11);
+    put(c, 6, RA(i));
+    if (RC(i))
+        record(c, 6);
+    return T_OK;
+}
+
+static int t_op31(struct ctx *c, uint32_t i)
+{
+    int rd = RD(i), ra = RA(i), rb = RB(i);
+    uint32_t xo9 = (i >> 1) & 0x1FF;
+
+    /* XO-form arithmetic (the interpreter's op31_arith) */
+    switch (xo9) {
+    case 266: case 10: case 138: case 234: case 202: case 40: case 8: case 136: case 232:
+    case 200: case 104: case 235: case 75: case 11: case 491: case 459:
+        if (OE(i))
+            return T_NO;
+        get(c, 3, ra);
+        get(c, 4, rb);
+        switch (xo9) {
+        case 266: e(c, ADDW(5, 3, 4)); break;
+        case 10:  e(c, ADDSW(5, 3, 4)); ca_from_flags(c); break;
+        case 138: ca_to_flags(c); e(c, ADCSW(5, 3, 4)); ca_from_flags(c); break;
+        case 234: ca_to_flags(c); mov32(c, 4, 0xFFFFFFFFu); e(c, ADCSW(5, 3, 4)); ca_from_flags(c); break;
+        case 202: ca_to_flags(c); e(c, ADCSW(5, 3, ZR)); ca_from_flags(c); break;
+        case 40:  e(c, SUBW(5, 4, 3)); break;
+        case 8:   e(c, SUBSW(5, 4, 3)); ca_from_flags(c); break;
+        case 136: ca_to_flags(c); e(c, SBCSW(5, 4, 3)); ca_from_flags(c); break;
+        case 232: ca_to_flags(c); mov32(c, 4, 0xFFFFFFFFu); e(c, SBCSW(5, 4, 3)); ca_from_flags(c); break;
+        case 200: ca_to_flags(c); e(c, SBCSW(5, ZR, 3)); ca_from_flags(c); break;
+        case 104: e(c, SUBW(5, ZR, 3)); break;
+        case 235: e(c, MULW(5, 3, 4)); break;
+        case 75:  e(c, SMULL(5, 3, 4)); e(c, LSRX32(5, 5)); break;
+        case 11:  e(c, UMULL(5, 3, 4)); e(c, LSRX32(5, 5)); break;
+        case 491:                               /* divw: the undefined cases to the interpreter */
+            fault_if(c, CBZW(4));
+            mov32(c, 6, 0x80000000u);
+            e(c, CMNWI(4, 1));
+            e(c, CCMPW(3, 6, EQ, 0));
+            fault_if(c, BCOND(EQ));
+            e(c, SDIVW(5, 3, 4));
+            break;
+        case 459:
+            fault_if(c, CBZW(4));
+            e(c, UDIVW(5, 3, 4));
+            break;
+        }
+        put(c, 5, rd);
+        if (RC(i))
+            record(c, 5);
+        return T_OK;
+    }
+
+    switch (XO(i)) {
+    case 0: case 32:                            /* cmp, cmpl */
+        if (i & 0x00200000)
+            return T_NO;
+        get(c, 3, ra);
+        get(c, 4, rb);
+        e(c, CMPW(3, 4));
+        crf_from_flags(c, CRFD(i), XO(i) == 0);
+        return T_OK;
+
+    case 28: case 60: case 444: case 412: case 316: case 476: case 124: case 284:
+    case 26: case 954: case 922: case 24: case 536:
+        get(c, 5, rd);
+        get(c, 4, rb);
+        switch (XO(i)) {
+        case 28:  e(c, ANDW(6, 5, 4)); break;
+        case 60:  e(c, BICW(6, 5, 4)); break;
+        case 444: e(c, ORRW(6, 5, 4)); break;
+        case 412: e(c, ORNW(6, 5, 4)); break;
+        case 316: e(c, EORW(6, 5, 4)); break;
+        case 476: e(c, ANDW(6, 5, 4)); e(c, ORNW(6, ZR, 6)); break;
+        case 124: e(c, ORRW(6, 5, 4)); e(c, ORNW(6, ZR, 6)); break;
+        case 284: e(c, EONW(6, 5, 4)); break;
+        case 26:  e(c, CLZW(6, 5)); break;
+        case 954: e(c, SXTBW(6, 5)); break;
+        case 922: e(c, SXTHW(6, 5)); break;
+        case 24:  e(c, AND63W(7, 4)); e(c, LSLVX(6, 5, 7)); break;
+        case 536: e(c, AND63W(7, 4)); e(c, LSRVX(6, 5, 7)); break;
+        }
+        put(c, 6, ra);
+        if (RC(i))
+            record(c, 6);
+        return T_OK;
+    case 792:                                   /* sraw */
+        get(c, 5, rd);
+        get(c, 4, rb);
+        e(c, AND63W(7, 4));
+        return t_shift_right_algebraic(c, i);
+    case 824:                                   /* srawi */
+        get(c, 5, rd);
+        e(c, MOVZW(7, rb));
+        return t_shift_right_algebraic(c, i);
+
+    case 19:                                    /* mfcr */
+        e(c, LDRW_C(5, OFF_CR));
+        put(c, 5, rd);
+        return T_OK;
+    case 144: {                                 /* mtcrf */
+        uint32_t crm = (i >> 12) & 0xFF, m = 0;
+        for (int f = 0; f < 8; f++)
+            if (crm & (0x80 >> f))
+                m |= 0xF0000000u >> (4 * f);
+        get(c, 5, rd);
+        e(c, LDRW_C(6, OFF_CR));
+        mov32(c, 7, m);
+        e(c, BICW(6, 6, 7));
+        e(c, ANDW(5, 5, 7));
+        e(c, ORRW(6, 6, 5));
+        e(c, STRW_C(6, OFF_CR));
+        return T_OK;
+    }
+    case 339: {                                 /* mfspr */
+        uint32_t spr = (uint32_t)(ra | rb << 5);
+        if (spr != 1 && spr != 8 && spr != 9)
+            return T_NO;
+        e(c, LDRW_C(5, spr == 1 ? OFF_XER : spr == 8 ? OFF_LR : OFF_CTR));
+        put(c, 5, rd);
+        return T_OK;
+    }
+    case 467: {                                 /* mtspr */
+        uint32_t spr = (uint32_t)(ra | rb << 5);
+        if (spr != 1 && spr != 8 && spr != 9)
+            return T_NO;
+        get(c, 5, rd);
+        if (spr == 1) {
+            mov32(c, 6, ~0x000C0000u);
+            e(c, ANDW(5, 5, 6));
+        }
+        e(c, STRW_C(5, spr == 1 ? OFF_XER : spr == 8 ? OFF_LR : OFF_CTR));
+        return T_OK;
+    }
+
+    case 23:  return t_mem(c, i, 4, LZ, false, true);      /* lwzx */
+    case 55:  return t_mem(c, i, 4, LZ, true, true);       /* lwzux */
+    case 87:  return t_mem(c, i, 1, LZ, false, true);      /* lbzx */
+    case 119: return t_mem(c, i, 1, LZ, true, true);       /* lbzux */
+    case 279: return t_mem(c, i, 2, LZ, false, true);      /* lhzx */
+    case 311: return t_mem(c, i, 2, LZ, true, true);       /* lhzux */
+    case 343: return t_mem(c, i, 2, LA, false, true);      /* lhax */
+    case 375: return t_mem(c, i, 2, LA, true, true);       /* lhaux */
+    case 534: return t_mem(c, i, 4, LBR, false, true);     /* lwbrx */
+    case 790: return t_mem(c, i, 2, LBR, false, true);     /* lhbrx */
+    case 151: return t_mem(c, i, 4, ST, false, true);      /* stwx */
+    case 183: return t_mem(c, i, 4, ST, true, true);       /* stwux */
+    case 215: return t_mem(c, i, 1, ST, false, true);      /* stbx */
+    case 247: return t_mem(c, i, 1, ST, true, true);       /* stbux */
+    case 407: return t_mem(c, i, 2, ST, false, true);      /* sthx */
+    case 439: return t_mem(c, i, 2, ST, true, true);       /* sthux */
+    case 662: return t_mem(c, i, 4, STBR, false, true);    /* stwbrx */
+    case 918: return t_mem(c, i, 2, STBR, false, true);    /* sthbrx */
+    case 599: return t_mem(c, i, 8, LFD, false, true);     /* lfdx */
+    case 631: return t_mem(c, i, 8, LFD, true, true);      /* lfdux */
+    case 727: return t_mem(c, i, 8, STFD, false, true);    /* stfdx */
+    case 759: return t_mem(c, i, 8, STFD, true, true);     /* stfdux */
+
+    case 54: case 86: case 246: case 278: case 758: case 598: case 854:
+        return T_OK;                            /* dcbst dcbf dcbtst dcbt dcba sync eieio */
+    }
+    return T_NO;
+}
+
+static int t_op19(struct ctx *c, uint32_t i)
+{
+    int xo = (int)XO(i);
+    switch (xo) {
+    case 0:                                     /* mcrf */
+        e(c, LDRW_C(6, OFF_CR));
+        e(c, UBFXW(7, 6, 28 - 4 * CRFS(i), 4));
+        e(c, BFIW(6, 7, 28 - 4 * CRFD(i), 4));
+        e(c, STRW_C(6, OFF_CR));
+        return T_OK;
+    case 16:  return t_branch(c, (uint32_t)RD(i), RA(i), 1, 0, RC(i));   /* bclr */
+    case 528: return t_branch(c, (uint32_t)RD(i), RA(i), 2, 0, RC(i));   /* bcctr */
+    case 150: return T_OK;                      /* isync */
+    case 257: case 129: case 289: case 225: case 33: case 449: case 417: case 193:
+        e(c, LDRW_C(6, OFF_CR));
+        e(c, UBFXW(7, 6, 31 - RA(i), 1));
+        e(c, UBFXW(8, 6, 31 - RB(i), 1));
+        switch (xo) {                           /* only bit 0 of w5 matters */
+        case 257: e(c, ANDW(5, 7, 8)); break;
+        case 129: e(c, BICW(5, 7, 8)); break;
+        case 289: e(c, EONW(5, 7, 8)); break;
+        case 225: e(c, ANDW(5, 7, 8)); e(c, EOR1W(5, 5)); break;
+        case 33:  e(c, ORRW(5, 7, 8)); e(c, EOR1W(5, 5)); break;
+        case 449: e(c, ORRW(5, 7, 8)); break;
+        case 417: e(c, ORNW(5, 7, 8)); break;
+        case 193: e(c, EORW(5, 7, 8)); break;
+        }
+        e(c, BFIW(6, 5, 31 - RD(i), 1));
+        e(c, STRW_C(6, OFF_CR));
+        return T_OK;
+    }
+    return T_NO;
+}
+
+static int translate(struct ctx *c, uint32_t i)
+{
+    int rd = RD(i), ra = RA(i);
+    uint32_t simm = SIMM(i), uimm = UIMM(i);
+
+    switch (OPCD(i)) {
+    case 7:                                     /* mulli */
+        get(c, 3, ra);
+        mov32(c, 4, simm);
+        e(c, MULW(5, 3, 4));
+        put(c, 5, rd);
+        return T_OK;
+    case 8:                                     /* subfic */
+        get(c, 3, ra);
+        mov32(c, 4, simm);
+        e(c, SUBSW(5, 4, 3));
+        ca_from_flags(c);
+        put(c, 5, rd);
+        return T_OK;
+    case 10: case 11:                           /* cmpli, cmpi */
+        if (i & 0x00200000)
+            return T_NO;
+        get(c, 3, ra);
+        mov32(c, 4, OPCD(i) == 10 ? uimm : simm);
+        e(c, CMPW(3, 4));
+        crf_from_flags(c, CRFD(i), OPCD(i) == 11);
+        return T_OK;
+    case 12: case 13:                           /* addic, addic. */
+        get(c, 3, ra);
+        mov32(c, 4, simm);
+        e(c, ADDSW(5, 3, 4));
+        ca_from_flags(c);
+        put(c, 5, rd);
+        if (OPCD(i) == 13)
+            record(c, 5);
+        return T_OK;
+    case 14:                                    /* addi */
+        if (ra) {
+            get(c, 3, ra);
+            add_imm(c, 5, 3, simm, 4);
+        } else
+            mov32(c, 5, simm);
+        put(c, 5, rd);
+        return T_OK;
+    case 15:                                    /* addis */
+        if (ra) {
+            get(c, 3, ra);
+            add_imm(c, 5, 3, uimm << 16, 4);
+        } else
+            mov32(c, 5, uimm << 16);
+        put(c, 5, rd);
+        return T_OK;
+    case 16: {                                  /* bc */
+        uint32_t target = (uint32_t)(int32_t)(int16_t)(i & 0xFFFC) + (i & 2 ? 0 : c->pc);
+        return t_branch(c, (uint32_t)rd, ra, 0, target, i & 1);
+    }
+    case 18: {                                  /* b */
+        uint32_t li = (uint32_t)((int32_t)(i << 6) >> 6) & ~3u;
+        return t_branch(c, 0x14, 0, 0, li + (i & 2 ? 0 : c->pc), i & 1);
+    }
+    case 19:
+        return t_op19(c, i);
+    case 20: case 21: case 23: {                /* rlwimi, rlwinm, rlwnm */
+        uint32_t m = ppc_mask(MB(i), ME(i));
+        get(c, 5, rd);
+        int src = 5;
+        if (OPCD(i) == 23) {
+            get(c, 4, RB(i));
+            e(c, SUBW(7, ZR, 4));
+            e(c, RORVW(6, 5, 7));
+            src = 6;
+        } else if (RB(i)) {
+            e(c, EXTRW(6, 5, 5, (32 - RB(i)) & 31));
+            src = 6;
+        }
+        if (m != 0xFFFFFFFFu) {
+            mov32(c, 7, m);
+            e(c, ANDW(6, src, 7));
+            src = 6;
+        }
+        if (OPCD(i) == 20) {
+            get(c, 3, ra);
+            if (m != 0xFFFFFFFFu)
+                e(c, BICW(3, 3, 7));
+            else
+                e(c, MOVZW(3, 0));
+            e(c, ORRW(6, src, 3));
+            src = 6;
+        }
+        put(c, src, ra);
+        if (RC(i))
+            record(c, src);
+        return T_OK;
+    }
+    case 24: case 25: case 26: case 27: case 28: case 29: {   /* ori oris xori xoris andi. andis. */
+        uint32_t v = OPCD(i) & 1 ? uimm << 16 : uimm;
+        get(c, 5, rd);
+        mov32(c, 6, v);
+        e(c, OPCD(i) < 26 ? ORRW(5, 5, 6) : OPCD(i) < 28 ? EORW(5, 5, 6) : ANDW(5, 5, 6));
+        put(c, 5, ra);
+        if (OPCD(i) >= 28)
+            record(c, 5);
+        return T_OK;
+    }
+    case 31:
+        return t_op31(c, i);
+    case 32: return t_mem(c, i, 4, LZ, false, false);      /* lwz */
+    case 33: return t_mem(c, i, 4, LZ, true, false);       /* lwzu */
+    case 34: return t_mem(c, i, 1, LZ, false, false);      /* lbz */
+    case 35: return t_mem(c, i, 1, LZ, true, false);       /* lbzu */
+    case 36: return t_mem(c, i, 4, ST, false, false);      /* stw */
+    case 37: return t_mem(c, i, 4, ST, true, false);       /* stwu */
+    case 38: return t_mem(c, i, 1, ST, false, false);      /* stb */
+    case 39: return t_mem(c, i, 1, ST, true, false);       /* stbu */
+    case 40: return t_mem(c, i, 2, LZ, false, false);      /* lhz */
+    case 41: return t_mem(c, i, 2, LZ, true, false);       /* lhzu */
+    case 42: return t_mem(c, i, 2, LA, false, false);      /* lha */
+    case 43: return t_mem(c, i, 2, LA, true, false);       /* lhau */
+    case 44: return t_mem(c, i, 2, ST, false, false);      /* sth */
+    case 45: return t_mem(c, i, 2, ST, true, false);       /* sthu */
+    case 46: return t_multiple(c, i, false);               /* lmw */
+    case 47: return t_multiple(c, i, true);                /* stmw */
+    case 50: return t_mem(c, i, 8, LFD, false, false);     /* lfd */
+    case 51: return t_mem(c, i, 8, LFD, true, false);      /* lfdu */
+    case 54: return t_mem(c, i, 8, STFD, false, false);    /* stfd */
+    case 55: return t_mem(c, i, 8, STFD, true, false);     /* stfdu */
+    }
+    return T_NO;
+}
+
+/* ---- the block cache ---- */
+
+static void sync_code(uint32_t *start, uint32_t *end)
+{
+#if defined(__aarch64__)
+    uint64_t ctr;
+    __asm__ volatile("mrs %0, ctr_el0" : "=r"(ctr));
+    uintptr_t dline = (uintptr_t)4 << ((ctr >> 16) & 15), iline = (uintptr_t)4 << (ctr & 15);
+    for (uintptr_t a = (uintptr_t)start & ~(dline - 1); a < (uintptr_t)end; a += dline)
+        __asm__ volatile("dc cvau, %0" : : "r"(a) : "memory");
+    __asm__ volatile("dsb ish" : : : "memory");
+    for (uintptr_t a = (uintptr_t)start & ~(iline - 1); a < (uintptr_t)end; a += iline)
+        __asm__ volatile("ic ivau, %0" : : "r"(a) : "memory");
+    __asm__ volatile("dsb ish\n\tisb" : : : "memory");
+#else
+    (void)start;
+    (void)end;
+#endif
+}
+
+void ppc_jit_flush(struct ppc_jit *jit)
+{
+    __builtin_memset(jit->table, 0, sizeof jit->table);
+    jit->used = 0;
+    jit->flushes++;
+}
+
+void ppc_jit_init(struct ppc_jit *jit, struct ppc_cpu *cpu, void *code, size_t code_bytes)
+{
+    __builtin_memset(jit, 0, sizeof *jit);
+    jit->code = code;
+    jit->code_words = (uint32_t)(code_bytes / 4);
+    jit->icbi_seen = cpu->icbi;
+    cpu->jit = jit;
+    cpu->fast_run = ppc_jit_run;
+}
+
+static uint32_t *compile(struct ppc_jit *jit, struct ppc_cpu *cpu, uint32_t pc)
+{
+    if (jit->code_words < BLOCK_WORDS)
+        return NULL;
+    if (jit->used + BLOCK_WORDS > jit->code_words)
+        ppc_jit_flush(jit);
+    static struct ctx c;                        /* large; one translation at a time */
+    uint32_t *start = jit->code + jit->used;
+    c.p = start;
+    c.end = start + BLOCK_WORDS;
+    c.full = false;
+    c.nfix = 0;
+
+    e(&c, SUBWI(15, 2, 1));
+    e(&c, SUBWI(16, 2, 3));
+    e(&c, SUBWI(17, 2, 7));
+    int n = 0;
+    bool ended = false;
+    for (; n < MAX_BLOCK; n++) {
+        uint32_t a = pc + 4 * (uint32_t)n;
+        if ((a & 3) || cpu->mem_size < 4 || a > cpu->mem_size - 4)
+            break;
+        const uint8_t *q = cpu->mem + a;
+        uint32_t i = (uint32_t)q[0] << 24 | (uint32_t)q[1] << 16 | (uint32_t)q[2] << 8 | q[3];
+        uint32_t *mark = c.p;
+        int nfix = c.nfix;
+        c.pc = a;
+        c.n = n;
+        int r = translate(&c, i);
+        if (r == T_NO || c.full) {
+            c.p = mark;
+            c.nfix = nfix;
+            c.full = false;
+            break;
+        }
+        if (r == T_END) {
+            ended = true;
+            n++;
+            break;
+        }
+    }
+    if (!ended)                                 /* the interpreter goes on, unless the block was just long */
+        exit_to(&c, pc + 4 * (uint32_t)n, n, n < MAX_BLOCK ? 1 : 0);
+    for (int k = 0; k < c.nfix; k++) {
+        int64_t d = c.p - c.fix[k].at;
+        *c.fix[k].at |= ((uint32_t)d & 0x7FFFF) << 5;
+        exit_to(&c, c.fix[k].pc, c.fix[k].n, c.fix[k].status);
+    }
+    if (c.full)
+        return NULL;
+    sync_code(start, c.p);
+    jit->used += (uint32_t)(c.p - start);
+    uint32_t h = (pc >> 2) & (PPC_JIT_ENTRIES - 1);
+    jit->table[h].pc = pc;
+    jit->table[h].off = (uint32_t)(start - jit->code) + 1;
+    jit->blocks++;
+    return start;
+}
+
+typedef int (*block_fn)(struct ppc_cpu *cpu, uint8_t *mem, uint32_t mem_size);
+
+uint64_t ppc_jit_run(struct ppc_cpu *cpu, uint64_t n)
+{
+    struct ppc_jit *jit = cpu->jit;
+    uint64_t start = cpu->instructions;
+    cpu->ex.vector = 0;
+    while (cpu->instructions - start < n) {
+        if (cpu->icbi != jit->icbi_seen) {
+            jit->icbi_seen = cpu->icbi;
+            ppc_jit_flush(jit);
+        }
+        uint32_t pc = cpu->pc, h = (pc >> 2) & (PPC_JIT_ENTRIES - 1);
+        uint32_t *code;
+        if (jit->table[h].off && jit->table[h].pc == pc)
+            code = jit->code + jit->table[h].off - 1;
+        else
+            code = compile(jit, cpu, pc);
+        if (code && ((block_fn)(void *)code)(cpu, cpu->mem, cpu->mem_size) == 0)
+            continue;
+        jit->fallbacks++;
+        if (ppc_step(cpu))
+            break;
+    }
+    return cpu->instructions - start;
+}

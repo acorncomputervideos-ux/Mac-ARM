@@ -12,14 +12,20 @@
  * here). No Apple code or artwork.
  *
  * An icon family is the resources of one ID: 'ICN#' (black-and-white
- * icon and its mask; needed), 'icl4' (16 colours), 'icl8' (256 colours).
+ * icon and its mask; needed), 'icl4' (16 colours), 'icl8' (256 colours),
+ * and, as Mac OS 8.5's Icon Services added them, 'il32' (32-bit colour,
+ * each plane run-length compressed) with 'l8mk' (an 8-bit mask: soft
+ * edges and shadows). The format of 'il32' is the one icns files use
+ * (publicly documented; our decoder is original).
  */
 #include "toolbox/resource.h"
 
 #define ICON_SIZE 32
 #define ICON_CLEAR 0xff000000u           /* a transparent pixel (qd_blit_native keyed) */
 
-/* A 32x32 icon as native pixels; ICON_CLEAR where the mask is clear. */
+/* A 32x32 icon as native pixels 0xTTRRGGBB: TT is the transparency, 0 for
+ * opaque, 255 (ICON_CLEAR) where the mask is clear, in between for soft
+ * edges and shadows. Colours are not premultiplied. */
 struct icon32 { uint32_t px[ICON_SIZE * ICON_SIZE]; };
 
 /* Standard icon IDs (Icons.h) used for the built-in generic icons. */
@@ -39,6 +45,26 @@ uint32_t icon_clut4(uint8_t i);
  * needed for the mask). The deepest available image is used. */
 bool icon_decode(const uint8_t *icn, Size icn_len, const uint8_t *icl4, Size icl4_len,
                  const uint8_t *icl8, Size icl8_len, struct icon32 *out);
+
+/* Decode a 32-bit image ('il32') and its mask ('l8mk'). */
+bool icon_decode32(const uint8_t *il32, Size il32_len, const uint8_t *l8mk, Size l8mk_len, struct icon32 *out);
+
+/* A pixel of an icon laid over `under` (0x00RRGGBB). */
+static inline uint32_t icon_over(uint32_t px, uint32_t under)
+{
+    uint32_t t = px >> 24, out = 0;
+    if (t == 0)
+        return px & 0xffffff;
+    if (t == 255)
+        return under & 0xffffff;
+    for (int s = 0; s < 24; s += 8)
+        out |= ((((px >> s) & 0xff) * (255 - t) + ((under >> s) & 0xff) * t + 127) / 255) << s;
+    return out;
+}
+
+/* The icon at half size (16x16, `out` in the same pixel format): each
+ * pixel the average of four, by their opacity. */
+void icon_half(const struct icon32 *ic, uint32_t out[16 * 16], bool darken);
 
 /* Load family `id`: from the current resource file only (one_deep), or
  * along the resource chain. */

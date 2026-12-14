@@ -24,3 +24,11 @@ int  xhci_control(struct xhci *x, struct usb_device *d, const struct usb_setup *
                   void *data);                      /* -> bytes transferred or error */
 int  xhci_open_pipe(struct xhci *x, struct usb_pipe *p, const struct usb_endpoint *ep);
 int  xhci_submit(struct xhci *x, struct usb_pipe *p);
+/* A bulk endpoint; p->buf is set by the caller (a DMA buffer that does not
+ * cross a 64 KB boundary). */
+int  xhci_open_bulk(struct xhci *x, struct usb_pipe *p, const struct usb_endpoint *ep);
+/* One synchronous bulk transfer of len bytes to or from p->buf (len at most
+ * 64 KB). Returns the bytes moved, E_PIPE after a stall (the endpoint is
+ * reset on the controller's side; the caller clears the device's halt), or
+ * E_TIMEOUT (the transfer is cancelled). */
+int  xhci_bulk(struct xhci *x, struct usb_pipe *p, int len, uint32_t timeout_ms);

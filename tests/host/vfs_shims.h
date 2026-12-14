@@ -34,6 +34,25 @@ int blk_write(struct blockdev *d, uint64_t lba, uint32_t count, const void *buf)
     if (lba + count > d->nblocks) return E_RANGE;
     return d->parent ? blk_write(d->parent, d->offset + lba, count, buf) : d->write(d, lba, count, buf);
 }
+static struct blockdev *regd[MAX_BLOCKDEVS];
+static int nregd;
+int blockdev_count(void) { return nregd; }
+struct blockdev *blockdev_get(int i) { return i >= 0 && i < nregd ? regd[i] : NULL; }
+void blockdev_unregister(struct blockdev *d)
+{
+    for (int i = 0; i < nregd; i++)
+        if (regd[i] == d) {
+            memmove(regd + i, regd + i + 1, (size_t)(nregd - i - 1) * sizeof *regd);
+            nregd--;
+            return;
+        }
+}
+struct blockdev *blockdev_root(struct blockdev *d)
+{
+    while (d->parent)
+        d = d->parent;
+    return d;
+}
 struct blockdev *blockdev_partition(struct blockdev *disk, const char *name, uint64_t first, uint64_t count)
 {
     struct blockdev *p = calloc(1, sizeof *p);
@@ -41,8 +60,12 @@ struct blockdev *blockdev_partition(struct blockdev *disk, const char *name, uin
     p->nblocks = count;
     p->parent = disk;
     p->offset = first;
+    if (nregd < MAX_BLOCKDEVS)
+        regd[nregd++] = p;
     return p;
 }
+void spin_lock(spinlock_t *l) { (void)l; }
+void spin_unlock(spinlock_t *l) { (void)l; }
 void bcache_forget(struct blockdev *d) { (void)d; }
 void mutex_lock(mutex_t *m) { if (m->locked) { puts("FAIL: recursive lock"); exit(1); } m->locked = true; }
 void mutex_unlock(mutex_t *m) { m->locked = false; }

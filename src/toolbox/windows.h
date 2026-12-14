@@ -6,13 +6,16 @@
  *
  * A window is a CWindowRecord in guest memory, in the documented 156-byte
  * layout: its colour graphics port first, then the fields below. The
- * structure, content and update regions are in global coordinates. Every
- * window has a colour port (NewWindow makes one too).
+ * structure, content and update regions are in global coordinates. As on
+ * a Mac with Colour QuickDraw, NewWindow and GetNewWindow make a basic
+ * GrafPort and NewCWindow and GetNewCWindow a CGrafPort; RGB colours still
+ * draw in a basic port (quickdraw.c keeps them beside it).
  *
  * Window frames are drawn by Ninefold's own Platinum-style window
- * definition with QuickDraw, in the Window Manager port. The
- * windowDefProc field holds the window's definition ID (procID), not a
- * handle to a 'WDEF': only the built-in definition exists.
+ * definition with QuickDraw, in the Window Manager port. A procID whose
+ * definition ID (procID / 16) is 2 or more uses the application's 'WDEF'
+ * of that ID instead, through wm_set_defs (the 68k dispatcher runs it).
+ * The windowDefProc field holds the procID, not a handle to the 'WDEF'.
  */
 #include "toolbox/quickdraw.h"
 #include "toolbox/eventmgr.h"
@@ -103,12 +106,24 @@ struct wm_hooks {
     /* Paint part of the desktop (global coordinates, already clipped to
      * what is visible): the shell's desktop picture and icons. */
     void (*paint_desk)(RgnHandle rgn);
+    /* The Process Manager: a window was made or closed; is a window the
+     * asking process's (for its update and activate events; NULL: all are)? */
+    void (*created)(WindowPtr w);
+    void (*closed)(WindowPtr w);
+    bool (*mine)(WindowPtr w);
 };
 extern struct wm_hooks wm_hooks;
+
+/* Window definition messages (Inside Macintosh: Macintosh Toolbox
+ * Essentials, 4) and the caller of 'WDEF' code. */
+enum { wDraw = 0, wHit = 1, wCalcRgns = 2, wNew = 3, wDispose = 4, wGrow = 5, wDrawGIcon = 6 };
+struct wm_defs {
+    void *(*owner)(void);           /* whose window is being made (the running 68k application) */
+    int32_t (*call)(void *owner, Handle def, int16_t varCode, WindowPtr w, int16_t msg, int32_t param);
+};
+void wm_set_defs(const struct wm_defs *d);
 /* Content rectangle in global coordinates. */
 void wm_content_rect(WindowPtr w, Rect *r);
 /* The window's visible region (its visRgn) in global coordinates. */
 void wm_vis_global(WindowPtr w, RgnHandle out);
 bool wm_is_visible(WindowPtr w);
-/* DrawGrowIcon without the scroll bar edges (a window without scroll bars). */
-void wm_draw_grow_box(WindowPtr w);

@@ -2,7 +2,7 @@
 """Build the resource files used by test_resource.c."""
 import os, sys
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "..", "tools"))
-from rsrc import ResourceFork, PURGEABLE, LOCKED
+from rsrc import ResourceFork, PURGEABLE, LOCKED, PROTECTED
 
 def pstr(s):
     return bytes([len(s)]) + s.encode()
@@ -29,3 +29,13 @@ open(os.path.join(out, "bad.rsrc"), "wb").write(data[:len(data) - 10])   # trunc
 again = ResourceFork.parse(data)
 assert [(r.type, r.id, r.data, r.name) for r in again.resources] == \
        [(r.type, r.id, r.data, r.name) for r in b.resources]
+
+# for the writing tests: test_resource changes a copy, w-out.rsrc, and
+# check_rsrc_written.py reads the result back with rsrc.py
+w = ResourceFork()
+w.add("STR ", 128, pstr("keep me"), name="Keep")
+w.add("STR ", 129, pstr("change me"))
+w.add("DATA", 5, b"x" * 5)
+w.add("PROT", 1, b"protected", attrs=PROTECTED)
+w.add("TEXT", 9, bytes((i * 13 + 1) & 0xff for i in range(30000)), name="unchanged")
+open(os.path.join(out, "w.rsrc"), "wb").write(w.to_bytes())

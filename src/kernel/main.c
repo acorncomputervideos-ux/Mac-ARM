@@ -3,7 +3,7 @@
  *
  * Boot flow on core 0: start.S (EL2->EL1, stack, BSS) -> kernel_main:
  *   per-core data -> SoC detection -> UART -> mailbox -> memory map (DTB) ->
- *   MMU + caches -> page allocator -> heap -> self-test ->
+ *   MMU + caches -> page allocator -> heap -> self-tests ->
  *   interrupt controller + timer tick -> framebuffer -> back buffer ->
  *   DMA pool -> UART interrupts -> cores 1-3 -> desktop, storage and USB
  *   threads -> scheduler.
@@ -27,9 +27,15 @@
 #include "timer.h"
 #include "uart.h"
 #include "usbhost.h"
+#include "nethost.h"
+#include "audiohost.h"
+#include "m68k/selftest.h"
+#include "ppc/selftest.h"
 #include "toolbox/toolbox.h"
 #include "gfx/gfx.h"
+#include "ui/bootscreen.h"
 #include "ui/desktop.h"
+#include "version.h"
 
 extern char __kernel_start[], __kernel_end[];
 
@@ -47,7 +53,7 @@ void kernel_main(uint64_t dtb, uint64_t boot_el)
     uart_init();
     loader_run(dtb);         /* returns unless a new kernel arrives on serial */
 
-    kprintf("\n\nNinefold 0.8 (milestone 6b) - bare-metal AArch64\n");
+    kprintf("\n\nNinefold " NINEFOLD_VERSION " (milestone " NINEFOLD_MILESTONE ") - bare-metal AArch64\n");
     kprintf("kernel %p..%p, DTB pointer 0x%lx, entered at EL%u\n",
             __kernel_start, __kernel_end, dtb, (unsigned)boot_el);
 
@@ -65,6 +71,8 @@ void kernel_main(uint64_t dtb, uint64_t boot_el)
     heap_init();
     if (!memtest_run())
         panic("memory self-test failed");
+    m68k_selftest();
+    ppc_selftest();
     toolbox_init();
 
     sched_init();
@@ -84,14 +92,23 @@ void kernel_main(uint64_t dtb, uint64_t boot_el)
     }
     if (!gfx_init_screen(toolbox_screen_buffer(fb.width * fb.height * 4)))
         kprintf("gfx: no memory for back buffer, drawing directly\n");
+    bootscreen_begin();
 
     dma_init();
     uart_irq_init();
+    bootscreen_step(20, "Starting the processors...");
     kprintf("smp: %d cores online\n", smp_start());
+    bootscreen_part(BOOT_PART_CPU);
+    bootscreen_step(35, "Starting USB and storage...");
 
+    audio_start();                       /* the Sound Manager's hooks, before anything can beep */
+    bootscreen_part(BOOT_PART_SOUND);
     if (!thread_create("desktop", desktop_thread, (void *)(uintptr_t)boot_el, 0))
         panic("cannot create desktop thread");
     storage_start();
     usb_start();
+    bootscreen_part(BOOT_PART_USB);
+    net_start();
+    bootscreen_part(BOOT_PART_NETWORK);
     scheduler();
 }

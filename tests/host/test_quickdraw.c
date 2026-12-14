@@ -71,7 +71,7 @@ int main(int argc, char **argv)
     FILE *fp = fopen(argv[1], "rb");
     if (!fp) { perror(argv[1]); return 1; }
     fseek(fp, 0, SEEK_END);
-    struct res_io io = { fread_at, NULL, fp, (uint32_t)ftell(fp) };
+    struct res_io io = { fread_at, NULL, fp, (uint32_t)ftell(fp), NULL };
     CHECK(OpenResFileWith(&io, "System.rsrc") > 0, "open System.rsrc");
 
     screen = NewPtrClear(SW * SH * 4);
@@ -318,9 +318,11 @@ int main(int argc, char **argv)
     static uint32_t ref[SW * SH];
     struct fm_font f;
     fm_get(kFontSans, 12, 0, &f);
-    struct fm_target tg = { ref, SW, 0, 0, SW, SH };
-    fm_draw(&f, &tg, 20, 40, "Hello, QuickDraw", -1, 1);
-    EXPECT("DrawString", ref[y * SW + x] ? 0 : 0xffffff);
+    struct fm_target tg = { ref, SW, 0, 0, SW, SH, FM_COVER };
+    fm_draw(&f, &tg, 20, 40, "Hello, QuickDraw", -1, 0);
+    /* smooth: black blended over white by the coverage */
+#define SMOOTH(c) ((c) >= 255 ? 0u : (uint32_t)(255 + (-255 * (int)(c) + 127) / 255) * 0x010101u)
+    EXPECT("DrawString", SMOOTH(ref[y * SW + x]));
     FontInfo fi;
     GetFontInfo(&fi);
     CHECK(fi.ascent > 7 && fi.descent > 0, "GetFontInfo");
@@ -329,7 +331,7 @@ int main(int argc, char **argv)
     TextMode(srcCopy);
     MoveTo(20, 40);
     DrawString(s);
-    EXPECT("DrawString srcCopy", ref[y * SW + x] || !in_rect(x, y, 20, 40 - fi.ascent, 20 + StringWidth(s), 40 + fi.descent) ? 0 : 0xffffff);
+    EXPECT("DrawString srcCopy", in_rect(x, y, 20, 40 - fi.ascent, 20 + StringWidth(s), 40 + fi.descent) ? SMOOTH(ref[y * SW + x]) : 0);
     TextMode(srcOr);
 
     /* An old-style port drawing into a 1-bit BitMap */
@@ -347,6 +349,31 @@ int main(int argc, char **argv)
     FillRect(&(Rect){ 8, 0, 9, 32 }, &qdGray);
     CHECK(rd8(b1 + 32) == qdGray.pat[0] && rd8(b1 + 35) == qdGray.pat[0], "1-bit FillRect pattern");
     ClosePort(old);
+
+    /* RGB colours in a basic port on the (32-bit) screen: drawn exactly, with
+     * the nearest basic colour in fgColor/bkColor (8f) */
+    GrafPtr bw = NewPortNative(false);
+    PortSize(SW, SH);
+    ClipRect(&(Rect){ 0, 0, SH, SW });
+    RGBColor grey = { 0x8888, 0x8888, 0x8888 }, got;
+    RGBForeColor(&grey);
+    PaintRect(&(Rect){ 20, 20, 30, 30 });
+    GetForeColor(&got);
+    CHECK(px(25, 25) == 0x888888 && got.red == 0x8888 && (int32_t)rd32(bw + gpFgColor) == whiteColor,
+          "basic port: RGBForeColor draws the RGB, fgColor is the nearest basic colour (%06x, %d)", px(25, 25),
+          (int)rd32(bw + gpFgColor));
+    ForeColor(redColor);
+    PaintRect(&(Rect){ 20, 20, 30, 30 });
+    CHECK(px(25, 25) == 0xdd0806 && (int32_t)rd32(bw + gpFgColor) == redColor, "basic port: ForeColor after RGBForeColor");
+    RGBColor dark = { 0x2000, 0x2000, 0x3000 };
+    RGBBackColor(&dark);
+    EraseRect(&(Rect){ 20, 20, 30, 30 });
+    CHECK(px(25, 25) == 0x202030 && (int32_t)rd32(bw + gpBkColor) == blackColor, "basic port: RGBBackColor");
+    ClosePort(bw);
+    OpenPort(bw);
+    GetBackColor(&got);
+    CHECK(got.red == 0xffff && got.blue == 0xffff, "a port opened again has the basic colours");
+    ClosePort(bw);
 
     SetPort(port);
     CloseCPort(port);

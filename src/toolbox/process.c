@@ -1,0 +1,1275 @@
+/*
+ * Process Manager: native applications beside the Finder (see process.h).
+ * Original code.
+ *
+ * A classic 68k application (docs/MAC68K.md) is a process like any other:
+ * its process runs the 68k interpreter on the process's own stack, and
+ * the interpreter calls the native Toolbox for each A-line trap, so when
+ * the 68k code asks for an event, the Event Manager gives control back
+ * here exactly as it does for a native application.
+ *
+ * All processes run on the desktop's kernel thread. Process 0 is the
+ * Finder (the desktop's own code, on the thread's stack); each
+ * application has a stack of its own, and context_switch moves between
+ * them. Control changes hands only in proc_wait, which the Event Manager
+ * calls whenever it would wait for input:
+ *
+ *   - an application that would wait (WaitNextEvent with nothing for it,
+ *     or a GetNextEvent loop that has run for SLICE_US) gives control
+ *     back to the Finder, noting when it wants to run again;
+ *   - the Finder, when it would wait, first runs each application that
+ *     has an event waiting or whose time has come, and only then sleeps
+ *     the thread until input arrives or the next application is due.
+ */
+#include "toolbox/process.h"
+#include "toolbox/nfabi.h"
+#include "toolbox/memory.h"
+#include "toolbox/resource.h"
+#include "toolbox/quickdraw.h"
+#include "toolbox/fonts.h"
+#include "toolbox/eventmgr.h"
+#include "toolbox/windows.h"
+#include "toolbox/menus.h"
+#include "toolbox/controls.h"
+#include "toolbox/textedit.h"
+#include "toolbox/dialogs.h"
+#include "toolbox/icons.h"
+#include "toolbox/filemgr.h"
+#include "toolbox/nffiles.h"
+#include "toolbox/nfaevents.h"
+#include "toolbox/sound.h"
+#include "toolbox/nfnet.h"
+#include "mac68k/mac68k.h"
+#include "elfload.h"
+#include "vfs.h"
+#include "heap.h"
+#include "kprintf.h"
+#include "timer.h"
+#include "sched.h"
+#include "cache.h"
+#include "errors.h"
+#include "toolbox/scrap.h"     /* for the call table */
+#include "toolbox/utils.h"
+
+#define APP_STACK   (256 * 1024)
+#define HEAP_DEFAULT (1024 * 1024)      /* a native application's heap, without a SIZE resource */
+#define HEAP_MIN    (128 * 1024)
+#define HEAP_MAX    (8 * 1024 * 1024)
+#define SLICE_US    20000               /* an application that never waits yields this often */
+#define MAX_OWNED   128
+
+/* The table native applications call through (nfapi.h: append only). */
+#define NF_API(n) (const void *)n,
+static const void *const nf_table[] = {
+#include "toolbox/nfapi.h"
+};
+#undef NF_API
+
+struct process {
+    bool used, done, crashed;
+    char name[64];
+    char path[256];
+    struct context ctx;                 /* while it is not running */
+    uint8_t *stack;
+    struct elf_image img;
+    struct mac68k_app *m68k;            /* a 68k application: its CPU and A5 world; NULL: native */
+    struct nf_api api;
+    int16_t resfile;                    /* its resource fork, -1: none */
+    int16_t curres;                     /* CurResFile while it is not running */
+    GrafPtr port;                       /* its port while it is not running */
+    Handle mbar;                        /* its menu list while it is not in front */
+    uint64_t wake_us;                   /* runs again at (or on an event) */
+    bool hidden;                        /* Hide in the Application menu */
+    struct icon32 *icon;                /* its icon, once asked for (proc_icon) */
+    struct fm_proc fm;                  /* a native application's open files and default folder */
+    THz zone;                           /* a native application's heap; 0: the system zone */
+    Ptr zone_blk;                       /* the system-zone block it is in */
+    uint32_t heap_size;                 /* its size */
+    struct nf_ae ae;                    /* a native application's Apple events */
+    char why[120];                      /* how it crashed */
+};
+
+static struct process procs[MAX_PROCESSES];
+static int cur, front;
+static int asking = -1;                 /* the process an event question is for (-1: cur) */
+static struct thread *desk;
+static void (*hw_wait)(uint64_t timeout_us);
+static uint64_t resumed_us;
+static char notice[200];
+static bool has_notice;
+static unsigned ends;                   /* applications ended so far */
+
+static struct { WindowPtr w; uint8_t p; } owned[MAX_OWNED];
+static int nowned;
+static struct { WindowPtr w; uint8_t p; } hid[MAX_OWNED];  /* windows Hide took away */
+static int nhid;
+
+void proc_trampoline(void);
+void context_switch(struct context *old, struct context *new);
+
+/* ---- windows and events: who they belong to ---- */
+static int owner_of(WindowPtr w)
+{
+    for (int i = 0; i < nowned; i++)
+        if (owned[i].w == w)
+            return owned[i].p;
+    return 0;
+}
+
+bool proc_memory(int p, uint32_t *given, uint32_t *used)
+{
+    if (p <= 0 || p >= MAX_PROCESSES || !procs[p].used || procs[p].done)
+        return false;
+    const struct process *pr = &procs[p];
+    /* given: heap, stack and (native) code; in use: what its heap holds
+     * and its code (the stack is not counted: it is mostly empty) */
+    uint64_t code = pr->m68k ? 0 : pr->img.size;
+    uint64_t g = (pr->zone ? (uint64_t)pr->heap_size : 0) + (pr->stack ? APP_STACK : 0) + code;
+    uint64_t u = (pr->zone ? (uint64_t)zone_used(pr->zone) : 0) + code;
+    *given = (uint32_t)MIN(g, 0xffffffffu);
+    *used = (uint32_t)MIN(u, *given);
+    return true;
+}
+
+static void win_created(WindowPtr w)
+{
+    for (int i = 0; i < nowned; i++)
+        if (owned[i].w == w) {                  /* storage used again */
+            owned[i] = owned[--nowned];
+            break;
+        }
+    if (cur && nowned < MAX_OWNED) {
+        owned[nowned].w = w;
+        owned[nowned++].p = (uint8_t)cur;
+    }
+}
+
+static void win_closed(WindowPtr w)
+{
+    for (int i = 0; i < nhid; i++)
+        if (hid[i].w == w) {
+            hid[i] = hid[--nhid];
+            break;
+        }
+    for (int i = 0; i < nowned; i++)
+        if (owned[i].w == w) {
+            owned[i] = owned[--nowned];
+            return;
+        }
+}
+
+static int asker(void) { return asking >= 0 ? asking : cur; }
+
+static int whose(const EventRecord *e)
+{
+    switch (e->what) {
+    case mouseDown: {
+        WindowPtr w = 0;
+        if (mm_selecting())
+            return front;                       /* a click on, or away from, an open menu */
+        int part = FindWindow(e->where, &w);
+        if (part == inMenuBar)
+            return front;
+        return w ? owner_of(w) : 0;             /* the desktop: the Finder */
+    }
+    case updateEvt:
+    case activateEvt:
+        return owner_of((WindowPtr)e->message);
+    case diskEvt:
+    case app1Evt:
+        return 0;                               /* the Finder mounts disks; app1: the desktop's demo */
+    default:
+        return front;                           /* keys, mouse-up */
+    }
+}
+
+static bool accept(const EventRecord *e) { return whose(e) == asker(); }
+static bool mine(WindowPtr w) { return owner_of(w) == asker(); }
+
+static void show_process(int p);
+
+static void set_front(int p)
+{
+    if (!procs[p].used)
+        return;
+    show_process(p);
+    if (p == front)
+        return;
+    HiliteMenu(0);
+    if (procs[front].mbar)
+        DisposeHandle(procs[front].mbar);
+    procs[front].mbar = GetMenuBar();
+    front = p;
+    if (procs[p].mbar) {
+        SetMenuBar(procs[p].mbar);
+        DisposeHandle(procs[p].mbar);
+        procs[p].mbar = 0;
+    } else {
+        ClearMenuBar();
+    }
+    DrawMenuBar();
+    /* its windows come forward together, in the order they were in, the
+     * way an application's layer did on Mac OS */
+    WindowPtr ws[MAX_OWNED];
+    int n = 0;
+    for (WindowPtr w = wm_first_window(); w && n < MAX_OWNED; w = GetNextWindow(w))
+        if (owner_of(w) == p)
+            ws[n++] = w;
+    for (int i = n - 1; i >= 0; i--)
+        BringToFront(ws[i]);
+    if (n)
+        SelectWindow(ws[0]);
+}
+
+/* ---- the Application menu ---- */
+static void show_process(int p)
+{
+    if (!procs[p].hidden)
+        return;
+    procs[p].hidden = false;
+    for (int i = 0; i < nhid;) {
+        if (hid[i].p != p) {
+            i++;
+            continue;
+        }
+        WindowPtr w = hid[i].w;
+        hid[i] = hid[--nhid];
+        ShowWindow(w);
+    }
+}
+
+/* Hide p's windows; if it was in front, the next process that shows
+ * comes forward (the Finder, failing any other). */
+static void hide_process(int p)
+{
+    if (!procs[p].used || procs[p].hidden)
+        return;
+    procs[p].hidden = true;
+    WindowPtr ws[MAX_OWNED];
+    int n = 0;
+    for (WindowPtr w = wm_first_window(); w && n < MAX_OWNED; w = GetNextWindow(w))
+        if (owner_of(w) == p && wm_is_visible(w))
+            ws[n++] = w;
+    for (int i = 0; i < n && nhid < MAX_OWNED; i++) {
+        hid[nhid].w = ws[i];
+        hid[nhid++].p = (uint8_t)p;
+        HideWindow(ws[i]);
+    }
+    if (p != front)
+        return;
+    int next = 0;
+    for (WindowPtr w = wm_first_window(); w; w = GetNextWindow(w))  /* the frontmost window shown */
+        if (wm_is_visible(w) && !procs[owner_of(w)].hidden) {
+            next = owner_of(w);
+            break;
+        }
+    if (procs[next].hidden)
+        for (next = 0; next < MAX_PROCESSES && (!procs[next].used || procs[next].hidden); next++)
+            ;
+    if (next < MAX_PROCESSES)
+        proc_bring_front(next);
+}
+
+static int shown_count(void)
+{
+    int n = 0;
+    for (int p = 0; p < MAX_PROCESSES; p++)
+        n += procs[p].used && !procs[p].hidden;
+    return n;
+}
+
+static int8_t app_item[MAX_PROCESSES + 5];  /* item -> process, -1: a command */
+
+static void pstr(uint8_t *out, const char *a, const char *b)
+{
+    int n = 0;
+    for (; *a && n < 255; a++)
+        out[1 + n++] = (uint8_t)*a;
+    for (; b && *b && n < 255; b++)
+        out[1 + n++] = (uint8_t)*b;
+    out[0] = (uint8_t)n;
+}
+
+static void app_title(uint8_t *name) { pstr(name, procs[front].name, NULL); }
+
+static void app_build(MenuHandle m)
+{
+    while (CountMenuItems(m))
+        DeleteMenuItem(m, 1);
+    uint8_t t[256];
+    AppendMenu(m, (const uint8_t *)"\x07" "x;x;x;-");  /* the text is set below: names may hold metacharacters */
+    pstr(t, "Hide ", procs[front].name);
+    SetMenuItemText(m, 1, t);
+    SetMenuItemText(m, 2, (const uint8_t *)"\x0b" "Hide Others");
+    SetMenuItemText(m, 3, (const uint8_t *)"\x08" "Show All");
+    bool others = shown_count() > 1, any_hidden = false;
+    for (int p = 0; p < MAX_PROCESSES; p++)
+        any_hidden |= procs[p].used && procs[p].hidden;
+    if (!others) {
+        DisableItem(m, 1);
+        DisableItem(m, 2);
+    }
+    if (!any_hidden)
+        DisableItem(m, 3);
+    for (int i = 0; i < 4; i++)
+        app_item[i] = -1;
+    int item = 4;
+    for (int p = 0; p < MAX_PROCESSES; p++) {
+        if (!procs[p].used)
+            continue;
+        AppendMenu(m, (const uint8_t *)"\x01" "x");
+        pstr(t, procs[p].name, NULL);
+        SetMenuItemText(m, (int16_t)++item, t);
+        app_item[item - 1] = (int8_t)p;
+        if (p == front)
+            CheckItem(m, (int16_t)item, true);
+    }
+}
+
+static void app_choose(int16_t item)
+{
+    if (item == 1) {
+        hide_process(front);
+    } else if (item == 2) {
+        for (int p = 0; p < MAX_PROCESSES; p++)
+            if (p != front && procs[p].used)
+                hide_process(p);
+    } else if (item == 3) {
+        for (int p = 0; p < MAX_PROCESSES; p++)
+            if (procs[p].used)
+                show_process(p);
+    } else if (item >= 5 && item <= (int)ARRAY_SIZE(app_item) && app_item[item - 1] >= 0) {
+        proc_bring_front(app_item[item - 1]);
+    }
+}
+
+/* An application's icon: its bundle's, else the generic one; NULL for the
+ * Finder (the desktop draws the system's). */
+const struct icon32 *proc_icon(int p)
+{
+    if (p <= 0 || p >= MAX_PROCESSES || !procs[p].used)
+        return NULL;
+    struct process *pr = &procs[p];
+    if (pr->icon)
+        return pr->icon;
+    struct icon32 *ic = kmalloc(sizeof *ic);
+    if (!ic)
+        return NULL;
+    bool ok = false;
+    if (pr->resfile >= 0) {
+        int16_t saved = CurResFile();
+        UseResFile(pr->resfile);
+        int16_t id = icon_bundle_id(FOUR_CC('A', 'P', 'P', 'L'), NULL);
+        ok = id && icon_get_family(id, true, ic);
+        UseResFile(saved);
+    }
+    if (!ok)
+        ok = icon_get_family(kGenericApplicationIconResource, false, ic);
+    if (!ok) {
+        kfree(ic);
+        return NULL;
+    }
+    return pr->icon = ic;
+}
+
+/* The calling application's File Manager state (nffiles.c): a 68k
+ * application's own, else its process's (the Finder has one too). */
+struct fm_proc *proc_fm(void)
+{
+    struct process *pr = &procs[cur];
+    if (pr->m68k)
+        return &pr->m68k->fm;
+    return &pr->fm;
+}
+
+bool proc_hidden(int p) { return p >= 0 && p < MAX_PROCESSES && procs[p].used && procs[p].hidden; }
+
+/* A click that went to a process in the back brings it forward. */
+static void taken(const EventRecord *e)
+{
+    if (e->what == mouseDown && cur != front)
+        set_front(cur);
+}
+
+/* ---- switching ---- */
+static void switch_to(int p)
+{
+    if (p == cur)
+        return;
+    int from = cur;
+    GetPort(&procs[from].port);
+    procs[from].curres = CurResFile();
+    cur = p;
+    if (procs[p].port)
+        SetPort(procs[p].port);
+    UseResFile(procs[p].curres);
+    SetZone(procs[p].zone ? procs[p].zone : SystemZone());
+    mm_set_appl_zone(procs[p].zone);
+    mac68k_current = procs[p].m68k;
+    if (mac68k_current)
+        mac68k_sync(mac68k_current);    /* its low memory: CurrentA5, CurApName, Ticks... */
+    resumed_us = timer_us();
+    context_switch(&procs[from].ctx, &procs[p].ctx);
+}
+
+static void reap(int p)
+{
+    struct process *pr = &procs[p];
+    snd_owner_ended((uint32_t)p + 1);           /* its sounds stop before its heap goes */
+    nfnet_owner_ended((uint32_t)p + 1);         /* its connections are closed */
+    for (int i = 0; i < nowned;) {
+        if (owned[i].p != p) {
+            i++;
+            continue;
+        }
+        WindowPtr w = owned[i].w;               /* win_closed takes it off the list */
+        if (IsDialogWindow(w))
+            DisposeDialog(w);                   /* its items too, and the Dialog Manager forgets it */
+        else
+            DisposeWindow(w);
+    }
+    if (front == p)
+        set_front(0);
+    for (int q = 1; q < MAX_PROCESSES; q++)    /* anyone waiting for its reply waits no more */
+        if (procs[q].used && procs[q].m68k && procs[q].m68k->ae_waiting && procs[q].m68k->ae_wait_from == p)
+            procs[q].wake_us = 0;
+    if (pr->mbar)
+        DisposeHandle(pr->mbar);
+    if (!pr->m68k) {
+        fm_proc_end(&pr->fm);
+        nfae_drop(&pr->ae);
+    }                   /* its files closed, what it wrote written */
+    if (pr->m68k) {
+        mac68k_unload(pr->m68k);                /* its segments are its resource file's */
+        kfree(pr->m68k);
+    }
+    if (pr->resfile >= 0)
+        CloseResFile(pr->resfile);
+    if (pr->zone) {
+        rm_close_zone(pr->zone);                /* files it opened: their resources are in its heap */
+        fm_flush();                             /* fonts it may have had */
+        kprintf("process: \"%s\" left %u bytes in its heap; freed\n", pr->name, (unsigned)zone_used(pr->zone));
+        zone_forget(pr->zone);
+        DisposePtr(pr->zone_blk);               /* everything it allocated, all at once */
+    }
+    UseResFile(procs[0].curres);
+    InitCursor();                               /* it may have hidden it */
+    if (pr->crashed) {
+        ksnprintf(notice, sizeof notice, "The application \"%s\" has unexpectedly quit, because %s.", pr->name,
+                  pr->why);
+        has_notice = true;
+    }
+    ends++;
+    kprintf("process: \"%s\" ended%s\n", pr->name, pr->crashed ? " (crashed)" : "");
+    kfree(pr->stack);
+    kfree(pr->img.mem);
+    kfree(pr->icon);
+    memset(pr, 0, sizeof *pr);
+}
+
+/* A native application's heap: a zone of its own in a block of the system
+ * zone, as big as its SIZE resource's preferred size asks (within limits).
+ * Its resources load there; all of it is freed when it quits. */
+static bool new_heap(struct process *pr, uint32_t extra)
+{
+    uint32_t size = HEAP_DEFAULT;
+    if (pr->resfile >= 0) {
+        UseResFile(pr->resfile);
+        Handle h = Get1Resource(0x53495A45 /* 'SIZE' */, -1);
+        if (h && GetHandleSize(h) >= 2)
+            pr->ae.aware = (rd16(deref(h)) & 0x0040) != 0;  /* isHighLevelEventAware */
+        if (h && GetHandleSize(h) >= 10) {
+            size = rd32(deref(h) + 2);
+            if (size < HEAP_MIN)
+                size = HEAP_MIN;
+            if (size > HEAP_MAX)
+                size = HEAP_MAX;
+        }
+        if (h)
+            ReleaseResource(h);
+    }
+    size += extra;                              /* a 68k program's stack and A5 world */
+    THz z = GetZone();
+    SetZone(SystemZone());
+    pr->zone_blk = NewPtr((Size)size);
+    SetZone(z);
+    if (!pr->zone_blk)
+        return false;
+    pr->zone = InitZone(pr->zone_blk, pr->zone_blk + size, 64);
+    pr->heap_size = size;
+    SetZone(z);                                 /* (InitZone does not make it current) */
+    if (!pr->zone) {
+        DisposePtr(pr->zone_blk);
+        pr->zone_blk = 0;
+        return false;
+    }
+    if (pr->resfile >= 0)
+        rm_set_zone(pr->resfile, pr->zone);
+    return true;
+}
+
+/* From the Finder: run p until it gives control back. */
+static void run(int p)
+{
+    switch_to(p);
+    if (procs[p].done)
+        reap(p);
+}
+
+void proc_main(uint64_t p)
+{
+    if (procs[p].m68k)
+        mac68k_run(procs[p].m68k, 0);           /* until it quits or crashes (m68k_ended) */
+    else
+        ((nf_entry)procs[p].img.entry)(&procs[p].api);
+    ExitToShell();
+}
+
+/* The dispatcher's word that a 68k application has ended: _ExitToShell,
+ * or a crash (an illegal instruction, a trap Ninefold lacks...). */
+static void m68k_ended(struct mac68k_app *app)
+{
+    if (cur == 0 || procs[cur].m68k != app)
+        return;
+    if (app->crashed) {
+        procs[cur].crashed = true;
+        ksnprintf(procs[cur].why, sizeof procs[cur].why, "%s", app->why);
+        kprintf("process: \"%s\" (68k) crashed: %s (PC %08x)\n", procs[cur].name, app->why,
+                (unsigned)app->cpu.insn_pc);
+    }
+    ExitToShell();
+}
+
+static void m68k_log(const char *msg) { kprintf("68k: %s\n", msg); }
+
+void ExitToShell(void)
+{
+    if (cur == 0) {
+        kprintf("process: the Finder can't quit\n");
+        for (;;)
+            thread_sleep_ms(1000);
+    }
+    procs[cur].done = true;
+    switch_to(0);                               /* the Finder reaps it; never resumed */
+    for (;;)
+        ;
+}
+
+static bool event_for(int p)
+{
+    asking = p;
+    bool r = em_pending();
+    asking = -1;
+    return r;
+}
+
+static void proc_wait(uint64_t timeout)
+{
+    uint64_t now = timer_us();
+    if (cur != 0) {
+        if (timeout == 0 && now - resumed_us < SLICE_US) {
+            hw_wait(0);                         /* busy: just collect input */
+            return;
+        }
+        procs[cur].wake_us = now + timeout;
+        switch_to(0);
+        return;
+    }
+    hw_wait(0);
+    if (timeout == 0)
+        return;                                 /* the Finder is busy: applications wait */
+    bool ran = false;
+    for (int p = 1; p < MAX_PROCESSES; p++)
+        if (procs[p].used && (timer_us() >= procs[p].wake_us || event_for(p))) {
+            run(p);
+            ran = true;
+        }
+    if (ran)
+        return;
+    now = timer_us();
+    uint64_t until = now + timeout;
+    for (int p = 1; p < MAX_PROCESSES; p++)
+        if (procs[p].used && procs[p].wake_us < until)
+            until = procs[p].wake_us;
+    if (until > now)
+        hw_wait(until - now);
+}
+
+/* ---- Apple events between processes (8k) ----
+ * 68k applications that take them keep their own queues (mac68k); the
+ * Finder's are here. The Finder sends Quit Application at Shut Down and
+ * reads the replies itself. */
+enum { procNotFound = -600, connectionInvalid = -609, kAENoReply = 1, kAEQueueReply = 2 };
+#define FINDER_AEQ 8
+static struct mac68k_ae finder_q[FINDER_AEQ];
+static int finder_n;
+static struct mac68k_ae finder_got;             /* the one WaitNextEvent announced */
+static struct { int16_t rtid; bool asked, came; OSErr err; } quit_asked[MAX_PROCESSES];
+
+static bool alive(int p) { return p >= 0 && p < MAX_PROCESSES && procs[p].used; }
+
+/* R3: what goes from one process to another must outlive the sender's
+ * heap: a copy in the system zone (h itself if it is there already), or
+ * 0 if there is no room. */
+static Handle to_system(Handle h)
+{
+    if (!h || HandleZone(h) == SystemZone())
+        return h;
+    THz z = GetZone();
+    SetZone(SystemZone());
+    Handle c = h;
+    OSErr e = HandToHand(&c);
+    SetZone(z);
+    return e ? 0 : c;
+}
+
+/* Hand over `h` (taking it) by giving `give` its system-zone copy; if give
+ * refuses, the copy goes and h is still the caller's. */
+static OSErr hand_over(Handle h, OSErr (*give)(int, Handle, int16_t, uint8_t, const struct mac68k_ae *),
+                       int to, int16_t rtid, uint8_t mode, const struct mac68k_ae *ae)
+{
+    Handle c = to_system(h);
+    if (!c)
+        return memFullErr;
+    OSErr e = give(to, c, rtid, mode, ae);
+    if (c != h) {
+        if (e)
+            DisposeHandle(c);
+        else
+            DisposeHandle(h);
+    }
+    return e;
+}
+
+static OSErr give_event(int to, Handle c, int16_t rtid, uint8_t mode, const struct mac68k_ae *ae)
+{
+    (void)rtid;
+    (void)mode;
+    struct mac68k_ae copy = *ae;
+    copy.ev = c;
+    if (to == 0) {
+        if (finder_n == FINDER_AEQ)
+            return memFullErr;
+        finder_q[finder_n++] = copy;
+        return noErr;
+    }
+    if (procs[to].m68k ? !mac68k_ae_post(procs[to].m68k, &copy)
+                       : !nfae_post(&procs[to].ae, &(struct nfae_msg){ c, ae->from, ae->mode, ae->rtid }))
+        return connectionInvalid;
+    procs[to].wake_us = 0;                      /* it runs soon to see it */
+    return noErr;
+}
+
+static OSErr pm_ae_send(int to, const struct mac68k_ae *ae)
+{
+    if (!alive(to))
+        return procNotFound;
+    return hand_over(ae->ev, give_event, to, 0, 0, ae);
+}
+
+static OSErr give_reply(int to, Handle c, int16_t rtid, uint8_t mode, const struct mac68k_ae *ae)
+{
+    (void)ae;
+    if (!procs[to].m68k || !mac68k_ae_reply(procs[to].m68k, c, rtid, mode == kAEQueueReply))
+        return connectionInvalid;
+    procs[to].wake_us = 0;
+    return noErr;
+}
+
+static OSErr pm_ae_reply(int to, Handle reply, int16_t rtid, uint8_t mode)
+{
+    if (!alive(to))
+        return procNotFound;
+    if (to == 0) {                              /* an answer to the Finder's Quit */
+        for (int p = 1; p < MAX_PROCESSES; p++)
+            if (quit_asked[p].asked && !quit_asked[p].came && quit_asked[p].rtid == rtid) {
+                quit_asked[p].came = true;
+                quit_asked[p].err = mac68k_ae_error(reply);
+            }
+        DisposeHandle(reply);
+        return noErr;
+    }
+    return hand_over(reply, give_reply, to, rtid, mode, NULL);
+}
+
+OSErr proc_ae_reply(int to, Handle reply, int16_t rtid, uint8_t mode) { return pm_ae_reply(to, reply, rtid, mode); }
+
+struct nf_ae *proc_ae(void) { return cur != 0 && !procs[cur].m68k ? &procs[cur].ae : NULL; }
+
+static bool pm_ae_wait(struct mac68k_app *app, uint32_t until, int from)
+{
+    while (!app->ae_reply) {
+        if (!alive(from))
+            return false;
+        uint32_t now = TickCount();
+        if (now >= until)
+            return true;
+        uint32_t left = until - now;
+        proc_wait((uint64_t)(left < 6 ? left : 6) * 1000000 / 60);
+    }
+    return true;
+}
+
+static bool high_level(uint16_t mask, EventRecord *e, bool remove)
+{
+    int p = asker();
+    if (p != 0)
+        return procs[p].m68k ? mac68k_high_level_event(procs[p].m68k, mask, e, remove)
+                             : nfae_high_level(&procs[p].ae, mask, e, remove);
+    if (!(mask & 0x0400) || !finder_n)          /* highLevelEventMask */
+        return false;
+    uint32_t cls, id;
+    mac68k_ae_read(finder_q[0].ev, &cls, &id, NULL, 0);
+    memset(e, 0, sizeof *e);
+    e->what = 23;                               /* kHighLevelEvent */
+    e->message = cls;
+    e->where = (Point){ (int16_t)(id >> 16), (int16_t)id };
+    if (remove) {
+        if (finder_got.ev)
+            proc_finder_done(-1708);            /* errAEEventNotHandled: it was never looked at */
+        finder_got = finder_q[0];
+        memmove(&finder_q[0], &finder_q[1], sizeof finder_q[0] * (size_t)--finder_n);
+    }
+    return true;
+}
+
+bool proc_finder_event(uint32_t *cls, uint32_t *id, char (*paths)[256], int max, int *npaths)
+{
+    if (!finder_got.ev)
+        return false;
+    int n = mac68k_ae_read(finder_got.ev, cls, id, paths, max);
+    if (npaths)
+        *npaths = n;
+    return true;
+}
+
+void proc_finder_done(OSErr err)
+{
+    struct mac68k_ae ae = finder_got;
+    if (!ae.ev)
+        return;
+    finder_got.ev = 0;
+    if (ae.from >= 0 && ae.mode != kAENoReply) {
+        Handle reply = mac68k_ae_answer(ae.rtid, err);
+        if (reply && pm_ae_reply(ae.from, reply, ae.rtid, ae.mode) != noErr)
+            DisposeHandle(reply);
+    }
+    DisposeHandle(ae.ev);
+}
+
+bool proc_quit_all(char *why, int cap)
+{
+    if (cur != 0)
+        return false;
+    for (int p = 1; p < MAX_PROCESSES; p++)
+        if (procs[p].used && !(procs[p].m68k ? procs[p].m68k->ae_aware : procs[p].ae.aware)) {
+            ksnprintf(why, (size_t)cap, "\"%s\" can't be asked to quit. Quit it, then try again.", procs[p].name);
+            return false;
+        }
+    memset(quit_asked, 0, sizeof quit_asked);
+    for (int p = 1; p < MAX_PROCESSES; p++) {
+        if (!procs[p].used)
+            continue;
+        int16_t rtid = 0;
+        Handle h = mac68k_ae_new(FOUR_CC('a', 'e', 'v', 't'), FOUR_CC('q', 'u', 'i', 't'), &rtid);
+        struct mac68k_ae ae = { h, 0, kAEQueueReply, rtid };
+        if (!h || pm_ae_send(p, &ae) != noErr) {
+            if (h)
+                DisposeHandle(h);
+            ksnprintf(why, (size_t)cap, "\"%s\" couldn't be asked to quit.", procs[p].name);
+            return false;
+        }
+        quit_asked[p].asked = true;
+        quit_asked[p].rtid = rtid;
+        kprintf("process: asked \"%s\" to quit\n", procs[p].name);
+    }
+    uint64_t until = timer_us() + 20000000;
+    for (;;) {
+        int left = -1;
+        for (int p = 1; p < MAX_PROCESSES; p++) {
+            if (!procs[p].used)
+                continue;
+            if (quit_asked[p].came && quit_asked[p].err) {
+                ksnprintf(why, (size_t)cap, "\"%s\" didn't quit (error %d).", procs[p].name, quit_asked[p].err);
+                return false;
+            }
+            left = p;
+        }
+        if (left < 0)
+            return true;
+        if (timer_us() >= until) {
+            ksnprintf(why, (size_t)cap, "\"%s\" hasn't quit.", procs[left].name);
+            return false;
+        }
+        proc_wait(100000);                      /* the others run */
+    }
+}
+
+/* ---- the outside ---- */
+void proc_init(void)
+{
+    desk = thread_current();
+    memset(procs, 0, sizeof procs);
+    procs[0].used = true;
+    ksnprintf(procs[0].name, sizeof procs[0].name, "Finder");
+    procs[0].resfile = -1;
+    procs[0].curres = CurResFile();
+    fm_proc_init(&procs[0].fm, NULL);
+    cur = front = 0;
+    hw_wait = em_hooks.wait;
+    em_hooks.wait = proc_wait;
+    em_hooks.accept = accept;
+    em_hooks.taken = taken;
+    em_hooks.high_level = high_level;
+    wm_hooks.created = win_created;
+    wm_hooks.closed = win_closed;
+    wm_hooks.mine = mine;
+    mm_hooks.app_title = app_title;
+    mm_hooks.app_build = app_build;
+    mm_hooks.app_choose = app_choose;
+    mac68k_hooks.ended = m68k_ended;
+    mac68k_hooks.log = m68k_log;
+    mac68k_hooks.proc_current = proc_current;
+    mac68k_hooks.proc_front = proc_front;
+    mac68k_hooks.proc_name = proc_name;
+    mac68k_hooks.proc_path = proc_path;
+    mac68k_hooks.proc_bring_front = proc_bring_front;
+    mac68k_hooks.ae_send = pm_ae_send;
+    mac68k_hooks.ae_reply = pm_ae_reply;
+    mac68k_hooks.ae_wait = pm_ae_wait;
+    kprintf("process: %d Toolbox calls for native applications (API %d)\n", (int)ARRAY_SIZE(nf_table),
+            NF_API_VERSION);
+}
+
+int proc_current(void) { return cur; }
+int proc_front(void) { return front; }
+const char *proc_name(int p) { return p >= 0 && p < MAX_PROCESSES && procs[p].used ? procs[p].name : NULL; }
+const char *proc_path(int p) { return p > 0 && p < MAX_PROCESSES && procs[p].used ? procs[p].path : NULL; }
+
+int proc_count(void)
+{
+    int n = 0;
+    for (int p = 1; p < MAX_PROCESSES; p++)
+        n += procs[p].used;
+    return n;
+}
+
+unsigned proc_ends(void) { return ends; }
+
+bool proc_take_notice(char *buf, int cap)
+{
+    if (!has_notice)
+        return false;
+    ksnprintf(buf, (size_t)cap, "%s", notice);
+    has_notice = false;
+    return true;
+}
+
+void proc_bring_front(int p)
+{
+    if (p < 0 || p >= MAX_PROCESSES || !procs[p].used)
+        return;
+    set_front(p);
+    for (WindowPtr w = wm_first_window(); w; w = GetNextWindow(w))
+        if (owner_of(w) == p && wm_is_visible(w)) {
+            SelectWindow(w);
+            break;
+        }
+}
+
+static bool is_elf(const char *path)
+{
+    int err;
+    struct vfs_file *f = vfs_open(path, VFS_DATA, &err);
+    if (!f)
+        return false;
+    uint8_t m[4] = { 0 };
+    int n = vfs_read(f, m, 4);
+    vfs_close(f);
+    return n == 4 && m[0] == 0x7f && m[1] == 'E' && m[2] == 'L' && m[3] == 'F';
+}
+
+/* A classic 68k application: its resource fork has a jump table, CODE 0. */
+static bool is_68k(const char *path)
+{
+    int16_t saved = CurResFile();
+    int16_t rf = OpenResFilePath(path);
+    UseResFile(saved);
+    if (rf < 0)
+        return false;
+    uint32_t off, len, stack;
+    bool r = mac68k_is_app(rf) || mac68k_is_ppc_app(rf, &off, &len, &stack);
+    CloseResFile(rf);
+    UseResFile(saved);
+    return r;
+}
+
+/* A PowerPC application's code fragment (9c): the part of its data fork
+ * its 'cfrg' resource names, in a kmalloc'd buffer. */
+#define PPC_CODE_MAX (24u << 20)
+static uint8_t *read_fragment(const char *path, uint32_t off, uint32_t len, uint32_t *got)
+{
+    void *all = NULL;
+    uint32_t n = 0;
+    if (vfs_read_file(path, &all, &n, PPC_CODE_MAX) || off > n) {
+        kfree(all);
+        return NULL;
+    }
+    if (!len || len > n - off)
+        len = n - off;
+    if (off)
+        memmove(all, (uint8_t *)all + off, len);
+    *got = len;
+    return all;
+}
+
+/* ---- PowerPC shared libraries (9f) ----
+ * The Code Fragment Manager asks for a library by its fragment name. It
+ * is looked for, as on a Mac, in the application's own file, then in the
+ * files of type 'shlb' beside it, then in the Extensions folder
+ * (ninefold/Extensions on the card). */
+#define LIB_EXTENSIONS "/boot/ninefold/Extensions"
+
+static bool lib_in_resfile(int16_t rf, const char *path, const char *name, struct mac68k_libcode *out)
+{
+    uint32_t off, len, cur, old;
+    if (!mac68k_cfrg_library(rf, name, &off, &len, &cur, &old))
+        return false;
+    uint32_t got = 0;
+    uint8_t *d = read_fragment(path, off, len, &got);
+    if (!d)
+        return false;
+    *out = (struct mac68k_libcode){ d, got, cur, old };
+    return true;
+}
+
+static bool lib_in_file(const char *path, const char *name, struct mac68k_libcode *out)
+{
+    int16_t saved = CurResFile();
+    int16_t rf = OpenResFilePath(path);
+    UseResFile(saved);
+    if (rf < 0)
+        return false;
+    bool ok = lib_in_resfile(rf, path, name, out);
+    CloseResFile(rf);
+    UseResFile(saved);
+    return ok;
+}
+
+struct lib_dir { char names[24][VFS_MAX_NAME]; int n; };
+
+static int lib_dir_entry(void *ctx, const struct vfs_dirent *e)
+{
+    struct lib_dir *d = ctx;
+    if (!e->dir && e->type == FOUR_CC('s', 'h', 'l', 'b') && d->n < 24)
+        ksnprintf(d->names[d->n++], VFS_MAX_NAME, "%s", e->name);
+    return 0;
+}
+
+static bool lib_in_folder(const char *dir, const char *skip, const char *name, struct mac68k_libcode *out)
+{
+    static struct lib_dir d;
+    d.n = 0;
+    if (vfs_list(dir, lib_dir_entry, &d))
+        return false;
+    char path[sizeof procs[0].path];
+    for (int i = 0; i < d.n; i++) {
+        ksnprintf(path, sizeof path, "%s/%s", dir, d.names[i]);
+        if (skip && !strcmp(path, skip))
+            continue;
+        if (lib_in_file(path, name, out))
+            return true;
+    }
+    return false;
+}
+
+static bool find_library(void *ctx, const char *name, struct mac68k_libcode *out)
+{
+    struct process *pr = ctx;
+    if (pr->resfile >= 0 && lib_in_resfile(pr->resfile, pr->path, name, out))
+        return true;
+    char home[sizeof pr->path];
+    ksnprintf(home, sizeof home, "%s", pr->path);
+    for (int i = (int)strlen(home) - 1; i > 0; i--)
+        if (home[i] == '/') {
+            home[i] = 0;
+            break;
+        }
+    if (lib_in_folder(home, pr->path, name, out) || lib_in_folder(LIB_EXTENSIONS, pr->path, name, out)) {
+        kprintf("process: \"%s\" uses the shared library \"%s\"\n", pr->name, name);
+        return true;
+    }
+    return false;
+}
+
+static void release_library(void *ctx, uint8_t *data)
+{
+    (void)ctx;
+    kfree(data);
+}
+
+bool proc_is_application(const char *path)
+{
+    struct vfs_dirent d;
+    if (vfs_stat(path, &d) || d.type != FOUR_CC('A', 'P', 'P', 'L'))
+        return false;
+    return (d.size >= 64 && is_elf(path)) || is_68k(path);
+}
+
+static void set_names(struct process *pr, const char *path)
+{
+    ksnprintf(pr->path, sizeof pr->path, "%s", path);
+    const char *name = path;
+    for (const char *c = path; *c; c++)
+        if (*c == '/')
+            name = c + 1;
+    ksnprintf(pr->name, sizeof pr->name, "%s", name);
+}
+
+/* The stack the process's native code (for a 68k one: the interpreter
+ * and the Toolbox it calls) runs on; it starts in proc_main. */
+static void start_context(struct process *pr, int p)
+{
+    pr->ctx.sp = ((uintptr_t)pr->stack + APP_STACK) & ~(uintptr_t)15;
+    pr->ctx.lr = (uintptr_t)proc_trampoline;
+    pr->ctx.x19 = (uint64_t)p;
+}
+
+static int launch_68k(int p, const char *path, const char *doc, char *why, int why_cap)
+{
+    struct process *pr = &procs[p];
+    int16_t saved = CurResFile();
+    int16_t rf = OpenResFilePath(path);
+    UseResFile(saved);
+    uint32_t frag_off = 0, frag_len = 0, frag_stack = 0, code_len = 0;
+    bool ppc = rf >= 0 && !mac68k_is_app(rf) && mac68k_is_ppc_app(rf, &frag_off, &frag_len, &frag_stack);
+    if (rf < 0 || (!ppc && !mac68k_is_app(rf))) {
+        if (rf >= 0)
+            CloseResFile(rf);
+        UseResFile(saved);
+        ksnprintf(why, (size_t)why_cap, "it is not an application Ninefold can run");
+        return E_INVAL;
+    }
+    uint8_t *code = ppc ? read_fragment(path, frag_off, frag_len, &code_len) : NULL;
+    if (ppc && !code) {
+        CloseResFile(rf);
+        UseResFile(saved);
+        ksnprintf(why, (size_t)why_cap, "its PowerPC code can't be read");
+        return E_INVAL;
+    }
+    pr->m68k = kmalloc(sizeof *pr->m68k);
+    pr->stack = kmalloc(APP_STACK);
+    pr->resfile = rf;
+    set_names(pr, path);
+    char lw[100] = "";
+    /* R3: a heap of its own, as on a Mac: what its SIZE resource prefers,
+     * and room for its stack and A5 world. Its code, its resources and
+     * everything it allocates go there, and all of it goes when it quits. */
+    struct mac68k_libfinder lf = { find_library, release_library, pr };
+    uint32_t world = ppc ? mac68k_ppc_size(code, code_len, frag_stack) : mac68k_world_size(rf);
+    if (ppc && world)
+        world += mac68k_ppc_libs_size(code, code_len, &lf) + (256u << 10);   /* and room to open more */
+    bool heap = world && pr->m68k && pr->stack && new_heap(pr, world);
+    THz z = GetZone();
+    if (heap)
+        SetZone(pr->zone);
+    int loaded = !heap ? -1
+                 : ppc ? mac68k_load_ppc(pr->m68k, rf, pr->name, code, code_len, frag_stack, &lf, lw, sizeof lw)
+                       : mac68k_load(pr->m68k, rf, pr->name, lw, sizeof lw);
+    kfree(code);
+    code = NULL;
+    if (loaded) {
+        SetZone(z);
+        if (!world && ppc)
+            ksnprintf(why, (size_t)why_cap, "its PowerPC code is not in a format Ninefold can read");
+        else if (!world)
+            ksnprintf(why, (size_t)why_cap, "it has no jump table (CODE 0)");
+        else if (!heap)
+            ksnprintf(why, (size_t)why_cap, "there is not enough memory");
+        else
+            ksnprintf(why, (size_t)why_cap, "%s", lw);
+        kfree(pr->m68k);
+        kfree(pr->stack);
+        CloseResFile(rf);
+        if (pr->zone) {
+            rm_close_zone(pr->zone);
+            zone_forget(pr->zone);
+            DisposePtr(pr->zone_blk);
+        }
+        UseResFile(saved);
+        memset(pr, 0, sizeof *pr);
+        return E_INVAL;
+    }
+    char home[sizeof pr->path];                 /* its folder: the default directory */
+    ksnprintf(home, sizeof home, "%s", path);
+    for (int i = (int)strlen(home) - 1; i > 0; i--)
+        if (home[i] == '/') {
+            home[i] = 0;
+            break;
+        }
+    mac68k_files(pr->m68k, home, doc);
+    SetZone(z);
+    mac68k_current = NULL;                      /* switch_to sets it */
+    pr->used = true;
+    pr->resfile = rf;
+    pr->curres = rf;                            /* its own resources come first, as on a Mac */
+    UseResFile(saved);
+    GetWMgrPort(&pr->port);
+    start_context(pr, p);
+    if (ppc)
+        kprintf("process: \"%s\" (PowerPC) loaded: code at %08x, data at %08x, %u imports, %u relocations\n",
+                pr->name, (unsigned)pr->m68k->frag.addr[0], (unsigned)pr->m68k->frag.addr[1],
+                (unsigned)pr->m68k->frag.nimports, (unsigned)pr->m68k->frag.nrelocs);
+    else
+        kprintf("process: \"%s\" (68k) loaded: A5 world at %08x, %u bytes of jump table\n", pr->name,
+                (unsigned)pr->m68k->a5, (unsigned)pr->m68k->jt_size);
+    set_front(p);
+    run(p);                                     /* until it first waits */
+    return 0;
+}
+
+int proc_launch(const char *path, char *why, int why_cap) { return proc_open(path, NULL, why, why_cap); }
+
+int proc_open(const char *path, const char *doc, char *why, int why_cap)
+{
+    char w[100];
+    if (!why) {
+        why = w;
+        why_cap = sizeof w;
+    }
+    *why = 0;
+    if (cur != 0) {
+        ksnprintf(why, (size_t)why_cap, "only the Finder opens applications");
+        return E_INVAL;
+    }
+    for (int p = 1; p < MAX_PROCESSES; p++)
+        if (procs[p].used && !strcmp(procs[p].path, path)) {
+            proc_bring_front(p);
+            /* a 68k application that takes Apple events gets the document
+             * as Open Documents, and runs soon to see it (8j) */
+            if (doc && (procs[p].m68k ? mac68k_open_document(procs[p].m68k, doc)
+                                      : nfae_required(&procs[p].ae, doc)))
+                procs[p].wake_us = 0;
+            return 0;
+        }
+    int p = 1;
+    while (p < MAX_PROCESSES && procs[p].used)
+        p++;
+    if (p == MAX_PROCESSES || strlen(path) >= sizeof procs[p].path) {
+        ksnprintf(why, (size_t)why_cap, "too many applications are open");
+        return E_NOMEM;
+    }
+    struct process *pr = &procs[p];
+    memset(pr, 0, sizeof *pr);
+    if (!is_elf(path))
+        return launch_68k(p, path, doc, why, why_cap);
+    void *file;
+    uint32_t len;
+    int r = vfs_read_file(path, &file, &len, ELF_MAX_IMAGE + (1u << 20));
+    if (r) {
+        ksnprintf(why, (size_t)why_cap, "%s", vfs_strerror(r));
+        return r;
+    }
+    char ew[80];
+    r = elf_load(file, len, kmalloc, &pr->img, ew, sizeof ew);
+    kfree(file);
+    if (r) {
+        kfree(pr->img.mem);
+        memset(pr, 0, sizeof *pr);
+        ksnprintf(why, (size_t)why_cap, "it is %s", ew);
+        return E_INVAL;
+    }
+    icache_sync_range((uintptr_t)pr->img.base, pr->img.size);
+    pr->stack = kmalloc(APP_STACK);
+    if (!pr->stack) {
+        kfree(pr->img.mem);
+        memset(pr, 0, sizeof *pr);
+        ksnprintf(why, (size_t)why_cap, "there is not enough memory");
+        return E_NOMEM;
+    }
+    pr->used = true;
+    set_names(pr, path);
+
+    /* its resource fork joins the chain, the Finder's current file stays */
+    int16_t saved = CurResFile();
+    pr->resfile = OpenResFilePath(path);
+    pr->curres = pr->resfile >= 0 ? pr->resfile : saved;
+    if (!new_heap(pr, 0)) {
+        if (pr->resfile >= 0)
+            CloseResFile(pr->resfile);
+        UseResFile(saved);
+        kfree(pr->stack);
+        kfree(pr->img.mem);
+        memset(pr, 0, sizeof *pr);
+        ksnprintf(why, (size_t)why_cap, "there is not enough memory");
+        return E_NOMEM;
+    }
+    UseResFile(saved);
+    GetWMgrPort(&pr->port);
+
+    pr->api.magic = NF_API_MAGIC;
+    pr->api.version = NF_API_VERSION;
+    pr->api.count = (uint16_t)ARRAY_SIZE(nf_table);
+    pr->api.table = nf_table;
+    pr->api.guest_mem = guest_mem;
+    pr->api.path = pr->path;
+    pr->api.guest_size = guest_size;
+    char home[sizeof pr->path];                 /* its default folder: its own */
+    ksnprintf(home, sizeof home, "%s", path);
+    for (int i = (int)strlen(home) - 1; i > 0; i--)
+        if (home[i] == '/') {
+            home[i] = 0;
+            break;
+        }
+    fm_proc_init(&pr->fm, home);
+
+    nfae_required(&pr->ae, doc);                /* Open Application, or Open Documents */
+    start_context(pr, p);
+    kprintf("process: \"%s\" loaded at %p, %lu KB, %d relocations\n", pr->name, (void *)pr->img.base,
+            (unsigned long)(pr->img.size >> 10), pr->img.relocs);
+    set_front(p);
+    run(p);                                     /* until it first waits */
+    return 0;
+}
+
+/* ---- faults ---- */
+static const char *fault_reason(uint32_t ec)
+{
+    switch (ec) {
+    case 0x07: return "it used the floating-point unit, which native applications can't use yet";
+    case 0x00:
+    case 0x0e: return "it ran an instruction the processor doesn't know";
+    case 0x20:
+    case 0x21: return "it jumped to an address with no code";
+    case 0x22: return "it jumped to a misaligned address";
+    case 0x24:
+    case 0x25: return "it used memory it doesn't own";
+    case 0x26: return "its stack was misaligned";
+    case 0x3c: return "it stopped at a breakpoint";
+    default:   return "of a processor exception";
+    }
+}
+
+void proc_fault(uint64_t esr, uint64_t elr, uint64_t far)
+{
+    if (!desk || thread_current() != desk || cur == 0 || this_cpu()->noff != 0)
+        return;                                 /* not an application's, or inside a lock */
+    struct process *pr = &procs[cur];
+    uint32_t ec = (uint32_t)(esr >> 26) & 0x3f;
+    ksnprintf(pr->why, sizeof pr->why, "%s", fault_reason(ec));
+    uintptr_t b = (uintptr_t)pr->img.base;
+    kprintf("process: \"%s\" crashed: %s (ESR %08lx, PC %016lx = image + %lx, FAR %016lx)\n", pr->name,
+            pr->why, (unsigned long)esr, (unsigned long)elr,
+            (unsigned long)(elr >= b && elr < b + pr->img.size ? elr - b : 0), (unsigned long)far);
+    pr->crashed = pr->done = true;
+    /* Back to the Finder for good: its stack (and the exception frame on
+     * it) is abandoned. The Finder runs with interrupts on. */
+    cur = 0;
+    if (procs[0].port)
+        SetPort(procs[0].port);
+    UseResFile(procs[0].curres);
+    SetZone(SystemZone());
+    struct context gone;
+    __asm__ volatile("msr daifclr, #2" ::: "memory");
+    context_switch(&gone, &procs[0].ctx);
+}

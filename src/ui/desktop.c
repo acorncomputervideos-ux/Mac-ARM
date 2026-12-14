@@ -22,6 +22,8 @@
  *
  * Runs as a kernel thread pinned to core 0.
  */
+#include "version.h"
+#include "ui/bootscreen.h"
 #include "ui/desktop.h"
 #include "ui/art.h"
 #include "gfx/gfx.h"
@@ -54,73 +56,110 @@
 #include "ui/wm.h"
 #include "ui/uidraw.h"
 #include "vfs.h"
-#include "apps/app.h"
-#include "toolbox/datetime.h"
+#include "toolbox/process.h"
+#include "toolbox/utils.h"
+#include "toolbox/kchr.h"
+#include "clock.h"
 
 /* ---- State --------------------------------------------------------------- */
 static uint64_t g_boot_el;
 static uint64_t g_boot_us;
 
-static WindowPtr wins[WIN_QD + 1];          /* one window per kind, made on first use */
-static ControlHandle sbar[WIN_QD + 1];      /* vertical scroll bars: Files, Text */
-static ControlHandle radios[3];             /* Desktop Settings: picture mode */
+static WindowPtr wins[WIN_LAST + 1];          /* one window per kind, made on first use */
+static ControlHandle sbar[WIN_LAST + 1];      /* vertical scroll bars: Files, Text */
+static ControlHandle radios[PANEL_MODES];             /* Desktop Settings: picture mode */
 
-enum { SEL_NONE = -1, SEL_SD = 0, SEL_BIN = 1 };
+/* Desktop icons: the card, the Bin (at the bottom), and each other
+ * volume (an HFS partition or a mounted disk image) below the card:
+ * volume i (from 1) is icon SEL_VOL + i - 1. */
+enum { SEL_NONE = -1, SEL_SD = 0, SEL_BIN = 1, SEL_WEB = 2, SEL_VOL = 3 };
+#define MAX_DESK_VOLS 8
 static int icon_sel = SEL_NONE;
 static int last_click_icon = SEL_NONE;
 static uint32_t last_click_when;
 
 /* menu IDs and item numbers (tools/mkrom.py) */
 enum { MENU_APPLE = 128, MENU_FILE, MENU_EDIT, MENU_VIEW, MENU_SPECIAL, MENU_HELP };
-enum { I_ABOUT = 1, I_DESKSET = 3 };
+enum { I_ABOUT = 1, I_APPEARANCE = 3, I_DATETIME = 4, I_DESKSET = 5, I_KEYBOARD = 6, I_MOUSE = 7,
+       I_NETWORK = 8, I_SOUND = 9, I_WIFI = 10 };
 enum { I_NEW_FOLDER = 1, I_OPEN = 2, I_OPEN_VOLUME = 3, I_GET_INFO = 5, I_DUPLICATE = 6, I_MOVE_TO_BIN = 8,
-       I_CLOSE = 10 };
-enum { I_AS_ICONS = 1, I_AS_LIST = 2, I_CLEAN_UP = 4 };
-enum { I_EMPTY_BIN = 1, I_MEMTEST = 2, I_CPU = 3, I_PDEMO = 4, I_QDDEMO = 5, I_RESTART = 7, I_SHUTDOWN = 8 };
+       I_PUT_AWAY = 9, I_CLOSE = 11 };
+enum { I_AS_ICONS = 1, I_AS_LIST = 2, I_BY_NAME = 4, I_BY_KIND = 7, I_CLEAN_UP = 9 };
+enum { I_SELECT_ALL = 7 };
+enum { I_EMPTY_BIN = 1, I_EJECT = 2, I_MEMTEST = 3, I_CPU = 4, I_PDEMO = 5, I_QDDEMO = 6, I_RESTART = 8, I_SHUTDOWN = 9 };
 /* dialogs and alerts (tools/mkrom.py) */
 enum { ALRT_RESTART = 128, ALRT_SHUTDOWN = 129, ALRT_ERROR = 130, DLOG_NEW_FOLDER = 128 };
 enum { NF_CREATE = 1, NF_CANCEL = 2, NF_NAME = 4 };
 
 /* ---- Menu bar extras ------------------------------------------------------ */
-/* Four small per-core load bars left of the clock. */
-static void draw_cpu_meter(void)
+/* The time as the menu bar shows it: "Wed 2:05 PM" or "Wed 14:05". */
+void clock_text(uint32_t secs, char *buf, size_t n, bool weekday)
 {
-    int x0 = screen.w - 170;
-    gfx_fill(R(x0, 2, 4 * 7, MENU_H - 4), C_PLAT);
-    for (int i = 0; i < MAX_CPUS; i++) {
-        rect_t b = R(x0 + i * 7, 3, 5, MENU_H - 6);
-        gfx_frame(b, cpus[i].online ? C_SHADOW : C_DISABLED);
-        int h = (int)(cpus[i].load_pct * (uint32_t)(b.h - 2) / 100);
-        if (h)
-            gfx_fill(R(b.x + 1, b.y + b.h - 1 - h, 3, h), cpus[i].load_pct > 75 ? 0xcc5544 : 0x33aa55);
+    static const char days[] = "SunMonTueWedThuFriSat";
+    DateTimeRec d;
+    SecondsToDate(secs, &d);
+    char day[5] = "";
+    if (weekday) {
+        memcpy(day, days + (d.dayOfWeek - 1) * 3, 3);
+        day[3] = ' ';
+        day[4] = 0;
     }
+    if (clock_24h())
+        ksnprintf(buf, n, "%s%d:%02d", day, d.hour, d.minute);
+    else
+        ksnprintf(buf, n, "%s%d:%02d %s", day, (d.hour + 11) % 12 + 1, d.minute, d.hour < 12 ? "AM" : "PM");
 }
 
-/* The time of day once the clock has been set (Date & Time), else the
- * time since boot. */
 static void draw_clock(void)
 {
-    char buf[32];
-    if (dt_clock_set()) {
-        uint32_t t;
-        GetDateTime(&t);
-        dt_format_time(t, false, buf, sizeof buf);
-    } else {
-        uint64_t s = (timer_us() - g_boot_us) / 1000000;
-        ksnprintf(buf, sizeof buf, "Up %u:%02u:%02u",
-                  (unsigned)(s / 3600), (unsigned)(s / 60 % 60), (unsigned)(s % 60));
-    }
+    char buf[32] = "";
+    if (clock_in_menubar())
+        clock_text(clock_now(), buf, sizeof buf, true);
     int w = gfx_text_width(buf);
     gfx_fill(R(screen.w - 130, 1, 130 - 12, MENU_H - 2), C_PLAT);
     gfx_text(screen.w - 12 - w, 4, buf, C_BLACK);
-    draw_cpu_meter();
 }
 
+
+/* The Ninefold icon, 16 pixels in the 20-pixel bar, blended by its alpha
+ * onto the title's grey or, while the menu is down, its highlight. */
+static void draw_logo(int x, int y, bool hilited);
+
+/* The Application menu's title: the front application's icon at half
+ * size (each pixel the average of the opaque ones of its four), or, for
+ * the Finder, the system's. */
+static void draw_app_icon(int x, int y, bool hilited)
+{
+    const struct icon32 *ic = proc_icon(proc_front());
+    if (!ic) {
+        draw_logo(x + 1, y + 2, hilited);
+        return;
+    }
+    uint32_t px[16 * 16];
+    icon_half(ic, px, false);
+    for (int sy = 0; sy < 16; sy++)
+        for (int sx = 0; sx < 16; sx++) {
+            uint32_t c = px[sy * 16 + sx];
+            if (c != ICON_CLEAR)
+                gfx_pixel(x + sx, y + sy, icon_over(c, c >> 24 ? gfx_get_pixel(x + sx, y + sy) : 0));
+        }
+}
 
 static void draw_logo(int x, int y, bool hilited)
 {
     (void)hilited;
-    gfx_pixmap(x, y - 1, &logo_pm);         /* 14 high, in a 20-pixel bar */
+    x -= 1;
+    y -= 2;
+    for (int j = 0; j < 16; j++)
+        for (int i = 0; i < 16; i++) {
+            uint32_t p = brand_icon16[j * 16 + i], a = p >> 24;
+            if (!a)
+                continue;
+            uint32_t b = a == 255 ? 0 : gfx_get_pixel(x + i, y + j), c = 0;
+            for (int s = 0; s < 24; s += 8)
+                c |= ((((p >> s) & 0xff) * a + ((b >> s) & 0xff) * (255 - a)) / 255) << s;
+            gfx_pixel(x + i, y + j, c);
+        }
 }
 
 /* ---- Window contents ------------------------------------------------------ */
@@ -142,47 +181,135 @@ static void content_lines(rect_t r, int y, const char *const *lines, int n)
         ui_text(r.x + 20, y + i * lh, lines[i], C_BLACK);
 }
 
+/* "1,024 MB", "903 MB", "1.3 MB", "640 K" */
+static void fmt_mem(char *out, int cap, uint64_t bytes)
+{
+    uint64_t kb = bytes >> 10, mb = bytes >> 20;
+    if (kb < 1024)
+        ksnprintf(out, cap, "%u K", (unsigned)kb);
+    else if (mb < 10)
+        ksnprintf(out, cap, "%u.%u MB", (unsigned)mb, (unsigned)((bytes - (mb << 20)) * 10 >> 20));
+    else if (mb >= 1000)
+        ksnprintf(out, cap, "%u,%03u MB", (unsigned)(mb / 1000), (unsigned)(mb % 1000));
+    else
+        ksnprintf(out, cap, "%u MB", (unsigned)mb);
+}
+
+/* A 16x16 icon at x, y over white: 0xTTRRGGBB pixels (icon_half's) */
+static void about_icon16(int x, int y, const uint32_t *px)
+{
+    uint32_t row[16];
+    for (int j = 0; j < 16; j++) {
+        for (int i = 0; i < 16; i++)
+            row[i] = icon_over(px[j * 16 + i], C_WHITE);
+        ui_blit(x, y + j, 16, 1, row, 16);
+    }
+}
+
+/* One program's row: its icon, name, the memory it was given and a bar
+ * with the part in use filled, as About This Computer shows them. */
+/* the brand icon's 0xAARRGGBB (alpha) as icon pixels (0xTT: transparency) */
+static const uint32_t *brand16_as_icon(void)
+{
+    static uint32_t px[16 * 16];
+    for (int i = 0; i < 16 * 16; i++)
+        px[i] = (255 - (brand_icon16[i] >> 24)) << 24 | (brand_icon16[i] & 0xffffff);
+    return px;
+}
+
+static void about_row(rect_t c, int y, const uint32_t *icon16, const char *name, uint64_t given, uint64_t used)
+{
+    char sz[24];
+    if (icon16)
+        about_icon16(c.x + 16, y + 1, icon16);
+    ui_text_clipped(c.x + 40, y + 2, name, 190, C_BLACK);
+    fmt_mem(sz, sizeof sz, given);
+    ui_text(c.x + 300 - ui_text_width(sz), y + 2, sz, C_BLACK);
+    rect_t bar = R(c.x + 316, y + 5, c.w - 336, 10);
+    ui_fill(bar, C_WHITE);
+    ui_fill(R(bar.x + 1, bar.y + 1, bar.w - 2, bar.h - 2), C_PLAT_LT);
+    int fill = given ? (int)((uint64_t)(bar.w - 2) * MIN(used, given) / given) : 0;
+    ui_fill(R(bar.x + 1, bar.y + 1, MAX(fill, 1), bar.h - 2), C_FILL);
+    ui_frame(bar, C_BLACK);
+}
+
+/* About This Computer: laid out as Mac OS 8 and 9 lay theirs out (the
+ * system's logo and version, the memory figures, then each program with
+ * the memory it has and how much of it is in use); Ninefold's own
+ * drawing and artwork. */
 static void draw_about(rect_t r)
 {
-    char l[9][80];
-    draw_window_frame(r, "About Ninefold");
+    char v[96];
+    draw_window_frame(r, "About This Computer");
+    rect_t c = window_content(r);
+    int lw, lh, fh = ui_font_height() + 5;
+    bootscreen_about_logo_size(&lw, &lh);
+    bootscreen_about_logo(c.x + 12, c.y + 10, C_WHITE);
 
-    int y = r.y + TITLE_H + 14;
-    ui_blit_keyed(r.x + 18, y - 4, 32, 32, logo32, 32);
-    ui_text(r.x + 60, y, "Ninefold 0.18 - Milestone 7g", C_BLACK);
-    ui_text(r.x + 60, y + 15, "bare-metal AArch64, no Linux underneath", C_SHADOW);
-    y += 40;
-    ui_hline(r.x + 16, y - 8, r.w - 32, C_PLAT_DK);
+    int x = c.x + lw + 30, vx = x + 140, y = c.y + 14;
+    ui_text(x, y, "Version: Ninefold " NINEFOLD_VERSION, C_BLACK);
+    ui_text(x, y + 15, "Milestone " NINEFOLD_MILESTONE ", bare-metal AArch64", C_SHADOW);
+    y += 38;
+    uint64_t used_pages = pmm_total_pages() - pmm_free_pages();
+    struct { const char *label; char val[64]; } facts[4] = { { "Built-in Memory:", "" }, { "Virtual Memory:", "Off" },
+                                                            { "Unused Memory:", "" }, { "Processor:", "" } };
+    fmt_mem(facts[0].val, 64, (uint64_t)board.ram_mb << 20);
+    fmt_mem(facts[2].val, 64, (uint64_t)pmm_free_pages() << 12);
+    ksnprintf(facts[3].val, 64, "%s, %u MHz", board.cpu_name, board.arm_clock_hz / 1000000);
+    for (int i = 0; i < 4; i++) {
+        ui_text(x, y + i * fh, facts[i].label, C_BLACK);
+        ui_text_clipped(vx, y + i * fh, facts[i].val, c.x + c.w - vx - 10, C_BLACK);
+    }
 
-    ksnprintf(l[0], 80, "Computer:   %s", board.model);
-    ksnprintf(l[1], 80, "Processor:  %s @ %u MHz", board.cpu_name, board.arm_clock_hz / 1000000);
-    ksnprintf(l[2], 80, "Built-in memory: %u MB", board.ram_mb);
-    ksnprintf(l[3], 80, "Usable RAM: %lu MB in %d region(s) (%s)", memmap_total_ram() >> 20,
-              memmap.nram, memmap.from_dtb ? "device tree" : "mailbox");
-    ksnprintf(l[4], 80, "Free: %lu MB   kernel heap: %lu KB   GPU: %u MB",
-              (uint64_t)(pmm_free_pages() >> 8), (uint64_t)(heap_bytes_in_use() >> 10),
+    /* the line under the top, as a groove */
+    int top = c.y + MAX(lh + 20, 14 + 38 + 4 * fh + 6);
+    ui_hline(c.x + 8, top, c.w - 16, C_PLAT_DK);
+    ui_hline(c.x + 8, top + 1, c.w - 16, C_PLAT_LT);
+
+    /* The programs: Ninefold itself, then each application. */
+    int ry = top + 8, row_h = 22, bottom = c.y + c.h - 2 * (ui_font_height() + 3) - 10;
+    uint64_t apps_given = 0;
+    for (int p = 1; p < MAX_PROCESSES; p++) {
+        uint32_t g, u;
+        if (proc_memory(p, &g, &u))
+            apps_given += g;
+    }
+    uint64_t sys = (used_pages << 12) > apps_given ? (used_pages << 12) - apps_given : 0;
+    about_row(c, ry, brand16_as_icon(), "Ninefold", sys, sys);
+    ry += row_h;
+    int hidden = 0;
+    for (int p = 1; p < MAX_PROCESSES; p++) {
+        uint32_t g, u;
+        if (!proc_memory(p, &g, &u))
+            continue;
+        if (ry + row_h > bottom) {
+            hidden++;
+            continue;
+        }
+        uint32_t px[16 * 16];
+        const struct icon32 *ic = proc_icon(p);
+        static struct icon32 generic;
+        if (!ic && icon_get_family(kGenericApplicationIconResource, false, &generic))
+            ic = &generic;
+        if (ic)
+            icon_half(ic, px, false);
+        about_row(c, ry, ic ? px : NULL, proc_name(p) ? proc_name(p) : "?", g, u);
+        ry += row_h;
+    }
+    if (hidden) {
+        ksnprintf(v, sizeof v, "and %d more", hidden);
+        ui_text(c.x + 40, ry + 2, v, C_SHADOW);
+    }
+
+    /* the details, small and grey, at the foot */
+    int fy = c.y + c.h - 2 * (ui_font_height() + 3) - 6;
+    ui_hline(c.x + 8, fy - 4, c.w - 16, C_PLAT_LT);
+    ksnprintf(v, sizeof v, "%s   Display %ux%u   GPU memory %u MB", board.model, fb.width, fb.height,
               board.vc_mem_size >> 20);
-    ksnprintf(l[5], 80, "Display:    %ux%u, 32-bit", fb.width, fb.height);
-    ksnprintf(l[6], 80, "Firmware:   0x%08x   Board rev 0x%06x", board.fw_revision, board.revision);
-    ksnprintf(l[7], 80, "Booted at EL%u, running at EL1", (unsigned)g_boot_el);
-    ksnprintf(l[8], 80, "MMU %s, caches %s, framebuffer %s", mmu_enabled() ? "on" : "off",
-              mmu_enabled() ? "on" : "off", mmu_attr_name((uintptr_t)fb.pixels));
-    const char *const lines[] = { l[0], l[1], l[2], l[3], l[4], l[5], l[6], l[7], l[8] };
-    content_lines(r, y, lines, 9);
-
-    /* Memory bar: GPU share | used by kernel | free. */
-    y += 9 * (ui_font_height() + 4) + 8;
-    int bw = r.w - 40;
-    rect_t bar = R(r.x + 20, y, bw, 14);
-    uint64_t total = board.ram_mb ? board.ram_mb : 1;
-    uint64_t used_mb = (pmm_total_pages() - pmm_free_pages()) >> 8;
-    int gpu = (int)((uint64_t)(board.vc_mem_size >> 20) * (uint64_t)bw / total);
-    int used = (int)(used_mb * (uint64_t)bw / total);
-    ui_fill(bar, 0x88aa66);
-    ui_fill(R(bar.x, bar.y, MAX(gpu, 2), bar.h), 0xcc6655);
-    ui_fill(R(bar.x + MAX(gpu, 2), bar.y, MAX(used, 2), bar.h), 0x5577cc);
-    ui_frame(bar, C_BLACK);
-    ui_text(r.x + 20, y + 18, "red: GPU   blue: in use   green: free", C_SHADOW);
+    ui_text_clipped(c.x + 16, fy, v, c.w - 32, C_SHADOW);
+    ksnprintf(v, sizeof v, "Firmware 0x%08x   rev 0x%06x   EL%u to EL1   MMU %s, framebuffer %s", board.fw_revision,
+              board.revision, (unsigned)g_boot_el, mmu_enabled() ? "on" : "off", mmu_attr_name((uintptr_t)fb.pixels));
+    ui_text_clipped(c.x + 16, fy + ui_font_height() + 3, v, c.w - 32, C_SHADOW);
 }
 
 static void draw_help(rect_t r)
@@ -200,6 +327,8 @@ static void draw_help(rect_t r)
         "Drag it to the Bin (or File > Move to Bin) to throw it",
         "away; Special > Empty Bin removes it for good. Return",
         "renames the selection; File > Duplicate makes a copy.",
+        "Applications (in Applications on the card) open the same",
+        "way; click a window to switch between them.",
         "",
         "Serial: GPIO14 = TX (pin 8), GPIO15 = RX (pin 10),",
         "GND (pin 6), 115200 baud 8N1, 3.3 V levels only.",
@@ -298,7 +427,7 @@ static void draw_cpu(rect_t r)
         rect_t bar = R(x + 60, y, 200, 15);
         ui_fill(bar, C_PLAT_LT);
         int w = c->online ? (int)(c->load_pct * 198 / 100) : 0;
-        ui_fill(R(bar.x + 1, bar.y + 1, w, bar.h - 2), c->load_pct > 75 ? 0xcc5544 : 0x5577cc);
+        ui_fill(R(bar.x + 1, bar.y + 1, w, bar.h - 2), c->load_pct > 75 ? 0xcc5544 : C_FILL);
         ui_frame(bar, C_SHADOW);
         if (c->online)
             ksnprintf(l, sizeof l, "%3u%%  %lu IRQs", c->load_pct, c->irqs);
@@ -380,6 +509,13 @@ static void draw_content(int kind, rect_t r)
     case WIN_TEXT:    viewer_draw_text(r); break;
     case WIN_PICTURE: viewer_draw_picture(r); break;
     case WIN_DESKSET: panel_draw(r); break;
+    case WIN_KEYBOARD: kbdpanel_draw(r); break;
+    case WIN_DATETIME: datepanel_draw(r); break;
+    case WIN_APPEARANCE: appearpanel_draw(r); break;
+    case WIN_SOUND:   soundpanel_draw(r); break;
+    case WIN_NETWORK: netpanel_draw(r); break;
+    case WIN_WIFI: wifipanel_draw(r); break;
+    case WIN_MOUSE: mousepanel_draw(r); break;
     case WIN_CPU:     draw_cpu(r); break;
     case WIN_DEMO:    draw_demo(r); break;
     default:          draw_window_frame(r, ""); break;
@@ -389,7 +525,7 @@ static void draw_content(int kind, rect_t r)
 /* ---- Windows ---------------------------------------------------------------- */
 static int kind_of(WindowPtr w)
 {
-    for (int k = 1; k <= WIN_QD; k++)
+    for (int k = 1; k <= WIN_LAST; k++)
         if (w && wins[k] == w)
             return k;
     return WIN_NONE;
@@ -520,7 +656,7 @@ static void set_active(int kind, bool active)
     if (sbar[kind])
         set_hilite(sbar[kind], active && GetControlMaximum(sbar[kind]) > 0);
     if (kind == WIN_DESKSET)
-        for (int i = 0; i < 3; i++)
+        for (int i = 0; i < PANEL_MODES; i++)
             if (radios[i])
                 set_hilite(radios[i], active && panel_mode_enabled(i));
 }
@@ -541,7 +677,7 @@ static void sync_controls(int kind)
         set_top(kind, GetControlValue(sbar[kind]));
     }
     if (kind == WIN_DESKSET)
-        for (int i = 0; i < 3; i++)
+        for (int i = 0; i < PANEL_MODES; i++)
             if (radios[i]) {
                 place(radios[i], qrect(panel_radio_rect(r, i)));
                 set_value(radios[i], panel_mode() == i);
@@ -557,7 +693,7 @@ static void make_controls(int kind)
         if (sbar[kind])
             SetControlReference(sbar[kind], kind);
     } else if (kind == WIN_DESKSET) {
-        for (int i = 0; i < 3; i++) {
+        for (int i = 0; i < PANEL_MODES; i++) {
             Str255 t;
             c2pstr_copy(t, panel_mode_label(i));
             Rect b = { 0, 0, 18, 220 };
@@ -599,10 +735,6 @@ static void with_files_port(void (*fn)(bool), bool arg);
 
 static void close_window(WindowPtr w)
 {
-    if (app_of(w)) {
-        apps_close(w);
-        return;
-    }
     int kind = kind_of(w);
     if (kind == WIN_TEXT || kind == WIN_PICTURE)
         viewer_close();
@@ -629,10 +761,6 @@ static void draw_window(WindowPtr w)
 
 static void do_update(WindowPtr w)
 {
-    if (app_of(w)) {
-        apps_update(w);
-        return;
-    }
     GrafPtr save;
     GetPort(&save);
     SetPort(w);
@@ -689,11 +817,91 @@ static void scroll_by(int kind, int lines, int pages)
 }
 
 /* ---- Desktop -------------------------------------------------------------------- */
+/* The Web Browser on the card (Applications/Web Browser): its path in
+ * `out`, or false if the card has none. Its desktop icon shows only then. */
+static bool web_browser_path(char *out, int cap)
+{
+    static uint32_t seen = ~0u;
+    static bool there;
+    static char path[96];
+    if (vfs_generation() != seen) {             /* look again when the volumes change */
+        seen = vfs_generation();
+        struct vfs_volume *v = vfs_volume(0);
+        struct vfs_dirent st;
+        there = false;
+        if (v) {
+            ksnprintf(path, sizeof path, "/%s/Applications/Web Browser", v->name);
+            there = vfs_stat(path, &st) == 0 && !st.dir;
+        }
+    }
+    if (there && out)
+        ksnprintf(out, (size_t)cap, "%s", path);
+    return there;
+}
+
+static int desk_icons(void) { return SEL_VOL + MIN(MAX(vfs_volume_count() - 1, 0), MAX_DESK_VOLS); }
+
 static rect_t icon_rect(int i)
 {
     int x = screen.w - 80;
-    int y = MENU_H + 20 + i * 70;
-    return R(x, y, 64, 56);
+    if (i == SEL_BIN)
+        return R(x, screen.h - 80, 64, 56);
+    if (i == SEL_WEB)                           /* just above the Bin */
+        return R(x, screen.h - 150, 64, 56);
+    int slot = i == SEL_SD ? 0 : i - SEL_VOL + 1;
+    return R(x, MENU_H + 20 + slot * 70, 64, 56);
+}
+
+/* The volume an icon stands for, or NULL. */
+static struct vfs_volume *icon_volume(int i)
+{
+    if (i == SEL_SD)
+        return vfs_volume(0);
+    return i >= SEL_VOL && i < desk_icons() ? vfs_volume(i - SEL_VOL + 1) : NULL;
+}
+
+static void draw_icon(int i, const struct pixmap *pm, const char *label);
+static void draw_icon32(int i, const struct icon32 *ic, const char *label);
+
+/* A built-in icon family, decoded once (NULL if the ROM lacks it). */
+static const struct icon32 *rom_icon(int16_t id, struct icon32 **slot)
+{
+    if (!*slot) {
+        *slot = kmalloc(sizeof **slot);
+        if (*slot && !icon_get_family(id, false, *slot)) {
+            kfree(*slot);
+            *slot = NULL;
+        }
+    }
+    return *slot;
+}
+
+static const struct icon32 *disk_icon(void)
+{
+    static struct icon32 *ic;
+    return rom_icon(kGenericHardDiskIconResource, &ic);
+}
+
+/* The card, and the Bin empty and full: Ninefold's own families 9003,
+ * 9006 and 9007 (tools/icons.py); the old pixmaps if they are missing. */
+enum { IC_SD_CARD = 9003, IC_BIN_EMPTY = 9006, IC_BIN_FULL = 9007, IC_USB = 9008, IC_WEB = 9010 };
+
+static const struct icon32 *usb_icon(void)
+{
+    static struct icon32 *ic;
+    const struct icon32 *u = rom_icon(IC_USB, &ic);
+    return u ? u : disk_icon();
+}
+
+static void draw_rom_icon(int i, int16_t id, const struct pixmap *fallback, const char *label)
+{
+    static struct icon32 *cache[3];
+    int k = id == IC_SD_CARD ? 0 : id == IC_BIN_EMPTY ? 1 : 2;
+    const struct icon32 *ic = rom_icon(id, &cache[k]);
+    if (ic)
+        draw_icon32(i, ic, label);
+    else
+        draw_icon(i, fallback, label);
 }
 
 static void draw_icon(int i, const struct pixmap *pm, const char *label)
@@ -712,12 +920,42 @@ static void draw_icon(int i, const struct pixmap *pm, const char *label)
     gfx_text(lr.x + 2, lr.y + 1, label, icon_sel == i ? C_WHITE : C_BLACK);
 }
 
+static void draw_icon32(int i, const struct icon32 *ic, const char *label)
+{
+    rect_t r = icon_rect(i);
+    int cx = r.x + r.w / 2;
+    if (ic) {
+        static struct icon32 dark;
+        dark = *ic;
+        if (icon_sel == i)
+            icon_darken(&dark);
+        for (int y = 0; y < ICON_SIZE; y++)      /* straight to the screen, as the desktop draws */
+            for (int x = 0; x < ICON_SIZE; x++)
+                if (dark.px[y * ICON_SIZE + x] != ICON_CLEAR) {
+                    uint32_t c = dark.px[y * ICON_SIZE + x];
+                    gfx_pixel(cx - 16 + x, r.y + y, icon_over(c, c >> 24 ? gfx_get_pixel(cx - 16 + x, r.y + y) : 0));
+                }
+    }
+    int tw = gfx_text_width(label);
+    rect_t lr = R(cx - tw / 2 - 2, r.y + 36, tw + 4, gfx_font_height() + 2);
+    gfx_fill(lr, icon_sel == i ? C_BLACK : C_WHITE);
+    gfx_text(lr.x + 2, lr.y + 1, label, icon_sel == i ? C_WHITE : C_BLACK);
+}
+
 static void draw_desktop(void)
 {
     appearance_draw(R(0, MENU_H, screen.w, screen.h - MENU_H));
     const char *vn = storage_volume_name();
-    draw_icon(SEL_SD, &sdcard_pm, vn ? vn : (storage.state == STORAGE_PROBING ? "SD Card" : "No Card"));
-    draw_icon(SEL_BIN, files_bin_count() > 0 ? &bin_full_pm : &bin_pm, "Bin");
+    draw_rom_icon(SEL_SD, IC_SD_CARD, &sdcard_pm, vn ? vn : (storage.state == STORAGE_PROBING ? "SD Card" : "No Card"));
+    for (int i = SEL_VOL; i < desk_icons(); i++)
+        draw_icon32(i, storage_disk_kind(i - SEL_VOL + 1) == DISK_USB ? usb_icon() : disk_icon(),
+                    icon_volume(i)->name);
+    if (web_browser_path(NULL, 0)) {
+        static struct icon32 *web;
+        draw_icon32(SEL_WEB, rom_icon(IC_WEB, &web), "Web Browser");
+    }
+    bool full = files_bin_count() > 0;
+    draw_rom_icon(SEL_BIN, full ? IC_BIN_FULL : IC_BIN_EMPTY, full ? &bin_full_pm : &bin_pm, "Bin");
 }
 
 static void paint_desk_rect(const Rect *g, void *ctx)
@@ -739,28 +977,24 @@ static void repaint_desktop(void)
     PaintOne(0, GetGrayRgn());
 }
 
+/* The column of icons at the right (volumes come and go there). */
 static void repaint_icons(void)
 {
-    RgnHandle r = NewRgn(), t = NewRgn();
-    for (int i = 0; i < 2; i++) {
-        rect_t ir = icon_rect(i);
-        Rect q = { (int16_t)ir.y, (int16_t)(ir.x - 20), (int16_t)(ir.y + ir.h), (int16_t)(ir.x + ir.w + 20) };
-        RectRgn(t, &q);
-        UnionRgn(r, t, r);
-    }
+    RgnHandle r = NewRgn();
+    rect_t ir = icon_rect(SEL_SD);
+    SetRectRgn(r, (int16_t)(ir.x - 40), (int16_t)ir.y, (int16_t)screen.w, (int16_t)screen.h);
     PaintOne(0, r);
     DisposeRgn(r);
-    DisposeRgn(t);
 }
 
 /* Everything: after the fonts or the desktop picture changed. */
 static void repaint_all(void)
 {
-    for (int i = MENU_APPLE; i <= MENU_HELP; i++)
+    for (int i = MENU_APPLE; i <= MENU_HELP && proc_front() == 0; i++)   /* the Finder's menus */
         if (GetMenuHandle((int16_t)i))
             CalcMenuSize(GetMenuHandle((int16_t)i));
     DrawMenuBar();
-    for (int k = 1; k <= WIN_QD; k++)
+    for (int k = 1; k <= WIN_LAST; k++)
         update_title(k);
     PaintBehind(wm_first_window(), GetGrayRgn());
 }
@@ -860,6 +1094,78 @@ static void error_alert(const char *msg)
     c2pstr_copy(t, msg);
     ParamText(t, NULL, NULL, NULL);
     StopAlert(ALRT_ERROR, NULL);
+}
+
+/* Before Restart and Shut Down: applications are asked to quit (8k). */
+static bool quit_applications(const char *what)
+{
+    char why[160], msg[220];
+    if (proc_quit_all(why, sizeof why))
+        return true;
+    ksnprintf(msg, sizeof msg, "%s was cancelled: %s", what, why);
+    kprintf("desktop: %s\n", msg);
+    error_alert(msg);
+    return false;
+}
+
+/* Volumes came or went (a USB disk, a disk image): everything that
+ * remembers volumes by number starts again. */
+static void volumes_changed(void)
+{
+    static uint32_t seen = ~0u;
+    if (vfs_generation() == seen)
+        return;
+    seen = vfs_generation();
+    dt_reset();
+    files_volumes_changed();
+    if (icon_sel >= desk_icons())
+        icon_sel = SEL_NONE;
+}
+
+/* The Web Browser icon, double-clicked. */
+static void open_web_browser(void)
+{
+    char path[96], why[120], msg[200];
+    if (!web_browser_path(path, sizeof path))
+        return;
+    if (proc_open(path, NULL, why, sizeof why)) {
+        ksnprintf(msg, sizeof msg, "The Web Browser can't be opened: %s.", why);
+        error_alert(msg);
+    }
+}
+
+/* Put Away / Eject / dragging to the Bin, for a volume on the desktop
+ * (vfs index): unmount everything on its disk. */
+static void eject_volume(int vol)
+{
+    struct vfs_volume *v = vfs_volume(vol);
+    if (!v)
+        return;
+    char name[40], msg[200];
+    ksnprintf(name, sizeof name, "%s", v->name);
+    int r = storage_eject(vol);
+    if (r == E_INVAL) {
+        ksnprintf(msg, sizeof msg, "\"%s\" holds Ninefold and cannot be put away.", name);
+        error_alert(msg);
+    } else if (r == E_BUSY) {
+        ksnprintf(msg, sizeof msg, "The disk \"%s\" could not be put away, because it contains items "
+                  "that are in use.", name);
+        error_alert(msg);
+    } else if (r < 0) {
+        ksnprintf(msg, sizeof msg, "The disk \"%s\" could not be put away: %s.", name, vfs_strerror(r));
+        error_alert(msg);
+    } else {
+        kprintf("desktop: put away \"%s\"\n", name);
+    }
+    icon_sel = SEL_NONE;
+    volumes_changed();
+    repaint_all();
+}
+
+/* The desktop volume selected, as a vfs index, or -1. */
+static int selected_volume(void)
+{
+    return icon_sel >= SEL_VOL && icon_volume(icon_sel) ? icon_sel - SEL_VOL + 1 : -1;
 }
 
 /* File > New Folder: ask for a name, then make the folder in the folder
@@ -963,7 +1269,6 @@ static void empty_bin(void)
 
 static void adjust_menus(void)
 {
-    apps_adjust_edit(GetMenuHandle(MENU_EDIT));
     MenuHandle f = GetMenuHandle(MENU_FILE);
     if (!f)
         return;
@@ -979,17 +1284,35 @@ static void adjust_menus(void)
         DisableItem(f, I_DUPLICATE);
         DisableItem(f, I_MOVE_TO_BIN);
     }
+    bool desk_vol = selected_volume() >= 0 && kind_of(FrontWindow()) != WIN_FILES;
+    if ((can && files_showing_bin()) || desk_vol)
+        EnableItem(f, I_PUT_AWAY);
+    else
+        DisableItem(f, I_PUT_AWAY);
     MenuHandle sp = GetMenuHandle(MENU_SPECIAL);
     if (sp) {
         if (files_bin_count() > 0)
             EnableItem(sp, I_EMPTY_BIN);
         else
             DisableItem(sp, I_EMPTY_BIN);
+        if (selected_volume() >= 0)
+            EnableItem(sp, I_EJECT);
+        else
+            DisableItem(sp, I_EJECT);
     }
     MenuHandle v = GetMenuHandle(MENU_VIEW);
     if (v) {
         CheckItem(v, I_AS_ICONS, files_get_view() == FILES_ICONS);
         CheckItem(v, I_AS_LIST, files_get_view() == FILES_LIST);
+        for (int i = I_BY_NAME; i <= I_BY_KIND; i++)    /* the menu's order is the enum's */
+            CheckItem(v, (int16_t)i, (int)files_get_sort() == i - I_BY_NAME);
+    }
+    MenuHandle ed = GetMenuHandle(MENU_EDIT);
+    if (ed) {
+        if (kind_of(FrontWindow()) == WIN_FILES)
+            EnableItem(ed, I_SELECT_ALL);
+        else
+            DisableItem(ed, I_SELECT_ALL);
     }
 }
 
@@ -1006,13 +1329,10 @@ static void do_command(int32_t choice)
     }
     switch (id) {
     case MENU_APPLE:
-        if (item == I_ABOUT || item == I_DESKSET)
-            open_kind(item == I_DESKSET ? WIN_DESKSET : WIN_ABOUT);
-        else
-            apps_menu_item(item);
-        break;
-    case MENU_EDIT:
-        apps_edit(item);
+        open_kind(item == I_DESKSET ? WIN_DESKSET : item == I_KEYBOARD ? WIN_KEYBOARD
+                  : item == I_DATETIME ? WIN_DATETIME : item == I_APPEARANCE ? WIN_APPEARANCE
+                  : item == I_SOUND ? WIN_SOUND : item == I_NETWORK ? WIN_NETWORK
+                  : item == I_WIFI ? WIN_WIFI : item == I_MOUSE ? WIN_MOUSE : WIN_ABOUT);
         break;
     case MENU_FILE:
         if (item == I_NEW_FOLDER) {
@@ -1039,8 +1359,21 @@ static void do_command(int32_t choice)
             sync_controls(WIN_FILES);
             refresh(WIN_FILES);
             repaint_icons();
+        } else if (item == I_PUT_AWAY && kind_of(FrontWindow()) != WIN_FILES && selected_volume() >= 0) {
+            eject_volume(selected_volume());
+        } else if (item == I_PUT_AWAY && kind_of(FrontWindow()) == WIN_FILES) {
+            files_put_away();
+            sync_controls(WIN_FILES);
+            refresh(WIN_FILES);
+            repaint_icons();
         } else if (item == I_CLOSE && FrontWindow()) {
             close_window(FrontWindow());
+        }
+        break;
+    case MENU_EDIT:
+        if (item == I_SELECT_ALL && kind_of(FrontWindow()) == WIN_FILES) {
+            files_select_all();
+            refresh(WIN_FILES);
         }
         break;
     case MENU_VIEW:
@@ -1052,6 +1385,12 @@ static void do_command(int32_t choice)
                 refresh(WIN_FILES);
             }
             repaint_desktop();
+        } else if (item >= I_BY_NAME && item <= I_BY_KIND) {
+            files_set_sort((enum files_sort)(item - I_BY_NAME));
+            if (wins[WIN_FILES]) {
+                sync_controls(WIN_FILES);
+                refresh(WIN_FILES);
+            }
         } else if (item == I_AS_ICONS || item == I_AS_LIST) {
             files_set_view(item == I_AS_ICONS ? FILES_ICONS : FILES_LIST);
             if (wins[WIN_FILES]) {
@@ -1062,6 +1401,10 @@ static void do_command(int32_t choice)
         break;
     case MENU_SPECIAL:
         switch (item) {
+        case I_EJECT:
+            if (selected_volume() >= 0)
+                eject_volume(selected_volume());
+            break;
         case I_EMPTY_BIN:
             empty_bin();
             break;
@@ -1074,14 +1417,14 @@ static void do_command(int32_t choice)
         case I_PDEMO:    demo_begin(); break;
         case I_QDDEMO:   open_kind(WIN_QD); break;
         case I_RESTART:
-            if (CautionAlert(ALRT_RESTART, NULL) == 1 && apps_quit_all()) {
-                dt_save();
+            if (CautionAlert(ALRT_RESTART, NULL) == 1 && quit_applications("Restart")) {
+                clock_save();
                 system_restart();
             }
             break;
         case I_SHUTDOWN:
-            if (CautionAlert(ALRT_SHUTDOWN, NULL) == 1 && apps_quit_all()) {
-                dt_save();
+            if (CautionAlert(ALRT_SHUTDOWN, NULL) == 1 && quit_applications("Shut Down")) {
+                clock_save();
                 system_shutdown();
             }
             break;
@@ -1089,9 +1432,6 @@ static void do_command(int32_t choice)
         break;
     case MENU_HELP:
         open_kind(WIN_HELP);
-        break;
-    default:
-        apps_menu_command(id, item);
         break;
     }
     HiliteMenu(0);
@@ -1136,19 +1476,6 @@ static void files_opened(int k)
     update_title(WIN_FILES);
     sync_controls(WIN_FILES);
     refresh(WIN_FILES);
-    /* Text opens in the Text Editor when it fits (32 KB), else in the
-     * read-only viewer. */
-    if (k == WIN_TEXT && editor_open_file(viewer_path())) {
-        viewer_close();
-        hide_kind(WIN_TEXT);
-        return;
-    }
-    /* Pictures open in Paint while Paint is open. */
-    if (k == WIN_PICTURE && paint_open_file(viewer_path())) {
-        viewer_close();
-        hide_kind(WIN_PICTURE);
-        return;
-    }
     if (k == WIN_TEXT || k == WIN_PICTURE)
         open_viewer(k);
 }
@@ -1175,6 +1502,31 @@ static bool drag_begins(WindowPtr w, Point p)
     return drag;
 }
 
+/* A selection rectangle, from an empty place in a Files window to where
+ * the mouse comes up (p: local); the window is redrawn as it goes. */
+static void marquee(WindowPtr w, rect_t r, Point p)
+{
+    GrafPtr save;
+    GetPort(&save);
+    SetPort(w);
+    bool extend = (em_modifiers() & (shiftKey | cmdKey)) != 0;
+    Point last = p;
+    EventRecord e;
+    while (StillDown()) {
+        Point q;
+        GetMouse(&q);
+        if (q.h != last.h || q.v != last.v) {
+            last = q;
+            files_marquee_to(r, q.h, q.v, extend);
+            redraw_now(w);
+        }
+        WaitNextEvent(0, &e, 1, 0);
+    }
+    files_marquee_end();
+    SetPort(save);
+    refresh(WIN_FILES);
+}
+
 static void content_click(WindowPtr w, Point p, uint32_t when)
 {
     int kind = kind_of(w);
@@ -1198,10 +1550,15 @@ static void content_click(WindowPtr w, Point p, uint32_t when)
         int k = files_click(r, p.h, p.v, when);
         if (k == WIN_FILES && files_can_drag(r, p.h, p.v)) {
             refresh(WIN_FILES);                 /* show the selection before it moves */
+            redraw_now(w);
             if (drag_begins(w, p)) {
                 k = files_drag(r, p.h, p.v, gp.h - p.h, gp.v - p.v);
                 repaint_icons();                /* the Bin may be full now */
+            } else {
+                files_click_up();
             }
+        } else if (k == WIN_FILES && files_marquee_begin(r, p.h, p.v)) {
+            marquee(w, r, p);
         }
         files_opened(k);
         break;
@@ -1219,26 +1576,65 @@ static void content_click(WindowPtr w, Point p, uint32_t when)
             refresh(WIN_DESKSET);
         }
         break;
+    case WIN_KEYBOARD:
+        if (kbdpanel_click(r, p.h, p.v))
+            refresh(WIN_KEYBOARD);
+        break;
+    case WIN_APPEARANCE:
+        if (appearpanel_click(r, p.h, p.v)) {
+            sync_controls(WIN_DESKSET);         /* the theme may have set a picture */
+            repaint_all();                      /* new colours everywhere */
+        }
+        break;
+    case WIN_SOUND:
+        if (soundpanel_click(r, p.h, p.v))
+            refresh(WIN_SOUND);
+        break;
+    case WIN_MOUSE:
+        if (mousepanel_click(r, p.h, p.v))
+            refresh(WIN_MOUSE);
+        break;
+    case WIN_NETWORK:
+        if (netpanel_click(r, p.h, p.v))
+            refresh(WIN_NETWORK);
+        break;
+    case WIN_WIFI:
+        if (wifipanel_click(r, p.h, p.v))
+            refresh(WIN_WIFI);
+        break;
+    case WIN_DATETIME: {
+        bool redraw;
+        if (datepanel_click(r, p.h, p.v, &redraw))
+            draw_clock();
+        if (redraw)
+            refresh(WIN_DATETIME);
+        break;
+    }
     }
 }
 
-int desktop_drop_target(int gx, int gy)
+int desktop_drop_target(int gx, int gy, char *dir, int cap)
 {
     WindowPtr w;
     if (FindWindow((Point){ (int16_t)gy, (int16_t)gx }, &w) != inDesk)
         return DROP_NONE;
-    if (rect_contains(icon_rect(SEL_SD), gx, gy))
-        return DROP_CARD;
     if (rect_contains(icon_rect(SEL_BIN), gx, gy))
         return DROP_BIN;
+    for (int i = 0; i < desk_icons(); i++) {
+        struct vfs_volume *v = icon_volume(i);
+        if (v && rect_contains(icon_rect(i), gx, gy)) {
+            ksnprintf(dir, (size_t)cap, "/%s", v->name);
+            return DROP_VOLUME;
+        }
+    }
     return DROP_NONE;
 }
 
 static void desk_click(const EventRecord *e)
 {
     int hit = SEL_NONE;
-    for (int i = 0; i < 2; i++)
-        if (rect_contains(icon_rect(i), e->where.h, e->where.v))
+    for (int i = 0; i < desk_icons(); i++)
+        if (rect_contains(icon_rect(i), e->where.h, e->where.v) && (i != SEL_WEB || web_browser_path(NULL, 0)))
             hit = i;
     bool dbl = hit != SEL_NONE && hit == last_click_icon && e->when - last_click_when <= GetDblTime();
     last_click_icon = dbl ? SEL_NONE : hit;
@@ -1247,8 +1643,34 @@ static void desk_click(const EventRecord *e)
         icon_sel = hit;
         repaint_icons();
     }
+    /* A disk dragged to the Bin is put away. */
+    if (!dbl && hit >= SEL_VOL && icon_volume(hit) && StillDown()) {
+        rect_t ir = icon_rect(hit);
+        RgnHandle o = NewRgn();
+        SetRectRgn(o, (int16_t)ir.x, (int16_t)ir.y, (int16_t)(ir.x + ir.w), (int16_t)(ir.y + ir.h));
+        Rect anywhere = { -32000, -32000, 32000, 32000 };
+        int32_t off = DragGrayRgn(o, e->where, &anywhere, &anywhere, 0);
+        DisposeRgn(o);
+        if (off != (int32_t)0x80008000 && off) {      /* moved: a drag, not the first click of a double-click */
+            last_click_icon = SEL_NONE;
+            int ex = e->where.h + (int16_t)(off & 0xffff), ey = e->where.v + (int16_t)(off >> 16);
+            if (rect_contains(icon_rect(SEL_BIN), ex, ey))
+                eject_volume(hit - SEL_VOL + 1);
+        }
+        return;
+    }
     if (dbl && hit == SEL_SD)
         open_volume();
+    if (dbl && hit == SEL_WEB)
+        open_web_browser();
+    if (dbl && hit >= SEL_VOL && icon_volume(hit)) {
+        char path[40];
+        ksnprintf(path, sizeof path, "/%s", icon_volume(hit)->name);
+        files_open(path);
+        open_kind(WIN_FILES);
+        update_title(WIN_FILES);
+        refresh(WIN_FILES);
+    }
     if (dbl && hit == SEL_BIN && vfs_volume_count()) {
         files_open_bin();
         open_kind(WIN_FILES);
@@ -1279,17 +1701,8 @@ static void do_mouse_down(const EventRecord *e)
     case inZoomOut:
         if (TrackBox(w, e->where, (int16_t)part)) {
             ZoomWindow(w, (int16_t)part, true);
-            if (app_of(w))
-                apps_zoomed(w);
-            else
-                inval_window(w);            /* the layout follows the size */
+            inval_window(w);                /* the layout follows the size */
         }
-        break;
-    case inGrow:
-        if (w != FrontWindow())
-            SelectWindow(w);
-        else
-            apps_grow(w, e->where);
         break;
     case inCollapseBox:
         if (TrackBox(w, e->where, (int16_t)part))
@@ -1298,8 +1711,6 @@ static void do_mouse_down(const EventRecord *e)
     case inContent:
         if (w != FrontWindow())
             SelectWindow(w);
-        else if (app_of(w))
-            apps_click(w, e);
         else
             content_click(w, e->where, e->when);
         break;
@@ -1312,16 +1723,51 @@ static void do_mouse_down(const EventRecord *e)
 static void do_key(const EventRecord *e)
 {
     int c = (int)(e->message & charCodeMask), code = (int)((e->message & keyCodeMask) >> 8);
+    int arrow = code == 0x7b || c == 0x1c ? 0 : code == 0x7c || c == 0x1d ? 1
+              : code == 0x7e || c == 0x1e ? 2 : code == 0x7d || c == 0x1f ? 3 : -1;
+    bool in_files = kind_of(FrontWindow()) == WIN_FILES && !files_renaming();
+    if ((e->modifiers & cmdKey) && in_files && (c == 0x08 || code == 0x33)) {
+        do_command((int32_t)MENU_FILE << 16 | I_MOVE_TO_BIN);  /* Command-Delete */
+        return;
+    }
+    if ((e->modifiers & cmdKey) && in_files && (arrow == 2 || arrow == 3)) {
+        if (arrow == 2 ? files_enclosing() : files_has_selection()) {
+            if (arrow == 3)
+                files_opened(files_open_selection());           /* Command-Down: open */
+            sync_controls(WIN_FILES);
+            refresh(WIN_FILES);
+        }
+        return;
+    }
     if (e->modifiers & cmdKey) {
         adjust_menus();
         do_command(MenuKey((int16_t)c));
         return;
     }
-    if (app_of(FrontWindow())) {
-        apps_key(FrontWindow(), e);
+    int kind = kind_of(FrontWindow());
+    if (kind == WIN_KEYBOARD) {
+        if (kbdpanel_key((uint8_t)c))
+            refresh(WIN_KEYBOARD);
         return;
     }
-    int kind = kind_of(FrontWindow());
+    if (kind == WIN_NETWORK) {
+        if (netpanel_key((uint8_t)c))
+            refresh(WIN_NETWORK);
+        return;
+    }
+    if (kind == WIN_WIFI) {
+        if (wifipanel_key((uint8_t)c))
+            refresh(WIN_WIFI);
+        return;
+    }
+    if (kind == WIN_DATETIME) {
+        bool mb;
+        if (datepanel_key((uint8_t)c, (uint8_t)code, &mb))
+            refresh(WIN_DATETIME);
+        if (mb)
+            draw_clock();
+        return;
+    }
     if (kind == WIN_FILES && files_renaming()) {
         GrafPtr save;
         GetPort(&save);
@@ -1337,6 +1783,18 @@ static void do_key(const EventRecord *e)
             refresh(WIN_FILES);
         return;
     }
+    if (kind == WIN_FILES && arrow >= 0) {          /* move the selection */
+        files_arrow(outer_of(FrontWindow()), arrow);
+        sync_controls(WIN_FILES);
+        refresh(WIN_FILES);
+        return;
+    }
+    if (kind == WIN_FILES && c > ' ' && c < 0x7f) {  /* type a name to select it */
+        files_type(outer_of(FrontWindow()), (char)c, e->when);
+        sync_controls(WIN_FILES);
+        refresh(WIN_FILES);
+        return;
+    }
     if (kind == WIN_TEXT || kind == WIN_FILES) {    /* scroll */
         if (code == 0x7d || c == 0x1f)              scroll_by(kind, 1, 0);     /* down arrow */
         else if (code == 0x7e || c == 0x1e)         scroll_by(kind, -1, 0);    /* up arrow */
@@ -1349,15 +1807,52 @@ static void do_key(const EventRecord *e)
 
 static void do_disk(void)
 {
+    storage_reap();             /* USB disks pulled out */
+    volumes_changed();
     files_bin_changed();
     if (vfs_volume_count()) {
         if (toolbox_open_system())
             uifonts_load();
         appearance_load();
-        dt_load();
-        apps_settings_loaded();
+        static bool kbd_done;
+        if (!kbd_done) {                    /* the layout and other settings in settings.txt */
+            kbd_done = true;
+            kbd_load_setting();
+            mousepanel_load_setting();
+            prefs_load();
+        }
     }
     repaint_all();          /* new fonts, volume name, desktop picture */
+}
+
+/* An Apple event from an application (8k): Open Documents opens each
+ * item as a double-click would; Open Application is nothing to do. */
+static void do_apple_event(void)
+{
+    static char paths[8][256];
+    uint32_t cls, id;
+    int n = 0;
+    if (!proc_finder_event(&cls, &id, paths, 8, &n))
+        return;
+    OSErr err = -1708;                          /* errAEEventNotHandled */
+    if (cls == FOUR_CC('a', 'e', 'v', 't') && id == FOUR_CC('o', 'a', 'p', 'p'))
+        err = noErr;
+    else if (cls == FOUR_CC('a', 'e', 'v', 't') && id == FOUR_CC('o', 'd', 'o', 'c')) {
+        err = n ? noErr : -1715;                /* errAEParamMissed: no documents */
+        for (int i = 0; i < n; i++) {
+            enum win_kind k;
+            kprintf("desktop: an application asked to open %s\n", paths[i]);
+            struct vfs_dirent d;
+            bool folder = vfs_stat(paths[i], &d) == 0 && d.dir;
+            if (files_open_path(paths[i], &k))
+                err = -43;                      /* fnfErr */
+            else if (folder)
+                open_kind(WIN_FILES);           /* shows it */
+            else
+                files_opened(k);
+        }
+    }
+    proc_finder_done(err);
 }
 
 static void dispatch(const EventRecord *e)
@@ -1368,13 +1863,12 @@ static void dispatch(const EventRecord *e)
     case autoKey:     do_key(e); break;
     case updateEvt:   do_update((WindowPtr)e->message); break;
     case activateEvt:
-        if (app_of((WindowPtr)e->message))
-            apps_activate((WindowPtr)e->message, e->modifiers & activeFlag);
-        else if (kind_of((WindowPtr)e->message))
+        if (kind_of((WindowPtr)e->message))
             set_active(kind_of((WindowPtr)e->message), e->modifiers & activeFlag);
         break;
     case diskEvt:     do_disk(); break;
     case app1Evt:     demo_finished(e->message); break;
+    case 23:          do_apple_event(); break;      /* kHighLevelEvent */
     default:          break;
     }
 }
@@ -1384,8 +1878,19 @@ static void dispatch(const EventRecord *e)
 static void idle(void)
 {
     static uint64_t last_s;
+    char notice[200];
+    if (proc_take_notice(notice, sizeof notice))
+        error_alert(notice);                /* an application crashed */
+    static unsigned ends;
+    if (proc_ends() != ends) {                  /* it may have saved files */
+        ends = proc_ends();
+        files_bin_changed();
+        if (wins[WIN_FILES]) {
+            files_reread();
+            refresh(WIN_FILES);
+        }
+    }
     demo_progress();
-    apps_idle();
     if (dt_scanning()) {
         uint64_t t0 = timer_us();
         while (dt_step(1) && timer_us() - t0 < 10000) { }
@@ -1394,10 +1899,13 @@ static void idle(void)
     }
     if (files_desktop_changed())
         refresh(WIN_FILES);
-    static int bin_shown = -1;                  /* the Bin's icon: full or empty */
+    static int bin_shown = -1, vols_shown = -1; /* the Bin's icon: full or empty; the volumes */
     int full = files_bin_count() > 0;
-    if (full != bin_shown) {
+    if (full != bin_shown || (int)vfs_generation() != vols_shown) {
         bin_shown = full;
+        vols_shown = (int)vfs_generation();
+        if (icon_sel >= desk_icons())
+            icon_sel = SEL_NONE;
         repaint_icons();
     }
     if (wins[WIN_FILES] && wm_is_visible(wins[WIN_FILES])) {
@@ -1414,7 +1922,27 @@ static void idle(void)
         last_s = s;
         draw_clock();
         refresh(WIN_CPU);
+        if (wins[WIN_ABOUT]) {                  /* when its figures change */
+            static uint64_t about_sig;
+            uint64_t sig = pmm_free_pages();
+            for (int p = 1; p < MAX_PROCESSES; p++) {
+                uint32_t g, u;
+                if (proc_memory(p, &g, &u))
+                    sig = sig * 31 + g + (u >> 10) + (uint64_t)p;
+            }
+            if (sig != about_sig) {
+                about_sig = sig;
+                refresh(WIN_ABOUT);
+            }
+        }
+        if (datepanel_live())
+            refresh(WIN_DATETIME);
+        if (wins[WIN_NETWORK] && netpanel_changed())
+            refresh(WIN_NETWORK);
+        if (wins[WIN_WIFI] && wifipanel_changed())
+            refresh(WIN_WIFI);
     }
+    clock_idle();
 }
 
 /* While a modal dialog or alert is up: the other windows still update,
@@ -1434,8 +1962,14 @@ static void qd_dirty(int16_t top, int16_t left, int16_t bottom, int16_t right)
 }
 
 /* ---- Public ------------------------------------------------------------ */
-static bool start_toolbox(void)
+/* QuickDraw, the ROM's resources and its fonts: early, so the start-up
+ * screen can write with the System font while the SD card is read. */
+static bool start_fonts(void)
 {
+    static int done;                        /* 0: not tried, 1: ok, -1: failed */
+    if (done)
+        return done > 0;
+    done = -1;
     if (!screen.mac_order || !toolbox_init_quickdraw(screen.w, screen.h, screen.stride * 4)) {
         kprintf("desktop: QuickDraw is not available on this display\n");
         return false;
@@ -1446,8 +1980,19 @@ static bool start_toolbox(void)
         return false;
     }
     uifonts_load();                         /* the ROM's fonts, until the System file opens */
+    done = 1;
+    return true;
+}
+
+static bool start_toolbox(void)
+{
+    if (!start_fonts())
+        return false;
     mm_hooks.draw_logo = draw_logo;
     mm_hooks.draw_extras = draw_clock;
+    SetDateTimeSource(clock_now, clock_set);
+    mm_hooks.draw_app_icon = draw_app_icon;
+    mm_hooks.right_margin = 136;            /* the clock */
     wm_hooks.paint_desk = paint_desk;
     dm_hooks.other_event = dialog_event;
     InitWindows();
@@ -1458,9 +2003,9 @@ static bool start_toolbox(void)
         return false;
     }
     SetMenuBar(mbar);
-    apps_init(GetMenuHandle(MENU_APPLE));
     DrawMenuBar();
     eventsrc_init(screen.w, screen.h);
+    proc_init();                            /* native applications */
     return true;
 }
 
@@ -1484,6 +2029,9 @@ void desktop_init(uint64_t boot_el)
 
 void desktop_thread(void *arg)
 {
+    start_fonts();
+    bootscreen_fonts_ready();               /* with the System font, or the built-in one */
+    bootscreen_wait_for_storage();          /* the desktop draws over the start-up screen */
     desktop_init((uint64_t)(uintptr_t)arg);
     if (!wm_first_window())
         for (;;)
@@ -1499,12 +2047,10 @@ void desktop_thread(void *arg)
             sleep = MIN(sleep, 6u);
         if (dt_scanning())
             sleep = 1;
-        sleep = MIN(sleep, apps_sleep_ticks());
         EventRecord e;
         if (WaitNextEvent(everyEvent, &e, MAX(sleep, 1u), 0))
             dispatch(&e);
         idle();
-        apps_sync_menu();
     }
 }
 

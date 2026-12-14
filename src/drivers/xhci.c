@@ -66,7 +66,7 @@ struct trb {
 enum {
     TRB_NORMAL = 1, TRB_SETUP = 2, TRB_DATA = 3, TRB_STATUS = 4, TRB_LINK = 6,
     TRB_ENABLE_SLOT = 9, TRB_DISABLE_SLOT = 10, TRB_ADDRESS_DEV = 11,
-    TRB_CONFIG_EP = 12, TRB_EVAL_CTX = 13, TRB_RESET_EP = 14, TRB_SET_DEQ = 16,
+    TRB_CONFIG_EP = 12, TRB_EVAL_CTX = 13, TRB_RESET_EP = 14, TRB_STOP_EP = 15, TRB_SET_DEQ = 16,
     TRB_EV_TRANSFER = 32, TRB_EV_CMD = 33, TRB_EV_PORT = 34,
 };
 #define TRB_TYPE(t)  ((uint32_t)(t) << 10)
@@ -219,9 +219,14 @@ void xhci_poll(struct xhci *x)
                 }
             } else if (s && s->pipe[dci]) {
                 struct usb_pipe *p = s->pipe[dci];
-                p->busy = false;
-                if (p->complete)
-                    p->complete(p, (int)code, p->len - (int)MIN(resid, (uint32_t)p->len));
+                if (p->busy) {
+                    p->busy = false;
+                    p->code = (int)code;
+                    p->actual = p->len - (int)MIN(resid, (uint32_t)p->len);
+                    p->done = true;
+                    if (p->complete)
+                        p->complete(p, p->code, p->actual);
+                }
             }
         }
         /* Port status change events: the core rescans ports by polling
@@ -281,9 +286,21 @@ int xhci_init(struct xhci **out, uintptr_t mmio)
     if (!x)
         return E_NOMEM;
     x->base = mmio;
-    uint32_t cap = rd(mmio + CAP_CAPLENGTH);
-    if (cap == 0xffffffff || (cap & 0xff) < 0x20) {
-        kprintf("xhci: no controller at 0x%lx (read 0x%08x)\n", (uint64_t)mmio, cap);
+    /* CAPLENGTH is a multiple of 4 from 0x20, HCIVERSION 0.9 to 1.x. Over
+     * PCIe a chip that doesn't answer reads as 0xffffffff or 0xdeaddead:
+     * wait a little for it (its firmware may still be loading), then give
+     * up rather than use a nonsense offset. */
+    uint32_t cap = 0;
+    bool sane = false;
+    for (int i = 0; i < 50 && !sane; i++) {
+        cap = rd(mmio + CAP_CAPLENGTH);
+        uint32_t len = cap & 0xff, ver = cap >> 16;
+        sane = len >= 0x20 && len <= 0x80 && !(len & 3) && ver >= 0x0090 && ver < 0x0200;
+        if (!sane)
+            delay_us(10000);
+    }
+    if (!sane) {
+        kprintf("xhci: no working controller at 0x%lx (read 0x%08x)\n", (uint64_t)mmio, cap);
         kfree(x);
         return E_NODEV;
     }
@@ -295,8 +312,14 @@ int xhci_init(struct xhci **out, uintptr_t mmio)
     x->max_slots = MIN((int)(hcs1 & 0xff), XHCI_MAX_SLOTS);
     x->max_ports = (int)(hcs1 >> 24);
     x->csz = (hcc1 & 4) ? 64 : 32;
-    x->db = mmio + (rd(mmio + CAP_DBOFF) & ~3u);
-    x->rt = mmio + (rd(mmio + CAP_RTSOFF) & ~0x1fu);
+    uint32_t dboff = rd(mmio + CAP_DBOFF) & ~3u, rtsoff = rd(mmio + CAP_RTSOFF) & ~0x1fu;
+    if (dboff >= 0x100000 || rtsoff >= 0x100000 || !x->max_ports) {   /* outside the 1 MB window */
+        kprintf("xhci: nonsense registers (DBOFF 0x%x, RTSOFF 0x%x, %d ports)\n", dboff, rtsoff, x->max_ports);
+        kfree(x);
+        return E_NODEV;
+    }
+    x->db = mmio + dboff;
+    x->rt = mmio + rtsoff;
 
     bios_handoff(x, hcc1);
     if (!wait_reg(x->op + OP_USBSTS, STS_CNR, 0, 1000))
@@ -400,6 +423,11 @@ int xhci_port_reset(struct xhci *x, int port)
     return (int)PORT_SPEED(v);
 }
 
+/* Rings of pipes on unplugged devices, kept for the next pipe (the DMA
+ * pool never frees). */
+static struct ring *spare_rings[16];
+static int nspare;
+
 /* ---- devices -------------------------------------------------------------------- */
 static uint32_t ep0_ctx1(uint16_t mps)
 {
@@ -478,6 +506,12 @@ void xhci_disable_device(struct xhci *x, struct usb_device *d)
     if (!d->slot)
         return;
     command(x, 0, 0, TRB_TYPE(TRB_DISABLE_SLOT) | ((uint32_t)d->slot << 24), NULL);
+    struct xslot *s = d->hcpriv;
+    for (int i = 2; s && i < 32; i++)
+        if (s->pipe[i] && s->pipe[i]->ring && nspare < (int)(sizeof spare_rings / sizeof *spare_rings)) {
+            spare_rings[nspare++] = s->pipe[i]->ring;
+            s->pipe[i]->ring = NULL;
+        }
     x->dcbaa[d->slot] = 0;
     x->slots[d->slot] = NULL;
     kfree(d->hcpriv);               /* its DMA memory stays in the pool */
@@ -553,20 +587,42 @@ static uint32_t ep_interval(int speed, uint8_t bInterval)
     return MAX(3u, MIN(10u, n));
 }
 
+static int open_ep(struct xhci *x, struct usb_pipe *p, const struct usb_endpoint *e, bool bulk);
+
 int xhci_open_pipe(struct xhci *x, struct usb_pipe *p, const struct usb_endpoint *e)
+{
+    p->len = MIN((int)e->mps, 64);
+    p->buf = dma_alloc(64, 64);
+    if (!p->buf)
+        return E_NOMEM;
+    return open_ep(x, p, e, false);
+}
+
+int xhci_open_bulk(struct xhci *x, struct usb_pipe *p, const struct usb_endpoint *e)
+{
+    return open_ep(x, p, e, true);
+}
+
+static int open_ep(struct xhci *x, struct usb_pipe *p, const struct usb_endpoint *e, bool bulk)
 {
     struct usb_device *d = p->dev;
     struct xslot *s = d->hcpriv;
     if (!s)
         return E_NODEV;
     int dci = (e->addr & 0xf) * 2 + ((e->addr & 0x80) ? 1 : 0);
-    struct ring *r = kzalloc(sizeof *r);
-    if (!r || ring_init(r))
-        return E_NOMEM;
-    p->len = MIN((int)e->mps, 64);
-    p->buf = dma_alloc(64, 64);
-    if (!p->buf)
-        return E_NOMEM;
+    struct ring *r = nspare ? spare_rings[--nspare] : NULL;
+    if (r) {
+        volatile struct trb *t = r->trb;
+        for (int i = 0; i < RING_N - 1; i++)
+            t[i].ctrl = 0;
+        t[RING_N - 1].ctrl = TRB_TYPE(TRB_LINK) | TRB_TC;
+        r->idx = 0;
+        r->cycle = 1;
+    } else {
+        r = kzalloc(sizeof *r);
+        if (!r || ring_init(r))
+            return E_NOMEM;
+    }
     p->ring = r;
     p->dci = dci;
     if (dci > s->max_dci)
@@ -576,12 +632,19 @@ int xhci_open_pipe(struct xhci *x, struct usb_pipe *p, const struct usb_endpoint
     volatile uint32_t *sc = in_ctx(x, s, 1), *ep = in_ctx(x, s, 1 + dci);
     sc[0] = (sc[0] & ~(0x1fu << 27)) | ((uint32_t)s->max_dci << 27);
     sc[3] = 0;
-    uint32_t type = (e->addr & 0x80) ? 7 : 3;   /* interrupt IN / OUT */
-    ep[0] = ep_interval(d->speed, e->interval) << 16;
-    ep[1] = (3u << 1) | (type << 3) | ((uint32_t)e->mps << 16);
+    if (bulk) {
+        uint32_t type = (e->addr & 0x80) ? 6 : 2;   /* bulk IN / OUT */
+        ep[0] = 0;
+        ep[1] = (3u << 1) | (type << 3) | ((uint32_t)e->mps << 16);
+        ep[4] = 3072;                               /* average TRB length; no ESIT payload */
+    } else {
+        uint32_t type = (e->addr & 0x80) ? 7 : 3;   /* interrupt IN / OUT */
+        ep[0] = ep_interval(d->speed, e->interval) << 16;
+        ep[1] = (3u << 1) | (type << 3) | ((uint32_t)e->mps << 16);
+        ep[4] = e->mps | ((uint32_t)e->mps << 16);  /* avg TRB length, max ESIT payload */
+    }
     ep[2] = (uint32_t)dma_addr(r->trb) | 1;
     ep[3] = (uint32_t)(dma_addr(r->trb) >> 32);
-    ep[4] = e->mps | ((uint32_t)e->mps << 16);  /* avg TRB length, max ESIT payload */
     int rc = command(x, (uint32_t)dma_addr(s->in), (uint32_t)(dma_addr(s->in) >> 32),
                      TRB_TYPE(TRB_CONFIG_EP) | ((uint32_t)d->slot << 24), NULL);
     if (!rc)
@@ -600,4 +663,43 @@ int xhci_submit(struct xhci *x, struct usb_pipe *p)
     dsb();
     wr(x->db + 4 * (uintptr_t)p->dev->slot, (uint32_t)p->dci);
     return 0;
+}
+
+/* ---- bulk transfers -------------------------------------------------------------- */
+int xhci_bulk(struct xhci *x, struct usb_pipe *p, int len, uint32_t timeout_ms)
+{
+    struct xslot *s = p->dev->hcpriv;
+    if (!s || !p->ring)
+        return E_NODEV;
+    if (len < 0 || len > 65536)
+        return E_INVAL;
+    bool in = p->dci & 1;
+    p->len = len;
+    p->done = false;
+    p->busy = true;
+    /* A zero-length transfer still needs a TRB; its length field is 0. */
+    ring_push(p->ring, (uint32_t)dma_addr(p->buf), (uint32_t)(dma_addr(p->buf) >> 32),
+              (uint32_t)(len & 0x1ffff), TRB_TYPE(TRB_NORMAL) | TRB_IOC | (in ? TRB_ISP : 0));
+    dsb();
+    wr(x->db + 4 * (uintptr_t)p->dev->slot, (uint32_t)p->dci);
+    uint64_t end = timer_us() + (uint64_t)timeout_ms * 1000;
+    while (!p->done) {
+        xhci_poll(x);
+        if (timer_us() > end) {
+            /* Stop the endpoint and move its dequeue pointer past the
+             * transfer, so the ring is clean for the next one. */
+            uint32_t sl = (uint32_t)p->dev->slot << 24, ep = (uint32_t)p->dci << 16;
+            command(x, 0, 0, TRB_TYPE(TRB_STOP_EP) | sl | ep, NULL);
+            xhci_poll(x);
+            p->busy = false;
+            struct ring *r = p->ring;
+            uint64_t deq = ring_enqueue_ptr(r) | r->cycle;
+            command(x, (uint32_t)deq, (uint32_t)(deq >> 32), TRB_TYPE(TRB_SET_DEQ) | sl | ep, NULL);
+            return E_TIMEOUT;
+        }
+    }
+    if (p->code == CC_SUCCESS || p->code == CC_SHORT)
+        return p->actual;
+    recover_ep(x, p->dev, p->dci, p->ring);
+    return p->code == CC_STALL ? E_PIPE : E_IO;
 }

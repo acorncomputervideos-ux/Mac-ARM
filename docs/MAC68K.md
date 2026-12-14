@@ -1,0 +1,879 @@
+# Classic 68k applications (milestones 8b to 8k)
+
+Ninefold runs small classic Macintosh applications written for the 68k:
+programs whose code is in `'CODE'` resources, the format used from the
+first Mac to Mac OS 9. It runs them with its own 68020 interpreter
+([M68K.md](M68K.md)) and answers their Toolbox calls with its own
+Toolbox ([TOOLBOX.md](TOOLBOX.md)). The Finder launches them like native
+applications, and they run alongside them.
+
+![Hello 68k running in QEMU, launched from the Finder](media/ninefold-m8b-hello68k.png)
+
+![Jotter's Save dialog in QEMU](media/ninefold-m8c-jotter.png)
+
+![Jotter's About box, with its 'PICT', in QEMU](media/ninefold-m8d-about-picture.png)
+
+![Almanac, built with Retro68, in QEMU: a List Manager list, a double-clicked month](media/ninefold-m8e-almanac.png)
+
+![Swatches in QEMU: its Colour menu drawn by its own 'MDEF', its slider by its own 'CDEF'](media/ninefold-m8f-swatches.png)
+
+![Interest in QEMU: a loan worked out with SANE](media/ninefold-m8g-interest.png)
+
+![Gazette in QEMU: dates, sorting, the Process Manager, the clipboard and more (8i)](media/ninefold-m8i-gazette.png)
+
+![Plotter in QEMU: values and a Mandelbrot set worked out with 68881 instructions](media/ninefold-m8h-plotter.png)
+
+![Courier in QEMU: Apple events, and a document the Finder opened while it ran (8j)](media/ninefold-m8j-courier.png)
+
+![Telegraph and Courier in QEMU: a ping answered across applications, and a note with its sender's name (8k)](media/ninefold-m8k-telegraph.png)
+
+Since 8c they can use files: the File Manager, the Resource Manager's
+open-by-name calls, Standard File's Open and Save dialogs, and documents
+opened from the Finder ([Files](#files)). Jotter, a small text editor,
+shows it. Since 8d they can also write resources (Jotter keeps each
+document's window position and selection in a `'JSTA'` resource in the
+document's resource fork) and use QuickDraw pictures (Jotter's About box
+shows a `'PICT'`).
+
+Since 8e, applications built with [Retro68](https://github.com/autc04/Retro68),
+an open-source GCC toolchain for classic Macs, run too: Retro68's own
+samples (Hello World in C and C++, the dialog sample, both raytracers)
+and Almanac, an original sample that uses the new List Manager
+([Retro68](#applications-built-with-retro68)). 8e also added the List
+Manager (`Pack0`), the QuickDraw calls that were missing (`CopyMask`,
+`GetPixel`, `Get`/`SetPenState`, `MapRect` and the other mapping calls)
+and some Toolbox utilities (`Munger`, `SecondsToDate`, `DateToSeconds`),
+all in [TOOLBOX.md](TOOLBOX.md).
+
+Since 8f, an application's own definition procedures are called: 68k
+window (`'WDEF'`), control (`'CDEF'`) and menu (`'MDEF'`) definitions
+draw and hit-test their windows, controls and menus
+([Definition procedures](#definition-procedures)), and Swatches, an
+original Retro68 sample, uses a menu and a control definition of its own.
+`NewWindow` and `NewDialog` now make black-and-white `GrafPort`s, as on a
+Mac, and only `NewCWindow` and the colour calls make `CGrafPort`s.
+
+Since 8g, applications can use floating point the way 68k Macs without
+an FPU did: through SANE, the Standard Apple Numerics Environment
+(`_FP68K`, `_Elems68K`, and `_Pack7`'s decimal conversions). Ninefold's
+SANE is its own clean-room code, described with its tests and its
+uncertainties in [SANE.md](SANE.md). Interest, an original Retro68
+sample, works out loans with it.
+
+Since 8h, they can also use floating point the way 68k Macs with an FPU
+did: the interpreter has a 68881/68882 coprocessor
+([M68K.md](M68K.md#the-floating-point-coprocessor-milestone-8h)), its
+own code on the same arithmetic as SANE, and `Gestalt` and
+`SysEnvirons` report it. Plotter, an original Retro68 sample compiled
+with `-m68881`, draws a Mandelbrot set with it.
+
+Since 8j, they can use Apple events: the Apple Event Manager (`_Pack8`)
+builds, reads and sends descriptors, lists, records and events, and an
+application that says in its `'SIZE'` resource that it takes high-level
+events is sent the required ones. It gets Open Application when it starts,
+Open Documents for the documents it was opened with, and Open Documents
+again when one of its documents is opened in the Finder while it runs.
+Courier, an original Retro68 sample, shows it ([Apple events](#apple-events-milestones-8j-and-8k)).
+
+Since 8k, applications send Apple events to each other and to the
+Finder, and wait for the replies while the others run. The Finder opens
+the documents an application asks it to, and Restart and Shut Down ask
+applications to quit with Apple events. Telegraph, an original Retro68
+sample, sends events to Courier and to the Finder.
+
+This is a start, not a complete 68k Mac. Applications that keep to the
+parts listed below run; most commercial software uses more (printing,
+sound, a floating-point unit) and will stop with a message that says what it
+was missing. See [Limits](#limits).
+
+## What is whose
+
+| Part | What it is |
+|---|---|
+| `src/m68k/` | Ninefold's own 68000/68020 interpreter, written from Motorola's manuals (8a). |
+| `src/mac68k/dispatch.c` | Ninefold's own A-trap dispatcher, Segment Loader and low memory. |
+| `src/toolbox/` | Ninefold's own clean-room Toolbox, written from *Inside Macintosh*. The 68k programs call it. |
+| `tools/traps68k.py` | The trap table: trap numbers and Pascal calling conventions, from *Inside Macintosh*. Generates the dispatcher's tables and the SDK's headers and glue. |
+| `src/toolbox/filemgr.c` | Ninefold's own File Manager, written from *Inside Macintosh: Files*, on its VFS (8c). |
+| `src/toolbox/stdfile.c` | Ninefold's own Standard File dialogs (8c). |
+| `sdk68k/`, `tools/link68k.py`, `tools/m68kfix.py`, `tools/m68kspill.py` | Ninefold's own small SDK for building 68k applications from C with clang. |
+| `apps68k/hello/`, `apps68k/jotter/` | Hello 68k and Jotter, original sample applications. |
+| `src/sane/` | Ninefold's own SANE (`Pack4`, `Pack5`), written from Apple's published description of it (8g, [SANE.md](SANE.md)). |
+| `apps68k/retro68/` | Almanac (8e), Swatches (8f), Interest (8g), Plotter (8h), Gazette (8i), Courier (8j) and Telegraph (8k), original sample applications for Retro68, and the make rules that build them. |
+
+**Retro68 is not part of Ninefold.** It is a separate open-source
+project (GPL; its runtime libraries have their own licences) that you
+build yourself if you want it. Ninefold doesn't include it, any part of
+it, or any application built with it. The sources of Almanac, Swatches, Interest, Plotter, Gazette, Courier and Telegraph
+are Ninefold's own and use only Retro68's Multiversal Interfaces, which are open,
+never Apple's Universal Interfaces.
+
+**No Apple code is involved.** Ninefold does not contain, load or need an
+Apple ROM, System file or any other Apple software, and nothing here was
+derived from Apple's ROM code. Trap numbers, calling conventions,
+resource formats and low-memory addresses are interface facts documented
+in *Inside Macintosh*; using them is what lets an existing application's
+calls arrive in the right place. There is no emulation of Apple's
+hardware either: the 68k code sees memory and traps, not a Mac II's
+chips.
+
+The applications you run are your own business. Ninefold doesn't come
+with any Apple software or third-party 68k applications, and you should
+only run software you have the right to use.
+
+## How it works
+
+1. **Launching.** The Finder treats a file as an application if its type
+   is `APPL` and either its data fork is a native AArch64 ELF image
+   ([NATIVE.md](NATIVE.md)) or its resource fork has `'CODE'` 0. On the
+   FAT32 card the resource fork and type come from the `._` AppleDouble
+   file macOS writes beside it; on an HFS disk or image they are the
+   file's own.
+2. **The A5 world.** `mac68k_load` reads `'CODE'` 0 (the sizes above and
+   below A5 and the jump table) and allocates, in one block in the
+   program's own heap (see [Memory](#memory-r3)): a 64 KB 68k stack, the application's globals below A5, and the
+   area above A5 with the jump table at A5+32. `(A5)` points at
+   `qd.thePort` once the program calls `InitGraf`.
+3. **The Segment Loader.** The program starts at its first jump table
+   entry, which is `MOVE.W #seg,-(SP); _LoadSeg`. `_LoadSeg` loads and
+   locks the `'CODE'` segment, rewrites every jump table entry it owns to
+   `JMP` into the loaded code, and continues there. Calls between
+   segments go through the jump table, as on a Mac. Only the classic
+   "near" jump table is read; segments in the far-model format stop the
+   application with a message.
+4. **Traps.** Every A-line instruction ($Axxx) is a call to the Toolbox
+   or the Operating System. The interpreter hands it to the dispatcher:
+   * *Toolbox traps* ($A800 to $AFFF) take Pascal-convention parameters
+     from the stack. The dispatcher reads them (Booleans in the high
+     byte, `Point`s as one long, `VAR` parameters as guest addresses),
+     calls the native routine, writes the result where the caller left
+     room for it, and pops the parameters. 316 traps are generated from
+     the table in `tools/traps68k.py`; 32 of them, which need more than
+     moving parameters about (callbacks, the Segment Loader, `InitGraf`),
+     are written by hand.
+   * *OS traps* ($A000 to $A0FF) use registers (A0, A1, D0) and return a
+     result code in D0. Memory Manager, events, dates, strings, trap
+     addresses, `Gestalt` and `SysEnvirons` are there.
+   * `NGetTrapAddress`/`SetTrapAddress` work: each trap has a stub in low
+     memory, and a 68k routine can be installed in place of a trap.
+   * Callbacks: a 68k `ModalDialog` or `Alert` filter, a `TrackControl`
+     action procedure, a control's stored action procedure and a
+     dialog's user items are called back in 68k code, with their
+     parameters, from inside the native Toolbox routine.
+5. **Shared data.** Windows, ports, menus, handles and resources are
+   already in guest memory in the Mac's own big-endian layout, so a
+   program that reads `(**h).field` or walks a `WindowRecord` directly
+   sees what it expects.
+6. **Processes.** Each 68k application is a process of Ninefold's
+   cooperative Process Manager. Its process runs the interpreter on its
+   own native stack; when the 68k code asks for an event and there is
+   none, the native Event Manager yields to the Finder, exactly as a
+   native application does. When the Process Manager switches to a 68k
+   process it refreshes the low memory the program sees (`CurrentA5`,
+   `CurApName`, `Ticks`, `WindowList` and so on).
+7. **Ending.** `ExitToShell` (or returning from `main`) ends the
+   application, and the Process Manager closes its windows and resource
+   file and frees its A5 world. A crash ends only the application, with
+   an alert naming the cause: an illegal instruction, a bus error with
+   the address, a line F instruction the coprocessor doesn't have, or a trap Ninefold doesn't
+   have, by name ("…because it called Pack6 ($A9ED), which
+   Ninefold doesn't have yet").
+
+### What the program is told
+
+| Question | Answer |
+|---|---|
+| `Gestalt('sysv')` | $0700: the calls of System 7.0 |
+| `Gestalt('proc')`, `('cput')` | a 68020 |
+| `Gestalt('fpu ')` | 2: a 68882 (since 8h) |
+| `Gestalt('mmu ')`, `('vm  ')` | none |
+| `Gestalt('qd  ')` | $0100: 8-bit Color QuickDraw |
+| `Gestalt('addr')` | 32-bit addressing |
+| `Gestalt('ram ')`, `('lram')` | the size of the Mac heap's address space |
+| anything else | `gestaltUndefSelectorErr` |
+| `SysEnvirons` | a Mac II with a 68020, an FPU and Color QuickDraw, System 7.0 |
+| `ROM85` | $3FFF: a 128K ROM or later with Color QuickDraw |
+
+The 68k code runs in supervisor state, as applications did on a real
+68k Mac. The clock (`Time`, `ReadDateTime`) starts at 1 January 2026 at
+boot; Ninefold has no real-time clock yet.
+
+## Files
+
+A 68k application reaches files the way a Mac application does, and
+Ninefold answers with its own code on its own volumes (the FAT32 card,
+HFS and HFS Plus disks and images):
+
+* **The File Manager** (`src/toolbox/filemgr.c`): the parameter-block
+  traps (`_Open`, `_Read`, `_Write`, `_GetEOF`, `_SetFPos`, `_Create`,
+  `_Delete`, `_Rename`, `_GetFileInfo`, `_GetVol`, `_HOpen`... and
+  `_HFSDispatch`: `PBGetCatInfo`, `PBOpenWD`, `PBDirCreate`,
+  `PBCatMove`, `PBMakeFSSpec` and others) and the FSSpec calls
+  (`FSMakeFSSpec`, `FSpOpenDF`, `FSpCreate`, `FSpDelete`, `FSpRename`,
+  `FSpCatMove`, `FSpExchangeFiles`...). The application's parameter
+  blocks and FSSpecs are read and written in place, in the Mac's layout.
+  Volumes get reference numbers -1, -2... in mount order; directories
+  get HFS-style IDs (2 for a root), given out as they are first seen;
+  working directories are numbered from -32000.
+* **Resource files by name:** `OpenResFile`, `OpenRFPerm`,
+  `HOpenResFile`, `FSpOpenResFile`, and `CreateResFile`,
+  `HCreateResFile`, `FSpCreateResFile` (an empty resource fork). Files
+  an application opens are closed when it ends.
+* **Writing resources** (8d, `src/toolbox/resource.c`): `AddResource`,
+  `ChangedResource`, `RemoveResource`, `SetResInfo`, `SetResAttrs`,
+  `WriteResource`, `UpdateResFile`, `Get`/`SetResFileAttrs`,
+  `UniqueID`/`Unique1ID`. Changes are made to the map in memory;
+  `UpdateResFile` (and `WriteResource` and `CloseResFile`, which call it)
+  writes the whole resource fork again in the standard layout, to the
+  `._` file on the card. A file opened with `fsRdPerm` is read-only
+  (`mapReadOnly`): its changes stay in memory, as on the Mac. As on the
+  Mac, a changed resource can't be released or detached until it is
+  written (`resAttrErr`), and protected ones can't be changed or removed.
+* **Pictures** (8d, `src/toolbox/picture.c`): `OpenPicture`,
+  `ClosePicture`, `DrawPicture`, `KillPicture`, `GetPicture`,
+  `PicComment`, and picture items in dialogs and alerts. Version 1 and
+  version 2 pictures are drawn; recording writes extended version 2.
+  Details and limits in [TOOLBOX.md](TOOLBOX.md).
+* **Standard File** (`src/toolbox/stdfile.c`): `SFGetFile`, `SFPutFile`,
+  `SFPGetFile`, `SFPPutFile`, `StandardGetFile`, `StandardPutFile`, and
+  `CustomGetFile`/`CustomPutFile` without their custom parts. The Open
+  dialog lists a folder in the Mac's order, with a pop-up of the folders
+  above it and a Desktop button for the volumes; it filters by file type
+  and calls the application's 68k file filter. Arrow keys, Command-up
+  and Command-down, typing a name's first letters and double-clicks work
+  as on the Mac. The Save dialog has the name field and asks before
+  replacing a file. Its `'DLOG'`, `'DITL'` and `'ALRT'` resources
+  (IDs -6042, -6043, -3996, as the Mac's) are Ninefold's, in its ROM.
+* **Documents from the Finder:** opening a document whose creator is a
+  68k application on the card launches it with the document in
+  `AppParmHandle`, so `CountAppFiles`/`GetAppFiles` (in the SDK) and
+  `GetAppParms` find it. The application's default directory is its
+  own folder. When an application ends, the Finder reads the folder its
+  window shows again, so files the application saved there appear.
+
+Writing needs a writable FAT volume (with `ninefold/allow-writes`, as
+for the Finder). A file opened for writing is kept in memory and written
+back when it is closed or flushed, or when the application ends (up to
+16 MB a fork). Resource forks and Finder info go into the `._` file
+beside the file, as macOS writes them. Names are Mac Roman, at most 31
+characters: a longer name on the card is shown shortened with `#` and a
+few hex digits, as Mac OS 9 showed long HFS Plus names, and characters
+FAT can't store become `_` there.
+
+**Jotter** (`apps68k/jotter/`) is the sample: one text document at a
+time in a window with TextEdit and a scroll bar; New, Open, Close, Save,
+Save As and Quit; Cut, Copy, Paste, Clear and Select All. Its documents
+are `TEXT` files with creator `NfJt`, so the Finder opens them in
+Jotter. A file with LF or CR LF line ends (from macOS, Linux or Windows)
+is read as Mac text and written back with LF if that is what it had.
+Like any TextEdit application it holds at most 32,000 characters.
+
+## Building a 68k application
+
+The SDK builds 68k applications from C with clang, whose LLVM back end
+has an (experimental) M68k target. It is Ninefold's own and does not use
+Retro68 or the Apple headers.
+
+```
+make            # builds build/apps68k/Hello68k and ._Hello68k if clang can target m68k
+make sdimage    # puts it in Applications on the sample card
+```
+
+Check your clang with `clang --print-targets | grep m68k`. Ubuntu's
+clang 18 includes the target. Apple's clang (Xcode) does not, and LLVM
+builds leave experimental targets out unless
+`LLVM_EXPERIMENTAL_TARGETS_TO_BUILD=M68k` is set. To use another clang, set
+`M68K_CC=/path/to/clang`. Without a suitable clang, the 68k
+applications are skipped and everything else still builds.
+
+An application is a C file and a resources script:
+
+```make
+$(eval $(call m68k_app,Hello68k,apps68k/hello/hello.c,apps68k/hello/resources.py))
+```
+
+* `sdk68k/Mac.h` has the Mac types (with 68k alignment), constants, and
+  `Traps.h`, the Toolbox calls generated from the trap table. Strings
+  in `"\p..."` are Pascal strings.
+* `crt0.c` relocates the code, then calls `main` and `ExitToShell`.
+  `libc68k.c` has `qd`, `memset`, `memcpy`, `strlen` and a few helpers.
+* `tools/link68k.py` links the objects into one `'CODE'` 1 segment
+  (with a jump table of one entry in `'CODE'` 0), adds the resources,
+  and writes the data fork and the `._` AppleDouble file with the
+  `APPL` type and creator.
+
+Workarounds for the young LLVM back end:
+
+* At `-O2` without `-fpic`, clang 18 emits PC-relative stores to
+  globals, which the 68k doesn't have. `tools/m68kfix.py` makes every
+  writable internal global external in the IR, and the code is built
+  with `-fpic`, so globals go through a table; `crt0` fixes up the
+  table's absolute addresses at start.
+* It spills 16-bit values to 2-byte stack slots with 4-byte `movem.l`,
+  overwriting half of the next slot, and it sign-extends address
+  registers with `ext.l %aN`, which the 68k doesn't have (its object
+  writer silently encodes `ext.l %dN` instead). So C goes to assembly,
+  `tools/m68kspill.py` turns those into `movem.w` and `movea.w`, and the
+  assembly is assembled. (Jotter found the first: a pointer kept across
+  calls came back as $FFFFxxxx. Hello 68k had been running the second
+  wrongly without it showing.)
+* Its assembler doesn't accept every 68k mnemonic, so the trap glue in
+  `glue.s` is written out as instruction words.
+* Procedures the Toolbox calls back (filters, action procedures) use the
+  Pascal convention, which clang can't produce, so SDK programs pass
+  `nil` for them; the dispatcher does call 68k procedures written in
+  assembly or by other compilers.
+
+The output is meant to be an ordinary 68k application, but it has only
+been run on Ninefold, not on a real Mac or another emulator.
+
+## Applications built with Retro68
+
+[Retro68](https://github.com/autc04/Retro68) is a GCC-based toolchain for
+68k and PowerPC Macs, with a C library and C++. It is a much more complete
+compiler than the SDK above. Its applications are ordinary 68k
+applications: several `'CODE'` segments, a `'RELA'` relocation resource
+for each, which the program applies itself at start, and patches of
+`ExitToShell` and the Segment Loader traps so that it can tidy up when it
+quits. Ninefold runs them unchanged.
+
+To build Retro68, follow its README. Ninefold uses only the open
+**Multiversal Interfaces**, so build it without Apple's Universal
+Interfaces. It needs CMake, Boost and the GMP, MPFR and MPC libraries, and
+takes a while. Then point Ninefold's build at its `toolchain` folder:
+
+```
+make RETRO68=/path/to/Retro68-build/toolchain            # builds build/apps68k/Almanac, Swatches, Interest, Plotter, Gazette, Courier, Telegraph and their ._ files
+make RETRO68=/path/to/Retro68-build/toolchain sdimage    # puts them on the sample card
+make RETRO68=/path/to/Retro68-build/toolchain test       # also runs Almanac, Interest, Plotter, Gazette, Courier and Telegraph in the host test
+```
+
+`apps68k/retro68/retro68.mk` builds each application with Retro68's CMake
+support (`add_application`). It then copies the AppleDouble file Retro68
+writes (`%Almanac.ad`, holding the Finder info and the resource fork) to
+`._Almanac` beside an empty data fork, which is how Ninefold keeps a Mac
+file on a FAT card. You can copy any Retro68 application to a card the
+same way: an empty file named after the application in `Applications`,
+and its `%Name.ad` renamed to `._Name` beside it.
+
+Almanac, Courier and Telegraph also build as PowerPC applications with a
+Retro68 configured for PowerPC (`RETRO68PPC=...`, milestone 9c). A
+PowerPC application's code is its data fork (`Name.pef`), so on the card
+it is that file, not an empty one, beside its `._Name`. The host test
+runs them through the same checks, and their Toolbox calls reach this
+dispatcher through the same 68k glue; see
+[PPC.md](PPC.md#running-powerpc-applications-milestone-9c).
+
+Almanac (`apps68k/retro68/almanac/almanac.c`) lists the months of the
+current year, with each month's length and the weekday it starts on
+(worked out with `DateToSeconds` and `SecondsToDate`). Click, Shift-click
+or drag to select months; the line below counts them, and a double-click
+"opens" one.
+
+Swatches (`apps68k/retro68/swatches/`) shows a colour at a brightness.
+Its Colour menu is drawn by its own menu definition, a grid of eight
+swatches, and its brightness slider by its own control definition: drag
+the knob (the Control Manager drags a gray outline, as on a Mac), or
+click either side of it to move ten steps. Both definitions are compiled
+into the application; a 10-byte `'MDEF'` and `'CDEF'` resource holds 68k
+code that jumps to them (`move.l L1(pc),-(sp)`, `rts`, then the address,
+which the application fills in at start), the usual way to keep a
+definition in an application's own code.
+
+Interest (`apps68k/retro68/interest/`) works out a loan: type an amount,
+a yearly rate and a number of years, then click *Calculate* or press
+Return, and it shows the monthly payment, the total paid, the interest,
+and what the amount would grow to if saved at that rate instead. All of
+it is SANE's 80-bit arithmetic: the fields' text goes to decimal records
+(`PStr2Dec`), to extended (`_FP68K`), through the annuity and compound
+functions (`_Elems68K`) and back to text (`Dec2Str`). The Multiversal
+Interfaces don't declare SANE, so Interest declares the few package
+calls it makes in `saneglue.h`, with Retro68's inline trap words.
+
+Plotter (`apps68k/retro68/plotter/`) is compiled with `-m68020 -m68881`,
+so its floating point is coprocessor instructions (`FMUL`, `FADD`,
+`FCMP`, `FBcc`, `FINTRZ`, `FMOVEM` and so on, as GCC emits them, and
+`FSQRT`, `FSIN`, `FCOS`, `FETOX` and `FMOVECR` through a line of inline
+assembly each). It shows a square root, π from the constant ROM,
+sin 1 + cos 1 and e to twelve places, and plots a Mandelbrot set
+(96 × 64 points, 64 iterations, in 80-bit arithmetic) with the number of
+points inside it. It uses no library maths: Retro68's libraries are
+built for soft floating point, whose calling convention for results
+differs from `-m68881` code's.
+
+Gazette (`apps68k/retro68/gazette/`) lists what the calls of milestone 8i
+answer, one per line: a long date and a short date and time
+(`IUDateString`, `IUTimeString`, `IsMetric`, `GetIntlResource`), six words
+sorted with `IUMagString`, its own process (`GetCurrentProcess`,
+`GetProcessInformation`, `GetNextProcess`, `SameProcess`), a round trip
+through the clipboard (`ZeroScrap`, `PutScrap`, `GetScrap`), `PackBits`,
+`UnpackBits` and `StuffHex`, a date read from text with its weekday
+(`StringToDate`, `LongDateToSeconds`, `LongSecondsToDate`),
+`KeyTranslate`, `TruncString`, `Microseconds`, temporary memory, and the
+Print Manager with no printer (`PrOpen`, `PrError`, `PrintDefault`) and
+`GetStdFilterProc`. The host test checks every line; in QEMU it finds two
+processes, the Finder and itself.
+
+Courier (`apps68k/retro68/courier/`, creator `NfCo`) takes Apple events
+(`isHighLevelEventAware` in its `'SIZE'`). It installs handlers for the
+four required events and two of its own, and lists what happens: what
+`Gestalt` says about Apple events, the Open Application it is sent (with
+the handler's reference constant, 7), `AEGetEventHandler` finding a
+handler again and not finding one it never installed, a "ping" with the
+number 41 that it sends itself with `kAEWaitReply` and whose reply holds
+42 and the word "pong", and an event with no handler, whose reply carries
+`errAEEventNotHandled` (−1708). Its handlers check that they read every
+required parameter (`keyMissedKeywordAttr`), as Inside Macintosh asks.
+A document opened while it runs is listed by name from the `FSSpec` in
+the Open Documents event. *File > Quit* sends Courier a Quit Application event
+with `kAENoReply`, and its quit handler ends the event loop. The sample
+card's Mac Documents folder has a letter for it. Since 8k it also takes
+notes from other applications (`'NfCo'`/`'note'`) and shows each with the
+name of the process that sent it, from the event's address attribute.
+
+Telegraph (`apps68k/retro68/telegraph/`, creator `NfTg`) sends Apple
+events to Courier and to the Finder, addressed by signature
+(`typeApplSignature`). Its buttons send Courier a ping and wait for the
+answer (42 and "pong"), send Courier a note with no reply wanted, send
+the Finder Open Documents for the letter on the sample card (the Finder
+opens it in Courier, and starts Courier if it isn't running), and send
+Courier Quit Application. Its first line says whether Courier is
+running, from the Process Manager's list (`GetNextProcess`,
+`GetProcessInformation`). An event sent to Courier when it isn't running
+gets `procNotFound` (−600).
+
+All of Retro68's 68k samples were run on the host. Hello World (C and
+C++), Dialog (with a 68k user item framing the default button), Raytracer
+and Raytracer2 (soft floating point, about 800 million instructions for
+the C++ one) and the Launcher's console all work. Since 8f, WDEFShell's two custom
+windows are drawn by its `'WDEF'` (one reached through a 10-byte stub,
+one a separate code resource), and can be dragged by their title tab.
+MPWTool (an MPW tool, not an
+application) and the system extension sample were not tried.
+
+## More of the Toolbox (milestone 8i)
+
+8i fills in calls that ordinary applications make early, often before
+they open a window, so that they don't stop at the first one Ninefold
+lacked. All of it is Ninefold's own code, written from the descriptions
+in Inside Macintosh (volumes I and II, *Text*, *Processes*, *Memory*,
+*More Macintosh Toolbox*); the selectors were checked against the open
+Multiversal Interfaces. `src/mac68k/moretraps.inc` has the dispatchers.
+
+* **Scrap Manager** (`src/toolbox/scrap.c`): `ZeroScrap`, `PutScrap`,
+  `GetScrap`, `InfoScrap`, `LoadScrap`, `UnloadScrap`, with `ScrapStuff`
+  at its low-memory address ($960). The desk scrap is one handle in the
+  system zone, shared by every application, so a 68k program's Copy can
+  be pasted in another. TextEdit's scrap is the low-memory `TEScrpHandle`
+  and `TEScrpLength`, and `TECopy` and `TECut` also put the text on the
+  desk scrap; `TEFromScrap` and `TEToScrap` move it between the two.
+* **International Utilities** (`Pack6`, `src/toolbox/intl.c`):
+  `IUDateString`, `IUTimeString`, their `P` forms with an `'itl0'`/`'itl1'`
+  handle, `IUGetIntl`/`GetIntlResource`, `IUSetIntl`, `IUMetric`,
+  `IUMagString`, `IUMagIDString` and their `P` forms, `IUClearCache`.
+  The tables are Ninefold's own, for the United States (12-hour time, M/D/Y
+  short dates, "Tuesday, December 8, 2026"), built in the documented
+  `Intl0Rec`/`Intl1Rec` layouts unless the application's resource file has
+  `'itl0'` or `'itl1'` resources, which are then used. Sorting compares
+  letters by their base letter, ignoring case and diacritical marks, with
+  ligatures as their letters; ties go to upper case, then unmarked
+  letters, then the character codes. This is close to the Roman `'itl2'`
+  order but not checked against it.
+* **Script Manager** (`_ScriptUtil`): one script, Roman. `FontScript`,
+  `IntlScript`, `FontToScript`, `KeyScript`, `GetScriptManagerVariable`,
+  `GetScriptVariable` (the set calls are accepted and change nothing),
+  `CharByte`, `CharType`, `Pixel2Char`, `Char2Pixel`, `Transliterate`
+  (case only), `FindWord` (letters, digits and underscores make words),
+  `HiliteText`, `DrawJust` and `MeasureJust` (no justification: the slop
+  is ignored), `VisibleLength`, `TruncString` and `TruncText` (an ellipsis
+  at the end or in the middle), `LongSecondsToDate` and
+  `LongDateToSeconds` (64-bit seconds, the proleptic Gregorian calendar),
+  `StringToDate` (month/day/year) and `StringToTime` ("1:05 PM",
+  "13:05:30"), `InitDateCache`.
+* **Process Manager** (`_OSDispatch`): `GetCurrentProcess`,
+  `GetFrontProcess`, `GetNextProcess`, `GetProcessInformation` (name, type `'APPL'`, or
+  `'FNDR'` and `'MACS'` for the Finder, the signature from the
+  application file's Finder info, its `FSSpec`, its heap), `SetFrontProcess`,
+  `WakeUpProcess` (nothing to wake) and `SameProcess`. A process serial
+  number is {0, $100 + the process's slot}; `kCurrentProcess` works.
+* **Temporary memory**: `TempNewHandle`, `TempHLock`, `TempHUnlock`,
+  `TempDisposeHandle`, `TempFreeMem`, `TempMaxMem`, `TempTopMem`. There
+  is no MultiFinder temporary heap: the handles come from the
+  application's own heap.
+* **Print Manager** (`_PrGlue`): Ninefold has no printer drivers, and says
+  so the way a Mac with no printer chosen does. `PrOpen` leaves `PrError`
+  at `fnfErr` (−43), `PrOpenDoc` and the page calls do nothing,
+  `PrintDefault` and `PrValidate` fill a US Letter `TPrint` (72 dpi, a
+  7.5 × 10-inch page), and Page Setup and Print (`PrStlDialog`,
+  `PrJobDialog`) show an alert that Ninefold can't print yet and return
+  FALSE, as if cancelled.
+* **Dialogs**: `_DialogDispatch`'s `SetDialogDefaultItem`,
+  `SetDialogCancelItem`, `SetDialogTracksCursor` and `GetStdFilterProc`,
+  whose filter (6 bytes of 68k code in low memory) returns FALSE, so that
+  `ModalDialog`'s own handling of Return, Enter, Escape and Command-period
+  takes over; `CouldDialog`, `FreeDialog`, `CouldAlert`, `FreeAlert`
+  (nothing to preload) and `ErrorSound` (alerts beep with `SysBeep`).
+* **Menus and controls**: `PopUpMenuSelect` (the menu opens with the
+  chosen item at the given point, and is tracked until the button comes
+  up), `InsertResMenu`, `DragControl` (a gray outline, then `MoveControl`),
+  `GetCVariant`, `GetWVariant`.
+* **Utilities**: `PackBits` and `UnpackBits` (the documented run-length
+  format), `StuffHex`, `KeyTranslate` (the US keyboard layout of the
+  published virtual key codes, with Shift, Caps Lock and Control; no
+  Option characters and no dead keys; the `'KCHR'` passed is not read),
+  and `_Microseconds` (A0:D0, from the system timer).
+
+## Apple events (milestones 8j and 8k)
+
+8j adds the Apple Event Manager, written from *Inside Macintosh:
+Interapplication Communication*; the `_Pack8` selectors and the constants
+were checked against the open Multiversal Interfaces. The data model is in
+`src/toolbox/aem.c`, and the dispatcher and the delivery of events are in
+`src/mac68k/aevents.inc`. All of it is Ninefold's own code.
+
+* **Descriptors, lists and records**: `AECreateDesc`, `AEDisposeDesc`,
+  `AEDuplicateDesc`, `AECoerceDesc`, `AECoercePtr`, `AECreateList`,
+  `AECountItems`, `AEPutPtr`, `AEPutDesc`, `AEGetNthPtr`, `AEGetNthDesc`,
+  `AESizeOfNthItem`, `AEDeleteItem`, and the keyword calls for parameters
+  and attributes (`AEPut`/`AEGet`/`AESizeOf`/`AEDelete` `Param`, `Attribute`,
+  `Ptr` and `Desc`). A list, record or Apple event is a handle in
+  Ninefold's own private format (Apple's is private too and not copied);
+  applications only ever see it through these calls.
+  Coercion is built in: among the integers (`'shor'`, `'long'`, `'magn'`)
+  and booleans (`'bool'`, `'true'`, `'fals'`), among the four-character
+  types (`'type'`, `'enum'`, `'keyw'`), to the same type or `typeWildCard`,
+  and from a single descriptor to a one-item list.
+* **Events**: `AECreateAppleEvent` (with the event class, ID, target,
+  return ID and transaction ID attributes), `AESend`, `AEProcessAppleEvent`,
+  `AEInstallEventHandler`, `AERemoveEventHandler`, `AEGetEventHandler`
+  (an exact class and ID first, then `typeWildCard` for the ID, the class,
+  and both), `AEGetTheCurrentEvent`, `AESetTheCurrentEvent`,
+  `AESuspendTheCurrentEvent`, `AEResumeTheCurrentEvent`,
+  `AEInteractWithUser` (it brings the application forward),
+  `AEGetInteractionAllowed`, `AESetInteractionAllowed` and `AEResetTimer`.
+  `keyMissedKeywordAttr` is worked out from the parameters a handler has
+  not read, so the usual check for required parameters works.
+* **Delivery**: an application whose `'SIZE'` resource sets
+  `isHighLevelEventAware` gets Apple events as `kHighLevelEvent` (23)
+  event records from `WaitNextEvent`, `GetNextEvent` and `EventAvail`
+  (the `highLevelEventMask` bit), with the event class in `message` and the ID
+  in `where`. It is queued Open Application when it starts, or Open
+  Documents (a list of `FSSpec`s) when the Finder opens it with a
+  document. When a document is opened in the Finder while its application
+  already runs, an aware application is brought forward and sent Open
+  Documents. An application that isn't aware gets the document through
+  `AppParmHandle` when it starts, as before, and is only brought forward
+  when it already runs. `Gestalt('evnt')` answers 1.
+* **Sending to itself** (8j): to a `typeProcessSerialNumber` address of
+  `kCurrentProcess`, its own serial number or (8k) its own signature.
+  With `kAEWaitReply` the handler runs at once and the reply is an Answer
+  event (`'aevt'`/`'ansr'`), with `keyErrorNumber` when the handler
+  failed. With `kAENoReply` or `kAEQueueReply` a copy of the event is
+  queued, to come back through the event loop.
+* **Sending to others** (8k): to another application that takes Apple
+  events, or to the Finder, addressed by process serial number or by
+  signature (`typeApplSignature`: an application file's creator, or
+  `'MACS'` for the Finder). A copy of the event is queued for it. The copy's
+  `keyEventSourceAttr` is `kAELocalProcess`, and its `keyAddressAttr` is the
+  sender's process serial number, so a handler can tell who sent it. When
+  the receiver's handler returns, the Answer event goes back. With
+  `kAEWaitReply`, `AESend` waits for it while the other applications run (the
+  Process Manager switches away), and returns it as the reply. The wait lasts
+  up to the timeout: `kAEDefaultTimeout` is about a minute (3600 ticks),
+  `kNoTimeOut` waits for ever, and anything else is a number of ticks. After
+  the timeout `AESend` returns `errAETimeout` (−1712), or `connectionInvalid`
+  (−609) if the receiver ended first. With `kAEQueueReply` the answer comes
+  later as an event, for the application's `'ansr'` handler. An application
+  that isn't running gets `procNotFound` (−600), and one that doesn't take
+  Apple events (a native application, or a 68k one without
+  `isHighLevelEventAware`) gets `connectionInvalid`. A suspended event's
+  reply goes back when it is resumed.
+* **The Finder** (8k) takes Open Documents: it opens each item as a
+  double-click would (a folder in its window, an application, a document in
+  its application, a text file or picture in its viewer) and answers
+  `fnfErr` for an item that isn't there. It accepts Open Application and
+  answers `errAEEventNotHandled` to everything else.
+* **Restart and Shut Down** (8k) send each application Quit Application
+  (`kAEQueueReply`) and wait up to 20 seconds while they quit. If an
+  application answers with an error (it was cancelled, for instance) or
+  hasn't quit by then, the Finder cancels and says so. If an application
+  can't be asked (a native one, or a 68k one that doesn't take Apple
+  events), nothing is sent and the Finder says to quit it first. On a Mac
+  the Process Manager quit such applications by choosing Quit from their
+  File menu for them; Ninefold doesn't.
+* **Not there**: the Apple Event Object Model (`AEResolve` answers
+  `errAENoSuchObject`; accessors and object callbacks are accepted and not
+  called), coercion and special handlers (accepted and kept nowhere), and
+  `AESend`'s idle and filter procedures: they are not called, so an
+  application's windows aren't updated while it waits for a reply. There is
+  no `AEInteractWithUser` negotiation between applications (the
+  application asking is brought forward), and no Apple events to other
+  computers (`typeTargetID`) or to native applications. Two applications
+  waiting for each other's replies both wait until the timeout.
+
+## Sound and more traps (milestones 11 and 12)
+
+68k programs get the Sound Manager: `SndNewChannel`, `SndDisposeChannel`,
+`SndDoCommand`, `SndDoImmediate`, `SndPlay`, `SndControl` and
+`_SoundDispatch` (`$A800`). Its selector in D0 has the number of
+parameter words in the high byte, the routine in the next byte, and the
+part in the low word. The values are the Multiversal Interfaces' values.
+Callbacks run as 68k code. Gestalt `'snd '` reports sound output and
+stereo. Sound input and MACE are not there. See [SOUND.md](SOUND.md) and
+`src/mac68k/soundtraps.inc`.
+
+Milestone 12 adds the traps listed in
+[APPEARANCE.md](APPEARANCE.md#compatibility-milestone-12)
+(`src/mac68k/compattraps.inc`). The host test runs two hand-assembled
+programs, `sound.rsrc` and `compat.rsrc`. They check the results and
+that each trap leaves the stack balanced.
+
+## Memory (R3)
+
+Each 68k program gets a heap of its own, as on a Mac (*Inside Macintosh:
+Memory*, ch. 1): a zone in a block of the system heap, as big as its
+`'SIZE'` resource's preferred size, plus room for its stack and A5
+world. Its code segments, its resources and everything it allocates go
+there, and the Process Manager frees it all at once when the program
+quits or crashes (the serial log says how much was left in it).
+`ApplicationZone`, `GetZone` and the low-memory `ApplZone` and `TheZone`
+name it while the program runs; `SetZone` takes only a real zone
+(`memAZErr` otherwise); `MoreMasters` adds master pointers.
+`NewPtr`, `NewHandle` and `ReallocateHandle` with the SYS bit
+(`NewPtrSys`, `NewHandleSys`...) allocate in the system heap.
+
+What must outlive a program is made in the system heap: the desk scrap,
+TextEdit's scrap, and Apple events and replies sent to other programs
+(the Process Manager copies them there on the way, so a reply survives
+its sender quitting).
+
+**Checking what programs pass.** The Memory Manager checks every handle
+and pointer before it changes anything. A handle must be a master
+pointer in use, whose block points back at it; an empty one must lie in a
+block of master pointers and not be on the free list. A pointer must be
+the start of a nonrelocatable block, not a block of master pointers and
+not the block a heap lives in. Anything else (a handle disposed of
+twice, a pointer into a block, a random number) is refused with
+`memWZErr` and the zone is left alone. The first refusal of a program is
+reported in the serial log; the program goes on, because many Mac
+programs got away with such calls.
+
+**Guest memory is confined.** Every access the Toolbox makes to guest
+memory (`rd8`...`wr32`, `G`) is checked against its size. An address
+outside it is redirected to guest address 0 and counted; when that
+happens during a trap, the program is ended with "it gave the Toolbox an
+address outside its memory", and the Toolbox goes on. A copy that starts
+inside guest memory and runs a little past its end stays in 64 KB of
+slack the kernel allocates after it.
+
+## Definition procedures
+
+Windows, controls and menus are drawn by Ninefold's own Platinum-style
+definitions, unless an application brings its own (8f):
+
+* **Windows:** a window whose definition ID (`procID >> 4`) is not 0 or 1
+  uses the `'WDEF'` of that ID, if the application has one. It gets the
+  documented messages: `wNew` and `wDispose`, `wCalcRgns` (it sets the
+  structure and content regions), `wDraw` (the frame; with a part code, to
+  highlight a box), `wHit` (for `FindWindow`, `TrackGoAway`, `TrackBox`),
+  `wGrow` (the outline `GrowWindow` drags) and `wDrawGIcon`.
+* **Controls:** a control whose definition ID is none of the built-in ones
+  (push buttons, check boxes, radio buttons, scroll bars, progress bars,
+  separators, group boxes) uses the `'CDEF'` of that ID: `initCntl`,
+  `dispCntl`, `drawCntl`, `testCntl` (for `TestControl`, `FindControl`,
+  `TrackControl`) and, for its indicator, `dragCntl` (if it drags it
+  itself), or `thumbCntl` and `calcCRgns` for the gray outline the Control
+  Manager drags, then `posCntl` to move it there.
+* **Menus:** a `'MENU'` that names an `'MDEF'` (or a menu whose `menuProc`
+  the application sets to one) is sized (`mSizeMsg`), drawn inside its
+  frame and shadow (`mDrawMsg`) and tracked (`mChooseMsg`) by it. The
+  keyboard can't move through such a menu; Command-key equivalents work,
+  from the item data.
+
+Each definition is called as a Pascal function on the application's own
+stack, with its A5 world, so it can call the Toolbox (even the routine
+that called it). `contrlDefProc` and `windowDefProc` keep the definition
+ID, not a handle, as they always have in Ninefold; the handle is kept
+with the window or control.
+
+## Tests
+
+`make test` runs `tests/host/test_mac68k.c` on the host, with the
+native Toolbox:
+
+* hand-assembled programs (`tests/host/mk_mac68k_tests.py`) for memory
+  traps, a call into a second segment through the jump table, `TickCount`,
+  `Gestalt`, trap addresses, `NumToString`/`StringToNum`, and `Alert`
+  with a 68k filter procedure that chooses the button;
+* a hand-assembled `'WDEF'`, `'CDEF'` and `'MDEF'` (8f) that count the
+  messages they get: the window's regions are the `'WDEF'`'s, so
+  `FindWindow` gives its part inside them and `inDesk` outside; the
+  `'CDEF'` paints its control (read back with `GetPixel`) and answers
+  `TestControl`; the `'MDEF'` sizes its menu, and a scripted press, drag
+  and release on it make `MenuSelect` return the item it chose;
+* three that must end with the right message: an illegal instruction, a
+  trap Ninefold lacks (`_Launch`, since 8j) and a
+  bus error; and a File Manager call that must
+  return its error in D0 and `ioResult` and carry on;
+* Hello 68k itself (when clang could build it): its window opens, its
+  text is drawn, a scripted click leaves a purple mark, and Command-Q
+  quits it;
+* a dialog program: `SetDialogItem` gives an item a new type, handle
+  and box, and `GetDialogItem` reads them back (8e: the dispatcher used
+  to read these parameters two bytes off, which crashed the host);
+* Jotter, on a card image with the real FAT driver: it opens the document
+  given to it as the Finder does, Command-S saves it in place (with its
+  LF line ends), a new document goes through the Save dialog (typed
+  name, Return) to a `TEXT`/`NfJt` file, and the Open dialog (typing
+  "jot", Return) opens the first again. Saving also writes the
+  document's `'JSTA'` resource (window position and selection) into its
+  resource fork, read back here with `tools/rsrc.py`'s reader, and
+  reopening the document restores the selection and keeps the Finder
+  info;
+* Almanac (when `RETRO68` is set): a click on February and a Shift-click
+  on May select four months, a double-click on July selects it alone, the
+  scroll bar's arrow scrolls the list a row, and Command-Q quits;
+* Interest, Plotter and Gazette (when `RETRO68` is set): their results,
+  line by line. Gazette's ten lines check the calls of 8i through
+  Retro68's own glue (above);
+* Courier (when `RETRO68` is set): its `'SIZE'` makes it aware, its five
+  lines (above) are checked, it is sent Open Documents for a document on
+  the card while it runs and lists it, and Command-Q quits it through its
+  quit handler;
+* Telegraph and Courier together (8k, when `RETRO68` is set): the test
+  plays the Process Manager, with Courier as process 1, Telegraph as
+  process 2 and a stand-in Finder. Courier runs while Telegraph waits in
+  `AESend`, with the current process, port and resource file switched as
+  the kernel switches them. Telegraph finds Courier by signature. Its
+  ping comes back answered, and its note reaches Courier, which shows it
+  with Telegraph's name. The Finder gets Open Documents with the letter's
+  path, and Telegraph sees the Finder's reply. Courier answers Quit
+  Application and quits, after which Telegraph sees it gone and its ping
+  gets `procNotFound`. Before each application the test closes the
+  last one's windows and clears the menu bar, as the Process Manager does
+  when an application ends: a window left behind would ask for updates
+  forever.
+
+`tests/host/test_aem.c` tests the Apple Event Manager's data model by
+itself: descriptors, coercions, lists, records, keyed and numbered
+items, replacing and deleting, Apple events and their attributes, and
+`keyMissedKeywordAttr`.
+
+`tests/host/test_resource.c` writes resources (add, change, rename,
+remove, attributes, unique IDs, read-only files) and
+`check_rsrc_written.py` reads the result with `tools/rsrc.py`;
+`tests/host/test_picture.c` tests pictures (see
+[TOOLBOX.md](TOOLBOX.md)).
+
+`tests/host/test_filemgr.c` tests the File Manager by itself on the
+sample card and its HFS Plus disk image: volumes, opening, reading and
+writing at positions, newline mode, create, delete, rename, move,
+exchange, the catalog in order, long names, working directories, HFS
+being read-only, and files written back when an application ends; then
+`fsck.fat` checks the card.
+
+It also checks that `src/mac68k/traps_gen.inc` matches the trap table.
+In QEMU, Hello 68k was opened from the Finder, took clicks, and quit from
+its File menu. For 8c, Jotter was opened from the Finder, given text and
+saved through the Save dialog into Applications; after a reboot the
+saved note was on the card (CR line ends, `TEXT`/`NfJt` in its
+AppleDouble file, checked with mtools) with Jotter's document icon, a
+double-click on it opened it in Jotter, the Open dialog listed only text
+files, Save As made a second note, and the Finder's window showed it as
+soon as Jotter quit. For 8d, Jotter was opened from the Finder and its
+About box (*Apple menu > About Jotter…*) drew its `'PICT'` through the
+Dialog Manager's picture item, as in the screenshot above. Jotter's
+`'JSTA'` resource writing is checked by the host test, not in QEMU. For
+8e, Almanac was opened from the Finder; a drag from February to May
+selected four months, a double-click on July opened it, the scroll arrow
+scrolled the list, and *File > Quit* returned to the Finder, as in the
+screenshot above. For 8f, Swatches was opened from the Finder: its
+Colour menu showed its swatches and highlighted the one under the
+pointer, choosing green coloured the sample, dragging the knob moved a
+gray outline and then the knob (80% to 41%), and a click to its right
+added ten (51%), as in the screenshot above. This found a Process Manager
+bug, fixed in 8f: a click on an open menu over the desktop went to the
+Finder instead of the application that owned the menu. For 8g,
+Interest was opened from the Finder and showed its four results for the
+amount, rate and years it starts with; typing 250000 and Return gave
+1580.17 a month, 568861.22 in all, 318861.22 of interest and 1747949.49
+saved, the exact values rounded to cents, as in the screenshot above
+([SANE.md](SANE.md#how-it-was-checked)). For 8h, Plotter was opened
+from the Finder and showed 1.414213562373, 3.141592653590,
+1.381773290676 and 2.718281828459 (each the true value rounded to
+twelve places) and 1618 points in the set, the count the host test gets
+from the same arithmetic on the x87, and drew the set, as in the
+screenshot above. For 8i, Gazette was opened from the Finder and showed
+the same lines as in the host test, except that the Process Manager
+listed two processes (the Finder and Gazette), as in the screenshot
+above. For 8j, Courier was opened from the Finder and showed its five
+lines; then, with Courier still running, "Letter for Courier" was opened
+from Mac Documents in the Finder. Courier came forward and listed it from
+the Open Documents event, as in the screenshot above. This found a
+Process Manager bug, fixed in 8j: a dialog left open when an application
+ended was disposed of as a plain window, so the Dialog Manager kept a
+note of it, and the next application's `SetDialogItemText` read freed
+memory. For 8k, Courier and then Telegraph were opened from the Finder.
+Telegraph's ping came back from Courier, its note appeared in Courier
+with Telegraph's name (as in the screenshot above), and its Open Letter
+made the Finder open the letter in Courier, which came forward and
+listed it. With Telegraph alone, Open Letter started Courier with the
+letter, and Quit Courier ended it. Telegraph then said Courier wasn't
+running. Shut Down with both running asked each to quit, both ended,
+and the machine shut down. With Notes (a native application) running,
+Shut Down was cancelled, with an alert saying that "Notes" can't be
+asked to quit, and nothing was sent to Courier.
+
+## Limits
+
+* **Files, not everything:** HFS volumes are read-only, and so are
+  MacBinary files and resources kept in a data fork (as the ROM and
+  System files are), so their resources can't be changed there. An
+  application's own file is opened read-only too. Asynchronous
+  File Manager calls complete at once and their completion routines are
+  not called. File locking is not kept (FAT has none). Standard File
+  ignores dialog hooks, modal filters and custom items. A document opened
+  in the Finder while its 68k application already runs reaches it only
+  if it takes Apple events (8j); otherwise the application is just
+  brought forward.
+* No printing (the Print Manager reports that there is no printer) or
+  sound. Apple events (8j, 8k) go between 68k applications that take
+  them and the Finder on this computer, but there is no Apple Event
+  Object Model and no scripting. Restart and Shut Down are cancelled
+  while an application that can't be asked to quit is open. Dates, times and sorting follow the United States
+  conventions unless the application brings its own `'itl0'`/`'itl1'`.
+* **Definitions:** 68k `'WDEF'`s, `'CDEF'`s, `'MDEF'`s and `'LDEF'`s are
+  called, with the messages listed in
+  [Definition procedures](#definition-procedures): not `autoTrack`, not
+  the 32-bit region messages `calcCntlRgn` and `calcThumbRgn` (regions
+  are asked for with `calcCRgns`), and no pop-up (`mPopUpMsg`) or
+  hierarchical menus. Ninefold locks a definition's resource while the
+  window, control or menu uses it.
+* **Black-and-white ports** keep only the eight basic QuickDraw colours
+  in `fgColor`/`bkColor`, as on a Mac; RGB colours set on them are kept
+  beside the port, so Ninefold still draws them in colour.
+* **Floating point**: the 68881/68882 coprocessor is there since 8h,
+  without exception traps and with the other differences listed in
+  [M68K.md](M68K.md#the-floating-point-coprocessor-milestone-8h); 68040
+  FPU instructions are not. SANE (`Pack4`, `Pack5`) is there since 8g,
+  with the differences listed in [SANE.md](SANE.md#what-is-uncertain);
+  its halts are never taken.
+* **Not every Toolbox call is there.** A trap Ninefold lacks ends the
+  program with a message that names it (`tools/traps68k.py` has the
+  table). Pictures read regions as their bounding box and skip
+  QuickTime-compressed images ([TOOLBOX.md](TOOLBOX.md)).
+* **A fixed heap.** Each program's heap is as big as its `'SIZE'`
+  resource prefers (128 KB to 8 MB, 1 MB without one), and does not
+  grow: `SetApplLimit` and `MaxApplZone` don't change it.
+* **Protection is partial.** All programs share one address space, as on
+  a Mac, so a program's own 68k code can still write over another's data
+  or the Toolbox's. What R3 protects is the system from what programs
+  *pass* it (see [Memory](#memory-r3)). A window or dialog pointer that
+  is not one is still used as it is, inside guest memory.
+* **Far-model segments** (32-bit jump tables) and `'DATA'`-initialised
+  globals the Segment Loader would set up are not loaded. Retro68
+  applications set up their own and run; applications built with MPW or
+  THINK C have not been tried.
+* **Speed.** The interpreter decodes every instruction; it is fast
+  enough for simple programs, not for games.
+* **No real-time clock**, as above.

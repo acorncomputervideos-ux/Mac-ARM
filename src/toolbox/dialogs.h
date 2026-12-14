@@ -20,8 +20,9 @@
  * events while a modal dialog or alert is up (ModalDialog would otherwise
  * have to drop them).
  *
- * Not yet: picture items ('PICT' is not supported: they draw as a frame),
- * colour item lists ('ictb', 'dctb'), sounds (alerts flash the menu bar),
+ * Picture items draw their 'PICT' (a frame if there is none).
+ *
+ * Not yet: colour item lists ('ictb', 'dctb'), sounds (alerts flash the menu bar),
  * and 'DLGX'/Appearance dialog features beyond default and cancel items.
  */
 #include "toolbox/controls.h"
@@ -59,6 +60,9 @@ void DrawDialog(DialogPtr d);
 void UpdateDialog(DialogPtr d, RgnHandle updateRgn);
 
 int16_t CountDITL(DialogPtr d);
+/* Is this window a dialog the Dialog Manager made? (Close it with
+ * DisposeDialog, not DisposeWindow, or its items are left behind.) */
+bool IsDialogWindow(WindowPtr w);
 void GetDialogItem(DialogPtr d, int16_t item, int16_t *type, Handle *h, Rect *box);
 void SetDialogItem(DialogPtr d, int16_t item, int16_t type, Handle h, const Rect *box);
 void GetDialogItemText(Handle h, uint8_t *text);
@@ -74,6 +78,7 @@ void DialogCopy(DialogPtr d);
 void DialogPaste(DialogPtr d);
 void DialogDelete(DialogPtr d);
 void ParamText(const uint8_t *p0, const uint8_t *p1, const uint8_t *p2, const uint8_t *p3);
+void dm_param_get(int i, uint8_t out[256]);   /* ParamText string i, to put back later */
 
 int16_t Alert(int16_t alertID, ModalFilterProcPtr filter);    /* 'ALRT' + its 'DITL' */
 int16_t StopAlert(int16_t alertID, ModalFilterProcPtr filter);

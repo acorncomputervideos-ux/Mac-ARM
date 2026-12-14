@@ -12,7 +12,8 @@ templates ('WIND'), control templates ('CNTL'), alerts and dialogs
 font, Ninefold System 12, and Ninefold Mono 10, as a Mac carries its
 system font in ROM. The System file on the SD card adds the others. It
 also holds the generic icon families ('ICN#', 'icl4', 'icl8'), original
-artwork from tools/icons.py, under the standard IDs.
+artwork from tools/icons.py, under the standard IDs, and the alert
+sounds ('snd '), synthesized by tools/sounds.py.
 
 Formats: "Inside Macintosh: Macintosh Toolbox Essentials", chapters 3
 (MENU, MBAR), 4 (WIND), 5 (CNTL) and 6 (ALRT, DLOG, DITL); "Inside
@@ -23,10 +24,12 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from rsrc import ResourceFork
 import mksystem
 import icons
+import kchr
+import sounds
 
 ROM_FONTS = [
-    (0, "Ninefold System", [("ninefold-system-12.bdf", 12, 0)]),
-    (4, "Ninefold Mono", [("ninefold-mono-10.bdf", 10, 0)]),
+    (0, "Ninefold System", False, [("ninefold-system-12.bdf", 12, 0)]),
+    (4, "Ninefold Mono", True, [("ninefold-mono-10.bdf", 10, 0)]),
 ]
 
 CHECK_MARK = 0x12
@@ -103,12 +106,13 @@ def dlog_res(height, width, proc_id, title, ditl, visible=True, go_away=False, p
 
 # The shell's menus.
 MENUS = [
-    (128, APPLE_TITLE, ["About Ninefold…", "-", "Desktop Settings…", "(Chooser"]),
+    (128, APPLE_TITLE, ["About This Computer…", "-", "Appearance…", "Date & Time…", "Desktop Settings…", "Keyboard…",
+                          "Mouse…", "Network…", "Sound…", "Wi-Fi…", "-", "(Chooser"]),
     (129, "File", ["New Folder/N", "Open/O", "Open Volume", "-", "Get Info/I", "Duplicate/D", "-",
-                   "Move to Bin", "-", "Close Window/W"]),
-    (130, "Edit", ["(Undo/Z", "-", "(Cut/X", "(Copy/C", "(Paste/V", "(Clear", "(Select All/A"]),
-    (131, "View", ["as Icons", "as List", "-", "Clean Up"]),
-    (132, "Special", ["Empty Bin…", "Memory Test", "CPU Monitor", "Parallel Demo",
+                   "Move to Bin", "Put Away/Y", "-", "Close Window/W"]),
+    (130, "Edit", ["(Undo/Z", "-", "(Cut/X", "(Copy/C", "(Paste/V", "(Clear", "Select All/A"]),
+    (131, "View", ["as Icons", "as List", "-", "by Name", "by Date", "by Size", "by Kind", "-", "Clean Up"]),
+    (132, "Special", ["Empty Bin…", "Eject/E", "Memory Test", "CPU Monitor", "Parallel Demo",
                       "QuickDraw Demo", "-", "Restart", "Shut Down"]),
     (133, "Help", ["Ninefold Help/?"]),
 ]
@@ -132,36 +136,49 @@ DITLS = {
     133: [(BUTTON, (90, 300, 110, 380), "OK"), (BUTTON, (90, 210, 110, 290), "Cancel"),
           (STATTEXT | DISABLED, (10, 74, 80, 384),
            "The Bin contains ^0. Are you sure you want to permanently remove ^1?")],
-    # The built-in applications (src/apps): Save As, save changes, a note.
-    140: [(BUTTON, (96, 266, 116, 344), "Save"), (BUTTON, (96, 178, 116, 256), "Cancel"),
-          (STATTEXT | DISABLED, (14, 20, 32, 344), "^0"),
-          (EDITTEXT, (46, 23, 62, 341), "untitled")],
-    141: [(BUTTON, (90, 310, 110, 380), "Save"), (BUTTON, (90, 210, 110, 290), "Cancel"),
-          (BUTTON, (90, 74, 110, 174), "Don't Save"),
-          (STATTEXT | DISABLED, (10, 74, 74, 384), "Save changes to \u201c^0\u201d before closing?")],
-    142: [(BUTTON, (90, 310, 110, 380), "OK"), (STATTEXT | DISABLED, (10, 74, 80, 384), "^0")],
+    # Standard File (src/toolbox/stdfile.c), with the IDs the Mac used: Open, Save, Replace.
+    # Items: 1 Open/Save, 2 Cancel, 3 folder pop-up, 4 list (with its scroll bar), 5 Desktop,
+    # 6 the volume's name; Save adds 7 the prompt and 8 the name.
+    -6042: [(BUTTON, (134, 252, 154, 332), "Open"), (BUTTON, (162, 252, 182, 332), "Cancel"),
+            (USER, (6, 12, 24, 232), ""), (USER, (32, 12, 182, 232), ""),
+            (BUTTON, (64, 252, 84, 332), "Desktop"), (STATTEXT | DISABLED, (34, 252, 50, 340), "")],
+    -6043: [(BUTTON, (150, 252, 170, 332), "Save"), (BUTTON, (178, 252, 198, 332), "Cancel"),
+            (USER, (6, 12, 24, 232), ""), (USER, (32, 12, 140, 232), ""),
+            (BUTTON, (64, 252, 84, 332), "Desktop"), (STATTEXT | DISABLED, (34, 252, 50, 340), ""),
+            (STATTEXT | DISABLED, (148, 12, 164, 232), "Save as:"),
+            (EDITTEXT, (174, 15, 190, 229), "")],
+    -3996: [(BUTTON, (90, 300, 110, 380), "Replace"), (BUTTON, (90, 210, 110, 290), "Cancel"),
+            (STATTEXT | DISABLED, (10, 74, 80, 384),
+             "An item named \"^0\" already exists in this location. Do you want to replace it?")],
 }
 ALERTS = [(128, 122, 400, 128), (129, 122, 400, 129), (130, 122, 400, 130),    # id, height, width, DITL
-          (131, 122, 400, 132), (132, 122, 400, 133),
-          (140, 122, 400, 141), (141, 122, 400, 142)]   # the built-in apps
+          (131, 122, 400, 132), (132, 122, 400, 133), (-3996, 122, 400, -3996)]
 MOVABLE_DBOX = 5
+DBOX = 1
 DIALOGS = [(128, 128, 364, MOVABLE_DBOX, "New Folder", 131),                  # id, height, width, proc, title, DITL
-           (129, 128, 364, MOVABLE_DBOX, "Save", 140)]
+           (-6042, 196, 344, DBOX, "", -6042), (-6043, 212, 344, DBOX, "", -6043)]                  # id, height, width, proc, title, DITL
 
 # The shell's windows: ID = 128 + kind (the kind is also the refCon).
 # Bounds are the content area in global coordinates, for a 1024x768 screen.
 ZOOM_NO_GROW = 12
 WINDOWS = [
-    (1, "About Ninefold", (111, 258, 414, 766)),
-    (2, "Ninefold Help", (161, 288, 458, 736)),
+    (1, "About This Computer", (101, 252, 461, 772)),
+    (2, "Ninefold Help", (152, 288, 490, 736)),
     (3, "Volume", (121, 66, 444, 694)),
     (4, "CPU Monitor", (101, 248, 494, 776)),
     (5, "Parallel Demo", (81, 298, 434, 726)),
     (6, "Files", (85, 46, 498, 674)),
     (7, "Text", (71, 76, 544, 704)),
     (8, "Picture", (71, 66, 544, 714)),
-    (9, "Desktop Settings", (141, 228, 414, 796)),
+    (9, "Desktop Settings", (141, 228, 490, 796)),
     (10, "QuickDraw Demo", (77, 212, 434, 812)),
+    (11, "Keyboard", (161, 292, 461, 732)),
+    (12, "Date & Time", (171, 262, 451, 762)),
+    (13, "Appearance", (151, 232, 451, 792)),
+    (14, "Sound", (161, 252, 441, 772)),
+    (15, "Network", (141, 242, 431, 782)),
+    (16, "Wi-Fi", (121, 252, 481, 772)),
+    (17, "Mouse", (171, 292, 431, 732)),
 ]
 
 
@@ -195,6 +212,9 @@ def build():
     mksystem.add_fonts(rf, ROM_FONTS)
     for rid, draw in icons.GENERIC:             # the Finder's generic icons
         icons.add_family(rf, rid, draw())
+    for rid, name, data in kchr.resources():    # keyboard layouts
+        rf.add(b"KCHR", rid, data, name=name)
+    sounds.add_sounds(rf)                       # alert sounds ('snd ')
     return rf
 
 

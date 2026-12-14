@@ -181,6 +181,126 @@ static void random_run(uint32_t size, unsigned seed)
     free(guest_mem);
 }
 
+/* An application heap: a zone inside a system-zone block, its own
+ * allocations, then forgotten and freed all at once. */
+static void nested(void)
+{
+    uint32_t size = 4u << 20;
+    guest_init(calloc(1, size), size);
+    THz sys = InitZone(0x1000, size, 64);
+    Size free0 = FreeMem();
+    Ptr blk = NewPtr(256 * 1024);
+    CHECK(blk, "block for the application zone");
+    THz app = InitZone(blk, blk + 256 * 1024, 32);
+    CHECK(app && GetZone() == sys && SystemZone() == sys, "InitZone of a second zone leaves the current one");
+    SetZone(app);
+    CHECK(ApplicationZone() == app, "ApplicationZone");
+    Handle hs[50];
+    Ptr ps[50];
+    for (int i = 0; i < 50; i++) {
+        hs[i] = NewHandle(1000 + i);
+        ps[i] = NewPtr(200);
+        CHECK(hs[i] && ps[i], "allocation %d in the application zone", i);
+        CHECK(HandleZone(hs[i]) == app && PtrZone(ps[i]) == app, "innermost zone found (%d)", i);
+        CHECK(hs[i] > blk && hs[i] < blk + 256 * 1024 && ps[i] > blk && ps[i] < blk + 256 * 1024,
+              "inside its block (%d)", i);
+    }
+    for (int i = 0; i < 50; i += 2)
+        DisposeHandle(hs[i]);
+    CHECK(mm_check_zone(app, report) == 0, "application zone ok");
+    CHECK(zone_used(app) > 25 * 1000, "zone_used counts what is left (%d)", (int)zone_used(app));
+    SetZone(sys);
+    Handle sh = NewHandle(100);
+    CHECK(HandleZone(sh) == sys, "system allocations stay in the system zone");
+    SetZone(app);
+    zone_forget(app);
+    CHECK(GetZone() == sys, "forgetting the current zone makes the system zone current");
+    CHECK(PtrZone(ps[1]) == sys, "a forgotten zone's blocks are the system block's");
+    DisposePtr(blk);
+    CHECK(MemError() == noErr, "the application's block is freed");
+    DisposeHandle(sh);
+    CHECK(mm_check_zone(sys, report) == 0, "system zone ok after");
+    CHECK(FreeMem() == free0, "all memory back (%d vs %d)", (int)FreeMem(), (int)free0);
+    free(guest_mem);
+}
+
+/* R3: what a broken program passes is refused, and the zone survives it. */
+static void hardening(void)
+{
+    uint32_t size = 2u << 20;
+    guest_init(calloc(1, size), size);
+    THz sys = InitZone(0x1000, size, 64);
+    Size free0 = FreeMem();
+    Handle h = NewHandle(40), e = NewEmptyHandle();
+    Ptr p = NewPtr(40);
+    uint32_t bad0 = mm_bad_calls;
+
+    DisposeHandle(h);
+    DisposeHandle(h);                               /* twice */
+    CHECK(MemError() == memWZErr, "a handle disposed of twice is refused (%d)", MemError());
+    DisposeHandle(e);
+    DisposeHandle(e);                               /* an empty one, twice: it is on the free list */
+    CHECK(MemError() == memWZErr, "an empty handle disposed of twice is refused");
+    CHECK(GetHandleSize(h) == 0 && MemError() != noErr, "GetHandleSize of a disposed handle");
+    SetHandleSize(h, 100);
+    CHECK(MemError() == memWZErr, "SetHandleSize of a disposed handle");
+    HLock(p);                                       /* a pointer is not a handle */
+    CHECK(MemError() != noErr, "HLock of a pointer");
+    DisposeHandle(p + 8);
+    CHECK(MemError() == memWZErr, "DisposeHandle of an address inside a block");
+    DisposeHandle(0x12345679);
+    CHECK(MemError() == memWZErr, "DisposeHandle of a random number");
+    DisposeHandle(0);
+    CHECK(MemError() == nilHandleErr, "DisposeHandle(nil) is nilHandleErr");
+
+    Handle g = NewHandle(16);
+    DisposePtr(g);                                  /* a handle is not a pointer */
+    CHECK(MemError() == memWZErr, "DisposePtr of a handle");
+    DisposePtr(deref(g));                           /* nor is a handle's block */
+    CHECK(MemError() == memWZErr, "DisposePtr of a handle's block");
+    DisposePtr(p + 4);
+    CHECK(MemError() == memWZErr, "DisposePtr inside a block");
+    CHECK(RecoverHandle(p) == 0 && RecoverHandle(deref(g) + 4) == 0, "RecoverHandle of what is not a block");
+    CHECK(RecoverHandle(deref(g)) == g, "RecoverHandle of a real one");
+    DisposePtr(p);
+    DisposePtr(p);
+    CHECK(MemError() == memWZErr, "a pointer disposed of twice is refused");
+    DisposePtr(g & ~0x3fu);                         /* the master pointers' block, near enough */
+    DisposePtr(0x7fffffff);
+    CHECK(MemError() == memWZErr, "DisposePtr far outside memory");
+
+    /* a heap inside a block: the block is not the program's to free */
+    Ptr blk = NewPtr(64 * 1024);
+    THz app = InitZone(blk, blk + 64 * 1024, 16);
+    CHECK(app != 0, "nested zone");
+    DisposePtr(blk);
+    CHECK(MemError() == memWZErr && zone_is(app), "the block holding a zone is not freed");
+    SetZone(app);
+    mm_set_appl_zone(app);
+    CHECK(ApplicationZone() == app && GetZone() == app, "the application zone");
+    Handle a = NewHandle(100);
+    CHECK(HandleZone(a) == app, "allocated in it");
+    zone_forget(app);
+    CHECK(!zone_is(app) && GetZone() == sys && ApplicationZone() == sys, "forgotten");
+    DisposePtr(blk);
+    CHECK(MemError() == noErr, "then the Process Manager frees it");
+    DisposeHandle(a);
+    CHECK(MemError() == memWZErr, "its handles are no longer handles");
+
+    CHECK(mm_bad_calls - bad0 >= 15, "the refusals are counted (%u)", (unsigned)(mm_bad_calls - bad0));
+    CHECK(mm_check_zone(sys, report) == 0, "the zone is intact after all that");
+    DisposeHandle(g);
+    CHECK(FreeMem() == free0, "everything back (%d vs %d)", (int)FreeMem(), (int)free0);
+
+    /* outside guest memory: confined, counted */
+    uint32_t f0 = guest_faults;
+    wr32(size + 100, 0xdeadbeef);
+    CHECK(guest_faults == f0 + 1 && guest_fault_addr == size + 100 && rd32(0) == 0xdeadbeef,
+          "a write outside guest memory lands at 0, and is counted");
+    CHECK(rd32(size - 2) == rd32(0) && guest_faults == f0 + 2, "a read across the end too");
+    free(guest_mem);
+}
+
 int main(void)
 {
     uint32_t size = 4u << 20;
@@ -191,6 +311,8 @@ int main(void)
     directed(z);
     free(guest_mem);
 
+    nested();
+    hardening();
     random_run(4u << 20, 12345);        /* roomy: compaction, MoveHHi */
     random_run(1u << 20, 777);          /* tight: purging, out of memory */
     if (fails) { printf("memory: %d check(s) FAILED\n", fails); return 1; }

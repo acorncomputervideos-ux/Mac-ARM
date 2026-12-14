@@ -10,7 +10,8 @@
  *   ending with a zero byte.
  * A 'MENU' resource has the same layout, so GetMenu uses it directly.
  * Menus are drawn by Ninefold's own Platinum-style menu definition, with
- * QuickDraw; menuProc is not called. Pull-down menus only, for now:
+ * QuickDraw, when menuProc is 0; a menuProc that is a handle to a 68k
+ * 'MDEF' is called with the documented messages instead (mm_set_defs). Pull-down menus only, for now:
  * hierarchical and pop-up menus come later.
  *
  * Like Mac OS 8, menus are "sticky": a click on a title (press and
@@ -22,6 +23,7 @@ typedef Handle MenuHandle;
 
 #define checkMark   0x12            /* markChar for a check mark */
 #define noMark      0
+#define kApplicationMenuID (-16489)  /* the Process Manager's menu at the right */
 #define kAppleMenuTitle 0x14        /* a title of this one character shows the system logo */
 
 enum {
@@ -49,9 +51,13 @@ MenuHandle GetMenuHandle(int16_t menuID);
 int16_t GetMBarHeight(void);
 
 int32_t MenuSelect(Point start);                   /* menuID << 16 | item, or 0 */
+/* A pop-up menu with `item` at (top, left), global; tracked while the button is down. */
+int32_t PopUpMenuSelect(MenuHandle m, int16_t top, int16_t left, int16_t item);
+void InsertResMenu(MenuHandle m, ResType type, int16_t after);
 int32_t MenuKey(int16_t ch);                       /* command-key equivalent */
 void HiliteMenu(int16_t menuID);                   /* 0: none */
 void FlashMenuBar(int16_t menuID);
+bool mm_selecting(void);                           /* inside MenuSelect: the mouse is the menus' */
 
 int16_t CountMenuItems(MenuHandle m);
 void GetMenuItemText(MenuHandle m, int16_t item, uint8_t *text);
@@ -68,10 +74,33 @@ void SetItemStyle(MenuHandle m, int16_t item, int16_t style);
 void GetItemStyle(MenuHandle m, int16_t item, int16_t *style);
 void CalcMenuSize(MenuHandle m);
 
+/* menu definition messages */
+enum { mDrawMsg = 0, mChooseMsg = 1, mSizeMsg = 2, mPopUpMsg = 3 };
+/* Who calls 68k 'MDEF's: PROCEDURE MDEF(message: INTEGER; theMenu:
+ * MenuHandle; VAR menuRect: Rect; hitPt: Point; VAR whichItem: INTEGER),
+ * with menuRect and whichItem in guest memory. */
+struct mm_defs {
+    void *(*owner)(void);           /* the running 68k application */
+    void (*call)(void *owner, Handle def, int16_t msg, MenuHandle m, uint32_t menuRect, Point hit,
+                 uint32_t whichItem);
+};
+void mm_set_defs(const struct mm_defs *d);
+
 /* ---- native ---- */
 struct mm_hooks {
     void (*draw_logo)(int x, int y, bool hilited);  /* the Apple-menu position */
     void (*draw_extras)(void);                       /* after DrawMenuBar: clock etc. */
+    int16_t right_margin;                            /* pixels at the right the extras use */
+    /* The Application menu (the Process Manager's): with app_build set, every
+     * menu bar ends with it, at the right. Its title is the front
+     * application's name (app_title, a Str255) after its icon
+     * (draw_app_icon, 16x16 at x, y); app_build fills it each time it opens,
+     * and a choice goes to app_choose, never to the application: MenuSelect
+     * returns 0 for it. */
+    void (*app_title)(uint8_t *name);
+    void (*draw_app_icon)(int x, int y, bool hilited);
+    void (*app_build)(MenuHandle m);
+    void (*app_choose)(int16_t item);
 };
 extern struct mm_hooks mm_hooks;
 #define kMenuBarHeight 20

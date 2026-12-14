@@ -8,6 +8,7 @@
  * (bounds.topLeft is the local position of its first pixel).
  */
 #include "toolbox/qdshapes.h"
+#include "toolbox/picture.h"
 #include "toolbox/fonts.h"
 #include "kprintf.h"
 
@@ -149,16 +150,76 @@ static uint32_t old_color_rgb(int32_t c)
     }
 }
 
+/* RGB colours in basic (old-style) ports. Colour QuickDraw keeps an RGB
+ * colour given to a basic GrafPort as the best match on the device; the
+ * screen here is direct, so the RGB itself is kept, beside the port (the
+ * record has no room for it), and fgColor/bkColor get the nearest of the
+ * eight basic colours for programs that read them. ForeColor/BackColor,
+ * InitPort and ClosePort forget it. A full table keeps the basic colour. */
+#define MAX_OLD_RGB 96
+static struct { GrafPtr port; bool has[2]; uint32_t rgb[2]; } old_rgb[MAX_OLD_RGB];
+
+static int old_slot(GrafPtr p, bool make)
+{
+    int free_slot = -1;
+    for (int i = 0; i < MAX_OLD_RGB; i++) {
+        if (old_rgb[i].port == p && p)
+            return i;
+        if (!old_rgb[i].port && free_slot < 0)
+            free_slot = i;
+    }
+    if (!make || free_slot < 0)
+        return -1;
+    old_rgb[free_slot].port = p;
+    old_rgb[free_slot].has[0] = old_rgb[free_slot].has[1] = false;
+    return free_slot;
+}
+
+static void old_forget(GrafPtr p)
+{
+    int i = old_slot(p, false);
+    if (i >= 0)
+        old_rgb[i].port = 0;
+}
+
+static int32_t nearest_old_color(uint32_t rgb)
+{
+    int r = (int)(rgb >> 16 & 0xff), g = (int)(rgb >> 8 & 0xff), bl = (int)(rgb & 0xff);
+    int hi = r > g ? (r > bl ? r : bl) : (g > bl ? g : bl), lo = r < g ? (r < bl ? r : bl) : (g < bl ? g : bl);
+    if (hi - lo < 0x40)                         /* greys: black or white by brightness */
+        return (r * 30 + g * 59 + bl * 11) / 100 >= 0x80 ? whiteColor : blackColor;
+    static const int32_t all[8] = { blackColor, whiteColor, redColor, greenColor, blueColor, cyanColor,
+                                    magentaColor, yellowColor };
+    int32_t best = blackColor;
+    long bd = -1;
+    for (int i = 0; i < 8; i++) {
+        uint32_t o = old_color_rgb(all[i]);
+        long dr = (long)(rgb >> 16 & 0xff) - (long)(o >> 16 & 0xff), dg = (long)(rgb >> 8 & 0xff) - (long)(o >> 8 & 0xff),
+             db = (long)(rgb & 0xff) - (long)(o & 0xff);
+        long d = dr * dr + dg * dg + db * db;
+        if (bd < 0 || d < bd) { bd = d; best = all[i]; }
+    }
+    return best;
+}
+
+static uint32_t old_port_rgb(int which)         /* 0: foreground, 1: background */
+{
+    int i = old_slot(the_port, false);
+    if (i >= 0 && old_rgb[i].has[which])
+        return old_rgb[i].rgb[which];
+    return old_color_rgb((int32_t)pf32(which ? gpBkColor : gpFgColor));
+}
+
 static uint32_t fg_rgb(void)
 {
     if (color()) { RGBColor c; rd_rgb(the_port + cpRGBFgColor, &c); return rgb_from(&c); }
-    return old_color_rgb((int32_t)pf32(gpFgColor));
+    return old_port_rgb(0);
 }
 
 static uint32_t bk_rgb(void)
 {
     if (color()) { RGBColor c; rd_rgb(the_port + cpRGBBkColor, &c); return rgb_from(&c); }
-    return old_color_rgb((int32_t)pf32(gpBkColor));
+    return old_port_rgb(1);
 }
 
 /* ---- patterns: inline in old ports, type-0 PixPats in colour ports ---- */
@@ -188,6 +249,8 @@ static void get_pat(int which, Pattern *p)
     }
     memcpy(p->pat, G(the_port + (uint32_t)which), 8);
 }
+
+void qd_get_pat(int which, Pattern *p) { get_pat(which, p); }
 
 static void set_pat(int which, const Pattern *p)
 {
@@ -337,6 +400,10 @@ static void frame_of(struct nrgn *shape, const struct nrgn *inner)
 /* ---- rectangles, ovals, round rects, arcs ---- */
 static void rect_verb(enum verb v, const Rect *r, const Pattern *pat)
 {
+    if (!rgn_open && pic_recording()) {
+        pic_rec_shape(PIC_RECT, v, r, 0, 0, pat);
+        return;
+    }
     struct nrgn s, in;
     nr_init(&s); nr_init(&in);
     sh_rect(&s, r);
@@ -364,6 +431,10 @@ void FillRect(const Rect *r, const Pattern *p) { rect_verb(FILL, r, p); }
 
 static void oval_verb(enum verb v, const Rect *r, const Pattern *pat)
 {
+    if (!rgn_open && pic_recording()) {
+        pic_rec_shape(PIC_OVAL, v, r, 0, 0, pat);
+        return;
+    }
     struct nrgn s, in;
     nr_init(&s); nr_init(&in);
     sh_oval(&s, r);
@@ -389,6 +460,10 @@ void FillOval(const Rect *r, const Pattern *p) { oval_verb(FILL, r, p); }
 
 static void rrect_verb(enum verb v, const Rect *r, int ow, int oh, const Pattern *pat)
 {
+    if (!rgn_open && pic_recording()) {
+        pic_rec_shape(PIC_RRECT, v, r, ow, oh, pat);
+        return;
+    }
     struct nrgn s, in;
     nr_init(&s); nr_init(&in);
     sh_roundrect(&s, r, ow, oh);
@@ -415,6 +490,10 @@ void FillRoundRect(const Rect *r, int16_t ow, int16_t oh, const Pattern *p) { rr
 
 static void arc_verb(enum verb v, const Rect *r, int start, int arc, const Pattern *pat)
 {
+    if (!rgn_open && pic_recording()) {
+        pic_rec_shape(PIC_ARC, v, r, start, arc, pat);
+        return;
+    }
     struct nrgn s;
     nr_init(&s);
     if (v == FRAME) {                           /* only the curved edge, pen-thick */
@@ -437,6 +516,10 @@ void FillArc(const Rect *r, int16_t s, int16_t a, const Pattern *p) { arc_verb(F
 /* ---- regions as shapes ---- */
 static void rgn_verb(enum verb v, RgnHandle h, const Pattern *pat)
 {
+    if (!rgn_open && pic_recording()) {
+        pic_rec_rgn(v, h, pat);
+        return;
+    }
     struct nrgn s, in;
     nr_init(&s); nr_init(&in);
     nr_from_handle(&s, h);
@@ -510,7 +593,9 @@ void LineTo(int16_t h, int16_t v)
             poly_add(a);                        /* the polygon starts at the pen location */
         poly_add(b);
     }
-    if (!rgn_open && !poly_open) {
+    if (!rgn_open && !poly_open && pic_recording()) {
+        pic_rec_line(a, b);
+    } else if (!rgn_open && !poly_open) {
         struct nrgn s;
         nr_init(&s);
         sh_line(&s, a, b, pf16(gpPnSize + 2), pf16(gpPnSize));
@@ -623,6 +708,10 @@ static int poly_points(PolyHandle p, Point **pts)
 
 static void poly_verb(enum verb v, PolyHandle ph, const Pattern *pat)
 {
+    if (!rgn_open && !poly_open && pic_recording()) {
+        pic_rec_poly(v, ph, pat);
+        return;
+    }
     Point *p = NULL;
     int n = poly_points(ph, &p);
     if (n < 2) {
@@ -693,6 +782,72 @@ void GetFontInfo(FontInfo *info)
     info->leading = (int16_t)m.leading;
 }
 
+/* Smooth text: in a 32-bit destination, srcOr and srcCopy text with a
+ * greymap is blended into the pixels by its coverage (the foreground colour
+ * over what is there), inside the port's clip. Other modes, 1-bit
+ * destinations and region recording take the 1-bit path below. */
+static bool smooth_text(const struct fm_font *f, const char *s, int count, Point pen,
+                        const struct fm_metrics *m, int w, int h, int pad, int mw)
+{
+    struct bits b;
+    int mode = pf16(gpTxMode);
+    if ((mode != srcOr && mode != srcCopy) || !port_bits(&b) || b.depth != 32)
+        return false;
+    uint32_t *cov = qd_alloc(sizeof(uint32_t) * (size_t)mw * (size_t)h);
+    if (!cov)
+        return false;
+    memset(cov, 0, sizeof(uint32_t) * (size_t)mw * (size_t)h);
+    struct fm_target t = { cov, mw, 0, 0, mw, h, FM_COVER };
+    fm_draw(f, &t, pad, m->ascent, s, count, 0);
+    if (mode == srcCopy) {
+        struct nrgn box;
+        nr_init(&box);
+        nr_rect(&box, pen.h, pen.v - m->ascent, pen.h + w, pen.v + m->descent);
+        paint(&box, &qdWhite, patCopy);
+        nr_free(&box);
+    }
+    struct nrgn clip;
+    nr_init(&clip);
+    if (port_clip(&b, &clip)) {
+        uint32_t ink = word_of_rgb(fg_rgb());
+        int x0 = pen.h - pad, y0 = pen.v - m->ascent;
+        Rect drawn = { 0x7fff, 0x7fff, -0x7fff, -0x7fff };
+        struct nr_cursor cur;
+        nr_cursor_init(&cur, &clip);
+        for (int r = 0; r < h; r++) {
+            int y = y0 + r, ns;
+            const struct nspan *sp = nr_row(&cur, y, &ns);
+            for (int k = 0; k < ns; k++) {
+                int l = MAX(sp[k].l, x0), rt = MIN(sp[k].r, x0 + mw);
+                for (int x = l; x < rt; x++) {
+                    uint32_t c = cov[r * mw + (x - x0)];
+                    if (!c)
+                        continue;
+                    uint32_t *p = px32(&b, x, y);
+                    if (c >= 255) {
+                        *p = ink;
+                    } else {
+                        uint32_t o = *p, out = 0;
+                        for (int sh = 0; sh < 32; sh += 8) {
+                            int a = (int)((o >> sh) & 0xff), bb = (int)((ink >> sh) & 0xff);
+                            out |= (uint32_t)(a + ((bb - a) * (int)c + 127) / 255) << sh;
+                        }
+                        *p = out;
+                    }
+                    if (x < drawn.left) drawn.left = (int16_t)x;
+                    if (x >= drawn.right) drawn.right = (int16_t)(x + 1);
+                    if (y < drawn.top) drawn.top = (int16_t)y;
+                    if (y >= drawn.bottom) drawn.bottom = (int16_t)(y + 1);
+                }
+            }
+        }
+        dirty(&b, &drawn);
+    }
+    nr_free(&clip);
+    qd_free(cov);
+    return true;
+}
+
 /* Render the text as a 1-bit mask, turn it into a region, and paint that
  * in the text mode: srcOr ink only, srcCopy also the background box. */
 void DrawText(const void *text, int16_t first, int16_t count)
@@ -706,11 +861,20 @@ void DrawText(const void *text, int16_t first, int16_t count)
     int w = fm_text_width(&f, s, count), h = m.ascent + m.descent + 2;
     Point pen;
     GetPen(&pen);
+    if (!rgn_open && pic_recording()) {
+        pic_rec_text(pen, (const uint8_t *)s, count);
+        MoveTo((int16_t)(pen.h + w), pen.v);
+        return;
+    }
     int pad = 8, mw = w + 2 * pad;
+    if (!rgn_open && f.grey && smooth_text(&f, s, count, pen, &m, w, h, pad, mw)) {
+        MoveTo((int16_t)(pen.h + w), pen.v);
+        return;
+    }
     uint32_t *mask = qd_alloc(sizeof(uint32_t) * (size_t)mw * (size_t)h);
     if (mask) {
         memset(mask, 0, sizeof(uint32_t) * (size_t)mw * (size_t)h);
-        struct fm_target t = { mask, mw, 0, 0, mw, h };
+        struct fm_target t = { mask, mw, 0, 0, mw, h, FM_SET };
         fm_draw(&f, &t, pad, m.ascent, s, count, 1);
         struct nrgn ink, box;
         nr_init(&ink); nr_init(&box);
@@ -780,6 +944,20 @@ void CopyBits(Ptr srcBits, Ptr dstBits, const Rect *sr, const Rect *dr, int16_t 
     SectRect(dr, &d.bounds, &r);
     nr_rect(&area, r.left, r.top, r.right, r.bottom);
     struct bits pb;
+    if (port_bits(&pb) && pb.gbase == d.gbase && pic_recording()) {
+        uint32_t *px = qd_alloc(sizeof(uint32_t) * (size_t)sw * (size_t)sh);
+        if (px) {                               /* into a picture: the source pixels */
+            for (int y = 0; y < sh; y++)
+                for (int x = 0; x < sw; x++) {
+                    int sx = sr->left + x, sy = sr->top + y;
+                    bool in = sx >= s.bounds.left && sx < s.bounds.right && sy >= s.bounds.top && sy < s.bounds.bottom;
+                    px[y * sw + x] = in ? src_rgb(&s, sx, sy) : 0xffffff;
+                }
+            pic_rec_pixels(px, sw, sh, dr, mode);
+            qd_free(px);
+        }
+        goto out;
+    }
     if (port_bits(&pb) && pb.gbase == d.gbase) {
         if (!port_clip(&d, &clip))
             goto out;                       /* nothing of the port is visible */
@@ -857,14 +1035,29 @@ out:
 
 /* Native: copy w x h host pixels (0xRRGGBB, row stride in pixels) into
  * the current port with their top-left corner at (left, top), in local
- * coordinates and clipped like any drawing. With `keyed`, pixels with a
- * non-zero top byte are transparent. For the kernel's own images (the
+ * coordinates and clipped like any drawing. With `keyed`, the top byte
+ * is the transparency: 0 opaque, 0xff clear, in between blended over
+ * what is there (half or more is clear in 1-bit). For the kernel's own images (the
  * shell's pictures and icons), which live outside guest memory. */
 void qd_blit_native(const uint32_t *px, int w, int h, int stride, int16_t left, int16_t top, bool keyed)
 {
     struct bits d;
     if (w <= 0 || h <= 0 || !port_bits(&d))
         return;
+    if (pic_recording()) {
+        uint32_t *rows = qd_alloc(sizeof(uint32_t) * (size_t)w * (size_t)h);
+        if (rows) {                             /* left-alone pixels become white */
+            for (int y = 0; y < h; y++)
+                for (int x = 0; x < w; x++) {
+                    uint32_t c = px[(size_t)y * (size_t)stride + (size_t)x];
+                    rows[y * w + x] = keyed && (c >> 24) >= 0x80 ? 0xffffff : c & 0xffffff;
+                }
+            Rect dr = { top, left, (int16_t)(top + h), (int16_t)(left + w) };
+            pic_rec_pixels(rows, w, h, &dr, keyed ? srcOr : srcCopy);
+            qd_free(rows);
+        }
+        return;
+    }
     struct nrgn clip, t, area;
     nr_init(&clip); nr_init(&t); nr_init(&area);
     Rect dr = { top, left, (int16_t)(top + h), (int16_t)(left + w) }, r;
@@ -881,10 +1074,16 @@ void qd_blit_native(const uint32_t *px, int w, int h, int stride, int16_t left, 
             for (int k = 0; k < bd->n; k++) {
                 const struct nspan *sp = &area.s[bd->first + k];
                 for (int x = sp->l; x < sp->r; x++) {
-                    uint32_t c = row[x];
-                    if (keyed && (c >> 24))
+                    uint32_t c = row[x], t = keyed ? c >> 24 : 0;
+                    if (t == 0xff || (t >= 0x80 && d.depth != 32))
                         continue;
                     if (d.depth == 32) {
+                        if (t) {                /* blend over what is there */
+                            uint32_t u = rgb_of_word(*px32(&d, x, y)), o = 0;
+                            for (int s = 0; s < 24; s += 8)
+                                o |= ((((c >> s) & 0xff) * (255 - t) + ((u >> s) & 0xff) * t + 127) / 255) << s;
+                            c = o;
+                        }
                         *px32(&d, x, y) = word_of_rgb(c);
                     } else {
                         uint32_t lum = ((c >> 16 & 0xff) * 30 + (c >> 8 & 0xff) * 59 + (c & 0xff) * 11) / 100;
@@ -1045,6 +1244,7 @@ static Rect screen_rect(void)
 
 void InitPort(GrafPtr p)
 {
+    old_forget(p);
     memset(G(p), 0, kGrafPortSize);
     wr16(p + gpDevice, 0);
     Rect r = screen_rect();
@@ -1064,6 +1264,7 @@ void OpenPort(GrafPtr p) { InitPort(p); }
 
 void InitCPort(CGrafPtr p)
 {
+    old_forget(p);
     memset(G(p), 0, kGrafPortSize);
     Rect r = screen_rect();
     PixMapHandle pm = 0;
@@ -1088,6 +1289,7 @@ void OpenCPort(CGrafPtr p) { InitCPort(p); }
 
 void ClosePort(GrafPtr p)
 {
+    old_forget(p);
     DisposeRgn(rd32(p + gpVisRgn));
     DisposeRgn(rd32(p + gpClipRgn));
     wr32(p + gpVisRgn, 0);
@@ -1203,20 +1405,60 @@ static void rgb_to_color(uint32_t rgb, RGBColor *c)
     c->blue = (uint16_t)((rgb & 0xff) * 0x101);
 }
 
-void ForeColor(int32_t c)
+static void old_color(int which, int32_t c)
 {
-    pw32(gpFgColor, (uint32_t)c);
-    if (color()) { RGBColor rc; rgb_to_color(old_color_rgb(c), &rc); wr_rgb(the_port + cpRGBFgColor, &rc); }
+    pw32(which ? gpBkColor : gpFgColor, (uint32_t)c);
+    if (color()) {
+        RGBColor rc;
+        rgb_to_color(old_color_rgb(c), &rc);
+        wr_rgb(the_port + (which ? cpRGBBkColor : cpRGBFgColor), &rc);
+    } else {
+        int i = old_slot(the_port, false);
+        if (i >= 0)
+            old_rgb[i].has[which] = false;
+    }
 }
 
-void BackColor(int32_t c)
+static void rgb_color(int which, const RGBColor *c)
 {
-    pw32(gpBkColor, (uint32_t)c);
-    if (color()) { RGBColor rc; rgb_to_color(old_color_rgb(c), &rc); wr_rgb(the_port + cpRGBBkColor, &rc); }
+    if (!the_port)
+        return;
+    if (color()) {
+        wr_rgb(the_port + (which ? cpRGBBkColor : cpRGBFgColor), c);
+        return;
+    }
+    uint32_t rgb = rgb_from(c);
+    pw32(which ? gpBkColor : gpFgColor, (uint32_t)nearest_old_color(rgb));
+    int i = old_slot(the_port, true);
+    if (i >= 0) {
+        old_rgb[i].has[which] = true;
+        old_rgb[i].rgb[which] = rgb;
+    }
 }
 
-void RGBForeColor(const RGBColor *c) { if (color()) wr_rgb(the_port + cpRGBFgColor, c); }
-void RGBBackColor(const RGBColor *c) { if (color()) wr_rgb(the_port + cpRGBBkColor, c); }
+void ForeColor(int32_t c) { old_color(0, c); }
+void BackColor(int32_t c) { old_color(1, c); }
+void RGBForeColor(const RGBColor *c) { rgb_color(0, c); }
+void RGBBackColor(const RGBColor *c) { rgb_color(1, c); }
+
+void qd_port_back_color(GrafPtr p, RGBColor *c)
+{
+    GrafPtr save = the_port;
+    the_port = p;
+    rgb_to_color(bk_rgb(), c);
+    the_port = save;
+}
+
+bool qd_port_bounds(GrafPtr p, Rect *r)
+{
+    GrafPtr save = the_port;
+    the_port = p;
+    uint32_t bf = bounds_field();
+    the_port = save;
+    if (bf)
+        rd_rect(bf, r);
+    return bf != 0;
+}
 void GetForeColor(RGBColor *c) { rgb_to_color(fg_rgb(), c); }
 void GetBackColor(RGBColor *c) { rgb_to_color(bk_rgb(), c); }
 
@@ -1238,6 +1480,22 @@ void DisposePixMap32(PixMapHandle pm)
     if (pm && deref(pm))
         DisposePtr(rd32(deref(pm)));
     DisposeHandle(pm);
+}
+
+OSErr NewGWorld(GWorldPtr *offscreen, int16_t depth, const Rect *bounds, Handle ctab, Handle gdh, uint32_t flags)
+{
+    (void)ctab, (void)gdh, (void)flags;
+    *offscreen = 0;
+    if (depth != 0 && depth != 32)
+        return paramErr;
+    *offscreen = qd_new_gworld(bounds);
+    return *offscreen ? noErr : memFullErr;
+}
+
+void DisposeGWorld(GWorldPtr gw)
+{
+    if (gw)
+        qd_dispose_gworld(gw);
 }
 
 GWorldPtr qd_new_gworld(const Rect *bounds)
@@ -1335,3 +1593,151 @@ int16_t Random(void)
     int16_t r = (int16_t)(seed & 0xffff);
     return r == -32768 ? 0 : r;
 }
+
+/* ---- 8e: pixels, pen state, masks, mapping (Imaging With QuickDraw) ---- */
+
+/* Is the pixel at (h, v), in local coordinates of the current port, not
+ * white? On a black-and-white port, that is: is it black. */
+bool GetPixel(int16_t h, int16_t v)
+{
+    struct bits b;
+    if (!port_bits(&b) || h < b.bounds.left || h >= b.bounds.right || v < b.bounds.top || v >= b.bounds.bottom)
+        return false;
+    if (b.depth == 32)
+        return rgb_of_word(*px32(&b, h, v)) != 0xffffff;
+    return bit_get(&b, h, v);
+}
+
+void GetPenState(PenState *s)
+{
+    GetPen(&s->pnLoc);
+    s->pnSize.v = pf16(gpPnSize);
+    s->pnSize.h = pf16(gpPnSize + 2);
+    s->pnMode = pf16(gpPnMode);
+    get_pat(gpPnPat, &s->pnPat);
+}
+
+void SetPenState(const PenState *s)
+{
+    MoveTo(s->pnLoc.h, s->pnLoc.v);
+    PenSize(s->pnSize.h, s->pnSize.v);
+    PenMode(s->pnMode);
+    PenPat(&s->pnPat);
+}
+
+void SpaceExtra(int32_t extra) { if (the_port) pw32(gpSpExtra, (uint32_t)extra); }
+
+/* Copy the source where the mask is black, as srcCopy: the mask is mapped
+ * onto the destination rectangle like the source. */
+void CopyMask(Ptr srcBits, Ptr maskBits, Ptr dstBits, const Rect *sr, const Rect *mr, const Rect *dr)
+{
+    struct bits m;
+    if (!resolve_bits(maskBits, &m))
+        return;
+    int mw = mr->right - mr->left, mh = mr->bottom - mr->top;
+    int dw = dr->right - dr->left, dh = dr->bottom - dr->top;
+    if (mw <= 0 || mh <= 0 || dw <= 0 || dh <= 0)
+        return;
+    struct nrgn r;
+    nr_init(&r);
+    for (int y = dr->top; y < dr->bottom; y++) {
+        nr_add_band(&r, y, y + 1);
+        int my = mr->top + (int)((int64_t)(y - dr->top) * mh / dh);
+        for (int x = dr->left; x < dr->right; x++) {
+            int mx = mr->left + (int)((int64_t)(x - dr->left) * mw / dw);
+            if (mx < m.bounds.left || mx >= m.bounds.right || my < m.bounds.top || my >= m.bounds.bottom)
+                continue;
+            bool black = m.depth == 32 ? rgb_of_word(*px32(&m, mx, my)) != 0xffffff : bit_get(&m, mx, my);
+            if (black)
+                nr_add_span(&r, x, x + 1);
+        }
+    }
+    nr_finish(&r);
+    RgnHandle h = NewRgn();
+    if (h && !r.oom) {
+        nr_to_handle(&r, h);
+        CopyBits(srcBits, dstBits, sr, dr, srcCopy, h);
+    }
+    if (h)
+        DisposeRgn(h);
+    nr_free(&r);
+}
+
+static int16_t map1(int v, int s0, int s1, int d0, int d1)
+{
+    if (s1 == s0)
+        return (int16_t)v;
+    return (int16_t)(d0 + (int)((int64_t)(v - s0) * (d1 - d0) / (s1 - s0)));
+}
+
+/* A width and height scaled from one rectangle's size to the other's;
+ * at least 1, as pen sizes need. */
+void ScalePt(Point *p, const Rect *s, const Rect *d)
+{
+    int sw = s->right - s->left, sh = s->bottom - s->top;
+    if (sw > 0) p->h = (int16_t)((int64_t)p->h * (d->right - d->left) / sw);
+    if (sh > 0) p->v = (int16_t)((int64_t)p->v * (d->bottom - d->top) / sh);
+    if (p->h < 1) p->h = 1;
+    if (p->v < 1) p->v = 1;
+}
+
+void MapPt(Point *p, const Rect *s, const Rect *d)
+{
+    p->h = map1(p->h, s->left, s->right, d->left, d->right);
+    p->v = map1(p->v, s->top, s->bottom, d->top, d->bottom);
+}
+
+void MapRect(Rect *r, const Rect *s, const Rect *d)
+{
+    Point a = { r->top, r->left }, b = { r->bottom, r->right };
+    MapPt(&a, s, d);
+    MapPt(&b, s, d);
+    *r = (Rect){ a.v, a.h, b.v, b.h };
+}
+
+/* Every band edge and span edge is mapped; the mapping keeps order, so the
+ * result is the region scaled (edges that meet merge). */
+void MapRgn(RgnHandle rgn, const Rect *s, const Rect *d)
+{
+    if (!rgn || s->right <= s->left || s->bottom <= s->top || d->right <= d->left || d->bottom <= d->top)
+        return;
+    struct nrgn a, b;
+    nr_init(&a); nr_init(&b);
+    nr_from_handle(&a, rgn);
+    for (int i = 0; i < a.nb; i++) {
+        const struct nband *bd = &a.b[i];
+        nr_add_band(&b, map1(bd->top, s->top, s->bottom, d->top, d->bottom),
+                    map1(bd->bot, s->top, s->bottom, d->top, d->bottom));
+        for (int k = 0; k < bd->n; k++) {
+            const struct nspan *sp = &a.s[bd->first + k];
+            nr_add_span(&b, map1(sp->l, s->left, s->right, d->left, d->right),
+                        map1(sp->r, s->left, s->right, d->left, d->right));
+        }
+    }
+    nr_finish(&b);
+    if (!b.oom)
+        nr_to_handle(&b, rgn);
+    nr_free(&a); nr_free(&b);
+}
+
+void MapPoly(PolyHandle poly, const Rect *s, const Rect *d)
+{
+    uint32_t q = poly ? deref(poly) : 0;
+    if (!q)
+        return;
+    int n = (rd16(q) - 10) / 4;
+    for (int i = 0; i < n; i++) {
+        uint32_t at = q + 10 + 4 * (uint32_t)i;
+        Point p = { (int16_t)rd16(at), (int16_t)rd16(at + 2) };
+        MapPt(&p, s, d);
+        wr16(at, (uint16_t)p.v);
+        wr16(at + 2, (uint16_t)p.h);
+    }
+    Rect bb;
+    rd_rect(q + 2, &bb);
+    MapRect(&bb, s, d);
+    wr_rect(q + 2, &bb);
+}
+
+/* Which plane to draw in, for printers with colour planes: kept, no effect. */
+void ColorBit(int16_t which) { if (the_port) pw32(gpColrBit, (uint32_t)which); }

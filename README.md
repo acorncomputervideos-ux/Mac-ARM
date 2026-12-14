@@ -1,4 +1,4 @@
-<p align="center"><img src="docs/media/logo/ninefold-lockup.png" alt="Ninefold" width="420"></p>
+<p align="center"><img src="art/brand/Ninefold_OS_Logo_transparent_1024px.png" alt="Ninefold OS" width="420"></p>
 
 # Ninefold — a Mac OS 9-style operating system for the Raspberry Pi 400
 
@@ -7,7 +7,7 @@ Mac OS 9: Platinum desktop, Toolbox-compatible APIs and, eventually, classic
 PowerPC and 68k applications through CPU translation. It boots straight from
 the SD card. There is no Linux underneath, and it is not SheepShaver.
 
-> **Status: milestone 7g.** It boots on the Pi 400's Cortex-A72, turns on the
+> **Status: refinement R2** (after milestone 9b). It boots on the Pi 400's Cortex-A72, turns on the
 > MMU and caches, manages all RAM, takes interrupts (GIC-400), runs kernel
 > threads on all four cores with preemptive scheduling, reads the SD card
 > (including Apple Partition Map disks), and reads and writes FAT32 with
@@ -16,8 +16,11 @@ the SD card. There is no Linux underneath, and it is not SheepShaver.
 > Settings panel that saves to the card, a CPU Monitor and a parallel
 > fractal demo. New builds can be sent over serial, with no SD card swapping.
 > Milestone 5 adds a USB stack (xHCI, hubs, HID keyboard and mouse) that
-> passes automated tests in QEMU; the Pi 4 / Pi 400 PCIe and VL805 bring-up
-> is written but not yet tested on real hardware ([docs/USB.md](docs/USB.md)).
+> passes automated tests in QEMU, and since 0.49.1 works on a real Pi 400:
+> PCIe, the VL805 controller and the built-in keyboard and a mouse
+> ([docs/USB.md](docs/USB.md)).
+> R4 adds USB sticks and card readers, ten keyboard layouts and a clock
+> kept across restarts (the Pi 400 has no battery clock).
 > The serial console still works as an input. Milestone 6a starts the
 > Toolbox: a Mac-format Memory Manager (handles in a big-endian guest
 > address space), a Resource Manager, and a Font Manager drawing the
@@ -50,18 +53,160 @@ the SD card. There is no Linux underneath, and it is not SheepShaver.
 > image onto the card's icon and it arrives with its resource fork and
 > Finder info. Milestone 7g adds the Bin (with Empty Bin), File ▸
 > Duplicate, renaming by pressing Return, and a "Replace?" alert when a
-> name is taken. It cannot run Mac applications yet, but it has a suite of
-> its own built-in apps in the Apple menu: a Text Editor, Calculator, Clock
-> with an alarm, Note Pad, Paint, Console, and Date & Time, Mouse and
-> Keyboard control panels ([docs/APPS.md](docs/APPS.md)).
+> name is taken. Milestone 7h runs native applications: AArch64 programs
+> written in C against Ninefold's Toolbox, several at once alongside the
+> Finder, cooperatively as on Mac OS, each with its own menu bar and
+> windows; one that crashes is closed without taking the system down. Two
+> samples, Sketch and Notes, are on the sample card
+> ([docs/NATIVE.md](docs/NATIVE.md)), with a suite of everyday programs
+> written the same way: Calculator, Clock, Paint, Note Pad and Console,
+> and a Mouse control panel ([docs/APPS.md](docs/APPS.md)). Milestone 8a adds the first piece
+> for 68k applications: an interpreter for the 68000 and 68020 integer
+> instruction sets, written from Motorola's manuals and checked opcode by
+> opcode against a reference ([docs/M68K.md](docs/M68K.md)). Milestone 8b
+> runs small classic 68k applications on it: their Toolbox calls (A-line
+> traps) go to Ninefold's own Toolbox, their code segments load through a
+> Segment Loader, and the Finder opens them as processes beside native
+> ones. A sample, Hello 68k, is built from C with clang and is on the
+> sample card ([docs/MAC68K.md](docs/MAC68K.md)). Milestone 8c gives them
+> files: a File Manager on Ninefold's volumes, resource files by name,
+> Standard File's Open and Save dialogs, and documents opened from the
+> Finder; Jotter, a small 68k text editor, opens and saves text on the
+> card. Milestone 8d adds writing resources and QuickDraw pictures
+> (PICT, drawn and recorded): Jotter keeps each document's window state in
+> its resource fork and shows a picture in its About box. Milestone 8e
+> runs applications built with Retro68, an open-source GCC toolchain for
+> classic Macs (its samples, and Almanac, an original sample), and adds
+> the List Manager, the QuickDraw calls that were missing and some
+> Toolbox utilities. Milestone 8f calls an application's own 68k window,
+> control and menu definitions (`'WDEF'`, `'CDEF'`, `'MDEF'`; Swatches,
+> an original sample, draws its menu and slider that way) and gives
+> `NewWindow` a black-and-white port, as on a Mac. Milestone 8g adds SANE,
+> the floating point 68k Macs did in software (Ninefold's own clean-room
+> code, checked against the x87, glibc and libquadmath; Interest, an
+> original sample, works out loans with it). Milestone 8h gives the 68k
+> interpreter a 68881/68882 floating-point coprocessor (Ninefold's own
+> code on the same arithmetic, checked against the x87), so programs
+> compiled for an FPU run; Plotter, an original sample built with
+> `-m68881`, draws a Mandelbrot set with it. Milestone 8i fills in more of
+> the Toolbox that ordinary programs call: the clipboard (Scrap Manager,
+> shared with TextEdit), dates, times and sorting (International
+> Utilities, with Ninefold's own US tables), the Script Manager's common
+> calls, the Process Manager's process list, temporary memory, a Print
+> Manager that reports there is no printer, pop-up menus, `PackBits` and
+> `KeyTranslate`; Gazette, an original sample, shows them. Milestone 8j
+> adds Apple events: the Apple Event Manager (Ninefold's own), the
+> required events for programs that take them (Open Application, and Open
+> Documents also when a document is opened in the Finder while its
+> program runs), and events a program sends itself; Courier, an original
+> sample, shows them. Milestone 8k lets programs send Apple events to
+> each other and to the Finder and wait for the replies, and Restart and
+> Shut Down ask programs to quit; Telegraph, an original sample, talks
+> to Courier and the Finder. Milestone 9a starts on PowerPC programs
+> with the processor: an interpreter for the PowerPC instructions
+> programs run, checked instruction by instruction against a reference
+> ([docs/PPC.md](docs/PPC.md)); milestone 9b adds its floating point,
+> IEEE arithmetic done in software. Milestone 9c runs PowerPC
+> applications on it: a PEF loader and Code Fragment Manager, and an
+> InterfaceLib of Ninefold's own that reaches the same Toolbox 68k
+> programs use, with Mixed Mode for callbacks; Almanac, Courier and
+> Telegraph built for PowerPC with Retro68 run, Apple events and all.
+> Milestone 9f adds shared libraries: a program's own PEF libraries,
+> found beside it or in `ninefold/Extensions`, the Code Fragment
+> Manager's calls (`GetSharedLibrary`, `FindSymbol` and the rest), and
+> a clean-room MathLib on Ninefold's SANE arithmetic; Abacus and
+> AbacusLib, an original sample, use all three. Refinement
+> R1 polishes the desktop: an Application menu to switch between and
+> hide programs, desktop icons for every volume, dragging that moves or
+> copies into any folder or volume, Put Away from the Bin, and a Copy
+> window with a Stop button. R2 gives native applications the File
+> Manager (Notes opens and saves), a heap of their own freed when they
+> quit, and room for 15 programs at once. Native applications also take
+> the required Apple events: the Finder opens Notes's documents in it,
+> and Shut Down asks it to quit, with a chance to save changes.
+> Text is smooth (anti-aliased) everywhere, in seven font families
+> made from freely licensed fonts under Ninefold names.
+> Icons are Ninefold's own shaded drawings with soft edges, stored as
+> 32-bit icons with an alpha mask
+> ([screenshot](docs/media/ninefold-r2i-icons.png)).
+> Each 68k program has its own heap, freed when it quits, and a bad
+> handle or address from a program ends that program, not Ninefold.
+> The Finder selects several items at once (Shift-click, a selection
+> rectangle, Select All), moves the selection with the arrow keys or by
+> typing a name, and sorts lists by name, date, size or kind
+> ([screenshot](docs/media/ninefold-r1d-selection.png)).
+> The hard disk, SD card and Bin have new icons, and the Bin shows
+> when it has something in it
+> ([picture](docs/media/ninefold-disk-bin-icons.png)).
+> Milestone 11 adds sound and networking. Ninefold's own Sound Manager
+> mixes channels, notes and sampled `'snd '` resources at 44.1 kHz for 68k
+> and native programs, and `SysBeep` plays one of five original alert
+> sounds ([docs/SOUND.md](docs/SOUND.md)). Ninefold's own TCP/IP stack
+> (DHCP, DNS, ping, TCP, UDP) is tested against QEMU's network, and native
+> programs can use it. Sonar, a sample, pings a host and plays a tone
+> for each reply ([docs/NETWORK.md](docs/NETWORK.md)). The Pi 4 / Pi 400
+> Ethernet driver works on a real Pi 400 (0.49.1); the HDMI audio driver
+> is written but **not yet confirmed on real hardware**. Milestone 12 adds Appearance, Sound and Network control
+> panels, six colour themes that apply in every program, and 36 more
+> traps for 68k programs ([docs/APPEARANCE.md](docs/APPEARANCE.md),
+> [screenshot](docs/media/ninefold-m12-panels.png)).
+> Milestone 13 adds Wi-Fi for the Pi 400 (and Pi 4): Ninefold's own
+> driver for the Broadcom/Cypress chip, scanning, WPA2 and open networks,
+> and a Wi-Fi control panel ([docs/NETWORK.md](docs/NETWORK.md#wi-fi),
+> [screenshot](docs/media/ninefold-m13-wifi.png)). It is tested only
+> against a simulated chip and is **not yet tried on a real Pi 400**.
+> Retro68 is not included: you build it yourself if
+> you want it. No Apple ROM or
+> system software is used. Most real 68k software
+> still needs parts Ninefold doesn't have yet (printing, MacTCP, Colour QuickDraw's devices, a 68040),
+> and stops with a
+> message naming the missing call. PowerPC applications that need a
+> library Ninefold doesn't provide (StdCLib, Open Transport, QuickTime)
+> or a call its InterfaceLib lacks are refused with a message naming
+> it. Since 0.50 PowerPC code is translated to ARM code as it runs
+> (integer work, loads, stores and branches; floating-point arithmetic is
+> still interpreted), which is much faster but not yet measured on a Pi.
 > See [docs/ROADMAP.md](docs/ROADMAP.md).
 
-**The logo** is a "9" made of one strip of paper folded four times: each
-fold shows the strip's other side. It is original artwork, drawn by
-`tools/logo.py`, which writes the SVG and PNGs in `docs/media/logo/` and
-the menu bar and About window versions (`src/ui/logo_art.h`, the
-14-pixel one hinted by hand). The wordmark is set in Inter (SIL Open Font
-License).
+**The logo** is the Ninefold OS "9" face, with the Indigo Computers
+mark. Both were supplied by the project's owner ([art/brand](art/brand/README.md)).
+Ninefold shows them on its start-up screen, which is up from the moment
+the display is on until the desktop is ready
+([a recording in QEMU](docs/media/ninefold-boot.mp4),
+[a still](docs/media/ninefold-boot-screen.png)): the logo fades in on a
+soft gradient, a bar in the logo's indigo-to-amber colours fills, the
+status line is in the System font, and a row of icons along the bottom
+shows each part as it starts (processors, sound, USB, network, the SD
+card). It uses the icon
+in the menu bar and the About window. `tools/bootart.py` turns the PNGs
+into the kernel's copies. The earlier folded-strip logo (`tools/logo.py`,
+`docs/media/logo/`) is no longer used.
+
+**The desktop pictures** are the Ninefold OS wallpaper collection, also
+from the project's owner ([art/wallpapers](art/wallpapers/README.md)):
+ten pictures, one for each Appearance theme, which change with it
+([docs/APPEARANCE.md](docs/APPEARANCE.md)). Ninefold reads them with a
+JPEG decoder of its own, and they fill the screen.
+
+![The Dusk theme and its picture](docs/media/ninefold-themes-dusk.png)
+
+**Web Browser** (0.49) is on the desktop, above the Bin. It is a small
+browser written for Ninefold, not a port of an existing one
+([docs/BROWSER.md](docs/BROWSER.md)). It reads HTML over plain HTTP with
+Ninefold's own TCP/IP stack. It shows headings, lists, links, simple
+tables and forms in Ninefold's fonts, and it opens `.html` files from the
+Finder. There is **no HTTPS yet** (Ninefold has no TLS), and no
+JavaScript, style sheets or pictures. Its start page points to sites
+that still serve plain HTTP, such as FrogFind. It works on a real Pi 400
+over Ethernet (0.49.1).
+
+**About This Computer** (Apple menu) is laid out like Mac OS 9's. It
+shows the version, built-in and unused memory and the processor, then a
+row for Ninefold and each open program with its icon, its memory and a
+bar for how much of it is in use
+([screenshot](docs/media/ninefold-about-this-computer.png)).
+
+![Web Browser's start page](docs/media/ninefold-browser-home.png)
 
 **This is not Apple's Mac OS 9.** Apple has not released classic Mac OS
 source code. Ninefold is a clean-room reimplementation based on public
@@ -75,6 +220,9 @@ brew install llvm lld qemu
 make            # -> build/kernel8.img
 make run        # boot in QEMU with a test SD image (raspi4b on QEMU >= 9.0, else raspi3b)
 make test       # host unit tests (needs: brew install dtc; mtools, dosfstools, hfsutils, unar optional)
+                # the 68k interpreter's reference check also wants Unicorn: see docs/M68K.md
+                # Hello 68k is built only if your clang can target m68k
+                # (clang --print-targets | grep m68k); otherwise it is skipped: see docs/MAC68K.md
 make test-usb   # USB stack (xHCI, hub, keyboard, mouse, hot-plug) on QEMU virt
 make send PORT=/dev/cu.usbserial-XXXX   # load a build onto a real Pi over serial
 ```
@@ -96,29 +244,45 @@ src/kernel/                kernel_main, MMU, memory map/DTB, page allocator, hea
                            spinlocks, mutexes, scheduler/threads, SMP bring-up, event queue,
                            block devices + cache, partition maps, storage thread,
                            FAT32 driver, HFS/HFS Plus reader, volumes and disk images (vfs),
-                           AppleDouble/MacBinary (macfile),
+                           AppleDouble/MacBinary (macfile), native application loader (elfload),
                            Mac Roman text, settings, serial kernel loader,
                            DMA pool, USB core + hubs, HID keyboard/mouse, USB thread,
                            self-tests, kprintf, exception/panic reporting
-src/gfx/                   2D renderer (seed of QuickDraw), 7x13 bitmap font, BMP decoder
+src/gfx/                   2D renderer (seed of QuickDraw), 7x13 bitmap font, BMP and JPEG decoders
 src/toolbox/               Toolbox (clean-room Mac APIs): guest memory, Memory Manager,
                            Resource Manager, Font Manager, QuickDraw, Event Manager,
                            Window Manager, Menu Manager, Control Manager, TextEdit,
                            Dialog Manager and alerts, icons and bundles, desktop database,
-                           date and time utilities,
-                           built-in ROM resources
-src/apps/                  built-in applications: Text Editor, Calculator, Clock, Note Pad,
-                           Paint, Console, Date & Time / Mouse / Keyboard panels; app.h is
-                           the interface between an app and the shell
+                           File Manager, Standard File, Process Manager, built-in ROM resources
 src/ui/                    desktop shell, file browser + viewers, Desktop Settings,
                            CPU Monitor, parallel demo, QuickDraw demo, original artwork;
                            uidraw: the shell's drawing kit on QuickDraw;
                            iconpos: where the user put icons (ninefold/positions.txt)
+sdk/                       building native applications: headers, start-up, call stubs, app.mk
+apps/                      native applications: Sketch, Notes, Calculator, Clock, Paint,
+                           Note Pad, Console (original, see docs/APPS.md)
+src/m68k/                  68000/68020 interpreter, with a 68881/68882 FPU (fpu.inc)
+src/mac68k/                68k applications: A-trap dispatcher, Segment Loader, low memory
+src/ppc/                   the PowerPC interpreter, translator (JIT) and PEF loader (original code, see docs/PPC.md)
+src/sane/                  SANE: floating point for 68k applications (clean-room, see docs/SANE.md)
+sdk68k/                    building 68k applications with clang: Mac.h, crt0, libc, app68k.mk
+apps68k/                   sample 68k applications: Hello 68k, Jotter; retro68/: Almanac,
+                           Swatches, Interest, Plotter (original, built with Retro68)
+tools/traps68k.py          the A-trap table: dispatcher tables (traps_gen.inc), SDK Traps.h + glue
+tools/mksaneconsts.py      SANE's constants (bits of pi/2, ln 2, 2/pi), computed exactly
+tools/link68k.py           links 68k objects into 'CODE' resources and a ._ resource fork
+tools/pefinfo.py           lists a PEF fragment's sections and imports, and what Ninefold lacks
+tools/ppc_oracle.py        reference results for the PowerPC interpreter, with Unicorn (see docs/PPC.md)
+tools/m68kfix.py           works around a clang m68k code generation bug (see docs/MAC68K.md)
+tools/m68kspill.py         works around two more, in clang's m68k assembly
+tools/mkapp.py             packages a native application (program + ._ resource fork)
+tools/nfapi.py             the native application call list (src/toolbox/nfapi.h)
 tools/mkfont.py            PCF/BDF -> C font converter (built-in fallback font)
 tools/makebdf.py           outline/PCF fonts -> BDF bitmaps (run once, needs Pillow)
 tools/mkrom.py             builds the built-in resources ('MENU', 'MBAR', 'WIND', icons) linked into the kernel
 tools/icons.py             Ninefold's icons (original artwork) and icon family encoding
-tools/logo.py              the logo (original artwork): SVG, PNGs and the desktop's logo_art.h
+tools/bootart.py           the start-up screen's artwork and icon row, and the menu bar/About icon
+tools/logo.py              the earlier folded-strip logo (no longer used)
 tools/mksystem.py          builds System.rsrc ('FOND'/'NFNT' fonts) for the SD card
 tools/rsrc.py              resource fork reader/writer
 tools/mksdimg.py           test SD images (MBR/GPT/Apple Partition Map, FAT32 with files)
@@ -129,7 +293,7 @@ third_party/fonts/         X11 misc-fixed (public domain), bitmaps from Inter (O
 tests/                     host unit tests and test data; usb-virt/ runs the USB stack
                            on QEMU virt
 docs/                      feasibility, architecture, roadmap, memory, kernel, storage,
-                           file system, USB, Toolbox, built-in apps, hardware setup
+                           file system, USB, Toolbox, native applications, hardware setup
 ```
 
 ## Licence

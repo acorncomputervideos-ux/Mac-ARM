@@ -52,7 +52,7 @@ static void open_file(const char *path)
     fseek(fp, 0, SEEK_END);
     static struct res_io io[2];
     static int n;
-    io[n] = (struct res_io){ fread_at, NULL, fp, (uint32_t)ftell(fp) };
+    io[n] = (struct res_io){ fread_at, NULL, fp, (uint32_t)ftell(fp), NULL };
     CHECK(OpenResFileWith(&io[n++], path) > 0, "open %s", path);
 }
 
@@ -349,13 +349,27 @@ int main(int argc, char **argv)
     GetRegionBounds(v, &vb);
     CHECK(vb.right - vb.left > 100, "EndUpdate restores visRgn");
 
+    /* NewWindow / GetNewWindow make basic GrafPorts, as on a Mac (8f):
+     * portBits.bounds places the port */
+    WindowPtr bwin = NewWindow(0, &(Rect){ 100, 120, 200, 300 }, (const uint8_t *)"\x02" "bw", false, documentProc,
+                               kFirstWindowOfClass, true, 0);
+    Rect pb;
+    rd_rect(bwin + gpPortBits + 6, &pb);
+    CHECK(!qd_is_color_port(bwin) && pb.top == -100 && pb.left == -120 && content(bwin).top == 100 &&
+          content(bwin).left == 120, "NewWindow: a basic GrafPort, portBits.bounds %d,%d", pb.top, pb.left);
+    DisposeWindow(bwin);
+    bwin = GetNewWindow(129, 0, kFirstWindowOfClass);
+    CHECK(bwin && !qd_is_color_port(bwin), "GetNewWindow: a basic GrafPort");
+    DisposeWindow(bwin);
+    settle();
+
     /* a window from a 'WIND' resource */
     WindowPtr r = GetNewCWindow(129, 0, kFirstWindowOfClass);
     uint8_t t[256];
     GetWTitle(r, t);
     Rect rc = content(r);
-    CHECK(r && t[0] == 14 && !memcmp(t + 1, "About Ninefold", 14) && GetWRefCon(r) == 1 && !rd8(r + wVisible) &&
-          rc.top == 111 && rc.left == 258 && GetWVariant(r) == zoomNoGrow, "GetNewCWindow(129)");
+    CHECK(r && t[0] == 19 && !memcmp(t + 1, "About This Computer", 19) && GetWRefCon(r) == 1 && !rd8(r + wVisible) &&
+          rc.top == 101 && rc.left == 252 && GetWVariant(r) == zoomNoGrow && qd_is_color_port(r), "GetNewCWindow(129)");
     DisposeWindow(r);
     settle();
     CHECK(model("after DisposeWindow of a hidden window"), "dispose hidden");

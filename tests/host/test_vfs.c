@@ -186,6 +186,61 @@ static void test_images(void)
     CHECK(vfs_stat("/Ninefold HD/Read Me", &rm) == 0 && rm.loc_v == 150 && rm.loc_h == 260);   /* HFS+ Finder info */
 }
 
+/* ---- putting disks away (R4): images here; USB disks use the same call ---- */
+static void test_unmount(void)
+{
+    printf("unmounting:\n");
+    struct vfs_dirent s;
+    if (vfs_stat("/MACFILES/Images/HFSPlus.img", &s))
+        return;
+    int a = vfs_mount_image("/MACFILES/Images/HFSPlus.img");
+    int c = vfs_mount_image("/MACFILES/Images/Partitioned.img");
+    int n = vfs_volume_count(), parts = blockdev_count();
+    uint32_t g = vfs_generation();
+    CHECK(a > 0 && c > 0 && parts > 0);
+    CHECK(vfs_unmount_disk(vfs_volume_disk(vfs_volume(0)), false) == E_BUSY);   /* never the boot volume */
+    /* a file open on it: in use, unless forced */
+    int r;
+    struct vfs_file *f = vfs_open("/Ninefold HD/Read Me", VFS_DATA, &r);
+    CHECK(f != NULL);
+    CHECK(vfs_unmount_disk(vfs_volume_disk(vfs_volume(a)), false) == E_BUSY);
+    CHECK(vfs_volume_count() == n && vfs_generation() == g);
+    vfs_close(f);
+    CHECK(vfs_unmount_disk(vfs_volume_disk(vfs_volume(a)), false) == 1);
+    CHECK(vfs_volume_count() == n - 1 && vfs_generation() != g);
+    CHECK(vfs_stat("/Ninefold HD/Read Me", &s) == E_NOENT);
+    /* the volumes after it moved down; the partitioned image's go with their devices */
+    int c2 = -1;
+    for (int i = 0; i < vfs_volume_count(); i++)
+        if (!strcmp(vfs_volume(i)->name, "Case Sensitive"))
+            c2 = i;
+    CHECK(c2 == c - 1);
+    CHECK(vfs_stat("/Case Sensitive/README", &s) == 0);
+    int before = blockdev_count();
+    CHECK(c2 > 0 && vfs_unmount_disk(vfs_volume_disk(vfs_volume(c2)), false) >= 1);
+    CHECK(blockdev_count() < before);
+    CHECK(vfs_stat("/Case Sensitive/README", &s) == E_NOENT);
+    /* the file systems under the images are still fine, and they mount again */
+    a = vfs_mount_image("/MACFILES/Images/HFSPlus.img");
+    CHECK(a > 0 && vfs_stat("/Ninefold HD/Read Me", &s) == 0);
+    CHECK(vfs_mount_image("/MACFILES/Images/Partitioned.img") > 0);
+    CHECK(vfs_stat("/Case Sensitive/README", &s) == 0);
+    /* forced, as for a USB disk pulled out while a file is open: the file
+     * stays safe to use (its reads fail) until it is closed */
+    f = vfs_open("/Ninefold HD/Read Me", VFS_DATA, &r);
+    CHECK(vfs_unmount_disk(vfs_volume_disk(vfs_volume(vfs_volume_count() - 1)), true) >= 1);
+    CHECK(vfs_unmount_disk(vfs_volume_disk(vfs_volume(a)), true) == 1);
+    if (f) {
+        uint8_t b[16];
+        vfs_read(f, b, sizeof b);              /* still safe to use, then close */
+        vfs_close(f);
+    }
+    CHECK(vfs_volume_count() == n - 2);
+    vfs_mount_image("/MACFILES/Images/HFSPlus.img");
+    vfs_mount_image("/MACFILES/Images/Partitioned.img");
+    CHECK(vfs_volume_count() == n);
+}
+
 /* ---- the parsers on damaged input: never outside the file ---- */
 struct membuf { const uint8_t *p; uint64_t n; };
 static int mem_rd(void *ctx, uint64_t off, void *buf, uint32_t n)
@@ -317,13 +372,19 @@ static void test_rename(void)
 /* ---- copying between volumes ---- */
 #define vfs_copy_(from, to, made, cap, prog, ctx) vfs_copy(from, to, NULL, made, cap, prog, ctx)
 struct prog { uint64_t done, total; int calls; };
-static void prog_cb(void *ctx, uint64_t done, uint64_t total)
+static bool prog_cb(void *ctx, uint64_t done, uint64_t total)
 {
     struct prog *p = ctx;
     CHECK(done > p->done && done <= total);
     p->done = done;
     p->total = total;
     p->calls++;
+    return true;
+}
+static bool stop_cb(void *ctx, uint64_t done, uint64_t total)   /* Stop, after the second chunk */
+{
+    (void)done, (void)total;
+    return ++*(int *)ctx < 2;
 }
 static int counted;
 static int count_cb(void *ctx, const struct vfs_dirent *e) { (void)ctx; (void)e; counted++; return 0; }
@@ -350,6 +411,11 @@ static void test_copy(void)
     struct prog pr = { 0 };
     CHECK(vfs_copy_("/Ninefold HD/Big", "/MACFILES/Copies", made, sizeof made, prog_cb, &pr) == 0);
     CHECK(pr.done == 205000 && pr.total == 205000 && pr.calls >= 4);
+    /* stopped part way: E_CANCELED, and nothing of it left */
+    int stops = 0;
+    CHECK(vfs_copy("/Ninefold HD/Big", "/MACFILES/Copies", "Big stopped", made, sizeof made, stop_cb, &stops) == E_CANCELED);
+    CHECK(stops == 2 && vfs_stat("/MACFILES/Copies/Big stopped", &d) == E_NOENT);
+    CHECK(vfs_stat("/MACFILES/Copies/._Big stopped", &d) == E_NOENT);
     CHECK(read_fork("/MACFILES/Copies/Big/fragmented.bin", VFS_DATA, buf, sizeof buf) == 200000 && is_pattern(buf, 200000, 1));
     CHECK(read_fork("/MACFILES/Copies/Big/fragmented.bin", VFS_RSRC, buf, sizeof buf) == 5000 && is_pattern(buf, 5000, 2));
     /* an application, from HFS Plus and from classic HFS */
@@ -433,6 +499,7 @@ int main(int argc, char **argv)
     CHECK(vfs_volume(0)->writable);
     test_fat_mac();
     test_images();
+    test_unmount();
     test_fuzz();
     test_rename();
     test_copy();

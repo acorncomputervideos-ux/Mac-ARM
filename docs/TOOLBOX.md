@@ -50,6 +50,21 @@ header layouts:
 - **Copying:** `BlockMove`, `HandToHand`, `PtrToHand`, `PtrAndHand`,
   `HandAndHand`.
 
+Zones can nest: an application heap is a zone inside a nonrelocatable
+block of the system zone (R2), and `HandleZone`/`PtrZone` find the
+innermost. `zone_forget` (Ninefold's own) stops a zone being one before
+its block is freed. The Resource Manager loads a file's resources into
+the zone that was current when the file was opened (the System and ROM
+files': the system zone), and `rm_close_zone` closes an application's
+files before its heap goes.
+
+Every handle and pointer passed in is checked against its block before
+anything changes (R3): a disposed handle, a pointer into a block, a
+block of master pointers or the block a heap lives in is refused with
+`memWZErr` and counted in `mm_bad_calls`. Every guest-memory accessor is
+bounds-checked; an address outside guest memory goes to address 0 and
+is counted in `guest_faults` (see [MAC68K.md](MAC68K.md#memory-r3)).
+
 Allocation is first-fit. When a request does not fit, the zone is
 compacted (unlocked relocatable blocks slide down and their master
 pointers are updated). If that is not enough, purgeable blocks are
@@ -102,7 +117,19 @@ resource chain, in the formats documented in *Inside Macintosh: Text*.
   then the system font. `fm_draw` and `fm_text_width` handle drawing and
   measuring.
 - **Synthetic styles:** bold and underline (QuickDraw-style
-  emboldening adds 1 pixel per character).
+  emboldening adds 1 pixel per character). A bold-italic request gets the
+  italic strike, emboldened.
+- **Smooth text:** each strike can have an `'NGRY'` resource with the
+  same ID as its NFNT: the glyphs as 4-bit coverage (anti-aliased),
+  a Ninefold format described at the top of `fonts.c`. Its metrics and
+  advances are the NFNT's, so smooth and 1-bit text take the same room.
+  `fm_draw` has three modes: `FM_SET` draws the 1-bit glyphs, `FM_BLEND`
+  blends the colour into the pixels by coverage (the desktop's own text),
+  and `FM_COVER` returns the coverage. QuickDraw's `DrawText` blends
+  `srcOr` and `srcCopy` text in the foreground colour into 32-bit ports,
+  inside the port's clip; other transfer modes, 1-bit bitmaps and text
+  recorded into regions use the 1-bit glyphs. Classic applications and
+  native ones get smooth text without changes.
 
 ### Ninefold's fonts
 
@@ -110,17 +137,28 @@ resource chain, in the formats documented in *Inside Macintosh: Text*.
 `third_party/fonts/`. The file goes on the SD card at
 `ninefold/System.rsrc`; `make sdimage` and `make install` put it there.
 
-| Family ID | Name | Sizes | Made from | Plays the role of |
+| Family ID | Name | Sizes (plain, bold, italic) | Made from | Plays the role of |
 |---|---|---|---|---|
-| 0 | Ninefold System | 12 | Inter Bold, rendered to bitmaps | the system font (menus, titles) |
-| 3 | Ninefold Sans | 9, 10, 12, 12 bold | Inter Medium / Regular / Bold | the application font (`applFont` = 1 maps here) |
-| 4 | Ninefold Mono | 10, 10 bold | X.Org misc-fixed 7×13 (public domain) | the fixed-width font |
+| 0 | Ninefold System | 12 | Inter SemiBold | the system font (menus, titles) |
+| 2 | Ninefold Book | 9, 10, 12, 14, 18, 24 | Caladea | a book serif (New York's number) |
+| 3 | Ninefold Sans | 9, 10, 12, 14, 18, 24 | Inter | the application font (`applFont` = 1 maps here) |
+| 4 | Ninefold Mono | 9, 10, 12, 14 | JetBrains Mono | the fixed-width font |
+| 20 | Ninefold Serif | 9, 10, 12, 14, 18, 24 | Liberation Serif (Times metrics) | Times's number |
+| 21 | Ninefold Grotesque | 9, 10, 12, 14, 18, 24 | Liberation Sans (Helvetica/Arial metrics) | Helvetica's number |
+| 22 | Ninefold Typewriter | 9, 10, 12, 14 | Liberation Mono (Courier metrics) | Courier's number |
 
 The family numbers are the classic ones that applications ask for by
-number. The names and the glyphs are our own. No Apple fonts are included
-or needed. Inter is under the SIL Open Font License 1.1 (see
-`third_party/fonts/OFL.txt`). The bitmaps were made once with
-`tools/makebdf.py`, which needs Pillow; building Ninefold does not.
+number, so a program that asks for Times, Helvetica or Courier by number
+gets a font with matching widths. The names and the glyphs are our own
+renderings: no Apple fonts are included or needed. The source fonts are
+under the SIL Open Font License 1.1, and our versions keep their
+licences and use Ninefold names (see `third_party/README.md`). The
+greymaps were rendered once by `tools/makefonts.sh`, which needs Pillow
+and the outline fonts; building Ninefold does not. `tools/mksystem.py`
+turns each into an NFNT (the greymap thresholded) plus an NGRY.
+
+Notes has Font and Size menus (`AppendResMenu` with `'FOND'`; it lists a
+family once, even when the ROM has it too).
 
 The desktop draws with these fonts as soon as the SD card is mounted. The
 built-in 7×13 font is the fallback until then, or if `System.rsrc` is
@@ -181,11 +219,40 @@ other shapes, and applications are not supposed to read it. Ninefold
 uses its own format: bands `{top, bottom, n, n × (left, right)}`, ending
 with `0x7FFF`.
 
-**Not done yet:** pictures (`OpenPicture`/`DrawPicture`), indexed
+**Pictures** (8d, `src/toolbox/picture.c`): `OpenPicture`,
+`ClosePicture`, `DrawPicture`, `KillPicture`, `GetPicture` and
+`PicComment`, from the PICT format in *Imaging With QuickDraw* (chapter 7
+and appendix A); no Apple code. `DrawPicture` plays version 1 and
+version 2 pictures, scaled to the destination rectangle: rectangles,
+rounded rectangles, ovals, arcs, polygons, lines, text with its font,
+size and style, pen and fill patterns, RGB colours, the clip, and
+`BitsRect`/`PackBitsRect`/`DirectBitsRect` pixels at 1, 2, 4, 8, 16 and 32
+bits (all four pack types). While a picture is open, what the port draws
+is recorded as an extended version 2 picture instead (pixels as
+`DirectBitsRect` with PackBits planes, as QuickDraw writes them), with
+the clip kept to the picture's frame. Regions in pictures are read as
+their bounding box, because Apple never documented the data inside a
+region; recording writes a region that isn't a rectangle as the
+rectangles it is made of. Full-colour pixel patterns in a picture are
+drawn with their black-and-white pattern, and QuickTime-compressed
+pictures (opcode `$8200`) are skipped. `tests/host/test_picture.c`
+checks that pictures written by Netpbm's `ppmtopict` and by ImageMagick
+draw pixel for pixel as their source images, that recorded pictures play
+back as the drawing they recorded (also scaled, and nested), and that
+3000 damaged pictures neither crash nor corrupt the heap;
+`check_pict_ours.py` has ImageMagick read a picture Ninefold recorded.
+
+**Not done yet:** indexed
 colour (2/4/8-bit pixels, colour tables, the Palette Manager), colour
 patterns (`PixPat` type 1), the arithmetic modes (`blend`, `addOver`, …),
-italic/outline/shadow text styles, `spExtra`, and `grafProcs`
-bottlenecks.
+italic/outline/shadow text styles, `spExtra` (`SpaceExtra` keeps it in
+the port but text doesn't use it yet), and `grafProcs` bottlenecks.
+
+**Since 8e:** `GetPixel`, `GetPenState`/`SetPenState`, `CopyMask` (the
+source where the mask is black, mapped onto the destination like the
+source), `ScalePt`, `MapPt`, `MapRect`, `MapRgn` (every band and span
+edge mapped, so the region scales exactly) and `MapPoly`; `SpaceExtra`
+and `ColorBit` are kept in the port. Checked by `tests/host/test_utils.c`.
 
 **Demo.** *Special > QuickDraw Demo* opens a window whose content is
 drawn entirely through QuickDraw calls in a colour port
@@ -203,9 +270,11 @@ drawn entirely through QuickDraw calls in a colour port
 - `EventRecord` and the event codes, masks and modifier bits are the
   documented ones (`btnState` is set while the button is *up*).
 - The queue holds 32 events; when full the oldest is dropped. Activate
-  events come first, then queued events, then update events, then null
-  events, as on Mac OS. Activate and update events are not queued: the
-  Window Manager supplies them.
+  events come first, then queued events, then update events, then
+  high-level events (Apple events, since 8k), then null events, as on
+  Mac OS. Activate and update events are not queued: the Window Manager
+  supplies them. The Process Manager supplies the high-level events, each
+  to the process it is for.
 - **Input** (`eventsrc.c`) turns the kernel event queue into events. USB
   keys carry their HID usage, translated to the Mac virtual key codes
   (`keyCodeMask`). Key-up, auto-key and modifier changes are reported. A
@@ -215,12 +284,52 @@ drawn entirely through QuickDraw calls in a colour port
   screen; it is never in the back buffer, so drawing never has to hide
   it. `SetCursor` takes a 16×16 `Cursor` with mask and hot spot.
 
+## Keyboard layouts (`src/toolbox/kchr.c`)
+
+- Layouts are `'KCHR'` resources in the ROM, made by `tools/kchr.py` from
+  a table of each layout's keys (written for Ninefold from the printed
+  keyboards; no Apple resource is used): U.S., British, German, French,
+  Spanish, Italian, Swedish, Danish, Norwegian and Portuguese.
+- The format is the documented one (*Inside Macintosh: Text*, "Keyboard
+  Resources"): a modifier map choosing one of six tables (plain, Shift,
+  Caps Lock, Option, Option-Shift, Control), then dead-key records each
+  listing its completions and the accent to type when none matches.
+  Either Alt key is Option, so Alt Gr types the symbols printed on the
+  right of the keys.
+- `KeyTranslate` works on any version-2 `'KCHR'` an application passes it
+  (and keeps its dead-key state); `kbd_translate` is the same through the
+  layout in use. A dead key types nothing; the next key gives the
+  combined letter (`^` then `e` is `ê`), or the accent then the key.
+- The **Keyboard** control panel (Apple menu) lists the layouts, saves the
+  choice as `keyboard.layout` in `settings.txt`, and has a line to try it.
+
+## Date and time (`src/kernel/clock.c`)
+
+- The Pi 400 has no battery-backed clock and Ninefold has no network, so
+  the time is an offset from the ARM generic timer. It is saved as
+  `clock.time` (Mac seconds) when set, every 15 minutes, and at Restart
+  and Shut Down; at start the clock carries on from it. Time spent
+  switched off is lost, so the clock is behind after a power-off until it
+  is set again. With no saved time it counts from the time the kernel was
+  built, and Date & Time says so in red.
+- `GetDateTime`, `ReadDateTime`, `SetDateTime` and the low-memory `Time`
+  use it, as do the dates of files written to FAT volumes.
+- The **Date & Time** control panel (Apple menu): click a field, then type
+  digits or use the arrows (or Tab and the arrow keys), and click Set or
+  press Return. Options: 24-hour clock (`clock.24h`) and the menu-bar
+  clock (`clock.menubar`).
+
 ## Window Manager (`src/toolbox/windows.c`)
 
 - A window is a `CWindowRecord` in guest memory, in the documented
   156-byte layout (colour port first, then `windowKind`, `visible`,
-  `hilited`, `strucRgn`, `contRgn`, `updateRgn`, … `refCon`). Every
-  window has a colour port. Regions are in global coordinates.
+  `hilited`, `strucRgn`, `contRgn`, `updateRgn`, … `refCon`). Since 8f,
+  `NewWindow` and `GetNewWindow` give a window a black-and-white
+  `GrafPort` (108 bytes, `portBits` with its bounds) and `NewCWindow` and
+  `GetNewCWindow` a `CGrafPort`, as on a Mac; `NewDialog` and
+  `NewColorDialog` likewise, and `GetNewDialog` and alerts make a colour
+  port when there is a `'dctb'` or `'actb'`. Regions are in global
+  coordinates.
 - **Calls:** `InitWindows`, `NewWindow`, `NewCWindow`, `GetNewWindow`,
   `GetNewCWindow` (from 'WIND', with the centring position codes),
   `CloseWindow`, `DisposeWindow`, `ShowWindow`, `HideWindow`, `ShowHide`,
@@ -235,8 +344,9 @@ drawn entirely through QuickDraw calls in a colour port
 - **Definitions:** document windows (with and without grow and zoom
   boxes), `dBoxProc`, `plainDBox`, `altDBoxProc`, `movableDBoxProc` and
   `rDocProc`, drawn by Ninefold's own Platinum-style definition in the
-  Window Manager port. `windowDefProc` holds the procID: there is no
-  'WDEF' code resource support.
+  Window Manager port. `windowDefProc` holds the procID. Any other
+  definition ID uses a 68k 'WDEF' of that ID, through the 68k
+  dispatcher (8f, [MAC68K.md](MAC68K.md#definition-procedures)).
 - **Repainting** works the classic way: a window's visible region is the
   desktop minus the windows in front of it. When the order or position
   changes, each window repaints only the area it newly gained: its frame
@@ -265,10 +375,27 @@ drawn entirely through QuickDraw calls in a colour port
 - Menus are drawn by Ninefold's own Platinum-style definition with
   QuickDraw; what is under a menu is saved in an offscreen GWorld and put
   back with `CopyBits`. A one-character title of `0x14` shows the system
-  logo (the Apple-menu position).
+  logo (the Apple-menu position). A menu whose `menuProc` is a handle to
+  a 68k 'MDEF' (`GetMenu` loads the one its 'MENU' names) is sized, drawn
+  and tracked by that code instead (8f).
+- While `MenuSelect` runs, every click is the menu's: the Process Manager
+  doesn't give a click over the desktop or another application's window
+  to the Finder or that application (`mm_selecting`).
+- **The Application menu** (R1a) is the system's, at the right end of
+  every menu bar (left of the CPU meter and the clock), as on Mac OS 8
+  and 9. Its title is the front application's icon (from its bundle, or
+  the generic application icon; the system logo for the Finder) and name.
+  It lists Hide *front*, Hide Others, Show All, then the Finder and every
+  running application, native or 68k, with a check by the front one.
+  Choosing one brings it forward; Hide takes away a process's windows
+  until it comes forward again or Show All. The Process Manager fills it
+  each time it opens (`mm_hooks.app_build`) and gets the choice
+  (`app_choose`); `MenuSelect` returns 0, so applications never see it.
+  It is not in the application's menu list (`GetMenuBar`), `DeleteMenu`
+  and `ClearMenuBar` leave it, and the arrow keys reach it. Its ID is
+  `kApplicationMenuID` (−16489).
 
-**Not yet:** hierarchical and pop-up menus, 'MDEF' and 'WDEF' code
-resources, colour tables ('mctb', 'wctb'), the Help menu's balloon items,
+**Not yet:** hierarchical and pop-up menus, colour tables ('mctb', 'wctb'), the Help menu's balloon items,
 `MenuChoice`, and the Window Manager's `GetAuxWin` family.
 
 ## Control Manager (`src/toolbox/controls.c`)
@@ -277,7 +404,10 @@ Controls are `ControlRecord`s in guest memory in the documented 296-byte
 layout, chained from the window's `controlList`, so that 68k and PowerPC
 code will later see the fields they expect. `contrlDefProc` holds the
 definition ID rather than a 'CDEF' handle: the standard controls are
-built in, in a Platinum look drawn with QuickDraw.
+built in, in a Platinum look drawn with QuickDraw. Any other definition
+ID uses a 68k 'CDEF' of that ID (8f), which draws and hit-tests the
+control; its indicator is dragged as a gray outline from `thumbCntl` and
+`calcCRgns` and placed with `posCntl`, unless `dragCntl` drags it itself.
 
 - Kinds: push buttons (0 / 368), check boxes (1 / 369), radio buttons
   (2 / 370), scroll bars (16, 384, 386 live), progress bars (80),
@@ -296,7 +426,7 @@ built in, in a Platinum look drawn with QuickDraw.
 - `SetControlData` supports the default-button tag (`'dflt'`): the button
   gets the thick ring of a default button.
 
-Not yet: custom 'CDEF's, pop-up menus, sliders, little arrows, tabs, and
+Not yet: pop-up menus, sliders, little arrows, tabs, and
 the rest of the Appearance Manager's control tags. A native C action
 procedure is a host function pointer kept outside guest memory; 68k
 action procedures come with milestone 8.
@@ -309,11 +439,13 @@ offset 96): `TENew`, `TEDispose`, `TESetText`, `TEGetText`, `TECalText`,
 `TEKey` (typing, backspace, forward delete, the four arrows), `TEClick`
 (drag selection, shift-extend, double-click selects a word), `TEUpdate`,
 `TETextBox`, `TEScroll`, `TESetAlignment`, `TEInsert`, `TEDelete`,
-`TECut`/`TECopy`/`TEPaste` with a private scrap, `TEGetOffset`,
+`TECut`/`TECopy`/`TEPaste`, `TEGetOffset`,
 `TEGetPoint`. Lines wrap at word boundaries inside the destination
-rectangle; drawing is clipped to the view rectangle. Not yet: styled text
-('styl'), the Scrap Manager (`TEFromScrap`/`TEToScrap` do nothing), auto
-scrolling and the click loop hook.
+rectangle; drawing is clipped to the view rectangle. Since 8i the TextEdit
+scrap is the low-memory `TEScrpHandle`/`TEScrpLength`, copying also puts
+the text on the desk scrap, and `TEFromScrap`/`TEToScrap` move it between
+them. Not yet: styled text ('styl'), auto scrolling and the click loop
+hook.
 
 ## Dialog Manager and alerts (`src/toolbox/dialogs.c`)
 
@@ -352,10 +484,98 @@ to drop while a modal dialog is up: other windows' update and activate
 events, null events (the shell keeps its clock and demo running),
 disk events and application events.
 
-Not yet: picture items (drawn as a frame), 'ictb'/'dctb' colour item
+Picture items draw their `'PICT'` (8d); a missing one is drawn as a
+frame. Not yet: 'ictb'/'dctb' colour item
 lists, alert sounds, the alert stages' beeps and "show the alert only the
 nth time", and `DLGX`/`dftb` Appearance dialog features beyond default and
 cancel items. Movable modal dialogs can be dragged by their title bar.
+
+## List Manager (`src/toolbox/lists.c`)
+
+An original implementation (8e) of the List Manager in *Inside
+Macintosh: More Macintosh Toolbox*, chapter 4, reached by 68k
+applications through `Pack0`. A list is a handle to a `ListRec` in the
+documented layout, because applications read its fields (`rView`,
+`visible`, `cellSize`, `dataBounds`, `vScroll`...). Cells are kept as
+documented: all their data in the `cells` handle, in row order, with
+`cellArray` holding each cell's offset (bit 15: selected), so a list
+holds at most 32,767 bytes of data.
+
+All the calls are there: `LNew`, `LDispose`, `LAddRow`, `LAddColumn`,
+`LDelRow`, `LDelColumn`, `LSetCell`, `LAddToCell`, `LClrCell`,
+`LGetCell`, `LFind`, `LGetSelect`, `LSetSelect`, `LNextCell`, `LRect`,
+`LSearch`, `LSize`, `LCellSize`, `LDoDraw`, `LDraw`, `LScroll`,
+`LAutoScroll`, `LUpdate`, `LActivate`, `LClick` and `LLastClick`.
+`LClick` follows the documented selection rules (plain click and drag
+selects a range, Shift extends it, Command toggles cells, the `selFlags`
+bits such as `lOnlyOne` and `lNoExtend`), scrolls while the pointer is
+outside the list, tracks the scroll bars, and reports double-clicks
+(a second click on the same cell within the double-click time). The
+click ends on the cell where the button came up, which may not be where
+the pointer is by the time `LClick` sees the mouse-up event.
+
+The standard list definition draws each cell's data as text in the
+port's font and inverts selected cells (only while the list is active).
+A list made with another `procID` uses the application's `'LDEF'`
+resource of that ID; its code, like click-loop and search procedures, is
+68k code that the dispatcher runs. A change of selection redraws the
+cell (`lDrawMsg` with `lSelect`) rather than sending `lHiliteMsg`, which
+custom definitions draw correctly either way; custom `'LDEF'`s run only
+for 68k applications.
+
+`tests/host/test_lists.c` checks the record, cell data through inserting
+and deleting rows and columns, selection, searching, drawing, scrolling
+and the scroll bar, and clicks driven by scripted mouse input.
+
+## Toolbox utilities (`src/toolbox/utils.c`)
+
+Since 8e: `Munger` (search, replace, insert and delete in a handle, with
+the documented nil-pointer and negative-length cases), `NewString` and
+`SetString`, and the calendar: `SecondsToDate` and `DateToSeconds`
+(fields out of range carry over, as on the Mac). `test_utils` checks the
+dates against Python's `datetime` and with 100,000 round trips.
+
+Since 8f: the mathematical utilities `HiWord`, `LoWord`, `FixRatio`,
+`FixMul` and `FixRound` (Fixed is 16.16; results that don't fit are the
+largest Fixed of their sign, and a ratio over 0 is too), checked by
+`test_utils`.
+
+Since 8g: SANE, the floating-point packages (`Pack4` and `Pack5`) and
+`Pack7`'s decimal conversions, in `src/sane/`: see [SANE.md](SANE.md).
+
+## Scrap Manager (`src/toolbox/scrap.c`)
+
+Since 8i: the desk scrap, one handle in the system zone for every
+application, in the documented format (a type, a length and the data,
+padded to an even length, for each item), described by `ScrapStuff` at
+$960: `ZeroScrap` (its count goes up), `PutScrap`, `GetScrap` (the
+length, and the item's offset; `noTypeErr` if there is none), `InfoScrap`,
+and `LoadScrap`/`UnloadScrap`, which have nothing to do because the scrap
+is never on disk.
+
+## International Utilities and Script Manager (`src/toolbox/intl.c`)
+
+Since 8i: Ninefold's own United States `'itl0'` and `'itl1'` tables
+(unless a resource file has them), dates and times as text, sorting and
+equality of Roman text, and the Script Manager's character, width and
+truncation calls for one script. [MAC68K.md](MAC68K.md#more-of-the-toolbox-milestone-8i)
+lists them and what they don't do.
+
+## Apple Event Manager (`src/toolbox/aem.c`)
+
+Since 8j: descriptors, lists, records and Apple events as handles in the
+guest's memory, in Ninefold's own private format: create, duplicate,
+dispose, count, put, get by keyword or index, size, delete, and coerce
+(integers and booleans, four-character types, a single descriptor to a
+list). It keeps track of the parameters a handler has read, for
+`keyMissedKeywordAttr`. The `_Pack8` dispatcher, handler tables, sending
+and the delivery of the required events to 68k applications are in
+`src/mac68k/aevents.inc`; [MAC68K.md](MAC68K.md#apple-events-milestones-8j-and-8k)
+says what is there and what isn't. `tests/host/test_aem.c` tests the
+data model by itself. Since 8k Apple events also go between
+applications and to the Finder, through the Process Manager
+(`src/toolbox/process.c`), which keeps the Finder's queue and sends Quit
+Application at Restart and Shut Down.
 
 ## Icons and bundles (`src/toolbox/icons.c`)
 - **Calls:** `icon_get_family` (an `'ICN#'`/`'icl4'`/`'icl8'` family from
@@ -369,6 +589,31 @@ cancel items. Movable modal dialogs can be dragged by their title bar.
   (`PlotIconID` and icon suites come later).
 - How the Finder window uses them: [FILESYSTEM.md](FILESYSTEM.md#finder-windows-with-icons-milestone-7c).
 - `icon_bundle_map` lists every file type a bundle gives an icon.
+- **32-bit icons with soft edges** (R2i): `icon_get_family` uses an
+  `'il32'` (32×32 colour) and `'l8mk'` (8-bit alpha) pair first, the
+  format of Mac OS 8.5's icon suites, as published in the Icon Services
+  documentation: each of the red, green and blue planes is run-length
+  packed (a byte n < 0x80 is followed by n+1 literal bytes; n ≥ 0x80 by
+  one byte repeated n−125 times). `icon_decode32` unpacks them. Older
+  files keep working through `'icl8'`, `'icl4'` and `'ICN#'`.
+  Decoded pixels are `0xTTRRGGBB`, where TT is transparency (0 opaque,
+  255 clear). `icon_over` blends one pixel over another and `icon_half`
+  makes the 16×16 small icon by averaging. QuickDraw's native blit
+  blends by TT.
+- **The icons themselves** are Ninefold's own drawings, made by
+  `tools/icons.py` (a small drawing kit with 4×4 supersampling,
+  gradients and a soft shadow). They are not Apple's icons. Every family
+  is written in all four forms, so 1-bit and 8-bit screens still get a
+  hand-tuned picture. `tools/r68bundle.py` gives a Retro68 application a
+  creator, `'BNDL'`, `'FREF'` and an icon family after it is linked.
+- **Disks and the Bin** (0.40): the hard disk is a metal drive with a
+  front panel and a green light; the SD card is a dark card with gold
+  contacts, a lock switch and a blue "SD" label; the Bin is a ribbed
+  metal can with its lid on, or, when it holds something, with papers
+  piled above the rim and the lid tipped open (families 9003, 9006 and
+  9007). The desktop draws its card and Bin icons from these families
+  and falls back to its older built-in pictures if the ROM lacks them
+  ([picture](media/ninefold-disk-bin-icons.png)).
 
 ## The desktop database (`src/toolbox/desktopdb.c`)
 - **Calls:** `dt_step` (scan a few folders), `dt_scanning`,
@@ -443,14 +688,63 @@ The shell's windows and controls are:
   the thumb scrolls live. The arrow, Page Up/Down, Home and End keys and
   the space bar scroll the front window. A scroll bar is dimmed when
   there is nothing to scroll or its window is not in front.
-- Desktop Settings chooses the picture mode with three radio buttons;
+- Desktop Settings chooses the picture mode with four radio buttons;
   the picture modes are dimmed while there is no picture.
 - File > New Folder asks for the name in a movable modal dialog. A name
   that is empty, too long or contains `/`, `:` or `\` is refused with a
   stop alert, and so is a name the file system rejects; the dialog then
   stays open with the name selected.
 - Special > Restart and Shut Down ask first with a caution alert;
-  Return chooses the action, Escape cancels.
+  Return chooses the action, Escape cancels. Since 8k they then ask each
+  running application to quit with a Quit Application Apple event, and
+  are cancelled, with a stop alert that says why, if one can't be asked,
+  refuses or hasn't quit after 20 seconds.
+- **Desktop icons for every volume** (R1b): below the card, each other
+  volume (an HFS partition or a mounted disk image) has its icon, and
+  double-clicking it opens it in the Files window. The Bin sits at the
+  bottom right.
+- **Dragging** (R1b): an item dropped on a folder in the window, on
+  "Enclosing Folder", or on a volume's desktop icon is moved there when
+  it is on the same volume and copied there from another volume, as the
+  Finder does (with the Replace alert when the name is taken, and the
+  copy's progress in the window's status line). Holding Option copies
+  instead of moving; Option-dragging an item within its own window makes
+  "*name* copy". A folder can't go inside itself, and a read-only volume
+  says so.
+- **Put Away** (File menu, Command-Y; R1b): an item in a Bin goes back
+  to the folder it was in when it was moved to the Bin, or to its
+  volume's top level if that folder has gone. Each Bin remembers where
+  its items came from in a hidden `.origins` file (one line for each:
+  its name in the Bin, a tab, its old path); Empty Bin removes it too.
+- **The Copy window** (R1c): a copy (dragging, Duplicate) shows its
+  progress in the window's status line, and one that takes longer than
+  half a second also gets a movable "Copy" window with the name, a bar,
+  how much of how much, and a Stop button (Escape and Command-period
+  stop too). `vfs_copy`'s progress callback returns whether to go on;
+  a stopped copy ends with `E_CANCELED` and nothing of it left on the
+  card. Other programs keep running while the Finder copies.
+- **Selecting several items** (R1d): Shift-click (or Command-click) adds
+  an item to the selection or takes it out; dragging from an empty place
+  draws a dotted rectangle that selects what it touches (with Shift, it
+  adds to the selection); Edit > Select All (Command-A) selects every
+  item. Open, Move to Bin (also Command-Delete), Put Away, Duplicate and
+  dragging (to a folder, a volume's icon, the Bin, or to new places in
+  the window) work on the whole selection, and the status line sums it
+  up ("Moved 3 items to the Bin."); the first error stops nothing but is
+  the one shown. A plain click on an item of a selection keeps the
+  selection, so that it can be dragged, and selects that item alone if
+  the mouse comes up without a drag, as in the Finder.
+- **Keys** (R1d): the arrow keys move the selection (in the icon view to
+  the nearest icon that way); typing selects the first item whose name
+  comes at or after what was typed (a pause of a second starts again);
+  Command-Down opens the selection and Command-Up the enclosing folder,
+  with the folder you came from selected. Return still renames.
+- **Sorting** (R1d): View > by Name, by Date, by Size, by Kind, or a
+  click on a column's title in the list view. Name puts folders first;
+  Date is newest first; Size is biggest first, folders last; Kind sorts
+  by kind, then name. The column it is sorted by is shaded, as in
+  Mac OS 8 and 9. The choice is kept in `settings.txt` (`finder.sort`);
+  in the icon view it orders the icons that have no place yet.
 
 ![The Restart confirmation alert](media/ninefold-m6d-alert.png)
 
@@ -468,7 +762,9 @@ through the event queue.
 
 ## Tests
 
-`make test` runs ten host test programs for the Toolbox:
+`make test` runs these host test programs for the Toolbox (with
+`test_picture`, `test_utils` and `test_lists`, described above, since 8d
+and 8e):
 
 - `test_memory`: directed checks, then 400,000 random operations against a
   shadow model in a roomy zone and a tight one, which exercises purging and

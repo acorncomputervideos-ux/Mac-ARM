@@ -39,8 +39,25 @@ static bool try_mode(uint32_t w, uint32_t h)
     return true;
 }
 
+/* The size the firmware set up from config.txt (framebuffer_width/height,
+ * or the monitor's own mode when those are absent). Used when it is a size
+ * the desktop can handle; otherwise the built-in default stands. */
+static void firmware_size(uint32_t *width, uint32_t *height)
+{
+    uint32_t w = 0, h = 0;
+    if (!mbox_tag(TAG_FB_GET_PHYS_WH, &w, &h, 0))
+        return;
+    if (w >= 800 && h >= 600 && w <= 2048 && h <= 1536 && w * h * 4 <= 16u * 1024 * 1024) {
+        *width = w;
+        *height = h;
+    } else {
+        kprintf("fb: firmware size %ux%u not used\n", w, h);
+    }
+}
+
 bool fb_init(uint32_t width, uint32_t height)
 {
+    firmware_size(&width, &height);
     static const uint32_t fallback[][2] = {
         { 0, 0 }, { 1024, 768 }, { 800, 600 }, { 640, 480 },
     };

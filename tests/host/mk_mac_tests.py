@@ -47,8 +47,8 @@ def app_fork(owner, types):
     for k, (t, col) in enumerate(types):
         rf.add(b"FREF", 128 + k, t + struct.pack(">h", k) + b"\0")
         if col:
-            c = icons.Canvas()
-            c.rect(4, 4, 27, 27, col, None)
+            c = icons.Art()
+            c.rect(4, 4, 28, 28, tuple(v / 255 for v in col))
             icons.add_family(rf, 128 + k, c)
     return rf.to_bytes()
 

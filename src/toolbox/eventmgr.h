@@ -29,6 +29,7 @@ enum {
 enum {
     activeFlag = 0x0001, btnState = 0x0080, cmdKey = 0x0100, shiftKey = 0x0200,
     alphaLock = 0x0400, optionKey = 0x0800, controlKey = 0x1000,
+    rightShiftKey = 0x2000, rightOptionKey = 0x4000, rightControlKey = 0x8000,
 };
 #define charCodeMask 0x000000ffu
 #define keyCodeMask  0x0000ff00u
@@ -56,6 +57,7 @@ bool StillDown(void);
 bool WaitMouseUp(void);
 uint32_t TickCount(void);
 uint32_t GetDblTime(void);
+void em_set_dbl_time(uint32_t ticks);       /* the Mouse control panel */
 uint32_t GetCaretTime(void);
 void GetKeys(KeyMap k);
 
@@ -78,6 +80,14 @@ struct em_hooks {
     /* The Window Manager's activate and update events. */
     bool (*activate_event)(EventRecord *e, bool remove);
     bool (*update_event)(EventRecord *e, bool remove);
+    /* The Process Manager: is a queued event for the process asking
+     * (NULL: every event is)? And one was taken from the queue. */
+    bool (*accept)(const EventRecord *e);
+    void (*taken)(const EventRecord *e);
+    /* The Process Manager: a high-level event (kHighLevelEvent, an Apple
+     * event) for the process asking, if mask has highLevelEventMask; after
+     * the queue's events and updates (8k). */
+    bool (*high_level)(uint16_t mask, EventRecord *e, bool remove);
 };
 extern struct em_hooks em_hooks;
 
@@ -89,5 +99,7 @@ void em_input_key(uint8_t ch, uint8_t keycode, bool down, bool repeat);
 void em_input_modifiers(uint16_t mods);     /* cmdKey | shiftKey | ... */
 void em_input_event(int16_t what, uint32_t message);   /* disk, app1 ... */
 Point em_mouse(void);                       /* global */
-void em_set_dbl_time(uint32_t ticks);       /* GetDblTime (the Mouse control panel) */
+/* Is an event (not a null event) waiting for the process asking? Does not
+ * collect new input. */
+bool em_pending(void);
 uint16_t em_modifiers(void);                /* including btnState */

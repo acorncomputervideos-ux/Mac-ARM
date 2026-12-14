@@ -23,18 +23,22 @@
  */
 #include "ui/wm.h"
 #include "ui/uidraw.h"
-#include "gfx/bmp.h"
+#include "gfx/image.h"
 #include "gfx/gfx.h"
 #include "heap.h"
 #include "kprintf.h"
 #include "settings.h"
 #include "vfs.h"
+#include "storage.h"
+#include "timer.h"
+#include "toolbox/process.h"
 #include "toolbox/resource.h"
 #include "toolbox/icons.h"
 #include "toolbox/desktopdb.h"
 #include "toolbox/eventmgr.h"
 #include "toolbox/quickdraw.h"
 #include "toolbox/windows.h"
+#include "toolbox/controls.h"
 #include "toolbox/dialogs.h"
 #include "toolbox/textedit.h"
 #include "toolbox/memory.h"
@@ -54,6 +58,7 @@ struct ent {
     struct icon32 *own;             /* or its own icon (custom or from a bundle) */
     int16_t px, py;                 /* icon view: the icon's top-left, in the folder's coordinates */
     uint8_t placed;                 /* PLACE_AUTO, PLACE_DISK or PLACE_USER */
+    bool on;                        /* selected (R1d: any number of items can be) */
 };
 enum { PLACE_AUTO, PLACE_DISK, PLACE_USER };
 
@@ -68,7 +73,10 @@ static int list_err;
 #define SEL_NOTHING (-2)
 
 static enum files_view view = FILES_ICONS;
-static int sel = SEL_NOTHING;                /* the selected item: an index, UP_ITEM or SEL_NOTHING */
+/* The selection: every item whose `on` is set, and `sel`, the one clicked
+ * last (an index, UP_ITEM, which is only ever selected alone, or
+ * SEL_NOTHING). */
+static int sel = SEL_NOTHING;
 static int last_hit = SEL_NOTHING;
 static uint32_t last_when;
 static int cols = 1;                         /* icon view: columns at the last layout */
@@ -78,6 +86,25 @@ static int16_t up_px, up_py;                 /* "Enclosing Folder": the grid's f
 #define CELL_X ((CELL_W - ICON_SIZE) / 2)    /* the icon within its cell */
 
 /* ---- helpers ------------------------------------------------------------- */
+static bool is_on(int idx) { return idx >= 0 ? ents[idx].on : idx == UP_ITEM && sel == UP_ITEM; }
+
+static int npicked(void)
+{
+    int n = 0;
+    for (int i = 0; i < nents; i++)
+        n += ents[i].on;
+    return n;
+}
+
+static void select_only(int idx)
+{
+    for (int i = 0; i < nents; i++)
+        ents[i].on = false;
+    sel = idx;
+    if (idx >= 0)
+        ents[idx].on = true;
+}
+
 static char lc(char c) { return (c >= 'A' && c <= 'Z') ? (char)(c + 32) : c; }
 
 static int icmp(const char *a, const char *b)
@@ -96,7 +123,7 @@ static bool has_ext(const char *name, const char *ext)
     return dot && !icmp(dot + 1, ext);
 }
 
-enum kind { K_VOLUME, K_FOLDER, K_TEXT, K_PICTURE, K_KERNEL, K_IMAGE, K_APP, K_OTHER };
+enum kind { K_VOLUME, K_FOLDER, K_TEXT, K_PICTURE, K_KERNEL, K_IMAGE, K_APP, K_LIBRARY, K_OTHER };
 
 #define FOURCC(a, b, c, d) ((uint32_t)(a) << 24 | (uint32_t)(b) << 16 | (uint32_t)(c) << 8 | (d))
 
@@ -112,13 +139,16 @@ static enum kind kind_of(const struct ent *e)
         return K_TEXT;
     if (d->type == FOURCC('A', 'P', 'P', 'L'))
         return K_APP;
+    if (d->type == FOURCC('s', 'h', 'l', 'b'))            /* a PowerPC shared library (9f) */
+        return K_LIBRARY;
     if (d->type == FOURCC('d', 'I', 'm', 'g') || d->type == FOURCC('r', 'o', 'h', 'd'))
         return K_IMAGE;
     static const char *const text[] = { "txt", "md", "cfg", "ini", "log", "text", "dts", "c", "h", "py" };
     for (unsigned i = 0; i < ARRAY_SIZE(text); i++)
         if (has_ext(d->name, text[i]))
             return K_TEXT;
-    if (has_ext(d->name, "bmp"))
+    if (d->type == FOURCC('J', 'P', 'E', 'G') || has_ext(d->name, "bmp") || has_ext(d->name, "jpg") ||
+        has_ext(d->name, "jpeg"))
         return K_PICTURE;
     if (has_ext(d->name, "elf") || (has_ext(d->name, "img") && !memcmp(d->name, "kernel", 6)))
         return K_KERNEL;
@@ -129,8 +159,9 @@ static enum kind kind_of(const struct ent *e)
     return K_OTHER;
 }
 
-static const char *const kind_names[] = { "Volume", "Folder", "Text document", "BMP picture", "Kernel image",
-                                          "Disk image", "Application", "Document" };
+static const char *const kind_names[] = { "Volume", "Folder", "Text document", "Picture", "Kernel image",
+                                          "Disk image", "Application", "Shared library",
+                                          "Document" };
 
 static bool at_top(void) { return !cwd[1]; }      /* "/": the list of volumes */
 
@@ -153,18 +184,22 @@ const char *files_title(void)
     return *t && *t != '/' ? t : "Volumes";
 }
 
+static bool batching;                        /* an operation on several items: keep the first error */
+
 static void set_msg(color_t c, const char *fmt, const char *a, const char *b)
 {
+    if (batching && msg_col == C_ERROR)
+        return;
     ksnprintf(msg, sizeof msg, fmt, a, b);
     msg_col = c;
 }
 
 /* ---- icons -------------------------------------------------------------------- */
-enum { IC_TEXT = 9000, IC_PICTURE, IC_DISK_IMAGE, IC_SD_CARD, IC_UP, IC_KERNEL };
+enum { IC_TEXT = 9000, IC_PICTURE, IC_DISK_IMAGE, IC_SD_CARD, IC_UP, IC_KERNEL, IC_USB = 9008, IC_LIBRARY };
 
 static const int16_t generic_ids[] = {
     kGenericDocumentIconResource, kGenericFolderIconResource, kGenericApplicationIconResource,
-    kGenericHardDiskIconResource, IC_TEXT, IC_PICTURE, IC_DISK_IMAGE, IC_SD_CARD, IC_UP, IC_KERNEL,
+    kGenericHardDiskIconResource, IC_TEXT, IC_PICTURE, IC_DISK_IMAGE, IC_SD_CARD, IC_UP, IC_KERNEL, IC_USB, IC_LIBRARY,
 };
 static struct icon32 *generic[ARRAY_SIZE(generic_ids)];
 
@@ -190,8 +225,12 @@ static int16_t generic_for(const struct ent *e)
 {
     switch (kind_of(e)) {
     case K_VOLUME: {
-        struct vfs_volume *v = vfs_volume(e->vol);
-        return v && v->kind == VFS_FAT ? IC_SD_CARD : kGenericHardDiskIconResource;
+        switch (storage_disk_kind(e->vol)) {
+        case DISK_USB:   return IC_USB;
+        case DISK_IMAGE: return kGenericHardDiskIconResource;
+        default:         return vfs_volume(e->vol) && vfs_volume(e->vol)->kind == VFS_FAT ? IC_SD_CARD
+                                                                                         : kGenericHardDiskIconResource;
+        }
     }
     case K_FOLDER:  return kGenericFolderIconResource;
     case K_TEXT:    return IC_TEXT;
@@ -199,6 +238,7 @@ static int16_t generic_for(const struct ent *e)
     case K_KERNEL:  return IC_KERNEL;
     case K_IMAGE:   return IC_DISK_IMAGE;
     case K_APP:     return kGenericApplicationIconResource;
+    case K_LIBRARY: return IC_LIBRARY;
     default:        return kGenericDocumentIconResource;
     }
 }
@@ -235,7 +275,8 @@ static int cur_vol(void)
 
 static bool is_document(const struct ent *e)
 {
-    return e->vol < 0 && !e->d.dir && e->d.creator && kind_of(e) != K_APP;
+    /* a shared library isn't opened by the application that made it */
+    return e->vol < 0 && !e->d.dir && e->d.creator && kind_of(e) != K_APP && kind_of(e) != K_LIBRARY;
 }
 
 /* Documents without an icon yet: from the desktop database. Returns true
@@ -330,34 +371,13 @@ static void draw_icon(int x, int y, const struct icon32 *ic, bool selected)
     ui_blit_keyed(x, y, ICON_SIZE, ICON_SIZE, dark.px, ICON_SIZE);
 }
 
-/* The list view's small icon: the large one at half size (an opaque
- * pixel wherever any of its four was, averaging those). */
+/* The list view's small icon: the large one at half size. */
 static void draw_small_icon(int x, int y, const struct icon32 *ic, bool selected)
 {
     if (!ic)
         return;
     static uint32_t px[16 * 16];
-    for (int sy = 0; sy < 16; sy++)
-        for (int sx = 0; sx < 16; sx++) {
-            uint32_t r = 0, g = 0, b = 0, n = 0;
-            for (int k = 0; k < 4; k++) {
-                uint32_t c = ic->px[(sy * 2 + (k >> 1)) * ICON_SIZE + sx * 2 + (k & 1)];
-                if (c == ICON_CLEAR)
-                    continue;
-                r += c >> 16 & 0xff;
-                g += c >> 8 & 0xff;
-                b += c & 0xff;
-                n++;
-            }
-            if (!n) {
-                px[sy * 16 + sx] = ICON_CLEAR;
-                continue;
-            }
-            r /= n, g /= n, b /= n;
-            if (selected)
-                r >>= 1, g >>= 1, b >>= 1;
-            px[sy * 16 + sx] = r << 16 | g << 8 | b;
-        }
+    icon_half(ic, px, selected);
     ui_blit_keyed(x, y, 16, 16, px, 16);
 }
 
@@ -379,13 +399,56 @@ static int collect(void *ctx, const struct vfs_dirent *d)
     return 0;
 }
 
+/* The order items are listed in (View > Sort, or a click on a list
+ * column's title): by name (folders first), by date (newest first), by
+ * size (biggest first, folders last), by kind (then name). */
+static enum files_sort sort_by = SORT_NAME;
+
+static uint32_t date_key(const struct ent *e) { return (uint32_t)e->d.year << 16 | e->d.month << 8 | e->d.day; }
+
 static bool before(const struct ent *a, const struct ent *b)
 {
     if (a->vol >= 0 || b->vol >= 0)
         return a->vol < b->vol;                 /* volumes in mount order */
-    if (a->d.dir != b->d.dir)
-        return a->d.dir;
+    switch (sort_by) {
+    case SORT_DATE:
+        if (date_key(a) != date_key(b))
+            return date_key(a) > date_key(b);
+        break;
+    case SORT_SIZE: {
+        if (a->d.dir != b->d.dir)
+            return b->d.dir;
+        uint64_t sa = a->d.size + a->d.rsrc_size, sb = b->d.size + b->d.rsrc_size;
+        if (!a->d.dir && sa != sb)
+            return sa > sb;
+        break;
+    }
+    case SORT_KIND: {
+        int c = icmp(kind_names[kind_of(a)], kind_names[kind_of(b)]);
+        if (c)
+            return c < 0;
+        break;
+    }
+    default:
+        if (a->d.dir != b->d.dir)
+            return a->d.dir;
+        break;
+    }
     return icmp(a->d.name, b->d.name) < 0;
+}
+
+static void sort_ents(void)
+{
+    static struct ent tmp;
+    for (int i = 1; i < nents; i++) {           /* insertion: stable */
+        tmp = ents[i];
+        int j = i - 1;
+        while (j >= 0 && before(&tmp, &ents[j])) {
+            ents[j + 1] = ents[j];
+            j--;
+        }
+        ents[j + 1] = tmp;
+    }
 }
 
 /* Where each icon goes: the user's place, else the Finder info's (if it
@@ -438,6 +501,9 @@ static void place_icons(int ncols)
     if (ncols == placed_cols)
         return;
     placed_cols = ncols;
+    char was[VFS_MAX_NAME] = "";
+    if (sel >= 0)
+        ksnprintf(was, sizeof was, "%s", ents[sel].d.name);
     up_px = CELL_X;
     up_py = 0;
     /* those with places first, so the others avoid them; each group
@@ -461,16 +527,10 @@ static void place_icons(int ncols)
             }
         }
     }
-    /* back to name order: folders first */
-    for (int i = 1; i < nents; i++) {
-        tmp = ents[i];
-        int j = i - 1;
-        while (j >= 0 && before(&tmp, &ents[j])) {
-            ents[j + 1] = ents[j];
-            j--;
-        }
-        ents[j + 1] = tmp;
-    }
+    sort_ents();                                /* back to the window's order */
+    for (int i = 0; was[0] && i < nents; i++)
+        if (!strcmp(ents[i].d.name, was))
+            sel = i;
 }
 
 static void ren_drop(void);
@@ -519,17 +579,7 @@ static void reload(void)
     } else {
         list_err = vfs_list(cwd, collect, NULL);
     }
-    /* insertion sort: folders first, then by name */
-    static struct ent tmp;
-    for (int i = 1; i < nents; i++) {
-        tmp = ents[i];
-        int j = i - 1;
-        while (j >= 0 && before(&tmp, &ents[j])) {
-            ents[j + 1] = ents[j];
-            j--;
-        }
-        ents[j + 1] = tmp;
-    }
+    sort_ents();
     assign_icons();
     load_positions();
 }
@@ -540,10 +590,40 @@ void files_open(const char *path)
     msg[0] = 0;
     const char *v = settings_get("finder.view", "icons");
     view = !icmp(v, "list") ? FILES_LIST : FILES_ICONS;
+    const char *so = settings_get("finder.sort", "name");
+    sort_by = !icmp(so, "date") ? SORT_DATE : !icmp(so, "size") ? SORT_SIZE : !icmp(so, "kind") ? SORT_KIND : SORT_NAME;
     reload();
 }
 
+/* After an application has run: it may have created, changed or deleted
+ * files here. (An edit of a name in progress is dropped by reload.) */
+void files_reread(void)
+{
+    if (cwd[0])
+        reload();
+}
+
 enum files_view files_get_view(void) { return view; }
+enum files_sort files_get_sort(void) { return sort_by; }
+
+void files_set_sort(enum files_sort by)
+{
+    static const char *const names[] = { "name", "date", "size", "kind" };
+    if (by == sort_by)
+        return;
+    sort_by = by;
+    char was[VFS_MAX_NAME] = "";
+    if (sel >= 0)
+        ksnprintf(was, sizeof was, "%s", ents[sel].d.name);
+    sort_ents();
+    placed_cols = -1;                           /* icons without a place: in the new order */
+    sel = was[0] ? SEL_NOTHING : sel;
+    for (int i = 0; was[0] && i < nents; i++)
+        if (!strcmp(ents[i].d.name, was))
+            sel = i;
+    settings_set("finder.sort", names[by]);
+    settings_save();
+}
 
 void files_set_view(enum files_view v)
 {
@@ -630,6 +710,16 @@ static void draw_list(const struct layout *L)
     char b[64];
     ui_fill(R(L->c.x, L->c.y, L->lw, 19), C_PLAT_LT);
     ui_hline(L->c.x, L->c.y + 19, L->lw, C_PLAT_DK);
+    if (!at_top()) {                            /* the column it is sorted by, darker, as in Mac OS 8 and 9 */
+        rect_t col[] = { R(L->c.x, L->c.y, L->col_size - 70 - L->c.x, 19),
+                         R(L->col_date - 8, L->c.y, L->c.x + L->lw - L->col_date + 8, 19),
+                         R(L->col_size - 70, L->c.y, 70 + 8, 19),
+                         R(L->col_kind - 8, L->c.y, L->col_date - L->col_kind, 19) };
+        ui_fill(col[sort_by], C_PLAT);
+        ui_fill(R(col[sort_by].x, L->c.y + 19 - 2, col[sort_by].w, 2), C_PLAT_DK);
+        for (int i = 1; i < 4; i++)
+            ui_fill(R(col[i].x, L->c.y + 3, 1, 13), C_PLAT_DK);
+    }
     ui_text(L->col_name, L->hdr_y, "Name", C_BLACK);
     ui_text(L->col_size - ui_text_width("Size"), L->hdr_y, "Size", C_BLACK);
     ui_text(L->col_kind, L->hdr_y, "Kind", C_BLACK);
@@ -638,9 +728,9 @@ static void draw_list(const struct layout *L)
     for (int i = 0; i < L->nrows && top + i < total; i++) {
         int idx = item_index(top + i);
         int y = L->row_y + i * ROW_H;
-        bool on = idx == sel;
+        bool on = is_on(idx);
         if (on)
-            ui_fill(R(L->c.x, y, L->lw, ROW_H), 0x3355cc);
+            ui_fill(R(L->c.x, y, L->lw, ROW_H), C_HILITE);
         else if (i & 1)
             ui_fill(R(L->c.x, y, L->lw, ROW_H), 0xf3f3f7);
         color_t fg = on ? 0xffffff : C_BLACK;
@@ -668,6 +758,9 @@ static void draw_list(const struct layout *L)
     }
 }
 
+/* The selection rectangle being dragged (icon view), in window coordinates. */
+static struct { bool on; int x0, y0, x1, y1; } marq;
+
 /* Where an item's icon is drawn, and its name's box. */
 static void icon_at(const struct layout *L, int idx, int *x, int *y)
 {
@@ -691,7 +784,7 @@ static void draw_one_icon(const struct layout *L, int idx)
     icon_at(L, idx, &x, &y);
     if (y + CELL_H < L->c.y || y >= L->status_y)
         return;
-    bool on = idx == sel;
+    bool on = is_on(idx);
     draw_icon(x, y, icon_of(idx), on);
     const char *name = name_of(idx);
     rect_t lb = label_box(x, y, name);
@@ -704,11 +797,25 @@ static void draw_icons(const struct layout *L)
 {
     if (!at_top())
         draw_one_icon(L, UP_ITEM);
-    for (int i = 0; i < nents; i++)
-        if (i != sel)
-            draw_one_icon(L, i);
-    if (sel >= 0)
-        draw_one_icon(L, sel);                  /* on top */
+    for (int pass = 0; pass < 2; pass++)        /* the selected ones on top */
+        for (int i = 0; i < nents; i++)
+            if (ents[i].on == (pass == 1))
+                draw_one_icon(L, i);
+    if (marq.on) {                              /* the selection rectangle, as it is dragged */
+        int x0 = MIN(marq.x0, marq.x1), y0 = MIN(marq.y0, marq.y1);
+        int x1 = MAX(marq.x0, marq.x1), y1 = MAX(marq.y0, marq.y1);
+        y0 = MAX(y0, L->c.y);
+        y1 = MIN(y1, L->status_y - 1);
+        x1 = MIN(x1, L->c.x + L->lw - 1);
+        for (int x = x0; x <= x1; x += 2) {
+            ui_fill(R(x, y0, 1, 1), C_SHADOW);
+            ui_fill(R(x, y1, 1, 1), C_SHADOW);
+        }
+        for (int y = y0; y <= y1; y += 2) {
+            ui_fill(R(x0, y, 1, 1), C_SHADOW);
+            ui_fill(R(x1, y, 1, 1), C_SHADOW);
+        }
+    }
 }
 
 void files_draw(rect_t r)
@@ -761,6 +868,19 @@ static void fourcc(char *b, uint32_t t)
     b[4] = 0;
 }
 
+/* Run an application (docs/NATIVE.md, docs/MAC68K.md), with a document
+ * to open (doc, or NULL). */
+static void launch_doc(const char *path, const char *doc, const char *shown)
+{
+    char why[120];
+    set_msg(C_SHADOW, "Opening \"%s\"...%s", shown, "");
+    if (proc_open(path, doc, why, sizeof why))
+        set_msg(C_ERROR, "Can't open \"%s\": %s.", shown, why);
+    else
+        set_msg(C_SHADOW, "Opened \"%s\".%s", shown, "");
+}
+static void launch(const char *path, const char *shown) { launch_doc(path, NULL, shown); }
+
 /* What a file without a viewer is: its Finder type and creator, how its
  * Mac parts are stored, and what its resource fork holds. */
 static void mac_file_info(const struct ent *e, const char *path)
@@ -774,6 +894,10 @@ static void mac_file_info(const struct ent *e, const char *path)
     fourcc(t, d->type);
     fourcc(c, d->creator);
     char app[sizeof cwd];
+    if (is_document(e) && dt_get_appl(d->creator, cur_vol(), app, sizeof app) && proc_is_application(app)) {
+        launch_doc(app, path, d->name);             /* its application */
+        return;
+    }
     if (is_document(e) && dt_get_appl(d->creator, cur_vol(), app, sizeof app)) {
         const char *an = app;                       /* its name: the last part of the path */
         for (const char *p = app; *p; p++)
@@ -801,10 +925,14 @@ static void mac_file_info(const struct ent *e, const char *path)
     }
     static const char *const how[] = { "", ", AppleDouble", ", MacBinary" };
     char b[100];
-    ksnprintf(b, sizeof b, "%s %s/%s%s%s%s", d->type == FOURCC('A', 'P', 'P', 'L') ? "Application" : "Mac file",
+    ksnprintf(b, sizeof b, "%s %s/%s%s%s%s", d->type == FOURCC('A', 'P', 'P', 'L')   ? "Application"
+              : d->type == FOURCC('s', 'h', 'l', 'b') ? "Shared library"
+                                                      : "Mac file",
               t, c, how[d->wrap < 3 ? d->wrap : 0], res[0] ? ": " : "", res);
     set_msg(C_SHADOW, "%s%s", b, "");
 }
+
+static enum win_kind open_ent(const struct ent *e, const char *path);
 
 static enum win_kind open_item(int idx)
 {
@@ -822,6 +950,51 @@ static enum win_kind open_item(int idx)
     struct ent *e = &ents[idx];
     char path[sizeof cwd];
     item_path(e, path, sizeof path);
+    return open_ent(e, path);
+}
+
+/* Open an item at `path` as a double-click does: a folder in the Files
+ * window, an application, a document in its application, a text file or
+ * picture in its viewer. 0, or E_NOENT if there is no such item. For the
+ * Finder's Open Documents Apple event (8k). */
+int files_open_path(const char *path, enum win_kind *kind)
+{
+    struct ent e;
+    memset(&e, 0, sizeof e);
+    e.vol = -1;
+    *kind = WIN_FILES;
+    int err = vfs_stat(path, &e.d);
+    if (err)
+        return err;
+    if (e.d.dir) {
+        if (strlen(path) >= sizeof cwd)
+            return E_INVAL;
+        ksnprintf(cwd, sizeof cwd, "%s", path);
+        reload();
+        return 0;
+    }
+    const char *name = path;
+    for (const char *c = path; *c; c++)
+        if (*c == '/')
+            name = c + 1;
+    ksnprintf(e.d.name, sizeof e.d.name, "%s", name);
+    *kind = open_ent(&e, path);
+    return 0;
+}
+
+static enum win_kind open_ent(const struct ent *e, const char *path)
+{
+    char app[sizeof cwd];
+    if (is_document(e) && dt_get_appl(e->d.creator, cur_vol(), app, sizeof app) && proc_is_application(app)) {
+        launch_doc(app, path, e->d.name);           /* a document of an application here: it opens it */
+        return WIN_FILES;
+    }
+    /* HTML files from elsewhere open in the Web Browser, when it is on the card */
+    if (!e->d.dir && e->vol < 0 && (has_ext(e->d.name, "html") || has_ext(e->d.name, "htm")) &&
+        dt_get_appl(FOURCC('N', 'f', 'W', 'b'), 0, app, sizeof app) && proc_is_application(app)) {
+        launch_doc(app, path, e->d.name);
+        return WIN_FILES;
+    }
     switch (kind_of(e)) {
     case K_IMAGE: {
         int v = vfs_mount_image(path);
@@ -852,9 +1025,16 @@ static enum win_kind open_item(int idx)
         if (!err)
             return WIN_PICTURE;
         set_msg(C_ERROR, "Can't open \"%s\": %s", e->d.name,
-                err == E_INVAL ? "not an uncompressed BMP" : vfs_strerror(err));
+                err == E_INVAL ? "not a BMP or JPEG picture Ninefold can read" : vfs_strerror(err));
         return WIN_FILES;
     }
+    case K_APP:
+        if (proc_is_application(path)) {
+            launch(path, e->d.name);
+            return WIN_FILES;
+        }
+        mac_file_info(e, path);
+        return WIN_FILES;
     default:
         mac_file_info(e, path);
         return WIN_FILES;
@@ -868,7 +1048,7 @@ bool files_can_drag(rect_t r, int x, int y)
 {
     struct layout L;
     layout(r, &L);
-    return !at_top() && sel >= 0 && last_hit == sel && hit_item(&L, x, y) == sel;
+    return !at_top() && sel >= 0 && last_hit == sel && is_on(sel) && hit_item(&L, x, y) == sel;
 }
 
 /* The folder an item stands for as a place to move things into, or false. */
@@ -891,6 +1071,59 @@ static bool folder_of(int idx, char *out, int cap)
     return true;
 }
 
+/* The selected items (not "Enclosing Folder"), in name order, copied
+ * out so that they survive a reload: kfree the result. */
+struct pick {
+    char path[sizeof cwd + 260];
+    char name[VFS_MAX_NAME];
+    int16_t px, py;
+    uint8_t placed;
+};
+
+static struct pick *picks(int *n)
+{
+    *n = 0;
+    int k = at_top() ? 0 : npicked();
+    struct pick *p = k ? kmalloc(sizeof *p * (size_t)k) : NULL;
+    if (!p)
+        return NULL;
+    for (int i = 0; i < nents; i++)
+        if (ents[i].on) {
+            struct pick *q = &p[(*n)++];
+            item_path(&ents[i], q->path, sizeof q->path);
+            ksnprintf(q->name, sizeof q->name, "%s", ents[i].d.name);
+            q->px = ents[i].px;
+            q->py = ents[i].py;
+            q->placed = ents[i].placed;
+        }
+    return p;
+}
+
+/* After an operation on n items: if each said what it did and none
+ * failed, one line for all of them. */
+static void summary(int n, const char *what)
+{
+    if (n > 1 && msg_col != C_ERROR) {
+        char b[24];
+        ksnprintf(b, sizeof b, "%d items", n);
+        set_msg(C_SHADOW, what, b, "");
+    }
+}
+
+/* Select the items with these names again (after a reload). */
+static void select_names(const struct pick *p, int n, bool copies_of)
+{
+    select_only(SEL_NOTHING);
+    for (int k = 0; k < n; k++)
+        for (int i = 0; i < nents; i++)
+            if (copies_of ? prefix(ents[i].d.name, p[k].name) && prefix(ents[i].d.name + strlen(p[k].name), " copy")
+                          : !strcmp(ents[i].d.name, p[k].name)) {
+                ents[i].on = true;
+                if (sel == SEL_NOTHING)
+                    sel = i;
+            }
+}
+
 /* "An item named X already exists here. Replace it?" True for Replace. */
 static bool ask_replace(const char *name, bool moving)
 {
@@ -907,15 +1140,11 @@ static bool ask_replace(const char *name, bool moving)
     return item == 1;
 }
 
-/* Move item `idx` into the folder `dir` on its volume. */
-static void move_to(int idx, const char *dir)
+/* Move the item at `from` into the folder `dir` on its volume. */
+static void move_to(const char *from, const char *name, const char *dir)
 {
-    char from[sizeof cwd + 260], to[sizeof cwd + 260];
-    struct ent *e = &ents[idx];
-    item_path(e, from, sizeof from);
-    ksnprintf(to, sizeof to, "%s/%s", dir, e->d.name);
-    char name[64];
-    ksnprintf(name, sizeof name, "%s", e->d.name);
+    char to[sizeof cwd + 260];
+    ksnprintf(to, sizeof to, "%s/%s", dir, name);
     const char *dn = dir;
     for (const char *c = dir; *c; c++)
         if (*c == '/')
@@ -940,78 +1169,237 @@ static void move_to(int idx, const char *dir)
     }
     iconpos_moved(from, to);
     iconpos_save();
-    reload();
     set_msg(C_SHADOW, "Moved \"%s\" to \"%s\".", name, dn);
 }
 
-static void move_into(int idx, int target)
-{
-    char dir[sizeof cwd];
-    if (folder_of(target, dir, sizeof dir))
-        move_to(idx, dir);
-}
 
-/* ---- copying to the card ---------------------------------------------------- */
+/* ---- copying: progress, and a window with Stop ---------------------------------
+ * The window's status line shows a copy's progress as it goes. One that
+ * takes more than half a second also gets a "Copy" window, as the Finder
+ * had: the name, a bar, how much of how much, and Stop (or Escape, or
+ * Command-period), which ends it with nothing of the copy left. */
+#define COPY_WINDOW_US 500000
 static struct layout copy_L;                 /* the window, to show progress in */
 static const char *copy_name;
 static int copy_pct;
+static struct {
+    uint64_t start;
+    WindowPtr w;
+    ControlHandle stop;
+    bool stopped;
+    int drawn;                               /* the bar's width drawn, -1: nothing yet */
+} cw;
 
-static void copy_progress(void *ctx, uint64_t done, uint64_t total)
+static void size_text(char *out, int cap, uint64_t n)
 {
-    (void)ctx;
-    int pct = total ? (int)(done * 100 / total) : 100;
-    if (pct == copy_pct)
-        return;
-    copy_pct = pct;
-    char l[100];
-    ksnprintf(l, sizeof l, "Copying \"%s\": %d%%", copy_name, pct);
-    const struct layout *L = &copy_L;
-    ui_fill(R(L->c.x, L->status_y + 1, L->c.w, L->c.y + L->c.h - L->status_y - 1), C_PLAT_LT);
-    ui_text(L->c.x + 8, L->status_y + 4, l, C_SHADOW);
-    gfx_present();                              /* now, not when the copy is over */
+    if (n < 1024)
+        ksnprintf(out, (size_t)cap, "%u bytes", (unsigned)n);
+    else if (n < 1024 * 1024)
+        ksnprintf(out, (size_t)cap, "%u KB", (unsigned)((n + 1023) / 1024));
+    else
+        ksnprintf(out, (size_t)cap, "%u.%u MB", (unsigned)(n >> 20), (unsigned)((n & 0xfffff) * 10 >> 20));
 }
 
-/* The selection dropped on the card's icon: copied to the card's top
- * level from another volume, moved there from a folder on the card. */
-static void drop_on_card(const struct layout *L, int idx)
+static void copy_begin(const struct layout *L, const char *name)
 {
-    struct ent *e = &ents[idx];
-    char from[sizeof cwd + 260], root[40], made[300];
-    struct vfs_volume *sv, *cv;
-    const char *r1, *r2;
-    item_path(e, from, sizeof from);
-    if (vfs_resolve(from, &sv, &r1) || vfs_resolve("/boot", &cv, &r2)) {
-        set_msg(C_ERROR, "There is no card to copy to.%s%s", "", "");
-        return;
-    }
-    ksnprintf(root, sizeof root, "/%s", cv->name);
-    if (sv == cv) {
-        bool at_root = true;                    /* only one "/" after the volume's name */
-        for (const char *c = r1 + (*r1 == '/'); *c; c++)
-            at_root &= *c != '/';
-        if (!at_root)
-            move_to(idx, root);
-        return;
-    }
-    char name[64];
-    ksnprintf(name, sizeof name, "%s", e->d.name);
     copy_L = *L;
     copy_name = name;
     copy_pct = -1;
+    cw.start = timer_us();
+    cw.stopped = false;
+}
+
+static void copy_window_draw(uint64_t done, uint64_t total, bool all)
+{
+    GrafPtr save;
+    GetPort(&save);
+    SetPort(cw.w);
+    const int bw = 320;
+    int fill = total ? (int)((uint64_t)bw * done / total) : bw;
+    if (all) {
+        char l[300];
+        ui_fill(R(0, 0, 360, 92), C_PLAT);
+        ksnprintf(l, sizeof l, "Copying \"%s\"", copy_name);
+        ui_text_clipped(20, 12, l, bw, C_BLACK);
+        ui_bevel(R(19, 33, bw + 2, 12), C_SHADOW, C_WHITE);
+        ui_fill(R(20, 34, bw, 10), C_WHITE);
+        cw.drawn = 0;
+        Draw1Control(cw.stop);
+    }
+    if (fill != cw.drawn || all) {
+        ui_fill(R(20, 34, fill, 10), C_FILL);
+        char a[24], b[24], l[80];
+        size_text(a, sizeof a, done);
+        size_text(b, sizeof b, total);
+        ksnprintf(l, sizeof l, "%s of %s", a, b);
+        ui_fill(R(20, 52, 220, 16), C_PLAT);
+        ui_text(20, 52, l, C_SHADOW);
+        cw.drawn = fill;
+    }
+    SetPort(save);
+}
+
+static void copy_window_open(void)
+{
+    Rect b = { 0, 0, 92, 360 };
+    OffsetRect(&b, (int16_t)((screen.w - 360) / 2), (int16_t)(screen.h / 3));
+    cw.w = NewCWindow(0, &b, (const uint8_t *)"\x04" "Copy", true, movableDBoxProc, kFirstWindowOfClass,
+                      false, 0);
+    if (!cw.w)
+        return;
+    Rect sb = { 56, 270, 76, 340 };
+    cw.stop = NewControl(cw.w, &sb, (const uint8_t *)"\x04" "Stop", true, 0, 0, 1, pushButProc, 0);
+    cw.drawn = -1;
+}
+
+static void copy_end(void)
+{
+    if (cw.w) {
+        DisposeWindow(cw.w);                   /* its control too */
+        cw.w = 0;
+        cw.stop = 0;
+    }
+}
+
+/* Stop, Escape or Command-period; the window moves by its title bar. */
+static void copy_window_events(uint64_t done, uint64_t total)
+{
+    EventRecord e;
+    while (GetNextEvent(mDownMask | keyDownMask, &e)) {
+        if (e.what == keyDown) {
+            uint8_t c = e.message & charCodeMask;
+            if (c == 0x1b || (c == '.' && (e.modifiers & cmdKey)))
+                cw.stopped = true;
+            continue;
+        }
+        WindowPtr w;
+        int part = FindWindow(e.where, &w);
+        if (w != cw.w)
+            continue;                          /* the copy comes first */
+        if (part == inDrag) {
+            Rect lim = { 24, 4, (int16_t)(screen.h - 4), (int16_t)(screen.w - 4) };
+            DragWindow(w, e.where, &lim);
+            copy_window_draw(done, total, true);
+        } else if (part == inContent) {
+            GrafPtr save;
+            GetPort(&save);
+            SetPort(w);
+            Point p = e.where;
+            GlobalToLocal(&p);
+            ControlHandle c;
+            if (FindControl(p, w, &c) && c == cw.stop && TrackControl(c, p, NULL))
+                cw.stopped = true;
+            SetPort(save);
+        }
+    }
+}
+
+static bool copy_progress(void *ctx, uint64_t done, uint64_t total)
+{
+    (void)ctx;
+    int pct = total ? (int)(done * 100 / total) : 100;
+    if (pct != copy_pct) {
+        copy_pct = pct;
+        char l[100];
+        ksnprintf(l, sizeof l, "Copying \"%s\": %d%%", copy_name, pct);
+        const struct layout *L = &copy_L;
+        ui_fill(R(L->c.x, L->status_y + 1, L->c.w, L->c.y + L->c.h - L->status_y - 1), C_PLAT_LT);
+        ui_text(L->c.x + 8, L->status_y + 4, l, C_SHADOW);
+    }
+    if (!cw.w && done < total && timer_us() - cw.start > COPY_WINDOW_US) {
+        copy_window_open();
+        if (cw.w)
+            copy_window_draw(done, total, true);
+    } else if (cw.w) {
+        copy_window_draw(done, total, false);
+    }
+    if (cw.w)
+        copy_window_events(done, total);
+    gfx_present();                              /* now, not when the copy is over */
+    return !cw.stopped;
+}
+
+/* The parent folder of a path ("/V/a/b" -> "/V/a"). */
+static void parent_of(const char *path, char *out, int cap)
+{
+    int n = (int)strlen(path);
+    while (n > 1 && path[n - 1] != '/')
+        n--;
+    n = MIN(n - 1, cap - 1);
+    memcpy(out, path, (size_t)MAX(n, 0));
+    out[MAX(n, 0)] = 0;
+}
+
+/* Item `idx` dropped on the folder `dir` (any volume's): moved there on
+ * its own volume, copied there from another one, or copied with Option
+ * held, as the Finder does. */
+static void drop_into(const struct layout *L, const char *from, const char *name, const char *dir, bool copy)
+{
+    char made[sizeof cwd + 300], here[sizeof cwd + 260];
+    struct vfs_volume *sv, *dv;
+    const char *r1, *r2;
+    if (vfs_resolve(from, &sv, &r1) || vfs_resolve(dir, &dv, &r2)) {
+        set_msg(C_ERROR, "Can't find where \"%s\" should go.%s", name, "");
+        return;
+    }
+    size_t fl = strlen(from);
+    if (!strcmp(dir, from) || (prefix(dir, from) && dir[fl] == '/')) {
+        set_msg(C_ERROR, "\"%s\" can't go inside itself.%s", name, "");
+        return;
+    }
+    parent_of(from, here, sizeof here);
+    if (sv == dv && !copy) {
+        if (strcmp(here, dir))
+            move_to(from, name, dir);           /* (already there: nothing to do) */
+        return;
+    }
+    if (!dv->writable) {
+        set_msg(C_ERROR, "Can't copy \"%s\": %s", name, vfs_strerror(E_RDONLY));
+        return;
+    }
+    const char *dn = dir;
+    for (const char *c = dir; *c; c++)
+        if (*c == '/' && c[1])
+            dn = c + 1;
+    bool same_place = !strcmp(here, dir);       /* Option-drag within its folder: a copy beside it */
+    char cname[VFS_MAX_NAME];
+    const char *as = NULL;
+    if (same_place) {
+        struct vfs_dirent st;
+        char path[sizeof cwd + 300];
+        for (int i = 1; i < 1000; i++) {
+            if (i == 1)
+                ksnprintf(cname, sizeof cname, "%s copy", name);
+            else
+                ksnprintf(cname, sizeof cname, "%s copy %d", name, i);
+            ksnprintf(path, sizeof path, "%s/%s", dir, cname);
+            if (vfs_stat(path, &st) == E_NOENT)
+                break;
+        }
+        as = cname;
+    }
+    copy_begin(L, name);
     copy_progress(NULL, 0, 1);
-    int r = vfs_copy(from, root, NULL, made, sizeof made, copy_progress, NULL);
+    int r = vfs_copy(from, dir, as, made, sizeof made, copy_progress, NULL);
+    copy_end();
     if (r == E_EXIST && ask_replace(name, false)) {
         r = vfs_delete(made);
         iconpos_forget(made);
         if (!r) {
-            copy_pct = -1;
-            r = vfs_copy(from, root, NULL, made, sizeof made, copy_progress, NULL);
+            copy_begin(L, name);
+            r = vfs_copy(from, dir, as, made, sizeof made, copy_progress, NULL);
+            copy_end();
         }
     }
-    if (r)
+    if (r == E_CANCELED) {
+        set_msg(C_SHADOW, "Stopped copying \"%s\".%s", name, "");
+        return;
+    }
+    if (r) {
         set_msg(C_ERROR, "Can't copy \"%s\": %s", name, vfs_strerror(r));
-    else
-        set_msg(C_SHADOW, "Copied \"%s\" to \"%s\".", name, cv->name);
+        return;
+    }
+    set_msg(C_SHADOW, "Copied \"%s\" to \"%s\".", name, dn);
 }
 
 /* An item's outline, in global coordinates, for DragGrayRgn. */
@@ -1053,9 +1441,16 @@ enum win_kind files_drag(rect_t r, int x, int y, int gdx, int gdy)
     struct layout L;
     layout(r, &L);
     int idx = sel;
-    if (idx < 0 || idx >= nents)
+    if (idx < 0 || idx >= nents || !ents[idx].on)
         return WIN_FILES;
-    RgnHandle o = outline_of(&L, idx, gdx, gdy);
+    /* the outlines of everything selected (those in view) */
+    RgnHandle o = NewRgn();
+    for (int i = 0; i < nents; i++)
+        if (ents[i].on) {
+            RgnHandle one = outline_of(&L, i, gdx, gdy);
+            UnionRgn(o, one, o);
+            DisposeRgn(one);
+        }
     Rect anywhere = { -32000, -32000, 32000, 32000 };
     int32_t off = DragGrayRgn(o, (Point){ (int16_t)(y + gdy), (int16_t)(x + gdx) }, &anywhere, &anywhere, 0);
     DisposeRgn(o);
@@ -1064,35 +1459,51 @@ enum win_kind files_drag(rect_t r, int x, int y, int gdx, int gdy)
     if (off == (int32_t)0x80008000 || off == 0)
         return WIN_FILES;
     int dh = (int16_t)(off & 0xffff), dv = (int16_t)(off >> 16), ex = x + dh, ey = y + dv;
-    /* dropped on the desktop's icons */
-    switch (desktop_drop_target(ex + gdx, ey + gdy)) {
-    case DROP_CARD:
-        drop_on_card(&L, idx);
-        return WIN_FILES;
-    case DROP_BIN:
+    bool copy = em_modifiers() & optionKey;
+    char dir[sizeof cwd];
+    int target = hit_item(&L, ex, ey);
+    int where = desktop_drop_target(ex + gdx, ey + gdy, dir, sizeof dir);
+    bool in_window = ex >= L.c.x && ex < L.c.x + L.lw && ey >= L.c.y && ey < L.status_y;
+    if (where == DROP_BIN) {
         files_move_to_bin();
         return WIN_FILES;
-    default:
-        break;
     }
-    /* dropped on a folder: move it there */
-    int target = hit_item(&L, ex, ey);
-    char dir[sizeof cwd];
-    if (target != SEL_NOTHING && target != idx && folder_of(target, dir, sizeof dir)) {
-        move_into(idx, target);
+    if (where == DROP_NONE && !(target != SEL_NOTHING && !is_on(target) && folder_of(target, dir, sizeof dir))) {
+        if (copy && target == SEL_NOTHING && in_window) {
+            ksnprintf(dir, sizeof dir, "%s", cwd);      /* Option-drag in its own window: copies */
+        } else {
+            /* dropped elsewhere in the window: their new places */
+            if (view == FILES_ICONS && in_window && !copy) {
+                char path[sizeof cwd + 260];
+                for (int i = 0; i < nents; i++)
+                    if (ents[i].on) {
+                        struct ent *e = &ents[i];
+                        e->px = (int16_t)MAX(0, e->px + dh);
+                        e->py = (int16_t)MAX(0, e->py + dv);
+                        e->placed = PLACE_USER;
+                        item_path(e, path, sizeof path);
+                        iconpos_set(path, e->px, e->py);
+                    }
+                save_positions();
+            }
+            return WIN_FILES;
+        }
+    }
+    /* onto a folder, a volume's desktop icon, or a copy here: each item */
+    int n;
+    struct pick *p = picks(&n);
+    if (!p)
         return WIN_FILES;
-    }
-    /* dropped elsewhere in the window: its new place */
-    if (view == FILES_ICONS && ex >= L.c.x && ex < L.c.x + L.lw && ey >= L.c.y && ey < L.status_y) {
-        struct ent *e = &ents[idx];
-        char path[sizeof cwd + 260];
-        e->px = (int16_t)MAX(0, e->px + dh);
-        e->py = (int16_t)MAX(0, e->py + dv);
-        e->placed = PLACE_USER;
-        item_path(e, path, sizeof path);
-        iconpos_set(path, e->px, e->py);
-        save_positions();
-    }
+    msg_col = C_SHADOW;
+    batching = true;
+    for (int i = 0; i < n; i++)
+        drop_into(&L, p[i].path, p[i].name, dir, copy);
+    batching = false;
+    reload();
+    if (copy && !strcmp(dir, cwd))
+        select_names(p, n, true);
+    summary(n, copy || where == DROP_VOLUME ? "Copied %s.%s" : "Moved %s.%s");
+    kfree(p);
     return WIN_FILES;
 }
 
@@ -1152,7 +1563,248 @@ void files_clean_up(rect_t r)
     save_positions();
 }
 
-enum win_kind files_open_selection(void) { return sel == SEL_NOTHING ? WIN_FILES : open_item(sel); }
+/* File > Open: every item selected; a folder (only one: the window shows
+ * one folder) opens last, so the window ends up showing it. */
+enum win_kind files_open_selection(void)
+{
+    if (sel == UP_ITEM || npicked() <= 1)
+        return sel == SEL_NOTHING ? WIN_FILES : open_item(sel);
+    int n;
+    struct pick *p = picks(&n);
+    if (!p)
+        return WIN_FILES;
+    enum win_kind k = WIN_FILES;
+    int folder = -1;
+    for (int i = 0; i < n; i++) {
+        struct vfs_dirent st;
+        if (!vfs_stat(p[i].path, &st) && st.dir && !has_ext(p[i].name, ".app")) {
+            if (folder < 0)
+                folder = i;
+            continue;
+        }
+        enum win_kind got = WIN_FILES;
+        files_open_path(p[i].path, &got);
+        if (got != WIN_FILES)
+            k = got;
+    }
+    if (folder >= 0) {
+        enum win_kind got = WIN_FILES;
+        files_open_path(p[folder].path, &got);
+        k = got;
+    }
+    kfree(p);
+    return k;
+}
+
+static void select_named(const char *name);
+
+/* ---- keys ---- */
+/* Scroll so that item idx can be seen. */
+static void reveal(const struct layout *L, int idx)
+{
+    if (view == FILES_LIST) {
+        int row = 0;
+        for (int k = 0; k < nitems(); k++)
+            if (item_index(k) == idx)
+                row = k;
+        if (row < top)
+            top = row;
+        else if (row >= top + L->nrows)
+            top = row - L->nrows + 1;
+    } else {
+        int py = idx == UP_ITEM ? up_py : ents[idx].py;
+        if (py / STEP < top)
+            top = py / STEP;
+        else if ((py + CELL_H) / STEP > top + L->nrows)
+            top = (py + CELL_H) / STEP - L->nrows;
+    }
+    top = MAX(0, top);
+}
+
+void files_arrow(rect_t r, int dir)
+{
+    struct layout L;
+    layout(r, &L);
+    int first = at_top() ? 0 : UP_ITEM;
+    if (sel == SEL_NOTHING) {                   /* nothing selected: the first item */
+        if (nitems())
+            select_only(item_index(0));
+        reveal(&L, sel);
+        return;
+    }
+    int best = SEL_NOTHING;
+    if (view == FILES_LIST) {
+        if (dir < 2)
+            return;
+        int row = 0;
+        for (int k = 0; k < nitems(); k++)
+            if (item_index(k) == sel)
+                row = k;
+        row += dir == 2 ? -1 : 1;
+        if (row >= 0 && row < nitems())
+            best = item_index(row);
+    } else {
+        /* the nearest icon that way, as the Finder moves between icons */
+        int sx = sel == UP_ITEM ? up_px : ents[sel].px, sy = sel == UP_ITEM ? up_py : ents[sel].py;
+        long bd = 0;
+        for (int i = first; i < nents; i++) {
+            if (i == sel || i == SEL_NOTHING)
+                continue;
+            int x = i == UP_ITEM ? up_px : ents[i].px, y = i == UP_ITEM ? up_py : ents[i].py;
+            int dx = x - sx, dy = y - sy;
+            int along = dir == 0 ? -dx : dir == 1 ? dx : dir == 2 ? -dy : dy;
+            int across = dir < 2 ? dy : dx;
+            if (along <= 0 || ABS(across) > along * 2 + CELL_H / 2)
+                continue;
+            long d = (long)along * along + 4L * across * across;
+            if (best == SEL_NOTHING || d < bd) {
+                best = i;
+                bd = d;
+            }
+        }
+    }
+    if (best != SEL_NOTHING) {
+        select_only(best);
+        reveal(&L, best);
+    }
+    msg[0] = 0;
+    last_hit = SEL_NOTHING;
+    ren_at = 0;
+}
+
+void files_type(rect_t r, char c, uint32_t when)
+{
+    static char typed[32];
+    static uint32_t last;
+    static int n;
+    if (when - last > 60 || n == (int)sizeof typed - 1)    /* a pause of a second starts again */
+        n = 0;
+    last = when;
+    typed[n++] = c;
+    typed[n] = 0;
+    /* the first item whose name, by name, is at or after what was typed */
+    int best = SEL_NOTHING;
+    for (int i = 0; i < nents; i++) {
+        if (icmp(ents[i].d.name, typed) < 0)
+            continue;
+        if (best == SEL_NOTHING || icmp(ents[i].d.name, ents[best].d.name) < 0)
+            best = i;
+    }
+    if (best == SEL_NOTHING)                    /* past the last: the last */
+        for (int i = 0; i < nents; i++)
+            if (best == SEL_NOTHING || icmp(ents[i].d.name, ents[best].d.name) > 0)
+                best = i;
+    if (best == SEL_NOTHING)
+        return;
+    struct layout L;
+    layout(r, &L);
+    select_only(best);
+    reveal(&L, best);
+    msg[0] = 0;
+    last_hit = SEL_NOTHING;
+    ren_at = 0;
+}
+
+/* Command-Up: the folder this one is in, with this one selected. */
+bool files_enclosing(void)
+{
+    if (at_top())
+        return false;
+    char was[VFS_MAX_NAME], up[sizeof cwd];
+    const char *leaf = cwd;
+    for (const char *c = cwd; *c; c++)
+        if (*c == '/' && c[1])
+            leaf = c + 1;
+    ksnprintf(was, sizeof was, "%s", leaf);
+    if (in_folder())
+        parent_of(cwd, up, sizeof up);
+    else
+        ksnprintf(up, sizeof up, "/");
+    ksnprintf(cwd, sizeof cwd, "%s", up[0] ? up : "/");
+    msg[0] = 0;
+    reload();
+    select_named(was);
+    return true;
+}
+
+/* Edit > Select All. */
+void files_select_all(void)
+{
+    if (at_top() && !nents)
+        return;
+    for (int i = 0; i < nents; i++)
+        ents[i].on = true;
+    sel = nents ? 0 : SEL_NOTHING;
+    last_hit = SEL_NOTHING;
+    ren_at = 0;
+}
+
+/* ---- the selection rectangle (icon and list views) ---- */
+bool files_marquee_begin(rect_t r, int x, int y)
+{
+    struct layout L;
+    layout(r, &L);
+    if (hit_item(&L, x, y) != SEL_NOTHING || x < L.c.x || x >= L.c.x + L.lw || y < L.row_y || y >= L.status_y)
+        return false;
+    marq.on = true;
+    marq.x0 = marq.x1 = x;
+    marq.y0 = marq.y1 = y;
+    return true;
+}
+
+/* The rectangle now reaches (x, y): what it touches is selected, added
+ * to what was (`base`: the selection when it started, if Shift is held). */
+void files_marquee_to(rect_t r, int x, int y, bool extend)
+{
+    static bool base[MAX_ENTS];
+    struct layout L;
+    layout(r, &L);
+    if (marq.x1 == marq.x0 && marq.y1 == marq.y0)      /* the first move: remember */
+        for (int i = 0; i < nents; i++)
+            base[i] = extend && ents[i].on;
+    marq.x1 = x;
+    marq.y1 = y;
+    int x0 = MIN(marq.x0, x), x1 = MAX(marq.x0, x), y0 = MIN(marq.y0, y), y1 = MAX(marq.y0, y);
+    if (sel == UP_ITEM)
+        sel = SEL_NOTHING;
+    int first = SEL_NOTHING;
+    for (int i = 0; i < nents; i++) {
+        bool touch;
+        if (view == FILES_LIST) {
+            int row = -1;
+            for (int k = 0; k < nitems(); k++)
+                if (item_index(k) == i)
+                    row = k - top;
+            int ry = L.row_y + row * ROW_H;
+            touch = row >= 0 && ry < y1 && ry + ROW_H > y0;
+        } else {
+            int ix, iy;
+            icon_at(&L, i, &ix, &iy);
+            rect_t lb = label_box(ix, iy, ents[i].d.name);
+            touch = (ix < x1 && ix + ICON_SIZE > x0 && iy < y1 && iy + ICON_SIZE > y0) ||
+                    (lb.x < x1 && lb.x + lb.w > x0 && lb.y < y1 && lb.y + lb.h > y0);
+        }
+        ents[i].on = base[i] != touch;
+        if (ents[i].on && first == SEL_NOTHING)
+            first = i;
+    }
+    if (sel < 0 || !ents[sel].on)
+        sel = first;
+}
+
+/* The mouse came up without a drag on an item of a larger selection:
+ * that item alone is selected, as in the Finder. */
+void files_click_up(void)
+{
+    if (sel >= 0 && npicked() > 1 && !(em_modifiers() & (shiftKey | cmdKey)))
+        select_only(sel);
+}
+
+void files_marquee_end(void)
+{
+    marq.on = false;
+    last_hit = SEL_NOTHING;
+}
 
 /* The item under (x, y), or SEL_NOTHING. */
 static int hit_item(const struct layout *L, int x, int y)
@@ -1167,10 +1819,10 @@ static int hit_item(const struct layout *L, int x, int y)
         item = top + row;
     } else {
         /* the icon or its name, in the reverse of drawing order: the
-         * selected one (on top), the others, "Enclosing Folder" */
-        for (int k = -1; k <= nents; k++) {
-            int idx = k == -1 ? sel : k == nents ? (at_top() ? SEL_NOTHING : UP_ITEM) : nents - 1 - k;
-            if (idx == SEL_NOTHING || (k >= 0 && k < nents && idx == sel))
+         * selected ones (on top), the others, "Enclosing Folder" */
+        for (int k = 0; k <= 2 * nents; k++) {
+            int idx = k == 2 * nents ? (at_top() ? SEL_NOTHING : UP_ITEM) : nents - 1 - k % nents;
+            if (idx == SEL_NOTHING || (k < 2 * nents && ents[idx].on != (k < nents)))
                 continue;
             int ix, iy;
             icon_at(L, idx, &ix, &iy);
@@ -1190,7 +1842,7 @@ static int hit_item(const struct layout *L, int x, int y)
  * boot card's; Empty Bin empties them all. */
 #define BIN_DIR ".Bin"
 static int bin_items = -1;                   /* -1: count again */
-static int bin_vols = -1;                    /* the volumes it was counted for */
+static int64_t bin_vols = -1;                /* the volumes it was counted for (generation) */
 
 static void bin_of(const struct vfs_volume *v, char *out, int cap) { ksnprintf(out, (size_t)cap, "/%s/" BIN_DIR, v->name); }
 
@@ -1203,9 +1855,9 @@ static int count_visible(void *ctx, const struct vfs_dirent *d)
 
 int files_bin_count(void)
 {
-    if (bin_items < 0 || bin_vols != vfs_volume_count()) {
+    if (bin_items < 0 || bin_vols != vfs_generation()) {
         bin_items = 0;
-        bin_vols = vfs_volume_count();
+        bin_vols = vfs_generation();
         for (int i = 0; i < vfs_volume_count(); i++) {
             struct vfs_volume *v = vfs_volume(i);
             char p[64];
@@ -1233,6 +1885,32 @@ static bool in_bin(const char *path)
 
 bool files_showing_bin(void) { return in_bin(cwd); }
 
+/* Volumes came or went: a window on one that is gone goes back to the
+ * list of volumes. */
+void files_volumes_changed(void)
+{
+    bin_items = -1;
+    if (!cwd[0])
+        return;
+    struct vfs_volume *v;
+    const char *rel;
+    if (!at_top() && vfs_resolve(cwd, &v, &rel) < 0) {
+        char gone[64];
+        const char *s = cwd + 1;
+        int n = 0;
+        while (s[n] && s[n] != '/' && n < (int)sizeof gone - 1) {
+            gone[n] = s[n];
+            n++;
+        }
+        gone[n] = 0;
+        ksnprintf(cwd, sizeof cwd, "/");
+        reload();
+        set_msg(C_SHADOW, "\"%s\" is no longer available.", gone, "");
+        return;
+    }
+    reload();
+}
+
 void files_open_bin(void)
 {
     struct vfs_volume *v;
@@ -1245,18 +1923,83 @@ void files_open_bin(void)
     files_open(p);
 }
 
-bool files_has_selection(void) { return !at_top() && sel >= 0 && sel < nents; }
+bool files_has_selection(void) { return !at_top() && npicked() > 0; }
 
-void files_move_to_bin(void)
+/* Where things in a Bin came from: "/V/.Bin/.origins", a line for each,
+ * "name in the Bin<TAB>the path it had". */
+#define ORIGINS "/.origins"
+
+/* Take the line for `binned` out of the list (into `was`, if not NULL),
+ * and add `add` instead (if not NULL). */
+static bool origins_edit(const char *bin, const char *binned, char *was, int cap, const char *add)
 {
-    if (!files_has_selection())
+    char path[80];
+    ksnprintf(path, sizeof path, "%s" ORIGINS, bin);
+    void *buf = NULL;
+    uint32_t len = 0;
+    if (vfs_read_file(path, &buf, &len, 64 * 1024))
+        len = 0;
+    size_t bl = strlen(binned), cap_out = len + (add ? strlen(add) + bl + 4 : 0) + 1;
+    char *out = kmalloc(cap_out), *s = buf;
+    if (!out) {
+        kfree(buf);
+        return false;
+    }
+    bool found = false;
+    size_t n = 0;
+    for (uint32_t i = 0; i < len;) {
+        uint32_t j = i;
+        while (j < len && s[j] != '\n')
+            j++;
+        bool it = j - i > bl && !memcmp(s + i, binned, bl) && s[i + bl] == '\t';
+        if (it && !found) {
+            found = true;
+            if (was) {
+                int wl = MIN((int)(j - i - bl - 1), cap - 1);
+                memcpy(was, s + i + bl + 1, (size_t)wl);
+                was[wl] = 0;
+            }
+        } else if (j > i) {
+            memcpy(out + n, s + i, j - i);
+            n += j - i;
+            out[n++] = '\n';
+        }
+        i = j + 1;
+    }
+    if (add)
+        n += (size_t)ksnprintf(out + n, cap_out - n, "%s\t%s\n", binned, add);
+    if (found || add)
+        vfs_write_file(path, out, (uint32_t)n);
+    kfree(out);
+    kfree(buf);
+    return found;
+}
+
+/* Run `one` on each selected item, then list the folder again. */
+static void each_picked(void (*one)(const struct pick *), const char *summary_fmt, bool reselect)
+{
+    int n;
+    struct pick *p = picks(&n);
+    if (!p)
         return;
-    struct ent *e = &ents[sel];
-    char from[sizeof cwd + 260], dir[64], to[sizeof cwd + 280], name[64];
+    msg_col = C_SHADOW;
+    batching = true;
+    for (int i = 0; i < n; i++)
+        one(&p[i]);
+    batching = false;
+    reload();
+    if (reselect)
+        select_names(p, n, true);
+    summary(n, summary_fmt);
+    kfree(p);
+}
+
+static void bin_one(const struct pick *pk)
+{
+    char dir[64], to[sizeof cwd + 280];
+    const char *from = pk->path, *name = pk->name;
     struct vfs_volume *v;
     const char *rel;
-    item_path(e, from, sizeof from);
-    ksnprintf(name, sizeof name, "%s", e->d.name);
     if (vfs_resolve(from, &v, &rel))
         return;
     if (in_bin(from))
@@ -1280,11 +2023,72 @@ void files_move_to_bin(void)
         set_msg(C_ERROR, "Can't move \"%s\" to the Bin: %s", name, vfs_strerror(r));
         return;
     }
+    const char *bn = to + strlen(dir) + 1;
+    origins_edit(dir, bn, NULL, 0, from);      /* for Put Away */
     iconpos_forget(from);
     save_positions();
     bin_items = -1;
-    reload();
     set_msg(C_SHADOW, "Moved \"%s\" to the Bin.%s", name, "");
+}
+
+void files_move_to_bin(void)
+{
+    if (files_has_selection())
+        each_picked(bin_one, "Moved %s to the Bin.%s", false);
+}
+
+/* File > Put Away: an item in a Bin goes back to the folder it came from
+ * (its volume's top level if that folder has gone). */
+static void put_away_one(const struct pick *pk)
+{
+    char bin[64], was[sizeof cwd + 260], dir[sizeof cwd + 260];
+    const char *from = pk->path, *name = pk->name;
+    struct vfs_volume *v;
+    const char *rel;
+    if (vfs_resolve(from, &v, &rel))
+        return;
+    bin_of(v, bin, sizeof bin);
+    parent_of(from, dir, sizeof dir);
+    if (strcmp(dir, bin))
+        return;                                 /* inside a folder in the Bin: drag it out */
+    struct vfs_dirent st;
+    bool known = origins_edit(bin, name, was, sizeof was, NULL);
+    if (known)
+        parent_of(was, dir, sizeof dir);
+    if (!known || vfs_stat(dir, &st) || !st.dir) {
+        ksnprintf(dir, sizeof dir, "/%s", v->name);
+        ksnprintf(was, sizeof was, "%s/%s", dir, name);
+    }
+    int r = vfs_rename(from, was);
+    if (r == E_EXIST) {
+        const char *wn = was + strlen(dir) + 1;
+        if (!ask_replace(wn, true)) {
+            origins_edit(bin, name, NULL, 0, was);  /* keep it for next time */
+            return;
+        }
+        r = vfs_delete(was);
+        iconpos_forget(was);
+        if (!r)
+            r = vfs_rename(from, was);
+    }
+    if (r) {
+        if (known)
+            origins_edit(bin, name, NULL, 0, was);
+        set_msg(C_ERROR, "Can't put away \"%s\": %s", name, vfs_strerror(r));
+        return;
+    }
+    bin_items = -1;
+    const char *dn = dir;
+    for (const char *c = dir; *c; c++)
+        if (*c == '/' && c[1])
+            dn = c + 1;
+    set_msg(C_SHADOW, "Put \"%s\" back in \"%s\".", was + strlen(dir) + 1, dn);
+}
+
+void files_put_away(void)
+{
+    if (files_has_selection() && in_bin(cwd))
+        each_picked(put_away_one, "Put %s back.%s", false);
 }
 
 struct names { char (*n)[VFS_MAX_NAME]; int count, cap; };
@@ -1340,47 +2144,47 @@ static void select_named(const char *name)
 {
     for (int i = 0; i < nents; i++)
         if (!strcmp(ents[i].d.name, name))
-            sel = i;
+            select_only(i);
+}
+
+static void dup_one(const struct pick *pk)
+{
+    char name[VFS_MAX_NAME], path[sizeof cwd + 300], made[sizeof cwd + 300];
+    struct vfs_dirent st;
+    for (int i = 1; i < 1000; i++) {
+        if (i == 1)
+            ksnprintf(name, sizeof name, "%s copy", pk->name);
+        else
+            ksnprintf(name, sizeof name, "%s copy %d", pk->name, i);
+        ksnprintf(path, sizeof path, "%s/%s", cwd, name);
+        if (vfs_stat(path, &st) == E_NOENT)
+            break;
+    }
+    copy_begin(&copy_L, pk->name);
+    copy_progress(NULL, 0, 1);
+    int err = vfs_copy(pk->path, cwd, name, made, sizeof made, copy_progress, NULL);
+    copy_end();
+    if (err == E_CANCELED) {
+        set_msg(C_SHADOW, "Stopped duplicating \"%s\".%s", pk->name, "");
+        return;
+    }
+    if (err) {
+        set_msg(C_ERROR, "Can't duplicate \"%s\": %s", pk->name, vfs_strerror(err));
+        return;
+    }
+    if (pk->placed == PLACE_AUTO && view == FILES_ICONS) {
+        iconpos_set(pk->path, pk->px, pk->py);  /* the original keeps its place; */
+        save_positions();                       /* the copy takes the next free one */
+    }
+    set_msg(C_SHADOW, "Made \"%s\".%s", name, "");
 }
 
 void files_duplicate(rect_t r)
 {
     if (!files_has_selection())
         return;
-    struct layout L;
-    layout(r, &L);
-    struct ent *e = &ents[sel];
-    char from[sizeof cwd + 260], name[VFS_MAX_NAME], path[sizeof cwd + 300], made[sizeof cwd + 300];
-    struct vfs_dirent st;
-    item_path(e, from, sizeof from);
-    for (int i = 1; i < 1000; i++) {
-        if (i == 1)
-            ksnprintf(name, sizeof name, "%s copy", e->d.name);
-        else
-            ksnprintf(name, sizeof name, "%s copy %d", e->d.name, i);
-        ksnprintf(path, sizeof path, "%s/%s", cwd, name);
-        if (vfs_stat(path, &st) == E_NOENT)
-            break;
-    }
-    char shown[64];
-    ksnprintf(shown, sizeof shown, "%s", e->d.name);
-    int16_t px = e->px, py = e->py;
-    copy_L = L;
-    copy_name = shown;
-    copy_pct = -1;
-    copy_progress(NULL, 0, 1);
-    int err = vfs_copy(from, cwd, name, made, sizeof made, copy_progress, NULL);
-    if (err) {
-        set_msg(C_ERROR, "Can't duplicate \"%s\": %s", shown, vfs_strerror(err));
-        return;
-    }
-    if (e->placed == PLACE_AUTO && view == FILES_ICONS) {
-        iconpos_set(from, px, py);              /* the original keeps its place; */
-        save_positions();                       /* the copy takes the next free one */
-    }
-    reload();
-    select_named(name);
-    set_msg(C_SHADOW, "Made \"%s\".%s", name, "");
+    layout(r, &copy_L);
+    each_picked(dup_one, "Made copies of %s.%s", true);
 }
 
 /* ---- renaming in place ----------------------------------------------------------
@@ -1574,7 +2378,7 @@ bool files_rename_begin(void)
         files_rename_end(true);
         return true;
     }
-    if (!files_has_selection())
+    if (!files_has_selection() || npicked() != 1 || sel < 0)
         return false;
     if (!can_rename(sel)) {
         set_msg(C_SHADOW, "\"%s\" can't be renamed: %s", ents[sel].d.name, vfs_strerror(E_RDONLY));
@@ -1647,19 +2451,51 @@ enum win_kind files_click(rect_t r, int x, int y, uint32_t when)
 {
     struct layout L;
     layout(r, &L);
+    if (view == FILES_LIST && !at_top() && y >= L.c.y && y < L.c.y + 19 && x < L.c.x + L.lw) {
+        /* a column's title: sort by it */
+        files_set_sort(x < L.col_size - 70 ? SORT_NAME : x < L.col_kind - 8 ? SORT_SIZE
+                       : x < L.col_date - 8 ? SORT_KIND : SORT_DATE);
+        return WIN_FILES;
+    }
     int hit = hit_item(&L, x, y);
+    /* Shift (or Command) adds an item to the selection or takes it out */
+    if ((em_modifiers() & (shiftKey | cmdKey)) && hit != SEL_NOTHING) {
+        ren_at = 0;
+        msg[0] = 0;
+        if (hit == UP_ITEM || sel == UP_ITEM) {
+            select_only(hit);
+        } else {
+            ents[hit].on = !ents[hit].on;
+            if (ents[hit].on)
+                sel = hit;
+            else if (sel == hit)
+                for (int i = 0; i < nents; i++)
+                    if (ents[i].on) {
+                        sel = i;
+                        break;
+                    }
+            if (sel >= 0 && !ents[sel].on)
+                sel = SEL_NOTHING;
+        }
+        last_hit = ents[hit].on ? hit : SEL_NOTHING;
+        last_when = when;
+        return WIN_FILES;
+    }
     bool dbl = hit != SEL_NOTHING && hit == last_hit && when - last_when <= GetDblTime();
     /* a second, slower click on the selected item's name: rename it,
      * once it is clear that no double-click follows */
     ren_at = 0;
-    if (!dbl && hit >= 0 && hit == sel && on_name(&L, hit, x, y) && can_rename(hit)) {
+    if (!dbl && hit >= 0 && hit == sel && npicked() == 1 && on_name(&L, hit, x, y) && can_rename(hit)) {
         ren_at = when + GetDblTime();
         ren_idx = hit;
     }
     last_hit = dbl ? SEL_NOTHING : hit;
     last_when = when;
     msg[0] = 0;
-    sel = hit;
+    if (hit >= 0 && ents[hit].on)
+        sel = hit;                              /* in the selection: keep it, it may be dragged */
+    else if (!(hit == SEL_NOTHING && (em_modifiers() & (shiftKey | cmdKey))))
+        select_only(hit);
     if (dbl)
         return open_item(hit);
     return WIN_FILES;
@@ -1715,8 +2551,6 @@ const char *viewer_title(void)
             t = s + 1;
     return t;
 }
-
-const char *viewer_path(void) { return vpath; }
 
 void viewer_close(void)
 {
@@ -1852,7 +2686,7 @@ static int open_picture(const char *path)
     int r = vfs_read_file(path, (void **)&data, &len, 32 * 1024 * 1024);
     if (r)
         return r;
-    r = bmp_decode(data, len, &vpic, &vpw, &vph);
+    r = image_decode(data, len, &vpic, &vpw, &vph);
     kfree(data);
     if (r)
         return r;

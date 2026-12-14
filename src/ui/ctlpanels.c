@@ -1,0 +1,1288 @@
+/*
+ * Small control panels from the Apple menu:
+ *
+ *   Keyboard     - the keyboard layout ('KCHR'), with a line to try it
+ *   Date & Time  - set the clock; 12- or 24-hour; the menu-bar clock
+ *
+ *   Appearance   - the theme (colours) and smooth text          (milestone 12)
+ *   Sound        - the alert sound, output and alert volumes    (milestone 12)
+ *   Network      - DHCP or a fixed address                      (milestone 12)
+ *
+ * All save to /boot/ninefold/settings.txt (keyboard.layout, clock.*,
+ * appearance.*, sound.*, net.*).
+ * Original code; the panels follow the classic ones in spirit only.
+ */
+#include "ui/wm.h"
+#include "ui/uidraw.h"
+#include "toolbox/kchr.h"
+#include "toolbox/utils.h"
+#include "clock.h"
+#include "kprintf.h"
+#include "macroman.h"
+#include "settings.h"
+#include "vfs.h"
+#include "audiohost.h"
+#include "net.h"
+#include "nethost.h"
+#include "toolbox/fonts.h"
+#include "toolbox/resource.h"
+#include "toolbox/sound.h"
+#include "toolbox/theme.h"
+#include "toolbox/eventsrc.h"
+#include "toolbox/eventmgr.h"
+
+/* ---- shared bits ---------------------------------------------------------- */
+static void saved_status(char *out, size_t n, int r)
+{
+    struct vfs_volume *v = vfs_volume(0);
+    if (!v)
+        ksnprintf(out, n, "No boot volume: this lasts until restart.");
+    else if (r)
+        ksnprintf(out, n, "Not saved: %s%s", vfs_strerror(r),
+                  r == E_RDONLY ? " (add ninefold/allow-writes)" : "");
+    else
+        ksnprintf(out, n, "Saved to %s/ninefold/settings.txt", v->name);
+}
+
+static void default_status(char *out, size_t n)
+{
+    struct vfs_volume *v = vfs_volume(0);
+    if (!v)
+        ksnprintf(out, n, "No boot volume: changes last until restart.");
+    else
+        ksnprintf(out, n, "Changes are saved to %s%s.", v->name,
+                  v->writable ? "" : " (read-only, so they won't be kept)");
+}
+
+static void status_bar(rect_t c, const char *msg, bool err)
+{
+    ui_fill(R(c.x, c.y + c.h - 20, c.w, 20), C_PLAT_LT);
+    ui_hline(c.x, c.y + c.h - 20, c.w, C_PLAT_DK);
+    ui_text_clipped(c.x + 8, c.y + c.h - 16, msg, c.w - 16, err ? C_ERROR : C_SHADOW);
+}
+
+static void checkbox(int x, int y, const char *label, bool on)
+{
+    rect_t b = R(x, y + 2, 12, 12);
+    ui_fill(b, C_WHITE);
+    ui_frame(b, C_BLACK);
+    if (on)
+        for (int i = 0; i < 8; i++) {           /* an X */
+            ui_fill(R(b.x + 2 + i, b.y + 2 + i, 1, 1), C_BLACK);
+            ui_fill(R(b.x + 9 - i, b.y + 2 + i, 1, 1), C_BLACK);
+        }
+    ui_text(x + 18, y, label, C_BLACK);
+}
+
+/* Up and down arrows in one 13 x 22 box, as the Control Manager's little arrows. */
+static void little_arrows(rect_t a)
+{
+    ui_fill(a, C_PLAT);
+    ui_frame(a, C_BLACK);
+    ui_hline(a.x + 1, a.y + a.h / 2, a.w - 2, C_BLACK);
+    int cx = a.x + a.w / 2;
+    for (int i = 0; i < 4; i++) {
+        ui_hline(cx - i, a.y + 3 + i, 2 * i + 1, C_BLACK);                 /* up */
+        ui_hline(cx - i, a.y + a.h - 4 - i, 2 * i + 1, C_BLACK);           /* down */
+    }
+}
+
+static void wrap(int x, int y, int w, const char *s, color_t col)
+{
+    char line[96];
+    int lh = ui_font_height() + 2;
+    while (*s) {
+        int n = 0, cut = 0;
+        while (s[n] && s[n] != '\n' && n < (int)sizeof line - 1) {
+            line[n] = s[n];
+            line[n + 1] = 0;
+            if (ui_text_width(line) > w)
+                break;
+            n++;
+            if (s[n] == ' ' || !s[n] || s[n] == '\n')
+                cut = n;
+        }
+        if (!cut)
+            cut = n ? n : 1;
+        memcpy(line, s, (size_t)cut);
+        line[cut] = 0;
+        ui_text(x, y, line, col);
+        y += lh;
+        s += cut;
+        while (*s == ' ' || *s == '\n')
+            s++;
+    }
+}
+
+/* ---- Keyboard ------------------------------------------------------------- */
+#define KB_MAX 16
+#define KB_ROW 18
+static char kb_names[KB_MAX][32];
+static int16_t kb_ids[KB_MAX];
+static int kb_n;
+static char kb_status[96];
+static bool kb_err;
+static uint8_t kb_try[48];                  /* Mac Roman, as typed */
+static int kb_len;
+
+static rect_t kb_list(rect_t c) { return R(c.x + 20, c.y + 32, 190, KB_ROW * 10 + 4); }
+static rect_t kb_field(rect_t c) { return R(c.x + 20, c.y + 250, c.w - 40, 24); }
+
+void kbdpanel_draw(rect_t r)
+{
+    draw_window_frame(r, "Keyboard");
+    rect_t c = window_content(r);
+    kb_n = kbd_layouts(kb_names, kb_ids, KB_MAX);
+    ui_text(c.x + 20, c.y + 12, "Keyboard layout", C_BLACK);
+    rect_t l = kb_list(c);
+    ui_fill(l, C_WHITE);
+    ui_frame(l, C_BLACK);
+    for (int i = 0; i < kb_n && i < 10; i++) {
+        rect_t row = R(l.x + 2, l.y + 2 + i * KB_ROW, l.w - 4, KB_ROW);
+        bool on = kb_ids[i] == kbd_layout();
+        if (on)
+            ui_fill(row, C_HILITE);
+        ui_text(row.x + 8, row.y + 2, kb_names[i], on ? C_WHITE : C_BLACK);
+    }
+    wrap(l.x + l.w + 20, l.y, c.x + c.w - (l.x + l.w + 20) - 16,
+         "Shift and Caps Lock type capitals. Option (Alt or Alt Gr) types "
+         "the symbols and accented letters printed on the right of the keys.\n"
+         "An accent key types nothing until the next key: the two make one "
+         "letter, such as ^ then e for \xc3\xaa.\n"
+         "The layout applies to every application.", C_SHADOW);
+    ui_text(c.x + 20, c.y + 232, "Type here to try it (click to clear):", C_BLACK);
+    rect_t f = kb_field(c);
+    ui_fill(f, C_WHITE);
+    ui_frame(f, C_BLACK);
+    char utf[sizeof kb_try * 3 + 1];
+    int n = macroman_to_utf8(kb_try, kb_len, utf, sizeof utf);
+    utf[n] = 0;
+    ui_text_clipped(f.x + 6, f.y + 5, utf, f.w - 12, C_BLACK);
+    int cx = f.x + 6 + ui_text_width(utf);
+    if (cx < f.x + f.w - 4)
+        ui_vline(cx + 1, f.y + 4, 16, C_BLACK);     /* the insertion point */
+    if (!kb_status[0])
+        default_status(kb_status, sizeof kb_status);
+    status_bar(c, kb_status, kb_err);
+}
+
+bool kbdpanel_click(rect_t r, int x, int y)
+{
+    rect_t c = window_content(r), l = kb_list(c);
+    if (rect_contains(kb_field(c), x, y)) {
+        kb_len = 0;
+        return true;
+    }
+    if (!rect_contains(l, x, y))
+        return false;
+    int i = (y - l.y - 2) / KB_ROW;
+    if (i < 0 || i >= kb_n || kb_ids[i] == kbd_layout())
+        return false;
+    if (kbd_choose(kb_names[i])) {
+        int e = settings_save();
+        saved_status(kb_status, sizeof kb_status, e);
+        kb_err = e != 0;
+        kprintf("keyboard: layout %s\n", kb_names[i]);
+    }
+    return true;
+}
+
+bool kbdpanel_key(uint8_t ch)
+{
+    if (ch == 0x08) {                       /* Delete */
+        if (kb_len)
+            kb_len--;
+        return true;
+    }
+    if (ch < ' ' || ch == 0x7f)
+        return false;
+    if (kb_len == (int)sizeof kb_try)
+        memmove(kb_try, kb_try + 1, --kb_len);
+    kb_try[kb_len++] = ch;
+    return true;
+}
+
+/* ---- Date & Time ---------------------------------------------------------- */
+enum { F_DAY, F_MONTH, F_YEAR, F_HOUR, F_MIN, F_AMPM, NFIELDS };
+static const char *const months[] = { "January", "February", "March", "April", "May", "June", "July",
+                                      "August", "September", "October", "November", "December" };
+static const char *const weekdays[] = { "Sunday", "Monday", "Tuesday", "Wednesday", "Thursday",
+                                        "Friday", "Saturday" };
+static bool editing;                        /* the fields hold the user's time, not the clock's */
+static DateTimeRec ed;
+static int field = -1;                      /* the selected one */
+static int typed;                           /* digits typed into it so far */
+static char dt_status[96];
+static bool dt_err;
+
+#define YEAR_MIN 2000
+#define YEAR_MAX 2039                       /* the Mac's 32-bit clock ends in February 2040 */
+
+static int days_in(int y, int m)
+{
+    DateTimeRec a = { .year = (int16_t)y, .month = (int16_t)m, .day = 1 };
+    DateTimeRec b = { .year = (int16_t)y, .month = (int16_t)(m + 1), .day = 1 };
+    return (int)((DateToSeconds(&b) - DateToSeconds(&a)) / 86400);
+}
+
+/* The rows and their fields' rectangles. */
+static int dt_row_y(rect_t c, int row) { return c.y + 80 + row * 40; }
+
+static rect_t field_rect(rect_t c, int f)
+{
+    static const int fx[NFIELDS] = { 70, 104, 204, 70, 104, 138 };
+    static const int fw[NFIELDS] = { 30, 96, 46, 30, 30, 34 };
+    return R(c.x + fx[f], dt_row_y(c, f >= F_HOUR), fw[f], 22);
+}
+
+static rect_t arrows_rect(rect_t c, int row)
+{
+    int right = row ? (clock_24h() ? F_MIN : F_AMPM) : F_YEAR;
+    rect_t f = field_rect(c, right);
+    return R(f.x + f.w + 6, f.y, 13, 22);
+}
+
+static rect_t set_button(rect_t c) { return R(c.x + c.w - 110, dt_row_y(c, 1) - 2, 90, 24); }
+static rect_t check_rect(rect_t c, int i) { return R(c.x + 20, c.y + 176 + i * 22, 260, 18); }
+
+static void field_text(int f, char *b, size_t n)
+{
+    switch (f) {
+    case F_DAY:   ksnprintf(b, n, "%d", ed.day); break;
+    case F_MONTH: ksnprintf(b, n, "%s", months[ed.month - 1]); break;
+    case F_YEAR:  ksnprintf(b, n, "%d", ed.year); break;
+    case F_HOUR:  ksnprintf(b, n, clock_24h() ? "%02d" : "%d", clock_24h() ? ed.hour : (ed.hour + 11) % 12 + 1); break;
+    case F_MIN:   ksnprintf(b, n, "%02d", ed.minute); break;
+    default:      ksnprintf(b, n, "%s", ed.hour < 12 ? "AM" : "PM"); break;
+    }
+}
+
+void datepanel_draw(rect_t r)
+{
+    draw_window_frame(r, "Date & Time");
+    rect_t c = window_content(r);
+    uint32_t now = clock_now();
+    DateTimeRec d;
+    SecondsToDate(now, &d);
+    if (!editing)
+        ed = d;
+    char l[96], t[24];
+    /* "Wednesday 9 December 2026" and, at the right, the time with seconds */
+    ksnprintf(l, sizeof l, "%s %d %s %d", weekdays[d.dayOfWeek - 1], d.day, months[d.month - 1], d.year);
+    ui_text(c.x + 20, c.y + 14, l, C_BLACK);
+    if (clock_24h())
+        ksnprintf(t, sizeof t, "%02d:%02d:%02d", d.hour, d.minute, d.second);
+    else
+        ksnprintf(t, sizeof t, "%d:%02d:%02d %s", (d.hour + 11) % 12 + 1, d.minute, d.second, d.hour < 12 ? "AM" : "PM");
+    ui_text(c.x + c.w - 20 - ui_text_width(t), c.y + 14, t, C_BLACK);
+    const char *how = clock_state() == CLOCK_SET ? "Set since Ninefold started."
+                    : clock_state() == CLOCK_RESUMED ? "Carried on from when Ninefold last ran; time switched off is not counted."
+                    : "Not set yet: counting from the time this version was built.";
+    ui_text_clipped(c.x + 20, c.y + 34, how, c.w - 40, clock_state() == CLOCK_GUESS ? C_ERROR : C_SHADOW);
+    ui_hline(c.x + 16, c.y + 56, c.w - 32, C_PLAT_DK);
+
+    ui_text(c.x + 20, dt_row_y(c, 0) + 3, "Date", C_BLACK);
+    ui_text(c.x + 20, dt_row_y(c, 1) + 3, "Time", C_BLACK);
+    for (int f = 0; f < NFIELDS; f++) {
+        if (f == F_AMPM && clock_24h())
+            continue;
+        rect_t fr = field_rect(c, f);
+        bool sel = f == field;
+        ui_fill(fr, sel ? C_HILITE : C_WHITE);
+        ui_frame(fr, C_PLAT_DK);
+        field_text(f, l, sizeof l);
+        ui_text(fr.x + (fr.w - ui_text_width(l)) / 2, fr.y + 4, l, sel ? C_WHITE : C_BLACK);
+    }
+    little_arrows(arrows_rect(c, 0));
+    little_arrows(arrows_rect(c, 1));
+    rect_t b = set_button(c);
+    ui_button(b, "Set", editing);
+    if (!editing)
+        ui_text(b.x, dt_row_y(c, 0) + 3, "Click a field", C_SHADOW);
+
+    checkbox(check_rect(c, 0).x, check_rect(c, 0).y, "24-hour clock", clock_24h());
+    checkbox(check_rect(c, 1).x, check_rect(c, 1).y, "Show the clock in the menu bar", clock_in_menubar());
+    wrap(c.x + 300, c.y + 176, c.w - 316,
+         "The Pi 400 has no battery clock: Ninefold saves the time as it goes and carries on from it at start.",
+         C_SHADOW);
+    if (!dt_status[0])
+        default_status(dt_status, sizeof dt_status);
+    status_bar(c, dt_status, dt_err);
+}
+
+static void begin_edit(void)
+{
+    if (!editing) {
+        SecondsToDate(clock_now(), &ed);
+        editing = true;
+    }
+}
+
+static void clamp(void)
+{
+    if (ed.year < YEAR_MIN) ed.year = YEAR_MIN;
+    if (ed.year > YEAR_MAX) ed.year = YEAR_MAX;
+    int dim = days_in(ed.year, ed.month);
+    if (ed.day > dim) ed.day = (int16_t)dim;
+    if (ed.day < 1) ed.day = 1;
+}
+
+static void step(int f, int by)
+{
+    begin_edit();
+    switch (f) {
+    case F_DAY:   ed.day = (int16_t)((ed.day - 1 + by + days_in(ed.year, ed.month)) % days_in(ed.year, ed.month) + 1); break;
+    case F_MONTH: ed.month = (int16_t)((ed.month - 1 + by + 12) % 12 + 1); break;
+    case F_YEAR:  ed.year = (int16_t)(ed.year + by); break;
+    case F_HOUR:  ed.hour = (int16_t)((ed.hour + by + 24) % 24); break;
+    case F_MIN:   ed.minute = (int16_t)((ed.minute + by + 60) % 60); break;
+    case F_AMPM:  ed.hour = (int16_t)((ed.hour + 12) % 24); break;
+    }
+    ed.second = 0;
+    clamp();
+}
+
+static void apply(void)
+{
+    if (!editing)
+        return;
+    clamp();
+    ed.second = 0;
+    clock_set(DateToSeconds(&ed));
+    editing = false;
+    field = -1;
+    struct vfs_volume *v = vfs_volume(0);
+    int e = v && !v->writable ? E_RDONLY : 0;
+    saved_status(dt_status, sizeof dt_status, e);
+    dt_err = e != 0;
+    SecondsToDate(clock_now(), &ed);
+    kprintf("clock: set to %04d-%02d-%02d %02d:%02d\n", ed.year, ed.month, ed.day, ed.hour, ed.minute);
+}
+
+/* true: the menu bar (the clock) needs redrawing too; *redraw: the panel */
+bool datepanel_click(rect_t r, int x, int y, bool *redraw)
+{
+    rect_t c = window_content(r);
+    *redraw = true;
+    for (int f = 0; f < NFIELDS; f++)
+        if (!(f == F_AMPM && clock_24h()) && rect_contains(field_rect(c, f), x, y)) {
+            begin_edit();
+            if (f == F_AMPM)
+                step(f, 1);
+            field = f;
+            typed = 0;
+            return false;
+        }
+    for (int row = 0; row < 2; row++) {
+        rect_t a = arrows_rect(c, row);
+        if (rect_contains(a, x, y)) {
+            if (field < 0 || (field >= F_HOUR) != row)
+                field = row ? F_HOUR : F_DAY;
+            typed = 0;
+            step(field, y < a.y + a.h / 2 ? 1 : -1);
+            return false;
+        }
+    }
+    if (rect_contains(set_button(c), x, y)) {
+        apply();
+        return true;
+    }
+    for (int i = 0; i < 2; i++)
+        if (rect_contains(check_rect(c, i), x, y)) {
+            bool h = clock_24h(), m = clock_in_menubar();
+            if (i == 0) h = !h; else m = !m;
+            clock_set_options(h, m);
+            if (!h && field == F_AMPM)
+                field = F_HOUR;
+            struct vfs_volume *v = vfs_volume(0);
+            int e = v && !v->writable ? E_RDONLY : 0;
+            saved_status(dt_status, sizeof dt_status, e);
+            dt_err = e != 0;
+            return true;
+        }
+    *redraw = false;
+    return false;
+}
+
+/* Keys while Date & Time is in front: digits type into the selected field,
+ * the arrows step it, Tab moves on, Return or Enter sets the clock. */
+bool datepanel_key(uint8_t ch, uint8_t code, bool *menubar)
+{
+    *menubar = false;
+    if (ch == '\r' || ch == 0x03) {
+        if (!editing)
+            return false;
+        apply();
+        *menubar = true;
+        return true;
+    }
+    if (ch == '\t' || ch == 0x1c || ch == 0x1d) {
+        int dir = ch == 0x1c ? -1 : 1;
+        int nf = clock_24h() ? F_AMPM : NFIELDS;
+        field = field < 0 ? 0 : (field + dir + nf) % nf;
+        typed = 0;
+        begin_edit();
+        return true;
+    }
+    if (field < 0)
+        return false;
+    if (ch == 0x1e || ch == 0x1f || code == 0x7e || code == 0x7d) {
+        step(field, ch == 0x1e || code == 0x7e ? 1 : -1);
+        typed = 0;
+        return true;
+    }
+    if (ch < '0' || ch > '9' || field == F_MONTH || field == F_AMPM)
+        return false;
+    begin_edit();
+    int dgt = ch - '0';
+    int16_t *v = field == F_DAY ? &ed.day : field == F_YEAR ? &ed.year : field == F_HOUR ? &ed.hour : &ed.minute;
+    if (field == F_YEAR) {
+        *v = (int16_t)(typed ? (*v % 1000) * 10 + dgt : dgt);
+        if (++typed == 4) {
+            clamp();
+            typed = 0;
+        }
+        return true;
+    }
+    int val = typed ? (*v % 10) * 10 + dgt : dgt;
+    if (field == F_HOUR && !clock_24h()) {        /* 1-12, keeping AM or PM */
+        int h12 = val % 12;
+        if (val > 12 || val == 0)
+            h12 = dgt % 12;
+        val = h12 + (ed.hour >= 12 ? 12 : 0);
+    }
+    int max = field == F_DAY ? days_in(ed.year, ed.month) : field == F_HOUR ? 23 : 59;
+    if (val > max)
+        val = dgt;
+    *v = (int16_t)val;
+    typed = typed ? 0 : 1;
+    ed.second = 0;
+    clamp();
+    return true;
+}
+
+/* Nothing typed and nothing selected: the panel follows the clock. */
+bool datepanel_live(void) { return !editing; }
+
+/* ==== Milestone 12: Appearance, Sound and Network ========================== */
+
+static void radio(int x, int y, const char *label, bool on, bool enabled)
+{
+    color_t ink = enabled ? C_BLACK : C_DISABLED;
+    rect_t b = R(x, y + 2, 12, 12);
+    /* a circle, 12 pixels across, from rows of the right widths */
+    static const int half[12] = { 2, 4, 5, 5, 6, 6, 6, 6, 5, 5, 4, 2 };
+    for (int i = 0; i < 12; i++) {
+        ui_hline(b.x + 6 - half[i], b.y + i, 2 * half[i], C_WHITE);
+        ui_hline(b.x + 6 - half[i], b.y + i, 1, ink);
+        ui_hline(b.x + 5 + half[i], b.y + i, 1, ink);
+    }
+    ui_hline(b.x + 4, b.y, 4, ink);
+    ui_hline(b.x + 4, b.y + 11, 4, ink);
+    if (on)
+        for (int i = 3; i < 9; i++)
+            ui_hline(b.x + 6 - (i == 3 || i == 8 ? 2 : 3), b.y + i, i == 3 || i == 8 ? 4 : 6, ink);
+    ui_text(x + 18, y, label, ink);
+}
+
+/* A horizontal slider: a track with a knob; value 0..100. */
+static void slider(rect_t s, int value, bool enabled)
+{
+    int ty = s.y + s.h / 2 - 2;
+    rect_t track = R(s.x, ty, s.w, 5);
+    ui_fill(track, C_TRACK);
+    ui_frame(track, enabled ? C_BLACK : C_DISABLED);
+    if (enabled)
+        ui_fill(R(s.x + 1, ty + 1, (s.w - 2) * value / 100, 3), C_FILL);
+    int kx = s.x + (s.w - 11) * value / 100;
+    rect_t k = R(kx, s.y, 11, s.h);
+    ui_fill(k, C_PLAT);
+    ui_frame(k, enabled ? C_BLACK : C_DISABLED);
+    ui_bevel(R(k.x + 1, k.y + 1, k.w - 2, k.h - 2), C_WHITE, C_PLAT_DK);
+}
+
+static int slider_value(rect_t s, int x)
+{
+    int v = (x - s.x - 5) * 100 / (s.w - 11);
+    return v < 0 ? 0 : v > 100 ? 100 : v;
+}
+
+static void note_saved(char *status, size_t n, bool *err)
+{
+    int e = settings_save();
+    saved_status(status, n, e);
+    *err = e != 0;
+}
+
+/* ---- Appearance ---------------------------------------------------------- */
+#define AP_ROW 22
+static char ap_status[96];
+static bool ap_err;
+
+static rect_t ap_list(rect_t c) { return R(c.x + 20, c.y + 32, 170, AP_ROW * theme_count() + 4); }
+static rect_t ap_picture(rect_t c) { return R(c.x + 220, c.y + 192, 300, 18); }
+static rect_t ap_smooth(rect_t c) { return R(c.x + 220, c.y + 214, 240, 18); }
+static bool ap_follow = true;      /* appearance.picture: the theme sets the desktop picture */
+
+void appearpanel_draw(rect_t r)
+{
+    draw_window_frame(r, "Appearance");
+    rect_t c = window_content(r);
+    ui_text(c.x + 20, c.y + 12, "Theme", C_BLACK);
+    rect_t l = ap_list(c);
+    ui_fill(l, C_WHITE);
+    ui_frame(l, C_BLACK);
+    for (int i = 0; i < theme_count(); i++) {
+        const struct theme *t = theme_at(i);
+        rect_t row = R(l.x + 2, l.y + 2 + i * AP_ROW, l.w - 4, AP_ROW);
+        bool on = i == theme_index();
+        if (on)
+            ui_fill(row, C_HILITE);
+        rect_t sw = R(row.x + 6, row.y + 4, 14, 14);   /* the theme's own colours */
+        ui_fill(sw, t->plat);
+        ui_fill(R(sw.x + 7, sw.y, 7, 14), t->hilite);
+        ui_frame(sw, C_BLACK);
+        ui_text(row.x + 28, row.y + 3, t->name, on ? C_WHITE : C_BLACK);
+    }
+
+    /* a sample: a little window, a menu with its chosen item, a button */
+    int sx = c.x + 220, sy = c.y + 32;
+    ui_text(sx, c.y + 12, "Sample", C_BLACK);
+    rect_t win = R(sx, sy, c.w - 240, 150);
+    ui_fill(win, C_PLAT);
+    ui_frame(win, C_BLACK);
+    ui_bevel(R(win.x + 1, win.y + 1, win.w - 2, win.h - 2), C_WHITE, C_PLAT_DK);
+    for (int k = 0; k < 6; k++)
+        ui_hline(win.x + 6, win.y + 4 + 2 * k, win.w - 12, k & 1 ? C_PLAT_DK : C_WHITE);
+    rect_t in = R(win.x + 6, win.y + 18, win.w - 12, win.h - 24);
+    ui_fill(in, C_WHITE);
+    ui_frame(in, C_PLAT_DK);
+    rect_t menu = R(in.x + 10, in.y + 10, 120, 62);
+    ui_fill(menu, C_PLAT);
+    ui_frame(menu, C_BLACK);
+    ui_text(menu.x + 10, menu.y + 3, "Open", C_BLACK);
+    ui_fill(R(menu.x + 1, menu.y + 21, menu.w - 2, 20), C_HILITE);
+    ui_text(menu.x + 10, menu.y + 23, "Get Info", C_WHITE);
+    ui_text(menu.x + 10, menu.y + 43, "Duplicate", C_DISABLED);
+    ui_button(R(in.x + in.w - 90, in.y + in.h - 34, 74, 22), "OK", true);
+    rect_t bar = R(menu.x + menu.w + 14, in.y + 16, in.w - menu.w - 44, 10);
+    ui_frame(bar, C_BLACK);
+    ui_fill(R(bar.x + 1, bar.y + 1, (bar.w - 2) * 2 / 3, bar.h - 2), C_FILL);
+    rect_t sel = R(menu.x + menu.w + 14, in.y + 40, 64, 16);
+    ui_fill(sel, ui_theme.text_hilite);
+    ui_text(sel.x + 3, sel.y + 1, "selected", C_BLACK);
+
+    rect_t pc = ap_picture(c);
+    checkbox(pc.x, pc.y, "Theme sets the desktop picture", ap_follow);
+    rect_t sm = ap_smooth(c);
+    checkbox(sm.x, sm.y, "Smooth text", fm_smooth_text);
+    wrap(sm.x + 18, sm.y + 22, c.x + c.w - sm.x - 36,
+         "Themes change the colours of menus, windows, controls and highlighting, "
+         "in applications too.", C_SHADOW);
+    if (!ap_status[0])
+        default_status(ap_status, sizeof ap_status);
+    status_bar(c, ap_status, ap_err);
+}
+
+/* true: everything needs redrawing (the colours or the text changed) */
+bool appearpanel_click(rect_t r, int x, int y)
+{
+    rect_t c = window_content(r), l = ap_list(c);
+    if (rect_contains(l, x, y)) {
+        int i = (y - l.y - 2) / AP_ROW;
+        if (i < 0 || i >= theme_count() || i == theme_index())
+            return false;
+        theme_choose(theme_at(i)->name);
+        settings_set("appearance.theme", theme_at(i)->name);
+        if (ap_follow)
+            appearance_theme_picture(theme_at(i)->picture);   /* saves settings.txt itself */
+        note_saved(ap_status, sizeof ap_status, &ap_err);
+        kprintf("appearance: theme %s\n", theme_at(i)->name);
+        return true;
+    }
+    if (rect_contains(ap_picture(c), x, y)) {
+        ap_follow = !ap_follow;
+        settings_set("appearance.picture", ap_follow ? "theme" : "own");
+        if (ap_follow)
+            appearance_theme_picture(ui_theme.picture);
+        note_saved(ap_status, sizeof ap_status, &ap_err);
+        return true;
+    }
+    if (rect_contains(ap_smooth(c), x, y)) {
+        fm_smooth_text = !fm_smooth_text;
+        settings_set("appearance.smooth", fm_smooth_text ? "on" : "off");
+        note_saved(ap_status, sizeof ap_status, &ap_err);
+        return true;
+    }
+    return false;
+}
+
+/* ---- Sound ----------------------------------------------------------------- */
+#define SN_MAX 16
+#define SN_ROW 18
+static char sn_names[SN_MAX][32];
+static int sn_n;
+static char sn_status[96];
+static bool sn_err;
+
+static rect_t sn_list(rect_t c) { return R(c.x + 20, c.y + 32, 170, SN_ROW * 8 + 4); }
+static rect_t sn_slider(rect_t c, int i) { return R(c.x + 226, c.y + 50 + i * 56, c.w - 270, 15); }
+static rect_t sn_check(rect_t c) { return R(c.x + 220, c.y + 150, 220, 18); }
+
+static int vol_pct(int32_t level) { return (int)((level & 0xffff) * 100 / 0x100); }
+static int32_t pct_vol(int p) { uint32_t v = (uint32_t)(p * 0x100 / 100); return (int32_t)(v << 16 | v); }
+
+/* The alert sounds: the named 'snd ' resources in the ROM and the System file. */
+static void sn_scan(void)
+{
+    sn_n = 0;
+    ResType t = FOUR_CC('s', 'n', 'd', ' ');
+    int16_t n = CountResources(t);
+    SetResLoad(false);
+    for (int16_t i = 1; i <= n && sn_n < SN_MAX; i++) {
+        Handle h = GetIndResource(t, i);
+        uint8_t name[256];
+        int16_t id;
+        ResType ty;
+        if (!h)
+            continue;
+        GetResInfo(h, &id, &ty, name);
+        if (!name[0] || name[0] >= sizeof sn_names[0])
+            continue;
+        char s[32];
+        memcpy(s, name + 1, name[0]);
+        s[name[0]] = 0;
+        bool dup = false;
+        for (int k = 0; k < sn_n; k++)
+            dup |= !strcmp(sn_names[k], s);
+        if (!dup)
+            memcpy(sn_names[sn_n++], s, sizeof s);
+    }
+    SetResLoad(true);
+}
+
+static void save_volumes(void)
+{
+    int32_t o, b;
+    int16_t st;
+    char v[8];
+    GetDefaultOutputVolume(&o);
+    GetSysBeepVolume(&b);
+    SndGetSysBeepState(&st);
+    ksnprintf(v, sizeof v, "%d", vol_pct(o));
+    settings_set("sound.volume", v);
+    ksnprintf(v, sizeof v, "%d", vol_pct(b));
+    settings_set("sound.alertvolume", v);
+    settings_set("sound.alerts", st ? "on" : "off");
+    note_saved(sn_status, sizeof sn_status, &sn_err);
+}
+
+void soundpanel_draw(rect_t r)
+{
+    draw_window_frame(r, "Sound");
+    rect_t c = window_content(r);
+    sn_scan();
+    ui_text(c.x + 20, c.y + 12, "Alert sound", C_BLACK);
+    rect_t l = sn_list(c);
+    ui_fill(l, C_WHITE);
+    ui_frame(l, C_BLACK);
+    for (int i = 0; i < sn_n && i < 8; i++) {
+        rect_t row = R(l.x + 2, l.y + 2 + i * SN_ROW, l.w - 4, SN_ROW);
+        bool on = !strcmp(sn_names[i], snd_alert_name());
+        if (on)
+            ui_fill(row, C_HILITE);
+        ui_text(row.x + 8, row.y + 2, sn_names[i], on ? C_WHITE : C_BLACK);
+    }
+    int32_t o, b;
+    int16_t st;
+    GetDefaultOutputVolume(&o);
+    GetSysBeepVolume(&b);
+    SndGetSysBeepState(&st);
+    const char *label[2] = { "Output volume", "Alert volume" };
+    int val[2] = { vol_pct(o), vol_pct(b) };
+    for (int i = 0; i < 2; i++) {
+        rect_t s = sn_slider(c, i);
+        char t[48];
+        ksnprintf(t, sizeof t, "%s: %d%%", label[i], val[i]);
+        ui_text(s.x - 6, s.y - 20, t, C_BLACK);
+        slider(s, val[i], i == 0 || st);
+    }
+    rect_t k = sn_check(c);
+    checkbox(k.x, k.y, "Play alert sounds", st != 0);
+    char out[96];
+    ksnprintf(out, sizeof out, "Output: %s", audio_status);
+    ui_text_clipped(c.x + 20, c.y + 196, out, c.w - 40, C_SHADOW);
+    ui_text_clipped(c.x + 20, c.y + 214, "Click a sound to hear it. Without sound, an alert flashes the menu bar.",
+                    c.w - 40, C_SHADOW);
+    if (!sn_status[0])
+        default_status(sn_status, sizeof sn_status);
+    status_bar(c, sn_status, sn_err);
+}
+
+bool soundpanel_click(rect_t r, int x, int y)
+{
+    rect_t c = window_content(r), l = sn_list(c);
+    if (rect_contains(l, x, y)) {
+        int i = (y - l.y - 2) / SN_ROW;
+        if (i < 0 || i >= sn_n)
+            return false;
+        snd_set_alert_name(sn_names[i]);
+        settings_set("sound.alert", sn_names[i]);
+        note_saved(sn_status, sizeof sn_status, &sn_err);
+        snd_alert();                                /* let it be heard */
+        return true;
+    }
+    for (int i = 0; i < 2; i++) {
+        rect_t s = sn_slider(c, i);
+        if (rect_contains(R(s.x - 4, s.y - 2, s.w + 8, s.h + 4), x, y)) {
+            int32_t v = pct_vol(slider_value(s, x));
+            if (i == 0)
+                SetDefaultOutputVolume(v);
+            else
+                SetSysBeepVolume(v);
+            save_volumes();
+            if (i == 1)
+                snd_alert();
+            return true;
+        }
+    }
+    if (rect_contains(sn_check(c), x, y)) {
+        int16_t st;
+        SndGetSysBeepState(&st);
+        SndSetSysBeepState(!st);
+        save_volumes();
+        return true;
+    }
+    return false;
+}
+
+/* ---- Network ---------------------------------------------------------------- */
+enum { NF_IP, NF_MASK, NF_ROUTER, NF_DNS, NNF };
+static const char *const nf_label[NNF] = { "IP address", "Subnet mask", "Router", "DNS server" };
+static const char *const nf_key[NNF] = { "net.ip", "net.mask", "net.router", "net.dns" };
+static char nf_text[NNF][16];
+static int nf_field = -1;
+static bool nf_manual, nf_loaded, nf_dirty;
+static char nw_status[96];
+static bool nw_err;
+
+static rect_t nw_radio(rect_t c, int i) { return R(c.x + 20 + i * 150, c.y + 84, 140, 18); }
+static rect_t nw_field(rect_t c, int f) { return R(c.x + 130, c.y + 114 + f * 28, 140, 22); }
+static rect_t nw_apply(rect_t c) { return R(c.x + c.w - 110, c.y + 198, 90, 24); }
+
+static void nw_load(void)
+{
+    if (nf_loaded)
+        return;
+    nf_loaded = true;
+    const char *ip = settings_get("net.ip", "dhcp");
+    nf_manual = strcmp(ip, "dhcp") != 0;
+    for (int f = 0; f < NNF; f++) {
+        const char *v = settings_get(nf_key[f], f == NF_MASK ? "255.255.255.0" : "");
+        if (f == NF_IP && !nf_manual)
+            v = "";
+        ksnprintf(nf_text[f], sizeof nf_text[f], "%s", v);
+    }
+}
+
+void netpanel_draw(rect_t r)
+{
+    draw_window_frame(r, "Network");
+    rect_t c = window_content(r);
+    nw_load();
+    char t[96];
+    int speed;
+    bool full;
+    bool up = net_link(&speed, &full);
+    ui_text(c.x + 20, c.y + 12, "Ethernet", C_BLACK);
+    ksnprintf(t, sizeof t, "%s", net_status);
+    if (up)
+        ksnprintf(t + strlen(t), sizeof t - strlen(t), " - %d Mbit/s, %s duplex", speed, full ? "full" : "half");
+    ui_text_clipped(c.x + 130, c.y + 12, t, c.w - 150, C_BLACK);
+    const uint8_t *mac = net_mac();
+    if (mac)
+        ksnprintf(t, sizeof t, "%02x:%02x:%02x:%02x:%02x:%02x", mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]);
+    else
+        ksnprintf(t, sizeof t, "-");
+    ui_text(c.x + 20, c.y + 32, "Hardware", C_BLACK);
+    ui_text(c.x + 130, c.y + 32, t, C_SHADOW);
+    ui_hline(c.x + 16, c.y + 56, c.w - 32, C_PLAT_DK);
+    ui_text(c.x + 20, c.y + 64, "Configure", C_BLACK);
+    radio(nw_radio(c, 0).x, nw_radio(c, 0).y, "Using DHCP", !nf_manual, true);
+    radio(nw_radio(c, 1).x, nw_radio(c, 1).y, "Manually", nf_manual, true);
+
+    struct net_config cfg;
+    net_get_config(&cfg);
+    uint32_t cur[NNF] = { cfg.ip, cfg.mask, cfg.gw, cfg.dns };
+    for (int f = 0; f < NNF; f++) {
+        rect_t fr = nw_field(c, f);
+        ui_text(c.x + 20, fr.y + 4, nf_label[f], C_BLACK);
+        char v[20];
+        if (nf_manual) {
+            ksnprintf(v, sizeof v, "%s", nf_text[f]);
+        } else if (cur[f]) {
+            net_format_ip(cur[f], v, sizeof v);
+        } else {
+            v[0] = 0;
+        }
+        bool sel = nf_manual && f == nf_field;
+        ui_fill(fr, nf_manual ? C_WHITE : C_PLAT_LT);
+        ui_frame(fr, sel ? C_HILITE : C_PLAT_DK);
+        ui_text(fr.x + 6, fr.y + 4, v, nf_manual ? C_BLACK : C_SHADOW);
+        if (sel)
+            ui_vline(fr.x + 7 + ui_text_width(v), fr.y + 4, 15, C_BLACK);
+    }
+    if (!nf_manual && cfg.dhcp && cfg.lease_s) {
+        ksnprintf(t, sizeof t, "From DHCP; the lease has %u min left.", cfg.lease_s / 60);
+        ui_text(c.x + 290, nw_field(c, 0).y + 4, t, C_SHADOW);
+    }
+    ui_button(nw_apply(c), "Apply", nf_dirty);
+    if (!nw_status[0])
+        default_status(nw_status, sizeof nw_status);
+    status_bar(c, nw_status, nw_err);
+}
+
+static void nw_apply_now(void)
+{
+    uint32_t v[NNF] = { 0 };
+    if (nf_manual) {
+        for (int f = 0; f < NNF; f++)
+            if ((nf_text[f][0] || f <= NF_MASK) && !net_parse_ip(nf_text[f], &v[f])) {
+                ksnprintf(nw_status, sizeof nw_status, "%s: \"%s\" is not an address like 192.168.1.20.",
+                          nf_label[f], nf_text[f]);
+                nw_err = true;
+                nf_field = f;
+                return;
+            }
+        for (int f = 0; f < NNF; f++)
+            settings_set(nf_key[f], nf_text[f]);
+        net_set_static(v[NF_IP], v[NF_MASK], v[NF_ROUTER], v[NF_DNS]);
+    } else {
+        settings_set("net.ip", "dhcp");
+        net_use_dhcp();
+    }
+    nf_dirty = false;
+    note_saved(nw_status, sizeof nw_status, &nw_err);
+    kprintf("net: %s (Network control panel)\n", nf_manual ? nf_text[NF_IP] : "DHCP");
+}
+
+bool netpanel_click(rect_t r, int x, int y)
+{
+    rect_t c = window_content(r);
+    for (int i = 0; i < 2; i++)
+        if (rect_contains(nw_radio(c, i), x, y)) {
+            if (nf_manual != (i == 1)) {
+                nf_manual = i == 1;
+                nf_dirty = true;
+                nf_field = nf_manual ? NF_IP : -1;
+            }
+            return true;
+        }
+    for (int f = 0; f < NNF; f++)
+        if (nf_manual && rect_contains(nw_field(c, f), x, y)) {
+            nf_field = f;
+            return true;
+        }
+    if (rect_contains(nw_apply(c), x, y)) {
+        nw_apply_now();
+        return true;
+    }
+    return false;
+}
+
+bool netpanel_key(uint8_t ch)
+{
+    if (ch == '\r' || ch == 0x03) {
+        if (!nf_dirty)
+            return false;
+        nw_apply_now();
+        return true;
+    }
+    if (!nf_manual)
+        return false;
+    if (ch == '\t') {
+        nf_field = (nf_field + 1) % NNF;
+        return true;
+    }
+    if (nf_field < 0)
+        return false;
+    char *s = nf_text[nf_field];
+    size_t n = strlen(s);
+    if (ch == 0x08) {
+        if (!n)
+            return false;
+        s[n - 1] = 0;
+    } else if ((ch >= '0' && ch <= '9') || ch == '.') {
+        if (n + 1 >= sizeof nf_text[0])
+            return false;
+        s[n] = (char)ch;
+        s[n + 1] = 0;
+    } else {
+        return false;
+    }
+    nf_dirty = true;
+    return true;
+}
+
+/* The network's state changes on its own (a cable, an address): the panel
+ * redraws when what it shows changes. */
+bool netpanel_changed(void)
+{
+    static const char *last;
+    static uint32_t last_ip;
+    struct net_config cfg;
+    net_get_config(&cfg);
+    bool ch = last != net_status || last_ip != cfg.ip;
+    last = net_status;
+    last_ip = cfg.ip;
+    return ch;
+}
+
+/* ---- At start: what settings.txt says ---------------------------------------- */
+static int atoi_simple(const char *s)
+{
+    int v = 0;
+    while (*s >= '0' && *s <= '9' && v < 1000)
+        v = v * 10 + (*s++ - '0');
+    return v > 100 ? 100 : v;
+}
+
+void prefs_load(void)
+{
+    const char *t = settings_get("appearance.theme", NULL);
+    if (t && !theme_choose(t))
+        kprintf("appearance: no theme \"%s\"\n", t);
+    fm_smooth_text = strcmp(settings_get("appearance.smooth", "on"), "off") != 0;
+    ap_follow = strcmp(settings_get("appearance.picture", "theme"), "own") != 0;
+    const char *a = settings_get("sound.alert", NULL);
+    if (a)
+        snd_set_alert_name(a);
+    const char *s;
+    if ((s = settings_get("sound.volume", NULL)))
+        SetDefaultOutputVolume(pct_vol(atoi_simple(s)));
+    if ((s = settings_get("sound.alertvolume", NULL)))
+        SetSysBeepVolume(pct_vol(atoi_simple(s)));
+    SndSetSysBeepState(strcmp(settings_get("sound.alerts", "on"), "off") != 0);
+}
+
+/* ---- Wi-Fi ------------------------------------------------------------------- */
+/* The networks the chip found, a name and password to join with, and what
+ * the chip is doing. The work happens in the kernel's net thread; this
+ * shows its snapshot (wifi_get_status) and sends it requests. */
+#define WF_ROWS 8
+#define WF_ROW 20
+static struct wifi_status wf;
+static char wf_name[33], wf_pass[64];
+static int wf_field = 0;                /* 0: name, 1: password */
+static bool wf_show, wf_loaded, wf_scanned;
+static char wf_status[112];
+static bool wf_err;
+
+static rect_t wf_scan(rect_t c) { return R(c.x + c.w - 110, c.y + 56, 90, 22); }
+static rect_t wf_list(rect_t c) { return R(c.x + 20, c.y + 84, c.w - 40, WF_ROWS * WF_ROW + 4); }
+static rect_t wf_fieldr(rect_t c, int f) { return R(c.x + 130, c.y + 258 + f * 30, 200, 22); }
+static rect_t wf_join(rect_t c) { return R(c.x + c.w - 110, c.y + 257, 90, 24); }
+static rect_t wf_leave(rect_t c) { return R(c.x + c.w - 110, c.y + 287, 90, 24); }
+static rect_t wf_showbox(rect_t c) { return R(c.x + 340, c.y + 290, 70, 18); }
+
+static const char *const sec_name[] = { "Open", "WEP", "WPA", "WPA2", "WPA3" };
+
+static void wf_load(void)
+{
+    if (wf_loaded)
+        return;
+    wf_loaded = true;
+    ksnprintf(wf_name, sizeof wf_name, "%s", settings_get("wifi.ssid", ""));
+    ksnprintf(wf_pass, sizeof wf_pass, "%s", settings_get("wifi.password", ""));
+}
+
+static void wf_state_text(char *t, size_t n)
+{
+    switch (wf.state) {
+    case WIFI_DOWN:
+        ksnprintf(t, n, "%s", wf.note[0] ? wf.note : "no Wi-Fi");
+        break;
+    case WIFI_IDLE:
+        ksnprintf(t, n, "on, not connected%s%s", wf.failure[0] ? ": " : "", wf.failure);
+        break;
+    case WIFI_JOINING:
+        ksnprintf(t, n, "joining \"%s\"...", wf.ssid);
+        break;
+    case WIFI_CONNECTED:
+        ksnprintf(t, n, "connected to \"%s\", %d dBm%s", wf.ssid, wf.rssi,
+                  wf.using_wifi ? "" : " (Ethernet in use)");
+        break;
+    case WIFI_FAILED:
+        ksnprintf(t, n, "could not join \"%s\": %s", wf.ssid, wf.failure);
+        break;
+    }
+}
+
+static void bars(int x, int y, int rssi)
+{
+    int n = rssi >= -55 ? 4 : rssi >= -65 ? 3 : rssi >= -75 ? 2 : 1;
+    for (int i = 0; i < 4; i++) {
+        int h = 4 + 3 * i;
+        ui_fill(R(x + i * 5, y + 14 - h, 3, h), i < n ? C_BLACK : C_PLAT_DK);
+    }
+}
+
+void wifipanel_draw(rect_t r)
+{
+    draw_window_frame(r, "Wi-Fi");
+    rect_t c = window_content(r);
+    wf_load();
+    wifi_get_status(&wf);
+    if (wf.present && !wf_scanned) {            /* look as soon as it opens */
+        wf_scanned = true;
+        if (!wf.nbss && !wf.scanning)
+            wifi_request_scan();
+    }
+    char t[128];
+    ui_text(c.x + 20, c.y + 10, "Wi-Fi", C_BLACK);
+    wf_state_text(t, sizeof t);
+    ui_text_clipped(c.x + 130, c.y + 10, t, c.w - 150,
+                    wf.state == WIFI_FAILED ? C_ERROR : C_BLACK);
+    ui_text(c.x + 20, c.y + 30, "Hardware", C_BLACK);
+    if (wf.present)
+        ksnprintf(t, sizeof t, "%s, %02x:%02x:%02x:%02x:%02x:%02x", wf.chip,
+                  wf.mac[0], wf.mac[1], wf.mac[2], wf.mac[3], wf.mac[4], wf.mac[5]);
+    else
+        ksnprintf(t, sizeof t, "-");
+    ui_text_clipped(c.x + 130, c.y + 30, t, c.w - 150, C_SHADOW);
+    ui_hline(c.x + 16, c.y + 50, c.w - 32, C_PLAT_DK);
+
+    ui_text(c.x + 20, c.y + 60, wf.scanning ? "Networks (looking...)" : "Networks", C_BLACK);
+    ui_button(wf_scan(c), "Scan", false);
+    rect_t l = wf_list(c);
+    ui_fill(l, C_WHITE);
+    ui_frame(l, C_PLAT_DK);
+    if (!wf.nbss)
+        ui_text(l.x + 8, l.y + 6, wf.present ? (wf.scanning ? "Looking for networks..." : "No networks found.")
+                                             : "No Wi-Fi.", C_SHADOW);
+    for (int i = 0; i < wf.nbss && i < WF_ROWS; i++) {
+        rect_t row = R(l.x + 2, l.y + 2 + i * WF_ROW, l.w - 4, WF_ROW);
+        bool sel = !strcmp(wf.bss[i].ssid, wf_name);
+        if (sel)
+            ui_fill(row, C_HILITE);
+        bool joined = wf.state == WIFI_CONNECTED && !strcmp(wf.bss[i].ssid, wf.ssid);
+        ksnprintf(t, sizeof t, "%s%s", joined ? "\xE2\x80\xA2 " : "", wf.bss[i].ssid);
+        ui_text_clipped(row.x + 6, row.y + 3, t, row.w - 170, C_BLACK);
+        ui_text(row.x + row.w - 150, row.y + 3, sec_name[wf.bss[i].security % 5], C_SHADOW);
+        ksnprintf(t, sizeof t, "ch %u", wf.bss[i].channel);
+        ui_text(row.x + row.w - 95, row.y + 3, t, C_SHADOW);
+        bars(row.x + row.w - 30, row.y + 3, wf.bss[i].rssi);
+    }
+
+    static const char *const label[2] = { "Network name", "Password" };
+    for (int f = 0; f < 2; f++) {
+        rect_t fr = wf_fieldr(c, f);
+        ui_text(c.x + 20, fr.y + 4, label[f], C_BLACK);
+        char v[70];
+        if (f == 1 && !wf_show) {
+            size_t n = strlen(wf_pass), o = 0;
+            for (size_t i = 0; i < n && o + 3 < sizeof v; i++) {   /* bullets */
+                v[o++] = (char)0xE2; v[o++] = (char)0x80; v[o++] = (char)0xA2;
+            }
+            v[o] = 0;
+        } else {
+            ksnprintf(v, sizeof v, "%s", f ? wf_pass : wf_name);
+        }
+        ui_fill(fr, C_WHITE);
+        ui_frame(fr, f == wf_field ? C_HILITE : C_PLAT_DK);
+        ui_text_clipped(fr.x + 6, fr.y + 4, v, fr.w - 12, C_BLACK);
+        if (f == wf_field) {
+            int w = ui_text_width(v);
+            ui_vline(fr.x + 7 + (w < fr.w - 14 ? w : fr.w - 14), fr.y + 4, 15, C_BLACK);
+        }
+    }
+    checkbox(wf_showbox(c).x, wf_showbox(c).y, "Show", wf_show);
+    ui_button(wf_join(c), "Join", true);
+    ui_button(wf_leave(c), "Disconnect", false);
+    if (!wf_status[0])
+        ksnprintf(wf_status, sizeof wf_status,
+                  "The password is kept in plain text in ninefold/settings.txt on the card.");
+    status_bar(c, wf_status, wf_err);
+}
+
+static void wf_join_now(void)
+{
+    if (!wf_name[0]) {
+        ksnprintf(wf_status, sizeof wf_status, "Choose a network or type its name.");
+        wf_err = true;
+        return;
+    }
+    size_t pl = strlen(wf_pass);
+    if (pl && (pl < 8 || pl > 63) && pl != 64) {
+        ksnprintf(wf_status, sizeof wf_status, "A WPA2 password has 8 to 63 characters.");
+        wf_err = true;
+        wf_field = 1;
+        return;
+    }
+    settings_set("wifi.ssid", wf_name);
+    settings_set("wifi.password", wf_pass);
+    note_saved(wf_status, sizeof wf_status, &wf_err);
+    wifi_request_join(wf_name, wf_pass);
+    kprintf("wifi: join \"%s\" (Wi-Fi control panel)\n", wf_name);
+}
+
+bool wifipanel_click(rect_t r, int x, int y)
+{
+    rect_t c = window_content(r);
+    if (rect_contains(wf_scan(c), x, y)) {
+        wifi_request_scan();
+        wf_status[0] = 0;
+        return true;
+    }
+    rect_t l = wf_list(c);
+    if (rect_contains(l, x, y)) {
+        int i = (y - l.y - 2) / WF_ROW;
+        if (i >= 0 && i < wf.nbss && i < WF_ROWS && strcmp(wf_name, wf.bss[i].ssid)) {
+            ksnprintf(wf_name, sizeof wf_name, "%s", wf.bss[i].ssid);
+            bool saved = !strcmp(wf_name, settings_get("wifi.ssid", ""));
+            ksnprintf(wf_pass, sizeof wf_pass, "%s", saved ? settings_get("wifi.password", "") : "");
+            wf_field = wf.bss[i].security == WIFI_OPEN ? 0 : 1;
+        }
+        return true;
+    }
+    for (int f = 0; f < 2; f++)
+        if (rect_contains(wf_fieldr(c, f), x, y)) {
+            wf_field = f;
+            return true;
+        }
+    if (rect_contains(wf_showbox(c), x, y)) {
+        wf_show = !wf_show;
+        return true;
+    }
+    if (rect_contains(wf_join(c), x, y)) {
+        wf_join_now();
+        return true;
+    }
+    if (rect_contains(wf_leave(c), x, y)) {
+        wifi_request_leave();
+        settings_set("wifi.ssid", "");
+        note_saved(wf_status, sizeof wf_status, &wf_err);
+        return true;
+    }
+    return false;
+}
+
+bool wifipanel_key(uint8_t ch)
+{
+    if (ch == '\r' || ch == 0x03) {
+        wf_join_now();
+        return true;
+    }
+    if (ch == '\t') {
+        wf_field ^= 1;
+        return true;
+    }
+    char *s = wf_field ? wf_pass : wf_name;
+    size_t cap = wf_field ? sizeof wf_pass : sizeof wf_name;
+    size_t n = strlen(s);
+    if (ch == 0x08) {
+        if (!n)
+            return false;
+        s[n - 1] = 0;
+    } else if (ch >= 0x20 && ch < 0x7F) {
+        if (n + 1 >= cap)
+            return false;
+        s[n] = (char)ch;
+        s[n + 1] = 0;
+    } else {
+        return false;
+    }
+    return true;
+}
+
+bool wifipanel_changed(void)
+{
+    struct wifi_status now;
+    wifi_get_status(&now);
+    bool ch = now.state != wf.state || now.scanning != wf.scanning || now.nbss != wf.nbss ||
+              now.rssi != wf.rssi || now.present != wf.present || strcmp(now.note, wf.note) ||
+              strcmp(now.failure, wf.failure) || now.using_wifi != wf.using_wifi;
+    return ch;
+}
+
+/* ---- Mouse -------------------------------------------------------------------- */
+/* How fast the pointer moves, and how quick a double-click must be;
+ * settings.txt keeps them as mouse.tracking and mouse.doubleclick
+ * (slow, normal or fast). */
+static const char *const speed_name[3] = { "slow", "normal", "fast" };
+static const char *const speed_label[3] = { "Slow", "Normal", "Fast" };
+static const uint32_t dbl_ticks[3] = { 54, 30, 18 };    /* the double-click time, in ticks */
+static int ms_tracking = 1, ms_dbl = 1;
+static char ms_status[96];
+static bool ms_err;
+static uint32_t ms_last_click;
+static bool ms_flash;                       /* the last click in the test area was a double-click */
+
+static int speed_of(const char *key)
+{
+    const char *v = settings_get(key, "normal");
+    for (int i = 0; i < 3; i++)
+        if (!strcmp(v, speed_name[i]))
+            return i;
+    return 1;
+}
+
+void mousepanel_load_setting(void)
+{
+    ms_tracking = speed_of("mouse.tracking");
+    ms_dbl = speed_of("mouse.doubleclick");
+    eventsrc_set_tracking(ms_tracking);
+    em_set_dbl_time(dbl_ticks[ms_dbl]);
+}
+
+static rect_t ms_radio(rect_t c, int row, int i) { return R(c.x + 30 + i * 120, c.y + 34 + row * 62, 110, 18); }
+static rect_t ms_test(rect_t c) { return R(c.x + 20, c.y + 148, c.w - 40, 62); }
+
+void mousepanel_draw(rect_t r)
+{
+    draw_window_frame(r, "Mouse");
+    rect_t c = window_content(r);
+    ui_text(c.x + 20, c.y + 12, "Pointer tracking speed", C_BLACK);
+    ui_text(c.x + 20, c.y + 74, "Double-click speed", C_BLACK);
+    for (int row = 0; row < 2; row++)
+        for (int i = 0; i < 3; i++) {
+            rect_t b = ms_radio(c, row, i);
+            radio(b.x, b.y, speed_label[i], (row ? ms_dbl : ms_tracking) == i, true);
+        }
+    rect_t t = ms_test(c);
+    bool flash = ms_flash;
+    ui_fill(t, flash ? C_HILITE : C_WHITE);
+    ui_frame(t, C_BLACK);
+    const char *msg = flash ? "That was a double-click." : "Double-click here to try the speed.";
+    ui_text(t.x + (t.w - ui_text_width(msg)) / 2, t.y + t.h / 2 - 7, msg, flash ? C_WHITE : C_SHADOW);
+    if (!ms_status[0])
+        default_status(ms_status, sizeof ms_status);
+    status_bar(c, ms_status, ms_err);
+}
+
+bool mousepanel_click(rect_t r, int x, int y)
+{
+    rect_t c = window_content(r);
+    for (int row = 0; row < 2; row++)
+        for (int i = 0; i < 3; i++)
+            if (rect_contains(ms_radio(c, row, i), x, y)) {
+                if (row)
+                    ms_dbl = i;
+                else
+                    ms_tracking = i;
+                eventsrc_set_tracking(ms_tracking);
+                em_set_dbl_time(dbl_ticks[ms_dbl]);
+                settings_set(row ? "mouse.doubleclick" : "mouse.tracking", speed_name[i]);
+                note_saved(ms_status, sizeof ms_status, &ms_err);
+                return true;
+            }
+    if (rect_contains(ms_test(c), x, y)) {
+        uint32_t now = TickCount();
+        bool dbl = ms_last_click && now - ms_last_click <= GetDblTime();
+        ms_last_click = dbl ? 0 : now;
+        bool changed = dbl != ms_flash;
+        ms_flash = dbl;
+        return changed;
+    }
+    return false;
+}

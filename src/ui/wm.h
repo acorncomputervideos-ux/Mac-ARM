@@ -6,14 +6,11 @@
  * window_content(r), clipped by the caller to what needs updating. */
 #pragma once
 #include "gfx/gfx.h"
+#include "toolbox/theme.h"
 
 #define C_BLACK      0x000000
 #define C_WHITE      0xffffff
-#define C_PLAT       0xdddddd
-#define C_PLAT_LT    0xeeeeee
-#define C_PLAT_DK    0x999999
 #define C_SHADOW     0x555555
-#define C_HILITE     0x3355cc
 #define C_DISABLED   0x9a9a9a
 #define C_ERROR      0xcc2222
 
@@ -21,7 +18,9 @@
 #define TITLE_H  19
 
 enum win_kind { WIN_NONE, WIN_ABOUT, WIN_HELP, WIN_VOLUME, WIN_CPU, WIN_DEMO,
-                WIN_FILES, WIN_TEXT, WIN_PICTURE, WIN_DESKSET, WIN_QD };
+                WIN_FILES, WIN_TEXT, WIN_PICTURE, WIN_DESKSET, WIN_QD,
+                WIN_KEYBOARD, WIN_DATETIME, WIN_APPEARANCE, WIN_SOUND, WIN_NETWORK,
+                WIN_WIFI, WIN_MOUSE, WIN_LAST = WIN_MOUSE };
 
 /* Erase a window's content area to white (the title is the Window
  * Manager's: see SetWTitle). */
@@ -31,12 +30,23 @@ rect_t window_content(rect_t r);
 /* files.c: file browser and viewers. Clicks return the window to show
  * (viewer_click_picture: WIN_DESKSET when the desktop picture changed). */
 void files_open(const char *path);            /* e.g. "/NINEBOOT" */
+void files_reread(void);                     /* the same folder again, from the card */
 void files_draw(rect_t r);
 /* A click selects; a double-click (within GetDblTime of the last, on the
  * same item) opens. Returns the window to show (WIN_TEXT for a text file). */
 enum win_kind files_click(rect_t r, int x, int y, uint32_t when);
 enum win_kind files_open_selection(void);      /* File > Open */
+int files_open_path(const char *path, enum win_kind *kind);   /* as a double-click (Apple events, 8k) */
 enum files_view { FILES_ICONS, FILES_LIST };
+enum files_sort { SORT_NAME, SORT_DATE, SORT_SIZE, SORT_KIND };   /* saved in settings.txt */
+enum files_sort files_get_sort(void);
+void files_set_sort(enum files_sort by);
+/* Keys (R1d): an arrow (0 left, 1 right, 2 up, 3 down) moves the
+ * selection; typed letters select the first item whose name starts
+ * with them, or the one after; Command-Up opens the enclosing folder. */
+void files_arrow(rect_t r, int dir);
+void files_type(rect_t r, char c, uint32_t when);
+bool files_enclosing(void);
 enum files_view files_get_view(void);
 void files_set_view(enum files_view v);        /* saved in settings.txt */
 int files_new_folder(const char *name);       /* 0 or a vfs error */
@@ -58,8 +68,10 @@ enum win_kind files_drag(rect_t r, int x, int y, int dx, int dy);
 void files_clean_up(rect_t r);
 /* What a drop at global (gx, gy) lands on: the desktop's card or Bin
  * icon (not covered by a window), or nothing. */
-enum { DROP_NONE, DROP_CARD, DROP_BIN };
-int desktop_drop_target(int gx, int gy);
+enum { DROP_NONE, DROP_VOLUME, DROP_BIN };
+/* What a drag ends on at (gx, gy): a volume's desktop icon (its top
+ * folder in dir), the Bin, or nothing. */
+int desktop_drop_target(int gx, int gy, char *dir, int cap);
 
 /* Alerts the Files window puts up ('ALRT' resources in tools/mkrom.py). */
 enum { ALRT_REPLACE = 131, ALRT_EMPTY_BIN = 132 };
@@ -68,10 +80,19 @@ enum { ALRT_REPLACE = 131, ALRT_EMPTY_BIN = 132 };
 int files_bin_count(void);                /* items in all the Bins */
 void files_bin_changed(void);             /* count again (volumes came or went) */
 bool files_showing_bin(void);
+void files_volumes_changed(void);
 void files_open_bin(void);                /* the boot card's Bin, in the Files window */
 void files_move_to_bin(void);             /* the selection */
+void files_put_away(void);                /* the selection in a Bin: back where it came from */
 int files_empty_bin(void);                /* 0 or the first error */
-bool files_has_selection(void);
+bool files_has_selection(void);           /* one or more items (R1d: any number) */
+void files_select_all(void);              /* Edit > Select All */
+/* Dragging a selection rectangle from an empty place: begin (false if
+ * (x, y) is on an item), follow the mouse (extend: Shift held), end. */
+bool files_marquee_begin(rect_t r, int x, int y);
+void files_marquee_to(rect_t r, int x, int y, bool extend);
+void files_marquee_end(void);
+void files_click_up(void);                /* the mouse came up without a drag */
 void files_duplicate(rect_t r);           /* File > Duplicate */
 
 /* Renaming in place (the Files window's port must be the current port for
@@ -87,12 +108,14 @@ void viewer_draw_picture(rect_t r);
 enum win_kind viewer_click_picture(rect_t r, int x, int y);
 void viewer_close(void);
 const char *viewer_title(void);              /* leaf name of the open file */
-const char *viewer_path(void);               /* its whole path */
 
 /* panel.c: desktop appearance and the Desktop Settings control panel. */
 void appearance_load(void);                  /* after the boot volume mounts */
 void appearance_draw(rect_t r);              /* desktop background */
 bool appearance_set_picture(const char *path, const char **msg);
+#define DESKTOP_PICTURES "ninefold/Desktop Pictures"   /* on the boot volume */
+bool appearance_theme_picture(const char *name);  /* <DESKTOP_PICTURES>/<name>.jpg; true: changed */
+#define PANEL_MODES 4                              /* none, tile, centre, fill */
 void panel_draw(rect_t r);
 bool panel_click(rect_t r, int x, int y);    /* true: desktop needs redraw */
 /* The picture-mode radio buttons (controls made by the shell). */
@@ -101,6 +124,33 @@ const char *panel_mode_label(int i);
 int panel_mode(void);
 bool panel_mode_enabled(int i);
 bool panel_set_mode(int i);                  /* true: changed (desktop needs redraw) */
+
+/* ctlpanels.c: the Keyboard and Date & Time control panels. */
+void kbdpanel_draw(rect_t r);
+bool kbdpanel_click(rect_t r, int x, int y);         /* true: redraw */
+bool kbdpanel_key(uint8_t ch);                       /* true: redraw */
+void datepanel_draw(rect_t r);
+bool datepanel_click(rect_t r, int x, int y, bool *redraw);   /* true: the menu bar changed */
+bool datepanel_key(uint8_t ch, uint8_t code, bool *menubar);  /* true: redraw */
+bool datepanel_live(void);                           /* showing the running clock */
+void appearpanel_draw(rect_t r);
+bool appearpanel_click(rect_t r, int x, int y);      /* true: everything needs redrawing */
+void soundpanel_draw(rect_t r);
+bool soundpanel_click(rect_t r, int x, int y);       /* true: redraw */
+void netpanel_draw(rect_t r);
+bool netpanel_click(rect_t r, int x, int y);         /* true: redraw */
+bool netpanel_key(uint8_t ch);                       /* true: redraw */
+bool netpanel_changed(void);                         /* what it shows changed */
+void wifipanel_draw(rect_t r);
+bool wifipanel_click(rect_t r, int x, int y);        /* true: redraw */
+bool wifipanel_key(uint8_t ch);                      /* true: redraw */
+bool wifipanel_changed(void);                        /* what it shows changed */
+void mousepanel_draw(rect_t r);
+bool mousepanel_click(rect_t r, int x, int y);       /* true: redraw */
+void mousepanel_load_setting(void);                  /* settings.txt: mouse.* */
+void prefs_load(void);                               /* theme, text, sound from settings.txt */
+/* desktop.c: the time as the menu bar shows it ("Wed 2:05 PM" or "14:05"). */
+void clock_text(uint32_t secs, char *buf, size_t n, bool weekday);
 
 /* qddemo.c: Special > QuickDraw Demo, drawn through QuickDraw into the
  * current port (the demo window, during its update). */

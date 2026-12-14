@@ -124,6 +124,10 @@ void RGBBackColor(const RGBColor *c);
 void GetForeColor(RGBColor *c);
 void GetBackColor(RGBColor *c);
 bool qd_is_color_port(GrafPtr p);
+/* A port's background colour (basic ports too) and its portBits.bounds or
+ * PixMap bounds; false if it has none. */
+void qd_port_back_color(GrafPtr p, RGBColor *c);
+bool qd_port_bounds(GrafPtr p, Rect *r);
 PixMapHandle qd_screen_pixmap(void);     /* the main screen */
 
 /* QuickDraw global patterns (also in the guest QDGlobals) */
@@ -200,10 +204,29 @@ void GetFontInfo(FontInfo *info);
 void CopyBits(Ptr srcBits, Ptr dstBits, const Rect *srcRect, const Rect *dstRect,
               int16_t mode, RgnHandle maskRgn);
 void ScrollRect(const Rect *r, int16_t dh, int16_t dv, RgnHandle updateRgn);
+void CopyMask(Ptr srcBits, Ptr maskBits, Ptr dstBits, const Rect *srcRect, const Rect *maskRect,
+              const Rect *dstRect);
+bool GetPixel(int16_t h, int16_t v);
+
+/* ---- pen state, mapping (8e) ---- */
+typedef struct { Point pnLoc, pnSize; int16_t pnMode; Pattern pnPat; } PenState;
+void GetPenState(PenState *s);
+void SetPenState(const PenState *s);
+void SpaceExtra(int32_t extra);                    /* Fixed; kept in the port, not yet applied */
+void ColorBit(int16_t whichBit);
+void ScalePt(Point *p, const Rect *srcRect, const Rect *dstRect);
+void MapPt(Point *p, const Rect *srcRect, const Rect *dstRect);
+void MapRect(Rect *r, const Rect *srcRect, const Rect *dstRect);
+void MapRgn(RgnHandle rgn, const Rect *srcRect, const Rect *dstRect);
+void MapPoly(PolyHandle poly, const Rect *srcRect, const Rect *dstRect);
 PixMapHandle NewPixMap32(int16_t width, int16_t height);   /* pixels in a separate handle */
 void DisposePixMap32(PixMapHandle pm);
 
 /* Offscreen graphics worlds (32-bit only for now). */
+/* Inside Macintosh: Imaging With QuickDraw, 6: 32-bit worlds only (depth
+ * 0 or 32); ctab, gdh and flags are ignored. noErr or memFullErr. */
+OSErr NewGWorld(GWorldPtr *offscreen, int16_t depth, const Rect *bounds, Handle ctab, Handle gdh, uint32_t flags);
+void DisposeGWorld(GWorldPtr gw);
 GWorldPtr qd_new_gworld(const Rect *bounds);
 void qd_dispose_gworld(GWorldPtr gw);
 PixMapHandle GetGWorldPixMap(GWorldPtr gw);

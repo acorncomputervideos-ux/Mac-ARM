@@ -62,6 +62,18 @@ int vfs_mount_hfs(struct blockdev *dev, const char *image);
  * first (the existing one if that image is already mounted). */
 int vfs_mount_image(const char *path);
 int vfs_volume_count(void);
+/* Changes whenever a volume is mounted or unmounted: volume indices kept
+ * from before are stale. */
+uint32_t vfs_generation(void);
+/* Unmount every volume on `disk` (a whole disk: an SD card, a USB disk or
+ * a disk image), and first the disk images mounted from files on it. With
+ * files open on them it fails with E_BUSY, unless `force` (the disk is
+ * gone): then the open files fail from now on. Partition devices of the
+ * disk are unregistered and freed; a disk image's device is closed and
+ * freed. Returns the number of volumes unmounted. Not for volume 0. */
+int vfs_unmount_disk(struct blockdev *disk, bool force);
+/* The whole disk a volume is on. */
+struct blockdev *vfs_volume_disk(struct vfs_volume *v);
 struct vfs_volume *vfs_volume(int i);
 const char *vfs_format_name(struct vfs_volume *v);     /* "FAT32", "HFS", "HFS+" */
 uint64_t vfs_total_bytes(struct vfs_volume *v);
@@ -92,8 +104,10 @@ int vfs_delete(const char *path);
  * (on E_EXIST, the path of the item in the way).
  * E_EXIST if the name is taken, E_NOSPC if it would not fit, E_RANGE for
  * a fork of 4 GB or more; on failure nothing of the copy is left.
- * `progress` (may be NULL) is called as bytes are copied. */
-typedef void (*vfs_progress)(void *ctx, uint64_t done, uint64_t total);
+ * `progress` (may be NULL) is called as bytes are copied; when it returns
+ * false the copy stops, nothing of it is left, and the result is
+ * E_CANCELED. */
+typedef bool (*vfs_progress)(void *ctx, uint64_t done, uint64_t total);
 int vfs_copy(const char *from, const char *to_dir, const char *name, char *made, int made_cap, vfs_progress progress,
              void *ctx);
 
@@ -108,5 +122,11 @@ void vfs_close(struct vfs_file *f);
 int vfs_read_file(const char *path, void **buf, uint32_t *len, uint32_t max);
 /* Create or replace a file with `len` bytes (FAT only). */
 int vfs_write_file(const char *path, const void *buf, uint32_t len);
+/* Replace one fork of an existing file on a writable FAT volume (the
+ * resource fork goes into its "._" file, keeping its Finder info), or set
+ * its Finder info (keeping its resource fork). E_RDONLY on HFS, on a
+ * read-only volume, and for a MacBinary file (it would need repacking). */
+int vfs_write_fork(const char *path, enum vfs_fork fork, const void *buf, uint32_t len);
+int vfs_set_finder_info(const char *path, uint32_t type, uint32_t creator, uint16_t flags);
 
 const char *vfs_strerror(int err);

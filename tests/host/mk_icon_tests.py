@@ -10,9 +10,10 @@
   nobndl.rsrc  icons but no bundle
   badbndl.rsrc a truncated bundle
   fuzz*.rsrc   300 bundles with random damage
+               and 131: il32 + l8mk (with an ICN#)
   *.expect     the expected pixels of each family, decoded here in Python
-               (tools/icons.py render), as 32x32 big-endian 0x00RRGGBB
-               words, 0xFF000000 where the mask is clear
+               (tools/icons.py), as 32x32 big-endian 0xTTRRGGBB words
+               (TT: transparency, 0xFF000000 where the mask is clear)
 """
 import os, random, struct, sys
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "tools"))
@@ -27,10 +28,23 @@ def expect(path, fam, depth):
                 f.write(struct.pack(">I", 0xFF000000 if c is None else c[0] << 16 | c[1] << 8 | c[2]))
 
 
+def expect32(path, fam):
+    d, planes, pos = fam[b"il32"], [], 0
+    for _ in range(3):
+        ch, used = icons.decode_channel(d[pos:])
+        planes.append(ch)
+        pos += used
+    with open(path, "wb") as f:
+        for i, a in enumerate(fam[b"l8mk"]):
+            f.write(struct.pack(">I", 0xFF000000 if a == 0 else
+                                (255 - a) << 24 | planes[0][i] << 16 | planes[1][i] << 8 | planes[2][i]))
+
+
 def main(out):
     os.makedirs(out, exist_ok=True)
     fams = {128: icons.family(icons.sample_app()), 129: icons.family(icons.sample_doc()),
-            130: icons.family(icons.picture()), -16455: icons.family(icons.custom_icon())}
+            130: icons.family(icons.picture()), -16455: icons.family(icons.custom_icon()),
+            131: icons.family(icons.notes_app())}
     rf = ResourceFork()
     # BNDL: owner, owner ID 0, 2 types; ICN#: local 0->128, 1->129, 2->130;
     # FREF: local 0->128, 1->129, 2->130
@@ -44,7 +58,7 @@ def main(out):
     rf.add(b"TEST", 0, b"\x0bowner rsrc")
     for rid, fam in fams.items():
         keep = {128: (b"ICN#", b"icl4", b"icl8"), 129: (b"ICN#", b"icl4"), 130: (b"ICN#",),
-                -16455: (b"ICN#", b"icl8")}[rid]
+                -16455: (b"ICN#", b"icl8"), 131: (b"ICN#", b"icl8", b"il32", b"l8mk")}[rid]
         for t in keep:
             rf.add(t, rid, fam[t])
     open(os.path.join(out, "app.rsrc"), "wb").write(rf.to_bytes())
@@ -52,8 +66,9 @@ def main(out):
     expect(os.path.join(out, "129.expect"), fams[129], 4)
     expect(os.path.join(out, "130.expect"), fams[130], 1)
     expect(os.path.join(out, "custom.expect"), fams[-16455], 8)
+    expect32(os.path.join(out, "131.expect"), fams[131])
     for rid, draw in icons.GENERIC:
-        expect(os.path.join(out, "generic%d.expect" % rid), icons.family(draw()), 8)
+        expect32(os.path.join(out, "generic%d.expect" % rid), icons.family(draw()))
 
     rf = ResourceFork()
     for t in (b"ICN#", b"icl8"):

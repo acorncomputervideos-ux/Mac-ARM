@@ -1,0 +1,83 @@
+#pragma once
+/*
+ * Process Manager - original code; the cooperative model follows Inside
+ * Macintosh: Processes (chapter 1) and the Event Manager's description of
+ * WaitNextEvent in Macintosh Toolbox Essentials, chapter 2.
+ *
+ * Native applications (AArch64 code, docs/NATIVE.md) run beside the
+ * desktop (the Finder, process 0), all on the desktop's kernel thread:
+ * each application has its own stack, and control passes between them
+ * only inside the Event Manager, when an application asks for an event
+ * that is not there yet (WaitNextEvent, GetNextEvent), as on Mac OS from
+ * MultiFinder to Mac OS 9. So the Toolbox never runs on two stacks at
+ * once and needs no locks.
+ *
+ * Events go to the process they belong to: a click to the owner of the
+ * window it lands in (the menu bar: the front process; the desktop: the
+ * Finder), keys to the front process, update and activate events to the
+ * window's owner. A click in another process's window brings that
+ * process to the front, and its menu bar with it.
+ *
+ * As on Mac OS, applications share one address space with no memory
+ * protection. A fault in an application (a bad pointer, an undefined
+ * instruction) ends that application, not the system, when it happens
+ * outside the kernel's locks.
+ */
+#include "toolbox/mactypes.h"
+
+/* ---- Toolbox API ---- */
+void ExitToShell(void) __attribute__((noreturn));   /* quit: close everything it opened */
+
+/* ---- native ---- */
+#define MAX_PROCESSES 16                /* the Finder and 15 applications */
+
+void proc_init(void);                   /* on the desktop thread, after the Toolbox is up */
+/* Load and start the application at `path` (a FAT or HFS file whose data
+ * fork is an AArch64 ELF image, docs/NATIVE.md, or whose resource fork
+ * holds 68k 'CODE', docs/MAC68K.md), or bring it to the front
+ * if it runs already. 0 or an error (errors.h); `why` (may be NULL) gets a
+ * sentence for the user on failure. */
+int proc_launch(const char *path, char *why, int why_cap);
+/* The same with a document for it to open (NULL: none). A 68k
+ * application gets it as the Finder gave it (AppParmHandle, and an Open
+ * Documents Apple event if it takes them); one already running is brought
+ * to the front and gets Open Documents if it takes Apple events (8j); a
+ * native one is only brought to the front. */
+int proc_open(const char *path, const char *doc, char *why, int why_cap);
+bool proc_is_application(const char *path);   /* a native or 68k application? */
+int proc_current(void);                  /* 0: the Finder */
+int proc_front(void);
+int proc_count(void);                    /* applications running, the Finder not counted */
+const char *proc_name(int p);            /* NULL if no such process */
+const char *proc_path(int p);            /* its application file; NULL: the Finder, or none */
+void proc_bring_front(int p);
+bool proc_hidden(int p);
+/* About This Computer: the memory process p (1..) was given (its heap,
+ * stack and code) and how much of its heap is in use. false: no such
+ * application. */
+bool proc_memory(int p, uint32_t *given, uint32_t *used);
+struct icon32;
+const struct icon32 *proc_icon(int p);      /* its icon (32x32); NULL: the Finder or none */                  /* hidden with the Application menu */
+/* An application that ended badly since the last call: a sentence for an
+ * alert ("The application "Sketch" has unexpectedly quit..."); false if
+ * none. The desktop asks between events. */
+bool proc_take_notice(char *buf, int cap);
+/* The Finder's Apple events (8k), from applications. After WaitNextEvent
+ * gave it a kHighLevelEvent: the event's class and ID, and the paths of
+ * the FSSpecs in its direct object (at most max); false if there is none.
+ * Then proc_finder_done with the result, which goes back in the reply if
+ * the sender wants one. */
+bool proc_finder_event(uint32_t *cls, uint32_t *id, char (*paths)[256], int max, int *npaths);
+void proc_finder_done(OSErr err);
+/* Shut Down and Restart: ask every application to quit with a Quit
+ * Application Apple event, and wait (up to 20 seconds) while they do.
+ * True when none is left; false, with a sentence in why, if one doesn't
+ * take Apple events (nothing is sent then), answers with an error (it
+ * was cancelled) or is still open. */
+bool proc_quit_all(char *why, int cap);
+/* How many applications have ended since boot: the desktop rereads the
+ * folder it shows when this changes (an application may have saved files). */
+unsigned proc_ends(void);
+/* exceptions.c: a fault on the desktop thread. Returns only if it is not
+ * an application's (the system then stops). */
+void proc_fault(uint64_t esr, uint64_t elr, uint64_t far);

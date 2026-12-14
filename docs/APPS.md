@@ -1,84 +1,63 @@
-# Built-in applications
+# Ninefold's own applications
 
-Ninefold comes with a small suite of its own programs. They open from the
-Apple menu, like desk accessories on a classic Mac.
+Ninefold comes with a small suite of everyday programs. Each one is a
+native Ninefold application ([NATIVE.md](NATIVE.md)): its own program in
+the `Applications` folder of the sample card, with its own menu bar, the
+standard Open and Save dialogs, and the required Apple events (the Finder
+can open its documents and ask it to quit at Shut Down). Double-click one
+in the Finder to start it; several run at once.
 
-![Paint, Note Pad, the Calculator and the Clock](media/ninefold-apps.png)
+![Paint, the Calculator, Note Pad and the Clock running together](media/ninefold-apps.png)
 
-| App | What it does | Where it keeps things |
+| Application | What it does | Where it keeps things |
 |---|---|---|
-| **Text Editor** | Edits plain text (up to 32,000 characters) with TextEdit: Cut, Copy, Paste, Select All, scroll bar, resizable window, fixed-width or proportional font. Double-clicking a text file in the Finder opens it here. | Saves where the file came from; new documents go in `Documents` on the SD card. Line endings (LF, CRLF or CR) are kept. |
-| **Calculator** | Four functions, percent, plus/minus. Type on the keyboard or click. Edit ▸ Copy copies the result. | Exact decimal arithmetic, so 0.1 + 0.2 = 0.3. |
-| **Clock** | Analog face with a second hand, the time and date, and an alarm (Hour and Min buttons; Shift goes back). The alarm rings even with the window closed. | `clock.alarm` in `settings.txt`. |
-| **Note Pad** | Eight pages of notes. Turn pages with the arrows or Command-[ and Command-]. | Saves itself to `ninefold/notepad.txt` (pages separated by form feeds). |
-| **Paint** | Pencil, brush, eraser, fill, line, rectangle, oval (outlined or filled) and spray, 16 colours, three line widths, one step of Undo (Undo again to redo). Keys: P B E F L R O, Shift-R and Shift-O for filled shapes, S, and 1–3 for the width. While Paint is open, double-clicking a BMP in the Finder opens it here. | 24-bit BMP files in `Documents`. |
-| **Date & Time** | Sets the clock and chooses a 12- or 24-hour clock. The menu bar shows the time of day once the clock is set. | `clock.time`, `clock.24h`. |
-| **Mouse** | Tracking speed and double-click speed, with a box to try double-clicking. | `mouse.speed`, `mouse.doubleclick`. |
-| **Keyboard** | Delay until repeat (or no repeat) and repeat rate for USB keyboards, with a line to try them. | `keyboard.delay`, `keyboard.rate`. |
-| **Console** | The kernel log (what the serial console shows) live, with uptime, free memory and each core's load. Save Log writes `Documents/console.txt`. | — |
+| **Calculator** | Four functions, percent, plus/minus and a memory (MC, MR, M-, M+). A large display that shrinks its type to fit, with the sum just worked out above it. Type on the keyboard or click: digits, `+ - x / = %`, Return or Enter for `=`, Escape or C to clear, Delete to rub out, M to add to the memory, R to recall it. Edit ▸ Copy copies the display; Paste enters the number on the scrap. | Exact decimal arithmetic (a 64-bit mantissa and a power of ten), so 0.1 + 0.2 = 0.3. |
+| **Clock** | An analog face (drawn offscreen, so it doesn't flicker), the time and date, and an alarm: tick Alarm and set it with Hour and Min (Shift goes back). The alarm's own gold hand shows on the face. When it comes, the Clock beeps, comes forward and says so. Clock ▸ Second Hand and 24-Hour Time; Edit ▸ Copy copies the time and date. | `Clock Preferences` in the `ninefold` folder. The alarm rings while the Clock is open. |
+| **Paint** | Pencil, brush, eraser, paint bucket, line, spray can, rectangle and oval (outlined or filled) and a colour picker; 16 colours and three line widths. Shift draws straight lines (horizontal, vertical or 45°), squares and circles. One step of Undo (Undo again to redo). Keys: `p b e f l s r o` and Shift-R, Shift-O for the filled shapes, `i` for the picker, `1`–`3` for the width. | 24-bit BMP files, opened and saved with the standard dialogs. Paint's own pictures open in Paint from the Finder; any 24- or 32-bit BMP opens with File ▸ Open. |
+| **Note Pad** | Eight pages of quick notes. Turn pages with the arrows or Command-[ and Command-]; Note ▸ Clear Page. The window can be resized. | Saves itself, two seconds after typing stops and when a page is turned or Note Pad quits, to `Note Pad File` in the `ninefold` folder (pages separated by form feeds). |
+| **Console** | What Ninefold prints (the serial console's text), live, following new lines while the view is at the bottom; lines about errors are amber. Scroll with the scroll bar, the arrow keys, Page Up/Down, Home and End. Console ▸ Clear and Follow New Lines; File ▸ Save Log… writes it as a text file; Edit ▸ Copy copies it. | — |
+| **Notes** | (the sample from [NATIVE.md](NATIVE.md), now with Find) Edit ▸ Find… looks for text in the front note, upper and lower case alike, from the selection on and round to the start; Find Again (Command-G) finds the next one. | Text files, with the standard dialogs. |
+| **Mouse** control panel | Apple menu ▸ Mouse…: pointer tracking speed and double-click speed (slow, normal or fast), with a box to try double-clicking. | `mouse.tracking` and `mouse.doubleclick` in `ninefold/settings.txt`. |
+
+The Keyboard and Date & Time control panels are Ninefold's own (Apple
+menu); the Clock and the menu bar show the time they set.
+
+![Console and Notes, with a word found](media/ninefold-apps-console.png)
 
 Saving needs a writable card: the FAT volume must contain
-`ninefold/allow-writes` (see [FILESYSTEM.md](FILESYSTEM.md)). Settings are in
-`ninefold/settings.txt`.
+`ninefold/allow-writes` (see [FILESYSTEM.md](FILESYSTEM.md)). The Clock and
+Note Pad look for the `ninefold` folder beside `Applications`; if it isn't
+there they keep their file next to the application instead.
 
-**The clock.** The Pi has no battery-backed clock. Ninefold keeps the time
-set in Date & Time, saves it when it is set and before Restart or Shut Down,
-and starts from there at the next boot (as Linux's `fake-hwclock` does).
-Until it is set, the menu bar shows the time since boot. Network time comes
-with networking (milestone 11).
+## How they are built
 
-## How an app is built
+Each application is one C file and a `resources.py`, built by one line in
+the top `Makefile` with `nf_app` (see [NATIVE.md](NATIVE.md)):
 
-Until the Process Manager and the 68k/PowerPC engines exist (milestones 8
-and 9), Ninefold's own programs are native C inside the desktop shell. Each
-one is a `struct app` (`src/apps/app.h`): a name, a window size, an optional
-menu, and hooks the shell calls from its `WaitNextEvent` loop:
-
-```c
-const struct app app_calculator = {
-    .name = "Calculator", .width = 214, .height = 242,
-    .draw = calc_draw, .click = calc_click, .key = calc_key,
-    .edit = calc_edit, .can_edit = calc_can_edit,
-};
+```make
+$(eval $(call nf_app,Calculator,apps/calculator/calculator.c,apps/calculator/resources.py))
 ```
 
-| Hook | When |
-|---|---|
-| `open` | the window was just made (make controls, TextEdit records, offscreen worlds) |
-| `draw` | an update event; the port is the window's and already clipped |
-| `click`, `key` | a click in the content of the front window; a key without Command |
-| `activate`, `idle`, `resized`, `close` | the window comes forward or goes behind; every pass of the loop; after zoom or grow; the close box (return false to cancel) |
-| `command`, `adjust` | the app's own menu, shown while its window is in front |
-| `edit`, `can_edit` | the Edit menu: Undo, Cut, Copy, Paste, Clear, Select All |
+| Application | Source | Notes |
+|---|---|---|
+| Calculator | `apps/calculator/` | `decimal.c` is the arithmetic, included by `calculator.c` and tested on the host (`tests/host/test_calculator.c`). |
+| Clock | `apps/clock/` | `GetDateTime` and `SecondsToDate`; the face is a 32-bit `NewGWorld` copied with `CopyBits`. |
+| Paint | `apps/paint/` | Two 576 × 432 GWorlds (the picture and its Undo copy), so its `'SIZE'` resource asks for a 4 MB heap. |
+| Note Pad | `apps/notepad/` | Built as `NotePad` (make and spaces don't mix) and copied to the card as `Note Pad`. |
+| Console | `apps/console/` | `klog_pos` and `klog_copy` read the kernel's log, the last 32 KB printed. |
 
-Apps draw only with the Toolbox (QuickDraw, TextEdit, the Control and Dialog
-Managers), so turning them into separate applications later is mostly
-packaging. `src/apps/apps.c` is the glue to the shell, and
-`src/apps/apphelp.c` has the shared Save dialog and alerts (`'DLOG'` 129,
-`'ALRT'` 140 and 141 in the built-in resources). To add an app, write
-`src/apps/<name>.c` with a `struct app`, declare it in `app.h` and list it in
-`apps[]` in `apps.c`.
+They use only the Toolbox calls in the SDK. This round added a few to the
+native call table (`src/toolbox/nfapi.h`, appended, so older applications
+keep working): `NewGWorld` and `DisposeGWorld`; the Scrap Manager
+(`ZeroScrap`, `PutScrap`, `GetScrap` and friends); the Toolbox Utilities
+(`Munger`, the fixed-point maths, `GetDateTime`, `SecondsToDate`,
+`DateToSeconds` and others in `toolbox/utils.h`); and `klog_pos` and
+`klog_copy` for the Console. Each application's icon is drawn in
+`tools/icons.py`.
 
-New Toolbox pieces that came with the apps:
+## Trying them in QEMU
 
-- Date and time utilities (`src/toolbox/datetime.c`): `GetDateTime`,
-  `SetDateTime`, `SecondsToDate`, `DateToSeconds` (seconds since 1904).
-- `GetDblTime` follows the Mouse panel; key repeat follows the Keyboard panel.
-- `te_set_scrap` puts text on TextEdit's scrap (Copy from the Calculator and
-  the Console).
-- `wm_draw_grow_box`: a size box without scroll bar edges.
-- The kernel keeps its last 32 KB of output (`klog_copy`) for the Console.
-
-## Testing
-
-`make test` runs `test_apps`: the Calculator's arithmetic (including
-rounding to 12 digits, scientific notation and exact decimal sums), and the
-date conversions against the C library for every few days from 1904 to 2040.
-
-For scripted runs in QEMU the serial console accepts `@x,y;` to move the
-pointer, and Ctrl-Q before a character (while typing) to send it with the
-Command key.
-
-![The Text Editor with a file opened from the Finder](media/ninefold-apps-editor.png)
-
-![The Console](media/ninefold-apps-console.png)
+The serial console drives the pointer (`?` lists the keys). Two more help
+scripted tests: `@x,y;` moves the pointer straight to a point, and while
+typing (after `` ` ``), Control-Q holds the Command key for the next
+character, so `` `^Qs` `` is Command-S.

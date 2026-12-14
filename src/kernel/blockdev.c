@@ -19,6 +19,26 @@ int blockdev_register(struct blockdev *d)
     return r;
 }
 
+void blockdev_unregister(struct blockdev *d)
+{
+    spin_lock(&reg_lock);
+    for (int i = 0; i < ndevs; i++)
+        if (devs[i] == d) {
+            for (int k = i; k + 1 < ndevs; k++)
+                devs[k] = devs[k + 1];
+            devs[--ndevs] = NULL;
+            break;
+        }
+    spin_unlock(&reg_lock);
+}
+
+struct blockdev *blockdev_root(struct blockdev *d)
+{
+    while (d->parent)
+        d = d->parent;
+    return d;
+}
+
 struct blockdev *blockdev_get(int i) { return (i >= 0 && i < ndevs) ? devs[i] : NULL; }
 int blockdev_count(void) { return ndevs; }
 
@@ -35,6 +55,8 @@ static int raw_io(struct blockdev *d, uint64_t lba, uint32_t count, void *buf, b
     }
     if (wr && !d->writable)
         return E_RDONLY;
+    if (d->gone)
+        return E_NODEV;
     mutex_lock(&d->lock);
     int r = wr ? d->write(d, lba, count, buf) : d->read(d, lba, count, buf);
     mutex_unlock(&d->lock);

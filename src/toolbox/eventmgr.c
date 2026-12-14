@@ -22,9 +22,9 @@ static bool obscured;
 
 static uint64_t now_us(void) { return em_hooks.now_us ? em_hooks.now_us() : 0; }
 uint32_t TickCount(void) { return (uint32_t)(now_us() * 60 / 1000000); }
-static uint32_t dbl_time = 30;
-uint32_t GetDblTime(void) { return dbl_time; }
-void em_set_dbl_time(uint32_t ticks) { dbl_time = ticks ? ticks : 30; }
+static uint32_t dbl_ticks = 30;            /* the Mouse control panel sets it */
+uint32_t GetDblTime(void) { return dbl_ticks; }
+void em_set_dbl_time(uint32_t ticks) { dbl_ticks = ticks < 10 ? 10 : ticks > 90 ? 90 : ticks; }
 uint32_t GetCaretTime(void) { return 32; }
 
 Point em_mouse(void) { return mouse; }
@@ -111,11 +111,28 @@ static void pump(void)
         em_hooks.wait(0);
 }
 
+static bool is_input(int what)
+{
+    return what == mouseDown || what == mouseUp || what == keyDown || what == keyUp || what == autoKey;
+}
+
 static bool from_queue(uint16_t mask, EventRecord *e, bool remove)
 {
+    bool held = false;                      /* behind another process's mouseDown */
     for (int i = 0; i < qcount; i++) {
         int k = (qhead + i) % QSIZE;
-        if (!(mask & (1u << queue[k].what)))
+        int what = queue[k].what;
+        if (held && is_input(what))
+            continue;
+        if (em_hooks.accept && !em_hooks.accept(&queue[k])) {
+            /* another process's. A mouseDown decides who is in front, so
+             * the input behind it waits until that process has taken it:
+             * its mouseUp, and keys typed after it, are that process's. */
+            if (what == mouseDown)
+                held = true;
+            continue;
+        }
+        if (!(mask & (1u << what)))
             continue;
         *e = queue[k];
         if (remove) {
@@ -147,18 +164,35 @@ static bool next(uint16_t mask, EventRecord *e, bool remove)
         e->modifiers = (uint16_t)((e->modifiers & ~activeFlag) | (m & activeFlag));
         return true;
     }
-    if (from_queue(mask, e, remove))
+    if (from_queue(mask, e, remove)) {
+        if (remove && em_hooks.taken)
+            em_hooks.taken(e);
         return true;
+    }
     if ((mask & updateMask) && em_hooks.update_event && em_hooks.update_event(e, remove)) {
         uint32_t msg = e->message;
         stamp(e);
         e->message = msg;
         return true;
     }
+    if (em_hooks.high_level && em_hooks.high_level(mask, e, remove)) {
+        uint32_t msg = e->message;
+        Point id = e->where;                    /* the event ID, not the mouse */
+        stamp(e);
+        e->message = msg;
+        e->where = id;
+        return true;
+    }
     e->what = nullEvent;
     e->message = 0;
     stamp(e);
     return false;
+}
+
+bool em_pending(void)
+{
+    EventRecord e;
+    return next(everyEvent, &e, false);
 }
 
 bool GetNextEvent(uint16_t mask, EventRecord *e)

@@ -9,9 +9,11 @@
  * negative. Text is drawn in the font, size and style the port had when
  * TENew was called.
  *
- * Not yet: styled TextEdit (TEStyleNew), the Scrap Manager (TEFromScrap
- * and TEToScrap do nothing: cut, copy and paste use TextEdit's private
- * scrap), outline highlighting, and the hook fields (wordBreak, clickLoop,
+ * Cut and copy put the text in TextEdit's scrap (TEScrpHandle and
+ * TEScrpLength in low memory) and on the desk scrap (scrap.h); TEFromScrap
+ * and TEToScrap move it between the two.
+ *
+ * Not yet: styled TextEdit (TEStyleNew), outline highlighting, and the hook fields (wordBreak, clickLoop,
  * highHook, caretHook are not called).
  */
 #include "toolbox/quickdraw.h"
@@ -55,7 +57,3 @@ OSErr TEToScrap(void);
 Handle TEScrapHandle(void);
 int16_t TEGetOffset(Point pt, TEHandle te);
 Point TEGetPoint(int16_t offset, TEHandle te);
-
-/* ---- native ---- */
-/* Put text on TextEdit's scrap (Copy in an application without TextEdit). */
-void te_set_scrap(const void *text, int32_t len);

@@ -49,13 +49,33 @@ ASFLAGS := $(TARGET) -mcpu=cortex-a72 -Isrc/include -DROM_RSRC='"$(BUILD)/ROM.rs
 LDFLAGS := -nostdlib -T src/arch/aarch64/link.ld --gc-sections
 
 SRCS_S := $(wildcard src/arch/aarch64/*.S src/toolbox/*.S)
-SRCS_C := $(wildcard src/kernel/*.c src/drivers/*.c src/gfx/*.c src/ui/*.c src/toolbox/*.c src/apps/*.c)
+SRCS_C := $(wildcard src/net/*.c src/kernel/*.c src/drivers/*.c src/gfx/*.c src/ui/*.c src/toolbox/*.c src/m68k/*.c src/mac68k/*.c src/sane/*.c src/ppc/*.c)
 OBJS   := $(SRCS_S:%.S=$(BUILD)/%.o) $(SRCS_C:%.c=$(BUILD)/%.o)
 DEPS   := $(OBJS:.o=.d)
 
-.PHONY: all clean run run-headless install disasm test sdimage send test-usb
+.PHONY: all clean run run-headless install disasm test sdimage send test-usb test-net test-ppcjit
 
-all: $(BUILD)/kernel8.img $(BUILD)/System.rsrc
+.DEFAULT_GOAL := all
+include sdk/app.mk
+$(eval $(call nf_app,Sketch,apps/sketch/sketch.c,apps/sketch/resources.py))
+$(eval $(call nf_app,Notes,apps/notes/notes.c,apps/notes/resources.py))
+$(eval $(call nf_app,Calculator,apps/calculator/calculator.c,apps/calculator/resources.py))
+$(BUILD)/apps/Calculator.elf: apps/calculator/decimal.c apps/calculator/decimal.h
+$(eval $(call nf_app,Clock,apps/clock/clock.c,apps/clock/resources.py))
+$(eval $(call nf_app,Paint,apps/paint/paint.c,apps/paint/resources.py))
+$(eval $(call nf_app,Console,apps/console/console.c,apps/console/resources.py))
+# built as NotePad; on the card it is "Note Pad"
+$(eval $(call nf_app,NotePad,apps/notepad/notepad.c,apps/notepad/resources.py))
+$(eval $(call nf_app,Sonar,apps/sonar/sonar.c,apps/sonar/resources.py))
+# built as WebBrowser (make and spaces don't mix); on the card it is "Web Browser"
+$(eval $(call nf_app,WebBrowser,apps/browser/browser.c,apps/browser/resources.py))
+$(BUILD)/apps/WebBrowser.elf: apps/browser/core.c apps/browser/core.h
+include sdk68k/app68k.mk
+include apps68k/retro68/retro68.mk
+$(eval $(call m68k_app,Hello68k,apps68k/hello/hello.c,apps68k/hello/resources.py))
+$(eval $(call m68k_app,Jotter,apps68k/jotter/jotter.c,apps68k/jotter/resources.py))
+
+all: $(BUILD)/kernel8.img $(BUILD)/System.rsrc $(NF_APPS) $(M68K_APPS) $(R68_APPS) $(PPC_APPS) $(PPC_LIBS)
 
 $(BUILD)/%.o: %.S
 	@mkdir -p $(dir $@)
@@ -75,13 +95,39 @@ $(BUILD)/kernel8.img: $(BUILD)/kernel8.elf
 # USB stack test: the real xHCI/USB/HID code on QEMU's "virt" machine with
 # an emulated xHCI controller, hub, keyboard and mouse (needs qemu).
 USBT_SRCS := tests/usb-virt/start.S tests/usb-virt/hal.c tests/usb-virt/main.c \
-             src/drivers/xhci.c src/kernel/usb.c src/kernel/hid.c src/kernel/kprintf.c
+             src/drivers/xhci.c src/kernel/usb.c src/kernel/hid.c src/kernel/msc.c src/kernel/kprintf.c
 $(BUILD)/usb-virt/usbtest.elf: $(USBT_SRCS) tests/usb-virt/link.ld $(wildcard src/include/*.h) src/drivers/xhci.h
 	@mkdir -p $(@D)
 	$(CC) $(CFLAGS) -nostdlib -fuse-ld=lld -Wl,-T,tests/usb-virt/link.ld $(USBT_SRCS) -o $@
 
+# The PowerPC translator (milestone 10) makes AArch64 code, so its test is
+# built for AArch64 Linux and run under qemu-aarch64 (docs/PPC.md):
+#   apt install gcc-aarch64-linux-gnu qemu-user-static
+AARCH64_LINUX_CC ?= aarch64-linux-gnu-gcc
+QEMU_AARCH64 ?= qemu-aarch64-static
+PPCJIT_CASES ?= 3000
+test-ppcjit:
+	@mkdir -p $(BUILD)/tests
+	@if command -v $(AARCH64_LINUX_CC) >/dev/null 2>&1 && command -v $(QEMU_AARCH64) >/dev/null 2>&1; then \
+	  $(AARCH64_LINUX_CC) -std=c11 -O2 -Wall -Wextra -static -DHOST_TEST -D_GNU_SOURCE -Isrc/include -Isrc tests/host/test_ppcjit.c src/ppc/ppc.c src/ppc/jit.c -o $(BUILD)/tests/test_ppcjit && \
+	  $(QEMU_AARCH64) $(BUILD)/tests/test_ppcjit $(PPCJIT_CASES); \
+	else \
+	  echo "($(AARCH64_LINUX_CC) or $(QEMU_AARCH64) not installed: PowerPC translator test skipped, see docs/PPC.md)"; \
+	fi
+
 test-usb: $(BUILD)/usb-virt/usbtest.elf
 	python3 tests/usb-virt/run.py $<
+
+# Network stack test: src/net/net.c over virtio-net on QEMU's "virt"
+# machine and its user-mode network, against servers run.py starts.
+NETT_SRCS := tests/usb-virt/start.S tests/usb-virt/hal.c tests/net-virt/main.c \
+             src/drivers/virtio.c src/drivers/virtio_net.c src/net/net.c src/kernel/kprintf.c
+$(BUILD)/net-virt/nettest.elf: $(NETT_SRCS) tests/usb-virt/link.ld $(wildcard src/include/*.h) src/drivers/virtio.h
+	@mkdir -p $(@D)
+	$(CC) $(CFLAGS) -nostdlib -fuse-ld=lld -Wl,-T,tests/usb-virt/link.ld $(NETT_SRCS) -o $@
+
+test-net: $(BUILD)/net-virt/nettest.elf
+	python3 tests/net-virt/run.py $<
 
 # Send the kernel to a Pi over serial (tools/sendkernel.py), then stay on
 # as a console.  make send PORT=/dev/cu.usbserial-XXXX [BAUD=921600]
@@ -95,7 +141,7 @@ disasm: $(BUILD)/kernel8.elf
 # Test SD card image for QEMU (SCHEME=mbr|gpt|apm). Never touches real cards.
 SCHEME ?= mbr
 # Built-in resources (the shell's menus and windows), linked into the kernel
-$(BUILD)/ROM.rsrc: tools/mkrom.py tools/mksystem.py tools/rsrc.py tools/icons.py $(wildcard third_party/fonts/*.bdf)
+$(BUILD)/ROM.rsrc: tools/sounds.py tools/mkrom.py tools/mksystem.py tools/rsrc.py tools/icons.py tools/kchr.py $(wildcard third_party/fonts/*.bdf)
 	@mkdir -p $(@D)
 	python3 tools/mkrom.py $@
 $(BUILD)/src/toolbox/romrsrc.o: $(BUILD)/ROM.rsrc
@@ -105,9 +151,9 @@ $(BUILD)/System.rsrc: tools/mksystem.py tools/rsrc.py $(wildcard third_party/fon
 	@mkdir -p $(@D)
 	python3 tools/mksystem.py $@
 
-$(BUILD)/sd.img: $(BUILD)/System.rsrc
+$(BUILD)/sd.img: tools/mksdimg.py art/wallpapers $(BUILD)/System.rsrc $(NF_APPS) $(M68K_APPS) $(R68_APPS) $(PPC_APPS) $(PPC_LIBS)
 	@mkdir -p $(BUILD)
-	python3 tools/mksdimg.py $@ --scheme $(SCHEME) $(if $(filter apm,$(SCHEME)),,--sample --add boot/config.txt --add $(BUILD)/System.rsrc=ninefold/System.rsrc)
+	python3 tools/mksdimg.py $@ --scheme $(SCHEME) $(if $(filter apm,$(SCHEME)),,--sample --add boot/config.txt --add $(BUILD)/System.rsrc=ninefold/System.rsrc --add "$(BUILD)/apps/WebBrowser=Applications/Web Browser" --add "$(BUILD)/apps/._WebBrowser=Applications/._Web Browser" --add "$(BUILD)/apps/NotePad=Applications/Note Pad" --add "$(BUILD)/apps/._NotePad=Applications/._Note Pad" $(foreach a,$(filter-out %/WebBrowser %/NotePad,$(NF_APPS)) $(M68K_APPS) $(R68_APPS),--add $(a)=Applications/$(notdir $(a)) --add $(dir $(a))._$(notdir $(a))=Applications/._$(notdir $(a))) $(foreach a,$(PPC_APPS) $(PPC_LIBS),--add $(a)=Applications/PowerPC/$(notdir $(a)) --add $(dir $(a))._$(notdir $(a))=Applications/PowerPC/._$(notdir $(a))))
 
 sdimage:
 	rm -f $(BUILD)/sd.img
@@ -127,13 +173,19 @@ install: $(BUILD)/kernel8.img $(BUILD)/System.rsrc
 	cp boot/config.txt "$(SDCARD)/config.txt"
 	cp $(BUILD)/kernel8.img "$(SDCARD)/kernel8.img"
 	mkdir -p "$(SDCARD)/ninefold" && cp $(BUILD)/System.rsrc "$(SDCARD)/ninefold/System.rsrc"
+	@if [ -d firmware/brcm ]; then mkdir -p "$(SDCARD)/brcm" && cp firmware/brcm/brcmfmac* "$(SDCARD)/brcm/" && echo "Wi-Fi firmware copied to brcm/"; \
+	 else echo "No Wi-Fi firmware (firmware/brcm): Wi-Fi will be off. Re-run scripts/fetch-firmware.sh."; fi
 	sync
 	@echo "SD card ready. Eject it before removing: diskutil eject \"$(SDCARD)\""
 
 # Host-side unit tests for portable kernel code (needs dtc).
 HOSTCC ?= cc
-TB_QD := src/toolbox/quickdraw.c src/toolbox/qdshapes.c src/toolbox/region.c src/toolbox/fonts.c src/toolbox/resource.c src/toolbox/memory.c
-test: $(BUILD)/System.rsrc $(BUILD)/ROM.rsrc
+VFS_SRC := src/kernel/vfs.c src/kernel/fat.c src/kernel/hfs.c src/kernel/partition.c src/kernel/macfile.c src/kernel/macroman.c
+TB_QD := src/toolbox/theme.c src/toolbox/fixmath.c src/toolbox/quickdraw.c src/toolbox/picture.c src/toolbox/qdshapes.c src/toolbox/region.c src/toolbox/fonts.c src/toolbox/resource.c src/toolbox/memory.c src/toolbox/utils.c src/toolbox/scrap.c src/toolbox/intl.c src/toolbox/aem.c
+SANE_SRC := src/sane/xf.c src/sane/xdec.c src/sane/xelem.c src/sane/sane.c
+# libquadmath, where the host compiler has it, is the reference for SANE's elementary functions
+QUADMATH := $(shell echo 'int main(void){return 0;}' | $(HOSTCC) -x c - -lquadmath -o /dev/null 2>/dev/null && echo -DHAVE_QUADMATH -lquadmath)
+test: $(BUILD)/System.rsrc $(BUILD)/ROM.rsrc $(BUILD)/apps/Sketch.elf $(M68K_APPS) $(R68_APPS) $(PPC_APPS) $(PPC_LIBS)
 	@mkdir -p $(BUILD)/tests
 	dtc -q -I dts -O dtb -o $(BUILD)/tests/pi400-memory.dtb tests/data/pi400-memory.dts
 	$(HOSTCC) -std=c11 -Wall -Isrc/include tests/host/test_fdt.c src/kernel/fdt.c -o $(BUILD)/tests/test_fdt
@@ -167,6 +219,12 @@ test: $(BUILD)/System.rsrc $(BUILD)/ROM.rsrc
 	$(BUILD)/tests/test_vfs $(BUILD)/tests/vfs > $(BUILD)/tests/vfs.log || { cat $(BUILD)/tests/vfs.log; exit 1; }
 	@if command -v fsck.fat >/dev/null; then fsck.fat -n $(BUILD)/tests/vfs/after.img | tail -1; fi
 	@if command -v mtype >/dev/null && test -f $(BUILD)/tests/vfs/after.img; then python3 tests/host/check_copies.py $(BUILD)/tests/vfs/after.img; fi
+	@# File Manager (the Mac's file calls) on a sample card with an HFS Plus image on it
+	python3 tools/mksdimg.py $(BUILD)/tests/fm.img --sample > /dev/null
+	$(HOSTCC) -std=c11 -O1 -Wall -Wextra -DHOST_TEST -Isrc/include -Isrc tests/host/test_filemgr.c src/toolbox/filemgr.c src/toolbox/memory.c src/kernel/vfs.c src/kernel/fat.c src/kernel/hfs.c src/kernel/partition.c src/kernel/macfile.c src/kernel/macroman.c -o $(BUILD)/tests/test_filemgr
+	$(BUILD)/tests/test_filemgr $(BUILD)/tests/fm.img > $(BUILD)/tests/filemgr.log || { cat $(BUILD)/tests/filemgr.log; exit 1; }
+	@tail -1 $(BUILD)/tests/filemgr.log
+	@if command -v fsck.fat >/dev/null; then fsck.fat -n $(BUILD)/tests/fm.img.p1 | tail -1; fi
 	$(HOSTCC) -std=c11 -O1 -Wall -Wextra -Isrc/include -Isrc tests/host/test_desktopdb.c src/toolbox/desktopdb.c src/toolbox/icons.c src/toolbox/resource_vfs.c src/toolbox/resource.c src/toolbox/memory.c src/kernel/vfs.c src/kernel/fat.c src/kernel/hfs.c src/kernel/partition.c src/kernel/macfile.c src/kernel/macroman.c -o $(BUILD)/tests/test_desktopdb
 	$(BUILD)/tests/test_desktopdb $(BUILD)/tests/vfs
 	$(HOSTCC) -std=c11 -O1 -Wall -Wextra -Isrc/include -Isrc tests/host/test_iconpos.c src/ui/iconpos.c src/kernel/vfs.c src/kernel/fat.c src/kernel/hfs.c src/kernel/partition.c src/kernel/macfile.c src/kernel/macroman.c -o $(BUILD)/tests/test_iconpos
@@ -183,6 +241,7 @@ test: $(BUILD)/System.rsrc $(BUILD)/ROM.rsrc
 	python3 tests/host/mk_rsrc_tests.py $(BUILD)/tests/rsrc
 	$(HOSTCC) -std=c11 -O1 -Wall -Wextra -Isrc/include -Isrc tests/host/test_resource.c src/toolbox/resource.c src/toolbox/memory.c -o $(BUILD)/tests/test_resource
 	$(BUILD)/tests/test_resource $(BUILD)/tests/rsrc
+	python3 tests/host/check_rsrc_written.py $(BUILD)/tests/rsrc
 	python3 tests/host/mk_icon_tests.py $(BUILD)/tests/icons
 	$(HOSTCC) -std=c11 -O1 -Wall -Wextra -Isrc/include -Isrc tests/host/test_icons.c src/toolbox/icons.c src/toolbox/resource.c src/toolbox/memory.c -o $(BUILD)/tests/test_icons
 	$(BUILD)/tests/test_icons $(BUILD)/tests/icons $(BUILD)/ROM.rsrc
@@ -190,8 +249,40 @@ test: $(BUILD)/System.rsrc $(BUILD)/ROM.rsrc
 	$(HOSTCC) -std=c11 -O1 -Wall -Wextra -Isrc/include -Isrc tests/host/test_fonts.c src/toolbox/fonts.c src/toolbox/resource.c src/toolbox/memory.c -o $(BUILD)/tests/test_fonts
 	$(BUILD)/tests/test_fonts $(BUILD)/System.rsrc third_party/fonts
 	@# Toolbox: QuickDraw, drawing through ports into a 32-bit pixmap
-	$(HOSTCC) -std=c11 -O1 -Wall -Wextra -Isrc/include -Isrc tests/host/test_quickdraw.c src/toolbox/quickdraw.c src/toolbox/qdshapes.c src/toolbox/region.c src/toolbox/fonts.c src/toolbox/resource.c src/toolbox/memory.c -o $(BUILD)/tests/test_quickdraw
+	$(HOSTCC) -std=c11 -O1 -Wall -Wextra -Isrc/include -Isrc tests/host/test_quickdraw.c src/toolbox/quickdraw.c src/toolbox/picture.c src/toolbox/qdshapes.c src/toolbox/region.c src/toolbox/fonts.c src/toolbox/resource.c src/toolbox/memory.c -o $(BUILD)/tests/test_quickdraw
 	$(BUILD)/tests/test_quickdraw $(BUILD)/System.rsrc
+	python3 tests/host/mk_pict_tests.py $(BUILD)/tests/pict
+	$(HOSTCC) -std=c11 -O1 -Wall -Wextra -Isrc/include -Isrc tests/host/test_picture.c $(TB_QD) -o $(BUILD)/tests/test_picture
+	$(BUILD)/tests/test_picture $(BUILD)/System.rsrc $(BUILD)/tests/pict
+	@# JPEG (desktop pictures): against Pillow's libjpeg, damaged files under ASan
+	@if python3 -c "import PIL" 2>/dev/null; then \
+	  rm -rf $(BUILD)/tests/jpeg && python3 tests/host/mk_jpeg_tests.py $(BUILD)/tests/jpeg art/wallpapers/*.jpg && \
+	  $(HOSTCC) -std=c11 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined -Isrc/include -Isrc tests/host/test_jpeg.c src/gfx/jpeg.c -o $(BUILD)/tests/test_jpeg && \
+	  { $(BUILD)/tests/test_jpeg $(BUILD)/tests/jpeg > $(BUILD)/tests/jpeg.log || { cat $(BUILD)/tests/jpeg.log; exit 1; }; } && \
+	  tail -1 $(BUILD)/tests/jpeg.log; \
+	else echo "(Pillow not installed for python3: the JPEG decoder was not tested)"; fi
+	python3 tests/host/check_pict_ours.py $(BUILD)/tests/pict
+	@# Web Browser core: URLs (RFC 3986 examples), HTTP heads, HTML layout, fuzzing
+	$(HOSTCC) -std=c11 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined tests/host/test_browser.c -o $(BUILD)/tests/test_browser
+	$(BUILD)/tests/test_browser
+	$(HOSTCC) -std=c11 -O1 -Wall -Wextra -Isrc/include -Isrc tests/host/test_utils.c $(TB_QD) -lm -o $(BUILD)/tests/test_utils
+	$(BUILD)/tests/test_utils $(BUILD)/System.rsrc
+	@# Network stack: a scripted peer, then fuzzing (AddressSanitizer + UBSan)
+	$(HOSTCC) -std=c11 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined -Isrc/include -Isrc tests/host/test_net.c src/net/net.c -o $(BUILD)/tests/test_net
+	$(BUILD)/tests/test_net
+	$(HOSTCC) -std=c11 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined -Isrc/include -Isrc tests/host/test_wifi.c src/drivers/cyw43.c src/net/sha1.c -o $(BUILD)/tests/test_wifi
+	$(BUILD)/tests/test_wifi
+	$(HOSTCC) -std=c11 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined -Isrc/include -Isrc tests/host/test_sound.c src/toolbox/sound.c src/drivers/iec958.c src/toolbox/memory.c src/toolbox/resource.c -o $(BUILD)/tests/test_sound
+	$(BUILD)/tests/test_sound
+	@# Toolbox: keyboard layouts ('KCHR') and KeyTranslate
+	$(HOSTCC) -std=c11 -O1 -Wall -Wextra -Isrc/include -Isrc tests/host/test_kchr.c src/toolbox/kchr.c $(TB_QD) -o $(BUILD)/tests/test_kchr
+	$(BUILD)/tests/test_kchr $(BUILD)/ROM.rsrc
+	@# Toolbox: Apple event descriptors, lists, records and events
+	$(HOSTCC) -std=c11 -O1 -Wall -Wextra -Isrc/include -Isrc tests/host/test_aem.c src/toolbox/aem.c src/toolbox/memory.c -o $(BUILD)/tests/test_aem
+	$(BUILD)/tests/test_aem
+	@# Toolbox: the required Apple events for native applications (R2c)
+	$(HOSTCC) -std=c11 -O1 -Wall -Wextra -Isrc/include -Isrc tests/host/test_nfaevents.c src/toolbox/nfaevents.c src/toolbox/aem.c src/toolbox/memory.c -o $(BUILD)/tests/test_nfaevents
+	$(BUILD)/tests/test_nfaevents
 	@# Toolbox: Event Manager (scripted input, fake clock)
 	$(HOSTCC) -std=c11 -O1 -Wall -Wextra -Isrc/include -Isrc tests/host/test_events.c src/toolbox/eventmgr.c $(TB_QD) -o $(BUILD)/tests/test_events
 	$(BUILD)/tests/test_events
@@ -204,12 +295,67 @@ test: $(BUILD)/System.rsrc $(BUILD)/ROM.rsrc
 	@# Toolbox: Control Manager (scripted tracking, pixels)
 	$(HOSTCC) -std=c11 -O1 -Wall -Wextra -Isrc/include -Isrc tests/host/test_controls.c src/toolbox/controls.c src/toolbox/windows.c src/toolbox/eventmgr.c $(TB_QD) -o $(BUILD)/tests/test_controls
 	$(BUILD)/tests/test_controls $(BUILD)/ROM.rsrc $(BUILD)/System.rsrc
+	$(HOSTCC) -std=c11 -O1 -Wall -Wextra -Isrc/include -Isrc tests/host/test_lists.c src/toolbox/lists.c src/toolbox/controls.c src/toolbox/windows.c src/toolbox/eventmgr.c $(TB_QD) -o $(BUILD)/tests/test_lists
+	$(BUILD)/tests/test_lists $(BUILD)/ROM.rsrc $(BUILD)/System.rsrc
 	@# Toolbox: TextEdit and the Dialog Manager (the shell's dialogs and alerts)
-	$(HOSTCC) -std=c11 -O1 -Wall -Wextra -Isrc/include -Isrc tests/host/test_dialogs.c src/toolbox/dialogs.c src/toolbox/textedit.c src/toolbox/controls.c src/toolbox/menus.c src/toolbox/windows.c src/toolbox/eventmgr.c $(TB_QD) -o $(BUILD)/tests/test_dialogs
+	$(HOSTCC) -std=c11 -O1 -Wall -Wextra -Isrc/include -Isrc tests/host/test_dialogs.c src/toolbox/dialogs.c src/toolbox/sound.c src/toolbox/textedit.c src/toolbox/controls.c src/toolbox/menus.c src/toolbox/windows.c src/toolbox/eventmgr.c $(TB_QD) -o $(BUILD)/tests/test_dialogs
 	$(BUILD)/tests/test_dialogs $(BUILD)/ROM.rsrc $(BUILD)/System.rsrc
-	@# Built-in applications: the Calculator's decimal arithmetic, Date & Time
-	$(HOSTCC) -std=c11 -O1 -Wall -Wextra -Isrc/include -Isrc tests/host/test_apps.c src/apps/decimal.c src/toolbox/datetime.c -o $(BUILD)/tests/test_apps
-	$(BUILD)/tests/test_apps
+	@# The Calculator's decimal arithmetic (apps/calculator)
+	$(HOSTCC) -std=c11 -O1 -Wall -Wextra tests/host/test_calculator.c -o $(BUILD)/tests/test_calculator
+	$(BUILD)/tests/test_calculator
+	@# Native applications: the API list, and the loader on a real application
+	python3 tools/nfapi.py check
+	$(HOSTCC) -std=c11 -O1 -Wall -Wextra -DHOST_TEST -Isrc/include tests/host/test_elfload.c src/kernel/elfload.c -o $(BUILD)/tests/test_elfload
+	$(BUILD)/tests/test_elfload $(BUILD)/apps/Sketch.elf
+	@# 68k interpreter: hand-written cases, then (with Unicorn) every opcode against a reference
+	$(HOSTCC) -std=c11 -O2 -Wall -Wextra -DHOST_TEST -D_GNU_SOURCE -Isrc/include -Isrc tests/host/test_m68k.c src/m68k/m68k.c $(SANE_SRC) -lm -o $(BUILD)/tests/test_m68k
+	@if $(M68K_PYTHON) -c "import unicorn" 2>/dev/null; then \
+	  $(MAKE) --no-print-directory $(BUILD)/tests/m68k/v68000.bin $(BUILD)/tests/m68k/v68020.bin && \
+	  $(BUILD)/tests/test_m68k $(BUILD)/tests/m68k/v68000.bin $(BUILD)/tests/m68k/v68020.bin; \
+	else \
+	  $(BUILD)/tests/test_m68k && echo "(Unicorn not installed for $(M68K_PYTHON): reference vectors skipped, see docs/M68K.md)"; \
+	fi
+	@# PowerPC interpreter: hand-written cases, then (with Unicorn) every instruction against a reference
+	$(HOSTCC) -std=c11 -O2 -Wall -Wextra -DHOST_TEST -D_GNU_SOURCE -Isrc/include -Isrc tests/host/test_ppc.c src/ppc/ppc.c -o $(BUILD)/tests/test_ppc
+	@if $(M68K_PYTHON) -c "import unicorn" 2>/dev/null; then \
+	  $(MAKE) --no-print-directory $(BUILD)/tests/ppc/v750.bin && \
+	  $(BUILD)/tests/test_ppc $(BUILD)/tests/ppc/v750.bin; \
+	else \
+	  $(BUILD)/tests/test_ppc && echo "(Unicorn not installed for $(M68K_PYTHON): reference vectors skipped, see docs/PPC.md)"; \
+	fi
+	@$(MAKE) --no-print-directory test-ppcjit
+	@# PEF loader (9c): every relocation and pattern-data opcode, damaged containers, under ASan
+	$(HOSTCC) -std=c11 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined -DHOST_TEST -Isrc/include -Isrc tests/host/test_pef.c src/ppc/pef.c src/toolbox/memory.c -o $(BUILD)/tests/test_pef
+	$(BUILD)/tests/test_pef
+	@# the PowerPC InterfaceLib table is current
+	python3 tools/traps68k.py ppc $(BUILD)/tests/ppcglue_gen.inc && cmp -s $(BUILD)/tests/ppcglue_gen.inc src/mac68k/ppcglue_gen.inc || { echo "src/mac68k/ppcglue_gen.inc is stale: python3 tools/traps68k.py ppc src/mac68k/ppcglue_gen.inc"; exit 1; }
+	@# SANE: the constants are current; the arithmetic against the x87, conversions against glibc
+	python3 tools/mksaneconsts.py $(BUILD)/tests/sane_consts.inc && cmp -s $(BUILD)/tests/sane_consts.inc src/sane/consts.inc || { echo "src/sane/consts.inc is stale: python3 tools/mksaneconsts.py src/sane/consts.inc"; exit 1; }
+	$(HOSTCC) -std=c11 -O1 -Wall -Wextra -Isrc/include -Isrc tests/host/test_sane.c $(SANE_SRC) $(QUADMATH) -lm -o $(BUILD)/tests/test_sane
+	$(BUILD)/tests/test_sane
+	@# MathLib for PowerPC applications (9f): against the host's libm, under ASan
+	$(HOSTCC) -std=c11 -O1 -g -Wall -Wextra -frounding-math -fsanitize=address,undefined -fno-sanitize-recover=undefined -Isrc/include -Isrc tests/host/test_mathlib.c src/ppc/mathlib.c $(SANE_SRC) -lm -o $(BUILD)/tests/test_mathlib
+	$(BUILD)/tests/test_mathlib
+	@# 68k applications: the trap table is current, then the dispatcher on hand-written programs and Hello 68k
+	python3 tools/traps68k.py kernel $(BUILD)/tests/traps_gen.inc && cmp -s $(BUILD)/tests/traps_gen.inc src/mac68k/traps_gen.inc || { echo "src/mac68k/traps_gen.inc is stale: python3 tools/traps68k.py kernel src/mac68k/traps_gen.inc"; exit 1; }
+	python3 tests/host/mk_mac68k_tests.py $(BUILD)/tests/mac68k 129
+	$(HOSTCC) -std=c11 -O1 -Wall -Wextra -DHOST_TEST -Isrc/include -Isrc tests/host/test_mac68k.c src/mac68k/dispatch.c src/toolbox/kchr.c src/m68k/m68k.c src/ppc/ppc.c src/ppc/pef.c src/ppc/mathlib.c src/toolbox/lists.c src/toolbox/sound.c src/toolbox/filemgr.c src/toolbox/stdfile.c src/toolbox/resource_vfs.c $(VFS_SRC) src/toolbox/dialogs.c src/toolbox/textedit.c src/toolbox/controls.c src/toolbox/menus.c src/toolbox/windows.c src/toolbox/eventmgr.c $(TB_QD) $(SANE_SRC) -o $(BUILD)/tests/test_mac68k
+	python3 tools/mksdimg.py $(BUILD)/tests/mac68k.img --sample > /dev/null
+	$(if $(R68_APPS),NINEFOLD_ALMANAC=$(BUILD)/apps68k/._Almanac NINEFOLD_INTEREST=$(BUILD)/apps68k/._Interest NINEFOLD_PLOTTER=$(BUILD)/apps68k/._Plotter NINEFOLD_GAZETTE=$(BUILD)/apps68k/._Gazette NINEFOLD_COURIER=$(BUILD)/apps68k/._Courier NINEFOLD_TELEGRAPH=$(BUILD)/apps68k/._Telegraph )$(if $(PPC_APPS),NINEFOLD_PPC_ALMANAC=$(BUILD)/appsppc/._Almanac NINEFOLD_PPC_COURIER=$(BUILD)/appsppc/._Courier NINEFOLD_PPC_TELEGRAPH=$(BUILD)/appsppc/._Telegraph NINEFOLD_PPC_ABACUS=$(BUILD)/appsppc/._Abacus )$(BUILD)/tests/test_mac68k $(BUILD)/ROM.rsrc $(BUILD)/System.rsrc $(BUILD)/tests/mac68k $(if $(M68K_APPS),$(dir $(firstword $(M68K_APPS)))._Hello68k $(BUILD)/tests/mac68k.img $(dir $(firstword $(M68K_APPS)))._Jotter)
+
+# Reference results for the 68k interpreter (docs/M68K.md): a few minutes each.
+M68K_PYTHON ?= python3
+M68K_STATES ?= 1
+$(BUILD)/tests/m68k/v%.bin: tools/m68k_oracle.py
+	@mkdir -p $(dir $@)
+	$(M68K_PYTHON) tools/m68k_oracle.py $* $@ $(M68K_STATES)
+
+# Reference results for the PowerPC interpreter (docs/PPC.md), with the
+# same Python: under a minute at the default STATES.
+PPC_STATES ?= 300
+$(BUILD)/tests/ppc/v750.bin: tools/ppc_oracle.py
+	@mkdir -p $(dir $@)
+	$(M68K_PYTHON) tools/ppc_oracle.py $@ $(PPC_STATES)
 
 clean:
 	rm -rf $(BUILD)

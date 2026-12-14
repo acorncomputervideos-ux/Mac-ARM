@@ -8,37 +8,67 @@ opens it at boot as the bottom of the resource chain. For now it holds the
 font families, as 'FOND' + 'NFNT' resources built from the BDF fonts in
 third_party/fonts/ (formats: "Inside Macintosh: Text", chapter 4).
 
+The fonts are 4-bit greymaps (anti-aliased, made by tools/makefonts.sh).
+Each strike becomes an 'NFNT' (the greymap thresholded to one bit, for
+1-bit ports and old code that reads NFNTs) and an 'NGRY' resource with the
+same ID: the greymap, which the Font Manager blends into colour ports.
+'NGRY' is Ninefold's own format (src/toolbox/fonts.c describes it).
+
 Font family IDs follow the classic numbering apps ask for, with our own
 fonts and names:
-      0  Ninefold System   system font (menus, titles)    ~ role of Chicago
-      3  Ninefold Sans     application font               ~ role of Geneva
-      4  Ninefold Mono     fixed width                    ~ role of Monaco
+      0  Ninefold System      system font (menus, titles)  ~ role of Chicago
+      2  Ninefold Book        serif for documents          ~ role of New York
+      3  Ninefold Sans        application font             ~ role of Geneva
+      4  Ninefold Mono        fixed width                  ~ role of Monaco
+     20  Ninefold Serif       Times-metric serif           ~ role of Times
+     21  Ninefold Grotesque   Helvetica-metric sans        ~ role of Helvetica
+     22  Ninefold Typewriter  Courier-metric fixed width   ~ role of Courier
 """
-import os, struct, sys
+import glob, os, re, struct, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from rsrc import ResourceFork
 
 FONTDIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "third_party", "fonts")
-BOLD = 1
+BOLD, ITALIC = 1, 2
+THRESHOLD = 7            # grey level (of 15) from which the 1-bit NFNT sets a pixel
 
+
+def faces(stem):
+    """All strikes ninefold-STEM-SIZE[b|i].bdf -> [(file, size, style)]."""
+    out = []
+    for path in sorted(glob.glob(os.path.join(FONTDIR, "ninefold-%s-*.bdf" % stem))):
+        m = re.match(r"ninefold-%s-(\d+)(b|i)?\.bdf$" % stem, os.path.basename(path))
+        if m:
+            out.append((os.path.basename(path), int(m.group(1)), {"b": BOLD, "i": ITALIC}.get(m.group(2), 0)))
+    return out
+
+
+# (family ID, name, fixed width, strikes)
 FAMILIES = [
-    (0, "Ninefold System", [("ninefold-system-12.bdf", 12, 0)]),
-    (3, "Ninefold Sans", [("ninefold-sans-9.bdf", 9, 0), ("ninefold-sans-10.bdf", 10, 0),
-                          ("ninefold-sans-12.bdf", 12, 0), ("ninefold-system-12.bdf", 12, BOLD)]),
-    (4, "Ninefold Mono", [("ninefold-mono-10.bdf", 10, 0), ("ninefold-mono-10b.bdf", 10, BOLD)]),
+    (0, "Ninefold System", False, faces("system")),
+    (2, "Ninefold Book", False, faces("book")),
+    (3, "Ninefold Sans", False, faces("sans")),
+    (4, "Ninefold Mono", True, faces("mono")),
+    (20, "Ninefold Serif", False, faces("serif")),
+    (21, "Ninefold Grotesque", False, faces("grotesque")),
+    (22, "Ninefold Typewriter", True, faces("typewriter")),
 ]
 
 
 def parse_bdf(path):
-    """-> ascent, descent, {code: (advance, xoff, yoff, w, h, rows[int bitmasks, MSB = left])}"""
+    """-> ascent, descent, bpp, {code: (advance, xoff, yoff, w, h, rows)}
+    rows: 1 bpp: int bitmasks (MSB = left); 4 bpp: lists of levels 0-15."""
     ascent = descent = None
+    bpp = 1
     glyphs = {}
     lines = iter(open(path).read().splitlines())
     for line in lines:
         p = line.split()
         if not p:
             continue
-        if p[0] == "FONT_ASCENT":
+        if p[0] == "SIZE" and len(p) > 4:
+            bpp = int(p[4])
+        elif p[0] == "FONT_ASCENT":
             ascent = int(p[1])
         elif p[0] == "FONT_DESCENT":
             descent = int(p[1])
@@ -56,13 +86,55 @@ def parse_bdf(path):
                     bbx = tuple(int(v) for v in q[1:5])
                 elif q[0] == "BITMAP":
                     for line in lines:
-                        if line.strip() == "ENDCHAR":
+                        t = line.strip()
+                        if t == "ENDCHAR":
                             break
-                        rows.append(int(line.strip(), 16) >> (len(line.strip()) * 4 - bbx[0]) if bbx[0] else 0)
+                        if bpp == 4:
+                            rows.append([int(c, 16) for c in t[:bbx[0]]])
+                        else:
+                            rows.append(int(t, 16) >> (len(t) * 4 - bbx[0]) if bbx[0] else 0)
                     break
             w, h, xoff, yoff = bbx
             glyphs[code] = (adv, xoff, yoff, w, h, rows)
-    return ascent, descent, glyphs
+    return ascent, descent, bpp, glyphs
+
+
+def threshold(glyphs):
+    """Greymap glyphs -> 1-bit glyphs (same metrics)."""
+    out = {}
+    for code, (adv, xoff, yoff, w, h, rows) in glyphs.items():
+        bits = []
+        for r in rows:
+            v = 0
+            for lv in r:
+                v = (v << 1) | (lv >= THRESHOLD)
+            bits.append(v)
+        out[code] = (adv, xoff, yoff, w, h, bits)
+    return out
+
+
+def build_ngry(ascent, descent, glyphs):
+    """'NGRY': u16 version 1, i16 first, i16 last, i16 ascent, i16 descent,
+    u16 count (= last - first + 1); then count records {u32 offset of the
+    pixels (0xFFFFFFFF: no glyph), u8 width, u8 height, i8 left bearing,
+    i8 rows above the baseline}; then the pixels: 4 bits each, high nibble
+    first, rows padded to a byte. Advances come from the NFNT."""
+    first, last = min(glyphs), max(glyphs)
+    n = last - first + 1
+    head = struct.pack(">Hhhhh H", 1, first, last, ascent, descent, n)
+    recs, data = b"", b""
+    base = len(head) + 8 * n
+    for c in range(first, last + 1):
+        g = glyphs.get(c)
+        if g is None:
+            recs += struct.pack(">IBBbb", 0xFFFFFFFF, 0, 0, 0, 0)
+            continue
+        adv, xoff, yoff, w, h, rows = g
+        recs += struct.pack(">IBBbb", base + len(data), w, h, xoff, yoff + h)
+        for r in rows:
+            r = r + [0] * (w & 1)
+            data += bytes((r[i] << 4) | r[i + 1] for i in range(0, len(r), 2))
+    return head + recs + data
 
 
 def build_nfnt(ascent, descent, glyphs, fixed=False):
@@ -120,14 +192,17 @@ def build_fond(fam_id, sizes, ascent, descent, first, last, wid_max, size_for_me
 
 
 def add_fonts(rf, families=None):
-    for fam_id, name, faces in families or FAMILIES:
+    for fam_id, name, fixed, strikes in families or FAMILIES:
         sizes = []
         metrics = None
-        for fname, size, style in faces:
-            asc, desc, glyphs = parse_bdf(os.path.join(FONTDIR, fname))
-            rid = fam_id * 128 + size + (64 if style & BOLD else 0)
-            rf.add("NFNT", rid, build_nfnt(asc, desc, glyphs, fixed="mono" in fname),
-                   name="%s %d%s" % (name, size, " Bold" if style else ""))
+        for fname, size, style in strikes:
+            asc, desc, bpp, glyphs = parse_bdf(os.path.join(FONTDIR, fname))
+            rid = fam_id * 128 + size + (64 if style & BOLD else 0) + (32 if style & ITALIC else 0)
+            label = "%s %d%s%s" % (name, size, " Bold" if style & BOLD else "", " Italic" if style & ITALIC else "")
+            bits = threshold(glyphs) if bpp == 4 else glyphs
+            rf.add("NFNT", rid, build_nfnt(asc, desc, bits, fixed=fixed), name=label)
+            if bpp == 4:
+                rf.add("NGRY", rid, build_ngry(asc, desc, glyphs), name=label)
             sizes.append((size, style, rid))
             if metrics is None or (style == 0 and size == 12):
                 metrics = (asc, desc, min(glyphs), max(glyphs), max(g[0] for g in glyphs.values()), size)

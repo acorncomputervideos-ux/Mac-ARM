@@ -476,17 +476,26 @@ comment. Comments and unknown keys are kept when Ninefold saves the file.
 | Key | Value |
 |---|---|
 | `desktop.color` | `RRGGBB` hex, e.g. `6670b4` |
-| `desktop.picture` | path relative to `/boot` (`ninefold/desktop.bmp`) or full (`/VOL/x.bmp`) |
-| `desktop.picture.mode` | `tile`, `center` or `none` |
+| `desktop.picture` | path relative to `/boot` (`ninefold/Desktop Pictures/Platinum Arc.jpg`) or full (`/VOL/x.jpg`) |
+| `desktop.picture.mode` | `fill`, `tile`, `center` or `none` |
 
-Pictures are uncompressed **BMP** files: 1, 4, 8, 24 or 32 bits per pixel,
-up to 4096×4096. On a Mac, Preview's *Export...* won't write BMP, but
-`sips -s format bmp in.png --out out.bmp` will.
+*Fill* scales the picture (smoothly) to cover the whole screen, cropping
+what doesn't fit; a picture the size of the screen (1024×768) is shown
+as it is. Pictures are **JPEG** or uncompressed **BMP** files:
+- JPEG: baseline, extended (12-bit tables) or progressive, Huffman
+  coded, greyscale, YCbCr or RGB, any chroma subsampling, with restart
+  markers; up to 8192×8192. Arithmetic-coded, lossless and CMYK JPEGs
+  are refused. The decoder is Ninefold's own (`src/gfx/jpeg.c`),
+  written from ITU-T T.81 in integer arithmetic.
+- BMP: 1, 4, 8, 24 or 32 bits per pixel, up to 4096×4096.
+
+The sample card has the ten desktop pictures of the Appearance themes
+in `ninefold/Desktop Pictures` ([APPEARANCE.md](APPEARANCE.md)).
 
 ## In the desktop
 * **Double-click the SD card icon** to open the volume, as icons or a
   list (see above). Open a folder to go into it, *Enclosing Folder* to go
-  back, a text file to read it, a `.bmp` to view it, a disk image to
+  back, a text file to read it, a picture (`.jpg`, `.bmp`) to view it, a disk image to
   mount it. *All Volumes* at a volume's top goes to **Volumes**, the list
   of everything mounted.
   On HFS, the kind comes from the Finder type (`TEXT`, `APPL`) and the
@@ -501,12 +510,13 @@ up to 4096×4096. On a Mac, Preview's *Export...* won't write BMP, but
   Duplicate**, **File ▸ Move to Bin**, **Special ▸ Empty Bin** and Return
   to rename are described in the milestone 7g section.
 * **System menu ▸ Desktop Settings...** has colour swatches and the
-  picture mode, with a live preview. Changes save to `settings.txt` straight
+  picture mode (none, tile, centre, fill), with a live preview. Changes save to `settings.txt` straight
   away; if the volume is read-only it says so in red.
 
 ![File browser](media/ninefold-m4-files.png)
 ![Picture viewer](media/ninefold-m4-viewer.png)
 ![Desktop Settings with a centred picture](media/ninefold-m4-settings.png)
+![Desktop Settings with a JPEG filling the screen (0.48)](media/ninefold-desktop-fill.png)
 ![Volumes: the card, a raw HFS Plus image, a DiskCopy 4.2 HFS image and a partitioned image](media/ninefold-m7a-volumes.png)
 ![A classic HFS volume from a DiskCopy 4.2 image](media/ninefold-m7a-classic-hfs.png)
 ![An HFSX volume: case-sensitive names, and characters the font lacks](media/ninefold-m7a-hfsx.png)

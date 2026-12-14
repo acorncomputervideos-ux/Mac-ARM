@@ -8,6 +8,7 @@
 #include "heap.h"
 #include "kprintf.h"
 #include "timer.h"
+#include "mutex.h"
 
 #define MAX_DEVICES 32
 #define RESCAN_US   250000          /* hub/root port re-check interval */
@@ -17,6 +18,10 @@ static struct usb_device *roots[XHCI_MAX_SLOTS + 1];   /* by root port */
 static struct usb_device *devs[MAX_DEVICES];
 static int ndevs;
 static uint64_t next_scan;
+static mutex_t lock = MUTEX_INIT("usb");
+
+void usb_lock(void) { mutex_lock(&lock); }
+void usb_unlock(void) { mutex_unlock(&lock); }
 
 /* Hub class requests and features (USB 2.0 11.24) */
 #define HUB_PORT_CONNECTION   0
@@ -262,6 +267,10 @@ static int enumerate(struct usb_device *parent, int port, int speed, int root_po
         if (f->cls == USB_CLASS_HUB) {
             if (hub_probe(d))
                 kprintf("usb: %s: hub set-up failed\n", d->name);
+        } else if (f->cls == USB_CLASS_MSC) {
+            if (msc_probe(d, f))
+                kprintf("usb: %s if%d: mass storage subclass 0x%02x protocol 0x%02x: not used\n",
+                        d->name, f->number, f->subclass, f->protocol);
         } else if (f->cls == USB_CLASS_HID) {
             if (hid_probe(d, f))
                 kprintf("usb: %s if%d: HID subclass %d protocol %d: not a boot keyboard/mouse, ignored\n",
@@ -291,8 +300,9 @@ static void remove_device(struct usb_device *d)
             }
     kprintf("usb: %s: \"%s\" disconnected\n", d->name, d->product);
     d->gone = true;
+    xhci_disable_device(hc, d);         /* first: it takes back the pipes' rings */
     hid_disconnect(d);
-    xhci_disable_device(hc, d);
+    msc_disconnect(d);
     for (int i = 0; i < ndevs; i++)
         if (devs[i] == d) {
             devs[i] = devs[--ndevs];
@@ -345,21 +355,26 @@ static void scan_all(void)
 
 void usb_host_start(struct xhci *x)
 {
+    usb_lock();
     hc = x;
     for (int p = 1; p <= xhci_port_count(hc) && p <= XHCI_MAX_SLOTS; p++)
         root_port_check(p);
     next_scan = timer_us() + RESCAN_US;
-    kprintf("usb: %d device(s), %d keyboard(s), %d mouse/mice\n", ndevs, hid_keyboards(), hid_mice());
+    kprintf("usb: %d device(s), %d keyboard(s), %d mouse/mice, %d disk(s)\n", ndevs, hid_keyboards(),
+            hid_mice(), msc_count());
+    usb_unlock();
 }
 
 void usb_host_poll(void)
 {
     if (!hc)
         return;
+    usb_lock();
     xhci_poll(hc);
     hid_poll();
     if (timer_us() >= next_scan) {
         scan_all();
         next_scan = timer_us() + RESCAN_US;
     }
+    usb_unlock();
 }

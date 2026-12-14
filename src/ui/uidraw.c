@@ -4,6 +4,7 @@
 #include "toolbox/quickdraw.h"
 #include "toolbox/fonts.h"
 #include "heap.h"
+#include "toolbox/theme.h"
 
 static enum ui_face face = UI_FACE_SYSTEM;
 
@@ -178,8 +179,8 @@ void ui_button(rect_t r, const char *label, bool def)
 {
     if (def)
         ui_frame(R(r.x - 3, r.y - 3, r.w + 6, r.h + 6), 0x000000);
-    ui_fill(r, 0xdddddd);
+    ui_fill(r, C_PLAT);
     ui_frame(r, 0x000000);
-    ui_bevel(R(r.x + 1, r.y + 1, r.w - 2, r.h - 2), 0xffffff, 0x999999);
+    ui_bevel(R(r.x + 1, r.y + 1, r.w - 2, r.h - 2), 0xffffff, C_PLAT_DK);
     ui_text(r.x + (r.w - ui_text_width(label)) / 2, r.y + (r.h - ui_font_height()) / 2, label, 0x000000);
 }

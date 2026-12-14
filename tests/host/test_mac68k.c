@@ -1,0 +1,1353 @@
+/* Host test for src/mac68k (68k applications: the trap dispatcher and the
+ * Segment Loader):
+ *
+ *   test_mac68k ROM.rsrc System.rsrc TESTDIR [._Hello68k] [CARD.img ._Jotter]
+ *
+ * TESTDIR holds the hand-written programs from mk_mac68k_tests.py: memory
+ * traps, a second code segment, Gestalt, trap addresses, Pack7, a 68k
+ * filter procedure called back from Alert, and four ways to end badly.
+ * With ._Hello68k (built with clang, sdk68k/), the real application runs
+ * with scripted input: its window is drawn, a click leaves a mark, and
+ * Command-Q quits it. With a card image (mksdimg.py --sample) and ._Jotter,
+ * the text editor opens a document as the Finder gives it, saves it,
+ * saves a new one through the Save dialog and opens it again through the
+ * Open dialog, all with the File Manager on the real FAT driver. */
+#include <dirent.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include "mac68k/mac68k.h"
+#include "toolbox/dialogs.h"
+#include "toolbox/menus.h"
+#include "toolbox/windows.h"
+#include "toolbox/qdint.h"
+#include "toolbox/resource.h"
+#include "toolbox/sound.h"
+
+#include "vfs_shims.h"
+
+/* the keyboard layouts' setting (kchr.c): none here */
+const char *settings_get(const char *key, const char *def) { (void)key; return def; }
+void settings_set(const char *key, const char *value) { (void)key; (void)value; }
+
+static int fails;
+#define CHECK(c, ...) do { if (!(c)) { printf("FAIL %s:%d: ", __FILE__, __LINE__); printf(__VA_ARGS__); printf("\n"); fails++; } } while (0)
+
+static uint64_t clock_us;
+static uint64_t fake_now(void) { return clock_us; }
+
+enum { MOVE, DOWN, UP, KEY, CMDKEY, SHIFTDOWN, SHIFTUP };
+struct step { int what, a, b; };
+static struct step script[64];
+static int nscript, pos;
+static void run_script(const struct step *s, int n) { memcpy(script, s, sizeof *s * (size_t)n); nscript = n; pos = 0; }
+static int nested;                      /* another application runs while one waits in AESend */
+static void fake_wait(uint64_t timeout)
+{
+    clock_us += timeout ? timeout : 1000;
+    if (!timeout || pos >= nscript || nested)
+        return;
+    struct step *s = &script[pos++];
+    if (s->what == KEY || s->what == CMDKEY) {
+        if (s->what == CMDKEY)
+            em_input_modifiers(cmdKey);
+        em_input_key((uint8_t)s->a, 0, true, false);
+        em_input_key((uint8_t)s->a, 0, false, false);
+        em_input_modifiers(0);
+        return;
+    }
+    em_input_mouse_to(s->a, s->b);
+    if (s->what == SHIFTDOWN || s->what == SHIFTUP) em_input_modifiers(shiftKey);
+    if (s->what == DOWN || s->what == SHIFTDOWN) em_input_button(true, 0);
+    if (s->what == UP || s->what == SHIFTUP) em_input_button(false, 0);
+    if (s->what == SHIFTUP) em_input_modifiers(0);
+}
+
+static void logmsg(const char *m) { printf("  (%s)\n", m); }
+
+/* Apple events reach the application running now, as the Process
+ * Manager gives them to the process asking. */
+static bool high_level(uint16_t mask, EventRecord *e, bool remove)
+{
+    return mac68k_high_level_event(mac68k_current, mask, e, remove);
+}
+
+/* ---- resource files ---- */
+struct mem { const uint8_t *p; uint32_t n; };
+static int rf_read(void *ctx, uint32_t off, void *buf, uint32_t n)
+{
+    struct mem *m = ctx;
+    if (off > m->n || n > m->n - off)
+        return -1;
+    memcpy(buf, m->p + off, n);
+    return 0;
+}
+static uint8_t *slurp(const char *path, uint32_t *len)
+{
+    FILE *f = fopen(path, "rb");
+    if (!f) { perror(path); exit(1); }
+    fseek(f, 0, SEEK_END);
+    long n = ftell(f);
+    fseek(f, 0, SEEK_SET);
+    uint8_t *p = malloc((size_t)n);
+    if (fread(p, 1, (size_t)n, f) != (size_t)n) { perror(path); exit(1); }
+    fclose(f);
+    *len = (uint32_t)n;
+    return p;
+}
+static int16_t open_bytes(const uint8_t *p, uint32_t n, const char *name)
+{
+    struct mem *m = malloc(sizeof *m);
+    *m = (struct mem){ p, n };
+    struct res_io *io = malloc(sizeof *io);
+    *io = (struct res_io){ rf_read, NULL, m, n, NULL };
+    int16_t cur = CurResFile();
+    int16_t r = OpenResFileWith(io, name);
+    UseResFile(cur);
+    CHECK(r > 0, "open %s", name);
+    return r;
+}
+static int16_t open_path(const char *path)
+{
+    uint32_t n;
+    uint8_t *p = slurp(path, &n);
+    return open_bytes(p, n, path);
+}
+/* the resource fork out of an AppleDouble file (RFC 1740): entry 2 */
+/* which AppleDouble file each resource file came from: a PowerPC
+ * application's code is in the data fork beside it (9c) */
+static struct { int16_t rf; char path[512]; } ad_paths[16];
+
+static int16_t open_appledouble(const char *path)
+{
+    uint32_t n;
+    uint8_t *p = slurp(path, &n);
+    if (n < 26 || be32(p) != 0x00051607) { printf("FAIL %s is not AppleDouble\n", path); fails++; return -1; }
+    int count = be16(p + 24);
+    for (int i = 0; i < count; i++) {
+        const uint8_t *e = p + 26 + 12 * i;
+        if (be32(e) == 2) {
+            int16_t rf = open_bytes(p + be32(e + 4), be32(e + 8), path);
+            for (int k = 0; k < 16; k++)
+                if (!ad_paths[k].rf || ad_paths[k].rf == rf) {
+                    ad_paths[k].rf = rf;
+                    snprintf(ad_paths[k].path, sizeof ad_paths[k].path, "%s", path);
+                    break;
+                }
+            return rf;
+        }
+    }
+    return -1;
+}
+
+static uint8_t *read_all(const char *path, uint32_t *len)
+{
+    FILE *f = fopen(path, "rb");
+    if (!f)
+        return NULL;
+    fseek(f, 0, SEEK_END);
+    long n = ftell(f);
+    fseek(f, 0, SEEK_SET);
+    uint8_t *b = malloc((size_t)(n > 0 ? n : 1));
+    if (b && fread(b, 1, (size_t)n, f) != (size_t)n) {
+        free(b);
+        b = NULL;
+    }
+    fclose(f);
+    *len = (uint32_t)n;
+    return b;
+}
+
+static bool is_ppc(int16_t rf)
+{
+    uint32_t off, len, stack;
+    return rf > 0 && !mac68k_is_app(rf) && mac68k_is_ppc_app(rf, &off, &len, &stack);
+}
+
+static bool is_app(int16_t rf) { return rf > 0 && (mac68k_is_app(rf) || is_ppc(rf)); }
+
+/* The host's library finder (9f): the "._" AppleDouble files in the
+ * application's folder whose 'cfrg' has the library; its data fork is the
+ * file of the same name without "._". */
+static char lib_dir[512];
+static int libs_found;
+static bool hide_libs;                  /* as if the libraries weren't there */
+
+static bool host_find_library(void *ctx, const char *name, struct mac68k_libcode *out)
+{
+    const char *dir = ctx;
+    if (hide_libs)
+        return false;
+    DIR *d = opendir(dir);
+    if (!d)
+        return false;
+    struct dirent *e;
+    bool ok = false;
+    while (!ok && (e = readdir(d))) {
+        if (strncmp(e->d_name, "._", 2))
+            continue;
+        char path[1024];
+        snprintf(path, sizeof path, "%s/%s", dir, e->d_name);
+        int16_t saved = CurResFile();
+        int16_t rf = open_appledouble(path);
+        UseResFile(saved);
+        if (rf <= 0)
+            continue;
+        uint32_t off, len, cur, old, n = 0;
+        if (mac68k_cfrg_library(rf, name, &off, &len, &cur, &old)) {
+            snprintf(path, sizeof path, "%s/%s", dir, e->d_name + 2);
+            uint8_t *all = read_all(path, &n);
+            if (all && off <= n) {
+                if (!len || len > n - off)
+                    len = n - off;
+                memmove(all, all + off, len);
+                *out = (struct mac68k_libcode){ all, len, cur, old };
+                ok = true;
+                libs_found++;
+            } else {
+                free(all);
+            }
+        }
+        CloseResFile(rf);
+        UseResFile(saved);
+    }
+    closedir(d);
+    return ok;
+}
+
+static void host_release_library(void *ctx, uint8_t *data)
+{
+    (void)ctx;
+    free(data);
+}
+
+/* Load the 68k or PowerPC application in resource file rf. For the
+ * PowerPC, ._Name's data fork, Name, holds the code fragment. */
+static int load_any(struct mac68k_app *a, int16_t rf, const char *name, char *why, int cap)
+{
+    if (mac68k_is_app(rf))
+        return mac68k_load(a, rf, name, why, cap);
+    uint32_t off = 0, len = 0, stack = 0, n = 0;
+    if (!mac68k_is_ppc_app(rf, &off, &len, &stack)) {
+        snprintf(why, (size_t)cap, "not an application");
+        return -1;
+    }
+    char data[512] = "";
+    for (int k = 0; k < 16; k++)
+        if (ad_paths[k].rf == rf)
+            snprintf(data, sizeof data, "%s", ad_paths[k].path);
+    char *u = strstr(data, "._");
+    if (u)
+        memmove(u, u + 2, strlen(u + 2) + 1);
+    uint8_t *code = read_all(data, &n);
+    if (!code || off > n) {
+        free(code);
+        snprintf(why, (size_t)cap, "no data fork at %s", data);
+        return -1;
+    }
+    if (!len || len > n - off)
+        len = n - off;
+    snprintf(lib_dir, sizeof lib_dir, "%s", data);
+    char *slash = strrchr(lib_dir, '/');
+    if (slash)
+        *slash = 0;
+    else
+        snprintf(lib_dir, sizeof lib_dir, ".");
+    static const struct mac68k_libfinder lf = { host_find_library, host_release_library, lib_dir };
+    int r = mac68k_load_ppc(a, rf, name, code + off, len, stack, &lf, why, cap);
+    free(code);
+    if (!r)
+        printf("  %s (PowerPC): code at %08x, data at %08x, %u imports, %u relocation instructions\n", name,
+               a->frag.addr[0], a->frag.addr[1], a->frag.nimports, a->frag.nrelocs);
+    return r;
+}
+
+/* how much it ran: instructions of its own processor, and Toolbox calls */
+static unsigned long long ran(const struct mac68k_app *a)
+{
+    return (unsigned long long)(a->ppc ? a->pcpu.instructions : a->cpu.instructions);
+}
+static unsigned long long calls(const struct mac68k_app *a)
+{
+    return (unsigned long long)(a->ppc ? a->ppc_calls : a->traps);
+}
+
+#define SW 640
+#define SH 480
+static Ptr screen;
+static uint32_t px(int x, int y)
+{
+    uint32_t a = screen + (uint32_t)(y * SW + x) * 4;
+    return (uint32_t)rd8(a + 1) << 16 | (uint32_t)rd8(a + 2) << 8 | rd8(a + 3);
+}
+
+static struct mac68k_app app;
+
+static int16_t launch(int16_t rf, const char *name)
+{
+    char why[120] = "";
+    /* On Ninefold each process has its own menu bar, and its windows close
+     * when it ends; here applications run one after another, so the last
+     * one's are put away first (a window left behind would ask for updates
+     * forever, and its menus would answer the next one's keys). */
+    for (WindowPtr w; (w = wm_first_window()) != 0;)
+        IsDialogWindow(w) ? DisposeDialog(w) : DisposeWindow(w);
+    ClearMenuBar();
+    int r = load_any(&app, rf, name, why, sizeof why);
+    CHECK(r == 0, "%s: load: %s", name, why);
+    return (int16_t)r;
+}
+
+static void run_to_end(const char *name, uint64_t budget)
+{
+    unsigned long long start = ran(&app);
+    while (mac68k_run(&app, 100000) && ran(&app) - start < budget)
+        ;
+    CHECK(app.done, "%s: still running after %llu instructions (pc %08x)", name, ran(&app) - start,
+          app.ppc ? app.pcpu.pc : app.cpu.pc);
+}
+
+static void expect_crash(const char *dir, const char *file, const char *words)
+{
+    char path[512];
+    snprintf(path, sizeof path, "%s/%s", dir, file);
+    int16_t rf = open_path(path);
+    if (launch(rf, file))
+        return;
+    run_to_end(file, 1000);
+    CHECK(app.crashed && strstr(app.why, words), "%s: crashed (%d) because \"%s\", want \"%s\"", file,
+          app.crashed, app.why, words);
+    printf("  %s: \"...because %s\"\n", file, app.why);
+    mac68k_unload(&app);
+    CloseResFile(rf);
+}
+
+/* ---- Jotter: files ---- */
+static void steps(const struct step *s, int n)
+{
+    run_script(s, n);
+    for (int i = 0; i < 2000 && pos < nscript && !app.done; i++)
+        mac68k_run(&app, 20000);
+    for (int i = 0; i < 20 && !app.done; i++)        /* and let it finish what they started */
+        mac68k_run(&app, 20000);
+    CHECK(pos == nscript, "the script ran to its end (%d of %d steps)", pos, nscript);
+}
+
+static void typed(const char *text, struct step *s, int *n)
+{
+    for (; *text; text++)
+        s[(*n)++] = (struct step){ KEY, (uint8_t)*text, 0 };
+}
+
+static bool title_is(const char *want)
+{
+    WindowPtr w = FrontWindow();
+    if (!w)
+        return false;
+    Str255 t;
+    GetWTitle(w, t);
+    return t[0] == strlen(want) && !memcmp(t + 1, want, t[0]);
+}
+
+static int read_back(const char *path, char *buf, int cap)
+{
+    void *data;
+    uint32_t len;
+    if (vfs_read_file(path, &data, &len, (uint32_t)cap))
+        return -1;
+    memcpy(buf, data, len);
+    kfree(data);
+    return (int)len;
+}
+
+/* Find a resource in a resource fork's bytes (written separately from
+ * resource.c, to check what it wrote). Returns its length, or -1. */
+static int fork_find(const uint8_t *b, int n, uint32_t type, int16_t id, const uint8_t **out)
+{
+#define B32(p) ((uint32_t)(p)[0] << 24 | (uint32_t)(p)[1] << 16 | (uint32_t)(p)[2] << 8 | (p)[3])
+#define B16(p) ((uint16_t)((p)[0] << 8 | (p)[1]))
+    if (n < 16)
+        return -1;
+    uint32_t doff = B32(b), moff = B32(b + 4), dlen = B32(b + 8), mlen = B32(b + 12);
+    if (doff + dlen > (uint32_t)n || moff + mlen > (uint32_t)n || mlen < 30)
+        return -1;
+    const uint8_t *m = b + moff, *tl = m + B16(m + 24);
+    int nt = (int16_t)B16(tl) + 1;
+    for (int i = 0; i < nt; i++) {
+        const uint8_t *te = tl + 2 + 8 * i;
+        if (B32(te) != type)
+            continue;
+        for (int j = 0; j <= (int16_t)B16(te + 4); j++) {
+            const uint8_t *r = tl + B16(te + 6) + 12 * j;
+            if ((int16_t)B16(r) != id)
+                continue;
+            const uint8_t *d = b + doff + (B32(r + 4) & 0xffffff);
+            *out = d + 4;
+            return (int)B32(d);
+        }
+    }
+    return -1;
+#undef B32
+#undef B16
+}
+
+static void test_jotter(const char *card, const char *jotter)
+{
+    if (!load_image(card)) {
+        CHECK(0, "no card image %s", card);
+        return;
+    }
+    mem_dev.nblocks = img_len / 512;
+    uint32_t first = img[0x1be + 8] | img[0x1be + 9] << 8 | img[0x1be + 10] << 16 | (uint32_t)img[0x1be + 11] << 24;
+    uint32_t count = img[0x1be + 12] | img[0x1be + 13] << 8 | img[0x1be + 14] << 16 | (uint32_t)img[0x1be + 15] << 24;
+    CHECK(vfs_mount_fat(blockdev_partition(&mem_dev, "sd0p1", first, count)) == 0, "mount the card");
+    const char *doc = "/NINEBOOT/Jotter Note";
+    CHECK(!vfs_write_file(doc, "first line\nsecond line\n", 23) &&
+          !vfs_set_finder_info(doc, FOUR_CC('T', 'E', 'X', 'T'), FOUR_CC('N', 'f', 'J', 't'), 0),
+          "a text document of Jotter's on the card");
+
+    int16_t rf = open_appledouble(jotter);
+    CHECK(rf > 0 && mac68k_is_app(rf), "Jotter is a 68k application");
+    UseResFile(rf);
+    if (rf <= 0 || launch(rf, "Jotter"))
+        return;
+    mac68k_files(&app, "/NINEBOOT", doc);       /* as the Finder opens a document */
+    struct step none[] = { { MOVE, 300, 300 }, { MOVE, 300, 300 } };
+    steps(none, 2);
+    CHECK(!app.crashed, "Jotter: running (%s)", app.why);
+    CHECK(title_is("Jotter Note"), "it opened the document the Finder gave it (AppParmHandle)");
+
+    /* type at the start, then Command-S: saved in place, with its LF line ends */
+    struct step s1[40];
+    int n = 0;
+    typed("Hi! ", s1, &n);
+    s1[n++] = (struct step){ CMDKEY, 's', 0 };
+    s1[n++] = (struct step){ MOVE, 300, 300 };
+    steps(s1, n);
+    char buf[256];
+    int len = read_back(doc, buf, sizeof buf);
+    CHECK(len == 27 && !memcmp(buf, "Hi! first line\nsecond line\n", 27), "Command-S saved it (%d bytes: %.*s)",
+          len, len > 0 ? len : 0, buf);
+
+    /* and its state, in its resource fork (AddResource, CloseResFile) */
+    struct vfs_dirent d;
+    CHECK(!vfs_stat(doc, &d) && d.type == FOUR_CC('T', 'E', 'X', 'T') && d.creator == FOUR_CC('N', 'f', 'J', 't'),
+          "its Finder info kept");
+    int err;
+    struct vfs_file *rf2 = vfs_open(doc, VFS_RSRC, &err);
+    static uint8_t fork[4096];
+    int flen = rf2 ? vfs_read(rf2, fork, sizeof fork) : -1;
+    if (rf2)
+        vfs_close(rf2);
+    const uint8_t *st = NULL;
+    int stlen = flen > 0 ? fork_find(fork, flen, FOUR_CC('J', 'S', 'T', 'A'), 128, &st) : -1;
+    CHECK(stlen == 10 && st[4] == 0 && st[5] == 4 && st[6] == 0 && st[7] == 4,
+          "a 'JSTA' resource in its resource fork, selection 4-4 (fork %d bytes, resource %d)", flen, stlen);
+
+    /* close it, a new document, Command-S: the Save dialog; a name, Return */
+    struct step s2[60];
+    n = 0;
+    s2[n++] = (struct step){ CMDKEY, 'w', 0 };
+    s2[n++] = (struct step){ CMDKEY, 'n', 0 };
+    typed("A new note.", s2, &n);
+    s2[n++] = (struct step){ CMDKEY, 's', 0 };
+    s2[n++] = (struct step){ MOVE, 300, 300 };
+    typed("Saved Note", s2, &n);                /* replaces "untitled", selected */
+    s2[n++] = (struct step){ KEY, 13, 0 };
+    s2[n++] = (struct step){ MOVE, 300, 300 };
+    steps(s2, n);
+    CHECK(!app.crashed, "Jotter: still running (%s)", app.why);
+    len = read_back("/NINEBOOT/Saved Note", buf, sizeof buf);
+    CHECK(len == 11 && !memcmp(buf, "A new note.", 11), "saved through the Save dialog (%d bytes)", len);
+    CHECK(!vfs_stat("/NINEBOOT/Saved Note", &d) && d.type == FOUR_CC('T', 'E', 'X', 'T') &&
+          d.creator == FOUR_CC('N', 'f', 'J', 't'), "a TEXT file of Jotter's");
+    CHECK(title_is("Saved Note"), "the window has its name");
+
+    /* Command-O: the Open dialog, in the same folder; type "jot" to pick Jotter Note, Return */
+    struct step s3[20];
+    n = 0;
+    s3[n++] = (struct step){ CMDKEY, 'w', 0 };
+    s3[n++] = (struct step){ CMDKEY, 'o', 0 };
+    s3[n++] = (struct step){ MOVE, 300, 300 };
+    typed("jot", s3, &n);
+    s3[n++] = (struct step){ KEY, 13, 0 };
+    s3[n++] = (struct step){ MOVE, 300, 300 };
+    steps(s3, n);
+    CHECK(title_is("Jotter Note"), "opened through the Open dialog");
+
+    /* its selection came back from its 'JSTA': typing goes in after "Hi! " */
+    struct step s4[10];
+    n = 0;
+    typed("X", s4, &n);
+    s4[n++] = (struct step){ CMDKEY, 's', 0 };
+    s4[n++] = (struct step){ MOVE, 300, 300 };
+    steps(s4, n);
+    len = read_back(doc, buf, sizeof buf);
+    CHECK(len == 28 && !memcmp(buf, "Hi! Xfirst line\nsecond line\n", 28),
+          "the selection was restored from the resource (%d bytes: %.*s)", len, len > 0 ? len : 0, buf);
+
+    if (getenv("MAC68K_SHOT_JOTTER")) {
+        FILE *f = fopen(getenv("MAC68K_SHOT_JOTTER"), "wb");
+        fprintf(f, "P6\n%d %d\n255\n", SW, SH);
+        for (int y = 0; y < SH; y++)
+            for (int x = 0; x < SW; x++) {
+                uint32_t v = px(x, y);
+                fputc((int)(v >> 16), f), fputc((int)(v >> 8 & 255), f), fputc((int)(v & 255), f);
+            }
+        fclose(f);
+    }
+    struct step q[] = { { CMDKEY, 'q', 0 } };
+    run_script(q, 1);
+    run_to_end("Jotter", 20000000);
+    CHECK(app.done && !app.crashed, "Command-Q quits it (%s)", app.why);
+    printf("  Jotter: %llu instructions, %llu traps\n", (unsigned long long)app.cpu.instructions,
+           (unsigned long long)app.traps);
+    mac68k_unload(&app);
+    CloseResFile(rf);
+}
+
+/* ---- Almanac, built with Retro68 (apps68k/retro68/almanac) ----
+ * Its window (content at 60,70) lists the months in rows of 16 pixels
+ * from 84; a selected row is inverted to its right end (x 360). */
+static void drive(const struct step *s, int n)
+{
+    run_script(s, n);
+    for (int i = 0; i < 400 && pos < nscript && !app.done; i++)
+        mac68k_run(&app, 20000);
+}
+static bool row_selected(int row) { return px(356, 92 + 16 * row) == 0x000000; }
+static void rows(char *out)
+{
+    out[0] = 0;
+    for (int r = 0; r < 8; r++)
+        strcat(out, row_selected(r) ? "#" : ".");
+}
+
+static void test_almanac(const char *path)
+{
+    int16_t rf = open_appledouble(path);
+    CHECK(is_app(rf), "Almanac is an application");
+    if (rf <= 0)
+        return;
+    UseResFile(rf);
+    if (launch(rf, "Almanac")) {
+        CloseResFile(rf);
+        return;
+    }
+    char got[16];
+    /* February, then Shift-click May: four months */
+    struct step pick[] = { { DOWN, 150, 108 }, { UP, 150, 108 }, { MOVE, 150, 108 }, { MOVE, 150, 108 },
+                           { SHIFTDOWN, 150, 156 }, { SHIFTUP, 150, 156 }, { MOVE, 150, 156 }, { MOVE, 150, 156 } };
+    drive(pick, 8);
+    CHECK(!app.crashed, "Almanac runs (%s)", app.why);
+    rows(got);
+    CHECK(!strcmp(got, ".####..."), "click February, Shift-click May: %s", got);
+    /* a double-click on July selects it alone */
+    struct step dbl[] = { { DOWN, 150, 188 }, { UP, 150, 188 }, { DOWN, 150, 188 }, { UP, 150, 188 },
+                          { MOVE, 150, 188 }, { MOVE, 150, 188 } };
+    drive(dbl, 6);
+    rows(got);
+    CHECK(!strcmp(got, "......#."), "double-click July: %s", got);
+    /* the scroll bar's down arrow scrolls a row: July moves up */
+    struct step arrow[] = { { DOWN, 368, 204 }, { UP, 368, 204 }, { MOVE, 368, 204 }, { MOVE, 368, 204 } };
+    drive(arrow, 4);
+    rows(got);
+    CHECK(!strcmp(got, ".....#.."), "the down arrow scrolls the list: %s", got);
+    struct step quit[] = { { CMDKEY, 'q', 0 }, { MOVE, 300, 300 } };
+    drive(quit, 2);
+    run_to_end("Almanac", 20000000);
+    CHECK(app.done && !app.crashed, "Command-Q quits Almanac (%s)", app.why);
+    printf("  Almanac%s: %llu instructions, %llu Toolbox calls\n", app.ppc ? " (PowerPC)" : "", ran(&app),
+           calls(&app));
+    mac68k_unload(&app);
+    CloseResFile(rf);
+}
+
+/* ---- Abacus and AbacusLib, built with Retro68 (apps68k/retro68/abacus):
+ * PowerPC shared libraries (9f). Its dialog's lines are items 2 to 6. */
+static bool line_is(int16_t item, const char *want);
+
+static void test_abacus(const char *path)
+{
+    int16_t rf = open_appledouble(path);
+    CHECK(is_app(rf), "Abacus is an application");
+    if (rf <= 0)
+        return;
+    UseResFile(rf);
+
+    /* without AbacusLib beside it, it doesn't start, and says why */
+    char why[200] = "";
+    hide_libs = true;
+    int r = load_any(&app, rf, "Abacus", why, sizeof why);
+    hide_libs = false;
+    CHECK(r != 0 && strstr(why, "\"AbacusLib\""), "Abacus without AbacusLib: %d, \"%s\"", r, why);
+    if (!r)
+        mac68k_unload(&app);
+    printf("  Abacus without its library: \"...because %s\"\n", why);
+
+    int found = libs_found;
+    wr32(0x0A78, 0);                    /* ApplScratch: AbacusLib's term routine writes there */
+    wr32(0x0A7C, 0);
+    if (launch(rf, "Abacus")) {
+        CloseResFile(rf);
+        return;
+    }
+    CHECK(libs_found == found + 1, "AbacusLib was found beside Abacus (%d)", libs_found - found);
+    int n = app.ppc_nlibs;
+    struct step idle[] = { { MOVE, 300, 300 }, { MOVE, 301, 300 } };
+    drive(idle, 2);
+    CHECK(!app.crashed, "Abacus runs (%s)", app.why);
+    CHECK(line_is(2, "AbacusLib: gcd(1071, 462) = 21, 12! = 479001600"), "calls into AbacusLib");
+    CHECK(line_is(3, "MathLib: sqrt(2) = 1.414214, sin(30\xA1) = 0.500000"), "MathLib's sqrt and sin");
+    CHECK(line_is(4, "1000 saved at 5% for 10 years: 1628.89"), "AbacusLib uses MathLib's pow");
+    CHECK(line_is(5, "Found by name: AbacusLib 1.0, 8 symbols, 4 calls"),
+          "GetSharedLibrary finds the same copy, started by its init routine");
+    CHECK(line_is(6, "Asked for NoSuchLib: error -2804"), "a missing library is cfragNoLibraryErr");
+    /* Return works it all out again: the library's count carries on */
+    struct step again[] = { { KEY, '\r', 0 }, { MOVE, 300, 300 }, { MOVE, 301, 300 } };
+    drive(again, 3);
+    CHECK(line_is(5, "Found by name: AbacusLib 1.0, 8 symbols, 8 calls"), "AbacusLib keeps its data");
+    CHECK(app.ppc_nlibs == n, "GetSharedLibrary and CloseConnection leave the loaded libraries as they were (%d, %d)",
+          n, app.ppc_nlibs);
+    struct step quit[] = { { CMDKEY, 'q', 0 }, { MOVE, 300, 300 } };
+    drive(quit, 2);
+    run_to_end("Abacus", 20000000);
+    CHECK(app.done && !app.crashed, "Command-Q quits Abacus (%s)", app.why);
+    CHECK(rd32(0x0A78) == 0x41624C62 && rd32(0x0A7C) == 8, "AbacusLib's term routine ran as Abacus quit (%08x %u)",
+          rd32(0x0A78), rd32(0x0A7C));
+    printf("  Abacus (PowerPC): %d code fragments, %llu instructions, %llu Toolbox calls\n", app.ppc_nlibs,
+           ran(&app), calls(&app));
+    mac68k_unload(&app);
+    CloseResFile(rf);
+}
+
+/* ---- Interest, built with Retro68 (apps68k/retro68/interest): SANE ----
+ * Its dialog's result lines are items 8 to 11; the amount field (item 3)
+ * starts selected, so typing replaces it. */
+static bool line_of(WindowPtr d, int16_t item, const char *want)
+{
+    int16_t type;
+    Handle h;
+    Rect box;
+    uint8_t text[256];
+    if (!d)
+        return false;
+    GetDialogItem(d, item, &type, &h, &box);
+    GetDialogItemText(h, text);
+    text[text[0] + 1] = 0;
+    bool same = strlen(want) == text[0] && !memcmp(text + 1, want, text[0]);
+    if (!same)
+        printf("  (dialog item %d: \"%s\")\n", item, (const char *)text + 1);
+    return same;
+}
+static bool line_is(int16_t item, const char *want) { return line_of(FrontWindow(), item, want); }
+
+static void test_interest(const char *path)
+{
+    int16_t rf = open_appledouble(path);
+    CHECK(rf > 0 && mac68k_is_app(rf), "Interest is a 68k application");
+    if (rf <= 0)
+        return;
+    UseResFile(rf);
+    if (launch(rf, "Interest")) {
+        CloseResFile(rf);
+        return;
+    }
+    struct step idle[] = { { MOVE, 300, 300 }, { MOVE, 300, 300 } };
+    drive(idle, 2);
+    CHECK(!app.crashed, "Interest runs (%s)", app.why);
+    /* 100000 at 6.5% for 30 years */
+    CHECK(line_is(8, "Monthly payment: 632.07"), "Interest: the monthly payment");
+    CHECK(line_is(9, "Paid in all: 227544.49"), "Interest: paid in all");
+    CHECK(line_is(10, "Of which interest: 127544.49"), "Interest: the interest");
+    CHECK(line_is(11, "Saved instead, it grows to: 699179.80"), "Interest: compounded");
+    /* type a new amount, then Return */
+    struct step s[16];
+    int n = 0;
+    typed("250000\r", s, &n);
+    s[n++] = (struct step){ MOVE, 300, 300 };
+    drive(s, n);
+    CHECK(line_is(8, "Monthly payment: 1580.17"), "Interest: 250000 typed in, Return");
+    n = 0;
+    typed("x\r", s, &n);
+    drive(s, n);
+    CHECK(line_is(8, "Please type a number in each box."), "Interest: not a number");
+    struct step quit[] = { { CMDKEY, 'q', 0 }, { MOVE, 300, 300 } };
+    drive(quit, 2);
+    run_to_end("Interest", 20000000);
+    CHECK(app.done && !app.crashed, "Command-Q quits Interest (%s)", app.why);
+    printf("  Interest: %llu instructions, %llu traps\n", (unsigned long long)app.cpu.instructions,
+           (unsigned long long)app.traps);
+    mac68k_unload(&app);
+    CloseResFile(rf);
+}
+
+/* ---- Plotter, built with Retro68 for a 68881 (apps68k/retro68/plotter) ----
+ * Its values, worked out with coprocessor instructions, must be the true
+ * ones to twelve places; its count of points in the Mandelbrot set must be
+ * the host's, worked out the same way in the same 80-bit format (the x87's
+ * on an x86 host); and the plot must be drawn. */
+static long plotter_count(void)
+{
+    long count = 0;
+    for (int y = 0; y < 64; y++)
+        for (int x = 0; x < 96; x++) {
+            volatile long double cx = -2.2L + x * (3.0L / 96), cy = 1.0L - y * (2.0L / 64);
+            volatile long double zx = 0, zy = 0;
+            int i = 0;
+            while (i < 64 && zx * zx + zy * zy <= 4.0L) {
+                long double t = zx * zx - zy * zy + cx;
+                zy = 2 * zx * zy + cy;
+                zx = t;
+                i++;
+            }
+            count += i == 64;
+        }
+    return count;
+}
+
+static void test_plotter(const char *path)
+{
+    int16_t rf = open_appledouble(path);
+    CHECK(rf > 0 && mac68k_is_app(rf), "Plotter is a 68k application");
+    if (rf <= 0)
+        return;
+    UseResFile(rf);
+    if (launch(rf, "Plotter")) {
+        CloseResFile(rf);
+        return;
+    }
+    struct step idle[] = { { MOVE, 300, 300 }, { MOVE, 300, 300 } };
+    drive(idle, 2);
+    CHECK(!app.crashed, "Plotter runs (%s)", app.why);
+    CHECK(line_is(1, "Square root of 2: 1.414213562373"), "Plotter: FSQRT");
+    CHECK(line_is(2, "Pi, from the constant ROM: 3.141592653590"), "Plotter: FMOVECR");
+    CHECK(line_is(3, "sin 1 + cos 1: 1.381773290676"), "Plotter: FSIN, FCOS");
+    CHECK(line_is(4, "e: 2.718281828459"), "Plotter: FETOX");
+#if defined(__x86_64__) || defined(__i386__)
+    char want[64];
+    snprintf(want, sizeof want, "Points in the Mandelbrot set: %ld", plotter_count());
+    CHECK(line_is(5, want), "Plotter: the Mandelbrot set's points, as on the x87");
+#endif
+    /* the plot (content at 60,50; the box at 84,104 in it; 2 pixels a point):
+     * c = -0.2 is inside, c = -2.2 + i is not */
+    CHECK(px(60 + 84 + 2 * 64, 50 + 104 + 2 * 32) == 0x000000, "Plotter: a point in the set is black");
+    CHECK(px(60 + 84 + 4, 50 + 104 + 4) != 0x000000, "Plotter: a point outside is not");
+    struct step quit[] = { { CMDKEY, 'q', 0 }, { MOVE, 300, 300 } };
+    drive(quit, 2);
+    run_to_end("Plotter", 20000000);
+    CHECK(app.done && !app.crashed, "Command-Q quits Plotter (%s)", app.why);
+    printf("  Plotter: %llu instructions, %llu traps\n", (unsigned long long)app.cpu.instructions,
+           (unsigned long long)app.traps);
+    mac68k_unload(&app);
+    CloseResFile(rf);
+}
+
+/* ---- Gazette, built with Retro68 (apps68k/retro68/gazette): milestone 8i's Toolbox ---- */
+static void test_gazette(const char *path)
+{
+    int16_t rf = open_appledouble(path);
+    CHECK(rf > 0 && mac68k_is_app(rf), "Gazette is a 68k application");
+    if (rf <= 0)
+        return;
+    UseResFile(rf);
+    if (launch(rf, "Gazette")) {
+        CloseResFile(rf);
+        return;
+    }
+    struct step idle[] = { { MOVE, 300, 300 }, { MOVE, 300, 300 } };
+    drive(idle, 2);
+    CHECK(!app.crashed, "Gazette runs (%s)", app.why);
+    CHECK(line_is(1, "Tuesday, December 8, 2026"), "Gazette: IUDateString, long");
+    CHECK(line_is(2, "12/8/26 1:05 PM, inches, itl0 and itl1"), "Gazette: short date, IUTimeString, IUMetric, IUGetIntl");
+    CHECK(line_is(3, "Apple apple banana \x83" "clair eclair zebra"), "Gazette: IUMagString's order");
+    CHECK(line_is(4, "Process: Gazette, an APPL, found in the list of 1"), "Gazette: Process Manager");
+    CHECK(line_is(5, "Scrap: 24 bytes back, \"Hello from the clipboard\"; no PICT: -102"), "Gazette: Scrap Manager");
+    CHECK(line_is(6, "PackBits: 64 bytes to 20, unpacked the same; StuffHex CAFE"), "Gazette: PackBits, UnpackBits, StuffHex");
+    CHECK(line_is(7, "StringToDate: 12/25/2026, a Friday, day 359; 10 characters, status 2"), "Gazette: Script Manager dates");
+    CHECK(line_is(8, "KeyTranslate: Aq; a senten\xc9 (truncated); time goes on"), "Gazette: KeyTranslate, TruncString, Microseconds");
+    CHECK(line_is(9, "TempNewHandle: 1000 bytes (the size is right); some free"), "Gazette: temporary memory");
+    CHECK(line_is(11, "Print Manager: PrError -43, a page of 540 x 720 at 72 dpi; a standard filter"),
+          "Gazette: Print Manager (no printer), GetStdFilterProc");
+    struct step q[] = { { CMDKEY, 'q', 0 } };
+    run_script(q, 1);
+    run_to_end("Gazette", 20000000);
+    CHECK(app.done && !app.crashed, "Command-Q quits Gazette (%s)", app.why);
+    printf("  Gazette: %llu instructions, %llu traps\n", (unsigned long long)app.cpu.instructions,
+           (unsigned long long)app.traps);
+    mac68k_unload(&app);
+    CloseResFile(rf);
+}
+
+
+/* ---- Courier, built with Retro68 (apps68k/retro68/courier): Apple events ----
+ * It is high-level-event aware, so it is sent Open Application when it
+ * starts; it installs handlers, sends itself events, and is then sent Open
+ * Documents while it runs, as the Finder does. Command-Q sends it Quit. */
+static void test_courier(const char *path)
+{
+    int16_t rf = open_appledouble(path);
+    CHECK(is_app(rf), "Courier is an application");
+    if (rf <= 0)
+        return;
+    UseResFile(rf);
+    if (launch(rf, "Courier")) {
+        CloseResFile(rf);
+        return;
+    }
+    CHECK(app.ae_aware, "Courier's SIZE says it takes high-level events");
+    struct step idle[] = { { MOVE, 300, 300 }, { MOVE, 300, 300 } };
+    drive(idle, 2);
+    CHECK(!app.crashed, "Courier runs (%s)", app.why);
+    CHECK(line_is(1, "Gestalt: Apple events are there"), "Courier: Gestalt 'evnt'");
+    CHECK(line_is(2, "Open Application (refcon 7)"), "Courier: oapp delivered");
+    CHECK(line_is(3, "Handlers: 6 installed, oapp's found again, none for 'none'"), "Courier: AEGetEventHandler");
+    CHECK(line_is(4, "Ping 41: pong 42"), "Courier: AESend to itself, kAEWaitReply");
+    CHECK(line_is(5, "An event with no handler: AESend 0, the reply's error -1708"), "Courier: errAEEventNotHandled");
+    void *data;
+    uint32_t len;
+    if (!vfs_read_file("/NINEBOOT/Jotter Note", &data, &len, 4096)) {
+        CHECK(mac68k_open_document(&app, "/NINEBOOT/Jotter Note"), "Open Documents is sent to it while it runs");
+        drive(idle, 2);
+        CHECK(line_is(6, "Open Documents: Jotter Note (1 document)"), "Courier: odoc with an FSSpec");
+    } else {
+        printf("  (no card mounted: Open Documents while running was not tried)\n");
+    }
+    struct step q[] = { { CMDKEY, 'q', 0 } };
+    run_script(q, 1);
+    run_to_end("Courier", 20000000);
+    CHECK(app.done && !app.crashed, "Command-Q quits Courier through its quit handler (%s)", app.why);
+    printf("  Courier%s: %llu instructions, %llu Toolbox calls\n", app.ppc ? " (PowerPC)" : "", ran(&app),
+           calls(&app));
+    mac68k_unload(&app);
+    CloseResFile(rf);
+}
+
+/* ---- Telegraph and Courier together (8k): Apple events between them ----
+ * As the Process Manager does: Courier is process 1, Telegraph process 2,
+ * the Finder process 0 (here a stand-in that answers Open Documents).
+ * Telegraph runs; while it waits in AESend, Courier runs. */
+static struct mac68k_app app2;
+static struct mac68k_app *tp[3] = { NULL, &app, &app2 };
+static int running = 1;
+static GrafPtr ports[3];
+static int16_t curres[3];
+static struct mac68k_ae finder_ev;
+static uint32_t finder_cls, finder_id;
+static char finder_path[256];
+
+static int t_current(void) { return running; }
+static const char *t_name(int p)
+{
+    if (p == 0)
+        return "Finder";
+    if (p < 1 || p > 2 || !tp[p]->a5 || tp[p]->done)
+        return NULL;
+    return p == 1 ? "Courier" : "Telegraph";
+}
+static const char *t_path(int p) { return !t_name(p) || !p ? NULL : p == 1 ? "/NINEBOOT/Courier" : "/NINEBOOT/Telegraph"; }
+
+static void switch_proc(int p)
+{
+    GetPort(&ports[running]);
+    curres[running] = CurResFile();
+    running = p;
+    SetPort(ports[p]);
+    UseResFile(curres[p]);
+    mac68k_current = tp[p];
+    mac68k_sync(tp[p]);
+}
+
+static OSErr t_reply(int to, Handle reply, int16_t rtid, uint8_t mode)
+{
+    if (to == 0 || !t_name(to))
+        return -600;
+    return mac68k_ae_reply(tp[to], reply, rtid, mode == 2) ? noErr : -609;
+}
+
+static OSErr t_send(int to, const struct mac68k_ae *ae)
+{
+    if (to == 0) {
+        if (finder_ev.ev)
+            return memFullErr;
+        finder_ev = *ae;
+        return noErr;
+    }
+    if (!t_name(to))
+        return -600;
+    return mac68k_ae_post(tp[to], ae) ? noErr : -609;
+}
+
+static void fake_finder(void)
+{
+    if (!finder_ev.ev)
+        return;
+    char paths[1][256];
+    int n = mac68k_ae_read(finder_ev.ev, &finder_cls, &finder_id, paths, 1);
+    if (n)
+        snprintf(finder_path, sizeof finder_path, "%s", paths[0]);
+    Handle r = mac68k_ae_answer(finder_ev.rtid, n ? noErr : -1715);
+    if (r && t_reply(finder_ev.from, r, finder_ev.rtid, finder_ev.mode) != noErr)
+        DisposeHandle(r);
+    DisposeHandle(finder_ev.ev);
+    finder_ev.ev = 0;
+}
+
+static bool t_wait(struct mac68k_app *w, uint32_t until, int from)
+{
+    int me = running;
+    bool ok = true;
+    nested++;
+    while (!w->ae_reply) {
+        if (from == 0) {
+            fake_finder();
+            break;
+        }
+        if (!t_name(from)) {
+            ok = false;
+            break;
+        }
+        if (TickCount() >= until)
+            break;
+        switch_proc(from);
+        mac68k_run(tp[from], 20000);
+        switch_proc(me);
+        clock_us += 16667;
+    }
+    nested--;
+    return ok;
+}
+
+static void run_other(int p, uint64_t budget)        /* let process p run a while */
+{
+    int me = running;
+    switch_proc(p);
+    for (int i = 0; i < 20 && !tp[p]->done; i++)
+        mac68k_run(tp[p], budget / 20);
+    switch_proc(me);
+}
+
+static void drive2(const struct step *s, int n)
+{
+    run_script(s, n);
+    for (int i = 0; i < 400 && pos < nscript && !app2.done; i++)
+        mac68k_run(&app2, 20000);
+    for (int i = 0; i < 20 && !app2.done; i++)
+        mac68k_run(&app2, 20000);
+}
+
+static WindowPtr window_titled(const char *want)
+{
+    for (WindowPtr w = wm_first_window(); w; w = GetNextWindow(w)) {
+        Str255 t;
+        GetWTitle(w, t);
+        if (t[0] == strlen(want) && !memcmp(t + 1, want, t[0]))
+            return w;
+    }
+    return 0;
+}
+
+static void click_at(int x, int y)
+{
+    struct step s[] = { { MOVE, x, y }, { DOWN, x, y }, { UP, x, y }, { MOVE, x, y } };
+    drive2(s, 4);
+}
+
+static void test_telegraph(const char *courier, const char *telegraph)
+{
+    /* The applications' files, as the Process Manager knows them: their
+     * Finder info gives their signatures. */
+    CHECK(!vfs_write_file("/NINEBOOT/Courier", "", 0) &&
+          !vfs_set_finder_info("/NINEBOOT/Courier", FOUR_CC('A', 'P', 'P', 'L'), FOUR_CC('N', 'f', 'C', 'o'), 0) &&
+          !vfs_write_file("/NINEBOOT/Telegraph", "", 0) &&
+          !vfs_set_finder_info("/NINEBOOT/Telegraph", FOUR_CC('A', 'P', 'P', 'L'), FOUR_CC('N', 'f', 'T', 'g'), 0),
+          "Courier and Telegraph on the card");
+    int16_t rf1 = open_appledouble(courier), rf2 = open_appledouble(telegraph);
+    CHECK(is_app(rf1) && is_app(rf2), "Courier and Telegraph are applications");
+    if (rf1 <= 0 || rf2 <= 0)
+        return;
+    mac68k_hooks.proc_current = t_current;
+    mac68k_hooks.proc_name = t_name;
+    mac68k_hooks.proc_path = t_path;
+    mac68k_hooks.ae_send = t_send;
+    mac68k_hooks.ae_reply = t_reply;
+    mac68k_hooks.ae_wait = t_wait;
+    running = 1;
+    UseResFile(rf1);
+    if (launch(rf1, "Courier"))
+        return;
+    struct step idle[] = { { MOVE, 600, 700 }, { MOVE, 600, 700 } };
+    drive(idle, 2);
+    CHECK(!app.crashed && line_is(2, "Open Application (refcon 7)"), "Courier runs (%s)", app.why);
+
+    GrafPtr wmgr;
+    GetWMgrPort(&wmgr);
+    ports[2] = wmgr;
+    UseResFile(rf2);
+    curres[2] = rf2;
+    char why[120] = "";
+    int r = load_any(&app2, rf2, "Telegraph", why, sizeof why);
+    CHECK(r == 0, "Telegraph: load: %s", why);
+    if (r)
+        return;
+    mac68k_files(&app2, "/NINEBOOT", NULL);
+    switch_proc(2);
+    drive2(idle, 2);
+    WindowPtr tg = window_titled("Telegraph"), co = window_titled("Courier");
+    CHECK(!app2.crashed && tg && co, "Telegraph runs beside Courier (%s)", app2.why);
+    CHECK(line_of(tg, 5, "Courier is running"), "Telegraph finds Courier by its signature (GetNextProcess)");
+
+    click_at(126, 470);                         /* Ping Courier */
+    CHECK(line_of(tg, 6, "Ping 41: Courier answered 42 and \"pong\""), "Telegraph: ping, kAEWaitReply, Courier's reply");
+    click_at(236, 470);                         /* Send a Note */
+    CHECK(line_of(tg, 7, "Note: sent \"Hello from Telegraph\", no reply wanted"), "Telegraph: kAENoReply");
+    run_other(1, 200000);
+    CHECK(line_of(co, 6, "Note from Telegraph: Hello from Telegraph"), "Courier: the note, and who sent it");
+    click_at(346, 470);                         /* Open Letter: to the Finder */
+    CHECK(finder_cls == FOUR_CC('a', 'e', 'v', 't') && finder_id == FOUR_CC('o', 'd', 'o', 'c') &&
+          !strcmp(finder_path, "/NINEBOOT/Mac Documents/Letter for Courier"),
+          "the Finder got Open Documents for the letter (\"%s\")", finder_path);
+    CHECK(line_of(tg, 8, "Finder: it opened \"Letter for Courier\""), "Telegraph: the Finder's reply");
+    click_at(456, 470);                         /* Quit Courier */
+    CHECK(line_of(tg, 9, "Quit: Courier agreed to quit"), "Telegraph: Courier answered Quit Application");
+    run_other(1, 2000000);
+    CHECK(app.done && !app.crashed, "Courier quit when Telegraph asked (%s)", app.why);
+    drive2(idle, 2);
+    CHECK(line_of(tg, 5, "Courier isn't running"), "Telegraph sees Courier gone");
+    click_at(126, 470);
+    CHECK(line_of(tg, 6, "Ping 41: error -600 (it isn't running)"), "Telegraph: procNotFound");
+    printf("  Telegraph and Courier%s: %llu and %llu instructions\n", app.ppc ? " (PowerPC)" : "", ran(&app2),
+           ran(&app));
+
+    mac68k_unload(&app);
+    CloseResFile(rf1);
+    DeleteMenu(128);                            /* Courier's menus go with it */
+    DeleteMenu(129);
+    struct step q[] = { { CMDKEY, 'q', 0 } };
+    drive2(q, 1);
+    CHECK(app2.done && !app2.crashed, "Command-Q quits Telegraph (%s)", app2.why);
+    mac68k_unload(&app2);
+    CloseResFile(rf2);
+    mac68k_hooks.proc_current = NULL;
+    mac68k_hooks.proc_name = NULL;
+    mac68k_hooks.proc_path = NULL;
+    mac68k_hooks.ae_send = NULL;
+    mac68k_hooks.ae_reply = NULL;
+    mac68k_hooks.ae_wait = NULL;
+}
+
+int main(int argc, char **argv)
+{
+    if (argc < 4) { printf("usage: test_mac68k ROM.rsrc System.rsrc TESTDIR [._Hello68k] [CARD.img ._Jotter]\n"); return 2; }
+    const char *hello = NULL, *card = NULL, *jotter = NULL;
+    for (int i = 4; i < argc; i++) {
+        if (strstr(argv[i], "._Hello68k"))
+            hello = argv[i];
+        else if (strstr(argv[i], "._Jotter"))
+            jotter = argv[i];
+        else if (strstr(argv[i], ".img"))
+            card = argv[i];
+    }
+    uint32_t size = 24u << 20;
+    guest_init(calloc(1, size), size);
+    InitZone(0x10000, size, 256);       /* below: low memory, as in the kernel */
+    open_path(argv[1]);
+    open_path(argv[2]);
+    screen = NewPtrClear(SW * SH * 4);
+    qd_init_screen(screen, SW, SH, SW * 4);
+    InitGraf(NewPtrClear(256) + 200);
+    em_hooks = (struct em_hooks){ .wait = fake_wait, .now_us = fake_now, .high_level = high_level };
+    Rect sb = { 0, 0, SH, SW };
+    em_init(&sb, (Point){ 200, 300 });
+    InitWindows();
+    InitMenus();
+    GrafPtr wmgr;
+    GetWMgrPort(&wmgr);
+    SetPort(wmgr);
+    mac68k_hooks.log = logmsg;
+
+    /* ---- the hand-written programs ---- */
+    char path[512];
+    snprintf(path, sizeof path, "%s/traps.rsrc", argv[3]);
+    int16_t rf = open_path(path);
+    CHECK(mac68k_is_app(rf), "traps.rsrc is a 68k application");
+    if (!launch(rf, "traps")) {
+        uint32_t a5 = app.a5;
+        CHECK(rd16(0x934) == 32 && rd32(0x904) == a5, "CurJTOffset, CurrentA5 in low memory");
+        run_to_end("traps", 200000);
+        CHECK(!app.crashed, "traps: ended normally (%s)", app.why);
+        Handle h = rd32(a5 - 4);
+        CHECK(h && GetHandleSize(h) == 300 && (int32_t)rd32(a5 - 8) == 300, "NewHandle, SetHandleSize, GetHandleSize: %d",
+              (int)rd32(a5 - 8));
+        CHECK(rd32(a5 - 12) == 42 && app.seg[2], "a routine in CODE 2, through the jump table and _LoadSeg");
+        CHECK(rd16(app.jt + 8 + 2) == 0x4EF9 && rd32(app.jt + 8 + 4) == deref(app.seg[2]) + 4,
+              "the jump table entry now jumps into the loaded segment");
+        CHECK(rd32(a5 - 16) == TickCount() || rd32(a5 - 16) + 2 >= TickCount(), "TickCount");
+        CHECK(rd32(a5 - 20) == 0x0700, "Gestalt('sysv')");
+        CHECK(rd32(a5 - 24) != rd32(a5 - 28) && rd32(a5 - 32) == rd32(a5 - 28),
+              "trap addresses: WaitNextEvent is there, Launch is _Unimplemented's");
+        CHECK(rd8(a5 - 96) == 5 && !memcmp(G(a5 - 95), "-1234", 5) && (int32_t)rd32(a5 - 36) == -1234,
+              "NumToString, StringToNum");
+        CHECK(rd32(a5 - 40) == 2 && rd32(a5 - 44) && !FrontWindow(),
+              "Alert with a 68k filter procedure: it was called with the alert and chose item 2 (got %d)",
+              (int)rd32(a5 - 40));
+        printf("  traps: %llu instructions, %llu traps\n", (unsigned long long)app.cpu.instructions,
+               (unsigned long long)app.traps);
+        mac68k_unload(&app);
+    }
+    CloseResFile(rf);
+
+    expect_crash(argv[3], "illegal.rsrc", "doesn't know ($4AFC");
+    expect_crash(argv[3], "missing.rsrc", "Launch");
+    expect_crash(argv[3], "buserr.rsrc", "$F0000000");
+    snprintf(path, sizeof path, "%s/files.rsrc", argv[3]);
+    rf = open_path(path);
+    if (!launch(rf, "files")) {
+        run_to_end("files", 1000);
+        int16_t e = (int16_t)rd32(app.a5 - 4);
+        CHECK(!app.crashed && e < 0 && (int16_t)rd16(app.a5 - 80 + 16) == e,
+              "files: _Open of nothing: an error in D0 and ioResult (%d), no crash (%s)", e, app.why);
+        mac68k_unload(&app);
+    }
+    CloseResFile(rf);
+
+    /* SetDialogItem's parameters, in Pascal order on the stack */
+    snprintf(path, sizeof path, "%s/dialog.rsrc", argv[3]);
+    rf = open_path(path);
+    UseResFile(rf);
+    if (!launch(rf, "dialog")) {
+        run_to_end("dialog", 2000);
+        uint32_t a5 = app.a5;
+        Rect got;
+        rd_rect(a5 - 28, &got);
+        CHECK(!app.crashed && rd32(a5 - 4), "dialog: GetNewDialog from DLOG 128 (%s)", app.why);
+        CHECK(rd16(a5 - 8) == 8 && rd32(a5 - 12) == 0x12345678 && got.top == 20 && got.left == 30 &&
+              got.bottom == 40 && got.right == 200,
+              "dialog: SetDialogItem's type, handle and box read back (%d %08x %d,%d,%d,%d)", rd16(a5 - 8),
+              rd32(a5 - 12), got.top, got.left, got.bottom, got.right);
+        CHECK(!FrontWindow(), "dialog: DisposeDialog closed it");
+        mac68k_unload(&app);
+    }
+    CloseResFile(rf);
+
+    /* a window whose definition is a 68k 'WDEF' (8f) */
+    snprintf(path, sizeof path, "%s/wdef.rsrc", argv[3]);
+    rf = open_path(path);
+    UseResFile(rf);
+    if (!launch(rf, "wdef")) {
+        run_to_end("wdef", 5000);
+        uint32_t a5 = app.a5;
+        int n[7];
+        for (int m = 0; m < 7; m++)
+            n[m] = (int16_t)rd16(a5 - 120 + 2 * m);
+        CHECK(!app.crashed && rd32(a5 - 4), "wdef: NewWindow (%s)", app.why);
+        CHECK(n[3] == 1 && n[2] >= 1 && n[0] >= 1 && n[1] >= 1 && n[4] == 1,
+              "wdef: messages new %d, calcRgns %d, draw %d, hit %d, dispose %d", n[3], n[2], n[0], n[1], n[4]);
+        CHECK(rd32(a5 - 12) == inContent && rd32(a5 - 8) == rd32(a5 - 4),
+              "wdef: FindWindow in its region: the WDEF's wInContent (%d)", (int)rd32(a5 - 12));
+        CHECK(rd32(a5 - 16) == inDesk, "wdef: FindWindow outside its region: inDesk (%d)", (int)rd32(a5 - 16));
+        CHECK(!FrontWindow(), "wdef: DisposeWindow");
+        mac68k_unload(&app);
+    }
+    CloseResFile(rf);
+
+    /* a control whose definition is a 68k 'CDEF' (8f) */
+    snprintf(path, sizeof path, "%s/cdef.rsrc", argv[3]);
+    rf = open_path(path);
+    UseResFile(rf);
+    if (!launch(rf, "cdef")) {
+        run_to_end("cdef", 5000);
+        uint32_t a5 = app.a5;
+        int n[9];
+        for (int m = 0; m < 9; m++)
+            n[m] = (int16_t)rd16(a5 - 160 + 2 * m);
+        CHECK(!app.crashed && rd32(a5 - 8), "cdef: NewControl (%s)", app.why);
+        CHECK(n[3] == 1 && n[0] >= 1 && n[1] == 1 && n[4] == 1,
+              "cdef: messages init %d, draw %d, test %d, dispose %d", n[3], n[0], n[1], n[4]);
+        CHECK(rd32(a5 - 16) >> 8 & 0xff, "cdef: drawCntl painted the control (GetPixel %08x)", rd32(a5 - 16));
+        CHECK(rd32(a5 - 12) == inButton, "cdef: TestControl gives the CDEF's part (%d)", (int)rd32(a5 - 12));
+        CHECK(!FrontWindow(), "cdef: DisposeWindow");
+        mac68k_unload(&app);
+    }
+    CloseResFile(rf);
+
+    /* a menu whose definition is a 68k 'MDEF' (8f) */
+    snprintf(path, sizeof path, "%s/mdef.rsrc", argv[3]);
+    rf = open_path(path);
+    UseResFile(rf);
+    if (!launch(rf, "mdef")) {
+        struct step ms[] = { { DOWN, 30, 5 }, { MOVE, 40, 40 }, { MOVE, 41, 41 }, { UP, 41, 41 } };
+        steps(ms, 4);
+        run_to_end("mdef", 100000);
+        uint32_t a5 = app.a5;
+        int n[4];
+        for (int m = 0; m < 4; m++)
+            n[m] = (int16_t)rd16(a5 - 180 + 2 * m);
+        CHECK(!app.crashed && rd32(a5 - 4), "mdef: GetMenu (%s)", app.why);
+        CHECK(n[2] >= 1 && n[0] == 1 && n[1] >= 1, "mdef: messages size %d, draw %d, choose %d", n[2], n[0], n[1]);
+        CHECK(rd32(a5 - 12) == (100u << 16 | 40), "mdef: mSizeMsg's size (%08x)", rd32(a5 - 12));
+        CHECK(rd32(a5 - 8) == (200u << 16 | 2), "mdef: MenuSelect gives the MDEF's item (%08x)", rd32(a5 - 8));
+        mac68k_unload(&app);
+    }
+    CloseResFile(rf);
+
+    /* SANE: FP68K, Elems68K and Pack7's decimal calls (8g) */
+    snprintf(path, sizeof path, "%s/sane.rsrc", argv[3]);
+    rf = open_path(path);
+    if (!launch(rf, "sane")) {
+        run_to_end("sane", 10000);
+        uint32_t a5 = app.a5;
+        CHECK(!app.crashed, "sane: ended normally (%s)", app.why);
+        static const uint8_t third[10] = { 0x3f, 0xfd, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xab };
+        CHECK(!memcmp(G(a5 - 20), third, 10), "sane: FDIVI 1 / 3");
+        CHECK(rd8(a5 - 100) == 0 && (int16_t)rd16(a5 - 98) == -10 && rd8(a5 - 96) == 10 &&
+              !memcmp(G(a5 - 95), "3333333333", 10), "sane: FX2DEC to 10 digits");
+        CHECK(rd8(a5 - 200) == 14 && !memcmp(G(a5 - 199), "3.333333333e-1", 14), "sane: Dec2Str \"%.*s\"",
+              rd8(a5 - 200), (const char *)G(a5 - 199));
+        CHECK(rd8(a5 - 162) == 0xff && rd8(a5 - 164) == 0xff, "sane: FCMPX 1/3 < 0.5 sets N and C");
+        CHECK(rd16(a5 - 54) == 3, "sane: log2 8 through Elems68K, FX2I: %d", (int16_t)rd16(a5 - 54));
+        CHECK(rd16(a5 - 56) == 10 && rd8(a5 - 142) == 0 && rd8(a5 - 140) == 1 && rd8(a5 - 136) == 3,
+              "sane: PStr2Dec stops at the x (index %d)", (int16_t)rd16(a5 - 56));
+        CHECK(rd32(a5 - 150) == 0xC0938800 && rd32(a5 - 146) == 0, "sane: FDEC2D -1250 (%08x)", rd32(a5 - 150));
+        CHECK(rd16(a5 - 160) == 0x1000, "sane: the environment has inexact (%04x)", rd16(a5 - 160));
+        mac68k_unload(&app);
+    }
+    CloseResFile(rf);
+
+    /* the Sound Manager through its traps and _SoundDispatch (11e) */
+    snprintf(path, sizeof path, "%s/sound.rsrc", argv[3]);
+    rf = open_path(path);
+    if (!launch(rf, "sound")) {
+        int open_before = snd_channels_open();
+        run_to_end("sound", 2000);
+        uint32_t a5 = app.a5;
+        CHECK(!app.crashed, "sound: ended normally (%s)", app.why);
+        CHECK(rd32(a5 - 8) == 0 && rd32(a5 - 4), "sound: SndNewChannel gave a channel (%d)", (int16_t)rd32(a5 - 8));
+        CHECK(rd32(a5 - 12) == SndSoundManagerVersion(), "sound: SndSoundManagerVersion %08x", rd32(a5 - 12));
+        CHECK(rd32(a5 - 16) == 0, "sound: SndDoCommand freqDurationCmd (%d)", (int16_t)rd32(a5 - 16));
+        CHECK(rd32(a5 - 20) == 0 && rd8(a5 - 80 + 12) == 1,
+              "sound: SndChannelStatus says busy with the note (%d, busy %d)", (int16_t)rd32(a5 - 20), rd8(a5 - 68));
+        CHECK(rd32(a5 - 24) == 0 && snd_channels_open() == open_before,
+              "sound: SndDisposeChannel (%d), no channel left open", (int16_t)rd32(a5 - 24));
+        mac68k_unload(&app);
+    }
+    CloseResFile(rf);
+
+    /* traps added for compatibility (12) */
+    snprintf(path, sizeof path, "%s/compat.rsrc", argv[3]);
+    rf = open_path(path);
+    if (!launch(rf, "compat")) {
+        run_to_end("compat", 2000);
+        uint32_t a5 = app.a5;
+        CHECK(!app.crashed, "compat: ended normally (%s)", app.why);
+        CHECK(rd32(a5 - 4) == 0x18000 && rd32(a5 - 8) == 16, "compat: FixDiv %08x, BitShift %d", rd32(a5 - 4),
+              rd32(a5 - 8));
+        CHECK(rd32(a5 - 12) == (29u << 16 | 20), "compat: PinRect %08x", rd32(a5 - 12));
+        CHECK(rd32(a5 - 16) == 0, "compat: SystemEdit false");
+        CHECK(rd32(a5 - 40) == 0xfffffffe && rd32(a5 - 36) == 0, "compat: LongMul %08x %08x", rd32(a5 - 40), rd32(a5 - 36));
+        CHECK(rd32(a5 - 20) == rd32(a5 - 24), "compat: the stack is where it was (%08x, %08x)", rd32(a5 - 20),
+              rd32(a5 - 24));
+        mac68k_unload(&app);
+    }
+    CloseResFile(rf);
+
+    /* ---- Hello 68k, compiled with clang ---- */
+    if (hello) {
+        rf = open_appledouble(hello);
+        CHECK(rf > 0 && mac68k_is_app(rf), "Hello68k is a 68k application");
+        UseResFile(rf);                 /* as the Process Manager does: its resources come first */
+        if (rf > 0 && !launch(rf, "Hello 68k")) {
+            /* a click in the window (WIND 128: 70,60 - 380,540), then Command-Q */
+            struct step s[] = { { MOVE, 300, 300 }, { MOVE, 300, 300 }, { DOWN, 200, 250 }, { UP, 200, 250 },
+                                { MOVE, 200, 250 }, { MOVE, 200, 250 } };
+            run_script(s, 6);
+            for (int i = 0; i < 200 && pos < nscript && !app.done; i++)
+                mac68k_run(&app, 20000);
+            CHECK(!app.crashed, "Hello 68k: running (%s)", app.why);
+            WindowPtr w = FrontWindow();
+            CHECK(w && rd32(app.qd_port_var) == w, "its window is in front, and qd.thePort is it");
+            /* text in the window's top band, the purple spot where we clicked */
+            int dark = 0;
+            for (int y = 80; y < 100; y++)
+                for (int x = 70; x < 250; x++)
+                    dark += px(x, y) == 0x000000;
+            CHECK(dark > 100, "\"Hello from 68k code!\" drawn (%d black pixels)", dark);
+            CHECK(px(200, 250) == 0x662397, "the click left a purple mark (pixel %06x)", px(200, 250));
+            CHECK(px(200 + 20, 250) != 0x662397, "only 12 pixels wide");
+            if (getenv("MAC68K_SHOT")) {   /* a picture of the screen, to look at */
+                FILE *f = fopen(getenv("MAC68K_SHOT"), "wb");
+                fprintf(f, "P6\n%d %d\n255\n", SW, SH);
+                for (int y = 0; y < SH; y++)
+                    for (int x = 0; x < SW; x++) {
+                        uint32_t v = px(x, y);
+                        fputc((int)(v >> 16), f), fputc((int)(v >> 8 & 255), f), fputc((int)(v & 255), f);
+                    }
+                fclose(f);
+            }
+            struct step q[] = { { CMDKEY, 'q', 0 } };
+            run_script(q, 1);
+            run_to_end("Hello 68k", 20000000);
+            CHECK(app.done && !app.crashed, "Command-Q quits it (%s)", app.why);
+            printf("  Hello 68k: %llu instructions, %llu traps\n", (unsigned long long)app.cpu.instructions,
+                   (unsigned long long)app.traps);
+            mac68k_unload(&app);
+        }
+    } else {
+        printf("  (no ._Hello68k given: the compiled application was not tried)\n");
+    }
+
+    if (card && jotter)
+        test_jotter(card, jotter);
+    else
+        printf("  (no card image and ._Jotter given: Jotter was not tried)\n");
+
+    const char *almanac = getenv("NINEFOLD_ALMANAC");
+    if (almanac)
+        test_almanac(almanac);
+    else
+        printf("  (NINEFOLD_ALMANAC not set: Almanac, built with Retro68, was not tried)\n");
+    const char *interest = getenv("NINEFOLD_INTEREST");
+    if (interest)
+        test_interest(interest);
+    else
+        printf("  (NINEFOLD_INTEREST not set: Interest, built with Retro68, was not tried)\n");
+    const char *plotter = getenv("NINEFOLD_PLOTTER");
+    if (plotter)
+        test_plotter(plotter);
+    else
+        printf("  (NINEFOLD_PLOTTER not set: Plotter, built with Retro68 for a 68881, was not tried)\n");
+    const char *gazette = getenv("NINEFOLD_GAZETTE");
+    if (gazette)
+        test_gazette(gazette);
+    else
+        printf("  (NINEFOLD_GAZETTE not set: Gazette, built with Retro68, was not tried)\n");
+    const char *courier = getenv("NINEFOLD_COURIER");
+    if (courier)
+        test_courier(courier);
+    else
+        printf("  (NINEFOLD_COURIER not set: Courier, built with Retro68, was not tried)\n");
+    const char *telegraph = getenv("NINEFOLD_TELEGRAPH");
+    if (courier && telegraph && card && jotter)
+        test_telegraph(courier, telegraph);
+    else
+        printf("  (NINEFOLD_TELEGRAPH, NINEFOLD_COURIER or the card not given: Telegraph was not tried)\n");
+
+    /* 9c: the same programs built for the PowerPC, under the same checks */
+    const char *almanac_ppc = getenv("NINEFOLD_PPC_ALMANAC");
+    const char *courier_ppc = getenv("NINEFOLD_PPC_COURIER");
+    const char *telegraph_ppc = getenv("NINEFOLD_PPC_TELEGRAPH");
+    if (almanac_ppc)
+        test_almanac(almanac_ppc);
+    if (courier_ppc)
+        test_courier(courier_ppc);
+    if (courier_ppc && telegraph_ppc && card && jotter)
+        test_telegraph(courier_ppc, telegraph_ppc);
+    const char *abacus = getenv("NINEFOLD_PPC_ABACUS");
+    if (abacus)
+        test_abacus(abacus);
+    if (!almanac_ppc)
+        printf("  (NINEFOLD_PPC_ALMANAC not set: no PowerPC applications were tried; see docs/PPC.md)\n");
+
+    printf("test_mac68k: %s\n", fails ? "FAILED" : "all passed");
+    return fails ? 1 : 0;
+}

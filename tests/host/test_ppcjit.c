@@ -72,6 +72,44 @@ static uint32_t X(uint32_t rd, uint32_t ra, uint32_t rb, uint32_t xo, uint32_t r
 
 static uint32_t disp(void) { return pick(4) ? pick(256) - 128 : rnd(); }
 
+static uint32_t fp_share = 26;    /* 20: no floating point */
+
+static uint32_t freg(void) { return pick(32); }
+
+/* floating point: arithmetic, compares, conversions, the FPSCR, and single
+ * loads and stores; now and then a form the interpreter takes as illegal */
+static uint32_t random_fp(void)
+{
+    static const uint32_t a63[] = { 18, 20, 21, 25, 23, 26, 28, 29, 30, 31, 22, 24 };
+    static const uint32_t a59[] = { 18, 20, 21, 25, 24, 28, 29, 30, 31, 23, 26, 22 };
+    static const uint32_t x63[] = { 0, 32, 12, 14, 15, 72, 72, 40, 264, 136, 583, 64, 38, 70, 134, 711, 1, 100 };
+    static const uint32_t lx[] = { 535, 567, 663, 695, 983, 599, 631, 727, 759 };
+    uint32_t rc = pick(4) == 0;
+    switch (pick(6)) {
+    case 0: case 1:
+        return 63u << 26 | freg() << 21 | freg() << 16 | freg() << 11 | freg() << 6 |
+               a63[pick(pick(8) ? 10 : 12)] << 1 | rc;
+    case 2:
+        return 59u << 26 | freg() << 21 | freg() << 16 | freg() << 11 | freg() << 6 |
+               a59[pick(pick(8) ? 9 : 12)] << 1 | rc;
+    case 3: {
+        uint32_t xo = x63[pick(pick(10) ? 16 : 18)], i = 63u << 26 | xo << 1 | rc;
+        switch (xo) {
+        case 0: case 32: return i | pick(8) << 23 | freg() << 16 | freg() << 11;
+        case 64: return i | pick(8) << 23 | pick(8) << 18;
+        case 134: return i | pick(8) << 23 | pick(16) << 12;
+        case 711: return i | pick(256) << 17 | freg() << 11;
+        case 38: case 70: return i | pick(32) << 21;
+        default: return i | freg() << 21 | freg() << 11;
+        }
+    }
+    case 4:
+        return D(48 + pick(8), freg(), base_reg(), disp());
+    default:
+        return X(freg(), base_reg(), pick(3) ? pick(8) : reg(), lx[pick(9)], 0);
+    }
+}
+
 static uint32_t random_insn(int k)
 {
     static const uint32_t arith[] = { 266, 10, 138, 234, 202, 40, 8, 136, 232, 200, 104, 235, 75, 11, 491, 459 };
@@ -86,7 +124,9 @@ static uint32_t random_insn(int k)
         0x7C6C42E6, 0x7C0007EC, 0x7C60F828, 0x7C60F92D, 0x7CA0E4AA, 0x7CA0E5AA, 0x7C6802A6,
         0x7C0004AC, 0x7C0007AC, 0x7C6FF120, 0x7D400400,
     };
-    switch (pick(20)) {
+    switch (pick(fp_share)) {
+    case 20: case 21: case 22: case 23: case 24: case 25:
+        return random_fp();
     case 0: case 1: case 2: {
         uint32_t ops[] = { 7, 8, 12, 13, 14, 15, 24, 25, 26, 27, 28, 29 };
         uint32_t op = ops[pick(12)];
@@ -149,8 +189,27 @@ static void random_state(struct ppc_cpu *c)
         c->gpr[r] = pick(3) == 0 ? rnd() : pick(3) ? pick(64) : 0xFFFFFFF0u + pick(32);
     for (int r = 24; r < 32; r++)
         c->gpr[r] = 0x10000 + pick(0xB0000);
+    static const uint64_t special[] = {
+        0, 0x8000000000000000ull, 0x7FF0000000000000ull, 0xFFF0000000000000ull,   /* zeros, infinities */
+        0x7FF8000000000000ull, 0x7FF4000000000001ull, 0xFFF8000000000123ull,       /* quiet, signalling NaNs */
+        0x0000000000000001ull, 0x800FFFFFFFFFFFFFull,                              /* denormals */
+        0x3FF0000000000000ull, 0xBFF8000000000000ull, 0x4059000000000000ull,       /* 1, -1.5, 100 */
+        0x47EFFFFFE0000000ull, 0x3810000000000000ull, 0x36A0000000000000ull,       /* single max, min, denormal */
+        0x41DFFFFFFFC00000ull, 0xC1E0000000000000ull, 0x41E0000000000000ull,       /* around the int range */
+    };
     for (int r = 0; r < 32; r++)
-        c->fpr[r] = (uint64_t)rnd() << 32 | rnd();
+        switch (pick(4)) {
+        case 0: c->fpr[r] = special[pick(sizeof special / 8)]; break;
+        case 1: c->fpr[r] = (uint64_t)rnd() << 32 | rnd(); break;
+        default:                                        /* ordinary numbers, some in single range */
+            c->fpr[r] = (uint64_t)(0x3C0 + pick(0x80)) << 52 | ((uint64_t)rnd() << 32 | rnd()) >> 12;
+            if (pick(2))
+                c->fpr[r] &= ~0x1FFFFFFFull;
+            if (pick(2))
+                c->fpr[r] |= 0x8000000000000000ull;
+        }
+    /* rounding mode, enables (as Mac OS has them: FE0/FE1 off), some sticky bits */
+    c->fpscr = pick(3) ? pick(4) : rnd() & 0x9FFFF8FFu;
     c->cr = rnd();
     c->xer = rnd() & 0xE000007F;
     c->lr = CODE + 4 * PROG;
@@ -228,7 +287,7 @@ static int both(const uint32_t *prog, int n, const struct ppc_cpu *init, const u
     ppc_jit_init(&jit, &b, code_buf, CODE_BYTES);
     if (t & 1) {
         bus_cpu = &b;
-        for (int k = 0; k < 20000 && !b.ex.vector; k++)
+        for (int k = 0; b.instructions < 10 * 20000 && !b.ex.vector; k++)
             ppc_run(&b, 1 + (uint64_t)(k % 7));
     } else
         run_interp(&b);
@@ -290,6 +349,42 @@ static void program(const char *what, const uint32_t *prog, int n, void (*setup)
 
 static void loop_setup(struct ppc_cpu *c) { c->gpr[3] = 0x20000; c->gpr[4] = 1000; }
 
+/* one program both ways, timed; the results must be the same */
+static void speed(const char *what, const uint32_t *prog, int n, uint8_t fill)
+{
+    static uint8_t after[MEM_SIZE];
+    static struct ppc_cpu c[2];
+    double t[2];
+    for (int k = 0; k < 2; k++) {
+        memset(mem_a, fill, MEM_SIZE);
+        mem = mem_a;
+        for (int w = 0; w < n; w++)
+            put32(CODE + 4 * w, prog[w]);
+        ppc_init(&c[k], &bus);
+        c[k].pc = CODE;
+        if (k) {
+            c[k].mem = mem_a;
+            c[k].mem_size = MEM_SIZE;
+            ppc_jit_init(&jit, &c[k], code_buf, CODE_BYTES);
+        }
+        struct timespec a, b;
+        clock_gettime(CLOCK_MONOTONIC, &a);
+        bus_cpu = &c[k];
+        ppc_run(&c[k], 1u << 30);
+        clock_gettime(CLOCK_MONOTONIC, &b);
+        t[k] = (double)(b.tv_sec - a.tv_sec) + (double)(b.tv_nsec - a.tv_nsec) / 1e9;
+        if (c[k].ex.vector != PPC_EXC_SYSCALL)
+            printf("FAIL: %s benchmark did not finish\n", what), failures++;
+        if (!k)
+            memcpy(after, mem_a, MEM_SIZE);
+    }
+    if (memcmp(c[0].gpr, c[1].gpr, sizeof c[0].gpr) || memcmp(c[0].fpr, c[1].fpr, sizeof c[0].fpr) ||
+        c[0].fpscr != c[1].fpscr || c[0].instructions != c[1].instructions || memcmp(after, mem_a, MEM_SIZE))
+        printf("FAIL: %s benchmark results differ\n", what), failures++;
+    printf("speed: %s loop of %llu instructions: interpreter %.3f s, translator %.3f s (%.1fx)\n", what,
+           (unsigned long long)c[0].instructions, t[0], t[1], t[0] / t[1]);
+}
+
 int main(int argc, char **argv)
 {
     int count = argc > 1 ? atoi(argv[1]) : 20000;
@@ -349,59 +444,43 @@ int main(int argc, char **argv)
 
     random_tests(count);
 
-    /* speed: a checksum loop over 64 KB, ten times, both ways */
-    {
-        static const uint32_t bench[] = {
-            0x3BE0000A,     /* li r31,10 */
-            0x3C600002,     /* lis r3,2 */
-            0x38804000,     /* li r4,0x4000 */
-            0x7C8903A6,     /* mtctr r4 */
-            0x80A30000,     /* lwz r5,0(r3) */
-            0x7CC62A14,     /* add r6,r6,r5 */
-            0x54C6083E,     /* rotlwi r6,r6,1 */
-            0x7CC62A78,     /* xor r6,r6,r5 */
-            0x38630004,     /* addi r3,r3,4 */
-            0x4200FFEC,     /* bdnz -20 */
-            0x37FFFFFF,     /* addic. r31,r31,-1 */
-            0x4082FFDC,     /* bne -36 */
-            0x44000002,     /* sc */
-        };
-        static uint8_t image[MEM_SIZE];
-        memset(image, 0x5A, MEM_SIZE);
-        struct ppc_cpu init;
-        memset(&init, 0, sizeof init);
-        init.pc = CODE;
-        double t[2];
-        uint64_t c_count = 0, sums[2] = { 0, 0 };
-        for (int k = 0; k < 2; k++) {
-            static struct ppc_cpu c;
-            memcpy(mem_a, image, MEM_SIZE);
-            mem = mem_a;
-            for (int w = 0; w < 13; w++)
-                put32(CODE + 4 * w, bench[w]);
-            ppc_init(&c, &bus);
-            c.pc = CODE;
-            if (k) {
-                c.mem = mem_a;
-                c.mem_size = MEM_SIZE;
-                ppc_jit_init(&jit, &c, code_buf, CODE_BYTES);
-            }
-            struct timespec a, b;
-            clock_gettime(CLOCK_MONOTONIC, &a);
-            bus_cpu = &c;
-            ppc_run(&c, 1u << 30);
-            clock_gettime(CLOCK_MONOTONIC, &b);
-            t[k] = (double)(b.tv_sec - a.tv_sec) + (double)(b.tv_nsec - a.tv_nsec) / 1e9;
-            if (c.ex.vector != PPC_EXC_SYSCALL)
-                printf("FAIL: benchmark did not finish\n"), failures++;
-            c_count = c.instructions;
-            sums[k] = c.gpr[6] | (uint64_t)c.instructions << 32;
-        }
-        if (sums[0] != sums[1])
-            printf("FAIL: benchmark results differ\n"), failures++;
-        printf("speed: a loop of %llu instructions: interpreter %.3f s, translator %.3f s (%.1fx)\n",
-               (unsigned long long)c_count, t[0], t[1], t[0] / t[1]);
-    }
+    /* speed: a checksum loop over 64 KB, ten times */
+    static const uint32_t bench[] = {
+        0x3BE0000A,     /* li r31,10 */
+        0x3C600002,     /* lis r3,2 */
+        0x38804000,     /* li r4,0x4000 */
+        0x7C8903A6,     /* mtctr r4 */
+        0x80A30000,     /* lwz r5,0(r3) */
+        0x7CC62A14,     /* add r6,r6,r5 */
+        0x54C6083E,     /* rotlwi r6,r6,1 */
+        0x7CC62A78,     /* xor r6,r6,r5 */
+        0x38630004,     /* addi r3,r3,4 */
+        0x4200FFEC,     /* bdnz -20 */
+        0x37FFFFFF,     /* addic. r31,r31,-1 */
+        0x4082FFDC,     /* bne -36 */
+        0x44000002,     /* sc */
+    };
+    speed("integer", bench, 13, 0x5A);
+
+    /* speed: floating point over 8192 doubles, ten times */
+    static const uint32_t fbench[] = {
+        0x3BE0000A,     /* li r31,10 */
+        0x3C600002,     /* lis r3,2 */
+        0x38802000,     /* li r4,0x2000 */
+        0x7C8903A6,     /* mtctr r4 */
+        0xC8230000,     /* lfd f1,0(r3) */
+        0xFC41107A,     /* fmadd f2,f1,f1,f2 */
+        0xFC610072,     /* fmul f3,f1,f1 */
+        0xFCA5182A,     /* fadd f5,f5,f3 */
+        0xFCC02818,     /* frsp f6,f5 */
+        0xD0C30000,     /* stfs f6,0(r3) */
+        0x38630008,     /* addi r3,r3,8 */
+        0x4200FFE4,     /* bdnz -28 */
+        0x37FFFFFF,     /* addic. r31,r31,-1 */
+        0x4082FFD0,     /* bne -48 */
+        0x44000002,     /* sc */
+    };
+    speed("floating-point", fbench, 15, 0x3F);
 
     if (failures) {
         printf("ppcjit: %d FAILED\n", failures);

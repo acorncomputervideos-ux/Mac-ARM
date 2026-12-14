@@ -162,8 +162,9 @@ the SD card. There is no Linux underneath, and it is not SheepShaver.
 > library Ninefold doesn't provide (StdCLib, Open Transport, QuickTime)
 > or a call its InterfaceLib lacks are refused with a message naming
 > it. Since 0.50 PowerPC code is translated to ARM code as it runs
-> (integer work, loads, stores and branches; floating-point arithmetic is
-> still interpreted), which is much faster but not yet measured on a Pi.
+> (integer work, loads, stores and branches, and since 0.50.2 floating
+> point, which calls the interpreter's exact soft-float routines from the
+> translated code), which is much faster but not yet measured on a Pi.
 > See [docs/ROADMAP.md](docs/ROADMAP.md).
 
 **The logo** is the Ninefold OS "9" face, with the Indigo Computers

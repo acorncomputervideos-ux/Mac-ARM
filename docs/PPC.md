@@ -558,12 +558,14 @@ emptied when it fills up), so a loop is translated once.
 * every load and store of bytes, halfwords and words, including
   byte-reversed, update and indexed forms;
 * `lmw` and `stmw`;
-* floating-point double loads and stores;
+* floating point (0.50.2): every load and store (single ones are
+  widened and narrowed by the interpreter's own routines), and every
+  arithmetic, compare, conversion, move and FPSCR instruction the
+  interpreter has; see below;
 * the cache hints, which do nothing;
 * every branch.
 
 **What it leaves to the interpreter:** everything else:
-* floating-point arithmetic;
 * the `o` forms, which set XER's OV;
 * traps and `sc`;
 * `lwarx` and `stwcx.`;
@@ -577,6 +579,26 @@ program's memory, and a division the architecture leaves undefined, also
 go back to the interpreter, which then does exactly what it always did.
 So after each block the processor is in the state the interpreter would
 have left, and exceptions are the interpreter's.
+
+**Floating point (0.50.2).** The translated code does not do the
+arithmetic itself: it calls the interpreter's own routines in
+`fpu.inc` (IEEE arithmetic done with integers, with the whole FPSCR)
+straight from the block, without going back to Ninefold. So the results,
+the rounding, NaNs and every FPSCR bit are exactly the interpreter's, and
+blocks no longer stop at each floating-point instruction, so they stay
+long and stay linked. `fmr` is a plain copy. Forms the interpreter treats
+as illegal (`fsqrt`, for example) are still left to it. The random test
+mixes these instructions in, from FPRs holding zeros, infinities, NaNs,
+denormals and ordinary numbers, with random rounding modes, enables and
+sticky bits.
+
+This makes a floating-point loop about 1.7 times as fast as the
+interpreter under qemu-aarch64 (1.1 times while the translator stopped
+at each floating-point instruction). The arithmetic itself is now most
+of the time. Using the Pi's own floating-point unit would be much faster,
+but Ninefold's kernel does not turn it on or save its registers between
+threads yet, and the FPSCR's FR, FI and class bits would still need
+working out after each operation. That is left for later.
 
 **Blocks linked together (0.50.1).** A block that ends by going to a
 known address (a branch, the instruction after a branch not taken, or the
@@ -613,11 +635,13 @@ qemu-user-static`, and is skipped without them. The test does three things:
 * Half of the translated runs stop every few instructions, so they also
   stop in the middle of linked blocks.
 * It also runs hand-written programs (a CTR loop, calls and returns,
-  code rewritten and then announced with `icbi`) and times a loop both
-  ways.
+  code rewritten and then announced with `icbi`) and times an integer
+  loop and a floating-point loop both ways.
 
-Under qemu-aarch64 the translator runs that loop about 13 times as fast
-as the interpreter without linked blocks, and about 35-40 times with them. How much faster a real Pi is depends on the program.
+Under qemu-aarch64 the translator runs the integer loop about 13 times
+as fast as the interpreter without linked blocks, and about 35-40 times
+with them; the floating-point loop about 1.7 times. How much faster a
+real Pi is depends on the program.
 On the card, Almanac for PowerPC starts and runs with the translator.
 
 **Turning it off.** Put `ppc.jit = off` in `ninefold/settings.txt`.

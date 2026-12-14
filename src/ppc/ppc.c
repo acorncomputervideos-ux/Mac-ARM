@@ -595,6 +595,15 @@ static void execute(struct ppc_cpu *cpu, uint32_t i)
     }
 }
 
+/* ---- for the translator (src/ppc/jit.c) ---- */
+
+/* One floating-point instruction the translator has checked is valid:
+ * arithmetic, compares, moves, conversions and the FPSCR instructions,
+ * none of which touch memory or raise an exception. */
+void ppc_fp_exec(struct ppc_cpu *cpu, uint32_t i) { execute(cpu, i); }
+uint64_t ppc_single_to_double(uint32_t f) { return single_to_double(f); }
+uint32_t ppc_double_to_single(uint64_t d) { return double_to_single(d); }
+
 /* ---- running ---- */
 
 void ppc_init(struct ppc_cpu *cpu, const struct ppc_bus *bus)

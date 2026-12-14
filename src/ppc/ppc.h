@@ -129,6 +129,12 @@ int ppc_step(struct ppc_cpu *cpu);
  * (cpu->ex.vector). Returns how many completed. */
 uint64_t ppc_run(struct ppc_cpu *cpu, uint64_t n);
 
+/* For the translator: one valid floating-point instruction that does not
+ * touch memory, and lfs's and stfs's conversions. */
+void ppc_fp_exec(struct ppc_cpu *cpu, uint32_t insn);
+uint64_t ppc_single_to_double(uint32_t f);
+uint32_t ppc_double_to_single(uint64_t d);
+
 /* From a bus callback: the access failed (a DSI, or an ISI for a fetch).
  * Does not return. */
 void ppc_bus_error(struct ppc_cpu *cpu, uint32_t addr, bool write) __attribute__((noreturn));

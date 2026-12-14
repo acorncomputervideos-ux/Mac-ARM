@@ -121,6 +121,17 @@ enum { ZR = 31 };
 #define CBZW(t)         (0x34000000u | (uint32_t)(t))
 #define RET             0xD65F03C0u
 #define NOP             0xD503201Fu
+#define MOVX(d, m)      (0xAA0003E0u | (uint32_t)(m) << 16 | (uint32_t)(d))
+#define MOVZX(d, hw, i) (0xD2800000u | (uint32_t)(hw) << 21 | (uint32_t)(i) << 5 | (uint32_t)(d))
+#define MOVKX(d, hw, i) (0xF2800000u | (uint32_t)(hw) << 21 | (uint32_t)(i) << 5 | (uint32_t)(d))
+#define BLR_X16         0xD63F0200u
+/* the frame around a call into C: x0-x3 and x30 */
+#define SAVE1           0xA9BD07E0u     /* stp x0, x1, [sp, #-48]! */
+#define SAVE2           0xA9010FE2u     /* stp x2, x3, [sp, #16] */
+#define SAVE3           0xF90013FEu     /* str x30, [sp, #32] */
+#define RESTORE3        0xF94013FEu     /* ldr x30, [sp, #32] */
+#define RESTORE2        0xA9410FE2u     /* ldp x2, x3, [sp, #16] */
+#define RESTORE1        0xA8C307E0u     /* ldp x0, x1, [sp], #48 */
 #define B_TO(from, to)  (0x14000000u | ((uint32_t)((to) - (from)) & 0x3FFFFFFu))
 #define ADR_BACK4(d)    (0x10000000u | (((uint32_t)-4 >> 2) & 0x7FFFF) << 5 | (uint32_t)(d))
 
@@ -181,6 +192,37 @@ static void get0(struct ctx *c, int reg, int r)          /* rA, or 0 for r0 */
         get(c, reg, r);
     else
         e(c, MOVZW(reg, 0));
+}
+
+/* Calls into C. call_begin saves what a block keeps in caller-saved
+ * registers (x0 cpu, x1 mem, w2 size, w3 an address, x30 the return);
+ * the caller then sets the arguments, call_to calls, the caller takes the
+ * result from x0, and call_end restores and recomputes w15-w17. */
+static void call_begin(struct ctx *c)
+{
+    e(c, SAVE1);
+    e(c, SAVE2);
+    e(c, SAVE3);
+}
+
+static void call_to(struct ctx *c, const void *fn)
+{
+    uint64_t a = (uint64_t)(uintptr_t)fn;
+    e(c, MOVZX(16, 0, a & 0xFFFF));
+    for (int hw = 1; hw < 4; hw++)
+        if ((a >> (16 * hw)) & 0xFFFF)
+            e(c, MOVKX(16, hw, (a >> (16 * hw)) & 0xFFFF));
+    e(c, BLR_X16);
+}
+
+static void call_end(struct ctx *c)
+{
+    e(c, RESTORE3);
+    e(c, RESTORE2);
+    e(c, RESTORE1);
+    e(c, SUBWI(15, 2, 1));
+    e(c, SUBWI(16, 2, 3));
+    e(c, SUBWI(17, 2, 7));
 }
 
 /* a branch (B.cond or CBZ, imm19 still 0) to a side exit */
@@ -355,7 +397,7 @@ static int t_branch(struct ctx *c, uint32_t bo, int bi, int kind, uint32_t targe
 }
 
 /* loads and stores */
-enum { LZ, LA, LBR, ST, STBR, LFD, STFD };
+enum { LZ, LA, LBR, ST, STBR, LFD, STFD, LFS, STFS, STFIW };
 
 static int t_mem(struct ctx *c, uint32_t i, int size, int kind, bool update, bool indexed)
 {
@@ -402,6 +444,31 @@ static int t_mem(struct ctx *c, uint32_t i, int size, int kind, bool update, boo
         e(c, LDRX_C(5, OFF_FPR + 8 * rd));
         e(c, REVX(5, 5));
         e(c, STRX_R(5, 3));
+        break;
+    case LFS:                                   /* widened exactly, by the interpreter's routine */
+        e(c, LDRW_R(5, 3));
+        e(c, REVW(5, 5));
+        call_begin(c);
+        e(c, MOVW(0, 5));
+        call_to(c, (const void *)ppc_single_to_double);
+        e(c, MOVX(5, 0));
+        call_end(c);
+        e(c, STRX_C(5, OFF_FPR + 8 * rd));
+        break;
+    case STFS:
+        e(c, LDRX_C(5, OFF_FPR + 8 * rd));
+        call_begin(c);
+        e(c, MOVX(0, 5));
+        call_to(c, (const void *)ppc_double_to_single);
+        e(c, MOVW(5, 0));
+        call_end(c);
+        e(c, REVW(5, 5));
+        e(c, STRW_R(5, 3));
+        break;
+    case STFIW:                                 /* the low word of the register */
+        e(c, LDRX_C(5, OFF_FPR + 8 * rd));
+        e(c, REVW(5, 5));
+        e(c, STRW_R(5, 3));
         break;
     }
     if (update)
@@ -602,6 +669,11 @@ static int t_op31(struct ctx *c, uint32_t i)
     case 631: return t_mem(c, i, 8, LFD, true, true);      /* lfdux */
     case 727: return t_mem(c, i, 8, STFD, false, true);    /* stfdx */
     case 759: return t_mem(c, i, 8, STFD, true, true);     /* stfdux */
+    case 535: return t_mem(c, i, 4, LFS, false, true);     /* lfsx */
+    case 567: return t_mem(c, i, 4, LFS, true, true);      /* lfsux */
+    case 663: return t_mem(c, i, 4, STFS, false, true);    /* stfsx */
+    case 695: return t_mem(c, i, 4, STFS, true, true);     /* stfsux */
+    case 983: return t_mem(c, i, 4, STFIW, false, true);   /* stfiwx */
 
     case 54: case 86: case 246: case 278: case 758: case 598: case 854:
         return T_OK;                            /* dcbst dcbf dcbtst dcbt dcba sync eieio */
@@ -641,6 +713,46 @@ static int t_op19(struct ctx *c, uint32_t i)
         return T_OK;
     }
     return T_NO;
+}
+
+/* Floating-point arithmetic, compares, moves and the FPSCR: a call to the
+ * interpreter's own routine (exact IEEE arithmetic in integers, with the
+ * FPSCR), without leaving the block. Only the forms the interpreter takes
+ * as valid; the rest it raises as illegal, so they are left to it. */
+static int t_fp(struct ctx *c, uint32_t i)
+{
+    bool ok;
+    if (OPCD(i) == 59) {
+        uint32_t x = (i >> 1) & 31;
+        ok = (i & 0x20) && (x == 18 || x == 20 || x == 21 || x == 25 || x == 24 || x >= 28);
+    } else if (i & 0x20) {
+        uint32_t x = (i >> 1) & 31;
+        ok = x == 18 || x == 20 || x == 21 || x == 25 || x == 23 || x == 26 || x >= 28;
+    } else {
+        switch (XO(i)) {
+        case 72:                                /* fmr, without the record form: a move */
+            if (!RC(i)) {
+                e(c, LDRX_C(5, OFF_FPR + 8 * RB(i)));
+                e(c, STRX_C(5, OFF_FPR + 8 * RD(i)));
+                return T_OK;
+            }
+            ok = true;
+            break;
+        case 0: case 32: case 12: case 14: case 15: case 40: case 264: case 136: case 583:
+        case 64: case 38: case 70: case 134: case 711:
+            ok = true;
+            break;
+        default:
+            ok = false;
+        }
+    }
+    if (!ok)
+        return T_NO;
+    call_begin(c);
+    mov32(c, 1, i);
+    call_to(c, (const void *)ppc_fp_exec);
+    call_end(c);
+    return T_OK;
 }
 
 static int translate(struct ctx *c, uint32_t i)
@@ -765,6 +877,12 @@ static int translate(struct ctx *c, uint32_t i)
     case 45: return t_mem(c, i, 2, ST, true, false);       /* sthu */
     case 46: return t_multiple(c, i, false);               /* lmw */
     case 47: return t_multiple(c, i, true);                /* stmw */
+    case 48: return t_mem(c, i, 4, LFS, false, false);     /* lfs */
+    case 49: return t_mem(c, i, 4, LFS, true, false);      /* lfsu */
+    case 52: return t_mem(c, i, 4, STFS, false, false);    /* stfs */
+    case 53: return t_mem(c, i, 4, STFS, true, false);     /* stfsu */
+    case 59: case 63:
+        return t_fp(c, i);
     case 50: return t_mem(c, i, 8, LFD, false, false);     /* lfd */
     case 51: return t_mem(c, i, 8, LFD, true, false);      /* lfdu */
     case 54: return t_mem(c, i, 8, STFD, false, false);    /* stfd */

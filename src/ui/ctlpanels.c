@@ -28,6 +28,8 @@
 #include "toolbox/resource.h"
 #include "toolbox/sound.h"
 #include "toolbox/theme.h"
+#include "toolbox/eventsrc.h"
+#include "toolbox/eventmgr.h"
 
 /* ---- shared bits ---------------------------------------------------------- */
 static void saved_status(char *out, size_t n, int r)
@@ -1201,4 +1203,86 @@ bool wifipanel_changed(void)
               now.rssi != wf.rssi || now.present != wf.present || strcmp(now.note, wf.note) ||
               strcmp(now.failure, wf.failure) || now.using_wifi != wf.using_wifi;
     return ch;
+}
+
+/* ---- Mouse -------------------------------------------------------------------- */
+/* How fast the pointer moves, and how quick a double-click must be;
+ * settings.txt keeps them as mouse.tracking and mouse.doubleclick
+ * (slow, normal or fast). */
+static const char *const speed_name[3] = { "slow", "normal", "fast" };
+static const char *const speed_label[3] = { "Slow", "Normal", "Fast" };
+static const uint32_t dbl_ticks[3] = { 54, 30, 18 };    /* the double-click time, in ticks */
+static int ms_tracking = 1, ms_dbl = 1;
+static char ms_status[96];
+static bool ms_err;
+static uint32_t ms_last_click;
+static bool ms_flash;                       /* the last click in the test area was a double-click */
+
+static int speed_of(const char *key)
+{
+    const char *v = settings_get(key, "normal");
+    for (int i = 0; i < 3; i++)
+        if (!strcmp(v, speed_name[i]))
+            return i;
+    return 1;
+}
+
+void mousepanel_load_setting(void)
+{
+    ms_tracking = speed_of("mouse.tracking");
+    ms_dbl = speed_of("mouse.doubleclick");
+    eventsrc_set_tracking(ms_tracking);
+    em_set_dbl_time(dbl_ticks[ms_dbl]);
+}
+
+static rect_t ms_radio(rect_t c, int row, int i) { return R(c.x + 30 + i * 120, c.y + 34 + row * 62, 110, 18); }
+static rect_t ms_test(rect_t c) { return R(c.x + 20, c.y + 148, c.w - 40, 62); }
+
+void mousepanel_draw(rect_t r)
+{
+    draw_window_frame(r, "Mouse");
+    rect_t c = window_content(r);
+    ui_text(c.x + 20, c.y + 12, "Pointer tracking speed", C_BLACK);
+    ui_text(c.x + 20, c.y + 74, "Double-click speed", C_BLACK);
+    for (int row = 0; row < 2; row++)
+        for (int i = 0; i < 3; i++) {
+            rect_t b = ms_radio(c, row, i);
+            radio(b.x, b.y, speed_label[i], (row ? ms_dbl : ms_tracking) == i, true);
+        }
+    rect_t t = ms_test(c);
+    bool flash = ms_flash;
+    ui_fill(t, flash ? C_HILITE : C_WHITE);
+    ui_frame(t, C_BLACK);
+    const char *msg = flash ? "That was a double-click." : "Double-click here to try the speed.";
+    ui_text(t.x + (t.w - ui_text_width(msg)) / 2, t.y + t.h / 2 - 7, msg, flash ? C_WHITE : C_SHADOW);
+    if (!ms_status[0])
+        default_status(ms_status, sizeof ms_status);
+    status_bar(c, ms_status, ms_err);
+}
+
+bool mousepanel_click(rect_t r, int x, int y)
+{
+    rect_t c = window_content(r);
+    for (int row = 0; row < 2; row++)
+        for (int i = 0; i < 3; i++)
+            if (rect_contains(ms_radio(c, row, i), x, y)) {
+                if (row)
+                    ms_dbl = i;
+                else
+                    ms_tracking = i;
+                eventsrc_set_tracking(ms_tracking);
+                em_set_dbl_time(dbl_ticks[ms_dbl]);
+                settings_set(row ? "mouse.doubleclick" : "mouse.tracking", speed_name[i]);
+                note_saved(ms_status, sizeof ms_status, &ms_err);
+                return true;
+            }
+    if (rect_contains(ms_test(c), x, y)) {
+        uint32_t now = TickCount();
+        bool dbl = ms_last_click && now - ms_last_click <= GetDblTime();
+        ms_last_click = dbl ? 0 : now;
+        bool changed = dbl != ms_flash;
+        ms_flash = dbl;
+        return changed;
+    }
+    return false;
 }

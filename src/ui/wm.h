@@ -20,7 +20,7 @@
 enum win_kind { WIN_NONE, WIN_ABOUT, WIN_HELP, WIN_VOLUME, WIN_CPU, WIN_DEMO,
                 WIN_FILES, WIN_TEXT, WIN_PICTURE, WIN_DESKSET, WIN_QD,
                 WIN_KEYBOARD, WIN_DATETIME, WIN_APPEARANCE, WIN_SOUND, WIN_NETWORK,
-                WIN_WIFI, WIN_LAST = WIN_WIFI };
+                WIN_WIFI, WIN_MOUSE, WIN_LAST = WIN_MOUSE };
 
 /* Erase a window's content area to white (the title is the Window
  * Manager's: see SetWTitle). */
@@ -145,6 +145,9 @@ void wifipanel_draw(rect_t r);
 bool wifipanel_click(rect_t r, int x, int y);        /* true: redraw */
 bool wifipanel_key(uint8_t ch);                      /* true: redraw */
 bool wifipanel_changed(void);                        /* what it shows changed */
+void mousepanel_draw(rect_t r);
+bool mousepanel_click(rect_t r, int x, int y);       /* true: redraw */
+void mousepanel_load_setting(void);                  /* settings.txt: mouse.* */
 void prefs_load(void);                               /* theme, text, sound from settings.txt */
 /* desktop.c: the time as the menu bar shows it ("Wed 2:05 PM" or "14:05"). */
 void clock_text(uint32_t secs, char *buf, size_t n, bool weekday);

@@ -107,7 +107,7 @@ def dlog_res(height, width, proc_id, title, ditl, visible=True, go_away=False, p
 # The shell's menus.
 MENUS = [
     (128, APPLE_TITLE, ["About This Computer…", "-", "Appearance…", "Date & Time…", "Desktop Settings…", "Keyboard…",
-                          "Network…", "Sound…", "Wi-Fi…", "-", "(Chooser"]),
+                          "Mouse…", "Network…", "Sound…", "Wi-Fi…", "-", "(Chooser"]),
     (129, "File", ["New Folder/N", "Open/O", "Open Volume", "-", "Get Info/I", "Duplicate/D", "-",
                    "Move to Bin", "Put Away/Y", "-", "Close Window/W"]),
     (130, "Edit", ["(Undo/Z", "-", "(Cut/X", "(Copy/C", "(Paste/V", "(Clear", "Select All/A"]),
@@ -178,6 +178,7 @@ WINDOWS = [
     (14, "Sound", (161, 252, 441, 772)),
     (15, "Network", (141, 242, 431, 782)),
     (16, "Wi-Fi", (121, 252, 481, 772)),
+    (17, "Mouse", (171, 292, 431, 732)),
 ]
 
 

@@ -57,6 +57,7 @@ bool StillDown(void);
 bool WaitMouseUp(void);
 uint32_t TickCount(void);
 uint32_t GetDblTime(void);
+void em_set_dbl_time(uint32_t ticks);       /* the Mouse control panel */
 uint32_t GetCaretTime(void);
 void GetKeys(KeyMap k);
 

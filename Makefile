@@ -59,6 +59,13 @@ DEPS   := $(OBJS:.o=.d)
 include sdk/app.mk
 $(eval $(call nf_app,Sketch,apps/sketch/sketch.c,apps/sketch/resources.py))
 $(eval $(call nf_app,Notes,apps/notes/notes.c,apps/notes/resources.py))
+$(eval $(call nf_app,Calculator,apps/calculator/calculator.c,apps/calculator/resources.py))
+$(BUILD)/apps/Calculator.elf: apps/calculator/decimal.c apps/calculator/decimal.h
+$(eval $(call nf_app,Clock,apps/clock/clock.c,apps/clock/resources.py))
+$(eval $(call nf_app,Paint,apps/paint/paint.c,apps/paint/resources.py))
+$(eval $(call nf_app,Console,apps/console/console.c,apps/console/resources.py))
+# built as NotePad; on the card it is "Note Pad"
+$(eval $(call nf_app,NotePad,apps/notepad/notepad.c,apps/notepad/resources.py))
 $(eval $(call nf_app,Sonar,apps/sonar/sonar.c,apps/sonar/resources.py))
 # built as WebBrowser (make and spaces don't mix); on the card it is "Web Browser"
 $(eval $(call nf_app,WebBrowser,apps/browser/browser.c,apps/browser/resources.py))
@@ -146,7 +153,7 @@ $(BUILD)/System.rsrc: tools/mksystem.py tools/rsrc.py $(wildcard third_party/fon
 
 $(BUILD)/sd.img: tools/mksdimg.py art/wallpapers $(BUILD)/System.rsrc $(NF_APPS) $(M68K_APPS) $(R68_APPS) $(PPC_APPS) $(PPC_LIBS)
 	@mkdir -p $(BUILD)
-	python3 tools/mksdimg.py $@ --scheme $(SCHEME) $(if $(filter apm,$(SCHEME)),,--sample --add boot/config.txt --add $(BUILD)/System.rsrc=ninefold/System.rsrc --add "$(BUILD)/apps/WebBrowser=Applications/Web Browser" --add "$(BUILD)/apps/._WebBrowser=Applications/._Web Browser" $(foreach a,$(filter-out %/WebBrowser,$(NF_APPS)) $(M68K_APPS) $(R68_APPS),--add $(a)=Applications/$(notdir $(a)) --add $(dir $(a))._$(notdir $(a))=Applications/._$(notdir $(a))) $(foreach a,$(PPC_APPS) $(PPC_LIBS),--add $(a)=Applications/PowerPC/$(notdir $(a)) --add $(dir $(a))._$(notdir $(a))=Applications/PowerPC/._$(notdir $(a))))
+	python3 tools/mksdimg.py $@ --scheme $(SCHEME) $(if $(filter apm,$(SCHEME)),,--sample --add boot/config.txt --add $(BUILD)/System.rsrc=ninefold/System.rsrc --add "$(BUILD)/apps/WebBrowser=Applications/Web Browser" --add "$(BUILD)/apps/._WebBrowser=Applications/._Web Browser" --add "$(BUILD)/apps/NotePad=Applications/Note Pad" --add "$(BUILD)/apps/._NotePad=Applications/._Note Pad" $(foreach a,$(filter-out %/WebBrowser %/NotePad,$(NF_APPS)) $(M68K_APPS) $(R68_APPS),--add $(a)=Applications/$(notdir $(a)) --add $(dir $(a))._$(notdir $(a))=Applications/._$(notdir $(a))) $(foreach a,$(PPC_APPS) $(PPC_LIBS),--add $(a)=Applications/PowerPC/$(notdir $(a)) --add $(dir $(a))._$(notdir $(a))=Applications/PowerPC/._$(notdir $(a))))
 
 sdimage:
 	rm -f $(BUILD)/sd.img
@@ -293,6 +300,9 @@ test: $(BUILD)/System.rsrc $(BUILD)/ROM.rsrc $(BUILD)/apps/Sketch.elf $(M68K_APP
 	@# Toolbox: TextEdit and the Dialog Manager (the shell's dialogs and alerts)
 	$(HOSTCC) -std=c11 -O1 -Wall -Wextra -Isrc/include -Isrc tests/host/test_dialogs.c src/toolbox/dialogs.c src/toolbox/sound.c src/toolbox/textedit.c src/toolbox/controls.c src/toolbox/menus.c src/toolbox/windows.c src/toolbox/eventmgr.c $(TB_QD) -o $(BUILD)/tests/test_dialogs
 	$(BUILD)/tests/test_dialogs $(BUILD)/ROM.rsrc $(BUILD)/System.rsrc
+	@# The Calculator's decimal arithmetic (apps/calculator)
+	$(HOSTCC) -std=c11 -O1 -Wall -Wextra tests/host/test_calculator.c -o $(BUILD)/tests/test_calculator
+	$(BUILD)/tests/test_calculator
 	@# Native applications: the API list, and the loader on a real application
 	python3 tools/nfapi.py check
 	$(HOSTCC) -std=c11 -O1 -Wall -Wextra -DHOST_TEST -Isrc/include tests/host/test_elfload.c src/kernel/elfload.c -o $(BUILD)/tests/test_elfload

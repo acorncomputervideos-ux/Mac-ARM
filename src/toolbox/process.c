@@ -48,6 +48,8 @@
 #include "sched.h"
 #include "cache.h"
 #include "errors.h"
+#include "toolbox/scrap.h"     /* for the call table */
+#include "toolbox/utils.h"
 
 #define APP_STACK   (256 * 1024)
 #define HEAP_DEFAULT (1024 * 1024)      /* a native application's heap, without a SIZE resource */

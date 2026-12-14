@@ -58,7 +58,9 @@ the SD card. There is no Linux underneath, and it is not SheepShaver.
 > Finder, cooperatively as on Mac OS, each with its own menu bar and
 > windows; one that crashes is closed without taking the system down. Two
 > samples, Sketch and Notes, are on the sample card
-> ([docs/NATIVE.md](docs/NATIVE.md)). Milestone 8a adds the first piece
+> ([docs/NATIVE.md](docs/NATIVE.md)), with a suite of everyday programs
+> written the same way: Calculator, Clock, Paint, Note Pad and Console,
+> and a Mouse control panel ([docs/APPS.md](docs/APPS.md)). Milestone 8a adds the first piece
 > for 68k applications: an interpreter for the 68000 and 68020 integer
 > instruction sets, written from Motorola's manuals and checked opcode by
 > opcode against a reference ([docs/M68K.md](docs/M68K.md)). Milestone 8b
@@ -259,7 +261,8 @@ src/ui/                    desktop shell, file browser + viewers, Desktop Settin
                            uidraw: the shell's drawing kit on QuickDraw;
                            iconpos: where the user put icons (ninefold/positions.txt)
 sdk/                       building native applications: headers, start-up, call stubs, app.mk
-apps/                      sample native applications: Sketch, Notes (original)
+apps/                      native applications: Sketch, Notes, Calculator, Clock, Paint,
+                           Note Pad, Console (original, see docs/APPS.md)
 src/m68k/                  68000/68020 interpreter, with a 68881/68882 FPU (fpu.inc)
 src/mac68k/                68k applications: A-trap dispatcher, Segment Loader, low memory
 src/ppc/                   the PowerPC interpreter, translator (JIT) and PEF loader (original code, see docs/PPC.md)

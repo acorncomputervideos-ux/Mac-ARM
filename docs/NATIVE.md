@@ -9,6 +9,8 @@ Later ones are written the same way: Sonar ([NETWORK.md](NETWORK.md))
 and Web Browser ([BROWSER.md](BROWSER.md), the biggest so far). Web
 Browser is built as `WebBrowser`, because make doesn't handle spaces in
 file names, and goes on the card as `Applications/Web Browser`.
+Ninefold's everyday programs (Calculator, Clock, Paint, Note Pad and
+Console) are native applications too: see [APPS.md](APPS.md).
 
 ![Notes, Sketch and the Finder running together](media/ninefold-native-apps.png)
 

@@ -555,6 +555,82 @@ def sonar_app():
     return c
 
 
+def calculator_app():
+    """Calculator: a grey calculator with a green display and coloured keys."""
+    c = Art()
+    c.rect(5, 2.5, 27, 29.5, lin_v(2, 30, c8(225, 228, 236), c8(160, 165, 180)), INK, r=3)
+    c.rect(8, 5.5, 24, 11, lin_v(5, 11, c8(220, 240, 200), c8(180, 210, 160)), c8(60, 80, 50), r=1)
+    c.line([(15, 8.3), (22.5, 8.3)], c8(40, 60, 30), 1.2)
+    for row in range(4):
+        for col in range(3):
+            x, y = 8 + col * 5.6, 13.5 + row * 4
+            last = col == 2
+            fill = lin_v(y, y + 3, c8(150, 175, 235), c8(80, 110, 200)) if last else \
+                lin_v(y, y + 3, WHITE, c8(200, 202, 212))
+            c.rect(x, y, x + 4.4, y + 3, fill, c8(70, 72, 90), r=0.8)
+    return c
+
+
+def clock_app():
+    """Clock: a round clock face with a blue rim, hands at ten past ten."""
+    c = Art()
+    c.ellipse(16, 16, 13.5, 13.5, lin_v(2, 30, c8(90, 110, 160), c8(40, 55, 100)), INK, w=1.2)
+    c.ellipse(16, 16, 11, 11, lin_v(5, 27, WHITE, c8(236, 236, 228)))
+    for i in range(12):
+        import math
+        a = math.radians(i * 30)
+        r0, r1 = (8, 10) if i % 3 else (7, 10)
+        c.line([(16 + math.sin(a) * r0, 16 - math.cos(a) * r0), (16 + math.sin(a) * r1, 16 - math.cos(a) * r1)],
+               c8(60, 60, 70), 0.9)
+    c.line([(16, 16), (11, 12.5)], INK, 1.8)
+    c.line([(16, 16), (21.5, 9.5)], INK, 1.4)
+    c.line([(16, 16), (16, 25)], c8(210, 40, 40), 0.7)
+    c.ellipse(16, 16, 1.3, 1.3, c8(210, 40, 40))
+    return c
+
+
+def paint_app():
+    """Paint: an artist's palette with blobs of colour and a brush."""
+    c = Art()
+    c.ellipse(15, 17, 12.5, 10.5, lin_v(6, 28, c8(240, 210, 160), c8(200, 150, 90)), c8(110, 70, 20), w=1.1)
+    c.ellipse(11, 22, 2.6, 2.2, c8(200, 150, 90))
+    for (x, y, col) in [(9, 13, c8(220, 40, 40)), (14.5, 10.5, c8(250, 200, 40)), (20.5, 12, c8(60, 160, 60)),
+                        (22, 18.5, c8(50, 90, 210))]:
+        c.ellipse(x, y, 2.3, 2.1, col, c8(60, 40, 20), w=0.6)
+    c.line([(16, 27), (29, 6)], c8(140, 90, 40), 2.2)
+    c.line([(29, 6), (30.5, 3.5)], c8(60, 50, 50), 2.6)
+    return c
+
+
+def paint_doc():
+    """A Paint picture: a page with a red sun over green hills."""
+    c = document()
+    c.rect(9, 9, 24, 24, lin_v(9, 24, c8(140, 190, 240), c8(210, 230, 250)))
+    c.ellipse(19, 14, 3, 3, c8(230, 70, 40))
+    c.poly([(9, 24), (9, 19), (14, 16.5), (19, 20), (24, 18), (24, 24)], c8(80, 160, 70))
+    return c
+
+
+def notepad_app():
+    """Note Pad: a stack of yellow pages, the top one turned up at a corner."""
+    c = Art()
+    pad(c, 7.5, 5.5, 28.5, 29.5, [])
+    pad(c, 4.5, 3, 25.5, 27, [11.5, 15.5, 19.5])
+    c.poly([(25.5, 21), (25.5, 27), (19.5, 27)], c8(240, 215, 90), c8(150, 120, 20))
+    return c
+
+
+def console_app():
+    """Console: a dark screen with green lines of text and a prompt."""
+    c = Art()
+    c.rect(3, 5, 29, 26, lin_v(5, 26, c8(60, 64, 75), c8(25, 28, 34)), INK, r=2.5)
+    c.rect(5.5, 7.5, 26.5, 23.5, c8(20, 24, 30))
+    for i, w in enumerate([16, 11, 14, 7]):
+        c.line([(7.5, 10 + i * 3.4), (7.5 + w, 10 + i * 3.4)], c8(130, 230, 140), 1.2)
+    c.rect(12, 26, 20, 29, lin_v(26, 29, c8(150, 150, 160), c8(90, 90, 100)), INK)
+    return c
+
+
 def web_browser_app():
     """Web Browser: a blue globe with meridians, with a white page curling
     in front of it at the lower right."""

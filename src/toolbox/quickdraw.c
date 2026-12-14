@@ -1482,6 +1482,22 @@ void DisposePixMap32(PixMapHandle pm)
     DisposeHandle(pm);
 }
 
+OSErr NewGWorld(GWorldPtr *offscreen, int16_t depth, const Rect *bounds, Handle ctab, Handle gdh, uint32_t flags)
+{
+    (void)ctab, (void)gdh, (void)flags;
+    *offscreen = 0;
+    if (depth != 0 && depth != 32)
+        return paramErr;
+    *offscreen = qd_new_gworld(bounds);
+    return *offscreen ? noErr : memFullErr;
+}
+
+void DisposeGWorld(GWorldPtr gw)
+{
+    if (gw)
+        qd_dispose_gworld(gw);
+}
+
 GWorldPtr qd_new_gworld(const Rect *bounds)
 {
     int16_t w = (int16_t)(bounds->right - bounds->left), h = (int16_t)(bounds->bottom - bounds->top);

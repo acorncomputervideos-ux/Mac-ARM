@@ -223,6 +223,10 @@ PixMapHandle NewPixMap32(int16_t width, int16_t height);   /* pixels in a separa
 void DisposePixMap32(PixMapHandle pm);
 
 /* Offscreen graphics worlds (32-bit only for now). */
+/* Inside Macintosh: Imaging With QuickDraw, 6: 32-bit worlds only (depth
+ * 0 or 32); ctab, gdh and flags are ignored. noErr or memFullErr. */
+OSErr NewGWorld(GWorldPtr *offscreen, int16_t depth, const Rect *bounds, Handle ctab, Handle gdh, uint32_t flags);
+void DisposeGWorld(GWorldPtr gw);
 GWorldPtr qd_new_gworld(const Rect *bounds);
 void qd_dispose_gworld(GWorldPtr gw);
 PixMapHandle GetGWorldPixMap(GWorldPtr gw);

@@ -10,10 +10,13 @@
  * documents in it, and asks it to quit when shutting down; a changed note
  * asks to be saved before it closes. The Font and Size menus set the
  * typeface of a note (the whole note: TextEdit here is monostyled).
+ * Edit > Find looks for text in the front note (upper and lower case
+ * alike), from the selection on, and goes round to the start.
  */
 #include "ninefold.h"
 
-enum { MBAR_ID = 128, WIND_ID = 128, ALRT_ABOUT = 128, ALRT_SAVE = 129 };
+enum { MBAR_ID = 128, WIND_ID = 128, ALRT_ABOUT = 128, ALRT_SAVE = 129, DLOG_FIND = 130 };
+enum { FIND_FIND = 1, FIND_CANCEL = 2, FIND_TEXT = 4 };
 enum { SAVE_SAVE = 1, SAVE_CANCEL = 2, SAVE_DONT = 3 };
 enum { M_APPLE = 128, M_FILE = 129, M_EDIT = 130, M_FONT = 131, M_SIZE = 132 };
 enum { NOTE_FONT = 3, NOTE_SIZE = 12 };     /* Ninefold Sans 12, the application font */
@@ -35,7 +38,8 @@ static struct note *note_of(WindowPtr w)
             return &notes[i];
     return NULL;
 }
-enum { I_UNDO = 1, I_CUT = 3, I_COPY = 4, I_PASTE = 5, I_CLEAR = 6, I_SELECT_ALL = 8 };
+enum { I_UNDO = 1, I_CUT = 3, I_COPY = 4, I_PASTE = 5, I_CLEAR = 6, I_SELECT_ALL = 8, I_FIND = 10,
+       I_FIND_AGAIN = 11 };
 
 static bool quitting;
 static int untitled = 1;
@@ -241,6 +245,64 @@ static void open_note(void)
         open_spec(&reply.sfFile);
 }
 
+/* ---- Find ---- */
+static uint8_t find_what[256];              /* a Pascal string: what Find looks for */
+
+static uint8_t lower(uint8_t c) { return c >= 'A' && c <= 'Z' ? (uint8_t)(c | 0x20) : c; }
+
+/* Look for find_what in the note after the selection, going round to the
+ * start; select it, or beep. */
+static void find_next(WindowPtr w)
+{
+    TEHandle te = te_of(w);
+    int n = find_what[0];
+    if (!te || !n)
+        return;
+    uint32_t b = deref(te);
+    int len = (int16_t)rd16(b + teLength), from = (int16_t)rd16(b + teSelEnd);
+    if (rd16(b + teSelEnd) == rd16(b + teSelStart) && from > 0)
+        from = (int16_t)rd16(b + teSelStart);   /* a caret: from the caret itself */
+    const uint8_t *t = G(deref(TEGetText(te)));
+    for (int k = 0; k < len; k++) {
+        int i = (from + k) % len;
+        if (i + n > len)
+            continue;
+        int j = 0;
+        while (j < n && lower(t[i + j]) == lower(find_what[1 + j]))
+            j++;
+        if (j == n) {
+            TESetSelect(i, i + n, te);
+            return;
+        }
+    }
+    SysBeep(1);
+}
+
+static void find(WindowPtr w)
+{
+    DialogPtr d = GetNewDialog(DLOG_FIND, 0, (WindowPtr)-1);
+    if (!d)
+        return;
+    int16_t type, item;
+    Handle h;
+    Rect box;
+    GetDialogItem(d, FIND_TEXT, &type, &h, &box);
+    SetDialogItemText(h, find_what);
+    SelectDialogItemText(d, FIND_TEXT, 0, 32767);
+    SetDialogDefaultItem(d, FIND_FIND);
+    SetDialogCancelItem(d, FIND_CANCEL);
+    do
+        ModalDialog(NULL, &item);
+    while (item != FIND_FIND && item != FIND_CANCEL);
+    if (item == FIND_FIND)
+        GetDialogItemText(h, find_what);
+    DisposeDialog(d);
+    if (item == FIND_FIND && w) {
+        SetPort(w);
+        find_next(w);
+    }
+}
+
 static void handle_event(EventRecord *e);
 
 /* Close a note, asking first whether to save it if it has changed. False
@@ -365,7 +427,7 @@ static void update_menus(void)
     mark_fonts();
     MenuHandle f = GetMenuHandle(M_FILE), e = GetMenuHandle(M_EDIT);
     bool any = FrontWindow() != 0;
-    int items[] = { I_CUT, I_COPY, I_PASTE, I_CLEAR, I_SELECT_ALL };
+    int items[] = { I_CUT, I_COPY, I_PASTE, I_CLEAR, I_SELECT_ALL, I_FIND, I_FIND_AGAIN };
     if (any) {
         EnableItem(f, I_CLOSE);
         EnableItem(f, I_SAVE);
@@ -424,6 +486,14 @@ static void do_command(int32_t mc)
             TEDelete(te);
         else if (item == I_SELECT_ALL)
             TESetSelect(0, 32767, te);
+        else if (item == I_FIND)
+            find(w);
+        else if (item == I_FIND_AGAIN) {
+            if (find_what[0])
+                find_next(w);
+            else
+                find(w);
+        }
         break;
     case M_FONT:
         if (te) {

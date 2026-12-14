@@ -169,7 +169,11 @@ static void stdc_os_dispose(void *ctx, uint32_t a)
 static void stdc_os_console(void *ctx, int fd, const char *line)
 {
     struct mac68k_app *app = ctx;
-    say("%.*s%s %s", app->name[0], (const char *)app->name + 1, fd == 2 ? " (stderr):" : ":", line);
+    char name[64];                              /* the kernel's say() has no %.*s */
+    int n = app->name[0] < (int)sizeof name - 1 ? app->name[0] : (int)sizeof name - 1;
+    memcpy(name, app->name + 1, (size_t)n);
+    name[n] = 0;
+    say("%s%s %s", name, fd == 2 ? " (stderr):" : ":", line);
 }
 
 static uint32_t stdc_os_call(void *ctx, uint32_t tv, const uint32_t *args, int n)

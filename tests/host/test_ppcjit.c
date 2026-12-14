@@ -110,8 +110,23 @@ static uint32_t random_fp(void)
     }
 }
 
+/* the translator's FPU fast path: arithmetic only, mostly without Rc */
+static bool fast_fp;
+
+static uint32_t random_fast_fp(void)
+{
+    static const uint32_t a63[] = { 18, 20, 21, 25, 28, 29, 30, 31 };
+    uint32_t rc = pick(16) == 0;
+    if (pick(10) == 0)
+        return 63u << 26 | freg() << 21 | freg() << 11 | 12u << 1 | rc;      /* frsp */
+    return (pick(2) ? 63u : 59u) << 26 | freg() << 21 | freg() << 16 | freg() << 11 | freg() << 6 |
+           a63[pick(8)] << 1 | rc;
+}
+
 static uint32_t random_insn(int k)
 {
+    if (fast_fp)
+        return pick(8) ? random_fast_fp() : random_fp();
     static const uint32_t arith[] = { 266, 10, 138, 234, 202, 40, 8, 136, 232, 200, 104, 235, 75, 11, 491, 459 };
     static const uint32_t logic[] = { 28, 60, 444, 412, 316, 476, 124, 284, 26, 954, 922, 24, 536, 792, 824 };
     static const uint32_t ldst_x[] = { 23, 55, 87, 119, 279, 311, 343, 375, 534, 790, 151, 183, 215, 247, 407,
@@ -210,6 +225,25 @@ static void random_state(struct ppc_cpu *c)
         }
     /* rounding mode, enables (as Mac OS has them: FE0/FE1 off), some sticky bits */
     c->fpscr = pick(3) ? pick(4) : rnd() & 0x9FFFF8FFu;
+    if (fast_fp) {
+        /* values in and around the fast path's exponent range, with few
+         * significant bits now and then (exact results and ties) */
+        static const uint32_t edges[] = { 0x200, 0x1FF, 0x5FF, 0x600, 0x382, 0x381, 0x47D, 0x47E, 0x3FF, 0x400 };
+        for (int r = 0; r < 32; r++) {
+            if (pick(8) == 0)
+                continue;
+            uint64_t e = pick(3) ? 0x380 + pick(0x100) : pick(2) ? edges[pick(10)] + pick(5) - 2 : 0x1F0 + pick(0x420);
+            uint64_t m = ((uint64_t)rnd() << 32 | rnd()) >> 12;
+            switch (pick(4)) {
+            case 0: m &= ~0x1FFFFFFFull; break;
+            case 1: m &= 0xFFFFF00000000ull >> pick(20); break;
+            default: break;
+            }
+            c->fpr[r] = e << 52 | m | (pick(2) ? 0x8000000000000000ull : 0);
+        }
+        /* round to nearest, nothing enabled, sticky bits now and then */
+        c->fpscr = pick(4) ? 0 : (rnd() & 0x9FF80700u) | (pick(4) ? 0 : pick(4));
+    }
     c->cr = rnd();
     c->xer = rnd() & 0xE000007F;
     c->lr = CODE + 4 * PROG;
@@ -443,6 +477,9 @@ int main(int argc, char **argv)
     }
 
     random_tests(count);
+    fast_fp = true;
+    random_tests(count / 2);
+    fast_fp = false;
 
     /* speed: a checksum loop over 64 KB, ten times */
     static const uint32_t bench[] = {

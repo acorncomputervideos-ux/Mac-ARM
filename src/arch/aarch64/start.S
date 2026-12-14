@@ -55,6 +55,9 @@
     eret
 2:  mov     x2, #(3 << 20)              /* CPACR_EL1.FPEN: FP/SIMD allowed */
     msr     cpacr_el1, x2
+    isb
+    msr     fpcr, xzr                   /* round to nearest, no flush to zero, no default NaN:
+                                           the PowerPC translator's FPU code relies on it */
     ldr     x2, =exception_vectors
     msr     vbar_el1, x2
     .endm

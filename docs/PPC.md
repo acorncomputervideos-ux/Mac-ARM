@@ -785,13 +785,60 @@ mixes these instructions in, from FPRs holding zeros, infinities, NaNs,
 denormals and ordinary numbers, with random rounding modes, enables and
 sticky bits.
 
-This makes a floating-point loop about 1.7 times as fast as the
+This made a floating-point loop about 1.7 times as fast as the
 interpreter under qemu-aarch64 (1.1 times while the translator stopped
-at each floating-point instruction). The arithmetic itself is now most
-of the time. Using the Pi's own floating-point unit would be much faster,
-but Ninefold's kernel does not turn it on or save its registers between
-threads yet, and the FPSCR's FR, FI and class bits would still need
-working out after each operation. That is left for later.
+at each floating-point instruction).
+
+**The Pi's own FPU (0.51.3).** Since 0.51.3 the commonest arithmetic is
+done by the Cortex-A72's floating-point unit, inline in the block:
+`fadd`, `fsub`, `fmul`, `fdiv`, `fmadd`, `fmsub`, `fnmadd`, `fnmsub`,
+their single-precision (`...s`) forms, and `frsp`. The PowerPC rules are
+kept exactly; everything the fast path cannot vouch for goes to the
+soft-float routines above, as before. The method:
+
+* **When.** Only when the FPSCR's rounding mode is round-to-nearest and
+  no exception is enabled (its low byte is 0, as Mac OS programs run),
+  the instruction does not set CR1 (no `.` form), and every operand has
+  an exponent in a safe middle range (for doubles, roughly 2^-511 to
+  2^512; tighter for single precision). Then the result cannot overflow,
+  underflow, be denormal, infinite or NaN, so no invalid, overflow,
+  underflow or zero-divide case arises. Anything else (zeros, infinities,
+  NaNs, denormals, huge or tiny values, other rounding modes, enabled
+  exceptions) takes the soft-float path.
+* **The inexact bits.** The PowerPC records whether a result was rounded
+  (FI, and XX sticky, and FX when XX is new) and whether it was rounded
+  up in magnitude (FR). AArch64 does not report the direction, and its
+  FPSR is not used at all: Ninefold computes the rounding error exactly
+  with error-free transformations. For add and subtract that is TwoSum;
+  for multiply `fma(a, c, -p)`; for divide `fma(-q, b, a)`; for the fused
+  forms the ErrFma algorithm of Boldo and Muller (IEEE Transactions on
+  Computers 60(2), 2011). The sign of the error, against the sign of the
+  result, gives FR; an error of zero means exact.
+* **Single precision.** A `...s` instruction is done in double precision,
+  rounded to odd (truncate, and set the last bit if anything was lost),
+  then converted to single. Double has more than twice single's
+  precision plus two bits, so this double rounding gives the correctly
+  rounded single result, as the 750 does. FI and FR then come from the
+  conversion and the error before it together.
+* **FPSCR.** FPRF is set to normal positive or normal negative; FI, FR,
+  XX and FX as above; the other bits are left as they were.
+
+The FPCR is set to 0 at boot (round to nearest, no flush-to-zero, no
+default NaN). The kernel is built with `-mgeneral-regs-only`, so nothing
+else in it touches the FP registers; the translated code keeps nothing
+in them between instructions, and PowerPC programs run only on the
+desktop thread, which stays on core 0. So the FP registers need no
+saving when the kernel switches threads.
+
+Under qemu-aarch64 the floating-point loop now runs about 5.7 times as
+fast as the interpreter (it was 1.7). That is not yet measured on a real
+Pi. The random test has a second pass for it: programs of mostly these
+instructions, with round-to-nearest and nothing enabled, and values in
+and just outside the fast path's range, some with few significant bits
+so that exact results and ties come up. Every register and the FPSCR are
+compared with the interpreter bit for bit, so both paths are checked. (A
+deliberately wrong FR bit in the fast path fails it within a few hundred
+programs.)
 
 **Blocks linked together (0.50.1).** A block that ends by going to a
 known address (a branch, the instruction after a branch not taken, or the
@@ -833,7 +880,7 @@ qemu-user-static`, and is skipped without them. The test does three things:
 
 Under qemu-aarch64 the translator runs the integer loop about 13 times
 as fast as the interpreter without linked blocks, and about 35-40 times
-with them; the floating-point loop about 1.7 times. How much faster a
+with them; the floating-point loop about 5.7 times (1.7 before 0.51.3). How much faster a
 real Pi is depends on the program.
 On the card, Almanac for PowerPC starts and runs with the translator.
 

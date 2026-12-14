@@ -29,6 +29,7 @@
 #define OFF_CTR   offsetof(struct ppc_cpu, ctr)
 #define OFF_PC    offsetof(struct ppc_cpu, pc)
 #define OFF_FPR   offsetof(struct ppc_cpu, fpr)
+#define OFF_FPSCR offsetof(struct ppc_cpu, fpscr)
 #define OFF_INS   offsetof(struct ppc_cpu, instructions)
 #define OFF_LIMIT offsetof(struct ppc_cpu, jit_limit)
 #define OFF_LINK  offsetof(struct ppc_cpu, jit_link)
@@ -715,6 +716,237 @@ static int t_op19(struct ctx *c, uint32_t i)
     return T_NO;
 }
 
+/* ---- floating point on the Pi's own FPU ----
+ *
+ * The common arithmetic (fadd, fsub, fmul, fdiv, the four fused forms,
+ * double and single, and frsp) is done by the FPU when it can be shown to
+ * give exactly the interpreter's result and FPSCR: in round to nearest,
+ * with no exception enabled and not the record form, and with every
+ * operand and the result well inside the normal range (so nothing can be
+ * a NaN, an infinity, a denormal or zero, and nothing can overflow or
+ * underflow). Then the only FPSCR news is XX and FI (inexact) and FR
+ * (rounded up in magnitude), and those come from the exact rounding error,
+ * found with error-free transformations in the same round-to-nearest mode
+ * (so the code needs nothing of the FPU's state but FPCR = 0, and never
+ * changes it):
+ *   a + b    TwoSum: s + e = a + b exactly
+ *   a * c    e = fma(a, c, -p)
+ *   a / b    r = fma(-q, b, a) = a - q*b, so a/b - q has the sign of r/b
+ *   a*c + b  ErrFma (Boldo and Muller, "Exact and approximated error of
+ *            the FMA", IEEE TC 60(2), 2011): the error as a sum whose
+ *            sign is that of one last addition
+ * The interpreter rounds single-precision operations once, from the exact
+ * value; here the double result is made round-to-odd (truncated, with the
+ * last bit set if anything was lost), which rounded to single is the same
+ * (53 >= 24 + 2). Anything else, at run time, goes to ppc_fp_exec as
+ * before.
+ */
+#define FADD(d, n, m)  RRR(0x1E602800, d, n, m)
+#define FSUB(d, n, m)  RRR(0x1E603800, d, n, m)
+#define FMUL(d, n, m)  RRR(0x1E600800, d, n, m)
+#define FDIV(d, n, m)  RRR(0x1E601800, d, n, m)
+#define FMADD(d, n, m, a)  (RRR(0x1F400000, d, n, m) | (uint32_t)(a) << 10)   /* a + n*m */
+#define FMSUB(d, n, m, a)  (RRR(0x1F408000, d, n, m) | (uint32_t)(a) << 10)   /* a - n*m */
+#define FNMSUB(d, n, m, a) (RRR(0x1F608000, d, n, m) | (uint32_t)(a) << 10)   /* n*m - a */
+#define FNEG(d, n)     RR(0x1E614000, d, n)
+#define FMOV_DD(d, n)  RR(0x1E604000, d, n)
+#define FCVT_SD(d, n)  RR(0x1E624000, d, n)    /* single from double */
+#define FCVT_DS(d, n)  RR(0x1E22C000, d, n)    /* double from single */
+#define FMOV_XD(d, n)  RR(0x9E660000, d, n)
+#define FMOV_DX(d, n)  RR(0x9E670000, d, n)
+#define LDRD_C(t, off) (0xFD400000u | (uint32_t)((off) / 8) << 10 | (uint32_t)(t))
+#define STRD_C(t, off) (0xFD000000u | (uint32_t)((off) / 8) << 10 | (uint32_t)(t))
+#define UBFX_EXP(d, n) RR(0xD374F800, d, n)    /* ubfx xd, xn, #52, #11 */
+#define LSRX63(d, n)   RR(0xD37FFC00, d, n)
+#define ANDX_MAG(d, n) RR(0x9240F800, d, n)    /* and xd, xn, #0x7FFFFFFFFFFFFFFF */
+#define SUBX(d, n, m)  RRR(0xCB000000, d, n, m)
+#define EORX(d, n, m)  RRR(0xCA000000, d, n, m)
+#define ANDSW(n, m)    RRR(0x6A000000, ZR, n, m)
+#define LSLVW(d, n, m) RRR(0x1AC02000, d, n, m)
+#define TST_FF(n)      RR(0x72001C1F, 0, n)    /* tst wn, #0xFF */
+#define B_FWD          0x14000000u
+
+/* branches to one place, filled in when it is known */
+struct pending { uint32_t *at[24]; int n; };
+
+static void branch_to_later(struct ctx *c, struct pending *pd, uint32_t insn)
+{
+    if (pd->n < 24 && c->p < c->end)
+        pd->at[pd->n++] = c->p;
+    else
+        c->full = true;
+    e(c, insn);
+}
+
+static void land(struct ctx *c, struct pending *pd)
+{
+    for (int k = 0; k < pd->n; k++) {
+        int32_t d = (int32_t)(c->p - pd->at[k]);
+        if ((*pd->at[k] & 0xFC000000u) == B_FWD)
+            *pd->at[k] |= (uint32_t)d & 0x3FFFFFF;
+        else
+            *pd->at[k] |= ((uint32_t)d & 0x7FFFF) << 5;
+    }
+    pd->n = 0;
+}
+
+/* to `soft` unless the exponent field of the double in xn is in [lo, hi] */
+static void exp_in(struct ctx *c, struct pending *soft, int n, uint32_t lo, uint32_t hi)
+{
+    e(c, UBFX_EXP(9, n));
+    e(c, SUBWI(9, 9, lo));
+    e(c, CMPWI(9, hi - lo));
+    branch_to_later(c, soft, BCOND(HI));
+}
+
+#define EXP_LO 0x200    /* operands and double results: 2^-511 <= |x| < 2^513 */
+#define EXP_HI 0x600
+#define SEXP_LO 0x382   /* single results: 2^-125 <= |x| < 2^127 */
+#define SEXP_HI 0x47D
+
+/* Emit the FPU form of i, or return false if it has none: the result in
+ * fpr[D] and the FPSCR brought up to date, or a branch to `soft`. */
+static bool fp_fast(struct ctx *c, uint32_t i, struct pending *soft)
+{
+    bool single = OPCD(i) == 59, frsp = false;
+    int x = (int)((i >> 1) & 31);
+    if (RC(i))
+        return false;
+    if (OPCD(i) == 63 && !(i & 0x20)) {
+        if (XO(i) != 12)
+            return false;
+        frsp = single = true;
+    } else if (!(x == 18 || x == 20 || x == 21 || x == 25 || x >= 28)) {
+        return false;
+    }
+    e(c, LDRW_C(3, OFF_FPSCR));
+    e(c, TST_FF(3));                            /* round to nearest, nothing enabled, not NI */
+    branch_to_later(c, soft, BCOND(NE));
+
+    /* the operands, each checked: d0 a, d1 b, d2 c */
+    if (frsp) {
+        e(c, LDRD_C(1, OFF_FPR + 8 * RB(i)));
+    } else {
+        e(c, LDRD_C(0, OFF_FPR + 8 * RA(i)));
+        if (x != 25)
+            e(c, LDRD_C(1, OFF_FPR + 8 * RB(i)));
+        if (x == 25 || x >= 28)
+            e(c, LDRD_C(2, OFF_FPR + 8 * MB(i)));
+    }
+    for (int d = 0; d < 3; d++) {
+        bool used = frsp ? d == 1 : d == 0 || (d == 1 && x != 25) || (d == 2 && (x == 25 || x >= 28));
+        if (used) {
+            e(c, FMOV_XD(4, d));
+            exp_in(c, soft, 4, EXP_LO, EXP_HI);
+        }
+    }
+
+    /* d3: the result in double, rounded to nearest; d5: a value with the
+     * sign of (exact - d3), zero if d3 is exact (flip: then times b's sign) */
+    bool flip = false;
+    if (frsp) {
+        e(c, FMOV_DD(3, 1));                    /* b */
+        e(c, FSUB(5, 1, 1));                    /* +0: nothing lost yet */
+    } else if (x == 20 || x == 21) {            /* TwoSum(a, ±b) */
+        if (x == 20)
+            e(c, FNEG(1, 1));
+        e(c, FADD(3, 0, 1));                    /* s */
+        e(c, FSUB(4, 3, 0));                    /* bb = s - a */
+        e(c, FSUB(5, 3, 4));
+        e(c, FSUB(5, 0, 5));                    /* a - (s - bb) */
+        e(c, FSUB(6, 1, 4));                    /* b - bb */
+        e(c, FADD(5, 5, 6));                    /* the error, exactly */
+    } else if (x == 25) {                       /* a * c */
+        e(c, FMUL(3, 0, 2));
+        e(c, FNMSUB(5, 0, 2, 3));               /* a*c - p, exactly */
+    } else if (x == 18) {                       /* a / b */
+        e(c, FDIV(3, 0, 1));
+        e(c, FMSUB(5, 3, 1, 0));                /* a - q*b, exactly */
+        flip = true;
+    } else {                                    /* a*c ± b: ErrFma(a, c, y) */
+        if (x == 28 || x == 30)                 /* the msub forms: y = -b */
+            e(c, FNEG(1, 1));
+        e(c, FMADD(3, 0, 2, 1));                /* r1 = a*c + y */
+        e(c, FMUL(4, 0, 2));                    /* u1 */
+        e(c, FNMSUB(5, 0, 2, 4));               /* u2 = a*c - u1 */
+        e(c, FADD(6, 1, 5));                    /* alpha1 = y + u2 */
+        e(c, FSUB(7, 6, 1));                    /* bb */
+        e(c, FSUB(16, 6, 7));
+        e(c, FSUB(16, 1, 16));                  /* y - (alpha1 - bb) */
+        e(c, FSUB(17, 5, 7));                   /* u2 - bb */
+        e(c, FADD(16, 16, 17));                 /* alpha2 */
+        e(c, FADD(18, 4, 6));                   /* beta1 = u1 + alpha1 */
+        e(c, FSUB(19, 18, 4));                  /* bb */
+        e(c, FSUB(20, 18, 19));
+        e(c, FSUB(20, 4, 20));                  /* u1 - (beta1 - bb) */
+        e(c, FSUB(21, 6, 19));                  /* alpha1 - bb */
+        e(c, FADD(20, 20, 21));                 /* beta2 */
+        e(c, FSUB(21, 18, 3));                  /* beta1 - r1 */
+        e(c, FADD(21, 21, 20));                 /* gamma */
+        e(c, FADD(5, 21, 16));                  /* gamma + alpha2: the error's sign */
+    }
+
+    /* x4 the result's bits; w5 inexact; w6 rounded up (in magnitude) */
+    e(c, FMOV_XD(4, 3));
+    exp_in(c, soft, 4, single ? SEXP_LO : EXP_LO, single ? SEXP_HI : EXP_HI);
+    e(c, FMOV_XD(7, 5));
+    e(c, ANDX_MAG(8, 7));
+    e(c, CMPX(8, ZR));
+    e(c, CSET(5, NE));
+    e(c, LSRX63(7, 7));
+    if (flip) {
+        e(c, FMOV_XD(8, 1));
+        e(c, LSRX63(8, 8));
+        e(c, EORW(7, 7, 8));
+    }
+    e(c, LSRX63(8, 4));
+    e(c, EORW(6, 7, 8));                        /* exact - result against result: opposite signs */
+    e(c, ANDW(6, 6, 5));
+
+    if (single) {
+        /* round to odd: back to the truncation, the sticky bit set; then to single */
+        e(c, SUBX(4, 4, 6));
+        e(c, RRR(0xAA000000, 4, 4, 5));         /* orr x4, x4, x5 */
+        e(c, FMOV_DX(3, 4));
+        e(c, FCVT_SD(3, 3));
+        e(c, FCVT_DS(3, 3));
+        e(c, FMOV_XD(7, 3));
+        e(c, CMPX(7, 4));
+        e(c, CSET(5, NE));                      /* inexact */
+        e(c, ANDX_MAG(8, 7));
+        e(c, ANDX_MAG(9, 4));
+        e(c, CMPX(8, 9));
+        e(c, CSET(6, HI));                      /* rounded up */
+        e(c, MOVX(4, 7));
+    }
+    if (!frsp && x >= 30) {                     /* fnmadd, fnmsub: negated after rounding */
+        e(c, MOVZX(8, 3, 0x8000));
+        e(c, EORX(4, 4, 8));
+    }
+    e(c, STRX_C(4, OFF_FPR + 8 * RD(i)));
+
+    /* FPSCR: FR, FI, FPRF afresh; XX (and FX if it is new) if inexact; VX
+     * and FEX as the interpreter's summary leaves them (nothing enabled) */
+    mov32(c, 8, 0x6007F000);                    /* FEX VX FR FI FPRF */
+    e(c, BICW(9, 3, 8));
+    e(c, UBFXW(10, 3, 25, 1));                  /* XX before */
+    e(c, BICW(10, 5, 10));
+    e(c, ORRW_LSL(9, 9, 10, 31));               /* FX */
+    e(c, ORRW_LSL(9, 9, 5, 25));                /* XX */
+    e(c, ORRW_LSL(9, 9, 5, 17));                /* FI */
+    e(c, ORRW_LSL(9, 9, 6, 18));                /* FR */
+    e(c, LSRX63(10, 4));
+    e(c, MOVZW(11, 4));
+    e(c, LSLVW(11, 11, 10));                    /* a normal number: 0x04, or 0x08 if negative */
+    e(c, ORRW_LSL(9, 9, 11, 12));
+    mov32(c, 8, 0x01F80700);                    /* the VX causes */
+    e(c, ANDSW(3, 8));
+    e(c, CSET(10, NE));
+    e(c, ORRW_LSL(9, 9, 10, 29));               /* VX */
+    e(c, STRW_C(9, OFF_FPSCR));
+    return true;
+}
+
 /* Floating-point arithmetic, compares, moves and the FPSCR: a call to the
  * interpreter's own routine (exact IEEE arithmetic in integers, with the
  * FPSCR), without leaving the block. Only the forms the interpreter takes
@@ -748,10 +980,18 @@ static int t_fp(struct ctx *c, uint32_t i)
     }
     if (!ok)
         return T_NO;
+    struct pending soft = { .n = 0 }, done = { .n = 0 };
+    bool fast = fp_fast(c, i, &soft);
+    if (fast) {
+        branch_to_later(c, &done, B_FWD);
+        land(c, &soft);
+    }
     call_begin(c);
     mov32(c, 1, i);
     call_to(c, (const void *)ppc_fp_exec);
     call_end(c);
+    if (fast)
+        land(c, &done);
     return T_OK;
 }
 

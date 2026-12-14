@@ -52,30 +52,45 @@ static const char *const native_names[N_MATH] = {
     "GetSharedLibrary", "GetDiskFragment", "GetMemFragment", "FindSymbol", "CountSymbols", "GetIndSymbol",
     "CloseConnection",
 };
+/* ThreadsLib (threads.inc): its calls' names */
+#define THREAD_FUNCS(X)                                                                               \
+    X(NewThread) X(SetThreadScheduler) X(SetThreadSwitcher) X(SetThreadTerminator) X(CreateThreadPool) \
+    X(GetFreeThreadCount) X(GetSpecificFreeThreadCount) X(GetDefaultThreadStackSize)                  \
+    X(ThreadCurrentStackSpace) X(DisposeThread) X(YieldToThread) X(YieldToAnyThread)                  \
+    X(GetThreadCurrentTaskRef) X(GetThreadStateGivenTaskRef) X(SetThreadReadyGivenTaskRef)            \
+    X(GetCurrentThread) X(GetThreadState) X(SetThreadState) X(SetThreadStateEndCritical)              \
+    X(ThreadBeginCritical) X(ThreadEndCritical) X(SetDebuggerNotificationProcs)
+#define THREAD_ENUM(n) T_##n,
+#define THREAD_NAME(n) #n,
+enum { THREAD_FUNCS(THREAD_ENUM) THREAD_COUNT };
+static const char *const thread_names[THREAD_COUNT] = { THREAD_FUNCS(THREAD_NAME) };
+
 /* the low-memory accessors' table (tools/lowmem.py; lowmem.inc) */
 enum { LMK_VALUE, LMK_POINT, LMK_STRUCT, LMK_STR, LMK_BYTES, LMK_INDEX };
 #include "mac68k/lowmem_gen.inc"
 
 #define N_STDC (N_MATH + (uint32_t)mathlib_count)     /* then StdCLib's, stdc_names[] order */
 #define N_LM (N_STDC + (uint32_t)stdc_count)          /* then the low-memory accessors, lm_fns[] order */
-#define N_NATIVE (N_LM + (uint32_t)LM_COUNT)
+#define N_THREAD (N_LM + (uint32_t)LM_COUNT)          /* then ThreadsLib's, thread_names[] order */
+#define N_NATIVE (N_THREAD + (uint32_t)THREAD_COUNT)
 #define N_GLUE (sizeof ppc_glue_index / sizeof ppc_glue_index[0])
 
 static const char *native_name(uint32_t k)
 {
     return k < N_MATH ? native_names[k] : k < N_STDC ? mathlib_fns[k - N_MATH].name
-         : k < N_LM ? stdc_names[k - N_STDC] : lm_fns[k - N_LM].name;
+         : k < N_LM ? stdc_names[k - N_STDC] : k < N_THREAD ? lm_fns[k - N_LM].name : thread_names[k - N_THREAD];
 }
 
 /* Ninefold's own libraries (9f), and what each exports: the Toolbox
  * (InterfaceLib, and the libraries later systems moved parts of it to),
  * the Code Fragment Manager's calls, MathLib. */
-enum { G_TOOLBOX = 1, G_CFM = 2, G_MATH = 4, G_STDC = 8, G_LOWMEM = 16 };
+enum { G_TOOLBOX = 1, G_CFM = 2, G_MATH = 4, G_STDC = 8, G_LOWMEM = 16, G_THREADS = 32 };
 static const struct { const char *name; uint8_t groups; } builtin_libs[] = {
     { "InterfaceLib", G_TOOLBOX | G_CFM | G_LOWMEM },
     { "CFragManager", G_CFM },
     { "MathLib", G_MATH },
     { "StdCLib", G_STDC },
+    { "ThreadsLib", G_THREADS },
     { "AppearanceLib", G_TOOLBOX },
     { "ControlsLib", G_TOOLBOX },
     { "DialogsLib", G_TOOLBOX },
@@ -88,7 +103,7 @@ static const struct { const char *name; uint8_t groups; } builtin_libs[] = {
 
 static int native_group(uint32_t k)
 {
-    return k >= N_LM ? G_LOWMEM : k >= N_STDC ? G_STDC : k >= N_MATH ? G_MATH : k >= N_GetSharedLibrary ? G_CFM : G_TOOLBOX;
+    return k >= N_THREAD ? G_THREADS : k >= N_LM ? G_LOWMEM : k >= N_STDC ? G_STDC : k >= N_MATH ? G_MATH : k >= N_GetSharedLibrary ? G_CFM : G_TOOLBOX;
 }
 
 /* the glue, and a transition vector per call, in the system heap */
@@ -158,6 +173,8 @@ static uint32_t cfm_native(struct mac68k_app *app, int n);
 static uint32_t math_native(struct mac68k_app *app, int k);
 static uint32_t stdc_native(struct mac68k_app *app, int k);
 static uint32_t lm_native(struct mac68k_app *app, int k);
+static uint32_t thread_native(struct mac68k_app *app, int k);
+static bool ppc_thread_returned(struct mac68k_app *app);
 static bool stdc_data(struct mac68k_app *app, int b, const char *sym, uint32_t *addr);
 
 /* ---- the 'cfrg' resource ---- */
@@ -482,6 +499,8 @@ static uint32_t ppc_native(struct mac68k_app *app, int n)
         return 0;
     }
     default:
+        if (n >= (int)N_THREAD)
+            return thread_native(app, n - (int)N_THREAD);
         if (n >= (int)N_LM)
             return lm_native(app, n - (int)N_LM);
         if (n >= (int)N_STDC)
@@ -613,6 +632,7 @@ static uint32_t ppc_file_call(struct mac68k_app *app, int n)
 #include "mac68k/cfm.inc"
 #include "mac68k/stdclib.inc"
 #include "mac68k/lowmem.inc"
+#include "mac68k/threads.inc"
 
 /* r2 holds the call's number (the transition vector's TOC word). */
 static void ppc_import(struct mac68k_app *app)
@@ -638,6 +658,10 @@ static void ppc_import(struct mac68k_app *app)
     mac68k_current = app;
     if (app->done)
         return;
+    if (app->ppc_switched) {                        /* the Thread Manager loaded another thread's registers */
+        app->ppc_switched = false;
+        return;
+    }
     p->gpr[3] = r;
     p->pc = p->lr;
 }
@@ -654,6 +678,8 @@ static bool ppc_exception(struct mac68k_app *app)
             ppc_import(app);
             return !app->done;
         }
+        if (at == MAC68K_PPC_THREAD_END + 4)
+            return ppc_thread_returned(app);
         if (at == MAC68K_PPC_EXIT + 4) {                    /* main returned */
             int i = glue_find("ExitToShell");
             uint32_t none[1] = { 0 };

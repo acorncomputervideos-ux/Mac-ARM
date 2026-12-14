@@ -344,6 +344,71 @@ against a direct read of the same address: `Ticks`, `CurApName`,
 `ApplScratch` set and read back, `DAStrings` by index, `MBarHeight`,
 and `MouseLocation`'s structure result.
 
+### The Thread Manager
+
+PowerPC applications get cooperative threads from ThreadsLib, as on a
+Power Macintosh (`src/mac68k/threads.inc`, original code written from
+Inside Macintosh: Thread Manager). All 22 of its calls are there:
+`NewThread`, `DisposeThread`, `YieldToAnyThread`, `YieldToThread`,
+`GetCurrentThread`, `GetThreadState`, `SetThreadState`,
+`SetThreadStateEndCritical`, `ThreadBeginCritical`, `ThreadEndCritical`,
+`SetThreadScheduler`, `SetThreadSwitcher`, `SetThreadTerminator`,
+`CreateThreadPool`, `GetFreeThreadCount`, `GetSpecificFreeThreadCount`,
+`GetDefaultThreadStackSize`, `ThreadCurrentStackSpace`,
+`GetThreadCurrentTaskRef`, `GetThreadStateGivenTaskRef`,
+`SetThreadReadyGivenTaskRef` and `SetDebuggerNotificationProcs`.
+`Gestalt('thds')` says the Thread Manager is there, to PowerPC
+applications only.
+
+How it works:
+
+* Each thread has its own PowerPC registers, floating-point ones
+  included, and its own stack, taken from the application's heap (64K
+  unless it asks for another size, and at least 8K). The application's
+  main routine runs on the application's own thread,
+  `kApplicationThreadID`.
+* A thread runs until it yields, changes a thread's state, disposes of
+  itself or returns from its entry routine. Ninefold then saves its
+  registers and loads the next one's. The next one is the one suggested,
+  if it is ready; then the scheduler's choice, if the application set
+  one; then the next ready thread in turn.
+* A thread that returns from its entry routine ends. Its result goes
+  where `NewThread` was told, and its terminator runs.
+* Switchers run as their thread leaves and as it comes back.
+* `CreateThreadPool` keeps a count of premade threads for
+  `kUsePremadeThread`. A thread disposed of with `recycle` goes back to
+  the pool.
+* Errors are the documented ones: `threadTooManyReqsErr` (-617),
+  `threadNotFoundErr` (-618) and `threadProtocolErr` (-619).
+
+Limits:
+
+* **Preemptive threads**: `kPreemptiveThread` is refused with
+  `paramErr`. The Thread Manager never offered them to PowerPC code.
+* **No switch inside a callback.** A thread changes only in a call the
+  application makes at its top level. When the Toolbox, StdCLib or the
+  Thread Manager itself has called the application back, the callback
+  runs on the stack of the call that made it. There, a yield does nothing
+  and returns `noErr`, and stopping the current thread returns
+  `threadProtocolErr`.
+* **At most 32 threads**, the application's own included.
+* **68k applications**: no Thread Manager. Their trap, `_ThreadDispatch`
+  ($ABF2), takes selectors Ninefold can't check against a published
+  source, so it isn't there, and `Gestalt('thds')` says so.
+* Threads end with the application. Their terminators don't run when it
+  quits.
+
+Tally's seventh line uses 12 of the calls (`threads.c`, which declares
+them itself: Retro68 has no `Threads.h`):
+* two threads take turns with the application's own thread, each adding
+  to a string and keeping a floating-point value in a register across its
+  yields;
+* a third starts suspended, is woken, and disposes of itself with a
+  result;
+* the pool, the terminators, a switcher and the stack space are checked
+  along the way, and so is a `qsort` comparison called back on a
+  thread's own stack.
+
 ### Mixed Mode: callbacks into PowerPC code
 
 The Toolbox calls application code back: event handlers, list and
@@ -459,9 +524,11 @@ case, against Ninefold's own libraries:
 
 | Library | What it exports |
 |---|---|
-| `InterfaceLib` | the Toolbox (9c), and the Code Fragment Manager calls |
+| `InterfaceLib` | the Toolbox (9c), the low-memory accessors, and the Code Fragment Manager calls |
 | `CFragManager` | the Code Fragment Manager calls |
 | `MathLib` | the floating-point functions below |
+| `StdCLib` | the C library ([StdCLib](#stdclib)) |
+| `ThreadsLib` | the Thread Manager ([The Thread Manager](#the-thread-manager)) |
 | `AppearanceLib`, `ControlsLib`, `DialogsLib`, `MenusLib`, `WindowsLib`, `FontManager`, `QuickDrawText` | the same Toolbox routines as InterfaceLib, for programs linked against the split Mac OS 8 and 9 libraries |
 
 Anything else is a library of the program's own, looked for, as Mac OS
@@ -652,7 +719,7 @@ been run with: MPW-built applications haven't been tried.
 * **No sharing between applications.** Each has its own copy of every
   library, including the ones whose `'cfrg'` asks for global sharing.
 * **Libraries Ninefold doesn't provide**: Open Transport,
-  QuickTime, the Thread Manager and the rest. Weak imports of them load
+  QuickTime and the rest. Weak imports of them load
   as 0.
 * Retro68's MakePEF writes "no main" as section 1, offset -1, where the
   book says section -1; the loader takes either. MakePEF names no init

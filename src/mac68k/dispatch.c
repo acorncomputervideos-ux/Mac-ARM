@@ -101,6 +101,7 @@ static void cfm_unload_all(struct mac68k_app *app);
 static void cfm_term_all(struct mac68k_app *app);
 static void stdc_end(struct mac68k_app *app);                   /* stdclib.inc */
 static void stdc_free(struct mac68k_app *app);
+static void th_free(struct mac68k_app *app);
 static void end_app(struct mac68k_app *app, const char *fmt, ...) __attribute__((format(printf, 2, 3)));
 
 static void say(const char *fmt, ...)
@@ -1561,6 +1562,11 @@ static int32_t gestalt(uint32_t sel, uint32_t *resp)
     case FOUR_CC('a', 'd', 'd', 'r'): *resp = 5; return 0;        /* 32-bit addressing, capable */
     case FOUR_CC('v', 'm', ' ', ' '): *resp = 0; return 0;
     case FOUR_CC('e', 'v', 'n', 't'): *resp = 1; return 0;        /* gestaltAppleEventsPresent (8j) */
+    case FOUR_CC('t', 'h', 'd', 's'):                             /* gestaltThreadMgrAttr: PowerPC only */
+        if (!mac68k_current || !mac68k_current->ppc)
+            break;
+        *resp = 1u << 0 | 1u << 1 | 1u << 2;    /* present, exact-match pools, ThreadsLib */
+        return 0;
     /* gestaltSoundAttr: stereo (0), mixing (1), SndPlayDoubleBuffer (10),
      * several channels (11), 16-bit (12); no sound input (Inside
      * Macintosh: Sound, "Gestalt Selector and Response Bits") */
@@ -1997,8 +2003,8 @@ static void make_stubs(void)
     }
     wr16(MAC68K_RETURN, 0x4E71);        /* never run: callbacks stop when they get here */
     wr16(MAC68K_EXIT, 0xA9F4);          /* _ExitToShell */
-    for (uint32_t a = MAC68K_PPC_IMPORT; a <= MAC68K_PPC_EXIT; a += 4)
-        wr32(a, 0x44000002);            /* sc: InterfaceLib, the end of a callback, the end of main */
+    for (uint32_t a = MAC68K_PPC_IMPORT; a <= MAC68K_PPC_THREAD_END; a += 4)
+        wr32(a, 0x44000002);            /* sc: InterfaceLib, the end of a callback, of main, of a thread */
     /* FUNCTION filter(d, VAR event, VAR item): BOOLEAN; FALSE: ModalDialog
      * handles the event itself (Return, Escape, Command-period included). */
     static const uint16_t std_filter[] = { 0x205F,          /* MOVE.L (SP)+,A0   the return address */
@@ -2189,6 +2195,7 @@ void mac68k_unload(struct mac68k_app *app)
         pef_unload(&app->frag);
         cfm_unload_all(app);
         stdc_free(app);
+        th_free(app);                   /* app->ppc_stack is the main thread's again */
         if (app->ppc_stack)
             DisposePtr(app->ppc_stack);
         app->ppc_stack = 0;

@@ -39,6 +39,7 @@
  * reply), how (kAENoReply 1, kAEQueueReply 2, kAEWaitReply 3) and its
  * return ID, which the reply carries back. */
 struct stdc;
+struct mac68k_threads;
 
 struct mac68k_ae {
     Handle ev;
@@ -111,6 +112,10 @@ struct mac68k_app {
     /* The routine descriptors NewRoutineDescriptor made, so the same
      * (routine, procInfo, ISA) gives the same UPP back */
     Ptr ppc_rd[64];
+    /* its threads (ThreadsLib), made when it first calls the Thread
+     * Manager; ppc_switched: a call loaded another thread's registers */
+    struct mac68k_threads *threads;
+    bool ppc_switched;
     int ppc_nrd;
     /* Its shared libraries (9f): the ones it imports, loaded before it,
      * and the ones it opens with GetSharedLibrary. Ninefold's own
@@ -248,3 +253,4 @@ void mac68k_sync(struct mac68k_app *app);
 #define MAC68K_PPC_IMPORT 0x3C20
 #define MAC68K_PPC_RETURN 0x3C24
 #define MAC68K_PPC_EXIT   0x3C28
+#define MAC68K_PPC_THREAD_END 0x3C2C    /* a fourth: where a thread's entry routine returns to */

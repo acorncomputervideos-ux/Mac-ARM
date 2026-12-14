@@ -35,6 +35,7 @@ void *malloc(size_t);
 void free(void *);
 size_t strlen(const char *);
 int memcmp(const void *, const void *, size_t);
+void *memset(void *, int, size_t);
 char *strcpy(char *, const char *);
 char *strcat(char *, const char *);
 char *strerror(int);

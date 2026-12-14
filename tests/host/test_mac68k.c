@@ -648,9 +648,11 @@ static void test_tally(const char *path)
     CHECK(line_starts(6, "Today: ") && line_has(6, "(run 1)"), "time, localtime, strftime");
     CHECK(line_starts(8, "Low memory: Tally, menu bar 20, mouse ") && line_has(8, ": all agree"),
           "InterfaceLib's low-memory accessors agree with direct reads (Ticks, CurApName, ApplScratch, DAStrings, Mouse)");
+    CHECK(line_is(9, "Threads: ababab|z, results 1001 2001 77, sums 13.5 6.75: all agree"),
+          "ThreadsLib: threads take turns, keep their own registers, end with results, terminators, switcher, pool");
     struct step again[] = { { KEY, '\r', 0 }, { MOVE, 300, 300 }, { MOVE, 301, 300 } };
     drive(again, 3);
-    CHECK(line_has(6, "(run 2)") && line_is(3, "File: 5 lines (31 bytes) read back, sum 18.75, strtod 1500"),
+    CHECK(line_has(6, "(run 2)") && line_is(9, "Threads: ababab|z, results 1001 2001 77, sums 13.5 6.75: all agree") && line_is(3, "File: 5 lines (31 bytes) read back, sum 18.75, strtod 1500"),
           "again: the file is written afresh");
     struct step quit[] = { { CMDKEY, 'q', 0 }, { MOVE, 300, 300 } };
     drive(quit, 2);

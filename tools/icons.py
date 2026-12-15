@@ -863,6 +863,18 @@ def metronome_app():
     return c
 
 
+def herald_app():
+    """Herald: a brass trumpet with a red banner hanging from it."""
+    c = Art()
+    c.poly([(4, 12), (20, 13), (28, 6), (28, 22), (20, 15), (4, 16)],
+           lin_v(6, 22, c8(255, 225, 120), c8(200, 150, 30)), c8(120, 85, 10))
+    c.rect(2, 11, 5, 17, c8(220, 180, 60), c8(120, 85, 10))
+    c.poly([(8, 16), (18, 16), (18, 27), (13, 24), (8, 27)], lin_v(16, 27, c8(235, 60, 60), c8(170, 20, 30)),
+           c8(100, 10, 20))
+    c.ellipse(13, 20.5, 2, 2, c8(255, 215, 90))
+    return c
+
+
 def custom_icon():
     """A file's own icon (kHasCustomIcon)."""
     c = Art()
@@ -1026,7 +1038,7 @@ ALL = None
 def preview(path):
     draws = [d for _, d in GENERIC] + [sample_app, sample_doc, sketch_app, notes_app, notes_doc, hello68k_app,
                                         jotter_app, jotter_doc, custom_icon, almanac_app, swatches_app,
-                                        interest_app, abacus_app, tally_app, plotter_app, gazette_app, courier_app, telegraph_app, poster_app, wire_app, relay_app, loom_app, metronome_app,
+                                        interest_app, abacus_app, tally_app, plotter_app, gazette_app, courier_app, telegraph_app, poster_app, wire_app, relay_app, loom_app, metronome_app, herald_app,
                                         sonar_app]
     scale, pad_ = 3, 4
     bg = (200, 200, 230)

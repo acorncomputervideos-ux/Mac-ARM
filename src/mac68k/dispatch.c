@@ -361,17 +361,6 @@ static uint32_t call68k(struct mac68k_app *app, uint32_t proc, int resbytes, con
     return call68k_with(app, proc, resbytes, args, sizes, n, NULL);
 }
 
-/* A register-based routine, such as a Device Manager completion
- * routine: A0 and D0 given (regs[0], regs[1]), nothing on the stack. */
-static void call68k_regs(struct mac68k_app *app, uint32_t proc, const uint32_t regs[2])
-{
-    struct regs68 r;
-    memcpy(r.r, app->cpu.d, 32);
-    memcpy(r.r + 8, app->cpu.a, 32);
-    r.r[8] = regs[0], r.r[0] = regs[1];
-    call68k_with(app, proc, 0, NULL, NULL, 0, &r);
-}
-
 static uint32_t call68k_with(struct mac68k_app *app, uint32_t proc, int resbytes, const uint32_t *args,
                              const uint8_t *sizes, int n, struct regs68 *regs)
 {
@@ -842,6 +831,7 @@ static bool da_event(struct mac68k_app *app, const EventRecord *e);
 #include "mac68k/compattraps.inc"
 #include "mac68k/deskmgr.inc"
 #include "mac68k/timemgr.inc"
+#include "mac68k/notify.inc"
 
 static void res_note(struct mac68k_app *app, int16_t ref)
 {
@@ -1908,6 +1898,9 @@ static void os_trap(struct mac68k_app *app, uint16_t w)
     case 0x33: case 0x34:                               /* VInstall, VRemove */
         os_timemgr(app, w);
         return;
+    case 0x5E: case 0x5F:                               /* NMInstall, NMRemove */
+        os_notify(app, w);
+        return;
     case 0x98: set_d0(c, 0); return;                    /* HWPriv: caches, nothing to do */
     case 0xBD: set_d0(c, 0); return;                    /* FlushCodeCache: no cache to flush */
     }
@@ -2082,6 +2075,8 @@ static bool on_exception(struct m68k_cpu *c, int vector)
         }
         if (app->timers && !app->done)
             tm_poll(app);               /* a trap may have waited: tasks due meanwhile run now */
+        if (app->nm && !app->done)
+            nm_poll(app);               /* Notification Manager responses */
         if (!app->done)
             mac68k_sync(app);
         return true;
@@ -2300,6 +2295,8 @@ bool mac68k_run(struct mac68k_app *app, uint64_t budget)
             ot_deliver(app, false);                     /* Open Transport's notifiers */
         if (app->timers)
             tm_poll(app);                               /* Time Manager and VBL tasks */
+        if (app->nm)
+            nm_poll(app);                               /* Notification Manager responses */
         if (c->halted)
             end_app(app, "of a double fault (an exception while taking another)");
         else if (c->stopped)
@@ -2373,6 +2370,7 @@ void mac68k_unload(struct mac68k_app *app)
     print_free(app);
     mt_free(app);                       /* MacTCP's streams close */
     tm_free(app);                       /* its timers stop */
+    nm_free(app);                       /* its notifications go */
     da_free_all(app);                   /* its desk accessories' files close */
     if (!app->ppc)
         jit68_report(app);

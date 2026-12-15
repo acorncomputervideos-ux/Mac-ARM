@@ -291,6 +291,12 @@ static void pstr(uint8_t *out, const char *a, const char *b)
 
 static void app_title(uint8_t *name) { pstr(name, procs[front].name, NULL); }
 
+/* A process with a notification for the user: Mac OS marked it in the
+ * Application menu with a diamond; the nearest MacRoman has is the
+ * lozenge, 0xD7. */
+#define NM_MARK 0xD7
+static bool nm_marked(int p);
+
 static void app_build(MenuHandle m)
 {
     while (CountMenuItems(m))
@@ -322,6 +328,8 @@ static void app_build(MenuHandle m)
         app_item[item - 1] = (int8_t)p;
         if (p == front)
             CheckItem(m, (int16_t)item, true);
+        else if (nm_marked(p))
+            SetItemMark(m, (int16_t)item, NM_MARK);
     }
 }
 
@@ -411,10 +419,115 @@ static void switch_to(int p)
     context_switch(&procs[from].ctx, &procs[p].ctx);
 }
 
+/* ---- The Notification Manager's requests (Inside Macintosh: Processes,
+ * chapter 5), as the 68k runtime posts them: the Application menu marks
+ * the process, the menu's title alternates with the request's small icon,
+ * and the desktop shows its text in an alert. The sound and the response
+ * routine are the runtime's (src/mac68k/notify.inc). Original. */
+#define MAX_NM 16
+static struct nm_req {
+    int id, proc;
+    bool used, mark, has_icon, alert, shown, done;
+    uint8_t sicn[32];
+    char text[256];
+} nmq[MAX_NM];
+static int nm_next_id = 1;
+
+static int nm_post(int p, bool mark, const uint8_t *sicn, const char *text)
+{
+    for (int i = 0; i < MAX_NM; i++) {
+        struct nm_req *n = &nmq[i];
+        if (n->used)
+            continue;
+        memset(n, 0, sizeof *n);
+        n->used = true;
+        n->id = nm_next_id++;
+        n->proc = p;
+        n->mark = mark;
+        if (sicn) {
+            memcpy(n->sicn, sicn, 32);
+            n->has_icon = true;
+        }
+        if (text && *text) {
+            ksnprintf(n->text, sizeof n->text, "%s", text);
+            n->alert = true;
+        }
+        return n->id;
+    }
+    return 0;
+}
+
+static struct nm_req *nm_find(int id)
+{
+    for (int i = 0; i < MAX_NM; i++)
+        if (nmq[i].used && nmq[i].id == id)
+            return &nmq[i];
+    return NULL;
+}
+
+static void nm_remove(int id)
+{
+    struct nm_req *n = nm_find(id);
+    if (n)
+        n->used = false;
+}
+
+/* Its alert has been dismissed, or it has none. */
+static bool nm_alert_done(int id)
+{
+    struct nm_req *n = nm_find(id);
+    return !n || !n->alert || n->done;
+}
+
+static void nm_drop(int p)
+{
+    for (int i = 0; i < MAX_NM; i++)
+        if (nmq[i].proc == p)
+            nmq[i].used = false;
+}
+
+static bool nm_marked(int p)
+{
+    for (int i = 0; i < MAX_NM; i++)
+        if (nmq[i].used && nmq[i].proc == p && nmq[i].mark)
+            return true;
+    return false;
+}
+
+bool proc_take_nm_alert(char *buf, int cap, int *id)
+{
+    for (int i = 0; i < MAX_NM; i++) {
+        struct nm_req *n = &nmq[i];
+        if (n->used && n->alert && !n->shown) {
+            n->shown = true;
+            ksnprintf(buf, (size_t)cap, "%s", n->text);
+            *id = n->id;
+            return true;
+        }
+    }
+    return false;
+}
+
+void proc_nm_alert_done(int id)
+{
+    struct nm_req *n = nm_find(id);
+    if (n)
+        n->done = true;
+}
+
+const uint8_t *proc_nm_icon(void)
+{
+    for (int i = 0; i < MAX_NM; i++)
+        if (nmq[i].used && nmq[i].has_icon)
+            return nmq[i].sicn;
+    return NULL;
+}
+
 static void reap(int p)
 {
     struct process *pr = &procs[p];
     snd_owner_ended((uint32_t)p + 1);           /* its sounds stop before its heap goes */
+    nm_drop(p);                                 /* and its notifications go */
     nfnet_owner_ended((uint32_t)p + 1);         /* its connections are closed */
     for (int i = 0; i < nowned;) {
         if (owned[i].p != p) {
@@ -836,6 +949,9 @@ void proc_init(void)
     mac68k_hooks.ae_send = pm_ae_send;
     mac68k_hooks.ae_reply = pm_ae_reply;
     mac68k_hooks.ae_wait = pm_ae_wait;
+    mac68k_hooks.nm_post = nm_post;
+    mac68k_hooks.nm_remove = nm_remove;
+    mac68k_hooks.nm_alert_done = nm_alert_done;
     kprintf("process: %d Toolbox calls for native applications (API %d)\n", (int)ARRAY_SIZE(nf_table),
             NF_API_VERSION);
 }

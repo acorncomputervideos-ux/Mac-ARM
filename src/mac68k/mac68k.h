@@ -43,6 +43,7 @@ struct stdc;
 struct mac68k_threads;
 struct mac68k_ot;
 struct mac68k_timers;
+struct mac68k_nm;
 struct mac68k_tcp;
 struct mac68k_print;
 
@@ -137,6 +138,7 @@ struct mac68k_app {
     struct mac68k_ot *ot;
     /* its Time Manager and VBL tasks (timemgr.inc), from its first InsTime or VInstall */
     struct mac68k_timers *timers;
+    struct mac68k_nm *nm;               /* Notification Manager requests (notify.inc) */
     /* its MacTCP streams (mactcp.inc), made when it first uses the driver */
     struct mac68k_tcp *tcp;
     /* Colour QuickDraw (cqd.inc): the current GDevice (TheGDevice), the
@@ -192,6 +194,15 @@ struct mac68k_hooks {
     OSErr (*ae_send)(int to, const struct mac68k_ae *ae);
     OSErr (*ae_reply)(int to, Handle reply, int16_t rtid, uint8_t mode);
     bool (*ae_wait)(struct mac68k_app *app, uint32_t until, int from);
+    /* The Notification Manager's requests (notify.inc), shown by the
+     * Process Manager and the desktop; unset: nothing is shown, and the
+     * response comes at once. nm_post: process p's request, with a mark
+     * in the Application menu or not, a small icon (32 bytes) or NULL,
+     * an alert's text or NULL; its id, or 0 if there is no room.
+     * nm_alert_done: its alert has been dismissed (or it has none). */
+    int (*nm_post)(int p, bool mark, const uint8_t *sicn, const char *text);
+    void (*nm_remove)(int id);
+    bool (*nm_alert_done)(int id);
 };
 extern struct mac68k_hooks mac68k_hooks;
 /* The application the traps and callbacks are for (the kernel sets it

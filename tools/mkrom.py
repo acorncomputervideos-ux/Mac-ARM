@@ -169,7 +169,8 @@ DITLS = {
              "An item named \"^0\" already exists in this location. Do you want to replace it?")],
 }
 ALERTS = [(128, 122, 400, 128), (129, 122, 400, 129), (130, 122, 400, 130),    # id, height, width, DITL
-          (131, 122, 400, 132), (132, 122, 400, 133), (-3996, 122, 400, -3996)]
+          (131, 122, 400, 132), (132, 122, 400, 133), (-3996, 122, 400, -3996),
+          (133, 122, 400, 130)]                                         # 133: a notification (note)
 MOVABLE_DBOX = 5
 DBOX = 1
 DIALOGS = [(128, 128, 364, MOVABLE_DBOX, "New Folder", 131),                  # id, height, width, proc, title, DITL

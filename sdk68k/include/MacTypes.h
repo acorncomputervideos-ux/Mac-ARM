@@ -56,6 +56,21 @@ static inline void Microseconds(UnsignedWide *microTickCount)
     microTickCount->lo = lo;
 }
 
+/* Names from Apple's later interfaces for things Inside Macintosh gives
+ * under older ones: a menu's ID and InsertMenu's beforeID for the
+ * hierarchical list (hierMenu, -1: Toolbox Essentials ch. 3); a control
+ * part and the indicator's (inThumb, 129: ch. 5); the Device Manager's
+ * OpenDriver and CloseDriver. */
+typedef short MenuID;
+enum { kInsertHierarchicalMenu = -1 };
+typedef short ControlPartCode;
+enum { kControlIndicatorPart = inThumb };
+#define MacOpenDriver OpenDriver
+#define MacCloseDriver CloseDriver
+/* Gestalt 'icon': the bit for Icon Utilities. Ninefold does not answer
+ * the selector, so a program's check finds none and the bit is not read. */
+enum { gestaltIconUtilitiesPresent = 0 };
+
 #ifdef __cplusplus
 }
 #endif

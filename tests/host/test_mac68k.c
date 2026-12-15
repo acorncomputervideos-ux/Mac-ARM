@@ -1117,6 +1117,41 @@ static void test_metronome(const char *path)
     CloseResFile(rf);
 }
 
+/* ---- Herald, built with Retro68 (apps68k/retro68/herald): the Notification
+ * Manager's errors, a request's response (at once here: no alert is
+ * shown), NMRemove, and a response of -1 taking the request out. */
+static void test_herald(const char *path)
+{
+    int16_t rf = open_appledouble(path);
+    CHECK(is_app(rf), "Herald is an application");
+    if (rf <= 0)
+        return;
+    UseResFile(rf);
+    fake_reset();
+    if (launch(rf, "Herald")) {
+        CloseResFile(rf);
+        return;
+    }
+    struct step idle[] = { { MOVE, 300, 300 }, { MOVE, 301, 300 } };
+    drive(idle, 2);
+    const char *t = line_text(2);
+    size_t n = strlen(t);
+    CHECK(!app.crashed, "Herald runs (%s)", app.why);
+    CHECK(n > 11 && !strcmp(t + n - 11, ": all agree"), "Notification Manager (%s)", t);
+    struct step again[] = { { KEY, '\r', 0 }, { MOVE, 300, 300 }, { MOVE, 301, 300 } };
+    drive(again, 3);
+    t = line_text(2);
+    n = strlen(t);
+    CHECK(!app.crashed && n > 11 && !strcmp(t + n - 11, ": all agree"), "again (%s)", t);
+    struct step quit[] = { { CMDKEY, 'q', 0 }, { MOVE, 300, 300 } };
+    drive(quit, 2);
+    run_to_end("Herald", 20000000);
+    CHECK(app.done && !app.crashed, "Command-Q quits Herald (%s)", app.why);
+    printf("  Herald (68k): %s\n", t);
+    mac68k_unload(&app);
+    CloseResFile(rf);
+}
+
 /* ---- Relay, built with Retro68 (apps68k/retro68/relay): MacTCP's
  * driver, over the made-up network. Its lines are items 3 to 7. */
 static bool relay_wait(int16_t item, const char *want, bool prefix)
@@ -2357,6 +2392,9 @@ int main(int argc, char **argv)
     const char *metronome = getenv("NINEFOLD_METRONOME");
     if (metronome)
         test_metronome(metronome);
+    const char *herald = getenv("NINEFOLD_HERALD");
+    if (herald)
+        test_herald(herald);
     const char *poster = getenv("NINEFOLD_POSTER");
     if (poster && card && jotter)
         test_poster(poster, false);

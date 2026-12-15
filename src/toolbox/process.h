@@ -62,6 +62,14 @@ const struct icon32 *proc_icon(int p);      /* its icon (32x32); NULL: the Finde
  * alert ("The application "Sketch" has unexpectedly quit..."); false if
  * none. The desktop asks between events. */
 bool proc_take_notice(char *buf, int cap);
+/* Notification Manager requests (IM Processes ch. 5) that applications
+ * posted: the next alert text not yet shown, with its request's id; then
+ * proc_nm_alert_done(id) once the user has dismissed it. proc_nm_icon:
+ * the small icon (a 'SICN', 32 bytes) of a request that has one, which
+ * the Application menu's title alternates with; NULL: none. */
+bool proc_take_nm_alert(char *buf, int cap, int *id);
+void proc_nm_alert_done(int id);
+const uint8_t *proc_nm_icon(void);
 /* The Finder's Apple events (8k), from applications. After WaitNextEvent
  * gave it a kHighLevelEvent: the event's class and ID, and the paths of
  * the FSSpecs in its direct object (at most max); false if there is none.

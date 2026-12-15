@@ -90,7 +90,7 @@ enum { I_AS_ICONS = 1, I_AS_LIST = 2, I_BY_NAME = 4, I_BY_KIND = 7, I_CLEAN_UP =
 enum { I_SELECT_ALL = 7 };
 enum { I_EMPTY_BIN = 1, I_EJECT = 2, I_MEMTEST = 3, I_CPU = 4, I_PDEMO = 5, I_QDDEMO = 6, I_RESTART = 8, I_SHUTDOWN = 9 };
 /* dialogs and alerts (tools/mkrom.py) */
-enum { ALRT_RESTART = 128, ALRT_SHUTDOWN = 129, ALRT_ERROR = 130, DLOG_NEW_FOLDER = 128 };
+enum { ALRT_RESTART = 128, ALRT_SHUTDOWN = 129, ALRT_ERROR = 130, ALRT_NOTIFY = 133, DLOG_NEW_FOLDER = 128 };
 enum { NF_CREATE = 1, NF_CANCEL = 2, NF_NAME = 4 };
 
 /* ---- Menu bar extras ------------------------------------------------------ */
@@ -132,8 +132,18 @@ static void draw_logo(int x, int y, bool hilited);
 /* The Application menu's title: the front application's icon at half
  * size (each pixel the average of the opaque ones of its four), or, for
  * the Finder, the system's. */
+static bool nm_flash;                       /* showing a notification's icon this second */
+
 static void draw_app_icon(int x, int y, bool hilited)
 {
+    const uint8_t *sicn = proc_nm_icon();
+    if (sicn && nm_flash) {                 /* a notification's small icon, by turns */
+        for (int sy = 0; sy < 16; sy++)
+            for (int sx = 0; sx < 16; sx++)
+                if (sicn[sy * 2 + sx / 8] & (0x80 >> (sx % 8)))
+                    gfx_pixel(x + sx, y + sy, C_BLACK);
+        return;
+    }
     const struct icon32 *ic = proc_icon(proc_front());
     if (!ic) {
         draw_logo(x + 1, y + 2, hilited);
@@ -1879,6 +1889,14 @@ static void idle(void)
     char notice[200];
     if (proc_take_notice(notice, sizeof notice))
         error_alert(notice);                /* an application crashed */
+    int nm_id;
+    if (proc_take_nm_alert(notice, sizeof notice, &nm_id)) {   /* an application's notification */
+        Str255 t;
+        c2pstr_copy(t, notice);
+        ParamText(t, NULL, NULL, NULL);
+        NoteAlert(ALRT_NOTIFY, NULL);
+        proc_nm_alert_done(nm_id);
+    }
     static unsigned ends;
     if (proc_ends() != ends) {                  /* it may have saved files */
         ends = proc_ends();
@@ -1919,6 +1937,11 @@ static void idle(void)
     if (s != last_s) {
         last_s = s;
         draw_clock();
+        bool flash = proc_nm_icon() && (s & 1);
+        if (flash != nm_flash) {                /* the Application menu's title alternates */
+            nm_flash = flash;
+            DrawMenuBar();
+        }
         refresh(WIN_CPU);
         if (wins[WIN_ABOUT]) {                  /* when its figures change */
             static uint64_t about_sig;

@@ -389,8 +389,18 @@ static void mt_complete(struct mac68k_app *app, uint32_t pb, int16_t res)
 #endif
     uint32_t proc = rd32(pb + MT_COMPLETION);
     if (proc && ok_range(proc, 2)) {
-        uint32_t regs[2] = { pb, (uint32_t)(int32_t)res };     /* A0, D0 */
-        call68k_regs(app, proc, regs);
+        /* A0 and D0 for routines written to the Device Manager's
+         * convention; the block is also pushed on the stack, for routines
+         * declared in C as taking it (the TCPIOCompletionProcPtr of
+         * Apple's later MacTCP.h). Either kind ignores the other, and the
+         * stack is put back afterwards. */
+        struct regs68 r;
+        memcpy(r.r, app->cpu.d, 32);
+        memcpy(r.r + 8, app->cpu.a, 32);
+        r.r[8] = pb, r.r[0] = (uint32_t)(int32_t)res;
+        uint32_t arg = pb;
+        uint8_t size = 4;
+        call68k_with(app, proc, 0, &arg, &size, 1, &r);
     }
 }
 

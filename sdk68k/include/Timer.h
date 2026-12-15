@@ -7,7 +7,7 @@
  */
 #ifndef __TIMER__
 #define __TIMER__
-#include "Multiverse.h"
+#include <MacTypes.h>
 
 typedef ProcPtr TimerUPP;
 

@@ -183,6 +183,19 @@ void PaintPoly(PolyHandle p);
 void ErasePoly(PolyHandle p);
 void InvertPoly(PolyHandle p);
 void FillPoly(PolyHandle p, const Pattern *pat);
+/* colour pixel patterns (types 0 and 2 drawn; see quickdraw.c) */
+PixPatHandle NewPixPat(void);
+void DisposePixPat(PixPatHandle pp);
+void CopyPixPat(PixPatHandle src, PixPatHandle dst);
+void MakeRGBPat(PixPatHandle pp, const RGBColor *c);
+void PenPixPat(PixPatHandle pp);
+void BackPixPat(PixPatHandle pp);
+void FillCRect(const Rect *r, PixPatHandle pp);
+void FillCOval(const Rect *r, PixPatHandle pp);
+void FillCRoundRect(const Rect *r, int16_t ow, int16_t oh, PixPatHandle pp);
+void FillCArc(const Rect *r, int16_t startAngle, int16_t arcAngle, PixPatHandle pp);
+void FillCRgn(RgnHandle r, PixPatHandle pp);
+void FillCPoly(PolyHandle p, PixPatHandle pp);
 
 /* ---- text (through the Font Manager) ---- */
 typedef struct { int16_t ascent, descent, widMax, leading; } FontInfo;

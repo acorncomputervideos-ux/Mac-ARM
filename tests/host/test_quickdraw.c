@@ -375,6 +375,39 @@ int main(int argc, char **argv)
     CHECK(got.red == 0xffff && got.blue == 0xffff, "a port opened again has the basic colours");
     ClosePort(bw);
 
+    /* Colour pixel patterns (IM Imaging With QuickDraw ch. 4): an RGB pattern
+     * fills in its colour; as the pen pattern it paints in it */
+    SetPort(port);
+    ClipRect(&pr);
+    PixPatHandle rpp = NewPixPat();
+    CHECK(rpp && rd16(rd32(rpp)) == 1, "NewPixPat makes a newPat");
+    RGBColor rc = { 0xffff, 0, 0 };
+    MakeRGBPat(rpp, &rc);
+    CHECK(rd16(rd32(rpp)) == 2, "MakeRGBPat makes an rgbPat");
+    erase_all();
+    FillCRect(&(Rect){ 10, 10, 20, 30 }, rpp);
+    CHECK(px(15, 15) == 0xff0000 && px(35, 15) == 0xffffff, "FillCRect in the RGB colour (%06x)", px(15, 15));
+    FillCOval(&(Rect){ 40, 40, 80, 80 }, rpp);
+    CHECK(px(60, 60) == 0xff0000 && px(41, 41) == 0xffffff, "FillCOval in the RGB colour");
+    RGBColor bc = { 0, 0, 0xffff };
+    PixPatHandle bpp = NewPixPat();
+    MakeRGBPat(bpp, &bc);
+    PenPixPat(bpp);
+    PaintRect(&(Rect){ 100, 100, 110, 110 });
+    CHECK(px(105, 105) == 0x0000ff, "PenPixPat paints in the RGB colour (%06x)", px(105, 105));
+    BackPixPat(rpp);
+    EraseRect(&(Rect){ 120, 120, 130, 130 });
+    CHECK(px(125, 125) == 0xff0000, "BackPixPat erases in the RGB colour (%06x)", px(125, 125));
+    PenPat(&qdBlack);
+    BackPat(&qdWhite);
+    PaintRect(&(Rect){ 100, 100, 110, 110 });
+    CHECK(px(105, 105) == 0, "PenPat goes back to a plain pattern");
+    PixPatHandle cp = NewPixPat();
+    CopyPixPat(rpp, cp);
+    FillCRect(&(Rect){ 140, 140, 150, 150 }, cp);
+    CHECK(px(145, 145) == 0xff0000, "CopyPixPat copies the colour");
+    DisposePixPat(rpp); DisposePixPat(bpp); DisposePixPat(cp);
+
     SetPort(port);
     CloseCPort(port);
     DisposeRgn(rg); DisposeRgn(want); DisposeRgn(t); DisposeRgn(upd);

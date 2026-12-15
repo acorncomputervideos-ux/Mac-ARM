@@ -2469,6 +2469,89 @@ static void sp_NewPixMap(struct trapctx *t);
 static void sp_DisposePixMap(struct trapctx *t);
 static void sp_CopyPixMap(struct trapctx *t);
 static void sp_SetPortPix(struct trapctx *t);
+static void tb_NewPixPat(struct trapctx *t)
+{
+    uint32_t sp = t->sp;
+    uint32_t r = NewPixPat();
+    t->sp = sp + 0;
+    wr32(t->sp, r);
+}
+static void tb_DisposePixPat(struct trapctx *t)
+{
+    uint32_t sp = t->sp;
+    DisposePixPat(rd32(sp + 0));
+    t->sp = sp + 4;
+}
+static void tb_CopyPixPat(struct trapctx *t)
+{
+    uint32_t sp = t->sp;
+    CopyPixPat(rd32(sp + 4), rd32(sp + 0));
+    t->sp = sp + 8;
+}
+static void tb_PenPixPat(struct trapctx *t)
+{
+    uint32_t sp = t->sp;
+    PenPixPat(rd32(sp + 0));
+    t->sp = sp + 4;
+}
+static void tb_BackPixPat(struct trapctx *t)
+{
+    uint32_t sp = t->sp;
+    BackPixPat(rd32(sp + 0));
+    t->sp = sp + 4;
+}
+static void tb_MakeRGBPat(struct trapctx *t)
+{
+    uint32_t sp = t->sp;
+    uint32_t p1 = rd32(sp + 0); RGBColor a1; bool h1 = arg_in(t, p1, 6, &a1, sizeof a1, get_rgb);
+    if (t->failed) return;
+    MakeRGBPat(rd32(sp + 4), h1 ? &a1 : NULL);
+    t->sp = sp + 8;
+}
+static void tb_FillCRect(struct trapctx *t)
+{
+    uint32_t sp = t->sp;
+    uint32_t p0 = rd32(sp + 4); Rect a0; bool h0 = arg_in(t, p0, 8, &a0, sizeof a0, get_rect);
+    if (t->failed) return;
+    FillCRect(h0 ? &a0 : NULL, rd32(sp + 0));
+    t->sp = sp + 8;
+}
+static void tb_FillCOval(struct trapctx *t)
+{
+    uint32_t sp = t->sp;
+    uint32_t p0 = rd32(sp + 4); Rect a0; bool h0 = arg_in(t, p0, 8, &a0, sizeof a0, get_rect);
+    if (t->failed) return;
+    FillCOval(h0 ? &a0 : NULL, rd32(sp + 0));
+    t->sp = sp + 8;
+}
+static void tb_FillCRoundRect(struct trapctx *t)
+{
+    uint32_t sp = t->sp;
+    uint32_t p0 = rd32(sp + 8); Rect a0; bool h0 = arg_in(t, p0, 8, &a0, sizeof a0, get_rect);
+    if (t->failed) return;
+    FillCRoundRect(h0 ? &a0 : NULL, (int16_t)rd16(sp + 6), (int16_t)rd16(sp + 4), rd32(sp + 0));
+    t->sp = sp + 12;
+}
+static void tb_FillCArc(struct trapctx *t)
+{
+    uint32_t sp = t->sp;
+    uint32_t p0 = rd32(sp + 8); Rect a0; bool h0 = arg_in(t, p0, 8, &a0, sizeof a0, get_rect);
+    if (t->failed) return;
+    FillCArc(h0 ? &a0 : NULL, (int16_t)rd16(sp + 6), (int16_t)rd16(sp + 4), rd32(sp + 0));
+    t->sp = sp + 12;
+}
+static void tb_FillCRgn(struct trapctx *t)
+{
+    uint32_t sp = t->sp;
+    FillCRgn(rd32(sp + 4), rd32(sp + 0));
+    t->sp = sp + 8;
+}
+static void tb_FillCPoly(struct trapctx *t)
+{
+    uint32_t sp = t->sp;
+    FillCPoly(rd32(sp + 4), rd32(sp + 0));
+    t->sp = sp + 8;
+}
 static void sp_GetMaxDevice(struct trapctx *t);
 static void sp_GetCTSeed(struct trapctx *t);
 static void sp_GetDeviceList(struct trapctx *t);
@@ -2951,6 +3034,18 @@ static const struct tbtrap tb_traps[] = {
     { 0x204, 4, 0, sp_DisposePixMap, "DisposePixMap" },
     { 0x205, 8, 0, sp_CopyPixMap, "CopyPixMap" },
     { 0x206, 4, 0, sp_SetPortPix, "SetPortPix" },
+    { 0x207, 0, 4, tb_NewPixPat, "NewPixPat" },
+    { 0x208, 4, 0, tb_DisposePixPat, "DisposePixPat" },
+    { 0x209, 8, 0, tb_CopyPixPat, "CopyPixPat" },
+    { 0x20a, 4, 0, tb_PenPixPat, "PenPixPat" },
+    { 0x20b, 4, 0, tb_BackPixPat, "BackPixPat" },
+    { 0x20d, 8, 0, tb_MakeRGBPat, "MakeRGBPat" },
+    { 0x20e, 8, 0, tb_FillCRect, "FillCRect" },
+    { 0x20f, 8, 0, tb_FillCOval, "FillCOval" },
+    { 0x210, 12, 0, tb_FillCRoundRect, "FillCRoundRect" },
+    { 0x211, 12, 0, tb_FillCArc, "FillCArc" },
+    { 0x212, 8, 0, tb_FillCRgn, "FillCRgn" },
+    { 0x213, 8, 0, tb_FillCPoly, "FillCPoly" },
     { 0x227, 4, 4, sp_GetMaxDevice, "GetMaxDevice" },
     { 0x228, 0, 4, sp_GetCTSeed, "GetCTSeed" },
     { 0x229, 0, 4, sp_GetDeviceList, "GetDeviceList" },

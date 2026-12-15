@@ -308,6 +308,129 @@ static void set_pat(int which, const Pattern *p)
     memcpy(G(the_port + (uint32_t)which), p->pat, 8);
 }
 
+/* PixPat (Imaging With QuickDraw, chapter 4): patType (2), patMap (4),
+ * patData (4), patXData (4), patXValid (2), patXMap (4), pat1Data (8).
+ * patType 0 is an old pattern (pat1Data, in the port's colours), 1 a full
+ * colour pattern, 2 an RGB pattern (MakeRGBPat). Ninefold draws types 0
+ * and 2: an RGB pattern is its colour, exactly, on the direct screen; a
+ * full-colour pattern is drawn with its pat1Data, the one-bit form the
+ * book says QuickDraw uses where it can't use the colours. Ninefold's
+ * own: an RGB pattern keeps its colour in patXData (QuickDraw's private
+ * expanded data), as an RGBColor. */
+static void rgb_to_color(uint32_t rgb, RGBColor *c);
+enum { PP_TYPE = 0, PP_MAP = 2, PP_DATA = 6, PP_XDATA = 10, PP_XVALID = 14, PP_XMAP = 16 };
+enum { oldPat = 0, newPat = 1, rgbPat = 2 };
+
+static bool pp_rgb(Handle h, uint32_t *rgb)
+{
+    if (!h || !deref(h) || (int16_t)rd16(deref(h) + PP_TYPE) != rgbPat)
+        return false;
+    Handle x = rd32(deref(h) + PP_XDATA);
+    if (!x || !deref(x) || GetHandleSize(x) < 6)
+        return false;
+    RGBColor c;
+    rd_rgb(deref(x), &c);
+    *rgb = rgb_from(&c);
+    return true;
+}
+
+static void pp_pat1(Handle h, Pattern *p)
+{
+    if (h && deref(h))
+        memcpy(p->pat, G(deref(h) + PP_PAT1), 8);
+    else
+        *p = qdBlack;
+}
+
+PixPatHandle NewPixPat(void)
+{
+    Handle h = NewHandleClear(PP_SIZE);
+    if (!h)
+        return 0;
+    Handle map = NewHandleClear(50), data = NewHandleClear(0);   /* a PixMap record; no pixels yet */
+    uint32_t b = deref(h);
+    wr16(b + PP_TYPE, newPat);
+    wr32(b + PP_MAP, map);
+    wr32(b + PP_DATA, data);
+    wr16(b + PP_XVALID, 0xffff);
+    memcpy(G(b + PP_PAT1), qdBlack.pat, 8);
+    return h;
+}
+
+void DisposePixPat(PixPatHandle h)
+{
+    if (!h || !deref(h))
+        return;
+    uint32_t b = deref(h);
+    Handle parts[4] = { rd32(b + PP_MAP), rd32(b + PP_DATA), rd32(b + PP_XDATA), rd32(b + PP_XMAP) };
+    for (int i = 0; i < 4; i++)
+        if (parts[i])
+            DisposeHandle(parts[i]);
+    DisposeHandle(h);
+}
+
+/* MakeRGBPat: the pattern becomes the colour (patType 2); its pat1Data
+ * is black where the colour is darker than mid-grey, else white */
+void MakeRGBPat(PixPatHandle h, const RGBColor *c)
+{
+    if (!h || !deref(h))
+        return;
+    Handle x = rd32(deref(h) + PP_XDATA);
+    if (!x) {
+        x = NewHandleClear(6);
+        if (!x)
+            return;
+        wr32(deref(h) + PP_XDATA, x);
+    } else if (GetHandleSize(x) < 6) {
+        SetHandleSize(x, 6);
+        if (GetHandleSize(x) < 6)
+            return;
+    }
+    wr16(deref(x), c->red);
+    wr16(deref(x) + 2, c->green);
+    wr16(deref(x) + 4, c->blue);
+    uint32_t b = deref(h);
+    wr16(b + PP_TYPE, rgbPat);
+    wr16(b + PP_XVALID, 0xffff);
+    bool dark = (uint32_t)c->red * 30 + (uint32_t)c->green * 59 + (uint32_t)c->blue * 11 < 0x8000u * 100;
+    memcpy(G(b + PP_PAT1), (dark ? qdBlack : qdWhite).pat, 8);
+}
+
+/* the type, one-bit form and colour of one pattern into another (the
+ * pixel data of a full-colour pattern isn't drawn, so isn't copied) */
+static void pp_copy(Handle dst, Handle src)
+{
+    if (!dst || !src || !deref(dst) || !deref(src))
+        return;
+    uint32_t rgb;
+    if (pp_rgb(src, &rgb)) {
+        RGBColor c;
+        rgb_to_color(rgb, &c);
+        MakeRGBPat(dst, &c);
+        return;
+    }
+    wr16(deref(dst) + PP_TYPE, rd16(deref(src) + PP_TYPE));
+    memcpy(G(deref(dst) + PP_PAT1), G(deref(src) + PP_PAT1), 8);
+}
+
+void CopyPixPat(PixPatHandle src, PixPatHandle dst) { pp_copy(dst, src); }
+
+/* PenPixPat, BackPixPat: in a colour port, the port's own pattern takes
+ * the given one's (so the program keeps its handle to dispose of); in an
+ * old port, its one-bit form */
+static void pixpat_into(int which, PixPatHandle pp)
+{
+    if (!the_port || !pp || !deref(pp))
+        return;
+    Pattern p;
+    pp_pat1(pp, &p);
+    set_pat(which, &p);
+    if (color())
+        pp_copy(pf32(pixpat_field(which)), pp);
+}
+void PenPixPat(PixPatHandle pp) { pixpat_into(gpPnPat, pp); }
+void BackPixPat(PixPatHandle pp) { pixpat_into(gpBkPat, pp); }
+
 /* ---- the painter ---- */
 /* The port's clip as a native region: visRgn ∩ clipRgn ∩ portRect ∩ bounds. */
 static bool port_clip(const struct bits *b, struct nrgn *clip)
@@ -375,8 +498,9 @@ static void paint_spans(const struct bits *b, const struct nrgn *area, const Pat
     }
 }
 
-/* Draw a shape region in the current port with a pattern and mode. */
-static void paint(const struct nrgn *shape, const Pattern *pat, int mode)
+/* Draw a shape region in the current port with a pattern and mode, in
+ * the given colours. */
+static void paint_in(const struct nrgn *shape, const Pattern *pat, int mode, uint32_t fg, uint32_t bk)
 {
     struct bits b;
     struct nrgn clip, area;
@@ -385,11 +509,20 @@ static void paint(const struct nrgn *shape, const Pattern *pat, int mode)
     nr_init(&clip); nr_init(&area);
     if (port_clip(&b, &clip)) {
         nr_op(shape, &clip, NR_SECT, &area);
-        paint_spans(&b, &area, pat, mode, fg_rgb(), bk_rgb());
+        paint_spans(&b, &area, pat, mode, fg, bk);
         dirty(&b, &area.bbox);
     }
     nr_free(&clip); nr_free(&area);
 }
+
+static void paint(const struct nrgn *shape, const Pattern *pat, int mode) { paint_in(shape, pat, mode, fg_rgb(), bk_rgb()); }
+
+/* the FillC... calls' pattern, while one runs */
+static PixPatHandle fill_pp;
+
+/* a pattern of the port's (pen or background) that is an RGB pattern:
+ * all its colour */
+static bool port_rgb_pat(int which, uint32_t *rgb) { return color() && pp_rgb(pf32(pixpat_field(which)), rgb); }
 
 /* Verbs */
 enum verb { FRAME, PAINT, ERASE, INVERT, FILL };
@@ -406,15 +539,24 @@ static void record_shape(const struct nrgn *shape)
 static void do_verb(enum verb v, const struct nrgn *shape, const Pattern *fillpat)
 {
     Pattern p;
+    uint32_t rgb;
     switch (v) {
     case FRAME:
     case PAINT:
         if (pf16(gpPnVis) < 0)
             return;
+        if (port_rgb_pat(gpPnPat, &rgb)) {
+            paint_in(shape, &qdBlack, pf16(gpPnMode), rgb, bk_rgb());
+            break;
+        }
         get_pat(gpPnPat, &p);
         paint(shape, &p, pf16(gpPnMode));
         break;
     case ERASE:
+        if (port_rgb_pat(gpBkPat, &rgb)) {
+            paint_in(shape, &qdBlack, patCopy, rgb, rgb);
+            break;
+        }
         get_pat(gpBkPat, &p);
         paint(shape, &p, patCopy);
         break;
@@ -422,7 +564,10 @@ static void do_verb(enum verb v, const struct nrgn *shape, const Pattern *fillpa
         paint(shape, &qdBlack, patXor);
         break;
     case FILL:
-        paint(shape, fillpat, patCopy);
+        if (fill_pp && pp_rgb(fill_pp, &rgb))
+            paint_in(shape, &qdBlack, patCopy, rgb, bk_rgb());
+        else
+            paint(shape, fillpat, patCopy);
         break;
     }
 }
@@ -786,6 +931,15 @@ void PaintPoly(PolyHandle p)  { poly_verb(PAINT, p, NULL); }
 void ErasePoly(PolyHandle p)  { poly_verb(ERASE, p, NULL); }
 void InvertPoly(PolyHandle p) { poly_verb(INVERT, p, NULL); }
 void FillPoly(PolyHandle p, const Pattern *pat) { poly_verb(FILL, p, pat); }
+
+/* FillCRect and the others: the verbs with a PixPat */
+#define FILLC(call) do { Pattern p1; pp_pat1(pp, &p1); fill_pp = pp; call; fill_pp = 0; } while (0)
+void FillCRect(const Rect *r, PixPatHandle pp) { FILLC(rect_verb(FILL, r, &p1)); }
+void FillCOval(const Rect *r, PixPatHandle pp) { FILLC(oval_verb(FILL, r, &p1)); }
+void FillCRoundRect(const Rect *r, int16_t ow, int16_t oh, PixPatHandle pp) { FILLC(rrect_verb(FILL, r, ow, oh, &p1)); }
+void FillCArc(const Rect *r, int16_t s, int16_t a, PixPatHandle pp) { FILLC(arc_verb(FILL, r, s, a, &p1)); }
+void FillCRgn(RgnHandle r, PixPatHandle pp) { FILLC(rgn_verb(FILL, r, &p1)); }
+void FillCPoly(PolyHandle ph, PixPatHandle pp) { FILLC(poly_verb(FILL, ph, &p1)); }
 
 /* ---- text ---- */
 void TextFont(int16_t f) { pw16(gpTxFont, f); }

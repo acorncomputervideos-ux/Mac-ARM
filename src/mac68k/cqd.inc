@@ -397,6 +397,8 @@ static void sp_HiliteColor(struct trapctx *t) { grafvars_rgb(t, 6); }
 /* _PaletteDispatch: HasDepth, SetDepth, PMgrVersion and Entry2Index (the
  * index on the current device of the current port's palette's entry: on
  * Ninefold's direct device, the colour itself) */
+static RGBColor entry_color(struct mac68k_app *app, int16_t entry);
+
 static void sp_PaletteDispatch(struct trapctx *t)
 {
     ARGS;

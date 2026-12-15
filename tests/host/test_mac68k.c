@@ -849,7 +849,7 @@ static bool wire_wait(int16_t item, const char *want)
     return line_is(item, want);
 }
 
-static void test_wire(const char *path)
+static void test_wire(const char *path, bool ppc)
 {
     int16_t rf = open_appledouble(path);
     CHECK(is_app(rf), "Wire is an application");
@@ -900,7 +900,8 @@ static void test_wire(const char *path)
     drive(quit, 2);
     run_to_end("Wire", 20000000);
     CHECK(app.done && !app.crashed, "Command-Q quits Wire (%s)", app.why);
-    printf("  Wire (PowerPC): Open Transport, %llu instructions, %llu calls\n", ran(&app), calls(&app));
+    printf("  Wire (%s): Open Transport, %llu instructions, %llu calls\n", ppc ? "PowerPC" : "68k", ran(&app),
+           calls(&app));
     mac68k_unload(&app);
     open = 0;
     for (int i = 0; i < 16; i++)
@@ -2046,6 +2047,9 @@ int main(int argc, char **argv)
     const char *relay = getenv("NINEFOLD_RELAY");
     if (relay)
         test_relay(relay, false);
+    const char *wire68 = getenv("NINEFOLD_WIRE");
+    if (wire68)
+        test_wire(wire68, false);
     const char *poster = getenv("NINEFOLD_POSTER");
     if (poster && card && jotter)
         test_poster(poster, false);
@@ -2100,7 +2104,7 @@ try_only:
         test_tally(tally);
     const char *wire = getenv("NINEFOLD_PPC_WIRE");
     if (wire)
-        test_wire(wire);
+        test_wire(wire, true);
     const char *relay_ppc = getenv("NINEFOLD_PPC_RELAY");
     if (relay_ppc)
         test_relay(relay_ppc, true);

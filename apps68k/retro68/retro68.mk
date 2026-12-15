@@ -20,7 +20,7 @@ ifneq ($(RETRO68),)
 R68_TOOLCHAIN := $(RETRO68)/m68k-apple-macos/cmake/retro68.toolchain.cmake
 
 define r68_app
-$(BUILD)/apps68k/$(1): $(wildcard apps68k/retro68/$(2)/*.c apps68k/retro68/$(2)/*.h apps68k/retro68/$(2)/*.r) apps68k/retro68/$(2)/CMakeLists.txt tools/r68bundle.py tools/icons.py
+$(BUILD)/apps68k/$(1): $(wildcard apps68k/retro68/$(2)/*.c apps68k/retro68/$(2)/*.h apps68k/retro68/$(2)/*.r) apps68k/retro68/$(2)/CMakeLists.txt tools/r68bundle.py tools/icons.py $(4)
 	@mkdir -p $$(@D)
 	cmake -S apps68k/retro68/$(2) -B $(BUILD)/retro68/$(2) -DCMAKE_TOOLCHAIN_FILE=$(R68_TOOLCHAIN) > /dev/null
 	cmake --build $(BUILD)/retro68/$(2)
@@ -40,6 +40,7 @@ $(eval $(call r68_app,Courier,courier,NfCo))
 $(eval $(call r68_app,Telegraph,telegraph,NfTg))
 $(eval $(call r68_app,Poster,poster,NfPo))
 $(eval $(call r68_app,Relay,relay,NfRl))
+$(eval $(call r68_app,Wire,wire,NfWi,sdk68k/otglue68k.c))
 
 # Scribble, a desk accessory (a 'DRVR' in a file of type 'dfil'): it goes
 # in ninefold/Apple Menu Items on the card, where OpenDeskAcc finds it.

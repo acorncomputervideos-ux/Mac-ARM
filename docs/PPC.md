@@ -750,9 +750,11 @@ work, and Internet services for names. Ninefold's
 no Apple code: it is the calls an application makes, written from
 Inside Macintosh: Networking with Open Transport and answered by
 Ninefold's own TCP/IP stack ([NETWORK.md](NETWORK.md)). There is no
-STREAMS underneath, no modules and no AppleTalk. It is for PowerPC
-applications only; 68k ones have MacTCP's driver since 0.55
-([MAC68K.md](MAC68K.md#mactcp-055)) but not Open Transport.
+STREAMS underneath, no modules and no AppleTalk. It was for PowerPC
+applications only at first; 68k ones have MacTCP's driver since 0.55
+([MAC68K.md](MAC68K.md#mactcp-055)), and since 0.58 the same Open
+Transport calls through Ninefold's own glue, if they are built from
+source with it ([MAC68K.md](MAC68K.md#open-transport-058)).
 
 **The libraries.** An application imports the calls by name from
 `OpenTransportLib` and `OpenTptInternetLib` (Open Transport 1.1's
@@ -821,8 +823,9 @@ second endpoint is needed, as most programs do anyway). A listener
 queues up to 8 callers. `TDiscon.reason` is the BSD error number
 (61 for a refused connection).
 
-**Wire** (`apps68k/retro68/wire`) is the sample: a PowerPC application
-using Open Transport as the book shows. Retro68 has import libraries for
+**Wire** (`apps68k/retro68/wire`) is the sample: an application
+using Open Transport as the book shows, for the PowerPC and, since 0.58,
+the 68k. Retro68 has import libraries for
 `OpenTransportLib` and `OpenTptInternetLib` but no Open Transport
 headers, so Wire declares what it uses itself (`ot.h`, from the book)
 and links against small stand-ins for `OTClientLib`, `OTClientUtilLib`

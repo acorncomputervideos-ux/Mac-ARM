@@ -64,7 +64,7 @@ build/tests/test_mac68k build/ROM.rsrc build/System.rsrc build/tests/mac68k
 | Geomys | no | | | its `MacTCP.h` clashes with the Retro68 interfaces' declarations (a build problem, not Ninefold's) |
 | gray-brick | no | | | needs `Patches.h` and the `ok`/`cancel` constants, which the Multiversal Interfaces lack |
 | Clapkit | no | | | its CMake files did not configure (no make program set): a build-setup problem |
-| ssheven | not tried | | | needs Open Transport for 68k code, which Ninefold doesn't have yet |
+| ssheven | not tried | | | needs Open Transport for 68k code. Since 0.58 Ninefold has it for programs built with its own glue ([MAC68K.md](MAC68K.md#open-transport-058)), but ssheven can't be built that way yet: its build links Apple's MPW Open Transport libraries, and it includes Apple's `OpenTransport.h` and `OpenTptInternet.h`, which aren't in Retro68 and can't be shipped. Building it needs its own declarations of the calls and constants it uses, and some of those (the values of `T_RESET`, `T_REQUEST`, `T_REPLY`, `kOTProviderWillClose` and others its debug output names) are not in any source Ninefold works from |
 
 What the TextEdit calls do: Ninefold's TextEdit keeps one font, style
 and size for a whole record, as a record made by `TENew` does on a real

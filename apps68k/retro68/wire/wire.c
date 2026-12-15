@@ -235,7 +235,7 @@ static void note(const char *what)
 static DNSAddress as_to;
 static TCall as_call;
 
-static void async_notifier(void *context, OTEventCode code, OTResult result, void *cookie)
+static pascal void async_notifier(void *context, OTEventCode code, OTResult result, void *cookie)
 {
     (void)context;
     if (as.done)
@@ -443,7 +443,7 @@ static struct {
 static TCall sv_call;
 static InetAddress sv_peer;
 
-static void worker_notifier(void *context, OTEventCode code, OTResult result, void *cookie)
+static pascal void worker_notifier(void *context, OTEventCode code, OTResult result, void *cookie)
 {
     (void)context, (void)result, (void)cookie;
     char buf[256];
@@ -474,7 +474,7 @@ static void worker_notifier(void *context, OTEventCode code, OTResult result, vo
     }
 }
 
-static void listener_notifier(void *context, OTEventCode code, OTResult result, void *cookie)
+static pascal void listener_notifier(void *context, OTEventCode code, OTResult result, void *cookie)
 {
     (void)context, (void)result, (void)cookie;
     if (code != T_LISTEN)

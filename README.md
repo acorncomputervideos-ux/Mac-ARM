@@ -156,7 +156,7 @@ the SD card. There is no Linux underneath, and it is not SheepShaver.
 > Retro68 is not included: you build it yourself if
 > you want it. No Apple ROM or
 > system software is used. Most real 68k software
-> still needs parts Ninefold doesn't have yet (Open Transport for 68k, for one),
+> still needs parts Ninefold doesn't have yet (`FindFolder` and colour icons, for two),
 > and stops with a
 > message naming the missing call. PowerPC applications that need a
 > library Ninefold doesn't provide (QuickTime, for one)
@@ -184,6 +184,11 @@ the SD card. There is no Linux underneath, and it is not SheepShaver.
 > ninefold/Apple Menu Items, run inside that application as under System
 > 6. Scribble, an original note pad built with Retro68, is the sample
 > ([docs/MAC68K.md](docs/MAC68K.md#desk-accessories-057)).
+> Since 0.58 68k applications can use the same Open Transport calls as
+> PowerPC ones, if they are built from source with Ninefold's own glue
+> (`sdk68k/otglue68k.c`); ones linked with Apple's 68k Open Transport
+> libraries still don't run. Wire, the sample, is built for both
+> ([docs/MAC68K.md](docs/MAC68K.md#open-transport-058)).
 > Since 0.52 programs can print: the Print Manager makes a PDF of each
 > document in a Printouts folder on the card, with shapes and text as
 > vector graphics; and Colour QuickDraw's devices, offscreen graphics

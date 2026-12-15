@@ -884,6 +884,54 @@ code and need an application to run in. `accRun` is called, but no test
 checks it. A PowerPC application opens them through InterfaceLib's
 `OpenDeskAcc`, and they run on the 68k side, as on a Power Macintosh.
 
+## Open Transport (0.58)
+
+Since 0.58 68k applications can use the same Open Transport calls
+PowerPC ones have had since 0.54 ([PPC.md](PPC.md#open-transport-054)):
+the same 88 calls, answered by the same code
+(`src/mac68k/opentransport.inc`) and Ninefold's own TCP/IP stack. It is
+**not** Apple's Open Transport and has no Apple code.
+
+**How a 68k program reaches it.** On a real Mac a 68k program linked
+Apple's static Open Transport libraries from MPW, whose way into the
+system was never published. Those libraries are Apple's and can't be
+shipped, and Retro68 has no 68k Open Transport libraries at all. So
+Ninefold has its own glue, `sdk68k/otglue68k.c`, written by
+`tools/otglue.py` (original): a C function for each call, under the
+call's name, that widens the call's parameters into eight long words
+and hands them, with its name, to Ninefold through an ordinary Device
+Manager `_Control` call: reference number -66, `csCode` `'Nf'`,
+`csParam` holding the name, the address of the parameters, and a long
+word for the result. The glue knows each call's parameter widths
+(16-bit `OTStructType` and `InetPort`, 8-bit `Boolean` and
+`OTMemset`'s fill byte), because the 68k's C passes those in two bytes
+of the stack. A wrong `csCode` gives `controlErr`; a name Ninefold
+doesn't have ends the program with a message naming the call.
+
+This means Open Transport works for 68k programs **built from source**
+and linked with Ninefold's glue. A finished 68k program linked with
+Apple's own libraries does not work: their calls go through Apple's
+private entry points, which Ninefold doesn't have.
+
+**Notifiers** on the 68k are Pascal routines, as the book declares
+them (`pascal void MyNotifier(void *context, OTEventCode code,
+OTResult result, void *cookie)`): Ninefold pushes the four parameters in
+order and the notifier removes them. They run between slices of the
+program's code, as on the PowerPC.
+
+**Wire** (`apps68k/retro68/wire`, creator `NfWi`) is now built for the
+68k as well as the PowerPC from the same source: its CMake file links
+the glue instead of the PowerPC import libraries when Retro68 builds it
+for the 68k. `test_mac68k` runs the 68k Wire through every check the
+PowerPC one passes: the interface, a name looked up, a synchronous
+blocking connection, a DNS question over UDP, the utilities, the
+asynchronous notifier doing a whole connection, a listener whose
+notifier accepts and echoes a caller, the errors, the Again button and
+quitting with the listener closed. `make test` also checks that the
+glue in the repository is the one `tools/otglue.py` writes. Like the
+PowerPC version, it has **not yet been tried on a real network**: QEMU's
+Pi has no network card.
+
 ## Memory (R3)
 
 Each 68k program gets a heap of its own, as on a Mac (*Inside Macintosh:

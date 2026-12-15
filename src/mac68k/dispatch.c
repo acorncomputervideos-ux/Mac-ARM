@@ -104,6 +104,8 @@ static void stdc_end(struct mac68k_app *app);                   /* stdclib.inc *
 static void stdc_free(struct mac68k_app *app);
 static void th_free(struct mac68k_app *app);
 static void ot_free(struct mac68k_app *app);                     /* opentransport.inc */
+static bool ot68_control(struct mac68k_app *app, uint32_t pb);
+static void ot_deliver(struct mac68k_app *app, bool now);
 static void end_app(struct mac68k_app *app, const char *fmt, ...) __attribute__((format(printf, 2, 3)));
 
 static void say(const char *fmt, ...)
@@ -1718,6 +1720,8 @@ static void os_trap(struct mac68k_app *app, uint16_t w)
         SetZone(z);
         return;
     }
+    if (n == 0x04 && ok_range(a0, 40) && ot68_control(app, a0))
+        return;                                         /* Open Transport, for 68k applications */
     if ((n == 0x00 || n == 0x01 || n == 0x04) && ok_range(a0, 28) && mt_trap(app, w, a0))
         return;                                         /* MacTCP's driver (mactcp.inc) */
     if (fm_is_call(w)) {
@@ -2270,6 +2274,8 @@ bool mac68k_run(struct mac68k_app *app, uint64_t budget)
         wr32(LM_Ticks, TickCount());
         if (app->tcp)
             mt_poll(app, false);                        /* MacTCP's asynchronous calls and ASRs */
+        if (app->ot)
+            ot_deliver(app, false);                     /* Open Transport's notifiers */
         if (c->halted)
             end_app(app, "of a double fault (an exception while taking another)");
         else if (c->stopped)

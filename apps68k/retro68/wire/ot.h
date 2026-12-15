@@ -15,7 +15,7 @@ typedef UInt32 OTEventCode;
 typedef SInt32 OTResult;
 typedef UInt32 InetHost;
 typedef UInt16 InetPort;
-typedef void (*OTNotifyProcPtr)(void *context, OTEventCode code, OTResult result, void *cookie);
+typedef pascal void (*OTNotifyProcPtr)(void *context, OTEventCode code, OTResult result, void *cookie);
 
 typedef struct TNetbuf { UInt32 maxlen, len; UInt8 *buf; } TNetbuf;
 typedef struct TBind { TNetbuf addr; UInt32 qlen; } TBind;

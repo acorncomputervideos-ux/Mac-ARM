@@ -43,6 +43,7 @@
 #include "toolbox/aem.h"
 #include "toolbox/sound.h"
 #include "vfs.h"
+#include "net.h"
 #include "ppc/mathlib.h"
 #include "ppc/stdclib.h"
 #include "sane/xf.h"
@@ -102,6 +103,7 @@ static void cfm_term_all(struct mac68k_app *app);
 static void stdc_end(struct mac68k_app *app);                   /* stdclib.inc */
 static void stdc_free(struct mac68k_app *app);
 static void th_free(struct mac68k_app *app);
+static void ot_free(struct mac68k_app *app);                     /* opentransport.inc */
 static void end_app(struct mac68k_app *app, const char *fmt, ...) __attribute__((format(printf, 2, 3)));
 
 static void say(const char *fmt, ...)
@@ -2289,6 +2291,7 @@ void mac68k_unload(struct mac68k_app *app)
         pef_unload(&app->frag);
         cfm_unload_all(app);
         stdc_free(app);
+        ot_free(app);                   /* its connections close */
         th_free(app);                   /* app->ppc_stack is the main thread's again */
         if (app->ppc_stack)
             DisposePtr(app->ppc_stack);

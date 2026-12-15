@@ -65,6 +65,34 @@ static const char *const native_names[N_MATH] = {
 enum { THREAD_FUNCS(THREAD_ENUM) THREAD_COUNT };
 static const char *const thread_names[THREAD_COUNT] = { THREAD_FUNCS(THREAD_NAME) };
 
+/* Open Transport (opentransport.inc): its calls' names, in every one of its libraries. */
+#define OT_FUNCS(X)                                                                                     \
+    X(InitOpenTransport) X(InitOpenTransportInContext) X(CloseOpenTransport) X(CloseOpenTransportInContext) \
+    X(OTCreateConfiguration) X(OTCloneConfiguration) X(OTDestroyConfiguration)                        \
+    X(OTOpenEndpoint) X(OTOpenEndpointInContext) X(OTAsyncOpenEndpoint) X(OTAsyncOpenEndpointInContext) \
+    X(OTOpenInternetServices) X(OTOpenInternetServicesInContext) X(OTAsyncOpenInternetServices)         \
+    X(OTAsyncOpenInternetServicesInContext) X(OTCloseProvider)                                          \
+    X(OTSetSynchronous) X(OTSetAsynchronous) X(OTIsSynchronous) X(OTSetBlocking) X(OTSetNonBlocking)    \
+    X(OTIsBlocking) X(OTInstallNotifier) X(OTRemoveNotifier) X(OTUseSyncIdleEvents) X(OTAckSends)       \
+    X(OTDontAckSends) X(OTIsAckingSends) X(OTEnterNotifier) X(OTLeaveNotifier) X(OTCancelSynchronousCalls) \
+    X(OTBind) X(OTUnbind) X(OTConnect) X(OTRcvConnect) X(OTListen) X(OTAccept) X(OTSnd) X(OTRcv)        \
+    X(OTSndUData) X(OTRcvUData) X(OTRcvUDErr) X(OTSndOrderlyDisconnect) X(OTRcvOrderlyDisconnect)       \
+    X(OTSndDisconnect) X(OTRcvDisconnect) X(OTLook) X(OTGetEndpointState) X(OTCountDataBytes)           \
+    X(OTGetEndpointInfo) X(OTGetProtAddress) X(OTAlloc) X(OTAllocInContext) X(OTFree)                   \
+    X(OTInetStringToAddress) X(OTInetAddressToName) X(OTInetHostToString) X(OTInetStringToHost)         \
+    X(OTInitInetAddress) X(OTInitDNSAddress) X(OTInetGetInterfaceInfo)                                 \
+    X(OTAllocMem) X(OTAllocMemInContext) X(OTFreeMem) X(OTMemcpy) X(OTMemmove) X(OTMemset) X(OTMemzero) \
+    X(OTMemcmp) X(OTStrCopy) X(OTStrCat) X(OTStrLength) X(OTStrEqual) X(OTGetTimeStamp)                \
+    X(OTElapsedMilliseconds) X(OTElapsedMicroseconds) X(OTSubtractTimeStamps)                         \
+    X(OTTimeStampInMilliseconds) X(OTTimeStampInMicroseconds) X(OTAtomicAdd32) X(OTAtomicAdd16)        \
+    X(OTAtomicAdd8) X(OTLIFOEnqueue) X(OTLIFODequeue) X(OTLIFOStealList) X(OTReverseList) X(OTIdle)     \
+    X(OTDelay)
+
+#define OT_ENUM(n) OT_##n,
+#define OT_NAME(n) #n,
+enum { OT_FUNCS(OT_ENUM) OT_COUNT };
+static const char *const ot_names[OT_COUNT] = { OT_FUNCS(OT_NAME) };
+
 /* the low-memory accessors' table (tools/lowmem.py; lowmem.inc) */
 enum { LMK_VALUE, LMK_POINT, LMK_STRUCT, LMK_STR, LMK_BYTES, LMK_INDEX };
 #include "mac68k/lowmem_gen.inc"
@@ -72,25 +100,33 @@ enum { LMK_VALUE, LMK_POINT, LMK_STRUCT, LMK_STR, LMK_BYTES, LMK_INDEX };
 #define N_STDC (N_MATH + (uint32_t)mathlib_count)     /* then StdCLib's, stdc_names[] order */
 #define N_LM (N_STDC + (uint32_t)stdc_count)          /* then the low-memory accessors, lm_fns[] order */
 #define N_THREAD (N_LM + (uint32_t)LM_COUNT)          /* then ThreadsLib's, thread_names[] order */
-#define N_NATIVE (N_THREAD + (uint32_t)THREAD_COUNT)
+#define N_OT (N_THREAD + (uint32_t)THREAD_COUNT)      /* then Open Transport's, ot_names[] order */
+#define N_NATIVE (N_OT + (uint32_t)OT_COUNT)
 #define N_GLUE (sizeof ppc_glue_index / sizeof ppc_glue_index[0])
 
 static const char *native_name(uint32_t k)
 {
     return k < N_MATH ? native_names[k] : k < N_STDC ? mathlib_fns[k - N_MATH].name
-         : k < N_LM ? stdc_names[k - N_STDC] : k < N_THREAD ? lm_fns[k - N_LM].name : thread_names[k - N_THREAD];
+         : k < N_LM ? stdc_names[k - N_STDC] : k < N_THREAD ? lm_fns[k - N_LM].name
+         : k < N_OT ? thread_names[k - N_THREAD] : ot_names[k - N_OT];
 }
 
 /* Ninefold's own libraries (9f), and what each exports: the Toolbox
  * (InterfaceLib, and the libraries later systems moved parts of it to),
  * the Code Fragment Manager's calls, MathLib. */
-enum { G_TOOLBOX = 1, G_CFM = 2, G_MATH = 4, G_STDC = 8, G_LOWMEM = 16, G_THREADS = 32 };
+enum { G_TOOLBOX = 1, G_CFM = 2, G_MATH = 4, G_STDC = 8, G_LOWMEM = 16, G_THREADS = 32, G_OT = 64 };
 static const struct { const char *name; uint8_t groups; } builtin_libs[] = {
     { "InterfaceLib", G_TOOLBOX | G_CFM | G_LOWMEM },
     { "CFragManager", G_CFM },
     { "MathLib", G_MATH },
     { "StdCLib", G_STDC },
     { "ThreadsLib", G_THREADS },
+    { "OpenTransportLib", G_OT },           /* Open Transport 1.1's */
+    { "OpenTptInternetLib", G_OT },
+    { "OTClientLib", G_OT },                /* and 1.3's */
+    { "OTClientUtilLib", G_OT },
+    { "OTUtilityLib", G_OT },
+    { "OTInetClientLib", G_OT },
     { "AppearanceLib", G_TOOLBOX },
     { "ControlsLib", G_TOOLBOX },
     { "DialogsLib", G_TOOLBOX },
@@ -103,7 +139,7 @@ static const struct { const char *name; uint8_t groups; } builtin_libs[] = {
 
 static int native_group(uint32_t k)
 {
-    return k >= N_THREAD ? G_THREADS : k >= N_LM ? G_LOWMEM : k >= N_STDC ? G_STDC : k >= N_MATH ? G_MATH : k >= N_GetSharedLibrary ? G_CFM : G_TOOLBOX;
+    return k >= N_OT ? G_OT : k >= N_THREAD ? G_THREADS : k >= N_LM ? G_LOWMEM : k >= N_STDC ? G_STDC : k >= N_MATH ? G_MATH : k >= N_GetSharedLibrary ? G_CFM : G_TOOLBOX;
 }
 
 /* the glue, and a transition vector per call, in the system heap */
@@ -174,6 +210,8 @@ static uint32_t math_native(struct mac68k_app *app, int k);
 static uint32_t stdc_native(struct mac68k_app *app, int k);
 static uint32_t lm_native(struct mac68k_app *app, int k);
 static uint32_t thread_native(struct mac68k_app *app, int k);
+static uint32_t ot_native(struct mac68k_app *app, int k);
+static void ot_deliver(struct mac68k_app *app, bool now);
 static bool ppc_thread_returned(struct mac68k_app *app);
 static bool stdc_data(struct mac68k_app *app, int b, const char *sym, uint32_t *addr);
 
@@ -499,6 +537,8 @@ static uint32_t ppc_native(struct mac68k_app *app, int n)
         return 0;
     }
     default:
+        if (n >= (int)N_OT)
+            return ot_native(app, n - (int)N_OT);
         if (n >= (int)N_THREAD)
             return thread_native(app, n - (int)N_THREAD);
         if (n >= (int)N_LM)
@@ -633,6 +673,7 @@ static uint32_t ppc_file_call(struct mac68k_app *app, int n)
 #include "mac68k/stdclib.inc"
 #include "mac68k/lowmem.inc"
 #include "mac68k/threads.inc"
+#include "mac68k/opentransport.inc"
 
 /* r2 holds the call's number (the transition vector's TOC word). */
 static void ppc_import(struct mac68k_app *app)
@@ -870,6 +911,8 @@ static bool ppc_run_app(struct mac68k_app *app, uint64_t budget)
         if (p->ex.vector && !ppc_exception(app))
             break;
         wr32(LM_Ticks, TickCount());
+        if (app->ot)
+            ot_deliver(app, false);             /* Open Transport's notifiers */
         if (budget && p->instructions - start >= budget)
             break;
     }

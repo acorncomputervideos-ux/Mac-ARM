@@ -1,8 +1,8 @@
 #pragma once
 /*
  * Networking for native applications (Ninefold's own calls; a Mac
- * application used MacTCP or Open Transport, which Ninefold does not
- * have yet). A thin layer over the kernel's TCP/IP stack (src/net/net.c,
+ * application used MacTCP or Open Transport: PowerPC ones have Open
+ * Transport's calls, src/mac68k/opentransport.inc). A thin layer over the kernel's TCP/IP stack (src/net/net.c,
  * docs/NETWORK.md): every call returns at once. Results: 0 or more for
  * success, E_AGAIN (-11) for "not yet, ask again later" (call it again
  * from your event loop), or another negative error from errors.h

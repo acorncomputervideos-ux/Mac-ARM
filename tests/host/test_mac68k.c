@@ -33,6 +33,205 @@ void settings_set(const char *key, const char *value) { (void)key; (void)value; 
 static int fails;
 #define CHECK(c, ...) do { if (!(c)) { printf("FAIL %s:%d: ", __FILE__, __LINE__); printf(__VA_ARGS__); printf("\n"); fails++; } } while (0)
 
+/* ---- a network for Open Transport (opentransport.inc), made up here:
+ * the stack's calls (net.h) answered by a small world: this machine at
+ * 10.0.0.2, a router and DNS server at 10.0.0.1 (which refuses TCP),
+ * a web server at 10.0.0.80 called example.com, and someone who calls
+ * port 7007 once it listens, says a line and waits to hear it back.
+ * Each call moves the world on a little, and the data comes in small
+ * pieces, so that Open Transport's waiting and buffering are tried. */
+#include "net.h"
+#define FAKE_WEB 0x0A000050u
+#define FAKE_ROUTER 0x0A000001u
+enum { FC_FREE, FC_WEB, FC_REFUSED, FC_LISTENER, FC_CALLER, FC_UDP };
+static const char fake_reply[] = "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: 1256\r\n\r\n";
+static const char fake_said[] = "hello from the test\r\n";
+static struct fake_conn {
+    int kind, polls;
+    enum tcp_state st;
+    int err;
+    char in[512];                   /* what the application sent */
+    int inlen, out;                 /* how much of the reply it has had */
+    bool fin;                       /* the application's FIN */
+    uint16_t port;
+    uint8_t dgram[512];
+    int dlen, dwait;
+} fake[16];
+static int fake_listens, fake_callers, fake_echoed, fake_dns_asked, fake_web_requests;
+
+static int fake_new(int kind)
+{
+    for (int i = 0; i < 16; i++)
+        if (fake[i].kind == FC_FREE) {
+            memset(&fake[i], 0, sizeof fake[i]);
+            fake[i].kind = kind;
+            return i;
+        }
+    return E_NOMEM;
+}
+static struct fake_conn *fake_of(int h) { return h >= 0 && h < 16 && fake[h].kind ? &fake[h] : NULL; }
+
+bool net_ready(void) { return true; }
+void net_get_config(struct net_config *c)
+{
+    memset(c, 0, sizeof *c);
+    c->ip = 0x0A000002, c->mask = 0xFFFFFF00, c->gw = FAKE_ROUTER, c->dns = FAKE_ROUTER;
+}
+const uint8_t *net_mac(void) { static const uint8_t m[6] = { 2, 0, 0, 0, 0, 2 }; return m; }
+
+int dns_lookup(const char *name, uint32_t *ip)
+{
+    static int asked;
+    if (!strcmp(name, "example.com")) {
+        if (asked++ % 2 == 0)
+            return E_AGAIN;                 /* the answer takes a moment */
+        *ip = FAKE_WEB;
+        return 0;
+    }
+    unsigned a, b, c, d;
+    if (sscanf(name, "%u.%u.%u.%u", &a, &b, &c, &d) == 4) {
+        *ip = a << 24 | b << 16 | c << 8 | d;
+        return 0;
+    }
+    return E_NOENT;
+}
+
+int tcp_connect(uint32_t ip, uint16_t port)
+{
+    int h = fake_new(ip == FAKE_WEB && port == 80 ? FC_WEB : FC_REFUSED);
+    if (h >= 0)
+        fake[h].st = TCP_SYN_SENT;
+    return h;
+}
+enum tcp_state tcp_state(int h)
+{
+    struct fake_conn *f = fake_of(h);
+    if (!f)
+        return TCP_CLOSED;
+    if (f->st == TCP_SYN_SENT && ++f->polls >= 3) {
+        if (f->kind == FC_WEB)
+            f->st = TCP_ESTABLISHED;
+        else
+            f->st = TCP_CLOSED, f->err = E_CONNREFUSED;
+    }
+    return f->st;
+}
+int tcp_error(int h) { struct fake_conn *f = fake_of(h); return f ? f->err : 0; }
+size_t tcp_unsent(int h) { (void)h; return 0; }
+bool tcp_peer(int h, uint32_t *ip, uint16_t *port)
+{
+    struct fake_conn *f = fake_of(h);
+    if (!f)
+        return false;
+    *ip = f->kind == FC_WEB ? FAKE_WEB : f->kind == FC_CALLER ? 0x0A000009 : FAKE_ROUTER;
+    *port = f->kind == FC_WEB ? 80 : f->kind == FC_CALLER ? 50123 : 81;
+    return true;
+}
+int tcp_send(int h, const void *data, size_t n)
+{
+    struct fake_conn *f = fake_of(h);
+    if (!f || f->st != TCP_ESTABLISHED || f->fin)
+        return E_NOTCONN;
+    if (n > 16)
+        n = 16;                             /* a small window */
+    if (f->inlen + (int)n > (int)sizeof f->in - 1)
+        return E_AGAIN;
+    memcpy(f->in + f->inlen, data, n);
+    f->inlen += (int)n;
+    f->in[f->inlen] = 0;
+    if (f->kind == FC_WEB && strstr(f->in, "\r\n\r\n") && !strncmp(f->in, "HEAD / HTTP/1.0\r\n", 17))
+        fake_web_requests++;
+    if (f->kind == FC_CALLER && !strcmp(f->in, fake_said))
+        fake_echoed++;
+    return (int)n;
+}
+int tcp_recv(int h, void *buf, size_t cap)
+{
+    struct fake_conn *f = fake_of(h);
+    if (!f)
+        return E_NOTCONN;
+    if (f->st == TCP_CLOSED)
+        return f->err ? f->err : E_NOTCONN;
+    const char *say = f->kind == FC_WEB ? fake_reply : fake_said;
+    bool ready = f->kind == FC_WEB ? strstr(f->in, "\r\n\r\n") != NULL : true;
+    int len = (int)strlen(say);
+    if (!ready)
+        return E_AGAIN;
+    if (f->out >= len) {
+        /* the web server closes after its reply; the caller once it has
+         * heard its line back */
+        if (f->kind == FC_WEB || (f->kind == FC_CALLER && !strcmp(f->in, fake_said)))
+            return 0;
+        return E_AGAIN;
+    }
+    int n = len - f->out < 7 ? len - f->out : 7;
+    if ((int)cap < n)
+        n = (int)cap;
+    memcpy(buf, say + f->out, (size_t)n);
+    f->out += n;
+    return n;
+}
+int tcp_shutdown(int h) { struct fake_conn *f = fake_of(h); if (f) f->fin = true; return 0; }
+int tcp_close(int h) { struct fake_conn *f = fake_of(h); if (f) f->kind = FC_FREE; return 0; }
+void tcp_abort(int h) { tcp_close(h); }
+int tcp_listen(uint16_t port)
+{
+    int h = fake_new(FC_LISTENER);
+    if (h >= 0)
+        fake[h].port = port, fake[h].st = TCP_LISTEN;
+    fake_listens++;
+    return h;
+}
+int tcp_accept(int l)
+{
+    struct fake_conn *f = fake_of(l);
+    if (!f || f->kind != FC_LISTENER || f->port != 7007 || fake_callers || ++f->polls < 5)
+        return E_AGAIN;
+    int h = fake_new(FC_CALLER);
+    if (h >= 0)
+        fake[h].st = TCP_ESTABLISHED, fake_callers++;
+    return h;
+}
+
+int udp_open(uint16_t port)
+{
+    int h = fake_new(FC_UDP);
+    if (h >= 0)
+        fake[h].port = port;
+    return h;
+}
+void udp_close(int h) { tcp_close(h); }
+int udp_send(int h, uint32_t ip, uint16_t port, const void *data, size_t n)
+{
+    struct fake_conn *f = fake_of(h);
+    if (!f || f->kind != FC_UDP)
+        return E_INVAL;
+    if (ip != FAKE_ROUTER || port != 53 || n < 12 || n > 400)
+        return 0;                           /* nobody answers */
+    /* the DNS server's answer: the question back, and one A record */
+    fake_dns_asked++;
+    memcpy(f->dgram, data, n);
+    f->dgram[2] = 0x81, f->dgram[3] = 0x80;
+    f->dgram[7] = 1;
+    static const uint8_t answer[16] = { 0xc0, 0x0c, 0, 1, 0, 1, 0, 0, 0x0e, 0x10, 0, 4, 10, 0, 0, 80 };
+    memcpy(f->dgram + n, answer, 16);
+    f->dlen = (int)n + 16;
+    f->dwait = 3;
+    return (int)n;
+}
+int udp_recv(int h, void *buf, size_t cap, uint32_t *ip, uint16_t *port)
+{
+    struct fake_conn *f = fake_of(h);
+    if (!f || !f->dlen || --f->dwait > 0)
+        return E_AGAIN;
+    int n = f->dlen < (int)cap ? f->dlen : (int)cap;
+    memcpy(buf, f->dgram, (size_t)n);
+    f->dlen = 0;
+    *ip = FAKE_ROUTER;
+    *port = 53;
+    return n;
+}
+
 static uint64_t clock_us;
 static uint64_t fake_now(void) { return clock_us; }
 
@@ -620,6 +819,75 @@ static void test_abacus(const char *path)
     printf("  Abacus (PowerPC): %d code fragments, %llu instructions, %llu Toolbox calls\n", app.ppc_nlibs,
            ran(&app), calls(&app));
     mac68k_unload(&app);
+    CloseResFile(rf);
+}
+
+/* ---- Wire, built with Retro68 (apps68k/retro68/wire): Open Transport,
+ * over the made-up network above. Its dialog's lines are items 2 to 9. */
+static bool wire_wait(int16_t item, const char *want)
+{
+    struct step idle[] = { { MOVE, 300, 300 }, { MOVE, 301, 300 } };
+    for (int i = 0; i < 100 && !app.done && !line_is(item, want); i++)
+        drive(idle, 2);
+    return line_is(item, want);
+}
+
+static void test_wire(const char *path)
+{
+    int16_t rf = open_appledouble(path);
+    CHECK(is_app(rf), "Wire is an application");
+    if (rf <= 0)
+        return;
+    UseResFile(rf);
+    if (launch(rf, "Wire")) {
+        CloseResFile(rf);
+        return;
+    }
+    struct step idle[] = { { MOVE, 300, 300 }, { MOVE, 301, 300 } };
+    drive(idle, 2);
+    CHECK(!app.crashed, "Wire runs (%s)", app.why);
+    CHECK(line_is(2, "Interface: 10.0.0.2, mask 255.255.255.0, router 10.0.0.1, DNS 10.0.0.1, MTU 1500"),
+          "OTInetGetInterfaceInfo");
+    CHECK(line_is(3, "DNS: example.com is 10.0.0.80"), "OTInetStringToAddress waits for the answer");
+    CHECK(line_is(4, "TCP (sync): HTTP/1.1 200 OK (66 bytes, released: state 2)"),
+          "a synchronous, blocking endpoint: OTConnect, OTSnd, OTRcv to kOTLookErr, T_ORDREL, both releases");
+    CHECK(fake_web_requests >= 1, "the whole request was sent (%d)", fake_web_requests);
+    CHECK(line_is(6, "UDP: asked 10.0.0.1 port 53 myself: example.com is 10.0.0.80 (45 bytes)"),
+          "OTSndUData and OTRcvUData: a DNS question by hand");
+    CHECK(fake_dns_asked == 1, "one datagram to the DNS server (%d)", fake_dns_asked);
+    CHECK(line_is(8, "Utilities: strings, memory, LIFO lists, atomic add, addresses, time: 10 of 10 agree"),
+          "OTStrCopy, OTMemcmp, OTLIFO..., OTAtomicAdd32, OTInetStringToHost, time stamps");
+    CHECK(wire_wait(5, "Async: open, bind, connect, data, release: HTTP/1.1 200 OK"),
+          "an asynchronous endpoint, its notifier doing everything: T_OPENCOMPLETE, T_BINDCOMPLETE, a DNS address, "
+          "T_CONNECT, T_DATA, T_ORDREL");
+    CHECK(fake_web_requests == 2, "two requests, each sent whole (%d)", fake_web_requests);
+    CHECK(wire_wait(9, "Errors: nowhere.invalid -3170 (kOTBadNameErr); router port 81: T_DISCONNECT, reason 61 (refused)"),
+          "a name that isn't there; a refused connection: OTLook gives T_DISCONNECT, OTRcvDisconnect the reason");
+    CHECK(wire_wait(7, "Server: listening on port 7007, 1 caller, the last said \"hello from the test\""),
+          "a listener's notifier: T_LISTEN, OTListen, OTAccept on a worker that echoes, then T_ORDREL");
+    CHECK(fake_listens == 1 && fake_callers == 1 && fake_echoed == 1, "the caller heard itself (%d %d %d)",
+          fake_listens, fake_callers, fake_echoed);
+    /* Again: it all works again, with new endpoints */
+    struct step again[] = { { KEY, '\r', 0 }, { MOVE, 300, 300 }, { MOVE, 301, 300 } };
+    drive(again, 3);
+    CHECK(line_is(4, "TCP (sync): HTTP/1.1 200 OK (66 bytes, released: state 2)") && fake_web_requests >= 2,
+          "again: the synchronous connection (%d)", fake_web_requests);
+    CHECK(wire_wait(5, "Async: open, bind, connect, data, release: HTTP/1.1 200 OK") && fake_web_requests == 4,
+          "again: the asynchronous one (%d)", fake_web_requests);
+    int open = 0;
+    for (int i = 0; i < 16; i++)
+        open += fake[i].kind != FC_FREE;
+    CHECK(open == 1, "only the listener is still open (%d)", open);
+    struct step quit[] = { { CMDKEY, 'q', 0 }, { MOVE, 300, 300 } };
+    drive(quit, 2);
+    run_to_end("Wire", 20000000);
+    CHECK(app.done && !app.crashed, "Command-Q quits Wire (%s)", app.why);
+    printf("  Wire (PowerPC): Open Transport, %llu instructions, %llu calls\n", ran(&app), calls(&app));
+    mac68k_unload(&app);
+    open = 0;
+    for (int i = 0; i < 16; i++)
+        open += fake[i].kind != FC_FREE;
+    CHECK(open == 0, "quitting closes the listener (%d open)", open);
     CloseResFile(rf);
 }
 
@@ -1505,6 +1773,9 @@ int main(int argc, char **argv)
     const char *tally = getenv("NINEFOLD_PPC_TALLY");
     if (tally)
         test_tally(tally);
+    const char *wire = getenv("NINEFOLD_PPC_WIRE");
+    if (wire)
+        test_wire(wire);
     const char *poster_ppc = getenv("NINEFOLD_PPC_POSTER");
     if (poster_ppc && card && jotter)
         test_poster(poster_ppc, true);

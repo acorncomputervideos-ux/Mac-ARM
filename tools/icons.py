@@ -812,6 +812,18 @@ def telegraph_app():
     return c
 
 
+def wire_app():
+    """Wire: two computers joined by a cable, on a green tile."""
+    c = Art()
+    tile(c, 3, 3, 28, 28, c8(150, 230, 170), c8(30, 140, 80), c8(15, 90, 45))
+    c.line([(9, 21), (9, 24), (23, 24), (23, 21)], c8(255, 220, 60), 1.8)
+    for x in (9, 23):
+        c.rect(x - 5, 9, x + 4, 17, lin_v(9, 17, c8(250, 250, 250), c8(200, 205, 215)), INK, r=0.8)
+        c.rect(x - 3.5, 10.5, x + 2.5, 15.5, lin_v(10.5, 15.5, c8(120, 180, 255), c8(30, 80, 180)))
+        c.rect(x - 2, 17, x + 1, 20.5, c8(200, 205, 215), INK)
+    return c
+
+
 def custom_icon():
     """A file's own icon (kHasCustomIcon)."""
     c = Art()
@@ -956,7 +968,7 @@ ALL = None
 def preview(path):
     draws = [d for _, d in GENERIC] + [sample_app, sample_doc, sketch_app, notes_app, notes_doc, hello68k_app,
                                         jotter_app, jotter_doc, custom_icon, almanac_app, swatches_app,
-                                        interest_app, abacus_app, tally_app, plotter_app, gazette_app, courier_app, telegraph_app, poster_app,
+                                        interest_app, abacus_app, tally_app, plotter_app, gazette_app, courier_app, telegraph_app, poster_app, wire_app,
                                         sonar_app]
     scale, pad_ = 3, 4
     bg = (200, 200, 230)

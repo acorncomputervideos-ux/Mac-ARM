@@ -159,7 +159,7 @@ the SD card. There is no Linux underneath, and it is not SheepShaver.
 > still needs parts Ninefold doesn't have yet (MacTCP, a 68040, desk accessories),
 > and stops with a
 > message naming the missing call. PowerPC applications that need a
-> library Ninefold doesn't provide (Open Transport, QuickTime)
+> library Ninefold doesn't provide (QuickTime, for one)
 > or a call its InterfaceLib lacks are refused with a message naming
 > it. Since 0.50 PowerPC code is translated to ARM code as it runs
 > (integer work, loads, stores and branches, and since 0.50.2 floating
@@ -168,6 +168,10 @@ the SD card. There is no Linux underneath, and it is not SheepShaver.
 > Since 0.53 68k code is translated the same way, with the interpreter
 > taking the Toolbox traps, the FPU and the rarer instructions
 > ([docs/M68K.md](docs/M68K.md#the-translator-053)).
+> Since 0.54 PowerPC applications can use the network through Open
+> Transport's calls (TCP and UDP endpoints, notifiers, names), answered
+> by Ninefold's own stack; this is not Apple's Open Transport
+> ([docs/PPC.md](docs/PPC.md#open-transport-054)).
 > Since 0.52 programs can print: the Print Manager makes a PDF of each
 > document in a Printouts folder on the card, with shapes and text as
 > vector graphics; and Colour QuickDraw's devices, offscreen graphics

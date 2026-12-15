@@ -1,0 +1,6 @@
+InitOpenTransportInContext
+CloseOpenTransportInContext
+OTOpenEndpointInContext
+OTAsyncOpenEndpointInContext
+OTAllocInContext
+OTCloseProvider

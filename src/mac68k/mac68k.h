@@ -40,6 +40,7 @@
  * return ID, which the reply carries back. */
 struct stdc;
 struct mac68k_threads;
+struct mac68k_ot;
 struct mac68k_print;
 
 struct mac68k_ae {
@@ -117,6 +118,9 @@ struct mac68k_app {
      * Manager; ppc_switched: a call loaded another thread's registers */
     struct mac68k_threads *threads;
     bool ppc_switched;
+    /* its Open Transport endpoints (opentransport.inc), made when it
+     * first opens one */
+    struct mac68k_ot *ot;
     /* Colour QuickDraw (cqd.inc): the current GDevice (TheGDevice), the
      * last QDError, and which palette each window has (window -1: the
      * application's default) */

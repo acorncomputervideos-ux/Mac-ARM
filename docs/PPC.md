@@ -452,7 +452,7 @@ outside the application's memory, a jump into it, or a misaligned
 ### What doesn't work yet
 
 * **Shared libraries** came in 9f (below). Libraries Ninefold has no
-  stand-in for (QuickTime, Open Transport and the rest) are
+  stand-in for (QuickTime and the rest; Open Transport since 0.54) are
   refused unless the application imports them weakly.
 * **Low memory** came later (0.51.1): see [Low memory](#low-memory).
 * **Register-based callbacks.** Mixed Mode handles the Pascal and C
@@ -710,6 +710,106 @@ not checked against MPW's headers, so code that reaches into `FILE`
 for anything else may not work. Tally is the only application it has
 been run with: MPW-built applications haven't been tried.
 
+### Open Transport (0.54)
+
+Open Transport was the Mac's networking from System 7.5.2 on: endpoints
+in the X/Open Transport Interface's style, notifiers for asynchronous
+work, and Internet services for names. Ninefold's
+(`src/mac68k/opentransport.inc`) is **not** Apple's Open Transport and has
+no Apple code: it is the calls an application makes, written from
+Inside Macintosh: Networking with Open Transport and answered by
+Ninefold's own TCP/IP stack ([NETWORK.md](NETWORK.md)). There is no
+STREAMS underneath, no modules and no AppleTalk. It is for PowerPC
+applications only; 68k ones get neither Open Transport nor MacTCP yet.
+
+**The libraries.** An application imports the calls by name from
+`OpenTransportLib` and `OpenTptInternetLib` (Open Transport 1.1's
+libraries) or `OTClientLib`, `OTClientUtilLib`, `OTUtilityLib` and
+`OTInetClientLib` (1.3's, which added the `...InContext` calls). Ninefold
+answers all 88 of its calls from whichever of them the application
+names. Applications built with Open Transport 1.1's interfaces reach the
+opening calls (`InitOpenTransport`, `OTOpenEndpoint`, `OTAlloc`...)
+through static glue that calls private entry points
+(`InitOpenTransportPriv`, `OTOpenEndpointPriv` and others). Their
+arguments were never documented, so Ninefold doesn't have them, and such
+an application is refused with the missing call's name. Ones built with
+1.3's interfaces call the documented `...InContext` versions, which are
+there.
+
+**What is there:**
+
+* **Endpoints** for `"tcp"` and `"udp"` (`OTCreateConfiguration` takes
+  the last part of a path, so `"ip,tcp"` and `"tcp(NoDelay=1)"` are TCP):
+  `OTOpenEndpoint`, `OTAsyncOpenEndpoint` (and their `InContext`
+  versions), `OTCloseProvider`, `OTBind`, `OTUnbind`, `OTConnect`,
+  `OTRcvConnect`, `OTListen`, `OTAccept`, `OTSnd`, `OTRcv`,
+  `OTSndUData`, `OTRcvUData`, `OTSndOrderlyDisconnect`,
+  `OTRcvOrderlyDisconnect` (a half close: Ninefold's stack gained
+  `tcp_shutdown` for it), `OTSndDisconnect`, `OTRcvDisconnect`,
+  `OTLook`, `OTGetEndpointState`, `OTCountDataBytes`,
+  `OTGetEndpointInfo`, `OTGetProtAddress`, `OTAlloc`, `OTFree`, and
+  the modes (`OTSetSynchronous`, `OTSetAsynchronous`, `OTSetBlocking`,
+  `OTSetNonBlocking`, `OTInstallNotifier`, `OTUseSyncIdleEvents`...).
+  Addresses are `InetAddress`es or `DNSAddress`es (`"host.name:port"`,
+  looked up as part of `OTConnect`).
+* **The Internet services** (`OTOpenInternetServices`, with
+  `kDefaultInternetServicesPath` or `"dnr"`): `OTInetStringToAddress`,
+  synchronous or asynchronous, `OTInetGetInterfaceInfo`, and the address
+  helpers `OTInetHostToString`, `OTInetStringToHost`,
+  `OTInitInetAddress`, `OTInitDNSAddress`.
+* **The utilities**: `OTAllocMem`, `OTFreeMem`, `OTMemcpy`, `OTMemmove`,
+  `OTMemset`, `OTMemzero`, `OTMemcmp`, the `OTStr...` calls, time stamps
+  (in microseconds) and elapsed times, `OTAtomicAdd8/16/32`, the LIFO
+  lists, `OTReverseList`, `OTIdle`, `OTDelay`.
+
+**Modes, as the book has them.** A synchronous call waits for its work
+(a bind, a connection's answer, a name); an asynchronous one returns at
+once and the notifier hears later (`T_OPENCOMPLETE`, `T_BINDCOMPLETE`,
+`T_ACCEPTCOMPLETE`, `T_DNRSTRINGTOADDRCOMPLETE`...). Blocking applies to
+the calls that wait for the network: `OTSnd`, `OTRcv`, `OTConnect`,
+`OTListen`, `OTRcvUData` wait in blocking mode and return `kOTNoDataErr`
+or `kOTFlowErr` otherwise. Endpoints start synchronous and non-blocking,
+as Open Transport's did. While a call waits, the other applications run,
+as they do while one waits in `WaitNextEvent`.
+
+**Notifiers** get `T_DATA`, `T_CONNECT`, `T_ORDREL`, `T_DISCONNECT`,
+`T_LISTEN`, `T_GODATA` and `T_PASSCON` as well as the completions. They
+run between slices of the application's own code (never inside an Open
+Transport call it is making, which is what Open Transport's deferral
+promised) and in `OTIdle`; while the application sits in
+`WaitNextEvent`, at its next slice. Each event is told once, until its
+condition clears: `T_DATA` again only after everything has been read.
+
+**Not there:** options (`OTOptionManagement`; `TCall`s' option buffers
+are left empty), expedited data, `OTInetAddressToName` (the stack has no
+reverse lookup), `OTInetMailExchange` and `OTInetQuery`, AppleTalk and
+serial endpoints, configurations beyond a name, ports, timer and deferred
+tasks, and accepting a connection on the listening endpoint itself (a
+second endpoint is needed, as most programs do anyway). A listener
+queues up to 8 callers. `TDiscon.reason` is the BSD error number
+(61 for a refused connection).
+
+**Wire** (`apps68k/retro68/wire`) is the sample: a PowerPC application
+using Open Transport as the book shows. Retro68 has import libraries for
+`OpenTransportLib` and `OpenTptInternetLib` but no Open Transport
+headers, so Wire declares what it uses itself (`ot.h`, from the book)
+and links against small stand-ins for `OTClientLib`, `OTClientUtilLib`
+and `OTInetClientLib` (export lists, nothing more, like Tally's StdCLib).
+Its window shows the interface; `example.com` looked up; a synchronous,
+blocking `HEAD /` to it with an orderly release both ways; the same done
+again asynchronously by a notifier alone (open, bind, connect to a DNS
+address, send, receive, release); a DNS question it builds and sends
+itself over UDP; a server on port 7007 whose listener's notifier accepts
+callers on a worker endpoint that echoes them; the utilities; and two
+errors, a name that isn't there and a connection refused at the router's
+port 81. `test_mac68k` runs it over a made-up network (a fake of the
+stack's calls with a web server, a DNS server, a router that refuses and
+a caller on port 7007, giving data in small pieces) and checks every
+line, the bytes that crossed and that quitting closes everything. In
+QEMU's Raspberry Pi there is no network card, so on the card under QEMU
+it reports "no interface" and `kENETDOWNErr`; **it has not yet been run
+on a real Pi with a network**.
+
 ### What doesn't work yet (shared libraries)
 
 * **Data imports from the built-in libraries**, except StdCLib's
@@ -718,8 +818,8 @@ been run with: MPW-built applications haven't been tried.
   the program's own may export data, which Retro68 can't make.
 * **No sharing between applications.** Each has its own copy of every
   library, including the ones whose `'cfrg'` asks for global sharing.
-* **Libraries Ninefold doesn't provide**: Open Transport,
-  QuickTime and the rest. Weak imports of them load
+* **Libraries Ninefold doesn't provide**: QuickTime and the rest
+  (Open Transport came in 0.54, above). Weak imports of them load
   as 0.
 * Retro68's MakePEF writes "no main" as section 1, offset -1, where the
   book says section -1; the loader takes either. MakePEF names no init

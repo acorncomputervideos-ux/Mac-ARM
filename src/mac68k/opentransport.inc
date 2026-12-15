@@ -1234,7 +1234,7 @@ static void ot_put_stamp(uint32_t t, uint64_t v)
 
 /* One call: k is its place in ot_names[]; r[3], r[4]... its parameters
  * (a PowerPC application's registers, or a 68k one's, read from its
- * stack by ot68_control). */
+ * stack by lib68_control in lib68.inc). */
 static uint32_t ot_call(struct mac68k_app *app, int k, const uint32_t *r)
 {
     struct mac68k_ot *O = ot_of(app);
@@ -1557,59 +1557,3 @@ static uint32_t ot_call(struct mac68k_app *app, int k, const uint32_t *r)
 }
 
 static uint32_t ot_native(struct mac68k_app *app, int k) { return ot_call(app, k, app->pcpu.gpr); }
-
-/* ---- 68k applications ----
- * A 68k application has no Code Fragment Manager to import the calls
- * from. It links Ninefold's glue (sdk68k/otglue68k.c, tools/otglue.py),
- * which makes each call a _Control call to this driver: reference number
- * OT68_REFNUM, csCode 'Nf', csParam the call's name (a C string), then the
- * address of its parameters (eight long words, the first lowest: the glue
- * widens 16- and 8-bit ones, which the 68k's C passes in two bytes), then
- * a long word for the result. A wrong csCode is controlErr; a name
- * Ninefold doesn't have ends the application, naming it. */
-#define OT68_REFNUM (-66)                       /* unit 65 */
-#define OT68_CSCODE 0x4E66
-
-static int ot68_find(uint32_t name)
-{
-    char s[48];
-    uint32_t n = 0;
-    while (n < sizeof s - 1 && ok_range(name + n, 1) && rd8(name + n))
-        s[n] = (char)rd8(name + n), n++;
-    s[n] = 0;
-    for (int k = 0; k < OT_COUNT; k++)
-        if (!strcmp(ot_names[k], s))
-            return k;
-    return -1;
-}
-
-static bool ot68_control(struct mac68k_app *app, uint32_t pb)
-{
-    struct m68k_cpu *c = &app->cpu;
-    if (!ok_range(pb, 40) || (int16_t)rd16(pb + 24) != OT68_REFNUM)
-        return false;
-    if (rd16(pb + 26) != OT68_CSCODE) {
-        wr16(pb + 16, (uint16_t)-17);           /* controlErr */
-        c->d[0] = (uint32_t)-17;
-        return true;
-    }
-    int k = ot68_find(rd32(pb + 28));
-    if (k < 0) {
-        char s[48] = "";
-        for (uint32_t i = 0, a = rd32(pb + 28); i < sizeof s - 1 && ok_range(a + i, 1) && rd8(a + i); i++)
-            s[i] = (char)rd8(a + i), s[i + 1] = 0;
-        end_app(app, "it called Open Transport's %s, which Ninefold doesn't have", s);
-        return true;
-    }
-    uint32_t r[11] = { 0 }, args = rd32(pb + 32);
-    for (int i = 0; i < 8; i++)
-        if (ok_range(args + 4u * (uint32_t)i, 4))
-            r[3 + i] = rd32(args + 4u * (uint32_t)i);
-    uint32_t res = ot_call(app, k, r);
-    if (app->done)
-        return true;
-    wr32(pb + 36, res);
-    wr16(pb + 16, 0);
-    c->d[0] = 0;
-    return true;
-}

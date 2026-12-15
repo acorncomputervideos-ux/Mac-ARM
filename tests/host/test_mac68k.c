@@ -606,6 +606,38 @@ static int fork_find(const uint8_t *b, int n, uint32_t type, int16_t id, const u
 #undef B16
 }
 
+/* FindFolder (folder.rsrc), with the card mounted: Preferences is made
+ * in ninefold/ when asked for, and its vRefNum and dirID are the File
+ * Manager's own. */
+static void test_find_folder(const char *dir)
+{
+    char path[512];
+    snprintf(path, sizeof path, "%s/folder.rsrc", dir);
+    vfs_mkdir("/boot/ninefold");
+    vfs_delete("/boot/ninefold/Preferences");
+    fm_changed();
+    int16_t rf = open_path(path);
+    if (launch(rf, "folder"))
+        return;
+    uint32_t a5 = app.a5;
+    run_to_end("folder", 200000);
+    CHECK(!app.crashed, "folder: ended normally (%s)", app.why);
+    struct vfs_dirent pd;
+    int16_t fv = 0;
+    int32_t fpar;
+    uint8_t fname[64];
+    bool made = !vfs_stat("/boot/ninefold/Preferences", &pd) && pd.dir;
+    bool same = made && !fm_path_spec("/boot/ninefold/Preferences", &fv, &fpar, fname) &&
+                (int16_t)rd16(a5 - 64) == fv && (int32_t)rd32(a5 - 68) == fm_dir_id("/boot/ninefold/Preferences");
+    CHECK((int16_t)rd32(a5 - 72) == 0 && made && same,
+          "FindFolder(kOnSystemDisk, 'pref', kCreateFolder) makes ninefold/Preferences and finds it (%d, %d, vRefNum %d/%d, dirID %d)",
+          (int16_t)rd32(a5 - 72), made, (int16_t)rd16(a5 - 64), fv, (int)rd32(a5 - 68));
+    CHECK((int16_t)rd32(a5 - 76) == -43, "FindFolder of a type with no folder: fnfErr (%d)", (int16_t)rd32(a5 - 76));
+    printf("  FindFolder: Preferences is vRefNum %d, dirID %d\n", (int16_t)rd16(a5 - 64), (int)rd32(a5 - 68));
+    mac68k_unload(&app);
+    CloseResFile(rf);
+}
+
 static void test_jotter(const char *card, const char *jotter)
 {
     if (!load_image(card)) {
@@ -2011,8 +2043,10 @@ int main(int argc, char **argv)
         printf("  (no ._Hello68k given: the compiled application was not tried)\n");
     }
 
-    if (card && jotter)
+    if (card && jotter) {
         test_jotter(card, jotter);
+        test_find_folder(outdir);
+    }
     else
         printf("  (no card image and ._Jotter given: Jotter was not tried)\n");
 

@@ -153,6 +153,21 @@ def main(argv):
     a.trap(0xA9F4)
     write(os.path.join(out, "files.rsrc"), [(a.code(), 1)], [(1, 0)])
 
+    # folder.rsrc: FindFolder (_AliasDispatch, selector 0 in D0), run with
+    # the card mounted. Results below A5: -64 vRefNum, -68 dirID, -72 the
+    # result for 'pref' (created); -76 the result for a type with no folder.
+    a = Asm()
+    # FindFolder(kOnSystemDisk, 'pref', kCreateFolder, VAR vRefNum, VAR dirID): -64 vRefNum, -68 dirID, -72 result
+    a.clr_w_push(); a.move_w_imm_push(0x8000); a.words(0x2F3C, 0x7072, 0x6566); a.move_w_imm_push(0x0100)
+    a.pea_a5(-64); a.pea_a5(-68); a.moveq(0, 0); a.trap(0xA823)
+    a.moveq(0, 0); a.pop_w_d(0); a.move_l_d_a5(0, -72)
+    # FindFolder(kOnSystemDisk, 'zzzz', kDontCreateFolder, ...): a type there is no folder for, -76
+    a.clr_w_push(); a.move_w_imm_push(0x8000); a.words(0x2F3C, 0x7A7A, 0x7A7A); a.move_w_imm_push(0)
+    a.pea_a5(-80); a.pea_a5(-84); a.moveq(0, 0); a.trap(0xA823)
+    a.moveq(0, 0); a.pop_w_d(0); a.move_l_d_a5(0, -76)
+    a.trap(0xA9F4)
+    write(os.path.join(out, "folder.rsrc"), [(a.code(), 1)], [(1, 0)])
+
     # dialog.rsrc: GetNewDialog, then SetDialogItem gives item 1 a new type
     # and box, and GetDialogItem reads them back. Below A5: -4 the dialog,
     # -8 the type and -12 the handle GetDialogItem gave, -20 the new box.

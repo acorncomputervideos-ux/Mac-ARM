@@ -104,7 +104,8 @@ static void stdc_end(struct mac68k_app *app);                   /* stdclib.inc *
 static void stdc_free(struct mac68k_app *app);
 static void th_free(struct mac68k_app *app);
 static void ot_free(struct mac68k_app *app);                     /* opentransport.inc */
-static bool ot68_control(struct mac68k_app *app, uint32_t pb);
+static bool lib68_control(struct mac68k_app *app, uint32_t pb);
+static void m68k_thread_returned(struct mac68k_app *app);
 static void ot_deliver(struct mac68k_app *app, bool now);
 static void end_app(struct mac68k_app *app, const char *fmt, ...) __attribute__((format(printf, 2, 3)));
 
@@ -1687,10 +1688,12 @@ static int32_t gestalt(uint32_t sel, uint32_t *resp)
     case FOUR_CC('a', 'd', 'd', 'r'): *resp = 5; return 0;        /* 32-bit addressing, capable */
     case FOUR_CC('v', 'm', ' ', ' '): *resp = 0; return 0;
     case FOUR_CC('e', 'v', 'n', 't'): *resp = 1; return 0;        /* gestaltAppleEventsPresent (8j) */
-    case FOUR_CC('t', 'h', 'd', 's'):                             /* gestaltThreadMgrAttr: PowerPC only */
-        if (!mac68k_current || !mac68k_current->ppc)
+    case FOUR_CC('t', 'h', 'd', 's'):                             /* gestaltThreadMgrAttr */
+        if (!mac68k_current)
             break;
-        *resp = 1u << 0 | 1u << 1 | 1u << 2;    /* present, exact-match pools, ThreadsLib */
+        /* present, exact-match pools; ThreadsLib for PowerPC code. 68k
+         * code reaches it through Ninefold's glue (lib68.inc) since 0.59 */
+        *resp = 1u << 0 | 1u << 1 | (mac68k_current->ppc ? 1u << 2 : 0);
         return 0;
     /* gestaltSoundAttr: stereo (0), mixing (1), SndPlayDoubleBuffer (10),
      * several channels (11), 16-bit (12); no sound input (Inside
@@ -1720,7 +1723,7 @@ static void os_trap(struct mac68k_app *app, uint16_t w)
         SetZone(z);
         return;
     }
-    if (n == 0x04 && ok_range(a0, 40) && ot68_control(app, a0))
+    if (n == 0x04 && ok_range(a0, 40) && lib68_control(app, a0))
         return;                                         /* Open Transport, for 68k applications */
     if ((n == 0x00 || n == 0x01 || n == 0x04) && ok_range(a0, 28) && mt_trap(app, w, a0))
         return;                                         /* MacTCP's driver (mactcp.inc) */
@@ -2037,7 +2040,10 @@ static bool on_exception(struct m68k_cpu *c, int vector)
             app->mbar_hidden = hid;
             mm_hide_bar(hid);
         }
-        if (w & 0x0800)
+        if (c->insn_pc == MAC68K_THREAD_END) {
+            c->pc = c->insn_pc + 2;
+            m68k_thread_returned(app);  /* a thread's entry routine returned */
+        } else if (w & 0x0800)
             toolbox_trap(app, w);
         else {
             c->pc = c->insn_pc + 2;
@@ -2145,6 +2151,7 @@ static void make_stubs(void)
     }
     wr16(MAC68K_RETURN, 0x4E71);        /* never run: callbacks stop when they get here */
     wr16(MAC68K_EXIT, 0xA9F4);          /* _ExitToShell */
+    wr16(MAC68K_THREAD_END, 0xA0FF);    /* caught by its address (on_exception), never dispatched */
     for (uint32_t a = MAC68K_PPC_IMPORT; a <= MAC68K_PPC_THREAD_END; a += 4)
         wr32(a, 0x44000002);            /* sc: InterfaceLib, the end of a callback, of main, of a thread */
     /* FUNCTION filter(d, VAR event, VAR item): BOOLEAN; FALSE: ModalDialog

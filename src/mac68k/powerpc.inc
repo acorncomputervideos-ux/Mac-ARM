@@ -755,6 +755,7 @@ static uint32_t ppc_file_call(struct mac68k_app *app, int n)
 #include "mac68k/lowmem.inc"
 #include "mac68k/threads.inc"
 #include "mac68k/opentransport.inc"
+#include "mac68k/lib68.inc"
 
 /* r2 holds the call's number (the transition vector's TOC word). */
 static void ppc_import(struct mac68k_app *app)

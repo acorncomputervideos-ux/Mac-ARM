@@ -1,11 +1,14 @@
 /*
- * The Thread Manager for PowerPC applications: ThreadsLib (docs/PPC.md).
+ * The Thread Manager: ThreadsLib for PowerPC applications (docs/PPC.md),
+ * and since 0.59 the same calls for 68k applications built with
+ * Ninefold's glue (sdk68k/threadsglue68k.c, lib68.inc; docs/MAC68K.md).
  * Included by powerpc.inc. Original code, written from Inside Macintosh:
  * Thread Manager; no Apple code.
  *
  * Cooperative threads, as on a Power Macintosh (whose Thread Manager has
- * no preemptive ones for PowerPC code). Each thread has its own PowerPC
- * registers and its own stack in the application's heap; the
+ * no preemptive ones for PowerPC code; Ninefold has none for 68k code
+ * either). Each thread has its own registers (PowerPC or 68k) and its
+ * own stack in the application's heap; the
  * application's own thread (kApplicationThreadID) is the one main runs
  * on. A thread runs until it calls YieldToAnyThread, YieldToThread,
  * SetThreadState or DisposeThread, or returns from its entry routine;
@@ -35,6 +38,12 @@ struct mac68k_thread {
     bool premade;                           /* from the pool: back to it when recycled */
     uint32_t gpr[32], cr, xer, lr, ctr, pc, fpscr;
     uint64_t fpr[32];
+    /* a 68k application's: the programmer's model */
+    uint32_t d[8], a[8];
+    uint16_t sr;
+    uint8_t ccr[5];                         /* X N Z V C */
+    xf fp[8];
+    uint32_t fpcr, fpsr, fpiar;
     uint32_t stack, stack_top;
     uint32_t entry, param, result;          /* entry: a transition vector */
     uint32_t term, term_param, sw_in, sw_in_param, sw_out, sw_out_param;
@@ -49,6 +58,10 @@ struct mac68k_threads {
     int critical;
     int pool;                               /* premade cooperative threads */
     uint32_t pool_stack;
+    /* 68k: a switch waits until the call that asked for it has written
+     * its results into the thread leaving (lib68.inc does it then) */
+    int pending;                            /* the slot to switch to, plus 1; 0: none */
+    bool pending_save;                      /* false: the thread leaving has ended */
 };
 
 static struct mac68k_threads *th_of(struct mac68k_app *app)
@@ -105,6 +118,8 @@ static int th_find(struct mac68k_threads *T, uint32_t id)
  * routine, or a transition vector as it is. 0: 68k code, not handled. */
 static uint32_t th_proc(uint32_t upp)
 {
+    if (mac68k_current && !mac68k_current->ppc)     /* 68k: the routine itself */
+        return upp && ok_range(upp, 2) ? upp : 0;
     if (!upp || !ok_range(upp, 8))
         return 0;
     if (ok_range(upp, 32) && rd16(upp) == 0xAAFE)
@@ -112,15 +127,45 @@ static uint32_t th_proc(uint32_t upp)
     return upp;
 }
 
+/* A switcher or terminator: (ThreadID, void *param). On the 68k a Pascal
+ * routine, as Inside Macintosh declares them. */
 static void th_callback(struct mac68k_app *app, uint32_t upp, uint32_t a, uint32_t b)
 {
     uint32_t proc = th_proc(upp), args[2] = { a, b };
-    if (proc)
-        ppc_call(app, proc, args, 2);
+    if (!proc)
+        return;
+    if (!app->ppc) {
+        static const uint8_t sizes[2] = { 4, 4 };
+        call68k(app, proc, 0, args, sizes, 2);
+        return;
+    }
+    ppc_call(app, proc, args, 2);
+}
+
+/* the application's scheduler: (SchedulerInfoRecPtr): ThreadID */
+static uint32_t th_scheduler(struct mac68k_app *app, uint32_t upp, uint32_t info)
+{
+    uint32_t proc = th_proc(upp);
+    if (!proc)
+        return kNoThreadID;
+    if (!app->ppc) {
+        static const uint8_t sizes[1] = { 4 };
+        return call68k(app, proc, 4, &info, sizes, 1);
+    }
+    return ppc_call(app, proc, &info, 1);
 }
 
 static void th_save(struct mac68k_app *app, struct mac68k_thread *t)
 {
+    if (!app->ppc) {
+        struct m68k_cpu *c = &app->cpu;
+        memcpy(t->d, c->d, sizeof t->d);
+        memcpy(t->a, c->a, sizeof t->a);
+        memcpy(t->fp, c->fp, sizeof t->fp);
+        t->pc = c->pc, t->sr = c->sr, t->fpcr = c->fpcr, t->fpsr = c->fpsr, t->fpiar = c->fpiar;
+        t->ccr[0] = c->x, t->ccr[1] = c->n, t->ccr[2] = c->z, t->ccr[3] = c->v, t->ccr[4] = c->c;
+        return;
+    }
     struct ppc_cpu *p = &app->pcpu;
     memcpy(t->gpr, p->gpr, sizeof t->gpr);
     memcpy(t->fpr, p->fpr, sizeof t->fpr);
@@ -128,8 +173,43 @@ static void th_save(struct mac68k_app *app, struct mac68k_thread *t)
     t->stack = app->ppc_stack, t->stack_top = app->ppc_stack_top;
 }
 
+/* A 68k thread starts with its stack holding a long word for a Pascal
+ * routine's result, its parameter and a return address that ends it,
+ * which suits a C entry routine and a Pascal one alike (the result is
+ * taken from D0, as a C routine leaves it); its registers are clear but
+ * for A5, the application's globals, and A7. */
+static void th_load68(struct mac68k_app *app, struct mac68k_thread *t)
+{
+    struct m68k_cpu *c = &app->cpu;
+    if (!t->started) {
+        uint32_t a5 = c->a[5];
+        memset(t->d, 0, sizeof t->d);
+        memset(t->a, 0, sizeof t->a);
+        memset(t->fp, 0, sizeof t->fp);
+        uint32_t sp = (t->stack_top - 16) & ~3u;
+        wr32(sp -= 4, 0);
+        wr32(sp -= 4, t->param);
+        wr32(sp -= 4, MAC68K_THREAD_END);
+        t->a[5] = a5, t->a[7] = sp;
+        t->pc = t->entry;
+        t->sr = c->sr & 0xff00;
+        memset(t->ccr, 0, sizeof t->ccr);
+        t->fpcr = c->fpcr, t->fpsr = 0, t->fpiar = 0;
+        t->started = true;
+    }
+    memcpy(c->d, t->d, sizeof t->d);
+    memcpy(c->a, t->a, sizeof t->a);
+    memcpy(c->fp, t->fp, sizeof t->fp);
+    c->pc = t->pc, c->sr = t->sr, c->fpcr = t->fpcr, c->fpsr = t->fpsr, c->fpiar = t->fpiar;
+    c->x = t->ccr[0], c->n = t->ccr[1], c->z = t->ccr[2], c->v = t->ccr[3], c->c = t->ccr[4];
+}
+
 static void th_load(struct mac68k_app *app, struct mac68k_thread *t)
 {
+    if (!app->ppc) {
+        th_load68(app, t);
+        return;
+    }
     struct ppc_cpu *p = &app->pcpu;
     if (!t->started) {                      /* a fresh stack and the entry routine's registers */
         memset(t->gpr, 0, sizeof t->gpr);
@@ -165,12 +245,9 @@ static int th_pick(struct mac68k_app *app, struct mac68k_threads *T, uint32_t su
         wr32(T->info + 4, T->t[T->cur].id);
         wr32(T->info + 8, s >= 0 ? T->t[s].id : kNoThreadID);
         wr32(T->info + 12, kNoThreadID);    /* no thread is ever interrupted */
-        uint32_t proc = th_proc(T->scheduler), arg = T->info;
-        if (proc) {
-            int c = th_find(T, ppc_call(app, proc, &arg, 1));
-            if (c >= 0 && c != not && T->t[c].state == kReadyThreadState)
-                return c;
-        }
+        int c = th_find(T, th_scheduler(app, T->scheduler, T->info));
+        if (c >= 0 && c != not && T->t[c].state == kReadyThreadState)
+            return c;
     }
     for (int k = 1; k <= THREAD_MAX; k++) {
         int i = (T->cur + k) % THREAD_MAX;
@@ -198,12 +275,28 @@ static void th_switch(struct mac68k_app *app, struct mac68k_threads *T, int to, 
     th_load(app, t);
     if (t->sw_in)
         th_callback(app, t->sw_in, t->id, t->sw_in_param);
-    app->ppc_switched = true;
+    if (app->ppc)
+        app->ppc_switched = true;
+}
+
+/* 68k: the switch a call asked for, now that its results are in place. */
+static void th_switch_pending(struct mac68k_app *app)
+{
+    struct mac68k_threads *T = app->threads;
+    if (!T || !T->pending)
+        return;
+    int to = T->pending - 1;
+    T->pending = 0;
+    th_switch(app, T, to, T->pending_save);
 }
 
 /* Return `err` from the call being made, after switching to `to`. */
 static uint32_t th_yield_to(struct mac68k_app *app, struct mac68k_threads *T, int to, uint32_t err)
 {
+    if (!app->ppc) {
+        T->pending = to + 1, T->pending_save = true;
+        return err;
+    }
     struct ppc_cpu *p = &app->pcpu;
     p->gpr[3] = err;
     p->pc = p->lr;
@@ -237,7 +330,23 @@ static void th_end_current(struct mac68k_app *app, struct mac68k_threads *T, uin
         next = 0;                           /* nothing ready: wake the application's thread */
         T->t[0].state = kReadyThreadState;
     }
+    if (!app->ppc) {
+        T->pending = next + 1, T->pending_save = false;
+        return;
+    }
     th_switch(app, T, next, false);
+}
+
+/* A 68k thread's entry routine returned (to MAC68K_THREAD_END). */
+static void m68k_thread_returned(struct mac68k_app *app)
+{
+    struct mac68k_threads *T = app->threads;
+    if (!T || T->cur == 0 || app->depth) {
+        end_app(app, "it returned to the end of a thread it wasn't in");
+        return;
+    }
+    th_end_current(app, T, app->cpu.d[0], false);
+    th_switch_pending(app);
 }
 
 /* A thread's entry routine returned (to MAC68K_PPC_THREAD_END). */
@@ -253,14 +362,13 @@ static bool ppc_thread_returned(struct mac68k_app *app)
     return !app->done;
 }
 
-static uint32_t th_new(struct mac68k_app *app, struct mac68k_threads *T, const uint32_t *r, uint32_t sp)
+static uint32_t th_new(struct mac68k_threads *T, const uint32_t *r)
 {
     uint32_t style = r[3], entry = th_proc(r[4]), param = r[5], size = r[6], opts = r[7], result = r[8], out = r[9];
     if (out && ok_range(out, 4))
         wr32(out, kNoThreadID);
-    if (style != kCooperativeThread || !entry || !ok_range(entry, 8))
+    if (style != kCooperativeThread || !entry || !ok_range(entry, 2))
         return (uint32_t)paramErr;
-    (void)sp;
     int i = 1;
     while (i < THREAD_MAX && T->t[i].id)
         i++;
@@ -338,16 +446,16 @@ static void th_put(uint32_t at, uint32_t v, int size)
         wr32(at, v);
 }
 
-static uint32_t thread_native(struct mac68k_app *app, int k)
+/* A call: its parameters in r[3] on (a PowerPC application's registers,
+ * or a 68k one's, read from its stack by lib68.inc). */
+static uint32_t thread_call(struct mac68k_app *app, int k, const uint32_t *r)
 {
-    struct ppc_cpu *p = &app->pcpu;
     struct mac68k_threads *T = th_of(app);
     if (!T)
         return (uint32_t)memFullErr;
-    const uint32_t *r = p->gpr;
     switch (k) {
     case T_NewThread:
-        return th_new(app, T, r, p->gpr[1]);
+        return th_new(T, r);
     case T_SetThreadScheduler:                  /* (ThreadSchedulerUPP) */
         T->scheduler = r[3];
         if (r[3] && !T->info)
@@ -399,7 +507,9 @@ static uint32_t thread_native(struct mac68k_app *app, int k)
         if (i < 0)
             return (uint32_t)threadNotFoundErr;
         struct mac68k_thread *t = &T->t[i];
-        uint32_t sp = i == T->cur ? p->gpr[1] : t->gpr[1], base = i == T->cur ? app->ppc_stack : t->stack;
+        uint32_t cur_sp = app->ppc ? app->pcpu.gpr[1] : app->cpu.a[7];
+        uint32_t sp = i == T->cur ? cur_sp : app->ppc ? t->gpr[1] : t->a[7];
+        uint32_t base = i == T->cur && app->ppc ? app->ppc_stack : t->stack;
         th_put(r[4], !t->started && i != T->cur ? t->stack_top - t->stack : sp > base ? sp - base : 0, 4);
         return noErr;
     }
@@ -481,3 +591,5 @@ static uint32_t thread_native(struct mac68k_app *app, int k)
     }
     return (uint32_t)paramErr;
 }
+
+static uint32_t thread_native(struct mac68k_app *app, int k) { return thread_call(app, k, app->pcpu.gpr); }

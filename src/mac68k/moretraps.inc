@@ -358,6 +358,83 @@ static void sp_TEDispatch(struct trapctx *t)
 static void sp_OpenPort(struct trapctx *t) { ARGS; POP(4); uint32_t p = rd32(sp); if (p && arg_ptr(t, p, kGrafPortSize)) OpenPort(p); }
 static void sp_InitPort(struct trapctx *t) { ARGS; POP(4); uint32_t p = rd32(sp); if (p && arg_ptr(t, p, kGrafPortSize)) InitPort(p); }
 
+/* ---- _AliasDispatch: FindFolder (Inside Macintosh: Files, "Finding
+ * Directories"). Ninefold's System Folder is ninefold/ on the card, and
+ * its special folders are folders inside it, made when asked for. The
+ * folder types are the Multiversal Interfaces'. Other volumes have none. */
+#define SYSTEM_FOLDER_DEFAULT "/boot/ninefold"
+static const char *system_folder = SYSTEM_FOLDER_DEFAULT;
+void mac68k_set_system_folder(const char *path) { system_folder = path ? path : SYSTEM_FOLDER_DEFAULT; }
+
+static const struct { uint32_t type; const char *name; } special_folders[] = {
+    { FOUR_CC('m', 'a', 'c', 's'), "" },                  /* kSystemFolderType: the System Folder itself */
+    { FOUR_CC('p', 'r', 'e', 'f'), "Preferences" },
+    { FOUR_CC('a', 'm', 'n', 'u'), "Apple Menu Items" },
+    { FOUR_CC('e', 'x', 't', 'n'), "Extensions" },
+    { FOUR_CC('c', 't', 'r', 'l'), "Control Panels" },
+    { FOUR_CC('s', 't', 'r', 't'), "Startup Items" },
+    { FOUR_CC('f', 'o', 'n', 't'), "Fonts" },
+    { FOUR_CC('t', 'e', 'm', 'p'), "Temporary Items" },
+    { FOUR_CC('p', 'r', 'n', 't'), "PrintMonitor Documents" },
+};
+enum { kOnSystemDisk = -32768 };
+
+static int16_t find_folder(int16_t vref, uint32_t type, bool create, int16_t *found_vref, int32_t *found_dir)
+{
+    const char *name = NULL;
+    for (size_t i = 0; i < sizeof special_folders / sizeof special_folders[0]; i++)
+        if (special_folders[i].type == type)
+            name = special_folders[i].name;
+    char path[256];
+    int16_t sys_vref;
+    int32_t parent;
+    uint8_t n[64];
+    if (fm_path_spec(system_folder, &sys_vref, &parent, n))
+        return -35;                                     /* nsvErr: no System Folder */
+    if (vref != kOnSystemDisk && vref != sys_vref)
+        return -43;                                     /* fnfErr: other volumes have no special folders */
+    if (!name)
+        return -43;
+    ksnprintf(path, sizeof path, *name ? "%s/%s" : "%s", system_folder, name);
+    struct vfs_dirent d;
+    if (vfs_stat(path, &d)) {
+        if (!create)
+            return -43;
+        if (vfs_mkdir(path))
+            return -36;                                 /* ioErr */
+        fm_changed();
+    } else if (!d.dir) {
+        return -120;                                    /* dirNFErr: a file has its name */
+    }
+    *found_vref = sys_vref;
+    *found_dir = fm_dir_id(path);
+    return *found_dir ? 0 : -120;
+}
+
+static void sp_AliasDispatch(struct trapctx *t)
+{
+    ARGS;
+    unsigned sel = t->app->cpu.d[0] & 0xff;
+    const struct seltrap *st = sel_args(t, sp, 0xA823, sel, "_AliasDispatch");
+    if (!st)
+        return;
+    uint32_t res = 0;
+    switch (sel) {
+    case 0x00: {                                        /* FindFolder(vRefNum, type, create, VAR vRefNum, VAR dirID) */
+        uint32_t pdir = rd32(sp), pvref = rd32(sp + 4);
+        if (!arg_ptr(t, pdir, 4) || !arg_ptr(t, pvref, 2))
+            return;
+        int16_t fv = 0;
+        int32_t fd = 0;
+        res = (uint16_t)find_folder((int16_t)rd16(sp + 14), rd32(sp + 10), rd16(sp + 8) != 0, &fv, &fd);
+        wr16(pvref, (uint16_t)fv);
+        wr32(pdir, (uint32_t)fd);
+        break;
+    }
+    }
+    put_res(t, sp + st->argbytes, st->resbytes, res);
+}
+
 /* ---- _DialogDispatch: the dialog calls of System 7 ---- */
 
 static void sp_DialogDispatch(struct trapctx *t)

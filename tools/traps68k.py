@@ -501,6 +501,9 @@ A83D/0C ! void TECustomHook(short which, void *addr, TEHandle hTE)
 A83D/0D ! long TENumStyles(long rangeStart, long rangeEnd, TEHandle hTE)
 A83D/0E ! short TEFeatureFlag(short feature, short action, TEHandle hTE)
 
+# ---- Folder Manager (_AliasDispatch, the selector in D0; Inside Macintosh: Files) ----
+A823:00 ! OSErr FindFolder(short vRefNum, OSType folderType, Boolean createFolder, short *foundVRefNum, long *foundDirID)
+
 # ---- Dialog Manager (_DialogDispatch, the selector in D0) ----
 AA68:03 ! OSErr GetStdFilterProc(long *theProc)
 AA68:04 ! OSErr SetDialogDefaultItem(DialogPtr theDialog, short newItem)
@@ -712,7 +715,7 @@ A8FD@70070480 ! void PrGeneral(Ptr pData)
 # 4- or 8-digit selector after ':' goes in D0 as a word or a long, and
 # "WORD@SSSSSSSS" pushes a long selector last (the Print Manager's _PrGlue).
 SELECTOR_DISPATCH = {0xAA52: "HighLevelFSDispatch", 0xA9EA: "Pack3", 0xA9E7: "Pack0", 0xA9ED: "Pack6",
-                     0xA88F: "OSDispatch", 0xAA68: "DialogDispatch", 0xA83D: "TEDispatch",
+                     0xA88F: "OSDispatch", 0xAA68: "DialogDispatch", 0xA83D: "TEDispatch", 0xA823: "AliasDispatch",
                      # long selectors, written by hand (no SDK prototypes yet)
                      0xA8B5: "ScriptUtil", 0xA8FD: "PrGlue", 0xA800: "SoundDispatch",
                      0xAB1D: "QDExtensions", 0xAAA2: "PaletteDispatch"}

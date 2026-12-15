@@ -270,6 +270,8 @@ int mac68k_ae_read(Handle ev, uint32_t *cls, uint32_t *id, char (*paths)[256], i
 void mac68k_sync(struct mac68k_app *app);
 /* Where desk accessory files are looked for (NULL: ninefold/Apple Menu Items on the boot volume) */
 void mac68k_set_da_folder(const char *path);
+/* The System Folder FindFolder answers with (NULL: ninefold on the boot volume) */
+void mac68k_set_system_folder(const char *path);
 
 /* Where the dispatcher keeps its stubs in low memory (see dispatch.c). */
 #define MAC68K_TB_STUBS  0x3000         /* 1024 x 2 bytes: each trap word, auto-pop */
@@ -286,3 +288,4 @@ void mac68k_set_da_folder(const char *path);
 #define MAC68K_PPC_RETURN 0x3C24
 #define MAC68K_PPC_EXIT   0x3C28
 #define MAC68K_PPC_THREAD_END 0x3C2C    /* a fourth: where a thread's entry routine returns to */
+#define MAC68K_THREAD_END 0x3C30        /* 68k: where a thread's entry routine returns to */

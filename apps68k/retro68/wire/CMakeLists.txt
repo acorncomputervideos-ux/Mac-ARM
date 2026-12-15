@@ -4,8 +4,8 @@
 #   cmake --build build
 # For the 68k there are no Open Transport libraries to link (Retro68 has
 # none, and Apple's MPW ones aren't free to ship): Ninefold's own glue,
-# sdk68k/otglue68k.c (made by tools/otglue.py), sends each call to
-# Ninefold's Open Transport through the .OT driver call it documents.
+# sdk68k/otglue68k.c (made by tools/libglue68.py), sends each call to
+# Ninefold through its library driver (src/mac68k/lib68.inc).
 # Open Transport's calls come from five shared libraries. Two of them,
 # OpenTransportLib and OpenTptInternetLib, Retro68 has import libraries
 # for. The other three (Open Transport 1.3's client-context calls) are

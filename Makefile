@@ -335,8 +335,8 @@ test: $(BUILD)/System.rsrc $(BUILD)/ROM.rsrc $(BUILD)/apps/Sketch.elf $(M68K_APP
 	$(BUILD)/tests/test_pef
 	@# the PowerPC InterfaceLib table is current
 	python3 tools/traps68k.py ppc $(BUILD)/tests/ppcglue_gen.inc && cmp -s $(BUILD)/tests/ppcglue_gen.inc src/mac68k/ppcglue_gen.inc || { echo "src/mac68k/ppcglue_gen.inc is stale: python3 tools/traps68k.py ppc src/mac68k/ppcglue_gen.inc"; exit 1; }
-	@# the 68k Open Transport glue names every call Ninefold has
-	python3 tools/otglue.py $(BUILD)/tests/otglue68k.c > /dev/null && cmp -s $(BUILD)/tests/otglue68k.c sdk68k/otglue68k.c || { echo "sdk68k/otglue68k.c is stale: python3 tools/otglue.py sdk68k/otglue68k.c"; exit 1; }
+	@# the 68k glue for Open Transport and the Thread Manager names every call Ninefold has
+	for l in ot:otglue68k threads:threadsglue68k; do python3 tools/libglue68.py $${l%%:*} $(BUILD)/tests/$${l#*:}.c > /dev/null && cmp -s $(BUILD)/tests/$${l#*:}.c sdk68k/$${l#*:}.c || { echo "sdk68k/$${l#*:}.c is stale: python3 tools/libglue68.py $${l%%:*} sdk68k/$${l#*:}.c"; exit 1; }; done
 	@# SANE: the constants are current; the arithmetic against the x87, conversions against glibc
 	python3 tools/mksaneconsts.py $(BUILD)/tests/sane_consts.inc && cmp -s $(BUILD)/tests/sane_consts.inc src/sane/consts.inc || { echo "src/sane/consts.inc is stale: python3 tools/mksaneconsts.py src/sane/consts.inc"; exit 1; }
 	$(HOSTCC) -std=c11 -O1 -Wall -Wextra -Isrc/include -Isrc tests/host/test_sane.c $(SANE_SRC) $(QUADMATH) -lm -o $(BUILD)/tests/test_sane

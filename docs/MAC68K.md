@@ -897,7 +897,7 @@ Apple's static Open Transport libraries from MPW, whose way into the
 system was never published. Those libraries are Apple's and can't be
 shipped, and Retro68 has no 68k Open Transport libraries at all. So
 Ninefold has its own glue, `sdk68k/otglue68k.c`, written by
-`tools/otglue.py` (original): a C function for each call, under the
+`tools/libglue68.py` (original): a C function for each call, under the
 call's name, that widens the call's parameters into eight long words
 and hands them, with its name, to Ninefold through an ordinary Device
 Manager `_Control` call: reference number -66, `csCode` `'Nf'`,
@@ -928,7 +928,7 @@ blocking connection, a DNS question over UDP, the utilities, the
 asynchronous notifier doing a whole connection, a listener whose
 notifier accepts and echoes a caller, the errors, the Again button and
 quitting with the listener closed. `make test` also checks that the
-glue in the repository is the one `tools/otglue.py` writes. Like the
+glue in the repository is the one `tools/libglue68.py` writes. Like the
 PowerPC version, it has **not yet been tried on a real network**: QEMU's
 Pi has no network card.
 

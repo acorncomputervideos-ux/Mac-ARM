@@ -58,6 +58,11 @@ static struct fake_conn {
     int dlen, dwait;
 } fake[16];
 static int fake_listens, fake_callers, fake_echoed, fake_dns_asked, fake_web_requests;
+static void fake_reset(void)
+{
+    memset(fake, 0, sizeof fake);
+    fake_listens = fake_callers = fake_echoed = fake_dns_asked = fake_web_requests = 0;
+}
 
 static int fake_new(int kind)
 {
@@ -767,6 +772,7 @@ static void test_almanac(const char *path)
 static bool line_is(int16_t item, const char *want);
 static bool line_starts(int16_t item, const char *want);
 static bool line_has(int16_t item, const char *want);
+static const char *line_text(int16_t item);
 
 static void test_abacus(const char *path)
 {
@@ -839,6 +845,7 @@ static void test_wire(const char *path)
     if (rf <= 0)
         return;
     UseResFile(rf);
+    fake_reset();
     if (launch(rf, "Wire")) {
         CloseResFile(rf);
         return;
@@ -888,6 +895,68 @@ static void test_wire(const char *path)
     for (int i = 0; i < 16; i++)
         open += fake[i].kind != FC_FREE;
     CHECK(open == 0, "quitting closes the listener (%d open)", open);
+    CloseResFile(rf);
+}
+
+/* ---- Relay, built with Retro68 (apps68k/retro68/relay): MacTCP's
+ * driver, over the made-up network. Its lines are items 3 to 7. */
+static bool relay_wait(int16_t item, const char *want, bool prefix)
+{
+    struct step idle[] = { { MOVE, 300, 300 }, { MOVE, 301, 300 } };
+    for (int i = 0; i < 100 && !app.done; i++) {
+        const char *t = line_text(item);
+        if (prefix ? !strncmp(t, want, strlen(want)) : !strcmp(t, want))
+            break;
+        drive(idle, 2);
+    }
+    return prefix ? line_starts(item, want) : line_is(item, want);
+}
+
+static void test_relay(const char *path)
+{
+    int16_t rf = open_appledouble(path);
+    CHECK(is_app(rf), "Relay is an application");
+    if (rf <= 0)
+        return;
+    UseResFile(rf);
+    fake_reset();
+    if (launch(rf, "Relay")) {
+        CloseResFile(rf);
+        return;
+    }
+    struct step idle[] = { { MOVE, 300, 300 }, { MOVE, 301, 300 } };
+    drive(idle, 2);
+    CHECK(!app.crashed, "Relay runs (%s)", app.why);
+    CHECK(line_is(3, "MacTCP: driver -65, this machine 10.0.0.2, mask 255.255.255.0"),
+          "PBOpen of .IPP, and ipctlGetAddr");
+    CHECK(line_is(4, "Client (sync): HTTP/1.1 200 OK (66 bytes; state 8 while open; then -23005 (closing), closed 0)"),
+          "synchronous TCPActiveOpen, TCPSend from a gather list, TCPStatus, TCPRcv to connectionClosing, TCPClose");
+    CHECK(line_is(7, "Errors: port 81 at 10.0.0.1: -23015 (openFailed); UDP: -17; a bad stream: -23010"),
+          "a refused connection is openFailed; UDP is controlErr; a stream that isn't one is invalidStreamPtr");
+    CHECK(relay_wait(5, "Async: HTTP/1.1 200 OK (66 bytes in ", true) &&
+              line_has(5, " lent buffers; ended -23005; ASR: ") && line_has(5, ", 1 closing)"),
+          "PBControlAsync: ioResult in progress, then done; TCPNoCopyRcv and TCPRcvBfrReturn; the ASR told of the "
+          "other side closing before the receive that ended");
+    CHECK(relay_wait(6, "Server: listening on port 7007, 1 caller, the last said \"hello from the test\"", false),
+          "an asynchronous TCPPassiveOpen, an echo from lent buffers, and listening again");
+    CHECK(fake_callers == 1 && fake_echoed == 1 && fake_web_requests == 2, "the bytes that crossed (%d %d %d)",
+          fake_callers, fake_echoed, fake_web_requests);
+    struct step again[] = { { KEY, '\r', 0 }, { MOVE, 300, 300 }, { MOVE, 301, 300 } };
+    drive(again, 3);
+    CHECK(line_is(4, "Client (sync): HTTP/1.1 200 OK (66 bytes; state 8 while open; then -23005 (closing), closed 0)"),
+          "again");
+    CHECK(relay_wait(5, "Async: HTTP/1.1 200 OK (66 bytes in ", true) && fake_web_requests == 4,
+          "again, asynchronously (%d)", fake_web_requests);
+    struct step quit[] = { { CMDKEY, 'q', 0 }, { MOVE, 300, 300 } };
+    drive(quit, 2);
+    run_to_end("Relay", 20000000);
+    CHECK(app.done && !app.crashed, "Command-Q quits Relay (%s)", app.why);
+    printf("  Relay (68k): MacTCP, %llu instructions, %llu Toolbox calls\n", ran(&app), calls(&app));
+    mac68k_unload(&app);
+    int open = 0;
+    for (int i = 0; i < 16; i++)
+        open += fake[i].kind != FC_FREE;
+    CHECK(open == 0, "its connections are closed (%d open)", open);
     CloseResFile(rf);
 }
 
@@ -1746,6 +1815,9 @@ int main(int argc, char **argv)
         test_courier(courier);
     else
         printf("  (NINEFOLD_COURIER not set: Courier, built with Retro68, was not tried)\n");
+    const char *relay = getenv("NINEFOLD_RELAY");
+    if (relay)
+        test_relay(relay);
     const char *poster = getenv("NINEFOLD_POSTER");
     if (poster && card && jotter)
         test_poster(poster, false);

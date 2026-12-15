@@ -156,7 +156,7 @@ the SD card. There is no Linux underneath, and it is not SheepShaver.
 > Retro68 is not included: you build it yourself if
 > you want it. No Apple ROM or
 > system software is used. Most real 68k software
-> still needs parts Ninefold doesn't have yet (MacTCP, a 68040, desk accessories),
+> still needs parts Ninefold doesn't have yet (a 68040, desk accessories, Open Transport for 68k),
 > and stops with a
 > message naming the missing call. PowerPC applications that need a
 > library Ninefold doesn't provide (QuickTime, for one)
@@ -172,6 +172,10 @@ the SD card. There is no Linux underneath, and it is not SheepShaver.
 > Transport's calls (TCP and UDP endpoints, notifiers, names), answered
 > by Ninefold's own stack; this is not Apple's Open Transport
 > ([docs/PPC.md](docs/PPC.md#open-transport-054)).
+> Since 0.55 68k applications can use MacTCP's `.IPP` driver for TCP
+> (streams, synchronous and asynchronous calls, ASRs; no UDP and no name
+> resolver), answered by the same stack; this is not Apple's MacTCP
+> ([docs/MAC68K.md](docs/MAC68K.md#mactcp-055)).
 > Since 0.52 programs can print: the Print Manager makes a PDF of each
 > document in a Printouts folder on the card, with shapes and text as
 > vector graphics; and Colour QuickDraw's devices, offscreen graphics

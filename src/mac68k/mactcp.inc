@@ -1,0 +1,756 @@
+/*
+ * MacTCP's driver, ".IPP", for 68k applications (and PowerPC ones that
+ * reach it through the same Device Manager calls). Included by
+ * dispatch.c. Original code: the driver's interface is taken from the
+ * Multiversal Interfaces' MacTCP definitions (MacTCP.yaml, written from
+ * the MacTCP Programmer's Guide and checked against Apple's interfaces),
+ * which give the parameter blocks, the csCodes, the result codes, the
+ * notification events and the connection states. No Apple code.
+ *
+ * It is not MacTCP: the calls are answered by Ninefold's own TCP/IP stack
+ * (src/net/net.c), as Open Transport's are for PowerPC applications.
+ *
+ * What there is: PBOpen of ".IPP" (a driver reference number, the same
+ * every time); ipctlGetAddr; TCP streams (TCPCreate, TCPPassiveOpen,
+ * TCPActiveOpen, TCPSend, TCPRcv, TCPNoCopyRcv, TCPRcvBfrReturn,
+ * TCPClose, TCPAbort, TCPStatus, TCPRelease), synchronous or
+ * asynchronous (PBControlAsync: ioResult is 1 until the call is done,
+ * then the result, and the completion routine is called with A0 the
+ * parameter block and D0 the result), and the notification routine
+ * (ASR) for TCPDataArrival, TCPClosing and TCPTerminate.
+ *
+ * What there isn't, because those sources leave it out: UDP (its
+ * parameter blocks are not described there) and the name resolver (a
+ * code resource applications load, also not described); TCPGlobalInfo
+ * and TCPExtendedStat (their result blocks aren't either). Those calls
+ * return controlErr. The TCPTerminate reason is given as 0: the table
+ * of reasons isn't in the source. ICMP reports are not delivered.
+ *
+ * Asynchronous calls finish, and ASRs run, between slices of the
+ * application's code: not at interrupt time.
+ */
+
+#ifdef HOST_TEST
+#include <stdio.h>
+#include <stdlib.h>
+#endif
+
+#define MACTCP_REFNUM (-65)                     /* unit 64 */
+#define MACTCP_MAX 16
+#define MACTCP_BUF 8192
+#define MACTCP_PEND 32
+#define MACTCP_MAGIC 0x4E665453u                /* 'NfTS': a stream */
+
+enum {
+    ipctlGetAddr_ = 15, TCPCreate_ = 30, TCPPassiveOpen_ = 31, TCPActiveOpen_ = 32, TCPSend_ = 34,
+    TCPNoCopyRcv_ = 35, TCPRcvBfrReturn_ = 36, TCPRcv_ = 37, TCPClose_ = 38, TCPAbort_ = 39, TCPStatus_ = 40,
+    TCPExtendedStat_ = 41, TCPRelease_ = 42, TCPGlobalInfo_ = 43,
+};
+enum {
+    mtInProgress = 1, mtConnectionClosing = -23005, mtInvalidLength = -23006, mtConnectionExists = -23007,
+    mtConnectionDoesntExist = -23008, mtInsufficientResources = -23009, mtInvalidStreamPtr = -23010,
+    mtStreamAlreadyOpen = -23011, mtConnectionTerminated = -23012, mtInvalidBufPtr = -23013, mtInvalidRDS = -23014,
+    mtOpenFailed = -23015, mtCommandTimeout = -23016, mtDuplicateSocket = -23017,
+    mtControlErr = -17, mtBadUnitErr = -21,
+};
+enum { TCPClosing_ = 1, TCPTerminate_ = 3, TCPDataArrival_ = 4 };
+/* the parameter block: the header, then csParam at 32 */
+#define MT_COMPLETION 12
+#define MT_RESULT 16
+#define MT_CSCODE 26
+#define MT_STREAM 28
+#define MT_CS 32
+
+struct mt_stream {
+    uint32_t ptr;                       /* the StreamPtr the application has; 0: a free slot */
+    uint32_t rcvbuf, rcvlen;            /* its receive buffer: TCPNoCopyRcv lends parts of it */
+    uint32_t asr, user;                 /* the notification routine, its userDataPtr */
+    int h, listen;                      /* the stack's connection, and listener (a passive open); -1 */
+    uint32_t rip;
+    uint16_t rport, lport;
+    bool open;                          /* a connection is open, or being opened */
+    bool connected, eof, closed_sent, terminated;
+    int err;                            /* why it ended: an E_ code */
+    uint8_t buf[MACTCP_BUF];            /* received, not yet given to the application */
+    uint32_t blen;
+    uint32_t lent, lends;               /* TCPNoCopyRcv: bytes of rcvbuf lent, buffers out */
+    bool told_data, told_closing, told_term;
+};
+
+struct mac68k_tcp {
+    struct mt_stream s[MACTCP_MAX];
+    struct { uint32_t pb; uint64_t deadline; } pend[MACTCP_PEND];   /* asynchronous calls not yet done */
+    int npend;
+    bool polling;
+    struct { uint32_t pb, done; } sent[MACTCP_PEND];    /* TCPSend: how much of each has gone */
+    uint16_t next_port;
+    uint64_t last_poll;
+    unsigned skipped;
+    uint32_t calls, streams;
+};
+
+static struct mac68k_tcp *mt_of(struct mac68k_app *app)
+{
+    if (app->tcp)
+        return app->tcp;
+#ifdef HOST_TEST
+    struct mac68k_tcp *T = malloc(sizeof *T);
+#else
+    struct mac68k_tcp *T = kmalloc(sizeof *T);
+#endif
+    if (!T)
+        return NULL;
+    memset(T, 0, sizeof *T);
+    for (int i = 0; i < MACTCP_MAX; i++)
+        T->s[i].h = T->s[i].listen = -1;
+    T->next_port = 49152;
+    app->tcp = T;
+    return T;
+}
+
+static void mt_drop(struct mt_stream *s)
+{
+    if (s->listen >= 0)
+        tcp_close(s->listen);
+    if (s->h >= 0)
+        tcp_abort(s->h);
+    s->h = s->listen = -1;
+    s->open = s->connected = false;
+}
+
+/* When the application is unloaded: its connections are closed. */
+static void mt_free(struct mac68k_app *app)
+{
+    struct mac68k_tcp *T = app->tcp;
+    if (!T)
+        return;
+    for (int i = 0; i < MACTCP_MAX; i++)
+        if (T->s[i].ptr)
+            mt_drop(&T->s[i]);
+#ifndef HOST_TEST
+    if (T->streams)
+        kprintf("mac68k: MacTCP: %u streams, %u calls\n", T->streams, T->calls);
+    kfree(T);
+#else
+    free(T);
+#endif
+    app->tcp = NULL;
+}
+
+static struct mt_stream *mt_stream_of(struct mac68k_tcp *T, uint32_t ptr)
+{
+    if (!T || !ptr || !ok_range(ptr, 8) || rd32(ptr) != MACTCP_MAGIC)
+        return NULL;
+    uint32_t i = rd32(ptr + 4);
+    return i < MACTCP_MAX && T->s[i].ptr == ptr ? &T->s[i] : NULL;
+}
+
+/* MacTCP's connection states are the stack's, numbered in twos. */
+static uint8_t mt_state(struct mt_stream *s)
+{
+    if (s->listen >= 0)
+        return 2;                                   /* listen */
+    if (s->h < 0)
+        return 0;
+    static const uint8_t m[] = { 0, 2, 6, 4, 8, 10, 12, 14, 16, 18, 20 };
+    enum tcp_state t = tcp_state(s->h);
+    return (unsigned)t < sizeof m ? m[t] : 0;
+}
+
+/* Brings a stream up to date with the network. */
+static void mt_fill(struct mt_stream *s)
+{
+    if (s->listen >= 0) {                           /* a passive open: someone calling? */
+        int c = tcp_accept(s->listen);
+        if (c >= 0) {
+            tcp_close(s->listen);
+            s->listen = -1;
+            s->h = c;
+            s->connected = true;
+            tcp_peer(c, &s->rip, &s->rport);
+        }
+        return;
+    }
+    if (s->h < 0 || s->terminated)
+        return;
+    enum tcp_state t = tcp_state(s->h);
+    if (!s->connected) {
+        if (t == TCP_CLOSED) {
+            s->err = tcp_error(s->h) ? tcp_error(s->h) : E_CONNREFUSED;
+            s->terminated = true;
+            return;
+        }
+        if (t == TCP_SYN_SENT || t == TCP_SYN_RCVD)
+            return;
+        s->connected = true;
+        tcp_peer(s->h, &s->rip, &s->rport);
+    }
+    while (!s->eof && s->blen < MACTCP_BUF) {
+        int n = tcp_recv(s->h, s->buf + s->blen, MACTCP_BUF - s->blen);
+        if (n > 0) {
+            s->blen += (uint32_t)n;
+        } else if (n == 0) {
+            s->eof = true;
+        } else {
+            if (n != E_AGAIN || tcp_state(s->h) == TCP_CLOSED) {
+                s->err = n != E_AGAIN ? n : tcp_error(s->h);
+                s->terminated = true;
+            }
+            break;
+        }
+    }
+    if (s->eof && s->closed_sent && !s->blen && tcp_state(s->h) == TCP_CLOSED)
+        s->terminated = true;                       /* both sides have closed */
+}
+
+/* ---- the parameter blocks ---- */
+
+static uint32_t *mt_progress(struct mac68k_tcp *T, uint32_t pb)
+{
+    for (int i = 0; i < MACTCP_PEND; i++)
+        if (T->sent[i].pb == pb)
+            return &T->sent[i].done;
+    for (int i = 0; i < MACTCP_PEND; i++)
+        if (!T->sent[i].pb) {
+            T->sent[i].pb = pb;
+            T->sent[i].done = 0;
+            return &T->sent[i].done;
+        }
+    return NULL;
+}
+static void mt_progress_end(struct mac68k_tcp *T, uint32_t pb)
+{
+    for (int i = 0; i < MACTCP_PEND; i++)
+        if (T->sent[i].pb == pb)
+            T->sent[i].pb = 0;
+}
+
+static uint32_t mt_cs32(uint32_t pb, uint32_t off) { return rd32(pb + MT_CS + off); }
+static uint16_t mt_cs16(uint32_t pb, uint32_t off) { return rd16(pb + MT_CS + off); }
+
+/* Tries to do the call; true when it is done, with *res its result. */
+static bool mt_try(struct mac68k_app *app, struct mac68k_tcp *T, uint32_t pb, int16_t *res)
+{
+    (void)app;
+    int16_t cs = (int16_t)rd16(pb + MT_CSCODE);
+    struct mt_stream *s = mt_stream_of(T, rd32(pb + MT_STREAM));
+    if (!s) {
+        *res = mtInvalidStreamPtr;
+        return true;
+    }
+    mt_fill(s);
+    switch (cs) {
+    case TCPPassiveOpen_:
+    case TCPActiveOpen_:
+        if (s->terminated) {
+            *res = mtOpenFailed;
+            s->open = false;
+            return true;
+        }
+        if (!s->connected)
+            return false;
+        {
+            struct net_config c;
+            net_get_config(&c);
+            wr32(pb + MT_CS + 4, s->rip);           /* remoteHost */
+            wr16(pb + MT_CS + 8, s->rport);         /* remotePort */
+            wr32(pb + MT_CS + 10, c.ip);            /* localHost */
+            wr16(pb + MT_CS + 14, s->lport);        /* localPort */
+        }
+        *res = 0;
+        return true;
+    case TCPSend_: {
+        if (s->terminated) {
+            *res = mtConnectionTerminated;
+            return true;
+        }
+        if (!s->connected) {
+            *res = mtConnectionDoesntExist;
+            return true;
+        }
+        if (s->closed_sent) {
+            *res = mtConnectionClosing;
+            return true;
+        }
+        /* the write data structure: (length, pointer) pairs to a zero
+         * length. How much of it has gone is kept here, not in it: the
+         * application may use the same one again. */
+        uint32_t *done = mt_progress(T, pb);
+        if (!done) {
+            *res = mtInsufficientResources;
+            return true;
+        }
+        uint32_t wds = mt_cs32(pb, 6), skip = *done;
+        for (int i = 0; i < 64; i++, wds += 6) {
+            if (!ok_range(wds, 6)) {
+                mt_progress_end(T, pb);
+                *res = mtInvalidRDS;
+                return true;
+            }
+            uint32_t len = rd16(wds), at = rd32(wds + 2);
+            if (!len) {
+                mt_progress_end(T, pb);
+                *res = 0;
+                return true;
+            }
+            if (!ok_range(at, len)) {
+                mt_progress_end(T, pb);
+                *res = mtInvalidBufPtr;
+                return true;
+            }
+            if (skip >= len) {
+                skip -= len;
+                continue;
+            }
+            while (skip < len) {
+                int r = tcp_send(s->h, G(at + skip), len - skip);
+                if (r == E_AGAIN)
+                    return false;
+                if (r <= 0) {
+                    mt_progress_end(T, pb);
+                    s->err = r;
+                    s->terminated = true;
+                    *res = mtConnectionTerminated;
+                    return true;
+                }
+                skip += (uint32_t)r;
+                *done += (uint32_t)r;
+            }
+            skip = 0;
+        }
+        mt_progress_end(T, pb);
+        *res = mtInvalidRDS;
+        return true;
+    }
+    case TCPRcv_:
+    case TCPNoCopyRcv_: {
+        if (!s->blen) {
+            if (s->terminated)
+                *res = mtConnectionTerminated;
+            else if (s->eof)
+                *res = mtConnectionClosing;
+            else if (!s->connected && s->listen < 0 && s->h < 0)
+                *res = mtConnectionDoesntExist;
+            else
+                return false;
+            return true;
+        }
+        wr8(pb + MT_CS + 1, 0);                     /* markFlag */
+        wr8(pb + MT_CS + 2, 0);                     /* urgentFlag */
+        if (cs == TCPRcv_) {
+            uint32_t buf = mt_cs32(pb, 4), cap = mt_cs16(pb, 8), n = s->blen < cap ? s->blen : cap;
+            if (!n || !ok_range(buf, n)) {
+                *res = !n ? mtInvalidLength : mtInvalidBufPtr;
+                return true;
+            }
+            memcpy(G(buf), s->buf, n);
+            memmove(s->buf, s->buf + n, s->blen - n);
+            s->blen -= n;
+            wr16(pb + MT_CS + 8, (uint16_t)n);
+        } else {
+            /* lends a part of the stream's receive buffer: one entry,
+             * and a zero length after it if there is room */
+            uint32_t rds = mt_cs32(pb, 10), slots = mt_cs16(pb, 14);
+            if (!slots || !ok_range(rds, 6 * slots)) {
+                *res = mtInvalidRDS;
+                return true;
+            }
+            uint32_t room = s->rcvlen > s->lent ? s->rcvlen - s->lent : 0, n = s->blen < room ? s->blen : room;
+            if (n > 0xFFFF)
+                n = 0xFFFF;
+            if (!n)
+                return false;                       /* everything is lent: wait for it back */
+            uint32_t at = s->rcvbuf + s->lent;
+            memcpy(G(at), s->buf, n);
+            memmove(s->buf, s->buf + n, s->blen - n);
+            s->blen -= n;
+            s->lent += n;
+            s->lends++;
+            wr16(rds, (uint16_t)n);
+            wr32(rds + 2, at);
+            if (slots > 1)
+                wr16(rds + 6, 0), wr32(rds + 8, 0);
+        }
+        if (!s->blen)
+            s->told_data = false;                   /* the next arrival is news */
+        *res = 0;
+        return true;
+    }
+    }
+    *res = mtControlErr;
+    return true;
+}
+
+/* The completion of an asynchronous call: ioResult, then its routine. */
+static void mt_complete(struct mac68k_app *app, uint32_t pb, int16_t res)
+{
+    wr16(pb + MT_RESULT, (uint16_t)res);
+#ifdef HOST_TEST
+#endif
+    uint32_t proc = rd32(pb + MT_COMPLETION);
+    if (proc && ok_range(proc, 2)) {
+        uint32_t regs[2] = { pb, (uint32_t)(int32_t)res };     /* A0, D0 */
+        call68k_regs(app, proc, regs);
+    }
+}
+
+static void mt_asr(struct mac68k_app *app, struct mt_stream *s, uint16_t event)
+{
+    if (!s->asr || !ok_range(s->asr, 2))
+        return;
+    uint32_t args[5] = { s->ptr, event, s->user, 0, 0 };   /* terminReason 0; no ICMP report */
+    static const uint8_t sizes[5] = { 4, 2, 4, 2, 4 };
+    call68k(app, s->asr, 0, args, sizes, 5);
+}
+
+/* The ASRs: data come with no receive waiting for them, the other side
+ * closing, the connection ended. MacTCP called them at interrupt time,
+ * as things happened; here it is between slices, and at the end of each
+ * call to the driver, so that an application hears of a close before
+ * the call that tells it the same. */
+static void mt_notify(struct mac68k_app *app, struct mac68k_tcp *T)
+{
+    for (int i = 0; i < MACTCP_MAX && !app->done; i++) {
+        struct mt_stream *s = &T->s[i];
+        if (!s->ptr || !s->asr)
+            continue;
+        mt_fill(s);
+        if (s->blen && !s->told_data) {
+            s->told_data = true;
+            mt_asr(app, s, TCPDataArrival_);
+        }
+        if (s->eof && !s->told_closing && s->ptr) {
+            s->told_closing = true;
+            mt_asr(app, s, TCPClosing_);
+        }
+        if (s->terminated && !s->told_term && s->ptr) {
+            s->told_term = true;
+            mt_asr(app, s, TCPTerminate_);
+        }
+    }
+}
+
+/* Between slices: asynchronous calls that can finish, and the ASRs. */
+static void mt_poll(struct mac68k_app *app, bool now)
+{
+    struct mac68k_tcp *T = app->tcp;
+    if (!T || T->polling || app->done || app->depth)
+        return;
+    uint64_t t = em_hooks.now_us ? em_hooks.now_us() : 0;
+    if (!now && t - T->last_poll < 1000 && ++T->skipped < 64)
+        return;                                 /* at most every millisecond, or 64 turns if the clock is still */
+    T->last_poll = t;
+    T->skipped = 0;
+    T->polling = true;
+    mt_notify(app, T);                          /* what happened since: before the calls that tell the same */
+    for (int i = 0; i < T->npend && !app->done;) {
+        uint32_t pb = T->pend[i].pb;
+        int16_t res;
+        bool done = mt_try(app, T, pb, &res);
+        if (!done && T->pend[i].deadline && t >= T->pend[i].deadline)
+            done = true, res = mtCommandTimeout;
+        if (!done) {
+            i++;
+            continue;
+        }
+        memmove(&T->pend[i], &T->pend[i + 1], sizeof T->pend[0] * (size_t)(T->npend - i - 1));
+        T->npend--;
+        mt_complete(app, pb, res);
+    }
+    mt_notify(app, T);
+    T->polling = false;
+}
+
+/* One turn of a synchronous call's wait. */
+static bool mt_sleep(struct mac68k_app *app, int turn)
+{
+    if (app->done)
+        return false;
+#ifdef HOST_TEST
+    return turn < 100000;                       /* the test's network moves on as it is asked */
+#else
+    (void)turn;
+    if (em_hooks.wait)
+        em_hooks.wait(10000);
+    mac68k_current = app;
+    return !app->done;
+#endif
+}
+
+/* A stream takes a new connection once its last one is over: ended, or
+ * closed by both sides. */
+static bool mt_busy(struct mt_stream *s)
+{
+    mt_fill(s);
+    if (!s->open || s->terminated)
+        return false;
+    if (s->closed_sent && s->eof && !s->blen) {
+        if (s->h >= 0)
+            tcp_close(s->h);                    /* done with: the stack finishes it */
+        s->h = -1;
+        return false;
+    }
+    return true;
+}
+
+static int16_t mt_start(struct mac68k_app *app, struct mac68k_tcp *T, struct mt_stream *s, uint32_t pb, int16_t cs)
+{
+    (void)app;
+    switch (cs) {
+    case TCPPassiveOpen_: {
+        if (mt_busy(s))
+            return mtConnectionExists;
+        uint16_t port = mt_cs16(pb, 14);
+        if (!port)
+            port = T->next_port++;
+        int l = tcp_listen(port);
+        if (l < 0)
+            return l == E_BUSY ? mtDuplicateSocket : mtInsufficientResources;
+        mt_drop(s);
+        s->listen = l;
+        s->lport = port;
+        s->open = true;
+        s->connected = s->eof = s->closed_sent = s->terminated = false;
+        s->told_data = s->told_closing = s->told_term = false;
+        s->blen = 0;
+        wr16(pb + MT_CS + 14, port);
+        return mtInProgress;
+    }
+    case TCPActiveOpen_: {
+        if (mt_busy(s))
+            return mtConnectionExists;
+        uint32_t ip = mt_cs32(pb, 4);
+        uint16_t port = mt_cs16(pb, 8);
+        if (!ip || !port)
+            return mtOpenFailed;
+        mt_drop(s);
+        s->open = true;
+        s->connected = s->eof = s->closed_sent = s->terminated = false;
+        s->told_data = s->told_closing = s->told_term = false;
+        s->blen = 0;
+        s->rip = ip;
+        s->rport = port;
+        s->lport = T->next_port++;
+        s->h = tcp_connect(ip, port);
+        if (s->h < 0) {
+            s->err = s->h;
+            s->h = -1;
+            s->terminated = true;
+        }
+        return mtInProgress;
+    }
+    case TCPSend_: case TCPRcv_: case TCPNoCopyRcv_:
+        return mtInProgress;
+    }
+    return mtControlErr;
+}
+
+/* A Control call on the driver: the result, or mtInProgress for a call
+ * that must wait (which the caller queues or waits for). */
+static int16_t mt_control(struct mac68k_app *app, struct mac68k_tcp *T, uint32_t pb)
+{
+    int16_t cs = (int16_t)rd16(pb + MT_CSCODE);
+    if (cs == ipctlGetAddr_) {
+        struct net_config c;
+        net_get_config(&c);
+        wr32(pb + 28, net_ready() ? c.ip : 0);
+        wr32(pb + 32, net_ready() ? c.mask : 0);
+        return 0;
+    }
+    if (cs < TCPCreate_ || cs > TCPGlobalInfo_ || cs == TCPExtendedStat_ || cs == TCPGlobalInfo_)
+        return mtControlErr;                    /* UDP, and what the source doesn't describe */
+    if (!ok_range(pb, 102))
+        return mtInvalidBufPtr;
+    if (cs == TCPCreate_) {
+        uint32_t buf = mt_cs32(pb, 0), len = mt_cs32(pb, 4);
+        if (!buf || !ok_range(buf, len))
+            return mtInvalidBufPtr;
+        if (len < 4096)
+            return mtInvalidLength;             /* MacTCP asks for at least 4K */
+        int i = 0;
+        while (i < MACTCP_MAX && T->s[i].ptr)
+            i++;
+        Ptr p = i < MACTCP_MAX ? NewPtrClear(8) : 0;
+        if (!p)
+            return mtInsufficientResources;
+        wr32(p, MACTCP_MAGIC);
+        wr32(p + 4, (uint32_t)i);
+        struct mt_stream *s = &T->s[i];
+        memset(s, 0, sizeof *s);
+        s->ptr = p;
+        s->h = s->listen = -1;
+        s->rcvbuf = buf;
+        s->rcvlen = len;
+        s->asr = mt_cs32(pb, 8);
+        s->user = mt_cs32(pb, 12);
+        wr32(pb + MT_STREAM, p);
+        T->streams++;
+        return 0;
+    }
+    struct mt_stream *s = mt_stream_of(T, rd32(pb + MT_STREAM));
+    if (!s)
+        return mtInvalidStreamPtr;
+    switch (cs) {
+    case TCPRcvBfrReturn_: {
+        uint32_t rds = mt_cs32(pb, 10);
+        for (int i = 0; i < 64 && ok_range(rds, 6) && rd16(rds); i++, rds += 6)
+            if (s->lends)
+                s->lends--;
+        if (!s->lends)
+            s->lent = 0;                        /* all back: lend from the start again */
+        return 0;
+    }
+    case TCPClose_:
+        mt_fill(s);
+        if (s->terminated)
+            return mtConnectionTerminated;
+        if (!s->connected)
+            return mtConnectionDoesntExist;
+        if (s->closed_sent)
+            return mtConnectionClosing;
+        tcp_shutdown(s->h);                     /* a half close: it can still receive */
+        s->closed_sent = true;
+        return 0;
+    case TCPAbort_:
+        if (!s->open)
+            return mtConnectionDoesntExist;
+        mt_drop(s);
+        s->blen = 0;
+        return 0;
+    case TCPStatus_: {
+        mt_fill(s);
+        if (!s->open || s->terminated)
+            return mtConnectionDoesntExist;
+        struct net_config c;
+        net_get_config(&c);
+        memset(G(pb + MT_CS), 0, 70);
+        wr32(pb + MT_CS + 6, s->rip);
+        wr16(pb + MT_CS + 10, s->rport);
+        wr32(pb + MT_CS + 12, c.ip);
+        wr16(pb + MT_CS + 16, s->lport);
+        wr8(pb + MT_CS + 20, mt_state(s));
+        wr16(pb + MT_CS + 22, 8192);            /* sendWindow */
+        wr16(pb + MT_CS + 24, (uint16_t)(MACTCP_BUF - s->blen));
+        wr16(pb + MT_CS + 26, s->h >= 0 ? (uint16_t)tcp_unsent(s->h) : 0);
+        wr16(pb + MT_CS + 28, (uint16_t)s->blen);
+        wr32(pb + MT_CS + 58, 1460);            /* sendMaxSegSize */
+        return 0;
+    }
+    case TCPRelease_: {
+        mt_drop(s);
+        /* the calls still waiting on it end */
+        for (int i = 0; i < T->npend;) {
+            if (rd32(T->pend[i].pb + MT_STREAM) != s->ptr) {
+                i++;
+                continue;
+            }
+            uint32_t p = T->pend[i].pb;
+            memmove(&T->pend[i], &T->pend[i + 1], sizeof T->pend[0] * (size_t)(T->npend - i - 1));
+            T->npend--;
+            mt_complete(app, p, mtConnectionTerminated);
+        }
+        wr32(pb + MT_CS + 0, s->rcvbuf);
+        wr32(pb + MT_CS + 4, s->rcvlen);
+        uint32_t p = s->ptr;
+        s->ptr = 0;
+        wr32(p, 0);
+        DisposePtr(p);
+        return 0;
+    }
+    }
+    int16_t r = mt_start(app, T, s, pb, cs);
+    if (r != mtInProgress)
+        return r;
+    int16_t res;
+    if (mt_try(app, T, pb, &res))
+        return res;
+    return mtInProgress;
+}
+
+/* the driver's part of _Open, _Close and _Control: true if it was the driver's */
+static bool mt_trap(struct mac68k_app *app, uint16_t w, uint32_t pb)
+{
+    struct m68k_cpu *c = &app->cpu;
+    uint16_t n = w & 0xff;
+    bool async = (w & 0x400) != 0;
+    if (n == 0x00) {                            /* _Open: is it ".IPP"? */
+        uint32_t name = ok_range(pb, 28) ? rd32(pb + 18) : 0;
+        if (!name || !ok_range(name, 5) || rd8(name) != 4 || memcmp(G(name + 1), ".IPP", 4))
+            return false;
+        wr16(pb + 24, (uint16_t)MACTCP_REFNUM);
+        wr16(pb + MT_RESULT, 0);
+        set_d0(c, 0);
+        return true;
+    }
+    if (!ok_range(pb, 28) || (int16_t)rd16(pb + 24) != MACTCP_REFNUM) {
+        if (n == 0x04) {                        /* _Control on a driver Ninefold doesn't have */
+            wr16(pb + MT_RESULT, (uint16_t)mtBadUnitErr);
+            set_d0(c, mtBadUnitErr);
+            return true;
+        }
+        return false;
+    }
+    if (n == 0x01) {                            /* _Close: it stays open for the others */
+        wr16(pb + MT_RESULT, 0);
+        set_d0(c, 0);
+        return true;
+    }
+    if (n != 0x04)
+        return false;
+    struct mac68k_tcp *T = mt_of(app);
+    if (!T) {
+        set_d0(c, mtInsufficientResources);
+        return true;
+    }
+    T->calls++;
+    int16_t r = mt_control(app, T, pb);
+    if (r == mtInProgress) {
+        /* commandTimeoutValue (seconds, 0: none) for the receives */
+        int16_t cs = (int16_t)rd16(pb + MT_CSCODE);
+        uint32_t secs = cs == TCPRcv_ || cs == TCPNoCopyRcv_ ? rd8(pb + MT_CS) : 0;
+        uint64_t now = em_hooks.now_us ? em_hooks.now_us() : 0;
+        uint64_t deadline = secs ? now + (uint64_t)secs * 1000000 : 0;
+        if (async) {
+            if (T->npend >= MACTCP_PEND) {
+                r = mtInsufficientResources;
+            } else {
+                T->pend[T->npend].pb = pb;
+                T->pend[T->npend].deadline = deadline;
+                T->npend++;
+                wr16(pb + MT_RESULT, mtInProgress);
+                set_d0(c, 0);
+                return true;
+            }
+        } else {
+            for (int turn = 0;; turn++) {
+                int16_t res;
+                if (mt_try(app, T, pb, &res)) {
+                    r = res;
+                    break;
+                }
+                now = em_hooks.now_us ? em_hooks.now_us() : 0;
+                if (deadline && now >= deadline) {
+                    r = mtCommandTimeout;
+                    break;
+                }
+                if (!mt_sleep(app, turn)) {
+                    r = mtCommandTimeout;
+                    break;
+                }
+            }
+        }
+    }
+    if (async) {
+        mt_complete(app, pb, r);
+        set_d0(c, 0);
+    } else {
+        wr16(pb + MT_RESULT, (uint16_t)r);
+        set_d0(c, r);
+    }
+    if (!T->polling && !app->depth && app->tcp == T) {
+        T->polling = true;
+        mt_notify(app, T);
+        T->polling = false;
+    }
+    return true;
+}

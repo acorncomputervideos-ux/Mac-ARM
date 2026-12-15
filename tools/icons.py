@@ -824,6 +824,19 @@ def wire_app():
     return c
 
 
+def relay_app():
+    """Relay: a tower sending rings, on a blue tile."""
+    c = Art()
+    tile(c, 3, 3, 28, 28, c8(150, 200, 255), c8(40, 90, 190), c8(20, 50, 120))
+    c.poly([(16, 9), (11, 25), (13, 25), (16, 15), (19, 25), (21, 25)], c8(235, 235, 245), c8(60, 60, 80))
+    c.line([(12.5, 20), (19.5, 20)], c8(60, 60, 80), 0.8)
+    c.ellipse(16, 8.5, 1.8, 1.8, c8(255, 80, 60), c8(120, 20, 10))
+    for r in (4.5, 7.5):
+        c.line([(16 - r * 0.7, 8.5 - r * 0.7), (16 - r, 8.5), (16 - r * 0.7, 8.5 + r * 0.7)], c8(255, 240, 150), 1.1)
+        c.line([(16 + r * 0.7, 8.5 - r * 0.7), (16 + r, 8.5), (16 + r * 0.7, 8.5 + r * 0.7)], c8(255, 240, 150), 1.1)
+    return c
+
+
 def custom_icon():
     """A file's own icon (kHasCustomIcon)."""
     c = Art()
@@ -968,7 +981,7 @@ ALL = None
 def preview(path):
     draws = [d for _, d in GENERIC] + [sample_app, sample_doc, sketch_app, notes_app, notes_doc, hello68k_app,
                                         jotter_app, jotter_doc, custom_icon, almanac_app, swatches_app,
-                                        interest_app, abacus_app, tally_app, plotter_app, gazette_app, courier_app, telegraph_app, poster_app, wire_app,
+                                        interest_app, abacus_app, tally_app, plotter_app, gazette_app, courier_app, telegraph_app, poster_app, wire_app, relay_app,
                                         sonar_app]
     scale, pad_ = 3, 4
     bg = (200, 200, 230)

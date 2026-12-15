@@ -913,6 +913,8 @@ static bool ppc_run_app(struct mac68k_app *app, uint64_t budget)
         wr32(LM_Ticks, TickCount());
         if (app->ot)
             ot_deliver(app, false);             /* Open Transport's notifiers */
+        if (app->tcp)
+            mt_poll(app, false);                /* MacTCP's asynchronous calls, through the 68k glue */
         if (budget && p->instructions - start >= budget)
             break;
     }

@@ -38,6 +38,7 @@ $(eval $(call r68_app,Gazette,gazette,NfGz))
 $(eval $(call r68_app,Courier,courier,NfCo))
 $(eval $(call r68_app,Telegraph,telegraph,NfTg))
 $(eval $(call r68_app,Poster,poster,NfPo))
+$(eval $(call r68_app,Relay,relay,NfRl))
 endif
 
 # The same applications built for the PowerPC (9c; docs/PPC.md):

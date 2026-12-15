@@ -708,6 +708,75 @@ PowerPC, draws a poster with RGB colours and an offscreen tile and
 prints it with a second page of notes; the host test prints it twice
 and reads the PDFs back.
 
+## MacTCP (0.55)
+
+MacTCP was the Mac's TCP/IP before Open Transport, and 68k applications
+kept using it long after: Open Transport shipped a MacTCP-compatible
+driver so they would still work. An application opens the driver
+`.IPP` with `PBOpen` and makes its requests with `PBControl` on TCP
+parameter blocks, synchronously or asynchronously, with a completion
+routine and an asynchronous notification routine (ASR) per stream.
+
+Ninefold's driver (`src/mac68k/mactcp.inc`) is **not** Apple's MacTCP
+and contains no Apple code. It is the driver's interface, written from the
+Multiversal Interfaces' MacTCP definitions (clean-room, checked against
+Universal Interfaces 3.4.2): the parameter blocks, the `csCode`s, the
+error numbers, the ASR events and the connection states. Ninefold's own
+TCP/IP stack ([NETWORK.md](NETWORK.md)) answers the requests. There is
+no `.IPP` resource and no driver code in the guest: `_Open` with that
+name, and `_Control` and `_Close` on its reference number (-65), are
+taken by the trap dispatcher before the File Manager sees them.
+
+| `csCode` | Call | State |
+|---|---|---|
+| 15 | `ipctlGetAddr` | the address and mask (0 without a network) |
+| 30 | `TCPCreate` | a stream on the application's receive buffer (at least 4096 bytes), its ASR and user data |
+| 31, 32 | `TCPPassiveOpen`, `TCPActiveOpen` | listening (a given or a chosen port) and calling; the remote and local addresses and ports are filled in |
+| 34 | `TCPSend` | from a write data structure (a gather list), however long; the list is not changed |
+| 35, 36 | `TCPNoCopyRcv`, `TCPRcvBfrReturn` | the data are lent from the stream's own receive buffer, one entry per call, until given back |
+| 37 | `TCPRcv` | into the application's buffer; `commandTimeoutValue` is kept |
+| 38, 39 | `TCPClose`, `TCPAbort` | closing the sending side; ending at once |
+| 40 | `TCPStatus` | the connection state, addresses, ports and unread data |
+| 42 | `TCPRelease` | the stream ends, waiting calls complete with `connectionTerminated` |
+| 20–29, 41, 43 | UDP, `TCPExtendedStat`, `TCPGlobalInfo` | `controlErr` (-17) |
+
+An asynchronous call returns at once with `ioResult` 1. Ninefold
+finishes it between the application's slices of 68k code (at most a
+millisecond apart), sets `ioResult` and calls `ioCompletion` with A0 the
+parameter block and D0 the result. The ASR is called as a Pascal
+routine with the stream, the event, the user data, a `terminReason` and
+an ICMP report pointer. It gets `TCPDataArrival` when data come with no
+receive waiting, `TCPClosing` when the other side closes, and
+`TCPTerminate` when the connection ends. Each event is sent once, and
+before the call that reports the same thing completes. The streams close when the application quits.
+
+**Not there:** UDP, and the domain name resolver (`dnr.c`'s
+`OpenResolver`/`StrToAddr`, which reached code in a system file the
+Multiversal Interfaces don't describe), so names must be looked up some other way;
+`TCPGlobalInfo` and `TCPExtendedStat`, whose result blocks the
+definitions don't give; urgent data and push flags (`markFlag` and
+`urgentFlag` are always 0); ICMP reports; and `terminReason`, which is always 0
+because its codes are not in the definitions. Completion routines and
+ASRs run between slices, not at interrupt time, which an application
+can't tell apart unless it waits in a loop for its own completion
+routine without calling the Toolbox. It is for 68k applications; PowerPC
+ones should use Open Transport ([PPC.md](PPC.md#open-transport-054)).
+MacTCP from PowerPC code is untried. Like Open Transport, it has
+not yet been tried on a real network: QEMU's Pi has no network card,
+and the host test uses a made-up one.
+
+**Relay** (`apps68k/retro68/relay`, creator `NfRl`) is an original
+Retro68 sample. It opens `.IPP` and asks for the address. It then
+fetches a page from a web server three ways: synchronously with
+`TCPRcv`, asynchronously with `PBControlAsync` and `TCPNoCopyRcv` driven
+from its event loop, counting its ASR's events, and as a server
+listening on port 7007 that echoes each caller. Last, it makes three
+mistakes on purpose (a refused port, UDP, a stream that isn't one). The address
+in its window is `10.0.0.80:80`, which the host test's made-up network
+serves; change it and press Connect on a real network.
+
+![Relay under QEMU, which has no network card: every connection fails with openFailed](media/ninefold-055-relay-qemu.png)
+
 ## Memory (R3)
 
 Each 68k program gets a heap of its own, as on a Mac (*Inside Macintosh:
@@ -903,6 +972,12 @@ running. Shut Down with both running asked each to quit, both ended,
 and the machine shut down. With Notes (a native application) running,
 Shut Down was cancelled, with an alert saying that "Notes" can't be
 asked to quit, and nothing was sent to Courier.
+* Relay (0.55; `NINEFOLD_RELAY`), over a made-up network in the test
+  (a web server at 10.0.0.80, a router that refuses, a caller on port
+  7007): the driver and its address, the synchronous client, the
+  asynchronous one with its completions and ASR, the server's echo, the
+  three errors, Connect again, and every connection closed after
+  Command-Q;
 
 ## Limits
 

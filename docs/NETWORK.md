@@ -4,7 +4,9 @@ Ninefold has its own TCP/IP stack (`src/net/net.c`) with Ethernet, ARP,
 IPv4, ICMP echo, UDP, TCP, a DHCP client and a DNS resolver. It is
 original code written from the RFCs. It is **not** lwIP. PowerPC
 applications reach it through Ninefold's own Open Transport calls (0.54;
-[PPC.md](PPC.md#open-transport-054)), which are not Apple's Open Transport.
+[PPC.md](PPC.md#open-transport-054)), which are not Apple's Open Transport,
+and 68k applications through Ninefold's own MacTCP driver (0.55;
+[MAC68K.md](MAC68K.md#mactcp-055)), which is not Apple's MacTCP.
 
 | Part | Where | State |
 |---|---|---|
@@ -16,7 +18,8 @@ applications reach it through Ninefold's own Open Transport calls (0.54;
 | Network control panel: state, hardware address, DHCP or a fixed address, router and DNS, applied at once | `src/ui/ctlpanels.c` | done |
 | Native programs: `Net...` calls (information, address parsing, DNS, ping, TCP client and server, UDP) | `src/toolbox/nfnet.h` | done; connections belong to the program and close when it quits; Sonar uses them |
 | PowerPC programs: Open Transport's calls (TCP and UDP endpoints, notifiers, names) | `src/mac68k/opentransport.inc` | done (0.54); host test over a made-up network; Wire uses them. Not yet tried on a real Pi |
-| 68k programs: MacTCP or Open Transport | | **not yet**. The MacTCP resolver is not described in the Multiversal Interfaces, which are Ninefold's only source for Apple's interfaces |
+| 68k programs: MacTCP's `.IPP` driver (TCP streams, synchronous and asynchronous, ASRs) | `src/mac68k/mactcp.inc` | done (0.55); host test over the made-up network; Relay uses it. No UDP and no name resolver (`dnr.c`): the Multiversal Interfaces don't describe them. Not yet tried on a real Pi ([MAC68K.md](MAC68K.md#mactcp-055)) |
+| 68k programs: Open Transport | | **not done**: 68k applications reach it through Apple's static glue, whose way into the system was never published |
 
 ## Settings
 

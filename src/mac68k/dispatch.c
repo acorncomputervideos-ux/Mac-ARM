@@ -344,13 +344,30 @@ static uint16_t pop16(struct m68k_cpu *c) { uint16_t v = rd16(c->a[7]); c->a[7] 
 /* Runs the Pascal-convention routine at `proc` with the parameters in
  * args (sizes 2 or 4), and returns its result (resbytes 0, 2 or 4). The
  * registers are as they were afterwards, as the Mac's callers expect. */
+static uint32_t call68k_with(struct mac68k_app *app, uint32_t proc, int resbytes, const uint32_t *args,
+                             const uint8_t *sizes, int n, const uint32_t *regs);
 static uint32_t call68k(struct mac68k_app *app, uint32_t proc, int resbytes, const uint32_t *args,
                         const uint8_t *sizes, int n)
+{
+    return call68k_with(app, proc, resbytes, args, sizes, n, NULL);
+}
+
+/* A register-based routine, such as a Device Manager completion
+ * routine: A0 and D0 given (regs[0], regs[1]), nothing on the stack. */
+static void call68k_regs(struct mac68k_app *app, uint32_t proc, const uint32_t regs[2])
+{
+    call68k_with(app, proc, 0, NULL, NULL, 0, regs);
+}
+
+static uint32_t call68k_with(struct mac68k_app *app, uint32_t proc, int resbytes, const uint32_t *args,
+                             const uint8_t *sizes, int n, const uint32_t *regs)
 {
     struct m68k_cpu *c = &app->cpu;
     if (app->done || app->depth > 8)
         return 0;
     struct m68k_cpu saved = *c;
+    if (regs)
+        c->a[0] = regs[0], c->d[0] = regs[1];
     c->a[7] -= (uint32_t)resbytes;
     if (resbytes)
         memset(G(c->a[7]), 0, (size_t)resbytes);
@@ -799,6 +816,8 @@ static bool arg_spec(struct trapctx *t, uint32_t a)
 #include "mac68k/moretraps.inc"
 #include "mac68k/cqd.inc"
 #include "mac68k/printing.inc"
+static void set_d0(struct m68k_cpu *c, int32_t err);
+#include "mac68k/mactcp.inc"
 #include "mac68k/aevents.inc"
 #include "mac68k/soundtraps.inc"
 #include "mac68k/compattraps.inc"
@@ -1678,6 +1697,8 @@ static void os_trap(struct mac68k_app *app, uint16_t w)
         SetZone(z);
         return;
     }
+    if ((n == 0x00 || n == 0x01 || n == 0x04) && ok_range(a0, 28) && mt_trap(app, w, a0))
+        return;                                         /* MacTCP's driver (mactcp.inc) */
     if (fm_is_call(w)) {
         if (!ok_range(a0, 2)) {
             end_app(app, "it called the File Manager with a parameter block outside its memory");
@@ -2215,6 +2236,8 @@ bool mac68k_run(struct mac68k_app *app, uint64_t budget)
         if (app->done)
             break;
         wr32(LM_Ticks, TickCount());
+        if (app->tcp)
+            mt_poll(app, false);                        /* MacTCP's asynchronous calls and ASRs */
         if (c->halted)
             end_app(app, "of a double fault (an exception while taking another)");
         else if (c->stopped)
@@ -2284,6 +2307,7 @@ void mac68k_unload(struct mac68k_app *app)
         DisposePtr(app->world);
     app->world = 0;
     print_free(app);
+    mt_free(app);                       /* MacTCP's streams close */
     if (!app->ppc)
         jit68_report(app);
     if (app->ppc) {

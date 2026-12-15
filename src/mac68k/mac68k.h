@@ -169,6 +169,7 @@ struct mac68k_app {
 struct mac68k_hooks {
     void (*ended)(struct mac68k_app *app);
     void (*log)(const char *msg);       /* DebugStr, and what the dispatcher has to say */
+    void (*trap)(struct mac68k_app *app, uint16_t word);   /* each A-trap, if set (for tracing) */
     /* The Process Manager's processes (0: the Finder), for _OSDispatch;
      * unset (the host tests): the application is the only process. */
     int (*proc_current)(void);

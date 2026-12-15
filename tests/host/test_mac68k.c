@@ -246,9 +246,16 @@ static struct step script[64];
 static int nscript, pos;
 static void run_script(const struct step *s, int n) { memcpy(script, s, sizeof *s * (size_t)n); nscript = n; pos = 0; }
 static int nested;                      /* another application runs while one waits in AESend */
+static bool trying;                     /* NINEFOLD_TRY: unattended programs from elsewhere */
+static unsigned idle_waits;
 static void fake_wait(uint64_t timeout)
 {
     clock_us += timeout ? timeout : 1000;
+    if (trying && timeout && pos >= nscript && ++idle_waits % 5000 == 0) {
+        printf("  (still waiting with no input: Return pressed)\n");     /* a modal dialog, most likely */
+        em_input_key('\r', 0, true, false);
+        em_input_key('\r', 0, false, false);
+    }
     if (!timeout || pos >= nscript || nested)
         return;
     struct step *s = &script[pos++];
@@ -1461,8 +1468,21 @@ quit:;
  * to run a while, its screen saved as try-NAME.ppm, then Command-Q. This
  * is for trying programs from elsewhere (docs/COMPAT.md): it reports what
  * happened and checks nothing. */
+static void trace_trap(struct mac68k_app *a, uint16_t w)
+{
+    static uint16_t last;
+    static unsigned repeats;
+    if (w == last && ++repeats > 2)
+        return;
+    if (w != last)
+        repeats = 0;
+    last = w;
+    printf("    trap %04X at %08X\n", w, a->cpu.insn_pc);
+}
+
 static void try_app(const char *name, const char *path)
 {
+    idle_waits = 0;
     int16_t rf = open_appledouble(path);
     if (rf <= 0 || !is_app(rf)) {
         printf("  try %s: not an application (%s)\n", name, path);
@@ -1476,6 +1496,15 @@ static void try_app(const char *name, const char *path)
     }
     struct step idle[] = { { MOVE, 300, 300 }, { MOVE, 301, 300 }, { MOVE, 300, 300 }, { MOVE, 301, 300 } };
     drive(idle, 4);
+    if (getenv("NINEFOLD_TRY_TYPE")) {                  /* some typing, as a person would */
+        static struct step t[64];
+        int n = 0;
+        for (const char *c = getenv("NINEFOLD_TRY_TYPE"); *c && n < 60; c++)
+            t[n++] = (struct step){ KEY, (uint8_t)*c, 0 };
+        t[n++] = (struct step){ MOVE, 300, 300 };
+        t[n++] = (struct step){ MOVE, 301, 300 };
+        drive(t, n);
+    }
     char shot[80];
     snprintf(shot, sizeof shot, "try-%s", name);
     dump_screen(shot);
@@ -1742,6 +1771,8 @@ int main(int argc, char **argv)
     /* ---- the hand-written programs ---- */
     char path[512];
     outdir = argv[3];
+    if (getenv("NINEFOLD_TRY_ONLY"))
+        goto try_only;
     snprintf(path, sizeof path, "%s/traps.rsrc", argv[3]);
     int16_t rf = open_path(path);
     CHECK(mac68k_is_app(rf), "traps.rsrc is a 68k application");
@@ -2013,7 +2044,11 @@ int main(int argc, char **argv)
         test_poster(poster, false);
     else
         printf("  (NINEFOLD_POSTER or the card not given: Poster, built with Retro68, was not tried)\n");
+try_only:
     if (getenv("NINEFOLD_TRY")) {                       /* programs from elsewhere, tried and reported */
+        trying = true;
+        if (getenv("NINEFOLD_TRY_TRACE"))
+            mac68k_hooks.trap = trace_trap;
         char list[2048];
         snprintf(list, sizeof list, "%s", getenv("NINEFOLD_TRY"));
         for (char *e = strtok(list, ":"); e; e = strtok(NULL, ":")) {
@@ -2023,8 +2058,13 @@ int main(int argc, char **argv)
                 try_app(e, eq + 1);
             }
         }
+        trying = false;
+        mac68k_hooks.trap = NULL;
+        if (getenv("NINEFOLD_TRY_ONLY"))
+            return 0;
     }
     const char *scribble = getenv("NINEFOLD_SCRIBBLE");
+    courier = getenv("NINEFOLD_COURIER"), poster = getenv("NINEFOLD_POSTER");     /* (set again: try_only skips them) */
     if (poster && scribble && card && jotter)
         test_scribble(poster, scribble, false);
     else

@@ -268,6 +268,96 @@ static void sp_OSDispatch(struct trapctx *t)
         put_res(t, b + st->argbytes, st->resbytes, res);
 }
 
+/* ---- _TEDispatch: the styled TextEdit calls ----
+ * Ninefold's TextEdit is monostyled (TEStyleNew makes the same record as
+ * TENew), so these do what Inside Macintosh: Text says each does on a
+ * monostyled record: the one style is the record's txFont, txFace and
+ * txSize, setting a style changes nothing, and styled text is inserted
+ * as plain text. */
+static bool te_ok(uint32_t te) { return te && deref(te) && GetHandleSize(te) >= teLineStarts + 2; }
+
+/* a TextStyle: tsFont, tsFace (and a filler byte), tsSize, tsColor */
+static void put_textstyle(uint32_t ts, uint32_t r, unsigned mode)
+{
+    if (mode & 1) wr16(ts, rd16(r + teTxFont));
+    if (mode & 2) wr8(ts + 2, rd8(r + teTxFace));
+    if (mode & 4) wr16(ts + 4, rd16(r + teTxSize));
+    if (mode & 8) wr16(ts + 6, 0), wr16(ts + 8, 0), wr16(ts + 10, 0);      /* black */
+}
+
+static void sp_TEDispatch(struct trapctx *t)
+{
+    ARGS;
+    unsigned sel = rd16(sp);
+    const struct seltrap *st = sel_args(t, sp, 0xA83D, sel, "_TEDispatch (styled TextEdit)");
+    if (!st)
+        return;
+    uint32_t b = sp + 2, res = 0, te = rd32(b);
+    if (!te_ok(te)) {
+        bad(t, "a TextEdit record that isn't one");
+        return;
+    }
+    switch (sel) {
+    case 0x00: TEPaste(te); break;                      /* TEStylePaste */
+    case 0x01: case 0x02: break;                        /* TESetStyle, TEReplaceStyle */
+    case 0x03: {                                        /* TEGetStyle(offset, VAR style, VAR lineHeight, VAR fontAscent) */
+        uint32_t fa = rd32(b + 4), lh = rd32(b + 8), ts = rd32(b + 12);
+        if (!arg_ptr(t, ts, 12) || !arg_ptr(t, lh, 2) || !arg_ptr(t, fa, 2))
+            return;
+        uint32_t r = deref(te);
+        put_textstyle(ts, r, 15);
+        wr8(ts + 3, 0);                                 /* the filler byte */
+        wr16(lh, rd16(r + teLineHeight));
+        wr16(fa, rd16(r + teFontAscent));
+        break;
+    }
+    case 0x04: case 0x06: res = 0; break;               /* TEGetStyleHandle, TEGetStyleScrapHandle: none */
+    case 0x05: break;                                   /* TESetStyleHandle */
+    case 0x07: {                                        /* TEStyleInsert(text, length, styles) */
+        int32_t len = (int32_t)rd32(b + 8);
+        if (len <= 0)
+            break;
+        void *text = arg_ptr(t, rd32(b + 12), (uint32_t)len);
+        if (!text)
+            return;
+        TEInsert(text, len, te);
+        break;
+    }
+    case 0x08: {                                        /* TEGetPoint(offset): Point */
+        Point p = TEGetPoint((int16_t)rd16(b + 4), te);
+        res = (uint32_t)(uint16_t)p.v << 16 | (uint16_t)p.h;
+        break;
+    }
+    case 0x09: {                                        /* TEGetHeight(endLine, startLine): the lines' total height */
+        int32_t start = (int32_t)rd32(b + 4), end = (int32_t)rd32(b + 8), n = (int16_t)rd16(deref(te) + teNLines);
+        if (end < start) { int32_t x = end; end = start; start = x; }
+        if (start < 1) start = 1;
+        if (end > n) end = n;
+        if (end < start) end = start;                   /* an empty record still has one line */
+        res = (uint32_t)((end - start + 1) * (int16_t)rd16(deref(te) + teLineHeight));
+        break;
+    }
+    case 0x0A: {                                        /* TEContinuousStyle(VAR mode, VAR style): every style is continuous */
+        uint32_t ts = rd32(b + 4), m = rd32(b + 8);
+        if (!arg_ptr(t, m, 2) || !arg_ptr(t, ts, 12))
+            return;
+        put_textstyle(ts, deref(te), rd16(m));
+        res = 1;
+        break;
+    }
+    case 0x0B: break;                                   /* TEUseStyleScrap */
+    case 0x0C: break;                                   /* TECustomHook: Ninefold's TextEdit calls no hooks */
+    case 0x0D: res = 1; break;                          /* TENumStyles */
+    case 0x0E: res = 0; break;                          /* TEFeatureFlag: every feature off */
+    }
+    if (!t->failed)
+        put_res(t, b + st->argbytes, st->resbytes, res);
+}
+
+/* OpenPort and InitPort: a b/w GrafPort in the application's memory */
+static void sp_OpenPort(struct trapctx *t) { ARGS; POP(4); uint32_t p = rd32(sp); if (p && arg_ptr(t, p, kGrafPortSize)) OpenPort(p); }
+static void sp_InitPort(struct trapctx *t) { ARGS; POP(4); uint32_t p = rd32(sp); if (p && arg_ptr(t, p, kGrafPortSize)) InitPort(p); }
+
 /* ---- _DialogDispatch: the dialog calls of System 7 ---- */
 
 static void sp_DialogDispatch(struct trapctx *t)

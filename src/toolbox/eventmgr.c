@@ -289,6 +289,8 @@ void GetKeys(KeyMap k) { pump(); memcpy(k, keys, sizeof keys); }
 /* ---- cursor ---- */
 void SetCursor(const Cursor *c)
 {
+    if (!c)                 /* SetCursor(*GetCursor(n)) of a cursor that isn't there: nothing */
+        return;
     uint32_t px[256];
     for (int y = 0; y < 16; y++)
         for (int x = 0; x < 16; x++) {

@@ -2026,6 +2026,8 @@ static bool on_exception(struct m68k_cpu *c, int vector)
         uint32_t faults = guest_faults, refused = mm_bad_calls;
         app->traps++;
         mac68k_current = app;
+        if (mac68k_hooks.trap)
+            mac68k_hooks.trap(app, w);
         if (w & 0x0800)
             toolbox_trap(app, w);
         else {

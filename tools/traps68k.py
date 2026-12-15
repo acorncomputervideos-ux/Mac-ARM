@@ -60,6 +60,8 @@ A856   void ObscureCursor(void)
 A873   void SetPort(GrafPtr port)
 A874   void GetPort(GrafPtr *port)
 A87D   void ClosePort(GrafPtr port)
+A86F ! void OpenPort(GrafPtr port)
+A86D ! void InitPort(GrafPtr port)
 A875   void SetPortBits(const BitMap *bm)
 A876   void PortSize(short width, short height)
 A877   void MovePortTo(short left, short top)
@@ -480,6 +482,25 @@ A88F/3B ! OSErr SetFrontProcess(const void *PSN)
 A88F/3C ! OSErr WakeUpProcess(const void *PSN)
 A88F/3D ! OSErr SameProcess(const void *PSN1, const void *PSN2, Boolean *result)
 
+# ---- Styled TextEdit calls (_TEDispatch, the selector pushed after the parameters).
+# Ninefold's TextEdit is monostyled: these do what Inside Macintosh: Text says
+# they do on a record made by TENew (mac68k/moretraps.inc) ----
+A83D/00 ! void TEStylePaste(TEHandle hTE)
+A83D/01 ! void TESetStyle(short mode, const void *newStyle, Boolean fRedraw, TEHandle hTE)
+A83D/02 ! void TEReplaceStyle(short mode, const void *oldStyle, const void *newStyle, Boolean fRedraw, TEHandle hTE)
+A83D/03 ! void TEGetStyle(short offset, void *theStyle, short *lineHeight, short *fontAscent, TEHandle hTE)
+A83D/04 ! Handle TEGetStyleHandle(TEHandle hTE)
+A83D/05 ! void TESetStyleHandle(Handle theHandle, TEHandle hTE)
+A83D/06 ! Handle TEGetStyleScrapHandle(TEHandle hTE)
+A83D/07 ! void TEStyleInsert(const void *text, long length, Handle hST, TEHandle hTE)
+A83D/08 ! long TEGetPoint(short offset, TEHandle hTE)
+A83D/09 ! long TEGetHeight(long endLine, long startLine, TEHandle hTE)
+A83D/0A ! Boolean TEContinuousStyle(short *mode, void *aStyle, TEHandle hTE)
+A83D/0B ! void TEUseStyleScrap(long rangeStart, long rangeEnd, Handle newStyles, Boolean fRedraw, TEHandle hTE)
+A83D/0C ! void TECustomHook(short which, void *addr, TEHandle hTE)
+A83D/0D ! long TENumStyles(long rangeStart, long rangeEnd, TEHandle hTE)
+A83D/0E ! short TEFeatureFlag(short feature, short action, TEHandle hTE)
+
 # ---- Dialog Manager (_DialogDispatch, the selector in D0) ----
 AA68:03 ! OSErr GetStdFilterProc(long *theProc)
 AA68:04 ! OSErr SetDialogDefaultItem(DialogPtr theDialog, short newItem)
@@ -691,7 +712,7 @@ A8FD@70070480 ! void PrGeneral(Ptr pData)
 # 4- or 8-digit selector after ':' goes in D0 as a word or a long, and
 # "WORD@SSSSSSSS" pushes a long selector last (the Print Manager's _PrGlue).
 SELECTOR_DISPATCH = {0xAA52: "HighLevelFSDispatch", 0xA9EA: "Pack3", 0xA9E7: "Pack0", 0xA9ED: "Pack6",
-                     0xA88F: "OSDispatch", 0xAA68: "DialogDispatch",
+                     0xA88F: "OSDispatch", 0xAA68: "DialogDispatch", 0xA83D: "TEDispatch",
                      # long selectors, written by hand (no SDK prototypes yet)
                      0xA8B5: "ScriptUtil", 0xA8FD: "PrGlue", 0xA800: "SoundDispatch",
                      0xAB1D: "QDExtensions", 0xAAA2: "PaletteDispatch"}

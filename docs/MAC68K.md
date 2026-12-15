@@ -1054,9 +1054,10 @@ which the desktop shows. The response routine runs once the alert is
 dismissed (at once with none); -1 instead takes the request out. A
 program that quits takes its requests with it. **Herald**
 (`apps68k/retro68/herald`, original) checks the errors, the response
-and `NMRemove`; in the host test no alert is shown. The desktop's part
-(the alert, the mark, the flashing icon) is built into the kernel but
-has not yet been seen on screen.
+and `NMRemove`; in the host test no alert is shown. In QEMU, with Herald
+opened at start-up, the desktop showed the alert with the request's
+text, the Application menu's title alternated with the request's icon,
+and after OK the response ran and Herald reported that all agree.
 
 **Colour pixel patterns** (*Imaging With QuickDraw*, chapter 4):
 `NewPixPat`, `DisposePixPat`, `CopyPixPat`, `MakeRGBPat`, `PenPixPat`,

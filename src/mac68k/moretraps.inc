@@ -268,21 +268,24 @@ static void sp_OSDispatch(struct trapctx *t)
         put_res(t, b + st->argbytes, st->resbytes, res);
 }
 
-/* ---- _TEDispatch: the styled TextEdit calls ----
- * Ninefold's TextEdit is monostyled (TEStyleNew makes the same record as
- * TENew), so these do what Inside Macintosh: Text says each does on a
- * monostyled record: the one style is the record's txFont, txFace and
- * txSize, setting a style changes nothing, and styled text is inserted
- * as plain text. */
+/* ---- _TEDispatch: the styled TextEdit calls (textedit.h) ----
+ * Arguments are in Pascal order, so the record is at the top of the
+ * stack and the first parameter deepest. A TextStyle is tsFont, tsFace
+ * and a filler byte, tsSize, tsColor (12 bytes). */
 static bool te_ok(uint32_t te) { return te && deref(te) && GetHandleSize(te) >= teLineStarts + 2; }
 
-/* a TextStyle: tsFont, tsFace (and a filler byte), tsSize, tsColor */
-static void put_textstyle(uint32_t ts, uint32_t r, unsigned mode)
+static void get_textstyle(uint32_t a, TextStyle *ts)
 {
-    if (mode & 1) wr16(ts, rd16(r + teTxFont));
-    if (mode & 2) wr8(ts + 2, rd8(r + teTxFace));
-    if (mode & 4) wr16(ts + 4, rd16(r + teTxSize));
-    if (mode & 8) wr16(ts + 6, 0), wr16(ts + 8, 0), wr16(ts + 10, 0);      /* black */
+    *ts = (TextStyle){ (int16_t)rd16(a), rd8(a + 2), (int16_t)rd16(a + 4), { rd16(a + 6), rd16(a + 8), rd16(a + 10) } };
+}
+
+static void put_textstyle(uint32_t a, const TextStyle *ts)
+{
+    wr16(a, (uint16_t)ts->tsFont);
+    wr8(a + 2, ts->tsFace);
+    wr8(a + 3, 0);
+    wr16(a + 4, (uint16_t)ts->tsSize);
+    wr16(a + 6, ts->tsColor.red), wr16(a + 8, ts->tsColor.green), wr16(a + 10, ts->tsColor.blue);
 }
 
 static void sp_TEDispatch(struct trapctx *t)
@@ -297,30 +300,48 @@ static void sp_TEDispatch(struct trapctx *t)
         bad(t, "a TextEdit record that isn't one");
         return;
     }
+    TextStyle ts, ts2;
     switch (sel) {
-    case 0x00: TEPaste(te); break;                      /* TEStylePaste */
-    case 0x01: case 0x02: break;                        /* TESetStyle, TEReplaceStyle */
-    case 0x03: {                                        /* TEGetStyle(offset, VAR style, VAR lineHeight, VAR fontAscent) */
-        uint32_t fa = rd32(b + 4), lh = rd32(b + 8), ts = rd32(b + 12);
-        if (!arg_ptr(t, ts, 12) || !arg_ptr(t, lh, 2) || !arg_ptr(t, fa, 2))
+    case 0x00: TEStylePaste(te); break;
+    case 0x01: {                                        /* TESetStyle(mode, newStyle, fRedraw) */
+        uint32_t a = rd32(b + 6);
+        if (!arg_ptr(t, a, 12))
             return;
-        uint32_t r = deref(te);
-        put_textstyle(ts, r, 15);
-        wr8(ts + 3, 0);                                 /* the filler byte */
-        wr16(lh, rd16(r + teLineHeight));
-        wr16(fa, rd16(r + teFontAscent));
+        get_textstyle(a, &ts);
+        TESetStyle((int16_t)rd16(b + 10), &ts, rd8(b + 4) != 0, te);
         break;
     }
-    case 0x04: case 0x06: res = 0; break;               /* TEGetStyleHandle, TEGetStyleScrapHandle: none */
-    case 0x05: break;                                   /* TESetStyleHandle */
-    case 0x07: {                                        /* TEStyleInsert(text, length, styles) */
+    case 0x02: {                                        /* TEReplaceStyle(mode, oldStyle, newStyle, fRedraw) */
+        uint32_t n = rd32(b + 6), o = rd32(b + 10);
+        if (!arg_ptr(t, n, 12) || !arg_ptr(t, o, 12))
+            return;
+        get_textstyle(o, &ts);
+        get_textstyle(n, &ts2);
+        TEReplaceStyle((int16_t)rd16(b + 14), &ts, &ts2, rd8(b + 4) != 0, te);
+        break;
+    }
+    case 0x03: {                                        /* TEGetStyle(offset, VAR style, VAR lineHeight, VAR fontAscent) */
+        uint32_t fa = rd32(b + 4), lh = rd32(b + 8), a = rd32(b + 12);
+        if (!arg_ptr(t, a, 12) || !arg_ptr(t, lh, 2) || !arg_ptr(t, fa, 2))
+            return;
+        int16_t h, asc;
+        TEGetStyle((int16_t)rd16(b + 16), &ts, &h, &asc, te);
+        put_textstyle(a, &ts);
+        wr16(lh, (uint16_t)h);
+        wr16(fa, (uint16_t)asc);
+        break;
+    }
+    case 0x04: res = TEGetStyleHandle(te); break;
+    case 0x05: TESetStyleHandle(rd32(b + 4), te); break;
+    case 0x06: res = TEGetStyleScrapHandle(te); break;
+    case 0x07: {                                        /* TEStyleInsert(text, length, hST) */
         int32_t len = (int32_t)rd32(b + 8);
         if (len <= 0)
             break;
         void *text = arg_ptr(t, rd32(b + 12), (uint32_t)len);
         if (!text)
             return;
-        TEInsert(text, len, te);
+        TEStyleInsert(text, len, rd32(b + 4), te);
         break;
     }
     case 0x08: {                                        /* TEGetPoint(offset): Point */
@@ -328,26 +349,22 @@ static void sp_TEDispatch(struct trapctx *t)
         res = (uint32_t)(uint16_t)p.v << 16 | (uint16_t)p.h;
         break;
     }
-    case 0x09: {                                        /* TEGetHeight(endLine, startLine): the lines' total height */
-        int32_t start = (int32_t)rd32(b + 4), end = (int32_t)rd32(b + 8), n = (int16_t)rd16(deref(te) + teNLines);
-        if (end < start) { int32_t x = end; end = start; start = x; }
-        if (start < 1) start = 1;
-        if (end > n) end = n;
-        if (end < start) end = start;                   /* an empty record still has one line */
-        res = (uint32_t)((end - start + 1) * (int16_t)rd16(deref(te) + teLineHeight));
-        break;
-    }
-    case 0x0A: {                                        /* TEContinuousStyle(VAR mode, VAR style): every style is continuous */
-        uint32_t ts = rd32(b + 4), m = rd32(b + 8);
-        if (!arg_ptr(t, m, 2) || !arg_ptr(t, ts, 12))
+    case 0x09: res = (uint32_t)TEGetHeight((int32_t)rd32(b + 8), (int32_t)rd32(b + 4), te); break;
+    case 0x0A: {                                        /* TEContinuousStyle(VAR mode, VAR style): Boolean */
+        uint32_t a = rd32(b + 4), m = rd32(b + 8);
+        if (!arg_ptr(t, m, 2) || !arg_ptr(t, a, 12))
             return;
-        put_textstyle(ts, deref(te), rd16(m));
-        res = 1;
+        int16_t mode = (int16_t)rd16(m);
+        res = TEContinuousStyle(&mode, &ts, te);
+        wr16(m, (uint16_t)mode);
+        put_textstyle(a, &ts);
         break;
     }
-    case 0x0B: break;                                   /* TEUseStyleScrap */
+    case 0x0B:                                          /* TEUseStyleScrap(rangeStart, rangeEnd, newStyles, fRedraw) */
+        TEUseStyleScrap((int32_t)rd32(b + 14), (int32_t)rd32(b + 10), rd32(b + 6), rd8(b + 4) != 0, te);
+        break;
     case 0x0C: break;                                   /* TECustomHook: Ninefold's TextEdit calls no hooks */
-    case 0x0D: res = 1; break;                          /* TENumStyles */
+    case 0x0D: res = (uint32_t)TENumStyles((int32_t)rd32(b + 8), (int32_t)rd32(b + 4), te); break;
     case 0x0E: res = 0; break;                          /* TEFeatureFlag: every feature off */
     }
     if (!t->failed)

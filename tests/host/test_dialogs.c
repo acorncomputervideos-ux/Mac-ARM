@@ -15,6 +15,7 @@
 #include "toolbox/menus.h"
 #include "toolbox/qdint.h"
 #include "toolbox/fonts.h"
+#include "toolbox/scrap.h"
 
 void *kmalloc(size_t n) { return malloc(n); }
 void kfree(void *p) { free(p); }
@@ -324,6 +325,116 @@ int main(int argc, char **argv)
     }
     CHECK(sel_start(te) == 10 && sel_end(te) == 15, "double-click selects the word: %d..%d", sel_start(te), sel_end(te));
     TEDispose(te);
+
+    /* ---- styled TextEdit ---- */
+    {
+        TextFont(21);                       /* Ninefold Grotesque: strikes at 12 and 24 */
+        TEHandle st = TEStyleNew(&dr, &dr);
+        TextFont(systemFont);
+        uint32_t b = deref(st);
+        CHECK(st && (int16_t)rd16(b + teTxSize) == -1 && rd32(b + teTxFont) && (int16_t)rd16(b + teLineHeight) == -1 &&
+              TEIsStyled(st) && TEGetStyleHandle(st) == rd32(b + teTxFont), "TEStyleNew makes a styled record");
+        uint32_t sr = deref(TEGetStyleHandle(st));
+        CHECK((int16_t)rd16(sr + tsNRuns) == 1 && (int16_t)rd16(sr + tsNStyles) == 1, "one run, one style");
+        const char *s = "Hello big world";
+        TESetText(s, (int32_t)strlen(s), st);
+        int32_t h12 = TEGetHeight(1, 1, st);
+        TESetSelect(6, 9, st);
+        TextStyle big = { .tsSize = 24 };
+        TESetStyle(doSize, &big, false, st);
+        sr = deref(TEGetStyleHandle(st));
+        CHECK((int16_t)rd16(sr + tsNRuns) == 3 && (int16_t)rd16(sr + tsNStyles) == 2 && TENumStyles(0, 15, st) == 3 &&
+              TENumStyles(0, 5, st) == 1, "three runs, two styles: %d %d", (int16_t)rd16(sr + tsNRuns), (int16_t)rd16(sr + tsNStyles));
+        CHECK((int16_t)rd16(sr + tsRuns + 4) == 6 && (int16_t)rd16(sr + tsRuns + 8) == 9 && (int16_t)rd16(sr + tsRuns + 12) == 16,
+              "runs start at 0, 6, 9 and end at length + 1");
+        TextStyle ts;
+        int16_t lh, fa;
+        TEGetStyle(7, &ts, &lh, &fa, st);
+        CHECK(ts.tsSize == 24 && lh > h12, "TEGetStyle: 24 point, taller (%d > %d)", lh, (int)h12);
+        TEGetStyle(0, &ts, &lh, &fa, st);
+        CHECK(ts.tsSize == 12, "the first word stays 12 point: %d", ts.tsSize);
+        CHECK(TEGetHeight(1, 1, st) > h12, "the line is as tall as its biggest style");
+        int wbig = TEGetPoint(9, st).h - TEGetPoint(6, st).h;
+        TextFont(21);
+        CHECK(wbig > TextWidth((const uint8_t *)s, 6, 3) + 6, "24-point text is wider: %d", wbig);
+        TextFont(systemFont);
+        CHECK(TEGetPoint(1, st).v == TEGetPoint(7, st).v, "one baseline for the line");
+
+        /* bold, toggled on then off */
+        TESetSelect(0, 5, st);
+        TextStyle bf = { .tsFace = bold };
+        TESetStyle(doFace | doToggle, &bf, false, st);
+        TEGetStyle(2, &ts, &lh, &fa, st);
+        CHECK(ts.tsFace == bold, "doToggle adds bold");
+        TESetStyle(doFace | doToggle, &bf, false, st);
+        TEGetStyle(2, &ts, &lh, &fa, st);
+        CHECK(ts.tsFace == 0 && TENumStyles(0, 15, st) == 3, "and takes it away; the runs merge again");
+
+        /* continuity */
+        int16_t mode = doAll;
+        TESetSelect(0, 9, st);
+        CHECK(!TEContinuousStyle(&mode, &ts, st) && !(mode & doSize) && (mode & doFont), "size isn't continuous over 0..9");
+        mode = doAll;
+        TESetSelect(6, 9, st);
+        CHECK(TEContinuousStyle(&mode, &ts, st) && mode == doAll && ts.tsSize == 24, "everything is over 6..9");
+
+        /* typing takes the style before; the null style wins */
+        TESetSelect(9, 9, st);
+        TEKey('X', st);
+        TEGetStyle(9, &ts, &lh, &fa, st);
+        CHECK(ts.tsSize == 24, "typed text takes the style before it");
+        TESetSelect(0, 0, st);
+        TextStyle red = { .tsColor = { 0xffff, 0, 0 } };
+        TESetStyle(doColor, &red, false, st);
+        TEKey('Y', st);
+        TEGetStyle(0, &ts, &lh, &fa, st);
+        CHECK(ts.tsColor.red == 0xffff && ts.tsColor.green == 0, "the null style colours what is typed");
+        TEGetStyle(1, &ts, &lh, &fa, st);
+        CHECK(ts.tsColor.red == 0, "and only that");
+        TEActivate(st);
+        TESetSelect(17, 17, st);
+        Rect all = dr;
+        EraseRect(&all);
+        TEUpdate(&all, st);
+        bool found_red = false;
+        for (int y = c.top + dr.top; y < c.top + dr.top + 40 && !found_red; y++)
+            for (int x = c.left + dr.left; x < c.left + dr.left + 20; x++)
+                if ((px(x, y) >> 16) > 0x80 && (px(x, y) & 0xffff) < 0x4040)
+                    found_red = true;
+        CHECK(found_red, "the Y is drawn in red");
+
+        /* the style scrap: copy "big" and paste it at the end */
+        TESetSelect(7, 10, st);
+        TECopy(st);
+        CHECK(GetScrap(0, FOUR_CC('s', 't', 'y', 'l'), NULL) == 2 + kScrpSTElementSize, "TECopy puts 'styl' on the scrap");
+        TESetSelect(100, 100, st);
+        int len0 = (int16_t)rd16(deref(st) + teLength);
+        TEStylePaste(st);
+        TEGetStyle((int16_t)(len0 + 1), &ts, &lh, &fa, st);
+        CHECK((int16_t)rd16(deref(st) + teLength) == len0 + 3 && ts.tsSize == 24, "TEStylePaste keeps the size");
+        TESetSelect(0, 1, st);
+        Handle sh = TEGetStyleScrapHandle(st);
+        CHECK(sh && (int16_t)rd16(deref(sh)) == 1 && rd16(deref(sh) + 2 + scrpColor) == 0xffff, "TEGetStyleScrapHandle");
+        TESetSelect(0, 0, st);
+        TEStyleInsert("ab", 2, sh, st);
+        TEGetStyle(1, &ts, &lh, &fa, st);
+        CHECK(ts.tsColor.red == 0xffff && sel_start(st) == 2, "TEStyleInsert uses the scrap's styles");
+        TEUseStyleScrap(4, 6, sh, false, st);
+        TEGetStyle(5, &ts, &lh, &fa, st);
+        CHECK(ts.tsColor.red == 0xffff, "TEUseStyleScrap");
+        DisposeHandle(sh);
+
+        /* replace size 24 with 10 everywhere selected */
+        TESetSelect(0, 100, st);
+        TextStyle s24 = { .tsSize = 24 }, s10 = { .tsSize = 10 };
+        TEReplaceStyle(doSize, &s24, &s10, false, st);
+        TEGetStyle(10, &ts, &lh, &fa, st);
+        CHECK(ts.tsSize == 10, "TEReplaceStyle: %d", ts.tsSize);
+        TEDelete(st);
+        sr = deref(TEGetStyleHandle(st));
+        CHECK((int16_t)rd16(deref(st) + teLength) == 0 && (int16_t)rd16(sr + tsNRuns) == 1, "deleting everything leaves one run");
+        TEDispose(st);
+    }
 
     /* ---- Dialog Manager: the New Folder dialog ---- */
     uint32_t *before = snapshot();

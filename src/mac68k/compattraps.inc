@@ -149,7 +149,17 @@ static void sp_CharExtra(struct trapctx *t) { pop(t, 4); }
 /* The same as calls Ninefold has, under other names. */
 static void sp_InvalMenuBar(struct trapctx *t) { tb_DrawMenuBar(t); }
 static void sp_GetCWMgrPort(struct trapctx *t) { tb_GetWMgrPort(t); }    /* VAR port */
-static void sp_TEStyleNew(struct trapctx *t) { tb_TENew(t); }            /* (dest, view): unstyled */
+/* FUNCTION TEStyleNew(destRect, viewRect: Rect): TEHandle */
+static void sp_TEStyleNew(struct trapctx *t)
+{
+    uint32_t sp = t->sp;
+    uint32_t p0 = rd32(sp + 4); Rect a0; bool h0 = arg_in(t, p0, 8, &a0, sizeof a0, get_rect);
+    uint32_t p1 = rd32(sp + 0); Rect a1; bool h1 = arg_in(t, p1, 8, &a1, sizeof a1, get_rect);
+    if (t->failed) return;
+    uint32_t r = TEStyleNew(h0 ? &a0 : NULL, h1 ? &a1 : NULL);
+    t->sp = sp + 8;
+    wr32(t->sp, r);
+}
 static void sp_TEPinScroll(struct trapctx *t) { tb_TEScroll(t); }        /* (dh, dv, hTE) */
 /* PROCEDURE ShieldCursor(shieldRect: Rect; offsetPt: Point): hidden
  * wherever it is (ShowCursor shows it again, as after HideCursor) */

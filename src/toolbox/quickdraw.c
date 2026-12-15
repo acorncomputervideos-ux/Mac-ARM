@@ -47,9 +47,16 @@ PixMapHandle qd_screen_pixmap(void) { return screen_pm; }
 struct bits {
     uint8_t *base;              /* native */
     Ptr gbase;
-    int rowbytes, depth;        /* depth 1 or 32 */
+    int rowbytes, depth;        /* depth 1 or 32; SRC_DEEP for a source only (below) */
     Rect bounds;
+    int pixsize;                /* with SRC_DEEP: 2, 4 or 8 (indexed) or 16 (direct) */
+    uint32_t ctab;              /* with SRC_DEEP and indexed: the ColorTable (guest) */
 };
+
+/* An indexed (2, 4, 8 bits) or 16-bit PixMap can be read as CopyBits'
+ * source, its pixels turned into colours through its colour table
+ * (Imaging With QuickDraw 4-10, 4-46); QuickDraw draws into 1 and 32 only. */
+#define SRC_DEEP 8
 
 #define PM_PIXELSIZE 32
 
@@ -89,6 +96,39 @@ static bool resolve_bits(Ptr p, struct bits *b)
         return true;
     }
     b->depth = 1;
+    b->base = b->gbase ? G(b->gbase) : NULL;
+    return b->base != NULL;
+}
+
+/* As resolve_bits, and also a deeper PixMap to read from */
+static bool resolve_src_bits(Ptr p, struct bits *b)
+{
+    if (resolve_bits(p, b))
+        return true;
+    if (!p)
+        return false;
+    uint16_t rb = rd16(p + 4);
+    uint32_t pm = p;
+    if ((rb & 0xc000) == 0xc000)
+        pm = rd32(p) ? deref(rd32(p)) : 0;
+    else if (!(rb & 0x8000))
+        return false;
+    if (!pm)
+        return false;
+    int n = rd16(pm + PM_PIXELSIZE), type = rd16(pm + 30);
+    uint32_t ct = rd32(pm + 42);
+    if (type == 0 && (n == 2 || n == 4 || n == 8)) {
+        if (!ct || !deref(ct))
+            return false;
+        b->ctab = deref(ct);
+    } else if (n != 16) {
+        return false;
+    }
+    b->gbase = rd32(pm);
+    b->rowbytes = rd16(pm + 4) & 0x3fff;
+    rd_rect(pm + 6, &b->bounds);
+    b->depth = SRC_DEEP;
+    b->pixsize = n;
     b->base = b->gbase ? G(b->gbase) : NULL;
     return b->base != NULL;
 }
@@ -923,13 +963,35 @@ static uint32_t src_rgb(const struct bits *b, int x, int y)
 {
     if (b->depth == 32)
         return rgb_of_word(*px32(b, x, y));
+    if (b->depth == SRC_DEEP) {
+        const uint8_t *row = b->base + (size_t)(y - b->bounds.top) * (size_t)b->rowbytes;
+        int i = x - b->bounds.left, n = b->pixsize;
+        if (n == 16) {                          /* xRRRRRGGGGGBBBBB */
+            unsigned v = (unsigned)row[2 * i] << 8 | row[2 * i + 1];
+            unsigned r = v >> 10 & 31, g = v >> 5 & 31, bl = v & 31;
+            return (r << 3 | r >> 2) << 16 | (g << 3 | g >> 2) << 8 | (bl << 3 | bl >> 2);
+        }
+        int bit = i * n;
+        unsigned v = (unsigned)row[bit >> 3] >> (8 - n - (bit & 7)) & ((1u << n) - 1);
+        /* ColorTable: ctSeed, ctFlags, ctSize (entries - 1), then ColorSpecs
+         * of value and RGB; a device table (ctFlags bit 15) is in index order */
+        uint32_t ct = b->ctab;
+        int count = (int16_t)rd16(ct + 6) + 1;
+        bool dev = rd16(ct + 4) & 0x8000;
+        for (int k = 0; k < count; k++) {
+            uint32_t e = ct + 8 + 8 * (uint32_t)k;
+            if (dev ? (unsigned)k == v : (rd16(e) & 0xff) == v)
+                return (uint32_t)(rd16(e + 2) >> 8) << 16 | (uint32_t)(rd16(e + 4) >> 8) << 8 | rd16(e + 6) >> 8;
+        }
+        return v ? 0x000000 : 0xffffff;
+    }
     return bit_get(b, x, y) ? 0x000000 : 0xffffff;
 }
 
 void CopyBits(Ptr srcBits, Ptr dstBits, const Rect *sr, const Rect *dr, int16_t mode, RgnHandle mask)
 {
     struct bits s, d;
-    if (!resolve_bits(srcBits, &s) || !resolve_bits(dstBits, &d))
+    if (!resolve_src_bits(srcBits, &s) || !resolve_bits(dstBits, &d))
         return;
     int sw = sr->right - sr->left, sh = sr->bottom - sr->top;
     int dw = dr->right - dr->left, dh = dr->bottom - dr->top;

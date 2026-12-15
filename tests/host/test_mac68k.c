@@ -1368,6 +1368,14 @@ static void test_poster(const char *path, bool ppc)
     CHECK(px(40 + 392 + 1, 50 + 230 + 1) == 0x023C04, "Poster: the GWorld's pixels reach the window (%06x)",
           px(40 + 392 + 1, 50 + 230 + 1));
     CHECK(px(40 + 392 + 9, 50 + 230 + 1) == 0x18C804, "Poster: the tile's checks (%06x)", px(40 + 392 + 9, 50 + 230 + 1));
+    /* its 'cicn' 128 (tools/icons.py), plotted at (456, 12): 8-bit pixels through
+     * the icon's own colour table, and the sky showing where the mask is clear */
+    int ix = 40 + 456, iy = 50 + 12;
+    CHECK(px(ix + 16, iy + 17) == 0xFFCC33 && px(ix + 10, iy + 25) == 0x336633 && px(ix + 8, iy + 6) == 0x333366,
+          "Poster: PlotCIcon, its colours from the icon's colour table (%06x %06x %06x)", px(ix + 16, iy + 17),
+          px(ix + 10, iy + 25), px(ix + 8, iy + 6));
+    CHECK(px(ix + 1, iy + 1) == px(ix - 3, iy + 1) && px(ix + 1, iy + 1) != 0xFFFFFF,
+          "Poster: the icon's mask leaves the sky (%06x)", px(ix + 1, iy + 1));
     vfs_delete("/boot/Printouts");
     struct step print[] = { { CMDKEY, 'p', 0 }, { KEY, '\r', 0 }, { MOVE, 300, 300 }, { MOVE, 301, 300 } };
     drive(print, 4);

@@ -15,6 +15,7 @@ gradients and a soft shadow, then encoded at every depth.
 
     icons.py preview OUT.ppm      all icons side by side, for looking at
 """
+import struct
 import sys
 
 N = 32
@@ -924,6 +925,25 @@ def family(art):
     il32 = rle_channel(bytes(R)) + rle_channel(bytes(G)) + rle_channel(bytes(B))
     return {b"ICN#": bytes(icon + mask), b"icl4": bytes(l4), b"icl8": bytes(l8),
             b"il32": il32, b"l8mk": bytes(A)}
+
+
+def cicn(art):
+    """A colour icon resource ('cicn': "Inside Macintosh: Imaging With
+    QuickDraw" 4-104) for the art: an 8-bit PixMap with a colour table of
+    just the colours it uses, its mask, and the 1-bit icon. Layout: the
+    CIcon record (PixMap 50 bytes, mask BitMap 14, BitMap 14, iconData 4),
+    the mask's bits, the BitMap's bits, the colour table, the pixels."""
+    fam = family(art)
+    icon, mask, l8 = fam[b"ICN#"][:128], fam[b"ICN#"][128:], fam[b"icl8"]
+    used = sorted(set(l8[k] for k in range(N * N) if mask[k // 8] & 0x80 >> (k % 8)) | {0})
+    index = {v: i for i, v in enumerate(used)}
+    pixels = bytes(index.get(v, 0) for v in l8)
+    pixmap = struct.pack(">IH4hhhIIIhhhhIII", 0, 0x8000 | N, 0, 0, N, N, 0, 0, 0, 0x480000, 0x480000,
+                         0, 8, 1, 8, 0, 0, 0)
+    bitmap = struct.pack(">IH4h", 0, N // 8, 0, 0, N, N)
+    ctab = struct.pack(">IHH", 0, 0, len(used) - 1) + b"".join(
+        struct.pack(">HHHH", i, *(c * 257 for c in clut8(v))) for i, v in enumerate(used))
+    return pixmap + bitmap + bitmap + bytes(4) + bytes(mask) + bytes(icon) + ctab + pixels
 
 
 def add_family(rf, rid, art):

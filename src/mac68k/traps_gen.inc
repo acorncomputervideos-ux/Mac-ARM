@@ -2484,6 +2484,9 @@ static void sp_InvertColor(struct trapctx *t);
 static void sp_RealColor(struct trapctx *t);
 static void sp_GetCTable(struct trapctx *t);
 static void sp_DisposeCTable(struct trapctx *t);
+static void sp_GetCIcon(struct trapctx *t);
+static void sp_PlotCIcon(struct trapctx *t);
+static void sp_DisposeCIcon(struct trapctx *t);
 static void sp_QDError(struct trapctx *t);
 static void sp_OpColor(struct trapctx *t);
 static void sp_HiliteColor(struct trapctx *t);
@@ -2963,6 +2966,9 @@ static const struct tbtrap tb_traps[] = {
     { 0x236, 4, 2, sp_RealColor, "RealColor" },
     { 0x218, 2, 4, sp_GetCTable, "GetCTable" },
     { 0x224, 4, 0, sp_DisposeCTable, "DisposeCTable" },
+    { 0x21e, 2, 4, sp_GetCIcon, "GetCIcon" },
+    { 0x21f, 8, 0, sp_PlotCIcon, "PlotCIcon" },
+    { 0x225, 4, 0, sp_DisposeCIcon, "DisposeCIcon" },
     { 0x240, 0, 2, sp_QDError, "QDError" },
     { 0x221, 4, 0, sp_OpColor, "OpColor" },
     { 0x222, 4, 0, sp_HiliteColor, "HiliteColor" },

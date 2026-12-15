@@ -6,7 +6,9 @@
 APP.ad is the AppleDouble file Retro68 writes (Finder info and resource
 fork). This sets the creator code and the hasBundle flag, and adds a
 bundle: the signature resource, 'BNDL' 128, 'FREF' 128 (APPL) and the icon
-family 128 drawn by tools/icons.py's function ICON. The file is rewritten
+family 128 drawn by tools/icons.py's function ICON, and the same icon as a
+colour icon, 'cicn' 128, unless the program has its own (for GetCIcon and
+PlotCIcon). The file is rewritten
 in place. Formats: "Inside Macintosh: Macintosh Toolbox Essentials",
 chapter 7, and the AppleDouble specification.
 """
@@ -42,7 +44,10 @@ def main(path, creator, icon):
     rf.add(b"BNDL", 128, struct.pack(">4shh", sig, 0, 1) +
            struct.pack(">4shhh", b"ICN#", 0, 0, 128) + struct.pack(">4shhh", b"FREF", 0, 0, 128))
     rf.add(b"FREF", 128, b"APPL" + struct.pack(">h", 0) + b"\0")
-    icons.add_family(rf, 128, getattr(icons, icon)())
+    art = getattr(icons, icon)()
+    icons.add_family(rf, 128, art)
+    if not any(r.type == b"cicn" and r.id == 128 for r in rf.resources):
+        rf.add(b"cicn", 128, icons.cicn(art))
     open(path, "wb").write(macfile.appledouble(ftype, sig, rf.to_bytes(), flags | HAS_BUNDLE))
 
 

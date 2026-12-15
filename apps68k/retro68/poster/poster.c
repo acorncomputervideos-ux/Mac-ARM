@@ -8,7 +8,8 @@
  * and a tile of pixels made in an offscreen graphics world (NewGWorld,
  * written through GetPixBaseAddr, then CopyBits). Updates go through
  * DeviceLoop, as an application that cares about the screen's depth draws
- * them. The line at the bottom says what it found out about the main
+ * them. Its own icon, top right, is a colour icon (GetCIcon, PlotCIcon).
+ * The line at the bottom says what it found out about the main
  * device. File > Page Setup and File > Print print the poster (and a
  * second page of notes) the classic way: PrOpen, PrJobDialog, PrOpenDoc,
  * PrOpenPage ... PrCloseDoc, PrClose. On Ninefold that makes a PDF in the
@@ -30,6 +31,7 @@ enum { TILE_W = 96, TILE_H = 64 };
 
 static WindowPtr win;
 static GWorldPtr tile;
+static CIconHandle badge;                /* 'cicn' 128: the program's icon, in colour */
 static THPrint print_rec;
 static Str255 status;
 static Boolean quitting;
@@ -144,6 +146,10 @@ static void draw_poster(const Rect *frame)
             CopyBits((BitMap *)*pm, &qd.thePort->portBits, &src, &dst, srcCopy, NULL);   /* the window, or the page */
             UnlockPixels(pm);
         }
+    }
+    if (badge) {                            /* the colour icon, top right, through its mask */
+        SetRect(&r, frame->right - 44, frame->top + 12, frame->right - 12, frame->top + 44);
+        PlotCIcon(&r, badge);
     }
     rgb(0, 0, 0);
     TextFont(0);
@@ -319,6 +325,7 @@ int main(void)
     PrintDefault(print_rec);
     PrClose();
     make_tile();
+    badge = GetCIcon(128);
     look_at_devices();
     while (!quitting) {
         EventRecord e;
@@ -353,5 +360,7 @@ int main(void)
     }
     if (tile)
         DisposeGWorld(tile);
+    if (badge)
+        DisposeCIcon(badge);
     return 0;
 }

@@ -268,6 +268,116 @@ static void sp_DisposeCTable(struct trapctx *t)
         DisposeHandle(h);
 }
 
+/* ---- colour icons ('cicn'; Imaging With QuickDraw 4-104) ----
+ * The resource is a CIcon record (PixMap, mask BitMap, BitMap, iconData:
+ * 82 bytes), then the mask's bits, the BitMap's bits, the colour table
+ * and the pixel image. GetCIcon makes a CIcon handle holding the record
+ * and the two sets of bits (iconMaskData), the colour table in its own
+ * handle (pmTable) and the image in another (iconData). PlotCIcon points
+ * the three baseAddrs at those and copies the PixMap through the mask. */
+enum { CI_PMAP = 0, CI_MASK = 50, CI_BMAP = 64, CI_DATA = 78, CI_MASKDATA = 82 };
+
+static uint32_t bits_bytes(uint32_t bm)        /* rowBytes x height of a BitMap or PixMap */
+{
+    int h = (int16_t)rd16(bm + 10) - (int16_t)rd16(bm + 6);
+    return h > 0 ? (uint32_t)(rd16(bm + 4) & 0x3fff) * (uint32_t)h : 0;
+}
+
+static void sp_GetCIcon(struct trapctx *t)
+{
+    ARGS;
+    int16_t id = (int16_t)rd16(sp);
+    Handle r = GetResource(FOUR_CC('c', 'i', 'c', 'n'), id), ci = 0;
+    uint32_t n = r && deref(r) ? (uint32_t)GetHandleSize(r) : 0;
+    if (n >= CI_MASKDATA) {
+        uint32_t p = deref(r);
+        uint32_t masks = bits_bytes(p + CI_MASK), bms = bits_bytes(p + CI_BMAP), pix = bits_bytes(p + CI_PMAP);
+        uint32_t ct = CI_MASKDATA + masks + bms, cts = n >= ct + 8 ? 8 + 8 * ((uint32_t)(int16_t)rd16(p + ct + 6) + 1) : 0;
+        if (cts && rd16(p + CI_PMAP + 4) & 0x8000 && ct + cts + pix <= n) {
+            ci = NewHandle((Size)(CI_MASKDATA + masks + bms));
+            Handle cth = ci ? NewHandle((Size)cts) : 0, data = cth ? NewHandle((Size)pix) : 0;
+            if (data) {
+                p = deref(r);                   /* the heap may have moved it */
+                memcpy(G(deref(ci)), G(p), CI_MASKDATA + masks + bms);
+                memcpy(G(deref(cth)), G(p + ct), cts);
+                memcpy(G(deref(data)), G(p + ct + cts), pix);
+                uint32_t c = deref(ci);
+                wr32(c + CI_PMAP + 42, cth);    /* pmTable */
+                wr32(c + CI_DATA, data);
+                wr32(c + CI_PMAP, 0);
+                wr32(c + CI_MASK, 0);
+                wr32(c + CI_BMAP, 0);
+            } else {
+                if (cth) DisposeHandle(cth);
+                if (ci) DisposeHandle(ci);
+                ci = 0;
+            }
+        }
+    }
+    t->app->qd_err = ci ? noErr : r ? memFullErr : resNotFound;
+    put_res(t, sp + 2, 4, ci);
+}
+
+static bool cicon_ok(Handle ci)
+{
+    return ci && deref(ci) && GetHandleSize(ci) >= CI_MASKDATA &&
+           (uint32_t)GetHandleSize(ci) >= CI_MASKDATA + bits_bytes(deref(ci) + CI_MASK) + bits_bytes(deref(ci) + CI_BMAP);
+}
+
+static void sp_PlotCIcon(struct trapctx *t)
+{
+    ARGS;
+    POP(8);
+    Handle ci = rd32(sp);
+    Rect r;
+    if (!cicon_ok(ci) || !arg_in(t, rd32(sp + 4), 8, &r, sizeof r, get_rect))
+        return;
+    GrafPtr port;
+    GetPort(&port);
+    if (!port)
+        return;
+    Handle data = rd32(deref(ci) + CI_DATA), ct = rd32(deref(ci) + CI_PMAP + 42);
+    bool colour = data && deref(data) && ct && deref(ct) &&
+                  (uint32_t)GetHandleSize(data) >= bits_bytes(deref(ci) + CI_PMAP);
+    uint8_t s0 = HGetState(ci), s1 = colour ? HGetState(data) : 0;
+    HLock(ci);
+    if (colour)
+        HLock(data);
+    uint32_t c = deref(ci), maskbits = c + CI_MASKDATA;
+    wr32(c + CI_MASK, maskbits);
+    wr32(c + CI_BMAP, maskbits + bits_bytes(c + CI_MASK));
+    Rect mb, sb;
+    get_rect(c + CI_MASK + 6, &mb);
+    uint32_t src = c + CI_BMAP;                 /* no image: the black-and-white one */
+    if (colour) {
+        wr32(c + CI_PMAP, deref(data));
+        src = c + CI_PMAP;
+    }
+    get_rect(src + 6, &sb);
+    if (rd16(c + CI_MASK + 4) & 0x3fff)
+        CopyMask(src, c + CI_MASK, port + 2, &sb, &mb, &r);
+    else
+        CopyBits(src, port + 2, &sb, &r, srcCopy, 0);
+    HSetState(ci, s0);
+    if (colour)
+        HSetState(data, s1);
+}
+
+static void sp_DisposeCIcon(struct trapctx *t)
+{
+    ARGS;
+    POP(4);
+    Handle ci = rd32(sp);
+    if (!cicon_ok(ci))
+        return;
+    Handle data = rd32(deref(ci) + CI_DATA), ct = rd32(deref(ci) + CI_PMAP + 42);
+    if (data && deref(data))
+        DisposeHandle(data);
+    if (ct && !qd_shared_ctab(ct) && deref(ct))
+        DisposeHandle(ct);
+    DisposeHandle(ci);
+}
+
 /* the port's GrafVars (a colour port's grafVars handle: rgbOpColor, rgbHiliteColor, ...) */
 static void grafvars_rgb(struct trapctx *t, unsigned off)
 {

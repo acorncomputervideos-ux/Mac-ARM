@@ -639,6 +639,9 @@ AA35 ! void InvertColor(RGBColor *myColor)
 AA36 ! Boolean RealColor(const RGBColor *color)
 AA18 ! CTabHandle GetCTable(short ctID)
 AA24 ! void DisposeCTable(CTabHandle cTable)
+AA1E ! CIconHandle GetCIcon(short iconID)
+AA1F ! void PlotCIcon(const Rect *theRect, CIconHandle theIcon)
+AA25 ! void DisposeCIcon(CIconHandle theIcon)
 AA40 ! short QDError(void)
 AA21 ! void OpColor(const RGBColor *color)
 AA22 ! void HiliteColor(const RGBColor *color)
@@ -789,7 +792,7 @@ TYPES = {
     "GWorldPtr *": ("l", 4), "CGrafPtr *": ("l", 4), "GDHandle *": ("l", 4), "PixMapHandle *": ("l", 4),
     "TPRect": ("l", 4), "TPrStatus *": ("l", 4), "Size": ("l", 4),
 }
-HANDLES = ("CGrafPtr", "GWorldPtr", "GDHandle", "PixMapHandle", "CTabHandle", "PaletteHandle", "PixPatHandle",
+HANDLES = ("CGrafPtr", "GWorldPtr", "GDHandle", "PixMapHandle", "CTabHandle", "CIconHandle", "PaletteHandle", "PixPatHandle",
            "THPrint", "TPPrPort", "TPPrDlg", "DeviceLoopDrawingUPP", "ProcPtr",
            "GrafPtr", "RgnHandle", "PolyHandle", "WindowPtr", "MenuHandle", "Handle", "ControlHandle",
            "TEHandle", "DialogPtr", "StringHandle", "CursHandle", "PatHandle", "PicHandle", "ListHandle")

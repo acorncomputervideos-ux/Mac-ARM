@@ -793,6 +793,16 @@ def courier_app():
     return c
 
 
+def poster_app():
+    """Poster: a sunset on a sheet, its corner curling."""
+    c = Art()
+    c.poly([(5, 3), (27, 3), (27, 23), (21, 29), (5, 29)], lin_v(3, 20, c8(30, 50, 140), c8(245, 150, 60)), INK)
+    c.ellipse(16, 17, 4.5, 4.5, c8(255, 215, 40))
+    c.rect(5.5, 20, 26.5, 28.5, c8(40, 120, 60))
+    c.poly([(27, 23), (21, 23), (21, 29)], lin_v(23, 29, WHITE, c8(200, 200, 210)), INK)
+    return c
+
+
 def telegraph_app():
     """Telegraph: a spark of electricity on a blue tile."""
     c = Art()
@@ -946,7 +956,7 @@ ALL = None
 def preview(path):
     draws = [d for _, d in GENERIC] + [sample_app, sample_doc, sketch_app, notes_app, notes_doc, hello68k_app,
                                         jotter_app, jotter_doc, custom_icon, almanac_app, swatches_app,
-                                        interest_app, abacus_app, tally_app, plotter_app, gazette_app, courier_app, telegraph_app,
+                                        interest_app, abacus_app, tally_app, plotter_app, gazette_app, courier_app, telegraph_app, poster_app,
                                         sonar_app]
     scale, pad_ = 3, 4
     bg = (200, 200, 230)

@@ -89,7 +89,7 @@ struct trapctx {
 };
 struct tbtrap { uint16_t num; uint8_t argbytes, resbytes; void (*fn)(struct trapctx *); const char *name; };
 struct trapname { uint16_t word; const char *name; };
-struct seltrap { uint16_t word; uint8_t sel, argbytes, resbytes; const char *name; };
+struct seltrap { uint16_t word; uint32_t sel; uint8_t argbytes, resbytes; const char *name; };
 
 static void say(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
 static void mixed_mode(struct mac68k_app *app);                 /* powerpc.inc */
@@ -716,6 +716,8 @@ static bool arg_spec(struct trapctx *t, uint32_t a)
 }
 
 #include "mac68k/moretraps.inc"
+#include "mac68k/cqd.inc"
+#include "mac68k/printing.inc"
 #include "mac68k/aevents.inc"
 #include "mac68k/soundtraps.inc"
 #include "mac68k/compattraps.inc"
@@ -1843,6 +1845,7 @@ void mac68k_sync(struct mac68k_app *app)
     wr16(LM_CurJTOffset, 32);
     wr16(LM_MBarHeight, (uint16_t)GetMBarHeight());
     wr32(LM_WindowList, wm_first_window());
+    cqd_sync(app);
     wr16(LM_MemErr, (uint16_t)MemError());
     wr16(LM_ResErr, (uint16_t)ResError());
     wr32(LM_AppParmHandle, app->app_parms);
@@ -2190,6 +2193,7 @@ void mac68k_unload(struct mac68k_app *app)
     if (app->world)
         DisposePtr(app->world);
     app->world = 0;
+    print_free(app);
     if (app->ppc) {
         ppc_jit_end(app);
         pef_unload(&app->frag);

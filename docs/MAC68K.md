@@ -410,7 +410,7 @@ through the clipboard (`ZeroScrap`, `PutScrap`, `GetScrap`), `PackBits`,
 `UnpackBits` and `StuffHex`, a date read from text with its weekday
 (`StringToDate`, `LongDateToSeconds`, `LongSecondsToDate`),
 `KeyTranslate`, `TruncString`, `Microseconds`, temporary memory, and the
-Print Manager with no printer (`PrOpen`, `PrError`, `PrintDefault`) and
+Print Manager (`PrOpen`, `PrError`, `PrintDefault`) and
 `GetStdFilterProc`. The host test checks every line; in QEMU it finds two
 processes, the Finder and itself.
 
@@ -500,13 +500,8 @@ Multiversal Interfaces. `src/mac68k/moretraps.inc` has the dispatchers.
   `TempDisposeHandle`, `TempFreeMem`, `TempMaxMem`, `TempTopMem`. There
   is no MultiFinder temporary heap: the handles come from the
   application's own heap.
-* **Print Manager** (`_PrGlue`): Ninefold has no printer drivers, and says
-  so the way a Mac with no printer chosen does. `PrOpen` leaves `PrError`
-  at `fnfErr` (−43), `PrOpenDoc` and the page calls do nothing,
-  `PrintDefault` and `PrValidate` fill a US Letter `TPrint` (72 dpi, a
-  7.5 × 10-inch page), and Page Setup and Print (`PrStlDialog`,
-  `PrJobDialog`) show an alert that Ninefold can't print yet and return
-  FALSE, as if cancelled.
+* **Print Manager** (`_PrGlue`): since 0.52 it prints, to PDF files;
+  see [Colour QuickDraw devices and printing](#colour-quickdraw-devices-and-printing-052).
 * **Dialogs**: `_DialogDispatch`'s `SetDialogDefaultItem`,
   `SetDialogCancelItem`, `SetDialogTracksCursor` and `GetStdFilterProc`,
   whose filter (6 bytes of 68k code in low memory) returns FALSE, so that
@@ -627,6 +622,91 @@ Milestone 12 adds the traps listed in
 (`src/mac68k/compattraps.inc`). The host test runs two hand-assembled
 programs, `sound.rsrc` and `compat.rsrc`. They check the results and
 that each trap leaves the stack balanced.
+
+## Colour QuickDraw devices and printing (0.52)
+
+Ninefold's screen is one 32-bit device. Since 0.52 applications can ask
+about it the way Colour QuickDraw applications do, draw offscreen in
+graphics worlds, use palettes, and print. All of it is Ninefold's own
+code, written from *Inside Macintosh: Imaging With QuickDraw* and
+*Advanced Color Imaging*; the selectors are those of the Multiversal
+Interfaces. The traps are in `src/mac68k/cqd.inc` and
+`src/mac68k/printing.inc`; 68k and PowerPC applications get the same
+ones (InterfaceLib exports them).
+
+* **Graphics devices.** `GetMainDevice`, `GetDeviceList`, `GetGDevice`,
+  `SetGDevice`, `GetNextDevice` (there is no second screen),
+  `GetMaxDevice`, `TestDeviceAttribute`, `SetDeviceAttribute` and
+  `DeviceLoop`. The main `GDevice` record is made the first time it is
+  asked for, in the system heap: a direct device (`gdType` 2) whose
+  `gdPMap` is the screen's own `PixMap`, with `gdRect` the screen and
+  the flags of a main, active screen. `MainDevice`, `DeviceList` and
+  `TheGDevice` in low memory point to it. `DeviceLoop` calls the
+  drawing procedure once, for that device, at depth 32.
+* **Ports and pixel maps.** `OpenCPort`, `InitCPort`, `CloseCPort`,
+  `NewPixMap`, `DisposePixMap`, `CopyPixMap` and `SetPortPix`.
+* **Offscreen graphics worlds** (`_QDExtensions`, `$AB1D`): `NewGWorld`
+  (1 or 32 bits; a depth of 0 gives 32), `UpdateGWorld`, `DisposeGWorld`,
+  `GetGWorld`, `SetGWorld`, `GetGWorldDevice`, `GetGWorldPixMap`,
+  `LockPixels` (always TRUE: Ninefold never purges pixels),
+  `UnlockPixels`, `GetPixelsState`, `SetPixelsState`, `GetPixBaseAddr`,
+  `PixMap32Bit`, `QDDone`, `OffscreenVersion` and the `...Changed`
+  calls, which have nothing to do.
+* **Colour Manager.** `Color2Index` and `Index2Color` (on a direct
+  device the index is the colour itself, $00RRGGBB), `InvertColor`,
+  `RealColor` (every colour is exact), `GetCTSeed`, `QDError`,
+  `GetCTable` (an application's `'clut'`, else the standard tables 1, 2,
+  4 and 8 and the grays 33 to 40, made the way the system's are:
+  the 8-bit table is the 6 × 6 × 6 cube, then ramps), `DisposeCTable`,
+  `OpColor` and `HiliteColor`.
+* **Palette Manager.** `InitPalettes`, `NewPalette`, `GetNewPalette`
+  (`'pltt'`), `DisposePalette`, `ActivatePalette`, `SetPalette`,
+  `NSetPalette`, `GetPalette`, `PmForeColor`, `PmBackColor`,
+  `GetEntryColor`, `SetEntryColor`, `GetEntryUsage` and `SetEntryUsage`;
+  `_PaletteDispatch`'s `HasDepth` (TRUE for 32 bits only), `SetDepth`
+  (`cDepthErr` for any other depth: the screen's depth is fixed) and
+  `PMgrVersion`. A window's palette only chooses the colours
+  `PmForeColor` and `PmBackColor` draw with; with 32 bits on the screen
+  there is nothing to animate or reserve.
+
+### Printing
+
+The Print Manager prints to a PDF file. A document printed by a program
+becomes `Printouts/<the front window's title>.pdf` on the card (with
+" 2", " 3" and so on when that name is taken), file type `'PDF '`. A
+program prints the way it always has:
+
+1. `PrOpen`, then `PrintDefault` or `PrValidate` on its `TPrint` record.
+   Ninefold's driver fills it as a 72 dpi printer would: US Letter (or
+   A4), portrait (or landscape), a page with half-inch margins, one
+   band, and a draft job (`bJDocLoop` = `bDraftLoop`, so there is no
+   spool file and `PrPicFile` has nothing to do).
+2. `PrStlDialog` (Page Setup: paper and orientation) and `PrJobDialog`
+   or `PrDlgMain` (Print: all pages, or a range). They are the ROM's
+   dialogs -8192 and -8191. The choices are kept in the record's
+   `printX` words, which belong to the driver. The init routines of
+   `PrStlInit`, `PrJobInit` and `PrDlgMain` are not called: there are no
+   custom items.
+3. `PrOpenDoc` gives the printing port, a colour port as big as the page
+   (allocated if the program passes NULL). `PrOpenPage` makes it the
+   current port, sets it as for a new page and starts recording a
+   QuickDraw picture; the program draws; `PrClosePage` ends the
+   recording and turns the picture into a PDF page
+   (`src/toolbox/print.c`, see [TOOLBOX.md](TOOLBOX.md#printing-to-pdf)).
+   Pages outside the range chosen in the Print dialog are dropped.
+4. `PrCloseDoc` writes the file; `PrError` (low memory `PrintErr`,
+   $944) says how it went. `PrGeneral` answers `getRslDataOp` (one
+   resolution, 72 dpi), `setRslOp` (72 dpi only), the draft-bits
+   operations and `getRotnOp`.
+
+Shapes, lines, text and patterns become PDF vector graphics, and text
+is set in the PDF's standard fonts (Times, Helvetica, Courier, Symbol)
+at the size the program asked for, as a PostScript printer would set
+it; pixel images (`CopyBits`, including from a 32-bit graphics world)
+become images. Poster, an original Retro68 sample for the 68k and the
+PowerPC, draws a poster with RGB colours and an offscreen tile and
+prints it with a second page of notes; the host test prints it twice
+and reads the PDFs back.
 
 ## Memory (R3)
 
@@ -836,8 +916,10 @@ asked to quit, and nothing was sent to Courier.
   in the Finder while its 68k application already runs reaches it only
   if it takes Apple events (8j); otherwise the application is just
   brought forward.
-* No printing (the Print Manager reports that there is no printer) or
-  sound. Apple events (8j, 8k) go between 68k applications that take
+* Printing makes PDF files only; there are no printer drivers, no
+  spooling and no custom items in the print dialogs. Colour QuickDraw's
+  screen is one fixed 32-bit device: `SetDepth` fails, palettes don't
+  animate, and graphics worlds are 1 or 32 bits deep. Apple events (8j, 8k) go between 68k applications that take
   them and the Finder on this computer, but there is no Apple Event
   Object Model and no scripting. Restart and Shut Down are cancelled
   while an application that can't be asked to quit is open. Dates, times and sorting follow the United States

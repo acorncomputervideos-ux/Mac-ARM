@@ -37,12 +37,13 @@ $(eval $(call r68_app,Plotter,plotter,NfPl))
 $(eval $(call r68_app,Gazette,gazette,NfGz))
 $(eval $(call r68_app,Courier,courier,NfCo))
 $(eval $(call r68_app,Telegraph,telegraph,NfTg))
+$(eval $(call r68_app,Poster,poster,NfPo))
 endif
 
 # The same applications built for the PowerPC (9c; docs/PPC.md):
 # RETRO68PPC names a Retro68 toolchain built with PowerPC support (the
-# directory holding powerpc-apple-macos/). Almanac, Courier and Telegraph
-# build for both, and Abacus (with its library AbacusLib) is PowerPC
+# directory holding powerpc-apple-macos/). Almanac, Courier, Telegraph and
+# Poster build for both, and Abacus (with its library AbacusLib) is PowerPC
 # only; each becomes $(BUILD)/appsppc/Name, its data fork the
 # PEF code fragment, beside ._Name with its resources. The others use
 # 68k features (inline 68k code, 68k definition stubs, the 68881).
@@ -70,6 +71,7 @@ $(eval $(call ppc_app,Courier,courier,NfCo))
 $(eval $(call ppc_app,Telegraph,telegraph,NfTg))
 $(eval $(call ppc_app,Abacus,abacus,NfAb))
 $(eval $(call ppc_app,Tally,tally,NfTy))
+$(eval $(call ppc_app,Poster,poster,NfPo))
 
 # Tally imports StdCLib, which Ninefold supplies: the stand-in it links
 # against stays in its build directory.

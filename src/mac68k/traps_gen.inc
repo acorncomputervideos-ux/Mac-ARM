@@ -8,6 +8,8 @@ static void sp_Pack3(struct trapctx *t);
 static void sp_Pack6(struct trapctx *t);
 static void sp_HighLevelFSDispatch(struct trapctx *t);
 static void sp_DialogDispatch(struct trapctx *t);
+static void sp_PaletteDispatch(struct trapctx *t);
+static void sp_QDExtensions(struct trapctx *t);
 static void sp_InitGraf(struct trapctx *t);
 static void tb_InitCursor(struct trapctx *t)
 {
@@ -2456,6 +2458,45 @@ static void sp_GetCWMgrPort(struct trapctx *t);
 static void sp_TEStyleNew(struct trapctx *t);
 static void sp_TEPinScroll(struct trapctx *t);
 static void sp_ShieldCursor(struct trapctx *t);
+static void sp_OpenCPort(struct trapctx *t);
+static void sp_InitCPort(struct trapctx *t);
+static void sp_CloseCPort(struct trapctx *t);
+static void sp_NewPixMap(struct trapctx *t);
+static void sp_DisposePixMap(struct trapctx *t);
+static void sp_CopyPixMap(struct trapctx *t);
+static void sp_SetPortPix(struct trapctx *t);
+static void sp_GetMaxDevice(struct trapctx *t);
+static void sp_GetCTSeed(struct trapctx *t);
+static void sp_GetDeviceList(struct trapctx *t);
+static void sp_GetMainDevice(struct trapctx *t);
+static void sp_GetNextDevice(struct trapctx *t);
+static void sp_TestDeviceAttribute(struct trapctx *t);
+static void sp_SetDeviceAttribute(struct trapctx *t);
+static void sp_SetGDevice(struct trapctx *t);
+static void sp_GetGDevice(struct trapctx *t);
+static void sp_Color2Index(struct trapctx *t);
+static void sp_Index2Color(struct trapctx *t);
+static void sp_InvertColor(struct trapctx *t);
+static void sp_RealColor(struct trapctx *t);
+static void sp_GetCTable(struct trapctx *t);
+static void sp_DisposeCTable(struct trapctx *t);
+static void sp_QDError(struct trapctx *t);
+static void sp_OpColor(struct trapctx *t);
+static void sp_HiliteColor(struct trapctx *t);
+static void sp_DeviceLoop(struct trapctx *t);
+static void sp_InitPalettes(struct trapctx *t);
+static void sp_NewPalette(struct trapctx *t);
+static void sp_GetNewPalette(struct trapctx *t);
+static void sp_DisposePalette(struct trapctx *t);
+static void sp_ActivatePalette(struct trapctx *t);
+static void sp_NSetPalette(struct trapctx *t);
+static void sp_GetPalette(struct trapctx *t);
+static void sp_PmForeColor(struct trapctx *t);
+static void sp_PmBackColor(struct trapctx *t);
+static void sp_GetEntryColor(struct trapctx *t);
+static void sp_SetEntryColor(struct trapctx *t);
+static void sp_GetEntryUsage(struct trapctx *t);
+static void sp_SetEntryUsage(struct trapctx *t);
 
 static const struct tbtrap tb_traps[] = {
     { 0x000, 0, 0, sp_SoundDispatch, "SoundDispatch" },
@@ -2467,6 +2508,8 @@ static const struct tbtrap tb_traps[] = {
     { 0x1ed, 0, 0, sp_Pack6, "Pack6" },
     { 0x252, 0, 0, sp_HighLevelFSDispatch, "HighLevelFSDispatch" },
     { 0x268, 0, 0, sp_DialogDispatch, "DialogDispatch" },
+    { 0x2a2, 0, 0, sp_PaletteDispatch, "PaletteDispatch" },
+    { 0x31d, 0, 0, sp_QDExtensions, "QDExtensions" },
     { 0x06e, 4, 0, sp_InitGraf, "InitGraf" },
     { 0x050, 0, 0, tb_InitCursor, "InitCursor" },
     { 0x051, 4, 0, tb_SetCursor, "SetCursor" },
@@ -2890,6 +2933,45 @@ static const struct tbtrap tb_traps[] = {
     { 0x03e, 8, 4, sp_TEStyleNew, "TEStyleNew" },
     { 0x012, 8, 0, sp_TEPinScroll, "TEPinScroll" },
     { 0x055, 8, 0, sp_ShieldCursor, "ShieldCursor" },
+    { 0x200, 4, 0, sp_OpenCPort, "OpenCPort" },
+    { 0x201, 4, 0, sp_InitCPort, "InitCPort" },
+    { 0x202, 4, 0, sp_CloseCPort, "CloseCPort" },
+    { 0x203, 0, 4, sp_NewPixMap, "NewPixMap" },
+    { 0x204, 4, 0, sp_DisposePixMap, "DisposePixMap" },
+    { 0x205, 8, 0, sp_CopyPixMap, "CopyPixMap" },
+    { 0x206, 4, 0, sp_SetPortPix, "SetPortPix" },
+    { 0x227, 4, 4, sp_GetMaxDevice, "GetMaxDevice" },
+    { 0x228, 0, 4, sp_GetCTSeed, "GetCTSeed" },
+    { 0x229, 0, 4, sp_GetDeviceList, "GetDeviceList" },
+    { 0x22a, 0, 4, sp_GetMainDevice, "GetMainDevice" },
+    { 0x22b, 4, 4, sp_GetNextDevice, "GetNextDevice" },
+    { 0x22c, 6, 2, sp_TestDeviceAttribute, "TestDeviceAttribute" },
+    { 0x22d, 8, 0, sp_SetDeviceAttribute, "SetDeviceAttribute" },
+    { 0x231, 4, 0, sp_SetGDevice, "SetGDevice" },
+    { 0x232, 0, 4, sp_GetGDevice, "GetGDevice" },
+    { 0x233, 4, 4, sp_Color2Index, "Color2Index" },
+    { 0x234, 8, 0, sp_Index2Color, "Index2Color" },
+    { 0x235, 4, 0, sp_InvertColor, "InvertColor" },
+    { 0x236, 4, 2, sp_RealColor, "RealColor" },
+    { 0x218, 2, 4, sp_GetCTable, "GetCTable" },
+    { 0x224, 4, 0, sp_DisposeCTable, "DisposeCTable" },
+    { 0x240, 0, 2, sp_QDError, "QDError" },
+    { 0x221, 4, 0, sp_OpColor, "OpColor" },
+    { 0x222, 4, 0, sp_HiliteColor, "HiliteColor" },
+    { 0x3ca, 16, 0, sp_DeviceLoop, "DeviceLoop" },
+    { 0x290, 0, 0, sp_InitPalettes, "InitPalettes" },
+    { 0x291, 10, 4, sp_NewPalette, "NewPalette" },
+    { 0x292, 2, 4, sp_GetNewPalette, "GetNewPalette" },
+    { 0x293, 4, 0, sp_DisposePalette, "DisposePalette" },
+    { 0x294, 4, 0, sp_ActivatePalette, "ActivatePalette" },
+    { 0x295, 10, 0, sp_NSetPalette, "NSetPalette" },
+    { 0x296, 4, 4, sp_GetPalette, "GetPalette" },
+    { 0x297, 2, 0, sp_PmForeColor, "PmForeColor" },
+    { 0x298, 2, 0, sp_PmBackColor, "PmBackColor" },
+    { 0x29b, 10, 0, sp_GetEntryColor, "GetEntryColor" },
+    { 0x29c, 10, 0, sp_SetEntryColor, "SetEntryColor" },
+    { 0x29d, 14, 0, sp_GetEntryUsage, "GetEntryUsage" },
+    { 0x29e, 10, 0, sp_SetEntryUsage, "SetEntryUsage" },
 };
 
 static const struct trapname reg_names[] = {
@@ -2994,83 +3076,130 @@ static const struct trapname missing_names[] = {
 
 /* calls by selector: trap word, selector, parameter and result bytes */
 static const struct seltrap sel_traps[] = {
-    { 0xa9ed, 0, 10, 0, "IUDateString" },
-    { 0xa9ed, 2, 10, 0, "IUTimeString" },
-    { 0xa9ed, 4, 0, 2, "IUMetric" },
-    { 0xa9ed, 6, 2, 4, "IUGetIntl" },
-    { 0xa9ed, 8, 8, 0, "IUSetIntl" },
-    { 0xa9ed, 10, 12, 2, "IUMagString" },
-    { 0xa9ed, 12, 12, 2, "IUMagIDString" },
-    { 0xa9ed, 14, 14, 0, "IUDatePString" },
-    { 0xa9ed, 16, 14, 0, "IUTimePString" },
-    { 0xa9ed, 24, 0, 0, "IUClearCache" },
-    { 0xa9ed, 26, 16, 2, "IUMagPString" },
-    { 0xa9ed, 28, 16, 2, "IUMagIDPString" },
-    { 0xa88f, 21, 4, 4, "TempMaxMem" },
-    { 0xa88f, 22, 0, 4, "TempTopMem" },
-    { 0xa88f, 24, 0, 4, "TempFreeMem" },
-    { 0xa88f, 29, 8, 4, "TempNewHandle" },
-    { 0xa88f, 30, 8, 0, "TempHLock" },
-    { 0xa88f, 31, 8, 0, "TempHUnlock" },
-    { 0xa88f, 32, 8, 0, "TempDisposeHandle" },
-    { 0xa88f, 55, 4, 2, "GetCurrentProcess" },
-    { 0xa88f, 56, 4, 2, "GetNextProcess" },
-    { 0xa88f, 57, 4, 2, "GetFrontProcess" },
-    { 0xa88f, 58, 8, 2, "GetProcessInformation" },
-    { 0xa88f, 59, 4, 2, "SetFrontProcess" },
-    { 0xa88f, 60, 4, 2, "WakeUpProcess" },
-    { 0xa88f, 61, 12, 2, "SameProcess" },
-    { 0xaa68, 3, 4, 2, "GetStdFilterProc" },
-    { 0xaa68, 4, 6, 2, "SetDialogDefaultItem" },
-    { 0xaa68, 5, 6, 2, "SetDialogCancelItem" },
-    { 0xaa68, 6, 6, 2, "SetDialogTracksCursor" },
-    { 0xaa52, 1, 14, 2, "FSMakeFSSpec" },
-    { 0xaa52, 2, 10, 2, "FSpOpenDF" },
-    { 0xaa52, 3, 10, 2, "FSpOpenRF" },
-    { 0xaa52, 4, 14, 2, "FSpCreate" },
-    { 0xaa52, 5, 10, 2, "FSpDirCreate" },
-    { 0xaa52, 6, 4, 2, "FSpDelete" },
-    { 0xaa52, 7, 8, 2, "FSpGetFInfo" },
-    { 0xaa52, 8, 8, 2, "FSpSetFInfo" },
-    { 0xaa52, 9, 4, 2, "FSpSetFLock" },
-    { 0xaa52, 10, 4, 2, "FSpRstFLock" },
-    { 0xaa52, 11, 8, 2, "FSpRename" },
-    { 0xaa52, 12, 8, 2, "FSpCatMove" },
-    { 0xaa52, 13, 6, 2, "FSpOpenResFile" },
-    { 0xaa52, 14, 14, 0, "FSpCreateResFile" },
-    { 0xaa52, 15, 8, 2, "FSpExchangeFiles" },
-    { 0xa9e7, 0, 6, 0, "LActivate" },
-    { 0xa9e7, 4, 8, 2, "LAddColumn" },
-    { 0xa9e7, 8, 8, 2, "LAddRow" },
-    { 0xa9e7, 12, 14, 0, "LAddToCell" },
-    { 0xa9e7, 16, 4, 0, "LAutoScroll" },
-    { 0xa9e7, 20, 8, 0, "LCellSize" },
-    { 0xa9e7, 24, 10, 2, "LClick" },
-    { 0xa9e7, 28, 8, 0, "LClrCell" },
-    { 0xa9e7, 32, 8, 0, "LDelColumn" },
-    { 0xa9e7, 36, 8, 0, "LDelRow" },
-    { 0xa9e7, 40, 4, 0, "LDispose" },
-    { 0xa9e7, 44, 6, 0, "LSetDrawingMode" },
-    { 0xa9e7, 48, 8, 0, "LDraw" },
-    { 0xa9e7, 52, 16, 0, "LGetCellDataLocation" },
-    { 0xa9e7, 56, 16, 0, "LGetCell" },
-    { 0xa9e7, 60, 10, 2, "LGetSelect" },
-    { 0xa9e7, 64, 4, 4, "LLastClick" },
-    { 0xa9e7, 68, 26, 4, "LNew" },
-    { 0xa9e7, 72, 12, 2, "LNextCell" },
-    { 0xa9e7, 76, 12, 0, "LRect" },
-    { 0xa9e7, 80, 8, 0, "LScroll" },
-    { 0xa9e7, 84, 18, 2, "LSearch" },
-    { 0xa9e7, 88, 14, 0, "LSetCell" },
-    { 0xa9e7, 92, 10, 0, "LSetSelect" },
-    { 0xa9e7, 96, 8, 0, "LSize" },
-    { 0xa9e7, 100, 8, 0, "LUpdate" },
-    { 0xa9ea, 1, 20, 0, "SFPutFile" },
-    { 0xa9ea, 2, 26, 0, "SFGetFile" },
-    { 0xa9ea, 3, 26, 0, "SFPPutFile" },
-    { 0xa9ea, 4, 32, 0, "SFPGetFile" },
-    { 0xa9ea, 5, 12, 0, "StandardPutFile" },
-    { 0xa9ea, 6, 14, 0, "StandardGetFile" },
-    { 0xa9ea, 7, 38, 0, "CustomPutFile" },
-    { 0xa9ea, 8, 40, 0, "CustomGetFile" },
+    { 0xa9ed, 0x0u, 10, 0, "IUDateString" },
+    { 0xa9ed, 0x2u, 10, 0, "IUTimeString" },
+    { 0xa9ed, 0x4u, 0, 2, "IUMetric" },
+    { 0xa9ed, 0x6u, 2, 4, "IUGetIntl" },
+    { 0xa9ed, 0x8u, 8, 0, "IUSetIntl" },
+    { 0xa9ed, 0xau, 12, 2, "IUMagString" },
+    { 0xa9ed, 0xcu, 12, 2, "IUMagIDString" },
+    { 0xa9ed, 0xeu, 14, 0, "IUDatePString" },
+    { 0xa9ed, 0x10u, 14, 0, "IUTimePString" },
+    { 0xa9ed, 0x18u, 0, 0, "IUClearCache" },
+    { 0xa9ed, 0x1au, 16, 2, "IUMagPString" },
+    { 0xa9ed, 0x1cu, 16, 2, "IUMagIDPString" },
+    { 0xa88f, 0x15u, 4, 4, "TempMaxMem" },
+    { 0xa88f, 0x16u, 0, 4, "TempTopMem" },
+    { 0xa88f, 0x18u, 0, 4, "TempFreeMem" },
+    { 0xa88f, 0x1du, 8, 4, "TempNewHandle" },
+    { 0xa88f, 0x1eu, 8, 0, "TempHLock" },
+    { 0xa88f, 0x1fu, 8, 0, "TempHUnlock" },
+    { 0xa88f, 0x20u, 8, 0, "TempDisposeHandle" },
+    { 0xa88f, 0x37u, 4, 2, "GetCurrentProcess" },
+    { 0xa88f, 0x38u, 4, 2, "GetNextProcess" },
+    { 0xa88f, 0x39u, 4, 2, "GetFrontProcess" },
+    { 0xa88f, 0x3au, 8, 2, "GetProcessInformation" },
+    { 0xa88f, 0x3bu, 4, 2, "SetFrontProcess" },
+    { 0xa88f, 0x3cu, 4, 2, "WakeUpProcess" },
+    { 0xa88f, 0x3du, 12, 2, "SameProcess" },
+    { 0xaa68, 0x3u, 4, 2, "GetStdFilterProc" },
+    { 0xaa68, 0x4u, 6, 2, "SetDialogDefaultItem" },
+    { 0xaa68, 0x5u, 6, 2, "SetDialogCancelItem" },
+    { 0xaa68, 0x6u, 6, 2, "SetDialogTracksCursor" },
+    { 0xaa52, 0x1u, 14, 2, "FSMakeFSSpec" },
+    { 0xaa52, 0x2u, 10, 2, "FSpOpenDF" },
+    { 0xaa52, 0x3u, 10, 2, "FSpOpenRF" },
+    { 0xaa52, 0x4u, 14, 2, "FSpCreate" },
+    { 0xaa52, 0x5u, 10, 2, "FSpDirCreate" },
+    { 0xaa52, 0x6u, 4, 2, "FSpDelete" },
+    { 0xaa52, 0x7u, 8, 2, "FSpGetFInfo" },
+    { 0xaa52, 0x8u, 8, 2, "FSpSetFInfo" },
+    { 0xaa52, 0x9u, 4, 2, "FSpSetFLock" },
+    { 0xaa52, 0xau, 4, 2, "FSpRstFLock" },
+    { 0xaa52, 0xbu, 8, 2, "FSpRename" },
+    { 0xaa52, 0xcu, 8, 2, "FSpCatMove" },
+    { 0xaa52, 0xdu, 6, 2, "FSpOpenResFile" },
+    { 0xaa52, 0xeu, 14, 0, "FSpCreateResFile" },
+    { 0xaa52, 0xfu, 8, 2, "FSpExchangeFiles" },
+    { 0xa9e7, 0x0u, 6, 0, "LActivate" },
+    { 0xa9e7, 0x4u, 8, 2, "LAddColumn" },
+    { 0xa9e7, 0x8u, 8, 2, "LAddRow" },
+    { 0xa9e7, 0xcu, 14, 0, "LAddToCell" },
+    { 0xa9e7, 0x10u, 4, 0, "LAutoScroll" },
+    { 0xa9e7, 0x14u, 8, 0, "LCellSize" },
+    { 0xa9e7, 0x18u, 10, 2, "LClick" },
+    { 0xa9e7, 0x1cu, 8, 0, "LClrCell" },
+    { 0xa9e7, 0x20u, 8, 0, "LDelColumn" },
+    { 0xa9e7, 0x24u, 8, 0, "LDelRow" },
+    { 0xa9e7, 0x28u, 4, 0, "LDispose" },
+    { 0xa9e7, 0x2cu, 6, 0, "LSetDrawingMode" },
+    { 0xa9e7, 0x30u, 8, 0, "LDraw" },
+    { 0xa9e7, 0x34u, 16, 0, "LGetCellDataLocation" },
+    { 0xa9e7, 0x38u, 16, 0, "LGetCell" },
+    { 0xa9e7, 0x3cu, 10, 2, "LGetSelect" },
+    { 0xa9e7, 0x40u, 4, 4, "LLastClick" },
+    { 0xa9e7, 0x44u, 26, 4, "LNew" },
+    { 0xa9e7, 0x48u, 12, 2, "LNextCell" },
+    { 0xa9e7, 0x4cu, 12, 0, "LRect" },
+    { 0xa9e7, 0x50u, 8, 0, "LScroll" },
+    { 0xa9e7, 0x54u, 18, 2, "LSearch" },
+    { 0xa9e7, 0x58u, 14, 0, "LSetCell" },
+    { 0xa9e7, 0x5cu, 10, 0, "LSetSelect" },
+    { 0xa9e7, 0x60u, 8, 0, "LSize" },
+    { 0xa9e7, 0x64u, 8, 0, "LUpdate" },
+    { 0xa9ea, 0x1u, 20, 0, "SFPutFile" },
+    { 0xa9ea, 0x2u, 26, 0, "SFGetFile" },
+    { 0xa9ea, 0x3u, 26, 0, "SFPPutFile" },
+    { 0xa9ea, 0x4u, 32, 0, "SFPGetFile" },
+    { 0xa9ea, 0x5u, 12, 0, "StandardPutFile" },
+    { 0xa9ea, 0x6u, 14, 0, "StandardGetFile" },
+    { 0xa9ea, 0x7u, 38, 0, "CustomPutFile" },
+    { 0xa9ea, 0x8u, 40, 0, "CustomGetFile" },
+    { 0xaaa2, 0xa14u, 10, 2, "HasDepth" },
+    { 0xaaa2, 0xa13u, 10, 2, "SetDepth" },
+    { 0xaaa2, 0x15u, 0, 2, "PMgrVersion" },
+    { 0xab1d, 0x160000u, 22, 2, "NewGWorld" },
+    { 0xab1d, 0x40001u, 4, 2, "LockPixels" },
+    { 0xab1d, 0x40002u, 4, 0, "UnlockPixels" },
+    { 0xab1d, 0x160003u, 22, 4, "UpdateGWorld" },
+    { 0xab1d, 0x40004u, 4, 0, "DisposeGWorld" },
+    { 0xab1d, 0x80005u, 8, 0, "GetGWorld" },
+    { 0xab1d, 0x80006u, 8, 0, "SetGWorld" },
+    { 0xab1d, 0x40007u, 4, 0, "CTabChanged" },
+    { 0xab1d, 0x40008u, 4, 0, "PixPatChanged" },
+    { 0xab1d, 0x40009u, 4, 0, "PortChanged" },
+    { 0xab1d, 0x4000au, 4, 0, "GDeviceChanged" },
+    { 0xab1d, 0x4000bu, 4, 0, "AllowPurgePixels" },
+    { 0xab1d, 0x4000cu, 4, 0, "NoPurgePixels" },
+    { 0xab1d, 0x4000du, 4, 4, "GetPixelsState" },
+    { 0xab1d, 0x8000eu, 8, 0, "SetPixelsState" },
+    { 0xab1d, 0x4000fu, 4, 4, "GetPixBaseAddr" },
+    { 0xab1d, 0x40012u, 4, 4, "GetGWorldDevice" },
+    { 0xab1d, 0x40013u, 4, 2, "QDDone" },
+    { 0xab1d, 0x14u, 0, 4, "OffscreenVersion" },
+    { 0xab1d, 0x40016u, 4, 2, "PixMap32Bit" },
+    { 0xab1d, 0x40017u, 4, 4, "GetGWorldPixMap" },
+    { 0xa8fd, 0xba000000u, 0, 2, "PrError" },
+    { 0xa8fd, 0xc0000200u, 2, 0, "PrSetError" },
+    { 0xa8fd, 0xc8000000u, 0, 0, "PrOpen" },
+    { 0xa8fd, 0xd0000000u, 0, 0, "PrClose" },
+    { 0xa8fd, 0x80000000u, 0, 0, "PrDrvrOpen" },
+    { 0xa8fd, 0x88000000u, 0, 0, "PrDrvrClose" },
+    { 0xa8fd, 0xa0000e00u, 14, 0, "PrCtlCall" },
+    { 0xa8fd, 0x94000000u, 0, 4, "PrDrvrDCE" },
+    { 0xa8fd, 0x9a000000u, 0, 2, "PrDrvrVers" },
+    { 0xa8fd, 0x20040480u, 4, 0, "PrintDefault" },
+    { 0xa8fd, 0x52040498u, 4, 2, "PrValidate" },
+    { 0xa8fd, 0x2a040484u, 4, 2, "PrStlDialog" },
+    { 0xa8fd, 0x32040488u, 4, 2, "PrJobDialog" },
+    { 0xa8fd, 0x3c04040cu, 4, 4, "PrStlInit" },
+    { 0xa8fd, 0x44040410u, 4, 4, "PrJobInit" },
+    { 0xa8fd, 0x4a040894u, 8, 2, "PrDlgMain" },
+    { 0xa8fd, 0x5804089cu, 8, 0, "PrJobMerge" },
+    { 0xa8fd, 0x4000c00u, 12, 4, "PrOpenDoc" },
+    { 0xa8fd, 0x8000484u, 4, 0, "PrCloseDoc" },
+    { 0xa8fd, 0x10000808u, 8, 0, "PrOpenPage" },
+    { 0xa8fd, 0x1800040cu, 4, 0, "PrClosePage" },
+    { 0xa8fd, 0x60051480u, 20, 0, "PrPicFile" },
+    { 0xa8fd, 0x70070480u, 4, 0, "PrGeneral" },
 };

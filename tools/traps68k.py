@@ -591,15 +591,110 @@ AA48 ! void GetCWMgrPort(GrafPtr *wPort)
 A83E ! TEHandle TEStyleNew(const Rect *destRect, const Rect *viewRect)
 A812 ! void TEPinScroll(short dh, short dv, TEHandle hTE)
 A855 ! void ShieldCursor(const Rect *shieldRect, Point offsetPt)
+
+# ---- Colour QuickDraw: ports, PixMaps, screen devices, colours (mac68k/cqd.inc) ----
+AA00 ! void OpenCPort(CGrafPtr port)
+AA01 ! void InitCPort(CGrafPtr port)
+AA02 ! void CloseCPort(CGrafPtr port)
+AA03 ! PixMapHandle NewPixMap(void)
+AA04 ! void DisposePixMap(PixMapHandle pm)
+AA05 ! void CopyPixMap(PixMapHandle srcPM, PixMapHandle dstPM)
+AA06 ! void SetPortPix(PixMapHandle pm)
+AA27 ! GDHandle GetMaxDevice(const Rect *globalRect)
+AA28 ! long GetCTSeed(void)
+AA29 ! GDHandle GetDeviceList(void)
+AA2A ! GDHandle GetMainDevice(void)
+AA2B ! GDHandle GetNextDevice(GDHandle curDevice)
+AA2C ! Boolean TestDeviceAttribute(GDHandle gdh, short attribute)
+AA2D ! void SetDeviceAttribute(GDHandle gdh, short attribute, Boolean value)
+AA31 ! void SetGDevice(GDHandle gd)
+AA32 ! GDHandle GetGDevice(void)
+AA33 ! long Color2Index(const RGBColor *myColor)
+AA34 ! void Index2Color(long index, RGBColor *aColor)
+AA35 ! void InvertColor(RGBColor *myColor)
+AA36 ! Boolean RealColor(const RGBColor *color)
+AA18 ! CTabHandle GetCTable(short ctID)
+AA24 ! void DisposeCTable(CTabHandle cTable)
+AA40 ! short QDError(void)
+AA21 ! void OpColor(const RGBColor *color)
+AA22 ! void HiliteColor(const RGBColor *color)
+ABCA ! void DeviceLoop(RgnHandle drawingRgn, DeviceLoopDrawingUPP drawingProc, long userData, long flags)
+AAA2:0A14 ! short HasDepth(GDHandle gd, short depth, short whichFlags, short flags)
+AAA2:0A13 ! OSErr SetDepth(GDHandle gd, short depth, short whichFlags, short flags)
+AAA2:0015 ! short PMgrVersion(void)
+# offscreen graphics worlds (_QDExtensions, a long selector in D0: parameter bytes, routine)
+AB1D:00160000 ! QDErr NewGWorld(GWorldPtr *offscreenGWorld, short pixelDepth, const Rect *boundsRect, CTabHandle cTable, GDHandle aGDevice, long flags)
+AB1D:00040001 ! Boolean LockPixels(PixMapHandle pm)
+AB1D:00040002 ! void UnlockPixels(PixMapHandle pm)
+AB1D:00160003 ! long UpdateGWorld(GWorldPtr *offscreenGWorld, short pixelDepth, const Rect *boundsRect, CTabHandle cTable, GDHandle aGDevice, long flags)
+AB1D:00040004 ! void DisposeGWorld(GWorldPtr offscreenGWorld)
+AB1D:00080005 ! void GetGWorld(CGrafPtr *port, GDHandle *gdh)
+AB1D:00080006 ! void SetGWorld(CGrafPtr port, GDHandle gdh)
+AB1D:00040007 ! void CTabChanged(CTabHandle ctab)
+AB1D:00040008 ! void PixPatChanged(PixPatHandle ppat)
+AB1D:00040009 ! void PortChanged(GrafPtr port)
+AB1D:0004000A ! void GDeviceChanged(GDHandle gdh)
+AB1D:0004000B ! void AllowPurgePixels(PixMapHandle pm)
+AB1D:0004000C ! void NoPurgePixels(PixMapHandle pm)
+AB1D:0004000D ! long GetPixelsState(PixMapHandle pm)
+AB1D:0008000E ! void SetPixelsState(PixMapHandle pm, long state)
+AB1D:0004000F ! Ptr GetPixBaseAddr(PixMapHandle pm)
+AB1D:00040012 ! GDHandle GetGWorldDevice(GWorldPtr offscreenGWorld)
+AB1D:00040013 ! Boolean QDDone(GrafPtr port)
+AB1D:00000014 ! long OffscreenVersion(void)
+AB1D:00040016 ! Boolean PixMap32Bit(PixMapHandle pm)
+AB1D:00040017 ! PixMapHandle GetGWorldPixMap(GWorldPtr offscreenGWorld)
+# the Palette Manager (a direct screen: palettes give colours, change none)
+AA90 ! void InitPalettes(void)
+AA91 ! PaletteHandle NewPalette(short entries, CTabHandle srcColors, short srcUsage, short srcTolerance)
+AA92 ! PaletteHandle GetNewPalette(short paletteID)
+AA93 ! void DisposePalette(PaletteHandle srcPalette)
+AA94 ! void ActivatePalette(WindowPtr srcWindow)
+AA95 ! void NSetPalette(WindowPtr dstWindow, PaletteHandle srcPalette, short nCUpdates)
+AA96 ! PaletteHandle GetPalette(WindowPtr srcWindow)
+AA97 ! void PmForeColor(short dstEntry)
+AA98 ! void PmBackColor(short dstEntry)
+AA9B ! void GetEntryColor(PaletteHandle srcPalette, short srcEntry, RGBColor *dstRGB)
+AA9C ! void SetEntryColor(PaletteHandle dstPalette, short dstEntry, const RGBColor *srcRGB)
+AA9D ! void GetEntryUsage(PaletteHandle srcPalette, short srcEntry, short *dstUsage, short *dstTolerance)
+AA9E ! void SetEntryUsage(PaletteHandle dstPalette, short dstEntry, short srcUsage, short srcTolerance)
+
+# ---- the Print Manager (_PrGlue, a long selector pushed last; mac68k/printing.inc) ----
+A8FD@BA000000 ! short PrError(void)
+A8FD@C0000200 ! void PrSetError(short iErr)
+A8FD@C8000000 ! void PrOpen(void)
+A8FD@D0000000 ! void PrClose(void)
+A8FD@80000000 ! void PrDrvrOpen(void)
+A8FD@88000000 ! void PrDrvrClose(void)
+A8FD@A0000E00 ! void PrCtlCall(short iWhichCtl, long lParam1, long lParam2, long lParam3)
+A8FD@94000000 ! Handle PrDrvrDCE(void)
+A8FD@9A000000 ! short PrDrvrVers(void)
+A8FD@20040480 ! void PrintDefault(THPrint hPrint)
+A8FD@52040498 ! Boolean PrValidate(THPrint hPrint)
+A8FD@2A040484 ! Boolean PrStlDialog(THPrint hPrint)
+A8FD@32040488 ! Boolean PrJobDialog(THPrint hPrint)
+A8FD@3C04040C ! TPPrDlg PrStlInit(THPrint hPrint)
+A8FD@44040410 ! TPPrDlg PrJobInit(THPrint hPrint)
+A8FD@4A040894 ! Boolean PrDlgMain(THPrint hPrint, ProcPtr pDlgInit)
+A8FD@5804089C ! void PrJobMerge(THPrint hPrintSrc, THPrint hPrintDst)
+A8FD@04000C00 ! TPPrPort PrOpenDoc(THPrint hPrint, TPPrPort pPrPort, Ptr pIOBuf)
+A8FD@08000484 ! void PrCloseDoc(TPPrPort pPrPort)
+A8FD@10000808 ! void PrOpenPage(TPPrPort pPrPort, TPRect pPageFrame)
+A8FD@1800040C ! void PrClosePage(TPPrPort pPrPort)
+A8FD@60051480 ! void PrPicFile(THPrint hPrint, TPPrPort pPrPort, Ptr pIOBuf, Ptr pDevBuf, TPrStatus *prStatus)
+A8FD@70070480 ! void PrGeneral(Ptr pData)
 """
 
 # Traps that take a selector and dispatch on it: the dispatcher's routine
 # for each (sp_Name). Their calls are the TRAPS lines with "WORD:SS" (the
-# selector in D0) or "WORD/SS" (the selector pushed as a word last).
+# selector in D0) or "WORD/SS" (the selector pushed as a word last); a
+# 4- or 8-digit selector after ':' goes in D0 as a word or a long, and
+# "WORD@SSSSSSSS" pushes a long selector last (the Print Manager's _PrGlue).
 SELECTOR_DISPATCH = {0xAA52: "HighLevelFSDispatch", 0xA9EA: "Pack3", 0xA9E7: "Pack0", 0xA9ED: "Pack6",
                      0xA88F: "OSDispatch", 0xAA68: "DialogDispatch",
                      # long selectors, written by hand (no SDK prototypes yet)
-                     0xA8B5: "ScriptUtil", 0xA8FD: "PrGlue", 0xA800: "SoundDispatch"}
+                     0xA8B5: "ScriptUtil", 0xA8FD: "PrGlue", 0xA800: "SoundDispatch",
+                     0xAB1D: "QDExtensions", 0xAAA2: "PaletteDispatch"}
 
 # Toolbox traps that take their parameters in registers: written by hand
 # in dispatch.c, and in sdk68k/osglue.s for the SDK.
@@ -667,16 +762,20 @@ TYPES = {
     "Ptr *": ("l", 4), "Boolean *": ("l", 4), "Ptr": ("l", 4),
     "SndChannelPtr": ("l", 4), "SndChannelPtr *": ("l", 4), "const SndCommand *": ("l", 4),
     "SndCommand *": ("l", 4),
+    "GWorldPtr *": ("l", 4), "CGrafPtr *": ("l", 4), "GDHandle *": ("l", 4), "PixMapHandle *": ("l", 4),
+    "TPRect": ("l", 4), "TPrStatus *": ("l", 4), "Size": ("l", 4),
 }
-HANDLES = ("GrafPtr", "RgnHandle", "PolyHandle", "WindowPtr", "MenuHandle", "Handle", "ControlHandle",
+HANDLES = ("CGrafPtr", "GWorldPtr", "GDHandle", "PixMapHandle", "CTabHandle", "PaletteHandle", "PixPatHandle",
+           "THPrint", "TPPrPort", "TPPrDlg", "DeviceLoopDrawingUPP", "ProcPtr",
+           "GrafPtr", "RgnHandle", "PolyHandle", "WindowPtr", "MenuHandle", "Handle", "ControlHandle",
            "TEHandle", "DialogPtr", "StringHandle", "CursHandle", "PatHandle", "PicHandle", "ListHandle")
 for h in HANDLES:
     TYPES[h] = ("l", 4)
-RESULTS = {"void": "v", "short": "w", "OSErr": "w", "Boolean": "b", "long": "l", "ControlActionProc": "l", "Ptr": "l"}
+RESULTS = {"void": "v", "short": "w", "OSErr": "w", "QDErr": "w", "Boolean": "b", "long": "l", "ControlActionProc": "l", "Ptr": "l"}
 for h in HANDLES:
     RESULTS[h] = "l"
 
-PROTO = re.compile(r"^([0-9A-F]{4})(?:([:/])([0-9A-F]{2}))?\s+(!?)\s*(.+?)\s+(\w+)\((.*)\)\s*(?:=(\w+))?$")
+PROTO = re.compile(r"^([0-9A-F]{4})(?:([:/@])([0-9A-F]{8}|[0-9A-F]{4}|[0-9A-F]{2}))?\s+(!?)\s*(.+?)\s+(\w+)\((.*)\)\s*(?:=(\w+))?$")
 
 
 class Trap:
@@ -823,7 +922,7 @@ def kernel(out):
                  "static const struct seltrap sel_traps[] = {\n")
     for t in traps:
         if t.how:
-            lines.append("    { 0x%04x, %d, %d, %d, \"%s\" },\n"
+            lines.append("    { 0x%04x, 0x%xu, %d, %d, \"%s\" },\n"
                          % (t.word, t.sel, t.argbytes, {"v": 0, "w": 2, "b": 2, "l": 4}[RESULTS[t.result]], t.name))
     lines.append("};\n")
     with open(out, "w") as f:
@@ -874,6 +973,8 @@ REG_GLUE = [
     ("StringToNum", LD_A0_4 + [0x3F3C, 1, 0xA9EE, 0x226F, 8, 0x2280] + RTS),   # move.l d0,(a1)
     ("SecondsToDate", LD_D0_4 + LD_A0_8 + [0xA9C6] + RTS),
     ("DateToSeconds", LD_A0_4 + [0xA9C7, 0x226F, 8, 0x2280] + RTS),          # move.l d0,(a1)
+    # SetPalette(win, pal, cUpdates: Boolean): _NSetPalette's trap, a Boolean pushed as a word
+    ("SetPalette", LINK_A6 + SAVE_D2 + [PUSH_L, 8, PUSH_L, 12, PUSH["b"], 19, 0xAA95] + UNLK_RTS),
     ("Delay", LD_A0_4 + [0xA03B, 0x226F, 8, 0x2209, 0x6702, 0x2280] + RTS),   # move.l a1,d1 / beq.s
 ]
 # The File Manager's parameter-block calls: OSErr PBxxxSync(void *pb). A0 =
@@ -957,6 +1058,12 @@ def glue():
                 w += [PUSH_L, slot]
         if t.how == "/":
             w += [0x3F3C, t.sel]            # move.w #selector,-(sp)
+        elif t.how == "@":
+            w += [0x2F3C, t.sel >> 16, t.sel & 0xFFFF]     # move.l #selector,-(sp)
+        elif t.how == ":" and t.sel > 0xFFFF:
+            w += [0x203C, t.sel >> 16, t.sel & 0xFFFF]     # move.l #selector,d0
+        elif t.how == ":" and t.sel > 0x7F:
+            w += [0x303C, t.sel]            # move.w #selector,d0
         elif t.how == ":":
             w += [0x7000 | t.sel]           # moveq #selector,d0
         w += [t.word] + TAKE[r] + UNLK_RTS

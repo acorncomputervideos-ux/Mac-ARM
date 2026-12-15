@@ -841,8 +841,8 @@ static void test_gazette(const char *path)
     CHECK(line_is(7, "StringToDate: 12/25/2026, a Friday, day 359; 10 characters, status 2"), "Gazette: Script Manager dates");
     CHECK(line_is(8, "KeyTranslate: Aq; a senten\xc9 (truncated); time goes on"), "Gazette: KeyTranslate, TruncString, Microseconds");
     CHECK(line_is(9, "TempNewHandle: 1000 bytes (the size is right); some free"), "Gazette: temporary memory");
-    CHECK(line_is(11, "Print Manager: PrError -43, a page of 540 x 720 at 72 dpi; a standard filter"),
-          "Gazette: Print Manager (no printer), GetStdFilterProc");
+    CHECK(line_is(11, "Print Manager: PrError 0, a page of 540 x 720 at 72 dpi; a standard filter"),
+          "Gazette: Print Manager (the PDF printer), GetStdFilterProc");
     struct step q[] = { { CMDKEY, 'q', 0 } };
     run_script(q, 1);
     run_to_end("Gazette", 20000000);
@@ -893,6 +893,83 @@ static void test_courier(const char *path)
     CHECK(app.done && !app.crashed, "Command-Q quits Courier through its quit handler (%s)", app.why);
     printf("  Courier%s: %llu instructions, %llu Toolbox calls\n", app.ppc ? " (PowerPC)" : "", ran(&app),
            calls(&app));
+    mac68k_unload(&app);
+    CloseResFile(rf);
+}
+
+static const char *outdir;
+
+static bool has_bytes(const void *data, uint32_t len, const char *what, size_t n)
+{
+    const char *d = data;
+    for (uint32_t i = 0; i + n <= len; i++)
+        if (!memcmp(d + i, what, n))
+            return true;
+    return false;
+}
+
+/* ---- Poster, built with Retro68 (apps68k/retro68/poster): Colour
+ * QuickDraw's devices, an offscreen world, and printing to PDF ----
+ * Its window's content is at (40, 50): the poster (500 x 306) above a
+ * status line. */
+static void test_poster(const char *path, bool ppc)
+{
+    int16_t rf = open_appledouble(path);
+    CHECK(is_app(rf), "Poster is an application");
+    if (rf <= 0)
+        return;
+    UseResFile(rf);
+    if (launch(rf, "Poster")) {
+        CloseResFile(rf);
+        return;
+    }
+    struct step idle[] = { { MOVE, 300, 300 }, { MOVE, 301, 300 }, { MOVE, 300, 300 } };
+    drive(idle, 3);
+    CHECK(!app.crashed, "Poster runs (%s)", app.why);
+    /* the sun at the middle of the poster */
+    uint32_t sun = px(40 + 250, 50 + 153);
+    CHECK(sun >> 16 > 0xF0 && (sun >> 8 & 0xFF) > 0xC0 && (sun & 0xFF) < 0x40, "Poster: the sun, in RGB (%06x)", sun);
+    /* the GWorld's tile, written pixel by pixel, copied to the window at (392, 230) */
+    CHECK(px(40 + 392 + 1, 50 + 230 + 1) == 0x023C04, "Poster: the GWorld's pixels reach the window (%06x)",
+          px(40 + 392 + 1, 50 + 230 + 1));
+    CHECK(px(40 + 392 + 9, 50 + 230 + 1) == 0x18C804, "Poster: the tile's checks (%06x)", px(40 + 392 + 9, 50 + 230 + 1));
+    vfs_delete("/boot/Printouts");
+    struct step print[] = { { CMDKEY, 'p', 0 }, { KEY, '\r', 0 }, { MOVE, 300, 300 }, { MOVE, 301, 300 } };
+    drive(print, 4);
+    CHECK(!app.crashed, "Poster prints (%s)", app.why);
+    const char *pdf = "/boot/Printouts/Poster.pdf";
+    struct vfs_dirent d;
+    void *data = NULL;
+    uint32_t len = 0;
+    bool there = !vfs_stat(pdf, &d) && d.type == FOUR_CC('P', 'D', 'F', ' ');
+    CHECK(there, "Print makes Printouts/Poster.pdf, a 'PDF ' file");
+    if (there && !vfs_read_file(pdf, &data, &len, 1u << 22)) {
+        CHECK(len > 1000 && !memcmp(data, "%PDF-", 5), "Poster.pdf is a PDF (%u bytes)", len);
+        CHECK(has_bytes(data, len, "/Count 2", 8) && has_bytes(data, len, "/Title (Poster)", 15),
+              "two pages, titled after the window");
+        CHECK(has_bytes(data, len, "/MediaBox [0 0 612 792]", 23), "on US Letter");
+        CHECK(has_bytes(data, len, "/Subtype /Image", 15), "the GWorld's tile, copied with CopyBits, is an image in it");
+        kfree(data);
+    }
+    /* print again: a second file, not over the first */
+    drive(print, 4);
+    CHECK(!vfs_stat("/boot/Printouts/Poster 2.pdf", &d), "printing again makes Poster 2.pdf");
+    char out[256];
+    snprintf(out, sizeof out, "%s/poster%s.pdf", outdir, ppc ? "-ppc" : "");
+    if (!vfs_read_file(pdf, &data, &len, 1u << 22)) {
+        FILE *f = fopen(out, "wb");
+        if (f) {
+            fwrite(data, 1, len, f);
+            fclose(f);
+        }
+        kfree(data);
+    }
+    struct step quit[] = { { CMDKEY, 'q', 0 }, { MOVE, 300, 300 } };
+    drive(quit, 2);
+    run_to_end("Poster", 20000000);
+    CHECK(app.done && !app.crashed, "Command-Q quits Poster (%s)", app.why);
+    printf("  Poster%s: %llu instructions, %llu %s\n", ppc ? " (PowerPC)" : "", ran(&app),
+           ppc ? calls(&app) : (unsigned long long)app.traps, ppc ? "calls" : "traps");
     mac68k_unload(&app);
     CloseResFile(rf);
 }
@@ -1142,6 +1219,7 @@ int main(int argc, char **argv)
 
     /* ---- the hand-written programs ---- */
     char path[512];
+    outdir = argv[3];
     snprintf(path, sizeof path, "%s/traps.rsrc", argv[3]);
     int16_t rf = open_path(path);
     CHECK(mac68k_is_app(rf), "traps.rsrc is a 68k application");
@@ -1400,6 +1478,11 @@ int main(int argc, char **argv)
         test_courier(courier);
     else
         printf("  (NINEFOLD_COURIER not set: Courier, built with Retro68, was not tried)\n");
+    const char *poster = getenv("NINEFOLD_POSTER");
+    if (poster && card && jotter)
+        test_poster(poster, false);
+    else
+        printf("  (NINEFOLD_POSTER or the card not given: Poster, built with Retro68, was not tried)\n");
     const char *telegraph = getenv("NINEFOLD_TELEGRAPH");
     if (courier && telegraph && card && jotter)
         test_telegraph(courier, telegraph);
@@ -1422,6 +1505,9 @@ int main(int argc, char **argv)
     const char *tally = getenv("NINEFOLD_PPC_TALLY");
     if (tally)
         test_tally(tally);
+    const char *poster_ppc = getenv("NINEFOLD_PPC_POSTER");
+    if (poster_ppc && card && jotter)
+        test_poster(poster_ppc, true);
     if (!almanac_ppc)
         printf("  (NINEFOLD_PPC_ALMANAC not set: no PowerPC applications were tried; see docs/PPC.md)\n");
 

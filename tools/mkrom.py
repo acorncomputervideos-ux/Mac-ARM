@@ -147,6 +147,23 @@ DITLS = {
             (BUTTON, (64, 252, 84, 332), "Desktop"), (STATTEXT | DISABLED, (34, 252, 50, 340), ""),
             (STATTEXT | DISABLED, (148, 12, 164, 232), "Save as:"),
             (EDITTEXT, (174, 15, 190, 229), "")],
+    # The Print Manager (src/mac68k/printing.inc): Page Setup and Print, with the IDs
+    # printer drivers used. Page Setup: 1 OK, 2 Cancel, 4 US Letter, 5 A4, 7 Portrait,
+    # 8 Landscape. Print: 1 Print, 2 Cancel, 5 All, 6 From, 7 first page, 9 last page.
+    -8192: [(BUTTON, (130, 266, 150, 344), "OK"), (BUTTON, (130, 178, 150, 256), "Cancel"),
+            (STATTEXT | DISABLED, (14, 20, 30, 110), "Paper:"),
+            (RADIO, (12, 116, 30, 230), "US Letter"), (RADIO, (12, 236, 30, 344), "A4"),
+            (STATTEXT | DISABLED, (44, 20, 60, 110), "Orientation:"),
+            (RADIO, (42, 116, 60, 230), "Portrait"), (RADIO, (42, 236, 60, 344), "Landscape"),
+            (STATTEXT | DISABLED, (76, 20, 120, 344),
+             "Pages have half-inch margins and are printed at 72 dots per inch.")],
+    -8191: [(BUTTON, (130, 266, 150, 344), "Print"), (BUTTON, (130, 178, 150, 256), "Cancel"),
+            (STATTEXT | DISABLED, (12, 20, 46, 344),
+             "Ninefold prints to a PDF file in the Printouts folder on the card."),
+            (STATTEXT | DISABLED, (60, 20, 76, 70), "Pages:"),
+            (RADIO, (58, 76, 76, 136), "All"), (RADIO, (84, 76, 102, 136), "From:"),
+            (EDITTEXT, (86, 142, 100, 182), "1"), (STATTEXT | DISABLED, (86, 192, 102, 212), "to"),
+            (EDITTEXT, (86, 218, 100, 258), "")],
     -3996: [(BUTTON, (90, 300, 110, 380), "Replace"), (BUTTON, (90, 210, 110, 290), "Cancel"),
             (STATTEXT | DISABLED, (10, 74, 80, 384),
              "An item named \"^0\" already exists in this location. Do you want to replace it?")],
@@ -156,7 +173,8 @@ ALERTS = [(128, 122, 400, 128), (129, 122, 400, 129), (130, 122, 400, 130),    #
 MOVABLE_DBOX = 5
 DBOX = 1
 DIALOGS = [(128, 128, 364, MOVABLE_DBOX, "New Folder", 131),                  # id, height, width, proc, title, DITL
-           (-6042, 196, 344, DBOX, "", -6042), (-6043, 212, 344, DBOX, "", -6043)]                  # id, height, width, proc, title, DITL
+           (-6042, 196, 344, DBOX, "", -6042), (-6043, 212, 344, DBOX, "", -6043),
+           (-8192, 160, 364, MOVABLE_DBOX, "Page Setup", -8192), (-8191, 160, 364, MOVABLE_DBOX, "Print", -8191)]                  # id, height, width, proc, title, DITL
 
 # The shell's windows: ID = 128 + kind (the kind is also the refCon).
 # Bounds are the content area in global coordinates, for a 1024x768 screen.

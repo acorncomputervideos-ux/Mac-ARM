@@ -1122,8 +1122,101 @@ void ScrollRect(const Rect *r, int16_t dh, int16_t dv, RgnHandle update)
 /* ---- ports ---- */
 #define PM_SIZE 50
 
+/* ---- colour tables ----
+ * A CTab is ctSeed (4), ctFlags (2), ctSize (2: entries - 1), then
+ * ColorSpecs of value (2) and an RGBColor (6) (Imaging With QuickDraw 4-90).
+ * Direct pixmaps get a shared, empty one in the system heap, since programs
+ * may look at pmTable whatever the depth. */
+static Handle direct_ctab, mono_ctab;
+static uint32_t ctab_seed = 1024;
+
+uint32_t qd_new_ctseed(void) { return ++ctab_seed; }
+
+static Handle make_ctab(int n, uint32_t seed)
+{
+    Handle h = NewHandleClear(8 + 8 * (Size)n);
+    if (!h)
+        return 0;
+    wr32(deref(h), seed);
+    wr16(deref(h) + 6, (uint16_t)(n - 1));
+    return h;
+}
+
+static void ctab_set(Handle ct, int i, uint8_t r, uint8_t g, uint8_t b)
+{
+    uint32_t e = deref(ct) + 8 + 8 * (uint32_t)i;
+    wr16(e, (uint16_t)i);
+    wr16(e + 2, (uint16_t)(r * 0x101));
+    wr16(e + 4, (uint16_t)(g * 0x101));
+    wr16(e + 6, (uint16_t)(b * 0x101));
+}
+
+static Handle shared_ctab(Handle *slot, int depth)
+{
+    if (*slot && deref(*slot))
+        return *slot;
+    THz z = GetZone();
+    SetZone(SystemZone());
+    *slot = depth == 1 ? make_ctab(2, 1) : make_ctab(0, (uint32_t)depth);
+    if (*slot && depth == 1) {
+        ctab_set(*slot, 0, 255, 255, 255);
+        ctab_set(*slot, 1, 0, 0, 0);
+    }
+    SetZone(z);
+    return *slot;
+}
+
+Handle qd_direct_ctab(void) { return shared_ctab(&direct_ctab, 32); }
+bool qd_shared_ctab(Handle h) { return h && (h == direct_ctab || h == mono_ctab); }
+
+/* The standard colour tables, made the way Inside Macintosh describes them
+ * (Imaging With QuickDraw 4-27): 'clut' 1, 2, 4 and 8 for colour screens of
+ * those depths, 33-36 and 40 the gray ones. 8 bits: the 6x6x6 cube from
+ * white down (without black), ramps of ten reds, greens, blues and grays,
+ * then black. Values are Ninefold's own reckoning; programs that need the
+ * exact Apple tables bring their own 'clut'. */
+Handle qd_std_ctab(int16_t id)
+{
+    static const uint8_t four[16][3] = {
+        { 255, 255, 255 }, { 252, 243, 5 }, { 255, 100, 2 }, { 221, 8, 6 },
+        { 242, 8, 132 }, { 70, 0, 165 }, { 0, 0, 212 }, { 2, 171, 234 },
+        { 31, 183, 20 }, { 0, 100, 17 }, { 86, 44, 5 }, { 144, 113, 58 },
+        { 192, 192, 192 }, { 128, 128, 128 }, { 64, 64, 64 }, { 0, 0, 0 },
+    };
+    int depth = id > 32 ? id - 32 : id;
+    bool grays = id > 32;
+    if (!(depth == 1 || depth == 2 || depth == 4 || depth == 8) || (id > 32 && id != 33 && id != 34 && id != 36 && id != 40) || (id < 32 && id > 8))
+        return 0;
+    int n = 1 << depth;
+    Handle ct = make_ctab(n, (uint32_t)id);
+    if (!ct)
+        return 0;
+    for (int i = 0; i < n; i++) {
+        uint8_t r, g, b;
+        if (grays || depth <= 2) {
+            r = g = b = (uint8_t)(255 - i * 255 / (n - 1));
+        } else if (depth == 4) {
+            r = four[i][0], g = four[i][1], b = four[i][2];
+        } else if (i < 215) {
+            static const uint8_t lv[6] = { 255, 204, 153, 102, 51, 0 };
+            r = lv[i / 36], g = lv[i / 6 % 6], b = lv[i % 6];
+        } else if (i < 255) {
+            static const uint8_t ramp[10] = { 238, 221, 187, 170, 136, 119, 85, 68, 34, 17 };
+            int k = (i - 215) / 10, v = ramp[(i - 215) % 10];
+            r = (uint8_t)(k == 0 || k == 3 ? v : 0);
+            g = (uint8_t)(k == 1 || k == 3 ? v : 0);
+            b = (uint8_t)(k == 2 || k == 3 ? v : 0);
+        } else {
+            r = g = b = 0;
+        }
+        ctab_set(ct, i, r, g, b);
+    }
+    return ct;
+}
+
 static PixMapHandle new_pixmap(Ptr base, int16_t w, int16_t h, int16_t rowbytes)
 {
+    Handle ct = qd_direct_ctab();
     Handle pm = NewHandleClear(PM_SIZE);
     if (!pm)
         return 0;
@@ -1138,6 +1231,7 @@ static PixMapHandle new_pixmap(Ptr base, int16_t w, int16_t h, int16_t rowbytes)
     wr16(p + 32, 32);                           /* pixelSize */
     wr16(p + 34, 3);                            /* cmpCount */
     wr16(p + 36, 8);                            /* cmpSize */
+    wr32(p + 42, ct);                           /* pmTable */
     return pm;
 }
 
@@ -1323,8 +1417,21 @@ GrafPtr NewPortNative(bool col)
 void SetPortBits(Ptr bm)
 {
     if (color())
-        return;                                 /* SetPortPix for colour ports: later */
+        return;                                 /* SetPortPix for colour ports */
     memcpy(G(the_port + gpPortBits), G(bm), 14);
+}
+
+/* A colour port takes the PixMap itself; an old one its BitMap part. */
+void SetPortPix(PixMapHandle pm)
+{
+    if (!the_port || !pm || !deref(pm))
+        return;
+    if (color())
+        pw32(cpPortPixMap, pm);
+    else {
+        memcpy(G(the_port + gpPortBits), G(deref(pm)), 14);
+        wr16(the_port + gpPortBits + 4, rd16(deref(pm) + 4) & 0x3fff);
+    }
 }
 
 void PortSize(int16_t w, int16_t h)
@@ -1480,6 +1587,53 @@ void DisposePixMap32(PixMapHandle pm)
     if (pm && deref(pm))
         DisposePtr(rd32(deref(pm)));
     DisposeHandle(pm);
+}
+
+/* A 1-bit PixMap: pixelType 0 (indexed), one 1-bit component, the
+ * black-and-white colour table. */
+PixMapHandle NewPixMap1(int16_t w, int16_t h)
+{
+    int16_t rb = (int16_t)((w + 15) / 16 * 2);
+    Ptr px = NewPtrClear((Size)rb * h);
+    if (!px)
+        return 0;
+    PixMapHandle pm = new_pixmap(px, w, h, rb);
+    if (!pm) {
+        DisposePtr(px);
+        return 0;
+    }
+    uint32_t p = deref(pm);
+    wr16(p + 30, 0);
+    wr16(p + 32, 1);
+    wr16(p + 34, 1);
+    wr16(p + 36, 1);
+    wr32(p + 42, shared_ctab(&mono_ctab, 1));
+    return pm;
+}
+
+GWorldPtr qd_new_gworld_depth(const Rect *bounds, int depth)
+{
+    int16_t w = (int16_t)(bounds->right - bounds->left), h = (int16_t)(bounds->bottom - bounds->top);
+    if (w <= 0 || h <= 0 || (depth != 1 && depth != 32))
+        return 0;
+    GrafPtr save = the_port;
+    GrafPtr p = NewPortNative(true);
+    if (!p)
+        return 0;
+    PixMapHandle pm = depth == 1 ? NewPixMap1(w, h) : NewPixMap32(w, h);
+    if (!pm) {
+        CloseCPort(p);
+        DisposePtr(p);
+        the_port = save;
+        return 0;
+    }
+    DisposeHandle(rd32(p + cpPortPixMap));
+    wr32(p + cpPortPixMap, pm);
+    wr_rect(deref(pm) + 6, bounds);
+    wr_rect(p + gpPortRect, bounds);
+    RectRgn(rd32(p + gpVisRgn), bounds);
+    SetPort(save);
+    return p;
 }
 
 GWorldPtr qd_new_gworld(const Rect *bounds)

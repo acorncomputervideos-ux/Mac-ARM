@@ -90,8 +90,8 @@ the SD card. There is no Linux underneath, and it is not SheepShaver.
 > the Toolbox that ordinary programs call: the clipboard (Scrap Manager,
 > shared with TextEdit), dates, times and sorting (International
 > Utilities, with Ninefold's own US tables), the Script Manager's common
-> calls, the Process Manager's process list, temporary memory, a Print
-> Manager that reports there is no printer, pop-up menus, `PackBits` and
+> calls, the Process Manager's process list, temporary memory, the Print
+> Manager, pop-up menus, `PackBits` and
 > `KeyTranslate`; Gazette, an original sample, shows them. Milestone 8j
 > adds Apple events: the Apple Event Manager (Ninefold's own), the
 > required events for programs that take them (Open Application, and Open
@@ -156,7 +156,7 @@ the SD card. There is no Linux underneath, and it is not SheepShaver.
 > Retro68 is not included: you build it yourself if
 > you want it. No Apple ROM or
 > system software is used. Most real 68k software
-> still needs parts Ninefold doesn't have yet (printing, MacTCP, Colour QuickDraw's devices, a 68040),
+> still needs parts Ninefold doesn't have yet (MacTCP, a 68040, desk accessories),
 > and stops with a
 > message naming the missing call. PowerPC applications that need a
 > library Ninefold doesn't provide (Open Transport, QuickTime)
@@ -165,6 +165,11 @@ the SD card. There is no Linux underneath, and it is not SheepShaver.
 > (integer work, loads, stores and branches, and since 0.50.2 floating
 > point, which calls the interpreter's exact soft-float routines from the
 > translated code), which is much faster but not yet measured on a Pi.
+> Since 0.52 programs can print: the Print Manager makes a PDF of each
+> document in a Printouts folder on the card, with shapes and text as
+> vector graphics; and Colour QuickDraw's devices, offscreen graphics
+> worlds and palettes are there for programs that ask about the screen
+> ([docs/MAC68K.md](docs/MAC68K.md#colour-quickdraw-devices-and-printing-052)).
 > See [docs/ROADMAP.md](docs/ROADMAP.md).
 
 **The logo** is the Ninefold OS "9" face, with the Indigo Computers

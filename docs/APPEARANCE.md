@@ -72,6 +72,7 @@ Milestone 12 also adds 36 traps that ordinary 68k programs call:
   `InitPack`, `SystemEdit` and others
 
 See [MAC68K.md](MAC68K.md). Colour QuickDraw's graphics devices and
-palettes, the Time Manager, the Notification Manager and desk
+palettes came in 0.52 (see
+[MAC68K.md](MAC68K.md#colour-quickdraw-devices-and-printing-052)). The Time Manager, the Notification Manager and desk
 accessories are still missing. A program that calls one of them stops
 with a message naming the call.

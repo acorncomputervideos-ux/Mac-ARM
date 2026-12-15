@@ -224,6 +224,15 @@ void DisposePixMap32(PixMapHandle pm);
 
 /* Offscreen graphics worlds (32-bit only for now). */
 GWorldPtr qd_new_gworld(const Rect *bounds);
+GWorldPtr qd_new_gworld_depth(const Rect *bounds, int depth);     /* 1 or 32 */
+PixMapHandle NewPixMap1(int16_t width, int16_t height);
+void SetPortPix(PixMapHandle pm);
+/* Colour tables (CTab handles): the shared empty one direct pixmaps point
+ * to, the standard 'clut's, and a new seed for a changed table. */
+Handle qd_direct_ctab(void);
+bool qd_shared_ctab(Handle h);
+Handle qd_std_ctab(int16_t id);
+uint32_t qd_new_ctseed(void);
 void qd_dispose_gworld(GWorldPtr gw);
 PixMapHandle GetGWorldPixMap(GWorldPtr gw);
 

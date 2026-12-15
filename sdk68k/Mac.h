@@ -166,6 +166,18 @@ enum { lInitMsg = 0, lDrawMsg = 1, lHiliteMsg = 2, lCloseMsg = 3 };
 #define LFind(offset, len, cell, lh) LGetCellDataLocation(offset, len, cell, lh)
 typedef Handle TEHandle;
 
+/* Colour QuickDraw and the Print Manager: Ninefold's SDK passes these as
+ * opaque pointers and handles; their records are in Inside Macintosh:
+ * Imaging With QuickDraw. */
+typedef GrafPtr CGrafPtr, GWorldPtr;
+typedef Handle GDHandle, PixMapHandle, CTabHandle, PaletteHandle, PixPatHandle, THPrint;
+typedef GrafPtr TPPrPort;
+typedef Ptr TPPrDlg;
+typedef void *DeviceLoopDrawingUPP, *ProcPtr;
+typedef Rect *TPRect;
+typedef struct TPrStatus TPrStatus;
+typedef short QDErr;
+
 #pragma pack(pop)
 
 typedef Handle (*IgnoredProc)(void);

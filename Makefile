@@ -174,7 +174,7 @@ install: $(BUILD)/kernel8.img $(BUILD)/System.rsrc
 # Host-side unit tests for portable kernel code (needs dtc).
 HOSTCC ?= cc
 VFS_SRC := src/kernel/vfs.c src/kernel/fat.c src/kernel/hfs.c src/kernel/partition.c src/kernel/macfile.c src/kernel/macroman.c
-TB_QD := src/toolbox/theme.c src/toolbox/fixmath.c src/toolbox/quickdraw.c src/toolbox/picture.c src/toolbox/qdshapes.c src/toolbox/region.c src/toolbox/fonts.c src/toolbox/resource.c src/toolbox/memory.c src/toolbox/utils.c src/toolbox/scrap.c src/toolbox/intl.c src/toolbox/aem.c
+TB_QD := src/toolbox/print.c src/toolbox/theme.c src/toolbox/fixmath.c src/toolbox/quickdraw.c src/toolbox/picture.c src/toolbox/qdshapes.c src/toolbox/region.c src/toolbox/fonts.c src/toolbox/resource.c src/toolbox/memory.c src/toolbox/utils.c src/toolbox/scrap.c src/toolbox/intl.c src/toolbox/aem.c
 SANE_SRC := src/sane/xf.c src/sane/xdec.c src/sane/xelem.c src/sane/sane.c
 # libquadmath, where the host compiler has it, is the reference for SANE's elementary functions
 QUADMATH := $(shell echo 'int main(void){return 0;}' | $(HOSTCC) -x c - -lquadmath -o /dev/null 2>/dev/null && echo -DHAVE_QUADMATH -lquadmath)
@@ -247,6 +247,10 @@ test: $(BUILD)/System.rsrc $(BUILD)/ROM.rsrc $(BUILD)/apps/Sketch.elf $(M68K_APP
 	python3 tests/host/mk_pict_tests.py $(BUILD)/tests/pict
 	$(HOSTCC) -std=c11 -O1 -Wall -Wextra -Isrc/include -Isrc tests/host/test_picture.c $(TB_QD) -o $(BUILD)/tests/test_picture
 	$(BUILD)/tests/test_picture $(BUILD)/System.rsrc $(BUILD)/tests/pict
+	@# Printing: QuickDraw pages to PDF, read back by poppler (pdfinfo, pdftoppm) where installed
+	@mkdir -p $(BUILD)/tests/print
+	$(HOSTCC) -std=c11 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined -Isrc/include -Isrc tests/host/test_print.c $(TB_QD) -o $(BUILD)/tests/test_print
+	$(BUILD)/tests/test_print $(BUILD)/System.rsrc $(BUILD)/tests/print
 	@# JPEG (desktop pictures): against Pillow's libjpeg, damaged files under ASan
 	@if python3 -c "import PIL" 2>/dev/null; then \
 	  rm -rf $(BUILD)/tests/jpeg && python3 tests/host/mk_jpeg_tests.py $(BUILD)/tests/jpeg art/wallpapers/*.jpg && \
@@ -334,7 +338,7 @@ test: $(BUILD)/System.rsrc $(BUILD)/ROM.rsrc $(BUILD)/apps/Sketch.elf $(M68K_APP
 	python3 tests/host/mk_mac68k_tests.py $(BUILD)/tests/mac68k 129
 	$(HOSTCC) -std=c11 -O1 -Wall -Wextra -DHOST_TEST -Isrc/include -Isrc tests/host/test_mac68k.c src/mac68k/dispatch.c src/toolbox/kchr.c src/m68k/m68k.c src/ppc/ppc.c src/ppc/pef.c src/ppc/mathlib.c src/ppc/stdclib.c src/toolbox/lists.c src/toolbox/sound.c src/toolbox/filemgr.c src/toolbox/stdfile.c src/toolbox/resource_vfs.c $(VFS_SRC) src/toolbox/dialogs.c src/toolbox/textedit.c src/toolbox/controls.c src/toolbox/menus.c src/toolbox/windows.c src/toolbox/eventmgr.c $(TB_QD) $(SANE_SRC) -o $(BUILD)/tests/test_mac68k
 	python3 tools/mksdimg.py $(BUILD)/tests/mac68k.img --sample > /dev/null
-	$(if $(R68_APPS),NINEFOLD_ALMANAC=$(BUILD)/apps68k/._Almanac NINEFOLD_INTEREST=$(BUILD)/apps68k/._Interest NINEFOLD_PLOTTER=$(BUILD)/apps68k/._Plotter NINEFOLD_GAZETTE=$(BUILD)/apps68k/._Gazette NINEFOLD_COURIER=$(BUILD)/apps68k/._Courier NINEFOLD_TELEGRAPH=$(BUILD)/apps68k/._Telegraph )$(if $(PPC_APPS),NINEFOLD_PPC_ALMANAC=$(BUILD)/appsppc/._Almanac NINEFOLD_PPC_COURIER=$(BUILD)/appsppc/._Courier NINEFOLD_PPC_TELEGRAPH=$(BUILD)/appsppc/._Telegraph NINEFOLD_PPC_ABACUS=$(BUILD)/appsppc/._Abacus NINEFOLD_PPC_TALLY=$(BUILD)/appsppc/._Tally )$(BUILD)/tests/test_mac68k $(BUILD)/ROM.rsrc $(BUILD)/System.rsrc $(BUILD)/tests/mac68k $(if $(M68K_APPS),$(dir $(firstword $(M68K_APPS)))._Hello68k $(BUILD)/tests/mac68k.img $(dir $(firstword $(M68K_APPS)))._Jotter)
+	$(if $(R68_APPS),NINEFOLD_ALMANAC=$(BUILD)/apps68k/._Almanac NINEFOLD_INTEREST=$(BUILD)/apps68k/._Interest NINEFOLD_PLOTTER=$(BUILD)/apps68k/._Plotter NINEFOLD_GAZETTE=$(BUILD)/apps68k/._Gazette NINEFOLD_COURIER=$(BUILD)/apps68k/._Courier NINEFOLD_TELEGRAPH=$(BUILD)/apps68k/._Telegraph NINEFOLD_POSTER=$(BUILD)/apps68k/._Poster )$(if $(PPC_APPS),NINEFOLD_PPC_ALMANAC=$(BUILD)/appsppc/._Almanac NINEFOLD_PPC_COURIER=$(BUILD)/appsppc/._Courier NINEFOLD_PPC_TELEGRAPH=$(BUILD)/appsppc/._Telegraph NINEFOLD_PPC_ABACUS=$(BUILD)/appsppc/._Abacus NINEFOLD_PPC_TALLY=$(BUILD)/appsppc/._Tally NINEFOLD_PPC_POSTER=$(BUILD)/appsppc/._Poster )$(BUILD)/tests/test_mac68k $(BUILD)/ROM.rsrc $(BUILD)/System.rsrc $(BUILD)/tests/mac68k $(if $(M68K_APPS),$(dir $(firstword $(M68K_APPS)))._Hello68k $(BUILD)/tests/mac68k.img $(dir $(firstword $(M68K_APPS)))._Jotter)
 
 # Reference results for the 68k interpreter (docs/M68K.md): a few minutes each.
 M68K_PYTHON ?= python3

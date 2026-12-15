@@ -8,7 +8,7 @@
  * the process it runs as (Process Manager), a round trip through the
  * clipboard (Scrap Manager), PackBits and UnpackBits, a date read back
  * from text and its weekday (Script Manager), KeyTranslate, TruncString,
- * Microseconds, temporary memory, and the Print Manager (no printer). File > Quit or Command-Q quits.
+ * Microseconds, temporary memory, and the Print Manager. File > Quit or Command-Q quits.
  */
 #include <Multiverse.h>
 

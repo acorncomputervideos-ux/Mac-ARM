@@ -267,7 +267,7 @@ word is the routine's number. When the application calls it, the
 interpreter stops at the `sc`, and Ninefold looks at r2 to see which
 routine it was.
 
-Most routines (603 at present) are run through the 68k Toolbox Ninefold
+Most routines (690 at present) are run through the 68k Toolbox Ninefold
 already has: `tools/traps68k.py` holds, for every Toolbox call the 68k
 SDK knows, the 68k glue that pushes its arguments and makes the trap
 (or the selector and trap of a package or dispatcher). `traps68k.py ppc`

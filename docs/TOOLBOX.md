@@ -260,6 +260,49 @@ drawn entirely through QuickDraw calls in a colour port
 
 ![QuickDraw Demo in QEMU](media/ninefold-m6b-quickdraw.png)
 
+## Printing to PDF
+
+`src/toolbox/print.c` turns QuickDraw pictures into PDF pages; the Print
+Manager (`src/mac68k/printing.inc`, see
+[MAC68K.md](MAC68K.md#printing)) records each printed page as a picture
+with `OpenPicture` and hands it over with `pic_take`, which ends the
+recording and returns the picture's bytes without making a `PicHandle`.
+It is Ninefold's own code, written from the PICT format in *Inside
+Macintosh: Imaging With QuickDraw* (appendix A) and the PDF 1.4
+reference; it uses no PDF library.
+
+* `pdf_new`, `pdf_page` (a picture, the paper's size and where the page
+  sits on it), `pdf_pages`, `pdf_finish` (the document, with its title)
+  and `pdf_free`.
+* Each page is a content stream in QuickDraw's coordinates: one matrix
+  turns the page over (PDF counts up from the bottom) and moves it by the
+  margins. The picture's clip region and frame clip it.
+* Rectangles, ovals, rounded rectangles, arcs, polygons and regions are
+  PDF paths, filled or outlined. QuickDraw's pen hangs below and to the
+  right of the line: a frame is filled as the shape less the shape inset
+  by the pen (even-odd), and a line is the outline the pen rectangle
+  sweeps from one end to the other, so thick pens print as they draw.
+  Arcs use a table of sines every 3°; numbers are written in hundredths,
+  with no floating point (the kernel has none).
+* Colours are RGB. A pattern prints as the mix of its foreground and
+  background colours in the proportion of its bits (a 50% gray is
+  gray); `patXor` and the inverting modes use a Difference blend.
+* Text is set in the 14 standard PDF fonts with the Mac Roman encoding:
+  Times for serif families, Courier for monospaced ones, Symbol for
+  Symbol and Helvetica otherwise; bold and italic choose the face. Text
+  prints at the size asked for even when the screen only has a smaller
+  bitmap strike, as a PostScript printer prints it, so lines can be a
+  little longer on paper than on the screen.
+* Pixel images (`CopyBits` while recording, which always records 32-bit
+  pixels) become RGB image objects compressed with RunLength; with the
+  `srcOr` or transparent modes, white pixels are left out with a mask.
+* Pictures can be version 1 or 2; opcodes it doesn't draw (comments,
+  PostScript, QuickTime) are skipped by their lengths.
+
+`tests/host/test_print.c` draws two pages with QuickDraw into a picture,
+converts them, and checks the PDF with `pdfinfo` (structure, page count,
+title) and pixel by pixel after `pdftoppm` renders it.
+
 ## Event Manager (`src/toolbox/eventmgr.c`, `eventsrc.c`)
 
 - **Calls:** `GetNextEvent`, `WaitNextEvent` (sleep in ticks, `mouseRgn`

@@ -40,6 +40,7 @@
  * return ID, which the reply carries back. */
 struct stdc;
 struct mac68k_threads;
+struct mac68k_print;
 
 struct mac68k_ae {
     Handle ev;
@@ -116,6 +117,14 @@ struct mac68k_app {
      * Manager; ppc_switched: a call loaded another thread's registers */
     struct mac68k_threads *threads;
     bool ppc_switched;
+    /* Colour QuickDraw (cqd.inc): the current GDevice (TheGDevice), the
+     * last QDError, and which palette each window has (window -1: the
+     * application's default) */
+    uint32_t gdevice;
+    int16_t qd_err;
+    struct { uint32_t win, pal; } palettes[16];
+    /* the Print Manager (printing.inc) */
+    struct mac68k_print *print;
     int ppc_nrd;
     /* Its shared libraries (9f): the ones it imports, loaded before it,
      * and the ones it opens with GetSharedLibrary. Ninefold's own

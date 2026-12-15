@@ -14,6 +14,7 @@
  * the picture has so far, then the drawing opcode.
  */
 #include "toolbox/picture.h"
+#include "toolbox/print.h"
 #include "toolbox/qdint.h"
 #include "toolbox/resource.h"
 #include "toolbox/fonts.h"
@@ -418,6 +419,35 @@ void ClosePicture(void)
     }
     qd_free(rec.buf);
     memset(&rec, 0, sizeof rec);
+}
+
+/* The Print Manager's way of closing a picture: the recording itself,
+ * not a handle in the application's heap (print.h). */
+bool pic_take(uint8_t **buf, uint32_t *len)
+{
+    if (!rec.pic)
+        return false;
+    op(0x00FF);
+    PicHandle pic = rec.pic;
+    if (rec.port && rd32(rec.port + gpPicSave) == pic) {
+        wr32(rec.port + gpPicSave, 0);
+        GrafPtr saved = qd_port();
+        SetPort(rec.port);
+        ShowPen();
+        SetPort(saved);
+    }
+    DisposeHandle(pic);
+    bool ok = !rec.oom && rec.buf;
+    if (ok) {
+        rec.buf[0] = (uint8_t)(rec.len >> 8);
+        rec.buf[1] = (uint8_t)rec.len;
+        *buf = rec.buf;
+        *len = rec.len;
+    } else {
+        qd_free(rec.buf);
+    }
+    memset(&rec, 0, sizeof rec);
+    return ok;
 }
 
 void KillPicture(PicHandle pic)

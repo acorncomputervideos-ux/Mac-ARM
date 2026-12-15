@@ -875,6 +875,18 @@ def herald_app():
     return c
 
 
+def porter_app():
+    """Porter: a wooden crate with a hand truck's red handle behind it."""
+    c = Art()
+    c.line([(24, 3), (24, 27)], c8(190, 40, 40), 2)
+    c.line([(20, 3), (27, 3)], c8(190, 40, 40), 2)
+    c.rect(5, 11, 23, 27, lin_v(11, 27, c8(235, 190, 120), c8(185, 130, 60)), c8(110, 70, 25))
+    c.line([(5, 19), (23, 19)], c8(140, 95, 40), 1.2)
+    c.line([(6, 12), (22, 26)], c8(150, 100, 45), 1.2)
+    c.rect(2, 27, 28, 29, c8(80, 80, 90))
+    return c
+
+
 def custom_icon():
     """A file's own icon (kHasCustomIcon)."""
     c = Art()
@@ -1038,7 +1050,7 @@ ALL = None
 def preview(path):
     draws = [d for _, d in GENERIC] + [sample_app, sample_doc, sketch_app, notes_app, notes_doc, hello68k_app,
                                         jotter_app, jotter_doc, custom_icon, almanac_app, swatches_app,
-                                        interest_app, abacus_app, tally_app, plotter_app, gazette_app, courier_app, telegraph_app, poster_app, wire_app, relay_app, loom_app, metronome_app, herald_app,
+                                        interest_app, abacus_app, tally_app, plotter_app, gazette_app, courier_app, telegraph_app, poster_app, wire_app, relay_app, loom_app, metronome_app, herald_app, porter_app,
                                         sonar_app]
     scale, pad_ = 3, 4
     bg = (200, 200, 230)

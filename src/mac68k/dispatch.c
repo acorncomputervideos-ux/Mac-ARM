@@ -832,6 +832,7 @@ static bool da_event(struct mac68k_app *app, const EventRecord *e);
 #include "mac68k/deskmgr.inc"
 #include "mac68k/timemgr.inc"
 #include "mac68k/notify.inc"
+#include "mac68k/dragmgr.inc"
 
 static void res_note(struct mac68k_app *app, int16_t ref)
 {
@@ -1679,6 +1680,7 @@ static int32_t gestalt(uint32_t sel, uint32_t *resp)
     case FOUR_CC('a', 'd', 'd', 'r'): *resp = 5; return 0;        /* 32-bit addressing, capable */
     case FOUR_CC('v', 'm', ' ', ' '): *resp = 0; return 0;
     case FOUR_CC('e', 'v', 'n', 't'): *resp = 1; return 0;        /* gestaltAppleEventsPresent (8j) */
+    case FOUR_CC('d', 'r', 'a', 'g'): *resp = 1; return 0;        /* gestaltDragMgrAttr: gestaltDragMgrPresent (0.61) */
     case FOUR_CC('o', 't', 'a', 'n'):                             /* gestaltOpenTpt */
         /* Open Transport and its TCP/IP, present and loaded (Networking
          * with Open Transport: gestaltOpenTpt...Mask 1, 2, 0x10, 0x20) */
@@ -2371,6 +2373,7 @@ void mac68k_unload(struct mac68k_app *app)
     mt_free(app);                       /* MacTCP's streams close */
     tm_free(app);                       /* its timers stop */
     nm_free(app);                       /* its notifications go */
+    drag_free(app);                     /* and its drags */
     da_free_all(app);                   /* its desk accessories' files close */
     if (!app->ppc)
         jit68_report(app);

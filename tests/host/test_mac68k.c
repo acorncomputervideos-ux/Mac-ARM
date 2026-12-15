@@ -1117,6 +1117,50 @@ static void test_metronome(const char *path)
     CloseResFile(rf);
 }
 
+/* ---- Porter, built with Retro68 (apps68k/retro68/porter): the Drag
+ * Manager's calls and errors, then its crate dragged into the Dock window
+ * (tracking messages, the hilite, a promised flavour) and onto the
+ * desktop, where it isn't accepted. */
+static void test_porter(const char *path)
+{
+    int16_t rf = open_appledouble(path);
+    CHECK(is_app(rf), "Porter is an application");
+    if (rf <= 0)
+        return;
+    UseResFile(rf);
+    fake_reset();
+    if (launch(rf, "Porter")) {
+        CloseResFile(rf);
+        return;
+    }
+    struct step idle[] = { { MOVE, 300, 300 }, { MOVE, 301, 300 } };
+    drive(idle, 2);
+    const char *t = line_text(4);
+    size_t n = strlen(t);
+    CHECK(!app.crashed, "Porter runs (%s)", app.why);
+    CHECK(n > 11 && !strcmp(t + n - 11, ": all agree"), "Drag Manager calls (%s)", t);
+    printf("  Porter (68k): %s\n", t);
+    /* the crate (global 56,66 to 152,106) into the Dock (content 40,200 to 600,320) */
+    struct step drop[] = { { DOWN, 104, 86 }, { MOVE, 110, 90 }, { MOVE, 200, 150 }, { MOVE, 300, 250 },
+                           { MOVE, 302, 252 }, { UP, 302, 252 }, { MOVE, 302, 252 }, { MOVE, 303, 252 } };
+    drive(drop, 8);
+    t = line_text(1);
+    n = strlen(t);
+    CHECK(!app.crashed && n > 11 && !strcmp(t + n - 11, ": all agree"), "dropped in the Dock (%s)", t);
+    printf("  Porter (68k): %s\n", t);
+    struct step away[] = { { DOWN, 104, 86 }, { MOVE, 110, 90 }, { MOVE, 300, 400 }, { UP, 300, 400 },
+                           { MOVE, 300, 400 }, { MOVE, 301, 400 } };
+    drive(away, 6);
+    t = line_text(1);
+    CHECK(!app.crashed && !strcmp(t, "Not accepted there (-1857)"), "dropped on the desktop (%s)", t);
+    struct step quit[] = { { CMDKEY, 'q', 0 }, { MOVE, 300, 300 } };
+    drive(quit, 2);
+    run_to_end("Porter", 20000000);
+    CHECK(app.done && !app.crashed, "Command-Q quits Porter (%s)", app.why);
+    mac68k_unload(&app);
+    CloseResFile(rf);
+}
+
 /* ---- Herald, built with Retro68 (apps68k/retro68/herald): the Notification
  * Manager's errors, a request's response (at once here: no alert is
  * shown), NMRemove, and a response of -1 taking the request out. */
@@ -2395,6 +2439,9 @@ int main(int argc, char **argv)
     const char *herald = getenv("NINEFOLD_HERALD");
     if (herald)
         test_herald(herald);
+    const char *porter = getenv("NINEFOLD_PORTER");
+    if (porter)
+        test_porter(porter);
     const char *poster = getenv("NINEFOLD_POSTER");
     if (poster && card && jotter)
         test_poster(poster, false);

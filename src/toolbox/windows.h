@@ -72,6 +72,7 @@ void MoveWindow(WindowPtr w, int16_t h, int16_t v, bool front);
 void SizeWindow(WindowPtr w, int16_t width, int16_t height, bool update);
 void DragWindow(WindowPtr w, Point start, const Rect *bounds);
 int32_t DragGrayRgn(RgnHandle r, Point start, const Rect *limit, const Rect *slop, int16_t axis);
+void wm_xor_outline(RgnHandle r);           /* a gray outline (global), XORed: twice takes it away */
 int32_t GrowWindow(WindowPtr w, Point start, const Rect *sizeRect);   /* height << 16 | width, or 0 */
 bool TrackGoAway(WindowPtr w, Point p);
 bool TrackBox(WindowPtr w, Point p, int16_t part);

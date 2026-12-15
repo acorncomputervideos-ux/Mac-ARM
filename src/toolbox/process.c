@@ -183,6 +183,7 @@ static int whose(const EventRecord *e)
 
 static bool accept(const EventRecord *e) { return whose(e) == asker(); }
 static bool mine(WindowPtr w) { return owner_of(w) == asker(); }
+static bool window_mine(uint32_t w) { return mine(w); }
 
 static void show_process(int p);
 
@@ -952,6 +953,7 @@ void proc_init(void)
     mac68k_hooks.nm_post = nm_post;
     mac68k_hooks.nm_remove = nm_remove;
     mac68k_hooks.nm_alert_done = nm_alert_done;
+    mac68k_hooks.window_mine = window_mine;
     kprintf("process: %d Toolbox calls for native applications (API %d)\n", (int)ARRAY_SIZE(nf_table),
             NF_API_VERSION);
 }

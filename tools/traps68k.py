@@ -504,6 +504,49 @@ A83D/0E ! short TEFeatureFlag(short feature, short action, TEHandle hTE)
 # ---- Folder Manager (_AliasDispatch, the selector in D0; Inside Macintosh: Files) ----
 A823:00 ! OSErr FindFolder(short vRefNum, OSType folderType, Boolean createFolder, short *foundVRefNum, long *foundDirID)
 
+# ---- Drag Manager (_DragDispatch, the selector in D0; Inside Macintosh: Drag
+# and Drop). Names, selectors and parameters as in the Multiversal Interfaces
+# (DragMgr.yaml). DragRef is a pointer, DragItemRef a long.
+ABED:01 ! OSErr InstallTrackingHandler(ProcPtr trackingHandler, WindowPtr theWindow, void *handlerRefCon)
+ABED:02 ! OSErr InstallReceiveHandler(ProcPtr receiveHandler, WindowPtr theWindow, void *handlerRefCon)
+ABED:03 ! OSErr RemoveTrackingHandler(ProcPtr trackingHandler, WindowPtr theWindow)
+ABED:04 ! OSErr RemoveReceiveHandler(ProcPtr receiveHandler, WindowPtr theWindow)
+ABED:05 ! OSErr NewDrag(Ptr *theDrag)
+ABED:06 ! OSErr DisposeDrag(Ptr theDrag)
+ABED:07 ! OSErr AddDragItemFlavor(Ptr theDrag, long theItemRef, OSType theType, const void *dataPtr, Size dataSize, long theFlags)
+ABED:09 ! OSErr SetDragItemFlavorData(Ptr theDrag, long theItemRef, OSType theType, const void *dataPtr, Size dataSize, long dataOffset)
+ABED:0A ! OSErr SetDragSendProc(Ptr theDrag, ProcPtr sendProc, void *dragSendRefCon)
+ABED:0B ! OSErr SetDragInputProc(Ptr theDrag, ProcPtr inputProc, void *dragInputRefCon)
+ABED:0C ! OSErr SetDragDrawingProc(Ptr theDrag, ProcPtr drawingProc, void *dragDrawingRefCon)
+ABED:0D ! OSErr TrackDrag(Ptr theDrag, const EventRecord *theEvent, RgnHandle theRegion)
+ABED:0E ! OSErr CountDragItems(Ptr theDrag, short *numItems)
+ABED:0F ! OSErr GetDragItemReferenceNumber(Ptr theDrag, short index, long *theItemRef)
+ABED:10 ! OSErr CountDragItemFlavors(Ptr theDrag, long theItemRef, short *numFlavors)
+ABED:11 ! OSErr GetFlavorType(Ptr theDrag, long theItemRef, short index, OSType *theType)
+ABED:12 ! OSErr GetFlavorFlags(Ptr theDrag, long theItemRef, OSType theType, long *theFlags)
+ABED:13 ! OSErr GetFlavorDataSize(Ptr theDrag, long theItemRef, OSType theType, Size *dataSize)
+ABED:14 ! OSErr GetFlavorData(Ptr theDrag, long theItemRef, OSType theType, void *dataPtr, Size *dataSize, long dataOffset)
+ABED:15 ! OSErr GetDragItemBounds(Ptr theDrag, long theItemRef, Rect *itemBounds)
+ABED:16 ! OSErr SetDragItemBounds(Ptr theDrag, long theItemRef, const Rect *itemBounds)
+ABED:17 ! OSErr GetDropLocation(Ptr theDrag, void *dropLocation)
+ABED:18 ! OSErr SetDropLocation(Ptr theDrag, const void *dropLocation)
+ABED:19 ! OSErr GetDragAttributes(Ptr theDrag, long *flags)
+ABED:1A ! OSErr GetDragMouse(Ptr theDrag, Point *mouse, Point *globalPinnedMouse)
+ABED:1B ! OSErr SetDragMouse(Ptr theDrag, Point globalPinnedMouse)
+ABED:1C ! OSErr GetDragOrigin(Ptr theDrag, Point *globalInitialMouse)
+ABED:1D ! OSErr GetDragModifiers(Ptr theDrag, short *modifiers, short *mouseDownModifiers, short *mouseUpModifiers)
+ABED:1E ! OSErr ShowDragHilite(Ptr theDrag, RgnHandle hiliteFrame, Boolean inside)
+ABED:1F ! OSErr HideDragHilite(Ptr theDrag)
+ABED:20 ! OSErr DragPreScroll(Ptr theDrag, short dH, short dV)
+ABED:21 ! OSErr DragPostScroll(Ptr theDrag)
+ABED:22 ! OSErr UpdateDragHilite(Ptr theDrag, RgnHandle updateRgn)
+ABED:23 ! Boolean WaitMouseMoved(Point initialMouse)
+ABED:24 ! OSErr ZoomRects(const Rect *fromRect, const Rect *toRect, short zoomSteps, short acceleration)
+ABED:25 ! OSErr ZoomRegion(RgnHandle region, Point zoomDistance, short zoomSteps, short acceleration)
+ABED:26 ! OSErr GetDragHiliteColor(WindowPtr window, RGBColor *color)
+ABED:27 ! OSErr SetDragImage(Ptr theDrag, PixMapHandle imagePixMap, RgnHandle imageRgn, Point imageOffsetPt, long theImageFlags)
+ABED:28 ! OSErr ChangeDragBehaviors(Ptr theDrag, long inBehaviorsToSet, long inBehaviorsToClear)
+
 # ---- Dialog Manager (_DialogDispatch, the selector in D0) ----
 AA68:03 ! OSErr GetStdFilterProc(long *theProc)
 AA68:04 ! OSErr SetDialogDefaultItem(DialogPtr theDialog, short newItem)
@@ -734,6 +777,7 @@ A8FD@70070480 ! void PrGeneral(Ptr pData)
 # "WORD@SSSSSSSS" pushes a long selector last (the Print Manager's _PrGlue).
 SELECTOR_DISPATCH = {0xAA52: "HighLevelFSDispatch", 0xA9EA: "Pack3", 0xA9E7: "Pack0", 0xA9ED: "Pack6",
                      0xA88F: "OSDispatch", 0xAA68: "DialogDispatch", 0xA83D: "TEDispatch", 0xA823: "AliasDispatch",
+                     0xABED: "DragDispatch",
                      # long selectors, written by hand (no SDK prototypes yet)
                      0xA8B5: "ScriptUtil", 0xA8FD: "PrGlue", 0xA800: "SoundDispatch",
                      0xAB1D: "QDExtensions", 0xAAA2: "PaletteDispatch"}
@@ -806,6 +850,7 @@ TYPES = {
     "SndCommand *": ("l", 4),
     "GWorldPtr *": ("l", 4), "CGrafPtr *": ("l", 4), "GDHandle *": ("l", 4), "PixMapHandle *": ("l", 4),
     "TPRect": ("l", 4), "TPrStatus *": ("l", 4), "Size": ("l", 4),
+    "OSType *": ("l", 4), "Size *": ("l", 4),
 }
 HANDLES = ("CGrafPtr", "GWorldPtr", "GDHandle", "PixMapHandle", "CTabHandle", "CIconHandle", "PaletteHandle", "PixPatHandle",
            "THPrint", "TPPrPort", "TPPrDlg", "DeviceLoopDrawingUPP", "ProcPtr",

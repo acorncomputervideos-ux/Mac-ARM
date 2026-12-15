@@ -1083,6 +1083,16 @@ static void xor_outline(RgnHandle r)
     DisposeRgn(in);
 }
 
+/* For the Drag Manager: a gray outline drawn and taken away (by drawing
+ * it again) on the screen below the menu bar, as DragGrayRgn draws its. */
+void wm_xor_outline(RgnHandle r)
+{
+    GrafPtr save;
+    with_wport_clip(gray, &save);
+    xor_outline(r);
+    end_wport(save);
+}
+
 static Point pin(Point p, const Rect *r)
 {
     p.h = (int16_t)MAX(r->left, MIN(r->right - 1, p.h));

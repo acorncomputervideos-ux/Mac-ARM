@@ -355,7 +355,7 @@ static void sp_TEDispatch(struct trapctx *t)
         if (!arg_ptr(t, m, 2) || !arg_ptr(t, a, 12))
             return;
         int16_t mode = (int16_t)rd16(m);
-        res = TEContinuousStyle(&mode, &ts, te);
+        res = TEContinuousStyle(&mode, &ts, te) ? 0x0100 : 0;     /* a Boolean: the high byte */
         wr16(m, (uint16_t)mode);
         put_textstyle(a, &ts);
         break;

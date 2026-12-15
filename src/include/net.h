@@ -86,6 +86,7 @@ int tcp_accept(int listener);                           /* a new handle, or E_AG
 int tcp_send(int h, const void *data, size_t n);        /* bytes taken, E_AGAIN if full */
 int tcp_recv(int h, void *buf, size_t cap);             /* bytes; 0 at the end; E_AGAIN */
 int tcp_close(int h);                                   /* send FIN; frees the handle */
+int tcp_shutdown(int h);                                /* send FIN, and still receive: a half close */
 void tcp_abort(int h);                                  /* send RST; frees the handle */
 enum tcp_state tcp_state(int h);
 int tcp_error(int h);                                   /* why it closed: 0 or an E_ code */

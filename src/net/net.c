@@ -1659,6 +1659,26 @@ int tcp_recv(int h, void *buf, size_t cap)
     return r;
 }
 
+/* send our FIN (after what is queued) */
+static void fin(struct tcb *t)
+{
+    switch (t->state) {
+    case TCP_SYN_RCVD:
+    case TCP_ESTABLISHED:
+        t->fin_queued = true;
+        t->state = TCP_FIN_WAIT_1;
+        tcp_output(t);
+        break;
+    case TCP_CLOSE_WAIT:
+        t->fin_queued = true;
+        t->state = TCP_LAST_ACK;
+        tcp_output(t);
+        break;
+    default:
+        break;
+    }
+}
+
 int tcp_close(int h)
 {
     LOCK();
@@ -1686,20 +1706,23 @@ int tcp_close(int h)
     case TCP_SYN_SENT:
         tcb_free(t);
         break;
-    case TCP_SYN_RCVD:
-    case TCP_ESTABLISHED:
-        t->fin_queued = true;
-        t->state = TCP_FIN_WAIT_1;
-        tcp_output(t);
-        break;
-    case TCP_CLOSE_WAIT:
-        t->fin_queued = true;
-        t->state = TCP_LAST_ACK;
-        tcp_output(t);
-        break;
     default:
+        fin(t);
         break;
     }
+    UNLOCK();
+    return 0;
+}
+
+int tcp_shutdown(int h)
+{
+    LOCK();
+    struct tcb *t = tcb_get(h);
+    if (!t) {
+        UNLOCK();
+        return E_INVAL;
+    }
+    fin(t);
     UNLOCK();
     return 0;
 }

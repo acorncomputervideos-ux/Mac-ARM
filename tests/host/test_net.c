@@ -350,6 +350,22 @@ static void test_scripted(void)
     CHECK(tcp_state(h) == TCP_CLOSED && tcp_error(h) == E_CONNRESET && tcp_recv(h, buf, 1) == E_CONNRESET,
           "reset");
     tcp_close(h);
+
+    /* a half close: our FIN goes out, and data still comes in */
+    net_input(f, tcp_frame(f, 40003, 80, 7000, 0, 0x02, NULL, 0));
+    last_tcp(&s);
+    iss = s.seq;
+    net_input(f, tcp_frame(f, 40003, 80, 7001, iss + 1, 0x10, NULL, 0));
+    h = tcp_accept(l);
+    nout = 0;
+    CHECK(h >= 0 && tcp_shutdown(h) == 0 && last_tcp(&s) && (s.flags & 0x01) && tcp_state(h) == TCP_FIN_WAIT_1,
+          "half close: our FIN");
+    net_input(f, tcp_frame(f, 40003, 80, 7001, iss + 2, 0x18, "late", 4));
+    r = tcp_recv(h, buf, sizeof buf);
+    CHECK(r == 4 && !memcmp(buf, "late", 4) && tcp_state(h) == TCP_FIN_WAIT_2, "half close: still receiving (%d)", r);
+    net_input(f, tcp_frame(f, 40003, 80, 7005, iss + 2, 0x11, NULL, 0));
+    CHECK(tcp_recv(h, buf, sizeof buf) == 0, "half close: then the peer's FIN");
+    tcp_close(h);
     tcp_close(l);
 
     /* DNS: a lookup goes out to the DHCP-given server */

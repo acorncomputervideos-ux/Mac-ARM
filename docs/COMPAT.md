@@ -33,7 +33,7 @@ behaviour.
 | ArtfulType | 94 | `TEGetHeight`; `TEGetStyle`/`TESetStyle` (styled TextEdit) |
 | BigMaclock | 81 | `OpenPort` |
 | ssheven | 92 | `FindFolder`, `GetScriptManagerVariable`, `BlockMoveData`; Open Transport for 68k code |
-| gray-brick | 134 | the Time Manager (`InsTime`, `PrimeTime`, `RmvTime`), VBL tasks (`VInstall`, `VRemove`), `SndPlayDoubleBuffer`, `GetCIcon`, `Entry2Index` |
+| gray-brick | 134 | the Time Manager (`InsTime`, `PrimeTime`, `RmvTime`), VBL tasks (`VInstall`, `VRemove`), `SndPlayDoubleBuffer`, `GetCIcon`, `Entry2Index` (all there since 0.60) |
 | Clapkit | 167 | colour icons (`GetCIcon`, `PlotCIcon`, `DisposeCIcon`), pixel patterns (`NewPixPat`, `MakeRGBPat`, `FillCRect`, `DisposePixPat`), `OpenPort`, `FindFolder`, `TEGetHeight`, `TESetStyle`, `TEAutoView`; `NewRoutineDescriptor` on 68k |
 | Geomys | 265 | the Drag Manager, the Notification Manager (`NMInstall`, `NMRemove`), `LaunchApplication`, `FindFolder`, colour icons, `GetAuxWin`, `SetItemIcon` |
 
@@ -65,7 +65,7 @@ build/tests/test_mac68k build/ROM.rsrc build/System.rsrc build/tests/mac68k
 | ArtfulType | yes | crashed in `SetCursor(GetCursor(watchCursor))`: there were no system cursors, and `SetCursor(NULL)` was not checked; then stopped on `_TEDispatch` once typed into | system cursors `CURS` 1 to 4 (original drawings), `SetCursor(NULL)` ignored, the styled TextEdit calls (`_TEDispatch`) for a monostyled record | runs, takes typing, shows a Markdown heading as a bold line, asks to save on Quit |
 | BigMaclock | yes | stopped on `OpenPort` | `OpenPort` and `InitPort` | runs and draws its full-screen start-up picture |
 | Geomys | no | | | its `MacTCP.h` clashes with the Retro68 interfaces' declarations (a build problem, not Ninefold's) |
-| gray-brick | no | | | needs `Patches.h` and the `ok`/`cancel` constants, which the Multiversal Interfaces lack |
+| gray-brick | its code, yes (0.60); its resources, no | | the Time Manager and VBL tasks, `Entry2Index`, `SetPalette` glue; `sdk68k/include` headers for the Apple names it uses (`Patches.h`, `Palettes.h`, `Retrace.h`, `ok`/`cancel`, `KeyMap`, `HGetVol`, `DirCreate`, `TimerUPP`, `true32b`, `initMono`...) | its C code compiles and links unmodified (with `-Wno-error=incompatible-pointer-types`, for its pascal procedures given as `ProcPtr`); its `resources.r` needs Apple's later Rez templates (`ALRT`/`DLOG` by `*_RezTemplateVersion`, `SIZE` with `notDisplayManagerAware`, `'kind'`), which the Multiversal ones don't have and whose layouts Ninefold hasn't a source for; not run |
 | Clapkit | no | | | its CMake files did not configure (no make program set): a build-setup problem |
 | ssheven | yes, unmodified, with `compat/ssheven/build.sh` (0.59) | after 0.58: no Open Transport headers or libraries to build with; then `Gestalt('otan')` unanswered, a synchronous non-blocking `OTConnect` returning at once, a lost redraw behind a dialog | the Thread Manager for 68k code, `FindFolder`, `sdk68k/include` headers and glue, `Gestalt('otan')`/`('otvr')`, `OTConnect`, `ModalDialog` updates | logs in to an SSH server and works as a terminal ([below](#ssheven-059)) |
 

@@ -12,3 +12,9 @@
  * Macintosh Toolbox Essentials", chapter 2) */
 pascal LONGINT GetDblTime(void) { return *(volatile LONGINT *)0x2F0; }
 pascal LONGINT GetCaretTime(void) { return *(volatile LONGINT *)0x2F4; }
+
+/* SetPalette(window, palette, cUpdates): _NSetPalette's trap with the
+ * Boolean as the update word, as Ninefold's PowerPC glue does it
+ * (tools/traps68k.py) */
+pascal void SetPaletteTrap(WindowPtr w, PaletteHandle p, short updates) M68K_INLINE(0xAA95);
+pascal void SetPalette(WindowPtr w, PaletteHandle p, Boolean cUpdates) { SetPaletteTrap(w, p, cUpdates); }

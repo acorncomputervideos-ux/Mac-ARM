@@ -912,7 +912,7 @@ static bool relay_wait(int16_t item, const char *want, bool prefix)
     return prefix ? line_starts(item, want) : line_is(item, want);
 }
 
-static void test_relay(const char *path)
+static void test_relay(const char *path, bool ppc)
 {
     int16_t rf = open_appledouble(path);
     CHECK(is_app(rf), "Relay is an application");
@@ -934,9 +934,10 @@ static void test_relay(const char *path)
     CHECK(line_is(7, "Errors: port 81 at 10.0.0.1: -23015 (openFailed); UDP: -17; a bad stream: -23010"),
           "a refused connection is openFailed; UDP is controlErr; a stream that isn't one is invalidStreamPtr");
     CHECK(relay_wait(5, "Async: HTTP/1.1 200 OK (66 bytes in ", true) &&
-              line_has(5, " lent buffers; ended -23005; ASR: ") && line_has(5, ", 1 closing)"),
+              line_has(5, " lent buffers; ended -23005; ASR: ") && line_has(5, ", 1 closing; 4 completions)"),
           "PBControlAsync: ioResult in progress, then done; TCPNoCopyRcv and TCPRcvBfrReturn; the ASR told of the "
-          "other side closing before the receive that ended");
+          "other side closing before the receive that ended; the completion routine called for each of the four "
+          "calls with the parameter block in A0 (through a register-based routine descriptor, built for the PowerPC)");
     CHECK(relay_wait(6, "Server: listening on port 7007, 1 caller, the last said \"hello from the test\"", false),
           "an asynchronous TCPPassiveOpen, an echo from lent buffers, and listening again");
     CHECK(fake_callers == 1 && fake_echoed == 1 && fake_web_requests == 2, "the bytes that crossed (%d %d %d)",
@@ -951,7 +952,7 @@ static void test_relay(const char *path)
     drive(quit, 2);
     run_to_end("Relay", 20000000);
     CHECK(app.done && !app.crashed, "Command-Q quits Relay (%s)", app.why);
-    printf("  Relay (68k): MacTCP, %llu instructions, %llu Toolbox calls\n", ran(&app), calls(&app));
+    printf("  Relay (%s): MacTCP, %llu instructions, %llu Toolbox calls\n", ppc ? "PowerPC" : "68k", ran(&app), calls(&app));
     mac68k_unload(&app);
     int open = 0;
     for (int i = 0; i < 16; i++)
@@ -1844,7 +1845,7 @@ int main(int argc, char **argv)
         printf("  (NINEFOLD_COURIER not set: Courier, built with Retro68, was not tried)\n");
     const char *relay = getenv("NINEFOLD_RELAY");
     if (relay)
-        test_relay(relay);
+        test_relay(relay, false);
     const char *poster = getenv("NINEFOLD_POSTER");
     if (poster && card && jotter)
         test_poster(poster, false);
@@ -1875,6 +1876,9 @@ int main(int argc, char **argv)
     const char *wire = getenv("NINEFOLD_PPC_WIRE");
     if (wire)
         test_wire(wire);
+    const char *relay_ppc = getenv("NINEFOLD_PPC_RELAY");
+    if (relay_ppc)
+        test_relay(relay_ppc, true);
     const char *poster_ppc = getenv("NINEFOLD_PPC_POSTER");
     if (poster_ppc && card && jotter)
         test_poster(poster_ppc, true);

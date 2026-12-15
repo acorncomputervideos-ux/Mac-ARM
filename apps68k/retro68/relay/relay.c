@@ -21,6 +21,13 @@
  *   5. errors: a connection refused (port 81 at the address's machine),
  *      UDP (not there: controlErr) and a stream that isn't one.
  * Connect (or Return) does 1-3 and 5 again with the address as it is.
+ *
+ * The asynchronous calls have a completion routine too. MacTCP calls it
+ * as the Device Manager does, with the parameter block in A0: on the 68k
+ * that needs a few instructions of assembly language, and built for the
+ * PowerPC (0.56) it is a routine descriptor whose procInfo says
+ * "register-based, one 4-byte parameter in A0" ($9802), so Mixed Mode
+ * takes A0 to the PowerPC routine's first argument.
  */
 #include <Quickdraw.h>
 #include <Windows.h>
@@ -39,6 +46,40 @@ enum { kAppleMenu = 128, kFileMenu = 129, kQuitItem = 1 };
 enum { kConnect = 1, kAddress = 2, kDriver = 3, kSync = 4, kAsync = 5, kServer = 6, kErrors = 7 };
 
 static DialogPtr dlg;
+static TCPiopb *completed_pbs[8];
+static int ncompleted;
+
+/* ---- the completion routine ---- */
+/* called with the finished parameter block; it only notes it */
+void relay_completion(TCPiopb *pb);
+void relay_completion(TCPiopb *pb)
+{
+    if (ncompleted < 8 && pb->ioResult <= 0)    /* the result is in before it is called */
+        completed_pbs[ncompleted] = pb;
+    ncompleted++;
+}
+#if defined(__m68k__)
+/* the 68k entry: the parameter block arrives in A0 */
+void relay_completion68k(void);
+__asm__(".text\n"
+        "    .even\n"
+        "    .globl relay_completion68k\n"
+        "relay_completion68k:\n"
+        "    move.l %a0,-(%sp)\n"
+        "    jsr relay_completion\n"
+        "    addq.l #4,%sp\n"
+        "    rts\n");
+static UniversalProcPtr completion_upp(void) { return (UniversalProcPtr)relay_completion68k; }
+#else
+static UniversalProcPtr completion_upp(void)
+{
+    static UniversalProcPtr upp;
+    if (!upp)                                   /* kRegisterBased, one 4-byte parameter in A0 */
+        upp = NewRoutineDescriptor((ProcPtr)relay_completion, 0x00009802, kPowerPCISA);
+    return upp;
+}
+#endif
+
 static Boolean quitting;
 static short ipp;                               /* the driver's reference number */
 static ip_addr my_addr;
@@ -138,7 +179,7 @@ static OSErr control_async(TCPiopb *pb, short cs, StreamPtr s)
     pb->ioCRefNum = ipp;
     pb->csCode = cs;
     pb->tcpStream = s;
-    pb->ioCompletion = NULL;
+    pb->ioCompletion = (ProcPtr)completion_upp();
     return PBControlAsync((ParmBlkPtr)pb);
 }
 static StreamPtr create(Ptr buf, long len, TCPNotifyUPP asr, Ptr user, OSErr *err)
@@ -318,6 +359,7 @@ static void client_async_start(void)
         as.step = 4;
         return;
     }
+    ncompleted = 0;
     as.pb.csParam.open.remoteHost = ip;
     as.pb.csParam.open.remotePort = port;
     as.err = control_async(&as.pb, TCPActiveOpen, as.st);
@@ -386,7 +428,12 @@ static void client_async_poll(void)
     cat_num(s, as.arrivals);
     cat(s, as.arrivals == 1 ? " arrival, " : " arrivals, ");
     cat_num(s, as.closings);
-    cat(s, " closing)");
+    cat(s, " closing; ");
+    int mine = 0;
+    for (int i = 0; i < ncompleted && i < 8; i++)
+        mine += completed_pbs[i] == &as.pb;
+    cat_num(s, mine);
+    cat(s, mine == 1 ? " completion)" : " completions)");
     TCPiopb pb;
     memset(&pb, 0, sizeof pb);
     control(&pb, TCPClose, as.st);

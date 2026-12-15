@@ -344,8 +344,14 @@ static uint16_t pop16(struct m68k_cpu *c) { uint16_t v = rd16(c->a[7]); c->a[7] 
 /* Runs the Pascal-convention routine at `proc` with the parameters in
  * args (sizes 2 or 4), and returns its result (resbytes 0, 2 or 4). The
  * registers are as they were afterwards, as the Mac's callers expect. */
+/* Registers for a register-based call: in, D0-D7 then A0-A7 (A7
+ * ignored); out, the same after the routine, with its CCR. */
+struct regs68 {
+    uint32_t r[16];
+    uint16_t ccr;
+};
 static uint32_t call68k_with(struct mac68k_app *app, uint32_t proc, int resbytes, const uint32_t *args,
-                             const uint8_t *sizes, int n, const uint32_t *regs);
+                             const uint8_t *sizes, int n, struct regs68 *regs);
 static uint32_t call68k(struct mac68k_app *app, uint32_t proc, int resbytes, const uint32_t *args,
                         const uint8_t *sizes, int n)
 {
@@ -356,18 +362,24 @@ static uint32_t call68k(struct mac68k_app *app, uint32_t proc, int resbytes, con
  * routine: A0 and D0 given (regs[0], regs[1]), nothing on the stack. */
 static void call68k_regs(struct mac68k_app *app, uint32_t proc, const uint32_t regs[2])
 {
-    call68k_with(app, proc, 0, NULL, NULL, 0, regs);
+    struct regs68 r;
+    memcpy(r.r, app->cpu.d, 32);
+    memcpy(r.r + 8, app->cpu.a, 32);
+    r.r[8] = regs[0], r.r[0] = regs[1];
+    call68k_with(app, proc, 0, NULL, NULL, 0, &r);
 }
 
 static uint32_t call68k_with(struct mac68k_app *app, uint32_t proc, int resbytes, const uint32_t *args,
-                             const uint8_t *sizes, int n, const uint32_t *regs)
+                             const uint8_t *sizes, int n, struct regs68 *regs)
 {
     struct m68k_cpu *c = &app->cpu;
     if (app->done || app->depth > 8)
         return 0;
     struct m68k_cpu saved = *c;
-    if (regs)
-        c->a[0] = regs[0], c->d[0] = regs[1];
+    if (regs) {
+        memcpy(c->d, regs->r, 32);
+        memcpy(c->a, regs->r + 8, 28);      /* not A7 */
+    }
     c->a[7] -= (uint32_t)resbytes;
     if (resbytes)
         memset(G(c->a[7]), 0, (size_t)resbytes);
@@ -403,6 +415,11 @@ static uint32_t call68k_with(struct mac68k_app *app, uint32_t proc, int resbytes
         say("mac68k: a callback at %08x left the stack %d bytes off", proc, (int)(c->a[7] - result_at));
     uint64_t ran = c->instructions;
     bool done = app->done, halted = c->halted;
+    if (regs) {
+        memcpy(regs->r, c->d, 32);
+        memcpy(regs->r + 8, c->a, 32);
+        regs->ccr = (uint16_t)(m68k_get_sr(c) & 0x1f);
+    }
     *c = saved;                         /* includes the outer instruction's abort buffer */
     c->instructions = ran;
     c->halted = halted;

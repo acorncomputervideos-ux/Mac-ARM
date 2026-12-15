@@ -425,6 +425,37 @@ that calls the Toolbox that calls back again) up to eight deep.
 `CallUniversalProc` does the other direction for a descriptor of 68k
 code, and calls a PowerPC routine directly.
 
+**Register-based routines (0.56).** Some routines take their parameters
+in 68k registers, not on the stack: I/O completion routines (the
+parameter block in A0), and hooks and definition procedures of some
+kinds. Their procInfo says so (`kRegisterBased`, 2). It is laid out as
+Inside Macintosh: PowerPC System Software gives it:
+* bits 0-3 hold the convention;
+* bits 4-5 the result's size, and bits 6-10 the result's place;
+* from bit 11, each parameter in 5 bits, its size in 2 and its register
+  in 3, up to four of them.
+
+Registers are numbered as the Multiversal Interfaces' `kRegisterD0`...:
+D0-D3 are 0-3, A0-A3 4-7, D4-D7 8-11 and A4-A6 12-14. A result may also
+go to one of the CCR's C, V, Z, N or X bits (16-20), which a Boolean
+sets. Called from 68k code, the $AAFE trap reads the parameters from
+the registers and calls the PowerPC routine. It keeps every 68k register
+as it was, but for the result. `CallUniversalProc` with such a procInfo
+on 68k code loads the registers, runs the code and reads the result
+back.
+
+The Multiversal Interfaces give no register-based procInfos, so a
+Retro68 program writes the number itself: Relay's completion routine is
+`NewRoutineDescriptor(proc, 0x9802, kPowerPCISA)`, one 4-byte parameter
+in A0. The host test runs Relay built for the PowerPC. MacTCP calls that
+completion routine for each asynchronous call, and the routine checks
+that it got the parameter block with its result already set. The
+other direction (`CallUniversalProc` on 68k code with a register-based
+procInfo) is written but not yet run by a test. Neither the bit layout
+nor the register numbers above have been checked against Apple's own
+`MixedMode.h`. The dispatched conventions (`kD0DispatchedPascalStackBased` and
+the rest) and `kSpecialCase` are still refused with a message.
+
 One deliberate difference: `NewRoutineDescriptor` gives back the
 descriptor it already made for the same routine, procInfo and ISA,
 where Mac OS made a new one each time. Programs compare UPPs (Courier
@@ -455,10 +486,10 @@ outside the application's memory, a jump into it, or a misaligned
   stand-in for (QuickTime and the rest; Open Transport since 0.54) are
   refused unless the application imports them weakly.
 * **Low memory** came later (0.51.1): see [Low memory](#low-memory).
-* **Register-based callbacks.** Mixed Mode handles the Pascal and C
-  conventions on the stack; procInfos for register-based routines
-  (some definition procedures and low-level hooks) are not supported,
-  nor are `CallUniversalProc`s with more than 13 arguments.
+* **Register-based callbacks** came in 0.56
+  ([above](#mixed-mode-callbacks-into-powerpc-code)). The dispatched and
+  special-case conventions are not supported, nor are
+  `CallUniversalProc`s with more than 13 arguments.
 * **Fat applications** run their 68k code (above).
 * **Speed.** The interpreter runs each instruction in C. The PowerPC
   Almanac's start (about 60,000 PowerPC instructions and 1,900 Toolbox

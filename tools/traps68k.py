@@ -996,6 +996,9 @@ PB_CALLS = [
     ("PBDirCreateSync", 0xA260, 0x06), ("PBGetWDInfoSync", 0xA260, 0x07), ("PBGetFCBInfoSync", 0xA260, 0x08),
     ("PBGetCatInfoSync", 0xA260, 0x09), ("PBSetCatInfoSync", 0xA260, 0x0A), ("PBExchangeFilesSync", 0xA260, 0x17),
     ("PBHOpenDFSync", 0xA260, 0x1A), ("PBMakeFSSpecSync", 0xA260, 0x1B), ("PBHGetVolParmsSync", 0xA260, 0x30),
+    # the Device Manager's (Inside Macintosh: Devices): MacTCP's driver
+    # takes them (0.56); the asynchronous form is the trap with bit 10 set
+    ("PBControlSync", 0xA004, None), ("PBControlAsync", 0xA404, None),
 ]
 for name, trap, sel in PB_CALLS:
     REG_GLUE.append((name, LD_A0_4 + ([0x7000 | sel] if sel is not None else []) + [trap, 0x48C0] + RTS))

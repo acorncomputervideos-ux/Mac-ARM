@@ -763,12 +763,19 @@ ASRs run between slices, not at interrupt time, which an application
 can't tell apart unless it waits in a loop for its own completion
 routine without calling the Toolbox. It is for 68k applications; PowerPC
 ones should use Open Transport ([PPC.md](PPC.md#open-transport-054)).
-MacTCP from PowerPC code is untried. Like Open Transport, it has
+Since 0.56 Relay is also built for the PowerPC and runs in the
+host test: its calls go through InterfaceLib's `PBControlSync` and
+`PBControlAsync`, and its completion routine is a register-based
+routine descriptor ([PPC.md](PPC.md#mixed-mode-callbacks-into-powerpc-code)).
+Like Open Transport, it has
 not yet been tried on a real network: QEMU's Pi has no network card,
 and the host test uses a made-up one.
 
 **Relay** (`apps68k/retro68/relay`, creator `NfRl`) is an original
-Retro68 sample. It opens `.IPP` and asks for the address. It then
+Retro68 sample, for the 68k and (since 0.56) the PowerPC. Its
+asynchronous calls have a completion routine that MacTCP calls with the
+parameter block in A0, through a few instructions of assembly language
+on the 68k. It opens `.IPP` and asks for the address. It then
 fetches a page from a web server three ways: synchronously with
 `TCPRcv`, asynchronously with `PBControlAsync` and `TCPNoCopyRcv` driven
 from its event loop, counting its ASR's events, and as a server

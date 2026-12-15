@@ -85,6 +85,7 @@ $(eval $(call ppc_app,Abacus,abacus,NfAb))
 $(eval $(call ppc_app,Tally,tally,NfTy))
 $(eval $(call ppc_app,Poster,poster,NfPo))
 $(eval $(call ppc_app,Wire,wire,NfWi))
+$(eval $(call ppc_app,Relay,relay,NfRl))
 
 # Tally imports StdCLib, which Ninefold supplies: the stand-in it links
 # against stays in its build directory.

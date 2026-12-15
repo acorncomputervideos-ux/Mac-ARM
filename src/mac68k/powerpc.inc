@@ -379,6 +379,44 @@ static uint32_t widen(uint32_t v, int code)
     return code == 1 ? (v & 0xff) : code == 2 ? (uint32_t)(int32_t)(int16_t)v : v;
 }
 
+/* Register-based procInfos (Inside Macintosh: PowerPC System Software,
+ * "Mixed Mode Manager"): the convention in bits 0-3 (kRegisterBased, 2),
+ * the result's size in bits 4-5 and its place in bits 6-10, then each
+ * parameter in 5 bits from bit 11: its size in 2, its register in 3. A
+ * register is a RegisterSelectorType: D0-D3 0-3, A0-A3 4-7, D4-D7 8-11,
+ * A4-A6 12-14; 16-20 name the C, V, Z, N and X bits of the CCR, which a
+ * Boolean result sets. */
+static uint32_t *reg68_at(struct m68k_cpu *c, int which)
+{
+    if (which < 4) return &c->d[which];
+    if (which < 8) return &c->a[which - 4];
+    if (which < 12) return &c->d[which - 4];
+    if (which < 15) return &c->a[which - 8];
+    return 0;
+}
+
+static uint32_t reg68_get(struct m68k_cpu *c, int which)
+{
+    uint32_t *r = reg68_at(c, which);
+    return r ? *r : 0;
+}
+
+/* a result of `size` (1, 2 or 4 bytes) into its register, or a CCR bit */
+static void reg68_put(struct m68k_cpu *c, int which, uint32_t v, int size)
+{
+    uint32_t *r = reg68_at(c, which);
+    if (r) {
+        uint32_t keep = size == 1 ? 0xffffff00u : size == 2 ? 0xffff0000u : 0;
+        *r = (*r & keep) | (v & ~keep);
+        return;
+    }
+    static const uint16_t bit[5] = { M68K_SR_C, M68K_SR_V, M68K_SR_Z, M68K_SR_N, M68K_SR_X };
+    if (which >= 16 && which <= 20) {
+        uint16_t sr = m68k_get_sr(c);
+        m68k_set_sr(c, (uint16_t)((sr & ~bit[which - 16]) | (v ? bit[which - 16] : 0)));
+    }
+}
+
 /* _MixedModeMagic ($AAFE): 68k code called a routine descriptor. c->pc
  * is past the trap word; the return address is on top of the stack. */
 static void mixed_mode(struct mac68k_app *app)
@@ -439,6 +477,23 @@ static void mixed_mode(struct mac68k_app *app)
         if (app->done)
             return;
         c->d[0] = r;
+        c->pc = pop32(c);
+    } else if (conv == 2) {                         /* kRegisterBased: up to four, in registers */
+        int k = 0;
+        while (k < 4 && (info >> (11 + 5 * k) & 3)) {
+            uint32_t f = info >> (11 + 5 * k) & 0x1f;
+            args[k] = widen(reg68_get(c, (int)(f >> 2)), (int)(f & 3));
+            k++;
+        }
+        struct m68k_cpu saved = *c;
+        uint32_t r = ppc_call(app, proc, args, k);
+        if (app->done)
+            return;
+        uint64_t ran = c->instructions;
+        *c = saved;                                 /* the 68k registers are kept, but for the result */
+        c->instructions = ran;
+        if (res)
+            reg68_put(c, (int)(info >> 6 & 0x1f), r, res);
         c->pc = pop32(c);
     } else {
         end_app(app, "the Toolbox called one of its routines in a way Ninefold can't pass on to PowerPC "
@@ -510,8 +565,34 @@ static uint32_t ppc_native(struct mac68k_app *app, int n)
         }
         if (ppc_code)
             return ppc_call(app, proc, args, k);
+        if ((info & 0x0f) == 2) {                   /* kRegisterBased: the parameters in registers */
+            struct regs68 r;
+            struct m68k_cpu *c = &app->cpu;
+            memcpy(r.r, c->d, 32);
+            memcpy(r.r + 8, c->a, 32);
+            for (int i = 0; i < 4 && (info >> (11 + 5 * i) & 3); i++) {
+                uint32_t f = info >> (11 + 5 * i) & 0x1f;
+                int which = (int)(f >> 2);
+                uint32_t v = p->gpr[5 + i];
+                int at = which < 4 ? which : which < 8 ? 8 + which - 4 : -1;
+                if (at >= 0)
+                    r.r[at] = v;
+            }
+            call68k_with(app, proc, 0, NULL, NULL, 0, &r);
+            int res = (int)(info >> 4 & 3), loc = (int)(info >> 6 & 0x1f);
+            if (!res)
+                return 0;
+            if (loc >= 16 && loc <= 20) {
+                static const uint16_t bit[5] = { M68K_SR_C, M68K_SR_V, M68K_SR_Z, M68K_SR_N, M68K_SR_X };
+                return (r.ccr & bit[loc - 16]) != 0;
+            }
+            int at = loc < 4 ? loc : loc < 8 ? 8 + loc - 4 : loc < 12 ? loc - 4 : loc < 15 ? 8 + loc - 8 : 0;
+            uint32_t v = r.r[at];
+            return res == 1 ? (v & 0xff) : res == 2 ? (uint32_t)(int32_t)(int16_t)v : v;
+        }
         if ((info & 0x0f) != 0) {
-            end_app(app, "it called 68k code with CallUniversalProc in a way Ninefold doesn't pass on yet");
+            end_app(app, "it called 68k code with CallUniversalProc in a way Ninefold doesn't pass on yet "
+                         "(calling convention %u)", info & 0x0f);
             return 0;
         }
         uint8_t sizes[13];

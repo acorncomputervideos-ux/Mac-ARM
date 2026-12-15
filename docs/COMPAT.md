@@ -46,8 +46,40 @@ colour icons (three) and `OpenPort` and `TEGetHeight` (two each).
 
 ## Step 2: building and running them
 
-Not done yet. These programs' build files (CMake) run as part of a
-build, so building code fetched from elsewhere waits for the owner's
-go-ahead. When they are built, each will be run in the host harness
-(`tests/host/test_mac68k.c`) and in QEMU, and the first call or
-behaviour each one fails on will be fixed.
+Each program was built once with Retro68's own CMake files, as its
+author ships them, outside this repository. The built applications were
+then run in the host harness, which can run a program from elsewhere,
+trace its Toolbox calls, type into it and take a screenshot:
+
+```
+NINEFOLD_TRY_ONLY=1 [NINEFOLD_TRY_TRACE=1] [NINEFOLD_TRY_TYPE="text"] \
+NINEFOLD_TRY=Name=path/to/Name.ad[:Name2=...] \
+build/tests/test_mac68k build/ROM.rsrc build/System.rsrc build/tests/mac68k
+```
+
+| Program | Built? | First run on Ninefold | Fixed in Ninefold | Now |
+|---|---|---|---|---|
+| ArtfulType | yes | crashed in `SetCursor(GetCursor(watchCursor))`: there were no system cursors, and `SetCursor(NULL)` was not checked; then stopped on `_TEDispatch` once typed into | system cursors `CURS` 1 to 4 (original drawings), `SetCursor(NULL)` ignored, the styled TextEdit calls (`_TEDispatch`) for a monostyled record | runs, takes typing, shows a Markdown heading as a bold line, asks to save on Quit |
+| BigMaclock | yes | stopped on `OpenPort` | `OpenPort` and `InitPort` | runs and draws its full-screen start-up picture |
+| Geomys | no | | | its `MacTCP.h` clashes with the Retro68 interfaces' declarations (a build problem, not Ninefold's) |
+| gray-brick | no | | | needs `Patches.h` and the `ok`/`cancel` constants, which the Multiversal Interfaces lack |
+| Clapkit | no | | | its CMake files did not configure (no make program set): a build-setup problem |
+| ssheven | not tried | | | needs Open Transport for 68k code, which Ninefold doesn't have yet |
+
+What the TextEdit calls do: Ninefold's TextEdit keeps one font, style
+and size for a whole record, as a record made by `TENew` does on a real
+Mac. `_TEDispatch` does what *Inside Macintosh: Text* says each call
+does with such a record: `TEGetStyle` and `TEContinuousStyle` report the
+record's font, style and size, `TEGetHeight` adds up line heights,
+`TESetStyle` and `TEReplaceStyle` change nothing, and styled text is
+inserted as plain text. So ArtfulType edits, but the styling it asks for
+inside a line does not show yet.
+
+In the harness, when a program waits in a dialog with no input to come,
+Return and Escape are pressed in turn. ArtfulType's Save dialog has no
+folder to save in there (the program was opened from outside Ninefold's
+disks), so it is cancelled and ArtfulType keeps running; on a real
+Ninefold disk it saves in the program's folder.
+
+These programs and their builds are not part of `make test`: the
+repository holds none of their code, and the tests depend only on it.

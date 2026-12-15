@@ -252,9 +252,13 @@ static void fake_wait(uint64_t timeout)
 {
     clock_us += timeout ? timeout : 1000;
     if (trying && timeout && pos >= nscript && ++idle_waits % 5000 == 0) {
-        printf("  (still waiting with no input: Return pressed)\n");     /* a modal dialog, most likely */
-        em_input_key('\r', 0, true, false);
-        em_input_key('\r', 0, false, false);
+        /* a modal dialog, most likely: Return, then Escape, so that a
+         * dialog Return can't finish (a Save dialog with no folder to
+         * save in) is cancelled rather than answered for ever */
+        uint8_t k = idle_waits / 5000 % 2 ? '\r' : 0x1B;
+        printf("  (still waiting with no input: %s pressed)\n", k == '\r' ? "Return" : "Escape");
+        em_input_key(k, 0, true, false);
+        em_input_key(k, 0, false, false);
     }
     if (!timeout || pos >= nscript || nested)
         return;

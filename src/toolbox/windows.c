@@ -897,7 +897,7 @@ static int hit(WindowPtr w, Point p)
     return has_title(pr) ? inDrag : inContent;
 }
 
-int16_t FindWindow(Point p, WindowPtr *wp)
+int16_t FindWindowPart(Point p, WindowPtr *wp)
 {
     *wp = 0;
     if (p.v >= 0 && p.v < kMenuBarHeight)
@@ -915,6 +915,17 @@ int16_t FindWindow(Point p, WindowPtr *wp)
             return (int16_t)hit(w, p);
         }
     return inDesk;
+}
+
+/* A desk accessory's window (windowKind negative, the driver's reference
+ * number) is inSysWindow wherever it is hit: the application passes the
+ * click to SystemClick (Inside Macintosh Volume I, "The Window Manager"). */
+int16_t FindWindow(Point p, WindowPtr *wp)
+{
+    int16_t part = FindWindowPart(p, wp);
+    if (*wp && part != inDesk && (int16_t)rd16(*wp + wWindowKind) < 0)
+        return inSysWindow;
+    return part;
 }
 
 /* ---- moving and sizing ---- */

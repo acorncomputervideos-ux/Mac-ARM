@@ -33,6 +33,7 @@
 #define MAC68K_MAXRES  16               /* resource files it opened itself */
 #define MAC68K_MAXAEH  32               /* Apple event handlers */
 #define MAC68K_MAXAEQ  8                /* Apple events waiting */
+#define MAC68K_MAXDA   4                /* desk accessories open at once */
 
 /* An Apple event on its way (8k): the data handle of its 'aevt'
  * descriptor, who sent it (a process; -1 for the system, which wants no
@@ -66,6 +67,15 @@ struct mac68k_libfinder {
     void (*release)(void *ctx, uint8_t *data);
     void *ctx;
 };
+/* A desk accessory it opened (deskmgr.inc) */
+struct mac68k_da {
+    Handle drvr, dce;                   /* the 'DRVR' resource; its device control entry */
+    uint32_t pb;                        /* a parameter block for its calls, then an EventRecord */
+    int16_t refnum, resfile;            /* resfile: its own file's, or 0 (the application's chain) */
+    uint32_t last_run;                  /* the tick of its last accRun */
+    uint8_t name[256];
+};
+
 struct mac68k_app {
     struct m68k_cpu cpu;                /* first: the exception hook gets back to the app from it */
     int16_t resfile;                    /* its resource fork: CODE and its other resources */
@@ -86,6 +96,7 @@ struct mac68k_app {
     struct fm_proc fm;                  /* its open files, working directories, default folder */
     Handle app_parms;                   /* AppParmHandle: the documents it was opened with */
     int16_t res_opened[MAC68K_MAXRES];  /* resource files to close when it ends */
+    struct mac68k_da das[MAC68K_MAXDA]; /* its desk accessories */
     struct sane_state sane;             /* its floating-point environment (FP68K) */
     /* Apple events (8j, 8k): its handlers, the events waiting for it, the
      * one WaitNextEvent gave it, the one being handled
@@ -255,6 +266,8 @@ OSErr mac68k_ae_error(Handle reply);    /* its keyErrorNumber, noErr if none */
 int mac68k_ae_read(Handle ev, uint32_t *cls, uint32_t *id, char (*paths)[256], int max);
 /* Low memory the application sees, brought up to date (after a switch). */
 void mac68k_sync(struct mac68k_app *app);
+/* Where desk accessory files are looked for (NULL: ninefold/Apple Menu Items on the boot volume) */
+void mac68k_set_da_folder(const char *path);
 
 /* Where the dispatcher keeps its stubs in low memory (see dispatch.c). */
 #define MAC68K_TB_STUBS  0x3000         /* 1024 x 2 bytes: each trap word, auto-pop */
@@ -262,6 +275,7 @@ void mac68k_sync(struct mac68k_app *app);
 #define MAC68K_RETURN    0x3C00         /* where callbacks into 68k code return to */
 #define MAC68K_EXIT      0x3C04         /* _ExitToShell, if main returns */
 #define MAC68K_STDFILTER 0x3C08         /* GetStdFilterProc's filter: FALSE, Ninefold's own handling */
+#define MAC68K_IODONE    0x3C14         /* JIODone: an RTS, where a driver's queued call ends */
 /* PowerPC (9c): three `sc` instructions. An InterfaceLib transition
  * vector points at the first (its TOC word is the call's number); the
  * second is the return address of a call from the Toolbox into PowerPC

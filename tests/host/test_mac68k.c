@@ -1334,6 +1334,129 @@ static void test_poster(const char *path, bool ppc)
     CloseResFile(rf);
 }
 
+/* ---- desk accessories: Scribble (apps68k/retro68/scribble), a 'DRVR'
+ * in a 'dfil' file in ninefold/Apple Menu Items, opened from Poster's
+ * Apple menu. Its window is at (120, 80), 240 x 140; its note's TEHandle
+ * is the window's refCon. */
+static WindowPtr window_titled(const char *want);
+
+static void dump_screen(const char *name)
+{
+    char out[256];
+    snprintf(out, sizeof out, "%s/%s.ppm", outdir, name);
+    FILE *f = fopen(out, "wb");
+    if (!f)
+        return;
+    fprintf(f, "P6\n%d %d\n255\n", SW, SH);
+    for (int y = 0; y < SH; y++)
+        for (int x = 0; x < SW; x++) {
+            uint32_t c = px(x, y);
+            uint8_t b[3] = { (uint8_t)(c >> 16), (uint8_t)(c >> 8), (uint8_t)c };
+            fwrite(b, 1, 3, f);
+        }
+    fclose(f);
+}
+
+static void scribble_text(WindowPtr w, char *out, int cap)
+{
+    out[0] = 0;
+    uint32_t te = w ? (uint32_t)GetWRefCon(w) : 0;
+    if (!te || !rd32(te))
+        return;
+    uint32_t r = rd32(te);
+    int n = (int16_t)rd16(r + 60);                  /* teLength, then hText */
+    uint32_t h = rd32(r + 62);
+    if (n < 0 || n >= cap || !h)
+        return;
+    memcpy(out, G(rd32(h)), (size_t)n);
+    out[n] = 0;
+}
+
+static void test_scribble(const char *poster, const char *scribble, bool ppc)
+{
+    uint32_t len = 0;
+    uint8_t *ad = slurp(scribble, &len);
+    vfs_mkdir("/boot/ninefold");
+    vfs_mkdir("/boot/ninefold/Apple Menu Items");
+    CHECK(!vfs_write_file("/boot/ninefold/Apple Menu Items/Scribble", "", 0) &&
+              !vfs_write_file("/boot/ninefold/Apple Menu Items/._Scribble", ad, len),
+          "Scribble goes in ninefold/Apple Menu Items");
+    free(ad);
+    int16_t rf = open_appledouble(poster);
+    if (rf <= 0)
+        return;
+    UseResFile(rf);
+    if (launch(rf, "Poster")) {
+        CloseResFile(rf);
+        return;
+    }
+    struct step idle[] = { { MOVE, 300, 300 }, { MOVE, 301, 300 } };
+    drive(idle, 2);
+    MenuHandle apple = GetMenuHandle(128);
+    Str255 item = { 0 };
+    if (apple && CountMenuItems(apple) >= 3)
+        GetMenuItemText(apple, 3, item);
+    CHECK(item[0] == 8 && !memcmp(item + 1, "Scribble", 8),
+          "AppendResMenu(apple, 'DRVR') lists the desk accessory file (%.*s)", item[0], (const char *)item + 1);
+    /* Apple menu > Scribble */
+    struct step open[] = { { DOWN, 22, 10 }, { MOVE, 22, 30 }, { MOVE, 40, 63 }, { MOVE, 40, 64 }, { UP, 40, 64 },
+                           { MOVE, 300, 300 }, { MOVE, 301, 300 } };
+    drive(open, 7);
+    WindowPtr w = window_titled("Scribble");
+    CHECK(!app.crashed && w && FrontWindow() == w, "OpenDeskAcc opens Scribble in front (%s)", app.why);
+    if (!w) {
+        dump_screen(ppc ? "scribble-ppc-fail" : "scribble-fail");
+        goto quit;
+    }
+    int16_t kind = (int16_t)rd16(w + wWindowKind);
+    CHECK(kind == ~12, "its windowKind is its reference number (%d)", kind);
+    WindowPtr hitw;
+    CHECK(FindWindow((Point){ 150, 200 }, &hitw) == inSysWindow && hitw == w, "FindWindow: inSysWindow");
+    /* typing goes to the accessory, not to Poster */
+    struct step type[] = { { KEY, ' ', 0 }, { KEY, 'h', 0 }, { KEY, 'i', 0 }, { MOVE, 300, 300 }, { MOVE, 301, 300 } };
+    drive(type, 5);
+    char text[64];
+    scribble_text(w, text, sizeof text);
+    CHECK(!strcmp(text, "Notes: hi"), "keys go to the front accessory: accEvent (\"%s\")", text);
+    /* a click and a Shift-click in its note select a word (Poster's
+     * WaitNextEvent sleeps past the double-click time here), then Edit >
+     * Cut by its key: through SystemEdit */
+    struct step sel[] = { { DOWN, 123, 92 }, { UP, 123, 92 }, { SHIFTDOWN, 157, 92 }, { SHIFTUP, 157, 92 },
+                          { MOVE, 300, 300 }, { MOVE, 301, 300 }, { CMDKEY, 'x', 0 }, { MOVE, 300, 300 },
+                          { MOVE, 301, 300 } };
+    drive(sel, 9);
+    scribble_text(w, text, sizeof text);
+    CHECK(!strcmp(text, ": hi"), "a click and a Shift-click in it (SystemClick, accEvent) and Command-X (SystemEdit, accCut) "
+          "cut the first word (\"%s\")", text);
+    struct step paste[] = { { CMDKEY, 'v', 0 }, { MOVE, 300, 300 }, { MOVE, 301, 300 } };
+    drive(paste, 3);
+    scribble_text(w, text, sizeof text);
+    CHECK(!strcmp(text, "Notes: hi"), "Command-V pastes it back (accPaste: \"%s\")", text);
+    dump_screen(ppc ? "scribble-ppc" : "scribble");
+    /* Poster's window comes forward with a click (and hides Scribble's);
+     * choosing Scribble again brings its window back */
+    struct step back[] = { { DOWN, 450, 300 }, { UP, 450, 300 }, { MOVE, 300, 300 }, { MOVE, 301, 300 } };
+    drive(back, 4);
+    CHECK(FrontWindow() != w, "a click in Poster's window brings it forward");
+    drive(open, 7);
+    CHECK(FrontWindow() == w, "OpenDeskAcc of an open accessory brings its window forward");
+    /* File > Close: CloseDeskAcc */
+    struct step close[] = { { CMDKEY, 'w', 0 }, { MOVE, 300, 300 }, { MOVE, 301, 300 } };
+    drive(close, 3);
+    CHECK(!app.crashed && !window_titled("Scribble"), "Command-W: CloseDeskAcc closes it (%s)", app.why);
+    /* open again, and quit with it open */
+    drive(open, 7);
+    CHECK(window_titled("Scribble") != 0, "it opens again");
+quit:;
+    struct step quit[] = { { CMDKEY, 'q', 0 }, { MOVE, 300, 300 } };
+    drive(quit, 2);
+    run_to_end("Poster", 20000000);
+    CHECK(app.done && !app.crashed, "Poster quits with Scribble open (%s)", app.why);
+    printf("  Scribble in Poster (%s): %llu instructions\n", ppc ? "PowerPC" : "68k", ran(&app));
+    mac68k_unload(&app);
+    CloseResFile(rf);
+}
+
 /* ---- Telegraph and Courier together (8k): Apple events between them ----
  * As the Process Manager does: Courier is process 1, Telegraph process 2,
  * the Finder process 0 (here a stand-in that answers Open Documents).
@@ -1851,6 +1974,11 @@ int main(int argc, char **argv)
         test_poster(poster, false);
     else
         printf("  (NINEFOLD_POSTER or the card not given: Poster, built with Retro68, was not tried)\n");
+    const char *scribble = getenv("NINEFOLD_SCRIBBLE");
+    if (poster && scribble && card && jotter)
+        test_scribble(poster, scribble, false);
+    else
+        printf("  (NINEFOLD_SCRIBBLE or Poster not given: the desk accessory was not tried)\n");
     const char *telegraph = getenv("NINEFOLD_TELEGRAPH");
     if (courier && telegraph && card && jotter)
         test_telegraph(courier, telegraph);
@@ -1882,6 +2010,8 @@ int main(int argc, char **argv)
     const char *poster_ppc = getenv("NINEFOLD_PPC_POSTER");
     if (poster_ppc && card && jotter)
         test_poster(poster_ppc, true);
+    if (poster_ppc && scribble && card && jotter)
+        test_scribble(poster_ppc, scribble, true);
     if (!almanac_ppc)
         printf("  (NINEFOLD_PPC_ALMANAC not set: no PowerPC applications were tried; see docs/PPC.md)\n");
 

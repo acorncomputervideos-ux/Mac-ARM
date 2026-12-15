@@ -786,6 +786,104 @@ serves; change it and press Connect on a real network.
 
 ![Relay under QEMU, which has no network card: every connection fails with openFailed](media/ninefold-055-relay-qemu.png)
 
+## Desk accessories (0.57)
+
+Desk accessories, the small programs in the Apple menu, are drivers: a
+`'DRVR'` resource holds a header and then code. The header gives:
+* the driver's flags;
+* how often it wants time;
+* the events it takes;
+* the offsets of its Open, Prime, Control, Status and Close routines;
+* its name.
+
+Ninefold's Desk Manager is original code, written from Inside Macintosh
+Volume I ("The Desk Manager", "The Device Manager") and Inside Macintosh:
+Devices (`src/mac68k/deskmgr.inc`). No Apple desk accessory is included
+or needed.
+
+**Where they come from.** An application's own `'DRVR'` resources (its
+resource chain), and *desk accessory files*: files of type `'dfil'`, as
+Font/DA Mover and System 7 made them, in the card's
+`ninefold/Apple Menu Items` folder. `AppendResMenu(m, 'DRVR')` (and
+`InsertResMenu`) lists both, by name, so the Apple menu of any
+application that builds it the usual way shows them. `OpenDeskAcc` opens
+one by its name. If it is open already, its window comes to the front.
+
+**How one runs.** It runs inside the application that opened it, as it
+did under System 6 without MultiFinder. Its code is 68k code in that
+application's heap, and its window is in that application's window list.
+The window's `windowKind` is the driver's reference number, which is
+negative (units 12 on). The accessory closes when the application quits.
+System 7's own way, a layer of its own for each accessory (the DA
+Handler), is not done.
+
+**What it is called with.** The Device Manager's register-based routines
+are called with the parameter block in A0 and the device control entry
+(DCE) in A1, and the result is taken from D0. The DCE is in a handle,
+with the `'DRVR'` handle as `dCtlDriver` (`dRAMBased`). Its flags, delay,
+event mask and menu come from the header. While an accessory runs, the
+current resource file is the accessory's own file, which stays open as
+long as the accessory does.
+* **Open** when it is chosen; **Close** from `CloseDeskAcc`, from its close
+  box, or when the application quits with it open.
+* **Control** `accEvent`:
+  * update and activate events for its window;
+  * key events while its window is in front, except Command-keys, which
+    go to the application's menus;
+  * clicks passed on by `SystemClick`.
+
+  An event an accessory takes is not given to the application.
+  `GetNextEvent` and `WaitNextEvent` return a null event in its place.
+* **Control** `accRun` every `dCtlDelay` ticks, for an accessory that set
+  `dNeedTime`, from `SystemTask` and from each `GetNextEvent` and
+  `WaitNextEvent`.
+* **Control** `accUndo`, `accCut`, `accCopy`, `accPaste` and `accClear`
+  from `SystemEdit`, which returns true when the front window is an
+  accessory's.
+
+Control is called as a queued call, so the driver returns through
+`JIODone`, which points at an `RTS`. `FindWindow` returns `inSysWindow`
+for any part of an accessory's window. `SystemClick` then drags it,
+tracks its close box, brings it forward, or passes the click on.
+
+**Scribble** (`apps68k/retro68/scribble`) is an original desk accessory,
+built with Retro68 as a code resource (`--mac-flat`). It is a small
+TextEdit note pad. Its header and five entry points are a few lines of
+assembly language, and the rest is C. The build puts it in a `'dfil'`
+file in `ninefold/Apple Menu Items` on the card. Poster shows how an
+application takes desk accessories:
+* the Apple menu with `AppendResMenu` and `OpenDeskAcc`;
+* `inSysWindow` and `SystemClick`;
+* an Edit menu that calls `SystemEdit` first;
+* File > Close with `CloseDeskAcc`;
+* `SystemTask`.
+
+The host test runs Scribble in Poster, built for the 68k and for the
+PowerPC. It checks these, in this order:
+* it chooses Scribble from the Apple menu;
+* `FindWindow` returns `inSysWindow`;
+* typing reaches the note;
+* a click and a Shift-click select a word;
+* Command-X cuts it and Command-V pastes it back, through `SystemEdit`;
+* the window comes forward again when Scribble is chosen again;
+* Command-W closes it;
+* Poster quits with Scribble open.
+
+Not done:
+* an accessory's own menu (`dCtlMenu`, `accMenu`, `SystemMenu`);
+* `accCursor`;
+* the Prime and Status routines;
+* the unit table (`UTableBase`);
+* `SystemEvent` called by the application itself (it returns false);
+* drivers that are not desk accessories.
+
+![Scribble open in Poster, in QEMU](media/ninefold-057-scribble-qemu.png)
+
+The Finder's own Apple menu doesn't list desk accessories: they are 68k
+code and need an application to run in. `accRun` is called, but no test
+checks it. A PowerPC application opens them through InterfaceLib's
+`OpenDeskAcc`, and they run on the 68k side, as on a Power Macintosh.
+
 ## Memory (R3)
 
 Each 68k program gets a heap of its own, as on a Mac (*Inside Macintosh:

@@ -14,6 +14,7 @@
 
 RETRO68 ?=
 R68_APPS :=
+R68_DAS :=
 
 ifneq ($(RETRO68),)
 R68_TOOLCHAIN := $(RETRO68)/m68k-apple-macos/cmake/retro68.toolchain.cmake
@@ -39,6 +40,16 @@ $(eval $(call r68_app,Courier,courier,NfCo))
 $(eval $(call r68_app,Telegraph,telegraph,NfTg))
 $(eval $(call r68_app,Poster,poster,NfPo))
 $(eval $(call r68_app,Relay,relay,NfRl))
+
+# Scribble, a desk accessory (a 'DRVR' in a file of type 'dfil'): it goes
+# in ninefold/Apple Menu Items on the card, where OpenDeskAcc finds it.
+$(BUILD)/apps68k/Scribble: $(wildcard apps68k/retro68/scribble/*.c apps68k/retro68/scribble/*.r) apps68k/retro68/scribble/CMakeLists.txt
+	@mkdir -p $(@D)
+	cmake -S apps68k/retro68/scribble -B $(BUILD)/retro68/scribble -DCMAKE_TOOLCHAIN_FILE=$(R68_TOOLCHAIN) > /dev/null
+	cmake --build $(BUILD)/retro68/scribble
+	cp '$(BUILD)/retro68/scribble/%Scribble.ad' $(@D)/._Scribble
+	: > $@
+R68_DAS := $(BUILD)/apps68k/Scribble
 
 # For the tests only, not the card: Plotter built for a 68040, its plot in
 # double, which the compiler does with the 68040's FDADD, FDSUB and FDMUL

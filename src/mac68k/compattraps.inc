@@ -144,10 +144,7 @@ static void sp_SetFScaleDisable(struct trapctx *t) { pop(t, 2); }
 static void sp_SetMenuFlash(struct trapctx *t) { pop(t, 2); }
 static void sp_InitPack(struct trapctx *t) { pop(t, 2); }
 static void sp_InitAllPacks(struct trapctx *t) { (void)t; }
-static void sp_CloseDeskAcc(struct trapctx *t) { pop(t, 2); }
 static void sp_CharExtra(struct trapctx *t) { pop(t, 4); }
-/* FUNCTION SystemEdit(editCmd: INTEGER): BOOLEAN - false: not a desk accessory's */
-static void sp_SystemEdit(struct trapctx *t) { ARGS; put_res(t, sp + 2, 2, 0); }
 
 /* The same as calls Ninefold has, under other names. */
 static void sp_InvalMenuBar(struct trapctx *t) { tb_DrawMenuBar(t); }

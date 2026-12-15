@@ -101,6 +101,9 @@ struct mm_hooks {
     void (*draw_app_icon)(int x, int y, bool hilited);
     void (*app_build)(MenuHandle m);
     void (*app_choose)(int16_t item);
+    /* More names for AppendResMenu of `type` (Str255s; at most `max`),
+     * such as the desk accessories in their own files for 'DRVR'. */
+    int (*res_names)(ResType type, uint8_t (*names)[256], int max);
 };
 extern struct mm_hooks mm_hooks;
 #define kMenuBarHeight 20

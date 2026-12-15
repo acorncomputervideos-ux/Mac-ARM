@@ -66,6 +66,7 @@ WindowPtr FrontWindow(void);
 WindowPtr GetNextWindow(WindowPtr w);
 WindowPtr wm_first_window(void);            /* the window list, visible or not */
 int16_t FindWindow(Point p, WindowPtr *w);
+int16_t FindWindowPart(Point p, WindowPtr *wp);      /* FindWindow's part, inSysWindow never */
 
 void MoveWindow(WindowPtr w, int16_t h, int16_t v, bool front);
 void SizeWindow(WindowPtr w, int16_t width, int16_t height, bool update);

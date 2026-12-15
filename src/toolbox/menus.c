@@ -305,10 +305,35 @@ void DeleteMenuItem(MenuHandle m, int16_t item)
     CalcMenuSize(m);
 }
 
+/* Add `nm` to the sorted list (case-insensitive), unless it is there */
+static void add_name(uint8_t (*names)[256], int *k, int max, const uint8_t *nm)
+{
+    for (int d = 0; d < *k; d++)            /* the same name further down the chain (ROM fonts) */
+        if (pstr_equal(names[d], nm))
+            return;
+    if (*k >= max)
+        return;
+    int j = (*k)++;
+    while (j > 0) {                         /* insertion sort, case-insensitive */
+        int a = 0, la = names[j - 1][0], lb = nm[0], cmp = 0;
+        for (; a < la && a < lb && !cmp; a++) {
+            int x = names[j - 1][1 + a], y = nm[1 + a];
+            x = x >= 'a' && x <= 'z' ? x - 32 : x;
+            y = y >= 'a' && y <= 'z' ? y - 32 : y;
+            cmp = x - y;
+        }
+        if (!cmp) cmp = la - lb;
+        if (cmp <= 0) break;
+        memcpy(names[j], names[j - 1], 256);
+        j--;
+    }
+    memcpy(names[j], nm, 256);
+}
+
 void AppendResMenu(MenuHandle m, ResType type)
 {
     int n = CountResources(type);
-    uint8_t names[64][256];
+    static uint8_t names[64][256];
     int k = 0;
     for (int i = 1; i <= n && k < 64; i++) {
         SetResLoad(false);
@@ -320,26 +345,13 @@ void AppendResMenu(MenuHandle m, ResType type)
         GetResInfo(h, NULL, NULL, nm);
         if (!nm[0] || nm[1] == '.' || nm[1] == '%')    /* hidden by convention */
             continue;
-        bool dup = false;                   /* the same name further down the chain (ROM fonts) */
-        for (int d = 0; d < k && !dup; d++)
-            dup = pstr_equal(names[d], nm);
-        if (dup)
-            continue;
-        int j = k++;
-        while (j > 0) {                     /* insertion sort, case-insensitive */
-            int a = 0, la = names[j - 1][0], lb = nm[0], cmp = 0;
-            for (; a < la && a < lb && !cmp; a++) {
-                int x = names[j - 1][1 + a], y = nm[1 + a];
-                x = x >= 'a' && x <= 'z' ? x - 32 : x;
-                y = y >= 'a' && y <= 'z' ? y - 32 : y;
-                cmp = x - y;
-            }
-            if (!cmp) cmp = la - lb;
-            if (cmp <= 0) break;
-            memcpy(names[j], names[j - 1], 256);
-            j--;
-        }
-        memcpy(names[j], nm, 256);
+        add_name(names, &k, 64, nm);
+    }
+    if (mm_hooks.res_names) {               /* names from elsewhere: desk accessory files */
+        static uint8_t more[16][256];
+        int got = mm_hooks.res_names(type, more, 16);
+        for (int i = 0; i < got; i++)
+            add_name(names, &k, 64, more[i]);
     }
     for (int i = 0; i < k; i++) {
         /* names may contain metacharacters: add with no parsing */

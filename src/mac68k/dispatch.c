@@ -566,12 +566,9 @@ static void sp_InitFonts(struct trapctx *t) { sp_nothing(t); }
 static void sp_InitWindows(struct trapctx *t) { sp_nothing(t); }
 static void sp_InitMenus(struct trapctx *t) { sp_nothing(t); }
 static void sp_TEInit(struct trapctx *t) { sp_nothing(t); }
-static void sp_SystemTask(struct trapctx *t) { sp_nothing(t); }
 static void sp_InitDialogs(struct trapctx *t) { ARGS; POP(4); }
-static void sp_SystemClick(struct trapctx *t) { ARGS; POP(8); }
 static void sp_SystemMenu(struct trapctx *t) { ARGS; POP(4); }
 static void sp_SystemEvent(struct trapctx *t) { ARGS; POP(4); wr16(t->sp, 0); }   /* no desk accessories */
-static void sp_OpenDeskAcc(struct trapctx *t) { ARGS; POP(4); wr16(t->sp, 0); }
 static void sp_UnloadSeg(struct trapctx *t) { ARGS; POP(4); }        /* segments stay loaded */
 
 static void sp_EqualPt(struct trapctx *t)
@@ -835,9 +832,12 @@ static bool arg_spec(struct trapctx *t, uint32_t a)
 #include "mac68k/printing.inc"
 static void set_d0(struct m68k_cpu *c, int32_t err);
 #include "mac68k/mactcp.inc"
+static void da_tick(struct mac68k_app *app);
+static bool da_event(struct mac68k_app *app, const EventRecord *e);
 #include "mac68k/aevents.inc"
 #include "mac68k/soundtraps.inc"
 #include "mac68k/compattraps.inc"
+#include "mac68k/deskmgr.inc"
 
 static void res_note(struct mac68k_app *app, int16_t ref)
 {
@@ -1964,6 +1964,7 @@ void mac68k_sync(struct mac68k_app *app)
     wr32(LM_ApplZone, ApplicationZone());
     wr32(LM_TheZone, GetZone());
     wr16(LM_CurApRefNum, (uint16_t)app->resfile);
+    wr32(0x8FC, MAC68K_IODONE);         /* JIODone */
     memcpy(G(LM_CurApName), app->name, 32);
     wr16(LM_CurJTOffset, 32);
     wr16(LM_MBarHeight, (uint16_t)GetMBarHeight());
@@ -2143,6 +2144,8 @@ static void make_stubs(void)
                                            0x4ED0 };        /* JMP (A0) */
     for (unsigned i = 0; i < sizeof std_filter / sizeof std_filter[0]; i++)
         wr16(MAC68K_STDFILTER + 2u * i, std_filter[i]);
+    wr16(MAC68K_IODONE, 0x4E75);        /* RTS: back to whoever called the driver */
+    mm_hooks.res_names = da_res_names;  /* AppendResMenu(m, 'DRVR'): the accessories' files too */
 }
 
 bool mac68k_is_app(int16_t resfile)
@@ -2330,6 +2333,7 @@ void mac68k_unload(struct mac68k_app *app)
     app->world = 0;
     print_free(app);
     mt_free(app);                       /* MacTCP's streams close */
+    da_free_all(app);                   /* its desk accessories' files close */
     if (!app->ppc)
         jit68_report(app);
     if (app->ppc) {

@@ -165,10 +165,17 @@ static void event_trap(struct trapctx *t, int kind)        /* 0 GetNextEvent, 1 
         return;
     int16_t mask = (int16_t)rd16(sp + args);
     bool r;
+    if (kind != 2)
+        da_tick(t->app);                        /* desk accessories' periodic calls */
     if (kind == 1)
         r = WaitNextEvent(mask, &a1, rd32(sp + 4), rd32(sp + 0));
     else
         r = kind == 0 ? GetNextEvent(mask, &a1) : EventAvail(mask, &a1);
+    if (r && kind != 2 && da_event(t->app, &a1)) {
+        a1.what = nullEvent;                    /* a desk accessory's: not the application's */
+        a1.message = 0;
+        r = false;
+    }
     if (h1)
         put_evt(p1, &a1);
     t->sp = sp + args + 2;

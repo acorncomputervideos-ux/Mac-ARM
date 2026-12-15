@@ -13,13 +13,19 @@
  * second page of notes) the classic way: PrOpen, PrJobDialog, PrOpenDoc,
  * PrOpenPage ... PrCloseDoc, PrClose. On Ninefold that makes a PDF in the
  * Printouts folder on the card.
+ *
+ * It also takes desk accessories as an application of the time did: their
+ * names are added to the Apple menu (AppendResMenu 'DRVR') and open with
+ * OpenDeskAcc; a click in an accessory's window (inSysWindow) goes to
+ * SystemClick, the Edit menu to SystemEdit first, File > Close closes an
+ * accessory's window with CloseDeskAcc, and SystemTask gives them time.
  */
 #include <Multiverse.h>
 
 #define P(s) ((ConstStr255Param)(s))
 
-enum { kAppleMenu = 128, kFileMenu = 129 };
-enum { kPageSetup = 1, kPrint = 2, kQuit = 4 };
+enum { kAppleMenu = 128, kFileMenu = 129, kEditMenu = 130 };
+enum { kClose = 1, kPageSetup = 3, kPrint = 4, kQuit = 6 };
 enum { TILE_W = 96, TILE_H = 64 };
 
 static WindowPtr win;
@@ -268,7 +274,22 @@ static void do_menu(long choice)
     short menu = (short)(choice >> 16), item = (short)choice;
     if (menu == kAppleMenu && item == 1)
         say_print("Poster: Colour QuickDraw and the Print Manager", 0);
+    if (menu == kAppleMenu && item > 2) {       /* a desk accessory */
+        Str255 name;
+        GrafPtr save;
+        GetPort(&save);
+        GetMenuItemText(GetMenuHandle(kAppleMenu), item, name);
+        OpenDeskAcc(name);
+        SetPort(save);
+    }
+    if (menu == kEditMenu)
+        SystemEdit(item - 1);                   /* Poster has nothing to edit itself */
     if (menu == kFileMenu) {
+        if (item == kClose) {
+            WindowPtr w = FrontWindow();
+            if (w && ((WindowPeek)w)->windowKind < 0)
+                CloseDeskAcc(((WindowPeek)w)->windowKind);
+        }
         if (item == kPageSetup)
             page_setup();
         if (item == kPrint)
@@ -301,6 +322,7 @@ int main(void)
     look_at_devices();
     while (!quitting) {
         EventRecord e;
+        SystemTask();
         if (!WaitNextEvent(everyEvent, &e, 30, NULL))
             continue;
         switch (e.what) {
@@ -309,6 +331,8 @@ int main(void)
             short part = FindWindow(e.where, &w);
             if (part == inMenuBar)
                 do_menu(MenuSelect(e.where));
+            else if (part == inSysWindow)
+                SystemClick(&e, w);
             else if (part == inDrag)
                 DragWindow(w, e.where, &qd.screenBits.bounds);
             else if (part == inGoAway && TrackGoAway(w, e.where))

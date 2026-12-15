@@ -68,7 +68,7 @@ include apps68k/retro68/retro68.mk
 $(eval $(call m68k_app,Hello68k,apps68k/hello/hello.c,apps68k/hello/resources.py))
 $(eval $(call m68k_app,Jotter,apps68k/jotter/jotter.c,apps68k/jotter/resources.py))
 
-all: $(BUILD)/kernel8.img $(BUILD)/System.rsrc $(NF_APPS) $(M68K_APPS) $(R68_APPS) $(PPC_APPS) $(PPC_LIBS)
+all: $(BUILD)/kernel8.img $(BUILD)/System.rsrc $(NF_APPS) $(M68K_APPS) $(R68_APPS) $(R68_DAS) $(PPC_APPS) $(PPC_LIBS)
 
 $(BUILD)/%.o: %.S
 	@mkdir -p $(dir $@)
@@ -155,9 +155,9 @@ $(BUILD)/System.rsrc: tools/mksystem.py tools/rsrc.py $(wildcard third_party/fon
 	@mkdir -p $(@D)
 	python3 tools/mksystem.py $@
 
-$(BUILD)/sd.img: tools/mksdimg.py art/wallpapers $(BUILD)/System.rsrc $(NF_APPS) $(M68K_APPS) $(R68_APPS) $(PPC_APPS) $(PPC_LIBS)
+$(BUILD)/sd.img: tools/mksdimg.py art/wallpapers $(BUILD)/System.rsrc $(NF_APPS) $(M68K_APPS) $(R68_APPS) $(R68_DAS) $(PPC_APPS) $(PPC_LIBS)
 	@mkdir -p $(BUILD)
-	python3 tools/mksdimg.py $@ --scheme $(SCHEME) $(if $(filter apm,$(SCHEME)),,--sample --add boot/config.txt --add $(BUILD)/System.rsrc=ninefold/System.rsrc --add "$(BUILD)/apps/WebBrowser=Applications/Web Browser" --add "$(BUILD)/apps/._WebBrowser=Applications/._Web Browser" $(foreach a,$(filter-out %/WebBrowser,$(NF_APPS)) $(M68K_APPS) $(R68_APPS),--add $(a)=Applications/$(notdir $(a)) --add $(dir $(a))._$(notdir $(a))=Applications/._$(notdir $(a))) $(foreach a,$(PPC_APPS) $(PPC_LIBS),--add $(a)=Applications/PowerPC/$(notdir $(a)) --add $(dir $(a))._$(notdir $(a))=Applications/PowerPC/._$(notdir $(a))))
+	python3 tools/mksdimg.py $@ --scheme $(SCHEME) $(if $(filter apm,$(SCHEME)),,--sample --add boot/config.txt --add $(BUILD)/System.rsrc=ninefold/System.rsrc --add "$(BUILD)/apps/WebBrowser=Applications/Web Browser" --add "$(BUILD)/apps/._WebBrowser=Applications/._Web Browser" $(foreach a,$(filter-out %/WebBrowser,$(NF_APPS)) $(M68K_APPS) $(R68_APPS),--add $(a)=Applications/$(notdir $(a)) --add $(dir $(a))._$(notdir $(a))=Applications/._$(notdir $(a))) $(foreach a,$(R68_DAS),--add $(a)="ninefold/Apple Menu Items/$(notdir $(a))" --add $(dir $(a))._$(notdir $(a))="ninefold/Apple Menu Items/._$(notdir $(a))") $(foreach a,$(PPC_APPS) $(PPC_LIBS),--add $(a)=Applications/PowerPC/$(notdir $(a)) --add $(dir $(a))._$(notdir $(a))=Applications/PowerPC/._$(notdir $(a))))
 
 sdimage:
 	rm -f $(BUILD)/sd.img
@@ -189,7 +189,7 @@ TB_QD := src/toolbox/print.c src/toolbox/theme.c src/toolbox/fixmath.c src/toolb
 SANE_SRC := src/sane/xf.c src/sane/xdec.c src/sane/xelem.c src/sane/sane.c
 # libquadmath, where the host compiler has it, is the reference for SANE's elementary functions
 QUADMATH := $(shell echo 'int main(void){return 0;}' | $(HOSTCC) -x c - -lquadmath -o /dev/null 2>/dev/null && echo -DHAVE_QUADMATH -lquadmath)
-test: $(BUILD)/System.rsrc $(BUILD)/ROM.rsrc $(BUILD)/apps/Sketch.elf $(M68K_APPS) $(R68_APPS) $(R68_TEST_APPS) $(PPC_APPS) $(PPC_LIBS)
+test: $(BUILD)/System.rsrc $(BUILD)/ROM.rsrc $(BUILD)/apps/Sketch.elf $(M68K_APPS) $(R68_APPS) $(R68_DAS) $(R68_TEST_APPS) $(PPC_APPS) $(PPC_LIBS)
 	@mkdir -p $(BUILD)/tests
 	dtc -q -I dts -O dtb -o $(BUILD)/tests/pi400-memory.dtb tests/data/pi400-memory.dts
 	$(HOSTCC) -std=c11 -Wall -Isrc/include tests/host/test_fdt.c src/kernel/fdt.c -o $(BUILD)/tests/test_fdt
@@ -350,7 +350,7 @@ test: $(BUILD)/System.rsrc $(BUILD)/ROM.rsrc $(BUILD)/apps/Sketch.elf $(M68K_APP
 	python3 tests/host/mk_mac68k_tests.py $(BUILD)/tests/mac68k 129
 	$(HOSTCC) -std=c11 -O1 -Wall -Wextra -DHOST_TEST -Isrc/include -Isrc tests/host/test_mac68k.c src/mac68k/dispatch.c src/toolbox/kchr.c src/m68k/m68k.c src/ppc/ppc.c src/ppc/pef.c src/ppc/mathlib.c src/ppc/stdclib.c src/toolbox/lists.c src/toolbox/sound.c src/toolbox/filemgr.c src/toolbox/stdfile.c src/toolbox/resource_vfs.c $(VFS_SRC) src/toolbox/dialogs.c src/toolbox/textedit.c src/toolbox/controls.c src/toolbox/menus.c src/toolbox/windows.c src/toolbox/eventmgr.c $(TB_QD) $(SANE_SRC) -o $(BUILD)/tests/test_mac68k
 	python3 tools/mksdimg.py $(BUILD)/tests/mac68k.img --sample > /dev/null
-	$(if $(R68_APPS),NINEFOLD_ALMANAC=$(BUILD)/apps68k/._Almanac NINEFOLD_INTEREST=$(BUILD)/apps68k/._Interest NINEFOLD_PLOTTER=$(BUILD)/apps68k/._Plotter NINEFOLD_GAZETTE=$(BUILD)/apps68k/._Gazette NINEFOLD_COURIER=$(BUILD)/apps68k/._Courier NINEFOLD_TELEGRAPH=$(BUILD)/apps68k/._Telegraph NINEFOLD_POSTER=$(BUILD)/apps68k/._Poster NINEFOLD_RELAY=$(BUILD)/apps68k/._Relay NINEFOLD_PLOTTER040=$(BUILD)/apps68k/._Plotter040 )$(if $(PPC_APPS),NINEFOLD_PPC_ALMANAC=$(BUILD)/appsppc/._Almanac NINEFOLD_PPC_COURIER=$(BUILD)/appsppc/._Courier NINEFOLD_PPC_TELEGRAPH=$(BUILD)/appsppc/._Telegraph NINEFOLD_PPC_ABACUS=$(BUILD)/appsppc/._Abacus NINEFOLD_PPC_TALLY=$(BUILD)/appsppc/._Tally NINEFOLD_PPC_POSTER=$(BUILD)/appsppc/._Poster NINEFOLD_PPC_WIRE=$(BUILD)/appsppc/._Wire NINEFOLD_PPC_RELAY=$(BUILD)/appsppc/._Relay )$(BUILD)/tests/test_mac68k $(BUILD)/ROM.rsrc $(BUILD)/System.rsrc $(BUILD)/tests/mac68k $(if $(M68K_APPS),$(dir $(firstword $(M68K_APPS)))._Hello68k $(BUILD)/tests/mac68k.img $(dir $(firstword $(M68K_APPS)))._Jotter)
+	$(if $(R68_APPS),NINEFOLD_ALMANAC=$(BUILD)/apps68k/._Almanac NINEFOLD_INTEREST=$(BUILD)/apps68k/._Interest NINEFOLD_PLOTTER=$(BUILD)/apps68k/._Plotter NINEFOLD_GAZETTE=$(BUILD)/apps68k/._Gazette NINEFOLD_COURIER=$(BUILD)/apps68k/._Courier NINEFOLD_TELEGRAPH=$(BUILD)/apps68k/._Telegraph NINEFOLD_POSTER=$(BUILD)/apps68k/._Poster NINEFOLD_RELAY=$(BUILD)/apps68k/._Relay NINEFOLD_PLOTTER040=$(BUILD)/apps68k/._Plotter040 NINEFOLD_SCRIBBLE=$(BUILD)/apps68k/._Scribble )$(if $(PPC_APPS),NINEFOLD_PPC_ALMANAC=$(BUILD)/appsppc/._Almanac NINEFOLD_PPC_COURIER=$(BUILD)/appsppc/._Courier NINEFOLD_PPC_TELEGRAPH=$(BUILD)/appsppc/._Telegraph NINEFOLD_PPC_ABACUS=$(BUILD)/appsppc/._Abacus NINEFOLD_PPC_TALLY=$(BUILD)/appsppc/._Tally NINEFOLD_PPC_POSTER=$(BUILD)/appsppc/._Poster NINEFOLD_PPC_WIRE=$(BUILD)/appsppc/._Wire NINEFOLD_PPC_RELAY=$(BUILD)/appsppc/._Relay )$(BUILD)/tests/test_mac68k $(BUILD)/ROM.rsrc $(BUILD)/System.rsrc $(BUILD)/tests/mac68k $(if $(M68K_APPS),$(dir $(firstword $(M68K_APPS)))._Hello68k $(BUILD)/tests/mac68k.img $(dir $(firstword $(M68K_APPS)))._Jotter)
 
 # Reference results for the 68k interpreter (docs/M68K.md): a few minutes each.
 M68K_PYTHON ?= python3

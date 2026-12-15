@@ -841,6 +841,7 @@ static bool da_event(struct mac68k_app *app, const EventRecord *e);
 #include "mac68k/soundtraps.inc"
 #include "mac68k/compattraps.inc"
 #include "mac68k/deskmgr.inc"
+#include "mac68k/timemgr.inc"
 
 static void res_note(struct mac68k_app *app, int16_t ref)
 {
@@ -1903,6 +1904,10 @@ static void os_trap(struct mac68k_app *app, uint16_t w)
         }
         break;
     case 0x93: os_microseconds(c); return;              /* Microseconds: A0 high, D0 low */
+    case 0x58: case 0x59: case 0x5A:                    /* InsTime/InsXTime, RmvTime, PrimeTime */
+    case 0x33: case 0x34:                               /* VInstall, VRemove */
+        os_timemgr(app, w);
+        return;
     case 0x98: set_d0(c, 0); return;                    /* HWPriv: caches, nothing to do */
     case 0xBD: set_d0(c, 0); return;                    /* FlushCodeCache: no cache to flush */
     }
@@ -2075,6 +2080,8 @@ static bool on_exception(struct m68k_cpu *c, int vector)
             say("%.*s: the Memory Manager refused $%08X, which is not a handle or pointer (trap $%04X)",
                 app->name[0], (const char *)app->name + 1, mm_bad_addr, w);
         }
+        if (app->timers && !app->done)
+            tm_poll(app);               /* a trap may have waited: tasks due meanwhile run now */
         if (!app->done)
             mac68k_sync(app);
         return true;
@@ -2291,6 +2298,8 @@ bool mac68k_run(struct mac68k_app *app, uint64_t budget)
             mt_poll(app, false);                        /* MacTCP's asynchronous calls and ASRs */
         if (app->ot)
             ot_deliver(app, false);                     /* Open Transport's notifiers */
+        if (app->timers)
+            tm_poll(app);                               /* Time Manager and VBL tasks */
         if (c->halted)
             end_app(app, "of a double fault (an exception while taking another)");
         else if (c->stopped)
@@ -2363,6 +2372,7 @@ void mac68k_unload(struct mac68k_app *app)
     app->world = 0;
     print_free(app);
     mt_free(app);                       /* MacTCP's streams close */
+    tm_free(app);                       /* its timers stop */
     da_free_all(app);                   /* its desk accessories' files close */
     if (!app->ppc)
         jit68_report(app);

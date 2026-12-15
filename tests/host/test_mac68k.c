@@ -1082,6 +1082,41 @@ static void test_loom(const char *path)
     CloseResFile(rf);
 }
 
+/* ---- Metronome, built with Retro68 (apps68k/retro68/metronome): Time
+ * Manager tasks (a drift-free one priming itself, a one-shot, one taken
+ * out early) and a VBL task, checked by the program against the clock. */
+static void test_metronome(const char *path)
+{
+    int16_t rf = open_appledouble(path);
+    CHECK(is_app(rf), "Metronome is an application");
+    if (rf <= 0)
+        return;
+    UseResFile(rf);
+    fake_reset();
+    if (launch(rf, "Metronome")) {
+        CloseResFile(rf);
+        return;
+    }
+    struct step idle[] = { { MOVE, 300, 300 }, { MOVE, 301, 300 } };
+    drive(idle, 2);
+    const char *t = line_text(2);
+    size_t n = strlen(t);
+    CHECK(!app.crashed, "Metronome runs (%s)", app.why);
+    CHECK(n > 11 && !strcmp(t + n - 11, ": all agree"), "Time Manager and VBL tasks (%s)", t);
+    struct step again[] = { { KEY, '\r', 0 }, { MOVE, 300, 300 }, { MOVE, 301, 300 } };
+    drive(again, 3);
+    t = line_text(2);
+    n = strlen(t);
+    CHECK(!app.crashed && n > 11 && !strcmp(t + n - 11, ": all agree"), "again (%s)", t);
+    struct step quit[] = { { CMDKEY, 'q', 0 }, { MOVE, 300, 300 } };
+    drive(quit, 2);
+    run_to_end("Metronome", 20000000);
+    CHECK(app.done && !app.crashed, "Command-Q quits Metronome (%s)", app.why);
+    printf("  Metronome (68k): %s\n", t);
+    mac68k_unload(&app);
+    CloseResFile(rf);
+}
+
 /* ---- Relay, built with Retro68 (apps68k/retro68/relay): MacTCP's
  * driver, over the made-up network. Its lines are items 3 to 7. */
 static bool relay_wait(int16_t item, const char *want, bool prefix)
@@ -2319,6 +2354,9 @@ int main(int argc, char **argv)
     const char *loom = getenv("NINEFOLD_LOOM");
     if (loom)
         test_loom(loom);
+    const char *metronome = getenv("NINEFOLD_METRONOME");
+    if (metronome)
+        test_metronome(metronome);
     const char *poster = getenv("NINEFOLD_POSTER");
     if (poster && card && jotter)
         test_poster(poster, false);

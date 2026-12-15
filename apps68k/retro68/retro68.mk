@@ -42,6 +42,7 @@ $(eval $(call r68_app,Poster,poster,NfPo))
 $(eval $(call r68_app,Relay,relay,NfRl))
 $(eval $(call r68_app,Wire,wire,NfWi,sdk68k/otglue68k.c))
 $(eval $(call r68_app,Loom,loom,NfLm,sdk68k/threadsglue68k.c apps68k/retro68/tally/threads.c apps68k/retro68/tally/stdc.h))
+$(eval $(call r68_app,Metronome,metronome,NfMt))
 
 # Scribble, a desk accessory (a 'DRVR' in a file of type 'dfil'): it goes
 # in ninefold/Apple Menu Items on the card, where OpenDeskAcc finds it.

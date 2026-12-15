@@ -42,6 +42,7 @@
 struct stdc;
 struct mac68k_threads;
 struct mac68k_ot;
+struct mac68k_timers;
 struct mac68k_tcp;
 struct mac68k_print;
 
@@ -134,6 +135,8 @@ struct mac68k_app {
     /* its Open Transport endpoints (opentransport.inc), made when it
      * first opens one */
     struct mac68k_ot *ot;
+    /* its Time Manager and VBL tasks (timemgr.inc), from its first InsTime or VInstall */
+    struct mac68k_timers *timers;
     /* its MacTCP streams (mactcp.inc), made when it first uses the driver */
     struct mac68k_tcp *tcp;
     /* Colour QuickDraw (cqd.inc): the current GDevice (TheGDevice), the

@@ -649,6 +649,7 @@ ABCA ! void DeviceLoop(RgnHandle drawingRgn, DeviceLoopDrawingUPP drawingProc, l
 AAA2:0A14 ! short HasDepth(GDHandle gd, short depth, short whichFlags, short flags)
 AAA2:0A13 ! OSErr SetDepth(GDHandle gd, short depth, short whichFlags, short flags)
 AAA2:0015 ! short PMgrVersion(void)
+AAA2:0000 ! long Entry2Index(short entry)
 # offscreen graphics worlds (_QDExtensions, a long selector in D0: parameter bytes, routine)
 AB1D:00160000 ! QDErr NewGWorld(GWorldPtr *offscreenGWorld, short pixelDepth, const Rect *boundsRect, CTabHandle cTable, GDHandle aGDevice, long flags)
 AB1D:00040001 ! Boolean LockPixels(PixMapHandle pm)

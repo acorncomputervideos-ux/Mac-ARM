@@ -3188,6 +3188,7 @@ static const struct seltrap sel_traps[] = {
     { 0xaaa2, 0xa14u, 10, 2, "HasDepth" },
     { 0xaaa2, 0xa13u, 10, 2, "SetDepth" },
     { 0xaaa2, 0x15u, 0, 2, "PMgrVersion" },
+    { 0xaaa2, 0x0u, 2, 4, "Entry2Index" },
     { 0xab1d, 0x160000u, 22, 2, "NewGWorld" },
     { 0xab1d, 0x40001u, 4, 2, "LockPixels" },
     { 0xab1d, 0x40002u, 4, 0, "UnlockPixels" },

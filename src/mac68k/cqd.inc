@@ -394,7 +394,9 @@ static void grafvars_rgb(struct trapctx *t, unsigned off)
 static void sp_OpColor(struct trapctx *t) { grafvars_rgb(t, 0); }
 static void sp_HiliteColor(struct trapctx *t) { grafvars_rgb(t, 6); }
 
-/* _PaletteDispatch: HasDepth, SetDepth and PMgrVersion */
+/* _PaletteDispatch: HasDepth, SetDepth, PMgrVersion and Entry2Index (the
+ * index on the current device of the current port's palette's entry: on
+ * Ninefold's direct device, the colour itself) */
 static void sp_PaletteDispatch(struct trapctx *t)
 {
     ARGS;
@@ -413,6 +415,11 @@ static void sp_PaletteDispatch(struct trapctx *t)
         res = rd16(sp + 4) == 32 ? noErr : (uint16_t)cDepthErr;
         break;
     case 0x0015: res = 0x0202; break;                   /* PMgrVersion */
+    case 0x0000: {                                      /* Entry2Index */
+        RGBColor c = entry_color(t->app, (int16_t)rd16(sp));
+        res = index_of(&c);
+        break;
+    }
     }
     put_res(t, sp + st->argbytes, st->resbytes, res);
 }

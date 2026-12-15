@@ -850,6 +850,19 @@ def loom_app():
     return c
 
 
+def metronome_app():
+    """Metronome: a wooden metronome with its pendulum swung to one side."""
+    c = Art()
+    c.poly([(11, 4), (21, 4), (27, 28), (5, 28)], lin_v(4, 28, c8(205, 140, 80), c8(140, 80, 35)), c8(90, 50, 20))
+    c.poly([(12.5, 8), (19.5, 8), (23, 24), (9, 24)], lin_v(8, 24, c8(255, 245, 220), c8(230, 215, 180)), c8(150, 105, 55))
+    for y in (11, 14, 17, 20):
+        c.line([(15, y), (17, y)], c8(150, 120, 80), 0.7)
+    c.line([(16, 24), (21.5, 6)], c8(60, 60, 70), 1.3)
+    c.rect(18.5, 11, 22, 14, c8(200, 170, 60), c8(120, 95, 20))
+    c.rect(4, 27, 28, 29, c8(110, 65, 25))
+    return c
+
+
 def custom_icon():
     """A file's own icon (kHasCustomIcon)."""
     c = Art()
@@ -1013,7 +1026,7 @@ ALL = None
 def preview(path):
     draws = [d for _, d in GENERIC] + [sample_app, sample_doc, sketch_app, notes_app, notes_doc, hello68k_app,
                                         jotter_app, jotter_doc, custom_icon, almanac_app, swatches_app,
-                                        interest_app, abacus_app, tally_app, plotter_app, gazette_app, courier_app, telegraph_app, poster_app, wire_app, relay_app, loom_app,
+                                        interest_app, abacus_app, tally_app, plotter_app, gazette_app, courier_app, telegraph_app, poster_app, wire_app, relay_app, loom_app, metronome_app,
                                         sonar_app]
     scale, pad_ = 3, 4
     bg = (200, 200, 230)

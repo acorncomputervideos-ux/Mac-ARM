@@ -111,6 +111,13 @@ struct m68k_cpu {
      * only sets them. */
     uint32_t notes;
 
+    /* For the translator (src/m68k/jit.c): the code generation translated
+     * blocks must match to run, the count they run up to, and the exit
+     * the last block left by (to be linked to the next) */
+    uint32_t jit_epoch;
+    uint64_t jit_limit;
+    uintptr_t jit_link;
+
     uint64_t instructions;      /* executed, a statistic */
     m68k_jmp abort;             /* bus and address errors end the instruction */
 };

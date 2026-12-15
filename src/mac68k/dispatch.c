@@ -258,6 +258,75 @@ static void get_cursor(uint32_t a, void *o)
     c->hotSpot = arg_pt(a + 64);
 }
 
+/* ---- the 68k translator (src/m68k/jit.c), on the Pi; one for every
+ * 68k program, as they share guest memory. "m68k.jit = off" in
+ * settings.txt leaves 68k code to the interpreter ---- */
+#if defined(__aarch64__) && !defined(HOST_TEST)
+#include "m68k/jit.h"
+#include "heap.h"
+#include "settings.h"
+#define M68K_JIT_CODE (4u << 20)
+#define M68K_JIT_SRC  (1u << 20)
+
+static struct m68k_jit *jit68;
+
+static struct m68k_jit *jit68_get(void)
+{
+    static bool tried;
+    if (tried)
+        return jit68;
+    tried = true;
+    if (!strcmp(settings_get("m68k.jit", "on"), "off"))
+        return NULL;
+    struct m68k_jit *j = kmalloc(sizeof *j);
+    void *code = kmalloc(M68K_JIT_CODE);
+    uint8_t *map = kmalloc(M68K_JIT_MAP_BYTES(guest_size));
+    uint8_t *src = kmalloc(M68K_JIT_SRC);
+    if (!j || !code || !map || !src) {
+        kfree(j);
+        kfree(code);
+        kfree(map);
+        kfree(src);
+        return NULL;
+    }
+    m68k_jit_init(j, guest_mem, guest_size, code, M68K_JIT_CODE, map, src, M68K_JIT_SRC);
+    jit68 = j;
+    return j;
+}
+
+static void jit68_report(struct mac68k_app *app)
+{
+    struct m68k_jit *j = jit68;
+    if (j)
+        kprintf("mac68k: translator: %llu blocks, %llu linked, %llu instructions interpreted, %llu checked, %llu changed, "
+                "%llu flushes; %llu instructions in this program\n",
+                (unsigned long long)j->blocks, (unsigned long long)j->links, (unsigned long long)j->fallbacks,
+                (unsigned long long)j->checks, (unsigned long long)j->changed, (unsigned long long)j->flushes,
+                (unsigned long long)app->cpu.instructions);
+    if (j && j->fallbacks) {
+        char line[200];
+        int n = 0;
+        for (int i = 0; i < 16; i++)
+            if (j->fallback_lines[i] * 100 >= j->fallbacks)
+                n += ksnprintf(line + n, sizeof line - (size_t)n, " %X:%llu%%", i,
+                               (unsigned long long)(j->fallback_lines[i] * 100 / j->fallbacks));
+        kprintf("mac68k: interpreted, by line:%s\n", line);
+    }
+}
+#define JIT68_WRITTEN(a, n) do { if (jit68) m68k_jit_written(jit68, (a), (n)); } while (0)
+#else
+struct m68k_jit;
+static struct m68k_jit *jit68_get(void) { return NULL; }
+static void jit68_report(struct mac68k_app *app) { (void)app; }
+static void m68k_jit_changed(struct m68k_jit *j) { (void)j; }
+static uint64_t m68k_jit_run(struct m68k_jit *j, struct m68k_cpu *c, uint64_t n, uint32_t stop_pc)
+{
+    (void)j; (void)c; (void)n; (void)stop_pc;
+    return 0;
+}
+#define JIT68_WRITTEN(a, n) ((void)0)
+#endif
+
 #include "mac68k/traps_gen.inc"
 
 static const struct tbtrap *tb_index[1024];
@@ -294,7 +363,17 @@ static uint32_t call68k(struct mac68k_app *app, uint32_t proc, int resbytes, con
     c->pc = proc;
     app->depth++;
     uint64_t steps = 0;
+    struct m68k_jit *j = jit68_get();
+    if (j)
+        m68k_jit_changed(j);            /* the Toolbox ran since */
     while (c->pc != MAC68K_RETURN && !app->done && !c->halted) {
+        if (j) {
+            m68k_jit_run(j, c, 4096, MAC68K_RETURN);
+            if (c->stopped)
+                break;
+            wr32(LM_Ticks, TickCount());
+            continue;
+        }
         m68k_step(c);
         if ((++steps & 4095) == 0)
             wr32(LM_Ticks, TickCount());
@@ -1973,6 +2052,7 @@ static void bus_w8(void *ctx, uint32_t a, uint8_t v)
     if (a >= guest_size)
         m68k_bus_error(c, a, true);
     guest_mem[a] = v;
+    JIT68_WRITTEN(a, 1);
 }
 static void bus_w16(void *ctx, uint32_t a, uint16_t v)
 {
@@ -1980,6 +2060,7 @@ static void bus_w16(void *ctx, uint32_t a, uint16_t v)
     if (a >= guest_size - 1)
         m68k_bus_error(c, a, true);
     wr16(a, v);
+    JIT68_WRITTEN(a, 2);
 }
 static void bus_w32(void *ctx, uint32_t a, uint32_t v)
 {
@@ -1987,6 +2068,7 @@ static void bus_w32(void *ctx, uint32_t a, uint32_t v)
     if (a >= guest_size - 3)
         m68k_bus_error(c, a, true);
     wr32(a, v);
+    JIT68_WRITTEN(a, 4);
 }
 
 /* ---- loading and running ---- */
@@ -2119,9 +2201,15 @@ bool mac68k_run(struct mac68k_app *app, uint64_t budget)
     struct m68k_cpu *c = &app->cpu;
     uint64_t start = c->instructions;
     mac68k_current = app;
+    struct m68k_jit *j = jit68_get();
+    if (j)
+        m68k_jit_changed(j);            /* other programs and the Toolbox ran since */
     while (!app->done) {
-        for (int i = 0; i < 4096 && !app->done; i++)
-            m68k_step(c);
+        if (j)
+            m68k_jit_run(j, c, 4096, 0);
+        else
+            for (int i = 0; i < 4096 && !app->done; i++)
+                m68k_step(c);
         if (app->done)
             break;
         wr32(LM_Ticks, TickCount());
@@ -2194,6 +2282,8 @@ void mac68k_unload(struct mac68k_app *app)
         DisposePtr(app->world);
     app->world = 0;
     print_free(app);
+    if (!app->ppc)
+        jit68_report(app);
     if (app->ppc) {
         ppc_jit_end(app);
         pef_unload(&app->frag);

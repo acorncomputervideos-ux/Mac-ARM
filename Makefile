@@ -53,7 +53,7 @@ SRCS_C := $(wildcard src/net/*.c src/kernel/*.c src/drivers/*.c src/gfx/*.c src/
 OBJS   := $(SRCS_S:%.S=$(BUILD)/%.o) $(SRCS_C:%.c=$(BUILD)/%.o)
 DEPS   := $(OBJS:.o=.d)
 
-.PHONY: all clean run run-headless install disasm test sdimage send test-usb test-net test-ppcjit
+.PHONY: all clean run run-headless install disasm test sdimage send test-usb test-net test-ppcjit test-m68kjit
 
 .DEFAULT_GOAL := all
 include sdk/app.mk
@@ -106,6 +106,17 @@ test-ppcjit:
 	  $(QEMU_AARCH64) $(BUILD)/tests/test_ppcjit $(PPCJIT_CASES); \
 	else \
 	  echo "($(AARCH64_LINUX_CC) or $(QEMU_AARCH64) not installed: PowerPC translator test skipped, see docs/PPC.md)"; \
+	fi
+
+# The 68k translator: the same, against the 68k interpreter (docs/M68K.md).
+M68KJIT_CASES ?= 3000
+test-m68kjit:
+	@mkdir -p $(BUILD)/tests
+	@if command -v $(AARCH64_LINUX_CC) >/dev/null 2>&1 && command -v $(QEMU_AARCH64) >/dev/null 2>&1; then \
+	  $(AARCH64_LINUX_CC) -std=c11 -O2 -Wall -Wextra -static -DHOST_TEST -D_GNU_SOURCE -Isrc/include -Isrc tests/host/test_m68kjit.c src/m68k/m68k.c src/m68k/jit.c $(SANE_SRC) -lm -o $(BUILD)/tests/test_m68kjit && \
+	  $(QEMU_AARCH64) $(BUILD)/tests/test_m68kjit $(M68KJIT_CASES); \
+	else \
+	  echo "($(AARCH64_LINUX_CC) or $(QEMU_AARCH64) not installed: 68k translator test skipped, see docs/M68K.md)"; \
 	fi
 
 test-usb: $(BUILD)/usb-virt/usbtest.elf
@@ -318,6 +329,7 @@ test: $(BUILD)/System.rsrc $(BUILD)/ROM.rsrc $(BUILD)/apps/Sketch.elf $(M68K_APP
 	  $(BUILD)/tests/test_ppc && echo "(Unicorn not installed for $(M68K_PYTHON): reference vectors skipped, see docs/PPC.md)"; \
 	fi
 	@$(MAKE) --no-print-directory test-ppcjit
+	@$(MAKE) --no-print-directory test-m68kjit
 	@# PEF loader (9c): every relocation and pattern-data opcode, damaged containers, under ASan
 	$(HOSTCC) -std=c11 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined -DHOST_TEST -Isrc/include -Isrc tests/host/test_pef.c src/ppc/pef.c src/toolbox/memory.c -o $(BUILD)/tests/test_pef
 	$(BUILD)/tests/test_pef

@@ -165,6 +165,9 @@ the SD card. There is no Linux underneath, and it is not SheepShaver.
 > (integer work, loads, stores and branches, and since 0.50.2 floating
 > point, which calls the interpreter's exact soft-float routines from the
 > translated code), which is much faster but not yet measured on a Pi.
+> Since 0.53 68k code is translated the same way, with the interpreter
+> taking the Toolbox traps, the FPU and the rarer instructions
+> ([docs/M68K.md](docs/M68K.md#the-translator-053)).
 > Since 0.52 programs can print: the Print Manager makes a PDF of each
 > document in a Printouts folder on the card, with shapes and text as
 > vector graphics; and Colour QuickDraw's devices, offscreen graphics
@@ -266,7 +269,7 @@ src/ui/                    desktop shell, file browser + viewers, Desktop Settin
                            iconpos: where the user put icons (ninefold/positions.txt)
 sdk/                       building native applications: headers, start-up, call stubs, app.mk
 apps/                      sample native applications: Sketch, Notes (original)
-src/m68k/                  68000/68020 interpreter, with a 68881/68882 FPU (fpu.inc)
+src/m68k/                  68000/68020 interpreter, with a 68881/68882 FPU (fpu.inc), and its translator (jit.c)
 src/mac68k/                68k applications: A-trap dispatcher, Segment Loader, low memory
 src/ppc/                   the PowerPC interpreter, translator (JIT) and PEF loader (original code, see docs/PPC.md)
 src/sane/                  SANE: floating point for 68k applications (clean-room, see docs/SANE.md)

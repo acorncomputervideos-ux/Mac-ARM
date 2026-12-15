@@ -2121,6 +2121,178 @@ static void test_telegraph(const char *courier, const char *telegraph)
     mac68k_hooks.ae_wait = NULL;
 }
 
+/* ---- Two Porters and a stand-in Finder (0.62): drags between programs ----
+ * Porter 1 is process 1 (app), Porter 2 process 2 (app2), each with its
+ * windows; the Drag Manager runs the other one's handlers as it. The
+ * Finder here takes drops to the right of x = 610, in /NINEBOOT/Drops. */
+static WindowPtr pw_win[16];
+static int pw_proc[16], npw;
+static void pw_created(WindowPtr w)
+{
+    if (npw < 16)
+        pw_win[npw] = w, pw_proc[npw++] = running;
+}
+static struct mac68k_app *pw_app(uint32_t w)
+{
+    for (int i = 0; i < npw; i++)
+        if (pw_win[i] == w)
+            return tp[pw_proc[i]]->done ? NULL : tp[pw_proc[i]];
+    return NULL;
+}
+static bool pw_mine(WindowPtr w)              /* its update and activate events */
+{
+    for (int i = 0; i < npw; i++)
+        if (pw_win[i] == w)
+            return pw_proc[i] == running;
+    return true;
+}
+static int pw_enter(struct mac68k_app *a)
+{
+    int p = a == &app ? 1 : a == &app2 ? 2 : -1;
+    if (p < 0 || p == running)
+        return -1;
+    int from = running;
+    switch_proc(p);
+    return from;
+}
+static void pw_leave(int from)
+{
+    if (from > 0)
+        switch_proc(from);
+}
+static char pf_dir[256], pf_text[64], pf_name[64];
+static int pf_drops, pf_files;
+static bool pf_folder(int gx, int gy, char *dir, int cap)
+{
+    (void)gy;
+    if (gx < 610)
+        return false;
+    snprintf(dir, (size_t)cap, "/NINEBOOT/Drops");
+    return true;
+}
+static bool pf_drop(const char *dir, char (*paths)[256], int n, const uint8_t *text, uint32_t len, const char *name)
+{
+    (void)paths;
+    snprintf(pf_dir, sizeof pf_dir, "%s", dir);
+    snprintf(pf_text, sizeof pf_text, "%.*s", text ? (int)len : 0, text ? (const char *)text : "");
+    snprintf(pf_name, sizeof pf_name, "%s", name);
+    pf_files = n;
+    pf_drops++;
+    return true;
+}
+static WindowPtr window_of(int p, bool dialog)
+{
+    for (int i = 0; i < npw; i++)
+        if (pw_proc[i] == p && IsDialogWindow(pw_win[i]) == dialog && wm_is_visible(pw_win[i]))
+            return pw_win[i];
+    return 0;
+}
+
+static void test_porter_pair(const char *path)
+{
+    int16_t rf1 = open_appledouble(path), rf2 = open_appledouble(path);
+    if (rf1 <= 0 || rf2 <= 0)
+        return;
+    vfs_mkdir("/NINEBOOT/Drops");
+    wm_hooks.created = pw_created;
+    wm_hooks.mine = pw_mine;
+    npw = 0;
+    mac68k_hooks.window_app = pw_app;
+    mac68k_hooks.drag_enter = pw_enter;
+    mac68k_hooks.drag_leave = pw_leave;
+    mac68k_hooks.finder_folder = pf_folder;
+    mac68k_hooks.finder_drop = pf_drop;
+    running = 1;
+    UseResFile(rf1);
+    if (launch(rf1, "Porter"))
+        return;
+    struct step idle[] = { { MOVE, 600, 700 }, { MOVE, 601, 700 } };
+    drive(idle, 2);
+    GrafPtr wmgr;
+    GetWMgrPort(&wmgr);
+    ports[2] = wmgr;
+    UseResFile(rf2);
+    curres[2] = rf2;
+    char why[120] = "";
+    int r = load_any(&app2, rf2, "Porter", why, sizeof why);
+    CHECK(r == 0, "Porter 2: load: %s", why);
+    if (r)
+        return;
+    mac68k_files(&app2, "/NINEBOOT", NULL);
+    switch_proc(2);
+    drive2(idle, 2);
+    WindowPtr d1 = window_of(1, true), k1 = window_of(1, false), d2 = window_of(2, true), k2 = window_of(2, false);
+    CHECK(!app2.crashed && d1 && k1 && d2 && k2, "two Porters, each with its windows (%s)", app2.why);
+    if (!d1 || !k1 || !d2 || !k2)
+        return;
+    MoveWindow(k2, 40, 340, false);             /* Porter 2's Dock below Porter 1's windows */
+    MoveWindow(d2, 40, 470, false);             /* (its dialog mostly off the screen) */
+    drive2(idle, 2);
+    switch_proc(1);
+    drive(idle, 2);
+
+    /* Porter 1's crate into Porter 2's Dock */
+    struct step to2[] = { { DOWN, 104, 86 }, { MOVE, 110, 90 }, { MOVE, 200, 300 }, { MOVE, 300, 400 },
+                          { MOVE, 302, 402 }, { UP, 302, 402 }, { MOVE, 302, 402 }, { MOVE, 303, 402 } };
+    drive(to2, 8);
+    CHECK(!app.crashed && !app2.crashed && line_of(d1, 1, "Delivered to another program (promise kept 1 time): all agree"),
+          "Porter 1: delivered, its promise kept as itself (%s)", app.why);
+    CHECK(line_of(d2, 1, "Took \"Cargo\" from another program (5 messages): all agree"),
+          "Porter 2: its handlers ran as Porter 2, five messages, the crate taken");
+
+    /* onto the Finder: a clipping and a promised file */
+    struct step fin[] = { { DOWN, 104, 86 }, { MOVE, 110, 90 }, { MOVE, 500, 300 }, { MOVE, 620, 300 },
+                          { MOVE, 622, 300 }, { UP, 622, 300 }, { MOVE, 622, 300 }, { MOVE, 623, 300 } };
+    drive(fin, 8);
+    CHECK(line_of(d1, 1, "Left with the Finder in \"Drops\" (manifest made 1 time): all agree"),
+          "Porter 1: left with the Finder, the drop location its folder");
+    CHECK(pf_drops == 1 && !strcmp(pf_dir, "/NINEBOOT/Drops") && !strcmp(pf_text, "Cargo") &&
+          !strcmp(pf_name, "Crate cargo") && pf_files == 0,
+          "the Finder: the text as a clipping called \"%s\" (\"%s\" in %s)", pf_name, pf_text, pf_dir);
+    void *buf = NULL;
+    uint32_t len = 0;
+    CHECK(!vfs_read_file("/NINEBOOT/Drops/Crate manifest", &buf, &len, 100) && len == 15 &&
+          !memcmp(buf, "1 crate: Cargo\r", 15), "the promised manifest, made by Porter 1 in the drop location");
+    free(buf);
+
+    /* the Finder's drag of that file into Porter 2's Dock */
+    char paths[1][256] = { "/NINEBOOT/Drops/Crate manifest" };
+    RgnHandle o = NewRgn();
+    SetRectRgn(o, 608, 84, 640, 116);
+    struct step fdrag[] = { { MOVE, 620, 100 }, { MOVE, 500, 380 }, { MOVE, 300, 400 }, { MOVE, 301, 400 },
+                            { UP, 301, 400 }, { MOVE, 301, 400 } };
+    run_script(fdrag, 6);
+    em_input_mouse_to(620, 100);
+    em_input_button(true, 0);
+    Point end = { 0, 0 };
+    int took = mac68k_finder_drag(paths, 1, o, (Point){ 100, 620 }, &end);
+    DisposeRgn(o);
+    CHECK(took == 1 && end.h == 301 && end.v == 400, "the Finder's drag taken by Porter 2 (%d, at %d,%d)", took, end.h,
+          end.v);
+    CHECK(line_of(d2, 1, "Took \"Crate manifest\" (TEXT) from the Finder (5 messages): all agree"),
+          "Porter 2: the file, by its flavorTypeHFS flavour");
+    printf("  Porter and Porter: between programs, to the Finder and from it\n");
+
+    struct step q[] = { { CMDKEY, 'q', 0 }, { MOVE, 300, 300 } };
+    drive(q, 2);
+    run_to_end("Porter 1", 20000000);
+    switch_proc(2);
+    drive2(q, 2);
+    CHECK(app.done && !app.crashed && app2.done && !app2.crashed, "Command-Q quits both (%s %s)", app.why, app2.why);
+    mac68k_unload(&app);
+    mac68k_unload(&app2);
+    CloseResFile(rf1);
+    CloseResFile(rf2);
+    running = 1;
+    wm_hooks.created = NULL;
+    wm_hooks.mine = NULL;
+    mac68k_hooks.window_app = NULL;
+    mac68k_hooks.drag_enter = NULL;
+    mac68k_hooks.drag_leave = NULL;
+    mac68k_hooks.finder_folder = NULL;
+    mac68k_hooks.finder_drop = NULL;
+}
+
 int main(int argc, char **argv)
 {
     if (argc < 4) { printf("usage: test_mac68k ROM.rsrc System.rsrc TESTDIR [._Hello68k] [CARD.img ._Jotter]\n"); return 2; }
@@ -2442,6 +2614,8 @@ int main(int argc, char **argv)
     const char *porter = getenv("NINEFOLD_PORTER");
     if (porter)
         test_porter(porter);
+    if (porter && card)
+        test_porter_pair(porter);
     const char *poster = getenv("NINEFOLD_POSTER");
     if (poster && card && jotter)
         test_poster(poster, false);

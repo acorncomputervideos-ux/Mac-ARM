@@ -205,9 +205,26 @@ struct mac68k_hooks {
     int (*nm_post)(int p, bool mark, const uint8_t *sicn, const char *text);
     void (*nm_remove)(int id);
     bool (*nm_alert_done)(int id);
-    /* The Drag Manager (dragmgr.inc): whether window w is the running
-     * application's; unset: every window is */
-    bool (*window_mine)(uint32_t w);
+    /* The Drag Manager (dragmgr.inc). window_app: the 68k application
+     * window w belongs to, NULL if none does (the Finder's windows);
+     * unset: every window is the running application's. drag_enter: make
+     * `app` the running application for a moment, on this stack (its
+     * port, resource files, heap, low memory), to call its handlers;
+     * what it returns goes to drag_leave, which goes back. The two must
+     * not let another process run in between. */
+    struct mac68k_app *(*window_app)(uint32_t w);
+    int (*drag_enter)(struct mac68k_app *app);
+    void (*drag_leave)(int token);
+    /* Drops on the Finder. finder_folder: whether the Finder takes a drop
+     * at global (gx, gy), and in which folder (a VFS path). finder_drop:
+     * take one, later, in the Finder's own time: move or copy the files at
+     * these paths into `dir` (as the Finder does with its own drags), and
+     * save `text` (len bytes, if not NULL) there as a text clipping named
+     * `name` ("" for the usual name); false if it can't. Unset: the Finder
+     * takes no drops. */
+    bool (*finder_folder)(int gx, int gy, char *dir, int cap);
+    bool (*finder_drop)(const char *dir, char (*paths)[256], int n, const uint8_t *text, uint32_t len,
+                        const char *name);
 };
 extern struct mac68k_hooks mac68k_hooks;
 /* The application the traps and callbacks are for (the kernel sets it
@@ -285,6 +302,12 @@ OSErr mac68k_ae_error(Handle reply);    /* its keyErrorNumber, noErr if none */
  * FSSpecs in its direct object, a list (at most max, each cap bytes);
  * the number found. */
 int mac68k_ae_read(Handle ev, uint32_t *cls, uint32_t *id, char (*paths)[256], int max);
+/* The Finder's drag of icons (the files at these paths), with the Drag
+ * Manager, from global point `start` and with this outline, so that
+ * applications' windows can take the files (flavorTypeHFS items): 1 if
+ * one took them, 0 if not (then *end is where the mouse came up, for the
+ * Finder's own drop), -1 if there was no room for the drag. */
+int mac68k_finder_drag(char (*paths)[256], int n, RgnHandle rgn, Point start, Point *end);
 /* Low memory the application sees, brought up to date (after a switch). */
 void mac68k_sync(struct mac68k_app *app);
 /* Where desk accessory files are looked for (NULL: ninefold/Apple Menu Items on the boot volume) */

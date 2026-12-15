@@ -183,7 +183,12 @@ static int whose(const EventRecord *e)
 
 static bool accept(const EventRecord *e) { return whose(e) == asker(); }
 static bool mine(WindowPtr w) { return owner_of(w) == asker(); }
-static bool window_mine(uint32_t w) { return mine(w); }
+/* the 68k application a window is of, for the Drag Manager */
+static struct mac68k_app *window_app(uint32_t w)
+{
+    int p = owner_of(w);
+    return p > 0 && procs[p].used && !procs[p].done ? procs[p].m68k : NULL;
+}
 
 static void show_process(int p);
 
@@ -400,11 +405,10 @@ static void taken(const EventRecord *e)
 }
 
 /* ---- switching ---- */
-static void switch_to(int p)
+/* What makes p the running process, but its stack: its port, resource
+ * files, heap and low memory. */
+static void load_state(int from, int p)
 {
-    if (p == cur)
-        return;
-    int from = cur;
     GetPort(&procs[from].port);
     procs[from].curres = CurResFile();
     cur = p;
@@ -416,8 +420,43 @@ static void switch_to(int p)
     mac68k_current = procs[p].m68k;
     if (mac68k_current)
         mac68k_sync(mac68k_current);    /* its low memory: CurrentA5, CurApName, Ticks... */
+}
+
+static void switch_to(int p)
+{
+    if (p == cur)
+        return;
+    int from = cur;
+    load_state(from, p);
     resumed_us = timer_us();
     context_switch(&procs[from].ctx, &procs[p].ctx);
+}
+
+/* The Drag Manager calls another application's handlers as that
+ * application, on the stack of the one that drags (or the Finder's):
+ * only its state is loaded, and no process runs until it is put back. */
+static int borrowed;
+
+static int drag_enter(struct mac68k_app *a)
+{
+    for (int p = 1; p < MAX_PROCESSES; p++)
+        if (procs[p].used && procs[p].m68k == a && !procs[p].done) {
+            if (p == cur)
+                return -1;
+            int from = cur;
+            load_state(from, p);
+            borrowed++;
+            return from;
+        }
+    return -1;
+}
+
+static void drag_leave(int from)
+{
+    if (from < 0 || from >= MAX_PROCESSES)
+        return;
+    borrowed--;
+    load_state(cur, from);
 }
 
 /* ---- The Notification Manager's requests (Inside Macintosh: Processes,
@@ -644,6 +683,13 @@ static void m68k_ended(struct mac68k_app *app)
 {
     if (cur == 0 || procs[cur].m68k != app)
         return;
+    if (borrowed) {                             /* in a drag handler: it ends when it runs again */
+        if (app->crashed) {
+            procs[cur].crashed = true;
+            ksnprintf(procs[cur].why, sizeof procs[cur].why, "%s", app->why);
+        }
+        return;
+    }
     if (app->crashed) {
         procs[cur].crashed = true;
         ksnprintf(procs[cur].why, sizeof procs[cur].why, "%s", app->why);
@@ -678,6 +724,10 @@ static bool event_for(int p)
 
 static void proc_wait(uint64_t timeout)
 {
+    if (borrowed) {                             /* the running state isn't this stack's: nobody switches */
+        hw_wait(0);
+        return;
+    }
     uint64_t now = timer_us();
     if (cur != 0) {
         if (timeout == 0 && now - resumed_us < SLICE_US) {
@@ -953,7 +1003,9 @@ void proc_init(void)
     mac68k_hooks.nm_post = nm_post;
     mac68k_hooks.nm_remove = nm_remove;
     mac68k_hooks.nm_alert_done = nm_alert_done;
-    mac68k_hooks.window_mine = window_mine;
+    mac68k_hooks.window_app = window_app;
+    mac68k_hooks.drag_enter = drag_enter;
+    mac68k_hooks.drag_leave = drag_leave;
     kprintf("process: %d Toolbox calls for native applications (API %d)\n", (int)ARRAY_SIZE(nf_table),
             NF_API_VERSION);
 }

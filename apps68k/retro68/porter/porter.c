@@ -7,6 +7,14 @@
  * handlers highlight it, note the tracking messages, and take the text
  * and the promised flavour (which Porter's send procedure gives only
  * then). A drop anywhere else isn't accepted. Command-Q quits.
+ *
+ * Between programs (0.62): another Porter's crate dropped in this Dock
+ * is taken the same way (its send procedure runs in the other Porter);
+ * a file dragged from the Finder into the Dock is taken by its
+ * flavorTypeHFS flavour; and the crate dropped on the Finder leaves its
+ * text as a clipping (named by its 'clnm' flavour) and a manifest, a
+ * file it promised with flavorTypePromiseHFS and makes, when the Finder
+ * asks, in the folder GetDropLocation gives.
  */
 #include <Quickdraw.h>
 #include <Windows.h>
@@ -18,6 +26,9 @@
 #include <Gestalt.h>
 #include <Drag.h>
 #include <Memory.h>
+#include <Files.h>
+#include <AppleEvents.h>
+#include <TextUtils.h>
 #include <string.h>
 #include <stdio.h>
 
@@ -39,6 +50,8 @@ static char received[64];
 static long promised_calls;
 static DragAttributes seen_attrs;
 static int drops;
+static long manifests;
+static char took[128];          /* what this Porter took from another program or the Finder */
 
 static void set_line(short item, const char *c)
 {
@@ -56,10 +69,48 @@ static void set_line(short item, const char *c)
 }
 
 /* The promised flavour is given only when it is asked for */
+/* The manifest: made in the folder the crate was dropped in */
+static OSErr make_manifest(DragRef drag, DragItemRef item)
+{
+    AEDesc loc;
+    FSSpec folder, f;
+    CInfoPBRec pb;
+    long n = 15;
+    short ref;
+    if (GetDropLocation(drag, &loc) || loc.descriptorType != 'fss ' || !loc.dataHandle)
+        return dragNotAcceptedErr;
+    folder = **(FSSpec **)loc.dataHandle;
+    memset(&pb, 0, sizeof pb);
+    pb.dirInfo.ioNamePtr = folder.name;
+    pb.dirInfo.ioVRefNum = folder.vRefNum;
+    pb.dirInfo.ioDrDirID = folder.parID;
+    if (PBGetCatInfoSync(&pb) || !(pb.dirInfo.ioFlAttrib & 0x10))
+        return dirNFErr;
+    OSErr e = FSMakeFSSpec(folder.vRefNum, pb.dirInfo.ioDrDirID, P("\pCrate manifest"), &f);
+    if (e && e != fnfErr)
+        return e;
+    e = FSpCreate(&f, 'NfPt', 'TEXT', smSystemScript);
+    if (e && e != dupFNErr)
+        return e;
+    if ((e = FSpOpenDF(&f, fsRdWrPerm, &ref)) != noErr)
+        return e;
+    e = FSWrite(ref, &n, "1 crate: Cargo\r");
+    SetEOF(ref, 15);
+    FSClose(ref);
+    if (e)
+        return e;
+    manifests++;
+    return SetDragItemFlavorData(drag, item, 'Mnfs', &f, sizeof f, 0);
+}
+
 static pascal OSErr send_data(FlavorType type, void *refCon, DragItemRef item, DragRef drag)
 {
     promised_calls++;
-    if (type != 'PRMS' || refCon != (void *)7)
+    if (refCon != (void *)7)
+        return badDragFlavorErr;
+    if (type == 'Mnfs')
+        return make_manifest(drag, item);
+    if (type != 'PRMS')
         return badDragFlavorErr;
     return SetDragItemFlavorData(drag, item, type, "kept", 4, 0);
 }
@@ -68,6 +119,8 @@ static pascal OSErr track(DragTrackingMessage msg, WindowRef w, void *refCon, Dr
 {
     if (w != dock || refCon != (void *)1)
         return paramErr;
+    if (msg == kDragTrackingEnterHandler)       /* a new drag: count afresh */
+        nmessages = 0;
     if (nmessages < 8 && (nmessages == 0 || messages[nmessages - 1] != msg))
         messages[nmessages++] = msg;
     if (msg == kDragTrackingEnterWindow) {
@@ -81,22 +134,59 @@ static pascal OSErr track(DragTrackingMessage msg, WindowRef w, void *refCon, Dr
     return noErr;
 }
 
+/* what this Porter took from elsewhere: its line, and the Dock's count */
+static void show_took(void)
+{
+    GrafPtr save;
+    GetPort(&save);
+    SetPort(dlg);
+    set_line(kDrop, took);
+    SetPort(dock);
+    InvalRect(&dock->portRect);
+    SetPort(save);
+}
+
+static Boolean five_messages(void)
+{
+    return nmessages == 5 && messages[0] == kDragTrackingEnterHandler && messages[1] == kDragTrackingEnterWindow &&
+           messages[2] == kDragTrackingInWindow && messages[3] == kDragTrackingLeaveWindow &&
+           messages[4] == kDragTrackingLeaveHandler;
+}
+
 static pascal OSErr receive(WindowRef w, void *refCon, DragRef drag)
 {
     UInt16 n = 0;
     DragItemRef item = 0;
     Size size = sizeof received - 1, psize = 0;
     char kept[8] = "";
+    HFSFlavor hf;
+    FlavorFlags ff;
     GetDragAttributes(drag, &seen_attrs);
-    if (CountDragItems(drag, &n) || n != 1 || GetDragItemReferenceNumber(drag, 1, &item))
+    if (CountDragItems(drag, &n) || n < 1 || GetDragItemReferenceNumber(drag, 1, &item))
         return dragNotAcceptedErr;
+    if (!GetFlavorFlags(drag, item, flavorTypeHFS, &ff)) {      /* a file, from the Finder */
+        size = sizeof hf;
+        if (GetFlavorData(drag, item, flavorTypeHFS, &hf, &size, 0) || size != sizeof hf)
+            return dragNotAcceptedErr;
+        snprintf(took, sizeof took, "Took \"%.*s\" (%.4s) from the Finder (%d messages): %s",
+                 hf.fileSpec.name[0], (char *)hf.fileSpec.name + 1, (char *)&hf.fileType, nmessages,
+                 five_messages() && !(seen_attrs & kDragInsideSenderApplication) ? "all agree" : "MISMATCH");
+        drops++;
+        show_took();
+        return noErr;
+    }
     if (GetFlavorData(drag, item, 'TEXT', received, &size, 0))
         return dragNotAcceptedErr;
     received[size] = 0;
     psize = 4;
     if (GetFlavorData(drag, item, 'PRMS', kept, &psize, 0) || psize != 4 || memcmp(kept, "kept", 4))
         return dragNotAcceptedErr;
+    if (!(seen_attrs & kDragInsideSenderApplication))           /* another Porter's crate */
+        snprintf(took, sizeof took, "Took \"%s\" from another program (%d messages): %s", received, nmessages,
+                 five_messages() && (seen_attrs & kDragHasLeftSenderWindow) ? "all agree" : "MISMATCH");
     drops++;
+    if (!(seen_attrs & kDragInsideSenderApplication))
+        show_took();
     return noErr;
 }
 
@@ -109,6 +199,18 @@ static OSErr make_drag(DragRef *drag)
         e = AddDragItemFlavor(*drag, 1, 'PRMS', NULL, 0, 0);
     if (!e)
         e = SetDragSendProc(*drag, NewDragSendDataUPP(send_data), (void *)7);
+    return e;
+}
+
+/* For the Finder: a name for the text's clipping, and the manifest it promises */
+static OSErr add_for_finder(DragRef drag)
+{
+    PromiseHFSFlavor ph = { 'TEXT', 'NfPt', 0, 'Mnfs' };
+    OSErr e = AddDragItemFlavor(drag, 1, 'clnm', "\x0b" "Crate cargo", 12, 0);
+    if (!e)
+        e = AddDragItemFlavor(drag, 2, flavorTypePromiseHFS, &ph, sizeof ph, 0);
+    if (!e)
+        e = AddDragItemFlavor(drag, 2, 'Mnfs', NULL, 0, 0);
     return e;
 }
 
@@ -154,7 +256,7 @@ static void drag_crate(EventRecord *e)
     DragRef drag;
     if (!WaitMouseMoved(e->where))
         return;
-    if (make_drag(&drag))
+    if (make_drag(&drag) || add_for_finder(drag))
         return;
     RgnHandle r = NewRgn();
     Rect g = crate;
@@ -166,21 +268,28 @@ static void drag_crate(EventRecord *e)
     received[0] = 0;
     promised_calls = 0;
     int before = drops;
+    long made = manifests;
     OSErr res = TrackDrag(drag, e, r);
+    AEDesc loc = { 0, 0 };
+    GetDropLocation(drag, &loc);
     DisposeRgn(r);
-    DisposeDrag(drag);
-    if (res == noErr) {
-        Boolean ok = drops == before + 1 && !strcmp(received, "Cargo") && promised_calls == 1 && nmessages == 5 &&
-                     messages[0] == kDragTrackingEnterHandler && messages[1] == kDragTrackingEnterWindow &&
-                     messages[2] == kDragTrackingInWindow && messages[3] == kDragTrackingLeaveWindow &&
-                     messages[4] == kDragTrackingLeaveHandler &&
+    if (res == noErr && drops == before + 1) {
+        Boolean ok = !strcmp(received, "Cargo") && promised_calls == 1 && five_messages() &&
                      (seen_attrs & (kDragInsideSenderApplication | kDragHasLeftSenderWindow)) ==
                          (kDragInsideSenderApplication | kDragHasLeftSenderWindow);
         snprintf(s, sizeof s, "Dropped \"%s\" in the Dock (%d messages, promise kept %ld time): %s",
                  received, nmessages, promised_calls, ok ? "all agree" : "MISMATCH");
+    } else if (res == noErr && loc.descriptorType == 'fss ') {
+        FSSpec folder = **(FSSpec **)loc.dataHandle;
+        snprintf(s, sizeof s, "Left with the Finder in \"%.*s\" (manifest made %ld time): %s", folder.name[0],
+                 (char *)folder.name + 1, manifests - made, manifests == made + 1 ? "all agree" : "MISMATCH");
+    } else if (res == noErr) {
+        snprintf(s, sizeof s, "Delivered to another program (promise kept %ld time): %s", promised_calls,
+                 promised_calls == 1 && drops == before ? "all agree" : "MISMATCH");
     } else {
         snprintf(s, sizeof s, "Not accepted there (%d)", res);
     }
+    DisposeDrag(drag);
     set_line(kDrop, s);
     SetPort(dock);
     InvalRect(&dock->portRect);

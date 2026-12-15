@@ -601,8 +601,10 @@ static void errors_start(void)
     OTMemzero(&call, sizeof call);
     call.addr.buf = (UInt8 *)&to;
     call.addr.len = sizeof to;
-    if (refused)
-        err = OTConnect(refused, &call, NULL);  /* non-blocking: kOTNoDataErr */
+    if (refused) {
+        OTSetAsynchronous(refused);         /* so OTConnect returns at once, kOTNoDataErr */
+        err = OTConnect(refused, &call, NULL);
+    }
     cat(errors, "; router port 81: ");
     char s[256];
     strcpy(s, errors);

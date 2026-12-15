@@ -932,6 +932,86 @@ glue in the repository is the one `tools/libglue68.py` writes. Like the
 PowerPC version, it has **not yet been tried on a real network**: QEMU's
 Pi has no network card.
 
+## Threads, FindFolder, colour icons and ssheven (0.59)
+
+0.59 adds what a real Open Transport program, **ssheven** (an SSH client
+by cy384, BSD-licensed), needed, and then runs it: built unmodified,
+it logs in to an SSH server and works as a terminal. As before, none of
+this is Apple's code.
+
+**The Thread Manager for 68k applications.** The same 22 calls
+PowerPC applications have had ([PPC.md](PPC.md#the-thread-manager)),
+through the same kind of glue as Open Transport's: `sdk68k/threadsglue68k.c`,
+written by `tools/libglue68.py`, hands each call by name to Ninefold's
+library driver (`_Control`, reference number -66, now in
+`src/mac68k/lib68.inc`). Each thread has its own 68k registers and
+stack, and starts with the application's A5. Thread entry, scheduler,
+switcher and terminator routines are Pascal routines, as the book
+declares them. `Gestalt('thds')` says the Thread Manager is there.
+**Loom** (`apps68k/retro68/loom`, original) runs Tally's thread checks
+(cooperative threads taking turns, results, a thread's own floating
+point) on the 68k; `test_mac68k` checks what it shows.
+
+**FindFolder** (`_AliasDispatch`, selector 0, from *Inside Macintosh:
+Files*): Ninefold's System Folder is ninefold/ on the boot volume, and
+the special folders (Preferences, Apple Menu Items, Extensions, Control
+Panels, Startup Items, Fonts, Temporary Items, PrintMonitor Documents)
+are folders in it, made when asked for with `kCreateFolder`. Other
+volumes have no special folders (`fnfErr`). A host test runs it on the
+card.
+
+**Colour icons**: `GetCIcon`, `PlotCIcon` and `DisposeCIcon` (the
+`'cicn'` resource as *Inside Macintosh: Imaging With QuickDraw*
+describes it: the record, mask, one-bit icon, colour table and pixels).
+`CopyBits` and `CopyMask` now take indexed (2-, 4- and 8-bit) and 16-bit
+source PixMaps, so the icon is drawn through its own colour table and
+mask. Every Retro68 sample now carries a `'cicn'` 128 of its icon
+(`tools/icons.py`); Poster plots it, and the host test checks its
+colours and that the mask leaves the picture behind it alone.
+
+**Headers and glue for programs written for Apple's interfaces.**
+Retro68's Multiversal Interfaces have no `OpenTransport.h`,
+`OpenTptInternet.h`, `Threads.h` or `Folders.h`, and Apple's can't be
+shipped. `sdk68k/include/` has original ones declaring what Ninefold
+has, with values only from Ninefold's own sources and the books; a
+`MacTypes.h` that adds names programs use and the Multiversal
+Interfaces lack (the `k...CharCode` key names, `UnsignedWide` and
+`Microseconds`, the 68k `gestalt...` CPU values, `fsRtDirID`); and
+empty `Controls.h`, `Scrap.h` and `Script.h`, whose contents
+`MacTypes.h` already brings in. `sdk68k/rincludes/` has a Rez template
+for `'CNTL'` resources (`Controls.r`), and `sdk68k/toolboxglue68k.c`
+`GetDblTime` and `GetCaretTime` (which read the low-memory globals, as
+on a real Mac). `Gestalt` now answers `'otan'` (Open Transport and TCP
+present and loaded) and `'otvr'` (1.3).
+
+**Open Transport fix.** A synchronous `OTConnect` now waits for the
+connection whatever the blocking mode, as *Networking With Open
+Transport* describes it; only an asynchronous one returns at once with
+`kOTNoDataErr`. Ninefold had returned at once for non-blocking
+endpoints too, and ssheven, which connects synchronously after
+`OTSetNonBlocking`, failed there. Wire's refused-connection check now
+makes its endpoint asynchronous, as it should have.
+
+**Dialog fix.** While a modal dialog was up, `ModalDialog` marked
+another window's pending update as done without drawing it, so text a
+program wrote behind the dialog was lost and only the part under the
+dialog came back. Now such an update is left for the program, as on a
+real Mac, and it draws the whole area once the dialog has gone.
+
+**ssheven.** `compat/ssheven/build.sh` fetches ssheven at a fixed commit
+(with libssh2, mbedTLS and libvterm, its submodules) into a folder
+outside the repository and builds it with Retro68 for the 68k, using
+the headers and glue above in place of Apple's MPW libraries. ssheven's
+own code isn't changed and isn't in the repository. What was checked,
+in the host harness with its TCP bridge to an SSH server on the same
+computer (paramiko, user name and password): the connect and password
+dialogs; the TCP connection; the SSH handshake (ECDH on P-256,
+AES-256-CTR, HMAC-SHA2-256), in about two seconds of the harness's
+clock; the host key dialog and saving the key in
+ninefold/Preferences/known_hosts; password login; an xterm terminal and
+shell; and typing a line and seeing the server's answer in its window.
+See [COMPAT.md](COMPAT.md#ssheven-059) for what doesn't work yet.
+
 ## Memory (R3)
 
 Each 68k program gets a heap of its own, as on a Mac (*Inside Macintosh:

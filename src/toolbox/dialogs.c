@@ -862,21 +862,29 @@ void ModalDialog(ModalFilterProcPtr filter, int16_t *item)
     *item = 0;
     if (!is_dialog(d))
         return;
+    /* An update another window asks for, which nobody here draws, is left
+     * for the application (its update region stays, so it draws all of it
+     * once the dialog has gone); then this dialog's own are looked for
+     * directly, so that a pending one doesn't keep coming back instead of
+     * the other events. */
+    bool others_wait = false;
     for (;;) {
         EventRecord e;
-        if (!WaitNextEvent(everyEvent, &e, 10, 0))
+        if (others_wait && !EmptyRgn((RgnHandle)rd32(d + wUpdateRgn))) {
+            e.what = updateEvt;
+            e.message = d;
+            e.when = TickCount();
+            e.modifiers = 0;
+        } else if (!WaitNextEvent(others_wait ? everyEvent & ~updateMask : everyEvent, &e, 10, 0)) {
             e.what = nullEvent;
+        }
         if (filter && filter(d, &e, item))
             return;
         if (std_filter(d, &e, item))
             return;
         if ((e.what == updateEvt || e.what == activateEvt) && (DialogPtr)e.message != d && !is_dialog((WindowPtr)e.message)) {
-            if (dm_hooks.other_event) {
-                dm_hooks.other_event(&e);
-            } else if (e.what == updateEvt) {   /* nobody draws it: don't ask again */
-                BeginUpdate((WindowPtr)e.message);
-                EndUpdate((WindowPtr)e.message);
-            }
+            if ((!dm_hooks.other_event || !dm_hooks.other_event(&e)) && e.what == updateEvt)
+                others_wait = true;
             continue;
         }
         if (e.what == nullEvent && dm_hooks.other_event)

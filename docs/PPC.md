@@ -392,9 +392,12 @@ Limits:
   and returns `noErr`, and stopping the current thread returns
   `threadProtocolErr`.
 * **At most 32 threads**, the application's own included.
-* **68k applications**: no Thread Manager. Their trap, `_ThreadDispatch`
-  ($ABF2), takes selectors Ninefold can't check against a published
-  source, so it isn't there, and `Gestalt('thds')` says so.
+* **68k applications** have the same calls since 0.59, but not through
+  their trap: `_ThreadDispatch` ($ABF2) takes selectors Ninefold can't
+  check against a published source, so it isn't there. A 68k program
+  built from source links Ninefold's own glue instead
+  (`sdk68k/threadsglue68k.c`), which reaches the same code by name
+  ([MAC68K.md](MAC68K.md#threads-findfolder-colour-icons-and-ssheven-059)).
 * Threads end with the application. Their terminators don't run when it
   quits.
 
@@ -800,9 +803,12 @@ there.
 (a bind, a connection's answer, a name); an asynchronous one returns at
 once and the notifier hears later (`T_OPENCOMPLETE`, `T_BINDCOMPLETE`,
 `T_ACCEPTCOMPLETE`, `T_DNRSTRINGTOADDRCOMPLETE`...). Blocking applies to
-the calls that wait for the network: `OTSnd`, `OTRcv`, `OTConnect`,
-`OTListen`, `OTRcvUData` wait in blocking mode and return `kOTNoDataErr`
-or `kOTFlowErr` otherwise. Endpoints start synchronous and non-blocking,
+the calls that wait for data: `OTSnd`, `OTRcv`, `OTListen`, `OTRcvUData`
+wait in blocking mode and return `kOTNoDataErr` or `kOTFlowErr`
+otherwise. `OTConnect` goes by the mode alone, as the book describes it:
+synchronous, it returns once the connection is made or refused (blocking
+or not; ssheven depends on this); asynchronous, at once with
+`kOTNoDataErr`. Endpoints start synchronous and non-blocking,
 as Open Transport's did. While a call waits, the other applications run,
 as they do while one waits in `WaitNextEvent`.
 

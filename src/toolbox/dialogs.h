@@ -91,6 +91,9 @@ void SysBeep(int16_t duration);                             /* flashes the menu 
 /* ---- native ---- */
 void dm_set_user_item(DialogPtr d, int16_t item, UserItemProcPtr fn);
 struct dm_hooks {
-    void (*other_event)(const EventRecord *e);   /* other windows' updates and activates; null, disk, app events */
+    /* other windows' updates and activates; null, disk, app events. For an
+     * update: false if it isn't the hook's window to draw (then it is left
+     * for its application, as ModalDialog leaves it) */
+    bool (*other_event)(const EventRecord *e);
 };
 extern struct dm_hooks dm_hooks;

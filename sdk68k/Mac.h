@@ -170,7 +170,7 @@ typedef Handle TEHandle;
  * opaque pointers and handles; their records are in Inside Macintosh:
  * Imaging With QuickDraw. */
 typedef GrafPtr CGrafPtr, GWorldPtr;
-typedef Handle GDHandle, PixMapHandle, CTabHandle, PaletteHandle, PixPatHandle, THPrint;
+typedef Handle GDHandle, PixMapHandle, CTabHandle, PaletteHandle, PixPatHandle, CIconHandle, THPrint;
 typedef GrafPtr TPPrPort;
 typedef Ptr TPPrDlg;
 typedef void *DeviceLoopDrawingUPP, *ProcPtr;

@@ -12,7 +12,16 @@
  * the text editor opens a document as the Finder gives it, saves it,
  * saves a new one through the Save dialog and opens it again through the
  * Open dialog, all with the File Manager on the real FAT driver. */
+#define _DEFAULT_SOURCE
+#include <arpa/inet.h>
 #include <dirent.h>
+#include <errno.h>
+#include <fcntl.h>
+#include <netinet/in.h>
+#include <poll.h>
+#include <signal.h>
+#include <sys/socket.h>
+#include <unistd.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -43,7 +52,7 @@ static int fails;
 #include "net.h"
 #define FAKE_WEB 0x0A000050u
 #define FAKE_ROUTER 0x0A000001u
-enum { FC_FREE, FC_WEB, FC_REFUSED, FC_LISTENER, FC_CALLER, FC_UDP };
+enum { FC_FREE, FC_WEB, FC_REFUSED, FC_LISTENER, FC_CALLER, FC_UDP, FC_REAL };
 static const char fake_reply[] = "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: 1256\r\n\r\n";
 static const char fake_said[] = "hello from the test\r\n";
 static struct fake_conn {
@@ -56,6 +65,7 @@ static struct fake_conn {
     uint16_t port;
     uint8_t dgram[512];
     int dlen, dwait;
+    int fd;                         /* FC_REAL: a socket on the host */
 } fake[16];
 static int fake_listens, fake_callers, fake_echoed, fake_dns_asked, fake_web_requests;
 static void fake_reset(void)
@@ -101,8 +111,43 @@ int dns_lookup(const char *name, uint32_t *ip)
     return E_NOENT;
 }
 
+/* NINEFOLD_TCP_BRIDGE="A.B.C.D:PORT=HOSTPORT": a connection to that
+ * address goes to 127.0.0.1:HOSTPORT on the host, a real server (for
+ * trying programs such as ssheven against one; nothing else uses it) */
+static bool bridged(uint32_t ip, uint16_t port, uint16_t *hostport)
+{
+    const char *b = getenv("NINEFOLD_TCP_BRIDGE");
+    unsigned a1, a2, a3, a4, p, hp;
+    if (!b || sscanf(b, "%u.%u.%u.%u:%u=%u", &a1, &a2, &a3, &a4, &p, &hp) != 6)
+        return false;
+    *hostport = (uint16_t)hp;
+    return ip == (a1 << 24 | a2 << 16 | a3 << 8 | a4) && port == p;
+}
+
+static int real_connect(uint16_t hostport)
+{
+    int h = fake_new(FC_REAL);
+    if (h < 0)
+        return h;
+    int fd = socket(AF_INET, SOCK_STREAM, 0);
+    struct sockaddr_in sa = { .sin_family = AF_INET, .sin_port = htons(hostport) };
+    sa.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    if (fd < 0 || fcntl(fd, F_SETFL, O_NONBLOCK) < 0 ||
+        (connect(fd, (struct sockaddr *)&sa, sizeof sa) < 0 && errno != EINPROGRESS)) {
+        if (fd >= 0)
+            close(fd);
+        fake[h].st = TCP_CLOSED, fake[h].err = E_CONNREFUSED, fake[h].fd = -1;
+        return h;
+    }
+    fake[h].fd = fd, fake[h].st = TCP_SYN_SENT;
+    return h;
+}
+
 int tcp_connect(uint32_t ip, uint16_t port)
 {
+    uint16_t hp;
+    if (bridged(ip, port, &hp))
+        return real_connect(hp);
     int h = fake_new(ip == FAKE_WEB && port == 80 ? FC_WEB : FC_REFUSED);
     if (h >= 0)
         fake[h].st = TCP_SYN_SENT;
@@ -113,6 +158,17 @@ enum tcp_state tcp_state(int h)
     struct fake_conn *f = fake_of(h);
     if (!f)
         return TCP_CLOSED;
+    if (f->kind == FC_REAL && f->st == TCP_SYN_SENT) {
+        struct pollfd pf = { f->fd, POLLOUT, 0 };
+        if (poll(&pf, 1, 0) == 1) {
+            int e = 0;
+            socklen_t l = sizeof e;
+            getsockopt(f->fd, SOL_SOCKET, SO_ERROR, &e, &l);
+            f->st = e ? TCP_CLOSED : TCP_ESTABLISHED;
+            f->err = e ? E_CONNREFUSED : 0;
+        }
+        return f->st;
+    }
     if (f->st == TCP_SYN_SENT && ++f->polls >= 3) {
         if (f->kind == FC_WEB)
             f->st = TCP_ESTABLISHED;
@@ -137,6 +193,10 @@ int tcp_send(int h, const void *data, size_t n)
     struct fake_conn *f = fake_of(h);
     if (!f || f->st != TCP_ESTABLISHED || f->fin)
         return E_NOTCONN;
+    if (f->kind == FC_REAL) {
+        ssize_t r = send(f->fd, data, n, MSG_NOSIGNAL | MSG_DONTWAIT);
+        return r >= 0 ? (int)r : errno == EAGAIN ? E_AGAIN : E_NOTCONN;
+    }
     if (n > 16)
         n = 16;                             /* a small window */
     if (f->inlen + (int)n > (int)sizeof f->in - 1)
@@ -157,6 +217,10 @@ int tcp_recv(int h, void *buf, size_t cap)
         return E_NOTCONN;
     if (f->st == TCP_CLOSED)
         return f->err ? f->err : E_NOTCONN;
+    if (f->kind == FC_REAL) {
+        ssize_t r = recv(f->fd, buf, cap, MSG_DONTWAIT);
+        return r >= 0 ? (int)r : errno == EAGAIN ? E_AGAIN : E_NOTCONN;
+    }
     const char *say = f->kind == FC_WEB ? fake_reply : fake_said;
     bool ready = f->kind == FC_WEB ? strstr(f->in, "\r\n\r\n") != NULL : true;
     int len = (int)strlen(say);
@@ -176,8 +240,24 @@ int tcp_recv(int h, void *buf, size_t cap)
     f->out += n;
     return n;
 }
-int tcp_shutdown(int h) { struct fake_conn *f = fake_of(h); if (f) f->fin = true; return 0; }
-int tcp_close(int h) { struct fake_conn *f = fake_of(h); if (f) f->kind = FC_FREE; return 0; }
+int tcp_shutdown(int h)
+{
+    struct fake_conn *f = fake_of(h);
+    if (f && f->kind == FC_REAL && f->fd >= 0)
+        shutdown(f->fd, SHUT_WR);
+    if (f)
+        f->fin = true;
+    return 0;
+}
+int tcp_close(int h)
+{
+    struct fake_conn *f = fake_of(h);
+    if (f && f->kind == FC_REAL && f->fd >= 0)
+        close(f->fd);
+    if (f)
+        f->kind = FC_FREE;
+    return 0;
+}
 void tcp_abort(int h) { tcp_close(h); }
 int tcp_listen(uint16_t port)
 {
@@ -240,18 +320,21 @@ int udp_recv(int h, void *buf, size_t cap, uint32_t *ip, uint16_t *port)
 static uint64_t clock_us;
 static uint64_t fake_now(void) { return clock_us; }
 
-enum { MOVE, DOWN, UP, KEY, CMDKEY, SHIFTDOWN, SHIFTUP };
+enum { MOVE, DOWN, UP, KEY, CMDKEY, SHIFTDOWN, SHIFTUP, SHOT, PAUSE };
 struct step { int what, a, b; };
-static struct step script[64];
+static struct step script[1024];
 static int nscript, pos;
 static void run_script(const struct step *s, int n) { memcpy(script, s, sizeof *s * (size_t)n); nscript = n; pos = 0; }
 static int nested;                      /* another application runs while one waits in AESend */
 static bool trying;                     /* NINEFOLD_TRY: unattended programs from elsewhere */
+static bool scripted;                   /* ... while NINEFOLD_TRY_TYPE's typing is still going */
 static unsigned idle_waits;
+static void dump_screen(const char *name);
+static char shot_name[64];              /* SHOT: the screen saved as shot_name-N */
 static void fake_wait(uint64_t timeout)
 {
     clock_us += timeout ? timeout : 1000;
-    if (trying && timeout && pos >= nscript && ++idle_waits % 5000 == 0) {
+    if (trying && !scripted && timeout && pos >= nscript && ++idle_waits % 5000 == 0) {
         /* a modal dialog, most likely: Return, then Escape, so that a
          * dialog Return can't finish (a Save dialog with no folder to
          * save in) is cancelled rather than answered for ever */
@@ -260,9 +343,26 @@ static void fake_wait(uint64_t timeout)
         em_input_key(k, 0, true, false);
         em_input_key(k, 0, false, false);
     }
-    if (!timeout || pos >= nscript || nested)
+    /* the next step when the program waits; a program from elsewhere may
+     * only ever poll (WaitNextEvent with no sleep while it is busy), so for
+     * those, each poll too */
+    if ((!timeout && !trying) || pos >= nscript || nested)
         return;
     struct step *s = &script[pos++];
+    if (s->what == PAUSE) {             /* a second or two of waiting, as many times over */
+        static int waited;
+        if (++waited < 100 * s->a)
+            pos--;
+        else
+            waited = 0;
+        return;
+    }
+    if (s->what == SHOT) {              /* the program waits for input: the screen is as it shows it */
+        char shot[96];
+        snprintf(shot, sizeof shot, "%s-%d", shot_name, s->a);
+        dump_screen(shot);
+        return;
+    }
     if (s->what == KEY || s->what == CMDKEY) {
         if (s->what == CMDKEY)
             em_input_modifiers(cmdKey);
@@ -638,16 +738,25 @@ static void test_find_folder(const char *dir)
     CloseResFile(rf);
 }
 
-static void test_jotter(const char *card, const char *jotter)
+/* The test card image, mounted as the card is (its first partition). */
+static bool mount_card(const char *card)
 {
     if (!load_image(card)) {
         CHECK(0, "no card image %s", card);
-        return;
+        return false;
     }
     mem_dev.nblocks = img_len / 512;
     uint32_t first = img[0x1be + 8] | img[0x1be + 9] << 8 | img[0x1be + 10] << 16 | (uint32_t)img[0x1be + 11] << 24;
     uint32_t count = img[0x1be + 12] | img[0x1be + 13] << 8 | img[0x1be + 14] << 16 | (uint32_t)img[0x1be + 15] << 24;
-    CHECK(vfs_mount_fat(blockdev_partition(&mem_dev, "sd0p1", first, count)) == 0, "mount the card");
+    bool ok = vfs_mount_fat(blockdev_partition(&mem_dev, "sd0p1", first, count)) == 0;
+    CHECK(ok, "mount the card");
+    return ok;
+}
+
+static void test_jotter(const char *card, const char *jotter)
+{
+    if (!mount_card(card))
+        return;
     const char *doc = "/NINEBOOT/Jotter Note";
     CHECK(!vfs_write_file(doc, "first line\nsecond line\n", 23) &&
           !vfs_set_finder_info(doc, FOUR_CC('T', 'E', 'X', 'T'), FOUR_CC('N', 'f', 'J', 't'), 0),
@@ -1556,8 +1665,42 @@ static void trace_trap(struct mac68k_app *a, uint16_t w)
     printf("    trap %04X at %08X\n", w, a->cpu.insn_pc);
 }
 
+/* kill -USR1 while a program from elsewhere runs: its screen as it is
+ * now, as try-now.ppm (to see where one is stuck; not async-signal-safe,
+ * which a test tool can live with) */
+static char recent[16][40];             /* the last calls, for snap() */
+static unsigned nrecent;
+static void note_trap(struct mac68k_app *a, uint16_t w)
+{
+    char *r = recent[nrecent++ % 16];
+    uint32_t pb = a->cpu.a[0];
+    if (w == 0xA004 && rd16(pb + 26) == 0x4E66) {      /* a library call: its name */
+        uint32_t n = rd32(pb + 28);
+        int i = 0;
+        for (; i < 38 && rd8(n + (uint32_t)i); i++)
+            r[i] = (char)rd8(n + (uint32_t)i);
+        r[i] = 0;
+    } else {
+        snprintf(r, 40, "trap %04X", w);
+    }
+}
+
+static void snap(int sig)
+{
+    (void)sig;
+    dump_screen("try-now");
+    for (unsigned i = 0; i < 16 && i < nrecent; i++)
+        printf("    %s\n", recent[(nrecent - 16 + i) % 16]);
+    printf("  (now: script step %d of %d, pc %08X, %llu traps)\n", pos, nscript, app.cpu.pc,
+           (unsigned long long)app.traps);
+    fflush(stdout);
+}
+
 static void try_app(const char *name, const char *path)
 {
+    signal(SIGUSR1, snap);
+    if (!mac68k_hooks.trap)
+        mac68k_hooks.trap = note_trap;
     idle_waits = 0;
     int16_t rf = open_appledouble(path);
     if (rf <= 0 || !is_app(rf)) {
@@ -1571,15 +1714,51 @@ static void try_app(const char *name, const char *path)
         return;
     }
     struct step idle[] = { { MOVE, 300, 300 }, { MOVE, 301, 300 }, { MOVE, 300, 300 }, { MOVE, 301, 300 } };
-    drive(idle, 4);
-    if (getenv("NINEFOLD_TRY_TYPE")) {                  /* some typing, as a person would */
-        static struct step t[64];
+    scripted = getenv("NINEFOLD_TRY_TYPE") != NULL;
+    if (!scripted)                      /* else the script answers any first dialog */
+        drive(idle, 4);
+    if (scripted) {
+        /* some typing, as a person would: ^x is Command-x, \r and \t
+         * Return and Tab, _ waits a little (100 waits for input), ~ forty
+         * times that (a long computation, or a real server:
+         * NINEFOLD_TCP_BRIDGE), {x,y} clicks there, and @ saves
+         * the screen when the program next waits for input, as try-NAME-1,
+         * try-NAME-2... */
+        const char *c = getenv("NINEFOLD_TRY_TYPE");
+        int shots = 0;
+        snprintf(shot_name, sizeof shot_name, "try-%s", name);
+        /* all of it at once: a program may be inside a modal dialog's
+         * loop, which doesn't come back here, when it needs the next step */
+        static struct step t[1024];
         int n = 0;
-        for (const char *c = getenv("NINEFOLD_TRY_TYPE"); *c && n < 60; c++)
-            t[n++] = (struct step){ KEY, (uint8_t)*c, 0 };
+        for (; *c && n < 1016; c++) {
+            int x, y, len;
+            if (*c == '@')
+                t[n++] = (struct step){ SHOT, ++shots, 0 };
+            else if (*c == '_')
+                t[n++] = (struct step){ PAUSE, 1, 0 };
+            else if (*c == '~')
+                t[n++] = (struct step){ PAUSE, 40, 0 };
+            else if (*c == '{' && sscanf(c, "{%d,%d}%n", &x, &y, &len) == 2) {
+                t[n++] = (struct step){ MOVE, x, y };
+                t[n++] = (struct step){ DOWN, x, y };
+                t[n++] = (struct step){ UP, x, y };
+                c += len - 1;
+            } else if (*c == '^' && c[1])
+                t[n++] = (struct step){ CMDKEY, (uint8_t)*++c, 0 };
+            else if (*c == '\\' && (c[1] == 'r' || c[1] == 't'))
+                t[n++] = (struct step){ KEY, *++c == 'r' ? '\r' : '\t', 0 };
+            else
+                t[n++] = (struct step){ KEY, (uint8_t)*c, 0 };
+            t[n++] = (struct step){ MOVE, 300 + n % 2, 300 };
+        }
         t[n++] = (struct step){ MOVE, 300, 300 };
         t[n++] = (struct step){ MOVE, 301, 300 };
-        drive(t, n);
+        run_script(t, n);
+        for (int i = 0; i < 100000 && pos < nscript && !app.done; i++)
+            mac68k_run(&app, 20000);
+        printf("  (try %s: script done, %llu instructions so far)\n", name, ran(&app));
+        scripted = false;
     }
     char shot[80];
     snprintf(shot, sizeof shot, "try-%s", name);
@@ -1587,11 +1766,25 @@ static void try_app(const char *name, const char *path)
     if (app.done) {
         printf("  try %s: ended after %llu instructions%s%s\n", name, ran(&app), app.crashed ? ": " : "",
                app.crashed ? app.why : "");
+        if (app.crashed && !app.ppc) {          /* where, to find it in the program's own code */
+            printf("    code at %08X:", app.cpu.insn_pc);
+            for (int i = 0; i < 16; i++)
+                printf(" %02X", rd8(app.cpu.insn_pc + (uint32_t)i));
+            printf("\n    d0-d7");
+            for (int i = 0; i < 8; i++)
+                printf(" %08X", app.cpu.d[i]);
+            printf("\n    a0-a7");
+            for (int i = 0; i < 8; i++)
+                printf(" %08X", app.cpu.a[i]);
+            printf("\n");
+            for (unsigned i = 0; i < 16 && i < nrecent; i++)
+                printf("    %s\n", recent[(nrecent - 16 + i) % 16]);
+        }
     } else {
         struct step quit[] = { { CMDKEY, 'q', 0 }, { MOVE, 300, 300 }, { MOVE, 301, 300 } };
         drive(quit, 3);
         unsigned long long start = ran(&app);
-        while (!app.done && mac68k_run(&app, 100000) && ran(&app) - start < 20000000)
+        while (!app.done && mac68k_run(&app, 100000) && ran(&app) - start < 400000000)
             ;
         printf("  try %s: ran %llu instructions, %llu traps; Command-Q: %s%s\n", name, ran(&app),
                (unsigned long long)app.traps, app.done ? (app.crashed ? "crashed: " : "quit") : "still running",
@@ -2132,6 +2325,8 @@ int main(int argc, char **argv)
     else
         printf("  (NINEFOLD_POSTER or the card not given: Poster, built with Retro68, was not tried)\n");
 try_only:
+    if (getenv("NINEFOLD_TRY_ONLY") && card && mount_card(card))   /* a System Folder, files to open */
+        vfs_mkdir("/boot/ninefold");
     if (getenv("NINEFOLD_TRY")) {                       /* programs from elsewhere, tried and reported */
         trying = true;
         if (getenv("NINEFOLD_TRY_TRACE"))

@@ -156,7 +156,7 @@ the SD card. There is no Linux underneath, and it is not SheepShaver.
 > Retro68 is not included: you build it yourself if
 > you want it. No Apple ROM or
 > system software is used. Most real 68k software
-> still needs parts Ninefold doesn't have yet (`FindFolder` and colour icons, for two),
+> still needs parts Ninefold doesn't have yet,
 > and stops with a
 > message naming the missing call. PowerPC applications that need a
 > library Ninefold doesn't provide (QuickTime, for one)
@@ -189,6 +189,13 @@ the SD card. There is no Linux underneath, and it is not SheepShaver.
 > (`sdk68k/otglue68k.c`); ones linked with Apple's 68k Open Transport
 > libraries still don't run. Wire, the sample, is built for both
 > ([docs/MAC68K.md](docs/MAC68K.md#open-transport-058)).
+> Since 0.59 they also have the Thread Manager (the same way), `FindFolder`
+> and colour icons, and Ninefold has its own headers for programs
+> written for Apple's Open Transport and Thread Manager interfaces. With
+> them ssheven, a real SSH client for the classic Mac OS, builds
+> unmodified and, in the host test harness, logs in to an SSH server and
+> works as a terminal; quitting while connected still stops it, through
+> a bug of its own ([docs/COMPAT.md](docs/COMPAT.md#ssheven-059)).
 > Since 0.52 programs can print: the Print Manager makes a PDF of each
 > document in a Printouts folder on the card, with shapes and text as
 > vector graphics; and Colour QuickDraw's devices, offscreen graphics

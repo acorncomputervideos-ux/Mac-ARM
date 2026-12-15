@@ -1688,6 +1688,14 @@ static int32_t gestalt(uint32_t sel, uint32_t *resp)
     case FOUR_CC('a', 'd', 'd', 'r'): *resp = 5; return 0;        /* 32-bit addressing, capable */
     case FOUR_CC('v', 'm', ' ', ' '): *resp = 0; return 0;
     case FOUR_CC('e', 'v', 'n', 't'): *resp = 1; return 0;        /* gestaltAppleEventsPresent (8j) */
+    case FOUR_CC('o', 't', 'a', 'n'):                             /* gestaltOpenTpt */
+        /* Open Transport and its TCP/IP, present and loaded (Networking
+         * with Open Transport: gestaltOpenTpt...Mask 1, 2, 0x10, 0x20) */
+        *resp = 0x01 | 0x02 | 0x10 | 0x20;
+        return 0;
+    case FOUR_CC('o', 't', 'v', 'r'):                             /* gestaltOpenTptVersions */
+        *resp = 0x01308000;                     /* a NumVersion: 1.3, final, the book's version */
+        return 0;
     case FOUR_CC('t', 'h', 'd', 's'):                             /* gestaltThreadMgrAttr */
         if (!mac68k_current)
             break;

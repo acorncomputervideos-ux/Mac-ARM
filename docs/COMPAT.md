@@ -43,6 +43,9 @@ forms, the Apple Event Manager's) are left out.
 
 The calls that come up most often are `FindFolder` (in three programs),
 colour icons (three) and `OpenPort` and `TEGetHeight` (two each).
+Ninefold has all of these now: `OpenPort` and `TEGetHeight` from the
+fixes in step 2 below, `FindFolder` and colour icons since
+0.59.
 
 ## Step 2: building and running them
 
@@ -64,7 +67,7 @@ build/tests/test_mac68k build/ROM.rsrc build/System.rsrc build/tests/mac68k
 | Geomys | no | | | its `MacTCP.h` clashes with the Retro68 interfaces' declarations (a build problem, not Ninefold's) |
 | gray-brick | no | | | needs `Patches.h` and the `ok`/`cancel` constants, which the Multiversal Interfaces lack |
 | Clapkit | no | | | its CMake files did not configure (no make program set): a build-setup problem |
-| ssheven | not tried | | | needs Open Transport for 68k code. Since 0.58 Ninefold has it for programs built with its own glue ([MAC68K.md](MAC68K.md#open-transport-058)), but ssheven can't be built that way yet: its build links Apple's MPW Open Transport libraries, and it includes Apple's `OpenTransport.h` and `OpenTptInternet.h`, which aren't in Retro68 and can't be shipped. Building it needs its own declarations of the calls and constants it uses, and some of those (the values of `T_RESET`, `T_REQUEST`, `T_REPLY`, `kOTProviderWillClose` and others its debug output names) are not in any source Ninefold works from |
+| ssheven | yes, unmodified, with `compat/ssheven/build.sh` (0.59) | after 0.58: no Open Transport headers or libraries to build with; then `Gestalt('otan')` unanswered, a synchronous non-blocking `OTConnect` returning at once, a lost redraw behind a dialog | the Thread Manager for 68k code, `FindFolder`, `sdk68k/include` headers and glue, `Gestalt('otan')`/`('otvr')`, `OTConnect`, `ModalDialog` updates | logs in to an SSH server and works as a terminal ([below](#ssheven-059)) |
 
 What the TextEdit calls do: Ninefold's TextEdit keeps one font, style
 and size for a whole record, as a record made by `TENew` does on a real
@@ -80,6 +83,49 @@ Return and Escape are pressed in turn. ArtfulType's Save dialog has no
 folder to save in there (the program was opened from outside Ninefold's
 disks), so it is cancelled and ArtfulType keeps running; on a real
 Ninefold disk it saves in the program's folder.
+
+### ssheven (0.59)
+
+ssheven is built by `compat/ssheven/build.sh RETRO68_TOOLCHAIN WORKDIR`,
+which fetches it at commit 7d599d6 with its submodules into WORKDIR and
+builds it there; nothing of ssheven is in the repository. Its build
+expects Apple's MPW Open Transport libraries and Apple's headers;
+instead it gets Ninefold's own (`sdk68k/include`, `sdk68k/rincludes`, the
+Open Transport, Thread Manager and Toolbox glue) and a few empty
+stand-in libraries. Thirteen Open Transport event names, and four
+provider event names, appear only in ssheven's debug output and have no
+value in any source Ninefold works from: `compat/ssheven/ninefold-ssheven.h`
+gives them placeholder values (0x4E460001 on), which are **not**
+Apple's. Its debug output would name them wrongly, and the one used
+elsewhere, `T_RESET` (a `case` in its event handling), can't match an
+event; Ninefold's Open Transport never reports one anyway.
+
+Run in the host harness against an SSH server on the same computer
+(through `NINEFOLD_TCP_BRIDGE`), ssheven connects, does the SSH
+handshake, shows its host key dialog and saves the key, logs in with a
+password, opens an xterm terminal and a shell, and shows what the
+server sends back to what is typed. Not working or not tried yet:
+
+- **Quitting while connected** ends with "it used memory that isn't
+  there" in vterm. ssheven's `ssh_read` keeps libssh2's result in a
+  `size_t`, so the error it gets while closing becomes a length of
+  millions of bytes. On a real 68k Mac, with no memory protection, the
+  stray read usually passes unnoticed; Ninefold stops the program. It is
+  ssheven's (one word: `ssize_t`); Ninefold doesn't change its code.
+  Disconnecting (Command-D) goes through the same code, so probably
+  ends the same way; not tried on its own.
+- Its **Preferences** dialog uses pop-up menu controls (`popupMenuProc`,
+  procID 1008), which Ninefold doesn't have yet.
+- Key authentication, and anything on the Pi itself: QEMU's Pi has no
+  network card, so ssheven has run only in the host harness.
+
+The harness's typing (`NINEFOLD_TRY_TYPE`) grew for this: `_` waits a
+little, `~` longer, `{x,y}` clicks there, and `@` saves the screen as
+`try-NAME-1`, `-2`...; the whole script is given at once, since a
+program in a modal dialog's loop doesn't come back to the harness
+between steps. With `NINEFOLD_TRY_ONLY` the card image is mounted, so
+programs have a System Folder; `kill -USR1` saves the screen of a
+program that seems stuck and lists its last calls.
 
 ### On the desktop (QEMU)
 

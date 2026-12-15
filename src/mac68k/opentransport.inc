@@ -27,9 +27,12 @@
  * The modes, as in the book: a synchronous call waits for its work to be
  * done; an asynchronous one returns at once and the endpoint's notifier is
  * told later (T_BINDCOMPLETE, T_OPENCOMPLETE...). Blocking only matters to
- * the calls that wait for the network (OTSnd, OTRcv, OTConnect, OTListen,
- * OTRcvUData): in blocking mode they wait, in non-blocking mode they return
- * kOTNoDataErr or kOTFlowErr. Waiting gives the processor to the other
+ * the calls that wait for data (OTSnd, OTRcv, OTListen, OTRcvUData): in
+ * blocking mode they wait, in non-blocking mode they return kOTNoDataErr or
+ * kOTFlowErr. OTConnect is told by the mode alone: a synchronous OTConnect
+ * returns once the connection is made or refused, an asynchronous one at
+ * once with kOTNoDataErr (Networking With Open Transport, OTConnect;
+ * ssheven, which runs on Apple's Open Transport, relies on it). Waiting gives the processor to the other
  * applications, as WaitNextEvent does.
  *
  * Notifiers: the events (T_DATA, T_CONNECT, T_ORDREL, T_DISCONNECT,
@@ -806,7 +809,7 @@ static int32_t ot_connect(struct mac68k_app *app, struct ot_ep *e, uint32_t snd,
             ot_disconnected(e, err);
         }
     }
-    if (e->async || !e->blocking)
+    if (e->async)                           /* synchronous: waits, blocking or not (the book) */
         return kOTNoDataErr;                /* T_CONNECT will come; then OTRcvConnect */
     OT_WAIT(app, e, e->look & (T_CONNECT | T_DISCONNECT));
     if (!(e->look & T_CONNECT))

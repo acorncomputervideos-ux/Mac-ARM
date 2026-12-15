@@ -1945,12 +1945,15 @@ static void idle(void)
 
 /* While a modal dialog or alert is up: the other windows still update,
  * the clock still ticks and the demo still finishes. */
-static void dialog_event(const EventRecord *e)
+static bool dialog_event(const EventRecord *e)
 {
     if (e->what == nullEvent)
         idle();
+    else if (e->what == updateEvt && !kind_of((WindowPtr)e->message))
+        return false;                       /* an application's: it draws it after the dialog */
     else
         dispatch(e);
+    return true;
 }
 
 /* QuickDraw drew straight into the back buffer: present that area. */

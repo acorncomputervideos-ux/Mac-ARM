@@ -1634,7 +1634,7 @@ uint64_t m68k_jit_run(struct m68k_jit *jit, struct m68k_cpu *cpu, uint64_t n, ui
         uint32_t pc = cpu->pc;
         if (stop_pc && pc == stop_pc)
             break;
-        if (cpu->stopped || cpu->irq_level || (cpu->sr & (M68K_SR_T0 | M68K_SR_T1)) || cpu->model != M68K_68020 ||
+        if (cpu->stopped || cpu->irq_level || (cpu->sr & (M68K_SR_T0 | M68K_SR_T1)) || cpu->model < M68K_68020 ||
             (pc & 1) || pc >= jit->mem_size || is_stop(jit, pc)) {
             link = 0;
             if (cpu->stopped && !cpu->irq_level)

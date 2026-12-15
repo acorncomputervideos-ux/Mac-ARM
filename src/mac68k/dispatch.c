@@ -69,7 +69,7 @@ enum {
     LM_MinusOne = 0xA06, LM_ResErr = 0xA60, LM_MBarHeight = 0xBAA,
     LM_SFSaveDisk = 0x214, LM_CurDirStore = 0x398, LM_AppParmHandle = 0xAEC,
     LM_MBState = 0x172, LM_MTemp = 0x828, LM_RawMouse = 0x82C, LM_Mouse = 0x830, LM_CurMap = 0xA5A,
-    LM_ResLoad = 0xA5E,
+    LM_ResLoad = 0xA5E, LM_CPUFlag = 0x12F,
 };
 
 /* There is no clock: the date starts at 1 January 2026 when Ninefold
@@ -1652,13 +1652,17 @@ static uint32_t trap_address(struct mac68k_app *app, bool toolbox, uint16_t n)
 static bool old_style_is_os(uint16_t n) { n &= 0x1ff; return n <= 0x4f || n == 0x54 || n == 0x57; }
 
 /* ---- Operating System traps ---- */
+static bool cpu_is_040(void) { return mac68k_current && mac68k_current->cpu.model == M68K_68040; }
+
 static int32_t gestalt(uint32_t sel, uint32_t *resp)
 {
     switch (sel) {
     case FOUR_CC('s', 'y', 's', 'v'): *resp = 0x0700; return 0;   /* the calls of System 7.0 */
-    case FOUR_CC('p', 'r', 'o', 'c'): *resp = 3; return 0;        /* gestalt68020 */
-    case FOUR_CC('c', 'p', 'u', 't'): *resp = 2; return 0;        /* gestaltCPU68020 */
-    case FOUR_CC('f', 'p', 'u', ' '): *resp = 2; return 0;        /* gestalt68882: the interpreter's coprocessor */
+    /* 68k applications run on a 68040 (0.56), PowerPC ones' 68k glue on a
+     * 68020 with a 68882, as before */
+    case FOUR_CC('p', 'r', 'o', 'c'): *resp = cpu_is_040() ? 5 : 3; return 0;   /* gestalt68040, gestalt68020 */
+    case FOUR_CC('c', 'p', 'u', 't'): *resp = cpu_is_040() ? 4 : 2; return 0;   /* gestaltCPU68040, gestaltCPU68020 */
+    case FOUR_CC('f', 'p', 'u', ' '): *resp = cpu_is_040() ? 3 : 2; return 0;   /* gestalt68040FPU, gestalt68882 */
     case FOUR_CC('m', 'm', 'u', ' '): *resp = 0; return 0;        /* no MMU */
     case FOUR_CC('q', 'd', ' ', ' '): *resp = 0x0100; return 0;   /* Color QuickDraw */
     case FOUR_CC('a', 'd', 'd', 'r'): *resp = 5; return 0;        /* 32-bit addressing, capable */
@@ -1850,7 +1854,7 @@ static void os_trap(struct mac68k_app *app, uint16_t w)
         wr16(a0, 2);                                    /* environsVersion */
         wr16(a0 + 2, 6);                                /* machineType: envMacII, a 68020 Mac */
         wr16(a0 + 4, 0x0700);                           /* systemVersion */
-        wr16(a0 + 6, 3);                                /* processor: env68020 */
+        wr16(a0 + 6, app->cpu.model == M68K_68040 ? 5 : 3);    /* processor: env68040 or env68020 */
         wr8(a0 + 8, 1);                                 /* hasFPU: a 68881/68882 */
         wr8(a0 + 9, 1);                                 /* hasColorQD */
         wr16(a0 + 10, 0);                               /* keyBoardType: unknown */
@@ -1958,6 +1962,7 @@ void mac68k_sync(struct mac68k_app *app)
         wr16(at + 2, (uint16_t)m.h);
     }
     wr8(LM_MBState, em_button() ? 0x00 : 0x80);    /* bit 7 set while the button is up */
+    wr8(LM_CPUFlag, app->cpu.model == M68K_68040 ? 4 : 2);  /* 4: a 68040, 2: a 68020 */
     if (app->qd_port_var)
         wr32(app->qd_port_var, qd_port());
 }
@@ -2199,8 +2204,8 @@ int mac68k_load(struct mac68k_app *app, int16_t resfile, const char *name, char 
     static const struct m68k_bus bus_template = { 0, bus_r8, bus_r16, bus_r32, bus_w8, bus_w16, bus_w32 };
     struct m68k_bus bus = bus_template;
     bus.ctx = &app->cpu;
-    m68k_init(&app->cpu, M68K_68020, &bus);
-    app->cpu.has_fpu = true;                    /* with a 68882, as many Macs of the 68020 years had */
+    m68k_init(&app->cpu, M68K_68040, &bus);    /* a 68040, as in a Quadra (0.56): its instructions and FPU */
+    app->cpu.has_fpu = true;
     app->cpu.on_exception = on_exception;
     app->cpu.vbr = 0;
     /* supervisor state with interrupts open, as Mac applications ran */

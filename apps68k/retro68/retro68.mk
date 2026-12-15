@@ -39,6 +39,17 @@ $(eval $(call r68_app,Courier,courier,NfCo))
 $(eval $(call r68_app,Telegraph,telegraph,NfTg))
 $(eval $(call r68_app,Poster,poster,NfPo))
 $(eval $(call r68_app,Relay,relay,NfRl))
+
+# For the tests only, not the card: Plotter built for a 68040, its plot in
+# double, which the compiler does with the 68040's FDADD, FDSUB and FDMUL
+$(BUILD)/apps68k/Plotter040: $(wildcard apps68k/retro68/plotter/*.c apps68k/retro68/plotter/*.r) apps68k/retro68/plotter/CMakeLists.txt tools/r68bundle.py tools/icons.py
+	@mkdir -p $(@D)
+	cmake -S apps68k/retro68/plotter -B $(BUILD)/retro68/plotter040 -DCMAKE_TOOLCHAIN_FILE=$(R68_TOOLCHAIN) -DPLOTTER_CPU=-m68040 -DPLOTTER_REAL=double > /dev/null
+	cmake --build $(BUILD)/retro68/plotter040
+	cp '$(BUILD)/retro68/plotter040/%Plotter.ad' $(@D)/._Plotter040
+	python3 tools/r68bundle.py $(@D)/._Plotter040 NfPl plotter_app
+	touch $@
+R68_TEST_APPS += $(BUILD)/apps68k/Plotter040
 endif
 
 # The same applications built for the PowerPC (9c; docs/PPC.md):

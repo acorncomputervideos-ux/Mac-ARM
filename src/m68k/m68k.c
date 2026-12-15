@@ -24,7 +24,8 @@ static inline uint32_t sext(uint32_t v, int sz)
 {
     return sz == B ? (uint32_t)(int32_t)(int8_t)v : sz == W ? (uint32_t)(int32_t)(int16_t)v : v;
 }
-static inline bool is020(const struct m68k_cpu *c) { return c->model == M68K_68020; }
+static inline bool is020(const struct m68k_cpu *c) { return c->model >= M68K_68020; }   /* or later */
+static inline bool is040(const struct m68k_cpu *c) { return c->model == M68K_68040; }
 
 /* ---- exceptions raised inside an instruction ---- */
 /* What m68k_step does once the instruction has been abandoned. */
@@ -173,6 +174,7 @@ uint32_t m68k_get_ssp(const struct m68k_cpu *c)
     return c->a[7];
 }
 
+static bool line_f_040(struct m68k_cpu *c, uint16_t op);
 static void need_super(struct m68k_cpu *c)
 {
     if (!(c->sr & M68K_SR_S))
@@ -657,6 +659,20 @@ static uint32_t *ctl_reg(struct m68k_cpu *c, int r, uint32_t *tmp)
     }
     if (!is020(c))
         return 0;
+    if (is040(c)) {
+        switch (r) {
+        case 0x003: return &c->tc;
+        case 0x004: return &c->itt[0];
+        case 0x005: return &c->itt[1];
+        case 0x006: return &c->dtt[0];
+        case 0x007: return &c->dtt[1];
+        case 0x805: return &c->mmusr;
+        case 0x806: return &c->urp;
+        case 0x807: return &c->srp;
+        case 0x802: return 0;                       /* no CAAR on the 68040 */
+        default: break;
+        }
+    }
     switch (r) {
     case 0x002: return &c->cacr;
     case 0x802: return &c->caar;
@@ -721,7 +737,11 @@ static void line_4(struct m68k_cpu *c, uint16_t op)
         if (op & 1) {
             *cr = *rn;
             if (cr == &c->cacr)
-                c->cacr &= 0x0f;
+                c->cacr &= is040(c) ? 0x80008000u : 0x0f;  /* the 68040's DE and IE; the 68020's four */
+            else if (cr == &c->tc)
+                c->tc &= 0xc000;
+            else if (cr == &c->mmusr)
+                c->mmusr &= 0xfffff3ffu;
         } else {
             *rn = *cr;
         }
@@ -1539,6 +1559,8 @@ static void execute(struct m68k_cpu *c, uint16_t op)
     case 0xb: line_b(c, op); return;
     case 0xe: line_e(c, op); return;
     default:
+        if (is040(c) && line_f_040(c, op))
+            return;
         if (c->has_fpu && is020(c) && fpu_line_f(c, op))
             return;
         raise_ex(c, M68K_VEC_LINE_F, EX_PLAIN, c->insn_pc);
@@ -1638,13 +1660,73 @@ static int interrupt(struct m68k_cpu *c)
 }
 
 /* ---- the outside ---- */
+/* The 68040's own line F instructions (MC68040 User's Manual): the
+ * caches (CINV, CPUSH), the MMU (PFLUSH, PTEST) and MOVE16. Ninefold has
+ * no caches to keep and no MMU: the translator notices code being
+ * written by itself (src/m68k/jit.c), so the cache instructions only
+ * check that they may run, and PTEST finds every address resident at
+ * itself. Returns false for what isn't one of them. */
+static bool line_f_040(struct m68k_cpu *c, uint16_t op)
+{
+    int reg = op & 7;
+    if ((op & 0xff00) == 0xf400) {                  /* CINV, CPUSH */
+        if (!(op & 0x18))
+            return false;                           /* scope 0 is not an instruction */
+        need_super(c);
+        return true;
+    }
+    if ((op & 0xffe0) == 0xf500) {                  /* PFLUSHN, PFLUSH, PFLUSHAN, PFLUSHA */
+        need_super(c);
+        return true;
+    }
+    if ((op & 0xffd8) == 0xf548) {                  /* PTESTW, PTESTR (An) */
+        need_super(c);
+        c->mmusr = (c->a[reg] & 0xfffff000u) | 1;   /* the physical address; R: resident */
+        return true;
+    }
+    if ((op & 0xffe0) == 0xf600 || (op & 0xfff8) == 0xf620) {   /* MOVE16 */
+        uint32_t from, to;
+        int ay = reg, ax = -1;
+        if ((op & 0xfff8) == 0xf620) {              /* (Ax)+,(Ay)+ */
+            uint16_t ext = fw(c);
+            if ((ext & 0x8fff) != 0x8000)
+                return false;
+            ax = reg;
+            ay = (ext >> 12) & 7;
+            from = c->a[ax];
+            to = c->a[ay];
+        } else {
+            int opm = (op >> 3) & 3;
+            uint32_t abs = fl(c);
+            from = opm & 1 ? abs : c->a[reg];
+            to = opm & 1 ? c->a[reg] : abs;
+        }
+        uint32_t line[4];
+        from &= ~15u;
+        to &= ~15u;
+        for (int i = 0; i < 4; i++)
+            line[i] = rl(c, from + 4u * (uint32_t)i);
+        for (int i = 0; i < 4; i++)
+            wl(c, to + 4u * (uint32_t)i, line[i]);
+        if (ax >= 0) {
+            c->a[ax] += 16;
+            if (ay != ax)
+                c->a[ay] += 16;
+        } else if (!((op >> 4) & 1)) {              /* opmodes 0 and 1: (Ay)+ */
+            c->a[reg] += 16;
+        }
+        return true;
+    }
+    return false;
+}
+
 void m68k_init(struct m68k_cpu *c, enum m68k_model model, const struct m68k_bus *bus)
 {
     uint8_t *p = (uint8_t *)c;
     for (unsigned i = 0; i < sizeof *c; i++)
         p[i] = 0;
     c->model = model;
-    c->addr_mask = model == M68K_68020 ? 0xffffffffu : 0x00ffffffu;
+    c->addr_mask = model >= M68K_68020 ? 0xffffffffu : 0x00ffffffu;
     c->bus = *bus;
     c->sr = M68K_SR_S | M68K_SR_I;
     fpu_reset_state(c);

@@ -30,7 +30,9 @@ int m68k_setjmp(m68k_jmp b) __attribute__((returns_twice));
 void m68k_longjmp(m68k_jmp b) __attribute__((noreturn));
 #endif
 
-enum m68k_model { M68K_68000, M68K_68020 };
+/* in order: a later model has what an earlier one has (but the 68040
+ * drops CAAR, and its FPU adds instructions; see docs/M68K.md) */
+enum m68k_model { M68K_68000, M68K_68020, M68K_68040 };
 
 /* Exception vector numbers. */
 enum {
@@ -73,6 +75,9 @@ struct m68k_cpu {
     uint8_t x, n, z, v, c;      /* condition codes, 0 or 1 */
     uint32_t usp, isp, msp;     /* stack pointers not in a[7] (the active one is stale) */
     uint32_t vbr, sfc, dfc, cacr, caar;
+    /* the 68040's MMU registers: kept for MOVEC, never used to translate
+     * (Ninefold's memory is flat) */
+    uint32_t tc, itt[2], dtt[2], mmusr, urp, srp;
 
     /* the 68881/68882 floating-point coprocessor (68020 only, when has_fpu) */
     bool has_fpu;
@@ -80,7 +85,7 @@ struct m68k_cpu {
     uint32_t fpcr, fpsr, fpiar;
 
     enum m68k_model model;
-    uint32_t addr_mask;         /* 0x00ffffff on the 68000, all 32 bits on the 68020 */
+    uint32_t addr_mask;         /* 0x00ffffff on the 68000, all 32 bits on the 68020 and 68040 */
     struct m68k_bus bus;
 
     /* the instruction being run */

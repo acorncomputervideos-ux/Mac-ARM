@@ -113,6 +113,9 @@ def main(argv):
     a.move_w_imm_push(0); a.trap(0xA9EE)                   # NumToString(-1234, buf)
     a.lea_a5(-96, 0); a.move_w_imm_push(1); a.trap(0xA9EE) # StringToNum(buf)
     a.move_l_d_a5(0, -36)
+    a.move_l_imm_d(0x70726F63, 0); a.trap(0xA1AD); a.move_l_a_a5(0, -48)  # Gestalt('proc')
+    a.moveq(0, 0); a.words(0x1038, 0x012F); a.move_l_d_a5(0, -52)        # move.b CPUFlag,d0
+    a.words(0xF4F8)                                        # cpusha bc: a 68040's, in supervisor state as Mac programs run
     a.clr_w_push(); a.move_w_imm_push(alrt); a.pea_pc("filter"); a.trap(0xA985)   # Alert(id, filter)
     a.moveq(0, 0); a.pop_w_d(0); a.move_l_d_a5(0, -40)
     a.trap(0xA9F4)                                         # ExitToShell

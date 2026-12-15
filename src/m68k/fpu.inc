@@ -451,8 +451,21 @@ static void fp_set_quotient(struct m68k_cpu *c, int q, int sign)
     c->fpsr = (c->fpsr & ~0x00ff0000u) | (uint32_t)sign << 23 | m << 16;
 }
 
-static bool fp_monadic_ok(int opm)
+/* the 68040's single- and double-rounding forms (FSMOVE, FDADD...) */
+static bool fp_040_op(int opm)
 {
+    switch (opm) {
+    case 0x40: case 0x41: case 0x44: case 0x45: case 0x58: case 0x5a: case 0x5c: case 0x5e:
+    case 0x60: case 0x62: case 0x63: case 0x64: case 0x66: case 0x67: case 0x68: case 0x6c:
+        return true;
+    }
+    return false;
+}
+
+static bool fp_monadic_ok(const struct m68k_cpu *c, int opm)
+{
+    if (c->model == M68K_68040 && fp_040_op(opm))
+        return true;
     switch (opm) {
     case 0x00: case 0x01: case 0x02: case 0x03: case 0x04: case 0x06: case 0x08: case 0x09:
     case 0x0a: case 0x0c: case 0x0d: case 0x0e: case 0x0f: case 0x10: case 0x11: case 0x12:
@@ -468,6 +481,10 @@ static void fp_arith(struct m68k_cpu *c, int opm, xf s, int n)
 {
     xfctx x = fp_ctx(c);
     const struct xfrange *p = fp_prec(c);
+    if (opm & 0x40) {                               /* the 68040's: rounded to single or double whatever FPCR says */
+        p = opm & 4 ? &XF_EXT_AS_DBL : &XF_EXT_AS_SGL;
+        opm = (opm & 0x3f) == 0x01 || (opm & 0x3f) == 0x05 ? 0x04 : opm & ~0x44;
+    }
     xf d = c->fp[n], r;
     bool dyadic = opm >= 0x20 && opm != 0x3a && (opm & 0x78) != 0x30;
     bool store = opm != 0x38 && opm != 0x3a;
@@ -691,7 +708,7 @@ static void fp_general(struct m68k_cpu *c, uint16_t op)
     int cls = cmd >> 13, rx = (cmd >> 10) & 7, ry = (cmd >> 7) & 7, opm = cmd & 0x7f;
     switch (cls) {
     case 0:                                         /* FPm to FPn */
-        if (op & 0x3f || !fp_monadic_ok(opm))
+        if (op & 0x3f || !fp_monadic_ok(c, opm))
             raise_ex(c, M68K_VEC_LINE_F, EX_PLAIN, c->insn_pc);
         c->fpsr &= ~0xff00u;
         fp_arith(c, opm, c->fp[rx], ry);
@@ -706,7 +723,7 @@ static void fp_general(struct m68k_cpu *c, uint16_t op)
             fp_set_cc(c, r);
             break;
         }
-        if (!fp_monadic_ok(opm))
+        if (!fp_monadic_ok(c, opm))
             raise_ex(c, M68K_VEC_LINE_F, EX_PLAIN, c->insn_pc);
         uint8_t b[12];
         fp_fetch(c, mode, reg, rx, b);

@@ -504,10 +504,75 @@ static void fpu_random_tests(void)
 }
 #endif
 
+/* The 68040's FSxxx and FDxxx: rounded to single or double whatever the
+ * FPCR's precision, against the x87 at that precision */
+static void fpu_040_random_tests(void)
+{
+    static const int ops[8] = { 0x22, 0x28, 0x23, 0x20, 0x04, 0x00, 0x18, 0x1a };
+    static const int fe[4] = { FE_TONEAREST, FE_TOWARDZERO, FE_DOWNWARD, FE_UPWARD };
+    int n = 0, bad = 0;
+    LOAD(M68K_68040, GEN(0, 0), 0);
+    cpu.has_fpu = true;
+    for (int it = 0; it < 30000; it++) {
+        int o = (int)(frnd() % 8), rm = (int)(frnd() % 4), dbl = (int)(frnd() % 2);
+        int opm = 0x40 | (dbl ? 4 : 0) | (ops[o] == 0x04 ? 1 : ops[o]);
+        long double a = random_ld(), bb = random_ld();
+        if (o == 4 && frnd() % 2)
+            bb = fabsl(bb);
+        uint16_t cmd = (uint16_t)CMD(0, 1, 0, opm);
+        mem[CODE + 2] = (uint8_t)(cmd >> 8), mem[CODE + 3] = (uint8_t)cmd;
+        cpu.pc = CODE;
+        cpu.fpcr = (uint32_t)(rm << 4 | (int)(frnd() % 3) << 6);    /* its precision is ignored */
+        cpu.fpsr = 0;
+        fput(0, a), fput(1, bb);
+        if (m68k_step(&cpu) != 0) { bad++; continue; }
+        long double got = fget(0), want;
+        volatile long double va = a, vb = bb, zero = 0;
+        feclearexcept(FE_ALL_EXCEPT);
+        fesetround(fe[rm]);
+        x87_pc(dbl ? 53 : 24);
+        switch (o) {
+        case 0: want = va + vb; break;
+        case 1: want = va - vb; break;
+        case 2: want = va * vb; break;
+        case 3: want = va / vb; break;
+        case 4: want = sqrtl(vb); break;
+        case 5: want = vb + zero; break;            /* a rounding move: the x87 rounds an addition of zero */
+        case 6: want = fabsl(vb) + zero; break;
+        default: want = -vb + zero; break;
+        }
+        bool inv = fetestexcept(FE_INVALID), dz = fetestexcept(FE_DIVBYZERO);
+        bool ov = fetestexcept(FE_OVERFLOW), ix = fetestexcept(FE_INEXACT);
+        x87_pc(64);
+        fesetround(FE_TONEAREST);
+        n++;
+        if (o >= 5 && vb == 0)
+            want = o == 7 ? -vb : o == 6 ? fabsl(vb) : vb;  /* a zero keeps its sign, as an addition of +0 may not */
+        bool flags_ok = (!!(cpu.fpsr & T_OPERR) == inv) && !!(cpu.fpsr & T_DZ) == dz &&
+                        !!(cpu.fpsr & T_OVFL) == ov && !!(cpu.fpsr & T_INEX2) == ix;
+        if (o >= 5)
+            flags_ok = true;                        /* the x87's addition may signal differently for denormals */
+        if ((o < 4 && isnan(a)) || isnan(bb))
+            flags_ok = isnan(got);
+        if (!same_ld(got, want) || !flags_ok) {
+            if (bad++ < 10)
+                printf("  FAIL 040 op $%02x rm %d: %La, %La -> %La (fpsr %08x), x87 %La\n", opm, rm, a, bb, got,
+                       cpu.fpsr, want);
+        }
+    }
+    if (bad)
+        fails++;
+    printf("fpu: %d random 68040 FSxxx/FDxxx operations against the x87, %d different\n", n, bad);
+}
+
 static void fpu_tests(void)
 {
     fpu_hand_tests();
+    /* the 68040's opmodes are line F on a 68881/68882 */
+    FLOAD(GEN(0, 0), CMD(0, 1, 0, 0x62));
+    CHECK(m68k_step(&cpu) == M68K_VEC_LINE_F);
 #if X87
     fpu_random_tests();
+    fpu_040_random_tests();
 #endif
 }

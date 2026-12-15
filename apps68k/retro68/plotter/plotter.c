@@ -109,17 +109,25 @@ static void set_line(short item, const char *label, int fmt, long double x)
     SetDialogItemText(item_handle(item, NULL), s);
 }
 
-/* ---- the plot: c = cx + i cy over [-2.2, 0.8] x [-1, 1] ---- */
+/* ---- the plot: c = cx + i cy over [-2.2, 0.8] x [-1, 1] ----
+ * In extended precision, or in PLOTTER_REAL: the test build for the
+ * 68040 (-m68040 -DPLOTTER_REAL=double) works in double, which the
+ * compiler does with the 68040's FDADD, FDSUB and FDMUL. */
+#ifndef PLOTTER_REAL
+#define PLOTTER_REAL long double
+#endif
+typedef PLOTTER_REAL real;
+
 static long plot(void)
 {
     long count = 0;
     for (int y = 0; y < H; y++)
         for (int x = 0; x < W; x++) {
-            long double cx = -2.2L + x * (3.0L / W), cy = 1.0L - y * (2.0L / H);
-            long double zx = 0, zy = 0;
+            real cx = (real)-2.2L + x * ((real)3.0L / W), cy = (real)1.0L - y * ((real)2.0L / H);
+            real zx = 0, zy = 0;
             int i = 0;
-            while (i < MAXIT && zx * zx + zy * zy <= 4.0L) {
-                long double t = zx * zx - zy * zy + cx;
+            while (i < MAXIT && zx * zx + zy * zy <= 4) {
+                real t = zx * zx - zy * zy + cx;
                 zy = 2 * zx * zy + cy;
                 zx = t;
                 i++;

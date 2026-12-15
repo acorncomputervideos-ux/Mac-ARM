@@ -2,7 +2,8 @@
 
 Ninefold runs small classic Macintosh applications written for the 68k:
 programs whose code is in `'CODE'` resources, the format used from the
-first Mac to Mac OS 9. It runs them with its own 68020 interpreter
+first Mac to Mac OS 9. It runs them with its own 68k interpreter, as a
+68040 since 0.56
 ([M68K.md](M68K.md)) and answers their Toolbox calls with its own
 Toolbox ([TOOLBOX.md](TOOLBOX.md)). The Finder launches them like native
 applications, and they run alongside them.
@@ -90,7 +91,7 @@ was missing. See [Limits](#limits).
 
 | Part | What it is |
 |---|---|
-| `src/m68k/` | Ninefold's own 68000/68020 interpreter, written from Motorola's manuals (8a). |
+| `src/m68k/` | Ninefold's own 68000/68020/68040 interpreter, written from Motorola's manuals (8a; the 68040 since 0.56). |
 | `src/mac68k/dispatch.c` | Ninefold's own A-trap dispatcher, Segment Loader and low memory. |
 | `src/toolbox/` | Ninefold's own clean-room Toolbox, written from *Inside Macintosh*. The 68k programs call it. |
 | `tools/traps68k.py` | The trap table: trap numbers and Pascal calling conventions, from *Inside Macintosh*. Generates the dispatcher's tables and the SDK's headers and glue. |
@@ -184,14 +185,15 @@ only run software you have the right to use.
 | Question | Answer |
 |---|---|
 | `Gestalt('sysv')` | $0700: the calls of System 7.0 |
-| `Gestalt('proc')`, `('cput')` | a 68020 |
-| `Gestalt('fpu ')` | 2: a 68882 (since 8h) |
+| `Gestalt('proc')`, `('cput')` | a 68040 (0.56; a 68020 before) |
+| `Gestalt('fpu ')` | 3: the 68040's FPU (0.56; 2, a 68882, from 8h) |
 | `Gestalt('mmu ')`, `('vm  ')` | none |
 | `Gestalt('qd  ')` | $0100: 8-bit Color QuickDraw |
 | `Gestalt('addr')` | 32-bit addressing |
 | `Gestalt('ram ')`, `('lram')` | the size of the Mac heap's address space |
 | anything else | `gestaltUndefSelectorErr` |
-| `SysEnvirons` | a Mac II with a 68020, an FPU and Color QuickDraw, System 7.0 |
+| `SysEnvirons` | a Mac II-class machine with a 68040 (`env68040`), an FPU and Color QuickDraw, System 7.0 |
+| `CPUFlag` | 4: a 68040 |
 | `ROM85` | $3FFF: a 128K ROM or later with Color QuickDraw |
 
 The 68k code runs in supervisor state, as applications did on a real
@@ -1011,8 +1013,9 @@ asked to quit, and nothing was sent to Courier.
   beside the port, so Ninefold still draws them in colour.
 * **Floating point**: the 68881/68882 coprocessor is there since 8h,
   without exception traps and with the other differences listed in
-  [M68K.md](M68K.md#the-floating-point-coprocessor-milestone-8h); 68040
-  FPU instructions are not. SANE (`Pack4`, `Pack5`) is there since 8g,
+  [M68K.md](M68K.md#the-floating-point-coprocessor-milestone-8h), and
+  the 68040's own instructions since 0.56, with the 68020's exception
+  frames ([M68K.md](M68K.md#the-68040-056)). SANE (`Pack4`, `Pack5`) is there since 8g,
   with the differences listed in [SANE.md](SANE.md#what-is-uncertain);
   its halts are never taken.
 * **Not every Toolbox call is there.** A trap Ninefold lacks ends the

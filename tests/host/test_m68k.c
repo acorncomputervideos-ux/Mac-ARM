@@ -77,6 +77,12 @@ static void load(enum m68k_model model, const uint16_t *code, int n)
 #define LOAD(model, ...) do { static const uint16_t c_[] = { __VA_ARGS__ }; \
     load(model, c_, (int)(sizeof c_ / sizeof c_[0])); } while (0)
 
+static void steps_n(int n)
+{
+    for (int i = 0; i < n; i++)
+        CHECK(m68k_step(&cpu) == 0);
+}
+
 static void hand_tests(void)
 {
     /* reset: SSP and PC from the vectors, supervisor, interrupts masked */
@@ -237,6 +243,55 @@ static void hand_tests(void)
     cpu.a[7] = 0x3001;
     m68k_step(&cpu);
     CHECK(cpu.halted);
+
+    /* the 68040 (0.56): CACR's two bits, its MMU registers through MOVEC
+     * and no CAAR; the cache and MMU instructions in supervisor state only */
+    LOAD(M68K_68040, 0x203c, 0xffff, 0xffff, 0x4e7b, 0x0002, 0x4e7a, 0x1002);  /* move.l #-1,d0; movec d0,cacr; movec cacr,d1 */
+    steps_n(3);
+    CHECK(cpu.d[1] == 0x80008000);
+    LOAD(M68K_68040, 0x4e7a, 0x0802);                               /* movec caar,d0 */
+    CHECK(m68k_step(&cpu) == M68K_VEC_ILLEGAL);
+    LOAD(M68K_68020, 0x4e7a, 0x0003);                               /* movec tc,d0: not on the 68020 */
+    CHECK(m68k_step(&cpu) == M68K_VEC_ILLEGAL);
+    LOAD(M68K_68040, 0x7001, 0x4e7b, 0x0004, 0x4e7a, 0x1004, 0x4e7a, 0x2003);  /* itt0 = 1; d1 = itt0; d2 = tc */
+    steps_n(3);
+    CHECK(cpu.d[1] == 1 && cpu.itt[0] == 1 && cpu.d[2] == 0);
+    LOAD(M68K_68040, 0xf4f8, 0xf4d8, 0xf498, 0xf518, 0xf568);       /* cpusha bc; cinva bc; cinvl dc,(a0); pflusha; ptestr (a0) */
+    cpu.a[0] = 0x12345;
+    steps_n(5);
+    CHECK(cpu.pc == CODE + 10 && cpu.mmusr == 0x12001);
+    LOAD(M68K_68040, 0xf4c0);                                       /* scope 0: not an instruction */
+    CHECK(m68k_step(&cpu) == M68K_VEC_LINE_F);
+    LOAD(M68K_68040, 0x46fc, 0x0000, 0xf4f8);                       /* to user state, then cpusha */
+    m68k_step(&cpu);
+    CHECK(m68k_step(&cpu) == M68K_VEC_PRIVILEGE);
+    LOAD(M68K_68020, 0xf4f8);                                       /* the 68020 hasn't it */
+    CHECK(m68k_step(&cpu) == M68K_VEC_LINE_F);
+    /* MOVE16: 16 bytes, both addresses rounded down to a line */
+    LOAD(M68K_68040, 0xf620, 0x9000, 0xf600, 0x0000, 0x3000, 0xf618, 0x0000, 0x3800, 0x46fc, 0x0000, 0xf620, 0x9000);
+    for (uint32_t i = 0; i < 32; i++)
+        w8(0, 0x2000 + i, (uint8_t)(i + 1));
+    cpu.a[0] = 0x2004;                                              /* move16 (a0)+,(a1)+ */
+    cpu.a[1] = 0x2808;
+    m68k_step(&cpu);
+    CHECK(cpu.a[0] == 0x2014 && cpu.a[1] == 0x2818);
+    CHECK(r32(0, 0x2800) == 0x01020304 && r32(0, 0x280c) == 0x0d0e0f10);
+    m68k_step(&cpu);                                                /* move16 (a0)+,$3000 */
+    CHECK(cpu.a[0] == 0x2024 && r32(0, 0x3000) == 0x11121314 && r32(0, 0x300c) == 0x1d1e1f20);
+    cpu.a[0] = 0x2010;
+    m68k_step(&cpu);                                                /* move16 $3800,(a0): a0 stays */
+    CHECK(cpu.a[0] == 0x2010 && r32(0, 0x2010) == 0);
+    m68k_step(&cpu);                                                /* user state: MOVE16 is not privileged */
+    cpu.a[0] = 0x3000;
+    cpu.a[1] = 0x3400;
+    CHECK(m68k_step(&cpu) == 0 && r32(0, 0x3400) == 0x11121314);
+    LOAD(M68K_68020, 0xf620, 0x9000);
+    CHECK(m68k_step(&cpu) == M68K_VEC_LINE_F);
+    /* the 68020's other instructions are the 68040's too */
+    LOAD(M68K_68040, 0x49c0, 0x4e7a, 0x1801);                       /* extb.l d0; movec vbr,d1 */
+    cpu.d[0] = 0x80;
+    steps_n(2);
+    CHECK(cpu.d[0] == 0xffffff80 && cpu.d[1] == 0);
 
     printf("m68k: hand-written cases: %s\n", fails ? "FAILED" : "all passed");
 }

@@ -1098,6 +1098,26 @@ static void test_interest(const char *path)
  * ones to twelve places; its count of points in the Mandelbrot set must be
  * the host's, worked out the same way in the same 80-bit format (the x87's
  * on an x86 host); and the plot must be drawn. */
+/* the same in double, as the 68040 build of Plotter works (FDADD...) */
+static long plotter_count_double(void)
+{
+    long count = 0;
+    for (int y = 0; y < 64; y++)
+        for (int x = 0; x < 96; x++) {
+            volatile double cx = -2.2 + x * (3.0 / 96), cy = 1.0 - y * (2.0 / 64);
+            volatile double zx = 0, zy = 0;
+            int i = 0;
+            while (i < 64 && zx * zx + zy * zy <= 4.0) {
+                double t = zx * zx - zy * zy + cx;
+                zy = 2 * zx * zy + cy;
+                zx = t;
+                i++;
+            }
+            count += i == 64;
+        }
+    return count;
+}
+
 static long plotter_count(void)
 {
     long count = 0;
@@ -1117,7 +1137,7 @@ static long plotter_count(void)
     return count;
 }
 
-static void test_plotter(const char *path)
+static void test_plotter(const char *path, bool m68040)
 {
     int16_t rf = open_appledouble(path);
     CHECK(rf > 0 && mac68k_is_app(rf), "Plotter is a 68k application");
@@ -1137,8 +1157,10 @@ static void test_plotter(const char *path)
     CHECK(line_is(4, "e: 2.718281828459"), "Plotter: FETOX");
 #if defined(__x86_64__) || defined(__i386__)
     char want[64];
-    snprintf(want, sizeof want, "Points in the Mandelbrot set: %ld", plotter_count());
-    CHECK(line_is(5, want), "Plotter: the Mandelbrot set's points, as on the x87");
+    snprintf(want, sizeof want, "Points in the Mandelbrot set: %ld", m68040 ? plotter_count_double() : plotter_count());
+    CHECK(line_is(5, want), m68040 ? "Plotter for the 68040: the Mandelbrot set's points with FDADD, FDSUB, FDMUL, as in "
+                                     "the host's double"
+                                   : "Plotter: the Mandelbrot set's points, as on the x87");
 #endif
     /* the plot (content at 60,50; the box at 84,104 in it; 2 pixels a point):
      * c = -0.2 is inside, c = -2.2 + i is not */
@@ -1148,7 +1170,7 @@ static void test_plotter(const char *path)
     drive(quit, 2);
     run_to_end("Plotter", 20000000);
     CHECK(app.done && !app.crashed, "Command-Q quits Plotter (%s)", app.why);
-    printf("  Plotter: %llu instructions, %llu traps\n", (unsigned long long)app.cpu.instructions,
+    printf("  Plotter%s: %llu instructions, %llu traps\n", m68040 ? " (68040)" : "", (unsigned long long)app.cpu.instructions,
            (unsigned long long)app.traps);
     mac68k_unload(&app);
     CloseResFile(rf);
@@ -1573,6 +1595,8 @@ int main(int argc, char **argv)
               "the jump table entry now jumps into the loaded segment");
         CHECK(rd32(a5 - 16) == TickCount() || rd32(a5 - 16) + 2 >= TickCount(), "TickCount");
         CHECK(rd32(a5 - 20) == 0x0700, "Gestalt('sysv')");
+        CHECK(rd32(a5 - 48) == 5 && rd32(a5 - 52) == 4,
+              "a 68040: Gestalt('proc') %u, CPUFlag %u, and CPUSHA runs", rd32(a5 - 48), rd32(a5 - 52));
         CHECK(rd32(a5 - 24) != rd32(a5 - 28) && rd32(a5 - 32) == rd32(a5 - 28),
               "trap addresses: WaitNextEvent is there, Launch is _Unimplemented's");
         CHECK(rd8(a5 - 96) == 5 && !memcmp(G(a5 - 95), "-1234", 5) && (int32_t)rd32(a5 - 36) == -1234,
@@ -1802,9 +1826,12 @@ int main(int argc, char **argv)
         printf("  (NINEFOLD_INTEREST not set: Interest, built with Retro68, was not tried)\n");
     const char *plotter = getenv("NINEFOLD_PLOTTER");
     if (plotter)
-        test_plotter(plotter);
+        test_plotter(plotter, false);
     else
         printf("  (NINEFOLD_PLOTTER not set: Plotter, built with Retro68 for a 68881, was not tried)\n");
+    const char *plotter040 = getenv("NINEFOLD_PLOTTER040");
+    if (plotter040)
+        test_plotter(plotter040, true);
     const char *gazette = getenv("NINEFOLD_GAZETTE");
     if (gazette)
         test_gazette(gazette);

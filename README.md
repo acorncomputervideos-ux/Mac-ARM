@@ -156,7 +156,7 @@ the SD card. There is no Linux underneath, and it is not SheepShaver.
 > Retro68 is not included: you build it yourself if
 > you want it. No Apple ROM or
 > system software is used. Most real 68k software
-> still needs parts Ninefold doesn't have yet (a 68040, desk accessories, Open Transport for 68k),
+> still needs parts Ninefold doesn't have yet (desk accessories, Open Transport for 68k),
 > and stops with a
 > message naming the missing call. PowerPC applications that need a
 > library Ninefold doesn't provide (QuickTime, for one)
@@ -176,6 +176,9 @@ the SD card. There is no Linux underneath, and it is not SheepShaver.
 > (streams, synchronous and asynchronous calls, ASRs; no UDP and no name
 > resolver), answered by the same stack; this is not Apple's MacTCP
 > ([docs/MAC68K.md](docs/MAC68K.md#mactcp-055)).
+> Since 0.56 68k applications run on a 68040: its double- and
+> single-rounding FPU instructions, `MOVE16` and its cache instructions
+> ([docs/M68K.md](docs/M68K.md#the-68040-056)).
 > Since 0.52 programs can print: the Print Manager makes a PDF of each
 > document in a Printouts folder on the card, with shapes and text as
 > vector graphics; and Colour QuickDraw's devices, offscreen graphics
@@ -277,7 +280,7 @@ src/ui/                    desktop shell, file browser + viewers, Desktop Settin
                            iconpos: where the user put icons (ninefold/positions.txt)
 sdk/                       building native applications: headers, start-up, call stubs, app.mk
 apps/                      sample native applications: Sketch, Notes (original)
-src/m68k/                  68000/68020 interpreter, with a 68881/68882 FPU (fpu.inc), and its translator (jit.c)
+src/m68k/                  68000/68020/68040 interpreter, with a 68881/68882 FPU (fpu.inc), and its translator (jit.c)
 src/mac68k/                68k applications: A-trap dispatcher, Segment Loader, low memory
 src/ppc/                   the PowerPC interpreter, translator (JIT) and PEF loader (original code, see docs/PPC.md)
 src/sane/                  SANE: floating point for 68k applications (clean-room, see docs/SANE.md)

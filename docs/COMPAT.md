@@ -34,8 +34,8 @@ behaviour.
 | BigMaclock | 81 | `OpenPort` |
 | ssheven | 92 | `FindFolder`, `GetScriptManagerVariable`, `BlockMoveData`; Open Transport for 68k code |
 | gray-brick | 134 | the Time Manager (`InsTime`, `PrimeTime`, `RmvTime`), VBL tasks (`VInstall`, `VRemove`), `SndPlayDoubleBuffer`, `GetCIcon`, `Entry2Index` (all there since 0.60) |
-| Clapkit | 167 | colour icons (`GetCIcon`, `PlotCIcon`, `DisposeCIcon`), pixel patterns (`NewPixPat`, `MakeRGBPat`, `FillCRect`, `DisposePixPat`), `OpenPort`, `FindFolder`, `TEGetHeight`, `TESetStyle`, `TEAutoView`; `NewRoutineDescriptor` on 68k |
-| Geomys | 265 | the Drag Manager, the Notification Manager (`NMInstall`, `NMRemove`), `LaunchApplication`, `FindFolder`, colour icons, `GetAuxWin`, `SetItemIcon` |
+| Clapkit | 167 | colour icons (`GetCIcon`, `PlotCIcon`, `DisposeCIcon`), pixel patterns (`NewPixPat`, `MakeRGBPat`, `FillCRect`, `DisposePixPat`: there since 0.60), `OpenPort`, `FindFolder`, `TEGetHeight`, `TESetStyle`, `TEAutoView`; `NewRoutineDescriptor` on 68k |
+| Geomys | 265 | the Drag Manager, the Notification Manager (`NMInstall`, `NMRemove`: there since 0.60), `LaunchApplication`, `FindFolder`, colour icons, `GetAuxWin`, `SetItemIcon` |
 
 Calls that turned up in this search but that Ninefold does handle under
 another name or as glue (`CountMItems`, `NewPtrClear`, the `PB...Sync`
@@ -64,9 +64,9 @@ build/tests/test_mac68k build/ROM.rsrc build/System.rsrc build/tests/mac68k
 |---|---|---|---|---|
 | ArtfulType | yes | crashed in `SetCursor(GetCursor(watchCursor))`: there were no system cursors, and `SetCursor(NULL)` was not checked; then stopped on `_TEDispatch` once typed into | system cursors `CURS` 1 to 4 (original drawings), `SetCursor(NULL)` ignored, the styled TextEdit calls (`_TEDispatch`) for a monostyled record | runs, takes typing, shows a Markdown heading as a bold line, asks to save on Quit |
 | BigMaclock | yes | stopped on `OpenPort` | `OpenPort` and `InitPort` | runs and draws its full-screen start-up picture |
-| Geomys | no | | | its `MacTCP.h` clashes with the Retro68 interfaces' declarations (a build problem, not Ninefold's) |
+| Geomys | no | | the Notification Manager; `sdk68k/include/MacTCP.h` (0.60) | its own copy of Apple's `MacTCP.h` clashes with the MacTCP declarations in the Multiversal Interfaces; with Ninefold's `MacTCP.h` forced in first (`-include`), whose guard makes Geomys's copy add nothing, the next stop is its DNS code, which uses MacTCP's UDP calls: neither the Multiversal Interfaces nor Ninefold's MacTCP have UDP ([0.60](#060)) |
 | gray-brick | its code, yes (0.60); its resources, no | | the Time Manager and VBL tasks, `Entry2Index`, `SetPalette` glue; `sdk68k/include` headers for the Apple names it uses (`Patches.h`, `Palettes.h`, `Retrace.h`, `ok`/`cancel`, `KeyMap`, `HGetVol`, `DirCreate`, `TimerUPP`, `true32b`, `initMono`...) | its C code compiles and links unmodified (with `-Wno-error=incompatible-pointer-types`, for its pascal procedures given as `ProcPtr`); its `resources.r` needs Apple's later Rez templates (`ALRT`/`DLOG` by `*_RezTemplateVersion`, `SIZE` with `notDisplayManagerAware`, `'kind'`), which the Multiversal ones don't have and whose layouts Ninefold hasn't a source for; not run |
-| Clapkit | no | | | its CMake files did not configure (no make program set): a build-setup problem |
+| Clapkit | no | | colour pixel patterns; `sdk68k/include` headers for Apple's later names (0.60) | its CMake file names its toolchain at `~/Retro68-build`; with that there, it needs more of Apple's later interfaces than headers can give ([0.60](#060)) |
 | ssheven | yes, unmodified, with `compat/ssheven/build.sh` (0.59) | after 0.58: no Open Transport headers or libraries to build with; then `Gestalt('otan')` unanswered, a synchronous non-blocking `OTConnect` returning at once, a lost redraw behind a dialog | the Thread Manager for 68k code, `FindFolder`, `sdk68k/include` headers and glue, `Gestalt('otan')`/`('otvr')`, `OTConnect`, `ModalDialog` updates | logs in to an SSH server and works as a terminal ([below](#ssheven-059)) |
 
 What the TextEdit calls do: Ninefold's TextEdit keeps one font, style
@@ -114,8 +114,9 @@ server sends back to what is typed. Not working or not tried yet:
   ssheven's (one word: `ssize_t`); Ninefold doesn't change its code.
   Disconnecting (Command-D) goes through the same code, so probably
   ends the same way; not tried on its own.
-- Its **Preferences** dialog uses pop-up menu controls (`popupMenuProc`,
-  procID 1008), which Ninefold doesn't have yet.
+- Its **Preferences** dialog works since 0.60, which has pop-up menu
+  controls (`popupMenuProc`): its colour and font size pop-ups show
+  and choose.
 - Key authentication, and anything on the Pi itself: QEMU's Pi has no
   network card, so ssheven has run only in the host harness.
 
@@ -126,6 +127,38 @@ program in a modal dialog's loop doesn't come back to the harness
 between steps. With `NINEFOLD_TRY_ONLY` the card image is mounted, so
 programs have a System Folder; `kill -USR1` saves the screen of a
 program that seems stuck and lists its last calls.
+
+### 0.60
+
+0.60 added what gray-brick, Clapkit and Geomys call that Ninefold
+lacked (see [MAC68K.md](MAC68K.md#pop-up-menus-timers-notifications-and-colour-patterns-060))
+and tried building them again. Their code is unchanged; what changed is
+only what Ninefold gives them (headers, glue, build flags).
+
+- **gray-brick**: as in the table: its code builds; its resources need
+  Apple's later Rez templates.
+- **Clapkit** (its library): with Ninefold's headers for `MacWindows.h`,
+  `Appearance.h`, `MacTCP.h` and `AppleTalk.h`, and the names Apple's
+  later interfaces gave old things (`MenuID`, `ControlPartCode`,
+  `MacOpenDriver`...), most of it compiles. What stops it: the copy of
+  Apple's resolver glue (`dnr.c`, `AddressXlation.h`) it carries calls
+  the resolver through a `ProcPtr`, which the Multiversal Interfaces
+  declare as a pointer to an opaque routine descriptor, not as something
+  C can call, and expects Mixed Mode's `SIZE_CODE` macros; and its C++
+  passes Toolbox types in ways the Multiversal declarations don't allow
+  (`const BitMap *` for `BitMap *`, `CharsHandle` for `Handle`), and
+  calls `std::remove` without including `<algorithm>`. Those are
+  differences between Apple's interfaces and the Multiversal ones, or
+  Clapkit's own; the resolver it loads (`'dnrp'` from the MacTCP file)
+  isn't in Ninefold either. Not built; not run.
+- **Geomys**: with Ninefold's `MacTCP.h` forced in first, its DNS code
+  stops the build: it sends its own DNS queries over MacTCP's UDP
+  (`UDPCreate`, `UDPWrite`...). The Multiversal Interfaces don't declare
+  UDP's parameter blocks, and Ninefold's MacTCP doesn't have UDP, for
+  the reason [MAC68K.md](MAC68K.md#mactcp-055) gives: the sources it is
+  written from don't describe them. Its Drag Manager use is behind
+  `Gestalt('drag')`, which Ninefold doesn't answer, so it would run
+  without dragging; Ninefold has no Drag Manager yet.
 
 ### On the desktop (QEMU)
 

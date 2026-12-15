@@ -196,6 +196,11 @@ the SD card. There is no Linux underneath, and it is not SheepShaver.
 > unmodified and, in the host test harness, logs in to an SSH server and
 > works as a terminal; quitting while connected still stops it, through
 > a bug of its own ([docs/COMPAT.md](docs/COMPAT.md#ssheven-059)).
+> Since 0.60 they have pop-up menu controls (ssheven's Preferences dialog
+> works), the Time Manager and VBL tasks, the Notification Manager (its
+> alert, Application menu mark and flashing icon on the desktop) and
+> colour RGB pixel patterns; Metronome and Herald are the samples
+> ([docs/MAC68K.md](docs/MAC68K.md#pop-up-menus-timers-notifications-and-colour-patterns-060)).
 > Since 0.52 programs can print: the Print Manager makes a PDF of each
 > document in a Printouts folder on the card, with shapes and text as
 > vector graphics; and Colour QuickDraw's devices, offscreen graphics

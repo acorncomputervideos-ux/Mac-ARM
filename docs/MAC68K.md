@@ -1012,6 +1012,74 @@ ninefold/Preferences/known_hosts; password login; an xterm terminal and
 shell; and typing a line and seeing the server's answer in its window.
 See [COMPAT.md](COMPAT.md#ssheven-059) for what doesn't work yet.
 
+## Pop-up menus, timers, notifications and colour patterns (0.60)
+
+0.60 adds Toolbox pieces that open-source classic Mac programs
+(ssheven, gray-brick, Clapkit, Geomys) call. All of it is Ninefold's
+own code, written from *Inside Macintosh*; trap numbers, record layouts
+and error codes are from the Multiversal Interfaces.
+
+**Pop-up menu controls** (`popupMenuProc`, procID 1008 to 1023,
+*Macintosh Toolbox Essentials* chapter 5): a title, a box with the
+current item and a down triangle, Platinum-style. The control's private
+data in `contrlData` is the menu handle and its ID, as the book has it,
+then Ninefold's own title width and style. The variants are fixed width
+(1), `AppendResMenu` of the resource type in the control's reference
+value (4) and the window's font (8); the title's justification and style
+are in the control's maximum. Clicking runs `PopUpMenuSelect` over the
+box, and the chosen item becomes the control's value (part code 2,
+Ninefold's own number). Its menu goes in the **hierarchical part of the
+menu list** (`InsertMenu(m, hierMenu)`, -1), now kept: `GetMenuHandle`
+finds those menus, `DeleteMenu` takes them out, and `GetMenuBar` /
+`SetMenuBar` keep them. **`PopUpMenuSelect` is "sticky"** as on Mac OS
+8 and 9: a quick click leaves the menu open for the next click to
+choose from, and the arrow keys, Return and Escape work. ssheven's
+Preferences dialog (its terminal colours and font size) works with it.
+
+**The Time Manager and VBL tasks** (`InsTime`, `InsXTime`, `PrimeTime`,
+`RmvTime`, `VInstall`, `VRemove`; *Inside Macintosh: Processes*,
+chapters 3 and 4), in `src/mac68k/timemgr.inc`: delays in milliseconds
+or (negated) microseconds, drift-free re-priming for `InsXTime` tasks,
+the time left in `tmCount` after `RmvTime`, VBL tasks each tick. Tasks
+run between the program's instructions (after each trap and when its
+run loop polls), not at interrupt time. **Metronome**
+(`apps68k/retro68/metronome`, original) checks them against the clock.
+
+**The Notification Manager** (`NMInstall`, `NMRemove`; *Processes*,
+chapter 5), in `src/mac68k/notify.inc`: a request's sound (the alert
+sound for -1, or an `'snd '`), a mark (◊, MacRoman's lozenge) by the
+program in the Application menu, its small icon alternating with the
+Application menu's title every second, and an alert with its text,
+which the desktop shows. The response routine runs once the alert is
+dismissed (at once with none); -1 instead takes the request out. A
+program that quits takes its requests with it. **Herald**
+(`apps68k/retro68/herald`, original) checks the errors, the response
+and `NMRemove`; in the host test no alert is shown. The desktop's part
+(the alert, the mark, the flashing icon) is built into the kernel but
+has not yet been seen on screen.
+
+**Colour pixel patterns** (*Imaging With QuickDraw*, chapter 4):
+`NewPixPat`, `DisposePixPat`, `CopyPixPat`, `MakeRGBPat`, `PenPixPat`,
+`BackPixPat` and `FillCRect`, `FillCOval`, `FillCRoundRect`,
+`FillCArc`, `FillCRgn`, `FillCPoly`. An RGB pattern (`MakeRGBPat`,
+type 2) draws in its colour, as the pen or background pattern or with
+the `FillC...` calls; any other pixel pattern draws its one-bit
+pattern (`pat1Data`) in the port's colours. `GetPixPat` (`'ppat'`
+resources) and patterns of pixels are not there yet.
+
+**Smaller things.** `Entry2Index` (`_PaletteDispatch` 0). MacTCP
+completion routines now get their parameter block on the stack as well
+as in A0, so routines declared in C as Apple's later `MacTCP.h` has
+them work. More original headers in `sdk68k/include/` for programs
+written for Apple's interfaces: `Patches.h`, `Palettes.h`,
+`Retrace.h`, `MacWindows.h`, `AppleTalk.h`, `Appearance.h` (Ninefold has
+no Appearance Manager for 68k programs and doesn't answer Gestalt
+`'appr'`; the two theme calls return `unimpErr`), `MacTCP.h` (the
+completion routine's type, `ip_addrbytes`), and in `MacTypes.h` names
+such as `MenuID`, `ControlPartCode` and `kInsertHierarchicalMenu`; the
+values are the books' or Ninefold's own, as each header says. What
+these did for real programs is in [COMPAT.md](COMPAT.md#060).
+
 ## Memory (R3)
 
 Each 68k program gets a heap of its own, as on a Mac (*Inside Macintosh:

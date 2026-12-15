@@ -1457,6 +1457,45 @@ quit:;
     CloseResFile(rf);
 }
 
+/* ---- any application (NINEFOLD_TRY="name=path:..."): launched, left
+ * to run a while, its screen saved as try-NAME.ppm, then Command-Q. This
+ * is for trying programs from elsewhere (docs/COMPAT.md): it reports what
+ * happened and checks nothing. */
+static void try_app(const char *name, const char *path)
+{
+    int16_t rf = open_appledouble(path);
+    if (rf <= 0 || !is_app(rf)) {
+        printf("  try %s: not an application (%s)\n", name, path);
+        return;
+    }
+    UseResFile(rf);
+    if (launch(rf, name)) {
+        printf("  try %s: did not start: %s\n", name, app.why);
+        CloseResFile(rf);
+        return;
+    }
+    struct step idle[] = { { MOVE, 300, 300 }, { MOVE, 301, 300 }, { MOVE, 300, 300 }, { MOVE, 301, 300 } };
+    drive(idle, 4);
+    char shot[80];
+    snprintf(shot, sizeof shot, "try-%s", name);
+    dump_screen(shot);
+    if (app.done) {
+        printf("  try %s: ended after %llu instructions%s%s\n", name, ran(&app), app.crashed ? ": " : "",
+               app.crashed ? app.why : "");
+    } else {
+        struct step quit[] = { { CMDKEY, 'q', 0 }, { MOVE, 300, 300 }, { MOVE, 301, 300 } };
+        drive(quit, 3);
+        unsigned long long start = ran(&app);
+        while (!app.done && mac68k_run(&app, 100000) && ran(&app) - start < 20000000)
+            ;
+        printf("  try %s: ran %llu instructions, %llu traps; Command-Q: %s%s\n", name, ran(&app),
+               (unsigned long long)app.traps, app.done ? (app.crashed ? "crashed: " : "quit") : "still running",
+               app.crashed ? app.why : "");
+    }
+    mac68k_unload(&app);
+    CloseResFile(rf);
+}
+
 /* ---- Telegraph and Courier together (8k): Apple events between them ----
  * As the Process Manager does: Courier is process 1, Telegraph process 2,
  * the Finder process 0 (here a stand-in that answers Open Documents).
@@ -1974,6 +2013,17 @@ int main(int argc, char **argv)
         test_poster(poster, false);
     else
         printf("  (NINEFOLD_POSTER or the card not given: Poster, built with Retro68, was not tried)\n");
+    if (getenv("NINEFOLD_TRY")) {                       /* programs from elsewhere, tried and reported */
+        char list[2048];
+        snprintf(list, sizeof list, "%s", getenv("NINEFOLD_TRY"));
+        for (char *e = strtok(list, ":"); e; e = strtok(NULL, ":")) {
+            char *eq = strchr(e, '=');
+            if (eq) {
+                *eq = 0;
+                try_app(e, eq + 1);
+            }
+        }
+    }
     const char *scribble = getenv("NINEFOLD_SCRIBBLE");
     if (poster && scribble && card && jotter)
         test_scribble(poster, scribble, false);

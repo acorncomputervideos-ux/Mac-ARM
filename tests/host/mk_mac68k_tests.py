@@ -116,6 +116,11 @@ def main(argv):
     a.move_l_imm_d(0x70726F63, 0); a.trap(0xA1AD); a.move_l_a_a5(0, -48)  # Gestalt('proc')
     a.moveq(0, 0); a.words(0x1038, 0x012F); a.move_l_d_a5(0, -52)        # move.b CPUFlag,d0
     a.words(0xF4F8)                                        # cpusha bc: a 68040's, in supervisor state as Mac programs run
+    # a full-screen program hides the menu bar: MBarHeight 0, as BigMaclock does
+    a.words(0x31FC, 0, 0x0BAA); a.trap(0xA937)             # move.w #0,MBarHeight; DrawMenuBar
+    a.moveq(-1, 0); a.words(0x3038, 0x0BAA); a.move_l_d_a5(0, -56)   # it is still 0 after a trap
+    a.words(0x31FC, 20, 0x0BAA); a.trap(0xA937)            # and shows it again
+    a.moveq(-1, 0); a.words(0x3038, 0x0BAA); a.move_l_d_a5(0, -60)
     a.clr_w_push(); a.move_w_imm_push(alrt); a.pea_pc("filter"); a.trap(0xA985)   # Alert(id, filter)
     a.moveq(0, 0); a.pop_w_d(0); a.move_l_d_a5(0, -40)
     a.trap(0xA9F4)                                         # ExitToShell

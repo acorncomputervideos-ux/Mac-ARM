@@ -155,7 +155,7 @@ static void end_app(struct mac68k_app *app, const char *fmt, ...)
 static void bad(struct trapctx *t, const char *what)
 {
     if (!t->failed)
-        end_app(t->app, "it passed the Toolbox %s", what);
+        end_app(t->app, "it passed the Toolbox %s (trap $%04X)", what, t->word);
     t->failed = true;
 }
 
@@ -1967,7 +1967,7 @@ void mac68k_sync(struct mac68k_app *app)
     wr32(0x8FC, MAC68K_IODONE);         /* JIODone */
     memcpy(G(LM_CurApName), app->name, 32);
     wr16(LM_CurJTOffset, 32);
-    wr16(LM_MBarHeight, (uint16_t)GetMBarHeight());
+    wr16(LM_MBarHeight, (uint16_t)(app->mbar_hidden ? 0 : GetMBarHeight()));
     wr32(LM_WindowList, wm_first_window());
     cqd_sync(app);
     wr16(LM_MemErr, (uint16_t)MemError());
@@ -2028,6 +2028,11 @@ static bool on_exception(struct m68k_cpu *c, int vector)
         mac68k_current = app;
         if (mac68k_hooks.trap)
             mac68k_hooks.trap(app, w);
+        bool hid = rd16(LM_MBarHeight) == 0;
+        if (hid != app->mbar_hidden) {  /* it set MBarHeight: 0 hides the menu bar (full-screen programs) */
+            app->mbar_hidden = hid;
+            mm_hide_bar(hid);
+        }
         if (w & 0x0800)
             toolbox_trap(app, w);
         else {
@@ -2314,6 +2319,8 @@ void mac68k_files(struct mac68k_app *app, const char *home, const char *doc)
 
 void mac68k_unload(struct mac68k_app *app)
 {
+    if (app->mbar_hidden)               /* it quit with the menu bar hidden */
+        mm_hide_bar(false);
     for (int i = 0; i < MAC68K_MAXSEG; i++)
         if (app->seg[i]) {
             HUnlock(app->seg[i]);

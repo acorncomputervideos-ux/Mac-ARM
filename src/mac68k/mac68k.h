@@ -80,6 +80,7 @@ struct mac68k_app {
     struct m68k_cpu cpu;                /* first: the exception hook gets back to the app from it */
     int16_t resfile;                    /* its resource fork: CODE and its other resources */
     uint8_t name[32];                   /* CurApName, a Pascal string */
+    bool mbar_hidden;                   /* it set MBarHeight to 0: the menu bar is hidden while it is in front */
     Ptr world;                          /* stack, then the A5 world (NewPtrClear) */
     uint32_t a5, stack_top, jt, jt_size;
     Handle seg[MAC68K_MAXSEG];          /* loaded CODE segments */

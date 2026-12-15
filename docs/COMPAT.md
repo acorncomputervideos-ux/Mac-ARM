@@ -81,5 +81,25 @@ folder to save in there (the program was opened from outside Ninefold's
 disks), so it is cancelled and ArtfulType keeps running; on a real
 Ninefold disk it saves in the program's folder.
 
+### On the desktop (QEMU)
+
+Both were then copied onto an SD image (outside the repository) and
+opened from the Finder in QEMU:
+
+- **ArtfulType** shows its welcome window (New Document, Open Document),
+  opens a new document, and takes typing on several lines; a `#` line
+  shows as a heading. Once, in the first of five runs, it quit with
+  "passed the Toolbox an address outside its memory" just after a new
+  document opened; the next four runs did the same steps without it.
+  Not found yet. The message now names the trap, to catch it next time.
+- **BigMaclock** fills the screen with its clock (the time, weekday and
+  date, the colon blinking), shows its menu bar on a click, its face on
+  H, and quits on Q back to the Finder. It hides the menu bar the way
+  68k programs did, by setting `MBarHeight` ($0BAA) to 0. Ninefold had
+  been setting that back after every trap and still drew its menu bar
+  clock over the program; now a 68k program's `MBarHeight` of 0 hides
+  the menu bar, and everything the system draws in it, while that
+  program is in front (a host test checks it with Ninefold's own code).
+
 These programs and their builds are not part of `make test`: the
 repository holds none of their code, and the tests depend only on it.

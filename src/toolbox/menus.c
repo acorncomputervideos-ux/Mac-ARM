@@ -521,8 +521,17 @@ static int index_of(int16_t id)
     return -1;
 }
 
+/* A program that takes the whole screen sets MBarHeight to 0 (68k
+ * programs did it in low memory): the bar, and what the system draws in
+ * it, are left alone until the program, or another in front, shows it. */
+static bool bar_hidden;
+void mm_hide_bar(bool hide) { bar_hidden = hide; }
+bool mm_bar_hidden(void) { return bar_hidden; }
+
 void DrawMenuBar(void)
 {
+    if (bar_hidden)
+        return;
     GrafPtr save;
     GetPort(&save);
     SetPort(menu_port());

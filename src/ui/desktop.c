@@ -115,6 +115,8 @@ void clock_text(uint32_t secs, char *buf, size_t n, bool weekday)
 static void draw_clock(void)
 {
     char buf[32] = "";
+    if (mm_bar_hidden())
+        return;
     if (clock_in_menubar())
         clock_text(clock_now(), buf, sizeof buf, true);
     int w = gfx_text_width(buf);

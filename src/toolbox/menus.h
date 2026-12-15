@@ -49,6 +49,8 @@ void SetMenuBar(Handle list);
 Handle GetNewMBar(int16_t mbarID);                 /* from an 'MBAR' resource */
 MenuHandle GetMenuHandle(int16_t menuID);
 int16_t GetMBarHeight(void);
+void mm_hide_bar(bool hide);            /* a full-screen program hid the menu bar (MBarHeight 0) */
+bool mm_bar_hidden(void);
 
 int32_t MenuSelect(Point start);                   /* menuID << 16 | item, or 0 */
 /* A pop-up menu with `item` at (top, left), global; tracked while the button is down. */

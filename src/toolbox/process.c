@@ -198,6 +198,7 @@ static void set_front(int p)
         DisposeHandle(procs[front].mbar);
     procs[front].mbar = GetMenuBar();
     front = p;
+    mm_hide_bar(procs[p].m68k && procs[p].m68k->mbar_hidden);
     if (procs[p].mbar) {
         SetMenuBar(procs[p].mbar);
         DisposeHandle(procs[p].mbar);

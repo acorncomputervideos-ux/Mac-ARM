@@ -1802,6 +1802,9 @@ int main(int argc, char **argv)
         CHECK(rd32(a5 - 40) == 2 && rd32(a5 - 44) && !FrontWindow(),
               "Alert with a 68k filter procedure: it was called with the alert and chose item 2 (got %d)",
               (int)rd32(a5 - 40));
+        CHECK((rd32(a5 - 56) & 0xffff) == 0 && (rd32(a5 - 60) & 0xffff) == 20 && !mm_bar_hidden(),
+              "MBarHeight 0 hides the menu bar and stays 0 across traps (%u), 20 shows it again (%u)",
+              rd32(a5 - 56) & 0xffff, rd32(a5 - 60) & 0xffff);
         printf("  traps: %llu instructions, %llu traps\n", (unsigned long long)app.cpu.instructions,
                (unsigned long long)app.traps);
         mac68k_unload(&app);

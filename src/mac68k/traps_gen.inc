@@ -2500,6 +2500,13 @@ static void tb_BackPixPat(struct trapctx *t)
     BackPixPat(rd32(sp + 0));
     t->sp = sp + 4;
 }
+static void tb_GetPixPat(struct trapctx *t)
+{
+    uint32_t sp = t->sp;
+    uint32_t r = GetPixPat((int16_t)rd16(sp + 0));
+    t->sp = sp + 2;
+    wr32(t->sp, r);
+}
 static void tb_MakeRGBPat(struct trapctx *t)
 {
     uint32_t sp = t->sp;
@@ -3039,6 +3046,7 @@ static const struct tbtrap tb_traps[] = {
     { 0x209, 8, 0, tb_CopyPixPat, "CopyPixPat" },
     { 0x20a, 4, 0, tb_PenPixPat, "PenPixPat" },
     { 0x20b, 4, 0, tb_BackPixPat, "BackPixPat" },
+    { 0x20c, 2, 4, tb_GetPixPat, "GetPixPat" },
     { 0x20d, 8, 0, tb_MakeRGBPat, "MakeRGBPat" },
     { 0x20e, 8, 0, tb_FillCRect, "FillCRect" },
     { 0x20f, 8, 0, tb_FillCOval, "FillCOval" },

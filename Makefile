@@ -254,7 +254,8 @@ test: $(BUILD)/System.rsrc $(BUILD)/ROM.rsrc $(BUILD)/apps/Sketch.elf $(M68K_APP
 	$(BUILD)/tests/test_fonts $(BUILD)/System.rsrc third_party/fonts
 	@# Toolbox: QuickDraw, drawing through ports into a 32-bit pixmap
 	$(HOSTCC) -std=c11 -O1 -Wall -Wextra -Isrc/include -Isrc tests/host/test_quickdraw.c src/toolbox/quickdraw.c src/toolbox/picture.c src/toolbox/qdshapes.c src/toolbox/region.c src/toolbox/fonts.c src/toolbox/resource.c src/toolbox/memory.c -o $(BUILD)/tests/test_quickdraw
-	$(BUILD)/tests/test_quickdraw $(BUILD)/System.rsrc
+	python3 tests/host/mk_ppat_tests.py $(BUILD)/tests/ppat
+	$(BUILD)/tests/test_quickdraw $(BUILD)/System.rsrc $(BUILD)/tests/ppat/ppat.rsrc
 	python3 tests/host/mk_pict_tests.py $(BUILD)/tests/pict
 	$(HOSTCC) -std=c11 -O1 -Wall -Wextra -Isrc/include -Isrc tests/host/test_picture.c $(TB_QD) -o $(BUILD)/tests/test_picture
 	$(BUILD)/tests/test_picture $(BUILD)/System.rsrc $(BUILD)/tests/pict

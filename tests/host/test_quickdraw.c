@@ -408,6 +408,66 @@ int main(int argc, char **argv)
     CHECK(px(145, 145) == 0xff0000, "CopyPixPat copies the colour");
     DisposePixPat(rpp); DisposePixPat(bpp); DisposePixPat(cp);
 
+    /* Full-colour pixel patterns from 'ppat' resources (mk_ppat_tests.py) */
+    if (argc > 2) {
+        FILE *pf = fopen(argv[2], "rb");
+        CHECK(pf != NULL, "open %s", argv[2]);
+        if (pf) {
+            fseek(pf, 0, SEEK_END);
+            struct res_io pio = { fread_at, NULL, pf, (uint32_t)ftell(pf), NULL };
+            int16_t prf = OpenResFileWith(&pio, "ppat.rsrc");
+            CHECK(prf > 0, "open ppat.rsrc");
+            UseResFile(prf);
+            PixPatHandle chk = GetPixPat(128), dir = GetPixPat(129);
+            CHECK(chk && dir && rd16(rd32(chk)) == 1, "GetPixPat makes full-colour patterns");
+            CHECK(GetPixPat(130) == 0 && GetPixPat(131) == 0, "GetPixPat: a cut-short or missing 'ppat' gives 0");
+            erase_all();
+            FillCRect(&(Rect){ 10, 10, 30, 30 }, chk);
+            bool ok = true;
+            for (int y = 10; y < 30; y++)
+                for (int x = 10; x < 30; x++)
+                    ok &= px(x, y) == (((x + y) & 1) ? 0x0000ffu : 0xff0000u);
+            CHECK(ok && px(31, 31) == 0xffffff, "FillCRect tiles an indexed pattern through its colour table (%06x %06x)",
+                  px(10, 10), px(11, 10));
+            FillCOval(&(Rect){ 40, 40, 60, 60 }, dir);
+            static const uint32_t row0[4] = { 0xff0000, 0x00ff00, 0x0000ff, 0xffffff };
+            ok = true;
+            for (int x = 44; x < 56; x++)
+                ok &= px(x, 50) == row0[x & 3] && px(x, 51) == 0;
+            CHECK(ok, "a 32-bit pattern tiles from the port's origin (%06x %06x)", px(44, 50), px(45, 50));
+            PenPixPat(chk);
+            DisposePixPat(chk);                 /* the port has its own copy */
+            PaintRect(&(Rect){ 70, 70, 74, 74 });
+            CHECK(px(70, 70) == 0xff0000 && px(71, 70) == 0x0000ff, "PenPixPat with a full-colour pattern");
+            BackPixPat(dir);
+            EraseRect(&(Rect){ 80, 80, 82, 84 });
+            CHECK(px(80, 80) == 0xff0000 && px(81, 80) == 0x00ff00 && px(80, 81) == 0, "BackPixPat with one");
+            PixPatHandle cp2 = NewPixPat();
+            CopyPixPat(dir, cp2);
+            DisposePixPat(dir);
+            FillCRect(&(Rect){ 90, 90, 92, 94 }, cp2);
+            CHECK(px(92 - 2, 90) == 0x0000ff && px(91, 90) == 0xffffff, "CopyPixPat copies the pixels (%06x)", px(90, 90));
+            DisposePixPat(cp2);
+            PenPat(&qdBlack);
+            BackPat(&qdWhite);
+            PaintRect(&(Rect){ 70, 70, 74, 74 });
+            CHECK(px(70, 70) == 0 && px(71, 70) == 0, "PenPat after a full-colour pattern");
+            /* an old-style port gets the one-bit form */
+            GrafPtr bwp = NewPortNative(false);
+            PortSize(SW, SH);
+            ClipRect(&(Rect){ 0, 0, SH, SW });
+            PixPatHandle again = GetPixPat(128);
+            PenPixPat(again);
+            PaintRect(&(Rect){ 100, 96, 102, 104 });
+            CHECK(px(96, 100) == 0 && px(97, 100) == 0xffffff, "a basic port draws pat1Data (%06x %06x)", px(96, 100),
+                  px(97, 100));
+            DisposePixPat(again);
+            ClosePort(bwp);
+            SetPort(port);
+            CloseResFile(prf);
+        }
+    }
+
     SetPort(port);
     CloseCPort(port);
     DisposeRgn(rg); DisposeRgn(want); DisposeRgn(t); DisposeRgn(upd);

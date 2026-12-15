@@ -185,6 +185,7 @@ void InvertPoly(PolyHandle p);
 void FillPoly(PolyHandle p, const Pattern *pat);
 /* colour pixel patterns (types 0 and 2 drawn; see quickdraw.c) */
 PixPatHandle NewPixPat(void);
+PixPatHandle GetPixPat(int16_t id);               /* a 'ppat' resource */
 void DisposePixPat(PixPatHandle pp);
 void CopyPixPat(PixPatHandle src, PixPatHandle dst);
 void MakeRGBPat(PixPatHandle pp, const RGBColor *c);

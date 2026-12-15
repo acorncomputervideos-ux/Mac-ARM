@@ -10,6 +10,7 @@
 #include "toolbox/qdshapes.h"
 #include "toolbox/picture.h"
 #include "toolbox/fonts.h"
+#include "toolbox/resource.h"
 #include "kprintf.h"
 
 const Pattern qdWhite  = { { 0, 0, 0, 0, 0, 0, 0, 0 } };
@@ -311,12 +312,15 @@ static void set_pat(int which, const Pattern *p)
 /* PixPat (Imaging With QuickDraw, chapter 4): patType (2), patMap (4),
  * patData (4), patXData (4), patXValid (2), patXMap (4), pat1Data (8).
  * patType 0 is an old pattern (pat1Data, in the port's colours), 1 a full
- * colour pattern, 2 an RGB pattern (MakeRGBPat). Ninefold draws types 0
- * and 2: an RGB pattern is its colour, exactly, on the direct screen; a
- * full-colour pattern is drawn with its pat1Data, the one-bit form the
- * book says QuickDraw uses where it can't use the colours. Ninefold's
- * own: an RGB pattern keeps its colour in patXData (QuickDraw's private
- * expanded data), as an RGBColor. */
+ * colour pattern, 2 an RGB pattern (MakeRGBPat). An RGB pattern is its
+ * colour, exactly, on the direct screen. A full-colour pattern is its
+ * PixMap (patMap) and pixels (patData), tiled from the bitmap's origin as
+ * the one-bit kind is: 1-, 2-, 4- and 8-bit indexed pixels through its
+ * colour table (pmTable), 16- and 32-bit direct; at most 64 by 64. In a
+ * 1-bit destination, or if its pixels can't be read, the one-bit form,
+ * pat1Data, is drawn instead, as the book says QuickDraw does where it
+ * can't use the colours. Ninefold's own: an RGB pattern keeps its colour
+ * in patXData (QuickDraw's private expanded data), as an RGBColor. */
 static void rgb_to_color(uint32_t rgb, RGBColor *c);
 enum { PP_TYPE = 0, PP_MAP = 2, PP_DATA = 6, PP_XDATA = 10, PP_XVALID = 14, PP_XMAP = 16 };
 enum { oldPat = 0, newPat = 1, rgbPat = 2 };
@@ -362,8 +366,10 @@ void DisposePixPat(PixPatHandle h)
     if (!h || !deref(h))
         return;
     uint32_t b = deref(h);
-    Handle parts[4] = { rd32(b + PP_MAP), rd32(b + PP_DATA), rd32(b + PP_XDATA), rd32(b + PP_XMAP) };
-    for (int i = 0; i < 4; i++)
+    Handle map = rd32(b + PP_MAP);
+    Handle parts[5] = { map, rd32(b + PP_DATA), rd32(b + PP_XDATA), rd32(b + PP_XMAP),
+                        map && deref(map) && GetHandleSize(map) >= 50 ? rd32(deref(map) + 42) : 0 };   /* pmTable */
+    for (int i = 0; i < 5; i++)
         if (parts[i])
             DisposeHandle(parts[i]);
     DisposeHandle(h);
@@ -396,11 +402,31 @@ void MakeRGBPat(PixPatHandle h, const RGBColor *c)
     memcpy(G(b + PP_PAT1), (dark ? qdBlack : qdWhite).pat, 8);
 }
 
-/* the type, one-bit form and colour of one pattern into another (the
- * pixel data of a full-colour pattern isn't drawn, so isn't copied) */
+/* a copy of a handle's contents into the handle in field `off` of
+ * dst's record (made if there is none); false if memory ran out */
+static bool copy_part(Handle dst, uint32_t off, Handle from)
+{
+    Handle to = rd32(deref(dst) + off);
+    Size n = from && deref(from) ? GetHandleSize(from) : 0;
+    if (!to) {
+        to = NewHandle(n);
+        if (!to)
+            return false;
+        wr32(deref(dst) + off, to);
+    } else {
+        SetHandleSize(to, n);
+        if (GetHandleSize(to) != n)
+            return false;
+    }
+    if (n)
+        memmove(G(deref(to)), G(deref(from)), (size_t)n);
+    return true;
+}
+
+/* the type, one-bit form and colour or pixels of one pattern into another */
 static void pp_copy(Handle dst, Handle src)
 {
-    if (!dst || !src || !deref(dst) || !deref(src))
+    if (!dst || !src || !deref(dst) || !deref(src) || dst == src)
         return;
     uint32_t rgb;
     if (pp_rgb(src, &rgb)) {
@@ -409,9 +435,137 @@ static void pp_copy(Handle dst, Handle src)
         MakeRGBPat(dst, &c);
         return;
     }
-    wr16(deref(dst) + PP_TYPE, rd16(deref(src) + PP_TYPE));
+    int16_t type = (int16_t)rd16(deref(src) + PP_TYPE);
+    Handle smap = rd32(deref(src) + PP_MAP);
+    if (type == newPat && smap && deref(smap) && GetHandleSize(smap) >= 50) {
+        Handle dmap = rd32(deref(dst) + PP_MAP);
+        Handle oldct = dmap && deref(dmap) && GetHandleSize(dmap) >= 50 ? rd32(deref(dmap) + 42) : 0;
+        if (!copy_part(dst, PP_MAP, smap) || !copy_part(dst, PP_DATA, rd32(deref(src) + PP_DATA)))
+            type = oldPat;                      /* no room: its one-bit form */
+        else {
+            dmap = rd32(deref(dst) + PP_MAP);
+            Handle sct = rd32(deref(dmap) + 42), ct = 0;
+            if (sct && deref(sct)) {            /* its own copy of the colour table */
+                Size n = GetHandleSize(sct);
+                ct = oldct ? oldct : NewHandle(n);
+                if (ct && oldct) SetHandleSize(ct, n);
+                if (ct && GetHandleSize(ct) == n)
+                    memmove(G(deref(ct)), G(deref(sct)), (size_t)n);
+                else
+                    ct = 0;
+            } else if (oldct)
+                DisposeHandle(oldct);
+            wr32(deref(dmap) + 42, ct);
+        }
+    }
+    wr16(deref(dst) + PP_TYPE, (uint16_t)type);
     memcpy(G(deref(dst) + PP_PAT1), G(deref(src) + PP_PAT1), 8);
 }
+
+/* GetPixPat: a 'ppat' resource (Imaging With QuickDraw, "The Pixel
+ * Pattern Resource"): the PixPat record, then a PixMap record, the
+ * pixels and the colour table, where the record's patMap and patData and
+ * the PixMap's pmTable hold offsets from the resource's start. A new
+ * PixPat with handles of its own; 0 if there is no such resource or it
+ * doesn't hold together. */
+PixPatHandle GetPixPat(int16_t id)
+{
+    Handle r = GetResource(FOUR_CC('p', 'p', 'a', 't'), id);
+    if (!r || !deref(r))
+        return 0;
+    uint32_t n = (uint32_t)GetHandleSize(r), b = deref(r);
+    if (n < PP_SIZE + 50)
+        return 0;
+    int16_t type = (int16_t)rd16(b + PP_TYPE);
+    uint32_t mo = rd32(b + PP_MAP), dof = rd32(b + PP_DATA);
+    if (mo > n - 50 || dof > n)
+        return 0;
+    uint32_t m = b + mo, ct = rd32(m + 42);
+    Rect bd;
+    rd_rect(m + 6, &bd);
+    uint32_t rows = (uint32_t)(bd.bottom - bd.top), rb = rd16(m + 4) & 0x3fff;
+    uint32_t dlen = rows * rb;
+    if (bd.bottom <= bd.top || dof + dlen > n || (ct && (ct > n - 8)))
+        return 0;
+    uint32_t ctlen = ct ? 8 + 8 * (uint32_t)((int16_t)rd16(b + ct + 6) + 1) : 0;
+    if (ct && ct + ctlen > n)
+        return 0;
+    PixPatHandle h = NewHandleClear(PP_SIZE);
+    Handle map = NewHandle(50), data = NewHandle((Size)dlen), cth = ct ? NewHandle((Size)ctlen) : 0;
+    if (!h || !map || !data || (ct && !cth)) {
+        if (h) DisposeHandle(h);
+        if (map) DisposeHandle(map);
+        if (data) DisposeHandle(data);
+        if (cth) DisposeHandle(cth);
+        return 0;
+    }
+    b = deref(r);                               /* (allocation may have moved it) */
+    memmove(G(deref(map)), G(b + mo), 50);
+    if (dlen) memmove(G(deref(data)), G(b + dof), dlen);
+    if (cth) memmove(G(deref(cth)), G(b + ct), ctlen);
+    wr32(deref(map), 0);                        /* baseAddr: the pixels are patData's */
+    wr32(deref(map) + 42, cth);
+    uint32_t p = deref(h);
+    wr16(p + PP_TYPE, (uint16_t)(type == oldPat ? oldPat : newPat));
+    wr32(p + PP_MAP, map);
+    wr32(p + PP_DATA, data);
+    wr16(p + PP_XVALID, 0xffff);
+    memcpy(G(p + PP_PAT1), G(b + PP_PAT1), 8);
+    return h;
+}
+
+static uint32_t src_rgb(const struct bits *b, int x, int y);
+
+/* A full-colour pattern's pixels as colours, row by row; false if it has
+ * none Ninefold can read. */
+#define TILE_MAX 64
+struct tile { int w, h; uint32_t px[TILE_MAX * TILE_MAX]; };
+static struct tile the_tile;
+
+static bool pp_tile(Handle h, struct tile *t)
+{
+    if (!h || !deref(h) || (int16_t)rd16(deref(h) + PP_TYPE) != newPat)
+        return false;
+    Handle map = rd32(deref(h) + PP_MAP), data = rd32(deref(h) + PP_DATA);
+    if (!map || !deref(map) || GetHandleSize(map) < 50 || !data || !deref(data))
+        return false;
+    uint32_t m = deref(map);
+    Rect bd;
+    rd_rect(m + 6, &bd);
+    int w = bd.right - bd.left, hh = bd.bottom - bd.top, rb = rd16(m + 4) & 0x3fff;
+    int n = rd16(m + PM_PIXELSIZE);
+    if (w <= 0 || hh <= 0 || w > TILE_MAX || hh > TILE_MAX || rb * 8 < w * n || GetHandleSize(data) < (Size)rb * hh)
+        return false;
+    uint32_t ct = 0;
+    if (n <= 8) {
+        Handle cth = rd32(m + 42);
+        if (n != 1 && n != 2 && n != 4 && n != 8)
+            return false;
+        if (!cth || !deref(cth) || GetHandleSize(cth) < 8)
+            return false;
+        ct = deref(cth);
+        if ((uint32_t)GetHandleSize(cth) < 8 + 8 * (uint32_t)((int16_t)rd16(ct + 6) + 1))
+            return false;
+    } else if (n != 16 && n != 32)
+        return false;
+    struct bits sb = { .base = G(deref(data)), .rowbytes = rb, .depth = SRC_DEEP, .bounds = { 0, 0, (int16_t)hh, (int16_t)w },
+                       .pixsize = n, .ctab = ct };
+    const uint8_t *base = G(deref(data));
+    t->w = w;
+    t->h = hh;
+    for (int y = 0; y < hh; y++)
+        for (int x = 0; x < w; x++) {
+            uint32_t c;
+            if (n == 32) {
+                const uint8_t *q = base + (size_t)y * (size_t)rb + 4 * (size_t)x;
+                c = (uint32_t)q[1] << 16 | (uint32_t)q[2] << 8 | q[3];
+            } else
+                c = src_rgb(&sb, x, y);
+            t->px[y * w + x] = c;
+        }
+    return true;
+}
+
 
 void CopyPixPat(PixPatHandle src, PixPatHandle dst) { pp_copy(dst, src); }
 
@@ -517,6 +671,44 @@ static void paint_in(const struct nrgn *shape, const Pattern *pat, int mode, uin
 
 static void paint(const struct nrgn *shape, const Pattern *pat, int mode) { paint_in(shape, pat, mode, fg_rgb(), bk_rgb()); }
 
+/* Draw a shape with a full-colour pattern's pixels: patXor inverts where
+ * the pattern isn't white (as the one-bit kind inverts where its bits are
+ * set); every other mode copies them. Only into a 32-bit destination. */
+static bool paint_tile(const struct nrgn *shape, Handle pp, int mode)
+{
+    struct bits b;
+    if (!port_bits(&b) || b.depth != 32 || !pp_tile(pp, &the_tile))
+        return false;
+    const struct tile *t = &the_tile;
+    struct nrgn clip, area;
+    nr_init(&clip); nr_init(&area);
+    if (!nr_empty(shape) && port_clip(&b, &clip)) {
+        nr_op(shape, &clip, NR_SECT, &area);
+        uint32_t wx = word_of_rgb(0xffffff);
+        for (int i = 0; i < area.nb; i++) {
+            const struct nband *bd = &area.b[i];
+            for (int y = bd->top; y < bd->bot; y++) {
+                const uint32_t *row = t->px + ((y - b.bounds.top) % t->h + t->h) % t->h * t->w;
+                for (int k = 0; k < bd->n; k++) {
+                    const struct nspan *sp = &area.s[bd->first + k];
+                    uint32_t *p = px32(&b, sp->l, y);
+                    for (int x = sp->l; x < sp->r; x++, p++) {
+                        uint32_t c = row[((x - b.bounds.left) % t->w + t->w) % t->w];
+                        if (mode == patXor || mode == notPatXor || mode == hilite) {
+                            if (c != 0xffffff)
+                                *p ^= wx;
+                        } else
+                            *p = word_of_rgb(c);
+                    }
+                }
+            }
+        }
+        dirty(&b, &area.bbox);
+    }
+    nr_free(&clip); nr_free(&area);
+    return true;
+}
+
 /* the FillC... calls' pattern, while one runs */
 static PixPatHandle fill_pp;
 
@@ -549,6 +741,8 @@ static void do_verb(enum verb v, const struct nrgn *shape, const Pattern *fillpa
             paint_in(shape, &qdBlack, pf16(gpPnMode), rgb, bk_rgb());
             break;
         }
+        if (color() && paint_tile(shape, pf32(cpPnPixPat), pf16(gpPnMode)))
+            break;
         get_pat(gpPnPat, &p);
         paint(shape, &p, pf16(gpPnMode));
         break;
@@ -557,6 +751,8 @@ static void do_verb(enum verb v, const struct nrgn *shape, const Pattern *fillpa
             paint_in(shape, &qdBlack, patCopy, rgb, rgb);
             break;
         }
+        if (color() && paint_tile(shape, pf32(cpBkPixPat), patCopy))
+            break;
         get_pat(gpBkPat, &p);
         paint(shape, &p, patCopy);
         break;
@@ -566,6 +762,8 @@ static void do_verb(enum verb v, const struct nrgn *shape, const Pattern *fillpa
     case FILL:
         if (fill_pp && pp_rgb(fill_pp, &rgb))
             paint_in(shape, &qdBlack, patCopy, rgb, bk_rgb());
+        else if (fill_pp && paint_tile(shape, fill_pp, patCopy))
+            ;
         else
             paint(shape, fillpat, patCopy);
         break;
@@ -1613,9 +1811,9 @@ void CloseCPort(CGrafPtr p)
     if (qd_is_color_port(p)) {
         DisposeHandle(rd32(p + cpPortPixMap));
         DisposeHandle(rd32(p + cpGrafVars));
-        DisposeHandle(rd32(p + cpBkPixPat));
-        DisposeHandle(rd32(p + cpPnPixPat));
-        DisposeHandle(rd32(p + cpFillPixPat));
+        DisposePixPat(rd32(p + cpBkPixPat));          /* with any pixels they were given */
+        DisposePixPat(rd32(p + cpPnPixPat));
+        DisposePixPat(rd32(p + cpFillPixPat));
     }
     ClosePort(p);
 }

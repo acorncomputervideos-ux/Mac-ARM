@@ -301,9 +301,9 @@ test: $(BUILD)/System.rsrc $(BUILD)/ROM.rsrc $(BUILD)/apps/Sketch.elf $(M68K_APP
 	$(HOSTCC) -std=c11 -O1 -Wall -Wextra -Isrc/include -Isrc tests/host/test_windows.c src/toolbox/windows.c src/toolbox/menus.c src/toolbox/eventmgr.c $(TB_QD) -o $(BUILD)/tests/test_windows
 	$(BUILD)/tests/test_windows $(BUILD)/ROM.rsrc $(BUILD)/System.rsrc
 	@# Toolbox: Control Manager (scripted tracking, pixels)
-	$(HOSTCC) -std=c11 -O1 -Wall -Wextra -Isrc/include -Isrc tests/host/test_controls.c src/toolbox/controls.c src/toolbox/windows.c src/toolbox/eventmgr.c $(TB_QD) -o $(BUILD)/tests/test_controls
+	$(HOSTCC) -std=c11 -O1 -Wall -Wextra -Isrc/include -Isrc tests/host/test_controls.c src/toolbox/controls.c src/toolbox/windows.c src/toolbox/menus.c src/toolbox/eventmgr.c $(TB_QD) -o $(BUILD)/tests/test_controls
 	$(BUILD)/tests/test_controls $(BUILD)/ROM.rsrc $(BUILD)/System.rsrc
-	$(HOSTCC) -std=c11 -O1 -Wall -Wextra -Isrc/include -Isrc tests/host/test_lists.c src/toolbox/lists.c src/toolbox/controls.c src/toolbox/windows.c src/toolbox/eventmgr.c $(TB_QD) -o $(BUILD)/tests/test_lists
+	$(HOSTCC) -std=c11 -O1 -Wall -Wextra -Isrc/include -Isrc tests/host/test_lists.c src/toolbox/lists.c src/toolbox/controls.c src/toolbox/windows.c src/toolbox/menus.c src/toolbox/eventmgr.c $(TB_QD) -o $(BUILD)/tests/test_lists
 	$(BUILD)/tests/test_lists $(BUILD)/ROM.rsrc $(BUILD)/System.rsrc
 	@# Toolbox: TextEdit and the Dialog Manager (the shell's dialogs and alerts)
 	$(HOSTCC) -std=c11 -O1 -Wall -Wextra -Isrc/include -Isrc tests/host/test_dialogs.c src/toolbox/dialogs.c src/toolbox/sound.c src/toolbox/textedit.c src/toolbox/controls.c src/toolbox/menus.c src/toolbox/windows.c src/toolbox/eventmgr.c $(TB_QD) -o $(BUILD)/tests/test_dialogs

@@ -40,7 +40,23 @@ enum {
     kControlProgressBarProc = 80, kControlSeparatorLineProc = 144, kControlGroupBoxTextTitleProc = 160,
     kControlPushButtonProc = 368, kControlCheckBoxProc = 369, kControlRadioButtonProc = 370,
     kControlScrollBarProc = 384, kControlScrollBarLiveProc = 386,
+    popupMenuProc = 1008,                   /* CDEF 63 */
 };
+
+/* pop-up menu control: variation codes, and title styles and
+ * justification for the CNTL's initial value (Multiversal Interfaces,
+ * ControlMgr) */
+enum {
+    popupFixedWidth = 1 << 0, popupUseAddResMenu = 1 << 2, popupUseWFont = 1 << 3,
+    popupTitleBold = 1 << 8, popupTitleItalic = 1 << 9, popupTitleUnderline = 1 << 10,
+    popupTitleOutline = 1 << 11, popupTitleShadow = 1 << 12, popupTitleCondense = 1 << 13,
+    popupTitleExtend = 1 << 14, popupTitleNoStyle = 1 << 15,
+    popupTitleLeftJust = 0x00, popupTitleCenterJust = 0x01, popupTitleRightJust = 0xFF,
+};
+/* What TestControl and TrackControl give for a pop-up menu control.
+ * Ninefold's choice: no reference at hand gives the part code that
+ * Apple's pop-up CDEF returned; programs only test it for non-zero. */
+#define kPopupMenuPart 2
 
 /* part codes */
 enum {

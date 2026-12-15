@@ -4,6 +4,7 @@
 #include "toolbox/controls.h"
 #include "toolbox/eventmgr.h"
 #include "toolbox/fonts.h"
+#include "toolbox/menus.h"
 #include "toolbox/qdint.h"
 #include "toolbox/resource.h"
 #include "kprintf.h"
@@ -15,7 +16,7 @@
 
 #define SB_W 16                 /* scroll bar arrow box and thumb size */
 
-enum ck { CK_BUTTON, CK_CHECK, CK_RADIO, CK_SCROLL, CK_PROGRESS, CK_SEPARATOR, CK_GROUP, CK_NONE };
+enum ck { CK_BUTTON, CK_CHECK, CK_RADIO, CK_SCROLL, CK_PROGRESS, CK_SEPARATOR, CK_GROUP, CK_POPUP, CK_NONE };
 
 /* ---- record access ---- */
 static uint32_t cb(ControlHandle c) { return deref(c); }
@@ -40,6 +41,8 @@ static enum ck kind(ControlHandle c)
         return CK_SEPARATOR;
     if (p >= 160 && p < 176)
         return CK_GROUP;
+    if (p >= popupMenuProc && p < popupMenuProc + 16)
+        return CK_POPUP;
     if (p == 368) return CK_BUTTON;
     if (p == 369) return CK_CHECK;
     if (p == 370) return CK_RADIO;
@@ -100,11 +103,26 @@ static void detach_def(ControlHandle c)
 
 static int32_t pt_param(Point p) { return (int32_t)((uint32_t)(uint16_t)p.v << 16 | (uint16_t)p.h); }
 
-static bool use_wfont(ControlHandle c) { int p = proc_of(c); return p >= 0 && p < 16 && (p & useWFont); }
+static bool use_wfont(ControlHandle c)
+{
+    int p = proc_of(c);
+    if (p >= popupMenuProc && p < popupMenuProc + 16)
+        return (p & popupUseWFont) != 0;
+    return p >= 0 && p < 16 && (p & useWFont);
+}
 
 /* Ninefold keeps a small flags word in contrlData for push buttons. */
 #define CF_DEFAULT 1
 static int flags(ControlHandle c) { Handle d = rd32(cb(c) + contrlData); return d ? rd16(deref(d)) : 0; }
+
+/* A pop-up menu control's contrlData is a handle to its private data:
+ * the menu's handle (4) and ID (2), as Inside Macintosh: Macintosh
+ * Toolbox Essentials describes it, then Ninefold's own: the title width
+ * (2) and the title's justification and style (2), from the CNTL's
+ * maximum and initial value, which become the item count and choice. */
+enum { PP_MENU = 0, PP_ID = 4, PP_TW = 6, PP_JUST = 8, PP_SIZE = 10 };
+static uint32_t pp(ControlHandle c) { Handle d = rd32(cb(c) + contrlData); return d ? deref(d) : 0; }
+static MenuHandle popup_menu(ControlHandle c) { uint32_t d = pp(c); return d ? rd32(d + PP_MENU) : 0; }
 
 /* native action procedures, by control */
 #define MAXACT 64
@@ -380,6 +398,89 @@ static void draw_group(ControlHandle c, const Rect *r)
     }
 }
 
+/* The box a pop-up menu shows its choice in: right of the title; as wide
+ * as the menu unless the control is of fixed width. */
+#define POP_ARROW 18                        /* the arrow's part at the right */
+static void popup_box(ControlHandle c, Rect *box)
+{
+    GetControlBounds(c, box);
+    uint32_t d = pp(c);
+    if (!d)
+        return;
+    box->left = (int16_t)(box->left + (int16_t)rd16(d + PP_TW));
+    MenuHandle m = popup_menu(c);
+    if (!(proc_of(c) & popupFixedWidth) && m && deref(m)) {
+        CalcMenuSize(m);
+        int w = (int16_t)rd16(deref(m) + kMenuWidth) + POP_ARROW + 4;
+        if (box->left + w < box->right)
+            box->right = (int16_t)(box->left + w);
+    }
+    if (box->right < box->left)
+        box->right = box->left;
+}
+
+static void draw_popup(ControlHandle c, const Rect *r)
+{
+    uint32_t d = pp(c);
+    if (!d)
+        return;
+    bool active = hil(c) != kControlInactivePart, pressed = hil(c) == kPopupMenuPart;
+    uint32_t ink = active ? 0x000000 : C_DISABLED;
+    int tw = (int16_t)rd16(d + PP_TW), just = rd16(d + PP_JUST);
+    Rect box;
+    popup_box(c, &box);
+    int base = baseline(box.top, box.bottom);
+
+    /* the title, in its own style, justified in the title width */
+    const uint8_t *t = G(cb(c) + contrlTitle);
+    if (t[0] && tw > 0) {
+        if (!(just & popupTitleNoStyle))
+            TextFace((int16_t)(just >> 8 & 0x7f));
+        int w = StringWidth(t), room = tw - 4;
+        int8_t j = (int8_t)(just & 0xff);
+        int x = j == (int8_t)popupTitleRightJust ? r->left + room - w
+              : j == popupTitleCenterJust ? r->left + (room - w) / 2 : r->left;
+        Rect clip = { r->top, r->left, r->bottom, (int16_t)(r->left + tw) };
+        RgnHandle save = NewRgn();
+        GetClip(save);
+        ClipRect(&clip);
+        title_at(c, x < r->left ? r->left : x, base, ink);
+        SetClip(save);
+        DisposeRgn(save);
+        TextFace(normal);
+    }
+
+    /* the box: a Platinum button with the choice and an arrow */
+    if (box.right - box.left < POP_ARROW + 4)
+        return;
+    fill(box.left, box.top, box.right, box.bottom, pressed ? C_PRESSED : C_PLAT);
+    if (!pressed)
+        bevel(box.left + 1, box.top + 1, box.right - 1, box.bottom - 1, 0xffffff, C_PLAT_DK);
+    frame(&box, ink);
+    int ax = box.right - POP_ARROW;
+    fill(ax, box.top + 3, ax + 1, box.bottom - 3, pressed ? C_PLAT : C_PLAT_DK);
+    fill(ax + 1, box.top + 3, ax + 2, box.bottom - 3, pressed ? C_PRESSED : 0xffffff);
+    uint32_t text = pressed ? 0xffffff : ink;
+    int cx = ax + (POP_ARROW + 1) / 2, cy = (box.top + box.bottom) / 2 - 1;
+    for (int i = 0; i < 4; i++)              /* a triangle pointing down */
+        fill(cx - 3 + i, cy + i, cx + 4 - i, cy + i + 1, text);
+
+    uint8_t item[256] = { 0 };
+    MenuHandle m = popup_menu(c);
+    int v = f16(c, contrlValue);
+    if (m && deref(m) && v >= 1 && v <= CountMenuItems(m))
+        GetMenuItemText(m, (int16_t)v, item);
+    int room = ax - box.left - 10;
+    if (StringWidth(item) > room) {         /* shorten it, with an ellipsis */
+        while (item[0] && StringWidth(item) + CharWidth(0xC9) > room)
+            item[0]--;
+        item[++item[0]] = 0xC9;
+    }
+    color(text);
+    MoveTo((int16_t)(box.left + 8), (int16_t)base);
+    DrawString(item);
+}
+
 /* What a control covers on screen (the default ring is outside its rect). */
 static void extent(ControlHandle c, Rect *r)
 {
@@ -408,6 +509,7 @@ static void draw(ControlHandle c)
     case CK_PROGRESS:  draw_progress(c, &r); break;
     case CK_SEPARATOR: draw_separator(&r); break;
     case CK_GROUP:     draw_group(c, &r); break;
+    case CK_POPUP:     draw_popup(c, &r); break;
     case CK_NONE:      break;
     }
 }
@@ -467,6 +569,37 @@ static void erase(ControlHandle c)
 }
 
 /* ---- creating and disposing ---- */
+/* A pop-up menu control is created with the title's justification and
+ * style as its value, the menu's ID as its minimum and the title width as
+ * its maximum. Its menu is the one of that ID in the menu list, or the
+ * 'MENU' resource, put in the list's hierarchical portion; controls with
+ * the same menu share it, so it stays when a control goes. Then the
+ * value is the item chosen, from 1 to the number of items. */
+static void popup_init(ControlHandle c, int16_t just, int16_t id, int16_t tw, int16_t procID, int32_t refCon)
+{
+    MenuHandle m = GetMenuHandle(id);
+    if (!m) {
+        m = GetMenu(id);
+        if (m)
+            InsertMenu(m, hierMenu);
+    }
+    if (m && (procID & popupUseAddResMenu))
+        AppendResMenu(m, (ResType)refCon);
+    Handle d = NewHandleClear(PP_SIZE);
+    if (d) {
+        wr32(deref(d) + PP_MENU, m);
+        wr16(deref(d) + PP_ID, (uint16_t)id);
+        wr16(deref(d) + PP_TW, (uint16_t)(tw < 0 ? 0 : tw));
+        wr16(deref(d) + PP_JUST, (uint16_t)just);
+    }
+    uint32_t b = cb(c);
+    wr32(b + contrlData, d);
+    int n = m ? CountMenuItems(m) : 0;
+    wr16(b + contrlMin, 1);
+    wr16(b + contrlMax, (uint16_t)(n < 1 ? 1 : n));
+    wr16(b + contrlValue, 1);
+}
+
 ControlHandle NewControl(WindowPtr owner, const Rect *bounds, const uint8_t *title, bool vis,
                          int16_t value, int16_t min, int16_t max, int16_t procID, int32_t refCon)
 {
@@ -492,6 +625,8 @@ ControlHandle NewControl(WindowPtr owner, const Rect *bounds, const uint8_t *tit
         Handle d = NewHandleClear(2);
         wr32(cb(c) + contrlData, d);
     }
+    if (kind(c) == CK_POPUP)
+        popup_init(c, value, min, max, procID, refCon);
     attach_def(c);
     cdef(c, initCntl, 0);
     if (vis)
@@ -709,6 +844,7 @@ int16_t TestControl(ControlHandle c, Point p)
     case CK_BUTTON: return inButton;
     case CK_CHECK:
     case CK_RADIO:  return inCheckBox;
+    case CK_POPUP:  return kPopupMenuPart;
     case CK_SCROLL: {
         struct sb g;
         sb_geom(c, &g);
@@ -827,6 +963,36 @@ static int16_t track_custom_thumb(ControlHandle c, Point start, int16_t part)
     return part;
 }
 
+/* A pop-up menu control: the menu opens over the box with the current
+ * item (checked) under the pointer, and the item chosen becomes the
+ * value. */
+static int16_t track_popup(ControlHandle c)
+{
+    MenuHandle m = popup_menu(c);
+    if (!m || !deref(m) || !CountMenuItems(m))
+        return 0;
+    Rect box;
+    popup_box(c, &box);
+    GrafPtr save;
+    GetPort(&save);
+    SetPort(owner_of(c));
+    Point tl = { (int16_t)(box.top + 1), (int16_t)(box.left + 1) };
+    LocalToGlobal(&tl);
+    SetPort(save);
+    HiliteControl(c, kPopupMenuPart);
+    int v = f16(c, contrlValue);
+    CheckItem(m, (int16_t)v, true);
+    int32_t r = PopUpMenuSelect(m, tl.v, tl.h, (int16_t)v);
+    if (deref(m))
+        CheckItem(m, (int16_t)v, false);
+    HiliteControl(c, 0);
+    int item = (int16_t)(r & 0xffff);
+    if (!item)
+        return 0;
+    SetControlValue(c, (int16_t)item);
+    return kPopupMenuPart;
+}
+
 int16_t TrackControl(ControlHandle c, Point start, ControlActionProcPtr action)
 {
     int16_t part = TestControl(c, start);
@@ -836,6 +1002,8 @@ int16_t TrackControl(ControlHandle c, Point start, ControlActionProcPtr action)
         action = GetControlAction(c);
     if (is_custom(c) && part >= inThumb)
         return track_custom_thumb(c, start, part);
+    if (kind(c) == CK_POPUP)
+        return track_popup(c);
     if (part == inThumb) {
         track_thumb(c, start, action);
         return inThumb;

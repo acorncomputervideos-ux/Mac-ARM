@@ -12,6 +12,12 @@ struct mm_hooks mm_hooks;
 #define MAXMENUS 16
 static struct { MenuHandle h; int16_t left, width; } bar[MAXMENUS + 1];   /* + the Application menu */
 static int nbar;
+/* The hierarchical portion of the menu list (InsertMenu with beforeID
+ * hierMenu, -1): menus that are not in the bar, such as those of pop-up
+ * controls, found by GetMenuHandle. */
+#define MAXHIER 32
+static MenuHandle hier[MAXHIER];
+static int nhier;
 static MenuHandle appm;                     /* the Application menu, the system's */
 static uint8_t apptitle[64];                /* its title: the front application's name */
 static int16_t hilited;                     /* menu ID whose title is highlighted */
@@ -404,6 +410,7 @@ static void make_glyphs(void)
 void InitMenus(void)
 {
     nbar = 0;
+    nhier = 0;
     hilited = 0;
     menu_port();
     if (!glyph_bm)
@@ -555,8 +562,21 @@ void DrawMenuBar(void)
 void InvalMenuBar(void) { DrawMenuBar(); }
 int16_t GetMBarHeight(void) { return kMenuBarHeight; }
 
+static int hier_of(int16_t id)
+{
+    for (int i = 0; i < nhier; i++)
+        if (menu_id(hier[i]) == id)
+            return i;
+    return -1;
+}
+
 void InsertMenu(MenuHandle m, int16_t before)
 {
+    if (m && before == hierMenu) {
+        if (nhier < MAXHIER && hier_of(menu_id(m)) < 0)
+            hier[nhier++] = m;
+        return;
+    }
     if (!m || nbar == MAXMENUS || index_of(menu_id(m)) >= 0)
         return;
     int at = before ? index_of(before) : -1;
@@ -570,6 +590,13 @@ void InsertMenu(MenuHandle m, int16_t before)
 
 void DeleteMenu(int16_t id)
 {
+    int k = hier_of(id);
+    if (k >= 0) {
+        for (; k < nhier - 1; k++)
+            hier[k] = hier[k + 1];
+        nhier--;
+        return;
+    }
     int i = index_of(id);
     if (i < 0 || i >= nbar)                 /* the Application menu stays */
         return;
@@ -580,19 +607,23 @@ void DeleteMenu(int16_t id)
         hilited = 0;
 }
 
-void ClearMenuBar(void) { nbar = 0; hilited = 0; }
+void ClearMenuBar(void) { nbar = 0; nhier = 0; hilited = 0; }
 
 MenuHandle GetMenuHandle(int16_t id)
 {
     int i = index_of(id);
-    return i >= 0 ? bar[i].h : 0;
+    if (i >= 0)
+        return bar[i].h;
+    i = hier_of(id);
+    return i >= 0 ? hier[i] : 0;
 }
 
 /* The list handle (Ninefold's own layout): count (2), then a 6-byte entry
- * for each menu: MenuHandle (4), left edge (2). */
+ * for each menu: MenuHandle (4), left edge (2); then the hierarchical
+ * portion: count (2) and a MenuHandle (4) for each. */
 Handle GetMenuBar(void)
 {
-    Handle h = NewHandleClear(2 + 6 * nbar);
+    Handle h = NewHandleClear(4 + 6 * (Size)nbar + 4 * (Size)nhier);
     if (!h)
         return 0;
     wr16(deref(h), (uint16_t)nbar);
@@ -600,6 +631,10 @@ Handle GetMenuBar(void)
         wr32(deref(h) + 2 + 6 * (uint32_t)i, bar[i].h);
         wr16(deref(h) + 6 + 6 * (uint32_t)i, (uint16_t)bar[i].left);
     }
+    uint32_t o = deref(h) + 2 + 6 * (uint32_t)nbar;
+    wr16(o, (uint16_t)nhier);
+    for (int i = 0; i < nhier; i++)
+        wr32(o + 2 + 4 * (uint32_t)i, hier[i]);
     return h;
 }
 
@@ -611,6 +646,14 @@ void SetMenuBar(Handle list)
     nbar = 0;
     for (int i = 0; i < n; i++)
         bar[nbar++].h = rd32(deref(list) + 2 + 6 * (uint32_t)i);
+    nhier = 0;
+    Size len = GetHandleSize(list);
+    uint32_t o = 2 + 6 * (uint32_t)rd16(deref(list));
+    if (len >= (Size)o + 2) {
+        int k = MIN(rd16(deref(list) + o), MAXHIER);
+        for (int i = 0; i < k && len >= (Size)(o + 6 + 4 * (uint32_t)i); i++)
+            hier[nhier++] = rd32(deref(list) + o + 2 + 4 * (uint32_t)i);
+    }
     hilited = 0;
 }
 
@@ -1034,22 +1077,53 @@ int32_t PopUpMenuSelect(MenuHandle m, int16_t top, int16_t left, int16_t item)
         x = 0;
     open.r = (Rect){ (int16_t)y, (int16_t)x, (int16_t)(y + h), (int16_t)(x + w) };
     draw_body();
+    /* Like the menu bar's, a pop-up stays open after a quick click that
+     * doesn't leave the item under the pointer; the next click chooses. */
+    choose_at(em_mouse());
+    int first = open.item;
+    uint32_t t0 = TickCount();
+    bool sticky = false, keyed = false;
     int32_t result = 0;
     for (;;) {
-        choose_at(em_mouse());
+        if (!keyed)
+            choose_at(em_mouse());
         EventRecord e;
-        if (!WaitNextEvent(mUpMask | keyDownMask, &e, 2, 0))
+        if (!WaitNextEvent(mDownMask | mUpMask | keyDownMask | autoKeyMask, &e, 2, 0))
             continue;
-        if (e.what == keyDown) {
-            uint8_t c = e.message & charCodeMask;
-            if (c == 0x1b || (c == '.' && (e.modifiers & cmdKey)))
-                break;
+        if (e.what == mouseDown) {
+            keyed = false;
+            if (!sticky)
+                continue;
+            if (!PtInRect(e.where, &open.r))
+                break;                          /* outside: cancel */
+            sticky = false;                     /* track the press; choose on release */
+            first = -1;
             continue;
         }
-        choose_at(e.where);
-        if (open.item)
+        if (e.what == mouseUp) {
+            if (!keyed)
+                choose_at(e.where);
+            if (!sticky && first >= 0 && open.item == first && TickCount() - t0 < GetDblTime()) {
+                sticky = true;
+                continue;
+            }
+            if (open.item)
+                result = (int32_t)menu_id(m) << 16 | open.item;
+            break;
+        }
+        uint8_t c = e.message & charCodeMask;   /* keyboard */
+        if (c == 0x1b || (c == '.' && (e.modifiers & cmdKey)))
+            break;
+        if (mdef_of(m))
+            continue;                           /* a 68k definition is driven by the mouse */
+        keyed = true;
+        sticky = true;
+        if (c == 0x1e || c == 0x1f)
+            set_item(step_item(open.item, c == 0x1f ? 1 : -1));
+        else if ((c == 0x0d || c == 0x03) && open.item) {
             result = (int32_t)menu_id(m) << 16 | open.item;
-        break;
+            break;
+        }
     }
     if (result && !mdef_of(m)) {
         int it = open.item;

@@ -12,6 +12,7 @@
 #include "toolbox/controls.h"
 #include "toolbox/qdint.h"
 #include "toolbox/fonts.h"
+#include "toolbox/menus.h"
 
 void *kmalloc(size_t n) { return malloc(n); }
 void kfree(void *p) { free(p); }
@@ -137,6 +138,7 @@ int main(int argc, char **argv)
     Rect sb = { 0, 0, SH, SW };
     em_init(&sb, (Point){ 200, 300 });
     InitWindows();
+    InitMenus();
 
     Rect wb = { 60, 40, 420, 600 };
     win = NewCWindow(0, &wb, (const uint8_t *)"\x08" "Controls", true, documentProc, kFirstWindowOfClass, true, 0);
@@ -361,6 +363,64 @@ int main(int argc, char **argv)
     CHECK(rc && rr.bottom == 100 && rr.right == 16 && GetControlVariant(rc) == 0 && rd32(deref(rc) + contrlDefProc) == scrollBarProc &&
           IsControlVisible(rc), "GetNewControl(128)");
     CHECK(GetControlVariant(chk) == 1, "variant");
+
+    /* ---- pop-up menu control ---- */
+    MenuHandle pm = NewMenu(300, (const uint8_t *)"\x05" "Color");
+    AppendMenu(pm, (const uint8_t *)"\x1f" "Black;Red;Green;Blue;Ultraviolet");
+    InsertMenu(pm, hierMenu);
+    CHECK(GetMenuHandle(300) == pm, "a menu in the hierarchical portion is found");
+    Rect ppr = { 200, 20, 219, 260 };
+    ControlHandle pop = NewControl(win, &ppr, (const uint8_t *)"\x06" "Color:", true, popupTitleRightJust | popupTitleBold,
+                                   300, 70, popupMenuProc + popupFixedWidth, 0);
+    CHECK(GetControlValue(pop) == 1 && GetControlMinimum(pop) == 1 && GetControlMaximum(pop) == 5,
+          "pop-up: value 1, 1..items (%d %d %d)", GetControlValue(pop), GetControlMinimum(pop), GetControlMaximum(pop));
+    Handle pd = rd32(deref(pop) + contrlData);
+    CHECK(pd && rd32(deref(pd)) == pm && rd16(deref(pd) + 4) == 300, "pop-up private data: menu handle and ID");
+    CHECK(lpx(90, 210) == 0x000000 && lpx(259, 210) == 0x000000 && lpx(100, 199) == 0xffffff,
+          "pop-up box framed from the title width to the right (%06x %06x %06x)", lpx(90, 210), lpx(259, 210), lpx(100, 199));
+    int title_ink = 0, text_ink = 0;
+    for (int y = 202; y < 218; y++) {
+        title_ink += count_color(20, 88, y, 0x000000);
+        text_ink += count_color(96, 230, y, 0x000000);
+    }
+    CHECK(title_ink > 10 && text_ink > 10, "pop-up title and choice drawn (%d, %d)", title_ink, text_ink);
+    CHECK(TestControl(pop, (Point){ 210, 150 }) == kPopupMenuPart && TestControl(pop, (Point){ 230, 150 }) == 0, "pop-up hit test");
+    /* choose the third item: the menu opens with item 1 at the box */
+    p = press(150, 210);
+    Point gp = { (int16_t)(content.top + 201), (int16_t)(content.left + 91) };
+    run((struct step[]){ { MOVE, gp.h + 20, gp.v + 45 }, { MOVE, gp.h + 20, gp.v + 45 }, { UP, gp.h + 20, gp.v + 45 } }, 3);
+    part = TrackControl(pop, p, NULL);
+    CHECK(part == kPopupMenuPart && GetControlValue(pop) == 3, "pop-up chose item 3: part %d value %d", part, GetControlValue(pop));
+    int16_t mk1, mk3;
+    GetItemMark(pm, 1, &mk1);
+    GetItemMark(pm, 3, &mk3);
+    CHECK(!mk1 && !mk3, "no check marks left on the shared menu");
+    settle();
+    int text3 = 0;
+    for (int y = 202; y < 218; y++)
+        text3 += count_color(96, 230, y, 0x000000);
+    CHECK(text3 > 10 && text3 != text_ink, "the new choice is drawn (%d)", text3);
+    /* released away from the menu: nothing chosen */
+    p = press(150, 210);
+    run((struct step[]){ { MOVE, gp.h + 400, gp.v + 200 }, { UP, gp.h + 400, gp.v + 200 } }, 2);
+    CHECK(TrackControl(pop, p, NULL) == 0 && GetControlValue(pop) == 3, "pop-up dismissed");
+    /* a quick click leaves it open; the next click chooses (item 3 is at the box now) */
+    p = press(150, 210);
+    run((struct step[]){ { UP, gp.h + 20, gp.v + 9 }, { MOVE, gp.h + 20, gp.v + 9 + 18 }, { DOWN, gp.h + 20, gp.v + 9 + 18 },
+                         { UP, gp.h + 20, gp.v + 9 + 18 } }, 4);
+    part = TrackControl(pop, p, NULL);
+    CHECK(part == kPopupMenuPart && GetControlValue(pop) == 4, "sticky pop-up, then item 4: part %d value %d", part, GetControlValue(pop));
+    /* sticky, then a click outside: nothing */
+    p = press(150, 210);
+    run((struct step[]){ { UP, gp.h + 20, gp.v + 9 }, { MOVE, gp.h + 400, gp.v + 250 }, { DOWN, gp.h + 400, gp.v + 250 },
+                         { UP, gp.h + 400, gp.v + 250 } }, 4);
+    CHECK(TrackControl(pop, p, NULL) == 0 && GetControlValue(pop) == 4, "sticky pop-up cancelled outside");
+    /* not of fixed width: the box fits the menu */
+    ControlHandle pop2 = NewControl(win, &(Rect){ 230, 20, 249, 500 }, (const uint8_t *)"", true, 0, 300, 0, popupMenuProc, 0);
+    CHECK(lpx(20, 240) == 0x000000 && lpx(490, 240) != 0x000000, "variable-width pop-up box fits its menu");
+    DisposeControl(pop2);
+    DisposeControl(pop);
+    CHECK(GetMenuHandle(300) == pm, "the shared menu stays with its controls gone");
 
     KillControls(win);
     CHECK(rd32(win + wControlList) == 0, "KillControls");

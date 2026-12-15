@@ -24,7 +24,8 @@ typedef Handle MenuHandle;
 #define checkMark   0x12            /* markChar for a check mark */
 #define noMark      0
 #define kApplicationMenuID (-16489)  /* the Process Manager's menu at the right */
-#define kAppleMenuTitle 0x14        /* a title of this one character shows the system logo */
+#define kAppleMenuTitle 0x14
+#define hierMenu    (-1)            /* InsertMenu: into the hierarchical portion of the list (IM: Toolbox Essentials, ch. 3) */        /* a title of this one character shows the system logo */
 
 enum {
     kMenuID = 0, kMenuWidth = 2, kMenuHeight = 4, kMenuProc = 6,
@@ -39,7 +40,7 @@ void AppendMenu(MenuHandle m, const uint8_t *data);     /* with metacharacters ;
 void InsertMenuItem(MenuHandle m, const uint8_t *data, int16_t afterItem);
 void DeleteMenuItem(MenuHandle m, int16_t item);
 void AppendResMenu(MenuHandle m, ResType type);    /* names of all resources of a type, sorted */
-void InsertMenu(MenuHandle m, int16_t beforeID);   /* 0: at the end */
+void InsertMenu(MenuHandle m, int16_t beforeID);   /* 0: at the end; hierMenu: not in the bar */
 void DeleteMenu(int16_t menuID);
 void ClearMenuBar(void);
 void DrawMenuBar(void);

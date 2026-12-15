@@ -1081,6 +1081,90 @@ such as `MenuID`, `ControlPartCode` and `kInsertHierarchicalMenu`; the
 values are the books' or Ninefold's own, as each header says. What
 these did for real programs is in [COMPAT.md](COMPAT.md#060).
 
+## Styled TextEdit, pixel patterns and the Drag Manager (0.61)
+
+0.61 fills three gaps in Ninefold's own Toolbox that programs ran into.
+All of it is Ninefold's own code, written from *Inside Macintosh*; the
+record layouts, selectors, error codes and constants are from the
+Multiversal Interfaces.
+
+**Styled TextEdit** (*Inside Macintosh: Text*, chapter 2), in
+`src/toolbox/textedit.c`: `TEStyleNew` makes a styled record, laid out as
+the book has it: `txSize` is -1, the four bytes at `txFont` hold the
+handle to a `TEStyleRec` (its style runs), which points to a table of
+`STElement`s (each style with the number of runs using it and its
+height and ascent), a line-height table and the null style. Text is
+measured, wrapped and drawn run by run, each in its font, style, size
+and colour, and each line is as tall as the tallest style on it (a
+program that puts a fixed `lineHeight` in the record, not -1, gets that
+for every line). `_TEDispatch` now does the work:
+
+- `TESetStyle` with `doFont`, `doFace`, `doSize`, `doColor`, `addSize`
+  and `doToggle`; with an empty selection it sets the null style, which
+  what is typed next takes (any new selection forgets it). Otherwise
+  typed text takes the style of the character before it.
+- `TEReplaceStyle`, `TEGetStyle`, `TEContinuousStyle` (the styles all
+  of the selection has; size, font or colour that vary are taken out
+  of the mode), `TENumStyles`, `TEGetHeight`.
+- The style scrap: `TECopy` also puts an `StScrpRec` on the desk scrap
+  as `'styl'`, `TEStylePaste` pastes text with it, and
+  `TEGetStyleScrapHandle`, `TEStyleInsert`, `TEUseStyleScrap`,
+  `TEGetStyleHandle` and `TESetStyleHandle` work with it.
+
+What is Ninefold's reading of the book: `doFace` adds the given styles
+to those the text has (plain takes them all away), and with `doToggle`
+takes them away instead when all the selection has them already.
+`TEGetStyle`'s line height and ascent are the style's. Records made with
+`TENew` are unchanged. The host test (`test_dialogs`) checks runs,
+heights, widths, toggling, the null style, colour, the style scrap and
+deleting; ArtfulType now shows its Markdown's bold text and headings
+from its own style runs ([COMPAT.md](COMPAT.md#061)).
+
+**Pixel patterns from resources** (*Imaging With QuickDraw*, chapter
+4): `GetPixPat` reads a `'ppat'` resource (the `PixPat`, its `PixMap`,
+the pixels and colour table, with offsets from the resource's start, as
+the book describes), checked before use, and full pixel patterns of 1,
+2, 4, 8, 16 and 32 bits now draw their own pixels, tiled, as the pen and
+background pattern and with the `FillC...` calls (`patXor` inverts where
+the pattern isn't white). Ninefold's own limits: a pattern's pixels are
+drawn this way into 32-bit ports (the screen and colour offscreen
+worlds) and when they are at most 64 by 64; otherwise the pattern's
+one-bit `pat1Data` is used, as before.
+
+**The Drag Manager** (*Inside Macintosh: Drag and Drop*), in
+`src/mac68k/dragmgr.inc`: `_DragDispatch` ($ABED) with the selector in
+D0, all 39 calls the Multiversal Interfaces declare (`DragMgr.yaml`;
+that file says where its selector numbers come from), and Gestalt
+`'drag'` with bit 0 (`gestaltDragMgrPresent`) set. A drag has items with
+flavours; a flavour added without data is promised, and the drag's send
+procedure is asked for it when `GetFlavorData` (or
+`GetFlavorDataSize`) wants it. Tracking and receive handlers belong to
+one window or to all a program's windows. `TrackDrag` follows the mouse
+with a gray outline of the drag's region, sends the window under it
+enter handler, enter window, in window (as the mouse moves), leave
+window and leave handler, and on release calls its receive handlers
+(the window's own first) until one returns `noErr`.
+`ShowDragHilite`/`HideDragHilite` invert a frame three pixels wide
+inside or outside a region; `DragPreScroll`, `DragPostScroll` and
+`UpdateDragHilite` keep it right while a window scrolls. Also
+`GetDragAttributes`, `GetDragMouse`, `GetDragOrigin`,
+`GetDragModifiers`, item bounds, the drop location and
+`WaitMouseMoved`.
+
+What is Ninefold's own: drags go only between the windows of the
+program that starts them; dropped elsewhere (another program, the
+Finder, the desktop) `TrackDrag` returns `dragNotAcceptedErr`. The
+outline is always the gray outline: a drag's image and its drawing and
+input procedures are kept but not called. `WaitMouseMoved` counts 4
+pixels as a move. `ZoomRects` and `ZoomRegion` draw nothing. **Porter**
+(`apps68k/retro68/porter`, original) checks the calls and their errors,
+and its crate is dragged into its Dock window in the host test (the five
+tracking messages, the promised flavour given once, the attributes) and
+onto the desktop, where it isn't accepted. In QEMU, with Porter opened
+at start-up and the crate dragged with the serial mouse, the gray
+outline followed the mouse, the Dock showed its highlight, and the drop
+was taken.
+
 ## Memory (R3)
 
 Each 68k program gets a heap of its own, as on a Mac (*Inside Macintosh:

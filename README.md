@@ -201,6 +201,10 @@ the SD card. There is no Linux underneath, and it is not SheepShaver.
 > alert, Application menu mark and flashing icon on the desktop) and
 > colour RGB pixel patterns; Metronome and Herald are the samples
 > ([docs/MAC68K.md](docs/MAC68K.md#pop-up-menus-timers-notifications-and-colour-patterns-060)).
+> Since 0.61 they have styled TextEdit (ArtfulType shows its Markdown's
+> bold text and headings), `'ppat'` pixel patterns and the Drag Manager
+> for drags between a program's own windows; Porter is the sample
+> ([docs/MAC68K.md](docs/MAC68K.md#styled-textedit-pixel-patterns-and-the-drag-manager-061)).
 > Since 0.52 programs can print: the Print Manager makes a PDF of each
 > document in a Printouts folder on the card, with shapes and text as
 > vector graphics; and Colour QuickDraw's devices, offscreen graphics

@@ -30,12 +30,12 @@ behaviour.
 
 | Program | Toolbox calls used | Missing in Ninefold |
 |---|---|---|
-| ArtfulType | 94 | `TEGetHeight`; `TEGetStyle`/`TESetStyle` (styled TextEdit) |
+| ArtfulType | 94 | `TEGetHeight`; `TEGetStyle`/`TESetStyle` (styled TextEdit: there since 0.61) |
 | BigMaclock | 81 | `OpenPort` |
 | ssheven | 92 | `FindFolder`, `GetScriptManagerVariable`, `BlockMoveData`; Open Transport for 68k code |
 | gray-brick | 134 | the Time Manager (`InsTime`, `PrimeTime`, `RmvTime`), VBL tasks (`VInstall`, `VRemove`), `SndPlayDoubleBuffer`, `GetCIcon`, `Entry2Index` (all there since 0.60) |
-| Clapkit | 167 | colour icons (`GetCIcon`, `PlotCIcon`, `DisposeCIcon`), pixel patterns (`NewPixPat`, `MakeRGBPat`, `FillCRect`, `DisposePixPat`: there since 0.60), `OpenPort`, `FindFolder`, `TEGetHeight`, `TESetStyle`, `TEAutoView`; `NewRoutineDescriptor` on 68k |
-| Geomys | 265 | the Drag Manager, the Notification Manager (`NMInstall`, `NMRemove`: there since 0.60), `LaunchApplication`, `FindFolder`, colour icons, `GetAuxWin`, `SetItemIcon` |
+| Clapkit | 167 | colour icons (`GetCIcon`, `PlotCIcon`, `DisposeCIcon`), pixel patterns (`NewPixPat`, `MakeRGBPat`, `FillCRect`, `DisposePixPat`: there since 0.60), `OpenPort`, `FindFolder`, `TEGetHeight`, `TESetStyle` (styled TextEdit: since 0.61), `TEAutoView`; `NewRoutineDescriptor` on 68k |
+| Geomys | 265 | the Drag Manager (there since 0.61), the Notification Manager (`NMInstall`, `NMRemove`: there since 0.60), `LaunchApplication`, `FindFolder`, colour icons, `GetAuxWin`, `SetItemIcon` |
 
 Calls that turned up in this search but that Ninefold does handle under
 another name or as glue (`CountMItems`, `NewPtrClear`, the `PB...Sync`
@@ -62,21 +62,19 @@ build/tests/test_mac68k build/ROM.rsrc build/System.rsrc build/tests/mac68k
 
 | Program | Built? | First run on Ninefold | Fixed in Ninefold | Now |
 |---|---|---|---|---|
-| ArtfulType | yes | crashed in `SetCursor(GetCursor(watchCursor))`: there were no system cursors, and `SetCursor(NULL)` was not checked; then stopped on `_TEDispatch` once typed into | system cursors `CURS` 1 to 4 (original drawings), `SetCursor(NULL)` ignored, the styled TextEdit calls (`_TEDispatch`) for a monostyled record | runs, takes typing, shows a Markdown heading as a bold line, asks to save on Quit |
+| ArtfulType | yes | crashed in `SetCursor(GetCursor(watchCursor))`: there were no system cursors, and `SetCursor(NULL)` was not checked; then stopped on `_TEDispatch` once typed into | system cursors `CURS` 1 to 4 (original drawings), `SetCursor(NULL)` ignored, the styled TextEdit calls (`_TEDispatch`) for a monostyled record; styled TextEdit (0.61) | runs, takes typing, shows Markdown headings and inline bold from its own style runs, asks to save on Quit |
 | BigMaclock | yes | stopped on `OpenPort` | `OpenPort` and `InitPort` | runs and draws its full-screen start-up picture |
 | Geomys | no | | the Notification Manager; `sdk68k/include/MacTCP.h` (0.60) | its own copy of Apple's `MacTCP.h` clashes with the MacTCP declarations in the Multiversal Interfaces; with Ninefold's `MacTCP.h` forced in first (`-include`), whose guard makes Geomys's copy add nothing, the next stop is its DNS code, which uses MacTCP's UDP calls: neither the Multiversal Interfaces nor Ninefold's MacTCP have UDP ([0.60](#060)) |
 | gray-brick | its code, yes (0.60); its resources, no | | the Time Manager and VBL tasks, `Entry2Index`, `SetPalette` glue; `sdk68k/include` headers for the Apple names it uses (`Patches.h`, `Palettes.h`, `Retrace.h`, `ok`/`cancel`, `KeyMap`, `HGetVol`, `DirCreate`, `TimerUPP`, `true32b`, `initMono`...) | its C code compiles and links unmodified (with `-Wno-error=incompatible-pointer-types`, for its pascal procedures given as `ProcPtr`); its `resources.r` needs Apple's later Rez templates (`ALRT`/`DLOG` by `*_RezTemplateVersion`, `SIZE` with `notDisplayManagerAware`, `'kind'`), which the Multiversal ones don't have and whose layouts Ninefold hasn't a source for; not run |
 | Clapkit | no | | colour pixel patterns; `sdk68k/include` headers for Apple's later names (0.60) | its CMake file names its toolchain at `~/Retro68-build`; with that there, it needs more of Apple's later interfaces than headers can give ([0.60](#060)) |
 | ssheven | yes, unmodified, with `compat/ssheven/build.sh` (0.59) | after 0.58: no Open Transport headers or libraries to build with; then `Gestalt('otan')` unanswered, a synchronous non-blocking `OTConnect` returning at once, a lost redraw behind a dialog | the Thread Manager for 68k code, `FindFolder`, `sdk68k/include` headers and glue, `Gestalt('otan')`/`('otvr')`, `OTConnect`, `ModalDialog` updates | logs in to an SSH server and works as a terminal ([below](#ssheven-059)) |
 
-What the TextEdit calls do: Ninefold's TextEdit keeps one font, style
-and size for a whole record, as a record made by `TENew` does on a real
-Mac. `_TEDispatch` does what *Inside Macintosh: Text* says each call
-does with such a record: `TEGetStyle` and `TEContinuousStyle` report the
-record's font, style and size, `TEGetHeight` adds up line heights,
-`TESetStyle` and `TEReplaceStyle` change nothing, and styled text is
-inserted as plain text. So ArtfulType edits, but the styling it asks for
-inside a line does not show yet.
+What the TextEdit calls do: until 0.60 Ninefold's TextEdit kept one
+font, style and size for a whole record, so ArtfulType edited but the
+styling it asked for inside a line did not show. Since 0.61 `TEStyleNew`
+makes a styled record and `_TEDispatch` does the work
+([MAC68K.md](MAC68K.md#styled-textedit-pixel-patterns-and-the-drag-manager-061));
+see [0.61](#061) for what ArtfulType shows now.
 
 In the harness, when a program waits in a dialog with no input to come,
 Return and Escape are pressed in turn. ArtfulType's Save dialog has no
@@ -157,8 +155,28 @@ only what Ninefold gives them (headers, glue, build flags).
   UDP's parameter blocks, and Ninefold's MacTCP doesn't have UDP, for
   the reason [MAC68K.md](MAC68K.md#mactcp-055) gives: the sources it is
   written from don't describe them. Its Drag Manager use is behind
-  `Gestalt('drag')`, which Ninefold doesn't answer, so it would run
-  without dragging; Ninefold has no Drag Manager yet.
+  `Gestalt('drag')`, which Ninefold didn't answer then (0.61 does: see
+  below).
+
+### 0.61
+
+0.61 filled gaps in Ninefold's own Toolbox rather than porting more
+programs: styled TextEdit, `'ppat'` pixel patterns and the Drag Manager
+(see [MAC68K.md](MAC68K.md#styled-textedit-pixel-patterns-and-the-drag-manager-061)).
+
+- **ArtfulType**, unchanged, run in the host harness with Markdown typed
+  into it: `## Smaller heading` shows as a bold line and `**bold**` as
+  bold text inside a line, both from the style runs ArtfulType sets on
+  its hidden styled record with `TESetStyle`. Headings aren't bigger
+  and italic and code don't show differently: ArtfulType asks for the
+  fonts by name (`Times`, `Monaco`), Ninefold has no fonts by those
+  names, so `GetFNum` gives the system font, which has one size and no
+  italic. The first line typed in the harness is lost before ArtfulType
+  is ready for it; that is the harness, not TextEdit.
+- **Geomys**: Ninefold now answers `Gestalt('drag')` and has the Drag
+  Manager, but Geomys still stops at its build, at MacTCP's UDP (above).
+  Its drags go to the Desktop and other programs, which Ninefold's Drag
+  Manager doesn't do.
 
 ### On the desktop (QEMU)
 

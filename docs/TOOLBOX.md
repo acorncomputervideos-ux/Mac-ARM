@@ -476,7 +476,7 @@ action procedures come with milestone 8.
 
 ## TextEdit (`src/toolbox/textedit.c`)
 
-Monostyled TextEdit with the documented `TERec` layout (line starts at
+TextEdit with the documented `TERec` layout (line starts at
 offset 96): `TENew`, `TEDispose`, `TESetText`, `TEGetText`, `TECalText`,
 `TESetSelect`, `TEActivate`/`TEDeactivate`, `TEIdle` (blinking caret),
 `TEKey` (typing, backspace, forward delete, the four arrows), `TEClick`
@@ -487,8 +487,10 @@ offset 96): `TENew`, `TEDispose`, `TESetText`, `TEGetText`, `TECalText`,
 rectangle; drawing is clipped to the view rectangle. Since 8i the TextEdit
 scrap is the low-memory `TEScrpHandle`/`TEScrpLength`, copying also puts
 the text on the desk scrap, and `TEFromScrap`/`TEToScrap` move it between
-them. Not yet: styled text ('styl'), auto scrolling and the click loop
-hook.
+them. Since 0.61 `TEStyleNew` makes styled records (style runs, a style
+table, per-line heights, the `'styl'` scrap), as described in
+[MAC68K.md](MAC68K.md#styled-textedit-pixel-patterns-and-the-drag-manager-061).
+Not yet: auto scrolling and the click loop hook.
 
 ## Dialog Manager and alerts (`src/toolbox/dialogs.c`)
 

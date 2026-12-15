@@ -837,6 +837,18 @@ def relay_app():
     return c
 
 
+def loom_app():
+    """Loom: three coloured threads woven across a wooden frame."""
+    c = Art()
+    c.rect(4, 5, 28, 27, lin_v(5, 27, c8(230, 190, 130), c8(170, 115, 60)), c8(100, 60, 25), r=1.5)
+    c.rect(7, 8, 25, 24, lin_v(8, 24, c8(255, 250, 235), c8(235, 225, 200)), c8(140, 100, 50))
+    for x in (10, 13, 16, 19, 22):
+        c.line([(x, 8.5), (x, 23.5)], c8(170, 150, 120), 0.7)
+    for y, col in ((11.5, c8(220, 50, 60)), (16, c8(40, 110, 220)), (20.5, c8(40, 160, 80))):
+        c.line([(7.5, y), (10, y - 1), (13, y + 1), (16, y - 1), (19, y + 1), (22, y - 1), (24.5, y)], col, 1.6)
+    return c
+
+
 def custom_icon():
     """A file's own icon (kHasCustomIcon)."""
     c = Art()
@@ -981,7 +993,7 @@ ALL = None
 def preview(path):
     draws = [d for _, d in GENERIC] + [sample_app, sample_doc, sketch_app, notes_app, notes_doc, hello68k_app,
                                         jotter_app, jotter_doc, custom_icon, almanac_app, swatches_app,
-                                        interest_app, abacus_app, tally_app, plotter_app, gazette_app, courier_app, telegraph_app, poster_app, wire_app, relay_app,
+                                        interest_app, abacus_app, tally_app, plotter_app, gazette_app, courier_app, telegraph_app, poster_app, wire_app, relay_app, loom_app,
                                         sonar_app]
     scale, pad_ = 3, 4
     bg = (200, 200, 230)

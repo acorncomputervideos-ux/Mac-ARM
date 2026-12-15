@@ -10,7 +10,13 @@
  * woken, and disposes of itself with a result; the pool, terminators, a
  * switcher, the stack space and a callback (qsort's comparison) made on a
  * thread's own stack are checked on the way.
+ *
+ * Since 0.59 Loom (apps68k/retro68/loom) runs the same checks on the 68k,
+ * through Ninefold's glue (sdk68k/threadsglue68k.c). There the
+ * terminator and switcher are Pascal routines, as Inside Macintosh
+ * declares them (pascal is nothing on the PowerPC).
  */
+#include <MacTypes.h>
 #include "stdc.h"
 
 typedef unsigned long ThreadID;
@@ -28,8 +34,8 @@ short GetCurrentThread(ThreadID *thread);
 short GetThreadState(ThreadID thread, ThreadState *state);
 short SetThreadState(ThreadID thread, ThreadState state, ThreadID suggested);
 short DisposeThread(ThreadID thread, void *result, unsigned char recycle);
-short SetThreadTerminator(ThreadID thread, void (*proc)(ThreadID, void *), void *param);
-short SetThreadSwitcher(ThreadID thread, void (*proc)(ThreadID, void *), void *param, unsigned char inOrOut);
+short SetThreadTerminator(ThreadID thread, pascal void (*proc)(ThreadID, void *), void *param);
+short SetThreadSwitcher(ThreadID thread, pascal void (*proc)(ThreadID, void *), void *param, unsigned char inOrOut);
 short CreateThreadPool(unsigned long style, short count, long stackSize);
 short GetFreeThreadCount(unsigned long style, short *count);
 short ThreadCurrentStackSpace(ThreadID thread, unsigned long *space);
@@ -78,13 +84,13 @@ static void *sleeper(void *param)
     return 0;
 }
 
-static void terminated(ThreadID t, void *param)
+static pascal void terminated(ThreadID t, void *param)
 {
     (void)t;
     ended += (int)(long)param;
 }
 
-static void switching_in(ThreadID t, void *param)
+static pascal void switching_in(ThreadID t, void *param)
 {
     (void)t;
     (void)param;

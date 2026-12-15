@@ -942,6 +942,37 @@ static void test_wire(const char *path, bool ppc)
     CloseResFile(rf);
 }
 
+/* ---- Loom, built with Retro68 (apps68k/retro68/loom): Tally's thread
+ * checks in a 68k application, through Ninefold's Thread Manager glue. */
+static void test_loom(const char *path)
+{
+    static const char *want = "Threads: ababab|z, results 1001 2001 77, sums 13.5 6.75: all agree";
+    int16_t rf = open_appledouble(path);
+    CHECK(is_app(rf), "Loom is an application");
+    if (rf <= 0)
+        return;
+    UseResFile(rf);
+    fake_reset();
+    if (launch(rf, "Loom")) {
+        CloseResFile(rf);
+        return;
+    }
+    struct step idle[] = { { MOVE, 300, 300 }, { MOVE, 301, 300 } };
+    drive(idle, 2);
+    CHECK(!app.crashed, "Loom runs (%s)", app.why);
+    CHECK(line_is(2, want), "68k threads: NewThread, yields, terminators, a switcher, states, a pool (%s)", line_text(2));
+    struct step again[] = { { KEY, '\r', 0 }, { MOVE, 300, 300 }, { MOVE, 301, 300 } };
+    drive(again, 3);
+    CHECK(!app.crashed && line_is(2, want), "again: new threads agree too (%s)", line_text(2));
+    struct step quit[] = { { CMDKEY, 'q', 0 }, { MOVE, 300, 300 } };
+    drive(quit, 2);
+    run_to_end("Loom", 20000000);
+    CHECK(app.done && !app.crashed, "Command-Q quits Loom (%s)", app.why);
+    printf("  Loom (68k): Thread Manager, %llu instructions, %llu calls\n", ran(&app), calls(&app));
+    mac68k_unload(&app);
+    CloseResFile(rf);
+}
+
 /* ---- Relay, built with Retro68 (apps68k/retro68/relay): MacTCP's
  * driver, over the made-up network. Its lines are items 3 to 7. */
 static bool relay_wait(int16_t item, const char *want, bool prefix)
@@ -2084,6 +2115,9 @@ int main(int argc, char **argv)
     const char *wire68 = getenv("NINEFOLD_WIRE");
     if (wire68)
         test_wire(wire68, false);
+    const char *loom = getenv("NINEFOLD_LOOM");
+    if (loom)
+        test_loom(loom);
     const char *poster = getenv("NINEFOLD_POSTER");
     if (poster && card && jotter)
         test_poster(poster, false);

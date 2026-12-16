@@ -210,6 +210,8 @@ the SD card. There is no Linux underneath, and it is not SheepShaver.
 > clippings or promised files there, and icons dragged from the Files
 > window can be dropped into programs' windows
 > ([docs/MAC68K.md](docs/MAC68K.md#drags-between-programs-and-with-the-finder-062)).
+> Since 0.69.1 desktop icons stay where you put them, and the start-up
+> log says how HDMI sound got on.
 > Since 0.69 the desktop keeps what you drop on it, as a Mac's does:
 > files from the Finder's windows and programs' drags stay there as
 > icons, kept in a Desktop Folder on the card

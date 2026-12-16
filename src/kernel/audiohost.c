@@ -49,7 +49,7 @@ static void audio_thread(void *arg)
         audio_status = "HDMI";
         hdmi_audio_run();               /* does not return */
     }
-    audio_status = board.soc == SOC_BCM2711 ? "no HDMI sound (see the serial log)"
+    audio_status = board.soc == SOC_BCM2711 ? "no HDMI sound (see ninefold/log.txt)"
                                             : "no sound output on this board";
     kprintf("audio: %s; sounds play silently\n", audio_status);
     silent_output();

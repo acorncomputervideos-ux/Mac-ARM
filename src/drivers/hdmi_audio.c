@@ -51,6 +51,8 @@
 #define  MAI_FLUSH   (1u << 9)
 #define  MAI_WHOLSMP (1u << 12)
 #define  MAI_CHALIGN (1u << 13)
+#define  MAI_EMPTY   (1u << 10)
+#define  MAI_FULL    (1u << 11)
 #define  MAI_DLATE   (1u << 15)
 #define MAI_THR   0x14
 #define MAI_FMT   0x18
@@ -68,6 +70,9 @@
 #define  CRP_EXTERNAL_CTS_EN (1u << 24)
 #define HDMI_CTS_0    0x0cc
 #define HDMI_CTS_1    0x0d0
+#define HDMI_SCHEDULER_CONTROL 0x0e0
+#define  SCHED_MODE_HDMI    (1u << 0)      /* else DVI: no audio */
+#define  SCHED_HDMI_ACTIVE  (1u << 1)
 #define PACKET_STRIDE 0x24
 #define AUDIO_PACKET_ID 4              /* infoframe type 0x84 - 0x80 */
 
@@ -180,6 +185,12 @@ bool hdmi_audio_start(uint32_t rate)
         return false;
     }
 
+    /* For the log (0.69.1): HDMI or DVI, as the firmware set the display up. */
+    uint32_t sched = rd(HDMI + HDMI_SCHEDULER_CONTROL);
+    kprintf("hdmi audio: HDMI 0 in %s mode%s (scheduler %08x, DVP misc %08x, MAI_CTL %08x)\n",
+            sched & SCHED_MODE_HDMI ? "HDMI" : "DVI (which carries no sound)",
+            sched & SCHED_HDMI_ACTIVE ? ", active" : "", sched, rd(DVP + DVP_MISC_CONFIG), rd(HD + MAI_CTL));
+
     /* the HDMI block's 108 MHz audio clock on (the gate bit disables) */
     wr(DVP + DVP_MISC_CONFIG, rd(DVP + DVP_MISC_CONFIG) & ~(1u << 3));
 
@@ -245,7 +256,17 @@ bool hdmi_audio_start(uint32_t rate)
 void hdmi_audio_run(void)
 {
     int next = 0;
+    unsigned filled = 0;
+    uint64_t check = timer_us() + 5000000;
     for (;;) {
+        if (check && timer_us() >= check) {     /* once, for the log: still flowing? */
+            check = 0;
+            uint32_t c = rd(HD + MAI_CTL);
+            kprintf("hdmi audio: after 5 s, %u buffers played (expected about %u); MAI %s%s%s%s, DMA CS %08x\n",
+                    filled, 5 * 44100 / FRAMES, c & MAI_ENABLE ? "on" : "off",
+                    c & MAI_EMPTY ? ", FIFO empty" : "", c & MAI_DLATE ? ", data late" : "",
+                    c & (MAI_ERRORE | MAI_ERRORF) ? ", FIFO errors" : "", rd(dch(DMA_CS)));
+        }
         uint32_t at = rd(dch(DMA_CONBLK_AD));
         int cur = -1;
         for (int i = 0; i < NBUF; i++)
@@ -254,6 +275,7 @@ void hdmi_audio_run(void)
         if (cur >= 0)
             while (next != cur) {              /* every buffer the DMA has left behind */
                 fill(next);
+                filled++;
                 next = (next + 1) % NBUF;
             }
         thread_sleep_ms(3);

@@ -521,8 +521,10 @@ in `ninefold/Desktop Pictures` ([APPEARANCE.md](APPEARANCE.md)).
   Bin, or into a program's window. File ▸ Move to Bin and
   Command-Delete work on a desktop item selected; Put Away brings it
   back from the Bin. The desktop is read again every two seconds, so
-  files a program saves there appear. Icons are placed in order rather
-  than where they were dropped, and at most 40 are shown.
+  files a program saves there appear. At most 40 are shown. Since
+  0.69.1 an item stays where it was dropped or dragged on the desktop
+  (kept in `ninefold/positions.txt`, as windows' icons are); items put
+  there by programs take the first free places by the disks.
 
 ![Porter's crate dropped on the desktop: its two files there](media/ninefold-069-desktop-items.png)
 * **System menu ▸ Desktop Settings...** has colour swatches and the

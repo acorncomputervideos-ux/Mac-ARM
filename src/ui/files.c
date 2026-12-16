@@ -425,6 +425,18 @@ static void draw_small_icon(int x, int y, const struct icon32 *ic, bool selected
 }
 
 /* ---- listing --------------------------------------------------------------- */
+/* Is `dir` the Desktop Folder, "/NAME/Desktop Folder" (0.69)? */
+static bool is_desktop_folder(const char *dir)
+{
+    size_t n = strlen(dir), k = sizeof DESKTOP_FOLDER - 1;
+    if (n <= k + 2 || strcmp(dir + n - k, DESKTOP_FOLDER) || dir[n - k - 1] != '/' || dir[0] != '/')
+        return false;
+    for (const char *c = dir + 1; c < dir + n - k - 1; c++)
+        if (*c == '/')
+            return false;
+    return true;
+}
+
 /* Is the window showing a volume's top level ("/NAME")? */
 static bool at_volume_root(void)
 {
@@ -1578,6 +1590,18 @@ enum win_kind files_drag(rect_t r, int x, int y, int gdx, int gdy)
     for (int i = 0; i < n; i++)
         drop_into(&L, p[i].path, p[i].name, dir, copy);
     batching = false;
+    if (where == DROP_DESKTOP && is_desktop_folder(dir)) {
+        /* on the desktop itself: each where it was dropped (0.69.1), the
+         * first under the mouse, the others stepped down from it */
+        char path[sizeof cwd + 300];
+        for (int i = 0; i < n; i++) {
+            ksnprintf(path, sizeof path, "%s/%s", dir, p[i].name);
+            int h = MAX(0, MIN(ex + gdx - 32 + 16 * i, screen.w - 64));
+            int v = MAX(MENU_H + 2, MIN(ey + gdy - 16 + 16 * i, screen.h - 56));
+            iconpos_set(path, (int16_t)h, (int16_t)v);
+        }
+        save_positions();
+    }
     reload();
     if (copy && !strcmp(dir, cwd))
         select_names(p, n, true);

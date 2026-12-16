@@ -63,6 +63,7 @@
 #include "toolbox/kchr.h"
 #include "clock.h"
 #include "mac68k/mac68k.h"
+#include "ui/iconpos.h"
 
 /* ---- State --------------------------------------------------------------- */
 static uint64_t g_boot_el;
@@ -864,6 +865,7 @@ struct desk_item {
     char name[VFS_MAX_NAME];
     bool dir, has_ic;
     struct icon32 ic;
+    rect_t r;                                   /* where it is (0.69.1: where it was put) */
 };
 static struct desk_item *desk;                  /* DESK_MAX of them */
 static int ndesk;
@@ -888,12 +890,56 @@ static bool desk_path(int k, char *out, int cap)
     return true;
 }
 
+/* The k-th place in the columns left of the disks, for items not put
+ * anywhere in particular. */
+static rect_t desk_slot(int k)
+{
+    int rows = desk_rows();
+    return R(screen.w - 80 - 90 * (k / rows + 1), MENU_H + 20 + (k % rows) * 70, 64, 56);
+}
+
+static bool overlaps(rect_t a, rect_t b)
+{
+    return a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+}
+
+/* Each item where it was put (ninefold/positions.txt, by path), the rest
+ * in the first free places. */
+static void desk_layout(void)
+{
+    char path[340];
+    bool *placed = kzalloc(sizeof(bool) * DESK_MAX);
+    if (!placed)
+        return;
+    for (int k = 0; k < ndesk; k++) {
+        int16_t h, v;
+        if (desk_path(k, path, sizeof path) && iconpos_get(path, &h, &v)) {
+            desk[k].r = R(h, v, 64, 56);
+            placed[k] = true;
+        }
+    }
+    int slot = 0;
+    for (int k = 0; k < ndesk; k++) {
+        if (placed[k])
+            continue;
+        for (; slot < 400; slot++) {
+            rect_t c = desk_slot(slot);
+            bool clash = false;
+            for (int j = 0; j < ndesk && !clash; j++)
+                clash = placed[j] && overlaps(c, desk[j].r);
+            if (!clash)
+                break;
+        }
+        desk[k].r = desk_slot(slot++);
+        placed[k] = true;
+    }
+    kfree(placed);
+}
+
 static rect_t icon_rect(int i)
 {
-    if (i >= SEL_DESK) {
-        int k = i - SEL_DESK, rows = desk_rows();
-        return R(screen.w - 80 - 90 * (k / rows + 1), MENU_H + 20 + (k % rows) * 70, 64, 56);
-    }
+    if (i >= SEL_DESK)
+        return i - SEL_DESK < ndesk ? desk[i - SEL_DESK].r : R(-100, -100, 0, 0);
     int x = screen.w - 80;
     if (i == SEL_BIN)
         return R(x, screen.h - 80, 64, 56);
@@ -1038,10 +1084,16 @@ static void repaint_desktop(void)
 /* The column of icons at the right (volumes come and go there). */
 static void repaint_icons(void)
 {
-    RgnHandle r = NewRgn();
-    rect_t ir = icon_rect(ndesk ? SEL_DESK + ndesk - 1 : SEL_SD);
-    SetRectRgn(r, (int16_t)(ir.x - 40), (int16_t)icon_rect(SEL_SD).y, (int16_t)screen.w, (int16_t)screen.h);
+    RgnHandle r = NewRgn(), t = NewRgn();
+    rect_t ir = icon_rect(SEL_SD);
+    SetRectRgn(r, (int16_t)(ir.x - 40), (int16_t)ir.y, (int16_t)screen.w, (int16_t)screen.h);
+    for (int k = 0; k < ndesk; k++) {           /* the desktop's items, labels and all */
+        rect_t d = desk[k].r;
+        SetRectRgn(t, (int16_t)(d.x - 16), (int16_t)d.y, (int16_t)(d.x + d.w + 16), (int16_t)(d.y + d.h));
+        UnionRgn(r, t, r);
+    }
     PaintOne(0, r);
+    DisposeRgn(t);
     DisposeRgn(r);
 }
 
@@ -1096,6 +1148,7 @@ static void desk_rescan(void)
             desk[i].has_ic = files_icon_for(path, &l.d[i], &desk[i].ic);
         }
         ndesk = l.n;
+        desk_layout();
         if (icon_sel >= SEL_DESK)
             icon_sel = SEL_NONE;
         if (old || ndesk)
@@ -1991,6 +2044,21 @@ static void drag_desk_item(int k, Point start)
         return;
     }
     desk_folder(here, sizeof here);
+    if (where == DROP_DESKTOP && (!strcmp(dir, here) || !strcmp(dir, paths[0]))) {
+        /* moved on the desktop: it stays where it was put */
+        rect_t was = desk[k].r;
+        int h = MAX(0, MIN(was.x + (int16_t)(off & 0xffff), screen.w - 64));
+        int v = MAX(MENU_H + 2, MIN(was.y + (int16_t)(off >> 16), screen.h - 56));
+        iconpos_set(paths[0], (int16_t)h, (int16_t)v);
+        iconpos_save();
+        RgnHandle old = NewRgn();
+        SetRectRgn(old, (int16_t)(was.x - 16), (int16_t)was.y, (int16_t)(was.x + was.w + 16), (int16_t)(was.y + was.h));
+        desk_layout();
+        PaintOne(0, old);
+        DisposeRgn(old);
+        repaint_icons();
+        return;
+    }
     bool go = where == DROP_VOLUME || (where == DROP_DESKTOP && strcmp(dir, here) && strcmp(dir, paths[0]));
     if (where == DROP_NONE && finder_folder(ex, ey, dir, sizeof dir) && strcmp(dir, MAC68K_BIN_DIR))
         go = true;                              /* a Files window */

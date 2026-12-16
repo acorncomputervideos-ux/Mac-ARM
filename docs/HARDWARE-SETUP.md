@@ -48,7 +48,10 @@ and again a minute later, Ninefold saves everything it has printed (the
 last 64 KiB) to `ninefold/log.txt` on the card, if the card lets Ninefold
 write (`ninefold/allow-writes`, below; the ready-made card image has it).
 Put the card in another computer to read it. When Wi-Fi does not start,
-the Network control panel also names the step it stopped at.
+the Network control panel also names the step it stopped at. Since
+0.69.1 the log also says whether HDMI 0 is in HDMI or DVI mode (DVI
+carries no sound) and, five seconds after sound starts, whether it is
+still flowing to the screen.
 
 ## 5. Serial console (strongly recommended)
 

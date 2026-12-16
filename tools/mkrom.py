@@ -108,8 +108,8 @@ def dlog_res(height, width, proc_id, title, ditl, visible=True, go_away=False, p
 MENUS = [
     (128, APPLE_TITLE, ["About This Computer…", "-", "Appearance…", "Date & Time…", "Desktop Settings…", "Keyboard…",
                           "Network…", "Sound…", "Wi-Fi…", "-", "(Chooser"]),
-    (129, "File", ["New Folder/N", "Open/O", "Open Volume", "-", "Get Info/I", "Duplicate/D", "-",
-                   "Move to Bin", "Put Away/Y", "-", "Close Window/W"]),
+    (129, "File", ["New Folder/N", "Open/O", "Open Volume", "-", "Get Info/I", "Duplicate/D", "Make Alias/M", "-",
+                   "Find…/F", "Find Again/G", "-", "Move to Bin", "Put Away/Y", "-", "Close Window/W"]),
     (130, "Edit", ["(Undo/Z", "-", "(Cut/X", "(Copy/C", "(Paste/V", "(Clear", "Select All/A"]),
     (131, "View", ["as Icons", "as List", "-", "by Name", "by Date", "by Size", "by Kind", "-", "Clean Up"]),
     (132, "Special", ["Empty Bin…", "Eject/E", "Memory Test", "CPU Monitor", "Parallel Demo",
@@ -136,6 +136,9 @@ DITLS = {
     133: [(BUTTON, (90, 300, 110, 380), "OK"), (BUTTON, (90, 210, 110, 290), "Cancel"),
           (STATTEXT | DISABLED, (10, 74, 80, 384),
            "The Bin contains ^0. Are you sure you want to permanently remove ^1?")],
+    134: [(BUTTON, (96, 266, 116, 344), "Find"), (BUTTON, (96, 178, 116, 256), "Cancel"),
+          (STATTEXT | DISABLED, (14, 20, 32, 344), "Find items whose names contain:"),
+          (EDITTEXT, (46, 23, 62, 341), "")],
     # Standard File (src/toolbox/stdfile.c), with the IDs the Mac used: Open, Save, Replace.
     # Items: 1 Open/Save, 2 Cancel, 3 folder pop-up, 4 list (with its scroll bar), 5 Desktop,
     # 6 the volume's name; Save adds 7 the prompt and 8 the name.
@@ -173,7 +176,7 @@ ALERTS = [(128, 122, 400, 128), (129, 122, 400, 129), (130, 122, 400, 130),    #
           (133, 122, 400, 130)]                                         # 133: a notification (note)
 MOVABLE_DBOX = 5
 DBOX = 1
-DIALOGS = [(128, 128, 364, MOVABLE_DBOX, "New Folder", 131),                  # id, height, width, proc, title, DITL
+DIALOGS = [(128, 128, 364, MOVABLE_DBOX, "New Folder", 131), (129, 128, 364, MOVABLE_DBOX, "Find", 134),                  # id, height, width, proc, title, DITL
            (-6042, 196, 344, DBOX, "", -6042), (-6043, 212, 344, DBOX, "", -6043),
            (-8192, 160, 364, MOVABLE_DBOX, "Page Setup", -8192), (-8191, 160, 364, MOVABLE_DBOX, "Print", -8191)]                  # id, height, width, proc, title, DITL
 

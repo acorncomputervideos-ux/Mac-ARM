@@ -261,6 +261,73 @@ static void take_family(struct ent *e, int16_t id)
     }
 }
 
+/* ---- aliases (0.72; docs/DESKTOP.md) ----
+ * An alias is a small file of Ninefold's own: Finder type 'NfAl', creator
+ * 'NfFn', and in its data fork the line "Ninefold alias" and then the
+ * full path of its original. (It is not the Alias Manager's 'alis'
+ * record: Ninefold's aliases find their original by path only.) Its icon
+ * is its original's, with an arrow in the corner. */
+#define ALIAS_TYPE FOURCC('N', 'f', 'A', 'l')
+#define ALIAS_CREATOR FOURCC('N', 'f', 'F', 'n')
+static const char alias_magic[] = "Ninefold alias\n";
+
+bool files_is_alias(const struct vfs_dirent *d) { return !d->dir && d->type == ALIAS_TYPE; }
+
+bool files_alias_target(const char *path, char *out, int cap)
+{
+    void *buf;
+    uint32_t len;
+    if (vfs_read_file(path, &buf, &len, 1100))
+        return false;
+    const char *s = buf;
+    size_t m = sizeof alias_magic - 1;
+    bool ok = len > m && !memcmp(s, alias_magic, m) && s[m] == '/';
+    if (ok) {
+        int n = 0;
+        for (const char *c = s + m; *c && *c != '\n' && n < cap - 1; c++)
+            out[n++] = *c;
+        out[n] = 0;
+    }
+    kfree(buf);
+    return ok;
+}
+
+/* The arrow in the bottom left corner that marks an alias's icon */
+static void alias_badge(struct icon32 *ic)
+{
+    static const char *const art[] = {
+        "###########",
+        "#.........#",
+        "#...#####.#",
+        "#.....###.#",
+        "#....#.##.#",
+        "#...#...#.#",
+        "#..#......#",
+        "#.#.......#",
+        "#.........#",
+        "###########",
+    };
+    for (int y = 0; y < 10; y++)
+        for (int x = 0; x < 11; x++)
+            ic->px[(ICON_SIZE - 10 + y) * ICON_SIZE + x] = art[y][x] == '#' ? 0x202020 : 0xffffff;
+}
+
+static bool icon_for_path(const char *path, struct icon32 *out, int depth);
+
+/* An alias's icon: its original's (else a document's), with the arrow */
+static void alias_icon(const char *path, struct icon32 *out, int depth)
+{
+    char target[sizeof cwd + 260];
+    const struct icon32 *g = generic_icon(kGenericDocumentIconResource);
+    if (!(depth < 4 && files_alias_target(path, target, sizeof target) && icon_for_path(target, out, depth + 1))) {
+        if (g)
+            *out = *g;
+        else
+            memset(out, 0xff, sizeof *out);
+    }
+    alias_badge(out);
+}
+
 /* The volume shown, as a vfs index (-1 at "/"). */
 static int cur_vol(void)
 {
@@ -277,7 +344,8 @@ static int cur_vol(void)
 static bool is_document(const struct ent *e)
 {
     /* a shared library isn't opened by the application that made it */
-    return e->vol < 0 && !e->d.dir && e->d.creator && kind_of(e) != K_APP && kind_of(e) != K_LIBRARY;
+    return e->vol < 0 && !e->d.dir && e->d.creator && kind_of(e) != K_APP && kind_of(e) != K_LIBRARY &&
+           e->d.type != ALIAS_TYPE;
 }
 
 /* Documents without an icon yet: from the desktop database. Returns true
@@ -315,6 +383,16 @@ static void assign_icons(void)
     for (int i = 0; i < nents; i++) {
         struct ent *e = &ents[i];
         e->icon = generic_for(e);
+        if (e->vol < 0 && files_is_alias(&e->d)) {
+            struct icon32 *ic = kmalloc(sizeof *ic);
+            if (ic) {
+                item_path(e, path, sizeof cwd + 260);
+                alias_icon(path, ic, 0);
+                kfree(e->own);
+                e->own = ic;
+            }
+            continue;
+        }
         if (e->vol >= 0 || e->d.dir || !e->d.rsrc_size)
             continue;
         bool custom = e->d.finder_flags & kHasCustomIcon, app = kind_of(e) == K_APP;
@@ -340,8 +418,24 @@ static void assign_icons(void)
 /* The icon the Files window would show for the item at `path` (0.69: for
  * the desktop's own items): its custom or application icon, its
  * application's document icon, else the generic one. */
+static bool icon_for_path(const char *path, struct icon32 *out, int depth)
+{
+    struct vfs_dirent d;
+    if (vfs_stat(path, &d))
+        return false;
+    if (files_is_alias(&d)) {
+        alias_icon(path, out, depth);
+        return true;
+    }
+    return files_icon_for(path, &d, out);
+}
+
 bool files_icon_for(const char *path, const struct vfs_dirent *d, struct icon32 *out)
 {
+    if (files_is_alias(d)) {
+        alias_icon(path, out, 0);
+        return true;
+    }
     struct ent e;
     memset(&e, 0, sizeof e);
     e.d = *d;
@@ -1053,6 +1147,26 @@ int files_open_path(const char *path, enum win_kind *kind)
 static enum win_kind open_ent(const struct ent *e, const char *path)
 {
     char app[sizeof cwd];
+    if (e->vol < 0 && files_is_alias(&e->d)) {      /* an alias: its original */
+        static int hops;                                /* an alias of an alias of itself... */
+        char target[sizeof cwd + 260];
+        enum win_kind k = WIN_FILES;
+        if (hops > 4) {
+            set_msg(C_ERROR, "\"%s\" leads round in a circle of aliases.%s", e->d.name, "");
+            return WIN_FILES;
+        }
+        hops++;
+        bool ok = files_alias_target(path, target, sizeof target);
+        int err = ok ? files_open_path(target, &k) : 0;
+        hops--;
+        if (!ok) {
+            set_msg(C_ERROR, "\"%s\" is not an alias Ninefold can read.%s", e->d.name, "");
+        } else if (err) {
+            set_msg(C_ERROR, "The original of \"%s\" could not be found.%s", e->d.name, "");
+            return WIN_FILES;
+        }
+        return k;
+    }
     if (is_document(e) && dt_get_appl(e->d.creator, cur_vol(), app, sizeof app) && proc_is_application(app)) {
         launch_doc(app, path, e->d.name);           /* a document of an application here: it opens it */
         return WIN_FILES;
@@ -2399,6 +2513,180 @@ void files_duplicate(rect_t r)
         return;
     layout(r, &copy_L);
     each_picked(dup_one, "Made copies of %s.%s", true);
+}
+
+/* ---- File > Make Alias (0.72) ---- */
+static void alias_one(const struct pick *pk)
+{
+    char name[VFS_MAX_NAME], path[sizeof cwd + 300];
+    struct vfs_dirent st;
+    for (int i = 1; i < 1000; i++) {
+        if (i == 1)
+            ksnprintf(name, sizeof name, "%s alias", pk->name);
+        else
+            ksnprintf(name, sizeof name, "%s alias %d", pk->name, i);
+        ksnprintf(path, sizeof path, "%s/%s", cwd, name);
+        if (vfs_stat(path, &st) == E_NOENT)
+            break;
+    }
+    char body[sizeof alias_magic + sizeof pk->path + 2];
+    int n = ksnprintf(body, sizeof body, "%s%s\n", alias_magic, pk->path);
+    int err = vfs_write_file(path, body, (uint32_t)n);
+    if (!err)
+        err = vfs_set_finder_info(path, ALIAS_TYPE, ALIAS_CREATOR, 0);
+    if (err) {
+        set_msg(C_ERROR, "Can't make an alias of \"%s\": %s", pk->name, vfs_strerror(err));
+        return;
+    }
+    set_msg(C_SHADOW, "Made \"%s\".%s", name, "");
+}
+
+void files_make_alias(void)
+{
+    if (!files_has_selection())
+        return;
+    int n;
+    struct pick *p = picks(&n);
+    if (!p)
+        return;
+    msg_col = C_SHADOW;
+    batching = true;
+    for (int i = 0; i < n; i++)
+        alias_one(&p[i]);
+    batching = false;
+    reload();
+    select_only(SEL_NOTHING);                   /* the new aliases are selected */
+    for (int k = 0; k < n; k++)
+        for (int i = 0; i < nents; i++)
+            if (files_is_alias(&ents[i].d) && prefix(ents[i].d.name, p[k].name) &&
+                prefix(ents[i].d.name + strlen(p[k].name), " alias")) {
+                ents[i].on = true;
+                if (sel == SEL_NOTHING)
+                    sel = i;
+            }
+    summary(n, "Made aliases of %s.%s");
+    kfree(p);
+}
+
+/* ---- File > Find and Find Again (0.72) ----
+ * As in the early Finders: Find shows the first item whose name holds the
+ * text, opening its folder and selecting it; Find Again the next one,
+ * going on from there through every volume (and round to the start). */
+static char find_text[64];
+static char find_last[sizeof cwd + 260];
+enum { FIND_DEPTH = 14, FIND_MAX_VISITS = 30000, FIND_NAMES = 48 * 1024 };
+
+struct find_state {
+    const char *after;              /* the item found last: matches up to it are skipped */
+    bool passed, done;
+    int visits;
+    char found[sizeof cwd + 260];
+};
+
+static bool name_holds(const char *name, const char *t)
+{
+    size_t n = strlen(t);
+    for (const char *s = name; *s; s++) {
+        size_t i = 0;
+        while (i < n && s[i] && lc(s[i]) == lc(t[i]))
+            i++;
+        if (i == n)
+            return true;
+    }
+    return false;
+}
+
+struct find_names { char *buf; uint32_t used; };
+
+static int find_collect(void *ctx, const struct vfs_dirent *d)
+{
+    struct find_names *f = ctx;
+    if (d->name[0] == '.' || d->hidden)
+        return 0;
+    size_t n = strlen(d->name);
+    if (f->used + n + 2 > FIND_NAMES)
+        return 1;
+    f->buf[f->used++] = d->dir ? 'd' : 'f';
+    memcpy(f->buf + f->used, d->name, n + 1);
+    f->used += (uint32_t)n + 1;
+    return 0;
+}
+
+static void find_in(const char *dir, int depth, struct find_state *st)
+{
+    struct find_names f = { kmalloc(FIND_NAMES), 0 };
+    char *path = kmalloc(sizeof cwd + 260);
+    if (f.buf && path && !vfs_list(dir, find_collect, &f)) {
+        for (uint32_t at = 0; at < f.used && !st->done && st->visits < FIND_MAX_VISITS;) {
+            bool is_dir = f.buf[at] == 'd';
+            const char *name = f.buf + at + 1;
+            at += 2 + (uint32_t)strlen(name);
+            st->visits++;
+            ksnprintf(path, sizeof cwd + 260, "%s/%s", dir, name);
+            if (st->after[0] && !strcmp(path, st->after)) {
+                st->passed = true;
+            } else if (name_holds(name, find_text) && (!st->after[0] || st->passed)) {
+                ksnprintf(st->found, sizeof st->found, "%s", path);
+                st->done = true;
+                break;
+            }
+            if (is_dir && depth < FIND_DEPTH)
+                find_in(path, depth + 1, st);
+        }
+    }
+    kfree(path);
+    kfree(f.buf);
+}
+
+static bool find_from(const char *after, char *found, int cap)
+{
+    static struct find_state st;
+    memset(&st, 0, sizeof st);
+    st.after = after;
+    for (int i = 0; i < vfs_volume_count() && !st.done; i++) {
+        char root[VFS_MAX_NAME + 2];
+        ksnprintf(root, sizeof root, "/%s", vfs_volume(i)->name);
+        find_in(root, 0, &st);
+    }
+    if (st.done)
+        ksnprintf(found, (size_t)cap, "%s", st.found);
+    return st.done;
+}
+
+const char *files_find_text(void) { return find_text; }
+
+bool files_find(rect_t r, const char *text)
+{
+    if (text) {
+        ksnprintf(find_text, sizeof find_text, "%s", text);
+        find_last[0] = 0;
+    }
+    if (!find_text[0])
+        return false;
+    char found[sizeof find_last];
+    bool ok = find_from(find_last, found, sizeof found);
+    if (!ok && find_last[0])                    /* round to the start again */
+        ok = find_from("", found, sizeof found);
+    if (!ok) {
+        set_msg(C_ERROR, "Nothing was found whose name contains \"%s\".%s", find_text, "");
+        return false;
+    }
+    ksnprintf(find_last, sizeof find_last, "%s", found);
+    int n = (int)strlen(found);
+    while (n > 0 && found[n - 1] != '/')
+        n--;
+    char name[VFS_MAX_NAME];
+    ksnprintf(name, sizeof name, "%s", found + n);
+    found[n > 1 ? n - 1 : 1] = 0;               /* its folder */
+    ksnprintf(cwd, sizeof cwd, "%s", found);
+    reload();
+    select_named(name);
+    struct layout L;
+    layout(r, &L);
+    if (sel >= 0)
+        reveal(&L, sel);
+    set_msg(C_SHADOW, "Found \"%s\". Find Again (Command-G) looks for the next.%s", name, "");
+    return true;
 }
 
 /* ---- renaming in place ----------------------------------------------------------

@@ -111,6 +111,13 @@ void files_marquee_to(rect_t r, int x, int y, bool extend);
 void files_marquee_end(void);
 void files_click_up(void);                /* the mouse came up without a drag */
 void files_duplicate(rect_t r);           /* File > Duplicate */
+void files_make_alias(void);              /* File > Make Alias (0.72; docs/DESKTOP.md) */
+/* File > Find (text) and Find Again (NULL): show the next item whose name
+ * holds the text, in its folder; false if there is none */
+bool files_find(rect_t r, const char *text);
+const char *files_find_text(void);
+bool files_is_alias(const struct vfs_dirent *d);
+bool files_alias_target(const char *path, char *out, int cap);
 
 /* Renaming in place (the Files window's port must be the current port for
  * the key, click and idle calls). */

@@ -35,7 +35,8 @@ static int entry(void *ctx, const struct vfs_dirent *e)
     struct list *l = ctx;
     if (e->dir || e->hidden || e->name[0] == '.' || l->n == AMI_MAX)
         return 0;
-    if (e->type != FOUR_CC('A', 'P', 'P', 'L'))
+    /* programs, and aliases (of anything: the Finder opens what they lead to; src/ui/files.c) */
+    if (e->type != FOUR_CC('A', 'P', 'P', 'L') && e->type != FOUR_CC('N', 'f', 'A', 'l'))
         return 0;
     int j = l->n++;                         /* in order of name, as the Finder lists them */
     while (j > 0 && name_cmp(l->names[j - 1], e->name) > 0) {

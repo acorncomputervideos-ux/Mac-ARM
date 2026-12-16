@@ -61,3 +61,36 @@ The Makefile builds them from the `DA_ITEMS` list. Each entry gives the
 program's build name and its name in the menu, which may hold spaces
 written as colons: `KeyCaps:Key:Caps`. To add another item, add
 `apps/da/<name>.c` and `<name>.py` and put it in `DA_ITEMS`.
+
+## Aliases
+
+File > Make Alias (Command-M) makes "<name> alias" beside each selected
+item in a Files window. Opening an alias opens its original: a folder,
+a program or a document. Aliases can go anywhere, including the Desktop
+Folder and Apple Menu Items, where an alias to a program puts that
+program in the Apple menu. An alias's icon is its original's, with a
+small arrow in the bottom left corner. If the original has gone, the
+window's status line says so.
+
+The format is Ninefold's own, not the Alias Manager's `'alis'` record.
+An alias is a small file with Finder type `'NfAl'` and creator `'NfFn'`.
+Its data fork holds the line `Ninefold alias`, then the full path of
+its original. It finds the original by that path only, so moving or
+renaming the original breaks the alias. An alias that leads to another
+alias is followed, up to four steps. See `files_alias_target` in
+`src/ui/files.c`.
+
+## Find and Find Again
+
+File > Find… (Command-F) asks for some text. It then shows the first
+item whose name contains that text, in any letter case: it opens the
+item's folder in the Files window and selects the item. Find Again
+(Command-G) goes on to the next match, through every mounted volume,
+and starts from the beginning again after the last one.
+
+The search skips hidden items and names that start with a dot, so it
+also skips the Bin. It goes at most 14 folders deep and looks at no more
+than 30,000 items each time.
+
+This follows how the early Finders found files, one at a time. A window
+listing every match would be a further step.

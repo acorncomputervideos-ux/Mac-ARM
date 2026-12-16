@@ -87,13 +87,14 @@ static uint32_t last_click_when;
 enum { MENU_APPLE = 128, MENU_FILE, MENU_EDIT, MENU_VIEW, MENU_SPECIAL, MENU_HELP };
 enum { I_ABOUT = 1, I_APPEARANCE = 3, I_DATETIME = 4, I_DESKSET = 5, I_KEYBOARD = 6, I_NETWORK = 7,
        I_SOUND = 8, I_WIFI = 9 };
-enum { I_NEW_FOLDER = 1, I_OPEN = 2, I_OPEN_VOLUME = 3, I_GET_INFO = 5, I_DUPLICATE = 6, I_MOVE_TO_BIN = 8,
-       I_PUT_AWAY = 9, I_CLOSE = 11 };
+enum { I_NEW_FOLDER = 1, I_OPEN = 2, I_OPEN_VOLUME = 3, I_GET_INFO = 5, I_DUPLICATE = 6, I_MAKE_ALIAS = 7,
+       I_FIND = 9, I_FIND_AGAIN = 10, I_MOVE_TO_BIN = 12, I_PUT_AWAY = 13, I_CLOSE = 15 };
 enum { I_AS_ICONS = 1, I_AS_LIST = 2, I_BY_NAME = 4, I_BY_KIND = 7, I_CLEAN_UP = 9 };
 enum { I_SELECT_ALL = 7 };
 enum { I_EMPTY_BIN = 1, I_EJECT = 2, I_MEMTEST = 3, I_CPU = 4, I_PDEMO = 5, I_QDDEMO = 6, I_RESTART = 8, I_SHUTDOWN = 9 };
 /* dialogs and alerts (tools/mkrom.py) */
-enum { ALRT_RESTART = 128, ALRT_SHUTDOWN = 129, ALRT_ERROR = 130, ALRT_NOTIFY = 133, DLOG_NEW_FOLDER = 128 };
+enum { ALRT_RESTART = 128, ALRT_SHUTDOWN = 129, ALRT_ERROR = 130, ALRT_NOTIFY = 133, DLOG_NEW_FOLDER = 128,
+       DLOG_FIND = 129 };
 enum { NF_CREATE = 1, NF_CANCEL = 2, NF_NAME = 4 };
 
 /* ---- Menu bar extras ------------------------------------------------------ */
@@ -1346,6 +1347,57 @@ static int selected_volume(void)
     return icon_sel >= SEL_VOL && icon_volume(icon_sel) ? icon_sel - SEL_VOL + 1 : -1;
 }
 
+/* File > Find: ask for some text, then show the first item whose name
+ * holds it (Find Again: the next). */
+static void find(bool ask)
+{
+    char text[64];
+    text[0] = 0;
+    if (ask || !files_find_text()[0]) {
+        DialogPtr d = GetNewDialog(DLOG_FIND, 0, kFirstWindowOfClass);
+        if (!d) {
+            kprintf("desktop: no 'DLOG' %d\n", DLOG_FIND);
+            return;
+        }
+        enum { F_FIND = 1, F_CANCEL = 2, F_TEXT = 4 };
+        int16_t type, item;
+        Handle h;
+        Rect box;
+        Str255 p;
+        GetDialogItem(d, F_TEXT, &type, &h, &box);
+        c2pstr_copy(p, files_find_text());
+        SetDialogItemText(h, p);
+        SetDialogCancelItem(d, F_CANCEL);
+        SelectDialogItemText(d, F_TEXT, 0, 32767);
+        ShowWindow(d);
+        do
+            ModalDialog(NULL, &item);
+        while (item != F_FIND && item != F_CANCEL);
+        GetDialogItemText(h, p);
+        DisposeDialog(d);
+        if (item == F_CANCEL || !p[0])
+            return;
+        int n = p[0] < (int)sizeof text - 1 ? p[0] : (int)sizeof text - 1;
+        memcpy(text, p + 1, (size_t)n);
+        text[n] = 0;
+    }
+    if (!wm_is_visible(wins[WIN_FILES]))
+        open_volume();
+    if (!wins[WIN_FILES])
+        return;
+    GrafPtr save;
+    GetPort(&save);
+    SetPort(wins[WIN_FILES]);
+    bool found = files_find(outer_of(wins[WIN_FILES]), text[0] ? text : NULL);
+    SetPort(save);
+    SelectWindow(wins[WIN_FILES]);
+    update_title(WIN_FILES);
+    sync_controls(WIN_FILES);
+    refresh(WIN_FILES);
+    if (!found)
+        SysBeep(1);
+}
+
 /* File > New Folder: ask for a name, then make the folder in the folder
  * the Files window shows. */
 static void new_folder(void)
@@ -1460,11 +1512,17 @@ static void adjust_menus(void)
     bool can = kind_of(FrontWindow()) == WIN_FILES && files_has_selection();
     if (can) {
         EnableItem(f, I_DUPLICATE);
+        EnableItem(f, I_MAKE_ALIAS);
         EnableItem(f, I_MOVE_TO_BIN);
     } else {
         DisableItem(f, I_DUPLICATE);
+        DisableItem(f, I_MAKE_ALIAS);
         DisableItem(f, I_MOVE_TO_BIN);
     }
+    if (files_find_text()[0])
+        EnableItem(f, I_FIND_AGAIN);
+    else
+        DisableItem(f, I_FIND_AGAIN);
     if (kind_of(FrontWindow()) != WIN_FILES && selected_desk_item() >= 0)
         EnableItem(f, I_MOVE_TO_BIN);           /* an item on the desktop */
     bool desk_vol = selected_volume() >= 0 && kind_of(FrontWindow()) != WIN_FILES;
@@ -1539,6 +1597,12 @@ static void do_command(int32_t choice)
             SetPort(save);
             sync_controls(WIN_FILES);
             refresh(WIN_FILES);
+        } else if (item == I_MAKE_ALIAS && kind_of(FrontWindow()) == WIN_FILES) {
+            files_make_alias();
+            sync_controls(WIN_FILES);
+            refresh(WIN_FILES);
+        } else if (item == I_FIND || item == I_FIND_AGAIN) {
+            find(item == I_FIND);
         } else if (item == I_MOVE_TO_BIN && kind_of(FrontWindow()) != WIN_FILES && selected_desk_item() >= 0) {
             bin_desk_item(selected_desk_item());
         } else if (item == I_MOVE_TO_BIN && kind_of(FrontWindow()) == WIN_FILES) {

@@ -62,6 +62,7 @@
 #include "toolbox/applemenu.h"
 #include "toolbox/utils.h"
 #include "toolbox/sound.h"
+#include "ui/balloon.h"
 #include "ui/saver.h"
 #include "ui/ctlstrip.h"
 #include "nethost.h"
@@ -89,6 +90,7 @@ static uint32_t last_click_when;
 
 /* menu IDs and item numbers (tools/mkrom.py) */
 enum { MENU_APPLE = 128, MENU_FILE, MENU_EDIT, MENU_VIEW, MENU_SPECIAL, MENU_HELP };
+enum { I_BALLOONS = 1 };                        /* Help menu */
 enum { MENU_LABEL = 134, I_LABEL_NONE = 1, I_LABEL_FIRST = 3 };   /* Label (0.72): item - 2 = colour */
 enum { I_ABOUT = 1, I_APPEARANCE = 3, I_DATETIME = 4, I_DESKSET = 5, I_KEYBOARD = 6, I_LAUNCHER = 7,
        I_NETWORK = 8, I_SOUND = 9, I_WIFI = 10, I_CHOOSER = 12 };
@@ -1523,6 +1525,12 @@ static void empty_bin(void)
 
 static void adjust_menus(void)
 {
+    MenuHandle hm = GetMenuHandle(MENU_HELP);
+    if (hm) {
+        Str255 t;
+        c2pstr_copy(t, balloon_on() ? "Hide Balloons" : "Show Balloons");
+        SetMenuItemText(hm, I_BALLOONS, t);
+    }
     MenuHandle f = GetMenuHandle(MENU_FILE);
     if (!f)
         return;
@@ -1750,7 +1758,10 @@ static void do_command(int32_t choice)
         }
         break;
     case MENU_HELP:
-        open_kind(WIN_HELP);
+        if (item == I_BALLOONS)
+            balloon_set_on(!balloon_on());
+        else
+            open_kind(WIN_HELP);
         break;
     case MENU_LABEL:
         if (kind_of(FrontWindow()) == WIN_FILES && !files_renaming() &&
@@ -2658,9 +2669,140 @@ static void dispatch(const EventRecord *e)
 
 /* Work done between events: the demo's progress, the desktop database's
  * scan (about 10 ms at a time) and the clock. */
+/* What a help balloon says about the place (gx, gy), or false. */
+static const char *const win_help[WIN_LAST + 1] = {
+    [WIN_ABOUT] = "About This Computer: the version of Ninefold, the memory and what programs are running.",
+    [WIN_HELP] = "Ninefold Help: how to use the desktop and the Finder.",
+    [WIN_VOLUME] = "Information about a disk: its size and how much of it is free.",
+    [WIN_FILES] = "A Finder window.",
+    [WIN_TEXT] = "A text document, shown as read-only text.",
+    [WIN_PICTURE] = "A picture. Choose Use as Desktop Picture to put it on the desktop.",
+    [WIN_DESKSET] = "Desktop Settings: choose the desktop picture and how it fills the screen.",
+    [WIN_KEYBOARD] = "Keyboard: choose the keyboard layout and how fast keys repeat.",
+    [WIN_DATETIME] = "Date & Time: set the clock and choose a 12- or 24-hour clock.",
+    [WIN_APPEARANCE] = "Appearance: choose a theme for the desktop, the menus and the windows.",
+    [WIN_SOUND] = "Sound: choose the alert sound and the volume.",
+    [WIN_NETWORK] = "Network: how this computer connects to a network.",
+    [WIN_WIFI] = "Wi-Fi: choose a wireless network to join.",
+    [WIN_LAUNCHER] = "Launcher: click a button once to open its item. Add aliases to the Launcher Items folder to add buttons.",
+    [WIN_CHOOSER] = "Chooser: choose where printed pages go and the paper size.",
+};
+
+static bool help_at(int gx, int gy, char *out, int cap)
+{
+    WindowPtr w;
+    Point g = { (int16_t)gy, (int16_t)gx };
+    int16_t part = FindWindow(g, &w);
+    const char *t = NULL;
+    switch (part) {
+    case inMenuBar:
+        t = "This is the menu bar. Press on a menu title to see its commands.";
+        break;
+    case inDrag:
+        t = "This is the title bar. Drag it to move the window; click it to bring the window to the front.";
+        break;
+    case inGoAway:
+        t = "Click the close box to close this window.";
+        break;
+    case inZoomIn: case inZoomOut:
+        t = "Click the zoom box to switch the window between its standard size and the size you made it.";
+        break;
+    case inGrow:
+        t = "Drag the size box to make the window larger or smaller.";
+        break;
+    case inCollapseBox:
+        t = "Click the collapse box to roll the window up into its title bar, or to roll it down again.";
+        break;
+    case inContent: {
+        enum win_kind k = kind_of(w);
+        if (k == WIN_FILES) {
+            GrafPtr save;
+            GetPort(&save);
+            SetPort(w);
+            GlobalToLocal(&g);
+            SetPort(save);
+            if (files_help_at(outer_of(w), g.h, g.v, out, cap))
+                return true;
+        }
+        t = k != WIN_NONE ? win_help[k] : "This window belongs to a program. Choose the program from the Application menu to bring it forward.";
+        break;
+    }
+    case inDesk: {
+        switch (ctlstrip_hit(gx, gy)) {
+        case STRIP_TAB: t = "Click the tab to fold the Control Strip away, or to open it again."; break;
+        case STRIP_SOUND: t = "Sound: press to choose the volume."; break;
+        case STRIP_NETWORK: t = "Network: the light is green while the network is connected. Press to see more."; break;
+        case STRIP_THEME: t = "Appearance: press to choose a theme."; break;
+        case STRIP_SLEEP: t = "Sleep: click to blank the screen until you move the mouse or press a key."; break;
+        default: break;
+        }
+        if (t)
+            break;
+        for (int k = 0; k < ndesk; k++)
+            if (rect_contains(icon_rect(SEL_DESK + k), gx, gy)) {
+                ksnprintf(out, (size_t)cap, desk[k].dir ? "\"%s\" is a folder on the desktop. Double-click it to open it."
+                          : "\"%s\" is on the desktop. Double-click it to open it.", desk[k].name);
+                return true;
+            }
+        for (int i = 0; i < desk_icons(); i++) {
+            if (!rect_contains(icon_rect(i), gx, gy) || (i == SEL_WEB && !web_browser_path(NULL, 0)))
+                continue;
+            if (i == SEL_BIN)
+                t = files_bin_count() ? "The Bin holds items you have thrown away. Choose Empty Bin from the Special menu to delete them for good."
+                  : "The Bin: drag items here to throw them away, or a disk to put it away.";
+            else if (i == SEL_WEB)
+                t = "Web Browser: double-click to browse the web.";
+            else if (i == SEL_SD)
+                t = "The SD card Ninefold started from. Double-click it to see what is on it.";
+            else
+                t = "A disk. Double-click it to see what is on it; drag it to the Bin to put it away.";
+            break;
+        }
+        if (!t)
+            t = "This is the desktop. Drag items here to keep them handy.";
+        break;
+    }
+    default:
+        return false;
+    }
+    if (!t)
+        return false;
+    ksnprintf(out, (size_t)cap, "%s", t);
+    return true;
+}
+
+static void balloon_idle(void)
+{
+    static int16_t lx = -1, ly = -1;
+    if (!balloon_on())
+        return;
+    Point p = em_mouse();
+    if (em_button()) {
+        balloon_hide();
+        lx = -1;
+        return;
+    }
+    if (p.h == lx && p.v == ly)
+        return;
+    lx = p.h;
+    ly = p.v;
+    char t[300];
+    static char last[300];
+    if (!help_at(p.h, p.v, t, sizeof t)) {
+        balloon_hide();
+        last[0] = 0;
+        return;
+    }
+    if (!strcmp(t, last))
+        return;                                 /* the same thing: leave the balloon where it is */
+    ksnprintf(last, sizeof last, "%s", t);
+    balloon_show(p.h, p.v, t);
+}
+
 static void idle(void)
 {
     saver_idle();
+    balloon_idle();
     static uint64_t strip_at;
     if (timer_us() >= strip_at) {               /* the Control Strip's network light */
         strip_at = timer_us() + 2000000;

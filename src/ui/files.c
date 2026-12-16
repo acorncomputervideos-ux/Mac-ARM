@@ -3570,3 +3570,53 @@ static void note_recent(const char *path)
     if (!strcmp(cwd, RECENT_DIR))
         reload();
 }
+
+/* Help balloons (0.72): what the item under (x, y) is, or false. */
+bool files_help_at(rect_t r, int x, int y, char *out, int cap)
+{
+    struct layout L;
+    layout(r, &L);
+    if (x < L.c.x || x >= L.c.x + L.lw || y < L.c.y || y >= L.status_y)
+        return false;
+    int hit = hit_item(&L, x, y);
+    if (hit == UP_ITEM) {
+        ksnprintf(out, (size_t)cap, "This goes up to the enclosing folder. Double-click it, or press Command-Up Arrow.");
+        return true;
+    }
+    if (hit < 0 || hit >= nents) {
+        ksnprintf(out, (size_t)cap, at_top() ? "This window lists the volumes. Double-click one to open it."
+                  : in_bin(cwd) ? "This is the Bin. Choose Empty Bin from the Special menu to delete what is in it for good."
+                  : "This is a folder window. Drag items here to move them into this folder.");
+        return true;
+    }
+    const struct ent *e = &ents[hit];
+    const char *n = e->d.name;
+    if (files_is_alias(&e->d)) {
+        ksnprintf(out, (size_t)cap, "\"%s\" is an alias: it stands for another item. Double-click it to open the original.", n);
+        return true;
+    }
+    switch (kind_of(e)) {
+    case K_VOLUME:
+        ksnprintf(out, (size_t)cap, "\"%s\" is a disk. Double-click it to see what is on it.", n);
+        break;
+    case K_FOLDER:
+        ksnprintf(out, (size_t)cap, "\"%s\" is a folder. Double-click it to open it, or drag items onto it to move them in.", n);
+        break;
+    case K_APP:
+        ksnprintf(out, (size_t)cap, "\"%s\" is an application program. Double-click it to start it.", n);
+        break;
+    case K_TEXT: case K_PICTURE:
+        ksnprintf(out, (size_t)cap, "\"%s\" is a document. Double-click it to open it.", n);
+        break;
+    case K_IMAGE:
+        ksnprintf(out, (size_t)cap, "\"%s\" is a disk image. Double-click it to mount it as a disk.", n);
+        break;
+    case K_LIBRARY:
+        ksnprintf(out, (size_t)cap, "\"%s\" is a shared library that programs use.", n);
+        break;
+    default:
+        ksnprintf(out, (size_t)cap, "\"%s\" is a file. Double-click it to open it with a program that knows it.", n);
+        break;
+    }
+    return true;
+}

@@ -209,3 +209,22 @@ original sounds synthesized at build time by `tools/sounds.py` as unnamed
 sounds), and play at the alert volume. Turn them off with **Play interface
 sounds** in the Sound control panel, saved as `sound.ui=off` in
 `settings.txt`.
+
+## Help balloons
+
+**Help > Show Balloons** turns on help balloons: as the pointer passes
+over something, a balloon says what it is and what you can do with it.
+They cover desktop icons (the SD card, disks, the Bin, the Web Browser and
+items on the desktop), the Control Strip's buttons, the menu bar, window
+title bars, close, zoom, collapse and size boxes, the Finder's items (by
+kind: folder, disk, application, document, disk image, alias) and each of
+the Finder's own windows. **Hide Balloons** turns them off again; the
+choice lasts until restart. Pressing the mouse button takes a balloon
+away.
+
+The balloon is drawn by `src/ui/balloon.c` into a buffer of its own and
+shown as a gfx overlay (`gfx_overlay_set`), composited by `gfx_present`
+above the windows and under the pointer, the same way as the pointer
+itself, so it never touches what windows or programs have drawn. Programs
+get no balloons of their own: the Help Manager calls for programs are
+still not there (`HMGetHelpMenuHandle` answers as before).

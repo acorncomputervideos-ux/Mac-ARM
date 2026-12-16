@@ -115,7 +115,7 @@ MENUS = [
     (132, "Special", ["Empty Bin…", "Eject/E", "Memory Test", "CPU Monitor", "Parallel Demo",
                       "QuickDraw Demo", "-", "Sleep", "Restart", "Shut Down"]),
     (134, "Label", ["None", "-", "Red", "Orange", "Yellow", "Green", "Blue", "Purple", "Grey"]),
-    (133, "Help", ["Ninefold Help/?"]),
+    (133, "Help", ["Show Balloons", "-", "Ninefold Help/?"]),
 ]
 
 # The shell's alerts and dialogs. An alert's icon comes from the call

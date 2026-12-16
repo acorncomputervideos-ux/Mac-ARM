@@ -210,6 +210,12 @@ the SD card. There is no Linux underneath, and it is not SheepShaver.
 > clippings or promised files there, and icons dragged from the Files
 > window can be dropped into programs' windows
 > ([docs/MAC68K.md](docs/MAC68K.md#drags-between-programs-and-with-the-finder-062)).
+> New in 0.72, the desktop gained the classic conveniences, in original
+> code and artwork: Apple menu items (Note Pad, Stickies, Calculator,
+> Scrapbook, Key Caps, Puzzle), Find and Make Alias, Labels, Cut/Copy/Paste
+> of items, Recent Items, spring-loaded folders, a screen saver and Sleep,
+> the Control Strip, the Launcher, the Chooser, interface sounds and help
+> balloons ([docs/DESKTOP.md](docs/DESKTOP.md)).
 > Since 0.71 a stress test opens all 14 bundled programs together and
 > quits them, round after round, checking that memory comes back, and
 > six more open-source programs' calls were looked up; the ones Ninefold

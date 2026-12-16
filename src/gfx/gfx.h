@@ -68,6 +68,12 @@ rect_t gfx_get_clip(void);             /* the clip rectangle, within the screen 
 void gfx_cursor_set(const uint32_t *px, int w, int h, int hotx, int hoty);
 void gfx_cursor_move(int x, int y);
 void gfx_cursor_show(bool on);
+/* An overlay above everything but the pointer (help balloons, 0.72):
+ * px is w*h 0xffRRGGBB (0: clear), copied; NULL takes it away. */
+/* Point every drawing call at px (w*h, 0x00RRGGBB) until _end. */
+void gfx_offscreen_begin(uint32_t *px, int w, int h);
+void gfx_offscreen_end(void);
+void gfx_overlay_set(const uint32_t *px, int w, int h, int x, int y);
 
 /* Character-art bitmaps: each char picks a colour from a palette string
  * "<ch>RRGGBB" list; '.' (or ' ') is transparent. */

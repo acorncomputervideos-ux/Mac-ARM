@@ -125,6 +125,45 @@ static void draw_cursor(rect_t r)
         }
 }
 
+/* A second overlay, above the windows and under the pointer (0.72: help
+ * balloons): like the pointer, never in the back buffer. */
+#define OV_MAXW 420
+#define OV_MAXH 220
+static uint32_t ov_px[OV_MAXW * OV_MAXH];      /* 0xffRRGGBB opaque, 0 transparent */
+static rect_t ov_r, ov_drawn;
+static bool ov_changed;
+
+void gfx_overlay_set(const uint32_t *px, int w, int h, int x, int y)
+{
+    if (!px || w <= 0 || h <= 0) {
+        if (ov_r.w)
+            ov_changed = true;
+        ov_r = R(0, 0, 0, 0);
+        return;
+    }
+    w = MIN(w, OV_MAXW);
+    h = MIN(h, OV_MAXH);
+    for (int j = 0; j < h; j++)
+        for (int i = 0; i < w; i++)
+            ov_px[j * OV_MAXW + i] = px[j * w + i];
+    ov_r = R(x, y, w, h);
+    ov_changed = true;
+}
+
+static void draw_overlay(void)
+{
+    int fstride = (int)(fb.pitch / 4);
+    rect_t c = ov_r;
+    if (!clip_to(&c, 0, 0, screen.w, screen.h))
+        return;
+    for (int y = c.y; y < c.y + c.h; y++)
+        for (int x = c.x; x < c.x + c.w; x++) {
+            uint32_t v = ov_px[(y - ov_r.y) * OV_MAXW + (x - ov_r.x)];
+            if (v >> 24)
+                fb.pixels[y * fstride + x] = screen.swap_rb ? swap_rb(v & 0xffffff) : (v & 0xffffff);
+        }
+}
+
 static bool overlaps(rect_t a, int x0, int y0, int x1, int y1)
 {
     return a.w > 0 && a.x < x1 && x0 < a.x + a.w && a.y < y1 && y0 < a.y + a.h;
@@ -143,8 +182,23 @@ void gfx_present(void)
             convert(o.x, o.y, o.x + o.w, o.y + o.h);
         cur_drawn = R(0, 0, 0, 0);
     }
+    if (ov_changed && ov_drawn.w) {             /* take the old balloon away */
+        rect_t o = ov_drawn;
+        if (clip_to(&o, 0, 0, screen.w, screen.h))
+            convert(o.x, o.y, o.x + o.w, o.y + o.h);
+        if (cur_drawn.w && overlaps(cur_drawn, ov_drawn.x, ov_drawn.y, ov_drawn.x + ov_drawn.w, ov_drawn.y + ov_drawn.h))
+            cur_changed = true;                 /* the pointer was over it: draw it again */
+        ov_drawn = R(0, 0, 0, 0);
+    }
     if (any)
         convert(dx0, dy0, dx1, dy1);
+    if (ov_r.w && (ov_changed || !ov_drawn.w || (any && overlaps(ov_r, dx0, dy0, dx1, dy1)))) {
+        draw_overlay();
+        ov_drawn = ov_r;
+        if (cur_drawn.w && overlaps(cur_drawn, ov_r.x, ov_r.y, ov_r.x + ov_r.w, ov_r.y + ov_r.h))
+            cur_changed = true;                 /* the pointer goes on top */
+    }
+    ov_changed = false;
     rect_t cr = cursor_rect();
     if (cur_on && cur_w && (cur_changed || !cur_drawn.w || (any && overlaps(cr, dx0, dy0, dx1, dy1)))) {
         draw_cursor(cr);
@@ -182,6 +236,26 @@ rect_t gfx_get_clip(void)
     return R(x0, y0, MAX(0, x1 - x0), MAX(0, y1 - y0));
 }
 
+
+/* Drawing into a private 0x00RRGGBB buffer with the ordinary calls. */
+static struct surface saved_screen;
+static int saved_d[4], saved_c[4];
+
+void gfx_offscreen_begin(uint32_t *px, int w, int h)
+{
+    saved_screen = screen;
+    saved_d[0] = dx0; saved_d[1] = dy0; saved_d[2] = dx1; saved_d[3] = dy1;
+    saved_c[0] = cx0; saved_c[1] = cy0; saved_c[2] = cx1; saved_c[3] = cy1;
+    screen = (struct surface){ px, w, h, w, false, false };
+    gfx_clip_reset();
+}
+
+void gfx_offscreen_end(void)
+{
+    screen = saved_screen;
+    dx0 = saved_d[0]; dy0 = saved_d[1]; dx1 = saved_d[2]; dy1 = saved_d[3];
+    cx0 = saved_c[0]; cy0 = saved_c[1]; cx1 = saved_c[2]; cy1 = saved_c[3];
+}
 
 static bool clip(rect_t *r)
 {

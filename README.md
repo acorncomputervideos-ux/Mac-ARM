@@ -210,6 +210,10 @@ the SD card. There is no Linux underneath, and it is not SheepShaver.
 > clippings or promised files there, and icons dragged from the Files
 > window can be dropped into programs' windows
 > ([docs/MAC68K.md](docs/MAC68K.md#drags-between-programs-and-with-the-finder-062)).
+> Since 0.66 native Ninefold programs join drags: Notes takes text from
+> any program and text files from the Finder, and its selected text
+> drags out to other programs and to the Finder as a clipping
+> ([docs/NATIVE.md](docs/NATIVE.md#drag-and-drop-066)).
 > Since 0.65 MacTCP's name resolver is there, so programs that look
 > names up with Apple's `dnr.c` glue work, and Clapkit's networking
 > builds and connects ([docs/COMPAT.md](docs/COMPAT.md#065)).

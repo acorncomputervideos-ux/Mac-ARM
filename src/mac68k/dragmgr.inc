@@ -49,8 +49,17 @@
  * draw nothing. Limits: DRAG_MAXD drags and DRAG_MAXH handlers a program,
  * DRAG_MAXI items a drag, DRAG_MAXF flavours an item, a megabyte of data
  * a flavour.
+ *
+ * Native programs (since 0.66; src/toolbox/nfdrag.h) take part in the
+ * same drags: the native calls at the end of this file work on the same
+ * records, a native program's handlers (C functions, kept in a table of
+ * their own by process) are called as that program, and its windows are
+ * targets like any program's. A native sender gives its data when it adds
+ * a flavour; it has no send procedure, so it makes no promises.
  */
 #include "toolbox/theme.h"
+#define NFDRAG_CORE
+#include "toolbox/nfdrag.h"             /* the names, codes and the native calls */
 
 #define DRAG_MAXD 4
 #define DRAG_MAXALL 16                  /* drags of all programs at once */
@@ -59,24 +68,13 @@
 #define DRAG_MAXF 16
 #define DRAG_MAXDATA (1u << 20)
 
-enum {
-    badDragRefErr = -1850, badDragItemErr = -1851, badDragFlavorErr = -1852, duplicateFlavorErr = -1853,
-    cantGetFlavorErr = -1854, duplicateHandlerErr = -1855, handlerNotFoundErr = -1856, dragNotAcceptedErr = -1857,
-};
-enum { kDragHasLeftSenderWindow = 1, kDragInsideSenderApplication = 2, kDragInsideSenderWindow = 4 };
-enum {
-    kDragTrackingEnterHandler = 1, kDragTrackingEnterWindow = 2, kDragTrackingInWindow = 3,
-    kDragTrackingLeaveWindow = 4, kDragTrackingLeaveHandler = 5,
-};
-#define flavorTypeHFS FOUR_CC('h', 'f', 's', ' ')
-#define flavorTypePromiseHFS FOUR_CC('p', 'h', 'f', 's')
-#define kFlavorTypeClippingName FOUR_CC('c', 'l', 'n', 'm')
 
 struct dflavor { uint32_t type, flags, size; uint8_t *data; bool promised; };
 struct ditem { uint32_t ref; Rect bounds; int nf; struct dflavor f[DRAG_MAXF]; };
 struct dragrec {
     uint32_t ref;                       /* the DragRef: a block in the owner's heap */
     struct mac68k_app *owner;           /* the program that made it; NULL: the Finder */
+    int nowner;                         /* or the native process that made it (owner NULL) */
     int ni;
     struct ditem items[DRAG_MAXI];
     uint32_t send, send_rc, input, input_rc, draw, draw_rc, image_pm, image_rgn, image_flags, behaviors;
@@ -91,6 +89,12 @@ struct mac68k_drag {
     struct { uint32_t proc, win, refcon; bool receive; } h[DRAG_MAXH];
 };
 static struct dragrec *drag_all[DRAG_MAXALL];
+
+/* native programs' handlers: C functions, of process `proc` */
+#define DRAG_MAXNH 64
+typedef int16_t (*drag_ntrack_fn)(int16_t message, uint32_t win, void *refcon, uint32_t drag);
+typedef int16_t (*drag_nreceive_fn)(uint32_t win, void *refcon, uint32_t drag);
+static struct { int proc; void (*fn)(void); uint32_t win; void *refcon; bool receive; } drag_nh[DRAG_MAXNH];
 
 static void *drag_alloc(size_t n)
 {
@@ -144,17 +148,18 @@ static void drag_free(struct mac68k_app *app)
     app->drag = NULL;
 }
 
-/* a new drag of `owner`'s (NULL: the Finder's), named by a block in the current heap */
-static struct dragrec *drag_new(struct mac68k_app *owner)
+/* a new drag of `owner`'s, or native process np's (owner NULL, np 0:
+ * the Finder's), named by a block in the current heap */
+static struct dragrec *drag_new(struct mac68k_app *owner, int np)
 {
     int slot = -1, mine = 0;
     for (int i = 0; i < DRAG_MAXALL; i++) {
         if (!drag_all[i] && slot < 0)
             slot = i;
-        if (drag_all[i] && drag_all[i]->owner == owner)
+        if (drag_all[i] && drag_all[i]->owner == owner && drag_all[i]->nowner == np)
             mine++;
     }
-    if (slot < 0 || (owner && mine >= DRAG_MAXD))
+    if (slot < 0 || ((owner || np) && mine >= DRAG_MAXD))
         return NULL;
     Ptr ref = NewPtrClear(4);
     struct dragrec *n = ref ? drag_alloc(sizeof *n) : NULL;
@@ -165,6 +170,7 @@ static struct dragrec *drag_new(struct mac68k_app *owner)
     }
     n->ref = ref;
     n->owner = owner;
+    n->nowner = owner ? 0 : np;
     memcpy(n->drop, "null", 4);                    /* typeNull, no data (dataHandle 0) */
     drag_all[slot] = n;
     return n;
@@ -272,17 +278,27 @@ static bool handler_for(const struct mac68k_drag *g, int i, bool receive, uint32
     return g && g->h[i].proc && g->h[i].receive == receive && win && (g->h[i].win == win || g->h[i].win == 0);
 }
 
-/* What is under the mouse: a program's window (app: whose), or a place
- * the Finder takes drops in (finder, dir: the folder), or nothing. */
+/* What is under the mouse: a program's window (app: the 68k program
+ * whose it is, else np: the native process), or a place the Finder takes
+ * drops in (finder, dir: the folder), or nothing. */
 struct dtarget {
     uint32_t win;
     struct mac68k_app *app;
+    int np;
     bool finder;
 };
 
+static bool same_program(struct dtarget a, struct dtarget b) { return a.app == b.app && a.np == b.np; }
+
+/* is t the program that made the drag? */
+static bool is_sender(const struct dragrec *d, struct dtarget t)
+{
+    return t.app ? t.app == d->owner : t.np > 0 && t.np == d->nowner;
+}
+
 static struct dtarget drag_target(const struct dragrec *d, Point p, char *dir, int cap)
 {
-    struct dtarget t = { 0, NULL, false };
+    struct dtarget t = { 0, NULL, 0, false };
     WindowPtr w = 0;
     int16_t part = FindWindow(p, &w);
     if (w && part == inContent) {
@@ -292,8 +308,14 @@ static struct dtarget drag_target(const struct dragrec *d, Point p, char *dir, i
             t.app = a;
             return t;
         }
+        int np = !a && mac68k_hooks.window_native ? mac68k_hooks.window_native(w) : 0;
+        if (np > 0) {
+            t.win = w;
+            t.np = np;
+            return t;
+        }
     }
-    if (d->owner && mac68k_hooks.finder_folder && mac68k_hooks.finder_folder(p.h, p.v, dir, cap))
+    if ((d->owner || d->nowner) && mac68k_hooks.finder_folder && mac68k_hooks.finder_folder(p.h, p.v, dir, cap))
         t.finder = true;
     return t;
 }
@@ -304,38 +326,79 @@ static void drag_attrs(struct dragrec *d, struct dtarget t, uint32_t start_win)
         d->attrs = (d->attrs | kDragHasLeftSenderWindow) & ~(uint32_t)kDragInsideSenderWindow;
     else if (t.win)
         d->attrs |= kDragInsideSenderWindow;
-    if (t.app && t.app == d->owner)
+    if (is_sender(d, t))
         d->attrs |= kDragInsideSenderApplication;
     else
         d->attrs &= ~(uint32_t)kDragInsideSenderApplication;
 }
 
+/* ---- the handlers of a target's program, 68k or native ---- */
+static bool target_live(struct dtarget t) { return t.app ? !t.app->done : t.np > 0; }
+
+static int target_enter(struct dtarget t)
+{
+    if (t.app)
+        return drag_enter(t.app);
+    if (t.np <= 0 || !mac68k_hooks.native_enter)
+        return -2;
+    return mac68k_hooks.native_enter(t.np);
+}
+
+static int handler_n(struct dtarget t) { return t.app ? DRAG_MAXH : DRAG_MAXNH; }
+
+/* is the i-th handler of t's program a tracking (receive) handler for win? */
+static bool handler_ok(struct dtarget t, int i, bool receive, uint32_t win)
+{
+    if (t.app)
+        return handler_for(t.app->drag, i, receive, win);
+    return t.np > 0 && drag_nh[i].fn && drag_nh[i].proc == t.np && drag_nh[i].receive == receive && win &&
+           (drag_nh[i].win == win || drag_nh[i].win == 0);
+}
+
+static uint32_t handler_win(struct dtarget t, int i) { return t.app ? t.app->drag->h[i].win : drag_nh[i].win; }
+
+static int16_t handler_track(struct dragrec *d, struct dtarget t, int i, int16_t msg, uint32_t win)
+{
+    if (t.app) {
+        struct mac68k_drag *g = t.app->drag;
+        return call_tracking(t.app, g->h[i].proc, msg, win, g->h[i].refcon, d->ref);
+    }
+    return ((drag_ntrack_fn)drag_nh[i].fn)(msg, win, drag_nh[i].refcon, d->ref);
+}
+
+static int16_t handler_receive(struct dragrec *d, struct dtarget t, int i, uint32_t win)
+{
+    if (t.app) {
+        struct mac68k_drag *g = t.app->drag;
+        return call_receive(t.app, g->h[i].proc, win, g->h[i].refcon, d->ref);
+    }
+    return ((drag_nreceive_fn)drag_nh[i].fn)(win, drag_nh[i].refcon, d->ref);
+}
+
 /* tracking messages as the drag goes from one window to another */
 static void drag_moved(struct dragrec *d, struct dtarget from, struct dtarget to)
 {
-    bool same = from.app == to.app;
-    if (from.win && from.app && !from.app->done) {
-        struct mac68k_drag *g = from.app->drag;
-        int tok = drag_enter(from.app);
-        for (int i = 0; i < DRAG_MAXH; i++) {
-            if (!handler_for(g, i, false, from.win))
+    bool same = same_program(from, to);
+    if (from.win && target_live(from)) {
+        int tok = target_enter(from);
+        for (int i = 0; i < handler_n(from) && target_live(from); i++) {
+            if (!handler_ok(from, i, false, from.win))
                 continue;
-            call_tracking(from.app, g->h[i].proc, kDragTrackingLeaveWindow, from.win, g->h[i].refcon, d->ref);
-            if (!same || !handler_for(g, i, false, to.win))
-                call_tracking(from.app, g->h[i].proc, kDragTrackingLeaveHandler, from.win, g->h[i].refcon, d->ref);
+            handler_track(d, from, i, kDragTrackingLeaveWindow, from.win);
+            if (!same || !handler_ok(from, i, false, to.win))
+                handler_track(d, from, i, kDragTrackingLeaveHandler, from.win);
         }
         drag_leave(tok);
     }
     d->win = to.win;
-    if (to.win && to.app && !to.app->done) {
-        struct mac68k_drag *g = to.app->drag;
-        int tok = drag_enter(to.app);
-        for (int i = 0; i < DRAG_MAXH; i++) {
-            if (!handler_for(g, i, false, to.win))
+    if (to.win && target_live(to)) {
+        int tok = target_enter(to);
+        for (int i = 0; i < handler_n(to) && target_live(to); i++) {
+            if (!handler_ok(to, i, false, to.win))
                 continue;
-            if (!same || !handler_for(g, i, false, from.win))
-                call_tracking(to.app, g->h[i].proc, kDragTrackingEnterHandler, to.win, g->h[i].refcon, d->ref);
-            call_tracking(to.app, g->h[i].proc, kDragTrackingEnterWindow, to.win, g->h[i].refcon, d->ref);
+            if (!same || !handler_ok(to, i, false, from.win))
+                handler_track(d, to, i, kDragTrackingEnterHandler, to.win);
+            handler_track(d, to, i, kDragTrackingEnterWindow, to.win);
         }
         drag_leave(tok);
     }
@@ -343,13 +406,12 @@ static void drag_moved(struct dragrec *d, struct dtarget from, struct dtarget to
 
 static void drag_in_window(struct dragrec *d, struct dtarget t)
 {
-    if (!t.app || t.app->done)
+    if (!target_live(t))
         return;
-    struct mac68k_drag *g = t.app->drag;
-    int tok = drag_enter(t.app);
-    for (int i = 0; i < DRAG_MAXH; i++)
-        if (handler_for(g, i, false, d->win))
-            call_tracking(t.app, g->h[i].proc, kDragTrackingInWindow, d->win, g->h[i].refcon, d->ref);
+    int tok = target_enter(t);
+    for (int i = 0; i < handler_n(t) && target_live(t); i++)
+        if (handler_ok(t, i, false, d->win))
+            handler_track(d, t, i, kDragTrackingInWindow, d->win);
     drag_leave(tok);
 }
 
@@ -371,14 +433,16 @@ static void drop_location(struct dragrec *d, const char *dir)
     d->drop_ours = true;
 }
 
-/* a path from an FSSpec (native bytes), as the drag's maker's File Manager reads it */
+/* a path from an FSSpec (native bytes) */
 static bool spec_path(struct dragrec *d, const uint8_t *spec, char *path, int cap)
 {
     Ptr g = NewPtr(70);
     if (!g)
         return false;
     memcpy(G(g), spec, 70);
-    bool ok = fm_spec_path(&d->owner->fm, g, path, cap) == noErr;
+    static struct fm_proc fm;                           /* volumes and directory IDs are the same for all */
+    (void)d;
+    bool ok = fm_spec_path(&fm, g, path, cap) == noErr;
     DisposePtr(g);
     return ok;
 }
@@ -450,9 +514,9 @@ static int16_t track_core(struct dragrec *d, Point start, int16_t mods_down, Rgn
     d->mods_down = mods_down;
     d->mods = (int16_t)em_modifiers();
     d->mouse = start;
-    struct dtarget none = { 0, NULL, false }, now = none;
+    struct dtarget none = { 0, NULL, 0, false }, now = none;
     struct dtarget t0 = drag_target(d, start, dir, sizeof dir);
-    uint32_t start_win = t0.app == app ? t0.win : 0;
+    uint32_t start_win = is_sender(d, t0) ? t0.win : 0;
     d->attrs = start_win ? kDragInsideSenderApplication | kDragInsideSenderWindow : 0;
     d->win = 0;
     RgnHandle o = NewRgn();
@@ -501,17 +565,16 @@ static int16_t track_core(struct dragrec *d, Point start, int16_t mods_down, Rgn
     if (!now.win)
         return dragNotAcceptedErr;
     uint32_t w = now.win;
-    struct mac68k_app *to = now.app;
+    struct dtarget to = now;
     drag_moved(d, now, none);                           /* leave window, leave handler */
     d->win = w;
-    drag_attrs(d, now, start_win);
-    struct mac68k_drag *g = to->drag;
+    drag_attrs(d, to, start_win);
     int16_t res = dragNotAcceptedErr;
-    int tok = drag_enter(to);
+    int tok = target_enter(to);
     for (int pass = 0; pass < 2 && res; pass++)         /* the window's own handlers, then everyone's */
-        for (int i = 0; i < DRAG_MAXH && res && !to->done; i++)
-            if (handler_for(g, i, true, w) && (g->h[i].win == w) == (pass == 0))
-                res = call_receive(to, g->h[i].proc, w, g->h[i].refcon, d->ref) ? dragNotAcceptedErr : 0;
+        for (int i = 0; i < handler_n(to) && res && target_live(to); i++)
+            if (handler_ok(to, i, true, w) && (handler_win(to, i) == w) == (pass == 0))
+                res = handler_receive(d, to, i, w) ? dragNotAcceptedErr : 0;
     drag_leave(tok);
     d->win = 0;
     return res;
@@ -526,7 +589,7 @@ static int16_t track_drag(struct dragrec *d, uint32_t evt, RgnHandle rgn)
 /* ---- the Finder's drags of icons (mac68k.h) ---- */
 int mac68k_finder_drag(char (*paths)[256], int n, RgnHandle rgn, Point start, Point *end)
 {
-    struct dragrec *d = drag_new(NULL);
+    struct dragrec *d = drag_new(NULL, 0);
     if (!d)
         return -1;
     for (int i = 0; i < n && i < DRAG_MAXI; i++) {
@@ -661,7 +724,7 @@ static void sp_DragDispatch(struct trapctx *t)
         uint32_t out = rd32(sp);
         if (!arg_ptr(t, out, 4))
             return;
-        struct dragrec *n = drag_new(app);
+        struct dragrec *n = drag_new(app, 0);
         wr32(out, n ? n->ref : 0);
         if (!n)
             res = -108;
@@ -900,4 +963,388 @@ static void sp_DragDispatch(struct trapctx *t)
     }
     if (!t->failed)
         put_res(t, sp + st->argbytes, st->resbytes, (uint32_t)res);
+}
+
+/* ---- native programs (src/toolbox/nfdrag.h, since 0.66) ----
+ * The same records and rules as the trap above; the caller is the
+ * current process, a native one. Its data are native pointers. */
+static int native_me(void) { return mac68k_hooks.proc_current ? mac68k_hooks.proc_current() : 0; }
+
+static OSErr native_install(void (*fn)(void), uint32_t win, void *rc, bool receive)
+{
+    int me = native_me(), free_at = -1;
+    if (!fn)
+        return -50;
+    for (int i = 0; i < DRAG_MAXNH; i++) {
+        if (drag_nh[i].fn == fn && drag_nh[i].proc == me && drag_nh[i].win == win && drag_nh[i].receive == receive)
+            return duplicateHandlerErr;
+        if (!drag_nh[i].fn && free_at < 0)
+            free_at = i;
+    }
+    if (free_at < 0)
+        return -108;
+    drag_nh[free_at].proc = me, drag_nh[free_at].fn = fn, drag_nh[free_at].win = win;
+    drag_nh[free_at].refcon = rc, drag_nh[free_at].receive = receive;
+    return noErr;
+}
+
+static OSErr native_remove(void (*fn)(void), uint32_t win, bool receive)
+{
+    int me = native_me();
+    for (int i = 0; i < DRAG_MAXNH; i++)
+        if (drag_nh[i].fn == fn && drag_nh[i].proc == me && drag_nh[i].win == win && drag_nh[i].receive == receive) {
+            drag_nh[i].fn = NULL;
+            return noErr;
+        }
+    return handlerNotFoundErr;
+}
+
+OSErr InstallTrackingHandler(DragTrackingHandlerProcPtr h, WindowPtr w, void *rc)
+{
+    return native_install((void (*)(void))h, w, rc, false);
+}
+OSErr InstallReceiveHandler(DragReceiveHandlerProcPtr h, WindowPtr w, void *rc)
+{
+    return native_install((void (*)(void))h, w, rc, true);
+}
+OSErr RemoveTrackingHandler(DragTrackingHandlerProcPtr h, WindowPtr w) { return native_remove((void (*)(void))h, w, false); }
+OSErr RemoveReceiveHandler(DragReceiveHandlerProcPtr h, WindowPtr w) { return native_remove((void (*)(void))h, w, true); }
+
+OSErr NewDrag(DragRef *theDrag)
+{
+    int me = native_me();
+    struct dragrec *n = me > 0 ? drag_new(NULL, me) : NULL;
+    if (theDrag)
+        *theDrag = n ? n->ref : 0;
+    return n ? noErr : -108;
+}
+
+OSErr DisposeDrag(DragRef theDrag)
+{
+    struct dragrec *d = drag_find(theDrag);
+    if (!d)
+        return badDragRefErr;
+    DisposePtr(d->ref);
+    drag_dispose(d);
+    return noErr;
+}
+
+OSErr AddDragItemFlavor(DragRef theDrag, ItemReference item, FlavorType type, const void *data, int32_t size,
+                        FlavorFlags flags)
+{
+    struct dragrec *d = drag_find(theDrag);
+    if (!d)
+        return badDragRefErr;
+    if (size < 0 || (size && !data))
+        return -50;
+    struct ditem *it = drag_item(d, item);
+    if (!it) {
+        if (d->ni >= DRAG_MAXI)
+            return -108;
+        it = &d->items[d->ni++];
+        it->ref = item;
+    }
+    if (drag_flavor(it, type))
+        return duplicateFlavorErr;
+    if (it->nf >= DRAG_MAXF)
+        return -108;
+    struct dflavor *f = &it->f[it->nf++];
+    f->type = type;
+    f->flags = flags;
+    return flavor_put_native(f, data, (uint32_t)size, 0);   /* no data: an empty flavour, not a promise */
+}
+
+OSErr SetDragItemFlavorData(DragRef theDrag, ItemReference item, FlavorType type, const void *data, int32_t size,
+                            uint32_t offset)
+{
+    struct dragrec *d = drag_find(theDrag);
+    if (!d)
+        return badDragRefErr;
+    struct ditem *it = drag_item(d, item);
+    struct dflavor *f = it ? drag_flavor(it, type) : NULL;
+    if (!it)
+        return badDragItemErr;
+    if (!f)
+        return badDragFlavorErr;
+    if (size < 0 || (size && !data))
+        return -50;
+    return flavor_put_native(f, data, (uint32_t)size, offset);
+}
+
+OSErr TrackDrag(DragRef theDrag, const EventRecord *e, RgnHandle rgn)
+{
+    struct dragrec *d = drag_find(theDrag);
+    if (!d)
+        return badDragRefErr;
+    if (!e || !rgn || !deref(rgn))
+        return -50;
+    return track_core(d, e->where, (int16_t)e->modifiers, rgn, NULL);
+}
+
+OSErr CountDragItems(DragRef theDrag, uint16_t *n)
+{
+    struct dragrec *d = drag_find(theDrag);
+    if (!d)
+        return badDragRefErr;
+    if (n)
+        *n = (uint16_t)d->ni;
+    return noErr;
+}
+
+OSErr GetDragItemReferenceNumber(DragRef theDrag, uint16_t index, ItemReference *ref)
+{
+    struct dragrec *d = drag_find(theDrag);
+    if (!d)
+        return badDragRefErr;
+    if (index < 1 || index > d->ni)
+        return badDragItemErr;
+    if (ref)
+        *ref = d->items[index - 1].ref;
+    return noErr;
+}
+
+/* the drag and its item, or the error */
+static OSErr native_item(DragRef theDrag, ItemReference item, struct dragrec **dp, struct ditem **itp)
+{
+    *dp = drag_find(theDrag);
+    if (!*dp)
+        return badDragRefErr;
+    *itp = drag_item(*dp, item);
+    return *itp ? noErr : badDragItemErr;
+}
+
+OSErr CountDragItemFlavors(DragRef theDrag, ItemReference item, uint16_t *n)
+{
+    struct dragrec *d;
+    struct ditem *it;
+    OSErr e = native_item(theDrag, item, &d, &it);
+    if (!e && n)
+        *n = (uint16_t)it->nf;
+    return e;
+}
+
+OSErr GetFlavorType(DragRef theDrag, ItemReference item, uint16_t index, FlavorType *type)
+{
+    struct dragrec *d;
+    struct ditem *it;
+    OSErr e = native_item(theDrag, item, &d, &it);
+    if (e)
+        return e;
+    if (index < 1 || index > it->nf)
+        return badDragFlavorErr;
+    if (type)
+        *type = it->f[index - 1].type;
+    return noErr;
+}
+
+OSErr GetFlavorFlags(DragRef theDrag, ItemReference item, FlavorType type, FlavorFlags *flags)
+{
+    struct dragrec *d;
+    struct ditem *it;
+    OSErr e = native_item(theDrag, item, &d, &it);
+    if (e)
+        return e;
+    struct dflavor *f = drag_flavor(it, type);
+    if (!f)
+        return badDragFlavorErr;
+    if (flags)
+        *flags = f->flags;
+    return noErr;
+}
+
+/* a flavour's data, asking a 68k sender for it if it was promised; NULL
+ * if it can't be had (the drag may be gone then too) */
+static struct dflavor *native_flavor(DragRef theDrag, ItemReference item, FlavorType type, OSErr *err)
+{
+    struct dragrec *d;
+    struct ditem *it;
+    *err = native_item(theDrag, item, &d, &it);
+    if (*err)
+        return NULL;
+    struct dflavor *f = drag_flavor(it, type);
+    if (!f) {
+        *err = badDragFlavorErr;
+        return NULL;
+    }
+    if (f->promised) {
+        drag_ask(d, it, type);
+        if (drag_find(theDrag) != d || drag_item(d, item) != it) {
+            *err = cantGetFlavorErr;
+            return NULL;
+        }
+        f = drag_flavor(it, type);
+    }
+    if (!f || f->promised) {
+        *err = cantGetFlavorErr;
+        return NULL;
+    }
+    return f;
+}
+
+OSErr GetFlavorDataSize(DragRef theDrag, ItemReference item, FlavorType type, int32_t *size)
+{
+    OSErr e;
+    struct dflavor *f = native_flavor(theDrag, item, type, &e);
+    if (size)
+        *size = f ? (int32_t)f->size : 0;
+    return e == cantGetFlavorErr ? noErr : e;          /* as the trap: unknown data has size 0 */
+}
+
+OSErr GetFlavorData(DragRef theDrag, ItemReference item, FlavorType type, void *data, int32_t *size, uint32_t offset)
+{
+    if (!size)
+        return -50;
+    OSErr e;
+    struct dflavor *f = native_flavor(theDrag, item, type, &e);
+    if (!f)
+        return e;
+    uint32_t want = *size > 0 ? (uint32_t)*size : 0, have = offset < f->size ? f->size - offset : 0;
+    uint32_t n = want < have ? want : have;
+    if (n && !data)
+        return -50;
+    if (n)
+        memcpy(data, f->data + offset, n);
+    *size = (int32_t)n;
+    return noErr;
+}
+
+OSErr GetDragItemBounds(DragRef theDrag, ItemReference item, Rect *r)
+{
+    struct dragrec *d;
+    struct ditem *it;
+    OSErr e = native_item(theDrag, item, &d, &it);
+    if (!e && r)
+        *r = it->bounds;
+    return e;
+}
+
+OSErr SetDragItemBounds(DragRef theDrag, ItemReference item, const Rect *r)
+{
+    struct dragrec *d;
+    struct ditem *it;
+    OSErr e = native_item(theDrag, item, &d, &it);
+    if (!e && r)
+        it->bounds = *r;
+    return e;
+}
+
+/* (nfdrag.h: AEDesc *) a native AEDesc: the type, then the handle */
+OSErr GetDropLocation(DragRef theDrag, void *loc)
+{
+    struct dragrec *d = drag_find(theDrag);
+    if (!d)
+        return badDragRefErr;
+    if (!loc)
+        return -50;
+    uint32_t v[2] = { (uint32_t)d->drop[0] << 24 | (uint32_t)d->drop[1] << 16 | (uint32_t)d->drop[2] << 8 | d->drop[3],
+                      (uint32_t)d->drop[4] << 24 | (uint32_t)d->drop[5] << 16 | (uint32_t)d->drop[6] << 8 | d->drop[7] };
+    memcpy(loc, v, sizeof v);
+    return noErr;
+}
+
+OSErr GetDragAttributes(DragRef theDrag, DragAttributes *flags)
+{
+    struct dragrec *d = drag_find(theDrag);
+    if (!d)
+        return badDragRefErr;
+    if (flags)
+        *flags = d->attrs;
+    return noErr;
+}
+
+OSErr GetDragMouse(DragRef theDrag, Point *mouse, Point *pinned)
+{
+    struct dragrec *d = drag_find(theDrag);
+    if (!d)
+        return badDragRefErr;
+    if (mouse)
+        *mouse = d->mouse;
+    if (pinned)
+        *pinned = d->mouse;
+    return noErr;
+}
+
+OSErr GetDragOrigin(DragRef theDrag, Point *origin)
+{
+    struct dragrec *d = drag_find(theDrag);
+    if (!d)
+        return badDragRefErr;
+    if (origin)
+        *origin = d->origin;
+    return noErr;
+}
+
+OSErr GetDragModifiers(DragRef theDrag, int16_t *now, int16_t *down, int16_t *up)
+{
+    struct dragrec *d = drag_find(theDrag);
+    if (!d)
+        return badDragRefErr;
+    if (now)
+        *now = d->mods;
+    if (down)
+        *down = d->mods_down;
+    if (up)
+        *up = d->mods_up;
+    return noErr;
+}
+
+OSErr ShowDragHilite(DragRef theDrag, RgnHandle frame, bool inside)
+{
+    struct dragrec *d = drag_find(theDrag);
+    if (!d)
+        return badDragRefErr;
+    if (!frame || !deref(frame))
+        return -50;
+    hilite_show(d, frame, inside);
+    return noErr;
+}
+
+OSErr HideDragHilite(DragRef theDrag)
+{
+    struct dragrec *d = drag_find(theDrag);
+    if (!d)
+        return badDragRefErr;
+    hilite_hide(d);
+    return noErr;
+}
+
+OSErr UpdateDragHilite(DragRef theDrag, RgnHandle rgn)
+{
+    struct dragrec *d = drag_find(theDrag);
+    if (!d)
+        return badDragRefErr;
+    if (d->hilite && rgn && deref(rgn)) {
+        RgnHandle part = NewRgn();
+        SectRgn(d->hilite, rgn, part);
+        hilite_invert(d, part);
+        DisposeRgn(part);
+    }
+    return noErr;
+}
+
+OSErr GetDragHiliteColor(WindowPtr window, RGBColor *c)
+{
+    (void)window;
+    uint32_t h = C_HILITE;
+    if (c)
+        c->red = (uint16_t)((h >> 16 & 0xff) * 0x101), c->green = (uint16_t)((h >> 8 & 0xff) * 0x101),
+        c->blue = (uint16_t)((h & 0xff) * 0x101);
+    return noErr;
+}
+
+bool WaitMouseMoved(Point initialMouse) { return wait_mouse_moved(initialMouse); }
+
+/* A native process has ended (mac68k.h): its handlers and its drags go.
+ * Its heap goes with it, so the blocks that named its drags aren't freed
+ * one by one. */
+void mac68k_drag_native_gone(int p)
+{
+    for (int i = 0; i < DRAG_MAXNH; i++)
+        if (drag_nh[i].proc == p)
+            drag_nh[i].fn = NULL;
+    for (int i = 0; i < DRAG_MAXALL; i++)
+        if (drag_all[i] && !drag_all[i]->owner && drag_all[i]->nowner == p) {
+            drag_all[i]->drop_ours = false;             /* its handle is in that heap too */
+            drag_dispose(drag_all[i]);
+        }
 }

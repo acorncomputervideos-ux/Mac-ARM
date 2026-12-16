@@ -39,6 +39,7 @@
 #include "toolbox/nfaevents.h"
 #include "toolbox/sound.h"
 #include "toolbox/nfnet.h"
+#include "toolbox/nfdrag.h"
 #include "mac68k/mac68k.h"
 #include "elfload.h"
 #include "vfs.h"
@@ -451,6 +452,26 @@ static int drag_enter(struct mac68k_app *a)
     return -1;
 }
 
+/* the same for a native process */
+static int native_enter(int p)
+{
+    if (p <= 0 || p >= MAX_PROCESSES || !procs[p].used || procs[p].done || procs[p].m68k)
+        return -1;
+    if (p == cur)
+        return -1;
+    int from = cur;
+    load_state(from, p);
+    borrowed++;
+    return from;
+}
+
+/* the native process a window is of, for the Drag Manager */
+static int window_native(uint32_t w)
+{
+    int p = owner_of(w);
+    return p > 0 && procs[p].used && !procs[p].done && !procs[p].m68k ? p : 0;
+}
+
 static void drag_leave(int from)
 {
     if (from < 0 || from >= MAX_PROCESSES)
@@ -588,6 +609,7 @@ static void reap(int p)
     if (pr->mbar)
         DisposeHandle(pr->mbar);
     if (!pr->m68k) {
+        mac68k_drag_native_gone(p);             /* its drag handlers and drags */
         fm_proc_end(&pr->fm);
         nfae_drop(&pr->ae);
     }                   /* its files closed, what it wrote written */
@@ -1006,6 +1028,8 @@ void proc_init(void)
     mac68k_hooks.window_app = window_app;
     mac68k_hooks.drag_enter = drag_enter;
     mac68k_hooks.drag_leave = drag_leave;
+    mac68k_hooks.window_native = window_native;
+    mac68k_hooks.native_enter = native_enter;
     kprintf("process: %d Toolbox calls for native applications (API %d)\n", (int)ARRAY_SIZE(nf_table),
             NF_API_VERSION);
 }

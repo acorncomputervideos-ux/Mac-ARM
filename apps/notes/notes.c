@@ -10,6 +10,11 @@
  * documents in it, and asks it to quit when shutting down; a changed note
  * asks to be saved before it closes. The Font and Size menus set the
  * typeface of a note (the whole note: TextEdit here is monostyled).
+ * Since 0.66 notes take part in drags (the Drag Manager, nfdrag.h):
+ * text dragged from any program, and text files dragged from the Finder,
+ * go in where they are dropped; selected text dragged out of a note goes
+ * to another note, another program, or the Finder as a clipping; dragged
+ * within its note, it moves.
  */
 #include "ninefold.h"
 
@@ -442,6 +447,171 @@ static void do_command(int32_t mc)
     HiliteMenu(0);
 }
 
+/* ---- drag and drop (0.66) ---- */
+static WindowPtr drag_from;                 /* the note a drag of ours started in, and what */
+static int16_t from_start, from_end;
+
+static uint32_t rd_be32(const uint8_t *p) { return (uint32_t)p[0] << 24 | (uint32_t)p[1] << 16 | (uint32_t)p[2] << 8 | p[3]; }
+
+/* a text file's contents, from an 'hfs ' flavour (an HFSFlavor, as the
+ * Finder gives it: big-endian, the FSSpec at byte 10) */
+static int32_t file_text(const uint8_t *hf, char *buf, int32_t room)
+{
+    if (rd_be32(hf) != TEXT_TYPE)
+        return -1;
+    FSSpec spec;
+    spec.vRefNum = (int16_t)(hf[10] << 8 | hf[11]);
+    spec.parID = (int32_t)rd_be32(hf + 12);
+    memcpy(spec.name, hf + 16, 64);
+    int16_t ref;
+    if (FSpOpenDF(&spec, fsRdPerm, &ref))
+        return -1;
+    int32_t n = room;
+    OSErr e = FSRead(ref, &n, buf);
+    FSClose(ref);
+    return e && e != eofErr ? -1 : n;
+}
+
+/* the drag's text: each item's 'TEXT', or its text file; how long (0: none) */
+static int32_t drag_text_of(DragRef drag, char *buf, int32_t room)
+{
+    uint16_t items = 0;
+    int32_t len = 0;
+    CountDragItems(drag, &items);
+    for (uint16_t i = 1; i <= items && len < room; i++) {
+        ItemReference item;
+        if (GetDragItemReferenceNumber(drag, i, &item))
+            continue;
+        int32_t size = room - len;
+        FlavorFlags ff;
+        if (!GetFlavorFlags(drag, item, TEXT_TYPE, &ff)) {
+            if (!GetFlavorData(drag, item, TEXT_TYPE, buf + len, &size, 0))
+                len += size;
+            continue;
+        }
+        uint8_t hf[80];
+        size = sizeof hf;
+        if (!GetFlavorData(drag, item, flavorTypeHFS, hf, &size, 0) && size == sizeof hf) {
+            int32_t got = file_text(hf, buf + len, room - len);
+            if (got > 0)
+                len += got;
+        }
+    }
+    return len;
+}
+
+static bool takes(DragRef drag)
+{
+    uint16_t items = 0;
+    CountDragItems(drag, &items);
+    for (uint16_t i = 1; i <= items; i++) {
+        ItemReference item;
+        FlavorFlags ff;
+        uint8_t hf[80];
+        int32_t size = sizeof hf;
+        if (GetDragItemReferenceNumber(drag, i, &item))
+            continue;
+        if (!GetFlavorFlags(drag, item, TEXT_TYPE, &ff))
+            return true;
+        if (!GetFlavorData(drag, item, flavorTypeHFS, hf, &size, 0) && size == sizeof hf && rd_be32(hf) == TEXT_TYPE)
+            return true;
+    }
+    return false;
+}
+
+static OSErr track_note(DragTrackingMessage msg, WindowPtr w, void *refcon, DragRef drag)
+{
+    (void)refcon;
+    if (!note_of(w))
+        return noErr;
+    DragAttributes a = 0;
+    GetDragAttributes(drag, &a);
+    if (msg == kDragTrackingEnterWindow && takes(drag) && !(a & kDragInsideSenderWindow)) {
+        SetPort(w);                             /* the frame: not round the note it comes from */
+        Rect r;
+        GetPortRect(&r);
+        RgnHandle g = NewRgn();
+        RectRgn(g, &r);
+        ShowDragHilite(drag, g, true);
+        DisposeRgn(g);
+    } else if (msg == kDragTrackingLeaveWindow) {
+        HideDragHilite(drag);
+    }
+    return noErr;
+}
+
+static OSErr receive_note(WindowPtr w, void *refcon, DragRef drag)
+{
+    static char buf[MAX_TEXT];
+    (void)refcon;
+    TEHandle te = te_of(w);
+    if (!note_of(w) || !te)
+        return dragNotAcceptedErr;
+    int32_t len = drag_text_of(drag, buf, sizeof buf);
+    if (len <= 0)
+        return dragNotAcceptedErr;
+    Point m;
+    GetDragMouse(drag, &m, 0);
+    SetPort(w);
+    GlobalToLocal(&m);
+    int16_t at = TEGetOffset(m, te);
+    DragAttributes a = 0;
+    GetDragAttributes(drag, &a);
+    bool move = drag_from == w && (a & kDragInsideSenderWindow);
+    if (move) {                                 /* within its note: it moves */
+        if (at >= from_start && at <= from_end)
+            return noErr;                       /* onto itself: nothing to do */
+        TESetSelect(from_start, from_end, te);
+        TEDelete(te);
+        if (at > from_end)
+            at = (int16_t)(at - (from_end - from_start));
+    } else if ((int32_t)rd16(deref(te) + teLength) + len > MAX_TEXT) {
+        SysBeep(1);
+        return dragNotAcceptedErr;
+    }
+    TESetSelect(at, at, te);
+    TEInsert(buf, len, te);
+    TESetSelect(at, at + len, te);
+    mark_changed(w);
+    return noErr;
+}
+
+/* the selection, dragged out of its note */
+static void drag_selection(WindowPtr w, TEHandle te, int16_t start, int16_t end, const EventRecord *e)
+{
+    DragRef drag;
+    if (NewDrag(&drag))
+        return;
+    const char *text = (const char *)G(deref(TEGetText(te))) + start;
+    uint8_t name[32];                           /* its clipping's name: the first words */
+    int k = 0;
+    while (k < end - start && k < 24 && text[k] != '\r')
+        name[1 + k] = (uint8_t)text[k], k++;
+    name[0] = (uint8_t)k;
+    OSErr err = AddDragItemFlavor(drag, 1, TEXT_TYPE, text, end - start, 0);
+    if (!err && k)
+        err = AddDragItemFlavor(drag, 1, kFlavorTypeClippingName, name, k + 1, 0);
+    /* the outline: from the selection's first line to its last */
+    int16_t lh = (int16_t)rd16(deref(te) + teLineHeight);
+    Point a = TEGetPoint(start, te), b = TEGetPoint(end, te);
+    Rect r, tr;
+    text_rect(&tr);
+    if (a.v == b.v)
+        SetRect(&r, a.h, (int16_t)(a.v - lh), b.h, b.v);
+    else
+        SetRect(&r, tr.left, (int16_t)(a.v - lh), tr.right, b.v);
+    LocalToGlobal((Point *)&r.top);
+    LocalToGlobal((Point *)&r.bottom);
+    RgnHandle g = NewRgn();
+    RectRgn(g, &r);
+    drag_from = w, from_start = start, from_end = end;
+    if (!err)
+        TrackDrag(drag, e, g);
+    drag_from = 0;
+    DisposeRgn(g);
+    DisposeDrag(drag);
+}
+
 static void mouse_down(const EventRecord *e)
 {
     WindowPtr w;
@@ -467,7 +637,14 @@ static void mouse_down(const EventRecord *e)
             Point p = e->where;
             SetPort(w);
             GlobalToLocal(&p);
-            TEClick(p, (e->modifiers & shiftKey) != 0, te_of(w));
+            TEHandle te = te_of(w);
+            int16_t s0 = (int16_t)rd16(deref(te) + teSelStart), s1 = (int16_t)rd16(deref(te) + teSelEnd);
+            int16_t off = TEGetOffset(p, te);
+            if (s0 < s1 && off > s0 && off < s1 && !(e->modifiers & shiftKey) && WaitMouseMoved(e->where)) {
+                drag_selection(w, te, s0, s1, e);   /* a press in the selection that moves: a drag */
+                break;
+            }
+            TEClick(p, (e->modifiers & shiftKey) != 0, te);
         }
         break;
     }
@@ -542,6 +719,8 @@ int main(void)
     AEInstallEventHandler(kCoreEventClass, kAEOpenApplication, do_open_app, 0, false);
     AEInstallEventHandler(kCoreEventClass, kAEOpenDocuments, do_open_docs, 0, false);
     AEInstallEventHandler(kCoreEventClass, kAEQuitApplication, do_quit, 0, false);
+    InstallTrackingHandler(track_note, 0, 0);       /* drags, into any note (0.66) */
+    InstallReceiveHandler(receive_note, 0, 0);
     while (!quitting) {
         EventRecord e;
         WindowPtr f = FrontWindow();

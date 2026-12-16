@@ -41,6 +41,7 @@
 #include "toolbox/nfaevents.h"
 #include "toolbox/sound.h"
 #include "toolbox/nfnet.h"
+#include "toolbox/nfdrag.h"
 #include "errors.h"
 
 int main(void);

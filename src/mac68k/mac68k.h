@@ -215,6 +215,13 @@ struct mac68k_hooks {
     struct mac68k_app *(*window_app)(uint32_t w);
     int (*drag_enter)(struct mac68k_app *app);
     void (*drag_leave)(int token);
+    /* Native programs in drags (since 0.66). window_native: the native
+     * process window w belongs to (window_app gave NULL), 0 if none;
+     * native_enter: make native process p the running one for a moment,
+     * as drag_enter does (what it returns goes to drag_leave). Unset: no
+     * native program takes drags. The current process is proc_current's. */
+    int (*window_native)(uint32_t w);
+    int (*native_enter)(int p);
     /* Drops on the Finder. finder_folder: whether the Finder takes a drop
      * at global (gx, gy), and in which folder (a VFS path). finder_drop:
      * take one, later, in the Finder's own time: move or copy the files at
@@ -308,6 +315,8 @@ int mac68k_ae_read(Handle ev, uint32_t *cls, uint32_t *id, char (*paths)[256], i
  * one took them, 0 if not (then *end is where the mouse came up, for the
  * Finder's own drop), -1 if there was no room for the drag. */
 int mac68k_finder_drag(char (*paths)[256], int n, RgnHandle rgn, Point start, Point *end);
+/* Native process p has ended: its drag handlers and drags go. */
+void mac68k_drag_native_gone(int p);
 /* Low memory the application sees, brought up to date (after a switch). */
 void mac68k_sync(struct mac68k_app *app);
 /* Where desk accessory files are looked for (NULL: ninefold/Apple Menu Items on the boot volume) */

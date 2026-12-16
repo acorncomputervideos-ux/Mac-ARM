@@ -32,6 +32,7 @@
 #include "toolbox/qdint.h"
 #include "toolbox/resource.h"
 #include "toolbox/sound.h"
+#include "toolbox/nfdrag.h"
 
 #include "vfs_shims.h"
 
@@ -1942,10 +1943,10 @@ static void try_app(const char *name, const char *path)
  * the Finder process 0 (here a stand-in that answers Open Documents).
  * Telegraph runs; while it waits in AESend, Courier runs. */
 static struct mac68k_app app2;
-static struct mac68k_app *tp[3] = { NULL, &app, &app2 };
+static struct mac68k_app *tp[4] = { NULL, &app, &app2, NULL };   /* 3: a native program (0.66) */
 static int running = 1;
-static GrafPtr ports[3];
-static int16_t curres[3];
+static GrafPtr ports[4];
+static int16_t curres[4];
 static struct mac68k_ae finder_ev;
 static uint32_t finder_cls, finder_id;
 static char finder_path[256];
@@ -1969,7 +1970,8 @@ static void switch_proc(int p)
     SetPort(ports[p]);
     UseResFile(curres[p]);
     mac68k_current = tp[p];
-    mac68k_sync(tp[p]);
+    if (tp[p])
+        mac68k_sync(tp[p]);
 }
 
 static OSErr t_reply(int to, Handle reply, int16_t rtid, uint8_t mode)
@@ -2165,8 +2167,102 @@ static struct mac68k_app *pw_app(uint32_t w)
 {
     for (int i = 0; i < npw; i++)
         if (pw_win[i] == w)
-            return tp[pw_proc[i]]->done ? NULL : tp[pw_proc[i]];
+            return !tp[pw_proc[i]] || tp[pw_proc[i]]->done ? NULL : tp[pw_proc[i]];
     return NULL;
+}
+/* ---- a native program, process 3 (0.66): the test itself, with C handlers */
+static int pw_native(uint32_t w)
+{
+    for (int i = 0; i < npw; i++)
+        if (pw_win[i] == w)
+            return pw_proc[i] == 3 ? 3 : 0;
+    return 0;
+}
+static int pn_enter(int p)
+{
+    if (p != 3 || p == running)
+        return -1;
+    int from = running;
+    switch_proc(p);
+    return from;
+}
+static int16_t nat_msgs[8];
+static int nat_nmsg, nat_hilites, nat_received;
+static bool nat_as_itself = true;
+static char nat_text[32], nat_kept[8];
+static DragAttributes nat_attrs;
+static OSErr nat_track(DragTrackingMessage msg, WindowPtr w, void *rc, DragRef drag)
+{
+    if (running != 3 || mac68k_current || rc != (void *)33)
+        nat_as_itself = false;
+    if (msg == kDragTrackingEnterHandler)
+        nat_nmsg = 0;
+    if (nat_nmsg < 8 && (nat_nmsg == 0 || nat_msgs[nat_nmsg - 1] != msg))
+        nat_msgs[nat_nmsg++] = msg;
+    if (msg == kDragTrackingEnterWindow) {
+        RgnHandle r = NewRgn();
+        SetRectRgn(r, 0, 0, 160, 100);
+        if (!ShowDragHilite(drag, r, true))
+            nat_hilites++;
+        DisposeRgn(r);
+    } else if (msg == kDragTrackingLeaveWindow) {
+        HideDragHilite(drag);
+    }
+    (void)w;
+    return noErr;
+}
+static OSErr nat_receive(WindowPtr w, void *rc, DragRef drag)
+{
+    uint16_t n = 0;
+    ItemReference item = 0;
+    if (running != 3 || mac68k_current || rc != (void *)44)
+        nat_as_itself = false;
+    GetDragAttributes(drag, &nat_attrs);
+    if (CountDragItems(drag, &n) || n < 1 || GetDragItemReferenceNumber(drag, 1, &item))
+        return dragNotAcceptedErr;
+    int32_t size = sizeof nat_text - 1, ksize = 4;
+    if (GetFlavorData(drag, item, FOUR_CC('T', 'E', 'X', 'T'), nat_text, &size, 0))
+        return dragNotAcceptedErr;
+    nat_text[size] = 0;
+    if (GetFlavorData(drag, item, FOUR_CC('P', 'R', 'M', 'S'), nat_kept, &ksize, 0) || ksize != 4)  /* promised */
+        return dragNotAcceptedErr;
+    nat_received++;
+    (void)w;
+    return noErr;
+}
+static bool nat_five(void)
+{
+    return nat_nmsg == 5 && nat_msgs[0] == kDragTrackingEnterHandler && nat_msgs[1] == kDragTrackingEnterWindow &&
+           nat_msgs[2] == kDragTrackingInWindow && nat_msgs[3] == kDragTrackingLeaveWindow &&
+           nat_msgs[4] == kDragTrackingLeaveHandler;
+}
+/* the native program drags from (h, v) along these steps */
+static OSErr nat_drag(int h, int v, const struct step *s, int n, const char *clip, uint32_t *drop_type)
+{
+    DragRef d = 0;
+    OSErr e = NewDrag(&d);
+    if (!e)
+        e = AddDragItemFlavor(d, 1, FOUR_CC('T', 'E', 'X', 'T'), "Native cargo", 12, 0);
+    if (!e)
+        e = AddDragItemFlavor(d, 1, FOUR_CC('P', 'R', 'M', 'S'), "kept", 4, 0);
+    if (!e && clip)
+        e = AddDragItemFlavor(d, 1, kFlavorTypeClippingName, clip, clip[0] + 1, 0);
+    if (e)
+        return e;
+    RgnHandle o = NewRgn();
+    SetRectRgn(o, (int16_t)(h - 16), (int16_t)(v - 8), (int16_t)(h + 16), (int16_t)(v + 8));
+    run_script(s, n);
+    em_input_mouse_to(h, v);
+    em_input_button(true, 0);
+    EventRecord ev = { mouseDown, 0, 0, { (int16_t)v, (int16_t)h }, 0 };
+    e = TrackDrag(d, &ev, o);
+    AEDesc loc = { 0, 0 };
+    GetDropLocation(d, &loc);
+    *drop_type = loc.descriptorType;
+    DisposeRgn(o);
+    if (DisposeDrag(d) || DisposeDrag(d) != badDragRefErr)
+        e = 1;
+    return e;
 }
 static bool pw_mine(WindowPtr w)              /* its update and activate events */
 {
@@ -2301,6 +2397,62 @@ static void test_porter_pair(const char *path)
     CHECK(line_of(d2, 1, "Took \"Crate manifest\" (TEXT) from the Finder (5 messages): all agree"),
           "Porter 2: the file, by its flavorTypeHFS flavour");
     printf("  Porter and Porter: between programs, to the Finder and from it\n");
+
+    /* A native program (0.66): its window takes Porter 1's crate, and its
+     * own drags go to Porter 2's Dock and to the Finder. */
+    mac68k_hooks.window_native = pw_native;
+    mac68k_hooks.native_enter = pn_enter;
+    mac68k_hooks.proc_current = t_current;
+    ports[3] = wmgr;
+    curres[3] = curres[1];
+    switch_proc(3);
+    Rect nr = { 360, 440, 460, 600 };
+    WindowPtr nw = NewCWindow(0, &nr, (const uint8_t *)"\x06" "Native", true, 0, (WindowPtr)-1, false, 0);
+    SetPort(nw);
+    CHECK(nw && !InstallTrackingHandler(nat_track, nw, (void *)33) && !InstallReceiveHandler(nat_receive, 0, (void *)44) &&
+          InstallReceiveHandler(nat_receive, 0, (void *)44) == duplicateHandlerErr,
+          "native: handlers installed (a second time: duplicateHandlerErr)");
+    switch_proc(1);
+    WindowPtr hit = 0;
+    FindWindow((Point){ 410, 520 }, &hit);
+    CHECK(hit == nw, "native: its window is where the drags go");
+    struct step ton[] = { { DOWN, 104, 86 }, { MOVE, 110, 90 }, { MOVE, 300, 300 }, { MOVE, 520, 410 },
+                          { MOVE, 522, 410 }, { UP, 522, 410 }, { MOVE, 522, 410 }, { MOVE, 523, 410 } };
+    drive(ton, 8);
+    CHECK(!app.crashed && nat_received == 1 && !strcmp(nat_text, "Cargo") && !memcmp(nat_kept, "kept", 4) &&
+          nat_five() && nat_hilites == 1 && nat_as_itself && !(nat_attrs & kDragInsideSenderApplication),
+          "native: took Porter 1's crate as itself, five messages, the promise asked of Porter 1 (\"%s\", %d messages)",
+          nat_text, nat_nmsg);
+    CHECK(line_of(d1, 1, "Delivered to another program (promise kept 1 time): all agree"),
+          "Porter 1: delivered to the native program, its promise kept as itself");
+
+    switch_proc(3);
+    uint32_t loc = 0;
+    struct step to2n[] = { { MOVE, 400, 400 }, { MOVE, 302, 402 }, { MOVE, 303, 402 }, { UP, 303, 402 },
+                           { MOVE, 303, 402 } };
+    OSErr ne = nat_drag(520, 410, to2n, 5, NULL, &loc);
+    CHECK(ne == noErr && running == 3 && line_of(d2, 1, "Took \"Native cargo\" from another program (5 messages): all agree"),
+          "native: its drag taken by Porter 2's Dock, Porter 2's handlers run as Porter 2 (%d)", ne);
+    int drops_before = pf_drops;
+    struct step tof[] = { { MOVE, 560, 300 }, { MOVE, 620, 300 }, { MOVE, 622, 300 }, { UP, 622, 300 },
+                          { MOVE, 622, 300 } };
+    ne = nat_drag(520, 410, tof, 5, "\x0b" "Native clip", &loc);
+    CHECK(ne == noErr && pf_drops == drops_before + 1 && !strcmp(pf_text, "Native cargo") && !strcmp(pf_name, "Native clip") &&
+          loc == FOUR_CC('f', 's', 's', ' '), "native: its drag left with the Finder as a clipping (\"%s\" called \"%s\")",
+          pf_text, pf_name);
+    struct step nowhere[] = { { MOVE, 300, 30 }, { MOVE, 301, 30 }, { UP, 301, 30 }, { MOVE, 301, 30 } };
+    ne = nat_drag(520, 410, nowhere, 4, NULL, &loc);
+    CHECK(ne == dragNotAcceptedErr, "native: dropped where nobody takes it: dragNotAcceptedErr (%d)", ne);
+    CHECK(!RemoveTrackingHandler(nat_track, nw) && RemoveTrackingHandler(nat_track, nw) == handlerNotFoundErr,
+          "native: RemoveTrackingHandler, then handlerNotFoundErr");
+    mac68k_drag_native_gone(3);
+    CHECK(RemoveReceiveHandler(nat_receive, 0) == handlerNotFoundErr, "native: its handlers go when it ends");
+    DisposeWindow(nw);
+    switch_proc(1);
+    mac68k_hooks.window_native = NULL;
+    mac68k_hooks.native_enter = NULL;
+    mac68k_hooks.proc_current = NULL;
+    printf("  Porter and a native program: drags both ways, and to the Finder\n");
 
     struct step q[] = { { CMDKEY, 'q', 0 }, { MOVE, 300, 300 } };
     drive(q, 2);

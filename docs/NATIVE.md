@@ -211,6 +211,53 @@ documents, so it quits without asking). An application without the flag
 can't be asked to quit: Shut Down asks the user to quit it by hand
 first, as before.
 
+## Drag and drop (0.66)
+
+Native applications take part in drags as 68k and PowerPC programs do
+([MAC68K.md](MAC68K.md#drags-between-programs-and-with-the-finder-062)):
+the same Drag Manager, with the calls *Inside Macintosh: Drag and Drop*
+documents under the same names, arguments and result codes
+(`src/toolbox/nfdrag.h`, in `ninefold.h`):
+
+* **Taking drags**: `InstallTrackingHandler` and `InstallReceiveHandler`
+  (for one window, or with `NULL` for all the application's windows) and
+  their `Remove` calls. The handlers are ordinary C functions. While the
+  drag is over a window the tracking handler gets enter handler, enter
+  window, in window, leave window and leave handler; when it is dropped,
+  the receive handler reads it with `CountDragItems`,
+  `GetDragItemReferenceNumber`, `CountDragItemFlavors`, `GetFlavorType`,
+  `GetFlavorFlags`, `GetFlavorDataSize` and `GetFlavorData`, and
+  `GetDragAttributes`, `GetDragMouse`, `GetDragOrigin`,
+  `GetDragModifiers`. `ShowDragHilite`, `HideDragHilite` and
+  `UpdateDragHilite` frame the place it would go. Whoever is dragging (the
+  application itself, another native, 68k or PowerPC program, or the
+  Finder), the handlers run as their own application: its port, resource
+  files and heap are current while they do.
+* **Dragging**: `NewDrag`, `AddDragItemFlavor`, `SetDragItemFlavorData`,
+  `SetDragItemBounds`, then `TrackDrag`, which follows the mouse until the
+  button comes up and returns `noErr` if a window (of any program) or
+  the Finder took the drag. `WaitMouseMoved` tells a click from the start
+  of a drag. The Finder saves a `'TEXT'` item as a text clipping (named
+  by a `'clnm'` flavour) and takes `flavorTypeHFS` files;
+  `GetDropLocation` then gives its folder as a `'fss '` descriptor.
+* From the Finder, a file comes as a `flavorTypeHFS` item: an `HFSFlavor`
+  of 80 bytes in Mac (big-endian) order, the file's `FSSpec` at byte 10.
+  Its volume reference and folder ID are the ones the native File
+  Manager uses, so `FSpOpenDF` opens it.
+
+What is Ninefold's own: a native sender gives its data when it adds a
+flavour. There is no send procedure for native senders, so they make no
+promises (data `NULL` is an empty flavour); flavours that a 68k sender
+promised are asked for when a native receiver reads them. A handler
+must not quit its application while it runs.
+
+**Notes** uses them: text dragged from any program, and text files
+dragged from the Finder, go into a note where they are dropped; selected
+text dragged out of a note goes to another note, another program's
+window, or the Finder as a clipping; dragged within its note, it moves.
+
+![Porter's crate dropped in a note, and the note's text dragged into the Finder as a clipping](media/ninefold-066-native-drags.png)
+
 ## Memory
 
 Each native application has a heap of its own (R2): a zone made with
@@ -252,6 +299,18 @@ giving them heaps of their own is R3.
   read back as a native `FSSpec`, Quit Application answered with
   `errAEEventNotHandled` and with a handler's `userCanceledErr`,
   wildcard handlers, the bounded queue, and every handle disposed of.
+* `tests/host/test_mac68k.c` (0.66) runs the native drag calls on the
+  host with the real Drag Manager: the test acts as a native program
+  with a window beside two 68k Porters and a stand-in Finder. Porter's
+  crate goes into its window (five tracking messages, the drag hilite,
+  the data read, a promised flavour asked of Porter as Porter, every
+  handler run as its own program), its own drags go into Porter's Dock
+  and to the Finder as a clipping with a `'fss '` drop location, a drop
+  nowhere gives `dragNotAcceptedErr`, and its handlers and drags go when
+  it ends.
+* In QEMU (0.66): Porter's crate dropped in a note, the note's text
+  dragged to the Finder (a clipping), and that clipping dragged from the
+  Finder back into the note.
 * `make test` builds Sketch and runs `tests/host/test_elfload.c`: the
   real loader loads `build/apps/Sketch.elf` on the host; every relocation
   is checked against the file's own relocation section (read

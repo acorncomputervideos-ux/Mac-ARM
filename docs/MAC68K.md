@@ -1292,8 +1292,9 @@ the Drag Manager disposes of it with the drag. A text clipping is a
 plain text document (type `'TEXT'`, creator `'????'`), "Clipping" if the
 drag has no name for it, which the Finder opens itself. The Finder takes
 no drops on the desktop itself or the Bin, takes one drop at a time,
-and shows no highlight while a drag is over it. Drags to and from
-native Ninefold programs (the ELF ones) aren't done.
+and shows no highlight while a drag is over it. Since 0.66 native
+Ninefold programs (the ELF ones) take part too, with the same Drag
+Manager ([NATIVE.md](NATIVE.md#drag-and-drop-066)).
 
 **Porter** takes another Porter's crate, and a file from the Finder, in
 its Dock, and gives the Finder a clipping and a manifest it promised.

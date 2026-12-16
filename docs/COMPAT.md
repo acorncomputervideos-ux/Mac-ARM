@@ -176,7 +176,8 @@ programs: styled TextEdit, `'ppat'` pixel patterns and the Drag Manager
 - **Geomys**: Ninefold now answers `Gestalt('drag')` and has the Drag
   Manager, but Geomys still stops at its build, at MacTCP's UDP (above).
   Its drags go to the Desktop and other programs, which Ninefold's Drag
-  Manager doesn't do.
+  Manager does since 0.62 (to the Finder's window and volume icons, not
+  the desktop itself).
 
 ### On the desktop (QEMU)
 

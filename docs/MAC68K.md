@@ -1151,9 +1151,9 @@ inside or outside a region; `DragPreScroll`, `DragPostScroll` and
 `GetDragModifiers`, item bounds, the drop location and
 `WaitMouseMoved`.
 
-What is Ninefold's own: drags go only between the windows of the
-program that starts them; dropped elsewhere (another program, the
-Finder, the desktop) `TrackDrag` returns `dragNotAcceptedErr`. The
+What is Ninefold's own: in 0.61 drags went only between the windows of
+the program that started them (since 0.62 they go to other programs and
+the Finder: see the next section). The
 outline is always the gray outline: a drag's image and its drawing and
 input procedures are kept but not called. `WaitMouseMoved` counts 4
 pixels as a move. `ZoomRects` and `ZoomRegion` draw nothing. **Porter**
@@ -1164,6 +1164,62 @@ onto the desktop, where it isn't accepted. In QEMU, with Porter opened
 at start-up and the crate dragged with the serial mouse, the gray
 outline followed the mouse, the Dock showed its highlight, and the drop
 was taken.
+
+## Drags between programs and with the Finder (0.62)
+
+In 0.61 a drag stayed in the program that started it. Since 0.62 it
+goes wherever the mouse takes it, as *Inside Macintosh: Drag and Drop*
+describes, in `src/mac68k/dragmgr.inc`, with the Process Manager
+(`src/toolbox/process.c`) and the Finder (`src/ui/desktop.c`,
+`src/ui/files.c`):
+
+- **Between programs.** The drags of all programs are in one table, so
+  any program the drag passes over can read it with the same `DragRef`.
+  The tracking and receive handlers of the window under the mouse are
+  called whichever program's it is, and they run *as that program*: the
+  Process Manager makes it the current process (its port, resource
+  files, heap and low memory, so its A5 world, `NewPtr` and the Toolbox
+  calls it makes are its own) while they run, on the stack of the
+  program that drags, and puts the dragging program back afterwards; no
+  process runs in between. A promised flavour is asked for in the
+  program that made the drag, the same way. `GetDragAttributes`'s
+  `kDragInsideSenderApplication` is set only over the sender's windows.
+  If a program crashes in a handler, it ends the next time it runs.
+- **Dropped on the Finder** (the Files window, a folder or volume icon
+  in it, or a volume's icon on the desktop): the drop location becomes
+  the folder, then for each item the Finder takes its `flavorTypeHFS`
+  (`'hfs '`) file - moved there on the same volume, copied from another,
+  as with the Finder's own drags - or, for a `flavorTypePromiseHFS`
+  (`'phfs'`) item, asks for the promised flavour, which the program
+  gives after making the file at the drop location; else it saves the
+  item's `'TEXT'` as a text clipping, named by its `'clnm'` flavour.
+  `TrackDrag` returns at once; the Finder moves the files in its own
+  time (within a second).
+- **The Finder's drags.** Dragging icons in the Files window is a Drag
+  Manager drag with a `flavorTypeHFS` item for each file (its type,
+  creator, Finder flags and FSSpec), so a program's window can take
+  files; dropped anywhere else, the Finder does what it did before.
+
+What is Ninefold's own: the drop location the Finder gives is a `'fss '`
+descriptor (the folder's FSSpec) where a Mac's Finder gives an alias, and
+the Drag Manager disposes of it with the drag. A text clipping is a
+plain text document (type `'TEXT'`, creator `'????'`), "Clipping" if the
+drag has no name for it, which the Finder opens itself. The Finder takes
+no drops on the desktop itself or the Bin, takes one drop at a time,
+and shows no highlight while a drag is over it. Drags to and from
+native Ninefold programs (the ELF ones) aren't done.
+
+**Porter** takes another Porter's crate, and a file from the Finder, in
+its Dock, and gives the Finder a clipping and a manifest it promised.
+The host test runs two Porters and a stand-in Finder: the crate goes
+from Porter 1 into Porter 2's Dock (Porter 2's five tracking messages
+and receive handler run as Porter 2, Porter 1's send procedure as
+Porter 1), onto the Finder (the clipping "Crate cargo", and the manifest
+Porter 1 makes in the drop location), and the Finder's drag of the
+manifest goes into Porter 2's Dock. In QEMU, the crate dropped on the
+Files window became "Crate cargo" and "Crate manifest" on the card, and
+"Crate manifest" dragged from the Files window into Porter's Dock was
+taken, with the Dock's highlight showing on the way.
 
 ## Memory (R3)
 

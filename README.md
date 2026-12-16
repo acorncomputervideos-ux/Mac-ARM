@@ -205,6 +205,11 @@ the SD card. There is no Linux underneath, and it is not SheepShaver.
 > bold text and headings), `'ppat'` pixel patterns and the Drag Manager
 > for drags between a program's own windows; Porter is the sample
 > ([docs/MAC68K.md](docs/MAC68K.md#styled-textedit-pixel-patterns-and-the-drag-manager-061)).
+> Since 0.62 drags go between programs and to and from the Finder: a
+> program's drag dropped in the Files window leaves its files, text
+> clippings or promised files there, and icons dragged from the Files
+> window can be dropped into programs' windows
+> ([docs/MAC68K.md](docs/MAC68K.md#drags-between-programs-and-with-the-finder-062)).
 > Since 0.52 programs can print: the Print Manager makes a PDF of each
 > document in a Printouts folder on the card, with shapes and text as
 > vector graphics; and Colour QuickDraw's devices, offscreen graphics

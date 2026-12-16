@@ -326,6 +326,28 @@ int main(int argc, char **argv)
     CHECK(sel_start(te) == 10 && sel_end(te) == 15, "double-click selects the word: %d..%d", sel_start(te), sel_end(te));
     TEDispose(te);
 
+    /* ---- fonts by name (0.63): the classic names give the Ninefold
+     * family with that role; Ninefold's own names still work ---- */
+    {
+        static const struct { const char *n; int16_t want; } names[] = {
+            { "Times", 20 }, { "times", 20 }, { "Helvetica", 21 }, { "Courier", 22 }, { "Monaco", 4 },
+            { "Geneva", 3 }, { "New York", 2 }, { "Chicago", 0 }, { "Arial", 21 }, { "Courier New", 22 },
+            { "Ninefold Serif", 20 }, { "Ninefold Mono", 4 }, { "Zapf Chancery", 0 }, { "Tim", 0 },
+        };
+        for (unsigned i = 0; i < sizeof names / sizeof names[0]; i++) {
+            uint8_t pn[64];
+            int16_t id = -1;
+            pn[0] = (uint8_t)strlen(names[i].n);
+            memcpy(pn + 1, names[i].n, pn[0]);
+            GetFNum(pn, &id);
+            CHECK(id == names[i].want, "GetFNum(\"%s\") = %d, not %d", names[i].n, id, names[i].want);
+        }
+        uint8_t nm[256];
+        GetFontName(20, nm);
+        CHECK(nm[0] == 14 && !memcmp(nm + 1, "Ninefold Serif", 14), "family 20 keeps its own name");
+        CHECK(RealFont(20, 24) && RealFont(20, 36) && RealFont(21, 30) && RealFont(4, 9) && !RealFont(4, 24), "Ninefold Serif has 24 and 36, Grotesque 30, Mono 9 and not 24");
+    }
+
     /* ---- styled TextEdit ---- */
     {
         TextFont(21);                       /* Ninefold Grotesque: strikes at 12 and 24 */

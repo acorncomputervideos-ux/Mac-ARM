@@ -171,13 +171,25 @@ programs: styled TextEdit, `'ppat'` pixel patterns and the Drag Manager
   and italic and code don't show differently: ArtfulType asks for the
   fonts by name (`Times`, `Monaco`), Ninefold has no fonts by those
   names, so `GetFNum` gives the system font, which has one size and no
-  italic. The first line typed in the harness is lost before ArtfulType
-  is ready for it; that is the harness, not TextEdit.
+  italic (0.63 changes that: see [below](#063)). The first line typed
+  in the harness is lost before ArtfulType is ready for it; that is the
+  harness, not TextEdit.
 - **Geomys**: Ninefold now answers `Gestalt('drag')` and has the Drag
   Manager, but Geomys still stops at its build, at MacTCP's UDP (above).
   Its drags go to the Desktop and other programs, which Ninefold's Drag
   Manager does since 0.62 (to the Finder's window and volume icons, not
   the desktop itself).
+
+### 0.63
+
+- **ArtfulType**, unchanged: since 0.63 `GetFNum` finds Ninefold's
+  families by the classic names (Times gives Ninefold Serif, Monaco
+  Ninefold Mono), and the proportional families have 30 and 36 point
+  strikes. Run in the host harness, its body text is in the serif,
+  `*italic*` is italic, `` `code` `` is in the monospaced font, and a
+  `#` heading (30 points) is bigger than a `##` or `###` one (both 24:
+  the Font Manager takes the nearest strike and doesn't scale). See
+  [MAC68K.md](MAC68K.md#fonts-by-their-classic-names-063).
 
 ### On the desktop (QEMU)
 

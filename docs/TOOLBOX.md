@@ -140,16 +140,25 @@ resource chain, in the formats documented in *Inside Macintosh: Text*.
 | Family ID | Name | Sizes (plain, bold, italic) | Made from | Plays the role of |
 |---|---|---|---|---|
 | 0 | Ninefold System | 12 | Inter SemiBold | the system font (menus, titles) |
-| 2 | Ninefold Book | 9, 10, 12, 14, 18, 24 | Caladea | a book serif (New York's number) |
-| 3 | Ninefold Sans | 9, 10, 12, 14, 18, 24 | Inter | the application font (`applFont` = 1 maps here) |
+| 2 | Ninefold Book | 9, 10, 12, 14, 18, 24, 30, 36 | Caladea | a book serif (New York's number) |
+| 3 | Ninefold Sans | 9, 10, 12, 14, 18, 24, 30, 36 | Inter | the application font (`applFont` = 1 maps here) |
 | 4 | Ninefold Mono | 9, 10, 12, 14 | JetBrains Mono | the fixed-width font |
-| 20 | Ninefold Serif | 9, 10, 12, 14, 18, 24 | Liberation Serif (Times metrics) | Times's number |
-| 21 | Ninefold Grotesque | 9, 10, 12, 14, 18, 24 | Liberation Sans (Helvetica/Arial metrics) | Helvetica's number |
+| 20 | Ninefold Serif | 9, 10, 12, 14, 18, 24, 30, 36 | Liberation Serif (Times metrics) | Times's number |
+| 21 | Ninefold Grotesque | 9, 10, 12, 14, 18, 24, 30, 36 | Liberation Sans (Helvetica/Arial metrics) | Helvetica's number |
 | 22 | Ninefold Typewriter | 9, 10, 12, 14 | Liberation Mono (Courier metrics) | Courier's number |
 
 The family numbers are the classic ones that applications ask for by
 number, so a program that asks for Times, Helvetica or Courier by number
-gets a font with matching widths. The names and the glyphs are our own
+gets a font with matching widths. Since 0.63 `GetFNum` also finds them
+by the classic names, which is Ninefold's own choice: Chicago and
+Charcoal give the system font, New York and Palatino Ninefold Book,
+Geneva Ninefold Sans, Monaco Ninefold Mono, Times (and Times New Roman)
+Ninefold Serif, Helvetica (and Arial) Ninefold Grotesque, Courier (and
+Courier New) Ninefold Typewriter. A family installed under the name
+itself comes first, and `GetFontName` still gives the Ninefold name. The Font
+Manager doesn't scale strikes: a size between two strikes gets the
+nearest one (the larger on a tie), so 30 and 36 point strikes were added
+in 0.63 for headings. The names and the glyphs are our own
 renderings: no Apple fonts are included or needed. The source fonts are
 under the SIL Open Font License 1.1, and our versions keep their
 licences and use Ninefold names (see `third_party/README.md`). The

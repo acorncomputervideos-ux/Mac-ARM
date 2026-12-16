@@ -19,7 +19,7 @@ grey() {    # family stem size style font
 
 grey "Ninefold System" system 12 plain $I/Inter-SemiBold.otf
 
-for s in 9 10 12 14 18 24; do
+for s in 9 10 12 14 18 24 30 36; do      # 30 and 36 since 0.63, for headings
     if [ $s -le 12 ]; then
         grey "Ninefold Sans" sans $s plain  $I/Inter-Medium.otf
         grey "Ninefold Sans" sans $s bold   $I/Inter-SemiBold.otf

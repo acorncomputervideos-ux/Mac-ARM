@@ -1221,6 +1221,46 @@ Files window became "Crate cargo" and "Crate manifest" on the card, and
 "Crate manifest" dragged from the Files window into Porter's Dock was
 taken, with the Dock's highlight showing on the way.
 
+## Fonts by their classic names (0.63)
+
+Programs written for the Mac ask for fonts by name: `GetFNum("\pTimes")`
+and then `TextFont` with the number. Ninefold has no fonts by Apple's
+names, so until 0.63 `GetFNum` gave 0, the system font, which has one
+size and no italic. Since 0.63 a name Ninefold has no family by finds
+the Ninefold family that plays its role:
+
+| Asked for | Gets |
+|---|---|
+| Chicago, Charcoal | Ninefold System (0) |
+| New York, Palatino | Ninefold Book (2) |
+| Geneva | Ninefold Sans (3) |
+| Monaco | Ninefold Mono (4) |
+| Times, Times New Roman | Ninefold Serif (20) |
+| Helvetica, Arial | Ninefold Grotesque (21) |
+| Courier, Courier New | Ninefold Typewriter (22) |
+
+This table is Ninefold's own choice. No Apple fonts are included: the
+families are Ninefold's renderings of fonts under the SIL Open Font
+License (see [TOOLBOX.md](TOOLBOX.md#ninefolds-fonts)). Names are
+compared without case, as `GetFNum` compares family names. A family
+installed under the name itself comes first, and `GetFontName` still
+gives the Ninefold name. Liberation Serif, Sans and Mono have the widths
+of Times New Roman, Arial and Courier New, so text laid out for those
+fits.
+
+The Font Manager doesn't scale strikes: it takes the nearest size the
+family has, the larger on a tie. Headings asked for at 26 or 30 points
+got 24, the largest strike, so 0.63 adds 30 and 36 point strikes
+(plain, bold, italic) to Ninefold Sans, Serif, Grotesque and Book.
+`System.rsrc` grows from 1.5 MB to 2.9 MB.
+
+ArtfulType, unchanged, now shows what it sets: its body in Ninefold
+Serif (it asks for Times), italic in the serif's italic, code in
+Ninefold Mono (Monaco), and headings at 30 and 24 points. The host test
+checks `GetFNum` with the classic names, with other cases, a name
+Ninefold has no role for (Zapf Chancery: 0) and part of a name (0), and
+checks that the new strikes are there with `RealFont`.
+
 ## Memory (R3)
 
 Each 68k program gets a heap of its own, as on a Mac (*Inside Macintosh:

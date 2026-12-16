@@ -210,6 +210,11 @@ the SD card. There is no Linux underneath, and it is not SheepShaver.
 > clippings or promised files there, and icons dragged from the Files
 > window can be dropped into programs' windows
 > ([docs/MAC68K.md](docs/MAC68K.md#drags-between-programs-and-with-the-finder-062)).
+> Since 0.63 programs that ask for Times, Helvetica, Courier, Geneva,
+> Monaco and the other classic fonts by name get the Ninefold family in
+> that role (no Apple fonts are included), and the proportional families
+> have 30 and 36 point sizes for headings
+> ([docs/MAC68K.md](docs/MAC68K.md#fonts-by-their-classic-names-063)).
 > Since 0.52 programs can print: the Print Manager makes a PDF of each
 > document in a Printouts folder on the card, with shapes and text as
 > vector graphics; and Colour QuickDraw's devices, offscreen graphics

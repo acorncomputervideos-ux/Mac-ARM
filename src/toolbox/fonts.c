@@ -37,6 +37,24 @@ void GetFontName(int16_t id, uint8_t *name)
         GetResInfo(h, NULL, NULL, name);
 }
 
+/* Names programs ask for that Ninefold has no fonts by (0.63): each
+ * gives the Ninefold family that plays its role, as tools/mksystem.py
+ * numbers them (the classic family numbers). Ninefold's choice: none of
+ * these fonts is in Ninefold, a family installed under the name itself
+ * comes first, and GetFontName still gives the Ninefold family's own
+ * name. Liberation Serif, Sans and Mono (Ninefold Serif,
+ * Grotesque, Typewriter) have the widths of Times New Roman, Arial and
+ * Courier New, so text set for those lays out as it should. */
+static const struct { const char *name; int16_t family; } roles[] = {
+    { "Chicago", 0 },         { "Charcoal", 0 },
+    { "New York", 2 },        { "Palatino", 2 },
+    { "Geneva", 3 },
+    { "Monaco", 4 },
+    { "Times", 20 },          { "Times New Roman", 20 },
+    { "Helvetica", 21 },      { "Arial", 21 },
+    { "Courier", 22 },        { "Courier New", 22 },
+};
+
 void GetFNum(const uint8_t *name, int16_t *id)
 {
     *id = 0;
@@ -50,6 +68,17 @@ void GetFNum(const uint8_t *name, int16_t *id)
         GetResInfo(h, &rid, NULL, nm);
         if (pstr_equal(nm, name)) {
             *id = rid;
+            return;
+        }
+    }
+    /* No family by that name: a classic name finds the family in its role. */
+    for (unsigned i = 0; i < sizeof roles / sizeof roles[0]; i++) {
+        uint8_t r[64];
+        size_t k = strlen(roles[i].name);
+        r[0] = (uint8_t)k;
+        memcpy(r + 1, roles[i].name, k);
+        if (pstr_equal(r, name) && GetResource(T_FOND, roles[i].family)) {
+            *id = roles[i].family;
             return;
         }
     }

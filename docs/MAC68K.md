@@ -740,7 +740,11 @@ taken by the trap dispatcher before the File Manager sees them.
 | 38, 39 | `TCPClose`, `TCPAbort` | closing the sending side; ending at once |
 | 40 | `TCPStatus` | the connection state, addresses, ports and unread data |
 | 42 | `TCPRelease` | the stream ends, waiting calls complete with `connectionTerminated` |
-| 20–29, 41, 43 | UDP, `TCPExtendedStat`, `TCPGlobalInfo` | `controlErr` (-17) |
+| 20 | `UDPCreate` (0.64) | a UDP stream on the application's receive buffer, its notification routine and user data; port 0 takes a free one, which is written back; a port already in use is `duplicateSocket` |
+| 21, 22 | `UDPRead`, `UDPBfrReturn` (0.64) | the next datagram is lent from the stream's buffer, with who sent it, until given back; `timeOut` is in seconds, 0 waits for ever |
+| 23 | `UDPWrite` (0.64) | one datagram from a write data structure, up to 1472 bytes (larger is `invalidLength`) |
+| 24 | `UDPRelease` (0.64) | the stream ends; its buffer is given back and waiting reads complete with `connectionTerminated` |
+| 25–29, 41, 43 | `UDPMaxMTUSize`, `UDPStatus`, the multiport calls, `TCPExtendedStat`, `TCPGlobalInfo` | `controlErr` (-17) |
 
 An asynchronous call returns at once with `ioResult` 1. Ninefold
 finishes it between the application's slices of 68k code (at most a
@@ -751,12 +755,31 @@ an ICMP report pointer. It gets `TCPDataArrival` when data come with no
 receive waiting, `TCPClosing` when the other side closes, and
 `TCPTerminate` when the connection ends. Each event is sent once, and
 before the call that reports the same thing completes. The streams close when the application quits.
+A UDP stream's notification routine (a Pascal routine with the stream,
+the event, the user data and an ICMP report pointer) gets
+`UDPDataArrival` once for each datagram that arrives while no read is
+waiting. Since 0.64 the driver also has its turn whenever the
+application calls `SystemTask`, so an application that waits for its
+ASR in a `SystemTask` loop hears it.
 
-**Not there:** UDP, and the domain name resolver (`dnr.c`'s
+**UDP (0.64).** The Multiversal Interfaces number MacTCP's UDP calls
+but leave its parameter blocks out, so `sdk68k/include/MacTCP.h` declares
+them (`UDPiopb` and its `create`, `send`, `receive` and `mtu` blocks),
+with Apple's names, under Apple's guard. The fields, in order, with
+their sizes and the 68k's two-byte alignment, were checked against the
+`MacTCP.h` of Apple's Universal Interfaces; no text of it is used, and
+the header asserts every offset. Where the published descriptions leave
+something open, these are Ninefold's own choices: datagrams are lent one
+at a time, in the order they came, until `UDPBfrReturn`; a datagram
+longer than the whole buffer is cut to fit; there is no minimum buffer
+size; and the stream's buffer only has to be given (a null buffer or a
+zero length is `invalidBufPtr`).
+
+**Not there:** the domain name resolver (`dnr.c`'s
 `OpenResolver`/`StrToAddr`, which reached code in a system file the
 Multiversal Interfaces don't describe), so names must be looked up some other way;
 `TCPGlobalInfo` and `TCPExtendedStat`, whose result blocks the
-definitions don't give; urgent data and push flags (`markFlag` and
+definitions don't give; UDP's MTU, status and multiport calls; urgent data and push flags (`markFlag` and
 `urgentFlag` are always 0); ICMP reports; and `terminReason`, which is always 0
 because its codes are not in the definitions. Completion routines and
 ASRs run between slices, not at interrupt time, which an application
@@ -771,6 +794,11 @@ Like Open Transport, it has
 not yet been tried on a real network: QEMU's Pi has no network card,
 and the host test uses a made-up one.
 
+Since 0.64 Geomys, an open-source Gopher browser for the 68k, builds
+against Ninefold's headers and browses in the host test: it asks its
+DNS server over UDP, connects with TCP and shows the menu
+([COMPAT.md](COMPAT.md#064)).
+
 **Relay** (`apps68k/retro68/relay`, creator `NfRl`) is an original
 Retro68 sample, for the 68k and (since 0.56) the PowerPC. Its
 asynchronous calls have a completion routine that MacTCP calls with the
@@ -779,8 +807,13 @@ on the 68k. It opens `.IPP` and asks for the address. It then
 fetches a page from a web server three ways: synchronously with
 `TCPRcv`, asynchronously with `PBControlAsync` and `TCPNoCopyRcv` driven
 from its event loop, counting its ASR's events, and as a server
-listening on port 7007 that echoes each caller. Last, it makes three
-mistakes on purpose (a refused port, UDP, a stream that isn't one). The address
+listening on port 7007 that echoes each caller. Then it makes three
+mistakes on purpose (a refused port, a UDP stream with no buffer, a
+stream that isn't one). Last (since 0.64) it looks up a name over UDP:
+it asks the router (the address's last byte 1) on port 53 for
+`relay.ninefold` with a DNS question it builds itself, waits in a
+`SystemTask` loop for its notification routine, reads the answer with
+`UDPRead` and gives the buffer back. The address
 in its window is `10.0.0.80:80`, which the host test's made-up network
 serves; change it and press Connect on a real network.
 

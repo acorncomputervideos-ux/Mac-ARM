@@ -19,9 +19,20 @@
  * parameter block and D0 the result), and the notification routine
  * (ASR) for TCPDataArrival, TCPClosing and TCPTerminate.
  *
- * What there isn't, because those sources leave it out: UDP (its
- * parameter blocks are not described there) and the name resolver (a
- * code resource applications load, also not described); TCPGlobalInfo
+ * UDP (since 0.64): UDPCreate, UDPRead, UDPBfrReturn, UDPWrite and
+ * UDPRelease, and the notification routine for UDPDataArrival. Those
+ * sources number UDP's calls (20 to 29) but leave its parameter blocks
+ * out; their fields, as used here, were checked against the MacTCP.h
+ * Apple published (see sdk68k/include/MacTCP.h, which declares them).
+ * What the calls do beyond that is Ninefold's reading, given in
+ * docs/MAC68K.md: UDPRead's timeOut is in seconds and 0 waits for ever;
+ * it lends one datagram at a time from the stream's buffer, in order,
+ * until UDPBfrReturn gives it back; a datagram longer than the whole
+ * buffer is cut to fit; there is no minimum buffer size.
+ *
+ * What there isn't, because those sources leave it out: UDPMaxMTUSize,
+ * UDPStatus and the multiport calls (27 to 29), and the name resolver (a
+ * code resource applications load, not described); TCPGlobalInfo
  * and TCPExtendedStat (their result blocks aren't either). Those calls
  * return controlErr. The TCPTerminate reason is given as 0: the table
  * of reasons isn't in the source. ICMP reports are not delivered.
@@ -40,9 +51,11 @@
 #define MACTCP_BUF 8192
 #define MACTCP_PEND 32
 #define MACTCP_MAGIC 0x4E665453u                /* 'NfTS': a stream */
+#define MACTCP_UDP_MAX 1472                     /* the stack sends a datagram in one Ethernet frame */
 
 enum {
-    ipctlGetAddr_ = 15, TCPCreate_ = 30, TCPPassiveOpen_ = 31, TCPActiveOpen_ = 32, TCPSend_ = 34,
+    ipctlGetAddr_ = 15, UDPCreate_ = 20, UDPRead_ = 21, UDPBfrReturn_ = 22, UDPWrite_ = 23, UDPRelease_ = 24,
+    TCPCreate_ = 30, TCPPassiveOpen_ = 31, TCPActiveOpen_ = 32, TCPSend_ = 34,
     TCPNoCopyRcv_ = 35, TCPRcvBfrReturn_ = 36, TCPRcv_ = 37, TCPClose_ = 38, TCPAbort_ = 39, TCPStatus_ = 40,
     TCPExtendedStat_ = 41, TCPRelease_ = 42, TCPGlobalInfo_ = 43,
 };
@@ -54,6 +67,7 @@ enum {
     mtControlErr = -17, mtBadUnitErr = -21,
 };
 enum { TCPClosing_ = 1, TCPTerminate_ = 3, TCPDataArrival_ = 4 };
+enum { UDPDataArrival_ = 1 };
 /* the parameter block: the header, then csParam at 32 */
 #define MT_COMPLETION 12
 #define MT_RESULT 16
@@ -75,6 +89,8 @@ struct mt_stream {
     uint32_t blen;
     uint32_t lent, lends;               /* TCPNoCopyRcv: bytes of rcvbuf lent, buffers out */
     bool told_data, told_closing, told_term;
+    bool udp;                           /* a UDP stream: h is the stack's socket */
+    bool dgram;                         /* a datagram is waiting in buf (blen bytes, from rip:rport) */
 };
 
 struct mac68k_tcp {
@@ -110,6 +126,13 @@ static struct mac68k_tcp *mt_of(struct mac68k_app *app)
 
 static void mt_drop(struct mt_stream *s)
 {
+    if (s->udp) {
+        if (s->h >= 0)
+            udp_close(s->h);
+        s->h = -1;
+        s->dgram = false;
+        return;
+    }
     if (s->listen >= 0)
         tcp_close(s->listen);
     if (s->h >= 0)
@@ -160,6 +183,16 @@ static uint8_t mt_state(struct mt_stream *s)
 /* Brings a stream up to date with the network. */
 static void mt_fill(struct mt_stream *s)
 {
+    if (s->udp) {                                   /* the next datagram, if none is waiting */
+        if (s->h >= 0 && !s->dgram) {
+            int n = udp_recv(s->h, s->buf, MACTCP_BUF, &s->rip, &s->rport);
+            if (n >= 0) {
+                s->blen = (uint32_t)n;
+                s->dgram = true;
+            }
+        }
+        return;
+    }
     if (s->listen >= 0) {                           /* a passive open: someone calling? */
         int c = tcp_accept(s->listen);
         if (c >= 0) {
@@ -234,12 +267,43 @@ static bool mt_try(struct mac68k_app *app, struct mac68k_tcp *T, uint32_t pb, in
     (void)app;
     int16_t cs = (int16_t)rd16(pb + MT_CSCODE);
     struct mt_stream *s = mt_stream_of(T, rd32(pb + MT_STREAM));
-    if (!s) {
+    if (!s || s->udp != (cs >= UDPCreate_ && cs <= UDPRelease_)) {
         *res = mtInvalidStreamPtr;
         return true;
     }
     mt_fill(s);
     switch (cs) {
+    case UDPRead_: {
+        if (s->h < 0) {
+            *res = mtConnectionDoesntExist;
+            return true;
+        }
+        if (!s->dgram)
+            return false;
+        /* lent from the stream's buffer, after what is already out; all
+         * of it if nothing is out (cut to fit if it is longer) */
+        uint32_t room = s->rcvlen > s->lent ? s->rcvlen - s->lent : 0, n = s->blen;
+        if (n > room) {
+            if (s->lends)
+                return false;                       /* wait for buffers back */
+            n = s->rcvlen;
+        }
+        if (n > 0xFFFF)
+            n = 0xFFFF;
+        uint32_t at = s->rcvbuf + s->lent;
+        memcpy(G(at), s->buf, n);
+        s->lent += n;
+        s->lends++;
+        s->dgram = false;
+        s->told_data = false;                       /* the next arrival is news */
+        wr32(pb + MT_CS + 2, s->rip);               /* remoteHost */
+        wr16(pb + MT_CS + 6, s->rport);             /* remotePort */
+        wr32(pb + MT_CS + 8, at);                   /* rcvBuff */
+        wr16(pb + MT_CS + 12, (uint16_t)n);         /* rcvBuffLen */
+        wr16(pb + MT_CS + 14, 0);                   /* secondTimeStamp */
+        *res = 0;
+        return true;
+    }
     case TCPPassiveOpen_:
     case TCPActiveOpen_:
         if (s->terminated) {
@@ -408,6 +472,12 @@ static void mt_asr(struct mac68k_app *app, struct mt_stream *s, uint16_t event)
 {
     if (!s->asr || !ok_range(s->asr, 2))
         return;
+    if (s->udp) {                               /* UDP's has no terminReason */
+        uint32_t args[4] = { s->ptr, event, s->user, 0 };
+        static const uint8_t sizes[4] = { 4, 2, 4, 4 };
+        call68k(app, s->asr, 0, args, sizes, 4);
+        return;
+    }
     uint32_t args[5] = { s->ptr, event, s->user, 0, 0 };   /* terminReason 0; no ICMP report */
     static const uint8_t sizes[5] = { 4, 2, 4, 2, 4 };
     call68k(app, s->asr, 0, args, sizes, 5);
@@ -425,6 +495,13 @@ static void mt_notify(struct mac68k_app *app, struct mac68k_tcp *T)
         if (!s->ptr || !s->asr)
             continue;
         mt_fill(s);
+        if (s->udp) {
+            if (s->dgram && !s->told_data) {
+                s->told_data = true;
+                mt_asr(app, s, UDPDataArrival_);
+            }
+            continue;
+        }
         if (s->blen && !s->told_data) {
             s->told_data = true;
             mt_asr(app, s, TCPDataArrival_);
@@ -549,7 +626,7 @@ static int16_t mt_start(struct mac68k_app *app, struct mac68k_tcp *T, struct mt_
         }
         return mtInProgress;
     }
-    case TCPSend_: case TCPRcv_: case TCPNoCopyRcv_:
+    case TCPSend_: case TCPRcv_: case TCPNoCopyRcv_: case UDPRead_:
         return mtInProgress;
     }
     return mtControlErr;
@@ -567,10 +644,49 @@ static int16_t mt_control(struct mac68k_app *app, struct mac68k_tcp *T, uint32_t
         wr32(pb + 32, net_ready() ? c.mask : 0);
         return 0;
     }
-    if (cs < TCPCreate_ || cs > TCPGlobalInfo_ || cs == TCPExtendedStat_ || cs == TCPGlobalInfo_)
-        return mtControlErr;                    /* UDP, and what the source doesn't describe */
+    bool udp = cs >= UDPCreate_ && cs <= UDPRelease_;
+    if (!udp && (cs < TCPCreate_ || cs > TCPGlobalInfo_ || cs == TCPExtendedStat_ || cs == TCPGlobalInfo_))
+        return mtControlErr;                    /* what the sources don't describe */
     if (!ok_range(pb, 102))
         return mtInvalidBufPtr;
+    if (cs == UDPCreate_) {
+        uint32_t buf = mt_cs32(pb, 0), len = mt_cs32(pb, 4);
+        if (!buf || !len || !ok_range(buf, len))
+            return mtInvalidBufPtr;
+        int i = 0;
+        while (i < MACTCP_MAX && T->s[i].ptr)
+            i++;
+        if (i == MACTCP_MAX)
+            return mtInsufficientResources;
+        uint16_t port = mt_cs16(pb, 12);
+        if (!port)
+            port = T->next_port++;
+        int h = udp_open(port);
+        if (h < 0)
+            return h == E_BUSY ? mtDuplicateSocket : mtInsufficientResources;
+        Ptr p = NewPtrClear(8);
+        if (!p) {
+            udp_close(h);
+            return mtInsufficientResources;
+        }
+        wr32(p, MACTCP_MAGIC);
+        wr32(p + 4, (uint32_t)i);
+        struct mt_stream *s = &T->s[i];
+        memset(s, 0, sizeof *s);
+        s->ptr = p;
+        s->udp = true;
+        s->h = h;
+        s->listen = -1;
+        s->lport = port;
+        s->rcvbuf = buf;
+        s->rcvlen = len;
+        s->asr = mt_cs32(pb, 8);
+        s->user = mt_cs32(pb, 14);
+        wr16(pb + MT_CS + 12, port);            /* localPort */
+        wr32(pb + MT_STREAM, p);
+        T->streams++;
+        return 0;
+    }
     if (cs == TCPCreate_) {
         uint32_t buf = mt_cs32(pb, 0), len = mt_cs32(pb, 4);
         if (!buf || !ok_range(buf, len))
@@ -598,9 +714,38 @@ static int16_t mt_control(struct mac68k_app *app, struct mac68k_tcp *T, uint32_t
         return 0;
     }
     struct mt_stream *s = mt_stream_of(T, rd32(pb + MT_STREAM));
-    if (!s)
-        return mtInvalidStreamPtr;
+    if (!s || s->udp != udp)
+        return mtInvalidStreamPtr;              /* none, or a TCP call on a UDP stream (or the other way) */
     switch (cs) {
+    case UDPWrite_: {
+        /* the datagram, gathered from the write data structure */
+        static uint8_t out[MACTCP_UDP_MAX];
+        uint32_t ip = mt_cs32(pb, 2), wds = mt_cs32(pb, 8), n = 0;
+        uint16_t port = mt_cs16(pb, 6);
+        if (!ip || !port)
+            return mtInvalidBufPtr;
+        for (int i = 0;; i++, wds += 6) {
+            if (i == 64 || !ok_range(wds, 6))
+                return mtInvalidRDS;
+            uint32_t len = rd16(wds), at = rd32(wds + 2);
+            if (!len)
+                break;
+            if (!ok_range(at, len))
+                return mtInvalidBufPtr;
+            if (n + len > MACTCP_UDP_MAX)
+                return mtInvalidLength;
+            memcpy(out + n, G(at), len);
+            n += len;
+        }
+        int r = udp_send(s->h, ip, port, out, n);
+        return r < 0 ? mtInsufficientResources : 0;
+    }
+    case UDPBfrReturn_:
+        if (s->lends)
+            s->lends--;
+        if (!s->lends)
+            s->lent = 0;                        /* all back: lend from the start again */
+        return 0;
     case TCPRcvBfrReturn_: {
         uint32_t rds = mt_cs32(pb, 10);
         for (int i = 0; i < 64 && ok_range(rds, 6) && rd16(rds); i++, rds += 6)
@@ -646,7 +791,8 @@ static int16_t mt_control(struct mac68k_app *app, struct mac68k_tcp *T, uint32_t
         wr32(pb + MT_CS + 58, 1460);            /* sendMaxSegSize */
         return 0;
     }
-    case TCPRelease_: {
+    case TCPRelease_:
+    case UDPRelease_: {                         /* the buffer comes back where it was given */
         mt_drop(s);
         /* the calls still waiting on it end */
         for (int i = 0; i < T->npend;) {
@@ -715,9 +861,10 @@ static bool mt_trap(struct mac68k_app *app, uint16_t w, uint32_t pb)
     T->calls++;
     int16_t r = mt_control(app, T, pb);
     if (r == mtInProgress) {
-        /* commandTimeoutValue (seconds, 0: none) for the receives */
+        /* commandTimeoutValue (seconds, 0: none) for TCP's receives;
+         * UDPRead's timeOut, a word of seconds (0: none) */
         int16_t cs = (int16_t)rd16(pb + MT_CSCODE);
-        uint32_t secs = cs == TCPRcv_ || cs == TCPNoCopyRcv_ ? rd8(pb + MT_CS) : 0;
+        uint32_t secs = cs == TCPRcv_ || cs == TCPNoCopyRcv_ ? rd8(pb + MT_CS) : cs == UDPRead_ ? rd16(pb + MT_CS) : 0;
         uint64_t now = em_hooks.now_us ? em_hooks.now_us() : 0;
         uint64_t deadline = secs ? now + (uint64_t)secs * 1000000 : 0;
         if (async) {

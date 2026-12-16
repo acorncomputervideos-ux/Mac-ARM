@@ -64,7 +64,7 @@ build/tests/test_mac68k build/ROM.rsrc build/System.rsrc build/tests/mac68k
 |---|---|---|---|---|
 | ArtfulType | yes | crashed in `SetCursor(GetCursor(watchCursor))`: there were no system cursors, and `SetCursor(NULL)` was not checked; then stopped on `_TEDispatch` once typed into | system cursors `CURS` 1 to 4 (original drawings), `SetCursor(NULL)` ignored, the styled TextEdit calls (`_TEDispatch`) for a monostyled record; styled TextEdit (0.61) | runs, takes typing, shows Markdown headings and inline bold from its own style runs, asks to save on Quit |
 | BigMaclock | yes | stopped on `OpenPort` | `OpenPort` and `InitPort` | runs and draws its full-screen start-up picture |
-| Geomys | no | | the Notification Manager; `sdk68k/include/MacTCP.h` (0.60) | its own copy of Apple's `MacTCP.h` clashes with the MacTCP declarations in the Multiversal Interfaces; with Ninefold's `MacTCP.h` forced in first (`-include`), whose guard makes Geomys's copy add nothing, the next stop is its DNS code, which uses MacTCP's UDP calls: neither the Multiversal Interfaces nor Ninefold's MacTCP have UDP ([0.60](#060)) |
+| Geomys | yes (0.64) | | the Notification Manager; `sdk68k/include/MacTCP.h` (0.60); MacTCP's UDP (0.64) | builds with two of GCC's newer errors made warnings again; in the host test it looks up a name over UDP, connects with TCP and shows a Gopher menu ([0.64](#064)) |
 | gray-brick | its code, yes (0.60); its resources, no | | the Time Manager and VBL tasks, `Entry2Index`, `SetPalette` glue; `sdk68k/include` headers for the Apple names it uses (`Patches.h`, `Palettes.h`, `Retrace.h`, `ok`/`cancel`, `KeyMap`, `HGetVol`, `DirCreate`, `TimerUPP`, `true32b`, `initMono`...) | its C code compiles and links unmodified (with `-Wno-error=incompatible-pointer-types`, for its pascal procedures given as `ProcPtr`); its `resources.r` needs Apple's later Rez templates (`ALRT`/`DLOG` by `*_RezTemplateVersion`, `SIZE` with `notDisplayManagerAware`, `'kind'`), which the Multiversal ones don't have and whose layouts Ninefold hasn't a source for; not run |
 | Clapkit | no | | colour pixel patterns; `sdk68k/include` headers for Apple's later names (0.60) | its CMake file names its toolchain at `~/Retro68-build`; with that there, it needs more of Apple's later interfaces than headers can give ([0.60](#060)) |
 | ssheven | yes, unmodified, with `compat/ssheven/build.sh` (0.59) | after 0.58: no Open Transport headers or libraries to build with; then `Gestalt('otan')` unanswered, a synchronous non-blocking `OTConnect` returning at once, a lost redraw behind a dialog | the Thread Manager for 68k code, `FindFolder`, `sdk68k/include` headers and glue, `Gestalt('otan')`/`('otvr')`, `OTConnect`, `ModalDialog` updates | logs in to an SSH server and works as a terminal ([below](#ssheven-059)) |
@@ -175,7 +175,8 @@ programs: styled TextEdit, `'ppat'` pixel patterns and the Drag Manager
   in the harness is lost before ArtfulType is ready for it; that is the
   harness, not TextEdit.
 - **Geomys**: Ninefold now answers `Gestalt('drag')` and has the Drag
-  Manager, but Geomys still stops at its build, at MacTCP's UDP (above).
+  Manager, but Geomys still stops at its build, at MacTCP's UDP (above;
+  since 0.64 it builds and browses: [0.64](#064)).
   Its drags go to the Desktop and other programs, which Ninefold's Drag
   Manager does since 0.62 (to the Finder's window and volume icons, not
   the desktop itself).
@@ -218,6 +219,29 @@ programs: styled TextEdit, `'ppat'` pixel patterns and the Drag Manager
   `kControlIndicatorPart` twice since 0.60 (in `MacTypes.h` and
   `ControlDefinitions.h`), which stopped its build; it is now only in
   `MacTypes.h`, and ssheven builds again. gray-brick is as in 0.60.
+- **Geomys**, unchanged, builds and browses. Ninefold's MacTCP now has
+  UDP (`UDPCreate`, `UDPRead`, `UDPBfrReturn`, `UDPWrite`,
+  `UDPRelease`), and its `MacTCP.h` declares UDP's parameter blocks,
+  which the Multiversal Interfaces leave out
+  ([MAC68K.md](MAC68K.md#mactcp-055)). With Ninefold's `MacTCP.h`
+  forced in first, as in 0.60, two errors were left, both from GCC 14
+  being stricter than the compilers Geomys was written with, not from
+  anything missing: it puts its own completion routines in a TCP
+  parameter block's `ioCompletion`, which the Multiversal Interfaces
+  type as a routine descriptor pointer (Clapkit's problem, above; on
+  the 68k both are the routine's address), and `gopherplus.c` calls
+  `atol` without including `<stdlib.h>`. Built with
+  `-Wno-error=incompatible-pointer-types
+  -Wno-error=implicit-function-declaration`, so those are warnings as
+  they used to be, it links. In the host harness, with its address
+  typed (`gopher.test`), it sends its DNS question over UDP to its
+  default server, 1.1.1.1 (the made-up network answers DNS at any
+  address for programs tried this way, and serves a Gopher menu at
+  10.0.0.80:70), connects with TCP and shows the menu: "Done – 4
+  items". It has not been tried on a real network: QEMU's Pi has no
+  network card.
+
+  ![Geomys showing a Gopher menu in the host harness](media/ninefold-064-geomys.png)
 
 ### On the desktop (QEMU)
 

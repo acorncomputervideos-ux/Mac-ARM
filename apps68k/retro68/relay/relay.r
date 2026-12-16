@@ -16,7 +16,8 @@ resource 'DITL' (128) {
         { 120, 16, 136, 664 }, StaticText { disabled, "" };
         { 144, 16, 160, 664 }, StaticText { disabled, "" };
         { 16, 16, 32, 84 }, StaticText { disabled, "Address:" };
-        { 212, 16, 228, 560 }, StaticText { disabled, "MacTCP: the .IPP driver, TCP streams, an ASR" };
+        { 212, 16, 228, 560 }, StaticText { disabled, "MacTCP: the .IPP driver, TCP and UDP streams, ASRs" };
+        { 168, 16, 184, 664 }, StaticText { disabled, "" };
     }
 };
 

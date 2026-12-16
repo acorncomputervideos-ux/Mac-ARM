@@ -374,7 +374,12 @@ static void sp_SystemEdit(struct trapctx *t)
 }
 
 /* PROCEDURE SystemTask */
-static void sp_SystemTask(struct trapctx *t) { da_tick(t->app); }
+static void sp_SystemTask(struct trapctx *t)
+{
+    da_tick(t->app);
+    if (t->app->tcp)
+        mt_poll(t->app, false);     /* a program waiting on the network in a SystemTask loop hears its ASRs */
+}
 
 /* The application ends: its accessories go with it (their windows and
  * memory are its own and go anyway; their files close). */

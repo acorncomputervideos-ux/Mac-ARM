@@ -52,9 +52,16 @@ static int fails;
 #include "net.h"
 #define FAKE_WEB 0x0A000050u
 #define FAKE_ROUTER 0x0A000001u
-enum { FC_FREE, FC_WEB, FC_REFUSED, FC_LISTENER, FC_CALLER, FC_UDP, FC_REAL };
+enum { FC_FREE, FC_WEB, FC_REFUSED, FC_LISTENER, FC_CALLER, FC_UDP, FC_REAL, FC_GOPHER };
 static const char fake_reply[] = "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: 1256\r\n\r\n";
 static const char fake_said[] = "hello from the test\r\n";
+/* a Gopher menu at 10.0.0.80:70, for programs tried from elsewhere (Geomys) */
+static const char fake_gopher[] =
+    "iA Gopher menu from the test harness\t\tfake\t70\r\n"
+    "i \t\tfake\t70\r\n"
+    "0About this server\t/about.txt\tgopher.test\t70\r\n"
+    "1Another menu\t/more\tgopher.test\t70\r\n"
+    ".\r\n";
 static struct fake_conn {
     int kind, polls;
     enum tcp_state st;
@@ -65,8 +72,10 @@ static struct fake_conn {
     uint16_t port;
     uint8_t dgram[512];
     int dlen, dwait;
+    uint32_t dip;                   /* who was asked */
     int fd;                         /* FC_REAL: a socket on the host */
 } fake[16];
+static bool trying;                     /* NINEFOLD_TRY: unattended programs from elsewhere */
 static int fake_listens, fake_callers, fake_echoed, fake_dns_asked, fake_web_requests;
 static void fake_reset(void)
 {
@@ -148,7 +157,7 @@ int tcp_connect(uint32_t ip, uint16_t port)
     uint16_t hp;
     if (bridged(ip, port, &hp))
         return real_connect(hp);
-    int h = fake_new(ip == FAKE_WEB && port == 80 ? FC_WEB : FC_REFUSED);
+    int h = fake_new(ip == FAKE_WEB && port == 80 ? FC_WEB : ip == FAKE_WEB && port == 70 && trying ? FC_GOPHER : FC_REFUSED);
     if (h >= 0)
         fake[h].st = TCP_SYN_SENT;
     return h;
@@ -170,7 +179,7 @@ enum tcp_state tcp_state(int h)
         return f->st;
     }
     if (f->st == TCP_SYN_SENT && ++f->polls >= 3) {
-        if (f->kind == FC_WEB)
+        if (f->kind == FC_WEB || f->kind == FC_GOPHER)
             f->st = TCP_ESTABLISHED;
         else
             f->st = TCP_CLOSED, f->err = E_CONNREFUSED;
@@ -184,8 +193,8 @@ bool tcp_peer(int h, uint32_t *ip, uint16_t *port)
     struct fake_conn *f = fake_of(h);
     if (!f)
         return false;
-    *ip = f->kind == FC_WEB ? FAKE_WEB : f->kind == FC_CALLER ? 0x0A000009 : FAKE_ROUTER;
-    *port = f->kind == FC_WEB ? 80 : f->kind == FC_CALLER ? 50123 : 81;
+    *ip = f->kind == FC_WEB || f->kind == FC_GOPHER ? FAKE_WEB : f->kind == FC_CALLER ? 0x0A000009 : FAKE_ROUTER;
+    *port = f->kind == FC_WEB ? 80 : f->kind == FC_GOPHER ? 70 : f->kind == FC_CALLER ? 50123 : 81;
     return true;
 }
 int tcp_send(int h, const void *data, size_t n)
@@ -221,15 +230,15 @@ int tcp_recv(int h, void *buf, size_t cap)
         ssize_t r = recv(f->fd, buf, cap, MSG_DONTWAIT);
         return r >= 0 ? (int)r : errno == EAGAIN ? E_AGAIN : E_NOTCONN;
     }
-    const char *say = f->kind == FC_WEB ? fake_reply : fake_said;
-    bool ready = f->kind == FC_WEB ? strstr(f->in, "\r\n\r\n") != NULL : true;
+    const char *say = f->kind == FC_WEB ? fake_reply : f->kind == FC_GOPHER ? fake_gopher : fake_said;
+    bool ready = f->kind == FC_WEB ? strstr(f->in, "\r\n\r\n") != NULL : f->kind == FC_GOPHER ? strstr(f->in, "\r\n") != NULL : true;
     int len = (int)strlen(say);
     if (!ready)
         return E_AGAIN;
     if (f->out >= len) {
         /* the web server closes after its reply; the caller once it has
          * heard its line back */
-        if (f->kind == FC_WEB || (f->kind == FC_CALLER && !strcmp(f->in, fake_said)))
+        if (f->kind == FC_WEB || f->kind == FC_GOPHER || (f->kind == FC_CALLER && !strcmp(f->in, fake_said)))
             return 0;
         return E_AGAIN;
     }
@@ -291,8 +300,8 @@ int udp_send(int h, uint32_t ip, uint16_t port, const void *data, size_t n)
     struct fake_conn *f = fake_of(h);
     if (!f || f->kind != FC_UDP)
         return E_INVAL;
-    if (ip != FAKE_ROUTER || port != 53 || n < 12 || n > 400)
-        return 0;                           /* nobody answers */
+    if ((ip != FAKE_ROUTER && !trying) || port != 53 || n < 12 || n > 400)
+        return 0;                           /* nobody answers (a program tried from elsewhere may ask its own server) */
     /* the DNS server's answer: the question back, and one A record */
     fake_dns_asked++;
     memcpy(f->dgram, data, n);
@@ -302,6 +311,9 @@ int udp_send(int h, uint32_t ip, uint16_t port, const void *data, size_t n)
     memcpy(f->dgram + n, answer, 16);
     f->dlen = (int)n + 16;
     f->dwait = 3;
+    f->dip = ip;
+    if (trying)
+        fprintf(stderr, "  (asked %u.%u.%u.%u:53 by UDP, %d bytes)\n", ip >> 24, ip >> 16 & 255, ip >> 8 & 255, ip & 255, (int)n);
     return (int)n;
 }
 int udp_recv(int h, void *buf, size_t cap, uint32_t *ip, uint16_t *port)
@@ -312,7 +324,7 @@ int udp_recv(int h, void *buf, size_t cap, uint32_t *ip, uint16_t *port)
     int n = f->dlen < (int)cap ? f->dlen : (int)cap;
     memcpy(buf, f->dgram, (size_t)n);
     f->dlen = 0;
-    *ip = FAKE_ROUTER;
+    *ip = f->dip;
     *port = 53;
     return n;
 }
@@ -326,7 +338,6 @@ static struct step script[1024];
 static int nscript, pos;
 static void run_script(const struct step *s, int n) { memcpy(script, s, sizeof *s * (size_t)n); nscript = n; pos = 0; }
 static int nested;                      /* another application runs while one waits in AESend */
-static bool trying;                     /* NINEFOLD_TRY: unattended programs from elsewhere */
 static bool scripted;                   /* ... while NINEFOLD_TRY_TYPE's typing is still going */
 static unsigned idle_waits;
 static void dump_screen(const char *name);
@@ -1229,8 +1240,14 @@ static void test_relay(const char *path, bool ppc)
           "PBOpen of .IPP, and ipctlGetAddr");
     CHECK(line_is(4, "Client (sync): HTTP/1.1 200 OK (66 bytes; state 8 while open; then -23005 (closing), closed 0)"),
           "synchronous TCPActiveOpen, TCPSend from a gather list, TCPStatus, TCPRcv to connectionClosing, TCPClose");
-    CHECK(line_is(7, "Errors: port 81 at 10.0.0.1: -23015 (openFailed); UDP: -17; a bad stream: -23010"),
-          "a refused connection is openFailed; UDP is controlErr; a stream that isn't one is invalidStreamPtr");
+    CHECK(line_is(7, "Errors: port 81 at 10.0.0.1: -23015 (openFailed); UDP with no buffer: -23013; a bad stream: -23010"),
+          "a refused connection is openFailed; UDPCreate without a buffer is invalidBufPtr; a stream that isn't one "
+          "is invalidStreamPtr");
+    CHECK(line_is(10, "UDP: port 49155 asked 10.0.0.1:53 for relay.ninefold, 10.0.0.1 answered 10.0.0.80 (48 bytes, "
+                      "in the stream's buffer); ASR 1; released") && fake_dns_asked == 1,
+          "UDP (0.64): UDPCreate gives a port; UDPWrite sends a DNS question from a write data structure; the "
+          "notification routine hears UDPDataArrival once; UDPRead lends the answer from the stream's buffer, "
+          "with who sent it; UDPBfrReturn; UDPRelease gives the buffer back (%d)", fake_dns_asked);
     CHECK(relay_wait(5, "Async: HTTP/1.1 200 OK (66 bytes in ", true) &&
               line_has(5, " lent buffers; ended -23005; ASR: ") && line_has(5, ", 1 closing; 4 completions)"),
           "PBControlAsync: ioResult in progress, then done; TCPNoCopyRcv and TCPRcvBfrReturn; the ASR told of the "

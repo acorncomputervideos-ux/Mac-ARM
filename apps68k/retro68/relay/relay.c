@@ -19,8 +19,12 @@
  *   4. a server on port 7007: TCPPassiveOpen, asynchronous; it echoes what
  *      a caller sends, and closes when the caller does;
  *   5. errors: a connection refused (port 81 at the address's machine),
- *      UDP (not there: controlErr) and a stream that isn't one.
- * Connect (or Return) does 1-3 and 5 again with the address as it is.
+ *      UDPCreate without a buffer, and a stream that isn't one;
+ *   6. UDP (since 0.64): a name asked of the DNS server at the address's
+ *      machine (its .1, where routers and their DNS usually are) with
+ *      UDPCreate, UDPWrite, UDPRead, UDPBfrReturn and UDPRelease; the
+ *      notification routine counts UDPDataArrival.
+ * Connect (or Return) does 1-3, 5 and 6 again with the address as it is.
  *
  * The asynchronous calls have a completion routine too. MacTCP calls it
  * as the Device Manager does, with the parameter block in A0: on the 68k
@@ -38,12 +42,12 @@
 #include <Dialogs.h>
 #include <ToolUtils.h>
 #include <Devices.h>
-#include <Multiverse.h>                 /* MacTCP's definitions are in it: Retro68 has no MacTCP.h */
+#include <MacTCP.h>                     /* Ninefold's (sdk68k/include): the Multiversal Interfaces' TCP, and UDP */
 #include <string.h>
 
 #define P(s) ((ConstStr255Param)(s))
 enum { kAppleMenu = 128, kFileMenu = 129, kQuitItem = 1 };
-enum { kConnect = 1, kAddress = 2, kDriver = 3, kSync = 4, kAsync = 5, kServer = 6, kErrors = 7 };
+enum { kConnect = 1, kAddress = 2, kDriver = 3, kSync = 4, kAsync = 5, kServer = 6, kErrors = 7, kUDP = 10 };
 
 static DialogPtr dlg;
 static TCPiopb *completed_pbs[8];
@@ -571,9 +575,12 @@ static void errors(void)
     cat(s, err == openFailed ? " (openFailed)" : "");
     if (st)
         release(st);
-    memset(&pb, 0, sizeof pb);
-    err = control(&pb, 20, NULL);               /* UDPCreate */
-    cat(s, "; UDP: ");
+    UDPiopb upb;
+    memset(&upb, 0, sizeof upb);
+    upb.ioCRefNum = ipp;
+    upb.csCode = UDPCreate;                     /* no receive buffer */
+    err = PBControlSync((ParmBlkPtr)&upb);
+    cat(s, "; UDP with no buffer: ");
     cat_num(s, err);
     memset(&pb, 0, sizeof pb);
     err = control(&pb, TCPStatus, (StreamPtr)err_buf);
@@ -582,12 +589,134 @@ static void errors(void)
     set_line(kErrors, s);
 }
 
+/* ---- 6: UDP ---- */
+
+static char udp_buf[2048];
+static int udp_arrivals;
+
+static pascal void udp_asr(StreamPtr s, unsigned short event, Ptr user, ICMPReport *icmp)
+{
+    (void)s, (void)user, (void)icmp;
+    if (event == UDPDataArrival)
+        udp_arrivals++;
+}
+
+static OSErr udp_call(UDPiopb *pb, short cs, StreamPtr s)
+{
+    pb->ioCRefNum = ipp;
+    pb->csCode = cs;
+    pb->udpStream = s;
+    pb->ioCompletion = NULL;
+    return PBControlSync((ParmBlkPtr)pb);
+}
+
+static void udp(void)
+{
+    static const char name[] = "relay.ninefold";
+    char s[256] = "UDP: ";
+    ip_addr ip, dns;
+    tcp_port port;
+    if (!ipp || !target(&ip, &port)) {
+        set_line(kUDP, "UDP: no driver or no address");
+        return;
+    }
+    dns = (ip & 0xFFFFFF00u) | 1;
+    UDPiopb pb;
+    memset(&pb, 0, sizeof pb);
+    pb.csParam.create.rcvBuff = udp_buf;
+    pb.csParam.create.rcvBuffLen = sizeof udp_buf;
+    pb.csParam.create.notifyProc = NewUDPNotifyUPP(udp_asr);
+    OSErr err = udp_call(&pb, UDPCreate, NULL);
+    if (err) {
+        cat(s, "UDPCreate ");
+        cat_num(s, err);
+        set_line(kUDP, s);
+        return;
+    }
+    StreamPtr st = pb.udpStream;
+    cat(s, "port ");
+    cat_num(s, pb.csParam.create.localPort);
+    /* a DNS question (RFC 1035): an A record for the name */
+    unsigned char q[64];
+    int n = 0;
+    static const unsigned char head[12] = { 0x4E, 0x46, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0 };
+    memcpy(q, head, 12);
+    n = 12;
+    for (const char *l = name; *l;) {
+        const char *e = l;
+        while (*e && *e != '.')
+            e++;
+        q[n++] = (unsigned char)(e - l);
+        memcpy(q + n, l, (size_t)(e - l));
+        n += (int)(e - l);
+        l = *e ? e + 1 : e;
+    }
+    q[n++] = 0;
+    q[n++] = 0, q[n++] = 1, q[n++] = 0, q[n++] = 1;
+    wdsEntry wds[2] = { { (unsigned short)n, (Ptr)q }, { 0, NULL } };
+    unsigned arrivals = udp_arrivals;
+    memset(&pb, 0, sizeof pb);
+    pb.csParam.send.remoteHost = dns;
+    pb.csParam.send.remotePort = 53;
+    pb.csParam.send.wdsPtr = (Ptr)wds;
+    err = udp_call(&pb, UDPWrite, st);
+    cat(s, " asked ");
+    cat_ip(s, dns);
+    cat(s, ":53 for ");
+    cat(s, name);
+    if (err) {
+        cat(s, ": UDPWrite ");
+        cat_num(s, err);
+    } else {
+        /* the notification routine hears of the answer before it is read */
+        for (long i = 0; i < 5000 && udp_arrivals == arrivals; i++)
+            SystemTask();
+        memset(&pb, 0, sizeof pb);
+        pb.csParam.receive.timeOut = 5;
+        err = udp_call(&pb, UDPRead, st);
+        if (err) {
+            cat(s, ": UDPRead ");
+            cat_num(s, err);
+        } else {
+            const unsigned char *a = (const unsigned char *)pb.csParam.receive.rcvBuff;
+            unsigned short len = pb.csParam.receive.rcvBuffLen;
+            cat(s, ", ");
+            cat_ip(s, pb.csParam.receive.remoteHost);
+            cat(s, " answered ");
+            if (len >= n + 16 && a[0] == 0x4E && a[1] == 0x46 && (a[3] & 15) == 0 && a[7] >= 1)
+                cat_ip(s, (ip_addr)a[len - 4] << 24 | (ip_addr)a[len - 3] << 16 | (ip_addr)a[len - 2] << 8 | a[len - 1]);
+            else
+                cat(s, "something else");
+            cat(s, " (");
+            cat_num(s, len);
+            cat(s, " bytes, ");
+            cat(s, pb.csParam.receive.rcvBuff >= udp_buf && pb.csParam.receive.rcvBuff < udp_buf + sizeof udp_buf
+                       ? "in the stream's buffer)" : "elsewhere)");
+            Ptr back = pb.csParam.receive.rcvBuff;
+            memset(&pb, 0, sizeof pb);
+            pb.csParam.receive.rcvBuff = back;
+            err = udp_call(&pb, UDPBfrReturn, st);
+            if (err) {
+                cat(s, "; UDPBfrReturn ");
+                cat_num(s, err);
+            }
+        }
+    }
+    cat(s, "; ASR ");
+    cat_num(s, (long)(udp_arrivals - arrivals));
+    memset(&pb, 0, sizeof pb);
+    err = udp_call(&pb, UDPRelease, st);
+    cat(s, err ? "; UDPRelease failed" : pb.csParam.create.rcvBuff == udp_buf ? "; released" : "; released, buffer?");
+    set_line(kUDP, s);
+}
+
 static void run_all(void)
 {
     driver();
     client_sync();
     client_async_start();
     errors();
+    udp();
 }
 
 static void do_menu(long choice)

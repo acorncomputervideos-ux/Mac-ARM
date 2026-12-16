@@ -337,6 +337,48 @@ static void assign_icons(void)
     document_icons();
 }
 
+/* The icon the Files window would show for the item at `path` (0.69: for
+ * the desktop's own items): its custom or application icon, its
+ * application's document icon, else the generic one. */
+bool files_icon_for(const char *path, const struct vfs_dirent *d, struct icon32 *out)
+{
+    struct ent e;
+    memset(&e, 0, sizeof e);
+    e.d = *d;
+    e.vol = -1;
+    e.icon = generic_for(&e);
+    bool app = !d->dir && kind_of(&e) == K_APP, custom = !d->dir && (d->finder_flags & kHasCustomIcon);
+    if (d->rsrc_size && (app || custom)) {
+        if (app)
+            dt_add_appl(path, d);
+        int16_t saved = CurResFile(), ref = OpenResFilePath(path);
+        if (ref >= 0) {
+            take_family(&e, custom ? kCustomIconResource : icon_bundle_id(FOURCC('A', 'P', 'P', 'L'), NULL));
+            CloseResFile(ref);
+        }
+        UseResFile(saved);
+    }
+    if (!e.own && is_document(&e)) {
+        struct vfs_volume *v;
+        const char *rel;
+        int vol = -1;
+        if (!vfs_resolve(path, &v, &rel))
+            for (int i = 0; i < vfs_volume_count(); i++)
+                if (vfs_volume(i) == v)
+                    vol = i;
+        struct icon32 *ic = kmalloc(sizeof *ic);
+        if (ic && dt_get_icon(d->creator, d->type, vol, ic))
+            e.own = ic;
+        else
+            kfree(ic);
+    }
+    const struct icon32 *src = e.own ? e.own : generic_icon(e.icon);
+    if (src)
+        *out = *src;
+    kfree(e.own);
+    return src != NULL;
+}
+
 bool files_desktop_changed(void)
 {
     if (dt_generation() == icons_gen)
@@ -383,6 +425,17 @@ static void draw_small_icon(int x, int y, const struct icon32 *ic, bool selected
 }
 
 /* ---- listing --------------------------------------------------------------- */
+/* Is the window showing a volume's top level ("/NAME")? */
+static bool at_volume_root(void)
+{
+    if (cwd[0] != '/' || !cwd[1])
+        return false;
+    for (const char *c = cwd + 1; *c; c++)
+        if (*c == '/')
+            return false;
+    return true;
+}
+
 static int collect(void *ctx, const struct vfs_dirent *d)
 {
     (void)ctx;
@@ -390,6 +443,8 @@ static int collect(void *ctx, const struct vfs_dirent *d)
      * hidden/invisible items, as the Finder would. */
     if (d->name[0] == '.' || d->hidden)
         return 0;
+    if (!strcmp(d->name, DESKTOP_FOLDER) && at_volume_root())
+        return 0;                               /* its items are on the desktop (0.69) */
     if (nents >= MAX_ENTS) {
         truncated = true;
         return 1;

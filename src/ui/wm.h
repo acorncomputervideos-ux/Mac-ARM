@@ -77,9 +77,13 @@ void files_take(rect_t r, const char *dir, char (*paths)[256], int n);
 void files_clipping(const char *dir, const uint8_t *text, uint32_t len, const char *name);
 /* What a drop at global (gx, gy) lands on: the desktop's card or Bin
  * icon (not covered by a window), or nothing. */
-enum { DROP_NONE, DROP_VOLUME, DROP_BIN };
+enum { DROP_NONE, DROP_VOLUME, DROP_BIN, DROP_DESKTOP };
+/* Items on the desktop are kept in this folder at the top of the boot
+ * card, as a Mac's Finder keeps them in its Desktop Folder (0.69). */
+#define DESKTOP_FOLDER "Desktop Folder"
 /* What a drag ends on at (gx, gy): a volume's desktop icon (its top
- * folder in dir), the Bin, or nothing. */
+ * folder in dir), the Bin, the desktop itself or a folder on it
+ * (DROP_DESKTOP: the folder in dir), or nothing. */
 int desktop_drop_target(int gx, int gy, char *dir, int cap);
 
 /* Alerts the Files window puts up ('ALRT' resources in tools/mkrom.py). */
@@ -93,6 +97,9 @@ void files_volumes_changed(void);
 void files_open_bin(void);                /* the boot card's Bin, in the Files window */
 void files_move_to_bin(void);             /* the selection */
 void files_bin_paths(char (*paths)[256], int n);   /* these files, from a program's drag (0.68) */
+struct icon32;
+struct vfs_dirent;
+bool files_icon_for(const char *path, const struct vfs_dirent *d, struct icon32 *out);  /* the desktop's items */
 void files_put_away(void);                /* the selection in a Bin: back where it came from */
 int files_empty_bin(void);                /* 0 or the first error */
 bool files_has_selection(void);           /* one or more items (R1d: any number) */

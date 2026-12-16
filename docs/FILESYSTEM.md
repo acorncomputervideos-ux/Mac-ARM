@@ -509,6 +509,22 @@ in `ninefold/Desktop Pictures` ([APPEARANCE.md](APPEARANCE.md)).
   **File ▸ Get Info** shows the card and volume details. **File ▸
   Duplicate**, **File ▸ Move to Bin**, **Special ▸ Empty Bin** and Return
   to rename are described in the milestone 7g section.
+* **Items on the desktop (0.69).** Drop files or folders on the desktop
+  itself and they stay there, as on a Mac: the Finder keeps them in a
+  folder called `Desktop Folder` at the top of the boot card (made the
+  first time something is dropped), which the card's window does not
+  list, and shows them by name in columns to the left of the disks.
+  From the boot card they move there; from another disk they are copied.
+  Programs' drags dropped on the desktop leave their files and text
+  clippings there too. Double-click an item (or File ▸ Open) to open it;
+  drag it into a window, onto a folder on the desktop, to a disk, to the
+  Bin, or into a program's window. File ▸ Move to Bin and
+  Command-Delete work on a desktop item selected; Put Away brings it
+  back from the Bin. The desktop is read again every two seconds, so
+  files a program saves there appear. Icons are placed in order rather
+  than where they were dropped, and at most 40 are shown.
+
+![Porter's crate dropped on the desktop: its two files there](media/ninefold-069-desktop-items.png)
 * **System menu ▸ Desktop Settings...** has colour swatches and the
   picture mode (none, tile, centre, fill), with a live preview. Changes save to `settings.txt` straight
   away; if the volume is read-only it says so in red.

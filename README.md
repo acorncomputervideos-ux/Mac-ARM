@@ -210,6 +210,10 @@ the SD card. There is no Linux underneath, and it is not SheepShaver.
 > clippings or promised files there, and icons dragged from the Files
 > window can be dropped into programs' windows
 > ([docs/MAC68K.md](docs/MAC68K.md#drags-between-programs-and-with-the-finder-062)).
+> Since 0.69 the desktop keeps what you drop on it, as a Mac's does:
+> files from the Finder's windows and programs' drags stay there as
+> icons, kept in a Desktop Folder on the card
+> ([docs/FILESYSTEM.md](docs/FILESYSTEM.md#in-the-desktop)).
 > Since 0.68 files a program drags onto the Bin go in the Bin, and Put
 > Away brings them back.
 > Since 0.67 the Finder frames the folder, volume or window a program's

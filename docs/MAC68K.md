@@ -1290,8 +1290,10 @@ What is Ninefold's own: the drop location the Finder gives is a `'fss '`
 descriptor (the folder's FSSpec) where a Mac's Finder gives an alias, and
 the Drag Manager disposes of it with the drag. A text clipping is a
 plain text document (type `'TEXT'`, creator `'????'`), "Clipping" if the
-drag has no name for it, which the Finder opens itself. The Finder takes
-no drops on the desktop itself (Ninefold has no desktop folder), and
+drag has no name for it, which the Finder opens itself. Since 0.69 a
+drop on the desktop itself goes in the Desktop Folder, whose items the
+desktop shows (see [FILESYSTEM.md](FILESYSTEM.md#in-the-desktop)); a
+folder on the desktop is a drop target like one in a window. The Finder
 takes one drop at a time. Since 0.68 the Bin takes a drag's files
 (`flavorTypeHFS` items): each goes in its own volume's Bin, as if
 dragged there in the Finder, so Put Away brings it back; text and other

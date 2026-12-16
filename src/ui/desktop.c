@@ -855,8 +855,45 @@ static bool web_browser_path(char *out, int cap)
 
 static int desk_icons(void) { return SEL_VOL + MIN(MAX(vfs_volume_count() - 1, 0), MAX_DESK_VOLS); }
 
+/* ---- Items on the desktop (0.69) ----
+ * Kept in "Desktop Folder" at the top of the boot card, as a Mac's Finder
+ * keeps them, and shown by name in columns to the left of the disks. */
+#define SEL_DESK 100
+#define DESK_MAX 40
+struct desk_item {
+    char name[VFS_MAX_NAME];
+    bool dir, has_ic;
+    struct icon32 ic;
+};
+static struct desk_item *desk;                  /* DESK_MAX of them */
+static int ndesk;
+
+static int desk_rows(void) { return MAX(1, (screen.h - MENU_H - 40) / 70); }
+
+static bool desk_folder(char *out, int cap)
+{
+    struct vfs_volume *v = vfs_volume(0);
+    if (!v)
+        return false;
+    ksnprintf(out, (size_t)cap, "/%s/%s", v->name, DESKTOP_FOLDER);
+    return true;
+}
+
+static bool desk_path(int k, char *out, int cap)
+{
+    char dir[80];
+    if (k < 0 || k >= ndesk || !desk_folder(dir, sizeof dir))
+        return false;
+    ksnprintf(out, (size_t)cap, "%s/%s", dir, desk[k].name);
+    return true;
+}
+
 static rect_t icon_rect(int i)
 {
+    if (i >= SEL_DESK) {
+        int k = i - SEL_DESK, rows = desk_rows();
+        return R(screen.w - 80 - 90 * (k / rows + 1), MENU_H + 20 + (k % rows) * 70, 64, 56);
+    }
     int x = screen.w - 80;
     if (i == SEL_BIN)
         return R(x, screen.h - 80, 64, 56);
@@ -968,6 +1005,13 @@ static void draw_desktop(void)
         static struct icon32 *web;
         draw_icon32(SEL_WEB, rom_icon(IC_WEB, &web), "Web Browser");
     }
+    for (int k = 0; k < ndesk; k++) {
+        static char label[64];                  /* a long name, shortened to fit its column */
+        ksnprintf(label, sizeof label, "%s", desk[k].name);
+        for (size_t n = strlen(label); n > 4 && gfx_text_width(label) > 86; n--)
+            memcpy(label + n - 4, "...", 4);
+        draw_icon32(SEL_DESK + k, desk[k].has_ic ? &desk[k].ic : NULL, label);
+    }
     bool full = files_bin_count() > 0;
     draw_rom_icon(SEL_BIN, full ? IC_BIN_FULL : IC_BIN_EMPTY, full ? &bin_full_pm : &bin_pm, "Bin");
 }
@@ -995,10 +1039,75 @@ static void repaint_desktop(void)
 static void repaint_icons(void)
 {
     RgnHandle r = NewRgn();
-    rect_t ir = icon_rect(SEL_SD);
-    SetRectRgn(r, (int16_t)(ir.x - 40), (int16_t)ir.y, (int16_t)screen.w, (int16_t)screen.h);
+    rect_t ir = icon_rect(ndesk ? SEL_DESK + ndesk - 1 : SEL_SD);
+    SetRectRgn(r, (int16_t)(ir.x - 40), (int16_t)icon_rect(SEL_SD).y, (int16_t)screen.w, (int16_t)screen.h);
     PaintOne(0, r);
     DisposeRgn(r);
+}
+
+/* Read the Desktop Folder again; if its items changed, show them. */
+struct desk_list { struct vfs_dirent *d; int n; };
+
+static int desk_collect(void *ctx, const struct vfs_dirent *d)
+{
+    struct desk_list *l = ctx;
+    if (d->name[0] == '.' || d->hidden)
+        return 0;
+    if (l->n >= DESK_MAX)
+        return 1;
+    l->d[l->n++] = *d;
+    return 0;
+}
+
+static int desk_cmp(const char *a, const char *b)
+{
+    for (;; a++, b++) {
+        int x = *a >= 'A' && *a <= 'Z' ? *a + 32 : *a, y = *b >= 'A' && *b <= 'Z' ? *b + 32 : *b;
+        if (x != y || !x)
+            return x - y;
+    }
+}
+
+static void desk_rescan(void)
+{
+    char dir[80], path[340];
+    if (!desk && !(desk = kzalloc(sizeof *desk * DESK_MAX)))
+        return;
+    struct desk_list l = { kmalloc(sizeof(struct vfs_dirent) * DESK_MAX), 0 };
+    if (!l.d)
+        return;
+    if (desk_folder(dir, sizeof dir))
+        vfs_list(dir, desk_collect, &l);
+    for (int i = 1; i < l.n; i++)               /* by name */
+        for (int j = i; j > 0 && desk_cmp(l.d[j - 1].name, l.d[j].name) > 0; j--) {
+            struct vfs_dirent t = l.d[j];
+            l.d[j] = l.d[j - 1];
+            l.d[j - 1] = t;
+        }
+    bool same = l.n == ndesk;
+    for (int i = 0; same && i < l.n; i++)
+        same = !strcmp(l.d[i].name, desk[i].name) && l.d[i].dir == desk[i].dir;
+    if (!same) {
+        int old = ndesk;
+        for (int i = 0; i < l.n; i++) {
+            ksnprintf(desk[i].name, sizeof desk[i].name, "%s", l.d[i].name);
+            desk[i].dir = l.d[i].dir;
+            ksnprintf(path, sizeof path, "%s/%s", dir, l.d[i].name);
+            desk[i].has_ic = files_icon_for(path, &l.d[i], &desk[i].ic);
+        }
+        ndesk = l.n;
+        if (icon_sel >= SEL_DESK)
+            icon_sel = SEL_NONE;
+        if (old || ndesk)
+            repaint_desktop();
+    }
+    kfree(l.d);
+}
+
+/* The desktop item selected (an index), or -1. */
+static int selected_desk_item(void)
+{
+    return icon_sel >= SEL_DESK && icon_sel < SEL_DESK + ndesk ? icon_sel - SEL_DESK : -1;
 }
 
 /* Everything: after the fonts or the desktop picture changed. */
@@ -1132,8 +1241,9 @@ static void volumes_changed(void)
     seen = vfs_generation();
     dt_reset();
     files_volumes_changed();
-    if (icon_sel >= desk_icons())
+    if (icon_sel >= desk_icons() && icon_sel < SEL_DESK)
         icon_sel = SEL_NONE;
+    desk_rescan();                              /* the boot card may be new */
 }
 
 /* The Web Browser icon, double-clicked. */
@@ -1241,6 +1351,9 @@ static void new_folder(void)
 }
 
 static void files_opened(int k);
+static void open_desk_item(int k);
+static void bin_desk_item(int k);
+static bool finder_folder(int gx, int gy, char *dir, int cap);
 static void repaint_icons(void);
 
 /* Call fn(arg) with the Files window's port current. */
@@ -1298,6 +1411,8 @@ static void adjust_menus(void)
         DisableItem(f, I_DUPLICATE);
         DisableItem(f, I_MOVE_TO_BIN);
     }
+    if (kind_of(FrontWindow()) != WIN_FILES && selected_desk_item() >= 0)
+        EnableItem(f, I_MOVE_TO_BIN);           /* an item on the desktop */
     bool desk_vol = selected_volume() >= 0 && kind_of(FrontWindow()) != WIN_FILES;
     if ((can && files_showing_bin()) || desk_vol)
         EnableItem(f, I_PUT_AWAY);
@@ -1354,6 +1469,8 @@ static void do_command(int32_t choice)
         } else if (item == I_OPEN) {
             if (kind_of(FrontWindow()) == WIN_FILES)
                 files_opened(files_open_selection());
+            else if (selected_desk_item() >= 0)
+                open_desk_item(selected_desk_item());
             else
                 open_volume();
         } else if (item == I_OPEN_VOLUME) {
@@ -1368,6 +1485,8 @@ static void do_command(int32_t choice)
             SetPort(save);
             sync_controls(WIN_FILES);
             refresh(WIN_FILES);
+        } else if (item == I_MOVE_TO_BIN && kind_of(FrontWindow()) != WIN_FILES && selected_desk_item() >= 0) {
+            bin_desk_item(selected_desk_item());
         } else if (item == I_MOVE_TO_BIN && kind_of(FrontWindow()) == WIN_FILES) {
             files_move_to_bin();
             sync_controls(WIN_FILES);
@@ -1567,6 +1686,7 @@ static void content_click(WindowPtr w, Point p, uint32_t when)
             redraw_now(w);
             if (drag_begins(w, p)) {
                 k = files_drag(r, p.h, p.v, gp.h - p.h, gp.v - p.v);
+                desk_rescan();                  /* dropped on the desktop? */
                 repaint_icons();                /* the Bin may be full now */
             } else {
                 files_click_up();
@@ -1637,7 +1757,22 @@ int desktop_drop_target(int gx, int gy, char *dir, int cap)
             return DROP_VOLUME;
         }
     }
-    return DROP_NONE;
+    if (rect_contains(icon_rect(SEL_WEB), gx, gy) && web_browser_path(NULL, 0))
+        return DROP_NONE;
+    /* A folder on the desktop; else the desktop itself, which is the
+     * Desktop Folder (made the first time it is needed). */
+    for (int k = 0; k < ndesk; k++)
+        if (desk[k].dir && rect_contains(icon_rect(SEL_DESK + k), gx, gy))
+            return desk_path(k, dir, cap) ? DROP_DESKTOP : DROP_NONE;
+    struct vfs_volume *boot = vfs_volume(0);
+    if (!boot || boot->kind != VFS_FAT || !boot->writable || !desk_folder(dir, cap))
+        return DROP_NONE;
+    static bool made;
+    struct vfs_dirent st;
+    if (!made && vfs_stat(dir, &st) && vfs_mkdir(dir))
+        return DROP_NONE;
+    made = true;
+    return DROP_DESKTOP;
 }
 
 /* ---- Drops from programs (the Drag Manager, 0.62) ----
@@ -1674,7 +1809,7 @@ static bool finder_folder(int gx, int gy, char *dir, int cap)
     int where = desktop_drop_target(gx, gy, dir, cap);
     if (where == DROP_BIN)                      /* files only: the Drag Manager sees to that (0.68) */
         ksnprintf(dir, (size_t)cap, "%s", MAC68K_BIN_DIR);
-    return where == DROP_VOLUME || where == DROP_BIN;
+    return where == DROP_VOLUME || where == DROP_BIN || where == DROP_DESKTOP;
 }
 
 /* While a program's drag is over a place the Finder takes drops in, that
@@ -1726,6 +1861,11 @@ static void finder_hilite(int gx, int gy, bool on)
                 if ((where == DROP_VOLUME && icon_volume(i) && rect_contains(icon_rect(i), gx, gy)) ||
                     (where == DROP_BIN && i == SEL_BIN)) {
                     box = icon_rect(i);
+                    want = true;
+                }
+            for (int k = 0; k < ndesk && !want; k++)  /* a folder on the desktop (the desktop itself: no frame) */
+                if (where == DROP_DESKTOP && desk[k].dir && rect_contains(icon_rect(SEL_DESK + k), gx, gy)) {
+                    box = icon_rect(SEL_DESK + k);
                     want = true;
                 }
         }
@@ -1791,7 +1931,76 @@ static void take_drop(void)
     drop_q.text = NULL;
     drop_q.on = false;
     refresh(WIN_FILES);
+    desk_rescan();
     repaint_icons();
+}
+
+/* An item on the desktop, double-clicked or File > Open: as in a window. */
+static void open_desk_item(int k)
+{
+    char path[340];
+    enum win_kind kind;
+    if (!desk_path(k, path, sizeof path) || files_open_path(path, &kind))
+        return;
+    if (desk[k].dir)
+        open_kind(WIN_FILES);                   /* shows it */
+    files_opened(kind);
+}
+
+/* Desktop items to the Bin (File > Move to Bin, Command-Delete, a drag). */
+static void bin_desk_item(int k)
+{
+    static char paths[1][256];
+    if (!desk_path(k, paths[0], sizeof paths[0]))
+        return;
+    files_bin_paths(paths, 1);
+    icon_sel = SEL_NONE;
+    desk_rescan();
+    repaint_icons();
+    refresh(WIN_FILES);
+}
+
+/* A desktop item dragged: into a program's window (the Drag Manager), the
+ * Bin, a disk, a folder on the desktop or in a Files window. */
+static void drag_desk_item(int k, Point start)
+{
+    static char paths[1][256];
+    if (!desk_path(k, paths[0], sizeof paths[0]))
+        return;
+    rect_t ir = icon_rect(SEL_DESK + k);
+    RgnHandle o = NewRgn();
+    SetRectRgn(o, (int16_t)ir.x, (int16_t)ir.y, (int16_t)(ir.x + ir.w), (int16_t)(ir.y + ir.h));
+    Point end = start;
+    int took = mac68k_finder_drag(paths, 1, o, start, &end);
+    int32_t off;
+    if (took < 0) {
+        Rect anywhere = { -32000, -32000, 32000, 32000 };
+        off = DragGrayRgn(o, start, &anywhere, &anywhere, 0);
+    } else {
+        off = (int32_t)((uint32_t)(uint16_t)(end.v - start.v) << 16 | (uint16_t)(end.h - start.h));
+    }
+    DisposeRgn(o);
+    if (took == 1 || off == (int32_t)0x80008000 || off == 0)
+        return;
+    last_click_icon = SEL_NONE;                 /* a drag, not the first click of a double-click */
+    int ex = start.h + (int16_t)(off & 0xffff), ey = start.v + (int16_t)(off >> 16);
+    char dir[300], here[300];
+    int where = desktop_drop_target(ex, ey, dir, sizeof dir);
+    if (where == DROP_BIN) {
+        bin_desk_item(k);
+        return;
+    }
+    desk_folder(here, sizeof here);
+    bool go = where == DROP_VOLUME || (where == DROP_DESKTOP && strcmp(dir, here) && strcmp(dir, paths[0]));
+    if (where == DROP_NONE && finder_folder(ex, ey, dir, sizeof dir) && strcmp(dir, MAC68K_BIN_DIR))
+        go = true;                              /* a Files window */
+    if (!go)
+        return;
+    rect_t r = wins[WIN_FILES] ? outer_of(wins[WIN_FILES]) : R(100, 100, 400, 300);
+    files_take(r, dir, paths, 1);
+    desk_rescan();
+    repaint_icons();
+    refresh(WIN_FILES);
 }
 
 static void desk_click(const EventRecord *e)
@@ -1800,12 +2009,22 @@ static void desk_click(const EventRecord *e)
     for (int i = 0; i < desk_icons(); i++)
         if (rect_contains(icon_rect(i), e->where.h, e->where.v) && (i != SEL_WEB || web_browser_path(NULL, 0)))
             hit = i;
+    for (int k = 0; k < ndesk; k++)
+        if (rect_contains(icon_rect(SEL_DESK + k), e->where.h, e->where.v))
+            hit = SEL_DESK + k;
     bool dbl = hit != SEL_NONE && hit == last_click_icon && e->when - last_click_when <= GetDblTime();
     last_click_icon = dbl ? SEL_NONE : hit;
     last_click_when = e->when;
     if (hit != icon_sel) {
         icon_sel = hit;
         repaint_icons();
+    }
+    if (hit >= SEL_DESK) {
+        if (dbl)
+            open_desk_item(hit - SEL_DESK);
+        else if (StillDown())
+            drag_desk_item(hit - SEL_DESK, e->where);
+        return;
     }
     /* A disk dragged to the Bin is put away. */
     if (!dbl && hit >= SEL_VOL && icon_volume(hit) && StillDown()) {
@@ -1890,7 +2109,8 @@ static void do_key(const EventRecord *e)
     int arrow = code == 0x7b || c == 0x1c ? 0 : code == 0x7c || c == 0x1d ? 1
               : code == 0x7e || c == 0x1e ? 2 : code == 0x7d || c == 0x1f ? 3 : -1;
     bool in_files = kind_of(FrontWindow()) == WIN_FILES && !files_renaming();
-    if ((e->modifiers & cmdKey) && in_files && (c == 0x08 || code == 0x33)) {
+    if ((e->modifiers & cmdKey) && (in_files || (kind_of(FrontWindow()) != WIN_FILES && selected_desk_item() >= 0)) &&
+        (c == 0x08 || code == 0x33)) {
         do_command((int32_t)MENU_FILE << 16 | I_MOVE_TO_BIN);  /* Command-Delete */
         return;
     }
@@ -2045,6 +2265,11 @@ static void idle(void)
     if (proc_take_notice(notice, sizeof notice))
         error_alert(notice);                /* an application crashed */
     take_drop();
+    static uint64_t desk_at;
+    if (timer_us() >= desk_at) {                /* items a program or a window put there */
+        desk_at = timer_us() + 2000000;
+        desk_rescan();
+    }
     int nm_id;
     if (proc_take_nm_alert(notice, sizeof notice, &nm_id)) {   /* an application's notification */
         Str255 t;
@@ -2076,7 +2301,7 @@ static void idle(void)
     if (full != bin_shown || (int)vfs_generation() != vols_shown) {
         bin_shown = full;
         vols_shown = (int)vfs_generation();
-        if (icon_sel >= desk_icons())
+        if (icon_sel >= desk_icons() && icon_sel < SEL_DESK)
             icon_sel = SEL_NONE;
         repaint_icons();
     }

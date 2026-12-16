@@ -5,7 +5,8 @@
  * dispatch.c.
  *
  * Ninefold's one printer is a PDF file: each document printed becomes
- * Printouts/<window title>.pdf on the card. An application prints the way
+ * Printouts/<window title>.pdf on the card (or on the disk chosen in the
+ * Chooser; its paper is where new print records start). An application prints the way
  * it always has: PrOpen, PrintDefault or PrValidate, the Page Setup and
  * Print dialogs (PrStlDialog, PrJobDialog), then PrOpenDoc, PrOpenPage
  * and PrClosePage for each page, drawing into the printing port, and
@@ -21,6 +22,7 @@
  * belong to the driver.
  */
 #include "toolbox/print.h"
+#include "settings.h"
 #include "toolbox/qdint.h"
 
 enum {
@@ -92,6 +94,9 @@ static uint8_t *print_rec(struct trapctx *t, Handle h)
     return arg_ptr(t, deref(h), TPRINT_SIZE);
 }
 
+/* The paper a new record starts with: the Chooser's ("print.paper", 0.72). */
+static int default_paper(void) { return !strcmp(settings_get("print.paper", "letter"), "a4") ? PAPER_A4 : PAPER_LETTER; }
+
 static int px_paper(const uint8_t *p) { int v = p[PX_PAPER] << 8 | p[PX_PAPER + 1]; return v == PAPER_A4 ? PAPER_A4 : PAPER_LETTER; }
 static bool px_landscape(const uint8_t *p) { return (p[PX_LANDSCAPE] << 8 | p[PX_LANDSCAPE + 1]) == 1; }
 
@@ -101,7 +106,7 @@ static bool print_validate(uint8_t *p)
     uint8_t want[TPRINT_SIZE];
     bool ours = (p[0] << 8 | p[1]) == PR_VERSION;
     memcpy(want, p, TPRINT_SIZE);
-    print_fill(want, ours ? px_paper(p) : PAPER_LETTER, ours && px_landscape(p), ours);
+    print_fill(want, ours ? px_paper(p) : default_paper(), ours && px_landscape(p), ours);
     if (!memcmp(want, p, TPRINT_SIZE))
         return false;
     memcpy(p, want, TPRINT_SIZE);
@@ -390,7 +395,13 @@ static void print_close_page(struct trapctx *t, uint32_t b)
 /* the file: Printouts/<title>.pdf, or <title> 2.pdf and so on */
 static int print_write(struct mac68k_print *pr, const uint8_t *data, uint32_t len, char *path, size_t cap)
 {
-    static const char dir[] = "/boot/Printouts";
+    char dir[64] = "/boot/Printouts";           /* or on the disk the Chooser names (0.72) */
+    const char *vn = settings_get("print.volume", "");
+    for (int i = 0; vn[0] && i < vfs_volume_count(); i++) {
+        struct vfs_volume *v = vfs_volume(i);
+        if (v && v->writable && !strcmp(v->name, vn))
+            ksnprintf(dir, sizeof dir, "/%s/Printouts", v->name);
+    }
     vfs_mkdir(dir);
     for (int n = 1; n < 1000; n++) {
         if (n == 1)
@@ -522,7 +533,7 @@ static void sp_PrGlue(struct trapctx *t)
         if (!p)
             break;
         if (sel >> 24 == 0x20)
-            print_fill(p, PAPER_LETTER, false, false);
+            print_fill(p, default_paper(), false, false);
         else
             res = print_validate(p) ? 0x100 : 0;
         break;

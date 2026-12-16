@@ -184,3 +184,18 @@ programs in Applications. Add or remove aliases there to change it;
 the window reads the folder again each time it is opened from the menu.
 `desktop.launcher = on` in `ninefold/settings.txt` opens it at
 start-up.
+
+## Chooser
+
+Apple menu > Chooser shows Ninefold's one printer, PDF File: programs
+print to PDF files (see the Print Manager in `src/mac68k/printing.inc`).
+The Chooser sets two things, saved in `ninefold/settings.txt`:
+
+- **Paper for new documents** (`print.paper = letter` or `a4`): the
+  paper a new print record starts with. Page Setup still chooses the
+  paper for each document.
+- **Save printouts on** (`print.volume = NAME`): which writable disk
+  gets the PDFs, in its Printouts folder. If that disk isn't there, they
+  go to Printouts on the start-up card, as before.
+
+There are no network or USB printers: Ninefold has no printer drivers.

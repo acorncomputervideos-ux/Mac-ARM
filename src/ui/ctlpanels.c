@@ -1226,3 +1226,103 @@ bool wifipanel_changed(void)
               strcmp(now.failure, wf.failure) || now.using_wifi != wf.using_wifi;
     return ch;
 }
+
+/* ---- Chooser (0.72; docs/DESKTOP.md) ----------------------------------------
+ * Ninefold's one printer is "PDF File" (src/mac68k/printing.inc). The
+ * Chooser picks the paper a new print record starts with ("print.paper")
+ * and the disk whose Printouts folder takes the files ("print.volume"). */
+#define CH_MAXV 6
+static char ch_status[96];
+static bool ch_err;
+
+static rect_t ch_list(rect_t c) { return R(c.x + 20, c.y + 32, 150, 120); }
+static rect_t ch_paper(rect_t c, int i) { return R(c.x + 200, c.y + 36 + i * 22, 140, 18); }
+static rect_t ch_vol(rect_t c, int i) { return R(c.x + 200, c.y + 124 + i * 22, c.w - 220, 18); }
+
+/* The writable FAT volumes, in order: at most CH_MAXV. */
+static int ch_volumes(struct vfs_volume **out)
+{
+    int n = 0;
+    for (int i = 0; i < vfs_volume_count() && n < CH_MAXV; i++) {
+        struct vfs_volume *v = vfs_volume(i);
+        if (v && v->kind == VFS_FAT && v->writable && !v->image[0])
+            out[n++] = v;
+    }
+    return n;
+}
+
+static bool ch_is_volume(int i, int nv, struct vfs_volume **vs)
+{
+    const char *want = settings_get("print.volume", "");
+    bool any = false;
+    for (int k = 0; k < nv; k++)
+        any |= !strcmp(vs[k]->name, want);
+    return any ? !strcmp(vs[i]->name, want) : i == 0;     /* unknown or unset: the start-up card */
+}
+
+void chooser_draw(rect_t r)
+{
+    draw_window_frame(r, "Chooser");
+    rect_t c = window_content(r);
+    ui_fill(c, C_PLAT);
+    rect_t l = ch_list(c);
+    ui_text(l.x, l.y - 20, "Printer", C_BLACK);
+    ui_fill(l, C_WHITE);
+    ui_frame(l, C_BLACK);
+    rect_t row = R(l.x + 2, l.y + 2, l.w - 4, 52);
+    ui_fill(row, C_HILITE);
+    /* a page with a folded corner, drawn */
+    int px = row.x + (row.w - 24) / 2, py = row.y + 4;
+    ui_fill(R(px, py, 24, 30), C_WHITE);
+    ui_frame(R(px, py, 24, 30), C_BLACK);
+    ui_fill(R(px + 16, py, 8, 8), C_HILITE);
+    for (int i = 0; i < 8; i++)
+        ui_hline(px + 16, py + i, i + 1, C_WHITE);
+    ui_hline(px + 16, py + 8, 8, C_BLACK);
+    ui_vline(px + 16, py, 8, C_BLACK);
+    for (int i = 0; i < 4; i++)
+        ui_hline(px + 4, py + 12 + i * 4, 15, C_SHADOW);
+    ui_fill(R(px + 3, py + 25, 9, 4), 0xd03030);                 /* the "PDF" tag */
+    int tw = ui_text_width("PDF File");
+    ui_text(row.x + (row.w - tw) / 2, row.y + 36, "PDF File", C_WHITE);
+
+    bool a4 = !strcmp(settings_get("print.paper", "letter"), "a4");
+    ui_text(c.x + 200, c.y + 12, "Paper for new documents", C_BLACK);
+    radio(ch_paper(c, 0).x, ch_paper(c, 0).y, "US Letter", !a4, true);
+    radio(ch_paper(c, 1).x, ch_paper(c, 1).y, "A4", a4, true);
+    ui_text(c.x + 200, c.y + 100, "Save printouts on", C_BLACK);
+    struct vfs_volume *vs[CH_MAXV];
+    int nv = ch_volumes(vs);
+    for (int i = 0; i < nv; i++) {
+        char t[64];
+        ksnprintf(t, sizeof t, "%s, in Printouts", vs[i]->name);
+        radio(ch_vol(c, i).x, ch_vol(c, i).y, t, ch_is_volume(i, nv, vs), true);
+    }
+    if (!nv)
+        ui_text(c.x + 200, c.y + 124, "No disk can be written to.", C_SHADOW);
+    wrap(c.x + 20, c.y + 170, 160,
+         "Programs print to PDF files. Page Setup chooses the paper for each document.", C_SHADOW);
+    if (!ch_status[0])
+        default_status(ch_status, sizeof ch_status);
+    status_bar(c, ch_status, ch_err);
+}
+
+bool chooser_click(rect_t r, int x, int y)
+{
+    rect_t c = window_content(r);
+    for (int i = 0; i < 2; i++)
+        if (rect_contains(ch_paper(c, i), x, y)) {
+            settings_set("print.paper", i ? "a4" : "letter");
+            note_saved(ch_status, sizeof ch_status, &ch_err);
+            return true;
+        }
+    struct vfs_volume *vs[CH_MAXV];
+    int nv = ch_volumes(vs);
+    for (int i = 0; i < nv; i++)
+        if (rect_contains(ch_vol(c, i), x, y)) {
+            settings_set("print.volume", vs[i]->name);
+            note_saved(ch_status, sizeof ch_status, &ch_err);
+            return true;
+        }
+    return false;
+}

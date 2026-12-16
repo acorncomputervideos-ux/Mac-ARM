@@ -138,7 +138,7 @@ int main(int argc, char **argv)
     GetMenuItemText(GetMenuHandle(128), 1, t);
     CHECK(t[0] == 20 && t[20] == 0xc9, "About This Computer\xc9 in Mac Roman");
     int w = (int16_t)rd16(deref(special) + kMenuWidth), h = (int16_t)rd16(deref(special) + kMenuHeight);
-    CHECK(w > 100 && h == 4 + 8 * 18 + 8, "CalcMenuSize %dx%d", w, h);
+    CHECK(w > 100 && h == 4 + 9 * 18 + 8, "CalcMenuSize %dx%d", w, h);
 
     /* AppendMenu metacharacters, insert and delete */
     uint8_t d[256];
@@ -171,10 +171,10 @@ int main(int argc, char **argv)
     /* AppendResMenu: names of 'WIND' resources, sorted */
     MenuHandle wm = NewMenu(201, (pstr(d, "Windows"), d));
     AppendResMenu(wm, FOUR_CC('W', 'I', 'N', 'D'));
-    CHECK(CountMenuItems(wm) == 16, "16 WIND names: %d", CountMenuItems(wm));
+    CHECK(CountMenuItems(wm) == 18, "18 WIND names: %d", CountMenuItems(wm));
     GetMenuItemText(wm, 1, t);
     uint8_t t2[256];
-    GetMenuItemText(wm, 15, t2);
+    GetMenuItemText(wm, 17, t2);
     CHECK(t[0] == 19 && !memcmp(t + 1, "About This Computer", 19) && t2[0] == 6 && !memcmp(t2 + 1, "Volume", 6), "sorted");
     DisposeMenu(wm);
 

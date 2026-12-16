@@ -538,6 +538,7 @@ static void draw_content(int kind, rect_t r)
     case WIN_NETWORK: netpanel_draw(r); break;
     case WIN_WIFI: wifipanel_draw(r); break;
     case WIN_LAUNCHER: launcher_draw(r); break;
+    case WIN_CHOOSER: chooser_draw(r); break;
     case WIN_CPU:     draw_cpu(r); break;
     case WIN_DEMO:    draw_demo(r); break;
     default:          draw_window_frame(r, ""); break;
@@ -1616,7 +1617,8 @@ static void do_command(int32_t choice)
         open_kind(item == I_DESKSET ? WIN_DESKSET : item == I_KEYBOARD ? WIN_KEYBOARD
                   : item == I_DATETIME ? WIN_DATETIME : item == I_APPEARANCE ? WIN_APPEARANCE
                   : item == I_SOUND ? WIN_SOUND : item == I_NETWORK ? WIN_NETWORK
-                  : item == I_WIFI ? WIN_WIFI : item == I_LAUNCHER ? WIN_LAUNCHER : WIN_ABOUT);
+                  : item == I_WIFI ? WIN_WIFI : item == I_LAUNCHER ? WIN_LAUNCHER
+                  : item == I_CHOOSER ? WIN_CHOOSER : WIN_ABOUT);
         break;
     case MENU_FILE:
         if (item == I_NEW_FOLDER) {
@@ -1915,6 +1917,10 @@ static void content_click(WindowPtr w, Point p, uint32_t when)
     case WIN_WIFI:
         if (wifipanel_click(r, p.h, p.v))
             refresh(WIN_WIFI);
+        break;
+    case WIN_CHOOSER:
+        if (chooser_click(r, p.h, p.v))
+            refresh(WIN_CHOOSER);
         break;
     case WIN_LAUNCHER: {                        /* one click opens (0.72) */
         int b = launcher_hit(r, p.h, p.v);

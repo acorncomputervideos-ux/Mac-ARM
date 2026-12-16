@@ -59,7 +59,9 @@
  * records, a native program's handlers (C functions, kept in a table of
  * their own by process) are called as that program, and its windows are
  * targets like any program's. A native sender gives its data when it adds
- * a flavour; it has no send procedure, so it makes no promises.
+ * a flavour, or (0.70) promises it (data NULL) and gives it from the send
+ * procedure it set with SetDragSendProc, called as that program when a
+ * receiver asks.
  */
 #include "toolbox/theme.h"
 #define NFDRAG_CORE
@@ -82,6 +84,8 @@ struct dragrec {
     int ni;
     struct ditem items[DRAG_MAXI];
     uint32_t send, send_rc, input, input_rc, draw, draw_rc, image_pm, image_rgn, image_flags, behaviors;
+    void (*nsend)(void);                /* a native maker's send procedure (0.70), and its refcon */
+    void *nsend_rc;
     Point origin, mouse;
     int16_t mods, mods_down, mods_up;
     uint32_t attrs, win;                /* attributes; the window being tracked */
@@ -266,8 +270,22 @@ static int16_t call_receive(struct mac68k_app *app, uint32_t proc, uint32_t win,
 }
 
 /* a promised flavour: ask the drag's maker for it, as that program */
+typedef int16_t (*drag_nsend_fn)(uint32_t type, void *refcon, uint32_t item, uint32_t drag);
+static int native_me(void);
+
 static void drag_ask(struct dragrec *d, struct ditem *it, uint32_t type)
 {
+    if (!d->owner && d->nowner > 0 && d->nsend) {     /* a native maker (0.70) */
+        int tok = -2;
+        if (d->nowner != native_me()) {
+            tok = mac68k_hooks.native_enter ? mac68k_hooks.native_enter(d->nowner) : -1;
+            if (tok < 0)
+                return;                             /* it has ended */
+        }
+        ((drag_nsend_fn)d->nsend)(type, d->nsend_rc, it->ref, d->ref);
+        drag_leave(tok);
+        return;
+    }
     if (!d->send || !d->owner || d->owner->done)
         return;
     int tok = drag_enter(d->owner);
@@ -1073,7 +1091,23 @@ OSErr AddDragItemFlavor(DragRef theDrag, ItemReference item, FlavorType type, co
     struct dflavor *f = &it->f[it->nf++];
     f->type = type;
     f->flags = flags;
-    return flavor_put_native(f, data, (uint32_t)size, 0);   /* no data: an empty flavour, not a promise */
+    f->size = 0;
+    f->data = NULL;
+    if (!data) {                                        /* a promise (0.70): the send procedure gives it */
+        f->promised = true;
+        return noErr;
+    }
+    return flavor_put_native(f, data, (uint32_t)size, 0);
+}
+
+OSErr SetDragSendProc(DragRef theDrag, DragSendDataProcPtr sendProc, void *refcon)
+{
+    struct dragrec *d = drag_find(theDrag);
+    if (!d || d->owner || d->nowner != native_me())
+        return badDragRefErr;
+    d->nsend = (void (*)(void))sendProc;
+    d->nsend_rc = refcon;
+    return noErr;
 }
 
 OSErr SetDragItemFlavorData(DragRef theDrag, ItemReference item, FlavorType type, const void *data, int32_t size,

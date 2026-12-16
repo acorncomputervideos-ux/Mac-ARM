@@ -10,8 +10,7 @@
 #include "toolbox/process.h"
 #include "kprintf.h"
 #include "toolbox/memory.h"
-
-enum { kAENoReply = 1 };
+#include "toolbox/eventmgr.h"
 
 /* Two guest AEDescs (16 bytes) for a moment; 0 if no memory. */
 static uint32_t scratch(void) { return NewPtrClear(16); }
@@ -86,6 +85,34 @@ static void class_id(uint32_t ev, uint32_t *cls, uint32_t *id)
         *id = be32(b);
 }
 
+/* Call the handler for the guest event at d with the guest reply at r;
+ * the handler's error goes in the reply if it has none of its own. */
+static OSErr dispatch(struct nf_ae *a, uint32_t d, uint32_t r)
+{
+    uint32_t cls, id;
+    class_id(d, &cls, &id);
+    int i = find_handler(a, cls, id);
+    if (i < 0) i = find_handler(a, cls, typeWildCard);
+    if (i < 0) i = find_handler(a, typeWildCard, id);
+    if (i < 0) i = find_handler(a, typeWildCard, typeWildCard);
+    OSErr err = errAEEventNotHandled;
+    if (i >= 0) {
+        AppleEvent ev, reply;
+        desc_out(d, &ev);
+        desc_out(r, &reply);
+        err = a->h[i].fn(&ev, &reply, a->h[i].refcon);
+    }
+    if (err && rd32(r) == typeAppleEvent) {
+        uint32_t t;
+        int32_t n;
+        if (ae_size_of(r, 0, keyErrorNumber, false, &t, &n) == errAEDescNotFound) {
+            uint8_t eb[2] = { (uint8_t)((uint16_t)err >> 8), (uint8_t)err };
+            ae_put_ptr(r, 0, keyErrorNumber, typeShortInteger, eb, 2, false);
+        }
+    }
+    return err;
+}
+
 OSErr AEProcessAppleEvent(const EventRecord *e)
 {
     struct nf_ae *a = proc_ae();
@@ -107,28 +134,8 @@ OSErr AEProcessAppleEvent(const EventRecord *e)
     if (!wanted || ae_create_event(kCoreEventClass, kAEAnswer, 0, m.rtid, 0, d + 8))
         ae_set_null(d + 8);
     SetZone(z);
-    uint32_t cls, id;
-    class_id(d, &cls, &id);
-    int i = find_handler(a, cls, id);
-    if (i < 0) i = find_handler(a, cls, typeWildCard);
-    if (i < 0) i = find_handler(a, typeWildCard, id);
-    if (i < 0) i = find_handler(a, typeWildCard, typeWildCard);
-    OSErr err = errAEEventNotHandled;
-    if (i >= 0) {
-        AppleEvent ev, reply;
-        desc_out(d, &ev);
-        desc_out(d + 8, &reply);
-        err = a->h[i].fn(&ev, &reply, a->h[i].refcon);
-    }
+    OSErr err = dispatch(a, d, d + 8);
     Handle reply = rd32(d + 8) == typeAppleEvent ? rd32(d + 12) : 0;
-    if (err && reply) {
-        uint32_t t;
-        int32_t n;
-        if (ae_size_of(d + 8, 0, keyErrorNumber, false, &t, &n) == errAEDescNotFound) {
-            uint8_t eb[2] = { (uint8_t)((uint16_t)err >> 8), (uint8_t)err };
-            ae_put_ptr(d + 8, 0, keyErrorNumber, typeShortInteger, eb, 2, false);
-        }
-    }
     if (reply && (!wanted || proc_ae_reply(m.from, reply, m.rtid, m.mode) != noErr))
         DisposeHandle(reply);
     DisposeHandle(m.ev);
@@ -252,7 +259,298 @@ OSErr AEInteractWithUser(int32_t timeout, void *nm, void *idle)
     return noErr;
 }
 
+/* ---- making and sending (0.70) ---- */
+/* A native FSSpec as the 70-byte Mac record (big-endian). */
+static void fss_raw(const FSSpec *s, uint8_t raw[70])
+{
+    raw[0] = (uint8_t)((uint16_t)s->vRefNum >> 8), raw[1] = (uint8_t)s->vRefNum;
+    uint32_t par = (uint32_t)s->parID;
+    raw[2] = (uint8_t)(par >> 24), raw[3] = (uint8_t)(par >> 16), raw[4] = (uint8_t)(par >> 8), raw[5] = (uint8_t)par;
+    memcpy(raw + 6, s->name, 64);
+}
+
+/* Data the caller gives: a native FSSpec becomes the Mac record. */
+static const void *data_in(DescType type, const void *data, int32_t *size, uint8_t raw[70])
+{
+    if (type == typeFSS && data && *size == (int32_t)sizeof(FSSpec)) {
+        fss_raw(data, raw);
+        *size = 70;
+        return raw;
+    }
+    return data;
+}
+
+OSErr AECreateDesc(DescType type, const void *data, int32_t size, AEDesc *result)
+{
+    if (!result || size < 0)
+        return paramErr;
+    uint32_t d = scratch();
+    if (!d)
+        return memFullErr;
+    uint8_t raw[70];
+    data = data_in(type, data, &size, raw);
+    OSErr e = ae_create_desc(type, data, size, d);
+    if (e)
+        ae_set_null(d);
+    desc_out(d, result);
+    DisposePtr(d);
+    return e;
+}
+
+OSErr AEDuplicateDesc(const AEDesc *src, AEDesc *result)
+{
+    if (!result)
+        return paramErr;
+    uint32_t d = scratch();
+    if (!d)
+        return memFullErr;
+    desc_in(src, d);
+    OSErr e = ae_duplicate(d, d + 8);
+    if (e)
+        ae_set_null(d + 8);
+    desc_out(d + 8, result);
+    DisposePtr(d);
+    return e;
+}
+
+OSErr AECreateList(const void *factoring, int32_t factored, bool record, AEDescList *result)
+{
+    (void)factoring, (void)factored;            /* factored lists are kept whole */
+    if (!result)
+        return paramErr;
+    uint32_t d = scratch();
+    if (!d)
+        return memFullErr;
+    OSErr e = ae_create_list(record, d);
+    if (e)
+        ae_set_null(d);
+    desc_out(d, result);
+    DisposePtr(d);
+    return e;
+}
+
+static OSErr put_ptr(AEDescList *list, int32_t index, AEKeyword key, DescType type, const void *data, int32_t size)
+{
+    if (!list || size < 0)
+        return paramErr;
+    uint32_t d = scratch();
+    if (!d)
+        return memFullErr;
+    desc_in(list, d);
+    uint8_t raw[70];
+    data = data_in(type, data, &size, raw);
+    OSErr e = ae_put_ptr(d, index, key, type, data, size, false);
+    desc_out(d, list);
+    DisposePtr(d);
+    return e;
+}
+
+OSErr AEPutPtr(AEDescList *list, int32_t index, DescType type, const void *data, int32_t size)
+{
+    return put_ptr(list, index, 0, type, data, size);
+}
+
+static OSErr put_desc(AEDescList *list, int32_t index, AEKeyword key, const AEDesc *item, bool attr)
+{
+    if (!list || !item)
+        return paramErr;
+    uint32_t d = scratch();
+    if (!d)
+        return memFullErr;
+    desc_in(list, d);
+    desc_in(item, d + 8);
+    OSErr e = ae_put_desc(d, index, key, d + 8, attr);
+    desc_out(d, list);
+    DisposePtr(d);
+    return e;
+}
+
+OSErr AEPutDesc(AEDescList *list, int32_t index, const AEDesc *item) { return put_desc(list, index, 0, item, false); }
+
+OSErr AEPutParamDesc(AppleEvent *ev, AEKeyword key, const AEDesc *item) { return put_desc(ev, 0, key, item, false); }
+
+OSErr AEGetAttributeDesc(const AppleEvent *ev, AEKeyword key, DescType want, AEDesc *result)
+{
+    uint32_t d = scratch();
+    if (!d)
+        return memFullErr;
+    desc_in(ev, d);
+    ae_set_null(d + 8);
+    OSErr e = ae_get(d, 0, key, true, want, NULL, NULL, NULL, 0, NULL, d + 8);
+    desc_out(d + 8, result);
+    DisposePtr(d);
+    return e;
+}
+
+OSErr AECreateAppleEvent(AEEventClass cls, AEEventID id, const AEAddressDesc *target, int16_t rtid, int32_t tid,
+                         AppleEvent *result)
+{
+    if (!result)
+        return paramErr;
+    uint32_t d = scratch();
+    if (!d)
+        return memFullErr;
+    desc_in(target, d);
+    OSErr e = ae_create_event(cls, id, target ? d : 0, rtid, tid, d + 8);
+    if (e)
+        ae_set_null(d + 8);
+    desc_out(d + 8, result);
+    DisposePtr(d);
+    return e;
+}
+
+static int16_t return_id(uint32_t ev)
+{
+    uint8_t b[2] = { 0, 0 };
+    ae_get(ev, 0, keyReturnIDAttr, true, typeShortInteger, NULL, NULL, b, 2, NULL, 0);
+    return (int16_t)(b[0] << 8 | b[1]);
+}
+
+/* The process the event's keyAddressAttr names, or an error (negative). */
+static int target_of(uint32_t ev)
+{
+    uint32_t a = scratch();
+    if (!a)
+        return memFullErr;
+    int to = errAEUnknownAddressType;
+    if (!ae_get(ev, 0, keyAddressAttr, true, typeWildCard, NULL, NULL, NULL, 0, NULL, a)) {
+        uint32_t type = rd32(a);
+        Handle h = rd32(a + 4);
+        int32_t n = h ? GetHandleSize(h) : 0;
+        uint8_t b[8] = { 0 };
+        for (int32_t i = 0; h && i < n && i < 8; i++)
+            b[i] = rd8(deref(h) + (uint32_t)i);
+        to = n <= 8 ? proc_ae_target(type, b, n) : errAEUnknownAddressType;
+        ae_dispose_desc(a);
+    }
+    DisposePtr(a);
+    return to;
+}
+
+OSErr AESend(const AppleEvent *event, AppleEvent *reply, int32_t mode, int16_t priority, int32_t timeout, void *idle,
+             void *filter)
+{
+    (void)priority, (void)idle, (void)filter;
+    struct nf_ae *a = proc_ae();
+    if (reply)
+        reply->descriptorType = typeNull, reply->dataHandle = 0;
+    if (!a)
+        return paramErr;
+    if (!event || event->descriptorType != typeAppleEvent || !event->dataHandle)
+        return errAENotAppleEvent;
+    int how = mode & 3;
+    if (how != kAENoReply && how != kAEQueueReply && how != kAEWaitReply)
+        return errAEUnknownSendMode;
+    uint32_t d = scratch();
+    if (!d)
+        return memFullErr;
+    desc_in(event, d);
+    int to = target_of(d);
+    if (to < 0) {
+        DisposePtr(d);
+        return (OSErr)to;
+    }
+    int me = proc_current();
+    int16_t rtid = return_id(d);
+    OSErr e;
+    if (to == me && how == kAEWaitReply) {
+        /* handled at once, the reply an Apple event (kAEAnswer) */
+        e = ae_create_event(kCoreEventClass, kAEAnswer, 0, rtid, 0, d + 8);
+        if (!e) {
+            uint8_t src[2] = { 0, 2 };          /* kAESameProcess */
+            ae_put_ptr(d, 0, keyEventSourceAttr, typeShortInteger, src, 2, true);
+            dispatch(a, d, d + 8);
+            desc_out(d + 8, reply);
+            if (!reply)
+                ae_dispose_desc(d + 8);
+        }
+        DisposePtr(d);
+        return e;
+    }
+    /* A copy goes, made in the system zone so that it outlives the
+     * sender: from another process it says where it came from. */
+    THz z = GetZone();
+    SetZone(SystemZone());
+    e = ae_duplicate(d, d + 8);
+    if (!e) {
+        uint8_t src[2] = { 0, (uint8_t)(to == me ? 2 : 3) };  /* kAESameProcess, kAELocalProcess */
+        ae_put_ptr(d + 8, 0, keyEventSourceAttr, typeShortInteger, src, 2, true);
+        if (to != me) {
+            uint32_t lo = proc_psn(me);
+            uint8_t psn[8] = { 0, 0, 0, 0, (uint8_t)(lo >> 24), (uint8_t)(lo >> 16), (uint8_t)(lo >> 8), (uint8_t)lo };
+            if (!ae_create_desc(typeProcessSerialNumber, psn, 8, d)) {
+                ae_put_desc(d + 8, 0, keyAddressAttr, d, true);
+                ae_dispose_desc(d);
+            }
+        }
+    }
+    SetZone(z);
+    if (e) {
+        DisposePtr(d);
+        return e;
+    }
+    Handle copy = rd32(d + 12);
+    DisposePtr(d);
+    if (to == me)
+        e = nfae_post(a, &(struct nfae_msg){ copy, (int16_t)me, (uint8_t)how, rtid }) ? noErr : memFullErr;
+    else
+        e = proc_ae_send(to, copy, rtid, (uint8_t)how);
+    if (e) {
+        DisposeHandle(copy);
+        return e;
+    }
+    if (how != kAEWaitReply)
+        return noErr;
+    /* Wait while the others run: about a minute by default, for ever
+     * with kNoTimeOut. */
+    uint32_t now = TickCount();
+    uint32_t until = timeout == kNoTimeOut ? 0xFFFFFFFFu : now + (uint32_t)(timeout < 0 ? 3600 : timeout);
+    if (until < now)
+        until = 0xFFFFFFFFu;
+    if (a->reply)
+        DisposeHandle(a->reply);
+    a->reply = 0;
+    a->waiting = true;
+    a->wait_rtid = rtid;
+    bool alive = proc_ae_await(a, to, until);
+    a->waiting = false;
+    if (a->reply) {
+        if (reply)
+            reply->descriptorType = typeAppleEvent, reply->dataHandle = a->reply;
+        else
+            DisposeHandle(a->reply);
+        a->reply = 0;
+        return noErr;
+    }
+    return alive ? errAETimeout : connectionInvalid;
+}
+
+OSErr GetCurrentProcess(ProcessSerialNumber *psn)
+{
+    if (!psn)
+        return paramErr;
+    psn->highLongOfPSN = 0, psn->lowLongOfPSN = proc_psn(proc_current());
+    return noErr;
+}
+
+OSErr GetFrontProcess(ProcessSerialNumber *psn)
+{
+    if (!psn)
+        return paramErr;
+    psn->highLongOfPSN = 0, psn->lowLongOfPSN = proc_psn(proc_front());
+    return noErr;
+}
+
 /* ---- the Process Manager's side ---- */
+bool nfae_reply(struct nf_ae *a, Handle reply, int16_t rtid, bool queue)
+{
+    if (a->waiting && rtid == a->wait_rtid && !a->reply) {
+        a->reply = reply;
+        return true;
+    }
+    return queue && nfae_post(a, &(struct nfae_msg){ reply, -1, kAENoReply, rtid });
+}
+
 bool nfae_post(struct nf_ae *a, const struct nfae_msg *m)
 {
     if (!a->aware || a->nq == NFAE_QUEUE)
@@ -340,4 +638,8 @@ void nfae_drop(struct nf_ae *a)
     if (a->received.ev)
         DisposeHandle(a->received.ev);
     a->received.ev = 0;
+    if (a->reply)
+        DisposeHandle(a->reply);
+    a->reply = 0;
+    a->waiting = false;
 }

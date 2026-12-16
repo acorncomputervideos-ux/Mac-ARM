@@ -42,6 +42,61 @@ OSErr proc_ae_reply(int to, Handle reply, int16_t rtid, uint8_t mode)
     return noErr;
 }
 
+/* Process 5 is another application, 'TELE'; the Finder is 'MACS'. */
+int proc_ae_target(uint32_t type, const void *data, int32_t size)
+{
+    const uint8_t *b = data;
+    if (type == typeProcessSerialNumber && size >= 8) {
+        uint32_t lo = be32(b + 4);
+        if (lo == kCurrentProcess || lo == 0x100u + (uint32_t)current)
+            return current;
+        return lo == 0x105 ? 5 : procNotFound;
+    }
+    if (type == typeApplSignature && size >= 4) {
+        uint32_t sig = be32(b);
+        return sig == 0x54454C45 ? 5 : sig == 0x4D414353 ? 0 : sig == 0x4E4F5445 ? current : procNotFound;
+    }
+    return errAEUnknownAddressType;
+}
+uint32_t proc_psn(int p) { return 0x100u + (uint32_t)p; }
+
+static Handle sent;                             /* the last event handed over */
+static int sent_to;
+static uint8_t sent_mode;
+static int16_t sent_rtid;
+OSErr proc_ae_send(int to, Handle ev, int16_t rtid, uint8_t mode)
+{
+    if (to == 0)
+        return memFullErr;                      /* the Finder's queue is full, say */
+    if (sent)
+        DisposeHandle(sent);
+    sent = ev, sent_to = to, sent_mode = mode, sent_rtid = rtid;
+    return noErr;
+}
+
+/* How the other application answers while this one waits: 1 replies
+ * (with the return ID it was sent), 0 never (a time-out), -1 it quits. */
+static int answer = 1, awaited;
+bool proc_ae_await(struct nf_ae *a, int to, uint32_t until)
+{
+    (void)to, (void)until;
+    awaited++;
+    if (answer < 0)
+        return false;
+    if (answer == 0)
+        return true;
+    uint32_t d = NewPtrClear(8);
+    ae_create_event(kCoreEventClass, kAEAnswer, 0, sent_rtid, 0, d);
+    uint8_t v[4] = { 0, 0, 0, 42 };
+    ae_put_ptr(d, 0, keyDirectObject, typeLongInteger, v, 4, false);
+    Handle h = rd32(d + 4);
+    DisposePtr(d);
+    CHECK(!nfae_reply(a, h, (int16_t)(sent_rtid + 1), false), "a reply to another event isn't taken");
+    CHECK(nfae_reply(a, h, sent_rtid, false), "the reply waited for");
+    return true;
+}
+uint32_t TickCount(void) { return 1000; }
+
 OSErr fm_path_spec(const char *path, int16_t *vref, int32_t *parent, uint8_t name[64])
 {
     if (strcmp(path, "/sd/Notes/Mine"))
@@ -88,6 +143,16 @@ static OSErr on_quit(const AppleEvent *ev, AppleEvent *reply, int32_t refcon)
     (void)ev, (void)reply, (void)refcon;
     AEInteractWithUser(-1, NULL, NULL);
     return userCanceledErr;                     /* "Cancel" in Save changes? */
+}
+
+/* A kAEAnswer with this return ID, as another process would send. */
+static Handle mac68k_answer(int16_t rtid)
+{
+    uint32_t d = NewPtrClear(8);
+    ae_create_event(kCoreEventClass, kAEAnswer, 0, rtid, 0, d);
+    Handle h = rd32(d + 4);
+    DisposePtr(d);
+    return h;
 }
 
 /* The next event, as WaitNextEvent would give it, then processed. */
@@ -160,6 +225,108 @@ int main(void)
     m = (struct nfae_msg){ rd32(d + 4), 0, 2, 79 };
     nfae_post(&app, &m);
     CHECK(next(kAEQuitApplication) == userCanceledErr, "the wildcard handler");
+
+    /* ---- sending (0.70) ---- */
+    CHECK(AERemoveEventHandler(typeWildCard, typeWildCard, on_quit, false) == noErr, "remove ****");
+    AEAddressDesc addr;
+    uint32_t sig = 0x54454C45;                  /* 'TELE' */
+    uint8_t sigbe[4] = { 'T', 'E', 'L', 'E' };
+    (void)sig;
+    CHECK(AECreateDesc(typeApplSignature, sigbe, 4, &addr) == noErr && addr.descriptorType == typeApplSignature,
+          "an address");
+    AppleEvent ev, reply;
+    CHECK(AECreateAppleEvent(0x54454C45, 0x73656E64 /* 'send' */, &addr, kAutoGenerateReturnID, kAnyTransactionID,
+                             &ev) == noErr && ev.descriptorType == typeAppleEvent, "AECreateAppleEvent");
+    CHECK(AEPutParamPtr(&ev, keyDirectObject, typeChar, "hello", 5) == noErr, "a text parameter");
+    AEDescList files;
+    CHECK(AECreateList(NULL, 0, false, &files) == noErr && files.descriptorType == typeAEList, "AECreateList");
+    FSSpec fs = { -2, 0x12345, { 4, 'M', 'i', 'n', 'e' } };
+    CHECK(AEPutPtr(&files, 0, typeFSS, &fs, (int32_t)sizeof fs) == noErr, "AEPutPtr an FSSpec");
+    CHECK(AEPutParamDesc(&ev, 0x66696C65 /* 'file' */, &files) == noErr, "AEPutParamDesc");
+    AEDisposeDesc(&files);
+
+    /* kAENoReply: the copy goes, the event stays the sender's */
+    CHECK(AESend(&ev, &reply, kAENoReply, kAENormalPriority, kAEDefaultTimeout, NULL, NULL) == noErr,
+          "AESend kAENoReply");
+    CHECK(sent && sent_to == 5 && sent_mode == kAENoReply && reply.descriptorType == typeNull, "handed to 5");
+    CHECK(sent != ev.dataHandle, "a copy went");
+    uint32_t g = NewPtrClear(8);
+    wr32(g, typeAppleEvent), wr32(g + 4, sent);
+    char text[8] = { 0 };
+    int32_t n = 0;
+    CHECK(ae_get(g, 0, keyDirectObject, false, typeChar, NULL, NULL, text, 8, &n, 0) == noErr && n == 5 &&
+          !memcmp(text, "hello", 5), "the parameter went");
+    uint8_t psn[8] = { 0 };
+    uint32_t t = 0;
+    CHECK(ae_get(g, 0, keyAddressAttr, true, typeWildCard, NULL, &t, psn, 8, &n, 0) == noErr &&
+          t == typeProcessSerialNumber && be32(psn + 4) == 0x100u + (uint32_t)current, "the sender's address");
+    uint8_t src[2] = { 0 };
+    CHECK(ae_get(g, 0, keyEventSourceAttr, true, typeShortInteger, NULL, NULL, src, 2, NULL, 0) == noErr &&
+          src[1] == 3, "kAELocalProcess");
+    AEDescList got_files;
+    wr32(g, typeAppleEvent), wr32(g + 4, sent);
+    AppleEvent sent_ev = { typeAppleEvent, sent };
+    CHECK(AEGetParamDesc(&sent_ev, 0x66696C65, typeAEList, &got_files) == noErr, "the list went");
+    FSSpec back;
+    CHECK(AEGetNthPtr(&got_files, 1, typeFSS, NULL, &t, &back, (int32_t)sizeof back, &n) == noErr &&
+          back.vRefNum == -2 && back.parID == 0x12345 && back.name[0] == 4, "the FSSpec went as the Mac record");
+    AEDisposeDesc(&got_files);
+    DisposePtr(g);
+
+    /* kAEWaitReply: the answer comes back */
+    awaited = 0;
+    CHECK(AESend(&ev, &reply, kAEWaitReply, kAENormalPriority, kAEDefaultTimeout, NULL, NULL) == noErr &&
+          awaited == 1 && reply.descriptorType == typeAppleEvent, "AESend kAEWaitReply");
+    int32_t v = 0;
+    CHECK(AEGetParamPtr(&reply, keyDirectObject, typeLongInteger, &t, &v, 4, &n) == noErr && be32((uint8_t *)&v) == 42,
+          "the reply's result");
+    CHECK(!app.waiting && !app.reply, "not waiting now");
+    AEDisposeDesc(&reply);
+    answer = 0;
+    CHECK(AESend(&ev, &reply, kAEWaitReply, 0, 30, NULL, NULL) == errAETimeout, "errAETimeout");
+    answer = -1;
+    CHECK(AESend(&ev, &reply, kAEWaitReply, 0, kNoTimeOut, NULL, NULL) == connectionInvalid,
+          "the other quit: connectionInvalid");
+    CHECK(AESend(&ev, &reply, 0x10, 0, 0, NULL, NULL) == errAEUnknownSendMode, "a bad mode");
+    CHECK(AESend(&addr, &reply, kAENoReply, 0, 0, NULL, NULL) == errAENotAppleEvent, "not an event");
+
+    /* kAEQueueReply: the reply comes later as a high-level event */
+    CHECK(nfae_reply(&app, mac68k_answer(sent_rtid), sent_rtid, true) && app.nq == 1, "queued reply");
+    CHECK(nfae_high_level(&app, everyEvent, &peek, true) && (uint32_t)peek.message == kCoreEventClass &&
+          (uint32_t)(uint16_t)peek.where.v << 16 == (kAEAnswer & 0xFFFF0000u), "kAEAnswer as an event");
+    CHECK(AEProcessAppleEvent(&peek) == errAEEventNotHandled && replies == 3 - 0, "no reply to a reply");
+    AEDisposeDesc(&ev);
+    AEDisposeDesc(&addr);
+
+    /* to an unknown application, to the Finder (refused), to itself */
+    uint8_t nobody[4] = { 'N', 'O', 'N', 'E' };
+    AECreateDesc(typeApplSignature, nobody, 4, &addr);
+    AECreateAppleEvent(kCoreEventClass, kAEOpenApplication, &addr, kAutoGenerateReturnID, 0, &ev);
+    CHECK(AESend(&ev, &reply, kAENoReply, 0, 0, NULL, NULL) == procNotFound, "procNotFound");
+    AEDisposeDesc(&ev), AEDisposeDesc(&addr);
+    AECreateDesc(typeApplSignature, "MACS", 4, &addr);
+    AECreateAppleEvent(kCoreEventClass, kAEOpenApplication, &addr, kAutoGenerateReturnID, 0, &ev);
+    CHECK(AESend(&ev, &reply, kAENoReply, 0, 0, NULL, NULL) == memFullErr, "a refusal is passed on");
+    AEDisposeDesc(&ev), AEDisposeDesc(&addr);
+
+    ProcessSerialNumber me;
+    CHECK(GetCurrentProcess(&me) == noErr && me.highLongOfPSN == 0 && me.lowLongOfPSN == 0x100u + (uint32_t)current,
+          "GetCurrentProcess");
+    uint8_t mebe[8] = { 0, 0, 0, 0, 0, 0, (uint8_t)(me.lowLongOfPSN >> 8), (uint8_t)me.lowLongOfPSN };
+    AECreateDesc(typeProcessSerialNumber, mebe, 8, &addr);
+    CHECK(AEInstallEventHandler(kCoreEventClass, kAEOpenApplication, on_oapp, 100, false) == noErr, "oapp again");
+    AECreateAppleEvent(kCoreEventClass, kAEOpenApplication, &addr, kAutoGenerateReturnID, 0, &ev);
+    int before = opened_app;
+    CHECK(AESend(&ev, &reply, kAEWaitReply, 0, 0, NULL, NULL) == noErr && opened_app == before + 100 &&
+          reply.descriptorType == typeAppleEvent, "to itself, waiting: handled at once");
+    AEDisposeDesc(&reply);
+    CHECK(AESend(&ev, &reply, kAEQueueReply, 0, 0, NULL, NULL) == noErr && app.nq == 1, "to itself, queued");
+    CHECK(next(kAEOpenApplication) == noErr && opened_app == before + 200, "and handled from the queue");
+    CHECK(replies == 4 && reply_to == current, "its reply goes back to itself (%d %d)", replies, reply_to);
+    AEDisposeDesc(&ev), AEDisposeDesc(&addr);
+    if (sent)
+        DisposeHandle(sent);
+    sent = 0;
 
     /* the queue is bounded; what is left when it quits is disposed of */
     int queued = 0;

@@ -197,7 +197,44 @@ To read an event there are `AEGetParamDesc`, `AEGetParamPtr`,
 `AEDisposeDesc` (`src/toolbox/nfaevents.c`): wrappers over the Apple
 Event Manager's core (`src/toolbox/aem.c`), with `AEDesc` a native
 struct of the same two fields. A `typeFSS` item comes back as a native
-`FSSpec`. Sending Apple events from native applications is not here yet.
+`FSSpec`.
+
+### Sending Apple events (0.70)
+
+A native application sends Apple events as a Mac application does:
+`AECreateDesc` makes the target's address (`typeApplSignature` with its
+creator, or `typeProcessSerialNumber` from `GetCurrentProcess` or
+`GetFrontProcess`), `AECreateAppleEvent` the event, `AEPutParamPtr`,
+`AEPutParamDesc`, `AECreateList`, `AEPutPtr` and `AEPutDesc` its
+parameters, and `AESend` sends it:
+
+* `kAENoReply`: it goes, and that is all;
+* `kAEQueueReply`: the reply comes later from `WaitNextEvent` as a
+  `kHighLevelEvent` (class `kCoreEventClass`, ID `kAEAnswer`);
+* `kAEWaitReply`: `AESend` returns with the reply, the other programs
+  running meanwhile, or `errAETimeout` after the time-out (in ticks;
+  `kAEDefaultTimeout` is about a minute, `kNoTimeOut` for ever), or
+  `connectionInvalid` if the other application quits first.
+
+The event can go to another native application, to a 68k or PowerPC one,
+to the Finder (`'MACS'`: Open Documents, Print Documents and Move to the
+Bin with the `FSSpec`s of its direct object) or to the application
+itself (with `kAEWaitReply` its handler runs at once). An unknown target
+is `procNotFound`. As on Mac OS `AESend` leaves the event with the
+caller, who disposes of it; the receiver sees `keyAddressAttr` as the
+sender's process serial number and `keyEventSourceAttr` as
+`kAELocalProcess`. A `typeFSS` item put in is a native `FSSpec` and goes
+as the 70-byte Mac record. `AEDuplicateDesc` and `AEGetAttributeDesc`
+are there too. What is Ninefold's own: the idle and filter procedures of
+`AESend` are not called (the others run while it waits), and the send
+priority is not used.
+
+**Notes 1.4** uses it: File > Send to Courier sends the selection (or the
+start of the note) to Courier, the 68k sample, as `'NfCo'`/`'note'`,
+waiting for the reply; Courier shows it with the sender's name, and Notes
+says whether it was taken, or that Courier isn't running.
+
+![Notes, a native program, has sent a note to Courier, a 68k program](media/ninefold-070-native-aesend.png)
 
 Notes uses them: double-clicking one of its notes in the Finder opens it
 in Notes, whether or not Notes is running; and a note with unsaved
@@ -246,11 +283,18 @@ documents under the same names, arguments and result codes
   Its volume reference and folder ID are the ones the native File
   Manager uses, so `FSpOpenDF` opens it.
 
-What is Ninefold's own: a native sender gives its data when it adds a
-flavour. There is no send procedure for native senders, so they make no
-promises (data `NULL` is an empty flavour); flavours that a 68k sender
-promised are asked for when a native receiver reads them. A handler
-must not quit its application while it runs.
+A native sender gives its data when it adds a flavour, or (since 0.70)
+promises it: `AddDragItemFlavor` with data `NULL`, and a send procedure
+set with `SetDragSendProc`. When a receiver (a native, 68k or PowerPC
+program, or the Finder) asks for the data, the send procedure is called
+as the sender, with its own heap and resource files, and gives it with
+`SetDragItemFlavorData` (for `flavorTypePromiseHFS`, after making the
+file where `GetDropLocation` says). A promise not kept reads as
+`cantGetFlavorErr` (`GetFlavorDataSize`: 0). Before 0.70 data `NULL`
+was an empty flavour; an empty flavour is now data that is not `NULL`
+with size 0. Flavours that a 68k sender promised are asked for when a
+native receiver reads them. A handler must not quit its application
+while it runs.
 
 **Notes** uses them: text dragged from any program, and text files
 dragged from the Finder, go into a note where they are dropped; selected
@@ -299,19 +343,28 @@ giving them heaps of their own is R3.
   the Process Manager and File Manager: Open Application, Open Documents
   read back as a native `FSSpec`, Quit Application answered with
   `errAEEventNotHandled` and with a handler's `userCanceledErr`,
-  wildcard handlers, the bounded queue, and every handle disposed of.
+  wildcard handlers, the bounded queue, and every handle disposed of;
+  since 0.70 also sending: the copy that goes (its parameters, a native
+  `FSSpec` as the Mac record, the sender's address and source), the
+  waited-for reply, a time-out, a target that quits, a queued reply, an
+  unknown target, events to itself, and bad modes.
 * `tests/host/test_mac68k.c` (0.66) runs the native drag calls on the
   host with the real Drag Manager: the test acts as a native program
   with a window beside two 68k Porters and a stand-in Finder. Porter's
   crate goes into its window (five tracking messages, the drag hilite,
   the data read, a promised flavour asked of Porter as Porter, every
   handler run as its own program), its own drags go into Porter's Dock
+  (since 0.70 with a promised flavour, which Porter asks for and the
+  test's send procedure keeps, run as the native program)
   and to the Finder as a clipping with a `'fss '` drop location, a drop
   nowhere gives `dragNotAcceptedErr`, and its handlers and drags go when
   it ends.
 * In QEMU (0.66): Porter's crate dropped in a note, the note's text
   dragged to the Finder (a clipping), and that clipping dragged from the
   Finder back into the note.
+* In QEMU (0.70): Notes' File > Send to Courier with Courier not running
+  ("Courier isn't running"), then with Courier open: Courier shows "Note
+  from Notes: ..." and Notes says "Courier took the note.".
 * `make test` builds Sketch and runs `tests/host/test_elfload.c`: the
   real loader loads `build/apps/Sketch.elf` on the host; every relocation
   is checked against the file's own relocation section (read

@@ -2236,6 +2236,18 @@ static bool nat_five(void)
            nat_msgs[2] == kDragTrackingInWindow && nat_msgs[3] == kDragTrackingLeaveWindow &&
            nat_msgs[4] == kDragTrackingLeaveHandler;
 }
+/* its promise (0.70): kept as itself, when the receiver asks */
+static int nat_sends;
+static bool nat_send_as_itself = true;
+static OSErr nat_send(FlavorType type, void *rc, ItemReference item, DragRef drag)
+{
+    if (running != 3 || mac68k_current || rc != (void *)55)
+        nat_send_as_itself = false;
+    nat_sends++;
+    if (type != FOUR_CC('P', 'R', 'M', 'S'))
+        return cantGetFlavorErr;
+    return SetDragItemFlavorData(drag, item, type, "kept", 4, 0);
+}
 /* the native program drags from (h, v) along these steps */
 static OSErr nat_drag(int h, int v, const struct step *s, int n, const char *clip, uint32_t *drop_type)
 {
@@ -2244,7 +2256,9 @@ static OSErr nat_drag(int h, int v, const struct step *s, int n, const char *cli
     if (!e)
         e = AddDragItemFlavor(d, 1, FOUR_CC('T', 'E', 'X', 'T'), "Native cargo", 12, 0);
     if (!e)
-        e = AddDragItemFlavor(d, 1, FOUR_CC('P', 'R', 'M', 'S'), "kept", 4, 0);
+        e = AddDragItemFlavor(d, 1, FOUR_CC('P', 'R', 'M', 'S'), NULL, 0, 0);    /* a promise */
+    if (!e)
+        e = SetDragSendProc(d, nat_send, (void *)55);
     if (!e && clip)
         e = AddDragItemFlavor(d, 1, kFlavorTypeClippingName, clip, clip[0] + 1, 0);
     if (e)
@@ -2448,9 +2462,12 @@ static void test_porter_pair(const char *path)
     uint32_t loc = 0;
     struct step to2n[] = { { MOVE, 400, 400 }, { MOVE, 302, 402 }, { MOVE, 303, 402 }, { UP, 303, 402 },
                            { MOVE, 303, 402 } };
+    CHECK(SetDragSendProc(0, nat_send, NULL) == badDragRefErr, "native: SetDragSendProc needs a drag");
     OSErr ne = nat_drag(520, 410, to2n, 5, NULL, &loc);
     CHECK(ne == noErr && running == 3 && line_of(d2, 1, "Took \"Native cargo\" from another program (5 messages): all agree"),
           "native: its drag taken by Porter 2's Dock, Porter 2's handlers run as Porter 2 (%d)", ne);
+    CHECK(nat_sends == 1 && nat_send_as_itself,
+          "native: its promise asked of it once, by Porter 2, and kept as itself (%d)", nat_sends);
     int drops_before = pf_drops;
     struct step tof[] = { { MOVE, 560, 300 }, { MOVE, 620, 300 }, { MOVE, 622, 300 }, { UP, 622, 300 },
                           { MOVE, 622, 300 } };

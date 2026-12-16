@@ -12,8 +12,11 @@
  *
  * What is Ninefold's own: a DragRef is a small block in the heap of the
  * program that made the drag, as for 68k programs. A native sender gives
- * its data when it adds a flavour: data NULL means an empty flavour, not
- * a promise (there is no send procedure for native senders). The drop
+ * its data when it adds a flavour, or promises it with data NULL (0.70;
+ * before, NULL was an empty flavour): the send procedure it set with
+ * SetDragSendProc is called, as the sender, when a receiver (or the
+ * Finder) asks for the data, and gives it with SetDragItemFlavorData. A
+ * promise not kept reads as cantGetFlavorErr. The drop
  * location is an AEDesc (src/toolbox/nfaevents.h). A handler must not
  * quit its program (ExitToShell) while it runs.
  */
@@ -53,6 +56,8 @@ enum {
 typedef OSErr (*DragTrackingHandlerProcPtr)(DragTrackingMessage message, WindowPtr theWindow, void *handlerRefCon,
                                             DragRef theDrag);
 typedef OSErr (*DragReceiveHandlerProcPtr)(WindowPtr theWindow, void *handlerRefCon, DragRef theDrag);
+typedef OSErr (*DragSendDataProcPtr)(FlavorType theType, void *dragSendRefCon, ItemReference theItemRef,
+                                     DragRef theDrag);
 
 /* handlers of one window, or (window NULL) of all the program's windows */
 OSErr InstallTrackingHandler(DragTrackingHandlerProcPtr trackingHandler, WindowPtr theWindow, void *handlerRefCon);
@@ -69,6 +74,7 @@ OSErr SetDragItemFlavorData(DragRef theDrag, ItemReference theItemRef, FlavorTyp
 /* follows the mouse until the button comes up: noErr if a window or the
  * Finder took the drag, else dragNotAcceptedErr */
 OSErr TrackDrag(DragRef theDrag, const EventRecord *theEvent, RgnHandle theRegion);
+OSErr SetDragSendProc(DragRef theDrag, DragSendDataProcPtr sendProc, void *dragSendRefCon);
 
 OSErr CountDragItems(DragRef theDrag, uint16_t *numItems);
 OSErr GetDragItemReferenceNumber(DragRef theDrag, uint16_t index, ItemReference *theItemRef);

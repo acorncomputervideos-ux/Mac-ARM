@@ -784,7 +784,6 @@ static void proc_wait(uint64_t timeout)
  * 68k applications that take them keep their own queues (mac68k); the
  * Finder's are here. The Finder sends Quit Application at Shut Down and
  * reads the replies itself. */
-enum { procNotFound = -600, connectionInvalid = -609, kAENoReply = 1, kAEQueueReply = 2 };
 #define FINDER_AEQ 8
 static struct mac68k_ae finder_q[FINDER_AEQ];
 static int finder_n;
@@ -855,7 +854,10 @@ static OSErr pm_ae_send(int to, const struct mac68k_ae *ae)
 static OSErr give_reply(int to, Handle c, int16_t rtid, uint8_t mode, const struct mac68k_ae *ae)
 {
     (void)ae;
-    if (!procs[to].m68k || !mac68k_ae_reply(procs[to].m68k, c, rtid, mode == kAEQueueReply))
+    if (to == 0)
+        return connectionInvalid;
+    if (procs[to].m68k ? !mac68k_ae_reply(procs[to].m68k, c, rtid, mode == kAEQueueReply)
+                       : !nfae_reply(&procs[to].ae, c, rtid, mode == kAEQueueReply))
         return connectionInvalid;
     procs[to].wake_us = 0;
     return noErr;
@@ -880,6 +882,66 @@ static OSErr pm_ae_reply(int to, Handle reply, int16_t rtid, uint8_t mode)
 OSErr proc_ae_reply(int to, Handle reply, int16_t rtid, uint8_t mode) { return pm_ae_reply(to, reply, rtid, mode); }
 
 struct nf_ae *proc_ae(void) { return cur != 0 && !procs[cur].m68k ? &procs[cur].ae : NULL; }
+
+/* ---- native AESend (0.70) ---- */
+enum { PSN_BASE = 0x100 };                      /* as the 68k Process Manager traps number them */
+
+uint32_t proc_psn(int p) { return PSN_BASE + (uint32_t)p; }
+
+/* A process's signature: the Finder's, or its application file's creator. */
+static uint32_t signature_of(int p)
+{
+    if (p == 0)
+        return 0x4D414353;                      /* 'MACS' */
+    struct vfs_dirent d;
+    const char *path = proc_path(p);
+    return path && *path && vfs_stat(path, &d) == 0 ? d.creator : 0;
+}
+
+int proc_ae_target(uint32_t type, const void *data, int32_t size)
+{
+    const uint8_t *b = data;
+    if (type == typeProcessSerialNumber && size >= 8) {
+        uint32_t hi = be32(b), lo = be32(b + 4);
+        if (hi)
+            return procNotFound;
+        if (lo == kCurrentProcess)
+            return cur;
+        if (lo >= PSN_BASE && lo < PSN_BASE + MAX_PROCESSES && alive((int)(lo - PSN_BASE)))
+            return (int)(lo - PSN_BASE);
+        return procNotFound;
+    }
+    if (type == typeApplSignature && size >= 4) {
+        uint32_t sig = be32(b);
+        if (sig && signature_of(cur) == sig)
+            return cur;
+        for (int p = 0; p < MAX_PROCESSES; p++)
+            if (p != cur && alive(p) && sig && signature_of(p) == sig)
+                return p;
+        return procNotFound;
+    }
+    return errAEUnknownAddressType;
+}
+
+OSErr proc_ae_send(int to, Handle ev, int16_t rtid, uint8_t mode)
+{
+    struct mac68k_ae ae = { ev, (int16_t)cur, mode, rtid };
+    return pm_ae_send(to, &ae);
+}
+
+bool proc_ae_await(struct nf_ae *a, int to, uint32_t until)
+{
+    while (!a->reply) {
+        if (!alive(to))
+            return false;
+        uint32_t now = TickCount();
+        if (now >= until)
+            return true;
+        uint32_t left = until - now;
+        proc_wait((uint64_t)(left < 6 ? left : 6) * 1000000 / 60);
+    }
+    return true;
+}
 
 static bool pm_ae_wait(struct mac68k_app *app, uint32_t until, int from)
 {

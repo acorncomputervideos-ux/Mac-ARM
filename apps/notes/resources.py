@@ -12,7 +12,7 @@ NAME = "Notes"
 def resources(rf, r):
     rf.add(b"MENU", 128, r.menu_res(128, r.APPLE_TITLE, ["About Notes…"]))
     rf.add(b"MENU", 129, r.menu_res(129, "File", ["New/N", "Open…/O", "-", "Close/W", "Save/S",
-                                                  "Save As…", "-", "Quit/Q"]))
+                                                  "Save As…", "Send to Courier", "-", "Quit/Q"]))
     rf.add(b"MENU", 130, r.menu_res(130, "Edit", ["(Undo/Z", "-", "Cut/X", "Copy/C", "Paste/V", "Clear",
                                                   "-", "Select All/A"]))
     rf.add(b"MENU", 131, r.menu_res(131, "Font", []))      # filled with the font families at launch
@@ -22,7 +22,7 @@ def resources(rf, r):
     rf.add(b"DITL", 128, r.ditl_res([
         (r.BUTTON, (90, 300, 110, 380), "OK"),
         (r.STATTEXT | r.DISABLED, (10, 74, 80, 384),
-         "Notes 1.3, a native Ninefold application: notes typed with TextEdit, "
+         "Notes 1.4, a native Ninefold application: notes typed with TextEdit, "
          "saved as text files. Original code, in apps/notes."),
     ]))
     rf.add(b"ALRT", 128, r.alrt_res(122, 400, 128))
@@ -34,10 +34,16 @@ def resources(rf, r):
         (r.STATTEXT | r.DISABLED, (10, 74, 80, 384), "Save changes to the note “^0” before ^1?"),
     ]))
     rf.add(b"ALRT", 129, r.alrt_res(122, 400, 129))
+    # File > Send to Courier: how it went (^0)
+    rf.add(b"DITL", 130, r.ditl_res([
+        (r.BUTTON, (90, 310, 110, 380), "OK"),
+        (r.STATTEXT | r.DISABLED, (10, 74, 80, 384), "^0"),
+    ]))
+    rf.add(b"ALRT", 130, r.alrt_res(122, 400, 130))
     # SIZE -1: isHighLevelEventAware (it takes the required Apple events),
     # a 1 MB heap (512 KB at least)
     rf.add(b"SIZE", -1, struct.pack(">HII", 0x0040, 1024 * 1024, 512 * 1024))
-    rf.add(b"vers", 1, bytes([1, 0x30, 0x80, 0, 0, 0]) + r.pstr("1.3") + r.pstr("1.3, a native Ninefold application"))
+    rf.add(b"vers", 1, bytes([1, 0x40, 0x80, 0, 0, 0]) + r.pstr("1.4") + r.pstr("1.4, a native Ninefold application"))
     # the Finder's bundle: the application (local ID 0) and its notes, TEXT files (local ID 1)
     rf.add(b"BNDL", 128, struct.pack(">4shh", CREATOR, 0, 1) +
            struct.pack(">4shhhhh", b"ICN#", 1, 0, 128, 1, 129) +

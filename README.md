@@ -210,6 +210,10 @@ the SD card. There is no Linux underneath, and it is not SheepShaver.
 > clippings or promised files there, and icons dragged from the Files
 > window can be dropped into programs' windows
 > ([docs/MAC68K.md](docs/MAC68K.md#drags-between-programs-and-with-the-finder-062)).
+> Since 0.70 native Ninefold programs send Apple events (to each other,
+> to 68k and PowerPC programs and to the Finder) and promise drag data
+> they make only when it is dropped; Notes sends notes to Courier
+> ([docs/NATIVE.md](docs/NATIVE.md#sending-apple-events-070)).
 > Since 0.69.1 desktop icons stay where you put them, and the start-up
 > log says how HDMI sound got on.
 > Since 0.69 the desktop keeps what you drop on it, as a Mac's does:

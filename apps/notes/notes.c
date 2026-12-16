@@ -15,16 +15,19 @@
  * go in where they are dropped; selected text dragged out of a note goes
  * to another note, another program, or the Finder as a clipping; dragged
  * within its note, it moves.
+ * Since 0.70 it sends Apple events as well: File > Send to Courier sends
+ * the selection (or the start of the note) to Courier, the 68k sample
+ * ('NfCo'/'note', waiting for the reply), which shows it.
  */
 #include "ninefold.h"
 
-enum { MBAR_ID = 128, WIND_ID = 128, ALRT_ABOUT = 128, ALRT_SAVE = 129 };
+enum { MBAR_ID = 128, WIND_ID = 128, ALRT_ABOUT = 128, ALRT_SAVE = 129, ALRT_SENT = 130 };
 enum { SAVE_SAVE = 1, SAVE_CANCEL = 2, SAVE_DONT = 3 };
 enum { M_APPLE = 128, M_FILE = 129, M_EDIT = 130, M_FONT = 131, M_SIZE = 132 };
 enum { NOTE_FONT = 3, NOTE_SIZE = 12 };     /* Ninefold Sans 12, the application font */
 static const int16_t sizes[] = { 9, 10, 12, 14, 18, 24 };
 enum { I_ABOUT = 1 };
-enum { I_NEW = 1, I_OPEN = 2, I_CLOSE = 4, I_SAVE = 5, I_SAVE_AS = 6, I_QUIT = 8 };
+enum { I_NEW = 1, I_OPEN = 2, I_CLOSE = 4, I_SAVE = 5, I_SAVE_AS = 6, I_SEND = 7, I_QUIT = 9 };
 enum { MAX_TEXT = 32000 };                  /* TextEdit's limit */
 #define TEXT_TYPE 0x54455854u               /* 'TEXT' */
 #define NOTES_SIG 0x4e664e74u               /* 'NfNt' */
@@ -365,6 +368,55 @@ static void mark_fonts(void)
         CheckItem(sm, (int16_t)(i + 1), w && sizes[i] == size);
 }
 
+/* File > Send to Courier: the selection, or the start of the note, as an
+ * Apple event to Courier (the 68k sample, 'NfCo'), which shows it; the
+ * reply says it came. */
+static void send_to_courier(TEHandle te)
+{
+    int32_t start = (int16_t)rd16(deref(te) + teSelStart), end = (int16_t)rd16(deref(te) + teSelEnd);
+    if (start == end)
+        start = 0, end = (int16_t)rd16(deref(te) + teLength);
+    char text[60];
+    int n = 0;
+    const char *t = (const char *)G(deref(TEGetText(te))) + start;
+    while (n < end - start && n < (int)sizeof text)
+        text[n] = t[n] == '\r' ? ' ' : t[n], n++;
+    static const uint8_t sig[4] = { 'N', 'f', 'C', 'o' };
+    AEAddressDesc addr;
+    AppleEvent ev, reply;
+    OSErr e = AECreateDesc(typeApplSignature, sig, 4, &addr);
+    if (!e) {
+        e = AECreateAppleEvent(0x4E66436F /* 'NfCo' */, 0x6E6F7465 /* 'note' */, &addr, kAutoGenerateReturnID,
+                               kAnyTransactionID, &ev);
+        AEDisposeDesc(&addr);
+    }
+    if (!e) {
+        e = AEPutParamPtr(&ev, keyDirectObject, typeChar, text, n);
+        if (!e)
+            e = AESend(&ev, &reply, kAEWaitReply, kAENormalPriority, 5 * 60, NULL, NULL);
+        AEDisposeDesc(&ev);
+    }
+    if (!e) {
+        int16_t err = 0;
+        DescType type;
+        int32_t size;
+        if (AEGetParamPtr(&reply, keyErrorNumber, typeShortInteger, &type, &err, 2, &size) == noErr)
+            e = (OSErr)(int16_t)((uint16_t)err >> 8 | (uint16_t)err << 8);   /* big-endian in the event */
+        AEDisposeDesc(&reply);
+    }
+    char msg[120];
+    if (!e)
+        ksnprintf(msg + 1, sizeof msg - 1, "Courier took the note.");
+    else if (e == procNotFound)
+        ksnprintf(msg + 1, sizeof msg - 1, "Courier isn't running. Open it from the Applications folder, then "
+                                           "try again.");
+    else
+        ksnprintf(msg + 1, sizeof msg - 1, "Courier didn't take the note (error %d).", e);
+    msg[0] = (char)strlen(msg + 1);
+    ParamText((const uint8_t *)msg, NULL, NULL, NULL);
+    Alert(ALRT_SENT, NULL);
+}
+
 static void update_menus(void)
 {
     mark_fonts();
@@ -375,10 +427,12 @@ static void update_menus(void)
         EnableItem(f, I_CLOSE);
         EnableItem(f, I_SAVE);
         EnableItem(f, I_SAVE_AS);
+        EnableItem(f, I_SEND);
     } else {
         DisableItem(f, I_CLOSE);
         DisableItem(f, I_SAVE);
         DisableItem(f, I_SAVE_AS);
+        DisableItem(f, I_SEND);
     }
     for (unsigned i = 0; i < sizeof items / sizeof items[0]; i++) {
         if (any)
@@ -409,6 +463,8 @@ static void do_command(int32_t mc)
             save(w);
         else if (item == I_SAVE_AS && w)
             save_as(w);
+        else if (item == I_SEND && te)
+            send_to_courier(te);
         else if (item == I_CLOSE && w)
             close_note(w, false);
         else if (item == I_QUIT)

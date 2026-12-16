@@ -289,7 +289,7 @@ test: $(BUILD)/System.rsrc $(BUILD)/ROM.rsrc $(BUILD)/apps/Sketch.elf $(M68K_APP
 	@# Toolbox: Apple event descriptors, lists, records and events
 	$(HOSTCC) -std=c11 -O1 -Wall -Wextra -Isrc/include -Isrc tests/host/test_aem.c src/toolbox/aem.c src/toolbox/memory.c -o $(BUILD)/tests/test_aem
 	$(BUILD)/tests/test_aem
-	@# Toolbox: the required Apple events for native applications (R2c)
+	@# Toolbox: Apple events for native applications: the required ones (R2c), sending (0.70)
 	$(HOSTCC) -std=c11 -O1 -Wall -Wextra -Isrc/include -Isrc tests/host/test_nfaevents.c src/toolbox/nfaevents.c src/toolbox/aem.c src/toolbox/memory.c -o $(BUILD)/tests/test_nfaevents
 	$(BUILD)/tests/test_nfaevents
 	@# Toolbox: Event Manager (scripted input, fake clock)

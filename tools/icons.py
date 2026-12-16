@@ -679,6 +679,88 @@ def notes_doc():
     return c
 
 
+def note_pad_app():
+    """Note Pad: a small pad of pale paper with a folded corner at the
+    bottom left, a page turning."""
+    c = Art()
+    c.rect(4.5, 3.5, 27.5, 28.5, lin_v(3, 29, c8(255, 252, 228), c8(244, 236, 196)), c8(120, 110, 70), r=1)
+    for y in (9.5, 13.5, 17.5, 21.5):
+        c.line([(7.5, y), (24.5, y)], c8(150, 160, 210, 0.8), 0.9)
+    c.poly([(4.5, 21.5), (11.5, 28.5), (4.5, 28.5)], WHITE)
+    c.poly([(4.5, 21.5), (11.5, 21.5), (11.5, 28.5)], lin_v(21, 29, c8(225, 215, 170), c8(190, 178, 120)), c8(110, 100, 60))
+    c.rect(4.5, 3.5, 27.5, 6.5, lin_v(3, 7, c8(110, 120, 140), c8(70, 78, 96)), c8(50, 55, 70), r=1)
+    return c
+
+
+def stickies_app():
+    """Stickies: three coloured notes overlapping."""
+    c = Art()
+    for x, y, top, bottom in ((3.5, 3.5, c8(170, 215, 255), c8(120, 180, 240)),
+                              (9.5, 8.5, c8(190, 245, 170), c8(130, 210, 110)),
+                              (14.5, 13.5, c8(255, 248, 150), c8(250, 225, 80))):
+        c.rect(x, y, x + 14, y + 14, lin_v(y, y + 14, top, bottom), c8(90, 90, 70), r=0.6)
+        c.rect(x, y, x + 14, y + 2.5, (0, 0, 0, 0.12))
+    for yy in (20.5, 23.5):
+        c.line([(16.5, yy), (26.5, yy)], c8(120, 100, 40, 0.8), 0.8)
+    return c
+
+
+def calculator_app():
+    """Calculator: a grey body, a green display and rows of keys."""
+    c = Art()
+    c.rect(5.5, 2.5, 26.5, 29.5, lin_v(2, 30, c8(214, 214, 222), c8(160, 160, 172)), INK, r=2.5)
+    c.rect(8, 5, 24, 11, lin_v(5, 11, c8(170, 210, 160), c8(120, 170, 120)), c8(40, 60, 40), r=1)
+    c.line([(17, 8.5), (22.5, 8.5)], c8(30, 50, 30), 1.4)
+    for j in range(4):
+        for i in range(4):
+            x, y = 8 + i * 4.2, 13.5 + j * 3.9
+            top, bottom = (c8(250, 170, 90), c8(220, 110, 40)) if i == 3 else (WHITE, c8(200, 200, 212))
+            c.rect(x, y, x + 3.4, y + 3.0, lin_v(y, y + 3, top, bottom), c8(80, 80, 96), r=0.8)
+    return c
+
+
+def scrapbook_app():
+    """Scrapbook: a bound album with a picture clipped to its page."""
+    c = Art()
+    c.rect(4.5, 3.5, 27.5, 29.5, lin_v(3, 30, c8(150, 90, 60), c8(100, 55, 35)), c8(60, 30, 20), r=1.5)
+    c.rect(7.5, 5.5, 26.5, 27.5, lin_v(5, 28, c8(255, 252, 240), c8(236, 228, 210)), c8(120, 100, 80))
+    for y in (7, 11, 15, 19, 23, 27):
+        c.ellipse(6, y, 1.1, 1.1, c8(220, 220, 228), c8(80, 80, 90), w=0.5)
+    c.rect(11, 9, 24, 20, lin_v(9, 20, c8(120, 180, 250), c8(200, 228, 255)), c8(60, 70, 100))
+    c.poly([(11.5, 19.5), (15, 14.5), (17.5, 17), (20, 13.5), (23.5, 19.5)], lin_v(13, 20, c8(110, 190, 90), c8(40, 120, 50)))
+    c.ellipse(14.5, 12, 1.5, 1.5, c8(255, 220, 80))
+    text_lines(c, 11, 23, [23.5], short=())
+    return c
+
+
+def key_caps_app():
+    """Key Caps: a key cap with a letter on it, and a row of keys."""
+    c = Art()
+    c.rect(2.5, 17.5, 29.5, 27.5, lin_v(17, 28, c8(200, 200, 210), c8(150, 150, 162)), INK, r=1.5)
+    for i in range(5):
+        x = 4.2 + i * 5
+        c.rect(x, 19.5, x + 4, 23.5, lin_v(19, 24, WHITE, c8(214, 214, 224)), c8(90, 90, 104), r=0.8)
+    c.rect(8.5, 2.5, 23.5, 16.5, lin_v(2, 17, WHITE, c8(208, 208, 220)), INK, r=2.5)
+    c.rect(10.5, 4, 21.5, 13, lin_v(4, 13, c8(250, 250, 255), c8(230, 230, 240)), r=1.5)
+    c.line([(13, 12), (16, 5.5), (19, 12)], INK, 1.3)
+    c.line([(14.2, 9.6), (17.8, 9.6)], INK, 1.1)
+    return c
+
+
+def puzzle_app():
+    """Puzzle: a frame of sliding tiles with one gap."""
+    c = Art()
+    c.rect(3.5, 3.5, 28.5, 28.5, lin_v(3, 29, c8(120, 90, 60), c8(80, 55, 35)), c8(50, 30, 15), r=1.5)
+    for j in range(4):
+        for i in range(4):
+            if (i, j) == (3, 3):
+                continue
+            x, y = 5 + i * 5.8, 5 + j * 5.8
+            c.rect(x, y, x + 5.2, y + 5.2, lin_v(y, y + 5, c8(255, 236, 190), c8(226, 196, 140)), c8(110, 80, 40), r=0.8)
+    c.ellipse(7.6, 7.6, 1.2, 1.2, c8(150, 60, 40))
+    return c
+
+
 def hello68k_app():
     """Hello 68k, the sample 68k application: a processor chip with pins,
     and on it one of the purple marks the application leaves."""

@@ -59,6 +59,7 @@
 #include "vfs.h"
 #include "settings.h"
 #include "toolbox/process.h"
+#include "toolbox/applemenu.h"
 #include "toolbox/utils.h"
 #include "toolbox/kchr.h"
 #include "clock.h"
@@ -1501,7 +1502,7 @@ static void adjust_menus(void)
 static void do_command(int32_t choice)
 {
     int id = choice >> 16, item = choice & 0xffff;
-    if (!id)
+    if (!id || ami_choose(choice))
         return;
     kprintf("menu: %d, item %d\n", id, item);
     HiliteMenu(0);                      /* before any dialog comes up */
@@ -2276,6 +2277,19 @@ static void do_disk(void)
     repaint_all();          /* new fonts, volume name, desktop picture */
 }
 
+/* Files and programs another program asked to have opened: an Apple
+ * menu item chosen in its menu bar (applemenu.c) */
+static void open_requests(void)
+{
+    char req[256];
+    while (proc_take_open_request(req, sizeof req)) {
+        enum win_kind k;
+        kprintf("desktop: opening %s\n", req);
+        if (!files_open_path(req, &k))
+            files_opened(k);
+    }
+}
+
 /* An Apple event from an application (8k): Open Documents opens each
  * item as a double-click would; Open Application is nothing to do. */
 static void do_apple_event(void)
@@ -2476,6 +2490,10 @@ static bool start_toolbox(void)
         return false;
     }
     SetMenuBar(mbar);
+    ami_extend(GetMenuHandle(MENU_APPLE));  /* Note Pad, Calculator and the others */
+    struct vfs_dirent pd;                   /* where they keep their pages, notes and clippings */
+    if (vfs_stat("/boot/ninefold/Preferences", &pd))
+        vfs_mkdir("/boot/ninefold/Preferences");
     DrawMenuBar();
     eventsrc_init(screen.w, screen.h);
     proc_init();                            /* native applications */
@@ -2532,6 +2550,7 @@ void desktop_thread(void *arg)
         EventRecord e;
         if (WaitNextEvent(everyEvent, &e, MAX(sleep, 1u), 0))
             dispatch(&e);
+        open_requests();
         idle();
     }
 }

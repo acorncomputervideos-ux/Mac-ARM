@@ -56,7 +56,8 @@ struct da_dir { char names[16][VFS_MAX_NAME]; int n; };
 static int da_dir_entry(void *ctx, const struct vfs_dirent *e)
 {
     struct da_dir *d = ctx;
-    if (!e->dir && e->type == FOUR_CC('d', 'f', 'i', 'l') && d->n < 16 && e->name[0] != '.')
+    if (!e->dir && (e->type == FOUR_CC('d', 'f', 'i', 'l') || e->type == FOUR_CC('A', 'P', 'P', 'L'))
+        && d->n < 16 && e->name[0] != '.')
         ksnprintf(d->names[d->n++], VFS_MAX_NAME, "%s", e->name);
     return 0;
 }
@@ -191,6 +192,13 @@ static int16_t da_open(struct mac68k_app *app, const uint8_t *name)
                 SelectWindow(w);
             return app->das[i].refnum;
         }
+    char prog[VFS_MAX_NAME + 40], cn[256];      /* a program there (Note Pad...): the Finder opens it */
+    memcpy(cn, name + 1, name[0]);
+    cn[name[0]] = 0;
+    if (!GetNamedResource(FOUR_CC('D', 'R', 'V', 'R'), name) && ami_path(cn, prog, sizeof prog)) {
+        proc_request_open(prog);
+        return 0;
+    }
     struct mac68k_da *da = NULL;
     int unit = 0;
     for (int i = 0; i < MAC68K_MAXDA && !da; i++)

@@ -24,4 +24,5 @@ int kbd_layouts(char names[][32], int16_t *ids, int max);
 const char *kbd_layout_name(void);
 /* A key through the layout in use; as kchr_translate. Without a layout,
  * returns `fallback`. */
+uint32_t kbd_key_cap(uint8_t vk, uint16_t modifiers);     /* Key Caps: no dead-key state */
 uint32_t kbd_translate(uint8_t vk, uint16_t modifiers, bool up, uint8_t fallback);

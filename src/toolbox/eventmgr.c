@@ -99,7 +99,20 @@ void em_input_key(uint8_t ch, uint8_t keycode, bool down, bool repeat)
     enqueue(!down ? keyUp : repeat ? autoKey : keyDown, (uint32_t)keycode << 8 | ch);
 }
 
-void em_input_modifiers(uint16_t m) { mods = m & (cmdKey | shiftKey | alphaLock | optionKey | controlKey); }
+void em_input_modifiers(uint16_t m)
+{
+    mods = m & (cmdKey | shiftKey | alphaLock | optionKey | controlKey);
+    /* GetKeys shows the modifier keys too, at their virtual key codes
+     * (Command 0x37, Shift 0x38, Caps Lock 0x39, Option 0x3A, Control 0x3B) */
+    static const struct { uint16_t bit; uint8_t vk; } mk[] = {
+        { cmdKey, 0x37 }, { shiftKey, 0x38 }, { alphaLock, 0x39 }, { optionKey, 0x3a }, { controlKey, 0x3b },
+    };
+    for (unsigned i = 0; i < sizeof mk / sizeof mk[0]; i++)
+        if (mods & mk[i].bit)
+            keys[mk[i].vk >> 3] |= (uint8_t)(1 << (mk[i].vk & 7));
+        else
+            keys[mk[i].vk >> 3] &= (uint8_t)~(1 << (mk[i].vk & 7));
+}
 
 void em_input_event(int16_t what, uint32_t message) { enqueue(what, message); }
 

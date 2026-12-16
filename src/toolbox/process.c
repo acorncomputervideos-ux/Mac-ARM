@@ -22,6 +22,10 @@
  *     the thread until input arrives or the next application is due.
  */
 #include "toolbox/process.h"
+#include "toolbox/applemenu.h"
+#include "toolbox/scrap.h"
+#include "toolbox/picture.h"
+#include "toolbox/kchr.h"
 #include "toolbox/nfabi.h"
 #include "toolbox/memory.h"
 #include "toolbox/resource.h"
@@ -57,12 +61,50 @@
 #define SLICE_US    20000               /* an application that never waits yields this often */
 #define MAX_OWNED   128
 
+/* Native programs' menu bars: their Apple menu (the first) lists the
+ * Apple Menu Items, and choosing one of those opens it (applemenu.c). */
+static void nf_SetMenuBar(Handle list)
+{
+    SetMenuBar(list);
+    if (list && rd16(deref(list)))
+        ami_extend(rd32(deref(list) + 2));
+}
+
+static int32_t nf_MenuSelect(Point start)
+{
+    int32_t r = MenuSelect(start);
+    return ami_choose(r) ? 0 : r;
+}
+
 /* The table native applications call through (nfapi.h: append only). */
 #define NF_API(n) (const void *)n,
+#define SetMenuBar nf_SetMenuBar
+#define MenuSelect nf_MenuSelect
 static const void *const nf_table[] = {
 #include "toolbox/nfapi.h"
 };
+#undef SetMenuBar
+#undef MenuSelect
 #undef NF_API
+
+/* Files and programs the Finder has been asked to open */
+static char open_req[4][256];
+static int open_req_n;
+
+void proc_request_open(const char *path)
+{
+    if (open_req_n < 4 && strlen(path) < sizeof open_req[0])
+        ksnprintf(open_req[open_req_n++], sizeof open_req[0], "%s", path);
+}
+
+bool proc_take_open_request(char *path, int cap)
+{
+    if (!open_req_n)
+        return false;
+    ksnprintf(path, (size_t)cap, "%s", open_req[0]);
+    memmove(open_req[0], open_req[1], sizeof open_req[0] * (size_t)--open_req_n);
+    return true;
+}
 
 struct process {
     bool used, done, crashed;

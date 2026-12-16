@@ -176,6 +176,22 @@ bool kbd_choose(const char *name)
     return true;
 }
 
+/* What a key gives with these modifiers in the current layout, leaving
+ * the typing's dead-key state alone (Key Caps): the character, or 0;
+ * a dead key gives its own character with 0x10000 added. */
+uint32_t kbd_key_cap(uint8_t vk, uint16_t modifiers)
+{
+    if (!cur)
+        return 0;
+    uint32_t state = 0;
+    uint32_t r = kchr_translate(cur, cur_len, (uint16_t)((modifiers & 0xff00) | (vk & 0x7f)), &state);
+    if (!r && state) {                  /* a dead key: what it gives followed by a space */
+        r = kchr_translate(cur, cur_len, 0x31, &state);
+        return (r & 0xff) | 0x10000;
+    }
+    return r & 0xff;
+}
+
 uint32_t kbd_translate(uint8_t vk, uint16_t modifiers, bool up, uint8_t fallback)
 {
     if (!cur)

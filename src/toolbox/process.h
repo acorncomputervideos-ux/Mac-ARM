@@ -45,6 +45,10 @@ int proc_launch(const char *path, char *why, int why_cap);
  * native one is only brought to the front. */
 int proc_open(const char *path, const char *doc, char *why, int why_cap);
 bool proc_is_application(const char *path);   /* a native or 68k application? */
+/* Any process: asks the Finder to open a file or program (as if it were
+ * double-clicked) when it next runs; the Finder takes them in turn. */
+void proc_request_open(const char *path);
+bool proc_take_open_request(char *path, int cap);
 int proc_current(void);                  /* 0: the Finder */
 int proc_front(void);
 int proc_count(void);                    /* applications running, the Finder not counted */

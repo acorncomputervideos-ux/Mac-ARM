@@ -42,6 +42,9 @@
 #include "toolbox/sound.h"
 #include "toolbox/nfnet.h"
 #include "toolbox/nfdrag.h"
+#include "toolbox/scrap.h"
+#include "toolbox/picture.h"
+#include "toolbox/kchr.h"
 #include "errors.h"
 
 int main(void);

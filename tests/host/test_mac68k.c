@@ -2562,6 +2562,11 @@ static void test_porter_pair(const char *path)
     mac68k_hooks.finder_hilite = NULL;
 }
 
+/* The Process Manager is not in this test: an Apple menu item's program
+ * would be opened by the Finder (applemenu.c) */
+static char asked_open[256];
+void proc_request_open(const char *path) { snprintf(asked_open, sizeof asked_open, "%s", path); }
+
 int main(int argc, char **argv)
 {
     if (argc < 4) { printf("usage: test_mac68k ROM.rsrc System.rsrc TESTDIR [._Hello68k] [CARD.img ._Jotter]\n"); return 2; }

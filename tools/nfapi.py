@@ -25,7 +25,8 @@ import sys
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 LIST = os.path.join(ROOT, "src", "toolbox", "nfapi.h")
 HEADERS = ["memory", "resource", "quickdraw", "fonts", "eventmgr", "windows", "menus",
-           "controls", "textedit", "dialogs", "process", "nffiles", "nfaevents", "sound", "nfnet", "nfdrag"]
+           "controls", "textedit", "dialogs", "process", "nffiles", "nfaevents", "sound", "nfnet", "nfdrag",
+           "scrap", "picture"]
 
 # Left out: they set up or reset what every application shares, or take
 # native kernel arguments.
@@ -35,9 +36,10 @@ EXCLUDE = {
     "OpenResFilePathPerm",
 }
 
-# Calls from outside the Toolbox headers: the C library the kernel has.
+# Calls from outside the Toolbox headers: the C library the kernel has, and
+# Ninefold's own keyboard-layout calls for Key Caps (src/toolbox/kchr.h).
 EXTRA = ["memset", "memcpy", "memmove", "strlen", "strcmp", "memcmp", "ksnprintf", "kvsnprintf",
-         "kprintf"]
+         "kprintf", "kbd_key_cap", "kbd_layout_name"]
 
 HEAD = """/*
  * The native application API: the entries of the table a native

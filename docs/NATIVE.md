@@ -399,8 +399,10 @@ paper away. It scales the part to fit one head and dithers it to one bit
 with Atkinson's dither. Most parts also get a mask, so a haircut covers
 the top of the head under it. An eye or eyebrow is drawn once on the
 sheet, so it is mirrored for the other side. The sheet's face shapes
-have little ears of their own; the tool cuts them off and draws the
-cheek line in their place, so the face shows only the Ears part. The
+have little ears and a short haircut of their own; the tool cuts them
+off, draws the cheek line and a bare crown in their place, so the face
+shows only the Ears and Hair parts (Hair None is a bald man). A haircut
+thins out at the bottom, so its sideburns fade into the face. The
 parts go into the program as `'MGPT'` resources from
 `apps/mugshot/parts.dat`; the build doesn't run the tool, which needs
 numpy and Pillow. Mugshot lays the

@@ -61,6 +61,11 @@ CELLS = {
 # picture; mask: how it covers what is under it
 EYE_Y = 156
 ZOOM, ZOOM_EYE_Y = 1.12, 164     # the whole face, made bigger about the eyes and moved down
+# how far each part goes up the head from where the kit's grid puts it:
+# the features sit higher than the grid had them, the mouth most, so the
+# forehead is shorter and the chin has room
+LIFT = {C_HAIR: 8, C_EARS: 14, C_BROWS: 14, C_EYES: 14, C_GLASSES: 14, C_EXTRAS: 14,
+        C_NOSE: 18, C_MOUTH: 24, C_FHAIR: 24}
 PLACE = {
     C_FACE: dict(scale=2.05, at=(CX, 34), anchor=(0.5, 0.0), mask="fill"),
     C_HAIR: dict(scale=1.55, at=(CX, 18), anchor=(0.5, 0.0), mask="solid"),
@@ -77,7 +82,7 @@ PLACE = {
 OWN = {
     (C_FHAIR, 5): dict(scale=1.05),                          # beards: wider than a moustache
     (C_FHAIR, 6): dict(scale=1.35, at=(CX, EYE_Y + 40)),
-    (C_FHAIR, 7): dict(scale=1.5, at=(CX, EYE_Y + 14)),
+    (C_FHAIR, 7): dict(scale=1.5, at=(CX, EYE_Y + 23)),     # mutton chops: up only as far as the eyes
     (C_EXTRAS, 0): dict(at=(CX, EYE_Y - 52), scale=0.62),    # forehead lines
     (C_EXTRAS, 1): dict(at=(CX, EYE_Y + 40), scale=0.8),     # freckles
     (C_EXTRAS, 2): dict(at=(CX - 36, EYE_Y + 66), scale=0.4),  # a mole
@@ -125,6 +130,37 @@ def earless(d):
             xi = int(round(x))
             e[y, :xi] = 0
             e[y, xi:xi + 2] = np.maximum(e[y, xi:xi + 2], 0.85)
+    return d
+
+
+def bald(d):
+    """a face outline without the hair the sheet drew on it. Above the
+    temples everything goes and a bare crown is drawn instead, from one
+    side of the head to the other; down to the cheeks the sideburns go and
+    only the head's own line stays. The Hair part (or None, for a bald
+    man) takes their place."""
+    d = d.copy()
+    h, w = d.shape
+    ys = np.nonzero((d > 0.2).any(axis=1))[0]
+    top, yh, ys = ys[0] + 5, int(h * 0.36), int(h * 0.56)    # the crown; the temples; the sideburns' end
+    for y in range(yh, ys):                                  # just the head's line, 2 dots thick
+        xs = np.nonzero(d[y] > 0.2)[0]
+        if len(xs):
+            l, r = xs.min(), xs.max()
+            d[y, l + 2:r - 1] = np.where(d[y, l + 2:r - 1] > 0, 0, 0)
+            d[y, l:l + 2] = d[y, r - 1:r + 1] = 0.85
+    xs = np.nonzero(d[yh] > 0.2)[0]
+    x0, x1 = xs.min(), xs.max() - 1
+    d[:yh] = 0
+    cx, a, b = (x0 + x1) / 2, (x1 - x0) / 2, yh - top
+    n = 2.4                                                  # a little squarer than an ellipse
+    for i in range(400):                                     # the crown, point by point
+        th = np.pi * i / 399
+        c, s = np.cos(th), np.sin(th)
+        x = cx + a * np.sign(c) * abs(c) ** (2 / n)
+        y = yh - b * abs(s) ** (2 / n)
+        xi, yi = int(round(x)), int(round(y))
+        d[yi:yi + 2, max(0, xi):xi + 2] = 0.85
     return d
 
 
@@ -246,12 +282,18 @@ def make_part(sheet, cat, i):
     p = dict(PLACE[cat])
     p.update(OWN.get((cat, i), {}))
     p["scale"] *= ZOOM
-    p["at"] = (CX + (p["at"][0] - CX) * ZOOM, ZOOM_EYE_Y + (p["at"][1] - EYE_Y) * ZOOM)
+    p["at"] = (CX + (p["at"][0] - CX) * ZOOM, ZOOM_EYE_Y + (p["at"][1] - EYE_Y) * ZOOM - LIFT.get(cat, 0))
     d = darkness(sheet, CELLS[cat][i])
     if cat == C_FACE:
-        d = earless(d)
+        d = bald(earless(d))
     if cat != C_EXTRAS:
         d = despeckle(d)
+    if cat == C_HAIR:                                        # the sideburns thin out, not stop
+        ys = np.nonzero((d > 0.2).any(axis=1))[0]
+        y0, y1 = ys[0], ys[-1]
+        n = max(4, int((y1 - y0) * 0.22))
+        ramp = np.clip((y1 + 1 - np.arange(d.shape[0])) / n, 0, 1) ** 0.8
+        d = d * ramp[:, None]
     d = scaled(d, p["scale"])
     d = np.clip(d * p.get("tone", 1.25), 0, 1)
     strong = d > 0.55

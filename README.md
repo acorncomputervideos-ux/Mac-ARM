@@ -214,9 +214,9 @@ the SD card. There is no Linux underneath, and it is not SheepShaver.
 > quits them, round after round, checking that memory comes back, and
 > six more open-source programs' calls were looked up; the ones Ninefold
 > lacked are there now ([docs/COMPAT.md](docs/COMPAT.md#many-programs-at-once-the-stress-test)).
-> Mugshot, new in 0.71, builds faces from parts (retro haircuts,
-> moustaches, beards, glasses and hats) in front of a police height
-> chart ([docs/NATIVE.md](docs/NATIVE.md#mugshot-071)).
+> Mugshot, new in 0.71, builds police e-fit faces from a kit's pencil
+> drawings (face shapes, haircuts, eyes, noses, moustaches, beards,
+> glasses, scars) in front of a height chart ([docs/NATIVE.md](docs/NATIVE.md#mugshot-071)).
 > Since 0.70 native Ninefold programs send Apple events (to each other,
 > to 68k and PowerPC programs and to the Finder) and promise drag data
 > they make only when it is dropped; Notes sends notes to Courier

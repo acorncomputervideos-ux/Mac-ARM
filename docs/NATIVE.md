@@ -383,27 +383,29 @@ giving them heaps of their own is R3.
 
 ## Mugshot (0.71)
 
-Mugshot builds a face from parts, the way the face-kit programs of the
-black-and-white Mac years did. Its code and drawings are original
-(`apps/mugshot`). Every part is drawn with QuickDraw shapes, arcs,
-polygons and 8x8 patterns, in one bit, so there are no pictures from
-anywhere else.
+![Mugshot with a face put together from the kit sheet's parts](media/ninefold-071-mugshot.png)
 
-It has twelve parts, each with several styles. The parts are the head,
-hair, ears, brows, eyes, nose, mouth, moustache, beard, extras, hat and
-clothes. Some of the styles:
-- haircuts: crew cut, side parting, bowl cut, quiff, afro, mullet,
-  beehive, flat top, long, perm, receding;
-- moustaches: pencil, handlebar, walrus, horseshoe, chevron, droopy;
-- beards: stubble, goatee, full, mutton chops, chin strap, sideburns;
-- extras: glasses (round specs, horn-rims, aviators, shades), a
-  monocle, an eyepatch, a scar, a mole;
-- hats: trilby, flat cap, beanie, bowler, a flower-power headband;
-- clothes: suit and tie, polo neck, T-shirt, a seventies wide collar,
-  leather.
+Mugshot puts a face together from parts, the way police e-fit kits and
+the face-kit programs of the black-and-white Mac years did. Its parts are
+pencil drawings cut from a face-kit sheet supplied for Ninefold
+(`apps/mugshot/kit.png`). The sheet has 6 face shapes, 8 hair styles, 12
+eyes, 12 eyebrows, 10 noses, 8 mouths, 4 ears, 8 kinds of facial hair
+(moustaches, a goatee, a full beard, mutton chops), 6 pairs of glasses and
+9 extra features (forehead lines, freckles, a mole, scars, crow's feet, a
+plaster, a black eye, bags under the eyes).
 
-The face stands in front of a police height chart, holding a board with
-a case number.
+`tools/mugkit.py` cuts each part from its box on the sheet and takes the
+paper away. It scales the part to fit one head and dithers it to one bit
+with Atkinson's dither. Most parts also get a mask, so a haircut covers
+the top of the head under it. An eye or eyebrow is drawn once on the
+sheet, so it is mirrored for the other side. The sheet's face shapes
+have little ears of their own; the tool cuts them off and draws the
+cheek line in their place, so the face shows only the Ears part. The
+parts go into the program as `'MGPT'` resources from
+`apps/mugshot/parts.dat`; the build doesn't run the tool, which needs
+numpy and Pillow. Mugshot lays the
+parts over a police height chart in a one-bit picture, CopyBits puts the
+picture in the window, and the face holds up a board with a case number.
 
 How to use it:
 - To choose a part, click its name in the panel, or click that part of
@@ -411,9 +413,10 @@ How to use it:
 - The arrows go through a part's styles.
 - Up and Down move the part (Face > Put Part Back puts it back).
 - Random, or the space bar, makes a whole new face.
+- Hair, facial hair, glasses and extras can be None.
 - From the keyboard: the up and down arrows choose the part, and left
   and right change its style. With Shift, up and down move the part.
 
 Faces are saved as Mugshot documents (type `MUGS`, creator `NfMg`). A
 document is the style and position of each part and the case number,
-22 bytes in all. Double-clicking one in the Finder opens it in Mugshot.
+28 bytes in all. Double-clicking one in the Finder opens it in Mugshot.

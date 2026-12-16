@@ -1,6 +1,7 @@
 """Mugshot's resources (original): its menus, window, alerts and icons.
 Run by tools/mkapp.py, which gives it `rf` (a ResourceFork) and `r` (the
 resource helpers from tools/mkrom.py)."""
+import os
 import struct
 
 import icons
@@ -22,9 +23,9 @@ def resources(rf, r):
     rf.add(b"DITL", 128, r.ditl_res([
         (r.BUTTON, (100, 300, 120, 380), "OK"),
         (r.STATTEXT | r.DISABLED, (10, 74, 92, 384),
-         "Mugshot 1.0, a native Ninefold application: put a face together from parts, "
-         "haircuts, moustaches and all, in front of the height chart. Original code and "
-         "drawings, in apps/mugshot."),
+         "Mugshot 1.0, a native Ninefold application: put a face together from an "
+         "e-fit kit's parts, haircuts, moustaches and all, in front of the height chart. "
+         "The parts are pencil drawings from the kit sheet in apps/mugshot."),
     ]))
     rf.add(b"ALRT", 128, r.alrt_res(132, 400, 128))
     # Save changes? 1 Save, 2 Cancel, 3 Don't Save (^0 the face, ^1 closing or quitting)
@@ -40,8 +41,8 @@ def resources(rf, r):
         (r.STATTEXT | r.DISABLED, (10, 74, 80, 384), "^0"),
     ]))
     rf.add(b"ALRT", 130, r.alrt_res(122, 400, 130))
-    # SIZE -1: isHighLevelEventAware, a 1 MB heap (512 KB at least)
-    rf.add(b"SIZE", -1, struct.pack(">HII", 0x0040, 1024 * 1024, 512 * 1024))
+    # SIZE -1: isHighLevelEventAware, a 1.5 MB heap (1 MB at least)
+    rf.add(b"SIZE", -1, struct.pack(">HII", 0x0040, 1536 * 1024, 1024 * 1024))
     rf.add(b"vers", 1, bytes([1, 0, 0x80, 0, 0, 0]) + r.pstr("1.0") + r.pstr("1.0, a native Ninefold application"))
     # the Finder's bundle: the application (local ID 0) and its faces, 'MUGS' files (local ID 1)
     rf.add(b"BNDL", 128, struct.pack(">4shh", CREATOR, 0, 1) +
@@ -52,3 +53,12 @@ def resources(rf, r):
     rf.add(CREATOR, 0, r.pstr("Mugshot, a native Ninefold application"))
     icons.add_family(rf, 128, icons.mugshot_app())
     icons.add_family(rf, 129, icons.mugshot_doc())
+    # the face parts, cut from the kit sheet and dithered by tools/mugkit.py
+    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "parts.dat"), "rb") as f:
+        data = f.read()
+    assert data[:4] == b"MUGP"
+    count, at = struct.unpack(">H", data[4:6])[0], 6
+    for _ in range(count):
+        pid, n = struct.unpack(">hI", data[at:at + 6])
+        rf.add(b"MGPT", pid, data[at + 6:at + 6 + n])
+        at += 6 + n

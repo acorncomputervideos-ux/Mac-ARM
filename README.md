@@ -210,6 +210,8 @@ the SD card. There is no Linux underneath, and it is not SheepShaver.
 > clippings or promised files there, and icons dragged from the Files
 > window can be dropped into programs' windows
 > ([docs/MAC68K.md](docs/MAC68K.md#drags-between-programs-and-with-the-finder-062)).
+> Since 0.68 files a program drags onto the Bin go in the Bin, and Put
+> Away brings them back.
 > Since 0.67 the Finder frames the folder, volume or window a program's
 > drag would go into while the drag is over it.
 > Since 0.66 native Ninefold programs join drags: Notes takes text from

@@ -92,6 +92,7 @@ bool files_showing_bin(void);
 void files_volumes_changed(void);
 void files_open_bin(void);                /* the boot card's Bin, in the Files window */
 void files_move_to_bin(void);             /* the selection */
+void files_bin_paths(char (*paths)[256], int n);   /* these files, from a program's drag (0.68) */
 void files_put_away(void);                /* the selection in a Bin: back where it came from */
 int files_empty_bin(void);                /* 0 or the first error */
 bool files_has_selection(void);           /* one or more items (R1d: any number) */

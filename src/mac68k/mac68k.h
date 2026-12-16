@@ -236,6 +236,10 @@ struct mac68k_hooks {
      * drop at global (gx, gy) (moving the frame if it was elsewhere, or
      * taking it away if there's no such place); off, take it away. */
     void (*finder_hilite)(int gx, int gy, bool on);
+    /* finder_folder's `dir` for the Bin (0.68): no folder, but drags
+     * with files go there (each to its volume's Bin); others don't. */
+#define MAC68K_BIN_DIR ":Bin"
+
 };
 extern struct mac68k_hooks mac68k_hooks;
 /* The application the traps and callbacks are for (the kernel sets it

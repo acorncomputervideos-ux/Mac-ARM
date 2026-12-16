@@ -1669,7 +1669,12 @@ static bool finder_folder(int gx, int gy, char *dir, int cap)
         SetPort(save);
         return files_folder_at(outer_of(w), g.h, g.v, dir, cap);
     }
-    return part == inDesk && desktop_drop_target(gx, gy, dir, cap) == DROP_VOLUME;
+    if (part != inDesk)
+        return false;
+    int where = desktop_drop_target(gx, gy, dir, cap);
+    if (where == DROP_BIN)                      /* files only: the Drag Manager sees to that (0.68) */
+        ksnprintf(dir, (size_t)cap, "%s", MAC68K_BIN_DIR);
+    return where == DROP_VOLUME || where == DROP_BIN;
 }
 
 /* While a program's drag is over a place the Finder takes drops in, that
@@ -1715,9 +1720,11 @@ static void finder_hilite(int gx, int gy, bool on)
                 w = hit;
                 want = true;
             }
-        } else if (part == inDesk && desktop_drop_target(gx, gy, (char[256]){ 0 }, 256) == DROP_VOLUME) {
+        } else if (part == inDesk) {
+            int where = desktop_drop_target(gx, gy, (char[256]){ 0 }, 256);
             for (int i = 0; i < desk_icons() && !want; i++)
-                if (icon_volume(i) && rect_contains(icon_rect(i), gx, gy)) {
+                if ((where == DROP_VOLUME && icon_volume(i) && rect_contains(icon_rect(i), gx, gy)) ||
+                    (where == DROP_BIN && i == SEL_BIN)) {
                     box = icon_rect(i);
                     want = true;
                 }
@@ -1741,6 +1748,11 @@ static bool finder_drop(const char *dir, char (*paths)[256], int n, const uint8_
 {
     if (drop_q.on || n > DROP_MAXF)
         return false;                           /* one at a time */
+    if (!strcmp(dir, MAC68K_BIN_DIR)) {
+        if (!n)
+            return false;                       /* the Bin takes files, not text */
+        text = NULL;
+    }
     uint8_t *t = NULL;
     if (text) {
         t = kmalloc(len ? len : 1);
@@ -1767,7 +1779,9 @@ static void take_drop(void)
     if (!wins[WIN_FILES])
         open_kind(WIN_FILES);
     rect_t r = outer_of(wins[WIN_FILES]);
-    if (drop_q.n)
+    if (!strcmp(drop_q.dir, MAC68K_BIN_DIR))
+        files_bin_paths(drop_q.paths, drop_q.n);   /* each to its volume's Bin, as the Finder's own drags */
+    else if (drop_q.n)
         files_take(r, drop_q.dir, drop_q.paths, drop_q.n);
     if (drop_q.text)
         files_clipping(drop_q.dir, drop_q.text, drop_q.len, drop_q.name);

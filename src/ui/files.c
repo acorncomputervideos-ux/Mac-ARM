@@ -2143,6 +2143,29 @@ static void bin_one(const struct pick *pk)
     set_msg(C_SHADOW, "Moved \"%s\" to the Bin.%s", name, "");
 }
 
+/* Files a program dragged to the Bin (0.68): each goes in its volume's
+ * Bin, as with the Finder's own drags. */
+void files_bin_paths(char (*paths)[256], int n)
+{
+    static struct pick pk;
+    msg_col = C_SHADOW;
+    batching = n > 1;
+    for (int i = 0; i < n; i++) {
+        memset(&pk, 0, sizeof pk);
+        ksnprintf(pk.path, sizeof pk.path, "%s", paths[i]);
+        const char *name = paths[i];
+        for (const char *c = paths[i]; *c; c++)
+            if (*c == '/' && c[1])
+                name = c + 1;
+        ksnprintf(pk.name, sizeof pk.name, "%s", name);
+        bin_one(&pk);
+    }
+    batching = false;
+    reload();
+    if (n > 1)
+        summary(n, "Moved %s to the Bin.%s");
+}
+
 void files_move_to_bin(void)
 {
     if (files_has_selection())

@@ -238,7 +238,8 @@ documents under the same names, arguments and result codes
   button comes up and returns `noErr` if a window (of any program) or
   the Finder took the drag. `WaitMouseMoved` tells a click from the start
   of a drag. The Finder saves a `'TEXT'` item as a text clipping (named
-  by a `'clnm'` flavour) and takes `flavorTypeHFS` files;
+  by a `'clnm'` flavour) and takes `flavorTypeHFS` files (into the Bin
+  too, since 0.68);
   `GetDropLocation` then gives its folder as a `'fss '` descriptor.
 * From the Finder, a file comes as a `flavorTypeHFS` item: an `HFSFlavor`
   of 80 bytes in Mac (big-endian) order, the file's `FSSpec` at byte 10.

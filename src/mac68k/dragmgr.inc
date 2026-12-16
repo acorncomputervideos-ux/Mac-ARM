@@ -42,10 +42,13 @@
  * alias; a text clipping is a plain text document (type 'TEXT', named by
  * the 'clnm' flavour, else "Clipping"), which Ninefold's Finder opens
  * itself. The Finder takes drops in its window and on volume icons, not
- * on the desktop or the Bin. The drag's image and its drawing and input
- * procedures are kept but not used: the outline is always the gray
- * outline. While a program's drag is over a place the Finder takes drops
- * in, the Finder frames it (finder_hilite, since 0.67). WaitMouseMoved says the mouse moved once it is 4 pixels or
+ * on the desktop itself. Dropped on the Bin (since 0.68), a drag's files
+ * ('hfs ' items) go in their volumes' Bins, as with the Finder's own
+ * drags; the Bin takes nothing else. While a program's drag is over a
+ * place the Finder takes drops in, the Finder frames it (finder_hilite,
+ * since 0.67). The drag's image and its drawing and input procedures are
+ * kept but not used: the outline is always the gray outline.
+ * WaitMouseMoved says the mouse moved once it is 4 pixels or
  * more from where it was, in either direction. ZoomRects and ZoomRegion
  * draw nothing. Limits: DRAG_MAXD drags and DRAG_MAXH handlers a program,
  * DRAG_MAXI items a drag, DRAG_MAXF flavours an item, a megabyte of data
@@ -279,6 +282,16 @@ static bool handler_for(const struct mac68k_drag *g, int i, bool receive, uint32
     return g && g->h[i].proc && g->h[i].receive == receive && win && (g->h[i].win == win || g->h[i].win == 0);
 }
 
+/* Does the drag carry files ('hfs ' items), for the Bin? */
+static bool drag_has_files(const struct dragrec *d)
+{
+    for (int i = 0; i < d->ni; i++)
+        for (int k = 0; k < d->items[i].nf; k++)
+            if (d->items[i].f[k].type == flavorTypeHFS)
+                return true;
+    return false;
+}
+
 /* What is under the mouse: a program's window (app: the 68k program
  * whose it is, else np: the native process), or a place the Finder takes
  * drops in (finder, dir: the folder), or nothing. */
@@ -317,7 +330,7 @@ static struct dtarget drag_target(const struct dragrec *d, Point p, char *dir, i
         }
     }
     if ((d->owner || d->nowner) && mac68k_hooks.finder_folder && mac68k_hooks.finder_folder(p.h, p.v, dir, cap))
-        t.finder = true;
+        t.finder = strcmp(dir, MAC68K_BIN_DIR) || drag_has_files(d);  /* the Bin takes files only */
     return t;
 }
 
@@ -455,7 +468,9 @@ static int16_t finder_receive(struct dragrec *d, const char *dir)
     const uint8_t *text = NULL;
     uint32_t tlen = 0;
     char cname[64] = "";
-    drop_location(d, dir);
+    bool bin = !strcmp(dir, MAC68K_BIN_DIR);            /* files only, and no drop location */
+    if (!bin)
+        drop_location(d, dir);
     for (int i = 0; i < d->ni; i++) {
         struct ditem *it = &d->items[i];
         struct dflavor *f = drag_flavor(it, flavorTypeHFS);
@@ -465,6 +480,8 @@ static int16_t finder_receive(struct dragrec *d, const char *dir)
             n++;
             continue;
         }
+        if (bin)
+            continue;
         f = drag_flavor(it, flavorTypePromiseHFS);
         if (f && f->promised)
             drag_ask(d, it, flavorTypePromiseHFS);

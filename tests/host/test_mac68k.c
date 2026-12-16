@@ -2292,7 +2292,7 @@ static bool pf_folder(int gx, int gy, char *dir, int cap)
     (void)gy;
     if (gx < 610)
         return false;
-    snprintf(dir, (size_t)cap, "/NINEBOOT/Drops");
+    snprintf(dir, (size_t)cap, "%s", gy < 40 ? MAC68K_BIN_DIR : "/NINEBOOT/Drops");   /* the Bin: top right (0.68) */
     return true;
 }
 static int pf_hl_on, pf_hl_stray;               /* the Finder's frame (0.67): asked for over it; elsewhere */
@@ -2306,9 +2306,12 @@ static void pf_hilite(int gx, int gy, bool on)
         pf_hl_stray++;
     pf_hl_shown = on;
 }
+static char pf_path0[256];
 static bool pf_drop(const char *dir, char (*paths)[256], int n, const uint8_t *text, uint32_t len, const char *name)
 {
-    (void)paths;
+    if (!strcmp(dir, MAC68K_BIN_DIR) && !n)
+        return false;                               /* as the Finder: the Bin takes files */
+    snprintf(pf_path0, sizeof pf_path0, "%s", n ? paths[0] : "");
     snprintf(pf_dir, sizeof pf_dir, "%s", dir);
     snprintf(pf_text, sizeof pf_text, "%.*s", text ? (int)len : 0, text ? (const char *)text : "");
     snprintf(pf_name, sizeof pf_name, "%s", name);
@@ -2458,6 +2461,42 @@ static void test_porter_pair(const char *path)
     struct step nowhere[] = { { MOVE, 300, 30 }, { MOVE, 301, 30 }, { UP, 301, 30 }, { MOVE, 301, 30 } };
     ne = nat_drag(520, 410, nowhere, 4, NULL, &loc);
     CHECK(ne == dragNotAcceptedErr, "native: dropped where nobody takes it: dragNotAcceptedErr (%d)", ne);
+    /* the Bin (0.68): text isn't taken there, nor framed; a file is */
+    struct step tobin[] = { { MOVE, 600, 20 }, { MOVE, 620, 20 }, { MOVE, 622, 20 }, { UP, 622, 20 }, { MOVE, 622, 20 } };
+    int hl_before = pf_hl_on, drops_then = pf_drops;
+    ne = nat_drag(520, 410, tobin, 5, NULL, &loc);
+    CHECK(ne == dragNotAcceptedErr && pf_hl_on == hl_before && pf_drops == drops_then,
+          "native: text dropped on the Bin isn't taken there, and the Bin isn't framed for it (%d)", ne);
+    {
+        int16_t vref;
+        int32_t par;
+        uint8_t name[64], hf[80];
+        DragRef fd = 0;
+        CHECK(!fm_path_spec("/NINEBOOT/Drops/Crate manifest", &vref, &par, name), "the manifest's FSSpec");
+        memset(hf, 0, sizeof hf);
+        memcpy(hf, "TEXTNfPt", 8);
+        hf[10] = (uint8_t)((uint16_t)vref >> 8), hf[11] = (uint8_t)vref;
+        hf[12] = (uint8_t)((uint32_t)par >> 24), hf[13] = (uint8_t)((uint32_t)par >> 16);
+        hf[14] = (uint8_t)((uint32_t)par >> 8), hf[15] = (uint8_t)par;
+        memcpy(hf + 16, name, 64);
+        OSErr fe = NewDrag(&fd);
+        if (!fe)
+            fe = AddDragItemFlavor(fd, 1, flavorTypeHFS, hf, 80, 0);
+        RgnHandle o = NewRgn();
+        SetRectRgn(o, 504, 402, 536, 418);
+        run_script(tobin, 5);
+        em_input_mouse_to(520, 410);
+        em_input_button(true, 0);
+        EventRecord ev = { mouseDown, 0, 0, { 410, 520 }, 0 };
+        if (!fe)
+            fe = TrackDrag(fd, &ev, o);
+        DisposeRgn(o);
+        DisposeDrag(fd);
+        CHECK(fe == noErr && pf_drops == drops_then + 1 && !strcmp(pf_dir, MAC68K_BIN_DIR) && pf_files == 1 &&
+                  !strcmp(pf_path0, "/NINEBOOT/Drops/Crate manifest") && pf_hl_on > hl_before && !pf_hl_shown,
+              "native: a file dropped on the Bin goes to the Finder's Bin, framed while over it (%d, \"%s\")", fe,
+              pf_path0);
+    }
     CHECK(!RemoveTrackingHandler(nat_track, nw) && RemoveTrackingHandler(nat_track, nw) == handlerNotFoundErr,
           "native: RemoveTrackingHandler, then handlerNotFoundErr");
     mac68k_drag_native_gone(3);

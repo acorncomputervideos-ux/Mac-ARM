@@ -247,12 +247,24 @@ def render_preview(rf, out):
     im.resize((W * 2, H * 2), Image.NEAREST).save(out)
 
 
+# 'dnrp': the code that MacTCP applications' resolver glue (dnr.c) loads
+# with GetIndResource('dnrp', 1) and calls as a C function, (selector,
+# arguments...). Ninefold's own: it passes the caller's stack to the .IPP
+# driver (reference number -65) in a _Control with Ninefold's csCode
+# 0x4E44, whose answer comes back in D0; src/mac68k/mactcp.inc answers.
+#     move.l sp,a1 ; lea -50(sp),sp ; move.l sp,a0 ; clr.l 12(a0)
+#     move.w #-65,24(a0) ; move.w #$4E44,26(a0) ; move.l a1,28(a0)
+#     _Control ; lea 50(sp),sp ; rts
+DNRP = bytes.fromhex("224f4fefffce204f42a8000c317cffbf0018317c4e44001a2149001ca0044fef00324e75")
+
+
 def main(argv):
     if len(argv) < 2:
         print(__doc__)
         return 2
     rf = ResourceFork()
     add_fonts(rf)
+    rf.add("dnrp", 128, DNRP, "Ninefold resolver")
     open(argv[1], "wb").write(rf.to_bytes())
     if "--preview" in argv:
         render_preview(rf, argv[argv.index("--preview") + 1])

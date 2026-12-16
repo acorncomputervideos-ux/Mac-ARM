@@ -210,6 +210,9 @@ the SD card. There is no Linux underneath, and it is not SheepShaver.
 > clippings or promised files there, and icons dragged from the Files
 > window can be dropped into programs' windows
 > ([docs/MAC68K.md](docs/MAC68K.md#drags-between-programs-and-with-the-finder-062)).
+> Since 0.65 MacTCP's name resolver is there, so programs that look
+> names up with Apple's `dnr.c` glue work, and Clapkit's networking
+> builds and connects ([docs/COMPAT.md](docs/COMPAT.md#065)).
 > Since 0.64 68k programs have MacTCP's UDP calls, and Geomys, an
 > open-source Gopher browser, builds and browses with them in the host
 > test ([docs/COMPAT.md](docs/COMPAT.md#064)).

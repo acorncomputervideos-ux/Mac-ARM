@@ -2,13 +2,13 @@
 #include "Processes.r"
 
 resource 'DLOG' (128) {
-    { 60, 40, 60 + 244, 40 + 680 },
+    { 60, 40, 60 + 268, 40 + 680 },
     noGrowDocProc, visible, goAway, 0, 128, "Relay", noAutoCenter
 };
 
 resource 'DITL' (128) {
     {
-        { 208, 584, 228, 664 }, Button { enabled, "Connect" };
+        { 232, 584, 252, 664 }, Button { enabled, "Connect" };
         { 16, 90, 32, 300 }, EditText { enabled, "10.0.0.80:80" };
         { 48, 16, 64, 664 }, StaticText { disabled, "" };
         { 72, 16, 88, 664 }, StaticText { disabled, "" };
@@ -16,8 +16,9 @@ resource 'DITL' (128) {
         { 120, 16, 136, 664 }, StaticText { disabled, "" };
         { 144, 16, 160, 664 }, StaticText { disabled, "" };
         { 16, 16, 32, 84 }, StaticText { disabled, "Address:" };
-        { 212, 16, 228, 560 }, StaticText { disabled, "MacTCP: the .IPP driver, TCP and UDP streams, ASRs" };
+        { 236, 16, 252, 560 }, StaticText { disabled, "MacTCP: the .IPP driver, TCP and UDP streams, ASRs, the name resolver" };
         { 168, 16, 184, 664 }, StaticText { disabled, "" };
+        { 192, 16, 208, 664 }, StaticText { disabled, "" };
     }
 };
 

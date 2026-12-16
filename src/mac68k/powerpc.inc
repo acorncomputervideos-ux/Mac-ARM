@@ -590,6 +590,11 @@ static uint32_t ppc_native(struct mac68k_app *app, int n)
             uint32_t v = r.r[at];
             return res == 1 ? (v & 0xff) : res == 2 ? (uint32_t)(int32_t)(int16_t)v : v;
         }
+        if ((info & 0x0f) == 1) {                   /* kCStackBased: as C calls it (the MacTCP resolver) */
+            uint32_t r = call68k_c(app, proc, args, k);
+            int res = (int)(info >> 4 & 3);
+            return res == 1 ? (r & 0xff) : res == 2 ? (uint32_t)(int32_t)(int16_t)r : r;
+        }
         if ((info & 0x0f) != 0) {
             end_app(app, "it called 68k code with CallUniversalProc in a way Ninefold doesn't pass on yet "
                          "(calling convention %u)", info & 0x0f);

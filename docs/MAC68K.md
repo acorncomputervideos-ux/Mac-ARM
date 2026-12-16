@@ -775,10 +775,8 @@ longer than the whole buffer is cut to fit; there is no minimum buffer
 size; and the stream's buffer only has to be given (a null buffer or a
 zero length is `invalidBufPtr`).
 
-**Not there:** the domain name resolver (`dnr.c`'s
-`OpenResolver`/`StrToAddr`, which reached code in a system file the
-Multiversal Interfaces don't describe), so names must be looked up some other way;
-`TCPGlobalInfo` and `TCPExtendedStat`, whose result blocks the
+**Not there:** the resolver's `AddrToName`, `EnumCache`, `HInfo`
+and `MXInfo` (below); `TCPGlobalInfo` and `TCPExtendedStat`, whose result blocks the
 definitions don't give; UDP's MTU, status and multiport calls; urgent data and push flags (`markFlag` and
 `urgentFlag` are always 0); ICMP reports; and `terminReason`, which is always 0
 because its codes are not in the definitions. Completion routines and
@@ -793,6 +791,57 @@ routine descriptor ([PPC.md](PPC.md#mixed-mode-callbacks-into-powerpc-code)).
 Like Open Transport, it has
 not yet been tried on a real network: QEMU's Pi has no network card,
 and the host test uses a made-up one.
+
+### The name resolver (0.65)
+
+Programs that used MacTCP looked names up with a few lines of glue
+Apple gave developers (`dnr.c`): `OpenResolver` loads code from a
+`'dnrp'` resource, looking in MacTCP's control panel and then down
+the resource chain, and calls it as a C function. Each call passes a
+selector, then that call's arguments, and gets an `OSErr` back.
+`StrToAddr`, `AddrToStr`, `CloseResolver` and the rest pass on their
+arguments with their selector. The code and the glue are Apple's;
+Ninefold ships neither.
+
+Ninefold's System resources have a `'dnrp'` of their own: 36 bytes of
+68k code, written for Ninefold (`tools/mksystem.py`, which gives the
+instructions). It hands its caller's stack to the `.IPP` driver in a
+`_Control` with a `csCode` of Ninefold's own (`$4E44`), and returns
+the driver's answer in D0. The driver (`src/mac68k/mactcp.inc`)
+answers with Ninefold's own DNS resolver:
+
+| Selector | Call | Ninefold |
+|---|---|---|
+| 1 | `OpenResolver` | `noErr`; there is no hosts file to read |
+| 2 | `CloseResolver` | `noErr`; answers still to come are not given |
+| 3 | `StrToAddr` | an address written as a name, or a name already known, is answered at once with `noErr` (or why not) and no call of the result routine. Otherwise it returns `cacheFault`, sets `rtnCode` to `cacheFault`, and later fills in the `hostInfo` (the name, `addr[0]`) and calls the result routine with it and the user data |
+| 4 | `AddrToStr` | the address in dotted form, ended by a NUL |
+| 5–8 | `EnumCache`, `AddrToName`, `HInfo`, `MXInfo` | `dnrErr` (-23047): Ninefold's resolver asks only for addresses |
+
+Results when a name can't be looked up: `authNameErr` when there is
+no such name, `noAnsErr` when the server didn't answer, `noNameServer`
+with no network, `nameSyntaxErr` for an empty name or one of 64
+characters or more, and `noResultProc` when an answer would come later
+but there is no result routine. A trailing dot is dropped.
+
+Several of these are Ninefold's choices where the descriptions it
+works from leave things open:
+- what happens to answers still to come at `CloseResolver`;
+- `rtnCode` reading `cacheFault` while a lookup is under way;
+- answering an address written as a name at once.
+
+The result routine runs between slices of the program's code and
+when it calls `SystemTask`, never as a call to the resolver returns,
+so `StrToAddr` has always returned first. The selectors and the
+layout of `hostInfo` (276 bytes, the address at offset 260) were
+checked against the interfaces `dnr.c` is used with.
+`sdk68k/include/AddressXlation.h` (original) declares them for
+programs built with Retro68.
+
+PowerPC programs call the same 68k code through `CallUniversalProc`
+with a C-convention procInfo. Since 0.65 Ninefold runs such calls, as
+C calls a function: the arguments are pushed last to first and the
+result is D0.
 
 Since 0.64 Geomys, an open-source Gopher browser for the 68k, builds
 against Ninefold's headers and browses in the host test: it asks its
@@ -813,7 +862,11 @@ stream that isn't one). Last (since 0.64) it looks up a name over UDP:
 it asks the router (the address's last byte 1) on port 53 for
 `relay.ninefold` with a DNS question it builds itself, waits in a
 `SystemTask` loop for its notification routine, reads the answer with
-`UDPRead` and gives the buffer back. The address
+`UDPRead` and gives the buffer back. Since 0.65 it also loads the
+resolver's code itself, as `dnr.c` does, and calls it. It looks up a
+name that takes a moment, through the result routine, and an address
+and a name that doesn't exist, both answered at once. Then it calls
+`AddrToStr` and `CloseResolver`, on the 68k and the PowerPC. The address
 in its window is `10.0.0.80:80`, which the host test's made-up network
 serves; change it and press Connect on a real network.
 

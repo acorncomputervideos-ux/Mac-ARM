@@ -1,8 +1,8 @@
 /*
  * MacTCP.h, for 68k programs built with Retro68 that were written for
  * Apple's interfaces. Original. The Multiversal Interfaces (which Retro68
- * uses) declare MacTCP's TCP parameter blocks; this adds the two names
- * they lack, and (since 0.64) UDP's, which they leave out. Ninefold answers MacTCP's calls itself (src/mac68k/mactcp.inc),
+ * uses) declare MacTCP's TCP parameter blocks; this adds the names
+ * they lack (the completion routine's), and (since 0.64) UDP's, which they leave out. Ninefold answers MacTCP's calls itself (src/mac68k/mactcp.inc),
  * calling a completion routine with the parameter block in A0 and also on
  * the stack, so a routine declared here, in C, receives it. Its guard is
  * the one Apple's header used, so a program's own copy of that header,
@@ -12,10 +12,23 @@
 #define __MACTCP__
 #include <MacTypes.h>
 
+/* The completion routine. The Multiversal Interfaces type a parameter
+ * block's ioCompletion as ProcPtr, a routine descriptor pointer, so
+ * (since 0.65) the UPP is that type too, as Apple's interfaces had it for
+ * the PowerPC, and a program that puts a UPP made by NewTCPIOCompletionUPP
+ * in ioCompletion compiles unchanged. On the 68k the UPP is the routine's
+ * address; for the PowerPC it is a routine descriptor that says
+ * "register-based, the parameter block in A0" ($9802). */
 typedef void (*TCPIOCompletionProcPtr)(TCPiopb *iopb);
-typedef TCPIOCompletionProcPtr TCPIOCompletionUPP;
-#define NewTCPIOCompletionUPP(proc) ((TCPIOCompletionUPP)(proc))
+typedef ProcPtr TCPIOCompletionUPP;
+#if TARGET_RT_MAC_CFM
+#define NewTCPIOCompletionUPP(proc) \
+    ((TCPIOCompletionUPP)NewRoutineDescriptor((ProcPtr)(proc), 0x00009802, GetCurrentArchitecture()))
+#define DisposeTCPIOCompletionUPP(upp) DisposeRoutineDescriptor((UniversalProcPtr)(upp))
+#else
+#define NewTCPIOCompletionUPP(proc) ((TCPIOCompletionUPP)(void *)(TCPIOCompletionProcPtr)(proc))
 #define DisposeTCPIOCompletionUPP(upp) ((void)(upp))
+#endif
 
 /* an IP address, or its four bytes in network order */
 typedef struct ip_addrbytes {

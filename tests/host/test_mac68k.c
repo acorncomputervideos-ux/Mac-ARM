@@ -117,6 +117,13 @@ int dns_lookup(const char *name, uint32_t *ip)
         *ip = a << 24 | b << 16 | c << 8 | d;
         return 0;
     }
+    if (trying && !strstr(name, ".invalid")) {  /* a program tried from elsewhere: any name is the web server */
+        if (asked++ % 2 == 0)
+            return E_AGAIN;
+        fprintf(stderr, "  (looked up %s)\n", name);
+        *ip = FAKE_WEB;
+        return 0;
+    }
     return E_NOENT;
 }
 
@@ -231,7 +238,7 @@ int tcp_recv(int h, void *buf, size_t cap)
         return r >= 0 ? (int)r : errno == EAGAIN ? E_AGAIN : E_NOTCONN;
     }
     const char *say = f->kind == FC_WEB ? fake_reply : f->kind == FC_GOPHER ? fake_gopher : fake_said;
-    bool ready = f->kind == FC_WEB ? strstr(f->in, "\r\n\r\n") != NULL : f->kind == FC_GOPHER ? strstr(f->in, "\r\n") != NULL : true;
+    bool ready = f->kind == FC_WEB ? strstr(f->in, "\r\n\r\n") != NULL || (trying && strstr(f->in, "\n\n")) : f->kind == FC_GOPHER ? strstr(f->in, "\r\n") != NULL : true;
     int len = (int)strlen(say);
     if (!ready)
         return E_AGAIN;
@@ -1248,6 +1255,11 @@ static void test_relay(const char *path, bool ppc)
           "UDP (0.64): UDPCreate gives a port; UDPWrite sends a DNS question from a write data structure; the "
           "notification routine hears UDPDataArrival once; UDPRead lends the answer from the stream's buffer, "
           "with who sent it; UDPBfrReturn; UDPRelease gives the buffer back (%d)", fake_dns_asked);
+    CHECK(line_is(11, "Resolver: example.com: cacheFault, then 10.0.0.80 as example.com (result routine 1); "
+                      "10.0.0.1: 10.0.0.1; nowhere.invalid: -23045 (both at once); ADDRTOSTR \"10.0.0.80\"; closed"),
+          "the name resolver (0.65): the 'dnrp' code from the System resources, called as C calls it; StrToAddr "
+          "asks and the result routine is called with the answer; an address and an unknown name are answered at "
+          "once (authNameErr); AddrToStr; CloseResolver");
     CHECK(relay_wait(5, "Async: HTTP/1.1 200 OK (66 bytes in ", true) &&
               line_has(5, " lent buffers; ended -23005; ASR: ") && line_has(5, ", 1 closing; 4 completions)"),
           "PBControlAsync: ioResult in progress, then done; TCPNoCopyRcv and TCPRcvBfrReturn; the ASR told of the "

@@ -64,9 +64,9 @@ build/tests/test_mac68k build/ROM.rsrc build/System.rsrc build/tests/mac68k
 |---|---|---|---|---|
 | ArtfulType | yes | crashed in `SetCursor(GetCursor(watchCursor))`: there were no system cursors, and `SetCursor(NULL)` was not checked; then stopped on `_TEDispatch` once typed into | system cursors `CURS` 1 to 4 (original drawings), `SetCursor(NULL)` ignored, the styled TextEdit calls (`_TEDispatch`) for a monostyled record; styled TextEdit (0.61) | runs, takes typing, shows Markdown headings and inline bold from its own style runs, asks to save on Quit |
 | BigMaclock | yes | stopped on `OpenPort` | `OpenPort` and `InitPort` | runs and draws its full-screen start-up picture |
-| Geomys | yes (0.64) | | the Notification Manager; `sdk68k/include/MacTCP.h` (0.60); MacTCP's UDP (0.64) | builds with two of GCC's newer errors made warnings again; in the host test it looks up a name over UDP, connects with TCP and shows a Gopher menu ([0.64](#064)) |
+| Geomys | yes (0.64) | | the Notification Manager; `sdk68k/include/MacTCP.h` (0.60); MacTCP's UDP (0.64) | builds with one of GCC's newer errors made a warning again (since 0.65; two in 0.64); in the host test it looks up a name over UDP, connects with TCP and shows a Gopher menu ([0.64](#064)) |
 | gray-brick | its code, yes (0.60); its resources, no | | the Time Manager and VBL tasks, `Entry2Index`, `SetPalette` glue; `sdk68k/include` headers for the Apple names it uses (`Patches.h`, `Palettes.h`, `Retrace.h`, `ok`/`cancel`, `KeyMap`, `HGetVol`, `DirCreate`, `TimerUPP`, `true32b`, `initMono`...) | its C code compiles and links unmodified (with `-Wno-error=incompatible-pointer-types`, for its pascal procedures given as `ProcPtr`); its `resources.r` needs Apple's later Rez templates (`ALRT`/`DLOG` by `*_RezTemplateVersion`, `SIZE` with `notDisplayManagerAware`, `'kind'`), which the Multiversal ones don't have and whose layouts Ninefold hasn't a source for; not run |
-| Clapkit | no | | colour pixel patterns; `sdk68k/include` headers for Apple's later names (0.60) | its CMake file names its toolchain at `~/Retro68-build`; with that there, it needs more of Apple's later interfaces than headers can give ([0.60](#060)) |
+| Clapkit | yes (0.65) | | colour pixel patterns; `sdk68k/include` headers for Apple's later names (0.60, 0.64); MacTCP's name resolver and `AddressXlation.h` (0.65) | builds with `-fpermissive` and two forced includes; its example connects to a web server by name in the host test ([0.65](#065)) |
 | ssheven | yes, unmodified, with `compat/ssheven/build.sh` (0.59) | after 0.58: no Open Transport headers or libraries to build with; then `Gestalt('otan')` unanswered, a synchronous non-blocking `OTConnect` returning at once, a lost redraw behind a dialog | the Thread Manager for 68k code, `FindFolder`, `sdk68k/include` headers and glue, `Gestalt('otan')`/`('otvr')`, `OTConnect`, `ModalDialog` updates | logs in to an SSH server and works as a terminal ([below](#ssheven-059)) |
 
 What the TextEdit calls do: until 0.60 Ninefold's TextEdit kept one
@@ -214,7 +214,8 @@ programs: styled TextEdit, `'ppat'` pixel patterns and the Drag Manager
   completion routine; the Multiversal ones declare both as a pointer to
   an opaque routine descriptor. That isn't something a header can paper
   over without redefining the Multiversal types, so the library isn't
-  built and the example isn't run.
+  built and the example isn't run. (It could, by typing the UPP to match:
+  see [0.65](#065), where it builds and connects.)
 - Rebuilding ssheven found that Ninefold's headers had
   `kControlIndicatorPart` twice since 0.60 (in `MacTypes.h` and
   `ControlDefinitions.h`), which stopped its build; it is now only in
@@ -242,6 +243,44 @@ programs: styled TextEdit, `'ppat'` pixel patterns and the Drag Manager
   network card.
 
   ![Geomys showing a Gopher menu in the host harness](media/ninefold-064-geomys.png)
+
+### 0.65
+
+- **Clapkit**, unchanged, builds whole and its example's networking
+  works. Its three networking files stopped in 0.64 on two things,
+  both now in Ninefold's headers:
+  - MacTCP's name resolver. `dnr.c`, Apple's resolver glue, which
+    Clapkit carries, loads the resolver's code from a `'dnrp'`
+    resource and calls it. Ninefold's System resources now have a
+    `'dnrp'` of its own, which hands each call to Ninefold's MacTCP
+    driver ([MAC68K.md](MAC68K.md#the-name-resolver-065)).
+    `dnr.c` calls that code through a `ProcPtr`, which the Multiversal
+    Interfaces declare as a routine descriptor pointer, not a function;
+    Ninefold's new `AddressXlation.h` gives the calls (`CallStrToAddrProc`
+    and the others) as calls through a C function type, and, for the
+    PowerPC, through Mixed Mode.
+  - The completion routine's type. Clapkit makes a
+    `TCPIOCompletionUPP` and puts it in a parameter block's
+    `ioCompletion`, which the Multiversal Interfaces type as a routine
+    descriptor pointer. Ninefold's `MacTCP.h` now types the UPP the
+    same way (as Apple's interfaces did for the PowerPC), so that
+    compiles. On the 68k it is still the routine's address, and for the
+    PowerPC `NewTCPIOCompletionUPP` now makes a register-based routine
+    descriptor. This also leaves Geomys one flag fewer to build with.
+
+  Built with Ninefold's `MacTCP.h` and `AddressXlation.h` forced in
+  first (`-include`, so Clapkit's own copies of Apple's headers add
+  nothing), with `-fpermissive` and `-include algorithm` as in 0.64.
+  Its kitchen-sink example then runs in the host harness; its
+  Networking test was chosen from its Tests menu. It shows the
+  machine's address, resolves `google.com` through `dnr.c` and
+  Ninefold's resolver, connects, sends its request and shows the first
+  line of the answer. The made-up network gives every name the
+  address of its own web server for programs tried this way, and that
+  server takes a request ended by two bare line feeds, as Clapkit's
+  is. As with Geomys, a real network is still to come.
+
+  ![Clapkit's kitchen-sink Networking test in the host harness](media/ninefold-065-clapkit-networking.png)
 
 ### On the desktop (QEMU)
 

@@ -23,8 +23,14 @@
  *   6. UDP (since 0.64): a name asked of the DNS server at the address's
  *      machine (its .1, where routers and their DNS usually are) with
  *      UDPCreate, UDPWrite, UDPRead, UDPBfrReturn and UDPRelease; the
- *      notification routine counts UDPDataArrival.
- * Connect (or Return) does 1-3, 5 and 6 again with the address as it is.
+ *      notification routine counts UDPDataArrival;
+ *   7. the name resolver (since 0.65): it loads the 'dnrp' code from the
+ *      System resources as Apple's resolver glue (dnr.c) does, and calls
+ *      it with the resolver's selectors: OPENRESOLVER, STRTOADDR for a
+ *      name that takes a moment (answered through the result routine),
+ *      an address written as a name and a name that doesn't exist (both
+ *      answered at once), ADDRTOSTR and CLOSERESOLVER.
+ * Connect (or Return) does 1-3, 5, 6 and 7 again with the address as it is.
  *
  * The asynchronous calls have a completion routine too. MacTCP calls it
  * as the Device Manager does, with the parameter block in A0: on the 68k
@@ -43,11 +49,13 @@
 #include <ToolUtils.h>
 #include <Devices.h>
 #include <MacTCP.h>                     /* Ninefold's (sdk68k/include): the Multiversal Interfaces' TCP, and UDP */
+#include <AddressXlation.h>             /* Ninefold's (sdk68k/include): the name resolver's declarations */
+#include <Resources.h>
 #include <string.h>
 
 #define P(s) ((ConstStr255Param)(s))
 enum { kAppleMenu = 128, kFileMenu = 129, kQuitItem = 1 };
-enum { kConnect = 1, kAddress = 2, kDriver = 3, kSync = 4, kAsync = 5, kServer = 6, kErrors = 7, kUDP = 10 };
+enum { kConnect = 1, kAddress = 2, kDriver = 3, kSync = 4, kAsync = 5, kServer = 6, kErrors = 7, kUDP = 10, kResolver = 11 };
 
 static DialogPtr dlg;
 static TCPiopb *completed_pbs[8];
@@ -710,6 +718,101 @@ static void udp(void)
     set_line(kUDP, s);
 }
 
+/* ---- 7: the name resolver ---- */
+
+static Handle dnr_code;
+
+/* the 'dnrp' code is called as C calls a function: the selector, then
+ * the arguments; from the PowerPC, through Mixed Mode with a procInfo
+ * that says so (C, a 2-byte result, n 4-byte arguments) */
+static OSErr dnr_call(long sel, long a, long b, long c, long d, int n)
+{
+#if defined(__m68k__)
+    typedef OSErr (*dnr_fn)(long, long, long, long, long);
+    (void)n;
+    return ((dnr_fn)*dnr_code)(sel, a, b, c, d);
+#else
+    ProcInfoType info = 1 | 2 << 4;             /* kCStackBased, a 2-byte result */
+    for (int i = 0; i <= n; i++)
+        info |= 3UL << (6 + 2 * i);             /* the selector and n arguments, 4 bytes each */
+    return (OSErr)CallUniversalProc((UniversalProcPtr)*dnr_code, info, sel, a, b, c, d);
+#endif
+}
+
+static int dnr_answers;
+static pascal void dnr_result(struct hostInfo *h, Ptr user)
+{
+    (void)h;
+    if (user == (Ptr)&dnr_answers)
+        dnr_answers++;
+}
+
+static void resolver(void)
+{
+    char s[256] = "Resolver: ";
+    dnr_code = GetIndResource('dnrp', 1);
+    if (!dnr_code) {
+        set_line(kResolver, "Resolver: no 'dnrp' code");
+        return;
+    }
+    DetachResource(dnr_code);
+    HLock(dnr_code);
+    OSErr err = dnr_call(OPENRESOLVER, 0, 0, 0, 0, 1);
+    if (err) {
+        cat(s, "OPENRESOLVER ");
+        cat_num(s, err);
+    } else {
+        static struct hostInfo info;
+        static ResultUPP upp;
+        if (!upp)
+            upp = NewResultUPP(dnr_result);
+        int before = dnr_answers;
+        memset(&info, 0, sizeof info);
+        err = dnr_call(STRTOADDR, (long)"example.com", (long)&info, (long)upp, (long)&dnr_answers, 4);
+        cat(s, "example.com: ");
+        if (err == cacheFault) {
+            cat(s, "cacheFault, ");
+            for (long i = 0; i < 5000 && dnr_answers == before; i++)
+                SystemTask();
+            cat(s, "then ");
+        }
+        if (info.rtnCode == noErr) {
+            cat_ip(s, info.addr[0]);
+            cat(s, " as ");
+            cat(s, info.cname);
+        } else {
+            cat_num(s, info.rtnCode);
+        }
+        cat(s, " (result routine ");
+        cat_num(s, dnr_answers - before);
+        cat(s, "); ");
+        before = dnr_answers;
+        memset(&info, 0, sizeof info);
+        err = dnr_call(STRTOADDR, (long)"10.0.0.1", (long)&info, (long)upp, (long)&dnr_answers, 4);
+        cat(s, "10.0.0.1: ");
+        if (err == noErr && info.rtnCode == noErr)
+            cat_ip(s, info.addr[0]);
+        else
+            cat_num(s, err);
+        err = dnr_call(STRTOADDR, (long)"nowhere.invalid", (long)&info, (long)upp, (long)&dnr_answers, 4);
+        cat(s, "; nowhere.invalid: ");
+        cat_num(s, err);
+        cat(s, dnr_answers == before ? " (both at once)" : " (a result routine call?)");
+        char str[16];
+        memset(str, 0, sizeof str);
+        dnr_call(ADDRTOSTR, (long)0x0A000050, (long)str, 0, 0, 2);
+        cat(s, "; ADDRTOSTR \"");
+        cat(s, str);
+        cat(s, "\"");
+        err = dnr_call(CLOSERESOLVER, 0, 0, 0, 0, 0);
+        cat(s, err ? "; CLOSERESOLVER failed" : "; closed");
+    }
+    HUnlock(dnr_code);
+    DisposeHandle(dnr_code);
+    dnr_code = NULL;
+    set_line(kResolver, s);
+}
+
 static void run_all(void)
 {
     driver();
@@ -717,6 +820,7 @@ static void run_all(void)
     client_async_start();
     errors();
     udp();
+    resolver();
 }
 
 static void do_menu(long choice)

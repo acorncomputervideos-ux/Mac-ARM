@@ -30,9 +30,16 @@
  * until UDPBfrReturn gives it back; a datagram longer than the whole
  * buffer is cut to fit; there is no minimum buffer size.
  *
+ * The name resolver (since 0.65): applications' resolver glue (dnr.c)
+ * loads a 'dnrp' code resource and calls it as a C function with a
+ * selector. Ninefold's System resources have one of its own
+ * (tools/mksystem.py): it passes its caller's stack here, in a _Control
+ * with Ninefold's csCode NF_DNR (below), and the answer comes back in
+ * D0. The selectors and hostInfo's layout are those of the interfaces
+ * dnr.c is used with; the behaviour is described in docs/MAC68K.md.
+ *
  * What there isn't, because those sources leave it out: UDPMaxMTUSize,
- * UDPStatus and the multiport calls (27 to 29), and the name resolver (a
- * code resource applications load, not described); TCPGlobalInfo
+ * UDPStatus and the multiport calls (27 to 29); TCPGlobalInfo
  * and TCPExtendedStat (their result blocks aren't either). Those calls
  * return controlErr. The TCPTerminate reason is given as 0: the table
  * of reasons isn't in the source. ICMP reports are not delivered.
@@ -68,6 +75,19 @@ enum {
 };
 enum { TCPClosing_ = 1, TCPTerminate_ = 3, TCPDataArrival_ = 4 };
 enum { UDPDataArrival_ = 1 };
+/* the resolver: Ninefold's csCode for its 'dnrp' code, the selectors,
+ * the results, and struct hostInfo (rtnCode, cname[255], a filler byte,
+ * addr[4]: 276 bytes) */
+#define NF_DNR 0x4E44
+enum { dnrOpen = 1, dnrClose = 2, dnrStrToAddr = 3, dnrAddrToStr = 4 };
+enum {
+    dnrNameSyntaxErr = -23041, dnrCacheFault = -23042, dnrNoResultProc = -23043, dnrNoNameServer = -23044,
+    dnrAuthNameErr = -23045, dnrNoAnsErr = -23046, dnrErr = -23047, dnrOutOfMemory = -23048,
+};
+#define HI_CNAME 4
+#define HI_ADDR 260
+#define HI_SIZE 276
+#define DNR_PEND 8
 /* the parameter block: the header, then csParam at 32 */
 #define MT_COMPLETION 12
 #define MT_RESULT 16
@@ -103,6 +123,8 @@ struct mac68k_tcp {
     uint64_t last_poll;
     unsigned skipped;
     uint32_t calls, streams;
+    struct { uint32_t info, proc, user; char name[64]; } dnr[DNR_PEND];
+    bool in_call;                       /* telling what happened at the end of a call to the driver */    /* StrToAddr still asking */
 };
 
 static struct mac68k_tcp *mt_of(struct mac68k_app *app)
@@ -483,6 +505,123 @@ static void mt_asr(struct mac68k_app *app, struct mt_stream *s, uint16_t event)
     call68k(app, s->asr, 0, args, sizes, 5);
 }
 
+/* ---- the name resolver ---- */
+
+static int16_t dnr_result(int r)
+{
+    return r == 0 ? 0 : r == E_NOENT ? dnrAuthNameErr : r == E_TIMEOUT ? dnrNoAnsErr
+         : r == E_NETDOWN ? dnrNoNameServer : r == E_INVAL ? dnrNameSyntaxErr : dnrErr;
+}
+
+/* a hostInfo filled in: the result, the name, the address */
+static void dnr_fill(uint32_t info, const char *name, int16_t res, uint32_t ip)
+{
+    memset(G(info), 0, HI_SIZE);
+    wr32(info, (uint32_t)(int32_t)res);
+    size_t n = strlen(name);
+    if (n > 254)
+        n = 254;
+    memcpy(G(info + HI_CNAME), name, n);
+    if (!res)
+        wr32(info + HI_ADDR, ip);
+}
+
+/* StrToAddr's answers that came: the result routine, a Pascal routine
+ * (hostInfo *, userDataPtr), is called with each */
+static void dnr_poll(struct mac68k_app *app, struct mac68k_tcp *T)
+{
+    if (T->in_call)
+        return;                                 /* not as a call returns: StrToAddr returns before its answer */
+    for (int i = 0; i < DNR_PEND && !app->done; i++) {
+        if (!T->dnr[i].info)
+            continue;
+        uint32_t ip = 0;
+        int r = dns_lookup(T->dnr[i].name, &ip);
+        if (r == E_AGAIN)
+            continue;
+        uint32_t info = T->dnr[i].info, args[2] = { info, T->dnr[i].user };
+        uint32_t proc = T->dnr[i].proc;
+        if (ok_range(info, HI_SIZE))
+            dnr_fill(info, T->dnr[i].name, dnr_result(r), ip);
+        T->dnr[i].info = 0;
+        static const uint8_t sizes[2] = { 4, 4 };
+        if (ok_range(proc, 2))
+            call68k(app, proc, 0, args, sizes, 2);
+    }
+}
+
+/* a call to the 'dnrp' code: a is its stack (the return address, then
+ * the selector and the arguments, as C passes them) */
+static int16_t dnr_call(struct mac68k_app *app, struct mac68k_tcp *T, uint32_t a)
+{
+    (void)app;
+    if (!ok_range(a, 24))
+        return dnrErr;
+    uint32_t sel = rd32(a + 4);
+    switch (sel) {
+    case dnrOpen:                               /* (selector, hosts file name): Ninefold has no hosts file */
+        return 0;
+    case dnrClose:                              /* answers still to come are not given */
+        memset(T->dnr, 0, sizeof T->dnr);
+        return 0;
+    case dnrAddrToStr: {                        /* (selector, address, char *): dotted, NUL-ended */
+        uint32_t ip = rd32(a + 8), out = rd32(a + 12);
+        char buf[16];
+        int k = 0;
+        for (int part = 3; part >= 0; part--) {
+            unsigned v = ip >> (8 * part) & 255;
+            if (v >= 100)
+                buf[k++] = (char)('0' + v / 100);
+            if (v >= 10)
+                buf[k++] = (char)('0' + v / 10 % 10);
+            buf[k++] = (char)('0' + v % 10);
+            if (part)
+                buf[k++] = '.';
+        }
+        buf[k] = 0;
+        if (!ok_range(out, strlen(buf) + 1))
+            return dnrErr;
+        memcpy(G(out), buf, strlen(buf) + 1);
+        return 0;
+    }
+    case dnrStrToAddr: {                        /* (selector, name, hostInfo *, result routine, user data) */
+        uint32_t name = rd32(a + 8), info = rd32(a + 12), proc = rd32(a + 16), user = rd32(a + 20);
+        if (!ok_range(info, HI_SIZE))
+            return dnrErr;
+        char nm[256];
+        int n = 0;
+        while (n < 255 && ok_range(name + (uint32_t)n, 1) && rd8(name + (uint32_t)n))
+            nm[n] = (char)rd8(name + (uint32_t)n), n++;
+        nm[n] = 0;
+        while (n > 0 && nm[n - 1] == '.')
+            nm[--n] = 0;                        /* "host.example.com." names the same host */
+        if (n == 0 || n >= 64) {
+            dnr_fill(info, nm, dnrNameSyntaxErr, 0);
+            return dnrNameSyntaxErr;
+        }
+        uint32_t ip = 0;
+        int r = dns_lookup(nm, &ip);
+        if (r != E_AGAIN) {                     /* known at once: no result routine */
+            dnr_fill(info, nm, dnr_result(r), ip);
+            return dnr_result(r);
+        }
+        if (!proc)
+            return dnrNoResultProc;
+        int i = 0;
+        while (i < DNR_PEND && T->dnr[i].info)
+            i++;
+        if (i == DNR_PEND)
+            return dnrOutOfMemory;
+        T->dnr[i].info = info, T->dnr[i].proc = proc, T->dnr[i].user = user;
+        memcpy(T->dnr[i].name, nm, (size_t)n + 1);
+        dnr_fill(info, nm, dnrCacheFault, 0);
+        return dnrCacheFault;                   /* asking: the result routine is called with the answer */
+    }
+    default:                                    /* EnumCache, AddrToName, HInfo, MXInfo */
+        return dnrErr;
+    }
+}
+
 /* The ASRs: data come with no receive waiting for them, the other side
  * closing, the connection ended. MacTCP called them at interrupt time,
  * as things happened; here it is between slices, and at the end of each
@@ -490,6 +629,7 @@ static void mt_asr(struct mac68k_app *app, struct mt_stream *s, uint16_t event)
  * the call that tells it the same. */
 static void mt_notify(struct mac68k_app *app, struct mac68k_tcp *T)
 {
+    dnr_poll(app, T);
     for (int i = 0; i < MACTCP_MAX && !app->done; i++) {
         struct mt_stream *s = &T->s[i];
         if (!s->ptr || !s->asr)
@@ -644,6 +784,8 @@ static int16_t mt_control(struct mac68k_app *app, struct mac68k_tcp *T, uint32_t
         wr32(pb + 32, net_ready() ? c.mask : 0);
         return 0;
     }
+    if (cs == NF_DNR)
+        return dnr_call(app, T, rd32(pb + 28));
     bool udp = cs >= UDPCreate_ && cs <= UDPRelease_;
     if (!udp && (cs < TCPCreate_ || cs > TCPGlobalInfo_ || cs == TCPExtendedStat_ || cs == TCPGlobalInfo_))
         return mtControlErr;                    /* what the sources don't describe */
@@ -906,7 +1048,9 @@ static bool mt_trap(struct mac68k_app *app, uint16_t w, uint32_t pb)
     }
     if (!T->polling && !app->depth && app->tcp == T) {
         T->polling = true;
+        T->in_call = true;
         mt_notify(app, T);
+        T->in_call = false;
         T->polling = false;
     }
     return true;

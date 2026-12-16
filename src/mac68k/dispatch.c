@@ -403,7 +403,12 @@ static uint32_t call68k_with(struct mac68k_app *app, uint32_t proc, int resbytes
     }
     app->depth--;
     uint32_t r = resbytes == 2 ? rd16(result_at) : resbytes == 4 ? rd32(result_at) : 0;
-    if (!app->done && c->a[7] != result_at)
+    uint32_t argbytes = 0;
+    for (int i = 0; i < n; i++)
+        argbytes += sizes[i] == 2 ? 2 : 4;
+    /* a Pascal routine takes its arguments off; a C routine (a completion
+     * routine written in C, say) leaves them for the caller: both are right */
+    if (!app->done && c->a[7] != result_at && c->a[7] != result_at - argbytes)
         say("mac68k: a callback at %08x left the stack %d bytes off", proc, (int)(c->a[7] - result_at));
     uint64_t ran = c->instructions;
     bool done = app->done, halted = c->halted;

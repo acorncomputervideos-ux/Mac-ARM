@@ -9,9 +9,9 @@
  */
 #ifndef __FILES__
 #define __FILES__
-#include "Multiverse.h"
+#include <MacTypes.h>   /* Ninefold's, which brings in Multiverse.h */
 
-static inline OSErr HGetVol(StringPtr volName, short *vRefNum, long *dirID)
+static __inline__ OSErr HGetVol(StringPtr volName, short *vRefNum, long *dirID)
 {
     WDPBRec pb;
     pb.ioCompletion = 0;
@@ -22,7 +22,7 @@ static inline OSErr HGetVol(StringPtr volName, short *vRefNum, long *dirID)
     return e;
 }
 
-static inline OSErr DirCreate(short vRefNum, long parentDirID, ConstStr255Param directoryName, long *createdDirID)
+static __inline__ OSErr DirCreate(short vRefNum, long parentDirID, ConstStr255Param directoryName, long *createdDirID)
 {
     HParamBlockRec pb;
     pb.fileParam.ioCompletion = 0;

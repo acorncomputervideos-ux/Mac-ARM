@@ -23,6 +23,7 @@
 #include <stdio.h>
 #include <string.h>
 #define ksnprintf snprintf
+#define kprintf(...) ((void)0)   /* the fuzz test loads thousands of damaged containers */
 #else
 #include "kprintf.h"
 #endif
@@ -429,6 +430,8 @@ int pef_load(struct pef_fragment *f, const uint8_t *d, uint32_t len,
 
     /* the imports, library by library (loads happen one at a time) */
     static uint32_t imp[MAX_IMPORTS];
+    static char missing[96];
+    int nmissing = 0;
     const uint8_t *syms = ld + 56 + 24 * nlibs;
     for (uint32_t k = 0; k < nsyms; k++)
         imp[k] = 0;
@@ -448,14 +451,21 @@ int pef_load(struct pef_fragment *f, const uint8_t *d, uint32_t len,
                 return fail(f, why, cap, "its code is damaged (an imported name doesn't add up)%s", "");
             if (!resolve(ctx, lname, sname, cls, &imp[k])) {
                 imp[k] = 0;                         /* a weak import that is missing */
-                if (!weak) {
-                    static char what[96];
-                    ksnprintf(what, sizeof what, "%s (from %s)", sname, lname);
-                    return fail(f, why, cap, "it needs %s, which Ninefold doesn't have", what);
+                if (!weak) {                        /* every one is named in the log; the first in the message */
+                    kprintf("pef: missing %s (from %s)\n", sname, lname);
+                    if (!nmissing++)
+                        ksnprintf(missing, sizeof missing, "%s (from %s)", sname, lname);
                 }
             }
             f->nimports++;
         }
+    }
+    if (nmissing == 1)
+        return fail(f, why, cap, "it needs %s, which Ninefold doesn't have", missing);
+    if (nmissing) {
+        static char what[140];
+        ksnprintf(what, sizeof what, "%s and %d more calls", missing, nmissing - 1);
+        return fail(f, why, cap, "it needs %s, which Ninefold doesn't have", what);
     }
 
     /* the relocations, section by section */

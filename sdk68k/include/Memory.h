@@ -6,7 +6,7 @@
  */
 #ifndef __MEMORY__
 #define __MEMORY__
-#include "Multiverse.h"
+#include <MacTypes.h>   /* Ninefold's, which brings in Multiverse.h */
 
 enum { false32b = 0, true32b = 1 };
 

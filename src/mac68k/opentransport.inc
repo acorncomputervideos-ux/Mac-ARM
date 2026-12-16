@@ -20,9 +20,11 @@
  * (1.3's, with the ...InContext calls). Ninefold answers every call from
  * any of them. Open Transport 1.1's applications open endpoints through
  * static glue that calls private entry points (InitOpenTransportPriv,
- * OTOpenEndpointPriv, OTAllocPriv...); those were never documented, so
- * Ninefold does not have them, and such an application doesn't start
- * (the Code Fragment Manager names the missing call).
+ * OTOpenEndpointPriv, OTAllocPriv...); Apple never documented those.
+ * Ninefold answers the five whose arguments a program's own source
+ * declares (Aura's ot.h: each is the ...InContext call's argument list, the
+ * client context last); for the rest, the Code Fragment Manager names the
+ * missing call and the program doesn't start.
  *
  * The modes, as in the book: a synchronous call waits for its work to be
  * done; an asynchronous one returns at once and the endpoint's notifier is
@@ -1248,6 +1250,7 @@ static uint32_t ot_call(struct mac68k_app *app, int k, const uint32_t *r)
     struct ot_ep *e = NULL;
     /* the calls on an endpoint: r3 is it */
     if ((k >= OT_OTCloseProvider && k <= OT_OTGetProtAddress && k != OT_OTEnterNotifier && k != OT_OTLeaveNotifier)
+        || k == OT_OTCloseProviderPriv
         || k == OT_OTAlloc || k == OT_OTAllocInContext || k == OT_OTInetStringToAddress
         || k == OT_OTInetAddressToName) {
         e = ot_ep_of(app, r[3]);
@@ -1265,10 +1268,12 @@ static uint32_t ot_call(struct mac68k_app *app, int k, const uint32_t *r)
     case OT_InitOpenTransport:
         return 0;
     case OT_InitOpenTransportInContext:              /* (OTInitializationFlags, OTClientContextPtr *) */
+    case OT_InitOpenTransportPriv:
         put32(r[4], OT_REF_MAGIC);                  /* a client context: Ninefold has one per application */
         return 0;
     case OT_CloseOpenTransport:
     case OT_CloseOpenTransportInContext:
+    case OT_CloseOpenTransportPriv:
         for (int i = 0; i < OT_MAX; i++)
             if (O->ep[i].ref)
                 ot_close(app, &O->ep[i]);
@@ -1293,6 +1298,7 @@ static uint32_t ot_call(struct mac68k_app *app, int k, const uint32_t *r)
     }
     case OT_OTAsyncOpenEndpoint:                      /* (config, oflag, info, notifier, context) */
     case OT_OTAsyncOpenEndpointInContext:
+    case OT_OTAsyncOpenEndpointPriv:
         if (!r[6])
             return (uint32_t)kOTBadReferenceErr;
         ot_open(app, r[3], r[5], true, r[6], r[7], false, &err);
@@ -1305,11 +1311,13 @@ static uint32_t ot_call(struct mac68k_app *app, int k, const uint32_t *r)
     }
     case OT_OTAsyncOpenInternetServices:              /* (config, oflag, notifier, context) */
     case OT_OTAsyncOpenInternetServicesInContext:
+    case OT_OTAsyncOpenInternetServicesPriv:
         if (!r[5])
             return (uint32_t)kOTBadReferenceErr;
         ot_open(app, r[3], 0, true, r[5], r[6], true, &err);
         return (uint32_t)err;
     case OT_OTCloseProvider:
+    case OT_OTCloseProviderPriv:                      /* (ref, client context) */
         ot_close(app, e);
         return 0;
     case OT_OTSetSynchronous: e->async = false; return 0;

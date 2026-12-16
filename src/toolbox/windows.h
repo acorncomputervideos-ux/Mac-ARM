@@ -65,6 +65,9 @@ void SendBehind(WindowPtr w, WindowPtr behind);
 WindowPtr FrontWindow(void);
 WindowPtr GetNextWindow(WindowPtr w);
 WindowPtr wm_first_window(void);            /* the window list, visible or not */
+WindowPtr wm_next_window(WindowPtr w);      /* ... in it, every application's */
+WindowPtr wm_my_first_window(void);         /* the asking application's first window */
+void wm_relink(void);                       /* windows changed owner: redo their nextWindow */
 int16_t FindWindow(Point p, WindowPtr *w);
 int16_t FindWindowPart(Point p, WindowPtr *wp);      /* FindWindow's part, inSysWindow never */
 
@@ -118,6 +121,7 @@ struct wm_hooks {
     void (*created)(WindowPtr w);
     void (*closed)(WindowPtr w);
     bool (*mine)(WindowPtr w);
+    int (*owner)(WindowPtr w);              /* its application, to link each one's windows */
 };
 extern struct wm_hooks wm_hooks;
 

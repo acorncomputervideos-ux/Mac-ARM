@@ -99,9 +99,9 @@ enum { I_NEW_FOLDER = 1, I_OPEN = 2, I_OPEN_VOLUME = 3, I_GET_INFO = 5, I_DUPLIC
 enum { I_AS_ICONS = 1, I_AS_LIST = 2, I_BY_NAME = 4, I_BY_KIND = 7, I_CLEAN_UP = 9 };
 enum { I_CUT = 3, I_COPY = 4, I_PASTE = 5, I_SELECT_ALL = 7 };
 enum { I_EMPTY_BIN = 1, I_EJECT = 2, I_MEMTEST = 3, I_CPU = 4, I_PDEMO = 5, I_QDDEMO = 6, I_SLEEP = 8, I_RESTART = 9, I_SHUTDOWN = 10 };
-/* dialogs and alerts (tools/mkrom.py) */
-enum { ALRT_RESTART = 128, ALRT_SHUTDOWN = 129, ALRT_ERROR = 130, ALRT_NOTIFY = 133, DLOG_NEW_FOLDER = 128,
-       DLOG_FIND = 129 };
+/* dialogs and alerts (tools/mkrom.py: FINDER_ID, in the system's range of IDs) */
+enum { ALRT_RESTART = FINDER_ID, ALRT_SHUTDOWN = FINDER_ID + 1, ALRT_ERROR = FINDER_ID + 2, ALRT_NOTIFY = FINDER_ID + 5,
+       DLOG_NEW_FOLDER = FINDER_ID, DLOG_FIND = FINDER_ID + 1 };
 enum { NF_CREATE = 1, NF_CANCEL = 2, NF_NAME = 4 };
 
 /* ---- Menu bar extras ------------------------------------------------------ */

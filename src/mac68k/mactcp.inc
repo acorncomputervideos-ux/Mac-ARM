@@ -54,7 +54,7 @@
 #endif
 
 #define MACTCP_REFNUM (-65)                     /* unit 64 */
-#define MACTCP_MAX 16
+#define MACTCP_MAX 64                           /* streams a program can make (0.72: 16 was too few for PeerTalk) */
 #define MACTCP_BUF 8192
 #define MACTCP_PEND 32
 #define MACTCP_MAGIC 0x4E665453u                /* 'NfTS': a stream */

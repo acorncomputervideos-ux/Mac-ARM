@@ -88,7 +88,8 @@ enum { DROP_NONE, DROP_VOLUME, DROP_BIN, DROP_DESKTOP };
 int desktop_drop_target(int gx, int gy, char *dir, int cap);
 
 /* Alerts the Files window puts up ('ALRT' resources in tools/mkrom.py). */
-enum { ALRT_REPLACE = 131, ALRT_EMPTY_BIN = 132 };
+#define FINDER_ID (-16300)       /* the Finder's alerts and dialogs (tools/mkrom.py) */
+enum { ALRT_REPLACE = FINDER_ID + 3, ALRT_EMPTY_BIN = FINDER_ID + 4 };
 
 /* The Bin: a hidden ".Bin" folder on each writable FAT volume. */
 int files_bin_count(void);                /* items in all the Bins */

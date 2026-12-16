@@ -47,7 +47,7 @@ typedef Polygon MacPolygon;
 /* Microseconds ("Inside Macintosh: Processes", chapter 3): _Microseconds
  * ($A193) leaves the count's high long in A0 and its low long in D0 */
 typedef struct UnsignedWide { UInt32 hi, lo; } UnsignedWide;
-static inline void Microseconds(UnsignedWide *microTickCount)
+static __inline__ void Microseconds(UnsignedWide *microTickCount)
 {
     register UInt32 hi __asm__("a0");
     register UInt32 lo __asm__("d0");
@@ -89,6 +89,29 @@ enum { suspendResumeMessage = 0x01, resumeFlag = 1, convertClipboardFlag = 2 };
 #endif
 #ifndef RESULT_SIZE
 #define RESULT_SIZE(sizeCode) ((long)(sizeCode) << kCallingConventionWidth)
+#endif
+
+/* Since 0.72. The accessors of Apple's later interfaces for programs
+ * that are not Carbon ("Carbon Porting Guide", "Accessor functions"): on
+ * the 68k a window, a dialog and their port are the same record, so each
+ * is a cast. Multiverse.h declares GetWindowPort only for Carbon. */
+#if !TARGET_API_MAC_CARBON
+#define GetWindowPort(w) ((CGrafPtr)(w))
+#define GetWindowFromPort(p) ((WindowPtr)(p))
+#define GetDialogWindow(d) ((WindowPtr)(d))
+#define GetDialogPort(d) ((CGrafPtr)(d))
+#define GetDialogFromWindow(w) ((DialogPtr)(w))
+#define GetQDGlobalsThePort() (qd.thePort)
+#define GetListDataHandle(l) ((**(l)).cells)
+#endif
+
+/* Since 0.72. TRUE and FALSE, as Apple's older Types.h spelled them
+ * (Inside Macintosh: Overview, "Boolean"). */
+#ifndef TRUE
+#define TRUE 1
+#endif
+#ifndef FALSE
+#define FALSE 0
 #endif
 
 #ifdef __cplusplus

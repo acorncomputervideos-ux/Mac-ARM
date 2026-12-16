@@ -311,7 +311,7 @@ opened from the Finder in QEMU:
 These programs and their builds are not part of `make test`: the
 repository holds none of their code, and the tests depend only on it.
 
-## A second set (0.71): read, not yet built
+## A second set (0.71 read, 0.73 built and run)
 
 Six more open-source programs were fetched to look at, at these commits.
 As before, none of their code is in this repository.
@@ -333,7 +333,7 @@ checks the names its PowerPC build imports from InterfaceLib.
 | Program | Toolbox calls used | Missing before 0.71 | Missing now |
 |---|---|---|---|
 | mill | 241 | `SetOutlinePreferred` (`_FontDispatch`), `TEAutoView` | none |
-| aura (PowerPC) | 222 | `NewAlias`, `HMGetHelpMenuHandle`, `PlotIconID`, `ReadPartialResource`; `CountMItems` as an InterfaceLib name | none |
+| aura (PowerPC) | 222 | `NewAlias`, `HMGetHelpMenuHandle`, `PlotIconID`, `ReadPartialResource`; `CountMItems` as an InterfaceLib name | none in 0.73; 0.71's "none" was wrong (see below) |
 | csend | 92 | `TEAutoView` | none |
 | mac68Player | 26 | none | none |
 | cydintosh `mac-app` | 63 | none | none |
@@ -376,13 +376,107 @@ through the same table, for PowerPC ones:
 A host test (`folder.rsrc` in `tests/host/test_mac68k.c`) checks the
 aliases, the outline preference and the Help menu answer.
 
-Step 2 hasn't been done for these six. They haven't been built, so they
-haven't been run on Ninefold. Building them means running each
-project's own CMake files outside this repository, as was done for the
-first set. That is waiting on the go-ahead to run those builds here.
-The cydintosh programs talk to their ESP32 board through a channel of
-their own, so on Ninefold they could start but would have nothing to
-show.
+### Step 2 for the second set (0.73)
+
+All six were built with their own CMake files and the Retro68
+toolchains, outside this repository, then run in the host harness
+(`NINEFOLD_TRY`, as for the first set) and Aura also on the desktop in
+QEMU.
+
+| Program | Built | On Ninefold |
+|---|---|---|
+| mill | yes | starts, quits with Command-Q |
+| aura (PowerPC) | yes | starts, opens a browser window, draws its start page; quits with Command-Q |
+| csend | yes | starts and runs (PeerTalk discovery over UDP); quits with Command-Q |
+| mac68Player | yes | starts; it quits on Q, its own key, and has no video to play without one |
+| flynn | yes | starts, quits with Command-Q |
+| cydintosh (CydCtl, Weather, WiFi) | yes | each starts and draws its window; quits with Command-Q. They talk to their ESP32 board through a channel of their own, so on Ninefold they have nothing to show in it |
+
+What building them needed from Ninefold's own headers (`sdk68k/include`,
+original, for Retro68's Multiversal Interfaces):
+
+- `static __inline__` in place of `static inline`, for programs built as
+  C89 (csend).
+- `Lists.h`, with `LLastClick` giving a Cell; the Multiversal Interfaces
+  give it as a LONGINT.
+- The pre-Carbon accessor macros (`GetWindowPort`, `GetDialogWindow`,
+  `GetQDGlobalsThePort`, `GetListDataHandle`...), for programs written
+  to the Carbon-era names (csend).
+- `VBLProcPtr`, the Sound Manager's rate constants (`rate22khz`,
+  `rate11khz`...: Inside Macintosh: Sound gives their values) and
+  `kMiddleC`, `TRUE` and `FALSE` (mac68Player).
+- Every header includes Ninefold's `MacTypes.h` first, so a program that
+  brings its own copy of Apple's `MacTCP.h` (flynn) builds against
+  Ninefold's instead of clashing with the Multiversal one.
+
+What running them found, and what was fixed:
+
+- **csend's empty alert.** csend calls `StopAlert(128)` but has no ALRT
+  128 of its own. Ninefold's Finder alerts used IDs 128 and up in the
+  ROM, so csend got a Finder alert filled with csend's own DITL 128.
+  Inside Macintosh: More Macintosh Toolbox (ch. 1) keeps IDs below 128
+  for the system; the Finder's alerts and dialogs are now -16300 and up,
+  where no program's resources can be.
+- **Why csend wanted the alert at all.** PeerTalk, its network layer,
+  opens more MacTCP streams than Ninefold allowed a program (16); it now
+  allows 64 (`src/mac68k/mactcp.inc`). The TCP/IP stack's own limits are
+  unchanged.
+- **Aura's missing calls.** 0.71 said Aura imported nothing Ninefold
+  lacks. That came from `tools/pefinfo.py`, which compares names with
+  Ninefold's tables and got it wrong. The loader itself found 45 missing
+  imports when Aura was really run. The loader now lists every missing
+  name in the log and says the first in its message
+  (`src/ppc/pef.c`), so a later check can't miss them. What 0.73 added
+  for them (`tools/traps68k.py`, PowerPC only; 68k programs get these
+  from their interfaces' inline traps):
+  - Memory and time: `HGetState`, `HSetState`, `GetPtrSize`,
+    `SetPtrSize`, `MaxBlock`, `HandleZone`, `SetApplLimit`,
+    `GetApplLimit`, `ReadDateTime`, `Microseconds`, `GetDblTime`.
+    `HoldMemory` and `UnholdMemory` return noErr: there is no virtual
+    memory, so every page is always held. `ReadLocation` reads zeros: Ninefold
+    keeps no location or GMT offset.
+  - Files: `HOpen`, `HOpenDF`, `HOpenRF`, over `PBHOpen`/`PBHOpenDF`/
+    `PBHOpenRF`.
+  - TextEdit's scrap: `TEGetScrapLength`, `TEScrapHandle`, `TEFromScrap`,
+    `TEToScrap`.
+  - The Component Manager: there are no components, so
+    `FindNextComponent` and `OpenDefaultComponent` find none and a
+    program takes its own path for a missing one (Aura skips Internet
+    Config).
+  - AppearanceLib's control calls. Ninefold has no Appearance Manager
+    and does not answer Gestalt `'appr'`. Calls with a classic Control
+    Manager equivalent use it: `ActivateControl`/`DeactivateControl`
+    (`HiliteControl`), `SetControlVisibility` (`ShowControl`/
+    `HideControl`), `FindControlUnderMouse` (`FindControl`),
+    `HandleControlClick` (`TrackControl`). The rest return `unimpErr`,
+    as the 68k `Appearance.h` already did. So Aura runs, but its
+    Preferences window, which is built from Appearance controls, is
+    not expected to work.
+  - Open Transport's private entry points (`InitOpenTransportPriv`,
+    `CloseOpenTransportPriv`, `OTAsyncOpenEndpointPriv`,
+    `OTAsyncOpenInternetServicesPriv`, `OTCloseProviderPriv`). Apple
+    never documented them. Aura's own `ot.h` declares their arguments:
+    each is the `...InContext` call with the client context last, so
+    Ninefold answers them as those calls.
+- **Windows of other programs in a program's list.** On the desktop
+  (QEMU), Aura crashed at once when a Finder window was open. It walks
+  `nextWindow` from `FrontWindow` and takes every window of kind
+  `userKind` for one of its own. Ninefold kept one chain of every
+  program's windows in the records. As each application had its own
+  layer on Mac OS, a window record's `nextWindow` is now the next window
+  of the same program. The Window Manager keeps the order of all of them
+  apart from the records (`src/toolbox/windows.c`). Low memory's
+  `WindowList` is the program's own first window.
+
+Aura draws a page's text with outline fonts: the system's first, then
+those in the `Fonts` folder its distribution puts beside it. Ninefold's
+fonts are bitmap strikes, so without that folder Aura draws pages
+without text. With it on the card beside Aura (Aura's own `build.sh
+dist` makes it), Aura found its fonts and drew its start page in QEMU:
+the logo, the headings, the search field and button, and the bookmark
+tiles. Its large CJK and emoji faces were left out of that card to save
+space. Aura's network use (Open Transport and HTTPS) has not been tried
+yet.
 
 The first set was checked again on 0.70/0.71 in the host harness:
 - ArtfulType, Geomys, Clapkit's example and ssheven start and quit with

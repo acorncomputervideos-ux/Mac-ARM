@@ -645,3 +645,38 @@ void *OTDelay(unsigned long a0)
     const unsigned long a[8] = { (unsigned long)a0 };
     return nf_lib_call("OTDelay", a);
 }
+
+void *InitOpenTransportPriv(unsigned long a0, void *a1);
+void *InitOpenTransportPriv(unsigned long a0, void *a1)
+{
+    const unsigned long a[8] = { (unsigned long)a0, (unsigned long)a1 };
+    return nf_lib_call("InitOpenTransportPriv", a);
+}
+
+void *CloseOpenTransportPriv(void *a0);
+void *CloseOpenTransportPriv(void *a0)
+{
+    const unsigned long a[8] = { (unsigned long)a0 };
+    return nf_lib_call("CloseOpenTransportPriv", a);
+}
+
+void *OTAsyncOpenEndpointPriv(void *a0, unsigned long a1, void *a2, void *a3, void *a4, void *a5);
+void *OTAsyncOpenEndpointPriv(void *a0, unsigned long a1, void *a2, void *a3, void *a4, void *a5)
+{
+    const unsigned long a[8] = { (unsigned long)a0, (unsigned long)a1, (unsigned long)a2, (unsigned long)a3, (unsigned long)a4, (unsigned long)a5 };
+    return nf_lib_call("OTAsyncOpenEndpointPriv", a);
+}
+
+void *OTAsyncOpenInternetServicesPriv(void *a0, unsigned long a1, void *a2, void *a3, void *a4);
+void *OTAsyncOpenInternetServicesPriv(void *a0, unsigned long a1, void *a2, void *a3, void *a4)
+{
+    const unsigned long a[8] = { (unsigned long)a0, (unsigned long)a1, (unsigned long)a2, (unsigned long)a3, (unsigned long)a4 };
+    return nf_lib_call("OTAsyncOpenInternetServicesPriv", a);
+}
+
+void *OTCloseProviderPriv(void *a0, void *a1);
+void *OTCloseProviderPriv(void *a0, void *a1)
+{
+    const unsigned long a[8] = { (unsigned long)a0, (unsigned long)a1 };
+    return nf_lib_call("OTCloseProviderPriv", a);
+}

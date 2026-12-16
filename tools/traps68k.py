@@ -1083,6 +1083,79 @@ REG_GLUE = [
     ("SetPalette", LINK_A6 + SAVE_D2 + [PUSH_L, 8, PUSH_L, 12, PUSH["b"], 19, 0xAA95] + UNLK_RTS),
     ("Delay", LD_A0_4 + [0xA03B, 0x226F, 8, 0x2209, 0x6702, 0x2280] + RTS),   # move.l a1,d1 / beq.s
 ]
+# More register-based calls PowerPC programs import from InterfaceLib (Aura,
+# 0.73). Only the PowerPC table has them (PPC_ONLY): a 68k program gets the
+# same calls from its interfaces' inline traps and the SDK's C (files68k.c). Traps and low-memory addresses from Inside Macintosh: Memory,
+# Operating System Utilities, Text and Files.
+EXT_BL = [0x4880, 0x48C0]                     # ext.w d0 / ext.l d0: a signed byte result
+UNIMP = [0x70FC] + RTS                        # moveq #-4,d0 (unimpErr)
+ZERO = [0x7000] + RTS                         # moveq #0,d0
+CLR_OUT_8 = [0x206F, 8, 0x2008, 0x6702, 0x4290]   # movea.l 8(sp),a0 / if a0: clr.l (a0)
+PPC_ONLY_FROM = len(REG_GLUE)
+REG_GLUE += [
+    ("HGetState", LD_A0_4 + [0xA069] + EXT_BL + RTS),
+    ("HSetState", LD_A0_4 + LD_D0_8 + [0xA06A] + RTS),
+    ("GetPtrSize", LD_A0_4 + [0xA021, 0x4A80, 0x6A02, 0x7000] + RTS),
+    ("SetPtrSize", LD_A0_4 + LD_D0_8 + [0xA020] + RTS),
+    ("MaxBlock", [0xA061] + RTS),
+    ("HandleZone", LD_A0_4 + [0xA126, 0x2008] + RTS),
+    ("ReadDateTime", LD_A0_4 + [0xA039, 0x48C0] + RTS),
+    # Microseconds(UnsignedWide *): the trap gives A0 high, D0 low
+    ("Microseconds", [0xA193, 0x226F, 4, 0x2288, 0x2340, 4] + RTS),
+    ("SetApplLimit", LD_A0_4 + [0xA02D] + RTS),
+    ("GetApplLimit", [0x2038, 0x0130] + RTS),                 # move.l ApplLimit,d0
+    ("GetDblTime", [0x2038, 0x02F0] + RTS),                   # move.l DoubleTime,d0
+    # no virtual memory: every page is always held (Inside Macintosh: Memory, ch. 3)
+    ("HoldMemory", ZERO), ("UnholdMemory", ZERO),
+    # ReadLocation(MachineLocation *): Ninefold keeps no location; latitude,
+    # longitude and the GMT delta read as zero
+    ("ReadLocation", LD_A0_4 + [0x4298, 0x4298, 0x4298] + RTS),
+    # TextEdit's private scrap: TEScrpLength ($AB0, a word), TEScrpHandle ($AB4)
+    ("TEGetScrapLength", [0x3038, 0x0AB0, 0x48C0] + RTS),
+    ("TEScrapHandle", [0x2038, 0x0AB4] + RTS),
+    # TEFromScrap: GetScrap(TEScrpHandle, 'TEXT', &offset); its length is TEScrpLength
+    ("TEFromScrap", [0x4E56, 0xFFFC, 0x42A7, 0x2F38, 0x0AB4, 0x2F3C, 0x5445, 0x5854, 0x486E, 0xFFFC,
+                     0xA9FD, 0x201F, 0x6B06, 0x31C0, 0x0AB0, 0x7000, 0x4E5E] + RTS),
+    # TEToScrap: ZeroScrap, then PutScrap(TEScrpLength, 'TEXT', *TEScrpHandle)
+    ("TEToScrap", [0x598F, 0xA9FC, 0x201F, 0x661A, 0x2078, 0x0AB4, 0x42A7, 0x3038, 0x0AB0, 0x48C0,
+                   0x2F00, 0x2F3C, 0x5445, 0x5854, 0x2F10, 0xA9FE, 0x201F] + RTS),
+    # The Component Manager: Ninefold has no components, so a search finds
+    # none and a program takes its path for a missing component (Aura's
+    # Internet Config lookup does)
+    ("FindNextComponent", ZERO), ("OpenDefaultComponent", ZERO),
+    ("CloseComponent", ZERO), ("CallComponentUPP", UNIMP),
+    # The Appearance Manager's control calls (AppearanceLib). Ninefold has no
+    # Appearance Manager and does not answer Gestalt 'appr' (sdk68k
+    # Appearance.h); the calls with a classic Control Manager equivalent do
+    # that, the rest return unimpErr.
+    ("ActivateControl", [0x2F2F, 4, 0x4267, 0xA95D, 0x7000] + RTS),               # HiliteControl(c, 0)
+    ("DeactivateControl", [0x2F2F, 4, 0x3F3C, 255, 0xA95D, 0x7000] + RTS),        # HiliteControl(c, 255)
+    ("SetControlVisibility", [0x4A2F, 11, 0x6708, 0x2F2F, 4, 0xA957, 0x6006,      # Show/HideControl
+                              0x2F2F, 4, 0xA958, 0x7000] + RTS),
+    # FindControlUnderMouse(pt, w, &part): FindControl, the control or nil
+    ("FindControlUnderMouse", [0x4E56, 0xFFFC, 0x42AE, 0xFFFC, 0x4267, 0x2F2E, 8, 0x2F2E, 12, 0x486E, 0xFFFC,
+                               0xA96C, 0x301F, 0x206E, 16, 0x2208, 0x6702, 0x3080, 0x202E, 0xFFFC,
+                               0x4E5E] + RTS),
+    # HandleControlClick(c, pt, modifiers, action): TrackControl(c, pt, action)
+    ("HandleControlClick", [0x4E56, 0, 0x4267, 0x2F2E, 8, 0x2F2E, 12, 0x2F2E, 20, 0xA968, 0x301F, 0x48C0,
+                            0x4E5E] + RTS),
+    ("HandleControlKey", ZERO), ("IdleControls", ZERO),
+    ("GetKeyboardFocus", CLR_OUT_8 + UNIMP), ("CreateRootControl", CLR_OUT_8 + UNIMP),
+    ("SetKeyboardFocus", UNIMP), ("EmbedControl", UNIMP), ("SetControlFontStyle", UNIMP),
+    ("GetControlData", UNIMP), ("SetControlData", UNIMP),
+    ("RegisterAppearanceClient", UNIMP), ("UnregisterAppearanceClient", UNIMP),
+    ("SetThemeWindowBackground", UNIMP),
+]
+# HOpen, HOpenDF, HOpenRF(vRefNum, dirID, name, permission, &refNum): an
+# HParamBlockRec on the stack (Inside Macintosh: Files: ioNamePtr 18,
+# ioVRefNum 22, ioRefNum 24, ioPermssn 27, ioDirID 48), then PBHOpen...
+for name, sel in (("HOpen", [0xA200]), ("HOpenDF", [0x701A, 0xA260]), ("HOpenRF", [0xA20A])):
+    REG_GLUE.append((name, [0x4E56, 0xFF80, 0x41EE, 0xFF80, 0x701F, 0x4298, 0x51C8, 0xFFFC,   # clear 128 bytes
+                            0x41EE, 0xFF80, 0x216E, 16, 18, 0x316E, 10, 22, 0x116E, 23, 27, 0x216E, 12, 48]
+                        + sel + [0x48C0, 0x41EE, 0xFF80, 0x226E, 24, 0x2209, 0x6704, 0x32A8, 24,
+                                 0x4E5E] + RTS))
+PPC_ONLY = {name for name, _ in REG_GLUE[PPC_ONLY_FROM:]}
+
 # The File Manager's parameter-block calls: OSErr PBxxxSync(void *pb). A0 =
 # the block; the result comes back in D0 (and ioResult). Inside Macintosh:
 # Files gives the trap words; _HFSDispatch takes its selector in D0.
@@ -1192,6 +1265,8 @@ def sdk(outdir):
          "\t.text\n"]
     n = 0
     for name, proto, w in glue():
+        if name in PPC_ONLY:
+            continue
         if proto:
             h.append(proto + "\n")
             n += 1
@@ -1200,7 +1275,7 @@ def sdk(outdir):
         f.write("".join(h))
     with open(os.path.join(outdir, "glue.s"), "w") as f:
         f.write("".join(s))
-    print("traps68k: %s: %d stack-based calls, %d register-based" % (outdir, n, len(REG_GLUE)))
+    print("traps68k: %s: %d stack-based calls, %d register-based" % (outdir, n, len(REG_GLUE) - len(PPC_ONLY)))
 
 
 # Calls the PowerPC InterfaceLib also exports under their other names: the

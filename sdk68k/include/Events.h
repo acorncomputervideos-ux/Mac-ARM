@@ -7,7 +7,7 @@
  */
 #ifndef __EVENTS__
 #define __EVENTS__
-#include "Multiverse.h"
+#include <MacTypes.h>   /* Ninefold's, which brings in Multiverse.h */
 
 typedef unsigned char KeyMap[16];
 

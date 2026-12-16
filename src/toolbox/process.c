@@ -260,7 +260,7 @@ static void set_front(int p)
      * way an application's layer did on Mac OS */
     WindowPtr ws[MAX_OWNED];
     int n = 0;
-    for (WindowPtr w = wm_first_window(); w && n < MAX_OWNED; w = GetNextWindow(w))
+    for (WindowPtr w = wm_first_window(); w && n < MAX_OWNED; w = wm_next_window(w))
         if (owner_of(w) == p)
             ws[n++] = w;
     for (int i = n - 1; i >= 0; i--)
@@ -295,7 +295,7 @@ static void hide_process(int p)
     procs[p].hidden = true;
     WindowPtr ws[MAX_OWNED];
     int n = 0;
-    for (WindowPtr w = wm_first_window(); w && n < MAX_OWNED; w = GetNextWindow(w))
+    for (WindowPtr w = wm_first_window(); w && n < MAX_OWNED; w = wm_next_window(w))
         if (owner_of(w) == p && wm_is_visible(w))
             ws[n++] = w;
     for (int i = 0; i < n && nhid < MAX_OWNED; i++) {
@@ -306,7 +306,7 @@ static void hide_process(int p)
     if (p != front)
         return;
     int next = 0;
-    for (WindowPtr w = wm_first_window(); w; w = GetNextWindow(w))  /* the frontmost window shown */
+    for (WindowPtr w = wm_first_window(); w; w = wm_next_window(w))  /* the frontmost window shown */
         if (wm_is_visible(w) && !procs[owner_of(w)].hidden) {
             next = owner_of(w);
             break;
@@ -1113,6 +1113,7 @@ void proc_init(void)
     wm_hooks.created = win_created;
     wm_hooks.closed = win_closed;
     wm_hooks.mine = mine;
+    wm_hooks.owner = owner_of;
     mm_hooks.app_title = app_title;
     mm_hooks.app_build = app_build;
     mm_hooks.app_choose = app_choose;
@@ -1167,7 +1168,7 @@ void proc_bring_front(int p)
     if (p < 0 || p >= MAX_PROCESSES || !procs[p].used)
         return;
     set_front(p);
-    for (WindowPtr w = wm_first_window(); w; w = GetNextWindow(w))
+    for (WindowPtr w = wm_first_window(); w; w = wm_next_window(w))
         if (owner_of(w) == p && wm_is_visible(w)) {
             SelectWindow(w);
             break;

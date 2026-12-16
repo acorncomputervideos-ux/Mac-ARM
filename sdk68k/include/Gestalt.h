@@ -8,7 +8,7 @@
  */
 #ifndef __GESTALT__
 #define __GESTALT__
-#include "Multiverse.h"
+#include <MacTypes.h>   /* Ninefold's, which brings in Multiverse.h */
 
 enum { gestaltSndPlayDoubleBuffer = 10, gestaltMacSE030 = gestaltMacSE30 };
 

@@ -189,6 +189,9 @@ static WindowPtr add(int l, int t, int r, int b, int proc)
 
 static Rect content(WindowPtr w) { Rect r; wm_content_rect(w, &r); return r; }
 
+WindowPtr test_owned[3];
+int owner_of_test(WindowPtr w) { return w == test_owned[1] ? 2 : w == test_owned[0] || w == test_owned[2] ? 1 : 0; }
+
 int main(int argc, char **argv)
 {
     if (argc < 3) { printf("usage: test_windows ROM.rsrc System.rsrc\n"); return 2; }
@@ -362,6 +365,30 @@ int main(int argc, char **argv)
     CHECK(bwin && !qd_is_color_port(bwin), "GetNewWindow: a basic GrafPort");
     DisposeWindow(bwin);
     settle();
+
+    /* each record's nextWindow is the next window of the same application
+     * (0.73): two owners' windows, interleaved, created, reordered, disposed */
+    {
+        WindowPtr ow[3];
+        wm_hooks.owner = owner_of_test;
+        for (int i = 0; i < 3; i++)
+            ow[i] = NewWindow(0, &(Rect){ (int16_t)(60 + 20 * i), 60, (int16_t)(160 + 20 * i), 260 },
+                              (const uint8_t *)"\x01" "o", false, documentProc, kFirstWindowOfClass, true, 0);
+        memcpy(test_owned, ow, sizeof ow);
+        wm_relink();                    /* the owners are known now */
+        /* front to back: ow[2] (owner 1), ow[1] (owner 2), ow[0] (owner 1) */
+        CHECK(GetNextWindow(ow[2]) == ow[0] && GetNextWindow(ow[1]) == 0 && GetNextWindow(ow[0]) == 0 &&
+              wm_next_window(ow[2]) == ow[1], "nextWindow: the same owner's next window; the order of all kept apart");
+        BringToFront(ow[0]);
+        CHECK(GetNextWindow(ow[0]) == ow[2] && GetNextWindow(ow[2]) == 0 && GetNextWindow(ow[1]) == 0,
+              "nextWindow after BringToFront");
+        DisposeWindow(ow[2]);
+        CHECK(GetNextWindow(ow[0]) == 0 && wm_next_window(ow[0]) == ow[1], "nextWindow after DisposeWindow");
+        DisposeWindow(ow[0]);
+        DisposeWindow(ow[1]);
+        wm_hooks.owner = NULL;
+        settle();
+    }
 
     /* a window from a 'WIND' resource */
     WindowPtr r = GetNewCWindow(129, 0, kFirstWindowOfClass);

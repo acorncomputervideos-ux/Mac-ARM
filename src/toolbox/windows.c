@@ -22,6 +22,58 @@
 struct wm_hooks wm_hooks;
 
 static WindowPtr wlist;                     /* front to back */
+
+/* The order of all windows, every application's, is kept here (nx), not
+ * in the records: a window record's nextWindow is the next window of the
+ * same application (relink), as each application had its own layer on Mac
+ * OS. Programs walk nextWindow from FrontWindow and take every window of
+ * kind userKind for theirs (Aura does); they must not find the Finder's. */
+#define MAX_LINKS 512
+struct wlink { WindowPtr w, next; };
+static struct wlink links[MAX_LINKS];
+static int nlinks;
+
+static WindowPtr nx(WindowPtr w)
+{
+    for (int i = 0; i < nlinks; i++)
+        if (links[i].w == w)
+            return links[i].next;
+    return 0;
+}
+
+static void set_nx(WindowPtr w, WindowPtr next)
+{
+    for (int i = 0; i < nlinks; i++)
+        if (links[i].w == w) {
+            links[i].next = next;
+            return;
+        }
+    if (nlinks < MAX_LINKS)
+        links[nlinks++] = (struct wlink){ w, next };
+}
+
+static void drop_link(WindowPtr w)
+{
+    for (int i = 0; i < nlinks; i++)
+        if (links[i].w == w) {
+            links[i] = links[--nlinks];
+            return;
+        }
+}
+
+/* each record's nextWindow: the next window behind it of its owner */
+static void relink(void)
+{
+    for (WindowPtr w = wlist; w; w = nx(w)) {
+        int o = wm_hooks.owner ? wm_hooks.owner(w) : 0;
+        WindowPtr n = nx(w);
+        while (n && wm_hooks.owner && wm_hooks.owner(n) != o)
+            n = nx(n);
+        wr32(w + wNextWindow, n);
+    }
+}
+
+void wm_relink(void) { relink(); }
 static GrafPtr wport;                       /* the Window Manager port: the whole screen */
 static RgnHandle gray;                      /* the desktop: the screen below the menu bar */
 static WindowPtr cur_front;                 /* the highlighted (active) window */
@@ -220,7 +272,7 @@ static RgnHandle visible_area(WindowPtr w)
 {
     RgnHandle a = NewRgn();
     CopyRgn(gray, a);
-    for (WindowPtr x = wlist; x && x != w; x = rd32(x + wNextWindow))
+    for (WindowPtr x = wlist; x && x != w; x = nx(x))
         if (is_visible(x))
             DiffRgn(a, rgn_of(x, wStrucRgn), a);
     return a;
@@ -230,7 +282,7 @@ static RgnHandle visible_area(WindowPtr w)
 static void calc_all_vis(void)
 {
     RgnHandle covered = NewRgn(), v = NewRgn();
-    for (WindowPtr w = wlist; w; w = rd32(w + wNextWindow)) {
+    for (WindowPtr w = wlist; w; w = nx(w)) {
         bool busy = false;
         for (int i = 0; i < 4; i++)
             busy |= updating[i].w == w;
@@ -258,12 +310,22 @@ void CalcVisBehind(WindowPtr w, RgnHandle r) { (void)w; (void)r; calc_all_vis();
 RgnHandle GetGrayRgn(void) { return gray; }
 void GetWMgrPort(GrafPtr *p) { *p = wport; }
 WindowPtr wm_first_window(void) { return wlist; }
+WindowPtr wm_next_window(WindowPtr w) { return nx(w); }
+/* GetNextWindow: the next window of the same application, as the record says */
 WindowPtr GetNextWindow(WindowPtr w) { return rd32(w + wNextWindow); }
+/* the asking application's first window, shown or not (low memory's WindowList) */
+WindowPtr wm_my_first_window(void)
+{
+    for (WindowPtr w = wlist; w; w = nx(w))
+        if (!wm_hooks.mine || wm_hooks.mine(w))
+            return w;
+    return 0;
+}
 
 /* The front window of all: the one that is highlighted. */
 static WindowPtr front_of_all(void)
 {
-    for (WindowPtr w = wlist; w; w = rd32(w + wNextWindow))
+    for (WindowPtr w = wlist; w; w = nx(w))
         if (is_visible(w))
             return w;
     return 0;
@@ -275,7 +337,7 @@ static WindowPtr front_of_all(void)
  * close the Finder's. */
 WindowPtr FrontWindow(void)
 {
-    for (WindowPtr w = wlist; w; w = rd32(w + wNextWindow))
+    for (WindowPtr w = wlist; w; w = nx(w))
         if (is_visible(w) && (!wm_hooks.mine || wm_hooks.mine(w)))
             return w;
     return 0;
@@ -473,7 +535,7 @@ void PaintOne(WindowPtr w, RgnHandle clobbered)
 
 void PaintBehind(WindowPtr start, RgnHandle clobbered)
 {
-    for (WindowPtr w = start; w; w = rd32(w + wNextWindow))
+    for (WindowPtr w = start; w; w = nx(w))
         PaintOne(w, clobbered);
     paint_desk(clobbered);
 }
@@ -551,7 +613,7 @@ static bool activate_event(EventRecord *e, bool remove)
 
 bool CheckUpdate(EventRecord *e)
 {
-    for (WindowPtr w = wlist; w; w = rd32(w + wNextWindow))
+    for (WindowPtr w = wlist; w; w = nx(w))
         if (is_visible(w) && !EmptyRgn(rgn_of(w, wUpdateRgn)) && (!wm_hooks.mine || wm_hooks.mine(w))) {
             e->what = updateEvt;
             e->message = w;
@@ -573,6 +635,7 @@ void InitWindows(void)
     gray = NewRgn();
     SetRectRgn(gray, sr.left, kMenuBarHeight, sr.right, sr.bottom);
     wlist = cur_front = 0;
+    nlinks = 0;
     npend = 0;
     em_hooks.activate_event = activate_event;
     em_hooks.update_event = update_event;
@@ -583,35 +646,38 @@ void InitWindows(void)
 static void link_behind(WindowPtr w, WindowPtr behind)
 {
     if (behind == kFirstWindowOfClass || !wlist) {
-        wr32(w + wNextWindow, wlist);
+        set_nx(w, wlist);
         wlist = w;
+        relink();
         return;
     }
     WindowPtr x = wlist;
     if (behind == kLastWindowOfClass) {
-        while (rd32(x + wNextWindow))
-            x = rd32(x + wNextWindow);
+        while (nx(x))
+            x = nx(x);
     } else {
         while (x && x != behind)
-            x = rd32(x + wNextWindow);
+            x = nx(x);
         if (!x)
             x = wlist;
     }
-    wr32(w + wNextWindow, rd32(x + wNextWindow));
-    wr32(x + wNextWindow, w);
+    set_nx(w, nx(x));
+    set_nx(x, w);
+    relink();
 }
 
 static void unlink_window(WindowPtr w)
 {
-    if (wlist == w) {
-        wlist = rd32(w + wNextWindow);
-        return;
-    }
-    for (WindowPtr x = wlist; x; x = rd32(x + wNextWindow))
-        if (rd32(x + wNextWindow) == w) {
-            wr32(x + wNextWindow, rd32(w + wNextWindow));
-            return;
-        }
+    if (wlist == w)
+        wlist = nx(w);
+    else
+        for (WindowPtr x = wlist; x; x = nx(x))
+            if (nx(x) == w) {
+                set_nx(x, nx(w));
+                break;
+            }
+    drop_link(w);
+    relink();
 }
 
 static void set_title_width(WindowPtr w)
@@ -784,7 +850,7 @@ void HideWindow(WindowPtr w)
     SectRgn(was, rgn_of(w, wStrucRgn), was);
     wr8(w + wVisible, 0);
     calc_all_vis();
-    PaintBehind(rd32(w + wNextWindow), was);
+    PaintBehind(nx(w), was);
     SetEmptyRgn(rgn_of(w, wUpdateRgn));
     DisposeRgn(was);
     update_front();
@@ -807,7 +873,7 @@ static void shown_area(WindowPtr w, RgnHandle out)
 static void remember(struct before *b)
 {
     b->n = 0;
-    for (WindowPtr w = wlist; w && b->n < MAXTRACK; w = rd32(w + wNextWindow)) {
+    for (WindowPtr w = wlist; w && b->n < MAXTRACK; w = nx(w)) {
         b->w[b->n] = w;
         b->vis[b->n] = NewRgn();
         if (is_visible(w))
@@ -902,7 +968,7 @@ int16_t FindWindowPart(Point p, WindowPtr *wp)
     *wp = 0;
     if (p.v >= 0 && p.v < kMenuBarHeight)
         return inMenuBar;
-    for (WindowPtr w = wlist; w; w = rd32(w + wNextWindow))
+    for (WindowPtr w = wlist; w; w = nx(w))
         if (is_visible(w) && PtInRgn(p, rgn_of(w, wStrucRgn))) {
             if (is_custom(w)) {                 /* wInContent (1)... wInCollapseBox (9): FindWindow's part - 2 */
                 int32_t r = wdef(w, wHit, pt_param(p));
@@ -979,7 +1045,7 @@ void MoveWindow(WindowPtr w, int16_t h, int16_t v, bool front)
             DiffRgn(now, keep, t);
             PaintOne(w, t);
             DiffRgn(was, rgn_of(w, wStrucRgn), t);
-            PaintBehind(rd32(w + wNextWindow), t);
+            PaintBehind(nx(w), t);
             DisposeRgn(was); DisposeRgn(now); DisposeRgn(keep); DisposeRgn(t);
         }
     }
@@ -1014,7 +1080,7 @@ static void reshape(WindowPtr w, void (*change)(WindowPtr, int, int), int a, int
         SectRgn(rgn_of(w, wUpdateRgn), rgn_of(w, wContRgn), rgn_of(w, wUpdateRgn));
     }
     DiffRgn(was, rgn_of(w, wStrucRgn), t);
-    PaintBehind(rd32(w + wNextWindow), t);
+    PaintBehind(nx(w), t);
     DisposeRgn(was); DisposeRgn(oldc); DisposeRgn(t); DisposeRgn(upd); DisposeRgn(now);
 }
 
@@ -1355,7 +1421,7 @@ static bool cur_window(WindowPtr *w)
 {
     GrafPtr p;
     GetPort(&p);
-    for (WindowPtr x = wlist; x; x = rd32(x + wNextWindow))
+    for (WindowPtr x = wlist; x; x = nx(x))
         if (x == p) {
             *w = x;
             return true;

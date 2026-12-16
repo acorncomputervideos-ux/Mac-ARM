@@ -8,6 +8,6 @@
  */
 #ifndef __OSUTILS__
 #define __OSUTILS__
-#include "Multiverse.h"
+#include <MacTypes.h>   /* Ninefold's, which brings in Multiverse.h */
 #include "Patches.h"
 #endif

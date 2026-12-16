@@ -6,7 +6,7 @@
  */
 #ifndef __DIALOGS__
 #define __DIALOGS__
-#include "Multiverse.h"
+#include <MacTypes.h>   /* Ninefold's, which brings in Multiverse.h */
 
 enum { ok = 1, cancel = 2 };
 

@@ -1990,7 +1990,7 @@ void mac68k_sync(struct mac68k_app *app)
     memcpy(G(LM_CurApName), app->name, 32);
     wr16(LM_CurJTOffset, 32);
     wr16(LM_MBarHeight, (uint16_t)(app->mbar_hidden ? 0 : GetMBarHeight()));
-    wr32(LM_WindowList, wm_first_window());
+    wr32(LM_WindowList, wm_my_first_window());
     cqd_sync(app);
     wr16(LM_MemErr, (uint16_t)MemError());
     wr16(LM_ResErr, (uint16_t)ResError());

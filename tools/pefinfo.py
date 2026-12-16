@@ -64,6 +64,7 @@ def ninefold_names():
     root = os.path.dirname(here)
     src = lambda p: open(os.path.join(root, p)).read()
     toolbox = set(re.findall(r'\{ "(\w+)", \d+ \}', src("src/mac68k/ppcglue_gen.inc")))
+    toolbox |= set(re.findall(r'\{ 0x[0-9a-fA-F]+,[^"\n]*"(\w+)" \}', src("src/mac68k/traps_gen.inc")))
     inc = src("src/mac68k/powerpc.inc")
     m = re.search(r"native_names\[N_MATH\] = \{(.*?)\};", inc, re.S)
     native = re.findall(r'"(\w+)"', m.group(1))
@@ -71,7 +72,13 @@ def ninefold_names():
     toolbox |= set(native) - cfm
     m = re.search(r"mathlib_fns\[\] = \{(.*?)\};", src("src/ppc/mathlib.c"), re.S)
     math = set(re.findall(r'"(\w+)"', m.group(1)))
-    groups = {"G_TOOLBOX": toolbox, "G_CFM": cfm, "G_MATH": math}
+    def xmacro(text, macro):            # the names in an X-macro list: #define M(X) X(a) X(b)...
+        body = re.search(r"#define %s\(X\)((?:[^\n]*\\\n)*[^\n]*)" % macro, text).group(1)
+        return set(re.findall(r"X\((\w+)\)", body))
+    stdc = xmacro(src("src/ppc/stdclib.c"), "FUNCS")
+    lowmem = set(re.findall(r'\{ "(\w+)", 0x', src("src/mac68k/lowmem_gen.inc")))
+    groups = {"G_TOOLBOX": toolbox, "G_CFM": cfm, "G_MATH": math, "G_STDC": stdc, "G_LOWMEM": lowmem,
+              "G_THREADS": xmacro(inc, "THREAD_FUNCS"), "G_OT": xmacro(inc, "OT_FUNCS")}
     m = re.search(r"builtin_libs\[\] = \{(.*?)\};", inc, re.S)
     libs = {}
     for name, g in re.findall(r'\{ "(\w+)", ([\w| ]+) \}', m.group(1)):

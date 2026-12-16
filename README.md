@@ -217,9 +217,14 @@ the SD card. There is no Linux underneath, and it is not SheepShaver.
 > the Control Strip, the Launcher, the Chooser, interface sounds and help
 > balloons ([docs/DESKTOP.md](docs/DESKTOP.md)).
 > Since 0.71 a stress test opens all 14 bundled programs together and
-> quits them, round after round, checking that memory comes back, and
-> six more open-source programs' calls were looked up; the ones Ninefold
-> lacked are there now ([docs/COMPAT.md](docs/COMPAT.md#many-programs-at-once-the-stress-test)).
+> quits them, round after round, checking that memory comes back
+> ([docs/COMPAT.md](docs/COMPAT.md#many-programs-at-once-the-stress-test)).
+> New in 0.73, the six open-source programs of the second compatibility
+> set were built and run: mill, csend, flynn, mac68Player and the
+> cydintosh programs (68k) and the Aura web browser (PowerPC) all start.
+> Aura draws its start page with its own fonts on the desktop. A
+> program's window list now holds only its own windows, as on Mac OS
+> ([docs/COMPAT.md](docs/COMPAT.md#step-2-for-the-second-set-073)).
 > Mugshot, new in 0.71, builds police e-fit faces from a kit's pencil
 > drawings (face shapes, haircuts, eyes, noses, moustaches, beards,
 > glasses, scars) in front of a height chart ([docs/NATIVE.md](docs/NATIVE.md#mugshot-071)).

@@ -122,22 +122,22 @@ MENUS = [
 # (StopAlert, NoteAlert, CautionAlert), drawn at (10, 20); text starts at 74.
 CONFIRM_TEXT = "Are you sure you want to {} your computer now?"
 DITLS = {
-    128: [(BUTTON, (90, 300, 110, 380), "Restart"), (BUTTON, (90, 210, 110, 290), "Cancel"),
+    -16300: [(BUTTON, (90, 300, 110, 380), "Restart"), (BUTTON, (90, 210, 110, 290), "Cancel"),
           (STATTEXT | DISABLED, (10, 74, 74, 384), CONFIRM_TEXT.format("restart"))],
-    129: [(BUTTON, (90, 300, 110, 380), "Shut Down"), (BUTTON, (90, 210, 110, 290), "Cancel"),
+    -16299: [(BUTTON, (90, 300, 110, 380), "Shut Down"), (BUTTON, (90, 210, 110, 290), "Cancel"),
           (STATTEXT | DISABLED, (10, 74, 74, 384), CONFIRM_TEXT.format("shut down"))],
-    130: [(BUTTON, (90, 310, 110, 380), "OK"), (STATTEXT | DISABLED, (10, 74, 80, 384), "^0")],
-    131: [(BUTTON, (96, 266, 116, 344), "Create"), (BUTTON, (96, 178, 116, 256), "Cancel"),
+    -16298: [(BUTTON, (90, 310, 110, 380), "OK"), (STATTEXT | DISABLED, (10, 74, 80, 384), "^0")],
+    -16297: [(BUTTON, (96, 266, 116, 344), "Create"), (BUTTON, (96, 178, 116, 256), "Cancel"),
           (STATTEXT | DISABLED, (14, 20, 32, 344), "Name of the new folder:"),
           (EDITTEXT, (46, 23, 62, 341), "untitled folder")],
-    132: [(BUTTON, (90, 300, 110, 380), "Replace"), (BUTTON, (90, 210, 110, 290), "Cancel"),
+    -16296: [(BUTTON, (90, 300, 110, 380), "Replace"), (BUTTON, (90, 210, 110, 290), "Cancel"),
           (STATTEXT | DISABLED, (10, 74, 80, 384),
            "An item named \"^0\" already exists in this location. Do you want to replace it with the "
            "one you are ^1?")],
-    133: [(BUTTON, (90, 300, 110, 380), "OK"), (BUTTON, (90, 210, 110, 290), "Cancel"),
+    -16295: [(BUTTON, (90, 300, 110, 380), "OK"), (BUTTON, (90, 210, 110, 290), "Cancel"),
           (STATTEXT | DISABLED, (10, 74, 80, 384),
            "The Bin contains ^0. Are you sure you want to permanently remove ^1?")],
-    134: [(BUTTON, (96, 266, 116, 344), "Find"), (BUTTON, (96, 178, 116, 256), "Cancel"),
+    -16294: [(BUTTON, (96, 266, 116, 344), "Find"), (BUTTON, (96, 178, 116, 256), "Cancel"),
           (STATTEXT | DISABLED, (14, 20, 32, 344), "Find items whose names contain:"),
           (EDITTEXT, (46, 23, 62, 341), "")],
     # Standard File (src/toolbox/stdfile.c), with the IDs the Mac used: Open, Save, Replace.
@@ -172,12 +172,19 @@ DITLS = {
             (STATTEXT | DISABLED, (10, 74, 80, 384),
              "An item named \"^0\" already exists in this location. Do you want to replace it?")],
 }
-ALERTS = [(128, 122, 400, 128), (129, 122, 400, 129), (130, 122, 400, 130),    # id, height, width, DITL
-          (131, 122, 400, 132), (132, 122, 400, 133), (-3996, 122, 400, -3996),
-          (133, 122, 400, 130)]                                         # 133: a notification (note)
+# The Finder's own alerts and dialogs have IDs in the range kept for the
+# system (-32768 to 127; programs have 128 and up: "Inside Macintosh: More
+# Macintosh Toolbox", ch. 1, resource IDs), so that a program asking for
+# an ALRT 128 it lacks finds none, as on a Mac (0.72: csend did, and got
+# the Finder's Restart alert with its own items).
+FINDER_ID = -16300
+ALERTS = [(FINDER_ID, 122, 400, FINDER_ID), (FINDER_ID + 1, 122, 400, FINDER_ID + 1),
+          (FINDER_ID + 2, 122, 400, FINDER_ID + 2), (FINDER_ID + 3, 122, 400, FINDER_ID + 4),
+          (FINDER_ID + 4, 122, 400, FINDER_ID + 5), (-3996, 122, 400, -3996),
+          (FINDER_ID + 5, 122, 400, FINDER_ID + 2)]                     # +5: a notification (note)
 MOVABLE_DBOX = 5
 DBOX = 1
-DIALOGS = [(128, 128, 364, MOVABLE_DBOX, "New Folder", 131), (129, 128, 364, MOVABLE_DBOX, "Find", 134),                  # id, height, width, proc, title, DITL
+DIALOGS = [(FINDER_ID, 128, 364, MOVABLE_DBOX, "New Folder", FINDER_ID + 3), (FINDER_ID + 1, 128, 364, MOVABLE_DBOX, "Find", FINDER_ID + 6),                  # id, height, width, proc, title, DITL
            (-6042, 196, 344, DBOX, "", -6042), (-6043, 212, 344, DBOX, "", -6043),
            (-8192, 160, 364, MOVABLE_DBOX, "Page Setup", -8192), (-8191, 160, 364, MOVABLE_DBOX, "Print", -8191)]                  # id, height, width, proc, title, DITL
 

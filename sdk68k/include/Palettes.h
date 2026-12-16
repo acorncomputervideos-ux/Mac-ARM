@@ -4,4 +4,4 @@
  * uses) declare all of it; this only gives the header its Apple name.
  */
 #pragma once
-#include "Multiverse.h"
+#include <MacTypes.h>   /* Ninefold's, which brings in Multiverse.h */

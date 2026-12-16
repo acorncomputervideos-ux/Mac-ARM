@@ -86,7 +86,8 @@ static const char *const thread_names[THREAD_COUNT] = { THREAD_FUNCS(THREAD_NAME
     X(OTElapsedMilliseconds) X(OTElapsedMicroseconds) X(OTSubtractTimeStamps)                         \
     X(OTTimeStampInMilliseconds) X(OTTimeStampInMicroseconds) X(OTAtomicAdd32) X(OTAtomicAdd16)        \
     X(OTAtomicAdd8) X(OTLIFOEnqueue) X(OTLIFODequeue) X(OTLIFOStealList) X(OTReverseList) X(OTIdle)     \
-    X(OTDelay)
+    X(OTDelay) X(InitOpenTransportPriv) X(CloseOpenTransportPriv) X(OTAsyncOpenEndpointPriv)         \
+    X(OTAsyncOpenInternetServicesPriv) X(OTCloseProviderPriv)
 
 #define OT_ENUM(n) OT_##n,
 #define OT_NAME(n) #n,

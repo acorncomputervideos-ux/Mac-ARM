@@ -16,21 +16,21 @@ typedef SInt16 ThemeTextColor;
 enum { kThemeBrushDialogBackgroundActive = 1, kThemeBrushDialogBackgroundInactive = 2 };
 enum { kThemeTextColorDialogActive = 1, kThemeTextColorDialogInactive = 2 };
 
-static inline OSErr SetThemeWindowBackground(WindowPtr w, ThemeBrush b, Boolean update)
+static __inline__ OSErr SetThemeWindowBackground(WindowPtr w, ThemeBrush b, Boolean update)
 {
     (void)w, (void)b, (void)update;
     return -4;  /* unimpErr */
 }
-static inline OSErr SetThemeTextColor(ThemeTextColor c, SInt16 depth, Boolean isColorDev)
+static __inline__ OSErr SetThemeTextColor(ThemeTextColor c, SInt16 depth, Boolean isColorDev)
 {
     (void)c, (void)depth, (void)isColorDev;
     return -4;  /* unimpErr */
 }
-static inline OSErr RegisterAppearanceClient(void)
+static __inline__ OSErr RegisterAppearanceClient(void)
 {
     return -4;  /* unimpErr */
 }
-static inline OSErr UnregisterAppearanceClient(void)
+static __inline__ OSErr UnregisterAppearanceClient(void)
 {
     return -4;  /* unimpErr */
 }

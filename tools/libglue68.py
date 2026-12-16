@@ -47,6 +47,10 @@ OT_ARGS = {
     "OTOpenInternetServices": "PLP", "OTOpenInternetServicesInContext": "PLPP",
     "OTAsyncOpenInternetServices": "PLPP", "OTAsyncOpenInternetServicesInContext": "PLPPP",
     "OTCloseProvider": "P",
+    # Open Transport's private entry points, as Aura's ot.h declares them (0.73)
+    "InitOpenTransportPriv": "LP", "CloseOpenTransportPriv": "P",
+    "OTAsyncOpenEndpointPriv": "PLPPPP", "OTAsyncOpenInternetServicesPriv": "PLPPP",
+    "OTCloseProviderPriv": "PP",
     "OTSetSynchronous": "P", "OTSetAsynchronous": "P", "OTIsSynchronous": "P",
     "OTSetBlocking": "P", "OTSetNonBlocking": "P", "OTIsBlocking": "P",
     "OTInstallNotifier": "PPP", "OTRemoveNotifier": "P", "OTUseSyncIdleEvents": "PB",

@@ -460,8 +460,8 @@ int main(int argc, char **argv)
 
     /* ---- Dialog Manager: the New Folder dialog ---- */
     uint32_t *before = snapshot();
-    DialogPtr d = GetNewDialog(128, 0, kFirstWindowOfClass);
-    CHECK(d && (int16_t)rd16(d + wWindowKind) == dialogKind && CountDITL(d) == 4 && FrontWindow() == d, "GetNewDialog(128)");
+    DialogPtr d = GetNewDialog(-16300, 0, kFirstWindowOfClass);
+    CHECK(d && (int16_t)rd16(d + wWindowKind) == dialogKind && CountDITL(d) == 4 && FrontWindow() == d, "GetNewDialog(-16300), New Folder");
     int16_t t;
     Handle h;
     Rect r;
@@ -570,7 +570,7 @@ int main(int argc, char **argv)
     ParamText((const uint8_t *)"\x15" "Something went wrong.", NULL, NULL, NULL);
     alert_text = (Rect){ 10, 74, 80, 384 };
     filter_calls = 0;
-    int16_t a = StopAlert(130, look_at_alert);
+    int16_t a = StopAlert(-16298, look_at_alert);
     CHECK(a == 1 && filter_calls > 0, "StopAlert returns the filter's item");
     CHECK(saw_icon, "stop icon drawn");
     CHECK(saw_text, "ParamText substituted into the message");
@@ -578,11 +578,11 @@ int main(int argc, char **argv)
     CHECK(differences(before) == 0, "screen restored after the alert: %d pixels differ", differences(before));
     CHECK(FrontWindow() == w, "the window is in front again");
     run((struct step[]){ { KEY, '\r', 0 } }, 1);
-    CHECK(CautionAlert(129, NULL) == 1, "Return: Shut Down");
+    CHECK(CautionAlert(-16299, NULL) == 1, "Return: Shut Down");
     run((struct step[]){ { KEY, 0x1b, 0 } }, 1);
-    CHECK(CautionAlert(129, NULL) == 2, "Escape: Cancel (found by its title)");
+    CHECK(CautionAlert(-16299, NULL) == 2, "Escape: Cancel (found by its title)");
     run((struct step[]){ { KEY, 0x1b, 0 } }, 1);
-    CHECK(NoteAlert(130, NULL) == 1, "Escape on a one-button alert");
+    CHECK(NoteAlert(-16298, NULL) == 1, "Escape on a one-button alert");
     CHECK(Alert(999, NULL) == -1, "missing 'ALRT'");
 
     if (fails) {

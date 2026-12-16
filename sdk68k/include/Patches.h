@@ -8,7 +8,7 @@
  */
 #ifndef __PATCHES__
 #define __PATCHES__
-#include "Multiverse.h"
+#include <MacTypes.h>   /* Ninefold's, which brings in Multiverse.h */
 
 enum { OSTrap = kOSTrapType, ToolTrap = kToolboxTrapType };
 

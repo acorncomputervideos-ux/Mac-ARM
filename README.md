@@ -297,7 +297,9 @@ make test-usb   # USB stack (xHCI, hub, keyboard, mouse, hot-plug) on QEMU virt
 make send PORT=/dev/cu.usbserial-XXXX   # load a build onto a real Pi over serial
 ```
 
-Real hardware: [docs/HARDWARE-SETUP.md](docs/HARDWARE-SETUP.md).
+Real hardware: [docs/HARDWARE-SETUP.md](docs/HARDWARE-SETUP.md). Since 0.68.1
+Ninefold saves its start-up log to `ninefold/log.txt` on the card, for
+machines with no serial cable.
 
 ![Milestone 7c in QEMU: a Finder window with icons from application bundles](docs/media/ninefold-m7c-icons.png)
 

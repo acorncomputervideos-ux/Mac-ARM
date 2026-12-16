@@ -55,6 +55,7 @@ enum wifi_state {
 #define WIFI_MAX_BSS 32
 
 int cyw43_init(struct sdio_bus *bus, const struct cyw43_platform *p);
+const char *cyw43_step(void);                   /* where cyw43_init got to (or failed) */
 void cyw43_poll(void);                          /* receive, events, send queued */
 const char *cyw43_chip_name(void);              /* "CYW43456 rev 9" */
 const char *cyw43_fw_version(void);

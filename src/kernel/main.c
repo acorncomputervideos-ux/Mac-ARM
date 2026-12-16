@@ -36,6 +36,36 @@
 #include "ui/bootscreen.h"
 #include "ui/desktop.h"
 #include "version.h"
+#include "vfs.h"
+
+/* Save what the kernel has printed to ninefold/log.txt on the card, once
+ * start-up (Wi-Fi included) has had time to finish and again a minute
+ * later, so a machine with no serial cable can still show how it went. */
+static void save_log(void)
+{
+    char *buf = kmalloc(65536);
+    if (!buf)
+        return;
+    size_t n = klog_copy(buf, 65536);
+    int r = vfs_write_file("/boot/ninefold/log.txt", buf, (uint32_t)n);
+    kfree(buf);
+    if (r)
+        kprintf("log: not saved to the card (%d)\n", r);
+}
+
+static void log_thread(void *arg)
+{
+    (void)arg;
+    while (storage.state == STORAGE_PROBING)
+        thread_sleep_ms(500);
+    if (storage.state == STORAGE_READY) {
+        thread_sleep_ms(25000);
+        save_log();
+        thread_sleep_ms(60000);
+        save_log();
+    }
+    thread_exit();
+}
 
 extern char __kernel_start[], __kernel_end[];
 
@@ -110,5 +140,6 @@ void kernel_main(uint64_t dtb, uint64_t boot_el)
     bootscreen_part(BOOT_PART_USB);
     net_start();
     bootscreen_part(BOOT_PART_NETWORK);
+    thread_create("log", log_thread, NULL, 0);
     scheduler();
 }

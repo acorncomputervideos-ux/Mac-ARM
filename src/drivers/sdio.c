@@ -116,12 +116,24 @@ static void reset_lines(uint32_t bits)
     wait_reg(CONTROL1, bits, 0, 100000);
 }
 
+/* The first few bus errors go to the log, to show what went wrong on a
+ * machine this was not tried on. */
+static int logged;
+static void log_error(const char *what, uint32_t v)
+{
+    if (logged < 12) {
+        logged++;
+        kprintf("sdio: %s %08x\n", what, v);
+    }
+}
+
 static int wait_int(uint32_t flags, uint64_t us)
 {
     uint64_t end = timer_us() + us;
     for (;;) {
         uint32_t s = rd(INTERRUPT);
         if (s & INT_ERROR_MASK) {
+            log_error("error, interrupt status", s);
             wr(INTERRUPT, s & INT_ERROR_MASK);
             reset_lines(C1_SRST_CMD | C1_SRST_DATA);
             return (s & INT_CMD_TIMEOUT) ? E_TIMEOUT : E_IO;
@@ -131,6 +143,7 @@ static int wait_int(uint32_t flags, uint64_t us)
             return 0;
         }
         if (timer_us() > end) {
+            log_error("timed out waiting for", flags);
             reset_lines(C1_SRST_CMD | C1_SRST_DATA);
             return E_TIMEOUT;
         }
@@ -183,8 +196,10 @@ static int cmd52(struct sdio_bus *b, int fn, uint32_t addr, bool write, uint8_t 
     if (r)
         return r;
     uint32_t resp = rd(RESP0);
-    if (resp & R5_ERRORS)
+    if (resp & R5_ERRORS) {
+        log_error("CMD52 response flags", resp);
         return E_IO;
+    }
     if (out)
         *out = (uint8_t)resp;
     return 0;
@@ -205,8 +220,10 @@ static int cmd53_one(int fn, uint32_t addr, bool write, bool incr, uint32_t *p,
     int r = send_cmd(53, R5 | CMD_DATA, arg, tm);
     if (r)
         return r;
-    if (rd(RESP0) & R5_ERRORS)
+    if (rd(RESP0) & R5_ERRORS) {
+        log_error("CMD53 response flags", rd(RESP0));
         return E_IO;
+    }
     for (uint32_t b = 0; b < n; b++) {
         r = wait_int(write ? INT_WRITE_RDY : INT_READ_RDY, 500000);
         if (r)
@@ -302,6 +319,8 @@ int sdio_host_init(struct sdio_bus **out)
         uint32_t mhz = (rd(CAPS0) >> 8) & 0xFF;
         base_hz = mhz ? mhz * 1000000 : 50000000;
     }
+    kprintf("sdio: host version %u, CAPS0 %08x, base clock %u Hz (%s)\n", host_version, rd(CAPS0),
+            base_hz, hz ? "firmware" : "capabilities");
     int r = set_clock(400000);
     if (r)
         return r;

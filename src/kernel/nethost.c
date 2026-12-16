@@ -158,8 +158,10 @@ static void wifi_start(void)
         return;
     }
     if (r) {
-        kprintf("wifi: did not start (%d)\n", r);
-        set_note("the Wi-Fi chip did not start");
+        char note[96];
+        kprintf("wifi: did not start (%d) while %s\n", r, cyw43_step());
+        ksnprintf(note, sizeof note, "the Wi-Fi chip did not start (%d, %s)", r, cyw43_step());
+        set_note(note);
         return;
     }
     wifi_up = true;
@@ -235,6 +237,7 @@ static void net_thread(void *arg)
             wifi_tried = true;              /* the card is read: firmware can be loaded */
             wifi_start();
             snapshot(false);
+
         }
         if (now >= next_link) {
             next_link = now + 500000;

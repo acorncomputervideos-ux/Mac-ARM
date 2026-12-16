@@ -42,6 +42,14 @@ Insert the card, connect HDMI (use the HDMI port next to the SD slot,
 HDMI0), power on. You should see the desktop within ~2 seconds after the
 firmware's rainbow screen.
 
+### The start-up log on the card (0.68.1)
+With no serial cable, the log still reaches you: 25 seconds after start-up,
+and again a minute later, Ninefold saves everything it has printed (the
+last 64 KiB) to `ninefold/log.txt` on the card, if the card lets Ninefold
+write (`ninefold/allow-writes`, below; the ready-made card image has it).
+Put the card in another computer to read it. When Wi-Fi does not start,
+the Network control panel also names the step it stopped at.
+
 ## 5. Serial console (strongly recommended)
 
 From milestone 5 the built-in keyboard and a USB mouse should work on a

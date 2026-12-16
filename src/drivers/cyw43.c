@@ -68,6 +68,10 @@
 /* ---- backplane ------------------------------------------------------ */
 #define ENUM_BASE           0x18000000u     /* ChipCommon */
 #define CC_CHIPID           0x000
+#define CC_CAPS             0x004
+#define CC_CAPS_EXT         0x0AC
+#define CC_CAP_PMU          0x10000000u
+#define CC_CAP_EXT_AOB      0x00000040u     /* a separate PMU core ("always on bus") */
 #define CC_EROMPTR          0x0FC
 #define CC_PMUCONTROL       0x600
 #define CC_PMUCAPS          0x604
@@ -1016,6 +1020,11 @@ static int load_clm(const char *base)
     return r;
 }
 
+/* The start-up step under way, for the log and the Network panel when one
+ * fails. */
+static const char *step = "";
+const char *cyw43_step(void) { return step; }
+
 int cyw43_init(struct sdio_bus *b, const struct cyw43_platform *p)
 {
     bus = b;
@@ -1027,14 +1036,17 @@ int cyw43_init(struct sdio_bus *b, const struct cyw43_platform *p)
     chip_dead = false;
     int r;
 
+    step = "setting block sizes";
     if ((r = set_blksz(0, F1_BLKSZ)) || (r = set_blksz(1, F1_BLKSZ)) || (r = set_blksz(2, F2_BLKSZ)))
         return r;
+    step = "enabling function 1";
     if ((r = f0_wb(SDIO_CCCR_IOEX, 0x02)))
         return r;
     if (!wait_ready(0x02, 1000000))
         return E_TIMEOUT;
 
     /* ALP clock, so the backplane can be reached. */
+    step = "starting the backplane clock";
     f1_wb(F1_CHIPCLKCSR, CLK_FORCE_HW_OFF | CLK_ALP_AVAIL_REQ);
     uint8_t v = 0;
     f1_rb(F1_CHIPCLKCSR, &v);
@@ -1046,6 +1058,7 @@ int cyw43_init(struct sdio_bus *b, const struct cyw43_platform *p)
     sleep_us(65);
     f1_wb(F1_SDIOPULLUP, 0);
 
+    step = "reading the chip ID";
     uint32_t id = rd32(ENUM_BASE + CC_CHIPID);
     chip_id = (uint16_t)(id & 0xFFFF);
     chip_rev = (uint8_t)((id >> 16) & 0xF);
@@ -1055,17 +1068,22 @@ int cyw43_init(struct sdio_bus *b, const struct cyw43_platform *p)
     }
     bool is_43456 = chip_rev == 9;
     ksnprintf(chip_name, sizeof chip_name, "CYW%s rev %u", is_43456 ? "43456" : "43455", chip_rev);
+    step = "finding the chip's cores";
     if ((r = erom_scan()))
         return r;
     struct core *cc = find_core(CORE_CHIPCOMMON), *sd = find_core(CORE_SDIO_DEV),
                 *arm = find_core(CORE_ARM_CR4), *d11 = find_core(CORE_80211);
     if (!cc || !sd || !arm)
         return E_NODEV;
-    struct core *pmu = find_core(CORE_PMU);
-    uint32_t pmu_base = pmu ? pmu->base : cc->base;
-    pmu_rev = (uint8_t)(rd32(pmu_base + CC_PMUCAPS) & 0xFF);
+    /* The PMU's registers are in ChipCommon, unless the chip says it has a
+     * separate PMU core (newer ChipCommon with the "always on bus"). */
+    uint32_t caps = rd32(cc->base + CC_CAPS), caps_ext = rd32(cc->base + CC_CAPS_EXT);
+    struct core *pmu = (cc->rev >= 35 && (caps_ext & CC_CAP_EXT_AOB)) ? find_core(CORE_PMU) : NULL;
+    uint32_t pmu_base = pmu && pmu->base ? pmu->base : cc->base;
+    pmu_rev = (caps & CC_CAP_PMU) ? (uint8_t)(rd32(pmu_base + CC_PMUCAPS) & 0xFF) : 0;
 
     /* Hold the ARM (keeping only its halt bit), and the radio, in reset. */
+    step = "holding the chip's processor";
     uint32_t halt = rd32(arm->wrap + WRAP_IOCTL) & IOCTL_CPUHALT;
     core_reset(arm, halt, IOCTL_CPUHALT, IOCTL_CPUHALT);
     if (d11)
@@ -1082,8 +1100,9 @@ int cyw43_init(struct sdio_bus *b, const struct cyw43_platform *p)
         ram_size += ((info & 0x7F) + 1) * blk;
     }
     ram_base = 0x198000;
-    kprintf("wifi: %s, %d cores, RAM %u KiB at %x, PMU rev %u\n", chip_name, ncores,
-            (unsigned)(ram_size / 1024), (unsigned)ram_base, pmu_rev);
+    kprintf("wifi: %s, %d cores, RAM %u KiB at %x, ChipCommon rev %u, PMU rev %u (%s)\n", chip_name,
+            ncores, (unsigned)(ram_size / 1024), (unsigned)ram_base, cc->rev, pmu_rev,
+            pmu ? "own core" : "in ChipCommon");
     if (!ram_size || ram_size > 4 * 1024 * 1024)
         return E_IO;
 
@@ -1097,10 +1116,12 @@ int cyw43_init(struct sdio_bus *b, const struct cyw43_platform *p)
     bp_write32(pmu_base + CC_PMUCONTROL, rd32(pmu_base + CC_PMUCONTROL) | (2u << 13));
 
     const char *fw = is_43456 ? "brcmfmac43456-sdio" : "brcmfmac43455-sdio";
+    step = "loading the firmware";
     if ((r = load_firmware(fw)))
         return r;
 
     /* HT clock, then function 2 (frames). */
+    step = "waiting for the firmware to start";
     f1_wb(F1_CHIPCLKCSR, CLK_HT_AVAIL_REQ);
     if (!wait_clk(CLK_HT_AVAIL, 1000000)) {
         kprintf("wifi: the chip's clock did not start (firmware not running?)\n");
@@ -1110,6 +1131,7 @@ int cyw43_init(struct sdio_bus *b, const struct cyw43_platform *p)
     f1_rb(F1_CHIPCLKCSR, &saveclk);
     f1_wb(F1_CHIPCLKCSR, saveclk | CLK_FORCE_HT);
     bp_write32(sd->base + SD_TOSBMAILBOXDATA, SDPCM_PROT_VERSION << 16);
+    step = "enabling function 2";
     f0_wb(SDIO_CCCR_IOEX, 0x06);
     if (!wait_ready(0x04, 3000000)) {
         kprintf("wifi: function 2 not ready\n");
@@ -1139,6 +1161,7 @@ int cyw43_init(struct sdio_bus *b, const struct cyw43_platform *p)
 
     /* The firmware is up: set it to work. */
     state = WIFI_IDLE;
+    step = "talking to the firmware";
     if ((r = iovar_get("cur_etheraddr", mac, 6))) {
         kprintf("wifi: no answer from the firmware (%d)\n", r);
         state = WIFI_DOWN;
@@ -1161,6 +1184,7 @@ int cyw43_init(struct sdio_bus *b, const struct cyw43_platform *p)
     iovar_set("event_msgs", mask, sizeof mask);
     ioctl_set_int(C_SET_PM, 0);                 /* no power saving: snappier */
     ioctl_set_int(C_SET_INFRA, 1);
+    step = "turning the radio on";
     if ((r = ioctl_set_int(C_UP, 0))) {
         state = WIFI_DOWN;
         return r;

@@ -44,6 +44,31 @@ size_t strlen(const char *s)
     return n;
 }
 
+/* The last KLOG_SIZE characters printed, kept so that a log can be saved
+ * to the card on a machine with no serial cable (klog_copy). */
+#define KLOG_SIZE 65536
+static char klog[KLOG_SIZE];
+static uint64_t klog_total;
+
+static void klog_put(char c) { klog[klog_total++ % KLOG_SIZE] = c; }
+
+size_t klog_copy(char *out, size_t cap)
+{
+    bool lock = !kprintf_unlocked && mmu_enabled();
+    if (lock)
+        spin_lock(&print_lock);
+    uint64_t total = klog_total;
+    size_t n = total < KLOG_SIZE ? (size_t)total : KLOG_SIZE;
+    if (n > cap)
+        n = cap;
+    uint64_t start = total - n;
+    for (size_t i = 0; i < n; i++)
+        out[i] = klog[(start + i) % KLOG_SIZE];
+    if (lock)
+        spin_unlock(&print_lock);
+    return n;
+}
+
 struct out {
     char *buf;
     size_t cap, len;
@@ -56,6 +81,7 @@ static void emit(struct out *o, char c)
             o->buf[o->len] = c;
     } else {
         uart_putc(c);
+        klog_put(c);
     }
     o->len++;
 }

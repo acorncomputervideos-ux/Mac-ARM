@@ -138,3 +138,18 @@ the items into the folder now shown, or over another folder, a disk or
 the Bin as usual. Hold Option to copy instead. It works only inside the
 Files window, not on desktop icons, and the window does not spring back
 when the drag ends.
+
+## Screen saver and Sleep
+
+After ten minutes without a mouse movement, click or key press, the
+screen fills with stars flying out from the middle, and the time drifts
+slowly across it. Any movement, click or key brings the screen back as
+it was. The click or key that wakes it is not passed on.
+
+Special > Sleep darkens the screen at once, in the same way. It does not
+turn off the display or slow the processor: Ninefold has no power
+management yet.
+
+Set the delay with `desktop.saver = MINUTES` in `ninefold/settings.txt`.
+Use `0` or `off` to turn the saver off. Programs wait while the saver or
+Sleep is showing; they carry on when it ends. See `src/ui/saver.c`.

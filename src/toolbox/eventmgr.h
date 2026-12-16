@@ -103,3 +103,4 @@ bool em_button(void);                       /* down, as last seen; no pumping */
  * collect new input. */
 bool em_pending(void);
 uint16_t em_modifiers(void);                /* including btnState */
+uint32_t em_input_count(void);              /* goes up with each move, click or key (0.72) */

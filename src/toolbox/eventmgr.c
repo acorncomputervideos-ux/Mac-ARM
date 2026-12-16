@@ -61,12 +61,16 @@ void em_init(const Rect *mb, Point start)
         em_hooks.cursor_moved(mouse.h, mouse.v);
 }
 
+static volatile uint32_t inputs;                /* counts the person's input (0.72: the screen saver) */
+uint32_t em_input_count(void) { return inputs; }
+
 void em_input_mouse_to(int x, int y)
 {
     x = MAX(bounds.left, MIN(bounds.right - 1, x));
     y = MAX(bounds.top, MIN(bounds.bottom - 1, y));
     if (x == mouse.h && y == mouse.v)
         return;
+    inputs++;
     mouse.h = (int16_t)x;
     mouse.v = (int16_t)y;
     if (em_hooks.cursor_moved)
@@ -83,6 +87,7 @@ void em_input_button(bool down, uint16_t extra)
 {
     if (down == button)
         return;
+    inputs++;
     button = down;
     uint16_t save = mods;
     mods |= extra;
@@ -92,6 +97,7 @@ void em_input_button(bool down, uint16_t extra)
 
 void em_input_key(uint8_t ch, uint8_t keycode, bool down, bool repeat)
 {
+    inputs++;
     if (keycode < 128) {
         if (down) keys[keycode >> 3] |= (uint8_t)(1 << (keycode & 7));
         else      keys[keycode >> 3] &= (uint8_t)~(1 << (keycode & 7));

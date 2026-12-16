@@ -43,6 +43,7 @@
 #include "toolbox/textedit.h"
 #include "toolbox/memory.h"
 #include "toolbox/scrap.h"
+#include "toolbox/sound.h"
 #include "macroman.h"
 #include "ui/iconpos.h"
 #include "mac68k/mac68k.h"
@@ -1810,6 +1811,7 @@ enum win_kind files_drag(rect_t r, int x, int y, int gdx, int gdy)
         save_positions();
     }
     reload();
+    snd_ui(SND_UI_DROP);
     if (copy && !strcmp(dir, cwd))
         select_names(p, n, true);
     summary(n, copy || where == DROP_VOLUME ? "Copied %s.%s" : "Moved %s.%s");

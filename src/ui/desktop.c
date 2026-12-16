@@ -61,6 +61,7 @@
 #include "toolbox/process.h"
 #include "toolbox/applemenu.h"
 #include "toolbox/utils.h"
+#include "toolbox/sound.h"
 #include "ui/saver.h"
 #include "ui/ctlstrip.h"
 #include "nethost.h"
@@ -739,8 +740,10 @@ static void open_kind(int kind)
         return;
     }
     update_title(kind);
-    if (!wm_is_visible(w))
+    if (!wm_is_visible(w)) {
         ShowWindow(w);
+        snd_ui(SND_UI_OPEN);
+    }
     if (IsWindowCollapsed(w))
         CollapseWindow(w, false);
     SelectWindow(w);
@@ -764,6 +767,7 @@ static void close_window(WindowPtr w)
     if (kind == WIN_FILES && files_renaming())
         with_files_port(files_rename_end, true);     /* closing keeps the new name, as the Finder does */
     HideWindow(w);
+    snd_ui(SND_UI_CLOSE);
 }
 
 /* ---- Update events ------------------------------------------------------------ */
@@ -1504,6 +1508,7 @@ static void empty_bin(void)
     if (CautionAlert(ALRT_EMPTY_BIN, NULL) != 1)
         return;
     int r = files_empty_bin();
+    snd_ui(SND_UI_BIN);
     if (r) {
         char m[100];
         ksnprintf(m, sizeof m, "Some items could not be removed: %s.", vfs_strerror(r));
@@ -1602,6 +1607,8 @@ static void adjust_menus(void)
 static void do_command(int32_t choice)
 {
     int id = choice >> 16, item = choice & 0xffff;
+    if (id && item)
+        snd_ui(SND_UI_MENU);
     if (!id || ami_choose(choice))
         return;
     kprintf("menu: %d, item %d\n", id, item);

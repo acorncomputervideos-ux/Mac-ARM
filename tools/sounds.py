@@ -42,6 +42,55 @@ def bell(t):         # a small bell, inharmonic partials
                                    + 0.15 * math.sin(2 * math.pi * 880 * 5.4 * t))
 
 
+# Interface sounds (0.72; docs/DESKTOP.md): quiet, short, unnamed (so the
+# Sound panel doesn't offer them as alert sounds); src/toolbox/sound.c
+# plays them by ID.
+def ui_menu(t):      # a soft click as a menu item is chosen
+    return 0.35 * _env(t, 0.0004, 0.006) * math.sin(2 * math.pi * 2400 * t)
+
+
+def _sweep(t, f0, f1, dur):
+    # the phase of a linear sweep from f0 to f1 over dur seconds
+    k = (f1 - f0) / dur
+    return 2 * math.pi * (f0 * t + k * t * t / 2)
+
+
+def ui_open(t):      # a short rising glide
+    return 0.3 * min(1.0, t / 0.01) * max(0.0, 1 - t / 0.09) * math.sin(_sweep(t, 500, 1100, 0.09))
+
+
+def ui_close(t):     # a short falling glide
+    return 0.3 * min(1.0, t / 0.01) * max(0.0, 1 - t / 0.09) * math.sin(_sweep(t, 1000, 450, 0.09))
+
+
+_noise_state = [12345]
+
+
+def _noise():
+    _noise_state[0] = (_noise_state[0] * 1103515245 + 12345) & 0x7fffffff
+    return _noise_state[0] / 0x3fffffff - 1.0
+
+
+def ui_bin(t):       # paper crumpling: three soft bursts of noise
+    a = 0.0
+    for start in (0.0, 0.07, 0.15):
+        if t >= start:
+            a += _env(t - start, 0.003, 0.025)
+    return 0.3 * a * _noise()
+
+
+def ui_drop(t):      # a low, short thump as items land
+    return 0.45 * _env(t, 0.002, 0.03) * math.sin(2 * math.pi * (140 - 300 * t) * t)
+
+
+UI_SOUNDS = [                   # (id, function, seconds)
+    (8300, ui_menu, 0.03),
+    (8301, ui_open, 0.1),
+    (8302, ui_close, 0.1),
+    (8303, ui_bin, 0.3),
+    (8304, ui_drop, 0.1),
+]
+
 SOUNDS = [                      # (id, name, function, seconds)
     (8192, "Chime", chime, 0.55),
     (8193, "Pluck", pluck, 0.45),
@@ -67,6 +116,9 @@ def snd_resource(fn, seconds, level=0.8):
 def add_sounds(rf):
     for rid, name, fn, secs in SOUNDS:
         rf.add(b"snd ", rid, snd_resource(fn, secs), name=name)
+    _noise_state[0] = 12345                            # the same bytes every build
+    for rid, fn, secs in UI_SOUNDS:
+        rf.add(b"snd ", rid, snd_resource(fn, secs, level=1.0))
 
 
 if __name__ == "__main__":

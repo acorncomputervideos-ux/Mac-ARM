@@ -77,7 +77,8 @@ struct chan {
 static struct chan chans[MAX_CHANS];
 static uint32_t out_volume = 0x01000100, beep_volume = 0x01000100;
 static int16_t beep_state = 1;         /* sysBeepEnable */
-static SndChannelPtr beep_chan;
+static SndChannelPtr beep_chan, ui_chan;
+static bool ui_on = true;              /* "sound.ui": interface sounds (0.72) */
 static char alert_name[64] = "Chime";
 
 static void lock(void) { if (snd_platform.lock) snd_platform.lock(); }
@@ -274,6 +275,8 @@ void snd_owner_ended(uint32_t owner)
             c->used = false;            /* its memory goes with the program's heap */
             if (c->guest == beep_chan)
                 beep_chan = 0;
+            if (c->guest == ui_chan)
+                ui_chan = 0;
         }
     }
 }
@@ -1003,6 +1006,43 @@ void snd_set_alert_name(const char *name)
 /* The alert sound, on a channel of the system's own (no owner), at the
  * alert volume. False: it would not be heard (no output, the volume or
  * the sound is off, no such sound), and the caller flashes the menu bar. */
+/* A system channel of the System heap, no program's (beep_chan, ui_chan). */
+static bool system_channel(SndChannelPtr *ch)
+{
+    if (*ch && find(*ch))
+        return true;
+    *ch = 0;
+    uint32_t (*saved)(void) = snd_platform.owner;
+    snd_platform.owner = NULL;
+    THz z = GetZone();
+    SetZone(SystemZone());
+    OSErr e = SndNewChannel(ch, sampledSynth, 0, 0);
+    SetZone(z);
+    snd_platform.owner = saved;
+    return e == noErr;
+}
+
+void snd_set_ui_sounds(bool on) { ui_on = on; }
+bool snd_ui_sounds(void) { return ui_on; }
+
+/* An interface sound (0.72): 'snd ' 8300 + which, at the alert volume.
+ * A new one cuts off the one before. */
+void snd_ui(enum snd_ui which)
+{
+    if (!ui_on || !snd_output || !beep_volume || !out_volume)
+        return;
+    Handle h = GetResource(FOUR_CC('s', 'n', 'd', ' '), (int16_t)(8300 + which));
+    if (!h || !system_channel(&ui_chan))
+        return;
+    SndCommand q = { quietCmd, 0, 0 }, f = { flushCmd, 0, 0 };
+    SndDoImmediate(ui_chan, &f);
+    SndDoImmediate(ui_chan, &q);
+    SndCommand v = { volumeCmd, 0, (int32_t)beep_volume };
+    SndDoImmediate(ui_chan, &v);
+    HNoPurge(h);
+    SndPlay(ui_chan, h, true);
+}
+
 bool snd_alert(void)
 {
     if (!snd_output || !beep_state || !beep_volume || !out_volume)

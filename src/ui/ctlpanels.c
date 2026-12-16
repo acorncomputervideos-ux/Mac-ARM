@@ -634,6 +634,7 @@ static bool sn_err;
 static rect_t sn_list(rect_t c) { return R(c.x + 20, c.y + 32, 170, SN_ROW * 8 + 4); }
 static rect_t sn_slider(rect_t c, int i) { return R(c.x + 226, c.y + 50 + i * 56, c.w - 270, 15); }
 static rect_t sn_check(rect_t c) { return R(c.x + 220, c.y + 150, 220, 18); }
+static rect_t sn_ui_check(rect_t c) { return R(c.x + 220, c.y + 172, 240, 18); }
 
 static int vol_pct(int32_t level) { return (int)((level & 0xffff) * 100 / 0x100); }
 static int32_t pct_vol(int p) { uint32_t v = (uint32_t)(p * 0x100 / 100); return (int32_t)(v << 16 | v); }
@@ -731,6 +732,8 @@ void soundpanel_draw(rect_t r)
     }
     rect_t k = sn_check(c);
     checkbox(k.x, k.y, "Play alert sounds", st != 0);
+    rect_t u = sn_ui_check(c);
+    checkbox(u.x, u.y, "Play interface sounds", snd_ui_sounds());
     char out[96];
     ksnprintf(out, sizeof out, "Output: %s", audio_status);
     ui_text_clipped(c.x + 20, c.y + 196, out, c.w - 40, C_SHADOW);
@@ -773,6 +776,13 @@ bool soundpanel_click(rect_t r, int x, int y)
         SndGetSysBeepState(&st);
         SndSetSysBeepState(!st);
         save_volumes();
+        return true;
+    }
+    if (rect_contains(sn_ui_check(c), x, y)) {
+        snd_set_ui_sounds(!snd_ui_sounds());
+        settings_set("sound.ui", snd_ui_sounds() ? "on" : "off");
+        note_saved(sn_status, sizeof sn_status, &sn_err);
+        snd_ui(SND_UI_MENU);                    /* what it sounds like */
         return true;
     }
     return false;
@@ -985,6 +995,7 @@ void prefs_load(void)
     if ((s = settings_get("sound.alertvolume", NULL)))
         SetSysBeepVolume(pct_vol(atoi_simple(s)));
     SndSetSysBeepState(strcmp(settings_get("sound.alerts", "on"), "off") != 0);
+    snd_set_ui_sounds(strcmp(settings_get("sound.ui", "on"), "off") != 0);
 }
 
 /* ---- Wi-Fi ------------------------------------------------------------------- */

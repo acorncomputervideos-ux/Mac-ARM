@@ -199,3 +199,13 @@ The Chooser sets two things, saved in `ninefold/settings.txt`:
   go to Printouts on the start-up card, as before.
 
 There are no network or USB printers: Ninefold has no printer drivers.
+
+## Interface sounds
+
+The Finder plays short sounds when a menu command is chosen, a window opens
+or closes, the Bin is emptied and items are dropped into a folder. They are
+original sounds synthesized at build time by `tools/sounds.py` as unnamed
+`'snd '` resources 8300-8304 in ROM.rsrc (so they are not offered as alert
+sounds), and play at the alert volume. Turn them off with **Play interface
+sounds** in the Sound control panel, saved as `sound.ui=off` in
+`settings.txt`.

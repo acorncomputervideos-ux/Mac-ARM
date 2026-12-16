@@ -42,6 +42,7 @@
 #include "toolbox/dialogs.h"
 #include "toolbox/textedit.h"
 #include "toolbox/memory.h"
+#include "toolbox/scrap.h"
 #include "macroman.h"
 #include "ui/iconpos.h"
 #include "mac68k/mac68k.h"
@@ -487,11 +488,23 @@ bool files_desktop_changed(void)
     return true;
 }
 
+/* Finder labels (0.72; docs/DESKTOP.md): the colour index lives in the
+ * Finder flags' colour bits 1-3, as on the Macintosh. */
+#define LABEL_MASK 0x000E
+static const uint32_t label_rgb[8] = { 0, 0xE03030, 0xF08020, 0xE8C820, 0x30A040, 0x3070E0, 0x9040C0, 0x8C8C8C };
+
 static const struct icon32 *icon_of(int idx)
 {
     if (idx == UP_ITEM)
         return generic_icon(IC_UP);
-    return ents[idx].own ? ents[idx].own : generic_icon(ents[idx].icon);
+    const struct icon32 *ic = ents[idx].own ? ents[idx].own : generic_icon(ents[idx].icon);
+    int lab = (ents[idx].d.finder_flags & LABEL_MASK) >> 1;
+    if (!lab || !ic)
+        return ic;
+    static struct icon32 tinted;                /* the caller draws it straight away */
+    tinted = *ic;
+    icon_tint(&tinted, label_rgb[lab]);
+    return &tinted;
 }
 
 static void draw_icon(int x, int y, const struct icon32 *ic, bool selected)
@@ -1032,14 +1045,18 @@ static void fourcc(char *b, uint32_t t)
 
 /* Run an application (docs/NATIVE.md, docs/MAC68K.md), with a document
  * to open (doc, or NULL). */
+static void note_recent(const char *path);
+
 static void launch_doc(const char *path, const char *doc, const char *shown)
 {
     char why[120];
     set_msg(C_SHADOW, "Opening \"%s\"...%s", shown, "");
     if (proc_open(path, doc, why, sizeof why))
         set_msg(C_ERROR, "Can't open \"%s\": %s.", shown, why);
-    else
+    else {
         set_msg(C_SHADOW, "Opened \"%s\".%s", shown, "");
+        note_recent(doc ? doc : path);
+    }
 }
 static void launch(const char *path, const char *shown) { launch_doc(path, NULL, shown); }
 
@@ -1119,6 +1136,14 @@ static enum win_kind open_item(int idx)
  * window, an application, a document in its application, a text file or
  * picture in its viewer. 0, or E_NOENT if there is no such item. For the
  * Finder's Open Documents Apple event (8k). */
+static bool took_folder;                        /* files_open_path showed a folder */
+bool files_took_folder(void)
+{
+    bool t = took_folder;
+    took_folder = false;
+    return t;
+}
+
 int files_open_path(const char *path, enum win_kind *kind)
 {
     struct ent e;
@@ -1133,6 +1158,7 @@ int files_open_path(const char *path, enum win_kind *kind)
             return E_INVAL;
         ksnprintf(cwd, sizeof cwd, "%s", path);
         reload();
+        took_folder = true;
         return 0;
     }
     const char *name = path;
@@ -1618,6 +1644,55 @@ static void save_positions(void)
         set_msg(C_ERROR, "Icon positions are kept until restart: %s", vfs_strerror(r), "");
 }
 
+static void bin_one(const struct pick *pk);
+
+/* ---- spring-loaded folders (0.72; docs/DESKTOP.md) ----
+ * While the Finder drags its own items, the mouse resting on a folder in
+ * the Files window for SPRING_TICKS opens that folder in the window, and
+ * the drag goes on there. */
+#define SPRING_TICKS 60
+static struct spring_state {
+    bool on, sprung;
+    struct layout *L;
+    rect_t r;
+    int gdx, gdy, idx;
+    uint32_t since;
+} spring;
+static void (*spring_shown)(void);
+
+void files_set_spring_shown(void (*fn)(void)) { spring_shown = fn; }
+
+static bool spring_hook(Point p, bool act)
+{
+    if (!spring.on)
+        return false;
+    char dir[sizeof cwd];
+    if (act) {
+        if (!folder_of(spring.idx, dir, sizeof dir))
+            return false;
+        memcpy(cwd, dir, sizeof cwd);
+        reload();
+        layout(spring.r, spring.L);
+        spring.sprung = true;
+        spring.idx = SEL_NOTHING;
+        if (spring_shown)
+            spring_shown();
+        return true;
+    }
+    int x = p.h - spring.gdx, y = p.v - spring.gdy;
+    int t = hit_item(spring.L, x, y);
+    if (t == SEL_NOTHING || (t != UP_ITEM && is_on(t)) || !folder_of(t, dir, sizeof dir)) {
+        spring.idx = SEL_NOTHING;
+        return false;
+    }
+    if (t != spring.idx) {
+        spring.idx = t;
+        spring.since = TickCount();
+        return false;
+    }
+    return TickCount() - spring.since >= SPRING_TICKS;
+}
+
 enum win_kind files_drag(rect_t r, int x, int y, int gdx, int gdy)
 {
     struct layout L;
@@ -1639,42 +1714,61 @@ enum win_kind files_drag(rect_t r, int x, int y, int gdx, int gdy)
     Point start = { (int16_t)(y + gdy), (int16_t)(x + gdx) }, end = start;
     int32_t off = 0;
     int took = -1, nd;
-    struct pick *dp = picks(&nd);
+    struct pick *dp = picks(&nd);               /* what is dragged: kept, the folder may change */
     char (*dpaths)[256] = dp && nd ? kmalloc(sizeof *dpaths * (size_t)nd) : NULL;
+    spring = (struct spring_state){ .on = true, .L = &L, .r = r, .gdx = gdx, .gdy = gdy, .idx = SEL_NOTHING };
+    wm_drag_spring = spring_hook;
     if (dpaths) {
         for (int i = 0; i < nd; i++)
             ksnprintf(dpaths[i], sizeof dpaths[i], "%s", dp[i].path);
         took = mac68k_finder_drag(dpaths, nd, o, start, &end);
         kfree(dpaths);
     }
-    kfree(dp);
     if (took < 0) {
         Rect anywhere = { -32000, -32000, 32000, 32000 };
         off = DragGrayRgn(o, start, &anywhere, &anywhere, 0);
     } else {
         off = (int32_t)((uint32_t)(uint16_t)(end.v - start.v) << 16 | (uint16_t)(end.h - start.h));
     }
+    wm_drag_spring = NULL;
+    spring.on = false;
+    bool sprung = spring.sprung;
     DisposeRgn(o);
     last_hit = SEL_NOTHING;                     /* a drag is not the first half of a double-click */
     ren_at = 0;                                 /* nor a click to rename */
     if (took == 1) {                            /* a program took them */
         set_msg(C_SHADOW, "Handed over to the program.%s%s", "", "");
+        kfree(dp);
         return WIN_FILES;
     }
-    if (off == (int32_t)0x80008000 || off == 0)
+    if (off == (int32_t)0x80008000 || (off == 0 && !sprung) || !dp) {
+        kfree(dp);
         return WIN_FILES;
+    }
     int dh = (int16_t)(off & 0xffff), dv = (int16_t)(off >> 16), ex = x + dh, ey = y + dv;
     bool copy = em_modifiers() & optionKey;
     char dir[sizeof cwd];
     int target = hit_item(&L, ex, ey);
     int where = desktop_drop_target(ex + gdx, ey + gdy, dir, sizeof dir);
     bool in_window = ex >= L.c.x && ex < L.c.x + L.lw && ey >= L.c.y && ey < L.status_y;
-    if (where == DROP_BIN) {
-        files_move_to_bin();
+    if (where == DROP_BIN) {                    /* the items dragged (the window may show another folder) */
+        msg_col = C_SHADOW;
+        batching = true;
+        for (int i = 0; i < nd; i++)
+            bin_one(&dp[i]);
+        batching = false;
+        reload();
+        summary(nd, "Moved %s to the Bin.%s");
+        kfree(dp);
         return WIN_FILES;
     }
     if (where == DROP_NONE && !(target != SEL_NOTHING && !is_on(target) && folder_of(target, dir, sizeof dir))) {
-        if (copy && target == SEL_NOTHING && in_window) {
+        if (sprung && in_window) {
+            ksnprintf(dir, sizeof dir, "%s", cwd);      /* into the folder that sprang open */
+        } else if (sprung) {
+            kfree(dp);
+            return WIN_FILES;
+        } else if (copy && target == SEL_NOTHING && in_window) {
             ksnprintf(dir, sizeof dir, "%s", cwd);      /* Option-drag in its own window: copies */
         } else {
             /* dropped elsewhere in the window: their new places */
@@ -1691,14 +1785,13 @@ enum win_kind files_drag(rect_t r, int x, int y, int gdx, int gdy)
                     }
                 save_positions();
             }
+            kfree(dp);
             return WIN_FILES;
         }
     }
     /* onto a folder, a volume's desktop icon, or a copy here: each item */
-    int n;
-    struct pick *p = picks(&n);
-    if (!p)
-        return WIN_FILES;
+    int n = nd;
+    struct pick *p = dp;
     msg_col = C_SHADOW;
     batching = true;
     for (int i = 0; i < n; i++)
@@ -2516,6 +2609,17 @@ void files_duplicate(rect_t r)
 }
 
 /* ---- File > Make Alias (0.72) ---- */
+/* Write an alias file at `at` that leads to `target`. */
+static int write_alias(const char *at, const char *target)
+{
+    char body[sizeof alias_magic + sizeof cwd + 300];
+    int n = ksnprintf(body, sizeof body, "%s%s\n", alias_magic, target);
+    if (n >= (int)sizeof body)
+        return E_INVAL;
+    int err = vfs_write_file(at, body, (uint32_t)n);
+    return err ? err : vfs_set_finder_info(at, ALIAS_TYPE, ALIAS_CREATOR, 0);
+}
+
 static void alias_one(const struct pick *pk)
 {
     char name[VFS_MAX_NAME], path[sizeof cwd + 300];
@@ -2529,11 +2633,7 @@ static void alias_one(const struct pick *pk)
         if (vfs_stat(path, &st) == E_NOENT)
             break;
     }
-    char body[sizeof alias_magic + sizeof pk->path + 2];
-    int n = ksnprintf(body, sizeof body, "%s%s\n", alias_magic, pk->path);
-    int err = vfs_write_file(path, body, (uint32_t)n);
-    if (!err)
-        err = vfs_set_finder_info(path, ALIAS_TYPE, ALIAS_CREATOR, 0);
+    int err = write_alias(path, pk->path);
     if (err) {
         set_msg(C_ERROR, "Can't make an alias of \"%s\": %s", pk->name, vfs_strerror(err));
         return;
@@ -2566,6 +2666,129 @@ void files_make_alias(void)
             }
     summary(n, "Made aliases of %s.%s");
     kfree(p);
+}
+
+/* ---- File > Label (0.72) ---- */
+/* The label of the selected items: 0-7, or -1 if they differ or none is selected. */
+int files_selection_label(void)
+{
+    int lab = -1;
+    for (int i = 0; i < nents; i++)
+        if (ents[i].on) {
+            int l = (ents[i].d.finder_flags & LABEL_MASK) >> 1;
+            if (lab >= 0 && l != lab)
+                return -1;
+            lab = l;
+        }
+    return lab;
+}
+
+void files_set_label(int lab)
+{
+    int n;
+    struct pick *p = picks(&n);
+    if (!p)
+        return;
+    int done = 0, err = 0;
+    for (int i = 0; i < n; i++) {
+        struct vfs_dirent st;
+        int e = vfs_stat(p[i].path, &st);
+        if (!e)
+            e = vfs_set_finder_info(p[i].path, st.type, st.creator,
+                                    (uint16_t)((st.finder_flags & ~LABEL_MASK) | (lab & 7) << 1));
+        if (e)
+            err = e;
+        else
+            done++;
+        for (int k = 0; k < nents && !e; k++)   /* show it without reading the folder again */
+            if (ents[k].on && !strcmp(ents[k].d.name, p[i].name))
+                ents[k].d.finder_flags = (uint16_t)((ents[k].d.finder_flags & ~LABEL_MASK) | (lab & 7) << 1);
+    }
+    if (err && !done)
+        set_msg(C_ERROR, "Can't label \"%s\": %s", p[0].name, vfs_strerror(err));
+    else if (err)
+        set_msg(C_ERROR, "Some items weren't labelled: %s%s", vfs_strerror(err), ".");
+    kfree(p);
+}
+
+/* ---- Edit > Cut, Copy and Paste of items (0.72; docs/DESKTOP.md) ----
+ * Copy remembers the selected items (and puts their names on the
+ * clipboard as text, for other programs); Paste copies them into the
+ * folder the Files window shows - beside themselves, as "copy", if it is
+ * their own folder. Cut does the same, but Paste then moves them (on
+ * the same volume; from another volume they are copied, the originals
+ * stay). */
+#define CLIP_MAX 64
+static char (*clip)[sizeof cwd + 260];
+static int nclip;
+static bool clip_cut;
+
+bool files_can_paste(void) { return nclip > 0 && !at_top() && !in_bin(cwd); }
+
+void files_copy_items(bool cut)
+{
+    int n;
+    struct pick *p = picks(&n);
+    if (!p)
+        return;
+    if (!clip)
+        clip = kmalloc(sizeof *clip * CLIP_MAX);
+    if (!clip) {
+        kfree(p);
+        return;
+    }
+    nclip = 0;
+    char names[1024];
+    int used = 0;
+    for (int i = 0; i < n && nclip < CLIP_MAX; i++) {
+        ksnprintf(clip[nclip++], sizeof clip[0], "%s", p[i].path);
+        used += ksnprintf(names + used, sizeof names - (size_t)used, "%s%s", i ? "\r" : "", p[i].name);
+        if (used >= (int)sizeof names)
+            used = (int)sizeof names - 1;
+    }
+    clip_cut = cut;
+    ZeroScrap();
+    scrap_put_text(names, used);
+    char b[24];
+    ksnprintf(b, sizeof b, "%d items", nclip);
+    if (nclip == 1)
+        set_msg(C_SHADOW, cut ? "Cut \"%s\": Paste moves it.%s" : "Copied \"%s\": Paste puts a copy here.%s",
+                p[0].name, "");
+    else
+        set_msg(C_SHADOW, cut ? "Cut %s: Paste moves them.%s" : "Copied %s: Paste puts copies here.%s", b, "");
+    kfree(p);
+}
+
+void files_paste(rect_t r)
+{
+    if (!files_can_paste())
+        return;
+    struct layout L;
+    layout(r, &L);
+    msg_col = C_SHADOW;
+    batching = true;
+    char dir[sizeof cwd];
+    ksnprintf(dir, sizeof dir, "%s", cwd);
+    for (int i = 0; i < nclip; i++) {
+        const char *name = clip[i];
+        for (const char *c = clip[i]; *c; c++)
+            if (*c == '/')
+                name = c + 1;
+        struct vfs_dirent st;
+        if (vfs_stat(clip[i], &st)) {
+            set_msg(C_ERROR, "\"%s\" is no longer there.%s", name, "");
+            continue;
+        }
+        drop_into(&L, clip[i], name, dir, !clip_cut);
+    }
+    batching = false;
+    int count = nclip;
+    if (clip_cut)
+        nclip = 0;                          /* moved: nothing left to paste */
+    reload();
+    if (count > 1 && msg_col != C_ERROR)
+        set_msg(C_SHADOW, clip_cut ? "Moved %s here.%s" : "Pasted %s here.%s", count == 2 ? "both items" : "the items",
+                "");
 }
 
 /* ---- File > Find and Find Again (0.72) ----
@@ -3243,4 +3466,105 @@ enum win_kind viewer_click_picture(rect_t r, int x, int y)
         return WIN_DESKSET;             /* the desktop may have changed */
     }
     return WIN_PICTURE;
+}
+
+/* ---- Recent Items (0.72; docs/DESKTOP.md) ----
+ * The folder "Recent Items" holds aliases of the last RECENT_MAX
+ * programs and documents opened, newest first in its ".order" file, and
+ * the Apple menu holds an alias of the folder: choosing it opens it here. */
+#define RECENT_DIR "/boot/ninefold/Recent Items"
+#define RECENT_ORDER RECENT_DIR "/.order"
+#define RECENT_MAX 12
+#define RECENT_AMI "/boot/ninefold/Apple Menu Items/Recent Items"
+
+void files_recent_setup(void)
+{
+    struct vfs_dirent st;
+    if (vfs_stat(RECENT_DIR, &st) == E_NOENT && vfs_mkdir(RECENT_DIR))
+        return;
+    if (vfs_stat(RECENT_AMI, &st) == E_NOENT)
+        write_alias(RECENT_AMI, RECENT_DIR);
+}
+
+struct recent_old { char (*keep)[VFS_MAX_NAME]; char gone[24][VFS_MAX_NAME]; int n; };
+
+static int recent_old(void *ctx, const struct vfs_dirent *e)
+{
+    struct recent_old *r = ctx;                 /* keep: RECENT_MAX names, then an empty one */
+    if (e->dir || e->type != ALIAS_TYPE || r->n == 24)
+        return 0;
+    for (int i = 0; r->keep[i][0]; i++)
+        if (!strcmp(r->keep[i], e->name))
+            return 0;
+    ksnprintf(r->gone[r->n++], VFS_MAX_NAME, "%s", e->name);
+    return 0;
+}
+
+static void note_recent(const char *path)
+{
+    if (path[0] != '/' || prefix(path, RECENT_DIR "/"))
+        return;
+    static char list[RECENT_MAX + 1][sizeof cwd + 260];
+    int n = 0;
+    ksnprintf(list[n++], sizeof list[0], "%s", path);
+    void *buf;
+    uint32_t len;
+    if (!vfs_read_file(RECENT_ORDER, &buf, &len, 16384)) {
+        char *c = buf;
+        while (*c && n < RECENT_MAX) {
+            char *e = c;
+            while (*e && *e != '\n')
+                e++;
+            size_t k = (size_t)(e - c);
+            if (k && k < sizeof list[0]) {
+                memcpy(list[n], c, k);
+                list[n][k] = 0;
+                if (strcmp(list[n], path))
+                    n++;
+            }
+            c = *e ? e + 1 : e;
+        }
+        kfree(buf);
+    }
+    static char out[(RECENT_MAX + 1) * (sizeof cwd + 261)];
+    int used = 0;
+    static char names[RECENT_MAX + 1][VFS_MAX_NAME];
+    memset(names, 0, sizeof names);
+    for (int i = 0; i < n; i++) {
+        used += ksnprintf(out + used, sizeof out - (size_t)used, "%s\n", list[i]);
+        const char *base = list[i];
+        for (const char *c = list[i]; *c; c++)
+            if (*c == '/')
+                base = c + 1;
+        for (int k = 1;; k++) {                 /* two "Read Me"s: "Read Me" and "Read Me 2" */
+            if (k == 1)
+                ksnprintf(names[i], VFS_MAX_NAME, "%s", base);
+            else
+                ksnprintf(names[i], VFS_MAX_NAME, "%s %d", base, k);
+            bool clash = !strcmp(names[i], ".order");
+            for (int j = 0; j < i && !clash; j++)
+                clash = !strcmp(names[j], names[i]);
+            if (!clash)
+                break;
+        }
+    }
+    if (vfs_write_file(RECENT_ORDER, out, (uint32_t)used))
+        return;                                 /* no folder (a read-only card): no list */
+    static struct recent_old old;               /* deleted after the listing, not during it */
+    old.keep = names;
+    old.n = 0;
+    vfs_list(RECENT_DIR, recent_old, &old);
+    for (int i = 0; i < old.n; i++) {
+        char p[sizeof RECENT_DIR + VFS_MAX_NAME + 2];
+        ksnprintf(p, sizeof p, "%s/%s", RECENT_DIR, old.gone[i]);
+        vfs_delete(p);
+    }
+    for (int i = 0; i < n; i++) {
+        char at[sizeof RECENT_DIR + VFS_MAX_NAME + 2], was[sizeof cwd + 260];
+        ksnprintf(at, sizeof at, "%s/%s", RECENT_DIR, names[i]);
+        if (!files_alias_target(at, was, sizeof was) || strcmp(was, list[i]))
+            write_alias(at, list[i]);
+    }
+    if (!strcmp(cwd, RECENT_DIR))
+        reload();
 }

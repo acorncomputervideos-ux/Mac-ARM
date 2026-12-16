@@ -111,7 +111,16 @@ void files_marquee_to(rect_t r, int x, int y, bool extend);
 void files_marquee_end(void);
 void files_click_up(void);                /* the mouse came up without a drag */
 void files_duplicate(rect_t r);           /* File > Duplicate */
-void files_make_alias(void);              /* File > Make Alias (0.72; docs/DESKTOP.md) */
+/* Edit > Cut, Copy, Paste of items in a Files window (0.72) */
+void files_copy_items(bool cut);
+void files_paste(rect_t r);
+bool files_can_paste(void);
+int files_selection_label(void);           /* Label menu (0.72): 0-7, -1 mixed/none */
+void files_set_label(int lab);
+void files_make_alias(void);
+void files_recent_setup(void);
+bool files_took_folder(void);
+void files_set_spring_shown(void (*fn)(void));   /* redraws the Files window during a drag */             /* did the last files_open_path show a folder? (clears) */            /* Recent Items (0.72): its folder and Apple menu alias */              /* File > Make Alias (0.72; docs/DESKTOP.md) */
 /* File > Find (text) and Find Again (NULL): show the next item whose name
  * holds the text, in its folder; false if there is none */
 bool files_find(rect_t r, const char *text);

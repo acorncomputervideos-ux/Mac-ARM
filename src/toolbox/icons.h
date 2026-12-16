@@ -81,3 +81,6 @@ int icon_bundle_map(uint32_t *signature, uint32_t *types, int16_t *ids, int max)
 
 /* The Finder's look for a selected icon: darkened. */
 void icon_darken(struct icon32 *ic);
+/* A Finder label's look (0.72): the icon's colours multiplied by a light
+ * shade of `rgb` (0x00RRGGBB), so its outlines stay dark. */
+void icon_tint(struct icon32 *ic, uint32_t rgb);

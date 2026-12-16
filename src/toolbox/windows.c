@@ -1100,6 +1100,8 @@ static Point pin(Point p, const Rect *r)
     return p;
 }
 
+bool (*wm_drag_spring)(Point mouse, bool act);
+
 int32_t DragGrayRgn(RgnHandle r, Point start, const Rect *limit, const Rect *slop, int16_t axis)
 {
     GrafPtr save;
@@ -1120,6 +1122,13 @@ int32_t DragGrayRgn(RgnHandle r, Point start, const Rect *limit, const Rect *slo
             OffsetRgn(o, (int16_t)(q.h - cur.h), (int16_t)(q.v - cur.v));
             xor_outline(o);
             cur = q;
+        }
+        if (!up && wm_drag_spring && wm_drag_spring(p, false)) {
+            xor_outline(o);
+            end_wport(save);
+            wm_drag_spring(p, true);
+            with_wport_clip(gray, &save);
+            xor_outline(o);
         }
         if (up) {
             xor_outline(o);

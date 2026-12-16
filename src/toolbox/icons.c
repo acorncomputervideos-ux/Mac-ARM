@@ -251,3 +251,16 @@ void icon_darken(struct icon32 *ic)
             ic->px[i] = (c & 0xff000000u) | ((c >> 1) & 0x7f7f7f);
     }
 }
+
+void icon_tint(struct icon32 *ic, uint32_t rgb)
+{
+    uint32_t m[3] = { 96 + ((rgb >> 16) & 0xff) * 159 / 255, 96 + ((rgb >> 8) & 0xff) * 159 / 255,
+                      96 + (rgb & 0xff) * 159 / 255 };
+    for (int i = 0; i < ICON_SIZE * ICON_SIZE; i++) {
+        uint32_t c = ic->px[i];
+        if (c == ICON_CLEAR || (c >> 24) >= 0x80)
+            continue;
+        uint32_t r = ((c >> 16) & 0xff) * m[0] / 255, g = ((c >> 8) & 0xff) * m[1] / 255, b = (c & 0xff) * m[2] / 255;
+        ic->px[i] = (c & 0xff000000u) | r << 16 | g << 8 | b;
+    }
+}

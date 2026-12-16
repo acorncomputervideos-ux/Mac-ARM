@@ -585,6 +585,11 @@ static int16_t track_core(struct dragrec *d, Point start, int16_t mods_down, Rgn
             if (!up)
                 OUTLINE(true);
         }
+        if (!up && wm_drag_spring && wm_drag_spring(p, false)) {    /* spring-loaded folders (0.72) */
+            OUTLINE(false);
+            wm_drag_spring(p, true);
+            OUTLINE(true);
+        }
         if (up || !Button())
             break;
     }

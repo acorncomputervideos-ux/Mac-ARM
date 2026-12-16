@@ -122,7 +122,7 @@ int main(int argc, char **argv)
 
     InitMenus();
     Handle mb = GetNewMBar(128);
-    CHECK(mb && rd16(deref(mb)) == 6, "MBAR 128 has 6 menus");
+    CHECK(mb && rd16(deref(mb)) == 7, "MBAR 128 has 7 menus");
     SetMenuBar(mb);
     DrawMenuBar();
     CHECK(px(5, 5) == 0xdddddd && px(5, 19) == 0 && px(5, 25) == 0xffffff, "menu bar drawn");

@@ -72,6 +72,11 @@ void MoveWindow(WindowPtr w, int16_t h, int16_t v, bool front);
 void SizeWindow(WindowPtr w, int16_t width, int16_t height, bool update);
 void DragWindow(WindowPtr w, Point start, const Rect *bounds);
 int32_t DragGrayRgn(RgnHandle r, Point start, const Rect *limit, const Rect *slop, int16_t axis);
+/* Spring-loaded folders (0.72): set by the Finder while it drags its own
+ * items. Called often while the mouse is down: with act false, "would
+ * you open something now?"; then, with the outline taken away, with act
+ * true to do it (it may redraw anything). */
+extern bool (*wm_drag_spring)(Point mouse, bool act);
 void wm_xor_outline(RgnHandle r);           /* a gray outline (global), XORed: twice takes it away */
 int32_t GrowWindow(WindowPtr w, Point start, const Rect *sizeRect);   /* height << 16 | width, or 0 */
 bool TrackGoAway(WindowPtr w, Point p);

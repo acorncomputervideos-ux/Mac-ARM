@@ -85,12 +85,13 @@ static uint32_t last_click_when;
 
 /* menu IDs and item numbers (tools/mkrom.py) */
 enum { MENU_APPLE = 128, MENU_FILE, MENU_EDIT, MENU_VIEW, MENU_SPECIAL, MENU_HELP };
+enum { MENU_LABEL = 134, I_LABEL_NONE = 1, I_LABEL_FIRST = 3 };   /* Label (0.72): item - 2 = colour */
 enum { I_ABOUT = 1, I_APPEARANCE = 3, I_DATETIME = 4, I_DESKSET = 5, I_KEYBOARD = 6, I_NETWORK = 7,
        I_SOUND = 8, I_WIFI = 9 };
 enum { I_NEW_FOLDER = 1, I_OPEN = 2, I_OPEN_VOLUME = 3, I_GET_INFO = 5, I_DUPLICATE = 6, I_MAKE_ALIAS = 7,
        I_FIND = 9, I_FIND_AGAIN = 10, I_MOVE_TO_BIN = 12, I_PUT_AWAY = 13, I_CLOSE = 15 };
 enum { I_AS_ICONS = 1, I_AS_LIST = 2, I_BY_NAME = 4, I_BY_KIND = 7, I_CLEAN_UP = 9 };
-enum { I_SELECT_ALL = 7 };
+enum { I_CUT = 3, I_COPY = 4, I_PASTE = 5, I_SELECT_ALL = 7 };
 enum { I_EMPTY_BIN = 1, I_EJECT = 2, I_MEMTEST = 3, I_CPU = 4, I_PDEMO = 5, I_QDDEMO = 6, I_RESTART = 8, I_SHUTDOWN = 9 };
 /* dialogs and alerts (tools/mkrom.py) */
 enum { ALRT_RESTART = 128, ALRT_SHUTDOWN = 129, ALRT_ERROR = 130, ALRT_NOTIFY = 133, DLOG_NEW_FOLDER = 128,
@@ -798,6 +799,15 @@ static void redraw_now(WindowPtr w)
     SetPort(save);
 }
 
+/* A folder sprang open during a drag (0.72): show it at once. */
+static void spring_shown(void)
+{
+    update_title(WIN_FILES);
+    sync_controls(WIN_FILES);
+    if (wins[WIN_FILES])
+        redraw_now(wins[WIN_FILES]);
+}
+
 static void scroll_action(ControlHandle c, int16_t part)
 {
     int kind = (int)GetControlReference(c);
@@ -1168,7 +1178,7 @@ static int selected_desk_item(void)
 /* Everything: after the fonts or the desktop picture changed. */
 static void repaint_all(void)
 {
-    for (int i = MENU_APPLE; i <= MENU_HELP && proc_front() == 0; i++)   /* the Finder's menus */
+    for (int i = MENU_APPLE; i <= MENU_LABEL && proc_front() == 0; i++)  /* the Finder's menus */
         if (GetMenuHandle((int16_t)i))
             CalcMenuSize(GetMenuHandle((int16_t)i));
     DrawMenuBar();
@@ -1554,6 +1564,32 @@ static void adjust_menus(void)
             EnableItem(ed, I_SELECT_ALL);
         else
             DisableItem(ed, I_SELECT_ALL);
+        bool files_front = kind_of(FrontWindow()) == WIN_FILES && !files_renaming();
+        bool picked = files_front && files_has_selection();
+        for (int i = I_CUT; i <= I_COPY; i++)
+            if (picked)
+                EnableItem(ed, (int16_t)i);
+            else
+                DisableItem(ed, (int16_t)i);
+        if (files_front && files_can_paste())
+            EnableItem(ed, I_PASTE);
+        else
+            DisableItem(ed, I_PASTE);
+    }
+    MenuHandle lm = GetMenuHandle(MENU_LABEL);
+    if (lm) {
+        bool on = kind_of(FrontWindow()) == WIN_FILES && !files_renaming() && files_has_selection();
+        for (int i = I_LABEL_NONE; i < I_LABEL_FIRST + 7; i++)
+            if (i == I_LABEL_NONE + 1)
+                continue;                       /* the separator */
+            else if (on)
+                EnableItem(lm, (int16_t)i);
+            else
+                DisableItem(lm, (int16_t)i);
+        int lab = on ? files_selection_label() : -1;
+        CheckItem(lm, I_LABEL_NONE, lab == 0);
+        for (int i = 1; i < 8; i++)
+            CheckItem(lm, (int16_t)(I_LABEL_FIRST + i - 1), lab == i);
     }
 }
 
@@ -1625,6 +1661,18 @@ static void do_command(int32_t choice)
         if (item == I_SELECT_ALL && kind_of(FrontWindow()) == WIN_FILES) {
             files_select_all();
             refresh(WIN_FILES);
+        } else if ((item == I_CUT || item == I_COPY) && kind_of(FrontWindow()) == WIN_FILES && !files_renaming()) {
+            files_copy_items(item == I_CUT);
+            refresh(WIN_FILES);
+        } else if (item == I_PASTE && kind_of(FrontWindow()) == WIN_FILES && !files_renaming()) {
+            GrafPtr save;
+            GetPort(&save);
+            SetPort(FrontWindow());
+            files_paste(outer_of(FrontWindow()));
+            SetPort(save);
+            sync_controls(WIN_FILES);
+            refresh(WIN_FILES);
+            repaint_icons();
         }
         break;
     case MENU_VIEW:
@@ -1683,6 +1731,13 @@ static void do_command(int32_t choice)
         break;
     case MENU_HELP:
         open_kind(WIN_HELP);
+        break;
+    case MENU_LABEL:
+        if (kind_of(FrontWindow()) == WIN_FILES && !files_renaming() &&
+            (item == I_LABEL_NONE || item >= I_LABEL_FIRST)) {
+            files_set_label(item == I_LABEL_NONE ? 0 : item - I_LABEL_FIRST + 1);
+            refresh(WIN_FILES);
+        }
         break;
     }
     HiliteMenu(0);
@@ -2349,7 +2404,12 @@ static void open_requests(void)
     while (proc_take_open_request(req, sizeof req)) {
         enum win_kind k;
         kprintf("desktop: opening %s\n", req);
-        if (!files_open_path(req, &k))
+        files_took_folder();
+        if (files_open_path(req, &k))
+            continue;
+        if (files_took_folder())
+            open_kind(WIN_FILES);               /* a folder (an alias of one, in the Apple menu): show it */
+        else
             files_opened(k);
     }
 }
@@ -2554,6 +2614,8 @@ static bool start_toolbox(void)
         return false;
     }
     SetMenuBar(mbar);
+    files_recent_setup();
+    files_set_spring_shown(spring_shown);
     ami_extend(GetMenuHandle(MENU_APPLE));  /* Note Pad, Calculator and the others */
     struct vfs_dirent pd;                   /* where they keep their pages, notes and clippings */
     if (vfs_stat("/boot/ninefold/Preferences", &pd))

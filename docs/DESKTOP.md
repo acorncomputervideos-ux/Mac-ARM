@@ -94,3 +94,47 @@ than 30,000 items each time.
 
 This follows how the early Finders found files, one at a time. A window
 listing every match would be a further step.
+
+## Cut, Copy and Paste of items
+
+In a Files window, Edit > Copy (Command-C) remembers the selected items.
+Edit > Paste (Command-V) then copies them into the folder the window
+shows. If that is their own folder, each copy is named "<name> copy",
+as with Duplicate. Edit > Cut (Command-X) works the same way, but Paste
+then moves the items instead of copying them. From another volume they
+are copied and the originals stay where they were.
+
+Copy and Cut also put the items' names on the clipboard as text, one per
+line, so they can be pasted into a program. Paste is not offered at the
+top level ("All Volumes") or in a Bin.
+
+## Labels
+
+The Label menu gives the selected items one of seven colours, or None.
+A labelled item's icon is tinted with its colour, and the menu ticks the
+label the selection has. The colour number (1 to 7) is stored in bits
+1 to 3 of the item's Finder flags, which is where the Macintosh Finder
+keeps it (Inside Macintosh, Finder Interface). Ninefold's colours and
+names are its own. Items on a read-only volume can't be labelled.
+
+## Recent Items
+
+Each program and document opened from the Finder or the Apple menu gets
+an alias in `/boot/ninefold/Recent Items`. The newest twelve are kept;
+older aliases are deleted. The order is kept in the hidden file
+`.order` in that folder. At start-up the Finder makes the folder if it
+is missing, and puts an alias to it in Apple Menu Items, so "Recent
+Items" appears in the Apple menu and opens the folder.
+
+This follows the System 7.5 "Recent Applications/Documents" folders,
+not the Mac OS 8 submenus: Ninefold's menus have no submenus yet.
+
+## Spring-loaded folders
+
+While dragging items in a Files window, rest the pointer on a folder (or
+on "Enclosing Folder") for a second. The window then opens that folder,
+and the drag goes on. Release over an empty part of the window to move
+the items into the folder now shown, or over another folder, a disk or
+the Bin as usual. Hold Option to copy instead. It works only inside the
+Files window, not on desktop icons, and the window does not spring back
+when the drag ends.

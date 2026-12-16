@@ -9,6 +9,8 @@ Later ones are written the same way: Sonar ([NETWORK.md](NETWORK.md))
 and Web Browser ([BROWSER.md](BROWSER.md), the biggest so far). Web
 Browser is built as `WebBrowser`, because make doesn't handle spaces in
 file names, and goes on the card as `Applications/Web Browser`.
+Mugshot (0.71) puts faces together from parts; see [Mugshot](#mugshot-071)
+below.
 
 ![Notes, Sketch and the Finder running together](media/ninefold-native-apps.png)
 
@@ -378,3 +380,40 @@ giving them heaps of their own is R3.
   applications by clicking, quitting with the Finder's windows left
   alone, and a deliberate bad pointer ending only the application, which
   then opens again.
+
+## Mugshot (0.71)
+
+Mugshot builds a face from parts, the way the face-kit programs of the
+black-and-white Mac years did. Its code and drawings are original
+(`apps/mugshot`). Every part is drawn with QuickDraw shapes, arcs,
+polygons and 8x8 patterns, in one bit, so there are no pictures from
+anywhere else.
+
+It has twelve parts, each with several styles. The parts are the head,
+hair, ears, brows, eyes, nose, mouth, moustache, beard, extras, hat and
+clothes. Some of the styles:
+- haircuts: crew cut, side parting, bowl cut, quiff, afro, mullet,
+  beehive, flat top, long, perm, receding;
+- moustaches: pencil, handlebar, walrus, horseshoe, chevron, droopy;
+- beards: stubble, goatee, full, mutton chops, chin strap, sideburns;
+- extras: glasses (round specs, horn-rims, aviators, shades), a
+  monocle, an eyepatch, a scar, a mole;
+- hats: trilby, flat cap, beanie, bowler, a flower-power headband;
+- clothes: suit and tie, polo neck, T-shirt, a seventies wide collar,
+  leather.
+
+The face stands in front of a police height chart, holding a board with
+a case number.
+
+How to use it:
+- To choose a part, click its name in the panel, or click that part of
+  the face. A second click on the face gives the next style.
+- The arrows go through a part's styles.
+- Up and Down move the part (Face > Put Part Back puts it back).
+- Random, or the space bar, makes a whole new face.
+- From the keyboard: the up and down arrows choose the part, and left
+  and right change its style. With Shift, up and down move the part.
+
+Faces are saved as Mugshot documents (type `MUGS`, creator `NfMg`). A
+document is the style and position of each part and the case number,
+22 bytes in all. Double-clicking one in the Finder opens it in Mugshot.

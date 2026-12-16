@@ -544,6 +544,46 @@ def sketch_app():
     return c
 
 
+def mug_face(c, cx, top, k=1.0, card=WHITE):
+    """A small face for Mugshot's icons: a head with a quiff and a
+    moustache, drawn at scale k from the middle (cx) and top of the hair."""
+    skin = c8(250, 250, 250)
+    c.ellipse(cx, top + 8.5 * k, 5.6 * k, 7.2 * k, skin, INK, w=0.9)
+    c.ellipse(cx - 0.6 * k, top + 2.6 * k, 5.4 * k, 2.8 * k, c8(30, 30, 36), INK, w=0.6)
+    c.rect(cx - 5.6 * k, top + 2.4 * k, cx + 5.6 * k, top + 4.4 * k, c8(30, 30, 36))
+    c.ellipse(cx - 2.1 * k, top + 7.6 * k, 0.7 * k, 0.7 * k, INK)
+    c.ellipse(cx + 2.1 * k, top + 7.6 * k, 0.7 * k, 0.7 * k, INK)
+    c.poly([(cx - 3.2 * k, top + 11.2 * k), (cx, top + 10.2 * k), (cx + 3.2 * k, top + 11.2 * k),
+            (cx + 2.6 * k, top + 12.2 * k), (cx - 2.6 * k, top + 12.2 * k)], c8(30, 30, 36))
+
+
+def mugshot_app():
+    """Mugshot: an ID photograph: a face in front of height-chart lines,
+    holding up a black case-number board."""
+    c = Art()
+    c.rect(3.5, 1.5, 28.5, 30.5, lin_v(1, 31, c8(236, 236, 240), c8(200, 200, 208)), INK, r=1.5)
+    for y in (6, 10, 14, 18, 22, 26):
+        c.line([(4.5, y), (27.5, y)], c8(150, 150, 160), 0.6)
+    c.poly([(7, 30.5), (9, 24), (14, 22), (18, 22), (23, 24), (25, 30.5)], c8(70, 70, 80), INK, w=0.8)
+    mug_face(c, 16, 5.5, 1.0)
+    c.rect(9, 23.5, 23, 29, c8(24, 24, 28), WHITE, w=0.6)
+    c.line([(11, 26.2), (21, 26.2)], WHITE, 1.0)
+    return c
+
+
+def mugshot_doc():
+    """A Mugshot face: a page with a small photograph on it."""
+    c = Art()
+    page(c)
+    c.rect(9.5, 6.5, 22.5, 22.5, c8(220, 220, 226), INK, w=0.6)
+    for y in (10, 14, 18):
+        c.line([(10, y), (22, y)], c8(160, 160, 170), 0.5)
+    mug_face(c, 16, 8.5, 0.75)
+    c.rect(12, 19, 20, 22, c8(24, 24, 28))
+    text_lines(c, 9.5, 22.5, [25.5], short=())
+    return c
+
+
 def sonar_app():
     """Sonar, the native network and sound sample: a green radar screen
     with rings and a returning blip."""

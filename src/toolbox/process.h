@@ -88,4 +88,9 @@ bool proc_quit_all(char *why, int cap);
 unsigned proc_ends(void);
 /* exceptions.c: a fault on the desktop thread. Returns only if it is not
  * an application's (the system then stops). */
-void proc_fault(uint64_t esr, uint64_t elr, uint64_t far);
+/* The registers the exception vectors save (exceptions.c). */
+struct trap_frame {
+    uint64_t x[31];
+    uint64_t elr, spsr, pad;
+};
+void proc_fault(uint64_t esr, uint64_t elr, uint64_t far, const struct trap_frame *tf);

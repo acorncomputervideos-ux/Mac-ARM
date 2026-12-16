@@ -59,6 +59,7 @@ DEPS   := $(OBJS:.o=.d)
 include sdk/app.mk
 $(eval $(call nf_app,Sketch,apps/sketch/sketch.c,apps/sketch/resources.py))
 $(eval $(call nf_app,Notes,apps/notes/notes.c,apps/notes/resources.py))
+$(eval $(call nf_app,Mugshot,apps/mugshot/mugshot.c,apps/mugshot/resources.py))
 $(eval $(call nf_app,Sonar,apps/sonar/sonar.c,apps/sonar/resources.py))
 # built as WebBrowser (make and spaces don't mix); on the card it is "Web Browser"
 $(eval $(call nf_app,WebBrowser,apps/browser/browser.c,apps/browser/resources.py))

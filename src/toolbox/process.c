@@ -1505,7 +1505,7 @@ static const char *fault_reason(uint32_t ec)
     }
 }
 
-void proc_fault(uint64_t esr, uint64_t elr, uint64_t far)
+void proc_fault(uint64_t esr, uint64_t elr, uint64_t far, const struct trap_frame *tf)
 {
     if (!desk || thread_current() != desk || cur == 0 || this_cpu()->noff != 0)
         return;                                 /* not an application's, or inside a lock */
@@ -1516,6 +1516,11 @@ void proc_fault(uint64_t esr, uint64_t elr, uint64_t far)
     kprintf("process: \"%s\" crashed: %s (ESR %08lx, PC %016lx = image + %lx, FAR %016lx)\n", pr->name,
             pr->why, (unsigned long)esr, (unsigned long)elr,
             (unsigned long)(elr >= b && elr < b + pr->img.size ? elr - b : 0), (unsigned long)far);
+    if (tf) {                                   /* where it came from: the return address */
+        uint64_t lr = tf->x[30];
+        kprintf("process: \"%s\": x30 %016lx = image + %lx, x29 %016lx\n", pr->name, (unsigned long)lr,
+                (unsigned long)(lr >= b && lr < b + pr->img.size ? lr - b : 0), (unsigned long)tf->x[29]);
+    }
     pr->crashed = pr->done = true;
     /* Back to the Finder for good: its stack (and the exception frame on
      * it) is abandoned. The Finder runs with interrupts on. */

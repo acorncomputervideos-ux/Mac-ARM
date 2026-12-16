@@ -7,11 +7,6 @@
 #include "mmio.h"
 #include "toolbox/process.h"
 
-struct trap_frame {
-    uint64_t x[31];
-    uint64_t elr, spsr, pad;
-};
-
 static const char *const kinds[16] = {
     "Sync (EL1t)", "IRQ (EL1t)", "FIQ (EL1t)", "SError (EL1t)",
     "Sync (EL1h)", "IRQ (EL1h)", "FIQ (EL1h)", "SError (EL1h)",
@@ -41,7 +36,7 @@ void exception_fatal(uint64_t kind, uint64_t esr, uint64_t elr, uint64_t far,
 {
     uint32_t ec = (uint32_t)(esr >> 26) & 0x3f;
     if ((kind & 15) == 4)                   /* synchronous, from the kernel's own threads */
-        proc_fault(esr, elr, far);          /* returns unless it was an application's */
+        proc_fault(esr, elr, far, tf);          /* returns unless it was an application's */
     kprintf_unlocked = true;
 
     kprintf("\n*** FATAL EXCEPTION on core %d: %s ***\n", (int)(READ_SYSREG(mpidr_el1) & 0xff), kinds[kind & 15]);

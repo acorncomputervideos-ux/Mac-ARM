@@ -148,7 +148,7 @@ only what Ninefold gives them (headers, glue, build flags).
   calls `std::remove` without including `<algorithm>`. Those are
   differences between Apple's interfaces and the Multiversal ones, or
   Clapkit's own; the resolver it loads (`'dnrp'` from the MacTCP file)
-  isn't in Ninefold either. Not built; not run.
+  isn't in Ninefold either. Not built; not run (see [0.64](#064)).
 - **Geomys**: with Ninefold's `MacTCP.h` forced in first, its DNS code
   stops the build: it sends its own DNS queries over MacTCP's UDP
   (`UDPCreate`, `UDPWrite`...). The Multiversal Interfaces don't declare
@@ -190,6 +190,34 @@ programs: styled TextEdit, `'ppat'` pixel patterns and the Drag Manager
   `#` heading (30 points) is bigger than a `##` or `###` one (both 24:
   the Font Manager takes the nearest strike and doesn't scale). See
   [MAC68K.md](MAC68K.md#fonts-by-their-classic-names-063).
+
+### 0.64
+
+- **Clapkit**, unchanged, built again with Retro68 (its README sets up
+  Retro68 with Apple's own Universal Interfaces, which Ninefold can't
+  include; Ninefold gives it the Multiversal Interfaces and its own
+  headers). Ninefold's headers now have the rest of the names it uses
+  from Apple's later interfaces: `WindowPartCode`, `suspendResumeMessage`
+  and `resumeFlag`, `RegisterAppearanceClient` (it returns `unimpErr`:
+  Clapkit calls it only when Gestalt says there is an Appearance
+  Manager, and Ninefold says there isn't), Mixed Mode's `SIZE_CODE` and
+  `RESULT_SIZE`, `OSTrap` and `ToolTrap` from `OSUtils.h`, and the File
+  Manager's calls in Inside Macintosh's form (`PBHGetFInfo(pb, async)`).
+  Built with `-fpermissive` (its C++ passes `const BitMap *` and
+  `CharsHandle` where the Multiversal declarations take `BitMap *` and
+  `Handle`) and `-include algorithm` (it calls `std::remove` without
+  including `<algorithm>`), every file compiles but three: its
+  networking (`dnr.c`, `ckNetClient.cpp`, `ckNetBaseSocket.cpp`). Those
+  stop where the two interfaces differ: Apple's declare `ProcPtr` as a
+  function C can call and a MacTCP parameter block's `ioCompletion` as a
+  completion routine; the Multiversal ones declare both as a pointer to
+  an opaque routine descriptor. That isn't something a header can paper
+  over without redefining the Multiversal types, so the library isn't
+  built and the example isn't run.
+- Rebuilding ssheven found that Ninefold's headers had
+  `kControlIndicatorPart` twice since 0.60 (in `MacTypes.h` and
+  `ControlDefinitions.h`), which stopped its build; it is now only in
+  `MacTypes.h`, and ssheven builds again. gray-brick is as in 0.60.
 
 ### On the desktop (QEMU)
 

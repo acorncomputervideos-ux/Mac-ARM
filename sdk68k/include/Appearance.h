@@ -4,7 +4,7 @@
  * programs and does not answer Gestalt 'appr', so a program that checks
  * for it (as it should: the manager arrived with Mac OS 8) takes its
  * classic Toolbox path. These declarations only let such a program build;
- * the two calls do nothing and return unimpErr if made anyway.
+ * the calls do nothing and return unimpErr if made anyway.
  */
 #pragma once
 #include <MacTypes.h>
@@ -24,5 +24,13 @@ static inline OSErr SetThemeWindowBackground(WindowPtr w, ThemeBrush b, Boolean 
 static inline OSErr SetThemeTextColor(ThemeTextColor c, SInt16 depth, Boolean isColorDev)
 {
     (void)c, (void)depth, (void)isColorDev;
+    return -4;  /* unimpErr */
+}
+static inline OSErr RegisterAppearanceClient(void)
+{
+    return -4;  /* unimpErr */
+}
+static inline OSErr UnregisterAppearanceClient(void)
+{
     return -4;  /* unimpErr */
 }

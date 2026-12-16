@@ -71,6 +71,26 @@ enum { kControlIndicatorPart = inThumb };
  * the selector, so a program's check finds none and the bit is not read. */
 enum { gestaltIconUtilitiesPresent = 0 };
 
+/* Since 0.64. FindWindow's result, which Apple's later interfaces call a
+ * WindowPartCode (inDesk ... inZoomOut: Toolbox Essentials ch. 4). The
+ * operating-system event's message: suspendResumeMessage in its high
+ * byte, then resumeFlag and convertClipboardFlag (ch. 2; Multiverse.h
+ * has them as SUSPENDRESUMEBITS, RESUME and CONVERTCLIPBOARD). */
+typedef short WindowPartCode;
+enum { suspendResumeMessage = 0x01, resumeFlag = 1, convertClipboardFlag = 2 };
+
+/* Since 0.64. Mixed Mode's macros for building a ProcInfo (Inside
+ * Macintosh: PowerPC System Software, ch. 2): a size in bytes as a size
+ * code, and the result's size code in its place, after the calling
+ * convention's four bits. Multiverse.h has the size codes and
+ * STACK_ROUTINE_PARAMETER. */
+#ifndef SIZE_CODE
+#define SIZE_CODE(size) (((size) == 4) ? kFourByteCode : (((size) == 2) ? kTwoByteCode : (((size) == 1) ? kOneByteCode : 0)))
+#endif
+#ifndef RESULT_SIZE
+#define RESULT_SIZE(sizeCode) ((long)(sizeCode) << kCallingConventionWidth)
+#endif
+
 #ifdef __cplusplus
 }
 #endif

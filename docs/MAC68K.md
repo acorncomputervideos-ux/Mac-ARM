@@ -1291,8 +1291,15 @@ descriptor (the folder's FSSpec) where a Mac's Finder gives an alias, and
 the Drag Manager disposes of it with the drag. A text clipping is a
 plain text document (type `'TEXT'`, creator `'????'`), "Clipping" if the
 drag has no name for it, which the Finder opens itself. The Finder takes
-no drops on the desktop itself or the Bin, takes one drop at a time,
-and shows no highlight while a drag is over it. Since 0.66 native
+no drops on the desktop itself or the Bin, and takes one drop at a time.
+Since 0.67 it frames where a program's drag would go while the drag is
+over it: the folder or volume icon under the mouse (its row, in the list
+view), else the Files window's whole list, or a volume's desktop icon;
+the frame goes when the drag moves on or is dropped.
+
+![Porter's crate over a folder in the Finder, which frames it](media/ninefold-067-finder-drop-frame.png)
+
+Since 0.66 native
 Ninefold programs (the ELF ones) take part too, with the same Drag
 Manager ([NATIVE.md](NATIVE.md#drag-and-drop-066)).
 

@@ -2295,6 +2295,17 @@ static bool pf_folder(int gx, int gy, char *dir, int cap)
     snprintf(dir, (size_t)cap, "/NINEBOOT/Drops");
     return true;
 }
+static int pf_hl_on, pf_hl_stray;               /* the Finder's frame (0.67): asked for over it; elsewhere */
+static bool pf_hl_shown;
+static void pf_hilite(int gx, int gy, bool on)
+{
+    (void)gy;
+    if (on && gx >= 610)
+        pf_hl_on++;
+    else if (on)
+        pf_hl_stray++;
+    pf_hl_shown = on;
+}
 static bool pf_drop(const char *dir, char (*paths)[256], int n, const uint8_t *text, uint32_t len, const char *name)
 {
     (void)paths;
@@ -2327,6 +2338,7 @@ static void test_porter_pair(const char *path)
     mac68k_hooks.drag_leave = pw_leave;
     mac68k_hooks.finder_folder = pf_folder;
     mac68k_hooks.finder_drop = pf_drop;
+    mac68k_hooks.finder_hilite = pf_hilite;
     running = 1;
     UseResFile(rf1);
     if (launch(rf1, "Porter"))
@@ -2374,6 +2386,9 @@ static void test_porter_pair(const char *path)
     CHECK(pf_drops == 1 && !strcmp(pf_dir, "/NINEBOOT/Drops") && !strcmp(pf_text, "Cargo") &&
           !strcmp(pf_name, "Crate cargo") && pf_files == 0,
           "the Finder: the text as a clipping called \"%s\" (\"%s\" in %s)", pf_name, pf_text, pf_dir);
+    CHECK(pf_hl_on >= 2 && !pf_hl_stray && !pf_hl_shown,
+          "the Finder framed its folder while the drag was over it, and nowhere else, then took the frame away (%d %d)",
+          pf_hl_on, pf_hl_stray);
     void *buf = NULL;
     uint32_t len = 0;
     CHECK(!vfs_read_file("/NINEBOOT/Drops/Crate manifest", &buf, &len, 100) && len == 15 &&
@@ -2472,6 +2487,7 @@ static void test_porter_pair(const char *path)
     mac68k_hooks.drag_leave = NULL;
     mac68k_hooks.finder_folder = NULL;
     mac68k_hooks.finder_drop = NULL;
+    mac68k_hooks.finder_hilite = NULL;
 }
 
 int main(int argc, char **argv)

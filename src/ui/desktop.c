@@ -1672,6 +1672,71 @@ static bool finder_folder(int gx, int gy, char *dir, int cap)
     return part == inDesk && desktop_drop_target(gx, gy, dir, cap) == DROP_VOLUME;
 }
 
+/* While a program's drag is over a place the Finder takes drops in, that
+ * place is framed (0.67): the folder or volume icon under the mouse, else
+ * the Files window's list; a volume's desktop icon. The frame is inverted
+ * and inverted back, so whatever is under it comes back as it was. */
+static struct { bool on; WindowPtr w; Rect r; } dhl;
+
+static void dhl_invert(void)
+{
+    GrafPtr save, wm;
+    GetPort(&save);
+    GetWMgrPort(&wm);
+    SetPort(dhl.w ? dhl.w : wm);
+    RgnHandle a = NewRgn(), b = NewRgn();
+    RectRgn(a, &dhl.r);
+    RectRgn(b, &dhl.r);
+    InsetRgn(b, 2, 2);
+    DiffRgn(a, b, a);
+    InvertRgn(a);
+    DisposeRgn(a);
+    DisposeRgn(b);
+    SetPort(save);
+}
+
+static void finder_hilite(int gx, int gy, bool on)
+{
+    WindowPtr w = 0;
+    Rect r = { 0, 0, 0, 0 };
+    bool want = false;
+    if (on) {
+        WindowPtr hit;
+        Point g = { (int16_t)gy, (int16_t)gx };
+        int16_t part = FindWindow(g, &hit);
+        rect_t box;
+        if (part == inContent && kind_of(hit) == WIN_FILES) {
+            GrafPtr save;
+            GetPort(&save);
+            SetPort(hit);
+            GlobalToLocal(&g);
+            SetPort(save);
+            if (files_drop_box(outer_of(hit), g.h, g.v, &box)) {
+                w = hit;
+                want = true;
+            }
+        } else if (part == inDesk && desktop_drop_target(gx, gy, (char[256]){ 0 }, 256) == DROP_VOLUME) {
+            for (int i = 0; i < desk_icons() && !want; i++)
+                if (icon_volume(i) && rect_contains(icon_rect(i), gx, gy)) {
+                    box = icon_rect(i);
+                    want = true;
+                }
+        }
+        if (want)
+            SetRect(&r, (int16_t)box.x, (int16_t)box.y, (int16_t)(box.x + box.w), (int16_t)(box.y + box.h));
+    }
+    if (dhl.on && (!want || dhl.w != w || !EqualRect(&dhl.r, &r))) {
+        dhl_invert();
+        dhl.on = false;
+    }
+    if (want && !dhl.on) {
+        dhl.w = w;
+        dhl.r = r;
+        dhl_invert();
+        dhl.on = true;
+    }
+}
+
 static bool finder_drop(const char *dir, char (*paths)[256], int n, const uint8_t *text, uint32_t len, const char *name)
 {
     if (drop_q.on || n > DROP_MAXF)
@@ -2145,6 +2210,7 @@ void desktop_thread(void *arg)
             thread_sleep_ms(1000);
     mac68k_hooks.finder_folder = finder_folder;
     mac68k_hooks.finder_drop = finder_drop;
+    mac68k_hooks.finder_hilite = finder_hilite;
     kprintf("Desktop ready (thread on core %d). Mouse, or serial keys: wasd/arrows move, space click, h press/release, ` typing, ? help.\n",
             this_cpu()->id);
     for (;;) {

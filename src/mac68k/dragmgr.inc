@@ -44,7 +44,8 @@
  * itself. The Finder takes drops in its window and on volume icons, not
  * on the desktop or the Bin. The drag's image and its drawing and input
  * procedures are kept but not used: the outline is always the gray
- * outline. WaitMouseMoved says the mouse moved once it is 4 pixels or
+ * outline. While a program's drag is over a place the Finder takes drops
+ * in, the Finder frames it (finder_hilite, since 0.67). WaitMouseMoved says the mouse moved once it is 4 pixels or
  * more from where it was, in either direction. ZoomRects and ZoomRegion
  * draw nothing. Limits: DRAG_MAXD drags and DRAG_MAXH handlers a program,
  * DRAG_MAXI items a drag, DRAG_MAXF flavours an item, a megabyte of data
@@ -540,6 +541,8 @@ static int16_t track_core(struct dragrec *d, Point start, int16_t mods_down, Rgn
                 now = t;
             }
             now.finder = t.finder;
+            if (mac68k_hooks.finder_hilite)             /* the Finder frames where it would take it */
+                mac68k_hooks.finder_hilite(p.h, p.v, t.finder && !t.win);
             if (t.win)
                 drag_in_window(d, t);
             if (app && app->done)
@@ -552,6 +555,8 @@ static int16_t track_core(struct dragrec *d, Point start, int16_t mods_down, Rgn
     }
     OUTLINE(false);
 #undef OUTLINE
+    if (mac68k_hooks.finder_hilite)
+        mac68k_hooks.finder_hilite(0, 0, false);
     DisposeRgn(o);
     d->mods_up = d->mods;
     if (endp)

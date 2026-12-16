@@ -232,6 +232,10 @@ struct mac68k_hooks {
     bool (*finder_folder)(int gx, int gy, char *dir, int cap);
     bool (*finder_drop)(const char *dir, char (*paths)[256], int n, const uint8_t *text, uint32_t len,
                         const char *name);
+    /* finder_hilite (0.67): on, frame the place the Finder would take a
+     * drop at global (gx, gy) (moving the frame if it was elsewhere, or
+     * taking it away if there's no such place); off, take it away. */
+    void (*finder_hilite)(int gx, int gy, bool on);
 };
 extern struct mac68k_hooks mac68k_hooks;
 /* The application the traps and callbacks are for (the kernel sets it

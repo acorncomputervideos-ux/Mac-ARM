@@ -72,6 +72,7 @@ void files_clean_up(rect_t r);
  * dir; and text saved there as a text clipping (a 'TEXT' document) named
  * `name` ("Clipping" if empty). */
 bool files_folder_at(rect_t r, int x, int y, char *dir, int cap);
+bool files_drop_box(rect_t r, int x, int y, rect_t *box);
 void files_take(rect_t r, const char *dir, char (*paths)[256], int n);
 void files_clipping(const char *dir, const uint8_t *text, uint32_t len, const char *name);
 /* What a drop at global (gx, gy) lands on: the desktop's card or Bin

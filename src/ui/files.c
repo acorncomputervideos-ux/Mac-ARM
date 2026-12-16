@@ -1551,6 +1551,32 @@ bool files_folder_at(rect_t r, int x, int y, char *dir, int cap)
     return true;
 }
 
+/* Where a drop at (x, y) would go, to highlight it (0.67): the folder or
+ * volume icon (row, in the list view) under it, else the folder's whole
+ * list. False where files_folder_at says no. */
+bool files_drop_box(rect_t r, int x, int y, rect_t *box)
+{
+    char dir[256];
+    if (!files_folder_at(r, x, y, dir, sizeof dir))
+        return false;
+    struct layout L;
+    layout(r, &L);
+    int hit = hit_item(&L, x, y);
+    bool place = hit != SEL_NOTHING && (folder_of(hit, dir, sizeof dir) ||
+                                        (hit >= 0 && hit < nents && kind_of(&ents[hit]) == K_VOLUME));
+    if (place && view == FILES_LIST) {
+        int row = (y - L.row_y) / ROW_H;
+        *box = R(L.c.x, L.row_y + row * ROW_H, L.lw, ROW_H);
+    } else if (place) {
+        int ix, iy;
+        icon_at(&L, hit, &ix, &iy);
+        *box = R(ix - 3, iy - 3, ICON_SIZE + 6, ICON_SIZE + 6);
+    } else {
+        *box = R(L.c.x, L.c.y, L.lw, L.status_y - L.c.y);
+    }
+    return true;
+}
+
 void files_take(rect_t r, const char *dir, char (*paths)[256], int n)
 {
     struct layout L;

@@ -62,6 +62,7 @@
 #include "toolbox/utils.h"
 #include "toolbox/kchr.h"
 #include "clock.h"
+#include "mac68k/mac68k.h"
 
 /* ---- State --------------------------------------------------------------- */
 static uint64_t g_boot_el;
@@ -1639,6 +1640,81 @@ int desktop_drop_target(int gx, int gy, char *dir, int cap)
     return DROP_NONE;
 }
 
+/* ---- Drops from programs (the Drag Manager, 0.62) ----
+ * A program's drag dropped on the Files window (a folder or volume icon
+ * in it, else its folder) or on a volume's desktop icon: the Drag Manager
+ * asks where (finder_folder), then hands the drop over (finder_drop),
+ * which the Finder carries out in its own time, in idle(). */
+#define DROP_MAXF 64
+static struct {
+    bool on;
+    char dir[256];
+    char paths[DROP_MAXF][256];
+    int n;
+    uint8_t *text;
+    uint32_t len;
+    char name[64];
+} drop_q;
+
+static bool finder_folder(int gx, int gy, char *dir, int cap)
+{
+    WindowPtr w;
+    Point g = { (int16_t)gy, (int16_t)gx };
+    int16_t part = FindWindow(g, &w);
+    if (part == inContent && kind_of(w) == WIN_FILES) {
+        GrafPtr save;
+        GetPort(&save);
+        SetPort(w);
+        GlobalToLocal(&g);
+        SetPort(save);
+        return files_folder_at(outer_of(w), g.h, g.v, dir, cap);
+    }
+    return part == inDesk && desktop_drop_target(gx, gy, dir, cap) == DROP_VOLUME;
+}
+
+static bool finder_drop(const char *dir, char (*paths)[256], int n, const uint8_t *text, uint32_t len, const char *name)
+{
+    if (drop_q.on || n > DROP_MAXF)
+        return false;                           /* one at a time */
+    uint8_t *t = NULL;
+    if (text) {
+        t = kmalloc(len ? len : 1);
+        if (!t)
+            return false;
+        memcpy(t, text, len);
+    }
+    ksnprintf(drop_q.dir, sizeof drop_q.dir, "%s", dir);
+    for (int i = 0; i < n; i++)
+        ksnprintf(drop_q.paths[i], sizeof drop_q.paths[i], "%s", paths[i]);
+    drop_q.n = n;
+    drop_q.text = t;
+    drop_q.len = len;
+    ksnprintf(drop_q.name, sizeof drop_q.name, "%s", name ? name : "");
+    drop_q.on = true;
+    return true;
+}
+
+static void take_drop(void)
+{
+    if (!drop_q.on)
+        return;
+    kprintf("desktop: a program dropped %d file(s)%s in %s\n", drop_q.n, drop_q.text ? " and text" : "", drop_q.dir);
+    if (!wins[WIN_FILES])
+        open_kind(WIN_FILES);
+    rect_t r = outer_of(wins[WIN_FILES]);
+    if (drop_q.n)
+        files_take(r, drop_q.dir, drop_q.paths, drop_q.n);
+    if (drop_q.text)
+        files_clipping(drop_q.dir, drop_q.text, drop_q.len, drop_q.name);
+    if (!drop_q.n && !drop_q.text)
+        files_reread();                         /* a file a program made there */
+    kfree(drop_q.text);
+    drop_q.text = NULL;
+    drop_q.on = false;
+    refresh(WIN_FILES);
+    repaint_icons();
+}
+
 static void desk_click(const EventRecord *e)
 {
     int hit = SEL_NONE;
@@ -1889,6 +1965,7 @@ static void idle(void)
     char notice[200];
     if (proc_take_notice(notice, sizeof notice))
         error_alert(notice);                /* an application crashed */
+    take_drop();
     int nm_id;
     if (proc_take_nm_alert(notice, sizeof notice, &nm_id)) {   /* an application's notification */
         Str255 t;
@@ -2066,6 +2143,8 @@ void desktop_thread(void *arg)
     if (!desktop_started)                   /* the system error is on the screen */
         for (;;)
             thread_sleep_ms(1000);
+    mac68k_hooks.finder_folder = finder_folder;
+    mac68k_hooks.finder_drop = finder_drop;
     kprintf("Desktop ready (thread on core %d). Mouse, or serial keys: wasd/arrows move, space click, h press/release, ` typing, ? help.\n",
             this_cpu()->id);
     for (;;) {

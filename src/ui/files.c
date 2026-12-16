@@ -44,6 +44,7 @@
 #include "toolbox/memory.h"
 #include "macroman.h"
 #include "ui/iconpos.h"
+#include "mac68k/mac68k.h"
 
 #define MAX_ENTS 256
 #define ROW_H 18
@@ -1451,11 +1452,34 @@ enum win_kind files_drag(rect_t r, int x, int y, int gdx, int gdy)
             UnionRgn(o, one, o);
             DisposeRgn(one);
         }
-    Rect anywhere = { -32000, -32000, 32000, 32000 };
-    int32_t off = DragGrayRgn(o, (Point){ (int16_t)(y + gdy), (int16_t)(x + gdx) }, &anywhere, &anywhere, 0);
+    /* A drag with the Drag Manager (0.62), so that programs' windows can
+     * take the files; else, or if no program took them, the Finder's own
+     * drop below. */
+    Point start = { (int16_t)(y + gdy), (int16_t)(x + gdx) }, end = start;
+    int32_t off = 0;
+    int took = -1, nd;
+    struct pick *dp = picks(&nd);
+    char (*dpaths)[256] = dp && nd ? kmalloc(sizeof *dpaths * (size_t)nd) : NULL;
+    if (dpaths) {
+        for (int i = 0; i < nd; i++)
+            ksnprintf(dpaths[i], sizeof dpaths[i], "%s", dp[i].path);
+        took = mac68k_finder_drag(dpaths, nd, o, start, &end);
+        kfree(dpaths);
+    }
+    kfree(dp);
+    if (took < 0) {
+        Rect anywhere = { -32000, -32000, 32000, 32000 };
+        off = DragGrayRgn(o, start, &anywhere, &anywhere, 0);
+    } else {
+        off = (int32_t)((uint32_t)(uint16_t)(end.v - start.v) << 16 | (uint16_t)(end.h - start.h));
+    }
     DisposeRgn(o);
     last_hit = SEL_NOTHING;                     /* a drag is not the first half of a double-click */
     ren_at = 0;                                 /* nor a click to rename */
+    if (took == 1) {                            /* a program took them */
+        set_msg(C_SHADOW, "Handed over to the program.%s%s", "", "");
+        return WIN_FILES;
+    }
     if (off == (int32_t)0x80008000 || off == 0)
         return WIN_FILES;
     int dh = (int16_t)(off & 0xffff), dv = (int16_t)(off >> 16), ex = x + dh, ey = y + dv;
@@ -1505,6 +1529,68 @@ enum win_kind files_drag(rect_t r, int x, int y, int gdx, int gdy)
     summary(n, copy || where == DROP_VOLUME ? "Copied %s.%s" : "Moved %s.%s");
     kfree(p);
     return WIN_FILES;
+}
+
+/* ---- drops from programs (the Drag Manager, 0.62) ---- */
+bool files_folder_at(rect_t r, int x, int y, char *dir, int cap)
+{
+    struct layout L;
+    layout(r, &L);
+    if (x < L.c.x || x >= L.c.x + L.lw || y < L.c.y || y >= L.status_y)
+        return false;
+    int hit = hit_item(&L, x, y);
+    if (hit != SEL_NOTHING && folder_of(hit, dir, cap))
+        return true;
+    if (hit >= 0 && hit < nents && kind_of(&ents[hit]) == K_VOLUME) {
+        item_path(&ents[hit], dir, cap);
+        return true;
+    }
+    if (at_top())
+        return false;                           /* the list of volumes is no folder */
+    ksnprintf(dir, (size_t)cap, "%s", cwd);
+    return true;
+}
+
+void files_take(rect_t r, const char *dir, char (*paths)[256], int n)
+{
+    struct layout L;
+    layout(r, &L);
+    msg_col = C_SHADOW;
+    batching = n > 1;
+    for (int i = 0; i < n; i++) {
+        const char *name = paths[i];
+        for (const char *c = paths[i]; *c; c++)
+            if (*c == '/' && c[1])
+                name = c + 1;
+        drop_into(&L, paths[i], name, dir, false);
+    }
+    batching = false;
+    reload();
+    summary(n, "Moved %s.%s");
+}
+
+void files_clipping(const char *dir, const uint8_t *text, uint32_t len, const char *name)
+{
+    char path[sizeof cwd + 300], base[VFS_MAX_NAME];
+    ksnprintf(base, sizeof base, "%s", name && *name ? name : "Clipping");
+    struct vfs_dirent st;
+    int i = 1;
+    for (; i < 1000; i++) {
+        if (i == 1)
+            ksnprintf(path, sizeof path, "%s/%s", dir, base);
+        else
+            ksnprintf(path, sizeof path, "%s/%s %d", dir, base, i);
+        if (vfs_stat(path, &st) == E_NOENT)
+            break;
+    }
+    int e = i < 1000 ? vfs_write_file(path, text, len) : E_EXIST;
+    if (!e)
+        e = vfs_set_finder_info(path, FOURCC('T', 'E', 'X', 'T'), FOURCC('?', '?', '?', '?'), 0);
+    if (e)
+        set_msg(C_ERROR, "Can't save the clipping: %s%s", vfs_strerror(e), "");
+    else
+        set_msg(C_SHADOW, "Saved the text as \"%s\".%s", path + strlen(dir) + 1, "");
+    reload();
 }
 
 /* View > Clean Up: each icon to the nearest free place on the grid,

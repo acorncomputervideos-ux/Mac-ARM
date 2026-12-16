@@ -66,6 +66,14 @@ bool files_desktop_changed(void);
 bool files_can_drag(rect_t r, int x, int y);
 enum win_kind files_drag(rect_t r, int x, int y, int dx, int dy);
 void files_clean_up(rect_t r);
+/* Drops from programs (0.62): the folder at (x, y) in the window - a
+ * folder's or volume's icon, else the window's own folder - or false;
+ * the files at these paths moved (or, from another volume, copied) into
+ * dir; and text saved there as a text clipping (a 'TEXT' document) named
+ * `name` ("Clipping" if empty). */
+bool files_folder_at(rect_t r, int x, int y, char *dir, int cap);
+void files_take(rect_t r, const char *dir, char (*paths)[256], int n);
+void files_clipping(const char *dir, const uint8_t *text, uint32_t len, const char *name);
 /* What a drop at global (gx, gy) lands on: the desktop's card or Bin
  * icon (not covered by a window), or nothing. */
 enum { DROP_NONE, DROP_VOLUME, DROP_BIN };

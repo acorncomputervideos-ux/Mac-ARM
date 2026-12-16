@@ -201,7 +201,13 @@ opened from the Finder in QEMU:
   shows as a heading. Once, in the first of five runs, it quit with
   "passed the Toolbox an address outside its memory" just after a new
   document opened; the next four runs did the same steps without it.
-  Not found yet. The message now names the trap, to catch it next time.
+  The message now names the trap, to catch it next time. In 0.63 it was
+  looked for again, in 44 runs in QEMU (four at a time, with New
+  Document clicked at different moments, typing, clicks in the text and
+  menus): 24 on 0.63, 12 on the two kernels of that day, 8 of them on a
+  card rebuilt as it was then. It didn't happen again. Not found: it may
+  have been something since changed, or it may still be there and
+  rarer.
 - **BigMaclock** fills the screen with its clock (the time, weekday and
   date, the colon blinking), shows its menu bar on a click, its face on
   H, and quits on Q back to the Finder. It hides the menu bar the way

@@ -62,6 +62,8 @@
 #include "toolbox/applemenu.h"
 #include "toolbox/utils.h"
 #include "ui/saver.h"
+#include "ui/ctlstrip.h"
+#include "nethost.h"
 #include "toolbox/kchr.h"
 #include "clock.h"
 #include "mac68k/mac68k.h"
@@ -1073,6 +1075,7 @@ static void draw_desktop(void)
     }
     bool full = files_bin_count() > 0;
     draw_rom_icon(SEL_BIN, full ? IC_BIN_FULL : IC_BIN_EMPTY, full ? &bin_full_pm : &bin_pm, "Bin");
+    ctlstrip_draw();
 }
 
 static void paint_desk_rect(const Rect *g, void *ctx)
@@ -2196,8 +2199,150 @@ static void drag_desk_item(int k, Point start)
     refresh(WIN_FILES);
 }
 
+/* ---- the Control Strip (0.72; src/ui/ctlstrip.c) ---- */
+static void repaint_strip(rect_t also)
+{
+    rect_t r = ctlstrip_rect();
+    int x1 = MIN(r.x, also.w ? also.x : r.x), y1 = MIN(r.y, also.w ? also.y : r.y);
+    int x2 = MAX(r.x + r.w, also.x + also.w), y2 = MAX(r.y + r.h, also.y + also.h);
+    RgnHandle g = NewRgn();
+    SetRectRgn(g, (int16_t)x1, (int16_t)y1, (int16_t)(x2 + 3), (int16_t)(y2 + 3));   /* and its shadow */
+    PaintOne(0, g);
+    DisposeRgn(g);
+}
+
+/* A pop-up menu of `n` items (NULL: a line; a leading '!' disabled) on a
+ * button; the item chosen, or 0. `check`: the item ticked. */
+static int strip_menu(int tile, const char *const *items, int n, int check)
+{
+    static MenuHandle m;
+    if (!m) {
+        static const uint8_t title[] = { 5, 'S', 't', 'r', 'i', 'p' };
+        m = NewMenu(250, title);
+        InsertMenu(m, -1);                          /* a pop-up menu, not in the bar */
+    }
+    while (CountMenuItems(m))
+        DeleteMenuItem(m, CountMenuItems(m));
+    for (int i = 0; i < n; i++) {
+        if (!items[i]) {
+            static const uint8_t line[] = { 2, '(', '-' };
+            AppendMenu(m, line);
+            continue;
+        }
+        static const uint8_t x[] = { 1, 'x' };
+        AppendMenu(m, x);
+        bool off = items[i][0] == '!';
+        Str255 t;
+        c2pstr_copy(t, items[i] + off);
+        SetMenuItemText(m, (int16_t)(i + 1), t);
+        if (off)
+            DisableItem(m, (int16_t)(i + 1));
+        CheckItem(m, (int16_t)(i + 1), i + 1 == check);
+    }
+    rect_t k = ctlstrip_tile_rect(tile);
+    int16_t top = (int16_t)MAX(MENU_H + 2, k.y - 18 * n - 4);    /* above the button */
+    int32_t r = PopUpMenuSelect(m, top, (int16_t)k.x, 0);
+    return (int16_t)(r & 0xffff);
+}
+
+static void strip_click(int tile, const EventRecord *e)
+{
+    ctlstrip_press(tile, true);
+    repaint_strip(R(0, 0, 0, 0));
+    if (tile == STRIP_TAB || tile == STRIP_SLEEP) {   /* buttons: act on release inside */
+        bool in = true;
+        while (StillDown()) {
+            Point p = em_mouse();
+            bool now = ctlstrip_hit(p.h, p.v) == tile;
+            if (now != in) {
+                in = now;
+                ctlstrip_press(tile, in);
+                repaint_strip(R(0, 0, 0, 0));
+            }
+            EventRecord x;
+            EventAvail(0, &x);
+        }
+        ctlstrip_press(STRIP_NONE, false);
+        if (in && tile == STRIP_TAB) {
+            rect_t was = ctlstrip_rect();
+            ctlstrip_toggle();
+            repaint_strip(was);
+        } else {
+            repaint_strip(R(0, 0, 0, 0));
+        }
+        if (in && tile == STRIP_SLEEP)
+            saver_run(true);
+        return;
+    }
+    (void)e;
+    int item;
+    switch (tile) {
+    case STRIP_SOUND: {
+        static const int pct[] = { 0, 25, 50, 75, 100 };
+        static const char *const items[] = { "Mute", "25%", "50%", "75%", "100%", NULL, "Sound Settings\xC9" };
+        int v = soundpanel_volume(), near = 0;
+        for (int i = 1; i < 5; i++)
+            if ((v > pct[i] ? v - pct[i] : pct[i] - v) < (v > pct[near] ? v - pct[near] : pct[near] - v))
+                near = i;
+        item = strip_menu(tile, items, 7, near + 1);
+        if (item >= 1 && item <= 5)
+            soundpanel_set_volume(pct[item - 1]);
+        else if (item == 7)
+            open_kind(WIN_SOUND);
+        break;
+    }
+    case STRIP_NETWORK: {
+        static char eth[80], wifi[80];
+        struct wifi_status w;
+        wifi_get_status(&w);
+        ksnprintf(eth, sizeof eth, "!Ethernet: %s", net_status);
+        if (!w.present)
+            ksnprintf(wifi, sizeof wifi, "!Wi-Fi: off");
+        else if (w.state == WIFI_CONNECTED)
+            ksnprintf(wifi, sizeof wifi, "!Wi-Fi: joined %s", w.ssid);
+        else if (w.state == WIFI_JOINING)
+            ksnprintf(wifi, sizeof wifi, "!Wi-Fi: joining %s", w.ssid);
+        else
+            ksnprintf(wifi, sizeof wifi, "!Wi-Fi: not joined");
+        const char *items[] = { eth, wifi, NULL, "Network Settings\xC9", "Wi-Fi Settings\xC9" };
+        item = strip_menu(tile, items, 5, 0);
+        if (item == 4)
+            open_kind(WIN_NETWORK);
+        else if (item == 5)
+            open_kind(WIN_WIFI);
+        break;
+    }
+    case STRIP_THEME: {
+        const char *items[20];
+        int n = 0;
+        for (int i = 0; i < theme_count() && n < 17; i++)
+            items[n++] = theme_at(i)->name;
+        int themes = n;
+        items[n++] = NULL;
+        items[n++] = "Appearance\xC9";
+        item = strip_menu(tile, items, n, theme_index() + 1);
+        if (item >= 1 && item <= themes && item - 1 != theme_index()) {
+            appearpanel_choose(item - 1);
+            sync_controls(WIN_DESKSET);
+            refresh(WIN_APPEARANCE);
+            repaint_all();
+        } else if (item == n) {
+            open_kind(WIN_APPEARANCE);
+        }
+        break;
+    }
+    }
+    ctlstrip_press(STRIP_NONE, false);
+    repaint_strip(R(0, 0, 0, 0));
+}
+
 static void desk_click(const EventRecord *e)
 {
+    int strip = ctlstrip_hit(e->where.h, e->where.v);
+    if (strip != STRIP_NONE) {
+        strip_click(strip, e);
+        return;
+    }
     int hit = SEL_NONE;
     for (int i = 0; i < desk_icons(); i++)
         if (rect_contains(icon_rect(i), e->where.h, e->where.v) && (i != SEL_WEB || web_browser_path(NULL, 0)))
@@ -2472,6 +2617,12 @@ static void dispatch(const EventRecord *e)
 static void idle(void)
 {
     saver_idle();
+    static uint64_t strip_at;
+    if (timer_us() >= strip_at) {               /* the Control Strip's network light */
+        strip_at = timer_us() + 2000000;
+        if (ctlstrip_changed())
+            repaint_strip(R(0, 0, 0, 0));
+    }
     static uint64_t last_s;
     char notice[200];
     if (proc_take_notice(notice, sizeof notice))

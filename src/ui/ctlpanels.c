@@ -582,6 +582,19 @@ void appearpanel_draw(rect_t r)
     status_bar(c, ap_status, ap_err);
 }
 
+/* Theme i (also from the Control Strip, 0.72); everything needs redrawing after. */
+void appearpanel_choose(int i)
+{
+    if (i < 0 || i >= theme_count())
+        return;
+    theme_choose(theme_at(i)->name);
+    settings_set("appearance.theme", theme_at(i)->name);
+    if (ap_follow)
+        appearance_theme_picture(theme_at(i)->picture);   /* saves settings.txt itself */
+    note_saved(ap_status, sizeof ap_status, &ap_err);
+    kprintf("appearance: theme %s\n", theme_at(i)->name);
+}
+
 /* true: everything needs redrawing (the colours or the text changed) */
 bool appearpanel_click(rect_t r, int x, int y)
 {
@@ -590,12 +603,7 @@ bool appearpanel_click(rect_t r, int x, int y)
         int i = (y - l.y - 2) / AP_ROW;
         if (i < 0 || i >= theme_count() || i == theme_index())
             return false;
-        theme_choose(theme_at(i)->name);
-        settings_set("appearance.theme", theme_at(i)->name);
-        if (ap_follow)
-            appearance_theme_picture(theme_at(i)->picture);   /* saves settings.txt itself */
-        note_saved(ap_status, sizeof ap_status, &ap_err);
-        kprintf("appearance: theme %s\n", theme_at(i)->name);
+        appearpanel_choose(i);
         return true;
     }
     if (rect_contains(ap_picture(c), x, y)) {
@@ -657,6 +665,22 @@ static void sn_scan(void)
             memcpy(sn_names[sn_n++], s, sizeof s);
     }
     SetResLoad(true);
+}
+
+static void save_volumes(void);
+
+/* For the Control Strip (0.72) */
+int soundpanel_volume(void)
+{
+    int32_t o;
+    GetDefaultOutputVolume(&o);
+    return vol_pct(o);
+}
+
+void soundpanel_set_volume(int pct)
+{
+    SetDefaultOutputVolume(pct_vol(pct));
+    save_volumes();
 }
 
 static void save_volumes(void)

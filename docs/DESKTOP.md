@@ -153,3 +153,22 @@ management yet.
 Set the delay with `desktop.saver = MINUTES` in `ninefold/settings.txt`.
 Use `0` or `off` to turn the saver off. Programs wait while the saver or
 Sleep is showing; they carry on when it ends. See `src/ui/saver.c`.
+
+## Control Strip
+
+A small bar at the bottom left of the desktop holds four buttons:
+
+- **Sound** – a menu of volumes (Mute, 25%, 50%, 75%, 100%) and Sound
+  Settings…. The choice is saved as `sound.volume`, as the Sound panel
+  saves it.
+- **Network** – a light that is green while Ethernet has an address or
+  Wi-Fi is joined. Its menu shows the state of each and opens the
+  Network and Wi-Fi panels.
+- **Appearance** – a menu of the themes, and Appearance….
+- **Sleep** – the same as Special > Sleep.
+
+The tab at the right end folds the strip down to just the tab, and
+opens it again. The strip is part of the desktop, so windows cover it.
+`desktop.controlstrip = off` in `ninefold/settings.txt` hides it. The
+pictures and layout are Ninefold's own (`src/ui/ctlstrip.c`); modules
+from other programs can't be added to it.

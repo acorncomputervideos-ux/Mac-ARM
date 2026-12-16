@@ -169,6 +169,9 @@ bool datepanel_live(void);                           /* showing the running cloc
 void appearpanel_draw(rect_t r);
 bool appearpanel_click(rect_t r, int x, int y);      /* true: everything needs redrawing */
 void soundpanel_draw(rect_t r);
+int soundpanel_volume(void);               /* percent (0.72: the Control Strip) */
+void soundpanel_set_volume(int pct);
+void appearpanel_choose(int theme);
 bool soundpanel_click(rect_t r, int x, int y);       /* true: redraw */
 void netpanel_draw(rect_t r);
 bool netpanel_click(rect_t r, int x, int y);         /* true: redraw */

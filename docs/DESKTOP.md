@@ -172,3 +172,15 @@ opens it again. The strip is part of the desktop, so windows cover it.
 `desktop.controlstrip = off` in `ninefold/settings.txt` hides it. The
 pictures and layout are Ninefold's own (`src/ui/ctlstrip.c`); modules
 from other programs can't be added to it.
+
+## Launcher
+
+Apple menu > Launcher… opens a window of large buttons, one for each
+item in `ninefold/Launcher Items`. One click opens the item, as a
+double-click in the Finder would. An alias's button shows its
+original's icon, and its name without " alias". The first time
+Ninefold starts, it makes the folder with aliases of a few of the
+programs in Applications. Add or remove aliases there to change it;
+the window reads the folder again each time it is opened from the menu.
+`desktop.launcher = on` in `ninefold/settings.txt` opens it at
+start-up.

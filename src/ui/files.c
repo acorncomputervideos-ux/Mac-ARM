@@ -2610,7 +2610,7 @@ void files_duplicate(rect_t r)
 
 /* ---- File > Make Alias (0.72) ---- */
 /* Write an alias file at `at` that leads to `target`. */
-static int write_alias(const char *at, const char *target)
+int files_write_alias(const char *at, const char *target)
 {
     char body[sizeof alias_magic + sizeof cwd + 300];
     int n = ksnprintf(body, sizeof body, "%s%s\n", alias_magic, target);
@@ -2633,7 +2633,7 @@ static void alias_one(const struct pick *pk)
         if (vfs_stat(path, &st) == E_NOENT)
             break;
     }
-    int err = write_alias(path, pk->path);
+    int err = files_write_alias(path, pk->path);
     if (err) {
         set_msg(C_ERROR, "Can't make an alias of \"%s\": %s", pk->name, vfs_strerror(err));
         return;
@@ -3483,7 +3483,7 @@ void files_recent_setup(void)
     if (vfs_stat(RECENT_DIR, &st) == E_NOENT && vfs_mkdir(RECENT_DIR))
         return;
     if (vfs_stat(RECENT_AMI, &st) == E_NOENT)
-        write_alias(RECENT_AMI, RECENT_DIR);
+        files_write_alias(RECENT_AMI, RECENT_DIR);
 }
 
 struct recent_old { char (*keep)[VFS_MAX_NAME]; char gone[24][VFS_MAX_NAME]; int n; };
@@ -3563,7 +3563,7 @@ static void note_recent(const char *path)
         char at[sizeof RECENT_DIR + VFS_MAX_NAME + 2], was[sizeof cwd + 260];
         ksnprintf(at, sizeof at, "%s/%s", RECENT_DIR, names[i]);
         if (!files_alias_target(at, was, sizeof was) || strcmp(was, list[i]))
-            write_alias(at, list[i]);
+            files_write_alias(at, list[i]);
     }
     if (!strcmp(cwd, RECENT_DIR))
         reload();

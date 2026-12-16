@@ -24,8 +24,46 @@ static spinlock_t heap_lock = SPINLOCK_INIT("heap");
 struct hdr {
     uint32_t magic;
     uint32_t cls;
-    uint64_t pages;              /* large blocks only */
+    uint32_t pages;              /* large blocks only */
+    uint32_t site;               /* who asked: an index into sites[] */
 };
+
+/* Bytes held per calling address, so a leak can be traced to its caller
+ * (the serial console's 'M' prints the table; tests/stress compares two
+ * prints). The kernel runs below 4 GiB, so the low 32 bits of a return
+ * address name it. A full table lumps new callers into entry 0. */
+#define NSITES 512
+static struct { uint32_t pc; uint32_t blocks; uint64_t bytes; } sites[NSITES];
+
+static uint32_t site_of(uintptr_t pc)
+{
+    uint32_t key = (uint32_t)pc;
+    uint32_t i = (key >> 2) * 2654435761u % (NSITES - 1) + 1;
+    for (int n = 0; n < NSITES - 1; n++, i = i % (NSITES - 1) + 1) {
+        if (sites[i].pc == key)
+            return i;
+        if (!sites[i].pc) {
+            sites[i].pc = key;
+            return i;
+        }
+    }
+    return 0;
+}
+
+static void tally(struct hdr *h, uintptr_t pc, size_t bytes)
+{
+    h->site = site_of(pc);
+    sites[h->site].blocks++;
+    sites[h->site].bytes += bytes;
+}
+
+static void untally(struct hdr *h, size_t bytes)
+{
+    if (h->site < NSITES) {
+        sites[h->site].blocks--;
+        sites[h->site].bytes -= bytes;
+    }
+}
 
 struct free_chunk { struct free_chunk *next; };
 
@@ -66,7 +104,7 @@ void heap_init(void)
     in_use = 0;
 }
 
-void *kmalloc(size_t n)
+static void *alloc_from(size_t n, uintptr_t pc)
 {
     size_t total = n + HDR_SIZE;
     int c = size_class(total);
@@ -85,6 +123,7 @@ void *kmalloc(size_t n)
             panic("kmalloc: heap corruption at %p", (void *)h);
         __atomic_fetch_add(&in_use, class_size(c), __ATOMIC_RELAXED);
         h->magic = MAGIC_USED;
+        tally(h, pc, class_size(c));
         spin_unlock(&heap_lock);
         return (uint8_t *)h + HDR_SIZE;
     } else {
@@ -94,16 +133,21 @@ void *kmalloc(size_t n)
             return NULL;
         h = (struct hdr *)(uintptr_t)phys;
         h->cls = CLASS_LARGE;
-        h->pages = pages;
+        h->pages = (uint32_t)pages;
         __atomic_fetch_add(&in_use, pages * PAGE_SIZE, __ATOMIC_RELAXED);
+        spin_lock(&heap_lock);
+        tally(h, pc, pages * PAGE_SIZE);
+        spin_unlock(&heap_lock);
     }
     h->magic = MAGIC_USED;
     return (uint8_t *)h + HDR_SIZE;
 }
 
+void *kmalloc(size_t n) { return alloc_from(n, (uintptr_t)__builtin_return_address(0)); }
+
 void *kzalloc(size_t n)
 {
-    void *p = kmalloc(n);
+    void *p = alloc_from(n, (uintptr_t)__builtin_return_address(0));
     if (p)
         memset(p, 0, n);
     return p;
@@ -121,6 +165,9 @@ void kfree(void *p)
 
     if (h->cls == CLASS_LARGE) {
         __atomic_fetch_sub(&in_use, h->pages * PAGE_SIZE, __ATOMIC_RELAXED);
+        spin_lock(&heap_lock);
+        untally(h, h->pages * PAGE_SIZE);
+        spin_unlock(&heap_lock);
         h->magic = MAGIC_FREE;
         pmm_free((uintptr_t)h, h->pages);
         return;
@@ -130,6 +177,7 @@ void kfree(void *p)
     spin_lock(&heap_lock);
     h->magic = MAGIC_FREE;
     __atomic_fetch_sub(&in_use, class_size((int)h->cls), __ATOMIC_RELAXED);
+    untally(h, class_size((int)h->cls));
     struct free_chunk *fc = p;
     fc->next = free_list[h->cls];
     free_list[h->cls] = fc;
@@ -137,3 +185,12 @@ void kfree(void *p)
 }
 
 size_t heap_bytes_in_use(void) { return __atomic_load_n(&in_use, __ATOMIC_RELAXED); }
+
+void heap_report(void)
+{
+    kprintf("heap sites:");
+    for (int i = 0; i < NSITES; i++)
+        if (sites[i].blocks)
+            kprintf(" %x=%u/%lu", sites[i].pc, sites[i].blocks, sites[i].bytes);
+    kprintf("\n");
+}

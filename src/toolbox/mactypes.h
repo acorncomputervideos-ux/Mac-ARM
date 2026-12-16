@@ -33,6 +33,7 @@ enum {
     memAZErr     = -113,       /* address in zone check failed */
     memAdrErr    = -110,       /* address was odd or out of range */
     memLockedErr = -117,       /* block is locked */
+    inputOutOfBounds = -190,   /* ReadPartialResource: offset or count outside the resource */
     resNotFound  = -192,
     resFNotFound = -193,       /* resource file not found */
     addResFailed = -194,       /* AddResource failed */

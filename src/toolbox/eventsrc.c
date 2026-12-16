@@ -22,6 +22,9 @@
 #include "events.h"
 #include "kprintf.h"
 #include "timer.h"
+#include "heap.h"
+#include "toolbox/memory.h"
+#include "toolbox/process.h"
 
 /* HID usage (0x04..0x52) -> Mac virtual key code; 0xff: none */
 static const uint8_t hid_mac[0x53] = {
@@ -72,7 +75,7 @@ static uint16_t mac_mods(uint32_t usb)
     return m;
 }
 
-static bool serial_typing, held;
+static bool serial_typing, held, serial_cmd;
 static int esc;
 
 static void serial_click(void)
@@ -94,6 +97,15 @@ static void serial_char(uint8_t c)
         uint8_t k = key_of_char(c);
         em_input_key(c, k, true, false);
         em_input_key(c, k, false, false);
+        return;
+    }
+    if (serial_cmd) {                            /* '^' then a key: that key with Command */
+        serial_cmd = false;
+        uint8_t k = key_of_char(c);
+        em_input_modifiers(cmdKey);
+        em_input_key(c, k, true, false);
+        em_input_key(c, k, false, false);
+        em_input_modifiers(0);
         return;
     }
     if (esc == 1) { esc = c == '[' ? 2 : 0; return; }
@@ -119,6 +131,7 @@ static void serial_char(uint8_t c)
         if (held) { held = false; em_input_button(false, 0); }
         else serial_click();
         break;
+    case '^': serial_cmd = true; break;
     case 'h':
         held = !held;
         em_input_button(held, 0);
@@ -127,9 +140,16 @@ static void serial_char(uint8_t c)
         kprintf("Triggering a test exception...\n");
         __asm__ volatile("brk #0x99");
         break;
+    case 'm':   /* memory, for the stress test (tests/stress): leaks show as growth */
+        kprintf("mem: kernel heap %u bytes in use, system zone %u in use, %d applications, %u bad calls\n",
+                (unsigned)heap_bytes_in_use(), (unsigned)zone_used(SystemZone()), proc_count(),
+                (unsigned)mm_bad_calls);
+        break;
+    case 'M': heap_report(); break;   /* who holds the kernel heap */
     case '?': {
         Point p = em_mouse();
-        kprintf("pointer at %d,%d. arrows/wasd move, WASD fast, space click, h press/release, ` typing\n", p.h, p.v);
+        kprintf("pointer at %d,%d. arrows/wasd move, WASD fast, space click, h press/release, ` typing, "
+                "^ then a key: with Command, m memory, M heap by caller\n", p.h, p.v);
         break;
     }
     }

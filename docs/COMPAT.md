@@ -310,3 +310,133 @@ opened from the Finder in QEMU:
 
 These programs and their builds are not part of `make test`: the
 repository holds none of their code, and the tests depend only on it.
+
+## A second set (0.71): read, not yet built
+
+Six more open-source programs were fetched to look at, at these commits.
+As before, none of their code is in this repository.
+
+| Program | What it is | Licence | Commit |
+|---|---|---|---|
+| [mill](https://github.com/eric-cgn/mill) | Web browser for 68000 Macs | MIT | f4491ae |
+| [aura](https://github.com/matjam/aura) | Web browser; its Mac OS 9 build is PowerPC | MIT | 5c7cf76 |
+| [csend](https://github.com/matthewdeaves/csend) | Peer-to-peer chat (MacTCP) | MIT | 778ec2a |
+| [mac68Player](https://github.com/magwyz/mac68Player) | Video player | MIT | 4183d4f |
+| [cydintosh](https://github.com/likeablob/cydintosh) `mac-app` | Small 68k programs for a Mac Plus emulator on an ESP32 board | MIT | 6353345 |
+| [flynn](https://github.com/ecliptik/flynn) | Telnet and Finger client | ISC | 48f3252 |
+
+Step 1, the source search, was done for all six, in the same way as
+above. It counts every routine the Multiversal Interfaces give a trap
+for, and checks each against Ninefold's trap table. For aura it also
+checks the names its PowerPC build imports from InterfaceLib.
+
+| Program | Toolbox calls used | Missing before 0.71 | Missing now |
+|---|---|---|---|
+| mill | 241 | `SetOutlinePreferred` (`_FontDispatch`), `TEAutoView` | none |
+| aura (PowerPC) | 222 | `NewAlias`, `HMGetHelpMenuHandle`, `PlotIconID`, `ReadPartialResource`; `CountMItems` as an InterfaceLib name | none |
+| csend | 92 | `TEAutoView` | none |
+| mac68Player | 26 | none | none |
+| cydintosh `mac-app` | 63 | none | none |
+| flynn | 221 | none | none |
+
+aura was a special case. A PowerPC program does not load at all if it
+imports a name InterfaceLib doesn't export. So before 0.71 aura could
+not even have started.
+
+What 0.71 added for them (`tools/traps68k.py`, `src/mac68k/compattraps.inc`,
+`src/mac68k/moretraps.inc`). Each call is there for 68k programs and,
+through the same table, for PowerPC ones:
+
+- `TEAutoView`: accepted. It changes nothing, because Ninefold's TextEdit
+  has no auto-scrolling to switch (`TEFeatureFlag` already reports
+  every feature off).
+- `_FontDispatch`:
+  - `IsOutline` is always FALSE, because Ninefold draws bitmap strikes,
+    never outlines.
+  - `SetOutlinePreferred`/`GetOutlinePreferred` and
+    `SetPreserveGlyph`/`GetPreserveGlyph` keep the setting, so a
+    program reads back what it set.
+  - `FlushFonts` returns noErr.
+- `ReadPartialResource`: copies part of a resource, loading it first if
+  it isn't loaded. It returns `inputOutOfBounds` for a range outside
+  the resource.
+- `HMGetHelpMenuHandle`: Ninefold has no Help Manager and no Help menu,
+  so it answers NIL and `hmHelpManagerNotInited`.
+- `PlotIconID`: draws the family's `ICN#` (or `ICON`) in black and
+  white. Alignment and transforms are not applied.
+- `NewAlias`, `NewAliasMinimal` and `ResolveAlias`:
+  - Only an alias record's first six bytes are public (its userType and
+    size). Ninefold keeps the target's FSSpec in the rest.
+  - So an alias finds its file as long as the file stays where it was.
+    A file that has moved is not searched for.
+- InterfaceLib also exports the Menu Manager's older names (`CountMItems`,
+  `AddResMenu`, `InsMenuItem`, `DelMenuItem`, `SetItem`, `GetItem`) and
+  `CheckMenuItem`, for programs whose headers use them.
+
+A host test (`folder.rsrc` in `tests/host/test_mac68k.c`) checks the
+aliases, the outline preference and the Help menu answer.
+
+Step 2 hasn't been done for these six. They haven't been built, so they
+haven't been run on Ninefold. Building them means running each
+project's own CMake files outside this repository, as was done for the
+first set. That is waiting on the go-ahead to run those builds here.
+The cydintosh programs talk to their ESP32 board through a channel of
+their own, so on Ninefold they could start but would have nothing to
+show.
+
+The first set was checked again on 0.70/0.71 in the host harness:
+- ArtfulType, Geomys, Clapkit's example and ssheven start and quit with
+  Command-Q.
+- BigMaclock runs and quits on Q, its own key.
+
+## Many programs at once: the stress test
+
+`tests/stress/stress.py` runs Ninefold in QEMU and works it the way a
+person would, through the serial console's pointer and keys:
+
+1. It opens each bundled program in turn from the Applications folder
+   (type its name, then Command-O) until all are running together.
+2. It quits them one by one. Each is brought to the front from the
+   Application menu, then sent Command-Q.
+3. It does this for a number of rounds.
+
+After every round it asks the kernel for its memory figures (the
+console's `m`). The figures are the kernel heap, the system zone and
+the number of programs still running. It also asks which callers hold
+the kernel heap (`M`).
+
+The test fails if any of these happens:
+- a program does not start, or does not end;
+- a program crashes;
+- the kernel stops;
+- the kernel heap or the system zone keeps growing after the second
+  round (by more than 64 KiB).
+
+When the heap grows, the summary names the code that holds the extra
+memory, using `addr2line` on `build/kernel8.elf`.
+
+```
+python3 tests/stress/stress.py --rounds 5 --out build/stress
+```
+
+It takes about three and a half minutes a round with the 14 bundled
+68k and native programs. That is too long for `make test`, so it is run
+on its own.
+
+What it found on its first runs (0.70, 14 programs, 5 rounds, 67
+launches, about 17 minutes):
+- No crashes, and every program ended when asked.
+- The system zone came back to the same size after every round.
+- About 8.6 MB of kernel heap stayed in use after the first round. This
+  is the 68k translator's code cache, which is made once and kept, so
+  it is not a leak.
+- The kernel heap then grew by 24 KiB each round. The table of callers
+  named `th_of`: each 68k program that used the Thread Manager (Loom,
+  among the 14) left its threads' record behind when it quit.
+  Open Transport's state had the same fault. Both were freed only for
+  PowerPC programs, so a 68k program's open endpoints were also left
+  open after it quit. 0.71 frees both for every program.
+- Three times, the click on the desktop meant to bring the Finder
+  forward landed in Plotter's window. The test then sent Command-O to
+  Plotter, and Porter didn't open. This was the test's mistake: it now
+  brings the Finder forward from the Application menu.

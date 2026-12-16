@@ -2387,8 +2387,14 @@ void mac68k_unload(struct mac68k_app *app)
         pef_unload(&app->frag);
         cfm_unload_all(app);
         stdc_free(app);
-        ot_free(app);                   /* its connections close */
-        th_free(app);                   /* app->ppc_stack is the main thread's again */
+    }
+    /* Open Transport and the Thread Manager serve 68k programs too (0.58,
+     * 0.59): until 0.71 their state was freed only for PowerPC ones, and a
+     * 68k program left its threads' record (and any endpoints still open)
+     * behind; the stress test (tests/stress) found it. */
+    ot_free(app);                       /* its connections close */
+    th_free(app);                       /* app->ppc_stack is the main thread's again */
+    if (app->ppc) {
         if (app->ppc_stack)
             DisposePtr(app->ppc_stack);
         app->ppc_stack = 0;

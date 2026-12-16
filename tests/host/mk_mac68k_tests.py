@@ -165,8 +165,28 @@ def main(argv):
     a.clr_w_push(); a.move_w_imm_push(0x8000); a.words(0x2F3C, 0x7A7A, 0x7A7A); a.move_w_imm_push(0)
     a.pea_a5(-80); a.pea_a5(-84); a.moveq(0, 0); a.trap(0xA823)
     a.moveq(0, 0); a.pop_w_d(0); a.move_l_d_a5(0, -76)
+    # an FSSpec at -200 for "p" in Preferences: its vRefNum and dirID from FindFolder
+    a.words(0x3B6D, -64 & 0xffff, -200 & 0xffff)               # move.w (-64,a5),(-200,a5)
+    a.words(0x2B6D, -68 & 0xffff, -198 & 0xffff)               # move.l (-68,a5),(-198,a5)
+    a.words(0x3B7C, 0x0170, -194 & 0xffff)                     # move.w #$0170,(-194,a5): "p"
+    # NewAliasMinimal(&spec, VAR alias): -204 the alias, -88 the result
+    a.clr_w_push(); a.pea_a5(-200); a.pea_a5(-204); a.moveq(8, 0); a.trap(0xA823)
+    a.moveq(0, 0); a.pop_w_d(0); a.move_l_d_a5(0, -88)
+    # ResolveAlias(nil, alias, VAR spec at -290, VAR wasChanged at -292): -92 the result
+    a.clr_w_push(); a.clr_l_push(); a.push_l_a5(-204); a.pea_a5(-290); a.pea_a5(-292)
+    a.moveq(3, 0); a.trap(0xA823)
+    a.moveq(0, 0); a.pop_w_d(0); a.move_l_d_a5(0, -92)
+    # _FontDispatch: SetOutlinePreferred(TRUE), then GetOutlinePreferred at -96, IsOutline(1/1, 1/1) at -100
+    a.move_w_imm_push(0x0100); a.moveq(1, 0); a.trap(0xA854)
+    a.clr_w_push(); a.moveq(9, 0); a.trap(0xA854); a.moveq(0, 0); a.pop_w_d(0); a.move_l_d_a5(0, -96)
+    a.clr_w_push(); a.move_l_imm_push(0x00010001); a.move_l_imm_push(0x00010001); a.moveq(0, 0)
+    a.trap(0xA854); a.moveq(0, 0); a.pop_w_d(0); a.move_l_d_a5(0, -100)
+    # HMGetHelpMenuHandle(VAR menu at -108): the result at -104
+    a.move_l_imm_a5(0x12345678, -108)
+    a.clr_w_push(); a.pea_a5(-108); a.words(0x303C, 0x0200); a.trap(0xA830)
+    a.moveq(0, 0); a.pop_w_d(0); a.move_l_d_a5(0, -104)
     a.trap(0xA9F4)
-    write(os.path.join(out, "folder.rsrc"), [(a.code(), 1)], [(1, 0)])
+    write(os.path.join(out, "folder.rsrc"), [(a.code(), 1)], [(1, 0)], below=320)
 
     # dialog.rsrc: GetNewDialog, then SetDialogItem gives item 1 a new type
     # and box, and GetDialogItem reads them back. Below A5: -4 the dialog,

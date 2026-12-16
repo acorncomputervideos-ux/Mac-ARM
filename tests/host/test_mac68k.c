@@ -753,6 +753,22 @@ static void test_find_folder(const char *dir)
           (int16_t)rd32(a5 - 72), made, (int16_t)rd16(a5 - 64), fv, (int)rd32(a5 - 68));
     CHECK((int16_t)rd32(a5 - 76) == -43, "FindFolder of a type with no folder: fnfErr (%d)", (int16_t)rd32(a5 - 76));
     printf("  FindFolder: Preferences is vRefNum %d, dirID %d\n", (int16_t)rd16(a5 - 64), (int)rd32(a5 - 68));
+    /* an alias to "p" in Preferences (not there): made, and resolved to the same FSSpec, with fnfErr */
+    uint32_t alias = rd32(a5 - 204);
+    CHECK((int16_t)rd32(a5 - 88) == 0 && alias && deref(alias) && rd16(deref(alias) + 4) == 76,
+          "NewAliasMinimal makes an alias record (%d, size %u)", (int16_t)rd32(a5 - 88),
+          alias && deref(alias) ? rd16(deref(alias) + 4) : 0);
+    CHECK((int16_t)rd32(a5 - 92) == -43 && (int16_t)rd16(a5 - 290) == (int16_t)rd16(a5 - 64) &&
+          rd32(a5 - 288) == rd32(a5 - 68) && rd16(a5 - 284) == 0x0170,
+          "ResolveAlias gives back the FSSpec it was made from, and fnfErr for a file not there (%d)",
+          (int16_t)rd32(a5 - 92));
+    CHECK((int16_t)rd32(a5 - 96) == 0x100 && (int16_t)rd32(a5 - 100) == 0,
+          "GetOutlinePreferred reads back SetOutlinePreferred(TRUE); IsOutline is FALSE (%x, %x)",
+          (unsigned)rd32(a5 - 96), (unsigned)rd32(a5 - 100));
+    CHECK((int16_t)rd32(a5 - 104) == -855 && rd32(a5 - 108) == 0,
+          "HMGetHelpMenuHandle: no Help menu, hmHelpManagerNotInited (%d)", (int16_t)rd32(a5 - 104));
+    printf("  aliases: NewAliasMinimal %d, ResolveAlias %d; outline preferred %x; Help menu %d\n",
+           (int16_t)rd32(a5 - 88), (int16_t)rd32(a5 - 92), (unsigned)rd32(a5 - 96), (int16_t)rd32(a5 - 104));
     mac68k_unload(&app);
     CloseResFile(rf);
 }

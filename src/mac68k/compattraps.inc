@@ -161,6 +161,118 @@ static void sp_TEStyleNew(struct trapctx *t)
     wr32(t->sp, r);
 }
 static void sp_TEPinScroll(struct trapctx *t) { tb_TEScroll(t); }        /* (dh, dv, hTE) */
+/* PROCEDURE TEAutoView(auto: BOOLEAN; hTE: TEHandle): accepted. Ninefold's
+ * TextEdit keeps the selection in view where the caller scrolls it, and
+ * TEFeatureFlag reports every feature off, so there is nothing to switch. */
+static void sp_TEAutoView(struct trapctx *t) { pop(t, 6); }
+
+/* ---- _FontDispatch: outline fonts (Inside Macintosh: Text 4-61) ----
+ * Ninefold draws bitmap strikes (smoothed ones included), never outlines,
+ * so IsOutline is FALSE whatever the size; the two preferences are kept
+ * so a program reads back what it set, and FlushFonts has nothing to flush. */
+enum { hmHelpManagerNotInited = -855 };                    /* the Help Manager (Pack14) is not there */
+static bool outline_preferred, preserve_glyph;
+
+static void sp_FontDispatch(struct trapctx *t)
+{
+    ARGS;
+    unsigned sel = t->app->cpu.d[0] & 0xff;
+    const struct seltrap *st = sel_args(t, sp, 0xA854, sel, "_FontDispatch");
+    if (!st)
+        return;
+    uint32_t res = 0;
+    switch (sel) {
+    case 0x00: res = 0; break;                                  /* IsOutline */
+    case 0x01: outline_preferred = rd8(sp) != 0; break;
+    case 0x09: res = outline_preferred ? 0x100 : 0; break;     /* a Boolean in the high byte */
+    case 0x0A: preserve_glyph = rd8(sp) != 0; break;
+    case 0x0B: res = preserve_glyph ? 0x100 : 0; break;
+    case 0x0C: res = noErr; break;                              /* FlushFonts */
+    }
+    put_res(t, sp + st->argbytes, st->resbytes, res);
+}
+
+/* ---- _ResourceDispatch: ReadPartialResource (Inside Macintosh: More
+ * Toolbox 1-110). Count bytes from offset into the buffer: from the
+ * handle, which is loaded first if it is empty. ResError says what failed. */
+static void sp_ResourceDispatch(struct trapctx *t)
+{
+    ARGS;
+    unsigned sel = t->app->cpu.d[0] & 0xff;
+    const struct seltrap *st = sel_args(t, sp, 0xA822, sel, "_ResourceDispatch");
+    if (!st)
+        return;
+    if (sel == 0x01) {
+        int32_t count = (int32_t)rd32(sp), off = (int32_t)rd32(sp + 8);
+        uint32_t buf = rd32(sp + 4);
+        Handle h = rd32(sp + 12);
+        if (h && !deref(h))
+            LoadResource(h);
+        uint32_t p = h ? deref(h) : 0;
+        if (!p) {
+            rm_set_error(resNotFound);
+        } else if (count < 0 || off < 0 || (uint32_t)off + (uint32_t)count > (uint32_t)GetHandleSize(h)) {
+            rm_set_error(inputOutOfBounds);
+        } else if (count && !arg_ptr(t, buf, (uint32_t)count)) {
+            return;
+        } else {
+            for (int32_t i = 0; i < count; i++)
+                wr8(buf + (uint32_t)i, rd8(p + (uint32_t)off + (uint32_t)i));
+            rm_set_error(noErr);
+        }
+    }
+    put_res(t, sp + st->argbytes, st->resbytes, 0);
+}
+
+/* ---- _Pack14, the Help Manager: there are no balloons and no Help menu,
+ * so HMGetHelpMenuHandle answers NIL and hmHelpManagerNotInited, which a
+ * program takes as "no Help menu to add items to". */
+static void sp_Pack14(struct trapctx *t)
+{
+    ARGS;
+    unsigned sel = t->app->cpu.d[0] & 0xffff;
+    const struct seltrap *st = sel_args(t, sp, 0xA830, sel, "_Pack14 (Help Manager)");
+    if (!st)
+        return;
+    uint32_t res = 0;
+    if (sel == 0x0200) {
+        uint32_t pmh = rd32(sp);
+        if (!arg_ptr(t, pmh, 4))
+            return;
+        wr32(pmh, 0);
+        res = (uint16_t)hmHelpManagerNotInited;
+    }
+    put_res(t, sp + st->argbytes, st->resbytes, res);
+}
+
+/* ---- _IconDispatch: PlotIconID draws the icon family's black-and-white
+ * member ('ICN#', else 'ICON') in the rectangle; alignment and transforms
+ * are not applied. resNotFound when the family has neither. */
+static void sp_IconDispatch(struct trapctx *t)
+{
+    ARGS;
+    unsigned sel = t->app->cpu.d[0] & 0xffff;
+    const struct seltrap *st = sel_args(t, sp, 0xABC9, sel, "_IconDispatch");
+    if (!st)
+        return;
+    uint32_t res = 0;
+    if (sel == 0x0500) {
+        int16_t id = (int16_t)rd16(sp);
+        Rect r;
+        if (!arg_in(t, rd32(sp + 6), 8, &r, sizeof r, get_rect))
+            return;
+        Handle h = GetResource(FOUR_CC('I', 'C', 'N', '#'), id);
+        if (!h)
+            h = GetResource(FOUR_CC('I', 'C', 'O', 'N'), id);
+        if (h && deref(h) && GetHandleSize(h) >= 128) {
+            PlotIcon(&r, h);
+            res = noErr;
+        } else {
+            res = (uint16_t)resNotFound;
+        }
+    }
+    put_res(t, sp + st->argbytes, st->resbytes, res);
+}
 /* PROCEDURE ShieldCursor(shieldRect: Rect; offsetPt: Point): hidden
  * wherever it is (ShowCursor shows it again, as after HideCursor) */
 static void sp_ShieldCursor(struct trapctx *t) { HideCursor(); pop(t, 8); }

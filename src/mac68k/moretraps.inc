@@ -428,6 +428,8 @@ static int16_t find_folder(int16_t vref, uint32_t type, bool create, int16_t *fo
     return *found_dir ? 0 : -120;
 }
 
+enum { ALIAS_SIZE = 6 + 70 };                          /* userType, aliasSize, then the FSSpec */
+
 static void sp_AliasDispatch(struct trapctx *t)
 {
     ARGS;
@@ -446,6 +448,42 @@ static void sp_AliasDispatch(struct trapctx *t)
         res = (uint16_t)find_folder((int16_t)rd16(sp + 14), rd32(sp + 10), rd16(sp + 8) != 0, &fv, &fd);
         wr16(pvref, (uint16_t)fv);
         wr32(pdir, (uint32_t)fd);
+        break;
+    }
+    /* Aliases. An AliasRecord's public part is its userType (a long) and
+     * aliasSize (a word); the rest is the Alias Manager's own (Inside
+     * Macintosh: Files 4-6). Ninefold keeps the target's FSSpec there, so
+     * an alias finds its file while it stays where it was: no search by
+     * file ID or by name when it has moved. */
+    case 0x02: case 0x08: {                             /* NewAlias(from, target, VAR alias), NewAliasMinimal(target, VAR alias) */
+        uint32_t palias = rd32(sp), target = rd32(sp + 4);
+        if (!arg_ptr(t, palias, 4) || !arg_spec(t, target))
+            return;
+        wr32(palias, 0);
+        Handle h = NewHandleClear(ALIAS_SIZE);
+        if (!h) {
+            res = (uint16_t)memFullErr;
+            break;
+        }
+        uint32_t a = deref(h);
+        wr16(a + 4, ALIAS_SIZE);
+        for (unsigned i = 0; i < 70; i++)
+            wr8(a + 6 + i, rd8(target + i));
+        wr32(palias, h);
+        break;
+    }
+    case 0x03: {                                        /* ResolveAlias(from, alias, VAR target, VAR wasChanged) */
+        uint32_t pchanged = rd32(sp), target = rd32(sp + 4);
+        Handle h = rd32(sp + 8);
+        if (!arg_ptr(t, pchanged, 1) || !arg_spec(t, target))
+            return;
+        if (!h || !deref(h) || GetHandleSize(h) < ALIAS_SIZE || rd16(deref(h) + 4) != ALIAS_SIZE) {
+            res = (uint16_t)paramErr;
+            break;
+        }
+        uint32_t a = deref(h);                          /* the name is in the handle: it is not moved here */
+        res = (uint16_t)fm_make_spec(&t->app->fm, (int16_t)rd16(a + 6), (int32_t)rd32(a + 8), a + 12, target);
+        wr8(pchanged, 0);
         break;
     }
     }

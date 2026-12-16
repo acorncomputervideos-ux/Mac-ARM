@@ -210,6 +210,10 @@ the SD card. There is no Linux underneath, and it is not SheepShaver.
 > clippings or promised files there, and icons dragged from the Files
 > window can be dropped into programs' windows
 > ([docs/MAC68K.md](docs/MAC68K.md#drags-between-programs-and-with-the-finder-062)).
+> Since 0.71 a stress test opens all 14 bundled programs together and
+> quits them, round after round, checking that memory comes back, and
+> six more open-source programs' calls were looked up; the ones Ninefold
+> lacked are there now ([docs/COMPAT.md](docs/COMPAT.md#many-programs-at-once-the-stress-test)).
 > Since 0.70 native Ninefold programs send Apple events (to each other,
 > to 68k and PowerPC programs and to the Finder) and promise drag data
 > they make only when it is dropped; Notes sends notes to Courier

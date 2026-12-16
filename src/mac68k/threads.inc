@@ -89,7 +89,7 @@ static struct mac68k_threads *th_of(struct mac68k_app *app)
 static void th_free(struct mac68k_app *app)
 {
     struct mac68k_threads *T = app->threads;
-    if (T && T->cur != 0) {
+    if (T && T->cur != 0 && app->ppc) {            /* a PowerPC program's own stack */
         app->ppc_stack = T->t[0].stack;
         app->ppc_stack_top = T->t[0].stack_top;
     }

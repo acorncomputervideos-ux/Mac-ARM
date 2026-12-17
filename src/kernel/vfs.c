@@ -563,16 +563,76 @@ static bool vol_in_use(void *vol)
     return used;
 }
 
-/* A BinHex fork: decoded whole into memory, its CRCs checked; the file
- * itself is then closed. */
-static int decode_fork(struct vfs_file *f, bool rsrc)
+/* BinHex forks are decoded whole into memory, their CRCs checked. The
+ * last file decoded is kept, both forks, so that its icon, its launch and
+ * the program's own reads decode it once: by its path, size and a
+ * fingerprint of its first and last bytes, so a changed file is decoded
+ * again. */
+#define HQX_CACHE_MAX (24u << 20)
+static struct {
+    char path[300];
+    uint64_t size;
+    uint16_t print;
+    uint8_t *data, *rsrc;
+    uint32_t dlen, rlen;
+} hqx_cache;
+static mutex_t hqx_lock = MUTEX_INIT("vfs-binhex");
+
+static uint16_t hqx_print(struct fat_file *ff, uint64_t size)
 {
-    f->mem = kmalloc(f->len ? (size_t)f->len : 1);
-    int r = f->mem ? mf_binhex_fork(fat_rd, f->fat, fat_size(f->fat), rsrc, f->mem, (uint32_t)f->len) : E_NOMEM;
+    uint8_t b[512];
+    uint16_t p = 0;
+    uint32_t n = (uint32_t)MIN(size, (uint64_t)sizeof b);
+    if (!fat_rd(ff, 0, b, n))
+        p = mf_crc16(b, (int)n);
+    if (size > sizeof b && !fat_rd(ff, size - sizeof b, b, sizeof b))
+        p ^= (uint16_t)(mf_crc16(b, sizeof b) * 31u);
+    return p;
+}
+
+static int decode_fork(struct vfs_file *f, bool rsrc, const char *path, const struct mac_info *mi)
+{
+    uint64_t size = fat_size(f->fat);
+    uint16_t print = hqx_print(f->fat, size);
+    int r = 0;
+    mutex_lock(&hqx_lock);
+    bool hit = hqx_cache.data && hqx_cache.size == size && hqx_cache.print == print && !strcmp(hqx_cache.path, path) &&
+               hqx_cache.dlen == mi->data_len && hqx_cache.rlen == mi->rsrc_len;
+    if (!hit && mi->data_len + mi->rsrc_len <= HQX_CACHE_MAX && strlen(path) < sizeof hqx_cache.path) {
+        kfree(hqx_cache.data);
+        kfree(hqx_cache.rsrc);
+        hqx_cache.data = kmalloc(mi->data_len ? (size_t)mi->data_len : 1);
+        hqx_cache.rsrc = kmalloc(mi->rsrc_len ? (size_t)mi->rsrc_len : 1);
+        r = hqx_cache.data && hqx_cache.rsrc ? mf_binhex_forks(fat_rd, f->fat, size, hqx_cache.data, (uint32_t)mi->data_len,
+                                                               hqx_cache.rsrc, (uint32_t)mi->rsrc_len)
+                                             : E_NOMEM;
+        if (r) {
+            kfree(hqx_cache.data);
+            kfree(hqx_cache.rsrc);
+            hqx_cache.data = hqx_cache.rsrc = NULL;
+        } else {
+            ksnprintf(hqx_cache.path, sizeof hqx_cache.path, "%s", path);
+            hqx_cache.size = size;
+            hqx_cache.print = print;
+            hqx_cache.dlen = (uint32_t)mi->data_len;
+            hqx_cache.rlen = (uint32_t)mi->rsrc_len;
+            hit = true;
+        }
+    }
+    f->mem = r ? NULL : kmalloc(f->len ? (size_t)f->len : 1);
+    if (!r && !f->mem)
+        r = E_NOMEM;
+    if (!r && hit)
+        memcpy(f->mem, rsrc ? hqx_cache.rsrc : hqx_cache.data, (size_t)f->len);
+    mutex_unlock(&hqx_lock);
+    if (!r && !hit) {                           /* too big to keep: just this fork */
+        int got = mf_binhex_fork(fat_rd, f->fat, size, rsrc, f->mem, (uint32_t)f->len);
+        r = got < 0 ? got : 0;
+    }
     fat_close(f->fat);
     f->fat = NULL;
     f->base = 0;
-    if (r < 0) {
+    if (r) {
         kfree(f->mem);
         f->mem = NULL;
         return r == E_NOMEM ? r : E_BADFS;
@@ -606,12 +666,12 @@ struct vfs_file *vfs_open(const char *path, enum vfs_fork fork, int *err)
                 f->base = mi.rsrc_off;
                 f->len = mi.rsrc_len;
                 if (!r && mi.binhex)
-                    r = decode_fork(f, true);
+                    r = decode_fork(f, true, path, &mi);
             } else if (onefile_kind(rel) && !fat_mac_open(v->fat, rel, onefile_kind(rel), &mi, &f->fat)) {
                 f->base = mi.data_off;
                 f->len = mi.data_len;
                 if (mi.binhex)
-                    r = decode_fork(f, false);
+                    r = decode_fork(f, false, path, &mi);
             } else {
                 f->fat = fat_open(v->fat, rel, FAT_O_READ, &r);
                 if (f->fat)

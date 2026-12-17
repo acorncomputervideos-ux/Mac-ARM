@@ -164,6 +164,13 @@ macutils' `binhex` (runs of bytes and 0x90s, also read back by unar) and
 by hfsutils (`hcopy -b`), one with mail headers, one damaged, and 3000
 damaged copies of each. StuffIt archives (`.sit`) are not read.
 
+Since 0.76.2 the last BinHex file opened is kept decoded (both forks,
+up to 24 MB, matched by path, size and a fingerprint of its text), so a
+program reading its resource fork after its data fork, or opening it
+again, doesn't decode it again; decoding itself is about twice as fast
+(a CRC table, bigger reads). Duplicate and Make Alias name the new item
+after the shown name ("Aura copy", not "Aura.hqx copy").
+
 Since 0.76.1 the Finder leaves the format's extension off the name it
 shows (`Aura.hqx` is "Aura", as is `Aura.bin` or `Aura.as`), in its
 windows, on the desktop, in Recent Items and in the menu bar while the

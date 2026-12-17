@@ -46,6 +46,8 @@ int mf_binhex(mf_reader rd, void *ctx, uint64_t size, struct mac_info *out);
 /* Decode one fork of a BinHex file into out (cap bytes), checking every
  * CRC up to its end. The fork's length, or E_BADFS. */
 int mf_binhex_fork(mf_reader rd, void *ctx, uint64_t size, bool rsrc, uint8_t *out, uint32_t cap);
+/* Both forks at once, every CRC checked. 0 or E_BADFS. */
+int mf_binhex_forks(mf_reader rd, void *ctx, uint64_t size, uint8_t *data, uint32_t dcap, uint8_t *rsrc, uint32_t rcap);
 #define MF_BINHEX_MAX (64u << 20)       /* the most a fork may hold */
 
 /* The header of an AppleDouble ("._") file: Finder info (type, creator,

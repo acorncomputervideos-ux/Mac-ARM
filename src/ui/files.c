@@ -1227,7 +1227,7 @@ static enum win_kind open_ent(const struct ent *e, const char *path)
     case K_IMAGE: {
         int v = vfs_mount_image(path);
         if (v < 0) {
-            set_msg(C_ERROR, "Can't open \"%s\": %s", e->d.name, vfs_strerror(v));
+            set_msg(C_ERROR, "Can't open \"%s\": %s", shown(&e->d), vfs_strerror(v));
             return WIN_FILES;
         }
         ksnprintf(cwd, sizeof cwd, "/%s", vfs_volume(v)->name);
@@ -1245,14 +1245,14 @@ static enum win_kind open_ent(const struct ent *e, const char *path)
         int err = open_text(path);
         if (!err)
             return WIN_TEXT;
-        set_msg(C_ERROR, "Can't open \"%s\": %s", e->d.name, vfs_strerror(err));
+        set_msg(C_ERROR, "Can't open \"%s\": %s", shown(&e->d), vfs_strerror(err));
         return WIN_FILES;
     }
     case K_PICTURE: {
         int err = open_picture(path);
         if (!err)
             return WIN_PICTURE;
-        set_msg(C_ERROR, "Can't open \"%s\": %s", e->d.name,
+        set_msg(C_ERROR, "Can't open \"%s\": %s", shown(&e->d),
                 err == E_INVAL ? "not a BMP or JPEG picture Ninefold can read" : vfs_strerror(err));
         return WIN_FILES;
     }
@@ -1304,6 +1304,7 @@ static bool folder_of(int idx, char *out, int cap)
 struct pick {
     char path[sizeof cwd + 260];
     char name[VFS_MAX_NAME];
+    char shown[VFS_MAX_NAME];                   /* as the Finder shows it: "Aura" for "Aura.hqx" */
     int16_t px, py;
     uint8_t placed;
 };
@@ -1320,6 +1321,7 @@ static struct pick *picks(int *n)
             struct pick *q = &p[(*n)++];
             item_path(&ents[i], q->path, sizeof q->path);
             ksnprintf(q->name, sizeof q->name, "%s", ents[i].d.name);
+            ksnprintf(q->shown, sizeof q->shown, "%s", shown(&ents[i].d));
             q->px = ents[i].px;
             q->py = ents[i].py;
             q->placed = ents[i].placed;
@@ -1344,7 +1346,7 @@ static void select_names(const struct pick *p, int n, bool copies_of)
     select_only(SEL_NOTHING);
     for (int k = 0; k < n; k++)
         for (int i = 0; i < nents; i++)
-            if (copies_of ? prefix(ents[i].d.name, p[k].name) && prefix(ents[i].d.name + strlen(p[k].name), " copy")
+            if (copies_of ? prefix(ents[i].d.name, p[k].shown) && prefix(ents[i].d.name + strlen(p[k].shown), " copy")
                           : !strcmp(ents[i].d.name, p[k].name)) {
                 ents[i].on = true;
                 if (sel == SEL_NOTHING)
@@ -2465,6 +2467,7 @@ void files_bin_paths(char (*paths)[256], int n)
             if (*c == '/' && c[1])
                 name = c + 1;
         ksnprintf(pk.name, sizeof pk.name, "%s", name);
+        ksnprintf(pk.shown, sizeof pk.shown, "%s", name);
         bin_one(&pk);
     }
     batching = false;
@@ -2595,23 +2598,23 @@ static void dup_one(const struct pick *pk)
     struct vfs_dirent st;
     for (int i = 1; i < 1000; i++) {
         if (i == 1)
-            ksnprintf(name, sizeof name, "%s copy", pk->name);
+            ksnprintf(name, sizeof name, "%s copy", pk->shown);   /* "Aura copy", not "Aura.hqx copy" */
         else
-            ksnprintf(name, sizeof name, "%s copy %d", pk->name, i);
+            ksnprintf(name, sizeof name, "%s copy %d", pk->shown, i);
         ksnprintf(path, sizeof path, "%s/%s", cwd, name);
         if (vfs_stat(path, &st) == E_NOENT)
             break;
     }
-    copy_begin(&copy_L, pk->name);
+    copy_begin(&copy_L, pk->shown);
     copy_progress(NULL, 0, 1);
     int err = vfs_copy(pk->path, cwd, name, made, sizeof made, copy_progress, NULL);
     copy_end();
     if (err == E_CANCELED) {
-        set_msg(C_SHADOW, "Stopped duplicating \"%s\".%s", pk->name, "");
+        set_msg(C_SHADOW, "Stopped duplicating \"%s\".%s", pk->shown, "");
         return;
     }
     if (err) {
-        set_msg(C_ERROR, "Can't duplicate \"%s\": %s", pk->name, vfs_strerror(err));
+        set_msg(C_ERROR, "Can't duplicate \"%s\": %s", pk->shown, vfs_strerror(err));
         return;
     }
     if (pk->placed == PLACE_AUTO && view == FILES_ICONS) {
@@ -2647,16 +2650,16 @@ static void alias_one(const struct pick *pk)
     struct vfs_dirent st;
     for (int i = 1; i < 1000; i++) {
         if (i == 1)
-            ksnprintf(name, sizeof name, "%s alias", pk->name);
+            ksnprintf(name, sizeof name, "%s alias", pk->shown);
         else
-            ksnprintf(name, sizeof name, "%s alias %d", pk->name, i);
+            ksnprintf(name, sizeof name, "%s alias %d", pk->shown, i);
         ksnprintf(path, sizeof path, "%s/%s", cwd, name);
         if (vfs_stat(path, &st) == E_NOENT)
             break;
     }
     int err = files_write_alias(path, pk->path);
     if (err) {
-        set_msg(C_ERROR, "Can't make an alias of \"%s\": %s", pk->name, vfs_strerror(err));
+        set_msg(C_ERROR, "Can't make an alias of \"%s\": %s", pk->shown, vfs_strerror(err));
         return;
     }
     set_msg(C_SHADOW, "Made \"%s\".%s", name, "");
@@ -2679,8 +2682,8 @@ void files_make_alias(void)
     select_only(SEL_NOTHING);                   /* the new aliases are selected */
     for (int k = 0; k < n; k++)
         for (int i = 0; i < nents; i++)
-            if (files_is_alias(&ents[i].d) && prefix(ents[i].d.name, p[k].name) &&
-                prefix(ents[i].d.name + strlen(p[k].name), " alias")) {
+            if (files_is_alias(&ents[i].d) && prefix(ents[i].d.name, p[k].shown) &&
+                prefix(ents[i].d.name + strlen(p[k].shown), " alias")) {
                 ents[i].on = true;
                 if (sel == SEL_NOTHING)
                     sel = i;

@@ -188,11 +188,25 @@ static const char hqx_alphabet[] = "!\"#$%&'()*+,-012345689@ABCDEFGHIJKLMNPQRSTU
 #define HQX_MARK "(This file must be converted"   /* "... with BinHex 4.0)"; some tools word the rest otherwise */
 #define HQX_LOOK 65536u                     /* how far into the file to look for the mark */
 
+static uint16_t crc_table[256];             /* CRC-16/XMODEM a byte at a time */
+
+static void crc_table_init(void)
+{
+    if (crc_table[1])
+        return;
+    for (int i = 0; i < 256; i++) {
+        uint16_t c = (uint16_t)(i << 8);
+        for (int k = 0; k < 8; k++)
+            c = (c & 0x8000) ? (uint16_t)(c << 1 ^ 0x1021) : (uint16_t)(c << 1);
+        crc_table[i] = c;
+    }
+}
+
 struct hqx {
     mf_reader rd;
     void *ctx;
     uint64_t size, off;                     /* the text: its size, where the next read is */
-    uint8_t in[512];
+    uint8_t in[2048];                       /* on the stack: kernel threads have 16 KB */
     uint32_t in_n, in_at;
     uint32_t bits, nbits;                   /* six-bit groups not yet made into bytes */
     bool ended, bad;
@@ -278,9 +292,7 @@ static int hqx_byte(struct hqx *h)
         }
         h->rep = n - 1;                     /* the byte before was the first of the n */
     }
-    h->crc ^= (uint16_t)(b << 8);
-    for (int k = 0; k < 8; k++)
-        h->crc = (h->crc & 0x8000) ? (uint16_t)(h->crc << 1 ^ 0x1021) : (uint16_t)(h->crc << 1);
+    h->crc = (uint16_t)(h->crc << 8 ^ crc_table[(h->crc >> 8 ^ b) & 0xff]);
     return b;
 }
 
@@ -317,6 +329,7 @@ static bool hqx_start(struct hqx *h, mf_reader rd, void *ctx, uint64_t size)
     h->ctx = ctx;
     h->size = size;
     h->last = -1;
+    crc_table_init();
     for (int i = 0; i < 128; i++)
         h->map[i] = -1;
     for (int i = 0; hqx_alphabet[i]; i++)
@@ -383,4 +396,17 @@ int mf_binhex_fork(mf_reader rd, void *ctx, uint64_t size, bool rsrc, uint8_t *o
     if (!hqx_bytes(&h, out, want) || !hqx_check(&h))
         return E_BADFS;
     return (int)want;
+}
+
+int mf_binhex_forks(mf_reader rd, void *ctx, uint64_t size, uint8_t *data, uint32_t dcap, uint8_t *rsrc, uint32_t rcap)
+{
+    struct hqx h;
+    struct mac_info mi;
+    if (!hqx_start(&h, rd, ctx, size) || hqx_header(&h, &mi) || mi.data_len > dcap || mi.rsrc_len > rcap)
+        return E_BADFS;
+    if (!hqx_bytes(&h, data, (uint32_t)mi.data_len) || !hqx_check(&h))
+        return E_BADFS;
+    if (!hqx_bytes(&h, rsrc, (uint32_t)mi.rsrc_len) || !hqx_check(&h))
+        return E_BADFS;
+    return 0;
 }

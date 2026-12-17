@@ -67,6 +67,26 @@ static int read_fork(const char *path, enum vfs_fork fork, uint8_t *buf, int cap
     return n;
 }
 
+/* A FAT file's bytes as they are on the card, past the VFS's Mac formats. */
+static uint8_t *raw_file(const char *path, uint32_t *n)
+{
+    struct vfs_volume *v;
+    const char *rel;
+    int err;
+    *n = 0;
+    if (vfs_resolve(path, &v, &rel))
+        return NULL;
+    struct fat_file *f = fat_open(v->fat, rel, FAT_O_READ, &err);
+    if (!f)
+        return NULL;
+    *n = fat_size(f);
+    uint8_t *b = malloc(*n ? *n : 1);
+    if (fat_read(f, b, *n) != (int)*n)
+        *n = 0;
+    fat_close(f);
+    return b;
+}
+
 static void test_fat_mac(void)
 {
     printf("Mac files on FAT32:\n");
@@ -170,6 +190,18 @@ static void test_fat_mac(void)
     if (find("Classic.hqx")) {
         CHECK(read_fork("/MACFILES/Classic.hqx", VFS_DATA, b, sizeof b) == 300 && is_pattern(b, 300, 4));
         CHECK(read_fork("/MACFILES/Classic.hqx", VFS_RSRC, b, sizeof b) == 3000 && is_pattern(b, 3000, 5));
+    }
+    if (find("Runs.hqx") && find("Classic.hqx")) {   /* the cache of the last file decoded: a changed file is decoded again */
+        uint32_t rn, cn;                        /* the files' own text, not their decoded data fork */
+        uint8_t *runs = raw_file("/MACFILES/Runs.hqx", &rn), *classic = raw_file("/MACFILES/Classic.hqx", &cn);
+        CHECK(vfs_write_file("/MACFILES/Swap.hqx", runs, rn) == 0);
+        CHECK(read_fork("/MACFILES/Swap.hqx", VFS_DATA, b, sizeof b) == RUNS_DATA_LEN);
+        CHECK(vfs_write_file("/MACFILES/Swap.hqx", classic, cn) == 0);
+        CHECK(read_fork("/MACFILES/Swap.hqx", VFS_DATA, b, sizeof b) == 300 && is_pattern(b, 300, 4));
+        CHECK(read_fork("/MACFILES/Swap.hqx", VFS_RSRC, b, sizeof b) == 3000 && is_pattern(b, 3000, 5));
+        CHECK(vfs_delete("/MACFILES/Swap.hqx") == 0);
+        free(runs);
+        free(classic);
     }
     CHECK(read_fork("/MACFILES/Notes.hqx", VFS_RSRC, b, sizeof b) == E_NOENT);
     CHECK(read_fork("/MACFILES/Notes.hqx", VFS_DATA, b, sizeof b) == 31);

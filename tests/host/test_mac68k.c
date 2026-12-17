@@ -33,6 +33,7 @@
 #include "toolbox/resource.h"
 #include "toolbox/sound.h"
 #include "toolbox/nfdrag.h"
+#include "toolbox/scrap.h"
 
 #include "vfs_shims.h"
 
@@ -788,6 +789,8 @@ static bool mount_card(const char *card)
     return ok;
 }
 
+static void test_ppc_glue_files(void);
+
 static void test_jotter(const char *card, const char *jotter)
 {
     if (!mount_card(card))
@@ -807,6 +810,7 @@ static void test_jotter(const char *card, const char *jotter)
     steps(none, 2);
     CHECK(!app.crashed, "Jotter: running (%s)", app.why);
     CHECK(title_is("Jotter Note"), "it opened the document the Finder gave it (AppParmHandle)");
+    test_ppc_glue_files();
 
     /* type at the start, then Command-S: saved in place, with its LF line ends */
     struct step s1[40];
@@ -2567,6 +2571,118 @@ static void test_porter_pair(const char *path)
 static char asked_open[256];
 void proc_request_open(const char *path) { snprintf(asked_open, sizeof asked_open, "%s", path); }
 
+/* The InterfaceLib calls 0.73 added for PowerPC programs (Aura): their 68k
+ * glue in tools/traps68k.py is written word by word, so each runs here, on
+ * a running 68k program's processor, against the native Toolbox. */
+uint32_t mac68k_test_glue(struct mac68k_app *app, const char *name, const uint32_t *args, int n);
+static uint32_t G1(const char *name, uint32_t a, uint32_t b, uint32_t c2, uint32_t d, uint32_t e)
+{
+    uint32_t args[5] = { a, b, c2, d, e };
+    return mac68k_test_glue(&app, name, args, 5);
+}
+
+static void test_ppc_glue(WindowPtr w)
+{
+    Ptr buf = NewPtrClear(256);
+    /* the Memory Manager */
+    Handle h = NewHandle(10);
+    CHECK((uint8_t)G1("HGetState", h, 0, 0, 0, 0) == HGetState(h), "glue: HGetState");
+    G1("HSetState", h, 0x80, 0, 0, 0);
+    CHECK(HGetState(h) & 0x80, "glue: HSetState locks");
+    HUnlock(h);
+    CHECK(G1("HandleZone", h, 0, 0, 0, 0) == HandleZone(h), "glue: HandleZone");
+    Ptr p = NewPtr(20);
+    CHECK(G1("GetPtrSize", p, 0, 0, 0, 0) == 20, "glue: GetPtrSize");
+    G1("SetPtrSize", p, 12, 0, 0, 0);
+    CHECK(GetPtrSize(p) == 12, "glue: SetPtrSize (%d)", (int)GetPtrSize(p));
+    CHECK((int32_t)G1("MaxBlock", 0, 0, 0, 0, 0) > 0, "glue: MaxBlock");
+    CHECK(G1("GetApplLimit", 0, 0, 0, 0, 0) == rd32(0x130) && G1("GetDblTime", 0, 0, 0, 0, 0) == rd32(0x2F0),
+          "glue: GetApplLimit, GetDblTime");
+    CHECK(G1("HoldMemory", p, 4, 0, 0, 0) == 0 && G1("UnholdMemory", p, 4, 0, 0, 0) == 0, "glue: Hold/UnholdMemory");
+    /* time and place */
+    CHECK(G1("ReadDateTime", buf, 0, 0, 0, 0) == 0 && rd32(buf) > 0x80000000u, "glue: ReadDateTime (%u)", rd32(buf));
+    G1("Microseconds", buf, 0, 0, 0, 0);
+    uint64_t m1 = (uint64_t)rd32(buf) << 32 | rd32(buf + 4);
+    G1("Microseconds", buf, 0, 0, 0, 0);
+    uint64_t m2 = (uint64_t)rd32(buf) << 32 | rd32(buf + 4);
+    CHECK(m1 && m2 >= m1, "glue: Microseconds, high and low words");
+    memset(G(buf), 0xFF, 12);
+    G1("ReadLocation", buf, 0, 0, 0, 0);
+    CHECK(!rd32(buf) && !rd32(buf + 4) && !rd32(buf + 8) && rd8(buf + 12) == 0, "glue: ReadLocation reads zeros");
+    /* TextEdit's scrap and the desk scrap */
+    if (!rd32(0xAB4))
+        wr32(0xAB4, NewHandle(0));
+    ZeroScrap();
+    memcpy(G(buf), "abc", 3);
+    PutScrap(3, FOUR_CC('T', 'E', 'X', 'T'), buf);
+    CHECK(G1("TEFromScrap", 0, 0, 0, 0, 0) == 0 && G1("TEGetScrapLength", 0, 0, 0, 0, 0) == 3 &&
+          !memcmp(G(deref(G1("TEScrapHandle", 0, 0, 0, 0, 0))), "abc", 3), "glue: TEFromScrap, TEGetScrapLength");
+    Handle th = rd32(0xAB4);
+    SetHandleSize(th, 4);
+    memcpy(G(deref(th)), "wxyz", 4);
+    wr16(0xAB0, 4);
+    Handle got = NewHandle(0);
+    uint32_t off = 0;
+    CHECK(G1("TEToScrap", 0, 0, 0, 0, 0) == 0 && GetScrap(got, FOUR_CC('T', 'E', 'X', 'T'), &off) == 4 &&
+          !memcmp(G(deref(got)), "wxyz", 4), "glue: TEToScrap");
+    /* AppearanceLib's control calls, on a button in the window */
+    ControlHandle c = NewControl(w, &(Rect){ 10, 10, 30, 90 }, (const uint8_t *)"\x02" "OK", true, 0, 0, 1,
+                                 pushButProc, 0);
+    G1("DeactivateControl", c, 0, 0, 0, 0);
+    CHECK(GetControlHilite(c) == 255, "glue: DeactivateControl");
+    G1("ActivateControl", c, 0, 0, 0, 0);
+    CHECK(GetControlHilite(c) == 0, "glue: ActivateControl");
+    G1("SetControlVisibility", c, 0, 1, 0, 0);
+    CHECK(!IsControlVisible(c), "glue: SetControlVisibility hides");
+    G1("SetControlVisibility", c, 1, 1, 0, 0);
+    CHECK(IsControlVisible(c), "glue: SetControlVisibility shows");
+    wr16(buf, 0);
+    CHECK(G1("FindControlUnderMouse", 20u << 16 | 40, w, buf, 0, 0) == c && rd16(buf) == inButton,
+          "glue: FindControlUnderMouse (part %d)", rd16(buf));
+    CHECK(G1("FindControlUnderMouse", 200u << 16 | 200, w, 0, 0, 0) == 0, "glue: nothing there");
+    wr32(buf, 1);
+    CHECK((int16_t)G1("GetKeyboardFocus", w, buf, 0, 0, 0) == -4 && rd32(buf) == 0,
+          "glue: GetKeyboardFocus: unimpErr, no control");
+    DisposeControl(c);
+    /* the Component Manager has no components */
+    CHECK(G1("FindNextComponent", 0, buf, 0, 0, 0) == 0 && G1("OpenDefaultComponent", 1, 2, 0, 0, 0) == 0,
+          "glue: no components");
+    DisposePtr(p);
+    DisposeHandle(h);
+    DisposeHandle(got);
+    DisposePtr(buf);
+    printf("  PowerPC InterfaceLib glue (0.73's calls): checked on Hello 68k's processor\n");
+}
+
+/* ... and HOpenDF, once a volume is mounted (from test_jotter) */
+static void test_ppc_glue_files(void)
+{
+    Ptr buf = NewPtrClear(256);
+    uint8_t name[] = "\x08GlueTest";
+    memcpy(G(buf), name, 9);
+    OSErr me = fm_make_spec(&app.fm, 0, 0, buf, buf + 32);
+    OSErr ce = fm_spec_create(&app.fm, buf + 32, FOUR_CC('t', 'e', 's', 't'), FOUR_CC('T', 'E', 'X', 'T'));
+    uint32_t vref = (uint16_t)rd16(buf + 32), dir = rd32(buf + 34);   /* the FSSpec: vRefNum, parID */
+    wr16(buf + 100, 0);
+    int32_t e = (int32_t)G1("HOpenDF", vref, dir, buf, 1, buf + 100);
+    CHECK(!me || me == -43, "glue test: FSMakeFSSpec (%d)", me);
+    CHECK(!ce, "glue test: FSpCreate (%d)", ce);
+    int16_t ref = (int16_t)rd16(buf + 100);
+    CHECK(e == 0 && ref > 0, "glue: HOpenDF (%d, refNum %d)", e, ref);
+    Ptr pb = buf + 128;
+    memset(G(pb), 0, 80);
+    wr16(pb + 24, (uint16_t)ref);
+    CHECK(ref <= 0 || G1("PBCloseSync", pb, 0, 0, 0, 0) == 0, "glue: the file closes");
+    memcpy(G(buf + 200), "\x06NoSuch", 7);
+    e = (int32_t)G1("HOpenDF", vref, dir, buf + 200, 1, buf + 100);
+    CHECK(e == -43, "glue: HOpenDF, no such file: fnfErr (%d)", e);
+    memset(G(pb), 0, 80);
+    wr32(pb + 18, buf);
+    G1("PBHDeleteSync", pb, 0, 0, 0, 0);
+    DisposePtr(buf);
+    printf("  PowerPC InterfaceLib glue: HOpenDF checked on Jotter's processor\n");
+}
+
 int main(int argc, char **argv)
 {
     if (argc < 4) { printf("usage: test_mac68k ROM.rsrc System.rsrc TESTDIR [._Hello68k] [CARD.img ._Jotter]\n"); return 2; }
@@ -2813,6 +2929,7 @@ int main(int argc, char **argv)
             CHECK(dark > 100, "\"Hello from 68k code!\" drawn (%d black pixels)", dark);
             CHECK(px(200, 250) == 0x662397, "the click left a purple mark (pixel %06x)", px(200, 250));
             CHECK(px(200 + 20, 250) != 0x662397, "only 12 pixels wide");
+            test_ppc_glue(w);
             if (getenv("MAC68K_SHOT")) {   /* a picture of the screen, to look at */
                 FILE *f = fopen(getenv("MAC68K_SHOT"), "wb");
                 fprintf(f, "P6\n%d %d\n255\n", SW, SH);

@@ -322,6 +322,20 @@ static uint32_t call68k_c(struct mac68k_app *app, uint32_t proc, const uint32_t 
     return r;
 }
 
+#ifdef HOST_TEST
+/* For tests/host/test_mac68k.c: run one InterfaceLib call's 68k glue on
+ * `app`'s 68k processor, the C way; 0xDEADBEEF if there is no such call. */
+uint32_t mac68k_test_glue(struct mac68k_app *app, const char *name, const uint32_t *args, int n);
+uint32_t mac68k_test_glue(struct mac68k_app *app, const char *name, const uint32_t *args, int n)
+{
+    int k = ppc_glue_ready() ? glue_find(name) : -1;
+    if (k < 0)
+        return 0xDEADBEEFu;
+    mac68k_current = app;
+    return call68k_c(app, glue_base + 2u * ppc_glue_index[k].at, args, n);
+}
+#endif
+
 static bool ppc_exception(struct mac68k_app *app);
 
 /* Run the PowerPC routine whose transition vector is at `tv` with n

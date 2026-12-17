@@ -458,6 +458,11 @@ What running them found, and what was fixed:
     never documented them. Aura's own `ot.h` declares their arguments:
     each is the `...InContext` call with the client context last, so
     Ninefold answers them as those calls.
+  - Their 68k glue is written word by word, so `test_mac68k` runs each
+    call on a running program's processor and compares the result with
+    the native Toolbox: memory, time, the TextEdit scrap, `HOpenDF` on
+    a file it creates, the control calls on a real button, and the
+    Component Manager.
 - **Windows of other programs in a program's list.** On the desktop
   (QEMU), Aura crashed at once when a Finder window was open. It walks
   `nextWindow` from `FrontWindow` and takes every window of kind

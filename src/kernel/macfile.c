@@ -81,6 +81,7 @@ int mf_apple_double(mf_reader rd, void *ctx, uint64_t size, struct mac_info *out
         (ver != 0x00010000 && ver != 0x00020000) || n > AD_MAX_ENTRIES || 26 + 12u * n > size)
         return E_BADFS;
     out->version = (int)(ver >> 16);
+    out->single = magic == MF_APPLESINGLE;
     bool seen_rsrc = false, seen_data = false;
     for (int i = 0; i < n; i++) {
         uint8_t e[12];

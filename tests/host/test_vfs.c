@@ -92,6 +92,13 @@ static void test_fat_mac(void)
     if (e) CHECK(e->wrap == VFS_APPLEDOUBLE && e->type == FOURCC("TEXT") && e->creator == FOURCC("ttxt") &&
                  e->rsrc_size == 1024);
     else printf("  (no Unar Note: unar was missing)\n");
+    e = find("Single.as");                     /* AppleSingle (0.75) */
+    CHECK(e && e->wrap == VFS_APPLESINGLE && e->type == FOURCC("SNGL") && e->creator == FOURCC("ASGL") &&
+          e->size == 200 && e->rsrc_size == 600);
+    e = find("Rsrc Only.as");
+    CHECK(e && e->wrap == VFS_APPLESINGLE && e->type == FOURCC("APPL") && e->size == 0 && e->rsrc_size == 900);
+    e = find("Double.as");                     /* AppleDouble's header is not taken for AppleSingle */
+    CHECK(e && e->wrap == VFS_PLAIN && !e->type && !e->rsrc_size);
     e = find("firmware.bin");
     CHECK(e && e->wrap == VFS_PLAIN && e->size == 5000 && !e->type);
     e = find("Broken");
@@ -105,6 +112,7 @@ static void test_fat_mac(void)
     struct vfs_dirent s;
     CHECK(vfs_stat("/MACFILES/read me", &s) == 0 && s.wrap == VFS_APPLEDOUBLE && s.rsrc_size == 4000);
     CHECK(vfs_stat("/MACFILES/Packed.bin", &s) == 0 && s.wrap == VFS_MACBINARY && s.size == 250);
+    CHECK(vfs_stat("/MACFILES/single.AS", &s) == 0 && s.wrap == VFS_APPLESINGLE && s.size == 200 && s.rsrc_size == 600);
     CHECK(vfs_stat("/MACFILES/firmware.bin", &s) == 0 && s.wrap == VFS_PLAIN && s.size == 5000);
     CHECK(vfs_stat("/MACFILES/Folder/Inside", &s) == 0 && s.wrap == VFS_PLAIN);
 
@@ -116,6 +124,11 @@ static void test_fat_mac(void)
     CHECK(read_fork("/MACFILES/Packed.bin", VFS_DATA, b, sizeof b) == 250 && is_pattern(b, 250, 14));
     CHECK(read_fork("/MACFILES/Packed.bin", VFS_RSRC, b, sizeof b) == 308 && is_pattern(b, 308, 15));
     CHECK(read_fork("/MACFILES/One.bin", VFS_RSRC, b, sizeof b) == 1 && b[0] == pat(0, 19));
+    CHECK(read_fork("/MACFILES/Single.as", VFS_DATA, b, sizeof b) == 200 && is_pattern(b, 200, 21));
+    CHECK(read_fork("/MACFILES/Single.as", VFS_RSRC, b, sizeof b) == 600 && is_pattern(b, 600, 22));
+    CHECK(read_fork("/MACFILES/Rsrc Only.as", VFS_DATA, b, sizeof b) == 0);
+    CHECK(read_fork("/MACFILES/Rsrc Only.as", VFS_RSRC, b, sizeof b) == 900 && is_pattern(b, 900, 23));
+    CHECK(read_fork("/MACFILES/Double.as", VFS_RSRC, b, sizeof b) == E_NOENT);
     CHECK(read_fork("/MACFILES/Hidden File", VFS_RSRC, b, sizeof b) == 0);
     CHECK(read_fork("/MACFILES/Lonely", VFS_RSRC, b, sizeof b) == E_NOENT);
     CHECK(read_fork("/MACFILES/firmware.bin", VFS_RSRC, b, sizeof b) == E_NOENT);
@@ -293,9 +306,11 @@ static void test_fuzz(void)
     printf("fuzz:\n");
     fuzz_one("/MACFILES/._Read Me", true, 3000);
     fuzz_one("/MACFILES/._Hidden File", true, 3000);
-    /* MacBinary: read the raw bytes through the image-free FAT path */
-    static const char *const mb[] = { "/MACFILES/Packed.bin", "/MACFILES/One.bin", "/MACFILES/Three.bin" };
-    for (int i = 0; i < 3; i++) {
+    /* MacBinary and AppleSingle: read the raw bytes through the image-free FAT path */
+    static const char *const mb[] = { "/MACFILES/Packed.bin", "/MACFILES/One.bin", "/MACFILES/Three.bin",
+                                      "/MACFILES/Single.as", "/MACFILES/Rsrc Only.as" };
+    for (int i = 0; i < 5; i++) {
+        bool as = i >= 3;
         struct vfs_volume *v;
         const char *rel;
         vfs_resolve(mb[i], &v, &rel);
@@ -315,11 +330,11 @@ static void test_fuzz(void)
             uint64_t size = r % 5 == 0 ? (uint64_t)(rand() % (n + 1)) : n;
             struct membuf m = { b, size };
             struct mac_info mi;
-            int e = mf_macbinary(mem_rd, &m, size, &mi);
+            int e = as ? mf_apple_double(mem_rd, &m, size, &mi) : mf_macbinary(mem_rd, &m, size, &mi);
             if (!e) {
                 accepted++;
                 CHECK(mi.data_off + mi.data_len <= size && mi.rsrc_off + mi.rsrc_len <= size);
-                CHECK(mi.version >= 1 && mi.version <= 3);
+                CHECK(as ? mi.version >= 1 && mi.version <= 2 : mi.version >= 1 && mi.version <= 3);
             } else {
                 CHECK(e == E_BADFS);
             }
@@ -440,6 +455,11 @@ static void test_copy(void)
     CHECK(vfs_copy_("/MACFILES/Images/Folder/Packed.bin", "/MACFILES/Copies", made, sizeof made, NULL, NULL) == 0);
     CHECK(!strcmp(made, "/MACFILES/Copies/Packed") && vfs_stat(made, &d) == 0 && d.wrap == VFS_APPLEDOUBLE &&
           d.type == FOURCC("PACK") && (int)d.size == n);
+    /* AppleSingle too (0.75): "Single.as" becomes "Single" with a "._" file */
+    CHECK(vfs_copy_("/MACFILES/Single.as", "/MACFILES/Copies", made, sizeof made, NULL, NULL) == 0);
+    CHECK(!strcmp(made, "/MACFILES/Copies/Single") && vfs_stat(made, &d) == 0 && d.wrap == VFS_APPLEDOUBLE &&
+          d.type == FOURCC("SNGL") && d.creator == FOURCC("ASGL") && d.size == 200 && d.rsrc_size == 600);
+    CHECK(read_fork(made, VFS_RSRC, buf, sizeof buf) == 600 && is_pattern(buf, 600, 22));
     /* what it refuses, leaving nothing behind */
     CHECK(vfs_copy_("/MACFILES/Lonely", "/Ninefold HD", made, sizeof made, NULL, NULL) == E_RDONLY);
     CHECK(vfs_copy_("/MACFILES/Copies", "/MACFILES/Copies/Big", made, sizeof made, NULL, NULL) == E_INVAL);

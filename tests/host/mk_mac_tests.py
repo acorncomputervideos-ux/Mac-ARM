@@ -12,6 +12,8 @@ way they reach a FAT card:
                            __MACOSX/, as macOS's Archive Utility makes)
   Packed.bin, Three.bin, One.bin   MacBinary II, III, I (tools/macfile.py)
   Classic.bin              MacBinary written by hfsutils (hcopy -m)
+  Single.as, Rsrc Only.as  AppleSingle (0.75): both forks; a resource fork only
+  Double.as                AppleDouble data in a ".as" file: plain
   Hidden File + sidecar    Finder flags: invisible
   firmware.bin, Broken (+ a damaged ._Broken), Lonely, ._Orphan: plain
   Folder + ._Folder        a folder with Finder info
@@ -213,6 +215,9 @@ def main(out, hfsdir):
     put("Three.bin", macfile.macbinary(b"Three", b"THRE", b"MB3!", pattern(300, 16), pattern(20, 17), version=3,
                                        loc=(-7, 300)))
     put("One.bin", macfile.macbinary(b"One", b"ONE ", b"MBI ", pattern(129, 18), pattern(1, 19), version=1))
+    put("Single.as", macfile.applesingle(b"SNGL", b"ASGL", pattern(200, 21), pattern(600, 22)))
+    put("Rsrc Only.as", macfile.applesingle(b"APPL", b"ASAP", b"", pattern(900, 23)))
+    put("Double.as", macfile.appledouble(b"TEXT", b"ttxt", pattern(50, 24)))
     fw = bytearray(pattern(5000, 20))
     fw[0:2] = b"\x00\x05"                       # starts like MacBinary, but is not
     put("firmware.bin", bytes(fw))

@@ -1265,13 +1265,7 @@ static void system_restart(void)
 static void system_shutdown(void) __attribute__((noreturn));
 static void system_shutdown(void)
 {
-    gfx_fill(R(0, 0, screen.w, screen.h), C_BLACK);
-    const char *msg = "It is now safe to switch off your computer.";
-    gfx_text((screen.w - gfx_text_width(msg)) / 2, screen.h / 2, msg, C_PLAT);
-    kprintf("%s\n", msg);
-    gfx_present();
-    for (;;)
-        __asm__ volatile("wfe");
+    bootscreen_goodbye();
 }
 
 static void open_volume(void)
@@ -1746,6 +1740,7 @@ static void do_command(int32_t choice)
         case I_RESTART:
             if (CautionAlert(ALRT_RESTART, NULL) == 1 && quit_applications("Restart")) {
                 clock_save();
+                bootscreen_restarting();
                 system_restart();
             }
             break;

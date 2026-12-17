@@ -26,7 +26,14 @@
 /* A 32x32 icon as native pixels 0xTTRRGGBB: TT is the transparency, 0 for
  * opaque, 255 (ICON_CLEAR) where the mask is clear, in between for soft
  * edges and shadows. Colours are not premultiplied. */
-struct icon32 { uint32_t px[ICON_SIZE * ICON_SIZE]; };
+struct icon32 {
+    uint32_t px[ICON_SIZE * ICON_SIZE];
+    /* The family's own 16x16 image (0.75), in the same pixel format, if it
+     * has one ('is32' with 's8mk', else 'ics8' or 'ics4' with 'ics#'):
+     * list views and small icons use it in place of the large one halved. */
+    uint32_t sm[16 * 16];
+    bool has_sm;
+};
 
 /* Standard icon IDs (Icons.h) used for the built-in generic icons. */
 enum {
@@ -49,6 +56,12 @@ bool icon_decode(const uint8_t *icn, Size icn_len, const uint8_t *icl4, Size icl
 /* Decode a 32-bit image ('il32') and its mask ('l8mk'). */
 bool icon_decode32(const uint8_t *il32, Size il32_len, const uint8_t *l8mk, Size l8mk_len, struct icon32 *out);
 
+/* Decode the small images of a family (16x16) the same ways; out has
+ * 256 pixels. */
+bool icon_decode_small(const uint8_t *ics, Size ics_len, const uint8_t *ics4, Size ics4_len,
+                       const uint8_t *ics8, Size ics8_len, uint32_t *out);
+bool icon_decode32_small(const uint8_t *is32, Size is32_len, const uint8_t *s8mk, Size s8mk_len, uint32_t *out);
+
 /* A pixel of an icon laid over `under` (0x00RRGGBB). */
 static inline uint32_t icon_over(uint32_t px, uint32_t under)
 {
@@ -62,12 +75,13 @@ static inline uint32_t icon_over(uint32_t px, uint32_t under)
     return out;
 }
 
-/* The icon at half size (16x16, `out` in the same pixel format): each
- * pixel the average of four, by their opacity. */
+/* The icon at half size (16x16, `out` in the same pixel format): the
+ * family's own small image if it has one, else each pixel the average of
+ * four, by their opacity. */
 void icon_half(const struct icon32 *ic, uint32_t out[16 * 16], bool darken);
 
 /* Load family `id`: from the current resource file only (one_deep), or
- * along the resource chain. */
+ * along the resource chain; its small image too, if it has one. */
 bool icon_get_family(int16_t id, bool one_deep, struct icon32 *out);
 
 /* The icon family the current resource file's bundle ('BNDL' and 'FREF')

@@ -51,6 +51,24 @@ static int compare(const struct icon32 *ic, const char *name)
     return diff;
 }
 
+/* The same for a family's small image (16x16). */
+static int compare_small(const struct icon32 *ic, const char *name)
+{
+    char path[512];
+    snprintf(path, sizeof path, "%s/%s.expect", dir, name);
+    FILE *f = fopen(path, "rb");
+    if (!f) { perror(path); return -1; }
+    int diff = 0;
+    for (int i = 0; i < 16 * 16; i++) {
+        uint8_t b[4];
+        if (fread(b, 1, 4, f) != 4) { diff = -1; break; }
+        uint32_t want = (uint32_t)b[0] << 24 | (uint32_t)b[1] << 16 | (uint32_t)b[2] << 8 | b[3];
+        diff += ic->sm[i] != want;
+    }
+    fclose(f);
+    return ic->has_sm ? diff : -1;
+}
+
 static int opaque(const struct icon32 *ic)
 {
     int n = 0;
@@ -112,6 +130,44 @@ int main(int argc, char **argv)
         CHECK(op > 60 && cl > 0 && half[0] == ICON_CLEAR, "half size: %d opaque, %d clear", op, cl);
         CHECK(icon_over(0x00123456, 0xffffff) == 0x123456 && icon_over(ICON_CLEAR, 0xabcdef) == 0xabcdef &&
               icon_over(0x80000000, 0xffffff) == 0x808080, "icon_over");
+    }
+    /* small images (0.75) */
+    {
+        static const int16_t ids[] = { 128, 129, 130, 131 };
+        static const char *const what[] = { "ics8", "ics4", "ics#", "is32 + s8mk" };
+        for (int k = 0; k < 4; k++) {
+            char name[32];
+            snprintf(name, sizeof name, "small%d", ids[k]);
+            CHECK(icon_get_family(ids[k], true, &ic) && compare_small(&ic, name) == 0, "small image %d (%s)", ids[k],
+                  what[k]);
+        }
+        uint32_t half[16 * 16];
+        icon_half(&ic, half, false);
+        CHECK(!memcmp(half, ic.sm, sizeof half), "half size is the family's own small image");
+        icon_half(&ic, half, true);
+        int darker = 1;
+        for (int i = 0; i < 256; i++)
+            darker &= ic.sm[i] == ICON_CLEAR ? half[i] == ICON_CLEAR
+                                             : half[i] == ((ic.sm[i] & 0xff000000u) | ((ic.sm[i] >> 1) & 0x7f7f7f));
+        CHECK(darker, "half size, selected: the small image darkened");
+        struct icon32 d2 = ic;
+        icon_darken(&d2);
+        CHECK(d2.has_sm && !memcmp(d2.sm, half, sizeof half), "darken takes the small image too");
+        struct icon32 t2 = ic;
+        icon_tint(&t2, 0xE03030);
+        int tinted = 0;
+        for (int i = 0; i < 256; i++)
+            tinted += t2.sm[i] != ic.sm[i];
+        CHECK(t2.has_sm && tinted > 20, "a label tints the small image (%d pixels)", tinted);
+        CHECK(!icon_get_family(132, true, &ic), "a small image alone is not a family");
+        CHECK(icon_get_family(-4000, false, &ic) && !ic.has_sm, "no small image: has_sm is clear");
+        uint8_t m16[256] = { 0 }, short_ics[63] = { 0 };
+        uint32_t px16[256];
+        CHECK(!icon_decode_small(short_ics, 63, NULL, 0, NULL, 0, px16), "ics#: too short");
+        CHECK(!icon_decode32_small(NULL, 0, m16, 256, px16) && !icon_decode32_small(m16, 3, m16, 255, px16),
+              "is32: nothing, or a short mask");
+        static const uint8_t bad[3] = { 0x85, 1, 0x00 };
+        CHECK(!icon_decode32_small(bad, 3, m16, 256, px16), "is32: data runs out");
     }
     CHECK(!icon_decode32(NULL, 0, NULL, 0, &ic), "il32: nothing");
     {

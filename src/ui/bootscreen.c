@@ -288,8 +288,24 @@ static const char *const hello_art[32] = {
 };
 #define HELLO_GREY 0xc9c9cf
 
+/* The asleep palette (0.75), for the goodbye screen: moonlit and dim. */
+static bool hello_night;
+#define NIGHT_TOP    0x0c0f22
+#define NIGHT_BOTTOM 0x262448
+
 static uint32_t hello_colour(char c)
 {
+    if (hello_night)
+        switch (c) {
+        case '#': return 0x070914;
+        case '.': return 0x7c81a6;
+        case 'g': return 0x4e5379;
+        case 'w': return 0x2b3160;        /* the screen, off */
+        case 'o': return 0x5f6488;        /* its light, off */
+        case 'p': return 0x8a6584;
+        case 'l': return 0xaeb6e6;        /* closed eyes */
+        default:  return 0;               /* not drawn */
+        }
     switch (c) {
     case '#': return 0x000000;
     case '.': return 0xeeeeee;
@@ -301,7 +317,8 @@ static uint32_t hello_colour(char c)
     }
 }
 
-/* Each art pixel as an s x s square; blink: the eyes as closed lids. */
+/* Each art pixel as an s x s square; blink: the eyes as closed lids.
+ * At night the background is left as it is. */
 static void hello_draw(int x0, int y0, int s, bool blink)
 {
     for (int y = 0; y < 32; y++)
@@ -309,7 +326,9 @@ static void hello_draw(int x0, int y0, int s, bool blink)
             char c = hello_art[y][x];
             bool eye = (x == 11 || x == 12 || x == 19 || x == 20) && (y == 11 || y == 12);
             if (eye && blink)
-                c = y == 12 ? '#' : 'w';
+                c = y == 12 ? (hello_night ? 'l' : '#') : 'w';
+            if (hello_night && c == ' ')
+                continue;
             gfx_fill(R(x0 + x * s, y0 + y * s, s, s), hello_colour(c));
         }
 }
@@ -447,4 +466,178 @@ void bootscreen_wait_for_storage(void)
     }
     bootscreen_step(100, NULL);
     active = false;
+}
+
+/* ---- Goodbye (0.75): restarting and shutting down ----
+ * The logo comes back on the start-up screen's gradient with what is
+ * happening under it; to restart, that is all. To shut down, the logo
+ * fades, the light goes to a night sky, and the happy computer from
+ * start-up sleeps under the message, with Z's rising from it. */
+
+static uint32_t night_at(int x, int y)
+{
+    (void)x;
+    return mix(NIGHT_TOP, NIGHT_BOTTOM, y, screen.h > 1 ? screen.h - 1 : 1);
+}
+
+/* The whole screen at step k of n between the day and night backgrounds. */
+static void dusk(int k, int n)
+{
+    static uint32_t row[2048];
+    if (screen.w > 2048)
+        return;
+    for (int y = 0; y < screen.h; y++) {
+        uint32_t n0 = night_at(0, y);
+        for (int x = 0; x < screen.w; x++)
+            row[x] = mix(bg_at(x, y), n0, k, n);
+        gfx_blit(0, y, screen.w, 1, row, screen.w);
+    }
+}
+
+/* A few stars, the same each time (a small LCG), away from the middle. */
+static void stars(int avoid_y0, int avoid_y1)
+{
+    uint32_t seed = 0x9e3779b9u;
+    int n = screen.w * screen.h / 9000;
+    for (int i = 0; i < n; i++) {
+        seed = seed * 1664525u + 1013904223u;
+        int x = (int)(seed >> 8) % screen.w;
+        seed = seed * 1664525u + 1013904223u;
+        int y = (int)(seed >> 8) % screen.h;
+        seed = seed * 1664525u + 1013904223u;
+        int b = 90 + (int)(seed >> 24) % 150;
+        if (y > avoid_y0 && y < avoid_y1 && x > screen.w / 4 && x < screen.w * 3 / 4)
+            continue;
+        uint32_t c = mix(night_at(x, y), 0xe8ecff, b, 255);
+        gfx_fill(R(x, y, 1, 1), c);
+        if (b > 210) {                                  /* the brightest twinkle */
+            uint32_t h = mix(night_at(x, y), 0xe8ecff, b / 3, 255);
+            gfx_fill(R(x - 1, y, 1, 1), h);
+            gfx_fill(R(x + 1, y, 1, 1), h);
+            gfx_fill(R(x, y - 1, 1, 1), h);
+            gfx_fill(R(x, y + 1, 1, 1), h);
+        }
+    }
+}
+
+/* A crescent moon centred at cx, cy, radius r, with a soft halo: the
+ * disc less a disc shifted to the lower left, edges smoothed by 4x4
+ * samples. */
+static void moon(int cx, int cy, int r)
+{
+    int ox = -r * 2 / 5, oy = r / 4, hr = r * 2;
+    for (int y = cy - hr; y <= cy + hr; y++)
+        for (int x = cx - hr; x <= cx + hr; x++) {
+            int lit = 0;
+            for (int k = 0; k < 16; k++) {
+                int sx = (x - cx) * 4 + (k & 3) * 1 - 1, sy = (y - cy) * 4 + (k >> 2) - 1;
+                int in = sx * sx + sy * sy <= 16 * r * r;
+                int bx = sx - ox * 4, by = sy - oy * 4;
+                int out = bx * bx + by * by <= 16 * r * r * 81 / 100;
+                lit += in && !out;
+            }
+            int d2 = (x - cx) * (x - cx) + (y - cy) * (y - cy);
+            uint32_t c = night_at(x, y);
+            if (d2 < hr * hr)                           /* the halo */
+                c = mix(c, 0x3a3f6e, (hr * hr - d2) * 64 / (hr * hr), 255);
+            if (lit)
+                c = mix(c, 0xf1ecd2, lit * 255 / 16, 255);
+            gfx_fill(R(x, y, 1, 1), c);
+        }
+}
+
+/* A "Z" of size z (pixels a side), stroke s, at x, y, faded by t/255. */
+static void zed(int x, int y, int z, int s, int t)
+{
+    uint32_t c = mix(night_at(x, y), 0xc9cff5, t, 255);
+    gfx_fill(R(x, y, z, s), c);
+    gfx_fill(R(x, y + z - s, z, s), c);
+    for (int i = s; i < z - s; i += s)
+        gfx_fill(R(x + z - s - i, y + i, s, s), c);          /* the diagonal */
+}
+
+static void goodbye_logo(const char *what)
+{
+    const struct boot_image *lk = &boot_lockup;
+    int top = (screen.h - lk->h - 60) / 2 - 24;
+    logo_x = (screen.w - lk->w) / 2;
+    logo_y = top < 10 ? 10 : top;
+    glow_cx = screen.w / 2;
+    glow_cy = logo_y + lk->h / 2;
+    glow_r2 = (lk->w * 9 / 10) * (lk->w * 9 / 10);
+    gfx_cursor_show(false);
+    paint_bg(R(0, 0, screen.w, screen.h));
+    for (int k = 1; k <= 8; k++) {
+        uint64_t t = timer_us();
+        draw_image(logo_x, logo_y, lk, k * 32);
+        gfx_present();
+        while (timer_us() - t < 22000)
+            ;
+    }
+    gfx_text((screen.w - gfx_text_width(what)) / 2, logo_y + lk->h + 34, what, BOOT_SOFT);
+    gfx_present();
+}
+
+void bootscreen_restarting(void)
+{
+    goodbye_logo("Restarting...");
+    hello_wait(700000);
+}
+
+void bootscreen_goodbye(void)
+{
+    const struct boot_image *lk = &boot_lockup;
+    goodbye_logo("Shutting down...");
+    hello_wait(800000);
+    for (int k = 7; k >= 0; k--) {                      /* the logo fades */
+        uint64_t t = timer_us();
+        paint_bg(R(0, logo_y + lk->h + 20, screen.w, 40));
+        draw_image(logo_x, logo_y, lk, k * 32);
+        gfx_present();
+        while (timer_us() - t < 22000)
+            ;
+    }
+    for (int k = 1; k <= 12; k++) {                     /* dusk */
+        dusk(k, 12);
+        gfx_present();
+    }
+
+    int w = screen.w, h = screen.h;
+    int sc = (w < h ? w : h) / 240;
+    if (sc < 2)
+        sc = 2;
+    int x0 = (w - 32 * sc) / 2, y0 = h / 2 - 32 * sc + 10;
+    const char *msg = "It is now safe to switch off your computer.";
+    const char *sub = "Ninefold OS " NINEFOLD_VERSION;
+    int msg_y = y0 + 32 * sc + 34;
+    stars(y0 - 80, msg_y + 50);
+    moon(w * 4 / 5, h / 5, (w < h ? w : h) / 28);
+    hello_night = true;
+    hello_draw(x0, y0, sc, true);                       /* asleep */
+    gfx_text((w - gfx_text_width(msg)) / 2, msg_y, msg, 0xdfe3fb);
+    gfx_text((w - gfx_text_width(sub)) / 2, msg_y + 24, sub, 0x6f7398);
+    gfx_present();
+    kprintf("%s\n", msg);
+
+    /* Z's rise from the corner of the screen, one after another, for as
+     * long as the power stays on. */
+    int zx = x0 + 27 * sc, zy = y0 + 4 * sc;
+    rect_t area = R(zx, zy - 22 * sc, 18 * sc, 24 * sc);
+    for (uint32_t frame = 0;; frame++) {
+        uint64_t t = timer_us();
+        for (int y = area.y; y < area.y + area.h; y++)
+            gfx_fill(R(area.x, y, area.w, 1), night_at(0, y));
+        hello_draw(x0, y0, sc, true);                   /* the antenna may be under the area */
+        for (int i = 0; i < 3; i++) {
+            int age = (int)((frame + (uint32_t)i * 40) % 120);       /* 0..119, about 4 s each */
+            int z = sc * 3 + age * sc / 30;
+            int x = zx + age * sc / 10, y = zy - age * sc / 6 - z;
+            int fade = age < 20 ? age * 12 : age > 90 ? (119 - age) * 8 : 240;
+            if (y > area.y && x + z < area.x + area.w)
+                zed(x, y, z, sc > 2 ? sc / 2 + 1 : 1, fade);
+        }
+        gfx_present();
+        while (timer_us() - t < 33000)
+            ;
+    }
 }

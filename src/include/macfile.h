@@ -24,6 +24,7 @@ struct mac_info {
     uint64_t data_off, data_len;    /* AppleSingle / MacBinary: where the data fork is */
     uint64_t rsrc_off, rsrc_len;    /* where the resource fork is (len 0: none) */
     bool has_data;                  /* the data fork is inside this file */
+    bool single;                    /* an AppleSingle file (both forks inside), not AppleDouble */
     char name[192];                 /* the Mac name (MacBinary), UTF-8; "" if none */
     int version;                    /* MacBinary 1, 2 or 3; AppleSingle/Double 1 or 2 */
 };

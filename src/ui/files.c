@@ -312,6 +312,7 @@ static void alias_badge(struct icon32 *ic)
     for (int y = 0; y < 10; y++)
         for (int x = 0; x < 11; x++)
             ic->px[(ICON_SIZE - 10 + y) * ICON_SIZE + x] = art[y][x] == '#' ? 0x202020 : 0xffffff;
+    ic->has_sm = false;                         /* the small icon is this one halved, arrow and all */
 }
 
 static bool icon_for_path(const char *path, struct icon32 *out, int depth);
@@ -522,7 +523,8 @@ static void draw_icon(int x, int y, const struct icon32 *ic, bool selected)
     ui_blit_keyed(x, y, ICON_SIZE, ICON_SIZE, dark.px, ICON_SIZE);
 }
 
-/* The list view's small icon: the large one at half size. */
+/* The list view's small icon: the family's own, else the large one at
+ * half size. */
 static void draw_small_icon(int x, int y, const struct icon32 *ic, bool selected)
 {
     if (!ic)
@@ -1103,12 +1105,12 @@ static void mac_file_info(const struct ent *e, const char *path)
         }
         UseResFile(saved);
     }
-    static const char *const how[] = { "", ", AppleDouble", ", MacBinary" };
+    static const char *const how[] = { "", ", AppleDouble", ", MacBinary", ", AppleSingle" };
     char b[100];
     ksnprintf(b, sizeof b, "%s %s/%s%s%s%s", d->type == FOURCC('A', 'P', 'P', 'L')   ? "Application"
               : d->type == FOURCC('s', 'h', 'l', 'b') ? "Shared library"
                                                       : "Mac file",
-              t, c, how[d->wrap < 3 ? d->wrap : 0], res[0] ? ": " : "", res);
+              t, c, how[d->wrap < 4 ? d->wrap : 0], res[0] ? ": " : "", res);
     set_msg(C_SHADOW, "%s%s", b, "");
 }
 

@@ -24,3 +24,10 @@ void bootscreen_fonts_ready(void);
 /* From a thread: keeps the bar moving until the SD card has been read
  * (or found missing), up to a few seconds; the desktop comes next. */
 void bootscreen_wait_for_storage(void);
+
+/* Restart and Shut Down (0.75): the logo with "Restarting..." (returns
+ * after a moment), or the shutting-down screens and then, for as long as
+ * the power stays on, "It is now safe to switch off your computer." with
+ * the happy computer asleep under a night sky (never returns). */
+void bootscreen_restarting(void);
+void bootscreen_goodbye(void) __attribute__((noreturn));

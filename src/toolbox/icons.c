@@ -30,27 +30,43 @@ uint32_t icon_clut4(uint8_t i)
     return t[i & 15];
 }
 
-bool icon_decode(const uint8_t *icn, Size icn_len, const uint8_t *icl4, Size icl4_len,
-                 const uint8_t *icl8, Size icl8_len, struct icon32 *out)
+/* A family's image of `size` pixels square from its 1-bit image and mask
+ * (`icn`, the mask after it), with 4- or 8-bit colours if given. */
+static bool decode_n(int size, const uint8_t *icn, Size icn_len, const uint8_t *c4, Size c4_len,
+                     const uint8_t *c8, Size c8_len, uint32_t *out)
 {
-    if (!icn || icn_len < 256)
+    int row = size / 8, n = size * size;
+    if (!icn || icn_len < 2 * row * size)
         return false;                       /* no mask */
-    const uint8_t *mask = icn + 128;
-    for (int y = 0; y < ICON_SIZE; y++)
-        for (int x = 0; x < ICON_SIZE; x++) {
-            int i = y * ICON_SIZE + x, bit = 0x80 >> (x & 7), byte = y * 4 + (x >> 3);
+    const uint8_t *mask = icn + row * size;
+    for (int y = 0; y < size; y++)
+        for (int x = 0; x < size; x++) {
+            int i = y * size + x, bit = 0x80 >> (x & 7), byte = y * row + (x >> 3);
             uint32_t c;
             if (!(mask[byte] & bit))
                 c = ICON_CLEAR;
-            else if (icl8 && icl8_len >= 1024)
-                c = icon_clut8(icl8[i]);
-            else if (icl4 && icl4_len >= 512)
-                c = icon_clut4((uint8_t)(icl4[i >> 1] >> ((i & 1) ? 0 : 4)));
+            else if (c8 && c8_len >= n)
+                c = icon_clut8(c8[i]);
+            else if (c4 && c4_len >= n / 2)
+                c = icon_clut4((uint8_t)(c4[i >> 1] >> ((i & 1) ? 0 : 4)));
             else
                 c = (icn[byte] & bit) ? 0x000000 : 0xffffff;
-            out->px[i] = c;
+            out[i] = c;
         }
     return true;
+}
+
+bool icon_decode(const uint8_t *icn, Size icn_len, const uint8_t *icl4, Size icl4_len,
+                 const uint8_t *icl8, Size icl8_len, struct icon32 *out)
+{
+    out->has_sm = false;
+    return decode_n(ICON_SIZE, icn, icn_len, icl4, icl4_len, icl8, icl8_len, out->px);
+}
+
+bool icon_decode_small(const uint8_t *ics, Size ics_len, const uint8_t *ics4, Size ics4_len,
+                       const uint8_t *ics8, Size ics8_len, uint32_t *out)
+{
+    return decode_n(16, ics, ics_len, ics4, ics4_len, ics8, ics8_len, out);
 }
 
 /* One plane of 'il32': a byte n < 0x80 is followed by n + 1 literal
@@ -82,34 +98,52 @@ static Size unpack_plane(const uint8_t *d, Size len, uint8_t *out, int n)
     return i;
 }
 
-bool icon_decode32(const uint8_t *il32, Size il32_len, const uint8_t *l8mk, Size l8mk_len, struct icon32 *out)
+/* A 32-bit image of `npx` pixels ('il32' or 'is32') and its 8-bit mask. */
+static bool decode32_n(int npx, const uint8_t *d32, Size d32_len, const uint8_t *mk, Size mk_len, uint32_t *out)
 {
-    enum { NPX = ICON_SIZE * ICON_SIZE };
-    static uint8_t plane[3][NPX];
-    if (!il32 || !l8mk || l8mk_len < NPX)
+    static uint8_t plane[3][ICON_SIZE * ICON_SIZE];
+    if (!d32 || !mk || mk_len < npx)
         return false;
     Size pos = 0;
-    if (il32_len == 4 * NPX)                    /* uncompressed ARGB, as some tools write it */
-        for (int i = 0; i < NPX; i++)
+    if (d32_len == 4 * npx)                     /* uncompressed ARGB, as some tools write it */
+        for (int i = 0; i < npx; i++)
             for (int c = 0; c < 3; c++)
-                plane[c][i] = il32[4 * i + 1 + c];
+                plane[c][i] = d32[4 * i + 1 + c];
     else
         for (int c = 0; c < 3; c++) {
-            Size used = unpack_plane(il32 + pos, il32_len - pos, plane[c], NPX);
+            Size used = unpack_plane(d32 + pos, d32_len - pos, plane[c], npx);
             if (!used)
                 return false;
             pos += used;
         }
-    for (int i = 0; i < NPX; i++) {
-        uint32_t a = l8mk[i];
-        out->px[i] = a ? (255 - a) << 24 | (uint32_t)plane[0][i] << 16 | (uint32_t)plane[1][i] << 8 | plane[2][i]
-                       : ICON_CLEAR;
+    for (int i = 0; i < npx; i++) {
+        uint32_t a = mk[i];
+        out[i] = a ? (255 - a) << 24 | (uint32_t)plane[0][i] << 16 | (uint32_t)plane[1][i] << 8 | plane[2][i]
+                   : ICON_CLEAR;
     }
     return true;
 }
 
+bool icon_decode32(const uint8_t *il32, Size il32_len, const uint8_t *l8mk, Size l8mk_len, struct icon32 *out)
+{
+    out->has_sm = false;
+    return decode32_n(ICON_SIZE * ICON_SIZE, il32, il32_len, l8mk, l8mk_len, out->px);
+}
+
+bool icon_decode32_small(const uint8_t *is32, Size is32_len, const uint8_t *s8mk, Size s8mk_len, uint32_t *out)
+{
+    return decode32_n(16 * 16, is32, is32_len, s8mk, s8mk_len, out);
+}
+
 void icon_half(const struct icon32 *ic, uint32_t out[16 * 16], bool darken)
 {
+    if (ic->has_sm) {
+        for (int i = 0; i < 16 * 16; i++) {
+            uint32_t c = ic->sm[i];
+            out[i] = darken && c != ICON_CLEAR ? (c & 0xff000000u) | ((c >> 1) & 0x7f7f7f) : c;
+        }
+        return;
+    }
     for (int sy = 0; sy < 16; sy++)
         for (int sx = 0; sx < 16; sx++) {
             uint32_t r = 0, g = 0, b = 0, a = 0;
@@ -140,7 +174,29 @@ static const uint8_t *res(ResType t, int16_t id, bool one_deep, Size *len)
 
 #define RT(a, b, c, d) ((ResType)(a) << 24 | (ResType)(b) << 16 | (ResType)(c) << 8 | (ResType)(d))
 
-bool icon_get_family(int16_t id, bool one_deep, struct icon32 *out)
+/* The family's small image into out->sm, if it has one. */
+static void get_small(int16_t id, bool one_deep, struct icon32 *out)
+{
+    Size n32 = 0, nm = 0;
+    out->has_sm = false;
+    if (res(RT('i', 's', '3', '2'), id, one_deep, &n32) && res(RT('s', '8', 'm', 'k'), id, one_deep, &nm)) {
+        const uint8_t *d = res(RT('i', 's', '3', '2'), id, one_deep, &n32);
+        const uint8_t *m = res(RT('s', '8', 'm', 'k'), id, one_deep, &nm);
+        if ((out->has_sm = icon_decode32_small(d, n32, m, nm, out->sm)))
+            return;
+    }
+    Size n1 = 0, n4 = 0, n8 = 0;
+    if (!res(RT('i', 'c', 's', '#'), id, one_deep, &n1))
+        return;
+    bool has4 = res(RT('i', 'c', 's', '4'), id, one_deep, &n4) != NULL;
+    bool has8 = res(RT('i', 'c', 's', '8'), id, one_deep, &n8) != NULL;
+    const uint8_t *ics = res(RT('i', 'c', 's', '#'), id, one_deep, &n1);
+    const uint8_t *s4 = has4 ? res(RT('i', 'c', 's', '4'), id, one_deep, &n4) : NULL;
+    const uint8_t *s8 = has8 ? res(RT('i', 'c', 's', '8'), id, one_deep, &n8) : NULL;
+    out->has_sm = icon_decode_small(ics, n1, s4, n4, s8, n8, out->sm);
+}
+
+static bool get_large(int16_t id, bool one_deep, struct icon32 *out)
 {
     /* The 32-bit image if there is one. Look resources up first, then
      * read them: a resource load can move memory, so pointers are fetched
@@ -161,6 +217,14 @@ bool icon_get_family(int16_t id, bool one_deep, struct icon32 *out)
     const uint8_t *l4 = has4 ? res(RT('i', 'c', 'l', '4'), id, one_deep, &n4) : NULL;
     const uint8_t *l8 = has8 ? res(RT('i', 'c', 'l', '8'), id, one_deep, &n8) : NULL;
     return icon_decode(icn, n1, l4, n4, l8, n8, out);
+}
+
+bool icon_get_family(int16_t id, bool one_deep, struct icon32 *out)
+{
+    if (!get_large(id, one_deep, out))
+        return false;
+    get_small(id, one_deep, out);
+    return true;
 }
 
 static int16_t be16s(const uint8_t *p) { return (int16_t)be16(p); }
@@ -250,6 +314,11 @@ void icon_darken(struct icon32 *ic)
         if (c != ICON_CLEAR)
             ic->px[i] = (c & 0xff000000u) | ((c >> 1) & 0x7f7f7f);
     }
+    for (int i = 0; ic->has_sm && i < 16 * 16; i++) {
+        uint32_t c = ic->sm[i];
+        if (c != ICON_CLEAR)
+            ic->sm[i] = (c & 0xff000000u) | ((c >> 1) & 0x7f7f7f);
+    }
 }
 
 void icon_tint(struct icon32 *ic, uint32_t rgb)
@@ -262,5 +331,12 @@ void icon_tint(struct icon32 *ic, uint32_t rgb)
             continue;
         uint32_t r = ((c >> 16) & 0xff) * m[0] / 255, g = ((c >> 8) & 0xff) * m[1] / 255, b = (c & 0xff) * m[2] / 255;
         ic->px[i] = (c & 0xff000000u) | r << 16 | g << 8 | b;
+    }
+    for (int i = 0; ic->has_sm && i < 16 * 16; i++) {
+        uint32_t c = ic->sm[i];
+        if (c == ICON_CLEAR || (c >> 24) >= 0x80)
+            continue;
+        uint32_t r = ((c >> 16) & 0xff) * m[0] / 255, g = ((c >> 8) & 0xff) * m[1] / 255, b = (c & 0xff) * m[2] / 255;
+        ic->sm[i] = (c & 0xff000000u) | r << 16 | g << 8 | b;
     }
 }

@@ -169,9 +169,17 @@ static bool ends_ci(const char *s, const char *ext)
     return true;
 }
 
-/* An entry's Mac name: a MacBinary file is shown without its ".bin". */
+/* An entry's Mac name: a MacBinary file is shown without its ".bin", an
+ * AppleSingle one without its ".as". */
 static void ent_name(const struct vfs_dirent *d, uint8_t out[32])
 {
+    if (d->wrap == VFS_APPLESINGLE && (ends_ci(d->name, ".as") || ends_ci(d->name, ".applesingle"))) {
+        char b[256];
+        ksnprintf(b, sizeof b, "%s", d->name);
+        b[strlen(b) - (ends_ci(b, ".as") ? 3 : 12)] = 0;
+        fm_mac_name(b, out);
+        return;
+    }
     if (d->wrap == VFS_MACBINARY && (ends_ci(d->name, ".bin") || ends_ci(d->name, ".macbin"))) {
         char b[256];
         ksnprintf(b, sizeof b, "%s", d->name);
@@ -753,7 +761,7 @@ static OSErr open_file(struct fm_proc *p, struct where *w, bool rsrc, int8_t per
         return fnfErr;
     if (w->d.dir)
         return notAFileErr;
-    bool can = writable(w->vol) && w->d.wrap != VFS_MACBINARY;
+    bool can = writable(w->vol) && w->d.wrap != VFS_MACBINARY && w->d.wrap != VFS_APPLESINGLE;
     bool want = perm == fsWrPerm || perm == fsRdWrPerm || perm == fsRdWrShPerm;
     if (want && !can)
         return wPrErr;

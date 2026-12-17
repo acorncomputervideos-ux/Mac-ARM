@@ -213,9 +213,15 @@ static bool ends_with_ci(const char *name, const char *ext)
     return n > k && ieq_n(name + n - k, ext, k);
 }
 
-static bool macbinary_name(const char *name)
+/* A one-file Mac format by its name: MacBinary (".bin", ".macbin") or,
+ * since 0.75, AppleSingle (".as", ".applesingle"); VFS_PLAIN if neither. */
+static enum vfs_wrap onefile_kind(const char *name)
 {
-    return ends_with_ci(name, ".bin") || ends_with_ci(name, ".macbin");
+    if (ends_with_ci(name, ".bin") || ends_with_ci(name, ".macbin"))
+        return VFS_MACBINARY;
+    if (ends_with_ci(name, ".as") || ends_with_ci(name, ".applesingle"))
+        return VFS_APPLESINGLE;
+    return VFS_PLAIN;
 }
 
 static const char *base_name(const char *rel)
@@ -251,7 +257,8 @@ static int fat_rd(void *ctx, uint64_t off, void *buf, uint32_t n)
     return fat_read(f, buf, n) == (int)n ? 0 : E_IO;
 }
 
-/* Open a FAT file and parse it as AppleDouble (sidecar) or MacBinary.
+/* Open a FAT file and parse it as AppleDouble (sidecar), MacBinary or
+ * AppleSingle.
  * On success the file stays open in *fp. */
 static int fat_mac_open(struct fat_vol *fv, const char *rel, enum vfs_wrap kind,
                         struct mac_info *mi, struct fat_file **fp)
@@ -267,10 +274,9 @@ static int fat_mac_open(struct fat_vol *fv, const char *rel, enum vfs_wrap kind,
     struct fat_file *f = fat_open(fv, p, FAT_O_READ, &r);
     if (!f)
         return r;
-    r = kind == VFS_APPLEDOUBLE ? mf_apple_double(fat_rd, f, fat_size(f), mi)
-                                : mf_macbinary(fat_rd, f, fat_size(f), mi);
-    /* a "._" file must be AppleDouble, not AppleSingle */
-    if (!r && kind == VFS_APPLEDOUBLE && mi->has_data)
+    r = kind == VFS_MACBINARY ? mf_macbinary(fat_rd, f, fat_size(f), mi) : mf_apple_double(fat_rd, f, fat_size(f), mi);
+    /* a "._" file must be AppleDouble, not AppleSingle, and the other way round */
+    if (!r && kind != VFS_MACBINARY && (kind == VFS_APPLEDOUBLE) == mi->single)
         r = E_BADFS;
     if (r) {
         fat_close(f);
@@ -293,8 +299,8 @@ static void fat_mac_info(struct fat_vol *fv, const char *rel, int sidecar, struc
     if (sidecar != 0 && !fat_mac_open(fv, rel, VFS_APPLEDOUBLE, mi, &f)) {
         e->wrap = VFS_APPLEDOUBLE;
         e->rsrc_size = mi->rsrc_len;
-    } else if (macbinary_name(e->name) && !fat_mac_open(fv, rel, VFS_MACBINARY, mi, &f)) {
-        e->wrap = VFS_MACBINARY;
+    } else if (onefile_kind(e->name) && !fat_mac_open(fv, rel, onefile_kind(e->name), mi, &f)) {
+        e->wrap = onefile_kind(e->name);
         e->size = mi->data_len;
         e->rsrc_size = mi->rsrc_len;
     } else {
@@ -382,7 +388,7 @@ static int fat_list_mac(struct vfs_volume *v, const char *rel,
             if (b.e[j].name[0] == '.' && b.e[j].name[1] == '_' && !b.e[j].dir &&
                 ieq_n(b.e[j].name + 2, e->name, (int)strlen(b.e[j].name + 2)))
                 sidecar = 1;
-        if (!sidecar && !macbinary_name(e->name))
+        if (!sidecar && !onefile_kind(e->name))
             continue;
         ksnprintf(p, 600, "%s/%s", rel, e->name);
         fat_mac_info(v->fat, p, sidecar, e);
@@ -543,15 +549,15 @@ struct vfs_file *vfs_open(const char *path, enum vfs_fork fork, int *err)
             struct mac_info mi;
             memset(&mi, 0, sizeof mi);
             if (fork == VFS_RSRC) {
-                /* the resource fork: from "._name", else from a MacBinary file */
+                /* the resource fork: from "._name", else from a MacBinary or AppleSingle file */
                 r = fat_mac_open(v->fat, rel, VFS_APPLEDOUBLE, &mi, &f->fat);
-                if (r && macbinary_name(rel))
-                    r = fat_mac_open(v->fat, rel, VFS_MACBINARY, &mi, &f->fat);
+                if (r && onefile_kind(rel))
+                    r = fat_mac_open(v->fat, rel, onefile_kind(rel), &mi, &f->fat);
                 if (r)
                     r = E_NOENT;
                 f->base = mi.rsrc_off;
                 f->len = mi.rsrc_len;
-            } else if (macbinary_name(rel) && !fat_mac_open(v->fat, rel, VFS_MACBINARY, &mi, &f->fat)) {
+            } else if (onefile_kind(rel) && !fat_mac_open(v->fat, rel, onefile_kind(rel), &mi, &f->fat)) {
                 f->base = mi.data_off;
                 f->len = mi.data_len;
             } else {
@@ -700,7 +706,7 @@ static int mac_writable(const char *path, struct vfs_volume **v, const char **re
         return r;
     if (d->dir)
         return E_ISDIR;
-    return d->wrap == VFS_MACBINARY ? E_RDONLY : 0;    /* would need repacking */
+    return d->wrap == VFS_MACBINARY || d->wrap == VFS_APPLESINGLE ? E_RDONLY : 0;    /* would need repacking */
 }
 
 int vfs_write_fork(const char *path, enum vfs_fork fork, const void *buf, uint32_t len)
@@ -773,13 +779,16 @@ static char *join(const char *dir, const char *name)
     return p;
 }
 
-/* A name FAT can hold for item `d`: a MacBinary file loses its ".bin"
- * (it is unpacked), characters FAT refuses become "_". */
+/* A name FAT can hold for item `d`: a MacBinary or AppleSingle file
+ * loses its ".bin" or ".as" (it is unpacked), characters FAT refuses
+ * become "_". */
 static void fat_name_for(const struct vfs_dirent *d, char *out, int cap)
 {
     int n = (int)strlen(d->name);
     if (d->wrap == VFS_MACBINARY && n > 4 && ieq_n(d->name + n - 4, ".bin", 4))
         n -= 4;
+    if (d->wrap == VFS_APPLESINGLE && n > 3 && ieq_n(d->name + n - 3, ".as", 3))
+        n -= 3;
     if (n > cap - 1)
         n = cap - 1;
     for (int i = 0; i < n; i++) {

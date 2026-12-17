@@ -441,6 +441,9 @@ must get home, and gives a few jobs to hand out:
 | Tunneller | 4 | digs straight ahead through earth or bricks |
 | Digger | 5 | digs straight down |
 
+The best number got home on each level is kept in a small file beside the game,
+*Waddlers Scores*, and shown on the level's opening card.
+
 Pick a job (its button, or its key), then click a walker. Rock can't be
 dug: a Tunneller or Digger who hits it stops. There are six levels
 (First Steps, Mind the Gap, Underground, Wall to Wall, Long Drop, Odd

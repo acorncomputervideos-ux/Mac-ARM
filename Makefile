@@ -230,7 +230,7 @@ test: $(BUILD)/System.rsrc $(BUILD)/ROM.rsrc $(BUILD)/apps/Sketch.elf $(M68K_APP
 	$(BUILD)/tests/test_hfs $(BUILD)/tests/hfs > $(BUILD)/tests/hfs.log || { cat $(BUILD)/tests/hfs.log; exit 1; }
 	@grep -E "overflow|damaged|hfs:" $(BUILD)/tests/hfs.log
 	python3 tests/host/mk_mac_tests.py $(BUILD)/tests/vfs $(BUILD)/tests/hfs
-	$(HOSTCC) -std=c11 -O1 -Wall -Wextra -Isrc/include tests/host/test_vfs.c src/kernel/vfs.c src/kernel/fat.c src/kernel/hfs.c src/kernel/partition.c src/kernel/macfile.c src/kernel/macroman.c -o $(BUILD)/tests/test_vfs
+	$(HOSTCC) -std=c11 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined -Isrc/include tests/host/test_vfs.c src/kernel/vfs.c src/kernel/fat.c src/kernel/hfs.c src/kernel/partition.c src/kernel/macfile.c src/kernel/macroman.c -o $(BUILD)/tests/test_vfs
 	$(BUILD)/tests/test_vfs $(BUILD)/tests/vfs > $(BUILD)/tests/vfs.log || { cat $(BUILD)/tests/vfs.log; exit 1; }
 	@if command -v fsck.fat >/dev/null; then fsck.fat -n $(BUILD)/tests/vfs/after.img | tail -1; fi
 	@if command -v mtype >/dev/null && test -f $(BUILD)/tests/vfs/after.img; then python3 tests/host/check_copies.py $(BUILD)/tests/vfs/after.img; fi

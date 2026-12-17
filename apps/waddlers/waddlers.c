@@ -428,6 +428,8 @@ static int alive(void)
     return n;
 }
 
+static void level_finished(void);
+
 static void tick(void)
 {
     const struct level *L = &levels[lvl];
@@ -466,8 +468,61 @@ static void tick(void)
         if (++alldone_t > 15) {
             level_over = true;
             still_drawn = false;
+            level_finished();
             tone(saved >= L->need ? 79 : 48, 400);
         }
+    }
+}
+
+/* ---- best scores ---- */
+/* The most walkers got home on each level, kept in a small file beside the
+ * game: "Waddlers Scores", 'WdS1' then one byte a level. */
+static uint8_t best[NLEVELS];
+static bool new_best;
+static const uint8_t scores_name[] = "\x0f" "Waddlers Scores";
+
+static void load_best(void)
+{
+    FSSpec spec;
+    int16_t ref;
+    if (FSMakeFSSpec(0, 0, scores_name, &spec) != noErr || FSpOpenDF(&spec, fsRdPerm, &ref) != noErr)
+        return;
+    uint8_t buf[4 + NLEVELS];
+    int32_t n = sizeof buf;
+    FSRead(ref, &n, buf);
+    FSClose(ref);
+    if (n >= 4 && !memcmp(buf, "WdS1", 4))
+        for (int i = 0; i < NLEVELS && 4 + i < n; i++)
+            best[i] = buf[4 + i] <= levels[i].count ? buf[4 + i] : 0;
+}
+
+static void save_best(void)
+{
+    FSSpec spec;
+    int16_t ref;
+    OSErr e = FSMakeFSSpec(0, 0, scores_name, &spec);
+    if (e != noErr && e != fnfErr)
+        return;
+    e = FSpCreate(&spec, 0x4E665764 /* 'NfWd' */, 0x5764536B /* 'WdSk' */, smSystemScript);
+    if ((e != noErr && e != dupFNErr) || FSpOpenDF(&spec, fsRdWrPerm, &ref) != noErr) {
+        kprintf("Waddlers: can't save the best scores (error %d)\n", e);
+        return;
+    }
+    uint8_t buf[4 + NLEVELS];
+    memcpy(buf, "WdS1", 4);
+    memcpy(buf + 4, best, NLEVELS);
+    int32_t n = sizeof buf;
+    FSWrite(ref, &n, buf);
+    SetEOF(ref, sizeof buf);
+    FSClose(ref);
+}
+
+static void level_finished(void)
+{
+    new_best = saved > best[lvl];
+    if (new_best) {
+        best[lvl] = (uint8_t)saved;
+        save_best();
     }
 }
 
@@ -689,11 +744,15 @@ static void draw_banner(void)
     char a[96], b[96];
     if (level_over) {
         bool won = saved >= L->need;
-        ksnprintf(a, sizeof a, won ? "Well done! %d of %d got home." : "Only %d of %d got home.", saved, L->count);
+        ksnprintf(a, sizeof a, won ? "Well done! %d of %d got home.%s" : "Only %d of %d got home.%s", saved, L->count,
+                  new_best && saved ? " A new best!" : "");
         ksnprintf(b, sizeof b, won ? (lvl + 1 < NLEVELS ? "Click for the next level." : "That was the last level!")
                                    : "You needed %d. Click to try again.", L->need);
     } else if (intro > 0) {
-        ksnprintf(a, sizeof a, "Level %d: %s", lvl + 1, L->name);
+        if (best[lvl])
+            ksnprintf(a, sizeof a, "Level %d: %s   (best %d)", lvl + 1, L->name, best[lvl]);
+        else
+            ksnprintf(a, sizeof a, "Level %d: %s", lvl + 1, L->name);
         ksnprintf(b, sizeof b, "%s Get %d of %d home.", L->hint, L->need, L->count);
     } else {
         return;
@@ -914,6 +973,7 @@ int main(void)
     SelectWindow(win);
     if (SndNewChannel(&chan, squareWaveSynth, 0, 0) != noErr)
         chan = 0;
+    load_best();
     set_level(0);
 
     uint32_t last = TickCount();

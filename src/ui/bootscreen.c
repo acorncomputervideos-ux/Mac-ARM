@@ -1,5 +1,6 @@
 /*
- * The start-up screen (original code). The artwork is the project's own
+ * The start-up screen (original code). First, for a moment, a happy
+ * computer on a grey screen (hello(), below). The artwork is the project's own
  * (art/brand), turned into palette + run-length data by tools/bootart.py;
  * the icons of the start-up row are drawn by tools/icons.py.
  *
@@ -246,9 +247,103 @@ static void draw_version(void)
         gfx_text(screen.w - w - 20, screen.h - 34, ver, BOOT_FAINT);
 }
 
+/* ---- Hello: a happy computer on a grey screen, before the logo (0.74) ----
+ * In the spirit of the classic Mac's start-up face, but Ninefold's own
+ * drawing (a monitor on a stand, with a keyboard and an antenna), made
+ * for this project; no Apple artwork. # outline, . case, g shade,
+ * w screen, o light, p cheeks. */
+static const char *const hello_art[32] = {
+    "                      ##        ",
+    "                     #oo#       ",
+    "                     #oo#       ",
+    "                      ##        ",
+    "                     #          ",
+    "     ######################     ",
+    "    #......................#    ",
+    "   #.......................g#   ",
+    "   #...##################..g#   ",
+    "   #..#wwwwwwwwwwwwwwwwww#.g#   ",
+    "   #..#wwwwwwwwwwwwwwwwww#.g#   ",
+    "   #..#wwww##wwwwww##wwww#.g#   ",
+    "   #..#wwww##wwwwww##wwww#.g#   ",
+    "   #..#wwwwwwwwwwwwwwwwww#.g#   ",
+    "   #..#wwpw#wwwwwwww#wpww#.g#   ",
+    "   #..#wwwww#wwwwww#wwwww#.g#   ",
+    "   #..#wwwwww######wwwwww#.g#   ",
+    "   #..#wwwwwwwwwwwwwwwwww#.g#   ",
+    "   #..#wwwwwwwwwwwwwwwwww#.g#   ",
+    "   #...##################..g#   ",
+    "   #....................o..g#   ",
+    "    #gggggggggggggggggggggg#    ",
+    "     ######################     ",
+    "             #....#             ",
+    "             #....#             ",
+    "   ##########################   ",
+    "  #..........................#  ",
+    "  #.#.#.#.#.#.#.#.#.#.#.#.#..#  ",
+    "  #..#.#.#.#.#.#.#.#.#.#.#...#  ",
+    "  #.......gggggggggggg.......#  ",
+    "   ##########################   ",
+    "                                ",
+};
+#define HELLO_GREY 0xc9c9cf
+
+static uint32_t hello_colour(char c)
+{
+    switch (c) {
+    case '#': return 0x000000;
+    case '.': return 0xeeeeee;
+    case 'g': return 0x999999;
+    case 'w': return 0xffffff;
+    case 'o': return 0x5ac86e;
+    case 'p': return 0xf096aa;
+    default:  return HELLO_GREY;
+    }
+}
+
+/* Each art pixel as an s x s square; blink: the eyes as closed lids. */
+static void hello_draw(int x0, int y0, int s, bool blink)
+{
+    for (int y = 0; y < 32; y++)
+        for (int x = 0; x < 32; x++) {
+            char c = hello_art[y][x];
+            bool eye = (x == 11 || x == 12 || x == 19 || x == 20) && (y == 11 || y == 12);
+            if (eye && blink)
+                c = y == 12 ? '#' : 'w';
+            gfx_fill(R(x0 + x * s, y0 + y * s, s, s), hello_colour(c));
+        }
+}
+
+static void hello_wait(uint64_t us)
+{
+    uint64_t t = timer_us();
+    while (timer_us() - t < us)
+        ;
+}
+
+static void hello(void)
+{
+    int w = screen.w, h = screen.h;
+    int s = (w < h ? w : h) / 240;          /* 3 at 1024 x 768, 4 at 1080 lines */
+    if (s < 2)
+        s = 2;
+    int x0 = (w - 32 * s) / 2, y0 = (h - 32 * s) / 2 - 16;
+    gfx_fill(R(0, 0, w, h), HELLO_GREY);
+    hello_draw(x0, y0, s, false);
+    gfx_present();
+    hello_wait(700000);
+    hello_draw(x0, y0, s, true);            /* a wink of both eyes */
+    gfx_present();
+    hello_wait(140000);
+    hello_draw(x0, y0, s, false);
+    gfx_present();
+    hello_wait(600000);
+}
+
 void bootscreen_begin(void)
 {
     int w = screen.w, h = screen.h;
+    hello();
     const struct boot_image *lk = &boot_lockup, *mk = &boot_maker;
     int block_h = lk->h + 30 + BAR_H + 16 + TEXT_H;     /* lockup, gap, bar, gap, text */
     int top = (h - block_h) / 2 - 24;

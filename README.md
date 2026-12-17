@@ -224,6 +224,7 @@ the SD card. There is no Linux underneath, and it is not SheepShaver.
 > Ninefold System, Grotesque, Book, Rounded, Casual, Future and a crisp
 > Pixel font, all from fonts under the SIL Open Font License
 > ([docs/TOOLBOX.md](docs/TOOLBOX.md#the-system-font-choice-074)).
+> A smiling computer now greets you for a moment before the logo.
 > New in 0.73, the six open-source programs of the second compatibility
 > set were built and run: mill, csend, flynn, mac68Player and the
 > cydintosh programs (68k) and the Aura web browser (PowerPC) all start.
@@ -271,8 +272,12 @@ the SD card. There is no Linux underneath, and it is not SheepShaver.
 
 **The logo** is the Ninefold OS "9" face, with the Indigo Computers
 mark. Both were supplied by the project's owner ([art/brand](art/brand/README.md)).
-Ninefold shows them on its start-up screen, which is up from the moment
-the display is on until the desktop is ready
+Since 0.74 a happy computer comes first: for about a second and a half
+the display shows a smiling computer on a grey screen, which blinks
+once, in the spirit of the classic Mac's start-up face but a drawing of
+Ninefold's own (a monitor on a stand, with a keyboard and an antenna;
+`hello()` in `src/ui/bootscreen.c`). Then Ninefold shows its logo on its
+start-up screen, which is up until the desktop is ready
 ([a recording in QEMU](docs/media/ninefold-boot.mp4),
 [a still](docs/media/ninefold-boot-screen.png)): the logo fades in on a
 soft gradient, a bar in the logo's indigo-to-amber colours fills, the

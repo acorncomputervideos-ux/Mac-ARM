@@ -628,6 +628,7 @@ static int16_t launch(int16_t rf, const char *name)
     for (WindowPtr w; (w = wm_first_window()) != 0;)
         IsDialogWindow(w) ? DisposeDialog(w) : DisposeWindow(w);
     ClearMenuBar();
+    DrawMenuBar();                      /* as the Process Manager does */
     int r = load_any(&app, rf, name, why, sizeof why);
     CHECK(r == 0, "%s: load: %s", name, why);
     return (int16_t)r;

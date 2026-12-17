@@ -357,7 +357,7 @@ title) and pixel by pixel after `pdftoppm` renders it.
 
 ## Date and time (`src/kernel/clock.c`)
 
-- The Pi 400 has no battery-backed clock and Ninefold has no network, so
+- The Pi 400 has no battery-backed clock and Ninefold doesn't fetch network time, so
   the time is an offset from the ARM generic timer. It is saved as
   `clock.time` (Mac seconds) when set, every 15 minutes, and at Restart
   and Shut Down; at start the clock carries on from it. Time spent

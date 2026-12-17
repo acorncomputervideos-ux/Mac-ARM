@@ -74,8 +74,8 @@ enum {
     LM_ResLoad = 0xA5E, LM_CPUFlag = 0x12F,
 };
 
-/* There is no clock: the date starts at 1 January 2026 when Ninefold
- * starts (seconds from 1 January 1904, the Mac's epoch). */
+/* Ninefold's clock (src/kernel/clock.c), in seconds from 1 January 1904,
+ * the Mac's epoch */
 static uint32_t now_secs(void)
 {
     uint32_t t;

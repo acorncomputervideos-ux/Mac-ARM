@@ -197,8 +197,9 @@ only run software you have the right to use.
 | `ROM85` | $3FFF: a 128K ROM or later with Color QuickDraw |
 
 The 68k code runs in supervisor state, as applications did on a real
-68k Mac. The clock (`Time`, `ReadDateTime`) starts at 1 January 2026 at
-boot; Ninefold has no real-time clock yet.
+68k Mac. The clock (`Time`, `ReadDateTime`) is Ninefold's own, set in
+Date & Time and kept across restarts ([TOOLBOX.md](TOOLBOX.md#date-and-time-srckernelclockc));
+the Pi 400 has no battery clock, so time spent switched off is lost.
 
 ## Files
 
@@ -1617,6 +1618,11 @@ asked to quit, and nothing was sent to Courier.
   globals the Segment Loader would set up are not loaded. Retro68
   applications set up their own and run; applications built with MPW or
   THINK C have not been tried.
-* **Speed.** The interpreter decodes every instruction; it is fast
-  enough for simple programs, not for games.
-* **No real-time clock**, as above.
+* **Speed.** Since 0.53 most 68k code is translated to ARM code as it
+  runs ([M68K.md](M68K.md#the-translator-053)); what the translator
+  leaves (the FPU, bit fields, 32-bit multiplies and divides, shifts by
+  a register, BCD and a few more) goes through the interpreter one
+  instruction at a time. Programs that spend their time in those run
+  slower. No game has been measured against a real Mac.
+* **No battery clock**, as above: after a power-off the time is behind
+  until it is set again.

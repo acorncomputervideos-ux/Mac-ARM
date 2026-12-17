@@ -11,7 +11,7 @@ not use it as its product name).
  |  PPC (PEF/CFM)   68k (CODE)     |  full PowerPC Mac emulator     |
  |      |               |          |  running the user's own        |
  |  PPC engine      68k engine     |  Mac OS 9 + Mac OS ROM         |
- |  interp -> JIT   (Musashi)      |                                |
+ |  interp -> JIT   interp -> JIT  |                                |
  |      +--- Mixed Mode / ABI thunks (big-endian <-> native) ---+   |
  +------------------------------------------------------------------+
  |  Toolbox - clean-room, native ARM C                              |
@@ -77,16 +77,19 @@ artwork is copied; our pixmaps are drawn from scratch.
   `InterfaceLib` etc. are bound to native thunks.
 * **PPC engine** – interpreter, then an AArch64 JIT (basic-block
   translation, register allocation of the 32 GPRs, lazy CR flags).
-* **68k engine** – Musashi-style interpreter; A-line traps dispatch to the
-  native Toolbox.
+* **68k engine** – Ninefold's own interpreter, then an AArch64 translator
+  (both written from Motorola's manuals; no Musashi code); A-line traps
+  dispatch to the native Toolbox.
 * **Mixed Mode** – routine descriptors switch between PPC, 68k and native.
 
 ## Language and toolchain
 
 * **C11** (freestanding) for kernel, drivers, Toolbox. It matches the C/Pascal
-  shape of the Mac APIs and the reference code we'll learn from (Circle,
-  Musashi, Executor). Rust is a reasonable alternative for drivers later,
-  but one language keeps a small project manageable.
+  shape of the Mac APIs. (This plan once named Circle, Musashi and
+  Executor as code to learn from. None of their code is in Ninefold;
+  each subsystem's doc names the sources it was written from.) Rust is a
+  reasonable alternative for drivers later, but one language keeps a
+  small project manageable.
 * **AArch64 assembly** for boot, vectors, context switch, JIT stubs.
 * **LLVM toolchain**: clang + ld.lld + llvm-objcopy. One compiler,
   identical on macOS and Linux. (`brew install llvm lld`)

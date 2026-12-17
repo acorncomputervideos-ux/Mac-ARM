@@ -7,7 +7,7 @@
 
 static const struct theme themes[] = {
     /*  name        plat      light     dark      track     pressed   hilite    fill      text      picture */
-    { "Platinum", 0xdddddd, 0xeeeeee, 0x999999, 0xbbbbbb, 0x666666, 0x3355cc, 0x5577cc, 0xccccff, "Platinum Arc" },
+    { "Platinum", 0xdddddd, 0xeeeeee, 0x999999, 0xbbbbbb, 0x666666, 0x3355cc, 0x5577cc, 0xccccff, "Ninefold" },
     { "Graphite", 0xdadbdd, 0xecedef, 0x95989e, 0xb8bbc1, 0x60646b, 0x56606e, 0x7a8494, 0xd2d7df, "Blue Horizons" },
     { "Sage",     0xd8dfd4, 0xe9eee6, 0x919c8d, 0xb4beb0, 0x5d6a59, 0x3c7649, 0x5a9a68, 0xcfe6d2, "Autumn Woodland" },
     { "Sand",     0xe1dbcd, 0xefeadf, 0xa19886, 0xc3bba8, 0x6f6655, 0x9c5426, 0xc07840, 0xf2d8bf, "Desert Light" },
@@ -21,7 +21,7 @@ static const struct theme themes[] = {
 #define N_THEMES (int)(sizeof themes / sizeof themes[0])
 
 struct theme ui_theme = {
-    "Platinum", 0xdddddd, 0xeeeeee, 0x999999, 0xbbbbbb, 0x666666, 0x3355cc, 0x5577cc, 0xccccff, "Platinum Arc",
+    "Platinum", 0xdddddd, 0xeeeeee, 0x999999, 0xbbbbbb, 0x666666, 0x3355cc, 0x5577cc, 0xccccff, "Ninefold",
 };
 static int current;
 

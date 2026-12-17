@@ -3,7 +3,7 @@
  * control panel. Settings live in /boot/ninefold/settings.txt:
  *
  *   desktop.color = 6670b4              RRGGBB
- *   desktop.picture = ninefold/Desktop Pictures/Platinum Arc.jpg
+ *   desktop.picture = ninefold/Desktop Pictures/Ninefold.jpg
  *                         (relative to /boot, or a full path like /VOL/x.bmp;
  *                          a BMP or a JPEG)
  *   desktop.picture.mode = fill | tile | center | none

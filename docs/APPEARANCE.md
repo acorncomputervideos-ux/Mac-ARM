@@ -23,11 +23,15 @@ card in `ninefold/Desktop Pictures`:
 
 | Theme | Picture | Theme | Picture |
 |---|---|---|---|
-| Platinum | Platinum Arc | Ocean | Glass Tides |
+| Platinum | Ninefold | Ocean | Glass Tides |
 | Graphite | Blue Horizons | Dusk | Coastal Dusk |
 | Sage | Autumn Woodland | Mist | Mountain Mist |
 | Sand | Desert Light | Aurora | Aurora Night |
 | Lavender | Lavender Flow | Midnight | Midnight Water |
+
+Since 0.77 Platinum, the default, has "Ninefold": the Ninefold OS logo on
+lavender folds of paper (`tools/ninefoldwall.py`). "Platinum Arc", its
+picture before, is still in `Desktop Pictures`.
 
 The **Appearance** control panel (Apple menu) lists the themes with a
 sample. Choosing one changes the colours and, while *Theme sets the

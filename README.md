@@ -219,6 +219,8 @@ the SD card. There is no Linux underneath, and it is not SheepShaver.
 > Since 0.71 a stress test opens all 14 bundled programs together and
 > quits them, round after round, checking that memory comes back
 > ([docs/COMPAT.md](docs/COMPAT.md#many-programs-at-once-the-stress-test)).
+> New in 0.77: a new default desktop picture, "Ninefold", with the
+> Ninefold OS logo ([docs/APPEARANCE.md](docs/APPEARANCE.md)).
 > New in 0.76: BinHex files (`.hqx`, as old Mac archives offer their
 > downloads) open as Mac files, programs too, with no unpacking, shown
 > without their `.hqx` (0.76.1), and open faster (0.76.2) ([docs/FILESYSTEM.md](docs/FILESYSTEM.md)); Waddlers keeps your best

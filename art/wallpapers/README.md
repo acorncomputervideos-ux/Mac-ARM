@@ -11,7 +11,7 @@ as the collection delivered them: progressive JPEGs with 4:2:0 chroma.
 
 | Picture | Theme |
 |---|---|
-| Platinum Arc | Platinum (the default) |
+| Platinum Arc | (Platinum's until 0.77) |
 | Blue Horizons | Graphite |
 | Autumn Woodland | Sage |
 | Desert Light | Sand |
@@ -21,6 +21,12 @@ as the collection delivered them: progressive JPEGs with 4:2:0 chroma.
 | Mountain Mist | Mist |
 | Aurora Night | Aurora |
 | Midnight Water | Midnight |
+
+"Ninefold" (Platinum, the default, since 0.77) is drawn by
+`tools/ninefoldwall.py`: the background from code, under the code's
+licence, with the owner-supplied Ninefold OS logo from `art/brand` on it
+(so, like the brand artwork, ask before using it elsewhere).
+`python3 tools/ninefoldwall.py OUT.jpg 1920 1080` makes it at any size.
 
 "Flower Power" (no theme) is different: it was drawn for Ninefold by
 `tools/flowerpower.py` (original 1960s-style daisies, made from code) and

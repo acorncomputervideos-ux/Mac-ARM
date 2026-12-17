@@ -83,6 +83,7 @@ descriptions):
 |---|---|---|
 | **AppleDouble** | `Name` (the data fork) and `._Name` (resource fork + Finder info) | **macOS writes these** whenever the Finder copies a Mac file to a FAT32 card; also `__MACOSX/` in zips, netatalk, unar |
 | **MacBinary** I, II, III | one file, usually `Name.bin`: header, data fork, resource fork | downloads from classic Mac archives; `hcopy -m`; StuffIt, many tools |
+| **BinHex** 4.0 (0.76) | one text file, `Name.hqx`: header and both forks, encoded as text | downloads from classic Mac archives (Info-Mac and others), mail and Usenet; `hcopy -b`; macutils' `binhex` |
 
 The VFS presents either as one Mac file with two forks:
 
@@ -147,7 +148,23 @@ Finder info) are offered too, like MacBinary: a file whose name ends in
 type, creator and both forks, read-only, and copying it writes a plain
 file with a `._` file beside it (without the `.as`). An AppleDouble
 header in such a file is not taken for AppleSingle, nor the other way
-round. Not yet: `__MACOSX/` folders from zips unpacked elsewhere are
+round.
+
+Since 0.76, BinHex 4.0 files (`.hqx`) are offered the same way
+(`src/kernel/macfile.c`, original code from RFC 1741's description of
+the format). A BinHex file is text, so its forks can't be read in place:
+listing a folder decodes only the header (name, type, creator, fork
+lengths, checked by its CRC); opening a fork decodes the file up to the
+end of that fork into memory and checks the fork's CRC, so a damaged
+fork can't be opened (`E_BADFS`) rather than being read wrong. Anything
+before the line "(This file must be converted ..." is skipped, so mail
+and news headers may be left in; line ends may be LF or CRLF. Forks are
+limited to 64 MB each. `make test` reads BinHex files written by
+macutils' `binhex` (runs of bytes and 0x90s, also read back by unar) and
+by hfsutils (`hcopy -b`), one with mail headers, one damaged, and 3000
+damaged copies of each. StuffIt archives (`.sit`) are not read.
+
+Not yet: `__MACOSX/` folders from zips unpacked elsewhere are
 shown as they are; writing resource forks.
 
 ## Finder windows with icons (milestone 7c)

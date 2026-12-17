@@ -25,8 +25,9 @@ struct mac_info {
     uint64_t rsrc_off, rsrc_len;    /* where the resource fork is (len 0: none) */
     bool has_data;                  /* the data fork is inside this file */
     bool single;                    /* an AppleSingle file (both forks inside), not AppleDouble */
+    bool binhex;                    /* a BinHex file: the offsets are in its decoded bytes */
     char name[192];                 /* the Mac name (MacBinary), UTF-8; "" if none */
-    int version;                    /* MacBinary 1, 2 or 3; AppleSingle/Double 1 or 2 */
+    int version;                    /* MacBinary 1, 2 or 3; AppleSingle/Double 1 or 2; BinHex 4 */
 };
 
 /* Read exactly n bytes at off; return 0, or a negative error. */
@@ -36,6 +37,16 @@ typedef int (*mf_reader)(void *ctx, uint64_t off, void *buf, uint32_t n);
 int mf_apple_double(mf_reader rd, void *ctx, uint64_t size, struct mac_info *out);
 /* A MacBinary file of `size` bytes. 0 or E_BADFS. */
 int mf_macbinary(mf_reader rd, void *ctx, uint64_t size, struct mac_info *out);
+
+/* A BinHex 4.0 file of `size` bytes: the header only (name, Finder
+ * info, fork lengths), its CRC checked. 0 or E_BADFS. The forks are
+ * encoded, so data_off and rsrc_off are places in the decoded bytes,
+ * not in the file: read a fork with mf_binhex_fork. */
+int mf_binhex(mf_reader rd, void *ctx, uint64_t size, struct mac_info *out);
+/* Decode one fork of a BinHex file into out (cap bytes), checking every
+ * CRC up to its end. The fork's length, or E_BADFS. */
+int mf_binhex_fork(mf_reader rd, void *ctx, uint64_t size, bool rsrc, uint8_t *out, uint32_t cap);
+#define MF_BINHEX_MAX (64u << 20)       /* the most a fork may hold */
 
 /* The header of an AppleDouble ("._") file: Finder info (type, creator,
  * flags, the icon's place; the rest zero) and a resource fork of

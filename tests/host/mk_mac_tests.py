@@ -14,6 +14,10 @@ way they reach a FAT card:
   Classic.bin              MacBinary written by hfsutils (hcopy -m)
   Single.as, Rsrc Only.as  AppleSingle (0.75): both forks; a resource fork only
   Double.as                AppleDouble data in a ".as" file: plain
+  Runs.hqx, Classic.hqx    BinHex 4.0 (0.76), written by macutils' binhex
+                           (runs of bytes, 0x90s) and by hfsutils (hcopy -b);
+                           Mail.hqx (mail headers before it, CRLF lines),
+                           Bad Data.hqx (a damaged data fork), Notes.hqx (plain)
   Hidden File + sidecar    Finder flags: invisible
   firmware.bin, Broken (+ a damaged ._Broken), Lonely, ._Orphan: plain
   Folder + ._Folder        a folder with Finder info
@@ -28,7 +32,7 @@ AppleDouble and MacBinary by genisoimage (which builds an HFS volume from
 them) read back by hfsutils, and the macOS layout by unar. Each check
 runs only if its tools are installed.
 """
-import os, shutil, struct, subprocess, sys, tempfile, zipfile
+import os, re, shutil, struct, subprocess, sys, tempfile, zipfile
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "tools"))
 import macfile, icons
 from rsrc import ResourceFork
@@ -157,6 +161,56 @@ def unar_appledouble(tmp):
     return open(os.path.join(out, "Note.rsrc"), "rb").read()
 
 
+RUNS_DATA = b"\x00" * 300 + b"\x90" * 5 + b"A\x90B\x90" + bytes(range(256)) * 3
+RUNS_RSRC = b"\xff" * 1000 + b"xyz"
+
+
+def binhex_files(tmp):
+    """BinHex 4.0 files from two other implementations: macutils' binhex
+    (from a MacBinary file) and hfsutils' hcopy -b (from an HFS volume).
+    macutils' output, with the usual first line, is read back by unar."""
+    files = {}
+    if have("binhex"):
+        mb = os.path.join(tmp, "runs.bin")
+        open(mb, "wb").write(macfile.macbinary(b"Runs Test", b"RUNS", b"RNTS", RUNS_DATA, RUNS_RSRC))
+        runs = subprocess.run(["binhex", mb], check=True, stdout=subprocess.PIPE).stdout
+        files["Runs.hqx"] = runs                # its own first line: "...; you knew that already."
+        std = re.sub(rb"^\(This file must be converted[^\n]*", b"(This file must be converted with BinHex 4.0)", runs)
+        files["Mail.hqx"] = (b"From: nobody\r\nSubject: a program\r\n\r\n" + std.replace(b"\n", b"\r\n"))
+        # damage one character well into the data fork: still a valid character
+        bad = bytearray(std)
+        at = bad.index(b":") + 400
+        while bad[at] in b"\r\n":
+            at += 1
+        bad[at] = ord("!") if bad[at] != ord("!") else ord("#")
+        files["Bad Data.hqx"] = bytes(bad)
+        if have("unar"):
+            p = os.path.join(tmp, "std.hqx")
+            open(p, "wb").write(std)
+            o = os.path.join(tmp, "unhqx")
+            run("unar", "-q", "-k", "visible", "-o", o, p)
+            if open(os.path.join(o, "Runs Test"), "rb").read() != RUNS_DATA:
+                sys.exit("unar reads macutils' BinHex differently")
+            print("macutils' BinHex read back by unar: ok")
+    else:
+        print("(macutils missing: no BinHex from binhex)")
+    if have("hformat", "hcopy"):
+        env = dict(os.environ, HOME=tmp)
+        img = os.path.join(tmp, "b.img")
+        with open(img, "wb") as f:
+            f.truncate(1024 * 1024)
+        run("hformat", "-l", "B", img, env=env)
+        mb = os.path.join(tmp, "classic.bin")
+        open(mb, "wb").write(macfile.macbinary(b"Classic App", b"APPL", b"CLBH", pattern(300, 4), pattern(3000, 5)))
+        run("hcopy", "-m", mb, ":Classic App", env=env)
+        out = os.path.join(tmp, "classic.hqx")
+        run("hcopy", "-b", ":Classic App", out, env=env)
+        run("humount", env=env)
+        files["Classic.hqx"] = open(out, "rb").read()
+    files["Notes.hqx"] = b"Some notes, not BinHex at all.\n"
+    return files
+
+
 def hfsutils_macbinary(tmp):
     """A MacBinary file written by hfsutils, from an HFS volume."""
     if not have("hformat", "hcopy"):
@@ -236,6 +290,8 @@ def main(out, hfsdir):
     if unar:
         put("Unar Note", b"unar data\n")
         put("._Unar Note", unar)
+    for name, data in binhex_files(tmp).items():
+        put(name, data)
     classic = hfsutils_macbinary(tmp)
     if classic:
         put("Classic.bin", classic)

@@ -1105,7 +1105,7 @@ static void mac_file_info(const struct ent *e, const char *path)
         }
         UseResFile(saved);
     }
-    static const char *const how[] = { "", ", AppleDouble", ", MacBinary", ", AppleSingle" };
+    static const char *const how[] = { "", ", AppleDouble", ", MacBinary", ", AppleSingle", ", BinHex" };
     char b[100];
     ksnprintf(b, sizeof b, "%s %s/%s%s%s%s", d->type == FOURCC('A', 'P', 'P', 'L')   ? "Application"
               : d->type == FOURCC('s', 'h', 'l', 'b') ? "Shared library"

@@ -172,3 +172,215 @@ int mf_macbinary(mf_reader rd, void *ctx, uint64_t size, struct mac_info *out)
     macroman_to_utf8(h + 2, nl, out->name, sizeof out->name);
     return 0;
 }
+
+/* ---- BinHex 4.0 ------------------------------------------------------------------------------- */
+/* Original code from the format's published description (RFC 1741,
+ * "MIME Content Type for BinHex Encoded Files", and Peter Lewis's
+ * BinHex 4.0 definition it quotes): text after the line "(This file must
+ * be converted with BinHex 4.0)", from one ':' to the next, six bits a
+ * character from a 64-character alphabet, line ends ignored; then 0x90
+ * run-length coding (0x90 n: the byte before, n times in all; 0x90 0: a
+ * 0x90); then the header (name, type, creator, flags, fork lengths, CRC),
+ * the data fork and its CRC, the resource fork and its CRC. The CRCs are
+ * CRC-16/XMODEM, as mf_crc16. */
+
+static const char hqx_alphabet[] = "!\"#$%&'()*+,-012345689@ABCDEFGHIJKLMNPQRSTUVXYZ[`abcdefhijklmpqr";
+#define HQX_MARK "(This file must be converted"   /* "... with BinHex 4.0)"; some tools word the rest otherwise */
+#define HQX_LOOK 65536u                     /* how far into the file to look for the mark */
+
+struct hqx {
+    mf_reader rd;
+    void *ctx;
+    uint64_t size, off;                     /* the text: its size, where the next read is */
+    uint8_t in[512];
+    uint32_t in_n, in_at;
+    uint32_t bits, nbits;                   /* six-bit groups not yet made into bytes */
+    bool ended, bad;
+    int last, rep;                          /* run-length state */
+    uint16_t crc;
+    int8_t map[128];
+};
+
+static int hqx_char(struct hqx *h)
+{
+    if (h->in_at == h->in_n) {
+        if (h->off >= h->size)
+            return -1;
+        uint32_t n = (uint32_t)(h->size - h->off < sizeof h->in ? h->size - h->off : sizeof h->in);
+        if (h->rd(h->ctx, h->off, h->in, n))
+            return -1;
+        h->off += n;
+        h->in_n = n;
+        h->in_at = 0;
+    }
+    return h->in[h->in_at++];
+}
+
+/* The next byte before run-length decoding, or -1 at the closing ':'
+ * (h->ended) or on bad text (h->bad). */
+static int hqx_raw(struct hqx *h)
+{
+    while (h->nbits < 8) {
+        if (h->ended)
+            return -1;
+        int c = hqx_char(h);
+        if (c < 0) {
+            h->bad = true;                  /* the text stopped with no closing ':' */
+            return -1;
+        }
+        if (c == '\r' || c == '\n' || c == ' ' || c == '\t')
+            continue;
+        if (c == ':') {
+            h->ended = true;
+            return -1;
+        }
+        if (c >= 128 || h->map[c] < 0) {
+            h->bad = true;
+            return -1;
+        }
+        h->bits = (h->bits << 6 | (uint32_t)h->map[c]) & 0xffffff;
+        h->nbits += 6;
+    }
+    h->nbits -= 8;
+    return (int)(h->bits >> h->nbits & 0xff);
+}
+
+/* The next decoded byte, added to the running CRC; -1 at the end or on
+ * bad text. */
+static int hqx_byte(struct hqx *h)
+{
+    int b;
+    for (;;) {
+        if (h->rep > 0) {
+            h->rep--;
+            b = h->last;
+            break;
+        }
+        b = hqx_raw(h);
+        if (b < 0)
+            return -1;
+        if (b != 0x90) {
+            h->last = b;
+            break;
+        }
+        int n = hqx_raw(h);
+        if (n < 0) {
+            h->bad = true;
+            return -1;
+        }
+        if (n == 0) {
+            h->last = b = 0x90;
+            break;
+        }
+        if (h->last < 0) {                  /* a run with nothing before it */
+            h->bad = true;
+            return -1;
+        }
+        h->rep = n - 1;                     /* the byte before was the first of the n */
+    }
+    h->crc ^= (uint16_t)(b << 8);
+    for (int k = 0; k < 8; k++)
+        h->crc = (h->crc & 0x8000) ? (uint16_t)(h->crc << 1 ^ 0x1021) : (uint16_t)(h->crc << 1);
+    return b;
+}
+
+static bool hqx_bytes(struct hqx *h, uint8_t *out, uint32_t n)
+{
+    for (uint32_t i = 0; i < n; i++) {
+        int b = hqx_byte(h);
+        if (b < 0)
+            return false;
+        if (out)
+            out[i] = (uint8_t)b;
+    }
+    return true;
+}
+
+/* Read the CRC that follows a part and check it against the part's own. */
+static bool hqx_check(struct hqx *h)
+{
+    uint16_t want = h->crc;
+    uint8_t c[2];
+    if (!hqx_bytes(h, c, 2))
+        return false;
+    h->crc = 0;
+    return be16(c) == want;
+}
+
+/* Find the mark line and the ':' that starts the data. */
+static bool hqx_start(struct hqx *h, mf_reader rd, void *ctx, uint64_t size)
+{
+    uint8_t *z = (uint8_t *)h;
+    for (unsigned i = 0; i < sizeof *h; i++)
+        z[i] = 0;
+    h->rd = rd;
+    h->ctx = ctx;
+    h->size = size;
+    h->last = -1;
+    for (int i = 0; i < 128; i++)
+        h->map[i] = -1;
+    for (int i = 0; hqx_alphabet[i]; i++)
+        h->map[(int)hqx_alphabet[i]] = (int8_t)i;
+    const char *mark = HQX_MARK;
+    int matched = 0, c;
+    while (mark[matched]) {
+        if (h->off > HQX_LOOK || (c = hqx_char(h)) < 0)
+            return false;
+        matched = c == mark[matched] ? matched + 1 : (c == mark[0] ? 1 : 0);
+    }
+    while ((c = hqx_char(h)) != ':')        /* the rest of the mark line, then the start */
+        if (c < 0 || h->off > HQX_LOOK + 256)
+            return false;
+    return true;
+}
+
+/* The header: name, version, type, creator, flags, the fork lengths. */
+static int hqx_header(struct hqx *h, struct mac_info *out)
+{
+    uint8_t hd[1 + 63 + 1 + 18];
+    if (!hqx_bytes(h, hd, 1) || hd[0] < 1 || hd[0] > 63)
+        return E_BADFS;
+    int nl = hd[0];
+    if (!hqx_bytes(h, hd + 1, (uint32_t)nl + 1 + 18) || !hqx_check(h))
+        return E_BADFS;
+    const uint8_t *p = hd + 1 + nl + 1;     /* after the name and the version byte */
+    clear(out);
+    out->type = be32(p);
+    out->creator = be32(p + 4);
+    out->finder_flags = be16(p + 8);
+    out->data_len = be32(p + 10);
+    out->rsrc_len = be32(p + 14);
+    if (out->data_len > MF_BINHEX_MAX || out->rsrc_len > MF_BINHEX_MAX)
+        return E_BADFS;
+    out->data_off = (uint64_t)nl + 1 + 1 + 18 + 2;      /* places in the decoded bytes */
+    out->rsrc_off = out->data_off + out->data_len + 2;
+    out->has_data = true;
+    out->binhex = true;
+    out->version = 4;
+    macroman_to_utf8(hd + 1, nl, out->name, sizeof out->name);
+    return 0;
+}
+
+int mf_binhex(mf_reader rd, void *ctx, uint64_t size, struct mac_info *out)
+{
+    struct hqx h;
+    if (!hqx_start(&h, rd, ctx, size))
+        return E_BADFS;
+    return hqx_header(&h, out);
+}
+
+int mf_binhex_fork(mf_reader rd, void *ctx, uint64_t size, bool rsrc, uint8_t *out, uint32_t cap)
+{
+    struct hqx h;
+    struct mac_info mi;
+    if (!hqx_start(&h, rd, ctx, size) || hqx_header(&h, &mi))
+        return E_BADFS;
+    uint32_t want = (uint32_t)(rsrc ? mi.rsrc_len : mi.data_len);
+    if (want > cap)
+        return E_BADFS;
+    if (rsrc && (!hqx_bytes(&h, NULL, (uint32_t)mi.data_len) || !hqx_check(&h)))
+        return E_BADFS;
+    if (!hqx_bytes(&h, out, want) || !hqx_check(&h))
+        return E_BADFS;
+    return (int)want;
+}

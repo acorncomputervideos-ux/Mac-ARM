@@ -27,7 +27,7 @@
 enum vfs_kind { VFS_FAT, VFS_HFS };
 enum vfs_fork { VFS_DATA, VFS_RSRC };
 /* How a FAT file carries its Mac parts. */
-enum vfs_wrap { VFS_PLAIN, VFS_APPLEDOUBLE, VFS_MACBINARY, VFS_APPLESINGLE };
+enum vfs_wrap { VFS_PLAIN, VFS_APPLEDOUBLE, VFS_MACBINARY, VFS_APPLESINGLE, VFS_BINHEX };
 
 struct vfs_volume {
     char name[32];

@@ -213,14 +213,17 @@ static bool ends_with_ci(const char *name, const char *ext)
     return n > k && ieq_n(name + n - k, ext, k);
 }
 
-/* A one-file Mac format by its name: MacBinary (".bin", ".macbin") or,
- * since 0.75, AppleSingle (".as", ".applesingle"); VFS_PLAIN if neither. */
+/* A one-file Mac format by its name: MacBinary (".bin", ".macbin"),
+ * since 0.75 AppleSingle (".as", ".applesingle"), since 0.76 BinHex
+ * (".hqx"); VFS_PLAIN if none. */
 static enum vfs_wrap onefile_kind(const char *name)
 {
     if (ends_with_ci(name, ".bin") || ends_with_ci(name, ".macbin"))
         return VFS_MACBINARY;
     if (ends_with_ci(name, ".as") || ends_with_ci(name, ".applesingle"))
         return VFS_APPLESINGLE;
+    if (ends_with_ci(name, ".hqx"))
+        return VFS_BINHEX;
     return VFS_PLAIN;
 }
 
@@ -274,9 +277,11 @@ static int fat_mac_open(struct fat_vol *fv, const char *rel, enum vfs_wrap kind,
     struct fat_file *f = fat_open(fv, p, FAT_O_READ, &r);
     if (!f)
         return r;
-    r = kind == VFS_MACBINARY ? mf_macbinary(fat_rd, f, fat_size(f), mi) : mf_apple_double(fat_rd, f, fat_size(f), mi);
+    r = kind == VFS_MACBINARY ? mf_macbinary(fat_rd, f, fat_size(f), mi)
+        : kind == VFS_BINHEX  ? mf_binhex(fat_rd, f, fat_size(f), mi)
+                              : mf_apple_double(fat_rd, f, fat_size(f), mi);
     /* a "._" file must be AppleDouble, not AppleSingle, and the other way round */
-    if (!r && kind != VFS_MACBINARY && (kind == VFS_APPLEDOUBLE) == mi->single)
+    if (!r && (kind == VFS_APPLEDOUBLE || kind == VFS_APPLESINGLE) && (kind == VFS_APPLEDOUBLE) == mi->single)
         r = E_BADFS;
     if (r) {
         fat_close(f);
@@ -490,6 +495,7 @@ struct vfs_file {
     struct fat_file *fat;
     struct hfs_file *hfs;
     uint64_t base, len, pos;
+    uint8_t *mem;               /* a fork decoded into memory (BinHex), or NULL */
     void *vol;                  /* the volume's fat_vol or hfs_vol */
     struct vfs_file *next, *prev;
 };
@@ -532,6 +538,23 @@ static bool vol_in_use(void *vol)
     return used;
 }
 
+/* A BinHex fork: decoded whole into memory, its CRCs checked; the file
+ * itself is then closed. */
+static int decode_fork(struct vfs_file *f, bool rsrc)
+{
+    f->mem = kmalloc(f->len ? (size_t)f->len : 1);
+    int r = f->mem ? mf_binhex_fork(fat_rd, f->fat, fat_size(f->fat), rsrc, f->mem, (uint32_t)f->len) : E_NOMEM;
+    fat_close(f->fat);
+    f->fat = NULL;
+    f->base = 0;
+    if (r < 0) {
+        kfree(f->mem);
+        f->mem = NULL;
+        return r == E_NOMEM ? r : E_BADFS;
+    }
+    return 0;
+}
+
 struct vfs_file *vfs_open(const char *path, enum vfs_fork fork, int *err)
 {
     struct vfs_volume *v;
@@ -557,9 +580,13 @@ struct vfs_file *vfs_open(const char *path, enum vfs_fork fork, int *err)
                     r = E_NOENT;
                 f->base = mi.rsrc_off;
                 f->len = mi.rsrc_len;
+                if (!r && mi.binhex)
+                    r = decode_fork(f, true);
             } else if (onefile_kind(rel) && !fat_mac_open(v->fat, rel, onefile_kind(rel), &mi, &f->fat)) {
                 f->base = mi.data_off;
                 f->len = mi.data_len;
+                if (mi.binhex)
+                    r = decode_fork(f, false);
             } else {
                 f->fat = fat_open(v->fat, rel, FAT_O_READ, &r);
                 if (f->fat)
@@ -569,6 +596,9 @@ struct vfs_file *vfs_open(const char *path, enum vfs_fork fork, int *err)
             f->hfs = hfs_open(v->hfs, rel, fork == VFS_RSRC ? HFS_RSRC : HFS_DATA, &r);
         }
         if (r) {
+            if (f->fat)
+                fat_close(f->fat);
+            kfree(f->mem);
             kfree(f);
             f = NULL;
         } else {
@@ -587,6 +617,11 @@ int vfs_read(struct vfs_file *f, void *buf, uint32_t n)
     if (f->pos >= f->len)
         return 0;
     n = (uint32_t)MIN((uint64_t)n, f->len - f->pos);
+    if (f->mem) {
+        memcpy(buf, f->mem + f->pos, n);
+        f->pos += n;
+        return (int)n;
+    }
     int r = fat_seek(f->fat, (uint32_t)(f->base + f->pos));
     if (r < 0)
         return r;
@@ -613,10 +648,11 @@ static void drop_orphan(void *vol);
 void vfs_close(struct vfs_file *f)
 {
     untrack(f);
-    if (f->kind == VFS_FAT)
-        fat_close(f->fat);
-    else
+    if (f->kind != VFS_FAT)
         hfs_close(f->hfs);
+    else if (f->fat)
+        fat_close(f->fat);
+    kfree(f->mem);
     void *vol = f->vol;
     kfree(f);
     drop_orphan(vol);
@@ -710,7 +746,7 @@ static int mac_writable(const char *path, struct vfs_volume **v, const char **re
         return r;
     if (d->dir)
         return E_ISDIR;
-    return d->wrap == VFS_MACBINARY || d->wrap == VFS_APPLESINGLE ? E_RDONLY : 0;    /* would need repacking */
+    return d->wrap == VFS_MACBINARY || d->wrap == VFS_APPLESINGLE || d->wrap == VFS_BINHEX ? E_RDONLY : 0;    /* would need repacking */
 }
 
 int vfs_write_fork(const char *path, enum vfs_fork fork, const void *buf, uint32_t len)
@@ -793,6 +829,8 @@ static void fat_name_for(const struct vfs_dirent *d, char *out, int cap)
         n -= 4;
     if (d->wrap == VFS_APPLESINGLE && n > 3 && ieq_n(d->name + n - 3, ".as", 3))
         n -= 3;
+    if (d->wrap == VFS_BINHEX && n > 4 && ieq_n(d->name + n - 4, ".hqx", 4))
+        n -= 4;
     if (n > cap - 1)
         n = cap - 1;
     for (int i = 0; i < n; i++) {

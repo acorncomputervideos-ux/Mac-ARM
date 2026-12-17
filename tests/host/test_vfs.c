@@ -26,6 +26,17 @@ static bool is_pattern(const uint8_t *b, int n, int seed)
     return true;
 }
 
+/* Runs.hqx's data fork, as mk_mac_tests.py's RUNS_DATA */
+#define RUNS_DATA_LEN (300 + 5 + 4 + 768)
+static void runs_data(uint8_t *p)
+{
+    memset(p, 0, 300);
+    memset(p + 300, 0x90, 5);
+    memcpy(p + 305, "A\x90" "B\x90", 4);
+    for (int i = 0; i < 768; i++)
+        p[309 + i] = (uint8_t)i;
+}
+
 /* ---- listing ---- */
 #define MAXE 64
 static struct vfs_dirent ents[MAXE];
@@ -99,6 +110,15 @@ static void test_fat_mac(void)
     CHECK(e && e->wrap == VFS_APPLESINGLE && e->type == FOURCC("APPL") && e->size == 0 && e->rsrc_size == 900);
     e = find("Double.as");                     /* AppleDouble's header is not taken for AppleSingle */
     CHECK(e && e->wrap == VFS_PLAIN && !e->type && !e->rsrc_size);
+    e = find("Runs.hqx");                      /* BinHex (0.76), written by macutils */
+    if (e) CHECK(e->wrap == VFS_BINHEX && e->type == FOURCC("RUNS") && e->creator == FOURCC("RNTS") &&
+                 e->size == RUNS_DATA_LEN && e->rsrc_size == 1003);
+    else printf("  (no Runs.hqx: macutils was missing)\n");
+    e = find("Classic.hqx");                   /* written by hfsutils */
+    if (e) CHECK(e->wrap == VFS_BINHEX && e->type == FOURCC("APPL") && e->creator == FOURCC("CLBH") &&
+                 e->size == 300 && e->rsrc_size == 3000);
+    e = find("Notes.hqx");
+    CHECK(e && e->wrap == VFS_PLAIN && e->size == 31 && !e->type);
     e = find("firmware.bin");
     CHECK(e && e->wrap == VFS_PLAIN && e->size == 5000 && !e->type);
     e = find("Broken");
@@ -129,6 +149,24 @@ static void test_fat_mac(void)
     CHECK(read_fork("/MACFILES/Rsrc Only.as", VFS_DATA, b, sizeof b) == 0);
     CHECK(read_fork("/MACFILES/Rsrc Only.as", VFS_RSRC, b, sizeof b) == 900 && is_pattern(b, 900, 23));
     CHECK(read_fork("/MACFILES/Double.as", VFS_RSRC, b, sizeof b) == E_NOENT);
+    if (find("Runs.hqx")) {                    /* BinHex: runs, 0x90s, mail headers, damage */
+        uint8_t want[RUNS_DATA_LEN];
+        runs_data(want);
+        CHECK(read_fork("/MACFILES/Runs.hqx", VFS_DATA, b, sizeof b) == RUNS_DATA_LEN && !memcmp(b, want, RUNS_DATA_LEN));
+        CHECK(read_fork("/MACFILES/Runs.hqx", VFS_RSRC, b, sizeof b) == 1003 && b[0] == 0xff && b[999] == 0xff &&
+              !memcmp(b + 1000, "xyz", 3));
+        CHECK(read_fork("/MACFILES/Mail.hqx", VFS_DATA, b, sizeof b) == RUNS_DATA_LEN && !memcmp(b, want, RUNS_DATA_LEN));
+        CHECK(read_fork("/MACFILES/Mail.hqx", VFS_RSRC, b, sizeof b) == 1003);
+        CHECK(vfs_stat("/MACFILES/Bad Data.hqx", &s) == 0 && s.wrap == VFS_BINHEX);   /* its header is good */
+        CHECK(read_fork("/MACFILES/Bad Data.hqx", VFS_DATA, b, sizeof b) == E_BADFS);
+        CHECK(read_fork("/MACFILES/Bad Data.hqx", VFS_RSRC, b, sizeof b) == E_BADFS);
+    }
+    if (find("Classic.hqx")) {
+        CHECK(read_fork("/MACFILES/Classic.hqx", VFS_DATA, b, sizeof b) == 300 && is_pattern(b, 300, 4));
+        CHECK(read_fork("/MACFILES/Classic.hqx", VFS_RSRC, b, sizeof b) == 3000 && is_pattern(b, 3000, 5));
+    }
+    CHECK(read_fork("/MACFILES/Notes.hqx", VFS_RSRC, b, sizeof b) == E_NOENT);
+    CHECK(read_fork("/MACFILES/Notes.hqx", VFS_DATA, b, sizeof b) == 31);
     CHECK(read_fork("/MACFILES/Hidden File", VFS_RSRC, b, sizeof b) == 0);
     CHECK(read_fork("/MACFILES/Lonely", VFS_RSRC, b, sizeof b) == E_NOENT);
     CHECK(read_fork("/MACFILES/firmware.bin", VFS_RSRC, b, sizeof b) == E_NOENT);
@@ -353,6 +391,50 @@ static void test_fuzz(void)
         struct membuf m = { b, sizeof b };
         struct mac_info mi;
         CHECK(mf_macbinary(mem_rd, &m, sizeof b, &mi) == E_BADFS);
+    }
+    /* BinHex: damaged text, cut short, characters swapped for other good
+     * ones or bad ones. Whatever is accepted must hold to its header's
+     * lengths; ASan catches a write past them. */
+    static const char *const hq[] = { "/MACFILES/Runs.hqx", "/MACFILES/Classic.hqx" };
+    for (int i = 0; i < 2; i++) {
+        struct vfs_volume *v;
+        const char *rel;
+        vfs_resolve(hq[i], &v, &rel);
+        int err;
+        struct fat_file *f = fat_open(v->fat, rel, FAT_O_READ, &err);
+        if (!f)
+            continue;                           /* its tool was missing */
+        uint32_t n = fat_size(f);
+        uint8_t *raw = malloc(n), *b = malloc(n);
+        CHECK(fat_read(f, raw, n) == (int)n);
+        fat_close(f);
+        int headers = 0, forks = 0;
+        srand(31 + i);
+        for (int r = 0; r < 3000; r++) {
+            memcpy(b, raw, n);
+            for (int k = 0; k < 1 + rand() % 4; k++)
+                b[rand() % n] = r % 2 ? (uint8_t)"!#%-08@AQZ[`ar:\n"[rand() % 16] : (uint8_t)rand();
+            uint64_t size = r % 5 == 0 ? (uint64_t)(rand() % (n + 1)) : n;
+            struct membuf m = { b, size };
+            struct mac_info mi;
+            if (mf_binhex(mem_rd, &m, size, &mi))
+                continue;
+            headers++;
+            CHECK(mi.data_len <= MF_BINHEX_MAX && mi.rsrc_len <= MF_BINHEX_MAX);
+            for (int rs = 0; rs < 2; rs++) {
+                uint32_t len = (uint32_t)(rs ? mi.rsrc_len : mi.data_len);
+                if (len > 1u << 20)
+                    continue;
+                uint8_t *out = malloc(len ? len : 1);
+                int got = mf_binhex_fork(mem_rd, &m, size, rs, out, len);
+                CHECK(got == E_BADFS || got == (int)len);
+                forks += got >= 0;
+                free(out);
+            }
+        }
+        printf("  %s: 3000 damaged copies, %d headers and %d forks still read\n", hq[i], headers, forks);
+        free(raw);
+        free(b);
     }
 }
 

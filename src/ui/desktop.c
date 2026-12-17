@@ -886,6 +886,7 @@ static int desk_icons(void) { return SEL_VOL + MIN(MAX(vfs_volume_count() - 1, 0
 #define DESK_MAX 40
 struct desk_item {
     char name[VFS_MAX_NAME];
+    char shown[VFS_MAX_NAME];                   /* as the Finder shows it (no ".hqx") */
     bool dir, has_ic;
     struct icon32 ic;
     rect_t r;                                   /* where it is (0.69.1: where it was put) */
@@ -1076,7 +1077,7 @@ static void draw_desktop(void)
     }
     for (int k = 0; k < ndesk; k++) {
         static char label[64];                  /* a long name, shortened to fit its column */
-        ksnprintf(label, sizeof label, "%s", desk[k].name);
+        ksnprintf(label, sizeof label, "%s", desk[k].shown);
         for (size_t n = strlen(label); n > 4 && gfx_text_width(label) > 86; n--)
             memcpy(label + n - 4, "...", 4);
         draw_icon32(SEL_DESK + k, desk[k].has_ic ? &desk[k].ic : NULL, label);
@@ -1167,6 +1168,7 @@ static void desk_rescan(void)
         int old = ndesk;
         for (int i = 0; i < l.n; i++) {
             ksnprintf(desk[i].name, sizeof desk[i].name, "%s", l.d[i].name);
+            ksnprintf(desk[i].shown, sizeof desk[i].shown, "%s", files_shown_name(&l.d[i]));
             desk[i].dir = l.d[i].dir;
             ksnprintf(path, sizeof path, "%s/%s", dir, l.d[i].name);
             desk[i].has_ic = files_icon_for(path, &l.d[i], &desk[i].ic);
@@ -2736,7 +2738,7 @@ static bool help_at(int gx, int gy, char *out, int cap)
         for (int k = 0; k < ndesk; k++)
             if (rect_contains(icon_rect(SEL_DESK + k), gx, gy)) {
                 ksnprintf(out, (size_t)cap, desk[k].dir ? "\"%s\" is a folder on the desktop. Double-click it to open it."
-                          : "\"%s\" is on the desktop. Double-click it to open it.", desk[k].name);
+                          : "\"%s\" is on the desktop. Double-click it to open it.", desk[k].shown);
                 return true;
             }
         for (int i = 0; i < desk_icons(); i++) {

@@ -227,6 +227,31 @@ static enum vfs_wrap onefile_kind(const char *name)
     return VFS_PLAIN;
 }
 
+/* A one-file Mac format's extension (".bin", ".macbin", ".as",
+ * ".applesingle", ".hqx") is part of the name on the card, not of the
+ * Mac file: its length, which the Finder leaves off, or 0. */
+int vfs_wrap_ext_len(const struct vfs_dirent *d)
+{
+    static const struct { enum vfs_wrap w; const char *ext; } x[] = {
+        { VFS_MACBINARY, ".bin" }, { VFS_MACBINARY, ".macbin" }, { VFS_APPLESINGLE, ".as" },
+        { VFS_APPLESINGLE, ".applesingle" }, { VFS_BINHEX, ".hqx" },
+    };
+    int n = (int)strlen(d->name);
+    for (unsigned i = 0; i < sizeof x / sizeof x[0]; i++) {
+        int k = (int)strlen(x[i].ext);
+        if (d->wrap == x[i].w && n > k) {
+            bool same = true;
+            for (int j = 0; j < k && same; j++) {
+                char c = d->name[n - k + j];
+                same = (c >= 'A' && c <= 'Z' ? c + 32 : c) == x[i].ext[j];
+            }
+            if (same)
+                return k;
+        }
+    }
+    return 0;
+}
+
 static const char *base_name(const char *rel)
 {
     const char *b = rel;

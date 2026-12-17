@@ -164,6 +164,13 @@ macutils' `binhex` (runs of bytes and 0x90s, also read back by unar) and
 by hfsutils (`hcopy -b`), one with mail headers, one damaged, and 3000
 damaged copies of each. StuffIt archives (`.sit`) are not read.
 
+Since 0.76.1 the Finder leaves the format's extension off the name it
+shows (`Aura.hqx` is "Aura", as is `Aura.bin` or `Aura.as`), in its
+windows, on the desktop, in Recent Items and in the menu bar while the
+program runs; renaming one keeps the extension on the card
+(`vfs_wrap_ext_len`). A plain file that merely ends in `.bin` keeps its
+whole name.
+
 Not yet: `__MACOSX/` folders from zips unpacked elsewhere are
 shown as they are; writing resource forks.
 

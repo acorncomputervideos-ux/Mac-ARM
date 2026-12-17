@@ -1322,6 +1322,10 @@ static void set_names(struct process *pr, const char *path)
         if (*c == '/')
             name = c + 1;
     ksnprintf(pr->name, sizeof pr->name, "%s", name);
+    struct vfs_dirent d;                        /* "Aura.hqx" runs as "Aura" */
+    int k;
+    if (!vfs_stat(path, &d) && (k = vfs_wrap_ext_len(&d)) && (size_t)k < strlen(pr->name))
+        pr->name[strlen(pr->name) - (size_t)k] = 0;
 }
 
 /* The stack the process's native code (for a 68k one: the interpreter

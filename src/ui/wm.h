@@ -102,6 +102,7 @@ void files_bin_paths(char (*paths)[256], int n);   /* these files, from a progra
 struct icon32;
 struct vfs_dirent;
 bool files_icon_for(const char *path, const struct vfs_dirent *d, struct icon32 *out);  /* the desktop's items */
+const char *files_shown_name(const struct vfs_dirent *d);   /* a name as the Finder shows it: no ".hqx", ".bin", ".as" */
 void files_put_away(void);                /* the selection in a Bin: back where it came from */
 int files_empty_bin(void);                /* 0 or the first error */
 bool files_has_selection(void);           /* one or more items (R1d: any number) */

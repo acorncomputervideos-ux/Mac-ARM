@@ -129,4 +129,9 @@ int vfs_write_file(const char *path, const void *buf, uint32_t len);
 int vfs_write_fork(const char *path, enum vfs_fork fork, const void *buf, uint32_t len);
 int vfs_set_finder_info(const char *path, uint32_t type, uint32_t creator, uint16_t flags);
 
+/* A one-file Mac format's extension (".bin", ".macbin", ".as",
+ * ".applesingle", ".hqx" for its wrap) is part of the name on the card,
+ * not of the Mac file: its length, to leave off when the name is shown,
+ * or 0. */
+int vfs_wrap_ext_len(const struct vfs_dirent *d);
 const char *vfs_strerror(int err);

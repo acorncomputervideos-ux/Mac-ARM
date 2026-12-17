@@ -134,6 +134,12 @@ static void test_fat_mac(void)
     CHECK(vfs_stat("/MACFILES/Packed.bin", &s) == 0 && s.wrap == VFS_MACBINARY && s.size == 250);
     CHECK(vfs_stat("/MACFILES/single.AS", &s) == 0 && s.wrap == VFS_APPLESINGLE && s.size == 200 && s.rsrc_size == 600);
     CHECK(vfs_stat("/MACFILES/firmware.bin", &s) == 0 && s.wrap == VFS_PLAIN && s.size == 5000);
+    CHECK(vfs_wrap_ext_len(&s) == 0);           /* a plain ".bin" keeps its name */
+    CHECK(vfs_stat("/MACFILES/single.AS", &s) == 0 && vfs_wrap_ext_len(&s) == 3);
+    CHECK(vfs_stat("/MACFILES/Packed.bin", &s) == 0 && vfs_wrap_ext_len(&s) == 4);
+    if (vfs_stat("/MACFILES/Runs.hqx", &s) == 0)
+        CHECK(vfs_wrap_ext_len(&s) == 4);
+    CHECK(vfs_stat("/MACFILES/Notes.hqx", &s) == 0 && vfs_wrap_ext_len(&s) == 0);
     CHECK(vfs_stat("/MACFILES/Folder/Inside", &s) == 0 && s.wrap == VFS_PLAIN);
 
     /* forks */

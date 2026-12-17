@@ -117,6 +117,23 @@ static int icmp(const char *a, const char *b)
     return (unsigned char)lc(*a) - (unsigned char)lc(*b);
 }
 
+/* The name the Finder shows: without such an extension. */
+static const char *shown(const struct vfs_dirent *d);
+const char *files_shown_name(const struct vfs_dirent *d) { return shown(d); }
+static const char *shown(const struct vfs_dirent *d)
+{
+    static char ring[4][VFS_MAX_NAME];
+    static int at;
+    int k = vfs_wrap_ext_len(d);
+    if (!k)
+        return d->name;
+    char *b = ring[at++ & 3];
+    size_t n = strlen(d->name) - (size_t)k;
+    memcpy(b, d->name, n);                      /* shorter than d->name, so it fits */
+    b[n] = 0;
+    return b;
+}
+
 static bool has_ext(const char *name, const char *ext)
 {
     const char *dot = NULL;
@@ -612,7 +629,7 @@ static bool before(const struct ent *a, const struct ent *b)
             return a->d.dir;
         break;
     }
-    return icmp(a->d.name, b->d.name) < 0;
+    return icmp(shown(&a->d), shown(&b->d)) < 0;
 }
 
 static void sort_ents(void)
@@ -919,7 +936,7 @@ static void draw_list(const struct layout *L)
         }
         struct ent *e = &ents[idx];
         enum kind k = kind_of(e);
-        ui_text_clipped(L->col_name, y + 2, e->d.name, L->col_size - 80 - L->col_name, fg);
+        ui_text_clipped(L->col_name, y + 2, shown(&e->d), L->col_size - 80 - L->col_name, fg);
         fmt_size(b, sizeof b, e);
         ui_text(L->col_size - ui_text_width(b), y + 2, b, fg);
         if (k == K_VOLUME) {
@@ -948,7 +965,7 @@ static void icon_at(const struct layout *L, int idx, int *x, int *y)
     *y = L->row_y + py - top * STEP;
 }
 
-static const char *name_of(int idx) { return idx == UP_ITEM ? up_label() : ents[idx].d.name; }
+static const char *name_of(int idx) { return idx == UP_ITEM ? up_label() : shown(&ents[idx].d); }
 
 static rect_t label_box(int x, int y, const char *name)
 {
@@ -1110,7 +1127,7 @@ static void mac_file_info(const struct ent *e, const char *path)
     ksnprintf(b, sizeof b, "%s %s/%s%s%s%s", d->type == FOURCC('A', 'P', 'P', 'L')   ? "Application"
               : d->type == FOURCC('s', 'h', 'l', 'b') ? "Shared library"
                                                       : "Mac file",
-              t, c, how[d->wrap < 4 ? d->wrap : 0], res[0] ? ": " : "", res);
+              t, c, how[d->wrap < sizeof how / sizeof how[0] ? d->wrap : 0], res[0] ? ": " : "", res);
     set_msg(C_SHADOW, "%s%s", b, "");
 }
 
@@ -1241,7 +1258,7 @@ static enum win_kind open_ent(const struct ent *e, const char *path)
     }
     case K_APP:
         if (proc_is_application(path)) {
-            launch(path, e->d.name);
+            launch(path, shown(&e->d));
             return WIN_FILES;
         }
         mac_file_info(e, path);
@@ -1623,7 +1640,7 @@ static RgnHandle outline_of(const struct layout *L, int idx, int gdx, int gdy)
             if (item_index(i) == idx)
                 row = i - top;
         int y = L->row_y + row * ROW_H;
-        int w = MIN(ui_text_width(ents[idx].d.name), L->col_size - 80 - L->col_name) + 30;
+        int w = MIN(ui_text_width(shown(&ents[idx].d)), L->col_size - 80 - L->col_name) + 30;
         SetRectRgn(r, (int16_t)(L->c.x + 6 + gdx), (int16_t)(y + gdy), (int16_t)(L->c.x + 6 + w + gdx),
                    (int16_t)(y + ROW_H + gdy));
     } else {
@@ -2087,14 +2104,14 @@ void files_type(rect_t r, char c, uint32_t when)
     /* the first item whose name, by name, is at or after what was typed */
     int best = SEL_NOTHING;
     for (int i = 0; i < nents; i++) {
-        if (icmp(ents[i].d.name, typed) < 0)
+        if (icmp(shown(&ents[i].d), typed) < 0)
             continue;
-        if (best == SEL_NOTHING || icmp(ents[i].d.name, ents[best].d.name) < 0)
+        if (best == SEL_NOTHING || icmp(shown(&ents[i].d), shown(&ents[best].d)) < 0)
             best = i;
     }
     if (best == SEL_NOTHING)                    /* past the last: the last */
         for (int i = 0; i < nents; i++)
-            if (best == SEL_NOTHING || icmp(ents[i].d.name, ents[best].d.name) > 0)
+            if (best == SEL_NOTHING || icmp(shown(&ents[i].d), shown(&ents[best].d)) > 0)
                 best = i;
     if (best == SEL_NOTHING)
         return;
@@ -2182,7 +2199,7 @@ void files_marquee_to(rect_t r, int x, int y, bool extend)
         } else {
             int ix, iy;
             icon_at(&L, i, &ix, &iy);
-            rect_t lb = label_box(ix, iy, ents[i].d.name);
+            rect_t lb = label_box(ix, iy, shown(&ents[i].d));
             touch = (ix < x1 && ix + ICON_SIZE > x0 && iy < y1 && iy + ICON_SIZE > y0) ||
                     (lb.x < x1 && lb.x + lb.w > x0 && lb.y < y1 && lb.y + lb.h > y0);
         }
@@ -2959,10 +2976,10 @@ static bool ren_place(const struct layout *L, int idx, int *x, int *y, int *w)
 static bool on_name(const struct layout *L, int idx, int x, int y)
 {
     if (view == FILES_LIST)
-        return x >= L->col_name && x < L->col_name + ui_text_width(ents[idx].d.name) + 4;
+        return x >= L->col_name && x < L->col_name + ui_text_width(shown(&ents[idx].d)) + 4;
     int ix, iy;
     icon_at(L, idx, &ix, &iy);
-    rect_t lb = label_box(ix, iy, ents[idx].d.name);
+    rect_t lb = label_box(ix, iy, shown(&ents[idx].d));
     return x >= lb.x && x < lb.x + lb.w && y >= lb.y && y < lb.y + lb.h;
 }
 
@@ -3012,7 +3029,7 @@ static void ren_draw(const struct layout *L)
         ren_start = false;
         if (ren_place(L, ren_idx, &x, &y, &w)) {
             char mr[256];
-            int n = utf8_to_macroman(ents[ren_idx].d.name, mr, sizeof mr);
+            int n = utf8_to_macroman(shown(&ents[ren_idx].d), mr, sizeof mr);
             Rect d = { (int16_t)y, (int16_t)x, (int16_t)(y + 400), (int16_t)(x + w) };
             ren_te = TENew(&d, &d);
             if (ren_te) {
@@ -3095,8 +3112,14 @@ void files_rename_end(bool keep)
     int idx = ren_idx;
     ren_drop();
     macroman_to_utf8((const uint8_t *)mr, n, name, sizeof name);
-    if (!keep || idx < 0 || idx >= nents || !name[0] || !strcmp(name, ents[idx].d.name))
+    if (!keep || idx < 0 || idx >= nents || !name[0] || !strcmp(name, shown(&ents[idx].d)))
         return;
+    int k = vfs_wrap_ext_len(&ents[idx].d);         /* the card's name keeps its ".hqx" or ".bin" */
+    if (k) {
+        char full[VFS_MAX_NAME];
+        ksnprintf(full, sizeof full, "%s%s", name, ents[idx].d.name + strlen(ents[idx].d.name) - k);
+        ksnprintf(name, sizeof name, "%s", full);
+    }
     rename_item(idx, name);
 }
 
@@ -3540,6 +3563,9 @@ static void note_recent(const char *path)
         for (const char *c = list[i]; *c; c++)
             if (*c == '/')
                 base = c + 1;
+        struct vfs_dirent st;                   /* "Aura.hqx" is "Aura" in the menu */
+        if (!vfs_stat(list[i], &st))
+            base = shown(&st);
         for (int k = 1;; k++) {                 /* two "Read Me"s: "Read Me" and "Read Me 2" */
             if (k == 1)
                 ksnprintf(names[i], VFS_MAX_NAME, "%s", base);

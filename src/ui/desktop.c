@@ -131,7 +131,7 @@ static void draw_clock(void)
     if (clock_in_menubar())
         clock_text(clock_now(), buf, sizeof buf, true);
     int w = gfx_text_width(buf);
-    gfx_fill(R(screen.w - 130, 1, 130 - 12, MENU_H - 2), C_PLAT);
+    gfx_fill(R(screen.w - 130, 1, 130 - 12, MENU_H - 3), C_PLAT);   /* above the bar's shade and edge */
     gfx_text(screen.w - 12 - w, 4, buf, C_BLACK);
 }
 

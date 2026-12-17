@@ -33,6 +33,20 @@ struct fm_metrics { int ascent, descent, leading, widmax; };
  * plain style, the application font, then the system font). */
 bool fm_get(int16_t family, int16_t size, uint8_t style, struct fm_font *out);
 void fm_flush(void);                                          /* after resource files change */
+
+/* The system font choice (Appearance, 0.74): requests for the system font
+ * (family 0, which is also what Chicago and Charcoal name) get choice i's
+ * family and style instead, for the desktop and for every program, as the
+ * Appearance control panel's system font did on Mac OS 8.5 and later.
+ * Choice 0 is Ninefold System itself. fm_sysfont_choose fails, changing
+ * nothing, if the choice's family isn't installed. */
+int fm_sysfont_count(void);
+const char *fm_sysfont_name(int i);                           /* as Appearance lists it */
+int fm_sysfont_index(void);
+bool fm_sysfont_choose(int i);
+int fm_sysfont_find(const char *name);                        /* -1 if no choice has it */
+void fm_sysfont_font(int i, int16_t *family, uint8_t *style); /* the family and style choice i gives */
+void fm_sysfont_raw(bool on);   /* true: family 0 is Ninefold System itself (to show it as a choice) */
 void fm_metrics(const struct fm_font *f, struct fm_metrics *m);
 int  fm_char_width(const struct fm_font *f, uint8_t c);
 int  fm_text_width(const struct fm_font *f, const char *s, int n);   /* n < 0: up to NUL */

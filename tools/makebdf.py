@@ -6,13 +6,19 @@
         per pixel (hinted FreeType rendering through Pillow).
     makebdf.py pcf FONT.pcf[.gz] OUT.bdf "Family Name" [bold]
         Convert an X11 PCF bitmap font.
-    makebdf.py grey FONT SIZE OUT.bdf "Family Name" STYLE
+    makebdf.py grey FONT SIZE OUT.bdf "Family Name" STYLE [px=N] [fit] [crisp] [fill=FONT]
         Render an outline font at SIZE pixels as an anti-aliased greymap
         with 4 bits per pixel (BDF 2.3 "SIZE p x y 4", as FontForge writes
         greymaps). STYLE is plain, bold, italic or bolditalic (a label: the
         weight comes from FONT). tools/mksystem.py stores these as an 'NFNT'
         (thresholded) plus an 'NGRY' greymap resource. tools/makefonts.sh
-        lists every greymap Ninefold ships.
+        lists every greymap Ninefold ships. Options (0.74, for the system
+        font choices): px=N renders at N pixels but labels the strike SIZE
+        (a font whose letters are small for its size); fit takes the ascent
+        and descent from the glyphs' ink instead of the font's line spacing
+        (some fonts leave a wide gap); crisp keeps only full or empty pixels,
+        for a font drawn on a pixel grid that N pixels fits exactly;
+        fill=FONT draws the characters the font lacks from FONT, at 12 px.
 
 Glyphs are stored by their Mac OS Roman code (0x20-0xFF, without 0x7F), so
 the fonts can go straight into NFNT resources (tools/mksystem.py).
@@ -99,6 +105,14 @@ NOTICES = {
                    "Licensed under the SIL Open Font License 1.1 (third_party/fonts/OFL-Liberation.txt)."],
     "Caladea": ["Derived from Caladea 1.001, Copyright 2012 The Caladea Project Authors.",
                 "Licensed under the SIL Open Font License 1.1 (third_party/fonts/OFL-Caladea.txt)."],
+    "nunito": ["Derived from Nunito (Fontsource 5.3.1), Copyright 2014 The Nunito Project Authors.",
+               "Licensed under the SIL Open Font License 1.1 (third_party/fonts/OFL-Nunito.txt)."],
+    "comic-neue": ["Derived from Comic Neue (Fontsource 5.3.1), Copyright 2014 The Comic Neue Project Authors.",
+                   "Licensed under the SIL Open Font License 1.1 (third_party/fonts/OFL-ComicNeue.txt)."],
+    "exo-2": ["Derived from Exo 2 (Fontsource 5.3.1), Copyright 2013 The Exo 2 Project Authors.",
+              "Licensed under the SIL Open Font License 1.1 (third_party/fonts/OFL-Exo2.txt)."],
+    "jersey-10": ["Derived from Jersey 10 (Fontsource 5.3.1), Copyright 2023 The Soft Type Project Authors.",
+                  "Licensed under the SIL Open Font License 1.1 (third_party/fonts/OFL-Jersey10.txt)."],
     "JetBrains": ["Derived from JetBrains Mono 2.304, Copyright 2020 The JetBrains Mono Project Authors.",
                   "Licensed under the SIL Open Font License 1.1 (third_party/fonts/OFL-JetBrainsMono.txt)."],
 }
@@ -106,13 +120,27 @@ NOTICES = {
 GAMMA = 0.75          # coverage ** GAMMA: dark text on light grounds keeps its weight
 
 
-def grey(src, size, out, family, style):
-    font = ImageFont.truetype(src, size)
+def grey(src, size, out, family, style, rpx=None, fit=False, crisp=False, fill=None):
+    font = ImageFont.truetype(src, rpx or size)
     ascent, descent = font.getmetrics()
+    if fit:                         # the ink of the letters this file will hold
+        tops = bots = 0
+        for code in CODES:
+            ch = mac_char(code)
+            if ch.isspace() or ch == "\uf8ff" or not any(bytes(font.getmask(ch))):
+                continue
+            b = font.getbbox(ch, anchor="ls")
+            tops, bots = max(tops, -b[1]), max(bots, b[3])
+        ascent, descent = min(ascent, tops), min(descent, bots)
     h = ascent + descent
     glyphs = {}
     notdef = bytes(font.getmask("\ue000"))   # what a character the font lacks looks like
+    other = ImageFont.truetype(fill, 12) if fill else None
+    other_notdef = bytes(other.getmask("\ue000")) if other else b""
+    filled = 0
+    main = font
     for code in CODES:
+        font = main
         ch = mac_char(code)
         if ch == "\uf8ff":         # Apple logo (private use): no glyph in a free font
             continue
@@ -120,13 +148,20 @@ def grey(src, size, out, family, style):
         if ch.isspace() or ch == "\u00a0":
             pass                    # blank by design
         elif mask == notdef or not any(mask):
-            continue                # not in this font (its .notdef may be a box or blank)
+            m2 = bytes(other.getmask(ch)) if other else b""
+            if not any(m2) or m2 == other_notdef:
+                continue            # not in this font (its .notdef may be a box or blank)
+            font = other            # from the fill font
+            filled += 1
         adv = int(round(font.getlength(ch)))
-        pad = size
+        pad = rpx or size
         im = Image.new("L", (adv + 2 * pad, h), 0)
         ImageDraw.Draw(im).text((pad, ascent), ch, font=font, fill=255, anchor="ls")
         px = im.load()
-        lv = [[round(((px[x, y] / 255.0) ** GAMMA) * 15) for x in range(im.size[0])] for y in range(h)]
+        if crisp:
+            lv = [[15 if px[x, y] >= 128 else 0 for x in range(im.size[0])] for y in range(h)]
+        else:
+            lv = [[round(((px[x, y] / 255.0) ** GAMMA) * 15) for x in range(im.size[0])] for y in range(h)]
         cols = [x for x in range(im.size[0]) if any(lv[y][x] for y in range(h))]
         used = [y for y in range(h) if any(lv[y])]
         if cols:
@@ -136,12 +171,18 @@ def grey(src, size, out, family, style):
             glyphs[code] = (adv, a - pad, ascent - u, rows)
         else:
             glyphs[code] = (adv, 0, 0, [])
+    font = main
     name = src.split("/")[-1]
-    notice = next((v for k, v in NOTICES.items() if name.startswith(k)), [])
+    notice = list(next((v for k, v in NOTICES.items() if name.startswith(k)), []))
+    if filled:
+        fname = fill.split("/")[-1]
+        notice.append("%d characters it lacks are from %s:" % (filled, fname))
+        notice += next((v for k, v in NOTICES.items() if fname.startswith(k)), [])
     bold = "bold" in style
     with open(out, "w") as f:
         f.write("STARTFONT 2.3\n")
-        f.write("COMMENT Rendered from %s at %d px (4-bit greymap, gamma %.2f) by tools/makebdf.py\n" % (name, size, GAMMA))
+        f.write("COMMENT Rendered from %s at %d px (4-bit greymap, gamma %.2f%s) by tools/makebdf.py\n" % (
+            name, rpx or size, GAMMA, ", crisp" if crisp else ""))
         for line in notice:
             f.write("COMMENT %s\n" % line)
         f.write("FONT -ninefold-%s-%s-%s-normal--%d-%d-72-72-p-0-apple-roman\n" % (
@@ -200,7 +241,10 @@ if __name__ == "__main__":
     if len(a) >= 7 and a[1] == "outline":
         outline(a[2], int(a[3]), int(a[4]), a[5], a[6], len(a) > 7)
     elif len(a) >= 7 and a[1] == "grey":
-        grey(a[2], int(a[3]), a[4], a[5], a[6])
+        opt = a[7:]
+        px = next((int(o[3:]) for o in opt if o.startswith("px=")), None)
+        fill = next((o[5:] for o in opt if o.startswith("fill=")), None)
+        grey(a[2], int(a[3]), a[4], a[5], a[6], px, "fit" in opt, "crisp" in opt, fill)
     elif len(a) >= 5 and a[1] == "pcf":
         pcf(a[2], a[3], a[4], len(a) > 5)
     else:

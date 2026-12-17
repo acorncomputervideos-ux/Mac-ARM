@@ -28,6 +28,7 @@
 #include "toolbox/resource.h"
 #include "toolbox/sound.h"
 #include "toolbox/theme.h"
+#include "ui/uifonts.h"
 
 /* ---- shared bits ---------------------------------------------------------- */
 static void saved_status(char *out, size_t n, int r)
@@ -518,6 +519,9 @@ static char ap_status[96];
 static bool ap_err;
 
 static rect_t ap_list(rect_t c) { return R(c.x + 20, c.y + 32, 170, AP_ROW * theme_count() + 4); }
+/* the system font choices (0.74), under the themes */
+static int ap_fonts_y(rect_t c) { rect_t l = ap_list(c); return l.y + l.h + 14; }
+static rect_t ap_fonts(rect_t c) { return R(c.x + 20, ap_fonts_y(c) + 20, 170, AP_ROW * fm_sysfont_count() + 4); }
 static rect_t ap_picture(rect_t c) { return R(c.x + 220, c.y + 192, 300, 18); }
 static rect_t ap_smooth(rect_t c) { return R(c.x + 220, c.y + 214, 240, 18); }
 static bool ap_follow = true;      /* appearance.picture: the theme sets the desktop picture */
@@ -541,6 +545,23 @@ void appearpanel_draw(rect_t r)
         ui_fill(R(sw.x + 7, sw.y, 7, 14), t->hilite);
         ui_frame(sw, C_BLACK);
         ui_text(row.x + 28, row.y + 3, t->name, on ? C_WHITE : C_BLACK);
+    }
+
+    ui_text(c.x + 20, ap_fonts_y(c), "System font", C_BLACK);
+    rect_t fl = ap_fonts(c);
+    ui_fill(fl, C_WHITE);
+    ui_frame(fl, C_BLACK);
+    for (int i = 0; i < fm_sysfont_count(); i++) {   /* each in its own letters */
+        rect_t row = R(fl.x + 2, fl.y + 2 + i * AP_ROW, fl.w - 4, AP_ROW);
+        bool on = i == fm_sysfont_index();
+        if (on)
+            ui_fill(row, C_HILITE);
+        int16_t fam;
+        uint8_t st;
+        fm_sysfont_font(i, &fam, &st);
+        fm_sysfont_raw(true);
+        ui_text_font(row.x + 8, row.y + 3, fm_sysfont_name(i), on ? C_WHITE : C_BLACK, fam, st);
+        fm_sysfont_raw(false);
     }
 
     /* a sample: a little window, a menu with its chosen item, a button */
@@ -576,7 +597,8 @@ void appearpanel_draw(rect_t r)
     checkbox(sm.x, sm.y, "Smooth text", fm_smooth_text);
     wrap(sm.x + 18, sm.y + 22, c.x + c.w - sm.x - 36,
          "Themes change the colours of menus, windows, controls and highlighting, "
-         "in applications too.", C_SHADOW);
+         "in applications too. The system font is the one menus, window titles "
+         "and dialogs use, in applications too.", C_SHADOW);
     if (!ap_status[0])
         default_status(ap_status, sizeof ap_status);
     status_bar(c, ap_status, ap_err);
@@ -595,10 +617,31 @@ void appearpanel_choose(int i)
     kprintf("appearance: theme %s\n", theme_at(i)->name);
 }
 
+/* System font choice i; everything needs redrawing after. */
+static void appearpanel_font(int i)
+{
+    if (!fm_sysfont_choose(i)) {
+        ksnprintf(ap_status, sizeof ap_status, "The font \"%s\" isn't in the System file.", fm_sysfont_name(i));
+        ap_err = true;
+        return;
+    }
+    uifonts_load();                         /* the desktop's own text */
+    settings_set("appearance.font", fm_sysfont_name(i));
+    note_saved(ap_status, sizeof ap_status, &ap_err);
+    kprintf("appearance: system font %s\n", fm_sysfont_name(i));
+}
+
 /* true: everything needs redrawing (the colours or the text changed) */
 bool appearpanel_click(rect_t r, int x, int y)
 {
-    rect_t c = window_content(r), l = ap_list(c);
+    rect_t c = window_content(r), l = ap_list(c), fl = ap_fonts(c);
+    if (rect_contains(fl, x, y)) {
+        int i = (y - fl.y - 2) / AP_ROW;
+        if (i < 0 || i >= fm_sysfont_count() || i == fm_sysfont_index())
+            return false;
+        appearpanel_font(i);
+        return true;
+    }
     if (rect_contains(l, x, y)) {
         int i = (y - l.y - 2) / AP_ROW;
         if (i < 0 || i >= theme_count() || i == theme_index())
@@ -985,6 +1028,14 @@ void prefs_load(void)
     if (t && !theme_choose(t))
         kprintf("appearance: no theme \"%s\"\n", t);
     fm_smooth_text = strcmp(settings_get("appearance.smooth", "on"), "off") != 0;
+    const char *f = settings_get("appearance.font", NULL);
+    if (f) {
+        int i = fm_sysfont_find(f);
+        if (i > 0 && fm_sysfont_choose(i))
+            uifonts_load();
+        else if (i < 0)
+            kprintf("appearance: no system font \"%s\"\n", f);
+    }
     ap_follow = strcmp(settings_get("appearance.picture", "theme"), "own") != 0;
     const char *a = settings_get("sound.alert", NULL);
     if (a)

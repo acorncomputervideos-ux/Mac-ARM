@@ -86,6 +86,20 @@ int ui_text(int x, int y, const char *s, color_t c)
     return draw_mac(x, y, m, mac_text(s, m, sizeof m), c);
 }
 
+int ui_text_font(int x, int y, const char *s, color_t c, int16_t family, uint8_t style)
+{
+    char m[256];
+    int n = mac_text(s, m, sizeof m);
+    TextFont(family);
+    TextSize(12);
+    TextFace(style);
+    TextMode(srcOr);
+    color(c);
+    MoveTo((int16_t)x, (int16_t)(y + GFX_BASELINE));
+    DrawText(m, 0, (int16_t)n);
+    return TextWidth(m, 0, (int16_t)n);
+}
+
 int ui_text_width(const char *s)
 {
     char m[256];

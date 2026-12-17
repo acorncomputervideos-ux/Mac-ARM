@@ -146,6 +146,10 @@ resource chain, in the formats documented in *Inside Macintosh: Text*.
 | 20 | Ninefold Serif | 9, 10, 12, 14, 18, 24, 30, 36 | Liberation Serif (Times metrics) | Times's number |
 | 21 | Ninefold Grotesque | 9, 10, 12, 14, 18, 24, 30, 36 | Liberation Sans (Helvetica/Arial metrics) | Helvetica's number |
 | 22 | Ninefold Typewriter | 9, 10, 12, 14 | Liberation Mono (Courier metrics) | Courier's number |
+| 240 | Ninefold Rounded | 12 | Nunito ExtraBold | a system font choice |
+| 241 | Ninefold Casual | 12 | Comic Neue Bold | a system font choice |
+| 242 | Ninefold Future | 12 | Exo 2 Bold | a system font choice |
+| 243 | Ninefold Pixel | 12 | Jersey 10 (crisp, no grey) | a system font choice |
 
 The family numbers are the classic ones that applications ask for by
 number, so a program that asks for Times, Helvetica or Courier by number
@@ -165,6 +169,26 @@ licences and use Ninefold names (see `third_party/README.md`). The
 greymaps were rendered once by `tools/makefonts.sh`, which needs Pillow
 and the outline fonts; building Ninefold does not. `tools/mksystem.py`
 turns each into an NFNT (the greymap thresholded) plus an NGRY.
+
+### The system font choice (0.74)
+
+The Appearance control panel has a **System font** list under the themes:
+Ninefold System (the default), Grotesque (Ninefold Grotesque Bold), Book
+(Ninefold Book Bold), Rounded, Casual, Future and Pixel, each shown in
+its own letters. The choice is saved as `appearance.font` in
+`settings.txt`. `fm_sysfont_choose` makes `fm_get` answer requests for
+family 0 (and so for Chicago and Charcoal, which name it) with the
+chosen family and style, so the menus, window titles, dialogs and the
+desktop's own text change at once, in applications too, as the
+Appearance control panel's system font did on Mac OS 8.5 and later.
+Requests for any other family are unchanged, and `GetFontName(0)` still
+gives Ninefold System. The four new families have one 12-point strike
+each, rendered by `tools/makefonts.sh` with `makebdf.py`'s `px=`,
+`fit`, `crisp` and `fill=` options; they are sized so their letters
+match Ninefold System's (capitals 9 or 10 pixels) and fit the 20-pixel
+menu bar, which `tests/host/test_fonts.c` checks. Fonts are not taken
+from Apple: no Chicago, Charcoal or other Apple font is included, and
+the names are our own.
 
 Notes has Font and Size menus (`AppendResMenu` with `'FOND'`; it lists a
 family once, even when the ROM has it too).

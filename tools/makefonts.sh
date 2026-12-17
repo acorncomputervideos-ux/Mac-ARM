@@ -19,6 +19,21 @@ grey() {    # family stem size style font
 
 grey "Ninefold System" system 12 plain $I/Inter-SemiBold.otf
 
+# The other system font choices (Appearance, 0.74): one 12-point strike
+# each, from the Fontsource packages of these OFL fonts (npm @fontsource/
+# nunito, comic-neue, exo-2 and jersey-10, 5.3.1; set FS to where they are
+# unpacked), with what they lack (maths signs, ligatures) from Inter.
+FS=${FS:-/tmp/fontsource}
+sysfont() {  # stem family font px options...
+    stem=$1 fam=$2 src=$3 px=$4; shift 4
+    python3 -I tools/makebdf.py grey "$src" 12 "$OUT/ninefold-$stem-12.bdf" "$fam" plain px=$px fit \
+        fill=$I/Inter-SemiBold.otf "$@"
+}
+sysfont rounded "Ninefold Rounded" $FS/nunito/files/nunito-latin-800-normal.woff 13
+sysfont casual  "Ninefold Casual"  $FS/comic-neue/files/comic-neue-latin-700-normal.woff 13
+sysfont future  "Ninefold Future"  $FS/exo-2/files/exo-2-latin-700-normal.woff 13
+sysfont pixel   "Ninefold Pixel"   $FS/jersey-10/files/jersey-10-latin-400-normal.woff 16 crisp
+
 for s in 9 10 12 14 18 24 30 36; do      # 30 and 36 since 0.63, for headings
     if [ $s -le 12 ]; then
         grey "Ninefold Sans" sans $s plain  $I/Inter-Medium.otf

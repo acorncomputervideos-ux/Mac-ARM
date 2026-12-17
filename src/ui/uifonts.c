@@ -31,7 +31,7 @@ static void setup(enum gfx_face face, int16_t family, int16_t size, uint8_t styl
     gfx_set_face(face, &ops[face]);
     uint8_t name[256];
     char c[64];
-    GetFontName(family, name);
+    GetFontName(fonts[face].family, name);     /* the family it resolved to (the system font choice) */
     p2cstr_copy(c, sizeof c, name);
     kprintf("uifonts: %s %d%s (ascent %d, descent %d)\n", c, fonts[face].size,
             fonts[face].synth & bold ? " synthetic bold" : "", m.ascent, m.descent);

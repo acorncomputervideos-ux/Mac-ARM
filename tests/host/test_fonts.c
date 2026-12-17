@@ -185,6 +185,48 @@ int main(int argc, char **argv)
     compare_font(argv[2], "ninefold-mono-10b.bdf", kFontMono, 10, bold);
     compare_font(argv[2], "ninefold-serif-18.bdf", 20, 18, normal);
     compare_font(argv[2], "ninefold-book-14i.bdf", 2, 14, italic);
+    compare_font(argv[2], "ninefold-rounded-12.bdf", 240, 12, normal);
+    compare_font(argv[2], "ninefold-pixel-12.bdf", 243, 12, normal);
+
+    /* The system font choice (0.74): family 0 becomes the chosen one,
+     * with its style, for every request, and comes back. */
+    {
+        static const int16_t want_fam[] = { systemFont, 21, 2, 240, 241, 242, 243 };
+        static const uint8_t want_style[] = { normal, bold, bold, normal, normal, normal, normal };
+        CHECK(fm_sysfont_count() == 7 && fm_sysfont_index() == 0, "system font choices: %d", fm_sysfont_count());
+        for (int i = 0; i < fm_sysfont_count(); i++) {
+            CHECK(fm_sysfont_choose(i) && fm_sysfont_index() == i, "choose %s", fm_sysfont_name(i));
+            CHECK(fm_sysfont_find(fm_sysfont_name(i)) == i, "find %s", fm_sysfont_name(i));
+            struct fm_font g;
+            CHECK(fm_get(systemFont, 12, normal, &g) && g.family == want_fam[i] && g.style == want_style[i] &&
+                  g.synth == 0 && g.size == 12 && g.grey,
+                  "%s: family %d style %d synth %d size %d", fm_sysfont_name(i), g.family, g.style, g.synth, g.size);
+            fm_get(systemFont, 12, normal, &g);         /* from the cache, the same */
+            CHECK(g.family == want_fam[i], "%s from the cache", fm_sysfont_name(i));
+            struct fm_metrics gm;
+            fm_metrics(&g, &gm);
+            CHECK(gm.ascent <= 14 && gm.descent <= 4, "%s fits the menu bar: %d %d", fm_sysfont_name(i), gm.ascent, gm.descent);
+            fm_sysfont_raw(true);                       /* the panel showing Ninefold System */
+            CHECK(fm_get(systemFont, 12, normal, &g) && g.family == systemFont, "%s: raw", fm_sysfont_name(i));
+            fm_sysfont_raw(false);
+            CHECK(fm_get(systemFont, 12, normal, &g) && g.family == want_fam[i], "%s: after raw", fm_sysfont_name(i));
+            CHECK(fm_get(kFontSans, 12, normal, &g) && g.family == kFontSans, "%s: other families stay", fm_sysfont_name(i));
+        }
+        CHECK(fm_sysfont_choose(6), "Pixel");
+        compare_font(argv[2], "ninefold-pixel-12.bdf", systemFont, 12, normal);   /* drawn as the system font */
+        int grey_levels = 0;
+        for (int c = 0x21; c < 0x7f; c++)
+            for (int y = 0; bdf[c].present && y < bdf[c].h; y++)
+                for (int x = 0; x < bdf[c].w; x++)
+                    grey_levels += bdf[c].lv[y][x] != 0 && bdf[c].lv[y][x] != 15;
+        CHECK(grey_levels == 0, "Pixel is crisp: %d grey pixels", grey_levels);
+        CHECK(!fm_sysfont_choose(7) && !fm_sysfont_choose(-1) && fm_sysfont_index() == 6, "bad choices change nothing");
+        CHECK(fm_sysfont_find("Chicago") == -1, "no such choice");
+        CHECK(fm_sysfont_choose(0), "back to Ninefold System");
+        struct fm_font g;
+        CHECK(fm_get(systemFont, 12, normal, &g) && g.family == systemFont && g.style == normal, "Ninefold System again");
+        printf("ok   system font choices: %d, each resolved, cached, shown raw and undone\n", fm_sysfont_count());
+    }
     compare_font(argv[2], "ninefold-typewriter-12.bdf", 22, 12, normal);
 
     if (fails) { printf("fonts: %d check(s) FAILED\n", fails); return 1; }

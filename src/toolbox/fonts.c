@@ -154,6 +154,59 @@ static bool lookup(int16_t family, int16_t size, uint8_t style, struct fm_font *
     return true;
 }
 
+/* ---- the system font choice ---- */
+static const struct { const char *name; int16_t family; uint8_t style; } sysfonts[] = {
+    { "Ninefold System", systemFont, normal },  /* Inter SemiBold */
+    { "Grotesque", 21, bold },                  /* Ninefold Grotesque Bold */
+    { "Book", 2, bold },                        /* Ninefold Book Bold */
+    { "Rounded", 240, normal },
+    { "Casual", 241, normal },
+    { "Future", 242, normal },
+    { "Pixel", 243, normal },
+};
+static int sysfont;
+static bool sysfont_raw;
+
+int fm_sysfont_count(void) { return (int)(sizeof sysfonts / sizeof sysfonts[0]); }
+const char *fm_sysfont_name(int i) { return i >= 0 && i < fm_sysfont_count() ? sysfonts[i].name : ""; }
+int fm_sysfont_index(void) { return sysfont; }
+
+int fm_sysfont_find(const char *name)
+{
+    for (int i = 0; i < fm_sysfont_count(); i++)
+        if (!strcmp(sysfonts[i].name, name))
+            return i;
+    return -1;
+}
+
+void fm_sysfont_font(int i, int16_t *family, uint8_t *style)
+{
+    if (i < 0 || i >= fm_sysfont_count())
+        i = 0;
+    *family = sysfonts[i].family;
+    *style = sysfonts[i].style;
+}
+
+void fm_sysfont_raw(bool on)
+{
+    if (on != sysfont_raw && sysfont) {
+        sysfont_raw = on;
+        fm_flush();                         /* the cache holds family 0 as one or the other */
+    }
+    sysfont_raw = on;
+}
+
+bool fm_sysfont_choose(int i)
+{
+    if (i < 0 || i >= fm_sysfont_count())
+        return false;
+    if (i && !GetResource(T_FOND, sysfonts[i].family))
+        return false;
+    sysfont = i;
+    fm_flush();
+    return true;
+}
+
 bool fm_get(int16_t family, int16_t size, uint8_t style, struct fm_font *out)
 {
     for (int i = 0; i < CACHE; i++)
@@ -166,7 +219,10 @@ bool fm_get(int16_t family, int16_t size, uint8_t style, struct fm_font *out)
     int16_t fam = family == applFont ? kFontSans : family;
     if (size <= 0)
         size = 12;
-    if (!lookup(fam, size, style, out) && !lookup(kFontSans, size, style, out) &&
+    bool found = false;
+    if (fam == systemFont && sysfont && !sysfont_raw)
+        found = lookup(sysfonts[sysfont].family, size, (uint8_t)(style | sysfonts[sysfont].style), out);
+    if (!found && !lookup(fam, size, style, out) && !lookup(kFontSans, size, style, out) &&
         !lookup(systemFont, size, style, out))
         return false;
     int i = cache_next++ % CACHE;

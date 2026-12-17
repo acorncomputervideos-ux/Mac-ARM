@@ -219,6 +219,11 @@ the SD card. There is no Linux underneath, and it is not SheepShaver.
 > Since 0.71 a stress test opens all 14 bundled programs together and
 > quits them, round after round, checking that memory comes back
 > ([docs/COMPAT.md](docs/COMPAT.md#many-programs-at-once-the-stress-test)).
+> New in 0.74, the Appearance control panel has a choice of system font
+> for the menus, window titles and dialogs, in applications too:
+> Ninefold System, Grotesque, Book, Rounded, Casual, Future and a crisp
+> Pixel font, all from fonts under the SIL Open Font License
+> ([docs/TOOLBOX.md](docs/TOOLBOX.md#the-system-font-choice-074)).
 > New in 0.73, the six open-source programs of the second compatibility
 > set were built and run: mill, csend, flynn, mac68Player and the
 > cydintosh programs (68k) and the Aura web browser (PowerPC) all start.

@@ -23,6 +23,10 @@ fonts and names:
      20  Ninefold Serif       Times-metric serif           ~ role of Times
      21  Ninefold Grotesque   Helvetica-metric sans        ~ role of Helvetica
      22  Ninefold Typewriter  Courier-metric fixed width   ~ role of Courier
+    240  Ninefold Rounded     \
+    241  Ninefold Casual       | other system fonts to choose in Appearance
+    242  Ninefold Future       | (0.74): one 12-point strike each
+    243  Ninefold Pixel       /
 """
 import glob, os, re, struct, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -52,6 +56,10 @@ FAMILIES = [
     (20, "Ninefold Serif", False, faces("serif")),
     (21, "Ninefold Grotesque", False, faces("grotesque")),
     (22, "Ninefold Typewriter", True, faces("typewriter")),
+    (240, "Ninefold Rounded", False, faces("rounded")),
+    (241, "Ninefold Casual", False, faces("casual")),
+    (242, "Ninefold Future", False, faces("future")),
+    (243, "Ninefold Pixel", False, faces("pixel")),
 ]
 
 

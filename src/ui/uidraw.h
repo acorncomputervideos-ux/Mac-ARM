@@ -24,6 +24,7 @@ enum ui_face ui_select_face(enum ui_face f);             /* returns the previous
 int ui_text(int x, int y, const char *s, color_t c);     /* returns the advance width */
 int ui_text_width(const char *s);
 int ui_font_height(void);                                /* ascent + descent */
+int ui_text_font(int x, int y, const char *s, color_t c, int16_t family, uint8_t style);  /* in that font, 12 pt */
 void ui_text_clipped(int x, int y, const char *s, int maxw, color_t c);   /* "..." if too wide */
 
 /* Images that live in kernel memory: 0xRRGGBB pixels, and the shell's

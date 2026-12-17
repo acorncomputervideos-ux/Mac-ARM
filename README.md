@@ -219,6 +219,13 @@ the SD card. There is no Linux underneath, and it is not SheepShaver.
 > Since 0.71 a stress test opens all 14 bundled programs together and
 > quits them, round after round, checking that memory comes back
 > ([docs/COMPAT.md](docs/COMPAT.md#many-programs-at-once-the-stress-test)).
+> New in 0.75: Waddlers, a game of Ninefold's own in which little
+> builders in hard hats walk from a hatch to a hut and you hand out jobs
+> (Brolly, Stopper, Builder, Tunneller, Digger) to get enough of them home
+> ([docs/NATIVE.md](docs/NATIVE.md#waddlers-075)); a goodbye screen when
+> you shut down, with the start-up computer asleep under a night sky; the
+> Finder's lists use programs' own small icons; and AppleSingle files
+> (`.as`) open as Mac files ([docs/FILESYSTEM.md](docs/FILESYSTEM.md)).
 > New in 0.74, the Appearance control panel has a choice of system font
 > for the menus, window titles and dialogs, in applications too:
 > Ninefold System, Grotesque, Book, Rounded, Casual, Future and a crisp
@@ -276,7 +283,11 @@ Since 0.74 a happy computer comes first: for about a second and a half
 the display shows a smiling computer on a grey screen, which blinks
 once, in the spirit of the classic Mac's start-up face but a drawing of
 Ninefold's own (a monitor on a stand, with a keyboard and an antenna;
-`hello()` in `src/ui/bootscreen.c`). Then Ninefold shows its logo on its
+`hello()` in `src/ui/bootscreen.c`). Since 0.75 the same computer says
+goodbye: Shut Down fades the logo to a night sky with stars and a moon,
+where it sleeps under "It is now safe to switch off your computer.",
+with Z's rising, for as long as the power stays on; Restart shows the
+logo with "Restarting...". Then Ninefold shows its logo on its
 start-up screen, which is up until the desktop is ready
 ([a recording in QEMU](docs/media/ninefold-boot.mp4),
 [a still](docs/media/ninefold-boot-screen.png)): the logo fades in on a

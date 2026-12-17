@@ -422,3 +422,37 @@ How to use it:
 Faces are saved as Mugshot documents (type `MUGS`, creator `NfMg`). A
 document is the style and position of each part and the case number,
 28 bytes in all. Double-clicking one in the Finder opens it in Mugshot.
+
+## Waddlers (0.75)
+
+Waddlers is a game of Ninefold's own, of the kind where you steer
+walkers by giving them jobs. Little builders in yellow hard hats and
+blue overalls drop from a wooden hatch, one after another, and walk:
+they climb steps of up to six pixels, turn at walls and step off edges.
+A fall of more than about sixty pixels is the end of them. The hut with
+the lit door is home. Each level says how many walkers come and how many
+must get home, and gives a few jobs to hand out:
+
+| Job | Key | What it does |
+|---|---|---|
+| Brolly | 1 | opens an umbrella when they fall, so they float down safely |
+| Stopper | 2 | stands with arms out; the others turn round at them |
+| Builder | 3 | lays a stair of twelve bricks, up and ahead |
+| Tunneller | 4 | digs straight ahead through earth or bricks |
+| Digger | 5 | digs straight down |
+
+Pick a job (its button, or its key), then click a walker. Rock can't be
+dug: a Tunneller or Digger who hits it stops. There are six levels
+(First Steps, Mind the Gap, Underground, Wall to Wall, Long Drop, Odd
+Jobs), chosen from the Level menu or with Command-1 to Command-6; after
+a level, a click goes on to the next one, or tries again. The Game menu
+pauses (P, or the space bar), restarts a level, changes how fast walkers
+come (+ and -) and sends everyone out at once.
+
+The field is a 320 x 160 grid of materials (air, earth, rock, brick),
+drawn at twice the size. Each frame the program writes the field and
+the walkers into a 32-bit PixMap from `NewPixMap32`, and `CopyBits`
+scales it into the window; the panel below is drawn with QuickDraw only
+when what it shows changes. The game steps 15 times a second. Its
+sounds are square-wave notes from the Sound Manager. The walkers, levels,
+pictures and names are all original (`apps/waddlers`).

@@ -596,6 +596,25 @@ def sonar_app():
     return c
 
 
+def waddlers_app():
+    """Waddlers, the game: a little walker in a yellow hard hat and blue
+    overalls on a grassy hill, with a lit hut door behind."""
+    c = Art()
+    c.ellipse(16, 30, 15, 9, lin_v(21, 30, c8(90, 190, 90), c8(40, 120, 50)), c8(30, 80, 35), w=1.0)
+    c.rect(20.5, 9.5, 29.5, 20.5, lin_v(9, 21, c8(220, 170, 100), c8(180, 130, 70)), c8(100, 65, 30), r=0.8)
+    c.poly([(19, 10), (25, 4.5), (31, 10)], c8(190, 60, 40), c8(120, 35, 20))
+    c.rect(23.5, 14, 26.5, 20.5, c8(255, 220, 110))
+    # the walker
+    c.rect(9.5, 15.5, 15.5, 23.5, lin_v(15, 24, c8(70, 130, 230), c8(40, 90, 190)), INK, r=1.5)
+    c.ellipse(12.5, 11.5, 3.6, 3.6, c8(245, 205, 170), INK, w=1.0)
+    c.poly([(8.2, 10.2), (12.5, 5.6), (16.8, 10.2)], c8(250, 205, 30), INK)
+    c.rect(7.5, 9.5, 17.5, 11.2, c8(250, 205, 30), INK, r=0.6)
+    c.line([(10.5, 23.5), (9.5, 27)], INK, 1.6)
+    c.line([(14.5, 23.5), (16, 27)], INK, 1.6)
+    c.ellipse(13.8, 11.8, 0.7, 0.7, INK)
+    return c
+
+
 def web_browser_app():
     """Web Browser: a blue globe with meridians, with a white page curling
     in front of it at the lower right."""

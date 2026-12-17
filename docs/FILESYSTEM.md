@@ -141,8 +141,13 @@ Optional tools: dosfstools and mtools (needed for this test), unar
 (`brew install unar`), hfsutils, genisoimage (Linux). Each check is
 skipped, with a note, when its tool is missing.
 
-Not yet: AppleSingle files (one file, both forks) are parsed but not
-offered by the VFS; `__MACOSX/` folders from zips unpacked elsewhere are
+Since 0.75, AppleSingle files (one file holding both forks and the
+Finder info) are offered too, like MacBinary: a file whose name ends in
+`.as` or `.applesingle` and has AppleSingle's header is shown with its
+type, creator and both forks, read-only, and copying it writes a plain
+file with a `._` file beside it (without the `.as`). An AppleDouble
+header in such a file is not taken for AppleSingle, nor the other way
+round. Not yet: `__MACOSX/` folders from zips unpacked elsewhere are
 shown as they are; writing resource forks.
 
 ## Finder windows with icons (milestone 7c)
@@ -193,8 +198,11 @@ several types; missing and truncated bundles; and 300 randomly damaged
 bundles under AddressSanitizer. The test card has a *Sample App* with a
 bundle, a document of its own, and a file with a custom icon.
 
-Not yet: small `'ics#'` icons (the list view scales the large ones
-down), icon positions, dragging icons and *Clean Up*.
+Small icons (0.75): a family's own 16 x 16 images are used where it has
+them: `'is32'` with its mask `'s8mk'`, else `'ics8'` or `'ics4'` with
+`'ics#'`. The list view and other small icons fall back to the large icon
+at half size. (Icon positions, dragging icons and *Clean Up* came in
+milestone 7e.)
 
 ![Icons from a bundle, a custom icon and generic icons](media/ninefold-m7c-icons.png)
 ![The list view with small icons](media/ninefold-m7c-list.png)

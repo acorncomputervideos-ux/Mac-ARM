@@ -353,8 +353,6 @@ static void step_walker(struct walker *k)
             tone(64, 40);                   /* nearly out of bricks */
         break;
     case TUNNEL: {
-        if (k->t % 2)
-            break;
         int ax = k->x + k->dir * 4;
         bool any = false;
         for (int s = 0; s < 8 && !any; s++)
@@ -362,9 +360,18 @@ static void step_walker(struct walker *k)
                 if (solid(ax + k->dir * s, y) && ax + k->dir * s >= 0 && ax + k->dir * s < FW)
                     any = true;
         if (!any) {
-            k->st = WALK;
+            if (k->bricks) {                    /* through: back to walking */
+                k->st = WALK;
+                break;
+            }
+            walk(k);                            /* not there yet: walk on until a wall */
+            if (k->st == WALK)
+                k->st = TUNNEL;
             break;
         }
+        k->bricks = 1;                          /* has dug */
+        if (k->t % 2)
+            break;
         if (!carve(ax - (k->dir < 0), k->y - 8, ax + (k->dir > 0), k->y)) {
             k->st = WALK;                   /* rock */
             k->dir = -k->dir;

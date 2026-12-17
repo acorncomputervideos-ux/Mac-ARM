@@ -608,6 +608,8 @@ int vfs_seek(struct vfs_file *f, uint64_t pos)
 
 uint64_t vfs_size(struct vfs_file *f) { return f->kind == VFS_FAT ? f->len : hfs_size(f->hfs); }
 
+static void drop_orphan(void *vol);
+
 void vfs_close(struct vfs_file *f)
 {
     untrack(f);
@@ -615,7 +617,9 @@ void vfs_close(struct vfs_file *f)
         fat_close(f->fat);
     else
         hfs_close(f->hfs);
+    void *vol = f->vol;
     kfree(f);
+    drop_orphan(vol);
 }
 
 int vfs_read_file(const char *path, void **buf, uint32_t *len, uint32_t max)
@@ -1207,6 +1211,56 @@ static void image_free(struct blockdev *disk)
     kfree(m);
 }
 
+/* Volumes taken out of the table by a forced unmount while files were still
+ * open on them: freed when the last of those files is closed. */
+struct orphan { void *vol; enum vfs_kind kind; struct blockdev *dev; };
+static struct orphan orphans[16];
+static int norphans;
+
+static bool disk_has_orphans(struct blockdev *disk)
+{
+    bool any = false;
+    spin_lock(&open_lock);
+    for (int i = 0; i < norphans && !any; i++)
+        any = blockdev_root(orphans[i].dev) == disk;
+    spin_unlock(&open_lock);
+    return any;
+}
+
+static void drop_orphan(void *vol)
+{
+    struct orphan o;
+    bool found = false;
+    if (!vol)
+        return;
+    spin_lock(&open_lock);
+    for (int i = 0; i < norphans; i++) {
+        if (orphans[i].vol != vol)
+            continue;
+        bool used = false;
+        for (struct vfs_file *f = open_files; f && !used; f = f->next)
+            used = f->vol == vol;
+        if (!used) {
+            o = orphans[i];
+            orphans[i] = orphans[--norphans];
+            found = true;
+        }
+        break;
+    }
+    spin_unlock(&open_lock);
+    if (!found)
+        return;
+    if (o.kind == VFS_FAT)
+        fat_unmount(o.vol);
+    else
+        hfs_unmount(o.vol);
+    struct blockdev *disk = blockdev_root(o.dev);
+    if (o.dev != disk)
+        kfree(o.dev);                           /* its partition device */
+    if (disk->read == image_read && !disk_has_orphans(disk))
+        image_free(disk);
+}
+
 int vfs_unmount_disk(struct blockdev *disk, bool force)
 {
     if (nvols && vfs_volume_disk(&vols[0]) == disk)
@@ -1231,6 +1285,7 @@ int vfs_unmount_disk(struct blockdev *disk, bool force)
         return E_BUSY;
 
     int n = 0;
+    bool overflow = false;
     mutex_lock(&table_lock);
     for (int i = 0; i < nvols;) {
         struct vfs_volume *v = &vols[i];
@@ -1239,7 +1294,21 @@ int vfs_unmount_disk(struct blockdev *disk, bool force)
             continue;
         }
         kprintf("vfs: /%s unmounted%s\n", v->name, busy ? " (files were still open on it)" : "");
-        if (!busy) {                            /* else the open files still point to it */
+        void *vol = v->kind == VFS_FAT ? (void *)v->fat : (void *)v->hfs;
+        bool kept = false;
+        if (busy && vol_in_use(vol)) {          /* the open files still point to it */
+            spin_lock(&open_lock);
+            if (norphans < (int)(sizeof orphans / sizeof orphans[0])) {
+                orphans[norphans++] = (struct orphan){ vol, v->kind, v->dev };
+                kept = true;
+            }
+            spin_unlock(&open_lock);
+            if (!kept) {
+                vol = NULL;                     /* no room to track it: left as it was */
+                overflow = true;
+            }
+        }
+        if (vol && !kept) {
             if (v->kind == VFS_FAT)
                 fat_unmount(v->fat);
             else
@@ -1258,14 +1327,21 @@ int vfs_unmount_disk(struct blockdev *disk, bool force)
         struct blockdev *p = blockdev_get(i);
         if (p && p->parent == disk) {
             blockdev_unregister(p);
-            if (!busy)
+            bool held = overflow;               /* untracked: leave it, as before */
+            if (busy && !held) {                /* held only if an open file's volume is on it */
+                spin_lock(&open_lock);
+                for (int k = 0; k < norphans && !held; k++)
+                    held = orphans[k].dev == p;
+                spin_unlock(&open_lock);
+            }
+            if (!held)
                 kfree(p);
         } else {
             i++;
         }
     }
     bcache_forget(disk);
-    if (disk->read == image_read && !busy)
+    if (disk->read == image_read && !overflow && !disk_has_orphans(disk))
         image_free(disk);
     return n;
 }

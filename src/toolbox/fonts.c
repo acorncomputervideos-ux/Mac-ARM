@@ -155,10 +155,13 @@ static bool lookup(int16_t family, int16_t size, uint8_t style, struct fm_font *
 }
 
 /* ---- the system font choice ---- */
-static const struct { const char *name; int16_t family; uint8_t style; } sysfonts[] = {
+/* grow: points added to the size asked for, where that strike exists, so
+ * a face with short lower-case letters matches the others (0.75: Book's
+ * 14 has the same x-height as Ninefold System's 12). */
+static const struct { const char *name; int16_t family; uint8_t style, grow; } sysfonts[] = {
     { "Ninefold System", systemFont, normal },  /* Inter SemiBold */
     { "Grotesque", 21, bold },                  /* Ninefold Grotesque Bold */
-    { "Book", 2, bold },                        /* Ninefold Book Bold */
+    { "Book", 2, bold, 2 },                     /* Ninefold Book Bold */
     { "Rounded", 240, normal },
     { "Casual", 241, normal },
     { "Future", 242, normal },
@@ -220,8 +223,11 @@ bool fm_get(int16_t family, int16_t size, uint8_t style, struct fm_font *out)
     if (size <= 0)
         size = 12;
     bool found = false;
-    if (fam == systemFont && sysfont && !sysfont_raw)
-        found = lookup(sysfonts[sysfont].family, size, (uint8_t)(style | sysfonts[sysfont].style), out);
+    if (fam == systemFont && sysfont && !sysfont_raw) {
+        uint8_t st = (uint8_t)(style | sysfonts[sysfont].style);
+        found = (sysfonts[sysfont].grow && lookup(sysfonts[sysfont].family, (int16_t)(size + sysfonts[sysfont].grow), st, out)) ||
+                lookup(sysfonts[sysfont].family, size, st, out);
+    }
     if (!found && !lookup(fam, size, style, out) && !lookup(kFontSans, size, style, out) &&
         !lookup(systemFont, size, style, out))
         return false;

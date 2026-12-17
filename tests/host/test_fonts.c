@@ -193,13 +193,14 @@ int main(int argc, char **argv)
     {
         static const int16_t want_fam[] = { systemFont, 21, 2, 240, 241, 242, 243 };
         static const uint8_t want_style[] = { normal, bold, bold, normal, normal, normal, normal };
+        static const int16_t want_size[] = { 12, 12, 14, 12, 12, 12, 12 };     /* Book one size up (0.75) */
         CHECK(fm_sysfont_count() == 7 && fm_sysfont_index() == 0, "system font choices: %d", fm_sysfont_count());
         for (int i = 0; i < fm_sysfont_count(); i++) {
             CHECK(fm_sysfont_choose(i) && fm_sysfont_index() == i, "choose %s", fm_sysfont_name(i));
             CHECK(fm_sysfont_find(fm_sysfont_name(i)) == i, "find %s", fm_sysfont_name(i));
             struct fm_font g;
             CHECK(fm_get(systemFont, 12, normal, &g) && g.family == want_fam[i] && g.style == want_style[i] &&
-                  g.synth == 0 && g.size == 12 && g.grey,
+                  g.synth == 0 && g.size == want_size[i] && g.grey,
                   "%s: family %d style %d synth %d size %d", fm_sysfont_name(i), g.family, g.style, g.synth, g.size);
             fm_get(systemFont, 12, normal, &g);         /* from the cache, the same */
             CHECK(g.family == want_fam[i], "%s from the cache", fm_sysfont_name(i));

@@ -27,10 +27,15 @@
 void *kmalloc(size_t n) { return malloc(n); }
 void kfree(void *p) { free(p); }
 static bool quiet;
+static char last_log[256];
+static bool bad_chip;                           /* the chip reports another ID */                      /* the last line logged, quiet or not */
 int kprintf(const char *fmt, ...)
 {
-    if (quiet) return 0;
     va_list ap; va_start(ap, fmt);
+    vsnprintf(last_log, sizeof last_log, fmt, ap);
+    va_end(ap);
+    if (quiet) return 0;
+    va_start(ap, fmt);
     printf("    | ");
     int r = vprintf(fmt, ap);
     va_end(ap);
@@ -341,7 +346,7 @@ static uint32_t bp_read(uint32_t a)
     if (a >= RAM_BASE && a < RAM_BASE + RAM_SIZE) return rle32(chip.ram + (a - RAM_BASE));
     if (a == 0) return chip.vec0;
     if (a >= EROM && a < EROM + 4 * 64) return chip.erom[(a - EROM) / 4];
-    if (a == CC_BASE) return 0x4345 | 9u << 16 | 1u << 28;
+    if (a == CC_BASE) return (bad_chip ? 0x4339u : 0x4345u) | 9u << 16 | 1u << 28;
     if (a == CC_BASE + 0xFC) return EROM;
     if (a == CC_BASE + 0x600) return chip.pmucontrol;
     if (a == CC_BASE + 0x604) return 28;
@@ -691,7 +696,17 @@ static void test_missing_firmware(void)
     quiet = false;
     CHECK(r == 0 && chip.clm_chunks == 0, "no CLM: %d", r);
     have_clm = true;
-    printf("ok   missing firmware reported; missing CLM tolerated\n");
+    reset_chip();
+    bad_chip = true;
+    quiet = true;
+    r = cyw43_init(&simbus, &plat);
+    quiet = false;
+    bad_chip = false;
+    CHECK(r == E_NODEV && cyw43_state() == WIFI_DOWN, "wrong chip: %d", r);
+    CHECK(strstr(last_log, "wifi: failed") && strstr(last_log, "functions enabled")
+          && strstr(last_log, "chip 4339"), "failure log: %s", last_log);
+    printf("ok   missing firmware reported; missing CLM tolerated; a failed start logs the chip's state\n");
+    printf("    | %s", last_log);
 }
 
 static uint32_t rng = 12345;

@@ -1025,7 +1025,7 @@ static int load_clm(const char *base)
 static const char *step = "";
 const char *cyw43_step(void) { return step; }
 
-int cyw43_init(struct sdio_bus *b, const struct cyw43_platform *p)
+static int init_chip(struct sdio_bus *b, const struct cyw43_platform *p)
 {
     bus = b;
     plat = p;
@@ -1198,6 +1198,34 @@ int cyw43_init(struct sdio_bus *b, const struct cyw43_platform *p)
     wifi_if.transmit = wifi_transmit;
     wifi_if.link_up = wifi_link_up;
     return 0;
+}
+
+/* When the chip doesn't start, the log says where it stood: the SDIO
+ * functions enabled and ready (CCCR IOEx, IORx), and the chip's clock
+ * request and status (ChipClkCSR: bit 6 ALP available, bit 7 HT
+ * available). A register that can't be read shows as "--" with the
+ * error, which itself says the bus has stopped answering. */
+static void log_state(int r)
+{
+    uint8_t ioe = 0, ior = 0, clk = 0;
+    int e1 = f0_rb(SDIO_CCCR_IOEX, &ioe), e2 = f0_rb(SDIO_CCCR_IORX, &ior), e3 = f1_rb(F1_CHIPCLKCSR, &clk);
+    char a[8], b2[8], c[8];
+    ksnprintf(a, sizeof a, e1 ? "--(%d)" : "%02x", e1 ? e1 : ioe);
+    ksnprintf(b2, sizeof b2, e2 ? "--(%d)" : "%02x", e2 ? e2 : ior);
+    ksnprintf(c, sizeof c, e3 ? "--(%d)" : "%02x", e3 ? e3 : clk);
+    kprintf("wifi: failed (%d) while %s: functions enabled %s, ready %s, clock %s; chip %x rev %u, %d cores\n",
+            r, step, a, b2, c, chip_id, chip_rev, ncores);
+}
+
+int cyw43_init(struct sdio_bus *b, const struct cyw43_platform *p)
+{
+    chip_id = 0;
+    chip_rev = 0;
+    ncores = 0;
+    int r = init_chip(b, p);
+    if (r && r != E_NOENT)
+        log_state(r);
+    return r;
 }
 
 /* ---- the rest of the API -------------------------------------------- */

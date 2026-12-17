@@ -243,7 +243,7 @@ SAMPLE_SETTINGS = b"""# Ninefold settings. Edit on any computer; lines are key =
 # "ninefold/Desktop Pictures"; ninefold/desktop.bmp is a small tile.
 appearance.theme = Platinum
 desktop.color = 6670b4
-desktop.picture = ninefold/Desktop Pictures/Platinum Arc.jpg
+desktop.picture = ninefold/Desktop Pictures/Ninefold.jpg
 desktop.picture.mode = fill
 """
 

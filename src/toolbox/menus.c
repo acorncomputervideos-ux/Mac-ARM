@@ -532,7 +532,14 @@ static int index_of(int16_t id)
  * programs did it in low memory): the bar, and what the system draws in
  * it, are left alone until the program, or another in front, shows it. */
 static bool bar_hidden;
-void mm_hide_bar(bool hide) { bar_hidden = hide; }
+void (*mm_bar_hook)(bool hidden);       /* the Window Manager: windows may cover the bar's strip while it is hidden */
+void mm_hide_bar(bool hide)
+{
+    bool was = bar_hidden;
+    bar_hidden = hide;
+    if (was != hide && mm_bar_hook)
+        mm_bar_hook(hide);
+}
 bool mm_bar_hidden(void) { return bar_hidden; }
 
 void DrawMenuBar(void)

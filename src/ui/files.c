@@ -1223,6 +1223,13 @@ static enum win_kind open_ent(const struct ent *e, const char *path)
         launch_doc(app, path, e->d.name);
         return WIN_FILES;
     }
+    /* and music (MP3 files, internet radio playlists) in Jukebox */
+    if (!e->d.dir && e->vol < 0 &&
+        (has_ext(e->d.name, "mp3") || has_ext(e->d.name, "pls") || has_ext(e->d.name, "m3u")) &&
+        dt_get_appl(FOURCC('N', 'f', 'J', 'b'), 0, app, sizeof app) && proc_is_application(app)) {
+        launch_doc(app, path, e->d.name);
+        return WIN_FILES;
+    }
     switch (kind_of(e)) {
     case K_IMAGE: {
         int v = vfs_mount_image(path);

@@ -55,7 +55,8 @@ int16_t GetMBarHeight(void);
 void HideMenuBar(void);
 void ShowMenuBar(void);
 bool IsMenuBarVisible(void);
-void mm_hide_bar(bool hide);            /* a full-screen program hid the menu bar (MBarHeight 0) */
+void mm_hide_bar(bool hide);
+extern void (*mm_bar_hook)(bool hidden);  /* told when the bar is hidden or shown (the Window Manager) */            /* a full-screen program hid the menu bar (MBarHeight 0) */
 bool mm_bar_hidden(void);
 
 int32_t MenuSelect(Point start);                   /* menuID << 16 | item, or 0 */

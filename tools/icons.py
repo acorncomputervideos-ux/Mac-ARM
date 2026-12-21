@@ -596,6 +596,39 @@ def sonar_app():
     return c
 
 
+def music_note(c, x, y, k=1.0, colour=INK):
+    """A pair of quavers joined by a beam, their heads at (x, y) and
+    (x + 7k, y - 2k)."""
+    for dx, dy in ((0, 0), (7 * k, -2 * k)):
+        c.ellipse(x + dx, y + dy, 2.3 * k, 1.8 * k, colour)
+        c.line([(x + dx + 2 * k, y + dy), (x + dx + 2 * k, y + dy - 10 * k)], colour, 1.2 * k)
+    c.poly([(x + 2 * k - 0.6, y - 10 * k), (x + 9 * k + 0.6, y - 12 * k), (x + 9 * k + 0.6, y - 9.5 * k),
+            (x + 2 * k - 0.6, y - 7.5 * k)], colour)
+
+
+def jukebox_app():
+    """Jukebox: a silver disc catching a rainbow, with a pair of notes in
+    front of it at the lower right."""
+    c = Art()
+    c.ellipse(15, 14, 13, 13, Radial((10, 9), 18, c8(250, 250, 255), c8(200, 205, 225), c8(140, 145, 170)),
+              c8(70, 72, 95), w=1.1)
+    for r, col in ((10.5, c8(255, 120, 160, 0.55)), (9, c8(255, 210, 90, 0.55)), (7.5, c8(110, 220, 150, 0.55)),
+                   (6, c8(110, 170, 255, 0.55))):
+        c.ellipse(15, 14, r, r, None, col, w=1.2)
+    c.ellipse(15, 14, 3.2, 3.2, c8(235, 236, 245), c8(90, 92, 115), w=0.9)
+    c.ellipse(15, 14, 1.2, 1.2, c8(60, 62, 80))
+    music_note(c, 19, 28, 1.0, c8(40, 70, 190))
+    return c
+
+
+def mp3_doc():
+    """An MP3 file: a page with a pair of notes on it."""
+    c = Art()
+    page(c)
+    music_note(c, 11, 24, 0.95, c8(60, 90, 200))
+    return c
+
+
 def waddlers_app():
     """Waddlers, the game: a little walker in a yellow hard hat and blue
     overalls on a grassy hill, with a lit hut door behind."""

@@ -625,6 +625,28 @@ bool CheckUpdate(EventRecord *e)
 static bool update_event(EventRecord *e, bool remove) { (void)remove; return CheckUpdate(e); }
 
 /* ---- creating windows ---- */
+/* The menu bar was hidden or shown (mm_hide_bar): the desktop takes in
+ * its strip, or gives it back, as when a full-screen program on Mac OS
+ * hid the bar. */
+void PaintBehind(WindowPtr start, RgnHandle clobbered);
+static void bar_changed(bool hidden)
+{
+    GrafPtr save;
+    GetPort(&save);
+    SetPort(wport);
+    Rect sr;
+    GetPortRect(&sr);
+    SetPort(save);
+    SetRectRgn(gray, sr.left, hidden ? sr.top : kMenuBarHeight, sr.right, sr.bottom);
+    calc_all_vis();
+    if (hidden) {                               /* what is under the strip now shows */
+        RgnHandle strip = NewRgn();
+        SetRectRgn(strip, sr.left, sr.top, sr.right, kMenuBarHeight);
+        PaintBehind(wlist, strip);
+        DisposeRgn(strip);
+    }
+}
+
 void InitWindows(void)
 {
     GrafPtr save;
@@ -639,6 +661,7 @@ void InitWindows(void)
     npend = 0;
     em_hooks.activate_event = activate_event;
     em_hooks.update_event = update_event;
+    mm_bar_hook = bar_changed;
     SetPort(save);
     paint_desk(gray);
 }

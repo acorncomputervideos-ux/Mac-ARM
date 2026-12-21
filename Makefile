@@ -66,6 +66,8 @@ $(eval $(call nf_app,Waddlers,apps/waddlers/waddlers.c,apps/waddlers/resources.p
 # built as WebBrowser (make and spaces don't mix); on the card it is "Web Browser"
 $(eval $(call nf_app,WebBrowser,apps/browser/browser.c,apps/browser/resources.py))
 $(BUILD)/apps/WebBrowser.elf: apps/browser/core.c apps/browser/core.h
+$(eval $(call nf_app,Jukebox,apps/jukebox/jukebox.c,apps/jukebox/resources.py))
+$(BUILD)/apps/Jukebox.elf: apps/jukebox/meta.c apps/jukebox/visuals.c apps/browser/core.c apps/browser/core.h src/media/mp3.c src/media/mp3.h src/media/mp3tab.h src/kernel/macroman.c
 # The Apple menu items (apps/da): on the card in ninefold/Apple Menu Items,
 # by the names they show (BUILD-name:card-name, a ':' for each space)
 DA_ITEMS := NotePad:Note:Pad Calculator:Calculator Puzzle:Puzzle KeyCaps:Key:Caps Stickies:Stickies Scrapbook:Scrapbook
@@ -286,7 +288,9 @@ test: $(BUILD)/System.rsrc $(BUILD)/ROM.rsrc $(BUILD)/apps/Sketch.elf $(M68K_APP
 	  rm -rf $(BUILD)/tests/mp3 && python3 tests/host/mk_mp3_tests.py $(BUILD)/tests/mp3 && \
 	  $(HOSTCC) -std=c11 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined -Isrc/include -Isrc tests/host/test_mp3.c src/media/mp3.c -lm -o $(BUILD)/tests/test_mp3 && \
 	  { $(BUILD)/tests/test_mp3 $(BUILD)/tests/mp3 40 > $(BUILD)/tests/mp3.log || { cat $(BUILD)/tests/mp3.log; exit 1; }; } && \
-	  tail -1 $(BUILD)/tests/mp3.log; \
+	  tail -1 $(BUILD)/tests/mp3.log && \
+	  $(HOSTCC) -std=c11 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined -Isrc/include -Isrc tests/host/test_jukebox.c src/media/mp3.c -lm -o $(BUILD)/tests/test_jukebox && \
+	  $(BUILD)/tests/test_jukebox $(BUILD)/tests/mp3/cbr128_44k_js.mp3 44100; \
 	else echo "(ffmpeg or numpy missing: the MP3 decoder was not tested)"; fi
 	python3 tests/host/check_pict_ours.py $(BUILD)/tests/pict
 	@# Web Browser core: URLs (RFC 3986 examples), HTTP heads, HTML layout, fuzzing

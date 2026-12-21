@@ -8,7 +8,8 @@
 at DEST if given (e.g. --add build/kernel8.img=kernel8.img). --sample adds
 the demo content: ninefold/settings.txt, ninefold/allow-writes (lets the
 kernel write to this volume), ninefold/desktop.bmp, the desktop pictures
-from art/wallpapers in "ninefold/Desktop Pictures", README.TXT and a
+from art/wallpapers in "ninefold/Desktop Pictures", the sample music
+from art/music in "Music", README.TXT and a
 folder with long file names, and "Mac Files": an application with an
 AppleDouble resource fork and a MacBinary document (tools/macfile.py),
 and "Mac Disk.img", a small HFS Plus image (tools/mkhfsplus.py).
@@ -340,6 +341,16 @@ def sample_mac_disk():
 WALLPAPERS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "art", "wallpapers")
 
 
+MUSIC = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "art", "music")
+
+
+def sample_music():
+    """The sample music (art/music/*.mp3, made by tools/ninefoldmusic.py),
+    which Jukebox finds in the card's Music folder."""
+    return {f: open(os.path.join(MUSIC, f), "rb").read()
+            for f in sorted(os.listdir(MUSIC)) if f.endswith(".mp3")}
+
+
 def desktop_pictures():
     """The desktop pictures (art/wallpapers/*.jpg, 1024x768 JPEGs)."""
     return {f: open(os.path.join(WALLPAPERS, f), "rb").read()
@@ -396,6 +407,7 @@ def sample_tree():
             "desktop.bmp": sample_picture(),
             "Desktop Pictures": desktop_pictures(),
         },
+        "Music": sample_music(),
         # local pages for the Web Browser (opened from the Finder, or with
         # File > Open File...); the first links to the second
         "Web Pages": {

@@ -179,6 +179,21 @@ files; files it leaves open are closed when it quits. Notes uses these
 to open and save `TEXT` files, which 68k programs such as Jotter can
 read too.
 
+Since 0.78 there are four more, for programs that walk folders (Jukebox
+uses them to find music): `NFGetIndItem(folder, index, &item)` gives the
+index-th item of a folder (from 1; `fnfErr` after the last) as an
+`NFCatItem` (its FSSpec, whether it is a folder, its data fork's size,
+type and creator); `NFPathToSpec` and `NFSpecToPath` turn a Ninefold path
+such as `/NINEBOOT/Music` into an FSSpec and back (`fnfErr`, with the
+spec made, when only the parent folder exists); and `FSpDirCreate` makes
+a folder.
+
+Full-screen programs can call `HideMenuBar` and `ShowMenuBar` (and ask
+`IsMenuBarVisible`). The bar is hidden only while that program is in
+front, and comes back if it quits with the bar hidden. While it is
+hidden, windows may cover the bar's strip, so a window the size of
+`GetWMgrPort`'s rectangle fills the whole screen.
+
 ## Apple events
 
 An application that sets `isHighLevelEventAware` in its `SIZE` -1
@@ -459,3 +474,15 @@ scales it into the window; the panel below is drawn with QuickDraw only
 when what it shows changes. The game steps 15 times a second. Its
 sounds are square-wave notes from the Sound Manager. The walkers, levels,
 pictures and names are all original (`apps/waddlers`).
+
+## Jukebox (0.78)
+
+Jukebox plays MP3 files and internet radio, with a library, playlists,
+search and visuals that move with the music. It has its own page:
+[MUSIC.md](MUSIC.md). It shows a few things a native program can do: a
+Sound Manager channel fed with double buffers from the sound callback
+(`SndSetNativeCallBack`), TCP streaming with nfnet calls from the main
+loop and the callback, a 640×400 32-bit PixMap drawn by integer code and
+scaled to the screen with `CopyBits`, full screen with `HideMenuBar`, and
+the Finder's Open Documents event for MP3, `.pls` and `.m3u` files.
+

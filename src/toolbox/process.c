@@ -128,6 +128,7 @@ struct process {
     uint32_t heap_size;                 /* its size */
     struct nf_ae ae;                    /* a native application's Apple events */
     char why[120];                      /* how it crashed */
+    bool bar_hidden;                    /* a native application hid the menu bar (HideMenuBar) */
 };
 
 static struct process procs[MAX_PROCESSES];
@@ -247,7 +248,7 @@ static void set_front(int p)
         DisposeHandle(procs[front].mbar);
     procs[front].mbar = GetMenuBar();
     front = p;
-    mm_hide_bar(procs[p].m68k && procs[p].m68k->mbar_hidden);
+    mm_hide_bar(procs[p].m68k ? procs[p].m68k->mbar_hidden : procs[p].bar_hidden);
     if (procs[p].mbar) {
         SetMenuBar(procs[p].mbar);
         DisposeHandle(procs[p].mbar);
@@ -643,6 +644,11 @@ static void reap(int p)
         else
             DisposeWindow(w);
     }
+    if (pr->bar_hidden && front == p) {         /* it quit with the menu bar hidden */
+        mm_hide_bar(false);
+        DrawMenuBar();
+    }
+    pr->bar_hidden = false;
     if (front == p)
         set_front(0);
     for (int q = 1; q < MAX_PROCESSES; q++)    /* anyone waiting for its reply waits no more */
@@ -1140,6 +1146,30 @@ void proc_init(void)
 }
 
 int proc_current(void) { return cur; }
+
+/* HideMenuBar and its kin (menus.h), for native applications; a 68k one
+ * hides the bar by setting MBarHeight (src/mac68k/dispatch.c). */
+void HideMenuBar(void)
+{
+    if (procs[cur].m68k || procs[cur].bar_hidden)
+        return;
+    procs[cur].bar_hidden = true;
+    if (cur == front)
+        mm_hide_bar(true);
+}
+
+void ShowMenuBar(void)
+{
+    if (procs[cur].m68k || !procs[cur].bar_hidden)
+        return;
+    procs[cur].bar_hidden = false;
+    if (cur == front) {
+        mm_hide_bar(false);
+        DrawMenuBar();
+    }
+}
+
+bool IsMenuBarVisible(void) { return !mm_bar_hidden(); }
 int proc_front(void) { return front; }
 const char *proc_name(int p) { return p >= 0 && p < MAX_PROCESSES && procs[p].used ? procs[p].name : NULL; }
 const char *proc_path(int p) { return p > 0 && p < MAX_PROCESSES && procs[p].used ? procs[p].path : NULL; }

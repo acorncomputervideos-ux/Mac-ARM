@@ -13,6 +13,9 @@
 #include "toolbox/stdfile.h"
 #include "toolbox/memory.h"
 #include "kprintf.h"
+#include "heap.h"
+
+#define FM_PATH_MAX 512
 
 #define CHUNK (64 * 1024)
 
@@ -277,4 +280,89 @@ void StandardPutFile(const uint8_t *prompt, const uint8_t *defaultName, Standard
     rq.name = defaultName;
     sf_run(proc_fm(), &rq, &out);
     reply_from(&out, reply);
+}
+
+/* ---- Ninefold: folders by index, paths ---- */
+
+static struct {
+    char path[FM_PATH_MAX];
+    struct fm_item *items;
+    int n;
+} lst;
+
+OSErr NFSpecToPath(const FSSpec *spec, char *path, int cap)
+{
+    Ptr g = spec_block(spec, 0);
+    if (!g)
+        return fm_memFullErr;
+    OSErr e = fm_spec_path(proc_fm(), g, path, cap);
+    DisposePtr(g);
+    return e;
+}
+
+OSErr NFPathToSpec(const char *path, FSSpec *spec)
+{
+    int16_t vref;
+    int32_t par;
+    uint8_t name[64];
+    OSErr e = fm_path_spec(path, &vref, &par, name);
+    if (e != noErr && e != fnfErr)
+        return e;
+    spec->vRefNum = vref;
+    spec->parID = par;
+    memcpy(spec->name, name, 64);
+    return e;
+}
+
+OSErr NFGetIndItem(const FSSpec *folder, int16_t index, NFCatItem *item)
+{
+    if (index < 1)
+        return fm_paramErr;
+    char path[FM_PATH_MAX];
+    OSErr pe = NFSpecToPath(folder, path, sizeof path);
+    if (pe != noErr)
+        return pe;
+    if (index == 1 || !lst.items || strcmp(path, lst.path)) {   /* another folder: read it */
+        if (lst.items)
+            kfree(lst.items);
+        lst.items = NULL;
+        lst.n = fm_list(path, &lst.items);
+        if (lst.n < 0) {
+            lst.n = 0;
+            return dirNFErr;
+        }
+        memcpy(lst.path, path, sizeof lst.path);
+    }
+    if (index > lst.n)
+        return fnfErr;
+    const struct fm_item *it = &lst.items[index - 1];
+    int len = (int)strlen(lst.path);
+    char child[FM_PATH_MAX];
+    if (len + 2 + (int)strlen(it->d.name) >= (int)sizeof child)
+        return bdNamErr;
+    memcpy(child, lst.path, (size_t)len);
+    child[len] = '/';
+    memcpy(child + len + 1, it->d.name, strlen(it->d.name) + 1);
+    OSErr e = NFPathToSpec(child, &item->spec);
+    if (e != noErr)
+        return e;
+    item->isFolder = it->d.dir;
+    item->dataSize = it->d.size > 0x7FFFFFFF ? 0x7FFFFFFF : (int32_t)it->d.size;
+    item->fdType = it->d.type;
+    item->fdCreator = it->d.creator;
+    return noErr;
+}
+
+OSErr FSpDirCreate(const FSSpec *spec, int16_t scriptTag, int32_t *createdDirID)
+{
+    (void)scriptTag;
+    Ptr g = spec_block(spec, 0);
+    if (!g)
+        return fm_memFullErr;
+    int32_t dir = 0;
+    OSErr e = fm_spec_dir_create(proc_fm(), g, &dir);
+    DisposePtr(g);
+    if (createdDirID)
+        *createdDirID = dir;
+    return e;
 }

@@ -1398,6 +1398,41 @@ void CopyBits(Ptr srcBits, Ptr dstBits, const Rect *sr, const Rect *dr, int16_t 
     bool inv = mode >= notSrcCopy && mode <= notSrcBic;
     int op = mode == transparent ? 4 : (mode & 3);
     uint32_t fg = the_port ? fg_rgb() : 0, bk = the_port ? bk_rgb() : 0xffffff;
+    if (!snap && !inv && op == 0 && s.depth == 32 && d.depth == 32 && sr->left >= s.bounds.left &&
+        sr->top >= s.bounds.top && sr->right <= s.bounds.right && sr->bottom <= s.bounds.bottom) {
+        /* the common case, 32 bits to 32 bits copied (and perhaps scaled):
+         * a row at a time, the same pixels as the general loop below
+         * (xs = (x - left) * sw / dw, stepped without dividing) */
+        for (int i = 0; i < area.nb; i++) {
+            const struct nband *bd = &area.b[i];
+            for (int y = bd->top; y < bd->bot; y++) {
+                int ys = (int)((int64_t)(y - dr->top) * sh / dh);
+                const uint32_t *srow = px32(&s, sr->left, sr->top + ys);
+                for (int k = 0; k < bd->n; k++) {
+                    const struct nspan *sp = &area.s[bd->first + k];
+                    uint32_t *o = px32(&d, sp->l, y);
+                    int n = sp->r - sp->l;
+                    if (sw == dw) {
+                        const uint32_t *in = srow + (sp->l - dr->left);
+                        for (int x = 0; x < n; x++)
+                            o[x] = in[x] & 0xffffff00u;     /* xRGB with x = 0, as word_of_rgb makes it */
+                        continue;
+                    }
+                    int64_t acc = (int64_t)(sp->l - dr->left) * sw;
+                    int xs = (int)(acc / dw), rem = (int)(acc % dw);
+                    for (int x = 0; x < n; x++) {
+                        o[x] = srow[xs] & 0xffffff00u;
+                        rem += sw;
+                        while (rem >= dw) {
+                            rem -= dw;
+                            xs++;
+                        }
+                    }
+                }
+            }
+        }
+        goto done;
+    }
     for (int i = 0; i < area.nb; i++) {
         const struct nband *bd = &area.b[i];
         for (int y = bd->top; y < bd->bot; y++) {
@@ -1441,6 +1476,7 @@ void CopyBits(Ptr srcBits, Ptr dstBits, const Rect *sr, const Rect *dr, int16_t 
             }
         }
     }
+done:
     dirty(&d, &area.bbox);
 out:
     qd_free(snap);

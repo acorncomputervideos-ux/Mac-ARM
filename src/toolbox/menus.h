@@ -50,6 +50,11 @@ void SetMenuBar(Handle list);
 Handle GetNewMBar(int16_t mbarID);                 /* from an 'MBAR' resource */
 MenuHandle GetMenuHandle(int16_t menuID);
 int16_t GetMBarHeight(void);
+/* Mac OS 8.5's: a full-screen program hides the menu bar (it comes back
+ * when another program comes to the front, and when this one quits). */
+void HideMenuBar(void);
+void ShowMenuBar(void);
+bool IsMenuBarVisible(void);
 void mm_hide_bar(bool hide);            /* a full-screen program hid the menu bar (MBarHeight 0) */
 bool mm_bar_hidden(void);
 

@@ -62,6 +62,25 @@ void StandardGetFile(void *fileFilter, int16_t numTypes, const OSType *typeList,
 /* The Save dialog, with a prompt and a name to suggest. */
 void StandardPutFile(const uint8_t *prompt, const uint8_t *defaultName, StandardFileReply *reply);
 
+/* Ninefold: what a folder holds, one item at a time, in the order a
+ * Finder window lists it (invisible items left out). index counts from 1;
+ * fnfErr after the last. Asking for item 1 (or about another folder than
+ * the last) reads the folder afresh. */
+typedef struct NFCatItem {
+    FSSpec spec;
+    bool isFolder;
+    int32_t dataSize;                   /* the data fork's length (files) */
+    OSType fdType, fdCreator;
+} NFCatItem;
+OSErr NFGetIndItem(const FSSpec *folder, int16_t index, NFCatItem *item);
+/* Ninefold: an FSSpec for a path as the Finder's volumes name them
+ * ("/boot/Music": the card's Music folder), and the path of an FSSpec.
+ * fnfErr (with the spec made) if only its folder exists. */
+OSErr NFPathToSpec(const char *path, FSSpec *spec);
+OSErr NFSpecToPath(const FSSpec *spec, char *path, int cap);
+/* Ninefold: a new folder (its directory ID in *dirID). */
+OSErr FSpDirCreate(const FSSpec *spec, int16_t scriptTag, int32_t *createdDirID);
+
 /* ---- native ---- */
 /* The calling native application's File Manager state (process.c). */
 struct fm_proc;

@@ -281,6 +281,13 @@ test: $(BUILD)/System.rsrc $(BUILD)/ROM.rsrc $(BUILD)/apps/Sketch.elf $(M68K_APP
 	  { $(BUILD)/tests/test_jpeg $(BUILD)/tests/jpeg > $(BUILD)/tests/jpeg.log || { cat $(BUILD)/tests/jpeg.log; exit 1; }; } && \
 	  tail -1 $(BUILD)/tests/jpeg.log; \
 	else echo "(Pillow not installed for python3: the JPEG decoder was not tested)"; fi
+	@# MP3 (Jukebox): against ffmpeg's decoder, gapless lengths, damaged files under ASan
+	@if command -v ffmpeg >/dev/null && python3 -c "import numpy" 2>/dev/null; then \
+	  rm -rf $(BUILD)/tests/mp3 && python3 tests/host/mk_mp3_tests.py $(BUILD)/tests/mp3 && \
+	  $(HOSTCC) -std=c11 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined -Isrc/include -Isrc tests/host/test_mp3.c src/media/mp3.c -lm -o $(BUILD)/tests/test_mp3 && \
+	  { $(BUILD)/tests/test_mp3 $(BUILD)/tests/mp3 40 > $(BUILD)/tests/mp3.log || { cat $(BUILD)/tests/mp3.log; exit 1; }; } && \
+	  tail -1 $(BUILD)/tests/mp3.log; \
+	else echo "(ffmpeg or numpy missing: the MP3 decoder was not tested)"; fi
 	python3 tests/host/check_pict_ours.py $(BUILD)/tests/pict
 	@# Web Browser core: URLs (RFC 3986 examples), HTTP heads, HTML layout, fuzzing
 	$(HOSTCC) -std=c11 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined tests/host/test_browser.c -o $(BUILD)/tests/test_browser

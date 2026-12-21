@@ -242,6 +242,30 @@ int main(int argc, char **argv)
     CopyBits(gw + gpPortBits, port + gpPortBits, &(Rect){ 0, 0, 10, 10 }, &(Rect){ 20, 30, 40, 50 }, srcBic, rg);
     EXPECT("CopyBits srcBic + mask", y < 25 && in_rect(x, y, 30, 20, 50, 40) && pat_bit(&qdGray, (x - 30) / 2, (y - 20) / 2) ? 0xffffff : 0);
     qd_dispose_gworld(gw);
+    /* CopyBits scaling by an uneven factor, and partly clipped: pixel
+     * (x, y) shows source ((x - left) * sw / dw, (y - top) * sh / dh) */
+    gw = qd_new_gworld(&(Rect){ 0, 0, 5, 7 });
+    SetPort(gw);
+    for (int sy = 0; sy < 5; sy++)
+        for (int sx = 0; sx < 7; sx++) {
+            RGBForeColor(&(RGBColor){ (uint16_t)(sx * 30 * 257), (uint16_t)(sy * 40 * 257), 0x5555 });
+            PaintRect(&(Rect){ (int16_t)sy, (int16_t)sx, (int16_t)(sy + 1), (int16_t)(sx + 1) });
+        }
+    SetPort(port);
+    RGBForeColor(&(RGBColor){ 0, 0, 0 });
+    erase_all();
+    ClipRect(&(Rect){ 0, 0, 68, SW });
+    CopyBits(gw + gpPortBits, port + gpPortBits, &(Rect){ 0, 0, 5, 7 }, &(Rect){ 60, 61, 73, 78 }, srcCopy, 0);
+    ClipRect(&(Rect){ -32000, -32000, 32000, 32000 });
+    EXPECT("CopyBits 7x5 to 17x13, clipped",
+           in_rect(x, y, 61, 60, 78, 68) ? (uint32_t)((x - 61) * 7 / 17 * 30) << 16 | (uint32_t)((y - 60) * 5 / 13 * 40) << 8 | 0x55
+                                         : 0xffffff);
+    CopyBits(gw + gpPortBits, port + gpPortBits, &(Rect){ 1, 2, 4, 6 }, &(Rect){ 10, 10, 13, 14 }, srcCopy, 0);
+    EXPECT("CopyBits 1:1 part",
+           in_rect(x, y, 61, 60, 78, 68) ? (uint32_t)((x - 61) * 7 / 17 * 30) << 16 | (uint32_t)((y - 60) * 5 / 13 * 40) << 8 | 0x55
+           : in_rect(x, y, 10, 10, 14, 13) ? (uint32_t)((x - 10 + 2) * 30) << 16 | (uint32_t)((y - 10 + 1) * 40) << 8 | 0x55
+                                           : 0xffffff);
+    qd_dispose_gworld(gw);
 
     /* CopyBits from a 1-bit BitMap, srcOr in colour */
     Ptr bits = NewPtrClear(2 * 8);

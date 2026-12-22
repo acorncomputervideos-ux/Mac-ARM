@@ -79,6 +79,10 @@ TITLE_NightFair := Night Fair
 TITLE_NineGreens := Nine Greens
 TITLE_LostCluster := Lost Cluster
 TITLE_TinCans := Tin Cans
+# Where a program goes on the card: those written to try one part of the
+# system each have a folder of their own
+TEST_FOLDER := Applications/Test Programs
+folder = $(if $(filter $(R68_APPS) $(BUILD)/apps68k/Hello68k %/Hello68k,$(1)),$(TEST_FOLDER),Applications)
 title = $(or $(TITLE_$(notdir $(1))),$(notdir $(1)))
 COMMON_APPS := Patience Parrot Lightbox Daybook Gauges Unpacker NightFair NineGreens LostCluster TinCans
 $(BUILD)/apps/Daybook.elf: src/toolbox/agenda.h
@@ -196,7 +200,7 @@ $(BUILD)/System.rsrc: tools/mksystem.py tools/rsrc.py $(wildcard third_party/fon
 
 $(BUILD)/sd.img: tools/mksdimg.py art/wallpapers $(BUILD)/System.rsrc $(NF_APPS) $(M68K_APPS) $(R68_APPS) $(R68_DAS) $(PPC_APPS) $(PPC_LIBS)
 	@mkdir -p $(BUILD)
-	python3 tools/mksdimg.py $@ --scheme $(SCHEME) $(if $(filter apm,$(SCHEME)),,--sample --add boot/config.txt --add $(BUILD)/System.rsrc=ninefold/System.rsrc --add "$(BUILD)/apps/WebBrowser=Applications/Web Browser" --add "$(BUILD)/apps/._WebBrowser=Applications/._Web Browser" $(DA_ADDS) $(foreach a,$(filter-out %/WebBrowser $(DA_BUILT),$(NF_APPS)) $(M68K_APPS) $(R68_APPS),--add $(a)="Applications/$(call title,$(a))" --add $(dir $(a))._$(notdir $(a))="Applications/._$(call title,$(a))") $(foreach a,$(R68_DAS),--add $(a)="ninefold/Apple Menu Items/$(notdir $(a))" --add $(dir $(a))._$(notdir $(a))="ninefold/Apple Menu Items/._$(notdir $(a))") $(foreach a,$(PPC_APPS) $(PPC_LIBS),--add $(a)=Applications/PowerPC/$(notdir $(a)) --add $(dir $(a))._$(notdir $(a))=Applications/PowerPC/._$(notdir $(a))))
+	python3 tools/mksdimg.py $@ --scheme $(SCHEME) $(if $(filter apm,$(SCHEME)),,--sample --add boot/config.txt --add $(BUILD)/System.rsrc=ninefold/System.rsrc --add "$(BUILD)/apps/WebBrowser=Applications/Web Browser" --add "$(BUILD)/apps/._WebBrowser=Applications/._Web Browser" $(DA_ADDS) $(foreach a,$(filter-out %/WebBrowser $(DA_BUILT),$(NF_APPS)) $(M68K_APPS) $(R68_APPS),--add $(a)="$(call folder,$(a))/$(call title,$(a))" --add $(dir $(a))._$(notdir $(a))="$(call folder,$(a))/._$(call title,$(a))") $(foreach a,$(R68_DAS),--add $(a)="ninefold/Apple Menu Items/$(notdir $(a))" --add $(dir $(a))._$(notdir $(a))="ninefold/Apple Menu Items/._$(notdir $(a))") $(foreach a,$(PPC_APPS) $(PPC_LIBS),--add $(a)="$(TEST_FOLDER)/PowerPC/$(notdir $(a))" --add $(dir $(a))._$(notdir $(a))="$(TEST_FOLDER)/PowerPC/._$(notdir $(a))"))
 
 sdimage:
 	rm -f $(BUILD)/sd.img

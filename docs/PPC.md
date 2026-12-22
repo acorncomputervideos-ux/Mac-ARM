@@ -509,7 +509,7 @@ instead of the 68k toolchain), named by `RETRO68PPC`:
 
 Each becomes `build/appsppc/Name` (the PEF container, the data fork)
 and `build/appsppc/._Name` (its resources and Finder info), and goes on
-the card in `Applications/PowerPC/`. `make test` runs each again in the
+the card in `Applications/Test Programs/PowerPC/`. `make test` runs each again in the
 68k host test as a PowerPC application, with the same checks
 (Telegraph's Apple events to and from another PowerPC process
 included).
@@ -660,7 +660,7 @@ from MathLib; an AbacusLib call that uses MathLib; AbacusLib found
 again by name (`GetSharedLibrary`, `FindSymbol`, `CountSymbols`), with
 its count of calls showing it is the same copy; and
 `GetSharedLibrary("NoSuchLib")`, which gives -2804. On the card both
-files go in `Applications/PowerPC/`, the library with the Finder's
+files go in `Applications/Test Programs/PowerPC/`, the library with the Finder's
 shared-library icon (two pieces fitted together); opening it shows its
 details rather than starting Abacus.
 

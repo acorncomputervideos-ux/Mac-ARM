@@ -226,6 +226,8 @@ the SD card. There is no Linux underneath, and it is not SheepShaver.
 > browser `https://` ([docs/TLS.md](docs/TLS.md)); and three games: **Night
 > Fair** (pinball), **Nine Greens** (miniature golf) and **Lost Cluster** (a
 > mystery told in words) ([docs/NATIVE.md](docs/NATIVE.md)).
+> The programs written to try one part of the system each are now in
+> `Applications/Test Programs`, out of the way of the ones to use.
 > New in 0.81: **Lightbox** shows PNG, JPEG, GIF and BMP pictures with a
 > slideshow; **Daybook** is a calendar whose reminders come up whatever
 > you are doing; **Gauges** shows how busy the computer is and what is

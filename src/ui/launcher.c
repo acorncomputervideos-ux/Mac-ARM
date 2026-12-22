@@ -80,7 +80,7 @@ void launcher_setup(void)
         return;
     if (vfs_mkdir(LAUNCH_DIR))
         return;
-    static const char *const first[] = { "Mugshot", "Notes", "Sketch", "Almanac", "Swatches", "Web Browser" };
+    static const char *const first[] = { "Web Browser", "Jukebox", "Notes", "Daybook", "Tin Cans", "Patience" };
     for (unsigned i = 0; i < sizeof first / sizeof first[0]; i++) {
         char app[96], at[160];
         ksnprintf(app, sizeof app, "/boot/Applications/%s", first[i]);

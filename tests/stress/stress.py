@@ -32,12 +32,12 @@ import threading
 import time
 
 # Programs to launch each round: their names as the Finder shows them
-# (type-to-select) and as the Process Manager logs them. Native, 68k and
-# PowerPC programs (the PowerPC ones are in the Applications/PowerPC folder
-# and are launched in their own pass).
-PROGRAMS = ["Almanac", "Courier", "Daybook", "Gauges", "Lightbox", "Gazette", "Interest", "Jotter", "Jukebox", "Lost Cluster", "Night Fair", "Nine Greens", "Tin Cans", "Parrot", "Patience", "Loom", "Mugshot", "Notes", "Plotter",
-            "Porter", "Poster", "Sketch", "Sonar", "Swatches", "Telegraph", "Waddlers"]
-PPC_PROGRAMS = []
+# (type-to-select) and as the Process Manager logs them. Those from
+# TEST_PROGRAMS are in Applications' folder Test Programs, which the same
+# window shows when it is opened.
+PROGRAMS = ["Daybook", "Gauges", "Lightbox", "Jotter", "Jukebox", "Lost Cluster", "Night Fair", "Nine Greens", "Tin Cans", "Parrot",
+            "Patience", "Mugshot", "Notes", "Sketch", "Sonar", "Waddlers", "Web Browser"]
+TEST_PROGRAMS = ["Almanac", "Courier", "Gazette", "Interest", "Loom", "Plotter", "Porter", "Poster", "Swatches", "Telegraph"]
 
 LEAK_ALLOWANCE = 64 * 1024              # bytes of growth tolerated over all rounds (caches, fonts)
 
@@ -120,6 +120,14 @@ class Session:
     def command(self, key):             # the key with Command
         self.keys("^" + key)
         time.sleep(0.5)
+
+    def folder(self, tests):            # the front window: into Test Programs, or back out of it
+        if tests:
+            self.type("Test Programs")
+            self.command("o")
+        else:
+            self.go(98, 110)            # Enclosing Folder
+            self.double_click()
 
     def heap_sites(self):               # the kernel heap by caller: {pc: (blocks, bytes)}
         for _ in range(4):
@@ -204,7 +212,7 @@ def main():
     ap.add_argument("--card", default="build/sd.img")
     ap.add_argument("--kernel", default="build/kernel8.img")
     ap.add_argument("--elf", default="build/kernel8.elf", help="names the callers of leaked memory")
-    ap.add_argument("--programs", default=",".join(PROGRAMS))
+    ap.add_argument("--programs", default=",".join(PROGRAMS + TEST_PROGRAMS))
     a = ap.parse_args()
     programs = [p for p in a.programs.split(",") if p]
     if os.path.exists(a.out):
@@ -236,7 +244,15 @@ def main():
         for r in range(1, a.rounds + 1):
             t0 = time.time()
             started = 0
+            inside = False              # the window shows Test Programs
             for name in programs:
+                if (name in TEST_PROGRAMS) != inside:
+                    s.app_menu_item(0)
+                    s.go(400, 74)
+                    s.click()
+                    s.folder(not inside)
+                    time.sleep(2)
+                    inside = not inside
                 # the Finder in front (from the Application menu: a click on the desktop
                 # can land in a program's window), its Applications window selected by
                 # its title bar, the program chosen by its name, then opened
@@ -261,6 +277,11 @@ def main():
                     problems.append("round %d: %s did not start" % (r, name))
                     s.shot("round%d-nostart-%s" % (r, name))     # what the screen shows instead
                 time.sleep(3)
+            if inside:
+                s.app_menu_item(0)
+                s.go(400, 74)
+                s.click()
+                s.folder(False)
             if r == 1 or r == a.rounds:
                 s.shot("round%d-all" % r)
             mem_all = s.memory()

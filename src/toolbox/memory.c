@@ -45,7 +45,7 @@ void guest_fault(uint32_t a)
 #define TAG_NONREL 0x40
 #define TAG_REL    0x80
 
-#define MAX_ZONES 24
+#define MAX_ZONES 80                    /* the system's, one for each program, and those programs make (24 until 0.83) */
 static THz zones[MAX_ZONES];
 static int nzones;
 static THz cur_zone, sys_zone, appl_zone;

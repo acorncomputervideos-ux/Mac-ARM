@@ -556,8 +556,12 @@ and Waddlers):
 - The memory for programs (the system zone, where each one's partition
   lives) is now 96 MB, up from 32 MB. Seventeen programs used about
   19 MB of it, so there is room for more, and for bigger ones.
-  (0.82: 192 MB. The newer programs take 4 to 8 MB each, and with 23 open
-  the next one no longer fitted.)
+  (0.82: 192 MB, though memory was not why the 24th program was refused:
+  see below.)
+- The 24th program open at once was refused with "not enough memory" even
+  with most of it free. The Memory Manager's table of zones had 24
+  places: the system's zone and 23 programs'. It has 80 now, so the
+  limit is the 31 programs the Process Manager allows.
 - Plotter spends a few seconds drawing before it asks for events, and a
   menu click made during that time is lost, as on Mac OS. The test now
   tries a launch a second time before it calls it a failure.

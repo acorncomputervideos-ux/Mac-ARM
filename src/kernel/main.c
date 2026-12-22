@@ -35,6 +35,7 @@
 #include "toolbox/toolbox.h"
 #include "gfx/gfx.h"
 #include "ui/bootscreen.h"
+#include "drivers/v3d.h"
 #include "ui/desktop.h"
 #include "version.h"
 #include "vfs.h"
@@ -57,6 +58,7 @@ static void save_log(void)
                       "  Wi-Fi:    %s%s%s\n"
                       "  Network:  %s\n"
                       "  Sound:    %s\n"
+                      "  3D:       %s\n"
                       "  USB:      %s\n"
                       "  Uptime:   %u s\n"
                       "----------------------------------------------------------------\n",
@@ -64,7 +66,7 @@ static void save_log(void)
                       board.fw_revision,
                       ws.present ? "running, " : (ws.note[0] ? ws.note : "not started"),
                       ws.present ? ws.chip : "", ws.present && ws.ssid[0] ? " (joined or joining a network)" : "",
-                      net_status ? net_status : "?", audio_status ? audio_status : "?",
+                      net_status ? net_status : "?", audio_status ? audio_status : "?", v3d_status,
                       usb_status ? usb_status : "?", (unsigned)(timer_us() / 1000000));
     if (h < 0 || h > 2047)
         h = 0;
@@ -73,6 +75,40 @@ static void save_log(void)
     kfree(buf);
     if (r)
         kprintf("log: not saved to the card (%d)\n", r);
+}
+
+/* The 3D chip is tried out once the card is there. Before that the card
+ * gets a note, so that if the trial stops the machine, the next start
+ * leaves the chip alone; a newer Ninefold tries again. */
+#define TRIAL "/boot/ninefold/3d.txt"
+static void v3d_thread(void *arg)
+{
+    (void)arg;
+    if (board.soc == SOC_BCM2711) {
+        while (storage.state == STORAGE_PROBING)
+            thread_sleep_ms(200);
+        thread_sleep_ms(3000);              /* the desktop first */
+        static const char trying[] = "Trying the 3D chip, Ninefold " NINEFOLD_VERSION ". If this stays here, the trial stopped the machine; "
+                                     "delete this file to have it tried again.\n";
+        void *old = NULL;
+        uint32_t len = 0;
+        bool stopped = !vfs_read_file(TRIAL, &old, &len, 1024) && len == sizeof trying - 1 && !memcmp(old, trying, len);
+        if (old)
+            kfree(old);
+        if (stopped) {
+            v3d_status = "by the processor (trying the 3D chip stopped the last start; delete ninefold/3d.txt to try again)";
+            kprintf("3d: %s\n", v3d_status);
+            thread_exit();
+        }
+        vfs_write_file(TRIAL, trying, sizeof trying - 1);
+        v3d_start();
+        char s[200];
+        int n = ksnprintf(s, sizeof s, "Ninefold " NINEFOLD_VERSION " draws 3D %s.\n", v3d_status);
+        vfs_write_file(TRIAL, s, (uint32_t)MIN(n, (int)sizeof s - 1));
+    } else {
+        v3d_start();
+    }
+    thread_exit();
 }
 
 static void log_thread(void *arg)
@@ -116,6 +152,8 @@ void kernel_main(uint64_t dtb, uint64_t boot_el)
     kprintf("mailbox: ARM 0x%08x+%u MB, GPU 0x%08x+%u MB, timer %lu Hz\n",
             board.arm_mem_base, board.arm_mem_size >> 20,
             board.vc_mem_base, board.vc_mem_size >> 20, timer_freq());
+
+    v3d_clock_on();
 
     memmap_init(dtb);
     mmu_init();
@@ -164,5 +202,6 @@ void kernel_main(uint64_t dtb, uint64_t boot_el)
     share_start();
     bootscreen_part(BOOT_PART_NETWORK);
     thread_create("log", log_thread, NULL, 0);
+    thread_create("3d", v3d_thread, NULL, 0);
     scheduler();
 }

@@ -371,6 +371,9 @@ test: $(TEST_NEEDS)
 	$(BUILD)/tests/test_agenda
 	$(HOSTCC) -std=gnu11 -O2 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined -I. tests/host/test_fly.c -o $(BUILD)/tests/test_fly
 	$(BUILD)/tests/test_fly
+	@# The 3D driver, its lists and the NF3D calls, against a pretend chip
+	$(HOSTCC) -std=gnu11 -O2 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined -I. -Isrc/include -Isrc tests/host/test_v3d.c -lm -o $(BUILD)/tests/test_v3d
+	$(BUILD)/tests/test_v3d
 	$(HOSTCC) -std=gnu11 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined -I. tests/host/test_pinball.c -lm -o $(BUILD)/tests/test_pinball
 	$(BUILD)/tests/test_pinball
 	$(HOSTCC) -std=gnu11 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined -I. tests/host/test_paintbox.c -o $(BUILD)/tests/test_paintbox

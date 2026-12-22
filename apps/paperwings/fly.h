@@ -86,6 +86,38 @@ static struct { int32_t x, y, z; int m[3][3]; } eye;            /* right, up, ah
 static int fl_tris;                     /* drawn in this frame, for the curious */
 struct v3 { int32_t x, y, z; };
 
+/* With a 3D chip the triangles are only listed here, and fl_chip_draw,
+ * which is the program's, has them drawn over the sky. */
+struct fl_vert { int32_t x, y, z; uint8_t r, g, b, a; };        /* r, g, b already multiplied by a */
+struct fl_batch { uint32_t first, count, solid; };
+enum { FL_VERTS = 90000, FL_BATCHES = 256 };
+static bool fl_chip;                    /* use it, if it will */
+static bool fl_listing;
+static struct fl_vert fl_v[FL_VERTS];
+static struct fl_batch fl_b[FL_BATCHES];
+static int fl_nv, fl_nb;
+static bool fl_chip_draw(void);
+static void list_tri(const struct v3 *a, const struct v3 *b, const struct v3 *c, uint32_t col, int solid)
+{
+    uint32_t s = solid >= 256;
+    if (fl_nv + 3 > FL_VERTS)
+        return;
+    if (!fl_nb || fl_b[fl_nb - 1].solid != s) {
+        if (fl_nb == FL_BATCHES)
+            return;
+        fl_b[fl_nb++] = (struct fl_batch){ (uint32_t)fl_nv, 0, s };
+    }
+    int k = MIN(solid, 255);
+    struct fl_vert v = { 0, 0, 0, (uint8_t)((int)(col >> 16 & 255) * k / 255), (uint8_t)((int)(col >> 8 & 255) * k / 255), (uint8_t)((int)(col & 255) * k / 255), (uint8_t)k };
+    const struct v3 *p[3] = { a, b, c };
+    for (int i = 0; i < 3; i++) {
+        v.x = p[i]->x, v.y = p[i]->y, v.z = p[i]->z;
+        fl_v[fl_nv++] = v;
+    }
+    fl_b[fl_nb - 1].count += 3;
+    fl_tris++;
+}
+
 static void eye_look(int yaw, int pitch, int roll)
 {
     int sy = fsin(yaw), cy = fcos(yaw), sp = fsin(pitch), cp = fcos(pitch), sr = fsin(roll), cr = fcos(roll);
@@ -161,6 +193,11 @@ static void raster(const struct sv *p, const struct sv *q, const struct sv *r, u
 /* One triangle in front of the eye, cut where it comes too near. */
 static void tri(const struct v3 *a, const struct v3 *b, const struct v3 *c, uint32_t col, int solid)
 {
+    if (fl_listing) {
+        if (a->z >= NEAR || b->z >= NEAR || c->z >= NEAR)
+            list_tri(a, b, c, col, solid);
+        return;
+    }
     if (a->z >= NEAR && b->z >= NEAR && c->z >= NEAR) {
         struct sv p = project(*a), q = project(*b), r = project(*c);
         raster(&p, &q, &r, col, solid);
@@ -191,6 +228,13 @@ static void speck(int32_t x, int32_t y, int32_t z, int size, uint32_t c, int sol
     struct v3 v = to_eye(x, y, z);
     if (v.z < NEAR)
         return;
+    if (fl_listing) {
+        int32_t r = (int32_t)MAX((int64_t)size, (int64_t)10 * v.z / (fl_f * 16));
+        struct v3 a = { v.x - r, v.y + r, v.z }, b = { v.x + r, v.y + r, v.z }, d = { v.x + r, v.y - r, v.z }, e = { v.x - r, v.y - r, v.z };
+        list_tri(&a, &b, &d, c, solid);
+        list_tri(&a, &d, &e, c, solid);
+        return;
+    }
     struct sv p = project(v);
     int r = (int)MAX((int64_t)size * fl_f * 16 / v.z, (int64_t)10);
     struct sv a = { p.x - r, p.y - r, p.w }, b = { p.x + r, p.y - r, p.w }, d = { p.x + r, p.y + r, p.w }, e = { p.x - r, p.y + r, p.w };
@@ -1240,6 +1284,7 @@ static void draw_plane(void)
     }
 }
 
+static void draw_world(void);
 /* One frame, into fl_px. The eye is where cam is. */
 static void fl_draw(uint32_t *px, int w, int h, int stride)
 {
@@ -1256,8 +1301,21 @@ static void fl_draw(uint32_t *px, int w, int h, int stride)
         eye.x = cam.x >> 8, eye.y = cam.y >> 8, eye.z = cam.z >> 8;
         eye_look(cam.yaw >> 8, (cam.pitch >> 8) - 1100, cam.roll >> 8);
     }
-    memset(fl_z, 0, (size_t)fl_w * (size_t)fl_h * 4);
     draw_sky();
+    if (fl_chip) {
+        fl_listing = true, fl_nv = fl_nb = 0;
+        draw_world();
+        fl_listing = false;
+        if (fl_chip_draw())
+            return;
+        fl_tris = 0;                    /* it would not: as without one */
+    }
+    memset(fl_z, 0, (size_t)fl_w * (size_t)fl_h * 4);
+    draw_world();
+}
+
+static void draw_world(void)
+{
     draw_land();
     for (int i = 0; i < nthings; i++) {
         const struct thing *t = &things[i];

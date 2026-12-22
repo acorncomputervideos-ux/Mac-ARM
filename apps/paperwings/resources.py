@@ -52,7 +52,7 @@ def resources(rf, r):
                     [("Game", ["Fly the Course/N", "Just Fly/J", "End This Flight/E", "-", "How to Play…", "Forget the Best Times", "-", "Quit/Q"]),
                      ("Edit", ["(Undo/Z", "-", "(Cut/X", "(Copy/C", "(Paste/V"]),
                      ("World", ["Paper Island/1", "Red Canyon/2", "Snow Peaks/3", "Night Harbour/4"]),
-                     ("Options", ["Full Screen/F", "From the Nose", "Map", "-", "Fly with the Mouse", "Up Arrow Dives", "-", "Sounds"])],
+                     ("Options", ["Full Screen/F", "From the Nose", "Map", "-", "Fly with the Mouse", "Up Arrow Dives", "-", "Sounds", "-", "Use the 3D Chip"])],
                     icons.paperwings_app(), (800, 520), 9216,
                     snds=rings + [(208, tune([(0, 1568.0), (0.05, 2093.0), (0.1, 2637.0)], 0.14, 0.22), 0.45),
                                   (209, Air(lambda t: 0.08 + 0.35 * min(t / 0.3, 1), lambda t: 1.3 * min(t / 0.08, 1) * math.exp(-max(t - 0.15, 0) / 0.18)), 0.8),

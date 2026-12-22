@@ -609,3 +609,6 @@ NF_API(NFSavePicture)
 /* 0.89 */
 NF_API(NetTLSStart)
 NF_API(NFClockUTC)
+NF_API(NF3DAvailable)
+NF_API(NF3DStatus)
+NF_API(NF3DDraw)

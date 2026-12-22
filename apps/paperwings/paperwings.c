@@ -10,9 +10,9 @@
 enum { W = 800, H = 520 };
 enum { M_GAME = 129, M_EDIT, M_WORLD, M_OPTIONS };
 enum { I_FLY = 1, I_FREE, I_END, I_HOW = 5, I_FORGET, I_QUIT = 8 };
-enum { O_FULL = 1, O_NOSE, O_MAP, O_MOUSE = 5, O_DIVE, O_SOUND = 8 };
+enum { O_FULL = 1, O_NOSE, O_MAP, O_MOUSE = 5, O_DIVE, O_SOUND = 8, O_CHIP = 10 };
 
-static struct { uint32_t best[FL_WORLDS]; uint8_t nose, nomap, mouse, dive, mute, world, spare[2]; } prefs;
+static struct { uint32_t best[FL_WORLDS]; uint8_t nose, nomap, mouse, dive, mute, world, nochip, spare; } prefs;
 static bool title = true, paused, full, record;
 static int age, done_age;               /* ticks on this page; since the end */
 static struct { char s[48]; uint32_t c; int left; } word;
@@ -290,8 +290,16 @@ static void draw_title(void)
     }
 }
 
+static bool fl_chip_draw(void)          /* the triangles fly.h has listed */
+{
+    _Static_assert(sizeof(struct fl_vert) == sizeof(NF3DVertex) && sizeof(struct fl_batch) == sizeof(NF3DBatch), "the same thing by another name");
+    NF3DScene s = { (int16_t)fl_w, (int16_t)fl_h, fl_f, NEAR, 1 << 22, (const NF3DVertex *)(const void *)fl_v, (const NF3DBatch *)(const void *)fl_b, fl_nv, fl_nb };
+    return NF3DDraw(&s, fl_px, fl_stride);
+}
+
 static void picture(void)
 {
+    fl_chip = !prefs.nochip && NF3DAvailable();
     fl_draw(cv_px, cv->w, cv->h, cv->w);
     if (title)
         draw_title();
@@ -475,6 +483,11 @@ static void menus(void)
     CheckItem(o, O_MOUSE, prefs.mouse);
     CheckItem(o, O_DIVE, prefs.dive);
     CheckItem(o, O_SOUND, !app_mute);
+    CheckItem(o, O_CHIP, !prefs.nochip && NF3DAvailable());
+    if (NF3DAvailable())
+        EnableItem(o, O_CHIP);
+    else
+        DisableItem(o, O_CHIP);
 }
 static void tell(const char *s)
 {
@@ -494,6 +507,7 @@ static void command(int menu, int item)
         case O_NOSE: prefs.nose = !prefs.nose; cam.nose = prefs.nose && !title; break;
         case O_MAP: prefs.nomap = !prefs.nomap; break;
         case O_MOUSE: prefs.mouse = !prefs.mouse; break;
+        case O_CHIP: prefs.nochip = !prefs.nochip; break;
         case O_DIVE: prefs.dive = !prefs.dive; break;
         case O_SOUND: app_mute = !app_mute; prefs.mute = app_mute; break;
         }

@@ -579,15 +579,21 @@ looks from the plane's nose, M hides the map, P waits, F or ⌘F is full
 screen, and ⌘J is flying with no clock.
 
 `fly.h` is all of it but the window: the worlds are grown from numbers, not
-stored, and drawn as flat-shaded triangles with a depth buffer by the
-processor, in whole numbers (native programs have no floating point; nothing
-here uses the Pi's 3D hardware). The game keeps time by the clock, so a slow
+stored, and drawn as flat-shaded triangles with a depth buffer, in whole numbers (native programs
+have no floating point). Since 0.93 the Pi's 3D chip draws them, with smooth
+edges, when its driver is running ([3D.md](3D.md)); otherwise, or with
+Options > Use the 3D Chip off, the processor does. The game keeps time by the clock, so a slow
 picture never slows the plane until it falls below ten a second. `test_fly`
 flies every course to its end with the game's own pilot, checks the steering
 and that nothing is drawn outside the picture, then throws the stick about.
 
 `app_go_full` in `apps/common/app.h` can now be told the widest picture a
 program wants (`app_full_max`); a wider screen gets it enlarged.
+
+## Triangles by the 3D chip (0.93)
+
+`NF3DDraw` has the Pi's 3D chip draw a list of coloured triangles over a
+program's picture: [3D.md](3D.md). `NF3DAvailable()` says whether it can.
 
 ## Shoebox (0.83)
 

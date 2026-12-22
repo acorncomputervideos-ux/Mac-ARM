@@ -219,6 +219,9 @@ the SD card. There is no Linux underneath, and it is not SheepShaver.
 > Since 0.71 a stress test opens all 14 bundled programs together and
 > quits them, round after round, checking that memory comes back
 > ([docs/COMPAT.md](docs/COMPAT.md#many-programs-at-once-the-stress-test)).
+> New in 0.93: a **driver for the Pi's 3D chip**, which Paper Wings uses when
+> it passes its start-up trial ([docs/3D.md](docs/3D.md)); not yet run on a
+> real Pi.
 > New in 0.92: **Paper Wings**, a 3D game: fly a paper plane through the
 > rings over an island, a canyon, snowy peaks and a harbour at night
 > ([docs/NATIVE.md](docs/NATIVE.md#paper-wings-092)).

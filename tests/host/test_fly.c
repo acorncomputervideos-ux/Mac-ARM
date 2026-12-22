@@ -14,8 +14,28 @@
 #include "apps/paperwings/fly.h"
 
 static int count[16], bad;
+static int listed, batched;
+static bool fl_chip_draw(void);
 static void fl_event(int what) { count[what]++; }
 #define CHECK(c, ...) do { if (!(c)) { printf("FAIL %s:%d: ", __FILE__, __LINE__); printf(__VA_ARGS__); printf("\n"); bad++; } } while (0)
+
+/* A chip that only looks: what it is given is in order, then it refuses. */
+static bool fl_chip_draw(void)
+{
+    uint32_t at = 0;
+    for (int i = 0; i < fl_nb; i++) {
+        CHECK(fl_b[i].first == at && fl_b[i].count && fl_b[i].count % 3 == 0 && (!i || fl_b[i].solid != fl_b[i - 1].solid), "batch %d", i);
+        at += fl_b[i].count;
+    }
+    CHECK(at == (uint32_t)fl_nv, "vertices");
+    for (int i = 0; i < fl_nv; i++)
+        if (fl_v[i].r > fl_v[i].a || fl_v[i].g > fl_v[i].a || fl_v[i].b > fl_v[i].a) {
+            CHECK(false, "colour of %d", i);
+            break;
+        }
+    listed = MAX(listed, fl_nv), batched = MAX(batched, fl_nb);
+    return false;
+}
 
 enum { W = 800, H = 520, S = W + 8 };
 static uint32_t pic[(H + 2) * S];
@@ -36,7 +56,13 @@ static void draw(void)
 {
     for (int i = 0; i < (H + 2) * S; i++)
         pic[i] = 0xa5a5a5a5;
+    static uint32_t first[ARRAY_SIZE(pic)];
+    fl_chip = true;                     /* a chip that refuses leaves the picture as it is without one */
     fl_draw(pic + S + 4, W, H, S);
+    memcpy(first, pic, sizeof pic);
+    fl_chip = false;
+    fl_draw(pic + S + 4, W, H, S);
+    CHECK(!memcmp(first, pic, sizeof pic), "world %d: the chip's refusal shows", fl_world);
     int stray = 0, left = 0;
     for (int y = 0; y < H + 2; y++)
         for (int x = 0; x < S; x++) {
@@ -124,6 +150,8 @@ int main(int argc, char **argv)
         }
         cam.nose = false;
     }
+    printf("for a chip: up to %d vertices in %d batches\n", listed, batched);
+    CHECK(listed < FL_VERTS - 3000 && batched < FL_BATCHES, "too much for the chip's list");
     if (bad)
         printf("fly: %d check(s) FAILED\n", bad);
     else

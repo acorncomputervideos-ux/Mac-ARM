@@ -74,6 +74,7 @@ $(eval $(call nf_app,NightFair,apps/nightfair/nightfair.c,apps/nightfair/resourc
 $(eval $(call nf_app,NineGreens,apps/ninegreens/ninegreens.c,apps/ninegreens/resources.py))
 $(eval $(call nf_app,LostCluster,apps/lostcluster/lostcluster.c,apps/lostcluster/resources.py))
 $(eval $(call nf_app,TinCans,apps/tincans/tincans.c,apps/tincans/resources.py))
+$(eval $(call nf_app,Shoebox,apps/shoebox/shoebox.c,apps/shoebox/resources.py))
 # programs whose names on the card have a space
 TITLE_NightFair := Night Fair
 TITLE_NineGreens := Nine Greens
@@ -84,7 +85,8 @@ TITLE_TinCans := Tin Cans
 TEST_FOLDER := Applications/Test Programs
 folder = $(if $(filter $(R68_APPS) $(BUILD)/apps68k/Hello68k %/Hello68k,$(1)),$(TEST_FOLDER),Applications)
 title = $(or $(TITLE_$(notdir $(1))),$(notdir $(1)))
-COMMON_APPS := Patience Parrot Lightbox Daybook Gauges Unpacker NightFair NineGreens LostCluster TinCans
+COMMON_APPS := Patience Parrot Lightbox Daybook Gauges Unpacker NightFair NineGreens LostCluster TinCans Shoebox
+$(BUILD)/apps/Shoebox.elf: apps/shoebox/core.c apps/shoebox/core.h apps/shoebox/script.c apps/shoebox/art.h
 $(BUILD)/apps/Daybook.elf: src/toolbox/agenda.h
 $(BUILD)/apps/LostCluster.elf: apps/lostcluster/story.h
 $(BUILD)/apps/TinCans.elf: apps/tincans/talk.h apps/tincans/wire.h apps/tincans/friends.h
@@ -198,7 +200,7 @@ $(BUILD)/System.rsrc: tools/mksystem.py tools/rsrc.py $(wildcard third_party/fon
 	@mkdir -p $(@D)
 	python3 tools/mksystem.py $@
 
-$(BUILD)/sd.img: tools/mksdimg.py art/wallpapers $(BUILD)/System.rsrc $(NF_APPS) $(M68K_APPS) $(R68_APPS) $(R68_DAS) $(PPC_APPS) $(PPC_LIBS)
+$(BUILD)/sd.img: tools/mksdimg.py tools/shoeboxes.py art/wallpapers $(BUILD)/System.rsrc $(NF_APPS) $(M68K_APPS) $(R68_APPS) $(R68_DAS) $(PPC_APPS) $(PPC_LIBS)
 	@mkdir -p $(BUILD)
 	python3 tools/mksdimg.py $@ --scheme $(SCHEME) $(if $(filter apm,$(SCHEME)),,--sample --add boot/config.txt --add $(BUILD)/System.rsrc=ninefold/System.rsrc --add "$(BUILD)/apps/WebBrowser=Applications/Web Browser" --add "$(BUILD)/apps/._WebBrowser=Applications/._Web Browser" $(DA_ADDS) $(foreach a,$(filter-out %/WebBrowser $(DA_BUILT),$(NF_APPS)) $(M68K_APPS) $(R68_APPS),--add $(a)="$(call folder,$(a))/$(call title,$(a))" --add $(dir $(a))._$(notdir $(a))="$(call folder,$(a))/._$(call title,$(a))") $(foreach a,$(R68_DAS),--add $(a)="ninefold/Apple Menu Items/$(notdir $(a))" --add $(dir $(a))._$(notdir $(a))="ninefold/Apple Menu Items/._$(notdir $(a))") $(foreach a,$(PPC_APPS) $(PPC_LIBS),--add $(a)="$(TEST_FOLDER)/PowerPC/$(notdir $(a))" --add $(dir $(a))._$(notdir $(a))="$(TEST_FOLDER)/PowerPC/._$(notdir $(a))"))
 
@@ -367,6 +369,10 @@ test: $(TEST_NEEDS)
 	@# Web Browser core: URLs (RFC 3986 examples), HTTP heads, HTML layout, fuzzing
 	$(HOSTCC) -std=c11 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined tests/host/test_browser.c -o $(BUILD)/tests/test_browser
 	$(BUILD)/tests/test_browser
+	$(HOSTCC) -std=gnu11 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined -I. tests/host/test_shoebox.c -o $(BUILD)/tests/test_shoebox
+	mkdir -p $(BUILD)/tests/boxes
+	python3 tools/shoeboxes.py $(BUILD)/tests/boxes
+	$(BUILD)/tests/test_shoebox 20000 1 $(BUILD)/tests/boxes/*.box
 	$(HOSTCC) -std=c11 -O1 -Wall -Wextra -Isrc/include -Isrc tests/host/test_utils.c $(TB_QD) -lm -o $(BUILD)/tests/test_utils
 	$(BUILD)/tests/test_utils $(BUILD)/System.rsrc
 	@# Network stack: a scripted peer, then fuzzing (AddressSanitizer + UBSan)

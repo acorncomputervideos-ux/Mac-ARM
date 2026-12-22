@@ -191,6 +191,9 @@ static void win_created(WindowPtr w)
 
 static void win_closed(WindowPtr w)
 {
+    for (int i = 0; i < MAX_PROCESSES; i++)
+        if (procs[i].port == w)
+            procs[i].port = 0;                  /* load_port: the screen's */
     for (int i = 0; i < nhid; i++)
         if (hid[i].w == w) {
             hid[i] = hid[--nhid];
@@ -457,13 +460,38 @@ static void taken(const EventRecord *e)
 /* ---- switching ---- */
 /* What makes p the running process, but its stack: its port, resource
  * files, heap and low memory. */
+/* A context's own drawing port, or the whole screen's if it has none (yet,
+ * or because what it had is gone). */
+static void load_port(int p)
+{
+    GrafPtr port = procs[p].port;
+    if (!port)
+        GetWMgrPort(&port);
+    SetPort(port);
+}
+
+/* Memory from lo to hi is about to be used for something else: nobody goes
+ * on drawing in a port there. The desktop did, in a port of a program that
+ * had quit: setting the font for its own text put eight bytes in the middle
+ * of the window record the next program had at that place. */
+static void ports_gone(uint32_t lo, uint32_t hi)
+{
+    GrafPtr now, screen;
+    GetPort(&now);
+    GetWMgrPort(&screen);
+    if (now >= lo && now < hi)
+        SetPort(screen);
+    for (int i = 0; i < MAX_PROCESSES; i++)
+        if (procs[i].port >= lo && procs[i].port < hi)
+            procs[i].port = 0;
+}
+
 static void load_state(int from, int p)
 {
     GetPort(&procs[from].port);
     procs[from].curres = CurResFile();
     cur = p;
-    if (procs[p].port)
-        SetPort(procs[p].port);
+    load_port(p);
     UseResFile(procs[p].curres);
     SetZone(procs[p].zone ? procs[p].zone : SystemZone());
     mm_set_appl_zone(procs[p].zone);
@@ -700,6 +728,7 @@ static void reap(int p)
         fm_flush();                             /* fonts it may have had */
         kprintf("process: \"%s\" left %u bytes in its heap; freed\n", pr->name, (unsigned)zone_used(pr->zone));
         zone_forget(pr->zone);
+        ports_gone(pr->zone_blk, pr->zone_blk + pr->heap_size);
         DisposePtr(pr->zone_blk);               /* everything it allocated, all at once */
     }
     UseResFile(procs[0].curres);
@@ -1644,8 +1673,7 @@ void proc_fault(uint64_t esr, uint64_t elr, uint64_t far, const struct trap_fram
     /* Back to the Finder for good: its stack (and the exception frame on
      * it) is abandoned. The Finder runs with interrupts on. */
     cur = 0;
-    if (procs[0].port)
-        SetPort(procs[0].port);
+    load_port(0);
     UseResFile(procs[0].curres);
     SetZone(SystemZone());
     struct context gone;

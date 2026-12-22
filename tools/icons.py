@@ -706,6 +706,32 @@ def tincans_app():
     return c
 
 
+def shoebox_app():
+    """Shoebox: cards standing up in an open cardboard box."""
+    c = Art()
+    c.poly([(7, 16), (9, 3), (22, 5), (21, 18)], lin_v(3, 18, WHITE, c8(214, 230, 250)), INK, w=0.9)
+    c.poly([(9, 17), (13, 5.5), (26, 8.5), (24, 19)], lin_v(5, 19, c8(255, 250, 214), c8(248, 226, 150)), INK, w=0.9)
+    c.ellipse(18.5, 11.5, 2.6, 2.6, c8(230, 80, 70))
+    c.poly([(3, 15), (29, 15), (27, 29), (5, 29)], lin_v(15, 29, c8(222, 164, 104), c8(170, 112, 62)), INK, w=1.0)
+    c.poly([(1.5, 14), (30.5, 14), (30, 18), (2, 18)], lin_v(14, 18, c8(240, 188, 128), c8(206, 146, 88)), INK, w=1.0)
+    c.rect(11, 21, 21, 26, WHITE, c8(120, 80, 44), w=0.7)
+    c.line([(13, 23.5), (19, 23.5)], c8(90, 90, 110), 0.9)
+    return c
+
+
+def shoebox_doc():
+    """A box of cards: an index card with a picture and a button."""
+    c = Art()
+    c.rect(5, 4, 29, 22, c8(236, 220, 180), INK, r=1, w=0.8)
+    c.rect(2.5, 8, 27, 28, lin_v(8, 28, WHITE, c8(238, 236, 226)), INK, r=1, w=1.0)
+    c.rect(2.9, 11.5, 26.6, 12.3, c8(232, 110, 100))
+    c.ellipse(9, 18.5, 3.4, 3.4, lin_v(15, 22, c8(255, 224, 110), c8(240, 176, 40)))
+    c.rect(15, 21, 24.5, 25.5, lin_v(21, 26, c8(150, 184, 246), c8(80, 120, 210)), INK, r=1.4, w=0.7)
+    for y in (15.5, 18):
+        c.line([(15, y), (24, y)], c8(150, 150, 164), 0.8)
+    return c
+
+
 def lightbox_app():
     """Lightbox: a slide in its mount, held up to the light."""
     c = Art()

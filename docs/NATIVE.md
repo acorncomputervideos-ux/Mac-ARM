@@ -563,3 +563,9 @@ then types 160,000 odd commands at it.
 **Tin Cans** is an instant messenger with AI friends: [TINCANS.md](TINCANS.md).
 Any program can make a secure connection as it does, with the `NetTLS...`
 calls: [TLS.md](TLS.md).
+
+## Shoebox (0.83)
+
+**Shoebox** (`apps/shoebox`) makes boxes of cards that do things:
+[SHOEBOX.md](SHOEBOX.md). `core.c` and `script.c` know nothing of the
+Toolbox, so `test_shoebox` runs them on a PC.

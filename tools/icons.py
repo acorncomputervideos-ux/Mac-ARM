@@ -648,6 +648,40 @@ def waddlers_app():
     return c
 
 
+def patience_app():
+    """Patience: a purple-backed card behind an ace of hearts."""
+    import math
+    c = Art()
+    def card(cx, cy, deg, fill, edge):
+        a = math.radians(deg)
+        pts = [(cx + x * math.cos(a) - y * math.sin(a), cy + x * math.sin(a) + y * math.cos(a))
+               for x, y in ((-7, -10.5), (7, -10.5), (7, 10.5), (-7, 10.5))]
+        c.poly(pts, fill, edge, w=1.2)
+    card(11.5, 15.5, -14, lin_v(4, 27, c8(150, 100, 230), c8(80, 50, 160)), INK)
+    card(19.5, 17, 10, lin_v(5, 28, WHITE, c8(238, 236, 228)), INK)
+    red = lin_v(11, 23, c8(236, 60, 70), c8(180, 20, 36))
+    c.ellipse(17.4, 14.7, 2.9, 2.9, red)
+    c.ellipse(22.2, 15.5, 2.9, 2.9, red)
+    c.poly([(14.7, 15.9), (24.9, 17.2), (18.7, 23)], red)
+    return c
+
+
+def parrot_app():
+    """Parrot: a green parrot's head with an open beak, and sound coming
+    out of it."""
+    c = Art()
+    c.ellipse(12, 26, 9.5, 11, lin_v(15, 32, c8(70, 180, 90), c8(30, 120, 60)), INK)
+    c.ellipse(12.5, 13, 9, 9, lin_v(4, 22, c8(110, 215, 110), c8(50, 160, 80)), INK)
+    c.poly([(6, 6), (9, 0.8), (12, 5)], c8(250, 205, 60), INK, w=0.9)
+    c.ellipse(15, 11, 3.6, 3.6, WHITE)
+    c.ellipse(15.8, 11, 1.6, 1.6, INK)
+    c.poly([(18.5, 10), (25.5, 12.5), (24.5, 17), (19, 14.8)], c8(250, 170, 50), INK, w=0.9)
+    c.poly([(18.8, 16), (22.5, 18.5), (18.5, 20)], c8(220, 130, 30), INK, w=0.9)
+    for r in (3, 6):
+        c.line([(26 + r * 0.6, 16.5 - r), (27.4 + r * 0.6, 18), (26 + r * 0.6, 19.5 + r)], c8(80, 90, 200), 1.2)
+    return c
+
+
 def web_browser_app():
     """Web Browser: a blue globe with meridians, with a white page curling
     in front of it at the lower right."""

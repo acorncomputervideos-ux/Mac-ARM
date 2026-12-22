@@ -12,7 +12,7 @@ NF_CFLAGS := $(TARGET) -mcpu=cortex-a72 -std=c11 -O2 -g \
              -ffreestanding -fno-builtin -nostdlib -fno-stack-protector \
              -fPIE -fvisibility=hidden -mgeneral-regs-only \
              -Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers \
-             -Isdk -Isrc/include -Isrc
+             -Isdk -Isrc/include -Isrc -I.
 NF_LDFLAGS := -nostdlib -pie --no-dynamic-linker -z norelro -z max-page-size=4096 \
               -e _start --gc-sections --hash-style=sysv
 

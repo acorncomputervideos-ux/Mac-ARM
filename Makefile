@@ -53,7 +53,7 @@ SRCS_C := $(wildcard src/net/*.c src/kernel/*.c src/drivers/*.c src/gfx/*.c src/
 OBJS   := $(SRCS_S:%.S=$(BUILD)/%.o) $(SRCS_C:%.c=$(BUILD)/%.o)
 DEPS   := $(OBJS:.o=.d)
 
-.PHONY: all clean run run-headless install disasm test sdimage send test-usb test-net test-ppcjit test-m68kjit
+.PHONY: test-needs all clean run run-headless install disasm test sdimage send test-usb test-net test-ppcjit test-m68kjit
 
 .DEFAULT_GOAL := all
 include sdk/app.mk
@@ -63,6 +63,13 @@ $(eval $(call nf_app,Mugshot,apps/mugshot/mugshot.c,apps/mugshot/resources.py))
 $(BUILD)/apps/Mugshot: apps/mugshot/parts.dat
 $(eval $(call nf_app,Sonar,apps/sonar/sonar.c,apps/sonar/resources.py))
 $(eval $(call nf_app,Waddlers,apps/waddlers/waddlers.c,apps/waddlers/resources.py))
+# programs built on apps/common (0.80)
+$(eval $(call nf_app,Patience,apps/patience/patience.c,apps/patience/resources.py))
+$(eval $(call nf_app,Parrot,apps/parrot/parrot.c,apps/parrot/resources.py))
+COMMON_APPS := Patience Parrot
+$(COMMON_APPS:%=$(BUILD)/apps/%.elf): apps/common/app.h apps/common/canvas.h
+$(COMMON_APPS:%=$(BUILD)/apps/%): apps/common/appres.py tools/sounds.py
+$(BUILD)/apps/Patience.elf: apps/patience/cards.h
 # built as WebBrowser (make and spaces don't mix); on the card it is "Web Browser"
 $(eval $(call nf_app,WebBrowser,apps/browser/browser.c,apps/browser/resources.py))
 $(BUILD)/apps/WebBrowser.elf: apps/browser/core.c apps/browser/core.h
@@ -202,7 +209,12 @@ TB_QD := src/toolbox/print.c src/toolbox/theme.c src/toolbox/fixmath.c src/toolb
 SANE_SRC := src/sane/xf.c src/sane/xdec.c src/sane/xelem.c src/sane/sane.c
 # libquadmath, where the host compiler has it, is the reference for SANE's elementary functions
 QUADMATH := $(shell echo 'int main(void){return 0;}' | $(HOSTCC) -x c - -lquadmath -o /dev/null 2>/dev/null && echo -DHAVE_QUADMATH -lquadmath)
-test: $(BUILD)/System.rsrc $(BUILD)/ROM.rsrc $(BUILD)/apps/Sketch.elf $(M68K_APPS) $(R68_APPS) $(R68_DAS) $(R68_TEST_APPS) $(PPC_APPS) $(PPC_LIBS)
+# under another name, `make -n test` prints these lines without running them
+SUBMAKE := $(MAKE)
+TEST_NEEDS := $(BUILD)/System.rsrc $(BUILD)/ROM.rsrc $(BUILD)/apps/Sketch.elf $(M68K_APPS) $(R68_APPS) $(R68_DAS) $(R68_TEST_APPS) $(PPC_APPS) $(PPC_LIBS)
+# tests/parallel.py runs the recipe below with its independent steps side by side
+test-needs: $(TEST_NEEDS)
+test: $(TEST_NEEDS)
 	@mkdir -p $(BUILD)/tests
 	dtc -q -I dts -O dtb -o $(BUILD)/tests/pi400-memory.dtb tests/data/pi400-memory.dts
 	$(HOSTCC) -std=c11 -Wall -Isrc/include tests/host/test_fdt.c src/kernel/fdt.c -o $(BUILD)/tests/test_fdt
@@ -299,6 +311,9 @@ test: $(BUILD)/System.rsrc $(BUILD)/ROM.rsrc $(BUILD)/apps/Sketch.elf $(M68K_APP
 	  $(BUILD)/tests/test_jukebox $(BUILD)/tests/mp3/cbr128_44k_js.mp3 44100; \
 	else echo "(ffmpeg or numpy missing: the MP3 decoder was not tested)"; fi
 	python3 tests/host/check_pict_ours.py $(BUILD)/tests/pict
+	@# The speech engine: phonemes, loudness and length, random text (AddressSanitizer + UBSan)
+	$(HOSTCC) -std=gnu11 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined -Isrc/include -Isrc tests/host/test_speech.c src/media/speech.c -o $(BUILD)/tests/test_speech
+	$(BUILD)/tests/test_speech
 	@# Web Browser core: URLs (RFC 3986 examples), HTTP heads, HTML layout, fuzzing
 	$(HOSTCC) -std=c11 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined tests/host/test_browser.c -o $(BUILD)/tests/test_browser
 	$(BUILD)/tests/test_browser
@@ -344,7 +359,7 @@ test: $(BUILD)/System.rsrc $(BUILD)/ROM.rsrc $(BUILD)/apps/Sketch.elf $(M68K_APP
 	@# 68k interpreter: hand-written cases, then (with Unicorn) every opcode against a reference
 	$(HOSTCC) -std=c11 -O2 -Wall -Wextra -DHOST_TEST -D_GNU_SOURCE -Isrc/include -Isrc tests/host/test_m68k.c src/m68k/m68k.c $(SANE_SRC) -lm -o $(BUILD)/tests/test_m68k
 	@if $(M68K_PYTHON) -c "import unicorn" 2>/dev/null; then \
-	  $(MAKE) --no-print-directory $(BUILD)/tests/m68k/v68000.bin $(BUILD)/tests/m68k/v68020.bin && \
+	  $(SUBMAKE) --no-print-directory $(BUILD)/tests/m68k/v68000.bin $(BUILD)/tests/m68k/v68020.bin && \
 	  $(BUILD)/tests/test_m68k $(BUILD)/tests/m68k/v68000.bin $(BUILD)/tests/m68k/v68020.bin; \
 	else \
 	  $(BUILD)/tests/test_m68k && echo "(Unicorn not installed for $(M68K_PYTHON): reference vectors skipped, see docs/M68K.md)"; \
@@ -352,13 +367,13 @@ test: $(BUILD)/System.rsrc $(BUILD)/ROM.rsrc $(BUILD)/apps/Sketch.elf $(M68K_APP
 	@# PowerPC interpreter: hand-written cases, then (with Unicorn) every instruction against a reference
 	$(HOSTCC) -std=c11 -O2 -Wall -Wextra -DHOST_TEST -D_GNU_SOURCE -Isrc/include -Isrc tests/host/test_ppc.c src/ppc/ppc.c -o $(BUILD)/tests/test_ppc
 	@if $(M68K_PYTHON) -c "import unicorn" 2>/dev/null; then \
-	  $(MAKE) --no-print-directory $(BUILD)/tests/ppc/v750.bin && \
+	  $(SUBMAKE) --no-print-directory $(BUILD)/tests/ppc/v750.bin && \
 	  $(BUILD)/tests/test_ppc $(BUILD)/tests/ppc/v750.bin; \
 	else \
 	  $(BUILD)/tests/test_ppc && echo "(Unicorn not installed for $(M68K_PYTHON): reference vectors skipped, see docs/PPC.md)"; \
 	fi
-	@$(MAKE) --no-print-directory test-ppcjit
-	@$(MAKE) --no-print-directory test-m68kjit
+	@$(SUBMAKE) --no-print-directory test-ppcjit
+	@$(SUBMAKE) --no-print-directory test-m68kjit
 	@# PEF loader (9c): every relocation and pattern-data opcode, damaged containers, under ASan
 	$(HOSTCC) -std=c11 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined -DHOST_TEST -Isrc/include -Isrc tests/host/test_pef.c src/ppc/pef.c src/toolbox/memory.c -o $(BUILD)/tests/test_pef
 	$(BUILD)/tests/test_pef

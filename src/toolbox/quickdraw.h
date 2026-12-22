@@ -235,6 +235,10 @@ void MapRgn(RgnHandle rgn, const Rect *srcRect, const Rect *dstRect);
 void MapPoly(PolyHandle poly, const Rect *srcRect, const Rect *dstRect);
 PixMapHandle NewPixMap32(int16_t width, int16_t height);   /* pixels in a separate handle */
 void DisposePixMap32(PixMapHandle pm);
+/* Ninefold: a 32-bit picture to draw in, w by h, as a port: SetPort to it
+ * and draw, then CopyBits its GetGWorldPixMap to a window (0.80). */
+GWorldPtr NFNewGWorld(int16_t width, int16_t height);
+void NFDisposeGWorld(GWorldPtr gw);
 
 /* Offscreen graphics worlds (32-bit only for now). */
 GWorldPtr qd_new_gworld(const Rect *bounds);

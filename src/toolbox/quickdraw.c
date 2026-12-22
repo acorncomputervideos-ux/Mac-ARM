@@ -2121,6 +2121,13 @@ void qd_dispose_gworld(GWorldPtr gw)
     DisposePtr(gw);
 }
 
+GWorldPtr NFNewGWorld(int16_t width, int16_t height)
+{
+    Rect r = { 0, 0, height, width };
+    return qd_new_gworld(&r);
+}
+void NFDisposeGWorld(GWorldPtr gw) { qd_dispose_gworld(gw); }
+
 PixMapHandle GetGWorldPixMap(GWorldPtr gw) { return rd32(gw + cpPortPixMap); }
 
 /* ---- rectangles and points ---- */

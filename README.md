@@ -219,6 +219,12 @@ the SD card. There is no Linux underneath, and it is not SheepShaver.
 > Since 0.71 a stress test opens all 14 bundled programs together and
 > quits them, round after round, checking that memory comes back
 > ([docs/COMPAT.md](docs/COMPAT.md#many-programs-at-once-the-stress-test)).
+> New in 0.80: **screenshots** (Command-Shift-3 for the screen,
+> Command-Shift-4 for a part of it) and PNG pictures; **Patience**, the
+> card game, with five hand-drawn backs; a **voice** of Ninefold's own and
+> **Parrot**, which says what you type ([docs/SPEECH.md](docs/SPEECH.md));
+> Bramble the desktop hedgehog and a pair of eyes in the menu bar
+> ([docs/DESKTOP.md](docs/DESKTOP.md)).
 > New in 0.79: up to 31 programs open together (15 before: a stress test
 > with 17 found three small fixed limits in the Toolbox), three times the
 > memory for programs (96 MB, up from 32), and an alert, as Mac OS gave,

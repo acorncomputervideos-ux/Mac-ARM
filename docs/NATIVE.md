@@ -486,3 +486,24 @@ loop and the callback, a 640×400 32-bit PixMap drawn by integer code and
 scaled to the screen with `CopyBits`, full screen with `HideMenuBar`, and
 the Finder's Open Documents event for MP3, `.pls` and `.m3u` files.
 
+## The shared toolkit, Patience and Parrot (0.80)
+
+`apps/common` holds what Ninefold's newer programs share:
+
+- `canvas.h` paints smooth shapes (paths of lines, curves and arcs,
+  filled with a gradient, sixteen samples a pixel row), pictures and text
+  in a 32-bit picture made by `NFNewGWorld`, all with integers.
+- `app.h` is the event loop: a window with a canvas, `tick` so many times
+  a second, `draw` when `app_dirty` is set, menus, buttons, sounds and
+  preferences.
+- `appres.py` makes the usual resources: menus, the window, the About box,
+  icons and `'snd '`s.
+
+**Patience** (`apps/patience`) is the traditional card game (Klondike).
+Double-click a card to send it to its suit's pile, press H for a hint or
+the space bar for the next card. Game has Turn One or Three Cards, Send
+Cards Home and Same Cards Again; Edit > Undo goes back as far as 400
+moves; Cards has five backs. The cards are drawn by code when the program
+starts (`cards.h`), the kings, queens and jacks too.
+
+**Parrot** (`apps/parrot`) says what you type: see [SPEECH.md](SPEECH.md).

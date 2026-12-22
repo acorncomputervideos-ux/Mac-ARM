@@ -228,3 +228,28 @@ above the windows and under the pointer, the same way as the pointer
 itself, so it never touches what windows or programs have drawn. Programs
 get no balloons of their own: the Help Manager calls for programs are
 still not there (`HMGetHelpMenuHandle` answers as before).
+
+## Screenshots (0.80)
+
+- **Command-Shift-3** saves a picture of the whole screen.
+- **Command-Shift-4** turns the pointer into cross hairs: drag round the
+  part you want. Escape gives up.
+
+A camera clicks, and `Picture 1.png`, `Picture 2.png` and so on appear on
+the desktop. The keys work in every program. The picture is written by a
+kernel thread, so nothing waits for it. The pointer isn't in it, but the
+hedgehog is (`src/ui/screenshot.c`, `src/gfx/png.c`).
+
+## The desktop hedgehog (0.80)
+
+Bramble walks along the bottom of the screen and the tops of windows,
+climbs up, falls off, curls up and rolls, naps, and now and then runs
+after the pointer. Push it quickly with the pointer and it curls into a ball and
+rolls away. It is drawn over everything else, so no program needs to know
+about it, and clicks go through it. Special > Desktop Hedgehog sends it away or
+calls it back (`desktop.pet`; `src/ui/pet.c`).
+
+## Eyes in the menu bar (0.80)
+
+Two eyes next to the clock follow the pointer, and blink. Special > Eyes
+in Menu Bar turns them off (`desktop.eyes`; `src/ui/eyes.c`).

@@ -648,6 +648,33 @@ def waddlers_app():
     return c
 
 
+def nightfair_app():
+    """Night Fair: a silver ball over a flipper, under coloured bulbs."""
+    c = Art()
+    c.rect(2, 2, 30, 30, lin_v(2, 30, c8(30, 26, 90), c8(90, 44, 130)), INK, r=4)
+    for x, y, col in ((6, 9, c8(255, 210, 80)), (10.5, 6.4, c8(255, 110, 120)), (16, 5.4, c8(110, 210, 255)),
+                      (21.5, 6.4, c8(255, 210, 80)), (26, 9, c8(255, 110, 120))):
+        c.ellipse(x, y, 1.6, 1.6, col)
+    c.line([(7, 20.5), (20, 26)], INK, 7.0)
+    c.line([(7, 20.5), (20, 26)], c8(255, 244, 224), 5.2)
+    c.line([(7, 20.5), (20, 26)], c8(226, 56, 80), 3.0)
+    c.ellipse(18.5, 15, 5, 5, lin_v(10, 20, c8(244, 246, 255), c8(106, 112, 136)), INK, w=0.9)
+    c.ellipse(16.8, 13, 1.5, 1.2, WHITE)
+    return c
+
+
+def ninegreens_app():
+    """Nine Greens: a flag in its hole, and the ball nearly there."""
+    c = Art()
+    c.ellipse(16, 23.5, 14.5, 6.8, lin_v(16, 31, c8(120, 212, 116), c8(48, 150, 74)), INK)
+    c.ellipse(19, 23, 3.6, 1.7, c8(16, 40, 22))
+    c.line([(19, 23), (19, 2.5)], INK, 2.6)
+    c.line([(19, 22.5), (19, 3)], c8(244, 244, 250), 1.3)
+    c.poly([(19.5, 2.5), (30, 6.2), (19.5, 10.5)], lin_v(2, 11, c8(255, 110, 116), c8(204, 36, 56)), INK, w=0.9)
+    c.ellipse(9.5, 22.5, 3.4, 3.4, lin_v(19, 26, WHITE, c8(190, 194, 206)), INK, w=0.9)
+    return c
+
+
 def lightbox_app():
     """Lightbox: a slide in its mount, held up to the light."""
     c = Art()

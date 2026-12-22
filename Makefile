@@ -70,8 +70,16 @@ $(eval $(call nf_app,Lightbox,apps/lightbox/lightbox.c,apps/lightbox/resources.p
 $(eval $(call nf_app,Daybook,apps/daybook/daybook.c,apps/daybook/resources.py))
 $(eval $(call nf_app,Gauges,apps/gauges/gauges.c,apps/gauges/resources.py))
 $(eval $(call nf_app,Unpacker,apps/unpacker/unpacker.c,apps/unpacker/resources.py))
-COMMON_APPS := Patience Parrot Lightbox Daybook Gauges Unpacker
+$(eval $(call nf_app,NightFair,apps/nightfair/nightfair.c,apps/nightfair/resources.py))
+$(eval $(call nf_app,NineGreens,apps/ninegreens/ninegreens.c,apps/ninegreens/resources.py))
+# programs whose names on the card have a space
+TITLE_NightFair := Night Fair
+TITLE_NineGreens := Nine Greens
+title = $(or $(TITLE_$(notdir $(1))),$(notdir $(1)))
+COMMON_APPS := Patience Parrot Lightbox Daybook Gauges Unpacker NightFair NineGreens
 $(BUILD)/apps/Daybook.elf: src/toolbox/agenda.h
+$(BUILD)/apps/NineGreens.elf: apps/ninegreens/course.h apps/common/phys.h
+$(BUILD)/apps/NightFair.elf: apps/nightfair/table.h apps/common/phys.h
 $(COMMON_APPS:%=$(BUILD)/apps/%.elf): apps/common/app.h apps/common/canvas.h
 $(COMMON_APPS:%=$(BUILD)/apps/%): apps/common/appres.py tools/sounds.py
 $(BUILD)/apps/Patience.elf: apps/patience/cards.h
@@ -182,7 +190,7 @@ $(BUILD)/System.rsrc: tools/mksystem.py tools/rsrc.py $(wildcard third_party/fon
 
 $(BUILD)/sd.img: tools/mksdimg.py art/wallpapers $(BUILD)/System.rsrc $(NF_APPS) $(M68K_APPS) $(R68_APPS) $(R68_DAS) $(PPC_APPS) $(PPC_LIBS)
 	@mkdir -p $(BUILD)
-	python3 tools/mksdimg.py $@ --scheme $(SCHEME) $(if $(filter apm,$(SCHEME)),,--sample --add boot/config.txt --add $(BUILD)/System.rsrc=ninefold/System.rsrc --add "$(BUILD)/apps/WebBrowser=Applications/Web Browser" --add "$(BUILD)/apps/._WebBrowser=Applications/._Web Browser" $(DA_ADDS) $(foreach a,$(filter-out %/WebBrowser $(DA_BUILT),$(NF_APPS)) $(M68K_APPS) $(R68_APPS),--add $(a)=Applications/$(notdir $(a)) --add $(dir $(a))._$(notdir $(a))=Applications/._$(notdir $(a))) $(foreach a,$(R68_DAS),--add $(a)="ninefold/Apple Menu Items/$(notdir $(a))" --add $(dir $(a))._$(notdir $(a))="ninefold/Apple Menu Items/._$(notdir $(a))") $(foreach a,$(PPC_APPS) $(PPC_LIBS),--add $(a)=Applications/PowerPC/$(notdir $(a)) --add $(dir $(a))._$(notdir $(a))=Applications/PowerPC/._$(notdir $(a))))
+	python3 tools/mksdimg.py $@ --scheme $(SCHEME) $(if $(filter apm,$(SCHEME)),,--sample --add boot/config.txt --add $(BUILD)/System.rsrc=ninefold/System.rsrc --add "$(BUILD)/apps/WebBrowser=Applications/Web Browser" --add "$(BUILD)/apps/._WebBrowser=Applications/._Web Browser" $(DA_ADDS) $(foreach a,$(filter-out %/WebBrowser $(DA_BUILT),$(NF_APPS)) $(M68K_APPS) $(R68_APPS),--add $(a)="Applications/$(call title,$(a))" --add $(dir $(a))._$(notdir $(a))="Applications/._$(call title,$(a))") $(foreach a,$(R68_DAS),--add $(a)="ninefold/Apple Menu Items/$(notdir $(a))" --add $(dir $(a))._$(notdir $(a))="ninefold/Apple Menu Items/._$(notdir $(a))") $(foreach a,$(PPC_APPS) $(PPC_LIBS),--add $(a)=Applications/PowerPC/$(notdir $(a)) --add $(dir $(a))._$(notdir $(a))=Applications/PowerPC/._$(notdir $(a))))
 
 sdimage:
 	rm -f $(BUILD)/sd.img
@@ -325,6 +333,10 @@ test: $(TEST_NEEDS)
 	@# The calendar file, its dates (every day from 1904 to 2039, against the C library) and reminders
 	$(HOSTCC) -std=gnu11 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined -Isrc/include -Isrc tests/host/test_agenda.c -o $(BUILD)/tests/test_agenda
 	$(BUILD)/tests/test_agenda
+	$(HOSTCC) -std=gnu11 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined -I. tests/host/test_pinball.c -lm -o $(BUILD)/tests/test_pinball
+	$(BUILD)/tests/test_pinball
+	$(HOSTCC) -std=gnu11 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined -I. tests/host/test_golf.c -lm -o $(BUILD)/tests/test_golf
+	$(BUILD)/tests/test_golf
 	@# .zip archives made by Python and zip, unpacked and compared, then damaged (AddressSanitizer + UBSan)
 	$(HOSTCC) -std=gnu11 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined -Isrc/include -Isrc tests/host/test_zip.c src/media/zip.c src/media/inflate.c -o $(BUILD)/tests/test_zip
 	python3 tests/host/mk_zip_tests.py $(BUILD)/tests/zip $(BUILD)/tests/test_zip

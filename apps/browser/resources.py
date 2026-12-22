@@ -14,7 +14,7 @@ ART = os.path.join(os.path.dirname(os.path.abspath(icons.__file__)), "..", "art"
 # The start page's places: third-party sites that are mostly words, so they
 # do well without scripts.
 PLACES = [
-    ("frog", "http://frogfind.com/", "FrogFind", "Searches, and makes modern pages simple"),
+    ("frog", "http://frogfind.com/", "FrogFind", "Search, and simpler pages"),
     ("news", "http://68k.news/", "68k.news", "Headlines from around the world"),
     ("volume", "https://en.wikipedia.org/", "Wikipedia", "The encyclopedia anyone can edit"),
     ("compass", "http://wiby.me/", "Wiby", "Finds small, old-fashioned pages"),

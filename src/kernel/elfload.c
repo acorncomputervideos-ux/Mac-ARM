@@ -38,7 +38,7 @@ int elf_load(const uint8_t *f, size_t len, void *(*alloc)(size_t), struct elf_im
     uint64_t phoff = le64(f + 32), entry = le64(f + 24);
     uint16_t phentsize = le16(f + 54), phnum = le16(f + 56);
     if (phentsize != 56 || phnum == 0 || phoff > len || (uint64_t)phnum * 56 > len - phoff)
-        return SAY("damaged program headers"), -1;
+        return SAY("damaged (program headers)"), -1;
 
     /* the span of the loadable segments */
     uint64_t lo = UINT64_MAX, hi = 0;
@@ -53,8 +53,10 @@ int elf_load(const uint8_t *f, size_t len, void *(*alloc)(size_t), struct elf_im
             dyn = ph;
         if (type != PT_LOAD)
             continue;
-        if (fsz > msz || off > len || fsz > len - off || va > ELF_MAX_IMAGE || msz > ELF_MAX_IMAGE)
-            return SAY("damaged segment"), -1;
+        if (fsz <= msz && msz > ELF_MAX_IMAGE)
+            return SAY("too big"), -1;
+        if (fsz > msz || off > len || fsz > len - off || va > ELF_MAX_IMAGE)
+            return SAY("damaged (segment)"), -1;
         if (va < lo)
             lo = va;
         if (va + msz > hi)
@@ -89,7 +91,7 @@ int elf_load(const uint8_t *f, size_t len, void *(*alloc)(size_t), struct elf_im
     if (dyn) {
         uint64_t dva = le64(dyn + 16), dsz = le64(dyn + 40);
         if (dva > size || dsz > size - dva)
-            return SAY("damaged dynamic section"), -1;
+            return SAY("damaged (dynamic section)"), -1;
         uint64_t rela = 0, relasz = 0, relaent = 24;
         for (uint64_t o = 0; o + 16 <= dsz; o += 16) {
             uint64_t tag = le64(base + dva + o), val = le64(base + dva + o + 8);
@@ -107,7 +109,7 @@ int elf_load(const uint8_t *f, size_t len, void *(*alloc)(size_t), struct elf_im
                 return SAY("uses a relocation format Ninefold does not read"), -1;
         }
         if (relaent != 24 || rela > size || relasz > size - rela)
-            return SAY("damaged relocations"), -1;
+            return SAY("damaged (relocations)"), -1;
         for (uint64_t o = 0; o + 24 <= relasz; o += 24) {
             const uint8_t *r = base + rela + o;
             uint64_t where = le64(r), info = le64(r + 8), addend = le64(r + 16);

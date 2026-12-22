@@ -94,14 +94,15 @@ static void work(struct conn *c)
     if (c->step == C_NAME) {
         uint32_t ip;
         int64_t now;
-        int e = dns_lookup(c->host, &ip);
+        int e = c->tcp >= 0 ? 0 : dns_lookup(c->host, &ip);     /* secure_start: it is there already */
         if (e && e != E_AGAIN) {
             stop(c, e);
             return;
         }
         if (!utc_now(&now) || e)
             return;
-        c->tcp = tcp_connect(ip, c->port);
+        if (c->tcp < 0)
+            c->tcp = tcp_connect(ip, c->port);
         if (c->tcp < 0) {
             stop(c, c->tcp);
             return;
@@ -185,6 +186,20 @@ int secure_connect(const char *host, uint16_t port)
         }
     return E_NOMEM;
 }
+int secure_start(int tcp, const char *host)
+{
+    if (!host || !*host || strlen(host) > 253 || tcp < 0)
+        return E_INVAL;
+    for (int i = 0; i < SECURE_MAX; i++)
+        if (!conns[i].step) {
+            conns[i] = (struct conn){ .step = C_NAME, .tcp = tcp, .since = timer_us() };
+            ksnprintf(conns[i].host, sizeof conns[i].host, "%s", host);
+            work(&conns[i]);
+            return i;
+        }
+    return E_NOMEM;
+}
+int64_t secure_utc(void) { return utc_at_start ? utc_at_start + (int64_t)(timer_us() / 1000000) : 0; }
 int secure_state(int h)
 {
     struct conn *c = get(h);

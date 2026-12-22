@@ -102,7 +102,17 @@ static int NetTLSConnect(const char *host, uint16_t port)
         return E_IO;
     fclose(f);
     t = tls_new(host, now, r);
-    return NetTCPConnect(INADDR_LOOPBACK, port == 443 ? claude_port : port);
+    return NetTCPConnect(INADDR_LOOPBACK, port == 443 || (port == 465 && claude_port) ? claude_port : port);
+}
+static inline int NetTLSStart(int c, const char *host)
+{
+    uint8_t r[64];
+    FILE *f = fopen("/dev/urandom", "rb");
+    if (fread(r, 1, 64, f) != 64)
+        return E_IO;
+    fclose(f);
+    t = tls_new(host, now, r);
+    return c;
 }
 static int NetTLSState(int h) { (void)h; return turn(); }
 static int NetTLSSend(int h, const void *d, int n) { (void)h; int e = turn(), k = e < 0 ? e : tls_write(t, d, (size_t)n); return k ? k : E_AGAIN; }

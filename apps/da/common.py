@@ -19,6 +19,7 @@ def standard(rf, r, name, creator, version, about, menus, icon, heap_kb=512):
         (r.BUTTON, (90, 300, 110, 380), "OK"),
         (r.STATTEXT | r.DISABLED, (10, 74, 80, 384),
          "%s %s, an Apple menu item of Ninefold's. %s Original code, in apps/da." % (name, version, about)),
+        (r.ICON | r.DISABLED, (10, 20, 42, 52), 128),
     ]))
     rf.add(b"ALRT", 128, r.alrt_res(122, 400, 128))
     # SIZE -1: isHighLevelEventAware (Quit Application when the Finder shuts down)

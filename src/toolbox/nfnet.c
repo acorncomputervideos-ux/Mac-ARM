@@ -137,6 +137,16 @@ int NetTLSConnect(const char *host, uint16_t port)
     int h = secure_connect(host, port);
     return h < 0 ? h : take(tls_owner, h);
 }
+int NetTLSStart(int c, const char *host)
+{
+    if (!mine(tcp_owner, c))
+        return E_INVAL;
+    int h = secure_start(c, host);
+    if (h < 0)
+        return h;
+    tcp_owner[c] = 0;
+    return take(tls_owner, h);
+}
 int NetTLSState(int t) { return mine(tls_owner, t) ? secure_state(t) : E_INVAL; }
 int NetTLSSend(int t, const void *d, int n) { return !mine(tls_owner, t) || n < 0 || (n && !d) ? E_INVAL : secure_send(t, d, (size_t)n); }
 int NetTLSReceive(int t, void *b, int cap) { return !mine(tls_owner, t) || cap < 1 || !b ? E_INVAL : secure_receive(t, b, (size_t)cap); }

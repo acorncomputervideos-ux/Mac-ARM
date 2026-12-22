@@ -20,6 +20,7 @@ def resources(rf, r):
         (r.STATTEXT | r.DISABLED, (10, 74, 88, 384),
          "Hello 68k 1.0, a classic Macintosh application in 68k code, compiled from C "
          "with clang. Ninefold runs it with its 68k interpreter. Original code, in apps68k/hello."),
+        (r.ICON | r.DISABLED, (10, 20, 42, 52), 128),
     ]))
     rf.add(b"ALRT", 128, r.alrt_res(128, 400, 128))
     rf.add(b"vers", 1, bytes([1, 0, 0x80, 0, 0, 0]) + r.pstr("1.0") + r.pstr("1.0, a 68k application"))

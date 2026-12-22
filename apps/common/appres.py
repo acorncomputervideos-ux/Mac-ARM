@@ -28,6 +28,7 @@ def standard(rf, r, name, creator, version, about, menus, icon, size, heap_kb, s
         (r.STATTEXT | r.DISABLED, (10, 74, 114, 384),
          "%s %s, a native Ninefold program. %s Original code, pictures and sounds, in apps/%s." %
          (name, version, about, os.path.basename(os.path.dirname(os.path.abspath(sys.argv[2]))))),
+        (r.ICON | r.DISABLED, (10, 20, 42, 52), 128),
     ]))
     rf.add(b"ALRT", 128, r.alrt_res(152, 400, 128))
     rf.add(b"SIZE", -1, struct.pack(">HII", 0x0040, heap_kb * 1024, heap_kb * 1024))

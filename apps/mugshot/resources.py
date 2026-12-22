@@ -26,6 +26,7 @@ def resources(rf, r):
          "Mugshot 1.0, a native Ninefold application: put a face together from an "
          "e-fit kit's parts, haircuts, moustaches and all, in front of the height chart. "
          "The parts are pencil drawings from the kit sheet in apps/mugshot."),
+        (r.ICON | r.DISABLED, (10, 20, 42, 52), 128),
     ]))
     rf.add(b"ALRT", 128, r.alrt_res(132, 400, 128))
     # Save changes? 1 Save, 2 Cancel, 3 Don't Save (^0 the face, ^1 closing or quitting)

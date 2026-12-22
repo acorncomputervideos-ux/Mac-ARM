@@ -561,6 +561,10 @@ hints, Read Aloud, and Keep This Place. `test_story` plays it to the end and
 then types 160,000 odd commands at it.
 
 **Tin Cans** is an instant messenger with AI friends: [TINCANS.md](TINCANS.md).
+
+**Letterbox** is electronic mail: [LETTERBOX.md](LETTERBOX.md). It brought
+`NetTLSStart` and `NFClockUTC()`, the time in UTC (seconds since 1970) or 0
+while nobody has told the machine what it is.
 Any program can make a secure connection as it does, with the `NetTLS...`
 calls: [TLS.md](TLS.md).
 

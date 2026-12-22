@@ -26,6 +26,7 @@ def resources(rf, r):
          "a hatch: give them jobs (keys 1-5 pick one, then click a walker) "
          "so enough of them reach the hut. Original code and pictures, in "
          "apps/waddlers."),
+        (r.ICON | r.DISABLED, (10, 20, 42, 52), 128),
     ]))
     rf.add(b"ALRT", 128, r.alrt_res(152, 400, 128))
     rf.add(b"SIZE", -1, struct.pack(">HII", 0x0040, 1024 * 1024, 512 * 1024))

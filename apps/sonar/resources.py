@@ -23,6 +23,7 @@ def resources(rf, r):
          "Sonar 1.0, a native Ninefold application. Type a host name or "
          "address and press Return: it pings four times and sounds a tone "
          "for each reply. Original code, in apps/sonar."),
+        (r.ICON | r.DISABLED, (10, 20, 42, 52), 128),
     ]))
     rf.add(b"ALRT", 128, r.alrt_res(132, 400, 128))
     rf.add(b"SIZE", -1, struct.pack(">HII", 0x0040, 512 * 1024, 256 * 1024))

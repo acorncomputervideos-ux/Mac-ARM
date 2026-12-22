@@ -154,6 +154,15 @@ static void draw_logo(int x, int y, bool hilited);
  * the Finder, the system's. */
 static bool nm_flash;                       /* showing a notification's icon this second */
 
+static bool draw_dialog_icon(int16_t id, const Rect *r)       /* a program's own icon in its About box */
+{
+    struct icon32 *ic = id >= 128 ? kmalloc(sizeof *ic) : NULL;
+    bool ok = ic && icon_get_family(id, true, ic);
+    if (ok)
+        qd_blit_native(ic->px, 32, 32, 32, r->left, r->top, true);
+    kfree(ic);
+    return ok;
+}
 static void draw_app_icon(int x, int y, bool hilited)
 {
     const uint8_t *sicn = proc_nm_icon();
@@ -3319,6 +3328,7 @@ static bool start_toolbox(void)
     mm_hooks.right_margin = (int16_t)(136 + (eyes_on() ? EYES_W : 0));      /* the clock and the eyes */
     wm_hooks.paint_desk = paint_desk;
     dm_hooks.other_event = dialog_event;
+    dm_hooks.draw_icon = draw_dialog_icon;
     speak_init();
     InitWindows();
     InitMenus();

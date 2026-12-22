@@ -14,6 +14,11 @@ library is included. It is what `https://` and Tin Cans use.
 Programs call `NetTLSConnect(host, port)`, `NetTLSState`, `NetTLSSend`,
 `NetTLSReceive`, `NetTLSClose` and `NetTLSErrorText` (`src/toolbox/nfnet.h`).
 
+Some servers begin in the clear and change to TLS part of the way through
+(`STARTTLS`, mail on port 587): `NetTLSStart(connection, host)` (0.89) does
+that on a connection that is already open. Nothing the program received
+before that may be trusted afterwards.
+
 ## What is checked
 
 The server must show a chain of certificates that leads to a trusted

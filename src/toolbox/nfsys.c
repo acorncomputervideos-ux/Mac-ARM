@@ -21,6 +21,7 @@
 #include "percpu.h"
 #include "pmm.h"
 #include "sched.h"
+#include "secure.h"
 #include "timer.h"
 #include "vfs.h"
 
@@ -457,3 +458,4 @@ bool reminders_due(char *text, int cap)
 
 bool NFClock24(void) { return clock_24h(); }
 uint32_t NFClockNow(void) { return clock_now(); }
+int64_t NFClockUTC(void) { return secure_utc(); }

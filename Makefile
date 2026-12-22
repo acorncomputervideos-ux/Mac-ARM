@@ -68,6 +68,8 @@ $(eval $(call nf_app,Chess,apps/chess/chess.c,apps/chess/resources.py))
 $(BUILD)/apps/Chess.elf: apps/chess/engine.h apps/chess/book.h apps/chess/pieces.h
 $(eval $(call nf_app,Paintbox,apps/paintbox/paintbox.c,apps/paintbox/resources.py))
 $(BUILD)/apps/Paintbox.elf: apps/paintbox/core.h
+$(eval $(call nf_app,Letterbox,apps/letterbox/letterbox.c,apps/letterbox/resources.py))
+$(BUILD)/apps/Letterbox.elf: apps/letterbox/mime.h apps/letterbox/post.h apps/letterbox/sheet.h apps/common/letters.h
 $(eval $(call nf_app,Patience,apps/patience/patience.c,apps/patience/resources.py))
 $(eval $(call nf_app,Parrot,apps/parrot/parrot.c,apps/parrot/resources.py))
 $(eval $(call nf_app,Lightbox,apps/lightbox/lightbox.c,apps/lightbox/resources.py))
@@ -89,11 +91,11 @@ TITLE_TinCans := Tin Cans
 TEST_FOLDER := Applications/Test Programs
 folder = $(if $(filter $(R68_APPS) $(BUILD)/apps68k/Hello68k %/Hello68k,$(1)),$(TEST_FOLDER),Applications)
 title = $(or $(TITLE_$(notdir $(1))),$(notdir $(1)))
-COMMON_APPS := Chess Paintbox Patience Parrot Lightbox Daybook Gauges Unpacker NightFair NineGreens LostCluster TinCans Shoebox
+COMMON_APPS := Letterbox Chess Paintbox Patience Parrot Lightbox Daybook Gauges Unpacker NightFair NineGreens LostCluster TinCans Shoebox
 $(BUILD)/apps/Shoebox.elf: apps/shoebox/core.c apps/shoebox/core.h apps/shoebox/script.c apps/shoebox/art.h
 $(BUILD)/apps/Daybook.elf: src/toolbox/agenda.h
 $(BUILD)/apps/LostCluster.elf: apps/lostcluster/story.h
-$(BUILD)/apps/TinCans.elf: apps/tincans/talk.h apps/tincans/wire.h apps/tincans/friends.h
+$(BUILD)/apps/TinCans.elf: apps/tincans/talk.h apps/tincans/wire.h apps/tincans/friends.h apps/common/letters.h
 $(BUILD)/apps/NineGreens.elf: apps/ninegreens/course.h apps/common/phys.h
 $(BUILD)/apps/NightFair.elf: apps/nightfair/table.h apps/common/phys.h
 $(COMMON_APPS:%=$(BUILD)/apps/%.elf): apps/common/app.h apps/common/canvas.h
@@ -382,6 +384,12 @@ test: $(TEST_NEEDS)
 	python3 tests/host/test_talk.py $(BUILD)/tests/test_talk
 	$(HOSTCC) -std=gnu11 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined -Isrc/include -Isrc -I. tests/host/test_wire.c src/net/tls.c src/net/crypto.c src/net/roots.c -o $(BUILD)/tests/test_wire
 	python3 tests/host/test_wire.py $(BUILD)/tests/test_wire
+	@# Letterbox: letters against Python's mail library, and talks with pretend mail servers (AddressSanitizer + UBSan)
+	$(HOSTCC) -std=gnu11 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined -I. tests/host/test_mail.c -o $(BUILD)/tests/test_mail
+	$(BUILD)/tests/test_mail
+	python3 tests/host/test_mail.py $(BUILD)/tests/test_mail
+	$(HOSTCC) -std=gnu11 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined -Isrc/include -Isrc -I. tests/host/test_post.c src/net/tls.c src/net/crypto.c src/net/roots.c -o $(BUILD)/tests/test_post
+	python3 tests/host/test_post.py $(BUILD)/tests/test_post
 	@# The browser's downloader against web servers, good and bad (AddressSanitizer + UBSan)
 	$(HOSTCC) -std=gnu11 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined -Isrc/include -Isrc -I. tests/host/test_fetch.c src/net/tls.c src/net/crypto.c src/net/roots.c -o $(BUILD)/tests/test_fetch
 	python3 tests/host/test_fetch.py $(BUILD)/tests/test_fetch

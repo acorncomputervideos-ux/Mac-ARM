@@ -24,6 +24,7 @@ def resources(rf, r):
         (r.STATTEXT | r.DISABLED, (10, 74, 80, 384),
          "Notes 1.4, a native Ninefold application: notes typed with TextEdit, "
          "saved as text files. Original code, in apps/notes."),
+        (r.ICON | r.DISABLED, (10, 20, 42, 52), 128),
     ]))
     rf.add(b"ALRT", 128, r.alrt_res(122, 400, 128))
     # Save changes? 1 Save, 2 Cancel, 3 Don't Save (^0 the note, ^1 closing or quitting)

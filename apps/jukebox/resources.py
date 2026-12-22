@@ -31,6 +31,7 @@ def resources(rf, r):
         (r.STATTEXT | r.DISABLED, (10, 74, 100, 384),
          "Jukebox 1.0, a native Ninefold application: your MP3 music, playlists, "
          "internet radio and visuals that move with the sound. Original code, in apps/jukebox."),
+        (r.ICON | r.DISABLED, (10, 20, 42, 52), 128),
     ]))
     rf.add(b"ALRT", 128, r.alrt_res(142, 400, 128))
     rf.add(b"DITL", 129, r.ditl_res([

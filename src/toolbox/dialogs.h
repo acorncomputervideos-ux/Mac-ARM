@@ -97,5 +97,8 @@ struct dm_hooks {
     bool (*other_event)(const EventRecord *e);
     /* 0.80: an alert is showing this text (Mac Roman), for speaking */
     void (*alert_text)(const char *text);
+    /* 0.89: an icon item with no 'ICON' of its ID: draws the colour icon
+     * family of that ID; false if there is none */
+    bool (*draw_icon)(int16_t id, const Rect *r);
 };
 extern struct dm_hooks dm_hooks;

@@ -89,6 +89,7 @@ void NFUnzipStop(void);
 /* ---- the clock ---- */
 bool NFClock24(void);
 uint32_t NFClockNow(void);              /* local time, seconds since 1 January 1904 */
+int64_t NFClockUTC(void);               /* 0.89: UTC, seconds since 1970, from a time server; 0: not asked yet (a secure connection asks) */
 
 /* ---- native ---- */
 void nfsys_owner_ended(int process);    /* its pictures are let go */

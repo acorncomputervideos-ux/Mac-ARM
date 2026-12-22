@@ -22,6 +22,7 @@ def resources(rf, r):
         (r.STATTEXT | r.DISABLED, (10, 74, 80, 384),
          "Sketch 1.0, a native Ninefold application. Draw with the mouse; "
          "the Pen menu changes the pen. Original code, in apps/sketch."),
+        (r.ICON | r.DISABLED, (10, 20, 42, 52), 128),
     ]))
     rf.add(b"ALRT", 128, r.alrt_res(122, 400, 128))
     # SIZE -1: isHighLevelEventAware (it takes the required Apple events), a 1 MB heap

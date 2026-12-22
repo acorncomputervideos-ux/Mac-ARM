@@ -850,6 +850,21 @@ def paintbox_app():
     return c
 
 
+def letterbox_app():
+    """Letterbox: a red pillar box with a letter going in."""
+    c = Art()
+    c.rect(6.5, 27, 25.5, 30.5, lin_v(27, 31, c8(70, 70, 84), c8(30, 30, 40)), INK, r=1.2)
+    c.rect(8, 7, 24, 28, lin_v(7, 28, c8(240, 92, 78), c8(176, 34, 34)), INK, r=1.4)
+    c.poly([(6.2, 8.6), (7.6, 4.4), (12, 2), (20, 2), (24.4, 4.4), (25.8, 8.6)], lin_v(2, 9, c8(255, 130, 112), c8(206, 52, 46)), INK, w=1.0)
+    c.rect(10.4, 11.6, 21.6, 14.6, c8(46, 14, 16), INK, r=0.8)
+    c.poly([(11.8, 13.2), (13.4, 5.2), (22.4, 7.0), (20.6, 13.2)], lin_v(5, 13, WHITE, c8(232, 228, 214)), INK, w=0.8)
+    c.line([(13.4, 5.2), (17.2, 9.6), (22.4, 7.0)], c8(120, 110, 90), 0.8)
+    c.rect(11.4, 17.6, 20.6, 23.6, lin_v(17, 24, WHITE, c8(230, 230, 224)), INK, r=0.6, w=0.7)
+    c.line([(13, 19.6), (19, 19.6)], c8(120, 120, 140), 0.7)
+    c.line([(13, 21.6), (17.6, 21.6)], c8(120, 120, 140), 0.7)
+    return c
+
+
 def parrot_app():
     """Parrot: a green parrot's head with an open beak, and sound coming
     out of it."""

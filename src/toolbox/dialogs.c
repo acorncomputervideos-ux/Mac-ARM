@@ -227,7 +227,7 @@ static void draw_item(DialogPtr d, int n)
     case iconItem:
         if (h)
             PlotIcon(&r, h);
-        else
+        else if (!dm_hooks.draw_icon || !dm_hooks.draw_icon((int16_t)rd16(item_addr(d, n) + 14), &r))
             draw_builtin_icon(rd16(item_addr(d, n) + 14), &r);
         break;
     case picItem:

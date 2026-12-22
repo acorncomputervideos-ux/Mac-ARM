@@ -8,6 +8,9 @@
 
 enum { SECURE_MAX = 8 };
 int  secure_connect(const char *host, uint16_t port);   /* a handle, or an error */
+/* Make a TCP connection that is open and has agreed to it (STARTTLS)
+ * secure. On success the connection is this one's from then on. */
+int  secure_start(int tcp, const char *host);
 /* 0: still being made; 1: open; 2: ended properly; negative: a T_ error (tls.h) or an E_ one */
 int  secure_state(int h);
 int  secure_send(int h, const void *data, size_t n);    /* bytes taken, E_AGAIN or an error */
@@ -19,3 +22,4 @@ const char *secure_error_text(int e);
  * clock on this computer. The clock itself is not touched. */
 extern const char *secure_time_server;                  /* "pool.ntp.org" */
 extern uint16_t secure_time_port;                       /* 123 */
+int64_t secure_utc(void);                               /* 0: no time server has told us yet */

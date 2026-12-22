@@ -177,14 +177,14 @@ int main(int argc, char **argv)
     CHECK(refused(fixed_address, "position-independent"));
     CHECK(refused(phdrs_past_end, "program headers"));
     CHECK(refused(interp, "dynamic linker"));
-    CHECK(refused(segment_past_end, "damaged segment"));
-    CHECK(refused(huge_segment, "damaged segment"));
+    CHECK(refused(segment_past_end, "damaged (segment)"));
+    CHECK(refused(huge_segment, "too big"));
     CHECK(refused(entry_outside, "entry point"));
     CHECK(refused(needs_library, "shared library"));
     CHECK(refused(uses_relr, "relocation format"));
     CHECK(refused(needs_symbol, "symbol"));
     CHECK(refused(reloc_outside, "damaged relocation"));
-    CHECK(refused(relocs_outside, "damaged relocations"));
+    CHECK(refused(relocs_outside, "damaged (relocations)"));
 
     free(file);
     if (fails) {

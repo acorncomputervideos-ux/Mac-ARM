@@ -606,3 +606,6 @@ NF_API(NFPictureIsClear)
 NF_API(NFSetBusy)
 /* 0.88 */
 NF_API(NFSavePicture)
+/* 0.89 */
+NF_API(NetTLSStart)
+NF_API(NFClockUTC)

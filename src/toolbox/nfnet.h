@@ -52,6 +52,7 @@ void NetUDPClose(int u);
  * NetTLSState: 0 while it is being made, 1 open, 2 ended properly, negative
  * for an error; NetTLSErrorText says it in a sentence. */
 int  NetTLSConnect(const char *host, uint16_t port);  /* a handle, or an error; 443 for the web */
+int  NetTLSStart(int c, const char *host);            /* 0.89: a TCP connection becomes a secure one (STARTTLS): c is no longer yours */
 int  NetTLSState(int t);
 int  NetTLSSend(int t, const void *data, int len);    /* bytes taken, or E_AGAIN */
 int  NetTLSReceive(int t, void *buf, int cap);        /* bytes; 0: ended properly; E_AGAIN */

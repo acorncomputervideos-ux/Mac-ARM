@@ -112,6 +112,7 @@ def resources(rf, r):
          "Web Browser 2.1, a native Ninefold application. It shows web "
          "pages with their pictures and style sheets over http and https, "
          "without scripts. Original code, in apps/browser."),
+        (r.ICON | r.DISABLED, (10, 20, 42, 52), 128),
     ]))
     rf.add(b"ALRT", 128, r.alrt_res(142, 400, 128))
     # isHighLevelEventAware; the page buffers are static: the heap is for

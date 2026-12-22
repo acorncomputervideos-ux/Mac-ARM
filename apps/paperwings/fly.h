@@ -209,10 +209,10 @@ static const struct look {
     int near, far;                              /* where haze begins, and is all there is (units) */
     int gold, silver, bronze;                   /* times to beat, in seconds */
 } looks[FL_WORLDS] = {
-    { "Paper Island", 0x3f8fe0, 0x86c4f4, 0xd8eefa, 0xcfe8f6, 0xa8d4ec, 0x504a3c, 0x465262, 8000, 8400, 0xfffbe0, 0x2a86c4, 0x5cc8d8, 260, 980, 93, 104, 130 },
-    { "Red Canyon", 0x3a78c8, 0xf0b888, 0xfbdcae, 0xf4cfa4, 0xe0b088, 0x604c36, 0x443c50, 52000, 5200, 0xfff0c0, 0x2f8c94, 0x58b8a8, 240, 940, 91, 102, 128 },
-    { "Snow Peaks", 0x6a8cc8, 0xb0c4e8, 0xf2dfe4, 0xe4dfec, 0xc8d0e4, 0x484038, 0x465070, 14000, 5000, 0xfff4e0, 0x38648c, 0x7cacc8, 200, 860, 92, 103, 130 },
-    { "Night Harbour", 0x060a20, 0x101e48, 0x2c3f78, 0x22335f, 0x142248, 0x3c4a68, 0x2a3252, 60000, 6400, 0xf4f4e4, 0x0c1a3c, 0x1c3a5c, 260, 1000, 84, 95, 120 },
+    { "Paper Island", 0x3f8fe0, 0x86c4f4, 0xd8eefa, 0xcfe8f6, 0xa8d4ec, 0x504a3c, 0x465262, 8000, 8400, 0xfffbe0, 0x2a86c4, 0x5cc8d8, 260, 980, 97, 106, 130 },
+    { "Red Canyon", 0x3a78c8, 0xf0b888, 0xfbdcae, 0xf4cfa4, 0xe0b088, 0x604c36, 0x443c50, 52000, 5200, 0xfff0c0, 0x2f8c94, 0x58b8a8, 240, 940, 94, 104, 128 },
+    { "Snow Peaks", 0x6a8cc8, 0xb0c4e8, 0xf2dfe4, 0xe4dfec, 0xc8d0e4, 0x484038, 0x465070, 14000, 5000, 0xfff4e0, 0x38648c, 0x7cacc8, 200, 860, 96, 106, 130 },
+    { "Night Harbour", 0x060a20, 0x101e48, 0x2c3f78, 0x22335f, 0x142248, 0x3c4a68, 0x2a3252, 60000, 6400, 0xf4f4e4, 0x0c1a3c, 0x1c3a5c, 260, 1000, 88, 98, 120 },
 };
 static const struct look *look = looks;
 static int sunv[3];                     /* towards the sun */

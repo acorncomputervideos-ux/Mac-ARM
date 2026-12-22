@@ -675,6 +675,22 @@ def ninegreens_app():
     return c
 
 
+def lostcluster_app():
+    """Lost Cluster: a torn blue letter, and the glass that found it."""
+    c = Art()
+    c.poly([(5, 2.5), (24, 2.5), (24, 14), (21, 16.5), (18, 14.5), (14.5, 17), (11, 14.5), (8, 16.5), (5, 14.5)],
+           lin_v(2, 17, WHITE, c8(196, 216, 250)), INK)
+    c.poly([(5, 19), (8, 21), (11, 19), (14.5, 21.5), (18, 19), (21, 21), (24, 18.5), (24, 29.5), (5, 29.5)],
+           lin_v(18, 30, c8(236, 242, 255), c8(170, 192, 236)), INK)
+    for y in (6, 9, 12, 24.5, 27):
+        c.line([(8, y), (21 if y != 12 else 16, y)], c8(112, 60, 168), 1.1)
+    c.line([(23, 23), (29.5, 29.5)], INK, 4.2)
+    c.line([(23.4, 23.4), (29, 29)], c8(226, 160, 64), 2.2)
+    c.ellipse(19, 18.5, 6, 6, c8(214, 236, 255), INK, w=1.6)
+    c.ellipse(17.4, 16.6, 1.8, 1.4, WHITE)
+    return c
+
+
 def lightbox_app():
     """Lightbox: a slide in its mount, held up to the light."""
     c = Art()

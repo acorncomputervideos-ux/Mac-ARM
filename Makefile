@@ -72,12 +72,15 @@ $(eval $(call nf_app,Gauges,apps/gauges/gauges.c,apps/gauges/resources.py))
 $(eval $(call nf_app,Unpacker,apps/unpacker/unpacker.c,apps/unpacker/resources.py))
 $(eval $(call nf_app,NightFair,apps/nightfair/nightfair.c,apps/nightfair/resources.py))
 $(eval $(call nf_app,NineGreens,apps/ninegreens/ninegreens.c,apps/ninegreens/resources.py))
+$(eval $(call nf_app,LostCluster,apps/lostcluster/lostcluster.c,apps/lostcluster/resources.py))
 # programs whose names on the card have a space
 TITLE_NightFair := Night Fair
 TITLE_NineGreens := Nine Greens
+TITLE_LostCluster := Lost Cluster
 title = $(or $(TITLE_$(notdir $(1))),$(notdir $(1)))
-COMMON_APPS := Patience Parrot Lightbox Daybook Gauges Unpacker NightFair NineGreens
+COMMON_APPS := Patience Parrot Lightbox Daybook Gauges Unpacker NightFair NineGreens LostCluster
 $(BUILD)/apps/Daybook.elf: src/toolbox/agenda.h
+$(BUILD)/apps/LostCluster.elf: apps/lostcluster/story.h
 $(BUILD)/apps/NineGreens.elf: apps/ninegreens/course.h apps/common/phys.h
 $(BUILD)/apps/NightFair.elf: apps/nightfair/table.h apps/common/phys.h
 $(COMMON_APPS:%=$(BUILD)/apps/%.elf): apps/common/app.h apps/common/canvas.h
@@ -337,6 +340,8 @@ test: $(TEST_NEEDS)
 	$(BUILD)/tests/test_pinball
 	$(HOSTCC) -std=gnu11 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined -I. tests/host/test_golf.c -lm -o $(BUILD)/tests/test_golf
 	$(BUILD)/tests/test_golf
+	$(HOSTCC) -std=gnu11 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined -I. tests/host/test_story.c -o $(BUILD)/tests/test_story
+	$(BUILD)/tests/test_story
 	@# .zip archives made by Python and zip, unpacked and compared, then damaged (AddressSanitizer + UBSan)
 	$(HOSTCC) -std=gnu11 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined -Isrc/include -Isrc tests/host/test_zip.c src/media/zip.c src/media/inflate.c -o $(BUILD)/tests/test_zip
 	python3 tests/host/mk_zip_tests.py $(BUILD)/tests/zip $(BUILD)/tests/test_zip

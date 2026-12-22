@@ -5,6 +5,7 @@
 #include "gfx/font7x13b.h"
 #include "fb.h"
 #include "heap.h"
+#include "percpu.h"
 
 struct surface screen;
 
@@ -82,6 +83,25 @@ static bool cur_on, cur_changed;
 static rect_t cur_drawn;                        /* where it is on the display */
 static bool cur_lent;                           /* gfx_cursor_borrow */
 static struct { uint32_t px[CUR_MAX * CUR_MAX]; int w, h, hx, hy; } cur_kept;
+static struct { uint32_t px[CUR_MAX * CUR_MAX]; int w, h, hx, hy; bool on; } busy;      /* gfx_cursor_busy */
+
+/* One thread at a time puts pixels on the display. (Not for ever: a
+ * message about a crash must still get there.) */
+static int presenting;
+static bool present_lock(void)
+{
+    for (int i = 0; i < 20000000; i++) {
+        if (!__atomic_exchange_n(&presenting, 1, __ATOMIC_ACQUIRE))
+            return true;
+        __asm__ volatile("yield");
+    }
+    return false;
+}
+static void present_unlock(bool had)
+{
+    if (had)
+        __atomic_store_n(&presenting, 0, __ATOMIC_RELEASE);
+}
 
 void gfx_cursor_set(const uint32_t *px, int w, int h, int hotx, int hoty)
 {
@@ -148,17 +168,18 @@ void gfx_cursor_show(bool on)
     }
 }
 
-static rect_t cursor_rect(void) { return R(cur_x - cur_hx, cur_y - cur_hy, cur_w, cur_h); }
+static rect_t cursor_rect(void) { return busy.on ? R(cur_x - busy.hx, cur_y - busy.hy, busy.w, busy.h) : R(cur_x - cur_hx, cur_y - cur_hy, cur_w, cur_h); }
 
 static void draw_cursor(rect_t r)
 {
     int fstride = (int)(fb.pitch / 4);
     rect_t c = r;
+    const uint32_t *from = busy.on ? busy.px : cur_px;
     if (!clip_to(&c, 0, 0, screen.w, screen.h))
         return;
     for (int y = c.y; y < c.y + c.h; y++)
         for (int x = c.x; x < c.x + c.w; x++) {
-            uint32_t v = cur_px[(y - r.y) * CUR_MAX + (x - r.x)];
+            uint32_t v = from[(y - r.y) * CUR_MAX + (x - r.x)];
             if (v >> 24)
                 fb.pixels[y * fstride + x] = screen.swap_rb ? swap_rb(v & 0xffffff) : (v & 0xffffff);
         }
@@ -231,12 +252,9 @@ static bool overlaps(rect_t a, int x0, int y0, int x1, int y1)
     return a.w > 0 && a.x < x1 && x0 < a.x + a.w && a.y < y1 && y0 < a.y + a.h;
 }
 
-void gfx_present(void)
+/* drawn: also what has been drawn since the last time, not just the pointer */
+static void present(bool drawn)
 {
-    if (!screen.mac_order) {
-        dirty_reset();
-        return;
-    }
     /* Everything put on the display goes in `touched`; what lies above any
      * of it is drawn again, from the bottom up. */
     rect_t touched[6];
@@ -245,12 +263,12 @@ void gfx_present(void)
         touched[n++] = cur_drawn;
         cur_drawn = R(0, 0, 0, 0);
     }
-    for (int i = 0; i < 2; i++)
+    for (int i = 0; i < 2 && drawn; i++)
         if (overlays[i].changed && overlays[i].drawn.w) {
             touched[n++] = overlays[i].drawn;
             overlays[i].drawn = R(0, 0, 0, 0);
         }
-    if (dx0 < dx1 && dy0 < dy1)
+    if (drawn && dx0 < dx1 && dy0 < dy1)
         touched[n++] = R(dx0, dy0, dx1 - dx0, dy1 - dy0);
     for (int i = 0; i < n; i++) {
         rect_t c = touched[i];
@@ -259,27 +277,70 @@ void gfx_present(void)
     }
     for (int i = 0; i < 2; i++) {
         struct overlay *o = &overlays[i];
-        bool again = o->changed || !o->drawn.w;
+        bool again = drawn && (o->changed || !o->drawn.w);
         for (int k = 0; k < n && !again; k++)
             again = overlaps(o->r, touched[k].x, touched[k].y, touched[k].x + touched[k].w, touched[k].y + touched[k].h);
-        if (o->r.w && again) {
+        if (o->r.w && again && (drawn || (o->drawn.w && !o->changed))) {
             draw_overlay(o);
             o->drawn = o->r;
             touched[n++] = o->r;
         }
-        o->changed = false;
+        if (drawn)
+            o->changed = false;
     }
     rect_t cr = cursor_rect();
     bool again = cur_changed || !cur_drawn.w;
     for (int k = 0; k < n && !again; k++)
         again = overlaps(cr, touched[k].x, touched[k].y, touched[k].x + touched[k].w, touched[k].y + touched[k].h);
-    if (cur_on && cur_w && again) {
+    if (cur_on && cr.w && again) {
         draw_cursor(cr);
         cur_drawn = cr;
     }
     cur_changed = false;
     __asm__ volatile("dsb sy" ::: "memory");
-    dirty_reset();
+    if (drawn)
+        dirty_reset();
+}
+
+void gfx_present(void)
+{
+    if (!screen.mac_order) {
+        dirty_reset();
+        return;
+    }
+    bool had = present_lock();
+    present(true);
+    present_unlock(had);
+}
+
+/* What is under the pointer comes from the back buffer, where the program
+ * at work may be half way through drawing: that is a few pixels, and they
+ * are put right when it is done. */
+bool gfx_cursor_busy(const uint32_t *px, int w, int h, int hotx, int hoty)
+{
+    if (!screen.mac_order || (px && cur_lent))
+        return true;
+    bool irq = irq_is_on();
+    irq_off();                              /* (nobody waits for this while it is not running) */
+    bool had = !__atomic_exchange_n(&presenting, 1, __ATOMIC_ACQUIRE);
+    if (had) {
+        busy.on = px != NULL;
+        if (px) {
+            busy.w = MIN(w, CUR_MAX);
+            busy.h = MIN(h, CUR_MAX);
+            for (int y = 0; y < busy.h; y++)
+                for (int x = 0; x < busy.w; x++)
+                    busy.px[y * CUR_MAX + x] = px[y * w + x];
+            busy.hx = hotx;
+            busy.hy = hoty;
+        }
+        cur_changed = true;
+        present(false);
+        present_unlock(had);
+    }
+    if (irq)
+        irq_on();
+    return had;
 }
 
 /* Pixel value stored in screen.px for colour c (0xRRGGBB). */

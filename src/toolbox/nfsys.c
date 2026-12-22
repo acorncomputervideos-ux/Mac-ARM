@@ -34,6 +34,7 @@ static struct {
     struct gif *gif;
     uint32_t *shown;                    /* at the size it is shown, as it goes on the screen */
     int sw, sh, sframe;
+    uint32_t clear;                     /* the most clear a pixel of shown is, 0-255 */
 } pics[MAX_PICS];
 
 static int64_t pixel_bytes(void)
@@ -54,8 +55,25 @@ static void drop(int i)
     memset(&pics[i], 0, sizeof pics[i]);
 }
 
+static bool busy_of[MAX_PROCESSES];
+
+void NFSetBusy(bool on)
+{
+    int p = proc_current();
+    if (p >= 0 && p < MAX_PROCESSES)
+        busy_of[p] = on;
+}
+
+bool nfsys_front_busy(void)
+{
+    int p = proc_front();
+    return p >= 0 && p < MAX_PROCESSES && busy_of[p];
+}
+
 void nfsys_owner_ended(int process)
 {
+    if (process >= 0 && process < MAX_PROCESSES)
+        busy_of[process] = false;
     for (int i = 0; i < MAX_PICS; i++)
         if (pics[i].used && pics[i].owner == process)
             drop(i);
@@ -89,7 +107,8 @@ static int32_t open_picture(uint8_t *d, uint32_t len, NFPictureInfo *info)
         info->format = 4;
     } else {
         info->format = jpeg_is_jpeg(d, len) ? 2 : png_is_png(d, len) ? 3 : 1;
-        r = image_decode(d, len, &pics[i].px, &pics[i].w, &pics[i].h);
+        r = png_is_png(d, len) ? png_decode_clear(d, len, &pics[i].px, &pics[i].w, &pics[i].h)
+                               : image_decode(d, len, &pics[i].px, &pics[i].w, &pics[i].h);
         kfree(d);
         if (r) {
             pics[i].px = NULL;
@@ -128,8 +147,11 @@ int32_t NFOpenPictureData(const void *data, int32_t len, NFPictureInfo *info)
     return open_picture(d, (uint32_t)len, info);
 }
 
-OSErr NFShowPicture(int32_t ref, int16_t frame, int32_t showW, int32_t showH, int32_t x, int32_t y, int32_t w, int32_t h,
-                    uint32_t *to, int32_t row)
+static OSErr copy_picture(int32_t ref, int16_t frame, int16_t turn, int32_t x, int32_t y, int32_t w, int32_t h,
+                          uint32_t *to, int32_t row, int32_t toW, int32_t toH, uint32_t *most);
+
+static OSErr show_picture(int32_t ref, int16_t frame, int32_t showW, int32_t showH, int32_t x, int32_t y, int32_t w, int32_t h,
+                          uint32_t *to, int32_t row, bool over)
 {
     int i = pic_of(ref);
     if (i < 0 || showW < 1 || showH < 1 || showW > 4096 || showH > 20000 || x < 0 || y < 0 || w < 1 || h < 1 || x + w > showW || y + h > showH)
@@ -143,14 +165,50 @@ OSErr NFShowPicture(int32_t ref, int16_t frame, int32_t showW, int32_t showH, in
             if (!pics[i].shown)
                 return memFullErr;
         }
-        OSErr e = NFCopyPicture(ref, frame, 0, 0, 0, pics[i].w, pics[i].h, pics[i].shown, showW, showW, showH);
+        OSErr e = copy_picture(ref, frame, 0, 0, 0, pics[i].w, pics[i].h, pics[i].shown, showW, showW, showH, &pics[i].clear);
         if (e)
             return e;
         pics[i].sframe = frame;
     }
-    for (int v = 0; v < h; v++)
-        memcpy(to + (int64_t)v * row, pics[i].shown + (int64_t)(y + v) * showW + x, (size_t)w * 4);
+    for (int v = 0; v < h; v++) {
+        const uint32_t *s = pics[i].shown + (int64_t)(y + v) * showW + x;
+        uint32_t *d = to + (int64_t)v * row;
+        if (!pics[i].clear) {
+            memcpy(d, s, (size_t)w * 4);
+            continue;
+        }
+        for (int u = 0; u < w; u++) {           /* bytes: how clear, red, green, blue */
+            uint32_t k = s[u] & 0xff, c = s[u] >> 8, b = over ? d[u] >> 8 : 0xffffff;
+            if (k) {                            /* (the colour has the white it was laid on in it) */
+                uint32_t out = 0;
+                for (int sh = 0; sh < 24; sh += 8) {
+                    uint32_t ch = c >> sh & 255, less = k * (255 - (b >> sh & 255)) / 255;
+                    out |= (ch > less ? ch - less : 0) << sh;
+                }
+                c = out;
+            }
+            d[u] = c << 8;
+        }
+    }
     return noErr;
+}
+
+OSErr NFShowPicture(int32_t ref, int16_t frame, int32_t showW, int32_t showH, int32_t x, int32_t y, int32_t w, int32_t h,
+                    uint32_t *to, int32_t row)
+{
+    return show_picture(ref, frame, showW, showH, x, y, w, h, to, row, false);
+}
+
+OSErr NFShowPictureOver(int32_t ref, int16_t frame, int32_t showW, int32_t showH, int32_t x, int32_t y, int32_t w, int32_t h,
+                        uint32_t *to, int32_t row)
+{
+    return show_picture(ref, frame, showW, showH, x, y, w, h, to, row, true);
+}
+
+bool NFPictureIsClear(int32_t ref)
+{
+    int i = pic_of(ref);
+    return i >= 0 && pics[i].clear;
 }
 
 void NFClosePicture(int32_t ref)
@@ -169,6 +227,14 @@ int16_t NFPictureDelay(int32_t ref, int16_t frame)
 OSErr NFCopyPicture(int32_t ref, int16_t frame, int16_t turn, int32_t x, int32_t y, int32_t w, int32_t h,
                     uint32_t *to, int32_t row, int32_t toW, int32_t toH)
 {
+    return copy_picture(ref, frame, turn, x, y, w, h, to, row, toW, toH, NULL);
+}
+
+/* most: NULL, or how clear each pixel is goes in its first byte, and the
+ * most there is in *most */
+static OSErr copy_picture(int32_t ref, int16_t frame, int16_t turn, int32_t x, int32_t y, int32_t w, int32_t h,
+                          uint32_t *to, int32_t row, int32_t toW, int32_t toH, uint32_t *most)
+{
     int i = pic_of(ref);
     if (i < 0 || toW < 1 || toH < 1 || w < 1 || h < 1)
         return paramErr;
@@ -183,9 +249,11 @@ OSErr NFCopyPicture(int32_t ref, int16_t frame, int16_t turn, int32_t x, int32_t
     int64_t sx = ((int64_t)w << 16) / toW, sy = ((int64_t)h << 16) / toH;
     int nx = sx <= 0x10000 ? 1 : (int)MIN((sx + 0xffff) >> 16, 4), ny = sy <= 0x10000 ? 1 : (int)MIN((sy + 0xffff) >> 16, 4);
     uint32_t n = (uint32_t)(nx * ny);
+    if (most)
+        *most = 0;
     for (int v = 0; v < toH; v++)
         for (int u = 0; u < toW; u++) {
-            uint32_t r = 0, g = 0, b = 0;
+            uint32_t r = 0, g = 0, b = 0, k0 = 0;
             for (int j = 0; j < ny; j++) {
                 int ty = y + (int)((v * sy + sy * (2 * j + 1) / (2 * ny)) >> 16);
                 for (int k = 0; k < nx; k++) {
@@ -200,9 +268,13 @@ OSErr NFCopyPicture(int32_t ref, int16_t frame, int16_t turn, int32_t x, int32_t
                     r += c >> 16 & 255;
                     g += c >> 8 & 255;
                     b += c & 255;
+                    k0 += c >> 24;
                 }
             }
-            to[(int64_t)v * row + u] = __builtin_bswap32((r / n) << 16 | (g / n) << 8 | b / n);
+            k0 = most ? k0 / n : 0;
+            if (k0)
+                *most = MAX(*most, k0);
+            to[(int64_t)v * row + u] = __builtin_bswap32(k0 << 24 | (r / n) << 16 | (g / n) << 8 | b / n);
         }
     return noErr;
 }

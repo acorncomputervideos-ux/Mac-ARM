@@ -277,3 +277,23 @@ its own: without a network, set the time first (Date & Time).
 The Bin is heard to enjoy what it is given. There is another in About
 This Computer, for anybody who is fond of the number nine: click the 9.
 As many times as it says.
+
+## The busy pointer
+
+Since 0.84 the pointer becomes an hourglass while the computer is busy: the
+sand runs through, and it turns over. The artwork is original
+(`tools/busyart.py`). It shows when
+
+- the program that is running has not asked for events for half a second:
+  reading something big, or working something out;
+- the Finder copies files;
+- a program sets the system's watch pointer (`GetCursor(watchCursor)`), as
+  classic programs do;
+- a native program asks for it with `NFSetBusy(true)`, while it is in front.
+  The Web Browser does while a page is on its way.
+
+Programs take turns on one thread, so while one is at work nothing else on
+that thread runs, drawing the pointer included. A small thread of its own
+(`src/ui/busy.c`) watches for that and turns the hourglass on another core.
+In the first case the pointer can't follow the mouse until the program is
+done; in the others it does.

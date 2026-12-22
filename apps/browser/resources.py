@@ -1,6 +1,7 @@
 """Web Browser's resources (original): its menus, window, About box, icons
 and start page. Run by tools/mkapp.py, which gives it `rf` (a
 ResourceFork) and `r` (the resource helpers from tools/mkrom.py)."""
+import os
 import struct
 
 import icons
@@ -8,57 +9,84 @@ import icons
 TYPE, CREATOR = b"APPL", b"NfWb"
 NAME = "Web Browser"
 
-# The start page (about:home), shown at launch and by Go > Home. Plain
-# HTML, stored in Mac Roman; the links are to third-party sites that serve
-# pages over plain HTTP.
-HOME = """<html><head><title>Welcome to Ninefold</title></head><body>
-<h1>Welcome to the Web</h1>
-<p>This is <b>Web Browser</b>, a small browser written for Ninefold. It
-shows pages with their pictures, tables, style sheets, lists, links and
-forms, over <tt>http://</tt> and secure <tt>https://</tt> connections.</p>
+ART = os.path.join(os.path.dirname(os.path.abspath(icons.__file__)), "..", "art", "browser")
 
-<h3>Places to start</h3>
-<ul>
-<li><a href="http://frogfind.com/">FrogFind</a> &mdash; a search engine
-that turns modern pages into simple ones that this browser can read.</li>
-<li><a href="http://68k.news/">68k.news</a> &mdash; headlines from around
-the world, in plain HTML.</li>
-<li><a href="http://info.cern.ch/">info.cern.ch</a> &mdash; the first web
-site, at CERN, where the Web began.</li>
-</ul>
+# The start page's places: third-party sites that are mostly words, so they
+# do well without scripts.
+PLACES = [
+    ("frog", "http://frogfind.com/", "FrogFind", "Searches, and makes modern pages simple"),
+    ("news", "http://68k.news/", "68k.news", "Headlines from around the world"),
+    ("volume", "https://en.wikipedia.org/", "Wikipedia", "The encyclopedia anyone can edit"),
+    ("compass", "http://wiby.me/", "Wiby", "Finds small, old-fashioned pages"),
+    ("radio", "https://text.npr.org/", "NPR in text", "American radio news to read"),
+    ("shelf", "https://www.gutenberg.org/", "Gutenberg", "Free books by the thousand"),
+    ("disk", "http://textfiles.com/", "textfiles.com", "What people wrote in the BBS days"),
+    ("first", "http://info.cern.ch/", "info.cern.ch", "The very first web site"),
+]
 
-<form action="http://frogfind.com/" method="get">
-<p>Search the Web: <input type="text" name="q" size="30">
-<input type="submit" value="Search"></p>
-</form>
+TIPS = [
+    "Type an address at the top and press Return. Words that are not an address are searched with FrogFind.",
+    "Places you have been fill themselves in as you type.",
+    "Click the star at the top, or press <b>Command-D</b>, to keep a page in your bookmarks.",
+    "<b>Command-T</b> opens another tab. Hold Command and click a link to open it in a tab behind this page, to read next.",
+    "<b>Command-F</b> finds words on a page, and <b>Command-G</b> finds them again.",
+    "The View menu makes the text larger or smaller.",
+    "Drag over words to select them, then choose Copy.",
+    "Hold Control and click a link or a picture to copy its address or download it.",
+    "Press Tab to get to the address field, and Escape to stop a page that is loading.",
+    "<b>Open File&hellip;</b> in the File menu reads an HTML or text file on your disks.",
+    "<b>Use This Page as Home</b>, in the Go menu, makes any page the one you start with.",
+    "The space bar goes down a page.",
+    "<b>View Source</b> shows how a page is written.",
+]
 
-<h3>Tips</h3>
-<ul>
-<li>Type an address in the field at the top and press Return. Words that
-are not an address are searched with FrogFind. Places you have been fill
-themselves in as you type.</li>
-<li>Press Tab to get to the address field; Escape stops loading.</li>
-<li><b>Command-D</b> keeps the page in the Bookmarks menu, and
-<b>Command-F</b> finds words on it.</li>
-<li><b>Command-T</b> opens another tab. Hold Command and click a link to
-open it in a tab behind this page, to read next.</li>
-<li>The View menu makes the text larger, and <b>History</b> in the Go menu
-lists where you have been.</li>
-<li>Drag over words to select them, then Copy. Hold Control and click a
-link or a picture to copy its address or download it.</li>
-<li>Use <b>Open File&hellip;</b> in the File menu to read an HTML or text
-file on your disks.</li>
-</ul>
 
+def tile(i):
+    pic, url, name, what = PLACES[i]
+    return ('<td width="25%%" class=tile bgcolor="#ffffff" align=center><a href="%s"><img src="about:picture/%s" width=48 height=48 '
+            'alt=""></a><br><a class=name href="%s"><b>%s</b></a><br><small>%s</small>' % (url, pic, url, name, what))
+
+
+# The start page (about:home), stored in Mac Roman. browser.c fills in the
+# parts in percent signs (start_part).
+HOME = """<html><head><title>Start Page</title><style>
+body { background: #e8ebf5; color: #2a2e48; font-family: sans-serif }
+.all { width: 860px; margin: 6px auto }
+h1 { font-size: 24px; margin: 10px 0 2px 0; color: #2c2a6a }
+h3 { font-size: 14px; margin: 0; color: #2c2a6a }
+a { color: #2848b0; text-decoration: none }
+small, .none { color: #5c627c; font-size: 12px }
+.tile { border: 1px solid #ccd2e6 }
+.box { border: 1px solid #ccd2e6 }
+.tip { border: 1px solid #e6d48c }
+</style></head><body bgcolor="#e8ebf5"><div class=all>
+<img src="about:picture/%BANNER%" width=860 height=150 alt="">
+<table width="100%" cellpadding=0><tr>
+<td><h1>%HELLO%</h1><small>%DATE%</small>
+<td align=right valign=bottom><form action="http://frogfind.com/" method="get">
+<img src="about:picture/lens" width=24 height=24 alt=""> <input type="text" name="q" size="38">
+<input type="submit" value="Search the Web"></form></table>
+<table width="100%" cellpadding=8 cellspacing=6>
+<tr>""" + "".join(tile(i) for i in range(4)) + "<tr>" + "".join(tile(i) for i in range(4, 8)) + """</table>
+<table width="100%" cellpadding=10 cellspacing=6><tr>
+<td width="50%" class=box bgcolor="#ffffff" valign=top><h3>Your bookmarks</h3><table cellpadding=2>%MARKS%</table>
+<td width="50%" class=box bgcolor="#ffffff" valign=top><h3>Where you left off</h3><table cellpadding=2>%PAST%</table>
+</table>
+<table width="100%" cellpadding=8 cellspacing=6><tr>
+<td class=tip bgcolor="#fff8dc"><table width="100%" cellpadding=0><tr><td width=32><img src="about:picture/bulb" width=24 height=24 alt="">
+<td>%TIP%<td width=70 align=right><a href="about:tips">All tips</a></table></table>
+<p align=center><small>Web Browser 2.1, original code and pictures. The sites above belong to their owners.</small></p>
+</div></body></html>
+"""
+
+TIPS_PAGE = """<html><head><title>Tips</title></head><body>
+<h1><img src="about:picture/bulb" width=24 height=24 alt=""> Tips</h1>
+<ul>""" + "".join("<li>%s</li>\n" % t for t in TIPS) + """</ul>
 <h3>What it can't do yet</h3>
-<p>There is no JavaScript. Many modern sites are blank or odd without it,
-style sheets are followed only as far as this page layout goes, and secure sites must
-speak TLS 1.3, so FrogFind is still the best way in.</p>
-
-<hr>
-<p><small>Web Browser 2.1 &mdash; original code, in apps/browser. The
-sites linked above belong to their owners.</small></p>
-</body></html>
+<p>There is no JavaScript. Many modern sites are blank or odd without it, style
+sheets are followed only as far as this page layout goes, and secure sites must
+speak TLS 1.3, so <a href="http://frogfind.com/">FrogFind</a> is still the best way in.</p>
+<p><a href="about:home">Back to the start page</a></p></body></html>
 """
 
 
@@ -97,4 +125,11 @@ def resources(rf, r):
     rf.add(b"FREF", 128, b"APPL" + struct.pack(">h", 0) + b"\0")
     rf.add(CREATOR, 0, r.pstr("Web Browser, a native Ninefold application"))
     rf.add(b"TEXT", 128, HOME.encode("mac_roman"))
+    rf.add(b"TEXT", 129, TIPS_PAGE.encode("mac_roman"))
+    rf.add(b"TEXT", 130, "".join(t + "\n" for t in TIPS).encode("mac_roman"))
+    for i, f in enumerate(sorted(os.listdir(ART))):     # drawn by tools/browserart.py
+        name, kind = os.path.splitext(f)
+        if kind in (".png", ".jpg"):
+            with open(os.path.join(ART, f), "rb") as g:
+                rf.add(b"PNG " if kind == ".png" else b"JPEG", 128 + i, g.read(), name=name)
     icons.add_family(rf, 128, icons.web_browser_app())

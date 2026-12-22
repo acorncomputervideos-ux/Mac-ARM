@@ -87,6 +87,7 @@ struct em_hooks {
      * event) for the process asking, if mask has highLevelEventMask; after
      * the queue's events and updates (8k). */
     bool (*high_level)(uint16_t mask, EventRecord *e, bool remove);
+    void (*cursor_watch)(bool on);              /* the pointer set is (not) the system's watch */
 };
 extern struct em_hooks em_hooks;
 

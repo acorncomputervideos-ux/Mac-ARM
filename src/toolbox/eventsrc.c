@@ -20,6 +20,7 @@
 #include "toolbox/eventmgr.h"
 #include "toolbox/kchr.h"
 #include "gfx/gfx.h"
+#include "ui/busy.h"
 #include "ui/screenshot.h"
 #include "events.h"
 #include "kprintf.h"
@@ -253,6 +254,7 @@ static void feed(const struct event *e)
 static void wait(uint64_t timeout_us)
 {
     struct event e;
+    busy_rest(true);
     speak_idle();
     snd_idle();                             /* sound callbacks for the running program */
     shot_present();
@@ -261,6 +263,7 @@ static void wait(uint64_t timeout_us)
         feed(&e);
         deadline = timer_us();              /* got one: drain the rest, then return */
     }
+    busy_rest(false);
 }
 
 static uint64_t now(void) { return timer_us(); }
@@ -272,7 +275,9 @@ void eventsrc_init(int screen_w, int screen_h)
     em_hooks.cursor_image = gfx_cursor_set;
     em_hooks.cursor_moved = gfx_cursor_move;
     em_hooks.cursor_visible = gfx_cursor_show;
+    em_hooks.cursor_watch = busy_watch;
     Rect b = { 0, 0, (int16_t)screen_h, (int16_t)screen_w };
     em_init(&b, (Point){ (int16_t)(screen_h / 2 + 60), (int16_t)(screen_w / 2) });
     InitCursor();
+    busy_init();
 }

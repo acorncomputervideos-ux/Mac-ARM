@@ -13,6 +13,8 @@ static int fails;
 #define CHECK(c, ...) do { if (!(c)) { printf("FAIL %s:%d: ", __FILE__, __LINE__); printf(__VA_ARGS__); printf("\n"); fails++; } } while (0)
 
 static uint64_t clock_us;
+static int watch_on = -1;
+static void fake_watch(bool on) { watch_on = on; }
 static uint64_t fake_now(void) { return clock_us; }
 
 /* scripted input: at time t, call fn(arg) */
@@ -179,6 +181,22 @@ int main(void)
     CHECK(cur_vis == 0, "obscured");
     em_input_mouse_delta(-1, 0);
     CHECK(cur_vis == 1, "moving the mouse shows it again");
+
+    /* the system's watch pointer (tools/mkrom.py) is told from others */
+    static const char *const watch[16] = {
+        "....########....", "....########....", "....########....", "...##########...", "..##........##..", ".##....#.....##.",
+        ".#.....#......#.", ".#.....#......##", ".#.....####...##", ".#............#.", ".##..........##.", "..##........##..",
+        "...##########...", "....########....", "....########....", "....########...." };
+    Cursor cu;
+    memset(&cu, 0, sizeof cu);
+    for (int y = 0; y < 16; y++)
+        for (int x = 0; x < 16; x++)
+            cu.data[y] |= (uint16_t)((watch[y][x] == '#') << (15 - x));
+    em_hooks.cursor_watch = fake_watch;
+    SetCursor(&cu);
+    CHECK(watch_on == 1, "the watch is known");
+    InitCursor();
+    CHECK(watch_on == 0, "the arrow ends it");
 
     /* GetMouse is local to the port */
     qd_init_screen(NewPtrClear(640 * 480 * 4), 640, 480, 640 * 4);

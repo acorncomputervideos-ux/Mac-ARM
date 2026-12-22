@@ -22,8 +22,11 @@ int image_decode(const uint8_t *data, uint32_t len, uint32_t **px, int *w, int *
         gif_size(g, w, h, &n);
         size_t size = (size_t)*w * (size_t)*h * 4;
         *px = kmalloc(size);
-        if (*px)
-            memcpy(*px, gif_frame(g, 0), size);
+        if (*px) {
+            const uint32_t *f = gif_frame(g, 0);
+            for (size_t i = 0; i < size / 4; i++)
+                (*px)[i] = f[i] & 0xffffff;
+        }
         gif_close(g);
         return *px ? 0 : E_NOMEM;
     }

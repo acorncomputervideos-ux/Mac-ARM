@@ -40,7 +40,7 @@ int main(int c, char **v)
             const uint8_t *q = raw + (size_t)f * (size_t)(w * h * 3);
             int bad = 0;
             for (int j = 0; j < w * h; j++)
-                bad += px[j] != ((uint32_t)q[3 * j] << 16 | (uint32_t)q[3 * j + 1] << 8 | q[3 * j + 2]);
+                bad += (px[j] & 0xffffff) != ((uint32_t)q[3 * j] << 16 | (uint32_t)q[3 * j + 1] << 8 | q[3 * j + 2]);
             if (bad) { printf("FAIL %d frame %d: %d pixels differ\n", i, f, bad); fails++; }
             shown++;
         }

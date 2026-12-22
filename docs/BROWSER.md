@@ -35,6 +35,11 @@ were generated from Python's codecs.
   fetched at a time while you read. The page keeps their places, and what
   you were reading stays put as they arrive. A picture too wide is made to
   fit. *View > Show Pictures* turns them off.
+- **A start page** (*Home*, `about:home`): a view that follows the time of
+  day, a search field, eight places to begin, your newest bookmarks, the
+  pages you read last, and a tip. All the tips are one click away. The
+  places are other people's sites, mostly words, so they do well without
+  scripts; the pictures for them are Ninefold's own, not the sites' logos.
 - **HTML layout.** Its own engine lays out pages in Ninefold's smooth fonts.
   - Tables are real grids: column widths from their contents and from
     `width`, cells over several columns or rows, alignment, borders,
@@ -96,7 +101,12 @@ were generated from Python's codecs.
   boxes, radio buttons, hidden fields and submit buttons, sent by GET or POST
   (`application/x-www-form-urlencoded`, UTF-8).
 - **Moving around.**
-  - Buttons: Back, Forward, Reload/Stop and Home.
+  - Picture buttons: Back, Forward, Reload/Stop, Home, Bookmark (the star
+    is gold on a page you keep; click again to let it go) and History.
+  - The address bar and the tabs show what a page is: from the web, secure,
+    a file, or one of the browser's own.
+  - While a page is on its way the pointer is an hourglass
+    ([DESKTOP.md](DESKTOP.md#the-busy-pointer)). You can still click.
   - An address bar. Words that aren't an address are searched with
     FrogFind.
   - A scroll bar, plus the arrow keys, Page Up/Down, Home and End.
@@ -117,7 +127,7 @@ were generated from Python's codecs.
 ## What it doesn't do (yet)
 
 - **No JavaScript.** Many modern sites open but show little without it.
-  These links on the start page suit the browser better:
+  These links on the start page suit the browser best:
   - [FrogFind](http://frogfind.com/) turns search results and modern
     pages into simple HTML.
   - [68k.news](http://68k.news/) has headlines.
@@ -144,7 +154,8 @@ were generated from Python's codecs.
 | `apps/browser/cookies.c` | The cookies: which to take, and which to send where. Also tested on the host. |
 | `apps/browser/fetch.h` | Fetching one thing from a server, a step at a time: page, pictures and saved files each have their own. Tested on the host against real servers. |
 | `apps/browser/browser.c` | The application: window, toolbar, scroll bar, drawing with QuickDraw, pictures, bookmarks, finding, selecting, saving, tabs, history, forms, files and Apple events. |
-| `apps/browser/resources.py` | Menus, window, About box, `SIZE`, icons, and the start page (`'TEXT'` 128). |
+| `apps/browser/resources.py` | Menus, window, About box, `SIZE`, icons, the start page (`'TEXT'` 128, with places like `%HELLO%` that `browser.c` fills in) and the tips. |
+| `art/browser`, `tools/browserart.py` | The toolbar's and the start page's pictures (original), and the program that draws them. |
 | `tools/icons.py` `web_browser_app` | The icon: a globe and a page. It is drawn as the app's own icon and as ROM family 9010 for the desktop. |
 
 The layout keeps the page's runs: words, rules, bullets and form boxes,
@@ -163,7 +174,8 @@ Fetching runs a step at a time from the event loop:
 `DNS → connect → send → head → body`, with time limits. The window stays
 responsive while things load, and Stop works. The page is painted off the
 screen and copied to the window, so it doesn't flicker. Pictures are
-decoded by the toolbox (`NFOpenPictureData`, `NFShowPicture`) and kept
+decoded by the toolbox (`NFOpenPictureData`, `NFShowPictureOver`, which lets
+the page show through a picture's clear parts) and kept
 from page to page until their memory is needed.
 
 ## Tests
@@ -197,10 +209,11 @@ from page to page until their memory is needed.
     selecting and copying, a form, a download, pages that are missing or
     have moved, a page with a style sheet, tabs in front and behind, cookies
     from a sign-in, the History page, filling in addresses, text sizes, View
-    Source, the Control-click menus, and settings kept from one run to the
+    Source, the Control-click menus, the star, the start page, and settings kept from one run to the
     next.
 
-  **Not checked yet:** versions 2.0 and 2.1 on a real network.
+  **Not checked yet:** versions 2.0 and 2.1 on a real network, and the start
+  page's eight places among them.
 
   QEMU's Raspberry Pi machine has no network device Ninefold can drive,
   so there the browser shows its "Not connected" page.

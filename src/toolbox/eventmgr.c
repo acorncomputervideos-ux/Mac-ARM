@@ -318,6 +318,10 @@ void SetCursor(const Cursor *c)
         }
     if (em_hooks.cursor_image)
         em_hooks.cursor_image(px, 16, 16, c->hotSpot.h, c->hotSpot.v);
+    /* GetCursor(watchCursor), as in tools/mkrom.py: the desktop shows its hourglass */
+    static const uint16_t watch[16] = { 0x0ff0, 0x0ff0, 0x0ff0, 0x1ff8, 0x300c, 0x6106, 0x4102, 0x4103, 0x41e3, 0x4002, 0x6006, 0x300c, 0x1ff8, 0x0ff0, 0x0ff0, 0x0ff0 };
+    if (em_hooks.cursor_watch)
+        em_hooks.cursor_watch(!memcmp(c->data, watch, sizeof watch));
 }
 
 void InitCursor(void)

@@ -16,7 +16,7 @@
 #include "cookies.c"
 #include "fetch.h"
 
-enum { MBAR_ID = 128, WIND_ID = 128, ALRT_ABOUT = 128, TEXT_HOME = 128 };
+enum { MBAR_ID = 128, WIND_ID = 128, ALRT_ABOUT = 128, TEXT_HOME = 128, TEXT_TIPS = 129 };
 enum { M_APPLE = 128, M_FILE = 129, M_EDIT = 130, M_GO = 131, M_MARKS = 132, M_VIEW = 133, M_POPUP = 200 };
 enum { I_ABOUT = 1 };
 enum { I_NEW_TAB = 1, I_OPEN_LOC = 2, I_OPEN_FILE = 3, I_SAVE = 5, I_CLOSE = 7, I_QUIT = 9 };
@@ -28,12 +28,14 @@ enum { I_ADD = 1, I_SHOW = 2, I_FIRST = 4 };
 #define HOME_URL "about:home"
 #define MARKS_URL "about:bookmarks"
 #define PAST_URL "about:history"
+#define TIPS_URL "about:tips"
+#define PIC_URL "about:picture/"
 #define SOURCE "view-source:"
 #define PAGE_TYPES "text/html, text/plain, image/png, image/jpeg, image/gif, */*;q=0.5"
 #define SEARCH_URL "http://frogfind.com/?q="   /* what words in the address bar search with */
 
-enum { TB_H = 36, ST_H = 16, SB_W = 16, TABS_H = 21, LINE_STEP = 24 };
-enum { B_BACK, B_FORWARD, B_RELOAD, B_HOME, NBUTTONS };
+enum { TB_H = 50, ST_H = 16, SB_W = 16, TABS_H = 21, LINE_STEP = 24 };
+enum { B_BACK, B_FORWARD, B_RELOAD, B_HOME, B_MARK, B_PAST, NBUTTONS };
 
 static WindowPtr win;
 static ControlHandle vbar;
@@ -221,15 +223,15 @@ static Rect content_rect(void)
 
 static Rect button_rect(int i)
 {
-    static const int16_t x[NBUTTONS] = { 8, 64, 128, 190 }, w[NBUTTONS] = { 50, 58, 56, 50 };
-    Rect r = { 7, x[i], 29, (int16_t)(x[i] + w[i]) };
+    static const int16_t x[NBUTTONS] = { 5, 55, 109, 161, 211, 271 }, w[NBUTTONS] = { 48, 52, 50, 48, 58, 50 };
+    Rect r = { 3, x[i], TB_H - 2, (int16_t)(x[i] + w[i]) };
     return r;
 }
 
 static Rect address_rect(void)
 {
     Rect p = port_rect();
-    Rect r = { 7, 250, 29, (int16_t)(p.right - 10) };
+    Rect r = { 14, 334, 37, (int16_t)(p.right - 10) };
     return r;
 }
 
@@ -269,24 +271,108 @@ static void draw_text_clipped(int x, int y, const char *s, int maxw)
     DrawText("\xc9", 0, 1);
 }
 
+/* The program's own pictures ('PNG ' and 'JPEG' resources by name, drawn
+ * by tools/browserart.py): 0 if there is none of that name. */
+static int32_t own_picture(const char *name, NFPictureInfo *info)
+{
+    uint8_t nm[64];
+    if (strlen(name) >= sizeof nm)
+        return 0;
+    nf_pstr(nm, name);
+    Handle h = GetNamedResource(FOUR_CC('P', 'N', 'G', ' '), nm);
+    if (!h)
+        h = GetNamedResource(FOUR_CC('J', 'P', 'E', 'G'), nm);
+    if (!h)
+        return 0;
+    Size n = GetHandleSize(h);
+    int32_t ref = NFOpenPictureData(Gn(deref(h), (uint32_t)n), n, info);
+    ReleaseResource(h);
+    return MAX(ref, 0);
+}
+
+enum { G_BACK, G_FORWARD, G_RELOAD, G_HOME, G_STAR, G_PAST, G_STOP, G_STARRED, G_GLOBE, G_LOCK, G_PAGE, G_HOME16, G_STAR16, G_PAST16, NGLYPHS };
+
+/* A small picture in the window, over the colour (0xRRGGBB) that is there. */
+static void draw_glyph(int g, int x, int y, uint32_t on, bool dim)
+{
+    static const char *const names[NGLYPHS] = { "back", "forward", "reload", "home", "star", "history", "stop", "starred",
+                                                "globe16", "lock16", "page16", "home16", "star16", "history16" };
+    static struct { bool tried; int32_t ref; } have[NGLYPHS];
+    static GWorldPtr gw;
+    enum { SIDE = 24 };
+    NFPictureInfo info;
+    if (!have[g].tried) {
+        have[g].tried = true;
+        have[g].ref = own_picture(names[g], &info);
+    }
+    if (!gw)
+        gw = NFNewGWorld(SIDE, SIDE);
+    if (!gw || !have[g].ref)
+        return;
+    uint32_t *px = (uint32_t *)(void *)Gn(rd32(rd32(GetGWorldPixMap(gw))), SIDE * SIDE * 4);
+    int n = g >= G_GLOBE ? 16 : SIDE;
+    uint32_t bg = __builtin_bswap32(on);
+    for (int i = 0; i < SIDE * SIDE; i++)
+        px[i] = bg;
+    NFShowPictureOver(have[g].ref, 0, n, n, 0, 0, n, n, px, SIDE);
+    for (int i = 0; i < SIDE * SIDE && dim; i++) {      /* grey, and most of the way to the background */
+        uint32_t c = __builtin_bswap32(px[i]), v = ((c >> 16 & 255) * 3 + (c >> 8 & 255) * 6 + (c & 255)) / 10;
+        uint32_t r = (v + 2 * (on >> 16 & 255)) / 3, gr = (v + 2 * (on >> 8 & 255)) / 3, b = (v + 2 * (on & 255)) / 3;
+        px[i] = __builtin_bswap32(r << 16 | gr << 8 | b);
+    }
+    Rect from = { 0, 0, (int16_t)n, (int16_t)n }, to = { (int16_t)y, (int16_t)x, (int16_t)(y + n), (int16_t)(x + n) };
+    RGBColor black = { 0, 0, 0 }, white = { 0xffff, 0xffff, 0xffff };
+    RGBForeColor(&black);
+    RGBBackColor(&white);
+    CopyBits(rd32(GetGWorldPixMap(gw)), win + 2, &from, &to, 0, 0);
+}
+
+/* The one for a page's address. */
+static int glyph_of(const char *url)
+{
+    int n = (int)strlen(url);
+    return bw_starts(url, n, "https:") ? G_LOCK : bw_starts(url, n, "http:") ? G_GLOBE : !strcmp(url, HOME_URL) ? G_HOME16
+         : !strcmp(url, MARKS_URL) ? G_STAR16 : !strcmp(url, PAST_URL) ? G_PAST16 : G_PAGE;
+}
+
+static bool is_marked(const char *url)
+{
+    for (int i = 0; i < nmarks; i++)
+        if (!strcmp(marks[i].url, url))
+            return true;
+    return false;
+}
+
+static int over_button = -1;            /* the one under the pointer */
+
 static bool can_back(void) { return hist_pos > 0; }
 static bool can_forward(void) { return hist_pos >= 0 && hist_pos < hist_n - 1; }
 
 static void draw_button(int i, bool pressed)
 {
-    static const char *const labels[NBUTTONS] = { "Back", "Forward", "Reload", "Home" };
+    static const char *const labels[NBUTTONS] = { "Back", "Forward", "Reload", "Home", "Bookmark", "History" };
     Rect r = button_rect(i);
     bool on = i == B_BACK ? can_back() : i == B_FORWARD ? can_forward() : true;
     const char *label = i == B_RELOAD && here() ? "Stop" : labels[i];
-    grey(pressed ? 0x9999 : 0xf4f4);
-    PaintRoundRect(&r, 8, 8);
-    grey(on ? 0x2222 : 0x9999);
-    FrameRoundRect(&r, 8, 8);
+    static const uint8_t glyphs[NBUTTONS] = { G_BACK, G_FORWARD, G_RELOAD, G_HOME, G_STAR, G_PAST };
+    int g = i == B_RELOAD && here() ? G_STOP : i == B_MARK && is_marked(page_url) ? G_STARRED : glyphs[i];
+    bool raised = on && !pressed && over_button == i;
+    uint32_t face = pressed ? 0xb8b8b8 : raised ? 0xececec : 0xdddddd;
+    colour(0xdddddd);
+    PaintRect(&r);
+    if (pressed || raised) {
+        colour(face);
+        PaintRoundRect(&r, 8, 8);
+        colour(pressed ? 0x666666 : 0x999999);
+        FrameRoundRect(&r, 8, 8);
+    }
+    draw_glyph(g, (r.left + r.right) / 2 - 12, r.top + 4, face, !on);
     TextFont(kFontSans);
-    TextSize(12);
+    TextSize(10);
     TextFace(0);
     int w = TextWidth(label, 0, (int16_t)strlen(label));
-    text_at((r.left + r.right - w) / 2, r.top + 15, label);
+    grey(on ? 0x1111 : 0x8888);
+    text_at((r.left + r.right - w) / 2, r.bottom - 5, label);
 }
 
 static void draw_address(void)
@@ -304,18 +390,9 @@ static void draw_address(void)
     TextFont(kFontSans);
     TextSize(12);
     TextFace(0);
-    bool lock = !addr_focus && bw_starts(address, strlen(address), "https:") && !strcmp(address, page_url);
-    if (lock) {                                 /* it came over a secure connection */
-        Rect top = { (int16_t)(r.top + 4), (int16_t)(r.left + 7), (int16_t)(r.top + 14), (int16_t)(r.left + 14) };
-        Rect low = { (int16_t)(r.top + 10), (int16_t)(r.left + 5), (int16_t)(r.bottom - 5), (int16_t)(r.left + 16) };
-        colour(0x707070);
-        FrameRoundRect(&top, 6, 6);
-        colour(0xd8a020);
-        PaintRect(&low);
-        colour(0x705010);
-        FrameRect(&low);
-    }
-    int left = lock ? 16 : 3;
+    /* (a padlock only when the page came over a secure connection) */
+    draw_glyph(!addr_focus && !strcmp(address, page_url) ? glyph_of(address) : G_GLOBE, r.left + 5, r.top + 4, 0xffffff, addr_focus);
+    int left = 22;
     int x = r.left + left + 3, w = TextWidth(address, 0, (int16_t)strlen(address));
     Rect clip = { (int16_t)(r.top + 2), (int16_t)(r.left + left), (int16_t)(r.bottom - 2), (int16_t)(r.right - 3) };
     ClipRect(&clip);
@@ -329,7 +406,7 @@ static void draw_address(void)
         PaintRect(&s);
     }
     grey(0);
-    text_at(x, r.top + 15, address);
+    text_at(x, r.top + 16, address);
     if (addr_focus && !addr_all && !addr_tail) {
         MoveTo((int16_t)(x + w + 1), (int16_t)(r.top + 4));
         LineTo((int16_t)(x + w + 1), (int16_t)(r.bottom - 5));
@@ -410,7 +487,9 @@ static void draw_tabs(void)
             name = coming ? "Loading\xc9" : "Untitled";
         grey(coming ? 0x7777 : 0x1111);
         TextFace(coming ? italic : 0);
-        draw_text_clipped(x + 13, b.top + 12, name, b.right - x - 18);
+        draw_glyph(glyph_of(front ? page_url : t->url), x + 12, b.top + 1, front ? 0xf4f4f4 : 0xd0d0d0, coming);
+        grey(coming ? 0x7777 : 0x1111);
+        draw_text_clipped(x + 31, b.top + 12, name, b.right - x - 36);
         TextFace(0);
     }
     grey(0);
@@ -577,7 +656,7 @@ static void draw_picture(const struct bw_run *r, int ox, int oy)
     if (p && p->state == P_HERE) {
         uint32_t *px;
         view_pixels(&px);
-        if (!NFShowPicture(p->ref, p->frame, r->w, r->h, x0 - ox - r->x, y0 - oy - r->y, x1 - x0, y1 - y0, px + y0 * view.w + x0, view.w))
+        if (!NFShowPictureOver(p->ref, p->frame, r->w, r->h, x0 - ox - r->x, y0 - oy - r->y, x1 - x0, y1 - y0, px + y0 * view.w + x0, view.w))
             return;
     }
     Rect b = { (int16_t)y0, (int16_t)x0, (int16_t)y1, (int16_t)x1 }, all = { 0, 0, (int16_t)view.h, (int16_t)view.w };
@@ -856,6 +935,10 @@ static void list_pics(void)
                 memset(&pics[i], 0, sizeof pics[i]);
                 ksnprintf(pics[i].url, sizeof pics[i].url, "%s", url);
                 pics[i].state = P_WANTED;
+                if (bw_starts(url, strlen(url), PIC_URL)) {     /* one of the program's own */
+                    pics[i].ref = own_picture(url + strlen(PIC_URL), &pics[i].info);
+                    pics[i].state = pics[i].ref ? P_HERE : P_BAD;
+                }
             } else {
                 i = -1;
             }
@@ -1438,13 +1521,17 @@ static void redraw_pic(int pic)
 {
     if (!view.gw)
         return;
+    bool clear = pics[pic].state == P_HERE && NFPictureIsClear(pics[pic].ref);
+    if (clear)
+        paint_page();                           /* what shows through it, too */
     SetPort(view.gw);
     for (int i = 0; i < doc.nruns; i++) {
         const struct bw_run *r = &doc.runs[i];
         if (r->kind != BW_IMAGE || r->image < 0 || pic_of[r->image] != pic || r->y >= scroll + view.h || r->y + r->h <= scroll)
             continue;
         SetPort(view.gw);
-        draw_picture(r, 0, -(int)scroll);
+        if (!clear)
+            draw_picture(r, 0, -(int)scroll);
         Rect part = { (int16_t)MAX(r->y - scroll, 0), (int16_t)MAX(r->x, 0), (int16_t)MIN(r->y + r->h - scroll, view.h), (int16_t)MIN(r->x + r->w, view.w) };
         if (part.left < part.right && part.top < part.bottom)
             show_part(&part);
@@ -1914,21 +2001,32 @@ static void save_past(bool now)
 }
 
 /* The pages read before, the latest first, by days. */
+static const char *const days[7] = { "Friday", "Saturday", "Sunday", "Monday", "Tuesday", "Wednesday", "Thursday" };     /* (1904 began on a Friday) */
+
+/* The day, month and year of a count of days since 1904 (the sum's years begin in March). */
+static void date_of(uint32_t d, uint32_t *day, uint32_t *month, uint32_t *year)
+{
+    uint32_t z = d + 695361, era = z / 146097, doe = z % 146097, yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
+    uint32_t doy = doe - (365 * yoe + yoe / 4 - yoe / 100), mp = (5 * doy + 2) / 153;
+    *day = doy - (153 * mp + 2) / 5 + 1;
+    *month = mp < 10 ? mp + 3 : mp - 9;
+    *year = yoe + era * 400 + (*month <= 2);
+}
+
+#define ICON(name, side) "<img src=\"about:picture/" name "\" width=" side " height=" side "> "
+
 static void show_past(const char *url, bool push)
 {
     static char h[300000], a[1000], b[300];
-    static const char *const days[7] = { "Friday", "Saturday", "Sunday", "Monday", "Tuesday", "Wednesday", "Thursday" };     /* (1904 began on a Friday) */
     uint32_t today = NFClockNow() / 86400, day = 0xffffffff;
-    int n = ksnprintf(h, sizeof h, "<title>History</title><h1>History</h1>");
+    int n = ksnprintf(h, sizeof h, "<title>History</title><h1>" ICON("history", "24") "History</h1>");
     if (!npast)
         n += ksnprintf(h + n, sizeof h - (size_t)n, "<p>The pages you read will be listed here.</p>");
     for (int i = npast - 1; i >= 0 && n + 3000 < (int)sizeof h; i--) {
         uint32_t t = past[i].when, d = t / 86400;
         if (d != day) {
-            /* the day, month and year of a count of days (years here begin in March) */
-            uint32_t z = d + 695361, era = z / 146097, doe = z % 146097, yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
-            uint32_t doy = doe - (365 * yoe + yoe / 4 - yoe / 100), mp = (5 * doy + 2) / 153;
-            uint32_t dd = doy - (153 * mp + 2) / 5 + 1, mm = mp < 10 ? mp + 3 : mp - 9, yy = yoe + era * 400 + (mm <= 2);
+            uint32_t dd, mm, yy;
+            date_of(d, &dd, &mm, &yy);
             if (day != 0xffffffff)
                 n += ksnprintf(h + n, sizeof h - (size_t)n, "</table>");
             day = d;
@@ -1958,18 +2056,128 @@ static void show_past(const char *url, bool push)
 static void show_marks(const char *url, bool push)
 {
     static char h[MAX_MARKS * 1400 + 600], a[900], b[200];
-    int n = ksnprintf(h, sizeof h, "<title>Bookmarks</title><h1>Bookmarks</h1>");
+    int n = ksnprintf(h, sizeof h, "<title>Bookmarks</title><h1>" ICON("starred", "24") "Bookmarks</h1>");
     if (!nmarks)
         n += ksnprintf(h + n, sizeof h - (size_t)n, "<p>There are none yet. <b>Add Bookmark</b> in the Bookmarks menu keeps the page you are reading.</p>");
     n += ksnprintf(h + n, sizeof h - (size_t)n, "<table width=\"100%%\" cellpadding=4>");
     for (int i = 0; i < nmarks && n + 1400 < (int)sizeof h; i++) {
         html_text(a, sizeof a, marks[i].url);
         html_text(b, sizeof b, marks[i].title);
-        n += ksnprintf(h + n, sizeof h - (size_t)n, "<tr%s><td><a href=\"%s\">%s</a><br><small><font color=\"#707070\">%s</font></small><td align=right width=70>"
+        n += ksnprintf(h + n, sizeof h - (size_t)n, "<tr%s><td width=16 valign=top>" ICON("globe16", "16") "<td><a href=\"%s\">%s</a><br><small><font color=\"#707070\">%s</font></small><td align=right width=70>"
                        "<small><a href=\"about:forget?%d\">Remove</a></small>", i & 1 ? "" : " bgcolor=\"#f0f4fa\"", a, b, a, i);
     }
     ksnprintf(h + n, sizeof h - (size_t)n, "</table>");
     show_html(h, url, push);
+}
+
+/* ---- the start page ---- */
+static int own_text(int16_t id, char *out, int cap)
+{
+    Handle h = GetResource(FOUR_CC('T', 'E', 'X', 'T'), id);
+    if (!h)
+        return 0;
+    int n = (int)MIN(GetHandleSize(h), (Size)cap);
+    memcpy(out, Gn(deref(h), (uint32_t)n), (size_t)n);
+    return n;
+}
+
+static void own_page(const char *url, bool push, int32_t want_scroll)   /* what is in body */
+{
+    body_plain = false;
+    body_cs = BW_MACROMAN;
+    status_msg[0] = 0;
+    page_ready(url, push, want_scroll);
+}
+
+/* A row of the start page's lists. */
+static int start_row(char *out, int cap, const char *title, const char *url, const char *icon)
+{
+    char u[900], t[300], cut[50];
+    ksnprintf(cut, sizeof cut, "%s", title[0] ? title : bare(url));
+    if (strlen(title) >= sizeof cut)
+        cut[sizeof cut - 2] = (char)0xc9;
+    html_text(u, sizeof u, url);
+    html_text(t, sizeof t, cut);
+    return ksnprintf(out, (size_t)cap, "<tr><td width=16><img src=\"about:picture/%s\" width=16 height=16><td><a href=\"%s\">%s</a>", icon, u, t);
+}
+
+/* One of the parts of the start page that are not always the same. */
+static int start_part(const char *what, char *out, int cap)
+{
+    enum { ROWS = 6 };
+    uint32_t now = NFClockNow(), hour = now % 86400 / 3600, d = now / 86400;
+    int n = 0;
+    bool morning = hour >= 5 && hour < 12, day = hour >= 12 && hour < 18;
+    if (!strcmp(what, "BANNER"))
+        return ksnprintf(out, (size_t)cap, "%s", morning ? "morning" : day ? "day" : "night");
+    if (!strcmp(what, "HELLO"))
+        return ksnprintf(out, (size_t)cap, "Good %s", morning ? "morning" : day ? "afternoon" : "evening");
+    if (!strcmp(what, "DATE")) {
+        static const char *const months[12] = { "January", "February", "March", "April", "May", "June", "July", "August", "September",
+                                                "October", "November", "December" };
+        uint32_t dd, mm, yy;
+        date_of(d, &dd, &mm, &yy);
+        return ksnprintf(out, (size_t)cap, "%s, %u %s %u", days[d % 7], (unsigned)dd, months[(mm - 1) % 12], (unsigned)yy);
+    }
+    if (!strcmp(what, "MARKS")) {
+        for (int i = nmarks - 1; i >= 0 && i >= nmarks - ROWS; i--)
+            n += start_row(out + n, cap - n, marks[i].title, marks[i].url, "star16");
+        if (!nmarks)
+            n = ksnprintf(out, (size_t)cap, "<tr><td class=none>Click the star at the top of the window to keep the page you are reading.");
+        return n;
+    }
+    if (!strcmp(what, "PAST")) {
+        int rows = 0;
+        for (int i = npast - 1; i >= 0 && rows < ROWS; i--, rows++)
+            n += start_row(out + n, cap - n, past[i].title, past[i].url, "globe16");
+        if (!rows)
+            n = ksnprintf(out, (size_t)cap, "<tr><td class=none>The pages you read will be here, to go back to.");
+        return n;
+    }
+    if (!strcmp(what, "TIP")) {                 /* another one every time: they are lines of a TEXT */
+        static char t[6000];
+        static int turn = -1;
+        int len = own_text(TEXT_TIPS + 1, t, sizeof t - 1), lines = 0;
+        t[len] = 0;
+        for (int i = 0; i < len; i++)
+            lines += t[i] == '\n';
+        if (!lines)
+            return 0;
+        turn = turn < 0 ? (int)(now / 60 % (uint32_t)lines) : (turn + 1) % lines;
+        const char *s = t;
+        for (int k = turn; k > 0; s++)
+            k -= *s == '\n';
+        while (s[n] && s[n] != '\n' && n < cap - 1) {
+            out[n] = s[n];
+            n++;
+        }
+    }
+    return n;
+}
+
+/* The page is a TEXT resource with places like %HELLO% to fill in. */
+static void show_start(const char *url, bool push, int32_t want_scroll)
+{
+    static char t[16000];
+    int len = own_text(TEXT_HOME, t, sizeof t);
+    size_t n = 0;
+    for (int i = 0; i < len && n + 1 < BODY_MAX; i++) {
+        char w[12];
+        int k = 0;
+        while (t[i] == '%' && k < 11 && i + 1 + k < len && t[i + 1 + k] >= 'A' && t[i + 1 + k] <= 'Z') {
+            w[k] = t[i + 1 + k];
+            k++;
+        }
+        if (k && i + 1 + k < len && t[i + 1 + k] == '%') {
+            w[k] = 0;
+            n += (size_t)start_part(w, body + n, BODY_MAX - (int)n);
+            i += k + 1;
+        } else {
+            body[n++] = t[i];
+        }
+    }
+    body_n = n;
+    own_page(url, push, want_scroll);
 }
 
 static void mark_page(void)
@@ -1988,6 +2196,23 @@ static void mark_page(void)
     marks_menu();
     save_prefs();
     set_status("Added \"%s\" to your bookmarks.", marks[nmarks - 1].title);
+    draw_toolbar();
+}
+
+/* The star in the toolbar. */
+static void toggle_mark(void)
+{
+    for (int i = 0; i < nmarks; i++)
+        if (!strcmp(marks[i].url, page_url)) {
+            memmove(&marks[i], &marks[i + 1], (size_t)(nmarks - i - 1) * sizeof marks[0]);
+            nmarks--;
+            marks_menu();
+            save_prefs();
+            set_status("It is no longer in your bookmarks.");
+            draw_toolbar();
+            return;
+        }
+    mark_page();
 }
 
 /* Mac Roman (what is typed) as UTF-8 (what servers expect). */
@@ -2142,19 +2367,13 @@ static void go(const char *typed, bool push, const char *post, int32_t want_scro
     as_source = source && (bw_eq(u.scheme, "about") || bw_eq(u.scheme, "file"));
     if (bw_eq(u.scheme, "about")) {
         if (bw_eq(u.path, "home")) {
-            Handle hdl = GetResource(FOUR_CC('T', 'E', 'X', 'T'), TEXT_HOME);
-            if (hdl) {
-                Size n = GetHandleSize(hdl);
-                if (n > BODY_MAX)
-                    n = BODY_MAX;
-                memcpy(body, G(deref(hdl)), (size_t)n);
-                body_n = (size_t)n;
-                body_plain = false;
-                body_cs = BW_MACROMAN;
-                status_msg[0] = 0;
-                page_ready(url, push, want_scroll);
-                return;
-            }
+            show_start(url, push, want_scroll);
+            return;
+        }
+        if (bw_eq(u.path, "tips")) {
+            body_n = (size_t)own_text(TEXT_TIPS, body, BODY_MAX);
+            own_page(url, push, want_scroll);
+            return;
         }
         if (bw_eq(u.path, "bookmarks")) {
             show_marks(url, push);
@@ -3287,6 +3506,10 @@ static void mouse_down(const EventRecord *e)
                     forward();
                 else if (i == B_RELOAD)
                     reload();
+                else if (i == B_MARK)
+                    toggle_mark();
+                else if (i == B_PAST)
+                    go(PAST_URL, true, NULL, -1);
                 else
                     go(home, true, NULL, -1);
                 return;
@@ -3452,6 +3675,21 @@ static void track_hover(void)
         hover = h;
         draw_status();
     }
+    int b = -1;
+    for (int i = 0; i < NBUTTONS; i++) {
+        Rect r = button_rect(i);
+        if (PtInRect(p, &r))
+            b = i;
+    }
+    if (b != over_button) {
+        int was = over_button;
+        over_button = b;
+        if (was >= 0)
+            draw_button(was, false);
+        if (b >= 0)
+            draw_button(b, false);
+        grey(0);
+    }
 }
 
 /* ---- Apple events ---- */
@@ -3522,6 +3760,9 @@ int main(void)
         step_pics();
         step_tabs();
         save_past(false);
+        static bool waiting;
+        if (here() != waiting)                  /* the hourglass, until the page shows */
+            NFSetBusy(waiting = here());
         if (FrontWindow() == win)
             track_hover();
         if (!ev)

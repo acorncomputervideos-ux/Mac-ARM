@@ -29,6 +29,7 @@ def add(name, im, **kw):
     im = Image.open(f"{out}/{name}.png").convert("RGBA")
     flat = Image.alpha_composite(Image.new("RGBA", im.size, "white"), im).convert("RGB")
     open(f"{out}/{name}.rgb", "wb").write(flat.tobytes())
+    open(f"{out}/{name}.a", "wb").write(im.getchannel("A").tobytes())
     names.append(name)
 
 

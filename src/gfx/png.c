@@ -22,12 +22,13 @@ static int paeth(int a, int b, int c)
 
 static uint32_t over_white(uint32_t r, uint32_t g, uint32_t b, uint32_t a)
 {
+    uint32_t clear = 255 - a;
     if (a != 255) {
         r = (r * a + 255 * (255 - a) + 127) / 255;
         g = (g * a + 255 * (255 - a) + 127) / 255;
         b = (b * a + 255 * (255 - a) + 127) / 255;
     }
-    return r << 16 | g << 8 | b;
+    return clear << 24 | r << 16 | g << 8 | b;
 }
 
 struct png {
@@ -95,7 +96,7 @@ static uint8_t *pass(const struct png *p, uint8_t *d, uint8_t *end, uint32_t *px
     return d;
 }
 
-int png_decode(const uint8_t *d, uint32_t len, uint32_t **out, int *ow, int *oh)
+int png_decode_clear(const uint8_t *d, uint32_t len, uint32_t **out, int *ow, int *oh)
 {
     if (!png_is_png(d, len) || len < 33 || be32(d + 8) != 13 || memcmp(d + 12, "IHDR", 4))
         return E_INVAL;
@@ -191,6 +192,14 @@ out:
     kfree(raw);
     kfree(idat);
     kfree(p);
+    return r;
+}
+
+int png_decode(const uint8_t *d, uint32_t len, uint32_t **out, int *ow, int *oh)
+{
+    int r = png_decode_clear(d, len, out, ow, oh);
+    for (size_t i = 0, n = r ? 0 : (size_t)*ow * (size_t)*oh; i < n; i++)
+        (*out)[i] &= 0xffffff;
     return r;
 }
 

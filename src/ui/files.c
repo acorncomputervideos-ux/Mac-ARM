@@ -21,6 +21,7 @@
  * otherwise the built-in generic icons. See src/toolbox/icons.h and
  * src/toolbox/desktopdb.h.
  */
+#include "ui/busy.h"
 #include "ui/wm.h"
 #include "ui/uidraw.h"
 #include "gfx/image.h"
@@ -1581,6 +1582,14 @@ static bool copy_progress(void *ctx, uint64_t done, uint64_t total)
     return !cw.stopped;
 }
 
+static int copy_it(const char *from, const char *dir, const char *as, char *made, size_t cap)
+{
+    busy_hold(true);
+    int r = vfs_copy(from, dir, as, made, cap, copy_progress, NULL);
+    busy_hold(false);
+    return r;
+}
+
 /* The parent folder of a path ("/V/a/b" -> "/V/a"). */
 static void parent_of(const char *path, char *out, int cap)
 {
@@ -1642,14 +1651,14 @@ static void drop_into(const struct layout *L, const char *from, const char *name
     }
     copy_begin(L, name);
     copy_progress(NULL, 0, 1);
-    int r = vfs_copy(from, dir, as, made, sizeof made, copy_progress, NULL);
+    int r = copy_it(from, dir, as, made, sizeof made);
     copy_end();
     if (r == E_EXIST && ask_replace(name, false)) {
         r = vfs_delete(made);
         iconpos_forget(made);
         if (!r) {
             copy_begin(L, name);
-            r = vfs_copy(from, dir, as, made, sizeof made, copy_progress, NULL);
+            r = copy_it(from, dir, as, made, sizeof made);
             copy_end();
         }
     }
@@ -2641,7 +2650,7 @@ static void dup_one(const struct pick *pk)
     }
     copy_begin(&copy_L, pk->shown);
     copy_progress(NULL, 0, 1);
-    int err = vfs_copy(pk->path, cwd, name, made, sizeof made, copy_progress, NULL);
+    int err = copy_it(pk->path, cwd, name, made, sizeof made);
     copy_end();
     if (err == E_CANCELED) {
         set_msg(C_SHADOW, "Stopped duplicating \"%s\".%s", pk->shown, "");

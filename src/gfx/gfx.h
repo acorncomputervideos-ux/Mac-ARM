@@ -71,6 +71,10 @@ void gfx_cursor_move(int x, int y);
  * programs set meanwhile shows when it is given back. */
 void gfx_cursor_borrow(const uint32_t *px, int w, int h, int hotx, int hoty);
 void gfx_cursor_return(void);
+/* The busy pointer (NULL: the usual one again), shown at once. Another
+ * thread than the one that draws may call this. false: the screen is
+ * being drawn just now, and nothing was done. */
+bool gfx_cursor_busy(const uint32_t *px, int w, int h, int hotx, int hoty);
 /* The screen as shown, overlays included but not the pointer, as
  * 0x00RRGGBB. r must lie on the screen. */
 void gfx_capture(rect_t r, uint32_t *out);

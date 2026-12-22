@@ -45,6 +45,16 @@ int main(int argc, char **argv)
                 worst = MAX(worst, abs((int)(px[i] >> (16 - 8 * k) & 255) - want[i * 3 + k]));
         if (worst > 1) { printf("FAIL: %s: off by %d\n", name, worst); fails++; }
         good++;
+        /* the same with how clear each pixel is */
+        uint32_t *cl, an;
+        snprintf(path, sizeof path, "%s/%s.a", argv[1], name);
+        uint8_t *alpha = slurp(path, &an);
+        int off = png_decode_clear(d, n, &cl, &w, &h) || an != (uint32_t)(w * h);
+        for (int i = 0; i < w * h && !off; i++)
+            off = abs((int)(255 - (cl[i] >> 24)) - alpha[i]) > 1 || (cl[i] & 0xffffff) != px[i];
+        if (off) { printf("FAIL: %s: its clear parts\n", name); fails++; }
+        free(cl);
+        free(alpha);
         uint8_t *e;
         uint32_t en, *px2;
         int w2, h2;

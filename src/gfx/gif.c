@@ -251,6 +251,6 @@ const uint32_t *gif_frame(struct gif *g, int frame)
         paint(g, &g->f[g->shown]);
     }
     for (size_t i = 0; i < area; i++)
-        g->out[i] = g->px[i] & 0xffffff;
+        g->out[i] = g->px[i] == CLEAR ? CLEAR : g->px[i] & 0xffffff;
     return g->out;
 }

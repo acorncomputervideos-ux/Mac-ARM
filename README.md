@@ -221,7 +221,10 @@ the SD card. There is no Linux underneath, and it is not SheepShaver.
 > ([docs/COMPAT.md](docs/COMPAT.md#many-programs-at-once-the-stress-test)).
 > New in 0.84: the **Web Browser** follows style sheets, and has tabs,
 > cookies, a history that fills in addresses as you type, larger text,
-> View Source and your own home page ([docs/BROWSER.md](docs/BROWSER.md)).
+> View Source and your own home page, picture buttons and a new start page
+> ([docs/BROWSER.md](docs/BROWSER.md)); and the pointer turns into an
+> **hourglass** while the computer is busy
+> ([docs/DESKTOP.md](docs/DESKTOP.md#the-busy-pointer)).
 > New in 0.83: **Shoebox**, for making boxes of cards of your own, with
 > buttons, pictures, drawings, sounds and a small plain-English script
 > language ([docs/SHOEBOX.md](docs/SHOEBOX.md)); and a much better **Web
@@ -364,7 +367,7 @@ browser written for Ninefold, not a port of an existing one
 tables, pictures, simple style sheets and forms in Ninefold's fonts, has tabs,
 bookmarks, history and cookies, finds and copies text, saves files, and opens `.html` files from the Finder.
 There is no JavaScript. Its start page points to sites
-that still serve plain HTTP, such as FrogFind. It works on a real Pi 400
+that are mostly words, such as FrogFind. It works on a real Pi 400
 over Ethernet (0.49.1).
 
 **About This Computer** (Apple menu) is laid out like Mac OS 9's. It
@@ -452,6 +455,8 @@ tools/makebdf.py           outline/PCF fonts -> BDF bitmaps (run once, needs Pil
 tools/mkrom.py             builds the built-in resources ('MENU', 'MBAR', 'WIND', icons) linked into the kernel
 tools/icons.py             Ninefold's icons (original artwork) and icon family encoding
 tools/bootart.py           the start-up screen's artwork and icon row, and the menu bar/About icon
+tools/browserart.py        the browser's pictures (art/browser)
+tools/busyart.py           the hourglass pointer (src/ui/busy_art.h)
 tools/logo.py              the earlier folded-strip logo (no longer used)
 tools/mksystem.py          builds System.rsrc ('FOND'/'NFNT' fonts) for the SD card
 tools/rsrc.py              resource fork reader/writer

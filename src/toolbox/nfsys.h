@@ -32,6 +32,16 @@ int32_t NFOpenPictureData(const void *data, int32_t len, NFPictureInfo *info);
  * at that size is kept until another one is asked for. */
 OSErr NFShowPicture(int32_t ref, int16_t frame, int32_t showW, int32_t showH, int32_t x, int32_t y, int32_t w, int32_t h,
                     uint32_t *to, int32_t row);
+/* The same (0.84), but the picture's clear parts let what is at `to`
+ * through, where the calls above make them white. */
+OSErr NFShowPictureOver(int32_t ref, int16_t frame, int32_t showW, int32_t showH, int32_t x, int32_t y, int32_t w, int32_t h,
+                        uint32_t *to, int32_t row);
+bool NFPictureIsClear(int32_t ref);     /* it has clear parts */
+/* The pointer is an hourglass while this program is in front (0.84), as
+ * long as it is on; the program goes on taking events. When a program
+ * takes none for half a second the hourglass shows by itself. */
+void NFSetBusy(bool on);
+bool nfsys_front_busy(void);            /* (the desktop's) */
 OSErr NFUseAsDesktopPicture(const FSSpec *spec);
 
 /* ---- what the computer is doing ---- */

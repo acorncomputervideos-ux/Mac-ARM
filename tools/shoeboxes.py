@@ -132,6 +132,7 @@ def lamp():
         b.picture(x, y, w, h, "lighthouse", **k)
         b.shape(x + w * 62 // 100, y + h * 4 // 100, w * 40 // 100, h * 32 // 100, colour=night, ink=night, **k)
         b.shape(x + w * 39 // 100, y + h * 165 // 1000, w * 23 // 100, h * 14 // 100, colour=0x2a3040, ink=0x2a3040, **k)
+        b.shape(x + w * 34 // 100, y + h * 285 // 1000, w * 33 // 100, h * 3 // 100, colour=0x333a4c, ink=0x333a4c, **k)   # its balcony, over both
 
     def words(t, name=""):
         b.label(20, 344, 600, 66, t, 14, font=BOOK, style=ROUND, colour=0xfffdf4, name=name)

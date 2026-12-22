@@ -562,6 +562,14 @@ and Waddlers):
   with most of it free. The Memory Manager's table of zones had 24
   places: the system's zone and 23 programs'. It has 80 now, so the
   limit is the 31 programs the Process Manager allows.
+- Ten Mac programs opened, quit and opened again stopped working all at
+  once in the second round (0.83, fixed). Two mistakes, both Ninefold's.
+  The desktop could go on drawing in a port of a program that had quit;
+  choosing a font for its own text wrote eight bytes into the window of
+  whichever program had that memory next. And a bad address used while one
+  program ran was counted against every program waiting in a call, so all of
+  them were stopped for it. Closed windows and freed heaps are now dropped
+  from every saved port, and a program answers only for its own mistakes.
 - Plotter spends a few seconds drawing before it asks for events, and a
   menu click made during that time is lost, as on Mac OS. The test now
   tries a launch a second time before it calls it a failure.

@@ -568,6 +568,27 @@ while nobody has told the machine what it is.
 Any program can make a secure connection as it does, with the `NetTLS...`
 calls: [TLS.md](TLS.md).
 
+## Paper Wings (0.92)
+
+**Paper Wings** (`apps/paperwings`) is a game in three dimensions: a paper
+plane, four worlds (Paper Island, Red Canyon, Snow Peaks, Night Harbour), a
+course of gold rings in each, and medals for a good time. The arrows (or
+WASD, or the mouse: Options) steer; Space is a puff of wind; diving makes
+speed and climbing spends it; stars take a second off; warm air lifts. V
+looks from the plane's nose, M hides the map, P waits, F or ⌘F is full
+screen, and ⌘J is flying with no clock.
+
+`fly.h` is all of it but the window: the worlds are grown from numbers, not
+stored, and drawn as flat-shaded triangles with a depth buffer by the
+processor, in whole numbers (native programs have no floating point; nothing
+here uses the Pi's 3D hardware). The game keeps time by the clock, so a slow
+picture never slows the plane until it falls below ten a second. `test_fly`
+flies every course to its end with the game's own pilot, checks the steering
+and that nothing is drawn outside the picture, then throws the stick about.
+
+`app_go_full` in `apps/common/app.h` can now be told the widest picture a
+program wants (`app_full_max`); a wider screen gets it enlarged.
+
 ## Shoebox (0.83)
 
 **Shoebox** (`apps/shoebox`) makes boxes of cards that do things:

@@ -189,6 +189,7 @@ static void app_field_draw(const struct app_field *f, int x, int y, int w, int h
 /* ---- the whole screen: a second window and canvas ---- */
 static WindowPtr app_fullwin;
 static struct canvas app_full;
+static int app_full_max = 1920;         /* a wider screen gets a smaller picture, enlarged */
 static bool app_go_full(void)           /* the canvas in use is app_full after this */
 {
     GrafPtr wm, save;
@@ -198,7 +199,7 @@ static bool app_go_full(void)           /* the canvas in use is app_full after t
     SetPort(wm);
     GetPortRect(&r);
     SetPort(save);
-    int w = r.right - r.left, h = r.bottom - r.top, half = w > 1920 ? 2 : 1;
+    int w = r.right - r.left, h = r.bottom - r.top, half = (w + app_full_max - 1) / app_full_max;
     if (!cv_new(&app_full, w / half, h / half)) {
         cv_use(&app_canvas);
         return false;

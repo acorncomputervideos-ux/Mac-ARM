@@ -663,6 +663,21 @@ def nightfair_app():
     return c
 
 
+def paperwings_app():
+    """Paper Wings: a paper plane on its way through a gold ring."""
+    c = Art()
+    c.ellipse(16, 16, 14.5, 14.5, lin_v(1, 31, c8(70, 150, 232), c8(206, 236, 250)), INK)
+    c.ellipse(20, 13, 8.6, 9.4, INK)
+    c.ellipse(20, 13, 7.8, 8.6, lin_v(4, 22, c8(255, 226, 96), c8(236, 160, 24)))
+    c.ellipse(20, 13, 5.4, 6.2, INK)
+    c.ellipse(20, 13, 4.7, 5.5, lin_v(8, 20, c8(120, 184, 240), c8(190, 226, 248)))
+    c.poly([(24, 9), (1.5, 18.5), (9.5, 21)], WHITE, INK, w=0.9)
+    c.poly([(24, 9), (9.5, 21), (11, 29)], c8(176, 182, 204), INK, w=0.9)
+    c.poly([(24, 9), (11, 29), (20.5, 24.5)], c8(240, 242, 250), INK, w=0.9)
+    c.poly([(5, 17.6), (2.4, 18.5), (7.6, 20.1), (9.8, 18.7)], c8(224, 72, 72))
+    return c
+
+
 def ninegreens_app():
     """Nine Greens: a flag in its hole, and the ball nearly there."""
     c = Art()

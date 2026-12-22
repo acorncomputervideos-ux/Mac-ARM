@@ -219,6 +219,9 @@ the SD card. There is no Linux underneath, and it is not SheepShaver.
 > Since 0.71 a stress test opens all 14 bundled programs together and
 > quits them, round after round, checking that memory comes back
 > ([docs/COMPAT.md](docs/COMPAT.md#many-programs-at-once-the-stress-test)).
+> New in 0.92: **Paper Wings**, a 3D game: fly a paper plane through the
+> rings over an island, a canyon, snowy peaks and a harbour at night
+> ([docs/NATIVE.md](docs/NATIVE.md#paper-wings-092)).
 > New in 0.91: the **desktop pictures**, all redrawn
 > ([art/wallpapers](art/wallpapers/README.md)).
 > New in 0.90: four **themes with a look of their own** (Seven, Black &

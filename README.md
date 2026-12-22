@@ -219,6 +219,8 @@ the SD card. There is no Linux underneath, and it is not SheepShaver.
 > Since 0.71 a stress test opens all 14 bundled programs together and
 > quits them, round after round, checking that memory comes back
 > ([docs/COMPAT.md](docs/COMPAT.md#many-programs-at-once-the-stress-test)).
+> New in 0.85: the Raspberry Pi's start-up files no longer show in the
+> card's window ([docs/DESKTOP.md](docs/DESKTOP.md#the-raspberry-pis-own-files)).
 > New in 0.84: the **Web Browser** follows style sheets, and has tabs,
 > cookies, a history that fills in addresses as you type, larger text,
 > View Source and your own home page, picture buttons and a new start page

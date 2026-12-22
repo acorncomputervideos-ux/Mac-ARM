@@ -628,6 +628,33 @@ static void test_copy(void)
     CHECK(read_fork("/MACFILES/Copies/Big/Apps/Classic App", VFS_RSRC, buf, sizeof buf) == 3000);
 }
 
+/* The Raspberry Pi's start-up files are hidden at the top of the card, and only there. */
+static void test_startup_files(void)
+{
+    struct vfs_dirent d;
+    static const char *const names[] = { "CONFIG.TXT", "kernel8.img", "start4.elf", "fixup4.dat",
+                                         "bcm2711-rpi-400.dtb", "LICENCE.broadcom" };
+    printf("start-up files:\n");
+    for (int i = 0; i < 6; i++) {
+        char p[80];
+        snprintf(p, sizeof p, "/boot/%s", names[i]);
+        CHECK(vfs_write_file(p, "x", 1) == 0 && vfs_stat(p, &d) == 0 && d.hidden);
+    }
+    CHECK(vfs_mkdir("/boot/brcm") == 0 && vfs_mkdir("/boot/Safe") == 0);
+    CHECK(vfs_write_file("/boot/Safe/config.txt", "x", 1) == 0 && vfs_write_file("/boot/my config.txt", "x", 1) == 0);
+    nents = 0;
+    CHECK(vfs_list("/MACFILES", collect, NULL) == 0);
+    for (int i = 0; i < 6; i++)
+        CHECK(find(names[i]) && find(names[i])->hidden);
+    CHECK(find("brcm") && find("brcm")->hidden);
+    CHECK(find("Safe") && !find("Safe")->hidden && find("my config.txt") && !find("my config.txt")->hidden);
+    nents = 0;
+    CHECK(vfs_list("/boot/Safe", collect, NULL) == 0 && find("config.txt") && !find("config.txt")->hidden);
+    CHECK(vfs_stat("/boot/Safe/config.txt", &d) == 0 && !d.hidden);
+    uint8_t b[4];
+    CHECK(read_fork("/boot/config.txt", VFS_DATA, b, sizeof b) == 1);      /* hidden, not locked away */
+}
+
 int main(int argc, char **argv)
 {
     if (argc != 2) { fprintf(stderr, "usage: test_vfs DIR\n"); return 2; }
@@ -643,6 +670,7 @@ int main(int argc, char **argv)
     test_fuzz();
     test_rename();
     test_copy();
+    test_startup_files();
     /* the volume as the tests left it, for fsck.fat and mtools */
     snprintf(p, sizeof p, "%s/after.img", argv[1]);
     FILE *out = fopen(p, "wb");

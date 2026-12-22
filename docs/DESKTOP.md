@@ -297,3 +297,15 @@ that thread runs, drawing the pointer included. A small thread of its own
 (`src/ui/busy.c`) watches for that and turns the hourglass on another core.
 In the first case the pointer can't follow the mouse until the program is
 done; in the others it does.
+
+## The Raspberry Pi's own files
+
+The Pi's firmware looks for its files (`start4.elf`, `fixup4.dat`,
+`config.txt`, `kernel8.img`, the `.dtb`, and `brcm` for Wi-Fi) at the top of
+the card. Since 0.85 the Finder, its Find command and the Open and Save
+dialogs don't show them there, so the card's window holds only your own
+things and `ninefold`, the system's folder. They are recognised by name, so
+copies you put on the card later are hidden too, and only at the top of the
+start-up card: the same names elsewhere show as usual. Nothing on the card
+is marked or moved, so another computer still shows them all, to update
+Ninefold or edit `config.txt`.

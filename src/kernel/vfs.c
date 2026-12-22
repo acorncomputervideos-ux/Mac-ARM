@@ -175,6 +175,31 @@ static void fat_to_vfs(const struct fat_dirent *d, struct vfs_dirent *e)
     }
 }
 
+/* What the Raspberry Pi needs to start and to use its Wi-Fi: its firmware
+ * looks for these at the top of the card, so they can't live in a folder.
+ * They are no business of the Finder's, and are marked hidden there. By
+ * name, not by the FAT attribute, so that a file copied onto the card
+ * later is hidden too, and other computers still show them all. */
+static bool startup_file(const struct vfs_volume *v, const char *rel)
+{
+    static const char *const names[] = {
+        "config.txt", "cmdline.txt", "kernel8.img", "bootcode.bin", "LICENCE.broadcom",
+        "brcm", "overlays",
+        "start4.elf", "start4cd.elf", "start4x.elf", "start4db.elf",
+        "fixup4.dat", "fixup4cd.dat", "fixup4x.dat", "fixup4db.dat",
+        "bcm2711-rpi-400.dtb", "bcm2711-rpi-4-b.dtb", "bcm2711-rpi-cm4.dtb",
+    };
+    while (*rel == '/')
+        rel++;
+    int n = (int)strlen(rel);
+    if (v != &vols[0])
+        return false;
+    for (int i = 0; i < (int)(sizeof names / sizeof *names); i++)
+        if ((int)strlen(names[i]) == n && ieq_n(rel, names[i], n))
+            return true;
+    return false;
+}
+
 /* Mac dates count seconds from 1 January 1904. */
 static void mac_date(uint32_t secs, struct vfs_dirent *e)
 {
@@ -361,6 +386,8 @@ int vfs_stat(const char *path, struct vfs_dirent *out)
         if (!r) {
             fat_to_vfs(&d, out);
             fat_mac_info(v->fat, rel, -1, out);
+            if (startup_file(v, rel))
+                out->hidden = true;
         }
     } else {
         struct hfs_dirent d;
@@ -423,6 +450,11 @@ static int fat_list_mac(struct vfs_volume *v, const char *rel,
         ksnprintf(p, 600, "%s/%s", rel, e->name);
         fat_mac_info(v->fat, p, sidecar, e);
     }
+    while (*rel == '/')
+        rel++;
+    for (int i = 0; !r && !*rel && i < b.n; i++)    /* the top of a card */
+        if (startup_file(v, b.e[i].name))
+            b.e[i].hidden = true;
     for (int i = 0; !r && i < b.n; i++)
         if (cb(ctx, &b.e[i]))
             break;

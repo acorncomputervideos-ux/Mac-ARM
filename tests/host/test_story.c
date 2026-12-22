@@ -74,7 +74,7 @@ int main(int argc, char **argv)
     expect("take battery", "can't see");
     expect("go to the hall", "Filing Hall");
     expect("climb up", "Desktop");
-    expect("pet the hedgehog", "stroke");
+    expect("pet the cat", "stroke");
     expect("go to the bin", "In the Bin");
     expect("w", "Desktop");
     expect("wait", "seven minutes past three");

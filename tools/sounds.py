@@ -118,6 +118,20 @@ def ui_shot(t):      # a camera's shutter: a click, the blind running, a click
     return 0.5 * a * (0.7 * _noise() + 0.3 * math.sin(2 * math.pi * 1500 * t))
 
 
+def ui_purr(t):      # Edwin: 25 soft puffs a second, louder breathing in than out
+    breath = 0.55 + 0.45 * math.sin(2 * math.pi * t / 0.95)
+    puff = max(0.0, math.sin(2 * math.pi * 25 * t)) ** 2
+    return min(1.0, t / 0.15, (1.9 - t) / 0.2) * breath * puff * (0.4 * math.sin(2 * math.pi * 92 * t) + 0.2 * math.sin(2 * math.pi * 184 * t) + 0.07 * _noise())
+
+
+def ui_mew(t):       # Edwin: "mrow", a glide up and down through an opening mouth
+    f = 520 + 260 * math.sin(math.pi * min(t / 0.36, 1)) - 120 * t
+    ui_mew.phase = 0.0 if t == 0 else ui_mew.phase + 2 * math.pi * f / RATE
+    mouth = math.sin(math.pi * min(t / 0.4, 1))
+    a = sum(g * math.sin(ui_mew.phase * k) for k, g in ((1, 0.5), (2, 0.35 * mouth + 0.05), (3, 0.3 * mouth), (4, 0.12 * mouth)))
+    return 0.35 * min(1.0, t / 0.03, max(0.0, (0.4 - t) / 0.12)) * a
+
+
 UI_SOUNDS = [                   # (id, function, seconds)
     (8300, ui_menu, 0.03),
     (8301, ui_open, 0.1),
@@ -126,6 +140,8 @@ UI_SOUNDS = [                   # (id, function, seconds)
     (8304, ui_drop, 0.1),
     (8305, ui_shot, 0.14),
     (8306, ui_remind, 1.4),
+    (8307, ui_purr, 1.9),
+    (8308, ui_mew, 0.4),
 ]
 
 SOUNDS = [                      # (id, name, function, seconds)

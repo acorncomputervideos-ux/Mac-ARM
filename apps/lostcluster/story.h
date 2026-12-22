@@ -73,7 +73,7 @@ static const struct st_room st_room[NROOMS] = {
 };
 
 enum { O_NOTE, O_PAPERS, O_PAGE1, O_PAGE2, O_PAGE3, O_LETTER, O_CARD, O_KEYCAP, O_PASS, O_BATTERY, O_COPY, O_WHISTLE, O_TILE, O_CLOCK, O_INDEX,
-       O_SERIF, O_GUARD, O_VIRUS, O_JAR, O_BEEP, O_SPOOLER, O_HOG, O_GAP, O_DRAWER, O_WORDS, O_SHELF, O_BELL, O_CRUMBS, O_ICONS, O_STARS,
+       O_SERIF, O_GUARD, O_VIRUS, O_JAR, O_BEEP, O_SPOOLER, O_CAT, O_GAP, O_DRAWER, O_WORDS, O_SHELF, O_BELL, O_CRUMBS, O_ICONS, O_STARS,
        O_CRUCIBLE, O_LAMP, O_PURGE, O_SOCKETS, NOBJS };
 struct st_obj { const char *words, *name, *text; int8_t at; bool take; };       /* words: what it may be called, " a b c " */
 static const struct st_obj st_obj[NOBJS] = {
@@ -106,7 +106,7 @@ static const struct st_obj st_obj[NOBJS] = {
     [O_BEEP] = { " beep boy alert sound ", "Beep", "A round, anxious person in a striped jersey, always about to say something and always the same thing.", R_SOUND, false },
     [O_SPOOLER] = { " spooler ferryman boatman boat sailor ", "the Spooler", "An old man in a flat boat, winding paper from one reel to another. He has been told "
         "that the printer is ready. He has been told that before.", R_PORTS, false },
-    [O_HOG] = { " hedgehog bramble hog animal ", "a hedgehog", "Bramble goes where Bramble likes. Nobody knows how Bramble got in, and nobody has liked to ask.", R_DESKTOP, false },
+    [O_CAT] = { " cat edwin kitty puss animal spot ", "a black cat", "Edwin goes where Edwin likes. He is black all over, but for a white spot under his neck. Nobody knows how Edwin got in, and nobody has liked to ask.", R_DESKTOP, false },
     [O_GAP] = { " gap hole bad-sector sector pit ", "a gap in the Tracks", "", R_TRACKS, false },
     [O_DRAWER] = { " drawer drawers catalogue catalog desk cards ", "the catalogue drawers", "", R_HALL, false },
     [O_WORDS] = { " words walls carving carvings writing wall ", "the words in the wall", "WAKE. LOOK. IF THERE IS A DISK, READ IT. IF THERE IS NOT, ASK FOR ONE NICELY. And lower down, smaller, where a mason might "
@@ -219,8 +219,8 @@ static void st_look(bool full)
         st_say("The Spooler waits in his boat under the picture of the printer.");
     if (st.room == R_NIGHT && st.at[O_PAGE3] == R_NIGHT)
         st_say("Far off among the stars a scrap of paper turns over and over, asleep.");
-    if (st.at[O_HOG] == st.room)
-        st_say("A hedgehog is walking by, on business of its own.");
+    if (st.at[O_CAT] == st.room)
+        st_say("A black cat is walking by, on business of his own.");
     if (st.room == R_CLIP && st.shelf >= 0) {
         st_add("On the shelf is ");
         st_add(st_obj[st.shelf].name);
@@ -291,7 +291,7 @@ static const struct st_topic st_topic[] = {
     { O_CLOCK, " night stars nothing saver ", "\"When nobody does anything on the Desktop,\" says the Clock, \"for long enough, the night comes down. It's very beautiful. It needs me, of course.\"" },
     { O_SPOOLER, " letter print printer file ", "\"I'll take it across,\" says the Spooler. \"But I'll need to see the card. No card, no such file: that's the rule, and I've seen some things in this boat that weren't files.\"" },
     { O_SPOOLER, " card ", "\"The library has the cards. If one's missing, ask yourself who'd want it missing. Then ask them. Kindly.\"" },
-    { O_HOG, " letter ", "The hedgehog considers this and goes on walking." },
+    { O_CAT, " letter ", "The cat considers this and goes on walking." },
 };
 static const struct { int8_t who; const char *says; } st_hello[] = {
     { O_INDEX, "\"Quietly, please,\" says Miss Index, though there is nobody else here. \"What did you want to ask about?\"" },
@@ -301,7 +301,7 @@ static const struct { int8_t who; const char *says; } st_hello[] = {
     { O_BEEP, "\"Beep!\" says Beep. Then, more quietly: \"Sorry. Was there something?\"" },
     { O_CLOCK, "\"Is it still seven minutes past three?\" asks the Clock." },
     { O_SPOOLER, "\"Anything to declare?\" says the Spooler. \"Anything to print? No? I'll wait. I'm good at that.\"" },
-    { O_HOG, "The hedgehog stops, sniffs your shoe, and goes on." },
+    { O_CAT, "The cat stops, leans on your leg, and goes on." },
 };
 static bool st_person(int o)
 {
@@ -330,13 +330,13 @@ static void st_talk(int who, const char *topic)
                 st_say(st_topic[i].says);
                 return;
             }
-        st_say(who == O_HOG ? "The hedgehog has no opinion." : "There is a shrug. That is not something anybody here knows about.");
+        st_say(who == O_CAT ? "The cat has an opinion, and keeps it to himself." : "There is a shrug. That is not something anybody here knows about.");
         return;
     }
     for (unsigned i = 0; i < sizeof st_hello / sizeof st_hello[0]; i++)
         if (st_hello[i].who == who)
             st_say(st_hello[i].says);
-    if (who != O_HOG)
+    if (who != O_CAT)
         st_say("(You can ASK about things: the letter, for one.)");
 }
 
@@ -367,7 +367,7 @@ static void st_accuse(int who)
 
 static void st_wake(void)               /* out of the night */
 {
-    st_say("And it is day: grey dots, small print, a hedgehog.");
+    st_say("And it is day: grey dots, small print, a cat.");
     st_enter(R_DESKTOP);
 }
 
@@ -391,8 +391,8 @@ static void st_take(int o)
         st_say(st.at[O_PAGE1] == R_GONE && !(st.done >> P_PAGE1 & 1) ? "There is too much of it to carry. You could search it." : "You have had the best of it.");
         return;
     }
-    if (o == O_HOG) {
-        st_say("The hedgehog allows itself to be picked up, regards you, and allows itself to be put down.");
+    if (o == O_CAT) {
+        st_say("The cat allows himself to be picked up, regards you, and pours himself back on to the floor.");
         return;
     }
     if (st_person(o)) {
@@ -502,8 +502,8 @@ static void st_give(int o, int who)
             return;
         }
         break;
-    case O_HOG:
-        st_say("The hedgehog sniffs it. It is not ginger cake.");
+    case O_CAT:
+        st_say("The cat sniffs it. It is not fish.");
         return;
     case O_CLOCK:
         break;
@@ -608,7 +608,7 @@ static void st_wait(void)
     if (st.waited == 1) {
         st_say("You do nothing. It is harder than it looks. The light goes down a little.");
     } else if (st.waited == 2) {
-        st_say("You go on doing nothing. The icons are fading, and the hedgehog has curled up. One more...");
+        st_say("You go on doing nothing. The icons are fading, and the cat has curled up. One more...");
     } else {
         st_point(P_NIGHT);
         st_say("The last of the grey dots goes out.");
@@ -916,7 +916,7 @@ static void st_command(const char *line)
     case V_HELLO:
     case V_TALK:
         for (int o = 0; first == -3 && o < NOBJS; o++)
-            if (st_person(o) && st.at[o] == st.room && o != O_HOG)
+            if (st_person(o) && st.at[o] == st.room && o != O_CAT)
                 first = o;
         if (first < 0)
             st_say(verb == V_HELLO ? "Nobody answers." : "There is nobody of that name here.");
@@ -929,7 +929,7 @@ static void st_command(const char *line)
         if (who < 0 || !st_person(who)) {               /* "ask about the letter": whoever is here */
             who = -1;
             for (int o = 0; o < NOBJS; o++)
-                if (st_person(o) && st.at[o] == st.room && o != O_HOG)
+                if (st_person(o) && st.at[o] == st.room && o != O_CAT)
                     who = o;
         }
         for (; i < n; i++)                              /* the last word that anybody has something to say about */
@@ -952,7 +952,7 @@ static void st_command(const char *line)
         }
         if (second == -3)
             for (int o = 0; o < NOBJS; o++)
-                if (st_person(o) && st.at[o] == st.room && o != O_HOG)
+                if (st_person(o) && st.at[o] == st.room && o != O_CAT)
                     second = o;
         if (first < 0)
             st_say("You haven't got that.");
@@ -977,7 +977,7 @@ static void st_command(const char *line)
         else if (second == -3) {
             int who = -1;
             for (int o = 0; o < NOBJS; o++)
-                if (st_person(o) && st.at[o] == st.room && o != O_HOG)
+                if (st_person(o) && st.at[o] == st.room && o != O_CAT)
                     who = o;
             if (who >= 0 && st_have(first))
                 st_give(first, who);
@@ -1016,12 +1016,12 @@ static void st_command(const char *line)
     case V_BLOW: st_blow(); break;
     case V_ACCUSE:
         for (int o = 0; first == -3 && o < NOBJS; o++)
-            if (st_person(o) && st.at[o] == st.room && o != O_HOG)
+            if (st_person(o) && st.at[o] == st.room && o != O_CAT)
                 first = o;
         st_accuse(first);
         break;
     case V_PET:
-        st_say(first == O_HOG ? "You stroke the hedgehog, in the one direction in which this is possible. It closes its eyes. You feel that the afternoon has improved."
+        st_say(first == O_CAT ? "You stroke the cat, under the chin, by the white spot. He closes his eyes and purrs. You feel that the afternoon has improved."
                : first >= 0 && st_person(first) ? "It is taken in the spirit in which it was meant." : "It does not seem to mind.");
         break;
     case V_EAT: st_say(st.room == R_KEYS ? "Ginger cake, ten years old. It is still good." : "You run on electricity, and not much of it."); break;

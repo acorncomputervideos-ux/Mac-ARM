@@ -103,10 +103,10 @@ enum { I_ABOUT = 1, I_APPEARANCE = 3, I_DATETIME = 4, I_DESKSET = 5, I_KEYBOARD 
        I_NETWORK = 8, I_SHARING = 9, I_SOUND = 10, I_WIFI = 11, I_CHOOSER = 13 };
 enum { I_NEW_FOLDER = 1, I_OPEN = 2, I_OPEN_VOLUME = 3, I_GET_INFO = 5, I_DUPLICATE = 6, I_MAKE_ALIAS = 7,
        I_FIND = 9, I_FIND_AGAIN = 10, I_MOVE_TO_BIN = 12, I_PUT_AWAY = 13, I_CLOSE = 15 };
-enum { I_AS_ICONS = 1, I_AS_LIST = 2, I_BY_NAME = 4, I_BY_KIND = 7, I_CLEAN_UP = 9 };
+enum { I_AS_ICONS = 1, I_AS_LIST = 2, I_BY_NAME = 4, I_BY_KIND = 7, I_CLEAN_UP = 9, I_PEEK = 10 };
 enum { I_UNDO = 1, I_CUT = 3, I_COPY = 4, I_PASTE = 5, I_SELECT_ALL = 7 };
-enum { I_EMPTY_BIN = 1, I_EJECT = 2, I_PET = 4, I_EYES = 5, I_CPU = 7, I_MEMTEST = 8, I_PDEMO = 9, I_QDDEMO = 10,
-       I_SLEEP = 12, I_RESTART = 13, I_SHUTDOWN = 14 };
+enum { I_EMPTY_BIN = 1, I_EJECT = 2, I_PET = 4, I_FISH = 5, I_EYES = 6, I_CPU = 8, I_MEMTEST = 9, I_PDEMO = 10, I_QDDEMO = 11,
+       I_SLEEP = 13, I_RESTART = 14, I_SHUTDOWN = 15 };
 /* dialogs and alerts (tools/mkrom.py: FINDER_ID, in the system's range of IDs) */
 enum { ALRT_RESTART = FINDER_ID, ALRT_SHUTDOWN = FINDER_ID + 1, ALRT_ERROR = FINDER_ID + 2, ALRT_NOTIFY = FINDER_ID + 5,
        DLOG_NEW_FOLDER = FINDER_ID, DLOG_FIND = FINDER_ID + 1 };
@@ -287,7 +287,7 @@ static void draw_credits(rect_t c)
     static const char *const lines[] = {
         "*Ninefold", "a small computer's big day out", "", "*Dreamed up by", "somebody with a Raspberry Pi 400",
         "and a soft spot for platinum windows", "", "*Typed by", "Claude, who has no hands", "", "*Starring",
-        "Bramble the hedgehog", "Two eyes in the menu bar", "A parrot with opinions", "Several hundred Waddlers", "",
+        "Edwin the cat", "Two eyes in the menu bar", "A parrot with opinions", "Several hundred Waddlers", "",
         "*Stunts", "One windowful of 68000 instructions", "at a time", "", "*Letters by",
         "the makers of the open fonts", "it borrows, with thanks", "", "*Catering", "The Bin", "",
         "No sheep were shaved", "in the making of this system.", "", "", "*Thank you for clicking nine times.", "", "9", NULL,
@@ -1628,6 +1628,7 @@ static void new_folder(void)
 }
 
 static void files_opened(int k);
+static bool peek(void);
 static void open_desk_item(int k);
 static void bin_desk_item(int k);
 static bool finder_folder(int gx, int gy, char *dir, int cap);
@@ -1727,6 +1728,10 @@ static void adjust_menus(void)
     if (v) {
         CheckItem(v, I_AS_ICONS, files_get_view() == FILES_ICONS);
         CheckItem(v, I_AS_LIST, files_get_view() == FILES_LIST);
+        if (kind_of(FrontWindow()) == WIN_FILES && files_has_selection())
+            EnableItem(v, I_PEEK);
+        else
+            DisableItem(v, I_PEEK);
         for (int i = I_BY_NAME; i <= I_BY_KIND; i++)    /* the menu's order is the enum's */
             CheckItem(v, (int16_t)i, (int)files_get_sort() == i - I_BY_NAME);
     }
@@ -1868,7 +1873,9 @@ static void do_command(int32_t choice)
         }
         break;
     case MENU_VIEW:
-        if (item == I_CLEAN_UP) {
+        if (item == I_PEEK) {
+            peek();
+        } else if (item == I_CLEAN_UP) {
             WindowPtr fw = FrontWindow();
             if (fw && kind_of(fw) == WIN_FILES) {
                 files_clean_up(outer_of(fw));
@@ -1922,6 +1929,7 @@ static void do_command(int32_t choice)
         case I_PDEMO:    demo_begin(); break;
         case I_QDDEMO:   open_kind(WIN_QD); break;
         case I_PET:      pet_set_on(!pet_on()); break;
+        case I_FISH:     pet_feed(); break;
         case I_EYES:
             eyes_set_on(!eyes_on());
             mm_hooks.right_margin = (int16_t)(136 + (eyes_on() ? EYES_W : 0));
@@ -1996,12 +2004,45 @@ static bool control_click(WindowPtr w, Point global)
     return part != 0;
 }
 
+/* Peek (0.94): the space bar shows what the selected item holds, the
+ * arrow keys go on to the next one, the space bar again puts it away. */
+static bool peeking;
+static bool peek(void)
+{
+    enum win_kind k = files_peek();
+    if (k == WIN_NONE)
+        return false;
+    open_viewer(k);
+    peeking = true;
+    return true;
+}
+static bool peek_key(int kind, int c, int arrow)        /* true: it was for Peek */
+{
+    if (!peeking || (kind != WIN_TEXT && kind != WIN_PICTURE))
+        return peeking = false;
+    if (c == ' ' || c == 0x1b) {
+        close_window(FrontWindow());
+        if (wm_is_visible(wins[WIN_FILES]))
+            SelectWindow(wins[WIN_FILES]);
+        peeking = false;
+        return true;
+    }
+    if (arrow < 0 || !wins[WIN_FILES] || !wm_is_visible(wins[WIN_FILES]))
+        return false;
+    files_arrow(outer_of(wins[WIN_FILES]), arrow);
+    sync_controls(WIN_FILES);
+    refresh(WIN_FILES);
+    peek();
+    return true;
+}
+
 /* After the Files window opened something. */
 static void files_opened(int k)
 {
     update_title(WIN_FILES);
     sync_controls(WIN_FILES);
     refresh(WIN_FILES);
+    peeking = false;
     if (k == WIN_TEXT || k == WIN_PICTURE)
         open_viewer(k);
 }
@@ -2862,6 +2903,8 @@ static void do_key(const EventRecord *e)
         return;
     }
     int kind = kind_of(FrontWindow());
+    if (peek_key(kind, c, arrow) || (kind == WIN_FILES && c == ' ' && !files_renaming() && !files_typing(e->when) && peek()))
+        return;
     if (kind == WIN_DRAWER) {
         if (c == 0x1b)
             close_window(FrontWindow());

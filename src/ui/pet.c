@@ -1,4 +1,4 @@
-/* The desktop hedgehog: see pet.h. Original code and artwork. */
+/* Edwin, the desktop cat: see pet.h. Original code and artwork. */
 #include "ui/pet.h"
 #include "ui/wm.h"
 #include "toolbox/eventmgr.h"
@@ -7,56 +7,12 @@
 #include "kprintf.h"
 #include "settings.h"
 #include "timer.h"
+#include "toolbox/sound.h"
 
-enum { AW = 24, AH = 16, S = 2, PW = AW * S + 24, PH = AH * S + 20 };   /* the picture, with room for a "z" */
+#include "ui/edwin.h"
+enum { PW = EW, PH = EH + 14 };         /* the picture, with room above for a "z" or a heart */
 
-/* k outline, b spines, l spines in the light, f face, h cheek, p foot */
-static const char *const top[13] = {
-    "........................",
-    "......k..k..k...........",
-    "....k.kkbkkbkk.k........",
-    "...kkbblbblbblkkk.......",
-    "..kklbbbbbbbbbbbbk......",
-    "..kbbblbblbblbblbbkk....",
-    ".kkblbbbbbbbbbbbbkffk...",
-    ".kbbbbblbblbblbbkfffffk.",
-    "kkblbbbbbbbbbbbbkffeeffk",
-    ".kbbbblbblbblbbkfffeefkk",
-    "kkblbbbbbbbbbbbkhhffffkk",
-    ".kkbbblbblbbbbfkhhffffk.",
-    "..kkbbfffffffffffffkkk..",
-};
-static const char *const legs[4][3] = {
-    { "...kkfffffffffffffk.....", "....kppk......kppk......", ".....kk........kk......." },
-    { "...kkfffffffffffffk.....", ".....kppk....kppk.......", "......kk......kk........" },
-    { "...kkfffffffffffffk.....", "......kppk..kppk........", ".......kk....kk........." },
-    { "...kkfffffffffffffk.....", "...kppk........kppk.....", "....kk..........kk......" },
-};
-static const char *const ball[2][16] = { {
-    "........................", ".........k..k...........", "......k.kkkkkk.k........", ".......kkblbbkk.........",
-    ".....kkkbbbbblkkk.......", ".....kblbblbbbbbk.......", "....kkbbbbbbblbbkk......", ".....klbblbbbbbbk.......",
-    "....kkbbbbbblbblkk......", ".....kbblbbbbbbbk.......", "....kkbbbbblbbbbkk......", ".....klbbbbbbblbk.......",
-    "......kkblbblbkk........", ".....k.kkbbbbkk.k.......", ".........kkkk...........", "........................" }, {
-    "........................", ".......k...k..k.........", ".....k..kkkkkk..........", "......kkkbblbkkk........",
-    "....k.kbbbbbbbbk........", ".....kbblbblbblbkk......", ".....kkbbbbbbbbbk.......", "....kkblbblbblbbk.......",
-    ".....kbbbbbbbbbbkk......", "....kkbblbblbbbbk.......", ".....klbbbbbbblbkk......", ".....kbbblbbbbbbk.......",
-    "....k.kkbbblbbkk........", "......kkkbbbbkk.k.......", ".......k..kkkk..........", "........................" } };
-
-static uint32_t colour(char c)
-{
-    switch (c) {
-    case 'k': return 0xff34221a;
-    case 'b': return 0xff7a5638;
-    case 'l': return 0xffb48a5c;
-    case 'f': return 0xfff2d6ae;
-    case 'h': return 0xfff0a890;
-    case 'e': return 0xff18100c;
-    case 'p': return 0xffd9a878;
-    }
-    return 0;
-}
-
-enum state { SIT, WALK, CHASE, JUMP, FALL, ROLL, NAP };
+enum state { SIT, WALK, CHASE, JUMP, FALL, FLOP, NAP, WASH, STRETCH, PURR, EAT };
 static struct {
     enum state st;
     int x, y;                           /* its feet, in the middle; 1/16 pixels */
@@ -65,6 +21,9 @@ static struct {
     int step;                           /* for its legs */
     int jx, jy, tx, ty, jt, jn;         /* a jump: from, to, how far through */
     bool to_nap;
+    bool fish;                          /* there is one for him */
+    int stood;                          /* step, when last drawn */
+    int stroked;                        /* how much, lately */
     uint32_t born;
 } pet;
 static int on = -1;
@@ -94,6 +53,13 @@ void pet_set_on(bool v)
     settings_save();
     if (!v)
         pet_hide();
+}
+
+void pet_feed(void)
+{
+    if (!pet_on())
+        pet_set_on(true);
+    pet.fish = true;
 }
 
 void pet_hide(void)
@@ -129,7 +95,7 @@ static void find_ledges(rect_t bin)
             continue;
         rect_t r;
         window_rect(w, &r);
-        if (r.y > MENU_H + 34) {                /* room to stand under the menu bar */
+        if (r.y > MENU_H + EH + 4) {                /* room to stand under the menu bar */
             int x = MAX(r.x, 0), end = MIN(r.x + r.w, screen.w);
             while (x < end && nledges < MAXLEDGE) {
                 int stop = end, skip = 0;
@@ -196,10 +162,22 @@ static void think(const struct ledge *l, rect_t bin)
         }
         return;
     }
-    switch (rnd(6)) {
+    switch (rnd(8)) {
     case 0:
     case 1:
-        sit(30 + rnd(70));
+        sit(40 + rnd(120));
+        break;
+    case 5:
+        pet.st = WASH;
+        pet.left = 90 + rnd(90);
+        break;
+    case 6:
+        if (rnd(2)) {
+            pet.st = STRETCH;
+            pet.left = 36;
+            break;
+        }
+        sit(60);
         break;
     case 2: {                                           /* somewhere else */
         const struct ledge *t = &ledges[rnd(nledges)];
@@ -228,15 +206,35 @@ static void move(rect_t bin)
     int mx = m.h - was.h, my = m.v - was.v;
     was = m;
     int x = pet.x / 16, y = pet.y / 16;
-    bool touching = ABS(m.h - x) < 22 && m.v > y - 32 && m.v < y + 4;
-    if (touching && ABS(mx) + ABS(my) > 24 && pet.st != JUMP && pet.st != FALL && pet.st != ROLL) {
-        pet.st = ROLL;                                  /* bowled over */
+    bool touching = ABS(m.h - x) < 24 && m.v > y - EH && m.v < y + 4, grounded = pet.st != JUMP && pet.st != FALL && pet.st != FLOP;
+    int moved = ABS(mx) + ABS(my);
+    if (pet.fish && grounded) {                         /* whatever he was doing */
+        pet.fish = pet.to_nap = false;
+        pet.st = EAT;
+        pet.left = 160;
+        snd_ui(SND_UI_MEW);
+    }
+    if (touching && moved && moved <= 28 && grounded && pet.st != EAT) {         /* stroked: gently, for a little while */
+        pet.stroked = MIN(pet.stroked + 6, 120);
+        if (pet.stroked > 50) {
+            if (pet.st != PURR)
+                snd_ui(SND_UI_PURR);
+            pet.st = PURR;
+            pet.left = 60;
+            pet.to_nap = false;
+        }
+    } else if (pet.stroked) {
+        pet.stroked--;
+    }
+    if (touching && moved > 60 && grounded && pet.st != EAT) {
+        pet.st = FLOP;                                  /* bowled over */
+        snd_ui(SND_UI_MEW);
         pet.vx = (mx < 0 ? -1 : 1) * MIN(ABS(mx) * 6 + 60, 260);
         pet.dir = mx < 0 ? -1 : 1;
     }
     const struct ledge *l = under(x, y);
     if (!l && pet.st != JUMP && pet.st != FALL) {       /* the window went from under it */
-        pet.vx = pet.st == ROLL ? pet.vx : 0;
+        pet.vx = pet.st == FLOP ? pet.vx : 0;
         pet.st = FALL;
         pet.vy = 0;
     }
@@ -255,12 +253,25 @@ static void move(rect_t bin)
             think(l, bin);
         break;
     case NAP:
-        if (--pet.left <= 0 || (touching && (mx || my)))
-            sit(40);
+        if (--pet.left <= 0) {
+            pet.st = STRETCH;
+            pet.left = 40;
+        }
+        break;
+    case WASH:
+    case STRETCH:
+    case PURR:
+    case EAT:
+        if (--pet.left <= 0 && pet.st == EAT) {          /* a good fish */
+            pet.st = PURR;
+            pet.left = 70;
+            snd_ui(SND_UI_PURR);
+        } else if (pet.left <= 0)
+            sit(30 + rnd(40));
         break;
     case WALK:
     case CHASE: {
-        int speed = pet.st == CHASE ? 70 : 24;
+        int speed = pet.st == CHASE ? 84 : 26;
         if (pet.st == CHASE) {
             int d = m.h - x;
             if (ABS(d) > 12)
@@ -277,9 +288,10 @@ static void move(rect_t bin)
             }
         }
         int nx = pet.x + pet.dir * speed;
-        pet.step += speed;
-        if (nx / 16 < 14 || nx / 16 > screen.w - 14)
-            pet.dir = -pet.dir;
+        if (speed)
+            pet.step += speed;
+        if (nx / 16 < 24 || nx / 16 > screen.w - 24)
+            pet.dir = nx / 16 < 24 ? 1 : -1, pet.x = MIN(MAX(pet.x, 24 * 16), (screen.w - 24) * 16);
         else if (l && (nx / 16 < l->x0 + 4 || nx / 16 >= l->x1 - 4)) {
             if (pet.st == CHASE || rnd(4) == 0) {       /* over the edge */
                 pet.x = nx + pet.dir * 128;
@@ -315,7 +327,7 @@ static void move(rect_t bin)
     case FALL: {
         pet.vy = MIN(pet.vy + 12, 320);
         int ny = pet.y + pet.vy;
-        pet.x = MIN(MAX(pet.x + pet.vx, 14 * 16), (screen.w - 14) * 16);
+        pet.x = MIN(MAX(pet.x + pet.vx, 24 * 16), (screen.w - 24) * 16);
         int best = 0;
         for (int i = 0; i < nledges && pet.vy > 0; i++)
             if (pet.x / 16 >= ledges[i].x0 && pet.x / 16 < ledges[i].x1 && ledges[i].y * 16 > pet.y &&
@@ -326,17 +338,35 @@ static void move(rect_t bin)
             sit(20);
         break;
     }
-    case ROLL:
+    case FLOP:
         pet.x += pet.vx;
         pet.step += ABS(pet.vx);
-        if (pet.x < 14 * 16 || pet.x > (screen.w - 14) * 16) {
-            pet.x = pet.x < 14 * 16 ? 14 * 16 : (screen.w - 14) * 16;
+        if (pet.x < 24 * 16 || pet.x > (screen.w - 24) * 16) {
+            pet.x = pet.x < 24 * 16 ? 24 * 16 : (screen.w - 24) * 16;
             pet.vx = -pet.vx;
         }
         pet.vx -= pet.vx / 24 + (pet.vx > 0 ? 1 : -1);
         if (ABS(pet.vx) < 12)
-            sit(50);
+            pet.stroked = 0, sit(50);
         break;
+    }
+}
+
+static int pose(void)
+{
+    int n = pet.left;
+    switch (pet.st) {
+    case WALK:    return E_WALK + pet.step / 52 % 8;
+    case CHASE:   return pet.step == pet.stood ? E_SIT : E_RUN + pet.step / 110 % 8;
+    case JUMP:    return pet.jt * 2 < pet.jn ? E_LEAP : E_DROP;
+    case FALL:    return pet.vy < 0 ? E_LEAP : E_DROP;
+    case FLOP:    return E_FLOP + pet.step / 700 % 2;
+    case NAP:     return E_NAP + n / 24 % 2;
+    case WASH:    return E_WASH + n / 7 % 2;
+    case EAT:     return E_EAT + (n > 120 ? 0 : n > 60 ? 1 : n > 24 ? 2 : 3);
+    case STRETCH: return E_STRETCH;
+    case PURR:    return E_HAPPY + n / 14 % 2;
+    default:      return (n % 90 < 3 ? E_BLINK : E_SIT) + n / 18 % 2;
     }
 }
 
@@ -344,40 +374,43 @@ static void draw(void)
 {
     static uint32_t px[PW * PH];
     static int sig = -1;
-    bool balled = pet.st == ROLL || pet.st == NAP;
-    int leg = pet.st == WALK || pet.st == CHASE ? pet.step / 100 % 4 : pet.st == JUMP || pet.st == FALL ? 3 : 0;
-    int turn = pet.st == ROLL ? pet.step / 160 % 2 : 0;
-    int z = pet.st == NAP ? 1 + pet.left / 16 % 3 : 0;
-    bool blink = pet.st == SIT && pet.left % 40 < 3;
+    static const char *const heart[5] = { ".x.x.", "xxxxx", "xxxxx", ".xxx.", "..x.." };
+    int p = pose(), z = pet.st == NAP ? 1 + pet.left / 16 % 3 : pet.st == PURR ? 1 + pet.left / 10 % 3 : 0;
     bool flip = pet.dir < 0;
-    int now = balled << 8 | leg << 6 | turn << 5 | z << 3 | blink << 1 | flip;
-    int at_x = pet.x / 16 - AW * S / 2, at_y = pet.y / 16 - PH + (balled ? 2 : 0);
+    int now = p << 4 | z << 1 | flip;
     if (now != sig) {
         sig = now;
         memset(px, 0, sizeof px);
-        for (int y = 0; y < AH; y++)
-            for (int x = 0; x < AW; x++) {
-                const char *row = balled ? ball[turn][y] : y < 13 ? top[y] : legs[leg][y - 13];
-                char c = row[flip ? AW - 1 - x : x];
-                if (c == 'e' && blink)
-                    c = y == 9 ? 'k' : 'f';
-                uint32_t v = colour(c);
-                if (v)
-                    for (int k = 0; k < S * S; k++)
-                        px[(PH - AH * S + y * S + k / S) * PW + x * S + k % S] = v;
+        const char *c = edwin[p];
+        for (int y = 0; y < EH; y++, c++)               /* a row: letters and how many */
+            for (int x = 0; *c != '|';) {
+                uint32_t v = edwin_colour(*c++);
+                int n = 0;
+                while (*c >= '0' && *c <= '9')
+                    n = n * 10 + *c++ - '0';
+                for (n = MAX(n, 1); n && x < EW; n--, x++)
+                    if (v)
+                        px[(PH - EH + y) * PW + (flip ? EW - 1 - x : x)] = v;
             }
-        /* a "z" or two, rising from it */
+        /* a "z" or two, or hearts, rising from him */
         for (int k = 0; k < z; k++) {
-            int zx = 36 + k * 9, zy = 16 - k * 7, n = 5 + k;
+            int up = pet.st == NAP ? 26 - k * 9 : 12 - k * 5, zx = (flip ? 18 - k * 6 : 40 + k * 6), n = 5 + k;
+            if (pet.st == PURR) {
+                for (int i = 0; i < 25; i++)
+                    if (heart[i / 5][i % 5] == 'x')
+                        px[(up + i / 5) * PW + zx + (k & 1) * 6 + i % 5] = 0xffe8587a;
+                continue;
+            }
             for (int i = 0; i < n; i++)
                 for (int t = 0; t < 2; t++) {
-                    px[zy * PW + zx + i + t] = px[(zy + n - 1) * PW + zx + i + t] = 0xff4a3a9a;
-                    px[(zy + i) * PW + zx + n - 1 - i + t] = 0xff4a3a9a;
+                    px[up * PW + zx + i + t] = px[(up + n - 1) * PW + zx + i + t] = 0xff4a3a9a;
+                    px[(up + i) * PW + zx + n - 1 - i + t] = 0xff4a3a9a;
                 }
         }
     }
-    gfx_pet_set(px, PW, PH, at_x, at_y);
+    gfx_pet_set(px, PW, PH, pet.x / 16 - PW / 2, pet.y / 16 - PH + 1);
     shown = true;
+    pet.stood = pet.step;
 }
 
 void pet_idle(rect_t bin)
@@ -397,7 +430,7 @@ void pet_idle(rect_t bin)
     if (!pet.born) {
         pet.born = 1;
         rng ^= (uint32_t)t;
-        pet.x = 20 * 16;
+        pet.x = 24 * 16;
         pet.y = (screen.h - 1) * 16;
         pet.dir = 1;
         pet.st = WALK;
@@ -406,6 +439,6 @@ void pet_idle(rect_t bin)
     int ox = pet.x / 16, oy = pet.y / 16;
     enum state was = pet.st;
     move(bin);
-    if (!shown || pet.x / 16 != ox || pet.y / 16 != oy || pet.st != was || pet.st == SIT || pet.st == NAP)
+    if (!shown || pet.x / 16 != ox || pet.y / 16 != oy || pet.st != was || pet.st == SIT || pet.st >= NAP)
         draw();
 }

@@ -276,7 +276,7 @@ the SD card. There is no Linux underneath, and it is not SheepShaver.
 > Command-Shift-4 for a part of it) and PNG pictures; **Patience**, the
 > card game, with five hand-drawn backs; a **voice** of Ninefold's own and
 > **Parrot**, which says what you type ([docs/SPEECH.md](docs/SPEECH.md));
-> Bramble the desktop hedgehog and a pair of eyes in the menu bar
+> a desktop pet (since 0.94, Edwin the cat) and a pair of eyes in the menu bar
 > ([docs/DESKTOP.md](docs/DESKTOP.md)).
 > New in 0.79: up to 31 programs open together (15 before: a stress test
 > with 17 found three small fixed limits in the Toolbox), three times the

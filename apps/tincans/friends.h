@@ -7,7 +7,7 @@
  * an old trick and not intelligence, and Tin Cans says so.
  */
 enum { FR_SAY = 400 };
-enum { FR_INDEX, FR_BRAMBLE, FR_VIRUS, FR_SERIF, FR_BEEP, FR_COUNT };
+enum { FR_INDEX, FR_EDWIN, FR_VIRUS, FR_SERIF, FR_BEEP, FR_COUNT };
 
 struct fr_rule { const char *words, *say; };    /* words: "a|b|c"; say: lines parted by '|'. %s: what followed the word, turned about */
 struct friend {
@@ -29,17 +29,20 @@ static const struct fr_rule fr_index[] = {
     { "time|late", "Time is kept on the top shelf. Do ask before using the ladder." },
     { "virus", "He is not allowed in the reading room. He knows what he did to the encyclopaedia." },
     { 0, 0 } };
-static const struct fr_rule fr_bramble[] = {
-    { "hello|hi|hey|good morning|good evening", "Oh! Hello. I was asleep. I am awake now. Mostly.|*uncurls* Hello, it's you! Good.|Hi hi. Have you got any beetles? No reason." },
-    { "food|eat|hungry|dinner|lunch|breakfast|beetle", "FOOD. Yes. What kind. Where.|I had a beetle for breakfast. Then second beetle.|You should eat something. Then tell me about it slowly." },
-    { "sleep|tired|bed|night", "Sleep is my best subject.|If you are tired you should go in some leaves. That's what they're for.|*yawns, and it takes a while*" },
-    { "sad|upset|cry|lonely|bad day", "Oh no. I will sit next to you. Mind the spikes.|That sounds heavy. Do you want to be a ball for a bit? I'm good at it.|I'm small but I'm staying." },
-    { "love|cute|sweet", "*goes round and round in a circle*|I like you too. You're warm and you have biscuits." },
-    { "bye|goodbye", "Bye! I'll be along the bottom of the screen if you need me." },
-    { "why", "I don't know why. I asked a snail and it's still thinking.|Because of leaves, usually." },
-    { "i am|i'm|i feel", "You're %s? I'm a hedgehog.|Being %s sounds like a lot. Have a sit down." },
-    { "joke|funny", "What's prickly and sat on your Bin? Me! It's me. I'm the joke." },
-    { "virus", "He tried to scare me so I rolled over his foot." },
+static const struct fr_rule fr_edwin[] = {
+    { "hello|hi|hey|good morning|good evening", "Oh. It's you. I was asleep. I am still partly asleep.|*blinks slowly* That means hello.|Mrow. You may sit near me." },
+    { "food|eat|hungry|dinner|lunch|breakfast|fish", "FOOD. Yes. Now. I have never been fed, not once, whatever they tell you.|I had breakfast. I would like to have had two.|Is it fish? Say it slowly." },
+    { "sleep|tired|bed|night", "Sleep is my best subject. I do it on the Bin.|Find something warm. Turn round three times. That's all there is to it.|*yawns, and shows every tooth*" },
+    { "sad|upset|cry|lonely|bad day", "I will sit on you. It helps. I don't know why, it just does.|Come here. *leans*|I'm not good at words. I am good at being next to you." },
+    { "love|cute|sweet|good boy|good cat", "I know. *purrs anyway*|You may do under the chin. There. By the white bit." },
+    { "spot|white|neck", "It's my spot. Under my neck. I keep it very clean, it's the only one I've got." },
+    { "mouse|pointer|cursor", "There is a small arrow on this desktop and one day I shall have it.|I nearly got it. It cheats. It goes where it's pointed." },
+    { "bye|goodbye", "I'll be on the Bin if you need me. Or if you don't." },
+    { "why", "Because I'm a cat.|I pushed it off to see what would happen. The same thing happened as last time." },
+    { "i am|i'm|i feel", "You're %s? I'm Edwin.|Being %s sounds like a lot. Have a sit in the sun." },
+    { "joke|funny", "Knock knock. No, I don't want to come in. I want the door OPEN." },
+    { "hedgehog|bramble", "Bramble moved out to the garden. There are leaves there. We are on good terms." },
+    { "virus", "He tried to scare me so I sat on his cape." },
     { 0, 0 } };
 static const struct fr_rule fr_virus[] = {
     { "hello|hi|hey|good morning|good evening", "MUAHAHA! You have opened my message! It is far too late to close it! (You can close it.)|BEHOLD! It is I! Please pretend to gasp.|At last we meet! Again! For the ninth time today!" },
@@ -89,9 +92,9 @@ static const struct friend fr_all[FR_COUNT] = {
     { "Miss Index", "Librarian of the catalogue", "Good day. I am Miss Index. I keep the catalogue. Is there something you are looking for?",
       "You are Miss Index, librarian of the file catalogue inside an old computer: precise, dry-witted, secretly warm, fond of books, order and correct returns. You love helping people find things out." FR_RULES,
       fr_index, "I shall file that under Conversation, sub-heading Curious.|Indeed. And is there a reference for that?|How interesting. Do go on, but quietly.|I believe we had a book on that. Somebody has it. Somebody ALWAYS has it.|Noted, stamped and shelved." },
-    { "Bramble", "Hedgehog, desktop", "*snuffles* Hello. I live on your desktop. I like leaves and you.",
-      "You are Bramble, a small hedgehog who lives on a computer's desktop: sleepy, literal, gentle, brave when it counts, fond of beetles, leaves and naps. You use simple words, and now and then show what you are doing between stars, like *curls up*." FR_RULES,
-      fr_bramble, "*snuffles thoughtfully*|I don't know about that but I found a leaf.|Mm. Say more. I'm listening with both ears.|Is it to do with worms? Most things are.|I like how you talk. It's round." },
+    { "Edwin", "Cat, desktop", "*looks at you* *looks away* *sits on your messages* Hello.",
+      "You are Edwin, a black cat with one white spot under his neck, who lives on a computer's desktop and naps on the Bin: dignified, sleepy, blunt, secretly devoted, fond of fish, warm things and pushing icons off ledges, at war with the mouse pointer. You use short plain sentences, and now and then show what you are doing between stars, like *washes a paw*." FR_RULES,
+      fr_edwin, "*washes a paw thoughtfully*|I heard you. I am deciding whether to say so.|Mm. Go on. My ears are pointing at you.|Is it about fish? It could be.|*slow blink*" },
     { "The Virus", "Would-be villain", "GREETINGS, MORTAL! It is I, The Virus! Tremble! (Only if convenient.)",
       "You are The Virus, a pantomime villain who lives in a computer and has never managed to do anything bad: boastful, dramatic, fond of CAPITALS and maniacal laughter, with plans that are always tiny and harmless, and unable to hide being kind. You never help with real malware or real harm." FR_RULES,
       fr_virus, "SILENCE! ...no, do carry on, it was interesting.|This changes NOTHING! What was it again?|Your words cannot save you! Though that one was quite good.|I shall add that to my WICKED NOTEBOOK. It has a kitten on the front, it was the only one they had.|MUAHA- *cough* -haha. Excuse me." },

@@ -3607,6 +3607,7 @@ static int vline;              /* first line shown */
 static uint32_t *vpic;
 static int vpw, vph;
 static char vmsg[100];
+static char vnote[100];        /* Peek: instead of the count of lines */
 
 const char *viewer_title(void)
 {
@@ -3624,6 +3625,7 @@ void viewer_close(void)
     vtext = NULL;
     vpic = NULL;
     vmsg[0] = 0;
+    vnote[0] = 0;
 }
 
 static int open_text(const char *path)
@@ -3722,7 +3724,7 @@ void viewer_draw_text(rect_t r)
               MIN(vline + rows, total), total);
     ui_fill(R(c.x, c.y + c.h - 18, c.w, 18), C_PLAT_LT);
     ui_hline(c.x, c.y + c.h - 18, c.w, C_PLAT_DK);
-    ui_text(c.x + 8, c.y + c.h - 15, st, C_SHADOW);
+    ui_text(c.x + 8, c.y + c.h - 15, vnote[0] ? vnote : st, C_SHADOW);
 }
 
 rect_t viewer_scroll_rect(rect_t r)
@@ -3757,6 +3759,137 @@ static int open_picture(const char *path)
         return r;
     ksnprintf(vpath, sizeof vpath, "%s", path);
     return 0;
+}
+
+/* ---- Peek (0.94; docs/FILESYSTEM.md) ----
+ * What the selected item holds, without opening a program: a picture, a
+ * text, a folder's contents, or for anything else what is known about it.
+ * WIN_NONE: nothing, or more than one thing, is selected. */
+struct peek { char *t; int n, cap, items; };
+static void peek_add(struct peek *p, const char *s)
+{
+    while (*s && p->n < p->cap - 1)
+        p->t[p->n++] = *s++;
+    p->t[p->n] = 0;
+}
+static int peek_item(void *ctx, const struct vfs_dirent *d)
+{
+    struct peek *p = ctx;
+    if (d->name[0] == '.' || d->hidden)
+        return 0;
+    if (p->n > p->cap - 400) {
+        peek_add(p, "  and more...\n");
+        return 1;
+    }
+    struct ent e = { .d = *d, .vol = -1 };
+    char b[32];
+    peek_add(p, "  ");
+    peek_add(p, shown(d));
+    if (d->dir) {
+        peek_add(p, "/");
+    } else {
+        fmt_size(b, sizeof b, &e);
+        peek_add(p, "  (");
+        peek_add(p, b);
+        peek_add(p, ")");
+    }
+    peek_add(p, "\n");
+    p->items++;
+    return 0;
+}
+static bool looks_like_text(const uint8_t *s, uint32_t n)
+{
+    uint32_t odd = 0;
+    n = MIN(n, 4096u);
+    for (uint32_t i = 0; i < n; i++) {
+        if (!s[i])
+            return false;
+        odd += s[i] < 32 && s[i] != '\n' && s[i] != '\r' && s[i] != '\t' && s[i] != 12;
+    }
+    return n && odd * 50 <= n;
+}
+
+enum win_kind files_peek(void)
+{
+    if (sel < 0 || sel >= nents || npicked() > 1)
+        return WIN_NONE;
+    struct ent e = ents[sel];
+    char path[sizeof cwd], target[sizeof cwd + 260], b[80];
+    item_path(&e, path, sizeof path);
+    for (int hops = 0; e.vol < 0 && files_is_alias(&e.d) && hops < 5; hops++) {     /* what an alias stands for */
+        char keep[sizeof e.d.name];
+        struct vfs_dirent d;
+        if (!files_alias_target(path, target, sizeof target) || strlen(target) >= sizeof path || vfs_stat(target, &d))
+            break;
+        ksnprintf(keep, sizeof keep, "%s", e.d.name);
+        ksnprintf(path, sizeof path, "%s", target);
+        e.d = d;
+        if (!e.d.name[0])
+            ksnprintf(e.d.name, sizeof e.d.name, "%s", keep);
+    }
+    enum kind k = kind_of(&e);
+    if (k == K_PICTURE && !open_picture(path))
+        return WIN_PICTURE;
+    viewer_close();
+    ksnprintf(vpath, sizeof vpath, "%s", path);
+    vline = 0;
+    enum { FIRST = 128 * 1024 };                        /* of a long text, the beginning */
+    if (k != K_FOLDER && k != K_VOLUME && k != K_APP && e.d.size) {
+        struct vfs_file *f = NULL;
+        int err;
+        uint32_t want = (uint32_t)MIN(e.d.size, (uint64_t)FIRST);
+        uint8_t *data = kmalloc(want + 1);
+        if (data && (f = vfs_open(path, VFS_DATA, &err)) != NULL) {
+            int got = vfs_read(f, data, want);
+            vfs_close(f);
+            if (got > 0 && looks_like_text(data, (uint32_t)got)) {
+                data[got] = 0;
+                vtext = (char *)data;
+                vlen = (uint32_t)got;
+                if (e.d.size > FIRST) {
+                    fmt_size(b, sizeof b, &e);
+                    ksnprintf(vnote, sizeof vnote, "The first %u KB of %s", FIRST / 1024, b);
+                }
+                return WIN_TEXT;
+            }
+        }
+        kfree(data);
+    }
+    struct peek p = { kmalloc(16384), 0, 16384, 0 };
+    if (!p.t)
+        return WIN_NONE;
+    p.t[0] = 0;
+    peek_add(&p, shown(&e.d));
+    peek_add(&p, "\n\nKind:      ");
+    peek_add(&p, kind_names[k]);
+    if (k != K_FOLDER) {
+        fmt_size(b, sizeof b, &e);
+        peek_add(&p, "\nSize:      ");
+        peek_add(&p, b);
+    }
+    if (e.d.year) {
+        ksnprintf(b, sizeof b, "\nModified:  %04u-%02u-%02u", e.d.year, e.d.month, e.d.day);
+        peek_add(&p, b);
+    }
+    if (k == K_OTHER && e.d.creator && dt_get_appl(e.d.creator, cur_vol(), target, sizeof target)) {
+        const char *an = target;
+        for (const char *c = target; *c; c++)
+            if (*c == '/')
+                an = c + 1;
+        peek_add(&p, "\nOpens in:  ");
+        peek_add(&p, an);
+    }
+    peek_add(&p, "\n");
+    if (k == K_FOLDER || k == K_VOLUME) {
+        peek_add(&p, "\nInside:\n");
+        vfs_list(path, peek_item, &p);
+        if (!p.items)
+            peek_add(&p, "  nothing\n");
+    }
+    vtext = p.t;
+    vlen = (uint32_t)p.n;
+    ksnprintf(vnote, sizeof vnote, "Space: put this away.   Arrow keys: the next item.");
+    return WIN_TEXT;
 }
 
 static rect_t use_button(rect_t c) { return R(c.x + c.w - 190, c.y + c.h - 30, 180, 22); }

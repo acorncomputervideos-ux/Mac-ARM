@@ -213,7 +213,7 @@ There are no network or USB printers: Ninefold has no printer drivers.
 The Finder plays short sounds when a menu command is chosen, a window opens
 or closes, the Bin is emptied and items are dropped into a folder. They are
 original sounds synthesized at build time by `tools/sounds.py` as unnamed
-`'snd '` resources 8300-8304 in ROM.rsrc (so they are not offered as alert
+`'snd '` resources 8300-8308 in ROM.rsrc (so they are not offered as alert
 sounds), and play at the alert volume. Turn them off with **Play interface
 sounds** in the Sound control panel, saved as `sound.ui=off` in
 `settings.txt`.
@@ -246,16 +246,19 @@ still not there (`HMGetHelpMenuHandle` answers as before).
 A camera clicks, and `Picture 1.png`, `Picture 2.png` and so on appear on
 the desktop. The keys work in every program. The picture is written by a
 kernel thread, so nothing waits for it. The pointer isn't in it, but the
-hedgehog is (`src/ui/screenshot.c`, `src/gfx/png.c`).
+cat is (`src/ui/screenshot.c`, `src/gfx/png.c`).
 
-## The desktop hedgehog (0.80)
+## Edwin, the desktop cat (0.94)
 
-Bramble walks along the bottom of the screen and the tops of windows,
-climbs up, falls off, curls up and rolls, naps, and now and then runs
-after the pointer. Push it quickly with the pointer and it curls into a ball and
-rolls away. It is drawn over everything else, so no program needs to know
-about it, and clicks go through it. Special > Desktop Hedgehog sends it away or
-calls it back (`desktop.pet`; `src/ui/pet.c`).
+Edwin is black, with a white spot under his neck. He walks along the bottom of
+the screen and the tops of windows, jumps between them, sits, washes, now and
+then runs after the pointer, naps on the Bin, and stretches when he wakes.
+Stroke him gently with the pointer and he purrs; bowl into him fast and he mews
+and flops over. Special > Give Edwin a Fish does what it says: he drops whatever
+he was doing. (The sounds are interface sounds, so the Sound panel turns
+them off.) He is drawn over everything else, so no program needs to know about
+him, and clicks go through him. Special > Edwin the Cat sends him away or calls
+him back (`desktop.pet`; `src/ui/pet.c`). `tools/edwin.py` draws his pictures.
 
 ## Eyes in the menu bar (0.80)
 

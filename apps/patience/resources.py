@@ -49,7 +49,7 @@ def resources(rf, r):
                     [("Game", ["New Game/N", "Same Cards Again", "-", "Hint/H", "Send Cards Home/F", "-",
                                "Turn One Card", "Turn Three Cards", "-", "Sounds", "Scores…", "-", "Quit/Q"]),
                      ("Edit", ["Undo/Z", "-", "(Cut/X", "(Copy/C", "(Paste/V"]),
-                     ("Cards", ["Nines", "Hedgehogs", "Tide", "Night Sky", "Tartan"])],
+                     ("Cards", ["Nines", "Cats", "Tide", "Night Sky", "Tartan"])],
                     icons.patience_app(), (780, 590), 7168,
                     snds=[(200, riffle, 0.4), (201, flick, 0.06), (202, home, 0.3), (203, no, 0.15), (204, fanfare, 1.3)])
     rf.add(b"DITL", 129, r.ditl_res([(r.BUTTON, (90, 300, 110, 380), "OK"),

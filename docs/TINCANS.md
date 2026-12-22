@@ -6,7 +6,7 @@ friends is chosen in **Settings**:
 
 | | What it is | Needs |
 | --- | --- | --- |
-| **A script** | Miss Index, Bramble, The Virus, Old Serif and Beep look for a word in what you typed and pick a line. **It is not AI.** | nothing |
+| **A script** | Miss Index, Edwin, The Virus, Old Serif and Beep look for a word in what you typed and pick a line. **It is not AI.** | nothing |
 | **Claude** | Anthropic's models, over the internet. The same friends get a description of who they are, and Claude itself is on the list too. | a network, and an API key (what you use is charged to its owner) |
 | **A model of your own** | a server with [Ollama](https://ollama.com)'s `/api/chat` on your own network, such as a PC | its address and a model's name |
 

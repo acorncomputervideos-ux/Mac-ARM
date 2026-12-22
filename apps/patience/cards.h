@@ -7,7 +7,7 @@
 
 enum { CW = 84, CH = 118, NBACKS = 5, KEY = 0xff00ff };
 static struct canvas sheet;             /* 13 across; four rows of faces, one of backs */
-static const char *const back_names[NBACKS] = { "Nines", "Hedgehogs", "Tide", "Night Sky", "Tartan" };
+static const char *const back_names[NBACKS] = { "Nines", "Cats", "Tide", "Night Sky", "Tartan" };
 
 /* A suit's shape, k sixteenths of a pixel to a tenth of its height, its
  * middle at (x, y) sixteenths; turned upside down if flip. */
@@ -265,26 +265,33 @@ static void face(int suit, int rank)                    /* rank 1 to 13 */
         }
 }
 
-static void hedgehog(int x, int y, int k, bool left)    /* a small one, its middle at (x, y), k px long */
+static void cat(int x, int y, int k, bool left)     /* a small one, sitting, its middle at (x, y), k px high */
 {
-    int d = left ? -1 : 1;
+    int d = left ? -1 : 1, u = k;                   /* u: 1/16 of its height, in 1/16 px */
+    x *= 16, y *= 16;
     cv_begin();
-    cv_ellipse(x * 16, y * 16, k * 8, k * 6);
-    for (int a = 0; a < 9; a++) {
-        int an = 128 + (left ? 0 : -10) + a * 16;
-        cv_line(x * 16, y * 16, x * 16 + k * 10 * cv_cos(an) / 4096, y * 16 + k * 8 * cv_sin(an) / 4096, k * 2);
+    cv_line(x - d * u * 3, y + u * 7, x - d * u * 8, y + u * 6, u * 2);     /* the tail */
+    cv_line(x - d * u * 8, y + u * 6, x - d * u * 9, y + u, u * 2);
+    cv_ellipse(x - d * u, y + u * 4, u * 5, u * 4);
+    cv_ellipse(x + d * u, y + u, u * 3, u * 6);
+    cv_line(x + d * u * 3, y, x + d * u * 3, y + u * 7, u * 2);
+    cv_ellipse(x + d * u * 2, y - u * 4, u * 4, u * 3);
+    cv_fill(0x34343f, 0x14141a);
+    for (int e = -1; e <= 1; e += 2) {
+        cv_begin();
+        cv_pt(x + d * u * 2 + e * u * 4, y - u * 5);
+        cv_pt(x + d * u * 2 + e * u * 3, y - u * 9);
+        cv_pt(x + d * u * 2 + e * u / 2, y - u * 6);
+        cv_close();
+        cv_fill(0x34343f, 0x24242c);
     }
-    cv_fill(0x9a6a42, 0x6a4428);
     cv_begin();
-    cv_pt((x + d * k / 5) * 16, (y - k / 6) * 16);
-    cv_pt((x + d * k * 3 / 4) * 16, (y + k / 6) * 16);
-    cv_pt((x + d * k / 5) * 16, (y + k * 2 / 5) * 16);
-    cv_close();
-    cv_fill(0xf6dcb6, 0xe8c090);
+    cv_ellipse(x + d * u * 5 / 2, y + u / 2, u * 3 / 2, u * 3 / 2);
+    cv_fill(0xffffff, 0xffffff);
     cv_begin();
-    cv_ellipse((x + d * k * 3 / 4) * 16, (y + k / 6) * 16, k, k);
-    cv_ellipse((x + d * k * 2 / 5) * 16, y * 16 + 16, k * 3 / 4, k * 3 / 4);
-    cv_fill(0x221814, 0x221814);
+    cv_ellipse(x + d * u, y - u * 4, u * 3 / 4, u);
+    cv_ellipse(x + d * u * 4, y - u * 4, u * 3 / 4, u);
+    cv_fill(0xe8e050, 0xe8e050);
 }
 
 static void back(int which)
@@ -328,7 +335,7 @@ static void back(int which)
     } else if (which == 1) {
         for (int i = 0; i < 5; i++)
             for (int j = 0; j < 2; j++)
-                hedgehog(ox + 25 + j * 34, oy + 20 + i * 20, 17, (i + j) % 2);
+                cat(ox + 25 + j * 34, oy + 20 + i * 20, 19, (i + j) % 2);
     } else if (which == 3) {
         cv_disc(ox + 56, oy + 30, 12, 0xfff6d8, 0xf0d890);
         cv_disc(ox + 51, oy + 27, 10, 0x232a60, 0x2a2e66);

@@ -25,6 +25,17 @@ cluster and deletes. `fsck.fat -n` and mtools then check the result. The
 same test also passes on a volume made by `mkfs.fat` and filled by
 `mcopy`, so both directions agree with other systems.
 
+## Peek (0.94)
+
+With one item selected in a Finder window, the space bar (or **View ▸ Peek
+at Item**) shows what it holds without opening a program: a picture; the
+beginning of any file that reads as text, whatever its name says; what is
+inside a folder or a disk; and for anything else its kind, size, date and
+the program it opens in. An alias shows its original. The arrow keys go on
+to the next item with the window still open, and the space bar or Escape
+puts it away. (While you are typing a name to select an item, a space is
+part of the name.) `files_peek` in `src/ui/files.c`.
+
 ## HFS and HFS Plus, read-only (milestone 7a)
 `src/kernel/hfs.c` reads the classic Mac file systems. It is original code
 written from the published formats: *Inside Macintosh: Files*, chapter 2

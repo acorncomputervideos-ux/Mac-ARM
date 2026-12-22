@@ -24,7 +24,7 @@ enum {
     F_MILL,             /* a windmill whose gap at x, y (w wide, h tall) a sail shuts; a: how fast */
     F_SLIDER,           /* a block w by h whose middle goes from x, y by (a, b) and back */
     F_BUMPER,           /* a round post at x, y of radius w that bounces hard */
-    F_HOG,              /* a hedgehog out for a walk from x, y by (a, b) and back */
+    F_CAT,              /* a cat out for a walk from x, y by (a, b) and back */
     F_HILL,             /* a round hill at x, y: flat within h, falling away to w, pushing by a */
 };
 struct gf_part { uint8_t kind; int16_t x, y, w, h, a, b; };
@@ -56,9 +56,9 @@ static const struct gf_hole gf_hole[GF_HOLES] = {
       { 60, 110, 740, 110, 740, 390, 60, 390, -1, -2 }, 1,
       { { F_SLIDER, 240, 160, 30, 74, 0, 180 }, { F_SLIDER, 400, 340, 30, 74, 0, -180 }, { F_SLIDER, 560, 160, 30, 74, 0, 180 },
         { F_BUMPER, 320, 250, 16, 0, 0, 0 }, { F_BUMPER, 480, 180, 16, 0, 0, 0 }, { F_BUMPER, 480, 320, 16, 0, 0, 0 } } },
-    { "Hedgehog Crossing", "Bramble has the right of way.", 4, { 110, 120 }, { 110, 380 },
+    { "Cat Crossing", "Edwin has the right of way.", 4, { 110, 120 }, { 110, 380 },
       { 60, 60, 680, 60, 740, 120, 740, 380, 680, 440, 60, 440, 60, 320, 620, 320, 620, 180, 60, 180, -1, -2 }, 1,
-      { { F_HOG, 380, 84, 0, 0, 0, 72 }, { F_HOG, 300, 416, 0, 0, 0, -72 }, { F_SAND, 200, 350, 34, 18, 0, 0 } } },
+      { { F_CAT, 380, 84, 0, 0, 0, 72 }, { F_CAT, 300, 416, 0, 0, 0, -72 }, { F_SAND, 200, 350, 34, 18, 0, 0 } } },
     { "The Volcano", "Up the side, and into the top.", 4, { 120, 250 }, { 500, 250 },
       { 60, 60, 740, 60, 740, 440, 60, 440, -1, -2 }, 1, { { F_HILL, 500, 250, 160, 26, 300, 0 }, { F_BUMPER, 270, 150, 16, 0, 0, 0 }, { F_BUMPER, 270, 350, 16, 0, 0, 0 } } },
 };
@@ -95,7 +95,7 @@ static void gf_begin(int hole)
 /* How far a part that comes and goes is along its way at time t: 0 to 16384. */
 static int gf_along(const struct gf_part *f, uint32_t t)
 {
-    int period = f->kind == F_HOG ? 7 * GF_HZ : 3 * GF_HZ;
+    int period = f->kind == F_CAT ? 7 * GF_HZ : 3 * GF_HZ;
     int p = (int)((t + (uint32_t)f->x * 7) % (uint32_t)period) * 2;
     p = p < period ? p : 2 * period - p;
     int64_t u = (int64_t)p * 16384 / period;
@@ -243,7 +243,7 @@ static void gf_step(void)
             if (rolling && gf_off(GF_PX(f->x), GF_PX(f->y), GF_PX(f->w), 300, 0, 0))
                 gf_event(GE_BOING, f->x, f->y);
             break;
-        case F_HOG:
+        case F_CAT:
             gf_where(f, gf_t, &x, &y);
             gf_where(f, gf_t + 1, &x2, &y2);
             {

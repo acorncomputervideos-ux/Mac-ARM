@@ -222,24 +222,30 @@ static void paint_green(void)
     cv_use(&app_canvas);
 }
 
-static void draw_hog(int x, int y, int dy)      /* Bramble from above, on the way up or down */
+static void draw_cat(int x, int y, int dy)      /* Edwin from above, on the way up or down */
 {
+    int d = dy < 0 ? -1 : 1, step = age / 5 % 2, sway = cv_sin(age * 5) / 1024;
     cv_begin();
-    cv_ellipse(x * 16 + 24, y * 16 + 50, 13 * 16, 13 * 16);
+    cv_ellipse(x * 16 + 24, y * 16 + 50, 10 * 16, 15 * 16);
     cv_fill_at(0, 0, 80, 0, 0);
-    int d = dy < 0 ? -1 : 1, step = age / 5 % 2;
+    line16(x * 16, (y - d * 10) * 16, (x + sway) * 16, (y - d * 19) * 16, 56, 0x202028);
+    line16((x + sway) * 16, (y - d * 19) * 16, (x + sway * 2) * 16, (y - d * 26) * 16, 48, 0x202028);
     for (int k = 0; k < 4; k++)
-        cv_disc(x + (k & 1 ? 9 : -9), y + (k & 2 ? 7 : -7) + ((k == 0 || k == 3) == step ? 2 : -1), 3, 0xe8b890, 0xc89068);
-    cv_disc(x, y + d * 10, 7, 0xf4d0a8, 0xd8a078);
-    cv_disc(x, y + d * 16, 2, 0x201818, 0x201818);
-    cv_disc(x - 3, y + d * 12, 1, 0x181018, 0x181018);
-    cv_disc(x + 3, y + d * 12, 1, 0x181018, 0x181018);
-    cv_disc(x, y, 12, 0xa07850, 0x604028);
-    for (int i = 0; i < 26; i++) {
-        int a = i * 97, r = 3 + i * 9 / 26;
-        int px = x * 16 + cv_cos(a) * r / 256, py = y * 16 + cv_sin(a) * r / 256;
-        line16(px, py, px + cv_cos(a) / 100, py + cv_sin(a) / 100 - d * 20, 16, i % 2 ? 0xe8d0a8 : 0x382418);
+        cv_disc(x + (k & 1 ? 7 : -7), y + (k & 2 ? 8 : -8) + ((k == 0 || k == 3) == step ? 3 : -2), 3, 0x34343f, 0x202028);
+    cv_disc(x, y - d * 5, 9, 0x3a3a46, 0x18181e);
+    cv_disc(x, y + d * 3, 8, 0x3a3a46, 0x18181e);
+    cv_disc(x, y + d * 10, 3, 0xffffff, 0xe4e4e0);              /* the spot, just showing */
+    for (int k = -1; k <= 1; k += 2) {
+        cv_begin();
+        cv_pt((x + k * 2) * 16, (y + d * 11) * 16);
+        cv_pt((x + k * 8) * 16, (y + d * 9) * 16);
+        cv_pt((x + k * 7) * 16, (y + d * 16) * 16);
+        cv_close();
+        cv_fill(0x5e4654, 0x30303c);
     }
+    cv_disc(x, y + d * 15, 7, 0x3a3a46, 0x18181e);
+    cv_disc(x - 3, y + d * 18, 1, 0xe0e050, 0xe0e050);
+    cv_disc(x + 3, y + d * 18, 1, 0xe0e050, 0xe0e050);
 }
 
 static void draw_duck(int x, int y, int d)
@@ -316,12 +322,12 @@ static void draw_parts(bool over)               /* what lies on the green; then 
             cv_disc(f->x, f->y, f->w, 0x404048, 0x202028);
             cv_disc(f->x, f->y, f->w - 4, 0xff8888, 0xd03040);
             cv_disc(f->x, f->y, f->w - 10, 0xffffff, 0xd8d8e0);
-        } else if (f->kind == F_HOG && !over) {
+        } else if (f->kind == F_CAT && !over) {
             gf_where(f, gf_t, &x, &y);
             gf_where(f, gf_t + 4, &x2, &y2);
             static int way = 1;
             way = y2 == y ? way : y2 > y ? 1 : -1;
-            draw_hog(x >> 16, y >> 16, y2 >= y ? 1 : -1);
+            draw_cat(x >> 16, y >> 16, y2 >= y ? 1 : -1);
         } else if (f->kind == F_WATER && !over) {
             for (int k = 0; k < 3; k++) {       /* ripples, and its duck going round */
                 int a = age + k * 83, rx = f->x + cv_cos(a / 3 + k * 80) * f->w / 7000, ry = f->y + cv_sin(a / 3 + k * 80) * f->h / 7000;

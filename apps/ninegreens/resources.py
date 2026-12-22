@@ -62,7 +62,7 @@ def resources(rf, r):
                                "Give Up This Hole", "Sounds", "Forget the Best Round", "-", "Quit/Q"]),
                      ("Edit", ["(Undo/Z", "-", "(Cut/X", "(Copy/C", "(Paste/V"]),
                      ("Practice", ["Straight and Narrow/1", "Round the Bend/2", "The Windmill/3", "The Duck Pond/4", "Up and Over/5",
-                                   "Down the Pipes/6", "Dodgems/7", "Hedgehog Crossing/8", "The Volcano/9"])],
+                                   "Down the Pipes/6", "Dodgems/7", "Cat Crossing/8", "The Volcano/9"])],
                     icons.ninegreens_app(), (800, 616), 7168,
                     snds=[(200, knock, 0.08), (201, splash, 0.5), (202, pipe, 0.35), (203, cup, 0.3), (204, boing, 0.4),
                           (205, sand, 0.08), (206, squeak, 0.2), (207, putt, 0.09), (208, cheer, 1.0)])

@@ -336,26 +336,27 @@ static void face(int f, int which, int x, int y, int s)
         f_eyes(200, 217, 42, 11, 0x20202a);
         f_smile(200, 272, 24, 10, 0xa84050);
         break;
-    case 2:                             /* Bramble: prickles and a nose */
-        for (int a = 0; a < 256; a += 12) {
-            int c = cv_cos(a), n = cv_sin(a);
-            cv_begin();
-            cv_pt(X(180 + cv_cos(a - 9) * 124 / 4096), Y(205 + cv_sin(a - 9) * 124 / 4096));
-            cv_pt(X(180 + c * 170 / 4096), Y(205 + n * 170 / 4096));
-            cv_pt(X(180 + cv_cos(a + 9) * 124 / 4096), Y(205 + cv_sin(a + 9) * 124 / 4096));
-            cv_close();
-            cv_fill(0x8a6242, 0x5a3c28);
+    case 2:                             /* Edwin: black, and the white spot */
+        F_POLY(0x2c2c38, 0x101016, 84, 388, 104, 300, 200, 276, 296, 300, 316, 388);
+        F_POLY(0x30303c, 0x181820, 82, 176, 84, 44, 178, 104);
+        F_POLY(0x30303c, 0x181820, 318, 176, 316, 44, 222, 104);
+        F_POLY(0x80606c, 0x5e4654, 102, 140, 102, 80, 148, 112);
+        F_POLY(0x80606c, 0x5e4654, 298, 140, 298, 80, 252, 112);
+        f_oval(200, 200, 124, 106, 0x34343f, 0x14141a);
+        f_oval(200, 342, 34, 32, 0xffffff, 0xe4e4e0);
+        f_oval(150, 192, 32, 34, 0xf0ec70, 0xb8b82c);
+        f_oval(250, 192, 32, 34, 0xf0ec70, 0xb8b82c);
+        f_oval(152, 192, 10, 28, 0x101014, 0x101014);
+        f_oval(248, 192, 10, 28, 0x101014, 0x101014);
+        f_oval(157, 178, 6, 6, 0xffffff, 0xffffff);
+        f_oval(253, 178, 6, 6, 0xffffff, 0xffffff);
+        F_POLY(0xd898a0, 0xb07880, 186, 232, 214, 232, 200, 248);
+        f_smile(186, 254, 14, 8, 0x74748a);
+        f_smile(214, 254, 14, 8, 0x74748a);
+        for (int k = -1; k <= 1; k++) {
+            f_line(140, 246 + k * 8, 58, 240 + k * 24, 4, 0xc9c9d2);
+            f_line(260, 246 + k * 8, 342, 240 + k * 24, 4, 0xc9c9d2);
         }
-        f_oval(180, 205, 134, 134, 0x9c7250, 0x64442e);
-        f_oval(205, 245, 104, 86, 0xfbe3c2, 0xe8bf90);
-        f_oval(136, 158, 24, 24, 0xd9a878, 0xb98458);
-        f_oval(262, 150, 24, 24, 0xd9a878, 0xb98458);
-        f_oval(170, 226, 14, 18, 0x20202a, 0x20202a);
-        f_oval(248, 222, 14, 18, 0x20202a, 0x20202a);
-        f_oval(166, 219, 5, 5, 0xffffff, 0xffffff);
-        f_oval(244, 215, 5, 5, 0xffffff, 0xffffff);
-        f_oval(216, 262, 24, 19, 0x44342e, 0x1c1412);
-        f_smile(214, 290, 26, 12, 0x5a3c28);
         break;
     case 3:                             /* The Virus: spikes, a grin, and a cape */
         F_POLY(0xd83a50, 0x8a1430, 40, 388, 90, 250, 200, 210, 310, 250, 360, 388);

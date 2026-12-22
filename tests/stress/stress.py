@@ -35,7 +35,7 @@ import time
 # (type-to-select) and as the Process Manager logs them. Native, 68k and
 # PowerPC programs (the PowerPC ones are in the Applications/PowerPC folder
 # and are launched in their own pass).
-PROGRAMS = ["Almanac", "Courier", "Daybook", "Gauges", "Lightbox", "Gazette", "Interest", "Jotter", "Jukebox", "Parrot", "Patience", "Loom", "Mugshot", "Notes", "Plotter",
+PROGRAMS = ["Almanac", "Courier", "Daybook", "Gauges", "Lightbox", "Gazette", "Interest", "Jotter", "Jukebox", "Lost Cluster", "Night Fair", "Nine Greens", "Tin Cans", "Parrot", "Patience", "Loom", "Mugshot", "Notes", "Plotter",
             "Porter", "Poster", "Sketch", "Sonar", "Swatches", "Telegraph", "Waddlers"]
 PPC_PROGRAMS = []
 

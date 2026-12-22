@@ -66,10 +66,10 @@ were generated from Python's codecs.
 
 ## What it doesn't do (yet)
 
-- **No HTTPS.** Ninefold has no TLS (the encryption layer under HTTPS)
-  yet. An `https://` address shows a page that explains this and offers
-  the `http://` address instead. Most of today's web is HTTPS-only.
-  These links on the start page work over plain HTTP:
+- **HTTPS, but only with TLS 1.3** (0.82; [TLS.md](TLS.md)). Sites that
+  have only TLS 1.2 are refused with a message. Many modern sites open but
+  show little without JavaScript. These links on the start page suit it
+  better:
   - [FrogFind](http://frogfind.com/) turns search results and modern
     pages into simple HTML.
   - [68k.news](http://68k.news/) has headlines.

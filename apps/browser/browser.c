@@ -7,8 +7,8 @@
  * core (core.c: URLs, HTTP, HTML layout) and draws them with QuickDraw
  * in Ninefold's fonts. Links, back and forward, simple forms (GET and
  * POST), anchors and text files work; scripts, style sheets and pictures
- * are left out, and so is HTTPS, which needs encryption (TLS) that
- * Ninefold doesn't have yet. Its start page is a 'TEXT' resource.
+ * are left out. https:// goes through Ninefold's own TLS (docs/TLS.md).
+ * Its start page is a 'TEXT' resource.
  */
 #include "ninefold.h"
 #include "core.c"
@@ -65,6 +65,7 @@ static struct {
     char url[BW_URL_MAX];
     uint32_t ip;
     int conn;
+    bool tls;                           /* https: conn is a secure connection */
     char req[BW_URL_MAX + 3072];
     int req_n, req_sent;
     uint32_t last_tick;
@@ -588,10 +589,24 @@ static void error_page(const char *url, bool push, const char *head, const char 
     set_status("%s", head);
 }
 
+/* http or https: the same talk, in the open or sealed (docs/TLS.md) */
+static int link_send(const void *d, int n) { return ld.tls ? NetTLSSend(ld.conn, d, n) : NetTCPSend(ld.conn, d, n); }
+static int link_receive(void *d, int cap) { return ld.tls ? NetTLSReceive(ld.conn, d, cap) : NetTCPReceive(ld.conn, d, cap); }
+static void link_close(bool now)
+{
+    if (ld.tls)
+        NetTLSClose(ld.conn);
+    else if (now)
+        NetTCPAbort(ld.conn);
+    else
+        NetTCPClose(ld.conn);
+    ld.conn = -1;
+}
+
 static void stop_loading(const char *why)
 {
     if (ld_state >= L_CONNECT && ld.conn >= 0)
-        NetTCPAbort(ld.conn);
+        link_close(true);
     ld.conn = -1;
     ld_state = L_IDLE;
     if (why)
@@ -603,8 +618,7 @@ static void stop_loading(const char *why)
 /* The response is all here (or the connection ended). */
 static void finish_load(void)
 {
-    NetTCPClose(ld.conn);
-    ld.conn = -1;
+    link_close(false);
     ld_state = L_IDLE;
     struct bw_http h;
     int head = bw_http_head(recv_buf, recv_n, &h);
@@ -686,7 +700,18 @@ static void step_load(void)
         ld.last_tick = now;
         set_status("Connecting to %s\xc9", ld.u.host);
     }
-    if (ld_state == L_CONNECT) {
+    if (ld_state == L_CONNECT && ld.tls) {
+        int st = NetTLSState(ld.conn);
+        if (!st)
+            return;
+        if (st < 0) {
+            stop_loading(NULL);
+            error_page(ld.url, ld.push, "Can't make a secure connection", NetTLSErrorText(st));
+            return;
+        }
+        ld_state = L_SEND;
+        ld.last_tick = now;
+    } else if (ld_state == L_CONNECT) {
         int st = NetTCPState(ld.conn);
         if (st == kNetEstablished) {
             ld_state = L_SEND;
@@ -702,7 +727,7 @@ static void step_load(void)
     }
     if (ld_state == L_SEND) {
         while (ld.req_sent < ld.req_n) {
-            int k = NetTCPSend(ld.conn, ld.req + ld.req_sent, ld.req_n - ld.req_sent);
+            int k = link_send(ld.req + ld.req_sent, ld.req_n - ld.req_sent);
             if (k == E_AGAIN || k == 0)
                 return;
             if (k < 0) {
@@ -723,9 +748,19 @@ static void step_load(void)
                 finish_load();
                 return;
             }
-            int k = NetTCPReceive(ld.conn, recv_buf + recv_n, (int)(BODY_MAX - recv_n));
+            int k = link_receive(recv_buf + recv_n, (int)(BODY_MAX - recv_n));
             if (k == E_AGAIN)
                 break;
+            if (k == E_CONNRESET && ld.tls && recv_n) {         /* no goodbye: some big sites never say one */
+                finish_load();
+                set_status("The connection ended early: this may not be all of the page.");
+                return;
+            }
+            if (k < 0 && ld.tls) {      /* meddled with, or nothing at all */
+                stop_loading(NULL);
+                error_page(ld.url, ld.push, "The secure connection was broken", NetTLSErrorText(k));
+                return;
+            }
             if (k == 0 || k < 0) {
                 if (k < 0 && !recv_n) {
                     stop_loading(NULL);
@@ -893,17 +928,7 @@ static void go(const char *typed, bool push, const char *post, int32_t want_scro
         open_file_url(&u, url, push);
         return;
     }
-    if (bw_eq(u.scheme, "https")) {
-        char d[BW_URL_MAX + 400], plain[BW_URL_MAX];
-        u.port = 0;
-        ksnprintf(u.scheme, sizeof u.scheme, "http");
-        bw_url_format(&u, plain, sizeof plain);
-        ksnprintf(d, sizeof d, "Secure (https) sites need encryption (TLS), which Ninefold doesn't have yet. "
-                  "Some sites also answer without it: <a href=\"%s\">try %s</a>.", plain, plain);
-        error_page(url, push, "This is a secure site", d);
-        return;
-    }
-    if (!bw_eq(u.scheme, "http")) {
+    if (!bw_eq(u.scheme, "http") && !bw_eq(u.scheme, "https")) {
         char d[200];
         ksnprintf(d, sizeof d, "The browser can't follow %s: links.", u.scheme);
         set_status("%s", d);
@@ -951,7 +976,16 @@ static void go(const char *typed, bool push, const char *post, int32_t want_scro
         ld.req_n = (int)sizeof ld.req - 1;
     ksnprintf(address, sizeof address, "%s", url);
     addr_focus = false;
-    if (NetParseAddress(u.host, &ld.ip)) {
+    if (bw_eq(u.scheme, "https")) {
+        ld.tls = true;
+        ld.conn = NetTLSConnect(u.host, (uint16_t)(u.port ? u.port : 443));
+        if (ld.conn < 0) {
+            error_page(url, push, "Can't make a secure connection", NetTLSErrorText(ld.conn));
+            return;
+        }
+        ld_state = L_CONNECT;
+        ld.last_tick = TickCount();
+    } else if (NetParseAddress(u.host, &ld.ip)) {
         ld.conn = NetTCPConnect(ld.ip, (uint16_t)(u.port ? u.port : 80));
         ld_state = ld.conn >= 0 ? L_CONNECT : L_IDLE;
         if (ld.conn < 0) {

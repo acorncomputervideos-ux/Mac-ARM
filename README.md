@@ -219,6 +219,13 @@ the SD card. There is no Linux underneath, and it is not SheepShaver.
 > Since 0.71 a stress test opens all 14 bundled programs together and
 > quits them, round after round, checking that memory comes back
 > ([docs/COMPAT.md](docs/COMPAT.md#many-programs-at-once-the-stress-test)).
+> New in 0.82: **Tin Cans**, an instant messenger whose friends are played
+> by Claude, by a model on your own PC, or by a simple script when there is no
+> network ([docs/TINCANS.md](docs/TINCANS.md)); **secure connections**, a
+> TLS 1.3 client written from the standards, which also gives the web
+> browser `https://` ([docs/TLS.md](docs/TLS.md)); and three games: **Night
+> Fair** (pinball), **Nine Greens** (miniature golf) and **Lost Cluster** (a
+> mystery told in words) ([docs/NATIVE.md](docs/NATIVE.md)).
 > New in 0.81: **Lightbox** shows PNG, JPEG, GIF and BMP pictures with a
 > slideshow; **Daybook** is a calendar whose reminders come up whatever
 > you are doing; **Gauges** shows how busy the computer is and what is
@@ -342,11 +349,11 @@ JPEG decoder of its own, and they fill the screen.
 
 **Web Browser** (0.49) is on the desktop, above the Bin. It is a small
 browser written for Ninefold, not a port of an existing one
-([docs/BROWSER.md](docs/BROWSER.md)). It reads HTML over plain HTTP with
-Ninefold's own TCP/IP stack. It shows headings, lists, links, simple
+([docs/BROWSER.md](docs/BROWSER.md)). It reads HTML over HTTP, and since
+0.82 HTTPS (TLS 1.3 only), with Ninefold's own TCP/IP stack. It shows headings, lists, links, simple
 tables and forms in Ninefold's fonts, and it opens `.html` files from the
-Finder. There is **no HTTPS yet** (Ninefold has no TLS), and no
-JavaScript, style sheets or pictures. Its start page points to sites
+Finder. There is no
+JavaScript, and there are no style sheets or pictures. Its start page points to sites
 that still serve plain HTTP, such as FrogFind. It works on a real Pi 400
 over Ethernet (0.49.1).
 

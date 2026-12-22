@@ -545,3 +545,21 @@ on. Names that try to climb out of that folder are refused, checksums are
 checked, and the hidden Mac parts that macOS puts in archives go back
 with their files. Encrypted archives and methods other than stored and
 deflated are reported, not unpacked.
+
+## Night Fair, Nine Greens, Lost Cluster and Tin Cans (0.82)
+
+**Night Fair** (`apps/nightfair`) is a pinball table: Z and / (or the
+arrows) are the flippers. **Nine Greens** (`apps/ninegreens`) is nine holes
+of miniature golf for one to four players: pull back from the ball and let
+go; Practice (⌘1 to ⌘9) plays one hole. Both roll the ball with
+`apps/common/phys.h`, in whole numbers. `test_pinball` and `test_golf` play
+them on a PC.
+
+**Lost Cluster** (`apps/lostcluster`) is a mystery told in words, set inside
+an old computer. Type what you would like to do; it has a map, ink pictures,
+hints, Read Aloud, and Keep This Place. `test_story` plays it to the end and
+then types 160,000 odd commands at it.
+
+**Tin Cans** is an instant messenger with AI friends: [TINCANS.md](TINCANS.md).
+Any program can make a secure connection as it does, with the `NetTLS...`
+calls: [TLS.md](TLS.md).

@@ -73,14 +73,17 @@ $(eval $(call nf_app,Unpacker,apps/unpacker/unpacker.c,apps/unpacker/resources.p
 $(eval $(call nf_app,NightFair,apps/nightfair/nightfair.c,apps/nightfair/resources.py))
 $(eval $(call nf_app,NineGreens,apps/ninegreens/ninegreens.c,apps/ninegreens/resources.py))
 $(eval $(call nf_app,LostCluster,apps/lostcluster/lostcluster.c,apps/lostcluster/resources.py))
+$(eval $(call nf_app,TinCans,apps/tincans/tincans.c,apps/tincans/resources.py))
 # programs whose names on the card have a space
 TITLE_NightFair := Night Fair
 TITLE_NineGreens := Nine Greens
 TITLE_LostCluster := Lost Cluster
+TITLE_TinCans := Tin Cans
 title = $(or $(TITLE_$(notdir $(1))),$(notdir $(1)))
-COMMON_APPS := Patience Parrot Lightbox Daybook Gauges Unpacker NightFair NineGreens LostCluster
+COMMON_APPS := Patience Parrot Lightbox Daybook Gauges Unpacker NightFair NineGreens LostCluster TinCans
 $(BUILD)/apps/Daybook.elf: src/toolbox/agenda.h
 $(BUILD)/apps/LostCluster.elf: apps/lostcluster/story.h
+$(BUILD)/apps/TinCans.elf: apps/tincans/talk.h apps/tincans/wire.h apps/tincans/friends.h
 $(BUILD)/apps/NineGreens.elf: apps/ninegreens/course.h apps/common/phys.h
 $(BUILD)/apps/NightFair.elf: apps/nightfair/table.h apps/common/phys.h
 $(COMMON_APPS:%=$(BUILD)/apps/%.elf): apps/common/app.h apps/common/canvas.h
@@ -344,6 +347,10 @@ test: $(TEST_NEEDS)
 	$(BUILD)/tests/test_story
 	$(HOSTCC) -std=gnu11 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined -Isrc/include -Isrc -I. tests/host/test_tls.c src/net/crypto.c src/net/roots.c -o $(BUILD)/tests/test_tls
 	python3 tests/host/test_tls.py $(BUILD)/tests/test_tls
+	$(HOSTCC) -std=gnu11 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined -I. tests/host/test_talk.c -o $(BUILD)/tests/test_talk
+	python3 tests/host/test_talk.py $(BUILD)/tests/test_talk
+	$(HOSTCC) -std=gnu11 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined -Isrc/include -Isrc -I. tests/host/test_wire.c src/net/tls.c src/net/crypto.c src/net/roots.c -o $(BUILD)/tests/test_wire
+	python3 tests/host/test_wire.py $(BUILD)/tests/test_wire
 	@# .zip archives made by Python and zip, unpacked and compared, then damaged (AddressSanitizer + UBSan)
 	$(HOSTCC) -std=gnu11 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined -Isrc/include -Isrc tests/host/test_zip.c src/media/zip.c src/media/inflate.c -o $(BUILD)/tests/test_zip
 	python3 tests/host/mk_zip_tests.py $(BUILD)/tests/zip $(BUILD)/tests/test_zip

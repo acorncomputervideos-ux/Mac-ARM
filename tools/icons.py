@@ -691,6 +691,21 @@ def lostcluster_app():
     return c
 
 
+def tincans_app():
+    """Tin Cans: two tins and the string between them."""
+    c = Art()
+    c.line([(9, 18), (12, 25.5), (17, 27.5), (22, 25), (23.5, 19)], INK, 2.6)
+    c.line([(9, 18), (12, 25.5), (17, 27.5), (22, 25), (23.5, 19)], c8(222, 176, 104), 1.2)
+    for x, y, a, b in ((2, 5, c8(250, 150, 110), c8(206, 82, 56)), (17.5, 2.5, c8(120, 184, 246), c8(48, 104, 190))):
+        c.rect(x, y, x + 12.5, y + 15.5, lin_v(y, y + 16, c8(246, 247, 252), c8(168, 172, 190)), INK, r=1.8)
+        c.rect(x + 0.6, y + 4, x + 11.9, y + 12.6, lin_v(y + 4, y + 13, a, b))
+        c.ellipse(x + 6.25, y + 1.2, 5.6, 1.4, WHITE, INK, w=0.7)
+        c.ellipse(x + 4.1, y + 7.2, 0.9, 1.1, INK)
+        c.ellipse(x + 8.4, y + 7.2, 0.9, 1.1, INK)
+        c.line([(x + 3.8, y + 9.6), (x + 5.4, y + 10.9), (x + 7.2, y + 10.9), (x + 8.8, y + 9.6)], INK, 0.9)
+    return c
+
+
 def lightbox_app():
     """Lightbox: a slide in its mount, held up to the light."""
     c = Art()

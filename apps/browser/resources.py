@@ -42,10 +42,10 @@ file on your disks.</li>
 </ul>
 
 <h3>What it can't do yet</h3>
-<p>There is no secure <tt>https://</tt> (Ninefold has no TLS yet), no
-JavaScript, no style sheets and no pictures: images show their
-description in brackets instead. Most modern sites need HTTPS, so FrogFind
-is the best way in.</p>
+<p>There is no JavaScript, no style sheets and no pictures: images show
+their description in brackets instead. Secure <tt>https://</tt> sites open
+(if they speak TLS 1.3), but many modern ones are blank without
+JavaScript, so FrogFind is still the best way in.</p>
 
 <hr>
 <p><small>Web Browser 1.0 &mdash; original code, in apps/browser. The

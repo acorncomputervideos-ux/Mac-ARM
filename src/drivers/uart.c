@@ -122,10 +122,12 @@ int uart_getc_nonblock(void)
 static void uart_irq(void *arg)
 {
     (void)arg;
+    /* Cleared first: a letter that comes while the others are read asks
+     * again. Cleared last, it could be forgotten, and the port go deaf. */
+    mmio_write(UART_ICR, INT_RX | INT_RT);
     int c;
     while ((c = uart_getc_nonblock()) >= 0)
         event_post(EV_KEY_DOWN, (uint32_t)c);
-    mmio_write(UART_ICR, INT_RX | INT_RT);
 }
 
 void uart_irq_init(void)

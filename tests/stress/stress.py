@@ -36,7 +36,7 @@ import time
 # TEST_PROGRAMS are in Applications' folder Test Programs, which the same
 # window shows when it is opened.
 PROGRAMS = ["Daybook", "Gauges", "Lightbox", "Jotter", "Jukebox", "Lost Cluster", "Night Fair", "Nine Greens", "Tin Cans", "Parrot",
-            "Patience", "Mugshot", "Notes", "Sketch", "Sonar", "Waddlers", "Web Browser"]
+            "Patience", "Mugshot", "Notes", "Shoebox", "Sketch", "Sonar", "Waddlers", "Web Browser"]
 TEST_PROGRAMS = ["Almanac", "Courier", "Gazette", "Interest", "Loom", "Plotter", "Porter", "Poster", "Swatches", "Telegraph"]
 
 LEAK_ALLOWANCE = 64 * 1024              # bytes of growth tolerated over all rounds (caches, fonts)

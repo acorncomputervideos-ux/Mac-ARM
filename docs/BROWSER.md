@@ -144,7 +144,15 @@ from page to page until their memory is needed.
     FrogFind address;
   - the sample card's local pages open from the Finder, and links
     between them work;
-  - the scroll bar works.
+  - the scroll bar works;
+  - resizing the window, Save Page As, and pictures in local pages work;
+  - with a pretend network in place of the real one (not in the repository):
+    tables, colours, pictures, GIFs that move, Find, bookmarks, pop-ups,
+    selecting and copying, a form, a download, and pages that are missing or
+    have moved.
+
+  **Not checked yet:** the Control-click menu, and version 2.0 on a real
+  network.
 
   QEMU's Raspberry Pi machine has no network device Ninefold can drive,
   so there the browser shows its "Not connected" page.

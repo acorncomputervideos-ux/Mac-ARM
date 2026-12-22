@@ -2658,7 +2658,7 @@ static void do_key(const EventRecord *e)
         refresh(WIN_FILES);
         return;
     }
-    if (kind == WIN_FILES && c > ' ' && c < 0x7f) {  /* type a name to select it */
+    if (kind == WIN_FILES && c < 0x7f && (c > ' ' || (c == ' ' && files_typing(e->when)))) {  /* type a name to select it */
         files_type(outer_of(FrontWindow()), (char)c, e->when);
         sync_controls(WIN_FILES);
         refresh(WIN_FILES);

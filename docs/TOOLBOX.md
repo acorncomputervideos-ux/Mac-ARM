@@ -23,8 +23,8 @@ and read and write Toolbox data structures directly. Ninefold therefore
 keeps every structure that applications can see in *guest memory*, in the
 exact Mac layout:
 
-- `toolbox_init()` reserves 112 MB of RAM at boot: a 96 MB system zone
-  from `0x10000` (32 MB before 0.79), then the screen's pixels at `0x6000000`. Guest address 0 is its
+- `toolbox_init()` reserves 208 MB of RAM at boot: a 192 MB system zone
+  from `0x10000` (32 MB before 0.79, 96 MB before 0.82), then the screen's pixels at `0xc000000`. Guest address 0 is its
   first byte; native code reaches guest address `a` as `G(a)`.
 - Guest addresses below `0x10000` are kept free for the low-memory globals
   that classic code expects.

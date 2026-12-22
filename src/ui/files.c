@@ -2124,16 +2124,18 @@ void files_arrow(rect_t r, int dir)
     ren_at = 0;
 }
 
+static uint32_t typed_last;
+static int typed_n;
+/* A name is being typed: then a space is part of it ("Tin Cans"). */
+bool files_typing(uint32_t when) { return typed_n && when - typed_last <= 60; }
 void files_type(rect_t r, char c, uint32_t when)
 {
     static char typed[32];
-    static uint32_t last;
-    static int n;
-    if (when - last > 60 || n == (int)sizeof typed - 1)    /* a pause of a second starts again */
-        n = 0;
-    last = when;
-    typed[n++] = c;
-    typed[n] = 0;
+    if (when - typed_last > 60 || typed_n == (int)sizeof typed - 1)    /* a pause of a second starts again */
+        typed_n = 0;
+    typed_last = when;
+    typed[typed_n++] = c;
+    typed[typed_n] = 0;
     /* the first item whose name, by name, is at or after what was typed */
     int best = SEL_NOTHING;
     for (int i = 0; i < nents; i++) {

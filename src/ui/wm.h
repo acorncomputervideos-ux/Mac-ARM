@@ -46,6 +46,7 @@ void files_set_sort(enum files_sort by);
  * with them, or the one after; Command-Up opens the enclosing folder. */
 void files_arrow(rect_t r, int dir);
 void files_type(rect_t r, char c, uint32_t when);
+bool files_typing(uint32_t when);        /* a name is being typed: a space belongs to it */
 bool files_enclosing(void);
 enum files_view files_get_view(void);
 void files_set_view(enum files_view v);        /* saved in settings.txt */

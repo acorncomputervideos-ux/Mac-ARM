@@ -1067,13 +1067,30 @@ static void fourcc(char *b, uint32_t t)
  * to open (doc, or NULL). */
 static void note_recent(const char *path);
 
+static bool mentions_memory(const char *s)
+{
+    for (; *s; s++)
+        if (s[0] == 'm' && s[1] == 'e' && s[2] == 'm' && s[3] == 'o' && s[4] == 'r' && s[5] == 'y')
+            return true;
+    return false;
+}
+
 static void launch_doc(const char *path, const char *doc, const char *shown)
 {
     char why[120];
     set_msg(C_SHADOW, "Opening \"%s\"...%s", shown, "");
-    if (proc_open(path, doc, why, sizeof why))
+    if (proc_open(path, doc, why, sizeof why)) {
         set_msg(C_ERROR, "Can't open \"%s\": %s.", shown, why);
-    else {
+        /* An alert too, as the Finder gave: the status line is easy to
+         * miss (most often, "not enough memory" with many programs open). */
+        char msg[220];
+        Str255 t;
+        ksnprintf(msg, sizeof msg, "\"%s\" can't be opened, because %s.%s", shown, why,
+                  mentions_memory(why) ? " Quit a program you aren't using, then try again." : "");
+        c2pstr_copy(t, msg);
+        ParamText(t, NULL, NULL, NULL);
+        StopAlert(FINDER_ID + 2, NULL);                 /* the desktop's error alert */
+    } else {
         set_msg(C_SHADOW, "Opened \"%s\".%s", shown, "");
         note_recent(doc ? doc : path);
     }

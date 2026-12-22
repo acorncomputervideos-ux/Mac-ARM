@@ -13,7 +13,7 @@
 #define FM_PATH   512
 #define MAX_DIRS  4096
 #define MAX_WDS   64
-#define MAX_FCBS  48
+#define MAX_FCBS  128                   /* refnums up to 2 + 94 * 127, well inside 16 bits (0.79: was 48) */
 #define WD_BASE   (-32000)
 #define FCB_FIRST 2
 #define FCB_STEP  94                    /* an HFS FCB's length: refnums look like the Mac's */

@@ -288,19 +288,32 @@ static bool wl_on(bool on)
     return mbox_tag(TAG_SET_GPIO_STATE, &gpio, &state, 2);
 }
 
-int sdio_host_init(struct sdio_bus **out)
+int sdio_host_init(struct sdio_bus **out, int attempt)
 {
     if (board.soc != SOC_BCM2711)
         return E_NODEV;
+    /* Later attempts are gentler: longer power-off and settling, a slower
+     * clock and, last, a one-bit bus. */
+    static const struct { uint32_t off_us, on_us, hz; bool wide; } tries[] = {
+        { 20000, 150000, 25000000, true },
+        { 200000, 400000, 10000000, true },
+        { 500000, 800000, 5000000, false },
+    };
+    if (attempt < 0)
+        attempt = 0;
+    if (attempt > 2)
+        attempt = 2;
+    uint32_t off_us = tries[attempt].off_us, on_us = tries[attempt].on_us, hz_run = tries[attempt].hz;
+    bool wide = tries[attempt].wide;
     base = mmio_base + 0x300000;
     route_pins();
 
     /* Power-cycle the chip so it starts from reset. */
     if (!wl_on(false))
         kprintf("sdio: cannot set WL_ON (firmware GPIO expander)\n");
-    delay_us(20000);
+    delay_us(off_us);
     wl_on(true);
-    delay_us(150000);
+    delay_us(on_us);
 
     host_version = (uint8_t)((rd(SLOTISR_VER) >> 16) & 0xFF);
     wr(CONTROL2, 0);
@@ -327,8 +340,10 @@ int sdio_host_init(struct sdio_bus **out)
 
     /* Identification: CMD0, then CMD5 until the card reports ready. */
     send_cmd(0, CMD_RSP_NONE, 0, 0);
-    if ((r = send_cmd(5, R4, 0, 0)))
+    if ((r = send_cmd(5, R4, 0, 0))) {
+        kprintf("sdio: no answer to CMD5 (%d): the chip is not powered or not on GPIO 34-39\n", r);
         return r == E_TIMEOUT ? E_NOMEDIUM : r;
+    }
     uint32_t ocr = rd(RESP0) & 0x00FFFFFF;
     uint64_t end = timer_us() + 1000000;
     for (;;) {
@@ -350,13 +365,18 @@ int sdio_host_init(struct sdio_bus **out)
     uint8_t v = 0;
     if ((r = cmd52(&bus, 0, SDIO_CCCR_IF, false, 0, &v)))
         return r;
-    if ((r = cmd52(&bus, 0, SDIO_CCCR_IF, true, (uint8_t)((v & ~3) | SDIO_IF_4BIT | SDIO_IF_CD_DISABLE), NULL)))
+    if ((r = cmd52(&bus, 0, SDIO_CCCR_IF, true,
+                   (uint8_t)((v & ~3) | (wide ? SDIO_IF_4BIT : 0) | SDIO_IF_CD_DISABLE), NULL)))
         return r;
-    wr(CONTROL0, rd(CONTROL0) | C0_DATA_4BIT);
-    if ((r = set_clock(25000000)))
+    if (wide)
+        wr(CONTROL0, rd(CONTROL0) | C0_DATA_4BIT);
+    else
+        wr(CONTROL0, rd(CONTROL0) & ~C0_DATA_4BIT);
+    if ((r = set_clock(hz_run)))
         return r;
 
-    kprintf("sdio: card ready (RCA %x, base clock %u MHz)\n", rca, base_hz / 1000000);
+    kprintf("sdio: card ready (RCA %x, OCR %06x, %s bus at %u MHz, base clock %u MHz, attempt %d)\n", rca, ocr,
+            wide ? "4-bit" : "1-bit", hz_run / 1000000, base_hz / 1000000, attempt + 1);
     bus.cmd52 = cmd52;
     bus.cmd53 = cmd53;
     *out = &bus;

@@ -219,6 +219,13 @@ the SD card. There is no Linux underneath, and it is not SheepShaver.
 > Since 0.71 a stress test opens all 14 bundled programs together and
 > quits them, round after round, checking that memory comes back
 > ([docs/COMPAT.md](docs/COMPAT.md#many-programs-at-once-the-stress-test)).
+> New in 0.79: up to 31 programs open together (15 before: a stress test
+> with 17 found three small fixed limits in the Toolbox), three times the
+> memory for programs (96 MB, up from 32), and an alert, as Mac OS gave,
+> when a program can't be opened. `ninefold/log.txt` now starts with a
+> hardware summary, the one file to send when something doesn't work on
+> a Pi, and Wi-Fi tries three times, each more gently, to start
+> ([docs/HARDWARE-SETUP.md](docs/HARDWARE-SETUP.md)).
 > New in 0.78: **Jukebox**, a music player of Ninefold's own: MP3 files
 > (its own fixed-point decoder, gapless), a library of songs, artists and
 > albums from their tags, search, playlists, internet radio (stations by

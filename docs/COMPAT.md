@@ -518,7 +518,7 @@ memory, using `addr2line` on `build/kernel8.elf`.
 python3 tests/stress/stress.py --rounds 5 --out build/stress
 ```
 
-It takes about three and a half minutes a round with the 14 bundled
+It takes about three and a half minutes a round with the 14 (since 0.79, 17) bundled
 68k and native programs. That is too long for `make test`, so it is run
 on its own.
 
@@ -539,3 +539,25 @@ launches, about 17 minutes):
   forward landed in Plotter's window. The test then sent Command-O to
   Plotter, and Porter didn't open. This was the test's mistake: it now
   brings the Finder forward from the Application menu.
+
+What it found at 0.79 (17 programs: the 14 above and Jukebox, Mugshot
+and Waddlers):
+- Only 15 started, whatever the order. Three fixed-size tables in the
+  Toolbox ran out: 16 open resource files (the built-in ones, the System
+  file and one for each running program), 15 programs in the Process
+  Manager, and 48 open files in the File Manager. Mac OS had none of these
+  small limits. 0.79 allows 128 resource files, 31 programs and 128 open
+  files. When the resource file table was full, the Finder couldn't even
+  read the program to see that it was one, so it showed the file's
+  description instead of opening it, with no message.
+- A program that can't be opened now gets an alert, as on Mac OS, not
+  only a line in the window's status bar. When the reason is memory, the
+  alert suggests quitting a program first.
+- The memory for programs (the system zone, where each one's partition
+  lives) is now 96 MB, up from 32 MB. Seventeen programs used about
+  19 MB of it, so there is room for more, and for bigger ones.
+- Plotter spends a few seconds drawing before it asks for events, and a
+  menu click made during that time is lost, as on Mac OS. The test now
+  tries a launch a second time before it calls it a failure.
+- Memory still comes back to the same figures after every round: no
+  leaks, and no crashes.

@@ -53,6 +53,14 @@ the Network control panel also names the step it stopped at. Since
 carries no sound) and, five seconds after sound starts, whether it is
 still flowing to the screen.
 
+Since 0.79 the log starts with a short **hardware summary**: the board,
+then one line each for Wi-Fi, the network, sound and USB, saying what
+works and, for what doesn't, why. If something doesn't work on your Pi,
+`ninefold/log.txt` is the one file to send. Wi-Fi now also tries three
+times to start, each time more gently (a longer power cycle, a slower
+bus clock, last a one-bit bus), and the log names the step each attempt
+stopped at.
+
 ## 5. Serial console (strongly recommended)
 
 From milestone 5 the built-in keyboard and a USB mouse should work on a

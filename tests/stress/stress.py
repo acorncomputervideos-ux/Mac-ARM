@@ -35,8 +35,8 @@ import time
 # (type-to-select) and as the Process Manager logs them. Native, 68k and
 # PowerPC programs (the PowerPC ones are in the Applications/PowerPC folder
 # and are launched in their own pass).
-PROGRAMS = ["Almanac", "Courier", "Gazette", "Interest", "Jotter", "Loom", "Notes", "Plotter",
-            "Porter", "Poster", "Sketch", "Sonar", "Swatches", "Telegraph"]
+PROGRAMS = ["Almanac", "Courier", "Gazette", "Interest", "Jotter", "Jukebox", "Loom", "Mugshot", "Notes", "Plotter",
+            "Porter", "Poster", "Sketch", "Sonar", "Swatches", "Telegraph", "Waddlers"]
 PPC_PROGRAMS = []
 
 LEAK_ALLOWANCE = 64 * 1024              # bytes of growth tolerated over all rounds (caches, fonts)
@@ -240,17 +240,26 @@ def main():
                 # the Finder in front (from the Application menu: a click on the desktop
                 # can land in a program's window), its Applications window selected by
                 # its title bar, the program chosen by its name, then opened
-                s.app_menu_item(0)
-                time.sleep(1)
-                s.go(400, 74)
-                s.click()
-                mark = s.mark()
-                s.type(name)
-                s.command("o")
-                if s.wait_for(r'process: "%s"[^\n]*loaded' % re.escape(name), mark, 30):
+                # A second try if the first didn't take: a program still busy
+                # (Plotter draws for seconds before it asks for events) misses
+                # a quick menu click, as on Mac OS, where the click is lost too.
+                ok = False
+                for attempt in range(2):
+                    s.app_menu_item(0)
+                    time.sleep(1 + 4 * attempt)
+                    s.go(400, 74)
+                    s.click()
+                    mark = s.mark()
+                    s.type(name)
+                    s.command("o")
+                    if s.wait_for(r'process: "%s"[^\n]*loaded' % re.escape(name), mark, 30 if attempt else 15):
+                        ok = True
+                        break
+                if ok:
                     started += 1
                 else:
                     problems.append("round %d: %s did not start" % (r, name))
+                    s.shot("round%d-nostart-%s" % (r, name))     # what the screen shows instead
                 time.sleep(3)
             if r == 1 or r == a.rounds:
                 s.shot("round%d-all" % r)

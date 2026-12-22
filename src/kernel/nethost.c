@@ -142,25 +142,46 @@ static const struct cyw43_platform wifi_plat = {
     .input = net_input,
 };
 
+static const char *wifi_fail_step;     /* where the last attempt stopped (the hardware report) */
+static int wifi_fail_code;
+
 static void wifi_start(void)
 {
     struct sdio_bus *bus;
     set_note("starting the Wi-Fi chip");
-    int r = sdio_host_init(&bus);
-    if (r) {
-        kprintf("wifi: no SDIO card (%d)\n", r);
-        set_note("no Wi-Fi chip answered");
+    int r = 0;
+    for (int attempt = 0; attempt < 3; attempt++) {
+        if (attempt) {
+            kprintf("wifi: trying again, more gently (attempt %d of 3)\n", attempt + 1);
+            set_note("starting the Wi-Fi chip (trying again)");
+        }
+        r = sdio_host_init(&bus, attempt);
+        if (r == E_NODEV)
+            break;
+        if (r) {
+            kprintf("wifi: no SDIO card (%d) on attempt %d\n", r, attempt + 1);
+            wifi_fail_step = "finding the chip on the SDIO bus";
+            continue;
+        }
+        r = cyw43_init(bus, &wifi_plat);
+        if (r == 0 || r == E_NOENT)
+            break;
+        wifi_fail_step = cyw43_step();
+        kprintf("wifi: did not start (%d) while %s, attempt %d\n", r, cyw43_step(), attempt + 1);
+    }
+    wifi_fail_code = r;
+    if (r == E_NODEV && !wifi_fail_step) {
+        set_note("no Wi-Fi chip on this board");
         return;
     }
-    r = cyw43_init(bus, &wifi_plat);
     if (r == E_NOENT) {
         set_note("no firmware: put brcm/ from scripts/fetch-firmware.sh on the card");
         return;
     }
     if (r) {
-        char note[96];
-        kprintf("wifi: did not start (%d) while %s\n", r, cyw43_step());
-        ksnprintf(note, sizeof note, "the Wi-Fi chip did not start (%d, %s)", r, cyw43_step());
+        char note[120];
+        ksnprintf(note, sizeof note, "the Wi-Fi chip did not start (%d, %s)", r,
+                  wifi_fail_step ? wifi_fail_step : "?");
         set_note(note);
         return;
     }

@@ -37,6 +37,7 @@ struct sdio_bus {
 #define SDIO_CCCR_SPEED     0x13
 #define SDIO_FBR_BLKSIZE(fn) (0x100 * (fn) + 0x10)
 
-/* The Pi's controller: powers the chip (WL_ON), brings the card up,
- * 4-bit, 25 MHz. 0 or an E_ code. */
-int sdio_host_init(struct sdio_bus **out);
+/* The Pi's controller: powers the chip (WL_ON) and brings the card up.
+ * Attempt 0: 4-bit, 25 MHz; 1: 4-bit, 10 MHz, longer power cycle; 2:
+ * 1-bit, 5 MHz, longer still. 0 or an E_ code. */
+int sdio_host_init(struct sdio_bus **out, int attempt);

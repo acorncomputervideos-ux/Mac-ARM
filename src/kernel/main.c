@@ -46,7 +46,28 @@ static void save_log(void)
     char *buf = kmalloc(65536);
     if (!buf)
         return;
-    size_t n = klog_copy(buf, 65536);
+    /* A summary first, so the answer is in the first lines (and the
+     * whole log after it). */
+    static struct wifi_status ws;
+    wifi_get_status(&ws);
+    int h = ksnprintf(buf, 2048,
+                      "Ninefold %s hardware summary (send this file if something doesn't work)\n"
+                      "  Board:    %s, rev %x, %u MB, firmware %x\n"
+                      "  Wi-Fi:    %s%s%s\n"
+                      "  Network:  %s\n"
+                      "  Sound:    %s\n"
+                      "  USB:      %s\n"
+                      "  Uptime:   %u s\n"
+                      "----------------------------------------------------------------\n",
+                      NINEFOLD_VERSION, board.model ? board.model : "?", board.revision, board.ram_mb,
+                      board.fw_revision,
+                      ws.present ? "running, " : (ws.note[0] ? ws.note : "not started"),
+                      ws.present ? ws.chip : "", ws.present && ws.ssid[0] ? " (joined or joining a network)" : "",
+                      net_status ? net_status : "?", audio_status ? audio_status : "?",
+                      usb_status ? usb_status : "?", (unsigned)(timer_us() / 1000000));
+    if (h < 0 || h > 2047)
+        h = 0;
+    size_t n = (size_t)h + klog_copy(buf + h, 65536 - (size_t)h);
     int r = vfs_write_file("/boot/ninefold/log.txt", buf, (uint32_t)n);
     kfree(buf);
     if (r)

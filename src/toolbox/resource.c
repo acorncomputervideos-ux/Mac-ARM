@@ -14,7 +14,7 @@
 #include "toolbox/resource.h"
 #include "kprintf.h"
 
-#define MAX_FILES 16
+#define MAX_FILES 128                   /* open resource files: each running program keeps its own open (0.79: was 16) */
 #define M_FILEREF    20
 #define M_ATTRS      22
 #define M_TYPELIST   24

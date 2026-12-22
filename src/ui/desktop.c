@@ -75,6 +75,8 @@
 #include "clock.h"
 #include "mac68k/mac68k.h"
 #include "ui/iconpos.h"
+#include "ui/drawers.h"
+#include "share.h"
 
 /* ---- State --------------------------------------------------------------- */
 static uint64_t g_boot_el;
@@ -98,11 +100,11 @@ enum { MENU_APPLE = 128, MENU_FILE, MENU_EDIT, MENU_VIEW, MENU_SPECIAL, MENU_HEL
 enum { I_BALLOONS = 1 };                        /* Help menu */
 enum { MENU_LABEL = 134, I_LABEL_NONE = 1, I_LABEL_FIRST = 3 };   /* Label (0.72): item - 2 = colour */
 enum { I_ABOUT = 1, I_APPEARANCE = 3, I_DATETIME = 4, I_DESKSET = 5, I_KEYBOARD = 6, I_LAUNCHER = 7,
-       I_NETWORK = 8, I_SOUND = 9, I_WIFI = 10, I_CHOOSER = 12 };
+       I_NETWORK = 8, I_SHARING = 9, I_SOUND = 10, I_WIFI = 11, I_CHOOSER = 13 };
 enum { I_NEW_FOLDER = 1, I_OPEN = 2, I_OPEN_VOLUME = 3, I_GET_INFO = 5, I_DUPLICATE = 6, I_MAKE_ALIAS = 7,
        I_FIND = 9, I_FIND_AGAIN = 10, I_MOVE_TO_BIN = 12, I_PUT_AWAY = 13, I_CLOSE = 15 };
 enum { I_AS_ICONS = 1, I_AS_LIST = 2, I_BY_NAME = 4, I_BY_KIND = 7, I_CLEAN_UP = 9 };
-enum { I_CUT = 3, I_COPY = 4, I_PASTE = 5, I_SELECT_ALL = 7 };
+enum { I_UNDO = 1, I_CUT = 3, I_COPY = 4, I_PASTE = 5, I_SELECT_ALL = 7 };
 enum { I_EMPTY_BIN = 1, I_EJECT = 2, I_MEMTEST = 3, I_CPU = 4, I_PDEMO = 5, I_QDDEMO = 6, I_PET = 8, I_EYES = 9,
        I_SLEEP = 11, I_RESTART = 12, I_SHUTDOWN = 13 };
 /* dialogs and alerts (tools/mkrom.py: FINDER_ID, in the system's range of IDs) */
@@ -611,8 +613,10 @@ static void draw_content(int kind, rect_t r)
     case WIN_SOUND:   soundpanel_draw(r); break;
     case WIN_NETWORK: netpanel_draw(r); break;
     case WIN_WIFI: wifipanel_draw(r); break;
+    case WIN_SHARING: sharepanel_draw(r); break;
     case WIN_LAUNCHER: launcher_draw(r); break;
     case WIN_CHOOSER: chooser_draw(r); break;
+    case WIN_DRAWER: drawer_draw(window_content(r)); break;
     case WIN_CPU:     draw_cpu(r); break;
     case WIN_DEMO:    draw_demo(r); break;
     default:          draw_window_frame(r, ""); break;
@@ -831,10 +835,16 @@ static void hide_kind(int kind)
 
 /* Windows are hidden, not disposed, so they reopen where they were. */
 static void with_files_port(void (*fn)(bool), bool arg);
+static void close_drawer(bool gently);
 
 static void close_window(WindowPtr w)
 {
     int kind = kind_of(w);
+    if (kind == WIN_DRAWER) {
+        snd_ui(SND_UI_CLOSE);
+        close_drawer(true);
+        return;
+    }
     if (kind == WIN_TEXT || kind == WIN_PICTURE)
         viewer_close();
     if (kind == WIN_FILES && files_renaming())
@@ -992,6 +1002,9 @@ static rect_t desk_slot(int k)
     int rows = desk_rows();
     return R(screen.w - 80 - 90 * (k / rows + 1), MENU_H + 20 + (k % rows) * 70, 64, 56);
 }
+
+static void error_alert(const char *msg);
+static void redraw_now(WindowPtr w);
 
 static bool overlaps(rect_t a, rect_t b)
 {
@@ -1156,6 +1169,7 @@ static void draw_desktop(void)
     bool full = files_bin_count() > 0;
     draw_rom_icon(SEL_BIN, full ? IC_BIN_FULL : IC_BIN_EMPTY, full ? &bin_full_pm : &bin_pm, "Bin");
     ctlstrip_draw();
+    drawers_draw();
 }
 
 static void paint_desk_rect(const Rect *g, void *ctx)
@@ -1175,6 +1189,65 @@ static void paint_desk(RgnHandle rgn)
 static void repaint_desktop(void)
 {
     PaintOne(0, GetGrayRgn());
+}
+
+/* The bottom edge, where the drawers' tabs are. */
+static void repaint_tabs(void)
+{
+    RgnHandle r = NewRgn();
+    SetRectRgn(r, 0, (int16_t)(screen.h - DRAWER_TAB_H), (int16_t)screen.w, (int16_t)screen.h);
+    PaintOne(0, r);
+    DisposeRgn(r);
+}
+
+/* ---- Drawers (0.86; src/ui/drawers.c) ----
+ * The open one is a plain window that stands on the bottom of the screen;
+ * it goes down again when anything else comes to the front. */
+static void slide(WindowPtr w, rect_t r, bool up)
+{
+    enum { STEPS = 9 };
+    for (int i = 1; i <= STEPS; i++) {
+        int k = up ? STEPS - i : i, y = r.y + (r.h - 20) * k * k / (STEPS * STEPS);     /* slower at the top */
+        MoveWindow(w, (int16_t)r.x, (int16_t)y, false);
+        redraw_now(w);
+        uint64_t t = timer_us();
+        while (timer_us() - t < 14000)
+            thread_yield();
+    }
+}
+
+static void close_drawer(bool gently)
+{
+    WindowPtr w = wins[WIN_DRAWER];
+    if (!w)
+        return;
+    if (gently && wm_is_visible(w))
+        slide(w, drawer_rect(), false);
+    wins[WIN_DRAWER] = 0;
+    DisposeWindow(w);
+    drawer_closed();
+    repaint_tabs();
+}
+
+static void open_drawer(int i)
+{
+    close_drawer(false);
+    if (!drawer_open(i)) {
+        error_alert("That drawer's folder can't be opened.");
+        return;
+    }
+    rect_t r = drawer_rect();
+    Rect b = { (int16_t)(r.y + r.h - 20), (int16_t)r.x, (int16_t)(r.y + 2 * r.h - 20), (int16_t)(r.x + r.w) };
+    WindowPtr w = NewCWindow(0, &b, (const uint8_t *)"\000", false, plainDBox, kFirstWindowOfClass, false, WIN_DRAWER);
+    if (!w) {
+        drawer_closed();
+        return;
+    }
+    wins[WIN_DRAWER] = w;
+    snd_ui(SND_UI_OPEN);
+    SelectWindow(w);
+    ShowWindow(w);
+    slide(w, r, true);
 }
 
 /* The column of icons at the right (volumes come and go there). */
@@ -1650,6 +1723,14 @@ static void adjust_menus(void)
     }
     MenuHandle ed = GetMenuHandle(MENU_EDIT);
     if (ed) {
+        const char *un = files_undo_name();
+        Str255 t;
+        c2pstr_copy(t, un ? un : "Undo");
+        SetMenuItemText(ed, I_UNDO, t);
+        if (un)
+            EnableItem(ed, I_UNDO);
+        else
+            DisableItem(ed, I_UNDO);
         if (kind_of(FrontWindow()) == WIN_FILES)
             EnableItem(ed, I_SELECT_ALL);
         else
@@ -1703,7 +1784,7 @@ static void do_command(int32_t choice)
         open_kind(item == I_DESKSET ? WIN_DESKSET : item == I_KEYBOARD ? WIN_KEYBOARD
                   : item == I_DATETIME ? WIN_DATETIME : item == I_APPEARANCE ? WIN_APPEARANCE
                   : item == I_SOUND ? WIN_SOUND : item == I_NETWORK ? WIN_NETWORK
-                  : item == I_WIFI ? WIN_WIFI : item == I_LAUNCHER ? WIN_LAUNCHER
+                  : item == I_WIFI ? WIN_WIFI : item == I_SHARING ? WIN_SHARING : item == I_LAUNCHER ? WIN_LAUNCHER
                   : item == I_CHOOSER ? WIN_CHOOSER : WIN_ABOUT);
         break;
     case MENU_FILE:
@@ -1753,7 +1834,14 @@ static void do_command(int32_t choice)
         }
         break;
     case MENU_EDIT:
-        if (item == I_SELECT_ALL && kind_of(FrontWindow()) == WIN_FILES) {
+        if (item == I_UNDO && files_undo_name()) {
+            files_undo();
+            update_title(WIN_FILES);
+            sync_controls(WIN_FILES);
+            refresh(WIN_FILES);
+            desk_rescan();
+            repaint_icons();
+        } else if (item == I_SELECT_ALL && kind_of(FrontWindow()) == WIN_FILES) {
             files_select_all();
             refresh(WIN_FILES);
         } else if ((item == I_CUT || item == I_COPY) && kind_of(FrontWindow()) == WIN_FILES && !files_renaming()) {
@@ -1942,6 +2030,8 @@ static void marquee(WindowPtr w, rect_t r, Point p)
     refresh(WIN_FILES);
 }
 
+static void drawer_click(WindowPtr w, rect_t c, Point p, Point gp, uint32_t when);
+
 static void content_click(WindowPtr w, Point p, uint32_t when)
 {
     int kind = kind_of(w);
@@ -1973,6 +2063,7 @@ static void content_click(WindowPtr w, Point p, uint32_t when)
             if (drag_begins(w, p)) {
                 k = files_drag(r, p.h, p.v, gp.h - p.h, gp.v - p.v);
                 desk_rescan();                  /* dropped on the desktop? */
+                repaint_tabs();                 /* or a new drawer */
                 repaint_icons();                /* the Bin may be full now */
             } else {
                 files_click_up();
@@ -2014,6 +2105,10 @@ static void content_click(WindowPtr w, Point p, uint32_t when)
         if (netpanel_click(r, p.h, p.v))
             refresh(WIN_NETWORK);
         break;
+    case WIN_SHARING:
+        if (sharepanel_click(r, p.h, p.v))
+            refresh(WIN_SHARING);
+        break;
     case WIN_WIFI:
         if (wifipanel_click(r, p.h, p.v))
             refresh(WIN_WIFI);
@@ -2021,6 +2116,9 @@ static void content_click(WindowPtr w, Point p, uint32_t when)
     case WIN_CHOOSER:
         if (chooser_click(r, p.h, p.v))
             refresh(WIN_CHOOSER);
+        break;
+    case WIN_DRAWER:
+        drawer_click(w, window_content(r), p, gp, when);
         break;
     case WIN_LAUNCHER: {                        /* one click opens (0.72) */
         int b = launcher_hit(r, p.h, p.v);
@@ -2064,8 +2162,22 @@ static void content_click(WindowPtr w, Point p, uint32_t when)
 int desktop_drop_target(int gx, int gy, char *dir, int cap)
 {
     WindowPtr w;
-    if (FindWindow((Point){ (int16_t)gy, (int16_t)gx }, &w) != inDesk)
+    int part = FindWindow((Point){ (int16_t)gy, (int16_t)gx }, &w);
+    if (part == inContent && kind_of(w) == WIN_DRAWER) {    /* a folder in the open drawer, else the drawer's */
+        rect_t c = drawer_rect();
+        int k = drawer_item_at(c, gx, gy);
+        if (!drawer_item_folder(k) || !drawer_item_path(k, dir, cap))
+            ksnprintf(dir, (size_t)cap, "%s", drawers_path(drawer_showing()));
+        return DROP_DESKTOP;
+    }
+    if (part != inDesk)
         return DROP_NONE;
+    if (drawers_hit(gx, gy) >= 0) {
+        ksnprintf(dir, (size_t)cap, "%s", drawers_path(drawers_hit(gx, gy)));
+        return DROP_DESKTOP;
+    }
+    if (drawers_edge(gx, gy))
+        return DROP_DRAWER;
     if (rect_contains(icon_rect(SEL_BIN), gx, gy))
         return DROP_BIN;
     for (int i = 0; i < desk_icons(); i++) {
@@ -2122,7 +2234,7 @@ static bool finder_folder(int gx, int gy, char *dir, int cap)
         SetPort(save);
         return files_folder_at(outer_of(w), g.h, g.v, dir, cap);
     }
-    if (part != inDesk)
+    if (part != inDesk && !(part == inContent && kind_of(w) == WIN_DRAWER))
         return false;
     int where = desktop_drop_target(gx, gy, dir, cap);
     if (where == DROP_BIN)                      /* files only: the Drag Manager sees to that (0.68) */
@@ -2186,6 +2298,10 @@ static void finder_hilite(int gx, int gy, bool on)
                     box = icon_rect(SEL_DESK + k);
                     want = true;
                 }
+            if (!want && where == DROP_DESKTOP && drawers_hit(gx, gy) >= 0) {
+                box = drawers_tab(drawers_hit(gx, gy));
+                want = true;
+            }
         }
         if (want)
             SetRect(&r, (int16_t)box.x, (int16_t)box.y, (int16_t)(box.x + box.w), (int16_t)(box.y + box.h));
@@ -2278,14 +2394,14 @@ static void bin_desk_item(int k)
     refresh(WIN_FILES);
 }
 
-/* A desktop item dragged: into a program's window (the Drag Manager), the
- * Bin, a disk, a folder on the desktop or in a Files window. */
-static void drag_desk_item(int k, Point start)
+/* An item dragged from the desktop (item k of it) or from the open drawer
+ * (k < 0): into a program's window (the Drag Manager), the Bin, a disk, a
+ * folder on the desktop, a drawer or a Files window. `ir`: its icon, on
+ * the screen. */
+static void drag_item(const char *path, rect_t ir, int k, Point start)
 {
     static char paths[1][256];
-    if (!desk_path(k, paths[0], sizeof paths[0]))
-        return;
-    rect_t ir = icon_rect(SEL_DESK + k);
+    ksnprintf(paths[0], sizeof paths[0], "%s", path);
     RgnHandle o = NewRgn();
     SetRectRgn(o, (int16_t)ir.x, (int16_t)ir.y, (int16_t)(ir.x + ir.w), (int16_t)(ir.y + ir.h));
     Point end = start;
@@ -2305,15 +2421,31 @@ static void drag_desk_item(int k, Point start)
     char dir[300], here[300];
     int where = desktop_drop_target(ex, ey, dir, sizeof dir);
     if (where == DROP_BIN) {
-        bin_desk_item(k);
+        if (k >= 0) {
+            bin_desk_item(k);
+            return;
+        }
+        files_bin_paths(paths, 1);
+        repaint_icons();
+        refresh(WIN_FILES);
+        return;
+    }
+    if (where == DROP_DRAWER) {                 /* the bottom of the screen: a folder becomes a drawer */
+        const char *why = drawers_add(paths[0], ex);
+        if (why) {
+            char m[80];
+            ksnprintf(m, sizeof m, "That can't be a drawer: %s", why);
+            error_alert(m);
+        }
+        repaint_tabs();
         return;
     }
     desk_folder(here, sizeof here);
-    if (where == DROP_DESKTOP && (!strcmp(dir, here) || !strcmp(dir, paths[0]))) {
+    int h = MAX(0, MIN(ir.x + (int16_t)(off & 0xffff), screen.w - 64));
+    int v = MAX(MENU_H + 2, MIN(ir.y + (int16_t)(off >> 16), screen.h - 56));
+    if (k >= 0 && where == DROP_DESKTOP && (!strcmp(dir, here) || !strcmp(dir, paths[0]))) {
         /* moved on the desktop: it stays where it was put */
         rect_t was = desk[k].r;
-        int h = MAX(0, MIN(was.x + (int16_t)(off & 0xffff), screen.w - 64));
-        int v = MAX(MENU_H + 2, MIN(was.y + (int16_t)(off >> 16), screen.h - 56));
         iconpos_set(paths[0], (int16_t)h, (int16_t)v);
         iconpos_save();
         RgnHandle old = NewRgn();
@@ -2324,16 +2456,101 @@ static void drag_desk_item(int k, Point start)
         repaint_icons();
         return;
     }
-    bool go = where == DROP_VOLUME || (where == DROP_DESKTOP && strcmp(dir, here) && strcmp(dir, paths[0]));
+    bool go = where == DROP_VOLUME || (where == DROP_DESKTOP && strcmp(dir, paths[0]));
     if (where == DROP_NONE && finder_folder(ex, ey, dir, sizeof dir) && strcmp(dir, MAC68K_BIN_DIR))
         go = true;                              /* a Files window */
     if (!go)
         return;
     rect_t r = wins[WIN_FILES] ? outer_of(wins[WIN_FILES]) : R(100, 100, 400, 300);
     files_take(r, dir, paths, 1);
+    if (k < 0 && where == DROP_DESKTOP && !strcmp(dir, here)) {
+        char at[600];
+        const char *name = paths[0];
+        for (const char *c = paths[0]; *c; c++)
+            if (*c == '/' && c[1])
+                name = c + 1;
+        ksnprintf(at, sizeof at, "%s/%s", here, name);
+        iconpos_set(at, (int16_t)h, (int16_t)v);
+        iconpos_save();
+    }
     desk_rescan();
     repaint_icons();
     refresh(WIN_FILES);
+}
+
+static void drag_desk_item(int k, Point start)
+{
+    char path[256];
+    if (desk_path(k, path, sizeof path))
+        drag_item(path, icon_rect(SEL_DESK + k), k, start);
+}
+
+/* A drawer's tab: a click opens it; dragged along the bottom it moves,
+ * and dragged up off it, it is an ordinary folder again, opened. */
+static void tab_click(int i, Point start)
+{
+    rect_t t = drawers_tab(i);
+    char path[256];
+    ksnprintf(path, sizeof path, "%s", drawers_path(i));
+    RgnHandle o = NewRgn();
+    SetRectRgn(o, (int16_t)t.x, (int16_t)t.y, (int16_t)(t.x + t.w), (int16_t)(t.y + t.h));
+    Rect anywhere = { -32000, -32000, 32000, 32000 };
+    int32_t off = StillDown() ? DragGrayRgn(o, start, &anywhere, &anywhere, 0) : 0;
+    DisposeRgn(o);
+    int dh = off == (int32_t)0x80008000 ? 0 : (int16_t)(off & 0xffff);
+    int dv = off == (int32_t)0x80008000 ? 0 : (int16_t)(off >> 16);
+    if (ABS(dh) < 4 && ABS(dv) < 4) {
+        open_drawer(i);
+        return;
+    }
+    if (start.v + dv >= screen.h - 60) {
+        drawers_add(path, t.x + t.w / 2 + dh);
+        repaint_tabs();
+        return;
+    }
+    drawers_remove(i);
+    repaint_tabs();
+    files_open(path);
+    open_kind(WIN_FILES);
+    files_opened(WIN_FILES);
+}
+
+/* A click in the open drawer (c: its content, in the window; gp: global). */
+static void drawer_click(WindowPtr w, rect_t c, Point p, Point gp, uint32_t when)
+{
+    static int last = -1;
+    static uint32_t last_at;
+    if (drawer_on_tab(c, p.h, p.v)) {
+        close_window(w);
+        return;
+    }
+    int k = drawer_item_at(c, p.h, p.v);
+    drawer_select(k);
+    redraw_now(w);
+    char path[256];
+    if (k < 0 || !drawer_item_path(k, path, sizeof path))
+        return;
+    if (k == last && when - last_at <= GetDblTime()) {
+        last = -1;
+        bool folder = drawer_item_folder(k);
+        close_window(w);
+        enum win_kind kind;
+        files_took_folder();
+        if (files_open_path(path, &kind))
+            return;
+        if (files_took_folder() || folder)
+            open_kind(WIN_FILES);
+        files_opened(kind);
+        return;
+    }
+    last = k;
+    last_at = when;
+    if (drag_begins(w, p)) {
+        last = -1;
+        rect_t r = drawer_item_rect(c, k);
+        drag_item(path, R(r.x + 12 + gp.h - p.h, r.y + gp.v - p.v, 64, 52), -1, gp);
+        close_drawer(false);                    /* what is in it may have changed */
+    }
 }
 
 /* ---- the Control Strip (0.72; src/ui/ctlstrip.c) ---- */
@@ -2490,6 +2707,10 @@ static void desk_click(const EventRecord *e)
         strip_click(strip, e);
         return;
     }
+    if (drawers_hit(e->where.h, e->where.v) >= 0) {
+        tab_click(drawers_hit(e->where.h, e->where.v), e->where);
+        return;
+    }
     int hit = SEL_NONE;
     for (int i = 0; i < desk_icons(); i++)
         if (rect_contains(icon_rect(i), e->where.h, e->where.v) && (i != SEL_WEB || web_browser_path(NULL, 0)))
@@ -2551,6 +2772,10 @@ static void do_mouse_down(const EventRecord *e)
 {
     WindowPtr w;
     int part = FindWindow(e->where, &w);
+    if (wins[WIN_DRAWER] && part != inMenuBar && w != wins[WIN_DRAWER]) {
+        bool tab = part == inDesk && drawers_hit(e->where.h, e->where.v) >= 0;
+        close_drawer(!tab);                     /* a click anywhere else puts the drawer away */
+    }
     switch (part) {
     case inMenuBar:
         adjust_menus();
@@ -2614,6 +2839,11 @@ static void do_key(const EventRecord *e)
         return;
     }
     int kind = kind_of(FrontWindow());
+    if (kind == WIN_DRAWER) {
+        if (c == 0x1b)
+            close_window(FrontWindow());
+        return;
+    }
     if (kind == WIN_KEYBOARD) {
         if (kbdpanel_key((uint8_t)c))
             refresh(WIN_KEYBOARD);
@@ -2688,6 +2918,8 @@ static void do_disk(void)
             kbd_done = true;
             kbd_load_setting();
             prefs_load();
+            drawers_load();
+            sharing_load();
         }
     }
     repaint_all();          /* new fonts, volume name, desktop picture */
@@ -2749,7 +2981,9 @@ static void dispatch(const EventRecord *e)
     case autoKey:     do_key(e); break;
     case updateEvt:   do_update((WindowPtr)e->message); break;
     case activateEvt:
-        if (kind_of((WindowPtr)e->message))
+        if (kind_of((WindowPtr)e->message) == WIN_DRAWER && !(e->modifiers & activeFlag))
+            close_drawer(false);                /* something else came to the front */
+        else if (kind_of((WindowPtr)e->message))
             set_active(kind_of((WindowPtr)e->message), e->modifiers & activeFlag);
         break;
     case diskEvt:     do_disk(); break;
@@ -2775,9 +3009,11 @@ static const char *const win_help[WIN_LAST + 1] = {
     [WIN_APPEARANCE] = "Appearance: choose a theme and a system font for the desktop, the menus and the windows.",
     [WIN_SOUND] = "Sound: choose the alert sound and the volume.",
     [WIN_NETWORK] = "Network: how this computer connects to a network.",
+    [WIN_SHARING] = "Sharing: let other computers and phones in the house fetch and send files with a web browser.",
     [WIN_WIFI] = "Wi-Fi: choose a wireless network to join.",
     [WIN_LAUNCHER] = "Launcher: click a button once to open its item. Add aliases to the Launcher Items folder to add buttons.",
     [WIN_CHOOSER] = "Chooser: choose where printed pages go and the paper size.",
+    [WIN_DRAWER] = "A drawer: a folder kept at the bottom of the screen. Double-click things to open them, or drag them out.",
 };
 
 static bool help_at(int gx, int gy, char *out, int cap)
@@ -2917,6 +3153,8 @@ static void idle(void)
     if (timer_us() >= desk_at) {                /* items a program or a window put there */
         desk_at = timer_us() + 2000000;
         desk_rescan();
+        if (drawers_rescan())
+            repaint_tabs();
     }
     int nm_id;
     if (proc_take_nm_alert(notice, sizeof notice, &nm_id)) {   /* an application's notification */
@@ -3010,6 +3248,18 @@ static void idle(void)
             refresh(WIN_DATETIME);
         if (wins[WIN_NETWORK] && netpanel_changed())
             refresh(WIN_NETWORK);
+        if (wins[WIN_SHARING] && sharepanel_changed())
+            refresh(WIN_SHARING);
+        static uint32_t came;                   /* files that sharing put on the disk show at once */
+        struct share_status shs;
+        share_get_status(&shs);
+        if (shs.changes != came) {
+            came = shs.changes;
+            if (wins[WIN_FILES] && files_changed_outside()) {
+                sync_controls(WIN_FILES);
+                refresh(WIN_FILES);
+            }
+        }
         if (wins[WIN_WIFI] && wifipanel_changed())
             refresh(WIN_WIFI);
     }

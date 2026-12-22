@@ -45,7 +45,7 @@ void delay_us(uint64_t us)
 /* Bump allocators: plenty for a test run. */
 static uint8_t heap[4 << 20] __attribute__((aligned(16)));
 static size_t heap_used;
-void *kmalloc(size_t n)
+__attribute__((weak)) void *kmalloc(size_t n)
 {
     n = (n + 15) & ~(size_t)15;
     if (heap_used + n > sizeof heap)
@@ -54,14 +54,14 @@ void *kmalloc(size_t n)
     heap_used += n;
     return p;
 }
-void *kzalloc(size_t n)
+__attribute__((weak)) void *kzalloc(size_t n)
 {
     void *p = kmalloc(n);
     if (p)
         memset(p, 0, n);
     return p;
 }
-void kfree(void *p) { (void)p; }
+__attribute__((weak)) void kfree(void *p) { (void)p; }
 
 static uint8_t dma_pool[2 << 20] __attribute__((aligned(4096)));
 static size_t dma_off;

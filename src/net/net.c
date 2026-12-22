@@ -948,13 +948,13 @@ int dns_lookup(const char *name, uint32_t *ip)
 }
 
 /* ---- TCP (RFC 793, 1122, 6298, 5681) ------------------------------------- */
-#define TCBS 16
+#define TCBS 48
 #define TCP_BUF 16384
 #define TCP_MSL_US (2ull * 1000000)          /* TIME-WAIT lasts 2 MSL = 4 s */
 #define RTO_MIN (200ull * 1000)
 #define RTO_MAX (60ull * 1000000)
 #define TCP_RETRIES 8
-#define BACKLOG 4
+#define BACKLOG 8
 
 enum { F_FIN = 1, F_SYN = 2, F_RST = 4, F_PSH = 8, F_ACK = 16 };
 

@@ -219,6 +219,11 @@ the SD card. There is no Linux underneath, and it is not SheepShaver.
 > Since 0.71 a stress test opens all 14 bundled programs together and
 > quits them, round after round, checking that memory comes back
 > ([docs/COMPAT.md](docs/COMPAT.md#many-programs-at-once-the-stress-test)).
+> New in 0.86: **sharing**, to get files on and off the Pi from any computer
+> or phone in the house with its web browser
+> ([docs/SHARING.md](docs/SHARING.md)); **Undo** in the Finder; and
+> **drawers**, folders kept as tabs at the bottom of the screen
+> ([docs/DESKTOP.md](docs/DESKTOP.md#drawers-086)).
 > New in 0.85: the Raspberry Pi's start-up files no longer show in the
 > card's window ([docs/DESKTOP.md](docs/DESKTOP.md#the-raspberry-pis-own-files)).
 > New in 0.84: the **Web Browser** follows style sheets, and has tabs,

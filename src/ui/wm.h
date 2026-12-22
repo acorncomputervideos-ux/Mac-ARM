@@ -20,7 +20,7 @@
 enum win_kind { WIN_NONE, WIN_ABOUT, WIN_HELP, WIN_VOLUME, WIN_CPU, WIN_DEMO,
                 WIN_FILES, WIN_TEXT, WIN_PICTURE, WIN_DESKSET, WIN_QD,
                 WIN_KEYBOARD, WIN_DATETIME, WIN_APPEARANCE, WIN_SOUND, WIN_NETWORK,
-                WIN_WIFI, WIN_LAUNCHER, WIN_CHOOSER, WIN_LAST = WIN_CHOOSER };
+                WIN_WIFI, WIN_LAUNCHER, WIN_CHOOSER, WIN_DRAWER, WIN_SHARING, WIN_LAST = WIN_SHARING };
 
 /* Erase a window's content area to white (the title is the Window
  * Manager's: see SetWTitle). */
@@ -79,7 +79,7 @@ void files_take(rect_t r, const char *dir, char (*paths)[256], int n);
 void files_clipping(const char *dir, const uint8_t *text, uint32_t len, const char *name);
 /* What a drop at global (gx, gy) lands on: the desktop's card or Bin
  * icon (not covered by a window), or nothing. */
-enum { DROP_NONE, DROP_VOLUME, DROP_BIN, DROP_DESKTOP };
+enum { DROP_NONE, DROP_VOLUME, DROP_BIN, DROP_DESKTOP, DROP_DRAWER };   /* _DRAWER (0.86): the bottom edge */
 /* Items on the desktop are kept in this folder at the top of the boot
  * card, as a Mac's Finder keeps them in its Desktop Folder (0.69). */
 #define DESKTOP_FOLDER "Desktop Folder"
@@ -119,6 +119,9 @@ void files_duplicate(rect_t r);           /* File > Duplicate */
 void files_copy_items(bool cut);
 void files_paste(rect_t r);
 bool files_can_paste(void);
+const char *files_undo_name(void);         /* Edit > Undo (0.86): "Undo Move", or NULL */
+bool files_changed_outside(void);          /* sharing put something in the shown folder: read it again */
+void files_undo(void);                     /* undo, or redo what was undone */
 int files_selection_label(void);           /* Label menu (0.72): 0-7, -1 mixed/none */
 void files_set_label(int lab);
 void files_make_alias(void);
@@ -187,6 +190,10 @@ void appearpanel_choose(int theme);
 void chooser_draw(rect_t r);               /* the Chooser (0.72): paper and where PDFs go */
 bool chooser_click(rect_t r, int x, int y);
 bool soundpanel_click(rect_t r, int x, int y);       /* true: redraw */
+void sharing_load(void);                             /* settings to the server (0.86) */
+void sharepanel_draw(rect_t r);
+bool sharepanel_click(rect_t r, int x, int y);
+bool sharepanel_changed(void);
 void netpanel_draw(rect_t r);
 bool netpanel_click(rect_t r, int x, int y);         /* true: redraw */
 bool netpanel_key(uint8_t ch);                       /* true: redraw */

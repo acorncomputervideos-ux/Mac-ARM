@@ -47,6 +47,7 @@
 #include "toolbox/sound.h"
 #include "macroman.h"
 #include "ui/iconpos.h"
+#include "ui/drawers.h"
 #include "mac68k/mac68k.h"
 
 #define MAX_ENTS 256
@@ -1387,6 +1388,105 @@ static void select_names(const struct pick *p, int n, bool copies_of)
             }
 }
 
+/* ---- Edit > Undo (0.86; docs/DESKTOP.md) ----
+ * What the last Finder command did, as a list of steps: an item went
+ * from one path to another (a move, a new name, the Bin), was made (a
+ * copy, an alias, a folder), or got another label. Undo takes the steps
+ * back last first, and Redo does them again. Nothing is ever deleted:
+ * undoing a copy puts the copy in the Bin. A command says what it is
+ * called (undo_begin); the old list goes only when it does something. */
+enum { U_MOVED, U_MADE, U_LABEL };
+struct ustep {
+    uint8_t kind;
+    bool placed;                             /* it had a place of its own in its window: h, v */
+    int16_t h, v;
+    uint16_t was, now;                       /* U_LABEL: the Finder flags' label bits */
+    char *from, *to;                         /* U_MADE: from is its place in the Bin once undone */
+};
+static struct {
+    struct ustep *s;
+    int n, cap;
+    const char *name, *next;                 /* the command in the list; the one going on */
+    bool fresh, undone;
+} ulog;
+
+static char *kdup(const char *t)
+{
+    size_t n = strlen(t) + 1;
+    char *c = kmalloc(n);
+    if (c)
+        memcpy(c, t, n);
+    return c;
+}
+
+static void undo_clear(void)
+{
+    for (int i = 0; i < ulog.n; i++) {
+        kfree(ulog.s[i].from);
+        kfree(ulog.s[i].to);
+    }
+    ulog.n = 0;
+    ulog.undone = false;
+}
+
+static void undo_begin(const char *name)
+{
+    ulog.next = name;
+    ulog.fresh = true;
+}
+
+static struct ustep *undo_step(int kind, const char *from, const char *to)
+{
+    if (ulog.fresh) {
+        undo_clear();
+        ulog.fresh = false;
+        ulog.name = ulog.next;
+    }
+    if (ulog.n == ulog.cap) {
+        int cap = ulog.cap ? ulog.cap * 2 : 16;
+        struct ustep *t = kmalloc(sizeof *t * (size_t)cap);
+        if (!t)
+            return NULL;
+        if (ulog.n)
+            memcpy(t, ulog.s, sizeof *t * (size_t)ulog.n);
+        kfree(ulog.s);
+        ulog.s = t;
+        ulog.cap = cap;
+    }
+    struct ustep *u = &ulog.s[ulog.n];
+    memset(u, 0, sizeof *u);
+    u->kind = (uint8_t)kind;
+    u->from = from ? kdup(from) : NULL;
+    u->to = kdup(to);
+    if (!u->to || (from && !u->from)) {
+        kfree(u->from);
+        kfree(u->to);
+        return NULL;
+    }
+    ulog.n++;
+    return u;
+}
+
+/* To be called before the item's old place is forgotten. */
+static void undo_moved(const char *from, const char *to)
+{
+    struct ustep *u = undo_step(U_MOVED, from, to);
+    if (u)
+        u->placed = iconpos_get(from, &u->h, &u->v);
+}
+
+static void undo_made(const char *path) { undo_step(U_MADE, NULL, path); }
+
+/* "Undo Move", "Redo Move", or NULL: nothing to undo. */
+const char *files_undo_name(void)
+{
+    static char t[40];
+    if (!ulog.n)
+        return NULL;
+    ksnprintf(t, sizeof t, "%s %s", ulog.undone ? "Redo" : "Undo", ulog.name);
+    return t;
+}
+
 /* "An item named X already exists here. Replace it?" True for Replace. */
 static bool ask_replace(const char *name, bool moving)
 {
@@ -1430,8 +1530,10 @@ static void move_to(const char *from, const char *name, const char *dir)
         set_msg(C_ERROR, "Can't move \"%s\": %s", name, vfs_strerror(r));
         return;
     }
+    undo_moved(from, to);
     iconpos_moved(from, to);
     iconpos_save();
+    drawers_moved(from, to);
     set_msg(C_SHADOW, "Moved \"%s\" to \"%s\".", name, dn);
 }
 
@@ -1670,6 +1772,7 @@ static void drop_into(const struct layout *L, const char *from, const char *name
         set_msg(C_ERROR, "Can't copy \"%s\": %s", name, vfs_strerror(r));
         return;
     }
+    undo_made(made);
     set_msg(C_SHADOW, "Copied \"%s\" to \"%s\".", name, dn);
 }
 
@@ -1817,11 +1920,23 @@ enum win_kind files_drag(rect_t r, int x, int y, int gdx, int gdy)
     if (where == DROP_BIN) {                    /* the items dragged (the window may show another folder) */
         msg_col = C_SHADOW;
         batching = true;
+        undo_begin("Move to Bin");
         for (int i = 0; i < nd; i++)
             bin_one(&dp[i]);
         batching = false;
         reload();
         summary(nd, "Moved %s to the Bin.%s");
+        kfree(dp);
+        return WIN_FILES;
+    }
+    if (where == DROP_DRAWER) {                 /* the bottom of the screen: folders become drawers (0.86) */
+        for (int i = 0; i < nd; i++) {
+            const char *why = drawers_add(dp[i].path, ex + gdx);
+            if (why)
+                set_msg(C_ERROR, "\"%s\" can't be a drawer: %s", dp[i].shown, why);
+            else
+                set_msg(C_SHADOW, "\"%s\" is a drawer at the bottom of the screen now.%s", dp[i].shown, "");
+        }
         kfree(dp);
         return WIN_FILES;
     }
@@ -1857,6 +1972,7 @@ enum win_kind files_drag(rect_t r, int x, int y, int gdx, int gdy)
     struct pick *p = dp;
     msg_col = C_SHADOW;
     batching = true;
+    undo_begin(copy ? "Copy" : "Move");
     for (int i = 0; i < n; i++)
         drop_into(&L, p[i].path, p[i].name, dir, copy);
     batching = false;
@@ -1931,6 +2047,7 @@ void files_take(rect_t r, const char *dir, char (*paths)[256], int n)
 {
     struct layout L;
     layout(r, &L);
+    undo_begin("Move");
     msg_col = C_SHADOW;
     batching = n > 1;
     for (int i = 0; i < n; i++) {
@@ -2489,6 +2606,7 @@ static void bin_one(const struct pick *pk)
     }
     const char *bn = to + strlen(dir) + 1;
     origins_edit(dir, bn, NULL, 0, from);      /* for Put Away */
+    undo_moved(from, to);
     iconpos_forget(from);
     save_positions();
     bin_items = -1;
@@ -2500,6 +2618,7 @@ static void bin_one(const struct pick *pk)
 void files_bin_paths(char (*paths)[256], int n)
 {
     static struct pick pk;
+    undo_begin("Move to Bin");
     msg_col = C_SHADOW;
     batching = n > 1;
     for (int i = 0; i < n; i++) {
@@ -2522,7 +2641,7 @@ void files_bin_paths(char (*paths)[256], int n)
 void files_move_to_bin(void)
 {
     if (files_has_selection())
-        each_picked(bin_one, "Moved %s to the Bin.%s", false);
+        undo_begin("Move to Bin"), each_picked(bin_one, "Moved %s to the Bin.%s", false);
 }
 
 /* File > Put Away: an item in a Bin goes back to the folder it came from
@@ -2566,6 +2685,7 @@ static void put_away_one(const struct pick *pk)
         return;
     }
     bin_items = -1;
+    undo_moved(from, was);
     const char *dn = dir;
     for (const char *c = dir; *c; c++)
         if (*c == '/' && c[1])
@@ -2576,7 +2696,7 @@ static void put_away_one(const struct pick *pk)
 void files_put_away(void)
 {
     if (files_has_selection() && in_bin(cwd))
-        each_picked(put_away_one, "Put %s back.%s", false);
+        undo_begin("Put Away"), each_picked(put_away_one, "Put %s back.%s", false);
 }
 
 struct names { char (*n)[VFS_MAX_NAME]; int count, cap; };
@@ -2622,9 +2742,138 @@ int files_empty_bin(void)
     }
     save_positions();
     bin_items = -1;
+    for (int i = 0; i < ulog.n; i++)            /* what was in the Bin can't come back */
+        if (in_bin(ulog.s[i].to) || (ulog.s[i].from && in_bin(ulog.s[i].from))) {
+            undo_clear();
+            break;
+        }
     if (in_bin(cwd))
         reload();
     return first;
+}
+
+/* Something came into the shown folder other than through this window. */
+bool files_changed_outside(void)
+{
+    if (!cwd[0] || files_renaming())
+        return false;
+    save_positions();
+    reload();
+    return true;
+}
+
+/* One step of an undo or redo: `src` goes to `*dst`; in the Bin under a
+ * free name, which *dst becomes. */
+static int undo_rename(const char *src, char **dst)
+{
+    char bin[64], to[sizeof cwd + 280];
+    struct vfs_volume *v;
+    const char *rel;
+    struct vfs_dirent st;
+    int r = vfs_resolve(src, &v, &rel);
+    if (!r)
+        r = vfs_stat(src, &st);
+    if (r)
+        return r;
+    bin_of(v, bin, sizeof bin);
+    bool to_bin = !*dst || in_bin(*dst);
+    if (to_bin) {
+        const char *name = src;
+        for (const char *c = src; *c; c++)
+            if (*c == '/')
+                name = c + 1;
+        r = vfs_mkdir(bin);
+        if (r && r != E_EXIST)
+            return r;
+        ksnprintf(to, sizeof to, "%s/%s", bin, name);
+        for (int i = 2; !vfs_stat(to, &st) && i < 1000; i++)
+            ksnprintf(to, sizeof to, "%s/%s %d", bin, name, i);
+    } else {
+        ksnprintf(to, sizeof to, "%s", *dst);
+        if (!vfs_stat(to, &st))
+            return E_EXIST;
+    }
+    if ((r = vfs_rename(src, to)))
+        return r;
+    size_t bl = strlen(bin);
+    if (prefix(src, bin) && src[bl] == '/')
+        origins_edit(bin, src + bl + 1, NULL, 0, NULL);
+    if (to_bin)
+        origins_edit(bin, to + bl + 1, NULL, 0, src);
+    iconpos_moved(src, to);
+    drawers_moved(src, to);
+    size_t sl = strlen(src);                    /* the window may show it, or something in it */
+    if (!strcmp(cwd, src) || (prefix(cwd, src) && cwd[sl] == '/')) {
+        char c[sizeof cwd];
+        ksnprintf(c, sizeof c, "%s%s", to, cwd + sl);
+        ksnprintf(cwd, sizeof cwd, "%s", c);
+    }
+    if (to_bin) {
+        char *k = kdup(to);
+        if (k) {
+            kfree(*dst);
+            *dst = k;
+        }
+    }
+    return 0;
+}
+
+/* Edit > Undo, or Redo if the last command is undone. */
+void files_undo(void)
+{
+    if (!ulog.n)
+        return;
+    bool undo = !ulog.undone;
+    int err = 0, done = 0;
+    const char *bad = "";
+    for (int k = 0; k < ulog.n; k++) {
+        struct ustep *u = &ulog.s[undo ? ulog.n - 1 - k : k];
+        int r;
+        if (u->kind == U_LABEL) {
+            struct vfs_dirent st;
+            r = vfs_stat(u->to, &st);
+            if (!r)
+                r = vfs_set_finder_info(u->to, st.type, st.creator,
+                                        (uint16_t)((st.finder_flags & ~LABEL_MASK) | (undo ? u->was : u->now)));
+        } else if (undo) {
+            r = undo_rename(u->to, &u->from);
+            if (!r && u->placed)
+                iconpos_set(u->from, u->h, u->v);
+        } else {
+            r = u->from ? undo_rename(u->from, &u->to) : E_NOENT;
+        }
+        if (r && !err) {
+            err = r;
+            bad = u->to;
+        }
+        done += !r;
+    }
+    save_positions();
+    bin_items = -1;
+    reload();
+    select_only(SEL_NOTHING);                   /* what came back is selected */
+    for (int k = 0; k < ulog.n; k++) {
+        const char *at = undo && ulog.s[k].kind == U_MOVED ? ulog.s[k].from : ulog.s[k].to;
+        size_t cl = strlen(cwd);
+        for (int i = 0; i < nents && at; i++)
+            if (prefix(at, cwd) && at[cl] == '/' && !strcmp(at + cl + 1, ents[i].d.name)) {
+                ents[i].on = true;
+                if (sel == SEL_NOTHING)
+                    sel = i;
+            }
+    }
+    msg_col = C_SHADOW;
+    if (err) {
+        for (const char *c = bad; *c; c++)
+            if (*c == '/' && c[1])
+                bad = c + 1;
+        set_msg(C_ERROR, undo ? "Can't undo that for \"%s\": %s" : "Can't redo that for \"%s\": %s", bad, vfs_strerror(err));
+    } else {
+        set_msg(C_SHADOW, undo ? "Undone: %s.%s" : "Done again: %s.%s", ulog.name, "");
+    }
+    if (done)
+        ulog.undone = undo;
+    kprintf("files: %s %s: %d of %d\n", undo ? "undo" : "redo", ulog.name, done, ulog.n);
 }
 
 /* ---- Duplicate --------------------------------------------------------------- */
@@ -2664,6 +2913,7 @@ static void dup_one(const struct pick *pk)
         iconpos_set(pk->path, pk->px, pk->py);  /* the original keeps its place; */
         save_positions();                       /* the copy takes the next free one */
     }
+    undo_made(made);
     set_msg(C_SHADOW, "Made \"%s\".%s", name, "");
 }
 
@@ -2672,6 +2922,7 @@ void files_duplicate(rect_t r)
     if (!files_has_selection())
         return;
     layout(r, &copy_L);
+    undo_begin("Duplicate");
     each_picked(dup_one, "Made copies of %s.%s", true);
 }
 
@@ -2705,6 +2956,7 @@ static void alias_one(const struct pick *pk)
         set_msg(C_ERROR, "Can't make an alias of \"%s\": %s", pk->shown, vfs_strerror(err));
         return;
     }
+    undo_made(path);
     set_msg(C_SHADOW, "Made \"%s\".%s", name, "");
 }
 
@@ -2718,6 +2970,7 @@ void files_make_alias(void)
         return;
     msg_col = C_SHADOW;
     batching = true;
+    undo_begin("Make Alias");
     for (int i = 0; i < n; i++)
         alias_one(&p[i]);
     batching = false;
@@ -2757,6 +3010,7 @@ void files_set_label(int lab)
     if (!p)
         return;
     int done = 0, err = 0;
+    undo_begin("Label");
     for (int i = 0; i < n; i++) {
         struct vfs_dirent st;
         int e = vfs_stat(p[i].path, &st);
@@ -2765,8 +3019,14 @@ void files_set_label(int lab)
                                     (uint16_t)((st.finder_flags & ~LABEL_MASK) | (lab & 7) << 1));
         if (e)
             err = e;
-        else
+        else {
             done++;
+            struct ustep *u = undo_step(U_LABEL, NULL, p[i].path);
+            if (u) {
+                u->was = st.finder_flags & LABEL_MASK;
+                u->now = (uint16_t)((lab & 7) << 1);
+            }
+        }
         for (int k = 0; k < nents && !e; k++)   /* show it without reading the folder again */
             if (ents[k].on && !strcmp(ents[k].d.name, p[i].name))
                 ents[k].d.finder_flags = (uint16_t)((ents[k].d.finder_flags & ~LABEL_MASK) | (lab & 7) << 1);
@@ -2836,6 +3096,7 @@ void files_paste(rect_t r)
     batching = true;
     char dir[sizeof cwd];
     ksnprintf(dir, sizeof dir, "%s", cwd);
+    undo_begin(clip_cut ? "Move" : "Paste");
     for (int i = 0; i < nclip; i++) {
         const char *name = clip[i];
         for (const char *c = clip[i]; *c; c++)
@@ -3132,6 +3393,9 @@ static void rename_item(int idx, const char *nn)
         set_msg(C_ERROR, "Can't rename \"%s\": %s", old, vfs_strerror(r));
         return;
     }
+    undo_begin("Rename");
+    undo_moved(from, to);
+    drawers_moved(from, to);
     iconpos_moved(from, to);
     if (view == FILES_ICONS)
         iconpos_set(to, px, py);                /* it stays where it is */
@@ -3307,8 +3571,11 @@ int files_new_folder(const char *name)
     reload();
     if (r)
         set_msg(C_ERROR, "Couldn't create \"%s\": %s", name, vfs_strerror(r));
-    else
+    else {
+        undo_begin("New Folder");
+        undo_made(path);
         set_msg(C_BLACK, "Created \"%s\".%s", name, "");
+    }
     kprintf("files: new folder %s: %s\n", path, r ? vfs_strerror(r) : "ok");
     return r;
 }

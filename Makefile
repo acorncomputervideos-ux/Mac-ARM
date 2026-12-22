@@ -176,8 +176,18 @@ $(BUILD)/net-virt/nettest.elf: $(NETT_SRCS) tests/usb-virt/link.ld $(wildcard sr
 	@mkdir -p $(@D)
 	$(CC) $(CFLAGS) -nostdlib -fuse-ld=lld -Wl,-T,tests/usb-virt/link.ld $(NETT_SRCS) -o $@
 
-test-net: $(BUILD)/net-virt/nettest.elf
+# File sharing over that network stack, with a card in memory.
+SHART_SRCS := tests/usb-virt/start.S tests/usb-virt/hal.c tests/net-virt/share_main.c src/drivers/virtio.c src/drivers/virtio_net.c \
+              src/net/net.c src/net/share.c src/kernel/vfs.c src/kernel/fat.c src/kernel/hfs.c src/kernel/partition.c src/kernel/macfile.c \
+              src/kernel/macroman.c src/kernel/kprintf.c
+$(BUILD)/net-virt/sharetest.elf: $(SHART_SRCS) tests/usb-virt/link.ld $(wildcard src/include/*.h) src/drivers/virtio.h
+	@mkdir -p $(@D)
+	$(CC) $(CFLAGS) -DHOST_TEST -nostdlib -fuse-ld=lld -Wl,-T,tests/usb-virt/link.ld $(SHART_SRCS) -o $@
+
+test-net: $(BUILD)/net-virt/nettest.elf $(BUILD)/net-virt/sharetest.elf
 	python3 tests/net-virt/run.py $<
+	python3 tools/mksdimg.py $(BUILD)/net-virt/card.img --sample > /dev/null
+	python3 tests/host/test_share.py $(BUILD)/net-virt/sharetest.elf $(BUILD)/net-virt/card.img
 
 # Send the kernel to a Pi over serial (tools/sendkernel.py), then stay on
 # as a console.  make send PORT=/dev/cu.usbserial-XXXX [BAUD=921600]
@@ -285,6 +295,10 @@ test: $(TEST_NEEDS)
 	$(HOSTCC) -std=c11 -O1 -Wall -Wextra -Isrc/include -Isrc tests/host/test_iconpos.c src/ui/iconpos.c src/kernel/vfs.c src/kernel/fat.c src/kernel/hfs.c src/kernel/partition.c src/kernel/macfile.c src/kernel/macroman.c -o $(BUILD)/tests/test_iconpos
 	$(BUILD)/tests/test_iconpos $(BUILD)/tests/vfs | grep -v '^vfs:'
 	@grep -E "damaged|vfs:|skipped" $(BUILD)/tests/vfs.log
+	@# File sharing: the web server over this computer's sockets
+	python3 tools/mksdimg.py $(BUILD)/tests/share.img --sample > /dev/null
+	$(HOSTCC) -std=gnu11 -O1 -g -Wall -Wextra -DHOST_TEST -fsanitize=address,undefined -fno-sanitize-recover=undefined -Isrc/include tests/host/share_host.c src/net/share.c src/kernel/vfs.c src/kernel/fat.c src/kernel/hfs.c src/kernel/partition.c src/kernel/macfile.c src/kernel/macroman.c -o $(BUILD)/tests/share_host
+	python3 tests/host/test_share.py $(BUILD)/tests/share_host $(BUILD)/tests/share.img
 	@# Toolbox: Memory Manager
 	$(HOSTCC) -std=c11 -O1 -Wall -Wextra -Isrc/include -Isrc tests/host/test_memory.c src/toolbox/memory.c -o $(BUILD)/tests/test_memory
 	$(BUILD)/tests/test_memory

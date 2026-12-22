@@ -12,6 +12,8 @@
  * appearance.*, sound.*, net.*).
  * Original code; the panels follow the classic ones in spirit only.
  */
+#include "ui/qr.h"
+#include "share.h"
 #include "ui/wm.h"
 #include "ui/uidraw.h"
 #include "toolbox/kchr.h"
@@ -1387,4 +1389,121 @@ bool chooser_click(rect_t r, int x, int y)
             return true;
         }
     return false;
+}
+
+/* ---- Sharing (0.86; src/net/share.c, docs/SHARING.md) --------------------
+ * On or off, where to go from another computer, the password, and a QR
+ * code of the address for a phone's camera. */
+static char sh_status[96];
+static bool sh_err;
+
+static rect_t sh_check(rect_t c) { return R(c.x + 20, c.y + 14, 330, 18); }
+static rect_t sh_new(rect_t c) { return R(c.x + 20, c.y + 146, 130, 24); }
+
+static bool sh_on(void) { return !strcmp(settings_get("share.on", "off"), "on"); }
+
+void sharing_load(void) { share_configure(sh_on(), settings_get("share.password", "")); }
+
+void sharepanel_draw(rect_t r)
+{
+    draw_window_frame(r, "Sharing");
+    rect_t c = window_content(r);
+    bool on = sh_on();
+    struct share_status s;
+    struct net_config cfg;
+    share_get_status(&s);
+    net_get_config(&cfg);
+    checkbox(sh_check(c).x, sh_check(c).y, "Share this computer's files on the local network", on);
+    ui_hline(c.x + 16, c.y + 42, c.w - 32, C_PLAT_DK);
+    char ip[20], url[40] = "";
+    if (cfg.ip && net_ready()) {
+        net_format_ip(cfg.ip, ip, sizeof ip);
+        ksnprintf(url, sizeof url, "http://%s/", ip);
+    }
+    const char *pw = settings_get("share.password", "");
+    if (!on) {
+        ui_text(c.x + 20, c.y + 54, "Turn this on to get files on and off this", C_BLACK);
+        ui_text(c.x + 20, c.y + 72, "computer from any other computer or phone", C_BLACK);
+        ui_text(c.x + 20, c.y + 90, "in the house, with its web browser.", C_BLACK);
+    } else if (!url[0]) {
+        ui_text(c.x + 20, c.y + 54, "Waiting for the network:", C_BLACK);
+        ui_text_clipped(c.x + 20, c.y + 72, net_status, 300, C_SHADOW);
+    } else {
+        ui_text(c.x + 20, c.y + 54, "In a web browser there, go to", C_BLACK);
+        ui_text_font(c.x + 20, c.y + 72, url, C_BLACK, 0, 1);
+        uint8_t m[QR_SIDE][QR_SIDE];
+        if (qr_make(url, m)) {
+            enum { PX = 4, EDGE = 14 };
+            rect_t q = R(c.x + c.w - 20 - QR_SIDE * PX - 2 * EDGE, c.y + 52, QR_SIDE * PX + 2 * EDGE, QR_SIDE * PX + 2 * EDGE);
+            ui_fill(q, C_WHITE);
+            ui_frame(q, C_PLAT_DK);
+            for (int y = 0; y < QR_SIDE; y++)
+                for (int x = 0; x < QR_SIDE; x++)
+                    if (m[y][x])
+                        ui_fill(R(q.x + EDGE + x * PX, q.y + EDGE + y * PX, PX, PX), C_BLACK);
+            ui_text(q.x + 2, q.y + q.h + 4, "Or point a phone at this", C_SHADOW);
+        }
+    }
+    if (on) {
+        ui_text(c.x + 20, c.y + 100, "and type this password:", C_BLACK);
+        ui_text_font(c.x + 20, c.y + 118, pw, C_BLACK, 0, 1);
+        ui_button(sh_new(c), "New Password", false);
+        char t[96];
+        ksnprintf(t, sizeof t, "%u sent, %u received", s.sent, s.received);
+        ui_text(c.x + 20, c.y + 184, t, C_SHADOW);
+        if (s.refused)
+            ksnprintf(t, sizeof t, "%u wrong password%s", s.refused, s.refused == 1 ? "" : "s");
+        ui_text_clipped(c.x + 20, c.y + 202, s.last[0] ? s.last : s.refused ? t : "", 280, C_SHADOW);
+    }
+    if (!sh_status[0])
+        ksnprintf(sh_status, sizeof sh_status, "Only computers on this network can connect. Nothing can be deleted from there.");
+    status_bar(c, sh_status, sh_err);
+}
+
+static bool sh_new_password(void)
+{
+    char pw[SHARE_PASSWORD_MAX + 1];
+    if (!share_new_password(pw, sizeof pw)) {
+        ksnprintf(sh_status, sizeof sh_status, "This computer gave no random numbers to make a password from.");
+        sh_err = true;
+        return false;
+    }
+    settings_set("share.password", pw);
+    return true;
+}
+
+bool sharepanel_click(rect_t r, int x, int y)
+{
+    rect_t c = window_content(r);
+    bool on = sh_on();
+    if (rect_contains(sh_check(c), x, y)) {
+        if (!on && !settings_get("share.password", "")[0] && !sh_new_password())
+            return true;
+        settings_set("share.on", on ? "off" : "on");
+    } else if (on && rect_contains(sh_new(c), x, y)) {
+        if (!sh_new_password())
+            return true;
+    } else {
+        return false;
+    }
+    sharing_load();
+    note_saved(sh_status, sizeof sh_status, &sh_err);
+    return true;
+}
+
+bool sharepanel_changed(void)
+{
+    static struct share_status was;
+    static uint32_t ip;
+    static const char *net;
+    struct share_status s;
+    struct net_config cfg;
+    share_get_status(&s);
+    net_get_config(&cfg);
+    bool ch = s.sent != was.sent || s.received != was.received || s.refused != was.refused || s.changes != was.changes ||
+              cfg.ip != ip || net != net_status;
+    was = s;
+    ip = cfg.ip;
+    net = net_status;
+    return ch;
 }

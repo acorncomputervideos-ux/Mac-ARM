@@ -278,6 +278,33 @@ The Bin is heard to enjoy what it is given. There is another in About
 This Computer, for anybody who is fond of the number nine: click the 9.
 As many times as it says.
 
+## Undo (0.86)
+
+**Edit > Undo** (Command-Z) in the Finder takes back the last thing done
+there, and the item then becomes Redo. It works for moving, renaming, moving
+to the Bin, Put Away, labels, and for anything made: copies, duplicates,
+aliases and new folders, which go to the Bin and are not deleted. An item
+gets back its place in its window. The menu says what it will undo ("Undo
+Move"). It can't bring back what the Bin was emptied of or what **Replace**
+replaced, and if something else has taken the old name it says so and leaves
+both alone. (`src/ui/files.c`.)
+
+## Drawers (0.86)
+
+Drag a folder to the bottom edge of the screen and it becomes a **drawer**: a
+tab with the folder's name. The folder itself stays where it is.
+
+- Click the tab and the drawer slides up; click its header, press Escape or
+  click anywhere else, and it goes down.
+- Double-click what is in it to open it, or drag things out of it.
+- Drop things on a tab, or in the open drawer, to put them in the folder.
+- Drag a tab along the bottom to move it. Drag it up off the bottom and it
+  stops being a drawer, and the folder opens in a window.
+
+There can be eight. They are kept in `ninefold/drawers.txt`. Mac OS 8 and 9
+had pop-up windows that worked in this way; this is Ninefold's own code
+(`src/ui/drawers.c`).
+
 ## The busy pointer
 
 Since 0.84 the pointer becomes an hourglass while the computer is busy: the

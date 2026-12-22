@@ -27,6 +27,7 @@
 #include "timer.h"
 #include "uart.h"
 #include "usbhost.h"
+#include "share.h"
 #include "nethost.h"
 #include "audiohost.h"
 #include "m68k/selftest.h"
@@ -160,6 +161,7 @@ void kernel_main(uint64_t dtb, uint64_t boot_el)
     usb_start();
     bootscreen_part(BOOT_PART_USB);
     net_start();
+    share_start();
     bootscreen_part(BOOT_PART_NETWORK);
     thread_create("log", log_thread, NULL, 0);
     scheduler();

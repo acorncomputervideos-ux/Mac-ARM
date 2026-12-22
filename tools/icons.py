@@ -834,6 +834,22 @@ def chess_app():
     return c
 
 
+def paintbox_app():
+    """Paintbox: a tin of watercolours with a brush across it."""
+    c = Art()
+    c.rect(2.5, 9.5, 29.5, 29.5, lin_v(9, 30, c8(70, 72, 84), c8(34, 34, 44)), INK, r=2.4)
+    pans = [(236, 60, 60), (255, 150, 40), (255, 220, 50), (90, 190, 70), (60, 140, 240), (150, 80, 210)]
+    for i, col in enumerate(pans):
+        x, y = 5 + i % 3 * 7.6, 12 + i // 3 * 8.4
+        c.rect(x, y, x + 6.6, y + 7.2, c8(250, 250, 252), INK, r=1)
+        c.ellipse(x + 3.3, y + 3.6, 2.5, 2.7, Radial((x + 2.4, y + 2.6), 4, c8(*[min(255, v + 60) for v in col]), c8(*col)))
+    c.line([(12, 24), (27.5, 5)], INK, 4.0)
+    c.line([(16, 19), (27.5, 5)], c8(230, 170, 70), 2.4)
+    c.line([(13.4, 22.3), (16, 19)], c8(200, 204, 216), 2.8)
+    c.poly([(8.4, 28.6), (10.6, 22.2), (14.6, 25.2)], c8(60, 140, 240), INK, w=1.0)
+    return c
+
+
 def parrot_app():
     """Parrot: a green parrot's head with an open beak, and sound coming
     out of it."""

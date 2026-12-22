@@ -42,6 +42,9 @@ bool NFPictureIsClear(int32_t ref);     /* it has clear parts */
  * takes none for half a second the hourglass shows by itself. */
 void NFSetBusy(bool on);
 bool nfsys_front_busy(void);            /* (the desktop's) */
+/* Writes a PNG file (0.88): w x h pixels, 32 bits each, 00 RR GG BB in
+ * memory, a row every `row` pixels. The file belongs to `creator`. */
+OSErr NFSavePicture(const FSSpec *spec, OSType creator, const uint32_t *px, int32_t row, int32_t w, int32_t h);
 OSErr NFUseAsDesktopPicture(const FSSpec *spec);
 
 /* ---- what the computer is doing ---- */

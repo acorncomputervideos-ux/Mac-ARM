@@ -66,6 +66,8 @@ $(eval $(call nf_app,Waddlers,apps/waddlers/waddlers.c,apps/waddlers/resources.p
 # programs built on apps/common (0.80)
 $(eval $(call nf_app,Chess,apps/chess/chess.c,apps/chess/resources.py))
 $(BUILD)/apps/Chess.elf: apps/chess/engine.h apps/chess/book.h apps/chess/pieces.h
+$(eval $(call nf_app,Paintbox,apps/paintbox/paintbox.c,apps/paintbox/resources.py))
+$(BUILD)/apps/Paintbox.elf: apps/paintbox/core.h
 $(eval $(call nf_app,Patience,apps/patience/patience.c,apps/patience/resources.py))
 $(eval $(call nf_app,Parrot,apps/parrot/parrot.c,apps/parrot/resources.py))
 $(eval $(call nf_app,Lightbox,apps/lightbox/lightbox.c,apps/lightbox/resources.py))
@@ -87,7 +89,7 @@ TITLE_TinCans := Tin Cans
 TEST_FOLDER := Applications/Test Programs
 folder = $(if $(filter $(R68_APPS) $(BUILD)/apps68k/Hello68k %/Hello68k,$(1)),$(TEST_FOLDER),Applications)
 title = $(or $(TITLE_$(notdir $(1))),$(notdir $(1)))
-COMMON_APPS := Chess Patience Parrot Lightbox Daybook Gauges Unpacker NightFair NineGreens LostCluster TinCans Shoebox
+COMMON_APPS := Chess Paintbox Patience Parrot Lightbox Daybook Gauges Unpacker NightFair NineGreens LostCluster TinCans Shoebox
 $(BUILD)/apps/Shoebox.elf: apps/shoebox/core.c apps/shoebox/core.h apps/shoebox/script.c apps/shoebox/art.h
 $(BUILD)/apps/Daybook.elf: src/toolbox/agenda.h
 $(BUILD)/apps/LostCluster.elf: apps/lostcluster/story.h
@@ -364,6 +366,8 @@ test: $(TEST_NEEDS)
 	$(BUILD)/tests/test_agenda
 	$(HOSTCC) -std=gnu11 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined -I. tests/host/test_pinball.c -lm -o $(BUILD)/tests/test_pinball
 	$(BUILD)/tests/test_pinball
+	$(HOSTCC) -std=gnu11 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined -I. tests/host/test_paintbox.c -o $(BUILD)/tests/test_paintbox
+	$(BUILD)/tests/test_paintbox
 	$(HOSTCC) -std=gnu11 -O2 -g -Wall -Wextra -I. tests/host/test_chess.c -o $(BUILD)/tests/test_chess
 	$(BUILD)/tests/test_chess
 	$(HOSTCC) -std=gnu11 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined -I. tests/host/test_chess.c -o $(BUILD)/tests/test_chess_safe

@@ -59,7 +59,8 @@
 #define APP_STACK   (256 * 1024)
 #define HEAP_DEFAULT (1024 * 1024)      /* a native application's heap, without a SIZE resource */
 #define HEAP_MIN    (128 * 1024)
-#define HEAP_MAX    (16 * 1024 * 1024)
+#define HEAP_MAX    (56 * 1024 * 1024)
+#define HEAP_SMALLER (16 * 1024 * 1024)
 #define SLICE_US    20000               /* an application that never waits yields this often */
 #define MAX_OWNED   128
 
@@ -771,6 +772,8 @@ static bool new_heap(struct process *pr, uint32_t extra)
     THz z = GetZone();
     SetZone(SystemZone());
     pr->zone_blk = NewPtr((Size)size);
+    if (!pr->zone_blk && size - extra > HEAP_SMALLER)   /* not now: it may do with less */
+        pr->zone_blk = NewPtr((Size)(size = HEAP_SMALLER + extra));
     SetZone(z);
     if (!pr->zone_blk)
         return false;

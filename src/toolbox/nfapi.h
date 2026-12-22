@@ -604,3 +604,5 @@ NF_API(NFShowPicture)
 NF_API(NFShowPictureOver)
 NF_API(NFPictureIsClear)
 NF_API(NFSetBusy)
+/* 0.88 */
+NF_API(NFSavePicture)

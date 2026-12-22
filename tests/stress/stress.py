@@ -35,7 +35,7 @@ import time
 # (type-to-select) and as the Process Manager logs them. Those from
 # TEST_PROGRAMS are in Applications' folder Test Programs, which the same
 # window shows when it is opened.
-PROGRAMS = ["Chess", "Daybook", "Gauges", "Lightbox", "Jotter", "Jukebox", "Lost Cluster", "Night Fair", "Nine Greens", "Tin Cans", "Parrot",
+PROGRAMS = ["Chess", "Daybook", "Gauges", "Lightbox", "Jotter", "Jukebox", "Lost Cluster", "Night Fair", "Nine Greens", "Tin Cans", "Paintbox", "Parrot",
             "Patience", "Mugshot", "Notes", "Shoebox", "Sketch", "Sonar", "Waddlers", "Web Browser"]
 TEST_PROGRAMS = ["Almanac", "Courier", "Gazette", "Interest", "Loom", "Plotter", "Porter", "Poster", "Swatches", "Telegraph"]
 

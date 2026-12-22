@@ -17,9 +17,9 @@ Midnight. A theme applies everywhere: in the Finder, in native programs
 and in 68k programs. Black, white and the colours inside icons and
 pictures stay as they are.
 
-Each theme also has a **desktop picture** from the Ninefold OS wallpaper
-collection ([art/wallpapers](../art/wallpapers/README.md)), kept on the
-card in `ninefold/Desktop Pictures`:
+Each theme also has a **desktop picture**, drawn from code by
+`tools/wallpapers.py` ([art/wallpapers](../art/wallpapers/README.md); all
+redrawn in 0.91), kept on the card in `ninefold/Desktop Pictures`:
 
 | Theme | Picture | Theme | Picture |
 |---|---|---|---|
@@ -29,9 +29,8 @@ card in `ninefold/Desktop Pictures`:
 | Sand | Desert Light | Aurora | Aurora Night |
 | Lavender | Lavender Flow | Midnight | Midnight Water |
 
-Since 0.77 Platinum, the default, has "Ninefold": the Ninefold OS logo on
-lavender folds of paper (`tools/ninefoldwall.py`). "Platinum Arc", its
-picture before, is still in `Desktop Pictures`.
+Platinum, the default, has "Ninefold": the Ninefold OS logo over sheets of
+satin. "Platinum Arc" and "Flower Power" are there too, for no theme.
 
 The **Appearance** control panel (Apple menu) lists the themes with a
 sample. Choosing one changes the colours and, while *Theme sets the

@@ -1,42 +1,36 @@
 # Ninefold desktop pictures
 
-The "Ninefold OS 10 Wallpaper Collection", supplied by the project's owner
-for Ninefold. Like the brand artwork, it is not covered by the code's
-licence: ask before using it elsewhere.
+Redrawn in 0.91, all from code, by `tools/wallpapers.py`: a small terrain
+renderer (mountains, dunes, coasts, with sunlight, shadow, haze and water),
+drawn trees, and folds of silk, glass and metal. No photographs and nobody
+else's artwork are in them, and they are covered by the code's licence, but
+for the logo on "Ninefold" (see below).
 
-These are the 1024×768 (XGA) versions, the size of Ninefold's screen,
-as the collection delivered them: progressive JPEGs with 4:2:0 chroma.
-`tools/mksdimg.py --sample` (and so `make sd.img`) puts them on the card in
-`ninefold/Desktop Pictures`, and each Appearance theme has one:
+| Picture | Theme | |
+|---|---|---|
+| Ninefold | Platinum (the default) | the logo over sheets of satin |
+| Platinum Arc | | rings of brushed metal |
+| Blue Horizons | Graphite | layers of still blue-grey |
+| Autumn Woodland | Sage | a wood in morning mist |
+| Desert Light | Sand | rippled dunes in low sun |
+| Lavender Flow | Lavender | silk |
+| Glass Tides | Ocean | discs of thick glass |
+| Coastal Dusk | Dusk | the sun going down over a bay |
+| Mountain Mist | Mist, Jelly | peaks above a sea of cloud |
+| Aurora Night | Aurora | northern lights over a lake |
+| Midnight Water | Midnight | the moon on the sea |
+| Flower Power | | 1960s-style daisies (`tools/flowerpower.py`) |
 
-| Picture | Theme |
-|---|---|
-| Platinum Arc | (Platinum's until 0.77) |
-| Blue Horizons | Graphite |
-| Autumn Woodland | Sage |
-| Desert Light | Sand |
-| Lavender Flow | Lavender |
-| Glass Tides | Ocean |
-| Coastal Dusk | Dusk |
-| Mountain Mist | Mist |
-| Aurora Night | Aurora |
-| Midnight Water | Midnight |
+"Ninefold" carries the owner-supplied Ninefold OS logo from `art/brand`:
+like the brand artwork, ask before using that picture elsewhere.
 
-"Ninefold" (Platinum, the default, since 0.77) is drawn by
-`tools/ninefoldwall.py`: the background from code, under the code's
-licence, with the owner-supplied Ninefold OS logo from `art/brand` on it
-(so, like the brand artwork, ask before using it elsewhere).
-`python3 tools/ninefoldwall.py OUT.jpg 1920 1080` makes it at any size.
+    python3 tools/wallpapers.py OUTDIR --size 1920x1080 --only "Desert Light"
 
-"Flower Power" (no theme) is different: it was drawn for Ninefold by
-`tools/flowerpower.py` (original 1960s-style daisies, made from code) and
-is covered by the code's licence. `python3 tools/flowerpower.py OUT.jpg 1920 1080`
-makes it at any size.
+makes any of them at any size (numpy and Pillow; a minute or so each).
+Those here are 1024x768, the size of Ninefold's screen: progressive JPEGs
+with 4:2:0 chroma, which Ninefold reads with its own decoder
+(`src/gfx/jpeg.c`, written from ITU-T T.81). `tools/mksdimg.py --sample`
+(and so `make sd.img`) puts them on the card in `ninefold/Desktop Pictures`.
 
-The collection also holds each picture at 1280×720, 1366×768, 1600×900,
-1920×1080, 2560×1440 and 3840×2160. Only the size Ninefold shows is kept
-here; a larger one works too (the *Fill screen* mode scales it down), at
-the cost of card space and decoding time.
-
-Ninefold decodes them with its own JPEG decoder (`src/gfx/jpeg.c`,
-written from the ITU-T T.81 specification).
+Until 0.90 the pictures were the "Ninefold OS 10 Wallpaper Collection"
+supplied by the project's owner; it is in the repository's history.

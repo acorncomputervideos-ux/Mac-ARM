@@ -816,6 +816,24 @@ def patience_app():
     return c
 
 
+def chess_app():
+    """Chess: a wooden knight's head on a corner of the board."""
+    c = Art()
+    for j in range(2):
+        for i in range(4):
+            c.rect(2 + i * 7, 17 + j * 7, 9 + i * 7, 24 + j * 7, lin_v(17, 31, c8(240, 214, 164), c8(214, 172, 112)) if (i + j) % 2 == 0
+                   else lin_v(17, 31, c8(158, 100, 56), c8(112, 62, 30)))
+    c.rect(1.5, 16.5, 30.5, 31.5, None, INK)
+    head = [(16.6, 2.5), (18.2, 5), (22, 7.5), (24.5, 12), (25.2, 18), (24.4, 23), (9.8, 23), (10, 20), (13.8, 16.6), (15.8, 13.6),
+            (12.6, 14.6), (10, 17), (7.4, 17), (6, 14.8), (6.6, 12), (9.4, 8.2), (12.4, 5.6), (13.4, 3)]
+    c.poly(head, lin_v(2, 24, c8(246, 212, 150), c8(186, 120, 60)), INK, w=1.2)
+    c.line([(18.5, 7), (21, 12), (21.4, 19)], c8(130, 74, 30), 1.0)
+    c.ellipse(12.8, 9.2, 1.0, 1.0, INK)
+    c.rect(7.6, 22.5, 26.6, 26, lin_v(22, 26, c8(236, 196, 130), c8(170, 106, 50)), INK, r=1.2)
+    c.rect(6, 25.5, 28.2, 29.5, lin_v(25, 30, c8(236, 196, 130), c8(160, 96, 44)), INK, r=1.4)
+    return c
+
+
 def parrot_app():
     """Parrot: a green parrot's head with an open beak, and sound coming
     out of it."""

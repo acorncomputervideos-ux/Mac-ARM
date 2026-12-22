@@ -219,6 +219,8 @@ the SD card. There is no Linux underneath, and it is not SheepShaver.
 > Since 0.71 a stress test opens all 14 bundled programs together and
 > quits them, round after round, checking that memory comes back
 > ([docs/COMPAT.md](docs/COMPAT.md#many-programs-at-once-the-stress-test)).
+> New in 0.87: **Chess**, against the computer at six strengths or against a
+> friend, on a wooden board ([docs/CHESS.md](docs/CHESS.md)).
 > New in 0.86: **sharing**, to get files on and off the Pi from any computer
 > or phone in the house with its web browser
 > ([docs/SHARING.md](docs/SHARING.md)); **Undo** in the Finder; and

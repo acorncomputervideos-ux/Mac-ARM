@@ -11,7 +11,6 @@
 #define C_BLACK      0x000000
 #define C_WHITE      0xffffff
 #define C_SHADOW     0x555555
-#define C_DISABLED   0x9a9a9a
 #define C_ERROR      0xcc2222
 
 #define MENU_H   20

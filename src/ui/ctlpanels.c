@@ -27,6 +27,7 @@
 #include "net.h"
 #include "nethost.h"
 #include "toolbox/fonts.h"
+#include "toolbox/windows.h"
 #include "toolbox/resource.h"
 #include "toolbox/sound.h"
 #include "toolbox/theme.h"
@@ -516,7 +517,7 @@ static void note_saved(char *status, size_t n, bool *err)
 }
 
 /* ---- Appearance ---------------------------------------------------------- */
-#define AP_ROW 22
+#define AP_ROW 18
 static char ap_status[96];
 static bool ap_err;
 
@@ -542,11 +543,11 @@ void appearpanel_draw(rect_t r)
         bool on = i == theme_index();
         if (on)
             ui_fill(row, C_HILITE);
-        rect_t sw = R(row.x + 6, row.y + 4, 14, 14);   /* the theme's own colours */
+        rect_t sw = R(row.x + 6, row.y + 2, 14, 14);   /* the theme's own colours */
         ui_fill(sw, t->plat);
         ui_fill(R(sw.x + 7, sw.y, 7, 14), t->hilite);
         ui_frame(sw, C_BLACK);
-        ui_text(row.x + 28, row.y + 3, t->name, on ? C_WHITE : C_BLACK);
+        ui_text(row.x + 28, row.y + 1, t->name, on ? C_WHITE : C_BLACK);
     }
 
     ui_text(c.x + 20, ap_fonts_y(c), "System font", C_BLACK);
@@ -562,7 +563,7 @@ void appearpanel_draw(rect_t r)
         uint8_t st;
         fm_sysfont_font(i, &fam, &st);
         fm_sysfont_raw(true);
-        ui_text_font(row.x + 8, row.y + 3, fm_sysfont_name(i), on ? C_WHITE : C_BLACK, fam, st);
+        ui_text_font(row.x + 8, row.y + 1, fm_sysfont_name(i), on ? C_WHITE : C_BLACK, fam, st);
         fm_sysfont_raw(false);
     }
 
@@ -573,11 +574,18 @@ void appearpanel_draw(rect_t r)
     ui_fill(win, C_PLAT);
     ui_frame(win, C_BLACK);
     ui_bevel(R(win.x + 1, win.y + 1, win.w - 2, win.h - 2), C_WHITE, C_PLAT_DK);
-    for (int k = 0; k < 6; k++)
-        ui_hline(win.x + 6, win.y + 4 + 2 * k, win.w - 12, k & 1 ? C_PLAT_DK : C_WHITE);
-    rect_t in = R(win.x + 6, win.y + 18, win.w - 12, win.h - 24);
+    bool thin = LOOK != LOOK_PLATINUM;
+    if (LOOK == LOOK_SLAB)
+        ui_fill(R(win.x + 1, win.y + 1, win.w - 2, 17), 0x16171b);
+    else if (LOOK == LOOK_JELLY)
+        for (int k = 0; k < 17; k++)
+            ui_hline(win.x + 1, win.y + 1 + k, win.w - 2, theme_mix(k & 1 ? 0xfdfdff : 0xf0f1f6, 0xc4c8d4, k * 13));
+    else
+        for (int k = 0; k < 6; k++)
+            ui_hline(win.x + (thin ? 2 : 6), win.y + 4 + 2 * k, win.w - (thin ? 4 : 12), thin || (k & 1) ? (LOOK == LOOK_SEVEN ? 0x8888a0 : C_PLAT_DK) : C_WHITE);
+    rect_t in = thin ? R(win.x, win.y + 18, win.w, win.h - 18) : R(win.x + 6, win.y + 18, win.w - 12, win.h - 24);
     ui_fill(in, C_WHITE);
-    ui_frame(in, C_PLAT_DK);
+    ui_frame(in, thin ? C_BLACK : C_PLAT_DK);
     rect_t menu = R(in.x + 10, in.y + 10, 120, 62);
     ui_fill(menu, C_PLAT);
     ui_frame(menu, C_BLACK);
@@ -598,8 +606,8 @@ void appearpanel_draw(rect_t r)
     rect_t sm = ap_smooth(c);
     checkbox(sm.x, sm.y, "Smooth text", fm_smooth_text);
     wrap(sm.x + 18, sm.y + 22, c.x + c.w - sm.x - 36,
-         "Themes change the colours of menus, windows, controls and highlighting, "
-         "in applications too. The system font is the one menus, window titles "
+         "Themes change how menus, windows, controls and highlighting look, "
+         "in applications too; the last four change their shapes as well. The system font is the one menus, window titles "
          "and dialogs use, in applications too.", C_SHADOW);
     if (!ap_status[0])
         default_status(ap_status, sizeof ap_status);
@@ -612,6 +620,7 @@ void appearpanel_choose(int i)
     if (i < 0 || i >= theme_count())
         return;
     theme_choose(theme_at(i)->name);
+    wm_look_changed();
     settings_set("appearance.theme", theme_at(i)->name);
     if (ap_follow)
         appearance_theme_picture(theme_at(i)->picture);   /* saves settings.txt itself */

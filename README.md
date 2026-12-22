@@ -219,6 +219,10 @@ the SD card. There is no Linux underneath, and it is not SheepShaver.
 > Since 0.71 a stress test opens all 14 bundled programs together and
 > quits them, round after round, checking that memory comes back
 > ([docs/COMPAT.md](docs/COMPAT.md#many-programs-at-once-the-stress-test)).
+> New in 0.90: four **themes with a look of their own** (Seven, Black &
+> White, Jelly and Slab, [docs/APPEARANCE.md](docs/APPEARANCE.md#looks-090)),
+> and polish: a pointer that never flickers, tidier menus that go to an item
+> when you type its letter, and a display check in the start-up log.
 > New in 0.89: **Letterbox**, electronic mail: read, search, write, reply,
 > send files, always over a secure line ([docs/LETTERBOX.md](docs/LETTERBOX.md));
 > and every program's About box has its icon.

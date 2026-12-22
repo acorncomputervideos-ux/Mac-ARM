@@ -26,7 +26,6 @@ static Ptr glyph_bm;                        /* 1-bit BitMap for the check and co
 
 /* Platinum colours */
 #include "toolbox/theme.h"
-#define C_DISABLED 0x9a9a9a
 
 #define ITEM_H 18
 #define SEP_H  8
@@ -487,11 +486,19 @@ static void layout(void)
     }
 }
 
+static void jelly(int l, int t, int r, int b, bool hi)          /* shaded, for that look */
+{
+    for (int y = t; y < b; y++)
+        fill(l, y, r, y + 1, hi ? theme_mix(0x62a4f4, 0x2260c8, (y - t) * 256 / (b - t)) : theme_mix(0xffffff, 0xdfe2ea, (y - t) * 256 / (b - t)));
+}
+
 static void draw_title(int i, bool hi)
 {
     MenuHandle m = bar[i].h;
     int x = bar[i].left;
     fill(x, 1, x + bar[i].width, kMenuBarHeight - 2, hi ? C_HILITE : C_PLAT);
+    if (LOOK == LOOK_JELLY)
+        jelly(x, 1, x + bar[i].width, kMenuBarHeight - 2, hi);
     if (m == appm && i == nbar) {
         int tx = x + 8;
         if (mm_hooks.draw_app_icon) {
@@ -551,8 +558,11 @@ void DrawMenuBar(void)
     SetPort(menu_port());
     int w = screen_width();
     fill(0, 0, w, kMenuBarHeight, C_PLAT);
+    if (LOOK == LOOK_JELLY)
+        jelly(0, 1, w, kMenuBarHeight - 2, false);
     fill(0, 0, w, 1, 0xffffff);
-    fill(0, kMenuBarHeight - 2, w, kMenuBarHeight - 1, C_PLAT_DK);
+    if (!theme_flat())
+        fill(0, kMenuBarHeight - 2, w, kMenuBarHeight - 1, C_PLAT_DK);
     fill(0, kMenuBarHeight - 1, w, kMenuBarHeight, 0x000000);
     layout();
     int n = ntitles();
@@ -751,13 +761,19 @@ static void draw_item(MenuHandle m, int item, bool hi)
     Rect r = open.r;
     if (is_separator(m, item)) {
         fill(r.left + 1, y + 3, r.right - 1, y + 4, C_PLAT_DK);
-        fill(r.left + 1, y + 4, r.right - 1, y + 5, 0xffffff);
+        if (LOOK == LOOK_MONO)              /* dots */
+            for (int x = r.left + 1; x < r.right - 1; x++)
+                fill(x, y + 3, x + 1, y + 4, x & 1 ? 0x000000 : 0xffffff);
+        if (!theme_flat())
+            fill(r.left + 1, y + 4, r.right - 1, y + 5, 0xffffff);
         return;
     }
     bool en = mm_item_enabled(m, (int16_t)item);
     hi = hi && en;
     fill(r.left + 1, y, r.right - 1, y + ITEM_H, hi ? C_HILITE : C_PLAT);
-    if (!hi) {                                  /* keep the bevel */
+    if (hi && LOOK == LOOK_JELLY)
+        jelly(r.left + 1, y, r.right - 1, y + ITEM_H, true);
+    if (!hi && !theme_flat()) {                 /* keep the bevel */
         fill(r.left + 1, y, r.left + 2, y + ITEM_H, 0xffffff);
         fill(r.right - 2, y, r.right - 1, y + ITEM_H, C_PLAT_DK);
         if (item == 1)
@@ -824,12 +840,16 @@ static void draw_body(void)
     fill(r.left, r.top, r.right, r.bottom, C_PLAT);
     color(0);
     FrameRect(&r);
-    fill(r.left + 1, r.top + 1, r.right - 1, r.top + 2, 0xffffff);
-    fill(r.left + 1, r.top + 1, r.left + 2, r.bottom - 1, 0xffffff);
-    fill(r.left + 1, r.bottom - 2, r.right - 1, r.bottom - 1, C_PLAT_DK);
-    fill(r.right - 2, r.top + 1, r.right - 1, r.bottom - 1, C_PLAT_DK);
-    fill(r.left + 2, r.bottom, r.right + 2, r.bottom + 2, 0x555555);     /* drop shadow */
-    fill(r.right, r.top + 2, r.right + 2, r.bottom, 0x555555);
+    if (!theme_flat()) {
+        fill(r.left + 1, r.top + 1, r.right - 1, r.top + 2, 0xffffff);
+        fill(r.left + 1, r.top + 1, r.left + 2, r.bottom - 1, 0xffffff);
+        fill(r.left + 1, r.bottom - 2, r.right - 1, r.bottom - 1, C_PLAT_DK);
+        fill(r.right - 2, r.top + 1, r.right - 1, r.bottom - 1, C_PLAT_DK);
+    }
+    int sh = LOOK == LOOK_SEVEN || LOOK == LOOK_MONO ? 1 : 2;
+    uint32_t shade = LOOK == LOOK_MONO ? 0x000000 : 0x555555;
+    fill(r.left + 2, r.bottom, r.right + sh, r.bottom + sh, shade);     /* drop shadow */
+    fill(r.right, r.top + 2, r.right + sh, r.bottom, shade);
     if (mdef_of(m)) {
         Rect in = r;                            /* the definition draws inside the frame */
         InsetRect(&in, 1, 1);
@@ -943,6 +963,26 @@ static int step_item(int from, int d)
     return 0;
 }
 
+/* The next item after `from` whose name begins with c. */
+static int item_starting(int from, char c)
+{
+    MenuHandle m = open.m;
+    int n = CountMenuItems(m);
+    if (c >= 'A' && c <= 'Z')
+        c = (char)(c + 32);
+    for (int k = 0; k < n; k++) {
+        int i = (from + k) % n + 1;
+        Str255 t;
+        GetMenuItemText(m, (int16_t)i, t);
+        char f = t[0] ? (char)t[1] : 0;
+        if (f >= 'A' && f <= 'Z')
+            f = (char)(f + 32);
+        if (f == c && !is_separator(m, i) && mm_item_enabled(m, (int16_t)i))
+            return i;
+    }
+    return 0;
+}
+
 static int selecting;                       /* inside MenuSelect */
 bool mm_selecting(void) { return selecting > 0; }
 
@@ -1026,6 +1066,10 @@ static int32_t menu_select(Point start)
             } else if ((c == 0x0d || c == 0x03) && open.item) {
                 result = (int32_t)menu_id(open.m) << 16 | open.item;
                 break;
+            } else if (c > ' ' && c < 0x7f) {
+                int i = item_starting(open.item, (char)c);      /* 0.90: a letter goes to its item */
+                if (i)
+                    set_item(i);
             }
         }
     }

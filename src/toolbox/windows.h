@@ -137,4 +137,5 @@ void wm_set_defs(const struct wm_defs *d);
 void wm_content_rect(WindowPtr w, Rect *r);
 /* The window's visible region (its visRgn) in global coordinates. */
 void wm_vis_global(WindowPtr w, RgnHandle out);
+void wm_look_changed(void);              /* after theme_choose: the frames' sizes follow the look */
 bool wm_is_visible(WindowPtr w);

@@ -12,7 +12,6 @@
 /* Platinum */
 #include "toolbox/theme.h"
 #define C_SHADOW   0x555555
-#define C_DISABLED 0x9a9a9a
 
 #define SB_W 16                 /* scroll bar arrow box and thumb size */
 
@@ -146,11 +145,17 @@ static void frame(const Rect *r, uint32_t rgb) { color(rgb); FrameRect(r); }
 
 static void bevel(int l, int t, int r, int b, uint32_t light, uint32_t dark)
 {
+    if (theme_flat())
+        return;
     fill(l, t, r - 1, t + 1, light);
     fill(l, t, l + 1, b - 1, light);
     fill(l + 1, b - 1, r, b, dark);
     fill(r - 1, t + 1, r, b, dark);
 }
+
+#define glass(...) theme_glass_box(fill, __VA_ARGS__)
+#define JELLY_LINE 0x7c8294
+#define JELLY_BLUE 0x4a98ec
 
 /* Drawing happens in the owner's port with the control font; the port's
  * colours, pen and text settings are put back afterwards. */
@@ -204,6 +209,23 @@ static int baseline(int top, int bottom)
 static void draw_button(ControlHandle c, const Rect *r)
 {
     bool active = hil(c) != kControlInactivePart, pressed = hil(c) == inButton;
+    int tw = StringWidth(G(cb(c) + contrlTitle)), tx = (r->left + r->right - tw) / 2;
+    if (LOOK == LOOK_JELLY) {               /* the default button is the blue one */
+        bool def = (flags(c) & CF_DEFAULT) && active;
+        glass(r->left, r->top, r->right, r->bottom, MIN((r->bottom - r->top) / 2, 11), pressed ? C_PRESSED : def ? JELLY_BLUE : 0xdcdfe8, active ? def || pressed ? 0x2c5a9c : JELLY_LINE : 0xb8bcc8);
+        title_at(c, tx, baseline(r->top, r->bottom), pressed ? 0xffffff : active ? 0x000000 : C_DISABLED);
+        return;
+    }
+    if (LOOK == LOOK_SLAB) {
+        if (flags(c) & CF_DEFAULT)
+            fill(r->left - 3, r->top - 3, r->right + 3, r->bottom + 3, active ? 0x16171b : C_PLAT_DK);
+        fill(r->left, r->top, r->right, r->bottom, pressed ? 0xe4e6ea : C_PLAT);
+        frame(r, 0x16171b);
+        for (int i = 1; i <= (pressed ? 1 : 2); i++)
+            bevel(r->left + i, r->top + i, r->right - i, r->bottom - i, pressed ? C_PLAT_DK : i == 1 ? 0xffffff : 0xd6d9de, pressed ? 0xffffff : i == 1 ? 0x44474e : C_PLAT_DK);
+        title_at(c, tx, baseline(r->top, r->bottom), active ? 0x000000 : 0x7a7e86);
+        return;
+    }
     if (flags(c) & CF_DEFAULT) {
         Rect o = *r;
         InsetRect(&o, -4, -4);
@@ -214,7 +236,7 @@ static void draw_button(ControlHandle c, const Rect *r)
     }
     color(pressed ? C_PRESSED : C_PLAT);
     PaintRoundRect(r, 8, 8);
-    if (!pressed) {
+    if (!pressed && !theme_flat()) {
         fill(r->left + 2, r->top + 1, r->right - 2, r->top + 2, 0xffffff);
         fill(r->left + 1, r->top + 2, r->left + 2, r->bottom - 2, 0xffffff);
         fill(r->left + 2, r->bottom - 2, r->right - 2, r->bottom - 1, C_PLAT_DK);
@@ -222,8 +244,7 @@ static void draw_button(ControlHandle c, const Rect *r)
     }
     color(active ? 0x000000 : C_DISABLED);
     FrameRoundRect(r, 8, 8);
-    int tw = StringWidth(G(cb(c) + contrlTitle));
-    title_at(c, (r->left + r->right - tw) / 2, baseline(r->top, r->bottom),
+    title_at(c, tx, baseline(r->top, r->bottom),
              pressed ? 0xffffff : active ? 0x000000 : C_DISABLED);
 }
 
@@ -234,7 +255,33 @@ static void draw_check_or_radio(ControlHandle c, const Rect *r, bool radio)
     int t = r->top + (r->bottom - r->top - 12) / 2;
     Rect b = { (int16_t)t, r->left, (int16_t)(t + 12), (int16_t)(r->left + 12) };
     uint32_t ink = active ? 0x000000 : C_DISABLED;
-    if (radio) {
+    if (LOOK == LOOK_JELLY) {
+        glass(b.left, b.top, b.right, b.bottom, radio ? 6 : 2, pressed ? C_PRESSED : v ? JELLY_BLUE : 0xe4e7ee, active ? v ? 0x2c5a9c : JELLY_LINE : 0xb8bcc8);
+        color(ink);
+        if (radio && v == 1) {
+            Rect d = b;
+            InsetRect(&d, 4, 4);
+            PaintOval(&d);
+        } else if (v == 1) {
+            PenSize(2, 2);
+            MoveTo((int16_t)(b.left + 2), (int16_t)(b.top + 5));
+            LineTo((int16_t)(b.left + 4), (int16_t)(b.top + 8));
+            LineTo((int16_t)(b.left + 9), (int16_t)(b.top + 2));
+            PenNormal();
+        }
+    } else if (!radio && (LOOK == LOOK_SEVEN || LOOK == LOOK_MONO)) {      /* a cross */
+        fill(b.left, b.top, b.right, b.bottom, 0xffffff);
+        frame(&b, ink);
+        if (pressed)
+            frame(&(Rect){ (int16_t)(b.top + 1), (int16_t)(b.left + 1), (int16_t)(b.bottom - 1), (int16_t)(b.right - 1) }, ink);
+        color(ink);
+        if (v == 1) {
+            MoveTo(b.left, b.top);
+            LineTo((int16_t)(b.right - 1), (int16_t)(b.bottom - 1));
+            MoveTo((int16_t)(b.right - 1), b.top);
+            LineTo(b.left, (int16_t)(b.bottom - 1));
+        }
+    } else if (radio) {
         color(pressed ? C_TRACK : 0xffffff);
         PaintOval(&b);
         color(ink);
@@ -299,10 +346,19 @@ static Rect across(ControlHandle c, const struct sb *g, int a, int b)
 static void sb_arrow(ControlHandle c, const struct sb *g, bool up, bool pressed, bool live)
 {
     Rect b = up ? across(c, g, g->a0, g->a0 + SB_W) : across(c, g, g->a1 - SB_W, g->a1);
-    fill(b.left, b.top, b.right, b.bottom, pressed ? C_PRESSED : C_PLAT);
+    if (LOOK == LOOK_JELLY) {
+        for (int i = 0; i < SB_W; i++) {
+            uint32_t k = theme_glass(pressed ? C_PRESSED : 0xdcdfe8, i, SB_W);
+            if (g->vert)
+                fill(b.left + i, b.top, b.left + i + 1, b.bottom, k);
+            else
+                fill(b.left, b.top + i, b.right, b.top + i + 1, k);
+        }
+    } else
+        fill(b.left, b.top, b.right, b.bottom, pressed ? C_PRESSED : C_PLAT);
     if (!pressed)
         bevel(b.left + 1, b.top + 1, b.right - 1, b.bottom - 1, 0xffffff, C_PLAT_DK);
-    frame(&b, 0x000000);
+    frame(&b, LOOK == LOOK_JELLY ? 0xa4a8b6 : 0x000000);
     uint32_t ink = pressed ? 0xffffff : live ? 0x000000 : C_DISABLED;
     int cx = (b.left + b.right) / 2, cy = (b.top + b.bottom) / 2;
     for (int i = 0; i < 4; i++) {           /* a triangle, 7 px wide */
@@ -323,12 +379,20 @@ static void draw_scroll(ControlHandle c, const Rect *r)
     sb_geom(c, &g);
     bool live = g.thumb0 >= 0;
     int h = hil(c);
-    frame(r, 0x000000);
+    frame(r, LOOK == LOOK_JELLY ? 0xa4a8b6 : 0x000000);
     Rect t = across(c, &g, g.track0, g.track1);
     InsetRect(&t, g.vert ? 1 : 0, g.vert ? 0 : 1);
     fill(t.left, t.top, t.right, t.bottom, live ? C_TRACK : C_PLAT);
+    if (live && LOOK == LOOK_MONO) {        /* black dots: grey, for a screen that has none */
+        color(0x000000);
+        PenPat(&qdLtGray);
+        PaintRect(&t);
+        PenNormal();
+    }
     if (live) {                             /* inner shadow along the top/left */
-        if (g.vert)
+        if (theme_flat())
+            ;
+        else if (g.vert)
             fill(t.left, t.top, t.left + 1, t.bottom, C_PLAT_DK);
         else
             fill(t.left, t.top, t.right, t.top + 1, C_PLAT_DK);
@@ -338,11 +402,18 @@ static void draw_scroll(ControlHandle c, const Rect *r)
             fill(p.left, p.top, p.right, p.bottom, C_PLAT_DK);
         }
         Rect th = across(c, &g, g.thumb0, g.thumb0 + SB_W);
+        if (LOOK == LOOK_JELLY) {           /* a bead */
+            uint32_t base = h == inThumb ? C_PRESSED : JELLY_BLUE;
+            glass(th.left + 1, th.top, th.right - 1, th.bottom, 7, base, 0x2c5a9c);
+            sb_arrow(c, &g, true, h == inUpButton, live);
+            sb_arrow(c, &g, false, h == inDownButton, live);
+            return;
+        }
         fill(th.left, th.top, th.right, th.bottom, h == inThumb ? C_PLAT_DK : C_PLAT);
         bevel(th.left + 1, th.top + 1, th.right - 1, th.bottom - 1, 0xffffff, C_PLAT_DK);
         frame(&th, 0x000000);
         int cx = (th.left + th.right) / 2, cy = (th.top + th.bottom) / 2;
-        for (int i = -1; i <= 1; i++) {     /* grip */
+        for (int i = -1; i <= 1 && !theme_flat(); i++) {     /* grip */
             if (g.vert) {
                 fill(cx - 3, cy + 2 * i, cx + 3, cy + 2 * i + 1, C_SHADOW);
             } else {
@@ -364,6 +435,9 @@ static void draw_progress(ControlHandle c, const Rect *r)
         int w = (int)((int32_t)(v - min) * (r->right - r->left - 2) / (max - min));
         if (w > 0)
             fill(r->left + 1, r->top + 1, r->left + 1 + w, r->bottom - 1, active ? C_FILL : C_PLAT_DK);
+        if (LOOK == LOOK_JELLY && active)
+            for (int y = r->top + 1; y < r->bottom - 1; y++)
+                fill(r->left + 1, y, r->left + 1 + w, y + 1, theme_glass(C_FILL, y - r->top - 1, r->bottom - r->top - 2));
     }
 }
 
@@ -453,13 +527,19 @@ static void draw_popup(ControlHandle c, const Rect *r)
     /* the box: a Platinum button with the choice and an arrow */
     if (box.right - box.left < POP_ARROW + 4)
         return;
-    fill(box.left, box.top, box.right, box.bottom, pressed ? C_PRESSED : C_PLAT);
-    if (!pressed)
-        bevel(box.left + 1, box.top + 1, box.right - 1, box.bottom - 1, 0xffffff, C_PLAT_DK);
-    frame(&box, ink);
+    if (LOOK == LOOK_JELLY) {
+        glass(box.left, box.top, box.right, box.bottom, 5, pressed ? C_PRESSED : 0xdcdfe8, active ? JELLY_LINE : 0xb8bcc8);
+    } else {
+        fill(box.left, box.top, box.right, box.bottom, pressed ? C_PRESSED : C_PLAT);
+        if (!pressed)
+            bevel(box.left + 1, box.top + 1, box.right - 1, box.bottom - 1, 0xffffff, C_PLAT_DK);
+        frame(&box, ink);
+    }
     int ax = box.right - POP_ARROW;
-    fill(ax, box.top + 3, ax + 1, box.bottom - 3, pressed ? C_PLAT : C_PLAT_DK);
-    fill(ax + 1, box.top + 3, ax + 2, box.bottom - 3, pressed ? C_PRESSED : 0xffffff);
+    if (LOOK != LOOK_SEVEN && LOOK != LOOK_MONO)
+        fill(ax, box.top + 3, ax + 1, box.bottom - 3, pressed ? C_PLAT : C_PLAT_DK);
+    if (!theme_flat())
+        fill(ax + 1, box.top + 3, ax + 2, box.bottom - 3, pressed ? C_PRESSED : 0xffffff);
     uint32_t text = pressed ? 0xffffff : ink;
     int cx = ax + (POP_ARROW + 1) / 2, cy = (box.top + box.bottom) / 2 - 1;
     for (int i = 0; i < 4; i++)              /* a triangle pointing down */

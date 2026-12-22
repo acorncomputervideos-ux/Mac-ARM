@@ -41,6 +41,8 @@ void ui_frame(rect_t r, color_t c)
 
 void ui_bevel(rect_t r, color_t light, color_t dark)
 {
+    if (theme_flat())
+        return;
     ui_hline(r.x, r.y, r.w - 1, light);
     ui_vline(r.x, r.y, r.h - 1, light);
     ui_hline(r.x + 1, r.y + r.h - 1, r.w - 1, dark);
@@ -189,8 +191,15 @@ void ui_pixmap(int x, int y, const struct pixmap *pm)
     kfree(px);
 }
 
+static void ui_span(int l, int t, int r, int b, uint32_t rgb) { ui_fill(R(l, t, r - l, b - t), rgb); }
+
 void ui_button(rect_t r, const char *label, bool def)
 {
+    if (LOOK == LOOK_JELLY) {
+        theme_glass_box(ui_span, r.x, r.y, r.x + r.w, r.y + r.h, MIN(r.h / 2, 11), def ? 0x4a98ec : 0xdcdfe8, def ? 0x2c5a9c : 0x7c8294);
+        ui_text(r.x + (r.w - ui_text_width(label)) / 2, r.y + (r.h - ui_font_height()) / 2, label, 0x000000);
+        return;
+    }
     if (def)
         ui_frame(R(r.x - 3, r.y - 3, r.w + 6, r.h + 6), 0x000000);
     ui_fill(r, C_PLAT);

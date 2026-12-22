@@ -105,8 +105,8 @@ enum { I_NEW_FOLDER = 1, I_OPEN = 2, I_OPEN_VOLUME = 3, I_GET_INFO = 5, I_DUPLIC
        I_FIND = 9, I_FIND_AGAIN = 10, I_MOVE_TO_BIN = 12, I_PUT_AWAY = 13, I_CLOSE = 15 };
 enum { I_AS_ICONS = 1, I_AS_LIST = 2, I_BY_NAME = 4, I_BY_KIND = 7, I_CLEAN_UP = 9 };
 enum { I_UNDO = 1, I_CUT = 3, I_COPY = 4, I_PASTE = 5, I_SELECT_ALL = 7 };
-enum { I_EMPTY_BIN = 1, I_EJECT = 2, I_MEMTEST = 3, I_CPU = 4, I_PDEMO = 5, I_QDDEMO = 6, I_PET = 8, I_EYES = 9,
-       I_SLEEP = 11, I_RESTART = 12, I_SHUTDOWN = 13 };
+enum { I_EMPTY_BIN = 1, I_EJECT = 2, I_PET = 4, I_EYES = 5, I_CPU = 7, I_MEMTEST = 8, I_PDEMO = 9, I_QDDEMO = 10,
+       I_SLEEP = 12, I_RESTART = 13, I_SHUTDOWN = 14 };
 /* dialogs and alerts (tools/mkrom.py: FINDER_ID, in the system's range of IDs) */
 enum { ALRT_RESTART = FINDER_ID, ALRT_SHUTDOWN = FINDER_ID + 1, ALRT_ERROR = FINDER_ID + 2, ALRT_NOTIFY = FINDER_ID + 5,
        DLOG_NEW_FOLDER = FINDER_ID, DLOG_FIND = FINDER_ID + 1 };
@@ -355,7 +355,7 @@ static void draw_about(rect_t r)
 
     int x = c.x + lw + 30, vx = x + 140, y = c.y + 14;
     ui_text(x, y, "Version: Ninefold " NINEFOLD_VERSION, C_BLACK);
-    ui_text(x, y + 15, "Milestone " NINEFOLD_MILESTONE ", bare-metal AArch64", C_SHADOW);
+    ui_text(x, y + 15, "For the Raspberry Pi 400, with nothing underneath", C_SHADOW);
     y += 38;
     uint64_t used_pages = pmm_total_pages() - pmm_free_pages();
     struct { const char *label; char val[64]; } facts[4] = { { "Built-in Memory:", "" }, { "Virtual Memory:", "Off" },
@@ -414,8 +414,8 @@ static void draw_about(rect_t r)
     ksnprintf(v, sizeof v, "%s   Display %ux%u   GPU memory %u MB", board.model, fb.width, fb.height,
               board.vc_mem_size >> 20);
     ui_text_clipped(c.x + 16, fy, v, c.w - 32, C_SHADOW);
-    ksnprintf(v, sizeof v, "Firmware 0x%08x   rev 0x%06x   EL%u to EL1   MMU %s, framebuffer %s", board.fw_revision,
-              board.revision, (unsigned)g_boot_el, mmu_enabled() ? "on" : "off", mmu_attr_name((uintptr_t)fb.pixels));
+    ksnprintf(v, sizeof v, "Firmware 0x%08x   Board revision 0x%06x   Started at EL%u", board.fw_revision,
+              board.revision, (unsigned)g_boot_el);
     ui_text_clipped(c.x + 16, fy + ui_font_height() + 3, v, c.w - 32, C_SHADOW);
 }
 
@@ -1900,9 +1900,23 @@ static void do_command(int32_t choice)
             empty_bin();
             break;
         case I_MEMTEST:
-            memtest_run();
-            memtest_run_smp();
+        {
+            HiliteMenu(0);
+            uint64_t t0 = timer_us();
+            bool one = memtest_run(), all = memtest_run_smp();
+            char said[160];
+            Str255 t;
+            ksnprintf(said, sizeof said, one && all ? "The memory test passed: one processor alone, then %d at once, in %lu ms."
+                      : "The memory test FAILED. The start-up log says more (ninefold/log.txt). %d processors, %lu ms.",
+                      cpus_online(), (timer_us() - t0) / 1000);
             refresh(WIN_ABOUT);
+            c2pstr_copy(t, said);
+            ParamText(t, NULL, NULL, NULL);
+            if (one && all)
+                NoteAlert(ALRT_NOTIFY, NULL);
+            else
+                StopAlert(ALRT_NOTIFY, NULL);
+        }
             break;
         case I_CPU:      open_kind(WIN_CPU); break;
         case I_PDEMO:    demo_begin(); break;
@@ -3374,6 +3388,7 @@ void desktop_init(uint64_t boot_el)
     uint64_t t1 = timer_us();
     gfx_present();
     desktop_started = true;
+    gfx_check();
     kprintf("desktop: drawn in %lu us, presented in %lu us\n", t1 - t0, timer_us() - t1);
 }
 

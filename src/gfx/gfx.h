@@ -57,6 +57,7 @@ void gfx_set_face(enum gfx_face face, const struct gfx_font_ops *ops);   /* NULL
 enum gfx_face gfx_select_face(enum gfx_face face);                         /* returns the previous */
 uint32_t gfx_native_color(color_t c);
 void gfx_mark_dirty(rect_t r);
+void gfx_check(void);                    /* the display's memory and speed, into the log */
 
 /* Every primitive draws only inside the clip rectangle. */
 void gfx_set_clip(rect_t r);

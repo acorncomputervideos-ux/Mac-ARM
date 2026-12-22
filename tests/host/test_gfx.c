@@ -1,0 +1,133 @@
+/* The display (src/gfx/gfx.c): after each gfx_present() every pixel must be
+ * the back buffer's, with the pet, the balloon and the pointer on top, in
+ * both pixel orders, at odd widths, whatever was drawn; and small changes far
+ * apart must not cost the whole screen. */
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#define __asm__                         /* the ARM instructions */
+#define volatile(...)
+#include "../../src/gfx/gfx.c"
+#undef volatile
+
+struct framebuffer fb;
+struct cpu cpus[MAX_CPUS];
+void *kzalloc(size_t n) { return calloc(1, n); }
+void *kmalloc(size_t n) { return malloc(n); }
+void kfree(void *p) { free(p); }
+uint64_t timer_us(void) { static uint64_t t; return t += 100; }
+static char said[256];
+int kprintf(const char *f, ...) { return snprintf(said, sizeof said, "%s", f); }
+
+static uint32_t pet[60 * 50], ball[200 * 90], arrow[16 * 16];
+static rect_t petr, ballr, cur;
+static bool cur_shown;
+static uint32_t art(void) { return rand() % 3 ? 0xff000000u | (uint32_t)(rand() & 0xffffff) : 0; }
+
+static uint32_t want(int x, int y)
+{
+    uint32_t v = gfx_get_pixel(x, y);
+    const struct { rect_t r; const uint32_t *px; } over[3] = { { petr, pet }, { ballr, ball }, { cur_shown ? cur : R(0, 0, 0, 0), arrow } };
+    for (int i = 0; i < 3; i++)
+        if (x >= over[i].r.x && y >= over[i].r.y && x < over[i].r.x + over[i].r.w && y < over[i].r.y + over[i].r.h) {
+            uint32_t o = over[i].px[(y - over[i].r.y) * over[i].r.w + x - over[i].r.x];
+            if (o >> 24)
+                v = o & 0xffffff;
+        }
+    return fb.rgb ? swap_rb(v) : v;
+}
+
+static void check(const char *when, int k)
+{
+    for (int y = 0; y < screen.h; y++)
+        for (int x = 0; x < screen.w; x++)
+            if (fb.pixels[y * (int)(fb.pitch / 4) + x] != want(x, y)) {
+                printf("FAILED: %s, round %d, %dx%d: pixel %d,%d is %06x, not %06x\n", when, k, screen.w, screen.h, x, y,
+                       fb.pixels[y * (int)(fb.pitch / 4) + x], want(x, y));
+                exit(1);
+            }
+}
+
+static void run(int w, int h, bool rgb)
+{
+    fb = (struct framebuffer){ NULL, (uint32_t)w, (uint32_t)h, (uint32_t)(w + 6) * 4, 0, rgb };
+    fb.size = fb.pitch * fb.height;
+    fb.pixels = aligned_alloc(64, (fb.size + 63) & ~63u);
+    memset(fb.pixels, 0x5a, fb.size);
+    petr = ballr = cur = R(0, 0, 0, 0);
+    gfx_pet_set(NULL, 0, 0, 0, 0);
+    gfx_overlay_set(NULL, 0, 0, 0, 0);
+    gfx_init_screen(NULL);
+    cur_drawn = R(0, 0, 0, 0);
+    for (int i = 0; i < 16 * 16; i++)
+        arrow[i] = art();
+    gfx_cursor_set(arrow, 16, 16, 3, 2);
+    gfx_cursor_show(cur_shown = true);
+    gfx_cursor_move(9, 9);
+    cur = R(6, 7, 16, 16);
+    gfx_fill(R(0, 0, w, h), 0x8899aa);
+    gfx_present();
+    check("the first", 0);
+    for (int k = 1; k <= 250; k++) {
+        for (int n = rand() % 9; n > 0; n--) {
+            rect_t r = R(rand() % (w + 40) - 20, rand() % (h + 40) - 20, 1 + rand() % (rand() % 4 ? 30 : w), 1 + rand() % (rand() % 4 ? 20 : h));
+            if (rand() % 5)
+                gfx_fill(r, (color_t)(rand() & 0xffffff));
+            else
+                gfx_pixel(r.x, r.y, (color_t)(rand() & 0xffffff));
+        }
+        if (rand() % 3 == 0) {
+            for (int i = 0; i < 60 * 50; i++)
+                pet[i] = art();
+            petr = rand() % 6 ? R(rand() % w - 20, rand() % h - 20, 60, 50) : R(0, 0, 0, 0);
+            gfx_pet_set(petr.w ? pet : NULL, petr.w, petr.h, petr.x, petr.y);
+        }
+        if (rand() % 6 == 0) {
+            for (int i = 0; i < 200 * 90; i++)
+                ball[i] = art();
+            ballr = rand() % 2 ? R(rand() % w - 50, rand() % h - 20, 200, 90) : R(0, 0, 0, 0);
+            gfx_overlay_set(ballr.w ? ball : NULL, ballr.w, ballr.h, ballr.x, ballr.y);
+        }
+        if (rand() % 2) {
+            int x = rand() % w, y = rand() % h;
+            gfx_cursor_move(x, y);
+            cur = R(x - 3, y - 2, 16, 16);
+        }
+        if (rand() % 12 == 0)
+            gfx_cursor_show(cur_shown = !cur_shown);
+        gfx_present();
+        check("drawing", k);
+    }
+    gfx_check();
+    if (strstr(said, "%s") == NULL) {
+        printf("FAILED: gfx_check said nothing\n");
+        exit(1);
+    }
+    check("gfx_check", 0);
+    free(fb.pixels);
+    free(screen.px);
+}
+
+int main(void)
+{
+    srand(90);
+    run(640, 480, false);
+    run(640, 480, true);
+    run(801, 333, false);
+    run(801, 333, true);
+    /* two small changes in opposite corners: two small boxes */
+    fb = (struct framebuffer){ calloc(1024 * 768, 4), 1024, 768, 4096, 4096 * 768, false };
+    gfx_init_screen(NULL);
+    gfx_fill(R(0, 0, 10, 10), 1);
+    gfx_fill(R(1000, 750, 10, 10), 1);
+    int area = 0;
+    for (int i = 0; i < nboxes; i++)
+        area += box_area(&boxes[i]);
+    if (area != 200) {
+        printf("FAILED: two corners cost %d pixels\n", area);
+        return 1;
+    }
+    printf("gfx: 1000 rounds of drawing, pointer, pet and balloon came out right\n");
+    return 0;
+}

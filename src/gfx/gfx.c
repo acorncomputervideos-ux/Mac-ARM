@@ -6,6 +6,7 @@
 #include "fb.h"
 #include "heap.h"
 #include "percpu.h"
+#include "timer.h"
 
 struct surface screen;
 
@@ -14,15 +15,43 @@ static inline uint32_t swap_rb(uint32_t c)
     return ((c & 0xff) << 16) | (c & 0xff00) | ((c >> 16) & 0xff);
 }
 
-/* Dirty rectangle, as inclusive-exclusive bounds. */
-static int dx0, dy0, dx1, dy1;
+/* What has been drawn since the last time the display was brought up to
+ * date: a few separate boxes (0.90), so that two small changes in opposite
+ * corners don't cost the whole screen between them. */
+#define BOXES 6
+struct box { int x0, y0, x1, y1; };             /* inclusive-exclusive */
+static struct box boxes[BOXES];
+static int nboxes;
+
+static inline int box_area(const struct box *b) { return (b->x1 - b->x0) * (b->y1 - b->y0); }
+static inline struct box box_both(const struct box *a, const struct box *b)
+{
+    return (struct box){ MIN(a->x0, b->x0), MIN(a->y0, b->y0), MAX(a->x1, b->x1), MAX(a->y1, b->y1) };
+}
+
+static void box_add(struct box n)
+{
+    int best = -1, least = 0;
+    for (int i = 0; i < nboxes; i++) {
+        struct box u = box_both(&boxes[i], &n);
+        int more = box_area(&u) - box_area(&boxes[i]) - box_area(&n);      /* copied for nothing */
+        if (best < 0 || more < least) {
+            best = i;
+            least = more;
+        }
+    }
+    if (best >= 0 && (least <= 2048 || nboxes == BOXES))
+        boxes[best] = box_both(&boxes[best], &n);
+    else
+        boxes[nboxes++] = n;
+}
 
 static inline void dirty(int x0, int y0, int x1, int y1)
 {
-    if (x0 < dx0) dx0 = x0;
-    if (y0 < dy0) dy0 = y0;
-    if (x1 > dx1) dx1 = x1;
-    if (y1 > dy1) dy1 = y1;
+    for (int i = nboxes - 1; i >= 0; i--)
+        if (x0 >= boxes[i].x0 && y0 >= boxes[i].y0 && x1 <= boxes[i].x1 && y1 <= boxes[i].y1)
+            return;
+    box_add((struct box){ x0, y0, x1, y1 });
 }
 
 static bool clip_to(rect_t *r, int x0, int y0, int x1, int y1)
@@ -32,10 +61,7 @@ static bool clip_to(rect_t *r, int x0, int y0, int x1, int y1)
     return r->w > 0 && r->h > 0;
 }
 
-static void dirty_reset(void)
-{
-    dx0 = screen.w; dy0 = screen.h; dx1 = 0; dy1 = 0;
-}
+static void dirty_reset(void) { nboxes = 0; }
 
 bool gfx_init_screen(void *buf)
 {
@@ -54,23 +80,6 @@ bool gfx_init_screen(void *buf)
     }
     dirty_reset();
     return true;
-}
-
-/* Convert part of the back buffer into the framebuffer. */
-static void convert(int x0, int y0, int x1, int y1)
-{
-    int fstride = (int)(fb.pitch / 4);
-    int n = x1 - x0;
-    for (int y = y0; y < y1; y++) {
-        const uint32_t *s = &screen.px[y * screen.stride + x0];
-        volatile uint32_t *d = &fb.pixels[y * fstride + x0];
-        if (screen.swap_rb)
-            for (int i = 0; i < n; i++)
-                d[i] = swap_rb(__builtin_bswap32(s[i]) & 0xffffff);
-        else
-            for (int i = 0; i < n; i++)
-                d[i] = __builtin_bswap32(s[i]) & 0xffffff;  /* bytes x R G B -> 0x00RRGGBB */
-    }
 }
 
 /* The pointer is an overlay: it is drawn into the framebuffer when the
@@ -170,21 +179,6 @@ void gfx_cursor_show(bool on)
 
 static rect_t cursor_rect(void) { return busy.on ? R(cur_x - busy.hx, cur_y - busy.hy, busy.w, busy.h) : R(cur_x - cur_hx, cur_y - cur_hy, cur_w, cur_h); }
 
-static void draw_cursor(rect_t r)
-{
-    int fstride = (int)(fb.pitch / 4);
-    rect_t c = r;
-    const uint32_t *from = busy.on ? busy.px : cur_px;
-    if (!clip_to(&c, 0, 0, screen.w, screen.h))
-        return;
-    for (int y = c.y; y < c.y + c.h; y++)
-        for (int x = c.x; x < c.x + c.w; x++) {
-            uint32_t v = from[(y - r.y) * CUR_MAX + (x - r.x)];
-            if (v >> 24)
-                fb.pixels[y * fstride + x] = screen.swap_rb ? swap_rb(v & 0xffffff) : (v & 0xffffff);
-        }
-}
-
 /* Overlays above the windows and under the pointer: like the pointer,
  * never in the back buffer. In drawing order: the desktop pet (0.80),
  * then help balloons (0.72). */
@@ -218,20 +212,6 @@ static void overlay_set(struct overlay *o, const uint32_t *px, int w, int h, int
 void gfx_overlay_set(const uint32_t *px, int w, int h, int x, int y) { overlay_set(&overlays[1], px, w, h, x, y); }
 void gfx_pet_set(const uint32_t *px, int w, int h, int x, int y) { overlay_set(&overlays[0], px, w, h, x, y); }
 
-static void draw_overlay(const struct overlay *o)
-{
-    int fstride = (int)(fb.pitch / 4);
-    rect_t c = o->r;
-    if (!clip_to(&c, 0, 0, screen.w, screen.h))
-        return;
-    for (int y = c.y; y < c.y + c.h; y++)
-        for (int x = c.x; x < c.x + c.w; x++) {
-            uint32_t v = o->px[(y - o->r.y) * o->maxw + (x - o->r.x)];
-            if (v >> 24)
-                fb.pixels[y * fstride + x] = screen.swap_rb ? swap_rb(v & 0xffffff) : (v & 0xffffff);
-        }
-}
-
 void gfx_capture(rect_t r, uint32_t *out)
 {
     for (int y = 0; y < r.h; y++)
@@ -247,59 +227,149 @@ void gfx_capture(rect_t r, uint32_t *out)
         }
 }
 
-static bool overlaps(rect_t a, int x0, int y0, int x1, int y1)
+/* Bringing the display up to date. Each line is put together here, with
+ * what lies above the windows in its place, and only then written: the
+ * display never shows a pointer or a pet rubbed out and drawn again
+ * (0.90; before, it could be caught between the two). */
+#define LINE_MAX 4096
+static uint32_t line[LINE_MAX] __attribute__((aligned(8)));
+
+typedef uint64_t __attribute__((may_alias)) two_px;     /* two at a time: boxes begin and end on even pixels (touch) */
+
+static void line_from_back(const uint32_t *s, uint32_t *d, int n)      /* bytes x R G B -> what the display wants */
 {
-    return a.w > 0 && a.x < x1 && x0 < a.x + a.w && a.y < y1 && y0 < a.y + a.h;
+    const uint64_t rgb = 0x00ffffff00ffffffull;
+    int i = 0;
+    if (!((uintptr_t)s & 7))
+        for (; i + 2 <= n; i += 2) {
+            uint64_t v = *(const two_px *)(const void *)(s + i);
+            if (screen.swap_rb) {
+                v >>= 8;
+            } else {
+                v = __builtin_bswap64(v);
+                v = v >> 32 | v << 32;
+            }
+            *(two_px *)(void *)(d + i) = v & rgb;
+        }
+    for (; i < n; i++) {
+        uint32_t v = __builtin_bswap32(s[i]) & 0xffffff;
+        d[i] = screen.swap_rb ? swap_rb(v) : v;
+    }
+}
+
+static void line_over(const uint32_t *px, int stride, rect_t r, int x0, int x1, int y)
+{
+    if (y < r.y || y >= r.y + r.h)
+        return;
+    const uint32_t *from = px + (y - r.y) * stride;
+    for (int x = MAX(x0, r.x); x < MIN(x1, r.x + r.w); x++) {
+        uint32_t v = from[x - r.x];
+        if (v >> 24)
+            line[x - x0] = screen.swap_rb ? swap_rb(v & 0xffffff) : (v & 0xffffff);
+    }
+}
+
+static void line_out(uint32_t *to, int n)
+{
+    int i = 0;
+    if (!((uintptr_t)to & 7))
+        for (; i + 2 <= n; i += 2)
+            *(volatile two_px *)(void *)(to + i) = *(const two_px *)(const void *)(line + i);
+    for (; i < n; i++)
+        ((volatile uint32_t *)to)[i] = line[i];
+}
+
+/* Two places that nearly touch are done as one: a pointer that moves is
+ * then gone from where it was and there where it is in one go. */
+static int touch(struct box *t, int n, rect_t r)
+{
+    if (!clip_to(&r, 0, 0, screen.w, screen.h))
+        return n;
+    struct box b = { r.x & ~1, r.y, MIN((r.x + r.w + 1) & ~1, screen.w), r.y + r.h };
+    for (int i = 0; i < n; i++) {
+        struct box u = box_both(&t[i], &b);
+        if (box_area(&u) <= box_area(&t[i]) + box_area(&b) + 1024) {
+            t[i] = u;
+            return n;
+        }
+    }
+    t[n] = b;
+    return n + 1;
 }
 
 /* drawn: also what has been drawn since the last time, not just the pointer */
 static void present(bool drawn)
 {
-    /* Everything put on the display goes in `touched`; what lies above any
-     * of it is drawn again, from the bottom up. */
-    rect_t touched[6];
-    int n = 0;
-    if (cur_changed && cur_drawn.w) {           /* take the old pointer away */
-        touched[n++] = cur_drawn;
-        cur_drawn = R(0, 0, 0, 0);
-    }
-    for (int i = 0; i < 2 && drawn; i++)
-        if (overlays[i].changed && overlays[i].drawn.w) {
-            touched[n++] = overlays[i].drawn;
-            overlays[i].drawn = R(0, 0, 0, 0);
-        }
-    if (drawn && dx0 < dx1 && dy0 < dy1)
-        touched[n++] = R(dx0, dy0, dx1 - dx0, dy1 - dy0);
-    for (int i = 0; i < n; i++) {
-        rect_t c = touched[i];
-        if (clip_to(&c, 0, 0, screen.w, screen.h))
-            convert(c.x, c.y, c.x + c.w, c.y + c.h);
-    }
+    struct box t[BOXES + 6];
+    int n = 0, fstride = (int)(fb.pitch / 4);
+    bool over[2];
+    rect_t cr = cursor_rect();
+    if (cur_changed && cur_drawn.w)
+        n = touch(t, n, cur_drawn);
+    if (cur_on && cr.w && (cur_changed || !cur_drawn.w))
+        n = touch(t, n, cr);
     for (int i = 0; i < 2; i++) {
         struct overlay *o = &overlays[i];
-        bool again = drawn && (o->changed || !o->drawn.w);
-        for (int k = 0; k < n && !again; k++)
-            again = overlaps(o->r, touched[k].x, touched[k].y, touched[k].x + touched[k].w, touched[k].y + touched[k].h);
-        if (o->r.w && again && (drawn || (o->drawn.w && !o->changed))) {
-            draw_overlay(o);
+        if (drawn && o->changed && o->drawn.w)
+            n = touch(t, n, o->drawn);
+        if (drawn && o->r.w && (o->changed || !o->drawn.w))
+            n = touch(t, n, o->r);
+        over[i] = o->r.w && (drawn || (o->drawn.w && !o->changed));
+        if (drawn) {
             o->drawn = o->r;
-            touched[n++] = o->r;
-        }
-        if (drawn)
             o->changed = false;
+        }
     }
-    rect_t cr = cursor_rect();
-    bool again = cur_changed || !cur_drawn.w;
-    for (int k = 0; k < n && !again; k++)
-        again = overlaps(cr, touched[k].x, touched[k].y, touched[k].x + touched[k].w, touched[k].y + touched[k].h);
-    if (cur_on && cr.w && again) {
-        draw_cursor(cr);
-        cur_drawn = cr;
+    for (int i = 0; drawn && i < nboxes; i++)
+        n = touch(t, n, R(boxes[i].x0, boxes[i].y0, boxes[i].x1 - boxes[i].x0, boxes[i].y1 - boxes[i].y0));
+    for (int i = 0; i < n; i++) {
+        int x0 = t[i].x0, x1 = MIN(t[i].x1, x0 + LINE_MAX);
+        for (int y = t[i].y0; y < t[i].y1; y++) {
+            line_from_back(&screen.px[y * screen.stride + x0], line, x1 - x0);
+            for (int k = 0; k < 2; k++)
+                if (over[k])
+                    line_over(overlays[k].px, overlays[k].maxw, overlays[k].r, x0, x1, y);
+            if (cur_on && cr.w)
+                line_over(busy.on ? busy.px : cur_px, CUR_MAX, cr, x0, x1, y);
+            line_out(&fb.pixels[y * fstride + x0], x1 - x0);
+        }
     }
+    cur_drawn = cur_on ? cr : R(0, 0, 0, 0);
     cur_changed = false;
     __asm__ volatile("dsb sy" ::: "memory");
     if (drawn)
         dirty_reset();
+}
+
+/* Is the display's memory there, and does it keep what is written? The
+ * four corners get four values each and are put back. Then how long the
+ * whole screen takes (for ninefold/log.txt). */
+void gfx_check(void)
+{
+    if (!screen.mac_order)
+        return;
+    static const uint32_t with[4] = { 0x00ffffff, 0x00000000, 0x005aa53c, 0x00a55ac3 };
+    int fstride = (int)(fb.pitch / 4), bad = 0;
+    bool had = present_lock();
+    for (int c = 0; c < 4; c++) {
+        volatile uint32_t *p = &fb.pixels[(c & 2 ? screen.h - 1 : 0) * fstride + (c & 1 ? screen.w - 1 : 0)];
+        uint32_t was = *p;
+        for (int i = 0; i < 4; i++) {
+            *p = with[i];
+            __asm__ volatile("dsb sy" ::: "memory");
+            bad += (*p & 0xffffff) != with[i];
+        }
+        *p = was;
+    }
+    present_unlock(had);
+    if (fb.pitch < fb.width * 4 || (uint64_t)fb.pitch * fb.height > fb.size)
+        bad += 100;
+    dirty(0, 0, screen.w, screen.h);
+    uint64_t t0 = timer_us();
+    gfx_present();
+    uint64_t us = MAX(timer_us() - t0, (uint64_t)1);
+    kprintf("display: %s, whole screen in %lu us (%lu MB/s)\n", bad ? "MEMORY CHECK FAILED" : "memory checked", us,
+            (uint64_t)screen.w * (uint64_t)screen.h * 4 / us);
 }
 
 void gfx_present(void)
@@ -373,12 +443,14 @@ rect_t gfx_get_clip(void)
 
 /* Drawing into a private 0x00RRGGBB buffer with the ordinary calls. */
 static struct surface saved_screen;
-static int saved_d[4], saved_c[4];
+static struct box saved_boxes[BOXES];
+static int saved_n, saved_c[4];
 
 void gfx_offscreen_begin(uint32_t *px, int w, int h)
 {
     saved_screen = screen;
-    saved_d[0] = dx0; saved_d[1] = dy0; saved_d[2] = dx1; saved_d[3] = dy1;
+    memcpy(saved_boxes, boxes, sizeof boxes);
+    saved_n = nboxes;
     saved_c[0] = cx0; saved_c[1] = cy0; saved_c[2] = cx1; saved_c[3] = cy1;
     screen = (struct surface){ px, w, h, w, false, false };
     gfx_clip_reset();
@@ -387,7 +459,8 @@ void gfx_offscreen_begin(uint32_t *px, int w, int h)
 void gfx_offscreen_end(void)
 {
     screen = saved_screen;
-    dx0 = saved_d[0]; dy0 = saved_d[1]; dx1 = saved_d[2]; dy1 = saved_d[3];
+    memcpy(boxes, saved_boxes, sizeof boxes);
+    nboxes = saved_n;
     cx0 = saved_c[0]; cy0 = saved_c[1]; cx1 = saved_c[2]; cy1 = saved_c[3];
 }
 

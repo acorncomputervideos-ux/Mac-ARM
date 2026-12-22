@@ -385,6 +385,8 @@ test: $(TEST_NEEDS)
 	$(HOSTCC) -std=gnu11 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined -Isrc/include -Isrc -I. tests/host/test_wire.c src/net/tls.c src/net/crypto.c src/net/roots.c -o $(BUILD)/tests/test_wire
 	python3 tests/host/test_wire.py $(BUILD)/tests/test_wire
 	@# Letterbox: letters against Python's mail library, and talks with pretend mail servers (AddressSanitizer + UBSan)
+	$(HOSTCC) -std=gnu11 -O2 -g -w -fsanitize=address,undefined -fno-sanitize-recover=undefined -Isrc/include -Isrc tests/host/test_gfx.c -o $(BUILD)/tests/test_gfx
+	ASAN_OPTIONS=detect_leaks=0 $(BUILD)/tests/test_gfx
 	$(HOSTCC) -std=gnu11 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined -I. tests/host/test_mail.c -o $(BUILD)/tests/test_mail
 	$(BUILD)/tests/test_mail
 	python3 tests/host/test_mail.py $(BUILD)/tests/test_mail

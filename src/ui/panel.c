@@ -7,6 +7,7 @@
  *                         (relative to /boot, or a full path like /VOL/x.bmp;
  *                          a BMP or a JPEG)
  *   desktop.picture.mode = fill | tile | center | none
+ *   desktop.pattern = dots | checks     drawn in that colour and a darker one
  *
  * "fill" scales the picture to cover the whole screen (cropping what
  * doesn't fit), with bilinear filtering, once; drawing then copies.
@@ -37,7 +38,9 @@ static char pic_path[256];
 static char status[100];
 static color_t status_col;
 
-static const uint8_t desk_pattern[8] = { 0x88, 0x00, 0x22, 0x00, 0x88, 0x00, 0x22, 0x00 };
+static const uint8_t patterns[2][8] = { { 0x88, 0x00, 0x22, 0x00, 0x88, 0x00, 0x22, 0x00 }, { 0xaa, 0x55, 0xaa, 0x55, 0xaa, 0x55, 0xaa, 0x55 } };
+static bool checks;             /* desktop.pattern (0.90) */
+#define desk_pattern (patterns[checks])
 
 static const color_t swatches[] = {
     0x6670b4,   /* periwinkle (default) */
@@ -52,7 +55,8 @@ static const color_t swatches[] = {
 
 static color_t darker(color_t c)
 {
-    uint32_t r = (c >> 16 & 0xff) * 7 / 8, g = (c >> 8 & 0xff) * 7 / 8, b = (c & 0xff) * 7 / 8;
+    uint32_t k = checks ? 5 : 7;
+    uint32_t r = (c >> 16 & 0xff) * k / 8, g = (c >> 8 & 0xff) * k / 8, b = (c & 0xff) * k / 8;
     return r << 16 | g << 8 | b;
 }
 
@@ -94,6 +98,7 @@ static int load_picture(const char *path)
 void appearance_load(void)
 {
     desk_color = settings_get_hex("desktop.color", DEFAULT_COLOR) & 0xffffff;
+    checks = !strcmp(settings_get("desktop.pattern", "dots"), "checks");
     const char *m = settings_get("desktop.picture.mode", "none");
     mode = PIC_NONE;
     for (int i = 0; i < N_MODES; i++)
@@ -114,6 +119,7 @@ static void save(void)
     char v[16];
     ksnprintf(v, sizeof v, "%06x", desk_color);
     settings_set("desktop.color", v);
+    settings_set("desktop.pattern", checks ? "checks" : "dots");
     settings_set("desktop.picture.mode", mode_keys[mode]);
     if (pic_path[0])
         settings_set("desktop.picture", pic_path);
@@ -157,6 +163,16 @@ bool appearance_theme_picture(const char *name)
 {
     if (!name || !name[0])
         return false;
+    if (name[0] == '=' || name[0] == '#') {  /* a colour and a pattern, no picture */
+        uint32_t v = 0;
+        for (int i = 1; i < 7 && name[i]; i++)
+            v = v << 4 | (uint32_t)(name[i] <= '9' ? name[i] - '0' : (name[i] | 32) - 'a' + 10);
+        desk_color = v;
+        checks = name[0] == '#';
+        mode = PIC_NONE;
+        save();
+        return true;
+    }
     char rel[200];
     ksnprintf(rel, sizeof rel, "%s/%s.jpg", DESKTOP_PICTURES, name);
     if (pic && mode == PIC_FILL && !strcmp(pic_path, rel))

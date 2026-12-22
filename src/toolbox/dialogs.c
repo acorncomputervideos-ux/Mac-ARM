@@ -209,8 +209,10 @@ static void draw_item(DialogPtr d, int n)
     case editText: {
         Rect f = r;
         InsetRect(&f, -3, -3);
-        fill(f.left, f.top, f.right - 1, f.top + 1, C_PLAT_DK);         /* inset bevel */
-        fill(f.left, f.top, f.left + 1, f.bottom - 1, C_PLAT_DK);
+        if (!theme_flat()) {                /* inset bevel */
+            fill(f.left, f.top, f.right - 1, f.top + 1, C_PLAT_DK);
+            fill(f.left, f.top, f.left + 1, f.bottom - 1, C_PLAT_DK);
+        }
         fill(f.left + 1, f.bottom - 1, f.right, f.bottom, 0xffffff);
         fill(f.right - 1, f.top + 1, f.right, f.bottom, 0xffffff);
         InsetRect(&f, 1, 1);

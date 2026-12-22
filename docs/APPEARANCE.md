@@ -11,7 +11,7 @@ colours they use:
 - progress bars
 - selected text
 
-Ten themes come with Ninefold, with colours of its own: Platinum (the
+Ten of the fourteen themes change colours only: Platinum (the
 default), Graphite, Sage, Sand, Lavender, Ocean, Dusk, Mist, Aurora and
 Midnight. A theme applies everywhere: in the Finder, in native programs
 and in 68k programs. Black, white and the colours inside icons and
@@ -50,6 +50,24 @@ colours and the name of its picture (a `.jpg` in `Desktop Pictures`;
 without the file the desktop stays as it is). This is not Apple's Appearance Manager: its calls
 (`RegisterAppearanceClient`, theme brushes, `'appr'` from Gestalt) are
 not there.
+
+## Looks (0.90)
+
+Four more themes change the shapes too, not only the colours. All are
+drawn from scratch by Ninefold's own code; no artwork, font or code of
+anyone else's is used.
+
+| Theme | Look | Desktop |
+|---|---|---|
+| **Seven** | thin black borders, fine lilac-grey stripes in the title bar, white menus and round-cornered plain buttons, as in the early nineties | grey checks |
+| **Black & White** | two colours for everything the system draws, with dotted scroll bars; icons and pictures keep their colours | grey checks |
+| **Jelly** | glassy pill buttons, round blue window buttons, a bead in the scroll bar, soft edges | Mountain Mist |
+| **Slab** | square slabs of grey metal and black title bars, as on a workstation | slate blue dots |
+
+Changing theme changes the open windows at once. A desktop pattern is
+kept in `settings.txt` as `desktop.pattern` (`dots` or `checks`, with
+`desktop.color`). What a program draws for itself inside its windows, such
+as the picture buttons of the Web Browser or Jukebox, keeps its own style.
 
 ## Other control panels
 

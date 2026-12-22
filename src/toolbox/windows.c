@@ -84,11 +84,15 @@ static struct { WindowPtr w; RgnHandle vis; } updating[4];
 /* Platinum */
 #include "toolbox/theme.h"
 #define C_SHADOW   0x555555
-#define C_DISABLED 0x9a9a9a
 #define TITLE_H    19
 #define BORDER     6
-#define TOP        (TITLE_H + 2)
-#define COLLAPSED_H 23
+/* the frame round a window with a title: the looks with thin lines have a
+ * border of one pixel (0.90) */
+#define THIN       (LOOK != LOOK_PLATINUM)
+#define SIDE       (THIN ? 1 : BORDER)
+#define TOP        (THIN ? TITLE_H : TITLE_H + 2)
+#define COLLAPSED_H (THIN ? 20 : 23)
+#define SHADOW     (LOOK == LOOK_SEVEN || LOOK == LOOK_MONO ? 1 : 2)
 #define GROW       15
 
 /* WStateData (16 bytes, documented) + Ninefold's flags word */
@@ -226,7 +230,7 @@ static void frame_rect(WindowPtr w, Rect *f)
     wm_content_rect(w, &c);
     int p = proc_of(w);
     if (has_title(p)) {
-        *f = (Rect){ (int16_t)(c.top - TOP), (int16_t)(c.left - BORDER), (int16_t)(c.bottom + BORDER), (int16_t)(c.right + BORDER) };
+        *f = (Rect){ (int16_t)(c.top - TOP), (int16_t)(c.left - SIDE), (int16_t)(c.bottom + SIDE), (int16_t)(c.right + SIDE) };
         if (IsWindowCollapsed(w))
             f->bottom = (int16_t)(f->top + COLLAPSED_H);
     } else if (p == dBoxProc) {
@@ -254,9 +258,9 @@ static void calc_regions(WindowPtr w)
     RectRgn(s, &f);
     if (has_shadow(proc_of(w))) {
         int k = proc_of(w) == altDBoxProc ? 2 : 3;
-        SetRectRgn(t, (int16_t)(f.left + k), f.bottom, (int16_t)(f.right + 2), (int16_t)(f.bottom + 2));
+        SetRectRgn(t, (int16_t)(f.left + k), f.bottom, (int16_t)(f.right + SHADOW), (int16_t)(f.bottom + SHADOW));
         UnionRgn(s, t, s);
-        SetRectRgn(t, f.right, (int16_t)(f.top + k), (int16_t)(f.right + 2), (int16_t)(f.bottom + 2));
+        SetRectRgn(t, f.right, (int16_t)(f.top + k), (int16_t)(f.right + SHADOW), (int16_t)(f.bottom + SHADOW));
         UnionRgn(s, t, s);
     }
     if (IsWindowCollapsed(w))
@@ -343,6 +347,16 @@ WindowPtr FrontWindow(void)
     return 0;
 }
 
+/* Another look may have other borders: every window's frame is worked out
+ * again. The caller repaints the screen. */
+void wm_look_changed(void)
+{
+    for (WindowPtr w = wlist; w; w = nx(w))
+        if (is_visible(w))
+            calc_regions(w);
+    calc_all_vis();
+}
+
 /* ---- drawing: the Platinum window definition ---- */
 static void box_rect(WindowPtr w, int part, Rect *r)
 {
@@ -372,10 +386,43 @@ static bool has_box(WindowPtr w, int part)
     return part == inCollapseBox;
 }
 
+#define glass(...) theme_glass_box(fill, __VA_ARGS__)
+
 static void draw_box(WindowPtr w, int part, bool pressed)
 {
     Rect r;
     box_rect(w, part, &r);
+    bool zoom = part == inZoomIn || part == inZoomOut;
+    if (LOOK == LOOK_SEVEN || LOOK == LOOK_MONO) {
+        bool mono = LOOK == LOOK_MONO;
+        fill(r.left - 1, r.top, r.right + 1, r.bottom, mono ? 0xffffff : 0xeeeeee);     /* the lines stop at each side */
+        fill(r.left, r.top, r.right, r.bottom, 0xffffff);
+        frame(r.left, r.top, r.right, r.bottom, mono ? 0x000000 : 0x555577);
+        if (pressed) {                      /* a burst */
+            fill(r.left + 5, r.top + 2, r.left + 6, r.bottom - 2, 0x000000);
+            fill(r.left + 2, r.top + 5, r.right - 2, r.top + 6, 0x000000);
+        } else if (zoom)
+            frame(r.left, r.top, r.left + 7, r.top + 7, mono ? 0x000000 : 0x555577);
+        else if (part == inCollapseBox)
+            fill(r.left + 1, r.top + 5, r.right - 1, r.top + 6, mono ? 0x000000 : 0x555577);
+        return;
+    }
+    if (LOOK == LOOK_JELLY) {
+        uint32_t ink = pressed ? 0xffffff : 0x10407c;
+        glass(r.left - 1, r.top - 1, r.right + 1, r.bottom + 1, 6, pressed ? 0x1c4c94 : 0x4a98ec, 0x3a62a0);
+        int cx = r.left + 5, cy = r.top + 5;
+        if (part == inGoAway) {
+            for (int i = -2; i <= 2; i++) {
+                fill(cx + i, cy + i, cx + i + 1, cy + i + 1, ink);
+                fill(cx + i, cy - i, cx + i + 1, cy - i + 1, ink);
+            }
+        } else {
+            fill(cx - 2, cy, cx + 3, cy + 1, ink);
+            if (zoom)
+                fill(cx, cy - 2, cx + 1, cy + 3, ink);
+        }
+        return;
+    }
     fill(r.left, r.top, r.right, r.bottom, pressed ? 0x888888 : C_PLAT);
     frame(r.left, r.top, r.right, r.bottom, C_SHADOW);
     bevel(r.left + 1, r.top + 1, r.right - 1, r.bottom - 1, pressed ? C_SHADOW : 0xffffff, pressed ? 0xbbbbbb : C_PLAT_DK);
@@ -403,10 +450,40 @@ static void draw_title_text(WindowPtr w, const Rect *f, bool active)
         tw = StringWidth(t);
     }
     int tx = (f->left + f->right - tw) / 2;
-    fill(tx - 8, f->top + 2, tx + tw + 8, f->top + TITLE_H - 1, C_PLAT);
-    color(active ? 0x000000 : C_DISABLED);
+    if (LOOK == LOOK_SEVEN || LOOK == LOOK_MONO)
+        fill(tx - 6, f->top + 3, tx + tw + 6, f->top + TITLE_H - 2, LOOK == LOOK_MONO || !active ? 0xffffff : 0xeeeeee);
+    else if (LOOK == LOOK_PLATINUM)
+        fill(tx - 8, f->top + 2, tx + tw + 8, f->top + TITLE_H - 1, C_PLAT);
+    color(LOOK == LOOK_SLAB ? (active ? 0xffffff : 0xd8dade) : active ? 0x000000 : C_DISABLED);
     MoveTo((int16_t)tx, (int16_t)(f->top + 15));
     DrawString(t);
+}
+
+/* The bar at the top of a window in the looks with thin frames; f is the
+ * whole frame, whose outline is there already. */
+static void draw_thin_title(WindowPtr w, const Rect *f, bool active)
+{
+    int l = f->left + 1, t = f->top + 1, r = f->right - 1, b = f->top + TITLE_H - 1;
+    if (LOOK == LOOK_JELLY) {
+        for (int y = t; y < b; y++)         /* shaded, with a fine line every other row */
+            fill(l, y, r, y + 1, active ? theme_mix(y & 1 ? 0xfdfdff : 0xf0f1f6, 0xc4c8d4, (y - t) * 220 / (b - t)) : 0xf2f2f5);
+    } else if (LOOK == LOOK_SLAB) {
+        fill(l, t, r, b, active ? 0x16171b : 0x868a92);
+        bevel(l, t, r, b, active ? 0x5a5d66 : C_PLAT_LT, active ? 0x000000 : C_PLAT_DK);
+    } else {
+        bool mono = LOOK == LOOK_MONO;
+        fill(l, t, r, b, mono || !active ? 0xffffff : 0xeeeeee);
+        if (active)
+            for (int k = 0; k < 6; k++)
+                fill(l + 1, t + 3 + 2 * k, r - 1, t + 4 + 2 * k, mono ? 0x000000 : 0x8888a0);
+    }
+    fill(l, b, r, b + 1, LOOK == LOOK_JELLY ? 0x8c90a0 : active ? 0x000000 : C_SHADOW);
+    if (active && doc_like(proc_of(w))) {
+        if (has_box(w, inGoAway)) draw_box(w, inGoAway, false);
+        if (has_box(w, inZoomIn)) draw_box(w, inZoomIn, false);
+        draw_box(w, inCollapseBox, false);
+    }
+    draw_title_text(w, f, active);
 }
 
 static void draw_frame(WindowPtr w)
@@ -426,8 +503,9 @@ static void draw_frame(WindowPtr w)
     bool active = is_hilited(w);
     if (has_shadow(p)) {
         int k = p == altDBoxProc ? 2 : 3;
-        fill(f.left + k, f.bottom, f.right + 2, f.bottom + 2, C_SHADOW);
-        fill(f.right, f.top + k, f.right + 2, f.bottom + 2, C_SHADOW);
+        uint32_t ink = LOOK == LOOK_MONO ? 0x000000 : LOOK == LOOK_JELLY ? 0x7a7e8a : C_SHADOW;
+        fill(f.left + k, f.bottom, f.right + SHADOW, f.bottom + SHADOW, ink);
+        fill(f.right, f.top + k, f.right + SHADOW, f.bottom + SHADOW, ink);
     }
     if (p == plainDBox || p == altDBoxProc) {
         frame(f.left, f.top, f.right, f.bottom, 0x000000);
@@ -445,6 +523,21 @@ static void draw_frame(WindowPtr w)
     SetClip(ring);
     fill(f.left, f.top, f.right, f.bottom, C_PLAT);
     SetClip(save);
+    if (THIN) {
+        frame(f.left, f.top, f.right, f.bottom, LOOK == LOOK_JELLY ? 0x8c90a0 : active || LOOK == LOOK_MONO ? 0x000000 : C_SHADOW);
+        if (has_title(p)) {
+            draw_thin_title(w, &f, active);
+        } else if (LOOK == LOOK_SLAB) {
+            bevel(f.left + 1, f.top + 1, f.right - 1, f.bottom - 1, 0xffffff, C_PLAT_DK);
+        } else if (LOOK != LOOK_JELLY) {    /* a dialog: a second, thicker line inside the first */
+            frame(f.left + 3, f.top + 3, f.right - 3, f.bottom - 3, 0x000000);
+            frame(f.left + 4, f.top + 4, f.right - 4, f.bottom - 4, 0x000000);
+        }
+        DisposeRgn(ring);
+        DisposeRgn(inner);
+        DisposeRgn(save);
+        return;
+    }
     frame(f.left, f.top, f.right, f.bottom, 0x000000);
     bevel(f.left + 1, f.top + 1, f.right - 1, f.bottom - 1, 0xffffff, active ? C_PLAT_DK : C_PLAT);
     if (has_title(p)) {
@@ -1265,7 +1358,7 @@ int32_t GrowWindow(WindowPtr w, Point start, const Rect *size)
             if (gr) { wr_rect(gr, &(Rect){ c.top, c.left, (int16_t)(c.top + nh), (int16_t)(c.left + nw) }); \
                       wdef(w, wGrow, (int32_t)gr); } \
             break; } \
-        SetRectRgn(o, f.left, f.top, (int16_t)(c.left + nw + BORDER), (int16_t)(c.top + nh + BORDER)); \
+        SetRectRgn(o, f.left, f.top, (int16_t)(c.left + nw + SIDE), (int16_t)(c.top + nh + SIDE)); \
         SetRectRgn(t, c.left, c.top, (int16_t)(c.left + nw), (int16_t)(c.top + nh)); \
         XorRgn(o, t, o); xor_outline(o); } while (0)
     OUTLINE();
@@ -1398,7 +1491,17 @@ void DrawGrowIcon(WindowPtr w)
     fill(l - 1, c.top, l, c.bottom, 0x000000);          /* scroll bar edges */
     fill(c.left, t - 1, c.right, t, 0x000000);
     fill(l, t, c.right, c.bottom, C_PLAT);
-    if (is_hilited(w)) {
+    if (is_hilited(w) && (LOOK == LOOK_SEVEN || LOOK == LOOK_MONO)) {  /* one square in front of another */
+        fill(l + 5, t + 5, l + 13, t + 13, 0x000000);
+        fill(l + 6, t + 6, l + 12, t + 12, 0xffffff);
+        fill(l + 2, t + 2, l + 9, t + 9, 0x000000);
+        fill(l + 3, t + 3, l + 8, t + 8, 0xffffff);
+    } else if (is_hilited(w) && LOOK == LOOK_JELLY) {
+        for (int k = 3; k < 12; k++)
+            for (int j = 0; j < 3; j++)
+                if (k + 4 * j < 12)
+                    fill(l + 14 - k, t + 2 + k + 4 * j, l + 15 - k, t + 3 + k + 4 * j, 0x9a9eac);
+    } else if (is_hilited(w)) {
         bevel(l, t, c.right, c.bottom, 0xffffff, C_PLAT_DK);
         for (int k = 0; k < 3; k++) {                   /* ridges */
             int x = l + 4 + 3 * k, y = t + 4 + 3 * k;

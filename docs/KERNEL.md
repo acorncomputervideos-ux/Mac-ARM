@@ -58,4 +58,4 @@ event or its next clock update. The idle desktop uses no CPU.
 * **Parallel Demo**: renders a fractal with 1 thread, then with one thread
   per core, and shows the speed-up.
 * **Memory Test**: single-core allocator test plus a concurrent heap stress
-  on all cores.
+  on all cores. Since 0.90 it says in an alert how it went.

@@ -161,7 +161,7 @@ test-usb: $(BUILD)/usb-virt/usbtest.elf
 # Network stack test: src/net/net.c over virtio-net on QEMU's "virt"
 # machine and its user-mode network, against servers run.py starts.
 NETT_SRCS := tests/usb-virt/start.S tests/usb-virt/hal.c tests/net-virt/main.c \
-             src/drivers/virtio.c src/drivers/virtio_net.c src/net/net.c src/kernel/kprintf.c
+             src/drivers/virtio.c src/drivers/virtio_net.c src/net/net.c src/net/secure.c src/net/tls.c src/net/crypto.c src/net/roots.c src/kernel/kprintf.c
 $(BUILD)/net-virt/nettest.elf: $(NETT_SRCS) tests/usb-virt/link.ld $(wildcard src/include/*.h) src/drivers/virtio.h
 	@mkdir -p $(@D)
 	$(CC) $(CFLAGS) -nostdlib -fuse-ld=lld -Wl,-T,tests/usb-virt/link.ld $(NETT_SRCS) -o $@
@@ -342,6 +342,8 @@ test: $(TEST_NEEDS)
 	$(BUILD)/tests/test_golf
 	$(HOSTCC) -std=gnu11 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined -I. tests/host/test_story.c -o $(BUILD)/tests/test_story
 	$(BUILD)/tests/test_story
+	$(HOSTCC) -std=gnu11 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined -Isrc/include -Isrc -I. tests/host/test_tls.c src/net/crypto.c src/net/roots.c -o $(BUILD)/tests/test_tls
+	python3 tests/host/test_tls.py $(BUILD)/tests/test_tls
 	@# .zip archives made by Python and zip, unpacked and compared, then damaged (AddressSanitizer + UBSan)
 	$(HOSTCC) -std=gnu11 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined -Isrc/include -Isrc tests/host/test_zip.c src/media/zip.c src/media/inflate.c -o $(BUILD)/tests/test_zip
 	python3 tests/host/mk_zip_tests.py $(BUILD)/tests/zip $(BUILD)/tests/test_zip

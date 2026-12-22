@@ -9,7 +9,8 @@ port 8080. This script runs the servers the harness talks to: TCP echo,
 UDP echo, a small DNS server, a TCP source (2 MB) and a TCP sink, and
 connects to the harness's own TCP server.
 """
-import os, socket, struct, subprocess, sys, threading, time
+import datetime, os, socket, ssl, struct, subprocess, sys, tempfile, threading, time
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "tools"))
 
 checks, fails = 0, 0
 def check(cond, what):
@@ -95,6 +96,9 @@ def dns_server():
                 ans = (b"\xc0\x0c" + struct.pack(">HHIH", 5, 1, 300, len(tgt)) + tgt +
                        enc("real.cname.test") + struct.pack(">HHIH", 1, 1, 60, 4) + bytes([10, 4, 5, 6]))
                 n = 2
+            elif name in ("secure.test", "other.test", "time.test"):
+                ans = b"\xc0\x0c" + struct.pack(">HHIH", 1, 1, 300, 4) + bytes([10, 0, 2, 2])
+                n = 1
             else:
                 n, rcode = 0, 3
             hdr = qid + struct.pack(">HHHHH", 0x8180 | rcode, 1, n, 0, 0)
@@ -112,11 +116,57 @@ def udp_echo():
     threading.Thread(target=loop, daemon=True).start()
     return s.getsockname()[1]
 
+def secure_server():
+    """A page over TLS, and its authority as tools/mkroots.py writes one."""
+    from cryptography import x509
+    from cryptography.hazmat.primitives import hashes, serialization
+    from cryptography.hazmat.primitives.asymmetric import ec
+    import mkroots
+    now = datetime.datetime.now(datetime.timezone.utc)
+    rk, lk = ec.generate_private_key(ec.SECP384R1()), ec.generate_private_key(ec.SECP256R1())
+    def cert(cn, key, ca, names):
+        name = lambda s: x509.Name([x509.NameAttribute(x509.NameOID.COMMON_NAME, s)])
+        b = (x509.CertificateBuilder().subject_name(name(cn)).issuer_name(name("Test Root")).public_key(key.public_key()).serial_number(5)
+             .not_valid_before(now - datetime.timedelta(days=1)).not_valid_after(now + datetime.timedelta(days=2))
+             .add_extension(x509.BasicConstraints(ca, None), True))
+        if names:
+            b = b.add_extension(x509.SubjectAlternativeName([x509.DNSName(n) for n in names]), False)
+        return b.sign(rk, hashes.SHA384())
+    root, leaf = cert("Test Root", rk, True, []), cert("leaf", lk, False, ["secure.test"])
+    ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    with tempfile.NamedTemporaryFile() as f:
+        f.write(leaf.public_bytes(serialization.Encoding.PEM) +
+                lk.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()))
+        f.flush()
+        ctx.load_cert_chain(f.name)
+    def page(c):
+        try:
+            c.settimeout(60)
+            with ctx.wrap_socket(c, server_side=True) as s:
+                s.sendall(SOURCE[:500000 if s.recv(4096) == b"big\n" else 30000])
+                s.unwrap()
+        except (OSError, ssl.SSLError):
+            pass
+    return serve_tcp(page), mkroots.entry(root).hex()
+
+def time_server():
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    s.bind(("127.0.0.1", 0))
+    def loop():
+        while True:
+            d, a = s.recvfrom(100)
+            t = struct.pack(">II", (int(time.time()) + 2208988800) & 0xffffffff, 0)
+            s.sendto(bytes([0x24, 2, 0, 0]) + bytes(12) + t + bytes(8) + t + t, a)          # an answer to somebody else
+            s.sendto(bytes([0x24, 2, 0, 0]) + bytes(12) + t + d[40:48] + t + t, a)
+    threading.Thread(target=loop, daemon=True).start()
+    return s.getsockname()[1]
+
 def main():
     elf = sys.argv[1]
     p_echo, p_udp, p_dns = serve_tcp(echo), udp_echo(), dns_server()
     p_sink, p_source, p_closed = serve_tcp(sink), serve_tcp(source), free_port()
     fwd = free_port()
+    p_tls, root = secure_server()
     ser_port = free_port()
     q = subprocess.Popen([
         "qemu-system-aarch64", "-M", "virt,highmem=off", "-cpu", "cortex-a72", "-m", "256",
@@ -157,7 +207,12 @@ def main():
         return ""
     try:
         check(wait("NET-PORTS?"), "harness started")
-        ser.sendall(("%d %d %d %d %d %d\n" % (p_echo, p_udp, p_dns, p_sink, p_source, p_closed)).encode())
+        ser.sendall(("%d %d %d %d %d %d %d %d\n" % (p_echo, p_udp, p_dns, p_sink, p_source, p_closed, p_tls, time_server())).encode())
+        check(wait("NET-ROOT?", 120), "harness reached the secure test")
+        for i in range(0, len(root), 16):               # slowly: nothing there keeps what comes too fast
+            ser.sendall(root[i:i + 16].encode())
+            pump(0.01)
+        ser.sendall(b"\n")
         check(wait("NET-LISTENING", 120), "harness reached the server test")
         answers = []
         for msg in ["hello ninefold\n", "second visitor\n"]:
@@ -197,6 +252,13 @@ def main():
     check(len(ul) > 4 and sink_result.get("n") == 1048576 and ul[4] == "%08x" % sink_result.get("sum", -1),
           "TCP upload 1 MB (host got %s)" % sink_result)
     check(answers == ["HELLO NINEFOLD\n", "SECOND VISITOR\n"], "TCP server: %r" % answers)
+    sec = [l for l in log.splitlines() if l.startswith("NET-SECURE")]
+    good, less = ("NET-SECURE secure.test 0 bytes %d sum %08x" % (n, chksum(SOURCE[:n])) for n in (500000, 30000))
+    check(len(sec) == 5 and sec[0].startswith(good), "a secure page")
+    check(len(sec) == 5 and sec[1].startswith(less), "a secure page, losing 1 frame in 8")
+    check(len(sec) == 5 and "other.test -206" in sec[2], "a certificate for another name is refused")
+    check(len(sec) == 5 and "secure.test -2" in sec[3], "a server that is not secure is refused")
+    check(len(sec) == 5 and "nosuch.test -2 " in sec[4], "a secure server that does not exist")
     check("EXCEPTION" not in log, "no exceptions")
     print("net: %s (%d checks)" % ("all checks passed" if not fails else "%d FAILED" % fails, checks))
     sys.exit(1 if fails else 0)

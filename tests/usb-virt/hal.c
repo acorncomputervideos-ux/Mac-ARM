@@ -43,7 +43,7 @@ void delay_us(uint64_t us)
 }
 
 /* Bump allocators: plenty for a test run. */
-static uint8_t heap[1 << 20] __attribute__((aligned(16)));
+static uint8_t heap[4 << 20] __attribute__((aligned(16)));
 static size_t heap_used;
 void *kmalloc(size_t n)
 {

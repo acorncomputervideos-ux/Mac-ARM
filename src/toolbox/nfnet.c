@@ -11,9 +11,10 @@
 #include "net.h"
 #include "nethost.h"
 #include "kprintf.h"
+#include "secure.h"
 
 #define SLOTS 64
-static uint32_t tcp_owner[SLOTS], udp_owner[SLOTS];   /* 0: free */
+static uint32_t tcp_owner[SLOTS], udp_owner[SLOTS], tls_owner[SLOTS];   /* 0: free */
 
 static uint32_t me(void) { return (uint32_t)proc_current() + 1; }
 static bool mine(const uint32_t *own, int h) { return h >= 0 && h < SLOTS && own[h] == me(); }
@@ -131,9 +132,31 @@ void NetUDPClose(int u)
     udp_close(u);
 }
 
+int NetTLSConnect(const char *host, uint16_t port)
+{
+    int h = secure_connect(host, port);
+    return h < 0 ? h : take(tls_owner, h);
+}
+int NetTLSState(int t) { return mine(tls_owner, t) ? secure_state(t) : E_INVAL; }
+int NetTLSSend(int t, const void *d, int n) { return !mine(tls_owner, t) || n < 0 || (n && !d) ? E_INVAL : secure_send(t, d, (size_t)n); }
+int NetTLSReceive(int t, void *b, int cap) { return !mine(tls_owner, t) || cap < 1 || !b ? E_INVAL : secure_receive(t, b, (size_t)cap); }
+int NetTLSClose(int t)
+{
+    if (!mine(tls_owner, t))
+        return E_INVAL;
+    tls_owner[t] = 0;
+    secure_close(t);
+    return 0;
+}
+const char *NetTLSErrorText(int e) { return secure_error_text(e); }
+
 void nfnet_owner_ended(uint32_t owner)
 {
     for (int h = 0; h < SLOTS; h++) {
+        if (tls_owner[h] == owner) {
+            tls_owner[h] = 0;
+            secure_close(h);
+        }
         if (tcp_owner[h] == owner) {
             tcp_owner[h] = 0;
             tcp_abort(h);

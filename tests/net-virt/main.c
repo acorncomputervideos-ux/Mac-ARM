@@ -5,6 +5,9 @@
 #include "kprintf.h"
 #include "timer.h"
 #include "net.h"
+#include "rng.h"
+#include "secure.h"
+#include "tls.h"
 
 struct netif *virtio_net_start(void);
 int virtio_net_poll(void);
@@ -98,7 +101,7 @@ static void read_ports(void)
         ports[i] = v;
     }
 }
-enum { P_ECHO, P_UDP, P_DNS, P_SINK, P_SOURCE, P_CLOSED };
+enum { P_ECHO, P_UDP, P_DNS, P_SINK, P_SOURCE, P_CLOSED, P_TLS, P_TIME };
 
 static uint8_t pattern(size_t i) { return (uint8_t)(i * 7 + (i >> 8) * 13); }
 
@@ -156,6 +159,66 @@ static bool tcp_echo_test(size_t total)
         pump();
     kprintf("NET-TCP-ECHO %lu bytes both ways in %lu ms\n", (unsigned long)got, (unsigned long)(us / 1000));
     return got == total;
+}
+
+/* For the secure test only: a real Ninefold takes these from the hardware
+ * and the clock; this one is told lies about the date so that the time
+ * server's answer is seen to matter. */
+uint32_t clock_now(void) { return 0; }
+bool rng_bytes(void *out, size_t n)
+{
+    uint8_t *p = out;
+    while (n--) {
+        lfsr = lfsr * 1103515245u + 12345u + (uint32_t)timer_us();
+        *p++ = (uint8_t)(lfsr >> 16);
+    }
+    return true;
+}
+static uint8_t root[600];
+static uint32_t read_root(void)         /* the test's own authority, in hex */
+{
+    uint32_t n = 0;
+    kprintf("NET-ROOT?\n");
+    for (;;) {
+        int c = uart_getc();
+        if (c < 0)
+            continue;
+        if (c == '\n') {
+            if (n)
+                break;
+            continue;
+        }
+        int v = c <= '9' ? c - '0' : c - 'a' + 10;
+        root[n / 2] = (uint8_t)(root[n / 2] << 4 | v);
+        n++;
+    }
+    return n / 2;
+}
+static void secure_page(const char *host, unsigned port, const char *ask)
+{
+    static uint8_t buf[4096];
+    uint64_t t0 = now(), open = 0, end = t0 + 60000000;
+    int h = secure_connect(host, (uint16_t)port), r = E_AGAIN;
+    size_t got = 0;
+    uint32_t sum = 2166136261u;
+    bool asked = false;
+    while (h >= 0 && now() < end) {
+        if (!asked && secure_state(h) == 1) {
+            open = now() - t0;
+            asked = secure_send(h, ask, strlen(ask)) == (int)strlen(ask);
+        }
+        r = secure_receive(h, buf, sizeof buf);
+        for (int i = 0; i < r; i++)
+            sum = (sum ^ buf[i]) * 16777619u;
+        if (r > 0)
+            got += (size_t)r;
+        else if (r != E_AGAIN)
+            break;
+        pump();
+    }
+    kprintf("NET-SECURE %s %d bytes %lu sum %08x open %lu us all %lu ms: %s\n", host, r, (unsigned long)got, sum, (unsigned long)open, (unsigned long)((now() - t0) / 1000),
+            r < 0 ? secure_error_text(r) : "ok");
+    secure_close(h);
 }
 
 int main(void)
@@ -278,6 +341,19 @@ int main(void)
     while (tcp_unsent(h) && now() < end)
         pump();
     kprintf("NET-UPLOAD %lu bytes sum %08x\n", (unsigned long)sent, sum);
+
+    /* secure: a good server, the same losing frames, and three to refuse */
+    tls_extra_roots_size = read_root();
+    tls_extra_roots = root;
+    secure_time_server = "time.test";
+    secure_time_port = (uint16_t)ports[P_TIME];
+    secure_page("secure.test", ports[P_TLS], "big\n");
+    lossy = true;
+    secure_page("secure.test", ports[P_TLS], "small\n");
+    lossy = false;
+    secure_page("other.test", ports[P_TLS], "");
+    secure_page("secure.test", ports[P_ECHO], "");
+    secure_page("nosuch.test", 443, "");
 
     /* TCP server: run.py connects through a host forward to port 8080 */
     int l = tcp_listen(8080);

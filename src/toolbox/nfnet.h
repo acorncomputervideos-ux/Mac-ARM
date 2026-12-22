@@ -47,5 +47,16 @@ int  NetUDPSend(int u, uint32_t ip, uint16_t port, const void *data, int len);
 int  NetUDPReceive(int u, void *buf, int cap, uint32_t *ip, uint16_t *port);
 void NetUDPClose(int u);
 
+/* Secure connections (0.82; TLS 1.3, docs/TLS.md): the name is looked up,
+ * the server proves that it is who it says, and all that passes is sealed.
+ * NetTLSState: 0 while it is being made, 1 open, 2 ended properly, negative
+ * for an error; NetTLSErrorText says it in a sentence. */
+int  NetTLSConnect(const char *host, uint16_t port);  /* a handle, or an error; 443 for the web */
+int  NetTLSState(int t);
+int  NetTLSSend(int t, const void *data, int len);    /* bytes taken, or E_AGAIN */
+int  NetTLSReceive(int t, void *buf, int cap);        /* bytes; 0: ended properly; E_AGAIN */
+int  NetTLSClose(int t);
+const char *NetTLSErrorText(int error);
+
 /* ---- native ---- */
 void nfnet_owner_ended(uint32_t owner);               /* the Process Manager: a program quit */

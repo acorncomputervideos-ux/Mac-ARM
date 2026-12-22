@@ -83,12 +83,22 @@ def ui_drop(t):      # a low, short thump as items land
     return 0.45 * _env(t, 0.002, 0.03) * math.sin(2 * math.pi * (140 - 300 * t) * t)
 
 
+def ui_shot(t):      # a camera's shutter: a click, the blind running, a click
+    a = _env(t, 0.0005, 0.007)
+    if t >= 0.02:
+        a += 0.35 * _env(t - 0.02, 0.01, 0.03)
+    if t >= 0.085:
+        a += 0.8 * _env(t - 0.085, 0.0005, 0.009)
+    return 0.5 * a * (0.7 * _noise() + 0.3 * math.sin(2 * math.pi * 1500 * t))
+
+
 UI_SOUNDS = [                   # (id, function, seconds)
     (8300, ui_menu, 0.03),
     (8301, ui_open, 0.1),
     (8302, ui_close, 0.1),
     (8303, ui_bin, 0.3),
     (8304, ui_drop, 0.1),
+    (8305, ui_shot, 0.14),
 ]
 
 SOUNDS = [                      # (id, name, function, seconds)

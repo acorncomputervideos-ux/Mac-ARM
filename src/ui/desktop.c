@@ -64,6 +64,7 @@
 #include "toolbox/sound.h"
 #include "ui/balloon.h"
 #include "ui/saver.h"
+#include "ui/screenshot.h"
 #include "ui/ctlstrip.h"
 #include "nethost.h"
 #include "toolbox/kchr.h"
@@ -2810,6 +2811,8 @@ static void idle(void)
     char notice[200];
     if (proc_take_notice(notice, sizeof notice))
         error_alert(notice);                /* an application crashed */
+    if (shot_take_error(notice, sizeof notice))
+        error_alert(notice);
     take_drop();
     static uint64_t desk_at;
     if (timer_us() >= desk_at) {                /* items a program or a window put there */

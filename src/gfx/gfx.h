@@ -67,6 +67,13 @@ rect_t gfx_get_clip(void);             /* the clip rectangle, within the screen 
  * the back buffer. px: w*h pixels 0xffRRGGBB (opaque) or 0 (transparent). */
 void gfx_cursor_set(const uint32_t *px, int w, int h, int hotx, int hoty);
 void gfx_cursor_move(int x, int y);
+/* Another pointer for a while (choosing an area for a screenshot): what
+ * programs set meanwhile shows when it is given back. */
+void gfx_cursor_borrow(const uint32_t *px, int w, int h, int hotx, int hoty);
+void gfx_cursor_return(void);
+/* The screen as shown, overlays included but not the pointer, as
+ * 0x00RRGGBB. r must lie on the screen. */
+void gfx_capture(rect_t r, uint32_t *out);
 void gfx_cursor_show(bool on);
 /* An overlay above everything but the pointer (help balloons, 0.72):
  * px is w*h 0xffRRGGBB (0: clear), copied; NULL takes it away. */

@@ -19,6 +19,7 @@
 #include "toolbox/eventmgr.h"
 #include "toolbox/kchr.h"
 #include "gfx/gfx.h"
+#include "ui/screenshot.h"
 #include "events.h"
 #include "kprintf.h"
 #include "timer.h"
@@ -78,10 +79,43 @@ static uint16_t mac_mods(uint32_t usb)
 static bool serial_typing, held, serial_cmd;
 static int esc;
 
+/* The button, unless an area of the screen is being chosen (0.80). */
+static void press(bool down, uint16_t extra)
+{
+    if (shot_choosing())
+        shot_button(down);
+    else
+        em_input_button(down, extra);
+}
+
+/* Command-Shift-3 and -4, by the keys' places on any layout, and Escape
+ * (or any key) while choosing an area. True: the key was for us. */
+static bool shot_key(uint8_t vk, uint16_t mods, bool down)
+{
+    static uint8_t eaten;                       /* its release is ours too */
+    if (!down)
+        return eaten && eaten == vk + 1 ? (eaten = 0, true) : false;
+    if (shot_choosing()) {
+        shot_cancel();
+        eaten = (uint8_t)(vk + 1);
+        return true;
+    }
+    if ((mods & (cmdKey | shiftKey)) != (cmdKey | shiftKey) || (vk != 0x14 && vk != 0x15))
+        return false;
+    if (eaten != vk + 1) {                      /* not again as the key repeats */
+        if (vk == 0x14)
+            shot_screen();
+        else
+            shot_area_begin();
+    }
+    eaten = (uint8_t)(vk + 1);
+    return true;
+}
+
 static void serial_click(void)
 {
-    em_input_button(true, 0);
-    em_input_button(false, 0);
+    press(true, 0);
+    press(false, 0);
 }
 
 static void serial_char(uint8_t c)
@@ -102,6 +136,11 @@ static void serial_char(uint8_t c)
     if (serial_cmd) {                            /* '^' then a key: that key with Command */
         serial_cmd = false;
         uint8_t k = key_of_char(c);
+        if (c == '#' || c == '$') {             /* Shift-3, Shift-4 */
+            shot_key(k, cmdKey | shiftKey, true);
+            shot_key(k, 0, false);
+            return;
+        }
         em_input_modifiers(cmdKey);
         em_input_key(c, k, true, false);
         em_input_key(c, k, false, false);
@@ -128,13 +167,13 @@ static void serial_char(uint8_t c)
     case 'A': em_input_mouse_delta(-32, 0); break;
     case 'D': em_input_mouse_delta(32, 0); break;
     case ' ': case '\r': case '\n':
-        if (held) { held = false; em_input_button(false, 0); }
+        if (held) { held = false; press(false, 0); }
         else serial_click();
         break;
     case '^': serial_cmd = true; break;
     case 'h':
         held = !held;
-        em_input_button(held, 0);
+        press(held, 0);
         break;
     case '!':   /* deliberate BRK: tests the exception path */
         kprintf("Triggering a test exception...\n");
@@ -168,7 +207,7 @@ static void feed(const struct event *e)
     case EV_MOUSE_DOWN:
     case EV_MOUSE_UP:
         if (e->message == 1 || e->message == 2)        /* right button: control-click */
-            em_input_button(e->what == EV_MOUSE_DOWN, e->message == 2 ? controlKey : 0);
+            press(e->what == EV_MOUSE_DOWN, e->message == 2 ? controlKey : 0);
         break;
     case EV_MODIFIERS:
         em_input_modifiers(mac_mods(e->message));
@@ -186,6 +225,8 @@ static void feed(const struct event *e)
         /* the character from the keyboard layout (dead keys wait for the next key) */
         uint8_t vk = mac_key(usage);
         bool down = e->what == EV_KEY_DOWN;
+        if (shot_key(vk, mods, down))
+            break;
         uint32_t t = kbd_translate(vk, mods, !down, c);
         if (!t && down)
             break;
@@ -212,7 +253,7 @@ static void wait(uint64_t timeout_us)
 {
     struct event e;
     snd_idle();                             /* sound callbacks for the running program */
-    gfx_present();
+    shot_present();
     uint64_t deadline = timer_us() + timeout_us;
     while (event_wait(&e, deadline)) {
         feed(&e);

@@ -1,6 +1,7 @@
 /* Software 2D rendering on the firmware framebuffer. Deliberately simple:
  * this is the seed of the future QuickDraw-compatible renderer. */
 #include "gfx/gfx.h"
+#include "kprintf.h"
 #include "gfx/font7x13b.h"
 #include "fb.h"
 #include "heap.h"
@@ -79,9 +80,21 @@ static uint32_t cur_px[CUR_MAX * CUR_MAX];     /* 0xffRRGGBB opaque, 0 transpare
 static int cur_w, cur_h, cur_hx, cur_hy, cur_x, cur_y;
 static bool cur_on, cur_changed;
 static rect_t cur_drawn;                        /* where it is on the display */
+static bool cur_lent;                           /* gfx_cursor_borrow */
+static struct { uint32_t px[CUR_MAX * CUR_MAX]; int w, h, hx, hy; } cur_kept;
 
 void gfx_cursor_set(const uint32_t *px, int w, int h, int hotx, int hoty)
 {
+    if (cur_lent) {                             /* for later */
+        cur_kept.w = MIN(w, CUR_MAX);
+        cur_kept.h = MIN(h, CUR_MAX);
+        for (int y = 0; y < cur_kept.h; y++)
+            for (int x = 0; x < cur_kept.w; x++)
+                cur_kept.px[y * CUR_MAX + x] = px[y * w + x];
+        cur_kept.hx = hotx;
+        cur_kept.hy = hoty;
+        return;
+    }
     cur_w = MIN(w, CUR_MAX);
     cur_h = MIN(h, CUR_MAX);
     for (int y = 0; y < cur_h; y++)
@@ -89,6 +102,32 @@ void gfx_cursor_set(const uint32_t *px, int w, int h, int hotx, int hoty)
             cur_px[y * CUR_MAX + x] = px[y * w + x];
     cur_hx = hotx;
     cur_hy = hoty;
+    cur_changed = true;
+}
+
+void gfx_cursor_borrow(const uint32_t *px, int w, int h, int hotx, int hoty)
+{
+    if (cur_lent)
+        return;
+    memcpy(cur_kept.px, cur_px, sizeof cur_px);
+    cur_kept.w = cur_w;
+    cur_kept.h = cur_h;
+    cur_kept.hx = cur_hx;
+    cur_kept.hy = cur_hy;
+    gfx_cursor_set(px, w, h, hotx, hoty);
+    cur_lent = true;
+}
+
+void gfx_cursor_return(void)
+{
+    if (!cur_lent)
+        return;
+    cur_lent = false;
+    memcpy(cur_px, cur_kept.px, sizeof cur_px);
+    cur_w = cur_kept.w;
+    cur_h = cur_kept.h;
+    cur_hx = cur_kept.hx;
+    cur_hy = cur_kept.hy;
     cur_changed = true;
 }
 
@@ -161,6 +200,18 @@ static void draw_overlay(void)
             uint32_t v = ov_px[(y - ov_r.y) * OV_MAXW + (x - ov_r.x)];
             if (v >> 24)
                 fb.pixels[y * fstride + x] = screen.swap_rb ? swap_rb(v & 0xffffff) : (v & 0xffffff);
+        }
+}
+
+void gfx_capture(rect_t r, uint32_t *out)
+{
+    for (int y = 0; y < r.h; y++)
+        for (int x = 0; x < r.w; x++) {
+            uint32_t v = __builtin_bswap32(screen.px[(r.y + y) * screen.stride + r.x + x]) & 0xffffff;
+            int ox = r.x + x - ov_r.x, oy = r.y + y - ov_r.y;
+            if (ox >= 0 && oy >= 0 && ox < ov_r.w && oy < ov_r.h && ov_px[oy * OV_MAXW + ox] >> 24)
+                v = ov_px[oy * OV_MAXW + ox] & 0xffffff;
+            out[y * r.w + x] = v;
         }
 }
 

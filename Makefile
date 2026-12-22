@@ -49,7 +49,7 @@ ASFLAGS := $(TARGET) -mcpu=cortex-a72 -Isrc/include -DROM_RSRC='"$(BUILD)/ROM.rs
 LDFLAGS := -nostdlib -T src/arch/aarch64/link.ld --gc-sections
 
 SRCS_S := $(wildcard src/arch/aarch64/*.S src/toolbox/*.S)
-SRCS_C := $(wildcard src/net/*.c src/kernel/*.c src/drivers/*.c src/gfx/*.c src/ui/*.c src/toolbox/*.c src/m68k/*.c src/mac68k/*.c src/sane/*.c src/ppc/*.c)
+SRCS_C := $(wildcard src/net/*.c src/kernel/*.c src/drivers/*.c src/gfx/*.c src/ui/*.c src/toolbox/*.c src/m68k/*.c src/mac68k/*.c src/sane/*.c src/ppc/*.c) src/media/inflate.c
 OBJS   := $(SRCS_S:%.S=$(BUILD)/%.o) $(SRCS_C:%.c=$(BUILD)/%.o)
 DEPS   := $(OBJS:.o=.d)
 
@@ -276,6 +276,12 @@ test: $(BUILD)/System.rsrc $(BUILD)/ROM.rsrc $(BUILD)/apps/Sketch.elf $(M68K_APP
 	@mkdir -p $(BUILD)/tests/print
 	$(HOSTCC) -std=c11 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined -Isrc/include -Isrc tests/host/test_print.c $(TB_QD) -o $(BUILD)/tests/test_print
 	$(BUILD)/tests/test_print $(BUILD)/System.rsrc $(BUILD)/tests/print
+	@# PNG (screenshots, pictures) and inflate: against Pillow, both ways
+	@if python3 -c 'import PIL' 2>/dev/null; then \
+	  rm -rf $(BUILD)/tests/png && python3 tests/host/mk_png_tests.py $(BUILD)/tests/png && \
+	  $(HOSTCC) -std=gnu11 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined -Isrc/include -Isrc tests/host/test_png.c src/gfx/png.c src/media/inflate.c -o $(BUILD)/tests/test_png && \
+	  $(BUILD)/tests/test_png $(BUILD)/tests/png && python3 tests/host/mk_png_tests.py $(BUILD)/tests/png check; \
+	else echo "(Pillow not installed: PNG test skipped)"; fi
 	@# JPEG (desktop pictures): against Pillow's libjpeg, damaged files under ASan
 	@if python3 -c "import PIL" 2>/dev/null; then \
 	  rm -rf $(BUILD)/tests/jpeg && python3 tests/host/mk_jpeg_tests.py $(BUILD)/tests/jpeg art/wallpapers/*.jpg && \

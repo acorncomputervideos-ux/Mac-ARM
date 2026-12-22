@@ -116,6 +116,7 @@ void snd_mix(int16_t *out, uint32_t frames);   /* interleaved stereo; the audio 
 void snd_idle(void);                   /* deliver the running program's callbacks (and the system's) */
 void snd_owner_ended(uint32_t owner);  /* a program ended: its channels go */
 bool snd_alert(void);                  /* play the alert sound; false: not heard */
+bool snd_system_channel(SndChannelPtr *ch);    /* one that belongs to no program; made if there is none */
 /* Interface sounds (0.72; docs/DESKTOP.md): quiet clicks and glides the
  * Finder plays, unless "sound.ui = off". */
 enum snd_ui { SND_UI_MENU, SND_UI_OPEN, SND_UI_CLOSE, SND_UI_BIN, SND_UI_DROP, SND_UI_SHOT };

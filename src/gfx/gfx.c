@@ -164,40 +164,48 @@ static void draw_cursor(rect_t r)
         }
 }
 
-/* A second overlay, above the windows and under the pointer (0.72: help
- * balloons): like the pointer, never in the back buffer. */
+/* Overlays above the windows and under the pointer: like the pointer,
+ * never in the back buffer. In drawing order: the desktop pet (0.80),
+ * then help balloons (0.72). */
 #define OV_MAXW 420
 #define OV_MAXH 220
+#define PET_MAXW 80
+#define PET_MAXH 72
 static uint32_t ov_px[OV_MAXW * OV_MAXH];      /* 0xffRRGGBB opaque, 0 transparent */
-static rect_t ov_r, ov_drawn;
-static bool ov_changed;
+static uint32_t pet_px[PET_MAXW * PET_MAXH];
+static struct overlay { uint32_t *px; int maxw, maxh; rect_t r, drawn; bool changed; } overlays[2] = {
+    { pet_px, PET_MAXW, PET_MAXH, { 0, 0, 0, 0 }, { 0, 0, 0, 0 }, false },
+    { ov_px, OV_MAXW, OV_MAXH, { 0, 0, 0, 0 }, { 0, 0, 0, 0 }, false },
+};
 
-void gfx_overlay_set(const uint32_t *px, int w, int h, int x, int y)
+static void overlay_set(struct overlay *o, const uint32_t *px, int w, int h, int x, int y)
 {
     if (!px || w <= 0 || h <= 0) {
-        if (ov_r.w)
-            ov_changed = true;
-        ov_r = R(0, 0, 0, 0);
+        if (o->r.w)
+            o->changed = true;
+        o->r = R(0, 0, 0, 0);
         return;
     }
-    w = MIN(w, OV_MAXW);
-    h = MIN(h, OV_MAXH);
-    for (int j = 0; j < h; j++)
-        for (int i = 0; i < w; i++)
-            ov_px[j * OV_MAXW + i] = px[j * w + i];
-    ov_r = R(x, y, w, h);
-    ov_changed = true;
+    int cw = MIN(w, o->maxw), ch = MIN(h, o->maxh);
+    for (int j = 0; j < ch; j++)
+        for (int i = 0; i < cw; i++)
+            o->px[j * o->maxw + i] = px[j * w + i];
+    o->r = R(x, y, cw, ch);
+    o->changed = true;
 }
 
-static void draw_overlay(void)
+void gfx_overlay_set(const uint32_t *px, int w, int h, int x, int y) { overlay_set(&overlays[1], px, w, h, x, y); }
+void gfx_pet_set(const uint32_t *px, int w, int h, int x, int y) { overlay_set(&overlays[0], px, w, h, x, y); }
+
+static void draw_overlay(const struct overlay *o)
 {
     int fstride = (int)(fb.pitch / 4);
-    rect_t c = ov_r;
+    rect_t c = o->r;
     if (!clip_to(&c, 0, 0, screen.w, screen.h))
         return;
     for (int y = c.y; y < c.y + c.h; y++)
         for (int x = c.x; x < c.x + c.w; x++) {
-            uint32_t v = ov_px[(y - ov_r.y) * OV_MAXW + (x - ov_r.x)];
+            uint32_t v = o->px[(y - o->r.y) * o->maxw + (x - o->r.x)];
             if (v >> 24)
                 fb.pixels[y * fstride + x] = screen.swap_rb ? swap_rb(v & 0xffffff) : (v & 0xffffff);
         }
@@ -208,9 +216,12 @@ void gfx_capture(rect_t r, uint32_t *out)
     for (int y = 0; y < r.h; y++)
         for (int x = 0; x < r.w; x++) {
             uint32_t v = __builtin_bswap32(screen.px[(r.y + y) * screen.stride + r.x + x]) & 0xffffff;
-            int ox = r.x + x - ov_r.x, oy = r.y + y - ov_r.y;
-            if (ox >= 0 && oy >= 0 && ox < ov_r.w && oy < ov_r.h && ov_px[oy * OV_MAXW + ox] >> 24)
-                v = ov_px[oy * OV_MAXW + ox] & 0xffffff;
+            for (int i = 0; i < 2; i++) {
+                const struct overlay *o = &overlays[i];
+                int ox = r.x + x - o->r.x, oy = r.y + y - o->r.y;
+                if (ox >= 0 && oy >= 0 && ox < o->r.w && oy < o->r.h && o->px[oy * o->maxw + ox] >> 24)
+                    v = o->px[oy * o->maxw + ox] & 0xffffff;
+            }
             out[y * r.w + x] = v;
         }
 }
@@ -226,32 +237,43 @@ void gfx_present(void)
         dirty_reset();
         return;
     }
-    bool any = dx0 < dx1 && dy0 < dy1;
+    /* Everything put on the display goes in `touched`; what lies above any
+     * of it is drawn again, from the bottom up. */
+    rect_t touched[6];
+    int n = 0;
     if (cur_changed && cur_drawn.w) {           /* take the old pointer away */
-        rect_t o = cur_drawn;
-        if (clip_to(&o, 0, 0, screen.w, screen.h))
-            convert(o.x, o.y, o.x + o.w, o.y + o.h);
+        touched[n++] = cur_drawn;
         cur_drawn = R(0, 0, 0, 0);
     }
-    if (ov_changed && ov_drawn.w) {             /* take the old balloon away */
-        rect_t o = ov_drawn;
-        if (clip_to(&o, 0, 0, screen.w, screen.h))
-            convert(o.x, o.y, o.x + o.w, o.y + o.h);
-        if (cur_drawn.w && overlaps(cur_drawn, ov_drawn.x, ov_drawn.y, ov_drawn.x + ov_drawn.w, ov_drawn.y + ov_drawn.h))
-            cur_changed = true;                 /* the pointer was over it: draw it again */
-        ov_drawn = R(0, 0, 0, 0);
+    for (int i = 0; i < 2; i++)
+        if (overlays[i].changed && overlays[i].drawn.w) {
+            touched[n++] = overlays[i].drawn;
+            overlays[i].drawn = R(0, 0, 0, 0);
+        }
+    if (dx0 < dx1 && dy0 < dy1)
+        touched[n++] = R(dx0, dy0, dx1 - dx0, dy1 - dy0);
+    for (int i = 0; i < n; i++) {
+        rect_t c = touched[i];
+        if (clip_to(&c, 0, 0, screen.w, screen.h))
+            convert(c.x, c.y, c.x + c.w, c.y + c.h);
     }
-    if (any)
-        convert(dx0, dy0, dx1, dy1);
-    if (ov_r.w && (ov_changed || !ov_drawn.w || (any && overlaps(ov_r, dx0, dy0, dx1, dy1)))) {
-        draw_overlay();
-        ov_drawn = ov_r;
-        if (cur_drawn.w && overlaps(cur_drawn, ov_r.x, ov_r.y, ov_r.x + ov_r.w, ov_r.y + ov_r.h))
-            cur_changed = true;                 /* the pointer goes on top */
+    for (int i = 0; i < 2; i++) {
+        struct overlay *o = &overlays[i];
+        bool again = o->changed || !o->drawn.w;
+        for (int k = 0; k < n && !again; k++)
+            again = overlaps(o->r, touched[k].x, touched[k].y, touched[k].x + touched[k].w, touched[k].y + touched[k].h);
+        if (o->r.w && again) {
+            draw_overlay(o);
+            o->drawn = o->r;
+            touched[n++] = o->r;
+        }
+        o->changed = false;
     }
-    ov_changed = false;
     rect_t cr = cursor_rect();
-    if (cur_on && cur_w && (cur_changed || !cur_drawn.w || (any && overlaps(cr, dx0, dy0, dx1, dy1)))) {
+    bool again = cur_changed || !cur_drawn.w;
+    for (int k = 0; k < n && !again; k++)
+        again = overlaps(cr, touched[k].x, touched[k].y, touched[k].x + touched[k].w, touched[k].y + touched[k].h);
+    if (cur_on && cur_w && again) {
         draw_cursor(cr);
         cur_drawn = cr;
     }

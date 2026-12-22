@@ -16,6 +16,7 @@
  */
 #include "toolbox/eventsrc.h"
 #include "toolbox/sound.h"
+#include "toolbox/speak.h"
 #include "toolbox/eventmgr.h"
 #include "toolbox/kchr.h"
 #include "gfx/gfx.h"
@@ -252,6 +253,7 @@ static void feed(const struct event *e)
 static void wait(uint64_t timeout_us)
 {
     struct event e;
+    speak_idle();
     snd_idle();                             /* sound callbacks for the running program */
     shot_present();
     uint64_t deadline = timer_us() + timeout_us;

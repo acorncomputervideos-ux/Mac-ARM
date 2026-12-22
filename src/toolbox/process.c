@@ -42,6 +42,7 @@
 #include "toolbox/nffiles.h"
 #include "toolbox/nfaevents.h"
 #include "toolbox/sound.h"
+#include "toolbox/speak.h"
 #include "toolbox/nfnet.h"
 #include "toolbox/nfdrag.h"
 #include "mac68k/mac68k.h"

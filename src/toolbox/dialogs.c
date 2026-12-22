@@ -954,6 +954,19 @@ static int16_t run_alert(int16_t id, ModalFilterProcPtr filter, int icon)
         x->cancel = (int16_t)only;
     ShowWindow(d);
     SelectWindow(d);
+    if (dm_hooks.alert_text) {
+        static char say[600];
+        int k = 0;
+        for (int n = 1; n <= CountDITL(d) && k < 580; n++)
+            if ((item_type(d, n) & ~itemDisable) == statText) {
+                uint8_t t[256];
+                GetDialogItemText(item_handle(d, n), t);
+                k += expand(t + 1, t[0], (uint8_t *)say + k, 580 - k);
+                say[k++] = ' ';
+            }
+        say[k] = 0;
+        dm_hooks.alert_text(say);
+    }
     int16_t item;
     ModalDialog(filter, &item);
     DisposeDialog(d);

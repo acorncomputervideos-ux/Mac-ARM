@@ -32,3 +32,4 @@ const char *speech_phone_name(int ph);  /* "AE", "SH"...; pauses are ",", ".", "
  * of the ordinary speed (50 to 250). Returns the samples made, stopping at
  * `cap`; with out NULL, how many there would be. */
 uint32_t speech_sound(const struct phone *p, int n, const struct speech_voice *v, int rate, uint8_t *out, uint32_t cap);
+extern volatile bool speech_cancel;     /* set: speech_sound stops soon */

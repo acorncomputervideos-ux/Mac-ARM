@@ -531,6 +531,8 @@ static int hold(const struct sound *s)
     return s->kind == K_VOWEL ? 2 : s->kind == K_PAUSE || s->kind == K_ASP ? 1 : s->kind == K_GLIDE ? 4 : 3;
 }
 
+volatile bool speech_cancel;
+
 uint32_t speech_sound(const struct phone *p, int n, const struct speech_voice *v, int rate, uint8_t *out, uint32_t cap)
 {
     rate = rate < 50 ? 50 : rate > 250 ? 250 : rate;
@@ -553,7 +555,7 @@ uint32_t speech_sound(const struct phone *p, int n, const struct speech_voice *v
     int64_t last = 0, lastn = 0;
     int from_start = 0, phrase = 0, bump = 0;
     struct seg prev = { 0 }, cur = { 0 }, next = { 0 };
-    for (int i = 0; i < n && o < cap; i++) {
+    for (int i = 0; i < n && o < cap && !speech_cancel; i++) {
         if (snd[p[i].ph].ms == 0)
             continue;
         if (!phrase) {                                  /* a new phrase: how long is it? */

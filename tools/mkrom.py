@@ -113,7 +113,7 @@ MENUS = [
     (130, "Edit", ["(Undo/Z", "-", "Cut/X", "Copy/C", "Paste/V", "(Clear", "Select All/A"]),
     (131, "View", ["as Icons", "as List", "-", "by Name", "by Date", "by Size", "by Kind", "-", "Clean Up"]),
     (132, "Special", ["Empty Bin…", "Eject/E", "Memory Test", "CPU Monitor", "Parallel Demo",
-                      "QuickDraw Demo", "-", "Sleep", "Restart", "Shut Down"]),
+                      "QuickDraw Demo", "-", "Desktop Hedgehog", "Eyes in Menu Bar", "-", "Sleep", "Restart", "Shut Down"]),
     (134, "Label", ["None", "-", "Red", "Orange", "Yellow", "Green", "Blue", "Purple", "Grey"]),
     (133, "Help", ["Show Balloons", "-", "Ninefold Help/?"]),
 ]

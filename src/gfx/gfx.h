@@ -81,6 +81,7 @@ void gfx_cursor_show(bool on);
 void gfx_offscreen_begin(uint32_t *px, int w, int h);
 void gfx_offscreen_end(void);
 void gfx_overlay_set(const uint32_t *px, int w, int h, int x, int y);
+void gfx_pet_set(const uint32_t *px, int w, int h, int x, int y);     /* another, below that one, up to 80 x 72 (0.80) */
 
 /* Character-art bitmaps: each char picks a colour from a palette string
  * "<ch>RRGGBB" list; '.' (or ' ') is transparent. */

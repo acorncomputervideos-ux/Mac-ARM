@@ -8,6 +8,7 @@
  * starts (default 10; 0 or "off": never).
  */
 #include "ui/saver.h"
+#include "ui/pet.h"
 #include "gfx/gfx.h"
 #include "toolbox/eventmgr.h"
 #include "toolbox/utils.h"
@@ -95,6 +96,7 @@ static void run(bool sleep)
     }
     for (int j = 0; j < H; j++)
         memcpy(saved + (size_t)j * W, screen.px + (size_t)j * screen.stride, (size_t)W * 4);
+    pet_hide();
     gfx_cursor_show(false);
     gfx_clip_reset();
     gfx_fill(R(0, 0, W, H), 0);

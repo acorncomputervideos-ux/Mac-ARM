@@ -1007,7 +1007,7 @@ void snd_set_alert_name(const char *name)
  * alert volume. False: it would not be heard (no output, the volume or
  * the sound is off, no such sound), and the caller flashes the menu bar. */
 /* A system channel of the System heap, no program's (beep_chan, ui_chan). */
-static bool system_channel(SndChannelPtr *ch)
+bool snd_system_channel(SndChannelPtr *ch)
 {
     if (*ch && find(*ch))
         return true;
@@ -1032,7 +1032,7 @@ void snd_ui(enum snd_ui which)
     if (!ui_on || !snd_output || !beep_volume || !out_volume)
         return;
     Handle h = GetResource(FOUR_CC('s', 'n', 'd', ' '), (int16_t)(8300 + which));
-    if (!h || !system_channel(&ui_chan))
+    if (!h || !snd_system_channel(&ui_chan))
         return;
     SndCommand q = { quietCmd, 0, 0 }, f = { flushCmd, 0, 0 };
     SndDoImmediate(ui_chan, &f);

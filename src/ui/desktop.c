@@ -65,6 +65,9 @@
 #include "ui/balloon.h"
 #include "ui/saver.h"
 #include "ui/screenshot.h"
+#include "ui/pet.h"
+#include "ui/eyes.h"
+#include "toolbox/speak.h"
 #include "ui/ctlstrip.h"
 #include "nethost.h"
 #include "toolbox/kchr.h"
@@ -99,7 +102,8 @@ enum { I_NEW_FOLDER = 1, I_OPEN = 2, I_OPEN_VOLUME = 3, I_GET_INFO = 5, I_DUPLIC
        I_FIND = 9, I_FIND_AGAIN = 10, I_MOVE_TO_BIN = 12, I_PUT_AWAY = 13, I_CLOSE = 15 };
 enum { I_AS_ICONS = 1, I_AS_LIST = 2, I_BY_NAME = 4, I_BY_KIND = 7, I_CLEAN_UP = 9 };
 enum { I_CUT = 3, I_COPY = 4, I_PASTE = 5, I_SELECT_ALL = 7 };
-enum { I_EMPTY_BIN = 1, I_EJECT = 2, I_MEMTEST = 3, I_CPU = 4, I_PDEMO = 5, I_QDDEMO = 6, I_SLEEP = 8, I_RESTART = 9, I_SHUTDOWN = 10 };
+enum { I_EMPTY_BIN = 1, I_EJECT = 2, I_MEMTEST = 3, I_CPU = 4, I_PDEMO = 5, I_QDDEMO = 6, I_PET = 8, I_EYES = 9,
+       I_SLEEP = 11, I_RESTART = 12, I_SHUTDOWN = 13 };
 /* dialogs and alerts (tools/mkrom.py: FINDER_ID, in the system's range of IDs) */
 enum { ALRT_RESTART = FINDER_ID, ALRT_SHUTDOWN = FINDER_ID + 1, ALRT_ERROR = FINDER_ID + 2, ALRT_NOTIFY = FINDER_ID + 5,
        DLOG_NEW_FOLDER = FINDER_ID, DLOG_FIND = FINDER_ID + 1 };
@@ -129,6 +133,7 @@ static void draw_clock(void)
     char buf[32] = "";
     if (mm_bar_hidden())
         return;
+    eyes_draw();
     if (clock_in_menubar())
         clock_text(clock_now(), buf, sizeof buf, true);
     int w = gfx_text_width(buf);
@@ -1567,6 +1572,10 @@ static void adjust_menus(void)
         else
             DisableItem(sp, I_EJECT);
     }
+    if (sp) {
+        CheckItem(sp, I_PET, pet_on());
+        CheckItem(sp, I_EYES, eyes_on());
+    }
     MenuHandle v = GetMenuHandle(MENU_VIEW);
     if (v) {
         CheckItem(v, I_AS_ICONS, files_get_view() == FILES_ICONS);
@@ -1736,6 +1745,12 @@ static void do_command(int32_t choice)
         case I_CPU:      open_kind(WIN_CPU); break;
         case I_PDEMO:    demo_begin(); break;
         case I_QDDEMO:   open_kind(WIN_QD); break;
+        case I_PET:      pet_set_on(!pet_on()); break;
+        case I_EYES:
+            eyes_set_on(!eyes_on());
+            mm_hooks.right_margin = (int16_t)(136 + (eyes_on() ? EYES_W : 0));
+            DrawMenuBar();
+            break;
         case I_SLEEP:
             HiliteMenu(0);
             saver_run(true);
@@ -2801,6 +2816,9 @@ static void idle(void)
 {
     saver_idle();
     balloon_idle();
+    pet_idle(icon_rect(SEL_BIN));
+    if (!mm_bar_hidden())
+        eyes_idle();
     static uint64_t strip_at;
     if (timer_us() >= strip_at) {               /* the Control Strip's network light */
         strip_at = timer_us() + 2000000;
@@ -2867,6 +2885,7 @@ static void idle(void)
     if (s != last_s) {
         last_s = s;
         draw_clock();
+        speak_hours();
         bool flash = proc_nm_icon() && (s & 1);
         if (flash != nm_flash) {                /* the Application menu's title alternates */
             nm_flash = flash;
@@ -2946,9 +2965,10 @@ static bool start_toolbox(void)
     mm_hooks.draw_extras = draw_clock;
     SetDateTimeSource(clock_now, clock_set);
     mm_hooks.draw_app_icon = draw_app_icon;
-    mm_hooks.right_margin = 136;            /* the clock */
+    mm_hooks.right_margin = (int16_t)(136 + (eyes_on() ? EYES_W : 0));      /* the clock and the eyes */
     wm_hooks.paint_desk = paint_desk;
     dm_hooks.other_event = dialog_event;
+    speak_init();
     InitWindows();
     InitMenus();
     Handle mbar = GetNewMBar(128);
@@ -3017,6 +3037,8 @@ void desktop_thread(void *arg)
         uint32_t sleep = (uint32_t)((to_next * 60 + 999999) / 1000000);
         if (pdemo_running())
             sleep = MIN(sleep, 6u);
+        if (pet_on() || eyes_on())
+            sleep = MIN(sleep, 3u);
         if (dt_scanning())
             sleep = 1;
         EventRecord e;

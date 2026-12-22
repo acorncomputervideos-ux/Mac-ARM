@@ -95,5 +95,7 @@ struct dm_hooks {
      * update: false if it isn't the hook's window to draw (then it is left
      * for its application, as ModalDialog leaves it) */
     bool (*other_event)(const EventRecord *e);
+    /* 0.80: an alert is showing this text (Mac Roman), for speaking */
+    void (*alert_text)(const char *text);
 };
 extern struct dm_hooks dm_hooks;

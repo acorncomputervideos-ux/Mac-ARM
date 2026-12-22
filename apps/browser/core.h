@@ -128,6 +128,7 @@ struct bw_anchor {
 #define BW_MAX_FORMS 16
 #define BW_MAX_ANCHORS 512
 #define BW_MAX_IMAGES 300
+#define BW_MAX_SHEETS 24
 #define BW_MAX_CELLS 6000     /* in tables being laid out at one time */
 #define BW_MAX_COLS 40
 #define BW_MAX_NEST 8         /* tables in tables */
@@ -145,7 +146,17 @@ struct bw_doc {
      * its place by its width and height, or shows its words). May be NULL. */
     bool (*picture)(void *ctx, const char *src, int *w, int *h);
 
+    /* A style sheet's text once it is here (else false: it is listed in
+     * sheets, and the page laid out again when it has come). May be NULL. */
+    bool (*sheet)(void *ctx, const char *href, const char **css, size_t *n);
+    bool no_sheets;           /* leave the page's style sheets out */
+    /* Has the page a link goes to been read? May be NULL. */
+    bool (*visited)(void *ctx, const char *href);
+    int zoom;                 /* text larger or smaller by so many sizes */
+
     /* the result */
+    uint32_t sheets[BW_MAX_SHEETS];       /* each <link rel=stylesheet>'s href, in pool */
+    int nsheets;
     uint32_t pool_n;
     int nruns;
     uint32_t links[BW_MAX_LINKS];         /* each link's href, in pool */

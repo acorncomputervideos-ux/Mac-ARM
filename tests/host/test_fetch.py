@@ -65,8 +65,10 @@ def chunks(b):
 posted = []
 
 
-def pages(path, body, port):
+def pages(path, body, port, cookie=b""):
     P = b"http://localhost:%d" % port
+    if path == "/cookie":
+        return [LEN % len(cookie) + cookie]
     return {
         "/len": [LEN % len(BIG) + BIG],
         "/extra": [LEN % 5 + b"hello and rubbish"],
@@ -90,6 +92,7 @@ def pages(path, body, port):
         "/ftp": [b"220 Welcome to the file server\r\n"],
         "/flood": [OK + b"X: " + b"y" * 60000],
         "/nothing": [],
+        "/sign-in": [b"HTTP/1.1 302 Found\r\nSet-Cookie: who=duck; HttpOnly\r\nset-cookie:b=2; Path=/; Max-Age=90\r\nSet-Cookie: no=1; Path=/x\r\nLocation: /cookie\r\n\r\n"],
     }.get(path.split("?")[0], [LEN % 3 + b"got"])
 
 
@@ -117,7 +120,8 @@ def serve(ctx):
                 body += c.recv(4096)
             method, path, _ = head.decode().split("\r\n")[0].split(" ")
             posted.append((method, path, body))
-            for p in pages(path, body, port):
+            mine = b"".join(ln[8:] for ln in head.split(b"\r\n") if ln.startswith(b"Cookie: "))
+            for p in pages(path, body, port, mine):
                 if isinstance(p, bytes):
                     c.sendall(p)
                 else:
@@ -151,6 +155,8 @@ web, safe = serve(None), serve(CTX)
 W = "http://localhost:%d" % web
 # address, what is posted, then what is expected: state 6 done, 7 failed; status; body; cut short; where it ended or why it failed
 cases = [
+    ("/sign-in", None, 6, 200, b"who=duck; b=2", 0, "/cookie"), ("/sign-in", None, 6, 200, b"who=duck; b=2", 0, "/cookie", "localhost"),
+    ("/sign-in", None, 6, 200, b"", 0, "/cookie", "other.test"),
     ("/len", None, 6, 200, BIG, 0, W + "/len"), ("/extra", None, 6, 200, b"hello", 0, ""), ("/short", None, 6, 200, b"x" * 100, 1, ""),
     ("/close", None, 6, 200, BIG[:70000], 0, ""), ("/chunks", None, 6, 200, BIG, 0, "image/png"), ("/cut", None, 6, 200, b"abc", 1, ""),
     ("/slow", None, 6, 200, b"abc", 0, ""), ("/empty", None, 6, 200, b"", 0, "text/html"), ("/204", None, 6, 204, b"", 0, ""),
@@ -164,9 +170,9 @@ cases = [
 ]
 bad = 0
 for k in range(0, len(cases), 9):
-    jobs = [(c, subprocess.Popen([sys.argv[1], c[0] if "//" in c[0] else W + c[0], ROOTS, str(int(now.timestamp())), str(safe)] + ([c[1]] if c[1] else []),
+    jobs = [(c, subprocess.Popen([sys.argv[1], c[0] if "//" in c[0] else W + c[0], ROOTS, str(int(now.timestamp())), str(safe)] + ([c[1] or "", c[7]] if len(c) > 7 else [c[1]] if c[1] else []),
                                  stdout=subprocess.PIPE)) for c in cases[k:k + 9]]
-    for (what, _, state, status, body, cut, has), p in jobs:
+    for (what, _, state, status, body, cut, has, *_), p in jobs:
         out = p.communicate(timeout=40)[0].decode()
         o = out.split("|")
         ok = p.returncode == 0 and o[0] == str(state) and (status is None or o[1] == str(status)) and o[6] == str(cut) and has in out

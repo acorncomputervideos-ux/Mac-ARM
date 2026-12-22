@@ -5,7 +5,10 @@
  */
 #include "tests/host/sockets.h"
 #include "apps/browser/core.c"
+#include "apps/browser/cookies.c"
 #include "apps/browser/fetch.h"
+
+static int64_t fetch_now(void) { return now; }
 
 static struct fetch f;
 static uint32_t sum, most;
@@ -34,7 +37,12 @@ int main(int argc, char **argv)
     f.conn = -1;
     f.headed = headed;
     f.take = take;
-    fetch_begin(&f, argv[1], argc > 5 ? argv[5] : NULL, "text/html");
+    fetch_ready(&f, argv[1], argc > 5 && argv[5][0] ? argv[5] : NULL, "text/html");
+    if (argc > 6) {                             /* a part of a page from this host */
+        strcpy(f.from, argv[6]);
+        f.part = true;
+    }
+    fetch_ask(&f);
     uint32_t t0 = TickCount();
     while (F_BUSY(&f) && (int32_t)(TickCount() - t0) < 20 * 60) {
         fetch_step(&f);

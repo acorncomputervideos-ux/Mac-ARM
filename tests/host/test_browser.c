@@ -11,6 +11,7 @@
 #include <time.h>
 
 #include "../../apps/browser/core.c"
+#include "../../apps/browser/cookies.c"
 
 static int checks, failures;
 #define CHECK(c, ...)                                                       \
@@ -363,6 +364,269 @@ static void test_looks(void)
     CHECK(with("never")->len, "an element without an end isn't hidden");
 }
 
+static bool sheet(void *ctx, const char *href, const char **css, size_t *n)
+{
+    (void)ctx;
+    if (strcmp(href, "a.css"))
+        return false;
+    *css = "p { color: #00f } .far { color: green }";
+    *n = strlen(*css);
+    return true;
+}
+static bool visited(void *ctx, const char *href) { (void)ctx; return !strcmp(href, "old"); }
+
+#define RGB(css, html, want) do { lay("<style>" css "</style>" html, 600); CHECK(with("x") && with("x")->rgb == (want), "%s | %s: %06x", css, html, with("x") ? with("x")->rgb : 1); } while (0)
+#define FACE(css, html, want) do { lay("<style>" css "</style>" html, 600); CHECK(with("x") && BW_FACE(with("x")->style) == (want), "%s | %s: %d", css, html, with("x") ? BW_FACE(with("x")->style) : -1); } while (0)
+
+static void test_sheets(void)
+{
+    /* which rule wins */
+    RGB("p{color:red}", "<p>x", 0xff0000);
+    RGB("P { COLOR : Red }", "<p>x", 0xff0000);
+    RGB("p{color:red}p{color:blue}", "<p>x", 0x0000ff);
+    RGB(".a{color:red}p{color:blue}", "<p class='b a'>x", 0xff0000);
+    RGB("#i{color:red}p.a.b{color:blue}", "<p class='b a' id=i>x", 0xff0000);
+    RGB("p{color:red!important}#i{color:blue}", "<p id=i style='color:green'>x", 0xff0000);
+    RGB("#i{color:blue}", "<p id=i style='color:green'>x", 0x008000);
+    RGB("*{color:red}", "<p>x", 0xff0000);
+    RGB("h1,p , h2{color:red}", "<p>x", 0xff0000);
+    RGB("/* p{color:blue} */p{/*;*/color:red;}", "<p>x", 0xff0000);
+    RGB("<!-- p{color:red} -->", "<p>x", 0xff0000);
+    /* where it stands */
+    RGB("div p{color:red}", "<div><span><p>x", 0xff0000);
+    RGB("div p{color:red}", "<div></div><p>x", 0x000000);
+    RGB("div>p{color:red}", "<div><p>x", 0xff0000);
+    RGB("div > p{color:red}", "<div><section><p>x", 0x000000);
+    RGB("body .a > .b i{color:red}", "<body><div class=a><div class=b><p><i>x", 0xff0000);
+    RGB("table.t td{color:red}", "<table class=t><tr><td>x</table>", 0xff0000);
+    RGB("tr.r > td.c{color:red}", "<table><tbody><tr class=r><td class=c>x</table>", 0xff0000);
+    RGB("thead td{color:red}", "<table><thead><tr><td>x<tbody><tr><td>y</table>", 0xff0000);
+    RGB("thead td{color:red}", "<table><thead><tr><td>y<tbody><tr><td>x</table>", 0x000000);
+    RGB("a{color:red}", "<a href=q>x</a>", 0xff0000);
+    RGB("a:link{color:red}a:hover{color:blue}", "<a href=q>x</a>", 0xff0000);
+    /* what isn't understood is left out alone */
+    RGB("p{color:red}p:not(.q){color:blue}p::before{color:blue}p+p{color:blue}p[a=b]{color:blue}", "<p>x", 0xff0000);
+    RGB("p{color:red;color:wibble(3);frob:1;:;;}", "<p>x", 0xff0000);
+    RGB("@import 'x.css';@charset \"u\";@font-face{color:blue}@keyframes k{from{color:blue}}p{color:red}", "<p>x", 0xff0000);
+    RGB("p{color:red}}p{color:blue}", "<p>x", 0x0000ff);
+    RGB("p{color:red;& a{color:blue}}", "<p>x", 0xff0000);
+    RGB("p{content:\"}\";color:red}", "<p>x", 0xff0000);
+    RGB(".md\\:a{color:red}", "<p class='md:a'>x", 0xff0000);
+    /* windows and media */
+    RGB("@media (max-width:700px){p{color:red}}", "<p>x", 0xff0000);
+    RGB("@media screen and (min-width: 700px){p{color:red}}", "<p>x", 0x000000);
+    RGB("@media print{p{color:red}}", "<p>x", 0x000000);
+    RGB("@media print, screen{p{color:red}}", "<p>x", 0xff0000);
+    RGB("@media (prefers-color-scheme:dark){p{color:red}}", "<p>x", 0x000000);
+    RGB("@supports (display:grid){@layer a{p{color:red}}}", "<p>x", 0xff0000);
+    /* variables */
+    RGB(":root{--a:red}p{color:var(--a)}", "<p>x", 0xff0000);
+    RGB("p{color:var(--none, red)}", "<p>x", 0xff0000);
+    RGB(":root{--a:var(--b);--b:#f00}p{color:var( --a , blue)}", "<p>x", 0xff0000);
+    RGB("p{color:red;color:var(--none)}", "<p>x", 0xff0000);
+    RGB(":root{--a:var(--a)}p{color:red;color:var(--a)}", "<p>x", 0xff0000);
+    RGB(":root,.light{--a:red}.dark{--a:blue}", "<p style='color:var(--a)'>x", 0xff0000);
+    /* colours */
+    uint32_t c = 0;
+    CHECK(bw_colour("hsl(120, 100%, 25%)", &c) && c == 0x007f00, "hsl: %06x", c);
+    CHECK(bw_colour("hsl(0 100% 50%)", &c) && c == 0xff0000, "hsl red: %06x", c);
+    CHECK(bw_colour("rgba(255,0,0,.9)", &c) && c == 0xff0000, "rgba");
+    CHECK(!bw_colour("rgba(0,0,0,.05)", &c) && !bw_colour("rgb(0 0 0 / 5%)", &c) && !bw_colour("#0001", &c) && !bw_colour("#00000010", &c), "hardly there");
+    CHECK(bw_colour("#ff0000ff", &c) && c == 0xff0000 && bw_colour("#f00f", &c) && c == 0xff0000, "#rrggbbaa");
+    /* faces and sizes */
+    FACE("p{font-weight:bold}", "<p>x", BW_BOLD);
+    FACE("p{font-weight:700;font-style:italic}", "<p>x", BW_BOLD | BW_ITALIC);
+    FACE("h1{font-weight:400}", "<h1>x", 0);
+    FACE("a{text-decoration:none}", "<a href=q>x</a>", 0);
+    FACE("a{text-decoration:underline}", "<a href=q>x</a>", BW_ULINE);
+    FACE("p{font:italic bold 12px/30px Georgia, serif}", "<p>x", BW_BOLD | BW_ITALIC);
+    lay("<style>body{font-family:Arial,sans-serif}.big{font-size:2em}code{font-family:Menlo,monospace}</style><body><p>norm<p class=big>wide<p><code>tele", 600);
+    CHECK(BW_FAMILY(with("norm")->style) == BW_SANS && BW_FAMILY(with("tele")->style) == BW_MONO, "families");
+    CHECK(BW_SIZE_IX(with("norm")->style) == SIZE_12 && BW_SIZE_IX(with("wide")->style) == SIZE_24, "sizes");
+    doc.zoom = 0;
+    /* a look ends with its element (it used to go on) */
+    FACE("", "<b style='color:red'>y</b> x", 0);
+    FACE("b{color:red}small{color:blue}", "<b>y</b><small>z</small> x", 0);
+    lay("<center style='color:red'>y</center><p>plain", 600);
+    CHECK(with("plain")->x == 10, "centring ended: %d", with("plain")->x);
+    RGB("", "<font color=red>y</font><p>x", 0x000000);
+    RGB("", "<p><font color=red>y<p>x</font>", 0xff0000);
+    RGB("", "<b><font color=red><div>y</font></div></b>x", 0x000000);
+    FACE("", "<p><b>y<p>x", BW_BOLD);
+    FACE("", "<b><div>y</b>x</div>", 0);
+    lay("<dl><dt>a<dd>b<dt>c<dd>dee<dt>eff</dl><p>gee", 600);
+    CHECK(with("dee")->x == 40 && with("eff")->x == 10 && with("gee")->x == 10, "dd without ends: %d %d %d", with("dee")->x, with("eff")->x, with("gee")->x);
+    /* hidden */
+    lay("<style>.h{display:none}.v{visibility:hidden}.o{position:absolute;left:-9999px}</style><p class=h>one</p><p class=v>two</p><a class=o href=q>three</a><p>four</p>", 600);
+    CHECK(!strcmp(text_of(&doc), "four"), "%s", text_of(&doc));
+    lay("<style>div{display:none}</style><form action=q><input type=checkbox name=a checked style='display:none'>x</form>", 600);
+    CHECK(doc.ninputs == 1 && doc.inputs[0].checked, "a hidden field is still sent");
+    /* boxes */
+    lay("<style>.w{max-width:300px;margin:0 auto}</style><div class=w>mid</div>low", 620);
+    CHECK(with("mid")->x == 160 && with("low")->x == 10, "centred column: %d, %d", with("mid")->x, with("low")->x);
+    lay("<style>div{background:#ffeecc;padding:10px 20px;border-bottom:1px solid red}</style><div>mid</div>low", 620);
+    CHECK(with("mid")->x == 30 && runs[0].kind == BW_FILL && runs[0].rgb == 0xffeecc && runs[0].x == 10 && runs[0].w == 600, "a box: %d, %d %d", with("mid")->x, runs[0].x, runs[0].w);
+    CHECK(runs[0].y + runs[0].h <= with("low")->y - 12 && runs[2].kind == BW_FILL && runs[2].h == 1 && runs[2].rgb == 0xff0000, "its edges");
+    lay("<style>p{margin:0}</style><p>one<p>two", 600);
+    int near = with("two")->y - with("one")->y;
+    lay("<p>one<p>two", 600);
+    CHECK(near < with("two")->y - with("one")->y, "margin: 0");
+    lay("<style>ul{list-style:none;padding:0}</style><ul><li>one<li>two</ul>", 600);
+    CHECK(with("one")->x == 10 && doc.nruns == 2 && with("two")->y > with("one")->y, "a plain list");
+    lay("<style>nav ul{display:flex}</style><nav><ul><li><a href=a>one</a><li><a href=b>two</a><li>three</ul></nav>under", 600);
+    CHECK(with("one")->y == with("two")->y && with("two")->y == with("three")->y && with("two")->x > with("one")->x + with("one")->w && with("under")->y > with("one")->y, "a menu in a row");
+    lay("<style>li a{display:block}</style><ul><li><a href=a>one</a><li><a href=b>two</a></ul>", 600);
+    CHECK(runs[0].kind == BW_BULLET && runs[0].y == with("one")->y && with("two")->y > with("one")->y, "links that are blocks");
+    lay("<ul><li><p>one</p><li><div>two</div></ul>", 600);
+    CHECK(runs[0].kind == BW_BULLET && runs[0].y == with("one")->y, "a bullet beside its paragraph");
+    lay("<style>span{text-transform:uppercase}i{text-transform:capitalize}</style><span>loud</span> <i>two words</i>", 600);
+    CHECK(with("LOUD") && with("Two Words"), "%s", text_of(&doc));
+    lay("<style>td{padding:12px;border:1px solid #0f0}</style><table><tr><td>one<td>two</table>", 600);
+    CHECK(runs[0].kind == BW_FRAME && runs[0].rgb == 0x00ff00 && with("one")->x == runs[0].x + 12, "cells");
+    lay("<style>body{background:#102030;color:#eee}</style><body>x", 600);
+    CHECK(doc.bg == 0x102030 && with("x")->rgb == 0xeeeeee, "the page's colours");
+    /* a comma stays with its word; long lines of text go on below, and nothing is lost */
+    lay("aaaa bbbb <b>cccc dddd</b>, eeee", 160);
+    CHECK(with("dddd")->y == with(",")->y && with(",")->y > with("cccc")->y && with("dddd")->x == 10, "the comma: %d %d %d", with("dddd")->y, with(",")->y, with("cccc")->y);
+    lay("aaaa bbbb cccc <b>dddd</b>, eeee", 162);
+    CHECK(with("dddd")->y == with(",")->y && with("dddd")->x == 10 && with("cccc")->y < with("dddd")->y, "a word of its own and its comma");
+    {
+        static char in[5000], got[9000];
+        int n = 0;
+        for (int i = 0; i < 700; i++)
+            n += sprintf(in + n, i % 90 == 50 ? "%d\n" : i % 7 ? "%d" : "%d ", i);
+        memset(&doc, 0, sizeof doc);
+        doc.pool = pool, doc.pool_cap = sizeof pool, doc.runs = runs, doc.runs_cap = 20000;
+        doc.measure = measure, doc.metrics = metrics;
+        bw_layout(&doc, in, (size_t)n, BW_UTF8, true, 400);
+        CHECK(doc.width <= 400, "text %d wide", doc.width);
+        got[bw_copy_text(&doc, (struct bw_place){ 0, 0 }, (struct bw_place){ doc.nruns, 0 }, got, sizeof got - 1)] = 0;
+        int a = 0, b = 0;
+        for (;; a++, b++) {
+            while (in[a] == '\n') a++;
+            while (got[b] == '\n' || got[b] == '\r') b++;
+            if (in[a] != got[b] || !in[a]) break;
+        }
+        CHECK(!in[a] && !got[b], "copied text differs at %d: %.20s | %.20s", a, in + a, got + b);
+    }
+    /* sheets of their own, links read before, larger text */
+    for (int k = 0; k < 2; k++) {
+        static const char h[] = "<link rel=stylesheet href=a.css><link rel='stylesheet' href=b.css><link rel=stylesheet media=print href=c.css>"
+                                "<link rel=icon href=d><p>one <a href=old>two</a> <a href=new>three</a><p class=far>four";
+        memset(&doc, 0, sizeof doc);
+        doc.pool = pool, doc.pool_cap = sizeof pool, doc.runs = runs, doc.runs_cap = 20000;
+        doc.measure = measure, doc.metrics = metrics, doc.sheet = sheet, doc.visited = visited;
+        doc.zoom = k;
+        doc.no_sheets = k;
+        bw_layout(&doc, h, strlen(h), BW_UTF8, false, 600);
+        CHECK(doc.nsheets == (k ? 0 : 2), "%d sheets", doc.nsheets);
+        CHECK(with("one")->rgb == (k ? 0u : 0x0000ffu) && with("four")->rgb == (k ? 0u : 0x008000u), "from a file");
+        CHECK(with("two")->rgb != with("three")->rgb, "a link read before");
+        CHECK(BW_SIZE_IX(with("one")->style) == SIZE_12 + k, "larger");
+    }
+    /* sheets with everything in them that takes long */
+    static char big[600000];
+    int n = sprintf(big, "<style>:root{--a:var(--b)var(--b)var(--b)var(--b)var(--b)var(--b)var(--b)var(--b);--b:var(--c)var(--c)var(--c)var(--c)var(--c);--c:var(--a)}");
+    while (n < 300000)
+        n += sprintf(big + n, "div div div div div div p.q%d,div{color:var(--a);margin:%dpx}", n, n % 9);
+    n += sprintf(big + n, "</style>");
+    for (int i = 0; i < 150; i++)
+        n += sprintf(big + n, "<div>");
+    while (n < 500000)
+        n += sprintf(big + n, "<p class=q%d>w", n);
+    clock_t t0 = clock();
+    lay(big, 600);
+    CHECK((clock() - t0) / (double)CLOCKS_PER_SEC < 20, "a heavy sheet: %.1f s", (clock() - t0) / (double)CLOCKS_PER_SEC);
+    printf("browser: a heavy sheet took %.2f s\n", (clock() - t0) / (double)CLOCKS_PER_SEC);
+}
+
+/* Cookies: what `from` leaves, and what `to` is sent then. */
+static const char *jar(const char *from, const char *c1, const char *c2, const char *to, bool cross)
+{
+    static char out[6000];
+    struct bw_url u;
+    ncookies = 0;
+    bw_url_parse(from, &u);
+    cookie_set(&u, c1, (int)strlen(c1), 1000000);
+    if (c2)
+        cookie_set(&u, c2, (int)strlen(c2), 1000000);
+    bw_url_parse(to, &u);
+    CHECK(cookies_for(&u, cross, 1000010, out, sizeof out) == (int)strlen(out), "length");
+    return out;
+}
+#define JAR(from, c1, c2, to, cross, want) do { const char *g = jar(from, c1, c2, to, cross); CHECK(!strcmp(g, want), "%s | %s -> %s: \"%s\"", from, c1, to, g); } while (0)
+
+static void test_cookies(void)
+{
+    JAR("http://a.com/", "x=1", "y=2; Path=/", "http://a.com/z", false, "x=1; y=2");
+    JAR("http://a.com/", "x=1", "x=2", "http://a.com/z", false, "x=2");
+    JAR("http://a.com/", " x = a=b ; HttpOnly", NULL, "http://a.com/", false, "x=a=b");
+    JAR("http://a.com/", "x=", NULL, "http://a.com/", false, "x=");
+    JAR("http://a.com/", "nothing", "=1", "http://a.com/", false, "");
+    JAR("http://a.com/", "x=1", "y=1\r\nHost: b", "http://a.com/", false, "x=1");
+    /* hosts */
+    JAR("http://a.com/", "x=1", NULL, "http://b.com/", false, "");
+    JAR("http://a.com/", "x=1", NULL, "http://www.a.com/", false, "");
+    JAR("http://www.a.com/", "x=1; Domain=a.com", NULL, "http://b.a.com/", false, "x=1");
+    JAR("http://www.a.com/", "x=1; domain=.A.com", NULL, "http://a.com/", false, "x=1");
+    JAR("http://www.a.com/", "x=1; Domain=a.com", NULL, "http://aa.com/", false, "");
+    JAR("http://www.a.com/", "x=1; Domain=b.com", NULL, "http://b.com/", false, "");
+    JAR("http://www.a.com/", "x=1; Domain=com", NULL, "http://b.com/", false, "");
+    JAR("http://www.a.co.uk/", "x=1; Domain=co.uk", NULL, "http://b.co.uk/", false, "");
+    JAR("http://www.a.co.uk/", "x=1; Domain=a.co.uk", NULL, "http://b.a.co.uk/", false, "x=1");
+    JAR("http://a.github.io/", "x=1; Domain=github.io", NULL, "http://b.github.io/", false, "");
+    JAR("http://a.com/", "x=1; Domain=www.a.com", NULL, "http://www.a.com/", false, "");
+    JAR("http://10.0.0.1/", "x=1; Domain=0.0.1", NULL, "http://9.0.0.1/", false, "");
+    JAR("http://localhost/", "x=1", NULL, "http://localhost/", false, "x=1");
+    /* paths */
+    JAR("http://a.com/b/c", "x=1", NULL, "http://a.com/b/", false, "x=1");
+    JAR("http://a.com/b/c", "x=1", NULL, "http://a.com/", false, "");
+    JAR("http://a.com/", "x=1; Path=/b", NULL, "http://a.com/bc", false, "");
+    JAR("http://a.com/", "x=1; Path=/b", NULL, "http://a.com/b?q", false, "x=1");
+    JAR("http://a.com/", "x=1; Path=/", "x=2; Path=/b", "http://a.com/b/c", false, "x=2; x=1");
+    /* secure ones, and other sites */
+    JAR("https://a.com/", "x=1; Secure", NULL, "http://a.com/", false, "");
+    JAR("https://a.com/", "x=1; Secure", NULL, "https://a.com/", false, "x=1");
+    JAR("http://a.com/", "x=1; Secure", NULL, "https://a.com/", false, "");
+    JAR("https://a.com/", "__Host-x=1; Secure; Path=/; Domain=a.com", "__Secure-y=1", "https://a.com/", false, "");
+    JAR("http://a.com/", "x=1; SameSite=Strict", "y=2; SameSite=Lax", "http://a.com/", true, "y=2");
+    CHECK(same_site("www.a.com", "img.a.com") && !same_site("a.com", "b.com") && !same_site("a.co.uk", "b.co.uk") && same_site("x.a.co.uk", "a.co.uk"), "sites");
+    /* how long */
+    JAR("http://a.com/", "x=1; Max-Age=5", NULL, "http://a.com/", false, "");
+    JAR("http://a.com/", "x=1; Max-Age=50; Expires=Thu, 01 Jan 1970 00:00:01 GMT", NULL, "http://a.com/", false, "x=1");
+    JAR("http://a.com/", "x=1", "x=; Expires=Thu, 01-Jan-70 00:00:01 GMT", "http://a.com/", false, "");
+    JAR("http://a.com/", "x=1", "x=; Max-Age=0", "http://a.com/", false, "");
+    JAR("http://a.com/", "x=1; Expires=soon", NULL, "http://a.com/", false, "x=1");
+    CHECK(cookie_date("Wed, 21 Oct 2026 07:28:00 GMT", 29) == 1792567680, "a date: %lld", (long long)cookie_date("Wed, 21 Oct 2026 07:28:00 GMT", 29));
+    CHECK(cookie_date("Sunday, 29-Feb-04 00:00:00 GMT", 30) == 1078012800, "a leap day");
+    /* no more than there is room for */
+    static char s[300];
+    struct bw_url u;
+    ncookies = 0;
+    for (int i = 0; i < 1000; i++) {
+        snprintf(s, sizeof s, "http://h%d.com/", i / 60);
+        bw_url_parse(s, &u);
+        snprintf(s, sizeof s, "n%d=%d", i, i);
+        cookie_set(&u, s, (int)strlen(s), 5);
+    }
+    CHECK(ncookies <= MAX_COOKIES, "%d cookies", ncookies);
+    static const char *const bits[] = { "=", ";", " ", "x", "Domain", "Path", "/", ".", "a.com", "Expires", "Max-Age", "99999999999999", "-", "Jan", ":", "1", "Secure", "\x80", "2026" };
+    unsigned seed = 5;
+    for (int i = 0; i < 20000; i++) {
+        int n = 0;
+        for (int k = 0; k < 14; k++) {
+            seed = seed * 1103515245u + 12345u;
+            n += sprintf(s + n, "%s", bits[(seed >> 16) % (sizeof bits / sizeof bits[0])]);
+        }
+        bw_url_parse(i & 1 ? "https://www.a.com/x/y" : "http://1.2.3.4/", &u);
+        cookie_set(&u, s, n, 5);
+        cookie_date(s, n);
+        char out[300];
+        if (i % 10 == 0)
+            CHECK(cookies_for(&u, false, 6, out, sizeof out) < 300 && !strchr(out, '\n'), "cookie bits");
+    }
+}
+
 static void test_pictures(void)
 {
     memset(&doc, 0, sizeof doc);
@@ -463,6 +727,10 @@ static void test_speed(void)
 static void test_fuzz(void)
 {
     static const char *const bits[] = {
+        "<style>", "</style>", "p{", "}", "color:red;", ".a>", ".a ", "#b", "*", ",", "{", ":root{--x:", "var(--x)", "var(", ")", "@media (min-width:1px){",
+        "margin:", "padding:9em 2px;", "border:1px solid red;", "display:flex;", "display:inline;", "display:block;", "background:linear-gradient(", "font:bold 9px/2 x;",
+        "<div class=a id=b>", "<li class=a>", "<style>*{display:block;border:1px solid;width:300px;margin:auto;padding:3px}</style>", "/*", "*/", "\"", "!important",
+        "<style>li,p,b{display:inline}td{float:left;padding:90px}</style>", "</div>", "</b>", "<b>", "<dd>", "<dt>", "<dl>", "</dl>", "<body style='max-width:300px;margin:0 auto'>",
         "<", ">", "</", "<p>", "</p>", "<a href=\"", "\">", "<li>", "</ul>", "<ul>", "<ol start=9>", "<pre>",
         "</pre>", "<h1>", "</h3>", "<script>", "</script>", "<!--", "-->", "&", "&#", "&#x", "&amp;", ";",
         "\xc3", "\xa9", "\xe2\x80", "\xf0\x9f\x98\x80", "<input name=q>", "<form>", "</form>", "<button>",
@@ -539,6 +807,8 @@ int main(void)
     test_layout();
     test_tables();
     test_looks();
+    test_sheets();
+    test_cookies();
     test_pictures();
     test_menus();
     test_text();

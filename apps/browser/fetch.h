@@ -14,6 +14,9 @@ enum { F_IDLE, F_LOOK, F_JOIN, F_SEND, F_HEAD, F_BODY, F_DONE, F_FAILED };
 #define F_BUSY(f) ((f)->state >= F_LOOK && (f)->state <= F_BODY)
 #define FETCH_HEAD_MAX 24576
 #define FETCH_POST_MAX 4096
+#define FETCH_COOKIES 6000
+
+static int64_t fetch_now(void);         /* seconds since 1970, from the includer */
 
 struct fetch {
     int state;
@@ -26,6 +29,9 @@ struct fetch {
     uint32_t got;                       /* bytes of the body so far */
     bool cut;                           /* it ended before all of it had come */
     char title[64], why[200];
+    char from[128];                     /* the host whose page asked for it; "": the person did */
+    bool part;                          /* a part of that page: a picture, a style sheet */
+    bool fresh;                         /* past what servers on the way have kept */
     /* its own */
     const char *accept;
     int conn, redirects, req_n, req_sent, head_n;
@@ -33,7 +39,7 @@ struct fetch {
     uint32_t ip, since;
     struct bw_chunks chunks;
     char post[FETCH_POST_MAX];
-    char req[BW_URL_MAX + FETCH_POST_MAX + 700];
+    char req[BW_URL_MAX + FETCH_POST_MAX + FETCH_COOKIES + 700];
     char head[FETCH_HEAD_MAX];
 };
 
@@ -65,6 +71,24 @@ static void fetch_fail(struct fetch *f, const char *title, const char *why)
     ksnprintf(f->why, sizeof f->why, "%s", why);
 }
 
+/* May this server be sent its cookies, and leave some? The parts of a page
+ * that come from another site may not: they would tell it who reads what. */
+static bool fetch_cookies(const struct fetch *f) { return !f->part || same_site(f->u.host, f->from); }
+
+/* The cookies in the head of a reply. */
+static void fetch_keep_cookies(struct fetch *f, int head_len)
+{
+    for (int i = 0; i < head_len && fetch_cookies(f);) {
+        int e = i;
+        while (e < head_len && f->head[e] != '\n')
+            e++;
+        int end = e > i && f->head[e - 1] == '\r' ? e - 1 : e;
+        if (bw_starts(f->head + i, (size_t)(end - i), "set-cookie:"))
+            cookie_set(&f->u, f->head + i + 11, end - i - 11, fetch_now());
+        i = e + 1;
+    }
+}
+
 /* The address in f->url: ask for it. */
 static void fetch_ask(struct fetch *f)
 {
@@ -87,12 +111,18 @@ static void fetch_ask(struct fetch *f)
         ksnprintf(host, sizeof host, "%s", f->u.host);
     if (f->is_post)
         ksnprintf(len, sizeof len, "%d", (int)strlen(f->post));
+    static char mine[FETCH_COOKIES];
+    bool cross = f->from[0] && !same_site(f->u.host, f->from);
+    mine[0] = 0;
+    if (fetch_cookies(f) && !(cross && f->is_post))     /* (no site sends another's forms in someone's name) */
+        cookies_for(&f->u, cross, fetch_now(), mine, sizeof mine);
     f->req_n = ksnprintf(f->req, sizeof f->req,
-                         "%s %s HTTP/1.1\r\nHost: %s\r\nUser-Agent: Mozilla/4.0 (compatible; Ninefold Web Browser 2.0)\r\n"
-                         "Accept: %s\r\nAccept-Encoding: identity\r\nConnection: close\r\n%s%s%s\r\n%s",
+                         "%s %s HTTP/1.1\r\nHost: %s\r\nUser-Agent: Mozilla/4.0 (compatible; Ninefold Web Browser 2.1)\r\n"
+                         "Accept: %s\r\nAccept-Encoding: identity\r\nConnection: close\r\n%s%s%s%s%s%s%s\r\n%s",
                          f->is_post ? "POST" : "GET", f->u.path, host, f->accept,
                          f->is_post ? "Content-Type: application/x-www-form-urlencoded\r\nContent-Length: " : "", len,
-                         f->is_post ? "\r\n" : "", f->is_post ? f->post : "");
+                         f->is_post ? "\r\n" : "", mine[0] ? "Cookie: " : "", mine, mine[0] ? "\r\n" : "",
+                         f->fresh ? "Cache-Control: no-cache\r\n" : "", f->is_post ? f->post : "");
     if (f->req_n >= (int)sizeof f->req) {
         fetch_fail(f, "That address is too long", "The browser can't send it whole.");
         return;
@@ -108,17 +138,19 @@ static void fetch_ask(struct fetch *f)
     f->state = F_LOOK;
 }
 
-/* post: what a form sends, or NULL. */
-static void fetch_begin(struct fetch *f, const char *url, const char *post, const char *accept)
+/* post: what a form sends, or NULL. fetch_ask(f) sends it off; from, part
+ * and fresh can be set before that. */
+static void fetch_ready(struct fetch *f, const char *url, const char *post, const char *accept)
 {
     fetch_stop(f);
     ksnprintf(f->url, sizeof f->url, "%s", url);
     f->accept = accept;
+    f->part = f->fresh = false;
+    f->from[0] = 0;
     f->redirects = 0;
     f->is_post = post != NULL;
     ksnprintf(f->post, sizeof f->post, "%s", post ? post : "");
     f->title[0] = f->why[0] = 0;
-    fetch_ask(f);
 }
 
 /* A piece of the body, as it came. false: that was all. */
@@ -144,6 +176,7 @@ static bool fetch_headed(struct fetch *f, int head_len)
         memmove(f->head, f->head + head_len, (size_t)f->head_n);
         return f->head_n > 0;
     }
+    fetch_keep_cookies(f, head_len);
     if (f->h.status >= 300 && f->h.status < 400 && f->h.status != 304 && f->h.location[0]) {
         fetch_hang_up(f);
         if (++f->redirects > 8) {

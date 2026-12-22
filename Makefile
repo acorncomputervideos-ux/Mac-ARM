@@ -97,9 +97,9 @@ $(COMMON_APPS:%=$(BUILD)/apps/%): apps/common/appres.py tools/sounds.py
 $(BUILD)/apps/Patience.elf: apps/patience/cards.h
 # built as WebBrowser (make and spaces don't mix); on the card it is "Web Browser"
 $(eval $(call nf_app,WebBrowser,apps/browser/browser.c,apps/browser/resources.py))
-$(BUILD)/apps/WebBrowser.elf: apps/browser/core.c apps/browser/core.h apps/browser/fetch.h
+$(BUILD)/apps/WebBrowser.elf: apps/browser/core.c apps/browser/style.c apps/browser/cookies.c apps/browser/core.h apps/browser/fetch.h
 $(eval $(call nf_app,Jukebox,apps/jukebox/jukebox.c,apps/jukebox/resources.py))
-$(BUILD)/apps/Jukebox.elf: apps/jukebox/meta.c apps/jukebox/visuals.c apps/browser/core.c apps/browser/core.h src/media/mp3.c src/media/mp3.h src/media/mp3tab.h src/kernel/macroman.c
+$(BUILD)/apps/Jukebox.elf: apps/jukebox/meta.c apps/jukebox/visuals.c apps/browser/core.c apps/browser/style.c apps/browser/core.h src/media/mp3.c src/media/mp3.h src/media/mp3tab.h src/kernel/macroman.c
 # The Apple menu items (apps/da): on the card in ninefold/Apple Menu Items,
 # by the names they show (BUILD-name:card-name, a ':' for each space)
 DA_ITEMS := NotePad:Note:Pad Calculator:Calculator Puzzle:Puzzle KeyCaps:Key:Caps Stickies:Stickies Scrapbook:Scrapbook

@@ -1,7 +1,7 @@
 # Web Browser
 
 Ninefold has a small web browser, **Web Browser** (since 0.49; version 2.0
-came with 0.83). Its icon is on the
+came with 0.83 and 2.1 with 0.84). Its icon is on the
 desktop, above the Bin. The program is `Applications/Web Browser` on the
 card.
 
@@ -16,6 +16,8 @@ code is in it. It follows public specifications:
 - RFC 9112 for HTTP/1.1 messages: status line, headers, chunked bodies.
 - The WHATWG HTML Living Standard for the elements and character
   references it handles.
+- The W3C's CSS specifications for the parts of style sheets it follows,
+  and RFC 6265 for cookies.
 
 The character-set tables (Windows-1252 and the Unicode to Mac Roman map)
 were generated from Python's codecs.
@@ -32,18 +34,49 @@ were generated from Python's codecs.
 - **Pictures:** JPEG, PNG, GIF (moving ones move) and BMP, up to three
   fetched at a time while you read. The page keeps their places, and what
   you were reading stays put as they arrive. A picture too wide is made to
-  fit. *Go > Show Pictures* turns them off.
+  fit. *View > Show Pictures* turns them off.
 - **HTML layout.** Its own engine lays out pages in Ninefold's smooth fonts.
   - Tables are real grids: column widths from their contents and from
     `width`, cells over several columns or rows, alignment, borders,
     backgrounds, and tables inside tables (eight deep).
-  - Colours and alignment from the HTML and from `style` attributes. Text
+  - Colours and alignment from the HTML and from style sheets. Text
     that would be too close to its background to read is made black or
     white.
   - Headings, paragraphs, lists, bold, italic, underline and typewriter
     text, `<font>`, `<pre>`, block quotes and rules.
   - Links, anchors (`#name`, `id`) and `<base>`. The address of the link
     under the pointer is in the status bar.
+- **Style sheets** (since 2.1), from `<link>`, `<style>` and `style`
+  attributes. *View > Use Style Sheets* turns them off.
+  - Selectors by element, class, `id` and `*`, inside or directly inside
+    others, with the usual order of importance and `!important`.
+  - `@media` by the window's width, `@supports`, `@layer`, and variables
+    (`var()`).
+  - Colours, backgrounds, font size, weight, slant and family, underlines,
+    capitals, alignment, margins, padding, borders, widths (a column in the
+    middle of the window), bullets, what is hidden, and menus whose items go
+    side by side.
+  - Rules it can't follow are left out; the rest of the sheet still counts.
+    The page shows at once and is laid out again when its sheets are here.
+- **Tabs** (since 2.1). Command-T opens one, Command-W closes it, and
+  Control-Tab goes to the next; there can be eight. Command-click a link, or
+  use *Open Link in New Tab*, and it loads behind the page you are reading.
+  Each tab has its own Back and Forward, and keeps what was typed into its
+  forms.
+- **History** (since 2.1). *Go > History* (Command-Y) lists the last 400 pages
+  by day. Links to pages you have read have a colour of their own, unless the
+  page sets one. The address bar fills in places you have been as you type:
+  first the site, then, once you type past the slash, the page.
+- **Cookies** (since 2.1), so sites can keep you signed in. A cookie goes back
+  only to the site it came from, and secure ones only over a secure
+  connection. Pictures and style sheets from other sites neither get nor
+  leave any, so they can't follow you around. The History page has links to
+  forget them all, and the pages too. Both are plain files in
+  `ninefold/Preferences`.
+- **Text size** (since 2.1): *View > Larger Text* and *Smaller Text*
+  (Command-+ and Command-−), for all pages, and remembered.
+- **View Source** (Command-U) shows the page's HTML in a tab.
+- **Your own home page:** *Go > Use This Page as Home*.
 - **Bookmarks.** Command-D keeps the page in the Bookmarks menu.
   *Show All Bookmarks* lists them, with a link to remove each. They are in
   `ninefold/Preferences/Web Browser`.
@@ -77,13 +110,14 @@ were generated from Python's codecs.
 - **Window.** It can be resized and zoomed. The page is laid out again for
   the new width, and form fields keep what was typed in them.
 
+![Two tabs, and a page with a style sheet of its own](media/ninefold-browser-tabs.png)
+
 ![A local page with styles, a list, a table and preformatted text](media/ninefold-browser-page.png)
 
 ## What it doesn't do (yet)
 
-- **No JavaScript, and no style sheets** apart from `style` attributes.
-  Many modern sites open but show little without them. These links on the
-  start page suit it better:
+- **No JavaScript.** Many modern sites open but show little without it.
+  These links on the start page suit the browser better:
   - [FrogFind](http://frogfind.com/) turns search results and modern
     pages into simple HTML.
   - [68k.news](http://68k.news/) has headlines.
@@ -92,17 +126,24 @@ were generated from Python's codecs.
   These are third-party sites, not part of Ninefold.
 - **HTTPS only with TLS 1.3.** Sites that have only TLS 1.2 are refused
   with a message.
-- **No cookies** (so no signing in to sites), WebP, SVG or proxy settings.
-- **One page at a time**, up to 2 MB of HTML and 300 pictures of up to
-  6 MB each.
+- **Style sheets only in part.** Columns side by side made with floats, flex
+  or grid come one below the other, and nothing is placed freely on the page.
+  Selectors by attribute, position or `:not()`, `@import`, background
+  pictures and animations are left out.
+- **No signing in where a page needs JavaScript** for it, as many do.
+- **No WebP, SVG or proxy settings.**
+- Pages of up to 2 MB of HTML, 300 pictures of up to 6 MB and 24 style sheets
+  of up to 1 MB each.
 
 ## How it is built
 
 | File | What |
 |------|------|
 | `apps/browser/core.c`, `core.h` | URLs, HTTP heads and chunked bodies, character sets and references, HTML layout into positioned runs, hit testing. Has no Ninefold calls, so it is tested on the host. |
+| `apps/browser/style.c` | Style sheets: reading them, and which rules count for an element. Part of the core. |
+| `apps/browser/cookies.c` | The cookies: which to take, and which to send where. Also tested on the host. |
 | `apps/browser/fetch.h` | Fetching one thing from a server, a step at a time: page, pictures and saved files each have their own. Tested on the host against real servers. |
-| `apps/browser/browser.c` | The application: window, toolbar, scroll bar, drawing with QuickDraw, pictures, bookmarks, finding, selecting, saving, history, forms, files and Apple events. |
+| `apps/browser/browser.c` | The application: window, toolbar, scroll bar, drawing with QuickDraw, pictures, bookmarks, finding, selecting, saving, tabs, history, forms, files and Apple events. |
 | `apps/browser/resources.py` | Menus, window, About box, `SIZE`, icons, and the start page (`'TEXT'` 128). |
 | `tools/icons.py` `web_browser_app` | The icon: a globe and a page. It is drawn as the app's own icon and as ROM family 9010 for the desktop. |
 
@@ -112,9 +153,9 @@ and clicking only read those runs. Ninefold's fonts are used as four
 families:
 
 - the Ninefold Book serif for body text;
-- Sans for buttons and fields;
+- Sans for buttons, fields and the window around the page;
 - Mono for typewriter text;
-- Grotesque for headings.
+- Grotesque for headings and for pages that ask for a sans-serif.
 
 Sizes run from 9 to 24 points (Mono stops at 14).
 
@@ -127,16 +168,21 @@ from page to page until their memory is needed.
 
 ## Tests
 
-- `make test` runs `tests/host/test_browser.c` (3,214 checks, under
+- `make test` runs `tests/host/test_browser.c` (5,375 checks, under
   AddressSanitizer and UBSan). It covers:
   - every example in RFC 3986 §5.4;
   - HTTP heads and chunked bodies, including damaged ones;
   - layout: wrapping, styles, whitespace and `<pre>`, lists, tables,
     anchors, forms and character sets;
   - tables, colours, pictures' places, menus, finding and copying;
+  - style sheets: which rule wins, variables, `@media`, damaged ones, boxes,
+    menus, and one made to take as long as it can;
+  - cookies: hosts, paths, dates, secure ones, other sites, and 20,000 made-up
+    ones;
   - 3,000 rounds of fuzzing with small buffers.
-- `tests/host/test_fetch.py` runs the fetcher against 27 local servers, good
-  and bad: cut off, slow, going round in circles, not secure, not web servers.
+- `tests/host/test_fetch.py` runs the fetcher against 30 local servers, good
+  and bad: cut off, slow, going round in circles, not secure, not web servers, or
+  setting cookies.
 - **Checked in QEMU:**
   - the desktop icon starts the browser, and the start page draws;
   - links, Back and Forward work;
@@ -148,11 +194,13 @@ from page to page until their memory is needed.
   - resizing the window, Save Page As, and pictures in local pages work;
   - with a pretend network in place of the real one (not in the repository):
     tables, colours, pictures, GIFs that move, Find, bookmarks, pop-ups,
-    selecting and copying, a form, a download, and pages that are missing or
-    have moved.
+    selecting and copying, a form, a download, pages that are missing or
+    have moved, a page with a style sheet, tabs in front and behind, cookies
+    from a sign-in, the History page, filling in addresses, text sizes, View
+    Source, the Control-click menus, and settings kept from one run to the
+    next.
 
-  **Not checked yet:** the Control-click menu, and version 2.0 on a real
-  network.
+  **Not checked yet:** versions 2.0 and 2.1 on a real network.
 
   QEMU's Raspberry Pi machine has no network device Ninefold can drive,
   so there the browser shows its "Not connected" page.

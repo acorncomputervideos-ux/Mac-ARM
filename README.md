@@ -219,6 +219,9 @@ the SD card. There is no Linux underneath, and it is not SheepShaver.
 > Since 0.71 a stress test opens all 14 bundled programs together and
 > quits them, round after round, checking that memory comes back
 > ([docs/COMPAT.md](docs/COMPAT.md#many-programs-at-once-the-stress-test)).
+> New in 0.84: the **Web Browser** follows style sheets, and has tabs,
+> cookies, a history that fills in addresses as you type, larger text,
+> View Source and your own home page ([docs/BROWSER.md](docs/BROWSER.md)).
 > New in 0.83: **Shoebox**, for making boxes of cards of your own, with
 > buttons, pictures, drawings, sounds and a small plain-English script
 > language ([docs/SHOEBOX.md](docs/SHOEBOX.md)); and a much better **Web
@@ -358,9 +361,9 @@ JPEG decoder of its own, and they fill the screen.
 browser written for Ninefold, not a port of an existing one
 ([docs/BROWSER.md](docs/BROWSER.md)). It reads HTML over HTTP, and since
 0.82 HTTPS (TLS 1.3 only), with Ninefold's own TCP/IP stack. It shows headings, lists, links,
-tables, pictures, page colours and forms in Ninefold's fonts, keeps bookmarks,
-finds and copies text, saves files, and opens `.html` files from the Finder.
-There is no JavaScript, and there are no style sheets. Its start page points to sites
+tables, pictures, simple style sheets and forms in Ninefold's fonts, has tabs,
+bookmarks, history and cookies, finds and copies text, saves files, and opens `.html` files from the Finder.
+There is no JavaScript. Its start page points to sites
 that still serve plain HTTP, such as FrogFind. It works on a real Pi 400
 over Ethernet (0.49.1).
 

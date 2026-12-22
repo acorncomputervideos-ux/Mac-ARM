@@ -36,7 +36,18 @@ if r.returncode:
     print(r.stdout[-3000:])
     sys.exit("parallel: can't build what the tests need")
 cmds = logical(subprocess.run(["make", "-n", "test"] + args, capture_output=True, text=True, check=True).stdout)
-steps = [{"cmd": c, "names": set(re.findall(r"build/tests/[\w.-]+", c)), "first": c.startswith("mkdir")} for c in cmds]
+
+
+def names(c):
+    """The files and folders a command names, also those a `for` loop spells out."""
+    texts = [c]
+    for var, values in re.findall(r"\bfor (\w+) in ([^;$]*);", c):
+        texts += [t.replace("${%s#*:}" % var, v.split(":", 1)[-1]).replace("${%s%%%%:*}" % var, v.split(":")[0])
+                  .replace("${%s}" % var, v).replace("$" + var, v) for t in list(texts) for v in values.split()]
+    return {n for t in texts for n in re.findall(r"build/tests/[\w.-]+", t)}
+
+
+steps = [{"cmd": c, "names": names(c), "first": c.startswith("mkdir")} for c in cmds]
 for i, s in enumerate(steps):
     s["after"] = [j for j in range(i) if steps[j]["first"] or steps[j]["names"] & s["names"]]
 

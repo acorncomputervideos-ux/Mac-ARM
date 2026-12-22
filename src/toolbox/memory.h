@@ -50,7 +50,8 @@ void mm_set_appl_zone(THz z);
 /* Ninefold (R3): calls refused because what they were given was not a
  * handle or pointer of a zone (a disposed handle, a pointer into a
  * block, a random number), and the last such address. */
-extern uint32_t mm_bad_calls, mm_bad_addr;
+extern uint32_t mm_bad_calls, mm_bad_addr;     /* the running program's (process.c keeps them apart) */
+extern uint32_t mm_bad_total;                   /* everyone's, for the memory report */
 
 /* Handles */
 Handle NewHandle(Size n);

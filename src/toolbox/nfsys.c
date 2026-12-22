@@ -25,20 +25,32 @@
 #include "vfs.h"
 
 /* ---- picture files ---- */
-enum { MAX_PICS = 16, MAX_FILE = 48 * 1024 * 1024 };
+enum { MAX_PICS = 400, MAX_FILE = 48 * 1024 * 1024, MAX_ALL = 192 * 1024 * 1024 };   /* MAX_ALL: bytes of pixels, everyone's */
 static struct {
     bool used;
     int owner, w, h;
     uint32_t *px;                       /* a still picture's */
     uint8_t *file;                      /* a GIF's */
     struct gif *gif;
+    uint32_t *shown;                    /* at the size it is shown, as it goes on the screen */
+    int sw, sh, sframe;
 } pics[MAX_PICS];
+
+static int64_t pixel_bytes(void)
+{
+    int64_t n = 0;
+    for (int i = 0; i < MAX_PICS; i++)
+        if (pics[i].used)
+            n += (int64_t)pics[i].w * pics[i].h * 4 + (pics[i].shown ? (int64_t)pics[i].sw * pics[i].sh * 4 : 0);
+    return n;
+}
 
 static void drop(int i)
 {
     gif_close(pics[i].gif);
     kfree(pics[i].file);
     kfree(pics[i].px);
+    kfree(pics[i].shown);
     memset(&pics[i], 0, sizeof pics[i]);
 }
 
@@ -51,22 +63,16 @@ void nfsys_owner_ended(int process)
 
 static int pic_of(int32_t ref) { return ref >= 1 && ref <= MAX_PICS && pics[ref - 1].used ? (int)ref - 1 : -1; }
 
-int32_t NFOpenPicture(const FSSpec *spec, NFPictureInfo *info)
+/* d: the file's bytes, kmalloc'd; taken over whatever happens. */
+static int32_t open_picture(uint8_t *d, uint32_t len, NFPictureInfo *info)
 {
-    char path[300];
-    uint8_t *d;
-    uint32_t len;
-    int i = 0;
+    int i = 0, r;
     while (i < MAX_PICS && pics[i].used)
         i++;
-    if (i == MAX_PICS)
-        return tmfoErr;
-    OSErr e = NFSpecToPath(spec, path, sizeof path);
-    if (e)
-        return e;
-    int r = vfs_read_file(path, (void **)&d, &len, MAX_FILE);
-    if (r)
-        return r == E_NOMEM ? memFullErr : r == E_NOENT ? fnfErr : ioErr;
+    if (i == MAX_PICS || pixel_bytes() > MAX_ALL) {
+        kfree(d);
+        return i == MAX_PICS ? tmfoErr : memFullErr;
+    }
     memset(info, 0, sizeof *info);
     info->frames = 1;
     if (gif_is_gif(d, len)) {
@@ -95,6 +101,56 @@ int32_t NFOpenPicture(const FSSpec *spec, NFPictureInfo *info)
     info->width = pics[i].w;
     info->height = pics[i].h;
     return i + 1;
+}
+
+int32_t NFOpenPicture(const FSSpec *spec, NFPictureInfo *info)
+{
+    char path[300];
+    uint8_t *d;
+    uint32_t len;
+    OSErr e = NFSpecToPath(spec, path, sizeof path);
+    if (e)
+        return e;
+    int r = vfs_read_file(path, (void **)&d, &len, MAX_FILE);
+    if (r)
+        return r == E_NOMEM ? memFullErr : r == E_NOENT ? fnfErr : ioErr;
+    return open_picture(d, len, info);
+}
+
+int32_t NFOpenPictureData(const void *data, int32_t len, NFPictureInfo *info)
+{
+    if (!data || len < 8 || len > MAX_FILE)
+        return paramErr;
+    uint8_t *d = kmalloc((size_t)len);
+    if (!d)
+        return memFullErr;
+    memcpy(d, data, (size_t)len);
+    return open_picture(d, (uint32_t)len, info);
+}
+
+OSErr NFShowPicture(int32_t ref, int16_t frame, int32_t showW, int32_t showH, int32_t x, int32_t y, int32_t w, int32_t h,
+                    uint32_t *to, int32_t row)
+{
+    int i = pic_of(ref);
+    if (i < 0 || showW < 1 || showH < 1 || showW > 4096 || showH > 20000 || x < 0 || y < 0 || w < 1 || h < 1 || x + w > showW || y + h > showH)
+        return paramErr;
+    if (!pics[i].shown || pics[i].sw != showW || pics[i].sh != showH || (pics[i].gif && pics[i].sframe != frame)) {
+        if (!pics[i].shown || pics[i].sw != showW || pics[i].sh != showH) {
+            kfree(pics[i].shown);
+            pics[i].shown = pixel_bytes() + (int64_t)showW * showH * 4 > MAX_ALL ? NULL : kmalloc((size_t)showW * (size_t)showH * 4);
+            pics[i].sw = showW;
+            pics[i].sh = showH;
+            if (!pics[i].shown)
+                return memFullErr;
+        }
+        OSErr e = NFCopyPicture(ref, frame, 0, 0, 0, pics[i].w, pics[i].h, pics[i].shown, showW, showW, showH);
+        if (e)
+            return e;
+        pics[i].sframe = frame;
+    }
+    for (int v = 0; v < h; v++)
+        memcpy(to + (int64_t)v * row, pics[i].shown + (int64_t)(y + v) * showW + x, (size_t)w * 4);
+    return noErr;
 }
 
 void NFClosePicture(int32_t ref)

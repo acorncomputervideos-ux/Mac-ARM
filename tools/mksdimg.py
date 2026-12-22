@@ -367,8 +367,12 @@ characters such as caf\u00e9, na\u00efve, \u00a9 and &euro;.</p>
 <h2>A list and a table</h2>
 <ol><li>First</li><li>Second, with a <a href="Second%20Page.html">link to
 another page</a></li><li>Third</li></ol>
-<table border="1"><tr><th>Planet</th><th>Moons</th></tr>
-<tr><td>Earth</td><td>1</td></tr><tr><td>Mars</td><td>2</td></tr></table>
+<table border="1" cellpadding="4"><tr bgcolor="#204060"><th>Planet</th><th>Moons</th></tr>
+<tr><td>Earth</td><td align="right">1</td></tr><tr bgcolor="#f0e8d8"><td>Mars</td><td align="right">2</td></tr></table>
+<h2>Pictures and colours</h2>
+<table width="100%"><tr><td width="340"><img src="Hills.jpg" alt="Hills at dusk" width="320"></td>
+<td valign="top"><p>A picture beside its words. Hold <b>Control</b> and click it to see what can be done with it.</p>
+<p style="background: #ffeecc; color: #804000">A paragraph in its own colours.</p></td></tr></table>
 <h2>Preformatted</h2>
 <pre>
   10 PRINT "HELLO"
@@ -377,7 +381,7 @@ another page</a></li><li>Third</li></ol>
 <blockquote>A quotation, indented from both sides.</blockquote>
 <p><a href="#end">Jump to the end</a></p>
 <hr>
-<p id="end">The end. <img alt="a picture would be here"></p>
+<p id="end">The end.</p>
 </body></html>
 """.encode("utf-8")
 
@@ -413,6 +417,7 @@ def sample_tree():
         "Web Pages": {
             "Sample Page.html": SAMPLE_PAGE,
             "Second Page.html": SAMPLE_PAGE2,
+            "Hills.jpg": desktop_pictures()["Coastal Dusk.jpg"],
         },
         "Documents with a long name": {
             "Read me first.txt": b"Long file names work in both directions.\n",

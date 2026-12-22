@@ -78,7 +78,7 @@ static void wire_step(void)
     switch (net.step) {
     case N_LOOK: {
         int e = NetParseAddress(net.host, &net.ip) ? 0 : NetLookup(net.host, &net.ip);
-        if (e == E_AGAIN && now - net.since < 15 * 60)
+        if (e == E_AGAIN && (int32_t)(now - net.since) < 15 * 60)
             return;
         if (e || (net.conn = NetTCPConnect(net.ip, net.port)) < 0) {
             wire_failed("The server's address could not be found. Look at it in Settings.");
@@ -93,7 +93,7 @@ static void wire_step(void)
             wire_failed(net.tls ? NetTLSErrorText(s) : "The server refused the connection. Is it running, and does it listen to other computers?");
         else if (s)
             net.step = N_SEND;
-        else if (now - net.since > 45 * 60)
+        else if ((int32_t)(now - net.since) > 45 * 60)
             wire_failed("There was no answer.");
         return;
     }
@@ -111,7 +111,7 @@ static void wire_step(void)
         }
         if (net.sent == net.len)
             net.step = N_HEAR;
-        else if (now - net.since > 30 * 60)
+        else if ((int32_t)(now - net.since) > 30 * 60)
             wire_failed("The message could not be sent.");
         return;
     case N_HEAR:
@@ -128,7 +128,7 @@ static void wire_step(void)
                 return;
             }
         }
-        if (now - net.since > (net.begun ? 60u : 240u) * 60) {          /* a model at home may take minutes to wake */
+        if ((int32_t)(now - net.since) > (net.begun ? 60 : 240) * 60) {          /* a model at home may take minutes to wake */
             in.state = TK_CUT;
             wire_over();
         }

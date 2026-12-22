@@ -8,6 +8,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
 #include "../../apps/browser/core.c"
 
@@ -269,6 +270,196 @@ static void test_layout(void)
 }
 
 /* Damaged and hostile input: nothing may go out of bounds (ASan). */
+static bool picture(void *ctx, const char *src, int *w, int *h)
+{
+    (void)ctx;
+    if (strcmp(src, "known.png"))
+        return false;
+    *w = 200, *h = 100;
+    return true;
+}
+
+static const struct bw_run *with(const char *text)
+{
+    for (int i = 0; i < doc.nruns; i++)
+        if (doc.runs[i].kind == BW_TEXT && strstr(doc.pool + doc.runs[i].text, text))
+            return &doc.runs[i];
+    static struct bw_run none;
+    return &none;
+}
+
+static const struct bw_run *of_kind(int kind, int nth)
+{
+    for (int i = 0; i < doc.nruns; i++)
+        if (doc.runs[i].kind == kind && !nth--)
+            return &doc.runs[i];
+    static struct bw_run none;
+    return &none;
+}
+
+static void test_tables(void)
+{
+    lay("<table><tr><td>a<td>second<tr><td>a longer one<td>x</table>after", 600);
+    CHECK(with("a longer")->x == with("a")->x, "columns line up");
+    CHECK(with("second")->x == with("x")->x && with("second")->x > with("a longer")->x + with("a longer")->w, "second column");
+    CHECK(with("after")->y > with("a longer")->y, "what follows is below");
+    /* long text wraps inside its column, beside the other one */
+    lay("<table><tr><td>menu<td>word word word word word word word word word word word word word word word word word word word word "
+        "word word word word word word word word word word word word word word word word word word last</table>", 400);
+    CHECK(with("last")->x >= with("menu")->x + with("menu")->w && with("last")->y > with("word")->y, "wraps in its column");
+    CHECK(doc.width <= 400, "fits: %d", doc.width);
+    /* spans: the wide cell over both, the tall one beside both */
+    lay("<table><tr><td colspan=2>both together at once<tr><td>L<td>R</table>", 600);
+    CHECK(with("both")->x == with("L")->x && with("R")->x > with("L")->x && with("R")->y == with("L")->y, "colspan");
+    lay("<table><tr><td rowspan=2 valign=top>tall<td>one<tr><td>two</table>", 600);
+    CHECK(with("one")->x == with("two")->x && with("two")->x > with("tall")->x && with("two")->y > with("one")->y, "rowspan");
+    /* tables in tables, a table without an end, widths */
+    lay("<table><tr><td><table><tr><td>in<td>ner</table><td>outer</table>", 600);
+    CHECK(with("in")->x < with("ner")->x && with("ner")->x < with("outer")->x, "nested");
+    lay("<table width=100%><tr><td width=50%>left<td>right", 620);
+    CHECK(with("right")->x > 290 && with("right")->x < 330, "half: %d", with("right")->x);
+    lay("<table align=right><tr><td>edge</table>", 600);
+    CHECK(with("edge")->x > 500, "a table at the right: %d", with("edge")->x);
+    lay("<table><tr><td align=right width=200>r<td valign=bottom>b<br>b<br>b</table>", 600);
+    CHECK(with("r")->x > 180, "right in its cell %d", with("r")->x);
+    CHECK(with("r")->y > with("b")->y, "middle of a tall row");
+    /* a background as big as its cell; readable text on it */
+    lay("<table><tr><td bgcolor=navy>dark<td>light<br>two</table>", 600);
+    const struct bw_run *f = of_kind(BW_FILL, 0);
+    CHECK(f->rgb == 0x80 && f->w > with("dark")->w && f->h > 30, "fill %x %d %d", f->rgb, f->w, f->h);
+    CHECK(with("dark")->rgb == 0xffffff && with("light")->rgb == 0, "text you can read");
+    /* a form across cells */
+    lay("<table><form action=/go><tr><td><input name=q><td><input type=submit></form></table>", 600);
+    CHECK(doc.ninputs == 2 && doc.nforms == 1 && doc.inputs[0].form == 0 && doc.inputs[1].form == 0, "form %d %d", doc.ninputs, doc.nforms);
+    lay("<table><caption>Title of it</caption><tr><td>c</table>", 600);
+    CHECK(with("Title")->y < with("c")->y && with("Title")->len, "caption");
+    /* measuring leaves nothing behind */
+    lay("<table><tr><td><a href=x name=n id=m>t</a><img src=p.png width=9 height=9></table>", 600);
+    CHECK(doc.nlinks == 1 && doc.nanchors == 2 && doc.nimages == 1, "%d %d %d", doc.nlinks, doc.nanchors, doc.nimages);
+}
+
+static void test_looks(void)
+{
+    uint32_t c;
+    CHECK(bw_colour("#fc0", &c) && c == 0xffcc00, "#fc0");
+    CHECK(bw_colour(" #12aBfe;", &c) && c == 0x12abfe, "#12abfe");
+    CHECK(bw_colour("rgb(1, 2,300)", &c) && c == 0x0102ff, "rgb %x", c);
+    CHECK(bw_colour("rgb(100% 0% 0% / 50%)", &c) && c == 0xff0000, "rgb%% %x", c);
+    CHECK(bw_colour("Navy", &c) && c == 0x80, "navy");
+    CHECK(!bw_colour("url(x.png)", &c) && !bw_colour("", &c) && !bw_colour("#12", &c) && !bw_colour("transparent", &c), "not colours");
+    lay("<body bgcolor=#000000 text=#00ff00 link=yellow>green <a href=x>link</a> <font color=#010101>hidden?</font>", 600);
+    CHECK(doc.bg == 0 && with("green")->rgb == 0xff00 && with("link")->rgb == 0xffff00 && with("hidden?")->rgb == 0xffffff, "body colours");
+    lay("a <font color=red size=5>big <font size=-1>small</font> big2</font> end", 600);
+    CHECK(with("big")->rgb == 0xff0000 && with("end")->rgb == 0 && BW_SIZE_IX(with("big2")->style) > BW_SIZE_IX(with("small")->style), "font");
+    lay("<p align=center>mid<p>left<div style='text-align: right'>right</div>end", 600);
+    CHECK(with("mid")->x > 250 && with("left")->x == 10 && with("right")->x > 500 && with("end")->x == 10, "alignment");
+    lay("<div style='background:#eee;color:#900'>one<div>two</div>three</div>four", 600);
+    CHECK(of_kind(BW_FILL, 0)->rgb == 0xeeeeee && with("three")->rgb == 0x990000 && with("four")->rgb == 0, "a block's colours");
+    CHECK(of_kind(BW_FILL, 0)->y < with("one")->y && of_kind(BW_FILL, 0)->y + of_kind(BW_FILL, 0)->h > with("three")->y &&
+          of_kind(BW_FILL, 0)->y + of_kind(BW_FILL, 0)->h < with("four")->y, "its background");
+    lay("a<div style='display:none'>no<div>no</div>no<hr></div><p hidden>no</p><span style='display: none'>no</span>b", 600);
+    CHECK(!strstr(text_of(&doc), "no") && !of_kind(BW_RULE, 0)->w && with("b")->len, "hidden: %s", text_of(&doc));
+    lay("<p hidden>never closed", 600);
+    CHECK(with("never")->len, "an element without an end isn't hidden");
+}
+
+static void test_pictures(void)
+{
+    memset(&doc, 0, sizeof doc);
+    doc.pool = pool, doc.pool_cap = sizeof pool, doc.runs = runs, doc.runs_cap = 20000;
+    doc.measure = measure, doc.metrics = metrics, doc.picture = picture;
+#define LAY(t, w) bw_layout(&doc, t, strlen(t), BW_UTF8, false, w)
+    LAY("x<img src=known.png alt=it>", 600);
+    CHECK(of_kind(BW_IMAGE, 0)->w == 200 && of_kind(BW_IMAGE, 0)->h == 100, "its own size");
+    LAY("<img src=known.png width=100>", 600);
+    CHECK(of_kind(BW_IMAGE, 0)->w == 100 && of_kind(BW_IMAGE, 0)->h == 50, "by its width");
+    LAY("<img src=known.png>", 120);
+    CHECK(of_kind(BW_IMAGE, 0)->w == 100 && of_kind(BW_IMAGE, 0)->h == 50, "made to fit");
+    LAY("<img src=other.png alt='a duck'>", 600);
+    CHECK(!of_kind(BW_IMAGE, 0)->w && doc.nimages == 1 && !strcmp(text_of(&doc), "[a duck]"), "not known yet: %s", text_of(&doc));
+    LAY("<img src=other.png width=30 height=40><img src=t.gif width=1 height=1>", 600);
+    CHECK(of_kind(BW_IMAGE, 0)->h == 40 && doc.nimages == 1, "its place is kept; a counter is left out");
+    LAY("<img src='data:image/gif;base64,xx' data-src=known.png>", 600);
+    CHECK(doc.nimages == 1 && !strcmp(doc.pool + doc.images[0].src, "known.png"), "a late one");
+    LAY("<table><tr><td><img src=known.png><td>text</table>", 150);
+    CHECK(of_kind(BW_IMAGE, 0)->w < 150 && with("text")->x > of_kind(BW_IMAGE, 0)->w, "shrinks in a table");
+}
+
+static void test_menus(void)
+{
+    lay("<form><select name=s><option value=1>One<option value=2 selected> Two  words </option><option>Three</select>x"
+        "<textarea name=t>some\nwords</textarea></form>", 600);
+    const struct bw_input *in = &doc.inputs[0];
+    CHECK(in->type == BW_IN_SELECT && in->noptions == 3 && in->chosen == 1 && !strcmp(in->value, "2"), "select %d %d %s", in->noptions, in->chosen, in->value);
+    const char *p = doc.pool + in->options;
+    CHECK(!strcmp(p, "One") && !strcmp(p + 4, "1") && !strcmp(p + 6, "Two words") && !strcmp(p + 16, "2") && !strcmp(p + 18, "Three") && !strcmp(p + 24, "Three"), "options");
+    CHECK(of_kind(BW_MENU, 0)->input == 0 && !strcmp(text_of(&doc), "x"), "shown");
+    CHECK(!strcmp(doc.inputs[1].value, "some words"), "textarea: %s", doc.inputs[1].value);
+}
+
+static void test_text(void)
+{
+    static char out[4000];
+    lay("<h1>Title</h1><p>one two three four five six seven <b>eight</b> nine ten eleven twelve<p>next<table><tr><td>a<td>b</table>", 200);
+    struct bw_place a = { 0, 0 }, b = { doc.nruns, 0 }, s1, e1;
+    bw_copy_text(&doc, a, b, out, sizeof out);
+    CHECK(!strcmp(out, "Title\rone two three four five six seven eight nine ten eleven twelve\rnext\ra\tb"), "copied: %s", out);
+    CHECK(bw_find(&doc, "SEVEN eight nine", a, &s1, &e1), "found across styles");
+    bw_copy_text(&doc, s1, e1, out, sizeof out);
+    CHECK(!strcmp(out, "seven eight nine"), "it is: %s", out);
+    CHECK(bw_find(&doc, "t", a, &s1, &e1) && s1.run == 0 && s1.off == 0 && bw_find(&doc, "t", e1, &s1, &e1) && s1.off == 2, "the next one");
+    CHECK(!bw_find(&doc, "thirteen", a, &s1, &e1) && !bw_find(&doc, "", a, &s1, &e1), "not there");
+    CHECK(bw_copy_text(&doc, a, b, out, 6) == 5, "cut");
+    const struct bw_run *t = with("next");
+    CHECK(bw_place_at(&doc, t->x + t->w / 2, t->y - 2, &a) && a.off == 2 && &doc.runs[a.run] == t, "a place in a word");
+    CHECK(bw_place_at(&doc, 5000, 0, &a) && a.run == 0 && a.off == 5, "past a line's end");
+    lay("<img src=x><hr>", 200);
+    CHECK(!bw_place_at(&doc, 5, 5, &a), "no text at all");
+    lay("AveryveryverylongwordthatmustbecutAveryveryverylongwordthatmustbecut", 200);
+    b.run = doc.nruns, a.run = a.off = 0;
+    bw_copy_text(&doc, a, b, out, sizeof out);
+    CHECK(!strcmp(out, "AveryveryverylongwordthatmustbecutAveryveryverylongwordthatmustbecut"), "a cut word is whole: %s", out);
+}
+
+static void test_pieces(void)
+{
+    /* a chunked body fed in pieces of every size, against the one-go version */
+    const char whole[] = "5\r\nhello\r\n1;x=y\r\n \r\n00a\r\n0123456789\r\n0\r\nTrailer: x\r\n\r\nmore";
+    for (size_t k = 1; k < sizeof whole; k++) {
+        struct bw_chunks c = { 0 };
+        char got[100], buf[100];
+        size_t n = 0;
+        for (size_t i = 0; i < sizeof whole - 1; i += k) {
+            size_t m = sizeof whole - 1 - i < k ? sizeof whole - 1 - i : k;
+            memcpy(buf, whole + i, m);
+            m = bw_chunk_feed(&c, buf, m);
+            memcpy(got + n, buf, m);
+            n += m;
+        }
+        CHECK(n == 16 && !memcmp(got, "hello 0123456789", 16) && c.done, "pieces of %zu: %zu", k, n);
+    }
+    struct bw_http h;
+    const char *head = "HTTP/1.1 200 OK\r\nContent-Disposition: attachment; filename=\"a b.zip\"; x=y\r\nContent-Type: application/zip\r\n\r\n";
+    CHECK(bw_http_head(head, strlen(head), &h) > 0 && h.attachment && !strcmp(h.filename, "a b.zip"), "named %s", h.filename);
+}
+
+static void test_speed(void)
+{
+    /* tables in tables, all the way down, many times: no blowing up */
+    static char big[1 << 20];
+    size_t n = 0;
+    while (n < sizeof big - 400) {
+        for (int k = 0; k < 12; k++)
+            n += (size_t)sprintf(big + n, "<table><tr><td>w<td>");
+        for (int k = 0; k < 12; k++)
+            n += (size_t)sprintf(big + n, "</table>");
+    }
+    clock_t t = clock();
+    lay(big, 700);
+    double took = (double)(clock() - t) / CLOCKS_PER_SEC;
+    CHECK(took < 5, "took %.1f s", took);
+}
+
 static void test_fuzz(void)
 {
     static const char *const bits[] = {
@@ -277,6 +468,9 @@ static void test_fuzz(void)
         "\xc3", "\xa9", "\xe2\x80", "\xf0\x9f\x98\x80", "<input name=q>", "<form>", "</form>", "<button>",
         "<table><tr><td>", "<br>", "<hr>", "<blockquote>", "</blockquote>", "word ", "   ", "\n", "\t",
         "<title>", "</title>", "<img alt='x'>", "'", "\"", "=", "<textarea>", "</textarea>", "<center>",
+        "<td colspan=3>", "<td rowspan=0>", "<td rowspan=2 bgcolor=red>", "</td>", "</table>", "<th width=30%>", "<table border=1 width=90%>",
+        "<div style='background:#123;color:#fff'>", "</div>", "<img src=known.png>", "<img src=q width=50% height=9>", "<font size=+2 color=lime>",
+        "</font>", "<option value=x selected>o", "</select>", "<p align=right>", "<i hidden>", "<caption>", "<form>", "</form>", "<textarea>",
         "<dl><dt>t<dd>d</dl>", "<select><option>a</select>", "<b><i><u>", "</b></i></u>", "<base href=x>",
         "Averyveryveryveryveryveryveryveryveryveryveryveryveryveryverylongword",
     };
@@ -311,12 +505,22 @@ static void test_fuzz(void)
         doc.runs_cap = small ? 64 : 20000;
         doc.measure = measure;
         doc.metrics = metrics;
+        doc.picture = picture;
         int width = 40 + (int)(seed % 900);
         bw_layout(&doc, in, n, round % 5 == 0 ? BW_LATIN1 : BW_UTF8, round % 7 == 0, width);
         bool ok = doc.pool_n <= doc.pool_cap && doc.nruns <= doc.runs_cap && doc.height >= 0;
         for (int i = 0; i < doc.nruns && ok; i++)
-            ok = doc.runs[i].text < doc.pool_n && doc.runs[i].link < doc.nlinks;
+            ok = doc.runs[i].text + doc.runs[i].len < doc.pool_n && doc.runs[i].link < doc.nlinks && doc.runs[i].image < doc.nimages &&
+                 doc.runs[i].input < doc.ninputs && doc.runs[i].h >= 0 && doc.runs[i].y >= 0 && doc.runs[i].y <= doc.height + 40;
         CHECK(ok, "round %d", round);
+        static char copy[3000];
+        struct bw_place a = { 0, 0 }, b = { doc.nruns, 0 };
+        bw_find(&doc, "word w", a, &a, &b);
+        bw_place_at(&doc, (int)(seed % 700), (int)(seed / 7 % 900), &a);
+        bw_copy_text(&doc, a, b, copy, sizeof copy);
+        struct bw_chunks c = { 0 };
+        memcpy(copy, in, n < sizeof copy ? n : sizeof copy);
+        bw_chunk_feed(&c, copy, n < sizeof copy ? n : sizeof copy);
         char out[BW_URL_MAX];
         in[n < 300 ? n : 300] = 0;
         bw_url_resolve("http://a/b/c?d", in, out, sizeof out);
@@ -333,6 +537,13 @@ int main(void)
     test_urls();
     test_http();
     test_layout();
+    test_tables();
+    test_looks();
+    test_pictures();
+    test_menus();
+    test_text();
+    test_pieces();
+    test_speed();
     test_fuzz();
     printf("browser: %d checks, %d failures\n", checks, failures);
     return failures != 0;

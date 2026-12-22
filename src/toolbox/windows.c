@@ -1386,6 +1386,12 @@ void DrawGrowIcon(WindowPtr w)
     wm_content_rect(w, &c);
     RgnHandle v = visible_area(w);
     SectRgn(v, rgn_of(w, wContRgn), v);
+    /* the window's own clip counts too: programs set it to be rid of the
+     * lines where they have no scroll bar */
+    Rect b = port_bounds(w);
+    OffsetRgn(v, b.left, b.top);
+    SectRgn(v, rgn_of(w, gpClipRgn), v);
+    OffsetRgn(v, (int16_t)-b.left, (int16_t)-b.top);
     GrafPtr save;
     with_wport_clip(v, &save);
     int l = c.right - GROW, t = c.bottom - GROW;

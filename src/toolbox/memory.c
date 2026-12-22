@@ -18,6 +18,23 @@ void guest_fault(uint32_t a)
 {
     guest_faults++;
     guest_fault_addr = a;
+#if defined(__aarch64__) && !__STDC_HOSTED__
+    /* who did it, for the log: this function's callers, by their frames */
+    static uint32_t told;
+    if (told >= 12)
+        return;
+    told++;
+    kprintf("memory: no such address $%08x, used at", (unsigned)a);
+    const uintptr_t *fp = __builtin_frame_address(0);
+    for (int i = 0; i < 9 && fp && !((uintptr_t)fp & 15); i++) {
+        kprintf(" %lx", (unsigned long)fp[1] - 4);
+        const uintptr_t *up = (const uintptr_t *)fp[0];
+        if (up <= fp || (uintptr_t)up - (uintptr_t)fp > 65536)
+            break;
+        fp = up;
+    }
+    kprintf("\n");
+#endif
 }
 
 /* zone header fields */
@@ -50,7 +67,7 @@ static THz zones[MAX_ZONES];
 static int nzones;
 static THz cur_zone, sys_zone, appl_zone;
 static OSErr mem_err;
-uint32_t mm_bad_calls, mm_bad_addr;
+uint32_t mm_bad_calls, mm_bad_addr, mm_bad_total;
 
 OSErr MemError(void) { return mem_err; }
 THz GetZone(void) { return cur_zone; }
@@ -315,6 +332,7 @@ THz InitZone(uint32_t start, uint32_t limit, int16_t cMoreMasters)
 static void bad(uint32_t a)
 {
     mm_bad_calls++;
+    mm_bad_total++;
     mm_bad_addr = a;
 }
 

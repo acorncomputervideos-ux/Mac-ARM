@@ -127,7 +127,7 @@ static int wait_int(uint32_t flags, uint64_t us)
             wr(INTERRUPT, s & flags);
             return 0;
         }
-        if (timer_us() > end) {
+        if (timer_us() > end && !(rd(INTERRUPT) & (flags | INT_ERROR_MASK))) {     /* (this thread may have been the one kept waiting) */
             reset_lines(C1_SRST_CMD | C1_SRST_DATA);
             return E_TIMEOUT;
         }
@@ -224,13 +224,31 @@ static int xfer(uint64_t lba, uint32_t count, void *buf, bool write)
 
 #define MAX_XFER 64       /* blocks per command (32 KiB) */
 
+/* One hiccup on the bus is no reason to fail a program's read: up to
+ * three goes. After a failure the card may still be sending or waiting
+ * for blocks, so it is told to stop first (it complains if it wasn't). */
+static int xfer_surely(uint64_t lba, uint32_t count, void *buf, bool write)
+{
+    int r = 0;
+    for (int go = 0; go < 3; go++) {
+        r = xfer(lba, count, buf, write);
+        if (!r)
+            return 0;
+        kprintf("sd: %s of block %u failed (%d)%s\n", write ? "write" : "read", (unsigned)lba, r, go < 2 ? ", trying again" : "");
+        send_cmd(12, R1b, 0, 0);
+        reset_lines(C1_SRST_CMD | C1_SRST_DATA);
+        delay_us(1000);
+    }
+    return r;
+}
+
 static int sd_read(struct blockdev *d, uint64_t lba, uint32_t count, void *buf)
 {
     (void)d;
     uint8_t *p = buf;
     while (count) {
         uint32_t n = MIN(count, (uint32_t)MAX_XFER);
-        int r = xfer(lba, n, p, false);
+        int r = xfer_surely(lba, n, p, false);
         if (r)
             return r;
         lba += n; count -= n; p += n * BLOCK_SIZE;
@@ -244,7 +262,7 @@ static int sd_write(struct blockdev *d, uint64_t lba, uint32_t count, const void
     const uint8_t *p = buf;
     while (count) {
         uint32_t n = MIN(count, (uint32_t)MAX_XFER);
-        int r = xfer(lba, n, (void *)p, true);
+        int r = xfer_surely(lba, n, (void *)p, true);
         if (r)
             return r;
         lba += n; count -= n; p += n * BLOCK_SIZE;

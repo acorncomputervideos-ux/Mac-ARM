@@ -24,6 +24,14 @@ int16_t NFPictureDelay(int32_t ref, int16_t frame);     /* milliseconds */
  * turned picture. */
 OSErr NFCopyPicture(int32_t ref, int16_t frame, int16_t turn, int32_t x, int32_t y, int32_t w, int32_t h,
                     uint32_t *to, int32_t row, int32_t toW, int32_t toH);
+/* The same from bytes in memory (0.83), as they came from a network: they
+ * are copied if they are still needed. */
+int32_t NFOpenPictureData(const void *data, int32_t len, NFPictureInfo *info);
+/* For drawing a picture again and again (0.83): the part (x, y, w, h) of
+ * the picture as it looks at showW x showH, at `to` as above. The picture
+ * at that size is kept until another one is asked for. */
+OSErr NFShowPicture(int32_t ref, int16_t frame, int32_t showW, int32_t showH, int32_t x, int32_t y, int32_t w, int32_t h,
+                    uint32_t *to, int32_t row);
 OSErr NFUseAsDesktopPicture(const FSSpec *spec);
 
 /* ---- what the computer is doing ---- */

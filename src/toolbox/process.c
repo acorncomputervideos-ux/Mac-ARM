@@ -494,7 +494,13 @@ static void switch_to(int p)
     int from = cur;
     load_state(from, p);
     resumed_us = timer_us();
+    /* what others do meanwhile is not this one's fault: the 68k dispatcher
+     * compares these before and after a call to see if the call went wrong */
+    uint32_t faults = guest_faults, at = guest_fault_addr, refused = mm_bad_calls;
     context_switch(&procs[from].ctx, &procs[p].ctx);
+    guest_faults = faults;
+    guest_fault_addr = at;
+    mm_bad_calls = refused;
 }
 
 /* The Drag Manager calls another application's handlers as that

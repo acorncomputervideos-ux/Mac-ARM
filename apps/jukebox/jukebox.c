@@ -1318,7 +1318,7 @@ static int job_step(struct netjob *j, const char *what)
     if (j->state == N_DNS) {
         int e = NetLookup(j->u.host, &j->ip);
         if (e == E_AGAIN)
-            return now - j->last > 15 * 60 ? (say("No answer from the name server for %s.", j->u.host), job_close(j), -1) : 0;
+            return (int32_t)(now - j->last) > 15 * 60 ? (say("No answer from the name server for %s.", j->u.host), job_close(j), -1) : 0;
         if (e < 0) {
             say("There is no server called %s.", j->u.host);
             job_close(j);
@@ -1338,7 +1338,7 @@ static int job_step(struct netjob *j, const char *what)
         if (st == kNetEstablished) {
             j->state = N_SEND;
             j->last = now;
-        } else if (st == kNetClosed || now - j->last > 20 * 60) {
+        } else if (st == kNetClosed || (int32_t)(now - j->last) > 20 * 60) {
             say("%s didn't accept the connection.", what);
             job_close(j);
             return -1;
@@ -1386,7 +1386,7 @@ static int job_step(struct netjob *j, const char *what)
                 return -1;
             }
         }
-        if (now - j->last > 20 * 60) {
+        if ((int32_t)(now - j->last) > 20 * 60) {
             say("%s didn't answer.", what);
             job_close(j);
             return -1;
@@ -1568,7 +1568,7 @@ static void net_pump(void)
         for (;;) {
             int k = NetTCPReceive(rj.conn, body + body_n, BODY_CAP - 1 - body_n);
             if (k == E_AGAIN) {
-                if (TickCount() - rj.last > 20 * 60) {
+                if ((int32_t)(TickCount() - rj.last) > 20 * 60) {
                     say("The station's playlist didn't arrive.");
                     radio_fail();
                 }
@@ -1613,7 +1613,7 @@ static void net_pump(void)
             ib_hi += jb_icy_feed(&icy, ib + ib_hi, k);
             rj.last = TickCount();
         }
-        if (TickCount() - rj.last > 15 * 60) {
+        if ((int32_t)(TickCount() - rj.last) > 15 * 60) {
             say("The station has gone quiet.");
             radio_fail();
             return;
@@ -1707,7 +1707,7 @@ static void directory_pump(void)
     for (;;) {
         int k = NetTCPReceive(dj.conn, dbody + dbody_n, BODY_CAP - 1 - dbody_n);
         if (k == E_AGAIN) {
-            if (TickCount() - dj.last > 30 * 60) {
+            if ((int32_t)(TickCount() - dj.last) > 30 * 60) {
                 say("The station directory stopped answering.");
                 job_close(&dj);
             }

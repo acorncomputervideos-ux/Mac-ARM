@@ -16,7 +16,7 @@
  */
 
 /* ---- URLs ---- */
-#define BW_URL_MAX 1024
+#define BW_URL_MAX 2048
 
 struct bw_url {
     char scheme[12];          /* lower case: http, https, file, about */
@@ -44,6 +44,8 @@ struct bw_http {
     char location[BW_URL_MAX];
     char ctype[64];           /* lower case, without parameters: "text/html" */
     char charset[24];         /* lower case, or "" */
+    char filename[64];        /* what Content-Disposition calls it, or "" */
+    bool attachment;          /* the server says: save it, don't show it */
     bool chunked;
     long length;              /* Content-Length, -1: not given */
 };
@@ -53,6 +55,11 @@ struct bw_http {
 int bw_http_head(const char *buf, size_t n, struct bw_http *h);
 /* Undo chunked transfer coding in place: the body's new length. */
 size_t bw_http_dechunk(char *body, size_t n);
+/* The same as it arrives, a piece at a time: zero the state first. The
+ * piece shrinks in place to what belongs to the body; done: the last
+ * chunk has come (or what came makes no sense). */
+struct bw_chunks { uint32_t left; uint8_t state; bool any, done; };
+size_t bw_chunk_feed(struct bw_chunks *c, char *d, size_t n);
 
 /* ---- Pages ---- */
 enum bw_charset { BW_UTF8, BW_LATIN1, BW_MACROMAN };
@@ -66,28 +73,45 @@ enum { BW_BOLD = 1, BW_ITALIC = 2, BW_ULINE = 4 };
 #define BW_SIZE_IX(s) ((s) & 7)
 extern const uint8_t bw_sizes[6];       /* points: 9, 10, 12, 14, 18, 24 */
 
-enum bw_kind { BW_TEXT, BW_RULE, BW_BULLET, BW_FIELD, BW_BUTTON, BW_CHECK };
+enum bw_kind { BW_TEXT, BW_RULE, BW_BULLET, BW_FIELD, BW_BUTTON, BW_CHECK,
+               BW_MENU,                 /* a <select>: a pop-up menu */
+               BW_IMAGE,                /* a picture's place */
+               BW_FILL,                 /* a background (rgb), behind what follows it */
+               BW_FRAME };              /* a table cell's edge */
 enum bw_colour { BW_BLACK, BW_LINK, BW_GREY, BW_RED };
 
 struct bw_run {
     int32_t x, y;             /* text: the baseline's left end; boxes: top left */
     int32_t w;
-    int16_t h;                /* boxes: their height; text: ascent + descent */
+    int32_t h;                /* boxes: their height; text: ascent + descent */
+    uint32_t rgb;             /* 0xRRGGBB */
     uint8_t kind, style, colour;
+    uint8_t join;             /* text: enum bw_join, how it follows the run before */
     int16_t link;             /* -1: none */
     int16_t input;            /* a form field's index, -1: none */
+    int16_t image;            /* BW_IMAGE: its index, -1: none */
     uint32_t text;            /* in pool */
     uint16_t len;
 };
 
+enum bw_join { BW_APART, BW_WRAPPED, BW_CUT, BW_CELL };  /* a new line or place; the line was full; a word was cut; the next cell of a table */
+
+#define BW_VALUE_MAX 400
 struct bw_input {
     int16_t form;             /* -1: not in a form */
     uint8_t type;             /* enum bw_input_type */
     bool checked;
+    int16_t noptions, chosen; /* BW_IN_SELECT */
+    uint32_t options;         /* in pool: each one's words, NUL, its value, NUL */
     char name[48];
-    char value[160];
+    char value[BW_VALUE_MAX];
 };
-enum bw_input_type { BW_IN_TEXT, BW_IN_PASSWORD, BW_IN_HIDDEN, BW_IN_SUBMIT, BW_IN_CHECK, BW_IN_RADIO };
+enum bw_input_type { BW_IN_TEXT, BW_IN_PASSWORD, BW_IN_HIDDEN, BW_IN_SUBMIT, BW_IN_CHECK, BW_IN_RADIO, BW_IN_SELECT };
+
+struct bw_image {
+    uint32_t src, alt;        /* in pool; alt in Mac Roman */
+    int32_t w, h;             /* the place it was given; 0: none yet, its words stand there */
+};
 
 struct bw_form {
     uint32_t action;          /* in pool, "" for the page itself */
@@ -103,6 +127,10 @@ struct bw_anchor {
 #define BW_MAX_INPUTS 64
 #define BW_MAX_FORMS 16
 #define BW_MAX_ANCHORS 512
+#define BW_MAX_IMAGES 300
+#define BW_MAX_CELLS 6000     /* in tables being laid out at one time */
+#define BW_MAX_COLS 40
+#define BW_MAX_NEST 8         /* tables in tables */
 
 struct bw_doc {
     /* given by the caller */
@@ -113,6 +141,9 @@ struct bw_doc {
     int (*measure)(void *ctx, uint8_t style, const char *s, int n);
     void (*metrics)(void *ctx, uint8_t style, int *ascent, int *descent);
     void *ctx;
+    /* A picture's own size once it is known (else false: the page keeps
+     * its place by its width and height, or shows its words). May be NULL. */
+    bool (*picture)(void *ctx, const char *src, int *w, int *h);
 
     /* the result */
     uint32_t pool_n;
@@ -125,6 +156,9 @@ struct bw_doc {
     int nforms;
     struct bw_anchor anchors[BW_MAX_ANCHORS];
     int nanchors;
+    struct bw_image images[BW_MAX_IMAGES];
+    int nimages;
+    uint32_t bg;              /* the page's colour, 0xRRGGBB */
     char title[128];          /* Mac Roman */
     char base[BW_URL_MAX];    /* <base href>, or "" */
     int32_t width, height;    /* what the page takes */
@@ -139,6 +173,18 @@ void bw_layout(struct bw_doc *d, const char *html, size_t n, enum bw_charset cs,
 enum bw_charset bw_guess_charset(const char *html, size_t n, const char *http_charset);
 /* The run at x, y (page coordinates) or -1. */
 int bw_hit(const struct bw_doc *d, int32_t x, int32_t y);
+/* The place in the page's text nearest to x, y: a run and an offset in
+ * it. false: there is no text. */
+struct bw_place { int run, off; };
+bool bw_place_at(const struct bw_doc *d, int32_t x, int32_t y, struct bw_place *p);
+/* The page's text from a to b in Mac Roman, lines ended by CR; its length
+ * (cut to cap - 1). */
+int bw_copy_text(const struct bw_doc *d, struct bw_place a, struct bw_place b, char *out, int cap);
+/* The next place `what` stands at or after `from`, capitals or not, across
+ * line ends and changes of style. */
+bool bw_find(const struct bw_doc *d, const char *what, struct bw_place from, struct bw_place *start, struct bw_place *end);
+/* A colour as HTML and style sheets write it: "#fc0", "navy", "rgb(1,2,3)". */
+bool bw_colour(const char *s, uint32_t *rgb);
 /* The y of an anchor (a fragment), or -1. */
 int32_t bw_anchor_y(const struct bw_doc *d, const char *name);
 /* One Unicode character as Mac Roman ('?' if it has none). */

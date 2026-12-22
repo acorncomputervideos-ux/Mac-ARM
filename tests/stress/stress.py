@@ -172,6 +172,30 @@ class Session:
                 return tuple(int(v) for v in m.groups())
         return None
 
+    def stuck(self, elf):               # the desktop no longer answers: what the screen shows and where each core is
+        self.shot("stuck")
+        out = []
+        for _ in range(6):
+            self.mon.sendall(b"info registers -a\n")
+            time.sleep(0.5)
+            got = b""
+            try:
+                while True:
+                    got += self.mon.recv(65536)
+            except OSError:
+                pass
+            t = got.decode("latin-1")
+            out += ["CPU%s pc %s lr %s" % m for m in re.findall(r"CPU#(\d)\r?\n\s*PC=([0-9a-f]+).*?X30=([0-9a-f]+)", t, re.S)]
+            time.sleep(1)
+        tool = shutil.which("llvm-addr2line") or shutil.which("addr2line")
+        if tool and os.path.exists(elf):
+            for i, ln in enumerate(out):
+                w = ln.split()
+                r = subprocess.run([tool, "-f", "-s", "-e", elf, w[2], w[4]], capture_output=True, text=True).stdout.split("\n")
+                out[i] = ln + "  " + " ".join(r[:4])
+        with open(os.path.join(self.out, "stuck.txt"), "w") as f:
+            f.write("\n".join(out) + "\n")
+
     def close(self):
         try:
             self.monitor("quit")
@@ -300,7 +324,8 @@ def main():
                 time.sleep(1)
             mem = s.memory()
             if mem is None:
-                problems.append("round %d: no memory report" % r)
+                problems.append("round %d: no memory report (see stuck.txt)" % r)
+                s.stuck(a.elf)
                 break
             if mem[2] != 0:
                 problems.append("round %d: %d programs still running" % (r, mem[2]))

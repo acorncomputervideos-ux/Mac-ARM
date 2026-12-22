@@ -183,7 +183,7 @@ static void serial_char(uint8_t c)
     case 'm':   /* memory, for the stress test (tests/stress): leaks show as growth */
         kprintf("mem: kernel heap %u bytes in use, system zone %u in use, %d applications, %u bad calls\n",
                 (unsigned)heap_bytes_in_use(), (unsigned)zone_used(SystemZone()), proc_count(),
-                (unsigned)mm_bad_calls);
+                (unsigned)mm_bad_total);
         break;
     case 'M': heap_report(); break;   /* who holds the kernel heap */
     case '?': {

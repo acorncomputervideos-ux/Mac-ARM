@@ -43,6 +43,7 @@
 #include "toolbox/nfaevents.h"
 #include "toolbox/sound.h"
 #include "toolbox/speak.h"
+#include "toolbox/nfsys.h"
 #include "toolbox/nfnet.h"
 #include "toolbox/nfdrag.h"
 #include "mac68k/mac68k.h"
@@ -58,7 +59,7 @@
 #define APP_STACK   (256 * 1024)
 #define HEAP_DEFAULT (1024 * 1024)      /* a native application's heap, without a SIZE resource */
 #define HEAP_MIN    (128 * 1024)
-#define HEAP_MAX    (8 * 1024 * 1024)
+#define HEAP_MAX    (16 * 1024 * 1024)
 #define SLICE_US    20000               /* an application that never waits yields this often */
 #define MAX_OWNED   128
 
@@ -129,6 +130,7 @@ struct process {
     uint32_t heap_size;                 /* its size */
     struct nf_ae ae;                    /* a native application's Apple events */
     char why[120];                      /* how it crashed */
+    uint64_t run_ticks;                 /* the desktop thread's, while it was running */
     bool bar_hidden;                    /* a native application hid the menu bar (HideMenuBar) */
 };
 
@@ -203,6 +205,9 @@ static void win_closed(WindowPtr w)
 
 static int asker(void) { return asking >= 0 ? asking : cur; }
 
+static bool notice_up;                  /* an alert of the desktop is over whatever is in front */
+void proc_notice_up(bool up) { notice_up = up; }
+
 static int whose(const EventRecord *e)
 {
     switch (e->what) {
@@ -222,7 +227,7 @@ static int whose(const EventRecord *e)
     case app1Evt:
         return 0;                               /* the Finder mounts disks; app1: the desktop's demo */
     default:
-        return front;                           /* keys, mouse-up */
+        return notice_up ? 0 : front;           /* keys, mouse-up */
     }
 }
 
@@ -445,7 +450,7 @@ bool proc_hidden(int p) { return p >= 0 && p < MAX_PROCESSES && procs[p].used &&
 /* A click that went to a process in the back brings it forward. */
 static void taken(const EventRecord *e)
 {
-    if (e->what == mouseDown && cur != front)
+    if (e->what == mouseDown && cur != front && !notice_up)
         set_front(cur);
 }
 
@@ -467,10 +472,25 @@ static void load_state(int from, int p)
         mac68k_sync(mac68k_current);    /* its low memory: CurrentA5, CurApName, Ticks... */
 }
 
+/* The desktop thread's ticks since the last time go to who is running. */
+static void count_time(void)
+{
+    static uint64_t counted;
+    uint64_t t = desk ? desk->run_ticks : 0;
+    procs[cur].run_ticks += t - counted;
+    counted = t;
+}
+uint64_t proc_time(int p)
+{
+    count_time();
+    return p >= 0 && p < MAX_PROCESSES && procs[p].used ? procs[p].run_ticks * (1000000 / HZ) : 0;
+}
+
 static void switch_to(int p)
 {
     if (p == cur)
         return;
+    count_time();
     int from = cur;
     load_state(from, p);
     resumed_us = timer_us();
@@ -633,6 +653,7 @@ static void reap(int p)
     struct process *pr = &procs[p];
     snd_owner_ended((uint32_t)p + 1);           /* its sounds stop before its heap goes */
     nm_drop(p);                                 /* and its notifications go */
+    nfsys_owner_ended(p);                       /* pictures it had open */
     nfnet_owner_ended((uint32_t)p + 1);         /* its connections are closed */
     for (int i = 0; i < nowned;) {
         if (owned[i].p != p) {
@@ -1099,6 +1120,20 @@ bool proc_quit_all(char *why, int cap)
         }
         proc_wait(100000);                      /* the others run */
     }
+}
+
+bool proc_ask_quit(int p)
+{
+    int16_t rtid = 0;
+    THz z = GetZone();
+    SetZone(SystemZone());
+    Handle h = mac68k_ae_new(FOUR_CC('a', 'e', 'v', 't'), FOUR_CC('q', 'u', 'i', 't'), &rtid);
+    struct mac68k_ae ae = { h, -1, 1 /* kAENoReply */, 0 };
+    bool ok = h && (procs[p].m68k ? procs[p].m68k->ae_aware : procs[p].ae.aware) && pm_ae_send(p, &ae) == noErr;
+    if (h && !ok)
+        DisposeHandle(h);
+    SetZone(z);
+    return ok;
 }
 
 /* ---- the outside ---- */

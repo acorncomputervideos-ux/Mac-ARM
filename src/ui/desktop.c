@@ -68,6 +68,7 @@
 #include "ui/pet.h"
 #include "ui/eyes.h"
 #include "toolbox/speak.h"
+#include "toolbox/nfsys.h"
 #include "ui/ctlstrip.h"
 #include "nethost.h"
 #include "toolbox/kchr.h"
@@ -268,11 +269,75 @@ static void about_row(rect_t c, int y, const uint32_t *icon16, const char *name,
  * system's logo and version, the memory figures, then each program with
  * the memory it has and how much of it is in use); Ninefold's own
  * drawing and artwork. */
+/* Nine clicks on the 9: who made it, rolling up a night sky. */
+static uint64_t credits_from;           /* 0: not showing */
+static void draw_credits(rect_t c)
+{
+    static const char *const lines[] = {
+        "*Ninefold", "a small computer's big day out", "", "*Dreamed up by", "somebody with a Raspberry Pi 400",
+        "and a soft spot for platinum windows", "", "*Typed by", "Claude, who has no hands", "", "*Starring",
+        "Bramble the hedgehog", "Two eyes in the menu bar", "A parrot with opinions", "Several hundred Waddlers", "",
+        "*Stunts", "One windowful of 68000 instructions", "at a time", "", "*Letters by",
+        "the makers of the open fonts", "it borrows, with thanks", "", "*Catering", "The Bin", "",
+        "No sheep were shaved", "in the making of this system.", "", "", "*Thank you for clicking nine times.", "", "9", NULL,
+    };
+    int t = (int)((timer_us() - credits_from) / 1000), fh = ui_font_height() + 5, n = 0;
+    for (int y = 0; y < c.h; y += 4)
+        ui_fill(R(c.x, c.y + y, c.w, MIN(4, c.h - y)), (color_t)((8 + y * 30 / c.h) << 16 | (6 + y * 12 / c.h) << 8 | (34 + y * 60 / c.h)));
+    uint32_t h = 12345;
+    for (int i = 0; i < 90; i++) {
+        h = h * 1103515245u + 12345u;
+        int x = (int)(h >> 16) % c.w, y = (int)(((h >> 8) % (uint32_t)c.h + (uint32_t)(t / (90 + i % 3 * 60))) % (uint32_t)c.h);
+        int v = 110 + ((t / 8 + i * 37) & 127);
+        ui_fill(R(c.x + x, c.y + c.h - 1 - y, 1 + (i % 11 == 0), 1), (color_t)(v << 16 | v << 8 | 0xff));
+    }
+    while (lines[n])
+        n++;
+    int up = t / 28;
+    if (up > c.h + n * fh) {                            /* and round again */
+        credits_from = timer_us();
+        up = 0;
+    }
+    for (int i = 0; i < n; i++) {
+        int y = c.y + c.h - up + i * fh;
+        const char *l = lines[i];
+        if (!*l || y < c.y + 2 || y + fh > c.y + c.h)
+            continue;
+        bool head = *l == '*';
+        l += head;
+        int edge = MIN(y - c.y, c.y + c.h - fh - y), v = MIN(60 + edge * 6, 255);      /* it fades at the ends */
+        ui_text(c.x + (c.w - ui_text_width(l)) / 2, y, l, head ? (color_t)(v << 16 | (v * 200 / 255) << 8 | v * 90 / 255) : (color_t)(v << 16 | v << 8 | v));
+    }
+}
+static void about_click(rect_t r, int x, int y)
+{
+    static int clicks;
+    static uint64_t last;
+    rect_t c = window_content(r);
+    int lw, lh;
+    bootscreen_about_logo_size(&lw, &lh);
+    if (credits_from) {
+        credits_from = 0;
+        clicks = 0;
+    } else if (rect_contains(R(c.x + 12, c.y + 10, lw, lh), x, y)) {
+        clicks = timer_us() - last < 1500000 ? clicks + 1 : 1;
+        last = timer_us();
+        if (clicks < 9)
+            return;
+        credits_from = timer_us();
+        snd_ui(SND_UI_REMIND);
+    }
+}
+
 static void draw_about(rect_t r)
 {
     char v[96];
     draw_window_frame(r, "About This Computer");
     rect_t c = window_content(r);
+    if (credits_from) {
+        draw_credits(c);
+        return;
+    }
     int lw, lh, fh = ui_font_height() + 5;
     bootscreen_about_logo_size(&lw, &lh);
     bootscreen_about_logo(c.x + 12, c.y + 10, C_WHITE);
@@ -1890,6 +1955,10 @@ static void content_click(WindowPtr w, Point p, uint32_t when)
     GlobalToLocal(&p);                      /* the content functions work locally */
     SetPort(save);
     switch (kind) {
+    case WIN_ABOUT:
+        about_click(r, p.h, p.v);
+        refresh(WIN_ABOUT);
+        break;
     case WIN_FILES: {
         if (files_renaming()) {
             bool in_box = files_rename_click(p.h, p.v, false);
@@ -2317,7 +2386,7 @@ static void strip_click(int tile, const EventRecord *e)
 {
     ctlstrip_press(tile, true);
     repaint_strip(R(0, 0, 0, 0));
-    if (tile == STRIP_TAB || tile == STRIP_SLEEP) {   /* buttons: act on release inside */
+    if (tile == STRIP_TAB) {                /* a button: acts on release inside */
         bool in = true;
         while (StillDown()) {
             Point p = em_mouse();
@@ -2338,8 +2407,6 @@ static void strip_click(int tile, const EventRecord *e)
         } else {
             repaint_strip(R(0, 0, 0, 0));
         }
-        if (in && tile == STRIP_SLEEP)
-            saver_run(true);
         return;
     }
     (void)e;
@@ -2397,6 +2464,18 @@ static void strip_click(int tile, const EventRecord *e)
         } else if (item == n) {
             open_kind(WIN_APPEARANCE);
         }
+        break;
+    }
+    case STRIP_SLEEP: {
+        static const char *const items[] = { "Sleep", "Start Screen Saver", NULL, "Stars", "Fish Tank", "Melting Desktop",
+                                             "A Different One Each Time" };
+        item = strip_menu(tile, items, 7, 4 + saver_kind());
+        ctlstrip_press(STRIP_NONE, false);
+        repaint_strip(R(0, 0, 0, 0));
+        if (item >= 4)
+            saver_choose(item - 4);
+        if (item)
+            saver_run(item == 1);
         break;
     }
     }
@@ -2746,7 +2825,7 @@ static bool help_at(int gx, int gy, char *out, int cap)
         case STRIP_SOUND: t = "Sound: press to choose the volume."; break;
         case STRIP_NETWORK: t = "Network: the light is green while the network is connected. Press to see more."; break;
         case STRIP_THEME: t = "Appearance: press to choose a theme."; break;
-        case STRIP_SLEEP: t = "Sleep: click to blank the screen until you move the mouse or press a key."; break;
+        case STRIP_SLEEP: t = "Sleep: press to blank the screen, or to choose and start a screen saver. Move the mouse to come back."; break;
         default: break;
         }
         if (t)
@@ -2827,10 +2906,12 @@ static void idle(void)
     }
     static uint64_t last_s;
     char notice[200];
-    if (proc_take_notice(notice, sizeof notice))
-        error_alert(notice);                /* an application crashed */
-    if (shot_take_error(notice, sizeof notice))
+    if (proc_take_notice(notice, sizeof notice) ||      /* an application crashed */
+        shot_take_error(notice, sizeof notice)) {
+        proc_notice_up(true);
         error_alert(notice);
+        proc_notice_up(false);
+    }
     take_drop();
     static uint64_t desk_at;
     if (timer_us() >= desk_at) {                /* items a program or a window put there */
@@ -2842,7 +2923,9 @@ static void idle(void)
         Str255 t;
         c2pstr_copy(t, notice);
         ParamText(t, NULL, NULL, NULL);
+        proc_notice_up(true);
         NoteAlert(ALRT_NOTIFY, NULL);
+        proc_notice_up(false);
         proc_nm_alert_done(nm_id);
     }
     static unsigned ends;
@@ -2881,11 +2964,29 @@ static void idle(void)
         if (redraw)
             refresh(WIN_FILES);
     }
+    if (credits_from) {
+        static uint64_t credits_at;
+        if (!wins[WIN_ABOUT])
+            credits_from = 0;
+        else if (timer_us() - credits_at > 40000) {
+            credits_at = timer_us();
+            refresh(WIN_ABOUT);
+        }
+    }
     uint64_t s = (timer_us() - g_boot_us) / 1000000;
     if (s != last_s) {
         last_s = s;
         draw_clock();
         speak_hours();
+        if (reminders_due(notice, sizeof notice)) {     /* the calendar's, whatever is in front */
+            Str255 t;
+            snd_ui(SND_UI_REMIND);
+            c2pstr_copy(t, notice);
+            ParamText(t, NULL, NULL, NULL);
+            proc_notice_up(true);
+            NoteAlert(ALRT_NOTIFY, NULL);
+            proc_notice_up(false);
+        }
         bool flash = proc_nm_icon() && (s & 1);
         if (flash != nm_flash) {                /* the Application menu's title alternates */
             nm_flash = flash;

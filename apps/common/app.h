@@ -142,6 +142,92 @@ static void app_draw_buttons(void)
     }
 }
 
+/* ---- one line of text to edit ---- */
+struct app_field { char *s; int cap, caret; };
+static bool app_field_key(struct app_field *f, int ch) /* true: it was for the field */
+{
+    int n = (int)strlen(f->s);
+    f->caret = MIN(MAX(f->caret, 0), n);
+    if (ch == 28) {
+        f->caret -= f->caret > 0;
+    } else if (ch == 29) {
+        f->caret += f->caret < n;
+    } else if (ch == 8) {
+        if (!f->caret)
+            return true;
+        memmove(f->s + f->caret - 1, f->s + f->caret, (size_t)(n - f->caret + 1));
+        f->caret--;
+    } else if (ch >= 32 && ch != 127) {
+        if (n + 1 >= f->cap)
+            return true;
+        memmove(f->s + f->caret + 1, f->s + f->caret, (size_t)(n - f->caret + 1));
+        f->s[f->caret++] = (char)ch;
+    } else {
+        return false;
+    }
+    app_dirty = true;
+    return true;
+}
+/* In the canvas's font; the text slides so that the caret shows. */
+static void app_field_draw(const struct app_field *f, int x, int y, int w, int h, bool active)
+{
+    cv_rect(x, y, w, h, active ? 0x3a3a9a : 0x6a6a74);
+    cv_rect(x + 1, y + 1, w - 2, h - 2, 0xffffff);
+    const char *s = f->s;
+    int at = MIN(f->caret, (int)strlen(s));
+    while (at > 0 && TextWidth(s, 0, (int16_t)at) > w - 14)
+        s++, at--;
+    char t[256];
+    ksnprintf(t, sizeof t, "%s", s);
+    while (t[0] && cv_width(t) > w - 10)
+        t[strlen(t) - 1] = 0;
+    cv_text(x + 5, y + h / 2 + 5, t, 0x14141c);
+    if (active)
+        cv_rect(x + 5 + TextWidth(s, 0, (int16_t)at), y + 4, 1, h - 8, 0x14141c);
+}
+
+/* ---- the whole screen: a second window and canvas ---- */
+static WindowPtr app_fullwin;
+static struct canvas app_full;
+static bool app_go_full(void)           /* the canvas in use is app_full after this */
+{
+    GrafPtr wm, save;
+    Rect r;
+    GetPort(&save);
+    GetWMgrPort(&wm);
+    SetPort(wm);
+    GetPortRect(&r);
+    SetPort(save);
+    int w = r.right - r.left, h = r.bottom - r.top, half = w > 1920 ? 2 : 1;
+    if (!cv_new(&app_full, w / half, h / half)) {
+        cv_use(&app_canvas);
+        return false;
+    }
+    HideMenuBar();
+    app_fullwin = NewCWindow(0, &r, (const uint8_t *)"\0", true, plainDBox, kFirstWindowOfClass, false, 0);
+    HideCursor();
+    return true;
+}
+static void app_show_full(void)
+{
+    Rect from = { 0, 0, (int16_t)app_full.h, (int16_t)app_full.w }, to;
+    SetPort(app_fullwin);
+    GetPortRect(&to);
+    cv_show(&app_full, &from, &to);
+}
+static void app_end_full(void)
+{
+    ShowCursor();
+    DisposeWindow(app_fullwin);
+    app_fullwin = 0;
+    NFDisposeGWorld(app_full.gw);
+    cv_use(&app_canvas);
+    ShowMenuBar();
+    DrawMenuBar();
+    SetPort(app_win);
+    app_dirty = true;
+}
+
 /* ---- the window ---- */
 static void app_present(void)
 {

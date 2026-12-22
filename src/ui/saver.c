@@ -1,11 +1,12 @@
 /*
- * The screen saver and Sleep (0.72; docs/DESKTOP.md). Original code: a
- * field of stars flying out from the middle of the screen, and the time,
- * drawn large, drifting slowly and bouncing off the edges. Sleep is the
- * same with nothing drawn.
+ * The screen savers and Sleep (0.72, 0.82; docs/DESKTOP.md). Original
+ * code: stars flying out from the middle of the screen, with the time
+ * drifting past; a fish tank; and the desktop itself melting. Sleep is
+ * the same with nothing drawn.
  *
  * Settings: "desktop.saver" = minutes without input before the saver
- * starts (default 10; 0 or "off": never).
+ * starts (default 10; 0 or "off": never); "desktop.saverkind" = stars,
+ * fish, melt or any.
  */
 #include "ui/saver.h"
 #include "ui/pet.h"
@@ -85,6 +86,279 @@ static rect_t draw_big_time(int x, int y)
     return R(x, y, w * SCALE, h * SCALE);
 }
 
+/* ---- stars ---- */
+static struct star st[NSTARS];
+static int clock_x, clock_y, clock_dx, clock_dy;
+static rect_t clock_was;
+static uint64_t clock_moved;
+
+static void stars_start(void)
+{
+    gfx_fill(R(0, 0, screen.w, screen.h), 0);
+    for (int i = 0; i < NSTARS; i++)
+        star_new(&st[i], true);
+    clock_x = screen.w / 3;
+    clock_y = screen.h / 3;
+    clock_dx = clock_dy = 1;
+    clock_was = R(0, 0, 0, 0);
+}
+
+static void stars_step(void)
+{
+    int W = screen.w, H = screen.h;
+    for (int i = 0; i < NSTARS; i++) {
+        struct star *s = &st[i];
+        if (s->px >= 0)
+            gfx_fill(R(s->px, s->py, 2, 2), 0);
+        s->x += s->vx;
+        s->y += s->vy;
+        s->vx += s->vx / 24;
+        s->vy += s->vy / 24;
+        int x = W / 2 + s->x / 256, y = H / 2 + s->y / 256;
+        if (x < 0 || y < 0 || x >= W - 1 || y >= H - 1) {
+            star_new(s, false);
+            continue;
+        }
+        int sp = (s->vx < 0 ? -s->vx : s->vx) + (s->vy < 0 ? -s->vy : s->vy);
+        gfx_fill(R(x, y, sp > 1500 ? 2 : 1, sp > 1500 ? 2 : 1), grey(60 + sp / 12));
+        s->px = x;
+        s->py = y;
+    }
+    if (timer_us() - clock_moved > 100000) {    /* the clock drifts ten pixels a second */
+        clock_moved = timer_us();
+        clock_x += clock_dx;
+        clock_y += clock_dy;
+        if (clock_x < 0 || clock_x + clock_was.w >= W) clock_dx = -clock_dx;
+        if (clock_y < 0 || clock_y + clock_was.h >= H) clock_dy = -clock_dy;
+    }
+    if (clock_was.w)
+        gfx_fill(clock_was, 0);
+    clock_was = draw_big_time(clock_x, clock_y);
+}
+
+/* ---- the fish tank ---- */
+/* About a sine: a full turn is 256, one is 4096. */
+static int wave(int a)
+{
+    int h = a & 127, v = h * (128 - h);
+    return (a & 128) ? -v : v;
+}
+static color_t mix(color_t a, color_t b, int t)         /* t 0..256 */
+{
+    int r = (int)(a >> 16 & 255) + ((int)(b >> 16 & 255) - (int)(a >> 16 & 255)) * t / 256;
+    int g = (int)(a >> 8 & 255) + ((int)(b >> 8 & 255) - (int)(a >> 8 & 255)) * t / 256;
+    int u = (int)(a & 255) + ((int)(b & 255) - (int)(a & 255)) * t / 256;
+    return (color_t)(r << 16 | g << 8 | u);
+}
+static void dot(int x, int y, color_t c)
+{
+    if (x >= 0 && y >= 0 && x < screen.w && y < screen.h)
+        screen.px[(size_t)y * screen.stride + x] = gfx_native_color(c);
+}
+static int root(int v)
+{
+    int r = 0;
+    for (int b = 1 << 14; b; b >>= 1)
+        if ((r + b) * (r + b) <= v)
+            r += b;
+    return r;
+}
+
+static uint32_t *tank;                  /* the water, the sand and what stands on it: a whole screen */
+enum { NFISH = 14, NBUBBLES = 40, NWEEDS = 16 };
+static struct fish { int x, y, v, len, kind, phase, home; } fish[NFISH];        /* x, y: 1/16 px */
+static struct { int x, y, r, phase; } bubble[NBUBBLES];
+static struct { int x, h, phase; color_t c; } weed[NWEEDS];
+static uint32_t tank_t;
+static const struct { color_t back, belly, band; uint8_t stripes, tall; } breeds[] = {
+    { 0xf07820, 0xffc060, 0xffffff, 3, 46 }, { 0x2860d8, 0x70b0ff, 0xffe060, 1, 40 }, { 0xf0c820, 0xfff0a0, 0x303048, 2, 62 },
+    { 0xc03068, 0xff90b0, 0xc03068, 0, 36 }, { 0x208878, 0x80e8c0, 0x105048, 4, 34 }, { 0x8850c8, 0xd8b0ff, 0xf8a030, 1, 54 },
+};
+
+static void ball(int cx, int cy, int rx, int ry, color_t top, color_t low)
+{
+    for (int y = -ry; y <= ry; y++) {
+        int w = rx * root((ry * ry - y * y) * 256 / MAX(ry * ry, 1)) / 16;
+        color_t c = mix(top, low, (y + ry) * 256 / (2 * ry + 1));
+        for (int x = -w; x <= w; x++)
+            dot(cx + x, cy + y, c);
+    }
+}
+
+static bool fish_start(void)
+{
+    int W = screen.w, H = screen.h, floor = H - 90;
+    tank = kmalloc((size_t)W * (size_t)H * 4);
+    if (!tank)
+        return false;
+    for (int y = 0; y < H; y++)
+        for (int x = 0; x < W; x++) {
+            int sand = floor + wave(x / 3) / 400 + wave(x / 7 + 60) / 300;
+            color_t c;
+            if (y < sand) {
+                c = mix(0x48b8e0, 0x082858, y * 256 / floor);
+                int ray = wave((x + y / 2) / 3) + wave((x + y / 2) / 5 + 90);   /* light from above */
+                if (ray > 3000)
+                    c = mix(c, 0xd0f4ff, (ray - 3000) * (floor - y) / floor / 70);
+            } else {
+                c = mix(0xd8c090, 0x806040, MIN((y - sand) * 256 / 90, 256));
+                if (!rnd(9))
+                    c = mix(c, rnd(2) ? 0xfff0d0 : 0x604020, 90);
+            }
+            dot(x, y, c);
+        }
+    for (int i = 0; i < 9; i++) {           /* pebbles */
+        int r = 7 + rnd(16), g = 90 + rnd(70);
+        ball(rnd(W), floor + 26 + rnd(40), r * 3 / 2, r, grey(g + 40), grey(g - 40));
+    }
+    for (int k = 0; k < 2; k++) {           /* a sunken arch: two pillars and a lintel, a little askew */
+        int x = W * 2 / 3 + k * 90;
+        for (int y = floor - 100 + k * 8; y < floor + 24; y++)
+            for (int u = 0; u < 24; u++)
+                dot(x + u + (y - floor) / 24, y, mix(0xc8c8b8, 0x505860, u * 10 + (u % 6 == 0 ? 50 : 0) > 256 ? 256 : u * 10 + (u % 6 == 0 ? 16 : 0)));
+    }
+    for (int y = 0; y < 20; y++)
+        for (int x = -14; x < 132; x++)
+            dot(W * 2 / 3 + x - 4, floor - 118 + y + x / 16, mix(0xd0d0c0, 0x606868, y * 12));
+    for (int y = 0; y < H; y++)
+        memcpy(tank + (size_t)y * W, screen.px + (size_t)y * screen.stride, (size_t)W * 4);
+    for (int i = 0; i < NFISH; i++) {
+        fish[i].x = rnd(W) * 16;
+        fish[i].len = 34 + rnd(i < 3 ? 120 : 50);
+        fish[i].home = 70 + rnd(floor - 170);
+        fish[i].v = (10 + rnd(26)) * (rnd(2) ? 1 : -1);
+        fish[i].kind = i % (int)ARRAY_SIZE(breeds);
+        fish[i].phase = rnd(256);
+    }
+    for (int i = 0; i < NBUBBLES; i++) {
+        bubble[i].x = rnd(W);
+        bubble[i].y = rnd(floor);
+        bubble[i].r = 2 + rnd(5);
+        bubble[i].phase = rnd(256);
+    }
+    for (int i = 0; i < NWEEDS; i++) {
+        weed[i].x = (i < NWEEDS / 2 ? 40 : W * 4 / 5) + rnd(W / 7);
+        weed[i].h = 90 + rnd(190);
+        weed[i].phase = rnd(256);
+        weed[i].c = mix(0x208040, 0x80b030, rnd(256));
+    }
+    return true;
+}
+
+static void draw_fish(const struct fish *f)
+{
+    int L = f->len, tall = L * breeds[f->kind].tall / 100 / 2, dir = f->v > 0 ? 1 : -1;
+    int beat = (int)tank_t * (8 + (f->v > 0 ? f->v : -f->v) / 4) + f->phase;
+    int cx = f->x / 16, cy = f->y / 16;
+    color_t back = breeds[f->kind].back, belly = breeds[f->kind].belly, band = breeds[f->kind].band;
+    /* u: 0 at the nose, 256 at the end of the body, 340 at the tail's tip */
+    for (int i = 0; i < L * 340 / 256; i++) {
+        int u = i * 256 / L, half, x = cx + dir * (L / 2 - i);
+        int bend = wave(beat - u / 2) * u / 256 * L / 90000;            /* the tail end swings */
+        if (u < 256) {
+            half = tall * root(65536 - (u - 110) * (u - 110) * 65536 / (u < 110 ? 110 * 110 + 1 : 150 * 150)) / 256;
+        } else {
+            half = tall * (24 + (u - 250) * 2) / 256 + 1;
+        }
+        int fin = u > 90 && u < 200 ? tall * wave((u - 90) * 128 / 110) / 4096 / 3 : 0;
+        for (int y = -half - fin; y <= half; y++) {
+            color_t c = mix(back, belly, (y + half) * 256 / (2 * half + 1));
+            if (y < -half || u >= 256)
+                c = mix(back, 0x000000, (i % 3) * 30);
+            else if (breeds[f->kind].stripes && u > 60 && (u - 60) * breeds[f->kind].stripes / 196 != (u - 60 + 34) * breeds[f->kind].stripes / 196)
+                c = mix(band, 0x000000, (y + half) * 60 / (2 * half + 1));
+            if (y == -half || y == half)
+                c = mix(c, 0x102030, 110);
+            dot(x, cy + y + bend, c);
+        }
+    }
+    int ex = cx + dir * (L / 2 - L * 40 / 256), ey = cy - tall / 4, r = MAX(L / 22, 2);
+    ball(ex, ey, r, r, 0xffffff, 0xe0e8f0);
+    ball(ex + dir * r / 3, ey, MAX(r / 2, 1), MAX(r / 2, 1), 0x101018, 0x101018);
+}
+
+static void fish_step(void)
+{
+    int W = screen.w, H = screen.h, floor = H - 90;
+    tank_t++;
+    for (int y = 0; y < H; y++)
+        memcpy(screen.px + (size_t)y * screen.stride, tank + (size_t)y * W, (size_t)W * 4);
+    for (int i = 0; i < NWEEDS; i++)
+        for (int y = 0; y < weed[i].h; y++) {
+            int x = weed[i].x + wave((int)tank_t + weed[i].phase + y / 2) * y / 60000, w = 1 + (weed[i].h - y) / 30 + (y / 9 % 2) * 2;
+            color_t c = mix(mix(weed[i].c, 0x083020, 120), weed[i].c, y * 256 / weed[i].h);
+            for (int k = -w; k <= w; k++)
+                dot(x + k, floor + 30 + i % 4 * 6 - y, k == 0 ? mix(c, 0xffffff, 40) : c);
+        }
+    for (int i = 0; i < NFISH; i++) {
+        struct fish *f = &fish[i];
+        f->x += f->v;
+        f->y = (f->home + wave((int)tank_t / 2 + f->phase) / 200) * 16;
+        int edge = f->len * 16;
+        if ((f->v > 0 && f->x > W * 16 + edge) || (f->v < 0 && f->x < -edge)) {
+            f->v = -f->v;                       /* back the other way, somewhere else */
+            f->home = 70 + rnd(floor - 170);
+        } else if (!rnd(1500) && f->x > edge && f->x < W * 16 - edge) {
+            f->v = -f->v;
+        }
+        draw_fish(f);
+    }
+    for (int i = 0; i < NBUBBLES; i++) {
+        bubble[i].y -= 1 + bubble[i].r / 3;
+        if (bubble[i].y < 4) {
+            bubble[i].y = floor - rnd(20);
+            bubble[i].x = i % 3 ? W * 2 / 3 + 60 + rnd(12) : rnd(W);    /* most come up under the arch */
+        }
+        int r = bubble[i].r, x = bubble[i].x + wave((int)tank_t * 3 + bubble[i].phase) / 1000, y = bubble[i].y;
+        for (int v = -r; v <= r; v++)
+            for (int u = -r; u <= r; u++) {
+                int d = u * u + v * v;
+                if (d <= r * r && d > (r - 1) * (r - 1))
+                    dot(x + u, y + v, 0xc8f0ff);
+            }
+        dot(x - r / 2, y - r / 2, 0xffffff);
+    }
+    gfx_mark_dirty(R(0, 0, W, H));
+}
+
+/* ---- melting: strips of the screen slip down, further and further ---- */
+static int melt_t;
+static void melt_step(const uint32_t *whole)
+{
+    int W = screen.w, H = screen.h, S = screen.stride;
+    if (++melt_t > 1500) {                      /* most of a minute: it wells up again from the bottom */
+        int rows = (melt_t - 1500) * 12;
+        for (int y = MAX(H - rows, 0); y < MIN(H - rows + 12, H); y++)
+            memcpy(screen.px + (size_t)y * S, whole + (size_t)y * W, (size_t)W * 4);
+        if (rows > H + 600)
+            melt_t = 0;
+        gfx_mark_dirty(R(0, 0, W, H));
+        return;
+    }
+    for (int k = 0; k < 24 + melt_t / 20; k++) {
+        int w = 6 + rnd(40), x = rnd(W + w) - w, y = rnd(H), h = 30 + rnd(H / 2), by = 1 + rnd(3 + melt_t / 300);
+        int x1 = MAX(x, 0), x2 = MIN(x + w, W), y2 = MIN(y + h, H - 1);
+        for (int j = y2; j - by >= y; j--)
+            memcpy(screen.px + (size_t)j * S + x1, screen.px + (size_t)(j - by) * S + x1, (size_t)(x2 - x1) * 4);
+    }
+    gfx_mark_dirty(R(0, 0, W, H));
+}
+
+static const char *const kinds[SAVER_KINDS] = { "stars", "fish", "melt", "any" };
+int saver_kind(void)
+{
+    const char *v = settings_get("desktop.saverkind", "stars");
+    for (int i = 0; i < SAVER_KINDS; i++)
+        if (!strcmp(v, kinds[i]))
+            return i;
+    return SAVER_STARS;
+}
+void saver_choose(int kind)
+{
+    if (kind >= 0 && kind < SAVER_KINDS)
+        settings_set("desktop.saverkind", kinds[kind]);
+}
+
 static void run(bool sleep)
 {
     int W = screen.w, H = screen.h;
@@ -99,51 +373,36 @@ static void run(bool sleep)
     pet_hide();
     gfx_cursor_show(false);
     gfx_clip_reset();
-    gfx_fill(R(0, 0, W, H), 0);
-    static struct star st[NSTARS];
     rng ^= (uint32_t)timer_us();
-    for (int i = 0; i < NSTARS; i++)
-        star_new(&st[i], true);
-    int cx = W / 3, cy = H / 3, dx = 1, dy = 1;
-    rect_t was = R(0, 0, 0, 0);
-    uint64_t moved_at = 0;
+    if (!rng)
+        rng = 1;
+    int kind = saver_kind();
+    if (kind == SAVER_ANY)
+        kind = rnd(SAVER_ANY);
+    melt_t = 0;
+    if (sleep)
+        gfx_fill(R(0, 0, W, H), 0);
+    else if (kind == SAVER_FISH && !fish_start())
+        kind = SAVER_STARS;
+    if (!sleep && kind == SAVER_STARS)
+        stars_start();
     uint32_t seen = em_input_count();
     EventRecord e;
     for (;;) {
         EventAvail(everyEvent, &e);             /* collects input (and shows what was drawn) */
         if (em_input_count() != seen)
             break;
-        if (!sleep) {
-            for (int i = 0; i < NSTARS; i++) {
-                struct star *s = &st[i];
-                if (s->px >= 0)
-                    gfx_fill(R(s->px, s->py, 2, 2), 0);
-                s->x += s->vx;
-                s->y += s->vy;
-                s->vx += s->vx / 24;
-                s->vy += s->vy / 24;
-                int x = W / 2 + s->x / 256, y = H / 2 + s->y / 256;
-                if (x < 0 || y < 0 || x >= W - 1 || y >= H - 1) {
-                    star_new(s, false);
-                    continue;
-                }
-                int sp = (s->vx < 0 ? -s->vx : s->vx) + (s->vy < 0 ? -s->vy : s->vy);
-                gfx_fill(R(x, y, sp > 1500 ? 2 : 1, sp > 1500 ? 2 : 1), grey(60 + sp / 12));
-                s->px = x;
-                s->py = y;
-            }
-            if (timer_us() - moved_at > 100000) {   /* the clock drifts ten pixels a second */
-                moved_at = timer_us();
-                cx += dx;
-                cy += dy;
-                if (cx < 0 || cx + was.w >= W) dx = -dx;
-                if (cy < 0 || cy + was.h >= H) dy = -dy;
-            }
-            if (was.w)
-                gfx_fill(was, 0);
-            was = draw_big_time(cx, cy);
-        }
-        thread_sleep_ms(sleep ? 100 : 33);
+        uint64_t t = timer_us();
+        if (sleep)
+            ;
+        else if (kind == SAVER_FISH)
+            fish_step();
+        else if (kind == SAVER_MELT)
+            melt_step(saved);
+        else
+            stars_step();
+        int took = (int)((timer_us() - t) / 1000);
+        thread_sleep_ms(sleep ? 100 : (uint32_t)MAX(33 - took, 5));
     }
     while (Button())                            /* the click that woke it is not a click */
         EventAvail(everyEvent, &e);
@@ -151,6 +410,8 @@ static void run(bool sleep)
     for (int j = 0; j < H; j++)
         memcpy(screen.px + (size_t)j * screen.stride, saved + (size_t)j * W, (size_t)W * 4);
     kfree(saved);
+    kfree(tank);
+    tank = NULL;
     gfx_mark_dirty(R(0, 0, W, H));
     gfx_cursor_show(true);
     gfx_present();

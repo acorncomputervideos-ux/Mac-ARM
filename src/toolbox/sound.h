@@ -119,7 +119,7 @@ bool snd_alert(void);                  /* play the alert sound; false: not heard
 bool snd_system_channel(SndChannelPtr *ch);    /* one that belongs to no program; made if there is none */
 /* Interface sounds (0.72; docs/DESKTOP.md): quiet clicks and glides the
  * Finder plays, unless "sound.ui = off". */
-enum snd_ui { SND_UI_MENU, SND_UI_OPEN, SND_UI_CLOSE, SND_UI_BIN, SND_UI_DROP, SND_UI_SHOT };
+enum snd_ui { SND_UI_MENU, SND_UI_OPEN, SND_UI_CLOSE, SND_UI_BIN, SND_UI_DROP, SND_UI_SHOT, SND_UI_REMIND };
 void snd_ui(enum snd_ui which);
 void snd_set_ui_sounds(bool on);
 bool snd_ui_sounds(void);

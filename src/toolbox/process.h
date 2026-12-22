@@ -51,6 +51,8 @@ void proc_request_open(const char *path);
 bool proc_take_open_request(char *path, int cap);
 int proc_current(void);                  /* 0: the Finder */
 int proc_front(void);
+uint64_t proc_time(int p);               /* microseconds of processor time it has had (0.81) */
+bool proc_ask_quit(int p);               /* sends it a Quit Application event; no answer is waited for */
 int proc_count(void);                    /* applications running, the Finder not counted */
 const char *proc_name(int p);            /* NULL if no such process */
 const char *proc_path(int p);            /* its application file; NULL: the Finder, or none */
@@ -73,6 +75,9 @@ bool proc_take_notice(char *buf, int cap);
  * the Application menu's title alternates with; NULL: none. */
 bool proc_take_nm_alert(char *buf, int cap, int *id);
 void proc_nm_alert_done(int id);
+/* Around an alert the desktop shows over another program: it gets the
+ * keys, and answering it leaves that program in front. */
+void proc_notice_up(bool up);
 const uint8_t *proc_nm_icon(void);
 /* The Finder's Apple events (8k), from applications. After WaitNextEvent
  * gave it a kHighLevelEvent: the event's class and ID, and the paths of

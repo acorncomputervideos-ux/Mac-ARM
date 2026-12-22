@@ -67,6 +67,8 @@ static uint32_t rnd(void)
 static struct netif *nif;
 static struct net_config cfg;
 static struct net_stats stats;
+static uint32_t received_bytes, sent_bytes;
+void net_traffic(uint32_t *received, uint32_t *sent) { *received = received_bytes; *sent = sent_bytes; }
 static bool manual;                 /* set by hand: no DHCP */
 static uint16_t ip_id;
 static uint8_t txbuf[FRAME_MAX];
@@ -104,6 +106,7 @@ static int eth_send(const uint8_t *dst, uint16_t type, uint8_t *frame, size_t pa
         len = 60;
     }
     stats.tx_frames++;
+    sent_bytes += (uint32_t)len;
     return nif->transmit(nif, frame, len);
 }
 
@@ -167,6 +170,7 @@ static void arp_learn(uint32_t ip, const uint8_t *mac, bool create)
     if (e->pending) {                       /* send what was waiting */
         memcpy(e->pending, mac, 6);
         stats.tx_frames++;
+        sent_bytes += (uint32_t)e->pending_len;
         nif->transmit(nif, e->pending, e->pending_len);
         kfree(e->pending);
         e->pending = NULL;
@@ -306,6 +310,7 @@ void net_input(const void *frame, size_t len)
     LOCK();
     const uint8_t *f = frame;
     stats.rx_frames++;
+    received_bytes += (uint32_t)len;
     if (!nif || len < ETH_HDR) {
         UNLOCK();
         return;

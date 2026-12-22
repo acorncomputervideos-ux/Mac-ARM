@@ -142,8 +142,16 @@ when the drag ends.
 ## Screen saver and Sleep
 
 After ten minutes without a mouse movement, click or key press, the
-screen fills with stars flying out from the middle, and the time drifts
-slowly across it. Any movement, click or key brings the screen back as
+screen saver starts. Choose which from the moon on the Control Strip:
+
+- **Stars** fly out from the middle, and the time drifts slowly past.
+- **Fish Tank** (0.81): fourteen fish of six kinds, weeds and bubbles.
+- **Melting Desktop** (0.81): the screen slips down in strips for most of
+  a minute, then wells up again from the bottom.
+- **A Different One Each Time** picks one of them.
+
+The choice is kept as `desktop.saverkind` (`stars`, `fish`, `melt` or
+`any`). Any movement, click or key brings the screen back as
 it was. The click or key that wakes it is not passed on.
 
 Special > Sleep darkens the screen at once, in the same way. It does not
@@ -253,3 +261,19 @@ calls it back (`desktop.pet`; `src/ui/pet.c`).
 
 Two eyes next to the clock follow the pointer, and blink. Special > Eyes
 in Menu Bar turns them off (`desktop.eyes`; `src/ui/eyes.c`).
+
+## Reminders (0.81)
+
+Daybook ([NATIVE.md](NATIVE.md)) keeps its events in
+`ninefold/Preferences/Calendar`. The desktop reads that file, not
+Daybook, so a reminder rings its bell and shows its words whether or not
+Daybook is open, over whatever program is in front. Return or a click on
+OK puts it away and leaves you where you were. Reminders that fell due
+while the computer was off are not shown later. The Pi has no clock of
+its own: without a network, set the time first (Date & Time).
+
+## Surprises (0.81)
+
+The Bin is heard to enjoy what it is given. There is another in About
+This Computer, for anybody who is fond of the number nine: click the 9.
+As many times as it says.

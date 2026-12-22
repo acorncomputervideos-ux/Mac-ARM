@@ -156,7 +156,7 @@ void ctlstrip_draw(void)
         if (down)
             gfx_fill(R(k.x + 2, k.y + 2, k.w - 3, k.h - 4), C_PRESSED);
         draw_pic(k.x + 6, k.y + 5, t);
-        if (t != STRIP_SLEEP) {                                 /* a menu: the small arrow */
+        {                                /* a menu: the small arrow */
             int ax = k.x + k.w - 6, ay = k.y + k.h - 7;
             gfx_hline(ax - 2, ay, 5, C_BLACK);
             gfx_hline(ax - 1, ay + 1, 3, C_BLACK);

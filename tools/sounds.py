@@ -79,8 +79,34 @@ def ui_bin(t):       # paper crumpling: three soft bursts of noise
     return 0.3 * a * _noise()
 
 
+_bin_phase = [0.0]
+
+
+def ui_bin_full(t):  # the same, and then the Bin is heard to have enjoyed it
+    u = t - 0.62
+    if u < 0:
+        _bin_phase[0] = 0.0
+        return ui_bin(t)
+    f = 92 - 34 * u + 9 * math.sin(u * 41) + 6 * math.sin(u * 97)      # a rattling low note, sinking
+    _bin_phase[0] += f / 22050
+    p = _bin_phase[0] % 1.0
+    buzz = math.exp(-p * 9) * math.sin(2 * math.pi * p * 4.3) + 0.4 * math.exp(-p * 5) * math.sin(2 * math.pi * p * 9.1)
+    level = min(u / 0.04, 1.0) * min(max((0.62 - u) / 0.16, 0.0), 1.0)
+    return 0.62 * level * (buzz + 0.05 * _noise())
+
+
 def ui_drop(t):      # a low, short thump as items land
     return 0.45 * _env(t, 0.002, 0.03) * math.sin(2 * math.pi * (140 - 300 * t) * t)
+
+
+def ui_remind(t):    # a reminder: a small bell, struck three times
+    a = 0.0
+    for k in range(3):
+        u = t - k * 0.32
+        if u >= 0:
+            a += sum(g * math.exp(-u / d) * math.sin(2 * math.pi * f * u)
+                     for f, g, d in ((1046.5, 1, .25), (2093 * 1.19, .5, .12), (1046.5 * 4.1, .25, .05)))
+    return 0.3 * a
 
 
 def ui_shot(t):      # a camera's shutter: a click, the blind running, a click
@@ -96,9 +122,10 @@ UI_SOUNDS = [                   # (id, function, seconds)
     (8300, ui_menu, 0.03),
     (8301, ui_open, 0.1),
     (8302, ui_close, 0.1),
-    (8303, ui_bin, 0.3),
+    (8303, ui_bin_full, 1.3),
     (8304, ui_drop, 0.1),
     (8305, ui_shot, 0.14),
+    (8306, ui_remind, 1.4),
 ]
 
 SOUNDS = [                      # (id, name, function, seconds)

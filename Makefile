@@ -49,7 +49,7 @@ ASFLAGS := $(TARGET) -mcpu=cortex-a72 -Isrc/include -DROM_RSRC='"$(BUILD)/ROM.rs
 LDFLAGS := -nostdlib -T src/arch/aarch64/link.ld --gc-sections
 
 SRCS_S := $(wildcard src/arch/aarch64/*.S src/toolbox/*.S)
-SRCS_C := $(wildcard src/net/*.c src/kernel/*.c src/drivers/*.c src/gfx/*.c src/ui/*.c src/toolbox/*.c src/m68k/*.c src/mac68k/*.c src/sane/*.c src/ppc/*.c) src/media/inflate.c src/media/speech.c
+SRCS_C := $(wildcard src/net/*.c src/kernel/*.c src/drivers/*.c src/gfx/*.c src/ui/*.c src/toolbox/*.c src/m68k/*.c src/mac68k/*.c src/sane/*.c src/ppc/*.c) src/media/inflate.c src/media/speech.c src/media/zip.c
 OBJS   := $(SRCS_S:%.S=$(BUILD)/%.o) $(SRCS_C:%.c=$(BUILD)/%.o)
 DEPS   := $(OBJS:.o=.d)
 
@@ -66,7 +66,12 @@ $(eval $(call nf_app,Waddlers,apps/waddlers/waddlers.c,apps/waddlers/resources.p
 # programs built on apps/common (0.80)
 $(eval $(call nf_app,Patience,apps/patience/patience.c,apps/patience/resources.py))
 $(eval $(call nf_app,Parrot,apps/parrot/parrot.c,apps/parrot/resources.py))
-COMMON_APPS := Patience Parrot
+$(eval $(call nf_app,Lightbox,apps/lightbox/lightbox.c,apps/lightbox/resources.py))
+$(eval $(call nf_app,Daybook,apps/daybook/daybook.c,apps/daybook/resources.py))
+$(eval $(call nf_app,Gauges,apps/gauges/gauges.c,apps/gauges/resources.py))
+$(eval $(call nf_app,Unpacker,apps/unpacker/unpacker.c,apps/unpacker/resources.py))
+COMMON_APPS := Patience Parrot Lightbox Daybook Gauges Unpacker
+$(BUILD)/apps/Daybook.elf: src/toolbox/agenda.h
 $(COMMON_APPS:%=$(BUILD)/apps/%.elf): apps/common/app.h apps/common/canvas.h
 $(COMMON_APPS:%=$(BUILD)/apps/%): apps/common/appres.py tools/sounds.py
 $(BUILD)/apps/Patience.elf: apps/patience/cards.h
@@ -311,6 +316,18 @@ test: $(TEST_NEEDS)
 	  $(BUILD)/tests/test_jukebox $(BUILD)/tests/mp3/cbr128_44k_js.mp3 44100; \
 	else echo "(ffmpeg or numpy missing: the MP3 decoder was not tested)"; fi
 	python3 tests/host/check_pict_ours.py $(BUILD)/tests/pict
+	@# GIF pictures: every frame against Pillow's, then damaged files (AddressSanitizer + UBSan)
+	if python3 -c "import PIL" 2>/dev/null; then \
+	  rm -rf $(BUILD)/tests/gif && python3 tests/host/mk_gif_tests.py $(BUILD)/tests/gif && \
+	  $(HOSTCC) -std=gnu11 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined -Isrc/include -Isrc tests/host/test_gif.c src/gfx/gif.c -o $(BUILD)/tests/test_gif && \
+	  $(BUILD)/tests/test_gif $(BUILD)/tests/gif; \
+	else echo "(Pillow missing: the GIF decoder was not tested)"; fi
+	@# The calendar file, its dates (every day from 1904 to 2039, against the C library) and reminders
+	$(HOSTCC) -std=gnu11 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined -Isrc/include -Isrc tests/host/test_agenda.c -o $(BUILD)/tests/test_agenda
+	$(BUILD)/tests/test_agenda
+	@# .zip archives made by Python and zip, unpacked and compared, then damaged (AddressSanitizer + UBSan)
+	$(HOSTCC) -std=gnu11 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined -Isrc/include -Isrc tests/host/test_zip.c src/media/zip.c src/media/inflate.c -o $(BUILD)/tests/test_zip
+	python3 tests/host/mk_zip_tests.py $(BUILD)/tests/zip $(BUILD)/tests/test_zip
 	@# The speech engine: phonemes, loudness and length, random text (AddressSanitizer + UBSan)
 	$(HOSTCC) -std=gnu11 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined -Isrc/include -Isrc tests/host/test_speech.c src/media/speech.c -o $(BUILD)/tests/test_speech
 	$(BUILD)/tests/test_speech

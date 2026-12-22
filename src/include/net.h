@@ -52,6 +52,7 @@ void net_poll(void);
 bool net_ready(void);                   /* has an address */
 void net_get_config(struct net_config *c);
 void net_get_stats(struct net_stats *s);
+void net_traffic(uint32_t *received, uint32_t *sent);   /* bytes since the start (they wrap round) */
 void net_set_static(uint32_t ip, uint32_t mask, uint32_t gw, uint32_t dns);
 void net_use_dhcp(void);
 const uint8_t *net_mac(void);

@@ -219,6 +219,13 @@ the SD card. There is no Linux underneath, and it is not SheepShaver.
 > Since 0.71 a stress test opens all 14 bundled programs together and
 > quits them, round after round, checking that memory comes back
 > ([docs/COMPAT.md](docs/COMPAT.md#many-programs-at-once-the-stress-test)).
+> New in 0.81: **Lightbox** shows PNG, JPEG, GIF and BMP pictures with a
+> slideshow; **Daybook** is a calendar whose reminders come up whatever
+> you are doing; **Gauges** shows how busy the computer is and what is
+> running; **Unpacker** opens `.zip` archives with a double-click
+> ([docs/NATIVE.md](docs/NATIVE.md)). Two new screen savers, a fish tank
+> and a melting desktop, and a surprise or two
+> ([docs/DESKTOP.md](docs/DESKTOP.md)).
 > New in 0.80: **screenshots** (Command-Shift-3 for the screen,
 > Command-Shift-4 for a part of it) and PNG pictures; **Patience**, the
 > card game, with five hand-drawn backs; a **voice** of Ninefold's own and

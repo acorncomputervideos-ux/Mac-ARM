@@ -7,5 +7,8 @@
  * is pressed or a key is typed; programs wait meanwhile. The screen is
  * put back as it was.
  */
-void saver_run(bool sleep);     /* sleep: a dark screen; else stars and a drifting clock */
+void saver_run(bool sleep);     /* sleep: a dark screen; else the chosen saver */
+enum { SAVER_STARS, SAVER_FISH, SAVER_MELT, SAVER_ANY, SAVER_KINDS };
+int saver_kind(void);
+void saver_choose(int kind);    /* and remember it */
 void saver_idle(void);          /* call often: starts the saver after "desktop.saver" minutes */

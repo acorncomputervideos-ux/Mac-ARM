@@ -648,6 +648,72 @@ def waddlers_app():
     return c
 
 
+def lightbox_app():
+    """Lightbox: a slide in its mount, held up to the light."""
+    c = Art()
+    c.rect(2, 4.5, 30, 28, lin_v(4, 28, WHITE, c8(214, 214, 222)), INK, r=2)
+    c.rect(6, 8.5, 26, 24, lin_v(8, 24, c8(90, 170, 240), c8(250, 210, 150)), c8(70, 70, 80), w=0.9)
+    c.ellipse(20.5, 13, 2.6, 2.6, c8(255, 236, 130))
+    c.poly([(6.5, 23.5), (12.5, 14.5), (17, 20), (20, 17), (25.5, 23.5)], lin_v(14, 24, c8(90, 80, 160), c8(50, 120, 90)))
+    c.line([(6, 6.5), (11, 6.5)], c8(140, 140, 150), 1.0)
+    return c
+
+
+def daybook_app():
+    """Daybook: an open desk diary with a ribbon and a bell."""
+    c = Art()
+    c.rect(1.5, 6, 30.5, 28, lin_v(6, 28, c8(170, 60, 60), c8(120, 30, 40)), INK, r=2)
+    c.poly([(3.5, 5), (16, 7), (16, 26.5), (3.5, 24.5)], lin_v(5, 26, WHITE, c8(228, 226, 216)), c8(120, 110, 110), w=0.7)
+    c.poly([(28.5, 5), (16, 7), (16, 26.5), (28.5, 24.5)], lin_v(5, 26, WHITE, c8(236, 234, 224)), c8(120, 110, 110), w=0.7)
+    for k in range(4):
+        c.line([(5.5, 9.5 + k * 3.6), (14, 10.9 + k * 3.6)], c8(150, 170, 220), 0.8)
+    c.poly([(18, 9), (20.5, 8.6), (20.5, 16), (19.2, 14.6), (18, 16.4)], c8(230, 70, 70))
+    c.ellipse(23.5, 20.5, 5, 5, lin_v(15, 25, c8(255, 224, 110), c8(230, 160, 30)), INK, w=0.9)
+    c.rect(17.6, 22.6, 29.4, 25, lin_v(22, 25, c8(255, 214, 90), c8(210, 140, 20)), INK, w=0.9, r=1)
+    c.ellipse(23.5, 26.3, 1.5, 1.5, INK)
+    return c
+
+
+def gauges_app():
+    """Gauges: a round dial with its needle well up."""
+    import math
+    c = Art()
+    c.ellipse(16, 16, 14.2, 14.2, lin_v(2, 30, c8(236, 236, 242), c8(140, 140, 152)), INK)
+    c.ellipse(16, 16, 11.4, 11.4, lin_v(4, 28, c8(34, 42, 56), c8(14, 18, 26)), c8(70, 70, 80), w=0.9)
+    for k in range(9):
+        a = math.radians(150 + k * 30)
+        col = c8(90, 224, 130) if k < 5 else c8(255, 200, 80) if k < 7 else c8(250, 90, 80)
+        c.line([(16 + 8 * math.cos(a), 16 + 8 * math.sin(a)), (16 + 10 * math.cos(a), 16 + 10 * math.sin(a))], col, 1.4)
+    a = math.radians(318)
+    c.line([(16 - 2.5 * math.cos(a), 16 - 2.5 * math.sin(a)), (16 + 8 * math.cos(a), 16 + 8 * math.sin(a))], c8(255, 110, 80), 1.7)
+    c.ellipse(16, 16, 2.1, 2.1, c8(230, 230, 236), INK, w=0.7)
+    return c
+
+
+def unpacker_app():
+    """Unpacker: an open box with papers coming out."""
+    c = Art()
+    c.poly([(9, 2.5), (18, 4), (16.5, 16), (8, 15)], lin_v(2, 16, WHITE, c8(224, 224, 234)), INK, w=0.9)
+    c.poly([(17, 6), (25, 3.5), (26, 15), (17, 17)], lin_v(3, 17, c8(200, 220, 255), c8(130, 160, 230)), INK, w=0.9)
+    c.poly([(4, 13), (28, 13), (26.5, 29), (5.5, 29)], lin_v(13, 29, c8(232, 186, 118), c8(180, 124, 60)), INK)
+    c.poly([(4, 13), (0.8, 17), (5, 18.5), (6, 13)], c8(244, 208, 148), INK, w=0.9)
+    c.poly([(28, 13), (31.2, 17), (27, 18.5), (26, 13)], c8(244, 208, 148), INK, w=0.9)
+    c.rect(14.6, 13.5, 17.4, 28.5, c8(140, 90, 40))
+    for k in range(5):
+        c.rect(14.6 + (k % 2) * 1.4, 15 + k * 2.7, 16 + (k % 2) * 1.4, 16.4 + k * 2.7, c8(250, 246, 230))
+    return c
+
+
+def unpacker_doc():
+    """A .zip archive: a page with a zip down it."""
+    c = Art()
+    page(c)
+    c.rect(14.3, 4, 17.7, 27, c8(190, 140, 80))
+    for k in range(8):
+        c.rect(14.3 + (k % 2) * 1.7, 5 + k * 2.7, 16 + (k % 2) * 1.7, 6.4 + k * 2.7, c8(250, 246, 230))
+    return c
+
+
 def patience_app():
     """Patience: a purple-backed card behind an ace of hearts."""
     import math

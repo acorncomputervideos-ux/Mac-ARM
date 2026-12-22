@@ -507,3 +507,41 @@ moves; Cards has five backs. The cards are drawn by code when the program
 starts (`cards.h`), the kings, queens and jacks too.
 
 **Parrot** (`apps/parrot`) says what you type: see [SPEECH.md](SPEECH.md).
+
+## Lightbox, Daybook, Gauges and Unpacker (0.81)
+
+Four programs on the shared toolkit, and the services of the system they
+use (`src/toolbox/nfsys.h`), which any native program can call.
+
+**Lightbox** (`apps/lightbox`) opens a picture and, along the bottom,
+the others in its folder. It reads PNG, JPEG, BMP and GIF, and moving
+GIFs move. Double-click for the real size, drag to move about, and
+Return starts a slideshow, five seconds each. The Finder opens pictures
+with it. `NFOpenPicture` decodes a file, `NFCopyPicture` draws any part
+of it at any size and turn, and `NFUseAsDesktopPicture` does what it
+says. The GIF reader (`src/gfx/gif.c`) is written from the published
+GIF89a format; `tests/host/test_gif.c` compares its frames with Pillow's.
+
+**Daybook** (`apps/daybook`) shows a month and the chosen day. Its file
+is text, an event on each line (`src/toolbox/agenda.h`):
+
+    2026-12-25 09:30 0060 yearly 0015 3 The words
+
+that is: the day, the time (`--:--` for all day), the minutes it lasts,
+how it repeats (`once daily weekly monthly yearly weekdays`), the minutes
+before at which to remind (`none` for not), a colour 0 to 5, and the
+words. After changing the file a program calls `NFRemindersChanged`.
+
+**Gauges** (`apps/gauges`) draws two minutes of each core's load, the
+memory for programs, the network and the temperature, once a second, and
+lists what is running. Programs share the first core by taking turns, so
+a program's figure is its share of that core, measured by the clock from
+when it is given its turn to when it gives it up. The figures come from
+`NFGetSystemStats` and `NFGetTasks`.
+
+**Unpacker** (`apps/unpacker`) unpacks a `.zip` into a folder beside it.
+A thread of the system does the work (`NFUnzip`), so other programs go
+on. Names that try to climb out of that folder are refused, checksums are
+checked, and the hidden Mac parts that macOS puts in archives go back
+with their files. Encrypted archives and methods other than stored and
+deflated are reported, not unpacked.

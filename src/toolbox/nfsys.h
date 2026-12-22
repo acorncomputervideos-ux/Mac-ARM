@@ -1,0 +1,74 @@
+#pragma once
+/*
+ * Ninefold's own calls for its newer programs (0.81; original;
+ * docs/NATIVE.md): picture files, the desktop picture, what the computer
+ * is doing, and reminders.
+ */
+#include "toolbox/mactypes.h"
+#include "toolbox/nffiles.h"
+
+/* ---- picture files (BMP, JPEG, PNG, GIF) ---- */
+typedef struct NFPictureInfo {
+    int32_t width, height;
+    int16_t frames;                     /* more than one: a moving GIF */
+    int16_t format;                     /* 1 BMP, 2 JPEG, 3 PNG, 4 GIF */
+} NFPictureInfo;
+/* Reads a picture file; a number above 0 to know it by, or an error. It
+ * is let go when the program quits, or by NFClosePicture. */
+int32_t NFOpenPicture(const FSSpec *spec, NFPictureInfo *info);
+void NFClosePicture(int32_t ref);
+int16_t NFPictureDelay(int32_t ref, int16_t frame);     /* milliseconds */
+/* Copies the part (x, y, w, h) of a frame, scaled smoothly, over toW x
+ * toH pixels at `to` (32 bits each, 00 RR GG BB in memory, a row every
+ * `row` pixels). turn: quarter turns clockwise; x, y, w and h are in the
+ * turned picture. */
+OSErr NFCopyPicture(int32_t ref, int16_t frame, int16_t turn, int32_t x, int32_t y, int32_t w, int32_t h,
+                    uint32_t *to, int32_t row, int32_t toW, int32_t toH);
+OSErr NFUseAsDesktopPicture(const FSSpec *spec);
+
+/* ---- what the computer is doing ---- */
+typedef struct NFSystemStats {
+    int16_t cores;
+    int16_t load[4];                    /* percent of the last second each core was busy */
+    int16_t celsius;                    /* tenths of a degree; 0: not known */
+    int32_t clockMHz;
+    uint32_t memoryKB, memoryFreeKB;    /* the computer's */
+    uint32_t zoneKB, zoneFreeKB;        /* what programs' memory comes from */
+    uint32_t received, sent;            /* network bytes since it started (they wrap round) */
+    uint32_t seconds;                   /* since it started */
+} NFSystemStats;
+void NFGetSystemStats(NFSystemStats *s);
+
+typedef struct NFTaskStats {
+    char name[32];
+    bool application;                   /* else a thread of the system */
+    int16_t process;                    /* an application's number, for NFBringToFront */
+    uint32_t milliseconds;              /* of processor time so far */
+    uint32_t memoryKB;                  /* applications */
+} NFTaskStats;
+int16_t NFGetTasks(NFTaskStats *tasks, int16_t max);    /* how many */
+void NFBringToFront(int16_t process);
+OSErr NFAskToQuit(int16_t process);     /* as Quit in its File menu */
+
+/* ---- reminders ---- */
+/* The Calendar file (ninefold/Preferences/Calendar, see agenda.h) has
+ * changed: the Finder reads it again. */
+void NFRemindersChanged(void);
+
+/* ---- .zip archives ---- */
+typedef struct NFUnzipInfo {
+    int32_t doneKB, totalKB, files, failed;
+    char made[80];                      /* the folder or file it became, beside the archive */
+    char note[120];                     /* when it is over: what went wrong, or "" */
+} NFUnzipInfo;
+OSErr NFUnzip(const FSSpec *spec);      /* starts; fBsyErr: another is being unpacked */
+bool NFUnzipStatus(NFUnzipInfo *info);  /* true while it goes on */
+void NFUnzipStop(void);
+
+/* ---- the clock ---- */
+bool NFClock24(void);
+uint32_t NFClockNow(void);              /* local time, seconds since 1 January 1904 */
+
+/* ---- native ---- */
+void nfsys_owner_ended(int process);    /* its pictures are let go */
+bool reminders_due(char *text, int cap);        /* the Finder, each second: a reminder to show */

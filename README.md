@@ -219,6 +219,15 @@ the SD card. There is no Linux underneath, and it is not SheepShaver.
 > Since 0.71 a stress test opens all 14 bundled programs together and
 > quits them, round after round, checking that memory comes back
 > ([docs/COMPAT.md](docs/COMPAT.md#many-programs-at-once-the-stress-test)).
+> New in 1.0: **Tinker**, for making your own programs on Ninefold itself
+> ([docs/TINKER.md](docs/TINKER.md)); a new **Web Browser** that lays pages out
+> in columns, searches Google and has Preferences ([docs/BROWSER.md](docs/BROWSER.md));
+> the **time** set over the internet, with time zones; mouse **wheels**, the
+> **power** and volume keys, and the collapse box in every program
+> ([docs/USB.md](docs/USB.md#wheels-power-and-volume-10)); Clean Up on the desktop;
+> **About This Computer** and **CPU Monitor** redrawn; and **Dunfermline Manager
+> 2**, with a new match view ([docs/DUNFERMLINE.md](docs/DUNFERMLINE.md)).
+>
 > New in 0.997: **Software Update**: a new version is installed from a file on
 > a USB disk, or sent over the network, without writing the card again, and
 > the version before is kept to go back to ([docs/UPDATE.md](docs/UPDATE.md)). A

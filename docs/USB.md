@@ -73,6 +73,17 @@ for a device behind the hub, the transaction-translator path.
 | Mouse motion | `EV_MOUSE_MOVED`, dx/dy summed per poll (signed 16 bits each) |
 | Mouse buttons | `EV_MOUSE_DOWN` / `EV_MOUSE_UP`, message = button 1–3 |
 
+### Wheels, power and volume (1.0)
+
+The simple "boot" reports of a mouse and a keyboard have no wheel, and no power or
+volume keys. Ninefold therefore reads each device's description of its own
+reports (`src/kernel/hidreport.c`, `tests/host/test_hidreport.c`) and uses those.
+A native program that knows wheels asks with `NFTakeWheel` ([NATIVE.md](NATIVE.md));
+in every other program, 68k and PowerPC ones too, the wheel works the arrows of
+the window's scroll bar. The power key asks whether to shut down, the sleep key
+puts the screen to sleep, and the volume keys change the volume. On the Pi 400
+the power key is Fn-F10. This was tested with made-up devices, not on every mouse.
+
 Keyboard layout: the HID driver reports where a key is (its usage) and
 which modifiers are down, including Caps Lock; the Event Manager turns that
 into a Mac virtual key code and a character through the layout chosen in

@@ -396,7 +396,7 @@ int main(int argc, char **argv)
     GetWTitle(r, t);
     Rect rc = content(r);
     CHECK(r && t[0] == 19 && !memcmp(t + 1, "About This Computer", 19) && GetWRefCon(r) == 1 && !rd8(r + wVisible) &&
-          rc.top == 101 && rc.left == 252 && GetWVariant(r) == zoomNoGrow && qd_is_color_port(r), "GetNewCWindow(129)");
+          rc.top == 66 && rc.left == 250 && GetWVariant(r) == zoomNoGrow && qd_is_color_port(r), "GetNewCWindow(129)");
     DisposeWindow(r);
     settle();
     CHECK(model("after DisposeWindow of a hidden window"), "dispose hidden");

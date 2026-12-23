@@ -76,7 +76,7 @@ E4|Northampton Town|Northampton|The Cobblers|Sixfields|7600|V M W|W|Ian Atkins
 E4|Swansea City|Swansea|The Swans|Vetch Field|11400|P W K|W|Jan Molby
 E4|Chester City|Chester|The Blues|Deva Stadium|6000|S B W|B|Kevin Ratcliffe
 E4|Cardiff City|Cardiff|The Bluebirds|Ninian Park|14600|P B W|W|Phil Neal
-E4|Colchester United|Colchester|The U's|Layer Road|7500|S B W|B|Steve Wignall
+E4|Colchester United|Colchester|The U's|Layer Road|7500|S B W|B|Steve Wignall|N|
 E4|Lincoln City|Lincoln|The Imps|Sincil Bank|10900|S R W|K|John Beck
 E4|Cambridge United|Cambridge|The U's|Abbey Stadium|9600|S A K|K|Tommy Taylor
 E4|Mansfield Town|Mansfield|The Stags|Field Mill|6900|P A B|B|Steve Parkin
@@ -89,7 +89,7 @@ E4|Leyton Orient|Leyton Orient|The O's|Brisbane Road|13800|P R W|R|Pat Holland
 E4|Darlington|Darlington|The Quakers|Feethams|7000|H K W|K|Jim Platt
 E4|Doncaster Rovers|Doncaster|Rovers|Belle Vue|8600|P R W|W|Kerry Dixon
 E4|Hartlepool United|Hartlepool|Pool|Victoria Park|7200|S B W|B|Keith Houchen
-E4|Torquay United|Torquay|The Gulls|Plainmoor|6000|P Y N|N|Kevin Hodges
+E4|Torquay United|Torquay|The Gulls|Plainmoor|6000|P Y N|N|Kevin Hodges|Y|
 E4|Brighton & Hove Albion|Brighton|The Seagulls|Goldstone Ground|16000|S B W|B|Jimmy Case
 E4|Exeter City|Exeter|The Grecians|St James Park|10500|S R W|K|Peter Fox
 E4|Hereford United|Hereford|The Bulls|Edgar Street|9000|P W K|K|Graham Turner

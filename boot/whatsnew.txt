@@ -1,5 +1,7 @@
 Tinker, in Applications: make your own programs, with their own icons
-Software Update, in the Apple menu: new versions without writing the card again
-The version before is kept, and Go Back returns to it
-Screen Saver, in the Apple menu: which one, and after how long
-A new screen saver: Edwin on the Rooftops
+A new Web Browser: pages in columns, Google, and Preferences
+The date and time are set over the internet, in your time zone
+The mouse's wheel scrolls, and the power key asks to shut down
+Clean Up works on the desktop, and every window's collapse box works
+About This Computer and CPU Monitor, redrawn
+Dunfermline Manager 2: a new match view, half-time talks, replays

@@ -53,8 +53,8 @@ posts key events. The desktop thread, pinned to core 0, sleeps until an
 event or its next clock update. The idle desktop uses no CPU.
 
 ## Verifying on hardware
-* **CPU Monitor** (Special menu with Option held, as the next two are): online cores, per-core load and IRQ
-  counts, live thread table.
+* **CPU Monitor** (Special menu with Option held, as the next two are): a graph of each core's last minute, its load and interrupts,
+  and the threads, the busiest first (redrawn in 1.0).
 * **Parallel Demo**: renders a fractal with 1 thread, then with one thread
   per core, and shows the speed-up.
 * **Memory Test**: single-core allocator test plus a concurrent heap stress

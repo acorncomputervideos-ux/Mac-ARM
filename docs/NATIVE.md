@@ -568,6 +568,11 @@ a program's figure is its share of that core, measured by the clock from
 when it is given its turn to when it gives it up. The figures come from
 `NFGetSystemStats` and `NFGetTasks`.
 
+`NFTakeWheel(&window)` (1.0) says how many notches the mouse's wheel has turned
+over a window of the program since the last call, above 0 down the page. The first
+call says that the program knows wheels; without it the wheel works the arrows of
+the window's scroll bar. `NFMyFile(&spec)` (1.0) is the program's own file.
+
 **Unpacker** (`apps/unpacker`) unpacks a `.zip` into a folder beside it.
 A thread of the system does the work (`NFUnzip`), so other programs go
 on. Names that try to climb out of that folder are refused, checksums are

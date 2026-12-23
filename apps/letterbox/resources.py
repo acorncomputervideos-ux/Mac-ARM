@@ -28,7 +28,7 @@ def resources(rf, r):
     appres.standard(rf, r, NAME, CREATOR, "1.0",
                     "Electronic mail: read with IMAP and sent with SMTP, always over a secure line.",
                     [("File", ["Write a Letter/N", "Get New Mail/G", "-", "Save Attachment…/S", "-", "Account…/;", "-", "Quit/Q"]),
-                     ("Edit", ["(Undo/Z", "-", "Cut/X", "Copy/C", "Paste/V", "Select All/A", "-", "Find/F"]),
+                     ("Edit", ["(Undo/Z", "-", "Cut/X", "Copy/C", "Paste/V", "Select All/A", "-", "Find/F", "-", "Check Spelling As You Type"]),
                      ("Letter", ["Reply/R", "Reply to All", "Forward", "-", "Mark as Unread/U", "Add Star/L", "-", "Delete/D", "-", "Fetch Older Letters"])],
                     icons.letterbox_app(), (940, 650), 6144, snds=[(201, post, 0.6), (202, sent, 0.6)])
     ask = {130: ("Delete", "This letter will be deleted for good. You can't undo this."),

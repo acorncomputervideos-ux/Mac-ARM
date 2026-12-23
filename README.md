@@ -219,6 +219,9 @@ the SD card. There is no Linux underneath, and it is not SheepShaver.
 > Since 0.71 a stress test opens all 14 bundled programs together and
 > quits them, round after round, checking that memory comes back
 > ([docs/COMPAT.md](docs/COMPAT.md#many-programs-at-once-the-stress-test)).
+> New in 0.97: a **spelling checker**, British or American, in Foolscap and
+> Letterbox ([docs/SPELLING.md](docs/SPELLING.md)).
+>
 > New in 0.96: **Galley** shows PDF files: what you print and other people's,
 > with finding, copying and links ([docs/GALLEY.md](docs/GALLEY.md)).
 >

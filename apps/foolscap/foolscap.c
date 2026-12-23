@@ -5,10 +5,12 @@
  * itself is doc.h.
  */
 #include "apps/common/app.h"
+#include "apps/common/spelling.h"
 #include "apps/foolscap/doc.h"
 #include "toolbox/agenda.h"
 
-enum { M_FILE = 129, M_EDIT, M_FONT, M_SIZE, M_LOOK, M_PARA, M_PAGE };
+enum { M_FILE = 129, M_EDIT, M_FONT, M_SIZE, M_LOOK, M_PARA, M_PAGE, M_SPELL };
+enum { SP_CHECK = 1, SP_NEXT, SP_BRITISH = 4, SP_AMERICAN };
 enum { F_NEW = 1, F_OPEN, F_SAVE, F_SAVE_AS, F_TEXT = 6, F_PRINT = 8, F_QUIT = 10 };
 enum { E_UNDO = 1, E_REDO, E_CUT = 4, E_COPY, E_PASTE, E_CLEAR, E_ALL = 9, E_FIND = 11, E_NEXT, E_DATE = 14, E_QUOTES };
 enum { L_PLAIN = 1, L_BOLD, L_ITALIC, L_UNDER, L_STRIKE, L_INK = 7, L_MARK = 16 };
@@ -30,6 +32,9 @@ static const struct tool { int id, x, w; } tools[] = {
     { T_INK, 550, 18 }, { T_INK + 1, 570, 18 }, { T_INK + 2, 590, 18 }, { T_INK + 3, 610, 18 }, { T_INK + 4, 630, 18 }, { T_INK + 5, 650, 18 }, { T_INK + 6, 670, 18 }, { T_INK + 7, 690, 18 },
     { T_MARK, 724, 18 }, { T_MARK + 1, 744, 18 }, { T_MARK + 2, 764, 18 }, { T_MARK + 3, 784, 18 } };
 static int anchor, caret;               /* the selection is between them */
+static bool spelling = true;             /* doubtful words have a line under them */
+static int fresh = -1;                  /* the word that ends here is still being typed */
+static int ask_at = -1;                 /* the word to show the menu for, once it can be seen */
 static int next_look = -1;              /* what the next thing typed will look like, if that was chosen */
 static int scroll, goal = -1;           /* goal: the x that up and down keep to */
 static bool caret_on = true, has_spec, changed, curly = true;
@@ -185,6 +190,7 @@ static void type(int ch)
     fs_spare.l[0] = (uint16_t)look;
     fs_spare.p[0] = 0;
     put_in(1, 1);
+    fresh = caret;
 }
 static void new_line(void)
 {
@@ -460,6 +466,38 @@ static void block(int x, int y, int x1, int y1, uint32_t c)
     ink(c);
     PaintRect(&r);
 }
+/* ---- spelling ---- */
+/* The word at or just before `at`: where it begins and ends. False: none, or part of an address. */
+static bool word_at(int at, int *a, int *b)
+{
+    int i = at, j = at;
+    while (i > 0 && fs_letter(fs.t[i - 1]))
+        i--;
+    while (j < fs.n - 1 && fs_letter(fs.t[j]))
+        j++;
+    *a = i, *b = j;
+    int before = i ? fs.t[i - 1] & 255 : ' ', after = fs.t[j] & 255;
+    return j > i && j - i < 200 && before != '@' && before != '/' && before != '_' && before != '.' && before != '\\' && after != '@' && after != '_' && after != '/' &&
+           !((after == '.' || after == ':') && j + 1 < fs.n && fs_letter(fs.t[j + 1]));
+}
+static bool doubtful(int at, int *a, int *b)
+{
+    return word_at(at, a, b) && !NFSpellGood(fs.t + *a, (int16_t)(*b - *a));
+}
+static void paint_doubts(int k, int ox, int base)       /* under line k */
+{
+    int to = fs_to(k), a, b;
+    for (int i = fs_lines[k].from; i < to; i = b) {
+        if (!fs_letter(fs.t[i])) {
+            b = i + 1;
+            continue;
+        }
+        if (doubtful(i, &a, &b) && !(b == fresh && caret == fresh && anchor == caret))
+            sp_wave(ox + fs_along(k, MAX(a, fs_lines[k].from), 0), ox + fs_along(k, MIN(b, to), 0), base + 2, TOP, foot());
+        b = MAX(b, i + 1);
+    }
+}
+
 /* Line k with the page's corner at ox, oy: on the screen, or for a printed page. */
 static void paint_line(int k, int ox, int oy, bool screen)
 {
@@ -510,6 +548,8 @@ static void paint_line(int k, int ox, int oy, bool screen)
         if (look & FL_STRIKE)
             block(x0, base - size / 3, x1, base - size / 3 + thick, c);
     }
+    if (screen && spelling)
+        paint_doubts(k, ox, base);
 }
 static int first_line(int page)
 {
@@ -746,6 +786,53 @@ static void button(int id)
     }
 }
 
+/* ---- putting spelling right ---- */
+static void correct(int at, bool ask, bool by_key)   /* the menu for the word there */
+{
+    int a, b, look;
+    char t[42];
+    if (!doubtful(at, &a, &b))
+        return;
+    anchor = a, caret = b;
+    see();
+    if (ask) {                          /* first it must be on the screen */
+        ask_at = a;
+        return;
+    }
+    const struct fs_line *l = &fs_lines[fs_line_of(a)];
+    int y = page_y(l->page) + l->y + l->h + 2, x = page_x() + fs_page.margin + fs_x(a);
+    if (sp_menu(fs.t + a, b - a, x, y, by_key, t) == SP_CHANGE) {
+        int n = (int)strlen(t);
+        look = fs.l[a];
+        for (int i = 0; i < n; i++)
+            fs_spare.t[i] = t[i], fs_spare.l[i] = (uint16_t)look, fs_spare.p[i] = 0;
+        put_in(n, 0);
+    }
+}
+static void next_doubt(void)
+{
+    int a, b, from = MIN(hi(), fs.n - 1);
+    if (anchor != caret && doubtful(lo(), &a, &b) && a == lo() && b == hi()) {
+        int p = b;                      /* that one was passed over */
+        from = MIN(p + 1, fs.n - 1);
+    } else {
+        from = lo();
+    }
+    for (int round = 0; round < 2; round++, from = 0)
+        for (int i = from; i < fs.n - 1; i = MAX(b, i + 1)) {
+            if (!fs_letter(fs.t[i])) {
+                b = i + 1;
+                continue;
+            }
+            if (doubtful(i, &a, &b)) {
+                correct(a, true, true);
+                return;
+            }
+        }
+    ksnprintf(note, sizeof note, "No doubtful words.");
+    app_dirty = true;
+}
+
 /* ---- doing things ---- */
 static void put_date(void)
 {
@@ -826,6 +913,14 @@ static void command(int menu, int item)
             set_look(FL_MARK, (item - L_MARK) << 13);
         break;
     case M_PARA: para_command(item); break;
+    case M_SPELL:
+        if (item == SP_CHECK)
+            spelling = !spelling;
+        else if (item == SP_NEXT)
+            next_doubt();
+        else if (item >= SP_BRITISH)
+            NFSpellEnglish(item == SP_BRITISH ? nfBritish : nfAmerican);
+        break;
     case M_PAGE:
         if (item == G_A4)
             fs_page.w = 595, fs_page.h = 842;
@@ -878,6 +973,10 @@ static void menus(void)
     CheckItem(g, G_A4, fs_page.w == 595);
     CheckItem(g, G_LETTER, fs_page.w != 595);
     CheckItem(g, G_NUMBERS, fs_page.numbers);
+    MenuHandle s = GetMenuHandle(M_SPELL);
+    CheckItem(s, SP_CHECK, spelling);
+    CheckItem(s, SP_BRITISH, NFSpellEnglish(-1) == nfBritish);
+    CheckItem(s, SP_AMERICAN, NFSpellEnglish(-1) == nfAmerican);
 }
 
 /* ---- the mouse ---- */
@@ -959,6 +1058,11 @@ static void press(int x, int y, int clicks, int mods)
     if (finding)
         finding = 3;
     at = spot(x, y);
+    int a, b;
+    if ((mods & controlKey) && doubtful(at, &a, &b)) {
+        correct(at, false, false);
+        return;
+    }
     dragging = clicks == 2 ? D_WORDS : clicks >= 3 ? D_PARAS : D_TEXT;
     goal = -1;
     if (clicks > 1) {
@@ -987,12 +1091,22 @@ static void drag(int x, int y)
 }
 static void release(int x, int y)
 {
+    int a, b;
     (void)x, (void)y;
+    if (spelling && (dragging == D_TEXT || dragging == D_WORDS) && !note[0] && doubtful(caret, &a, &b) && (anchor == caret || (lo() == a && hi() == b))) {
+        ksnprintf(note, sizeof note, "Right-click the word, or press Command-;, for its spelling");
+        app_dirty = true;
+    }
     dragging = D_NONE;
 }
 static void tick(void)
 {
     static int n;
+    if (ask_at >= 0 && !app_dirty) {
+        int at = ask_at;
+        ask_at = -1;
+        correct(at, false, true);
+    }
     if (dragging && dragging != D_BAR) {        /* past the edge: the pages go by */
         Point p;
         SetPort(app_win);

@@ -623,3 +623,8 @@ time.
 **Galley** (`apps/galley`) shows PDF files: [GALLEY.md](GALLEY.md). Three
 headers do the work, with nothing of the Toolbox in them: `outline.h` fills
 shapes and reads outline fonts, `pdf.h` reads the file, `page.h` draws a page.
+
+## Spelling (0.97)
+
+Any native program can ask whether a word is spelt right, and for others like
+it: [SPELLING.md](SPELLING.md).

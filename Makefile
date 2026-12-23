@@ -69,14 +69,14 @@ $(BUILD)/apps/Chess.elf: apps/chess/engine.h apps/chess/book.h apps/chess/pieces
 $(eval $(call nf_app,Paintbox,apps/paintbox/paintbox.c,apps/paintbox/resources.py))
 $(BUILD)/apps/Paintbox.elf: apps/paintbox/core.h
 $(eval $(call nf_app,Foolscap,apps/foolscap/foolscap.c,apps/foolscap/resources.py))
-$(BUILD)/apps/Foolscap.elf: apps/foolscap/doc.h apps/common/letters.h src/toolbox/agenda.h
+$(BUILD)/apps/Foolscap.elf: apps/common/spelling.h apps/foolscap/doc.h apps/common/letters.h src/toolbox/agenda.h
 $(eval $(call nf_app,Galley,apps/galley/galley.c,apps/galley/resources.py))
 $(BUILD)/apps/Galley.elf: apps/galley/outline.h apps/galley/names.h apps/galley/pdf.h apps/galley/page.h apps/common/letters.h src/media/inflate.c
 $(BUILD)/apps/Galley: $(wildcard third_party/fonts/ninefold-outline-*.ttf)
 $(eval $(call nf_app,Ledger,apps/ledger/ledger.c,apps/ledger/resources.py))
 $(BUILD)/apps/Ledger.elf: apps/ledger/sheet.h apps/common/letters.h
 $(eval $(call nf_app,Letterbox,apps/letterbox/letterbox.c,apps/letterbox/resources.py))
-$(BUILD)/apps/Letterbox.elf: apps/letterbox/mime.h apps/letterbox/post.h apps/letterbox/sheet.h apps/common/letters.h
+$(BUILD)/apps/Letterbox.elf: apps/common/spelling.h apps/letterbox/mime.h apps/letterbox/post.h apps/letterbox/sheet.h apps/common/letters.h
 $(eval $(call nf_app,Patience,apps/patience/patience.c,apps/patience/resources.py))
 $(eval $(call nf_app,Parrot,apps/parrot/parrot.c,apps/parrot/resources.py))
 $(eval $(call nf_app,Lightbox,apps/lightbox/lightbox.c,apps/lightbox/resources.py))
@@ -227,9 +227,14 @@ $(BUILD)/System.rsrc: tools/mksystem.py tools/rsrc.py $(wildcard third_party/fon
 	@mkdir -p $(@D)
 	python3 tools/mksystem.py $@
 
-$(BUILD)/sd.img: tools/mksdimg.py tools/shoeboxes.py tools/sheets.py tools/papers.py tools/proofs.py art/wallpapers $(BUILD)/System.rsrc $(NF_APPS) $(M68K_APPS) $(R68_APPS) $(R68_DAS) $(PPC_APPS) $(PPC_LIBS)
+# The spelling checker's words, packed: /ninefold/Dictionary
+$(BUILD)/Dictionary: tools/mkwords.py third_party/words/words.txt third_party/words/more.txt
+	@mkdir -p $(@D)
+	python3 tools/mkwords.py pack third_party/words/words.txt $@
+
+$(BUILD)/sd.img: tools/mksdimg.py tools/shoeboxes.py tools/sheets.py tools/papers.py tools/proofs.py art/wallpapers $(BUILD)/System.rsrc $(BUILD)/Dictionary third_party/words/COPYRIGHT.txt $(NF_APPS) $(M68K_APPS) $(R68_APPS) $(R68_DAS) $(PPC_APPS) $(PPC_LIBS)
 	@mkdir -p $(BUILD)
-	python3 tools/mksdimg.py $@ --scheme $(SCHEME) $(if $(filter apm,$(SCHEME)),,--sample --add boot/config.txt --add $(BUILD)/System.rsrc=ninefold/System.rsrc --add "$(BUILD)/apps/WebBrowser=Applications/Web Browser" --add "$(BUILD)/apps/._WebBrowser=Applications/._Web Browser" $(DA_ADDS) $(foreach a,$(filter-out %/WebBrowser $(DA_BUILT),$(NF_APPS)) $(M68K_APPS) $(R68_APPS),--add $(a)="$(call folder,$(a))/$(call title,$(a))" --add $(dir $(a))._$(notdir $(a))="$(call folder,$(a))/._$(call title,$(a))") $(foreach a,$(R68_DAS),--add $(a)="ninefold/Apple Menu Items/$(notdir $(a))" --add $(dir $(a))._$(notdir $(a))="ninefold/Apple Menu Items/._$(notdir $(a))") $(foreach a,$(PPC_APPS) $(PPC_LIBS),--add $(a)="$(TEST_FOLDER)/PowerPC/$(notdir $(a))" --add $(dir $(a))._$(notdir $(a))="$(TEST_FOLDER)/PowerPC/._$(notdir $(a))"))
+	python3 tools/mksdimg.py $@ --scheme $(SCHEME) $(if $(filter apm,$(SCHEME)),,--sample --add boot/config.txt --add $(BUILD)/System.rsrc=ninefold/System.rsrc --add $(BUILD)/Dictionary=ninefold/Dictionary --add third_party/words/COPYRIGHT.txt="ninefold/Dictionary Copyright.txt" --add "$(BUILD)/apps/WebBrowser=Applications/Web Browser" --add "$(BUILD)/apps/._WebBrowser=Applications/._Web Browser" $(DA_ADDS) $(foreach a,$(filter-out %/WebBrowser $(DA_BUILT),$(NF_APPS)) $(M68K_APPS) $(R68_APPS),--add $(a)="$(call folder,$(a))/$(call title,$(a))" --add $(dir $(a))._$(notdir $(a))="$(call folder,$(a))/._$(call title,$(a))") $(foreach a,$(R68_DAS),--add $(a)="ninefold/Apple Menu Items/$(notdir $(a))" --add $(dir $(a))._$(notdir $(a))="ninefold/Apple Menu Items/._$(notdir $(a))") $(foreach a,$(PPC_APPS) $(PPC_LIBS),--add $(a)="$(TEST_FOLDER)/PowerPC/$(notdir $(a))" --add $(dir $(a))._$(notdir $(a))="$(TEST_FOLDER)/PowerPC/._$(notdir $(a))"))
 
 sdimage:
 	rm -f $(BUILD)/sd.img
@@ -390,6 +395,10 @@ test: $(TEST_NEEDS)
 	python3 tools/papers.py $(BUILD)/tests/papers
 	$(BUILD)/tests/test_foolscap $(BUILD)/tests/papers/*
 	python3 tests/host/test_foolscap.py $(BUILD)/tests/test_foolscap
+	@# spelling: the words, what is suggested for common slips, damaged lists
+	$(HOSTCC) -std=gnu11 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined -Isrc -Isrc/include tests/host/test_wordlist.c src/toolbox/wordlist.c -o $(BUILD)/tests/test_wordlist
+	python3 tools/mkwords.py pack third_party/words/words.txt $(BUILD)/tests/Dictionary
+	$(BUILD)/tests/test_wordlist $(BUILD)/tests/Dictionary third_party/words/words.txt third_party/words/more.txt
 	@# Galley: PDF files made here and by whatever other programs there are, against poppler's drawing, and damaged ones
 	python3 tests/host/test_galley.py $(BUILD)/tests "$(HOSTCC)"
 	@# Ledger: by hand, against Python's decimal numbers, and the card's own sheets

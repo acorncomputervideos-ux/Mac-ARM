@@ -29,6 +29,8 @@ A heading is never left alone at the foot of a page. **Find and Replace**
 ones. The words are counted at the foot of the window: all of them, or
 those selected.
 
+Doubtful spellings have a red line under them: [SPELLING.md](SPELLING.md).
+
 ## Files
 
 Documents are rich text (`.rtf`), which nearly every word processor opens.
@@ -42,8 +44,7 @@ Word's `.docx` files do not open: save them as rich text first.
 
 **Print** makes a PDF in the **Printouts** folder.
 
-A document holds up to 200,000 characters. There are no pictures, tables or
-spelling checker.
+A document holds up to 200,000 characters. There are no pictures or tables.
 
 ## How it is tested
 

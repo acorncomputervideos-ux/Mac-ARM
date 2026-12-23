@@ -44,6 +44,7 @@
 #include "toolbox/sound.h"
 #include "toolbox/speak.h"
 #include "toolbox/nfsys.h"
+#include "toolbox/spell.h"
 #include "toolbox/nf3d.h"
 #include "toolbox/nfnet.h"
 #include "toolbox/nfdrag.h"

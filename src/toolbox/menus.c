@@ -1135,7 +1135,15 @@ int32_t PopUpMenuSelect(MenuHandle m, int16_t top, int16_t left, int16_t item)
     uint32_t t0 = TickCount();
     bool sticky = false, keyed = false;
     int32_t result = 0;
+    Point still = em_mouse();
+    if (!Button() && item >= 1 && item <= CountMenuItems(m) && !open.item && !mdef_of(m)) {
+        set_item(item);                 /* opened from the keyboard: `item` is ready for Return */
+        keyed = sticky = true;
+    }
     for (;;) {
+        Point now = em_mouse();
+        if (keyed && (ABS(now.h - still.h) > 2 || ABS(now.v - still.v) > 2))
+            keyed = false;              /* the mouse takes over */
         if (!keyed)
             choose_at(em_mouse());
         EventRecord e;
@@ -1152,9 +1160,11 @@ int32_t PopUpMenuSelect(MenuHandle m, int16_t top, int16_t left, int16_t item)
             continue;
         }
         if (e.what == mouseUp) {
+            if (sticky)
+                continue;               /* of a click that was before the menu */
             if (!keyed)
                 choose_at(e.where);
-            if (!sticky && first >= 0 && open.item == first && TickCount() - t0 < GetDblTime()) {
+            if (first >= 0 && open.item == first && TickCount() - t0 < GetDblTime()) {
                 sticky = true;
                 continue;
             }
@@ -1169,6 +1179,7 @@ int32_t PopUpMenuSelect(MenuHandle m, int16_t top, int16_t left, int16_t item)
             continue;                           /* a 68k definition is driven by the mouse */
         keyed = true;
         sticky = true;
+        still = em_mouse();
         if (c == 0x1e || c == 0x1f)
             set_item(step_item(open.item, c == 0x1f ? 1 : -1));
         else if ((c == 0x0d || c == 0x03) && open.item) {

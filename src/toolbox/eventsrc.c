@@ -11,6 +11,7 @@
  * The serial console is a pointer device by default ("mouse keys"):
  *   w a s d / arrows  move 8 px      W A S D   move 32 px
  *   space, Return     click          h         press / release (to drag)
+ *   r                 right click
  *   `                 switch to typing (keys go to applications) and back
  *   ?                 help           !         test exception (debug)
  */
@@ -177,6 +178,10 @@ static void serial_char(uint8_t c)
         held = !held;
         press(held, 0);
         break;
+    case 'r':
+        press(true, controlKey);
+        press(false, 0);
+        break;
     case '!':   /* deliberate BRK: tests the exception path */
         kprintf("Triggering a test exception...\n");
         __asm__ volatile("brk #0x99");
@@ -189,7 +194,7 @@ static void serial_char(uint8_t c)
     case 'M': heap_report(); break;   /* who holds the kernel heap */
     case '?': {
         Point p = em_mouse();
-        kprintf("pointer at %d,%d. arrows/wasd move, WASD fast, space click, h press/release, ` typing, "
+        kprintf("pointer at %d,%d. arrows/wasd move, WASD fast, space click, h press/release, r right click, ` typing, "
                 "^ then a key: with Command, m memory, M heap by caller\n", p.h, p.v);
         break;
     }

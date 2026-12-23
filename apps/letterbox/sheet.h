@@ -12,6 +12,8 @@ struct sheet {
     int line[SH_LINES + 1];
 };
 static uint8_t sh_wide[256];
+static bool sh_spell = true;            /* a line under doubtful words, on a sheet that is written on */
+static int sh_fresh = -1;               /* the word that ends here is still being typed */
 
 static void sh_font(void) { cv_font(kFontSans, 12, 0); }
 static void sh_lay(struct sheet *t)
@@ -94,6 +96,22 @@ static void sh_see(struct sheet *t)     /* bring the caret into view */
         t->top = y + SH_LINE + 16 - t->h;
     sh_scroll(t, 0);
 }
+/* The word at `at`, if its spelling is doubtful. */
+static bool sh_part(char c) { return (c >= '0' && c <= '9') || ((c & 0xdf) >= 'A' && (c & 0xdf) <= 'Z') || c == '\'' || c == (char)0xd5 || ((uint8_t)c >= 0x80 && (uint8_t)c <= 0x9f) || c == (char)0xa7; }
+static bool sh_doubt(const struct sheet *t, int at, int *a, int *b)
+{
+    int i = at, j = at;
+    while (i > 0 && sh_part(t->s[i - 1]))
+        i--;
+    while (j < t->n && sh_part(t->s[j]))
+        j++;
+    *a = i, *b = j;
+    char before = i ? t->s[i - 1] : ' ', after = j < t->n ? t->s[j] : ' ';
+    if (j <= i || j - i > 200 || before == '@' || before == '/' || before == '.' || before == '_' || after == '@' || after == '/' || after == '_' ||
+        ((after == '.' || after == ':') && j + 1 < t->n && sh_part(t->s[j + 1])))
+        return false;
+    return !NFSpellGood(t->s + i, (int16_t)(j - i));
+}
 /* The paper and what is on it. Lines at the edges may stick out: the
  * things round the sheet are drawn after it. */
 static void sh_draw(struct sheet *t, bool front)
@@ -114,6 +132,11 @@ static void sh_draw(struct sheet *t, bool front)
         while (end > i && t->s[end - 1] == '\n')
             end--;
         bool quote = i < end && t->s[i] == '>';
+        for (int k = i, p, q; t->edit && sh_spell && !quote && k < end; k = MAX(q, k + 1)) {
+            q = k + 1;
+            if (sh_part(t->s[k]) && sh_doubt(t, k, &p, &q) && !(front && q == sh_fresh && t->to == q && t->from == q))
+                sp_wave(x + sh_across(t, l, MAX(p, i)), x + sh_across(t, l, MIN(q, end)), y + 14, t->y, t->y + t->h);
+        }
         while (i < end) {
             char s[260];
             int k = 0, wide = 0;
@@ -208,7 +231,7 @@ static bool sh_key(struct sheet *t, int ch, bool shift)        /* for a sheet th
         if (ch == 9)
             sh_put(t, "    ", 4);
         else
-            sh_put(t, &c, 1);
+            sh_put(t, &c, 1), sh_fresh = t->to;
     } else {
         return false;
     }

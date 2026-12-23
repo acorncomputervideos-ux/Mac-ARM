@@ -1,0 +1,94 @@
+# Words the list above hasn't got (Ninefold's own; tools/mkwords.py packs both)
+alright 0
+bagsy
+bitmap
+bitmaps
+booleans
+Brexit
+checkbox
+checkboxes
+chatbot
+chatbots
+covid
+Covid
+COVID
+crowdfund
+crowdfunded
+crypto
+donut
+donuts
+download 1
+e-mail 1
+e-mails
+emojis
+flatscreen
+Foolscap
+Galley
+gaol B
+gaoled B
+gaoler B
+gaols B
+Grotesque
+hashtags
+homepage
+judgment 0
+judgments 1
+Jukebox
+Letterbox
+livestream
+livestreams
+lockdown
+microcontroller
+microwaveable
+Mugshot
+naan
+nan
+nans
+naïve 1
+naïvely
+Ninefold
+pre-order
+preorder
+printouts 1
+rebooted
+rebooting
+reboots
+reheat
+reheated
+Shoebox
+smartwatch
+smartwatches
+sourdough
+spreadsheet 1
+spreadsheets 1
+subfolder
+subfolders
+sudoku
+sudokus
+timeline
+timelines
+toolbar
+toolbars
+touchscreen
+touchscreens
+unfollow
+unfollowed
+upcycle
+upcycled
+upcycling
+usernames
+vlog
+vlogger
+vloggers
+vlogs
+webcam
+webcams
+webpage
+webpages
+wifi
+Wifi
+WiFi
+workaround
+workarounds
+workflow
+workflows

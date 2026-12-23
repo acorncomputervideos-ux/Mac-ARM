@@ -4,6 +4,7 @@
  * the talk with the servers, sheet.h the paper; this is the window.
  */
 #include "apps/common/app.h"
+#include "apps/common/spelling.h"
 #ifdef LETTERBOX_PRETEND                 /* tests/pretend/mail.h: a mail server inside the program, for a machine with no network */
 #include "tests/pretend/mail.h"
 #endif
@@ -12,7 +13,7 @@
 
 enum { M_FILE = 129, M_EDIT = 130, M_LETTER = 131 };
 enum { I_WRITE = 1, I_GET = 2, I_KEEP = 4, I_ACCOUNT = 6, I_QUIT = 8 };
-enum { I_CUT = 3, I_COPY = 4, I_PASTE = 5, I_ALL = 6, I_FIND = 8 };
+enum { I_CUT = 3, I_COPY = 4, I_PASTE = 5, I_ALL = 6, I_FIND = 8, I_SPELL = 10 };
 enum { I_REPLY = 1, I_REPLYALL, I_FORWARD, I_UNREAD = 5, I_STAR, I_BIN = 8, I_OLDER = 10 };
 enum { W = 940, H = 650, BAR = 42, FOOT = 22, LW = 172, X = LW + 1, RW = W - X, LISTH = 220, ROW = 20, HEAD = 64, READY = BAR + LISTH + 1, CHIP = 24 };
 enum { B_GET = 1, B_WRITE, B_REPLY, B_REPLYALL, B_FORWARD, B_BIN, B_SEND, B_ATTACH, B_LATER, B_THROW, B_DONE, B_KEEPPASS, B_COPYLINK, B_NOLINK, B_ACCOUNT, B_OLDER };
@@ -1136,8 +1137,18 @@ static void press(int x, int y, int clicks, int mods)
             focus = L_FIELDS;
             if (x >= W - 13)
                 grab = 3, grab_from = y;
-            else
+            else {
+                int a, b;
+                char t[42];
                 grab = 1, sh_press(&writing, x, y, clicks, shift);
+                if ((mods & controlKey) && !sm.step && sh_doubt(&writing, writing.to, &a, &b)) {
+                    grab = 0;
+                    writing.from = a, writing.to = b;
+                    int l = sh_line_of(&writing, a), k = sp_menu(writing.s + a, b - a, writing.x + 12 + sh_across(&writing, l, a), writing.y + 26 + l * SH_LINE - writing.top, 0, t);
+                    if (k == SP_CHANGE)
+                        sh_put(&writing, t, (int)strlen(t));
+                }
+            }
         } else if (adds && !sm.step) {
             int cx = X + 12;
             char t[120], z[20];
@@ -1316,6 +1327,7 @@ static void menus(void)
         { l, I_REPLY, here }, { l, I_REPLYALL, here }, { l, I_FORWARD, here }, { l, I_UNREAD, mail && h }, { l, I_STAR, mail && h }, { l, I_BIN, mail && h }, { l, I_OLDER, mail && im.low > 1 } };
     for (int i = 0; i < (int)ARRAY_SIZE(all); i++)
         (all[i].on ? EnableItem : DisableItem)(all[i].m, (int16_t)all[i].item);
+    CheckItem(e, I_SPELL, sh_spell);
     SetMenuItemText(l, I_UNREAD, (const uint8_t *)(h && !h->seen ? "\014Mark as Read" : "\016Mark as Unread"));
     SetMenuItemText(l, I_STAR, (const uint8_t *)(h && h->starred ? "\013Remove Star" : "\010Add Star"));
 }
@@ -1335,6 +1347,7 @@ static void command(int menu, int item)
         case I_COPY: copy_out(false); break;
         case I_PASTE: paste(); break;
         case I_ALL: sheet()->from = 0; sheet()->to = sheet()->n; break;
+        case I_SPELL: sh_spell = !sh_spell; break;
         case I_FIND: view = V_MAIL; finding = true; break;
         }
     } else if (menu == M_LETTER && view == V_MAIL) {

@@ -32,3 +32,9 @@ the fi/fl ligatures) are drawn from Inter, and each BDF says so.
 `src/gfx/font7x13b.h` is generated from `fonts/7x13B.pcf` by `tools/mkfont.py`.
 `tools/mksystem.py` turns the BDF fonts into the 'FOND', 'NFNT' and 'NGRY'
 resources of `System.rsrc` at build time (no Pillow needed for that step).
+
+## Words
+
+`words/words.txt` is from the word lists of **SCOWL** 2020.12.07 (Kevin Atkinson
+and others), put together by `tools/mkwords.py`; the terms are in
+`words/COPYRIGHT.txt`. `words/more.txt` is ours.

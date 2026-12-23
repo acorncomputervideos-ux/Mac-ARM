@@ -23,7 +23,8 @@ def resources(rf, r):
                      ("Paragraph", ["Body/0", "Title/1", "Heading/2", "Subheading/3", "Quote/4", "-", "Left/L", "Centred/E", "Right/R", "Justified/J", "-",
                                     "Single Spaced", "One and a Half", "Double Spaced", "Space After", "-", "Bullets", "Numbers", "-",
                                     "Indent More/]", "Indent Less/[", "-", "Start on a New Page"]),
-                     ("Page", ["A4", "US Letter", "-", "Narrow Margins", "Modest Margins", "Normal Margins", "Wide Margins", "-", "Page Numbers"])],
+                     ("Page", ["A4", "US Letter", "-", "Narrow Margins", "Modest Margins", "Normal Margins", "Wide Margins", "-", "Page Numbers"]),
+                     ("Spelling", ["Check As You Type", "Next Doubtful Word/;", "-", "British English", "American English"])],
                     icons.foolscap_app(), (880, 690), 6144, docs=[(b"RTF ", icons.foolscap_document())])
     rf.add(b"DITL", 129, r.ditl_res([(r.BUTTON, (90, 300, 110, 380), "OK"), (r.STATTEXT | r.DISABLED, (10, 74, 80, 384), "^0")]))
     rf.add(b"ALRT", 129, r.alrt_res(122, 400, 129))

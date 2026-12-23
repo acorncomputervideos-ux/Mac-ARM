@@ -399,7 +399,7 @@ int net_ping_reply(uint16_t seq, uint32_t *rtt_us)
 
 /* ---- UDP ----------------------------------------------------------------- */
 #define UDP_SOCKS 8
-#define UDP_QUEUE 8
+#define UDP_QUEUE 24
 #define UDP_MAX 1472
 struct udp_dgram { uint32_t ip; uint16_t port, len; uint8_t data[UDP_MAX]; };
 struct udp_sock {

@@ -203,6 +203,25 @@ front, and comes back if it quits with the bar hidden. While it is
 hidden, windows may cover the bar's strip, so a window the size of
 `GetWMgrPort`'s rectangle fills the whole screen.
 
+## Large files, piece by piece (0.995)
+
+`FSWrite` keeps a file in memory until it is closed: right for documents, not
+for a download as large as the card. `src/toolbox/nfstore.h` has another way,
+used by Magpie. A *store* is a row of files laid end to end and reached by a
+64-bit place in the row. The files get their room on the card at once and are
+then read and written anywhere, on a thread of the system's own, while the
+program goes on.
+
+| Call | What it does |
+|---|---|
+| `NFStoreNew`, `NFStoreAddFile`, `NFStoreWantFile`, `NFStoreClose` | A store and its files. An unwanted file is never made; a file with no path is padding |
+| `NFStorePrepare` | Makes the files and their folders, or sees that they are there. A file of that name and another size is left alone (`E_EXIST`) |
+| `NFStoreWrite`, `NFStoreRead`, `NFStoreHash` | Up to 16 MB at any place. A write may carry the SHA-1 the data should have, and is only done if it has it. `E_AGAIN`: too much is waiting |
+| `NFStoreDone` | The next request that is over, with its tag, its error and what it read |
+| `NFStoreRoom`, `NFSHA1` | Bytes free on a volume; a SHA-1 |
+
+When a program ends, what it had asked to be written is still written.
+
 ## Apple events
 
 An application that sets `isHighLevelEventAware` in its `SIZE` -1

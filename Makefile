@@ -100,6 +100,7 @@ $(eval $(call nf_app,PaperWings,apps/paperwings/paperwings.c,apps/paperwings/res
 $(eval $(call nf_app,NineGreens,apps/ninegreens/ninegreens.c,apps/ninegreens/resources.py))
 $(eval $(call nf_app,LostCluster,apps/lostcluster/lostcluster.c,apps/lostcluster/resources.py))
 $(eval $(call nf_app,TinCans,apps/tincans/tincans.c,apps/tincans/resources.py))
+$(eval $(call nf_app,Magpie,apps/magpie/magpie.c,apps/magpie/resources.py))
 $(eval $(call nf_app,Shoebox,apps/shoebox/shoebox.c,apps/shoebox/resources.py))
 # programs whose names on the card have a space
 TITLE_NightFair := Night Fair
@@ -114,7 +115,7 @@ TITLE_TinCans := Tin Cans
 TEST_FOLDER := Applications/Test Programs
 folder = $(if $(filter $(R68_APPS) $(BUILD)/apps68k/Hello68k %/Hello68k %/Stuck,$(1)),$(TEST_FOLDER),Applications)
 title = $(or $(TITLE_$(notdir $(1))),$(notdir $(1)))
-COMMON_APPS := Tessel Dunfermline Nimby Oompah Galley Foolscap Ledger PaperWings Letterbox Chess Paintbox Patience Parrot Lightbox Daybook Gauges Stuck Unpacker NightFair NineGreens LostCluster TinCans Shoebox
+COMMON_APPS := Magpie Tessel Dunfermline Nimby Oompah Galley Foolscap Ledger PaperWings Letterbox Chess Paintbox Patience Parrot Lightbox Daybook Gauges Stuck Unpacker NightFair NineGreens LostCluster TinCans Shoebox
 $(BUILD)/apps/Shoebox.elf: apps/shoebox/core.c apps/shoebox/core.h apps/shoebox/script.c apps/shoebox/art.h
 $(BUILD)/apps/Daybook.elf: src/toolbox/agenda.h
 $(BUILD)/apps/LostCluster.elf: apps/lostcluster/story.h
@@ -130,6 +131,7 @@ $(eval $(call nf_app,WebBrowser,apps/browser/browser.c,apps/browser/resources.py
 $(BUILD)/apps/WebBrowser: $(wildcard art/browser/*)
 $(BUILD)/apps/WebBrowser.elf: apps/browser/core.c apps/browser/style.c apps/browser/cookies.c apps/browser/core.h apps/browser/fetch.h
 $(eval $(call nf_app,Jukebox,apps/jukebox/jukebox.c,apps/jukebox/resources.py))
+$(BUILD)/apps/Magpie.elf: $(wildcard apps/magpie/*.h) src/kernel/macroman.c
 $(BUILD)/apps/Jukebox.elf: apps/jukebox/chrome.h apps/jukebox/meta.c apps/jukebox/visuals.c apps/browser/core.c apps/browser/style.c apps/browser/core.h src/media/mp3.c src/media/mp3.h src/media/mp3tab.h src/kernel/macroman.c
 # The Apple menu items (apps/da): on the card in ninefold/Apple Menu Items,
 # by the names they show (BUILD-name:card-name, a ':' for each space)
@@ -300,6 +302,10 @@ test: $(TEST_NEEDS)
 	$(HOSTCC) -std=c11 -Wall -Wextra -Isrc/include tests/host/test_fat.c src/kernel/fat.c -o $(BUILD)/tests/test_fat
 	$(BUILD)/tests/test_fat $(BUILD)/tests/fat.img > $(BUILD)/tests/fat.log || { cat $(BUILD)/tests/fat.log; exit 1; }
 	@tail -1 $(BUILD)/tests/fat.log
+	@# A card whose volume grows to fill it: the power cut after every write, then fsck.fat
+	rm -rf $(BUILD)/tests/grow && mkdir -p $(BUILD)/tests/grow
+	$(HOSTCC) -std=gnu11 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined -Isrc/include tests/host/test_cardgrow.c src/kernel/cardgrow.c src/kernel/fat.c -o $(BUILD)/tests/grow/test_cardgrow
+	sh tests/host/test_cardgrow.sh $(BUILD)/tests/grow
 	@if command -v fsck.fat >/dev/null; then fsck.fat -n $(BUILD)/tests/fat.img | tail -1; \
 	  else echo "(fsck.fat not installed: skipped)"; fi
 	@if command -v mtype >/dev/null; then mtype -i $(BUILD)/tests/fat.img "::/Written by Ninefold.txt" | tail -c 4; echo; \
@@ -465,6 +471,9 @@ test: $(TEST_NEEDS)
 	python3 tests/host/test_mail.py $(BUILD)/tests/test_mail
 	$(HOSTCC) -std=gnu11 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined -Isrc/include -Isrc -I. tests/host/test_post.c src/net/tls.c src/net/crypto.c src/net/roots.c -o $(BUILD)/tests/test_post
 	python3 tests/host/test_post.py $(BUILD)/tests/test_post
+	@# Magpie's engine and the system's large files, among trackers, helpers and peers good and bad (AddressSanitizer + UBSan)
+	$(HOSTCC) -std=gnu11 -O1 -g -Wall -Wextra -DHOST_TEST -fsanitize=address,undefined -fno-sanitize-recover=undefined -Isrc/include -Isrc -I. tests/host/test_torrent.c src/net/sha1.c -o $(BUILD)/tests/test_torrent
+	python3 tests/host/test_torrent.py $(BUILD)/tests/test_torrent $(BUILD)/tests/torrent
 	@# The browser's downloader against web servers, good and bad (AddressSanitizer + UBSan)
 	$(HOSTCC) -std=gnu11 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined -Isrc/include -Isrc -I. tests/host/test_fetch.c src/net/tls.c src/net/crypto.c src/net/roots.c -o $(BUILD)/tests/test_fetch
 	python3 tests/host/test_fetch.py $(BUILD)/tests/test_fetch

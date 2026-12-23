@@ -746,6 +746,42 @@ def tincans_app():
     return c
 
 
+def _magpie(c, dx=0.0, dy=0.0, s=1.0):
+    """A magpie looking left: black and white, with a blue wing and a long
+    green tail."""
+    p = lambda pts: [(dx + s * x, dy + s * y) for x, y in pts]  # noqa: E731
+    ink = c8(16, 18, 30)
+    c.poly(p([(19, 15), (31, 25), (29.5, 28), (17, 21)]), lin_v(dy + 15 * s, dy + 28 * s, c8(40, 110, 96), c8(18, 44, 60)), ink, w=0.7)
+    c.ellipse(dx + 14.5 * s, dy + 16 * s, 7.6 * s, 6.2 * s, lin_v(dy + 10 * s, dy + 22 * s, c8(44, 48, 70), ink), ink, w=0.7)
+    c.ellipse(dx + 13 * s, dy + 19 * s, 5.4 * s, 3.8 * s, lin_v(dy + 15 * s, dy + 23 * s, WHITE, c8(214, 220, 232)))
+    c.ellipse(dx + 9.5 * s, dy + 9 * s, 4.7 * s, 4.4 * s, lin_v(dy + 5 * s, dy + 13 * s, c8(56, 60, 84), ink), ink, w=0.7)
+    c.poly(p([(5.6, 7.6), (0.6, 10), (5.8, 11)]), c8(64, 66, 78), ink, w=0.6)
+    c.poly(p([(13, 12.5), (22, 15.5), (24, 20), (16.5, 18.5)]), lin_v(dy + 12 * s, dy + 20 * s, c8(96, 150, 236), c8(36, 70, 168)), ink, w=0.7)
+    c.ellipse(dx + 8.2 * s, dy + 8.2 * s, 1.25 * s, 1.25 * s, WHITE)
+    c.ellipse(dx + 7.9 * s, dy + 8.3 * s, 0.65 * s, 0.65 * s, ink)
+
+
+def magpie_app():
+    """Magpie: the bird on a nest, with a bright ring in it."""
+    c = Art()
+    _magpie(c, 1.0, -1.5, 0.98)
+    for x in (12, 16):
+        c.line([(x, 20.5), (x, 24)], c8(60, 60, 70), 1.1)
+    c.poly([(2, 23), (25, 23), (21, 31), (6, 31)], lin_v(23, 31, c8(196, 146, 84), c8(118, 78, 38)), c8(70, 44, 20), w=0.8)
+    for a, b in (((3, 25), (15, 29)), ((12, 24), (22, 28)), ((7, 30), (23, 24.5)), ((4, 27.5), (13, 24)), ((14, 30.5), (21, 29))):
+        c.line([a, b], c8(236, 194, 130), 0.8)
+    c.ellipse(6.5, 21.5, 2.2, 2.2, None, c8(240, 190, 50), w=1.2)
+    return c
+
+
+def torrent_doc():
+    """A .torrent file: a page with the bird on it."""
+    c = Art()
+    page(c)
+    _magpie(c, 6.5, 8, 0.62)
+    return c
+
+
 def shoebox_app():
     """Shoebox: cards standing up in an open cardboard box."""
     c = Art()

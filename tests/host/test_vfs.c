@@ -655,6 +655,29 @@ static void test_startup_files(void)
     CHECK(read_fork("/boot/config.txt", VFS_DATA, b, sizeof b) == 1);      /* hidden, not locked away */
 }
 
+static void test_random(void)           /* files written anywhere, for downloads */
+{
+    int err = 0;
+    char b[8] = "";
+    struct vfs_file *f = vfs_open_random("/boot/Safe/big.bin", 300000, true, &err);
+    CHECK(f && !err && vfs_size(f) == 300000);
+    if (!f)
+        return;
+    CHECK(vfs_seek(f, 299996) == 0 && vfs_write(f, "tail", 4) == 4 && vfs_write(f, "x", 1) < 0);
+    CHECK(vfs_seek(f, 70000) == 0 && vfs_write(f, "middle", 6) == 6);
+    CHECK(vfs_seek(f, 70003) == 0 && vfs_read(f, b, 3) == 3 && !memcmp(b, "dle", 3));
+    CHECK(vfs_delete("/boot/Safe/big.bin") == E_BUSY);
+    vfs_close(f);
+    CHECK(!vfs_open_random("/boot/Safe/big.bin", 300001, true, &err) && err == E_EXIST);
+    CHECK(!vfs_open_random("/boot/Safe/big.bin", 300001, false, &err) && err == E_RANGE);
+    CHECK(!vfs_open_random("/boot/Safe/none.bin", 5, false, &err) && err == E_NOENT);
+    f = vfs_open_random("/boot/Safe/big.bin", 300000, false, &err);
+    CHECK(f && vfs_seek(f, 299996) == 0 && vfs_read(f, b, 4) == 4 && !memcmp(b, "tail", 4));
+    if (f)
+        vfs_close(f);
+    CHECK(vfs_delete("/boot/Safe/big.bin") == 0);
+}
+
 int main(int argc, char **argv)
 {
     if (argc != 2) { fprintf(stderr, "usage: test_vfs DIR\n"); return 2; }
@@ -671,6 +694,7 @@ int main(int argc, char **argv)
     test_rename();
     test_copy();
     test_startup_files();
+    test_random();
     /* the volume as the tests left it, for fsck.fat and mtools */
     snprintf(p, sizeof p, "%s/after.img", argv[1]);
     FILE *out = fopen(p, "wb");

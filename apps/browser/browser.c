@@ -72,6 +72,7 @@ static struct bw_place sel_a, sel_b;    /* the text selected, from where to wher
 static bool has_sel;
 static char status_msg[200];
 static int hover = -1;                  /* the link under the pointer */
+static bool said;                       /* what was said matters more, until the pointer moves off it */
 
 /* the tabs, each with where it has been */
 #define HIST 32
@@ -533,7 +534,7 @@ static void draw_status(void)
         draw_grow();
         return;
     }
-    if (hover >= 0 && hover < doc.nlinks && !here()) {
+    if (hover >= 0 && hover < doc.nlinks && !here() && !said) {
         bw_url_resolve(doc.base[0] ? doc.base : page_url, doc.pool + doc.links[hover], t, sizeof t);
         s = t;
     }
@@ -803,6 +804,7 @@ static void redraw_page(void)
     draw_page();
 }
 
+static void put_clip(const char *s, int n);
 static void set_status(const char *fmt, ...)
 {
     va_list ap;
@@ -2341,6 +2343,12 @@ static void go(const char *typed, bool push, const char *post, int32_t want_scro
     go_fresh = false;
     if (source)
         typed += strlen(SOURCE);
+    if (bw_starts(typed, strlen(typed), "magnet:?")) {          /* for Magpie, which finds it on the clipboard */
+        put_clip(typed, (int)strlen(typed));
+        said = true;
+        set_status("The link has been copied. In Magpie, choose Add Link.");
+        return;
+    }
     if (loading() && ld.tab != cur && !page_f.is_post) {        /* one behind can wait */
         struct tab *t = &tabs[ld.tab];
         ksnprintf(t->want, sizeof t->want, "%s", page_f.url);
@@ -3673,6 +3681,7 @@ static void track_hover(void)
     }
     if (h != hover) {
         hover = h;
+        said = false;
         draw_status();
     }
     int b = -1;

@@ -61,6 +61,12 @@ int  fat_write(struct fat_file *f, const void *buf, uint32_t n);
 int  fat_seek(struct fat_file *f, uint32_t pos);
 uint32_t fat_size(struct fat_file *f);
 void fat_close(struct fat_file *f);
+/* Make a file open for writing at least `size` bytes long, all of it at
+ * once: what is new holds whatever was on the card. Then find where every
+ * part of it lies, so that a seek costs nothing however long it is. While
+ * such a file is open it can't be deleted or replaced (E_BUSY), and writes
+ * inside it leave its folder alone: only its data moves. */
+int  fat_reserve(struct fat_file *f, uint32_t size);
 
 int fat_mkdir(struct fat_vol *v, const char *path);
 int fat_unlink(struct fat_vol *v, const char *path);

@@ -219,6 +219,11 @@ the SD card. There is no Linux underneath, and it is not SheepShaver.
 > Since 0.71 a stress test opens all 14 bundled programs together and
 > quits them, round after round, checking that memory comes back
 > ([docs/COMPAT.md](docs/COMPAT.md#many-programs-at-once-the-stress-test)).
+> New in 0.995: **Magpie**, a BitTorrent program: .torrent files and magnet
+> links, fetched from many people at once and shared with them
+> ([docs/MAGPIE.md](docs/MAGPIE.md)); and the disk now **fills the whole SD
+> card** the first time Ninefold starts ([docs/STORAGE.md](docs/STORAGE.md#a-disk-that-fills-its-card-0995)).
+>
 > New in 0.994: **Force Quit** (Command-Option-Escape), and a program that
 > stops answering no longer stops the others
 > ([docs/DESKTOP.md](docs/DESKTOP.md#force-quit-0994)). File ▸ Quit works

@@ -727,6 +727,51 @@ struct vfs_file *vfs_open(const char *path, enum vfs_fork fork, int *err)
     return f;
 }
 
+struct vfs_file *vfs_open_random(const char *path, uint32_t size, bool make, int *err)
+{
+    struct vfs_volume *v;
+    const char *rel;
+    struct vfs_file *f = NULL;
+    int r = vfs_resolve(path, &v, &rel);
+    if (!r && v->kind != VFS_FAT)
+        r = E_RDONLY;
+    if (!r && !(f = kzalloc(sizeof *f)))
+        r = E_NOMEM;
+    if (!r) {
+        f->kind = VFS_FAT;
+        f->fat = fat_open(v->fat, rel, FAT_O_READ | FAT_O_WRITE | (make ? FAT_O_CREATE : 0), &r);
+        if (f->fat && fat_size(f->fat) != size && (!make || fat_size(f->fat)))
+            r = make ? E_EXIST : E_RANGE;       /* someone else's: it is left alone */
+        if (f->fat && !r)
+            r = fat_reserve(f->fat, size);
+        f->len = size;
+        if (r) {
+            if (f->fat)
+                fat_close(f->fat);
+            kfree(f);
+            f = NULL;
+        } else {
+            track(f, v->fat);
+        }
+    }
+    if (err)
+        *err = r;
+    return f;
+}
+
+int vfs_write(struct vfs_file *f, const void *buf, uint32_t n)
+{
+    if (f->kind != VFS_FAT || f->mem || f->base)
+        return E_RDONLY;
+    int r = fat_seek(f->fat, (uint32_t)f->pos);
+    if (r < 0)
+        return r;
+    r = fat_write(f->fat, buf, n);
+    if (r > 0)
+        f->pos += (uint32_t)r;
+    return r;
+}
+
 int vfs_read(struct vfs_file *f, void *buf, uint32_t n)
 {
     if (f->kind != VFS_FAT)

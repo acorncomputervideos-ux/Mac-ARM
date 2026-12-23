@@ -15,6 +15,7 @@
 
 /* ---- shims for the kernel services fat.c uses ---- */
 static FILE *img;
+static int nwrites;
 int blk_read(struct blockdev *d, uint64_t lba, uint32_t count, void *buf)
 {
     if (lba + count > d->nblocks) return E_RANGE;
@@ -24,6 +25,7 @@ int blk_read(struct blockdev *d, uint64_t lba, uint32_t count, void *buf)
 int blk_write(struct blockdev *d, uint64_t lba, uint32_t count, const void *buf)
 {
     if (!d->writable) return E_RDONLY;
+    nwrites++;
     if (lba + count > d->nblocks) return E_RANGE;
     fseek(img, (long)(lba * 512), SEEK_SET);
     return fwrite(buf, 512, count, img) == count ? 0 : E_IO;
@@ -275,6 +277,64 @@ int main(int argc, char **argv)
     if (f) fat_close(f);
     CHECK(fat_stat(v, "/Similar/Picture again.jpeg", &d) == 0 && !strcmp(d.short_name, "PICTUR~5.JPE"));
     CHECK(list(v, "/Similar") == 150);
+    printf("    ok\n");
+
+    /* room for a large file at once, among holes, then written in any order */
+    printf("reserving:\n");
+    uint32_t cb = fat_cluster_bytes(v);
+    for (int i = 0; i < 60; i++) {      /* holes: every other file goes */
+        snprintf(nm, sizeof nm, "/Similar/hole %d", i);
+        f = fat_open(v, nm, FAT_O_WRITE | FAT_O_CREATE, &err);
+        CHECK(f && fat_write(f, big, cb * (uint32_t)(1 + i % 3)) > 0);
+        fat_close(f);
+    }
+    for (int i = 0; i < 60; i += 2) {
+        snprintf(nm, sizeof nm, "/Similar/hole %d", i);
+        CHECK(fat_unlink(v, nm) == 0);
+    }
+    int64_t room = fat_free_bytes(v);
+    uint32_t want = 9000001;
+    f = fat_open(v, "/Reserved.bin", FAT_O_READ | FAT_O_WRITE | FAT_O_CREATE, &err);
+    CHECK(f && fat_write(f, big, 5000) == 5000);                /* what it held stays */
+    nwrites = 0;
+    CHECK(fat_reserve(f, want) == 0 && fat_size(f) == want);
+    printf("    %u bytes in %d writes\n", want, nwrites);
+    CHECK(nwrites < 700);                                      /* some 140 sectors of the FAT, each copy, and links between them */
+    CHECK(fat_free_bytes(v) == room - (int64_t)((want + cb - 1) / cb) * cb);
+    char *model = malloc(want);
+    CHECK(fat_seek(f, 0) == 0 && fat_read(f, model, want) == (int)want && !memcmp(model, big, 5000));
+    unsigned seed = 7;
+    for (int i = 0; i < 3000; i++) {
+        seed = seed * 1103515245 + 12345;
+        uint32_t at = (uint32_t)((uint64_t)(seed >> 1) * want >> 31), k = (seed >> 7) % 40000;
+        k = MIN(k, want - at);
+        nwrites = 0;
+        CHECK(fat_seek(f, at) == 0 && (k == 0 || fat_write(f, big + i, k) == (int)k));
+        CHECK(nwrites <= (int)(k / cb) + 4);                    /* its data, and nothing else */
+        memcpy(model + at, big + i, k);
+    }
+    CHECK(fat_seek(f, want - 10) == 0 && fat_write(f, big, 100) == 10 && fat_write(f, big, 1) == E_RANGE);
+    memcpy(model + want - 10, big, 10);
+    CHECK(fat_unlink(v, "/Reserved.bin") == E_BUSY);
+    CHECK(!fat_open(v, "/Reserved.bin", FAT_O_WRITE | FAT_O_TRUNC, &err) && err == E_BUSY);
+    CHECK(fat_rename(v, "/Reserved.bin", "/New Folder/Reserved too.bin") == 0);
+    CHECK(fat_seek(f, 77777) == 0 && fat_write(f, "moved", 5) == 5);
+    memcpy(model + 77777, "moved", 5);
+    fat_close(f);
+    s = slurp(v, "/New Folder/Reserved too.bin", &n);
+    CHECK(s && n == want && !memcmp(s, model, want));
+    free(s);
+    free(model);
+    f = fat_open(v, "/Too much.bin", FAT_O_WRITE | FAT_O_CREATE, &err);
+    room = fat_free_bytes(v);
+    CHECK(f && fat_reserve(f, (uint32_t)room + 1) == E_NOSPC && fat_free_bytes(v) == room);
+    CHECK(fat_reserve(f, (uint32_t)room) == 0 && fat_free_bytes(v) == 0);
+    fat_close(f);
+    CHECK(fat_unlink(v, "/Too much.bin") == 0 && fat_free_bytes(v) == room);
+    for (int i = 1; i < 60; i += 2) {
+        snprintf(nm, sizeof nm, "/Similar/hole %d", i);
+        CHECK(fat_unlink(v, nm) == 0);
+    }
     printf("    ok\n");
 
     printf("%lld KB free at end\n", (long long)(fat_free_bytes(v) / 1024));

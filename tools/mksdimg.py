@@ -44,10 +44,18 @@ class SparseImage:
 def put(img, lba, data):
     img.write(lba * SECTOR, bytes(data))
 
-def fat32_format(img, first, count, label, tree=None):
+def fat32_format(img, first, count, label, tree=None, room=0):
+    """room: sectors the volume may grow to later (src/kernel/cardgrow.c); its FATs are
+    made long enough for them now, and sector 8 says that it may."""
     rsvd, nfats = 32, 2
     spc = 1 if count < 532480 else 8 if count < 16777216 else 16 if count < 33554432 else 32
     fatsz = -(-(count - rsvd) // ((256 * spc + nfats) // 2))
+    if room:
+        spc = 8
+        fatsz = -(-(room // spc + 2) // 1024) * 8
+        note = bytearray(SECTOR)
+        note[:16] = b"NINEFOLD GROWS\0\0"
+        put(img, first + 8, note)
     clusters = (count - rsvd - nfats * fatsz) // spc
     assert clusters >= 65525, "partition too small for FAT32"
     lab = label.upper().encode("ascii")[:11].ljust(11, b" ")
@@ -476,6 +484,17 @@ def sample_tree():
         },
     }
 
+def build_card(img, total, label, tree, room):
+    """The card that is given out: its FAT32 volume comes last, and takes up
+    the rest of the card when Ninefold first starts from it."""
+    scr_first, scr_count = 2048, 16384
+    fat_first = scr_first + scr_count
+    mbr = bytearray(SECTOR)
+    mbr[446:446 + 32] = (mbr_entry(0x80, 0x0C, fat_first, total - fat_first) + mbr_entry(0, 0xDA, scr_first, scr_count))
+    mbr[510:512] = b"\x55\xAA"
+    put(img, 0, mbr)
+    fat32_format(img, fat_first, total - fat_first, label, tree, room)
+
 def hfs_header(img, first, name, plus=False):
     b = bytearray(SECTOR)
     if plus:
@@ -561,6 +580,7 @@ def main():
     ap.add_argument("--label", default="NINEBOOT")
     ap.add_argument("--sample", action="store_true", help="add the demo files")
     ap.add_argument("--add", action="append", default=[], metavar="SRC[=DEST]")
+    ap.add_argument("--grows-to-gb", type=int, default=0, help="lay the card out so that Ninefold can make it this large")
     a = ap.parse_args()
     tree = sample_tree() if a.sample else {}
     for spec in a.add:
@@ -570,7 +590,10 @@ def main():
         ap.error("the APM layout has no FAT32 volume to add files to")
     total = a.size_mb * 1024 * 1024 // SECTOR
     img = SparseImage(a.out, total)
-    {"mbr": build_mbr, "gpt": build_gpt, "apm": build_apm}[a.scheme](img, total, a.label, tree)
+    if a.grows_to_gb:
+        build_card(img, total, a.label, tree, a.grows_to_gb * 2 * 1000 * 1000 * 1000 // 1024)
+    else:
+        {"mbr": build_mbr, "gpt": build_gpt, "apm": build_apm}[a.scheme](img, total, a.label, tree)
     img.close()
     print(f"{a.out}: {a.size_mb} MB, {a.scheme.upper()}")
 

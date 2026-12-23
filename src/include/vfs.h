@@ -117,6 +117,15 @@ int vfs_seek(struct vfs_file *f, uint64_t pos);
 uint64_t vfs_size(struct vfs_file *f);
 void vfs_close(struct vfs_file *f);
 
+/* A file to read and write anywhere in, on a writable FAT volume (0.995):
+ * made if `make`, to hold `size` bytes, which take up their room on the
+ * card at once (what is not yet written holds whatever was there);
+ * otherwise it must be there with that size (E_RANGE if not). A file with
+ * something else in it is never made longer or shorter: E_EXIST.
+ * While it is open it can be moved, but not deleted or replaced. */
+struct vfs_file *vfs_open_random(const char *path, uint32_t size, bool make, int *err);
+int vfs_write(struct vfs_file *f, const void *buf, uint32_t n);        /* never past its end */
+
 /* Read a whole file's data fork (at most `max` bytes) into a kmalloc'd
  * buffer with a terminating NUL after the data. */
 int vfs_read_file(const char *path, void **buf, uint32_t *len, uint32_t max);

@@ -17,6 +17,7 @@
 #include "sdhci.h"
 #include "timer.h"
 #include "vfs.h"
+#include "cardgrow.h"
 #include "settings.h"
 #include "usb.h"
 #include "clock.h"
@@ -116,6 +117,13 @@ static void storage_thread(void *arg)
             sd_info.clock_hz / 1000, sd_info.base_clock_hz / 1000000, (timer_us() - t0) / 1000);
 
     partition_scan(disk_reader, sd, sd->nblocks, &storage.parts);
+    int grown = card_grow(sd);              /* a new card: its volume takes up all of it */
+    if (grown > 0) {
+        kprintf("sd: the volume now fills the card: %d MB more\n", grown);
+        partition_scan(disk_reader, sd, sd->nblocks, &storage.parts);
+    } else if (grown < 0) {
+        kprintf("sd: the volume couldn't be made larger (error %d)\n", grown);
+    }
     kprintf("sd: partition map: %s, %d partition(s)\n",
             part_scheme_name(storage.parts.scheme), storage.parts.n);
     struct blockdev *scratch = NULL;

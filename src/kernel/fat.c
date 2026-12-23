@@ -37,6 +37,7 @@ struct fat_vol {
     bool fsinfo_dirty;
     bool writable;
     char label[12];
+    struct fat_file *mapped;     /* files that fat_reserve was called for */
     uint8_t sec[BLOCK_SIZE];     /* scratch sector, used under lock */
 };
 
@@ -47,6 +48,9 @@ struct fat_file {
     uint32_t cur_clus, cur_n;    /* cluster number of cluster index cur_n */
     int flags;
     uint16_t wdate, wtime;
+    struct run { uint32_t n, clus; } *run;   /* fat_reserve: cluster index n on is at clus on... */
+    uint32_t nruns;
+    struct fat_file *next_mapped;
 };
 
 /* ------------------------------------------------------------ helpers */
@@ -802,27 +806,25 @@ void fat_set_writable(struct fat_vol *v, bool rw)
 
 int64_t fat_free_bytes(struct fat_vol *v)
 {
+    int64_t r = -1;
     mutex_lock(&v->lock);
-    if (v->free_count == 0xFFFFFFFF) {
-        /* Count free clusters once, reading the FAT in 32 KiB chunks. */
-        enum { CH = 64 };
-        uint8_t *buf = kmalloc(CH * BLOCK_SIZE);
-        uint32_t n = 0, c = 0, total = v->nclusters + 2;
-        for (uint32_t s = 0; buf && s < v->fat_sz && c < total; s += CH) {
-            uint32_t cnt = MIN((uint32_t)CH, v->fat_sz - s);
-            if (blk_read(v->dev, v->reserved + s, cnt, buf)) {
-                n = 0xFFFFFFFF;
-                break;
-            }
-            for (uint32_t i = 0; i < cnt * (BLOCK_SIZE / 4) && c < total; i++, c++)
-                if (c >= 2 && (rd32(buf + i * 4) & 0x0FFFFFFF) == 0)
-                    n++;
+    if (v->free_count == 0xFFFFFFFF) {          /* count them, 64 KB of the FAT at a time */
+        enum { MANY = 128 };
+        uint8_t *b = kmalloc(MANY * BLOCK_SIZE);
+        uint32_t n = 0, end = v->nclusters + 2, c = 0;
+        bool bad = !b;
+        while (c < end && !bad) {
+            uint32_t s = c / 128, k = MIN((end - c + 127) / 128, (uint32_t)MANY);
+            bad = blk_read(v->dev, v->reserved + s, k, b) != 0;
+            for (uint32_t i = 0; i < k * 128 && c < end; i++, c++)
+                n += c >= 2 && !(rd32(b + i * 4) & 0x0FFFFFFF);
         }
-        kfree(buf);
-        if (buf)
+        kfree(b);
+        if (!bad)
             v->free_count = n;
     }
-    int64_t r = v->free_count == 0xFFFFFFFF ? -1 : (int64_t)v->free_count * cbytes(v);
+    if (v->free_count != 0xFFFFFFFF)
+        r = (int64_t)v->free_count * cbytes(v);
     mutex_unlock(&v->lock);
     return r;
 }
@@ -864,6 +866,15 @@ int fat_list(struct fat_vol *v, const char *path,
 }
 
 /* ------------------------------------------------------------ files */
+
+/* Is this chain one that fat_reserve has found its way through? */
+static bool is_mapped(struct fat_vol *v, uint32_t first)
+{
+    for (struct fat_file *f = v->mapped; f; f = f->next_mapped)
+        if (first && f->first == first)
+            return true;
+    return false;
+}
 
 static int file_update_entry(struct fat_file *f)
 {
@@ -918,6 +929,10 @@ struct fat_file *fat_open(struct fat_vol *v, const char *path, int flags, int *e
         r = E_RDONLY;
         goto out;
     }
+    if (wr && is_mapped(v, d->cluster)) {
+        r = E_BUSY;
+        goto out;
+    }
     f = kzalloc(sizeof *f);
     if (!f) {
         r = E_NOMEM;
@@ -960,6 +975,18 @@ static int file_clus(struct fat_file *f, uint32_t pos, bool grow, uint32_t *out)
     struct fat_vol *v = f->v;
     uint32_t n = pos / cbytes(v);
     int r;
+    if (f->run) {
+        uint32_t lo = 0, hi = f->nruns;
+        while (hi - lo > 1) {
+            uint32_t mid = (lo + hi) / 2;
+            if (f->run[mid].n <= n)
+                lo = mid;
+            else
+                hi = mid;
+        }
+        *out = f->run[lo].clus + (n - f->run[lo].n);
+        return 0;
+    }
     if (!f->first) {
         if (!grow)
             return E_IO;
@@ -1055,6 +1082,11 @@ int fat_write(struct fat_file *f, const void *buf, uint32_t n)
         f->pos = f->size;
     if ((uint64_t)f->pos + n > 0xFFFFFFFFull)
         n = 0xFFFFFFFFu - f->pos;
+    if (f->run) {                       /* reserved: inside it, and only its data */
+        n = f->pos >= f->size ? 0 : MIN(n, f->size - f->pos);
+        r = n ? file_io(f, (uint8_t *)buf, n, true) : E_RANGE;
+        goto out;
+    }
     r = file_io(f, (uint8_t *)buf, n, true);
     if (r > 0 || n == 0) {
         if (f->pos > f->size)
@@ -1082,8 +1114,170 @@ uint32_t fat_size(struct fat_file *f) { return f->size; }
 
 void fat_close(struct fat_file *f)
 {
-    if (f)
-        kfree(f);
+    if (!f)
+        return;
+    if (f->run) {
+        mutex_lock(&f->v->lock);
+        for (struct fat_file **p = &f->v->mapped; *p; p = &(*p)->next_mapped)
+            if (*p == f) {
+                *p = f->next_mapped;
+                break;
+            }
+        mutex_unlock(&f->v->lock);
+        kfree(f->run);
+    }
+    kfree(f);
+}
+
+/* One sector of the FAT, being changed: written to every copy at once. */
+struct fatsec { uint32_t s; bool dirty; uint8_t b[BLOCK_SIZE]; };
+
+static int fatsec_flush(struct fat_vol *v, struct fatsec *t)
+{
+    int r = 0;
+    for (uint32_t k = 0; t->dirty && k < v->nfats && !r; k++)
+        r = blk_write(v->dev, v->reserved + k * v->fat_sz + t->s, 1, t->b);
+    t->dirty = false;
+    return r;
+}
+
+static int fatsec_at(struct fat_vol *v, struct fatsec *t, uint32_t c)
+{
+    uint32_t s = c * 4 / BLOCK_SIZE;
+    if (t->s == s)
+        return 0;
+    int r = fatsec_flush(v, t);
+    t->s = 0xFFFFFFFF;
+    if (!r)
+        r = blk_read(v->dev, v->reserved + s, 1, t->b);
+    if (!r)
+        t->s = s;
+    return r;
+}
+
+/* `want` more clusters after `last` (0: a new chain, from *first). A
+ * sector of the FAT is read and written once however many are found in
+ * it. If the card fills up or fails, those taken are given back. */
+static int chain_grow(struct fat_vol *v, uint32_t last, uint32_t want, uint32_t *first)
+{
+    struct fatsec *t = kmalloc(2 * sizeof *t), *u = t + 1;     /* where we look; where the last one found is */
+    if (!t)
+        return E_NOMEM;
+    t->s = u->s = 0xFFFFFFFF;
+    t->dirty = u->dirty = false;
+    uint32_t c = clus_ok(v, v->next_free) ? v->next_free : 2, prev = 0, head = 0, got = 0;
+    int r = 0;
+    for (uint32_t n = 0; n < v->nclusters && got < want; n++) {
+        if ((r = fatsec_at(v, t, c)))
+            break;
+        uint8_t *e = t->b + c * 4 % BLOCK_SIZE;
+        if (!(rd32(e) & 0x0FFFFFFF)) {
+            wr32(e, (rd32(e) & 0xF0000000) | EOC_MARK);
+            t->dirty = true;
+            if (prev && prev * 4 / BLOCK_SIZE == t->s) {
+                uint8_t *q = t->b + prev * 4 % BLOCK_SIZE;
+                wr32(q, (rd32(q) & 0xF0000000) | c);
+            } else if (prev) {          /* the one before is in a sector already written */
+                if ((r = fatsec_at(v, u, prev)))
+                    break;
+                uint8_t *q = u->b + prev * 4 % BLOCK_SIZE;
+                wr32(q, (rd32(q) & 0xF0000000) | c);
+                u->dirty = true;
+                if ((r = fatsec_flush(v, u)))
+                    break;
+                u->s = 0xFFFFFFFF;
+            }
+            if (!head)
+                head = c;
+            prev = c;
+            got++;
+        }
+        if (++c >= v->nclusters + 2)
+            c = 2;
+    }
+    int w = fatsec_flush(v, t);
+    r = r ? r : w ? w : got < want ? E_NOSPC : 0;
+    kfree(t);
+    if (got && v->free_count != 0xFFFFFFFF)
+        v->free_count -= MIN(got, v->free_count);
+    if (got) {
+        v->next_free = c;
+        v->fsinfo_dirty = true;
+    }
+    if (!r && last)
+        r = fat_set(v, last, head);
+    if (r && head)
+        chain_free(v, head);
+    *first = head;
+    return r;
+}
+
+int fat_reserve(struct fat_file *f, uint32_t size)
+{
+    struct fat_vol *v = f->v;
+    if (!(f->flags & FAT_O_WRITE))
+        return E_RDONLY;
+    mutex_lock(&v->lock);
+    int r = 0;
+    uint32_t cb = cbytes(v), need = size / cb + (size % cb != 0), have = 0, last = 0, next, cap = 0;
+    struct run *run = NULL;
+    uint32_t nruns = 0;
+    if (!v->writable)
+        r = E_RDONLY;
+    else if (f->run)
+        r = E_BUSY;
+    for (int pass = 0; !r && pass < 2; pass++) {
+        have = last = nruns = 0;
+        for (uint32_t c = f->first; clus_ok(v, c) && have <= v->nclusters; c = next) {
+            if (!nruns || c != last + 1) {
+                if (nruns == cap) {
+                    uint32_t ncap = cap ? cap * 2 : 64;
+                    struct run *nr = kmalloc(ncap * sizeof *nr);
+                    if (!nr) {
+                        r = E_NOMEM;
+                        break;
+                    }
+                    if (nruns)
+                        memcpy(nr, run, nruns * sizeof *nr);
+                    kfree(run);
+                    run = nr;
+                    cap = ncap;
+                }
+                run[nruns++] = (struct run){ have, c };
+            }
+            last = c;
+            have++;
+            if ((r = fat_get(v, c, &next)))
+                break;
+        }
+        if (r || have >= need)
+            break;
+        if (pass) {
+            r = E_IO;
+            break;
+        }
+        uint32_t head;
+        r = chain_grow(v, last, need - have, &head);
+        if (!r && !f->first)
+            f->first = f->cur_clus = head;
+    }
+    if (!r && size > f->size) {
+        f->size = size;
+        now_dos(&f->wdate, &f->wtime);
+        r = file_update_entry(f);
+    }
+    int s = v->writable ? fsinfo_flush(v) : 0;
+    r = r ? r : s;
+    if (r || !nruns) {
+        kfree(run);
+    } else {
+        f->run = run;
+        f->nruns = nruns;
+        f->next_mapped = v->mapped;
+        v->mapped = f;
+    }
+    mutex_unlock(&v->lock);
+    return r;
 }
 
 /* ------------------------------------------------------------ mkdir / unlink */
@@ -1187,6 +1381,10 @@ int fat_unlink(struct fat_vol *v, const char *path)
     }
     if (d->attr & FAT_ATTR_RO) {
         r = E_RDONLY;
+        goto out;
+    }
+    if (is_mapped(v, d->cluster)) {
+        r = E_BUSY;                     /* somebody is writing in it, and knows where it lies */
         goto out;
     }
     if (d->attr & FAT_ATTR_DIR) {

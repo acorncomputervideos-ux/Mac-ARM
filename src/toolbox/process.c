@@ -47,6 +47,7 @@
 #include "toolbox/spell.h"
 #include "toolbox/nf3d.h"
 #include "toolbox/nfnet.h"
+#include "toolbox/nfstore.h"
 #include "toolbox/nfdrag.h"
 #include "mac68k/mac68k.h"
 #include "elfload.h"
@@ -712,6 +713,7 @@ static void reap(int p)
     snd_owner_ended((uint32_t)p + 1);           /* its sounds stop before its heap goes */
     nm_drop(p);                                 /* and its notifications go */
     nfsys_owner_ended(p);                       /* pictures it had open */
+    nfstore_owner_ended((uint32_t)p + 1);       /* its large files are finished and closed */
     nfnet_owner_ended((uint32_t)p + 1);         /* its connections are closed */
     for (int i = 0; i < nowned;) {
         if (owned[i].p != p) {

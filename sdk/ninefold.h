@@ -45,6 +45,7 @@
 #include "toolbox/nf3d.h"
 #include "toolbox/spell.h"
 #include "toolbox/nfnet.h"
+#include "toolbox/nfstore.h"
 #include "toolbox/nfdrag.h"
 #include "toolbox/scrap.h"
 #include "toolbox/picture.h"

@@ -114,6 +114,7 @@ static bool fs_put(int at, int cut, const struct fs_run *r, int n, int kind)
     memcpy(fs.p + at, r->p, (size_t)n * 2);
     return true;
 }
+#include "apps/foolscap/shots.h"
 static bool fs_can(int way) { return way < 0 ? fs_now > 0 : fs_now < fs_nrec; }
 static bool fs_undo(int way, int *a, int *b)    /* -1 back, 1 forward; *a to *b is what came */
 {
@@ -282,7 +283,7 @@ static int fs_words(int a, int b)
 }
 
 /* ---- lines and pages ---- */
-struct fs_line { int from; int16_t page, y, x, w; uint16_t gaps, num; uint8_t asc, h; };
+struct fs_line { int from; int16_t page, y, x, w; uint16_t gaps, num; int16_t asc, h; };
 static struct fs_line fs_lines[FS_MAX + 1];
 static int fs_nlines, fs_pages;
 static int (*fs_width)(int look, int c);                        /* the program says how wide a character is */
@@ -290,7 +291,26 @@ static void (*fs_height)(int look, int *asc, int *desc);        /* and how tall 
 
 static int fs_left(int p) { return (p >> 6 & 7) * FS_TAB + (p & FP_LIST ? FS_LIST : 0); }
 static int fs_avail(int p) { return fs_page.w - 2 * fs_page.margin - fs_left(p) - ((p & FP_STYLE) >> 10 == FS_QUOTE ? FS_TAB : 0); }
-static int fs_step(int left, int x, int i) { return fs.t[i] == '\t' ? FS_TAB - (left + x) % FS_TAB : fs_width(fs.l[i], (uint8_t)fs.t[i]); }
+/* The size of the picture that character i is, in a paragraph of kind p: never larger than the page allows. */
+static void fs_shown(int i, int p, int *w, int *h)
+{
+    const struct fs_use *u = fs_use_at(i);
+    int most = fs_avail(p), tall = fs_page.h - 2 * fs_page.margin;
+    *w = u ? u->w : 16, *h = u ? u->h : 16;
+    if (*w > most)
+        *h = MAX(*h * most / *w, 1), *w = most;
+    if (*h > tall)
+        *w = MAX(*w * tall / *h, 1), *h = tall;
+}
+static int fs_step(int p, int x, int i)
+{
+    if (fs.t[i] == FS_PIC) {
+        int w, h;
+        fs_shown(i, p, &w, &h);
+        return w;
+    }
+    return fs.t[i] == '\t' ? FS_TAB - (fs_left(p) + x) % FS_TAB : fs_width(fs.l[i], (uint8_t)fs.t[i]);
+}
 static int fs_to(int k) { return k + 1 < fs_nlines ? fs_lines[k + 1].from : fs.n; }
 static int fs_extra(int k)              /* to share between the gaps of a line filled out to both edges */
 {
@@ -315,18 +335,20 @@ static void fs_layout(void)
         for (int k = in + 1; k < 8; k++)
             count[k] = 0;
         while (i <= end) {
-            int x = 0, vis = 0, brk = -1, at_brk = 0, q, gaps = 0, w, next, asc = 0, desc = 0;
+            int x = 0, vis = 0, brk = -1, at_brk = 0, q, gaps = 0, w, next, asc = 0, desc = 0, words;
             for (q = i; q < end; q++) {
-                int c = (uint8_t)fs.t[q], cw = fs_step(left, x, q);
+                int c = (uint8_t)fs.t[q], cw = fs_step(p, x, q);
                 if (c == ' ') {
                     x += cw;
                     brk = q + 1, at_brk = vis;
                     continue;
                 }
+                if (c == FS_PIC && x)
+                    brk = q, at_brk = vis;
                 if (x + cw > avail && q > i)
                     break;
                 vis = x += cw;
-                if (c == '-' || c == '\t' || c == 0xd0 || c == 0xd1)
+                if (c == '-' || c == FS_PIC || c == '\t' || c == 0xd0 || c == 0xd1)
                     brk = q + 1, at_brk = vis;
             }
             if (q == end)
@@ -338,17 +360,29 @@ static void fs_layout(void)
             int seen = next;            /* past the last that shows */
             while (seen > i && (fs.t[seen - 1] == ' ' || fs.t[seen - 1] == '\n'))
                 seen--;
+            int pic = -1;
             for (int k = i, was = -1; k < next; k++) {
                 if (fs.l[k] != was && (fs.t[k] != '\n' || k == i)) {
                     int a, d;
                     fs_height(was = fs.l[k], &a, &d);
                     asc = MAX(asc, a), desc = MAX(desc, d);
                 }
+                if (fs.t[k] == FS_PIC)
+                    pic = k;
                 if (k < seen)
                     gaps = fs.t[k] == '\t' ? 0 : gaps + (fs.t[k] == ' ');
             }
+            words = asc + desc;
+            for (int k = i; k <= pic; k++)      /* pictures stand on the line the letters stand on */
+                if (fs.t[k] == FS_PIC) {
+                    int pw, ph;
+                    fs_shown(k, p, &pw, &ph);
+                    asc = MAX(asc, ph);
+                    if (pic == i && next >= end)
+                        desc = 0;               /* alone: nothing hangs below */
+                }
             int h = asc + desc, sp = (p & FP_SPACING) >> 2;
-            h = sp == 1 ? h * 3 / 2 : sp == 2 ? h * 2 : h;
+            h += sp == 1 ? words / 2 : sp == 2 ? words : 0;
             if (y + asc + desc > bottom && y > fs_page.margin) {
                 page++, y = fs_page.margin;
                 if (fs_nlines == first && before >= 0 && fs_lines[before].y > fs_page.margin && fs_lines[before].page == page - 1)
@@ -361,7 +395,7 @@ static void fs_layout(void)
             int al = p & FP_ALIGN;
             bool top = fs_nlines == first;
             fs_lines[fs_nlines++] = (struct fs_line){ i, (int16_t)page, (int16_t)y, (int16_t)(left + (al == 1 ? (avail - w) / 2 : al == 2 ? avail - w : 0)),
-                (int16_t)w, (uint16_t)gaps, (uint16_t)(top && (p & FP_LIST) == FP_NUMBERS ? count[in] : 0), (uint8_t)asc, (uint8_t)MIN(h, 255) };
+                (int16_t)w, (uint16_t)gaps, (uint16_t)(top && (p & FP_LIST) == FP_NUMBERS ? count[in] : 0), (int16_t)asc, (int16_t)h };
             y += h;
             i = next;
         }
@@ -388,14 +422,14 @@ static int fs_line_of(int pos)
 static int fs_along(int k, int pos, int x)
 {
     const struct fs_line *l = &fs_lines[k];
-    int to = fs_to(k), extra = fs_extra(k), at = l->x, gap = 0, left = fs_left(fs.p[fs_end(l->from)]), natural = 0, tab = l->from;
+    int to = fs_to(k), extra = fs_extra(k), at = l->x, gap = 0, p = fs.p[fs_end(l->from)], natural = 0, tab = l->from;
     for (int i = l->from; extra && i < to; i++)
         if (fs.t[i] == '\t')
             tab = i + 1;                /* only what follows the last tab is spread out */
     for (int i = l->from; i < to; i++) {
         if (i == pos)
             return at;
-        int w = fs_step(left, natural, i);
+        int w = fs_step(p, natural, i);
         natural += w;
         if (fs.t[i] == ' ' && i >= tab && gap < l->gaps && extra)
             w += extra * (gap + 1) / l->gaps - extra * gap / l->gaps, gap++;
@@ -447,6 +481,20 @@ static void fs_num(struct fs_out *o, const char *word, int v)
     while (v /= 10);
     while (k)
         fs_ch(o, t[--k]);
+}
+static void fs_write_shot(struct fs_out *o, const struct fs_use *u)
+{
+    const struct fs_file *f = &fs_files[u->file];
+    fs_say(o, f->jpeg ? "{\\pict\\jpegblip" : "{\\pict\\pngblip");
+    fs_num(o, "\\picw", f->w), fs_num(o, "\\pich", f->h);
+    fs_num(o, "\\picwgoal", u->w * 20), fs_num(o, "\\pichgoal", u->h * 20);
+    for (int i = 0; i < f->len; i++) {
+        uint8_t b = fs_art[f->at + i];
+        if (i % 64 == 0)
+            fs_ch(o, '\n');
+        fs_ch(o, "0123456789abcdef"[b >> 4]), fs_ch(o, "0123456789abcdef"[b & 15]);
+    }
+    fs_ch(o, '}');
 }
 /* a to b as RTF; its length, or -1: more than cap. `whole`: the paper too. */
 static int fs_write_rtf(char *s, int cap, int a, int b, bool whole)
@@ -551,13 +599,15 @@ static int fs_write_rtf(char *s, int cap, int a, int b, bool whole)
         }
         if (c == '\n')
             fs_say(&o, "\\par\n");
+        else if (c == FS_PIC && fs_use_at(i))
+            fs_write_shot(&o, fs_use_at(i));
         else if (c == '\t')
             fs_say(&o, "\\tab ");
         else if (c == '\\' || c == '{' || c == '}')
             fs_ch(&o, '\\'), fs_ch(&o, (char)c);
-        else if (c < 0x80)
+        else if (c < 0x80 && c != FS_PIC)
             fs_ch(&o, (char)c);
-        else
+        else if (c >= 0x80)
             fs_num(&o, "\\u", (int16_t)tk_roman[c - 128]), fs_say(&o, " ?");
     }
     fs_say(&o, "}\n");
@@ -565,7 +615,7 @@ static int fs_write_rtf(char *s, int cap, int a, int b, bool whole)
 }
 
 /* ---- rich text, in ---- */
-enum { FD_TEXT, FD_SKIP, FD_FONTS, FD_COLOURS, FD_STYLES, FD_LISTS, FD_OVERRIDES, FD_FOOTER };
+enum { FD_TEXT, FD_SKIP, FD_FONTS, FD_COLOURS, FD_STYLES, FD_LISTS, FD_OVERRIDES, FD_FOOTER, FD_PICT };
 struct fs_state { uint16_t look; uint8_t align, spacing, list, style, dest, uc; bool gap, newpage, hidden, hangs; int left; };
 struct fs_in {
     struct fs_state st[64];
@@ -581,6 +631,7 @@ struct fs_in {
     char name[48];
     int nname, skip, high, deff, cp, row;
     bool brk, lost, footer, newpage;
+    struct { int depth, w, h, sx, sy, nib; bool ok; } pic;      /* the one being read */
 };
 static bool fs_has(const char *s, const char *w)        /* w somewhere in s, whichever case */
 {
@@ -704,6 +755,29 @@ static void fs_char(struct fs_in *in, uint32_t u)       /* a character met in th
         if ((uint8_t)t[i] >= 32 && t[i] != 127)
             fs_add(in, t[i]);
 }
+static void fs_pic_byte(struct fs_in *in, const void *p, int n)
+{
+    if (in->pic.ok && !fs_hold(p, n))
+        in->pic.ok = false, in->lost = true, fs_held = 0;
+}
+static void fs_pic_end(struct fs_in *in)        /* its group has closed */
+{
+    int f = in->pic.ok ? fs_keep() : -1, w = in->pic.w / 20, h = in->pic.h / 20;
+    fs_held = 0;
+    in->pic.depth = 0;
+    if (f < 0 || in->st[in->depth].dest != FD_TEXT || in->st[in->depth].hidden)
+        return;
+    if (w < 1 || h < 1)                 /* 96 to the inch, if it doesn't say */
+        w = fs_files[f].w * 3 / 4, h = fs_files[f].h * 3 / 4;
+    w = (int)((int64_t)w * in->pic.sx / 100), h = (int)((int64_t)h * in->pic.sy / 100);
+    int u = fs_use(f, w, h), n = fs_spare.n;
+    if (u >= 0)
+        fs_add(in, FS_PIC);
+    if (fs_spare.n > n)
+        fs_spare.p[n] = (uint16_t)u;
+    else
+        in->lost = true;
+}
 static uint32_t fs_code(const struct fs_in *in, int c)  /* a byte of the file's own character set */
 {
     static const uint16_t win[32] = { 0x20ac, '?', 0x201a, 0x192, 0x201e, 0x2026, 0x2020, 0x2021, 0x2c6, 0x2030, 0x160, 0x2039, 0x152, '?', 0x17d, '?',
@@ -718,11 +792,35 @@ static void fs_word(struct fs_in *in, const char *w, bool has, int v, bool star)
     static const struct { const char *w; int d; } dests[] = {
         { "fonttbl", FD_FONTS }, { "colortbl", FD_COLOURS }, { "stylesheet", FD_STYLES }, { "listtable", FD_LISTS }, { "listoverridetable", FD_OVERRIDES }, { "footer", FD_FOOTER },
         { "footerr", FD_FOOTER }, { "footerl", FD_FOOTER }, { "footerf", FD_FOOTER }, { "header", FD_SKIP }, { "headerr", FD_SKIP }, { "headerl", FD_SKIP }, { "headerf", FD_SKIP }, { "info", FD_SKIP },
-        { "pict", FD_SKIP }, { "object", FD_SKIP }, { "listtext", FD_SKIP }, { "pntext", FD_SKIP }, { "footnote", FD_SKIP }, { "fldinst", FD_SKIP }, { "nonshppict", FD_SKIP }, { "shppict", FD_SKIP },
+        { "pict", FD_SKIP }, { "object", FD_SKIP }, { "listtext", FD_SKIP }, { "pntext", FD_SKIP }, { "footnote", FD_SKIP }, { "fldinst", FD_SKIP }, { "nonshppict", FD_SKIP },
         { "annotation", FD_SKIP }, { "xe", FD_SKIP }, { "tc", FD_SKIP }, { "listname", FD_SKIP }, { "leveltext", FD_SKIP }, { "levelnumbers", FD_SKIP }, { "generator", FD_SKIP }, { "filetbl", FD_SKIP },
         { "revtbl", FD_SKIP }, { "falt", FD_SKIP }, { "panose", FD_SKIP } };
     if (s->dest == FD_SKIP)
         return;
+    if (s->dest == FD_PICT) {
+        if (star)
+            s->dest = FD_SKIP;
+        else if (fs_is(w, "pngblip") || fs_is(w, "jpegblip"))
+            in->pic.ok = true;
+        else if (fs_is(w, "picwgoal"))
+            in->pic.w = MIN(MAX(v, 0), 80000);
+        else if (fs_is(w, "pichgoal"))
+            in->pic.h = MIN(MAX(v, 0), 80000);
+        else if (fs_is(w, "picscalex"))
+            in->pic.sx = MIN(MAX(v, 1), 10000);
+        else if (fs_is(w, "picscaley"))
+            in->pic.sy = MIN(MAX(v, 1), 10000);
+        return;
+    }
+    if (fs_is(w, "shppict"))            /* what is in it is an ordinary picture */
+        return;
+    if (fs_is(w, "pict") && s->dest == FD_TEXT && in->depth && !in->over) {
+        s->dest = FD_PICT;
+        memset(&in->pic, 0, sizeof in->pic);
+        in->pic.depth = in->depth, in->pic.sx = in->pic.sy = 100, in->pic.nib = -1;
+        fs_held = 0;
+        return;
+    }
     for (unsigned i = 0; i < sizeof dests / sizeof *dests; i++)
         if (fs_is(w, dests[i].w)) {
             if (dests[i].d == FD_COLOURS)
@@ -881,6 +979,7 @@ static int fs_read_rtf(const char *s, int n)
     fs_spare.n = 0;
     if (n < 6 || memcmp(s, "{\\rtf", 5))
         return 0;
+    fs_held = 0;
     in.cp = 1252;
     in.st[0].uc = 1;
     in.st[0].look = 2 << 3;
@@ -898,8 +997,8 @@ static int fs_read_rtf(const char *s, int n)
             in.skip = 0;
             if (in.over)
                 in.over--;
-            else if (in.depth)
-                in.depth--;
+            else if (in.depth && in.depth-- == in.pic.depth)
+                fs_pic_end(&in);
             if (!in.depth)
                 break;                  /* anything after the document isn't in it */
         } else if (c == '\\' && i < n) {
@@ -924,7 +1023,10 @@ static int fs_read_rtf(const char *s, int n)
                     i++;
                 v = neg ? -v : v;
                 if (fs_is(w, "bin")) {
-                    i = v > 0 && v < n - i ? i + v : v > 0 ? n : i;
+                    v = MIN(MAX(v, 0), n - i);
+                    if (st->dest == FD_PICT && in.depth == in.pic.depth && !in.over)
+                        fs_pic_byte(&in, s + i, v);
+                    i += v;
                 } else if (in.skip && !fs_is(w, "u")) {
                     in.skip--;          /* what stands for a character already had */
                 } else {
@@ -952,6 +1054,15 @@ static int fs_read_rtf(const char *s, int n)
             } else if (c == '\\' || c == '{' || c == '}') {
                 fs_char(&in, (uint32_t)c);
             }
+        } else if (st->dest == FD_PICT) {
+            int x = in.depth == in.pic.depth && !in.over ? fs_hexit(c) : -1;
+            if (x >= 0 && in.pic.nib >= 0) {
+                uint8_t b = (uint8_t)(in.pic.nib << 4 | x);
+                fs_pic_byte(&in, &b, 1);
+                in.pic.nib = -1;
+            } else if (x >= 0) {
+                in.pic.nib = x;
+            }
         } else if (c == '\t') {
             fs_char(&in, '\t');
         } else if (c >= 32) {
@@ -959,6 +1070,7 @@ static int fs_read_rtf(const char *s, int n)
         }
         star = false;
     }
+    fs_held = 0;
     fs_page.numbers = in.footer;
     return in.lost ? 2 : 1;
 }
@@ -1025,7 +1137,8 @@ static int fs_write_text(char *s, int cap, int a, int b)        /* UTF-8; its le
     for (int i = a; i < b; i++) {
         if (n + 4 > cap)
             return -1;
-        n += tk_put_utf8(s + n, (uint8_t)fs.t[i] < 128 ? (uint32_t)fs.t[i] : tk_roman[(uint8_t)fs.t[i] - 128]);
+        if (fs.t[i] != FS_PIC)
+            n += tk_put_utf8(s + n, (uint8_t)fs.t[i] < 128 ? (uint32_t)fs.t[i] : tk_roman[(uint8_t)fs.t[i] - 128]);
     }
     return n;
 }

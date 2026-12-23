@@ -87,5 +87,43 @@ with tempfile.TemporaryDirectory() as d:
         ours("a.rtf", "from LibreOffice")
         run(*office, "docx", "again.rtf")
         theirs(run("pandoc", "again.docx", "-t", "markdown").decode(), "to LibreOffice")
+    # a picture, there and back
+    import struct
+    import zlib
+
+    def chunk(kind, data):
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+
+    rows = b"".join(b"\0" + bytes((x * 5 + y * 3 + c * 90) & 255 for x in range(48) for c in range(3)) for y in range(30))
+    png = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", 48, 30, 8, 2, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b"")
+    with open("dot.png", "wb") as f:
+        f.write(png)
+    with open("p.md", "w") as f:
+        f.write("Before ![](dot.png){width=96px height=60px} after.\n")
+
+    def pictures(path):
+        run("pandoc", path, "-t", "markdown", "--extract-media=" + path + ".d", "-o", path + ".md")
+        found = [os.path.join(a, x) for a, _, b in os.walk(path + ".d") for x in b]
+        return [open(x, "rb").read() for x in found], open(path + ".md").read()
+
+    for who, make in (("pandoc", ["pandoc", "p.md", "-s", "-o", "p.rtf"]), ("LibreOffice", None)):
+        if not make:
+            if not shutil.which("soffice"):
+                continue
+            run("pandoc", "p.md", "-o", "p.docx")
+            run(*office, "rtf", "p.docx")
+        else:
+            run(*make)
+        run(exe, "again", "p.rtf", "q.rtf")
+        ours_ = open("q.rtf").read()
+        check("\\picw48\\pich30" in ours_ and re.search(r"\\picwgoal14[34]\d\\pichgoal(9|8[89])", ours_), "%s: a picture's size %r" % (who, re.findall(r"\\pic\w*\d+", ours_)))
+        got, words = pictures("q.rtf")
+        check(len(got) == 1 and re.search(r"Before\s+!\[.*after", words, re.S), "%s: a picture among the words" % who)
+        if make:
+            check(got == [png], "a picture, byte for byte")
+        if shutil.which("soffice"):
+            os.path.exists("q.docx") and os.remove("q.docx")
+            run(*office, "docx", "q.rtf")
+            check(os.path.exists("q.docx") and len(pictures("q.docx")[0]) == 1, "our picture opens in LibreOffice")
 print("foolscap and others: %d checks, %d failed" % (checks, bad))
 sys.exit(bad != 0)

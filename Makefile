@@ -69,7 +69,7 @@ $(BUILD)/apps/Chess.elf: apps/chess/engine.h apps/chess/book.h apps/chess/pieces
 $(eval $(call nf_app,Paintbox,apps/paintbox/paintbox.c,apps/paintbox/resources.py))
 $(BUILD)/apps/Paintbox.elf: apps/paintbox/core.h
 $(eval $(call nf_app,Foolscap,apps/foolscap/foolscap.c,apps/foolscap/resources.py))
-$(BUILD)/apps/Foolscap.elf: apps/common/spelling.h apps/foolscap/doc.h apps/common/letters.h src/toolbox/agenda.h
+$(BUILD)/apps/Foolscap.elf: apps/common/spelling.h apps/foolscap/doc.h apps/foolscap/shots.h apps/foolscap/shotview.h apps/common/letters.h src/toolbox/agenda.h
 $(eval $(call nf_app,Galley,apps/galley/galley.c,apps/galley/resources.py))
 $(BUILD)/apps/Galley.elf: apps/galley/outline.h apps/galley/names.h apps/galley/pdf.h apps/galley/page.h apps/common/letters.h src/media/inflate.c
 $(BUILD)/apps/Galley: $(wildcard third_party/fonts/ninefold-outline-*.ttf)

@@ -9,7 +9,8 @@
 #include "apps/foolscap/doc.h"
 #include "toolbox/agenda.h"
 
-enum { M_FILE = 129, M_EDIT, M_FONT, M_SIZE, M_LOOK, M_PARA, M_PAGE, M_SPELL };
+enum { M_FILE = 129, M_EDIT, M_FONT, M_SIZE, M_LOOK, M_PARA, M_PAGE, M_PICTURE, M_SPELL };
+enum { I_PUT = 1, I_ACTUAL = 3, I_HALF, I_WIDE, I_SAVE = 7 };
 enum { SP_CHECK = 1, SP_NEXT, SP_BRITISH = 4, SP_AMERICAN };
 enum { F_NEW = 1, F_OPEN, F_SAVE, F_SAVE_AS, F_TEXT = 6, F_PRINT = 8, F_QUIT = 10 };
 enum { E_UNDO = 1, E_REDO, E_CUT = 4, E_COPY, E_PASTE, E_CLEAR, E_ALL = 9, E_FIND = 11, E_NEXT, E_DATE = 14, E_QUOTES };
@@ -39,12 +40,15 @@ static int next_look = -1;              /* what the next thing typed will look l
 static int scroll, goal = -1;           /* goal: the x that up and down keep to */
 static bool caret_on = true, has_spec, changed, curly = true;
 static FSSpec spec;
-static char big[4 << 20];               /* a file */
+static char *big;                       /* a file; pictures make them large */
+static int big_n;
 static char find_s[80], with_s[80], note[96];
 static struct app_field find_f = { find_s, sizeof find_s, 0 }, with_f = { with_s, sizeof with_s, 0 };
 static int finding;                     /* 1: typing what to find, 2: what to put instead, 3: the bar shows, but the words have the keyboard */
-static enum { D_NONE, D_TEXT, D_WORDS, D_PARAS, D_BAR } dragging;
+static enum { D_NONE, D_TEXT, D_WORDS, D_PARAS, D_BAR, D_SIZE, D_MOVE } dragging;
 static int drag_a, drag_b;
+static int size_w, size_h;              /* the size being dragged out */
+static int drop_at = -1;                /* where a picture being dragged would go */
 
 static int lo(void) { return MIN(anchor, caret); }
 static int hi(void) { return MAX(anchor, caret); }
@@ -242,6 +246,10 @@ static void rub(bool forward, bool word)
         done(a);
 }
 
+static void ink(uint32_t c);
+static int first_line(int page);
+#include "apps/foolscap/shotview.h"
+
 /* ---- the clipboard ---- */
 static void put_scrap(OSType type, int n)
 {
@@ -257,9 +265,16 @@ static void copy(void)
     if (anchor == caret)
         return;
     ZeroScrap();
-    put_scrap(RTF, fs_write_rtf(big, 1 << 20, lo(), hi(), false));
-    memcpy(big, fs.t + lo(), (size_t)(hi() - lo()));
-    put_scrap(TEXT, hi() - lo());
+    put_scrap(RTF, fs_write_rtf(big, big_n, lo(), hi(), false));
+    if (the_shot() >= 0) {
+        shot_scrap(the_shot());         /* for Paintbox and the like */
+        return;
+    }
+    int n = 0;
+    for (int i = lo(); i < hi(); i++)
+        if (fs.t[i] != FS_PIC)
+            big[n++] = fs.t[i];
+    put_scrap(TEXT, n);
 }
 static void paste(void)
 {
@@ -273,6 +288,13 @@ static void paste(void)
     if (n > 0) {
         ok = fs_read_rtf(Gn(deref(t), (uint32_t)n), n) > 0 && fs_spare.n;
         fs_page.w = w, fs_page.h = h, fs_page.margin = m, fs_page.numbers = num;
+    }
+    if (!ok && t && GetScrap(t, FOUR_CC('P', 'I', 'C', 'T'), &off) > 10) {
+        int f = shot_from_pict(t);
+        DisposeHandle(t);
+        if (f < 0 || !put_shot(f))
+            SysBeep(5);
+        return;
     }
     if (!ok && t && (n = (int)GetScrap(t, TEXT, &off)) > 0) {
         const char *s = Gn(deref(t), (uint32_t)n);
@@ -378,7 +400,7 @@ static bool save(bool ask)
         spec = r.sfFile;
         has_spec = true;
     }
-    int n = fs_write_rtf(big, (int)sizeof big, 0, fs.n, true);
+    int n = fs_write_rtf(big, big_n, 0, fs.n, true);
     OSErr e = n < 0 ? memFullErr : app_write(&spec, big, n, app->creator, RTF);
     if (e) {
         say(e == dskFulErr ? "The disk is full: the document was not saved." : "The document could not be saved there.");
@@ -401,7 +423,7 @@ static bool may_leave(void)
 static void open_file(const FSSpec *f)
 {
     int16_t ref;
-    int32_t n = sizeof big;
+    int32_t n = big_n;
     if (FSpOpenDF(f, fsRdPerm, &ref)) {
         say("That file could not be opened.");
         return;
@@ -412,8 +434,14 @@ static void open_file(const FSSpec *f)
         say("That file could not be read.");
         return;
     }
-    int w = fs_page.w, h = fs_page.h, m = fs_page.margin;
-    bool num = fs_page.numbers;
+    int w = fs_page.w, h = fs_page.h, m = fs_page.margin, pw, ph;
+    bool num = fs_page.numbers, jpeg;
+    if (fs_is_art((uint8_t *)big, n, &pw, &ph, &jpeg)) {
+        put_file(f);                    /* a picture goes into the document that is open */
+        return;
+    }
+    if (n > 5 && !memcmp(big, "{\\rtf", 5))
+        fs_new();                       /* the old document's pictures make room for the new one's */
     fs_page.w = 595, fs_page.h = 842, fs_page.margin = 72;
     int r = fs_read_rtf(big, n);
     if (!r) {
@@ -435,7 +463,7 @@ static void open_file(const FSSpec *f)
     has_spec = true;
     start_again();
     has_spec = named;
-    if (r == 2 || n == (int)sizeof big)
+    if (r == 2 || n == big_n)
         say("This document is longer than Foolscap can hold. Only the first part of it is here.");
 }
 static void open_spec(const FSSpec *f)
@@ -450,7 +478,7 @@ static void save_text(void)
     char t[80];
     name_with(t, sizeof t, ".txt");
     StandardPutFile(nf_pstr(q, "Save the words alone as:"), nf_pstr(name, t), &r);
-    if (r.sfGood && app_write(&r.sfFile, big, fs_write_text(big, (int)sizeof big, 0, fs.n), app->creator, TEXT))
+    if (r.sfGood && app_write(&r.sfFile, big, fs_write_text(big, big_n, 0, fs.n), app->creator, TEXT))
         say("The file could not be saved there.");
 }
 
@@ -528,7 +556,12 @@ static void paint_line(int k, int ox, int oy, bool screen)
         }
     }
     for (int i = l->from, j; i < seen; i = j) {
-        for (j = i + 1; j < seen && fs.l[j] == fs.l[i]; j++)
+        if (fs.t[i] == FS_PIC) {
+            paint_shot(i, k, ox + fs_along(k, i, 0), base, screen);
+            j = i + 1;
+            continue;
+        }
+        for (j = i + 1; j < seen && fs.l[j] == fs.l[i] && fs.t[j] != FS_PIC; j++)
             ;
         int look = fs.l[i], x0 = ox + fs_along(k, i, 0), x1 = ox + fs_along(k, j, 0), size = fs_sizes[(look & FL_SIZE) >> 3], thick = size >= 24 ? 2 : 1;
         uint32_t c = fs_inks[(look & FL_COLOUR) >> 10];
@@ -702,6 +735,12 @@ static void draw(void)
         paint_page(p, x, y, TOP, bottom, true);
         ClipRect(&whole);
     }
+    if (dragging == D_MOVE && drop_at >= 0) {
+        const struct fs_line *l = &fs_lines[fs_line_of(drop_at)];
+        int y0 = MAX(page_y(l->page) + l->y, TOP), y1 = MIN(page_y(l->page) + l->y + l->h, bottom);
+        if (y1 > y0)
+            cv_rect(page_x() + fs_page.margin + fs_x(drop_at), y0, 2, y1 - y0, 0x3a4ec0);
+    }
     if (anchor == caret && caret_on && (finding == 0 || finding == 3)) {
         const struct fs_line *l = &fs_lines[fs_line_of(caret)];
         int a, d, y = page_y(l->page) + l->y + l->asc;
@@ -729,6 +768,8 @@ static void draw(void)
     cv_font(kFontSans, 10, 0);
     int words = anchor == caret ? fs_words(0, fs.n) : fs_words(lo(), hi());
     ksnprintf(t, sizeof t, "Page %d of %d     %d word%s%s", fs_lines[fs_line_of(caret)].page + 1, fs_pages, words, words == 1 ? "" : "s", anchor == caret ? "" : " selected");
+    if (the_shot() >= 0)
+        ksnprintf(t, sizeof t, "Page %d of %d     A picture", fs_lines[fs_line_of(caret)].page + 1, fs_pages);
     cv_text(10, H - 6, t, 0x3a3a46);
     if (note[0])
         cv_text(W - 14 - cv_width(note), H - 6, note, 0x3a3a46);
@@ -913,6 +954,7 @@ static void command(int menu, int item)
             set_look(FL_MARK, (item - L_MARK) << 13);
         break;
     case M_PARA: para_command(item); break;
+    case M_PICTURE: shot_command(item); break;
     case M_SPELL:
         if (item == SP_CHECK)
             spelling = !spelling;
@@ -973,6 +1015,9 @@ static void menus(void)
     CheckItem(g, G_A4, fs_page.w == 595);
     CheckItem(g, G_LETTER, fs_page.w != 595);
     CheckItem(g, G_NUMBERS, fs_page.numbers);
+    for (int i = I_ACTUAL; i <= I_SAVE; i++)
+        if (i != I_SAVE - 1)
+            (the_shot() >= 0 ? EnableItem : DisableItem)(GetMenuHandle(M_PICTURE), (int16_t)i);
     MenuHandle s = GetMenuHandle(M_SPELL);
     CheckItem(s, SP_CHECK, spelling);
     CheckItem(s, SP_BRITISH, NFSpellEnglish(-1) == nfBritish);
@@ -1057,6 +1102,8 @@ static void press(int x, int y, int clicks, int mods)
     }
     if (finding)
         finding = 3;
+    if (press_shot(x, y))
+        return;
     at = spot(x, y);
     int a, b;
     if ((mods & controlKey) && doubtful(at, &a, &b)) {
@@ -1082,6 +1129,8 @@ static void drag(int x, int y)
         int all = GUTTER + fs_pages * (fs_page.h + GUTTER) - track;
         scroll = track > len ? (int)((int64_t)(y - TOP - drag_a) * all / (track - len)) : 0;
         keep_scroll();
+    } else if (dragging == D_SIZE || dragging == D_MOVE) {
+        drag_shot(x, y);
     } else if (dragging == D_TEXT) {
         caret = spot(x, y);
     } else if (dragging) {
@@ -1092,7 +1141,10 @@ static void drag(int x, int y)
 static void release(int x, int y)
 {
     int a, b;
-    (void)x, (void)y;
+    if (dragging == D_SIZE || dragging == D_MOVE) {
+        release_shot(x, y);
+        return;
+    }
     if (spelling && (dragging == D_TEXT || dragging == D_WORDS) && !note[0] && doubtful(caret, &a, &b) && (anchor == caret || (lo() == a && hi() == b))) {
         ksnprintf(note, sizeof note, "Right-click the word, or press Command-;, for its spelling");
         app_dirty = true;
@@ -1102,12 +1154,13 @@ static void release(int x, int y)
 static void tick(void)
 {
     static int n;
+    land();
     if (ask_at >= 0 && !app_dirty) {
         int at = ask_at;
         ask_at = -1;
         correct(at, false, true);
     }
-    if (dragging && dragging != D_BAR) {        /* past the edge: the pages go by */
+    if (dragging && dragging != D_BAR && dragging != D_SIZE) {        /* past the edge: the pages go by */
         Point p;
         SetPort(app_win);
         GetMouse(&p);
@@ -1201,6 +1254,23 @@ static void start(void)
 {
     fs_width = width_of;
     fs_height = height_of;
+    static const int sizes[] = { 20, 6, 2 };            /* megabytes for a file; less if there is little to be had */
+    for (unsigned i = 0; i < ARRAY_SIZE(sizes) && !big; i++) {
+        Ptr p = NewPtr(sizes[i] << 20), q = NewPtr(sizes[i] * 2 / 5 << 20);
+        if (p && q) {
+            big_n = sizes[i] << 20, big = (char *)Gn(p, (uint32_t)big_n);
+            fs_art_cap = sizes[i] * 2 / 5 << 20, fs_art = Gn(q, (uint32_t)fs_art_cap);
+        } else {
+            if (p)
+                DisposePtr(p);
+            if (q)
+                DisposePtr(q);
+        }
+    }
+    if (!big)
+        ExitToShell();
+    InstallTrackingHandler(track_shot, 0, 0);
+    InstallReceiveHandler(receive_shot, 0, 0);
     app_add_button(B_NEXT, B_PUSH, 548, -100, 60, 20, "Next");
     app_add_button(B_REPLACE, B_PUSH, 614, -100, 74, 20, "Replace");
     app_add_button(B_ALL, B_PUSH, 694, -100, 88, 20, "Replace All");

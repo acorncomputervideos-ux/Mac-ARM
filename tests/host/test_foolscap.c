@@ -26,6 +26,137 @@ static int wide(int look, int c)
 }
 static void tall(int look, int *a, int *d) { int s = fs_sizes[look >> 3 & 7]; *a = s, *d = s / 4 + 1; }
 static char file[8 << 20], file2[8 << 20];
+static struct fs_run keep(void);
+static bool same(const struct fs_run *a, const struct fs_run *b);
+static void let(struct fs_run *r);
+static void type(int at, const char *s, int look, int para, int kind);
+static void anything(int n);
+static void laid_out(void);
+static uint8_t art[3 << 20];            /* room for pictures: little enough to be filled */
+static int a_picture(int seed)          /* the start of a PNG or a JPEG, and anything after it; a use of it */
+{
+    uint8_t d[3000];
+    int n = 200 + seed * 37 % 2500, w = 10 + seed * 13 % 900, h = 10 + seed * 29 % 1300;
+    for (int i = 0; i < n; i++)
+        d[i] = (uint8_t)(seed * 31 + i * i);
+    if (seed & 1) {
+        memcpy(d, "\x89PNG\r\n\x1a\n\0\0\0\x0dIHDR\0\0", 18);
+        d[18] = (uint8_t)(w >> 8), d[19] = (uint8_t)w, d[20] = d[21] = 0, d[22] = (uint8_t)(h >> 8), d[23] = (uint8_t)h;
+    } else {
+        memcpy(d, "\xff\xd8\xff\xe0\0\4ab\xff\xc2\0\x11\x08", 13);
+        d[13] = (uint8_t)(h >> 8), d[14] = (uint8_t)h, d[15] = (uint8_t)(w >> 8), d[16] = (uint8_t)w;
+    }
+    CHECK(fs_hold(d, 100) && fs_hold(d + 100, n - 100), "room");
+    int f = fs_keep();
+    CHECK(f >= 0 && fs_files[f].w == w && fs_files[f].h == h && fs_files[f].jpeg == !(seed & 1) && !memcmp(fs_art + fs_files[f].at, d, (size_t)n), "kept %d", seed);
+    return f < 0 ? -1 : fs_use(f, w, h);
+}
+static uint32_t look_at(int i)          /* what picture a character is, and its size */
+{
+    const struct fs_use *u = fs_use_at(i);
+    uint32_t v = 7;
+    for (int k = 0; u && k < fs_files[u->file].len; k++)
+        v = v * 31 + fs_art[fs_files[u->file].at + k];
+    return u ? v * 31 + (uint32_t)(u->w * 5000 + u->h) : 0;
+}
+static void pictures(void)
+{
+    int a, b;
+    fs_new(), type(0, "One  two\n", 0x10, 0, 0);
+    fs_spare.t[0] = FS_PIC, fs_spare.l[0] = 0x10, fs_spare.p[0] = (uint16_t)a_picture(3);
+    CHECK(fs_put(4, 0, &fs_spare, 1, 0), "one in");
+    laid_out();
+    CHECK(fs_lines[0].h >= 97 && fs_lines[0].asc == 97 && fs_x(5) - fs_x(4) == 49, "its room: %d %d", fs_lines[0].h, fs_x(5) - fs_x(4));
+    uint32_t was = look_at(4);
+    fs_take(4, 1), fs_spare.p[0] = (uint16_t)fs_use(fs_uses[fs.p[4]].file, 700, 1386);
+    CHECK(fs_put(4, 1, &fs_spare, 1, 0) && look_at(4) != was, "larger");
+    laid_out();
+    CHECK(fs_x(5) - fs_x(4) <= 451 && fs_lines[1].asc <= 698, "no larger than the page: %d by %d", fs_x(5) - fs_x(4), fs_lines[1].asc);
+    CHECK(fs_undo(-1, &a, &b) && look_at(4) == was, "back to its size");
+    CHECK(fs_write_text(file, 100, 0, fs.n) == 10 && !memcmp(file, "One  two\n\n", 10), "not in plain text");
+    /* any changes, then all of them undone: every picture is what it was */
+    for (int round = 0; round < 12; round++) {
+        static uint32_t seen[41][400];
+        int count[41], made = 0;
+        fs_new();
+        fs_spare.n = 0;
+        for (int i = 0; i <= 40; i++) {
+            count[i] = 0;
+            for (int k = 0; k < fs.n; k++)
+                if (fs.t[k] == FS_PIC && count[i] < 400)
+                    seen[i][count[i]++] = look_at(k);
+            if (i == 40)
+                break;
+            int n = rand() % 30, u = a_picture(round * 40 + i), at = rand() % fs.n, used = 0;
+            anything(n + 1);
+            for (int k = 0; k < n + 1; k++)
+                if (k == 0 || rand() % 6 == 0)
+                    fs_spare.t[k] = FS_PIC, fs_spare.p[k] = (uint16_t)u, used++;
+            CHECK(used && u >= 0 && fs_put(at, 0, &fs_spare, n + 1, 0), "in");
+            fs_spare.n = 0;
+            if (i % 3 == 2)
+                at = rand() % fs.n, made = fs_cut(at, MIN(at + 60, fs.n), 0);
+            if (made)                   /* two changes: marked so */
+                count[i] = -1 - count[i], made = 0;
+            if (i % 7 == 0)
+                fs_tidy(-1);
+        }
+        laid_out();
+        /* there and back as rich text */
+        struct fs_run end = keep();
+        int k = fs_write_rtf(file, sizeof file, 0, fs.n, true), n = count[40];
+        for (int i = 39; i >= 0; i--) {
+            fs_undo(-1, &a, &b);
+            if (count[i] < 0)
+                fs_undo(-1, &a, &b), count[i] = -1 - count[i];
+            int m = 0;
+            for (int q = 0; q < fs.n; q++)
+                if (fs.t[q] == FS_PIC && m < 400) {
+                    CHECK(m < count[i] && look_at(q) == seen[i][m], "round %d, change %d, picture %d", round, i, m);
+                    m++;
+                }
+            CHECK(m == count[i], "%d pictures, were %d", m, count[i]);
+        }
+        fs_new(), fs_spare.n = 0, fs_tidy(-1);
+        CHECK(!fs_art_n, "nothing left: %d", fs_art_n);
+        CHECK(k > 0 && fs_read_rtf(file, k) == 1, "read again");
+        fs_whole();
+        CHECK(same(&fs, &end), "there and back with pictures: %d, %d", fs.n, end.n);
+        int m = 0;
+        for (int q = 0; q < fs.n; q++)
+            if (fs.t[q] == FS_PIC && m < 400) {
+                CHECK(look_at(q) == seen[40][m], "read picture %d", m);
+                m++;
+            }
+        CHECK(m == n, "%d read, %d written", m, n);
+        let(&end);
+        for (int i = 0; i < 25; i++) {  /* damaged */
+            memcpy(file2, file, (size_t)k);
+            for (int j = rand() % 20; j >= 0; j--) {
+                static const char *const bits[] = { "{", "}", "\\", "\\bin9000 ", "\\pict", "\\picwgoal99999999", "\\picscalex-3", "g", "{\\*\\x ", "\\par", "}}", "\\bin-1" };
+                const char *w = bits[rand() % 12];
+                memcpy(file2 + 6 + rand() % (k - 40), w, strlen(w));
+            }
+            if (fs_read_rtf(file2, i % 4 ? k : rand() % k)) {
+                checks++;
+                if (i % 5 == 0)
+                    fs_whole(), laid_out();
+            }
+        }
+    }
+    /* full: refused, and what is there is not harmed */
+    fs_new(), fs_spare.n = 0, fs_tidy(-1);
+    fs_spare.t[0] = FS_PIC, fs_spare.l[0] = 0x10, fs_spare.p[0] = (uint16_t)a_picture(5);
+    fs_put(0, 0, &fs_spare, 1, 0), was = look_at(0);
+    static uint8_t much[sizeof art];
+    CHECK(!fs_hold(much, sizeof much), "too much");
+    fs_held = 0;
+    for (int i = 0; i < 700; i++)
+        CHECK(a_picture(1000 + i) >= 0, "the unwanted make room, %d", i);
+    CHECK(look_at(0) == was, "unharmed");
+    CHECK(fs_hold("GIF89a......................................", 40) && fs_keep() < 0 && !fs_held, "not one of ours");
+    fs_new(), fs_spare.n = 0, fs_tidy(-1);
+}
 static struct fs_run keep(void)
 {
     struct fs_run r = { malloc((size_t)fs.n), malloc((size_t)fs.n * 2), malloc((size_t)fs.n * 2), fs.n };
@@ -121,6 +252,7 @@ static void store(const char *name, int n)
 int main(int argc, char **argv)
 {
     fs_width = wide, fs_height = tall;
+    fs_art = art, fs_art_cap = sizeof art;
     if (argc == 4 && !strcmp(argv[1], "text")) {
         load(argv[2]);
         store(argv[3], fs_write_text(file2, sizeof file2, 0, fs.n));
@@ -250,6 +382,7 @@ int main(int argc, char **argv)
     memset(file, '\n', FS_MAX);
     CHECK(fs_read_text(file, FS_MAX - 1, 0x3d, 0), "all ends");
     fs_whole(), laid_out();
+    pictures();
     /* plain words */
     const char *u = "\xef\xbb\xbf" "caf\xc3\xa9 \xe2\x80\x9cyes\xe2\x80\x9d\r\nnext\rlast";
     fs_read_text(u, (int)strlen(u), 0x10, 0), fs_whole();

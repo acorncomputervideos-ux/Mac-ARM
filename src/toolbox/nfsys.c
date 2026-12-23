@@ -346,20 +346,37 @@ static OSErr copy_picture(int32_t ref, int16_t frame, int16_t turn, int32_t x, i
     return noErr;
 }
 
+static int pack(const uint32_t *px, int32_t row, int32_t w, int32_t h, uint8_t **file, uint32_t *len)
+{
+    uint32_t *rgb = kmalloc((size_t)w * (size_t)h * 4);
+    if (!rgb)
+        return -1;
+    for (int y = 0; y < h; y++)
+        for (int x = 0; x < w; x++)
+            rgb[y * w + x] = __builtin_bswap32(px[y * row + x]) & 0xffffff;
+    int r = png_encode(rgb, w, h, w, file, len);
+    kfree(rgb);
+    return r;
+}
+Handle NFPackPicture(const uint32_t *px, int32_t row, int32_t w, int32_t h)
+{
+    uint8_t *file;
+    uint32_t len;
+    if (!px || w < 1 || h < 1 || w > 4096 || h > 4096 || row < w || pack(px, row, w, h, &file, &len))
+        return 0;
+    Handle to = NewHandle((Size)len);
+    if (to)
+        memcpy(Gn(deref(to), len), file, len);
+    kfree(file);
+    return to;
+}
 OSErr NFSavePicture(const FSSpec *spec, OSType creator, const uint32_t *px, int32_t row, int32_t w, int32_t h)
 {
     if (!spec || !px || w < 1 || h < 1 || w > 4096 || h > 4096 || row < w)
         return paramErr;
-    uint32_t *rgb = kmalloc((size_t)w * (size_t)h * 4), len;
+    uint32_t len;
     uint8_t *file;
-    if (!rgb)
-        return memFullErr;
-    for (int y = 0; y < h; y++)
-        for (int x = 0; x < w; x++)
-            rgb[y * w + x] = __builtin_bswap32(px[y * row + x]) & 0xffffff;
-    int r = png_encode(rgb, w, h, w, &file, &len);
-    kfree(rgb);
-    if (r)
+    if (pack(px, row, w, h, &file, &len))
         return memFullErr;
     int16_t ref;
     int32_t n = (int32_t)len;

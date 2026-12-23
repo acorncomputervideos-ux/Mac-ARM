@@ -24,8 +24,9 @@ def resources(rf, r):
                                     "Single Spaced", "One and a Half", "Double Spaced", "Space After", "-", "Bullets", "Numbers", "-",
                                     "Indent More/]", "Indent Less/[", "-", "Start on a New Page"]),
                      ("Page", ["A4", "US Letter", "-", "Narrow Margins", "Modest Margins", "Normal Margins", "Wide Margins", "-", "Page Numbers"]),
+                     ("Picture", ["Put In a Picture…/K", "-", "Actual Size", "Half Size", "As Wide as the Page", "-", "Save the Picture…"]),
                      ("Spelling", ["Check As You Type", "Next Doubtful Word/;", "-", "British English", "American English"])],
-                    icons.foolscap_app(), (880, 690), 6144, docs=[(b"RTF ", icons.foolscap_document())])
+                    icons.foolscap_app(), (880, 690), 45056, docs=[(b"RTF ", icons.foolscap_document())])
     rf.add(b"DITL", 129, r.ditl_res([(r.BUTTON, (90, 300, 110, 380), "OK"), (r.STATTEXT | r.DISABLED, (10, 74, 80, 384), "^0")]))
     rf.add(b"ALRT", 129, r.alrt_res(122, 400, 129))
     rf.add(b"DITL", 130, r.ditl_res([(r.BUTTON, (70, 300, 90, 380), "Save"), (r.BUTTON, (70, 206, 90, 286), "Cancel"),

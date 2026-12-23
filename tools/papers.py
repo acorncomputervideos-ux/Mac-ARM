@@ -29,12 +29,19 @@ def rich(s):
     return "".join(c if ord(c) < 128 else r"\u%d ?" % ord(c) for c in s)
 
 
+def picture(name, w, h):
+    """One of art/papers, w by h points."""
+    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "art", "papers", name), "rb") as f:
+        d = f.read().hex()
+    return r"{\pict\jpegblip\picwgoal%d\pichgoal%d" % (w * 20, h * 20) + "\n" + "\n".join(d[i:i + 128] for i in range(0, len(d), 128)) + "}"
+
+
 def paper(paras, margin=72, numbers=True):
     m = margin * 20
     out = [HEAD % (m, m, m, m, r"{\footer\qc\chpgn\par}" if numbers else "")]
     for kind, text in paras:
         brk = kind.startswith("^")
-        out.append(r"{\pard\plain" + (r"\pagebb" if brk else "") + KINDS[kind.lstrip("^")] + rich(text) + r"\par}")
+        out.append(r"{\pard\plain" + (r"\pagebb" if brk else "") + KINDS[kind.lstrip("^")] + (text if text.startswith(r"{\pict") else rich(text)) + r"\par}")
     return ("\n".join(out) + "\n}\n").encode("ascii")
 
 
@@ -58,6 +65,8 @@ def welcome():
         ("quote", "The secret of getting ahead is getting the first page out of the way."),
         ("^h1", "On to page two"),
         ("body", "This heading was told to start on a new page. Choose _Page Numbers_ from the Page menu to take away the number at the foot."),
+        ("h2", "Pictures"),
+        ("body", "Drag a picture file onto the page, choose _Put In a Picture_, or copy something in Paintbox and paste it here. Click a picture and pull its corner to size it; drag it to move it."),
         ("h2", "Taking it with you"),
         ("body", "Documents are saved as rich text (.rtf), which nearly every word processor can open. _Print_ makes a PDF file in the Printouts folder."),
     ])
@@ -69,6 +78,8 @@ def letter():
         ("body", "Dear Edwin,"),
         ("body", "Thank you for your letter, and for the mouse, which arrived in good condition. We were all very touched, although Mother has asked me to say that a card would have been enough."),
         ("body", "The garden is coming on. Bramble has taken the bottom bed by the fence and is not to be disturbed before six in the evening. He sends his regards."),
+        ("centre", picture("view.jpg", 320, 180)),
+        ("centre", "_The view from the boiler house, a little after supper_"),
         ("body", "Will you be coming for the summer? There is a warm place on top of the boiler, and the fish van still calls on *Tuesdays* and *Fridays*."),
         ("body", "With best wishes,"), ("body", ""), ("body", "_Tabitha_"),
     ], numbers=False)

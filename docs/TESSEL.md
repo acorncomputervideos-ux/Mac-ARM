@@ -1,4 +1,4 @@
-# Death Keeps Time (0.993)
+# Death Keeps Time (0.993, voices 0.994)
 
 London, a foggy night in 1926. Sir Hector Marchbanks has been shot in a locked
 study, a broken clock says when, and Mr. Anatole Tessel, who used to write
@@ -31,7 +31,7 @@ There is no way to lose and no way to be stuck.
 The notebook says what is to be done, what has been found out, and who was
 where. Mrs. Lawes, at the bar of the Halcyon Club, always knows what to do next.
 
-The **Case** menu has the speed of the talk, the music and the sounds. A case is
+The **Case** menu has the speed of the talk, the music, the sounds and the voices. A case is
 kept whenever a new place is entered, and when the program is left: **Go On**
 takes it up again. **Save** makes a document (`.dkt`), as many as you like.
 
@@ -56,10 +56,17 @@ of a tune is added under its first, so it goes round without a seam. It plays at
 about a quarter of full volume, comes down while somebody speaks, and stops at
 the moments that want quiet.
 
+The voices (0.994, `voice.h`) are bleeps, as in the games of the time: one for
+every syllable or so. Each person has a note, a tone (round, a flute, a reed or
+a buzz), a pace and a range of their own, and the letters choose the notes from
+a five-note scale, so the same line is always the same little tune. They are
+made as they are wanted, and stop when the line does.
+
 ## Tests
 
 `tests/host/test_tessel.c` plays the game to its end by trying every verb on
 every thing and person, in an order that differs with each game. It saves and
 goes on as it plays, damages saved games, presses at random, and looks at every
 place and answer. It cannot judge whether a clue is fair or a joke is funny.
-The music has been measured, not listened to, on a machine with no speaker.
+Everything that is said goes through the voices, which must be loud enough,
+not too loud, and free of clicks. The music has been measured, not listened to, on a machine with no speaker.

@@ -24,6 +24,7 @@
  */
 #include "version.h"
 #include "ui/zoom.h"
+#include "ui/menulayer.h"
 #include "ui/bootscreen.h"
 #include "ui/desktop.h"
 #include "ui/art.h"
@@ -102,7 +103,7 @@ enum { MENU_APPLE = 128, MENU_FILE, MENU_EDIT, MENU_VIEW, MENU_SPECIAL, MENU_HEL
 enum { I_BALLOONS = 1 };                        /* Help menu */
 enum { MENU_LABEL = 134, I_LABEL_NONE = 1, I_LABEL_FIRST = 3 };   /* Label (0.72): item - 2 = colour */
 enum { I_ABOUT = 1, I_APPEARANCE = 3, I_DATETIME = 4, I_DESKSET = 5, I_KEYBOARD = 6, I_LAUNCHER = 7,
-       I_NETWORK = 8, I_SHARING = 9, I_SOUND = 10, I_WIFI = 11, I_CHOOSER = 13 };
+       I_NETWORK = 8, I_SHARING = 9, I_SOUND = 10, I_WIFI = 11, I_CHOOSER = 13, I_FORCE = 14 };
 enum { I_NEW_FOLDER = 1, I_OPEN = 2, I_OPEN_VOLUME = 3, I_GET_INFO = 5, I_DUPLICATE = 6, I_MAKE_ALIAS = 7,
        I_FIND = 9, I_FIND_AGAIN = 10, I_MOVE_TO_BIN = 12, I_PUT_AWAY = 13, I_CLOSE = 15 };
 enum { I_AS_ICONS = 1, I_AS_LIST = 2, I_BY_NAME = 4, I_BY_KIND = 7, I_CLEAN_UP = 9, I_PEEK = 10 };
@@ -627,6 +628,7 @@ static void draw_content(int kind, rect_t r)
     case WIN_SHARING: sharepanel_draw(r); break;
     case WIN_LAUNCHER: launcher_draw(r); break;
     case WIN_CHOOSER: chooser_draw(r); break;
+    case WIN_FORCE: forcequit_draw(r); break;
     case WIN_DRAWER: drawer_draw(window_content(r)); break;
     case WIN_CPU:     draw_cpu(r); break;
     case WIN_DEMO:    draw_demo(r); break;
@@ -1810,7 +1812,9 @@ static void do_command(int32_t choice)
     case MENU_APPLE:
         if (item == I_LAUNCHER)
             launcher_rescan();                  /* items may have come and gone */
-        open_kind(item == I_DESKSET ? WIN_DESKSET : item == I_KEYBOARD ? WIN_KEYBOARD
+        if (item == I_FORCE)
+            forcequit_opening();
+        open_kind(item == I_FORCE ? WIN_FORCE : item == I_DESKSET ? WIN_DESKSET : item == I_KEYBOARD ? WIN_KEYBOARD
                   : item == I_DATETIME ? WIN_DATETIME : item == I_APPEARANCE ? WIN_APPEARANCE
                   : item == I_SOUND ? WIN_SOUND : item == I_NETWORK ? WIN_NETWORK
                   : item == I_WIFI ? WIN_WIFI : item == I_SHARING ? WIN_SHARING : item == I_LAUNCHER ? WIN_LAUNCHER
@@ -2203,6 +2207,10 @@ static void content_click(WindowPtr w, Point p, uint32_t when)
     case WIN_CHOOSER:
         if (chooser_click(r, p.h, p.v))
             refresh(WIN_CHOOSER);
+        break;
+    case WIN_FORCE:
+        if (forcequit_click(r, p.h, p.v))
+            refresh(WIN_FORCE);
         break;
     case WIN_DRAWER:
         drawer_click(w, window_content(r), p, gp, when);
@@ -3158,6 +3166,13 @@ static void do_key(const EventRecord *e)
             close_window(FrontWindow());
         return;
     }
+    if (kind == WIN_FORCE) {
+        if (c == 0x1b)
+            close_window(FrontWindow());
+        else if (forcequit_key(c))
+            refresh(WIN_FORCE);
+        return;
+    }
     if (kind == WIN_KEYBOARD) {
         if (kbdpanel_key((uint8_t)c))
             refresh(WIN_KEYBOARD);
@@ -3326,6 +3341,7 @@ static const char *const win_help[WIN_LAST + 1] = {
     [WIN_SHARING] = "Sharing: let other computers and phones in the house fetch and send files with a web browser.",
     [WIN_WIFI] = "Wi-Fi: choose a wireless network to join.",
     [WIN_LAUNCHER] = "Launcher: click a button once to open its item. Add aliases to the Launcher Items folder to add buttons.",
+    [WIN_FORCE] = "Force Quit: end a program that has stopped answering. Command-Option-Escape opens this window from anywhere.",
     [WIN_CHOOSER] = "Chooser: choose where printed pages go and the paper size.",
     [WIN_DRAWER] = "A drawer: a folder kept at the bottom of the screen. Double-click things to open them, or drag them out.",
 };
@@ -3466,6 +3482,13 @@ static void idle(void)
         if (ctlstrip_changed())
             repaint_strip(R(0, 0, 0, 0));
     }
+    if (eventsrc_take_force_quit()) {           /* Command-Option-Escape, in whatever program */
+        forcequit_opening();
+        proc_bring_front(0);
+        open_kind(WIN_FORCE);
+    }
+    if (wins[WIN_FORCE] && wm_is_visible(wins[WIN_FORCE]) && forcequit_changed())
+        refresh(WIN_FORCE);
     static uint64_t last_s;
     char notice[200];
     if (proc_take_notice(notice, sizeof notice) ||      /* an application crashed */
@@ -3645,6 +3668,7 @@ static bool start_toolbox(void)
     mm_hooks.right_margin = (int16_t)(136 + (eyes_on() ? EYES_W : 0));      /* the clock and the eyes */
     wm_hooks.paint_desk = paint_desk;
     zoom_init();
+    menulayer_init();
     dm_hooks.other_event = dialog_event;
     dm_hooks.draw_icon = draw_dialog_icon;
     speak_init();

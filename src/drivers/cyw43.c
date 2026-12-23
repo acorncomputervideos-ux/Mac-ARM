@@ -30,6 +30,7 @@
 #include "kprintf.h"
 #include "net.h"
 #include "sha1.h"
+#include "wpa.h"
 
 /* ---- function 1 registers (SBSDIO_*) -------------------------------- */
 #define F1_WATERMARK        0x10008
@@ -138,6 +139,9 @@
 #define C_SET_AUTH          22
 #define C_SET_SSID          26
 #define C_DISASSOC          52
+#define C_SCB_AUTHORIZE     121
+#define C_SET_WSEC          134
+#define C_SET_WPA_AUTH      165
 #define C_SET_PM            86
 #define C_GET_RSSI          127
 #define C_GET_VAR           262
@@ -184,6 +188,15 @@ static uint16_t reqid;
 static enum wifi_state state = WIFI_DOWN;
 static const char *failure = "";
 static bool chip_dead;
+static int fw_err;                              /* the firmware's own number for the last refusal */
+static char why_buf[80];
+
+/* the key exchange, when this chip's firmware leaves it to us */
+static struct wpa_sup sup;
+static bool host_keys;
+static uint8_t eapol_in[4][14 + 512];
+static uint16_t eapol_n[4];
+static unsigned eapol_head, eapol_tail;
 
 static uint8_t rxbuf[16384] __attribute__((aligned(8)));
 static uint8_t txbuf[2048 + 512] __attribute__((aligned(8)));
@@ -538,6 +551,13 @@ static void handle_ether(const uint8_t *p, size_t n, bool data_chan)
         handle_event(p + 24, n - 24);
         return;
     }
+    if (n >= 14 && get16be(p + 12) == ETHERTYPE_EAPOL) {        /* for later: this may be inside a control message */
+        if (secured && n <= sizeof eapol_in[0] && eapol_head - eapol_tail < 4) {
+            memcpy(eapol_in[eapol_head % 4], p, n);
+            eapol_n[eapol_head++ % 4] = (uint16_t)n;
+        }
+        return;
+    }
     if (data_chan && n >= 14 && plat->input)
         plat->input(p, n);
 }
@@ -634,6 +654,7 @@ static int dcmd(uint32_t cmd, bool set, void *buf, size_t len, size_t *got)
     if (len > sizeof ctl_out - 16 || chip_dead)
         return E_INVAL;
     uint16_t id = ++reqid;
+    fw_err = 0;
     put32(ctl_out, cmd);
     put32(ctl_out + 4, (uint32_t)len);
     put32(ctl_out + 8, (uint32_t)id << 16 | (set ? BCDC_DCMD_SET : 0));
@@ -661,8 +682,10 @@ static int dcmd(uint32_t cmd, bool set, void *buf, size_t len, size_t *got)
             ctl_ready = false;
             uint32_t flags = get32(ctl_resp + 8);
             if ((flags >> 16) == id) {
-                if (flags & BCDC_DCMD_ERROR)
+                if (flags & BCDC_DCMD_ERROR) {
+                    fw_err = (int)get32(ctl_resp + 12);
                     return E_IO;
+                }
                 size_t n = MIN(len, ctl_len - 16);
                 if (!set && buf)
                     memcpy(buf, ctl_resp + 16, n);
@@ -742,6 +765,7 @@ static void add_bss(const uint8_t *b, size_t n)
             uint8_t l = ie[1];
             if (ie[0] == 48 && l >= 8) {        /* RSN */
                 rsn = true;
+                x.group = d[5];
                 size_t o = 2 + 4;
                 if (o + 2 <= l) {
                     o += 2 + 4 * (size_t)get16(d + o);
@@ -856,8 +880,17 @@ static void handle_event(const uint8_t *m, size_t n)
     case E_DEAUTH_IND:
     case E_DISASSOC:
     case E_DISASSOC_IND:
-        if (state == WIFI_JOINING)
-            join_failed(secured ? "the network refused: is the password right?" : "the network refused the connection");
+        kprintf("wifi: %s (reason %u)\n", type == E_DEAUTH || type == E_DISASSOC ? "we left" : "the network let us go", (unsigned)reason);
+        if (state == WIFI_JOINING && !link_up && (type == E_DEAUTH || type == E_DISASSOC))
+            break;                              /* the last network's, late */
+        if (state == WIFI_JOINING) {
+            if (secured && (reason == 15 || reason == 14 || reason == 2 || (sup.m1 && !sup.m3)))
+                join_failed("the network refused: is the password right?");
+            else {
+                ksnprintf(why_buf, sizeof why_buf, "the network refused (its reason: %u)", (unsigned)reason);
+                join_failed(why_buf);
+            }
+        }
         else if (state == WIFI_CONNECTED) {
             state = WIFI_IDLE;
             failure = "disconnected by the network";
@@ -924,6 +957,88 @@ static void drain_tx(void)
         frame[2] = 0;                           /* interface 0 */
         frame[3] = 0;                           /* no extra offset */
         send_frame(CHAN_DATA, frame, 4 + n);
+    }
+}
+
+/* ---- the key exchange ----------------------------------------------- */
+/* 'wsec_key': index, length, 32 bytes of key, 72 unused, algorithm (2
+ * TKIP, 4 AES-CCM), flags (2: the primary, group, key), 12 unused, a
+ * receive counter given?, 4 unused, the counter (high 32, low 16), 8
+ * unused, the peer's address. */
+static int set_key(const uint8_t *key, size_t n, int index, const uint8_t *peer, const uint8_t *rsc)
+{
+    uint8_t k[164];
+    memset(k, 0, sizeof k);
+    put32(k, (uint32_t)index);
+    put32(k + 4, (uint32_t)n);
+    memcpy(k + 8, key, n);
+    if (n == 32) {                              /* TKIP: the firmware has the two MIC keys the other way round */
+        memcpy(k + 8 + 16, key + 24, 8);
+        memcpy(k + 8 + 24, key + 16, 8);
+    }
+    put32(k + 112, n == 32 ? 2 : 4);
+    if (rsc) {
+        put32(k + 132, 1);
+        put32(k + 140, get32(rsc + 2));
+        put16(k + 144, get16(rsc));
+    }
+    if (peer)
+        memcpy(k + 156, peer, 6);
+    else
+        put32(k + 116, 2);
+    int r = iovar_set("wsec_key", k, sizeof k);
+    memset(k, 0, sizeof k);
+    return r;
+}
+
+static void key_exchange(void)
+{
+    static uint8_t in[14 + 512], out[4 + 14 + 160];
+    while (eapol_tail != eapol_head) {
+        size_t n = eapol_n[eapol_tail % 4], rn;
+        memcpy(in, eapol_in[eapol_tail++ % 4], n);
+        if (state != WIFI_JOINING && state != WIFI_CONNECTED)
+            continue;
+        int was1 = sup.m1, was3 = sup.m3;
+        int what = wpa_input(&sup, in + 14, n - 14, in + 6, out + 18, &rn);
+        if (sup.m1 != was1 || sup.m3 != was3 || !what)
+            kprintf("wifi: key exchange: %s\n", sup.m3 != was3 ? "message 3, the password is right" : sup.m1 != was1 ? "message 1"
+                                               : "a message we cannot use");
+        if (!what)
+            continue;
+        out[0] = BCDC_PROTO_VER << 4;
+        out[1] = out[2] = out[3] = 0;
+        memcpy(out + 4, in + 6, 6);
+        memcpy(out + 10, mac, 6);
+        out[16] = ETHERTYPE_EAPOL >> 8;
+        out[17] = ETHERTYPE_EAPOL & 0xFF;
+        uint64_t end = plat->now_us() + 500000;
+        while (!credit_ok() && plat->now_us() < end) {
+            service();
+            sleep_us(500);
+        }
+        int r = send_frame(CHAN_DATA, out, 18 + rn);
+        if (r)
+            kprintf("wifi: key exchange: the answer was not sent (%d)\n", r);
+        if (what & WPA_SET_PAIR) {
+            sleep_us(20000);                    /* the answer goes out before the key takes effect */
+            if ((r = set_key(sup.tk, 16, 0, sup.ap, NULL))) {
+                ksnprintf(why_buf, sizeof why_buf, "the chip refused the session key (error %d)", fw_err ? fw_err : r);
+                join_failed(why_buf);
+                continue;
+            }
+        }
+        if ((what & WPA_SET_GROUP) && (r = set_key(sup.gtk, sup.gtk_len, sup.gtk_id, NULL, sup.gtk_rsc)))
+            kprintf("wifi: the chip refused the group key (error %d)\n", fw_err ? fw_err : r);
+        if (what & WPA_OPEN) {
+            if ((r = dcmd(C_SCB_AUTHORIZE, true, sup.ap, 6, NULL)))
+                kprintf("wifi: authorizing the access point: error %d\n", fw_err ? fw_err : r);
+            if (state == WIFI_JOINING) {
+                keyed = link_up = true;
+                state = WIFI_CONNECTED;
+                kprintf("wifi: joined \"%s\" (WPA2 keys set by Ninefold)\n", join_ssid);
+            }
+        }
     }
 }
 
@@ -1234,6 +1349,7 @@ void cyw43_poll(void)
     if (state == WIFI_DOWN || chip_dead)
         return;
     service();
+    key_exchange();
     drain_tx();
     uint64_t now = plat->now_us();
     if (scanning && now > scan_deadline) {
@@ -1241,7 +1357,9 @@ void cyw43_poll(void)
         kprintf("wifi: scan timed out\n");
     }
     if (state == WIFI_JOINING && now > join_deadline)
-        join_failed(link_up && secured ? "no answer to the key exchange: is the password right?" : "timed out");
+        join_failed(!link_up ? "the network did not answer in time"
+                    : secured && host_keys && !sup.m1 ? "the network never began the password check"
+                    : secured ? "the password check was not finished: is the password right?" : "timed out");
     if (state == WIFI_CONNECTED && now > next_rssi) {
         next_rssi = now + 5000000;
         uint8_t b[4] = {0};
@@ -1313,6 +1431,20 @@ void cyw43_leave(void)
     link_up = keyed = false;
 }
 
+/* One of the security settings: by name, or by the older command. */
+static int security(const char *name, uint32_t cmd, uint32_t v)
+{
+    int r = iovar_set_int(name, v);
+    if (r) {
+        kprintf("wifi: %s = %x refused (error %d); trying command %u\n", name, (unsigned)v, fw_err ? fw_err : r, (unsigned)cmd);
+        if ((r = ioctl_set_int(cmd, v))) {
+            ksnprintf(why_buf, sizeof why_buf, "the chip refused the setting %s (error %d)", name, fw_err ? fw_err : r);
+            kprintf("wifi: %s\n", why_buf);
+        }
+    }
+    return r;
+}
+
 int cyw43_join(const char *ssid, const char *password)
 {
     if (state == WIFI_DOWN)
@@ -1320,10 +1452,17 @@ int cyw43_join(const char *ssid, const char *password)
     size_t sl = strlen(ssid);
     if (!sl || sl > 32)
         return E_INVAL;
-    int sec = password[0] ? WIFI_WPA2 : WIFI_OPEN;
+    uint64_t end = plat->now_us() + 5000000;    /* a scan would get in the way: let it end */
+    while (scanning && !chip_dead && plat->now_us() < end) {
+        service();
+        sleep_us(2000);
+    }
+    int sec = password[0] ? WIFI_WPA2 : WIFI_OPEN, group = 4;
     for (int i = 0; i < nbss; i++)
-        if (!strcmp(bss[i].ssid, ssid))
+        if (!strcmp(bss[i].ssid, ssid)) {
             sec = bss[i].security;
+            group = bss[i].group;
+        }
     if (state == WIFI_CONNECTED || state == WIFI_JOINING)
         cyw43_leave();
     memcpy(join_ssid, ssid, sl + 1);
@@ -1336,29 +1475,45 @@ int cyw43_join(const char *ssid, const char *password)
         return E_INVAL;
     }
     secured = sec != WIFI_OPEN;
-    uint8_t pmk[32];
+    uint8_t pmk[32] = {0};
     if (secured && !wpa_psk(password, (const uint8_t *)ssid, sl, pmk)) {
         join_failed("the password must be 8 to 63 characters");
         return E_INVAL;
     }
     int r;
-    uint32_t wsec = !secured ? 0 : sec == WIFI_WPA ? (AES_ENABLED | TKIP_ENABLED) : AES_ENABLED;
+    uint32_t wsec = !secured ? 0 : sec == WIFI_WPA || group == 2 ? (AES_ENABLED | TKIP_ENABLED) : AES_ENABLED;
     uint32_t wauth = !secured ? 0 : sec == WIFI_WPA ? WPA_AUTH_PSK : WPA2_AUTH_PSK;
-    if ((r = iovar_set_int("wpa_auth", wauth)) || (r = iovar_set_int("auth", 0)) ||
-        (r = iovar_set_int("wsec", wsec)) || (r = iovar_set_int("sup_wpa", secured ? 1 : 0))) {
-        join_failed("the chip refused the security settings");
+    wpa_begin(&sup, pmk, mac, group);
+    eapol_tail = eapol_head;
+    if (secured && sec != WIFI_WPA && (r = iovar_set("wpaie", sup.ie, sup.ie_len)))
+        kprintf("wifi: wpaie refused (error %d)\n", fw_err ? fw_err : r);
+    if ((r = security("wpa_auth", C_SET_WPA_AUTH, wauth)) || (r = security("auth", C_SET_AUTH, 0)) ||
+        (r = security("wsec", C_SET_WSEC, wsec))) {
+        join_failed(why_buf);
         return r;
     }
-    if (secured) {
-        uint8_t k[70];
+    /* Who does the key exchange: the chip's firmware, if it can, or we. */
+    r = iovar_set_int("sup_wpa", secured ? 1 : 0);
+    host_keys = secured && r;
+    if (host_keys)
+        kprintf("wifi: this firmware leaves the key exchange to us (sup_wpa: error %d)\n", fw_err ? fw_err : r);
+    if (secured && !host_keys) {
+        uint8_t k[132];
         memset(k, 0, sizeof k);
         put16(k, 32);                           /* a 32-byte key, not a passphrase */
         put16(k + 2, 0);
         memcpy(k + 4, pmk, 32);
         if ((r = dcmd(C_SET_WSEC_PMK, true, k, sizeof k, NULL))) {
-            join_failed("the chip refused the key");
-            return r;
+            kprintf("wifi: the chip refused the key (error %d); doing the key exchange ourselves\n", fw_err ? fw_err : r);
+            iovar_set_int("sup_wpa", 0);
+            host_keys = true;
         }
+        memset(k, 0, sizeof k);
+    }
+    memset(pmk, 0, sizeof pmk);
+    if (host_keys && sec == WIFI_WPA) {
+        join_failed("this network uses the old WPA; it needs WPA2");
+        return E_INVAL;
     }
     uint8_t s[36];
     memset(s, 0, sizeof s);
@@ -1370,7 +1525,8 @@ int cyw43_join(const char *ssid, const char *password)
     join_deadline = plat->now_us() + 20000000;
     kprintf("wifi: joining \"%s\" (%s)\n", ssid, secured ? (sec == WIFI_WPA ? "WPA" : "WPA2") : "open");
     if ((r = dcmd(C_SET_SSID, true, s, sizeof s, NULL))) {
-        join_failed("the chip refused to join");
+        ksnprintf(why_buf, sizeof why_buf, "the chip refused to join (error %d)", fw_err ? fw_err : r);
+        join_failed(why_buf);
         return r;
     }
     return 0;

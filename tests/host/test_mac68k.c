@@ -28,6 +28,9 @@
 #include "mac68k/mac68k.h"
 #include "toolbox/dialogs.h"
 #include "toolbox/menus.h"
+#include "toolbox/applemenu.h"
+
+static char asked_open[256];             /* what proc_request_open was given */
 #include "toolbox/windows.h"
 #include "toolbox/qdint.h"
 #include "toolbox/resource.h"
@@ -1738,6 +1741,13 @@ static void test_scribble(const char *poster, const char *scribble, bool ppc)
     CHECK(!vfs_write_file("/boot/ninefold/Apple Menu Items/Scribble", "", 0) &&
               !vfs_write_file("/boot/ninefold/Apple Menu Items/._Scribble", ad, len),
           "Scribble goes in ninefold/Apple Menu Items");
+    for (size_t i = 0; i + 4 < (size_t)len; i++)     /* and a program there, "Toy" */
+        if (!memcmp((char *)ad + i, "dfil", 4)) {
+            memcpy((char *)ad + i, "APPL", 4);
+            break;
+        }
+    CHECK(!vfs_write_file("/boot/ninefold/Apple Menu Items/Toy", "", 0) &&
+              !vfs_write_file("/boot/ninefold/Apple Menu Items/._Toy", ad, len), "Toy too");
     free(ad);
     int16_t rf = open_appledouble(poster);
     if (rf <= 0)
@@ -1755,6 +1765,29 @@ static void test_scribble(const char *poster, const char *scribble, bool ppc)
         GetMenuItemText(apple, 3, item);
     CHECK(item[0] == 8 && !memcmp(item + 1, "Scribble", 8),
           "AppendResMenu(apple, 'DRVR') lists the desk accessory file (%.*s)", item[0], (const char *)item + 1);
+    {   /* The Apple menu's own items, by name; and a program that quit leaves
+         * no mark: its Quit was once taken for one of them (0.994) */
+        uint8_t t[32];
+        MenuHandle bar = GetMenuBar(), m = NewMenu(900, (memcpy(t, "\1A", 2), t));
+        AppendMenu(m, (memcpy(t, "\10About me", 9), t));
+        InsertMenu(m, 0);
+        ami_extend(m);
+        int16_t n = CountMenuItems(m);
+        CHECK(n == 3, "the item, a line and Toy (%d)", n);
+        asked_open[0] = 0;
+        CHECK(!ami_choose(900 << 16 | 1) && !asked_open[0], "the program's own item is its own");
+        CHECK(ami_choose(900 << 16 | 3) && strstr(asked_open, "Toy"), "Toy is asked for (%s)", asked_open);
+        SetMenuItemText(m, 3, (memcpy(t, "\4Quit", 5), t));
+        asked_open[0] = 0;
+        CHECK(!ami_choose(900 << 16 | 3) && !asked_open[0], "another menu at the same place: its Quit is its own");
+        SetMenuItemText(m, 3, (memcpy(t, "\3Toy", 4), t));
+        ami_forget(m, m + 4);
+        CHECK(!ami_choose(900 << 16 | 3), "a program's menus are forgotten with it");
+        DeleteMenu(900);
+        DisposeMenu(m);
+        SetMenuBar(bar);
+        vfs_delete("/boot/ninefold/Apple Menu Items/Toy");
+    }
     /* Apple menu > Scribble */
     struct step open[] = { { DOWN, 22, 10 }, { MOVE, 22, 30 }, { MOVE, 40, 63 }, { MOVE, 40, 64 }, { UP, 40, 64 },
                            { MOVE, 300, 300 }, { MOVE, 301, 300 } };
@@ -2569,7 +2602,6 @@ static void test_porter_pair(const char *path)
 
 /* The Process Manager is not in this test: an Apple menu item's program
  * would be opened by the Finder (applemenu.c) */
-static char asked_open[256];
 void proc_request_open(const char *path) { snprintf(asked_open, sizeof asked_open, "%s", path); }
 
 /* The InterfaceLib calls 0.73 added for PowerPC programs (Aura): their 68k

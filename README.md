@@ -219,6 +219,14 @@ the SD card. There is no Linux underneath, and it is not SheepShaver.
 > Since 0.71 a stress test opens all 14 bundled programs together and
 > quits them, round after round, checking that memory comes back
 > ([docs/COMPAT.md](docs/COMPAT.md#many-programs-at-once-the-stress-test)).
+> New in 0.994: **Force Quit** (Command-Option-Escape), and a program that
+> stops answering no longer stops the others
+> ([docs/DESKTOP.md](docs/DESKTOP.md#force-quit-0994)). File ▸ Quit works
+> whatever has quit before; menus stay whole over a program that is drawing;
+> the pointer keeps moving while the system is busy. Wi-Fi does its own WPA2
+> handshake ([docs/NETWORK.md](docs/NETWORK.md)). Jukebox's buttons are
+> smooth, and the people in Death Keeps Time speak in bleeps, each in their own.
+>
 > New in 0.993: **Death Keeps Time**, a point-and-click murder mystery set in
 > the London of 1926: 29 places, about thirty people, six parts, and a small
 > band ([docs/TESSEL.md](docs/TESSEL.md)).

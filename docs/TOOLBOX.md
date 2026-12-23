@@ -435,6 +435,11 @@ title) and pixel by pixel after `pdftoppm` renders it.
 - Menus are `MenuInfo` records in guest memory in the documented layout,
   so a 'MENU' resource is used as it is. The menu bar list is the
   documented one, and `GetNewMBar` reads 'MBAR'.
+- **Open menus are a layer** (0.994): on the desktop a menu is drawn into a
+  layer over the screen (`mm_hooks.layer`, `src/ui/menulayer.c`), so programs
+  go on drawing beneath it, and nothing has to be put back when it closes. If
+  another program comes to the front, `mm_cancel_select` closes the menu and
+  `MenuSelect` returns 0.
 - **Calls:** `InitMenus`, `NewMenu`, `GetMenu`, `DisposeMenu`,
   `AppendMenu` and `InsertMenuItem` (with the metacharacters
   `; ^ ! < / (` and Return), `DeleteMenuItem`, `AppendResMenu`,

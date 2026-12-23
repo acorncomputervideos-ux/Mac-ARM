@@ -66,9 +66,8 @@ def voice(kind, m, d, rs):
         return o * n2 * .5
     if kind == "brush":
         x = rs.randn(n)
-        return np.diff(x, prepend=0) * np.exp(-t * m) * np.clip(t / .012, 0, 1) * .4
-    if kind == "tick":
-        return np.sin(2 * np.pi * (2300 if m else 1700) * t) * np.exp(-t * 160) + np.sin(2 * np.pi * (820 if m else 610) * t) * np.exp(-t * 90) * .7
+        x = np.convolve(x, (.25, .5, .25), "same")      # a swish, not a click
+        return np.diff(x, prepend=0) * np.exp(-t * m * .7) * np.clip(t / .035, 0, 1) * .5
     if kind == "drum":
         return np.sin(2 * np.pi * (52 * t + 1.1 * (1 - np.exp(-t * 28)))) * np.exp(-t * 7) * np.clip(t / .003, 0, 1) * 1.4
     raise KeyError(kind)
@@ -223,7 +222,6 @@ def shop():
     for b, d, root, ks in cs:
         ms = p.near(root, ks, 64)
         for k in range(int(d)):
-            p.play("tick", int(b + k) % 2, b + k, .05, .11, .25)
             p.play("pizz", (36 + (root - 4) % 12 + 4) + (0 if k % 2 == 0 else 7 if ks[2] == 7 else 6), b + k, .5, .42 if k % 2 == 0 else .3, .3)
             for m in ms[1:3]:
                 p.play("pizz", m, b + k + .5, .3, .14, .4)
@@ -239,8 +237,6 @@ def finale():
     for b, d, root, ks in cs:
         p.play("drum", 0, b, .5, .5, .4), p.play("drum", 0, b + .5, .5, .3, .4)
         p.play("bass", 36 + (root - 4) % 12 + 4, b, 3, .4, .3)
-    for k in range(48):
-        p.play("tick", k % 2, k, .05, .09, .5)
     p.tune("piano", "r:2 e5:1 a5:1 | g#5:2 r:2 | r:2 eb5:1 a5:1 | g5:3 r:1 | r:2 f5:1 b5:1 | a5:2 r:2 | r:2 d5:1 g#5:1 | b5:3 r:1 | r:1 c6:1 b5:1 a5:1 | bb5:3 r:1 | r:1 ab5:1 f5:1 d5:1 | c5:2 g#4:2", .26, wet=.7)
     return p.done()
 
@@ -277,8 +273,6 @@ def tower():
         for k in range(int(d * 2)):     # round and round, like a wheel
             p.play("pizz", ms[(0, 1, 2, 1)[k % 4]] + (12 if k % 8 == 6 else 0), b + k * .5, .3, .34, .4)
         p.play("bass", 36 + (root - 4) % 12 + 4, b, 2, .4, .2), p.play("drum", 0, b, .5, .35, .4)
-    for k in range(64):
-        p.play("tick", k % 2, k, .05, .13, .4)
     p.tune("strings", "a4:4 | d5:2 e5:2 | f5:4 | d5:2 f5:2 | g5:4 | bb5:2 a5:2 | g5:2 e5:2 | c#5:4 | a5:4 | c6:2 a5:2 | bb5:4 | db6:2 bb5:2 | g5:2 bb5:2 | a5:2 e5:2 | f5:2 d5:2 | c#5:4", .3, wet=.7)
     p.tune("celesta", "r:4 | r:4 | bb5:1 f5:1 d5:1 f5:1 | r:4 | bb5:1 g5:1 d5:1 g5:1 | r:4 | r:4 | e6:1 c#6:1 a5:1 g5:1", .13)
     return p.done()

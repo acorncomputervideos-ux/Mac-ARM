@@ -121,6 +121,18 @@ static void log_thread(void *arg)
         save_log();
         thread_sleep_ms(60000);
         save_log();
+        /* and whenever joining a Wi-Fi network went well or badly, and
+         * once after ten minutes */
+        unsigned news = wifi_news();
+        for (int i = 0, saves = 0; saves < 20; i++) {
+            thread_sleep_ms(3000);
+            if (wifi_news() != news || i == 200) {
+                news = wifi_news();
+                thread_sleep_ms(4000);          /* the network's address, too */
+                save_log();
+                saves++;
+            }
+        }
     }
     thread_exit();
 }
@@ -201,7 +213,7 @@ void kernel_main(uint64_t dtb, uint64_t boot_el)
     net_start();
     share_start();
     bootscreen_part(BOOT_PART_NETWORK);
-    thread_create("log", log_thread, NULL, 0);
+    thread_create("log", log_thread, NULL, -1);
     thread_create("3d", v3d_thread, NULL, 0);
     scheduler();
 }

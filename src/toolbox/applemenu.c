@@ -79,6 +79,15 @@ static int16_t first_of(MenuHandle m)
     return 0;
 }
 
+/* The memory from lo to hi goes, with the menus in it. Another program's
+ * may be at the same place next. */
+void ami_forget(uint32_t lo, uint32_t hi)
+{
+    for (unsigned i = 0; i < sizeof ext / sizeof ext[0]; i++)
+        if (ext[i].m >= lo && ext[i].m < hi)
+            ext[i].m = 0, ext[i].first = 0;
+}
+
 static void text_of(MenuHandle m, int16_t item, char *out, int cap)
 {
     uint8_t t[256];
@@ -139,8 +148,9 @@ bool ami_choose(int32_t result)
         return false;
     char name[VFS_MAX_NAME], path[VFS_MAX_NAME + 40];
     text_of(m, item, name, sizeof name);
+    if (!ami_path(name, path, sizeof path))
+        return false;                       /* not one of ours: the program's own */
     HiliteMenu(0);
-    if (ami_path(name, path, sizeof path))
-        proc_request_open(path);
+    proc_request_open(path);
     return true;
 }

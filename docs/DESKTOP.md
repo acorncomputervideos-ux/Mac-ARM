@@ -71,6 +71,16 @@ a program that is running already only comes to the front. `src/ui/zoom.c`
 draws them; the Window Manager calls it just before it first shows a window
 (`wm_hooks.showing`), so 68k and PowerPC programs have it too.
 
+## Force Quit (0.994)
+
+Command-Option-Escape, or **Force Quit…** in the Apple menu, lists the
+programs that are running, and says which are not responding. Choose one and
+press **Force Quit**: it ends at once, without being asked, so what was not
+saved in it is lost. **Gauges** can do the same. `src/ui/forcequit.c` is the
+window; [NATIVE.md](NATIVE.md#how-applications-run) says how a program that
+never asks for an event is kept from holding up the rest. The program *Stuck*,
+in Test Programs, stops answering on purpose, to try it with.
+
 ## Aliases
 
 File > Make Alias (Command-M) makes "<name> alias" beside each selected

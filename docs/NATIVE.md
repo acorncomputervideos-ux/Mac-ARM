@@ -128,7 +128,16 @@ opening one of its documents) loads it:
    fork (which joins the resource chain: `GetNewMBar(128)` finds its own
    `MBAR`), brings it to the front with an empty menu bar, and runs it.
 
-All applications run on the desktop thread, **cooperatively**, as on
+**A program that never waits** (0.994). If the program at work has not asked
+for an event for a while, `proc_tick`, on the timer interrupt, takes the
+processor from it, lets the others and the Finder have their turns, and gives
+it back: it is slowed, and they go on. After a few seconds it counts as not
+responding (`NFNotResponding`), and it can be ended from outside
+(`NFForceQuit`, the Force Quit window). It is only interrupted in its own
+code. In a call to the system it is let be until it comes out; if it never
+does, Command-Option-Escape ends it after three seconds.
+
+Otherwise all applications run on the desktop thread, **cooperatively**, as on
 Mac OS: an application keeps the processor until it asks for an event
 (`WaitNextEvent`, `GetNextEvent`, `ModalDialog`, ...). Then
 the Finder handles its own events, and any application with an event
@@ -532,7 +541,7 @@ how it repeats (`once daily weekly monthly yearly weekdays`), the minutes
 before at which to remind (`none` for not), a colour 0 to 5, and the
 words. After changing the file a program calls `NFRemindersChanged`.
 
-**Gauges** (`apps/gauges`) draws two minutes of each core's load, the
+**Gauges** (`apps/gauges`; since 0.994 it marks a program that does not respond, and can force it to quit) draws two minutes of each core's load, the
 memory for programs, the network and the temperature, once a second, and
 lists what is running. Programs share the first core by taking turns, so
 a program's figure is its share of that core, measured by the clock from

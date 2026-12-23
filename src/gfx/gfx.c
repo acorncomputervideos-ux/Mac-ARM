@@ -97,6 +97,7 @@ static struct { uint32_t px[CUR_MAX * CUR_MAX]; int w, h, hx, hy; bool on; } bus
 /* One thread at a time puts pixels on the display. (Not for ever: a
  * message about a crash must still get there.) */
 static int presenting;
+static bool cur_late;                           /* moved while the display was being written: once more */
 static bool present_lock(void)
 {
     for (int i = 0; i < 20000000; i++) {
@@ -180,16 +181,19 @@ void gfx_cursor_show(bool on)
 static rect_t cursor_rect(void) { return busy.on ? R(cur_x - busy.hx, cur_y - busy.hy, busy.w, busy.h) : R(cur_x - cur_hx, cur_y - cur_hy, cur_w, cur_h); }
 
 /* Overlays above the windows and under the pointer: like the pointer,
- * never in the back buffer. In drawing order: the desktop pet (0.80),
- * then help balloons (0.72). */
+ * never in the back buffer. In drawing order: the desktop pet (0.80), an
+ * open menu (0.994; its pixels are kept by src/ui/menulayer.c), then help
+ * balloons (0.72). */
+enum { OV_PET, OV_MENU, OV_BALLOON, NOV };
 #define OV_MAXW 420
 #define OV_MAXH 220
 #define PET_MAXW 80
 #define PET_MAXH 72
 static uint32_t ov_px[OV_MAXW * OV_MAXH];      /* 0xffRRGGBB opaque, 0 transparent */
 static uint32_t pet_px[PET_MAXW * PET_MAXH];
-static struct overlay { uint32_t *px; int maxw, maxh; rect_t r, drawn; bool changed; } overlays[2] = {
+static struct overlay { uint32_t *px; int maxw, maxh; rect_t r, drawn; bool changed; } overlays[NOV] = {
     { pet_px, PET_MAXW, PET_MAXH, { 0, 0, 0, 0 }, { 0, 0, 0, 0 }, false },
+    { NULL, 0, 0, { 0, 0, 0, 0 }, { 0, 0, 0, 0 }, false },
     { ov_px, OV_MAXW, OV_MAXH, { 0, 0, 0, 0 }, { 0, 0, 0, 0 }, false },
 };
 
@@ -209,15 +213,25 @@ static void overlay_set(struct overlay *o, const uint32_t *px, int w, int h, int
     o->changed = true;
 }
 
-void gfx_overlay_set(const uint32_t *px, int w, int h, int x, int y) { overlay_set(&overlays[1], px, w, h, x, y); }
-void gfx_pet_set(const uint32_t *px, int w, int h, int x, int y) { overlay_set(&overlays[0], px, w, h, x, y); }
+void gfx_overlay_set(const uint32_t *px, int w, int h, int x, int y) { overlay_set(&overlays[OV_BALLOON], px, w, h, x, y); }
+void gfx_pet_set(const uint32_t *px, int w, int h, int x, int y) { overlay_set(&overlays[OV_PET], px, w, h, x, y); }
+void gfx_menu_set(uint32_t *px, rect_t r)
+{
+    struct overlay *o = &overlays[OV_MENU];
+    if (!px) {
+        overlay_set(o, NULL, 0, 0, 0, 0);
+        return;
+    }
+    o->px = px, o->maxw = r.w, o->maxh = r.h, o->r = r;
+    o->changed = true;
+}
 
 void gfx_capture(rect_t r, uint32_t *out)
 {
     for (int y = 0; y < r.h; y++)
         for (int x = 0; x < r.w; x++) {
             uint32_t v = __builtin_bswap32(screen.px[(r.y + y) * screen.stride + r.x + x]) & 0xffffff;
-            for (int i = 0; i < 2; i++) {
+            for (int i = 0; i < NOV; i++) {
                 const struct overlay *o = &overlays[i];
                 int ox = r.x + x - o->r.x, oy = r.y + y - o->r.y;
                 if (ox >= 0 && oy >= 0 && ox < o->r.w && oy < o->r.h && o->px[oy * o->maxw + ox] >> 24)
@@ -300,15 +314,21 @@ static int touch(struct box *t, int n, rect_t r)
 /* drawn: also what has been drawn since the last time, not just the pointer */
 static void present(bool drawn)
 {
-    struct box t[BOXES + 6];
+    struct box t[BOXES + 2 + 2 * NOV];
     int n = 0, fstride = (int)(fb.pitch / 4);
-    bool over[2];
+    bool over[NOV];
+    bool irq = irq_is_on();                     /* the pointer's place, all at one time */
+    irq_off();
     rect_t cr = cursor_rect();
-    if (cur_changed && cur_drawn.w)
+    bool changed = cur_changed;
+    cur_changed = false;
+    if (irq)
+        irq_on();
+    if (changed && cur_drawn.w)
         n = touch(t, n, cur_drawn);
-    if (cur_on && cr.w && (cur_changed || !cur_drawn.w))
+    if (cur_on && cr.w && (changed || !cur_drawn.w))
         n = touch(t, n, cr);
-    for (int i = 0; i < 2; i++) {
+    for (int i = 0; i < NOV; i++) {
         struct overlay *o = &overlays[i];
         if (drawn && o->changed && o->drawn.w)
             n = touch(t, n, o->drawn);
@@ -326,7 +346,7 @@ static void present(bool drawn)
         int x0 = t[i].x0, x1 = MIN(t[i].x1, x0 + LINE_MAX);
         for (int y = t[i].y0; y < t[i].y1; y++) {
             line_from_back(&screen.px[y * screen.stride + x0], line, x1 - x0);
-            for (int k = 0; k < 2; k++)
+            for (int k = 0; k < NOV; k++)
                 if (over[k])
                     line_over(overlays[k].px, overlays[k].maxw, overlays[k].r, x0, x1, y);
             if (cur_on && cr.w)
@@ -335,7 +355,6 @@ static void present(bool drawn)
         }
     }
     cur_drawn = cur_on ? cr : R(0, 0, 0, 0);
-    cur_changed = false;
     __asm__ volatile("dsb sy" ::: "memory");
     if (drawn)
         dirty_reset();
@@ -379,7 +398,10 @@ void gfx_present(void)
         return;
     }
     bool had = present_lock();
+    cur_late = false;
     present(true);
+    if (cur_late)
+        present(false);
     present_unlock(had);
 }
 
@@ -411,6 +433,26 @@ bool gfx_cursor_busy(const uint32_t *px, int w, int h, int hotx, int hoty)
     if (irq)
         irq_on();
     return had;
+}
+
+/* (Under the pointer, as above.) */
+void gfx_cursor_live(int x, int y)
+{
+    bool irq = irq_is_on();
+    irq_off();
+    cur_x = x;
+    cur_y = y;
+    cur_changed = true;
+    if (screen.mac_order) {
+        if (!__atomic_exchange_n(&presenting, 1, __ATOMIC_ACQUIRE)) {
+            present(false);
+            present_unlock(true);
+        } else {
+            cur_late = true;                    /* whoever has it shows it (gfx_present), or the next move */
+        }
+    }
+    if (irq)
+        irq_on();
 }
 
 /* Pixel value stored in screen.px for colour c (0xRRGGBB). */

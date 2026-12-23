@@ -5,16 +5,18 @@
  * the menus, the files and the band.
  */
 #include "apps/common/app.h"
+#include "apps/tessel/voice.h"
+static void play_voice(int who, const char *line, int n);
 #include "apps/tessel/play.h"
 
 enum { Z = 3, PW = SW * Z, PH = SH * Z, TUNES = 10 };
 enum { MN_FILE = 129, MN_CASE };
 enum { F_NEW = 1, F_OPEN, F_SAVE = 4, F_SAVE_AS, F_QUIT = 7 };
-enum { C_BOOK = 1, C_SHOW, C_SLOW = 4, C_NORMAL, C_QUICK, C_MUSIC = 8, C_SOUND };
+enum { C_BOOK = 1, C_SHOW, C_SLOW = 4, C_NORMAL, C_QUICK, C_MUSIC = 8, C_SOUND, C_VOICE };
 #define PREFS "Death Keeps Time"
 #define OURS FOUR_CC('N', 'f', 'T', 'S')
 
-static struct { uint32_t magic; uint8_t speed, no_music, no_sound, spare; struct game g; } prefs;
+static struct { uint32_t magic; uint8_t speed, no_music, no_sound, no_voice; struct game g; } prefs;
 static bool has_spec;
 static FSSpec spec;
 static struct game kept;                /* as it was last saved to a document */
@@ -68,6 +70,42 @@ static void play_sound(int id)
 {
     if (!prefs.no_sound && id >= 0)
         app_sound(200 + id);
+}
+
+/* ---- the voices: made as they are wanted, on a channel of their own ---- */
+static SndChannelPtr throat;
+static uint8_t *said;                   /* a sound header (22 bytes) and what follows it */
+static bool speaking;
+static void hush(void)
+{
+    SndCommand c = { flushCmd, 0, 0 }, q = { quietCmd, 0, 0 };
+    if (speaking)
+        SndDoImmediate(throat, &c), SndDoImmediate(throat, &q);
+    speaking = false;
+}
+static void play_voice(int who, const char *line, int n)
+{
+    hush();
+    if (prefs.no_voice || n <= 0)
+        return;
+    if (!said && !(said = (uint8_t *)NewPtr(22 + VOICE_MAX)))
+        return;
+    if (!throat) {
+        if (SndNewChannel(&throat, sampledSynth, 0, 0) != noErr) {
+            throat = 0;
+            return;
+        }
+        SndCommand v = { volumeCmd, 0, 0x00b000b0 };
+        SndDoImmediate(throat, &v);
+    }
+    int len = voice_say(who, line, n, said + 22, VOICE_MAX);
+    if (!len)
+        return;
+    uint32_t h = (uint32_t)(uintptr_t)said;
+    wr32(h, 0), wr32(h + 4, (uint32_t)len), wr32(h + 8, (uint32_t)VOICE_RATE << 16);
+    wr32(h + 12, 0), wr32(h + 16, 0), said[20] = 0, said[21] = 60;
+    SndCommand c = { bufferCmd, 0, (int32_t)h };
+    speaking = SndDoImmediate(throat, &c) == noErr;
 }
 
 /* ---- files ---- */
@@ -203,7 +241,7 @@ static void menus(void)
     CheckItem(c, C_BOOK, P.mode == M_BOOK), CheckItem(c, C_SHOW, P.show_all);
     for (int i = 0; i < 3; i++)
         CheckItem(c, (int16_t)(C_SLOW + i), P.speed == i);
-    CheckItem(c, C_MUSIC, !prefs.no_music), CheckItem(c, C_SOUND, !prefs.no_sound);
+    CheckItem(c, C_MUSIC, !prefs.no_music), CheckItem(c, C_SOUND, !prefs.no_sound), CheckItem(c, C_VOICE, !prefs.no_voice);
 }
 static void command(int menu, int item)
 {
@@ -227,6 +265,8 @@ static void command(int menu, int item)
             prefs.no_music = !prefs.no_music;
         else if (item == C_SOUND)
             prefs.no_sound = !prefs.no_sound;
+        else if (item == C_VOICE && (prefs.no_voice = !prefs.no_voice))
+            hush();
     }
 }
 
@@ -252,6 +292,8 @@ static void tick(void)
         P.moved = false, keep();
     if (P.mode == M_CREDITS && prefs.g.magic)
         keep();
+    if (P.wait != W_SAY || P.mode != M_ROOM)
+        hush();
     band_tick();
     play_draw();
     if (fresh || memcmp(shown_, scr, sizeof scr))
@@ -293,6 +335,10 @@ static bool closing(void)               /* nothing is lost: it can be gone on wi
     if (player)
         SndDisposeChannel(player, true);
     player = 0;
+    hush();
+    if (throat)
+        SndDisposeChannel(throat, true);
+    throat = 0;
     return true;
 }
 

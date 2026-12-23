@@ -19,7 +19,8 @@
 enum win_kind { WIN_NONE, WIN_ABOUT, WIN_HELP, WIN_VOLUME, WIN_CPU, WIN_DEMO,
                 WIN_FILES, WIN_TEXT, WIN_PICTURE, WIN_DESKSET, WIN_QD,
                 WIN_KEYBOARD, WIN_DATETIME, WIN_APPEARANCE, WIN_SOUND, WIN_NETWORK,
-                WIN_WIFI, WIN_LAUNCHER, WIN_CHOOSER, WIN_DRAWER, WIN_SHARING, WIN_LAST = WIN_SHARING };
+                WIN_WIFI, WIN_LAUNCHER, WIN_CHOOSER, WIN_DRAWER, WIN_SHARING, WIN_FORCE,
+                WIN_LAST = WIN_FORCE };
 
 /* Erase a window's content area to white (the title is the Window
  * Manager's: see SetWTitle). */
@@ -190,6 +191,11 @@ void soundpanel_draw(rect_t r);
 int soundpanel_volume(void);               /* percent (0.72: the Control Strip) */
 void soundpanel_set_volume(int pct);
 void appearpanel_choose(int theme);
+void forcequit_opening(void);              /* Force Quit (0.994) */
+void forcequit_draw(rect_t r);
+bool forcequit_click(rect_t r, int x, int y);
+bool forcequit_key(int ch);
+bool forcequit_changed(void);
 void chooser_draw(rect_t r);               /* the Chooser (0.72): paper and where PDFs go */
 bool chooser_click(rect_t r, int x, int y);
 bool soundpanel_click(rect_t r, int x, int y);       /* true: redraw */

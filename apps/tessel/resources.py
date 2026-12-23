@@ -94,7 +94,7 @@ def resources(rf, r):
     appres.standard(rf, r, NAME, CREATOR, "1.0",
                     "London, 1926: Sir Hector Marchbanks has been shot in a locked study, and Mr. Anatole Tessel does not believe the clock.",
                     [("File", ["New Case…/N", "Open…/O", "-", "Save/S", "Save As…", "-", "Quit/Q"]),
-                     ("Case", ["Notebook/B", "Show What Can Be Clicked/K", "-", "Slow Talk", "Normal Talk", "Quick Talk", "-", "Music/M", "Sounds"])],
+                     ("Case", ["Notebook/B", "Show What Can Be Clicked/K", "-", "Slow Talk", "Normal Talk", "Quick Talk", "-", "Music/M", "Sounds", "Voices"])],
                     icons.tessel_app(), (960, 600), 16384,
                     snds=[(200, click, .04), (201, chime, 1.3), (202, bell, 2.6), (203, phone, 1.2), (204, typing, 1.1), (205, glass, .6), (206, whistle, .9),
                           (207, note, .7), (208, steps, .95), (209, bong, 3.6), (210, pips, 2.0)],

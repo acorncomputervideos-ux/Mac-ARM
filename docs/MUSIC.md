@@ -105,6 +105,9 @@ most 640×400, which QuickDraw scales to the window or the screen.
 
 ## Inside
 
+The bars above and below, with their buttons, are drawn smooth-edged in whole
+numbers by `apps/jukebox/chrome.h` (0.994).
+
 | Part | File | |
 |---|---|---|
 | MP3 decoder | `src/media/mp3.c`, `mp3.h`, `mp3tab.h` | MPEG-1, 2 and 2.5 Layer III, all rates and modes (joint stereo: M/S and intensity), fixed-point; tables made by `tools/mp3tables.py` from the formulas in the standard |

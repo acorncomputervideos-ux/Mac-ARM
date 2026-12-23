@@ -79,6 +79,8 @@ bool gfx_cursor_busy(const uint32_t *px, int w, int h, int hotx, int hoty);
 /* The screen as shown, overlays included but not the pointer, as
  * 0x00RRGGBB. r must lie on the screen. */
 void gfx_capture(rect_t r, uint32_t *out);
+/* The same from the mouse's driver, shown at once; from any thread. */
+void gfx_cursor_live(int x, int y);
 void gfx_cursor_show(bool on);
 /* An overlay above everything but the pointer (help balloons, 0.72):
  * px is w*h 0xffRRGGBB (0: clear), copied; NULL takes it away. */
@@ -86,6 +88,8 @@ void gfx_cursor_show(bool on);
 void gfx_offscreen_begin(uint32_t *px, int w, int h);
 void gfx_offscreen_end(void);
 void gfx_overlay_set(const uint32_t *px, int w, int h, int x, int y);
+/* An open menu: px (r.w x r.h, not copied) lies between those two until it is set to NULL (0.994). */
+void gfx_menu_set(uint32_t *px, rect_t r);
 void gfx_pet_set(const uint32_t *px, int w, int h, int x, int y);     /* another, below that one, up to 80 x 72 (0.80) */
 
 /* Character-art bitmaps: each char picks a colour from a palette string

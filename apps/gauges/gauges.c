@@ -7,7 +7,7 @@
 
 enum { M_FILE = 129, M_EDIT = 130, M_TASK = 131 };
 enum { W = 640, H = 560, NHIST = 120, ROWS = 11, LIST_Y = 282, ROW_H = 19 };
-enum { B_FRONT = 1, B_QUIT, B_ALL };
+enum { B_FRONT = 1, B_QUIT, B_ALL, B_FORCE };
 
 static NFSystemStats now;
 static int16_t load[4][NHIST];
@@ -163,16 +163,21 @@ static void draw(void)
     cv_text(360, LIST_Y + 15, "Processor", 0x22222a);
     cv_text(450, LIST_Y + 15, "Time", 0x22222a);
     cv_text(530, LIST_Y + 15, "Memory", 0x22222a);
-    bool can = false;
+    bool can = false, stuck = false;
     cv_font(kFontSans, 12, 0);
     for (int i = 0; i < ROWS && top + i < nrow; i++) {
         const struct row *r = &row[top + i];
         int y = LIST_Y + 1 + ROW_H * (i + 1);
         bool on = chosen[0] && !strcmp(chosen, r->t.name);
         uint32_t ink = on ? 0xffffff : r->t.application ? 0x14141c : 0x6a6a78;
-        can = can || (on && r->t.application);
+        bool dead = r->t.application && NFNotResponding(r->t.process);
+        can = can || (on && r->t.application), stuck = stuck || (on && dead);
+        if (dead && !on)
+            ink = 0xc02020;
         cv_rect(13, y, W - 26, ROW_H, on ? 0x4a52b8 : (top + i) % 2 ? 0xf0f0f6 : 0xffffff);
         cv_text(22, y + 14, r->t.name, ink);
+        if (dead)
+            cv_text(200, y + 14, "not responding", ink);
         cv_rect(300, y + 6, 50, 7, on ? 0x363c90 : 0xdcdce6);
         cv_rect(300, y + 6, MIN(r->share, 1000) * 50 / 1000, 7, 0x3cb06a);
         ksnprintf(s, sizeof s, "%d.%d%%", r->share / 10, r->share % 10);
@@ -186,6 +191,7 @@ static void draw(void)
         }
     }
     app_button(B_FRONT)->off = !can;
+    app_button(B_QUIT)->label = stuck ? "Force Quit" : "Quit Program";
     app_button(B_QUIT)->off = !can || !strcmp(chosen, "Finder");
     app_button(B_ALL)->on = all;
     ksnprintf(s, sizeof s, "On for %d:%02d:%02d", (int)(now.seconds / 3600), (int)(now.seconds / 60 % 60), (int)(now.seconds % 60));
@@ -211,6 +217,15 @@ static void button(int id)
         measure();
     } else if (id == B_FRONT && p >= 0) {
         NFBringToFront((int16_t)p);
+    } else if (id == B_FORCE && p > 0) {        /* what it had not saved is lost: so it asks */
+        char t[160];
+        ksnprintf(t, sizeof t, "Force \xd2%s\xd3 to quit? What you have not saved in it will be lost.", chosen);
+        uint8_t s[256], none[1] = { 0 };
+        ParamText(nf_pstr(s, t), none, none, none);
+        if (CautionAlert(129, 0) == 1)
+            NFForceQuit((int16_t)p);
+    } else if (id == B_QUIT && p > 0 && NFNotResponding((int16_t)p)) {
+        button(B_FORCE);
     } else if (id == B_QUIT && p > 0 && NFAskToQuit((int16_t)p) != noErr) {
         SysBeep(10);
     }
@@ -247,7 +262,8 @@ static void menus(void)
     int p = chosen_process();
     (p >= 0 ? EnableItem : DisableItem)(m, 1);
     (p > 0 ? EnableItem : DisableItem)(m, 2);
-    CheckItem(m, 4, all);
+    (p > 0 ? EnableItem : DisableItem)(m, 3);
+    CheckItem(m, 5, all);
 }
 
 static void command(int menu, int item)
@@ -255,7 +271,7 @@ static void command(int menu, int item)
     if (menu == M_FILE)
         app_quit = true;
     else if (menu == M_TASK)
-        button(item == 1 ? B_FRONT : item == 2 ? B_QUIT : B_ALL);
+        button(item == 1 ? B_FRONT : item == 2 ? B_QUIT : item == 3 ? B_FORCE : B_ALL);
 }
 
 static void start(void)

@@ -79,6 +79,14 @@ static uint16_t mac_mods(uint32_t usb)
     return m;
 }
 
+static bool force_quit;
+bool eventsrc_take_force_quit(void)
+{
+    bool r = force_quit;
+    force_quit = false;
+    return r;
+}
+
 static bool serial_typing, held, serial_cmd;
 static int esc;
 
@@ -201,14 +209,58 @@ static void serial_char(uint8_t c)
     }
 }
 
+/* ---- the pointer ----
+ * It is drawn where the mouse is as each report comes in (pointer_moved,
+ * on the USB thread), as a Mac moved it from an interrupt, so it stays
+ * smooth while a program is busy. The programs learn of the same moves
+ * later, from the queue; until they have had the last one, what the Event
+ * Manager says about the pointer's place is old and is not shown. */
+static int live_x, live_y, screen_w, screen_h;
+static volatile int on_the_way;                 /* moves shown and not yet fed */
+
+/* simple acceleration: slow movements stay precise */
+static int faster(int dx, int dy)
+{
+    int speed = ABS(dx) + ABS(dy);
+    return speed > 24 ? 3 : speed > 8 ? 2 : 1;
+}
+
+void pointer_moved(int dx, int dy)
+{
+    if (!screen_w)
+        return;
+    int k = faster(dx, dy);
+    live_x = MAX(0, MIN(screen_w - 1, live_x + dx * k));
+    live_y = MAX(0, MIN(screen_h - 1, live_y + dy * k));
+    __atomic_add_fetch(&on_the_way, 1, __ATOMIC_SEQ_CST);
+    gfx_cursor_live(live_x, live_y);
+}
+
+void pointer_unmoved(void)
+{
+    if (screen_w)
+        __atomic_sub_fetch(&on_the_way, 1, __ATOMIC_SEQ_CST);
+}
+
+static void cursor_moved(int x, int y)
+{
+    if (on_the_way > 0)
+        return;
+    live_x = x;
+    live_y = y;
+    gfx_cursor_move(x, y);
+}
+
 static void feed(const struct event *e)
 {
     switch (e->what) {
     case EV_MOUSE_MOVED: {
-        /* simple acceleration: slow movements stay precise */
-        int dx = (int16_t)(e->message & 0xffff), dy = (int16_t)(e->message >> 16);
-        int speed = ABS(dx) + ABS(dy), k = speed > 24 ? 3 : speed > 8 ? 2 : 1;
+        int dx = (int16_t)(e->message & 0xffff), dy = (int16_t)(e->message >> 16), k = faster(dx, dy);
         em_input_mouse_delta(dx * k, dy * k);
+        if (on_the_way > 0 && !__atomic_sub_fetch(&on_the_way, 1, __ATOMIC_SEQ_CST)) {
+            Point p = em_mouse();                       /* the last: both agree again */
+            cursor_moved(p.h, p.v);
+        }
         break;
     }
     case EV_MOUSE_DOWN:
@@ -222,6 +274,12 @@ static void feed(const struct event *e)
     case EV_KEY_DOWN:
     case EV_KEY_UP: {
         uint8_t c = (uint8_t)e->message, usage = (uint8_t)(e->message >> 8);
+        if (e->what == EV_KEY_DOWN && events_force_quit_at() &&
+            (c == 0x1c || (usage == 0x29 && ((e->message >> 16) & MOD_CMD)))) {
+            events_force_quit_taken();                 /* Command-Option-Escape: the Finder's */
+            force_quit = true;
+            break;
+        }
         if (!usage) {                                  /* the serial console */
             if (e->what == EV_KEY_DOWN)
                 serial_char(c);
@@ -273,16 +331,20 @@ static void wait(uint64_t timeout_us)
 
 static uint64_t now(void) { return timer_us(); }
 
-void eventsrc_init(int screen_w, int screen_h)
+void eventsrc_init(int sw, int sh)
 {
     em_hooks.wait = wait;
     em_hooks.now_us = now;
     em_hooks.cursor_image = gfx_cursor_set;
-    em_hooks.cursor_moved = gfx_cursor_move;
+    em_hooks.cursor_moved = cursor_moved;
     em_hooks.cursor_visible = gfx_cursor_show;
     em_hooks.cursor_watch = busy_watch;
-    Rect b = { 0, 0, (int16_t)screen_h, (int16_t)screen_w };
-    em_init(&b, (Point){ (int16_t)(screen_h / 2 + 60), (int16_t)(screen_w / 2) });
+    Rect b = { 0, 0, (int16_t)sh, (int16_t)sw };
+    em_init(&b, (Point){ (int16_t)(sh / 2 + 60), (int16_t)(sw / 2) });
+    live_x = sw / 2;
+    live_y = sh / 2 + 60;
+    screen_h = sh;
+    screen_w = sw;
     InitCursor();
     busy_init();
 }

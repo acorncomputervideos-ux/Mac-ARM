@@ -8,6 +8,7 @@
 #include "ui/busy_art.h"
 #include "gfx/gfx.h"
 #include "toolbox/nfsys.h"
+#include "toolbox/process.h"
 #include "sched.h"
 #include "timer.h"
 #include "kprintf.h"
@@ -25,6 +26,13 @@ static void ask(void) { asked = watch || holds > 0 || nfsys_front_busy(); }
 void busy_rest(bool rest)
 {
     ask();
+    uint64_t t = since;
+    static int told;
+    if (rest && t && timer_us() - t > 400000 && told < 60) {     /* for log.txt */
+        told++;
+        kprintf("busy: %s kept everyone waiting for %u ms\n", proc_name(proc_current()) ? proc_name(proc_current()) : "the Finder",
+                (unsigned)((timer_us() - t) / 1000));
+    }
     since = rest ? 0 : timer_us();
     if (rest && shown && !asked && gfx_cursor_busy(NULL, 0, 0, 0, 0))
         shown = false;                      /* (if not, the thread does it) */

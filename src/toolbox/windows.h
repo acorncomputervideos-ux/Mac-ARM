@@ -79,6 +79,7 @@ int32_t DragGrayRgn(RgnHandle r, Point start, const Rect *limit, const Rect *slo
  * items. Called often while the mouse is down: with act false, "would
  * you open something now?"; then, with the outline taken away, with act
  * true to do it (it may redraw anything). */
+extern int wm_outlining;                /* >0: an outline is being dragged */
 extern bool (*wm_drag_spring)(Point mouse, bool act);
 void wm_xor_outline(RgnHandle r);           /* a gray outline (global), XORed: twice takes it away */
 int32_t GrowWindow(WindowPtr w, Point start, const Rect *sizeRect);   /* height << 16 | width, or 0 */

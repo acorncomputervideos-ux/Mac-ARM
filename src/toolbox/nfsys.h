@@ -73,6 +73,8 @@ typedef struct NFTaskStats {
 int16_t NFGetTasks(NFTaskStats *tasks, int16_t max);    /* how many */
 void NFBringToFront(int16_t process);
 OSErr NFAskToQuit(int16_t process);     /* as Quit in its File menu */
+OSErr NFForceQuit(int16_t process);     /* without asking: what it had not saved is lost */
+bool NFNotResponding(int16_t process);
 
 /* ---- reminders ---- */
 /* The Calendar file (ninefold/Preferences/Calendar, see agenda.h) has

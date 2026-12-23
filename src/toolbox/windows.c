@@ -1289,6 +1289,8 @@ static Point pin(Point p, const Rect *r)
 
 bool (*wm_drag_spring)(Point mouse, bool act);
 
+int wm_outlining;                       /* an outline is on the screen: see process.c */
+
 int32_t DragGrayRgn(RgnHandle r, Point start, const Rect *limit, const Rect *slop, int16_t axis)
 {
     GrafPtr save;
@@ -1296,6 +1298,7 @@ int32_t DragGrayRgn(RgnHandle r, Point start, const Rect *limit, const Rect *slo
     RgnHandle o = NewRgn();
     CopyRgn(r, o);
     xor_outline(o);
+    wm_outlining++;
     Point cur = start;
     EventRecord e;
     for (;;) {
@@ -1318,6 +1321,7 @@ int32_t DragGrayRgn(RgnHandle r, Point start, const Rect *limit, const Rect *slo
             xor_outline(o);
         }
         if (up) {
+            wm_outlining--;
             xor_outline(o);
             DisposeRgn(o);
             end_wport(save);
@@ -1366,6 +1370,7 @@ int32_t GrowWindow(WindowPtr w, Point start, const Rect *size)
         SetRectRgn(o, f.left, f.top, (int16_t)(c.left + nw + SIDE), (int16_t)(c.top + nh + SIDE)); \
         SetRectRgn(t, c.left, c.top, (int16_t)(c.left + nw), (int16_t)(c.top + nh)); \
         XorRgn(o, t, o); xor_outline(o); } while (0)
+    wm_outlining++;
     OUTLINE();
     EventRecord e;
     for (;;) {
@@ -1382,6 +1387,7 @@ int32_t GrowWindow(WindowPtr w, Point start, const Rect *size)
         if (up)
             break;
     }
+    wm_outlining--;
     OUTLINE();
     #undef OUTLINE
     if (gr) {

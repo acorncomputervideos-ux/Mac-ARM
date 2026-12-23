@@ -107,7 +107,7 @@ def dlog_res(height, width, proc_id, title, ditl, visible=True, go_away=False, p
 # The shell's menus.
 MENUS = [
     (128, APPLE_TITLE, ["About This Computer…", "-", "Appearance…", "Date & Time…", "Desktop Settings…", "Keyboard…",
-                          "Launcher…", "Network…", "Sharing…", "Sound…", "Wi-Fi…", "-", "Chooser"]),
+                          "Launcher…", "Network…", "Sharing…", "Sound…", "Wi-Fi…", "-", "Chooser", "Force Quit…"]),
     (129, "File", ["New Folder/N", "Open/O", "Open Volume", "-", "Get Info/I", "Duplicate/D", "Make Alias/M", "-",
                    "Find…/F", "Find Again/G", "-", "Move to Bin", "Put Away/Y", "-", "Close Window/W"]),
     (130, "Edit", ["(Undo/Z", "-", "Cut/X", "Copy/C", "Paste/V", "(Clear", "Select All/A"]),
@@ -211,6 +211,7 @@ WINDOWS = [
     (17, "Launcher", (101, 150, 261, 690)),
     (18, "Chooser", (141, 232, 411, 792)),
     (20, "Sharing", (131, 262, 391, 782)),    # 19: a drawer, which has no template
+    (21, "Force Quit", (171, 322, 451, 702)),
 ]
 
 

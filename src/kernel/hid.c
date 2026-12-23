@@ -130,6 +130,18 @@ static void keyboard_report(struct hid *h, const uint8_t *r, int n)
         h->prev[i] = rep[i];
 }
 
+/* The pointer itself moves here and now, whatever the programs are doing
+ * (eventsrc.c); the event tells them. */
+static void moved(void)
+{
+    if (!acc_dx && !acc_dy)
+        return;
+    pointer_moved(acc_dx, acc_dy);
+    if (!event_post(EV_MOUSE_MOVED, (uint16_t)acc_dx | (uint32_t)(uint16_t)acc_dy << 16))
+        pointer_unmoved();
+    acc_dx = acc_dy = 0;
+}
+
 /* ---- mouse ------------------------------------------------------------------- */
 static void mouse_report(struct hid *h, const uint8_t *r, int n)
 {
@@ -142,10 +154,7 @@ static void mouse_report(struct hid *h, const uint8_t *r, int n)
         uint8_t m = (uint8_t)(1u << i);
         if ((b & m) != (h->buttons & m)) {
             /* deliver motion before the click so it lands where the user sees it */
-            if (acc_dx || acc_dy) {
-                event_post(EV_MOUSE_MOVED, (uint16_t)acc_dx | (uint32_t)(uint16_t)acc_dy << 16);
-                acc_dx = acc_dy = 0;
-            }
+            moved();
             event_post((b & m) ? EV_MOUSE_DOWN : EV_MOUSE_UP, (uint32_t)i + 1);
         }
     }
@@ -249,8 +258,5 @@ void hid_poll(void)
             h->repeat_at = now + REPEAT_RATE_US;
         }
     }
-    if (acc_dx || acc_dy) {
-        event_post(EV_MOUSE_MOVED, (uint16_t)acc_dx | (uint32_t)(uint16_t)acc_dy << 16);
-        acc_dx = acc_dy = 0;
-    }
+    moved();
 }

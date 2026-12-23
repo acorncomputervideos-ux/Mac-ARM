@@ -470,6 +470,9 @@ OSErr NFAskToQuit(int16_t p)
     return p > 0 && p < MAX_PROCESSES && proc_name(p) && proc_ask_quit(p) ? noErr : procNotFound;
 }
 
+OSErr NFForceQuit(int16_t p) { return proc_force_quit(p) ? noErr : procNotFound; }
+bool NFNotResponding(int16_t p) { return proc_hung(p); }
+
 /* ---- reminders ---- */
 struct reminder { struct agenda_event e; uint32_t upto; };     /* upto: looked at up to this time */
 static struct reminder *rem;

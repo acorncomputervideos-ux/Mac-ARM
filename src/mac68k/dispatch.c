@@ -2310,6 +2310,8 @@ bool mac68k_run(struct mac68k_app *app, uint64_t budget)
             end_app(app, "of a double fault (an exception while taking another)");
         else if (c->stopped)
             end_app(app, "it stopped the processor (STOP), and nothing will wake it");
+        if (!budget && !app->done && mac68k_hooks.breathe && mac68k_hooks.breathe() && j)
+            m68k_jit_changed(j);
         if (budget && c->instructions - start >= budget)
             break;
     }

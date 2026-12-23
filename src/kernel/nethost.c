@@ -94,8 +94,17 @@ static void set_note(const char *s)
     mutex_unlock(&wifi_mutex);
 }
 
+static volatile unsigned news;
+unsigned wifi_news(void) { return news; }
+
 static void snapshot(bool using_wifi)
 {
+    static enum wifi_state was = WIFI_DOWN;
+    if (wifi_up && cyw43_state() != was) {
+        was = cyw43_state();
+        if (was == WIFI_CONNECTED || was == WIFI_FAILED)
+            news++;
+    }
     struct wifi_bss b[WIFI_MAX_BSS];
     int n = wifi_up ? cyw43_scan_results(b, WIFI_MAX_BSS) : 0;
     mutex_lock(&wifi_mutex);

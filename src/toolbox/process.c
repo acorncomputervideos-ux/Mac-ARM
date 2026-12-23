@@ -55,6 +55,8 @@
 #include "kprintf.h"
 #include "timer.h"
 #include "sched.h"
+#include "events.h"
+#include "percpu.h"
 #include "cache.h"
 #include "errors.h"
 
@@ -135,6 +137,8 @@ struct process {
     char why[120];                      /* how it crashed */
     uint64_t run_ticks;                 /* the desktop thread's, while it was running */
     bool bar_hidden;                    /* a native application hid the menu bar (HideMenuBar) */
+    bool hung;                          /* it has not asked for an event for HUNG_US: the others run in between */
+    volatile bool kill;                 /* Force Quit: gone at the Finder's next turn */
 };
 
 static struct process procs[MAX_PROCESSES];
@@ -255,10 +259,17 @@ static void set_front(int p)
     show_process(p);
     if (p == front)
         return;
+    mm_cancel_select();
     HiliteMenu(0);
     if (procs[front].mbar)
         DisposeHandle(procs[front].mbar);
+    /* In the system zone: whoever is running may well be a third program,
+     * and what is in its heap goes when it quits. A bar kept there came
+     * back as whatever was in that memory by then. */
+    THz z = GetZone();
+    SetZone(SystemZone());
     procs[front].mbar = GetMenuBar();
+    SetZone(z);
     front = p;
     mm_hide_bar(procs[p].m68k ? procs[p].m68k->mbar_hidden : procs[p].bar_hidden);
     if (procs[p].mbar) {
@@ -529,6 +540,7 @@ static void switch_to(int p)
      * compares these before and after a call to see if the call went wrong */
     uint32_t faults = guest_faults, at = guest_fault_addr, refused = mm_bad_calls;
     context_switch(&procs[from].ctx, &procs[p].ctx);
+    irq_on();                                   /* (it was a timer interrupt that stopped the other one: see proc_tick) */
     guest_faults = faults;
     guest_fault_addr = at;
     mm_bad_calls = refused;
@@ -685,9 +697,18 @@ const uint8_t *proc_nm_icon(void)
     return NULL;
 }
 
+/* While an outline is dragged about (a window's, an icon's) by one
+ * program, the others hold still, as they did on a Mac: what they drew
+ * under it would leave bits of it behind. One that plays music goes on. */
+static int outliner = -1;
+
 static void reap(int p)
 {
     struct process *pr = &procs[p];
+    if (outliner == p) {                        /* it went while dragging */
+        wm_outlining = 0;
+        outliner = -1;
+    }
     snd_owner_ended((uint32_t)p + 1);           /* its sounds stop before its heap goes */
     nm_drop(p);                                 /* and its notifications go */
     nfsys_owner_ended(p);                       /* pictures it had open */
@@ -731,6 +752,7 @@ static void reap(int p)
         fm_flush();                             /* fonts it may have had */
         kprintf("process: \"%s\" left %u bytes in its heap; freed\n", pr->name, (unsigned)zone_used(pr->zone));
         zone_forget(pr->zone);
+        ami_forget(pr->zone_blk, pr->zone_blk + pr->heap_size);
         ports_gone(pr->zone_blk, pr->zone_blk + pr->heap_size);
         DisposePtr(pr->zone_blk);               /* everything it allocated, all at once */
     }
@@ -854,13 +876,95 @@ static bool event_for(int p)
     return r;
 }
 
+/* ---- a program that never waits (0.994) ----
+ * Programs take turns, and give the turn up when they ask for an event.
+ * One that is stuck, or calculates for a long time, would stop
+ * everything; so after HUNG_US its turns are ended for it, HUNG_SLICE_US
+ * at a time, and the Finder and the other programs go on. A native one is
+ * stopped by the timer interrupt, but only in its own code: stopped inside
+ * the Toolbox it could leave a window or a heap half changed. A 68k or
+ * PowerPC one is asked between instructions. When it waits by itself
+ * again it is like any other. */
+#define HUNG_US       2000000
+#define HUNG_SLICE_US   40000
+
+static bool turn_over(void)
+{
+    return cur > 0 && !borrowed && !procs[cur].done &&
+           timer_us() - resumed_us > (procs[cur].hung ? HUNG_SLICE_US : HUNG_US);
+}
+
+static void end_turn(void)
+{
+    if (!procs[cur].hung)
+        kprintf("process: \"%s\" is not responding; the others go on\n", procs[cur].name);
+    procs[cur].hung = true;
+    procs[cur].wake_us = timer_us();
+    switch_to(0);
+}
+
+/* From the timer interrupt, on the stack of whatever it interrupted; the
+ * interrupt itself is over (irq.c). */
+void proc_tick(const struct trap_frame *tf)
+{
+    if (!desk || cur <= 0 || thread_current() != desk || this_cpu()->noff)
+        return;
+    struct process *pr = &procs[cur];
+    uint64_t asked = events_force_quit_at();
+    if (asked && timer_us() - asked > 3000000 && !pr->done) {
+        /* Command-Option-Escape three seconds ago and nobody has looked:
+         * it is stuck where it can't be stopped safely. Better it than
+         * everything. The key is still to be read, and opens the
+         * window that shows what is left. */
+        kprintf("process: \"%s\" was stuck in the system; ended\n", pr->name);
+        pr->done = pr->kill = true;
+        borrowed = 0;
+        switch_to(0);                           /* never resumed */
+    }
+    uintptr_t b = (uintptr_t)pr->img.base;
+    if (pr->m68k || tf->elr < b || tf->elr >= b + pr->img.size || !turn_over())
+        return;
+    end_turn();
+    irq_off();                                  /* as an interrupt handler's end has it */
+}
+
+/* Between a 68k or PowerPC program's instructions: true if others ran. */
+static bool m68k_breathe(void)
+{
+    if (!turn_over())
+        return false;
+    end_turn();
+    return true;
+}
+
+bool proc_hung(int p) { return p > 0 && p < MAX_PROCESSES && procs[p].used && procs[p].hung; }
+
+bool proc_force_quit(int p)
+{
+    if (p <= 0 || p >= MAX_PROCESSES || !procs[p].used)
+        return false;
+    kprintf("process: \"%s\": Force Quit\n", procs[p].name);
+    procs[p].kill = true;
+    return true;
+}
+
 static void proc_wait(uint64_t timeout)
 {
+    procs[cur].hung = false;
+    if (!wm_outlining)
+        outliner = -1;
+    else if (outliner < 0)
+        outliner = cur;
     if (borrowed) {                             /* the running state isn't this stack's: nobody switches */
         hw_wait(0);
         return;
     }
     uint64_t now = timer_us();
+    for (int p = 1; cur == 0 && p < MAX_PROCESSES; p++)
+        if (procs[p].used && procs[p].kill) {
+            procs[p].done = true;
+            reap(p);
+        }
     if (cur != 0) {
         if (timeout == 0 && now - resumed_us < SLICE_US) {
             hw_wait(0);                         /* busy: just collect input */
@@ -875,7 +979,8 @@ static void proc_wait(uint64_t timeout)
         return;                                 /* the Finder is busy: applications wait */
     bool ran = false;
     for (int p = 1; p < MAX_PROCESSES; p++)
-        if (procs[p].used && (timer_us() >= procs[p].wake_us || event_for(p))) {
+        if (procs[p].used && !procs[p].kill && (outliner < 0 || p == outliner || snd_owner_plays((uint32_t)p + 1)) &&
+            (timer_us() >= procs[p].wake_us || event_for(p))) {
             run(p);
             ran = true;
         }
@@ -1200,6 +1305,7 @@ void proc_init(void)
     mm_hooks.app_build = app_build;
     mm_hooks.app_choose = app_choose;
     mac68k_hooks.ended = m68k_ended;
+    mac68k_hooks.breathe = m68k_breathe;
     mac68k_hooks.log = m68k_log;
     mac68k_hooks.proc_current = proc_current;
     mac68k_hooks.proc_front = proc_front;

@@ -27,6 +27,7 @@
 #include "../browser/core.c"
 #include "meta.c"
 #include "visuals.c"
+#include "chrome.h"
 
 /* ---- resources and menus ---- */
 #define MBAR_ID 128
@@ -1943,7 +1944,7 @@ static void list_rect(Rect *r) { *r = rect(TOP_H, SIDE_W, win_h - BOT_H, win_w);
 static Rect r_prev(void) { return rect(19, 14, 51, 46); }
 static Rect r_play(void) { return rect(14, 52, 56, 94); }
 static Rect r_next(void) { return rect(19, 100, 51, 132); }
-static Rect r_vol(void) { return rect(28, 150, 42, 238); }
+static Rect r_vol(void) { return rect(28, 158, 42, 236); }
 static Rect r_lcd(void) { return rect(8, 254, 62, win_w - 236); }
 static Rect r_progress(void)
 {
@@ -1972,92 +1973,87 @@ static void gradient(const Rect *r, uint32_t a, uint32_t b)
     }
 }
 
-/* A filled triangle pointing right (dir 1) or left (-1), x the point's opposite side. */
-static void triangle(int x, int cy, int h, int dir)
+/* A small filled triangle pointing right. */
+static void triangle(int x, int cy, int h)
 {
-    for (int i = 0; i <= h; i++) {
-        int half = h / 2 - (i * h / 2) / (h ? h : 1);
-        (void)half;
-    }
     for (int dx = 0; dx < h; dx++) {
-        int half = (h - dx) / 2 + 0;
-        int px = dir > 0 ? x + dx : x - dx;
-        Rect l = rect(cy - half, px, cy + half + ((h - dx) & 1), px + 1);
+        int half = (h - dx) / 2;
+        Rect l = rect(cy - half, x + dx, cy + half + ((h - dx) & 1), x + dx + 1);
         PaintRect(&l);
     }
 }
 
-static void round_button(const Rect *r, bool down)
+/* The top bar is one picture (chrome.h), made again when it changes. */
+static PixMapHandle top_pm;
+static struct chrome top_is;            /* what the picture shows */
+static int top_down;                    /* the button being held, CH_ */
+
+static void show_top(const Rect *part)
 {
-    set_rgb(0x6a6e7a);
-    PaintOval(r);
-    Rect in = *r;
-    InsetRect(&in, 1, 1);
-    int h = in.bottom - in.top;
-    for (int y = 0; y < h; y++) {           /* a lit dome: light at the top */
-        int t = y * 255 / (h - 1);
-        uint32_t c = down ? 0xb8bcc8 - (uint32_t)(t / 8) * 0x010101 : 0xfbfbfd - (uint32_t)(t * 60 / 255) * 0x010101;
-        set_rgb(c);
-        /* the oval's width on this row */
-        int rr = h / 2, dy = y - rr;
-        int half = (int)vz_isqrt((uint64_t)(rr * rr - dy * dy > 0 ? rr * rr - dy * dy : 0));
-        int cx = (in.left + in.right) / 2;
-        Rect l = rect(in.top + y, cx - half, in.top + y + 1, cx + half);
-        PaintRect(&l);
+    static uint32_t *px;
+    if (!top_pm) {
+        top_pm = NewPixMap32(CH_MAXW, CH_H);
+        if (!top_pm)
+            return;
+        px = Gn(rd32(rd32(top_pm)), CH_MAXW * CH_H * 4);
     }
+    struct chrome now;
+    memset(&now, 0, sizeof now);
+    now.w = win_w < CH_MAXW ? win_w : CH_MAXW;
+    now.playing = pstate == P_PLAYING;
+    now.vis_on = show_vis;
+    now.focus = search_focus;
+    now.volume = volume;
+    now.down = top_down;
+    if (memcmp(&now, &top_is, sizeof now)) {
+        top_is = now;
+        chrome_draw(px, CH_MAXW, &now);
+        for (int y = 0; y < CH_H; y++)
+            for (int x = 0; x < now.w; x++)
+                px[y * CH_MAXW + x] = __builtin_bswap32(px[y * CH_MAXW + x]);
+    }
+    GrafPtr port;
+    GetPort(&port);
+    RGBColor black = { 0, 0, 0 }, white = { 0xffff, 0xffff, 0xffff };
+    RGBForeColor(&black);
+    RGBBackColor(&white);
+    CopyBits(rd32(top_pm), port + 2, part, part, 0, 0);
 }
 
-static void draw_transport(void)
+/* And the bottom one, with its buttons. */
+static void show_foot(const Rect *at)
 {
-    Rect r = r_prev();
-    round_button(&r, false);
-    set_rgb(0x2a2d36);
-    triangle(r.left + 15, (r.top + r.bottom) / 2, 9, -1);
-    triangle(r.left + 22, (r.top + r.bottom) / 2, 9, -1);
-    Rect bar = rect((r.top + r.bottom) / 2 - 5, r.left + 8, (r.top + r.bottom) / 2 + 5, r.left + 10);
-    PaintRect(&bar);
-    r = r_next();
-    round_button(&r, false);
-    set_rgb(0x2a2d36);
-    triangle(r.left + 9, (r.top + r.bottom) / 2, 9, 1);
-    triangle(r.left + 16, (r.top + r.bottom) / 2, 9, 1);
-    bar = rect((r.top + r.bottom) / 2 - 5, r.right - 10, (r.top + r.bottom) / 2 + 5, r.right - 8);
-    PaintRect(&bar);
-    r = r_play();
-    round_button(&r, false);
-    set_rgb(0x2a2d36);
-    int cy = (r.top + r.bottom) / 2;
-    if (pstate == P_PLAYING) {
-        Rect a = rect(cy - 8, r.left + 14, cy + 8, r.left + 19), b = rect(cy - 8, r.left + 23, cy + 8, r.left + 28);
-        PaintRect(&a);
-        PaintRect(&b);
-    } else {
-        triangle(r.left + 16, cy, 15, 1);
+    static PixMapHandle pm;
+    static uint32_t *px;
+    static int is = -1;
+    if (!pm) {
+        pm = NewPixMap32(CH_MAXW, CH_FOOT);
+        if (!pm)
+            return;
+        px = Gn(rd32(rd32(pm)), CH_MAXW * CH_FOOT * 4);
     }
-    /* volume: a speaker, a groove and a knob */
-    Rect v = r_vol();
-    set_rgb(0x4a4e5a);
-    Rect sp = rect(v.top + 4, v.left - 10, v.top + 10, v.left - 7);
-    PaintRect(&sp);
-    triangle(v.left - 4, v.top + 7, 7, -1);
-    Rect groove = rect(v.top + 5, v.left + 4, v.top + 9, v.right - 4);
-    fill_rgb(&groove, 0x9a9eaa);
-    Rect lit = rect(v.top + 5, v.left + 4, v.top + 9, v.left + 4 + (v.right - v.left - 8) * volume / 256);
-    fill_rgb(&lit, 0x5a7ad0);
-    int kx = v.left + 4 + (v.right - v.left - 8) * volume / 256;
-    Rect knob = rect(v.top, kx - 6, v.bottom, kx + 6);
-    round_button(&knob, false);
+    int w = win_w < CH_MAXW ? win_w : CH_MAXW, now = w << 2 | shuffle << 1 | (repeat != 0);
+    if (now != is) {
+        is = now;
+        chrome_foot(px, CH_MAXW, w, shuffle, repeat != 0);
+        for (int y = 0; y < CH_FOOT; y++)
+            for (int x = 0; x < w; x++)
+                px[y * CH_MAXW + x] = __builtin_bswap32(px[y * CH_MAXW + x]);
+    }
+    GrafPtr port;
+    GetPort(&port);
+    RGBColor black = { 0, 0, 0 }, white = { 0xffff, 0xffff, 0xffff };
+    RGBForeColor(&black);
+    RGBBackColor(&white);
+    Rect from = rect(0, 0, CH_FOOT, win_w);
+    CopyBits(rd32(pm), port + 2, &from, at, 0, 0);
 }
 
 static void draw_lcd(void)
 {
-    Rect l = r_lcd();
-    set_rgb(0x7c8070);
-    FrameRoundRect(&l, 14, 14);
-    Rect in = l;
+    Rect l = r_lcd(), in = l;
+    show_top(&l);
     InsetRect(&in, 1, 1);
-    gradient(&in, 0xf4f6ea, 0xdfe4cc);
-    /* rounded corners: repaint them with the bar's colour */
     char t[128], sub[128];
     now_title(t, sizeof t, sub, sizeof sub);
     int w = in.right - in.left - 24;
@@ -2142,20 +2138,9 @@ static void draw_lcd(void)
 static void draw_search(void)
 {
     Rect r = r_search();
-    fill_rgb(&r, 0xffffff);
-    set_rgb(search_focus ? 0x5a7ad0 : 0x8a8e9a);
-    FrameRoundRect(&r, 18, 18);
-    if (search_focus) {
-        Rect r2 = r;
-        InsetRect(&r2, -1, -1);
-        FrameRoundRect(&r2, 20, 20);
-    }
-    /* a magnifying glass */
-    Rect lens = rect(r.top + 5, r.left + 8, r.top + 13, r.left + 16);
-    set_rgb(0x60646e);
-    FrameOval(&lens);
-    MoveTo((int16_t)(r.left + 15), (int16_t)(r.top + 12));
-    LineTo((int16_t)(r.left + 18), (int16_t)(r.top + 15));
+    Rect all = r;
+    InsetRect(&all, -4, -4);
+    show_top(&all);
     TextFont(applFont);
     TextSize(12);
     TextFace(0);
@@ -2177,32 +2162,12 @@ static void draw_search(void)
     }
 }
 
-static void draw_visbtn(void)
-{
-    Rect r = r_visbtn();
-    round_button(&r, show_vis);
-    /* a little wave */
-    set_rgb(show_vis ? 0x3050b0 : 0x3a3e48);
-    int cx = (r.left + r.right) / 2, cy = (r.top + r.bottom) / 2;
-    MoveTo((int16_t)(cx - 9), (int16_t)cy);
-    for (int x = -9; x <= 9; x++)
-        LineTo((int16_t)(cx + x), (int16_t)(cy - VZ_SIN(x * 57) * 6 / 32767));
-    Rect bar1 = rect(cy + 4, cx - 6, cy + 7, cx - 4), bar2 = rect(cy + 2, cx - 1, cy + 7, cx + 1), bar3 = rect(cy + 3, cx + 4, cy + 7, cx + 6);
-    PaintRect(&bar1);
-    PaintRect(&bar2);
-    PaintRect(&bar3);
-}
-
 static void draw_top(void)
 {
     Rect t = rect(0, 0, TOP_H, win_w);
-    gradient(&t, 0xf3f3f6, 0xc9cad2);
-    Rect line = rect(TOP_H - 1, 0, TOP_H, win_w);
-    fill_rgb(&line, 0x8a8c96);
-    draw_transport();
+    show_top(&t);
     draw_lcd();
     draw_search();
-    draw_visbtn();
 }
 
 /* ---- the sidebar ---- */
@@ -2495,7 +2460,7 @@ static void draw_list(void)
                     set_rgb(on ? 0xffffff : 0x3d6fd9);
                     Rect sp = rect(y + 7, cols[0].x + 6, y + 11, cols[0].x + 8);
                     PaintRect(&sp);
-                    triangle(cols[0].x + 13, y + 9, 7, -1);
+                    triangle(cols[0].x + 6, y + 9, 7);
                     set_rgb(on ? 0xffffff : 0x101218);
                 }
             }
@@ -2538,27 +2503,19 @@ static void say(const char *fmt, ...)
 
 static void pill(const Rect *r, const char *label, bool on)
 {
-    if (on)
-        gradient(r, 0x6a90e8, 0x3d6fd9);
-    else
-        gradient(r, 0xfbfbfd, 0xd8dae0);
-    set_rgb(on ? 0x2a4ea8 : 0x8a8e98);
-    FrameRoundRect(r, 8, 8);
+    TextFont(applFont);
+    TextFace(0);
     TextSize(11);
     set_rgb(on ? 0xffffff : 0x30343c);
-    int tw = str_width(label);
-    MoveTo((int16_t)((r->left + r->right - tw) / 2), (int16_t)(r->bottom - 5));
+    MoveTo((int16_t)((r->left + r->right - str_width(label)) / 2), (int16_t)(r->bottom - 5));
     uint8_t p[32];
     DrawString(nf_pstr(p, label));
-    TextSize(12);
 }
 
 static void draw_bottom(void)
 {
     Rect b = rect(win_h - BOT_H, 0, win_h, win_w);
-    gradient(&b, 0xe6e7ec, 0xc4c6ce);
-    Rect line = rect(win_h - BOT_H, 0, win_h - BOT_H + 1, win_w);
-    fill_rgb(&line, 0x8a8c96);
+    show_foot(&b);
     Rect r = r_newpl();
     pill(&r, "+", false);
     r = r_shuffle();
@@ -2944,9 +2901,36 @@ static void click_side(Point p, bool dbl)
         }
 }
 
+/* A button of the top bar, held: down while the mouse is on it. True if
+ * it is let go there. */
+static bool pressed_top(int what, Rect r)
+{
+    bool on = true;
+    for (;;) {
+        if (top_down != (on ? what : CH_NONE)) {
+            top_down = on ? what : CH_NONE;
+            show_top(&r);
+        }
+        if (!StillDown())
+            break;
+        wait_tick();
+        Point m;
+        GetMouse(&m);
+        on = in(&r, m);
+    }
+    top_down = CH_NONE;
+    show_top(&r);
+    return on;
+}
+
 static void click_top(Point p)
 {
     Rect r;
+    if ((r = r_play(), in(&r, p)) || (r = r_prev(), in(&r, p)) || (r = r_next(), in(&r, p)) || (r = r_visbtn(), in(&r, p))) {
+        Rect a = r_play(), b = r_prev(), c = r_next();
+        if (!pressed_top(in(&a, p) ? CH_PLAY : in(&b, p) ? CH_PREV : in(&c, p) ? CH_NEXT : CH_VIS, r))
+            return;
+    }
     if (r = r_play(), in(&r, p)) {
         play_pause();
     } else if (r = r_prev(), in(&r, p)) {
@@ -2954,15 +2938,18 @@ static void click_top(Point p)
     } else if (r = r_next(), in(&r, p)) {
         next_song(1, true);
     } else if (r = r_vol(), (p.h >= r.left - 8 && p.h < r.right + 8 && p.v >= r.top - 4 && p.v < r.bottom + 4)) {
+        top_down = CH_VOL;
         do {
             Point m;
             GetMouse(&m);
             int v = (m.h - r.left - 4) * 256 / (r.right - r.left - 8);
             volume = v < 0 ? 0 : v > 256 ? 256 : v;
             set_volume();
-            draw_top();
+            Rect vr = rect(20, 136, 50, 250);
+            show_top(&vr);
             wait_tick();
         } while (StillDown());
+        top_down = CH_NONE;
         lib_dirty = true;
     } else if (r = r_progress(), (!radio && cur_song >= 0 && p.h >= r.left - 4 && p.h < r.right + 4 && p.v >= r.top - 6 &&
                                   p.v < r.bottom + 6)) {

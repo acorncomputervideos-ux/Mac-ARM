@@ -82,7 +82,7 @@ $(eval $(call nf_app,Dunfermline,apps/dunfermline/dunfermline.c,apps/dunfermline
 $(BUILD)/apps/Dunfermline.elf: $(wildcard apps/dunfermline/*.h)
 $(BUILD)/apps/Dunfermline: apps/dunfermline/art.py apps/dunfermline/data.py $(wildcard art/football/*.txt) $(wildcard third_party/fonts/ninefold-grotesque-*b.bdf)
 $(eval $(call nf_app,Tessel,apps/tessel/tessel.c,apps/tessel/resources.py))
-$(BUILD)/apps/Tessel.elf: apps/tessel/play.h
+$(BUILD)/apps/Tessel.elf: apps/tessel/play.h apps/tessel/voice.h
 $(BUILD)/apps/Tessel: $(wildcard apps/tessel/*.py) $(wildcard apps/tessel/*.txt) third_party/fonts/ninefold-pixel-12.bdf
 $(eval $(call nf_app,Ledger,apps/ledger/ledger.c,apps/ledger/resources.py))
 $(BUILD)/apps/Ledger.elf: apps/ledger/sheet.h apps/common/letters.h
@@ -93,6 +93,7 @@ $(eval $(call nf_app,Parrot,apps/parrot/parrot.c,apps/parrot/resources.py))
 $(eval $(call nf_app,Lightbox,apps/lightbox/lightbox.c,apps/lightbox/resources.py))
 $(eval $(call nf_app,Daybook,apps/daybook/daybook.c,apps/daybook/resources.py))
 $(eval $(call nf_app,Gauges,apps/gauges/gauges.c,apps/gauges/resources.py))
+$(eval $(call nf_app,Stuck,apps/stuck/stuck.c,apps/stuck/resources.py))
 $(eval $(call nf_app,Unpacker,apps/unpacker/unpacker.c,apps/unpacker/resources.py))
 $(eval $(call nf_app,NightFair,apps/nightfair/nightfair.c,apps/nightfair/resources.py))
 $(eval $(call nf_app,PaperWings,apps/paperwings/paperwings.c,apps/paperwings/resources.py))
@@ -111,9 +112,9 @@ TITLE_TinCans := Tin Cans
 # Where a program goes on the card: those written to try one part of the
 # system each have a folder of their own
 TEST_FOLDER := Applications/Test Programs
-folder = $(if $(filter $(R68_APPS) $(BUILD)/apps68k/Hello68k %/Hello68k,$(1)),$(TEST_FOLDER),Applications)
+folder = $(if $(filter $(R68_APPS) $(BUILD)/apps68k/Hello68k %/Hello68k %/Stuck,$(1)),$(TEST_FOLDER),Applications)
 title = $(or $(TITLE_$(notdir $(1))),$(notdir $(1)))
-COMMON_APPS := Tessel Dunfermline Nimby Oompah Galley Foolscap Ledger PaperWings Letterbox Chess Paintbox Patience Parrot Lightbox Daybook Gauges Unpacker NightFair NineGreens LostCluster TinCans Shoebox
+COMMON_APPS := Tessel Dunfermline Nimby Oompah Galley Foolscap Ledger PaperWings Letterbox Chess Paintbox Patience Parrot Lightbox Daybook Gauges Stuck Unpacker NightFair NineGreens LostCluster TinCans Shoebox
 $(BUILD)/apps/Shoebox.elf: apps/shoebox/core.c apps/shoebox/core.h apps/shoebox/script.c apps/shoebox/art.h
 $(BUILD)/apps/Daybook.elf: src/toolbox/agenda.h
 $(BUILD)/apps/LostCluster.elf: apps/lostcluster/story.h
@@ -129,7 +130,7 @@ $(eval $(call nf_app,WebBrowser,apps/browser/browser.c,apps/browser/resources.py
 $(BUILD)/apps/WebBrowser: $(wildcard art/browser/*)
 $(BUILD)/apps/WebBrowser.elf: apps/browser/core.c apps/browser/style.c apps/browser/cookies.c apps/browser/core.h apps/browser/fetch.h
 $(eval $(call nf_app,Jukebox,apps/jukebox/jukebox.c,apps/jukebox/resources.py))
-$(BUILD)/apps/Jukebox.elf: apps/jukebox/meta.c apps/jukebox/visuals.c apps/browser/core.c apps/browser/style.c apps/browser/core.h src/media/mp3.c src/media/mp3.h src/media/mp3tab.h src/kernel/macroman.c
+$(BUILD)/apps/Jukebox.elf: apps/jukebox/chrome.h apps/jukebox/meta.c apps/jukebox/visuals.c apps/browser/core.c apps/browser/style.c apps/browser/core.h src/media/mp3.c src/media/mp3.h src/media/mp3tab.h src/kernel/macroman.c
 # The Apple menu items (apps/da): on the card in ninefold/Apple Menu Items,
 # by the names they show (BUILD-name:card-name, a ':' for each space)
 DA_ITEMS := NotePad:Note:Pad Calculator:Calculator Puzzle:Puzzle KeyCaps:Key:Caps Stickies:Stickies Scrapbook:Scrapbook
@@ -485,7 +486,7 @@ test: $(TEST_NEEDS)
 	@# Network stack: a scripted peer, then fuzzing (AddressSanitizer + UBSan)
 	$(HOSTCC) -std=c11 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined -Isrc/include -Isrc tests/host/test_net.c src/net/net.c -o $(BUILD)/tests/test_net
 	$(BUILD)/tests/test_net
-	$(HOSTCC) -std=c11 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined -Isrc/include -Isrc tests/host/test_wifi.c src/drivers/cyw43.c src/net/sha1.c -o $(BUILD)/tests/test_wifi
+	$(HOSTCC) -std=c11 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined -Isrc/include -Isrc tests/host/test_wifi.c src/drivers/cyw43.c src/net/sha1.c src/net/wpa.c -o $(BUILD)/tests/test_wifi
 	$(BUILD)/tests/test_wifi
 	$(HOSTCC) -std=c11 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined -Isrc/include -Isrc tests/host/test_sound.c src/toolbox/sound.c src/drivers/iec958.c src/toolbox/memory.c src/toolbox/resource.c -o $(BUILD)/tests/test_sound
 	$(BUILD)/tests/test_sound

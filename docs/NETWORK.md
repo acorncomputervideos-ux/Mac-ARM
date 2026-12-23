@@ -60,6 +60,7 @@ each step did.
 | SDIO host: the BCM2711's Arasan controller at `0x7E300000`, GPIO 34–39, WL_ON through the firmware's GPIO expander, CMD5/3/7, a 4-bit bus at 25 MHz, CMD52 and CMD53 | `src/drivers/sdio.c` | **written, untested on hardware** |
 | Chip driver for the CYW43456 (Pi 400) and CYW43455 (Pi 4): backplane access, finding the cores, loading the firmware and NVRAM, clocks, SDPCM frames and credits, BCDC control messages, events, scanning, joining, data | `src/drivers/cyw43.c` | **written, untested on hardware**; host test `test_wifi` |
 | SHA-1, HMAC-SHA1, PBKDF2: the WPA2 key from the password | `src/net/sha1.c` | done; checked against Python's `hashlib` and the IEEE 802.11i example |
+| The WPA2 four-way handshake and group key: Ninefold's own, since the chip's firmware may lack one (0.994) | `src/net/wpa.c` | **untested on hardware**; host test `test_wifi` with published and computed vectors |
 | Kernel side: loading the firmware from the card, choosing Ethernet or Wi-Fi, joining again after a drop | `src/kernel/nethost.c` | done |
 | Wi-Fi control panel (Apple menu → Wi-Fi…): scan, a list of networks with security, channel and signal, join, disconnect | `src/ui/ctlpanels.c` | done |
 
@@ -99,6 +100,12 @@ hex key can be given in place of a password.
 While an Ethernet cable is in, Ninefold uses Ethernet; otherwise it uses
 Wi-Fi once joined. The `net.*` settings (DHCP or a fixed address) apply
 to whichever is in use.
+
+### If it will not join
+
+The panel gives the reason in full on its bottom line. `ninefold/log.txt` on
+the card has the steps; since 0.994 it is saved again whenever there is news
+of the Wi-Fi.
 
 ### Limits
 

@@ -176,6 +176,7 @@ struct mac68k_app {
  * away for good; if it returns, the trap returns and mac68k_run stops. */
 struct mac68k_hooks {
     void (*ended)(struct mac68k_app *app);
+    bool (*breathe)(void);              /* between instructions: true if other programs ran meanwhile */
     void (*log)(const char *msg);       /* DebugStr, and what the dispatcher has to say */
     void (*trap)(struct mac68k_app *app, uint16_t word);   /* each A-trap, if set (for tracing) */
     /* The Process Manager's processes (0: the Finder), for _OSDispatch;

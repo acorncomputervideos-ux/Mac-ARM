@@ -103,4 +103,10 @@ struct trap_frame {
     uint64_t x[31];
     uint64_t elr, spsr, pad;
 };
+/* The timer's word to the process manager, at the end of an interrupt. */
+void proc_tick(const struct trap_frame *tf);
+/* A program that has stopped asking for events, and ending one without
+ * asking it (what it had not saved is lost). */
+bool proc_hung(int p);
+bool proc_force_quit(int p);
 void proc_fault(uint64_t esr, uint64_t elr, uint64_t far, const struct trap_frame *tf);

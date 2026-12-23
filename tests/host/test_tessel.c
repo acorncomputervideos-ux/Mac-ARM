@@ -10,6 +10,8 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "apps/tessel/voice.h"
+static void play_voice(int who, const char *line, int n);
 #include "apps/tessel/play.h"
 
 static int sounds, music_now;
@@ -17,6 +19,31 @@ static void play_sound(int id) { sounds++; if (id < 0 || id > 11) abort(); }
 static void play_music(int id) { music_now = id; if (id < 0 || id > 10) abort(); }
 
 #define CHECK(c, ...) do { if (!(c)) { printf("FAILED %s:%d: ", __FILE__, __LINE__); printf(__VA_ARGS__); printf("\n"); exit(1); } } while (0)
+/* Every line that is said is spoken: loud enough, not too loud, of a sensible length. */
+static int spoken, spoke_by[64];
+static void play_voice(int who, const char *line, int n)
+{
+    static uint8_t out[VOICE_MAX];
+    CHECK(who >= 0 && who < (int)(sizeof voices / sizeof voices[0]), "speaker %d has no voice", who);
+    CHECK(n > 0 && n <= (int)strlen(line), "a line of %d", n);
+    if (spoke_by[who]++ >= 40 && spoken % 50)   /* (a sample of what is said often) */
+        { spoken++; return; }
+    spoken++;
+    int k = voice_say(who, line, n, out, VOICE_MAX), letters = 0;
+    int64_t e = 0;
+    for (int i = 0; i < n; i++)
+        letters += (line[i] | 32) >= 'a' && (line[i] | 32) <= 'z';
+    for (int i = 0; i < k; i++)
+        e += (out[i] - 128) * (out[i] - 128);
+    CHECK(k <= VOICE_MAX, "too long");
+    if (letters > 8) {
+        CHECK(k > letters * 150, "%d letters in %d samples: %.*s", letters, k, n, line);
+        CHECK(e / k > 100 && e / k < 5000, "loudness %d of %d: %.*s", (int)(e / k), who, n, line);
+        CHECK(out[k - 1] > 120 && out[k - 1] < 136, "a click at the end");
+        for (int i = 1; i < k; i++)
+            CHECK(abs(out[i] - out[i - 1]) < 90, "a click at %d of %d, speaker %d", i, k, who);
+    }
+}
 static uint8_t *load(const char *path, uint32_t *n)
 {
     FILE *f = fopen(path, "rb");

@@ -204,8 +204,10 @@ void sched_tick(void)
                 woke = true;
             }
         spin_unlock(&sched_lock);
-        if (woke)
+        if (woke) {
+            c->need_resched = true;             /* the USB thread, say: it lives on this core */
             kick_idle_cores(0);
+        }
     }
 }
 

@@ -259,6 +259,16 @@ void snd_set_native_callback(SndChannelPtr p, snd_native_callback fn)
 
 void SndSetNativeCallBack(SndChannelPtr p, snd_native_callback fn) { snd_set_native_callback(p, fn); }
 
+/* Has it a channel that something is playing or waiting on? */
+bool snd_owner_plays(uint32_t owner)
+{
+    for (int i = 0; i < MAX_CHANS; i++)
+        if (chans[i].used && chans[i].owner == owner &&
+            (chans[i].qn || chans[i].wait || chans[i].tone || chans[i].dbl_hdr || chans[i].v.on))
+            return true;
+    return false;
+}
+
 void snd_owner_ended(uint32_t owner)
 {
     for (int i = 0; i < MAX_CHANS; i++) {

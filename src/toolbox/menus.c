@@ -737,6 +737,7 @@ static struct {
     Rect r;                                 /* menu body, global */
     GWorldPtr save;                         /* the bits behind, with the shadow */
     int item;                               /* highlighted item, 0: none */
+    bool layered;                           /* in a layer of its own: nothing to put back */
 } open;
 
 static int item_top(MenuHandle m, int item)
@@ -807,6 +808,11 @@ static void draw_item(MenuHandle m, int item, bool hi)
 }
 
 static void draw_body(void);
+static void layer(enum mm_layer what)
+{
+    if (open.layered)
+        mm_hooks.layer(what, NULL);
+}
 
 static void open_menu(int index)
 {
@@ -833,7 +839,14 @@ static void draw_body(void)
     open.item = 0;
     Rect sv = { open.r.top, open.r.left, (int16_t)(open.r.bottom + 2), (int16_t)(open.r.right + 2) };
     Rect gb = { 0, 0, (int16_t)(sv.bottom - sv.top), (int16_t)(sv.right - sv.left) };
-    open.save = qd_new_gworld(&gb);
+    open.save = 0;
+    open.layered = mm_hooks.layer && mm_hooks.layer(mmLayerOpen, &sv);
+    if (!open.layered) {
+        THz z = GetZone();
+        SetZone(SystemZone());                  /* a small program's heap has no room for it */
+        open.save = qd_new_gworld(&gb);
+        SetZone(z);
+    }
     if (open.save)
         CopyBits(mport + gpPortBits, open.save + gpPortBits, &sv, &gb, srcCopy, 0);
     Rect r = open.r;
@@ -859,17 +872,21 @@ static void draw_body(void)
         EraseRect(&in);
         PenNormal();
         mdef(m, mDrawMsg, &r, (Point){ 0, 0 }, NULL);
+        layer(mmLayerLift);
         return;
     }
     int n = CountMenuItems(m);
     for (int i = 1; i <= n; i++)
         draw_item(m, i, false);
+    layer(mmLayerLift);
 }
 
 static void close_menu(bool unhilite)
 {
     if (open.index < 0)
         return;
+    layer(mmLayerClose);
+    open.layered = false;
     if (open.save) {
         Rect sv = { open.r.top, open.r.left, (int16_t)(open.r.bottom + 2), (int16_t)(open.r.right + 2) };
         Rect gb = { 0, 0, (int16_t)(sv.bottom - sv.top), (int16_t)(sv.right - sv.left) };
@@ -889,11 +906,13 @@ static void set_item(int item)
     if (item == open.item)
         return;
     MenuHandle m = open.m;
+    layer(mmLayerDown);
     if (open.item)
         draw_item(m, open.item, false);
     open.item = item;
     if (item)
         draw_item(m, item, true);
+    layer(mmLayerLift);
 }
 
 static int title_at(Point p)
@@ -930,7 +949,9 @@ static void choose_at(Point p)
         return;
     }
     int item = open.item;
+    layer(mmLayerDown);
     mdef(m, mChooseMsg, &open.r, p, &item);
+    layer(mmLayerLift);
     open.item = item;
 }
 
@@ -985,12 +1006,15 @@ static int item_starting(int from, char c)
 
 static int selecting;                       /* inside MenuSelect */
 bool mm_selecting(void) { return selecting > 0; }
+static bool cancelled;
+void mm_cancel_select(void) { cancelled = selecting > 0; }
 
 static int32_t menu_select(Point start);
 
 int32_t MenuSelect(Point start)
 {
     selecting++;
+    cancelled = false;
     int32_t r = menu_select(start);
     selecting--;
     return r;
@@ -1013,6 +1037,10 @@ static int32_t menu_select(Point start)
     bool sticky = false, keyed = false;
     int32_t result = 0;
     for (;;) {
+        if (cancelled) {                        /* the bar is another program's: only the menu goes */
+            close_menu(false);
+            break;
+        }
         Point p = em_mouse();
         if (!keyed) {
             int tt = title_at(p);
@@ -1082,6 +1110,11 @@ static int32_t menu_select(Point start)
             set_item(item);
             pause_ticks(3);
         }
+        if (cancelled) {
+            close_menu(false);
+            SetPort(save);
+            return result;
+        }
         int16_t id = menu_id(m);
         if (id == kApplicationMenuID) {     /* the system's: the application never sees it */
             close_menu(true);
@@ -1111,6 +1144,7 @@ int32_t PopUpMenuSelect(MenuHandle m, int16_t top, int16_t left, int16_t item)
     TextFont(systemFont);
     TextSize(12);
     selecting++;
+    cancelled = false;
     CalcMenuSize(m);
     int w = (int16_t)rd16(mbase(m) + kMenuWidth), h = (int16_t)rd16(mbase(m) + kMenuHeight);
     Rect pr;
@@ -1141,6 +1175,8 @@ int32_t PopUpMenuSelect(MenuHandle m, int16_t top, int16_t left, int16_t item)
         keyed = sticky = true;
     }
     for (;;) {
+        if (cancelled)
+            break;
         Point now = em_mouse();
         if (keyed && (ABS(now.h - still.h) > 2 || ABS(now.v - still.v) > 2))
             keyed = false;              /* the mouse takes over */

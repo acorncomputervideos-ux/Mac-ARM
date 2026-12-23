@@ -114,6 +114,7 @@ extern const char *snd_output_name;    /* "HDMI", "none", ... */
 
 void snd_mix(int16_t *out, uint32_t frames);   /* interleaved stereo; the audio thread */
 void snd_idle(void);                   /* deliver the running program's callbacks (and the system's) */
+bool snd_owner_plays(uint32_t owner);   /* is one of its channels playing? */
 void snd_owner_ended(uint32_t owner);  /* a program ended: its channels go */
 bool snd_alert(void);                  /* play the alert sound; false: not heard */
 bool snd_system_channel(SndChannelPtr *ch);    /* one that belongs to no program; made if there is none */

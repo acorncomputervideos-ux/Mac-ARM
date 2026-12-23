@@ -15,6 +15,7 @@
 #include "percpu.h"
 #include "sched.h"
 #include "panic.h"
+#include "toolbox/process.h"
 
 static struct { irq_handler_t fn; void *arg; } handlers[IRQ_COUNT];
 
@@ -186,7 +187,6 @@ static void dispatch(enum irq_line l)
 
 void irq_handle(void *frame)
 {
-    (void)frame;
     struct cpu *c = this_cpu();
 
     if (use_gic()) {
@@ -217,6 +217,8 @@ void irq_handle(void *frame)
 
     /* Every interrupt has been acknowledged/EOI'd on this core, so it is
      * safe to switch threads now. */
+    if (c->id == 0)
+        proc_tick(frame);
     if (c->need_resched) {
         c->need_resched = false;
         if (c->current)

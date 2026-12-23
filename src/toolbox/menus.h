@@ -96,7 +96,12 @@ struct mm_defs {
 void mm_set_defs(const struct mm_defs *d);
 
 /* ---- native ---- */
+/* A menu in a layer of its own, above the windows (src/ui/menulayer.c):
+ * open (r: where, with the shadow) before it is drawn on the screen, lift
+ * after, down and lift around every change, close at the end. */
+enum mm_layer { mmLayerOpen, mmLayerDown, mmLayerLift, mmLayerClose };
 struct mm_hooks {
+    bool (*layer)(enum mm_layer what, const Rect *r);    /* false: not this one */
     void (*draw_logo)(int x, int y, bool hilited);  /* the Apple-menu position */
     void (*draw_extras)(void);                       /* after DrawMenuBar: clock etc. */
     int16_t right_margin;                            /* pixels at the right the extras use */
@@ -115,4 +120,5 @@ struct mm_hooks {
     int (*res_names)(ResType type, uint8_t (*names)[256], int max);
 };
 extern struct mm_hooks mm_hooks;
+void mm_cancel_select(void);            /* another program is in front now: an open menu closes, choosing nothing */
 #define kMenuBarHeight 20

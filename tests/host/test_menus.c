@@ -23,26 +23,6 @@ static uint64_t clock_us;
 static uint64_t fake_now(void) { return clock_us; }
 
 /* scripted input */
-enum { MOVE, DOWN, UP, KEY };
-struct step { int what, a, b; };
-static struct step script[32];
-static int nscript, pos;
-static void run(const struct step *s, int n) { memcpy(script, s, sizeof *s * (size_t)n); nscript = n; pos = 0; }
-static void fake_wait(uint64_t timeout)
-{
-    /* one scripted input per wait that sleeps; time passes as asked */
-    clock_us += timeout ? timeout : 0;
-    if (!timeout || pos >= nscript)
-        return;
-    struct step *s = &script[pos++];
-    switch (s->what) {
-    case MOVE: em_input_mouse_to(s->a, s->b); break;
-    case DOWN: em_input_mouse_to(s->a, s->b); em_input_button(true, 0); break;
-    case UP:   em_input_mouse_to(s->a, s->b); em_input_button(false, 0); break;
-    case KEY:  em_input_key((uint8_t)s->a, 0, true, false); break;
-    }
-}
-
 static int fread_at(void *ctx, uint32_t off, void *buf, uint32_t n)
 {
     FILE *f = ctx;
@@ -65,6 +45,33 @@ static Ptr screen;
 static uint32_t snap[SW * SH];
 static void take(uint32_t *buf) { memcpy(buf, G(screen), sizeof snap); }
 static bool same_as(const uint32_t *buf) { return !memcmp(buf, G(screen), sizeof snap); }
+
+enum { MOVE, DOWN, UP, KEY, SWITCH, PAINT };
+struct step { int what, a, b; };
+static struct step script[32];
+static int nscript, pos;
+static void run(const struct step *s, int n) { memcpy(script, s, sizeof *s * (size_t)n); nscript = n; pos = 0; }
+static void fake_wait(uint64_t timeout)
+{
+    /* one scripted input per wait that sleeps; time passes as asked */
+    clock_us += timeout ? timeout : 0;
+    if (!timeout || pos >= nscript)
+        return;
+    struct step *s = &script[pos++];
+    switch (s->what) {
+    case MOVE: em_input_mouse_to(s->a, s->b); break;
+    case DOWN: em_input_mouse_to(s->a, s->b); em_input_button(true, 0); break;
+    case UP:   em_input_mouse_to(s->a, s->b); em_input_button(false, 0); break;
+    case KEY:  em_input_key((uint8_t)s->a, 0, true, false); break;
+    case SWITCH: mm_cancel_select(); break;             /* another program comes to the front */
+    case PAINT:                                         /* one draws, under the open menu */
+        for (int i = 0; i < SW * SH; i++)
+            if (i / SW > 24)
+                ((uint32_t *)G(screen))[i] = __builtin_bswap32(0x123456);
+        break;
+    }
+}
+
 static uint32_t px(int x, int y)
 {
     uint32_t a = screen + (uint32_t)(y * SW + x) * 4;
@@ -74,6 +81,31 @@ static uint32_t px(int x, int y)
 /* the Application menu's hooks, as the Process Manager's */
 static int built, chosen;
 static void fake_app_title(uint8_t *t) { memcpy(t, "\x06" "Finder", 7); }
+/* A layer for menus (menulayer.c does this with gfx.c): while a menu is
+ * lifted off, the screen is the programs' */
+static int lifted, down, opened, closed_;
+static uint32_t held[SW * SH];
+static bool fake_layer(enum mm_layer what, const Rect *r)
+{
+    if (what == mmLayerOpen) {
+        CHECK(r && r->right > r->left, "a menu's layer has a place");
+        opened++, down = 1, lifted = 0;
+        take(held);
+    } else if (what == mmLayerDown) {
+        CHECK(lifted && !down, "laid down once lifted");
+        down = 1, lifted = 0;
+        take(held);
+    } else if (what == mmLayerLift) {
+        CHECK(down, "lifted when down");
+        down = 0, lifted = 1;
+        memcpy(G(screen), held, sizeof held);
+    } else {
+        CHECK(lifted, "closed when lifted");
+        closed_++;
+    }
+    return true;
+}
+
 static void fake_app_build(MenuHandle m)
 {
     while (CountMenuItems(m))
@@ -171,10 +203,10 @@ int main(int argc, char **argv)
     /* AppendResMenu: names of 'WIND' resources, sorted */
     MenuHandle wm = NewMenu(201, (pstr(d, "Windows"), d));
     AppendResMenu(wm, FOUR_CC('W', 'I', 'N', 'D'));
-    CHECK(CountMenuItems(wm) == 19, "19 WIND names: %d", CountMenuItems(wm));
+    CHECK(CountMenuItems(wm) == 20, "20 WIND names: %d", CountMenuItems(wm));
     GetMenuItemText(wm, 1, t);
     uint8_t t2[256];
-    GetMenuItemText(wm, 18, t2);
+    GetMenuItemText(wm, 19, t2);
     CHECK(t[0] == 19 && !memcmp(t + 1, "About This Computer", 19) && t2[0] == 6 && !memcmp(t2 + 1, "Volume", 6), "sorted");
     DisposeMenu(wm);
 
@@ -201,6 +233,28 @@ int main(int argc, char **argv)
     CHECK(px(fx, 5) == 0x3355cc, "title stays highlighted after a choice");
     HiliteMenu(0);
     CHECK(same_as(snap), "screen restored after the menu closes");
+
+    /* in a layer: what a program draws under the menu stays */
+    mm_hooks.layer = fake_layer;
+    em_input_mouse_to(fx, 8);
+    em_input_button(true, 0);
+    GetNextEvent(everyEvent, &e);
+    run((struct step[]){ { MOVE, fx + 20, 30 }, { PAINT, 0, 0 }, { MOVE, fx + 20, 45 }, { UP, fx + 20, 48 } }, 4);
+    CHECK(MenuSelect(e.where) == (129 << 16 | 2), "chosen from a layer");
+    CHECK(opened == 1 && closed_ == 1, "opened %d, closed %d", opened, closed_);
+    CHECK(px(fx + 20, 45) == 0x123456 && px(5, 300) == 0x123456, "what was drawn meanwhile is not undone");
+    HiliteMenu(0);
+    /* another program comes to the front while a menu is down: it closes, and nothing is chosen */
+    em_input_mouse_to(fx, 8);
+    em_input_button(true, 0);
+    GetNextEvent(everyEvent, &e);
+    run((struct step[]){ { MOVE, fx + 20, 30 }, { SWITCH, 0, 0 }, { UP, fx + 20, 30 } }, 3);
+    CHECK(MenuSelect(e.where) == 0 && opened == 2 && closed_ == 2, "a menu left behind chooses nothing");
+    em_input_button(false, 0);
+    FlushEvents(everyEvent, 0);
+    HiliteMenu(0);
+    mm_hooks.layer = NULL;
+    memcpy(G(screen), snap, sizeof snap);
 
     /* sticky: click the title, then click an item */
     em_input_mouse_to(fx, 8);

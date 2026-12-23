@@ -28,3 +28,5 @@ void wifi_get_status(struct wifi_status *s);
 void wifi_request_scan(void);
 void wifi_request_join(const char *ssid, const char *password);
 void wifi_request_leave(void);
+/* Counts how often joining a network has ended, well or not. */
+unsigned wifi_news(void);

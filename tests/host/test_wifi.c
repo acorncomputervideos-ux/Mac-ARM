@@ -23,6 +23,9 @@
 #include "sha1.h"
 #include "errors.h"
 #include "net.h"
+#include "wpa.h"
+#include "rng.h"
+#include "wpa_vectors.h"
 
 void *kmalloc(size_t n) { return malloc(n); }
 void kfree(void *p) { free(p); }
@@ -93,6 +96,9 @@ static struct {
     uint32_t wpa_auth, wsec, sup_wpa, up;
     uint8_t pmk[32]; bool have_pmk;
     char joined[33];
+    bool no_sup, names_only_old;                /* no key exchange in this firmware; settings only by command */
+    uint8_t wpaie[64]; size_t nwpaie;
+    uint8_t keys[4][164]; int nkeys, authorized, m2_ok, m4_ok, g2_ok;
     bool txglom_off;
     int ctl_count;
     /* data frames from the host */
@@ -211,6 +217,24 @@ static void escan_partial(uint16_t sync, const char *ssid, int idx, int16_t rssi
     push_event(69, 8, 0, 0, d, 12 + l);
 }
 
+/* An Ethernet frame from the network, 802.1X. */
+static void push_eapol(const uint8_t *e, size_t n)
+{
+    uint8_t f[4 + 14 + 512] = { 0x20, 0, 0, 0 };
+    memcpy(f + 4, chip.mac, 6); memcpy(f + 10, AP_MAC, 6); be16(f + 16, 0x888E);
+    memcpy(f + 18, e, n);
+    push_frame(2, f, 18 + n);
+}
+
+static bool withhold;                           /* the access point does not like message 2 */
+static void ap_eapol(const uint8_t *f, size_t n)
+{
+    n -= 14; f += 14;
+    if (n == sizeof sta_m2 && !memcmp(f, sta_m2, n)) { chip.m2_ok++; if (!withhold) push_eapol(ap_m3, sizeof ap_m3); }
+    else if (n == sizeof sta_m4 && !memcmp(f, sta_m4, 9)) { if (!memcmp(f, sta_m4, n)) chip.m4_ok++; }
+    else if (n == sizeof sta_g2 && !memcmp(f, sta_g2, n)) chip.g2_ok++;
+}
+
 static void fw_control(const uint8_t *msg, size_t n)
 {
     chip.ctl_count++;
@@ -239,7 +263,13 @@ static void fw_control(const uint8_t *msg, size_t n)
             if (f & 4) chip.clm_end = true;
             chip.clm_chunks++;
         }
+        else if (chip.names_only_old && (!strcmp(name, "wpa_auth") || !strcmp(name, "wsec") || !strcmp(name, "auth"))) err = true;
         else if (!strcmp(name, "wpa_auth")) chip.wpa_auth = v;
+        else if (!strcmp(name, "wpaie")) { chip.nwpaie = len - 6; memcpy(chip.wpaie, val, len - 6); }
+        else if (!strcmp(name, "wsec_key")) {
+            if (len != 9 + 164 || chip.nkeys == 4) err = true; else memcpy(chip.keys[chip.nkeys++], val, 164);
+        }
+        else if (!strcmp(name, "sup_wpa") && chip.no_sup) err = true;
         else if (!strcmp(name, "auth")) { if (v != 0) err = true; }
         else if (!strcmp(name, "wsec")) chip.wsec = v;
         else if (!strcmp(name, "sup_wpa")) chip.sup_wpa = v;
@@ -259,6 +289,10 @@ static void fw_control(const uint8_t *msg, size_t n)
         else err = true;
     } else if (cmd == 2 || cmd == 86 || cmd == 20) {
         if (cmd == 2) chip.up = 1;
+    } else if (cmd == 134 && set) { chip.wsec = rle32(buf);
+    } else if (cmd == 165 && set) { chip.wpa_auth = rle32(buf);
+    } else if (cmd == 22 && set) {
+    } else if (cmd == 121 && set) { if (len == 6 && !memcmp(buf, AP_MAC, 6)) chip.authorized++; else err = true;
     } else if (cmd == 268 && set) {
         uint16_t kl = (uint16_t)(buf[0] | buf[1] << 8), fl = (uint16_t)(buf[2] | buf[3] << 8);
         if (kl != 32 || fl != 0 || len < 36) err = true;
@@ -272,7 +306,10 @@ static void fw_control(const uint8_t *msg, size_t n)
                 char h[65]; hex(chip.pmk, 32, h);
                 push_event(0, 0, 0, 0, NULL, 0);                  /* SET_SSID ok */
                 push_event(16, 0, 0, 1, NULL, 0);                 /* LINK up */
-                if (chip.sup_wpa && chip.have_pmk && !strcmp(h, good_pmk_hex) &&
+                if (chip.no_sup) {
+                    strcpy(chip.joined, ssid);
+                    push_eapol(ap_m1, sizeof ap_m1);
+                } else if (chip.sup_wpa && chip.have_pmk && !strcmp(h, good_pmk_hex) &&
                     chip.wpa_auth == 0x80 && chip.wsec == 4) {
                     push_event(46, 6, 0, 0, NULL, 0);             /* keyed */
                     strcpy(chip.joined, ssid);
@@ -319,6 +356,7 @@ static void f2_write(const uint8_t *f, size_t n)
     if (chan == 0)
         fw_control(p, pn);
     else if (chan == 2 && pn >= 4 && p[0] == 0x20) {
+        if (pn >= 18 && p[16] == 0x88 && p[17] == 0x8E) { ap_eapol(p + 4, pn - 4); return; }
         chip.data_frames++;
         chip.last_data_len = pn - 4;
         memcpy(chip.last_data, p + 4, pn - 4 < sizeof chip.last_data ? pn - 4 : sizeof chip.last_data);
@@ -679,6 +717,80 @@ static void test_join(void)
     printf("ok   disconnect by the network, open network, leave\n");
 }
 
+/* What the tests count on: "random" that is always the same. */
+bool rng_bytes(void *out, size_t n)
+{
+    for (size_t i = 0; i < n; i++) ((uint8_t *)out)[i] = (uint8_t)(i * 5 + 1);
+    return true;
+}
+
+static void test_host_keys(void)
+{
+    uint8_t o[64]; char h[129];
+    static const uint8_t k0b[20] = { 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11 };
+    wpa_prf(k0b, 20, "prefix", (const uint8_t *)"Hi There", 8, o, 64); hex(o, 64, h);
+    CHECK(!strcmp(h, "bcd4c650b30b9684951829e0d75f9d54b862175ed9f00606e17d8da35402ffee"
+                     "75df78c3d31e0f889f012120c0862beb67753e7439ae242edb8373698356cf5a"), "802.11i PRF: %s", h);
+    static const uint8_t kek[16] = { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15 };
+    static const uint8_t wr[24] = { 0x1F, 0xA6, 0x8B, 0x0A, 0x81, 0x12, 0xB4, 0x47, 0xAE, 0xF3, 0x4B, 0xD8, 0xFB, 0x5A, 0x7B, 0x82,
+                                    0x9D, 0x3E, 0x86, 0x23, 0x71, 0xD2, 0xCF, 0xE5 };
+    CHECK(wpa_unwrap(kek, wr, 24, o), "RFC 3394 unwrap"); hex(o, 16, h);
+    CHECK(!strcmp(h, "00112233445566778899aabbccddeeff"), "RFC 3394: %s", h);
+    uint8_t bad[24]; memcpy(bad, wr, 24); bad[9] ^= 1;
+    CHECK(!wpa_unwrap(kek, bad, 24, o), "damaged data taken");
+
+    for (int old = 0; old < 2; old++) {
+        reset_chip();
+        chip.no_sup = true;
+        chip.names_only_old = old;
+        quiet = true;
+        CHECK(cyw43_init(&simbus, &plat) == 0, "init");
+        CHECK(cyw43_scan_start() == 0, "scan");             /* still going when the join comes */
+        CHECK(cyw43_join(GOOD_SSID, "correct horse battery") == 0, "join: %s", cyw43_failure());
+        CHECK(!cyw43_scanning(), "joined in the middle of a scan");
+        run(5);
+        quiet = false;
+        CHECK(cyw43_state() == WIFI_CONNECTED, "state %d (%s)", cyw43_state(), cyw43_failure());
+        CHECK(chip.wpa_auth == 0x80 && chip.wsec == 4, "auth %x wsec %x", chip.wpa_auth, chip.wsec);
+        CHECK(chip.nwpaie == 22 && !memcmp(chip.wpaie, sta_m2 + 99, 22), "RSN element: %zu bytes", chip.nwpaie);
+        CHECK(chip.m2_ok == 1 && chip.m4_ok == 1 && chip.authorized == 1, "m2 %d m4 %d auth %d", chip.m2_ok, chip.m4_ok, chip.authorized);
+        CHECK(chip.nkeys == 2, "%d keys", chip.nkeys);
+        const uint8_t *p = chip.keys[0], *g = chip.keys[1];
+        CHECK(rle32(p) == 0 && rle32(p + 4) == 16 && !memcmp(p + 8, want_tk, 16) && rle32(p + 112) == 4 && rle32(p + 116) == 0 &&
+              !memcmp(p + 156, AP_MAC, 6), "pairwise key");
+        CHECK(rle32(g) == 1 && rle32(g + 4) == 16 && !memcmp(g + 8, want_g1, 16) && rle32(g + 112) == 4 && rle32(g + 116) == 2 &&
+              rle32(g + 132) == 1 && g[144] == 7 && !g[156], "group key");
+    }
+    /* message 3 again (our answer was lost): answered, but no key is set again */
+    quiet = true;
+    push_eapol(ap_m3_again, sizeof ap_m3_again); run(3);
+    CHECK(chip.nkeys == 2 && cyw43_state() == WIFI_CONNECTED, "message 3 again: %d keys", chip.nkeys);
+    push_eapol(ap_m3, sizeof ap_m3); run(3);                /* an old one, replayed */
+    CHECK(chip.nkeys == 2 && chip.m4_ok == 1, "replay answered");
+    push_eapol(ap_group, sizeof ap_group); run(3);
+    CHECK(chip.nkeys == 3 && chip.g2_ok == 1 && !memcmp(chip.keys[2] + 8, want_g2, 16) && chip.keys[2][0] == 2, "new group key");
+    for (size_t n = 0; n < sizeof ap_group; n += 7) push_eapol(ap_group, n), run(1);        /* cut short */
+    uint8_t junk[300];
+    for (int i = 0; i < 3000; i++) {
+        size_t n = (size_t)(rand() % 300);
+        memcpy(junk, i & 1 ? ap_m1 : ap_group, sizeof ap_m1);
+        for (size_t k = i & 2 ? 5 : 97; k < n; k++) junk[k] = (uint8_t)rand();
+        push_eapol(junk, n); run(1);
+    }
+    CHECK(cyw43_state() == WIFI_CONNECTED, "junk");
+    /* a wrong password: message 2 is not believed */
+    withhold = true;
+    reset_chip(); chip.no_sup = true;
+    cyw43_init(&simbus, &plat);
+    cyw43_join(GOOD_SSID, "correct horse battery"); run(5);
+    CHECK(cyw43_state() == WIFI_JOINING, "state %d", cyw43_state());
+    push_event(6, 0, 15, 0, NULL, 0); run(3);
+    quiet = false;
+    CHECK(cyw43_state() == WIFI_FAILED && strstr(cyw43_failure(), "password"), "failure '%s'", cyw43_failure());
+    withhold = false;
+    printf("ok   key exchange done by Ninefold: both handshakes, lost answers, replays, junk, a wrong password\n");
+}
+
 static void test_missing_firmware(void)
 {
     reset_chip();
@@ -748,6 +860,7 @@ int main(void)
     test_bringup();
     test_scan();
     test_join();
+    test_host_keys();
     test_missing_firmware();
     test_fuzz();
     reset_chip();

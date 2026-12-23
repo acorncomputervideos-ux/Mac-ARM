@@ -8,14 +8,16 @@
  * repository). The driver loads it, then speaks the firmware's host
  * protocol: SDPCM framing on the bus, BCDC control messages ("ioctls"
  * and named "iovars"), asynchronous events, and Ethernet frames. The
- * firmware does the 802.11 work itself, WPA2 handshake included.
+ * firmware does the 802.11 work itself, the WPA2 key exchange too when
+ * it can; when it can't, src/net/wpa.c does that.
  *
  * Single-threaded: everything but cyw43_netif()'s transmit must be
  * called from one thread (the kernel's net thread). Transmit only
  * queues; cyw43_poll() sends.
  *
- * NOT TESTED ON HARDWARE. The host test runs it against a simulated
- * chip (tests/host/test_wifi.c).
+ * On a Pi 400 the chip starts and finds networks (0.993); joining one is
+ * still to be confirmed. The host test runs it against a simulated chip
+ * (tests/host/test_wifi.c).
  */
 #include "types.h"
 #include "sdio.h"
@@ -42,6 +44,7 @@ struct wifi_bss {
     int16_t rssi;                   /* dBm */
     uint8_t channel;
     uint8_t security;               /* enum wifi_security */
+    uint8_t group;                  /* WPA2: the group cipher (4 AES, 2 TKIP) */
 };
 
 enum wifi_state {

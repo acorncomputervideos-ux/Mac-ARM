@@ -571,7 +571,15 @@ static int page_time(void)
     int t = 26 + c * 4 / 3;
     return P.speed == 0 ? t * 3 / 2 : P.speed == 2 ? t * 2 / 3 : t;
 }
-static void fresh_page(void) { P.timer = page_time(); }
+static void fresh_page(void)            /* and it is said aloud, after a fashion (voice.h) */
+{
+    int from, n, at[24], len[24];
+    P.timer = page_time();
+    if (!page_of(P.line, P.say_page, &from, &n))
+        return;
+    wrap(P.line, 250, at, len, 24);
+    play_voice(P.speaker, P.line + at[from], at[from + n - 1] + len[from + n - 1] - at[from]);
+}
 static void enter_room(int id, int x, int y, int dir)
 {
     load_room(id);

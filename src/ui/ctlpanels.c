@@ -1114,17 +1114,17 @@ static void wf_state_text(char *t, size_t n)
                   wf.using_wifi ? "" : " (Ethernet in use)");
         break;
     case WIFI_FAILED:
-        ksnprintf(t, n, "could not join \"%s\": %s", wf.ssid, wf.failure);
+        ksnprintf(t, n, "could not join \"%s\"", wf.ssid);       /* why: in the line at the bottom */
         break;
     }
 }
 
-static void bars(int x, int y, int rssi)
+static void bars(int x, int y, int rssi, uint32_t on, uint32_t off)
 {
     int n = rssi >= -55 ? 4 : rssi >= -65 ? 3 : rssi >= -75 ? 2 : 1;
     for (int i = 0; i < 4; i++) {
         int h = 4 + 3 * i;
-        ui_fill(R(x + i * 5, y + 14 - h, 3, h), i < n ? C_BLACK : C_PLAT_DK);
+        ui_fill(R(x + i * 5, y + 14 - h, 3, h), i < n ? on : off);
     }
 }
 
@@ -1168,11 +1168,11 @@ void wifipanel_draw(rect_t r)
             ui_fill(row, C_HILITE);
         bool joined = wf.state == WIFI_CONNECTED && !strcmp(wf.bss[i].ssid, wf.ssid);
         ksnprintf(t, sizeof t, "%s%s", joined ? "\xE2\x80\xA2 " : "", wf.bss[i].ssid);
-        ui_text_clipped(row.x + 6, row.y + 3, t, row.w - 170, C_BLACK);
-        ui_text(row.x + row.w - 150, row.y + 3, sec_name[wf.bss[i].security % 5], C_SHADOW);
+        ui_text_clipped(row.x + 6, row.y + 3, t, row.w - 170, sel ? C_WHITE : C_BLACK);
+        ui_text(row.x + row.w - 150, row.y + 3, sec_name[wf.bss[i].security % 5], sel ? C_WHITE : C_SHADOW);
         ksnprintf(t, sizeof t, "ch %u", wf.bss[i].channel);
-        ui_text(row.x + row.w - 95, row.y + 3, t, C_SHADOW);
-        bars(row.x + row.w - 30, row.y + 3, wf.bss[i].rssi);
+        ui_text(row.x + row.w - 95, row.y + 3, t, sel ? C_WHITE : C_SHADOW);
+        bars(row.x + row.w - 30, row.y + 3, wf.bss[i].rssi, sel ? C_WHITE : C_BLACK, sel ? 0x8a8ac0 : C_PLAT_DK);
     }
 
     static const char *const label[2] = { "Network name", "Password" };
@@ -1203,7 +1203,13 @@ void wifipanel_draw(rect_t r)
     if (!wf_status[0])
         ksnprintf(wf_status, sizeof wf_status,
                   "The password is kept in plain text in ninefold/settings.txt on the card.");
-    status_bar(c, wf_status, wf_err);
+    if (wf.state == WIFI_FAILED && wf.failure[0] && !wf_err) {
+        ksnprintf(t, sizeof t, "%s.", wf.failure);
+        t[0] = (char)(t[0] >= 'a' && t[0] <= 'z' ? t[0] - 32 : t[0]);
+        status_bar(c, t, true);
+    } else {
+        status_bar(c, wf_status, wf_err);
+    }
 }
 
 static void wf_join_now(void)

@@ -266,7 +266,7 @@ static int ten(const char *s, int n) { (void)s; return 10 * n; }
 static void editing(void)
 {
     char b[200] = "the quick brown fox";
-    struct sb_edit e;
+    struct ed_text e;
     int line, x, end;
     ed_begin(&e, b, 30);
     ed_type(&e, "\rjumps", 6);

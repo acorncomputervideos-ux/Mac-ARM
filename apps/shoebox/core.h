@@ -88,15 +88,4 @@ void sb_left(int card);                                /* for `go back`: that ca
 void sb_forget(void);                                  /* all variables */
 bool sb_colour(const char *s, int n, uint32_t *c);     /* red, #ff8000 */
 
-/* ---- editing text ---- */
-struct sb_edit { char *s; int cap, n, at, from, goal; };       /* chosen: from `from` to `at` */
-typedef int (*sb_width)(const char *s, int n);
-void ed_begin(struct sb_edit *e, char *buf, int cap);          /* the text in buf, the caret at its end */
-bool ed_type(struct sb_edit *e, const char *s, int n);         /* in place of what is chosen */
-void ed_rub(struct sb_edit *e, bool forward);
-void ed_move(struct sb_edit *e, int to, bool more);            /* more: keep choosing */
-void ed_word(struct sb_edit *e, int at);                       /* choose the word there */
-int ed_next(const char *s, int n, int from, int width, sb_width w, int *end);  /* a line: to *end; the next one's start, -1: the last */
-void ed_place(const struct sb_edit *e, int at, int width, sb_width w, int *line, int *x);
-int ed_point(const struct sb_edit *e, int line, int x, int width, sb_width w);
-void ed_updown(struct sb_edit *e, int by, bool more, int width, sb_width w);
+#include "apps/common/edit.h"

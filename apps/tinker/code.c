@@ -75,6 +75,29 @@ static const char *tl_w(const char *s, int n)
     return b[k];
 }
 
+static bool tl_isquote(int c) { return c == '"' || (uint8_t)c == 0xd2 || (uint8_t)c == 0xd3; }       /* straight, or the Mac's curly ones */
+/* From just after a ", where the closing one is (or the line's end). What
+ * is in { } may have words in quotes of its own. */
+static int tl_quote(const char *s, int e, bool inside)
+{
+    int from = e, deep = 0;
+    for (; s[e] && s[e] != '\n' && s[e] != '\r'; e++) {
+        if (s[e] == '\\' && s[e + 1] && s[e + 1] != '\n' && s[e + 1] != '\r')
+            e++;
+        else if (tl_isquote(s[e]) && !deep)
+            return e;
+        else if (tl_isquote(s[e])) {
+            e = tl_quote(s, e + 1, false);
+            if (!tl_isquote(s[e]))
+                break;
+        } else if (inside && s[e] == '{')
+            deep++;
+        else if (deep && s[e] == '}')
+            deep--;
+    }
+    return inside && deep ? tl_quote(s, from, false) : e;     /* a { that nothing closes: take it as it is */
+}
+
 /* ---- tokens: 0 a line's end, -1 the end, w a word, n a number, s a string, or a sign ---- */
 static int tl_lex(void)
 {
@@ -102,9 +125,8 @@ again:
         L.pos = e;
         return L.tok = 0;
     }
-    if (c == '"' || c == 0xd2 || c == 0xd3) {      /* straight, or the Mac's curly ones */
-        while (s[e] && s[e] != '\n' && s[e] != '\r' && s[e] != '"' && (uint8_t)s[e] != 0xd3 && (uint8_t)s[e] != 0xd2)
-            e++;
+    if (tl_isquote(c)) {
+        e = tl_quote(s, e, true);
         if (!s[e] || s[e] == '\n' || s[e] == '\r')
             tl_wrong("The closing \" is missing.");
         L.ts = s + i + 1;
@@ -224,7 +246,7 @@ static const char *const tl_colours_[] = { "red", "orange", "yellow", "green", "
 static const char *tl_guess(const char *s, int n, bool doing)  /* the known word most like it, or NULL */
 {
     static char out[TL_NAME];
-    int best = n < 4 ? 2 : 3;
+    int best = n < 6 ? 2 : 3;
     out[0] = 0;
 #define TRY(w) do { int d_ = tl_near(s, n, (w), (int)strlen(w)); if (d_ < best && d_ < (int)strlen(w)) { best = d_; ksnprintf(out, sizeof out, "%s", (w)); } } while (0)
     for (int i = 0; i < tl_nwords; i++)
@@ -351,7 +373,7 @@ static void tl_string(void)             /* "Hello {name}, \n" */
         return;
     }
     for (int i = from; i <= n && !L.how; i++) {
-        if (i < n && s[i] == '\\' && i + 1 < n && (s[i + 1] == 'n' || s[i + 1] == 't' || s[i + 1] == '{' || s[i + 1] == '\\')) {
+        if (i < n && s[i] == '\\' && i + 1 < n && (s[i + 1] == 'n' || s[i + 1] == 't' || s[i + 1] == '{' || s[i + 1] == '\\' || s[i + 1] == '"')) {
             i++;
             b[k++] = s[i] == 'n' ? '\n' : s[i] == 't' ? '\t' : s[i];
             continue;
@@ -446,6 +468,11 @@ static bool tl_call(const char *s, int sn, int n)
 }
 static void tl_nosuch(const char *s, int n, bool doing)
 {
+    int w = tl_word_at(s, n);
+    if (w >= 0) {
+        tl_wrong("%s wants its values in brackets here, as in: %s", tl_words[w].name, tl_words[w].how);
+        return;
+    }
     const char *g = tl_guess(s, n, doing);
     if (g)
         tl_wrong(doing ? "I don't know how to \"%s\". Did you mean %s?" : "I don't know \"%s\". Did you mean %s?", tl_w(s, n), g);
@@ -869,9 +896,12 @@ static void tl_for(int line)
 static void tl_repeat(int line, bool whiled)
 {
     struct tl_loop was;
-    if (!whiled && tl_eat("for")) {
-        tl_for(line);
-        return;
+    bool ever = !whiled && tl_eat("forever");
+    if (!whiled && !ever && tl_eat("for")) {
+        if (!(ever = tl_eat("ever"))) {
+            tl_for(line);
+            return;
+        }
     }
     bool until = !whiled && tl_at("until");
     if (whiled || until || tl_at("while")) {
@@ -888,7 +918,7 @@ static void tl_repeat(int line, bool whiled)
         tl_op(OP_JUMP, top);
         tl_here(out);
         tl_loopout(was, true);
-    } else if (L.tok <= 0) {            /* for ever */
+    } else if (ever || L.tok <= 0) {
         was = tl_loopin();
         int top = L.ncode;
         tl_loopbody("repeat", line);
@@ -1105,12 +1135,15 @@ static void tl_statement(void)
         if (L.tok == '(' && L.tpos == end) {   /* with brackets, if they close at the line's end */
             struct tl_mark m = tl_mark();
             int i = L.tpos, deep = 0;
-            bool str = false;
             for (; L.src[i] && L.src[i] != '\n' && L.src[i] != '\r'; i++) {
                 int c = L.src[i];
-                str ^= c == '"';
-                deep += !str && c == '(';
-                if (!str && c == ')' && !--deep)
+                if (tl_isquote(c)) {
+                    i = tl_quote(L.src, i + 1, true);
+                    if (!tl_isquote(L.src[i]))
+                        break;
+                }
+                deep += c == '(';
+                if (c == ')' && !--deep)
                     break;
             }
             int k = i;

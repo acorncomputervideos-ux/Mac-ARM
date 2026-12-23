@@ -195,7 +195,8 @@ index-th item of a folder (from 1; `fnfErr` after the last) as an
 type and creator); `NFPathToSpec` and `NFSpecToPath` turn a Ninefold path
 such as `/NINEBOOT/Music` into an FSSpec and back (`fnfErr`, with the
 spec made, when only the parent folder exists); and `FSpDirCreate` makes
-a folder.
+a folder. `NFMyFile(&spec)` (1.0) gives the program's own file; Tinker copies
+itself with it to make applications.
 
 Full-screen programs can call `HideMenuBar` and `ShowMenuBar` (and ask
 `IsMenuBarVisible`). The bar is hidden only while that program is in
@@ -628,6 +629,12 @@ program's picture: [3D.md](3D.md). `NF3DAvailable()` says whether it can.
 **Ledger** (`apps/ledger`) is a spreadsheet: [LEDGER.md](LEDGER.md).
 `sheet.h` holds the cells and works the formulas out without the Toolbox, so
 `test_ledger` runs it on a PC. Its numbers are whole millionths in 64 bits.
+
+## Tinker (1.0)
+
+**Tinker** (`apps/tinker`) makes native applications on Ninefold itself, from a
+drawn window and a small language: [TINKER.md](TINKER.md). This SDK is for
+programs that need everything; Tinker needs no other computer.
 
 ## Shoebox (0.83)
 

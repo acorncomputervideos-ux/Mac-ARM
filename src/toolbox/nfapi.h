@@ -637,3 +637,4 @@ NF_API(NFStoreRoom)
 NF_API(NFSHA1)
 /* 1.0 */
 NF_API(NFTakeWheel)
+NF_API(NFMyFile)

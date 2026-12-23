@@ -1,3 +1,4 @@
+Tinker, in Applications: make your own programs, with their own icons
 Software Update, in the Apple menu: new versions without writing the card again
 The version before is kept, and Go Back returns to it
 Screen Saver, in the Apple menu: which one, and after how long

@@ -84,6 +84,9 @@ bool NFNotResponding(int16_t process);
  * works the arrows of the window's scroll bar. */
 int16_t NFTakeWheel(uint32_t *window);
 
+/* The program's own file (1.0). */
+OSErr NFMyFile(FSSpec *spec);
+
 /* ---- reminders ---- */
 /* The Calendar file (ninefold/Preferences/Calendar, see agenda.h) has
  * changed: the Finder reads it again. */

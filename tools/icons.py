@@ -808,6 +808,31 @@ def shoebox_doc():
     return c
 
 
+def tinker_app():
+    """Tinker: a small window with a button in it, and a screwdriver."""
+    c = Art()
+    c.rect(2, 3, 26, 24, lin_v(3, 24, WHITE, c8(226, 232, 246)), INK, r=1.4, w=1.0)
+    c.rect(2.6, 3.6, 25.4, 8, lin_v(3, 8, c8(120, 168, 244), c8(56, 98, 200)))
+    c.rect(4.2, 4.8, 6.6, 7.0, WHITE)
+    c.ellipse(9, 14, 3, 3, c8(248, 176, 60), INK, w=0.6)
+    c.rect(14, 11.5, 23, 16, lin_v(11, 16, WHITE, c8(200, 204, 218)), INK, r=1.4, w=0.7)
+    c.rect(5, 19, 17, 21, c8(150, 160, 184))
+    c.poly([(12.6, 13.2), (14.6, 12.2), (23.4, 21.6), (21.6, 23.4)], lin_v(12, 24, c8(244, 246, 250), c8(150, 156, 170)), INK, w=0.7)
+    c.poly([(20.4, 22.6), (22.6, 20.4), (30.4, 26.6), (30.6, 29.4), (29.4, 30.6), (26.6, 30.4)], lin_v(20, 31, c8(250, 110, 80), c8(184, 40, 36)), INK, w=1.0)
+    c.line([(24.4, 23.6), (28.6, 27.4)], c8(255, 180, 160), 0.9)
+    return c
+
+
+def tinker_doc():
+    """A project for Tinker: a sheet with a window drawn on it."""
+    c = document()
+    c.rect(8, 11, 24, 22, WHITE, c8(60, 90, 180), r=1, w=0.9)
+    c.rect(8.4, 11.4, 23.6, 14, c8(90, 140, 230))
+    c.ellipse(12, 18, 1.8, 1.8, c8(248, 176, 60))
+    c.rect(15.5, 16.5, 21.5, 19.6, c8(214, 220, 234), c8(90, 100, 130), r=0.8, w=0.6)
+    return c
+
+
 def lightbox_app():
     """Lightbox: a slide in its mount, held up to the light."""
     c = Art()

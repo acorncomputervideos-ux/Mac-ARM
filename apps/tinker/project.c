@@ -212,7 +212,7 @@ static void p_front(int id)
 
 static void p_changed(int id);          /* the includer's: show it */
 
-enum prop { O_NONE, O_X, O_Y, O_WIDTH, O_HEIGHT, O_RIGHT, O_BOTTOM, O_TEXT, O_VALUE, O_COLOUR, O_INK, O_SIZE, O_BOLD, O_VISIBLE, O_ENABLED, O_MIN, O_MAX,
+enum { O_NONE, O_X, O_Y, O_WIDTH, O_HEIGHT, O_RIGHT, O_BOTTOM, O_TEXT, O_VALUE, O_COLOUR, O_INK, O_SIZE, O_BOLD, O_VISIBLE, O_ENABLED, O_MIN, O_MAX,
     O_ITEMS, O_CHOSEN, O_NAME, O_KIND, O_PAGE, O_PICTURE, O_MOVING, O_CENTRED };
 static const struct { const char *name; uint8_t p; const char *what; } p_props[] = {
     { "x", O_X, "how far from the left" }, { "y", O_Y, "how far from the top" }, { "width", O_WIDTH, "" }, { "height", O_HEIGHT, "" },
@@ -305,7 +305,7 @@ static int64_t p_place(val v)
     val n = tl_needs(v);
     return clampi(tl_scaled(n, 6), -100000 * PT, 100000 * PT);
 }
-static val p_within(struct thing *t, val n)    /* a slider's value, between its ends */
+static val p_within(const struct thing *t, val n)    /* a slider's value, between its ends */
 {
     return tl_cmp(n, t->lo) < 0 ? t->lo : tl_cmp(n, t->hi) > 0 ? t->hi : n;
 }
@@ -595,10 +595,10 @@ static void p_putval(struct tl_out *o, const char *what, val v)
     tl_write(o, v, 0, true);
     tl_putc(o, '\n');
 }
-/* Its length; out may be NULL, to ask. */
+/* Its length; out may be NULL, to ask. At most cap bytes are written, and no 0 after them. */
 static int p_save(char *out, int cap)
 {
-    struct tl_out f = { out, out ? cap : 0, 0 }, *o = &f;
+    struct tl_out f = { out, out ? cap + 1 : 0, 0 }, *o = &f;     /* (tl_putc keeps a place for a 0) */
     val title = tl_str(P.title);
     p_putf(o, "Tinker 1\n");
     p_putval(o, "title", title);

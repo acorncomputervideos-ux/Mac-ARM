@@ -15,7 +15,6 @@ wind_res, ditl_res, alrt_res, ...).
 """
 import os
 import runpy
-import shutil
 import struct
 import sys
 
@@ -44,7 +43,17 @@ def main(argv):
     spec = runpy.run_path(script, init_globals={})
     rf = rsrc.ResourceFork()
     spec["resources"](rf, mkrom)
-    shutil.copyfile(elf, out)
+    data = bytearray(open(elf, "rb").read())
+    # Only what is loaded: the debugging sections stay in the .elf.
+    phoff, count = struct.unpack_from("<Q", data, 32)[0], struct.unpack_from("<H", data, 56)[0]
+    end = phoff + 56 * count
+    for i in range(count):
+        offset, size = struct.unpack_from("<Q", data, phoff + 56 * i + 8)[0], struct.unpack_from("<Q", data, phoff + 56 * i + 32)[0]
+        end = max(end, offset + size)
+    struct.pack_into("<Q", data, 40, 0)          # e_shoff
+    struct.pack_into("<HHH", data, 58, 64, 0, 0)  # e_shentsize, e_shnum, e_shstrndx
+    with open(out, "wb") as f:
+        f.write(data[:end])
     d, name = os.path.split(out)
     with open(os.path.join(d, "._" + name), "wb") as f:
         f.write(macfile.appledouble(spec["TYPE"], spec["CREATOR"], rf.to_bytes(), flags=HAS_BUNDLE))

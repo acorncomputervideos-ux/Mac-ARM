@@ -470,6 +470,11 @@ OSErr NFAskToQuit(int16_t p)
     return p > 0 && p < MAX_PROCESSES && proc_name(p) && proc_ask_quit(p) ? noErr : procNotFound;
 }
 
+OSErr NFMyFile(FSSpec *spec)
+{
+    const char *path = proc_path(proc_current());
+    return path && *path ? NFPathToSpec(path, spec) : fnfErr;
+}
 OSErr NFForceQuit(int16_t p) { return proc_force_quit(p) ? noErr : procNotFound; }
 bool NFNotResponding(int16_t p) { return proc_hung(p); }
 

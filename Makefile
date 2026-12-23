@@ -102,6 +102,10 @@ $(eval $(call nf_app,LostCluster,apps/lostcluster/lostcluster.c,apps/lostcluster
 $(eval $(call nf_app,TinCans,apps/tincans/tincans.c,apps/tincans/resources.py))
 $(eval $(call nf_app,Magpie,apps/magpie/magpie.c,apps/magpie/resources.py))
 $(eval $(call nf_app,Shoebox,apps/shoebox/shoebox.c,apps/shoebox/resources.py))
+$(eval $(call nf_app,Tinker,apps/tinker/tinker.c,apps/tinker/resources.py))
+$(BUILD)/apps/Tinker.elf: $(wildcard apps/tinker/*.c apps/tinker/*.h) apps/common/words.h apps/common/edit.h apps/common/letters.h apps/browser/core.c apps/browser/core.h apps/browser/fetch.h
+$(BUILD)/apps/Tinker: apps/common/jingles.py tools/tinkerings.py
+$(BUILD)/apps/Shoebox: apps/common/jingles.py
 # programs whose names on the card have a space
 TITLE_NightFair := Night Fair
 TITLE_Dunfermline := Dunfermline Manager
@@ -115,8 +119,8 @@ TITLE_TinCans := Tin Cans
 TEST_FOLDER := Applications/Test Programs
 folder = $(if $(filter $(R68_APPS) $(BUILD)/apps68k/Hello68k %/Hello68k %/Stuck,$(1)),$(TEST_FOLDER),Applications)
 title = $(or $(TITLE_$(notdir $(1))),$(notdir $(1)))
-COMMON_APPS := Magpie Tessel Dunfermline Nimby Oompah Galley Foolscap Ledger PaperWings Letterbox Chess Paintbox Patience Parrot Lightbox Daybook Gauges Stuck Unpacker NightFair NineGreens LostCluster TinCans Shoebox
-$(BUILD)/apps/Shoebox.elf: apps/shoebox/core.c apps/shoebox/core.h apps/shoebox/script.c apps/shoebox/art.h
+COMMON_APPS := Magpie Tessel Dunfermline Nimby Oompah Galley Foolscap Ledger PaperWings Letterbox Chess Paintbox Patience Parrot Lightbox Daybook Gauges Stuck Unpacker NightFair NineGreens LostCluster TinCans Shoebox Tinker
+$(BUILD)/apps/Shoebox.elf: apps/shoebox/core.c apps/shoebox/core.h apps/shoebox/script.c apps/shoebox/art.h apps/common/words.h apps/common/edit.h
 $(BUILD)/apps/Daybook.elf: src/toolbox/agenda.h
 $(BUILD)/apps/LostCluster.elf: apps/lostcluster/story.h
 $(BUILD)/apps/TinCans.elf: apps/tincans/talk.h apps/tincans/wire.h apps/tincans/friends.h apps/common/letters.h
@@ -498,6 +502,9 @@ test: $(TEST_NEEDS)
 	@# Web Browser core: URLs (RFC 3986 examples), HTTP heads, HTML layout, fuzzing
 	$(HOSTCC) -std=c11 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined tests/host/test_browser.c -o $(BUILD)/tests/test_browser
 	$(BUILD)/tests/test_browser
+	$(HOSTCC) -std=gnu11 -O1 -g -Wall -Wextra -Wno-missing-field-initializers -Wno-unused-function -Wno-format-truncation -fsanitize=address,undefined -fno-sanitize-recover=undefined -I. tests/host/test_tinker.c -o $(BUILD)/tests/test_tinker
+	python3 tools/tinkerings.py $(BUILD)/tests/tinker
+	$(BUILD)/tests/test_tinker 4000 1 $(BUILD)/tests/tinker/*.tinker
 	$(HOSTCC) -std=gnu11 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined -I. tests/host/test_shoebox.c -o $(BUILD)/tests/test_shoebox
 	mkdir -p $(BUILD)/tests/boxes
 	python3 tools/shoeboxes.py $(BUILD)/tests/boxes

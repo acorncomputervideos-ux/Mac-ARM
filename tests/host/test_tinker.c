@@ -37,6 +37,8 @@ void tl_do(const char *name, int id, val *a, int n, val *out)
             k += snprintf(c + k, 2000, "%s%s", i ? " " : "", (tl_show(a[i], b, 1500), b));
         note(c);
     } else if (p_do(name, a, n, out)) {
+    } else if (!strcmp(name, "timer")) {
+        *out = tl_num(breaths);
     } else if (!strcmp(name, "ask")) {
         *out = tl_str("42");
     } else if (!strcmp(name, "save")) {
@@ -153,6 +155,45 @@ int main(int argc, char **argv)
           "a dog, a dog [\"a\", \"b\", \"\", \"c\"] [\"one\", \"two\"] 1-2-3 b c;");
     gives("print \"abc\" = \"ABC\", \"abc\" < \"abd\", \"Ninefold\" contains \"FOLD\", \"x\" in \"xyz\", 5 = \"5\", nothing = \"\"", "true true true true true true;");
     gives("print starts_with(\"McTavish\", \"mc\"), code(\"A\"), letter(66), reverse(\"abc\"), number(\"x\") = nothing, number(\" 12.50 \")", "true 65 B cba true 12.5;");
+    gives("p = [n: \"Al\"]\nprint \"best {p[\"n\"]} {upper(\"x\")}!\", \"say \\\"hi\\\"\"\nprint(\"a)\" & \"{\")\"}\")", "best Al X! say \"hi\";a));");
+    gives("n = 0\nrepeat for ever\nn += 1\nif n = 3 then break\nend\nrepeat forever\nn += 1\nif n > 5 then break\nend\nprint n", "6;");
+    /* every example the word list shows is right as it stands */
+    {
+        struct tl_error e;
+        char b[900];
+        static const char *const names[] = { "button1", "field1", "list1", "box1", "picture1", "slider1", "words1", "text1", "bar1",
+            "ball", "bat", "brick", "cat", "mouse", "name_box", "age_box", "me_" };
+        static const uint8_t kinds[] = { K_BUTTON, K_FIELD, K_LIST, K_BOX, K_PICTURE, K_SLIDER, K_WORDS, K_TEXT, K_BAR,
+            K_OVAL, K_BOX, K_BOX, K_PICTURE, K_PICTURE, K_FIELD, K_FIELD, K_BOX };
+        static const char before[] = "score=1\nb=1\na=1\ndx=1\ndy=1\nprices=[]\nname=1\nanswer=1\ntext=1\nnames=[]\ncats=[]\nscores=[]\nx=1\ny=1\nlist=[]\nn=1\ncards=[]\nperson=[]\npath=1\n";
+        p_empty();
+        for (int i = 0; i < 17; i++) {
+            int id = p_new_thing(kinds[i], 10, 10);
+            ksnprintf(P.t[id].name, TL_NAME, "%s", names[i]);
+        }
+        for (int i = 0; i < tl_nwords + (int)(sizeof tl_grammar / sizeof *tl_grammar); i++) {
+            const char *how = i < tl_nwords ? tl_words[i].how : tl_grammar[i - tl_nwords].how;
+            char h[200];
+            ksnprintf(h, sizeof h, !strncmp(how, "for each", 8) && !strstr(how, "end") ? "%s\nend" : "%s", how);
+            how = h;
+            bool whole = !strncmp(how, "on ", 3) || !strncmp(how, "to ", 3) || !strncmp(how, "every ", 6) || !strncmp(how, "menu ", 5);
+            ksnprintf(b, sizeof b, whole ? "%s\n%s" : "%s\non start\n%s\nend\n",
+                      before, how);
+            checks++;
+            bool good = tl_compile(b, &e);
+            if (!good) {                /* a value on its own */
+                tl_stop();
+                ksnprintf(b, sizeof b, "%s\nzz = %s\n", before, how);
+                good = tl_compile(b, &e);
+            }
+            if (!good) {
+                bad++;
+                printf("BAD example: %s\n  line %d: %s\n", how, e.line, e.why);
+            }
+            tl_stop();
+        }
+        p_empty();
+    }
     /* lists */
     gives("a = [3, 1, 2]\nadd 9 to a\nprint a, length(a), a[1], a[-1], sort(a), reverse(a)\ndelete a[1]\nprint a\na[1] = 7\na[4] = 8\nprint a",
           "[3, 1, 2, 9] 4 3 9 [1, 2, 3, 9] [9, 2, 1, 3];[1, 2, 9];[7, 2, 9, 8];");
@@ -187,6 +228,7 @@ int main(int argc, char **argv)
     /* mistakes */
     says("scor = 1\nprint score", 2, "Did you mean scor?");
     says("mesage \"hi\"", 1, "Did you mean message?");
+    says("print \"hi {b\nprint 1", 1, "closing \"");
     says("print \"hi", 1, "closing \"");
     says("if 1 = 1 then\n print 1", 1, "The \"end\" for this \"if\" is missing.");
     says("print 1\nend", 2, "nothing for this \"end\"");
@@ -239,16 +281,17 @@ int main(int argc, char **argv)
     p_new_pic("cat", 16, 16);
     P.pic[0].px[17] = 9;
     ksnprintf(P.title, sizeof P.title, "My \"App\"");
-    p_code_set("print 1\n", 8);
+    p_code_set("print 1", 7);           /* (its last letter is the file's last) */
     p_text(&P.t[f], "two\nlines \"q\"");
     int n = p_save(NULL, 0);
     char *a1 = malloc((size_t)n + 1), *a2 = malloc((size_t)n + 1);
-    check(p_save(a1, n + 1) == n, "saving", "");
-    a1[n < 0 ? 0 : n] = 0;
+    a1[n] = 'x';
+    check(p_save(a1, n) == n && a1[n - 1] == '1' && a1[n] == 'x', "saving all of it", "");
+    a1[n] = 0;
     const char *w = p_load(a1);
     check(!w, "loading", w ? w : "");
     int m = p_save(NULL, 0);
-    check(m == n && p_save(a2, n + 1) == n && !memcmp(a1, a2, (size_t)n), "the same there and back", "different");
+    check(m == n && p_save(a2, n) == n && !strcmp(P.code, "print 1") && !memcmp(a1, a2, (size_t)n), "the same there and back", "different");
     all_gone("nothing is left behind");
 
     /* the programs that come with it, and speed */
@@ -288,8 +331,8 @@ int main(int argc, char **argv)
     for (int k = 0; k < rounds; k++) {
         const char *base = "x = [1, 2]\nto f a\n if a > 3 then return 1\n return f(a + 1) & \"{a}\"\nend\non click button1\n for each b in x\n  button1.x = b\n  print b, f(1)\n end\nend\nrepeat 2 times\n add x[1] to x\nend\n";
         if (argc > 3 && k % 3) {
-            base = strstr(slurp(argv[3 + k % (argc - 3)]), "\ncode\n");
-            base = base ? base + 6 : "";
+            p_load(slurp(argv[3 + k % (argc - 3)]));
+            base = P.code;
         }
         int len = snprintf(src, 200000, "%s", base);
         for (int e = 1 + rand() % 4; e; e--) {
@@ -307,7 +350,8 @@ int main(int argc, char **argv)
                 len += xn;
             }
         }
-        p_new_thing(K_BUTTON, 1, 1);
+        if (!P.n)
+            p_new_thing(K_BUTTON, 1, 1);
         max_breaths = 60;
         breaths = said_n = 0;
         if (tl_compile(src, &err)) {
@@ -317,6 +361,7 @@ int main(int argc, char **argv)
         } else if (err.line < 1 || !err.why[0]) {
             check(false, "a mistake without a line", src);
         }
+        tl_drop(&kept);
         tl_stop();
         p_empty();
         tl_free_all();

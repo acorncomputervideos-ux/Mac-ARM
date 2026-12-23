@@ -85,7 +85,6 @@ const struct tl_word tl_words[] = {
     W("fetch_error", 0, 0, false, "Internet", "message fetch_error()", "What went wrong with the last fetch."),
     W("from_json", 1, 1, true, "Internet", "data = from_json(page)", "The lists and names inside words that a web service sent, or nothing."),
     W("to_json", 1, 1, true, "Internet", "to_json(person)", "A list as words in the form web services use."),
-    W("open_web", 1, 1, false, "Internet", "open_web \"https://example.com/\"", "Shows a page in Web Browser."),
     /* time */
     W("wait", 1, 1, false, "Time", "wait 0.5 seconds", "Stops for a while. (Use every, or on tick, for things that keep going.)"),
     W("timer", 0, 0, false, "Time", "timer()", "Seconds since the app started."),
@@ -453,3 +452,30 @@ static void tl_pure(int w, val *a, int n, val *out)
     }
 #undef IS
 }
+
+/* The shapes that code has, for the list beside it. */
+struct entry { const char *name, *how, *what; };
+const struct entry tl_grammar[] = {
+    { "on start", "on start\n  \nend", "What is done when the app starts." },
+    { "on click", "on click button1\n  \nend", "When a thing is clicked. In it, me is the thing. Without a name: a click anywhere else." },
+    { "on change", "on change field1\n  \nend", "When what is in a field, tick box, slider, pop-up or list becomes something else." },
+    { "on enter", "on enter field1\n  \nend", "When Return is pressed in a field." },
+    { "on key", "on key \"space\"\n  \nend", "When a key goes down: a letter, or space, left, right, up, down, return. Without a name: any; it is in key." },
+    { "on tick", "on tick\n  \nend", "Thirty times a second: for games and things that move." },
+    { "on drag", "on drag box1\n  box1.x = mouse_x - box1.width / 2\n  box1.y = mouse_y - box1.height / 2\nend", "While a thing is pulled with the mouse. There are on press and on release too." },
+    { "on double_click", "on double_click list1\n  \nend", "When a thing is clicked twice." },
+    { "on choose", "on choose \"New Game\"\n  \nend", "When an item of your own menus is chosen." },
+    { "on quit", "on quit\n  \nend", "Just before the app ends. A good place for save." },
+    { "every", "every 1 second\n  \nend", "What is done again and again, so often." },
+    { "menu", "menu \"Game\", \"New Game/N\", \"-\", \"Help\"\n", "Your own menu: its title, then its items. /N gives one a key; \"-\" is a line." },
+    { "if", "if score > 10 then\n  \nelse\n  \nend", "Does the one or the other. On one line: if a = b then beep. Also: and, or, not, contains, is, is not." },
+    { "repeat", "repeat 10 times\n  \nend", "Also: repeat while x < 5, repeat until x = 5, repeat for ever. break leaves it, continue goes on with the next." },
+    { "for", "for i = 1 to 10\n  \nend", "Counts. Also: for i = 10 to 0 step -2" },
+    { "for each", "for each name in names\n  \nend", "Goes through a list, or a thing's copies." },
+    { "to", "to greet who\n  message \"Hello {who}\"\nend\n", "A command of your own: greet \"Ann\". With return it gives an answer: return n * 2" },
+    { "local", "local n = 0", "A name that only this handler or command knows. Others are known everywhere." },
+    { "a list", "names = [\"Ann\", \"Bob\"]", "names[1] is the first, names[-1] the last. add \"Cy\" to names. A list can have names in it: p = [name: \"Ann\", age: 30], then p.age." },
+    { "words and {}", "\"You have {score} points\"", "What is in { } is worked out and put into the words. & joins words: a & b" },
+    { "--", "-- ", "A note for people. The rest of the line does nothing." },
+    { "page", "page = 2", "Which page shows. Others the app has: width, height, mouse_x, mouse_y, mouse_down, title, background, key." },
+};

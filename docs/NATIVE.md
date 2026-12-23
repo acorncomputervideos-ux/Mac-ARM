@@ -617,3 +617,9 @@ in points (A4 is 595 by 842), `NFPrintPage(pic)` adds a page that
 `OpenPicture` recorded, and `NFPrintClose(title, fileName)` writes a PDF to
 Printouts, or with no title throws the pages away. One program prints at a
 time.
+
+## Galley (0.96)
+
+**Galley** (`apps/galley`) shows PDF files: [GALLEY.md](GALLEY.md). Three
+headers do the work, with nothing of the Toolbox in them: `outline.h` fills
+shapes and reads outline fonts, `pdf.h` reads the file, `page.h` draws a page.

@@ -331,6 +331,10 @@ def sample_papers():
     for name, data in papers.papers().items():
         out[name] = data
         out["._" + name] = macfile.appledouble(b"RTF ", b"NfFc", b"")
+    import proofs
+    for name, data in proofs.proofs().items():
+        out[name] = data
+        out["._" + name] = macfile.appledouble(b"PDF ", b"NfGy", b"")
     return out
 
 

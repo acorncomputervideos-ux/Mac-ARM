@@ -370,6 +370,37 @@ static bool is_document(const struct ent *e)
            e->d.type != ALIAS_TYPE;
 }
 
+/* Which program opens a file that says nothing of who made it, by its name:
+ * pictures in Lightbox, .zip archives in Unpacker (0.81); .box: Shoebox;
+ * .csv: Ledger (0.94); .rtf: Foolscap (0.95); .pdf: Galley (0.96). 0: none;
+ * *type: the type its icon goes by. */
+static uint32_t opener(const struct ent *e, uint32_t *type)
+{
+    static const struct { char ext[4]; uint32_t with, type; } by[] = {
+        { "zip", FOURCC('N', 'f', 'Z', 'p'), FOURCC('Z', 'I', 'P', ' ') }, { "rtf", FOURCC('N', 'f', 'F', 'c'), FOURCC('R', 'T', 'F', ' ') },
+        { "pdf", FOURCC('N', 'f', 'G', 'y'), FOURCC('P', 'D', 'F', ' ') }, { "csv", FOURCC('N', 'f', 'L', 'g'), FOURCC('N', 'f', 'L', 'D') },
+        { "box", FOURCC('N', 'f', 'S', 'b'), FOURCC('N', 'f', 'S', 'B') },
+    };
+    *type = 0;
+    if (e->d.dir || e->vol >= 0)
+        return 0;
+    if (kind_of(e) == K_PICTURE)
+        return FOURCC('N', 'f', 'L', 'x');
+    for (unsigned i = 0; i < ARRAY_SIZE(by); i++)
+        if (has_ext(e->d.name, by[i].ext)) {
+            *type = by[i].type;
+            return by[i].with;
+        }
+    return 0;
+}
+static bool document_icon(const struct ent *e, int vol, struct icon32 *ic)
+{
+    uint32_t type, with = opener(e, &type);
+    if (is_document(e) && dt_get_icon(e->d.creator, e->d.type, vol, ic))
+        return true;
+    return with && type && !files_is_alias(&e->d) && dt_get_icon(with, type, vol, ic);
+}
+
 /* Documents without an icon yet: from the desktop database. Returns true
  * if any changed. */
 static uint32_t icons_gen;
@@ -381,11 +412,11 @@ static bool document_icons(void)
     struct icon32 *ic = NULL;
     for (int i = 0; i < nents; i++) {
         struct ent *e = &ents[i];
-        if (e->own || !is_document(e))
+        if (e->own || e->d.dir || e->vol >= 0)
             continue;
         if (!ic && !(ic = kmalloc(sizeof *ic)))
             break;
-        if (dt_get_icon(e->d.creator, e->d.type, vol, ic)) {
+        if (document_icon(e, vol, ic)) {
             e->own = ic;
             ic = NULL;
             changed = true;
@@ -474,7 +505,7 @@ bool files_icon_for(const char *path, const struct vfs_dirent *d, struct icon32 
         }
         UseResFile(saved);
     }
-    if (!e.own && is_document(&e)) {
+    if (!e.own && !d->dir) {
         struct vfs_volume *v;
         const char *rel;
         int vol = -1;
@@ -483,7 +514,7 @@ bool files_icon_for(const char *path, const struct vfs_dirent *d, struct icon32 
                 if (vfs_volume(i) == v)
                     vol = i;
         struct icon32 *ic = kmalloc(sizeof *ic);
-        if (ic && dt_get_icon(d->creator, d->type, vol, ic))
+        if (ic && document_icon(&e, vol, ic))
             e.own = ic;
         else
             kfree(ic);
@@ -499,9 +530,10 @@ bool files_desktop_changed(void)
 {
     if (dt_generation() == icons_gen)
         return false;
+    uint32_t type;
     /* An application may have gone: start again from the generic icons. */
     for (int i = 0; i < nents; i++)
-        if (ents[i].own && is_document(&ents[i]) && !(ents[i].d.finder_flags & kHasCustomIcon)) {
+        if (ents[i].own && (is_document(&ents[i]) || opener(&ents[i], &type)) && !(ents[i].d.finder_flags & kHasCustomIcon)) {
             kfree(ents[i].own);
             ents[i].own = NULL;
         }
@@ -1249,13 +1281,7 @@ static enum win_kind open_ent(const struct ent *e, const char *path)
         launch_doc(app, path, e->d.name);
         return WIN_FILES;
     }
-    /* pictures in Lightbox, and .zip archives in Unpacker (0.81); .box: Shoebox;
-     * .csv: Ledger (0.94); .rtf: Foolscap (0.95) */
-    uint32_t with = e->d.dir ? 0 : kind_of(e) == K_PICTURE ? FOURCC('N', 'f', 'L', 'x') :
-                    has_ext(e->d.name, "zip") ? FOURCC('N', 'f', 'Z', 'p') :
-                    has_ext(e->d.name, "rtf") ? FOURCC('N', 'f', 'F', 'c') :
-                    has_ext(e->d.name, "csv") ? FOURCC('N', 'f', 'L', 'g') :
-                    has_ext(e->d.name, "box") ? FOURCC('N', 'f', 'S', 'b') : 0;
+    uint32_t type, with = opener(e, &type);
     if (with && dt_get_appl(with, 0, app, sizeof app) && proc_is_application(app)) {
         launch_doc(app, path, e->d.name);
         return WIN_FILES;

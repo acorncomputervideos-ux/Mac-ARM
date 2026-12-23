@@ -883,6 +883,28 @@ def foolscap_document():
     return c
 
 
+def galley_app():
+    """Galley: a page fresh from the press, under a printer's loupe."""
+    c = Art()
+    c.poly([(3, 6), (20, 2.5), (24.5, 25), (7.5, 28.6)], lin_v(2, 29, WHITE, c8(232, 232, 224)), INK, w=1.0)
+    c.poly([(6, 8.4), (18.6, 5.8), (19.3, 9), (6.7, 11.6)], c8(200, 50, 50))
+    for i in range(4):
+        c.line([(7.4 + i * .55, 14.4 + i * 2.8), (20 + i * .55 - (5 if i == 3 else 0), 11.8 + i * 2.8 + (1 if i == 3 else 0))], c8(110, 114, 134), 1.0)
+    c.line([(24.4, 25.4), (29.6, 30.2)], INK, 4.2)
+    c.line([(24.4, 25.4), (29.4, 30)], c8(214, 160, 70), 2.4)
+    c.ellipse(20, 20.5, 6.4, 6.4, Radial((18, 18), 9, c8(240, 250, 255), c8(150, 196, 236)), INK, w=1.8)
+    c.line([(17.6, 23.4), (20, 16.8), (22.4, 23.4)], c8(40, 44, 70), 1.5)
+    c.line([(18.6, 21.2), (21.4, 21.2)], c8(40, 44, 70), 1.2)
+    return c
+
+
+def galley_document():
+    c = document()
+    c.rect(9.5, 11, 23.5, 16, lin_v(11, 16, c8(232, 86, 80), c8(180, 34, 40)), r=.6)
+    text_lines(c, 9.5, 23.5, [19, 22, 25], short=(2,))
+    return c
+
+
 def ledger_app():
     """Ledger: a sheet of figures with a chart standing on it."""
     c = Art()

@@ -70,6 +70,9 @@ $(eval $(call nf_app,Paintbox,apps/paintbox/paintbox.c,apps/paintbox/resources.p
 $(BUILD)/apps/Paintbox.elf: apps/paintbox/core.h
 $(eval $(call nf_app,Foolscap,apps/foolscap/foolscap.c,apps/foolscap/resources.py))
 $(BUILD)/apps/Foolscap.elf: apps/foolscap/doc.h apps/common/letters.h src/toolbox/agenda.h
+$(eval $(call nf_app,Galley,apps/galley/galley.c,apps/galley/resources.py))
+$(BUILD)/apps/Galley.elf: apps/galley/outline.h apps/galley/names.h apps/galley/pdf.h apps/galley/page.h apps/common/letters.h src/media/inflate.c
+$(BUILD)/apps/Galley: $(wildcard third_party/fonts/ninefold-outline-*.ttf)
 $(eval $(call nf_app,Ledger,apps/ledger/ledger.c,apps/ledger/resources.py))
 $(BUILD)/apps/Ledger.elf: apps/ledger/sheet.h apps/common/letters.h
 $(eval $(call nf_app,Letterbox,apps/letterbox/letterbox.c,apps/letterbox/resources.py))
@@ -97,7 +100,7 @@ TITLE_TinCans := Tin Cans
 TEST_FOLDER := Applications/Test Programs
 folder = $(if $(filter $(R68_APPS) $(BUILD)/apps68k/Hello68k %/Hello68k,$(1)),$(TEST_FOLDER),Applications)
 title = $(or $(TITLE_$(notdir $(1))),$(notdir $(1)))
-COMMON_APPS := Foolscap Ledger PaperWings Letterbox Chess Paintbox Patience Parrot Lightbox Daybook Gauges Unpacker NightFair NineGreens LostCluster TinCans Shoebox
+COMMON_APPS := Galley Foolscap Ledger PaperWings Letterbox Chess Paintbox Patience Parrot Lightbox Daybook Gauges Unpacker NightFair NineGreens LostCluster TinCans Shoebox
 $(BUILD)/apps/Shoebox.elf: apps/shoebox/core.c apps/shoebox/core.h apps/shoebox/script.c apps/shoebox/art.h
 $(BUILD)/apps/Daybook.elf: src/toolbox/agenda.h
 $(BUILD)/apps/LostCluster.elf: apps/lostcluster/story.h
@@ -224,7 +227,7 @@ $(BUILD)/System.rsrc: tools/mksystem.py tools/rsrc.py $(wildcard third_party/fon
 	@mkdir -p $(@D)
 	python3 tools/mksystem.py $@
 
-$(BUILD)/sd.img: tools/mksdimg.py tools/shoeboxes.py tools/sheets.py tools/papers.py art/wallpapers $(BUILD)/System.rsrc $(NF_APPS) $(M68K_APPS) $(R68_APPS) $(R68_DAS) $(PPC_APPS) $(PPC_LIBS)
+$(BUILD)/sd.img: tools/mksdimg.py tools/shoeboxes.py tools/sheets.py tools/papers.py tools/proofs.py art/wallpapers $(BUILD)/System.rsrc $(NF_APPS) $(M68K_APPS) $(R68_APPS) $(R68_DAS) $(PPC_APPS) $(PPC_LIBS)
 	@mkdir -p $(BUILD)
 	python3 tools/mksdimg.py $@ --scheme $(SCHEME) $(if $(filter apm,$(SCHEME)),,--sample --add boot/config.txt --add $(BUILD)/System.rsrc=ninefold/System.rsrc --add "$(BUILD)/apps/WebBrowser=Applications/Web Browser" --add "$(BUILD)/apps/._WebBrowser=Applications/._Web Browser" $(DA_ADDS) $(foreach a,$(filter-out %/WebBrowser $(DA_BUILT),$(NF_APPS)) $(M68K_APPS) $(R68_APPS),--add $(a)="$(call folder,$(a))/$(call title,$(a))" --add $(dir $(a))._$(notdir $(a))="$(call folder,$(a))/._$(call title,$(a))") $(foreach a,$(R68_DAS),--add $(a)="ninefold/Apple Menu Items/$(notdir $(a))" --add $(dir $(a))._$(notdir $(a))="ninefold/Apple Menu Items/._$(notdir $(a))") $(foreach a,$(PPC_APPS) $(PPC_LIBS),--add $(a)="$(TEST_FOLDER)/PowerPC/$(notdir $(a))" --add $(dir $(a))._$(notdir $(a))="$(TEST_FOLDER)/PowerPC/._$(notdir $(a))"))
 
@@ -387,6 +390,8 @@ test: $(TEST_NEEDS)
 	python3 tools/papers.py $(BUILD)/tests/papers
 	$(BUILD)/tests/test_foolscap $(BUILD)/tests/papers/*
 	python3 tests/host/test_foolscap.py $(BUILD)/tests/test_foolscap
+	@# Galley: PDF files made here and by whatever other programs there are, against poppler's drawing, and damaged ones
+	python3 tests/host/test_galley.py $(BUILD)/tests "$(HOSTCC)"
 	@# Ledger: by hand, against Python's decimal numbers, and the card's own sheets
 	$(HOSTCC) -std=gnu11 -O1 -g -Wall -Wextra -Wno-stringop-truncation -fsanitize=address,undefined -fno-sanitize-recover=undefined -I. tests/host/test_ledger.c -o $(BUILD)/tests/test_ledger
 	python3 tools/sheets.py $(BUILD)/tests/sheets

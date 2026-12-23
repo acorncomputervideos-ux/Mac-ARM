@@ -3,10 +3,12 @@
  * written from ITU-T T.81 | ISO/IEC 10918-1 and the JFIF 1.02 note).
  *
  * Baseline and extended sequential (SOF0, SOF1) and progressive (SOF2)
- * frames with Huffman coding and 8-bit samples; one component (greyscale)
- * or three (YCbCr, or RGB when an Adobe APP14 segment says so); any
- * sampling factors from 1 to 4; restart intervals. Lossless, hierarchical
- * and arithmetic-coded files, 12-bit samples and CMYK are refused.
+ * frames with Huffman coding and 8-bit samples; one component (greyscale),
+ * three (YCbCr, or RGB when an Adobe APP14 segment says so) or four (0.96:
+ * CMYK, or YCCK; with an Adobe segment the four are upside down, as
+ * Adobe's programs write them); any sampling factors from 1 to 4; restart
+ * intervals. Lossless, hierarchical and arithmetic-coded files and 12-bit
+ * samples are refused.
  *
  * Every scan's coefficients are kept until the end of the file (a
  * progressive file refines them scan by scan), then each block goes
@@ -70,9 +72,9 @@ struct jd {
     struct huff dc[4], ac[4];
     uint16_t q[4][64];          /* natural order */
     bool qdef[4];
-    struct comp c[3];
+    struct comp c[4];
     int nc, w, h, hmax, vmax, mcux, mcuy;
-    bool frame, progressive, rgb, adobe, scanned;
+    bool frame, progressive, rgb, ycck, adobe, scanned;
     int restart;                /* MCUs between restart markers, 0 for none */
     int eobrun;
     bool bad;                   /* a code that isn't in its table */
@@ -210,7 +212,7 @@ static int start_frame(struct jd *j, uint32_t at, uint32_t end, bool progressive
     int p = j->d[at], h = be16(j, at + 1), w = be16(j, at + 3), nc = j->d[at + 5];
     if (p != 8 || !w || !h || w > MAX_DIM || h > MAX_DIM || (uint32_t)w * (uint32_t)h > MAX_PIXELS)
         return E_INVAL;             /* 12-bit samples, a height given later (DNL), too big */
-    if ((nc != 1 && nc != 3) || end - at < 6u + 3u * (uint32_t)nc)
+    if ((nc != 1 && nc != 3 && nc != 4) || end - at < 6u + 3u * (uint32_t)nc)
         return E_INVAL;
     j->w = w;
     j->h = h;
@@ -395,7 +397,7 @@ static int scan(struct jd *j, uint32_t at, uint32_t end)
     int ns = j->d[at];
     if (ns < 1 || ns > j->nc || end - at < 4u + 2u * (uint32_t)ns)
         return E_INVAL;
-    struct comp *sc[3];
+    struct comp *sc[4];
     for (int i = 0; i < ns; i++) {
         int id = j->d[at + 1 + 2 * i], t = j->d[at + 2 + 2 * i];
         sc[i] = NULL;
@@ -541,7 +543,7 @@ static int finish(struct jd *j, uint32_t **out)
             }
             int cb = sample(j, &j->c[1], x, y), cr = sample(j, &j->c[2], x, y);
             int r, g, b;
-            if (j->rgb) {
+            if (j->nc == 4 ? !j->ycck : j->rgb) {
                 r = yy;
                 g = cb;
                 b = cr;
@@ -552,6 +554,17 @@ static int finish(struct jd *j, uint32_t **out)
                 r = yy + ((91881 * cr + 32768) >> 16);
                 g = yy + ((-22554 * cb - 46802 * cr + 32768) >> 16);
                 b = yy + ((116130 * cb + 32768) >> 16);
+            }
+            if (j->nc == 4) {
+                /* r, g and b are cyan, magenta and yellow (YCCK gives what they
+                 * leave of red, green and blue); less ink, more light */
+                int k = sample(j, &j->c[3], x, y);
+                r = clamp8(r), g = clamp8(g), b = clamp8(b);
+                if (j->ycck)
+                    r = 255 - r, g = 255 - g, b = 255 - b;
+                if (!j->adobe)
+                    r = 255 - r, g = 255 - g, b = 255 - b, k = 255 - k;
+                r = r * k / 255, g = g * k / 255, b = b * k / 255;
             }
             row[x] = (uint32_t)clamp8(r) << 16 | (uint32_t)clamp8(g) << 8 | clamp8(b);
         }
@@ -619,6 +632,7 @@ int jpeg_decode(const uint8_t *data, uint32_t len, uint32_t **out, int *ow, int 
             if (end - at >= 12 && j->d[at] == 'A' && j->d[at + 1] == 'd' && j->d[at + 2] == 'o' &&
                 j->d[at + 3] == 'b' && j->d[at + 4] == 'e') {
                 j->rgb = j->d[at + 11] == 0;
+                j->ycck = j->d[at + 11] == 2;
                 j->adobe = true;
             }
             break;
@@ -639,7 +653,7 @@ int jpeg_decode(const uint8_t *data, uint32_t len, uint32_t **out, int *ow, int 
         *ow = j->w;
         *oh = j->h;
     }
-    for (int i = 0; i < 3; i++) {
+    for (int i = 0; i < 4; i++) {
         kfree(j->c[i].coef);
         kfree(j->c[i].plane);
     }

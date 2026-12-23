@@ -7,7 +7,7 @@ Writes OUTDIR/NAME.jpg, the pixels Pillow (libjpeg) decodes from it as
 OUTDIR/NAME.rgb (rows of R, G, B bytes), and OUTDIR/list.txt with one
 "NAME WIDTH HEIGHT" line each: an original test picture saved every way
 the decoder claims to read (baseline and progressive, 4:4:4, 4:2:2,
-4:2:0, greyscale, restart intervals, odd sizes, low and high quality),
+4:2:0, greyscale, CMYK, restart intervals, odd sizes, low and high quality),
 then the FILEs given (the wallpapers) as they are.
 """
 import math
@@ -61,6 +61,7 @@ def main(out, extra):
         add(p + "_q10", big, quality=10, progressive=prog)
         add(p + "_q100", big, quality=100, subsampling=0, progressive=prog)
         add(p + "_restart", big, quality=80, progressive=prog, restart_marker_blocks=3)
+        add(p + "_cmyk", big.convert("CMYK"), quality=92, progressive=prog)
         add(p + "_tiny", tiny, quality=90, progressive=prog)
     add("opt_huffman", big, quality=90, optimize=True)
     for f in extra:

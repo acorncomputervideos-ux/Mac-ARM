@@ -383,6 +383,12 @@ def sample_music():
             for f in sorted(os.listdir(MUSIC)) if f.endswith(".mp3")}
 
 
+def sample_tunes():
+    """Tunes for Oompah (art/tunes/*.oom, made by tools/tunes.py)."""
+    where = os.path.join(os.path.dirname(MUSIC), "tunes")
+    return {f: open(os.path.join(where, f), "rb").read() for f in sorted(os.listdir(where)) if f.endswith(".oom")}
+
+
 def desktop_pictures():
     """The desktop pictures (art/wallpapers/*.jpg, 1024x768 JPEGs)."""
     return {f: open(os.path.join(WALLPAPERS, f), "rb").read()
@@ -444,6 +450,7 @@ def sample_tree():
             "Desktop Pictures": desktop_pictures(),
         },
         "Music": sample_music(),
+        "Tunes": sample_tunes(),
         # local pages for the Web Browser (opened from the Finder, or with
         # File > Open File...); the first links to the second
         "Web Pages": {

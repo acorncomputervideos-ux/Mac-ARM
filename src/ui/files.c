@@ -372,14 +372,16 @@ static bool is_document(const struct ent *e)
 
 /* Which program opens a file that says nothing of who made it, by its name:
  * pictures in Lightbox, .zip archives in Unpacker (0.81); .box: Shoebox;
- * .csv: Ledger (0.94); .rtf: Foolscap (0.95); .pdf: Galley (0.96). 0: none;
+ * .csv: Ledger (0.94); .rtf: Foolscap (0.95); .pdf: Galley (0.96); .oom: Oompah, and
+ * music: Jukebox (0.99). 0: none;
  * *type: the type its icon goes by. */
 static uint32_t opener(const struct ent *e, uint32_t *type)
 {
     static const struct { char ext[4]; uint32_t with, type; } by[] = {
         { "zip", FOURCC('N', 'f', 'Z', 'p'), FOURCC('Z', 'I', 'P', ' ') }, { "rtf", FOURCC('N', 'f', 'F', 'c'), FOURCC('R', 'T', 'F', ' ') },
         { "pdf", FOURCC('N', 'f', 'G', 'y'), FOURCC('P', 'D', 'F', ' ') }, { "csv", FOURCC('N', 'f', 'L', 'g'), FOURCC('N', 'f', 'L', 'D') },
-        { "box", FOURCC('N', 'f', 'S', 'b'), FOURCC('N', 'f', 'S', 'B') },
+        { "box", FOURCC('N', 'f', 'S', 'b'), FOURCC('N', 'f', 'S', 'B') }, { "oom", FOURCC('N', 'f', 'O', 'm'), FOURCC('N', 'f', 'O', 'T') },
+        { "mp3", FOURCC('N', 'f', 'J', 'b'), FOURCC('M', 'P', 'G', '3') }, { "wav", FOURCC('N', 'f', 'J', 'b'), FOURCC('M', 'P', 'G', '3') },
     };
     *type = 0;
     if (e->d.dir || e->vol >= 0)
@@ -1274,9 +1276,9 @@ static enum win_kind open_ent(const struct ent *e, const char *path)
         launch_doc(app, path, e->d.name);
         return WIN_FILES;
     }
-    /* and music (MP3 files, internet radio playlists) in Jukebox */
+    /* and music (MP3 and WAV files, internet radio playlists) in Jukebox */
     if (!e->d.dir && e->vol < 0 &&
-        (has_ext(e->d.name, "mp3") || has_ext(e->d.name, "pls") || has_ext(e->d.name, "m3u")) &&
+        (has_ext(e->d.name, "mp3") || has_ext(e->d.name, "wav") || has_ext(e->d.name, "pls") || has_ext(e->d.name, "m3u")) &&
         dt_get_appl(FOURCC('N', 'f', 'J', 'b'), 0, app, sizeof app) && proc_is_application(app)) {
         launch_doc(app, path, e->d.name);
         return WIN_FILES;

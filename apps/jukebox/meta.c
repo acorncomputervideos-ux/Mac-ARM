@@ -359,6 +359,100 @@ static bool jb_id3v1_parse(const uint8_t *b, struct jb_tags *t)
     return true;
 }
 
+/* ---- WAV files (0.99) ----
+ * RIFF: chunks, each a name, a length and that many bytes (and one more if
+ * that is odd). "fmt " says how the samples are kept, "data" is the
+ * samples, "LIST" of kind "INFO" the tags. Whole numbers of 8, 16, 24 or
+ * 32 bits are read. */
+struct jb_wav { int rate, chans, bytes, block; int32_t data, len; };    /* bytes: to a sample of one channel; data: where they start */
+typedef int (*jb_reader)(void *ctx, int32_t at, void *buf, int n);      /* bytes read */
+static uint32_t jb_le(const uint8_t *b, int n)
+{
+    uint32_t v = 0;
+    while (n--)
+        v = v << 8 | b[n];
+    return v;
+}
+static bool jb_wav_parse(jb_reader rd, void *ctx, int32_t size, struct jb_wav *w, struct jb_tags *t)
+{
+    uint8_t h[40], v[96];
+    memset(w, 0, sizeof *w);
+    if (rd(ctx, 0, h, 12) != 12 || memcmp(h, "RIFF", 4) || memcmp(h + 8, "WAVE", 4))
+        return false;
+    int32_t at = 12;
+    for (int chunks = 0; chunks < 200 && at <= size - 8 && rd(ctx, at, h, 8) == 8; chunks++) {
+        uint32_t n = jb_le(h + 4, 4), left = (uint32_t)(size - at - 8);
+        bool cut = n > left;
+        n = cut ? left : n;
+        at += 8;
+        if (!memcmp(h, "fmt ", 4) && n >= 16) {
+            int got = rd(ctx, at, h, n < 40 ? (int)n : 40);
+            int kind = got >= 16 ? (int)jb_le(h, 2) : 0;
+            if (kind == 0xfffe && got >= 26)
+                kind = (int)jb_le(h + 24, 2);
+            uint32_t rate = jb_le(h + 4, 4), bits = jb_le(h + 14, 2);
+            w->chans = (int)jb_le(h + 2, 2), w->block = (int)jb_le(h + 12, 2);
+            w->rate = rate >= 4000 && rate <= 192000 ? (int)rate : 0;
+            w->bytes = (int)(bits + 7) / 8;
+            if (kind != 1 || !w->rate || w->bytes < 1 || w->bytes > 4 || w->chans < 1 || w->chans > 8 || w->block != w->chans * w->bytes)
+                return false;
+        } else if (!memcmp(h, "data", 4) && !w->data) {
+            w->data = at, w->len = (int32_t)n;
+        } else if (!memcmp(h, "LIST", 4) && n >= 4 && t && rd(ctx, at, h, 4) == 4 && !memcmp(h, "INFO", 4)) {
+            uint32_t i = 4;
+            for (int k = 0; k < 40 && i + 8 <= n && rd(ctx, at + (int32_t)i, h, 8) == 8; k++) {
+                uint32_t len = jb_le(h + 4, 4);
+                i += 8;
+                if (len > n - i)
+                    break;
+                int got = rd(ctx, at + (int32_t)i, v, len < sizeof v ? (int)len : (int)sizeof v), end = 0;
+                while (end < got && v[end])
+                    end++;
+                char num[8];
+                jb_copy(num, sizeof num, (const char *)v, end < 7 ? end : 7);
+                if (!memcmp(h, "INAM", 4))
+                    jb_copy(t->title, sizeof t->title, (const char *)v, end);
+                else if (!memcmp(h, "IART", 4))
+                    jb_copy(t->artist, sizeof t->artist, (const char *)v, end);
+                else if (!memcmp(h, "IPRD", 4))
+                    jb_copy(t->album, sizeof t->album, (const char *)v, end);
+                else if (!memcmp(h, "IGNR", 4))
+                    jb_copy(t->genre, sizeof t->genre, (const char *)v, end);
+                else if (!memcmp(h, "ITRK", 4))
+                    t->track = jb_atoi(num);
+                else if (!memcmp(h, "ICRD", 4))
+                    num[4] = 0, t->year = jb_atoi(num);
+                i += len + (len & 1);
+            }
+        }
+        if (cut)
+            break;
+        at += (int32_t)n;
+        at += (int32_t)(n & 1);
+    }
+    if (!w->block || !w->data)
+        return false;
+    w->len -= w->len % w->block;
+    return w->len > 0;
+}
+/* The sound of n samples, left and right; those of a fast file go two to one. */
+static int jb_wav_halves(const struct jb_wav *w) { return w->rate > 96000 ? 4 : w->rate > 48000 ? 2 : 1; }
+static int jb_wav_sample(const struct jb_wav *w, const uint8_t *b)
+{
+    b += w->bytes > 2 ? w->bytes - 2 : 0;
+    return w->bytes == 1 ? (*b - 128) * 256 : (int16_t)(b[0] | b[1] << 8);
+}
+static void jb_wav_make(const struct jb_wav *w, const uint8_t *b, int16_t *out, int n)
+{
+    int h = jb_wav_halves(w);
+    for (int i = 0; i < n; i++) {
+        int l = 0, r = 0;
+        for (int k = 0; k < h; k++, b += w->block)
+            l += jb_wav_sample(w, b), r += jb_wav_sample(w, w->chans > 1 ? b + w->bytes : b);
+        *out++ = (int16_t)(l / h), *out++ = (int16_t)(r / h);
+    }
+}
+
 /* A title from a file name: without its extension, '_' as spaces. */
 static void jb_title_from_name(const char *name, char *out, int cap)
 {

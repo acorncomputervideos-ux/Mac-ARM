@@ -35,8 +35,8 @@ Doubtful spellings have a red line under them: [SPELLING.md](SPELLING.md).
 
 Documents are rich text (`.rtf`), which nearly every word processor opens.
 Foolscap opens other programs' rich text and keeps the words, looks, styles
-and lists; colours, sizes and fonts become the nearest it has. Pictures,
-footnotes and comments are left out, a table's cells come in with tabs
+and lists; colours, sizes and fonts become the nearest it has. Footnotes
+and comments are left out, a table's cells come in with tabs
 between them, and characters outside the Mac's Western set become `?`. Saving
 such a file writes only what Foolscap kept, so use **Save As** to keep the
 original. Plain text opens too, and **Save as Plain Text** writes it (UTF-8).

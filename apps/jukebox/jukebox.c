@@ -1,7 +1,7 @@
 /*
  * Jukebox - a native Ninefold music player (original code and design).
  *
- * A library of the MP3 files on the card (the Music folder, and any
+ * A library of the MP3 and WAV files on the card (the Music folder, and any
  * others added), with their tags read; songs, artists and albums to
  * browse, a search field, playlists; internet radio (Shoutcast/Icecast
  * MP3 streams over plain HTTP, with the station directory at
@@ -260,6 +260,7 @@ static uint32_t song_ms;                /* its length */
 static uint8_t toc[100];                /* the Xing table of contents */
 static bool have_toc;
 static int f_rate;
+static struct jb_wav wav;               /* a WAV file's shape; block 0: it is MP3 */
 
 /* the play order: song numbers, and where in it */
 static int *order;
@@ -327,9 +328,30 @@ static void file_refill(void)
 
 static void net_pump(void);
 
+static int read_at(void *ctx, int32_t at, void *buf, int n)      /* for jb_wav_parse */
+{
+    int32_t k = n;
+    int16_t ref = *(int16_t *)ctx;
+    if (SetFPos(ref, 1, at) != noErr)
+        return 0;
+    OSErr e = FSRead(ref, &k, buf);
+    return e == noErr || e == -39 /* eofErr */ ? (int)k : 0;
+}
 /* Decode the next frame into pcm[]; false if none can be had now. */
 static bool next_frame(void)
 {
+    if (!radio && wav.block) {
+        int each = wav.block * jb_wav_halves(&wav);
+        if (ib_hi - ib_lo < each * MP3_MAX_SAMPLES)
+            file_refill();
+        int n = (ib_hi - ib_lo) / each;
+        n = n < MP3_MAX_SAMPLES ? n : MP3_MAX_SAMPLES;
+        jb_wav_make(&wav, ib + ib_lo, pcm, n);
+        ib_lo += n * each;
+        pcm_n = n;
+        pcm_at = 0;
+        return n > 0;
+    }
     for (int tries = 0; tries < 64; tries++) {
         if (!radio && ib_hi - ib_lo < MP3_MAX_FRAME * 2)
             file_refill();
@@ -534,13 +556,18 @@ static bool play_song(int n)
         return false;
     }
     GetEOF(fref, &f_end);
+    if (!jb_wav_parse(read_at, &fref, f_end, &wav, NULL))
+        wav.block = 0;
     /* the ID3v2 tag, then the first frame (perhaps Xing) */
     uint8_t h[10];
     int32_t k = 10;
     f_audio = 0;
-    if (FSRead(fref, &k, h) == noErr && k == 10 && jb_id3v2_size(h))
+    SetFPos(fref, 1, 0);
+    if (wav.block)
+        f_audio = wav.data, f_end = wav.data + wav.len;
+    else if (FSRead(fref, &k, h) == noErr && k == 10 && jb_id3v2_size(h))
         f_audio = (int32_t)jb_id3v2_size(h);
-    if (f_end >= 128) {                 /* an ID3v1 tag at the end isn't sound */
+    if (f_end >= 128 && !wav.block) {   /* an ID3v1 tag at the end isn't sound */
         uint8_t t[3];
         k = 3;
         SetFPos(fref, 1 /* fsFromStart */, f_end - 128);
@@ -561,15 +588,23 @@ static bool play_song(int n)
     f_rate = 0;
     file_refill();
     struct mp3_header hd;
-    int o = mp3_find(ib, ib_hi, &hd);
+    memset(&hd, 0, sizeof hd);
+    int o = 0;
+    if (wav.block) {
+        int each = wav.block * jb_wav_halves(&wav);
+        hd.rate = wav.rate / jb_wav_halves(&wav);
+        total_samples = (uint32_t)(wav.len / each);
+    } else {
+        o = mp3_find(ib, ib_hi, &hd);
+    }
     if (o < 0) {
         close_file();
-        say("\"%s\" isn't an MP3 file Jukebox can play.", s->title);
+        say("\"%s\" isn't an MP3 or WAV file Jukebox can play.", s->title);
         return false;
     }
     f_rate = hd.rate;
     struct mp3_info info;
-    if (mp3_xing(ib + o, ib_hi - o, &info)) {
+    if (!wav.block && mp3_xing(ib + o, ib_hi - o, &info)) {
         if (info.delay >= 0)
             skip_samples = (uint32_t)info.delay + 529;
         if (info.frames)
@@ -628,6 +663,8 @@ static void seek_to(uint32_t ms)
     } else {
         at = (int32_t)((uint64_t)ms * (uint32_t)span / song_ms);
     }
+    if (wav.block)                      /* at the start of a sample, wherever that is */
+        at = (int32_t)((uint64_t)ms * (uint32_t)f_rate / 1000) * wav.block * jb_wav_halves(&wav);
     SetFPos(fref, 1, f_audio + at);
     f_pos = f_audio + at;
     f_eof = false;
@@ -765,7 +802,7 @@ static void clean_field(char *s)
             *s = ' ';
 }
 
-/* Read a file's tags and length into s (path set). false: not MP3. */
+/* Read a file's tags and length into s (path set). false: not MP3, nor WAV. */
 static bool read_song(struct song *s, const char *display_name)
 {
     FSSpec spec;
@@ -778,6 +815,14 @@ static bool read_song(struct song *s, const char *display_name)
     struct jb_tags t;
     memset(&t, 0, sizeof t);
     int32_t k = 10, audio = 0;
+    struct jb_wav w;
+    uint32_t ms = 0;
+    if (jb_wav_parse(read_at, &r, size, &w, &t)) {
+        FSClose(r);
+        ms = (uint32_t)((uint64_t)(uint32_t)(w.len / w.block) * 1000 / (uint32_t)w.rate);
+        goto tags;
+    }
+    SetFPos(r, 1, 0);
     if (FSRead(r, &k, tagbuf) == noErr && k == 10 && jb_id3v2_size(tagbuf)) {
         audio = (int32_t)jb_id3v2_size(tagbuf);
         int32_t n = audio < TAG_READ ? audio : TAG_READ;
@@ -803,7 +848,6 @@ static bool read_song(struct song *s, const char *display_name)
     if (o < 0)
         return false;
     struct mp3_info info;
-    uint32_t ms = 0;
     if (mp3_xing(tagbuf + o, (int)k - o, &info) && info.frames) {
         uint64_t smp = (uint64_t)info.frames * (uint32_t)h.samples;
         if (info.delay >= 0 && smp > (uint64_t)(info.delay + info.padding))
@@ -814,6 +858,7 @@ static bool read_song(struct song *s, const char *display_name)
     } else if (h.bitrate) {
         ms = (uint32_t)((uint64_t)(end - audio - o) * 8 / (uint32_t)h.bitrate);
     }
+tags:
     s->ms = ms;
     if (!t.title[0])
         jb_title_from_name(display_name, t.title, sizeof t.title);
@@ -835,7 +880,7 @@ static int find_song(const char *path)
     return -1;
 }
 
-/* Add the file at path (if it is MP3 and not there already): its number, or -1. */
+/* Add the file at path (if it is MP3 or WAV and not there already): its number, or -1. */
 static int add_song(const char *path, const char *display_name)
 {
     int i = find_song(path);
@@ -1061,7 +1106,7 @@ static void scan_step(void)
             if (it.isFolder) {
                 if (nscan_dirs < SCAN_DIRS)
                     jb_copy(scan_dirs[nscan_dirs++], PATH_MAX_, path, -1);
-            } else if ((jb_has_ext(name, "mp3") || it.fdType == FOUR_CC('M', 'P', 'G', '3') ||
+            } else if ((jb_has_ext(name, "mp3") || jb_has_ext(name, "wav") || it.fdType == FOUR_CC('W', 'A', 'V', 'E') || it.fdType == FOUR_CC('M', 'P', 'G', '3') ||
                         it.fdType == FOUR_CC('M', 'p', '3', ' ')) && nscan_files < SCAN_FILES) {
                 jb_copy(scan_files[nscan_files].path, PATH_MAX_, path, -1);
                 jb_copy(scan_files[nscan_files].name, 64, name, -1);
@@ -2029,7 +2074,7 @@ static void draw_lcd(void)
         TextFace(0);
         TextFont(applFont);
         TextSize(11);
-        const char *hint = nsongs ? "Double-click a song, or choose a station." : "Put MP3 files in the Music folder, or choose File > Add.";
+        const char *hint = nsongs ? "Double-click a song, or choose a station." : "Put MP3 or WAV files in the Music folder, or choose File > Add.";
         set_rgb(0x50544a);
         tw = str_width(hint);
         if (tw > w)
@@ -2699,7 +2744,7 @@ static void add_files(void)
     jb_copy(folder, sizeof folder, path, n > 1 ? n - 1 : n);
     int i = add_song(path, name);
     if (i < 0) {
-        ask_note("That file isn't an MP3 file Jukebox can play.");
+        ask_note("That file isn't an MP3 or WAV file Jukebox can play.");
         return;
     }
     save_library();
@@ -2734,7 +2779,7 @@ static void open_spec(const FSSpec *spec)
     }
     int i = add_song(path, name);
     if (i < 0) {
-        ask_note("That file isn't an MP3 file Jukebox can play.");
+        ask_note("That file isn't an MP3 or WAV file Jukebox can play.");
         return;
     }
     if (lib_dirty)

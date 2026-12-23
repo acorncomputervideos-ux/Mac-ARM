@@ -29,7 +29,7 @@ def resources(rf, r):
     rf.add(b"DITL", 128, r.ditl_res([
         (r.BUTTON, (110, 300, 130, 380), "OK"),
         (r.STATTEXT | r.DISABLED, (10, 74, 100, 384),
-         "Jukebox 1.0, a native Ninefold application: your MP3 music, playlists, "
+         "Jukebox 1.0, a native Ninefold application: your MP3 and WAV music, playlists, "
          "internet radio and visuals that move with the sound. Original code, in apps/jukebox."),
         (r.ICON | r.DISABLED, (10, 20, 42, 52), 128),
     ]))

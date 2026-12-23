@@ -202,6 +202,102 @@ static void test_id3(void)
     CHECK(jb_contains("\x80pfel", "\x8apf"), "contains: accented capitals");
 }
 
+/* WAV files: made here, read back; then cut short and damaged. */
+struct wav_in { const uint8_t *b; int n; };
+static int wav_read(void *ctx, int32_t at, void *buf, int n)
+{
+    const struct wav_in *w = ctx;
+    CHECK(at >= 0 && n >= 0 && n <= 96, "asked for %d at %d", n, at);
+    n = at >= w->n ? 0 : n < w->n - at ? n : w->n - at;
+    memcpy(buf, w->b + (n ? at : 0), (size_t)n);
+    return n;
+}
+static uint8_t wb[8192];
+static int wn;
+static void wle(uint32_t v, int n) { while (n--) wb[wn++] = (uint8_t)v, v >>= 8; }
+static void wtag(const char *s) { memcpy(wb + wn, s, strlen(s)), wn += (int)strlen(s); }
+static void wav_make(int rate, int chans, int bits, int frames, bool ext, bool info_last)
+{
+    wn = 0;
+    wtag("RIFF"), wle(0, 4), wtag("WAVE");
+    for (int pass = 0; pass < 2; pass++) {
+        if (pass == (int)info_last) {
+            wtag("LIST"), wle(4 + 8 + 10 + 8 + 4 + 8 + 2, 4), wtag("INFO");
+            wtag("INAM"), wle(9, 4), wtag("Tuba Ode"), wle(0, 2);       /* odd: one more byte */
+            wtag("ICRD"), wle(4, 4), wtag("1987"), wtag("ITRK"), wle(2, 4), wtag("7"), wle(0, 1);
+        } else {
+            wtag("junk"), wle(3, 4), wle(0, 4), wtag("fmt "), wle(ext ? 40 : 16, 4), wle(ext ? 0xfffe : 1, 2), wle((uint32_t)chans, 2), wle((uint32_t)rate, 4);
+            wle((uint32_t)(rate * chans * bits / 8), 4), wle((uint32_t)(chans * bits / 8), 2), wle((uint32_t)bits, 2);
+            if (ext)
+                wle(22, 2), wle((uint32_t)bits, 2), wle(3, 4), wle(1, 2), wle(0, 4), wle(0, 4), wle(0, 4), wle(0, 2);
+            int len = frames * chans * bits / 8;
+            wtag("data"), wle((uint32_t)len, 4);
+            for (int i = 0; i < frames * chans; i++) {
+                int v = i % chans ? -i * 8 : i * 8;             /* of 16 bits */
+                if (bits == 8)
+                    wle((uint32_t)(v / 256 + 128), 1);
+                else
+                    wle(0x55, bits / 8 - 2), wle((uint32_t)v, 2);
+            }
+            if (len & 1)
+                wle(0, 1);
+        }
+    }
+    uint32_t n = (uint32_t)wn - 8;
+    memcpy(wb + 4, &n, 4);
+}
+static void test_wav(void)
+{
+    static const int rates[] = { 8000, 22050, 44100, 48000, 88200, 192000 };
+    for (int k = 0; k < 6 * 3 * 4 * 2; k++) {
+        int rate = rates[k % 6], chans = "\1\2\6"[k / 6 % 3], bits = 8 + k / 18 % 4 * 8, frames = 101;
+        wav_make(rate, chans, bits, frames, k & 1, k / 72);
+        struct wav_in in = { wb, wn };
+        struct jb_wav w;
+        struct jb_tags t;
+        memset(&t, 0, sizeof t);
+        CHECK(jb_wav_parse(wav_read, &in, wn, &w, &t), "wav %d %d %d", rate, chans, bits);
+        CHECK(w.rate == rate && w.chans == chans && w.bytes == bits / 8 && w.len == frames * chans * bits / 8, "shape");
+        STREQ(t.title, "Tuba Ode");
+        CHECK(t.year == 1987 && t.track == 7, "year %d, track %d", t.year, t.track);
+        int16_t out[202];
+        int h = jb_wav_halves(&w), n = frames / h;
+        CHECK(rate / h <= 48000 && h == (rate > 96000 ? 4 : rate > 48000 ? 2 : 1), "halves");
+        jb_wav_make(&w, wb + w.data, out, n);
+        for (int i = 0; i < n; i++) {
+            int want = 0, right = 0, unit = bits == 8 ? 256 : 1;
+            for (int j = 0; j < h; j++) {
+                int a = (i * h + j) * chans;
+                want += a * 8 / unit * unit;
+                right += chans == 1 ? a * 8 / unit * unit : -(a + 1) * 8 / unit * unit;
+            }
+            CHECK(out[2 * i] == want / h && out[2 * i + 1] == right / h, "sample %d: %d %d, not %d %d", i, out[2 * i], out[2 * i + 1], want / h, right / h);
+        }
+        /* cut short: what there is still plays, or it is refused */
+        for (int cut = 0; cut < wn; cut += 1 + k % 5) {
+            in.n = cut;
+            if (jb_wav_parse(wav_read, &in, cut, &w, &t))
+                CHECK(w.data + w.len <= cut && w.len % w.block == 0 && w.len > 0, "inside");
+        }
+        srand(k);
+        in.n = wn;
+        static uint8_t keep[8192];
+        memcpy(keep, wb, sizeof keep);
+        for (int round = 0; round < 300; round++) {
+            for (int j = 0; j < 4; j++)
+                wb[rand() % 140] = rand() % 3 ? (uint8_t)rand() : 255;
+            memcpy(wb, "RIFF", 4), memcpy(wb + 8, "WAVE", 4);
+            if (jb_wav_parse(wav_read, &in, wn, &w, &t))
+                CHECK(w.data > 0 && w.len > 0 && w.data + w.len <= wn && w.block > 0 && w.rate >= 4000, "inside, damaged");
+            CHECK(strlen(t.title) < sizeof t.title, "ends");
+            memcpy(wb, keep, sizeof keep);
+        }
+    }
+    struct wav_in none = { (const uint8_t *)"RIFFxxxxAVI LIST", 16 };
+    struct jb_wav w;
+    CHECK(!jb_wav_parse(wav_read, &none, 16, &w, NULL), "not a WAV");
+}
+
 static void test_json(void)
 {
     static const char js[] =
@@ -353,6 +449,7 @@ int main(int argc, char **argv)
         return 2;
     }
     test_id3();
+    test_wav();
     test_json();
     test_playlists_icy();
 

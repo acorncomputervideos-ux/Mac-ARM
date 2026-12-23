@@ -618,6 +618,12 @@ in points (A4 is 595 by 842), `NFPrintPage(pic)` adds a page that
 Printouts, or with no title throws the pages away. One program prints at a
 time.
 
+## Oompah (0.99)
+
+**Oompah** (`apps/oompah`) makes music: [OOMPAH.md](OOMPAH.md). It is an
+example of sound made as it is heard, through the Sound Manager's double
+buffers, with what is on screen kept to the moment that reaches the speaker.
+
 ## Galley (0.96)
 
 **Galley** (`apps/galley`) shows PDF files: [GALLEY.md](GALLEY.md). Three

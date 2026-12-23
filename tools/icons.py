@@ -883,6 +883,32 @@ def foolscap_document():
     return c
 
 
+def tuba(c, x, y, s, a=c8(255, 226, 120), b=c8(206, 134, 24)):
+    """A tuba: a wide bell at the top, a loop of tube below."""
+    c.ellipse(x + 13 * s, y + 18 * s, 8 * s, 7 * s, None, INK, w=4.6 * s)
+    c.ellipse(x + 13 * s, y + 18 * s, 8 * s, 7 * s, None, b, w=2.8 * s)
+    c.poly([(x + 3 * s, y + 3 * s), (x + 17 * s, y + 3 * s), (x + 12.4 * s, y + 10 * s), (x + 12.4 * s, y + 22 * s), (x + 7.6 * s, y + 22 * s),
+            (x + 7.6 * s, y + 10 * s)], lin_v(y, y + 24 * s, a, b), INK, w=1.1 * s)
+    c.ellipse(x + 10 * s, y + 3.4 * s, 8.4 * s, 2.7 * s, lin_v(y, y + 6 * s, b, c8(120, 70, 10)), INK, w=1.1 * s)
+    for i in range(3):
+        c.line([(x + (14.4 + i * 2.6) * s, y + 13 * s), (x + (14.4 + i * 2.6) * s, y + 17 * s)], INK, 2.0 * s)
+        c.line([(x + (14.4 + i * 2.6) * s, y + 13 * s), (x + (14.4 + i * 2.6) * s, y + 17 * s)], a, 1.0 * s)
+
+
+def oompah_app():
+    """Oompah: a tuba with a note coming out of it."""
+    c = Art()
+    tuba(c, 1, 4, 1.05)
+    music_note(c, 22, 13, 0.62, c8(200, 50, 50))
+    return c
+
+
+def oompah_document():
+    c = document()
+    tuba(c, 7.5, 10, 0.68)
+    return c
+
+
 def galley_app():
     """Galley: a page fresh from the press, under a printer's loupe."""
     c = Art()

@@ -73,6 +73,8 @@ $(BUILD)/apps/Foolscap.elf: apps/common/spelling.h apps/foolscap/doc.h apps/fool
 $(eval $(call nf_app,Galley,apps/galley/galley.c,apps/galley/resources.py))
 $(BUILD)/apps/Galley.elf: apps/galley/outline.h apps/galley/names.h apps/galley/pdf.h apps/galley/page.h apps/common/letters.h src/media/inflate.c
 $(BUILD)/apps/Galley: $(wildcard third_party/fonts/ninefold-outline-*.ttf)
+$(eval $(call nf_app,Oompah,apps/oompah/oompah.c,apps/oompah/resources.py))
+$(BUILD)/apps/Oompah.elf: apps/oompah/tune.h apps/oompah/synth.h apps/oompah/band.h
 $(eval $(call nf_app,Ledger,apps/ledger/ledger.c,apps/ledger/resources.py))
 $(BUILD)/apps/Ledger.elf: apps/ledger/sheet.h apps/common/letters.h
 $(eval $(call nf_app,Letterbox,apps/letterbox/letterbox.c,apps/letterbox/resources.py))
@@ -100,7 +102,7 @@ TITLE_TinCans := Tin Cans
 TEST_FOLDER := Applications/Test Programs
 folder = $(if $(filter $(R68_APPS) $(BUILD)/apps68k/Hello68k %/Hello68k,$(1)),$(TEST_FOLDER),Applications)
 title = $(or $(TITLE_$(notdir $(1))),$(notdir $(1)))
-COMMON_APPS := Galley Foolscap Ledger PaperWings Letterbox Chess Paintbox Patience Parrot Lightbox Daybook Gauges Unpacker NightFair NineGreens LostCluster TinCans Shoebox
+COMMON_APPS := Oompah Galley Foolscap Ledger PaperWings Letterbox Chess Paintbox Patience Parrot Lightbox Daybook Gauges Unpacker NightFair NineGreens LostCluster TinCans Shoebox
 $(BUILD)/apps/Shoebox.elf: apps/shoebox/core.c apps/shoebox/core.h apps/shoebox/script.c apps/shoebox/art.h
 $(BUILD)/apps/Daybook.elf: src/toolbox/agenda.h
 $(BUILD)/apps/LostCluster.elf: apps/lostcluster/story.h
@@ -395,6 +397,9 @@ test: $(TEST_NEEDS)
 	python3 tools/papers.py $(BUILD)/tests/papers
 	$(BUILD)/tests/test_foolscap $(BUILD)/tests/papers/*
 	python3 tests/host/test_foolscap.py $(BUILD)/tests/test_foolscap
+	@# Oompah: its players in tune, its tunes and their files
+	$(HOSTCC) -std=gnu11 -O2 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined -I. tests/host/test_oompah.c -lm -o $(BUILD)/tests/test_oompah
+	$(BUILD)/tests/test_oompah art/tunes/*.oom
 	@# spelling: the words, what is suggested for common slips, damaged lists
 	$(HOSTCC) -std=gnu11 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined -Isrc -Isrc/include tests/host/test_wordlist.c src/toolbox/wordlist.c -o $(BUILD)/tests/test_wordlist
 	python3 tools/mkwords.py pack third_party/words/words.txt $(BUILD)/tests/Dictionary

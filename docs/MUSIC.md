@@ -1,7 +1,7 @@
 # Jukebox: music and internet radio (0.78)
 
 Jukebox (`apps/jukebox`, creator `NfJb`) is Ninefold's music player: your MP3
-files and playlists, internet radio, a search, and visuals that move with the
+and WAV files and playlists, internet radio, a search, and visuals that move with the
 sound, in the window or across the whole screen. All of it is Ninefold's own
 code. No Apple code is used, and its look is Ninefold's own platinum style.
 
@@ -10,11 +10,15 @@ code. No Apple code is used, and its look is Ninefold's own platinum style.
 ## Using it
 
 - **Your music.** At start-up Jukebox looks through the `Music` folder on the
-  card it is on, and its sub-folders, for `.mp3` files (or files of type
-  `MPG3`). The sample card has three short pieces of Ninefold's own there (see
+  card it is on, and its sub-folders, for `.mp3` and `.wav` files (or files
+  of type `MPG3` or `WAVE`). The sample card has three short pieces of Ninefold's own there (see
   below). **File > Add to Library…** adds a file, and the rest of its folder,
   from anywhere. **File > Look for New Music** looks through `Music` again.
-  Double-clicking an MP3 file in the Finder opens it in Jukebox and plays it.
+  Double-clicking a music file in the Finder opens it in Jukebox and plays it.
+- **WAV files** (0.99) are those of plain samples (PCM): 8, 16, 24 or 32 bits,
+  any number of channels up to eight (the first two are heard), up to 192 kHz
+  (those over 48 kHz are brought down to it). Their `LIST INFO` tags are read.
+  Compressed WAVs are not played. [Oompah](OOMPAH.md) makes them.
 - **The library** lists Songs, Artists and Albums, from the files' ID3 tags
   (versions 1, 2.2, 2.3 and 2.4; a file without tags is named from its file
   name). Click a column heading to sort by it. Double-click an artist or an

@@ -164,7 +164,7 @@ static bool tcp_echo_test(size_t total)
 /* For the secure test only: a real Ninefold takes these from the hardware
  * and the clock; this one is told lies about the date so that the time
  * server's answer is seen to matter. */
-uint32_t clock_now(void) { return 0; }
+int64_t clock_utc(void) { return 0; }
 bool rng_bytes(void *out, size_t n)
 {
     uint8_t *p = out;
@@ -354,6 +354,13 @@ int main(void)
     secure_page("other.test", ports[P_TLS], "");
     secure_page("secure.test", ports[P_ECHO], "");
     secure_page("nosuch.test", 443, "");
+
+    /* the clock's question: a second answer from the same server */
+    int64_t before = secure_utc();
+    for (end = now() + 6000000; !(r = secure_ask_time()) && now() < end;)
+        pump();
+    int64_t gap = secure_utc() - before;
+    kprintf("NET-CLOCK %s\n", r == 1 && before && gap >= -1 && gap <= 8 ? "ok" : "FAILED");
 
     /* TCP server: run.py connects through a host forward to port 8080 */
     int l = tcp_listen(8080);

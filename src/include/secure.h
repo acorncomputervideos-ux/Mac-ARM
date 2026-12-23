@@ -22,4 +22,7 @@ const char *secure_error_text(int e);
  * clock on this computer. The clock itself is not touched. */
 extern const char *secure_time_server;                  /* "pool.ntp.org" */
 extern uint16_t secure_time_port;                       /* 123 */
+/* Asks the time server, even if the time is known already: call again until
+ * it is not 0. 1: secure_utc() is fresh; -1: no answer. */
+int secure_ask_time(void);
 int64_t secure_utc(void);                               /* 0: no time server has told us yet */

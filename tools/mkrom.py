@@ -205,7 +205,7 @@ WINDOWS = [
     (9, "Desktop Settings", (141, 228, 490, 796)),
     (10, "QuickDraw Demo", (77, 212, 434, 812)),
     (11, "Keyboard", (161, 292, 461, 732)),
-    (12, "Date & Time", (171, 262, 451, 762)),
+    (12, "Date & Time", (161, 262, 471, 762)),
     (13, "Appearance", (96, 232, 616, 792)),   # taller in 0.74: the system font list
     (14, "Sound", (161, 252, 441, 772)),
     (15, "Network", (141, 242, 431, 782)),

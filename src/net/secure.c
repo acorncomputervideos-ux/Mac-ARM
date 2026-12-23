@@ -17,16 +17,11 @@ uint16_t secure_time_port = 123;
 
 /* ---- the date ---- */
 #define UNIX_FROM_1900 2208988800u
-#define UNIX_FROM_1904 2082844800u
 static int64_t utc_at_start;            /* seconds since 1970 when timer_us() was 0; 0: not known yet */
 static struct { int udp; uint8_t mark[8]; uint64_t asked, give_up; bool failed; } sntp = { .udp = -1 };
 
-static bool utc_now(int64_t *now)       /* false: still asking */
+static int ask_time(void)               /* 1: known; 0: still asking; -1: no answer */
 {
-    if (utc_at_start) {
-        *now = utc_at_start + (int64_t)(timer_us() / 1000000);
-        return true;
-    }
     if (!sntp.give_up)
         sntp.give_up = timer_us() + 4000000;
     uint32_t ip;
@@ -55,19 +50,36 @@ static bool utc_now(int64_t *now)       /* false: still asking */
             utc_at_start = t - (int64_t)(timer_us() / 1000000);
             udp_close(sntp.udp);
             sntp.udp = -1;
-            return utc_now(now);
+            sntp.give_up = sntp.asked = 0;
+            return 1;
         }
         e = E_AGAIN;
     }
     if (e == E_AGAIN && timer_us() < sntp.give_up)
-        return false;
+        return 0;
     if (sntp.udp >= 0)
         udp_close(sntp.udp);
     sntp.udp = -1;
     sntp.give_up = sntp.asked = 0;      /* ask again for the next connection */
-    *now = (int64_t)clock_now() - UNIX_FROM_1904;
+    return -1;
+}
+
+static bool utc_now(int64_t *now)       /* false: still asking */
+{
+    if (!utc_at_start) {
+        int r = ask_time();
+        if (!r)
+            return false;
+        if (r < 0) {
+            *now = clock_utc();
+            return true;
+        }
+    }
+    *now = utc_at_start + (int64_t)(timer_us() / 1000000);
     return true;
 }
+
+int secure_ask_time(void) { return ask_time(); }
 
 /* ---- connections ---- */
 enum { C_FREE, C_NAME, C_TCP, C_TLS };

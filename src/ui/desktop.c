@@ -78,6 +78,7 @@
 #include "net.h"
 #include "toolbox/kchr.h"
 #include "clock.h"
+#include "timezone.h"
 #include "mac68k/mac68k.h"
 #include "ui/iconpos.h"
 #include "ui/drawers.h"
@@ -2541,6 +2542,19 @@ static void content_click(WindowPtr w, Point p, uint32_t when)
     }
     case WIN_DATETIME: {
         bool redraw;
+        if (rect_contains(datepanel_zone(r), p.h, p.v)) {
+            const char *items[48];
+            rect_t b = datepanel_zone(r);
+            int n = MIN(zone_count(), 48), now = clock_zone();
+            for (int i = 0; i < n; i++)
+                items[i] = zone_name(i);
+            int32_t got = PopUpMenuSelect(pop_menu(items, n, now + 1), (int16_t)(b.y + gp.v - p.v), (int16_t)(b.x + gp.h - p.h), (int16_t)(now + 1));
+            if (got & 0xffff)
+                clock_set_zone((got & 0xffff) - 1);
+            draw_clock();
+            refresh(WIN_DATETIME);
+            break;
+        }
         if (datepanel_click(r, p.h, p.v, &redraw))
             draw_clock();
         if (redraw)
@@ -3924,7 +3938,7 @@ static const char *const win_help[WIN_LAST + 1] = {
     [WIN_PICTURE] = "A picture. Choose Use as Desktop Picture to put it on the desktop.",
     [WIN_DESKSET] = "Desktop Settings: choose the desktop picture and how it fills the screen.",
     [WIN_KEYBOARD] = "Keyboard: choose the keyboard layout and how fast keys repeat.",
-    [WIN_DATETIME] = "Date & Time: set the clock and choose a 12- or 24-hour clock.",
+    [WIN_DATETIME] = "Date & Time: your time zone, the clock set over the internet or by hand, and a 12- or 24-hour clock.",
     [WIN_APPEARANCE] = "Appearance: choose a theme and a system font for the desktop, the menus and the windows.",
     [WIN_SOUND] = "Sound: choose the alert sound and the volume.",
     [WIN_NETWORK] = "Network: how this computer connects to a network.",

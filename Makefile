@@ -526,6 +526,8 @@ test: $(TEST_NEEDS)
 	@# Toolbox: Menu Manager (the shell's MENU/MBAR resources, MenuSelect tracking)
 	$(HOSTCC) -std=c11 -O1 -g -fsanitize=address,undefined -Wall -Wextra -Isrc/include tests/host/test_hidreport.c src/kernel/hidreport.c -o $(BUILD)/tests/test_hidreport
 	$(BUILD)/tests/test_hidreport
+	$(HOSTCC) -std=gnu11 -O2 -Wall -Wextra -Isrc/include tests/host/test_timezone.c src/kernel/timezone.c -o $(BUILD)/tests/test_timezone
+	$(BUILD)/tests/test_timezone
 	$(HOSTCC) -std=c11 -O1 -Wall -Wextra -Isrc/include tests/host/test_accel.c -o $(BUILD)/tests/test_accel
 	$(BUILD)/tests/test_accel
 	$(HOSTCC) -std=c11 -O1 -Wall -Wextra -Isrc/include -Isrc tests/host/test_menus.c src/toolbox/menus.c src/toolbox/eventmgr.c $(TB_QD) -o $(BUILD)/tests/test_menus

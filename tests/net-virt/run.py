@@ -237,6 +237,7 @@ def main():
     check(len(dh) > 5 and dh[1] == "10.0.2.15" and dh[3] == "10.0.2.2" and dh[5] == "10.0.2.3", "DHCP address")
     check(line("NET-PING").startswith("NET-PING ok"), "ping the gateway")
     check(line("NET-UDP") == 'NET-UDP 12 "ninefold udp" from port ok', "UDP echo")
+    check(line("NET-CLOCK") == "NET-CLOCK ok", "the time server asked again for the clock")
     check(line("NET-DNS ninefold.test") == "NET-DNS ninefold.test 0 10.1.2.3", "DNS A record")
     check(line("NET-DNS-CACHED") == "NET-DNS-CACHED 0", "DNS cache, any case")
     check(line("NET-DNS www.cname.test") == "NET-DNS www.cname.test 0 10.4.5.6", "DNS through a CNAME")

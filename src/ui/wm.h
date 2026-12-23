@@ -195,6 +195,7 @@ bool kbdpanel_key(uint8_t ch);                       /* true: redraw */
 void datepanel_draw(rect_t r);
 bool datepanel_click(rect_t r, int x, int y, bool *redraw);   /* true: the menu bar changed */
 bool datepanel_key(uint8_t ch, uint8_t code, bool *menubar);  /* true: redraw */
+rect_t datepanel_zone(rect_t r);                    /* the time zone pop-up */
 bool datepanel_live(void);                           /* showing the running clock */
 void appearpanel_draw(rect_t r);
 bool appearpanel_click(rect_t r, int x, int y);      /* true: everything needs redrawing */

@@ -19,6 +19,7 @@
 #include "toolbox/kchr.h"
 #include "toolbox/utils.h"
 #include "clock.h"
+#include "timezone.h"
 #include "kprintf.h"
 #include "macroman.h"
 #include "settings.h"
@@ -216,6 +217,7 @@ bool kbdpanel_key(uint8_t ch)
 }
 
 /* ---- Date & Time ---------------------------------------------------------- */
+static rect_t zone_popup(rect_t c);
 enum { F_DAY, F_MONTH, F_YEAR, F_HOUR, F_MIN, F_AMPM, NFIELDS };
 static const char *const months[] = { "January", "February", "March", "April", "May", "June", "July",
                                       "August", "September", "October", "November", "December" };
@@ -256,7 +258,14 @@ static rect_t arrows_rect(rect_t c, int row)
 }
 
 static rect_t set_button(rect_t c) { return R(c.x + c.w - 110, dt_row_y(c, 1) - 2, 90, 24); }
-static rect_t check_rect(rect_t c, int i) { return R(c.x + 20, c.y + 176 + i * 22, 260, 18); }
+static rect_t zone_popup(rect_t c) { return R(c.x + 104, c.y + 160, 250, 20); }
+static rect_t check_rect(rect_t c, int i) { return R(c.x + 20, c.y + 196 + i * 22, 270, 18); }
+static rect_t ask_button(rect_t c) { return R(c.x + c.w - 110, c.y + 193, 90, 24); }
+
+/* The server sets the clock: there is nothing to type. */
+static bool by_server(void) { return clock_network() && clock_state() == CLOCK_NETWORK; }
+
+rect_t datepanel_zone(rect_t r) { return zone_popup(window_content(r)); }
 
 static void field_text(int f, char *b, size_t n)
 {
@@ -288,10 +297,26 @@ void datepanel_draw(rect_t r)
     else
         ksnprintf(t, sizeof t, "%d:%02d:%02d %s", (d.hour + 11) % 12 + 1, d.minute, d.second, d.hour < 12 ? "AM" : "PM");
     ui_text(c.x + c.w - 20 - ui_text_width(t), c.y + 14, t, C_BLACK);
-    const char *how = clock_state() == CLOCK_SET ? "Set since Ninefold started."
+    char net[96];
+    const char *how = NULL;
+    if (clock_state() == CLOCK_NETWORK && clock_net_when()) {
+        DateTimeRec w;
+        SecondsToDate(clock_net_when(), &w);
+        if (clock_24h())
+            ksnprintf(net, sizeof net, "Set over the internet at %02d:%02d.", w.hour, w.minute);
+        else
+            ksnprintf(net, sizeof net, "Set over the internet at %d:%02d %s.", (w.hour + 11) % 12 + 1, w.minute, w.hour < 12 ? "AM" : "PM");
+        how = net;
+    } else if (clock_net_state() == CLOCK_NET_ASKING)
+        how = "Asking a time server\xc9";
+    else if (clock_net_state() == CLOCK_NET_NO_ANSWER)
+        how = "The time server did not answer. Ninefold asks again every minute.";
+    if (!how)
+        how = clock_state() == CLOCK_SET ? "Set since Ninefold started."
                     : clock_state() == CLOCK_RESUMED ? "Carried on from when Ninefold last ran. Check it, and click Set if it is behind."
-                    : "The clock has not been set. Choose the date and time below and click Set.";
-    ui_text_clipped(c.x + 20, c.y + 34, how, c.w - 40, clock_state() == CLOCK_GUESS ? C_ERROR : C_SHADOW);
+                    : clock_network() ? "The clock sets itself once Ninefold is on a network. Or set it below."
+            : "The clock has not been set. Choose the date and time below and click Set.";
+    ui_text_clipped(c.x + 20, c.y + 34, how, c.w - 40, clock_state() == CLOCK_GUESS && !clock_network() ? C_ERROR : C_SHADOW);
     ui_rule(c.x + 16, c.y + 56, c.w - 32);
 
     ui_text(c.x + 20, dt_row_y(c, 0) + 3, "Date", C_BLACK);
@@ -300,24 +325,33 @@ void datepanel_draw(rect_t r)
         if (f == F_AMPM && clock_24h())
             continue;
         rect_t fr = field_rect(c, f);
-        bool sel = f == field;
-        ui_fill(fr, sel ? C_HILITE : C_WHITE);
+        bool sel = f == field, dim = by_server();
+        ui_fill(fr, sel ? C_HILITE : dim ? C_PLAT_LT : C_WHITE);
         ui_frame(fr, C_PLAT_DK);
         field_text(f, l, sizeof l);
-        ui_text(fr.x + (fr.w - ui_text_width(l)) / 2, fr.y + 4, l, sel ? C_WHITE : C_BLACK);
+        ui_text(fr.x + (fr.w - ui_text_width(l)) / 2, fr.y + 4, l, sel ? C_WHITE : dim ? C_SHADOW : C_BLACK);
     }
     little_arrows(arrows_rect(c, 0));
     little_arrows(arrows_rect(c, 1));
     rect_t b = set_button(c);
-    ui_button(b, "Set", editing);
-    if (!editing)
+    if (by_server())
+        ui_button_off(b, "Set");
+    else
+        ui_button(b, "Set", editing);
+    if (!editing && !by_server())
         ui_text(b.x, dt_row_y(c, 0) + 3, "Click a field", C_SHADOW);
 
-    checkbox(check_rect(c, 0).x, check_rect(c, 0).y, "24-hour clock", clock_24h());
-    checkbox(check_rect(c, 1).x, check_rect(c, 1).y, "Show the clock in the menu bar", clock_in_menubar());
-    wrap(c.x + 300, c.y + 176, c.w - 316,
-         "The Pi 400 has no battery clock: Ninefold saves the time as it goes and carries on from it at start.",
-         C_SHADOW);
+    ui_text(c.x + 20, zone_popup(c).y + 3, "Time zone", C_BLACK);
+    ui_popup(zone_popup(c), zone_name(clock_zone()));
+    if (zone_summer(clock_zone(), clock_utc()))
+        ui_text(zone_popup(c).x + zone_popup(c).w + 10, zone_popup(c).y + 3, "Summer time", C_SHADOW);
+    checkbox(check_rect(c, 0).x, check_rect(c, 0).y, "Set the clock over the internet", clock_network());
+    checkbox(check_rect(c, 1).x, check_rect(c, 1).y, "24-hour clock", clock_24h());
+    checkbox(check_rect(c, 2).x, check_rect(c, 2).y, "Show the clock in the menu bar", clock_in_menubar());
+    if (clock_net_state() == CLOCK_NET_OK || clock_net_state() == CLOCK_NET_NO_ANSWER)
+        ui_button(ask_button(c), "Set Now", false);
+    else
+        ui_button_off(ask_button(c), "Set Now");
     if (!dt_status[0])
         default_status(dt_status, sizeof dt_status);
     status_bar(c, dt_status, dt_err);
@@ -377,7 +411,7 @@ bool datepanel_click(rect_t r, int x, int y, bool *redraw)
 {
     rect_t c = window_content(r);
     *redraw = true;
-    for (int f = 0; f < NFIELDS; f++)
+    for (int f = 0; f < NFIELDS && !by_server(); f++)
         if (!(f == F_AMPM && clock_24h()) && rect_contains(field_rect(c, f), x, y)) {
             begin_edit();
             if (f == F_AMPM)
@@ -386,7 +420,7 @@ bool datepanel_click(rect_t r, int x, int y, bool *redraw)
             typed = 0;
             return false;
         }
-    for (int row = 0; row < 2; row++) {
+    for (int row = 0; row < 2 && !by_server(); row++) {
         rect_t a = arrows_rect(c, row);
         if (rect_contains(a, x, y)) {
             if (field < 0 || (field >= F_HOUR) != row)
@@ -400,11 +434,22 @@ bool datepanel_click(rect_t r, int x, int y, bool *redraw)
         apply();
         return true;
     }
-    for (int i = 0; i < 2; i++)
+    if (rect_contains(ask_button(c), x, y)) {
+        if (clock_net_state() == CLOCK_NET_OK || clock_net_state() == CLOCK_NET_NO_ANSWER)
+            clock_net_ask();
+        return true;
+    }
+    for (int i = 0; i < 3; i++)
         if (rect_contains(check_rect(c, i), x, y)) {
             bool h = clock_24h(), m = clock_in_menubar();
-            if (i == 0) h = !h; else m = !m;
-            clock_set_options(h, m);
+            if (i == 0) {
+                clock_set_network(!clock_network());
+                editing = false;
+                field = -1;
+            } else {
+                if (i == 1) h = !h; else m = !m;
+                clock_set_options(h, m);
+            }
             if (!h && field == F_AMPM)
                 field = F_HOUR;
             struct vfs_volume *v = vfs_volume(0);
@@ -422,6 +467,8 @@ bool datepanel_click(rect_t r, int x, int y, bool *redraw)
 bool datepanel_key(uint8_t ch, uint8_t code, bool *menubar)
 {
     *menubar = false;
+    if (by_server())
+        return false;
     if (ch == '\r' || ch == 0x03) {
         if (!editing)
             return false;

@@ -1,8 +1,8 @@
 /*
  * The wall clock.
  *
- * The Raspberry Pi 400 has no real-time clock with a battery, and Ninefold
- * has no network to ask, so the clock is kept like this:
+ * The Raspberry Pi 400 has no real-time clock with a battery, so the clock
+ * is kept like this:
  *
  *  - the time is an offset from the ARM generic timer, which counts from
  *    power-on at a fixed rate on every board;
@@ -12,7 +12,11 @@
  *  - at start the clock carries on from the saved time (or from the time
  *    this kernel was built, if that is more than a day later). Time spent
  *    switched off is lost, so after a long power-off the clock is behind
- *    until it is set.
+ *    until it is set;
+ *  - with a network, a time server is asked (SNTP: src/net/secure.c) as
+ *    soon as there is an address and every six hours, and its answer and
+ *    the time zone (timezone.c) set the clock. Daylight saving comes and
+ *    goes by itself from then on.
  *
  * Saving needs a writable card (ninefold/allow-writes); without one the
  * clock starts from the build time each time. Clean-room code.
@@ -20,6 +24,9 @@
 #include "clock.h"
 #include "settings.h"
 #include "timer.h"
+#include "net.h"
+#include "secure.h"
+#include "timezone.h"
 #include "kprintf.h"
 #include "toolbox/utils.h"
 
@@ -28,7 +35,15 @@
 static volatile int64_t offset_us;       /* Mac time in microseconds - timer_us() */
 static enum clock_state state = CLOCK_GUESS;
 static uint64_t last_save_us;
-static bool h24 = false, menubar = true;
+static bool h24 = false, menubar = true, network = true;
+static int zone;
+static enum clock_net net_state = CLOCK_NET_NO_NETWORK;
+static uint64_t next_ask;
+static uint32_t answered;
+
+#define UNIX_FROM_1904 2082844800ll
+#define ASK_EVERY_US (6ull * 3600 * 1000000)
+#define ASK_AGAIN_US (60ull * 1000000)
 
 static uint32_t build_time(void);
 static void set_quietly(uint32_t secs);
@@ -90,7 +105,11 @@ void clock_load(void)
     uint32_t built = build_time(), saved = parse_u32(settings_get("clock.time", "0"));
     h24 = yes("clock.24h", false);
     menubar = yes("clock.menubar", true);
-    if (state == CLOCK_SET)                 /* set before the card was read */
+    network = yes("clock.network", true);
+    zone = zone_find(settings_get("clock.zone", "london"));
+    if (zone < 0)
+        zone = zone_find("london");
+    if (state >= CLOCK_SET)                 /* set before the card was read */
         return;
     /* The saved time, unless this kernel was built more than a day after
      * it (a new kernel on a card left alone a long while); the build time
@@ -134,8 +153,99 @@ void clock_set(uint32_t secs)
 
 enum clock_state clock_state(void) { return state; }
 
+/* ---- the time server ---- */
+int64_t clock_utc(void)
+{
+    int64_t t = secure_utc();
+    if (t)
+        return t;
+    t = (int64_t)clock_now() - UNIX_FROM_1904;
+    return t - zone_offset(zone, t - zone_offset(zone, t));
+}
+
+static void follow(void)                    /* the clock shows the server's time, in this zone */
+{
+    int64_t utc = secure_utc();
+    if (!network || !utc)
+        return;
+    int64_t want = utc + zone_offset(zone, utc) + UNIX_FROM_1904, now = clock_now();
+    if (state == CLOCK_NETWORK && ABS(want - now) < 2)
+        return;
+    set_quietly((uint32_t)want);
+    if (state != CLOCK_NETWORK || ABS(want - now) >= 60) {
+        state = CLOCK_NETWORK;
+        clock_save();
+    }
+}
+
+static void ask(void)
+{
+    if (!network) {
+        net_state = CLOCK_NET_OFF;
+        return;
+    }
+    if (!net_ready()) {
+        if (net_state != CLOCK_NET_OK)
+            net_state = CLOCK_NET_NO_NETWORK;
+        next_ask = 0;                       /* as soon as there is one */
+        return;
+    }
+    if (timer_us() < next_ask)
+        return;
+    if (net_state != CLOCK_NET_OK)
+        net_state = CLOCK_NET_ASKING;
+    int r = secure_ask_time();
+    if (!r)
+        return;
+    next_ask = timer_us() + (r > 0 ? ASK_EVERY_US : ASK_AGAIN_US);
+    net_state = r > 0 ? CLOCK_NET_OK : CLOCK_NET_NO_ANSWER;
+    if (r > 0) {
+        follow();
+        answered = clock_now();
+        kprintf("clock: set by %s, zone %s\n", secure_time_server, zone_id(zone));
+    }
+}
+
+enum clock_net clock_net_state(void) { return net_state; }
+uint32_t clock_net_when(void) { return answered; }
+bool clock_network(void) { return network; }
+int clock_zone(void) { return zone; }
+
+void clock_net_ask(void)
+{
+    next_ask = 0;
+    net_state = CLOCK_NET_ASKING;
+}
+
+void clock_set_network(bool on)
+{
+    network = on;
+    settings_set("clock.network", on ? "yes" : "no");
+    settings_save();
+    if (on)
+        clock_net_ask();
+    else
+        net_state = CLOCK_NET_OFF;
+}
+
+void clock_set_zone(int z)
+{
+    if (z < 0 || z >= zone_count())
+        return;
+    zone = z;
+    settings_set("clock.zone", zone_id(z));
+    follow();
+    settings_save();
+}
+
 void clock_idle(void)
 {
+    static uint64_t next;
+    ask();
+    if (timer_us() >= next) {               /* daylight saving */
+        next = timer_us() + 1000000;
+        follow();
+    }
     if (timer_us() - last_save_us >= SAVE_EVERY_US)
         clock_save();
 }

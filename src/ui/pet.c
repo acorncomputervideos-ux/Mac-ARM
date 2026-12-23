@@ -370,6 +370,23 @@ static int pose(void)
     }
 }
 
+/* One of his pictures by itself, for the screen saver. */
+void pet_picture(int what, int n, bool flip, uint32_t *px)
+{
+    static const uint8_t first[] = { E_WALK, E_RUN, E_SIT, E_BLINK, E_WASH, E_STRETCH, E_LEAP, E_DROP, E_NAP }, many[] = { 8, 8, 2, 2, 2, 1, 1, 1, 2 };
+    const char *c = edwin[first[what] + n % many[what]];
+    memset(px, 0, EW * EH * 4);
+    for (int y = 0; y < EH; y++, c++)
+        for (int x = 0; *c != '|';) {
+            uint32_t v = edwin_colour(*c++);
+            int k = 0;
+            while (*c >= '0' && *c <= '9')
+                k = k * 10 + *c++ - '0';
+            for (k = MAX(k, 1); k && x < EW; k--, x++)
+                px[y * EW + (flip ? EW - 1 - x : x)] = v;
+        }
+}
+
 static void draw(void)
 {
     static uint32_t px[PW * PH];

@@ -20,7 +20,7 @@ enum win_kind { WIN_NONE, WIN_ABOUT, WIN_HELP, WIN_VOLUME, WIN_CPU, WIN_DEMO,
                 WIN_FILES, WIN_TEXT, WIN_PICTURE, WIN_DESKSET, WIN_QD,
                 WIN_KEYBOARD, WIN_DATETIME, WIN_APPEARANCE, WIN_SOUND, WIN_NETWORK,
                 WIN_WIFI, WIN_LAUNCHER, WIN_CHOOSER, WIN_DRAWER, WIN_SHARING, WIN_FORCE,
-                WIN_LAST = WIN_FORCE };
+                WIN_UPDATE, WIN_SAVER, WIN_LAST = WIN_SAVER };
 
 /* Erase a window's content area to white (the title is the Window
  * Manager's: see SetWTitle). */
@@ -234,3 +234,11 @@ void clock_text(uint32_t secs, char *buf, size_t n, bool weekday);
 /* qddemo.c: Special > QuickDraw Demo, drawn through QuickDraw into the
  * current port (the demo window, during its update). */
 void qddemo_draw(void);
+
+/* updatepanel.c: Software Update. The last two are for the desktop to do, after asking. */
+enum update_act { UPDATE_ACT_NONE, UPDATE_ACT_DRAW, UPDATE_ACT_RESTART, UPDATE_ACT_SWITCH };
+void updatepanel_opening(void);
+bool updatepanel_changed(void);
+void updatepanel_draw(rect_t r);
+enum update_act updatepanel_click(rect_t r, int x, int y);
+enum update_act updatepanel_key(int ch);

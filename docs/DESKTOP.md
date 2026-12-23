@@ -201,26 +201,32 @@ when the drag ends.
 
 ## Screen saver and Sleep
 
-After ten minutes without a mouse movement, click or key press, the
-screen saver starts. Choose which from the moon on the Control Strip:
+When nobody has touched the mouse or keyboard for a while, the screen saver
+starts. Choose which, and after how long (a minute to an hour, or never), with
+**Screen Saver…** in the Apple menu; **Try It** shows it at once. The moon on
+the Control Strip chooses one too.
 
 - **Stars** fly out from the middle, and the time drifts slowly past.
 - **Fish Tank** (0.81): fourteen fish of six kinds, weeds and bubbles.
 - **Melting Desktop** (0.81): the screen slips down in strips for most of
   a minute, then wells up again from the bottom.
+- **Edwin on the Rooftops** (0.997): the desktop's cat walks along the roofs
+  of a street at dusk, jumps from ridge to chimney, chases a moth, washes and
+  sleeps, while windows light up and go dark. Every few minutes it is another
+  street.
 - **A Different One Each Time** picks one of them.
 
-The choice is kept as `desktop.saverkind` (`stars`, `fish`, `melt` or
-`any`). Any movement, click or key brings the screen back as
-it was. The click or key that wakes it is not passed on.
+Any movement, click or key brings the screen back as it was. The click or key
+that wakes it is not passed on.
 
 Special > Sleep darkens the screen at once, in the same way. It does not
 turn off the display or slow the processor: Ninefold has no power
 management yet.
 
-Set the delay with `desktop.saver = MINUTES` in `ninefold/settings.txt`.
-Use `0` or `off` to turn the saver off. Programs wait while the saver or
-Sleep is showing; they carry on when it ends. See `src/ui/saver.c`.
+In `ninefold/settings.txt` the choices are `desktop.saver` (minutes, or
+`off`) and `desktop.saverkind` (`stars`, `fish`, `melt`, `edwin` or `any`).
+Programs wait while the saver or Sleep is showing; they carry on when it
+ends. See `src/ui/saver.c`, `edwinsaver.c` and `saverpanel.c`.
 
 ## Control Strip
 

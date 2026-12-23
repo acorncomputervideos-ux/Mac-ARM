@@ -584,6 +584,20 @@ void bootscreen_restarting(void)
     hello_wait(700000);
 }
 
+/* An update is being put in place: a bar under the logo. */
+void bootscreen_installing(int done, int total)
+{
+    if (!total) {
+        goodbye_logo("Installing the update. Please leave the computer on...");
+        return;
+    }
+    int w = 240, x = (screen.w - w) / 2, y = logo_y + boot_lockup.h + 64;
+    gfx_fill(R(x, y, w, 8), night_at(x, y));
+    gfx_frame(R(x, y, w, 8), BOOT_SOFT);
+    gfx_fill(R(x + 2, y + 2, (w - 4) * done / total, 4), BOOT_SOFT);
+    gfx_present();
+}
+
 void bootscreen_goodbye(void)
 {
     const struct boot_image *lk = &boot_lockup;

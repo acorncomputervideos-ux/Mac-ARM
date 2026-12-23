@@ -73,3 +73,10 @@ int fat_unlink(struct fat_vol *v, const char *path);
 /* Rename or move a file or folder within the volume. `to` must not exist;
  * a folder cannot move into itself. Its data is not copied. */
 int fat_rename(struct fat_vol *v, const char *from, const char *to);
+/* Two files' contents change places, neither being copied: one sector of
+ * `a`'s folder is written, then one of `b`'s, so whenever the power goes
+ * `a` is whole, the old or the new. Cut off between the two, both name the
+ * new contents: do it again, or with `mend` (which changes nothing else),
+ * and `b` is made empty, before anything is written to or deleted. A file
+ * open for reading goes on reading what it was opened with. */
+int fat_exchange(struct fat_vol *v, const char *a, const char *b, bool mend);

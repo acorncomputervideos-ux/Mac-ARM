@@ -110,6 +110,9 @@ mkdir -p /Volumes/NINEBOOT/ninefold && echo yes > /Volumes/NINEBOOT/ninefold/all
 
 ## Updating without writing the card again
 
+Since 0.997 Ninefold does this itself: see [Software Update](UPDATE.md). Below is
+how to do it by hand, with another computer.
+
 The system is one file, `kernel8.img`, at the top of the card. A release also
 comes as `Ninefold-VERSION-Update.zip`, which has only that:
 

@@ -248,9 +248,16 @@ $(BUILD)/Dictionary: tools/mkwords.py third_party/words/words.txt third_party/wo
 	@mkdir -p $(@D)
 	python3 tools/mkwords.py pack third_party/words/words.txt $@
 
-$(BUILD)/sd.img: tools/mksdimg.py tools/shoeboxes.py tools/sheets.py tools/papers.py tools/proofs.py art/wallpapers $(BUILD)/System.rsrc $(BUILD)/Dictionary third_party/words/COPYRIGHT.txt $(NF_APPS) $(M68K_APPS) $(R68_APPS) $(R68_DAS) $(PPC_APPS) $(PPC_LIBS)
+# What Ninefold brings to a card, and an update replaces there
+CARD_ADDS = --add $(BUILD)/System.rsrc=ninefold/System.rsrc --add $(BUILD)/Dictionary=ninefold/Dictionary --add third_party/words/COPYRIGHT.txt="ninefold/Dictionary Copyright.txt" --add "$(BUILD)/apps/WebBrowser=Applications/Web Browser" --add "$(BUILD)/apps/._WebBrowser=Applications/._Web Browser" $(DA_ADDS) $(foreach a,$(filter-out %/WebBrowser $(DA_BUILT),$(NF_APPS)) $(M68K_APPS) $(R68_APPS),--add $(a)="$(call folder,$(a))/$(call title,$(a))" --add $(dir $(a))._$(notdir $(a))="$(call folder,$(a))/._$(call title,$(a))") $(foreach a,$(R68_DAS),--add $(a)="ninefold/Apple Menu Items/$(notdir $(a))" --add $(dir $(a))._$(notdir $(a))="ninefold/Apple Menu Items/._$(notdir $(a))") $(foreach a,$(PPC_APPS) $(PPC_LIBS),--add $(a)="$(TEST_FOLDER)/PowerPC/$(notdir $(a))" --add $(dir $(a))._$(notdir $(a))="$(TEST_FOLDER)/PowerPC/._$(notdir $(a))")
+$(BUILD)/sd.img: tools/mksdimg.py tools/shoeboxes.py tools/sheets.py tools/papers.py tools/proofs.py boot/config.txt art/wallpapers $(BUILD)/System.rsrc $(BUILD)/Dictionary third_party/words/COPYRIGHT.txt $(NF_APPS) $(M68K_APPS) $(R68_APPS) $(R68_DAS) $(PPC_APPS) $(PPC_LIBS)
 	@mkdir -p $(BUILD)
-	python3 tools/mksdimg.py $@ --scheme $(SCHEME) $(if $(filter apm,$(SCHEME)),,--card --add boot/config.txt --add $(BUILD)/System.rsrc=ninefold/System.rsrc --add $(BUILD)/Dictionary=ninefold/Dictionary --add third_party/words/COPYRIGHT.txt="ninefold/Dictionary Copyright.txt" --add "$(BUILD)/apps/WebBrowser=Applications/Web Browser" --add "$(BUILD)/apps/._WebBrowser=Applications/._Web Browser" $(DA_ADDS) $(foreach a,$(filter-out %/WebBrowser $(DA_BUILT),$(NF_APPS)) $(M68K_APPS) $(R68_APPS),--add $(a)="$(call folder,$(a))/$(call title,$(a))" --add $(dir $(a))._$(notdir $(a))="$(call folder,$(a))/._$(call title,$(a))") $(foreach a,$(R68_DAS),--add $(a)="ninefold/Apple Menu Items/$(notdir $(a))" --add $(dir $(a))._$(notdir $(a))="ninefold/Apple Menu Items/._$(notdir $(a))") $(foreach a,$(PPC_APPS) $(PPC_LIBS),--add $(a)="$(TEST_FOLDER)/PowerPC/$(notdir $(a))" --add $(dir $(a))._$(notdir $(a))="$(TEST_FOLDER)/PowerPC/._$(notdir $(a))"))
+	python3 tools/mksdimg.py $@ --scheme $(SCHEME) $(if $(filter apm,$(SCHEME)),,--card --add boot/config.txt $(CARD_ADDS))
+
+# A file for Software Update (docs/UPDATE.md): the kernel, the System file
+# and the programs, with what boot/whatsnew.txt says is new
+update: $(BUILD)/kernel8.img $(BUILD)/sd.img
+	python3 tools/mkupdate.py $(BUILD)/Ninefold-Update.zip --kernel $(BUILD)/kernel8.img --notes boot/whatsnew.txt $(CARD_ADDS)
 
 sdimage:
 	rm -f $(BUILD)/sd.img
@@ -480,6 +487,11 @@ test: $(TEST_NEEDS)
 	@# .zip archives made by Python and zip, unpacked and compared, then damaged (AddressSanitizer + UBSan)
 	$(HOSTCC) -std=gnu11 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined -Isrc/include -Isrc tests/host/test_zip.c src/media/zip.c src/media/inflate.c -o $(BUILD)/tests/test_zip
 	python3 tests/host/mk_zip_tests.py $(BUILD)/tests/zip $(BUILD)/tests/test_zip
+	@# Software Update: installed with the power cut after every write in turn, back and forth, and damaged updates
+	rm -rf $(BUILD)/tests/update && python3 tests/host/mk_update_tests.py $(BUILD)/tests/update
+	$(HOSTCC) -std=gnu11 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined -Isrc/include -Isrc tests/host/test_update.c src/kernel/update.c src/net/crypto.c src/media/zip.c src/media/inflate.c src/kernel/vfs.c src/kernel/fat.c src/kernel/hfs.c src/kernel/partition.c src/kernel/macfile.c src/kernel/macroman.c -o $(BUILD)/tests/update/test_update
+	$(BUILD)/tests/update/test_update $(BUILD)/tests/update
+	@if command -v fsck.fat >/dev/null; then fsck.fat -n $(BUILD)/tests/update/after.img | tail -1; fi
 	@# The speech engine: phonemes, loudness and length, random text (AddressSanitizer + UBSan)
 	$(HOSTCC) -std=gnu11 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined -Isrc/include -Isrc tests/host/test_speech.c src/media/speech.c -o $(BUILD)/tests/test_speech
 	$(BUILD)/tests/test_speech

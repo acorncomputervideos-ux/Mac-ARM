@@ -13,3 +13,7 @@ void pet_set_on(bool on);
 void pet_feed(void);                    /* a fish: he comes for it from anywhere */
 void pet_idle(rect_t bin);              /* call often, from the Finder; bin: the Bin's icon */
 void pet_hide(void);                    /* until the next pet_idle */
+/* A picture of him, PET_W by PET_H, 0 where there is none of him; n: which of its steps. */
+enum { PET_WALK, PET_RUN, PET_SIT, PET_BLINK, PET_WASH, PET_STRETCH, PET_LEAP, PET_DROP, PET_NAP };
+enum { PET_W = 64, PET_H = 44 };
+void pet_picture(int what, int n, bool flip, uint32_t *px);

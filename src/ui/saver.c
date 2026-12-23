@@ -344,7 +344,10 @@ static void melt_step(const uint32_t *whole)
     gfx_mark_dirty(R(0, 0, W, H));
 }
 
-static const char *const kinds[SAVER_KINDS] = { "stars", "fish", "melt", "any" };
+static const char *const kinds[SAVER_KINDS] = { "stars", "fish", "melt", "edwin", "any" };
+static const char *const names[SAVER_KINDS] = { "Stars", "Fish Tank", "Melting Desktop", "Edwin on the Rooftops",
+                                                "A Different One Each Time" };
+const char *saver_name(int kind) { return names[kind]; }
 int saver_kind(void)
 {
     const char *v = settings_get("desktop.saverkind", "stars");
@@ -355,8 +358,10 @@ int saver_kind(void)
 }
 void saver_choose(int kind)
 {
-    if (kind >= 0 && kind < SAVER_KINDS)
+    if (kind >= 0 && kind < SAVER_KINDS) {
         settings_set("desktop.saverkind", kinds[kind]);
+        settings_save();
+    }
 }
 
 static void run(bool sleep)
@@ -384,6 +389,13 @@ static void run(bool sleep)
         gfx_fill(R(0, 0, W, H), 0);
     else if (kind == SAVER_FISH && !fish_start())
         kind = SAVER_STARS;
+    if (!sleep && kind == SAVER_EDWIN) {
+        tank = kmalloc(edwinsaver_size());
+        if (tank)
+            edwinsaver_start(tank, rng);
+        else
+            kind = SAVER_STARS;
+    }
     if (!sleep && kind == SAVER_STARS)
         stars_start();
     uint32_t seen = em_input_count();
@@ -399,6 +411,8 @@ static void run(bool sleep)
             fish_step();
         else if (kind == SAVER_MELT)
             melt_step(saved);
+        else if (kind == SAVER_EDWIN)
+            edwinsaver_step();
         else
             stars_step();
         int took = (int)((timer_us() - t) / 1000);
@@ -424,13 +438,83 @@ void saver_run(bool sleep)
     kprintf("saver: woken\n");
 }
 
-static int saver_minutes(void)
+int saver_minutes(void)
 {
     const char *v = settings_get("desktop.saver", "10");
     int n = 0;
     for (; *v >= '0' && *v <= '9'; v++)
         n = n * 10 + (*v - '0');
     return n;                                   /* "off": 0 */
+}
+
+void saver_set_minutes(int m)
+{
+    char v[12];
+    ksnprintf(v, sizeof v, m > 0 ? "%d" : "off", m);
+    settings_set("desktop.saver", v);
+    settings_save();
+}
+
+/* ---- small pictures of them ---- */
+void saver_picture(int kind, uint32_t *px, int w, int h)
+{
+    uint32_t keep = rng;
+    rng = 0x51ed270b;
+    if (kind == SAVER_ANY) {                    /* a quarter of the room for each */
+        uint32_t *one = kmalloc((size_t)(w * h) * 4);
+        for (int k = 0; one && k < SAVER_ANY; k++) {
+            saver_picture(k, one, w, h);
+            for (int y = 0; y < h / 2; y++)
+                for (int x = 0; x < w / 2; x++)
+                    px[(y + k / 2 * (h / 2)) * w + x + k % 2 * (w / 2)] = one[y * 2 * w + x * 2];
+        }
+        kfree(one);
+    } else if (kind == SAVER_EDWIN) {
+        void *m = kmalloc(edwinsaver_size());
+        if (m)
+            edwinsaver_picture(m, px, w, h);
+        kfree(m);
+    } else if (kind == SAVER_FISH) {
+        static const uint8_t at[5][4] = { { 60, 40, 22, 1 }, { 150, 66, 30, 0 }, { 84, 92, 16, 2 }, { 40, 118, 12, 3 }, { 168, 116, 18, 1 } };
+        for (int y = 0; y < h; y++)
+            for (int x = 0; x < w; x++) {
+                int sand = h - 18 + wave(x) / 1500;
+                px[y * w + x] = y < sand ? mix(0x48b8e0, 0x082858, y * 256 / h) : mix(0xd8c090, 0x907048, (y - sand) * 10);
+            }
+        for (int x = 6; x < w; x += 5 + rnd(30))
+            for (int y = 0, up = 20 + rnd(50); y < up; y++)
+                px[(h - 12 - y) * w + MIN(MAX(x + wave(y * 4 + x) / 1400, 0), w - 1)] = 0x3c9040;
+        for (int i = 0; i < 5; i++) {
+            int L = at[i][2], dir = i & 1 ? -1 : 1, b = at[i][3];
+            for (int u = -L; u < L * 3 / 2; u++) {
+                int half = u < L ? L / 2 * root(65536 - u * u * 65536 / (L * L)) / 256 : (u - L) * 3 / 4 + 1;
+                for (int v = -half; v <= half; v++) {
+                    int x = at[i][0] * w / 208 - dir * u, y = at[i][1] * h / 156 + v;
+                    if (x >= 0 && x < w && y >= 0 && y < h)
+                        px[y * w + x] = u == -L / 2 && v == -L / 8 ? 0 : (u + L) % 12 > 8 && u < L ? breeds[b].band : mix(breeds[b].back, breeds[b].belly, (v + half) * 256 / (2 * half + 1));
+                }
+            }
+        }
+    } else if (kind == SAVER_MELT) {
+        for (int x = 0, down = 0, n = 0; x < w; x++, n--) {
+            if (!n)
+                n = 4 + rnd(12), down = rnd(h / 2);
+            for (int y = 0; y < h; y++) {
+                int v = y > down ? y - down : y * 12 / (down + 1);
+                bool win = x > w / 5 && x < w * 3 / 4 && v > h / 5 && v < h * 3 / 5;
+                px[y * w + x] = v < 11 ? 0xe4e4e4 : v == 11 ? 0x222222 : win ? (v < h / 5 + 10 ? 0xb8b8c8 : 0xffffff) : mix(0xe8e4f4, 0x6a3ab0, v * 256 / h);
+            }
+        }
+    } else {
+        memset(px, 0, (size_t)(w * h) * 4);
+        for (int i = 0; i < 120; i++) {
+            int x = rnd(w - 1), y = rnd(h - 1), far = MAX(ABS(x - w / 2) * h / w, ABS(y - h / 2)) * 400 / h;
+            px[y * w + x] = grey(70 + far);
+            if (far > 130)
+                px[y * w + x + 1] = px[(y + 1) * w + x] = px[(y + 1) * w + x + 1] = grey(70 + far);
+        }
+    }
+    rng = keep;
 }
 
 void saver_idle(void)

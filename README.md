@@ -219,6 +219,13 @@ the SD card. There is no Linux underneath, and it is not SheepShaver.
 > Since 0.71 a stress test opens all 14 bundled programs together and
 > quits them, round after round, checking that memory comes back
 > ([docs/COMPAT.md](docs/COMPAT.md#many-programs-at-once-the-stress-test)).
+> New in 0.997: **Software Update**: a new version is installed from a file on
+> a USB disk, or sent over the network, without writing the card again, and
+> the version before is kept to go back to ([docs/UPDATE.md](docs/UPDATE.md)). A
+> **Screen Saver** panel sets which one and after how long, and Edwin has one
+> of his own, on the rooftops
+> ([docs/DESKTOP.md](docs/DESKTOP.md#screen-saver-and-sleep)).
+>
 > New in 0.996: a tidier, more finished desktop. Drag across the **desktop** to
 > select, and put the disks, the Bin and the browser where you like
 > ([docs/DESKTOP.md](docs/DESKTOP.md#the-desktop-itself-0996)); a real **Get
@@ -546,6 +553,7 @@ tools/busyart.py           the hourglass pointer (src/ui/busy_art.h)
 tools/logo.py              the earlier folded-strip logo (no longer used)
 tools/mksystem.py          builds System.rsrc ('FOND'/'NFNT' fonts) for the SD card
 tools/rsrc.py              resource fork reader/writer
+tools/mkupdate.py          files for Software Update
 tools/mksdimg.py           test SD images (MBR/GPT/Apple Partition Map, FAT32 with files)
 tools/mkhfsplus.py         HFS Plus / HFSX volume images from a folder (for tests)
 tools/macfile.py           AppleDouble, MacBinary and DiskCopy 4.2 writers

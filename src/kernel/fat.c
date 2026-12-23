@@ -1345,16 +1345,22 @@ out:
 /* Mark an entry's long-name entries and its short entry deleted. */
 static int ent_delete(struct fat_vol *v, const struct fat_dirent *d)
 {
-    struct dpos p = { d->lfn_clus, d->lfn_idx };
+    struct dpos p = { d->ent_clus, d->ent_idx };
     uint8_t e[32];
-    for (int i = 0; i <= d->nlfn; i++) {
-        int r = ent_read(v, p, e);
-        if (r)
+    /* The entry itself first: cut off after that, what is left of its long
+     * name means nothing. The other way round it would have a short one. */
+    int r = ent_read(v, p, e);
+    e[0] = 0xE5;
+    if (r || (r = ent_write(v, p, e)))
+        return r;
+    p = (struct dpos){ d->lfn_clus, d->lfn_idx };
+    for (int i = 0; i < d->nlfn; i++) {
+        if ((r = ent_read(v, p, e)))
             return r;
         e[0] = 0xE5;
         if ((r = ent_write(v, p, e)))
             return r;
-        if (i < d->nlfn && (r = dpos_next(v, &p, false)))
+        if ((r = dpos_next(v, &p, false)))
             return r > 0 ? E_BADFS : r;         /* long-name run past the end */
     }
     return 0;
@@ -1449,7 +1455,9 @@ int fat_rename(struct fat_vol *v, const char *from, const char *to)
     }
     r = lookup(v, to, nd, NULL);
     bool same = !r && nd->ent_clus == d->ent_clus && nd->ent_idx == d->ent_idx;   /* a change of case */
-    if (r != E_NOENT && !same) {
+    /* Cut off half-way, with both names there for the same clusters: go on. */
+    bool half = !r && !same && d->cluster && nd->cluster == d->cluster;
+    if (r != E_NOENT && !same && !half) {
         if (!r)
             r = E_EXIST;
         goto out;
@@ -1480,16 +1488,19 @@ int fat_rename(struct fat_vol *v, const char *from, const char *to)
         goto out;
     /* The new name's entries, then the old entry's contents under it:
      * attributes, times, first cluster and size stay as they were. */
-    if ((r = dir_add(v, pd->cluster, leaf, old[11], d->cluster, nd)))
+    if (!half && (r = dir_add(v, pd->cluster, leaf, old[11], d->cluster, nd)))
         goto out;
     struct dpos np = { nd->ent_clus, nd->ent_idx };
-    if ((r = ent_read(v, np, e)))
+    if (!(r = ent_read(v, np, e))) {
+        memcpy(e + 11, old + 11, 21);
+        e[12] = 0;                      /* no lower-case flags: the long name has the case */
+        r = ent_write(v, np, e);
+    }
+    if (r) {
+        ent_delete(v, nd);              /* not to be left with two names */
         goto out;
-    memcpy(e + 11, old + 11, 21);
-    e[12] = 0;                          /* no lower-case flags: the long name has the case */
-    if ((r = ent_write(v, np, e)))
-        goto out;
-    if ((r = ent_delete(v, d)))
+    }
+    if ((r = ent_delete(v, d)) && (r = ent_delete(v, d)))      /* nor here */
         goto out;
     if (is_dir) {
         uint32_t was;
@@ -1510,5 +1521,60 @@ done:
     kfree(d);
     kfree(pd);
     kfree(nd);
+    return r;
+}
+
+/* ------------------------------------------------------------ exchange */
+
+int fat_exchange(struct fat_vol *v, const char *a, const char *b, bool mend)
+{
+    struct fat_dirent *da = kmalloc(sizeof *da), *db = kmalloc(sizeof *db);
+    int r;
+    if (!da || !db) {
+        r = E_NOMEM;
+        goto done;
+    }
+    mutex_lock(&v->lock);
+    if (!v->writable) {
+        r = E_RDONLY;
+        goto out;
+    }
+    if ((r = lookup(v, a, da, NULL)) || (r = lookup(v, b, db, NULL)))
+        goto out;
+    if ((da->attr | db->attr) & FAT_ATTR_DIR) {
+        r = E_ISDIR;
+        goto out;
+    }
+    if (is_mapped(v, da->cluster) || is_mapped(v, db->cluster)) {
+        r = E_BUSY;
+        goto out;
+    }
+    struct dpos pa = { da->ent_clus, da->ent_idx }, pb = { db->ent_clus, db->ent_idx };
+    uint8_t ea[32], eb[32], t[12], was[32];
+    if ((pa.clus == pb.clus && pa.idx == pb.idx) || (r = ent_read(v, pa, ea)) || (r = ent_read(v, pb, eb)))
+        goto out;
+    bool one = da->cluster && da->cluster == db->cluster;       /* cut off between the two writes */
+    if (mend && !one)
+        goto out;
+    memcpy(was, ea, 32);
+    memcpy(t, ea + 20, 12);                 /* first cluster, time, date and size */
+    if (!one || (!mend && memcmp(ea + 20, eb + 20, 12))) {
+        memcpy(ea + 20, eb + 20, 12);
+        if ((r = ent_write(v, pa, ea)))
+            goto out;
+    }
+    if (one) {
+        memset(t, 0, 2);
+        memset(t + 6, 0, 6);                /* no cluster, no bytes */
+    }
+    memcpy(eb + 20, t, 12);
+    r = ent_write(v, pb, eb);
+    if (r && !one)
+        ent_write(v, pa, was);              /* the card refused: as it was */
+out:
+    mutex_unlock(&v->lock);
+done:
+    kfree(da);
+    kfree(db);
     return r;
 }

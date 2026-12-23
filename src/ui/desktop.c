@@ -22,6 +22,7 @@
  *
  * Runs as a kernel thread pinned to core 0.
  */
+#include "update.h"
 #include "version.h"
 #include "ui/zoom.h"
 #include "ui/menulayer.h"
@@ -103,7 +104,8 @@ enum { MENU_APPLE = 128, MENU_FILE, MENU_EDIT, MENU_VIEW, MENU_SPECIAL, MENU_HEL
 enum { I_BALLOONS = 1 };                        /* Help menu */
 enum { MENU_LABEL = 134, I_LABEL_NONE = 1, I_LABEL_FIRST = 3 };   /* Label (0.72): item - 2 = colour */
 enum { I_ABOUT = 1, I_APPEARANCE = 3, I_DATETIME = 4, I_DESKSET = 5, I_KEYBOARD = 6, I_LAUNCHER = 7,
-       I_NETWORK = 8, I_SHARING = 9, I_SOUND = 10, I_WIFI = 11, I_CHOOSER = 13, I_FORCE = 14 };
+       I_NETWORK = 8, I_SAVER = 9, I_SHARING = 10, I_UPDATE = 11, I_SOUND = 12, I_WIFI = 13,
+       I_CHOOSER = 15, I_FORCE = 16 };
 enum { I_NEW_FOLDER = 1, I_OPEN = 2, I_OPEN_VOLUME = 3, I_GET_INFO = 5, I_DUPLICATE = 6, I_MAKE_ALIAS = 7,
        I_FIND = 9, I_FIND_AGAIN = 10, I_MOVE_TO_BIN = 12, I_PUT_AWAY = 13, I_CLOSE = 15 };
 enum { I_AS_ICONS = 1, I_AS_LIST = 2, I_BY_NAME = 4, I_BY_KIND = 7, I_CLEAN_UP = 9, I_PEEK = 10 };
@@ -642,6 +644,8 @@ static void draw_content(int kind, rect_t r)
     case WIN_LAUNCHER: launcher_draw(r); break;
     case WIN_CHOOSER: chooser_draw(r); break;
     case WIN_FORCE: forcequit_draw(r); break;
+    case WIN_UPDATE: updatepanel_draw(r); break;
+    case WIN_SAVER: saverpanel_draw(r); break;
     case WIN_DRAWER: drawer_draw(window_content(r)); break;
     case WIN_CPU:     draw_cpu(r); break;
     case WIN_DEMO:    draw_demo(r); break;
@@ -1564,6 +1568,92 @@ static bool quit_applications(const char *what)
     return false;
 }
 
+/* ---- Software Update (update.c) ---- */
+static void put_in_place(enum update_what what)
+{
+    char v[16];
+    settings_set("update.was", NINEFOLD_VERSION);       /* the next start says how it went */
+    settings_set("update.failed", "");
+    settings_save();
+    bootscreen_installing(0, 0);
+    if (update_apply(what, v, sizeof v, bootscreen_installing)) {
+        settings_set("update.failed", "yes");
+        settings_save();
+    }
+}
+
+/* An update that was prepared goes in with any Restart or Shut Down. */
+static bool install_ready(enum update_what what)
+{
+    static struct update_status s;
+    update_get_status(&s);
+    if (what == UPDATE_INSTALL && s.state != UPDATE_READY)
+        return false;
+    put_in_place(what);
+    return true;
+}
+
+static void restart_now(void)
+{
+    clock_save();
+    if (!install_ready(UPDATE_INSTALL))
+        bootscreen_restarting();
+    system_restart();
+}
+
+static void saver_act(int a)
+{
+    if (a == 1)
+        refresh(WIN_SAVER);
+    if (a == 2)
+        saver_run(false);
+}
+
+static void update_act(enum update_act a)
+{
+    if (a == UPDATE_ACT_DRAW)
+        refresh(WIN_UPDATE);
+    if ((a == UPDATE_ACT_RESTART || a == UPDATE_ACT_SWITCH) && CautionAlert(ALRT_RESTART, NULL) == 1 && quit_applications("Restart")) {
+        if (a == UPDATE_ACT_RESTART)
+            restart_now();
+        clock_save();
+        install_ready(UPDATE_SWITCH);
+        system_restart();
+    }
+}
+
+static char update_said[220];           /* for idle() to show, once the desktop is up */
+static bool update_said_no;
+
+/* Once, at start-up. */
+static void after_update(void)
+{
+    char v[16], was[16];
+    char *const msg = update_said;
+    enum { SAID = sizeof update_said };
+    int r;
+    if (update_finish(v, sizeof v, &r)) {               /* it was cut off: it is whole now */
+        settings_set("update.failed", r ? "yes" : "");
+        settings_save();
+        bootscreen_restarting();
+        system_restart();
+    }
+    ksnprintf(was, sizeof was, "%s", settings_get("update.was", ""));
+    if (!was[0])
+        return;
+    bool failed = settings_get("update.failed", "")[0];
+    settings_set("update.was", "");
+    settings_set("update.failed", "");
+    settings_save();
+    if (failed)
+        ksnprintf(msg, SAID, "The update couldn't be installed. Ninefold %s is as it was.", NINEFOLD_VERSION);
+    else if (strcmp(was, NINEFOLD_VERSION))
+        ksnprintf(msg, SAID, "This is now Ninefold %s. To return to %s, choose Software Update in the Apple menu.", NINEFOLD_VERSION, was);
+    else
+        ksnprintf(msg, SAID, "The update to Ninefold %s is installed.", NINEFOLD_VERSION);
+    update_said_no = failed;
+}
+
 /* Volumes came or went (a USB disk, a disk image): everything that
  * remembers volumes by number starts again. */
 static void volumes_changed(void)
@@ -1955,7 +2045,9 @@ static void do_command(int32_t choice)
             launcher_rescan();                  /* items may have come and gone */
         if (item == I_FORCE)
             forcequit_opening();
-        open_kind(item == I_FORCE ? WIN_FORCE : item == I_DESKSET ? WIN_DESKSET : item == I_KEYBOARD ? WIN_KEYBOARD
+        if (item == I_UPDATE)
+            updatepanel_opening();
+        open_kind(item == I_FORCE ? WIN_FORCE : item == I_UPDATE ? WIN_UPDATE : item == I_SAVER ? WIN_SAVER : item == I_DESKSET ? WIN_DESKSET : item == I_KEYBOARD ? WIN_KEYBOARD
                   : item == I_DATETIME ? WIN_DATETIME : item == I_APPEARANCE ? WIN_APPEARANCE
                   : item == I_SOUND ? WIN_SOUND : item == I_NETWORK ? WIN_NETWORK
                   : item == I_WIFI ? WIN_WIFI : item == I_SHARING ? WIN_SHARING : item == I_LAUNCHER ? WIN_LAUNCHER
@@ -2099,9 +2191,7 @@ static void do_command(int32_t choice)
             break;
         case I_RESTART:
             if (CautionAlert(ALRT_RESTART, NULL) == 1 && quit_applications("Restart")) {
-                clock_save();
-                bootscreen_restarting();
-                system_restart();
+                restart_now();
             }
             break;
         case I_SHUTDOWN:
@@ -2109,11 +2199,10 @@ static void do_command(int32_t choice)
             int what = CautionAlert(ALRT_SHUTDOWN, NULL);
             if (what == SD_SHUT_DOWN && quit_applications("Shut Down")) {
                 clock_save();
+                install_ready(UPDATE_INSTALL);
                 system_shutdown();
             } else if (what == SD_RESTART && quit_applications("Restart")) {
-                clock_save();
-                bootscreen_restarting();
-                system_restart();
+                restart_now();
             } else if (what == SD_SLEEP) {
                 saver_run(true);
             }
@@ -2384,6 +2473,22 @@ static void content_click(WindowPtr w, Point p, uint32_t when)
     case WIN_CHOOSER:
         if (chooser_click(r, p.h, p.v))
             refresh(WIN_CHOOSER);
+        break;
+    case WIN_SAVER:
+        if (rect_contains(saverpanel_when(r), p.h, p.v)) {
+            rect_t b = saverpanel_when(r);
+            int n, now;
+            const char *const *times = saverpanel_times(&n, &now);
+            int32_t got = PopUpMenuSelect(pop_menu(times, n, now + 1), (int16_t)(b.y + gp.v - p.v), (int16_t)(b.x + gp.h - p.h), (int16_t)(now + 1));
+            if (got & 0xffff)
+                saverpanel_set_time((got & 0xffff) - 1);
+            refresh(WIN_SAVER);
+            break;
+        }
+        saver_act(saverpanel_click(r, p.h, p.v));
+        break;
+    case WIN_UPDATE:
+        update_act(updatepanel_click(r, p.h, p.v));
         break;
     case WIN_FORCE:
         if (forcequit_click(r, p.h, p.v))
@@ -3269,13 +3374,22 @@ static void strip_click(int tile, const EventRecord *e)
         break;
     }
     case STRIP_SLEEP: {
-        static const char *const items[] = { "Sleep", "Start Screen Saver", NULL, "Stars", "Fish Tank", "Melting Desktop",
-                                             "A Different One Each Time" };
-        item = strip_menu(tile, items, 7, 4 + saver_kind());
+        const char *items[4 + SAVER_KINDS + 1] = { "Sleep", "Start Screen Saver", NULL };
+        for (int i = 0; i < SAVER_KINDS; i++)
+            items[3 + i] = saver_name(i);
+        items[3 + SAVER_KINDS] = NULL;
+        items[4 + SAVER_KINDS] = "Screen Saver Settings\xC9";
+        item = strip_menu(tile, items, 5 + SAVER_KINDS, 4 + saver_kind());
         ctlstrip_press(STRIP_NONE, false);
         repaint_strip(R(0, 0, 0, 0));
-        if (item >= 4)
+        if (item == 5 + SAVER_KINDS) {
+            open_kind(WIN_SAVER);
+            break;
+        }
+        if (item >= 4) {
             saver_choose(item - 4);
+            refresh(WIN_SAVER);
+        }
         if (item)
             saver_run(item == 1);
         break;
@@ -3582,6 +3696,20 @@ static void do_key(const EventRecord *e)
             refresh(WIN_FORCE);
         return;
     }
+    if (kind == WIN_SAVER) {
+        if (c == 0x1b)
+            close_window(FrontWindow());
+        else
+            saver_act(saverpanel_key(c));
+        return;
+    }
+    if (kind == WIN_UPDATE) {
+        if (c == 0x1b)
+            close_window(FrontWindow());
+        else
+            update_act(updatepanel_key(c));
+        return;
+    }
     if (kind == WIN_KEYBOARD) {
         if (kbdpanel_key((uint8_t)c))
             refresh(WIN_KEYBOARD);
@@ -3658,6 +3786,7 @@ static void do_disk(void)
             prefs_load();
             drawers_load();
             sharing_load();
+            after_update();
         }
     }
     repaint_all();          /* new fonts, volume name, desktop picture */
@@ -3750,6 +3879,8 @@ static const char *const win_help[WIN_LAST + 1] = {
     [WIN_SHARING] = "Sharing: let other computers and phones in the house fetch and send files with a web browser.",
     [WIN_WIFI] = "Wi-Fi: choose a wireless network to join.",
     [WIN_LAUNCHER] = "Launcher: click a button once to open its item. Add aliases to the Launcher Items folder to add buttons.",
+    [WIN_SAVER] = "Screen Saver: what to show when nobody is using the computer, and how soon.",
+    [WIN_UPDATE] = "Software Update: install a new version of Ninefold from a file, or go back to the version before.",
     [WIN_FORCE] = "Force Quit: end a program that has stopped answering. Command-Option-Escape opens this window from anywhere.",
     [WIN_CHOOSER] = "Chooser: choose where printed pages go and the paper size.",
     [WIN_DRAWER] = "A drawer: a folder kept at the bottom of the screen. Double-click things to open them, or drag them out.",
@@ -3898,6 +4029,14 @@ static void idle(void)
     }
     if (wins[WIN_FORCE] && wm_is_visible(wins[WIN_FORCE]) && forcequit_changed())
         refresh(WIN_FORCE);
+    if (update_said[0]) {
+        char msg[sizeof update_said];
+        memcpy(msg, update_said, sizeof msg);
+        update_said[0] = 0;
+        message(msg, update_said_no);
+    }
+    if (wins[WIN_UPDATE] && wm_is_visible(wins[WIN_UPDATE]) && updatepanel_changed())
+        refresh(WIN_UPDATE);
     static uint64_t last_s;
     char notice[256];
     if (proc_take_notice(notice, sizeof notice) ||      /* an application crashed */

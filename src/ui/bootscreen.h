@@ -30,4 +30,5 @@ void bootscreen_wait_for_storage(void);
  * the power stays on, "It is now safe to switch off your computer." with
  * the happy computer asleep under a night sky (never returns). */
 void bootscreen_restarting(void);
+void bootscreen_installing(int done, int total);      /* total 0: the screen, before the first */
 void bootscreen_goodbye(void) __attribute__((noreturn));

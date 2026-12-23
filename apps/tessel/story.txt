@@ -1,0 +1,2780 @@
+# Death Keeps Time: the story (original; docs/TESSEL.md). story.py packs it.
+# item ID "name" / speaker ID "name" colour / room ID "name" picture music
+# hot ID "name" x,y,w,h at x,y,dir [verb] [if ...]; who ID x,y,dir [at x,y,dir] [if ...]
+
+speaker t "Tessel" e8ecff
+speaker freddie "Freddie" ffc078
+speaker grubb "Inspector Grubb" ffa060
+speaker wimple "Constable Wimple" 9cb8ff
+speaker stokes "Stokes" d8d8d8
+speaker cordelia "Lady Cordelia" ffb8d8
+speaker carrow "Captain Carrow" 90d8f0
+speaker ivy "Miss Ivy" 90f0e0
+speaker moule "Dr. Moule" e8d090
+speaker pettigrew "Mrs. Pettigrew" b8d0ff
+speaker finch "Mr. Finch" b8e8a8
+speaker pottle "Mr. Pottle" a8f0c8
+speaker crumb "Miss Crumb" ff9c80
+speaker tuppence "Tuppence" e8c890
+speaker sable "Mr. Sable" 80f0a8
+speaker trundle "Mr. Trundle" c0c8ff
+speaker gus "Gus" e8b088
+speaker elsie "Elsie" d8e0ff
+speaker dole "Mr. Dole" e0d0b0
+speaker vane "Mr. Vane" ffe0a0
+speaker noakes "Bert Noakes" f0b070
+speaker olga "Madame Olga" f0a0f8
+speaker lawes "Mrs. Lawes" ff9890
+speaker parrot "The Commodore" 78ff78
+speaker voice "Voice" ffffff
+
+item watch "watch"
+item telegram "telegram"
+item cocoa "flask of cocoa"
+item glass "tonic glass"
+item cake "seed cake"
+item monocle "monocle"
+item drops "pear drops"
+item report "laboratory report"
+item revolver "revolver"
+item key "little key"
+item carbon "carbon copy"
+item harmonia "Harmonia"
+item order "typed letter"
+item bbc "letter to the B.B.C."
+item sample "typed sheet"
+item blotter "blotter"
+item ticket "luggage ticket"
+item bonds "bonds and passport"
+item trumpet "speaking-trumpet"
+item waybill "cabman's waybill"
+item card "card with violets"
+item diary "diary"
+
+# ---------------------------------------------------------------- what he does not do
+on look *:
+  t: I see nothing there that was not there a minute ago.
+on talk *:
+  t: It keeps its own counsel.
+  | t: I have had better conversations with buffers.
+on take *:
+  t: No. One must be able to account for the contents of one's pockets.
+  | t: It is very well where it is.
+on open *:
+  t: It does not open. Not for me, at least.
+on use *:
+  t: That would serve no purpose, and I dislike to do things twice.
+  | t: No. Think, Anatole, think.
+on show *:
+  t: That does not interest them.
+  | t: It produces no effect whatever.
+on use * with *:
+  t: Those two have no connection. I know about connections.
+  | t: If that worked, trains would run on Sundays.
+
+# ---------------------------------------------------------------- his things
+on look watch:
+  t: A Neuchatel lever, by my own father. It has been wrong once, in 1911. There was an earthquake.
+on open watch:
+  t: Inside the lid: "To Anatole, who was early." It is the only joke my father ever made.
+on use watch:
+  if room:clocks
+    t: Ten minutes past eleven.
+  else
+    t: It is precisely the time it ought to be.
+on look telegram:
+  t: "SIR HECTOR MARCHBANKS DEAD STOP 9 CARRAWAY SQUARE STOP COME QUICK STOP THREE TIMES MURDERED STOP GRUBB STOP"
+  t: He pays by the word, and still he says stop four times.
+on look cocoa:
+  t: Swiss cocoa. In London one must carry one's own civilisation.
+on open cocoa:
+  t: The steam alone would raise the dead. Though not, I think, tonight.
+on look glass:
+  t: Sir Hector's tonic glass. A smell of quinine, and under it, faintly... marzipan.
+  t: I have never trusted marzipan.
+on look cake:
+  t: A slice of seed cake with a dusting of white. It was cut for Sir Hector. He did not live to be ungrateful for it.
+on look monocle:
+  t: A monocle on a black ribbon. Whoever dropped this has seen nothing properly since.
+on look drops:
+  t: Pear drops. They smell of pears in the same way that Inspector Grubb smells of roses.
+on look report:
+  t: "Cyanide of potassium in the tonic: enough for a cavalry regiment, with its horses. The stab: after death. Bullet: none in him."
+  t: Signed, H. Crumb. She has drawn a small skull over the i in cyanide.
+on look revolver:
+  t: A Webley service revolver, and a quantity of the River Thames. One shot fired. The initials M.C.
+on look key:
+  t: It is small, brass, and has been chewed by a parrot.
+on look carbon:
+  t: "My dear Sable, I have had the books of the family trust gone through. Forty thousand pounds are not where you say they are."
+  t: "Come to me on Friday at ten with an explanation, or I go to the police at eleven. H.M."
+  t: Sir Hector was a disagreeable man. But he gave notice.
+on look harmonia:
+  t: The Harmonia. Made in 1701, stopped by a bullet at twelve minutes past nine. She deserved better company.
+on look order:
+  t: "Mr. Finch. For the purposes of a wager, kindly set every clock in the house TWENTY MINUTES FORWARD on Thursday, before six."
+  t: "Return at ten the same night and put them right. Speak of it to nobody. Ten pounds enclosed. H. Marchbanks."
+  t: It is typewritten. Even the name. And every letter e has slipped below the line, like a tired man on a stair.
+on look bbc:
+  t: "Dear Sirs, your nine o'clock pips on Thursday were TWENTY MINUTES LATE by the kitchen clock. What do we pay ten shillings for? Yours, E. Pettigrew (Mrs.)"
+on look sample:
+  t: "The quick brown fox jumps over the lazy dog." I typed it on Mr. Sable's own machine. The e has fallen down.
+on look blotter:
+  t: From the chemist's poison book. "J. Smith", backwards, in green ink. Green! Only schoolmasters and murderers use green.
+on look ticket:
+  t: Left luggage, Victoria Station. Number 905. One suitcase.
+on look bonds:
+  t: Forty thousand pounds in bearer bonds, a passport for a Mr. J. Smith with Mr. Sable's face, and one first-class ticket for the 9.05 boat train.
+  t: Single. He was not even going to come back for the clocks.
+on look trumpet:
+  t: A speaking-trumpet, property of the British Broadcasting Company. It has been a storm at sea, a football crowd, and the voice of God.
+on use trumpet:
+  t: HALLO. ...No. It is too much power for one man.
+on look waybill:
+  t: "8.31, Carraway Sq. to Halcyon Club, Soho. One gent, violets. 8.58 set down. 3s. 6d., tip 4d., exact." It is written by an honest pencil.
+on look card:
+  t: "To Dolly. Punctual to the minute. J." In green ink. The full stops are perfectly round.
+on use card with blotter:
+  if ink
+    t: The same green, and the same round full stops.
+  else
+    t: "Punctual to the minute", and "J. Smith". The same green, the same J, and the same round full stops!
+    sub inkdone
+on look diary:
+  t: "Thursday. 8.0, mutton. 9.0, tonic. Friday. 10.0, Sable, to explain himself. 11.0, Scotland Yard, if he cannot. 1.0, luncheon."
+  t: He had left an hour for the explanation. That was generous.
+on use trumpet with watch:
+  t: It can hear me perfectly well without.
+on use order with sample:
+  sub match
+on use sample with order:
+  sub match
+on use blotter with order:
+  t: The ink and the typewriter should not be introduced to each other. Not until the last act.
+sub match:
+  if match
+    t: They have not stopped matching.
+  else
+    t: Let us lay the one beside the other...
+    wait 20
+    sound chime
+    t: The e! Here it falls, and here it falls. The same machine wrote both.
+    t: Sir Hector never ordered his clocks put forward. Mr. Sable did.
+    set match
+    note n_match
+
+note n_dead "Sir Hector: a glass of tonic, a knife in the back, a bullet through the window. All in one evening."
+note n_poison "It was the tonic: cyanide. The knife went into a dead man. The bullet missed him altogether."
+note n_tonic "Stokes poured the tonic at 8.45 by the clocks. Nobody could poison it before that. Sir Hector always drank it as nine struck."
+note n_capt "Captain Carrow fired through the window and hit a clock."
+note n_doc "Dr. Moule stabbed a man who was already dead, and did not notice."
+note n_cook "Mrs. Pettigrew poisoned the cake with icing sugar."
+note n_sable "Mr. Sable left at half past eight, he says: before the tonic was poured. So he could not have done it."
+note n_carbon "Sir Hector had found forty thousand pounds missing from the trust that Mr. Sable keeps."
+note n_parrot "The parrot says: Drink it up, Sir Hector! Punctual to the minute!"
+note n_order "Mr. Finch was told by letter to put every clock twenty minutes fast, and to put them right again at ten."
+note n_twenty "THE HOUSE WAS TWENTY MINUTES FAST. The tonic was poured at 8.25. Sir Hector died at 8.40."
+note n_match "The letter to Mr. Finch was written on Mr. Sable's typewriter."
+note n_ink "The poison was signed for by a J. Smith, in green ink. Mr. Sable writes in green ink."
+note n_bell "The bell of St. Barnabas is right: the sexton checks it every night with Greenwich, by telephone. The shot was at 8.52."
+note n_bbc "The pips come straight from the clock at Greenwich. The B.B.C. was not late. The kitchen was early."
+note n_taxi "Bert Noakes drove Mr. Sable from the Square at 8.31, by a watch he sets at Paddington."
+note n_elsie "Elsie saw Mr. Sable leave the study AFTER the tonic was taken in, with a little blue bottle. It was half past eight by her tin alarm clock."
+note n_bonds "In a suitcase at Victoria: the forty thousand pounds, and a ticket for the 9.05."
+
+# what the notebook's table fills with
+row f_shot "The shot" "9.12" "8.52"
+row f_pips "The B.B.C.'s nine o'clock" "9.20" "9.00"
+row f_left "Mr. Sable goes" "8.50" "8.30"
+row f_taxi "His taxi starts" "8.51" "8.31"
+
+goal only "Read the telegram, find my watch, and go." if !out
+goal only "See the Inspector at 9 Carraway Square." if !seen_body
+goal only "Take the tonic glass to Miss Crumb at Scotland Yard, and find her some pear drops." if !lab
+goal only "Tell the Inspector to bring everybody together." if slow
+goal only "It is complete. Ask Mr. Finch to set the clocks back, then tell the Inspector to bring everybody together." if twenty & match & ink & hasbonds & f_elsie
+goal "Somebody shot at Sir Hector. Where does one throw a revolver?" if !capt
+goal "Somebody stabbed Sir Hector, and lost a monocle." if !doc
+goal "Somebody baked a cake. Miss Crumb should see it, and the cook." if !cook
+goal "Every clock was seen to tonight. Talk to Mr. Finch, who will want to see the Harmonia." if !hasorder
+goal "The times do not agree! When my table is full and every clock in it is sworn to, think it over with Freddie." if !twenty
+goal "Is the bell of St. Barnabas right? The sexton should know, if one can make him hear." if f_shot & !f_bell
+goal "Were the pips late? Ask the B.B.C., at Savoy Hill." if f_pips & !f_bbc
+goal "Who drove Mr. Sable to the club? Freddie knows every cabman." if f_said & !f_taxi
+goal "The housemaid has not been seen since the bang." if p_elsie & !f_elsie
+goal "Whose typewriter lets its e fall? Freddie might make a telephone call for me." if hasorder & !match
+goal "Who bought cyanide this week? Ask the chemist, with the report." if !ink
+goal "A luggage ticket, a suitcase..." if tookticket & !hasbonds
+
+# ================================================================ Marrow Street
+room flat "14b Marrow Street, Bloomsbury" flat home
+  walk 28:108-138 296:104-138
+  start 190,122,left
+  hot flat_door "door" 2,22,24,104 at 32,122,left exit
+  hot flat_window "window" 56,14,38,54 at 76,108,up
+  hot hatstand "hat stand" 32,32,14,66 at 48,108,up
+  hot aspidistra "aspidistra" 45,62,28,36 at 62,110,up
+  hot flat_chair "armchair" 97,70,35,44 at 134,116,left
+  hot flat_fire "fire" 136,56,26,34 at 148,106,up
+  hot flat_clock "mantel clock" 140,27,18,18 at 150,106,up
+  hot flat_watch "watch" 159,41,8,7 at 160,106,up take if !watch
+  prop watch_p 162,46,1 if !watch
+  hot flat_sea "picture of a lake" 128,10,42,16 at 150,106,up
+  hot swissmap "map" 190,14,38,34 at 208,106,up
+  hot flat_phone "telephone" 187,49,14,21 at 194,106,up use
+  hot flask "flask of cocoa" 221,58,9,13 at 218,106,up take if !took_cocoa
+  prop flask_p 225,71,1 if !took_cocoa
+  hot kettle "cocoa pot" 204,56,17,14 at 212,106,up
+  hot timetables "timetables" 236,20,46,68 at 250,112,up
+  hot flat_lamp "lamp" 249,36,26,72 at 246,116,right
+  who freddie 100,126,right at 130,126,left if !out
+  who freddie 100,126,right at 130,126,left if ended
+  fx fire 144,88,20
+on enter flat:
+  if !begun
+    set begun
+    card "PART ONE|Three Murders and One Sir Hector"
+    card "London. Thursday, the 18th of November, 1926.|Twenty minutes to ten at night, in a fog."
+    t: "Orbe, 6.14. Yverdon, 6.31. Change for Neuchatel..." Ah. Sublime. Whoever wrote this had a soul.
+    freddie: Boss! Telegram. It's from Scotland Yard, and I drove here with it in my teeth.
+    get telegram
+    t: Miss Bell. You have mounted the stairs eleven seconds faster than your average.
+    freddie: There's a stiff in Mayfair, that's why. The cab's running. Are we off?
+    t: In a moment. I spent thirty-one years as Inspector of Timetables to the Swiss Federal Railways.
+    t: One does not simply go out. One departs. And I cannot depart without my watch.
+  elif ended & !really
+    set really
+    sub epilogue
+on walk flat_door:
+  if out
+    goto map
+  elif !watch
+    t: Without my watch? I might as well go without my trousers.
+    freddie: Please don't, boss. It's a respectable cab.
+  else
+    set out
+    set p_square
+    freddie: Mayfair in twenty minutes, fog or no fog!
+    t: Twenty-five. I shall time you.
+    goto map
+on open flat_door:
+  sub flat_out
+on use flat_door:
+  sub flat_out
+sub flat_out:
+  t: Yes, one goes out by it. I have only to walk.
+on look flat_door:
+  t: Fourteen B. On the other side of it is London, which has never once run to time.
+on look flat_window:
+  t: Fog. The English talk of the weather because they cannot see it.
+on open flat_window:
+  t: And let the fog in? It has not been announced.
+on look hatstand:
+  t: One hat for rain, one for funerals. I am wearing the one for murder.
+on look aspidistra:
+  t: It was here when I came. I believe it holds the lease.
+on talk aspidistra:
+  t: Bonsoir, madame.
+on look flat_chair:
+  t: It faces the clock. All good chairs do.
+on use flat_chair:
+  t: If I sit, I think. If I think, I doze. There is no time for thinking of that kind.
+on look flat_fire:
+  t: Eleven coals. I put on another at ten.
+on look flat_clock:
+  t: It is correct. They are all correct here. It is most restful.
+on look flat_watch:
+  t: There you are, my friend. Where I always put you: in front of the clock, so that the clock may check itself.
+on take flat_watch:
+  reach
+  get watch
+  sound click
+  t: So. Now I am dressed.
+on look flat_sea:
+  t: Lake Neuchatel. The steamer in the picture is the 4.10. One can tell by the shadows.
+on look swissmap:
+  t: The Swiss Federal Railways, all of it, and all of it on time. I sometimes weep a little, on Sundays.
+on look timetables:
+  t: Every railway timetable of Europe since 1889. The novels are on the bottom shelf, where one must kneel to them.
+on take timetables:
+  t: Not even Miss Bell may borrow one. She once put a cup down on Bavaria.
+on use timetables:
+  sub times
+on open timetables:
+  sub times
+sub times:
+  if bet & !crewe
+    t: Great Britain, Winter 1926... Crewe... Crewe... Ah! First departure of the morning: 5.12, for Holyhead.
+    t: The mail. I feel that I have met an old friend.
+    set crewe
+  else
+    sub nottimes
+sub nottimes:
+  t: Not now! I know myself. I should be found here on Saturday.
+on look flat_lamp:
+  t: Miss Bell calls it cosy. I call it forty watts.
+on look kettle:
+  t: My cocoa pot. The English have a word for people who carry cocoa to a murder. The word is "prepared".
+on use kettle:
+  if cocoa
+    t: The flask is filled already.
+  elif took_cocoa
+    reach
+    sound note
+    get cocoa
+    t: One spoon, a little sugar, eighty degrees. The flask is full again.
+  else
+    t: The pot is empty. All of it is in the flask.
+on take kettle:
+  t: The pot stays. The cocoa travels.
+on look flask:
+  t: Hot cocoa, in a vacuum flask. It will keep for hours.
+on take flask:
+  reach
+  get cocoa
+  set took_cocoa
+  t: One never knows who may be cold.
+on look flat_phone:
+  t: Museum 1911. It rings only when I am in the bath.
+on use flat_phone:
+  t: Whom should I call? I prefer to see people's faces while they lie to me.
+on talk freddie:
+  if ended
+    freddie: Go on, boss, put your feet up.
+  elif !out
+    ask:
+      "Who is dead, Miss Bell?" once:
+        freddie: Sir Hector Marchbanks. Him with all the clocks. Rich as Croesus and twice as mean.
+        freddie: I had him in the cab once. He tipped me a button.
+      "Where did I put my watch?":
+        freddie: Same place as always, boss. On the mantelpiece, by the clock.
+      "Do you never sleep, Miss Bell?" once:
+        freddie: I drove an ambulance at Arras. After that, London at night's a rest cure.
+      "One moment, and we depart.":
+        end
+  else
+    sub freddie_talk
+
+# ================================================================ the map
+room map "London" london street
+  nohero
+  hot p_chemist "Pottle, Chemist" 84,4,34,26 at 0,0,up walk if p_chemist
+  hot p_flat "Marrow Street" 146,4,34,26 at 0,0,up walk
+  hot p_clocks "Finch, Clerkenwell" 212,8,34,26 at 0,0,up walk if p_clocks
+  hot p_belfry "St. Barnabas" 40,36,34,26 at 0,0,up walk if p_belfry
+  hot p_club "The Halcyon Club" 106,38,34,26 at 0,0,up walk if p_club
+  hot p_office "Lincoln's Inn" 194,40,34,26 at 0,0,up walk if p_office
+  hot p_shelter "Cabmen's Shelter" 6,70,34,26 at 0,0,up walk if p_shelter
+  hot p_square "Carraway Square" 58,66,34,26 at 0,0,up walk if p_square
+  hot p_studio "The B.B.C., Savoy Hill" 164,70,34,26 at 0,0,up walk if p_studio
+  hot p_river "The Embankment" 222,78,34,26 at 0,0,up walk if p_river
+  hot p_station "Victoria Station" 58,104,34,26 at 0,0,up walk if p_station
+  hot p_lab "Scotland Yard" 116,100,34,26 at 0,0,up walk if p_lab
+  hot mapfreddie "Freddie" 264,96,54,46 at 0,0,up talk
+on enter map:
+  if !mapped
+    set mapped
+    freddie: Point at where you want, boss, and hold on to that hat.
+  elif lab & !part2
+    set part2
+    card "PART TWO|The Three Who Missed"
+  elif twenty & !part3
+    set part3
+    card "PART THREE|The Man Who Was on Time"
+on walk p_flat:
+  goto flat 40,122,right
+on walk p_square:
+  goto square 188,128,left
+on walk p_lab:
+  goto lab
+on walk p_club:
+  goto club
+on walk p_clocks:
+  goto clocks
+on walk p_chemist:
+  goto chemist
+on walk p_river:
+  goto river
+on walk p_office:
+  goto office
+on walk p_station:
+  goto station
+on walk p_belfry:
+  goto belfry
+on walk p_studio:
+  goto studio
+on walk p_shelter:
+  goto shelter
+on look p_belfry:
+  t: St. Barnabas. Its bell is the only thing in Mayfair that speaks to everybody alike.
+on look p_studio:
+  t: Savoy Hill. From there one Englishman talks to all the others, and none of them can interrupt.
+on look p_shelter:
+  t: A green hut for cabmen. Miss Bell says that the tea could float a horseshoe.
+on look p_flat:
+  t: Home. The clocks there have manners.
+on look p_square:
+  t: Mayfair. The scene of the crime. Of all three of them.
+on look p_lab:
+  t: The Yard, and under it, Miss Crumb.
+on look p_club:
+  t: Soho. They play music there that arrives before the beat.
+on look p_clocks:
+  t: Clerkenwell. The clockmakers' quarter. I have been saving it for my retirement.
+on look p_chemist:
+  t: Mr. Pottle, chemist. There is a night bell.
+on look p_river:
+  t: The river, at low tide. What London throws away, it throws there.
+on look p_office:
+  t: Lincoln's Inn, where the lawyers are kept.
+on look p_station:
+  t: Victoria, for the Continent. My heart is there already.
+on look mapfreddie:
+  t: Miss Bell, in her cab. She regards the brake as a sign of weakness.
+on talk mapfreddie:
+  sub freddie_talk
+sub freddie_talk:
+  ask:
+    "What do you make of it, Miss Bell?":
+      if twenty
+        freddie: I reckon it's that Sable. Nobody's fingernails are that clean by accident.
+      elif lab & capt & doc & cook
+        freddie: Three people had a go at him, and none of them did it! It's like musical chairs with a body.
+      elif lab
+        freddie: Poisoned, stabbed and shot at. If I was that popular I'd move to Hove.
+      else
+        freddie: Everybody hated him, boss. It'd be quicker to list who didn't.
+    "How long from Carraway Square to the Halcyon Club, tonight?" if f_said & !drive once:
+      freddie: In this pea-souper? Twenty-five minutes, and I'm the best there is.
+      t: Then a man who arrived at the club at nine left the Square at twenty-five to, or before.
+      freddie: Had to. Unless he flew.
+      set drive
+    "Which cabman drove Mr. Sable tonight?" if f_said & !p_shelter:
+      freddie: A gent with violets, from the Square? That'll be on somebody's waybill. Has to be, it's the law.
+      freddie: Try the shelter, by the Park. Ask for Bert Noakes. He's got all the waybills and he's sat on them.
+      set p_shelter
+    "Could the church bell be wrong?" if f_shot & !p_belfry:
+      freddie: Old Barnaby? You'd have to ask Mr. Dole. He's the sexton, up the tower. Only he's deaf as a post. It's the bell what did it.
+      set p_belfry
+    "Could the B.B.C. be twenty minutes late?" if f_pips & !p_studio:
+      freddie: Go and ask 'em, boss! Savoy Hill, by the river. They're there till midnight, in their dinner jackets.
+      set p_studio
+    "Consider my table. The times do not agree." if f_shot & f_bell & f_pips & f_bbc & f_left & f_taxi & !twenty:
+      sub think
+    "I need a distraction. Can you be a duchess?" if order & !decoy:
+      freddie: Can I! What for?
+      t: Mr. Sable must be called away from his desk for a few minutes. By telephone.
+      freddie: Leave it to me. The Dowager Duchess of Dartford wants to disinherit a nephew. All of them.
+      t: Telephone when you have seen me go in.
+      set decoy
+    "Do you know this quarter for its chemists?" if lab & !p_chemist:
+      freddie: There's Pottle's, up in Wigmore Row. Night bell and all.
+      set p_chemist
+    "Drive on, Miss Bell.":
+      end
+sub think:
+  t: The shot. By the clock it hit: twelve past nine. By the church bell: eight minutes to nine.
+  t: The pips of the B.B.C. By the kitchen clock: twenty past nine. In truth: nine.
+  t: Mr. Sable's departure. By the hall clock: ten to nine. By his own word, and by the waybill of Bert Noakes: half past eight.
+  freddie: So everybody in that house is lying?
+  ask:
+    "Everybody in that house is lying.":
+      freddie: What, the B.B.C. too?
+      t: No. No, that will not do.
+    "The church, the B.B.C. and Bert Noakes are all slow.":
+      freddie: All by the same amount? The same night?
+      t: Absurd. One does not correct Greenwich.
+    "The house itself was wrong. By twenty minutes.":
+      sound chime
+      t: The house itself! Every clock of it, twenty minutes fast. Always twenty!
+      t: Nobody lied. They all told the truth, by clocks that did not.
+      freddie: But then the tonic, that Stokes poured at a quarter to nine...
+      t: Was poured at twenty-five past eight. While Mr. Sable was still in the house.
+      t: He has the finest alibi in London, Miss Bell. And it is made entirely of clocks.
+      set twenty
+      note n_twenty
+      end
+
+# ================================================================ Carraway Square
+room square "Carraway Square, Mayfair" square street
+  walk 4:106-140 316:106-140
+  tint c8d0f0
+  start 188,128,left
+  hot door9 "Number Nine" 118,50,24,50 at 130,107,up exit
+  hot door10 "Number Ten" 218,50,24,50 at 230,108,up
+  hot sq_window "study window" 74,74,14,20 at 80,110,up
+  hot sq_lamp "street lamp" 78,10,18,108 at 96,122,left
+  hot garden "garden" 272,40,48,80 at 268,126,right
+  hot sq_fog "fog" 150,0,40,40 at 170,120,up
+  hot cab "taxi" 208,112,78,32 at 200,134,right walk
+  prop cab_p 246,143,143
+  who freddie 180,136,left at 160,136,right
+  who wimple 154,110,left at 138,114,right
+  fx lamp 86,32
+  fx lamp 258,38
+  fx mist 0,40
+on enter square:
+  if !arrived
+    set arrived
+    freddie: Number Nine. The one with the policeman growing out of the step.
+    t: Twenty-six minutes, Miss Bell. We shall say no more about it.
+on walk door9:
+  if !letin
+    wimple: Nobody goes in, sir. Inspector's orders. There's been a Occurrence.
+  else
+    goto hall
+on open door9:
+  if !letin
+    wimple: Nobody goes in, sir. Inspector's orders.
+  else
+    goto hall
+on look door9:
+  t: Number Nine. A brass knocker in the shape of an hourglass. One is warned, at least.
+on look door10:
+  t: The neighbours have drawn their curtains, so as to see better.
+on open door10:
+  t: They will only tell me they heard nothing, at great length.
+on look sq_window:
+  t: Sir Hector's study. There is a small round hole in the pane, and the flower bed beneath has large flat feet in it.
+  if !seen_feet
+    set seen_feet
+    t: A man's boots. Size ten. They came, they stood, and they left a good deal faster.
+on look sq_lamp:
+  t: It throws a circle of light eleven feet across. Beyond that, one is on one's own.
+on look garden:
+  t: Private, for residents. The trees look as though they had been told.
+on open garden:
+  t: Locked. In Mayfair even the grass is by appointment.
+on look sq_fog:
+  t: It is the colour of an old overcoat, and the taste.
+on look cab:
+  t: A Beardmore taxi. Miss Bell bought it with her gratuity, and has never forgiven it.
+on walk cab:
+  goto map
+on use cab:
+  goto map
+on open cab:
+  goto map
+on look freddie:
+  t: Miss Winifred Bell. She drives as others play the trombone.
+on look wimple:
+  t: A young constable. Of what is visible, the nose is the warmest part.
+on show telegram to wimple:
+  if letin
+    wimple: You showed me that, sir. I liked it.
+  else
+    wimple: "Come quick... Grubb." That's him all right, sir. He talks like that too.
+    wimple: In you go, sir. Mind the Inspector. He's having a Theory.
+    set letin
+on show cocoa to wimple:
+  if !letin
+    wimple: I'm not to be bribed, sir. What is it? Cocoa? ...No, sir. Not till I know who you are.
+  elif f_shot
+    wimple: Still warm all through, sir, thank you.
+  else
+    wimple: For me? Oh, sir. Oh, that's gone right down to my boots.
+    lose cocoa
+    wimple: There! I can feel my fingers. Now I can turn the pages.
+    wimple: "8.52 p.m. Loud bang, Carraway Square. Motor-car, or similar." I put the time by St. Barnabas's bell, sir. It had just gone the three-quarters.
+    t: Eight fifty-two? You are certain?
+    wimple: I set my watch by St. Barnabas every night, sir. You could set the sun by it.
+    set f_shot
+    set p_belfry
+    t: And yet the clock with the bullet in it says twelve minutes past nine. How interesting. How very untidy.
+on talk wimple:
+  ask:
+    "I am expected by Inspector Grubb." if !letin:
+      wimple: They all say that, sir. Have you got anything in writing?
+    "Did you hear anything this evening?" if letin & !f_shot:
+      wimple: I did, sir! And I wrote it down, with the time, like they teach you.
+      wimple: Only my hands are that cold, I can't turn the pages of my notebook.
+      t: Then something must be done about your hands.
+    "What did you hear at 8.52?" if f_shot:
+      wimple: A bang, sir. I thought it was a motor. Then a gentleman ran past me towards the river, very fast.
+      wimple: I said "Good evening, sir", and he said a word I didn't write down.
+      if !p_river
+        set p_river
+        t: Towards the river. And came back without whatever he was carrying. The Embankment, Miss Bell!
+    "Who has been in and out?" if letin once:
+      wimple: The old clock gentleman, at ten, with his bag. In the middle of a murder! He said he had an appointment.
+      wimple: And the doctor went off to the Halcyon Club. He said he needed a second opinion. From a bottle, I think he meant.
+      set p_club
+    "Courage, Constable.":
+      end
+
+# ================================================================ the hall
+room hall "Number Nine: the hall" hall house
+  walk 34:102-140 300:102-140
+  start 40,124,right
+  hot front "front door" 4,24,28,104 at 38,122,left exit
+  hot study_door "study door" 114,16,42,72 at 135,103,up exit
+  hot stairs "stairs" 178,0,110,80 at 192,104,up exit
+  hot landing "upper stairs" 236,0,52,26 at 192,104,up exit
+  hot under "kitchen door" 292,36,24,52 at 288,106,right exit
+  hot hall_long "long-case clock" 46,8,18,84 at 62,106,up
+  hot hall_long2 "walnut clock" 156,22,18,66 at 164,104,up
+  hot hall_cuckoo "cuckoo clock" 73,13,18,36 at 84,104,up
+  hot hall_round "wall clock" 91,17,18,18 at 100,104,up
+  hot hall_phone "telephone" 86,45,14,21 at 92,104,up use
+  hot hall_book "visitors' book" 75,60,12,8 at 82,104,up open
+  hot umbrellas "umbrella stand" 38,80,13,35 at 56,118,left
+  hot chandelier "chandelier" 128,4,44,14 at 150,116,up
+  who stokes 232,116,left at 206,120,right
+  fx pend 55,64
+  fx pend 165,60
+on enter hall:
+  if !in_hall
+    set in_hall
+    stokes: Good evening, sir. Mr. Tessel, I believe. We were told to expect you, and a taxi-driver.
+    t: You are the butler.
+    stokes: Stokes, sir. Thirty-four years. I had the honour of finding Sir Hector. He is in the study. He is... punctual no longer.
+    t: And so many clocks, and all of them in agreement! Monsieur, I could embrace you.
+    stokes: I would rather you did not, sir.
+on walk front:
+  goto square 130,108,down
+on open front:
+  goto square 130,108,down
+on walk study_door:
+  goto study
+on open study_door:
+  goto study
+on walk stairs:
+  goto drawing
+on use stairs:
+  goto drawing
+on walk landing:
+  goto bedroom
+on use landing:
+  goto bedroom
+on look landing:
+  t: The stairs go on, past the drawing-room, to Sir Hector's bedroom.
+on walk under:
+  goto kitchen
+on open under:
+  goto kitchen
+on look front:
+  t: Two locks, a bolt and a chain. All fastened against people who were already inside.
+on look study_door:
+  t: The study. Behind it I can hear Inspector Grubb reaching a conclusion.
+on look stairs:
+  t: Up to the drawing-room, where the family is being brave.
+on look under:
+  t: Down to the kitchen. It smells of onions and opinions.
+on look hall_long:
+  t: Eight minutes past ten. It is right, to the second.
+  t: Four clocks in this hall, and not a minute between them. I have known stationmasters who could not manage that.
+on look hall_long2:
+  t: Walnut, 1740, and quite right.
+on look hall_cuckoo:
+  t: From the Black Forest. I forgive it, because it is on time.
+on look hall_round:
+  t: It agrees with the others. It would not dare do otherwise.
+on open hall_long:
+  t: The hands have a fresh finger-mark. Somebody has moved them, not an hour ago.
+  if !fingermark
+    set fingermark
+    stokes: That would be Mr. Finch, sir. He sees to the clocks. He called at ten, as arranged.
+    t: Tonight? With his employer dead in the next room?
+    stokes: I put it to him, sir. He said the clocks were not dead.
+    set p_clocks
+on look hall_phone:
+  t: Mayfair 9000. Even the number is a round one.
+on use hall_phone:
+  voice: Number, please?
+  t: What is the time, mademoiselle?
+  voice: ...Eight minutes past ten, caller. Is that all?
+  t: It is everything, mademoiselle.
+on look hall_book:
+  sub book
+on open hall_book:
+  sub book
+sub book:
+  t: Mr. Stokes writes down every arrival and departure, with the time. A man after my own heart.
+  t: "8.45, tonic taken in to Sir Hector. 8.50, Mr. Sable leaves. 9.20, Sir Hector found."
+  set seen_book
+  if f_said & !f_left
+    t: Ten minutes to nine! But Mr. Sable swears that he went at half past eight, before the tonic was poured.
+    set f_left
+    t: One of them is twenty minutes out. Into the table it goes.
+on look umbrellas:
+  t: Four umbrellas and a sword-stick. The sword-stick is dry and dusty. It must have felt quite left out tonight.
+on take umbrellas:
+  t: I have my own. It has my name in it, and my blood group.
+on look chandelier:
+  t: Thirty-six candles' worth of electricity. Sir Hector used to have two of the bulbs taken out for economy.
+on look stokes:
+  t: The butler. In the novels he would have done it. I find that I like him.
+on talk stokes:
+  ask:
+    "Tell me about the tonic." once:
+      stokes: Sir Hector took a glass of nerve tonic every night, sir, on the stroke of nine. All the clocks strike, he drinks. For eleven years.
+      stokes: I opened a new bottle myself at a quarter to nine, polished the glass, poured it, and set it on his desk. It was perfectly wholesome. I always take a sip.
+      t: And you are alive. So: the poison went in after a quarter to nine, and before nine.
+      stokes: That is what the Inspector says, sir. He says it while looking at me.
+      note n_tonic
+    "Who was in the house?" once:
+      stokes: Lady Cordelia, upstairs, with Captain Carrow, who is a friend of the family. Of that part of the family.
+      stokes: Dr. Moule, who dined. Mr. Sable, the solicitor, who had left. Mrs. Pettigrew below. And myself, sir.
+      stokes: And there is Elsie, the housemaid, sir. She has not been seen since the bang. I expect she is under something.
+      set p_elsie
+      stokes: Miss Ivy was out. She sings, sir. At the Halcyon Club. Sir Hector did not know. We all knew that he did not know.
+      set p_club
+      set p_office
+      t: And Mr. Sable is to be found...?
+      stokes: At his chambers, sir, in Lincoln's Inn. At all hours. He is a very regular gentleman.
+    "Who looks after all these clocks?" once:
+      stokes: Mr. Finch, sir, of Clerkenwell. He came on Thursday last, he came again this afternoon, and he came at ten tonight. As a rule he comes once a month.
+      t: And you did not think that strange?
+      stokes: Sir Hector collected clocks, sir. Everything after that is a matter of degree.
+      set p_clocks
+    "Did anyone wish Sir Hector dead?" once:
+      stokes: I could draw up a list, sir. It would be shorter to use the telephone directory.
+    "When did you find him?":
+      stokes: At twenty past nine, sir. I telephoned to the police that same minute.
+      if seen_yard
+        t: The Inspector says that the call came at nine exactly.
+        stokes: The Inspector has mustard on his notebook, sir.
+    "Thank you, Stokes.":
+      end
+on show order to stokes:
+  stokes: Sir Hector never typed a letter in his life, sir. He thought it was a thing one had done to one.
+on show watch to stokes:
+  stokes: A very beautiful instrument, sir. If I may say so, it is wasted on a detective.
+
+# ================================================================ the study
+room study "The study" study house
+  walk 112:124-140 118:108-140 292:106-140
+  start 280,118,left
+  hot study_out "door" 292,22,24,100 at 284,116,right exit
+  hot body "Sir Hector" 146,72,32,46 at 186,120,left if !lab
+  hot emptychair "wing chair" 146,72,32,46 at 186,120,left if lab
+  hot bullet "bullet hole" 114,27,14,13 at 130,110,up
+  hot study_window "window" 102,14,50,64 at 130,110,up
+  hot harm "Harmonia" 198,14,23,32 at 212,108,up if !gone_harm
+  hot study_fire "fire" 194,64,30,26 at 209,108,up
+  hot study_cuckoo "cuckoo clock" 151,17,18,40 at 160,110,up
+  hot study_round "wall clock" 250,24,20,34 at 258,108,up
+  hot study_glass "tonic glass" 84,82,8,13 at 116,126,left take if !took_glass
+  prop glass_p 88,94,122 if !took_glass
+  hot study_cake "seed cake" 62,85,16,9 at 116,126,left if !took_cake
+  prop cake_p 70,95,122 if !took_cake
+  hot drawer "desk drawer" 42,99,36,8 at 116,128,left open
+  hot study_mono "something shiny" 186,122,10,8 at 196,128,down take if !took_mono
+  prop mono_p 191,129,1 if !took_mono
+  hot study_books "books" 36,13,56,60 at 120,112,left
+  hot desk "desk" 10,76,100,48 at 116,128,left
+  prop chair_dead 162,118,118 if !lab
+  prop chair_empty 162,118,118 if lab
+  patch noharm if gone_harm
+  who grubb 246,118,left at 220,122,right
+  fx fire 209,90,18
+  fx pend 260,48
+on enter study:
+  if !seen_body
+    set seen_body
+    set seen_yard
+    note n_dead
+    grubb: Tessel! You took your time.
+    t: On the contrary, Inspector. I brought it with me.
+    grubb: Well, there he is. Sir Hector Marchbanks. Dead as mutton, and a lot less missed.
+    grubb: Knife in his back. Bullet through the window. And that glass smells like a Christmas cake.
+    t: Three murders, and only one Sir Hector. It is most extravagant.
+    grubb: Telephone call came in at nine sharp by the Yard's clock. Butler swears it was twenty past. Butlers!
+    t: Twenty minutes. Hm.
+    grubb: The shot did it, I say. There's the clock it stopped: twelve past nine. That's your time of death. Case closed, bar who.
+on walk study_out:
+  goto hall 135,106,down
+on open study_out:
+  goto hall 135,106,down
+on look study_out:
+  t: Back to the hall, and to clocks that are still going.
+on look body:
+  t: Sir Hector. He sits quite upright, with a paper-knife between his shoulders and an expression of having been interrupted.
+  if !noblood
+    set noblood
+    t: But here is a curious thing. A knife to the hilt, and not one drop of blood upon the shirt.
+    grubb: Perhaps he was mean with that and all.
+    t: The dead do not bleed, Inspector. The knife came late.
+on talk body:
+  t: Monsieur, I regret that we did not meet earlier. By about two hours.
+on take body:
+  grubb: Oi. That's what the van's for.
+on use body:
+  t: One does not use a baronet.
+on look emptychair:
+  t: The chair is empty now. It looks relieved.
+on use emptychair:
+  t: Certainly not. I have seen what happens to people who sit in it.
+on look bullet:
+  t: One small hole. It lines up with the chimney-piece and with nothing else. Our marksman missed Sir Hector by eight feet.
+on look study_window:
+  t: It gives on the square. Anyone in the flower bed would see a wing chair, and the top of a head.
+on look harm:
+  t: The Harmonia! Thomas Merriwell, London, 1701. There are three in the world. Now there are two and a half.
+  t: A bullet has gone in beside the four, and the hands have stopped at twelve minutes past nine.
+on open harm:
+  t: Not I. It needs a surgeon.
+on take harm:
+  if !capt
+    grubb: Hands off! That's my time of death, that is. That stays till I know who fired.
+  else
+    grubb: The clock? Take it. If the Captain only shot the clock, it's not murder, it's vandalism.
+    reach
+    get harmonia
+    set gone_harm
+    t: Come, madame. I know a man in Clerkenwell.
+on look study_fire:
+  t: Burning low. Nobody has burned any papers in it. I find that disappointing, and helpful.
+on look study_cuckoo:
+  t: Even in here a cuckoo. The man had no restraint.
+on look study_round:
+  t: Correct. Every clock in the house is correct, except the one that was shot.
+on look study_books:
+  t: "A History of the Pendulum", in nine volumes. "Escapements I Have Known". And one novel, with the pages uncut.
+on look desk:
+  t: A desk with everything in rows. The blotter, the pen, the glass, the cake, and a drawer.
+on open desk:
+  t: The middle drawer is the one with the lock.
+on look drawer:
+  if drawered
+    t: Empty, now that the carbon copy is in my pocket.
+  else
+    t: Locked. It is the only drawer that is, so it is the only one of interest.
+on open drawer:
+  if drawered
+    t: There is nothing else in it but dust, neatly arranged.
+  elif key
+    sub open_drawer
+  else
+    t: Locked. A small key, brass probably.
+    grubb: We looked for it. Wasn't on him. Butler says he always wore it on his watch-chain, and that the parrot was very fond of him.
+on use key with drawer:
+  if drawered
+    t: It has given up its secret already.
+  else
+    sub open_drawer
+sub open_drawer:
+  reach
+  sound click
+  t: Voila. One sheet: the carbon copy of a letter. Sent on Monday.
+  get carbon
+  set drawered
+  lose key
+  note n_carbon
+  t: So Sir Hector was going to the police on Friday. And it is a great pity for him that he died on Thursday.
+on look study_glass:
+  t: A tonic glass, quite empty. He drank it to the bottom. He was not a man to waste tonic.
+  t: Quinine, iron... and bitter almonds.
+on take study_glass:
+  if !noblood
+    t: In a moment. First let me pay my respects to Sir Hector.
+  else
+    grubb: Here, where are you off to with that?
+    t: To Miss Crumb, Inspector, in your own cellar. Unless you wish to tell the Commissioner that nobody smelt it.
+    grubb: ...Take it. It'll be one less thing to wash up.
+    reach
+    get glass
+    set took_glass
+    set p_lab
+on look study_cake:
+  t: Seed cake. One slice, with a dusting of something white, and not a bite taken out of it.
+  if !white
+    set white
+    t: The dusting is very generous. In a house where the light-bulbs are counted.
+on take study_cake:
+  if !lab
+    grubb: You're never eating that!
+    t: Never. But let us first see to the glass. One poison at a time.
+  else
+    reach
+    get cake
+    set took_cake
+    t: Miss Crumb shall have a look at you.
+on look study_mono:
+  t: Behind the chair, on the carpet: a monocle, on a broken ribbon.
+on take study_mono:
+  reach
+  get monocle
+  set took_mono
+  t: Sir Hector had perfect sight. Everybody complained of it. So this is somebody else's.
+on look grubb:
+  t: Inspector Grubb of the Yard. He has solved a great many crimes, and some of them had been committed.
+on talk grubb:
+  if slow
+    ask:
+      "It is time, Inspector. Bring everybody to the drawing-room.":
+        grubb: Everybody? The lawyer too? What do I tell him?
+        t: That the will is to be read. No solicitor could resist it.
+        grubb: It's nearly nine in the morning, man! I've not had my breakfast.
+        t: It is nearly nine, Inspector. That is the whole point.
+        goto finale
+      "Not yet.":
+        end
+  else
+    ask:
+      "Whom do you suspect?":
+        if lab & capt & doc & cook
+          grubb: That's three confessions, and none of 'em any good! I've never had so many murderers and so little murder.
+        elif lab
+          grubb: It's the butler. Or the wife. Or the wife's Captain. I'm keeping an open mind, one at a time.
+        else
+          grubb: The butler. He found the body, and he's got the shoes for it.
+      "When exactly did he die?" once:
+        grubb: Twelve past nine. There's a clock with a bullet in it, says so. You of all people ought to like that.
+        t: I like a clock that goes, Inspector. A clock that has stopped will say anything.
+      "Who has seen the body?" once:
+        grubb: The family doctor. Moule. Took one look, went green, and said "stabbed". Then he went off to the Halcyon Club to recover.
+        set p_club
+      "There are the marks of boots in the flower bed, Inspector." if seen_feet & !capt once:
+        grubb: Boots? What boots? ...I may have stood in them.
+      "I shall leave you to your Theory.":
+        end
+on show waybill to grubb:
+  grubb: Eight thirty-one? The butler's book says he left at ten to nine. Somebody wants to buy a watch.
+on show diary to grubb:
+  grubb: "Eleven, Scotland Yard." I'd have been out. I'm always out at eleven.
+on show report to grubb:
+  grubb: Cyanide! I said it smelt like Christmas. So he wasn't shot at all?
+  t: He was shot at, Inspector. There is a difference, and it is eight feet wide.
+on show order to grubb:
+  grubb: So he had his own clocks put wrong. For a bet. So what?
+  t: Did he, Inspector? Look at the letter e.
+on show telegram to grubb:
+  grubb: That cost me one and ninepence, that did.
+
+# ================================================================ the drawing-room
+room drawing "The drawing-room" drawing house
+  walk 24:120-140 118:120-140 126:104-140 296:104-140
+  start 34,126,right
+  hot draw_out "door" 2,20,22,98 at 30,124,left exit
+  hot sofa "sofa" 28,80,92,36 at 116,126,left
+  hot draw_win "window" 40,12,54,62 at 128,116,left
+  hot portrait "portrait" 100,16,20,28 at 128,108,up
+  hot mirror "looking-glass" 140,8,38,33 at 158,106,up
+  hot draw_clock "mantel clock" 126,23,13,19 at 134,106,up
+  hot draw_fire "fire" 144,56,28,32 at 158,106,up
+  hot wireless "wireless" 199,49,30,18 at 214,106,up use
+  hot landscape "landscape" 200,16,24,20 at 212,106,up
+  hot parrot "parrot" 258,42,28,36 at 250,120,right talk
+  prop parrot_p 272,73,117
+  who cordelia 146,114,right at 168,120,left
+  who carrow 226,122,left at 204,126,right
+  fx fire 158,86,20
+on enter drawing:
+  if !in_draw
+    set in_draw
+    cordelia: You must be the Swiss. How kind. Do sit on something.
+    t: My condolences, madame.
+    cordelia: Thank you. I was going to wear black this winter anyway.
+    carrow: Dashed bad show. Poor old Hector. Shot like a dog. Or stabbed. Whichever it was.
+on walk draw_out:
+  goto hall 192,106,down
+on open draw_out:
+  goto hall 192,106,down
+on look draw_out:
+  t: The stairs, and down to the hall.
+on look sofa:
+  t: Yellow silk. There is a very little mud on the end of it, at the height of a boot.
+on use sofa:
+  t: I never sit in the same room as a suspect. One gets comfortable.
+on look draw_win:
+  t: The fog is so thick that it seems to be leaning on the glass.
+on look portrait:
+  t: Sir Hector's first wife. She has the look of a woman who has just heard a clock strike.
+on look landscape:
+  t: Scotland, or a wet Tuesday.
+on look mirror:
+  t: Hat straight, beard straight, buttonhole fresh. One owes it to the dead.
+on look draw_clock:
+  t: Nine minutes past ten. Correct, like its brothers.
+on look draw_fire:
+  t: A good fire. In this room Sir Hector was not allowed to count the coals.
+on look wireless:
+  t: A five-valve set. They were listening to it at nine o'clock, I hope? Then they heard the time signal.
+  cordelia: Oh, nobody listens to it, Mr. Tessel. We just have it on. Mrs. Pettigrew has the one that's listened to.
+on use wireless:
+  voice: ...and that concludes the talk on turnips. This is 2LO, the London station of the British Broadcasting Company.
+  t: Turnips. And people say there is no crime in England.
+on look cordelia:
+  t: Lady Cordelia. She was on the stage before she married. It is not certain that she has left it.
+on look carrow:
+  t: Captain Miles Carrow. A decorated airman, and somebody's idea of a handsome one. His boots do not match the rest of him.
+  if !boots
+    set boots
+    t: They are wet, monsieur, and there is a pansy on the left one.
+    carrow: Went for a walk. In the garden. Fresh air, what?
+    t: In a fog.
+    carrow: ...Fresh fog.
+on talk cordelia:
+  ask:
+    "Where were you at nine o'clock, madame?" once:
+      cordelia: Here, by the fire, with the Captain. The clock struck nine, and I said "There goes Hector's tonic".
+      cordelia: And then the Captain went out to look for his cigarette case. He was gone for simply ages.
+      carrow: Cordelia!
+      cordelia: Well, darling, you were.
+    "Was yours a happy marriage?" once:
+      cordelia: It was a punctual one. Breakfast at eight, affection on Sundays. I once kissed him at ten to and he asked me what was wrong.
+    "Who profits by your husband's death?" once:
+      cordelia: I get the house and Ivy gets the money, or the other way about. Mr. Sable has it all in a trust. He's a marvel. One never has to look.
+      t: One never has to look. Yes. I see.
+    "Did Mr. Sable come up to say good night?" once:
+      cordelia: No, he put his head in on Hector on his way out. He always does. So thoughtful. So punctual.
+      set goodnight
+      if lab
+        t: On his way out. And the tonic was standing on the desk? Or was it not yet poured?
+        cordelia: How should I know? I expect the clocks know.
+    "Forgive the intrusion, madame.":
+      end
+on talk carrow:
+  if capt
+    carrow: You won't tell the squadron, will you? Eight feet. With a rest!
+  else
+    ask:
+      "Where were you when he died, Captain?":
+        carrow: Billiard-room. Knocking a few about. Alone.
+        t: There is no billiard-room.
+        carrow: That's why I was alone.
+      "You are an excellent shot, I suppose?" once:
+        carrow: Seven Fokkers, old boy. Three of them on purpose.
+      "You owe Sir Hector money, perhaps?" once:
+        carrow: Everybody owed Hector money. He'd bought up all my markers. Two thousand. He was going to call them in at Christmas. As a present, he said.
+      "You carry a revolver, Captain?":
+        carrow: Used to. Lost it. Ages ago. Haven't seen it since... since I last saw it.
+        t: One always throws things into the river. And there is always somebody at low tide.
+        set p_river
+      "Good evening, Captain.":
+        end
+on show revolver to carrow:
+  if capt
+    carrow: Put it away, there's a good chap.
+  else
+    carrow: Ah. Yes. That'd be... M.C. Lots of chaps are M.C. There's a whole medal.
+    t: You stood in the flower bed. You saw the top of his head above the chair. And you fired.
+    carrow: All right! I did it! I shot him! I shot old Hector, and I'd do it again, only I feel sick.
+    cordelia: Miles! You did that for me?
+    carrow: Well, partly for you. Partly for the two thousand.
+    t: Calm yourself. You shot a clock. You missed him by eight feet.
+    carrow: ...Eight feet?
+    t: And he was dead already. When did you fire?
+    carrow: Eight minutes to nine. By my wrist-watch. It was a good watch, it went over the lines with me. But it must have packed up, because all the clocks here said twelve past.
+    t: Your watch is an honest watch, Captain. I wish to meet more like it.
+    set capt
+    note n_capt
+    cordelia: He missed. Oh, Miles. How like you.
+on show revolver to cordelia:
+  cordelia: How horrid. It's dripping on the carpet.
+on show carbon to cordelia:
+  cordelia: Forty thousand pounds? Missing? But Mr. Sable sends us such beautiful statements. In green ink.
+on look parrot:
+  t: An Amazon parrot, of a certain age. The brass plate says "The Commodore".
+on talk parrot:
+  if parroted
+    parrot: Drink it up, Sir Hector! Punctual to the minute! Raaark!
+  else
+    parrot: Raaark! Time and tide! Who's a pretty clock?
+    cordelia: He lives in the study. Stokes brought him up after the bang. He was simply shrieking.
+    t: Then he was there. He saw everything, and he can talk. He is the best witness in the house.
+    parrot: Sweeties! Sweeties for the Commodore!
+on open parrot:
+  t: He has the expression of a bird who is waiting for exactly that.
+on take parrot:
+  t: He would want the window seat.
+on show cake to parrot:
+  parrot: Raaark! Seeds! No!
+  t: Even he will not eat it. The cook would be hurt.
+on show drops to parrot:
+  if parroted
+    parrot: More! Sweeties! Raaark!
+    t: No. You will be ill, and then you will be quoted.
+  else
+    parrot: Sweeties! Raaark! Crunch, crunch.
+    wait 30
+    parrot: Drink it up, Sir Hector! Drink it while it's fresh! Punctual to the minute! Raaark!
+    t: That is not Sir Hector's voice. Nor is it a butler's.
+    set parroted
+    note n_parrot
+    sound click
+    t: And what has he let fall, to make room for the sweet? A little brass key!
+    get key
+    t: You are a thief, Commodore, and I am much obliged to you.
+
+# ================================================================ the kitchen
+room kitchen "The kitchen" kitchen house
+  walk 20:98-140 296:98-140
+  start 34,122,right
+  hot kit_out "door" 0,16,20,100 at 28,122,left exit
+  hot pans "pans" 38,14,54,24 at 70,100,up
+  hot kit_kettle "kettle" 82,38,20,16 at 96,100,up
+  hot range "range" 36,54,76,36 at 74,100,up
+  hot kit_clock "kitchen clock" 132,14,22,22 at 142,98,up
+  hot tin "red tin" 230,38,13,14 at 236,100,up
+  hot dresser "dresser" 173,8,80,80 at 212,100,up
+  hot horn "wireless" 262,24,32,38 at 270,102,up use
+  hot table "table" 104,84,122,26 at 164,130,up
+  who pettigrew 252,120,left at 222,130,right
+  fx fire 73,72,8
+on enter kitchen:
+  if !in_kit
+    set in_kit
+    pettigrew: Another one! Wipe your feet. I've had policemen through here all night, eating.
+on walk kit_out:
+  goto hall 286,108,down
+on open kit_out:
+  goto hall 286,108,down
+on look kit_out:
+  t: Up the back stairs to the hall.
+on look pans:
+  t: Four copper pans, in order of size. There is good in this woman.
+on look range:
+  t: It has been burning since Queen Victoria. So have some of the sauces.
+on look kit_kettle:
+  t: It is singing. In B flat, I think.
+on look kit_clock:
+  t: Eleven minutes past ten. Correct, now.
+  pettigrew: It's a good clock, that. Never been wrong in twenty years. Not like SOME, naming no names, British Broadcasting Company.
+on look tin:
+  t: "RAT POISON", with a skull. It smells... of icing sugar.
+  set seen_tin
+on open tin:
+  t: White powder. I touch one grain with my tongue. A detective must... Mm. Icing sugar, without question.
+  set seen_tin
+on take tin:
+  pettigrew: You leave that be!
+on look dresser:
+  t: Blue and white china, enough for a family that speaks to one another.
+on look horn:
+  t: An old crystal set with a horn. There is a chair in front of it, and a cushion on the chair.
+on use horn:
+  pettigrew: Don't you touch my knobs! It took me since Easter to find that station.
+on look table:
+  t: Scrubbed white. A bowl, a jug, two tomatoes, and the rest of the seed cake. Nobody has touched it. Not even the policemen.
+on take table:
+  t: I dined at seven. I shall breakfast at seven. In between there is only cocoa.
+on look pettigrew:
+  t: Mrs. Pettigrew, the cook. She holds the spoon as Napoleon held the cavalry: ready.
+on talk pettigrew:
+  if cook
+    ask:
+      "You heard the wireless at nine o'clock?" if !f_pips:
+        sub pips
+      "What will you do now, madame?":
+        pettigrew: Her ladyship's asked me to stop on. And she eats. She had three helpings of the inquest.
+      "Good night, Mrs. Pettigrew.":
+        end
+  else
+    ask:
+      "You baked a seed cake for Sir Hector." once:
+        pettigrew: What if I did? Cooks do. There's no law.
+      "Were you fond of Sir Hector?" once:
+        pettigrew: Twenty-two years I cooked for that man, and on Monday he gives me notice. Says he'll live on tinned soup. TINNED SOUP.
+        t: Madame, I understand you perfectly.
+      "Scotland Yard has examined your cake, madame." if cakelab & !cook:
+        sub cakeown
+        end
+      "What is in the red tin?" if seen_tin:
+        pettigrew: It says on it, doesn't it? Rat poison. Can't you read?
+        t: It says so, yes.
+      "I shall not keep you.":
+        end
+on show cake to pettigrew:
+  if cook
+    pettigrew: Don't. I could die of shame.
+  elif !cakelab
+    pettigrew: You... you haven't eaten any, have you? No. No reason. Only asking.
+    t: Now why should she ask that? I think Miss Crumb must look at this cake.
+  else
+    sub cakeown
+sub cakeown:
+  t: Miss Crumb has examined your cake, madame.
+  pettigrew: Oh, my stars. All right! I did it! Tinned soup, he said! So I took down the rat poison and I shook it on till it was white!
+  pettigrew: And he's dead, and I've killed him, and me a chapel woman!
+  t: He did not touch it. And what did you shake on it, Mrs. Pettigrew?
+  pettigrew: The rat poison! Out of the red tin! Where I keep the icing sugar, so the footman won't... find... it.
+  wait 30
+  pettigrew: Oh.
+  t: You have tried to murder a man with icing sugar. I do not believe there is a law against it. Only a school.
+  set cook
+  note n_cook
+  sub pips
+sub pips:
+  t: At nine o'clock, madame, you were here?
+  pettigrew: Where else? With the wireless on, for the pips. Six pips, nine o'clock. And do you know what time it was by that clock?
+  pettigrew: TWENTY PAST. Twenty minutes late, the B.B.C.! I've written to them. You can post it, if you're going out.
+  get bbc
+  set f_pips
+  set p_studio
+  t: Madame, I shall treasure it. The time signal comes from Greenwich. It is the one thing in England that is never late.
+
+# ================================================================ the Halcyon Club
+room club "The Halcyon Club, Soho" club club
+  walk 8:114-140 130:106-140 304:106-140
+  start 288,126,left
+  hot club_out "way out" 304,40,16,104 at 296,124,right exit
+  hot stagedoor "stage curtain" 118,12,16,74 at 130,108,up exit
+  hot bar "bar" 8,62,112,38 at 64,118,up
+  hot bottles "bottles" 18,12,96,50 at 64,118,up
+  hot drums "drums" 148,46,46,36 at 170,108,up
+  hot piano "piano" 238,40,48,42 at 244,108,up
+  hot fan "peacock fan" 134,4,100,40 at 200,112,up
+  hot club_table "table" 128,96,44,40 at 176,130,left
+  hot club_table2 "table" 240,100,44,40 at 236,130,right
+  who gus 226,82,right at 232,108,up
+  who ivy 200,82,right at 204,108,up
+  who moule 92,116,right at 118,122,left
+  who lawes 40,122,right at 66,128,left
+  fx steam 60,86
+  fx lamp 150,105
+  fx lamp 262,109
+  fx spot 0,0
+on enter club:
+  if !in_club
+    set in_club
+    ivy: ...and that was "You Were Late, But So Was I". Thank you, darlings. All four of you.
+on walk club_out:
+  goto map
+on walk stagedoor:
+  if !metivy
+    ivy: That's my dressing-room, darling. You might say good evening first.
+  else
+    goto dressing
+on open stagedoor:
+  t: One goes through it, or one does not.
+on look stagedoor:
+  t: A purple curtain, and behind it a passage that smells of powder and sandwiches.
+on look club_out:
+  t: The street, the fog, and Miss Bell with the engine running.
+on look bar:
+  t: Four stools, of which Dr. Moule has the exclusive use.
+on use bar:
+  t: Cocoa? They looked at me as if I had asked for a hymn.
+on look bottles:
+  t: All the colours of the railway map of Belgium.
+on look drums:
+  t: The drummer has gone home. I believe the music has not noticed.
+on look piano:
+  t: An upright. In this place it is the only thing that is.
+on use piano:
+  t: I know one piece, and it is the anthem of the canton of Neuchatel.
+on look fan:
+  t: Very modern. It is either a sunrise, or a peacock, or a railway accident.
+on look club_table:
+  t: A small lamp, a small glass, a small bill, I do not think.
+on look club_table2:
+  t: Somebody has left the wrapper of a bunch of violets. Folded in four, with sharp corners.
+on look gus:
+  t: Mr. Augustus Lamont. He plays on both sides of the beat, and never once treads on it.
+on look ivy:
+  t: Miss Ivy Marchbanks. The bills outside call her Dolly Dare. She has been crying, and has painted over it very well.
+on look moule:
+  t: Dr. Crispin Moule. He is looking at the bottle with one eye, and for it with the other.
+on look lawes:
+  t: Mrs. Lawes. Curls like a waterfall, green spectacles, a pullover in the Fair Isle taste, a cigarette, and a gin.
+  | t: She misses nothing. If the Yard had two of her, I should be out of work.
+on take lawes:
+  lawes: You'll have to buy me a drink first, love.
+on use lawes:
+  t: One does not use Mrs. Lawes. One consults her.
+on talk lawes:
+  if !met_lawes
+    set met_lawes
+    lawes: Hello, love! Sit yourself down. You look like a man who's lost a murderer.
+    t: Madame, how did you know?
+    lawes: I'm Mrs. Lawes. I've had that stool since the Armistice. You see everything from here, except the clock, and who wants to?
+  ask:
+    "What would you do in my place, madame?":
+      sub lawes_hint
+    "Did you see Mr. Sable come in tonight?" once:
+      lawes: Him with the violets? Couldn't miss him, love. Stood in that doorway a good two minutes, looking at his watch.
+      lawes: Then the pips go, and in he sails, bang on nine, as if he'd only just got here. Now who waits OUTSIDE a bar?
+      t: A man who wishes to be seen at nine, and not at two minutes to.
+      lawes: That's what I said to my gin.
+    "What is it that you are drinking?" once:
+      lawes: Gin. And before you ask, the other hand's a cigarette. I like to keep balanced.
+      t: And that glass, there?
+      lawes: That's gin and all. That one's for emergencies.
+    "That is a magnificent pullover." once:
+      lawes: Fair Isle, love. The Prince of Wales has got one. Mine's better, mine's got lilac in it.
+      t: I counted the rows. It is perfectly regular. I am moved.
+    "What do you think of the Doctor?" if !doc once:
+      lawes: Him next to me? He's been trying to light the ashtray. He's dropped his eye-glass somewhere, and he won't say where. Funny, that.
+    "Your health, Mrs. Lawes.":
+      lawes: Cheers, love! Mind how you go.
+      end
+sub lawes_hint:
+  if slow
+    lawes: You've set your trap, love. Go and tell that Inspector to round 'em all up. I'd give a week's gin to see it.
+  elif !lab
+    if gotdrops
+      lawes: You've got the pear drops? Then what are you doing here? Give 'em to that girl under Scotland Yard, with the glass.
+    else
+      lawes: Your girl at the Yard wants pear drops, doesn't she? Tell the chemist the truth. It's a horrible truth. It'll work.
+  elif !doc
+    lawes: Whose eye-glass is that you found, behind the chair? Show it to the feller on my left. Go on. I'll hold his drink.
+  elif !cakelab
+    lawes: I'd have that cake looked at, love. Nobody's that generous with icing.
+  elif !gotgun
+    lawes: You want to know what went in the river? Ask who's paddling in it. And take her that cake, now you know it's safe.
+  elif !capt
+    lawes: M.C. on a revolver, and a Captain Miles Carrow in the drawing-room. I'm only on my third and I can see that one.
+  elif !cook
+    lawes: Show the cook her own cake. She'll cry, and then she'll talk. Everybody does, over cake.
+  elif !hasorder
+    lawes: That clock man'll want his poorly clock back. And he'll want to see you can tell the time. Use that lovely watch of yours.
+  elif !f_shot
+    lawes: That poor lad on the doorstep, he's perished. Give him something hot and he'll tell you anything.
+  elif !f_bell
+    lawes: Old Dole up the tower? You'll have to SHOUT, love. They've got a big red trumpet at the B.B.C., I've heard it on the wireless.
+  elif !f_said | !seen_book
+    lawes: What time does that lawyer SAY he went? And what's it say in the butler's book? Put the two together.
+  elif !f_taxi
+    lawes: Bert Noakes, down the shelter. He'll want his silly question answered. You're a railway man, aren't you? Look it up!
+  elif !f_elsie
+    lawes: There's always a housemaid, love, and she always saw it. Look under things. And take something hot.
+  elif !twenty
+    lawes: You've got all your times wrote down? Go and say it out loud to that girl with the taxi. It's how I do the crossword.
+  elif !match
+    lawes: Get that lawyer out of his chair and have a go on his typewriter. Your Freddie does a lovely duchess. Then put your two letters side by side.
+  elif !ink
+    lawes: Somebody signed for that poison. Take your nice certificate to the chemist, and then look for who writes in the same ink. Green, I shouldn't wonder.
+  elif !hasbonds
+    lawes: He's off, isn't he? They're always off. I'd have a look in his hat, and then I'd have a look at Victoria. And he's daft about the time of that train.
+  else
+    lawes: You know who, you know how, you know when. So now do it back to him, love. Get that clock man to make the house slow.
+    t: Madame, that is diabolical.
+    lawes: That's the gin.
+on show watch to lawes:
+  lawes: Ooh, lovely. Is it nearly last orders?
+  t: It is not.
+  lawes: Then it's a very good watch.
+on show cocoa to lawes:
+  lawes: COCOA? In here? Put it away, love, people are looking.
+on show report to lawes:
+  lawes: Cyanide in his tonic. You see, that's what comes of not sticking to gin.
+on show drops to lawes:
+  lawes: Go on then, one for the bus.
+on show cake to lawes:
+  lawes: Not with gin, love. It's cake OR gin. I decided that years ago.
+on show monocle to lawes:
+  lawes: That's never yours. Try him next to me. He's just said good evening to the coat stand.
+on show card to lawes:
+  lawes: "Punctual to the minute." Ooh, he knows how to turn a girl's head, doesn't he.
+on show revolver to lawes:
+  lawes: Not at the bar, love. They're funny about it.
+
+on talk gus:
+  ask:
+    "What do you call this kind of music?" once:
+      gus: Tonight, sir? I call it Thursday.
+    "Do you keep an eye on the time, Mr. Lamont?" once:
+      gus: Got to, sir. We go out live on the wireless, Thursdays, at nine. So I start the set on the Greenwich pips.
+      gus: One, two, three, four, five, SIX, and Miss Dolly comes in. If I'm late, all England knows it.
+      t: Then you will know who came in at that moment.
+      gus: Mr. Sable, sir, with violets. Just as the last pip went. Front table. He bowed to everybody. You'd have thought he wanted to be looked at.
+      set gus_nine
+    "How is Miss Ivy bearing up?" once:
+      gus: Singing, sir. Some folk take a drink. She takes it up a tone.
+    "Pray continue.":
+      end
+on talk ivy:
+  set metivy
+  ask:
+    "I am sorry about your father, mademoiselle." once:
+      ivy: So am I, that's what's so silly. We'd not had a civil word since the Armistice.
+      ivy: He timed my bedtime stories, Mr. Tessel. With a stop-watch. But he did tell them.
+    "You were here at nine o'clock?" once:
+      ivy: On this stage, going out to the nation. You can write to the B.B.C.
+      t: Somebody already has.
+    "What do you know of Mr. Sable?":
+      ivy: Uncle Julian? He looks after the trust. He's never missed a Thursday. Violets, on the stroke of nine. "Punctual to the minute", he says. Every single time.
+      if parroted
+        t: "Punctual to the minute." Does he indeed. I know a parrot who says the same.
+      else
+        t: "Punctual to the minute." A good phrase. I must remember where I hear it.
+      set p_office
+    "Did your father know that you sing here?" once:
+      ivy: He found out on Sunday. He was going to cut me off. Uncle Julian said not to worry, wills take ages, and anything might happen.
+    "Sing, mademoiselle. It is the best thing.":
+      end
+on show carbon to ivy:
+  ivy: Forty thou... But that's all of it. That's everything there was. Oh, Uncle Julian.
+on talk moule:
+  if doc
+    moule: Thirty-one years in medicine. And I couldn't tell he was dead. It's the sort of thing that gets about.
+  else
+    ask:
+      "You examined the body, Doctor.":
+        moule: Stabbed. Poor feller. Plain as the nose on my... where's my drink?
+        t: It is in your hand.
+        moule: So it is. Everything's been a bit of a blur since nine o'clock.
+      "You prescribed Sir Hector's tonic?" once:
+        moule: Quinine, iron, and a touch of strychnine. Harmless! Take it myself. ...Not tonight.
+      "You dined at Carraway Square?" once:
+        moule: Every Thursday. Boiled mutton. And afterwards he shows me his clocks. And then he shows me the letter.
+        t: What letter?
+        moule: Nothing. No letter. Did I say letter?
+      "You do not see very well, Doctor.":
+        moule: Lost my eye-glass. Can't think where. Must be at home. Or somewhere else. Not in the study.
+        t: I did not say the study.
+        moule: No. Nor did I. Good.
+      "To your health, Doctor.":
+        end
+on show monocle to moule:
+  if doc
+    moule: Thank you, I can see quite enough now.
+  else
+    moule: My eye-glass! My dear feller! Where did you...
+    t: On the carpet. Behind Sir Hector's chair.
+    moule: ...Ah.
+    wait 20
+    moule: Eighteen years he held that letter over me. A mistake I made, in '08. A certificate. So tonight I had three brandies and took up the paper-knife.
+    moule: Five past nine by the hall clock. I came up behind him, and I shut my eyes, and I... He never made a sound. I thought, how like Hector. Not even surprised.
+    t: He was dead, Doctor. He had been dead five minutes.
+    moule: Dead? What, before?
+    t: Poisoned. You have stabbed a corpse.
+    moule: But I'm a DOCTOR!
+    t: I should not put it in the advertisement.
+    set doc
+    lose monocle
+    note n_doc
+on show report to moule:
+  moule: Cyanide? In my tonic? But that would take a man in half a minute!
+on show cake to moule:
+  moule: No, no. Never eat on an empty stomach.
+
+# ================================================================ Sir Hector's bedroom
+room bedroom "Sir Hector's bedroom" bedroom house
+  walk 40:104-140 180:104-140 184:126-140 300:126-140
+  start 48,112,down
+  hot bed_out "door" 32,24,28,66 at 48,106,up exit
+  hot alarms "alarm clocks" 72,28,62,15 at 104,106,up
+  hot washstand "washstand" 73,48,54,44 at 100,106,up
+  hot bed_win "window" 134,18,46,58 at 150,108,up
+  hot bed_lamp "lamp" 150,62,16,19 at 160,110,up
+  hot diary_h "diary" 166,76,14,6 at 168,110,up take if !diary
+  hot nighttable "bedside table" 150,82,30,22 at 162,110,up
+  hot yacht "picture of a yacht" 214,24,44,24 at 236,128,up
+  hot pillow "pillows" 200,75,76,12 at 236,128,up
+  hot underbed "under the bed" 188,112,106,12 at 200,130,right talk
+  hot fourposter "bed" 180,8,118,104 at 200,130,right
+  who elsie 172,124,left at 146,126,right if f_elsie
+  fx lamp 158,68
+on enter bedroom:
+  if !in_bed
+    set in_bed
+    t: Seven alarm clocks, and a bed made with a ruler. Even asleep he did not trust himself.
+  if !f_elsie & !sneezed
+    set sneezed
+    wait 14
+    voice: ...tishoo.
+    t: The bed has a cold.
+on walk bed_out:
+  goto hall 192,106,down
+on open bed_out:
+  goto hall 192,106,down
+on look bed_out:
+  t: The landing, and the stairs down to the hall.
+on look alarms:
+  t: Seven of them, one for each day, so that none should be overworked. All right, all in step, all recently touched.
+on take alarms:
+  t: If one were missing he would come back for it.
+on look washstand:
+  t: A bowl, a jug, one towel, one toothbrush, and a sand-glass for timing the toothbrush.
+on look bed_win:
+  t: Fog, and a street lamp trying its best.
+on look bed_lamp:
+  t: The only lamp in the house with a strong bulb. He read the small print in bed.
+on look nighttable:
+  t: One diary, one lamp, one pencil on a chain.
+on open nighttable:
+  t: Three pencils more. No chains. These he must have trusted.
+on look yacht:
+  t: The "Punctuality", his yacht. She sank at her moorings in 1922, exactly at noon.
+on look pillow:
+  t: One is dented and one is new. It is a sad thing to see in a double bed.
+on look fourposter:
+  t: Four posts, a canopy, and a very faint sound of breathing.
+on use fourposter:
+  t: I have my own, thank you, and nobody died of it.
+on look diary_h:
+  t: A pocket diary for 1926, in red leather. It lies open at this week.
+on open diary_h:
+  t: I shall take it with me, and read it like a gentleman.
+on take diary_h:
+  reach
+  get diary
+  t: "Friday. 10.0, Sable, to explain himself. 11.0, Scotland Yard, if he cannot." So!
+  note n_carbon
+on look underbed:
+  if f_elsie
+    t: Dust, neatly swept, and the crumbs of a biscuit.
+  else
+    t: It is dark. There are two eyes in it, and a duster.
+on talk underbed:
+  if f_elsie
+    t: There is nobody there now. I find that I spoke to it anyway.
+  else
+    t: Mademoiselle? You are the housemaid, I think.
+    voice: No I'm not. I'm nobody. There's a murderer about.
+    t: There were four. They have all finished.
+    voice: I'm not coming out. I'm froze stiff and I'm stopping here till Sunday.
+    t: Cold, and frightened. For that there is one remedy, and one only.
+    set p_elsie
+on open underbed:
+  t: One does not drag a lady out by the foot.
+on show cocoa to underbed:
+  if f_elsie
+    t: She has had hers.
+  else
+    t: Here is a cup of hot cocoa, mademoiselle. Swiss. I put it on the carpet, and I look the other way.
+    wait 24
+    voice: ...Is there sugar in it?
+    t: Two spoons.
+    lose cocoa
+    set f_elsie
+    elsie: Oh, that's lovely, that is. I'm Elsie, sir. I do the grates.
+    elsie: I saw him, sir. Mr. Sable. He come out of the study with his hat on, just after Mr. Stokes took the tonic in. He had a little blue bottle and he was wiping it on his hanky.
+    elsie: He says "Good night, Elsie", and he looks at the clock, and he smiles. He never smiles!
+    t: And at what time was this?
+    elsie: Well, that's what's funny. Hall clock said ten to nine. But I'd only just looked at mine, up in the attic, and it was half past eight. It's only a tin one, sir. Two and eleven.
+    t: And who winds yours?
+    elsie: I do! Mr. Finch don't come up to the attic. Nobody does.
+    t: Mademoiselle, your tin clock is worth all the others in the house.
+    note n_elsie
+    note n_tonic
+on look elsie:
+  t: Elsie, the housemaid. She has cocoa on her nose, and a very good memory.
+on talk elsie:
+  ask:
+    "Would you say all that again, before everybody?":
+      elsie: In front of HIM? ...If you're there, sir. And if there's cocoa.
+    "What did Sir Hector pay you, Elsie?" once:
+      elsie: Nine shillings, sir, and he stopped me tuppence every time I was late. He stopped me tuppence today, and I wasn't!
+      t: No. You were the only person in the house who was not early.
+    "Are you quite warm now?":
+      elsie: Yes thank you, sir.
+      end
+on show cocoa to elsie:
+  elsie: I couldn't, sir, I'm full to the top.
+
+# ================================================================ St. Barnabas
+room belfry "St. Barnabas: the belfry" belfry bells
+  walk 56:106-140 228:106-140 232:124-140 306:124-140
+  start 60,130,right
+  tint d0d4f0
+  hot bel_out "ladder" 4,102,56,36 at 58,128,left exit
+  hot bel_moon "window" 24,2,56,86 at 66,108,up
+  hot bel_win2 "window" 240,2,56,64 at 256,126,up
+  hot barnaby "Old Barnaby" 126,18,72,56 at 162,112,up
+  hot bellbook "bell book" 82,76,26,8 at 104,110,up open
+  hot bellrope "bell rope" 109,20,7,80 at 118,110,up
+  hot bellrope2 "bell rope" 207,20,7,80 at 206,110,up
+  hot works "clockwork" 236,66,68,56 at 262,126,up
+  hot pigeons "pigeons" 46,76,26,10 at 66,108,up
+  hot lantern "lantern" 97,62,10,14 at 104,110,up
+  who dole 192,118,left at 160,122,right
+  fx lamp 101,69
+  fx motes 160,60
+on enter belfry:
+  if !in_bel
+    set in_bel
+    t: One hundred and ninety-one steps. I counted, so as to have something to be angry with.
+    dole: EH? WHO'S THERE? SPEAK UP!
+on walk bel_out:
+  goto map
+on use bel_out:
+  goto map
+on look bel_out:
+  t: One hundred and ninety-one steps, downwards. They are shorter.
+on look bel_moon:
+  t: Above the fog there is a moon, and all the stars. London has simply not been told.
+on look bel_win2:
+  t: Roofs, chimneys, and the tops of the lamps, like buoys in a sea.
+on look barnaby:
+  t: "BARNABY. 1788. I NEVER LIED." Three tons of bronze, and an excellent character.
+on use barnaby:
+  t: To strike him between the hours would be a kind of perjury.
+on look bellrope:
+  t: The rope for the hours.
+on use bellrope:
+  dole: YOU LEAVE THAT BE! FIVE PARISHES GO TO BED BY THAT!
+on look bellrope2:
+  t: The rope for weddings. It is the less worn of the two.
+on use bellrope2:
+  t: Nobody has been married. I should have heard.
+on look pigeons:
+  t: Three. They leave at the quarter, and come back at the twenty past. I have a high opinion of them.
+on take pigeons:
+  t: They are employed here.
+on look lantern:
+  t: A paraffin lantern, trimmed this evening.
+on look works:
+  t: The clock that drives the bell. Iron, brass, goose grease. There is a pencil mark for every day since the Coronation.
+on look bellbook:
+  if f_bell
+    t: "Thurs. 18th. 9.0 p.m., Barnaby and Greenwich together." In a very firm hand.
+  else
+    dole: OI! THAT'S PRIVATE, THAT IS! PARISH PROPERTY!
+    t: Monsieur, I only wish...
+    dole: FISH? IT'S THURSDAY!
+on open bellbook:
+  if f_bell
+    t: I have read it. It is a very moving document.
+  else
+    dole: OI! HANDS OFF! ASK FIRST!
+    t: I AM asking.
+    dole: MASKING? WHAT'S MASKING?
+on look dole:
+  t: Ezra Dole, sexton. Sixty years beside a three-ton bell. He hears nothing smaller.
+on talk dole:
+  if f_bell
+    dole: NO NEED TO SHOUT! I KNOW, I KNOW, YOU'VE GOT YOUR TRUMPET!
+    t: Then I shall only bow, monsieur.
+  else
+    ask:
+      "Is your bell correct, monsieur?":
+        dole: SMELL? THAT'S THE PIGEONS!
+      "At what time did it strike tonight?":
+        dole: BIKE? YOU'LL NEVER GET A BIKE UP HERE!
+      "Do you keep a record of the hours?":
+        dole: FLOWERS? THEY'RE DOWNSTAIRS, BY THE FONT!
+      "It is no use.":
+        dole: GOOSE? AT CHRISTMAS, IF I'M SPARED!
+        t: I should need a voice like the Day of Judgment. Or the loan of one.
+        set p_studio
+        end
+on show trumpet to dole:
+  t: MONSIEUR DOLE! IS YOUR BELL CORRECT?
+  wait 16
+  dole: Well, there's no call to SHOUT.
+  dole: Correct? Barnaby? Every night at nine I ring up Greenwich, and they hold the instrument to the clock, and I feel it through my teeth.
+  dole: Then I pull. Never been out by more than a second since the old King died. Here, it's in the book. Thursday, nine o'clock: "together".
+  t: SO IF A CONSTABLE HEARD A SHOT SEVEN MINUTES AFTER THE THREE-QUARTERS...
+  dole: Then it was eight minutes to nine, and I'd swear it on Barnaby. I felt that bang. I thought it was my knee.
+  set f_bell
+  note n_bell
+  lose trumpet
+  t: He has kept the trumpet. He says it is to talk to his wife. I shall send the B.B.C. five shillings.
+on show watch to dole:
+  dole: NICE! IS IT RIGHT?
+  t: Monsieur, it is the only thing you have said tonight that has hurt me.
+
+# ================================================================ Savoy Hill
+room studio "The B.B.C., Savoy Hill: Studio One" studio none
+  walk 34:104-140 120:104-140 300:114-140
+  start 46,112,right
+  hot stu_out "studio door" 30,28,28,66 at 46,108,up exit
+  hot livesign "red lamp" 34,13,20,13 at 46,108,up
+  hot engineers "engineers' window" 76,26,56,37 at 104,108,up
+  hot stu_clock "studio clock" 150,18,20,20 at 160,108,up
+  hot thunder "thunder sheet" 99,64,47,34 at 126,108,up use
+  hot coconuts "coconuts" 60,92,24,8 at 72,126,up use
+  hot gravel "tray of gravel" 100,94,18,7 at 108,126,up use
+  hot trumpet_h "speaking-trumpet" 86,91,13,9 at 92,126,up take if !tooktrumpet
+  prop trumpet_p 92,100,121 if !tooktrumpet
+  hot mike "microphone" 156,72,24,52 at 148,126,right
+  hot grand "piano" 204,56,90,54 at 236,118,up use
+  hot stu_plant "aspidistra" 258,88,42,48 at 252,132,right
+  who vane 200,126,left at 142,128,right
+  fx red 44,19
+on enter studio:
+  if !in_stu
+    set in_stu
+    vane: Sssh!
+    t: The red lamp is lit. The whole of England is listening, and I have a squeak in my left shoe.
+on walk stu_out:
+  goto map
+on open stu_out:
+  goto map
+on look stu_out:
+  t: It is padded, so that when one slams it nobody is offended.
+on look livesign:
+  t: While it is red one must not cough. I have never wanted to cough so much.
+on look engineers:
+  t: Behind the glass the engineers make signs. Either the voltage is too high, or they would like some tea.
+on look stu_clock:
+  t: Twenty-seven minutes past ten. It is driven by electricity, directly from Greenwich. I could look at it all evening.
+on look thunder:
+  t: A sheet of iron, for thunder. They have also a tray for gravel, and coconuts for horses. So this is what goes on inside the wireless.
+on use thunder:
+  sound bong
+  vane: Sssh! You've just rained on the Shipping Forecast!
+on look coconuts:
+  t: One horse, unassembled.
+on use coconuts:
+  sound steps
+  t: Clip. Clop. ...It is a small horse, but it has spirit.
+on look gravel:
+  t: For footsteps. The steps of a murderer, or of the Vicar; the gravel makes no distinction.
+on use gravel:
+  sound steps
+  t: I walk with two fingers to Tunbridge Wells and back.
+on look trumpet_h:
+  t: A great red speaking-trumpet, for crowds and storms. One could be heard in it by the deaf.
+on take trumpet_h:
+  if !f_bbc
+    vane: ...no... don't... props...
+    t: He has almost no voice at all, but his eyebrows are very clear.
+  else
+    reach
+    get trumpet
+    set tooktrumpet
+    vane: Do bring it back. It's the Cup Final on Saturday, and that's the entire crowd.
+on look mike:
+  t: The microphone. They call it the meat-safe. One speaks to it as to a bishop.
+on talk mike:
+  t: Good evening, England. It is ten twenty-seven. Go to bed.
+  vane: Sssh!
+on look grand:
+  t: A concert grand, for the Interval. There is a notice: "NO JAZZ BEFORE NINE".
+on use grand:
+  sound note
+  t: One note, A. It is in tune. I expected no less.
+on look stu_plant:
+  t: An aspidistra. It is here for the acoustics. Mine at home will be jealous.
+on look vane:
+  t: Mr. Aubrey Vane, the announcer. He wears evening dress to speak to people who cannot see him. That is civilisation.
+on talk vane:
+  if f_bbc
+    ask:
+      "Is it true that you are never late?":
+        vane: One dare not be. If I say good night at a minute past twelve, half of Surrey writes in.
+      "How many people listen to you, monsieur?" once:
+        vane: Two million. I try to think of them as one person, called Mildred.
+      "Good night, Mr. Vane.":
+        vane: Good night, everybody. ...I beg your pardon. Good night.
+        end
+  else
+    vane: ...can't... voice... gone... News... half past ten...
+    t: You have lost your voice! And in three minutes you must read the News to the nation.
+    vane: ...frog...
+    t: He needs something for the throat.
+on show drops to vane:
+  if f_bbc
+    vane: No more, thank you. I sound like an oboe as it is.
+  else
+    vane: ...pear?... Mmm. Mmmm. MMMMM. Good evening, everybody!
+    vane: My dear sir! You have saved the News! Is there anything, anything at all, the British Broadcasting Company can do for you?
+    t: One question. At nine o'clock tonight: were your pips late?
+    vane: LATE? The pips? They come down a wire from the Astronomer Royal, sir! They could no more be late than Wednesday could!
+    if bbc
+      t: Then you should see this letter, from a Mrs. Pettigrew.
+      vane: "What do we pay ten shillings for?" Oh, dear lady. I shall frame it. But if her clock said twenty past, sir, then her clock was twenty minutes fast.
+      lose bbc
+    else
+      vane: If any clock told you so, then that clock was wrong.
+    set f_bbc
+    note n_bbc
+    vane: And do borrow whatever you like from the noises table.
+on show bbc to vane:
+  if f_bbc
+    vane: We've had four thousand like it.
+  else
+    vane: ...pips... never... late... voice...
+    t: I see that he is indignant, but I cannot use it as evidence. First we must find his voice.
+on show cocoa to vane:
+  vane: ...milk... no... worse...
+  t: Of course. For a singer or an announcer, never milk.
+
+# ================================================================ the cabmen's shelter
+room shelter "The Cabmen's Shelter, Hyde Park Corner" shelter street
+  walk 18:104-140 56:104-140 60:128-140 256:128-140 260:108-140 306:108-140
+  start 26,112,right
+  hot she_out "door" 8,26,30,72 at 26,108,up exit
+  hot she_win "window" 56,22,48,34 at 50,108,right
+  hot she_win2 "window" 194,22,48,34 at 180,130,up
+  hot rules "rules" 112,22,32,34 at 128,130,up
+  hot mugs "mugs" 148,24,42,12 at 168,130,up
+  hot sauces "sauces" 148,36,40,13 at 168,130,up
+  hot stove "stove" 258,54,54,50 at 280,112,up
+  hot sausages "sausages" 288,46,20,8 at 290,112,up
+  hot teapot "teapot" 128,83,22,14 at 138,130,up
+  hot dominoes "dominoes" 151,93,30,7 at 166,130,up
+  hot shetable "table" 62,90,188,34 at 160,130,up
+  who noakes 206,96,left at 190,130,up
+  fx fire 280,88,16
+  fx steam 272,40
+on enter shelter:
+  if !in_she
+    set in_she
+    noakes: Shut that door! You're letting the fog out.
+on walk she_out:
+  goto map
+on open she_out:
+  goto map
+on look she_out:
+  t: Back to the fog, and to Miss Bell. She will not come in; she says that they cheat.
+on look she_win:
+  t: The cabs are drawn up in a line outside, like cows at a gate.
+on look she_win2:
+  t: Gingham curtains. Somebody's wife has been here, once.
+on look rules:
+  t: "NO GAMBLING. NO DRINK. NO POLITICS." Under it, in pencil: "NO POINT."
+on look mugs:
+  t: Five mugs, five owners. One has no handle. I expect there is a story.
+on look sauces:
+  t: Six bottles of brown sauce, all different, all the same.
+on look stove:
+  t: It roars like a locomotive, and I feel at once more cheerful.
+on look sausages:
+  t: Two sausages, waiting for the end.
+on take sausages:
+  noakes: You'll lose that hand.
+on look teapot:
+  t: The tea is the colour of a saddle.
+on take teapot:
+  t: I have my own cocoa, and my own stomach.
+on look dominoes:
+  t: Double six, six-three, three-three... He is winning. He is also playing alone.
+on use dominoes:
+  noakes: It's not your go.
+on look shetable:
+  t: The oilcloth has been wiped so often that the squares are coming off.
+on look noakes:
+  t: Mr. Albert Noakes, thirty years a cabman. The coat is holding up very well. I cannot see how one would take it off.
+on talk noakes:
+  ask:
+    "Did you drive a gentleman from Carraway Square tonight?" if !f_taxi:
+      noakes: I might have. I've got every waybill for the rank here, in my coat. And they stop there. Confidential, that is.
+      if !bet
+        t: Miss Bell sent me.
+        noakes: Freddie did? Hm. Tell you what. Me and Charlie's had a bet on since August, and nobody can settle it.
+        noakes: What time's the FIRST TRAIN OUT OF CREWE of a morning? You tell me that, and I'll show you anything you like.
+        set bet
+        t: Crewe! Monsieur, you do not know what you have asked. I have the very book. At home.
+    "The first train out of Crewe..." if bet & !f_taxi:
+      ask:
+        "It is the 5.12, for Holyhead." if crewe:
+          noakes: Five twelve! Holyhead! HA! I KNEW it! That's half a crown Charlie owes me!
+          noakes: You're a gentleman. Here we are. "8.31, Carraway Square to the Halcyon Club. One gent, violets. Twenty-seven minutes, thick fog."
+          t: Eight thirty-one. By what clock?
+          noakes: By my watch, that I set at Paddington every day. Funny feller. Sat there with his own watch in his hand the whole way. Tipped me ten per cent, to the farthing.
+          get waybill
+          set f_taxi
+          note n_taxi
+          end
+        "It is the 4.45, for London.":
+          noakes: Is it? You don't look sure.
+          t: I am not sure. It is a horrible sensation. I must look it up.
+          end
+        "It is the 6.00, for Manchester.":
+          noakes: That's what Charlie says. And Charlie's an idiot.
+          end
+        "I must look it up.":
+          noakes: You do that. I'm not going anywhere. I can't, in this coat.
+          end
+    "What was the gentleman like?" if f_taxi:
+      noakes: Clean. Horrible clean. He wiped my seat before he sat on it, and then he wiped it after.
+    "Is Miss Bell a good driver?" once:
+      noakes: Freddie? She's never hit nothing. Mind you, that's because everything gets out of the way.
+    "Good night, Mr. Noakes.":
+      end
+on show cake to noakes:
+  noakes: Icing? In here? You want to get me talked about?
+
+# ================================================================ Ivy's dressing-room
+room dressing "Behind the curtain at the Halcyon" dressing club
+  walk 36:102-140 246:102-140 250:128-140 300:128-140
+  start 50,112,right
+  hot dre_out "door" 34,22,28,68 at 50,106,up exit
+  hot bills "playbills" 70,16,26,68 at 84,106,up
+  hot bill2 "playbill" 264,18,26,32 at 244,108,right
+  hot lookglass "looking-glass" 116,14,60,50 at 146,108,up
+  hot violets_h "violets" 168,50,14,17 at 172,108,up
+  hot card_h "card" 158,61,9,7 at 164,108,up take if !card
+  prop card_p 162,68,1 if !card
+  hot greasepaint "pots and paints" 112,56,18,10 at 122,108,up
+  hot stool "stool" 136,84,20,19 at 146,110,up
+  hot dressingtable "dressing-table" 108,66,76,30 at 146,108,up open
+  hot frocks "frocks" 196,24,64,72 at 228,106,up
+  hot gramophone "gramophone" 260,64,46,38 at 250,128,right use
+  hot trunk "trunk" 256,102,42,24 at 250,130,right open
+  who olga 214,122,left at 184,126,right
+  fx lamp 146,40
+on enter dressing:
+  if !in_dre
+    set in_dre
+    olga: Halt! Who comes to the chamber of the artiste?
+    t: Anatole Tessel, madame, of Neuchatel.
+    olga: Olga Petrovna Romanoffskaya. Of all the Russias. And Bermondsey.
+on walk dre_out:
+  goto club 130,110,down
+on open dre_out:
+  goto club 130,110,down
+on look dre_out:
+  t: Back to the music.
+on look bills:
+  t: "DOLLY DARE, the Girl Who Is Never Flat." It is a bold thing to put in print.
+on look bill2:
+  t: "GUS LAMONT AND HIS THURSDAY MEN." There was a Friday, but he resigned.
+on look lookglass:
+  t: Fourteen lamps, and all of them are pointing at me. I see every one of my years, in order.
+on look violets_h:
+  t: Violets, tonight's. Beside them last week's, pressed; and the week's before. He has never missed.
+on take violets_h:
+  olga: You take flowers from orphan? Tonight?
+on look card_h:
+  t: The card that came with the violets.
+on take card_h:
+  reach
+  get card
+  t: "To Dolly. Punctual to the minute. J." And in what ink? In green!
+  olga: Always green. In Russia only the police write in green.
+on look greasepaint:
+  t: Carmine, rouge, and something called "Moonlight on the Nile". It is grey.
+on look stool:
+  t: A pink stool with one short leg. Somebody has put a hymn-book under it.
+on look dressingtable:
+  t: Six drawers, and a photograph turned to the wall.
+on open dressingtable:
+  if !photo
+    set photo
+    t: Sir Hector, in 1909, at Margate, with a small girl on his shoulders. She holds his watch to her ear. They are both laughing.
+    t: I put it back. The right way round.
+  else
+    t: Hairpins, and enough of other people's secrets.
+on look frocks:
+  t: Seven, in the colours of the Paris Metro.
+on use frocks:
+  t: The blue is my colour. The rest of it is not my anything.
+on look gramophone:
+  t: The record is "You Were Late, But So Was I".
+on use gramophone:
+  sound note
+  t: It wants winding. I know better than to begin.
+on look trunk:
+  t: The labels say Riga, Paris, Constantinople. The glue is from Woolworth's.
+on open trunk:
+  olga: Is empty! Is only my past!
+on look olga:
+  t: Madame Olga, the dresser. She is wearing the Russian Empire, or as much of it as she could carry.
+on talk olga:
+  ask:
+    "You came from Russia, madame?" once:
+      olga: By sledge! With wolves! I had nothing but a samovar and my name.
+      t: Which wolves?
+      olga: ...Big ones. All right, love, I'm Olive Potts. But don't tell the management, I'm on four bob extra.
+    "Did Mr. Sable come here tonight?":
+      olga: To the door. Always to the door, never in. As the pips finish he bows, he gives the violets, he looks at his watch. Is like being courted by a railway station.
+      t: Madame, you say that as if it were a fault.
+    "How did Miss Ivy take the news?" once:
+      olga: She says "Oh". She sits. Then she sings two choruses. The heart, it breaks on the second beat.
+    "I kiss your hand, madame.":
+      olga: Not that one, love, it's got glue on.
+      end
+on show card to olga:
+  olga: Every Thursday the same card. I have one hundred and four.
+on show watch to olga:
+  olga: Is from the Tsar? No? Then is not interesting.
+
+# ================================================================ Finch's shop
+room clocks "Finch, Clockmaker, Clerkenwell" clocks shop
+  walk 18:102-140 146:102-140 150:124-140 262:124-140 266:102-140 296:102-140
+  start 30,120,right
+  hot shop_out "door" 0,20,16,96 at 24,118,left exit
+  hot shop_window "window" 22,12,66,52 at 56,104,up
+  hot theone "small wall clock" 243,19,18,28 at 266,122,up
+  hot longs "tall clocks" 92,6,44,86 at 116,104,up
+  hot longs2 "tall clock" 275,2,20,90 at 280,104,up
+  hot jar "jar" 246,78,10,14 at 264,126,left
+  hot bench "bench" 150,78,112,44 at 206,128,up
+  hot wallclocks "wall clocks" 138,2,126,44 at 200,128,up
+  hot mantels "mantel clocks" 140,44,126,17 at 200,128,up
+  who finch 206,110,left at 188,128,up
+  fx pend 103,56
+  fx pend 125,60
+  fx pend 285,52
+  fx motes 160,60
+on enter clocks:
+  if !in_clocks
+    set in_clocks
+    t: Oh, it is terrible. Thirty clocks, and every one says something different. It is like Parliament.
+    finch: Shop's shut. What do you want?
+    t: Only a little of your time, monsieur.
+    finch: Everybody wants time. Hardly anybody looks after it.
+on walk shop_out:
+  goto map
+on open shop_out:
+  goto map
+on look shop_out:
+  t: Back to the cab.
+on look shop_window:
+  t: HCNIF. No. From the other side, no doubt, it is more convincing.
+on look longs:
+  t: Twenty past three, and thirteen minutes to twelve. They are not on speaking terms.
+on look longs2:
+  t: Five past six. In which country?
+on look mantels:
+  t: Five of them in a row, telling five different lies with great confidence.
+on look wallclocks:
+  t: Ten faces. I must look at each... no, no, no... wait. The small one on the right, with the little pendulum.
+  set saw_small
+on look theone:
+  t: This one says ten minutes past eleven.
+  set saw_small
+on look bench:
+  t: Wheels, springs, a lamp. Not a speck of dust. The disorder is only on the walls.
+on look jar:
+  t: "Potassium cyanide. For cleaning gilt. NOT SUGAR." The seal has not been broken.
+  if lab
+    finch: Every clockmaker's got one. You want to count the spoons and all?
+    t: No, monsieur. It is full, and it is sealed. That is all I wished to know.
+on take jar:
+  finch: Put it down. That'd clean you right through.
+on look finch:
+  t: Obadiah Finch. He has a glass in one eye and suspicion in both.
+on show watch to theone:
+  sub rightone
+on use watch with theone:
+  sub rightone
+on use watch with wallclocks:
+  t: Not these. One of them, perhaps... I must find the one that agrees with me.
+  set saw_small
+on use watch with mantels:
+  t: No. No. No. No. And no.
+on use watch with longs:
+  t: They do not even agree with one another.
+on use watch with longs2:
+  t: Not by five hours.
+sub rightone:
+  if trusted
+    t: Still together, the two of them. It is touching.
+  else
+    t: Ten minutes past eleven. And my watch: ten minutes past eleven, to the second.
+    sound chime
+    t: This one, Monsieur Finch! This is the one you live by. The others are only patients.
+    finch: ...Well, I'm blowed. Thirty years, and you're the first that ever saw it.
+    finch: Most of 'em tell me the big one's pretty. All right. What do you want to know?
+    set trusted
+on show watch to finch:
+  if trusted
+    finch: Neuchatel lever. Your father's work? He had good hands.
+  else
+    finch: Nice. Now tell me which of MINE is right, and I'll believe you can read it.
+on talk finch:
+  if !trusted
+    finch: I don't talk to people who can't tell the time. There's one clock in this shop that's right. You show me which, and we'll see.
+    t: He wishes me to find the right clock. With what should one compare a clock?
+  elif twenty & match & ink & hasbonds & f_elsie & !slow
+    ask:
+      "One last commission, Monsieur Finch.":
+        t: Go to Carraway Square. Put every clock in the house twenty minutes SLOW. Before half past eight in the morning.
+        finch: Slow? You're as bad as the other feller.
+        t: I am a great deal worse, monsieur. I am right.
+        finch: ...I'll do it for the Harmonia. And I'll not take ten pounds for it, neither.
+        set slow
+        t: Now the Inspector may have his gathering.
+        end
+      "Later.":
+        end
+  else
+    ask:
+      "You were at Carraway Square at ten tonight.":
+        finch: I had an appointment to see to the clocks. I keep my appointments.
+        if !order
+          t: And this afternoon? What did you do to the clocks this afternoon?
+          finch: That's between me and the customer. I'd want to see HER first. The Harmonia. They said she'd been hurt.
+          t: You ask after a clock, and not after Sir Hector.
+          finch: Sir Hector I can't mend.
+      "What was Sir Hector to you?" once:
+        finch: He had the Harmonia off me in 1919 for sixty pounds, when my wife was ill. She's worth six thousand.
+        finch: I went once a month to wind her. He made me use the back door.
+        t: You had good reason to hate him.
+        finch: Oh, I did. But I'd never have shot at him with her in the room.
+      "Good night, monsieur.":
+        end
+on show harmonia to finch:
+  if !trusted
+    finch: What have you got there, under your coat? ...No. First you show me you can tell the time.
+  elif order
+    finch: She's in good hands now.
+  else
+    finch: Oh, my beauty. Oh, what have they done to you. Give her here. Gently!
+    lose harmonia
+    wait 30
+    finch: Bullet's in the barrel. She'll go again. Twelve minutes past nine, she says, and she's wrong. She was twenty minutes fast.
+    t: Fast? The Harmonia?
+    finch: I set her so myself, this afternoon. Her and every clock in the house. It hurt me to do it. But I had it in writing, and ten pound.
+    finch: Then back at ten tonight, and all put right again. All but her. Here, take the letter. I don't want it in the shop.
+    get order
+    set hasorder
+    note n_order
+    t: A wager, it says. I wonder who won.
+on show order to finch:
+  finch: That's how it came. By the post, on Tuesday. With the ten pound.
+
+# ================================================================ Pottle the chemist
+room chemist "Pottle, Chemist: night bell" chemist shop
+  walk 16:120-140 304:120-140
+  start 30,130,right
+  hot chem_out "door" 0,18,16,92 at 26,128,left exit
+  hot dropjar "jar of pear drops" 59,62,14,24 at 68,124,up
+  hot scales "scales" 98,65,30,21 at 100,124,up
+  hot poisonbook "poison book" 133,78,26,8 at 146,124,up open
+  hot till "till" 163,61,26,25 at 176,124,up
+  hot carboys "coloured flasks" 244,8,54,60 at 262,122,up
+  hot chemdrawers "drawers" 26,53,210,30 at 210,124,up
+  hot medicines "medicines" 26,2,210,50 at 160,124,up
+  who pottle 118,106,right at 122,124,up
+on enter chemist:
+  if !in_chem
+    set in_chem
+    sound bell
+    pottle: Good evening. You have rung the night bell. The night bell is for emergencies. State the emergency.
+on walk chem_out:
+  goto map
+on open chem_out:
+  goto map
+on look chem_out:
+  t: Out to the cab.
+on look dropjar:
+  t: Pear drops, fourpence a quarter. They are arranged by size.
+on take dropjar:
+  pottle: Not without an emergency, sir!
+on look scales:
+  t: Accurate to a tenth of a grain. I am very happy in this shop.
+on look poisonbook:
+  sub pbook
+on open poisonbook:
+  sub pbook
+sub pbook:
+  if ink
+    t: "J. Smith. Wasps." One could frame it.
+  else
+    pottle: That is the Poison Book, sir. It is confidential. I open it only to the police, or to Science.
+    t: To Science. Hm. One would need a paper with Science's name at the bottom.
+on look till:
+  t: Nine and elevenpence. He has left the sums out, to be admired.
+on look carboys:
+  t: Red, green and blue. Danger, safety, and Switzerland.
+on look chemdrawers:
+  t: Forty-eight little drawers, and a label on each. I should like to be buried here.
+on look medicines:
+  t: Embrocation, liniment, more embrocation. The English are rubbed from the outside and hope for the best.
+on look pottle:
+  t: Mr. Cuthbert Pottle. His parting is so straight that one could run a tram along it.
+on talk pottle:
+  ask:
+    "I require a quarter of pear drops." if !gotdrops:
+      pottle: Pear drops are not an emergency, sir.
+      ask:
+        "I am very fond of them.":
+          pottle: Then you will be just as fond of them in the morning.
+          end
+        "I am from Scotland Yard.":
+          pottle: Then I shall need to see them put to a use.
+          end
+        "A lady must cut up a baronet, and cannot bear the smell.":
+          pottle: ...Good heavens. How large a baronet?
+          t: Middling.
+          pottle: A quarter will do it. Take them, sir, take them! No charge. In the hour of need, a Pottle does not count the pennies.
+          get drops
+          set gotdrops
+          end
+    "Do you sell much cyanide, Mr. Pottle?" if lab:
+      pottle: I cannot discuss the Poison Book, sir. Not without a scientific certificate.
+    "Your shop is a great pleasure to me.":
+      pottle: Thank you, sir. A gentleman said the same on Monday. He then told me that my clock was forty seconds slow. It was.
+      t: Was he a tidy gentleman? With a green tie?
+      pottle: Everything about him was at right angles, sir.
+      end
+    "Good night, Mr. Pottle.":
+      end
+on show report to pottle:
+  if ink
+    pottle: A beautiful document, sir. I particularly admire the skull.
+  else
+    pottle: A laboratory report! Signed! Oh, that is quite another matter. We may open the Book.
+    pottle: Cyanide of potassium. One ounce, on Monday. "For wasps." J. Smith.
+    t: Wasps. In November.
+    pottle: ...I did think he was being very thorough.
+    t: And he signed in green ink. With his own pen?
+    pottle: He said he never used a strange one. Here, take the blotter. It has the signature, the wrong way round.
+    get blotter
+    set hasblot
+    if inkwell
+      sub inkdone
+    else
+      t: Now: who in this affair writes in green?
+sub inkdone:
+  t: Green ink! The same green as in Mr. Sable's inkwell. "J. Smith" does not trouble to change his ink.
+  set ink
+  note n_ink
+
+# ================================================================ the laboratory
+room lab "Under Scotland Yard" lab house
+  walk 26:122-140 118:122-140 122:100-140 164:100-140 168:124-140 294:124-140
+  start 146,106,down
+  hot lab_out "door" 126,18,40,68 at 146,102,up exit
+  hot lab_clock "clock" 163,15,18,18 at 156,102,up
+  hot coldboxes "drawers" 34,18,74,66 at 122,112,left
+  hot sheet "Sir Hector" 34,84,80,22 at 122,124,left
+  hot specimens "jars" 186,16,100,34 at 190,126,up
+  hot tubes "test tubes" 174,74,30,12 at 190,126,up
+  hot burner "burner" 208,52,18,34 at 216,126,up
+  hot scope "microscope" 247,60,20,26 at 256,126,up
+  who crumb 236,108,left at 226,126,up
+  fx spark 217,72
+on enter lab:
+  if !in_lab
+    set in_lab
+    crumb: Shut the door, you'll let the warm in. You're Tessel! I'm Hester Crumb. I do the ones who can't complain.
+    crumb: They've just wheeled yours in. Isn't he a horror? I've only had a peep.
+on walk lab_out:
+  goto map
+on open lab_out:
+  goto map
+on look lab_out:
+  t: Up to the street, and to the living. Such as they are.
+on look lab_clock:
+  t: Twenty to eleven. Down here only the living look at it.
+on look coldboxes:
+  t: Nine drawers. I shall not open one. In a chest of drawers I like to find socks.
+on open coldboxes:
+  crumb: Bottom left's my sandwiches. The rest I'd leave.
+on look sheet:
+  t: Sir Hector, under a sheet. For the first time in his life he is not in a hurry.
+on look specimens:
+  t: I believe that one is looking back.
+on take specimens:
+  crumb: Careful! That's Mrs. Abernathy.
+on look tubes:
+  t: Five colours. She has put them in the order of the rainbow. I approve of Miss Crumb.
+on look burner:
+  t: Something is boiling. It may be evidence. It may be supper.
+on look scope:
+  t: Through it I see a great many small things going about their business. It is like looking at Zurich.
+on look crumb:
+  t: Miss Hester Crumb. She is the only person I have met tonight who is enjoying herself honestly.
+on talk crumb:
+  ask:
+    "Can you tell me what was in this glass?" if glass & !lab:
+      sub crumbneeds
+    "What did Sir Hector die of?" if !lab:
+      sub crumbneeds
+    "How quickly does cyanide work?" if lab:
+      crumb: A dose like that? Down the hatch, one hiccup, and good night. He'd not have had time to put the glass down crooked.
+      t: He put it down quite straight.
+      crumb: Well. He was that sort.
+    "And there is no doubt about the knife?" if lab once:
+      crumb: Not a drop of blood, dearie. His heart had stopped. Whoever did that wants his eyes tested.
+    "How did you come to this work, Miss Crumb?" once:
+      crumb: I was going to be a milliner. But hats never surprised me.
+    "I leave you in good company.":
+      end
+sub crumbneeds:
+  crumb: I'd have him open in a jiffy, only I've run out of pear drops.
+  t: I beg your pardon?
+  crumb: For the smell! It's pear drops or a peg on the nose, and with a peg I sound like an oboe. I can't start without them.
+  crumb: There's a chemist up in Wigmore Row, Pottle's. He'll have some. You be quick, and so will I.
+  set p_chemist
+on show drops to crumb:
+  if lab
+    crumb: Ta, I've still got one going.
+  elif !glass
+    crumb: You angel! Now, have you got anything for me to test? They said there was a glass.
+  else
+    crumb: You angel! Give us one. Give us six. Now pass me that glass, and look the other way.
+    lose glass
+    card "Twenty minutes later..."
+    crumb: Well! It's cyanide of potassium, and somebody wasn't stingy. That's what killed him, and nothing else did.
+    crumb: The knife went in after. He was as dead as a doorstep. And there's no bullet in him anywhere. I looked twice. I like looking.
+    t: So the shot missed, the knife was late, and the tonic was on time.
+    get report
+    set lab
+    set gotdrops
+    note n_poison
+    crumb: Keep the rest of the sweets, dear, there's half a bag. My jaw's stuck.
+on show glass to crumb:
+  sub crumbneeds
+on show cake to crumb:
+  if cakelab
+    crumb: Still cake.
+  elif !lab
+    crumb: One thing at a time! Pear drops first.
+  else
+    crumb: Ooh, let's see. That white stuff on top... No. No! Would you believe it?
+    crumb: It's icing sugar. A pound of it. There's nothing wrong with this cake but the baking powder. I'd eat it.
+    set cakelab
+    t: So somebody meant it for poison, or it would not be so thick. And somebody was mistaken.
+on show monocle to crumb:
+  crumb: Somebody's squinting tonight. Try the bar. When they can't see, they generally sit down.
+on show revolver to crumb:
+  crumb: Not in him it isn't. I'd have noticed.
+
+# ================================================================ the Embankment
+room river "The Embankment, low tide" river street
+  walk 40:108-140 310:108-140
+  tint c0ccf0
+  start 48,124,right
+  hot river_out "steps" 0,36,40,108 at 44,126,left exit
+  hot bigben "clock tower" 164,0,13,62 at 172,112,up
+  hot moon "moon" 226,10,20,20 at 230,112,up
+  hot bridge "bridge" 196,36,124,52 at 250,112,up
+  hot lighter "barge" 20,68,64,26 at 60,112,up
+  hot hoop "iron hoop" 176,104,20,12 at 168,120,right
+  hot plank "plank" 92,118,18,10 at 90,130,right
+  hot mud "mud" 40,108,270,34 at 150,128,down
+  hot water "river" 40,66,280,34 at 150,112,up
+  who tuppence 214,130,left at 190,132,right
+  fx water 66,99
+  fx lamp 8,14
+  fx mist 0,60
+on enter river:
+  if !in_river
+    set in_river
+    tuppence: Oi! This is my mud. You find your own.
+on walk river_out:
+  goto map
+on use river_out:
+  goto map
+on look river_out:
+  t: Up the steps to the street, where things are drier and less honest.
+on look bigben:
+  t: The great clock at Westminster. It is right to within a second a day. I raise my hat to it.
+on look moon:
+  t: The moon, above the fog. It has been keeping the same timetable for a very long time.
+on look bridge:
+  t: A person who stood there, in the middle, and wished to be rid of something, would throw it about... here.
+on look lighter:
+  t: A coal barge, sitting on the mud. Its captain is frying something.
+on look hoop:
+  t: Part of a barrel. The best part has been drunk.
+on look plank:
+  t: A plank. I shall not walk on it. I know how those stories end.
+on look mud:
+  t: The bed of the Thames. Kings have fallen in here, and it has not improved them.
+on take mud:
+  t: I have already taken some. On both shoes.
+on look water:
+  t: It goes out, it comes in, and it has published a table of the hours. One must respect that.
+on look tuppence:
+  t: A mudlark. She is perhaps ten years old, or perhaps two hundred.
+on talk tuppence:
+  if gotgun
+    tuppence: It's good cake, that. Bit gritty. You want to tell her to go easy on the sugar.
+  else
+    ask:
+      "What do you find in the mud, mademoiselle?" once:
+        tuppence: Coal. Nails. Teeth. I found a king's button once. I sold it to a feller who said he was a king.
+      "Did you find anything tonight?":
+        tuppence: Might've. Big bang of a splash off the bridge, about nine. Heavy, it was. Finders keepers.
+        t: May I see it?
+        tuppence: What'll you give us? I don't want money. Money gets took off me. I want my supper.
+        set hungry
+      "What is your name?" once:
+        tuppence: Tuppence. 'Cause that's what the midwife charged.
+      "Good night, mademoiselle.":
+        end
+on show drops to tuppence:
+  tuppence: Sweets ain't supper. ...I'll have one, though.
+on show cocoa to tuppence:
+  tuppence: Tried it once. You can keep it. Cake, now...
+  t: No, this I shall save for a colder person.
+on show cake to tuppence:
+  if !cakelab
+    t: No! Not until I know what is on it. I do not feed children on evidence.
+  else
+    t: One slice of seed cake. Examined by Scotland Yard, and passed as fit.
+    tuppence: Cor! Is that ICING?
+    lose cake
+    tuppence: Here y'are, then. It's a gun. It's a real one. I was going to keep it for the rats.
+    get revolver
+    set gotgun
+    t: Mademoiselle, that is the best bargain that London has seen since the Romans left.
+
+# ================================================================ Sable and Sable
+room office "Sable and Sable, Lincoln's Inn" office shop
+  walk 26:104-140 112:104-140 116:126-140 238:126-140 242:104-140 288:104-140
+  start 36,126,right
+  hot off_out "door" 2,18,22,104 at 32,124,left exit
+  hot deeds "deed boxes" 38,8,74,80 at 78,106,up
+  hot off_clock "wall clock" 116,14,20,34 at 112,110,up
+  hot off_clock2 "other clock" 189,15,18,18 at 242,108,left
+  hot off_window "window" 138,12,46,56 at 112,112,right
+  hot lawbooks "law reports" 212,12,48,76 at 244,106,up
+  hot hats "hats" 260,24,32,14 at 270,106,up
+  hot typewriter "typewriter" 125,71,30,23 at 140,128,up use
+  hot paper "writing-paper" 170,89,16,6 at 178,128,up
+  hot inkpot "inkwell" 189,77,14,18 at 194,128,up
+  hot off_lamp "lamp" 208,76,22,19 at 218,128,up
+  who sable 172,108,right at 162,128,up if !sable_out
+on enter office:
+  clear sable_out
+  if !in_off
+    set in_off
+    sable: Mr. Tessel. You are four minutes later than I expected, which in this fog is excellent. Do stand there. A little to the left. Thank you.
+    t: Monsieur, your two clocks agree to the second.
+    sable: They have instructions to.
+  elif decoy & !decoyed
+    sable: Mr. Tessel. Again. I can give you six minutes.
+    sound phone
+    voice: Is that Mr. SABLE? This is the Dowager Duchess of DARTFORD! I have NEPHEWS!
+    sable: One moment, your grace. The file is in the outer office... Do forgive me, Mr. Tessel. Please touch nothing.
+    set sable_out
+    set decoyed
+    t: Thank you, Miss Bell. Now, quickly.
+  elif decoyed & !allgot
+    sound phone
+    voice: Mr. SABLE! I have remembered ANOTHER nephew!
+    sable: ...Excuse me.
+    set sable_out
+on walk off_out:
+  goto map
+on open off_out:
+  goto map
+on look off_out:
+  t: Out, to Miss Bell. The door closes without a sound. Naturally.
+on look deeds:
+  t: Fifteen boxes, all square to the edge. MARCHBANKS is the one with no dust on the handle.
+on open deeds:
+  if sable_out
+    t: Marchbanks... Empty! There is only a pressed violet, and a feeling of space.
+  else
+    sable: Those are confidential, Mr. Tessel.
+on look off_clock:
+  t: It is right. I wish that I could dislike this room.
+on look off_clock2:
+  t: A second clock, to watch the first. I have often thought of it.
+on look off_window:
+  t: From here one sees the garden of the Inn, or one would. On the sill is a card: "Boat train, Victoria, 9.05."
+  set seen905
+on look lawbooks:
+  t: "Law Reports, Chancery Division: Trusts, Breach of." It is the only volume that has been much read.
+on look off_lamp:
+  t: It is exactly in the corner of the desk. I have checked with my thumb.
+on look hats:
+  if tookticket
+    t: Two hats. The brown one has nothing more to say.
+  else
+    t: A black one for the City and a brown one for the country. There is something tucked in the band of the brown one.
+on take hats:
+  if !sable_out
+    sable: That is my hat, Mr. Tessel.
+  elif tookticket
+    t: I have what I wanted from it.
+  else
+    reach
+    t: A cloakroom ticket. Victoria Station, left luggage. For a man who never goes away!
+    get ticket
+    set tookticket
+    set p_station
+    sub donehere
+on use hats:
+  t: To take what is in the band, one must take it.
+on look typewriter:
+  t: An Imperial. Very clean. The letter e is a little worn.
+on use typewriter:
+  if !sable_out
+    sable: I should be so grateful if you did not.
+  elif sample
+    t: Once is enough. I have ink on my cuff.
+  else
+    reach
+    sound type
+    t: "The quick brown fox..." There. One sheet, and nobody the wiser.
+    get sample
+    sub donehere
+    if order
+      t: Now let me lay it beside the letter to Mr. Finch.
+on look paper:
+  t: Cream laid, with a watermark. I could try it in the machine.
+on take paper:
+  t: One sheet, in the typewriter, would be of more use.
+on use paper with typewriter:
+  t: I need only use the typewriter.
+on look inkpot:
+  t: Green ink. Not blue, not black. Green.
+  set inkwell
+  if hasblot & !ink
+    sub inkdone
+on use blotter with inkpot:
+  set inkwell
+  if ink
+    t: Green, and green.
+  else
+    sub inkdone
+sub donehere:
+  if sample & tookticket
+    set allgot
+    t: That is everything. Let us be gone before the Duchess runs out of relations.
+on look sable:
+  t: Mr. Julian Sable. Bow tie: level. Handkerchief: three points, all equal. It is like looking into a glass. I do not care for it.
+on talk sable:
+  ask:
+    "You dined at Carraway Square tonight.":
+      sable: I did. Mutton. I left at half past eight, put my head in to say good night to Sir Hector, and was at the Halcyon Club as nine struck.
+      sable: The pianist will tell you so. The whole of England will tell you so. It was on the wireless.
+      t: You have been very careful to know where you were, monsieur.
+      sable: I always know where I am, Mr. Tessel. And I believe the tonic was not poured until a quarter to nine? Then I was already in a taxi. Poor Sir Hector.
+      note n_sable
+      set f_said
+      if seen_book & !f_left
+        t: And yet the butler's book says that he left at ten minutes to nine. Twenty minutes!
+        set f_left
+        t: That goes into my table.
+    "Who inherits?" once:
+      sable: The capital is in a trust, for Miss Ivy. I am the trustee. I look upon it quite as my own.
+    "You are fond of punctuality." once:
+      sable: "Punctual to the minute." It is a little motto of mine. People will forgive one anything, Mr. Tessel, if one is on time for it.
+    "Do you own a typewriter, monsieur?" if order once:
+      sable: As you see. My clerk uses it. When I have a clerk. The last one could not keep his elbows in.
+    "I shall not take your seventh minute.":
+      sable: How very considerate.
+      end
+on show carbon to sable:
+  sable: Ah. A misunderstanding. Sir Hector could never add. It will all be made clear on Friday.
+  t: On Friday, monsieur, or by Friday?
+  sable: You are very precise, Mr. Tessel. I should take care of that.
+on show order to sable:
+  sable: How eccentric. "For the purposes of a wager." Poor Sir Hector. I should burn it, if I were you.
+on show watch to sable:
+  sable: May I? ...Yes. We agree.
+  t: It is a thing I regret.
+
+# ================================================================ Victoria
+room station "Victoria Station, Continental side" station street
+  walk 6:102-140 312:102-140
+  tint e8e4e8
+  start 300,124,left
+  hot sta_out "cab rank" 306,60,14,84 at 304,124,right exit
+  hot suitcase "suitcase" 24,56,28,18 at 52,106,up open if case & !hasbonds
+  prop case_p 38,74,95 if case & !hasbonds
+  hot luggage "luggage" 14,32,80,28 at 60,106,up
+  hot board "departure board" 108,12,65,50 at 140,106,up
+  hot sta_clock "station clock" 228,8,21,21 at 238,106,up
+  hot barrow "barrow" 244,95,52,34 at 236,130,right
+  hot train "train" 184,34,120,54 at 216,106,up
+  hot column "iron pillar" 174,0,10,94 at 180,106,up
+  who trundle 66,92,right at 72,106,up
+  fx steam 220,60
+  fx mist 0,30
+on enter station:
+  if !in_sta
+    set in_sta
+    t: Ahh. Coal smoke. Hot oil. A timetable forty feet long. Miss Bell, leave me here when I am old.
+on walk sta_out:
+  goto map
+on look sta_out:
+  t: To the cab. One more minute... No. Duty.
+on look luggage:
+  t: A hundred trunks and bags, each with a number. Every one of them is somebody's intention.
+on look board:
+  t: The boat train for Dover, 9.05 in the morning. Paris by the afternoon. By Saturday one could be anywhere.
+  set seen905
+on look sta_clock:
+  t: It is four seconds slow. I shall write to them.
+on look barrow:
+  t: Two trunks for Monte Carlo and a hat-box for Croydon. It is a sad story, I expect.
+on look train:
+  t: The Continental carriages, in green and gold. The upholstery is second only to the Swiss.
+on use train:
+  t: Oh, do not tempt me.
+on look column:
+  t: Cast iron, 1860. It has been leaned on by some of the saddest people in Europe.
+on look trundle:
+  t: Mr. Trundle. He has a pencil behind each ear. One of them is a spare.
+on talk trundle:
+  ask:
+    "This is a magnificent station, monsieur.":
+      trundle: You're a railway man! I can tell. You looked at the clock before you looked at me.
+      trundle: Forty years I've been here. Never lost a bag. Lost a brother-in-law once, on the Brighton side.
+    "May I look at a suitcase?" if !case:
+      trundle: Not without the ticket, sir. Ticket's sacred.
+    "Whose suitcase is number 905?" if case once:
+      trundle: Tidy gentleman. Left it Tuesday. Tipped me exactly ten per cent. I had to give him a ha'penny change.
+    "Good night, monsieur. Mind the clock.":
+      end
+on show ticket to trundle:
+  if case
+    trundle: She's on the counter, sir.
+  else
+    trundle: Nine-oh-five. Here she comes... Heavy for her size. There you are, sir.
+    lose ticket
+    set case
+    t: Pigskin. And a lock with three little brass wheels. One must know the number.
+on look suitcase:
+  t: Pigskin, as new. A lock with three figures. A man like that would choose a number that means something to him.
+on open suitcase:
+  sub combo
+on use suitcase:
+  sub combo
+on take suitcase:
+  t: I do not need the suitcase. I need what is in it.
+sub combo:
+  t: Three wheels. What would he choose?
+  ask:
+    "8 - 5 - 2":
+      t: No. That is the time of the shot. He knows nothing of that.
+      end
+    "9 - 0 - 0":
+      t: No. Too simple. He would think it vulgar.
+      end
+    "9 - 0 - 5":
+      sound click
+      t: Click! The time of his train. He could not resist it. Nor could I have.
+      t: Now... Mon Dieu. Bearer bonds. Ten, twenty... forty thousand pounds. And a passport, with a false name and a true moustache.
+      get bonds
+      set hasbonds
+      note n_bonds
+      trundle: Is it all right, sir?
+      t: It is all WRONG, monsieur, and in perfect order.
+      end
+    "9 - 2 - 0":
+      t: No.
+      end
+    "Leave it.":
+      end
+
+# ================================================================ the last act
+room finale "The drawing-room, Friday morning" morning none
+  walk 24:120-140 118:120-140 126:104-140 296:104-140
+  start 166,122,down
+  prop parrot_p 272,73,117
+  who cordelia 58,122,right
+  who carrow 88,124,right
+  who moule 116,122,right
+  who ivy 138,108,right
+  who pettigrew 206,112,left
+  who stokes 232,114,left
+  who sable 236,134,left
+  who grubb 284,134,left
+  who wimple 34,134,right
+  fx fire 158,86,20
+on enter finale:
+  card "PART FOUR|Death Keeps Time"
+  card "Friday, the 19th of November.|The fog has not lifted. Nobody has slept but the parrot."
+  music finale
+  grubb: Right. They're all here. This had better be good, Tessel.
+  sable: I was told that the will was to be read. I have a client at nine-fifteen.
+  t: Then we shall be brief, monsieur. I know how you value your time.
+  t: Sir Hector Marchbanks was hated by everybody in this room. On Thursday night, four of you tried to murder him.
+  t: The Captain shot a clock. The Doctor stabbed a dead man. Mrs. Pettigrew gave him sugar.
+  pettigrew: I'll never live it down.
+  t: And the fourth of you succeeded. But first: at what hour did Sir Hector die?
+  ask:
+    "At twelve minutes past nine, when the clock was shot.":
+      grubb: That's what I said!
+      t: You did, Inspector. I only wished to hear how it sounds. It sounds wrong.
+    "At nine o'clock, when he drank his tonic.":
+      stokes: On the stroke of nine, sir, as he always did.
+      t: As the clocks struck nine, yes. But was it nine? Let me begin again.
+    "At twenty minutes to nine.":
+      t: At twenty minutes to nine!
+      stokes: But, sir, he drank it as the clocks struck nine. I heard them myself.
+      t: You heard the clocks, Stokes. You did not hear the time.
+      end
+    "At a quarter past ten.":
+      grubb: I was standing next to him at a quarter past ten!
+      t: Forgive me. It has been a long night.
+  t: Every clock in this house was twenty minutes fast. Who can doubt it? I have three witnesses.
+  ask:
+    "Constable Wimple, who heard the shot." once:
+      wimple: Eight fifty-two, sir, by St. Barnabas. I wrote it down.
+      t: And the clock that was hit said twelve past nine. Twenty minutes.
+      set z1
+    "Mrs. Pettigrew, who heard the pips." once:
+      pettigrew: Twenty past nine, by my clock, when they went! So it wasn't the B.B.C.?
+      t: It is never the B.B.C., madame. Twenty minutes.
+      set z2
+    "The butler's book." once:
+      t: It says that Mr. Sable left at ten to nine. Mr. Sable says half past eight. And both are right. Twenty minutes!
+      sable: How ingenious.
+      set z3
+    "The parrot." if parroted once:
+      parrot: Raaark! Punctual to the minute!
+      t: Patience, Commodore. You are called later.
+    "Mr. Bert Noakes, cabman." once:
+      t: Mr. Noakes took him up at 8.31. It is on his waybill, with some gravy.
+    "That is proof enough." if z1 & z2 & z3:
+      end
+  t: So Stokes poured the tonic not at a quarter to nine, but at twenty-five past eight. And who was in the house at half past eight, and said good night to Sir Hector?
+  ask:
+    "Captain Carrow.":
+      carrow: I say! I've already confessed once!
+      t: So you have. Sit down.
+    "Lady Cordelia.":
+      cordelia: I never said good night to Hector. We corresponded.
+      t: Quite so, madame.
+    "Dr. Moule.":
+      moule: If I'd killed him, d'you think I'd have gone back and stabbed him?
+      t: From you, Doctor, I would not rule it out. But no.
+    "Stokes.":
+      stokes: I take a sip, sir. Had I been the one, we should not be speaking.
+      t: And the butler? One could never show one's face again.
+    "Miss Ivy.":
+      ivy: I was singing to Aberdeen!
+      t: And very well, they tell me.
+    "Inspector Grubb.":
+      grubb: WHAT?
+      t: I was only being thorough.
+    "Mr. Sable.":
+      end
+  music none
+  t: Mr. Julian Sable. The most punctual man in London.
+  sable: I left before the tonic was poured, Mr. Tessel. Everyone knows it.
+  t: Everyone knew it by the clocks. And who ordered the clocks put forward, and put back?
+  t: You made an hour that did not exist, monsieur, and you hid a murder in it.
+  sable: Charming. And have you any proof?
+  music finale
+  ask:
+    "The typed letter, and your typewriter." once:
+      t: The order to Mr. Finch was typed on your machine. Look at the e. It falls, monsieur, like Lucifer.
+      sable: ...My clerk uses that machine.
+      t: You have no clerk. He could not keep his elbows in.
+      set y1
+    "The housemaid, and the little blue bottle." once:
+      t: Elsie saw you leave the study after the tonic was poured, monsieur. And she saw what was in your hand.
+      cordelia: Elsie saw it? But Elsie never sees DUST.
+      sable: At what time, may I ask?
+      t: At half past eight, by a tin alarm clock that cost two and eleven. It was the only honest clock in the house. You forgot the servants, monsieur. People do.
+      set y4
+    "The poison book, in green ink." once:
+      t: On Monday a Mr. J. Smith bought cyanide, for wasps. In November. He signed in green ink, and he corrected the chemist's clock.
+      ivy: Oh, Uncle Julian. You would.
+      set y2
+    "The suitcase at Victoria." once:
+      t: Forty thousand pounds, a false passport, and a ticket for this morning's boat train.
+      cordelia: So THAT'S where it was. One never has to look!
+      set y3
+    "The parrot." if parroted once:
+      parrot: Drink it up, Sir Hector! Drink it while it's fresh! Punctual to the minute! Raaark!
+      wait 20
+      sable: ...I never liked that bird.
+    "The seed cake.":
+      pettigrew: You leave my cake out of it!
+    "I rest my case." if y1 & y2 & y3 & y4:
+      end
+  sable: Admirable. Truly. It is a pleasure to be found out by someone tidy.
+  sable: He was going to ruin me at eleven o'clock this morning. I merely moved the appointment.
+  sable: But I see by the clock that it is only twenty-five minutes to nine. My train goes at five past, and there is a taxi at the door. Inspector, that window behind you is open.
+  grubb: What? Where?
+  sound glass
+  hide sable
+  grubb: Stop him! He's away! He'll make the train!
+  t: He will not, Inspector. Permit me to finish my cocoa.
+  t: Last night I asked Mr. Finch to put every clock in this house twenty minutes SLOW.
+  t: It is not twenty-five minutes to nine. It is five minutes to. And from here to Victoria, in this fog, is a quarter of an hour.
+  grubb: And the taxi at the door...
+  t: Is Miss Bell's. She will take him by way of Scotland Yard.
+  sound whistle
+  wimple: Got him, sir! He was sat in the cab, looking at his watch. He was CRYING, sir.
+  t: Of course he was. For the first time in his life, he was late.
+  set ended
+  card "He missed the 9.05 by twenty minutes."
+  goto flat 190,122,left
+sub epilogue:
+  card "Marrow Street. Friday evening."
+  freddie: He never said a word the whole way, boss. Only, when we got there, he told me I'd taken a corner wide.
+  t: Had you?
+  freddie: Course I had.
+  freddie: Mrs. Lawes says cheers, and she knew it was him from the shoes.
+  freddie: Miss Ivy's keeping the club. Mr. Finch has got his Harmonia back. And Mrs. P. has sent you a cake.
+  t: Ah. That was kind. Is it... iced?
+  freddie: It is a bit.
+  t: Then let us give it to the aspidistra, and have some cocoa.
+  wait 20
+  t: Miss Bell? What time do you make it?
+  freddie: Dunno, boss. Does it matter?
+  wait 30
+  t: ...No. Tonight, I think, it does not.
+  credits

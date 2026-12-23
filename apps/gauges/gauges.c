@@ -130,10 +130,10 @@ static void draw(void)
             h[i] = load[c][i];
         if (c < now.cores) {
             graph(h, 22, 44, 284, 80, 100, core_colour[c], false);
-            cv_disc(100 + c * 38, 27, 4, core_colour[c], core_colour[c]);
+            cv_disc(98 + c * 42, 27, 4, core_colour[c], core_colour[c]);
             cv_font(kFontSans, 10, 0);
-            ksnprintf(s, sizeof s, "%d", c + 1);
-            cv_text(108 + c * 38, 31, s, 0xa8b0bc);
+            ksnprintf(s, sizeof s, "%d%%", now.load[c]);        /* each core's own, in its colour */
+            cv_text(105 + c * 42, 31, s, 0xa8b0bc);
         }
     }
     ksnprintf(s, sizeof s, "%d of %d MB", (int)((now.zoneKB - now.zoneFreeKB) >> 10), (int)(now.zoneKB >> 10));

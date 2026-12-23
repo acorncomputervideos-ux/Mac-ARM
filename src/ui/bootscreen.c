@@ -136,10 +136,9 @@ void bootscreen_about_logo_size(int *w, int *h)
     *h = about_lockup.h;
 }
 
-void bootscreen_about_logo(int x, int y, uint32_t bg)
+static void image_over(const struct boot_image *im, int x, int y, uint32_t bg)
 {
     static uint32_t row[256];
-    const struct boot_image *im = &about_lockup;
     struct rle_reader c = { im->rle, 0, 0, 0 }, a = { im->alpha, 0, 0, 0 };
     for (int line = 0; line < im->h; line++) {
         for (int i = 0; i < im->w; i++) {
@@ -150,6 +149,16 @@ void bootscreen_about_logo(int x, int y, uint32_t bg)
         ui_blit(x, y + line, im->w, 1, row, im->w);
     }
 }
+
+void bootscreen_about_logo(int x, int y, uint32_t bg) { image_over(&about_lockup, x, y, bg); }
+
+void bootscreen_maker_size(int *w, int *h)
+{
+    *w = boot_maker.w;
+    *h = boot_maker.h;
+}
+
+void bootscreen_maker(int x, int y, uint32_t bg) { image_over(&boot_maker, x, y, bg); }
 
 static void draw_icon(int x, int y, const uint32_t *px)
 {

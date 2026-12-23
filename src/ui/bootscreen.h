@@ -18,6 +18,9 @@ void bootscreen_part(enum boot_part part);
  * with its top-left at x, y over a solid colour, with ui_blit. */
 void bootscreen_about_logo_size(int *w, int *h);
 void bootscreen_about_logo(int x, int y, uint32_t bg);
+/* The same for the maker's wordmark, at the foot of it. */
+void bootscreen_maker_size(int *w, int *h);
+void bootscreen_maker(int x, int y, uint32_t bg);
 /* The ROM's fonts are loaded: the status line and the version are drawn
  * with them from now on (until then, only the bar shows). */
 void bootscreen_fonts_ready(void);

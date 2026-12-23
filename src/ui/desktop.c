@@ -261,6 +261,23 @@ static void about_icon16(int x, int y, const uint32_t *px)
     }
 }
 
+/* A disk's size, as its maker counts: thousands of thousands. */
+static void size_text(char *out, int cap, uint64_t bytes)
+{
+    unsigned tenths = (unsigned)(bytes / 100000000);
+    if (tenths >= 10)
+        ksnprintf(out, cap, "%u.%u GB", tenths / 10, tenths % 10);
+    else
+        ksnprintf(out, cap, "%u MB", (unsigned)(bytes / 1000000));
+}
+
+/* A colour, `by` lighter. */
+static color_t shade(color_t c, int by)
+{
+    int r = MIN((int)(c >> 16 & 255) + by, 255), g = MIN((int)(c >> 8 & 255) + by, 255), b = MIN((int)(c & 255) + by, 255);
+    return (color_t)(r << 16 | g << 8 | b);
+}
+
 /* One program's row: its icon, name, the memory it was given and a bar
  * with the part in use filled, as About This Computer shows them. */
 /* the brand icon's 0xAARRGGBB (alpha) as icon pixels (0xTT: transparency) */
@@ -272,26 +289,30 @@ static const uint32_t *brand16_as_icon(void)
     return px;
 }
 
+static void meter(rect_t bar, uint64_t used, uint64_t given, color_t c)
+{
+    int fill = given ? (int)((uint64_t)(bar.w - 2) * MIN(used, given) / given) : 0;
+    ui_fill(bar, C_PLAT_LT);
+    ui_fill(R(bar.x + 1, bar.y + 1, MAX(fill, 1), bar.h - 2), c);
+    ui_hline(bar.x + 1, bar.y + 1, MAX(fill, 1), shade(c, 60));
+    ui_frame(bar, C_SHADOW);
+}
+
 static void about_row(rect_t c, int y, const uint32_t *icon16, const char *name, uint64_t given, uint64_t used)
 {
     char sz[24];
     if (icon16)
-        about_icon16(c.x + 16, y + 1, icon16);
-    ui_text_clipped(c.x + 40, y + 2, name, 190, C_BLACK);
+        about_icon16(c.x + 8, y + 1, icon16);
+    ui_text_clipped(c.x + 32, y + 2, name, 180, C_BLACK);
     fmt_mem(sz, sizeof sz, given);
-    ui_text(c.x + 300 - ui_text_width(sz), y + 2, sz, C_BLACK);
-    rect_t bar = R(c.x + 316, y + 5, c.w - 336, 10);
-    ui_fill(bar, C_WHITE);
-    ui_fill(R(bar.x + 1, bar.y + 1, bar.w - 2, bar.h - 2), C_PLAT_LT);
-    int fill = given ? (int)((uint64_t)(bar.w - 2) * MIN(used, given) / given) : 0;
-    ui_fill(R(bar.x + 1, bar.y + 1, MAX(fill, 1), bar.h - 2), C_FILL);
-    ui_frame(bar, C_BLACK);
+    ui_text(c.x + 280 - ui_text_width(sz), y + 2, sz, C_BLACK);
+    meter(R(c.x + 296, y + 4, c.w - 308, 10), used, given, C_FILL);
 }
 
-/* About This Computer: laid out as Mac OS 8 and 9 lay theirs out (the
- * system's logo and version, the memory figures, then each program with
- * the memory it has and how much of it is in use); Ninefold's own
- * drawing and artwork. */
+/* About This Computer (1.0): who made Ninefold and its version, what the
+ * computer is, where its memory goes, and each program with the memory it
+ * was given and how much of that is in use. Ninefold's own drawing and
+ * artwork. */
 /* Nine clicks on the 9: who made it, rolling up a night sky. */
 static uint64_t credits_from;           /* 0: not showing */
 static void draw_credits(rect_t c)
@@ -342,7 +363,7 @@ static void about_click(rect_t r, int x, int y)
     if (credits_from) {
         credits_from = 0;
         clicks = 0;
-    } else if (rect_contains(R(c.x + 12, c.y + 10, lw, lh), x, y)) {
+    } else if (rect_contains(R(c.x + 16, c.y + 10, lw, lh + 10), x, y)) {
         clicks = timer_us() - last < 1500000 ? clicks + 1 : 1;
         last = timer_us();
         if (clicks < 9)
@@ -361,40 +382,90 @@ static void draw_about(rect_t r)
         draw_credits(c);
         return;
     }
-    int lw, lh, fh = ui_font_height() + 5;
+    int lw, lh, fh = ui_font_height() + 4;
     bootscreen_about_logo_size(&lw, &lh);
-    bootscreen_about_logo(c.x + 12, c.y + 10, C_WHITE);
-
-    int x = c.x + lw + 30, vx = x + 140, y = c.y + 14;
-    ui_text(x, y, "Version: Ninefold " NINEFOLD_VERSION, C_BLACK);
-    ui_text(x, y + 15, "For the Raspberry Pi 400, with nothing underneath", C_SHADOW);
-    y += 38;
-    uint64_t used_pages = pmm_total_pages() - pmm_free_pages();
-    struct { const char *label; char val[64]; } facts[4] = { { "Built-in Memory:", "" }, { "Virtual Memory:", "Off" },
-                                                            { "Unused Memory:", "" }, { "Processor:", "" } };
-    fmt_mem(facts[0].val, 64, (uint64_t)board.ram_mb << 20);
-    fmt_mem(facts[2].val, 64, (uint64_t)pmm_free_pages() << 12);
-    ksnprintf(facts[3].val, 64, "%s, %u MHz", board.cpu_name, board.arm_clock_hz / 1000000);
-    for (int i = 0; i < 4; i++) {
-        ui_text(x, y + i * fh, facts[i].label, C_BLACK);
-        ui_text_clipped(vx, y + i * fh, facts[i].val, c.x + c.w - vx - 10, C_BLACK);
+    /* the top: the logo, and what it is */
+    int top = MAX(lh + 20, 14 + 6 * fh + 14);
+    ui_fill(R(c.x, c.y, c.w, top), C_WHITE);
+    ui_fill(R(c.x, c.y + top, c.w, c.h - top), C_PLAT);
+    ui_hline(c.x, c.y + top, c.w, C_SHADOW);
+    bootscreen_about_logo(c.x + 16, c.y + (top - lh) / 2, C_WHITE);
+    int x = c.x + lw + 40, vx = x + 92, y = c.y + 14;
+    int vw = ui_text_font(x, y, "Version " NINEFOLD_VERSION, C_BLACK, 0, 1);
+    ksnprintf(v, sizeof v, "for the %s", board.model);
+    ui_text_clipped(x + vw + 8, y, v, c.x + c.w - x - vw - 16, C_SHADOW);
+    y += fh + 6;
+    struct { const char *label; char val[72]; } facts[5] = { { "Processor", "" }, { "Memory", "" }, { "Display", "" }, { "Start-up disk", "" }, { "Running for", "" } };
+    NFSystemStats st;
+    NFGetSystemStats(&st);
+    ksnprintf(facts[0].val, 72, "%d x %s, %u MHz", cpus_online(), board.cpu_name, board.arm_clock_hz / 1000000);
+    char m[24];
+    fmt_mem(m, sizeof m, (uint64_t)board.ram_mb << 20);
+    ksnprintf(facts[1].val, 72, "%s", m);
+    ksnprintf(facts[2].val, 72, "%u x %u, millions of colours", fb.width, fb.height);
+    struct vfs_volume *disk = vfs_volume_count() ? vfs_volume(0) : NULL;
+    int64_t left = disk ? vfs_free_bytes(disk) : -1;
+    if (left >= 0) {
+        uint64_t all = vfs_total_bytes(disk);
+        char f[24];
+        size_text(f, sizeof f, (uint64_t)left);
+        size_text(m, sizeof m, all);
+        ksnprintf(facts[3].val, 72, "%s, %s free of %s", disk->name, f, m);
+    } else {
+        ksnprintf(facts[3].val, 72, "%s", disk ? disk->name : "none");
+    }
+    unsigned mins = st.seconds / 60, hours = mins / 60, days = hours / 24;
+    if (days)
+        ksnprintf(facts[4].val, 72, "%u day%s, %u h %u min", days, days == 1 ? "" : "s", hours % 24, mins % 60);
+    else if (hours)
+        ksnprintf(facts[4].val, 72, "%u h %u min", hours, mins % 60);
+    else
+        ksnprintf(facts[4].val, 72, mins ? "%u minute%s" : "less than a minute", mins, mins == 1 ? "" : "s");
+    for (unsigned i = 0; i < ARRAY_SIZE(facts); i++, y += fh) {
+        ui_text(x, y, facts[i].label, C_SHADOW);
+        ui_text_clipped(vx, y, facts[i].val, c.x + c.w - vx - 8, C_BLACK);
     }
 
-    /* the line under the top, as a groove */
-    int top = c.y + MAX(lh + 20, 14 + 38 + 4 * fh + 6);
-    ui_hline(c.x + 8, top, c.w - 16, C_PLAT_DK);
-    ui_hline(c.x + 8, top + 1, c.w - 16, C_PLAT_LT);
-
-    /* The programs: Ninefold itself, then each application. */
-    int ry = top + 8, row_h = 22, bottom = c.y + c.h - 2 * (ui_font_height() + 3) - 10;
-    uint64_t apps_given = 0;
+    /* where the memory goes */
+    uint64_t given_all = 0, whole = (uint64_t)board.ram_mb << 20, spare = (uint64_t)pmm_free_pages() << 12;
     for (int p = 1; p < MAX_PROCESSES; p++) {
         uint32_t g, u;
         if (proc_memory(p, &g, &u))
-            apps_given += g;
+            given_all += g;
     }
-    uint64_t sys = (used_pages << 12) > apps_given ? (used_pages << 12) - apps_given : 0;
-    about_row(c, ry, brand16_as_icon(), "Ninefold", sys, sys);
+    uint64_t sys = whole > spare + given_all ? whole - spare - given_all : 0;
+    rect_t box = R(c.x + 12, c.y + top + 10, c.w - 24, 62);
+    ui_group(box, "Memory");
+    rect_t bar = R(box.x + 12, box.y + 18, box.w - 24, 14);
+    static const color_t part[3] = { 0x6a3fa0, 0xe08a2c, 0xffffff };
+    const char *const names[3] = { "Ninefold", "Programs", "Free" };
+    uint64_t sizes[3] = { sys, given_all, spare };
+    int at = 0, lx = bar.x;
+    ui_fill(bar, C_WHITE);
+    for (int i = 0; i < 3; i++) {
+        int w = i == 2 ? bar.w - at : whole ? (int)(sizes[i] * (uint64_t)bar.w / whole) : 0;
+        if (sizes[i] && !w)
+            w = 1;
+        ui_fill(R(bar.x + at, bar.y, w, bar.h), part[i]);
+        ui_fill(R(bar.x + at, bar.y, w, 5), shade(part[i], 36));
+        at += w;
+        ui_fill(R(lx, box.y + 41, 10, 10), part[i]);
+        ui_frame(R(lx, box.y + 41, 10, 10), C_SHADOW);
+        fmt_mem(m, sizeof m, sizes[i]);
+        ksnprintf(v, sizeof v, "%s  %s", names[i], m);
+        ui_text(lx + 16, box.y + 39, v, C_BLACK);
+        lx += box.w / 3;
+    }
+    ui_frame(bar, C_BLACK);
+
+    /* the programs: Ninefold itself, then each application */
+    int mw, mh;
+    bootscreen_maker_size(&mw, &mh);
+    int foot = c.y + c.h - mh - 12, row_h = 20;
+    rect_t list = R(c.x + 12, box.y + box.h + 12, c.w - 24, foot - box.y - box.h - 22);
+    ui_well(list, true, false);
+    int ry = list.y + 5, bottom = list.y + list.h - 2;
+    about_row(list, ry, brand16_as_icon(), "Ninefold", sys, sys);
     ry += row_h;
     int hidden = 0;
     for (int p = 1; p < MAX_PROCESSES; p++) {
@@ -412,23 +483,20 @@ static void draw_about(rect_t r)
             ic = &generic;
         if (ic)
             icon_half(ic, px, false);
-        about_row(c, ry, ic ? px : NULL, proc_name(p) ? proc_name(p) : "?", g, u);
+        about_row(list, ry, ic ? px : NULL, proc_name(p) ? proc_name(p) : "?", g, u);
         ry += row_h;
     }
     if (hidden) {
         ksnprintf(v, sizeof v, "and %d more", hidden);
-        ui_text(c.x + 40, ry + 2, v, C_SHADOW);
+        ui_text(list.x + list.w - ui_text_width(v) - 12, list.y + list.h + 1, v, C_SHADOW);
     }
 
-    /* the details, small and grey, at the foot */
-    int fy = c.y + c.h - 2 * (ui_font_height() + 3) - 6;
-    ui_hline(c.x + 8, fy - 4, c.w - 16, C_PLAT_LT);
-    ksnprintf(v, sizeof v, "%s   Display %ux%u   GPU memory %u MB", board.model, fb.width, fb.height,
-              board.vc_mem_size >> 20);
-    ui_text_clipped(c.x + 16, fy, v, c.w - 32, C_SHADOW);
-    ksnprintf(v, sizeof v, "Firmware 0x%08x   Board revision 0x%06x", board.fw_revision,
-              board.revision);
-    ui_text_clipped(c.x + 16, fy + ui_font_height() + 3, v, c.w - 32, C_SHADOW);
+    /* the foot: the maker */
+    bootscreen_maker(c.x + 12, foot + 4, C_PLAT);
+    static const char owner[] = "\xc2\xa9 Indigo Computers 2026";
+    ui_text(c.x + c.w - 14 - ui_text_width(owner), foot + 12, owner, C_BLACK);
+    ksnprintf(v, sizeof v, "Board 0x%06x, firmware 0x%08x", board.revision, board.fw_revision);
+    ui_text(c.x + c.w - 14 - ui_text_width(v), foot + 12 + fh, v, C_SHADOW);
 }
 
 static void draw_help(rect_t r)
@@ -533,48 +601,144 @@ static void draw_volume(rect_t r)
 }
 
 /* ---- CPU Monitor --------------------------------------------------- */
-static const char *const state_names[] = { "-", "ready", "running", "sleeping", "exiting" };
+/* CPU Monitor (1.0): each processor's last minute, and what the system's
+ * own threads are doing. */
+enum { CPU_PAST = 60 };
+static uint8_t cpu_past[MAX_CPUS][CPU_PAST];
+static struct { int id; uint64_t ticks; int share; } cpu_task[MAX_THREADS];     /* share: tenths of a percent of one processor */
+static uint32_t cpu_irqs;               /* a second */
+
+/* Once a second, whether the window is open or not: so it opens with a
+ * minute already in it. */
+static void cpu_sample(void)
+{
+    static struct thread snap[MAX_THREADS];
+    static uint64_t irqs, when;
+    uint64_t sum = 0, us = timer_us(), ms = MAX((us - when) / 1000, (uint64_t)1);
+    for (int i = 0; i < MAX_CPUS; i++) {
+        memmove(cpu_past[i], cpu_past[i] + 1, CPU_PAST - 1);
+        cpu_past[i][CPU_PAST - 1] = cpus[i].online ? (uint8_t)MIN(cpus[i].load_pct, 100u) : 0;
+        sum += cpus[i].irqs;
+    }
+    cpu_irqs = when ? (uint32_t)((sum - irqs) * 1000 / ms) : 0;
+    int n = thread_snapshot(snap, MAX_THREADS);
+    for (int i = 0; i < MAX_THREADS; i++) {
+        uint64_t before = i < n ? snap[i].run_ticks : 0;
+        int share = 0;
+        for (int j = 0; j < MAX_THREADS && i < n; j++)
+            if (cpu_task[j].id == snap[i].id)
+                before = MIN(cpu_task[j].ticks, snap[i].run_ticks);
+        if (i < n && when)
+            share = (int)MIN((snap[i].run_ticks - before) * 1000 * 1000 / HZ / ms, (uint64_t)1000);
+        snap[i].wake_at_us = (uint64_t)share;
+    }
+    for (int i = 0; i < MAX_THREADS; i++) {
+        cpu_task[i].id = i < n ? snap[i].id : -1;
+        cpu_task[i].ticks = i < n ? snap[i].run_ticks : 0;
+        cpu_task[i].share = i < n ? (int)snap[i].wake_at_us : 0;
+    }
+    irqs = sum;
+    when = us;
+}
+
+static void cpu_graph(rect_t g, const uint8_t *past, color_t c)
+{
+    ui_fill(g, 0x101820);
+    for (int i = 1; i < 4; i++)
+        ui_hline(g.x, g.y + g.h * i / 4, g.w, 0x26343f);
+    for (int i = 1; i < 6; i++)
+        ui_vline(g.x + g.w * i / 6, g.y, g.h, 0x1c2832);
+    int prev = -1;
+    for (int x = 0; x < g.w; x++) {             /* the line runs from one second's figure to the next */
+        int at = x * (CPU_PAST - 1) * 16 / MAX(g.w - 1, 1), i = MIN(at / 16, CPU_PAST - 2), f = at - i * 16;
+        int v = (past[i] * (16 - f) + past[i + 1] * f) / 16, h = v * (g.h - 3) / 100, y = g.y + g.h - 2 - h;
+        if (h)
+            ui_vline(g.x + x, y, g.y + g.h - y, (c >> 2 & 0x3f3f3f) + 0x0c1218);
+        int from = prev < 0 ? y : MIN(prev, y), to = prev < 0 ? y : MAX(prev, y);
+        ui_vline(g.x + x, from, to - from + 2, c);
+        prev = y;
+    }
+    ui_frame(R(g.x - 1, g.y - 1, g.w + 2, g.h + 2), C_SHADOW);
+}
 
 static void draw_cpu(rect_t r)
 {
+    static const char *const states[] = { "", "Ready", "Running", "Waiting", "Ending" };
+    static const color_t core[4] = { 0x58e08a, 0x4ac0f8, 0xffc24a, 0xf87ab0 };
     char l[96];
     draw_window_frame(r, "CPU Monitor");
-    int x = r.x + 20, y = r.y + TITLE_H + 14, lh = ui_font_height() + 5;
-
-    ksnprintf(l, sizeof l, "%d of %d cores online   interrupts: %s   tick: %u Hz",
-              cpus_online(), MAX_CPUS, irq_controller_name(), HZ);
-    ui_text(x, y, l, C_BLACK);
-    y += lh + 6;
-
-    for (int i = 0; i < MAX_CPUS; i++) {
-        struct cpu *c = &cpus[i];
-        ksnprintf(l, sizeof l, "Core %d", i);
-        ui_text(x, y + 2, l, c->online ? C_BLACK : C_DISABLED);
-        rect_t bar = R(x + 60, y, 200, 15);
-        ui_fill(bar, C_PLAT_LT);
-        int w = c->online ? (int)(c->load_pct * 198 / 100) : 0;
-        ui_fill(R(bar.x + 1, bar.y + 1, w, bar.h - 2), c->load_pct > 75 ? 0xcc5544 : C_FILL);
-        ui_frame(bar, C_SHADOW);
-        if (c->online)
-            ksnprintf(l, sizeof l, "%3u%%  %lu IRQs", c->load_pct, c->irqs);
-        else
-            ksnprintf(l, sizeof l, "offline");
-        ui_text(bar.x + bar.w + 10, y + 2, l, C_BLACK);
-        y += lh + 4;
+    rect_t c = window_content(r);
+    ui_fill(c, C_PLAT);
+    int fh = ui_font_height() + 4, pad = 14, gap = 10, w = (c.w - 2 * pad - 3 * gap) / 4;
+    int sum = 0, on = MAX(cpus_online(), 1);
+    for (int i = 0; i < MAX_CPUS && i < 4; i++) {
+        int x = c.x + pad + i * (w + gap), y = c.y + 10;
+        bool up = cpus[i].online;
+        ksnprintf(l, sizeof l, "Processor %d", i + 1);
+        ui_text(x, y, l, up ? C_BLACK : C_DISABLED);
+        ksnprintf(l, sizeof l, up ? "%u%%" : "off", cpus[i].load_pct);
+        ui_text(x + w - ui_text_width(l), y, l, up ? C_BLACK : C_DISABLED);
+        cpu_graph(R(x + 1, y + fh + 1, w - 2, 76), cpu_past[i], core[i]);
+        sum += up ? (int)cpus[i].load_pct : 0;
     }
+    int y = c.y + 10 + fh + 76 + 14;
 
-    y += 6;
-    ui_hline(r.x + 16, y - 4, r.w - 32, C_PLAT_DK);
-    ui_text(x, y, "ID  Thread          State     Core  CPU time", C_SHADOW);
-    y += lh;
+    /* all of it, in figures */
+    NFSystemStats st;
+    NFGetSystemStats(&st);
+    struct { const char *label; char val[32]; } fact[4] = { { "All together", "" }, { "Speed", "" }, { "Temperature", "" }, { "Interrupts", "" } };
+    ksnprintf(fact[0].val, 32, "%d%% busy", sum / on);
+    ksnprintf(fact[1].val, 32, "%d MHz", (int)st.clockMHz);
+    if (st.celsius)
+        ksnprintf(fact[2].val, 32, "%d.%d \xc2\xb0""C", st.celsius / 10, st.celsius % 10);
+    else
+        ksnprintf(fact[2].val, 32, "not known");
+    ksnprintf(fact[3].val, 32, "%u a second", cpu_irqs);
+    for (int i = 0; i < 4; i++) {
+        int x = c.x + pad + i * (w + gap);
+        ui_text(x, y, fact[i].label, C_SHADOW);
+        ui_text(x, y + fh - 2, fact[i].val, i == 2 && st.celsius >= 800 ? C_ERROR : C_BLACK);
+    }
+    y += 2 * fh + 8;
+
+    /* the system's threads, the busiest first */
     static struct thread snap[MAX_THREADS];
-    int n = thread_snapshot(snap, MAX_THREADS);
-    for (int i = 0; i < n && y < r.y + r.h - 24; i++) {
-        struct thread *t = &snap[i];
-        ksnprintf(l, sizeof l, "%2d  %-14s  %-8s  %4d  %lu.%02lu s", t->id, t->name,
-                  state_names[t->state], t->cpu, t->run_ticks / HZ, t->run_ticks % HZ * 100 / HZ);
-        ui_text(x, y, l, C_BLACK);
-        y += lh;
+    int n = thread_snapshot(snap, MAX_THREADS), order[MAX_THREADS], share[MAX_THREADS];
+    for (int i = 0; i < n; i++) {
+        share[i] = 0;
+        for (int j = 0; j < MAX_THREADS; j++)
+            if (cpu_task[j].id == snap[i].id)
+                share[i] = cpu_task[j].share;
+        int k = i;
+        for (; k && (share[order[k - 1]] < share[i] || (share[order[k - 1]] == share[i] && snap[order[k - 1]].run_ticks < snap[i].run_ticks)); k--)
+            order[k] = order[k - 1];
+        order[k] = i;
+    }
+    rect_t list = R(c.x + pad, y, c.w - 2 * pad, c.y + c.h - y - pad);
+    int row_h = fh + 1, cx[5] = { list.x + 10, list.x + 160, list.x + 240, list.x + 320, list.x + list.w - 14 };
+    ui_well(list, true, false);
+    ui_fill(R(list.x + 2, list.y + 2, list.w - 4, row_h), C_PLAT_LT);
+    ui_hline(list.x + 2, list.y + 2 + row_h, list.w - 4, C_PLAT_DK);
+    static const char *const head[4] = { "Part of the system", "Doing", "Processor", "Busy" };
+    for (int i = 0; i < 4; i++)
+        ui_text(cx[i], list.y + 4, head[i], C_BLACK);
+    ui_text(cx[4] - ui_text_width("Time"), list.y + 4, "Time", C_BLACK);
+    int ty = list.y + 3 + row_h;
+    for (int i = 0; i < n && ty + row_h < list.y + list.h; i++, ty += row_h) {
+        const struct thread *t = &snap[order[i]];
+        int s = share[order[i]];
+        if (i & 1)
+            ui_fill(R(list.x + 2, ty, list.w - 4, row_h), 0xf2f2f8);
+        ui_text_clipped(cx[0], ty + 2, t->name, 140, C_BLACK);
+        ui_text(cx[1], ty + 2, states[t->state], t->state == T_RUNNING ? C_BLACK : C_SHADOW);
+        ksnprintf(l, sizeof l, "%d", t->cpu + 1);
+        ui_text(cx[2] + 24, ty + 2, l, C_BLACK);
+        meter(R(cx[3], ty + 4, 70, 9), (uint64_t)s, 1000, s > 750 ? 0xcc5544 : C_FILL);
+        ksnprintf(l, sizeof l, "%d.%d%%", s / 10, s % 10);
+        ui_text(cx[3] + 78, ty + 2, l, C_BLACK);
+        uint64_t sec = t->run_ticks / HZ;
+        ksnprintf(l, sizeof l, "%lu:%02lu.%lu", sec / 60, sec % 60, t->run_ticks % HZ * 10 / HZ);
+        ui_text(cx[4] - ui_text_width(l), ty + 2, l, C_BLACK);
     }
 }
 
@@ -4201,10 +4365,11 @@ static void idle(void)
             nm_flash = flash;
             DrawMenuBar();
         }
+        cpu_sample();
         refresh(WIN_CPU);
         if (wins[WIN_ABOUT]) {                  /* when its figures change */
             static uint64_t about_sig;
-            uint64_t sig = pmm_free_pages();
+            uint64_t sig = pmm_free_pages() + s / 60;
             for (int p = 1; p < MAX_PROCESSES; p++) {
                 uint32_t g, u;
                 if (proc_memory(p, &g, &u))

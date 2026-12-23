@@ -194,10 +194,10 @@ DIALOGS = [(FINDER_ID, 128, 364, MOVABLE_DBOX, "New Folder", FINDER_ID + 3), (FI
 # Bounds are the content area in global coordinates, for a 1024x768 screen.
 ZOOM_NO_GROW = 12
 WINDOWS = [
-    (1, "About This Computer", (101, 252, 461, 772)),
+    (1, "About This Computer", (66, 250, 540, 774)),
     (2, "Ninefold Help", (92, 262, 502, 762)),
     (3, "Info", (121, 300, 431, 720)),
-    (4, "CPU Monitor", (101, 248, 494, 776)),
+    (4, "CPU Monitor", (90, 226, 520, 798)),
     (5, "Parallel Demo", (81, 298, 434, 726)),
     (6, "Files", (85, 46, 498, 674)),
     (7, "Text", (71, 76, 544, 704)),

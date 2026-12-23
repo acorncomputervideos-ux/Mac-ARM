@@ -205,11 +205,20 @@ static void round_box(rect_t r, int cut, color_t c)
     }
 }
 
+static uint32_t button_ink;
+
+void ui_button_off(rect_t r, const char *label)
+{
+    button_ink = 0x8c8c8c;
+    ui_button(r, label, false);
+    button_ink = 0x000000;
+}
+
 void ui_button(rect_t r, const char *label, bool def)
 {
     if (LOOK == LOOK_JELLY) {
         theme_glass_box(ui_span, r.x, r.y, r.x + r.w, r.y + r.h, MIN(r.h / 2, 11), def ? 0x4a98ec : 0xdcdfe8, def ? 0x2c5a9c : 0x7c8294);
-        ui_text(r.x + (r.w - ui_text_width(label)) / 2, r.y + (r.h - ui_font_height()) / 2, label, 0x000000);
+        ui_text(r.x + (r.w - ui_text_width(label)) / 2, r.y + (r.h - ui_font_height()) / 2, label, button_ink);
         return;
     }
     if (LOOK == LOOK_SLAB) {
@@ -233,7 +242,7 @@ void ui_button(rect_t r, const char *label, bool def)
             ui_vline(r.x + r.w - 2, r.y + 2, r.h - 4, C_PLAT_DK);
         }
     }
-    ui_text(r.x + (r.w - ui_text_width(label)) / 2, r.y + (r.h - ui_font_height()) / 2, label, 0x000000);
+    ui_text(r.x + (r.w - ui_text_width(label)) / 2, r.y + (r.h - ui_font_height()) / 2, label, button_ink);
 }
 
 /* A groove across a panel. */
@@ -263,4 +272,73 @@ void ui_popup(rect_t r, const char *choice)
     for (int i = 0; i < 4; i++)
         ui_hline(cx - 3 + i, cy + i, 7 - 2 * i, 0x000000);
     ui_text_clipped(r.x + 10, r.y + (r.h - ui_font_height()) / 2, choice, r.w - ARROW - 16, 0x000000);
+}
+
+void ui_group(rect_t r, const char *title)
+{
+    int t = r.y + ui_font_height() / 2, h = r.h - ui_font_height() / 2, w = ui_text_width(title);
+    if (!theme_flat())
+        ui_frame(R(r.x + 1, t + 1, r.w - 1, h - 1), 0xffffff);
+    ui_frame(R(r.x, t, r.w - 1, h - 1), C_PLAT_DK);
+    ui_fill(R(r.x + 8, r.y, w + 8, ui_font_height()), C_PLAT);
+    ui_text(r.x + 12, r.y, title, 0x000000);
+}
+
+void ui_well(rect_t r, bool on, bool focus)
+{
+    if (focus)
+        ui_frame(R(r.x - 2, r.y - 2, r.w + 4, r.h + 4), C_HILITE);
+    if (focus || !theme_flat())
+        ui_bevel(R(r.x - 1, r.y - 1, r.w + 2, r.h + 2), focus ? C_HILITE : C_PLAT_DK, focus ? C_HILITE : 0xffffff);
+    ui_fill(r, on ? 0xffffff : C_PLAT_LT);
+    ui_frame(r, on ? 0x000000 : C_PLAT_DK);
+}
+
+static uint32_t mix(uint32_t a, uint32_t b, int k)       /* k sixteenths of b */
+{
+    uint32_t o = 0;
+    for (int sh = 0; sh < 24; sh += 8)
+        o |= (((a >> sh & 0xff) * (uint32_t)(16 - k) + (b >> sh & 0xff) * (uint32_t)k + 8) / 16) << sh;
+    return o;
+}
+
+/* Both are worked out at four times the size each way, so their edges are smooth. */
+void ui_lamp(int x, int y, color_t c)
+{
+    uint32_t px[11 * 11], back = C_PLAT;
+    for (int j = 0; j < 11; j++)
+        for (int i = 0; i < 11; i++) {
+            int in = 0, rim = 0, shine = 0;
+            for (int k = 0; k < 16; k++) {
+                int dx = i * 8 + (k & 3) * 2 + 1 - 44, dy = j * 8 + (k >> 2) * 2 + 1 - 44, d = dx * dx + dy * dy;
+                in += d <= 42 * 42;
+                rim += d <= 42 * 42 && d > 34 * 34;
+                shine += (dx + 12) * (dx + 12) + (dy + 14) * (dy + 14) <= 12 * 12;
+            }
+            uint32_t v = mix(back, c, in);
+            v = mix(v, mix(c, 0x000000, 8), rim);
+            px[j * 11 + i] = mix(v, 0xffffff, theme_flat() ? 0 : shine * 3 / 4);
+        }
+    ui_blit(x, y, 11, 11, px, 11);
+}
+
+void ui_waves(int x, int y, int lit, color_t c)
+{
+    static const int16_t from[4] = { 0, 60, 108, 156 }, to[4] = { 26, 82, 130, 178 };      /* radii, eighths */
+    uint32_t *px = kmalloc(32 * 32 * 4), back = C_PLAT, off = mix(C_PLAT, 0x000000, 4);
+    if (!px)
+        return;
+    for (int j = 0; j < 32; j++)
+        for (int i = 0; i < 32; i++) {
+            int n[2] = { 0, 0 };
+            for (int k = 0; k < 16; k++) {
+                int dx = i * 8 + (k & 3) * 2 + 1 - 128, dy = j * 8 + (k >> 2) * 2 + 1 - 212, d = dx * dx + dy * dy;
+                for (int a = 0; a < 4; a++)
+                    if (d >= from[a] * from[a] && d <= to[a] * to[a] && (!a || (dy < 0 && ABS(dx) <= -dy)))
+                        n[a < lit]++;
+            }
+            px[j * 32 + i] = mix(mix(back, off, n[0]), c, n[1]);
+        }
+    ui_blit(x, y, 32, 32, px, 32);
+    kfree(px);
 }

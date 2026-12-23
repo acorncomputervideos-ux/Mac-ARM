@@ -37,3 +37,8 @@ void ui_pixmap(int x, int y, const struct pixmap *pm);
 void ui_button(rect_t r, const char *label, bool def);  /* a drawn (inert) push button */
 void ui_rule(int x, int y, int w);                       /* a groove across a panel */
 void ui_popup(rect_t r, const char *choice);             /* a drawn pop-up menu, closed */
+void ui_button_off(rect_t r, const char *label);         /* one that can't be pressed now */
+void ui_group(rect_t r, const char *title);              /* a grooved box, its title in the top edge */
+void ui_well(rect_t r, bool on, bool focus);             /* a sunken box to type in, or for a list */
+void ui_lamp(int x, int y, color_t c);                   /* a round light, 11 x 11 */
+void ui_waves(int x, int y, int lit, color_t c);         /* Wi-Fi: a dot and three arcs, 32 x 32; lit 0..4 of them */

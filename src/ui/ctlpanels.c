@@ -863,9 +863,44 @@ static bool nf_manual, nf_loaded, nf_dirty;
 static char nw_status[96];
 static bool nw_err;
 
-static rect_t nw_radio(rect_t c, int i) { return R(c.x + 20 + i * 150, c.y + 84, 140, 18); }
-static rect_t nw_field(rect_t c, int f) { return R(c.x + 130, c.y + 114 + f * 28, 140, 22); }
-static rect_t nw_apply(rect_t c) { return R(c.x + c.w - 110, c.y + 198, 90, 24); }
+static rect_t nw_how(rect_t c) { return R(c.x + 130, c.y + 80, 190, 22); }
+static rect_t nw_field(rect_t c, int f) { return R(c.x + 130, c.y + 112 + f * 28, 140, 22); }
+static rect_t nw_apply(rect_t c) { return R(c.x + c.w - 110, c.y + 240, 90, 22); }
+
+#define LAMP_ON   0x2fae4a
+#define LAMP_WAIT 0xe8a317
+#define LAMP_BAD  0xd03030
+#define LAMP_OFF  0xa8a8a8
+
+/* The head of both panels: a picture (32 x 32, drawn by the caller), a
+ * light, what is going on, and the particulars. */
+static void net_head(rect_t c, color_t lamp, const char *what, const char *more, int w)
+{
+    ui_lamp(c.x + 66, c.y + 15, lamp);
+    ui_text_clipped(c.x + 84, c.y + 12, what, w - 84, C_BLACK);
+    ui_text_clipped(c.x + 84, c.y + 30, more, w - 84, C_SHADOW);
+}
+
+/* Two computers on one cable. */
+static void net_picture(int x, int y, bool on)
+{
+    for (int i = 0; i < 2; i++) {
+        rect_t m = R(x + i * 18, y + 2, 14, 12);
+        ui_fill(m, 0xe6e6e6);
+        ui_frame(m, C_BLACK);
+        ui_fill(R(m.x + 2, m.y + 2, 10, 7), on ? C_HILITE : 0x808080);
+        ui_hline(m.x + 3, m.y + 3, 3, 0xffffff);
+        ui_fill(R(m.x + 5, m.y + 12, 4, 2), C_BLACK);
+        ui_hline(m.x + 2, m.y + 14, 10, C_BLACK);
+        ui_vline(m.x + 6, m.y + 15, 7, on ? LAMP_ON : C_PLAT_DK);
+        ui_vline(m.x + 7, m.y + 15, 7, on ? LAMP_ON : C_PLAT_DK);
+    }
+    ui_fill(R(x, y + 24, 32, 2), on ? LAMP_ON : C_PLAT_DK);
+    ui_fill(R(x + 6, y + 22, 2, 2), on ? LAMP_ON : C_PLAT_DK);
+    ui_fill(R(x + 24, y + 22, 2, 2), on ? LAMP_ON : C_PLAT_DK);
+    ui_fill(R(x + 13, y + 22, 6, 6), 0xe6e6e6);
+    ui_frame(R(x + 13, y + 22, 6, 6), C_BLACK);
+}
 
 static void nw_load(void)
 {
@@ -887,34 +922,38 @@ void netpanel_draw(rect_t r)
     draw_panel_frame(r, "Network");
     rect_t c = window_content(r);
     nw_load();
-    char t[96];
+    char t[96], head[64];
     int speed;
     bool full;
     bool up = net_link(&speed, &full);
-    ui_text(c.x + 20, c.y + 12, "Ethernet", C_BLACK);
-    ksnprintf(t, sizeof t, "%s", net_status);
-    if (up)
-        ksnprintf(t + strlen(t), sizeof t - strlen(t), ", %d Mbit/s, %s duplex", speed, full ? "full" : "half");
-    sentence(t);
-    ui_text_clipped(c.x + 130, c.y + 12, t, c.w - 150, C_BLACK);
-    const uint8_t *mac = net_mac();
-    if (mac)
-        ksnprintf(t, sizeof t, "%02x:%02x:%02x:%02x:%02x:%02x", mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]);
-    else
-        ksnprintf(t, sizeof t, "Not available");
-    ui_text(c.x + 20, c.y + 32, "Hardware", C_BLACK);
-    ui_text(c.x + 130, c.y + 32, t, C_SHADOW);
-    ui_rule(c.x + 16, c.y + 56, c.w - 32);
-    ui_text(c.x + 20, c.y + 64, "Configure", C_BLACK);
-    radio(nw_radio(c, 0).x, nw_radio(c, 0).y, "Using DHCP", !nf_manual, true);
-    radio(nw_radio(c, 1).x, nw_radio(c, 1).y, "Manually", nf_manual, true);
-
     struct net_config cfg;
     net_get_config(&cfg);
+    struct wifi_status w;
+    wifi_get_status(&w);
+    const uint8_t *mac = net_mac();
+    if (up) {
+        ksnprintf(head, sizeof head, cfg.ip ? "Connected by cable" : "Asking the network for an address\xE2\x80\xA6");
+        ksnprintf(t, sizeof t, "Ethernet, %d Mbit/s, %s duplex", speed, full ? "full" : "half");
+    } else if (w.using_wifi) {
+        ksnprintf(head, sizeof head, "Connected by Wi-Fi");
+        ksnprintf(t, sizeof t, "No cable is plugged in.");
+    } else {
+        ksnprintf(head, sizeof head, "Not connected");
+        ksnprintf(t, sizeof t, "%s", !strcmp(net_status, "no cable") ? "Plug in a network cable, or use Wi-Fi" : net_status);
+        sentence(t);
+        ksnprintf(t + strlen(t), sizeof t - strlen(t), ".");
+    }
+    bool on = cfg.ip && (up || w.using_wifi);
+    net_picture(c.x + 20, c.y + 13, on);
+    net_head(c, on ? LAMP_ON : up ? LAMP_WAIT : LAMP_OFF, head, t, c.w - 20);
+
+    ui_group(R(c.x + 16, c.y + 56, c.w - 32, 174), "Internet address");
+    ui_text(c.x + 32, nw_how(c).y + 3, "Configure", C_BLACK);
+    ui_popup(nw_how(c), nf_manual ? "Manually" : "Using DHCP");
     uint32_t cur[NNF] = { cfg.ip, cfg.mask, cfg.gw, cfg.dns };
     for (int f = 0; f < NNF; f++) {
         rect_t fr = nw_field(c, f);
-        ui_text(c.x + 20, fr.y + 4, nf_label[f], C_BLACK);
+        ui_text(c.x + 32, fr.y + 4, nf_label[f], C_BLACK);
         char v[20];
         if (nf_manual) {
             ksnprintf(v, sizeof v, "%s", nf_text[f]);
@@ -924,17 +963,31 @@ void netpanel_draw(rect_t r)
             v[0] = 0;
         }
         bool sel = nf_manual && f == nf_field;
-        ui_fill(fr, nf_manual ? C_WHITE : C_PLAT_LT);
-        ui_frame(fr, sel ? C_HILITE : C_PLAT_DK);
+        ui_well(fr, nf_manual, sel);
         ui_text(fr.x + 6, fr.y + 4, v, nf_manual ? C_BLACK : C_SHADOW);
         if (sel)
             ui_vline(fr.x + 7 + ui_text_width(v), fr.y + 4, 15, C_BLACK);
     }
+    int x = c.x + 300;
+    ui_text(x, nw_field(c, 0).y + 4, "Hardware address", C_BLACK);
+    if (mac)
+        ksnprintf(t, sizeof t, "%02x:%02x:%02x:%02x:%02x:%02x", mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]);
+    else
+        ksnprintf(t, sizeof t, "Not available");
+    ui_text(x, nw_field(c, 0).y + 21, t, C_SHADOW);
     if (!nf_manual && cfg.dhcp && cfg.lease_s) {
-        ksnprintf(t, sizeof t, "From DHCP; the lease has %u min left.", cfg.lease_s / 60);
-        ui_text(c.x + 290, nw_field(c, 0).y + 4, t, C_SHADOW);
+        unsigned min = (unsigned)(cfg.lease_s + 59) / 60;
+        ui_text(x, nw_field(c, 2).y, "Address lent for", C_BLACK);
+        if (min >= 120)
+            ksnprintf(t, sizeof t, "%u more hours", min / 60);
+        else
+            ksnprintf(t, sizeof t, "%u more minute%s", min, min == 1 ? "" : "s");
+        ui_text(x, nw_field(c, 2).y + 17, t, C_SHADOW);
     }
-    ui_button(nw_apply(c), "Apply", nf_dirty);
+    if (nf_dirty)
+        ui_button(nw_apply(c), "Apply", true);
+    else
+        ui_button_off(nw_apply(c), "Apply");
     if (!nw_status[0])
         default_status(nw_status, sizeof nw_status);
     status_bar(c, nw_status, nw_err);
@@ -964,24 +1017,27 @@ static void nw_apply_now(void)
     kprintf("net: %s (Network control panel)\n", nf_manual ? nf_text[NF_IP] : "DHCP");
 }
 
+/* The Configure pop-up menu: the desktop puts it up. */
+rect_t netpanel_how_rect(rect_t r) { return nw_how(window_content(r)); }
+bool netpanel_manual(void) { return nf_manual; }
+void netpanel_set_manual(bool on)
+{
+    if (nf_manual == on)
+        return;
+    nf_manual = on;
+    nf_dirty = true;
+    nf_field = on ? NF_IP : -1;
+}
+
 bool netpanel_click(rect_t r, int x, int y)
 {
     rect_t c = window_content(r);
-    for (int i = 0; i < 2; i++)
-        if (rect_contains(nw_radio(c, i), x, y)) {
-            if (nf_manual != (i == 1)) {
-                nf_manual = i == 1;
-                nf_dirty = true;
-                nf_field = nf_manual ? NF_IP : -1;
-            }
-            return true;
-        }
     for (int f = 0; f < NNF; f++)
         if (nf_manual && rect_contains(nw_field(c, f), x, y)) {
             nf_field = f;
             return true;
         }
-    if (rect_contains(nw_apply(c), x, y)) {
+    if (nf_dirty && rect_contains(nw_apply(c), x, y)) {
         nw_apply_now();
         return true;
     }
@@ -1027,12 +1083,17 @@ bool netpanel_key(uint8_t ch)
 bool netpanel_changed(void)
 {
     static const char *last;
-    static uint32_t last_ip;
+    static uint32_t last_ip, last_min;
+    static bool last_wifi;
     struct net_config cfg;
+    struct wifi_status w;
     net_get_config(&cfg);
-    bool ch = last != net_status || last_ip != cfg.ip;
+    wifi_get_status(&w);
+    bool ch = last != net_status || last_ip != cfg.ip || last_wifi != w.using_wifi || last_min != cfg.lease_s / 60;
     last = net_status;
     last_ip = cfg.ip;
+    last_wifi = w.using_wifi;
+    last_min = cfg.lease_s / 60;
     return ch;
 }
 
@@ -1078,6 +1139,7 @@ void prefs_load(void)
  * shows its snapshot (wifi_get_status) and sends it requests. */
 #define WF_ROWS 8
 #define WF_ROW 20
+#define WF_HEAD 19
 static struct wifi_status wf;
 static char wf_name[33], wf_pass[64];
 static int wf_field = 0;                /* 0: name, 1: password */
@@ -1085,12 +1147,14 @@ static bool wf_show, wf_loaded, wf_scanned;
 static char wf_status[112];
 static bool wf_err;
 
-static rect_t wf_scan(rect_t c) { return R(c.x + c.w - 110, c.y + 56, 90, 22); }
-static rect_t wf_list(rect_t c) { return R(c.x + 20, c.y + 84, c.w - 40, WF_ROWS * WF_ROW + 4); }
-static rect_t wf_fieldr(rect_t c, int f) { return R(c.x + 130, c.y + 258 + f * 30, 200, 22); }
-static rect_t wf_join(rect_t c) { return R(c.x + c.w - 110, c.y + 257, 90, 24); }
-static rect_t wf_leave(rect_t c) { return R(c.x + c.w - 110, c.y + 287, 90, 24); }
-static rect_t wf_showbox(rect_t c) { return R(c.x + 340, c.y + 290, 70, 18); }
+static int wf_top;                      /* the first network shown */
+static rect_t wf_scan(rect_t c) { return R(c.x + c.w - 118, c.y + 17, 98, 22); }
+static rect_t wf_list(rect_t c) { return R(c.x + 28, c.y + 76, c.w - 56, WF_HEAD + WF_ROWS * WF_ROW + 3); }
+static rect_t wf_bar(rect_t c) { rect_t l = wf_list(c); return R(l.x + l.w - 16, l.y + WF_HEAD, 16, l.h - WF_HEAD); }
+static rect_t wf_fieldr(rect_t c, int f) { return R(c.x + 130, c.y + 282 + f * 28, 200, 22); }
+static rect_t wf_join(rect_t c) { return R(c.x + c.w - 118, c.y + 282, 98, 22); }
+static rect_t wf_leave(rect_t c) { return R(c.x + c.w - 118, c.y + 311, 98, 22); }
+static rect_t wf_showbox(rect_t c) { return R(c.x + 338, c.y + 313, 62, 18); }
 
 static const char *const sec_name[] = { "Open", "WEP", "WPA", "WPA2", "WPA3" };
 
@@ -1103,31 +1167,47 @@ static void wf_load(void)
     ksnprintf(wf_pass, sizeof wf_pass, "%s", settings_get("wifi.password", ""));
 }
 
-static void wf_state_text(char *t, size_t n)
+/* What is going on, and the light for it. */
+static color_t wf_state_text(char *t, size_t n)
 {
     switch (wf.state) {
-    case WIFI_DOWN:
-        ksnprintf(t, n, "%s", wf.note[0] ? wf.note : "no Wi-Fi");
-        break;
     case WIFI_IDLE:
-        ksnprintf(t, n, "on, not connected%s%s", wf.failure[0] ? ": " : "", wf.failure);
-        break;
+        ksnprintf(t, n, "Not connected");
+        return LAMP_OFF;
     case WIFI_JOINING:
-        ksnprintf(t, n, "joining \"%s\"...", wf.ssid);
-        break;
+        ksnprintf(t, n, "Joining \"%s\"\xE2\x80\xA6", wf.ssid);
+        return LAMP_WAIT;
     case WIFI_CONNECTED:
-        ksnprintf(t, n, "connected to \"%s\", %d dBm%s", wf.ssid, wf.rssi,
-                  wf.using_wifi ? "" : " (Ethernet in use)");
-        break;
+        ksnprintf(t, n, "Connected to \"%s\"", wf.ssid);
+        return LAMP_ON;
     case WIFI_FAILED:
-        ksnprintf(t, n, "could not join \"%s\"", wf.ssid);       /* why: in the line at the bottom */
-        break;
+        ksnprintf(t, n, "Could not join \"%s\"", wf.ssid);       /* why: in the line at the bottom */
+        return LAMP_BAD;
+    default:
+        ksnprintf(t, n, "Wi-Fi is not available");
+        return LAMP_OFF;
     }
+}
+
+static int strength(int rssi) { return rssi >= -55 ? 4 : rssi >= -65 ? 3 : rssi >= -75 ? 2 : 1; }
+
+static void padlock(int x, int y, color_t c)
+{
+    ui_hline(x + 2, y, 4, c);
+    ui_vline(x + 1, y + 1, 4, c);
+    ui_vline(x + 6, y + 1, 4, c);
+    ui_fill(R(x, y + 5, 8, 6), c);
+}
+
+static void tick(int x, int y, color_t c)
+{
+    for (int i = 0; i < 9; i++)
+        ui_vline(x + i, y + (i < 3 ? 5 + i : 10 - i), 2, c);
 }
 
 static void bars(int x, int y, int rssi, uint32_t on, uint32_t off)
 {
-    int n = rssi >= -55 ? 4 : rssi >= -65 ? 3 : rssi >= -75 ? 2 : 1;
+    int n = strength(rssi);
     for (int i = 0; i < 4; i++) {
         int h = 4 + 3 * i;
         ui_fill(R(x + i * 5, y + 14 - h, 3, h), i < n ? on : off);
@@ -1145,41 +1225,75 @@ void wifipanel_draw(rect_t r)
         if (!wf.nbss && !wf.scanning)
             wifi_request_scan();
     }
-    char t[128];
-    ui_text(c.x + 20, c.y + 10, "Wi-Fi", C_BLACK);
-    wf_state_text(t, sizeof t);
-    sentence(t);
-    ui_text_clipped(c.x + 130, c.y + 10, t, c.w - 150,
-                    wf.state == WIFI_FAILED ? C_ERROR : C_BLACK);
-    ui_text(c.x + 20, c.y + 30, "Hardware", C_BLACK);
-    if (wf.present)
-        ksnprintf(t, sizeof t, "%s, %02x:%02x:%02x:%02x:%02x:%02x", wf.chip,
-                  wf.mac[0], wf.mac[1], wf.mac[2], wf.mac[3], wf.mac[4], wf.mac[5]);
+    char t[128], more[128];
+    color_t lamp = wf_state_text(t, sizeof t);
+    bool joined = wf.state == WIFI_CONNECTED;
+    if (!wf.present)
+        ksnprintf(more, sizeof more, "%s", wf.note[0] ? wf.note : "The Wi-Fi chip is not running");
+    else if (joined && !wf.using_wifi)
+        ksnprintf(more, sizeof more, "The network cable is used while it is plugged in");
+    else if (joined)
+        ksnprintf(more, sizeof more, "%s signal (%d dBm)", ((const char *[]){ "Weak", "Fair", "Good", "Excellent" })[strength(wf.rssi) - 1], wf.rssi);
     else
-        ksnprintf(t, sizeof t, "Not available");
-    ui_text_clipped(c.x + 130, c.y + 30, t, c.w - 150, C_SHADOW);
-    ui_rule(c.x + 16, c.y + 50, c.w - 32);
+        ksnprintf(more, sizeof more, "%s, %02x:%02x:%02x:%02x:%02x:%02x", wf.chip,
+                  wf.mac[0], wf.mac[1], wf.mac[2], wf.mac[3], wf.mac[4], wf.mac[5]);
+    sentence(more);
+    ui_waves(c.x + 20, c.y + 11, joined ? strength(wf.rssi) : 0, C_HILITE);
+    net_head(c, lamp, t, more, c.w - 128);
+    if (wf.present && !wf.scanning)
+        ui_button(wf_scan(c), "Look Again", false);
+    else
+        ui_button_off(wf_scan(c), wf.present ? "Looking\xE2\x80\xA6" : "Look Again");
 
-    ui_text(c.x + 20, c.y + 60, wf.scanning ? "Networks (looking\xE2\x80\xA6)" : "Networks", C_BLACK);
-    ui_button(wf_scan(c), "Scan", false);
-    rect_t l = wf_list(c);
-    ui_fill(l, C_WHITE);
-    ui_frame(l, C_PLAT_DK);
+    ui_group(R(c.x + 16, c.y + 54, c.w - 32, 218), "Networks in range");
+    rect_t l = wf_list(c), sb = wf_bar(c);
+    ui_well(l, true, false);
+    rect_t hd = R(l.x + 1, l.y + 1, l.w - 2, WF_HEAD - 2);
+    ui_fill(hd, C_PLAT_LT);
+    ui_hline(l.x, l.y + WF_HEAD - 1, l.w, C_BLACK);
+    int xs = l.x + l.w - 206, xc = l.x + l.w - 122, xb = l.x + l.w - 58;
+    ui_text(l.x + 24, l.y + 2, "Name", C_BLACK);
+    ui_text(xs, l.y + 2, "Security", C_BLACK);
+    ui_text(xc, l.y + 2, "Channel", C_BLACK);
+    ui_text(xb, l.y + 2, "Signal", C_BLACK);
+    wf_top = MAX(0, MIN(wf_top, wf.nbss - WF_ROWS));
     if (!wf.nbss)
-        ui_text(l.x + 8, l.y + 6, wf.present ? (wf.scanning ? "Looking for networks\xE2\x80\xA6" : "No networks found.")
-                                             : "Wi-Fi is not available.", C_SHADOW);
-    for (int i = 0; i < wf.nbss && i < WF_ROWS; i++) {
-        rect_t row = R(l.x + 2, l.y + 2 + i * WF_ROW, l.w - 4, WF_ROW);
-        bool sel = !strcmp(wf.bss[i].ssid, wf_name);
-        if (sel)
-            ui_fill(row, C_HILITE);
-        bool joined = wf.state == WIFI_CONNECTED && !strcmp(wf.bss[i].ssid, wf.ssid);
-        ksnprintf(t, sizeof t, "%s%s", joined ? "\xE2\x80\xA2 " : "", wf.bss[i].ssid);
-        ui_text_clipped(row.x + 6, row.y + 3, t, row.w - 170, sel ? C_WHITE : C_BLACK);
-        ui_text(row.x + row.w - 150, row.y + 3, sec_name[wf.bss[i].security % 5], sel ? C_WHITE : C_SHADOW);
-        ksnprintf(t, sizeof t, "ch %u", wf.bss[i].channel);
-        ui_text(row.x + row.w - 95, row.y + 3, t, sel ? C_WHITE : C_SHADOW);
-        bars(row.x + row.w - 30, row.y + 3, wf.bss[i].rssi, sel ? C_WHITE : C_BLACK, sel ? 0x8a8ac0 : C_PLAT_DK);
+        ui_text(l.x + 24, l.y + WF_HEAD + 6, wf.present ? (wf.scanning ? "Looking for networks\xE2\x80\xA6" : "No networks were found.")
+                                             : "No networks can be shown.", C_SHADOW);
+    for (int k = 0; k < WF_ROWS && wf_top + k < wf.nbss; k++) {
+        const struct wifi_bss *b = &wf.bss[wf_top + k];
+        rect_t row = R(l.x + 1, l.y + WF_HEAD + 1 + k * WF_ROW, l.w - 17, WF_ROW);
+        bool sel = !strcmp(b->ssid, wf_name);
+        color_t ink = sel ? C_WHITE : C_BLACK, soft = sel ? C_WHITE : C_SHADOW;
+        ui_fill(row, sel ? C_HILITE : k & 1 ? 0xf4f4f6 : C_WHITE);
+        if (joined && !strcmp(b->ssid, wf.ssid))
+            tick(row.x + 7, row.y + 4, ink);
+        ui_text_clipped(l.x + 24, row.y + 3, b->ssid, xs - l.x - 34, ink);
+        if (b->security != WIFI_OPEN)
+            padlock(xs, row.y + 4, soft);
+        ui_text(xs + 13, row.y + 3, sec_name[b->security % 5], soft);
+        ksnprintf(t, sizeof t, "%u", b->channel);
+        ui_text(xc, row.y + 3, t, soft);
+        bars(xb, row.y + 2, b->rssi, ink, sel ? 0x8a8ac0 : C_PLAT_DK);
+    }
+    /* the scroll bar: arrows at its ends, and the thumb between them if there is more */
+    bool more_nets = wf.nbss > WF_ROWS;
+    ui_fill(sb, more_nets ? C_PLAT_DK : C_PLAT_LT);
+    ui_frame(sb, C_BLACK);
+    for (int e = 0; e < 2; e++) {
+        rect_t a = R(sb.x, e ? sb.y + sb.h - 16 : sb.y, 16, 16);
+        ui_fill(a, C_PLAT);
+        ui_frame(a, C_BLACK);
+        for (int i = 0; i < 4; i++)
+            ui_hline(a.x + 7 - i, a.y + (e ? 9 - i : 6 + i), 2 * i + 2, more_nets ? C_BLACK : C_PLAT_DK);
+    }
+    if (more_nets) {
+        int run = sb.h - 32 - 24, at = run * wf_top / (wf.nbss - WF_ROWS);
+        rect_t th = R(sb.x, sb.y + 16 + at, 16, 24);
+        ui_fill(th, C_PLAT_LT);
+        ui_frame(th, C_BLACK);
+        for (int i = 0; i < 3; i++)
+            ui_hline(th.x + 4, th.y + 8 + i * 3, 8, C_PLAT_DK);
     }
 
     static const char *const label[2] = { "Network name", "Password" };
@@ -1196,8 +1310,7 @@ void wifipanel_draw(rect_t r)
         } else {
             ksnprintf(v, sizeof v, "%s", f ? wf_pass : wf_name);
         }
-        ui_fill(fr, C_WHITE);
-        ui_frame(fr, f == wf_field ? C_HILITE : C_PLAT_DK);
+        ui_well(fr, true, f == wf_field);
         ui_text_clipped(fr.x + 6, fr.y + 4, v, fr.w - 12, C_BLACK);
         if (f == wf_field) {
             int w = ui_text_width(v);
@@ -1205,8 +1318,14 @@ void wifipanel_draw(rect_t r)
         }
     }
     checkbox(wf_showbox(c).x, wf_showbox(c).y, "Show", wf_show);
-    ui_button(wf_join(c), "Join", true);
-    ui_button(wf_leave(c), "Disconnect", false);
+    if (wf.present)
+        ui_button(wf_join(c), "Join", true);
+    else
+        ui_button_off(wf_join(c), "Join");
+    if (joined || wf.state == WIFI_JOINING)
+        ui_button(wf_leave(c), "Disconnect", false);
+    else
+        ui_button_off(wf_leave(c), "Disconnect");
     if (!wf_status[0])
         ksnprintf(wf_status, sizeof wf_status,
                   "The password is kept in plain text in ninefold/settings.txt on the card.");
@@ -1243,15 +1362,23 @@ static void wf_join_now(void)
 bool wifipanel_click(rect_t r, int x, int y)
 {
     rect_t c = window_content(r);
-    if (rect_contains(wf_scan(c), x, y)) {
+    if (wf.present && !wf.scanning && rect_contains(wf_scan(c), x, y)) {
         wifi_request_scan();
         wf_status[0] = 0;
         return true;
     }
-    rect_t l = wf_list(c);
+    rect_t l = wf_list(c), sb = wf_bar(c);
+    if (rect_contains(sb, x, y)) {              /* an arrow: a line; between them: a page */
+        int run = sb.h - 32 - 24, more = wf.nbss - WF_ROWS;
+        if (more <= 0)
+            return false;
+        int at = sb.y + 16 + run * wf_top / more;
+        wf_top += y < sb.y + 16 ? -1 : y >= sb.y + sb.h - 16 ? 1 : y < at ? -WF_ROWS + 1 : y >= at + 24 ? WF_ROWS - 1 : 0;
+        return true;                            /* (kept in range when drawn) */
+    }
     if (rect_contains(l, x, y)) {
-        int i = (y - l.y - 2) / WF_ROW;
-        if (i >= 0 && i < wf.nbss && i < WF_ROWS && strcmp(wf_name, wf.bss[i].ssid)) {
+        int k = y < l.y + WF_HEAD + 1 ? -1 : (y - l.y - WF_HEAD - 1) / WF_ROW, i = wf_top + k;
+        if (k >= 0 && k < WF_ROWS && i < wf.nbss && strcmp(wf_name, wf.bss[i].ssid)) {
             ksnprintf(wf_name, sizeof wf_name, "%s", wf.bss[i].ssid);
             bool saved = !strcmp(wf_name, settings_get("wifi.ssid", ""));
             ksnprintf(wf_pass, sizeof wf_pass, "%s", saved ? settings_get("wifi.password", "") : "");
@@ -1268,11 +1395,11 @@ bool wifipanel_click(rect_t r, int x, int y)
         wf_show = !wf_show;
         return true;
     }
-    if (rect_contains(wf_join(c), x, y)) {
+    if (wf.present && rect_contains(wf_join(c), x, y)) {
         wf_join_now();
         return true;
     }
-    if (rect_contains(wf_leave(c), x, y)) {
+    if ((wf.state == WIFI_CONNECTED || wf.state == WIFI_JOINING) && rect_contains(wf_leave(c), x, y)) {
         wifi_request_leave();
         settings_set("wifi.ssid", "");
         note_saved(wf_status, sizeof wf_status, &wf_err);

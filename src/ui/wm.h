@@ -217,6 +217,9 @@ bool sharepanel_changed(void);
 void sharepanel_toggle(void);                        /* on or off (0.991: the Control Strip) */
 bool kbdpanel_choose(const char *layout);            /* true: chosen and saved */
 void netpanel_draw(rect_t r);
+rect_t netpanel_how_rect(rect_t r);                  /* its pop-up menu */
+bool netpanel_manual(void);
+void netpanel_set_manual(bool on);
 bool netpanel_click(rect_t r, int x, int y);         /* true: redraw */
 bool netpanel_key(uint8_t ch);                       /* true: redraw */
 bool netpanel_changed(void);                         /* what it shows changed */

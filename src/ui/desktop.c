@@ -2360,6 +2360,16 @@ static void content_click(WindowPtr w, Point p, uint32_t when)
             refresh(WIN_SOUND);
         break;
     case WIN_NETWORK:
+        if (rect_contains(netpanel_how_rect(r), p.h, p.v)) {
+            static const char *const how[] = { "Using DHCP", "Manually" };
+            rect_t b = netpanel_how_rect(r);
+            int now = netpanel_manual() ? 2 : 1;
+            int32_t got = PopUpMenuSelect(pop_menu(how, 2, now), (int16_t)(b.y + gp.v - p.v), (int16_t)(b.x + gp.h - p.h), (int16_t)now);
+            if (got & 0xffff)
+                netpanel_set_manual((got & 0xffff) == 2);
+            refresh(WIN_NETWORK);
+            break;
+        }
         if (netpanel_click(r, p.h, p.v))
             refresh(WIN_NETWORK);
         break;

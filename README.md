@@ -223,7 +223,8 @@ the SD card. There is no Linux underneath, and it is not SheepShaver.
 > select, and put the disks, the Bin and the browser where you like
 > ([docs/DESKTOP.md](docs/DESKTOP.md#the-desktop-itself-0996)); a real **Get
 > Info**; errors told in alerts, in plain words; long names on two lines; the
-> control panels all in one style, with a pop-up menu for the screen size; the
+> control panels all in one style, with a pop-up menu for the screen size
+> and new Network and Wi-Fi panels; the
 > number of items and the room left under each window's title; and a card with
 > fewer things at the top. The pointer glides: the mouse is read far more often
 > ([docs/USB.md](docs/USB.md)). [docs/HARDWARE-SETUP.md](docs/HARDWARE-SETUP.md#updating-without-writing-the-card-again)

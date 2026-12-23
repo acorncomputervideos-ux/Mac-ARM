@@ -146,4 +146,5 @@ int launcher_hit(rect_t r, int x, int y)
 
 void launcher_press(int i) { pressed = i; }
 
+const char *launcher_name(int i) { return i >= 0 && i < nitems ? items[i].name : NULL; }
 const char *launcher_path(int i) { return i >= 0 && i < nitems ? items[i].path : NULL; }

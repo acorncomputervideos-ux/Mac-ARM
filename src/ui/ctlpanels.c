@@ -168,6 +168,17 @@ void kbdpanel_draw(rect_t r)
     status_bar(c, kb_status, kb_err);
 }
 
+bool kbdpanel_choose(const char *layout)
+{
+    if (!kbd_choose(layout))
+        return false;
+    int e = settings_save();
+    saved_status(kb_status, sizeof kb_status, e);
+    kb_err = e != 0;
+    kprintf("keyboard: layout %s\n", layout);
+    return true;
+}
+
 bool kbdpanel_click(rect_t r, int x, int y)
 {
     rect_t c = window_content(r), l = kb_list(c);
@@ -180,12 +191,7 @@ bool kbdpanel_click(rect_t r, int x, int y)
     int i = (y - l.y - 2) / KB_ROW;
     if (i < 0 || i >= kb_n || kb_ids[i] == kbd_layout())
         return false;
-    if (kbd_choose(kb_names[i])) {
-        int e = settings_save();
-        saved_status(kb_status, sizeof kb_status, e);
-        kb_err = e != 0;
-        kprintf("keyboard: layout %s\n", kb_names[i]);
-    }
+    kbdpanel_choose(kb_names[i]);
     return true;
 }
 
@@ -1481,14 +1487,23 @@ static bool sh_new_password(void)
     return true;
 }
 
+void sharepanel_toggle(void)
+{
+    bool on = sh_on();
+    if (!on && !settings_get("share.password", "")[0] && !sh_new_password())
+        return;
+    settings_set("share.on", on ? "off" : "on");
+    sharing_load();
+    note_saved(sh_status, sizeof sh_status, &sh_err);
+}
+
 bool sharepanel_click(rect_t r, int x, int y)
 {
     rect_t c = window_content(r);
     bool on = sh_on();
     if (rect_contains(sh_check(c), x, y)) {
-        if (!on && !settings_get("share.password", "")[0] && !sh_new_password())
-            return true;
-        settings_set("share.on", on ? "off" : "on");
+        sharepanel_toggle();
+        return true;
     } else if (on && rect_contains(sh_new(c), x, y)) {
         if (!sh_new_password())
             return true;

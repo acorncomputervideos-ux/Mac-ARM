@@ -71,6 +71,7 @@
 #include "toolbox/nfsys.h"
 #include "ui/ctlstrip.h"
 #include "nethost.h"
+#include "net.h"
 #include "toolbox/kchr.h"
 #include "clock.h"
 #include "mac68k/mac68k.h"
@@ -1778,6 +1779,13 @@ static void adjust_menus(void)
     }
 }
 
+static void toggle_eyes(void)
+{
+    eyes_set_on(!eyes_on());
+    mm_hooks.right_margin = (int16_t)(136 + (eyes_on() ? EYES_W : 0));
+    DrawMenuBar();
+}
+
 static void do_command(int32_t choice)
 {
     int id = choice >> 16, item = choice & 0xffff;
@@ -1930,11 +1938,7 @@ static void do_command(int32_t choice)
         case I_QDDEMO:   open_kind(WIN_QD); break;
         case I_PET:      pet_set_on(!pet_on()); break;
         case I_FISH:     pet_feed(); break;
-        case I_EYES:
-            eyes_set_on(!eyes_on());
-            mm_hooks.right_margin = (int16_t)(136 + (eyes_on() ? EYES_W : 0));
-            DrawMenuBar();
-            break;
+        case I_EYES:     toggle_eyes(); break;
         case I_SLEEP:
             HiliteMenu(0);
             saver_run(true);
@@ -2663,6 +2667,42 @@ static int strip_menu(int tile, const char *const *items, int n, int check)
     return (int16_t)(r & 0xffff);
 }
 
+/* The desktop pictures on the card, in order of name. */
+#define PICNAMES 24
+struct picnames { char name[PICNAMES][64], shown[PICNAMES][64]; int n; };
+static int picname(void *ctx, const struct vfs_dirent *e)
+{
+    struct picnames *p = ctx;
+    size_t len = strlen(e->name);
+    if (e->dir || e->hidden || e->name[0] == '.' || len >= sizeof p->name[0] || p->n == PICNAMES)
+        return 0;
+    size_t dot = len;
+    while (dot && e->name[dot] != '.')
+        dot--;
+    const char *x = e->name + dot;
+    if (!dot || (strcmp(x, ".jpg") && strcmp(x, ".JPG") && strcmp(x, ".jpeg") && strcmp(x, ".png") && strcmp(x, ".PNG") && strcmp(x, ".bmp")))
+        return 0;
+    int j = p->n++;
+    for (; j && strcmp(p->name[j - 1], e->name) > 0; j--) {
+        memcpy(p->name[j], p->name[j - 1], sizeof p->name[j]);
+        memcpy(p->shown[j], p->shown[j - 1], sizeof p->shown[j]);
+    }
+    memcpy(p->name[j], e->name, len + 1);
+    memcpy(p->shown[j], e->name, dot);
+    p->shown[j][dot] = 0;
+    return 0;
+}
+
+static void show_folder(const char *path)
+{
+    files_open(path);
+    open_kind(WIN_FILES);
+    update_title(WIN_FILES);
+    refresh(WIN_FILES);
+}
+
+static uint64_t shot_at;                    /* a picture of the screen is due */
+
 static void strip_click(int tile, const EventRecord *e)
 {
     ctlstrip_press(tile, true);
@@ -2693,6 +2733,192 @@ static void strip_click(int tile, const EventRecord *e)
     (void)e;
     int item;
     switch (tile) {
+    case STRIP_PROGRAMS: {                  /* the Launcher's items */
+        const char *items[28];
+        launcher_rescan();
+        int n = 0;
+        while (n < 24 && launcher_name(n)) {
+            items[n] = launcher_name(n);
+            n++;
+        }
+        int progs = n;
+        if (n)
+            items[n++] = NULL;
+        items[n++] = "All Applications";
+        items[n++] = "Launcher";
+        item = strip_menu(tile, items, n, 0);
+        if (item >= 1 && item <= progs)
+            proc_request_open(launcher_path(item - 1));
+        else if (item == n - 1)
+            show_folder("/boot/Applications");
+        else if (item == n)
+            open_kind(WIN_LAUNCHER);
+        break;
+    }
+    case STRIP_SHARING: {
+        struct share_status st;
+        struct net_config cfg;
+        static char state[64], sent[64];
+        char ip[20];
+        share_get_status(&st);
+        net_get_config(&cfg);
+        if (st.on && cfg.ip && net_ready()) {
+            net_format_ip(cfg.ip, ip, sizeof ip);
+            ksnprintf(state, sizeof state, "!At http://%s/", ip);
+        } else {
+            ksnprintf(state, sizeof state, st.on ? "!Waiting for the network" : "!Files are not shared");
+        }
+        ksnprintf(sent, sizeof sent, "!%u sent, %u received", st.sent, st.received);
+        const char *items[] = { state, sent, NULL, st.on ? "Stop Sharing" : "Start Sharing", "Sharing Settings\xC9" };
+        item = strip_menu(tile, items, 5, 0);
+        if (item == 4) {
+            sharepanel_toggle();
+            refresh(WIN_SHARING);
+        } else if (item == 5) {
+            open_kind(WIN_SHARING);
+        }
+        break;
+    }
+    case STRIP_DISK: {                      /* what is free; choose a disk to open it */
+        static char text[8][96];
+        char names[8][40];
+        const char *items[10];
+        int n = 0;
+        for (int i = 0; i < 8 && i < vfs_volume_count(); i++) {
+            struct vfs_volume *v = vfs_volume(i);
+            char room[24], all[24];
+            int64_t left = vfs_free_bytes(v);
+            ksnprintf(names[n], sizeof names[n], "%s", v->name);
+            fmt_mem(all, sizeof all, vfs_total_bytes(v));
+            if (left >= 0) {
+                fmt_mem(room, sizeof room, (uint64_t)left);
+                ksnprintf(text[n], sizeof text[n], "%s: %s free of %s", v->name, room, all);
+            } else {
+                ksnprintf(text[n], sizeof text[n], "%s: %s", v->name, all);
+            }
+            items[n] = text[n];
+            n++;
+        }
+        if (!n)
+            items[n++] = "!No disk";
+        item = strip_menu(tile, items, n, 0);
+        if (item >= 1 && vfs_volume_count()) {
+            char path[48];
+            ksnprintf(path, sizeof path, "/%s", names[item - 1]);
+            show_folder(path);
+        }
+        break;
+    }
+    case STRIP_ACTIVITY: {
+        static char busy[64], heat[64], mem[64], since[64];
+        char room[24];
+        NFSystemStats st;
+        NFGetSystemStats(&st);
+        int sum = 0, cores = MAX(MIN(st.cores, 4), 1);
+        for (int i = 0; i < cores; i++)
+            sum += st.load[i];
+        ksnprintf(busy, sizeof busy, "!Processors: %d%% busy", sum / cores);
+        if (st.celsius)
+            ksnprintf(heat, sizeof heat, "!%d \xA1""C at %d MHz", st.celsius / 10, st.clockMHz);
+        else
+            ksnprintf(heat, sizeof heat, "!Temperature: not known");
+        fmt_mem(room, sizeof room, (uint64_t)st.zoneFreeKB << 10);
+        ksnprintf(mem, sizeof mem, "!Memory for programs: %s free", room);
+        ksnprintf(since, sizeof since, "!On for %u h %u min", st.seconds / 3600, st.seconds / 60 % 60);
+        const char *items[] = { busy, heat, mem, since, NULL, "Open Gauges", "CPU Monitor" };
+        item = strip_menu(tile, items, 7, 0);
+        if (item == 6)
+            proc_request_open("/boot/Applications/Gauges");
+        else if (item == 7)
+            open_kind(WIN_CPU);
+        break;
+    }
+    case STRIP_PICTURE: {
+        static struct picnames p;
+        const char *items[PICNAMES + 4];
+        char path[200];
+        int check = 0;
+        p.n = 0;
+        vfs_list("/boot/" DESKTOP_PICTURES, picname, &p);
+        for (int i = 0; i < p.n; i++) {
+            items[i] = p.shown[i];
+            ksnprintf(path, sizeof path, "%s/%s", DESKTOP_PICTURES, p.name[i]);
+            if (!strcmp(path, appearance_picture()))
+                check = i + 1;
+        }
+        int n = p.n;
+        if (n)
+            items[n++] = NULL;
+        items[n++] = "Pattern Only";
+        items[n++] = "Desktop Settings\xC9";
+        if (!appearance_picture()[0])
+            check = n - 1;
+        item = strip_menu(tile, items, n, check);
+        const char *msg = NULL;
+        bool changed = false;
+        if (item >= 1 && item <= p.n && item != check) {
+            ksnprintf(path, sizeof path, "/boot/%s/%s", DESKTOP_PICTURES, p.name[item - 1]);
+            changed = appearance_set_picture(path, &msg);
+            if (!changed && msg)
+                error_alert(msg);
+        } else if (item == n - 1) {
+            changed = panel_set_mode(0);
+        } else if (item == n) {
+            open_kind(WIN_DESKSET);
+        }
+        if (changed) {
+            sync_controls(WIN_DESKSET);
+            repaint_all();
+        }
+        break;
+    }
+    case STRIP_KEYBOARD: {
+        static char names[16][32];
+        int16_t ids[16];
+        const char *items[20];
+        int n = kbd_layouts(names, ids, 16), layouts = n, check = 0;
+        for (int i = 0; i < n; i++) {
+            items[i] = names[i];
+            if (ids[i] == kbd_layout())
+                check = i + 1;
+        }
+        if (n)
+            items[n++] = NULL;
+        items[n++] = "Keyboard Settings\xC9";
+        item = strip_menu(tile, items, n, check);
+        if (item >= 1 && item <= layouts && item != check) {
+            kbdpanel_choose(names[item - 1]);
+            refresh(WIN_KEYBOARD);
+        } else if (item == n) {
+            open_kind(WIN_KEYBOARD);
+        }
+        break;
+    }
+    case STRIP_CAMERA: {
+        static const char *const items[] = { "Picture of the Screen", "Picture of an Area", "Picture in 5 Seconds" };
+        item = strip_menu(tile, items, 3, 0);
+        ctlstrip_press(STRIP_NONE, false);
+        repaint_strip(R(0, 0, 0, 0));
+        if (item == 1)
+            shot_screen();
+        else if (item == 2)
+            shot_area_begin();
+        else if (item == 3)
+            shot_at = timer_us() + 5000000;
+        break;
+    }
+    case STRIP_CAT: {
+        const char *items[] = { pet_on() ? "Send Edwin Home" : "Let Edwin Out", pet_on() ? "Give Edwin a Fish" : "!Give Edwin a Fish",
+                                NULL, eyes_on() ? "Shut the Menu Bar Eyes" : "Open the Menu Bar Eyes" };
+        item = strip_menu(tile, items, 4, 0);
+        if (item == 1)
+            pet_set_on(!pet_on());
+        else if (item == 2)
+            pet_feed();
+        else if (item == 4)
+            toggle_eyes();
+        break;
+    }
     case STRIP_SOUND: {
         static const int pct[] = { 0, 25, 50, 75, 100 };
         static const char *const items[] = { "Mute", "25%", "50%", "75%", "100%", NULL, "Sound Settings\xC9" };
@@ -3124,6 +3350,14 @@ static bool help_at(int gx, int gy, char *out, int cap)
     case inDesk: {
         switch (ctlstrip_hit(gx, gy)) {
         case STRIP_TAB: t = "Click the tab to fold the Control Strip away, or to open it again."; break;
+        case STRIP_PROGRAMS: t = "Programs: press to open one. The list is the Launcher's: put aliases in ninefold/Launcher Items."; break;
+        case STRIP_SHARING: t = "Sharing: green while other computers here can reach this one's files, yellow while waiting for the network."; break;
+        case STRIP_DISK: t = "Disks: press to see how much room is left, or to open one."; break;
+        case STRIP_ACTIVITY: t = "Activity: how busy the processors have been in the last half minute. Press to see more."; break;
+        case STRIP_PICTURE: t = "Desktop Picture: press to choose another."; break;
+        case STRIP_KEYBOARD: t = "Keyboard: press to choose the layout."; break;
+        case STRIP_CAMERA: t = "Camera: press to take a picture of the screen. It is put on the desktop."; break;
+        case STRIP_CAT: t = "Edwin: press to let the cat out, send him home or give him a fish."; break;
         case STRIP_SOUND: t = "Sound: press to choose the volume."; break;
         case STRIP_NETWORK: t = "Network: the light is green while the network is connected. Press to see more."; break;
         case STRIP_THEME: t = "Appearance: press to choose a theme."; break;
@@ -3200,8 +3434,12 @@ static void idle(void)
     pet_idle(icon_rect(SEL_BIN));
     if (!mm_bar_hidden())
         eyes_idle();
+    if (shot_at && timer_us() >= shot_at) {
+        shot_at = 0;
+        shot_screen();
+    }
     static uint64_t strip_at;
-    if (timer_us() >= strip_at) {               /* the Control Strip's network light */
+    if (timer_us() >= strip_at) {               /* the Control Strip's lights and graph */
         strip_at = timer_us() + 2000000;
         if (ctlstrip_changed())
             repaint_strip(R(0, 0, 0, 0));

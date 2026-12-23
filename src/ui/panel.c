@@ -135,6 +135,8 @@ static void save(void)
     }
 }
 
+const char *appearance_picture(void) { return pic && mode != PIC_NONE ? pic_path : ""; }
+
 bool appearance_set_picture(const char *path, const char **msg)
 {
     static char m[100];

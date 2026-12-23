@@ -134,6 +134,7 @@ void launcher_draw(rect_t r);
 int launcher_hit(rect_t r, int x, int y);  /* a button, or -1 */
 void launcher_press(int i);                /* drawn pressed (-1: none) */
 const char *launcher_path(int i);
+const char *launcher_name(int i);          /* NULL: no more */
 bool files_took_folder(void);
 void files_set_spring_shown(void (*fn)(void));   /* redraws the Files window during a drag */             /* did the last files_open_path show a folder? (clears) */            /* Recent Items (0.72): its folder and Apple menu alias */              /* File > Make Alias (0.72; docs/DESKTOP.md) */
 /* File > Find (text) and Find Again (NULL): show the next item whose name
@@ -163,6 +164,7 @@ void appearance_draw(rect_t r);              /* desktop background */
 bool appearance_set_picture(const char *path, const char **msg);
 #define DESKTOP_PICTURES "ninefold/Desktop Pictures"   /* on the boot volume */
 bool appearance_theme_picture(const char *name);  /* <DESKTOP_PICTURES>/<name>.jpg; true: changed */
+const char *appearance_picture(void);             /* the picture shown, or "" */
 #define PANEL_MODES 4                              /* none, tile, centre, fill */
 void panel_draw(rect_t r);
 bool panel_click(rect_t r, int x, int y);    /* true: desktop needs redraw */
@@ -194,6 +196,8 @@ void sharing_load(void);                             /* settings to the server (
 void sharepanel_draw(rect_t r);
 bool sharepanel_click(rect_t r, int x, int y);
 bool sharepanel_changed(void);
+void sharepanel_toggle(void);                        /* on or off (0.991: the Control Strip) */
+bool kbdpanel_choose(const char *layout);            /* true: chosen and saved */
 void netpanel_draw(rect_t r);
 bool netpanel_click(rect_t r, int x, int y);         /* true: redraw */
 bool netpanel_key(uint8_t ch);                       /* true: redraw */

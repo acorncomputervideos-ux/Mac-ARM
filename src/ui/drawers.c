@@ -14,7 +14,7 @@
 #define CELL_W 88
 #define CELL_H 64
 #define HEAD_H 22
-#define LEFT 160                        /* right of the Control Strip */
+#define LEFT MAX(ctlstrip_room(), 8)    /* right of the Control Strip */
 
 static struct drawer {
     char path[256];

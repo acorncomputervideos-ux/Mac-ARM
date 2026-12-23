@@ -7,13 +7,15 @@
  * it (ctlstrip_draw, inside its own clip) and passes clicks on it here;
  * what a button does is up to the desktop (enum strip_tile).
  */
-enum strip_tile { STRIP_NONE = -1, STRIP_TAB, STRIP_SOUND, STRIP_NETWORK, STRIP_THEME, STRIP_SLEEP, STRIP_NTILES };
+enum strip_tile { STRIP_NONE = -1, STRIP_TAB, STRIP_PROGRAMS, STRIP_SOUND, STRIP_NETWORK, STRIP_SHARING, STRIP_DISK,
+                  STRIP_ACTIVITY, STRIP_THEME, STRIP_PICTURE, STRIP_KEYBOARD, STRIP_CAMERA, STRIP_CAT, STRIP_SLEEP, STRIP_NTILES };
 
 bool ctlstrip_shown(void);              /* "desktop.controlstrip" is not "off" */
 rect_t ctlstrip_rect(void);             /* all of it, as drawn now (collapsed or not) */
+int ctlstrip_room(void);                /* pixels at the left it needs when open (0: hidden) */
 rect_t ctlstrip_tile_rect(int tile);
 void ctlstrip_draw(void);
 int ctlstrip_hit(int x, int y);         /* enum strip_tile */
 void ctlstrip_toggle(void);             /* collapse or open */
 void ctlstrip_press(int tile, bool down);
-bool ctlstrip_changed(void);            /* the network light changed since the last draw */
+bool ctlstrip_changed(void);            /* call every 2 s: a light or the activity graph changed */

@@ -389,6 +389,12 @@ def sample_tunes():
     return {f: open(os.path.join(where, f), "rb").read() for f in sorted(os.listdir(where)) if f.endswith(".oom")}
 
 
+def sample_towns():
+    """A town for Nimby (art/towns/*.nim, made by tests/host/test_nimby.c)."""
+    where = os.path.join(os.path.dirname(MUSIC), "towns")
+    return {f: open(os.path.join(where, f), "rb").read() for f in sorted(os.listdir(where)) if f.endswith(".nim")}
+
+
 def desktop_pictures():
     """The desktop pictures (art/wallpapers/*.jpg, 1024x768 JPEGs)."""
     return {f: open(os.path.join(WALLPAPERS, f), "rb").read()
@@ -451,6 +457,7 @@ def sample_tree():
         },
         "Music": sample_music(),
         "Tunes": sample_tunes(),
+        "Towns": sample_towns(),
         # local pages for the Web Browser (opened from the Finder, or with
         # File > Open File...); the first links to the second
         "Web Pages": {

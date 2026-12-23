@@ -903,6 +903,39 @@ def oompah_app():
     return c
 
 
+def nimby_block(c, x, y, w, h, top, left, right):
+    """A block seen from the corner, as Nimby's are; (x, y): the nearest foot."""
+    d = w / 2
+    c.poly([(x - w, y - d), (x, y), (x, y - h), (x - w, y - d - h)], left, INK, w=0.8)
+    c.poly([(x + w, y - d), (x, y), (x, y - h), (x + w, y - d - h)], right, INK, w=0.8)
+    c.poly([(x, y - h), (x - w, y - d - h), (x, y - w - h), (x + w, y - d - h)], top, INK, w=0.8)
+    for j in range(int(h / 3.4) - 1):
+        for i in (0.3, 0.7):
+            z = y - h + 3.2 + j * 3.4
+            c.poly([(x - w * i - .7, z - d * i - .3), (x - w * i + .7, z - d * i + .4), (x - w * i + .7, z - d * i + 1.8), (x - w * i - .7, z - d * i + 1.1)], c8(255, 228, 138))
+            c.poly([(x + w * i - .7, z - d * i + .4), (x + w * i + .7, z - d * i - .3), (x + w * i + .7, z - d * i + 1.1), (x + w * i - .7, z - d * i + 1.8)], c8(54, 66, 94))
+
+
+def nimby_town(c, x, y, s):
+    c.poly([(x, y - 8 * s), (x - 15 * s, y - .5 * s), (x, y + 7 * s), (x + 15 * s, y - .5 * s)], c8(88, 163, 76), INK, w=1.0)
+    nimby_block(c, x + .5 * s, y - 1.5 * s, 5 * s, 18 * s, c8(132, 184, 212), c8(64, 112, 154), c8(42, 66, 98))
+    nimby_block(c, x - 7.5 * s, y + 2.2 * s, 4 * s, 8 * s, c8(207, 106, 80), c8(164, 68, 62), c8(116, 48, 58))
+    nimby_block(c, x + 7 * s, y + 3 * s, 4.4 * s, 5.5 * s, c8(232, 200, 88), c8(248, 236, 180), c8(216, 176, 140))
+
+
+def nimby_app():
+    """Nimby: a corner of a town."""
+    c = Art()
+    nimby_town(c, 16, 23, 1.0)
+    return c
+
+
+def nimby_document():
+    c = document()
+    nimby_town(c, 16, 22, 0.6)
+    return c
+
+
 def oompah_document():
     c = document()
     tuba(c, 7.5, 10, 0.68)

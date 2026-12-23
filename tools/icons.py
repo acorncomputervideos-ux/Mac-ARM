@@ -995,6 +995,40 @@ def dunfermline_document():
     return c
 
 
+def tessel_clock(c, x, y, r):
+    """A clock with a hole in it, at nine minutes to nine."""
+    gold = c8(208, 160, 64)
+    c.ellipse(x, y, r, r, gold, INK, w=1.0)
+    c.ellipse(x, y, r * .78, r * .78, c8(250, 244, 222), c8(130, 90, 36), w=.6)
+    for i in range(12):
+        a = i * math.tau / 12
+        c.line([(x + r * .6 * math.sin(a), y - r * .6 * math.cos(a)), (x + r * .72 * math.sin(a), y - r * .72 * math.cos(a))], INK, .7)
+    for h, k, w in ((8.85 / 12, .4, 1.5), (51 / 60, .6, 1.0)):
+        c.line([(x, y), (x + r * k * math.sin(h * math.tau), y - r * k * math.cos(h * math.tau))], INK, w)
+    hx, hy = x + r * .26, y + r * .3
+    for a in (.3, 1.7, 2.9, 4.4, 5.5):
+        c.line([(hx, hy), (hx + r * .42 * math.sin(a), hy - r * .42 * math.cos(a))], c8(90, 84, 90), .6)
+    c.ellipse(hx, hy, r * .15, r * .15, c8(24, 18, 28), INK, w=.4)
+
+
+def tessel_app():
+    """Death Keeps Time: the clock, and a bowler hat upon it."""
+    c = Art()
+    tessel_clock(c, 16, 19.5, 11.5)
+    hat, light = c8(52, 48, 68), c8(104, 98, 128)
+    c.poly([(8.6, 9.6), (9, 5.6), (11, 2.6), (14, 1.2), (18, 1.2), (21, 2.6), (23, 5.6), (23.4, 9.6)], hat, INK, w=1.0)
+    c.poly([(8.8, 7.4), (23.2, 7.4), (23.4, 9.6), (8.6, 9.6)], c8(150, 44, 56))
+    c.poly([(4, 9), (6, 10), (26, 10), (28, 9), (26.4, 12), (5.6, 12)], hat, INK, w=1.0)
+    c.line([(12, 5.6), (13.6, 3.2)], light, 1.1)
+    return c
+
+
+def tessel_document():
+    c = document()
+    tessel_clock(c, 16, 18.5, 7)
+    return c
+
+
 def oompah_document():
     c = document()
     tuba(c, 7.5, 10, 0.68)

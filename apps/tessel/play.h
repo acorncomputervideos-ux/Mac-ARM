@@ -24,7 +24,7 @@ struct game {
     int32_t room, x, y, dir, nitems, nnotes, ticks;
     uint8_t flags[32], once[64], alts[64], items[32], notes[32];
 };
-static struct game G;
+static struct game gm;
 #define GAME_MAGIC 0x444b5433u
 
 /* ---- the story and the pictures ---- */
@@ -71,10 +71,10 @@ static int iabs(int v) { return v < 0 ? -v : v; }
 static int lim(int v, int lo, int hi) { return v < lo ? lo : v > hi ? hi : v; }
 static int length(const char *s) { int n = 0; while (s[n]) n++; return n; }
 
-static bool flag(int f) { return G.flags[f >> 3] >> (f & 7) & 1; }
+static bool flag(int f) { return gm.flags[f >> 3] >> (f & 7) & 1; }
 static void put_flag(int f, bool on)
 {
-    G.flags[f >> 3] = (uint8_t)((G.flags[f >> 3] & ~(1 << (f & 7))) | on << (f & 7));
+    gm.flags[f >> 3] = (uint8_t)((gm.flags[f >> 3] & ~(1 << (f & 7))) | on << (f & 7));
 }
 static bool holds(int c)                /* is this condition so? */
 {
@@ -85,7 +85,7 @@ static bool holds(int c)                /* is this condition so? */
         if (*p == 1)
             st = st << 1 | flag(*++p);
         else if (*p == 2)
-            st = st << 1 | (G.room == *++p);
+            st = st << 1 | (gm.room == *++p);
         else if (*p == 3)
             st ^= 1;
         else if (*p == 4)
@@ -114,7 +114,7 @@ static void load_room(int id)
     TABLE(R.nfx, 10, 5, R.fx[i] = (struct fx){ F(0), F(1), F(2), F(3), F(4) })
 #undef F
 #undef TABLE
-    G.room = id;
+    gm.room = id;
     P.hidden = 0;
     P.walking = 0;
     P.pend_verb = -1;
@@ -316,7 +316,7 @@ static void one_person(const struct who *w)
 }
 static void hero(void)
 {
-    int fig = G.dir == FACE_UP ? 2 : G.dir == FACE_DOWN ? 1 : 0, f = 0;
+    int fig = gm.dir == FACE_UP ? 2 : gm.dir == FACE_DOWN ? 1 : 0, f = 0;
     if (P.walking)
         f = 5 + (P.walked * 2 / 7 & 7);
     else if (P.reach > 0)
@@ -325,7 +325,7 @@ static void hero(void)
         f = P.timer < 10 ? 0 : (P.t / 3 + P.line[0]) % 3;
     else if (P.t % 71 < 3)
         f = 3;
-    figure(fig, f, G.x, G.y, G.dir == FACE_LEFT);
+    figure(fig, f, gm.x, gm.y, gm.dir == FACE_LEFT);
 }
 
 /* ---- things that move by themselves ---- */
@@ -452,7 +452,7 @@ static void draw_room(void)
             else if (i < R.nwho + R.nprop)
                 z = R.prop[i - R.nwho].x != NONE16 && holds(R.prop[i - R.nwho].cond) ? R.prop[i - R.nwho].z : -1;
             else
-                z = nohero() ? -1 : G.y;
+                z = nohero() ? -1 : gm.y;
             if (z >= 0 && z < bz)
                 best = i, bz = z;
         }
@@ -575,9 +575,9 @@ static void fresh_page(void) { P.timer = page_time(); }
 static void enter_room(int id, int x, int y, int dir)
 {
     load_room(id);
-    G.x = x == NONE16 ? R.sx : x, G.y = x == NONE16 ? R.sy : y, G.dir = x == NONE16 ? R.sdir : dir;
+    gm.x = x == NONE16 ? R.sx : x, gm.y = x == NONE16 ? R.sy : y, gm.dir = x == NONE16 ? R.sdir : dir;
     if (!nohero())
-        place(G.x, G.y, &G.x, &G.y);
+        place(gm.x, gm.y, &gm.x, &gm.y);
     if (P.music != R.music)
         play_music(P.music = R.music);
 }
@@ -585,7 +585,7 @@ static int option(int i, int f)         /* a field of the question's option: tex
 {
     return r16(t_code + P.pc + 2 + i * 8 + f * 2);
 }
-static bool once_done(int k) { return k != NONE16 && (G.once[k >> 3] >> (k & 7) & 1); }
+static bool once_done(int k) { return k != NONE16 && (gm.once[k >> 3] >> (k & 7) & 1); }
 static void ask(void)                   /* P.pc is just after the O_ASK */
 {
     int n = r16(t_code + P.pc);
@@ -604,7 +604,7 @@ static void choose(int k)
         return;
     int i = P.opt[k], o = option(i, 2);
     if (o != NONE16)
-        G.once[o >> 3] |= (uint8_t)(1 << (o & 7));
+        gm.once[o >> 3] |= (uint8_t)(1 << (o & 7));
     P.pc = option(i, 3);
     P.wait = W_NONE;
 }
@@ -629,29 +629,29 @@ static void script(void)                /* until it waits for something */
         case O_SET: put_flag(a, true), P.pc += 3; break;
         case O_CLEAR: put_flag(a, false), P.pc += 3; break;
         case O_GET:
-            if (!flag(a) && G.nitems < 32)
-                G.items[G.nitems++] = (uint8_t)a;
+            if (!flag(a) && gm.nitems < 32)
+                gm.items[gm.nitems++] = (uint8_t)a;
             put_flag(a, true), P.pc += 3;
-            P.scroll = G.nitems > 16 ? (G.nitems - 9) / 8 * 8 : 0;
+            P.scroll = gm.nitems > 16 ? (gm.nitems - 9) / 8 * 8 : 0;
             break;
         case O_LOSE:
-            for (int i = 0; i < G.nitems; i++)
-                if (G.items[i] == a) {
-                    for (int j = i; j < G.nitems - 1; j++)
-                        G.items[j] = G.items[j + 1];
-                    G.nitems--;
+            for (int i = 0; i < gm.nitems; i++)
+                if (gm.items[i] == a) {
+                    for (int j = i; j < gm.nitems - 1; j++)
+                        gm.items[j] = gm.items[j + 1];
+                    gm.nitems--;
                     break;
                 }
-            if (P.scroll >= G.nitems)
+            if (P.scroll >= gm.nitems)
                 P.scroll = 0;
             put_flag(a, false), P.pc += 3;
             break;
         case O_NOTE: {
             bool have = false;
-            for (int i = 0; i < G.nnotes; i++)
-                have |= G.notes[i] == a;
-            if (!have && G.nnotes < 32) {
-                G.notes[G.nnotes++] = (uint8_t)a;
+            for (int i = 0; i < gm.nnotes; i++)
+                have |= gm.notes[i] == a;
+            if (!have && gm.nnotes < 32) {
+                gm.notes[gm.nnotes++] = (uint8_t)a;
                 P.look = 60;
                 play_sound(7);
             }
@@ -676,7 +676,7 @@ static void script(void)                /* until it waits for something */
         case O_REACH: P.reach = 9, P.timer = 9, P.wait = W_WAIT, P.pc++; break;
         case O_CREDITS: P.mode = M_CREDITS, P.credits = 0, P.wait = W_IDLE, P.can_resume = false; break;
         case O_ALT: {
-            int n = r16(p + 3), k = G.alts[a & 63]++ % n;
+            int n = r16(p + 3), k = gm.alts[a & 63]++ % n;
             P.pc = r16(p + 5 + k * 2);
             break;
         }
@@ -702,7 +702,7 @@ static uint32_t story_sum(void)         /* a game goes with the story it was beg
     return h;
 }
 static bool can_save(void) { return P.mode != M_TITLE && P.mode != M_CREDITS && P.wait == W_IDLE; }
-static void game_seal(struct game *g) { *g = G; g->magic = GAME_MAGIC; g->story = story_sum(); g->sum = game_sum(g); }
+static void game_seal(struct game *g) { *g = gm; g->magic = GAME_MAGIC; g->story = story_sum(); g->sum = game_sum(g); }
 static bool game_good(const struct game *g)
 {
     if (g->magic != GAME_MAGIC || g->story != story_sum() || g->sum != game_sum(g) || g->room < 0 || g->room >= r16(t_rooms) ||
@@ -718,16 +718,16 @@ static bool game_good(const struct game *g)
 }
 static void play_resume(const struct game *g)   /* one that game_good has passed */
 {
-    G = *g;
-    int x = G.x, y = G.y, d = G.dir;
+    gm = *g;
+    int x = gm.x, y = gm.y, d = gm.dir;
     P.mode = M_ROOM, P.reach = 0, P.scroll = 0;
-    enter_room(G.room, x, y, d);
+    enter_room(gm.room, x, y, d);
     P.wait = W_IN, P.timer = 6, P.pc = -1;
 }
 static void play_new(void)
 {
-    uint8_t *p = (uint8_t *)&G;
-    for (uint32_t i = 0; i < sizeof G; i++)
+    uint8_t *p = (uint8_t *)&gm;
+    for (uint32_t i = 0; i < sizeof gm; i++)
         p[i] = 0;
     P.mode = M_ROOM, P.reach = 0, P.scroll = 0;
     enter_room(0, NONE16, 0, 0);
@@ -757,7 +757,7 @@ static void walk_to(int x, int y, int v, int a, int b, int dir)
     P.pend_verb = v, P.pend_a = a, P.pend_b = b, P.pend_dir = dir;
     if (nohero()) {
         P.walking = 0;
-        P.tx = G.x, P.ty = G.y;
+        P.tx = gm.x, P.ty = gm.y;
     } else {
         place(x, y, &P.tx, &P.ty);
     }
@@ -767,7 +767,7 @@ static void arrive(void)
 {
     P.walking = 0;
     if (P.pend_dir >= 0)
-        G.dir = P.pend_dir;
+        gm.dir = P.pend_dir;
     int v = P.pend_verb;
     P.pend_verb = -1;
     if (v >= 0)
@@ -775,26 +775,26 @@ static void arrive(void)
 }
 static void step(void)
 {
-    int dx = P.tx - G.x, dy = P.ty - G.y;
+    int dx = P.tx - gm.x, dy = P.ty - gm.y;
     if (!dx && !dy) {
         arrive();
         return;
     }
-    int sx = lim(dx, -3, 3), x = G.x + sx, y = G.y, lo, hi;
+    int sx = lim(dx, -3, 3), x = gm.x + sx, y = gm.y, lo, hi;
     if (dy)                             /* slantwise, so as to be there when x is */
         y += iabs(dx) > 3 ? lim(dy * 3 / iabs(dx) + (P.t % iabs(dx) < iabs(dy * 3) % iabs(dx) ? (dy < 0 ? -1 : 1) : 0), -2, 2) : lim(dy, -2, 2);
     band(x, &lo, &hi);
     if (y < lo - 2 || y > hi + 2)       /* round the corner of something: first down, then along */
-        x = G.x, y = G.y + (y < lo ? 2 : -2);
+        x = gm.x, y = gm.y + (y < lo ? 2 : -2);
     else
         y = lim(y, lo, hi);
-    G.dir = x == G.x ? (iabs(dx) > 6 ? G.dir : y < G.y ? FACE_UP : FACE_DOWN) : iabs(dy) > iabs(dx) * 2 ? (dy < 0 ? FACE_UP : FACE_DOWN) : dx < 0 ? FACE_LEFT : FACE_RIGHT;
-    if (x == G.x && y == G.y) {
-        G.x = P.tx, G.y = P.ty;
+    gm.dir = x == gm.x ? (iabs(dx) > 6 ? gm.dir : y < gm.y ? FACE_UP : FACE_DOWN) : iabs(dy) > iabs(dx) * 2 ? (dy < 0 ? FACE_UP : FACE_DOWN) : dx < 0 ? FACE_LEFT : FACE_RIGHT;
+    if (x == gm.x && y == gm.y) {
+        gm.x = P.tx, gm.y = P.ty;
         return;
     }
-    P.walked += iabs(x - G.x) + iabs(y - G.y);
-    G.x = x, G.y = y;
+    P.walked += iabs(x - gm.x) + iabs(y - gm.y);
+    gm.x = x, gm.y = y;
 }
 static void next_page(void)
 {
@@ -814,7 +814,7 @@ static void play_tick(void)             /* twenty a second */
         to_title();
     if (P.mode != M_ROOM)
         return;
-    G.ticks++;
+    gm.ticks++;
     if (P.reach)
         P.reach--;
     switch (P.wait) {
@@ -857,10 +857,10 @@ static int slot_at(int x, int y)
     if (x < INV_X || x >= INV_X + 8 * SLOT_W || y < INV_Y || y >= INV_Y + 2 * SLOT_H)
         return -1;
     int i = (y - INV_Y) / SLOT_H * 8 + (x - INV_X) / SLOT_W + P.scroll;
-    return i < G.nitems ? i : -1;
+    return i < gm.nitems ? i : -1;
 }
 static bool on_book(int x, int y) { return x >= 276 && x < 318 && y >= 158 && y < 198; }
-static bool on_more(int x, int y) { return G.nitems > 16 && x >= 272 && x < 318 && y >= 144 && y < 157; }
+static bool on_more(int x, int y) { return gm.nitems > 16 && x >= 272 && x < 318 && y >= 144 && y < 157; }
 static void raised(int x, int y, int w, int h, uint32_t c, bool in)
 {
     box(x, y, w, h, c);
@@ -878,14 +878,14 @@ static void sentence(char *d, int cap)
 {
     struct target t = target_at(P.mx, P.my);
     int s = slot_at(P.mx, P.my), n = 0;
-    const char *what = t.obj >= 0 ? t.name : s >= 0 ? item_name(G.items[s]) : 0;
+    const char *what = t.obj >= 0 ? t.name : s >= 0 ? item_name(gm.items[s]) : 0;
     d[0] = 0;
     if (P.held >= 0) {
         bool who = t.obj >= 0 && is_person(t.obj), show = who || P.verb == V_SHOW;
         n = join(d, n, cap, show ? "Show " : "Use ");
         n = join(d, n, cap, item_name(P.held));
         n = join(d, n, cap, show ? " to " : " with ");
-        if (what && !(s >= 0 && t.obj < 0 && G.items[s] == P.held))
+        if (what && !(s >= 0 && t.obj < 0 && gm.items[s] == P.held))
             join(d, n, cap, what);
         else if (what)
             join(d, n, cap, "itself");
@@ -919,16 +919,16 @@ static void draw_panel(void)
         int x = 2 + i % 2 * 46, y = 157 + i / 2 * 14;
         bool on = P.verb == i;
         raised(x, y, 44, 13, on ? 0x8c5c30 : 0x4c3444, on);
-        text(x + 22 - text_w(verb_names[i], 9) / 2, y + 2, verb_names[i], 9, busy ? 0x8c7c80 : on ? 0xfff0c0 : over == i ? 0xffe08c : 0xe0c890, 1);
+        text(x + 22 - text_w(verb_names[i], 9) / 2, y, verb_names[i], 9, busy ? 0x8c7c80 : on ? 0xfff0c0 : over == i ? 0xffe08c : 0xe0c890, 1);
     }
     for (int i = 0; i < 16; i++) {
         int x = INV_X + i % 8 * SLOT_W, y = INV_Y + i / 8 * SLOT_H, k = i + P.scroll;
-        bool on = k < G.nitems && G.items[k] == P.held;
-        raised(x, y, SLOT_W - 1, SLOT_H - 1, on ? 0x7c5c38 : k < G.nitems && slot_at(P.mx, P.my) == k && !busy ? 0x44303c : 0x241a28, true);
-        if (k < G.nitems)
-            sprite(n_pics + n_props, G.items[k], x, y, -1, false, 0);
+        bool on = k < gm.nitems && gm.items[k] == P.held;
+        raised(x, y, SLOT_W - 1, SLOT_H - 1, on ? 0x7c5c38 : k < gm.nitems && slot_at(P.mx, P.my) == k && !busy ? 0x44303c : 0x241a28, true);
+        if (k < gm.nitems)
+            sprite(n_pics + n_props, gm.items[k], x, y, -1, false, 0);
     }
-    if (G.nitems > 16)
+    if (gm.nitems > 16)
         text(274, 146, "more", 4, on_more(P.mx, P.my) ? 0xffe08c : 0xb09870, 1);
     if (!busy) {
         sentence(s, sizeof s);
@@ -978,7 +978,7 @@ static void draw_speech(void)
     int x = SW / 2, y = 60;
     struct who *w = person(P.speaker);
     if (P.speaker == 0 && !nohero()) {
-        x = G.x, y = G.y - 56;
+        x = gm.x, y = gm.y - 56;
     } else if (w) {
         int b[4];
         figure_box(2 + w->sp, w->x, w->y, false, b);
@@ -1063,10 +1063,10 @@ static int book(bool draw)              /* returns how many pages it has */
         }
         y += 24;
     }
-    if (G.nnotes)
+    if (gm.nnotes)
         HEAD("WHAT I KNOW")
-    for (int i = 0; i < G.nnotes; i++)
-        SAY(str(r16(t_notes + 2 + G.notes[i] * 2)), ink)
+    for (int i = 0; i < gm.nnotes; i++)
+        SAY(str(r16(t_notes + 2 + gm.notes[i] * 2)), ink)
 #undef SAY
 #undef HEAD
 #undef COLX
@@ -1169,7 +1169,7 @@ static void play_draw(void)
             }
         }
     if (P.wait == W_OUT || P.wait == W_IN) {    /* closing and opening like an eye */
-        int k = P.wait == W_OUT ? P.timer : 6 - P.timer, r = k * k * 6, cx = nohero() ? 160 : G.x, cy = nohero() ? 72 : G.y - 30;
+        int k = P.wait == W_OUT ? P.timer : 6 - P.timer, r = k * k * 6, cx = nohero() ? 160 : gm.x, cy = nohero() ? 72 : gm.y - 30;
         for (int y = 0; y < RH; y++)
             for (int x = 0; x < SW; x++)
                 if ((x - cx) * (x - cx) + (y - cy) * (y - cy) > r * r)
@@ -1194,11 +1194,11 @@ static void play_skip(void)             /* the rest of what is being said */
 }
 static void face(int x, int y)
 {
-    int dx = x - G.x;
+    int dx = x - gm.x;
     if (iabs(dx) < 14)
-        G.dir = y < G.y - 10 ? FACE_UP : FACE_DOWN;
+        gm.dir = y < gm.y - 10 ? FACE_UP : FACE_DOWN;
     else
-        G.dir = dx < 0 ? FACE_LEFT : FACE_RIGHT;
+        gm.dir = dx < 0 ? FACE_LEFT : FACE_RIGHT;
 }
 static void act(int v, const struct target *t)
 {
@@ -1243,7 +1243,7 @@ static void play_click(int x, int y, bool right, bool twice)
     if (P.wait != W_IDLE)
         return;
     if (twice && P.walking) {           /* a hurry */
-        G.x = P.tx, G.y = P.ty;
+        gm.x = P.tx, gm.y = P.ty;
         return;
     }
     if (y >= RH) {
@@ -1253,13 +1253,13 @@ static void play_click(int x, int y, bool right, bool twice)
             P.pages = book(false);
             play_sound(0);
         } else if (on_more(x, y)) {
-            P.scroll = P.scroll + 16 < G.nitems ? P.scroll + 8 : 0;
+            P.scroll = P.scroll + 16 < gm.nitems ? P.scroll + 8 : 0;
         } else if (v >= 0) {
             P.verb = P.verb == v ? -1 : v;
             P.held = -1;
             play_sound(0);
         } else if (s >= 0) {
-            int it = G.items[s];
+            int it = gm.items[s];
             P.walking = 0, P.pend_verb = -1;
             if (right || (P.held < 0 && P.verb == V_LOOK)) {
                 perform(V_LOOK, it, 0);

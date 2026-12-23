@@ -219,6 +219,10 @@ the SD card. There is no Linux underneath, and it is not SheepShaver.
 > Since 0.71 a stress test opens all 14 bundled programs together and
 > quits them, round after round, checking that memory comes back
 > ([docs/COMPAT.md](docs/COMPAT.md#many-programs-at-once-the-stress-test)).
+> New in 0.993: **Death Keeps Time**, a point-and-click murder mystery set in
+> the London of 1926: 29 places, about thirty people, six parts, and a small
+> band ([docs/TESSEL.md](docs/TESSEL.md)).
+>
 > New in 0.992: **Dunfermline Manager**, a football manager's game of 1996-97:
 > 202 clubs, the English and Scottish leagues and cups, and some 4,000 players
 > of the time ([docs/DUNFERMLINE.md](docs/DUNFERMLINE.md)). And what you open

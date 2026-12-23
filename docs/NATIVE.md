@@ -618,6 +618,13 @@ in points (A4 is 595 by 842), `NFPrintPage(pic)` adds a page that
 Printouts, or with no title throws the pages away. One program prints at a
 time.
 
+## Death Keeps Time (0.993)
+
+**Death Keeps Time** (`apps/tessel`) is an adventure game: [TESSEL.md](TESSEL.md).
+It shows how to keep music going behind a program: an 'snd ' sampled header
+whose loop is the whole tune, `soundCmd` and `freqCmd` on a channel of its own,
+and `volumeCmd` to bring it down while somebody speaks.
+
 ## Dunfermline Manager (0.992)
 
 **Dunfermline Manager** (`apps/dunfermline`) is a football manager's game:

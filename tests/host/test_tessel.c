@@ -75,8 +75,8 @@ static void settle(void)                /* until it is our turn */
         ticks++;
         if (!nohero() && !P.walking) {
             int x, y;
-            place(G.x, G.y, &x, &y);
-            CHECK(x == G.x && y == G.y, "off the floor in %s: %d,%d", str(R.name), G.x, G.y);
+            place(gm.x, gm.y, &x, &y);
+            CHECK(x == gm.x && y == gm.y, "off the floor in %s: %d,%d", str(R.name), gm.x, gm.y);
         }
     }
 }
@@ -94,7 +94,7 @@ static void save_and_go_on(void)
     struct game g, h;
     game_seal(&g);
     CHECK(game_good(&g), "a good game refused");
-    memset(&G, 0x5a, sizeof G);
+    memset(&gm, 0x5a, sizeof gm);
     play_resume(&g);
     settle();
     game_seal(&h);
@@ -122,9 +122,9 @@ static bool give(int item, int obj)
     if (!flag(item) || !point_at(obj, &x, &y))
         return false;
     int s = 0;
-    while (s < G.nitems && G.items[s] != item)
+    while (s < gm.nitems && gm.items[s] != item)
         s++;
-    CHECK(s < G.nitems, "a thing in the flags and not in the pockets");
+    CHECK(s < gm.nitems, "a thing in the flags and not in the pockets");
     P.scroll = s / 8 * 8;
     s -= P.scroll;
     P.verb = P.held = -1;
@@ -139,7 +139,7 @@ static uint32_t mark(void)
 {
     uint32_t h = 7;
     for (int i = 0; i < 32; i++)
-        h = h * 31 + G.flags[i];
+        h = h * 31 + gm.flags[i];
     return h;
 }
 static int visits[64];
@@ -152,7 +152,7 @@ static void shuffle(int *a, int n)
 }
 static void search_room(void)           /* all there is to do in here */
 {
-    int room = G.room, objs[60], n = 0;
+    int room = gm.room, objs[60], n = 0;
     for (int pass = 0; pass < 2 && !credits_seen; pass++) {
         uint32_t was = mark();
         n = 0;
@@ -163,17 +163,17 @@ static void search_room(void)           /* all there is to do in here */
             if (shown(&R.who[i]))
                 objs[n++] = R.who[i].obj;
         shuffle(objs, n);
-        for (int k = 0; k < n && G.room == room && !credits_seen; k++) {
+        for (int k = 0; k < n && gm.room == room && !credits_seen; k++) {
             int order[5] = { V_LOOK, V_TALK, V_TAKE, V_OPEN, V_USE };
             shuffle(order, 5);
-            for (int v = 0; v < 5 && G.room == room && !credits_seen; v++)
-                for (int r = 0; r < (is_person(objs[k]) && order[v] == V_TALK ? 3 : 1) && G.room == room && !credits_seen; r++)
+            for (int v = 0; v < 5 && gm.room == room && !credits_seen; v++)
+                for (int r = 0; r < (is_person(objs[k]) && order[v] == V_TALK ? 3 : 1) && gm.room == room && !credits_seen; r++)
                     do_verb(order[v], objs[k]);
-            for (int it = 0; it < r16(t_items) && G.room == room && !credits_seen; it++)
+            for (int it = 0; it < r16(t_items) && gm.room == room && !credits_seen; it++)
                 give(it, objs[k]);
         }
-        for (int a = 0; a < r16(t_items) && G.room == room && !credits_seen; a++)
-            for (int b = 0; b < r16(t_items) && G.room == room && !credits_seen; b++)
+        for (int a = 0; a < r16(t_items) && gm.room == room && !credits_seen; a++)
+            for (int b = 0; b < r16(t_items) && gm.room == room && !credits_seen; b++)
                 if (flag(a) && flag(b)) {
                     int pc = a == b ? find(V_USE, a, NONE16) : find(V_WITH, a, b);
                     if (pc >= 0)
@@ -191,15 +191,15 @@ static void leave(void)                 /* by the way out least taken: so everyw
     int best = -1, n = 0;
     for (int i = 0; i < R.nhot; i++)
         if ((R.hot[i].verb & 15) == V_WALK && holds(R.hot[i].cond)) {
-            if (best < 0 || taken[G.room][i] < taken[G.room][best])
+            if (best < 0 || taken[gm.room][i] < taken[gm.room][best])
                 best = i, n = 1;
-            else if (taken[G.room][i] == taken[G.room][best] && dice(++n) == 0)
+            else if (taken[gm.room][i] == taken[gm.room][best] && dice(++n) == 0)
                 best = i;
         }
     CHECK(best >= 0, "no way out of %s", str(R.name));
     int x, y;
     CHECK(point_at(R.hot[best].obj, &x, &y), "%s in %s cannot be pressed", str(R.hot[best].name), str(R.name));
-    taken[G.room][best]++;
+    taken[gm.room][best]++;
     P.verb = P.held = -1;
     play_click(x, y, false, false);
     settle();
@@ -217,16 +217,16 @@ static int one_game(unsigned s)
             for (int i = 0; i < r16(t_goals); i++)
                 if (holds(r16(t_goals + 4 + i * 6)))
                     printf("to be done: %s\n", str(r16(t_goals + 2 + i * 6)));
-            for (int i = 0; i < G.nitems; i++)
-                printf("in the pocket: %s\n", item_name(G.items[i]));
+            for (int i = 0; i < gm.nitems; i++)
+                printf("in the pocket: %s\n", item_name(gm.items[i]));
             for (int i = 0; i < r16(t_rooms); i++)
                 printf("%s: %d times\n", str(r16(t_rooms + 2 + r16(t_rooms) * 4 + r32(t_rooms + 2 + i * 4))), visits[i]);
             CHECK(false, "no end in sight, in %s", str(R.name));
         }
-        visits[G.room]++;
-        if (seen[G.room] != (int)(mark() | 1)) {
+        visits[gm.room]++;
+        if (seen[gm.room] != (int)(mark() | 1)) {
             search_room();
-            seen[G.room] = (int)(mark() | 1);
+            seen[gm.room] = (int)(mark() | 1);
         }
         if (credits_seen)
             break;
@@ -275,10 +275,10 @@ static void go_mad(void)                /* anything pressed at any time */
         for (int i = 0; i < 256; i++)
             if (dice(3) == 0 && g)
                 put_flag(i, true);
-        G.nitems = 0;
+        gm.nitems = 0;
         for (int i = 0; i < r16(t_items); i++)
             if (flag(i))
-                G.items[G.nitems++] = (uint8_t)i;
+                gm.items[gm.nitems++] = (uint8_t)i;
         if (g)
             enter_room(dice(r16(t_rooms)), NONE16, 0, 0), P.wait = W_IDLE;
         for (int i = 0; i < 6000; i++) {
@@ -308,7 +308,7 @@ int main(int argc, char **argv)
     int first = argc > 4 ? atoi(argv[4]) : 0;       /* so that several can run beside each other */
     for (int g = first; g < first + games; g++) {
         int c = clicks, t = one_game((unsigned)(g * 7919 + 11));
-        printf("game %d: %d journeys, %d things done, %d minutes\n", g + 1, t, clicks - c, G.ticks / 1200);
+        printf("game %d: %d journeys, %d things done, %d minutes\n", g + 1, t, clicks - c, gm.ticks / 1200);
         while (P.mode == M_CREDITS)
             play_tick();
         play_draw();

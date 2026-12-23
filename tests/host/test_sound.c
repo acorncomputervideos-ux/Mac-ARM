@@ -378,6 +378,20 @@ int main(void)
         play_and_drain(in);
         f = freq_of(0, last_nonzero(0));
         CHECK(f > 880 && f < 884, "an octave up: %.1f", f);
+        /* background music, as Death Keeps Time has it: all of the sound, round and round, quietly, until quietCmd */
+        hdr = std_header(s, 2200, 44100, 0, 2200, 60);
+        SndCommand mus = { soundCmd, 0, (int32_t)hdr }, vol = { volumeCmd, 0, 65 << 16 | 65 }, go = { freqCmd, 0, 60 }, hush = { quietCmd, 0, 0 };
+        SndDoImmediate(in, &vol), SndDoImmediate(in, &mus), SndDoImmediate(in, &go);
+        cap_reset();
+        mix_some(44100);
+        CHECK(last_nonzero(0) == 44100, "the tune goes on: %u", last_nonzero(0));
+        int top = 0;
+        for (int i = 0; i < 44100; i++) top = MAX(top, abs(cap[2 * i]));
+        CHECK(top > (72 << 8) * 60 / 256 && top < (72 << 8) * 70 / 256, "a quarter as loud: %d", top);
+        SndDoImmediate(in, &hush);
+        cap_reset();
+        mix_some(2000);
+        CHECK(last_nonzero(0) == 0, "and stops");
         SndDisposeChannel(in, true);
     }
 

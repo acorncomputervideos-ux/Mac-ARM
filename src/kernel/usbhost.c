@@ -45,7 +45,7 @@ static void usb_thread(void *arg)
     if (!mbox_tag(TAG_NOTIFY_XHCI_RESET, &a, &b, 1))
         kprintf("usb: firmware did not acknowledge the VL805 reset (old firmware?)\n");
     uint32_t ver = 0;
-    for (int i = 0; i < 100 && !ver; i++) {         /* up to 100 ms */
+    for (int i = 0; i < 500 && !ver; i++) {         /* a second or two */
         thread_sleep_ms(1);
         ver = pcie_cfg_read(1, 0, 0, 0x50);
     }
@@ -66,12 +66,15 @@ static void usb_thread(void *arg)
     usb_status = "running";
     for (;;) {
         usb_host_poll();
-        thread_sleep_ms(10);
+        thread_sleep_ms(1);                 /* until the next tick (HZ): soon enough for any mouse */
     }
 }
 
 void usb_start(void)
 {
-    if (!thread_create("usb", usb_thread, NULL, 0))
+    struct thread *t = thread_create("usb", usb_thread, NULL, 0);
+    if (t)
+        thread_urgent(t);
+    else
         kprintf("usb: cannot create thread\n");
 }

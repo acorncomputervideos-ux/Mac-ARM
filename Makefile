@@ -250,7 +250,7 @@ $(BUILD)/Dictionary: tools/mkwords.py third_party/words/words.txt third_party/wo
 
 $(BUILD)/sd.img: tools/mksdimg.py tools/shoeboxes.py tools/sheets.py tools/papers.py tools/proofs.py art/wallpapers $(BUILD)/System.rsrc $(BUILD)/Dictionary third_party/words/COPYRIGHT.txt $(NF_APPS) $(M68K_APPS) $(R68_APPS) $(R68_DAS) $(PPC_APPS) $(PPC_LIBS)
 	@mkdir -p $(BUILD)
-	python3 tools/mksdimg.py $@ --scheme $(SCHEME) $(if $(filter apm,$(SCHEME)),,--sample --add boot/config.txt --add $(BUILD)/System.rsrc=ninefold/System.rsrc --add $(BUILD)/Dictionary=ninefold/Dictionary --add third_party/words/COPYRIGHT.txt="ninefold/Dictionary Copyright.txt" --add "$(BUILD)/apps/WebBrowser=Applications/Web Browser" --add "$(BUILD)/apps/._WebBrowser=Applications/._Web Browser" $(DA_ADDS) $(foreach a,$(filter-out %/WebBrowser $(DA_BUILT),$(NF_APPS)) $(M68K_APPS) $(R68_APPS),--add $(a)="$(call folder,$(a))/$(call title,$(a))" --add $(dir $(a))._$(notdir $(a))="$(call folder,$(a))/._$(call title,$(a))") $(foreach a,$(R68_DAS),--add $(a)="ninefold/Apple Menu Items/$(notdir $(a))" --add $(dir $(a))._$(notdir $(a))="ninefold/Apple Menu Items/._$(notdir $(a))") $(foreach a,$(PPC_APPS) $(PPC_LIBS),--add $(a)="$(TEST_FOLDER)/PowerPC/$(notdir $(a))" --add $(dir $(a))._$(notdir $(a))="$(TEST_FOLDER)/PowerPC/._$(notdir $(a))"))
+	python3 tools/mksdimg.py $@ --scheme $(SCHEME) $(if $(filter apm,$(SCHEME)),,--card --add boot/config.txt --add $(BUILD)/System.rsrc=ninefold/System.rsrc --add $(BUILD)/Dictionary=ninefold/Dictionary --add third_party/words/COPYRIGHT.txt="ninefold/Dictionary Copyright.txt" --add "$(BUILD)/apps/WebBrowser=Applications/Web Browser" --add "$(BUILD)/apps/._WebBrowser=Applications/._Web Browser" $(DA_ADDS) $(foreach a,$(filter-out %/WebBrowser $(DA_BUILT),$(NF_APPS)) $(M68K_APPS) $(R68_APPS),--add $(a)="$(call folder,$(a))/$(call title,$(a))" --add $(dir $(a))._$(notdir $(a))="$(call folder,$(a))/._$(call title,$(a))") $(foreach a,$(R68_DAS),--add $(a)="ninefold/Apple Menu Items/$(notdir $(a))" --add $(dir $(a))._$(notdir $(a))="ninefold/Apple Menu Items/._$(notdir $(a))") $(foreach a,$(PPC_APPS) $(PPC_LIBS),--add $(a)="$(TEST_FOLDER)/PowerPC/$(notdir $(a))" --add $(dir $(a))._$(notdir $(a))="$(TEST_FOLDER)/PowerPC/._$(notdir $(a))"))
 
 sdimage:
 	rm -f $(BUILD)/sd.img
@@ -512,6 +512,8 @@ test: $(TEST_NEEDS)
 	$(HOSTCC) -std=c11 -O1 -Wall -Wextra -Isrc/include -Isrc tests/host/test_events.c src/toolbox/eventmgr.c $(TB_QD) -o $(BUILD)/tests/test_events
 	$(BUILD)/tests/test_events
 	@# Toolbox: Menu Manager (the shell's MENU/MBAR resources, MenuSelect tracking)
+	$(HOSTCC) -std=c11 -O1 -Wall -Wextra -Isrc/include tests/host/test_accel.c -o $(BUILD)/tests/test_accel
+	$(BUILD)/tests/test_accel
 	$(HOSTCC) -std=c11 -O1 -Wall -Wextra -Isrc/include -Isrc tests/host/test_menus.c src/toolbox/menus.c src/toolbox/eventmgr.c $(TB_QD) -o $(BUILD)/tests/test_menus
 	$(BUILD)/tests/test_menus $(BUILD)/ROM.rsrc $(BUILD)/System.rsrc
 	@# Toolbox: Window Manager, against a model of the screen

@@ -273,7 +273,7 @@ in `src/toolbox/desktopdb.c`:
 * **In the Finder window.** Documents get their application's icon as
   soon as the scan finds it; the window updates by itself. Opening a
   document says whose it is: *A document of "Sample App" (NFSD).*
-  **File ▸ Get Info** shows how many applications are known.
+  **File ▸ Get Info** with Option held shows how many applications are known.
 
 **Provenance.** The calls are modelled on the Desktop Manager's
 `PBDTGetAPPL` and `PBDTGetIcon` (*Inside Macintosh: Files*, ch. 9), but
@@ -375,7 +375,7 @@ there instead, as the Finder does within one disk.
   it is refused ("disk full") and nothing is written. Forks of 4 GB or
   more are refused ("too big for FAT32"). If a copy fails part way,
   what was written is removed again.
-* **Progress** shows in the window's status line as a percentage. The
+* **Progress** shows in the strip under the window's title as a percentage. The
   desktop waits for the copy to finish.
 * **The `._` file** is a plain version 2 AppleDouble file (RFC 1740)
   with two entries, Finder info and resource fork, the layout Apple's
@@ -433,7 +433,7 @@ after a restart the copied document still shows its application's icon.
   more after a moment, and the name becomes editable (a TextEdit field
   over the label, all selected). Return or a click elsewhere renames;
   Escape keeps the old name. A name that is taken is refused with a
-  message in the status line; "/" and ":" are refused too. The icon
+  message in an alert; "/" and ":" are refused too. The icon
   keeps its place, and the `._` file is renamed with it.
 * **Replace?** Moving or copying onto a name that is already taken asks
   "An item named "Read Me" already exists in this location. Do you want
@@ -556,7 +556,7 @@ in `ninefold/Desktop Pictures` ([APPEARANCE.md](APPEARANCE.md)).
   for them.
   The picture viewer has a *Use as Desktop Picture* button.
 * **File ▸ New Folder** creates "untitled folder" in the open folder.
-  **File ▸ Get Info** shows the card and volume details. **File ▸
+  **File ▸ Get Info** tells about an item or a disk; with Option held, about the card. **File ▸
   Duplicate**, **File ▸ Move to Bin**, **Special ▸ Empty Bin** and Return
   to rename are described in the milestone 7g section.
 * **Items on the desktop (0.69).** Drop files or folders on the desktop

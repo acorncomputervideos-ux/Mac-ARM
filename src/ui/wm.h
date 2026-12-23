@@ -25,6 +25,7 @@ enum win_kind { WIN_NONE, WIN_ABOUT, WIN_HELP, WIN_VOLUME, WIN_CPU, WIN_DEMO,
 /* Erase a window's content area to white (the title is the Window
  * Manager's: see SetWTitle). */
 void draw_window_frame(rect_t r, const char *title);
+void draw_panel_frame(rect_t r, const char *title);   /* the same, in the grey of a control panel */
 rect_t window_content(rect_t r);
 
 /* files.c: file browser and viewers. Clicks return the window to show
@@ -124,6 +125,11 @@ bool files_can_paste(void);
 const char *files_undo_name(void);         /* Edit > Undo (0.86): "Undo Move", or NULL */
 bool files_changed_outside(void);          /* sharing put something in the shown folder: read it again */
 void files_undo(void);                     /* undo, or redo what was undone */
+bool files_take_alert(char *out, int cap, bool *mild);   /* what went wrong, once: to be put in an alert */
+bool files_info_set(const char *path);     /* Get Info: the item it is about */
+bool files_info_selection(void);
+const char *files_info_title(void);
+void files_info_draw(rect_t r);
 int files_selection_label(void);           /* Label menu (0.72): 0-7, -1 mixed/none */
 void files_set_label(int lab);
 void files_make_alias(void);
@@ -171,6 +177,11 @@ const char *appearance_picture(void);             /* the picture shown, or "" */
 void panel_draw(rect_t r);
 bool panel_click(rect_t r, int x, int y);    /* true: desktop needs redraw */
 /* The picture-mode radio buttons (controls made by the shell). */
+rect_t panel_size_rect(rect_t r);            /* the screen size's pop-up menu */
+int panel_sizes(void);
+int panel_size(void);
+const char *panel_size_name(int i, char *b, int cap);
+void panel_set_size(int i);
 rect_t panel_radio_rect(rect_t r, int i);
 const char *panel_mode_label(int i);
 int panel_mode(void);

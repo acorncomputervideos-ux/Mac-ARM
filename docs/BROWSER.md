@@ -116,7 +116,7 @@ were generated from Python's codecs.
   - *File > Open File…* reads an HTML or text file.
   - The Finder opens `.html` and `.htm` files with the browser.
   - Links between files in the same folder work. The sample card has two
-    such pages, in `Web Pages`.
+    such pages, in `Documents/Web Pages`.
 - **Window.** It can be resized and zoomed. The page is laid out again for
   the new width, and form fields keep what was typed in them.
 

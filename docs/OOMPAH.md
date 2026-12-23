@@ -9,7 +9,7 @@ out as it is played.
 
 ## Using it
 
-- **Four tunes** come with it, in the card's `Tunes` folder: Town Band, Night
+- **Four tunes** come with it, in the card's `Documents/Tunes`: Town Band, Night
   Bus, Coin Slot and Cat Asleep. Double-click one, then press Space.
 - **Notes.** Click in the grid to put one in; keep the button down and pull to
   make it longer. Drag a note to move it, drag its right end to change its

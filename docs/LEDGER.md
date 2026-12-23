@@ -1,7 +1,7 @@
 # Ledger: a spreadsheet (0.94)
 
 Original code, `apps/ledger`. A sheet is 26 columns (A to Z) by 500 rows.
-There are sample sheets in the card's **Sheets** folder.
+There are sample sheets in **Sheets**, in the card's Documents folder.
 
 ## Typing
 

@@ -26,10 +26,14 @@ bool event_post(uint16_t what, uint32_t message);   /* IRQ-safe; false: the queu
 uint64_t events_force_quit_at(void);
 void events_force_quit_taken(void);
 /* Wait for an event until timer_us() reaches deadline_us. */
+/* The same for EV_MOUSE_MOVED: added to the last event if that is one too
+ * and has not been read. True if there is an event more. */
+bool event_post_move(int dx, int dy);
 /* The mouse moved by this much, and an EV_MOUSE_MOVED saying so is about
- * to be posted: shows the pointer in its new place at once (eventsrc.c).
- * pointer_unmoved: the queue had no room for the event. */
-void pointer_moved(int dx, int dy);
+ * to be posted: shows the pointer in its new place at once (eventsrc.c),
+ * and leaves in dx, dy how far the pointer went, for the event.
+ * pointer_unmoved: that made no event of its own. */
+void pointer_moved(int *dx, int *dy);
 void pointer_unmoved(void);
 bool event_wait(struct event *e, uint64_t deadline_us);
 

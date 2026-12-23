@@ -8,7 +8,7 @@ picture books.
 
 ![The Lost Lamp, a small adventure made of six cards](media/ninefold-shoebox.png)
 
-Three boxes are in the card's `Boxes` folder: **Welcome to Shoebox**, a tour;
+Three boxes are in the card's `Documents/Boxes`: **Welcome to Shoebox**, a tour;
 **The Lost Lamp**, a small adventure; and **The Little Quiz**, to change into
 your own.
 

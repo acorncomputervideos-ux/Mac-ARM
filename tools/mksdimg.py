@@ -484,6 +484,36 @@ def sample_tree():
         },
     }
 
+CARD_README = b"""Welcome to Ninefold
+
+This is your start-up disk. What is on it:
+
+  Applications   the programs. Double-click one to open it.
+  Documents      things to open in them: letters, sheets, towns, tunes,
+                 boxes of cards and web pages.
+  Music          some music for Jukebox. Put your own MP3 files here.
+  Mac Samples    small Macintosh files and a Macintosh disk image, to try
+                 what Ninefold does with them.
+  ninefold       Ninefold's own settings, pictures and logs.
+
+Help > Ninefold Help says how to get about. If something goes wrong, the
+file log.txt in the ninefold folder says what happened.
+
+To keep Ninefold from changing anything on this disk, take the file
+allow-writes out of the ninefold folder.
+"""
+
+
+def card_tree():
+    """The sample files as they are given out: few things at the top."""
+    t = sample_tree()
+    del t["README.TXT"], t["Documents with a long name"]
+    t["Read Me.txt"] = CARD_README
+    t["Documents"] = {k: t.pop(k) for k in ("Boxes", "Papers", "Sheets", "Towns", "Tunes", "Web Pages")}
+    t["Mac Samples"] = {k: t.pop(k) for k in ("Mac Disk.img", "Mac Documents", "Mac Files")}
+    return t
+
+
 def build_card(img, total, label, tree, room):
     """The card that is given out: its FAT32 volume comes last, and takes up
     the rest of the card when Ninefold first starts from it."""
@@ -579,10 +609,11 @@ def main():
     ap.add_argument("--size-mb", type=int, default=64)
     ap.add_argument("--label", default="NINEBOOT")
     ap.add_argument("--sample", action="store_true", help="add the demo files")
+    ap.add_argument("--card", action="store_true", help="add them as on the card that is given out")
     ap.add_argument("--add", action="append", default=[], metavar="SRC[=DEST]")
     ap.add_argument("--grows-to-gb", type=int, default=0, help="lay the card out so that Ninefold can make it this large")
     a = ap.parse_args()
-    tree = sample_tree() if a.sample else {}
+    tree = card_tree() if a.card else sample_tree() if a.sample else {}
     for spec in a.add:
         src, _, dest = spec.partition("=")
         tree_add(tree, dest or os.path.basename(os.path.normpath(src)), host_tree(src))

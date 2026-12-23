@@ -94,7 +94,7 @@ static ControlHandle radios[PANEL_MODES];             /* Desktop Settings: pictu
  * volume i (from 1) is icon SEL_VOL + i - 1. */
 enum { SEL_NONE = -1, SEL_SD = 0, SEL_BIN = 1, SEL_WEB = 2, SEL_VOL = 3 };
 #define MAX_DESK_VOLS 8
-static int icon_sel = SEL_NONE;
+static int icon_sel = SEL_NONE;                 /* the one clicked last */
 static int last_click_icon = SEL_NONE;
 static uint32_t last_click_when;
 
@@ -108,11 +108,13 @@ enum { I_NEW_FOLDER = 1, I_OPEN = 2, I_OPEN_VOLUME = 3, I_GET_INFO = 5, I_DUPLIC
        I_FIND = 9, I_FIND_AGAIN = 10, I_MOVE_TO_BIN = 12, I_PUT_AWAY = 13, I_CLOSE = 15 };
 enum { I_AS_ICONS = 1, I_AS_LIST = 2, I_BY_NAME = 4, I_BY_KIND = 7, I_CLEAN_UP = 9, I_PEEK = 10 };
 enum { I_UNDO = 1, I_CUT = 3, I_COPY = 4, I_PASTE = 5, I_SELECT_ALL = 7 };
-enum { I_EMPTY_BIN = 1, I_EJECT = 2, I_PET = 4, I_FISH = 5, I_EYES = 6, I_CPU = 8, I_MEMTEST = 9, I_PDEMO = 10, I_QDDEMO = 11,
-       I_SLEEP = 13, I_RESTART = 14, I_SHUTDOWN = 15 };
+enum { I_EMPTY_BIN = 1, I_EJECT = 2, I_PET = 4, I_FISH = 5, I_EYES = 6,
+       I_SLEEP = 8, I_RESTART = 9, I_SHUTDOWN = 10,
+       I_CPU = 12, I_MEMTEST = 13, I_PDEMO = 14, I_QDDEMO = 15 };       /* only with Option held (special_extras) */
 /* dialogs and alerts (tools/mkrom.py: FINDER_ID, in the system's range of IDs) */
-enum { ALRT_RESTART = FINDER_ID, ALRT_SHUTDOWN = FINDER_ID + 1, ALRT_ERROR = FINDER_ID + 2, ALRT_NOTIFY = FINDER_ID + 5,
+enum { ALRT_RESTART = FINDER_ID, ALRT_SHUTDOWN = FINDER_ID + 1, ALRT_ERROR = FINDER_ID + 2, ALRT_NOTIFY = FINDER_ID + 5, ALRT_SHORT = FINDER_ID + 6,
        DLOG_NEW_FOLDER = FINDER_ID, DLOG_FIND = FINDER_ID + 1 };
+enum { SD_SHUT_DOWN = 1, SD_CANCEL = 2, SD_RESTART = 4, SD_SLEEP = 5 };       /* the Shut Down alert's buttons */
 enum { NF_CREATE = 1, NF_CANCEL = 2, NF_NAME = 4 };
 
 /* ---- Menu bar extras ------------------------------------------------------ */
@@ -215,16 +217,15 @@ void draw_window_frame(rect_t r, const char *title)
     ui_fill(window_content(r), C_WHITE);
 }
 
+void draw_panel_frame(rect_t r, const char *title)
+{
+    (void)title;
+    ui_fill(window_content(r), C_PLAT);
+}
+
 rect_t window_content(rect_t r)
 {
     return R(r.x + 6, r.y + TITLE_H + 2, r.w - 12, r.h - TITLE_H - 8);
-}
-
-static void content_lines(rect_t r, int y, const char *const *lines, int n)
-{
-    int lh = ui_font_height() + 4;
-    for (int i = 0; i < n; i++)
-        ui_text(r.x + 20, y + i * lh, lines[i], C_BLACK);
 }
 
 /* "1,024 MB", "903 MB", "1.3 MB", "640 K" */
@@ -417,35 +418,42 @@ static void draw_about(rect_t r)
     ksnprintf(v, sizeof v, "%s   Display %ux%u   GPU memory %u MB", board.model, fb.width, fb.height,
               board.vc_mem_size >> 20);
     ui_text_clipped(c.x + 16, fy, v, c.w - 32, C_SHADOW);
-    ksnprintf(v, sizeof v, "Firmware 0x%08x   Board revision 0x%06x   Started at EL%u", board.fw_revision,
-              board.revision, (unsigned)g_boot_el);
+    ksnprintf(v, sizeof v, "Firmware 0x%08x   Board revision 0x%06x", board.fw_revision,
+              board.revision);
     ui_text_clipped(c.x + 16, fy + ui_font_height() + 3, v, c.w - 32, C_SHADOW);
 }
 
 static void draw_help(rect_t r)
 {
-    static const char *const lines[] = {
-        "Use a USB mouse and keyboard (Pi 4 / Pi 400), or the",
-        "serial console: w a s d or arrows move the pointer",
-        "(W A S D faster), space clicks, h presses and releases",
-        "the button (to drag a window), ` switches to typing.",
-        "",
-        "Double-click the SD card icon to browse it. In its",
-        "window, click to select and double-click (or File > Open)",
-        "to open. Drag an icon onto a folder to move it there,",
-        "or onto the card's icon to copy it to the card.",
-        "Drag it to the Bin (or File > Move to Bin) to throw it",
-        "away; Special > Empty Bin removes it for good. Return",
-        "renames the selection; File > Duplicate makes a copy.",
-        "Applications (in Applications on the card) open the same",
-        "way; click a window to switch between them.",
-        "",
-        "Serial: GPIO14 = TX (pin 8), GPIO15 = RX (pin 10),",
-        "GND (pin 6), 115200 baud 8N1, 3.3 V levels only.",
+    static const struct { const char *head, *text[5]; } topic[] = {
+        { "Opening things", { "Double-click a disk or folder to look inside it, and an application or",
+                              "document to open it. The menu at the right of the menu bar lists the",
+                              "programs that are open. Command-Q quits the one in front." } },
+        { "Moving, copying and naming", { "Drag an item to a folder to move it, or to another disk to copy it. Hold",
+                                          "down Option to copy it on the same disk. Press Return to change its name." } },
+        { "Throwing away", { "Drag an item to the Bin. To take it out again, choose File > Put Away.",
+                             "Special > Empty Bin removes what is in the Bin for good." } },
+        { "Finding out", { "File > Find looks for items by name. File > Get Info tells you an item's",
+                           "size, kind and place. Help > Show Balloons explains what you point at." } },
+        { "If a program stops answering", { "Press Command-Option-Escape, choose the program and click Force Quit.",
+                                            "The rest of Ninefold carries on." } },
+        { "Keys", { "Command is the key with the Raspberry (or Windows) on it; Option is Alt." } },
     };
     draw_window_frame(r, "Ninefold Help");
-    content_lines(r, r.y + TITLE_H + 14, lines, ARRAY_SIZE(lines));
+    rect_t c = window_content(r);
+    int y = c.y + 14, lh = ui_font_height() + 2;
+    for (unsigned i = 0; i < ARRAY_SIZE(topic); i++) {
+        ui_text_font(c.x + 20, y, topic[i].head, C_HILITE, 0, 1);
+        y += lh + 1;
+        for (int k = 0; k < 5 && topic[i].text[k]; k++, y += lh)
+            ui_text(c.x + 20, y, topic[i].text[k], C_BLACK);
+        y += 9;
+    }
 }
+
+/* Get Info is files.c's (files_info_draw); with Option held, or when no disk
+ * could be used, it shows the card itself, for finding out what is wrong. */
+static bool info_card = true;
 
 static void draw_volume(rect_t r)
 {
@@ -460,9 +468,9 @@ static void draw_volume(rect_t r)
     }
     if (storage.state != STORAGE_READY) {
         ksnprintf(l, sizeof l, storage.state == STORAGE_NO_CARD ? "No SD card found."
-                  : "The SD card could not be initialised (error %d).", storage.error);
+                  : "The SD card did not start (error %d).", storage.error);
         ui_text(x, y, l, C_BLACK);
-        ui_text(x, y + lh, "Details are on the serial console.", C_SHADOW);
+        ui_text(x, y + lh, "Push the card all the way in, then restart.", C_SHADOW);
         return;
     }
 
@@ -556,7 +564,7 @@ static void draw_cpu(rect_t r)
     for (int i = 0; i < n && y < r.y + r.h - 24; i++) {
         struct thread *t = &snap[i];
         ksnprintf(l, sizeof l, "%2d  %-14s  %-8s  %4d  %lu.%02lu s", t->id, t->name,
-                  state_names[t->state], t->cpu, t->run_ticks / HZ, t->run_ticks % HZ);
+                  state_names[t->state], t->cpu, t->run_ticks / HZ, t->run_ticks % HZ * 100 / HZ);
         ui_text(x, y, l, C_BLACK);
         y += lh;
     }
@@ -614,7 +622,12 @@ static void draw_content(int kind, rect_t r)
     switch (kind) {
     case WIN_ABOUT:   draw_about(r); break;
     case WIN_HELP:    draw_help(r); break;
-    case WIN_VOLUME:  draw_volume(r); break;
+    case WIN_VOLUME:
+        if (info_card)
+            draw_volume(r);
+        else
+            files_info_draw(r);
+        break;
     case WIN_FILES:   files_draw(r); break;
     case WIN_TEXT:    viewer_draw_text(r); break;
     case WIN_PICTURE: viewer_draw_picture(r); break;
@@ -673,7 +686,7 @@ static const char *title_for(int kind)
     switch (kind) {
     case WIN_VOLUME: {
         const char *vn = storage_volume_name();
-        return vn ? vn : "SD Card";
+        return !info_card && files_info_title() ? files_info_title() : vn ? vn : "SD Card";
     }
     case WIN_FILES:   return files_title();
     case WIN_TEXT:
@@ -817,12 +830,26 @@ static void make_controls(int kind)
     sync_controls(kind);
 }
 
+static void panel_back(void)
+{
+    RGBColor k = { (uint16_t)((C_PLAT >> 16 & 0xff) * 0x101), (uint16_t)((C_PLAT >> 8 & 0xff) * 0x101), (uint16_t)((C_PLAT & 0xff) * 0x101) };
+    RGBBackColor(&k);
+}
+
 static void open_kind(int kind)
 {
     if (!wins[kind]) {
         wins[kind] = GetNewCWindow((int16_t)(128 + kind), 0, kFirstWindowOfClass);
-        if (wins[kind])
+        if (wins[kind]) {
+            if (kind == WIN_DESKSET) {          /* a grey panel: so its radio buttons are on grey */
+                GrafPtr save;
+                GetPort(&save);
+                SetPort(wins[kind]);
+                panel_back();
+                SetPort(save);
+            }
             make_controls(kind);
+        }
     }
     WindowPtr w = wins[kind];
     if (!w) {
@@ -876,6 +903,8 @@ static rect_t rect_of(const Rect *g) { return R(g->left, g->top, g->right - g->l
 static void draw_window(WindowPtr w)
 {
     int kind = kind_of(w);
+    if (kind == WIN_DESKSET)                    /* the theme may have changed */
+        panel_back();
     if (kind == WIN_QD)
         qddemo_draw();
     else
@@ -989,6 +1018,18 @@ struct desk_item {
 static struct desk_item *desk;                  /* DESK_MAX of them */
 static int ndesk;
 
+/* What is selected: icon_sel, and with a selection rectangle or
+ * Shift-clicks any number of others. */
+static bool desk_more[SEL_DESK + DESK_MAX];
+static bool desk_on(int i) { return i == icon_sel || (i >= 0 && i < SEL_DESK + DESK_MAX && desk_more[i]); }
+static void desk_select(int i)
+{
+    memset(desk_more, 0, sizeof desk_more);
+    icon_sel = i;
+}
+/* The selection rectangle, while it is dragged (on the screen) */
+static struct { bool on; int x0, y0, x1, y1; } desk_marq;
+
 static int desk_rows(void) { return MAX(1, (screen.h - MENU_H - 40) / 70); }
 
 static bool desk_folder(char *out, int cap)
@@ -1018,6 +1059,7 @@ static rect_t desk_slot(int k)
 }
 
 static void error_alert(const char *msg);
+static rect_t icon_rect(int i);
 static void redraw_now(WindowPtr w);
 
 static bool overlaps(rect_t a, rect_t b)
@@ -1049,6 +1091,8 @@ static void desk_layout(void)
             bool clash = false;
             for (int j = 0; j < ndesk && !clash; j++)
                 clash = placed[j] && overlaps(c, desk[j].r);
+            for (int i = 0; i < desk_icons() && !clash; i++)
+                clash = overlaps(c, icon_rect(i));
             if (!clash)
                 break;
         }
@@ -1058,10 +1102,26 @@ static void desk_layout(void)
     kfree(placed);
 }
 
+/* The disks, the Bin and the Web Browser can be put anywhere too (0.996):
+ * kept with the other icons' places, under names no file has. */
+static struct vfs_volume *icon_volume(int i);
+static bool icon_key(int i, char *out, int cap)
+{
+    struct vfs_volume *v = icon_volume(i);
+    if (i != SEL_BIN && i != SEL_WEB && !v)
+        return false;
+    ksnprintf(out, (size_t)cap, "/.desktop/%s%s", v ? "disk " : "", v ? v->name : i == SEL_BIN ? "Bin" : "Web Browser");
+    return true;
+}
+
 static rect_t icon_rect(int i)
 {
     if (i >= SEL_DESK)
         return i - SEL_DESK < ndesk ? desk[i - SEL_DESK].r : R(-100, -100, 0, 0);
+    char key[80];
+    int16_t h, v;
+    if (icon_key(i, key, sizeof key) && iconpos_get(key, &h, &v))
+        return R(MAX(0, MIN(h, screen.w - 64)), MAX(MENU_H + 2, MIN(v, screen.h - 56)), 64, 56);
     int x = screen.w - 80;
     if (i == SEL_BIN)
         return R(x, screen.h - 80, 64, 56);
@@ -1128,15 +1188,15 @@ static void draw_icon(int i, const struct pixmap *pm, const char *label)
     rect_t r = icon_rect(i);
     int cx = r.x + r.w / 2;
     gfx_pixmap(cx - 16, r.y, pm);
-    if (icon_sel == i)    /* darken selected icon */
+    if (desk_on(i))    /* darken selected icon */
         for (int y = r.y; y < r.y + 32; y++)
             for (int x = cx - 16; x < cx + 16; x++)
                 if (gfx_get_pixel(x, y) != gfx_get_pixel(cx - 17, y))
                     gfx_pixel(x, y, (gfx_get_pixel(x, y) >> 1) & 0x7f7f7f);
     int tw = gfx_text_width(label);
     rect_t lr = R(cx - tw / 2 - 2, r.y + 36, tw + 4, gfx_font_height() + 2);
-    gfx_fill(lr, icon_sel == i ? C_BLACK : C_WHITE);
-    gfx_text(lr.x + 2, lr.y + 1, label, icon_sel == i ? C_WHITE : C_BLACK);
+    gfx_fill(lr, desk_on(i) ? C_BLACK : C_WHITE);
+    gfx_text(lr.x + 2, lr.y + 1, label, desk_on(i) ? C_WHITE : C_BLACK);
 }
 
 static void draw_icon32(int i, const struct icon32 *ic, const char *label)
@@ -1146,7 +1206,7 @@ static void draw_icon32(int i, const struct icon32 *ic, const char *label)
     if (ic) {
         static struct icon32 dark;
         dark = *ic;
-        if (icon_sel == i)
+        if (desk_on(i))
             icon_darken(&dark);
         for (int y = 0; y < ICON_SIZE; y++)      /* straight to the screen, as the desktop draws */
             for (int x = 0; x < ICON_SIZE; x++)
@@ -1157,8 +1217,8 @@ static void draw_icon32(int i, const struct icon32 *ic, const char *label)
     }
     int tw = gfx_text_width(label);
     rect_t lr = R(cx - tw / 2 - 2, r.y + 36, tw + 4, gfx_font_height() + 2);
-    gfx_fill(lr, icon_sel == i ? C_BLACK : C_WHITE);
-    gfx_text(lr.x + 2, lr.y + 1, label, icon_sel == i ? C_WHITE : C_BLACK);
+    gfx_fill(lr, desk_on(i) ? C_BLACK : C_WHITE);
+    gfx_text(lr.x + 2, lr.y + 1, label, desk_on(i) ? C_WHITE : C_BLACK);
 }
 
 static void draw_desktop(void)
@@ -1182,6 +1242,18 @@ static void draw_desktop(void)
     }
     bool full = files_bin_count() > 0;
     draw_rom_icon(SEL_BIN, full ? IC_BIN_FULL : IC_BIN_EMPTY, full ? &bin_full_pm : &bin_pm, "Bin");
+    if (desk_marq.on) {                         /* dotted, as in a window */
+        int x0 = MIN(desk_marq.x0, desk_marq.x1), x1 = MAX(desk_marq.x0, desk_marq.x1);
+        int y0 = MIN(desk_marq.y0, desk_marq.y1), y1 = MAX(desk_marq.y0, desk_marq.y1);
+        for (int x = x0; x <= x1; x++) {
+            gfx_pixel(x, y0, (x + y0) & 1 ? C_WHITE : C_BLACK);
+            gfx_pixel(x, y1, (x + y1) & 1 ? C_WHITE : C_BLACK);
+        }
+        for (int y = y0; y <= y1; y++) {
+            gfx_pixel(x0, y, (x0 + y) & 1 ? C_WHITE : C_BLACK);
+            gfx_pixel(x1, y, (x1 + y) & 1 ? C_WHITE : C_BLACK);
+        }
+    }
     ctlstrip_draw();
     drawers_draw();
 }
@@ -1268,10 +1340,9 @@ static void open_drawer(int i)
 static void repaint_icons(void)
 {
     RgnHandle r = NewRgn(), t = NewRgn();
-    rect_t ir = icon_rect(SEL_SD);
-    SetRectRgn(r, (int16_t)(ir.x - 40), (int16_t)ir.y, (int16_t)screen.w, (int16_t)screen.h);
-    for (int k = 0; k < ndesk; k++) {           /* the desktop's items, labels and all */
-        rect_t d = desk[k].r;
+    SetRectRgn(r, (int16_t)(screen.w - 120), MENU_H + 20, (int16_t)screen.w, (int16_t)screen.h);
+    for (int k = -desk_icons(); k < ndesk; k++) {       /* the disks and the Bin, then the items, labels and all */
+        rect_t d = k < 0 ? icon_rect(-1 - k) : desk[k].r;
         SetRectRgn(t, (int16_t)(d.x - 16), (int16_t)d.y, (int16_t)(d.x + d.w + 16), (int16_t)(d.y + d.h));
         UnionRgn(r, t, r);
     }
@@ -1334,7 +1405,7 @@ static void desk_rescan(void)
         ndesk = l.n;
         desk_layout();
         if (icon_sel >= SEL_DESK)
-            icon_sel = SEL_NONE;
+            desk_select(SEL_NONE);
         if (old || ndesk)
             repaint_desktop();
     }
@@ -1432,7 +1503,8 @@ static void open_volume(void)
 {
     struct vfs_volume *v = vfs_volume(0);
     if (!v) {
-        open_kind(WIN_VOLUME);      /* no FAT volume: show the card details */
+        info_card = true;           /* no volume: show the card itself */
+        open_kind(WIN_VOLUME);
         return;
     }
     char path[40];
@@ -1442,14 +1514,43 @@ static void open_volume(void)
     open_kind(WIN_FILES);
 }
 
-/* A stop alert with ^0 replaced by a message. */
-static void error_alert(const char *msg)
+/* A message in an alert: the shorter box if it takes two lines or fewer. */
+static bool fits_short(const char *msg)
+{
+    enum { LINE = 300 };                        /* the text's width in the template, less a little */
+    char w[64];
+    int x = 0, lines = 1, space = ui_text_width(" ");
+    while (*msg) {
+        int n = 0;
+        while (*msg && *msg != ' ' && n < (int)sizeof w - 1)
+            w[n++] = *msg++;
+        w[n] = 0;
+        while (*msg == ' ')
+            msg++;
+        int k = ui_text_width(w);
+        if (x && x + space + k > LINE) {
+            lines++;
+            x = k;
+        } else {
+            x += (x ? space : 0) + k;
+        }
+    }
+    return lines <= 2;
+}
+
+static void message(const char *msg, bool stop)
 {
     Str255 t;
     c2pstr_copy(t, msg);
     ParamText(t, NULL, NULL, NULL);
-    StopAlert(ALRT_ERROR, NULL);
+    int16_t id = fits_short(msg) ? ALRT_SHORT : ALRT_ERROR;
+    if (stop)
+        StopAlert(id, NULL);
+    else
+        NoteAlert(id, NULL);
 }
+
+static void error_alert(const char *msg) { message(msg, true); }
 
 /* Before Restart and Shut Down: applications are asked to quit (8k). */
 static bool quit_applications(const char *what)
@@ -1474,7 +1575,7 @@ static void volumes_changed(void)
     dt_reset();
     files_volumes_changed();
     if (icon_sel >= desk_icons() && icon_sel < SEL_DESK)
-        icon_sel = SEL_NONE;
+        desk_select(SEL_NONE);
     desk_rescan();                              /* the boot card may be new */
 }
 
@@ -1516,7 +1617,7 @@ static void eject_volume(int vol)
     } else {
         kprintf("desktop: put away \"%s\"\n", name);
     }
-    icon_sel = SEL_NONE;
+    desk_select(SEL_NONE);
     volumes_changed();
     repaint_all();
 }
@@ -1622,8 +1723,10 @@ static void new_folder(void)
             bad = "That name is too long.";
         int err = bad ? 0 : files_new_folder(name);
         if (err) {
-            static char m[120];
-            ksnprintf(m, sizeof m, "The folder \"%s\" could not be made: %s.", name, vfs_strerror(err));
+            static char m[256];
+            bool mild;                          /* files.c has the words for it */
+            if (!files_take_alert(m, sizeof m, &mild))
+                ksnprintf(m, sizeof m, "The folder \"%s\" could not be made: %s.", name, vfs_strerror(err));
             bad = m;
         }
         if (!bad)
@@ -1795,6 +1898,44 @@ static void toggle_eyes(void)
     DrawMenuBar();
 }
 
+/* File > Get Info: the item selected, in the window or on the desktop; else
+ * the folder in the window, else the start-up disk. */
+static void get_info(void)
+{
+    char path[340];
+    struct vfs_volume *v = icon_volume(icon_sel);
+    bool ok;
+    if (kind_of(FrontWindow()) == WIN_FILES)
+        ok = files_info_selection();
+    else if (selected_desk_item() >= 0)
+        ok = desk_path(selected_desk_item(), path, sizeof path) && files_info_set(path);
+    else {
+        if (!v)
+            v = vfs_volume(0);
+        ksnprintf(path, sizeof path, "/%s", v ? v->name : "");
+        ok = v && files_info_set(path);
+    }
+    info_card = !ok || (em_modifiers() & optionKey);
+    open_kind(WIN_VOLUME);
+    update_title(WIN_VOLUME);
+    refresh(WIN_VOLUME);
+}
+
+/* The Special menu with Option held: the tools for trying the machine out. */
+static void special_extras(bool on)
+{
+    MenuHandle m = GetMenuHandle(MENU_SPECIAL);
+    if (!m)
+        return;
+    int n = CountMenuItems(m);
+    if (on && n == I_SHUTDOWN) {
+        AppendMenu(m, (const uint8_t *)"\x38(-;CPU Monitor;Memory Test;Parallel Demo;QuickDraw Demo");
+    } else if (!on) {
+        for (; n > I_SHUTDOWN; n--)
+            DeleteMenuItem(m, (int16_t)n);
+    }
+}
+
 static void do_command(int32_t choice)
 {
     int id = choice >> 16, item = choice & 0xffff;
@@ -1833,7 +1974,7 @@ static void do_command(int32_t choice)
         } else if (item == I_OPEN_VOLUME) {
             open_volume();
         } else if (item == I_GET_INFO) {
-            open_kind(WIN_VOLUME);
+            get_info();
         } else if (item == I_DUPLICATE && kind_of(FrontWindow()) == WIN_FILES) {
             GrafPtr save;
             GetPort(&save);
@@ -1900,6 +2041,14 @@ static void do_command(int32_t choice)
                 files_clean_up(outer_of(fw));
                 sync_controls(WIN_FILES);
                 refresh(WIN_FILES);
+            } else {                            /* the desktop: everything back in its column */
+                char path[256];
+                iconpos_forget("/.desktop");
+                for (int k = 0; k < ndesk; k++)
+                    if (desk_path(k, path, sizeof path))
+                        iconpos_forget(path);
+                iconpos_save();
+                desk_layout();
             }
             repaint_desktop();
         } else if (item >= I_BY_NAME && item <= I_BY_KIND) {
@@ -1931,17 +2080,11 @@ static void do_command(int32_t choice)
             uint64_t t0 = timer_us();
             bool one = memtest_run(), all = memtest_run_smp();
             char said[160];
-            Str255 t;
-            ksnprintf(said, sizeof said, one && all ? "The memory test passed: one processor alone, then %d at once, in %lu ms."
-                      : "The memory test FAILED. The start-up log says more (ninefold/log.txt). %d processors, %lu ms.",
+            ksnprintf(said, sizeof said, one && all ? "The memory test passed, with one processor and then with all %d (%lu ms)."
+                      : "The memory test failed. The file ninefold/log.txt says more. (%d processors, %lu ms.)",
                       cpus_online(), (timer_us() - t0) / 1000);
             refresh(WIN_ABOUT);
-            c2pstr_copy(t, said);
-            ParamText(t, NULL, NULL, NULL);
-            if (one && all)
-                NoteAlert(ALRT_NOTIFY, NULL);
-            else
-                StopAlert(ALRT_NOTIFY, NULL);
+            message(said, !(one && all));
         }
             break;
         case I_CPU:      open_kind(WIN_CPU); break;
@@ -1962,10 +2105,19 @@ static void do_command(int32_t choice)
             }
             break;
         case I_SHUTDOWN:
-            if (CautionAlert(ALRT_SHUTDOWN, NULL) == 1 && quit_applications("Shut Down")) {
+        {
+            int what = CautionAlert(ALRT_SHUTDOWN, NULL);
+            if (what == SD_SHUT_DOWN && quit_applications("Shut Down")) {
                 clock_save();
                 system_shutdown();
+            } else if (what == SD_RESTART && quit_applications("Restart")) {
+                clock_save();
+                bootscreen_restarting();
+                system_restart();
+            } else if (what == SD_SLEEP) {
+                saver_run(true);
             }
+        }
             break;
         }
         break;
@@ -2122,6 +2274,7 @@ static void marquee(WindowPtr w, rect_t r, Point p)
 }
 
 static void drawer_click(WindowPtr w, rect_t c, Point p, Point gp, uint32_t when);
+static MenuHandle pop_menu(const char *const *items, int n, int check);
 
 static void content_click(WindowPtr w, Point p, uint32_t when)
 {
@@ -2173,6 +2326,20 @@ static void content_click(WindowPtr w, Point p, uint32_t when)
         refresh(WIN_PICTURE);
         break;
     case WIN_DESKSET:
+        if (rect_contains(panel_size_rect(r), p.h, p.v)) {     /* the pop-up menu: its choice over the box */
+            static char name[12][32];
+            const char *items[12];
+            int n = MIN(panel_sizes(), 12), now = panel_size();
+            for (int i = 0; i < n; i++)
+                items[i] = panel_size_name(i, name[i], sizeof name[i]);
+            rect_t b = panel_size_rect(r);
+            int32_t got = PopUpMenuSelect(pop_menu(items, n, now + 1), (int16_t)(b.y + gp.v - p.v), (int16_t)(b.x + gp.h - p.h),
+                                          (int16_t)MAX(now + 1, 1));
+            if (got & 0xffff)
+                panel_set_size((got & 0xffff) - 1);
+            refresh(WIN_DESKSET);
+            break;
+        }
         if (panel_click(r, p.h, p.v)) {
             repaint_desktop();
             refresh(WIN_DESKSET);
@@ -2478,13 +2645,29 @@ static void open_desk_item(int k)
 }
 
 /* Desktop items to the Bin (File > Move to Bin, Command-Delete, a drag). */
+static char desk_paths[DESK_MAX][256];
+
+/* The items selected on the desktop, item k among them: their paths in
+ * desk_paths and, if `ks`, which they are. */
+static int desk_picked(int k, int *ks)
+{
+    int n = 0;
+    for (int i = 0; i < ndesk; i++)
+        if ((i == k || (desk_on(SEL_DESK + k) && desk_on(SEL_DESK + i))) && desk_path(i, desk_paths[n], sizeof desk_paths[n])) {
+            if (ks)
+                ks[n] = i;
+            n++;
+        }
+    return n;
+}
+
 static void bin_desk_item(int k)
 {
-    static char paths[1][256];
-    if (!desk_path(k, paths[0], sizeof paths[0]))
+    int n = desk_picked(k, NULL);
+    if (!n)
         return;
-    files_bin_paths(paths, 1);
-    icon_sel = SEL_NONE;
+    files_bin_paths(desk_paths, n);
+    desk_select(SEL_NONE);
     desk_rescan();
     repaint_icons();
     refresh(WIN_FILES);
@@ -2494,14 +2677,75 @@ static void bin_desk_item(int k)
  * (k < 0): into a program's window (the Drag Manager), the Bin, a disk, a
  * folder on the desktop, a drawer or a Files window. `ir`: its icon, on
  * the screen. */
+/* The disks, the Bin and the browser that are selected (and icon `with`),
+ * moved by (dh, dv); where they were is added to `was`, to be painted. */
+static void move_fixed_icons(int with, int dh, int dv, RgnHandle was)
+{
+    RgnHandle t = NewRgn();
+    char key[80];
+    rect_t from[SEL_VOL + MAX_DESK_VOLS];
+    for (int i = 0; i < desk_icons(); i++)
+        from[i] = icon_rect(i);
+    for (int i = 0; i < desk_icons(); i++) {
+        rect_t r = from[i];
+        if ((i != with && !desk_on(i)) || !icon_key(i, key, sizeof key))
+            continue;
+        iconpos_set(key, (int16_t)MAX(0, MIN(r.x + dh, screen.w - 64)), (int16_t)MAX(MENU_H + 2, MIN(r.y + dv, screen.h - 56)));
+        SetRectRgn(t, (int16_t)(r.x - 40), (int16_t)r.y, (int16_t)(r.x + r.w + 40), (int16_t)(r.y + r.h + 2));
+        UnionRgn(was, t, was);
+    }
+    DisposeRgn(t);
+}
+
+/* The items `ks` on the desktop, the same */
+static void move_desk_items(const int *ks, int n, int dh, int dv, RgnHandle was)
+{
+    RgnHandle t = NewRgn();
+    char path[256];
+    for (int i = 0; i < n; i++) {
+        rect_t r = desk[ks[i]].r;
+        if (!desk_path(ks[i], path, sizeof path))
+            continue;
+        iconpos_set(path, (int16_t)MAX(0, MIN(r.x + dh, screen.w - 64)), (int16_t)MAX(MENU_H + 2, MIN(r.y + dv, screen.h - 56)));
+        SetRectRgn(t, (int16_t)(r.x - 16), (int16_t)r.y, (int16_t)(r.x + r.w + 16), (int16_t)(r.y + r.h));
+        UnionRgn(was, t, was);
+    }
+    DisposeRgn(t);
+}
+
+/* Everything selected (and icon `with`) moves by the same amount: as much
+ * of (dh, dv) as leaves all of it on the screen. */
+static void keep_on_screen(int with, int *dh, int *dv)
+{
+    for (int i = 0; i < SEL_DESK + ndesk; i++) {
+        if ((i != with && !desk_on(i)) || (i >= desk_icons() && i < SEL_DESK))
+            continue;
+        rect_t r = icon_rect(i);
+        *dh = MAX(-r.x, MIN(*dh, screen.w - 64 - r.x));
+        *dv = MAX(MENU_H + 2 - r.y, MIN(*dv, screen.h - 56 - r.y));
+    }
+}
+
 static void drag_item(const char *path, rect_t ir, int k, Point start)
 {
-    static char paths[1][256];
-    ksnprintf(paths[0], sizeof paths[0], "%s", path);
+    char (*paths)[256] = desk_paths;
+    int ks[DESK_MAX], np = 1;
     RgnHandle o = NewRgn();
     SetRectRgn(o, (int16_t)ir.x, (int16_t)ir.y, (int16_t)(ir.x + ir.w), (int16_t)(ir.y + ir.h));
+    if (k >= 0) {                               /* and whatever is selected with it */
+        np = desk_picked(k, ks);
+        RgnHandle t = NewRgn();
+        for (int i = 0; i < np; i++) {
+            rect_t q = desk[ks[i]].r;
+            SetRectRgn(t, (int16_t)q.x, (int16_t)q.y, (int16_t)(q.x + q.w), (int16_t)(q.y + q.h));
+            UnionRgn(o, t, o);
+        }
+        DisposeRgn(t);
+    } else {
+        ksnprintf(paths[0], sizeof paths[0], "%s", path);
+    }
     Point end = start;
-    int took = mac68k_finder_drag(paths, 1, o, start, &end);
+    int took = mac68k_finder_drag(paths, np, o, start, &end);
     int32_t off;
     if (took < 0) {
         Rect anywhere = { -32000, -32000, 32000, 32000 };
@@ -2521,13 +2765,15 @@ static void drag_item(const char *path, rect_t ir, int k, Point start)
             bin_desk_item(k);
             return;
         }
-        files_bin_paths(paths, 1);
+        files_bin_paths(paths, np);
         repaint_icons();
         refresh(WIN_FILES);
         return;
     }
     if (where == DROP_DRAWER) {                 /* the bottom of the screen: a folder becomes a drawer */
-        const char *why = drawers_add(paths[0], ex);
+        const char *why = NULL;
+        for (int i = 0; i < np && !why; i++)
+            why = drawers_add(paths[i], ex);
         if (why) {
             char m[80];
             ksnprintf(m, sizeof m, "That can't be a drawer: %s", why);
@@ -2539,26 +2785,31 @@ static void drag_item(const char *path, rect_t ir, int k, Point start)
     desk_folder(here, sizeof here);
     int h = MAX(0, MIN(ir.x + (int16_t)(off & 0xffff), screen.w - 64));
     int v = MAX(MENU_H + 2, MIN(ir.y + (int16_t)(off >> 16), screen.h - 56));
-    if (k >= 0 && where == DROP_DESKTOP && (!strcmp(dir, here) || !strcmp(dir, paths[0]))) {
-        /* moved on the desktop: it stays where it was put */
-        rect_t was = desk[k].r;
-        iconpos_set(paths[0], (int16_t)h, (int16_t)v);
-        iconpos_save();
+    bool onto_self = false;
+    for (int i = 0; i < np; i++)
+        onto_self |= !strcmp(dir, paths[i]);
+    if (k >= 0 && where == DROP_DESKTOP && (!strcmp(dir, here) || onto_self)) {
+        /* moved on the desktop: they stay where they were put */
         RgnHandle old = NewRgn();
-        SetRectRgn(old, (int16_t)(was.x - 16), (int16_t)was.y, (int16_t)(was.x + was.w + 16), (int16_t)(was.y + was.h));
+        int dh = (int16_t)(off & 0xffff), dv = (int16_t)(off >> 16);
+        keep_on_screen(SEL_DESK + k, &dh, &dv);
+        move_desk_items(ks, np, dh, dv, old);
+        if (desk_on(SEL_DESK + k))
+            move_fixed_icons(-1, dh, dv, old);
+        iconpos_save();
         desk_layout();
         PaintOne(0, old);
         DisposeRgn(old);
         repaint_icons();
         return;
     }
-    bool go = where == DROP_VOLUME || (where == DROP_DESKTOP && strcmp(dir, paths[0]));
+    bool go = where == DROP_VOLUME || (where == DROP_DESKTOP && !onto_self);
     if (where == DROP_NONE && finder_folder(ex, ey, dir, sizeof dir) && strcmp(dir, MAC68K_BIN_DIR))
         go = true;                              /* a Files window */
     if (!go)
         return;
     rect_t r = wins[WIN_FILES] ? outer_of(wins[WIN_FILES]) : R(100, 100, 400, 300);
-    files_take(r, dir, paths, 1);
+    files_take(r, dir, paths, np);
     if (k < 0 && where == DROP_DESKTOP && !strcmp(dir, here)) {
         char at[600];
         const char *name = paths[0];
@@ -2663,7 +2914,7 @@ static void repaint_strip(rect_t also)
 
 /* A pop-up menu of `n` items (NULL: a line; a leading '!' disabled) on a
  * button; the item chosen, or 0. `check`: the item ticked. */
-static int strip_menu(int tile, const char *const *items, int n, int check)
+static MenuHandle pop_menu(const char *const *items, int n, int check)
 {
     static MenuHandle m;
     if (!m) {
@@ -2689,6 +2940,12 @@ static int strip_menu(int tile, const char *const *items, int n, int check)
             DisableItem(m, (int16_t)(i + 1));
         CheckItem(m, (int16_t)(i + 1), i + 1 == check);
     }
+    return m;
+}
+
+static int strip_menu(int tile, const char *const *items, int n, int check)
+{
+    MenuHandle m = pop_menu(items, n, check);
     rect_t k = ctlstrip_tile_rect(tile);
     int16_t top = (int16_t)MAX(MENU_H + 2, k.y - 18 * n - 4);    /* above the button */
     int32_t r = PopUpMenuSelect(m, top, (int16_t)k.x, 0);
@@ -3018,6 +3275,129 @@ static void strip_click(int tile, const EventRecord *e)
     repaint_strip(R(0, 0, 0, 0));
 }
 
+/* A disk, the Bin or the Web Browser, dragged: put where it is let go,
+ * or a disk on the Bin: put away. */
+static void drag_fixed_icon(int i, Point start)
+{
+    rect_t ir = icon_rect(i);
+    RgnHandle o = NewRgn();
+    SetRectRgn(o, (int16_t)ir.x, (int16_t)ir.y, (int16_t)(ir.x + ir.w), (int16_t)(ir.y + ir.h));
+    RgnHandle t = NewRgn();                     /* and whatever is selected with it */
+    for (int k = 0; k < SEL_DESK + ndesk; k++) {
+        if (!desk_on(k) || (k >= desk_icons() && k < SEL_DESK))
+            continue;
+        rect_t q = icon_rect(k);
+        SetRectRgn(t, (int16_t)q.x, (int16_t)q.y, (int16_t)(q.x + q.w), (int16_t)(q.y + q.h));
+        UnionRgn(o, t, o);
+    }
+    DisposeRgn(t);
+    Rect anywhere = { -32000, -32000, 32000, 32000 };
+    int32_t off = DragGrayRgn(o, start, &anywhere, &anywhere, 0);
+    DisposeRgn(o);
+    if (off == (int32_t)0x80008000 || !off)
+        return;                                 /* a click */
+    last_click_icon = SEL_NONE;                 /* a drag, not the first click of a double-click */
+    int dh = (int16_t)(off & 0xffff), dv = (int16_t)(off >> 16);
+    if (i != SEL_BIN && rect_contains(icon_rect(SEL_BIN), start.h + dh, start.v + dv)) {
+        if (i >= SEL_VOL)
+            eject_volume(i - SEL_VOL + 1);
+        return;                                 /* the card Ninefold runs from stays, and so does the browser */
+    }
+    WindowPtr w;
+    if (FindWindow((Point){ (int16_t)(start.v + dv), (int16_t)(start.h + dh) }, &w) != inDesk)
+        return;
+    RgnHandle was = NewRgn();
+    keep_on_screen(i, &dh, &dv);
+    int ks[DESK_MAX], n = 0;
+    for (int k = 0; k < ndesk; k++)
+        if (desk_on(SEL_DESK + k))
+            ks[n++] = k;
+    move_fixed_icons(i, dh, dv, was);
+    move_desk_items(ks, n, dh, dv, was);
+    iconpos_save();
+    desk_layout();
+    PaintOne(0, was);
+    DisposeRgn(was);
+    repaint_icons();
+}
+
+/* The four thin sides of the selection rectangle, added to r */
+static void add_sides(RgnHandle r)
+{
+    int x0 = MIN(desk_marq.x0, desk_marq.x1), x1 = MAX(desk_marq.x0, desk_marq.x1);
+    int y0 = MIN(desk_marq.y0, desk_marq.y1), y1 = MAX(desk_marq.y0, desk_marq.y1);
+    rect_t side[4] = { R(x0, y0, x1 - x0 + 1, 1), R(x0, y1, x1 - x0 + 1, 1), R(x0, y0, 1, y1 - y0 + 1), R(x1, y0, 1, y1 - y0 + 1) };
+    RgnHandle t = NewRgn();
+    for (int i = 0; i < 4; i++) {
+        SetRectRgn(t, (int16_t)side[i].x, (int16_t)side[i].y, (int16_t)(side[i].x + side[i].w), (int16_t)(side[i].y + side[i].h));
+        UnionRgn(r, t, r);
+    }
+    DisposeRgn(t);
+}
+
+/* From an empty place on the desktop: a selection rectangle, to where the
+ * mouse comes up. What it touches is selected; with Shift, what was
+ * selected before stays so. */
+static void desk_marquee(Point start, bool extend)
+{
+    static bool before[SEL_DESK + DESK_MAX];
+    GrafPtr save, wmgr;
+    GetPort(&save);
+    GetWMgrPort(&wmgr);
+    SetPort(wmgr);                              /* its coordinates are the screen's */
+    for (int i = 0; i < SEL_DESK + DESK_MAX; i++)
+        before[i] = extend && desk_on(i);
+    Point last = start;
+    EventRecord e;
+    while (StillDown()) {
+        Point q;
+        GetMouse(&q);
+        q.v = MAX(q.v, (int16_t)MENU_H);
+        if (q.h != last.h || q.v != last.v) {
+            RgnHandle r = NewRgn(), t = NewRgn();
+            if (desk_marq.on)
+                add_sides(r);
+            last = q;
+            desk_marq.on = true;
+            desk_marq.x0 = start.h; desk_marq.y0 = start.v;
+            desk_marq.x1 = q.h; desk_marq.y1 = q.v;
+            add_sides(r);
+            rect_t box = R(MIN(start.h, q.h), MIN(start.v, q.v), ABS(q.h - start.h) + 1, ABS(q.v - start.v) + 1);
+            icon_sel = SEL_NONE;
+            for (int i = 0; i < SEL_DESK + ndesk; i++) {
+                if (i >= desk_icons() && i < SEL_DESK)
+                    continue;
+                if (i == SEL_WEB && !web_browser_path(NULL, 0))
+                    continue;
+                rect_t ic = icon_rect(i);
+                bool on = before[i] || overlaps(box, R(ic.x + 8, ic.y, ic.w - 16, ic.h));
+                if (on != desk_more[i]) {
+                    desk_more[i] = on;
+                    SetRectRgn(t, (int16_t)(ic.x - 40), (int16_t)ic.y, (int16_t)(ic.x + ic.w + 40), (int16_t)(ic.y + ic.h));
+                    UnionRgn(r, t, r);
+                }
+            }
+            PaintOne(0, r);
+            DisposeRgn(t);
+            DisposeRgn(r);
+        }
+        WaitNextEvent(0, &e, 1, 0);
+    }
+    if (desk_marq.on) {
+        RgnHandle r = NewRgn();
+        add_sides(r);
+        desk_marq.on = false;
+        PaintOne(0, r);
+        DisposeRgn(r);
+    }
+    for (int i = 0; i < SEL_DESK + ndesk && icon_sel == SEL_NONE; i++) {     /* items before disks, for the menus */
+        int j = i < ndesk ? SEL_DESK + i : i - ndesk;
+        if (desk_more[j])
+            icon_sel = j;
+    }
+    SetPort(save);
+}
+
 static void desk_click(const EventRecord *e)
 {
     int strip = ctlstrip_hit(e->where.h, e->where.v);
@@ -3039,30 +3419,48 @@ static void desk_click(const EventRecord *e)
     bool dbl = hit != SEL_NONE && hit == last_click_icon && e->when - last_click_when <= GetDblTime();
     last_click_icon = dbl ? SEL_NONE : hit;
     last_click_when = e->when;
-    if (hit != icon_sel) {
-        icon_sel = hit;
+    bool shift = (e->modifiers & shiftKey) != 0;
+    if (shift && hit != SEL_NONE) {             /* one more, or one fewer */
+        bool was = desk_on(hit);
+        if (icon_sel != SEL_NONE)
+            desk_more[icon_sel] = true;
+        desk_more[hit] = !was;
+        icon_sel = was ? SEL_NONE : hit;
+        for (int i = 0; was && i < SEL_DESK + DESK_MAX && icon_sel == SEL_NONE; i++)
+            if (desk_more[i])
+                icon_sel = i;
+        last_click_icon = SEL_NONE;
         repaint_icons();
+        if (was)
+            return;
+    } else if (hit != SEL_NONE && desk_on(hit)) {
+        icon_sel = hit;                         /* one of several: they may be dragged together */
+        desk_more[hit] = true;
+    } else if (hit != icon_sel || !shift) {
+        desk_select(hit);
+        repaint_icons();
+    }
+    if (hit == SEL_NONE) {
+        desk_marquee(e->where, shift);
+        return;
     }
     if (hit >= SEL_DESK) {
         if (dbl)
             open_desk_item(hit - SEL_DESK);
         else if (StillDown())
             drag_desk_item(hit - SEL_DESK, e->where);
+        if (!dbl && last_click_icon == hit && !shift) {     /* only a click: just that one */
+            desk_select(hit);
+            repaint_icons();
+        }
         return;
     }
-    /* A disk dragged to the Bin is put away. */
-    if (!dbl && hit >= SEL_VOL && icon_volume(hit) && StillDown()) {
-        rect_t ir = icon_rect(hit);
-        RgnHandle o = NewRgn();
-        SetRectRgn(o, (int16_t)ir.x, (int16_t)ir.y, (int16_t)(ir.x + ir.w), (int16_t)(ir.y + ir.h));
-        Rect anywhere = { -32000, -32000, 32000, 32000 };
-        int32_t off = DragGrayRgn(o, e->where, &anywhere, &anywhere, 0);
-        DisposeRgn(o);
-        if (off != (int32_t)0x80008000 && off) {      /* moved: a drag, not the first click of a double-click */
-            last_click_icon = SEL_NONE;
-            int ex = e->where.h + (int16_t)(off & 0xffff), ey = e->where.v + (int16_t)(off >> 16);
-            if (rect_contains(icon_rect(SEL_BIN), ex, ey))
-                eject_volume(hit - SEL_VOL + 1);
+    if (!dbl) {
+        if (StillDown())
+            drag_fixed_icon(hit, e->where);
+        if (last_click_icon == hit && !shift) {
+            desk_select(hit);
+            repaint_icons();
         }
         return;
     }
@@ -3099,6 +3497,7 @@ static void do_mouse_down(const EventRecord *e)
     switch (part) {
     case inMenuBar:
         adjust_menus();
+        special_extras(e->modifiers & optionKey);
         do_command(MenuSelect(e->where));
         break;
     case inDrag: {
@@ -3328,7 +3727,7 @@ static void dispatch(const EventRecord *e)
 static const char *const win_help[WIN_LAST + 1] = {
     [WIN_ABOUT] = "About This Computer: the version of Ninefold, the memory and what programs are running.",
     [WIN_HELP] = "Ninefold Help: how to use the desktop and the Finder.",
-    [WIN_VOLUME] = "Information about a disk: its size and how much of it is free.",
+    [WIN_VOLUME] = "Get Info: what an item is, how large it is and where it is kept; or how full a disk is.",
     [WIN_FILES] = "A Finder window.",
     [WIN_TEXT] = "A text document, shown as read-only text.",
     [WIN_PICTURE] = "A picture. Choose Use as Desktop Picture to put it on the desktop.",
@@ -3490,11 +3889,17 @@ static void idle(void)
     if (wins[WIN_FORCE] && wm_is_visible(wins[WIN_FORCE]) && forcequit_changed())
         refresh(WIN_FORCE);
     static uint64_t last_s;
-    char notice[200];
+    char notice[256];
     if (proc_take_notice(notice, sizeof notice) ||      /* an application crashed */
         shot_take_error(notice, sizeof notice)) {
         proc_notice_up(true);
         error_alert(notice);
+        proc_notice_up(false);
+    }
+    bool mild;
+    if (files_take_alert(notice, sizeof notice, &mild)) {   /* a copy, a move, a name that couldn't be */
+        proc_notice_up(true);
+        message(notice, !mild);
         proc_notice_up(false);
     }
     take_drop();
@@ -3539,7 +3944,7 @@ static void idle(void)
         bin_shown = full;
         vols_shown = (int)vfs_generation();
         if (icon_sel >= desk_icons() && icon_sel < SEL_DESK)
-            icon_sel = SEL_NONE;
+            desk_select(SEL_NONE);
         repaint_icons();
     }
     if (wins[WIN_FILES] && wm_is_visible(wins[WIN_FILES])) {

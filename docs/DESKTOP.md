@@ -62,6 +62,47 @@ program's build name and its name in the menu, which may hold spaces
 written as colons: `KeyCaps:Key:Caps`. To add another item, add
 `apps/da/<name>.c` and `<name>.py` and put it in `DA_ITEMS`.
 
+## The desktop itself (0.996)
+
+- **Drag from an empty place** on the desktop to draw a selection rectangle, as
+  in a window. What it touches is selected. Shift-click adds an icon or takes
+  one away; hold Shift while dragging to keep what was selected.
+- **Icons can be dragged** wherever you like, several together: the disks, the
+  Bin and the Web Browser as well as the things you put there. Their places are
+  kept in `ninefold/positions.txt`. *View > Clean Up*, with no window in front,
+  puts them back in their columns.
+- A disk dragged onto the Bin is still put away. The card that Ninefold started
+  from can't be.
+
+## Get Info (0.996)
+
+*File > Get Info* (Command-I) tells about the item selected, in the window in
+front or on the desktop; with nothing selected, about the folder shown, or the
+start-up disk.
+
+- A file: its kind, size, place, date, and the program that opens it.
+- A folder: also how many files and folders are in it, counted for up to a
+  second and a half ("More than..." if there were too many).
+- An alias: where its original is.
+- A disk: how large it is and how much is free, its format, and whether its
+  items can be changed.
+
+With Option held, it shows the card itself instead: how it is connected and
+divided, for finding out what is wrong.
+
+## When something goes wrong (0.996)
+
+What the Finder can't do, it says in an alert, with the reason and what to do
+about it. Of several items it tells only the first that failed. The strip
+under a window's title has the number of items (or of those selected), the room
+left on the disk, and "locked" if it can't be changed.
+
+## The Special menu with Option
+
+Hold Option and press on *Special* for the tools that try the machine out: CPU
+Monitor, Memory Test, Parallel Demo and QuickDraw Demo
+([KERNEL.md](KERNEL.md)).
+
 ## Opening (0.992)
 
 What is opened grows out of its icon: gray outlines fly from the icon to where
@@ -89,7 +130,7 @@ a program or a document. Aliases can go anywhere, including the Desktop
 Folder and Apple Menu Items, where an alias to a program puts that
 program in the Apple menu. An alias's icon is its original's, with a
 small arrow in the bottom left corner. If the original has gone, the
-window's status line says so.
+Finder says so in an alert.
 
 The format is Ninefold's own, not the Alias Manager's `'alis'` record.
 An alias is a small file with Finder type `'NfAl'` and creator `'NfFn'`.

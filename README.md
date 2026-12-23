@@ -219,6 +219,16 @@ the SD card. There is no Linux underneath, and it is not SheepShaver.
 > Since 0.71 a stress test opens all 14 bundled programs together and
 > quits them, round after round, checking that memory comes back
 > ([docs/COMPAT.md](docs/COMPAT.md#many-programs-at-once-the-stress-test)).
+> New in 0.996: a tidier, more finished desktop. Drag across the **desktop** to
+> select, and put the disks, the Bin and the browser where you like
+> ([docs/DESKTOP.md](docs/DESKTOP.md#the-desktop-itself-0996)); a real **Get
+> Info**; errors told in alerts, in plain words; long names on two lines; the
+> control panels all in one style, with a pop-up menu for the screen size; the
+> number of items and the room left under each window's title; and a card with
+> fewer things at the top. The pointer glides: the mouse is read far more often
+> ([docs/USB.md](docs/USB.md)). [docs/HARDWARE-SETUP.md](docs/HARDWARE-SETUP.md#updating-without-writing-the-card-again)
+> says how to update a card without writing it again.
+>
 > New in 0.995: **Magpie**, a BitTorrent program: .torrent files and magnet
 > links, fetched from many people at once and shared with them
 > ([docs/MAGPIE.md](docs/MAGPIE.md)); and the disk now **fills the whole SD

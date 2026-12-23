@@ -170,7 +170,7 @@ int main(int argc, char **argv)
     GetMenuItemText(GetMenuHandle(128), 1, t);
     CHECK(t[0] == 20 && t[20] == 0xc9, "About This Computer\xc9 in Mac Roman");
     int w = (int16_t)rd16(deref(special) + kMenuWidth), h = (int16_t)rd16(deref(special) + kMenuHeight);
-    CHECK(w > 100 && h == 4 + 12 * 18 + 3 * 8, "CalcMenuSize %dx%d", w, h);
+    CHECK(w > 100 && h == 4 + 8 * 18 + 2 * 8, "CalcMenuSize %dx%d", w, h);
 
     /* AppendMenu metacharacters, insert and delete */
     uint8_t d[256];
@@ -207,7 +207,7 @@ int main(int argc, char **argv)
     GetMenuItemText(wm, 1, t);
     uint8_t t2[256];
     GetMenuItemText(wm, 19, t2);
-    CHECK(t[0] == 19 && !memcmp(t + 1, "About This Computer", 19) && t2[0] == 6 && !memcmp(t2 + 1, "Volume", 6), "sorted");
+    CHECK(t[0] == 19 && !memcmp(t + 1, "About This Computer", 19) && t2[0] == 4 && !memcmp(t2 + 1, "Text", 4), "sorted");
     DisposeMenu(wm);
 
     /* MenuKey */
@@ -300,8 +300,8 @@ int main(int argc, char **argv)
     em_input_button(true, 0);
     em_input_button(false, 0);
     GetNextEvent(everyEvent, &e);
-    run((struct step[]){ { KEY, 'm', 0 }, { KEY, 's', 0 }, { KEY, 'S', 0 }, { KEY, 'z', 0 }, { KEY, 0x0d, 0 } }, 5);
-    CHECK(MenuSelect(e.where) == (132 << 16 | 15), "keyboard: m, s, s is Shut Down");
+    run((struct step[]){ { KEY, 'g', 0 }, { KEY, 's', 0 }, { KEY, 'S', 0 }, { KEY, 'z', 0 }, { KEY, 0x0d, 0 } }, 5);
+    CHECK(MenuSelect(e.where) == (132 << 16 | 10), "keyboard: g, s, s is Shut Down");
     HiliteMenu(0);
     em_input_mouse_to(sx, 8);
     em_input_button(true, 0);

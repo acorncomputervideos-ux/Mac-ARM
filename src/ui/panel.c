@@ -126,11 +126,10 @@ static void save(void)
     int r = settings_save();
     if (!r) {
         struct vfs_volume *vol = vfs_volume(0);
-        ksnprintf(status, sizeof status, "Saved to %s/ninefold/settings.txt", vol ? vol->name : "boot");
+        ksnprintf(status, sizeof status, "Saved on %s.", vol ? vol->name : "boot");
         status_col = C_BLACK;
     } else {
-        ksnprintf(status, sizeof status, "Not saved: %s%s", vfs_strerror(r),
-                  r == E_RDONLY ? " (add ninefold/allow-writes)" : "");
+        ksnprintf(status, sizeof status, r == E_RDONLY ? "The disk is locked, so this lasts until you restart." : "This could not be saved.");
         status_col = C_ERROR;
     }
 }
@@ -366,14 +365,46 @@ static int write_size(int k)
 }
 
 /* ---- control panel ------------------------------------------------------------- */
-static rect_t size_rect(rect_t c, int i) { return R(c.x + 20 + i * 88, c.y + c.h - 50, 82, 20); }
+static rect_t size_rect(rect_t c) { return R(c.x + 120, c.y + c.h - 60, 190, 22); }
+
+/* The screen size's pop-up menu (0.996): the desktop puts it up. */
+rect_t panel_size_rect(rect_t r) { return size_rect(window_content(r)); }
+int panel_sizes(void) { return (int)ARRAY_SIZE(sizes); }
+int panel_size(void) { return cur_size; }
+
+const char *panel_size_name(int i, char *b, int cap)
+{
+    if (i < 0 || i >= (int)ARRAY_SIZE(sizes))
+        ksnprintf(b, (size_t)cap, "Other");
+    else if (sizes[i][0])
+        ksnprintf(b, (size_t)cap, "%u x %u", sizes[i][0], sizes[i][1]);
+    else
+        ksnprintf(b, (size_t)cap, "The monitor's own");
+    return b;
+}
+
+void panel_set_size(int i)
+{
+    if (i < 0 || i >= (int)ARRAY_SIZE(sizes) || i == cur_size)
+        return;
+    int r = write_size(i);
+    if (!r) {
+        cur_size = i;
+        ksnprintf(status, sizeof status, "The new screen size is used when you restart.");
+        status_col = C_BLACK;
+    } else {
+        ksnprintf(status, sizeof status, r == E_RDONLY ? "The screen size can't be changed, because the disk is locked."
+                                                       : "The screen size could not be saved.");
+        status_col = C_ERROR;
+    }
+}
 static rect_t swatch_rect(rect_t c, int i) { return R(c.x + 20 + i * 44, c.y + 34, 36, 26); }
 static rect_t radio_rect(rect_t c, int i) { return R(c.x + 20, c.y + 104 + i * 22, 220, 18); }
 static rect_t preview_rect(rect_t c) { return R(c.x + c.w - 196, c.y + 98, 176, 132); }
 
 void panel_draw(rect_t r)
 {
-    draw_window_frame(r, "Desktop Settings");
+    draw_panel_frame(r, "Desktop Settings");
     rect_t c = window_content(r);
     ui_text(c.x + 20, c.y + 12, "Desktop colour", C_BLACK);
     for (int i = 0; i < (int)ARRAY_SIZE(swatches); i++) {
@@ -386,7 +417,7 @@ void panel_draw(rect_t r)
             ui_frame(R(s.x - 2, s.y - 2, s.w + 4, s.h + 4), C_BLACK);
         }
     }
-    ui_hline(c.x + 16, c.y + 74, c.w - 32, C_PLAT_DK);
+    ui_rule(c.x + 16, c.y + 74, c.w - 32);
     ui_text(c.x + 20, c.y + 82, "Desktop picture", C_BLACK);
     /* the three radio buttons are Control Manager controls, drawn by the shell */
     char l[120];
@@ -421,31 +452,21 @@ void panel_draw(rect_t r)
 
     if (cur_size == -2)
         read_size();
-    ui_hline(c.x + 16, c.y + c.h - 76, c.w - 32, C_PLAT_DK);
-    char cs[80];
-    ksnprintf(cs, sizeof cs, "Screen size (now %d x %d; restart to change)", screen.w, screen.h);
-    ui_text(c.x + 20, c.y + c.h - 68, cs, C_BLACK);
-    for (int i = 0; i < (int)ARRAY_SIZE(sizes); i++) {
-        rect_t b = size_rect(c, i);
-        char l[16];
-        if (sizes[i][0])
-            ksnprintf(l, sizeof l, "%u x %u", sizes[i][0], sizes[i][1]);
-        else
-            ksnprintf(l, sizeof l, "Monitor's");
-        ui_fill(b, i == cur_size ? C_BLACK : C_PLAT_LT);
-        ui_frame(b, C_BLACK);
-        ui_text_clipped(b.x + 5, b.y + 4, l, b.w - 8, i == cur_size ? C_WHITE : C_BLACK);
-    }
+    ui_rule(c.x + 16, c.y + c.h - 76, c.w - 32);
+    char cs[80], l2[32];
+    ui_text(c.x + 20, size_rect(c).y + 3, "Screen size", C_BLACK);
+    ui_popup(size_rect(c), panel_size_name(cur_size, l2, sizeof l2));
+    ksnprintf(cs, sizeof cs, "Now %d x %d.", screen.w, screen.h);
+    ui_text(size_rect(c).x + size_rect(c).w + 14, size_rect(c).y + 3, cs, C_SHADOW);
 
     ui_fill(R(c.x, c.y + c.h - 20, c.w, 20), C_PLAT_LT);
     ui_hline(c.x, c.y + c.h - 20, c.w, C_PLAT_DK);
     if (!status[0]) {
         struct vfs_volume *v = vfs_volume(0);
         if (!v)
-            ksnprintf(status, sizeof status, "No boot volume: changes last until restart.");
+            ksnprintf(status, sizeof status, "There is no start-up disk, so changes last until you restart.");
         else
-            ksnprintf(status, sizeof status, "Changes are saved to %s (%s).", v->name,
-                      v->writable ? "writable" : "read-only, so they won't be kept");
+            ksnprintf(status, sizeof status, v->writable ? "Changes are saved on %s." : "%s is locked, so changes last until you restart.", v->name);
         status_col = C_SHADOW;
     }
     ui_text(c.x + 8, c.y + c.h - 16, status, status_col);
@@ -460,20 +481,6 @@ bool panel_click(rect_t r, int x, int y)
             if (mode == PIC_TILE || mode == PIC_FILL)   /* the picture would hide the colour */
                 mode = PIC_NONE;
             save();
-            return true;
-        }
-    for (int i = 0; i < (int)ARRAY_SIZE(sizes); i++)
-        if (rect_contains(size_rect(c, i), x, y) && i != cur_size) {
-            int r = write_size(i);
-            if (!r) {
-                cur_size = i;
-                ksnprintf(status, sizeof status, "Screen size saved to config.txt. Restart to use it.");
-                status_col = C_BLACK;
-            } else {
-                ksnprintf(status, sizeof status, "Screen size not saved: %s%s", vfs_strerror(r),
-                          r == E_RDONLY ? " (add ninefold/allow-writes)" : "");
-                status_col = C_ERROR;
-            }
             return true;
         }
     return false;

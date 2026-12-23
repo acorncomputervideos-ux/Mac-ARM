@@ -1,7 +1,7 @@
 /*
  * USB HID boot-protocol keyboards and mice (HID 1.11, appendix B), turned
  * into kernel events: EV_KEY_DOWN with Mac-style character codes,
- * EV_MOUSE_DOWN/UP and coalesced EV_MOUSE_MOVED.
+ * EV_MOUSE_DOWN/UP and EV_MOUSE_MOVED.
  *
  * The character in each key event is the U.S. one; the Toolbox turns the
  * key (its HID usage) into the character of the chosen layout, through a
@@ -40,7 +40,6 @@ struct hid {
 
 static struct hid *hids[MAX_HID];
 static int nkbd, nmouse;
-static int acc_dx, acc_dy;             /* mouse motion not yet posted */
 
 int hid_keyboards(void) { return nkbd; }
 int hid_mice(void) { return nmouse; }
@@ -132,14 +131,13 @@ static void keyboard_report(struct hid *h, const uint8_t *r, int n)
 
 /* The pointer itself moves here and now, whatever the programs are doing
  * (eventsrc.c); the event tells them. */
-static void moved(void)
+static void moved(int dx, int dy)
 {
-    if (!acc_dx && !acc_dy)
+    if (!dx && !dy)
         return;
-    pointer_moved(acc_dx, acc_dy);
-    if (!event_post(EV_MOUSE_MOVED, (uint16_t)acc_dx | (uint32_t)(uint16_t)acc_dy << 16))
+    pointer_moved(&dx, &dy);
+    if (!event_post_move(dx, dy))
         pointer_unmoved();
-    acc_dx = acc_dy = 0;
 }
 
 /* ---- mouse ------------------------------------------------------------------- */
@@ -148,15 +146,11 @@ static void mouse_report(struct hid *h, const uint8_t *r, int n)
     if (n < 3)
         return;
     uint8_t b = r[0] & 7;
-    acc_dx += (int8_t)r[1];
-    acc_dy += (int8_t)r[2];
+    moved((int8_t)r[1], (int8_t)r[2]);          /* before a click, so that it lands where the user sees it */
     for (int i = 0; i < 3; i++) {
         uint8_t m = (uint8_t)(1u << i);
-        if ((b & m) != (h->buttons & m)) {
-            /* deliver motion before the click so it lands where the user sees it */
-            moved();
+        if ((b & m) != (h->buttons & m))
             event_post((b & m) ? EV_MOUSE_DOWN : EV_MOUSE_UP, (uint32_t)i + 1);
-        }
     }
     h->buttons = b;
 }
@@ -258,5 +252,4 @@ void hid_poll(void)
             h->repeat_at = now + REPEAT_RATE_US;
         }
     }
-    moved();
 }

@@ -112,20 +112,22 @@ MENUS = [
                    "Find…/F", "Find Again/G", "-", "Move to Bin", "Put Away/Y", "-", "Close Window/W"]),
     (130, "Edit", ["(Undo/Z", "-", "Cut/X", "Copy/C", "Paste/V", "(Clear", "Select All/A"]),
     (131, "View", ["as Icons", "as List", "-", "by Name", "by Date", "by Size", "by Kind", "-", "Clean Up", "Peek at Item"]),
-    (132, "Special", ["Empty Bin…", "Eject/E", "-", "Edwin the Cat", "Give Edwin a Fish", "Eyes in Menu Bar", "-", "CPU Monitor", "Memory Test",
-                      "Parallel Demo", "QuickDraw Demo", "-", "Sleep", "Restart…", "Shut Down…"]),
+    (132, "Special", ["Empty Bin…", "Eject/E", "-", "Edwin the Cat", "Give Edwin a Fish", "Eyes in Menu Bar", "-",
+                      "Sleep", "Restart…", "Shut Down…"]),       # with Option, more (desktop.c: special_extras)
     (134, "Label", ["None", "-", "Red", "Orange", "Yellow", "Green", "Blue", "Purple", "Grey"]),
     (133, "Help", ["Show Balloons", "-", "Ninefold Help/?"]),
 ]
 
 # The shell's alerts and dialogs. An alert's icon comes from the call
 # (StopAlert, NoteAlert, CautionAlert), drawn at (10, 20); text starts at 74.
-CONFIRM_TEXT = "Are you sure you want to {} your computer now?"
+CONFIRM_TEXT = "Are you sure you want to {} now?"
 DITLS = {
-    -16300: [(BUTTON, (90, 300, 110, 380), "Restart"), (BUTTON, (90, 210, 110, 290), "Cancel"),
-          (STATTEXT | DISABLED, (10, 74, 74, 384), CONFIRM_TEXT.format("restart"))],
-    -16299: [(BUTTON, (90, 300, 110, 380), "Shut Down"), (BUTTON, (90, 210, 110, 290), "Cancel"),
-          (STATTEXT | DISABLED, (10, 74, 74, 384), CONFIRM_TEXT.format("shut down"))],
+    -16300: [(BUTTON, (66, 300, 86, 380), "Restart"), (BUTTON, (66, 208, 86, 288), "Cancel"),
+          (STATTEXT | DISABLED, (14, 74, 54, 384), CONFIRM_TEXT.format("restart"))],
+    -16299: [(BUTTON, (66, 300, 86, 380), "Shut Down"), (BUTTON, (66, 208, 86, 288), "Cancel"),
+          (STATTEXT | DISABLED, (14, 74, 54, 384), CONFIRM_TEXT.format("shut down")),
+          (BUTTON, (66, 20, 86, 100), "Restart"), (BUTTON, (66, 112, 86, 192), "Sleep")],
+    -16293: [(BUTTON, (66, 310, 86, 380), "OK"), (STATTEXT | DISABLED, (14, 74, 54, 384), "^0")],     # a short message
     -16298: [(BUTTON, (90, 310, 110, 380), "OK"), (STATTEXT | DISABLED, (10, 74, 80, 384), "^0")],
     -16297: [(BUTTON, (96, 266, 116, 344), "Create"), (BUTTON, (96, 178, 116, 256), "Cancel"),
           (STATTEXT | DISABLED, (14, 20, 32, 344), "Name of the new folder:"),
@@ -178,7 +180,7 @@ DITLS = {
 # an ALRT 128 it lacks finds none, as on a Mac (0.72: csend did, and got
 # the Finder's Restart alert with its own items).
 FINDER_ID = -16300
-ALERTS = [(FINDER_ID, 122, 400, FINDER_ID), (FINDER_ID + 1, 122, 400, FINDER_ID + 1),
+ALERTS = [(FINDER_ID, 98, 400, FINDER_ID), (FINDER_ID + 1, 98, 400, FINDER_ID + 1), (FINDER_ID + 6, 98, 400, FINDER_ID + 7),
           (FINDER_ID + 2, 122, 400, FINDER_ID + 2), (FINDER_ID + 3, 122, 400, FINDER_ID + 4),
           (FINDER_ID + 4, 122, 400, FINDER_ID + 5), (-3996, 122, 400, -3996),
           (FINDER_ID + 5, 122, 400, FINDER_ID + 2)]                     # +5: a notification (note)
@@ -193,8 +195,8 @@ DIALOGS = [(FINDER_ID, 128, 364, MOVABLE_DBOX, "New Folder", FINDER_ID + 3), (FI
 ZOOM_NO_GROW = 12
 WINDOWS = [
     (1, "About This Computer", (101, 252, 461, 772)),
-    (2, "Ninefold Help", (152, 288, 490, 736)),
-    (3, "Volume", (121, 66, 444, 694)),
+    (2, "Ninefold Help", (92, 262, 502, 762)),
+    (3, "Info", (121, 300, 431, 720)),
     (4, "CPU Monitor", (101, 248, 494, 776)),
     (5, "Parallel Demo", (81, 298, 434, 726)),
     (6, "Files", (85, 46, 498, 674)),

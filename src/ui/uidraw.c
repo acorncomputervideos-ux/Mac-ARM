@@ -193,6 +193,18 @@ void ui_pixmap(int x, int y, const struct pixmap *pm)
 
 static void ui_span(int l, int t, int r, int b, uint32_t rgb) { ui_fill(R(l, t, r - l, b - t), rgb); }
 
+/* A filled box whose corners are cut by `cut` steps: 3, 2, 1, 1... */
+static void round_box(rect_t r, int cut, color_t c)
+{
+    static const uint8_t in[5][4] = { { 0 }, { 1 }, { 1, 0 }, { 2, 1, 0 }, { 4, 2, 1, 1 } };
+    ui_fill(R(r.x, r.y + cut, r.w, r.h - 2 * cut), c);
+    for (int i = 0; i < cut; i++) {
+        int k = in[cut][i];
+        ui_hline(r.x + k, r.y + i, r.w - 2 * k, c);
+        ui_hline(r.x + k, r.y + r.h - 1 - i, r.w - 2 * k, c);
+    }
+}
+
 void ui_button(rect_t r, const char *label, bool def)
 {
     if (LOOK == LOOK_JELLY) {
@@ -200,10 +212,55 @@ void ui_button(rect_t r, const char *label, bool def)
         ui_text(r.x + (r.w - ui_text_width(label)) / 2, r.y + (r.h - ui_font_height()) / 2, label, 0x000000);
         return;
     }
-    if (def)
-        ui_frame(R(r.x - 3, r.y - 3, r.w + 6, r.h + 6), 0x000000);
-    ui_fill(r, C_PLAT);
-    ui_frame(r, 0x000000);
-    ui_bevel(R(r.x + 1, r.y + 1, r.w - 2, r.h - 2), 0xffffff, C_PLAT_DK);
+    if (LOOK == LOOK_SLAB) {
+        if (def)
+            ui_fill(R(r.x - 3, r.y - 3, r.w + 6, r.h + 6), 0x16171b);
+        ui_fill(r, C_PLAT);
+        ui_frame(r, 0x16171b);
+        ui_bevel(R(r.x + 1, r.y + 1, r.w - 2, r.h - 2), 0xffffff, 0x44474e);
+        ui_bevel(R(r.x + 2, r.y + 2, r.w - 4, r.h - 4), 0xd6d9de, C_PLAT_DK);
+    } else {                                    /* round corners, as the Control Manager's have */
+        if (def) {                              /* the ring round the default button */
+            round_box(R(r.x - 4, r.y - 4, r.w + 8, r.h + 8), 4, 0x000000);
+            round_box(R(r.x - 1, r.y - 1, r.w + 2, r.h + 2), 3, C_PLAT);
+        }
+        round_box(r, 3, 0x000000);
+        round_box(R(r.x + 1, r.y + 1, r.w - 2, r.h - 2), 2, C_PLAT);
+        if (!theme_flat()) {
+            ui_hline(r.x + 2, r.y + 1, r.w - 4, 0xffffff);
+            ui_vline(r.x + 1, r.y + 2, r.h - 4, 0xffffff);
+            ui_hline(r.x + 2, r.y + r.h - 2, r.w - 4, C_PLAT_DK);
+            ui_vline(r.x + r.w - 2, r.y + 2, r.h - 4, C_PLAT_DK);
+        }
+    }
     ui_text(r.x + (r.w - ui_text_width(label)) / 2, r.y + (r.h - ui_font_height()) / 2, label, 0x000000);
+}
+
+/* A groove across a panel. */
+void ui_rule(int x, int y, int w)
+{
+    ui_hline(x, y, w, C_PLAT_DK);
+    if (!theme_flat())
+        ui_hline(x, y + 1, w, 0xffffff);
+}
+
+/* A pop-up menu's box, as the Control Manager draws its own */
+void ui_popup(rect_t r, const char *choice)
+{
+    enum { ARROW = 20 };
+    if (LOOK == LOOK_JELLY) {
+        theme_glass_box(ui_span, r.x, r.y, r.x + r.w, r.y + r.h, 5, 0xdcdfe8, 0x7c8294);
+    } else {
+        ui_fill(r, C_PLAT);
+        ui_frame(r, 0x000000);
+        if (!theme_flat())
+            ui_bevel(R(r.x + 1, r.y + 1, r.w - 2, r.h - 2), 0xffffff, C_PLAT_DK);
+    }
+    int ax = r.x + r.w - ARROW, cx = ax + ARROW / 2, cy = r.y + r.h / 2 - 2;
+    ui_vline(ax, r.y + 3, r.h - 6, C_PLAT_DK);
+    if (!theme_flat())
+        ui_vline(ax + 1, r.y + 3, r.h - 6, 0xffffff);
+    for (int i = 0; i < 4; i++)
+        ui_hline(cx - 3 + i, cy + i, 7 - 2 * i, 0x000000);
+    ui_text_clipped(r.x + 10, r.y + (r.h - ui_font_height()) / 2, choice, r.w - ARROW - 16, 0x000000);
 }

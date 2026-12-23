@@ -34,7 +34,7 @@ Lock order: `events` → `sched`; `heap` → `pmm`. `print` is a leaf.
 
 ## Threads and scheduling
 * Kernel threads (`thread_create`) with 16 KiB stacks, optional core
-  affinity, round-robin across all cores, 100 Hz tick, 20 ms time slice.
+  affinity, round-robin across all cores, 500 Hz tick (100 before 0.996), 20 ms time slice.
 * `sleep_on(chan, lock, timeout)` / `wakeup(chan)` with no lost wakeups.
   `thread_sleep_ms()` is built on top of them.
 * Idle cores `WFI`; creating or waking a thread sends an IPI to idle cores.
@@ -53,7 +53,7 @@ posts key events. The desktop thread, pinned to core 0, sleeps until an
 event or its next clock update. The idle desktop uses no CPU.
 
 ## Verifying on hardware
-* **CPU Monitor** (Special menu): online cores, per-core load and IRQ
+* **CPU Monitor** (Special menu with Option held, as the next two are): online cores, per-core load and IRQ
   counts, live thread table.
 * **Parallel Demo**: renders a fractal with 1 thread, then with one thread
   per core, and shows the speed-up.

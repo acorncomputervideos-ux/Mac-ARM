@@ -1,7 +1,7 @@
 # Foolscap: a word processor (0.95)
 
 Original code, `apps/foolscap`. What is on the screen is the page that
-prints. There are sample documents in the card's **Papers** folder.
+prints. There are sample documents in **Papers**, in the card's Documents folder.
 
 ## Writing
 

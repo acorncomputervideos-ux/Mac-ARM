@@ -211,8 +211,15 @@ void sched_tick(void)
     }
 }
 
+void thread_urgent(struct thread *t) { t->urgent = true; }
+
 static struct thread *pick(int core)
 {
+    for (int k = 0; k < MAX_THREADS; k++) {
+        struct thread *t = &threads[k];
+        if (t->urgent && t->state == T_RUNNABLE && (t->affinity < 0 || t->affinity == core))
+            return t;
+    }
     for (int k = 0; k < MAX_THREADS; k++) {
         struct thread *t = &threads[(rr_next + k) % MAX_THREADS];
         if (t->state == T_RUNNABLE && (t->affinity < 0 || t->affinity == core)) {

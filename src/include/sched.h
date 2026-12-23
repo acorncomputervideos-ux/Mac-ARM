@@ -4,8 +4,8 @@
 
 #define MAX_THREADS   32
 #define THREAD_STACK  (16 * 1024)
-#define HZ            100            /* timer tick rate per core */
-#define TIME_SLICE    2              /* ticks before preemption  */
+#define HZ            500            /* timer tick rate per core */
+#define TIME_SLICE    10             /* ticks before preemption  */
 
 enum thread_state { T_UNUSED, T_RUNNABLE, T_RUNNING, T_SLEEPING, T_ZOMBIE };
 
@@ -14,6 +14,7 @@ struct thread {
     char name[16];
     int id;
     int affinity;                  /* -1: any core, else core number   */
+    bool urgent;                   /* goes before the others (the USB thread: the pointer) */
     int cpu;                       /* core it last ran on              */
     struct context ctx;
     void *stack;
@@ -27,6 +28,7 @@ void scheduler(void) __attribute__((noreturn));   /* per-core loop */
 void sched_tick(void);                            /* from timer IRQ */
 
 struct thread *thread_create(const char *name, void (*fn)(void *), void *arg, int affinity);
+void thread_urgent(struct thread *t);
 struct thread *thread_current(void);
 void thread_yield(void);
 void thread_exit(void) __attribute__((noreturn));

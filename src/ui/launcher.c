@@ -14,7 +14,7 @@
 
 #define LAUNCH_DIR "/boot/ninefold/Launcher Items"
 #define LAUNCH_MAX 24
-#define BTN_W 84
+#define BTN_W 88
 #define BTN_H 70
 
 struct item {

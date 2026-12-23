@@ -35,3 +35,5 @@ void ui_blit_keyed(int x, int y, int w, int h, const uint32_t *src, int stride);
 void ui_pixmap(int x, int y, const struct pixmap *pm);
 
 void ui_button(rect_t r, const char *label, bool def);  /* a drawn (inert) push button */
+void ui_rule(int x, int y, int w);                       /* a groove across a panel */
+void ui_popup(rect_t r, const char *choice);             /* a drawn pop-up menu, closed */

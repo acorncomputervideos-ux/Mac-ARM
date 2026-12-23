@@ -15,6 +15,7 @@
  *   `                 switch to typing (keys go to applications) and back
  *   ?                 help           !         test exception (debug)
  */
+#include "accel.h"
 #include "toolbox/eventsrc.h"
 #include "toolbox/sound.h"
 #include "toolbox/speak.h"
@@ -218,20 +219,14 @@ static void serial_char(uint8_t c)
 static int live_x, live_y, screen_w, screen_h;
 static volatile int on_the_way;                 /* moves shown and not yet fed */
 
-/* simple acceleration: slow movements stay precise */
-static int faster(int dx, int dy)
+void pointer_moved(int *dx, int *dy)
 {
-    int speed = ABS(dx) + ABS(dy);
-    return speed > 24 ? 3 : speed > 8 ? 2 : 1;
-}
-
-void pointer_moved(int dx, int dy)
-{
+    static struct accel hand;
     if (!screen_w)
         return;
-    int k = faster(dx, dy);
-    live_x = MAX(0, MIN(screen_w - 1, live_x + dx * k));
-    live_y = MAX(0, MIN(screen_h - 1, live_y + dy * k));
+    accel_move(&hand, timer_us(), *dx, *dy, dx, dy);
+    live_x = MAX(0, MIN(screen_w - 1, live_x + *dx));
+    live_y = MAX(0, MIN(screen_h - 1, live_y + *dy));
     __atomic_add_fetch(&on_the_way, 1, __ATOMIC_SEQ_CST);
     gfx_cursor_live(live_x, live_y);
 }
@@ -255,8 +250,7 @@ static void feed(const struct event *e)
 {
     switch (e->what) {
     case EV_MOUSE_MOVED: {
-        int dx = (int16_t)(e->message & 0xffff), dy = (int16_t)(e->message >> 16), k = faster(dx, dy);
-        em_input_mouse_delta(dx * k, dy * k);
+        em_input_mouse_delta((int16_t)(e->message & 0xffff), (int16_t)(e->message >> 16));
         if (on_the_way > 0 && !__atomic_sub_fetch(&on_the_way, 1, __ATOMIC_SEQ_CST)) {
             Point p = em_mouse();                       /* the last: both agree again */
             cursor_moved(p.h, p.v);

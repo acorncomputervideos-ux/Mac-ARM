@@ -430,7 +430,7 @@ required parameter (`keyMissedKeywordAttr`), as Inside Macintosh asks.
 A document opened while it runs is listed by name from the `FSSpec` in
 the Open Documents event. *File > Quit* sends Courier a Quit Application event
 with `kAENoReply`, and its quit handler ends the event loop. The sample
-card's Mac Documents folder has a letter for it. Since 8k it also takes
+card's Mac Samples folder, in Mac Documents, has a letter for it. Since 8k it also takes
 notes from other applications (`'NfCo'`/`'note'`) and shows each with the
 name of the process that sent it, from the event's address attribute.
 

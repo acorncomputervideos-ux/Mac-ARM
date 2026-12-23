@@ -31,6 +31,7 @@
 #include "kprintf.h"
 #include "settings.h"
 #include "vfs.h"
+#include "sdhci.h"
 #include "storage.h"
 #include "timer.h"
 #include "toolbox/process.h"
@@ -54,7 +55,7 @@
 #define MAX_ENTS 256
 #define ROW_H 18
 #define CELL_W 96
-#define CELL_H 70
+#define CELL_H 76                            /* an icon and a name of up to two lines */
 
 /* An item: a file or folder, or at "/" a volume (vol >= 0). */
 struct ent {
@@ -75,6 +76,7 @@ static char cwd[512];
 static char msg[100];
 static color_t msg_col;
 static int list_err;
+static TEHandle ren_te;                      /* a name being edited (below) */
 #define UP_ITEM (-1)
 #define SEL_NOTHING (-2)
 
@@ -209,12 +211,65 @@ const char *files_title(void)
 
 static bool batching;                        /* an operation on several items: keep the first error */
 
+/* What went wrong is told in an alert, which the desktop puts up as soon as
+ * the operation is over (files_take_alert); the strip under the title says the rest. */
+static char alert_msg[240];
+static bool alert_mild;                     /* nothing failed: a note, not a stop sign */
+
 static void set_msg(color_t c, const char *fmt, const char *a, const char *b)
 {
     if (batching && msg_col == C_ERROR)
         return;
-    ksnprintf(msg, sizeof msg, fmt, a, b);
     msg_col = c;
+    if (c == C_ERROR) {
+        ksnprintf(alert_msg, sizeof alert_msg, fmt, a, b);
+        kprintf("files: alert: %s\n", alert_msg);
+        alert_mild = false;
+        msg[0] = 0;
+    } else {
+        ksnprintf(msg, sizeof msg, fmt, a, b);
+    }
+}
+
+bool files_take_alert(char *out, int cap, bool *mild)
+{
+    if (!alert_msg[0])
+        return false;
+    ksnprintf(out, (size_t)cap, "%s", alert_msg);
+    *mild = alert_mild;
+    alert_msg[0] = 0;
+    return true;
+}
+
+/* An error as the end of "...can't be copied, because", and what to do. */
+static const char *because(int err)
+{
+    switch (err) {
+    case E_NOENT:    return "it could not be found.";
+    case E_IO:       return "the disk could not be read or written. Copy anything important to another disk.";
+    case E_RDONLY:   return "the disk is locked.";
+    case E_NOSPC:    return "there is not enough room on the disk. Empty the Bin or remove items you don't need, then try again.";
+    case E_EXIST:    return "there is already an item with that name.";
+    case E_NOTEMPTY: return "the folder is not empty.";
+    case E_INVAL:    return "the disk can't use that name.";
+    case E_NOMEM:    return "there is not enough memory. Quit a program you aren't using, then try again.";
+    case E_BADFS:    return "Ninefold can't read that kind of disk.";
+    case E_TIMEOUT:  return "the disk did not answer.";
+    case E_NOMEDIUM: return "there is no card.";
+    case E_RANGE:    return "it is larger than this kind of disk can hold in one file (4 GB).";
+    case E_XDEV:     return "it is on another disk.";
+    case E_BUSY:     return "it is in use. Quit the program that has it open, then try again.";
+    case E_NODEV:    return "the disk was removed.";
+    default:         return "of an unexpected error.";
+    }
+}
+
+/* fail("\"%s\" can't be copied", name, err) */
+static void fail(const char *fmt, const char *name, int err)
+{
+    char what[200];
+    ksnprintf(what, sizeof what, fmt, name);
+    set_msg(C_ERROR, "%s, because %s", what, because(err));
 }
 
 /* ---- icons -------------------------------------------------------------------- */
@@ -874,6 +929,7 @@ void files_set_view(enum files_view v)
 /* ---- layout ------------------------------------------------------------------ */
 struct layout {
     rect_t c;
+    rect_t info;
     int hdr_y, row_y, nrows, status_y;
     int col_name, col_size, col_kind, col_date;
     int lw;                         /* list width, left of the scroll bar */
@@ -881,10 +937,15 @@ struct layout {
     rect_t scroll;                  /* the scroll bar (a Control Manager control) */
 };
 
+#define INFO_H 20
+
 static void layout(rect_t r, struct layout *L)
 {
     L->c = window_content(r);
-    L->status_y = L->c.y + L->c.h - 19;
+    L->info = R(L->c.x, L->c.y, L->c.w, INFO_H);        /* the strip under the title */
+    L->c.y += INFO_H;
+    L->c.h -= INFO_H;
+    L->status_y = L->c.y + L->c.h;                      /* where the items end */
     L->lw = L->c.w - 15;
     L->scroll = R(L->c.x + L->c.w - 15, L->c.y - 1, 16, L->status_y - L->c.y + 2);
     if (view == FILES_LIST) {
@@ -923,12 +984,9 @@ static int total_rows(void)
 }
 
 /* Sizes count both forks, as the Finder does. */
-static void fmt_size(char *b, int n, const struct ent *e)
+static void fmt_bytes(char *b, int n, uint64_t sz)
 {
-    uint64_t sz = e->d.size + e->d.rsrc_size;
-    if (e->d.dir && e->vol < 0)
-        ksnprintf(b, (size_t)n, "--");
-    else if (sz < 1024)
+    if (sz < 1024)
         ksnprintf(b, (size_t)n, "%u bytes", (unsigned)sz);
     else if (sz < 1024 * 1024)
         ksnprintf(b, (size_t)n, "%u KB", (unsigned)((sz + 1023) / 1024));
@@ -936,6 +994,22 @@ static void fmt_size(char *b, int n, const struct ent *e)
         ksnprintf(b, (size_t)n, "%u.%u MB", (unsigned)(sz >> 20), (unsigned)(((sz & 0xFFFFF) * 10) >> 20));
     else
         ksnprintf(b, (size_t)n, "%u.%u GB", (unsigned)(sz >> 30), (unsigned)(((sz & 0x3FFFFFFF) * 10) >> 30));
+}
+
+static void fmt_size(char *b, int n, const struct ent *e)
+{
+    if (e->d.dir && e->vol < 0)
+        ksnprintf(b, (size_t)n, "--");
+    else
+        fmt_bytes(b, n, e->d.size + e->d.rsrc_size);
+}
+
+/* "3 Mar 2026" */
+static void fmt_date(char *b, int n, const struct vfs_dirent *d)
+{
+    static const char mon[] = "JanFebMarAprMayJunJulAugSepOctNovDec";
+    int m = d->month >= 1 && d->month <= 12 ? (d->month - 1) * 3 : 0;
+    ksnprintf(b, (size_t)n, "%d %c%c%c %d", d->day, mon[m], mon[m + 1], mon[m + 2], d->year);
 }
 
 static const char *up_label(void) { return in_folder() ? "Enclosing Folder" : "All Volumes"; }
@@ -988,7 +1062,7 @@ static void draw_list(const struct layout *L)
             ui_text(L->col_kind, y + 2, kind_names[k], fg);
         }
         if (e->d.year) {
-            ksnprintf(b, sizeof b, "%04u-%02u-%02u", e->d.year, e->d.month, e->d.day);
+            fmt_date(b, sizeof b, &e->d);
             ui_text(L->col_date, y + 2, b, fg);
         }
     }
@@ -1008,10 +1082,49 @@ static void icon_at(const struct layout *L, int idx, int *x, int *y)
 
 static const char *name_of(int idx) { return idx == UP_ITEM ? up_label() : shown(&ents[idx].d); }
 
+/* A name that is too wide for its cell goes on two lines, broken at a
+ * space if there is one: where the second begins, or 0 for one line. */
+static int name_break(const char *name, char *first, int cap)
+{
+    if (ui_text_width(name) <= CELL_W - 6)
+        return 0;
+    int fit = 0, space = 0;
+    for (int i = 0; name[i] && i < cap - 1; i++) {
+        first[i] = name[i];
+        if ((name[i + 1] & 0xC0) == 0x80)       /* inside a character */
+            continue;
+        first[i + 1] = 0;
+        if (ui_text_width(first) > CELL_W - 6)
+            break;
+        fit = i + 1;
+        if (name[i + 1] == ' ')
+            space = i + 1;
+    }
+    int at = space ? space : fit;
+    if (!at)
+        return 0;
+    first[at] = 0;
+    return name[at] == ' ' ? at + 1 : at;
+}
+
 static rect_t label_box(int x, int y, const char *name)
 {
-    int w = MIN(ui_text_width(name), CELL_W - 6);
-    return R(x + ICON_SIZE / 2 - w / 2 - 2, y + ICON_SIZE + 2, w + 4, ui_font_height() + 1);
+    char a[96];
+    int at = name_break(name, a, sizeof a), w = ui_text_width(name), h = ui_font_height() + 1;
+    if (at) {
+        int w2 = ui_text_width(name + at);
+        w = MAX(ui_text_width(a), w2);
+        h += ui_font_height();
+    }
+    w = MIN(w, CELL_W - 6);
+    return R(x + ICON_SIZE / 2 - w / 2 - 2, y + ICON_SIZE + 2, w + 4, h);
+}
+
+/* One line of a name, in the middle of its box */
+static void name_line(rect_t lb, int y, const char *s, color_t col)
+{
+    int w = MIN(ui_text_width(s), CELL_W - 6);
+    ui_text_clipped(lb.x + (lb.w - w) / 2, y, s, CELL_W - 6, col);
 }
 
 static void draw_one_icon(const struct layout *L, int idx)
@@ -1023,10 +1136,17 @@ static void draw_one_icon(const struct layout *L, int idx)
     bool on = is_on(idx);
     draw_icon(x, y, icon_of(idx), on);
     const char *name = name_of(idx);
+    if (ren_te && idx == sel)
+        return;                                 /* its name is being edited */
     rect_t lb = label_box(x, y, name);
+    char a[96];
+    int at = name_break(name, a, sizeof a);
+    color_t col = on ? 0xffffff : idx == UP_ITEM ? C_SHADOW : C_BLACK;
     if (on)
         ui_fill(lb, C_BLACK);
-    ui_text_clipped(lb.x + 2, lb.y + 1, name, CELL_W - 6, on ? 0xffffff : idx == UP_ITEM ? C_SHADOW : C_BLACK);
+    name_line(lb, lb.y + 1, at ? a : name, col);
+    if (at)
+        name_line(lb, lb.y + 1 + ui_font_height(), name + at, col);
 }
 
 static void draw_icons(const struct layout *L)
@@ -1054,6 +1174,15 @@ static void draw_icons(const struct layout *L)
     }
 }
 
+/* In the middle, as in Mac OS 9; what is too long starts at the left */
+static void info_strip(const struct layout *L, const char *s, uint32_t col)
+{
+    ui_fill(R(L->info.x, L->info.y, L->info.w, INFO_H - 1), C_PLAT_LT);
+    ui_hline(L->info.x, L->info.y + INFO_H - 1, L->info.w, C_PLAT_DK);
+    int w = MIN(ui_text_width(s), L->info.w - 16);
+    ui_text_clipped(L->info.x + (L->info.w - w) / 2, L->info.y + 3, s, w, col);
+}
+
 void files_draw(rect_t r)
 {
     struct layout L;
@@ -1066,29 +1195,35 @@ void files_draw(rect_t r)
     ren_draw(&L);
     if (list_err) {
         char b[64];
-        ksnprintf(b, sizeof b, "Can't list %s: %s", files_title(), vfs_strerror(list_err));
+        ksnprintf(b, sizeof b, "The items in this window can't be shown (%s).", vfs_strerror(list_err));
         ui_text(L.col_name, L.status_y - 24, b, C_ERROR);
     }
 
-    /* Status bar: item count, free space, writability, last message. */
-    ui_fill(R(L.c.x, L.status_y, L.c.w, L.c.y + L.c.h - L.status_y), C_PLAT_LT);
-    ui_hline(L.c.x, L.status_y, L.c.w, C_PLAT_DK);
+    /* The strip under the title: item count, free space, or the last message. */
     struct vfs_volume *v;
     const char *rel;
+    char l[140];
+    l[0] = 0;
     if (msg[0]) {
-        ui_text(L.c.x + 8, L.status_y + 4, msg, msg_col);
-    } else if (at_top()) {
-        char l[100];
-        ksnprintf(l, sizeof l, "%d volume%s", nents, nents == 1 ? "" : "s");
-        ui_text(L.c.x + 8, L.status_y + 4, l, C_SHADOW);
+        info_strip(&L, msg, msg_col);
+        return;
+    }
+    if (at_top()) {
+        ksnprintf(l, sizeof l, "%d disk%s", nents, nents == 1 ? "" : "s");
     } else if (!vfs_resolve(cwd, &v, &rel)) {
         int64_t fb = vfs_free_bytes(v);
-        char l[100];
-        ksnprintf(l, sizeof l, "%d item%s%s, %lu MB available, %s, %s", nents, nents == 1 ? "" : "s",
-                  truncated ? "+" : "", fb > 0 ? (uint64_t)fb >> 20 : 0, vfs_format_name(v),
-                  v->writable ? "writable" : "read-only");
-        ui_text(L.c.x + 8, L.status_y + 4, l, C_SHADOW);
+        char room[24], count[48];
+        int on = 0;
+        for (int i = 0; i < nents; i++)
+            on += ents[i].on;
+        fmt_bytes(room, sizeof room, fb > 0 ? (uint64_t)fb : 0);
+        if (on)
+            ksnprintf(count, sizeof count, "%d of %d%s selected", on, nents, truncated ? "+" : "");
+        else
+            ksnprintf(count, sizeof count, "%d%s item%s", nents, truncated ? "+" : "", nents == 1 ? "" : "s");
+        ksnprintf(l, sizeof l, "%s, %s available%s", count, room, v->writable ? "" : ", locked");
     }
+    info_strip(&L, l, C_SHADOW);
 }
 
 /* ---- opening ------------------------------------------------------------------ */
@@ -1126,16 +1261,10 @@ static void launch_doc(const char *path, const char *doc, const char *shown)
         zoom_from_pointer();
     if (proc_open(path, doc, why, sizeof why)) {
         zoom_cancel();
-        set_msg(C_ERROR, "Can't open \"%s\": %s.", shown, why);
-        /* An alert too, as the Finder gave: the status line is easy to
-         * miss (most often, "not enough memory" with many programs open). */
-        char msg[220];
-        Str255 t;
-        ksnprintf(msg, sizeof msg, "\"%s\" can't be opened, because %s.%s", shown, why,
+        char said[180];                         /* most often, "not enough memory" with many programs open */
+        ksnprintf(said, sizeof said, "%s.%s", why,
                   mentions_memory(why) ? " Quit a program you aren't using, then try again." : "");
-        c2pstr_copy(t, msg);
-        ParamText(t, NULL, NULL, NULL);
-        StopAlert(FINDER_ID + 2, NULL);                 /* the desktop's error alert */
+        set_msg(C_ERROR, "\"%s\" can't be opened, because %s", shown, said);
     } else {
         set_msg(C_SHADOW, "Opened \"%s\".%s", shown, "");
         note_recent(doc ? doc : path);
@@ -1302,7 +1431,7 @@ static enum win_kind open_ent(const struct ent *e, const char *path)
     case K_IMAGE: {
         int v = vfs_mount_image(path);
         if (v < 0) {
-            set_msg(C_ERROR, "Can't open \"%s\": %s", shown(&e->d), vfs_strerror(v));
+            fail("\"%s\" can't be opened", shown(&e->d), v);
             return WIN_FILES;
         }
         ksnprintf(cwd, sizeof cwd, "/%s", vfs_volume(v)->name);
@@ -1322,7 +1451,7 @@ static enum win_kind open_ent(const struct ent *e, const char *path)
             zoom_from_pointer();
             return WIN_TEXT;
         }
-        set_msg(C_ERROR, "Can't open \"%s\": %s", shown(&e->d), vfs_strerror(err));
+        fail("\"%s\" can't be opened", shown(&e->d), err);
         return WIN_FILES;
     }
     case K_PICTURE: {
@@ -1331,8 +1460,10 @@ static enum win_kind open_ent(const struct ent *e, const char *path)
             zoom_from_pointer();
             return WIN_PICTURE;
         }
-        set_msg(C_ERROR, "Can't open \"%s\": %s", shown(&e->d),
-                err == E_INVAL ? "not a PNG, JPEG, GIF or BMP picture Ninefold can read" : vfs_strerror(err));
+        if (err == E_INVAL)
+            set_msg(C_ERROR, "\"%s\" can't be opened, because it is not a PNG, JPEG, GIF or BMP picture that Ninefold can read.%s", shown(&e->d), "");
+        else
+            fail("\"%s\" can't be opened", shown(&e->d), err);
         return WIN_FILES;
     }
     case K_APP:
@@ -1572,19 +1703,22 @@ static void move_to(const char *from, const char *name, const char *dir)
             r = vfs_rename(from, to);
     }
     if (r) {
-        set_msg(C_ERROR, "Can't move \"%s\": %s", name, vfs_strerror(r));
+        fail("\"%s\" can't be moved", name, r);
         return;
     }
     undo_moved(from, to);
     iconpos_moved(from, to);
     iconpos_save();
     drawers_moved(from, to);
-    set_msg(C_SHADOW, "Moved \"%s\" to \"%s\".", name, dn);
+    if (is_desktop_folder(dir))
+        set_msg(C_SHADOW, "Moved \"%s\" to the desktop.%s", name, "");
+    else
+        set_msg(C_SHADOW, "Moved \"%s\" to \"%s\".", name, dn);
 }
 
 
 /* ---- copying: progress, and a window with Stop ---------------------------------
- * The window's status line shows a copy's progress as it goes. One that
+ * The strip under the window's title shows a copy's progress as it goes. One that
  * takes more than half a second also gets a "Copy" window, as the Finder
  * had: the name, a bar, how much of how much, and Stop (or Escape, or
  * Command-period), which ends it with nothing of the copy left. */
@@ -1713,8 +1847,7 @@ static bool copy_progress(void *ctx, uint64_t done, uint64_t total)
         char l[100];
         ksnprintf(l, sizeof l, "Copying \"%s\": %d%%", copy_name, pct);
         const struct layout *L = &copy_L;
-        ui_fill(R(L->c.x, L->status_y + 1, L->c.w, L->c.y + L->c.h - L->status_y - 1), C_PLAT_LT);
-        ui_text(L->c.x + 8, L->status_y + 4, l, C_SHADOW);
+        info_strip(L, l, C_SHADOW);
     }
     if (!cw.w && done < total && timer_us() - cw.start > COPY_WINDOW_US) {
         copy_window_open();
@@ -1757,12 +1890,12 @@ static void drop_into(const struct layout *L, const char *from, const char *name
     struct vfs_volume *sv, *dv;
     const char *r1, *r2;
     if (vfs_resolve(from, &sv, &r1) || vfs_resolve(dir, &dv, &r2)) {
-        set_msg(C_ERROR, "Can't find where \"%s\" should go.%s", name, "");
+        set_msg(C_ERROR, "The place where \"%s\" should go could not be found.%s", name, "");
         return;
     }
     size_t fl = strlen(from);
     if (!strcmp(dir, from) || (prefix(dir, from) && dir[fl] == '/')) {
-        set_msg(C_ERROR, "\"%s\" can't go inside itself.%s", name, "");
+        set_msg(C_ERROR, "\"%s\" can't be put inside itself.%s", name, "");
         return;
     }
     parent_of(from, here, sizeof here);
@@ -1772,7 +1905,7 @@ static void drop_into(const struct layout *L, const char *from, const char *name
         return;
     }
     if (!dv->writable) {
-        set_msg(C_ERROR, "Can't copy \"%s\": %s", name, vfs_strerror(E_RDONLY));
+        fail("\"%s\" can't be copied", name, E_RDONLY);
         return;
     }
     const char *dn = dir;
@@ -1814,11 +1947,14 @@ static void drop_into(const struct layout *L, const char *from, const char *name
         return;
     }
     if (r) {
-        set_msg(C_ERROR, "Can't copy \"%s\": %s", name, vfs_strerror(r));
+        fail("\"%s\" can't be copied", name, r);
         return;
     }
     undo_made(made);
-    set_msg(C_SHADOW, "Copied \"%s\" to \"%s\".", name, dn);
+    if (is_desktop_folder(dir))
+        set_msg(C_SHADOW, "Copied \"%s\" to the desktop.%s", name, "");
+    else
+        set_msg(C_SHADOW, "Copied \"%s\" to \"%s\".", name, dn);
 }
 
 /* An item's outline, in global coordinates, for DragGrayRgn. */
@@ -1852,7 +1988,7 @@ static void save_positions(void)
 {
     int r = iconpos_save();
     if (r)
-        set_msg(C_ERROR, "Icon positions are kept until restart: %s", vfs_strerror(r), "");
+        set_msg(C_SHADOW, "The icons' places are kept until you restart.%s%s", "", "");
 }
 
 static void bin_one(const struct pick *pk);
@@ -2125,7 +2261,7 @@ void files_clipping(const char *dir, const uint8_t *text, uint32_t len, const ch
     if (!e)
         e = vfs_set_finder_info(path, FOURCC('T', 'E', 'X', 'T'), FOURCC('?', '?', '?', '?'), 0);
     if (e)
-        set_msg(C_ERROR, "Can't save the clipping: %s%s", vfs_strerror(e), "");
+        fail("The text can't be saved%s", "", e);
     else
         set_msg(C_SHADOW, "Saved the text as \"%s\".%s", path + strlen(dir) + 1, "");
     reload();
@@ -2646,13 +2782,13 @@ static void bin_one(const struct pick *pk)
     if (in_bin(from))
         return;                                 /* there already */
     if (v->kind != VFS_FAT || !v->writable) {
-        set_msg(C_ERROR, "\"%s\" can't go in the Bin: %s", name, vfs_strerror(E_RDONLY));
+        fail("\"%s\" can't be moved to the Bin", name, E_RDONLY);
         return;
     }
     bin_of(v, dir, sizeof dir);
     int r = vfs_mkdir(dir);
     if (r && r != E_EXIST) {
-        set_msg(C_ERROR, "There is no Bin on this volume: %s%s", vfs_strerror(r), "");
+        fail("\"%s\" can't be moved to the Bin", name, r);
         return;
     }
     struct vfs_dirent st;
@@ -2661,7 +2797,7 @@ static void bin_one(const struct pick *pk)
         ksnprintf(to, sizeof to, "%s/%s %d", dir, name, i);
     r = vfs_rename(from, to);
     if (r) {
-        set_msg(C_ERROR, "Can't move \"%s\" to the Bin: %s", name, vfs_strerror(r));
+        fail("\"%s\" can't be moved to the Bin", name, r);
         return;
     }
     const char *bn = to + strlen(dir) + 1;
@@ -2741,7 +2877,7 @@ static void put_away_one(const struct pick *pk)
     if (r) {
         if (known)
             origins_edit(bin, name, NULL, 0, was);
-        set_msg(C_ERROR, "Can't put away \"%s\": %s", name, vfs_strerror(r));
+        fail("\"%s\" can't be put away", name, r);
         return;
     }
     bin_items = -1;
@@ -2927,7 +3063,7 @@ void files_undo(void)
         for (const char *c = bad; *c; c++)
             if (*c == '/' && c[1])
                 bad = c + 1;
-        set_msg(C_ERROR, undo ? "Can't undo that for \"%s\": %s" : "Can't redo that for \"%s\": %s", bad, vfs_strerror(err));
+        fail(undo ? "\"%s\" can't be put back as it was" : "That can't be done again to \"%s\"", bad, err);
     } else {
         set_msg(C_SHADOW, undo ? "Undone: %s.%s" : "Done again: %s.%s", ulog.name, "");
     }
@@ -2966,7 +3102,7 @@ static void dup_one(const struct pick *pk)
         return;
     }
     if (err) {
-        set_msg(C_ERROR, "Can't duplicate \"%s\": %s", pk->shown, vfs_strerror(err));
+        fail("\"%s\" can't be duplicated", pk->shown, err);
         return;
     }
     if (pk->placed == PLACE_AUTO && view == FILES_ICONS) {
@@ -3013,7 +3149,7 @@ static void alias_one(const struct pick *pk)
     }
     int err = files_write_alias(path, pk->path);
     if (err) {
-        set_msg(C_ERROR, "Can't make an alias of \"%s\": %s", pk->shown, vfs_strerror(err));
+        fail("An alias of \"%s\" can't be made", pk->shown, err);
         return;
     }
     undo_made(path);
@@ -3092,9 +3228,9 @@ void files_set_label(int lab)
                 ents[k].d.finder_flags = (uint16_t)((ents[k].d.finder_flags & ~LABEL_MASK) | (lab & 7) << 1);
     }
     if (err && !done)
-        set_msg(C_ERROR, "Can't label \"%s\": %s", p[0].name, vfs_strerror(err));
+        fail("\"%s\" can't be labelled", p[0].name, err);
     else if (err)
-        set_msg(C_ERROR, "Some items weren't labelled: %s%s", vfs_strerror(err), ".");
+        fail("Some items can't be labelled%s", "", err);
     kfree(p);
 }
 
@@ -3279,7 +3415,8 @@ bool files_find(rect_t r, const char *text)
     if (!ok && find_last[0])                    /* round to the start again */
         ok = find_from("", found, sizeof found);
     if (!ok) {
-        set_msg(C_ERROR, "Nothing was found whose name contains \"%s\".%s", find_text, "");
+        set_msg(C_ERROR, "No items were found whose names contain \"%s\".%s", find_text, "");
+        alert_mild = true;
         return false;
     }
     ksnprintf(find_last, sizeof find_last, "%s", found);
@@ -3304,7 +3441,6 @@ bool files_find(rect_t r, const char *text)
  * Return, or a slow second click on the selected item's name, puts its
  * name in a TextEdit box: Return or a click elsewhere renames, Escape
  * leaves it as it was. Only on writable volumes. */
-static TEHandle ren_te;
 static bool ren_start;                       /* start editing at the next drawing */
 #define REN_W (CELL_W + 20)
 
@@ -3450,7 +3586,7 @@ static void rename_item(int idx, const char *nn)
         return;
     }
     if (r) {
-        set_msg(C_ERROR, "Can't rename \"%s\": %s", old, vfs_strerror(r));
+        fail("\"%s\" can't be renamed", old, r);
         return;
     }
     undo_begin("Rename");
@@ -3630,7 +3766,7 @@ int files_new_folder(const char *name)
     int r = vfs_mkdir(path);
     reload();
     if (r)
-        set_msg(C_ERROR, "Couldn't create \"%s\": %s", name, vfs_strerror(r));
+        fail("The folder \"%s\" can't be made", name, r);
     else {
         undo_begin("New Folder");
         undo_made(path);
@@ -3928,7 +4064,8 @@ enum win_kind files_peek(void)
         peek_add(&p, b);
     }
     if (e.d.year) {
-        ksnprintf(b, sizeof b, "\nModified:  %04u-%02u-%02u", e.d.year, e.d.month, e.d.day);
+        peek_add(&p, "\nModified:  ");
+        fmt_date(b, sizeof b, &e.d);
         peek_add(&p, b);
     }
     if (k == K_OTHER && e.d.creator && dt_get_appl(e.d.creator, cur_vol(), target, sizeof target)) {
@@ -4153,4 +4290,250 @@ bool files_help_at(rect_t r, int x, int y, char *out, int cap)
         break;
     }
     return true;
+}
+
+/* ---- Get Info (0.96's window told about the card; 0.996: docs/DESKTOP.md) ----
+ * What is known of one item: its icon and name, kind, size, place and
+ * date; for a disk, how full it is. */
+static struct {
+    char path[sizeof cwd + 260];
+    char title[80];
+    struct icon32 ic;
+    bool has_ic;
+    struct ent e;
+    uint32_t files, folders;                    /* in a folder */
+    uint64_t bytes;
+    bool more;                                  /* there were too many to count */
+} inf;
+
+/* The files in a folder and the folders below it, a folder at a time */
+struct tally { char *q; int head, tail, cap; const char *at; uint64_t until; };
+
+static int tally_item(void *ctx, const struct vfs_dirent *d)
+{
+    struct tally *t = ctx;
+    if (d->name[0] == '.')
+        return 0;
+    if (timer_us() > t->until) {
+        inf.more = true;
+        return 1;
+    }
+    inf.bytes += d->dir ? 0 : d->size + d->rsrc_size;
+    if (!d->dir) {
+        inf.files++;
+        return 0;
+    }
+    inf.folders++;
+    int need = (int)(strlen(t->at) + strlen(d->name) + 2);
+    if (t->tail + need > t->cap || need > (int)sizeof inf.path) {
+        inf.more = true;
+        return 0;
+    }
+    ksnprintf(t->q + t->tail, (size_t)need, "%s/%s", t->at, d->name);
+    t->tail += need;
+    return 0;
+}
+
+static void tally(const char *path)
+{
+    enum { CAP = 128 * 1024 };
+    struct tally t = { kmalloc(CAP), 0, 0, CAP, NULL, timer_us() + 1500000 };
+    if (!t.q)
+        return;
+    ksnprintf(t.q, CAP, "%s", path);
+    t.tail = (int)strlen(path) + 1;
+    while (t.head < t.tail && !(inf.more && timer_us() > t.until)) {
+        t.at = t.q + t.head;
+        t.head += (int)strlen(t.at) + 1;
+        vfs_list(t.at, tally_item, &t);
+    }
+    kfree(t.q);
+}
+
+bool files_info_set(const char *path)
+{
+    memset(&inf, 0, sizeof inf);
+    ksnprintf(inf.path, sizeof inf.path, "%s", path);
+    struct ent *e = &inf.e;
+    e->vol = -1;
+    struct vfs_volume *v;
+    const char *rel;
+    if (vfs_resolve(path, &v, &rel) < 0)
+        return false;
+    if (!rel[0] || !strcmp(rel, "/")) {
+        for (int i = 0; i < vfs_volume_count(); i++)
+            if (vfs_volume(i) == v)
+                e->vol = i;
+        ksnprintf(e->d.name, sizeof e->d.name, "%s", v->name);
+        const struct icon32 *g = generic_icon(generic_for(e));
+        if (g)
+            inf.ic = *g;
+        inf.has_ic = g != NULL;
+    } else {
+        if (vfs_stat(path, &e->d))
+            return false;
+        const char *n = path;                   /* the name as it is on the disk */
+        for (const char *c = path; *c; c++)
+            if (*c == '/' && c[1])
+                n = c + 1;
+        ksnprintf(e->d.name, sizeof e->d.name, "%s", n);
+        inf.has_ic = icon_for_path(path, &inf.ic, 0);
+        document_icon(e, 0, &inf.ic);
+        if (e->d.dir)
+            tally(path);
+    }
+    ksnprintf(inf.title, sizeof inf.title, "%s Info", shown(&e->d));
+    return true;
+}
+
+/* The item Get Info is about in the front Finder window: the one selected,
+ * else the folder shown. */
+bool files_info_selection(void)
+{
+    char path[sizeof inf.path];
+    if (sel >= 0 && sel < nents && ents[sel].on)
+        item_path(&ents[sel], path, sizeof path);
+    else if (!at_top())
+        ksnprintf(path, sizeof path, "%s", cwd);
+    else
+        return false;
+    return files_info_set(path);
+}
+
+const char *files_info_title(void) { return inf.title[0] ? inf.title : NULL; }
+
+/* 12903234: "12,903,234" */
+static void commas(char *b, int n, uint64_t v)
+{
+    char d[24];
+    ksnprintf(d, sizeof d, "%lu", v);
+    int len = (int)strlen(d), o = 0;
+    for (int i = 0; i < len && o < n - 2; i++) {
+        if (i && (len - i) % 3 == 0)
+            b[o++] = ',';
+        b[o++] = d[i];
+    }
+    b[o] = 0;
+}
+
+static int info_row(rect_t c, int y, const char *label, const char *value)
+{
+    ui_text(c.x + 108 - ui_text_width(label), y, label, C_SHADOW);
+    ui_text_clipped(c.x + 118, y, value, c.w - 134, C_BLACK);
+    return y + ui_font_height() + 7;
+}
+
+/* The program that opens it, by name */
+static bool info_opener(const struct ent *e, char *out, int cap)
+{
+    char app[sizeof cwd];
+    uint32_t type, with = is_document(e) ? e->d.creator : opener(e, &type);
+    if (e->d.dir || files_is_alias(&e->d) || kind_of(e) == K_APP || !with || !dt_get_appl(with, 0, app, sizeof app))
+        return false;
+    const char *n = app;
+    for (const char *c = app; *c; c++)
+        if (*c == '/')
+            n = c + 1;
+    ksnprintf(out, (size_t)cap, "%s", n);
+    return true;
+}
+
+static void info_disk(rect_t c, int y)
+{
+    char l[100], s[24];
+    struct vfs_volume *v = vfs_volume(inf.e.vol);
+    if (!v || strcmp(v->name, inf.e.d.name)) {
+        ui_text(c.x + 20, y, "This disk is no longer there.", C_BLACK);
+        return;
+    }
+    int64_t fb = vfs_free_bytes(v);
+    uint64_t all = vfs_total_bytes(v), room = fb > 0 ? (uint64_t)fb : 0, used = all > room ? all - room : 0;
+    enum disk_kind dk = storage_disk_kind(inf.e.vol);
+    y = info_row(c, y, "Kind:", dk == DISK_USB ? "USB disk" : dk == DISK_IMAGE ? "Disk image" : "SD card");
+    fmt_bytes(s, sizeof s, all);
+    y = info_row(c, y, "Capacity:", s);
+    fmt_bytes(s, sizeof s, used);
+    y = info_row(c, y, "Used:", s);
+    fmt_bytes(s, sizeof s, room);
+    y = info_row(c, y, "Available:", s);
+    rect_t bar = R(c.x + 118, y + 2, c.w - 150, 14);
+    ui_frame(bar, C_BLACK);
+    ui_fill(R(bar.x + 1, bar.y + 1, bar.w - 2, bar.h - 2), C_WHITE);
+    int w = all ? (int)(used * (uint64_t)(bar.w - 2) / all) : 0;
+    ui_fill(R(bar.x + 1, bar.y + 1, w, bar.h - 2), all && room * 20 < all ? 0xcc5544 : C_FILL);
+    y += 28;
+    ui_rule(c.x + 16, y, c.w - 32);
+    y += 10;
+    y = info_row(c, y, "Format:", vfs_format_name(v));
+    y = info_row(c, y, "Status:", v->writable ? "Items can be changed" : "Locked: items can't be changed");
+    if (dk == DISK_IMAGE) {
+        info_row(c, y, "Disk image:", v->image);
+    } else if (dk != DISK_USB && sd_info.mfg_year) {
+        ksnprintf(l, sizeof l, "%s, made in %u", sd_info.sdhc ? "High capacity" : "Standard capacity", sd_info.mfg_year);
+        info_row(c, y, "Card:", l);
+    }
+}
+
+void files_info_draw(rect_t r)
+{
+    static const char *const kinds[] = { "Disk", "Folder", "Text document", "Picture", "System software", "Disk image",
+                                         "Application", "Shared library", "Document" };
+    draw_panel_frame(r, "");
+    rect_t c = window_content(r);
+    struct ent *e = &inf.e;
+    enum kind k = kind_of(e);
+    char l[sizeof inf.path], s[32], app[VFS_MAX_NAME];
+    if (inf.has_ic)
+        ui_blit_keyed(c.x + 20, c.y + 14, ICON_SIZE, ICON_SIZE, inf.ic.px, ICON_SIZE);
+    ui_text_clipped(c.x + 64, c.y + 22, shown(&e->d), c.w - 80, C_BLACK);
+    ui_rule(c.x + 16, c.y + 56, c.w - 32);
+    int y = c.y + 68;
+    if (e->vol >= 0) {
+        info_disk(c, y);
+        return;
+    }
+    bool by = info_opener(e, app, sizeof app);
+    if (files_is_alias(&e->d))
+        ksnprintf(l, sizeof l, "Alias");
+    else if (by && k == K_OTHER)
+        ksnprintf(l, sizeof l, "%s document", app);
+    else
+        ksnprintf(l, sizeof l, "%s", kinds[k]);
+    y = info_row(c, y, "Kind:", l);
+    char n[32];
+    uint64_t b = e->d.dir ? inf.bytes : e->d.size + e->d.rsrc_size;
+    fmt_bytes(s, sizeof s, b);
+    commas(n, sizeof n, b);
+    if (b < 1024)
+        ksnprintf(l, sizeof l, "%s", s);
+    else
+        ksnprintf(l, sizeof l, "%s%s (%s bytes)", inf.more ? "More than " : "", s, n);
+    y = info_row(c, y, "Size:", l);
+    if (e->d.dir) {
+        ksnprintf(l, sizeof l, "%s%u file%s, %u folder%s", inf.more ? "More than " : "", inf.files, inf.files == 1 ? "" : "s",
+                  inf.folders, inf.folders == 1 ? "" : "s");
+        y = info_row(c, y, "Contains:", l);
+    }
+    int o = 0, last = 0;                        /* "/A/B/item": "A: B" */
+    for (int i = 0; inf.path[i]; i++)
+        if (inf.path[i] == '/')
+            last = i;
+    for (int i = 1; i < last && o < (int)sizeof l - 3; i++) {
+        if (inf.path[i] == '/') {
+            l[o++] = ':';
+            l[o++] = ' ';
+        } else {
+            l[o++] = inf.path[i];
+        }
+    }
+    l[o] = 0;
+    y = info_row(c, y, "Where:", l);
+    if (e->d.year) {
+        fmt_date(s, sizeof s, &e->d);
+        y = info_row(c, y, "Modified:", s);
+    }
+    if (files_is_alias(&e->d) && files_alias_target(inf.path, l, sizeof l))
+        y = info_row(c, y, "Original:", l);
+    else if (by)
+        y = info_row(c, y, "Opens with:", app);
 }

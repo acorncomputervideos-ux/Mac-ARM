@@ -36,7 +36,16 @@ The kernel starts a `usb` thread on core 0:
 6. **HID** (`src/kernel/hid.c`): boot protocol, one interrupt transfer in
    flight per device, events into the kernel event queue.
 
-Everything is polled (every 10 ms); no USB interrupts yet.
+Everything is polled (every 2 ms); no USB interrupts yet. The USB thread goes
+before the others on its core.
+
+**The pointer (0.996).** Until then the wait of "10 ms" came to 20, so the mouse
+was read 50 times a second: against a display's 60, the pointer leapt and crept
+ten times a second. Now each report moves it as it comes (the check for new
+devices no longer holds it up), and the speed-up goes by the hand's speed
+instead of the size of a report, without steps (`src/include/accel.h`,
+`tests/host/test_accel.c`). Moves that the program in front has not read yet are
+added together, so they can't crowd a click out of the event queue.
 
 Lines to look for on the serial console of a Pi 4 / Pi 400 (the values
 in angle brackets depend on the board):

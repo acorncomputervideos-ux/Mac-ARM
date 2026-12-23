@@ -53,7 +53,7 @@ drops what is being drawn. `Command-1`, `2`, `3` set the speed.
 
 Towns are saved as `.nim` files (`NIMBY-1`, 30,393 bytes): the map, the money
 and twenty years of figures. A damaged file is refused, or mended where it can
-be. A sample is in the card's `Towns` folder.
+be. A sample is in `Towns`, in the card's Documents folder.
 
 ## How it is made
 

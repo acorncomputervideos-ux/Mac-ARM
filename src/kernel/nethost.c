@@ -250,8 +250,8 @@ static void net_thread(void *arg)
     net_platform.unlock = unlock;
     if (board.soc != SOC_BCM2711) {
         kprintf("net: this board's Ethernet is on USB (Pi 3), which has no driver\n");
-        net_status = "no Ethernet driver for this board";
-        set_note("no Wi-Fi driver for this board");
+        net_status = "Ethernet is not supported on this board";
+        set_note("Wi-Fi is not supported on this board");
         thread_exit();
     }
     struct netif *eth = genet_init();

@@ -38,6 +38,22 @@ bool event_post(uint16_t what, uint32_t message)
     return room;
 }
 
+bool event_post_move(int dx, int dy)
+{
+    spin_lock(&evq_lock);
+    if (tail != head && q[(tail - 1) % QLEN].what == EV_MOUSE_MOVED) {
+        struct event *e = &q[(tail - 1) % QLEN];
+        int x = (int16_t)(e->message & 0xffff) + dx, y = (int16_t)(e->message >> 16) + dy;
+        if (x == (int16_t)x && y == (int16_t)y) {
+            e->message = (uint16_t)x | (uint32_t)(uint16_t)y << 16;
+            spin_unlock(&evq_lock);
+            return false;
+        }
+    }
+    spin_unlock(&evq_lock);
+    return event_post(EV_MOUSE_MOVED, (uint16_t)dx | (uint32_t)(uint16_t)dy << 16);
+}
+
 bool event_wait(struct event *e, uint64_t deadline_us)
 {
     spin_lock(&evq_lock);

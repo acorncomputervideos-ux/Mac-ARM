@@ -34,26 +34,31 @@
 #include "ui/uifonts.h"
 
 /* ---- shared bits ---------------------------------------------------------- */
+/* What a driver says of itself ("no cable"), to stand on its own ("No cable"). */
+static void sentence(char *t)
+{
+    if (t[0] >= 'a' && t[0] <= 'z')
+        t[0] = (char)(t[0] - 32);
+}
+
 static void saved_status(char *out, size_t n, int r)
 {
     struct vfs_volume *v = vfs_volume(0);
     if (!v)
-        ksnprintf(out, n, "No boot volume: this lasts until restart.");
+        ksnprintf(out, n, "There is no start-up disk, so this lasts until you restart.");
     else if (r)
-        ksnprintf(out, n, "Not saved: %s%s", vfs_strerror(r),
-                  r == E_RDONLY ? " (add ninefold/allow-writes)" : "");
+        ksnprintf(out, n, r == E_RDONLY ? "%s is locked, so this lasts until you restart." : "This could not be saved on %s.", v->name);
     else
-        ksnprintf(out, n, "Saved to %s/ninefold/settings.txt", v->name);
+        ksnprintf(out, n, "Saved on %s.", v->name);
 }
 
 static void default_status(char *out, size_t n)
 {
     struct vfs_volume *v = vfs_volume(0);
     if (!v)
-        ksnprintf(out, n, "No boot volume: changes last until restart.");
+        ksnprintf(out, n, "There is no start-up disk, so changes last until you restart.");
     else
-        ksnprintf(out, n, "Changes are saved to %s%s.", v->name,
-                  v->writable ? "" : " (read-only, so they won't be kept)");
+        ksnprintf(out, n, v->writable ? "Changes are saved on %s." : "%s is locked, so changes last until you restart.", v->name);
 }
 
 static void status_bar(rect_t c, const char *msg, bool err)
@@ -132,7 +137,7 @@ static rect_t kb_field(rect_t c) { return R(c.x + 20, c.y + 250, c.w - 40, 24); 
 
 void kbdpanel_draw(rect_t r)
 {
-    draw_window_frame(r, "Keyboard");
+    draw_panel_frame(r, "Keyboard");
     rect_t c = window_content(r);
     kb_n = kbd_layouts(kb_names, kb_ids, KB_MAX);
     ui_text(c.x + 20, c.y + 12, "Keyboard layout", C_BLACK);
@@ -267,7 +272,7 @@ static void field_text(int f, char *b, size_t n)
 
 void datepanel_draw(rect_t r)
 {
-    draw_window_frame(r, "Date & Time");
+    draw_panel_frame(r, "Date & Time");
     rect_t c = window_content(r);
     uint32_t now = clock_now();
     DateTimeRec d;
@@ -284,10 +289,10 @@ void datepanel_draw(rect_t r)
         ksnprintf(t, sizeof t, "%d:%02d:%02d %s", (d.hour + 11) % 12 + 1, d.minute, d.second, d.hour < 12 ? "AM" : "PM");
     ui_text(c.x + c.w - 20 - ui_text_width(t), c.y + 14, t, C_BLACK);
     const char *how = clock_state() == CLOCK_SET ? "Set since Ninefold started."
-                    : clock_state() == CLOCK_RESUMED ? "Carried on from when Ninefold last ran; time switched off is not counted."
-                    : "Not set yet: counting from the time this version was built.";
+                    : clock_state() == CLOCK_RESUMED ? "Carried on from when Ninefold last ran. Check it, and click Set if it is behind."
+                    : "The clock has not been set. Choose the date and time below and click Set.";
     ui_text_clipped(c.x + 20, c.y + 34, how, c.w - 40, clock_state() == CLOCK_GUESS ? C_ERROR : C_SHADOW);
-    ui_hline(c.x + 16, c.y + 56, c.w - 32, C_PLAT_DK);
+    ui_rule(c.x + 16, c.y + 56, c.w - 32);
 
     ui_text(c.x + 20, dt_row_y(c, 0) + 3, "Date", C_BLACK);
     ui_text(c.x + 20, dt_row_y(c, 1) + 3, "Time", C_BLACK);
@@ -537,7 +542,7 @@ static bool ap_follow = true;      /* appearance.picture: the theme sets the des
 
 void appearpanel_draw(rect_t r)
 {
-    draw_window_frame(r, "Appearance");
+    draw_panel_frame(r, "Appearance");
     rect_t c = window_content(r);
     ui_text(c.x + 20, c.y + 12, "Theme", C_BLACK);
     rect_t l = ap_list(c);
@@ -762,7 +767,7 @@ static void save_volumes(void)
 
 void soundpanel_draw(rect_t r)
 {
-    draw_window_frame(r, "Sound");
+    draw_panel_frame(r, "Sound");
     rect_t c = window_content(r);
     sn_scan();
     ui_text(c.x + 20, c.y + 12, "Alert sound", C_BLACK);
@@ -795,7 +800,7 @@ void soundpanel_draw(rect_t r)
     rect_t u = sn_ui_check(c);
     checkbox(u.x, u.y, "Play interface sounds", snd_ui_sounds());
     char out[96];
-    ksnprintf(out, sizeof out, "Output: %s", audio_status);
+    ksnprintf(out, sizeof out, "Sound output: %s", audio_status);
     ui_text_clipped(c.x + 20, c.y + 196, out, c.w - 40, C_SHADOW);
     ui_text_clipped(c.x + 20, c.y + 214, "Click a sound to hear it. Without sound, an alert flashes the menu bar.",
                     c.w - 40, C_SHADOW);
@@ -879,7 +884,7 @@ static void nw_load(void)
 
 void netpanel_draw(rect_t r)
 {
-    draw_window_frame(r, "Network");
+    draw_panel_frame(r, "Network");
     rect_t c = window_content(r);
     nw_load();
     char t[96];
@@ -889,16 +894,17 @@ void netpanel_draw(rect_t r)
     ui_text(c.x + 20, c.y + 12, "Ethernet", C_BLACK);
     ksnprintf(t, sizeof t, "%s", net_status);
     if (up)
-        ksnprintf(t + strlen(t), sizeof t - strlen(t), " - %d Mbit/s, %s duplex", speed, full ? "full" : "half");
+        ksnprintf(t + strlen(t), sizeof t - strlen(t), ", %d Mbit/s, %s duplex", speed, full ? "full" : "half");
+    sentence(t);
     ui_text_clipped(c.x + 130, c.y + 12, t, c.w - 150, C_BLACK);
     const uint8_t *mac = net_mac();
     if (mac)
         ksnprintf(t, sizeof t, "%02x:%02x:%02x:%02x:%02x:%02x", mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]);
     else
-        ksnprintf(t, sizeof t, "-");
+        ksnprintf(t, sizeof t, "Not available");
     ui_text(c.x + 20, c.y + 32, "Hardware", C_BLACK);
     ui_text(c.x + 130, c.y + 32, t, C_SHADOW);
-    ui_hline(c.x + 16, c.y + 56, c.w - 32, C_PLAT_DK);
+    ui_rule(c.x + 16, c.y + 56, c.w - 32);
     ui_text(c.x + 20, c.y + 64, "Configure", C_BLACK);
     radio(nw_radio(c, 0).x, nw_radio(c, 0).y, "Using DHCP", !nf_manual, true);
     radio(nw_radio(c, 1).x, nw_radio(c, 1).y, "Manually", nf_manual, true);
@@ -1130,7 +1136,7 @@ static void bars(int x, int y, int rssi, uint32_t on, uint32_t off)
 
 void wifipanel_draw(rect_t r)
 {
-    draw_window_frame(r, "Wi-Fi");
+    draw_panel_frame(r, "Wi-Fi");
     rect_t c = window_content(r);
     wf_load();
     wifi_get_status(&wf);
@@ -1142,6 +1148,7 @@ void wifipanel_draw(rect_t r)
     char t[128];
     ui_text(c.x + 20, c.y + 10, "Wi-Fi", C_BLACK);
     wf_state_text(t, sizeof t);
+    sentence(t);
     ui_text_clipped(c.x + 130, c.y + 10, t, c.w - 150,
                     wf.state == WIFI_FAILED ? C_ERROR : C_BLACK);
     ui_text(c.x + 20, c.y + 30, "Hardware", C_BLACK);
@@ -1149,18 +1156,18 @@ void wifipanel_draw(rect_t r)
         ksnprintf(t, sizeof t, "%s, %02x:%02x:%02x:%02x:%02x:%02x", wf.chip,
                   wf.mac[0], wf.mac[1], wf.mac[2], wf.mac[3], wf.mac[4], wf.mac[5]);
     else
-        ksnprintf(t, sizeof t, "-");
+        ksnprintf(t, sizeof t, "Not available");
     ui_text_clipped(c.x + 130, c.y + 30, t, c.w - 150, C_SHADOW);
-    ui_hline(c.x + 16, c.y + 50, c.w - 32, C_PLAT_DK);
+    ui_rule(c.x + 16, c.y + 50, c.w - 32);
 
-    ui_text(c.x + 20, c.y + 60, wf.scanning ? "Networks (looking...)" : "Networks", C_BLACK);
+    ui_text(c.x + 20, c.y + 60, wf.scanning ? "Networks (looking\xE2\x80\xA6)" : "Networks", C_BLACK);
     ui_button(wf_scan(c), "Scan", false);
     rect_t l = wf_list(c);
     ui_fill(l, C_WHITE);
     ui_frame(l, C_PLAT_DK);
     if (!wf.nbss)
-        ui_text(l.x + 8, l.y + 6, wf.present ? (wf.scanning ? "Looking for networks..." : "No networks found.")
-                                             : "No Wi-Fi.", C_SHADOW);
+        ui_text(l.x + 8, l.y + 6, wf.present ? (wf.scanning ? "Looking for networks\xE2\x80\xA6" : "No networks found.")
+                                             : "Wi-Fi is not available.", C_SHADOW);
     for (int i = 0; i < wf.nbss && i < WF_ROWS; i++) {
         rect_t row = R(l.x + 2, l.y + 2 + i * WF_ROW, l.w - 4, WF_ROW);
         bool sel = !strcmp(wf.bss[i].ssid, wf_name);
@@ -1347,7 +1354,7 @@ static bool ch_is_volume(int i, int nv, struct vfs_volume **vs)
 
 void chooser_draw(rect_t r)
 {
-    draw_window_frame(r, "Chooser");
+    draw_panel_frame(r, "Chooser");
     rect_t c = window_content(r);
     ui_fill(c, C_PLAT);
     rect_t l = ch_list(c);
@@ -1427,7 +1434,7 @@ void sharing_load(void) { share_configure(sh_on(), settings_get("share.password"
 
 void sharepanel_draw(rect_t r)
 {
-    draw_window_frame(r, "Sharing");
+    draw_panel_frame(r, "Sharing");
     rect_t c = window_content(r);
     bool on = sh_on();
     struct share_status s;
@@ -1435,7 +1442,7 @@ void sharepanel_draw(rect_t r)
     share_get_status(&s);
     net_get_config(&cfg);
     checkbox(sh_check(c).x, sh_check(c).y, "Share this computer's files on the local network", on);
-    ui_hline(c.x + 16, c.y + 42, c.w - 32, C_PLAT_DK);
+    ui_rule(c.x + 16, c.y + 42, c.w - 32);
     char ip[20], url[40] = "";
     if (cfg.ip && net_ready()) {
         net_format_ip(cfg.ip, ip, sizeof ip);

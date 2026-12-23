@@ -287,7 +287,7 @@ source), `ScalePt`, `MapPt`, `MapRect`, `MapRgn` (every band and span
 edge mapped, so the region scales exactly) and `MapPoly`; `SpaceExtra`
 and `ColorBit` are kept in the port. Checked by `tests/host/test_utils.c`.
 
-**Demo.** *Special > QuickDraw Demo* opens a window whose content is
+**Demo.** *Special > QuickDraw Demo* (with Option held) opens a window whose content is
 drawn entirely through QuickDraw calls in a colour port
 (`src/ui/qddemo.c`):
 
@@ -790,7 +790,7 @@ The shell's windows and controls are:
   "Enclosing Folder", or on a volume's desktop icon is moved there when
   it is on the same volume and copied there from another volume, as the
   Finder does (with the Replace alert when the name is taken, and the
-  copy's progress in the window's status line). Holding Option copies
+  copy's progress in the strip under the window's title). Holding Option copies
   instead of moving; Option-dragging an item within its own window makes
   "*name* copy". A folder can't go inside itself, and a read-only volume
   says so.
@@ -800,7 +800,7 @@ The shell's windows and controls are:
   its items came from in a hidden `.origins` file (one line for each:
   its name in the Bin, a tab, its old path); Empty Bin removes it too.
 - **The Copy window** (R1c): a copy (dragging, Duplicate) shows its
-  progress in the window's status line, and one that takes longer than
+  progress in the strip under the window's title, and one that takes longer than
   half a second also gets a movable "Copy" window with the name, a bar,
   how much of how much, and a Stop button (Escape and Command-period
   stop too). `vfs_copy`'s progress callback returns whether to go on;
@@ -812,7 +812,7 @@ The shell's windows and controls are:
   adds to the selection); Edit > Select All (Command-A) selects every
   item. Open, Move to Bin (also Command-Delete), Put Away, Duplicate and
   dragging (to a folder, a volume's icon, the Bin, or to new places in
-  the window) work on the whole selection, and the status line sums it
+  the window) work on the whole selection, and the strip sums it
   up ("Moved 3 items to the Bin."); the first error stops nothing but is
   the one shown. A plain click on an item of a selection keeps the
   selection, so that it can be dragged, and selects that item alone if

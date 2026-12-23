@@ -2,7 +2,7 @@
 
 Original code, `apps/galley`. Double-click a PDF file, or choose **File >
 Open**. What you print is in the **Printouts** folder, and *Hot off the
-Press* in **Papers** is a sample.
+Press* in **Documents/Papers** is a sample.
 
 ## Reading
 

@@ -108,6 +108,21 @@ it. That file enables New Folder and saving Desktop Settings:
 mkdir -p /Volumes/NINEBOOT/ninefold && echo yes > /Volumes/NINEBOOT/ninefold/allow-writes
 ```
 
+## Updating without writing the card again
+
+The system is one file, `kernel8.img`, at the top of the card. A release also
+comes as `Ninefold-VERSION-Update.zip`, which has only that:
+
+1. Shut Ninefold down, and put the card in another computer.
+2. Keep a copy of the card's `kernel8.img`, to be able to go back.
+3. Copy the new `kernel8.img` onto the card, `NINEBOOT`, replacing the old one.
+4. Eject the card, and start from it.
+
+Nothing else on the card is touched. The programs in Applications stay as they
+were: new ones, and changes to them, come with the whole card image. Don't
+replace the Applications folder as a whole, because programs keep things of
+yours there (Jukebox its library).
+
 ## What a good boot looks like on serial
 
 ```
@@ -120,7 +135,7 @@ memmap: from device tree, 2 RAM region(s):
 mmu: on, 39-bit VA, PA range 2, D+I caches enabled
 pmm: ... MB managed, ... MB free
 memtest: PASSED in ... ms
-irq: GIC-400, 100 Hz tick on core 0
+irq: GIC-400, 500 Hz tick on core 0
 fb: 1024x768, pitch 4096, ...
 smp: core 1 online
 smp: core 2 online
@@ -138,11 +153,11 @@ settings: /boot/ninefold/settings.txt: not found, using defaults
 ```
 
 The SD Card icon on the desktop should then show `NINEBOOT`. Click it
-to browse the card; File ▸ Get Info shows card and partition details.
+to browse the card; File ▸ Get Info with Option held shows card and partition details.
 The kernel only *reads* your card (see "Letting Ninefold write" above).
 
-Then try Special → CPU Monitor, Special → Parallel Demo and
-Special → Memory Test.
+Then hold Option, press on the Special menu, and try CPU Monitor,
+Parallel Demo and Memory Test.
 
 **Before the SD card, try `make run` on your Mac.** Homebrew's QEMU (9.0 or
 later) emulates the Pi 4 with its GIC-400, so it tests the Pi 400

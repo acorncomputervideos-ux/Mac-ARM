@@ -87,9 +87,19 @@ struct em_hooks {
      * event) for the process asking, if mask has highLevelEventMask; after
      * the queue's events and updates (8k). */
     bool (*high_level)(uint16_t mask, EventRecord *e, bool remove);
+    /* A click the system deals with itself, wherever it is: a window's
+     * collapse box works in every program (1.0). True: nobody sees it. */
+    bool (*system_click)(const EventRecord *e);
+    /* Something that isn't an event waits for the process asking (the
+     * mouse's wheel, 1.0): its WaitNextEvent returns early, once. */
+    bool (*nudged)(bool take);
     void (*cursor_watch)(bool on);              /* the pointer set is (not) the system's watch */
 };
 extern struct em_hooks em_hooks;
+/* A click at a place of its own, as if the pointer had been there. */
+void em_input_click_at(Point where);
+int em_queued(void);
+void em_input_stir(void);                   /* somebody is there: no event, but not idle */
 
 void em_init(const Rect *mouse_bounds, Point start);
 void em_input_mouse_delta(int dx, int dy);

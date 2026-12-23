@@ -102,7 +102,10 @@ static void parse_config(struct usb_device *d, const uint8_t *b, int len)
                 cur->subclass = b[i + 6];
                 cur->protocol = b[i + 7];
                 cur->nep = 0;
+                cur->report_len = 0;
             }
+        } else if (b[i + 1] == USB_DT_HID && i + 9 <= len && cur && b[i + 6] == USB_DT_REPORT) {
+            cur->report_len = (uint16_t)(b[i + 7] | b[i + 8] << 8);
         } else if (b[i + 1] == USB_DT_ENDPOINT && i + 7 <= len && cur && cur->nep < 4) {
             struct usb_endpoint *e = &cur->ep[cur->nep++];
             e->addr = b[i + 2];
@@ -273,7 +276,7 @@ static int enumerate(struct usb_device *parent, int port, int speed, int root_po
                         d->name, f->number, f->subclass, f->protocol);
         } else if (f->cls == USB_CLASS_HID) {
             if (hid_probe(d, f))
-                kprintf("usb: %s if%d: HID subclass %d protocol %d: not a boot keyboard/mouse, ignored\n",
+                kprintf("usb: %s if%d: HID subclass %d protocol %d: nothing Ninefold uses\n",
                         d->name, f->number, f->subclass, f->protocol);
         } else {
             kprintf("usb: %s if%d: class 0x%02x: no driver yet\n", d->name, f->number, f->cls);

@@ -95,6 +95,18 @@ void em_input_button(bool down, uint16_t extra)
     mods = save;
 }
 
+void em_input_stir(void) { inputs++; }
+int em_queued(void) { return qcount; }
+
+void em_input_click_at(Point p)
+{
+    Point save = mouse;
+    mouse = p;
+    enqueue(mouseDown, 0);
+    enqueue(mouseUp, 0);
+    mouse = save;
+}
+
 void em_input_key(uint8_t ch, uint8_t keycode, bool down, bool repeat)
 {
     inputs++;
@@ -185,7 +197,8 @@ static bool next(uint16_t mask, EventRecord *e, bool remove)
     if (from_queue(mask, e, remove)) {
         if (remove && em_hooks.taken)
             em_hooks.taken(e);
-        return true;
+        if (!(remove && e->what == mouseDown && em_hooks.system_click && em_hooks.system_click(e)))
+            return true;
     }
     if ((mask & updateMask) && em_hooks.update_event && em_hooks.update_event(e, remove)) {
         uint32_t msg = e->message;
@@ -210,7 +223,7 @@ static bool next(uint16_t mask, EventRecord *e, bool remove)
 bool em_pending(void)
 {
     EventRecord e;
-    return next(everyEvent, &e, false);
+    return next(everyEvent, &e, false) || (em_hooks.nudged && em_hooks.nudged(false));
 }
 
 bool GetNextEvent(uint16_t mask, EventRecord *e)
@@ -232,6 +245,8 @@ bool WaitNextEvent(uint16_t mask, EventRecord *e, uint32_t sleep, RgnHandle mous
         pump();
         if (next(mask, e, true))
             return true;
+        if (em_hooks.nudged && em_hooks.nudged(true))
+            return false;
         if (mouseRgn && (mask & osMask) && !PtInRgn(mouse, mouseRgn)) {
             e->what = osEvt;
             e->message = mouseMovedMessage << 24;

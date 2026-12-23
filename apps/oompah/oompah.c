@@ -976,9 +976,17 @@ static bool closing(void)
     return true;
 }
 
+static void wheel(int x, int y, int n)          /* the mouse's wheel (1.0) */
+{
+    (void)x, (void)y;
+    low = MIN(MAX(low - n, TN_LOW), TN_HIGH - ROWS + 1);
+    app_dirty = true;
+}
+
 int main(void)
 {
     static struct app a = { "Oompah", FOUR_CC('N', 'f', 'O', 'm'), W, H, 2, true, start, tick, draw, press, drag, release, key, menus, command,
                             open_tune, closing };
+    a.wheel = wheel;
     return app_run(&a);
 }

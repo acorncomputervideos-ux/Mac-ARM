@@ -1518,9 +1518,19 @@ static void start(void)
 
 static bool closing(void) { return may_leave(); }
 
+static void wheel(int x, int y, int n)          /* the mouse's wheel (1.0) */
+{
+    if (!in_view(x, y))
+        return;
+    sy += n * MAX(8, 48 / zoom);
+    keep_view();
+    app_dirty = true;
+}
+
 int main(void)
 {
     static struct app a = { "Paintbox", FOUR_CC('N', 'f', 'P', 'b'), W, H, 1, false, start, tick, draw, press, drag, release, key, menus, command,
                             open_picture, closing };
+    a.wheel = wheel;
     return app_run(&a);
 }

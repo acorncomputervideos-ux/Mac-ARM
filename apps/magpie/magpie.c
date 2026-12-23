@@ -876,9 +876,20 @@ static void start(void)
     tt_begin(6881);
     load();
 }
+static void wheel(int x, int y, int n)          /* the mouse's wheel (1.0) */
+{
+    (void)x;
+    if (y < LIST_Y + ROW * ROWS)
+        top_row = (int)lim(top_row + n, 0, MAX(count() - ROWS, 0));
+    else
+        top_line = (int)lim(top_line + n * 3, 0, MAX(lines() - SHOWN, 0));
+    app_dirty = true;
+}
+
 int main(void)
 {
     static struct app a = { .name = "Magpie", .creator = FOUR_CC('N', 'f', 'M', 'p'), .w = W, .h = H, .period = 1, .background = true, .start = start,
         .tick = tick, .draw = draw, .press = press, .key = key, .menus = menus, .command = command, .open = open_doc, .close = closing, .button = button };
+    a.wheel = wheel;
     return app_run(&a);
 }

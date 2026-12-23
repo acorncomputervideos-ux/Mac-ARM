@@ -25,6 +25,7 @@
 #include "ui/busy.h"
 #include "ui/screenshot.h"
 #include "events.h"
+#include "hidreport.h"
 #include "kprintf.h"
 #include "timer.h"
 #include "heap.h"
@@ -86,6 +87,15 @@ bool eventsrc_take_force_quit(void)
     bool r = force_quit;
     force_quit = false;
     return r;
+}
+
+/* The last of the power, sleep and volume keys pressed (HK_*), for the Finder (1.0). */
+static int special_key;
+int eventsrc_take_special(void)
+{
+    int k = special_key;
+    special_key = 0;
+    return k;
 }
 
 static bool serial_typing, held, serial_cmd;
@@ -183,6 +193,9 @@ static void serial_char(uint8_t c)
         else serial_click();
         break;
     case '^': serial_cmd = true; break;
+    case '+': event_post(EV_WHEEL, 1); break;
+    case '-': event_post(EV_WHEEL, (uint32_t)-1); break;
+    case 'P': event_post(EV_SPECIAL, HK_POWER); break;
     case 'h':
         held = !held;
         press(held, 0);
@@ -261,6 +274,14 @@ static void feed(const struct event *e)
     case EV_MOUSE_UP:
         if (e->message == 1 || e->message == 2)        /* right button: control-click */
             press(e->what == EV_MOUSE_DOWN, e->message == 2 ? controlKey : 0);
+        break;
+    case EV_WHEEL:
+        proc_wheel((int)e->message);
+        em_input_stir();
+        break;
+    case EV_SPECIAL:
+        em_input_stir();
+        special_key = (int)e->message;
         break;
     case EV_MODIFIERS:
         em_input_modifiers(mac_mods(e->message));

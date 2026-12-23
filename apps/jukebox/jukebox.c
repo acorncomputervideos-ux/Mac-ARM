@@ -3442,6 +3442,15 @@ int main(void)
         EventRecord e;
         bool busy = pstate == P_PLAYING || scanning || rj.state != N_IDLE || dj.state != N_IDLE || show_vis || fs_win;
         bool ev = WaitNextEvent(everyEvent, &e, busy ? 1 : 20, 0);
+        int turned = NFTakeWheel(0);            /* the mouse's wheel (1.0) */
+        if (turned && !show_vis && !fs_win) {
+            int was = top_row;
+            top_row = MAX(0, MIN(top_row + turned * 3, nrows - visible_rows()));
+            if (top_row != was) {
+                SetPort(win);
+                draw_list();
+            }
+        }
         net_pump();
         directory_pump();
         scan_step();

@@ -76,6 +76,14 @@ OSErr NFAskToQuit(int16_t process);     /* as Quit in its File menu */
 OSErr NFForceQuit(int16_t process);     /* without asking: what it had not saved is lost */
 bool NFNotResponding(int16_t process);
 
+/* ---- the mouse's wheel (1.0) ---- */
+/* How many notches it has turned since the last call, over a window of
+ * this program: above 0 towards the hand, down the page. The first call
+ * says that the program knows wheels; WaitNextEvent then returns a null
+ * event early when there is something to take. Without it, the wheel
+ * works the arrows of the window's scroll bar. */
+int16_t NFTakeWheel(uint32_t *window);
+
 /* ---- reminders ---- */
 /* The Calendar file (ninefold/Preferences/Calendar, see agenda.h) has
  * changed: the Finder reads it again. */

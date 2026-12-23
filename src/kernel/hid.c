@@ -1,7 +1,12 @@
 /*
- * USB HID boot-protocol keyboards and mice (HID 1.11, appendix B), turned
- * into kernel events: EV_KEY_DOWN with Mac-style character codes,
- * EV_MOUSE_DOWN/UP and EV_MOUSE_MOVED.
+ * USB HID keyboards and mice, turned into kernel events: EV_KEY_DOWN with
+ * Mac-style character codes, EV_MOUSE_DOWN/UP, EV_MOUSE_MOVED, EV_WHEEL and
+ * EV_SPECIAL (the power, sleep and volume keys).
+ *
+ * Keyboards speak the boot protocol (HID 1.11, appendix B). Mice are asked
+ * for their own reports, which have the wheel in them (hidreport.c), and
+ * speak the boot protocol if those can't be made out. The interface beside
+ * a keyboard's that has its power and volume keys is read the same way.
  *
  * The character in each key event is the U.S. one; the Toolbox turns the
  * key (its HID usage) into the character of the chosen layout, through a
@@ -11,6 +16,7 @@
 #include "drivers/xhci.h"
 #include "events.h"
 #include "heap.h"
+#include "hidreport.h"
 #include "kprintf.h"
 #include "timer.h"
 
@@ -26,7 +32,9 @@ struct hid {
     struct usb_device *dev;
     struct usb_pipe pipe;
     int iface;
-    bool keyboard;
+    bool keyboard, mouse;
+    struct hid_layout *own;                     /* its reports are its own, not the boot protocol's */
+    uint8_t held;                               /* HK_ bits: special keys down */
     uint8_t prev[8];
     /* keyboard */
     bool caps;
@@ -98,6 +106,14 @@ static void keyboard_report(struct hid *h, const uint8_t *r, int n)
         uint8_t u = rep[i];
         if (u < 4 || in_report(h->prev, u))
             continue;
+        if (u == 0x66) {                        /* Power */
+            event_post(EV_SPECIAL, HK_POWER);
+            continue;
+        }
+        if (u >= 0x7f && u <= 0x81) {           /* Mute, Volume Up, Volume Down */
+            event_post(EV_SPECIAL, u == 0x7f ? HK_MUTE : u == 0x80 ? HK_LOUDER : HK_SOFTER);
+            continue;
+        }
         if (u == 0x39) {                        /* Caps Lock */
             h->caps = !h->caps;
             h->led_pending = true;
@@ -141,18 +157,40 @@ static void moved(int dx, int dy)
 }
 
 /* ---- mouse ------------------------------------------------------------------- */
-static void mouse_report(struct hid *h, const uint8_t *r, int n)
+static void buttons_are(struct hid *h, uint8_t b)
 {
-    if (n < 3)
-        return;
-    uint8_t b = r[0] & 7;
-    moved((int8_t)r[1], (int8_t)r[2]);          /* before a click, so that it lands where the user sees it */
     for (int i = 0; i < 3; i++) {
         uint8_t m = (uint8_t)(1u << i);
         if ((b & m) != (h->buttons & m))
             event_post((b & m) ? EV_MOUSE_DOWN : EV_MOUSE_UP, (uint32_t)i + 1);
     }
     h->buttons = b;
+}
+
+static void mouse_report(struct hid *h, const uint8_t *r, int n)
+{
+    if (n < 3)
+        return;
+    moved((int8_t)r[1], (int8_t)r[2]);          /* before a click, so that it lands where the user sees it */
+    buttons_are(h, r[0] & 7);
+}
+
+/* A report in the device's own form. */
+static void own_report(struct hid *h, const uint8_t *r, int n)
+{
+    struct hid_seen s;
+    hid_layout_apply(h->own, r, n, &s);
+    moved(s.dx, s.dy);
+    if (s.has_buttons)
+        buttons_are(h, s.buttons);
+    if (s.wheel)
+        event_post(EV_WHEEL, (uint32_t)s.wheel);
+    if (s.has_keys) {
+        for (int k = HK_POWER; k <= HK_MUTE; k++)
+            if ((s.keys & ~h->held) >> k & 1)
+                event_post(EV_SPECIAL, (uint32_t)k);
+        h->held = s.keys;
+    }
 }
 
 /* ---- transfers -------------------------------------------------------------------- */
@@ -163,40 +201,76 @@ static void complete(struct usb_pipe *p, int code, int actual)
         kprintf("hid: %s: transfer error %d, stopping\n", h->dev->name, code);
         return;                                 /* re-armed only by replugging */
     }
-    if (h->keyboard)
+    if (h->own)
+        own_report(h, p->buf, actual);
+    else if (h->keyboard)
         keyboard_report(h, p->buf, actual);
     else
         mouse_report(h, p->buf, actual);
     xhci_submit(h->dev->hc, p);
 }
 
+/* What the device's own reports hold, if it is anything of use. */
+static struct hid_layout *own_layout(struct usb_device *d, struct usb_interface *f)
+{
+    int len = f->report_len ? MIN((int)f->report_len, 1024) : 0;
+    if (!len)
+        return NULL;
+    uint8_t *b = kzalloc((size_t)len);
+    struct hid_layout *l = kzalloc(sizeof *l);
+    int r = b && l ? usb_control(d, USB_DIR_IN | USB_TYPE_STD | USB_RCPT_IF, USB_REQ_GET_DESCRIPTOR,
+                                 USB_DT_REPORT << 8, f->number, b, (uint16_t)len) : E_NOMEM;
+    if (r > 0)
+        hid_layout_read(l, b, r);
+    kfree(b);
+    if (r <= 0 || !(l->mouse || l->keys)) {
+        kfree(l);
+        return NULL;
+    }
+    return l;
+}
+
 int hid_probe(struct usb_device *d, struct usb_interface *f)
 {
-    if (f->subclass != 1 || (f->protocol != 1 && f->protocol != 2))
+    bool boot = f->subclass == 1 && (f->protocol == 1 || f->protocol == 2);
+    struct hid_layout *own = boot && f->protocol == 1 ? NULL : own_layout(d, f);
+    if (own && boot && !own->mouse) {
+        kfree(own);
+        own = NULL;
+    }
+    if (!boot && !own)
         return E_NODEV;
     struct usb_endpoint *in = NULL;
     for (int i = 0; i < f->nep; i++)
         if ((f->ep[i].addr & 0x80) && (f->ep[i].attr & 3) == 3)
             in = &f->ep[i];
-    if (!in)
+    if (!in) {
+        kfree(own);
         return E_NODEV;
+    }
     int slot = -1;
     for (int i = 0; i < MAX_HID; i++)
         if (!hids[i]) {
             slot = i;
             break;
         }
-    if (slot < 0)
+    if (slot < 0) {
+        kfree(own);
         return E_NOSPC;
+    }
     struct hid *h = kzalloc(sizeof *h);
-    if (!h)
+    if (!h) {
+        kfree(own);
         return E_NOMEM;
+    }
     h->dev = d;
     h->iface = f->number;
-    h->keyboard = f->protocol == 1;
+    h->own = own;
+    h->keyboard = boot && f->protocol == 1;
+    h->mouse = own ? own->mouse : !h->keyboard;
 
     uint8_t rt = USB_TYPE_CLASS | USB_RCPT_IF;
-    int r = usb_control(d, rt, HID_SET_PROTOCOL, 0, f->number, NULL, 0);   /* 0 = boot */
+    int r = !boot ? 0 : usb_control(d, rt, HID_SET_PROTOCOL, own ? 1 : 0, f->number, NULL, 0);   /* 0 = boot, 1 = its own */
     if (r < 0)
         kprintf("hid: %s: SET_PROTOCOL failed (%d), trying anyway\n", d->name, r);
     /* Idle rate 0: report only on change (a STALL here is allowed). */
@@ -206,18 +280,25 @@ int hid_probe(struct usb_device *d, struct usb_interface *f)
     h->pipe.complete = complete;
     h->pipe.ctx = h;
     if ((r = xhci_open_pipe(d->hc, &h->pipe, in)) || (r = xhci_submit(d->hc, &h->pipe))) {
+        kfree(own);
         kfree(h);
         return r;
     }
     if (h->keyboard) {
         h->led_pending = true;                  /* all LEDs off */
         nkbd++;
-    } else {
+    } else if (h->mouse) {
         nmouse++;
     }
     hids[slot] = h;
     kprintf("hid: %s: %s ready (endpoint 0x%02x, every %d ms)\n", d->name,
-            h->keyboard ? "keyboard" : "mouse", in->addr, in->interval);
+            h->keyboard ? "keyboard" : h->mouse ? "mouse" : "special keys", in->addr, in->interval);
+    if (h->mouse && own)
+        for (int i = 0; i < own->n; i++)
+            if (own->f[i].what == HF_WHEEL) {
+                kprintf("hid: %s: it has a wheel\n", d->name);
+                break;
+            }
     return 0;
 }
 
@@ -227,8 +308,9 @@ void hid_disconnect(struct usb_device *d)
         if (hids[i] && hids[i]->dev == d) {
             if (hids[i]->keyboard)
                 nkbd--;
-            else
+            else if (hids[i]->mouse)
                 nmouse--;
+            kfree(hids[i]->own);
             kfree(hids[i]);
             hids[i] = NULL;
         }

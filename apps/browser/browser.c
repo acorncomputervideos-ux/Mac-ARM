@@ -3763,6 +3763,11 @@ int main(void)
         for (int i = 0; i < (int)ARRAY_SIZE(jobs); i++)
             busy = busy || F_BUSY(&jobs[i].f);
         bool ev = WaitNextEvent(everyEvent, &e, busy ? 1 : moving ? 2 : 6, 0);
+        int turned = NFTakeWheel(0);            /* the mouse's wheel (1.0) */
+        if (turned) {
+            SetPort(win);
+            scroll_to(scroll + turned * 80);
+        }
         if (loading())
             step_load();
         step_save();

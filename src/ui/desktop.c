@@ -41,6 +41,7 @@
 #include "mmio.h"
 #include "timer.h"
 #include "events.h"
+#include "hidreport.h"
 #include "toolbox/desktopdb.h"
 #include "toolbox/toolbox.h"
 #include "toolbox/quickdraw.h"
@@ -100,6 +101,10 @@ static int last_click_icon = SEL_NONE;
 static uint32_t last_click_when;
 
 /* menu IDs and item numbers (tools/mkrom.py) */
+/* The last click was on the desktop, not in a window: Clean Up means the
+ * desktop then, even with a window open (1.0). */
+static bool desk_clicked;
+
 enum { MENU_APPLE = 128, MENU_FILE, MENU_EDIT, MENU_VIEW, MENU_SPECIAL, MENU_HELP };
 enum { I_BALLOONS = 1 };                        /* Help menu */
 enum { MENU_LABEL = 134, I_LABEL_NONE = 1, I_LABEL_FIRST = 3 };   /* Label (0.72): item - 2 = colour */
@@ -842,6 +847,7 @@ static void panel_back(void)
 
 static void open_kind(int kind)
 {
+    desk_clicked = false;
     if (!wins[kind]) {
         wins[kind] = GetNewCWindow((int16_t)(128 + kind), 0, kFirstWindowOfClass);
         if (wins[kind]) {
@@ -1929,6 +1935,14 @@ static void adjust_menus(void)
     }
     MenuHandle v = GetMenuHandle(MENU_VIEW);
     if (v) {
+        bool win = kind_of(FrontWindow()) == WIN_FILES && !desk_clicked;
+        Str255 cu;
+        c2pstr_copy(cu, win ? "Clean Up Window" : "Clean Up Desktop");
+        SetMenuItemText(v, I_CLEAN_UP, cu);
+        if (win && files_get_view() != FILES_ICONS)
+            DisableItem(v, I_CLEAN_UP);         /* a list is always tidy */
+        else
+            EnableItem(v, I_CLEAN_UP);
         CheckItem(v, I_AS_ICONS, files_get_view() == FILES_ICONS);
         CheckItem(v, I_AS_LIST, files_get_view() == FILES_LIST);
         if (kind_of(FrontWindow()) == WIN_FILES && files_has_selection())
@@ -2129,7 +2143,7 @@ static void do_command(int32_t choice)
             peek();
         } else if (item == I_CLEAN_UP) {
             WindowPtr fw = FrontWindow();
-            if (fw && kind_of(fw) == WIN_FILES) {
+            if (fw && kind_of(fw) == WIN_FILES && !desk_clicked) {
                 files_clean_up(outer_of(fw));
                 sync_controls(WIN_FILES);
                 refresh(WIN_FILES);
@@ -3524,6 +3538,7 @@ static void desk_marquee(Point start, bool extend)
 
 static void desk_click(const EventRecord *e)
 {
+    desk_clicked = true;
     int strip = ctlstrip_hit(e->where.h, e->where.v);
     if (strip != STRIP_NONE) {
         strip_click(strip, e);
@@ -3614,6 +3629,8 @@ static void do_mouse_down(const EventRecord *e)
 {
     WindowPtr w;
     int part = FindWindow(e->where, &w);
+    if (part != inMenuBar)
+        desk_clicked = false;                   /* desk_click says otherwise */
     if (wins[WIN_DRAWER] && part != inMenuBar && w != wins[WIN_DRAWER]) {
         bool tab = part == inDesk && drawers_hit(e->where.h, e->where.v) >= 0;
         close_drawer(!tab);                     /* a click anywhere else puts the drawer away */
@@ -3860,6 +3877,41 @@ static void dispatch(const EventRecord *e)
     }
 }
 
+/* The power, sleep and volume keys (1.0). */
+static void special_keys(void)
+{
+    static bool asking;                         /* the Shut Down alert is up already */
+    int k = eventsrc_take_special();
+    if (k == HK_LOUDER || k == HK_SOFTER || k == HK_MUTE) {
+        static int before = 50;
+        int v = soundpanel_volume();
+        if (k != HK_MUTE)
+            v = MAX(0, MIN(100, v + (k == HK_LOUDER ? 10 : -10)));
+        else if (v)
+            before = v, v = 0;
+        else
+            v = before;
+        soundpanel_set_volume(v);
+        if (wins[WIN_SOUND])
+            refresh(WIN_SOUND);
+        snd_ui(SND_UI_MENU);
+    } else if ((k == HK_POWER || k == HK_SLEEP) && !asking) {
+        asking = true;
+        proc_bring_front(0);
+        do_command((int32_t)MENU_SPECIAL << 16 | (k == HK_POWER ? I_SHUTDOWN : I_SLEEP));
+        asking = false;
+    }
+}
+
+/* The mouse's wheel over one of the desktop's own windows (1.0). */
+static void wheel_turned(void)
+{
+    WindowPtr w;
+    int n = NFTakeWheel(&w), kind = n ? kind_of(w) : 0;
+    if (kind == WIN_FILES || kind == WIN_TEXT)
+        scroll_by(kind, kind == WIN_FILES && files_get_view() == FILES_ICONS ? n : n * 3, 0);
+}
+
 /* Work done between events: the demo's progress, the desktop database's
  * scan (about 10 ms at a time) and the clock. */
 /* What a help balloon says about the place (gx, gy), or false. */
@@ -4022,6 +4074,8 @@ static void idle(void)
         if (ctlstrip_changed())
             repaint_strip(R(0, 0, 0, 0));
     }
+    special_keys();
+    wheel_turned();
     if (eventsrc_take_force_quit()) {           /* Command-Option-Escape, in whatever program */
         forcequit_opening();
         proc_bring_front(0);

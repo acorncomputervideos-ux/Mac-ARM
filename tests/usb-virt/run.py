@@ -11,7 +11,7 @@ through the QEMU monitor; the harness prints each kernel event as
 """
 import os, socket, subprocess, sys, tempfile, time
 
-EV_MOUSE_DOWN, EV_MOUSE_UP, EV_KEY_DOWN, EV_MOUSE_MOVED = 1, 2, 3, 16
+EV_MOUSE_DOWN, EV_MOUSE_UP, EV_KEY_DOWN, EV_MOUSE_MOVED, EV_WHEEL = 1, 2, 3, 16, 18
 
 def main():
     elf = sys.argv[1]
@@ -120,6 +120,14 @@ def main():
         check((dx, dy) == (25, -7), "mouse motion sums to (25, -7): got (%d, %d)" % (dx, dy))
         clicks = [(w, m) for w, m in ev if w in (EV_MOUSE_DOWN, EV_MOUSE_UP)]
         check(clicks == [(EV_MOUSE_DOWN, 1), (EV_MOUSE_UP, 1)], "button down then up: %r" % clicks)
+
+        check("it has a wheel" in log, "the mouse's own reports are used, for its wheel")
+        mark = len(log)
+        hmp("mouse_move 0 0 1")
+        hmp("mouse_move 0 0 -1")
+        hmp("mouse_move 0 0 -1")
+        turns = [m - (1 << 32 if m >> 31 else 0) for w, m in events(mark) if w == EV_WHEEL]
+        check([abs(t) for t in turns] == [1, 1, 1] and turns[0] == -turns[1] == -turns[2], "the wheel: %r" % turns)
 
         mark = len(log)
         hmp("device_del mouse", 1.0)

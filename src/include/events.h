@@ -13,6 +13,8 @@ enum event_what {
     EV_APP = 15,           /* message: application-defined (app4Evt)   */
     EV_MOUSE_MOVED = 16,   /* message: dx (low 16 bits), dy (high), signed */
     EV_MODIFIERS = 17,     /* message: USB modifier byte (MOD_* bits), when it changes */
+    EV_WHEEL = 18,         /* message: notches, signed: above 0 away from the hand (up) */
+    EV_SPECIAL = 19,       /* message: a key such as power or volume, HK_* (hidreport.h) */
 };
 
 struct event {

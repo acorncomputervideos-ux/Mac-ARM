@@ -29,6 +29,7 @@ struct app {
     bool (*event)(const EventRecord *e);       /* first look at each event; true: dealt with */
     void (*redrawn)(void);              /* the canvas has just been copied to the window */
     Rect hole;                          /* a part of the window the canvas is never copied to */
+    void (*wheel)(int x, int y, int n); /* the mouse's wheel: n notches, above 0 down the page (1.0) */
 };
 static struct app *app;
 static WindowPtr app_win;
@@ -414,6 +415,13 @@ static int app_run(struct app *a)
         EventRecord e;
         uint32_t gone = TickCount() - last, wait = !a->period ? 30 : gone >= (uint32_t)a->period ? 0 : (uint32_t)a->period - gone;
         bool ev = WaitNextEvent(everyEvent, &e, MAX(wait, 1u), 0);
+        int turned = a->wheel ? NFTakeWheel(0) : 0;
+        if (turned) {
+            SetPort(app_win);
+            Point p;
+            GetMouse(&p);
+            a->wheel(p.h, p.v, turned);
+        }
         if (a->tick && a->period && TickCount() - last >= (uint32_t)a->period) {
             last = TickCount();
             if (a->background || app_win == FrontWindow())

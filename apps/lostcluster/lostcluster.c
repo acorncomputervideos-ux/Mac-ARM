@@ -630,9 +630,17 @@ static void start(void)
     say_it();
 }
 
+static void wheel(int x, int y, int n)          /* the mouse's wheel (1.0) */
+{
+    (void)x, (void)y;
+    scroll -= n * 60;                           /* measured from the end; draw keeps it in bounds */
+    app_dirty = true;
+}
+
 int main(void)
 {
     static struct app a = { "Lost Cluster", FOUR_CC('N', 'f', 'L', 'c'), W, H, 15, false, start, tick, draw, press, drag, release,
                             key, menus, command, NULL, closing, NULL, NULL, NULL, { 0, 0, 0, 0 } };
+    a.wheel = wheel;
     return app_run(&a);
 }

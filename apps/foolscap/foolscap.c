@@ -1279,9 +1279,18 @@ static void start(void)
     start_again();
 }
 
+static void wheel(int x, int y, int n)          /* the mouse's wheel (1.0) */
+{
+    (void)x, (void)y;
+    scroll += n * 60;
+    keep_scroll();
+    app_dirty = true;
+}
+
 int main(void)
 {
     static struct app a = { .name = "Foolscap", .creator = FOUR_CC('N', 'f', 'F', 'c'), .w = W, .h = H, .period = 4, .start = start, .tick = tick, .draw = draw,
                             .press = press, .drag = drag, .release = release, .key = key, .menus = menus, .command = command, .open = open_spec, .close = may_leave, .button = button };
+    a.wheel = wheel;
     return app_run(&a);
 }

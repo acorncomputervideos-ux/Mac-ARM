@@ -1433,10 +1433,19 @@ static bool close_up(void)
     return true;
 }
 
+static void wheel(int x, int y, int n)          /* the mouse's wheel (1.0) */
+{
+    if (view == V_MAIL && x >= X && y >= BAR && y < BAR + LISTH)
+        list_top = MAX(0, MIN(list_top + n * 2, rows - (LISTH - 20) / ROW)), app_dirty = true;
+    else if (view == V_MAIL || view == V_WRITE)
+        sh_scroll(sheet(), n * 3 * SH_LINE);
+}
+
 int main(void)
 {
     static struct app a = { .name = "Letterbox", .creator = FOUR_CC('N', 'f', 'L', 't'), .w = W, .h = H, .period = 2, .background = true,
                             .start = start, .tick = tick, .draw = draw, .press = press, .drag = drag, .release = release, .key = key,
                             .menus = menus, .command = command, .close = close_up, .button = button };
+    a.wheel = wheel;
     return app_run(&a);
 }

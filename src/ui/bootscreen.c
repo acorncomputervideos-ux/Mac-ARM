@@ -12,6 +12,7 @@
  *   what has started, left to right
  */
 #include "gfx/gfx.h"
+#include "mmio.h"
 #include "kprintf.h"
 #include "sched.h"
 #include "storage.h"
@@ -598,6 +599,22 @@ void bootscreen_installing(int done, int total)
     gfx_present();
 }
 
+/* Off: a reset with the boot partition set to 63, which tells the
+ * Raspberry Pi's firmware not to start again but to switch off (as Linux
+ * does it). On a Raspberry Pi 400 its power key then starts it. */
+static void power_off(void) __attribute__((noreturn));
+static void power_off(void)
+{
+    const uint32_t PM = 0x100000, RSTC = PM + 0x1c, RSTS = PM + 0x20, WDOG = PM + 0x24, PASS = 0x5a000000;
+    kprintf("Switching off.\n");
+    thread_sleep_ms(50);
+    mmio_write(RSTS, PASS | (mmio_read(RSTS) & 0xfffaaau) | 0x555);
+    mmio_write(WDOG, PASS | 10);
+    mmio_write(RSTC, PASS | (mmio_read(RSTC) & ~0x30u) | 0x20);
+    for (;;)
+        __asm__ volatile("wfe");
+}
+
 void bootscreen_goodbye(void)
 {
     const struct boot_image *lk = &boot_lockup;
@@ -622,7 +639,7 @@ void bootscreen_goodbye(void)
         sc = 2;
     int x0 = (w - 32 * sc) / 2, y0 = h / 2 - 32 * sc + 10;
     const char *msg = "It is now safe to switch off your computer.";
-    const char *sub = "Ninefold OS " NINEFOLD_VERSION;
+    const char *sub = "The power key starts it again: Fn and F10 on a Raspberry Pi 400.";
     int msg_y = y0 + 32 * sc + 34;
     stars(y0 - 80, msg_y + 50);
     moon(w * 4 / 5, h / 5, (w < h ? w : h) / 28);
@@ -633,11 +650,11 @@ void bootscreen_goodbye(void)
     gfx_present();
     kprintf("%s\n", msg);
 
-    /* Z's rise from the corner of the screen, one after another, for as
-     * long as the power stays on. */
+    /* Z's rise from the corner of the screen, one after another, until
+     * the power goes off. */
     int zx = x0 + 27 * sc, zy = y0 + 4 * sc;
     rect_t area = R(zx, zy - 22 * sc, 18 * sc, 24 * sc);
-    for (uint32_t frame = 0;; frame++) {
+    for (uint32_t frame = 0; frame < 210; frame++) {        /* 7 seconds */
         uint64_t t = timer_us();
         for (int y = area.y; y < area.y + area.h; y++)
             gfx_fill(R(area.x, y, area.w, 1), night_at(0, y));
@@ -654,4 +671,5 @@ void bootscreen_goodbye(void)
         while (timer_us() - t < 33000)
             ;
     }
+    power_off();
 }

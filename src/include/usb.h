@@ -33,6 +33,7 @@ enum { USB_FULL = 1, USB_LOW = 2, USB_HIGH = 3, USB_SUPER = 4 };
 #define USB_DT_INTERFACE 4
 #define USB_DT_ENDPOINT  5
 #define USB_DT_HID       0x21
+#define USB_DT_REPORT    0x22
 #define USB_DT_HUB       0x29
 #define USB_DT_SS_HUB    0x2A
 
@@ -66,6 +67,7 @@ struct usb_endpoint {
 struct usb_interface {
     uint8_t number, cls, subclass, protocol;
     int nep;
+    uint16_t report_len;            /* HID: how long its report descriptor is */
     struct usb_endpoint ep[4];
 };
 

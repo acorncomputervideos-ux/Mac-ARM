@@ -348,8 +348,19 @@ static void start(void)
 }
 static bool closing(void) { return may_leave(); }
 
+static void wheel(int x, int y, int n)          /* the mouse's wheel (1.0) */
+{
+    (void)x, (void)y;
+    for (int i = 0; see.screen != S_LIVE && i < nhot; i++)
+        if (hot[i].id == I_SCROLL && (hot[i].arg < 0) == (n < 0)) {
+            act(I_SCROLL, n);
+            break;
+        }
+}
+
 int main(void)
 {
     static struct app a = { "Dunfermline Manager", FOUR_CC('N', 'f', 'D', 'f'), PW, PH, 3, false, start, tick, draw, press, drag, release, key, menus, command, open_game, closing };
+    a.wheel = wheel;
     return app_run(&a);
 }

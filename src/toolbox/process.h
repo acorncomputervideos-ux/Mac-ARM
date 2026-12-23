@@ -79,6 +79,7 @@ void proc_nm_alert_done(int id);
 /* Around an alert the desktop shows over another program: it gets the
  * keys, and answering it leaves that program in front. */
 void proc_notice_up(bool up);
+void proc_wheel(int up);                    /* the mouse's wheel turned (1.0) */
 const uint8_t *proc_nm_icon(void);
 /* The Finder's Apple events (8k), from applications. After WaitNextEvent
  * gave it a kHighLevelEvent: the event's class and ID, and the paths of

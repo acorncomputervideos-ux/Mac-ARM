@@ -493,9 +493,16 @@ static void start(void)
     memset(slot_of, 0xff, sizeof slot_of);
 }
 
+static void wheel(int x, int y, int n)          /* the mouse's wheel (1.0) */
+{
+    (void)x, (void)y;
+    key(n < 0 ? 28 : 29, 0, 0);
+}
+
 int main(void)
 {
     static struct app a = { "Lightbox", FOUR_CC('N', 'f', 'L', 'x'), W, H, 2, false, start, tick, draw, press, drag, NULL,
                             key, menus, command, open_spec, NULL, button, event, NULL, { 0, 0, 0, 0 } };
+    a.wheel = wheel;
     return app_run(&a);
 }

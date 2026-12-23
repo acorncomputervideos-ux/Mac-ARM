@@ -1126,10 +1126,18 @@ static bool close_up(void)
     return true;
 }
 
+static void wheel(int x, int y, int n)          /* the mouse's wheel (1.0) */
+{
+    (void)x, (void)y;
+    if (view == 0)
+        scroll -= n * 48, app_dirty = true;      /* measured from the end; draw keeps it in bounds */
+}
+
 int main(void)
 {
     static struct app a = { .name = "Tin Cans", .creator = FOUR_CC('N', 'f', 'T', 'c'), .w = W, .h = H, .period = 2, .background = true,
                             .start = start, .tick = tick, .draw = draw, .press = press, .drag = drag, .release = release, .key = key,
                             .menus = menus, .command = command, .close = close_up, .button = button };
+    a.wheel = wheel;
     return app_run(&a);
 }

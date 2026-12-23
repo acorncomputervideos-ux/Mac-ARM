@@ -1062,9 +1062,17 @@ static void start(void)
         start_again();
 }
 
+static void wheel(int x, int y, int n)          /* the mouse's wheel (1.0) */
+{
+    (void)x, (void)y;
+    top = MAX(0, MIN(top + n * 3, TL_ROWS - GH / ROW));
+    app_dirty = true;
+}
+
 int main(void)
 {
     static struct app a = { .name = "Ledger", .creator = FOUR_CC('N', 'f', 'L', 'g'), .w = W, .h = H, .start = start, .draw = draw, .press = press, .drag = drag,
                             .release = release, .key = key, .menus = menus, .command = command, .open = open_spec, .close = may_leave, .button = button };
+    a.wheel = wheel;
     return app_run(&a);
 }

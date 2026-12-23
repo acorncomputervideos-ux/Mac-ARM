@@ -5,3 +5,4 @@
 void eventsrc_init(int screen_w, int screen_h);
 /* Command-Option-Escape since the last call? */
 bool eventsrc_take_force_quit(void);
+int eventsrc_take_special(void);         /* power, sleep, volume keys: HK_* (hidreport.h) or 0 */

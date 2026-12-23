@@ -703,9 +703,11 @@ const uint8_t *proc_nm_icon(void)
  * under it would leave bits of it behind. One that plays music goes on. */
 static int outliner = -1;
 
+static void wheel_ended(int p);
 static void reap(int p)
 {
     struct process *pr = &procs[p];
+    wheel_ended(p);
     if (outliner == p) {                        /* it went while dragging */
         wm_outlining = 0;
         outliner = -1;
@@ -1283,6 +1285,95 @@ bool proc_ask_quit(int p)
     return ok;
 }
 
+/* ---- the mouse's wheel (1.0) ----
+ * It turns what the pointer is over. Programs that know wheels take the
+ * notches with NFTakeWheel. For the rest, 68k and PowerPC programs among
+ * them, it clicks the arrows of the window's upright scroll bar, as the
+ * drivers of a Mac's wheel mice did. */
+static struct { bool knows, nudge; int n; WindowPtr w; } wheel[MAX_PROCESSES];
+
+int16_t NFTakeWheel(uint32_t *w)
+{
+    int p = asker(), n = wheel[p].n;
+    wheel[p].knows = true;
+    wheel[p].n = 0;
+    if (w)
+        *w = n ? wheel[p].w : 0;
+    return (int16_t)n;
+}
+
+static bool nudged(bool take)
+{
+    int p = asker();
+    bool r = wheel[p].nudge;
+    if (take)
+        wheel[p].nudge = false;
+    return r;
+}
+
+void proc_wheel(int up)
+{
+    WindowPtr w = 0;
+    Point m = em_mouse();
+    if (!up || em_button() || mm_selecting())
+        return;
+    int part = FindWindowPart(m, &w);
+    if (!w || part == inMenuBar || part == inDesk || IsWindowCollapsed(w))
+        return;
+    int p = owner_of(w);
+    if (p < 0 || p >= MAX_PROCESSES || !procs[p].used || procs[p].done)
+        return;
+    if (wheel[p].knows && !(p == 0 && notice_up)) {
+        if (wheel[p].w != w)
+            wheel[p].n = 0;
+        wheel[p].w = w;
+        wheel[p].n = MAX(-50, MIN(50, wheel[p].n - up));
+        wheel[p].nudge = true;
+        return;
+    }
+    if (p != front || !rd8(w + wHilited))
+        return;
+    ControlHandle best = 0;                     /* the bar nearest to the pointer, on its right if there is one */
+    Rect br = { 0 };
+    int far = 1 << 30;
+    Point c = m;
+    GrafPtr save;
+    GetPort(&save);
+    SetPort(w);
+    GlobalToLocal(&c);
+    for (ControlHandle h = rd32(w + wControlList); h; h = rd32(deref(h) + contrlNextControl)) {
+        Rect r;
+        GetControlBounds(h, &r);
+        int def = (int)rd32(deref(h) + contrlDefProc);
+        if ((def != scrollBarProc && def != kControlScrollBarProc && def != kControlScrollBarLiveProc) || !rd8(deref(h) + contrlVis) || rd8(deref(h) + contrlHilite) == 255 ||
+            r.bottom - r.top <= r.right - r.left || GetControlMaximum(h) <= GetControlMinimum(h))
+            continue;
+        int d = (c.h > r.right ? 5000 + c.h - r.right : r.left > c.h ? r.left - c.h : 0) +
+                (c.v < r.top ? 2 * (r.top - c.v) : c.v > r.bottom ? 2 * (c.v - r.bottom) : 0);
+        if (d < far)
+            best = h, br = r, far = d;
+    }
+    Point a = { (int16_t)(up > 0 ? br.top + 7 : br.bottom - 7), (int16_t)((br.left + br.right) / 2) };
+    LocalToGlobal(&a);
+    SetPort(save);
+    if (best)
+        for (int n = MIN(up < 0 ? -up : up, 4) * 3; n > 0 && em_queued() < 20; n--)
+            em_input_click_at(a);
+}
+
+static void wheel_ended(int p) { memset(&wheel[p], 0, sizeof wheel[p]); }
+
+/* The collapse box of any program's window. */
+static bool system_click(const EventRecord *e)
+{
+    WindowPtr w = 0;
+    if (mm_selecting() || FindWindowPart(e->where, &w) != inCollapseBox || !w)
+        return false;
+    if (TrackBox(w, e->where, inCollapseBox))
+        CollapseWindow(w, !IsWindowCollapsed(w));
+    return true;
+}
+
 /* ---- the outside ---- */
 void proc_init(void)
 {
@@ -1298,6 +1389,8 @@ void proc_init(void)
     em_hooks.wait = proc_wait;
     em_hooks.accept = accept;
     em_hooks.taken = taken;
+    em_hooks.system_click = system_click;
+    em_hooks.nudged = nudged;
     em_hooks.high_level = high_level;
     wm_hooks.created = win_created;
     wm_hooks.closed = win_closed;

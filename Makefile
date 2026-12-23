@@ -78,6 +78,9 @@ $(BUILD)/apps/Oompah.elf: apps/oompah/tune.h apps/oompah/synth.h apps/oompah/ban
 $(eval $(call nf_app,Nimby,apps/nimby/nimby.c,apps/nimby/resources.py))
 $(BUILD)/apps/Nimby.elf: apps/nimby/city.h apps/nimby/view.h
 $(BUILD)/apps/Nimby: apps/nimby/art.py $(wildcard art/towns/*.nim)
+$(eval $(call nf_app,Dunfermline,apps/dunfermline/dunfermline.c,apps/dunfermline/resources.py))
+$(BUILD)/apps/Dunfermline.elf: $(wildcard apps/dunfermline/*.h)
+$(BUILD)/apps/Dunfermline: apps/dunfermline/art.py apps/dunfermline/data.py $(wildcard art/football/*.txt) $(wildcard third_party/fonts/ninefold-grotesque-*b.bdf)
 $(eval $(call nf_app,Ledger,apps/ledger/ledger.c,apps/ledger/resources.py))
 $(BUILD)/apps/Ledger.elf: apps/ledger/sheet.h apps/common/letters.h
 $(eval $(call nf_app,Letterbox,apps/letterbox/letterbox.c,apps/letterbox/resources.py))
@@ -96,6 +99,7 @@ $(eval $(call nf_app,TinCans,apps/tincans/tincans.c,apps/tincans/resources.py))
 $(eval $(call nf_app,Shoebox,apps/shoebox/shoebox.c,apps/shoebox/resources.py))
 # programs whose names on the card have a space
 TITLE_NightFair := Night Fair
+TITLE_Dunfermline := Dunfermline Manager
 TITLE_PaperWings := Paper Wings
 TITLE_NineGreens := Nine Greens
 TITLE_LostCluster := Lost Cluster
@@ -105,7 +109,7 @@ TITLE_TinCans := Tin Cans
 TEST_FOLDER := Applications/Test Programs
 folder = $(if $(filter $(R68_APPS) $(BUILD)/apps68k/Hello68k %/Hello68k,$(1)),$(TEST_FOLDER),Applications)
 title = $(or $(TITLE_$(notdir $(1))),$(notdir $(1)))
-COMMON_APPS := Nimby Oompah Galley Foolscap Ledger PaperWings Letterbox Chess Paintbox Patience Parrot Lightbox Daybook Gauges Unpacker NightFair NineGreens LostCluster TinCans Shoebox
+COMMON_APPS := Dunfermline Nimby Oompah Galley Foolscap Ledger PaperWings Letterbox Chess Paintbox Patience Parrot Lightbox Daybook Gauges Unpacker NightFair NineGreens LostCluster TinCans Shoebox
 $(BUILD)/apps/Shoebox.elf: apps/shoebox/core.c apps/shoebox/core.h apps/shoebox/script.c apps/shoebox/art.h
 $(BUILD)/apps/Daybook.elf: src/toolbox/agenda.h
 $(BUILD)/apps/LostCluster.elf: apps/lostcluster/story.h
@@ -409,6 +413,10 @@ test: $(TEST_NEEDS)
 	$(HOSTCC) -std=gnu11 -O2 -g -Wall -Wextra -Wno-parentheses -fsanitize=address,undefined -fno-sanitize-recover=undefined -I. tests/host/nimby_look.c -o $(BUILD)/tests/nimby_look
 	python3 apps/nimby/art.py $(BUILD)/tests/nimby.bin
 	$(BUILD)/tests/nimby_look $(BUILD)/tests/nimby.bin art/towns/Edwinton.nim
+	@# Dunfermline Manager: seasons played, saved, damaged; then every screen, with things pressed at random
+	python3 apps/dunfermline/art.py $(BUILD)/tests/dunfermline.bin
+	$(HOSTCC) -std=gnu11 -O2 -g -Wall -Wextra -Wno-parentheses -fsanitize=address,undefined -fno-sanitize-recover=undefined -I. tests/host/dunfermline_look.c -o $(BUILD)/tests/dunfermline_look
+	$(BUILD)/tests/dunfermline_look $(BUILD)/tests/dunfermline.bin
 	@# spelling: the words, what is suggested for common slips, damaged lists
 	$(HOSTCC) -std=gnu11 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined -Isrc -Isrc/include tests/host/test_wordlist.c src/toolbox/wordlist.c -o $(BUILD)/tests/test_wordlist
 	python3 tools/mkwords.py pack third_party/words/words.txt $(BUILD)/tests/Dictionary

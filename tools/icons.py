@@ -15,6 +15,7 @@ gradients and a soft shadow, then encoded at every depth.
 
     icons.py preview OUT.ppm      all icons side by side, for looking at
 """
+import math
 import struct
 import sys
 
@@ -957,6 +958,40 @@ def nimby_app():
 def nimby_document():
     c = document()
     nimby_town(c, 16, 22, 0.6)
+    return c
+
+
+def football(c, x, y, r):
+    """A football of the old black and white kind; (x, y): its middle."""
+    c.ellipse(x, y, r, r, WHITE, INK, w=1.0)
+    c.poly([(x + r * .36 * math.sin(a), y - r * .36 * math.cos(a)) for a in (i * math.tau / 5 for i in range(5))], INK)
+    for i in range(5):
+        a = i * math.tau / 5
+        c.line([(x + r * .36 * math.sin(a), y - r * .36 * math.cos(a)), (x + r * .7 * math.sin(a), y - r * .7 * math.cos(a))], INK, .8)
+        c.poly([(x + r * k * math.sin(a + d), y - r * k * math.cos(a + d)) for k, d in ((.66, 0), (.84, -.34), (.95, -.24), (.95, .24), (.84, .34))], INK)
+
+
+def dunfermline_shirt(c, x, y, s):
+    """A shirt in black and white stripes; (x, y): the middle of its collar."""
+    body = [(-4, 0), (4, 0), (12, 4.4), (9.2, 10.4), (6.6, 9), (6.6, 22), (-6.6, 22), (-6.6, 9), (-9.2, 10.4), (-12, 4.4)]
+    c.poly([(x + a * s, y + b * s) for a, b in body], WHITE, INK, w=1.0)
+    for a in (-4.6, 0, 4.6):
+        c.poly([(x + (a - 1.2) * s, y + 1.4 * s), (x + (a + 1.2) * s, y + 1.4 * s), (x + (a + 1.2) * s, y + 21.6 * s), (x + (a - 1.2) * s, y + 21.6 * s)], INK)
+    c.poly([(x - 3 * s, y), (x + 3 * s, y), (x, y + 3.4 * s)], c8(196, 44, 44), INK, w=.6)
+
+
+def dunfermline_app():
+    """Dunfermline Manager: the shirt, and a ball at its foot."""
+    c = Art()
+    dunfermline_shirt(c, 14.5, 2.5, 1.1)
+    football(c, 23, 23, 7)
+    return c
+
+
+def dunfermline_document():
+    c = document()
+    dunfermline_shirt(c, 15.5, 9, 0.62)
+    football(c, 20.5, 21.5, 4.2)
     return c
 
 

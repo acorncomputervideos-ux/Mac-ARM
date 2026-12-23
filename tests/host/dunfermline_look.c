@@ -1,0 +1,111 @@
+/*
+ * What Dunfermline Manager shows, made on a PC. With OUT and some presses
+ * ("id:arg", or "go" for Continue, "match" to play what is on, "tN" for N
+ * ticks) a picture; without, everything there is pressed at random:
+ *   dunfermline_look ALL.bin [OUT.ppm [press ...]]
+ */
+#include <stdarg.h>
+#include <stdbool.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#define MIN(a, b) ((a) < (b) ? (a) : (b))
+#define MAX(a, b) ((a) > (b) ? (a) : (b))
+#define ABS(a) ((a) < 0 ? -(a) : (a))
+#define ksnprintf snprintf
+#pragma GCC diagnostic ignored "-Wunused-function"
+#pragma GCC diagnostic ignored "-Wformat-truncation"
+#include "apps/dunfermline/game.h"
+#include "apps/dunfermline/view.h"
+static void v_sound(int id) { if (id >= V_SOUNDS) abort(); }
+
+int main(int argc, char **argv)
+{
+    static uint8_t all[1 << 19];
+    FILE *f = argc > 1 ? fopen(argv[1], "rb") : 0;
+    int n = f ? (int)fread(all, 1, sizeof all, f) : 0;
+    if (n < 1000 || !f_data(all + le32(all), n - le32(all)))        /* the letters, then the clubs */
+        return puts("no data"), 1;
+    letters = all;
+    if (argc < 3) {
+        srand(5);
+        long presses = 0, seasons = 0, times[SCREENS] = { 0 };
+        draw_all();
+        for (int i = 0; i < (getenv("PRESSES") ? atoi(getenv("PRESSES")) : 6000); i++) {
+            if (see.screen == S_LIVE && kicked && !over && rand() % 5)
+                for (int k = 0; k < 40; k++)
+                    live_tick();
+            if (see.screen == S_LIVE && over && rand() % 2)
+                act(I_GO, 0);
+            draw_all();
+            times[see.screen]++;
+            if (!nhot)
+                return printf("nothing to press on page %d\n", see.screen), 1;
+            int h = rand() % nhot, year = W.year;
+            if (rand() % 40 == 0 && see.screen < NAVS && !see.deal)
+                act(I_GO, 0);
+            else if (hot[h].id == I_GO && see.screen < NAVS ? rand() % 9 == 0 : see.screen > S_AFTER || hot[h].id != I_NAV || rand() % 3 == 0)
+                act(hot[h].id, hot[h].arg);
+            if (see.screen == S_TEAM && f_trouble() && rand() % 3 == 0)
+                act(I_SET, 9);
+            if (f_trouble() && W.me != FREE && f_nsquad[W.me] < 15)
+                f_fill(W.me), f_index();
+            seasons += W.year > year, presses++;
+        }
+        for (int s = 0; s < SCREENS; s++)
+            if (!times[s])
+                return printf("page %d was never seen\n", s), 1;
+        f_seal();
+        if (!f_sound())
+            return puts("the game is spoilt"), 1;
+        printf("dunfermline: %ld things pressed, %ld summers\n", presses, seasons);
+        return 0;
+    }
+    int me = 0;
+    while (strcmp(club_[me].shortly, "Dunfermline"))
+        me++;
+    v_seed = 99;
+    see.begin_club = me;
+    f_new(20261996u, me, "Alex", "Marshall"), settle();
+    for (int i = 3; i < argc; i++) {
+        int id = 0, arg = 0;
+        draw_all();
+        if (!strcmp(argv[i], "go"))
+            act(I_GO, 0);
+        else if (!strcmp(argv[i], "title"))
+            see.screen = S_TITLE;
+        else if (!strcmp(argv[i], "match")) {
+            while (see.screen != S_LIVE) {
+                act(I_GO, 0);
+                if (see.screen == S_TEAM)
+                    act(I_SET, 9);
+            }
+            act(I_KICK, 0);
+        } else if (!strncmp(argv[i], "weeks", 5)) {
+            for (int k = 0; k < atoi(argv[i] + 5) || see.screen != S_NEWS; k++) {
+                act(I_GO, 0);
+                if (see.screen == S_LIVE)
+                    live_skip();
+                if (see.screen == S_TEAM)
+                    act(I_SET, 9);
+            }
+        } else if (!strncmp(argv[i], "until", 5)) {     /* until a move of that kind has reached its end */
+            for (int k = 0; k < 9000 && !(field_busy() && field.act[field.at].kind == atoi(argv[i] + 5) && field.t > 2); k++)
+                live_tick();
+        } else if (argv[i][0] == 't')
+            for (int k = 0; k < atoi(argv[i] + 1); k++)
+                live_tick();
+        else if (sscanf(argv[i], "%d:%d", &id, &arg) == 2)
+            act(id, arg);
+    }
+    draw_all();
+    f = fopen(argv[2], "wb");
+    fprintf(f, "P6 %d %d 255\n", (int)PW, (int)PH);
+    for (int i = 0; i < PW * PH; i++) {
+        uint32_t c = ((const uint32_t *)scr)[i];
+        fputc(c >> 16 & 255, f), fputc(c >> 8 & 255, f), fputc(c & 255, f);
+    }
+    fclose(f);
+    return 0;
+}

@@ -618,6 +618,12 @@ in points (A4 is 595 by 842), `NFPrintPage(pic)` adds a page that
 Printouts, or with no title throws the pages away. One program prints at a
 time.
 
+## Dunfermline Manager (0.992)
+
+**Dunfermline Manager** (`apps/dunfermline`) is a football manager's game:
+[DUNFERMLINE.md](DUNFERMLINE.md). It keeps its data in text files, packed into
+two resources when Ninefold is built, and draws every dot of its window itself.
+
 ## Nimby (0.991)
 
 **Nimby** (`apps/nimby`) is a city builder: [NIMBY.md](NIMBY.md). It is an

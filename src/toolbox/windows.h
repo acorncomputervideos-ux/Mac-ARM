@@ -121,6 +121,8 @@ struct wm_hooks {
     void (*created)(WindowPtr w);
     void (*closed)(WindowPtr w);
     bool (*mine)(WindowPtr w);
+    /* A window is about to appear with this frame (global coordinates). */
+    void (*showing)(const Rect *frame);
     int (*owner)(WindowPtr w);              /* its application, to link each one's windows */
 };
 extern struct wm_hooks wm_hooks;

@@ -106,6 +106,7 @@ bool files_icon_for(const char *path, const struct vfs_dirent *d, struct icon32 
 const char *files_shown_name(const struct vfs_dirent *d);   /* a name as the Finder shows it: no ".hqx", ".bin", ".as" */
 void files_put_away(void);                /* the selection in a Bin: back where it came from */
 int files_empty_bin(void);                /* 0 or the first error */
+bool files_selected_box(rect_t r, rect_t *box);    /* the selected icon, in the window */
 bool files_has_selection(void);           /* one or more items (R1d: any number) */
 void files_select_all(void);              /* Edit > Select All */
 /* Dragging a selection rectangle from an empty place: begin (false if

@@ -74,13 +74,11 @@ static bool may_leave(void)
     default: return false;
     }
 }
-static void open_game(const FSSpec *s)
+static void read_game(const FSSpec *s)
 {
     static struct world was;
     int16_t ref;
     int32_t n = sizeof W;
-    if (!may_leave())
-        return;
     if (FSpOpenDF(s, fsRdPerm, &ref) != noErr) {
         say("That game could not be opened.");
         return;
@@ -100,12 +98,20 @@ static void open_game(const FSSpec *s)
     set_title();
     app_dirty = true;
 }
+static void open_game(const FSSpec *s)  /* from the Finder */
+{
+    if (may_leave())
+        read_game(s);
+}
 static void ask_open(void)
 {
+    if (!may_leave())
+        return;
     StandardFileReply r;
-    StandardGetFile(NULL, -1, NULL, &r);
+    static const OSType ours[1] = { FOUR_CC('N', 'f', 'D', 'S') };
+    StandardGetFile(NULL, 1, ours, &r);
     if (r.sfGood)
-        open_game(&r.sfFile);
+        read_game(&r.sfFile);
 }
 static uint8_t *resource(OSType type, int32_t *n)
 {

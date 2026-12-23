@@ -23,6 +23,7 @@
  * Runs as a kernel thread pinned to core 0.
  */
 #include "version.h"
+#include "ui/zoom.h"
 #include "ui/bootscreen.h"
 #include "ui/desktop.h"
 #include "ui/art.h"
@@ -833,6 +834,7 @@ static void open_kind(int kind)
     }
     if (IsWindowCollapsed(w))
         CollapseWindow(w, false);
+    zoom_cancel();
     SelectWindow(w);
     inval_window(w);
 }
@@ -1434,6 +1436,7 @@ static void open_volume(void)
     char path[40];
     ksnprintf(path, sizeof path, "/%s", v->name);
     files_open(path);
+    zoom_from(icon_rect(SEL_SD));
     open_kind(WIN_FILES);
 }
 
@@ -1479,7 +1482,10 @@ static void open_web_browser(void)
     char path[96], why[120], msg[200];
     if (!web_browser_path(path, sizeof path))
         return;
+    if (!proc_running(path))
+        zoom_from(icon_rect(SEL_WEB));
     if (proc_open(path, NULL, why, sizeof why)) {
+        zoom_cancel();
         ksnprintf(msg, sizeof msg, "The Web Browser can't be opened: %s.", why);
         error_alert(msg);
     }
@@ -1629,6 +1635,7 @@ static void new_folder(void)
 }
 
 static void files_opened(int k);
+static void open_selection(void);
 static bool peek(void);
 static void open_desk_item(int k);
 static void bin_desk_item(int k);
@@ -1814,7 +1821,7 @@ static void do_command(int32_t choice)
             new_folder();
         } else if (item == I_OPEN) {
             if (kind_of(FrontWindow()) == WIN_FILES)
-                files_opened(files_open_selection());
+                open_selection();
             else if (selected_desk_item() >= 0)
                 open_desk_item(selected_desk_item());
             else
@@ -2049,6 +2056,18 @@ static void files_opened(int k)
     peeking = false;
     if (k == WIN_TEXT || k == WIN_PICTURE)
         open_viewer(k);
+}
+
+/* File > Open and its keys: what is selected, wherever the pointer is. */
+static void open_selection(void)
+{
+    rect_t b, f = outer_of(wins[WIN_FILES]);
+    Rect c;
+    if (files_selected_box(f, &b)) {
+        wm_content_rect(wins[WIN_FILES], &c);
+        zoom_from(R(c.left + b.x - (f.x + 6), c.top + b.y - (f.y + TITLE_H + 2), b.w, b.h));
+    }
+    files_opened(files_open_selection());
 }
 
 /* After a mouse-down at `p` (local to w): does the mouse move more than
@@ -2442,6 +2461,7 @@ static void open_desk_item(int k)
 {
     char path[340];
     enum win_kind kind;
+    zoom_from(icon_rect(SEL_DESK + k));
     if (!desk_path(k, path, sizeof path) || files_open_path(path, &kind))
         return;
     if (desk[k].dir)
@@ -3046,12 +3066,14 @@ static void desk_click(const EventRecord *e)
         char path[40];
         ksnprintf(path, sizeof path, "/%s", icon_volume(hit)->name);
         files_open(path);
+        zoom_from(icon_rect(hit));
         open_kind(WIN_FILES);
         update_title(WIN_FILES);
         refresh(WIN_FILES);
     }
     if (dbl && hit == SEL_BIN && vfs_volume_count()) {
         files_open_bin();
+        zoom_from(icon_rect(hit));
         open_kind(WIN_FILES);
         update_title(WIN_FILES);
         refresh(WIN_FILES);
@@ -3117,7 +3139,7 @@ static void do_key(const EventRecord *e)
     if ((e->modifiers & cmdKey) && in_files && (arrow == 2 || arrow == 3)) {
         if (arrow == 2 ? files_enclosing() : files_has_selection()) {
             if (arrow == 3)
-                files_opened(files_open_selection());           /* Command-Down: open */
+                open_selection();               /* Command-Down: open */
             sync_controls(WIN_FILES);
             refresh(WIN_FILES);
         }
@@ -3622,6 +3644,7 @@ static bool start_toolbox(void)
     mm_hooks.draw_app_icon = draw_app_icon;
     mm_hooks.right_margin = (int16_t)(136 + (eyes_on() ? EYES_W : 0));      /* the clock and the eyes */
     wm_hooks.paint_desk = paint_desk;
+    zoom_init();
     dm_hooks.other_event = dialog_event;
     dm_hooks.draw_icon = draw_dialog_icon;
     speak_init();

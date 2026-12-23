@@ -1538,6 +1538,14 @@ static int launch_68k(int p, const char *path, const char *doc, char *why, int w
 
 int proc_launch(const char *path, char *why, int why_cap) { return proc_open(path, NULL, why, why_cap); }
 
+bool proc_running(const char *path)
+{
+    for (int p = 1; p < MAX_PROCESSES; p++)
+        if (procs[p].used && !strcmp(procs[p].path, path))
+            return true;
+    return false;
+}
+
 int proc_open(const char *path, const char *doc, char *why, int why_cap)
 {
     char w[100];

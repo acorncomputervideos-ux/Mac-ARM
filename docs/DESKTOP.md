@@ -62,6 +62,15 @@ program's build name and its name in the menu, which may hold spaces
 written as colons: `KeyCaps:Key:Caps`. To add another item, add
 `apps/da/<name>.c` and `<name>.py` and put it in `DA_ITEMS`.
 
+## Opening (0.992)
+
+What is opened grows out of its icon: gray outlines fly from the icon to where
+the window will be, for about a quarter of a second, and the window appears.
+It is so for programs, documents, disks, the Bin and what the Launcher opens;
+a program that is running already only comes to the front. `src/ui/zoom.c`
+draws them; the Window Manager calls it just before it first shows a window
+(`wm_hooks.showing`), so 68k and PowerPC programs have it too.
+
 ## Aliases
 
 File > Make Alias (Command-M) makes "<name> alias" beside each selected

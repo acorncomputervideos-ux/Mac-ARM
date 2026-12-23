@@ -219,6 +219,11 @@ the SD card. There is no Linux underneath, and it is not SheepShaver.
 > Since 0.71 a stress test opens all 14 bundled programs together and
 > quits them, round after round, checking that memory comes back
 > ([docs/COMPAT.md](docs/COMPAT.md#many-programs-at-once-the-stress-test)).
+> New in 0.992: **Dunfermline Manager**, a football manager's game of 1996-97:
+> 202 clubs, the English and Scottish leagues and cups, and some 4,000 players
+> of the time ([docs/DUNFERMLINE.md](docs/DUNFERMLINE.md)). And what you open
+> flies out of its icon.
+>
 > New in 0.991: **Nimby**, a pixel-art city builder ([docs/NIMBY.md](docs/NIMBY.md));
 > a **Control Strip** with twelve buttons and new pictures
 > ([docs/DESKTOP.md](docs/DESKTOP.md#control-strip)); a new hard disk icon.

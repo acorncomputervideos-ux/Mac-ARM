@@ -414,9 +414,12 @@ test: $(TEST_NEEDS)
 	python3 apps/nimby/art.py $(BUILD)/tests/nimby.bin
 	$(BUILD)/tests/nimby_look $(BUILD)/tests/nimby.bin art/towns/Edwinton.nim
 	@# Dunfermline Manager: seasons played, saved, damaged; then every screen, with things pressed at random
+	python3 apps/dunfermline/data.py $(BUILD)/tests/dunfermline_data.bin
+	$(HOSTCC) -std=gnu11 -O2 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined -I. tests/host/test_dunfermline.c -o $(BUILD)/tests/test_dunfermline
+	$(BUILD)/tests/test_dunfermline $(BUILD)/tests/dunfermline_data.bin 4 3
 	python3 apps/dunfermline/art.py $(BUILD)/tests/dunfermline.bin
 	$(HOSTCC) -std=gnu11 -O2 -g -Wall -Wextra -Wno-parentheses -fsanitize=address,undefined -fno-sanitize-recover=undefined -I. tests/host/dunfermline_look.c -o $(BUILD)/tests/dunfermline_look
-	$(BUILD)/tests/dunfermline_look $(BUILD)/tests/dunfermline.bin
+	PRESSES=3000 $(BUILD)/tests/dunfermline_look $(BUILD)/tests/dunfermline.bin
 	@# spelling: the words, what is suggested for common slips, damaged lists
 	$(HOSTCC) -std=gnu11 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined -Isrc -Isrc/include tests/host/test_wordlist.c src/toolbox/wordlist.c -o $(BUILD)/tests/test_wordlist
 	python3 tools/mkwords.py pack third_party/words/words.txt $(BUILD)/tests/Dictionary

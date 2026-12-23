@@ -55,6 +55,7 @@ uint64_t proc_time(int p);               /* microseconds of processor time it ha
 bool proc_ask_quit(int p);               /* sends it a Quit Application event; no answer is waited for */
 int proc_count(void);                    /* applications running, the Finder not counted */
 const char *proc_name(int p);            /* NULL if no such process */
+bool proc_running(const char *path);     /* the application at `path`? */
 const char *proc_path(int p);            /* its application file; NULL: the Finder, or none */
 void proc_bring_front(int p);
 bool proc_hidden(int p);

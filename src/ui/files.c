@@ -21,6 +21,7 @@
  * otherwise the built-in generic icons. See src/toolbox/icons.h and
  * src/toolbox/desktopdb.h.
  */
+#include "ui/zoom.h"
 #include "ui/busy.h"
 #include "ui/wm.h"
 #include "ui/uidraw.h"
@@ -1117,7 +1118,12 @@ static void launch_doc(const char *path, const char *doc, const char *shown)
 {
     char why[120];
     set_msg(C_SHADOW, "Opening \"%s\"...%s", shown, "");
+    if (proc_running(path))                     /* it only comes to the front */
+        zoom_cancel();
+    else
+        zoom_from_pointer();
     if (proc_open(path, doc, why, sizeof why)) {
+        zoom_cancel();
         set_msg(C_ERROR, "Can't open \"%s\": %s.", shown, why);
         /* An alert too, as the Finder gave: the status line is easy to
          * miss (most often, "not enough memory" with many programs open). */
@@ -1310,15 +1316,19 @@ static enum win_kind open_ent(const struct ent *e, const char *path)
         return WIN_FILES;
     case K_TEXT: {
         int err = open_text(path);
-        if (!err)
+        if (!err) {
+            zoom_from_pointer();
             return WIN_TEXT;
+        }
         set_msg(C_ERROR, "Can't open \"%s\": %s", shown(&e->d), vfs_strerror(err));
         return WIN_FILES;
     }
     case K_PICTURE: {
         int err = open_picture(path);
-        if (!err)
+        if (!err) {
+            zoom_from_pointer();
             return WIN_PICTURE;
+        }
         set_msg(C_ERROR, "Can't open \"%s\": %s", shown(&e->d),
                 err == E_INVAL ? "not a PNG, JPEG, GIF or BMP picture Ninefold can read" : vfs_strerror(err));
         return WIN_FILES;
@@ -2537,6 +2547,21 @@ void files_open_bin(void)
     files_open(p);
 }
 
+/* The icon (or row) selected, in the window's coordinates: what opening it
+ * from the keyboard grows out of. */
+bool files_selected_box(rect_t r, rect_t *box)
+{
+    struct layout L;
+    layout(r, &L);
+    if (at_top() || sel < 0 || sel >= nents)
+        return false;
+    RgnHandle o = outline_of(&L, sel, 0, 0);
+    Rect b;
+    GetRegionBounds(o, &b);
+    DisposeRgn(o);
+    *box = (rect_t){ b.left, b.top, MIN(b.right - b.left, ICON_SIZE), MIN(b.bottom - b.top, ICON_SIZE) };
+    return true;
+}
 bool files_has_selection(void) { return !at_top() && npicked() > 0; }
 
 /* Where things in a Bin came from: "/V/.Bin/.origins", a line for each,

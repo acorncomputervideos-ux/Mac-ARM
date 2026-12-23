@@ -951,6 +951,11 @@ void ShowWindow(WindowPtr w)
         return;
     wr8(w + wVisible, 1);
     calc_regions(w);
+    if (wm_hooks.showing) {
+        Rect f;
+        GetRegionBounds(rgn_of(w, wStrucRgn), &f);
+        wm_hooks.showing(&f);
+    }
     calc_all_vis();
     if (front_of_all() == w)
         wr8(w + wHilited, 0);                   /* update_front highlights it */

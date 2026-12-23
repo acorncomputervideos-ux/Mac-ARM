@@ -43,6 +43,7 @@
 #include "events.h"
 #include "hidreport.h"
 #include "toolbox/desktopdb.h"
+#include "package.h"
 #include "toolbox/toolbox.h"
 #include "toolbox/quickdraw.h"
 #include "toolbox/eventmgr.h"
@@ -1809,6 +1810,7 @@ static void after_update(void)
         bootscreen_restarting();
         system_restart();
     }
+    package_finish();                                   /* an application's installation */
     ksnprintf(was, sizeof was, "%s", settings_get("update.was", ""));
     if (!was[0])
         return;
@@ -4392,6 +4394,15 @@ static void idle(void)
         if (shs.changes != came) {
             came = shs.changes;
             if (wins[WIN_FILES] && files_changed_outside()) {
+                sync_controls(WIN_FILES);
+                refresh(WIN_FILES);
+            }
+        }
+        static uint32_t brought;                /* a program was installed or removed */
+        if (package_changes() != brought) {
+            brought = package_changes();
+            dt_reset();
+            if (files_changed_outside() && wins[WIN_FILES]) {
                 sync_controls(WIN_FILES);
                 refresh(WIN_FILES);
             }

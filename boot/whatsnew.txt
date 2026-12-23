@@ -1,3 +1,4 @@
+Installer: add or update one application at a time, without updating Ninefold
 Tinker, in Applications: make your own programs, with their own icons
 A new Web Browser: pages in columns, Google, and Preferences
 The date and time are set over the internet, in your time zone

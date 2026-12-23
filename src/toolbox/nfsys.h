@@ -86,6 +86,23 @@ int16_t NFTakeWheel(uint32_t *window);
 
 /* The program's own file (1.0). */
 OSErr NFMyFile(FSSpec *spec);
+/* The Finder opens it, as a double-click would (1.0). */
+OSErr NFOpenInFinder(const FSSpec *spec);
+
+/* ---- packages: one program, to install or remove (1.0; docs/INSTALLER.md) ---- */
+typedef struct NFPackageInfo {
+    char name[64], version[16], by[64], needs[16];
+    char have[16];                      /* the version of it that is installed, or "" */
+    char opens[200];                    /* its program, from the top of the start-up disk */
+    char notes[1200];                   /* what is new: lines */
+    int32_t kb, files;
+} NFPackageInfo;
+/* note: 160 characters for what is wrong, in words, or "". */
+OSErr NFPackageLook(const FSSpec *spec, NFPackageInfo *info, char *note);
+OSErr NFPackageInstalled(int16_t index, NFPackageInfo *info);   /* 0 on; fnfErr: no more */
+OSErr NFPackageInstall(const FSSpec *spec);     /* starts; fBsyErr: another is being installed */
+bool NFPackageStatus(int32_t *doneKB, int32_t *totalKB, OSErr *result, char *note);     /* true while it goes on */
+OSErr NFPackageRemove(const char *name, char *note);
 
 /* ---- reminders ---- */
 /* The Calendar file (ninefold/Preferences/Calendar, see agenda.h) has

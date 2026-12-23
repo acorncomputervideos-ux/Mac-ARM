@@ -571,7 +571,9 @@ when it is given its turn to when it gives it up. The figures come from
 `NFTakeWheel(&window)` (1.0) says how many notches the mouse's wheel has turned
 over a window of the program since the last call, above 0 down the page. The first
 call says that the program knows wheels; without it the wheel works the arrows of
-the window's scroll bar. `NFMyFile(&spec)` (1.0) is the program's own file.
+the window's scroll bar. `NFMyFile(&spec)` (1.0) is the program's own file,
+and `NFOpenInFinder(&spec)` opens a file as a double-click would. The
+`NFPackage` calls are the [Installer](INSTALLER.md)'s.
 
 **Unpacker** (`apps/unpacker`) unpacks a `.zip` into a folder beside it.
 A thread of the system does the work (`NFUnzip`), so other programs go

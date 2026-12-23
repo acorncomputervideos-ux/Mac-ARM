@@ -219,7 +219,9 @@ the SD card. There is no Linux underneath, and it is not SheepShaver.
 > Since 0.71 a stress test opens all 14 bundled programs together and
 > quits them, round after round, checking that memory comes back
 > ([docs/COMPAT.md](docs/COMPAT.md#many-programs-at-once-the-stress-test)).
-> New in 1.0: **Tinker**, for making your own programs on Ninefold itself
+> New in 1.0: the **Installer**, which adds or updates one application from a
+> package, without a new Ninefold ([docs/INSTALLER.md](docs/INSTALLER.md));
+> **Tinker**, for making your own programs on Ninefold itself
 > ([docs/TINKER.md](docs/TINKER.md)); a new **Web Browser** that lays pages out
 > in columns, searches Google and has Preferences ([docs/BROWSER.md](docs/BROWSER.md));
 > the **time** set over the internet, with time zones; mouse **wheels**, the

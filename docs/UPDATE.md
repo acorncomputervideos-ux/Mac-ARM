@@ -53,6 +53,10 @@ dictionary, the desktop pictures and the programs with a list,
 single write, again during the repair, and while going back; with every write
 refused in turn; on a full disk; and with 120 damaged updates.
 
+## One application only
+
+That is the Installer's work, and needs no restart: [INSTALLER.md](INSTALLER.md).
+
 ## What it doesn't do yet
 
 It does not fetch updates from the Internet, and **an update is not signed**:

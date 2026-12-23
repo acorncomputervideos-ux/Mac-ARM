@@ -95,6 +95,7 @@ $(eval $(call nf_app,Daybook,apps/daybook/daybook.c,apps/daybook/resources.py))
 $(eval $(call nf_app,Gauges,apps/gauges/gauges.c,apps/gauges/resources.py))
 $(eval $(call nf_app,Stuck,apps/stuck/stuck.c,apps/stuck/resources.py))
 $(eval $(call nf_app,Unpacker,apps/unpacker/unpacker.c,apps/unpacker/resources.py))
+$(eval $(call nf_app,Installer,apps/installer/installer.c,apps/installer/resources.py))
 $(eval $(call nf_app,NightFair,apps/nightfair/nightfair.c,apps/nightfair/resources.py))
 $(eval $(call nf_app,PaperWings,apps/paperwings/paperwings.c,apps/paperwings/resources.py))
 $(eval $(call nf_app,NineGreens,apps/ninegreens/ninegreens.c,apps/ninegreens/resources.py))
@@ -119,7 +120,7 @@ TITLE_TinCans := Tin Cans
 TEST_FOLDER := Applications/Test Programs
 folder = $(if $(filter $(R68_APPS) $(BUILD)/apps68k/Hello68k %/Hello68k %/Stuck,$(1)),$(TEST_FOLDER),Applications)
 title = $(or $(TITLE_$(notdir $(1))),$(notdir $(1)))
-COMMON_APPS := Magpie Tessel Dunfermline Nimby Oompah Galley Foolscap Ledger PaperWings Letterbox Chess Paintbox Patience Parrot Lightbox Daybook Gauges Stuck Unpacker NightFair NineGreens LostCluster TinCans Shoebox Tinker
+COMMON_APPS := Magpie Tessel Dunfermline Nimby Oompah Galley Foolscap Ledger PaperWings Letterbox Chess Paintbox Patience Parrot Lightbox Daybook Gauges Stuck Unpacker NightFair NineGreens LostCluster TinCans Shoebox Tinker Installer
 $(BUILD)/apps/Shoebox.elf: apps/shoebox/core.c apps/shoebox/core.h apps/shoebox/script.c apps/shoebox/art.h apps/common/words.h apps/common/edit.h
 $(BUILD)/apps/Daybook.elf: src/toolbox/agenda.h
 $(BUILD)/apps/LostCluster.elf: apps/lostcluster/story.h
@@ -262,6 +263,11 @@ $(BUILD)/sd.img: tools/mksdimg.py tools/shoeboxes.py tools/sheets.py tools/paper
 # and the programs, with what boot/whatsnew.txt says is new
 update: $(BUILD)/kernel8.img $(BUILD)/sd.img
 	python3 tools/mkupdate.py $(BUILD)/Ninefold-Update.zip --kernel $(BUILD)/kernel8.img --notes boot/whatsnew.txt $(CARD_ADDS)
+
+# One program for the Installer (docs/INSTALLER.md):
+#   make package APP=Tessel VER=2.0 [NOTES=file]
+package: $(BUILD)/apps/$(APP)
+	python3 tools/mkpackage.py "$(BUILD)/$(call title,$(APP)) $(VER).nfapp" --name "$(call title,$(APP))" --version $(VER) $(if $(NOTES),--notes $(NOTES)) --add $(BUILD)/apps/$(APP)="Applications/$(call title,$(APP))" --add $(BUILD)/apps/._$(APP)="Applications/._$(call title,$(APP))"
 
 sdimage:
 	rm -f $(BUILD)/sd.img
@@ -496,6 +502,10 @@ test: $(TEST_NEEDS)
 	$(HOSTCC) -std=gnu11 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined -Isrc/include -Isrc tests/host/test_update.c src/kernel/update.c src/net/crypto.c src/media/zip.c src/media/inflate.c src/kernel/vfs.c src/kernel/fat.c src/kernel/hfs.c src/kernel/partition.c src/kernel/macfile.c src/kernel/macroman.c -o $(BUILD)/tests/update/test_update
 	$(BUILD)/tests/update/test_update $(BUILD)/tests/update
 	@if command -v fsck.fat >/dev/null; then fsck.fat -n $(BUILD)/tests/update/after.img | tail -1; fi
+	@# Packages: installed, replaced with the power cut after every write, refused, damaged, removed
+	rm -rf $(BUILD)/tests/package && mkdir -p $(BUILD)/tests/package && python3 tests/host/mk_package_tests.py $(BUILD)/tests/package
+	$(HOSTCC) -std=gnu11 -O1 -g -Wall -Wextra -Wno-unused-function -fsanitize=address,undefined -fno-sanitize-recover=undefined -Isrc/include -Isrc tests/host/test_package.c src/kernel/update.c src/net/crypto.c src/media/zip.c src/media/inflate.c src/kernel/vfs.c src/kernel/fat.c src/kernel/hfs.c src/kernel/partition.c src/kernel/macfile.c src/kernel/macroman.c -o $(BUILD)/tests/package/test_package
+	ASAN_OPTIONS=detect_leaks=0 $(BUILD)/tests/package/test_package $(BUILD)/tests/package | tail -1
 	@# The speech engine: phonemes, loudness and length, random text (AddressSanitizer + UBSan)
 	$(HOSTCC) -std=gnu11 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined -Isrc/include -Isrc tests/host/test_speech.c src/media/speech.c -o $(BUILD)/tests/test_speech
 	$(BUILD)/tests/test_speech

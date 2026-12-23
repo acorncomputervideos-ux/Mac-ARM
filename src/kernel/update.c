@@ -269,7 +269,7 @@ static bool read_list(const char *t, char *version, size_t vcap, char *notes, si
 }
 
 /* The update file whole, and its list. NULL: it isn't one, or is damaged. */
-static uint8_t *open_update(const char *path, uint32_t *len, char **list, int *why)
+static uint8_t *open_zip(const char *path, const char *list_name, uint32_t *len, char **list, int *why)
 {
     uint8_t *d = NULL;
     struct zip_entry *e = kmalloc(sizeof *e);
@@ -278,7 +278,7 @@ static uint8_t *open_update(const char *path, uint32_t *len, char **list, int *w
     uint32_t at;
     int n = *why ? 0 : zip_open(d, *len, &at);
     while (n-- > 0 && !*list && zip_next(d, *len, &at, e))
-        if (!strcmp(e->path, LIST_NAME) && e->size < 1024 * 1024 && (*list = kmalloc((size_t)e->size + 1)) != NULL) {
+        if (!strcmp(e->path, list_name) && e->size < 1024 * 1024 && (*list = kmalloc((size_t)e->size + 1)) != NULL) {
             (*list)[e->size] = 0;
             if (zip_unpack(d, *len, e, (uint8_t *)*list)) {
                 kfree(*list);
@@ -294,6 +294,8 @@ static uint8_t *open_update(const char *path, uint32_t *len, char **list, int *w
     }
     return d;
 }
+
+static uint8_t *open_update(const char *path, uint32_t *len, char **list, int *why) { return open_zip(path, LIST_NAME, len, list, why); }
 
 /* ---- looking ---- */
 struct names { char (*name)[VFS_MAX_NAME]; int n; };
@@ -777,3 +779,5 @@ bool update_finish(char *version, size_t cap, int *r)
     kfree(how);
     return !there(v, GOING);
 }
+
+#include "package.inc"

@@ -64,6 +64,8 @@ $(BUILD)/apps/Mugshot: apps/mugshot/parts.dat
 $(eval $(call nf_app,Sonar,apps/sonar/sonar.c,apps/sonar/resources.py))
 $(eval $(call nf_app,Waddlers,apps/waddlers/waddlers.c,apps/waddlers/resources.py))
 # programs built on apps/common (0.80)
+$(eval $(call nf_app,PartyLine,apps/partyline/partyline.c,apps/partyline/resources.py))
+$(BUILD)/apps/PartyLine.elf: apps/partyline/irc.h apps/letterbox/mime.h apps/common/edit.h apps/common/letters.h
 $(eval $(call nf_app,Chess,apps/chess/chess.c,apps/chess/resources.py))
 $(BUILD)/apps/Chess.elf: apps/chess/engine.h apps/chess/book.h apps/chess/pieces.h
 $(eval $(call nf_app,Paintbox,apps/paintbox/paintbox.c,apps/paintbox/resources.py))
@@ -112,6 +114,7 @@ TITLE_NightFair := Night Fair
 TITLE_Dunfermline := Dunfermline Manager
 TITLE_Tessel := Death Keeps Time
 TITLE_PaperWings := Paper Wings
+TITLE_PartyLine := Party Line
 TITLE_NineGreens := Nine Greens
 TITLE_LostCluster := Lost Cluster
 TITLE_TinCans := Tin Cans
@@ -120,7 +123,7 @@ TITLE_TinCans := Tin Cans
 TEST_FOLDER := Applications/Test Programs
 folder = $(if $(filter $(R68_APPS) $(BUILD)/apps68k/Hello68k %/Hello68k %/Stuck,$(1)),$(TEST_FOLDER),Applications)
 title = $(or $(TITLE_$(notdir $(1))),$(notdir $(1)))
-COMMON_APPS := Magpie Tessel Dunfermline Nimby Oompah Galley Foolscap Ledger PaperWings Letterbox Chess Paintbox Patience Parrot Lightbox Daybook Gauges Stuck Unpacker NightFair NineGreens LostCluster TinCans Shoebox Tinker Installer
+COMMON_APPS := PartyLine Magpie Tessel Dunfermline Nimby Oompah Galley Foolscap Ledger PaperWings Letterbox Chess Paintbox Patience Parrot Lightbox Daybook Gauges Stuck Unpacker NightFair NineGreens LostCluster TinCans Shoebox Tinker Installer
 $(BUILD)/apps/Shoebox.elf: apps/shoebox/core.c apps/shoebox/core.h apps/shoebox/script.c apps/shoebox/art.h apps/common/words.h apps/common/edit.h
 $(BUILD)/apps/Daybook.elf: src/toolbox/agenda.h
 $(BUILD)/apps/LostCluster.elf: apps/lostcluster/story.h
@@ -488,6 +491,10 @@ test: $(TEST_NEEDS)
 	python3 tests/host/test_mail.py $(BUILD)/tests/test_mail
 	$(HOSTCC) -std=gnu11 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined -Isrc/include -Isrc -I. tests/host/test_post.c src/net/tls.c src/net/crypto.c src/net/roots.c -o $(BUILD)/tests/test_post
 	python3 tests/host/test_post.py $(BUILD)/tests/test_post
+	@# Party Line among servers, a real one too if it is here, and lines made of rubbish (AddressSanitizer + UBSan)
+	$(HOSTCC) -std=gnu11 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined -Isrc/include -Isrc -I. tests/host/test_party.c src/net/tls.c src/net/crypto.c src/net/roots.c -o $(BUILD)/tests/test_party
+	for i in 1 2 3; do $(BUILD)/tests/test_party fuzz $$i || exit 1; done
+	python3 tests/host/test_party.py $(BUILD)/tests/test_party
 	@# Magpie's engine and the system's large files, among trackers, helpers and peers good and bad (AddressSanitizer + UBSan)
 	$(HOSTCC) -std=gnu11 -O1 -g -Wall -Wextra -DHOST_TEST -fsanitize=address,undefined -fno-sanitize-recover=undefined -Isrc/include -Isrc -I. tests/host/test_torrent.c src/net/sha1.c -o $(BUILD)/tests/test_torrent
 	python3 tests/host/test_torrent.py $(BUILD)/tests/test_torrent $(BUILD)/tests/torrent

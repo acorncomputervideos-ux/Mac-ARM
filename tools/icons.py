@@ -1189,6 +1189,23 @@ def letterbox_app():
     return c
 
 
+def partyline_app():
+    """Party Line: an old telephone's receiver over two balloons of talk."""
+    c = Art()
+    c.rect(1.5, 12.5, 20.5, 24.5, lin_v(12, 25, c8(120, 140, 240), c8(64, 78, 184)), INK, r=3.2)
+    c.poly([(5, 23.6), (5, 30.2), (11.4, 23.6)], c8(64, 78, 184), INK, w=0.9)
+    c.rect(5, 22, 11.4, 24, c8(66, 80, 188))
+    c.rect(12.5, 17, 30.5, 27, lin_v(17, 27, WHITE, c8(224, 228, 240)), INK, r=3.0)
+    c.poly([(23, 26.2), (27.6, 31.2), (27.4, 26.2)], c8(226, 230, 240), INK, w=0.9)
+    c.rect(22.6, 24.6, 27.8, 26.5, c8(228, 232, 242))
+    for x in (17, 21.5, 26):
+        c.ellipse(x, 22, 1.35, 1.35, c8(70, 82, 170))
+    c.poly([(3.2, 9.4), (4.2, 4.6), (9.6, 1.8), (22.4, 1.8), (27.8, 4.6), (28.8, 9.4), (22.2, 9.8), (21.4, 6.4), (10.6, 6.4), (9.8, 9.8)],
+           lin_v(1, 10, c8(255, 190, 90), c8(214, 112, 26)), INK, w=1.1)
+    c.line([(9.8, 3.4), (22.2, 3.4)], c8(255, 226, 170), 0.9)
+    return c
+
+
 def parrot_app():
     """Parrot: a green parrot's head with an open beak, and sound coming
     out of it."""

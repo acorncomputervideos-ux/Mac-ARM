@@ -249,6 +249,10 @@ the SD card. There is no Linux underneath, and it is not SheepShaver.
 > ([docs/USB.md](docs/USB.md)). [docs/HARDWARE-SETUP.md](docs/HARDWARE-SETUP.md#updating-without-writing-the-card-again)
 > says how to update a card without writing it again.
 >
+> New, as a package for the Installer: **Party Line**, an IRC program: six
+> networks at once, secure lines, accounts, a room list
+> ([docs/PARTYLINE.md](docs/PARTYLINE.md)).
+>
 > New in 0.995: **Magpie**, a BitTorrent program: .torrent files and magnet
 > links, fetched from many people at once and shared with them
 > ([docs/MAGPIE.md](docs/MAGPIE.md)); and the disk now **fills the whole SD

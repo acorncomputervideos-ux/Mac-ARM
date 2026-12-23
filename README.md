@@ -219,6 +219,10 @@ the SD card. There is no Linux underneath, and it is not SheepShaver.
 > Since 0.71 a stress test opens all 14 bundled programs together and
 > quits them, round after round, checking that memory comes back
 > ([docs/COMPAT.md](docs/COMPAT.md#many-programs-at-once-the-stress-test)).
+> New in 0.991: **Nimby**, a pixel-art city builder ([docs/NIMBY.md](docs/NIMBY.md));
+> a **Control Strip** with twelve buttons and new pictures
+> ([docs/DESKTOP.md](docs/DESKTOP.md#control-strip)); a new hard disk icon.
+>
 > New in 0.99: **Oompah** makes music: notes on a grid, a band of four and a
 > drummer, and a recording for Jukebox, which now plays WAV files too
 > ([docs/OOMPAH.md](docs/OOMPAH.md)).

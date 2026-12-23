@@ -41,7 +41,7 @@ static const struct pic *find_n(const char *name, int n)
     return find(t);
 }
 static const struct pic *p_zone[3][4][6], *p_empty[3], *p_grass[4], *p_trees[4], *p_water[16], *p_road[16], *p_wire[16], *p_over[2], *p_bridge[2], *p_car[8], *p_flame[3],
-    *p_rubble[2], *p_puff[4], *p_twist[3], *p_cat[2], *p_wind[3], *p_kind[KINDS], *p_tool[TOOLS], *p_bolt, *p_boat[2];
+    *p_rubble[2], *p_puff[4], *p_twist[3], *p_cat[16], *p_wind[3], *p_kind[KINDS], *p_tool[TOOLS], *p_bolt, *p_boat[2];
 static int n_zone[3][4];
 static bool v_start(const uint8_t *b)
 {
@@ -78,7 +78,7 @@ static bool v_start(const uint8_t *b)
     for (int i = 0; i < 3; i++)
         p_flame[i] = find_n("flame", i), p_twist[i] = find_n("twist", i), p_wind[i] = find_n("wind", i);
     for (int i = 0; i < 2; i++)
-        p_over[i] = find_n("over", i), p_bridge[i] = find_n("bridge", i), p_rubble[i] = find_n("rubble", i), p_cat[i] = find_n("cat", i), p_boat[i] = find_n("boat", i);
+        p_over[i] = find_n("over", i), p_bridge[i] = find_n("bridge", i), p_rubble[i] = find_n("rubble", i), p_boat[i] = find_n("boat", i);
     static const struct { uint8_t k; const char *n; } kinds[] = { { K_PARK, "park" }, { K_FOUNTAIN, "fountain" }, { K_POLICE, "police" }, { K_FIRE, "fire" }, { K_SCHOOL, "school" },
         { K_COAL, "coal" }, { K_STADIUM, "stadium" }, { K_HALL, "hall" }, { K_STATUE, "statue" }, { K_WIND, "wind0" } };
     for (unsigned i = 0; i < sizeof kinds / sizeof *kinds; i++)
@@ -92,6 +92,9 @@ static bool v_start(const uint8_t *b)
             t[k] = tools[i][k];
         t[k] = 0, p_tool[i] = find(t);
     }
+    static const char *const hex = "0123456789abcdef";
+    for (int i = 0; i < 16; i++)
+        p_cat[i] = find((char[]){ 'c', 'a', 't', hex[i], 0 });
     p_bolt = find("ibolt");
     return npics > 100;
 }
@@ -377,6 +380,36 @@ static const struct pic *picture_of(const struct city *c, int tx, int ty)      /
     unsigned v = c->var[ty][tx];
     return c_zone(k) ? lvl ? p_zone[k - K_HOME][lvl - 1][v % (unsigned)n_zone[k - K_HOME][lvl - 1]] : p_empty[k - K_HOME] : k == K_WIND ? p_wind[(see.frame / 3 + (int)v) % 3] : p_kind[k];
 }
+/* The giant cat, his feet at (x, y); his pictures face right. */
+static void draw_cat(const struct c_actor *a, int x, int y)
+{
+    int t = a->ticks, k;
+    switch (a->pose) {
+    case CAT_WALK:   k = t & 7; break;
+    case CAT_SIT:    k = t % 17 < 2 ? 10 : 8 + (t / 4 & 1); break;
+    case CAT_WASH:   k = 11 + (t / 2 & 1); break;
+    case CAT_CROUCH: k = 13, x += t & 1 ? 1 : -1; break;            /* the wiggle */
+    case CAT_LAND:   k = 15; break;
+    case CAT_LEAP:   k = a->left < 4 ? 15 : 14; break;
+    default:         k = 14; break;
+    }
+    const struct pic *p = p_cat[k];
+    int w = a->high > 60 ? 0 : 38 - a->high / 3;                    /* his shadow, dotted */
+    for (int j = -w / 4; j <= w / 4; j++)
+        for (int i = -w; i <= w; i++)
+            if (i * i + 16 * j * j <= w * w && (x + i + y + j) & 1)
+                dot(x + i, y + j, INK);
+    int left = x - (a->back ? p->w - 1 - p->ox : p->ox), top = y - a->high - p->oy + 2;
+    for (int j = 0; j < p->h; j++)
+        for (int i = 0; i < p->w; i++) {
+            int v = p->px[j * p->w + (a->back ? p->w - 1 - i : i)];
+            if (v)
+                dot(left + i, top + j, v);
+        }
+    if (a->pose == CAT_LAND)                                        /* dust */
+        for (int i = 0; i < 6; i++)
+            put(p_puff[MIN(3, 5 - a->left)], x + (i - 3) * 14 + 7, y + (i & 1) * 5 - (5 - a->left) * 2);
+}
 static void draw_town(const struct city *c)
 {
     clip(VX, VY, VW, VH);
@@ -477,8 +510,12 @@ static void draw_town(const struct city *c)
             }
     if (c->act.kind) {                  /* a visitor */
         int fx = c->act.x, fy = c->act.y, x = VX + VW / 2 + (fx - fy) / 16 - see.x, y = VY + VH / 2 + (fx + fy) / 32 - see.y;
-        const struct pic *p = c->act.kind == 1 ? p_twist[see.frame / 2 % 3] : p_cat[c->act.pose];
-        put(p, x, y - p->h + 4 - (c->act.kind == 2 && !c->act.pose ? see.frame / 3 & 1 : 0) + p->oy);
+        if (c->act.kind == 2) {
+            draw_cat(&c->act, x, y);
+        } else {
+            const struct pic *p = p_twist[see.frame / 2 % 3];
+            put(p, x, y - p->h + 4 + p->oy);
+        }
     }
 }
 /* The square of whatever is seen at (x, y): a tower hides what is behind it. */

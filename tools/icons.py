@@ -322,30 +322,54 @@ def enclosing_folder():
     return c
 
 
+def drive(c):
+    """A hard drive seen from in front and above (0.991): a brushed metal
+    lid with a pressed-in panel and screws, and a dark front with slots
+    and a glowing green light."""
+    lid = [(6.5, 3.5), (25.5, 3.5), (30.5, 20.5), (1.5, 20.5)]
+    c.poly(lid, Linear((4, 3), (28, 21), c8(255, 255, 255), c8(206, 209, 220), c8(240, 241, 247), c8(182, 186, 200)), INK)
+    for k in range(8):                                                       # brushed
+        y = 5.2 + k * 1.9
+        e = (y - 3.5) / 17 * 5
+        c.line([(7.6 - e, y), (24.4 + e, y)], (1, 1, 1, 0.22) if k & 1 else c8(120, 124, 142, 0.16), 0.7)
+    c.line([(7, 4.6), (25, 4.6)], (1, 1, 1, 0.95), 0.9)                      # light along the back
+    c.line([(6.4, 5.2), (2.6, 19.2)], (1, 1, 1, 0.75), 0.8)
+    c.poly([(8.9, 6.4), (23.1, 6.4), (26.2, 17.9), (5.8, 17.9)],
+           Linear((8, 6), (24, 18), c8(196, 200, 213), c8(232, 234, 242), c8(210, 213, 224)), c8(132, 136, 154, 0.9), 0.7)
+    c.line([(6.4, 18.7), (25.6, 18.7)], (1, 1, 1, 0.8), 0.7)
+    for x, y in ((7.7, 5.7), (24.3, 5.7), (4.2, 18.8), (27.8, 18.8)):
+        c.ellipse(x, y, 0.75, 0.6, c8(96, 100, 118))
+    c.rect(1, 20, 31, 29, lin_v(20, 29, c8(122, 126, 144), c8(74, 78, 94), c8(44, 46, 58)), INK, r=1.6)
+    c.line([(2.4, 21.5), (29.6, 21.5)], (1, 1, 1, 0.55), 0.8)
+    for k in range(5):
+        x = 4.5 + k * 2.6
+        c.rect(x, 23.4, x + 1.3, 26.8, c8(20, 21, 30), r=0.6)
+        c.line([(x + 1.55, 23.8), (x + 1.55, 26.6)], (1, 1, 1, 0.25), 0.5)
+    c.ellipse(26, 25, 3.4, 3.2, Radial((26, 25), 3.3, c8(120, 255, 120, 0.8), c8(40, 220, 60, 0.0)))
+    c.ellipse(26, 25, 1.4, 1.4, Radial((25.5, 24.5), 1.6, c8(230, 255, 220), c8(30, 205, 55)), c8(10, 90, 20, 0.9), 0.5)
+
+
 def hard_disk():
-    """A drive in a brushed-metal case, seen from above and to the left:
-    top and side faces, a front panel with a groove, a dark activity
-    window and a glowing green light, vents on the side."""
+    """A drive, with a paper label on its lid."""
     c = Art()
-    metal_top = Linear((4, 6), (28, 12), c8(252, 252, 255), c8(226, 228, 236), c8(244, 245, 250))
-    c.poly([(1.5, 12.5), (6.5, 6.5), (30.5, 6.5), (25.5, 12.5)], metal_top, INK)
-    c.line([(7, 7.6), (29, 7.6)], (1, 1, 1, 0.9))
-    c.poly([(25.5, 12.5), (30.5, 6.5), (30.5, 21.5), (25.5, 27.5)],
-           lin_v(7, 27, c8(176, 178, 192), c8(118, 120, 136)), INK)
-    for k in range(3):                               # vents on the side
-        y = 13.5 + k * 3.2
-        c.line([(26.8, y + 1.6), (29.2, y - 1.3)], c8(80, 82, 98, 0.9), 1.0)
-        c.line([(27.2, y + 2.4), (29.4, y - 0.4)], (1, 1, 1, 0.35), 0.6)
-    front = lin_v(12, 28, c8(240, 241, 247), c8(214, 216, 226), c8(186, 188, 200), c8(160, 162, 176))
-    c.rect(1, 12, 26, 28, front, INK, r=1.2)
-    c.line([(2.5, 13.5), (24.5, 13.5)], (1, 1, 1, 0.95))         # bevel: light above,
-    c.line([(2.5, 26.4), (24.5, 26.4)], c8(110, 112, 126, 0.7))   # dark below
-    c.line([(2.5, 17.4), (24.5, 17.4)], c8(130, 132, 148, 0.8), 0.8)   # the panel's groove
-    c.line([(2.5, 18.3), (24.5, 18.3)], (1, 1, 1, 0.8), 0.8)
-    c.rect(4, 20.5, 16, 24.5, lin_v(20.5, 24.5, c8(34, 36, 46), c8(78, 82, 98)), c8(20, 20, 28), r=1)
-    c.line([(5, 21.6), (15, 21.6)], (1, 1, 1, 0.18), 0.6)
-    c.ellipse(21, 22.5, 3.2, 3.2, Radial((21, 22.5), 3.2, c8(120, 255, 120, 0.75), c8(40, 220, 60, 0.0)))
-    c.ellipse(21, 22.5, 1.5, 1.5, Radial((20.5, 22), 1.6, c8(220, 255, 210), c8(30, 200, 50)), c8(10, 90, 20, 0.9), 0.5)
+    drive(c)
+    c.poly([(11, 8.4), (21, 8.4), (22.8, 15.6), (9.2, 15.6)], lin_v(8, 16, WHITE, c8(238, 238, 244)), c8(120, 124, 142), 0.6)
+    c.poly([(11, 8.4), (21, 8.4), (21.5, 10.4), (10.5, 10.4)], c8(60, 128, 226))
+    c.line([(11.4, 12.2), (20.6, 12.2)], c8(130, 134, 152), 0.7)
+    c.line([(11, 13.9), (18, 13.9)], c8(130, 134, 152), 0.7)
+    return c
+
+
+def startup_disk():
+    """The disk Ninefold started from: the drive with the 9 on its lid."""
+    c = Art()
+    drive(c)
+    c.poly([(11.4, 7.3), (20.9, 7.3), (22.7, 17), (9.3, 17)],
+           Linear((10, 7), (22, 17), c8(150, 92, 232), c8(98, 48, 190), c8(62, 26, 134)), c8(38, 16, 88), 0.9)
+    c.line([(12, 8.3), (20.3, 8.3)], (1, 1, 1, 0.45), 0.6)
+    cream = c8(255, 246, 224)
+    c.ellipse(16, 11, 3.1, 2.7, None, cream, 1.5)
+    c.line([(18.3, 11), (18.2, 13), (17, 14.8), (15, 15.7)], cream, 1.5)
     return c
 
 
@@ -1545,7 +1569,7 @@ def add_family(rf, rid, art):
 # the standard ones (Icons.h); 9000 up are Ninefold's own.
 GENERIC = [
     (-4000, document), (-3999, folder), (-3996, application), (-3995, hard_disk),
-    (9000, text_document), (9001, picture), (9002, disk_image), (9003, sd_card),
+    (9000, text_document), (9001, picture), (9002, disk_image), (9003, startup_disk),
     (9004, enclosing_folder), (9005, kernel), (9006, bin_empty), (9007, bin_full), (9008, usb_drive),
     (9009, shared_library), (9010, web_browser_app),
 ]

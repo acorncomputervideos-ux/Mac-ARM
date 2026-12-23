@@ -18,7 +18,7 @@ static int cv_wave(int a) { (void)a; return 0; }
 
 int main(int argc, char **argv)
 {
-    static uint8_t art[400000], file[C_FILE + 1];
+    static uint8_t art[1 << 20], file[C_FILE + 1];
 #define ARG(i, d) (argc > (i) ? atoi(argv[i]) : (d))
     FILE *f = fopen(argv[1], "rb");
     if (!f || !fread(art, 1, sizeof art, f) || !v_start(art))

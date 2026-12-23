@@ -164,21 +164,32 @@ Sleep is showing; they carry on when it ends. See `src/ui/saver.c`.
 
 ## Control Strip
 
-A small bar at the bottom left of the desktop holds four buttons:
+A small bar at the bottom left of the desktop. Each button opens a menu
+(twelve since 0.991, which also redrew the pictures):
 
+- **Programs** – the Launcher's items, all applications, and the Launcher.
 - **Sound** – a menu of volumes (Mute, 25%, 50%, 75%, 100%) and Sound
   Settings…. The choice is saved as `sound.volume`, as the Sound panel
   saves it.
 - **Network** – a light that is green while Ethernet has an address or
   Wi-Fi is joined. Its menu shows the state of each and opens the
   Network and Wi-Fi panels.
+- **Sharing** – green while files are shared, yellow while it waits for
+  the network. Its menu shows the address and starts or stops sharing.
+- **Disks** – the room left on each; choose one to open it.
+- **Activity** – a graph of how busy the processors were in the last half
+  minute. Its menu adds heat, memory and how long the computer has been on.
 - **Appearance** – a menu of the themes, and Appearance….
-- **Sleep** – the same as Special > Sleep.
+- **Desktop Picture** – the pictures in `ninefold/Desktop Pictures`.
+- **Keyboard** – the layouts.
+- **Camera** – a picture of the screen, of an area, or in five seconds.
+- **Edwin** – lets him out, sends him home, gives him a fish; and the eyes.
+- **Sleep** – the same as Special > Sleep, and the screen savers.
 
 The tab at the right end folds the strip down to just the tab, and
 opens it again. The strip is part of the desktop, so windows cover it.
 `desktop.controlstrip = off` in `ninefold/settings.txt` hides it. The
-pictures and layout are Ninefold's own (`src/ui/ctlstrip.c`); modules
+pictures and layout are Ninefold's own (`src/ui/ctlstrip.c`, `src/ui/strip_art.h`); modules
 from other programs can't be added to it.
 
 ## Launcher

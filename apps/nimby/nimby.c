@@ -530,6 +530,8 @@ static void tick(void)
         c_step(&town);
     if (see.frame % 3)
         c_act(&town);
+    if (see.frame % 3 && town.act.kind == 2 && town.act.pose == CAT_LAND && town.act.left == 5)
+        app_sound(S_CLEAR);
     if (town.month / 12 != year && c_year(&town) > 0)
         app_sound(S_COIN);
     if (town.nnews != heard) {

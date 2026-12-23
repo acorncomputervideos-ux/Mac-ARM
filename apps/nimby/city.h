@@ -25,7 +25,8 @@ static const char *const c_news[NEWS] = {
     "You are a metropolis. Take a bow.", "You have earned a town hall!", "A statue is offered, of a certain cat.", "The fire is out.", "Some trees have come up by themselves.",
     "The loan is paid back.",
 };
-struct c_actor { uint8_t kind; uint8_t pose; int16_t ticks; int32_t x, y, gx, gy; };    /* 1 a whirlwind, 2 a cat; where, and where to: 256ths of a square */
+struct c_actor { uint8_t kind, pose, left; bool back; int16_t ticks, high; int32_t x, y, gx, gy; };     /* 1 a whirlwind, 2 a cat; where, and where to: 256ths of a square */
+enum { CAT_WALK, CAT_SIT, CAT_WASH, CAT_CROUCH, CAT_LEAP, CAT_LAND, CAT_AWAY };         /* pose; `left`: ticks of it to go; `high`: dots off the ground; `back`: he faces left */
 struct city {
     char name[24];
     uint32_t seed;
@@ -564,7 +565,7 @@ static void c_set_fire(struct city *c)  /* somewhere that burns */
         }
     }
 }
-static void c_let_loose(struct city *c, int kind)       /* 1 a whirlwind, 2 a cat: from the edge, toward where people are */
+static void c_let_loose(struct city *c, int kind)       /* 1 a whirlwind, 2 a cat: a few streets from where people are, so it is seen to come */
 {
     int bx = CN / 2, by = CN / 2;
     for (int i = 0; i < 300; i++) {
@@ -574,39 +575,105 @@ static void c_let_loose(struct city *c, int kind)       /* 1 a whirlwind, 2 a ca
             break;
         }
     }
-    int side = c_rand(c, 4), a = c_rand(c, CN);
-    c->act = (struct c_actor){ (uint8_t)kind, 0, 0, (side & 1 ? side == 1 ? CN - 1 : 0 : a) * 256, (side & 1 ? a : side ? CN - 1 : 0) * 256, bx * 256, by * 256 };
+    int side = c_rand(c, 4), a = c_rand(c, 7) - 3, away = side & 1 ? 7 : -7;
+    int ax = bx + (side & 2 ? away : a), ay = by + (side & 2 ? a : away);
+    c->act = (struct c_actor){ (uint8_t)kind, 0, 0, false, 0, 0, MIN(MAX(ax, 0), CN - 1) * 256, MIN(MAX(ay, 0), CN - 1) * 256, bx * 256, by * 256 };
     c_tell(c, kind == 1 ? N_TWISTER : N_CAT, bx, by);
+}
+static void c_cat_aim(struct city *c, struct c_actor *a, int from, int to, bool building)
+{
+    int x = a->x / 256, y = a->y / 256;
+    for (int i = 0; i < 40; i++) {
+        int nx = x + c_rand(c, 2 * to + 1) - to, ny = y + c_rand(c, 2 * to + 1) - to;
+        if (!c_in(nx, ny) || MAX(ABS(nx - x), ABS(ny - y)) < from)
+            continue;
+        a->gx = nx * 256 + 128, a->gy = ny * 256 + 128;
+        if (!building || c->kind[ny][nx] >= K_HOME)
+            break;
+    }
+}
+/* He walks to somewhere, sits, washes, crouches with his tail going, and
+ * pounces on a building; after half a minute he leaves the way cats do. */
+static void c_cat(struct city *c)
+{
+    struct c_actor *a = &c->act;
+    int dx = a->gx - a->x, dy = a->gy - a->y, far_ = MAX(ABS(dx), ABS(dy));
+    if (dx != dy && a->pose != CAT_AWAY)
+        a->back = dx < dy;
+    if (a->pose == CAT_WALK) {
+        if (far_ > 44) {
+            a->x += dx * 44 / far_, a->y += dy * 44 / far_;
+            int x = a->x / 256, y = a->y / 256;
+            if (c->kind[y][x] >= K_HOME && c_rand(c, 14) == 0)
+                c_wreck(c, x, y, K_RUBBLE);
+            return;
+        }
+        a->pose = CAT_SIT, a->left = (uint8_t)(10 + c_rand(c, 10));
+        return;
+    }
+    if (a->pose == CAT_AWAY) {
+        a->high += 16;
+        if (a->high > 400)
+            a->kind = 0;
+        return;
+    }
+    if (a->pose == CAT_LEAP && a->left) {               /* eight ticks through the air */
+        static const uint8_t arc[9] = { 0, 14, 24, 32, 36, 36, 30, 18, 6 };
+        a->x += dx / a->left, a->y += dy / a->left;
+        a->high = arc[a->left];
+    }
+    if (a->left && --a->left)
+        return;
+    int next = c_rand(c, 10);
+    switch (a->pose) {
+    case CAT_SIT:
+        if (a->ticks > 300)
+            a->pose = CAT_AWAY;
+        else if (next < 3)
+            a->pose = CAT_WASH, a->left = 18;
+        else if (next < 8)
+            a->pose = CAT_CROUCH, a->left = 9, c_cat_aim(c, a, 2, 4, true);
+        else
+            a->pose = CAT_WALK, c_cat_aim(c, a, 4, 9, false);
+        break;
+    case CAT_WASH:   a->pose = CAT_SIT, a->left = 6; break;
+    case CAT_CROUCH: a->pose = CAT_LEAP, a->left = 8; break;
+    case CAT_LEAP: {
+        a->x = a->gx, a->y = a->gy, a->high = 0;
+        for (int i = 0; i < 3; i++) {                   /* what he lands on, and something beside it */
+            int x = a->x / 256 + (i ? c_rand(c, 3) - 1 : 0), y = a->y / 256 + (i ? c_rand(c, 3) - 1 : 0);
+            if (c_in(x, y) && c->kind[y][x] > K_FLAME)
+                c_wreck(c, x, y, K_RUBBLE);
+        }
+        a->pose = CAT_LAND, a->left = 5;
+        break;
+    }
+    default:         a->pose = CAT_SIT, a->left = (uint8_t)(8 + c_rand(c, 14)); break;
+    }
 }
 static void c_act(struct city *c)       /* 10 times a second, whatever the speed */
 {
     struct c_actor *a = &c->act;
     if (!a->kind)
         return;
-    int dx = a->gx - a->x, dy = a->gy - a->y, far_ = MAX(ABS(dx), ABS(dy)), pace = a->kind == 1 ? 70 : 40;
+    int dx = a->gx - a->x, dy = a->gy - a->y, far_ = MAX(ABS(dx), ABS(dy)), pace = 70;
     a->ticks++;
-    a->pose = 0;
+    if (a->kind == 2) {
+        c_cat(c);
+        return;
+    }
     if (far_ > pace) {
         a->x += dx * pace / far_, a->y += dy * pace / far_;
-    } else if (a->ticks > (a->kind == 1 ? 170 : 330)) {         /* it has had enough */
+    } else if (a->ticks > 170) {         /* it has had enough */
         a->kind = 0;
         return;
-    } else if (a->kind == 2 && a->ticks % 24) {                 /* a cat sits, looks at a thing, and knocks it over */
-        a->pose = a->ticks % 24 > 14;
-        if (a->ticks % 24 == 20) {
-            int x = a->x / 256 + c_rand(c, 3) - 1, y = a->y / 256 + c_rand(c, 3) - 1;
-            if (c_in(x, y) && c->kind[y][x] > K_FLAME)
-                c_wreck(c, x, y, K_RUBBLE);
-        }
     } else {
         int nx = a->x + (c_rand(c, 25) - 12) * 256, ny = a->y + (c_rand(c, 25) - 12) * 256;
         a->gx = MIN(MAX(nx, 0), CN * 256 - 1), a->gy = MIN(MAX(ny, 0), CN * 256 - 1);
     }
     int x = a->x / 256, y = a->y / 256;
-    if (a->kind == 1 && c->kind[y][x] > K_FLAME && c_rand(c, 3))
+    if (c->kind[y][x] > K_FLAME && c_rand(c, 3))
         c_wreck(c, x, y, c_rand(c, 12) ? K_RUBBLE : K_FLAME);
-    if (a->kind == 2 && c->kind[y][x] >= K_HOME && a->ticks % 3 == 0 && c_rand(c, 4) == 0)
-        c_wreck(c, x, y, K_RUBBLE);
 }
 static int c_year(const struct city *c)         /* what a year brings, all told */
 {

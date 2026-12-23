@@ -618,6 +618,12 @@ in points (A4 is 595 by 842), `NFPrintPage(pic)` adds a page that
 Printouts, or with no title throws the pages away. One program prints at a
 time.
 
+## Nimby (0.991)
+
+**Nimby** (`apps/nimby`) is a city builder: [NIMBY.md](NIMBY.md). It is an
+example of a game that keeps its rules, its drawing and its window apart, so
+that the first two can be tested on a PC.
+
 ## Oompah (0.99)
 
 **Oompah** (`apps/oompah`) makes music: [OOMPAH.md](OOMPAH.md). It is an

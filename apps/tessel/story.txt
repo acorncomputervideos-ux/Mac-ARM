@@ -25,6 +25,13 @@ speaker vane "Mr. Vane" ffe0a0
 speaker noakes "Bert Noakes" f0b070
 speaker olga "Madame Olga" f0a0f8
 speaker lawes "Mrs. Lawes" ff9890
+speaker huckaby "Sergeant Huckaby" 90a8f0
+speaker zambini "The Great Zambini" ff8088
+speaker tansy "Mr. Tansy" b8d0d8
+speaker quill "Miss Quill" f0e0b0
+speaker bristow "Sergeant-Major Bristow" a0b0ff
+speaker kit "Miss Farraday" ffb080
+speaker oakapple "Mr. Oakapple" a8c8e8
 speaker parrot "The Commodore" 78ff78
 speaker voice "Voice" ffffff
 
@@ -50,6 +57,11 @@ item trumpet "speaking-trumpet"
 item waybill "cabman's waybill"
 item card "card with violets"
 item diary "diary"
+item handbill "handbill"
+item hairpin "hairpin"
+item penny "penny"
+item plan "plan"
+item pass "pass to the clock"
 
 # ---------------------------------------------------------------- what he does not do
 on look *:
@@ -191,8 +203,8 @@ row f_taxi "His taxi starts" "8.51" "8.31"
 goal only "Read the telegram, find my watch, and go." if !out
 goal only "See the Inspector at 9 Carraway Square." if !seen_body
 goal only "Take the tonic glass to Miss Crumb at Scotland Yard, and find her some pear drops." if !lab
-goal only "Tell the Inspector to bring everybody together." if slow
-goal only "It is complete. Ask Mr. Finch to set the clocks back, then tell the Inspector to bring everybody together." if twenty & match & ink & hasbonds & f_elsie
+goal only "Tell the Inspector to bring everybody together." if slow & !caught
+goal only "It is complete. Ask Mr. Finch to set the clocks back, then tell the Inspector to bring everybody together." if twenty & match & ink & hasbonds & f_elsie & !caught
 goal "Somebody shot at Sir Hector. Where does one throw a revolver?" if !capt
 goal "Somebody stabbed Sir Hector, and lost a monocle." if !doc
 goal "Somebody baked a cake. Miss Crumb should see it, and the cook." if !cook
@@ -217,8 +229,8 @@ room flat "14b Marrow Street, Bloomsbury" flat home
   hot flat_chair "armchair" 97,70,35,44 at 134,116,left
   hot flat_fire "fire" 136,56,26,34 at 148,106,up
   hot flat_clock "mantel clock" 140,27,18,18 at 150,106,up
-  hot flat_watch "watch" 159,41,8,7 at 160,106,up take if !watch
-  prop watch_p 162,46,1 if !watch
+  hot flat_watch "watch" 159,41,8,7 at 160,106,up take if !watch & !jammed
+  prop watch_p 162,46,1 if !watch & !jammed
   hot flat_sea "picture of a lake" 128,10,42,16 at 150,106,up
   hot swissmap "map" 190,14,38,34 at 208,106,up
   hot flat_phone "telephone" 187,49,14,21 at 194,106,up use
@@ -228,7 +240,7 @@ room flat "14b Marrow Street, Bloomsbury" flat home
   hot timetables "timetables" 236,20,46,68 at 250,112,up
   hot flat_lamp "lamp" 249,36,26,72 at 246,116,right
   who freddie 100,126,right at 130,126,left if !out
-  who freddie 100,126,right at 130,126,left if ended
+  who freddie 100,126,right at 130,126,left if caught & !p5go | ended
   fx fire 144,88,20
 on enter flat:
   if !begun
@@ -242,11 +254,15 @@ on enter flat:
     freddie: There's a stiff in Mayfair, that's why. The cab's running. Are we off?
     t: In a moment. I spent thirty-one years as Inspector of Timetables to the Swiss Federal Railways.
     t: One does not simply go out. One departs. And I cannot depart without my watch.
+  elif caught & !p5
+    sub interlude
   elif ended & !really
     set really
     sub epilogue
 on walk flat_door:
-  if out
+  if p5
+    goto map5
+  elif out
     goto map
   elif !watch
     t: Without my watch? I might as well go without my trousers.
@@ -341,6 +357,8 @@ on use flat_phone:
 on talk freddie:
   if ended
     freddie: Go on, boss, put your feet up.
+  elif caught
+    sub freddie5
   elif !out
     ask:
       "Who is dead, Miss Bell?" once:
@@ -1231,9 +1249,14 @@ on enter club:
     set in_club
     ivy: ...and that was "You Were Late, But So Was I". Thank you, darlings. All four of you.
 on walk club_out:
-  goto map
+  if p5
+    goto map5
+  else
+    goto map
 on walk stagedoor:
-  if !metivy
+  if p5
+    ivy: Not now, darling! I'm changing. It's Aberdeen again in five minutes.
+  elif !metivy
     ivy: That's my dressing-room, darling. You might say good evening first.
   else
     goto dressing
@@ -1283,7 +1306,7 @@ on talk lawes:
   ask:
     "What would you do in my place, madame?":
       sub lawes_hint
-    "Did you see Mr. Sable come in tonight?" once:
+    "Did you see Mr. Sable come in tonight?" if !p5 once:
       lawes: Him with the violets? Couldn't miss him, love. Stood in that doorway a good two minutes, looking at his watch.
       lawes: Then the pips go, and in he sails, bang on nine, as if he'd only just got here. Now who waits OUTSIDE a bar?
       t: A man who wishes to be seen at nine, and not at two minutes to.
@@ -1301,7 +1324,9 @@ on talk lawes:
       lawes: Cheers, love! Mind how you go.
       end
 sub lawes_hint:
-  if slow
+  if p5
+    sub lawes5
+  elif slow
     lawes: You've set your trap, love. Go and tell that Inspector to round 'em all up. I'd give a week's gin to see it.
   elif !lab
     if gotdrops
@@ -1362,62 +1387,72 @@ on show revolver to lawes:
   lawes: Not at the bar, love. They're funny about it.
 
 on talk gus:
-  ask:
-    "What do you call this kind of music?" once:
-      gus: Tonight, sir? I call it Thursday.
-    "Do you keep an eye on the time, Mr. Lamont?" once:
-      gus: Got to, sir. We go out live on the wireless, Thursdays, at nine. So I start the set on the Greenwich pips.
-      gus: One, two, three, four, five, SIX, and Miss Dolly comes in. If I'm late, all England knows it.
-      t: Then you will know who came in at that moment.
-      gus: Mr. Sable, sir, with violets. Just as the last pip went. Front table. He bowed to everybody. You'd have thought he wanted to be looked at.
-      set gus_nine
-    "How is Miss Ivy bearing up?" once:
-      gus: Singing, sir. Some folk take a drink. She takes it up a tone.
-    "Pray continue.":
-      end
+  if p5
+    gus: Evening, detective. We're doing "Twenty Minutes Behind With My Baby". In your honour.
+  else
+    ask:
+      "What do you call this kind of music?" once:
+        gus: Tonight, sir? I call it Thursday.
+      "Do you keep an eye on the time, Mr. Lamont?" once:
+        gus: Got to, sir. We go out live on the wireless, Thursdays, at nine. So I start the set on the Greenwich pips.
+        gus: One, two, three, four, five, SIX, and Miss Dolly comes in. If I'm late, all England knows it.
+        t: Then you will know who came in at that moment.
+        gus: Mr. Sable, sir, with violets. Just as the last pip went. Front table. He bowed to everybody. You'd have thought he wanted to be looked at.
+        set gus_nine
+      "How is Miss Ivy bearing up?" once:
+        gus: Singing, sir. Some folk take a drink. She takes it up a tone.
+      "Pray continue.":
+        end
 on talk ivy:
-  set metivy
-  ask:
-    "I am sorry about your father, mademoiselle." once:
-      ivy: So am I, that's what's so silly. We'd not had a civil word since the Armistice.
-      ivy: He timed my bedtime stories, Mr. Tessel. With a stop-watch. But he did tell them.
-    "You were here at nine o'clock?" once:
-      ivy: On this stage, going out to the nation. You can write to the B.B.C.
-      t: Somebody already has.
-    "What do you know of Mr. Sable?":
-      ivy: Uncle Julian? He looks after the trust. He's never missed a Thursday. Violets, on the stroke of nine. "Punctual to the minute", he says. Every single time.
-      if parroted
-        t: "Punctual to the minute." Does he indeed. I know a parrot who says the same.
-      else
-        t: "Punctual to the minute." A good phrase. I must remember where I hear it.
-      set p_office
-    "Did your father know that you sing here?" once:
-      ivy: He found out on Sunday. He was going to cut me off. Uncle Julian said not to worry, wills take ages, and anything might happen.
-    "Sing, mademoiselle. It is the best thing.":
-      end
+  if p5
+    ivy: Uncle Julian, up a clock? I always said he was wound too tight.
+    ivy: Go and catch him, darling. I'll sing till you're back. It's all I know how to do.
+  else
+    set metivy
+    ask:
+      "I am sorry about your father, mademoiselle." once:
+        ivy: So am I, that's what's so silly. We'd not had a civil word since the Armistice.
+        ivy: He timed my bedtime stories, Mr. Tessel. With a stop-watch. But he did tell them.
+      "You were here at nine o'clock?" once:
+        ivy: On this stage, going out to the nation. You can write to the B.B.C.
+        t: Somebody already has.
+      "What do you know of Mr. Sable?":
+        ivy: Uncle Julian? He looks after the trust. He's never missed a Thursday. Violets, on the stroke of nine. "Punctual to the minute", he says. Every single time.
+        if parroted
+          t: "Punctual to the minute." Does he indeed. I know a parrot who says the same.
+        else
+          t: "Punctual to the minute." A good phrase. I must remember where I hear it.
+        set p_office
+      "Did your father know that you sing here?" once:
+        ivy: He found out on Sunday. He was going to cut me off. Uncle Julian said not to worry, wills take ages, and anything might happen.
+      "Sing, mademoiselle. It is the best thing.":
+        end
 on show carbon to ivy:
   ivy: Forty thou... But that's all of it. That's everything there was. Oh, Uncle Julian.
 on talk moule:
-  if doc
-    moule: Thirty-one years in medicine. And I couldn't tell he was dead. It's the sort of thing that gets about.
+  if p5
+    moule: Tessel! I've taken the pledge. Not a drop since... what time is it?
   else
-    ask:
-      "You examined the body, Doctor.":
-        moule: Stabbed. Poor feller. Plain as the nose on my... where's my drink?
-        t: It is in your hand.
-        moule: So it is. Everything's been a bit of a blur since nine o'clock.
-      "You prescribed Sir Hector's tonic?" once:
-        moule: Quinine, iron, and a touch of strychnine. Harmless! Take it myself. ...Not tonight.
-      "You dined at Carraway Square?" once:
-        moule: Every Thursday. Boiled mutton. And afterwards he shows me his clocks. And then he shows me the letter.
-        t: What letter?
-        moule: Nothing. No letter. Did I say letter?
-      "You do not see very well, Doctor.":
-        moule: Lost my eye-glass. Can't think where. Must be at home. Or somewhere else. Not in the study.
-        t: I did not say the study.
-        moule: No. Nor did I. Good.
-      "To your health, Doctor.":
-        end
+    if doc
+      moule: Thirty-one years in medicine. And I couldn't tell he was dead. It's the sort of thing that gets about.
+    else
+      ask:
+        "You examined the body, Doctor.":
+          moule: Stabbed. Poor feller. Plain as the nose on my... where's my drink?
+          t: It is in your hand.
+          moule: So it is. Everything's been a bit of a blur since nine o'clock.
+        "You prescribed Sir Hector's tonic?" once:
+          moule: Quinine, iron, and a touch of strychnine. Harmless! Take it myself. ...Not tonight.
+        "You dined at Carraway Square?" once:
+          moule: Every Thursday. Boiled mutton. And afterwards he shows me his clocks. And then he shows me the letter.
+          t: What letter?
+          moule: Nothing. No letter. Did I say letter?
+        "You do not see very well, Doctor.":
+          moule: Lost my eye-glass. Can't think where. Must be at home. Or somewhere else. Not in the study.
+          t: I did not say the study.
+          moule: No. Nor did I. Good.
+        "To your health, Doctor.":
+          end
 on show monocle to moule:
   if doc
     moule: Thank you, I can see quite enough now.
@@ -2498,29 +2533,35 @@ sub donehere:
     set allgot
     t: That is everything. Let us be gone before the Duchess runs out of relations.
 on look sable:
-  t: Mr. Julian Sable. Bow tie: level. Handkerchief: three points, all equal. It is like looking into a glass. I do not care for it.
+  if began6
+    t: Even his overalls have a crease.
+  else
+    t: Mr. Julian Sable. Bow tie: level. Handkerchief: three points, all equal. It is like looking into a glass. I do not care for it.
 on talk sable:
-  ask:
-    "You dined at Carraway Square tonight.":
-      sable: I did. Mutton. I left at half past eight, put my head in to say good night to Sir Hector, and was at the Halcyon Club as nine struck.
-      sable: The pianist will tell you so. The whole of England will tell you so. It was on the wireless.
-      t: You have been very careful to know where you were, monsieur.
-      sable: I always know where I am, Mr. Tessel. And I believe the tonic was not poured until a quarter to nine? Then I was already in a taxi. Poor Sir Hector.
-      note n_sable
-      set f_said
-      if seen_book & !f_left
-        t: And yet the butler's book says that he left at ten minutes to nine. Twenty minutes!
-        set f_left
-        t: That goes into my table.
-    "Who inherits?" once:
-      sable: The capital is in a trust, for Miss Ivy. I am the trustee. I look upon it quite as my own.
-    "You are fond of punctuality." once:
-      sable: "Punctual to the minute." It is a little motto of mine. People will forgive one anything, Mr. Tessel, if one is on time for it.
-    "Do you own a typewriter, monsieur?" if order once:
-      sable: As you see. My clerk uses it. When I have a clerk. The last one could not keep his elbows in.
-    "I shall not take your seventh minute.":
-      sable: How very considerate.
-      end
+  if began6
+    sub lastact
+  else
+    ask:
+      "You dined at Carraway Square tonight.":
+        sable: I did. Mutton. I left at half past eight, put my head in to say good night to Sir Hector, and was at the Halcyon Club as nine struck.
+        sable: The pianist will tell you so. The whole of England will tell you so. It was on the wireless.
+        t: You have been very careful to know where you were, monsieur.
+        sable: I always know where I am, Mr. Tessel. And I believe the tonic was not poured until a quarter to nine? Then I was already in a taxi. Poor Sir Hector.
+        note n_sable
+        set f_said
+        if seen_book & !f_left
+          t: And yet the butler's book says that he left at ten minutes to nine. Twenty minutes!
+          set f_left
+          t: That goes into my table.
+      "Who inherits?" once:
+        sable: The capital is in a trust, for Miss Ivy. I am the trustee. I look upon it quite as my own.
+      "You are fond of punctuality." once:
+        sable: "Punctual to the minute." It is a little motto of mine. People will forgive one anything, Mr. Tessel, if one is on time for it.
+      "Do you own a typewriter, monsieur?" if order once:
+        sable: As you see. My clerk uses it. When I have a clerk. The last one could not keep his elbows in.
+      "I shall not take your seventh minute.":
+        sable: How very considerate.
+        end
 on show carbon to sable:
   sable: Ah. A misunderstanding. Sir Hector could never add. It will all be made clear on Friday.
   t: On Friday, monsieur, or by Friday?
@@ -2759,22 +2800,6 @@ on enter finale:
   sound whistle
   wimple: Got him, sir! He was sat in the cab, looking at his watch. He was CRYING, sir.
   t: Of course he was. For the first time in his life, he was late.
-  set ended
+  set caught
   card "He missed the 9.05 by twenty minutes."
   goto flat 190,122,left
-sub epilogue:
-  card "Marrow Street. Friday evening."
-  freddie: He never said a word the whole way, boss. Only, when we got there, he told me I'd taken a corner wide.
-  t: Had you?
-  freddie: Course I had.
-  freddie: Mrs. Lawes says cheers, and she knew it was him from the shoes.
-  freddie: Miss Ivy's keeping the club. Mr. Finch has got his Harmonia back. And Mrs. P. has sent you a cake.
-  t: Ah. That was kind. Is it... iced?
-  freddie: It is a bit.
-  t: Then let us give it to the aspidistra, and have some cocoa.
-  wait 20
-  t: Miss Bell? What time do you make it?
-  freddie: Dunno, boss. Does it matter?
-  wait 30
-  t: ...No. Tonight, I think, it does not.
-  credits

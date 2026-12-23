@@ -11,9 +11,9 @@ OPS = "end say jmp jz set clear get lose note goto call ask wait card sound musi
 OP = {n: i for i, n in enumerate(OPS)}
 VERBS = ["look", "talk", "take", "open", "use", "show", "walk", "usewith", "enter"]
 DIRS = {"down": 0, "up": 1, "left": 2, "right": 3}
-MUSIC = ["none", "home", "street", "house", "club", "shop", "finale", "title", "bells"]
+MUSIC = ["none", "home", "street", "house", "club", "shop", "finale", "title", "bells", "hunt", "tower"]
 SOUNDS = ["click", "chime", "bell", "phone", "type", "glass", "whistle", "note", "steps", "bong", "pips"]
-FX = ["fire", "lamp", "pend", "spark", "spot", "tick", "water", "steam", "mist", "bigpend", "red", "motes"]
+FX = ["fire", "lamp", "pend", "spark", "spot", "tick", "water", "steam", "mist", "bigpend", "red", "motes", "gear"]
 NONE = 0xffff
 
 
@@ -360,7 +360,7 @@ class Story:
                 r["props"].append((self.props.index(w[1]), *at, c))
             elif w[0] == "fx":
                 at = [int(v) for v in w[2].split(",")]
-                r["fx"].append((FX.index(w[1]), at[0], at[1], at[2] if len(at) > 2 else 0, c))
+                r["fx"].append((FX.index(w[1]), at[0], at[1], (at[2] if at[2] >= 0 else 256 - at[2]) if len(at) > 2 else 0, c))
             else:
                 raise Bad("not part of a room: " + s)
 
@@ -395,6 +395,9 @@ class Story:
         for r in self.roomheads:
             if r["walk"] and not r["bits"] & 1:
                 self.settle(r)
+            for k, most in (("walk", 16), ("hots", 40), ("whos", 12), ("props", 12), ("fx", 10)):      # as many as play.h has room for
+                if len(r[k]) > most:
+                    raise Bad("%d of %s in a room" % (len(r[k]), k))
             offs.append(len(rooms))
             rooms += struct.pack("<10H", r["name"], r["pic"], r["music"], r["bits"], r["tint"] >> 16, r["tint"] >> 8 & 255, r["tint"] & 255, *r["start"])
             rooms += struct.pack("<H", r.get("enter", NONE))
@@ -415,7 +418,7 @@ class Story:
 
 
 def pack(art):
-    st = Story(open(os.path.join(HERE, "story.txt"), encoding="ascii").read(), art.PICTURES, art.PROPS)
+    st = Story("".join(open(os.path.join(HERE, n), encoding="ascii").read() for n in ("story.txt", "story5.txt")), art.PICTURES, art.PROPS)
     assert [a for a, _ in st.items] == art.ITEMS and [a[0] for a in st.speakers] == ["t"] + art.FIGURES[3:] + ["parrot", "voice"]
     assert len(st.flags) <= 256 and st.once <= 512 and st.alts <= 64 and len(st.items) <= 32 and len(st.notes) <= 32 and len(st.code) < 65535
     return st

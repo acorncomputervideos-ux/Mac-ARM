@@ -996,7 +996,7 @@ def dressing():
     return p
 
 
-def london():
+def london(places=None):
     """Miss Bell's map of the town, folded in eight."""
     p = Pic(0xffffff)
     p.fill(p.rect(0, 0, W, H), 0xb8a47c, .05, CLOUD, .22)
@@ -1029,7 +1029,7 @@ def london():
         p.mul(p.rect(k * 80, 0, 1, H), .72), p.mul(p.rect(k * 80 + 1, 0, 1, H), 1.15)
     p.mul(p.rect(0, 72, W, 1), .72), p.mul(p.rect(0, 73, W, 1), 1.15)
     p.fill(p.oval(302, 18, 12, 12) & ~p.oval(302, 18, 10, 10), 0x8c5c38), p.fill(p.poly((302, 4), (305, 18), (302, 32), (299, 18)), 0x9c3428), p.fill(p.poly((290, 18), (302, 16), (314, 18), (302, 20)), 0x6c4c30), tiny(p, 301, 0, "N", 0x6c2c20)
-    for i, (x, y, what) in enumerate(PLACES):
+    for i, (x, y, what) in enumerate(places or PLACES):
         pin(p, x, y, what)
     # the cab at the edge, with its lamps lit
     p.lamp(160, 72, 220, 0x504030, .6), p.mul(np.hypot((XX - 160) / 190, (YY - 72) / 100) > 1, .8)
@@ -1054,7 +1054,10 @@ def pin(p, x, y, what):
     def win(*q):
         for a, c in q:
             p.fill(p.rect(x + a, y + c, 2, 3), 0xffdc80)
-    if what in ("flat", "square", "office"):
+    if what in ("theatre", "tube", "works", "bank", "tower", "aerodrome"):
+        import rooms5
+        rooms5.pin5(p, x, y, what, b, roof, win, ink)
+    elif what in ("flat", "square", "office"):
         c = {"flat": 0x8c5844, "square": 0xd8ccb0, "office": 0x9c4c3c}[what]
         b(5, 6, 24, 16, c), roof(4, 0, 26, 6, 0x54545c), win((8, 9), (14, 9), (20, 9), (25, 9), (8, 15), (25, 15)), p.fill(p.rect(x + 15, y + 15, 4, 7), 0x2c5c44)
     elif what == "belfry":

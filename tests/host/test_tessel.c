@@ -3,7 +3,7 @@
  * verb and every thing on everything, in a different order each time; saved
  * and gone on with now and then; everything drawn; damaged games; and
  * things pressed at random. Every room, person and answer is looked at.
- *   test_tessel story.bin art.bin GAMES
+ *   test_tessel story.bin art.bin GAMES [FIRST]
  */
 #include <stdbool.h>
 #include <stdint.h>
@@ -14,7 +14,7 @@
 
 static int sounds, music_now;
 static void play_sound(int id) { sounds++; if (id < 0 || id > 11) abort(); }
-static void play_music(int id) { music_now = id; if (id < 0 || id > 8) abort(); }
+static void play_music(int id) { music_now = id; if (id < 0 || id > 10) abort(); }
 
 #define CHECK(c, ...) do { if (!(c)) { printf("FAILED %s:%d: ", __FILE__, __LINE__); printf(__VA_ARGS__); printf("\n"); exit(1); } } while (0)
 static uint8_t *load(const char *path, uint32_t *n)
@@ -32,9 +32,8 @@ static uint8_t *load(const char *path, uint32_t *n)
 static unsigned seed = 1;
 static int dice(int n) { seed = seed * 1103515245u + 12345u; return (int)((seed >> 16) % (unsigned)n); }
 
-static uint8_t ran[70000];              /* scripts begun, by where they are */
 static uint16_t chosen[70000];          /* times each answer was given */
-static int ticks, clicks, saves, ended_at = -1;
+static int ticks, clicks, saves;
 static bool credits_seen;
 
 static void settle(void)                /* until it is our turn */
@@ -210,7 +209,6 @@ static int one_game(unsigned s)
     int seen[64] = { 0 }, trips = 0;
     memset(taken, 0, sizeof taken);
     seed = s;
-    ended_at = -1;
     credits_seen = false;
     play_new();
     settle();
@@ -243,7 +241,7 @@ static void look_at_all(void)
     int x, y;
     for (int r = 0; r < r16(t_rooms); r++) {
         load_room(r);
-        CHECK(R.pic < n_pics && R.nwalk <= 12 && (R.nwalk || nohero()), "room %d", r);
+        CHECK(R.pic < n_pics && R.nwalk <= 16 && (R.nwalk || nohero()), "room %d", r);
         picture(R.pic);
         CHECK(text_w(str(R.name), 99) < 300, "%s", str(R.name));
         if (nohero())
@@ -307,16 +305,14 @@ int main(int argc, char **argv)
     play_draw();
     look_at_all();
     int games = atoi(argv[3]);
-    for (int g = 0; g < games; g++) {
+    int first = argc > 4 ? atoi(argv[4]) : 0;       /* so that several can run beside each other */
+    for (int g = first; g < first + games; g++) {
         int c = clicks, t = one_game((unsigned)(g * 7919 + 11));
         printf("game %d: %d journeys, %d things done, %d minutes\n", g + 1, t, clicks - c, G.ticks / 1200);
         while (P.mode == M_CREDITS)
             play_tick();
         play_draw();
     }
-    /* what was never heard */
-    int unused = 0;
-    (void)ran;
     printf("%d saves, %d ticks, %d sounds\n", saves, ticks, sounds);
     struct game g;
     play_new();
@@ -337,7 +333,7 @@ int main(int argc, char **argv)
         }
     }
     go_mad();
-    printf("Death Keeps Time: ok%s\n", unused ? "?" : "");
+    printf("Death Keeps Time: ok\n");
     free(s), free(a);
     return 0;
 }

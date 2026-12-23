@@ -13,7 +13,7 @@ enum { FACE_DOWN, FACE_UP, FACE_LEFT, FACE_RIGHT };
 enum { M_TITLE, M_ROOM, M_BOOK, M_CREDITS };
 enum { W_NONE, W_IDLE, W_SAY, W_WAIT, W_ASK, W_CARD, W_OUT, W_IN };
 enum { WANT_NONE, WANT_NEW, WANT_RESUME, WANT_OPEN };   /* what the title asks its owner for */
-enum { FXFIRE, FXLAMP, FXPEND, FXSPARK, FXSPOT, FXTICK, FXWATER, FXSTEAM, FXMIST, FXBIGPEND, FXRED, FXMOTES };
+enum { FXFIRE, FXLAMP, FXPEND, FXSPARK, FXSPOT, FXTICK, FXWATER, FXSTEAM, FXMIST, FXBIGPEND, FXRED, FXMOTES, FXGEAR };
 
 static void play_sound(int id);
 static void play_music(int id);
@@ -48,7 +48,7 @@ struct fx { int kind, x, y, w, cond; };
 static struct {
     int name, pic, music, bits, tint[3], sx, sy, sdir, enter;
     int nwalk, nhot, nwho, nprop, nfx;
-    struct { int x, lo, hi; } walk[12];
+    struct { int x, lo, hi; } walk[16];
     struct hot hot[40];
     struct who who[12];
     struct prop prop[12];
@@ -107,7 +107,7 @@ static void load_room(int id)
     R.name = v[0], R.pic = v[1], R.music = v[2], R.bits = v[3], R.tint[0] = v[4], R.tint[1] = v[5], R.tint[2] = v[6], R.sx = v[7], R.sy = v[8], R.sdir = v[9], R.enter = v[10];
 #define TABLE(count, max, fields, ...) { int n = r16(p); p += 2; count = 0; for (int i = 0; i < n; i++, p += 2 * fields) if (i < max) { __VA_ARGS__; count++; } }
 #define F(k) r16(p + 2 * (k))
-    TABLE(R.nwalk, 12, 3, R.walk[i].x = F(0), R.walk[i].lo = F(1), R.walk[i].hi = F(2))
+    TABLE(R.nwalk, 16, 3, R.walk[i].x = F(0), R.walk[i].lo = F(1), R.walk[i].hi = F(2))
     TABLE(R.nhot, 40, 11, R.hot[i] = (struct hot){ F(0), F(1), F(2), F(3), F(4), F(5), F(6), F(7), F(8), F(9), F(10) })
     TABLE(R.nwho, 12, 9, R.who[i] = (struct who){ F(0), F(1), F(2), F(3), F(4), F(5), F(6), F(7), F(8) })
     TABLE(R.nprop, 12, 5, R.prop[i] = (struct prop){ F(0), F(1), F(2), F(3), F(4) })
@@ -367,6 +367,20 @@ static void effects(bool above)         /* some are behind the people, some befo
             for (int k = 1; k < 9; k++)
                 if (y - 2 - k >= 0)
                     dot(px + s * (9 - k) / 9, y - 2 - k, 0xa88040);
+        } else if (!above && f->kind == FXGEAR) {      /* five spokes, going round in the hole of a painted wheel */
+            int r = f->w & 255, a0 = f->w & 256 ? -(t * 40 / r) : t * 40 / r, in = r * 26 / 100, out = r * 74 / 100;
+            for (int dy = -out; dy <= out; dy++)
+                for (int dx = -out; dx <= out; dx++) {
+                    int d2 = dx * dx + dy * dy;
+                    if (d2 < out * out && d2 >= in * in)
+                        dot(x + dx, y + dy, 0x302418);
+                }
+            for (int k = 0; k < 5; k++) {
+                int c = sn8(a0 + k * 51 + 64), s = sn8(a0 + k * 51);
+                for (int d = in; d < out; d++)
+                    for (int w = 0; w < (r > 15 ? 3 : r > 9 ? 2 : 1); w++)
+                        dot(x + (c * d - s * w) / 64, y + (s * d + c * w) / 64, w ? 0xa87830 : 0xd8a848);
+            }
         } else if (!above && f->kind == FXSPARK) {
             for (int j = 0; j < 7 + (t & 1); j++)
                 add_dot(x + (sn(t * 5 + j * 4) * j / 200), y - j, 30, 80, 200), add_dot(x + 1 + (sn(t * 5 + j * 4) * j / 200), y - j, 30, 80, 200);
@@ -796,7 +810,7 @@ static void play_tick(void)             /* twenty a second */
     P.t++;
     if (P.look)
         P.look--;
-    if (P.mode == M_CREDITS && ++P.credits > 1500)
+    if (P.mode == M_CREDITS && ++P.credits > 1800)
         to_title();
     if (P.mode != M_ROOM)
         return;
@@ -1107,8 +1121,8 @@ static void draw_title(void)
 static const char *const credit_lines[] = {
     "DEATH KEEPS TIME", "", "A mystery for Ninefold", "", "", "with", "Anatole Tessel", "Miss Winifred Bell", "", "Inspector Grubb of the Yard", "Constable Wimple, now quite warm", "", "Stokes, who did not do it", "Lady Cordelia, who never looked",
     "Captain Carrow, who missed", "Dr. Moule, who was late", "Mrs. Pettigrew, who used sugar", "Miss Ivy, who sang", "Elsie, who was on time", "", "Mr. Finch and the Harmonia", "Mr. Pottle, whom one may ring at night", "Miss Crumb, who liked it all",
-    "Tuppence, who kept the change", "Mr. Trundle, who never lost a bag", "Mr. Dole and Old Barnaby", "Mr. Vane, who was never late", "Bert Noakes, half a crown richer", "Madame Olga, of all the Russias", "Mrs. Lawes, who saw it coming", "Gus Lamont and his Thursday Men", "The Commodore, as himself", "",
-    "and Mr. Julian Sable,", "who missed his train", "", "", "No clocks were harmed.", "One was.", "She is better.", "", "", "THE END" };
+    "Tuppence, who kept the change", "Mr. Trundle, who never lost a bag", "Mr. Dole and Old Barnaby", "Mr. Vane, who was never late", "Bert Noakes, half a crown richer", "Madame Olga, of all the Russias", "Mrs. Lawes, who saw it coming", "Gus Lamont and his Thursday Men", "The Commodore, as himself", "", "Sergeant Huckaby, now in Hull", "The Great Zambini (Alf Potts)", "Mr. Tansy, still on duty", "Miss Prudence Quill, inventor", "Sergeant-Major Bristow and his cocoa", "Miss Kit Farraday, upside down", "Mr. Amos Oakapple and the Great Clock", "",
+    "and Mr. Julian Sable,", "who missed his train,", "and then his aeroplane", "", "", "No clocks were harmed.", "Two were.", "They are both going again.", "", "", "THE END" };
 static void draw_credits(void)
 {
     picture(n_pics - 1);

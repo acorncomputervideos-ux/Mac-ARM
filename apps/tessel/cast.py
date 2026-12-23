@@ -397,6 +397,110 @@ hhHdhsSShdHhdHh
 .hdh......dHhd.
 ..h........hd..
 """),
+    "huckaby": ("s f0b898 S c88468 h 8c4c28 H b86c38 e 201820 w ffffff m a04838 n f09888", """
+...HHhhhh....
+..HHhhhhhhh..
+.hhhhhhhhhhh.
+.hhhssssssS..
+.hhsssssssS..
+.hsShhsshhS..
+.hssswesswe..
+..sssssnnss..
+..ssshhhhhhh.
+..sshhhmmhhh.
+..SssssssssS.
+...SsssssS...
+....SSSS.....
+"""),
+    "zambini": ("s ecc09c S c08c6c h 18141c H 403848 e 201820 w ffffff m b83c44 g f0c850 r d83048", """
+...HHHHhhhh..
+..HHhhhhhhhh.
+.Hhhhhhhhhhh.
+.hhhshhsssS..
+.hhsssssssS..
+.hssShhsshh..
+.hssswesswe..
+..ssssssSsss.
+.hh.sshhhs.hh
+..hhhhmmhhhh.
+...sssshhsS..
+....ssshhS...
+....SSShh....
+"""),
+    "tansy": ("s dcd4c8 S a8a098 h c8c8d0 H f0f0f8 b 24344c B 40587c g d8b050 e 304060 w ffffff m 8c5c5c", """
+...BBBBBBb...
+..BBbbbbbbbb.
+..bbbbggbbbb.
+.bbbbbbbbbbbb
+..hsssssssS..
+..hssSSsSSs..
+..hsswesswe..
+..hsssssSss..
+.HhhsssssS...
+.HhhhsmmmsS..
+..HhhhsssS...
+...hhhhhS....
+....HhH......
+"""),
+    "quill": ("s f8d8bc S d0a080 h 4c3428 H 7c5840 g e0c060 e 283048 w ffffff m b84050 n f0b0a0", """
+.....HHh.....
+....HhhhH....
+...HHhhhhh...
+..HHhhhhhhhh.
+.HhhhssssshS.
+.hhhsssssssS.
+.hhssgggsgggs
+.hhssgwegwegs
+.hsssgggsgggs
+..sssssssSss.
+...sssmmmms..
+...SsssssS...
+....SSSS.....
+"""),
+    "bristow": ("s e89c80 S b86c54 h f0f0f4 H ffffff b 1c2440 B 34406c r c83038 g e8c050 e 202030 w ffffff m 902c28 n e88070", """
+..rrrrrrrrr..
+.BBbbbbbbbbb.
+.bbbbbggbbbbb
+.bbbbbbbbbbbb
+..sssssssssS.
+.hssShhsshhS.
+.hssswesswes.
+.hsssssnnnss.
+..sHHHhhhhHHH
+..HHHHHmmHHHH
+..HsHsssssHsH
+...SsssssS...
+....SSSS.....
+"""),
+    "kit": ("s f4caa8 S cc9874 l 7c4828 L a86c3c g b8d8e8 G e8f8ff k 302420 h d89848 e 283858 w ffffff m c84048 n f0a890", """
+...LLLLLl....
+..LLlllllll..
+.LlkkkkkkkkS.
+.LlkgGgkgGgk.
+.LlkgggkgggkS
+.LllkkkkkkkS.
+.lllshsssssS.
+.lllsswesswe.
+..llssssnSss.
+..llsssssss..
+...lssmmmmS..
+...LSssssS...
+....LSSS.....
+"""),
+    "oakapple": ("s e8b494 S b87c5c h a8a098 H d8d0c4 e 283040 w ffffff m 8c3c34 n e09078 k 5c4c44", """
+....ssssss...
+...sssssssS..
+..ssssssssss.
+..sskssssssS.
+.hssShhsshhS.
+.Hhsswesswes.
+.HhsssssnnSs.
+.Hhhssssnnss.
+..HhhksmmmsS.
+..HHhhhsssS..
+...HHhhhhS...
+....SSSS.....
+"""),
 }
 HEADS["sable"] = (HEADS["sable"][0], HEADS["sable"][1].replace("E", "e"))
 BLINK = {"w": "s", "e": "S", "g": None}
@@ -747,6 +851,66 @@ def person(name, mouth=0, blink=False, g=0):
             f.dot(X0 + k, sh + 5 - abs(k) * 1.1, 0xf8f4e8)
         f.dot(X0 - 9, sh + 13, 0xe8e8f0), f.dot(X0 + 6, hy, 0xf0c850), f.dot(X0 - 4, hy + 5, 0xf0c850), f.dot(X0 + 2, hy + 7, 0xf0c850)
         hands(f, 9, sh, 0x2c7c74, sk, g, 0xf0c850, 4, 13)
+    elif name == "huckaby":
+        sh, hy = 26, 41
+        for dx in (-3, 3):
+            leg(f, X0 + dx, hy, 0, 0, 0x1c2440, 0x101014, 5, 3)
+        f.cut([(X0 - 8, sh + 1), (X0, sh - 1), (X0 + 8, sh + 1), (X0 + 10, sh + 11), (X0 + 9, hy + 5), (X0 - 9, hy + 5), (X0 - 9, sh + 11)], 0x283460), f.line(X0 - 9, sh + 13, X0 + 9, sh + 13, 0x101420), f.cut([(X0 - 1, sh + 12), (X0 + 2, sh + 12), (X0 + 2, sh + 15), (X0 - 1, sh + 15)], 0xc8c8d0)
+        for y in (3, 6, 9):
+            f.dot(X0, sh + y, 0xe0e0e8)
+        hands(f, 9, sh, 0x283460, sk, g, 0x8c94b0, 5)
+        for k in range(3):              # a sergeant's stripes
+            f.dot(X0 - 9, sh + 5 + k * 2, 0xf0f0f8), f.dot(X0 - 10, sh + 4 + k * 2, 0xf0f0f8)
+        if g == 0:
+            f.line(X0 + 10, sh + 16, X0 + 12, sh + 20, 0xd8b050), f.dot(X0 + 11, sh + 21, 0xd8b050), f.dot(X0 + 13, sh + 21, 0xb08830)
+    elif name == "zambini":
+        sh, hy = 24, 40
+        f.cut([(X0 - 8, sh), (X0 + 8, sh), (X0 + 14, hy + 13), (X0 - 14, hy + 13)], 0xa82040, .1)     # the cloak, and its lining
+        suit(f, 6, sh, hy, 0x1c1828, tails=True, waist=0xf4f4f8, tie=None), bow(f, sh, 0xf8f8ff), f.line(X0 - 5, sh + 4, X0 + 5, sh + 9, 0xd83048), f.dot(X0 + 3, sh + 9, 0xf8d860)
+        if g == 0:                      # the handcuffs
+            arm(f, X0 - 6, sh + 3, X0 - 1, sh + 13, 0x1c1828, 0xf8f8ff, 4, 0xf4f4f8, (-3, 2)), arm(f, X0 + 6, sh + 3, X0 + 3, sh + 13, 0x1c1828, 0xf8f8ff, 4, 0xf4f4f8, (3, 2))
+        else:
+            hands(f, 6, sh, 0x1c1828, 0xf8f8ff, g)
+    elif name == "tansy":
+        sh, hy = 27, 42
+        suit(f, 7, sh, hy, 0x3c5070, tie=0x4c4c54, trouser=0x34405c, long=9)
+        for y in (3, 6, 9, 12):
+            f.dot(X0 + 2, sh + y, 0xd8b050)
+        hands(f, 7, sh, 0x3c5070, 0xdcd4c8, g, 0xc8c8c8)
+        f.line(X0 - 11, sh - 3, X0 - 11, FOOT - 3, 0x9c7448), f.cut([(X0 - 14, FOOT - 5), (X0 - 8, FOOT - 5), (X0 - 7, FOOT), (X0 - 15, FOOT)], 0xc8a058)
+    elif name == "quill":
+        sh, hy = 25, 40
+        for dx in (-2, 2):
+            leg(f, X0 + dx, hy + 6, 0, 0, 0x6c5c64, 0x2c1c18, 3, 2)
+        f.cut([(X0 - 5, hy), (X0 + 5, hy), (X0 + 7, hy + 11), (X0 - 7, hy + 11)], 0x5c4050, .08)
+        f.cut([(X0 - 6, sh + 1), (X0 - 2, sh), (X0 + 2, sh), (X0 + 6, sh + 1), (X0 + 6, hy + 1), (X0 - 6, hy + 1)], 0xe8dcc0, .05), f.cut([(X0 - 1, sh), (X0 + 1, sh), (X0 + 1, sh + 9), (X0 - 1, sh + 9)], 0x5c7c9c)
+        f.line(X0 - 5, sh + 14, X0 + 5, sh + 14, 0x3c2c38), f.dot(X0 + 4, sh + 5, 0xe0c060), f.dot(X0 + 4, sh + 6, 0xc83838), f.dot(X0 + 4, sh + 7, 0x3c5cc8)
+        hands(f, 6, sh, 0xe8dcc0, sk, g, 0x34343c, 3, 13)
+        if g == 0:
+            f.cut([(X0 + 6, sh + 13), (X0 + 11, sh + 11), (X0 + 11, sh + 19), (X0 + 6, sh + 20)], 0x7c5438), f.cut([(X0 + 7, sh + 14), (X0 + 10, sh + 12), (X0 + 10, sh + 18), (X0 + 7, sh + 19)], 0xf4f0e0)
+    elif name == "bristow":
+        sh, hy = 25, 41
+        suit(f, 9, sh, hy, 0x303c68, tie=None, trouser=0x202844, long=9, belly=1)
+        f.cut([(X0 - 3, sh), (X0 + 3, sh), (X0 + 3, sh + 6), (X0 - 3, sh + 6)], 0x303c68), f.line(X0 - 9, sh + 13, X0 + 10, sh + 13, 0xf4f4f8), f.dot(X0, sh + 13, 0xe8c050), f.dot(X0 + 1, sh + 13, 0xe8c050)
+        for y in (2, 5, 8, 11, 17):
+            f.dot(X0, sh + y, 0xe8c050)
+        for i, col in enumerate((0xc83038, 0xf0f0f0, 0x3c5cc8, 0xe8c050)):
+            f.dot(X0 + 3 + i, sh + 5, col), f.dot(X0 + 3 + i, sh + 6, 0xe0e0e8 if i % 2 else 0xe8c050)
+        hands(f, 10, sh, 0x303c68, 0xf4f4f4, g, 0xc83038, 5, 15)
+    elif name == "kit":
+        sh, hy = 25, 41
+        for dx in (-3, 3):
+            leg(f, X0 + dx, hy, 0, 0, 0xc8b088, 0x4c2c18, 4, 3, 0x4c2c18)
+        f.cut([(X0 - 7, sh + 1), (X0 - 2, sh), (X0 + 2, sh), (X0 + 7, sh + 1), (X0 + 7, sh + 12), (X0 + 8, hy + 5), (X0 - 8, hy + 5), (X0 - 7, sh + 12)], 0x7c4828)
+        f.cut([(X0 - 4, sh - 1), (X0 + 5, sh - 1), (X0 + 4, sh + 3), (X0 - 4, sh + 3)], 0xe8d8b8), f.line(X0 + 1, sh + 4, X0 + 1, hy + 4, 0x4c2818), f.line(X0 - 7, sh + 13, X0 + 7, sh + 13, 0x4c2818), f.dot(X0 + 1, sh + 13, 0xe0c060)
+        f.cut([(X0 - 7, sh + 1), (X0 - 10, sh + 5), (X0 - 12, sh + 4), (X0 - 9, sh)], 0xf8f0e0)        # a white scarf, going the other way
+        hands(f, 7, sh, 0x7c4828, 0x5c3820, g, 0xe8d8b8, 5)
+    elif name == "oakapple":
+        sh, hy = 28, 43
+        suit(f, 7, sh, hy, 0x5c6c84, tie=0xc84038, trouser=0x5c6c84, long=2, belly=1), f.cut([(X0 - 4, sh + 5), (X0 + 4, sh + 5), (X0 + 6, hy + 3), (X0 - 6, hy + 3)], 0x4c5c74), f.line(X0 - 4, sh + 5, X0 - 5, sh, 0x3c4c60), f.line(X0 + 4, sh + 5, X0 + 5, sh, 0x3c4c60), f.dot(X0 - 4, sh + 5, 0xe0c060), f.dot(X0 + 4, sh + 5, 0xe0c060), f.dot(X0 + 2, sh + 12, 0x302828), f.dot(X0 - 3, sh + 14, 0x302828)
+        hands(f, 7, sh, 0xd8d4c8, sk, g, 0x8c8c94, 4)
+        if g == 0:
+            f.line(X0 + 9, sh + 12, X0 + 9, sh + 19, 0xc0c8d0), f.dot(X0 + 8, sh + 11, 0xc0c8d0), f.dot(X0 + 10, sh + 11, 0xc0c8d0)
     elif name == "lawes":
         sh, hy = 25, 41
         for dx in (-3, 3):
@@ -793,7 +957,7 @@ def person(name, mouth=0, blink=False, g=0):
     return f.image()
 
 
-PEOPLE = ["freddie", "grubb", "wimple", "stokes", "cordelia", "carrow", "ivy", "moule", "pettigrew", "finch", "pottle", "crumb", "tuppence", "sable", "trundle", "gus", "elsie", "dole", "vane", "noakes", "olga", "lawes"]
+PEOPLE = ["freddie", "grubb", "wimple", "stokes", "cordelia", "carrow", "ivy", "moule", "pettigrew", "finch", "pottle", "crumb", "tuppence", "sable", "trundle", "gus", "elsie", "dole", "vane", "noakes", "olga", "lawes", "huckaby", "zambini", "tansy", "quill", "bristow", "kit", "oakapple"]
 
 
 def frames():

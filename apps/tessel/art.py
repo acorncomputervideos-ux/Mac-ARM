@@ -14,9 +14,9 @@ sys.path.insert(0, HERE)
 import cast    # noqa: E402
 import props   # noqa: E402
 
-PICTURES = "flat london square hall study drawing kitchen club clocks chemist lab river office station bedroom belfry studio shelter dressing morning title".split()
+PICTURES = "flat london square hall study drawing kitchen club clocks chemist lab river office station bedroom belfry studio shelter dressing morning cell theatre tube works bank aerodrome clockworks behind london5 title".split()
 PROPS = "watch_p flask_p glass_p cake_p mono_p card_p trumpet_p cab_p parrot_p case_p chair_dead chair_empty noharm".split()
-ITEMS = "watch telegram cocoa glass cake monocle drops report revolver key carbon harmonia order bbc sample blotter ticket bonds trumpet waybill card diary".split()
+ITEMS = "watch telegram cocoa glass cake monocle drops report revolver key carbon harmonia order bbc sample blotter ticket bonds trumpet waybill card diary handbill hairpin penny plan pass".split()
 FIGURES = ["t_side", "t_front", "t_back"] + cast.PEOPLE
 
 
@@ -27,7 +27,8 @@ def picture(name):
         import title
         p = title.title()
     else:
-        p = getattr(rooms, name)()
+        import rooms5
+        p = getattr(rooms if hasattr(rooms, name) else rooms5, name)()
     v = p.finish()
     i, pal = rooms.quantise(v, 200)
     front = np.zeros(i.shape, np.uint8)

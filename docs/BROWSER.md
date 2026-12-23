@@ -1,7 +1,7 @@
 # Web Browser
 
 Ninefold has a small web browser, **Web Browser** (since 0.49; version 2.0
-came with 0.83 and 2.1 with 0.84). Its icon is on the
+came with 0.83, 2.1 with 0.84 and 3.0 with 1.0). Its icon is on the
 desktop, above the Bin. The program is `Applications/Web Browser` on the
 card.
 
@@ -61,6 +61,12 @@ were generated from Python's codecs.
     capitals, alignment, margins, padding, borders, widths (a column in the
     middle of the window), bullets, what is hidden, and menus whose items go
     side by side.
+  - Since 3.0, **pages in columns**: floats with the text flowing round them,
+    `flex` rows and columns (wrapping, growing, shrinking, spacing) and `grid`
+    with its tracks and named areas. Also line height, `calc()`, `min()`,
+    `max()` and `clamp()`, `vw` and `vh`, left borders, labels with a
+    background, and selectors by attribute, by position (`:first-child`,
+    `:nth-child()`), `:not()`, `:is()`, `:where()` and `+`.
   - Rules it can't follow are left out; the rest of the sheet still counts.
     The page shows at once and is laid out again when its sheets are here.
 - **Tabs** (since 2.1). Command-T opens one, Command-W closes it, and
@@ -78,6 +84,19 @@ were generated from Python's codecs.
   leave any, so they can't follow you around. The History page has links to
   forget them all, and the pages too. Both are plain files in
   `ninefold/Preferences`.
+- **Preferences** (since 3.0; *Edit > Preferences*, Command-;): the home page,
+  what new tabs show, the search engine (FrogFind, DuckDuckGo, Wikipedia or
+  Wiby), text size, pictures, style sheets, whether cookies are kept, forgotten
+  at Quit or refused, and whether the pages you read are remembered.
+- **Google** (since 3.0). Its front page opens. Its *results* are drawn by
+  JavaScript, for every browser, so a search made there is looked up with the
+  search engine in Preferences, and the status bar says so. A box in
+  Preferences turns that off.
+- **It says who it is.** Its `User-Agent` is
+  `Mozilla/5.0 (Ninefold; ARM64) NinefoldWebBrowser/3.0`. Before 3.0 it began
+  `Mozilla/4.0`, and some sites answered with "update your browser".
+- **Pages that send you on** with `<meta http-equiv="refresh">` within five
+  seconds are followed (since 3.0).
 - **Text size** (since 2.1): *View > Larger Text* and *Smaller Text*
   (Command-+ and Command-−), for all pages, and remembered.
 - **View Source** (Command-U) shows the page's HTML in a tab.
@@ -108,7 +127,7 @@ were generated from Python's codecs.
   - While a page is on its way the pointer is an hourglass
     ([DESKTOP.md](DESKTOP.md#the-busy-pointer)). You can still click.
   - An address bar. Words that aren't an address are searched with
-    FrogFind.
+    the search engine chosen in Preferences.
   - A scroll bar, plus the arrow keys, Page Up/Down, Home and End.
   - Tab moves to the address bar, or to a form's next field. Escape stops
     what is loading.
@@ -136,10 +155,9 @@ were generated from Python's codecs.
   These are third-party sites, not part of Ninefold.
 - **HTTPS only with TLS 1.3.** Sites that have only TLS 1.2 are refused
   with a message.
-- **Style sheets only in part.** Columns side by side made with floats, flex
-  or grid come one below the other, and nothing is placed freely on the page.
-  Selectors by attribute, position or `:not()`, `@import`, background
-  pictures and animations are left out.
+- **Style sheets only in part.** Nothing is placed freely on the
+  page (`position`), and columns, tables and floats go 14 deep. `@import`,
+  background pictures and animations are left out.
 - **No signing in where a page needs JavaScript** for it, as many do.
 - **No WebP, SVG or proxy settings.**
 - Pages of up to 2 MB of HTML, 300 pictures of up to 6 MB and 24 style sheets
@@ -180,13 +198,14 @@ from page to page until their memory is needed.
 
 ## Tests
 
-- `make test` runs `tests/host/test_browser.c` (5,375 checks, under
+- `make test` runs `tests/host/test_browser.c` (5,420 checks, under
   AddressSanitizer and UBSan). It covers:
   - every example in RFC 3986 §5.4;
   - HTTP heads and chunked bodies, including damaged ones;
   - layout: wrapping, styles, whitespace and `<pre>`, lists, tables,
     anchors, forms and character sets;
   - tables, colours, pictures' places, menus, finding and copying;
+  - floats, flex rows, grids, selectors and lengths worked out;
   - style sheets: which rule wins, variables, `@media`, damaged ones, boxes,
     menus, and one made to take as long as it can;
   - cookies: hosts, paths, dates, secure ones, other sites, and 20,000 made-up
@@ -212,8 +231,12 @@ from page to page until their memory is needed.
     Source, the Control-click menus, the star, the start page, and settings kept from one run to the
     next.
 
-  **Not checked yet:** versions 2.0 and 2.1 on a real network, and the start
+  **Not checked yet:** versions 2.0 to 3.0 on a real network, and the start
   page's eight places among them.
+
+  For 3.0, saved copies of seven real pages (Google's front page, Wikipedia,
+  GOV.UK, PyPI, Hugging Face, Hacker News) were laid out by the same core on
+  the host and looked at. The copies are not in the repository.
 
   QEMU's Raspberry Pi machine has no network device Ninefold can drive,
   so there the browser shows its "Not connected" page.

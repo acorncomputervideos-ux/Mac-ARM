@@ -8,44 +8,67 @@
  * declarations as numbers. Names are kept as hashes. What isn't understood
  * (a selector, a property, a value) is left out alone, as the standard asks.
  *
- * Understood: elements, .classes, #ids, *, descendants and children (>),
- * :link and :root; @media with widths and media types; @supports and
- * @layer; variables set for the whole page; !important.
+ * Understood: elements, .classes, #ids, *, [attributes], descendants,
+ * children (>) and the one before (+), :link, :root, :first-child,
+ * :nth-child(), :not(), :is() and :where(); @media with widths and media
+ * types; @supports and @layer; variables set for the whole page; calc(),
+ * min(), max() and clamp(); !important.
  */
 enum prop { C_COLOUR, C_BACK, C_SIZE, C_WEIGHT, C_ITALIC, C_FAMILY, C_LINE, C_ALIGN, C_VALIGN, C_SHOW, C_FLOAT, C_WIDTH, C_MAXW,
             C_HEIGHT, C_MT, C_MR, C_MB, C_ML, C_PT, C_PR, C_PB, C_PL, C_EDGE, C_EDGE_T, C_EDGE_B, C_BULLET, C_WHITE, C_CASE,
-            C_HIDE, C_N };
-enum { SHOW_NONE = 1, SHOW_BLOCK, SHOW_INLINE, SHOW_ROW, SHOW_OTHER };
+            C_HIDE, C_AWAY, C_CLIP, C_FAINT, C_POS, C_OVER, C_CLEAR, C_DIR, C_WRAP, C_JUST, C_ITEMS, C_SELF, C_GROW, C_SHRINK, C_BASIS,
+            C_COLGAP, C_ROWGAP, C_COLS, C_AREAS, C_COLUMN, C_ROW, C_AREA, C_MINW, C_LEAD, C_BOX, C_EDGE_L, C_N };
+enum { SHOW_NONE = 1, SHOW_BLOCK, SHOW_INLINE, SHOW_ROW, SHOW_GRID, SHOW_OTHER };
+enum { DIR_ROW, DIR_COLUMN, DIR_BACK };         /* flex-direction */
+enum { PUT_STRETCH, PUT_START, PUT_CENTER, PUT_END, PUT_BETWEEN, PUT_AROUND };
 enum { WHITE_NORMAL, WHITE_PRE, WHITE_NOWRAP };
 enum { CASE_NONE, CASE_UPPER, CASE_LOWER, CASE_CAPITAL };
 #define NO_COLOUR (-1)
 
 /* Lengths: hundredths, and what of. */
-enum { U_PX, U_EM, U_REM, U_PCT, U_AUTO };
+enum { U_PX, U_EM, U_REM, U_PCT, U_AUTO, U_CALC };        /* U_CALC: a sum, in calcs */
 #define LEN(v, unit) ((int32_t)((uint32_t)(v) << 3 | (uint32_t)(unit)))
 #define LEN_UNIT(l) ((l) & 7)
 #define LEN_VALUE(l) ((l) >> 3)
 
-struct sty { uint32_t set; int32_t v[C_N]; };
+_Static_assert(C_N <= 64, "a bit for each property");
+struct sty { uint64_t set; int32_t v[C_N]; };
 #define HAS(s, p) ((s)->set >> (p) & 1)
 
 /* An element, as selectors see it. */
-struct who { uint32_t tag, id, cls[12]; int ncls; };
+struct who {
+    uint32_t tag, id, cls[12];
+    int ncls;
+    int nth;                    /* which of its parent's elements, from 1 */
+    const char *t;              /* its tag's text, for [attributes] */
+    int n;
+};
 
 struct decl { uint8_t prop; bool important; int32_t v; };
-struct part { uint32_t tag, id, cls[3]; bool child; };  /* child: right inside the part before */
+enum { NEAR_IN, NEAR_CHILD, NEAR_NEXT };        /* inside the part before, right inside it, right after it */
+struct part { uint32_t tag, id, cls[3]; uint16_t more; uint8_t near; };        /* more: in extras, 0: nothing */
+enum { E_ATTR, E_NTH, E_ANY, E_NOT, E_NEVER };
+struct extra { uint8_t kind, how; uint16_t next; int32_t a, b; };       /* attributes: name and value in notes; nth: an + b; any, not: b parts from a */
+struct calc { int32_t px, pct, em, rem; bool plain; };  /* hundredths; plain: a number (in px) without a unit */
 struct sel { uint32_t part, decl; uint16_t ndecl; uint8_t nparts; uint32_t weight; int next; };
 struct var { uint32_t name; const char *s; int n; };
 
 #define MAX_DECLS 60000
 #define MAX_PARTS 40000
 #define MAX_SELS 24000
-#define MAX_VARS 1000
+#define MAX_VARS 2000
+#define MAX_EXTRAS 12000
+#define MAX_CALCS 4000
+#define MAX_NOTES (128 << 10)
 #define CSS_MAX (1536 << 10)            /* all of a page's sheets together */
 static struct decl decls[MAX_DECLS + 64];       /* (the last ones are for style="") */
 static struct part parts[MAX_PARTS];
 static struct sel sels[MAX_SELS];
 static struct var vars[MAX_VARS];
+static struct extra extras[MAX_EXTRAS];
+static struct calc calcs[MAX_CALCS];
+static char notes[MAX_NOTES];           /* words kept as they are: grids, attributes */
+static int nextras, ncalcs, nnotes;
 static char css_text[CSS_MAX + 1];
 static int ndecls, nparts, nsels, nvars, css_width;
 static size_t css_n;
@@ -110,8 +133,146 @@ static int css_number(const char *s, int n, int *v)
     return digits ? i : 0;
 }
 
+static int css_note(const char *s, int n)      /* 0: "", or no room */
+{
+    if (n <= 0 || nnotes + n + 1 > MAX_NOTES)
+        return 0;
+    int at = nnotes;
+    memcpy(notes + at, s, (size_t)n);
+    notes[at + n] = 0;
+    nnotes += n + 1;
+    return at;
+}
+
+/* ---- sums ---- */
+static int32_t calc_cut(int64_t v) { return (int32_t)(v > 20000000 ? 20000000 : v < -20000000 ? -20000000 : v); }
+
+static struct calc calc_mix(struct calc a, struct calc b, int64_t ka, int64_t kb, int64_t of)
+{
+    return (struct calc){ calc_cut((a.px * ka + b.px * kb) / of), calc_cut((a.pct * ka + b.pct * kb) / of), calc_cut((a.em * ka + b.em * kb) / of),
+                          calc_cut((a.rem * ka + b.rem * kb) / of), a.plain && b.plain };
+}
+
+/* About how long: to choose between two. */
+static int64_t calc_guess(struct calc c) { return c.px + (int64_t)c.pct * css_width / 100 + (c.em + (int64_t)c.rem) * 16; }
+
+static bool calc_sum(const char **s, const char *e, struct calc *out, int deep);
+
+static bool calc_value(const char **s, const char *e, struct calc *out, int deep)
+{
+    while (*s < e && bw_space(**s))
+        (*s)++;
+    size_t left = (size_t)(e - *s);
+    static const char *const names[] = { "(", "calc(", "min(", "max(", "clamp(" };
+    for (int f = 0; f < 5; f++) {
+        if (!bw_starts(*s, left, names[f]))
+            continue;
+        *s += strlen(names[f]);
+        struct calc c[3];
+        int n = 0;
+        for (; n < 40; n++) {
+            struct calc v;
+            if (deep > 8 || !calc_sum(s, e, &v, deep + 1))
+                return false;
+            if (f < 4 && n)                     /* the least or the most so far */
+                c[0] = (calc_guess(v) < calc_guess(c[0])) == (f == 2) ? v : c[0];
+            else if (n < 3)
+                c[n] = v;
+            if (*s < e && **s == ',' && f > 1)
+                (*s)++;
+            else
+                break;
+        }
+        if (*s >= e || **s != ')')
+            return false;
+        (*s)++;
+        if (f == 4) {
+            if (n != 2)
+                return false;
+            c[0] = calc_guess(c[1]) > calc_guess(c[2]) ? c[2] : calc_guess(c[1]) < calc_guess(c[0]) ? c[0] : c[1];
+        }
+        *out = c[0];
+        return true;
+    }
+    int v, k = css_number(*s, (int)left, &v), u = k;
+    if (!k)
+        return false;
+    while (u < (int)left && (bw_alpha((*s)[u]) || (*s)[u] == '%'))
+        u++;
+    const char *w = *s + k;
+    int wn = u - k;
+    *s += u;
+    v = calc_cut(v);
+    *out = (struct calc){ 0, 0, 0, 0, !wn };
+    if (!wn || css_is(w, wn, "px"))
+        out->px = v;
+    else if (css_is(w, wn, "%"))
+        out->pct = v;
+    else if (css_is(w, wn, "em"))
+        out->em = v;
+    else if (css_is(w, wn, "rem"))
+        out->rem = v;
+    else if (css_is(w, wn, "ch") || css_is(w, wn, "ex"))
+        out->em = v / 2;
+    else if (css_is(w, wn, "pt"))
+        out->px = v / 3 * 4;
+    else if (css_is(w, wn, "vw") || css_is(w, wn, "dvw") || css_is(w, wn, "vmax"))
+        out->px = calc_cut((int64_t)v * css_width / 100);
+    else if (css_is(w, wn, "vh") || css_is(w, wn, "dvh") || css_is(w, wn, "svh") || css_is(w, wn, "vmin"))
+        out->px = calc_cut((int64_t)v * 7);     /* (as if the window were 700 high) */
+    else
+        return false;
+    return true;
+}
+
+static bool calc_sum(const char **s, const char *e, struct calc *out, int deep)
+{
+    struct calc total = { 0, 0, 0, 0, true }, v, w;
+    for (int sign = 1, first = 1;; first = 0) {
+        if (!calc_value(s, e, &v, deep))
+            return false;
+        for (;;) {
+            while (*s < e && bw_space(**s))
+                (*s)++;
+            if (*s >= e || (**s != '*' && **s != '/'))
+                break;
+            bool by = *(*s)++ == '*';
+            if (!calc_value(s, e, &w, deep) || (by ? !v.plain && !w.plain : !w.plain || !w.px))
+                return false;
+            if (!by)
+                v = calc_mix(v, v, 100, 0, w.px);
+            else if (w.plain)
+                v = calc_mix(v, v, w.px, 0, 100);
+            else
+                v = calc_mix(w, w, v.px, 0, 100);
+        }
+        total = first ? v : calc_mix(total, v, 1, sign, 1);
+        if (*s >= e || (**s != '+' && **s != '-'))
+            break;
+        sign = *(*s)++ == '+' ? 1 : -1;
+    }
+    *out = total;
+    return true;
+}
+
 static bool css_length(const char *s, int n, int32_t *len)
 {
+    if (n > 4 && s[n - 1] == ')') {
+        struct calc c;
+        const char *at = s;
+        if (!calc_sum(&at, s + n, &c, 0) || at != s + n || (c.plain && c.px))
+            return false;
+        int parts = !!c.px + !!c.pct + !!c.em + !!c.rem;
+        if (parts < 2) {
+            *len = c.pct ? LEN(c.pct, U_PCT) : c.em ? LEN(c.em, U_EM) : c.rem ? LEN(c.rem, U_REM) : LEN(c.px, U_PX);
+            return true;
+        }
+        if (ncalcs >= MAX_CALCS)
+            return false;
+        calcs[++ncalcs - 1] = c;
+        *len = LEN(ncalcs, U_CALC);
+        return true;
+    }
     int v, k = css_number(s, n, &v);
     if (css_is(s, n, "auto"))
         return *len = LEN(0, U_AUTO), true;
@@ -130,8 +291,12 @@ static bool css_length(const char *s, int n, int32_t *len)
         *len = LEN(v / 2, U_EM);
     else if (css_is(s, n, "pt"))
         *len = LEN(v * 4 / 3, U_PX);
-    else if (css_is(s, n, "%") || css_is(s, n, "vw"))
+    else if (css_is(s, n, "%"))
         *len = LEN(v, U_PCT);
+    else if (css_is(s, n, "vw") || css_is(s, n, "dvw"))
+        *len = LEN((int64_t)v * css_width / 100, U_PX);
+    else if (css_is(s, n, "vh") || css_is(s, n, "dvh") || css_is(s, n, "svh"))
+        *len = LEN(v * 7, U_PX);
     else
         return false;
     return true;
@@ -146,6 +311,10 @@ static int css_px(int32_t len, int em, int whole)
     case U_EM: return (int)(v * em / 100);
     case U_REM: return (int)(v * 16 / 100);
     case U_PCT: return (int)(v * whole / 10000);
+    case U_CALC: {
+        const struct calc *c = &calcs[v - 1];
+        return (int)((c->px + (int64_t)c->pct * whole / 100 + (int64_t)c->em * em + (int64_t)c->rem * 16) / 100);
+    }
     }
     return 0;
 }
@@ -288,22 +457,97 @@ static void css_decl(const char *p, int pn, const char *s, int n)
     } else if (P("vertical-align")) {
         css_add(C_VALIGN, V("top") || V("baseline") || V("text-top") ? 1 : V("bottom") ? 2 : 0);
     } else if (P("display")) {
-        css_add(C_SHOW, V("none") ? SHOW_NONE : V("block") || V("list-item") ? SHOW_BLOCK : bw_starts(s, (size_t)n, "inline") ? SHOW_INLINE
-                                                                                         : V("flex") ? SHOW_ROW : SHOW_OTHER);
-    } else if (P("flex-direction") || P("flex-flow")) {
-        if (css_has(s, n, "column"))
-            css_add(C_SHOW, SHOW_OTHER);
+        css_add(C_SHOW, V("none") ? SHOW_NONE : V("block") || V("list-item") || V("flow-root") ? SHOW_BLOCK :
+                        bw_starts(s, (size_t)n, "inline") ? SHOW_INLINE : V("flex") ? SHOW_ROW : V("grid") ? SHOW_GRID : SHOW_OTHER);
+    } else if (P("flex-direction") || P("flex-flow") || P("flex-wrap")) {
+        if (!P("flex-wrap"))
+            css_add(C_DIR, css_has(s, n, "column") ? DIR_COLUMN : css_has(s, n, "row-reverse") ? DIR_BACK : DIR_ROW);
+        if (!P("flex-direction"))
+            css_add(C_WRAP, css_has(s, n, "wrap") && !css_has(s, n, "nowrap"));
+    } else if (P("justify-content") || P("align-items") || P("align-self") || P("place-items") || P("place-content")) {
+        int32_t put = css_has(s, n, "center") ? PUT_CENTER : css_has(s, n, "end") || V("right") ? PUT_END : css_has(s, n, "between") ? PUT_BETWEEN :
+                      css_has(s, n, "around") || css_has(s, n, "evenly") ? PUT_AROUND : css_has(s, n, "stretch") || V("normal") || V("auto") ? PUT_STRETCH : PUT_START;
+        css_add(P("justify-content") || P("place-content") ? C_JUST : P("align-self") ? C_SELF : C_ITEMS, put);
+    } else if (P("flex")) {
+        int32_t grow = 100, shrink = 100, basis = LEN(0, U_PX);
+        int numbers = 0, v;
+        if (V("none") || V("auto")) {
+            grow = shrink = V("auto") ? 100 : 0;
+            basis = LEN(0, U_AUTO);
+        } else {
+            for (int i = 0, k; (k = css_word(s, n, &i)) > 0;) {
+                const char *w = s + i - k;
+                if (numbers < 2 && css_number(w, k, &v) == k)
+                    *(numbers++ ? &shrink : &grow) = v;
+                else if (css_length(w, k, &len))
+                    basis = len;
+            }
+        }
+        css_add(C_GROW, grow);
+        css_add(C_SHRINK, shrink);
+        css_add(C_BASIS, basis);
+    } else if (P("flex-grow") || P("flex-shrink")) {
+        int v;
+        if (css_number(s, n, &v) == n && v >= 0)
+            css_add(P("flex-grow") ? C_GROW : C_SHRINK, v);
+    } else if (P("flex-basis") || P("min-width") || P("min-inline-size")) {
+        if (css_length(s, n, &len))
+            css_add(P("flex-basis") ? C_BASIS : C_MINW, len);
+    } else if (P("gap") || P("grid-gap")) {
+        int i = 0, k = css_word(s, n, &i);
+        if (css_length(s + i - k, k, &len)) {
+            css_add(C_ROWGAP, len);
+            k = css_word(s, n, &i);
+            if (k)
+                css_length(s + i - k, k, &len);
+            css_add(C_COLGAP, len);
+        }
+    } else if (P("column-gap") || P("grid-column-gap") || P("row-gap") || P("grid-row-gap")) {
+        if (css_length(s, n, &len))
+            css_add(css_has(p, pn, "row") ? C_ROWGAP : C_COLGAP, len);
+    } else if (P("grid-template-columns")) {
+        css_add(C_COLS, V("none") ? 0 : css_note(s, n));
+    } else if (P("grid-template-areas")) {
+        css_add(C_AREAS, V("none") ? 0 : css_note(s, n));
+    } else if (P("grid-template") || P("grid")) {
+        for (int i = 0; i < n; i++)
+            if (s[i] == '/')
+                css_add(C_COLS, css_note(s + i + 1, n - i - 1));
+        if (css_has(s, n, "'") || css_has(s, n, "\""))
+            css_add(C_AREAS, css_note(s, n));
+    } else if (P("grid-column") || P("grid-row") || P("grid-area") || P("grid-column-start") || P("grid-row-start")) {
+        css_add(css_has(p, pn, "column") ? C_COLUMN : css_has(p, pn, "row") ? C_ROW : C_AREA, css_note(s, n));
+    } else if (P("line-height")) {              /* in hundredths of the text's size, or a length: marked by its unit */
+        int v;
+        if (css_number(s, n, &v) == n)
+            css_add(C_LEAD, LEN(v, U_EM));
+        else if (css_length(s, n, &len))
+            css_add(C_LEAD, LEN_UNIT(len) == U_PCT ? LEN(LEN_VALUE(len) / 100, U_EM) : len);
+        else if (V("normal"))
+            css_add(C_LEAD, LEN(0, U_EM));
+    } else if (P("box-sizing")) {
+        css_add(C_BOX, V("border-box"));
+    } else if (P("position")) {
+        css_add(C_POS, V("absolute") || V("fixed"));
+    } else if (P("overflow") || P("overflow-y") || P("overflow-x")) {
+        css_add(C_OVER, !css_has(s, n, "visible"));
+    } else if (P("opacity")) {
+        int v;
+        if (css_number(s, n, &v))
+            css_add(C_FAINT, v < 5);
     } else if (P("float")) {
-        css_add(C_FLOAT, V("left") || V("right"));
+        css_add(C_FLOAT, V("left") || V("inline-start") ? 1 : V("right") || V("inline-end") ? 2 : 0);
+    } else if (P("clear")) {
+        css_add(C_CLEAR, V("both") ? 3 : V("left") ? 1 : V("right") ? 2 : 0);
     } else if (P("visibility")) {
         css_add(C_HIDE, V("hidden") || V("collapse"));
-    } else if (P("clip")) {                             /* words for screen readers only */
-        css_add(C_HIDE, bw_starts(s, (size_t)n, "rect(0") || bw_starts(s, (size_t)n, "rect(1px"));
-    } else if (P("left") || P("top")) {                 /* ... and put out of sight */
+    } else if (P("clip") || P("clip-path")) {           /* words for screen readers only */
+        css_add(C_CLIP, bw_starts(s, (size_t)n, "rect(0") || bw_starts(s, (size_t)n, "rect(1px") || V("inset(50%)") || V("inset(100%)"));
+    } else if (P("left") || P("top") || P("right")) {   /* ... and put out of sight */
         if (css_length(s, n, &len))
-            css_add(C_HIDE, LEN_UNIT(len) != U_AUTO && css_px(len, 16, 1000) <= -900);
-    } else if (P("width") || P("max-width") || P("height")) {
-        enum prop w = P("width") ? C_WIDTH : P("height") ? C_HEIGHT : C_MAXW;
+            css_add(C_AWAY, LEN_UNIT(len) != U_AUTO && css_px(len, 16, 0) <= -900);
+    } else if (P("width") || P("max-width") || P("height") || P("inline-size") || P("max-inline-size")) {
+        enum prop w = P("width") || P("inline-size") ? C_WIDTH : P("height") ? C_HEIGHT : C_MAXW;
         if (css_length(s, n, &len) && LEN_VALUE(len) >= 0)
             css_add(w, len);
         else if (V("none"))
@@ -321,18 +565,32 @@ static void css_decl(const char *p, int pn, const char *s, int n)
         css_add(at + 1, four[k > 1 ? 1 : 0]);
         css_add(at + 2, four[k > 2 ? 2 : 0]);
         css_add(at + 3, four[k > 3 ? 3 : k > 1 ? 1 : 0]);
+    } else if (P("margin-inline") || P("padding-inline") || P("margin-block") || P("padding-block")) {
+        int i = 0, k = css_word(s, n, &i);
+        enum prop at = (bw_lower(p[0]) == 'm' ? C_MT : C_PT) + (css_has(p, pn, "inline") ? 3 : 0), to = css_has(p, pn, "inline") ? at - 2 : at + 2;
+        if (css_length(s + i - k, k, &len)) {
+            css_add(at, len);
+            k = css_word(s, n, &i);
+            if (k)
+                css_length(s + i - k, k, &len);
+            css_add(to, len);
+        }
     } else if (bw_starts(p, (size_t)pn, "margin-") || bw_starts(p, (size_t)pn, "padding-")) {
         int skip = bw_lower(p[0]) == 'm' ? 7 : 8;
+        static const char *const flow[] = { "block-start", "inline-end", "block-end", "inline-start" };
         for (int i = 0; i < 4; i++)
-            if (css_is(p + skip, pn - skip, sides[i]) && css_length(s, n, &len))
+            if ((css_is(p + skip, pn - skip, sides[i]) || css_is(p + skip, pn - skip, flow[i])) && css_length(s, n, &len))
                 css_add((skip == 7 ? C_MT : C_PT) + i, len);
     } else if (P("border")) {
         int32_t e = css_edge(s, n);
         css_add(C_EDGE, e);
         css_add(C_EDGE_T, NO_COLOUR);
         css_add(C_EDGE_B, NO_COLOUR);
+        css_add(C_EDGE_L, NO_COLOUR);
     } else if (P("border-top") || P("border-bottom")) {
         css_add(P("border-top") ? C_EDGE_T : C_EDGE_B, css_edge(s, n));
+    } else if (P("border-left")) {
+        css_add(C_EDGE_L, css_edge(s, n));
     } else if (P("list-style") || P("list-style-type")) {
         css_add(C_BULLET, !css_has(s, n, "none"));
     } else if (P("white-space")) {
@@ -438,7 +696,7 @@ static void css_decls(const char *s, size_t n, bool only_vars)
                 vars[nvars++] = (struct var){ hash_of(s + a, (int)(pe - a), false), s + v, (int)(e - v) };
             continue;
         }
-        char t[400];
+        char t[1000];
         int from = ndecls;
         if (var || e == v || !css_vars(s + v, (int)(e - v), t, sizeof t, 0))
             continue;
@@ -470,81 +728,234 @@ static int css_ident(const char *s, int n, int i, char *out, int cap, int *len)
     return i;
 }
 
-static void css_selector(const char *s, int n, uint32_t decl, int nd)
+static uint16_t css_extra(struct part *q, int kind, int how, int32_t a, int32_t b)
 {
-    struct part p[8];
-    int np = 0;
-    uint32_t weight = 0;
-    bool child = false, open = false;
+    if (nextras >= MAX_EXTRAS - 1)
+        return 0;
+    extras[++nextras] = (struct extra){ (uint8_t)kind, (uint8_t)how, q->more, a, b };
+    return q->more = (uint16_t)nextras;
+}
+
+/* What :nth-child() counts: "odd", "3", "2n+1". */
+static bool css_nth(const char *s, int n, int *a, int *b)
+{
+    int v, k, i = 0;
+    while (n && bw_space(s[n - 1]))
+        n--;
+    while (n && bw_space(s[0]))
+        s++, n--;
+    if (css_is(s, n, "odd") || css_is(s, n, "even"))
+        return *a = 2, *b = css_is(s, n, "odd"), true;
+    k = css_number(s, n, &v);
+    *a = 0;
+    *b = 0;
+    if (k == n && n)
+        return *b = v / 100, true;
+    i = k ? k : n && (s[0] == '-' || s[0] == '+');
+    if (i >= n || bw_lower(s[i]) != 'n')
+        return false;
+    *a = k ? v / 100 : s[0] == '-' ? -1 : 1;
+    for (i++; i < n && bw_space(s[i]); i++)
+        ;
+    if (i == n)
+        return true;
+    bool neg = s[i] == '-';
+    if (s[i] != '-' && s[i] != '+')
+        return false;
+    for (i++; i < n && bw_space(s[i]); i++)
+        ;
+    k = css_number(s + i, n - i, &v);
+    *b = neg ? -v / 100 : v / 100;
+    return k && i + k == n;
+}
+
+static bool css_compound(const char *s, int n, int *at, struct part *q, uint32_t *weight, int deep);
+
+/* The selectors in brackets, each only one part long, put in parts. */
+static bool css_list(const char *s, int n, int32_t *first, int32_t *count, uint32_t *weight, int deep)
+{
+    struct part p[12];
+    int np = 0, i = 0;
+    if (deep > 2)
+        return false;
+    for (;;) {
+        while (i < n && bw_space(s[i]))
+            i++;
+        if (np == 12)
+            return false;
+        memset(&p[np], 0, sizeof p[np]);
+        int was = i;
+        if (!css_compound(s, n, &i, &p[np], weight, deep + 1) || i == was)
+            return false;
+        np++;
+        while (i < n && bw_space(s[i]))
+            i++;
+        if (i == n)
+            break;
+        if (s[i++] != ',')
+            return false;
+    }
+    if (nparts + np > MAX_PARTS)
+        return false;
+    memcpy(&parts[nparts], p, sizeof p[0] * (size_t)np);
+    *first = nparts;
+    *count = np;
+    nparts += np;
+    return true;
+}
+
+/* One part, "a.b#c[d]:not(.e)", from s[*at]. false: something in it isn't
+ * understood, or can't be on a page that keeps still. */
+static bool css_compound(const char *s, int n, int *at, struct part *q, uint32_t *weight, int deep)
+{
     char w[128];
-    int k;
-    for (int i = 0; i < n;) {
+    int k, i = *at;
+    while (i < n) {
         char c = s[i];
-        if (bw_space(c)) {
-            open = false;
-            i++;
-            continue;
-        }
-        if (c == '>') {
-            if (!np || child)
-                return;
-            open = false;
-            child = true;
-            i++;
-            continue;
-        }
-        if (!open) {
-            if (np == 8)
-                return;
-            memset(&p[np], 0, sizeof p[np]);
-            p[np++].child = child;
-            open = true;
-            child = false;
-        }
-        struct part *q = &p[np - 1];
+        if (bw_space(c) || c == '>' || c == '+' || c == '~' || c == ',' || c == ')')
+            break;
         if (c == '*') {
             i++;
         } else if (c == '.' || c == '#') {
             i = css_ident(s, n, i + 1, w, sizeof w, &k);
             if (!k)
-                return;
+                return false;
             uint32_t h = hash_of(w, k, false);
             if (c == '#') {
                 q->id = h;
-                weight += 0x10000;
+                *weight += 0x10000;
             } else {
                 int j = 0;
                 while (j < 3 && q->cls[j])
                     j++;
                 if (j == 3)
-                    return;
+                    return false;
                 q->cls[j] = h;
-                weight += 0x100;
+                *weight += 0x100;
             }
+        } else if (c == '[') {
+            int name, nn, vs = 0, vn = 0, how = 0;
+            i++;
+            while (i < n && bw_space(s[i]))
+                i++;
+            name = i;
+            while (i < n && !bw_space(s[i]) && s[i] != '=' && s[i] != ']' &&
+                   !(i + 1 < n && s[i + 1] == '=' && (s[i] == '~' || s[i] == '^' || s[i] == '$' || s[i] == '*' || s[i] == '|')))
+                i++;
+            nn = i - name;
+            while (i < n && bw_space(s[i]))
+                i++;
+            if (i < n && s[i] != ']') {
+                how = s[i++];
+                if (how != '=' && (i >= n || s[i++] != '='))
+                    return false;
+                while (i < n && bw_space(s[i]))
+                    i++;
+                char quote = i < n && (s[i] == '"' || s[i] == '\'') ? s[i++] : 0;
+                vs = i;
+                while (i < n && (quote ? s[i] != quote : !bw_space(s[i]) && s[i] != ']'))
+                    i++;
+                vn = i - vs;
+                while (i < n && s[i] != ']')
+                    i++;
+            }
+            if (i++ >= n || !nn)
+                return false;
+            int a = css_note(s + name, nn);
+            if (!a || !css_extra(q, E_ATTR, how, a, css_note(s + vs, vn)))
+                return false;
+            *weight += 0x100;
         } else if (c == ':') {
             i = css_ident(s, n, i + 1, w, sizeof w, &k);
-            if (css_is(w, k, "root"))
+            int from = i, end = i;
+            if (i < n && s[i] == '(') {
+                int open = 0;
+                for (from = ++i; i < n && !(s[i] == ')' && !open); i++)
+                    open += s[i] == '(' ? 1 : s[i] == ')' ? -1 : 0;
+                if (i >= n)
+                    return false;
+                end = i++;
+            }
+            int32_t a = 0, b = 0;
+            uint32_t more = 0;
+            if (css_is(w, k, "root")) {
                 q->tag = hash_of("html", 4, true);
-            else if (!css_is(w, k, "link"))
-                return;                         /* hover, before, not(): not for a page that keeps still */
-            weight += 0x100;
+            } else if (css_is(w, k, "link") || css_is(w, k, "any-link") || css_is(w, k, "enabled")) {
+                ;
+            } else if (css_is(w, k, "first-child")) {
+                if (!css_extra(q, E_NTH, 0, 0, 1))
+                    return false;
+            } else if (css_is(w, k, "nth-child")) {
+                int step, first;
+                if (!css_nth(s + from, end - from, &step, &first) || !css_extra(q, E_NTH, 0, step, first))
+                    return false;
+            } else if (css_is(w, k, "not") || css_is(w, k, "is") || css_is(w, k, "where") || css_is(w, k, "matches")) {
+                if (!css_list(s + from, end - from, &a, &b, &more, deep) || !css_extra(q, css_is(w, k, "not") ? E_NOT : E_ANY, 0, a, b))
+                    return false;
+                *weight += css_is(w, k, "where") ? 0 : more;
+                continue;
+            } else if (deep && (css_is(w, k, "hover") || css_is(w, k, "focus") || css_is(w, k, "active") || css_is(w, k, "focus-within") ||
+                                css_is(w, k, "focus-visible") || css_is(w, k, "target") || css_is(w, k, "visited") || css_is(w, k, "last-child") ||
+                                css_is(w, k, "disabled"))) {
+                if (!css_extra(q, E_NEVER, 0, 0, 0))    /* (what matters is what isn't) */
+                    return false;
+            } else {
+                return false;
+            }
+            *weight += 0x100;
         } else {
             int was = i;
             i = css_ident(s, n, i, w, sizeof w, &k);
             if (i == was || q->tag)
-                return;
+                return false;
             q->tag = hash_of(w, k, true);
-            weight++;
+            ++*weight;
         }
     }
-    if (!np || child || nsels >= MAX_SELS || nparts + np > MAX_PARTS)
-        return;
+    *at = i;
+    return true;
+}
+
+static void css_selector(const char *s, int n, uint32_t decl, int nd)
+{
+    struct part p[8];
+    int np = 0, was_extras = nextras, was_parts = nparts;
+    uint32_t weight = 0;
+    uint8_t near = NEAR_IN;
+    for (int i = 0; i < n;) {
+        char c = s[i];
+        if (bw_space(c)) {
+            i++;
+            continue;
+        }
+        if (c == '>' || c == '+') {
+            if (!np || near)
+                goto no;
+            near = c == '>' ? NEAR_CHILD : NEAR_NEXT;
+            i++;
+            continue;
+        }
+        if (np == 8)
+            goto no;
+        memset(&p[np], 0, sizeof p[np]);
+        p[np].near = near;
+        near = NEAR_IN;
+        int was = i;
+        if (!css_compound(s, n, &i, &p[np++], &weight, 0) || i == was)
+            goto no;
+    }
+    if (!np || near || nsels >= MAX_SELS || nparts + np > MAX_PARTS)
+        goto no;
     const struct part *last = &p[np - 1];
     uint32_t key = last->id ? last->id : last->cls[0] ? last->cls[0] : last->tag;
     memcpy(&parts[nparts], p, sizeof p[0] * (size_t)np);
     sels[nsels] = (struct sel){ (uint32_t)nparts, decl, (uint16_t)nd, (uint8_t)np, weight, buckets[key % 512] };
     buckets[key % 512] = nsels++;
     nparts += np;
+    return;
+no:
+    nextras = was_extras;
+    nparts = was_parts;
 }
 
 /* ---- sheets ---- */
@@ -567,9 +978,10 @@ static bool css_media(const char *s, int n)
             int a = ++k, c;
             while (k < e && s[k] != ')')
                 k++;
-            for (c = a; c < k && s[c] != ':'; c++)
+            for (c = a; c < k && s[c] != ':' && s[c] != '<' && s[c] != '>'; c++)
                 ;
-            int v = c + 1, pe = c;
+            bool less = c < k && s[c] == '<', more = c < k && s[c] == '>';      /* (width >= 40em) */
+            int v = c + 1 + (c + 1 < k && s[c + 1] == '='), pe = c;
             int32_t len = 0;
             while (v < k && bw_space(s[v]))
                 v++;
@@ -580,12 +992,14 @@ static bool css_media(const char *s, int n)
                 pe--;
             while (a < pe && bw_space(s[a]))
                 a++;
-            if (c < k && css_length(s + v, ve - v, &len) && css_is(s + a, pe - a, "min-width"))
+            bool width = css_is(s + a, pe - a, "width"), sized = v <= ve && css_length(s + v, ve - v, &len);
+            if (sized && (css_is(s + a, pe - a, "min-width") || (width && more)))
                 ok = css_width >= css_px(len, 16, 0);
-            else if (c < k && css_is(s + a, pe - a, "max-width"))
+            else if (sized && (css_is(s + a, pe - a, "max-width") || (width && less)))
                 ok = css_width <= css_px(len, 16, 0);
             else                                /* (dark, touch, still pictures...: no) */
-                ok = css_is(s + a, pe - a, "prefers-color-scheme") && css_is(s + v, ve - v, "light");
+                ok = (css_is(s + a, pe - a, "prefers-color-scheme") && v < ve && css_is(s + v, ve - v, "light")) ||
+                     (css_is(s + a, pe - a, "prefers-reduced-motion") && !(v < ve && css_is(s + v, ve - v, "no-preference")));
         }
         if (ok)
             return true;
@@ -688,6 +1102,9 @@ static void css_begin(int width)
 {
     ndecls = nparts = nsels = nvars = 0;
     css_n = 0;
+    nextras = ncalcs = 0;
+    nnotes = 1;
+    notes[0] = 0;
     css_width = width;
     for (int i = 0; i < 512; i++)
         buckets[i] = -1;
@@ -722,6 +1139,31 @@ static void css_end(void)
 }
 
 /* ---- what an element looks like ---- */
+static bool attr(const char *t, int n, const char *name, char *out, int cap);
+
+static bool css_attr(const struct extra *x, const struct who *w)
+{
+    char v[600];
+    const char *want = notes + x->b;
+    int n = (int)strlen(want), len;
+    if (!w->n || !attr(w->t, w->n, notes + x->a, v, sizeof v))
+        return false;
+    len = (int)strlen(v);
+    switch (x->how) {
+    case 0: return true;
+    case '=': return css_is(v, len, want);
+    case '^': return n && len >= n && !memcmp(v, want, (size_t)n);
+    case '$': return n && len >= n && !memcmp(v + len - n, want, (size_t)n);
+    case '|': return len >= n && !memcmp(v, want, (size_t)n) && (len == n || v[n] == '-');
+    case '*': return n && css_has(v, len, want);
+    case '~':
+        for (int i = 0, k; (k = css_word(v, len, &i)) > 0;)
+            if (css_is(v + i - k, k, want))
+                return true;
+    }
+    return false;
+}
+
 static bool css_fits(const struct part *p, const struct who *w)
 {
     if ((p->tag && p->tag != w->tag) || (p->id && p->id != w->id))
@@ -733,48 +1175,70 @@ static bool css_fits(const struct part *p, const struct who *w)
         if (k == w->ncls)
             return false;
     }
+    for (int e = p->more; e; e = extras[e].next) {
+        const struct extra *x = &extras[e];
+        bool any = false;
+        if (x->kind == E_NEVER || (x->kind == E_ATTR && !css_attr(x, w)))
+            return false;
+        if (x->kind == E_NTH) {
+            int d = w->nth - x->b;
+            if (!w->nth || (x->a ? d % x->a || d / x->a < 0 : d))
+                return false;
+        }
+        for (int k = 0; (x->kind == E_ANY || x->kind == E_NOT) && k < x->b && !any; k++)
+            any = css_fits(&parts[x->a + k], w);
+        if ((x->kind == E_ANY && !any) || (x->kind == E_NOT && any))
+            return false;
+    }
     return true;
 }
 
 static const struct who *css_above(int k);      /* the k-th element this one is inside (core.c) */
+static const struct who *css_before(int k);     /* the element before the one at depth k, in the same parent; NULL: none */
 
+/* Do parts i, i - 1... fit round the element at depth `at`, which part i + 1 fits? */
 static bool css_climb(const struct part *p, int i, int at, int *patience)
 {
     if (i < 0)
         return true;
+    if (p[i + 1].near == NEAR_NEXT) {
+        const struct who *w = css_before(at);
+        /* (what is before that one isn't kept: only the parts further out can follow) */
+        return w && css_fits(&p[i], w) && (i == 0 || p[i].near != NEAR_NEXT) && css_climb(p, i - 1, at, patience);
+    }
     for (int k = at - 1; k >= 0 && --*patience > 0; k--) {
         if (css_fits(&p[i], css_above(k)) && css_climb(p, i - 1, k, patience))
             return true;
-        if (p[i + 1].child)
+        if (p[i + 1].near == NEAR_CHILD)
             return false;
     }
     return false;
 }
 
-static void css_apply(struct sty *s, uint32_t *firm, uint32_t from, int n)
+static void css_apply(struct sty *s, uint64_t *firm, uint32_t from, int n)
 {
     for (int i = 0; i < n; i++) {
         const struct decl *d = &decls[from + (uint32_t)i];
         if ((*firm >> d->prop & 1) && !d->important)
             continue;
-        s->set |= 1u << d->prop;
+        s->set |= 1ull << d->prop;
         s->v[d->prop] = d->v;
         if (d->important)
-            *firm |= 1u << d->prop;
+            *firm |= 1ull << d->prop;
     }
 }
 
 /* The element `w`, inside `depth` others; inl: its style="", or "". */
 static void css_style(const struct who *w, int depth, const char *inl, struct sty *s)
 {
-    uint32_t firm = 0;
-    int found[160], n = 0;
+    uint64_t firm = 0;
+    int found[200], n = 0;
     s->set = 0;
     for (int b = -2; nsels && b <= w->ncls; b++) {
         uint32_t key = b == -2 ? w->id : b == -1 ? w->tag : b < w->ncls ? w->cls[b] : 0;
         if (!key && b != w->ncls)
             continue;
-        for (int k = buckets[key % 512]; k >= 0 && n < 160; k = sels[k].next) {
+        for (int k = buckets[key % 512]; k >= 0 && n < 200; k = sels[k].next) {
             const struct part *p = &parts[sels[k].part], *last = &p[sels[k].nparts - 1];
             int patience = 3000;
             uint32_t own = last->id ? last->id : last->cls[0] ? last->cls[0] : last->tag;

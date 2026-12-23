@@ -19,6 +19,8 @@ static struct cookie cookies[MAX_COOKIES];
 static int ncookies;
 static uint32_t cookie_clock;
 static bool cookies_changed;
+enum { COOKIES_KEEP, COOKIES_UNTIL_QUIT, COOKIES_NONE };
+static int cookie_rule = COOKIES_KEEP;
 
 static bool ip_host(const char *h)
 {
@@ -114,6 +116,8 @@ static void drop_cookie(int i)
 static void cookie_set(const struct bw_url *u, const char *s, int n, int64_t now)
 {
     static struct cookie c;
+    if (cookie_rule == COOKIES_NONE)
+        return;
     memset(&c, 0, sizeof c);
     bool https = bw_eq(u->scheme, "https"), gone = false, aged = false;
     for (int i = 0, first = 1; i <= n; first = 0) {

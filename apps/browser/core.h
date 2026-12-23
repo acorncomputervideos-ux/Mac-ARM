@@ -131,7 +131,7 @@ struct bw_anchor {
 #define BW_MAX_SHEETS 24
 #define BW_MAX_CELLS 6000     /* in tables being laid out at one time */
 #define BW_MAX_COLS 40
-#define BW_MAX_NEST 8         /* tables in tables */
+#define BW_MAX_NEST 14        /* tables, columns and floats in one another */
 
 struct bw_doc {
     /* given by the caller */
@@ -172,6 +172,8 @@ struct bw_doc {
     uint32_t bg;              /* the page's colour, 0xRRGGBB */
     char title[128];          /* Mac Roman */
     char base[BW_URL_MAX];    /* <base href>, or "" */
+    char next[BW_URL_MAX];    /* where <meta http-equiv=refresh> sends the reader, or "" */
+    int next_wait;            /* after so many seconds */
     int32_t width, height;    /* what the page takes */
     bool truncated;           /* too big: the rest was left out */
 };

@@ -91,12 +91,27 @@ uint8_t bw_mac_roman(uint32_t cp)
         else
             hi = mid - 1;
     }
+    /* Latin Extended-A without its accents */
+    static const char plain[] = "AaAaAaCcCcCcCcDdDdEeEeEeEeEeGgGgGgGgHhHhIiIiIiIiIiJjJjKkkLlLlLlLlLlNnNnNnnNnOoOoOoOoRrRrRrSsSsSsSsTtTtTtUuUuUuUuUuUuWwYyYZzZzZzs";
+    _Static_assert(sizeof plain == 129, "one for each");
+    if (cp >= 0x100 && cp < 0x180)
+        return (uint8_t)plain[cp - 0x100];
     switch (cp) {                       /* near enough */
+    case 0x2023: case 0x25aa: case 0x25a0: case 0x25cf: case 0x2219: case 0x26ab: case 0x2b24: return 0xa5;
+    case 0x25b6: case 0x25b8: case 0x25ba: case 0x276f: case 0x203c: case 0x279c: case 0x2794: case 0x27a4: case 0x21d2: return '>';
+    case 0x25c0: case 0x25c2: case 0x276e: return '<';
+    case 0x2713: case 0x2714: return 0xc3;
+    case 0x2605: case 0x2606: case 0x22c6: case 0x2217: return '*';
+    case 0x2215: return 0xda;
+    case 0x223c: return '~';
+    case 0x2223: case 0x2502: return '|';
+    case 0x2015: return 0xd1;
+    case 0x2028: case 0x2029: return ' ';
     case 0x2010: case 0x2011: case 0x2012: case 0x2212: return '-';
     case 0x2032: return '\'';
     case 0x2033: return '"';
     case 0x00ad: case 0x200b: case 0x200c: case 0x200d: case 0xfeff: return 0;   /* invisible */
-    case 0x2002: case 0x2003: case 0x2009: case 0x202f: return ' ';
+    case 0x2002: case 0x2003: case 0x2004: case 0x2005: case 0x2006: case 0x2007: case 0x2008: case 0x2009: case 0x200a: case 0x3000: case 0x202f: return ' ';
     case 0x00d7: return 'x';
     case 0x2192: return '>';
     case 0x2190: return '<';
@@ -105,6 +120,10 @@ uint8_t bw_mac_roman(uint32_t cp)
     case 0x00b9: return '1';
     case 0x00bc: case 0x00bd: case 0x00be: return '/';
     }
+    /* signs, icon fonts' own characters, little pictures: better nothing
+     * than a row of question marks */
+    if ((cp >= 0x200e && cp < 0x2070) || (cp >= 0x2190 && cp < 0x2c00) || (cp >= 0xe000 && cp < 0xf900) || (cp >= 0xfe00 && cp < 0xfe10) || cp >= 0x1f000)
+        return 0;
     return '?';
 }
 
@@ -848,6 +867,11 @@ enum bw_charset bw_guess_charset(const char *html, size_t n, const char *http_ch
 
 #include "style.c"
 
+#ifndef MIN
+#define MIN(a, b) ((a) < (b) ? (a) : (b))
+#define MAX(a, b) ((a) > (b) ? (a) : (b))
+#endif
+
 /* ---- layout ---- */
 #define MARGIN 10
 #define INDENT 30
@@ -869,6 +893,8 @@ struct look {
     bool has_rgb, link_rgb;     /* a colour was asked for; inside the link */
     uint8_t casing;             /* enum CASE_ */
     uint32_t rgb, bg;           /* the colour; what is behind */
+    int lead;                   /* a line's height in hundredths of the text's size, 0: as it comes */
+    int trail;                  /* measuring: the space inside right edges */
 };
 
 /* The elements the reader is inside, the outermost first. */
@@ -882,10 +908,25 @@ struct el {
     int pad;                    /* space inside its lower edge */
     int gap;                    /* and below it; -1: as usual */
     bool side, block;           /* it goes on in the line; it stands alone though its kind doesn't */
+    bool item, holds;           /* it is a column's or float's own element; floats in it stay inside it */
+    int32_t y0;                 /* where it began */
+    int floats;                 /* and the floats there had been */
+    int kids;                   /* elements in it so far */
+    struct who prev;            /* the last of them (tag 0: none) */
+    int pill, line, pill_x, tail;       /* words with a background: their first run and its line, -1: none; space after it */
+    uint32_t pill_rgb;
+    int32_t pill_edge;
+    int pill_up;
 };
 #define MAX_DEPTH 200
 static struct el els[MAX_DEPTH];
+static struct who no_prev;
 static const struct who *css_above(int k) { return &els[k].who; }
+static const struct who *css_before(int k) { return k > 0 && els[k - 1].prev.tag ? &els[k - 1].prev : NULL; }
+
+/* Something at the side, with the text going round it. */
+struct flo { int32_t top, bottom; int edge, id; bool right; };
+#define MAX_FLOATS 24
 
 struct lay {
     struct bw_doc *d;
@@ -916,7 +957,15 @@ struct lay {
     bool measuring;             /* only finding out how wide it wants to be: */
     int min, max;               /* ... at least, and with room for everything */
     int wrapped;                /* enum bw_join: why this line began */
+    struct flo fl[MAX_FLOATS];
+    int nfl, floats;            /* those that still count; all there have been */
+    int fl_wide;                /* measuring: side by side they take so much */
+    bool item;                  /* the next element is what this reader was made for */
+    int own_fill, own_frame;    /* ... and its background's and edge's runs */
+    const struct who *item_prev;
+    int item_nth;
     int button;                 /* in <button>: its label is being collected */
+    char hint[64];              /* ... and what it says of itself when it has none */
     char label[64];
     int label_n;
 };
@@ -988,6 +1037,60 @@ static struct bw_run *new_run(struct lay *l)
 
 static bool is_text(const struct bw_run *r) { return r->kind == BW_TEXT || r->kind == BW_BULLET; }
 
+/* The edges for a line at y: floats narrow it. */
+static int left_at(const struct lay *l, int32_t y)
+{
+    int x = l->k.left;
+    for (int i = 0; i < l->nfl; i++)
+        if (!l->fl[i].right && l->fl[i].top <= y && l->fl[i].bottom > y && l->fl[i].edge > x)
+            x = l->fl[i].edge;
+    return x;
+}
+
+static int right_at(const struct lay *l, int32_t y)
+{
+    int x = l->k.right;
+    for (int i = 0; i < l->nfl; i++)
+        if (l->fl[i].right && l->fl[i].top <= y && l->fl[i].bottom > y && l->fl[i].edge < x)
+            x = l->fl[i].edge;
+    return x;
+}
+
+#define LEFT(l) ((l)->nfl ? left_at(l, (l)->y) : (l)->k.left)
+#define RIGHT(l) ((l)->nfl ? right_at(l, (l)->y) : (l)->k.right)
+
+/* The nearest place below y where a float ends; y: there is none. */
+static int32_t next_bottom(const struct lay *l, int32_t y)
+{
+    int32_t b = y;
+    for (int i = 0; i < l->nfl; i++)
+        if (l->fl[i].bottom > y && (b == y || l->fl[i].bottom < b))
+            b = l->fl[i].bottom;
+    return b;
+}
+
+/* The bottom of the floats on these sides (1: left, 2: right) that came
+ * after the first `since` ones. */
+static int32_t floats_end(const struct lay *l, int sides, int since)
+{
+    int32_t b = l->y;
+    for (int i = 0; i < l->nfl; i++)
+        if (l->fl[i].id >= since && (sides & (l->fl[i].right ? 2 : 1)) && l->fl[i].bottom > b)
+            b = l->fl[i].bottom;
+    return b;
+}
+
+/* An empty line begins: past floats that leave too little room beside them. */
+static void line_home(struct lay *l)
+{
+    for (int32_t b; l->nfl && RIGHT(l) - LEFT(l) < 70 && RIGHT(l) - LEFT(l) < l->k.right - l->k.left && (b = next_bottom(l, l->y)) > l->y;)
+        l->y = b;
+    l->x = LEFT(l);
+}
+
+/* How far a box hangs below the baseline (backgrounds of words say). */
+static int hang(const struct bw_run *r) { return r->kind == BW_FILL || r->kind == BW_FRAME ? r->len : 3; }
+
 /* Finish the line being filled: give its runs their baseline, centre it. */
 static void end_line(struct lay *l)
 {
@@ -1007,8 +1110,8 @@ static void end_line(struct lay *l)
         if (is_text(r)) {
             d->metrics(d->ctx, r->style, &ra, &rd);
         } else {
-            ra = r->h - 3;              /* boxes sit on the baseline, a little below */
-            rd = 3;
+            rd = hang(r);               /* boxes sit on the baseline, a little below */
+            ra = r->h - rd;
         }
         if (ra > asc)
             asc = ra;
@@ -1017,11 +1120,22 @@ static void end_line(struct lay *l)
         if (r->x + r->w > maxx)
             maxx = r->x + r->w;
     }
-    if (l->measuring && maxx > l->max)
-        l->max = (int)maxx;
-    int shift = !any || l->measuring ? 0 : l->k.ralign ? l->k.right - (int)maxx : l->k.center ? (l->k.right - (int)maxx) / 2 : 0;
+    if (l->measuring && maxx + l->k.trail > l->max)
+        l->max = (int)maxx + l->k.trail;
+    int shift = !any || l->measuring ? 0 : l->k.ralign ? RIGHT(l) - (int)maxx : l->k.center ? (RIGHT(l) - (int)maxx) / 2 : 0;
     if (shift < 0)
         shift = 0;
+    int lead = LEADING, text = 0;
+    if (l->k.lead) {                            /* the sheets say how far apart lines are */
+        for (int i = l->line_start; i < d->nruns; i++)
+            if (is_text(&d->runs[i]) && bw_sizes[BW_SIZE_IX(d->runs[i].style)] > text)
+                text = bw_sizes[BW_SIZE_IX(d->runs[i].style)];
+        text = (text ? text : bw_sizes[BW_SIZE_IX(cur_style(l))]) * l->k.lead / 100 - asc - desc;
+        if (text > lead) {
+            asc += (text - lead) / 2;
+            lead = text - (text - lead) / 2;
+        }
+    }
     for (int i = l->line_start; i < d->nruns; i++) {
         struct bw_run *r = &d->runs[i];
         r->x += shift;
@@ -1030,13 +1144,13 @@ static void end_line(struct lay *l)
         else if (r->kind == BW_RULE)
             r->y = l->y + (asc + desc) / 2;
         else
-            r->y = l->y + asc - (r->h - 3);
+            r->y = l->y + asc - (r->h - hang(r));
         if (r->x + r->w > d->width && !l->measuring)
             d->width = r->x + r->w;
     }
-    l->y += asc + desc + LEADING;
+    l->y += asc + desc + lead;
     l->line_start = d->nruns;
-    l->x = l->k.left;
+    line_home(l);
     l->space = false;
     l->wrapped = BW_APART;
 }
@@ -1053,6 +1167,8 @@ static void place_gap(struct lay *l)
         if (l->started)
             l->y += l->gap;
         l->gap = 0;
+        if (l->nfl)
+            line_home(l);
     }
     l->started = true;
 }
@@ -1061,7 +1177,7 @@ static void place_gap(struct lay *l)
 static bool only_bullet(const struct lay *l)
 {
     const struct bw_run *r = &l->d->runs[l->line_start];
-    return l->line_start == l->d->nruns - 1 && l->x == l->k.left && (r->kind == BW_BULLET || r->kind == BW_TEXT) && r->x + r->w <= l->k.left;
+    return l->line_start == l->d->nruns - 1 && l->x == LEFT(l) && (r->kind == BW_BULLET || r->kind == BW_TEXT) && r->x + r->w <= LEFT(l);
 }
 
 static void block(struct lay *l, int gap)
@@ -1078,7 +1194,7 @@ static void block(struct lay *l, int gap)
         end_line(l);
     if (gap > l->gap)
         l->gap = gap;
-    l->x = l->k.left;
+    line_home(l);
     l->space = false;
 }
 
@@ -1125,19 +1241,19 @@ static void add_word(struct lay *l, const char *w, int n)
     uint8_t st = cur_style(l);
     int sw = l->space && !line_empty(l) ? d->measure(d->ctx, st, " ", 1) : 0;
     int ww = d->measure(d->ctx, st, w, n);
-    if (!line_empty(l) && !l->space && !l->k.pre && !l->loose && l->x + ww > l->k.right)
+    if (!line_empty(l) && !l->space && !l->k.pre && !l->loose && l->x + ww > RIGHT(l))
         take_along(l);
-    if (!line_empty(l) && l->x + sw + ww > l->k.right && !l->k.pre) {
+    if (!line_empty(l) && l->x + sw + ww > RIGHT(l) && !l->k.pre) {
         end_line(l);
         l->wrapped = BW_WRAPPED;
         sw = 0;
     }
-    if (l->measuring && l->k.left + ww > l->min)
-        l->min = l->k.left + ww;
+    if (l->measuring && l->k.left + ww + l->k.trail > l->min)
+        l->min = l->k.left + ww + l->k.trail;
     /* a word too long for a line: cut it */
-    while (line_empty(l) && !l->k.pre && ww > l->k.right - l->k.left && n > 1) {
+    while (line_empty(l) && !l->k.pre && ww > RIGHT(l) - LEFT(l) && n > 1) {
         int fit = n - 1;
-        while (fit > 1 && d->measure(d->ctx, st, w, fit) > l->k.right - l->k.left)
+        while (fit > 1 && d->measure(d->ctx, st, w, fit) > RIGHT(l) - LEFT(l))
             fit--;
         add_word(l, w, fit);
         end_line(l);
@@ -1195,11 +1311,11 @@ static void add_pre(struct lay *l, const char *s, int n)
 {
     struct bw_doc *d = l->d;
     uint8_t st = cur_style(l);
-    while (l->wrap && l->x + d->measure(d->ctx, st, s, n) > l->k.right && !d->truncated) {
+    while (l->wrap && l->x + d->measure(d->ctx, st, s, n) > RIGHT(l) && !d->truncated) {
         int fit = 0, over = n;                  /* so much fits; so much doesn't */
         while (over - fit > 1) {
             int k = (fit + over) / 2;
-            if (l->x + d->measure(d->ctx, st, s, k) > l->k.right)
+            if (l->x + d->measure(d->ctx, st, s, k) > RIGHT(l))
                 over = k;
             else
                 fit = k;
@@ -1303,14 +1419,14 @@ static struct bw_run *add_box(struct lay *l, int kind, int w, int h)
 {
     struct bw_doc *d = l->d;
     int sw = l->space && !line_empty(l) ? d->measure(d->ctx, cur_style(l), " ", 1) : 0;
-    if (!line_empty(l) && l->x + sw + w > l->k.right) {
+    if (!line_empty(l) && l->x + sw + w > RIGHT(l)) {
         end_line(l);
         l->wrapped = BW_WRAPPED;
         sw = 0;
     }
     int least = kind == BW_IMAGE && w > 64 ? 64 : w;  /* a big picture can shrink */
-    if (l->measuring && l->k.left + least > l->min)
-        l->min = l->k.left + least;
+    if (l->measuring && l->k.left + least + l->k.trail > l->min)
+        l->min = l->k.left + least + l->k.trail;
     place_gap(l);
     l->x += sw;
     struct bw_run *r = new_run(l);
@@ -1435,6 +1551,8 @@ static int size_attr(const struct lay *l, const char *t, int n, const char *name
             *pct = true;
             return LEN_VALUE(len) > 10000 ? 100 : (int)(LEN_VALUE(len) / 100);
         }
+        if (LEN_UNIT(len) == U_CALC)
+            return l->measuring ? 0 : MAX(css_px(len, l->k.px, l->k.right - l->k.left), 0);
         return LEN_UNIT(len) == U_AUTO ? 0 : css_px(len, l->k.px, 0);
     }
     return attr(t, n, name, v, sizeof v) ? length_of(v, pct) : 0;
@@ -1471,21 +1589,56 @@ static bool is_void(const char *n)
     return false;
 }
 
+/* <meta http-equiv=refresh content="0; url=...">: one without an address
+ * only asks for the same page again, which the reader can do. */
+static void read_refresh(struct bw_doc *d, const char *v)
+{
+    int wait = 0, i = 0;
+    while (bw_space(v[i]))
+        i++;
+    for (; bw_digit(v[i]) && wait < 100000; i++)
+        wait = wait * 10 + v[i] - '0';
+    while (v[i] == '.' || bw_digit(v[i]) || v[i] == ';' || v[i] == ',' || bw_space(v[i]))
+        i++;
+    if (!bw_starts(v + i, strlen(v + i), "url"))
+        return;
+    i += 3;
+    while (bw_space(v[i]))
+        i++;
+    if (v[i++] != '=')
+        return;
+    while (bw_space(v[i]))
+        i++;
+    char quote = v[i] == '"' || v[i] == '\'' ? v[i++] : 0;
+    int k = 0;
+    while (v[i + k] && v[i + k] != quote && k < BW_URL_MAX - 1)
+        k++;
+    bw_copy(d->next, sizeof d->next, v + i, k);
+    d->next_wait = wait;
+}
+
 /* Is the element not to be shown at all? */
 static bool hidden(const char *name, const char *t, int n, const struct sty *st)
 {
     if (bw_eq(name, "body") || bw_eq(name, "html") || bw_eq(name, "input"))
         return false;
-    if ((HAS(st, C_SHOW) && st->v[C_SHOW] == SHOW_NONE) || (HAS(st, C_HIDE) && st->v[C_HIDE]))
+#define SAYS(p) (HAS(st, p) && st->v[p])
+#define TINY(p) (HAS(st, p) && LEN_UNIT(st->v[p]) == U_PX && LEN_VALUE(st->v[p]) <= 100)
+    if ((HAS(st, C_SHOW) && st->v[C_SHOW] == SHOW_NONE) || SAYS(C_HIDE) || SAYS(C_AWAY) || SAYS(C_CLIP))
         return true;
+    if ((SAYS(C_POS) && SAYS(C_FAINT)) || (SAYS(C_OVER) && TINY(C_HEIGHT) && (TINY(C_WIDTH) || !LEN_VALUE(st->v[C_HEIGHT]))))
+        return true;                            /* a menu that hasn't been opened; words for screen readers */
     return n && !is_void(name) && ((has_attr(t, n, "hidden") && !HAS(st, C_SHOW)) || (bw_eq(name, "dialog") && !has_attr(t, n, "open")));
 }
 
 /* ---- the elements it is inside ---- */
-static void identify(struct who *w, const char *name, const char *t, int n)
+static __attribute__((noinline)) void identify(struct who *w, const char *name, const char *t, int n, int nth)
 {
     char v[600];
     memset(w, 0, sizeof *w);
+    w->t = t;
+    w->n = n;
+    w->nth = nth;
     w->tag = hash_of(name, (int)strlen(name), true);
     if (n > 4 && attr(t, n, "id", v, sizeof v) && v[0])
         w->id = hash_of(v, (int)strlen(v), false);
@@ -1494,7 +1647,7 @@ static void identify(struct who *w, const char *name, const char *t, int n)
             w->cls[w->ncls++] = hash_of(v + i - k, k, false);
 }
 
-static void style_of(const struct lay *l, const struct who *w, const char *t, int n, struct sty *s)
+static __attribute__((noinline)) void style_of(const struct lay *l, const struct who *w, const char *t, int n, struct sty *s)
 {
     char st[1000] = "";
     if (n > 7)
@@ -1515,8 +1668,50 @@ static bool el_push(struct lay *l, const struct who *w, const char *name)
     e->under = NO_COLOUR;
     e->pad = 0;
     e->gap = -1;
-    e->side = e->block = false;
+    e->side = e->block = e->item = e->holds = false;
+    e->y0 = l->y;
+    e->floats = l->floats;
+    e->kids = 0;
+    e->prev.tag = 0;
+    e->pill = -1;
+    e->tail = 0;
     return true;
+}
+
+/* Words with a background or an edge of their own, all on one line: that
+ * goes in behind them. */
+static void end_pill(struct lay *l, struct el *e)
+{
+    struct bw_doc *d = l->d;
+    int at = e->pill;
+    if (e->line != l->line_start || at < l->line_start || at >= d->nruns || d->runs[at].x < e->pill_x)
+        return;
+    int up = 0, down = 0;
+    for (int i = at; i < d->nruns; i++) {
+        int asc = d->runs[i].h - hang(&d->runs[i]), desc = hang(&d->runs[i]);
+        if (is_text(&d->runs[i]))
+            d->metrics(d->ctx, d->runs[i].style, &asc, &desc);
+        up = MAX(up, asc);
+        down = MAX(down, desc);
+    }
+    for (int j = 0; j < 2; j++) {               /* the edge, then behind it the background */
+        if (j ? e->pill_rgb == (uint32_t)NO_COLOUR : e->pill_edge == NO_COLOUR)
+            continue;
+        if (!new_run(l))
+            return;
+        memmove(&d->runs[at + 1], &d->runs[at], sizeof d->runs[0] * (size_t)(d->nruns - 1 - at));
+        struct bw_run *r = &d->runs[at];
+        memset(r, 0, sizeof *r);
+        r->kind = j ? BW_FILL : BW_FRAME;
+        r->rgb = j ? e->pill_rgb : (uint32_t)e->pill_edge;
+        r->link = r->input = r->image = -1;
+        r->x = e->pill_x;
+        r->w = l->x + e->tail / 256 - e->pill_x;
+        r->h = up + down + 2 * e->pill_up;
+        r->len = (uint16_t)(down + e->pill_up);
+    }
+    l->x += e->tail / 256;
+    e->tail %= 256;
 }
 
 /* The innermost element ends: its background gets its height, and what it
@@ -1527,8 +1722,21 @@ static void el_end(struct lay *l)
     struct bw_doc *d = l->d;
     if ((e->fill >= 0 || e->frame >= 0 || e->under != NO_COLOUR || e->block) && !line_empty(l))
         end_line(l);
+    if (e->pill >= 0)
+        end_pill(l, e);
+    if (e->tail && !line_empty(l))
+        l->x += e->tail;
+    if (l->nfl && l->floats > e->floats && line_empty(l) && (e->holds || e->fill >= 0 || e->frame >= 0 || l->y - e->y0 < 24)) {
+        /* it is as tall as the floats in it (when it holds nothing else, that was meant) */
+        l->y = floats_end(l, 3, e->floats);
+        l->started = true;
+    }
     if (e->fill >= 0 || e->frame >= 0)
-        l->y += e->pad > 3 ? e->pad : 3;
+        l->y += e->pad;
+    if (e->item) {
+        l->own_fill = e->fill;
+        l->own_frame = e->frame;
+    }
     if (e->fill >= 0 && e->fill < d->nruns)
         d->runs[e->fill].h = l->y - d->runs[e->fill].y;
     if (e->frame >= 0 && e->frame < d->nruns)
@@ -1548,7 +1756,9 @@ static void el_end(struct lay *l)
     }
     l->k = e->was;
     if (line_empty(l))
-        l->x = l->k.left;
+        line_home(l);
+    if (l->nels > 0)
+        els[l->nels - 1].prev = e->who;
 }
 
 /* What an element asks of its text: colour, font, alignment. */
@@ -1575,6 +1785,11 @@ static void el_look(struct lay *l, const char *name, const char *t, int n, const
         if (px > 0)
             l->k.px = px > 400 ? 400 : px;
         l->k.small = l->k.big = 0;
+    }
+    if (HAS(s, C_LEAD)) {
+        int32_t v = s->v[C_LEAD];
+        int lead = LEN_UNIT(v) == U_EM ? LEN_VALUE(v) : l->k.px ? css_px(v, l->k.px, 0) * 100 / l->k.px : 0;
+        l->k.lead = lead < 100 ? 0 : lead > 250 ? 250 : lead;
     }
     if (HAS(s, C_WEIGHT)) {
         l->k.bold = s->v[C_WEIGHT];
@@ -1618,25 +1833,47 @@ static int side_px(const struct lay *l, const struct sty *s, enum prop p)
 static void el_box(struct lay *l, struct el *e, const char *name, const struct sty *s)
 {
     bool list = bw_eq(name, "ul") || bw_eq(name, "ol") || bw_eq(name, "menu"), page = bw_eq(name, "body") || bw_eq(name, "html");
-    int room = l->k.right - l->k.left, was = l->k.left;
+    int room = l->k.right - l->k.left, was = l->k.left, part = e->item ? 4 : 5;        /* (at most so much of the room, in halves of it) */
+    e->holds = (HAS(s, C_OVER) && s->v[C_OVER]) || e->item;
+    if (page && HAS(s, C_ML) && !l->nest && LEN_UNIT(s->v[C_ML]) != U_AUTO && LEN_VALUE(s->v[C_ML]) < 500 && l->k.left == MARGIN) {
+        l->k.left -= 6;                         /* a page that goes to the window's edges */
+        l->k.right += 6;
+        if (!l->started)
+            l->y = 0;
+    }
     if (list && (HAS(s, C_PL) || HAS(s, C_ML)) && l->k.nlists > e->was.nlists) {
         int in = (HAS(s, C_PL) ? side_px(l, s, C_PL) : INDENT) + side_px(l, s, C_ML);
         l->k.left = e->was.left + (in > 100 ? 100 : in);
     } else if (!list && !page) {
         int in = side_px(l, s, C_ML) + side_px(l, s, C_PL), out = side_px(l, s, C_MR) + side_px(l, s, C_PR);
-        l->k.left += in > room / 4 ? room / 4 : in;
-        l->k.right -= out > room / 4 ? room / 4 : out;
+        in = MIN(in, room * 2 / part);
+        out = MIN(out, room * 2 / part);
+        l->k.left += in;
+        l->k.right -= out;
+        if (l->measuring)
+            l->k.trail += out;
     }
     room = l->k.right - l->k.left;
-    enum prop w = HAS(s, C_MAXW) && LEN_UNIT(s->v[C_MAXW]) != U_AUTO ? C_MAXW : C_WIDTH;
-    int px = HAS(s, w) && LEN_UNIT(s->v[w]) != U_PCT && LEN_UNIT(s->v[w]) != U_AUTO ? css_px(s->v[w], l->k.px, room) : 0;
-    if (px >= 200 && px < room && !l->measuring) {
-        bool a = HAS(s, C_ML) && LEN_UNIT(s->v[C_ML]) == U_AUTO, b = HAS(s, C_MR) && LEN_UNIT(s->v[C_MR]) == U_AUTO;
-        l->k.left += a && b ? (room - px) / 2 : a ? room - px : 0;
-        l->k.right = l->k.left + px;
+    if (!e->item && !(HAS(s, C_FLOAT) && s->v[C_FLOAT])) {      /* (theirs has been seen to) */
+        int px = 0;
+        for (int i = 0; i < 2; i++) {
+            enum prop w = i ? C_MAXW : C_WIDTH;
+            if (!HAS(s, w) || LEN_UNIT(s->v[w]) == U_AUTO || (l->measuring && LEN_UNIT(s->v[w]) > U_REM))
+                continue;
+            int k = css_px(s->v[w], l->k.px, room);
+            px = k > 0 && (!px || k < px) ? k : px;
+        }
+        if (px >= 60 && px < room) {
+            bool a = HAS(s, C_ML) && LEN_UNIT(s->v[C_ML]) == U_AUTO, b = HAS(s, C_MR) && LEN_UNIT(s->v[C_MR]) == U_AUTO;
+            if (!l->measuring)
+                l->k.left += a && b ? (room - px) / 2 : a ? room - px : 0;
+            l->k.right = l->k.left + px;
+            if (l->measuring && HAS(s, C_WIDTH) && LEN_UNIT(s->v[C_WIDTH]) < U_PCT && l->k.right + l->k.trail > l->max)
+                l->max = l->k.right + l->k.trail;
+        }
     }
-    if (l->k.left != was && line_empty(l))
-        l->x = l->k.left;
+    if (line_empty(l) && (l->k.left != was || l->nfl))
+        line_home(l);
     if (page || !line_empty(l))
         return;
     uint32_t c;
@@ -1647,28 +1884,41 @@ static void el_box(struct lay *l, struct el *e, const char *name, const struct s
         if (r) {
             r->kind = BW_FILL;
             r->rgb = (uint32_t)s->v[C_EDGE_T];
-            r->x = l->k.left;
+            r->x = LEFT(l);
             r->y = l->y;
-            r->w = l->measuring ? 1 : l->k.right - l->k.left;
+            r->w = l->measuring ? 1 : RIGHT(l) - LEFT(l);
             r->h = 1;
             l->line_start = l->d->nruns;
             l->y += 4;
         }
     }
-    if (HAS(s, C_EDGE_B)) {
+    int pl = side_px(l, s, C_PL), pr = side_px(l, s, C_PR), pt = side_px(l, s, C_PT);
+    if (HAS(s, C_EDGE_B) && s->v[C_EDGE_B] != NO_COLOUR) {
         e->under = s->v[C_EDGE_B];
-        e->under_x = l->k.left;
-        e->under_w = l->measuring ? 1 : l->k.right - l->k.left;
+        e->under_x = LEFT(l);
+        e->under_w = l->measuring ? 1 : RIGHT(l) - LEFT(l);
     }
-    if (!back && !frame)
+    e->pad = side_px(l, s, C_PB);
+    e->pad = e->pad > 60 ? 60 : e->pad;
+    pt = pt > 60 ? 60 : pt;
+    bool strip = HAS(s, C_EDGE_L) && s->v[C_EDGE_L] != NO_COLOUR;
+    if (!back && !frame && !strip) {
+        if (pt > 4 && !list) {                  /* space at its top, though nothing shows whose it is */
+            place_gap(l);
+            l->y += pt;
+        }
         return;
+    }
     place_gap(l);
     /* its padding has moved the text in: the background is round it */
-    int pl = side_px(l, s, C_PL), pr = side_px(l, s, C_PR), pt = side_px(l, s, C_PT);
-    pl = pl < 4 ? 4 : pl > 40 ? 40 : pl;
-    pr = pr < 4 ? 4 : pr > 40 ? 40 : pr;
-    e->pad = side_px(l, s, C_PB);
-    e->pad = e->pad > 40 ? 40 : e->pad;
+    pl = MIN(pl, l->k.left - was);
+    pr = MIN(pr, room * 2 / part);
+    if (pl < 4 && (e->item || l->k.left - 4 < e->was.left - 4))
+        l->k.left += 4 - pl, l->k.right -= pr < 4 ? 4 - pr : 0, l->k.trail += l->measuring && pr < 4 ? 4 - pr : 0;
+    pl = pl < 4 ? 4 : pl;
+    pr = pr < 4 ? 4 : pr;
+    e->pad = e->pad < 3 ? 3 : e->pad;
+    int x0 = LEFT(l) - (LEFT(l) > l->k.left ? 0 : pl), x1 = RIGHT(l) + (RIGHT(l) < l->k.right ? 0 : pr);
     for (int i = 0; i < 2; i++) {
         if (i ? !frame : !back)
             continue;
@@ -1677,15 +1927,60 @@ static void el_box(struct lay *l, struct el *e, const char *name, const struct s
             break;
         r->kind = i ? BW_FRAME : BW_FILL;
         r->rgb = i ? (uint32_t)s->v[C_EDGE] : c;
-        r->x = l->k.left - pl;
+        r->x = x0;
         r->y = l->y;
-        r->w = l->measuring ? 1 : l->k.right - l->k.left + pl + pr;
+        r->w = l->measuring ? 1 : x1 - x0;
         *(i ? &e->frame : &e->fill) = l->d->nruns - 1;
         l->line_start = l->d->nruns;
     }
+    if (strip && !frame && e->frame < 0) {      /* a line down its left side: as tall as it is too */
+        struct bw_run *r = new_run(l);
+        if (r) {
+            r->kind = BW_FILL;
+            r->rgb = (uint32_t)s->v[C_EDGE_L];
+            r->x = x0;
+            r->y = l->y;
+            r->w = l->measuring ? 1 : 3;
+            e->frame = l->d->nruns - 1;
+            l->line_start = l->d->nruns;
+        }
+    }
     if (back)
         l->k.bg = c;
-    l->y += pt < 3 ? 3 : pt > 40 ? 40 : pt;
+    l->y += pt < 3 ? 3 : pt;
+    line_home(l);
+}
+
+/* ... and of words in a line: the space beside them, and what is behind them. */
+static void el_inline(struct lay *l, struct el *e, const struct sty *s)
+{
+    int ml = side_px(l, s, C_ML), mr = side_px(l, s, C_MR), pl = side_px(l, s, C_PL), pr = side_px(l, s, C_PR), up = side_px(l, s, C_PT);
+    uint32_t c = 0;
+    bool back = background_of(s, "", 0, &c) && c != l->k.bg, edge = HAS(s, C_EDGE) && s->v[C_EDGE] != NO_COLOUR;
+    ml = ml > 40 ? 40 : ml, mr = mr > 40 ? 40 : mr, pl = pl > 30 ? 30 : pl, pr = pr > 30 ? 30 : pr;
+    if (back || edge)
+        pl = pl < 3 ? 3 : pl, pr = pr < 3 ? 3 : pr;
+    if (!(ml + mr + pl + pr) || l->k.pre)
+        return;
+    if (l->space && !line_empty(l))             /* (its space is before it, not in it) */
+        l->x += l->d->measure(l->d->ctx, cur_style(l), " ", 1), l->space = false;
+    l->x += ml;
+    e->tail = mr;
+    if (back || edge) {
+        e->pill = l->d->nruns;
+        e->line = l->line_start;
+        e->pill_x = l->x;
+        e->pill_rgb = back ? c : (uint32_t)NO_COLOUR;
+        e->pill_edge = edge ? s->v[C_EDGE] : NO_COLOUR;
+        e->pill_up = up < 1 ? 1 : up > 12 ? 12 : up;
+        e->tail += pr * 256;
+        if (back)
+            l->k.bg = c;
+        l->loose = false;
+    } else {
+        e->tail += pr;
+    }
+    l->x += pl;
 }
 
 static void change_case(int how, char *s, int n)
@@ -1712,7 +2007,7 @@ static void add_anchor(struct lay *l, const char *name)
     d->nanchors++;
 }
 
-static void add_input(struct lay *l, const char *t, int n, const char *kind_override, const char *label)
+static __attribute__((noinline)) void add_input(struct lay *l, const char *t, int n, const char *kind_override, const char *label)
 {
     struct bw_doc *d = l->d;
     char type[16], v[BW_VALUE_MAX];
@@ -1751,7 +2046,8 @@ static void add_input(struct lay *l, const char *t, int n, const char *kind_over
     }
     in->checked = has_attr(t, n, "checked");
     int idx = d->ninputs++;
-    if (it == BW_IN_HIDDEN || it == BW_IN_SELECT || (HAS(l->st, C_SHOW) && l->st->v[C_SHOW] == SHOW_NONE) || (HAS(l->st, C_HIDE) && l->st->v[C_HIDE]))
+    if (it == BW_IN_HIDDEN || it == BW_IN_SELECT || (HAS(l->st, C_SHOW) && l->st->v[C_SHOW] == SHOW_NONE) || hidden("", "", 0, l->st) ||
+        (HAS(l->st, C_FAINT) && l->st->v[C_FAINT]))
         return;                                 /* (its value is still sent) */
     uint8_t st = BW_STYLE(BW_SANS, SIZE_12, 0);
     int a, ds;
@@ -1768,8 +2064,14 @@ static void add_input(struct lay *l, const char *t, int n, const char *kind_over
                 cols = 20;
         }
         int w = cols * d->measure(d->ctx, st, "n", 1) + 8;
-        if (w > l->k.right - l->k.left - 10)
-            w = l->k.right - l->k.left - 10;
+        bool pct;
+        int asked = size_attr(l, t, n, "", C_WIDTH, &pct), room = RIGHT(l) - LEFT(l) - (l->item ? 0 : 10);
+        if (l->item && !l->measuring)
+            w = room;                           /* (a column of its own) */
+        else if (asked && !(pct && l->measuring))
+            w = pct ? room * asked / 100 : asked;
+        if (w > room)
+            w = room;
         if (w < 60)
             w = 60;
         r = add_box(l, BW_FIELD, w, a + ds + 6);
@@ -1797,15 +2099,18 @@ static void add_input(struct lay *l, const char *t, int n, const char *kind_over
 static void end_button(struct lay *l)
 {
     l->button = 0;
+    while (l->label_n && l->label[l->label_n - 1] == ' ')
+        l->label_n--;
     l->label[l->label_n] = 0;
-    add_input(l, "", 0, "submit", l->label_n ? l->label : "Submit");
+    if (l->label_n || l->hint[0])               /* (one with only a drawing on it needs scripts, or can do without) */
+        add_input(l, "", 0, "submit", l->label_n ? l->label : l->hint);
 }
 
 /* A <select>: h[a..b) holds its options. */
 static void add_select(struct lay *l, const char *t, int n, const char *h, size_t a, size_t b);
 
 /* A picture: its place, or its words while its size isn't known. */
-static void add_image(struct lay *l, const char *t, int n)
+static __attribute__((noinline)) void add_image(struct lay *l, const char *t, int n)
 {
     struct bw_doc *d = l->d;
     char src[BW_URL_MAX], alt[120], m[124];
@@ -1832,7 +2137,9 @@ static void add_image(struct lay *l, const char *t, int n)
         d->nimages++;
         known = d->picture && d->picture(d->ctx, src, &nw, &nh) && nw > 0 && nh > 0;
     }
-    int room = l->k.right - l->k.left;
+    int room = RIGHT(l) - LEFT(l);
+    if (wp && l->item)
+        w = 100;
     if (wp)
         w = l->measuring ? 0 : (int)((int64_t)room * w / 100);
     if (known && w && !h)
@@ -1868,9 +2175,21 @@ static void add_image(struct lay *l, const char *t, int n)
         memcpy(m + 1, "image", 5), k = 5;
     m[0] = '[';
     m[k + 1] = ']';
+    if (l->k.right - l->k.left < 24)
+        return;
+    int least = l->min;                         /* its words can be cut short */
+    if (!l->measuring && d->measure(d->ctx, cur_style(l), m, k + 2) > room) {
+        while (k > 1 && d->measure(d->ctx, cur_style(l), m, k + 1) > room - 6)
+            k--;
+        m[k + 1] = ']';
+        for (int i = 1; i <= k; i++)
+            m[i] = m[i] == ' ' ? (char)0xca : m[i];
+    }
     l->k.grey++;
     l->loose = true;
     add_text(l, m, k + 2);
+    if (l->measuring)
+        l->min = MAX(least, MIN(l->min, l->k.left + 40 + l->k.trail));
     l->loose = false;
     l->k.grey--;
 }
@@ -1878,7 +2197,7 @@ static void add_image(struct lay *l, const char *t, int n)
 /* The space at a block's edge: what the style sheets say, or as usual. */
 #define EDGE(usual) (l->edge_gap >= 0 ? l->edge_gap : (usual))
 
-static void open_tag(struct lay *l, const char *name, const char *t, int n)
+static __attribute__((noinline)) void open_tag(struct lay *l, const char *name, const char *t, int n)
 {
     struct bw_doc *d = l->d;
     char v[BW_URL_MAX];
@@ -1920,6 +2239,13 @@ static void open_tag(struct lay *l, const char *name, const char *t, int n)
         block(l, EDGE(lev <= 2 ? 14 : 10));
         l->k.head = lev;
     } else if (IS("br")) {
+        if (l->nfl && attr(t, n, "clear", v, sizeof v)) {
+            if (!line_empty(l))
+                end_line(l);
+            l->y = floats_end(l, bw_eq(v, "left") ? 1 : bw_eq(v, "right") ? 2 : 3, 0);
+            line_home(l);
+            return;
+        }
         if (line_empty(l)) {
             place_gap(l);
             int a, ds;
@@ -1934,8 +2260,8 @@ static void open_tag(struct lay *l, const char *name, const char *t, int n)
         struct bw_run *r = new_run(l);
         if (r) {
             r->kind = BW_RULE;
-            r->x = l->k.left;
-            r->w = l->measuring ? 1 : l->k.right - l->k.left;
+            r->x = LEFT(l);
+            r->w = l->measuring ? 1 : RIGHT(l) - LEFT(l);
             r->h = 2;
         }
         end_line(l);
@@ -1965,7 +2291,7 @@ static void open_tag(struct lay *l, const char *name, const char *t, int n)
     } else if (IS("blockquote") || IS("dd")) {
         block(l, EDGE(IS("dd") ? 0 : 8));
         l->k.left += INDENT;
-        l->x = l->k.left;
+        line_home(l);
     } else if (IS("ul") || IS("ol") || IS("menu") || IS("dir") || IS("dl")) {
         block(l, EDGE(l->k.nlists ? 0 : 8));
         if (l->k.nlists < 8) {
@@ -1973,13 +2299,13 @@ static void open_tag(struct lay *l, const char *name, const char *t, int n)
             l->lists[l->k.nlists++] = IS("ol") ? (attr(t, n, "start", st, sizeof st) && bw_digit(st[0]) ?
                                                     st[0] - '0' : 1) : IS("dl") ? -2 : -1;
         }
-        if (!IS("dl")) {
+        if (!IS("dl") && !l->side) {
             l->k.left += INDENT;
-            l->x = l->k.left;
+            line_home(l);
         }
     } else if (IS("li")) {
         block(l, EDGE(2));
-        if (l->side || !l->k.dots || (HAS(l->st, C_BULLET) && !l->st->v[C_BULLET]))
+        if (l->side || l->item || !l->k.dots || (HAS(l->st, C_BULLET) && !l->st->v[C_BULLET]))
             return;
         place_gap(l);
         int kind = l->k.nlists ? l->lists[l->k.nlists - 1] : -1;
@@ -2004,7 +2330,7 @@ static void open_tag(struct lay *l, const char *name, const char *t, int n)
                 r->style = st;
                 r->text = pool_add(l, num, k);
                 r->len = (uint16_t)k;
-                r->x = l->k.left - w - 6;
+                r->x = LEFT(l) - w - 6;
                 r->w = w;
             }
         } else {
@@ -2012,14 +2338,14 @@ static void open_tag(struct lay *l, const char *name, const char *t, int n)
             if (r) {
                 r->kind = BW_BULLET;
                 r->style = st;
-                r->x = l->k.left - 14;
+                r->x = LEFT(l) - 14;
                 r->w = 6;
                 r->h = (int16_t)l->k.nlists;   /* depth: disc, circle, square */
             }
         }
         if (r && r->x < 0)
             r->x = 0;
-        l->x = l->k.left;
+        line_home(l);
     } else if (IS("a")) {
         if (attr(t, n, "name", v, sizeof v))
             add_anchor(l, v);
@@ -2035,6 +2361,12 @@ static void open_tag(struct lay *l, const char *name, const char *t, int n)
     } else if (IS("button")) {
         l->button = 1;
         l->label_n = 0;
+        if (attr(t, n, "type", v, sizeof v) && bw_eq(v, "button"))
+            l->hint[0] = 0;
+        else if (attr(t, n, "aria-label", v, sizeof v) || attr(t, n, "title", v, sizeof v) || attr(t, n, "value", v, sizeof v))
+            l->hint[decode(v, strlen(v), BW_UTF8, false, l->hint, (int)sizeof l->hint - 1)] = 0;
+        else
+            bw_copy(l->hint, sizeof l->hint, "Go", -1);
     } else if (IS("textarea")) {
         add_input(l, t, n, "text", NULL);       /* (the reader puts its text in it) */
     } else if (IS("table")) {
@@ -2053,6 +2385,9 @@ static void open_tag(struct lay *l, const char *name, const char *t, int n)
     } else if (IS("base")) {
         if (attr(t, n, "href", v, sizeof v))
             bw_copy(d->base, sizeof d->base, v, -1);
+    } else if (IS("meta")) {
+        if (!d->next[0] && attr(t, n, "http-equiv", v, sizeof v) && bw_eq(v, "refresh") && attr(t, n, "content", v, sizeof v))
+            read_refresh(d, v);
     } else if (IS("q")) {
         add_text(l, "\xd2", 1);
     }
@@ -2112,12 +2447,12 @@ static void close_tag(struct lay *l, const char *name)
         l->k.left -= INDENT;
         if (l->k.left < MARGIN)
             l->k.left = MARGIN;
-        l->x = l->k.left;
+        line_home(l);
     } else if (IS("ul") || IS("ol") || IS("menu") || IS("dir") || IS("dl")) {
         if (l->k.nlists) {
             bool dl = l->lists[l->k.nlists - 1] == -2;
             l->k.nlists--;
-            if (!dl) {
+            if (!dl && !l->side) {
                 l->k.left -= INDENT;
                 if (l->k.left < MARGIN)
                     l->k.left = MARGIN;
@@ -2240,11 +2575,11 @@ static void el_implied(struct lay *l, const char *name)
 
 /* A cell, its row or its part of the table, for the selectors and the look
  * of what is in it. */
-static void cell_el(struct lay *c, const char *name, const char *t, int n)
+static void cell_el(struct lay *c, const char *name, const char *t, int n, int nth)
 {
     struct who w;
     struct sty s;
-    identify(&w, name, t, n);
+    identify(&w, name, t, n, nth);
     style_of(c, &w, t, n, &s);
     el_push(c, &w, name);
     el_look(c, name, t, n, &s);
@@ -2291,6 +2626,7 @@ static void text_chunk(struct lay *l, const char *s, size_t n)
 
 /* The markup at h[i], where there is a '<'. */
 enum { M_TEXT, M_NOTE, M_OPEN, M_CLOSE };       /* a lone '<'; a comment or doctype; tags */
+
 struct mark { int kind; char name[16]; const char *t; int n; size_t next; };
 
 static void read_mark(const char *h, size_t n, size_t i, struct mark *m)
@@ -2476,11 +2812,26 @@ struct cell {
     int fill, frame, run, run_end, anchor, anchor_end;
     int32_t h;
     int32_t top;                /* (cell n of a table: row n's top) */
+    /* columns and floats: */
+    bool item, text;            /* an element; words between elements */
+    bool ml_auto, mr_auto;
+    uint8_t self;               /* PUT_: where in its row (or, one below the other, across) */
+    int grow, shrink, base, least, w, x, nth;
+    int mt, mb;                 /* above and below it */
+    struct mark prev;           /* the element before it */
+    int prev_nth;
+    int own_fill, own_frame;
+    bool picture, loose;        /* loose: placed freely on the page, if that were done here */
 };
 static struct cell cells[BW_MAX_CELLS];
 static int ncells;
 
 static void read_html(struct lay *l, const char *h, size_t i, size_t n);
+
+/* How narrow and how wide the cells and columns met so far want to be:
+ * asked for again each time what they are in is laid out. */
+#define MAX_KNOWN 8192
+static struct { uint32_t key, end; int min, max; } known[MAX_KNOWN];
 
 static void read_cell(struct lay *l, struct lay *c, const struct cell *q, const char *h, int left, int right, int32_t y)
 {
@@ -2489,54 +2840,852 @@ static void read_cell(struct lay *l, struct lay *c, const struct cell *q, const 
     c->k.right = right > left + 10 ? right : left + 10;
     c->y = y;
     c->line_start = l->d->nruns;
-    c->space = c->started = c->pre_start = c->side = false;
-    c->gap = c->k.uline = c->k.mono = c->k.pre = c->k.head = c->k.nlists = c->button = c->cells = 0;
+    c->space = c->started = c->pre_start = c->side = c->item = false;
+    c->gap = c->cells = c->nfl = c->floats = c->fl_wide = c->k.trail = 0;
+    c->own_fill = c->own_frame = -1;
     c->wrapped = q->col ? BW_CELL : BW_APART;
-    c->link = -1;
-    c->k.link_rgb = false;
-    if (q->part_t)
-        cell_el(c, q->part, q->part_t, q->part_n);
-    if (q->row_t)
-        cell_el(c, "tr", q->row_t, q->row_n);
-    c->k.bold = q->th;
-    cell_el(c, q->th ? "th" : "td", q->t, q->tn);
-    c->base = c->nels;
-    c->k.center = q->center;
-    c->k.ralign = q->right;
-    if (q->has_bg)
-        c->k.bg = q->bg;
-    c->form = q->form >= 0 ? q->form : l->form;
     c->nest = l->nest + 1;
     c->min = c->max = 0;
-    read_html(c, h, q->a, q->b);
+    if (q->item || q->text) {
+        struct who prev;
+        c->base = c->nels;
+        c->item = q->item;
+        c->item_nth = q->nth;
+        c->item_prev = NULL;
+        if (q->item && q->prev.name[0]) {
+            identify(&prev, q->prev.name, q->prev.t, q->prev.n, q->prev_nth);
+            c->item_prev = &prev;
+        }
+        if (q->picture) {                       /* (it has no box to keep these in) */
+            c->k.left = c->x = left + q->pad;
+            c->k.right -= q->pad;
+        }
+        read_html(c, h, q->a, q->b);
+        c->item_prev = NULL;
+    } else {
+        c->k.uline = c->k.mono = c->k.pre = c->k.head = c->k.nlists = c->button = 0;
+        c->link = -1;
+        c->k.link_rgb = false;
+        if (q->part_t)
+            cell_el(c, q->part, q->part_t, q->part_n, 0);
+        if (q->row_t)
+            cell_el(c, "tr", q->row_t, q->row_n, q->row + 1);
+        c->k.bold = q->th;
+        cell_el(c, q->th ? "th" : "td", q->t, q->tn, q->col + 1);
+        c->base = c->nels;
+        c->k.center = q->center;
+        c->k.ralign = q->right;
+        if (q->has_bg)
+            c->k.bg = q->bg;
+        c->form = q->form >= 0 ? q->form : l->form;
+        read_html(c, h, q->a, q->b);
+    }
     if (c->button)
         end_button(c);
     if (!line_empty(c))
         end_line(c);
     while (c->nels > c->base)
         el_end(c);
+    if (c->nfl)
+        c->y = floats_end(c, 3, 0);
+    if (q->item || q->text)
+        while (c->nels > l->nels)
+            el_end(c);
 }
 
 static void measure_cell(struct lay *l, struct cell *q, const char *h)
 {
     struct bw_doc *d = l->d;
-    uint32_t pool_n = d->pool_n;
-    int nruns = d->nruns, nlinks = d->nlinks, ninputs = d->ninputs, nforms = d->nforms, nanchors = d->nanchors, nimages = d->nimages;
-    struct lay c, from = *l;
-    from.measuring = true;
-    read_cell(&from, &c, q, h, 0, 20000, 0);
-    q->min = c.min;
-    q->max = c.max > c.min ? c.max : c.min;
+    uint32_t pool_n = d->pool_n, key = (uint32_t)q->a << 1 | (q->item || q->text), at = key * 2654435761u % MAX_KNOWN;
+    if (known[at].key != key + 1 || known[at].end != q->b) {
+        int nruns = d->nruns, nlinks = d->nlinks, ninputs = d->ninputs, nforms = d->nforms, nanchors = d->nanchors, nimages = d->nimages;
+        struct lay c, from = *l;
+        struct bw_form form = l->form >= 0 ? d->forms[l->form] : (struct bw_form){ 0 };
+        from.measuring = true;
+        read_cell(&from, &c, q, h, 0, 20000, 0);
+        c.max = c.max > c.fl_wide ? c.max : c.fl_wide;
+        known[at].key = key + 1;
+        known[at].end = (uint32_t)q->b;
+        known[at].min = c.min;
+        known[at].max = c.max > c.min ? c.max : c.min;
+        if (l->form >= 0)
+            d->forms[l->form] = form;
+        d->pool_n = pool_n;
+        d->nruns = nruns;
+        d->nlinks = nlinks;
+        d->ninputs = ninputs;
+        d->nforms = nforms;
+        d->nanchors = nanchors;
+        d->nimages = nimages;
+        d->truncated = false;
+    }
+    q->min = known[at].min;
+    q->max = known[at].max;
     if (q->nowrap)
         q->min = q->max;
-    d->pool_n = pool_n;
-    d->nruns = nruns;
-    d->nlinks = nlinks;
-    d->ninputs = ninputs;
-    d->nforms = nforms;
-    d->nanchors = nanchors;
-    d->nimages = nimages;
-    d->truncated = false;
+}
+
+/* As find_end, for an item: <li> and the like may end without an end tag,
+ * where the next one begins. */
+static size_t item_end(const char *h, size_t n, size_t i, const char *name, size_t *next)
+{
+    bool li = bw_eq(name, "li"), term = bw_eq(name, "dt") || bw_eq(name, "dd");
+    if (!li && !term)
+        return find_end(h, n, i, name, next);
+    struct mark m;
+    for (int lists = 0; i < n;) {
+        if (h[i] != '<') {
+            i++;
+            continue;
+        }
+        read_mark(h, n, i, &m);
+        bool list = bw_eq(m.name, "ul") || bw_eq(m.name, "ol") || bw_eq(m.name, "dl") || bw_eq(m.name, "menu");
+        bool one = li ? bw_eq(m.name, "li") : bw_eq(m.name, "dt") || bw_eq(m.name, "dd");
+        if (m.kind >= M_OPEN && !lists && (one || (list && m.kind == M_CLOSE))) {
+            *next = m.kind == M_CLOSE && one ? m.next : i;
+            return i;
+        }
+        if (m.kind >= M_OPEN && list)
+            lists += m.kind == M_OPEN ? 1 : -1;
+        i = m.kind == M_OPEN && is_raw(m.name) ? raw_end(h, n, m.next, m.name) : m.next;
+    }
+    *next = n;
+    return n;
+}
+
+/* ---- things side by side ----
+ * What flex rows, grids and floats have in them is read like the cells of
+ * a table: measured first, then laid out in the width it gets. */
+
+/* The style's part of an item: h[at..] is the element m, its style s. */
+static void item_of(struct lay *l, struct cell *q, const struct mark *m, const struct sty *s, size_t at, size_t end)
+{
+    int room = l->measuring ? 0 : l->k.right - l->k.left;
+    memset(q, 0, sizeof *q);
+    q->item = true;
+    q->a = at;
+    q->b = end;
+    q->form = q->own_fill = q->own_frame = -1;
+    q->cols = q->rows = 1;
+    q->shrink = HAS(s, C_SHRINK) ? s->v[C_SHRINK] : 100;
+    q->grow = HAS(s, C_GROW) ? s->v[C_GROW] : 0;
+    q->grow = q->grow > 100000 ? 100000 : q->grow;
+    q->self = HAS(s, C_SELF) ? (uint8_t)(s->v[C_SELF] + 1) : 0;         /* 0: as the row says */
+    q->picture = bw_eq(m->name, "img");
+    q->loose = HAS(s, C_POS) && s->v[C_POS];
+    q->ml_auto = HAS(s, C_ML) && LEN_UNIT(s->v[C_ML]) == U_AUTO;
+    q->mr_auto = HAS(s, C_MR) && LEN_UNIT(s->v[C_MR]) == U_AUTO;
+    int sides = side_px(l, s, C_ML) + side_px(l, s, C_MR), in = HAS(s, C_BOX) && s->v[C_BOX] ? 0 : side_px(l, s, C_PL) + side_px(l, s, C_PR);
+    q->base = -1;
+    q->fixed = 0;
+    for (int i = 0; i < 2 && q->base < 0; i++) {
+        enum prop p = i ? C_WIDTH : C_BASIS;
+        if (HAS(s, p) && LEN_UNIT(s->v[p]) != U_AUTO && (room || LEN_UNIT(s->v[p]) < U_PCT)) {
+            q->base = css_px(s->v[p], l->k.px, room);
+            q->base += q->base || i ? sides + in : sides;
+        }
+    }
+    if (HAS(s, C_MAXW) && LEN_UNIT(s->v[C_MAXW]) != U_AUTO && (room || LEN_UNIT(s->v[C_MAXW]) < U_PCT))
+        q->fixed = css_px(s->v[C_MAXW], l->k.px, room) + sides + in;    /* (at most) */
+    q->least = HAS(s, C_MINW) && (room || LEN_UNIT(s->v[C_MINW]) < U_PCT) ? css_px(s->v[C_MINW], l->k.px, room) : -1;
+    if (q->least > 0)
+        q->least += sides + in;
+    if (q->least < 0 && HAS(s, C_OVER) && s->v[C_OVER])
+        q->least = 0;
+    q->mt = side_px(l, s, C_MT);
+    q->mb = side_px(l, s, C_MB);
+    if (q->picture) {
+        q->pad = sides / 2;
+        bool pct;
+        const struct sty *was = l->st;
+        l->st = s;
+        int w = size_attr(l, m->t, m->n, "width", C_WIDTH, &pct);
+        l->st = was;
+        if (pct && room)
+            q->base = room * w / 100 + sides;
+    }
+}
+
+/* Lay the item out at x, y: its height. */
+static int32_t put_item(struct lay *l, struct cell *q, const char *h, int x, int w, int32_t y)
+{
+    struct lay c;
+    struct bw_doc *d = l->d;
+    q->run = d->nruns;
+    q->anchor = d->nanchors;
+    read_cell(l, &c, q, h, x, x + w, y + q->mt);
+    q->run_end = d->nruns;
+    q->anchor_end = d->nanchors;
+    q->own_fill = c.own_fill;
+    q->own_frame = c.own_frame;
+    if (l->form < 0 && c.form >= 0 && !q->item)
+        l->form = c.form;
+    return c.y + q->mb - y;
+}
+
+static void move_item(struct lay *l, const struct cell *q, int32_t dy)
+{
+    for (int j = q->run; j < q->run_end; j++)
+        l->d->runs[j].y += dy;
+    for (int j = q->anchor; j < q->anchor_end; j++)
+        l->d->anchors[j].y += dy;
+}
+
+/* A float: the element at `at`, which goes to the side with the text round
+ * it. */
+static void add_float(struct lay *l, const struct mark *m, const struct sty *s, const char *h, size_t at, size_t end, bool right, int nth)
+{
+    struct bw_doc *d = l->d;
+    if (ncells >= BW_MAX_CELLS)
+        return;
+    struct cell *q = &cells[ncells++];
+    struct who was = l->nels ? els[l->nels - 1].prev : no_prev;
+    item_of(l, q, m, s, at, end);
+    q->nth = nth;
+    measure_cell(l, q, h);
+    q->min += 2 * q->pad;
+    q->max += 2 * q->pad;
+    int w = q->base >= 0 ? q->base : q->max;
+    w = q->fixed && w > q->fixed ? q->fixed : w;
+    if (l->measuring) {
+        l->fl_wide += w;
+        int least = l->k.left + (q->base >= 0 ? q->base : q->min) + l->k.trail;
+        l->min = least > l->min ? least : l->min;
+        ncells--;
+        return;
+    }
+    int full = l->k.right - l->k.left;
+    if (line_empty(l))
+        place_gap(l);
+    if (q->base < 0 && w > full)
+        w = q->min > full ? q->min : full;
+    w = w > full ? full : w < 1 ? 1 : w;
+    if (l->nfl >= MAX_FLOATS) {                 /* forget those that are past */
+        int k = 0;
+        for (int i = 0; i < l->nfl; i++)
+            if (l->fl[i].bottom > l->y)
+                l->fl[k++] = l->fl[i];
+        l->nfl = k;
+        if (k >= MAX_FLOATS) {
+            if (!line_empty(l))
+                end_line(l);
+            l->y = floats_end(l, 3, 0);
+            l->nfl = 0;
+        }
+    }
+    int32_t y = l->y, b;
+    if (!line_empty(l) && l->x + w > RIGHT(l)) {        /* below the line it was met in */
+        int a, ds;
+        d->metrics(d->ctx, cur_style(l), &a, &ds);
+        y += a + ds + LEADING;
+    }
+    for (int i = 0; i < l->nfl; i++)            /* not above the ones before it */
+        y = l->fl[i].top > y ? l->fl[i].top : y;
+    while (right_at(l, y) - left_at(l, y) < w && (b = next_bottom(l, y)) > y)
+        y = b;
+    int x = right ? right_at(l, y) - w : left_at(l, y), line = d->nruns - l->line_start;
+    if (line > 60) {
+        end_line(l);
+        line = 0;
+    }
+    struct bw_run held[60];                     /* the line that is being filled comes after it */
+    memcpy(held, &d->runs[d->nruns - line], sizeof held[0] * (size_t)line);
+    int from = d->nruns - line;
+    d->nruns = from;
+    int32_t tall = put_item(l, q, h, x, w, y);
+    if (d->nruns + line > d->runs_cap)
+        d->truncated = true;
+    else
+        memcpy(&d->runs[d->nruns], held, sizeof held[0] * (size_t)line), d->nruns += line;
+    l->line_start = d->nruns - line;
+    for (int k = 0; k < l->nels; k++)
+        if (els[k].pill >= from)
+            els[k].pill = -1;
+    if (l->nels)
+        els[l->nels - 1].prev = was;
+    if (tall > 0 && w > 1) {
+        l->fl[l->nfl++] = (struct flo){ y, y + tall, right ? x : x + w, l->floats++, right };
+        l->started = true;
+        if (d->width < x + w)
+            d->width = x + w;
+        if (line_empty(l))
+            line_home(l);
+    }
+    ncells--;
+}
+
+/* One of the words of a grid's columns: "200px", "1fr", "minmax(0, 2fr)". */
+struct track { int fixed, fr, least, w, min, max; bool snug; };         /* fixed: -1: as wide as what is in it; fr in hundredths */
+
+static void one_track(const struct lay *l, const char *s, int n, int room, struct track *t)
+{
+    int v, k = css_number(s, n, &v);
+    int32_t len;
+    memset(t, 0, sizeof *t);
+    t->fixed = t->least = -1;
+    if (bw_starts(s, (size_t)n, "minmax(") || bw_starts(s, (size_t)n, "fit-content(")) {
+        int a = 7, c = 7, deep = 0;
+        while (c < n - 1 && (s[c] != ',' || deep))
+            deep += s[c] == '(' ? 1 : s[c] == ')' ? -1 : 0, c++;
+        if (c >= n - 1)
+            return;
+        int b = c + 1, e = n - 1, ae = c;
+        while (b < e && bw_space(s[b]))
+            b++;
+        while (ae > a && bw_space(s[ae - 1]))
+            ae--;
+        struct track low;
+        one_track(l, s + b, e - b, room, t);
+        one_track(l, s + a, ae - a, room, &low);
+        t->least = low.fixed;
+        if (t->fixed >= 0 && low.fixed < 0)
+            t->least = -1;
+        if (t->fixed >= 0 && low.fixed >= 0 && t->fixed < low.fixed)
+            t->fixed = low.fixed;
+    } else if (k && css_is(s + k, n - k, "fr")) {
+        t->fr = v > 0 ? v : 1;
+    } else if (css_is(s, n, "min-content")) {
+        t->snug = true;
+    } else if (css_length(s, n, &len) && LEN_UNIT(len) != U_AUTO && (room || LEN_UNIT(len) < U_PCT)) {
+        t->fixed = css_px(len, l->k.px, room);
+        t->fixed = t->fixed < 0 ? 0 : t->fixed;
+    }
+}
+
+/* All of them, repeat() too: how many. */
+#define MAX_TRACKS 24
+static int read_tracks(const struct lay *l, const char *s, int n, int room, int gap, int items, struct track *t, int most)
+{
+    int got = 0;
+    for (int i = 0, k; got < most && (k = css_word(s, n, &i)) > 0;) {
+        const char *w = s + i - k;
+        if (w[0] == '[' || w[0] == '/')
+            continue;
+        if (!bw_starts(w, (size_t)k, "repeat(")) {
+            one_track(l, w, k, room, &t[got++]);
+            continue;
+        }
+        int a = 7, c, times, v;
+        while (a < k && bw_space(w[a]))
+            a++;
+        for (c = a; c < k && w[c] != ','; c++)
+            ;
+        if (c >= k)
+            return 0;
+        struct track in[8];
+        int each = most - got > 8 ? 8 : most - got, sum = 0;
+        each = read_tracks(l, w + c + 1, k - c - 2, room, gap, items, in, each);
+        if (!each)
+            return 0;
+        if (css_number(w + a, c - a, &v)) {
+            times = v / 100;
+        } else {                                /* auto-fill, auto-fit: as many as there is room for */
+            for (int j = 0; j < each; j++)
+                sum += (in[j].least > in[j].fixed ? in[j].least : in[j].fixed) + gap;
+            times = sum > 0 && room ? (room + gap) / sum : items;
+            if (bw_starts(w + a, (size_t)(c - a), "auto-fit") && times * each > items)
+                times = (items + each - 1) / each;
+        }
+        times = times < 1 ? 1 : times;
+        for (int j = 0; j < times * each && got < most; j++)
+            t[got++] = in[j % each];
+    }
+    return got;
+}
+
+/* Where "2 / span 3" puts something along one way: *at from 0 (-1: anywhere), *of. */
+static void grid_line(const char *s, int count, int *at, int *of)
+{
+    int n = (int)strlen(s), v, from = 0, to = 0, span = 0;
+    bool second = false;
+    for (int i = 0, k; (k = css_word(s, n, &i)) > 0;) {
+        const char *w = s + i - k;
+        int cut = 1;
+        while (cut < k && w[cut] != '/' && w[0] != '/')
+            cut++;
+        if (cut < k)                            /* "1/3": the rest again */
+            i -= k - cut, k = cut;
+        if (w[0] == '/')
+            second = true;
+        else if (css_is(w, k, "span"))
+            span = 1;
+        else if (css_number(w, k, &v) == k) {
+            if (span == 1)
+                span = v / 100 + 1;             /* (one more, to tell it from the word) */
+            else
+                *(second ? &to : &from) = v / 100;
+        }
+    }
+    span = span > 1 ? span - 1 : span;
+    from = from < 0 ? count + 2 + from : from;
+    to = to < 0 ? count + 2 + to : to;
+    *of = to > from && from ? to - from : span ? span : 1;
+    *at = from ? from - 1 : to && span ? to - span - 1 : -1;
+    *of = *of > 1000 ? 1000 : *of < 1 ? 1 : *of;
+}
+
+/* Where the area `name` is in "'a a' 'b c'". */
+static bool grid_area(const char *s, const char *name, int *row, int *col, int *rows, int *cols)
+{
+    int r = -1, c = 0, n = (int)strlen(name), r0 = -1, r1 = 0, c0 = 99, c1 = 0;
+    char q = 0;
+    while (n && bw_space(name[n - 1]))
+        n--;
+    for (int i = 0; s[i];) {
+        if (!q) {
+            if (s[i] == '\'' || s[i] == '"')
+                q = s[i], r++, c = 0;
+            i++;
+        } else if (s[i] == q) {
+            q = 0;
+            i++;
+        } else if (bw_space(s[i])) {
+            i++;
+        } else {
+            int k = i;
+            while (s[k] && s[k] != q && !bw_space(s[k]))
+                k++;
+            if (n && k - i == n && !memcmp(s + i, name, (size_t)n)) {
+                r0 = r0 < 0 ? r : r0;
+                r1 = r;
+                c0 = c < c0 ? c : c0;
+                c1 = c > c1 ? c : c1;
+            }
+            c++;
+            i = k;
+        }
+    }
+    if (r0 < 0 || c1 >= MAX_TRACKS) {
+        *cols = c;                              /* (how many there are in the last row) */
+        return false;
+    }
+    *row = r0, *col = c0, *rows = r1 - r0 + 1, *cols = c1 - c0 + 1;
+    return true;
+}
+
+/* The widths in a row of n items that share `room`. */
+static void share_row(struct cell *q, int n, int room)
+{
+    int64_t sum = 0, give = 0;
+    for (int i = 0; i < n; i++) {
+        q[i].w = q[i].base;
+        sum += q[i].w;
+        give += q[i].base > q[i].least && q[i].shrink ? q[i].base - q[i].least : 0;
+    }
+    if (sum > room) {
+        int64_t over = sum - room;
+        for (int i = 0; i < n; i++)
+            if (give > 0 && q[i].base > q[i].least && q[i].shrink)
+                q[i].w -= (int)((q[i].base - q[i].least) * (over < give ? over : give) / give);
+        if (over > give) {                      /* still too much: everyone a little */
+            sum -= give;
+            for (int i = 0; i < n && sum > 0; i++)
+                q[i].w = (int)((int64_t)q[i].w * room / sum);
+        }
+        return;
+    }
+    for (int round = 0; round < 4; round++) {
+        int64_t grow = 0, left = room;
+        for (int i = 0; i < n; i++) {
+            bool can = q[i].grow && !(q[i].fixed && q[i].w >= q[i].fixed);
+            grow += can ? q[i].grow : 0;
+            left -= q[i].w;
+        }
+        if (!grow || left <= 0)
+            return;
+        /* those that begin at nothing get equal shares, not equal additions */
+        for (int i = 0; i < n; i++)
+            if (q[i].grow && !(q[i].fixed && q[i].w >= q[i].fixed)) {
+                q[i].w += (int)(left * q[i].grow / grow);
+                if (q[i].fixed && q[i].w > q[i].fixed)
+                    q[i].w = q[i].fixed;
+            }
+    }
+}
+
+/* What h[a..b) has in it, side by side as the style s of the element round
+ * it (the innermost one now) says. false: not done, it is to be laid out
+ * one below the other. */
+static bool columns(struct lay *l, const struct sty *s, const char *h, size_t a, size_t b)
+{
+    struct bw_doc *d = l->d;
+    int base = ncells, n = 0, nth = 0, room = l->k.right - l->k.left;
+    bool grid = s->v[C_SHOW] == SHOW_GRID, down = !grid && HAS(s, C_DIR) && s->v[C_DIR] == DIR_COLUMN;
+    int cgap = HAS(s, C_COLGAP) ? side_px(l, s, C_COLGAP) : 0, rgap = HAS(s, C_ROWGAP) ? side_px(l, s, C_ROWGAP) : 0;
+    int put = HAS(s, C_JUST) ? s->v[C_JUST] : PUT_STRETCH, across = HAS(s, C_ITEMS) ? s->v[C_ITEMS] : PUT_STRETCH;
+    const char *areas = notes + (HAS(s, C_AREAS) ? s->v[C_AREAS] : 0), *cols = notes + (HAS(s, C_COLS) ? s->v[C_COLS] : 0);
+    struct mark m, prev = { .kind = 0 };
+    struct cell *q0 = &cells[base];
+    for (size_t i = a; i < b;) {                /* list them */
+        size_t at = i;
+        if (ncells >= BW_MAX_CELLS - 1) {
+            ncells = base;
+            return false;
+        }
+        struct cell *q = &cells[ncells];
+        if (h[i] != '<') {
+            bool words = false;
+            for (; i < b && h[i] != '<'; i++)
+                words = words || !bw_space(h[i]);
+            if (words) {
+                memset(q, 0, sizeof *q);
+                q->text = true;
+                q->a = at;
+                q->b = i;
+                q->base = q->least = q->form = q->own_fill = q->own_frame = -1;
+                q->cols = q->rows = 1;
+                q->shrink = 100;
+                ncells++;
+            }
+            continue;
+        }
+        read_mark(h, b, i, &m);
+        i = m.next;
+        if (m.kind != M_OPEN)
+            continue;
+        nth++;
+        size_t next = i;
+        if (is_raw(m.name)) {
+            size_t e = raw_end(h, b, i, m.name);
+            read_mark(h, b, e < b ? e : i - 1, &m);
+            next = e < b ? m.next : b;
+            if (!bw_starts(h + at + 1, b - at - 1, "textarea")) {
+                i = next;
+                continue;
+            }
+            read_mark(h, b, at, &m);
+        } else if (!is_void(m.name)) {
+            item_end(h, b, i, m.name, &next);
+        }
+        i = next;
+        struct who who;
+        struct sty st;
+        identify(&who, m.name, m.t, m.n, nth);
+        els[l->nels - 1].prev.tag = 0;
+        if (prev.name[0])
+            identify(&els[l->nels - 1].prev, prev.name, prev.t, prev.n, nth - 1);
+        style_of(l, &who, m.t, m.n, &st);
+        char kind[8];
+        bool field = bw_eq(m.name, "input") && attr(m.t, m.n, "type", kind, sizeof kind) && bw_eq(kind, "hidden");
+        if (field) {
+            const struct sty *was = l->st;
+            l->st = &no_style;
+            if (!l->measuring)
+                add_input(l, m.t, m.n, NULL, NULL);
+            l->st = was;
+        }
+        if (field || bw_eq(m.name, "br") || bw_eq(m.name, "link") || bw_eq(m.name, "meta") || bw_eq(m.name, "template") || bw_eq(m.name, "svg") ||
+            hidden(m.name, m.t, m.n, &st)) {
+            prev = m;
+            continue;
+        }
+        item_of(l, q, &m, &st, at, next);
+        if (bw_eq(m.name, "li") && !grid && !down && !cgap && !HAS(s, C_COLGAP) && !HAS(&st, C_ML) && !HAS(&st, C_MR) && !HAS(&st, C_PL) && !HAS(&st, C_PR))
+            cgap = 8;                           /* (what keeps them apart is something not known here) */
+        q->nth = nth;
+        q->prev = prev;
+        q->prev_nth = nth - 1;
+        prev = m;
+        if (grid) {                             /* where it asks to be */
+            const char *area = HAS(&st, C_AREA) ? notes + st.v[C_AREA] : "";
+            int r = -1, c = -1, k = 0;
+            q->row = q->col = -1;
+            if (area[0] && areas[0] && grid_area(areas, area, &r, &c, &q->rows, &q->cols)) {
+                q->row = r;
+                q->col = c;
+            } else {
+                q->rows = q->cols = 1;
+                if (HAS(&st, C_COLUMN)) {
+                    struct track t[MAX_TRACKS];
+                    k = cols[0] ? read_tracks(l, cols, (int)strlen(cols), l->measuring ? 0 : room, cgap, 1, t, MAX_TRACKS) : 1;
+                    grid_line(notes + st.v[C_COLUMN], k, &q->col, &q->cols);
+                    q->col = q->col >= MAX_TRACKS ? -1 : q->col;
+                }
+                if (HAS(&st, C_ROW))
+                    grid_line(notes + st.v[C_ROW], 1, &q->row, &q->rows);
+                q->row = q->row > 500 ? -1 : q->row;
+            }
+        }
+        ncells++;
+    }
+    n = ncells - base;
+    int drop = 0;
+    for (int i = 0; i < n; i++) {               /* how wide they are; those with nothing in them go */
+        struct cell q = q0[i];
+        measure_cell(l, &q, h);
+        q.min += 2 * q.pad;
+        q.max += 2 * q.pad;
+        if (!q.max && q.base <= 0 && (!grid || q.loose)) {
+            drop++;
+            continue;
+        }
+        q.least = q.least < 0 ? q.min : q.least < q.min && q.least > 0 ? q.min : q.least;
+        q.base = q.base < 0 ? q.max : q.base;
+        if (q.fixed && q.base > q.fixed)
+            q.base = q.fixed;
+        q.least = q.fixed && q.least > q.fixed ? q.fixed : q.least;
+        q.base = q.base < q.least ? q.least : q.base;
+        q0[i - drop] = q;
+    }
+    ncells -= drop;
+    n -= drop;
+    if (!n) {
+        ncells = base;
+        return true;
+    }
+    int rows = 0;
+    if (!grid && down) {                        /* one below the other */
+        int lo = 0, hi = 0;
+        for (int i = 0; i < n; i++) {
+            struct cell *q = &q0[i];
+            int how = q->self ? q->self - 1 : across;
+            q->row = i;
+            lo = q->least > lo ? q->least : lo;
+            hi = q->base > hi && q->max < q->base ? q->base : q->max > hi ? q->max : hi;
+            bool tight = (how != PUT_STRETCH && how != PUT_BETWEEN) || q->ml_auto || q->mr_auto || q->picture;
+            q->w = tight ? (q->max < room ? q->max : room) : room;
+            q->w = q->fixed && q->w > q->fixed ? q->fixed : q->w;
+            int spare = room - q->w;
+            q->x = (q->ml_auto && q->mr_auto) || (!q->ml_auto && !q->mr_auto && how == PUT_CENTER) ? spare / 2 : q->ml_auto || how == PUT_END ? spare : 0;
+        }
+        rows = n;
+        cgap = 0;
+        if (l->measuring) {
+            l->min = MAX(l->min, l->k.left + lo + l->k.trail);
+            l->max = MAX(l->max, l->k.left + MAX(hi, lo) + l->k.trail);
+        }
+    } else if (!grid) {                         /* rows */
+        int64_t lo = 0, hi = 0, one = 0;
+        for (int i = 0; i < n; i++)
+            lo += q0[i].least, hi += q0[i].base, one = MAX(one, q0[i].least);
+        lo += cgap * (n - 1);
+        hi += cgap * (n - 1);
+        bool wrap = (HAS(s, C_WRAP) && s->v[C_WRAP]) || lo > room;
+        if (l->measuring) {
+            l->min = MAX(l->min, l->k.left + (int)MIN(wrap ? one : lo, 20000) + l->k.trail);
+            l->max = MAX(l->max, l->k.left + (int)MIN(hi, 20000) + l->k.trail);
+        } else {
+            for (int i = 0, j; i < n; i = j, rows++) {
+                int64_t sum = 0;
+                for (j = i; j < n; j++) {
+                    int next = (int)MIN(q0[j].base, room) + (j > i ? cgap : 0);
+                    if (wrap && j > i && sum + next > room)
+                        break;
+                    sum += next;
+                }
+                int cnt = j - i, space = room - cgap * (cnt - 1), used = 0, autos = 0, x = 0, more = 0;
+                share_row(&q0[i], cnt, space);
+                for (int k = i; k < j; k++) {
+                    q0[k].row = rows;
+                    q0[k].col = k - i;
+                    used += q0[k].w;
+                    autos += q0[k].ml_auto + q0[k].mr_auto;
+                }
+                int spare = MAX(space - used, 0);
+                if (!autos)
+                    x = put == PUT_CENTER ? spare / 2 : put == PUT_END ? spare : put == PUT_AROUND ? spare / (2 * cnt) : 0;
+                more = autos ? 0 : put == PUT_BETWEEN && cnt > 1 ? spare / (cnt - 1) : put == PUT_AROUND ? spare / cnt : 0;
+                bool back = HAS(s, C_DIR) && s->v[C_DIR] == DIR_BACK;
+                for (int z = 0; z < cnt; z++) {
+                    struct cell *q = &q0[back ? j - 1 - z : i + z];
+                    x += q->ml_auto ? spare / autos : 0;
+                    q->x = x;
+                    x += q->w + cgap + more + (q->mr_auto ? spare / autos : 0);
+                }
+            }
+        }
+    } else {                                    /* a grid */
+        struct track t[MAX_TRACKS];
+        int nt = cols[0] ? read_tracks(l, cols, (int)strlen(cols), l->measuring ? 0 : room, cgap, n, t, MAX_TRACKS) : 0, wide = 0;
+        for (int i = 0; i < n; i++)
+            wide = MAX(wide, q0[i].col + q0[i].cols);
+        if (!nt && areas[0]) {
+            int x1, x2, x3;
+            grid_area(areas, "", &x1, &x2, &x3, &wide);
+        }
+        wide = MIN(MAX(wide, 1), MAX_TRACKS);
+        while (nt < wide) {
+            memset(&t[nt], 0, sizeof t[0]);
+            t[nt].fixed = t[nt].least = -1;
+            nt++;
+        }
+        uint32_t taken[64] = { 0 };             /* the first rows' places */
+        int at_row = 0, at_col = 0;
+        for (int pass = 0; pass < 2; pass++)
+            for (int i = 0; i < n; i++) {
+                struct cell *q = &q0[i];
+                bool placed = q->row >= 0 && q->col >= 0;
+                if (placed != !pass)
+                    continue;
+                q->cols = q->cols > nt ? nt : q->cols;
+                if (q->col + q->cols > nt)
+                    q->col = nt - q->cols;
+                if (pass) {
+                    uint32_t bits = q->cols >= 32 ? ~0u : (1u << q->cols) - 1;
+                    int r = q->row >= 0 ? q->row : at_row, c = q->col >= 0 ? q->col : q->row >= 0 ? 0 : at_col;
+                    if (q->col >= 0 && q->row < 0 && c < at_col)
+                        r++;
+                    for (;;) {
+                        if (c + q->cols > nt) {
+                            c = q->col >= 0 ? q->col : 0;
+                            r++;
+                        }
+                        if (r >= 64 || !(taken[r] >> c & bits))
+                            break;
+                        if (q->col >= 0)
+                            r++;
+                        else
+                            c++;
+                    }
+                    if (q->row < 0)
+                        at_row = r, at_col = c + q->cols;
+                    q->row = r;
+                    q->col = c;
+                }
+                for (int r = q->row; r < q->row + q->rows && r < 64; r++)
+                    taken[r] |= (q->cols >= 32 ? ~0u : (1u << q->cols) - 1) << q->col;
+                rows = MAX(rows, q->row + 1);
+            }
+        for (int i = 0; i < n; i++)
+            q0[i].rows = q0[i].row + q0[i].rows > rows ? rows - q0[i].row : q0[i].rows;
+        for (int pass = 1; pass < 3; pass++)    /* those in one column, then what the wider ones still need */
+            for (int i = 0; i < n; i++) {
+                const struct cell *q = &q0[i];
+                if ((q->cols == 1) != (pass == 1))
+                    continue;
+                int lo = cgap * (q->cols - 1), hi = lo, open = 0;
+                for (int c = q->col; c < q->col + q->cols; c++)
+                    lo += t[c].min, hi += t[c].max, open += t[c].fixed < 0;
+                for (int c = q->col; c < q->col + q->cols && open; c++)
+                    if (t[c].fixed < 0) {
+                        t[c].min += q->least > lo ? (q->least - lo) / open : 0;
+                        t[c].max += q->base > hi ? (q->base - hi) / open : 0;
+                    }
+            }
+        int64_t used = 0, fr = 0, give = 0, lo = 0, hi = 0;
+        int space = room - cgap * (nt - 1), autos = 0;
+        for (int c = 0; c < nt; c++) {
+            struct track *k = &t[c];
+            k->max = MAX(k->max, k->min);
+            if (k->fixed >= 0)
+                k->min = k->max = k->fixed;
+            if (k->fr && k->least >= 0)
+                k->min = k->least;
+            if (k->snug)
+                k->max = k->min;
+            lo += k->min;
+            hi += k->max;
+            fr += k->fr;
+            k->w = k->fr ? 0 : k->max;
+            used += k->w;
+            give += k->fr ? 0 : k->max - k->min;
+            autos += !k->fr && k->fixed < 0 && !k->snug;
+        }
+        if (l->measuring) {
+            l->min = MAX(l->min, l->k.left + (int)MIN(lo + cgap * (nt - 1), 20000) + l->k.trail);
+            l->max = MAX(l->max, l->k.left + (int)MIN(hi + cgap * (nt - 1), 20000) + l->k.trail);
+        } else {
+            int64_t floor = 0;
+            for (int c = 0; c < nt; c++)
+                floor += t[c].fr ? t[c].min : 0;
+            if (used + floor > space && give > 0) {
+                int64_t over = MIN(used + floor - space, give);
+                for (int c = 0; c < nt; c++)
+                    if (!t[c].fr)
+                        t[c].w -= (int)((t[c].max - t[c].min) * over / give);
+                used -= over;
+            }
+            bool set[MAX_TRACKS] = { false };
+            int64_t left = MAX(space - used, 0);
+            for (int again = 1; again && fr;) {
+                again = 0;
+                for (int c = 0; c < nt; c++)
+                    if (t[c].fr && !set[c] && left * t[c].fr / MAX(fr, 1) < t[c].min) {
+                        set[c] = true;
+                        t[c].w = t[c].min;
+                        left = MAX(left - t[c].min, 0);
+                        fr -= t[c].fr;
+                        again = 1;
+                        break;
+                    }
+            }
+            for (int c = 0; c < nt; c++)
+                if (t[c].fr && !set[c])
+                    t[c].w = (int)(left * t[c].fr / MAX(fr, 1));
+            int64_t sum = 0;
+            for (int c = 0; c < nt; c++)
+                sum += t[c].w;
+            if (sum < space && autos && put == PUT_STRETCH)
+                for (int c = 0; c < nt; c++)
+                    if (!t[c].fr && t[c].fixed < 0 && !t[c].snug)
+                        t[c].w += (int)((space - sum) / autos);
+            if (sum > space && sum > 0)
+                for (int c = 0; c < nt; c++)
+                    t[c].w = (int)(t[c].w * (int64_t)MAX(space, nt) / sum);
+            int x[MAX_TRACKS + 1], at = put == PUT_CENTER && sum < space ? (int)(space - sum) / 2 : 0;
+            for (int c = 0; c < nt; c++)
+                x[c] = at, at += t[c].w + cgap;
+            x[nt] = at;
+            for (int i = 0; i < n; i++) {
+                struct cell *q = &q0[i];
+                q->x = x[q->col];
+                q->w = x[q->col + q->cols] - cgap - q->x;
+                if (q->ml_auto && q->mr_auto && q->max < q->w)
+                    q->x += (q->w - q->max) / 2, q->w = q->max;
+            }
+        }
+    }
+    if (l->measuring) {
+        ncells = base;
+        l->started = true;
+        return true;
+    }
+
+    place_gap(l);
+    int32_t y = l->y;
+    for (int r = 0; r < rows && !d->truncated; r++) {
+        int32_t tall = 0;
+        bool any = false;
+        for (int i = 0; i < n && !d->truncated; i++) {
+            struct cell *q = &q0[i];
+            if (q->row != r)
+                continue;
+            any = true;
+            q->top = y;
+            q->h = put_item(l, q, h, l->k.left + q->x, MAX(q->w, 1), y);
+            if (d->width < l->k.left + q->x + q->w)
+                d->width = l->k.left + q->x + q->w;
+        }
+        for (int i = 0; i < n; i++)
+            if (q0[i].row <= r && q0[i].row + q0[i].rows - 1 == r)
+                tall = MAX(tall, q0[i].h - (y - q0[i].top)), any = true;
+        for (int i = 0; i < n; i++) {
+            struct cell *q = &q0[i];
+            if (q->row > r || q->row + q->rows - 1 != r || down)
+                continue;
+            int32_t spare = y + tall - q->top - q->h;
+            int how = q->self ? q->self - 1 : across;
+            if (spare <= 0)
+                continue;
+            if (how == PUT_CENTER || how == PUT_END)
+                move_item(l, q, how == PUT_CENTER ? spare / 2 : spare);
+            else if (how == PUT_STRETCH)        /* only its background grows */
+                for (int j = 0; j < 2; j++) {
+                    int f = j ? q->own_frame : q->own_fill;
+                    if (f >= q->run && f < q->run_end)
+                        d->runs[f].h += spare;
+                }
+        }
+        y += tall + (any && tall && r < rows - 1 ? rgap : 0);
+    }
+    ncells = base;
+    l->y = y;
+    l->line_start = d->nruns;
+    l->space = false;
+    l->started = true;
+    l->gap = 0;
+    line_home(l);
+    return true;
 }
 
 static void aligns(const struct sty *st, const char *t, int n, struct cell *q)
@@ -2572,7 +3721,7 @@ static int number_attr(const char *t, int n, const char *name, int none, int mos
 
 /* The table whose contents are h[i..n). false: too big for this; its
  * cells are then shown one after another. */
-static bool table(struct lay *l, const char *t, int tn, const char *h, size_t i, size_t n)
+static __attribute__((noinline)) bool table(struct lay *l, const char *t, int tn, const char *h, size_t i, size_t n)
 {
     struct bw_doc *d = l->d;
     int base = ncells, rows = 0, cols = 0, row = -1, col = 0, open = -1;
@@ -2635,7 +3784,7 @@ static bool table(struct lay *l, const char *t, int tn, const char *h, size_t i,
             open = -1;
             fresh = true;
             l->nels = depth;
-            identify(&who, m.name, m.t, m.n);
+            identify(&who, m.name, m.t, m.n, 0);
             style_of(l, &who, m.t, m.n, &s);
             of_table.part_t = NULL;
             of_row = of_table;
@@ -2658,7 +3807,7 @@ static bool table(struct lay *l, const char *t, int tn, const char *h, size_t i,
             fresh = true;
             of_row = of_table.part_t ? of_part : of_table;
             l->nels = part_depth;
-            identify(&who, "tr", m.t, m.n);
+            identify(&who, "tr", m.t, m.n, row + 2);
             style_of(l, &who, m.t, m.n, &s);
             aligns(&s, m.t, m.n, &of_row);
             of_row.row_t = m.t;
@@ -2671,7 +3820,7 @@ static bool table(struct lay *l, const char *t, int tn, const char *h, size_t i,
             if (open >= 0)
                 cells[open].b = at;
             open = -1;
-            identify(&who, m.name, m.t, m.n);
+            identify(&who, m.name, m.t, m.n, col + 1);
             style_of(l, &who, m.t, m.n, &s);
             if (hidden("td", m.t, m.n, &s)) {
                 find_end(h, n, i, m.name, &i);
@@ -2927,7 +4076,7 @@ static bool table(struct lay *l, const char *t, int tn, const char *h, size_t i,
     l->form = form;
     l->y = y;
     l->line_start = d->nruns;
-    l->x = l->k.left;
+    line_home(l);
     l->space = false;
     l->started = true;
     return true;
@@ -2997,11 +4146,21 @@ static void read_html(struct lay *l, const char *h, size_t i, size_t n)
             el_close(l, m.name);
             continue;
         }
-        el_implied(l, m.name);
+        if (!l->item)
+            el_implied(l, m.name);
         struct who who;
         struct sty s;
-        identify(&who, m.name, m.t, m.n);
+        bool item = l->item;
+        struct el *in = l->nels ? &els[l->nels - 1] : NULL;
+        int nth = item ? l->item_nth : in ? ++in->kids : 0;
+        if (item && in) {
+            in->prev = l->item_prev ? *l->item_prev : no_prev;
+            l->item_prev = NULL;
+        }
+        identify(&who, m.name, m.t, m.n, nth);
         style_of(l, &who, m.t, m.n, &s);
+        if (in && is_void(m.name))
+            in->prev = who;
         bool nothing = is_void(m.name), listed = bw_eq(m.name, "li");
         if (look && hidden(m.name, m.t, m.n, &s)) {
             if (nothing)
@@ -3009,11 +4168,41 @@ static void read_html(struct lay *l, const char *h, size_t i, size_t n)
             size_t next, e = find_end(h, n, i, m.name, &next);
             if (e < n) {
                 i = next;
+                if (in)
+                    in->prev = who;
                 continue;
             }
             look = false;
         }
         l->st = &s;
+        int show = HAS(&s, C_SHOW) ? s.v[C_SHOW] : 0;
+        bool page = bw_eq(m.name, "body") || bw_eq(m.name, "html");
+        if (l->nfl && HAS(&s, C_CLEAR) && s.v[C_CLEAR]) {
+            if (!line_empty(l))
+                end_line(l);
+            l->y = floats_end(l, s.v[C_CLEAR], 0);
+            line_home(l);
+        }
+        if (!item && !l->skip && !l->button && !page && l->nest < BW_MAX_NEST && l->nels) {
+            /* to the side? (blocks of a given width that go in a line are much the same) */
+            char v[8];
+            int side = HAS(&s, C_FLOAT) ? s.v[C_FLOAT] : 0;
+            if (!HAS(&s, C_FLOAT) && (bw_eq(m.name, "img") || bw_eq(m.name, "table")) && attr(m.t, m.n, "align", v, sizeof v))
+                side = bw_eq(v, "left") ? 1 : bw_eq(v, "right") ? 2 : 0;
+            if (!side && show == SHOW_INLINE && is_block(m.name) && HAS(&s, C_WIDTH) && LEN_UNIT(s.v[C_WIDTH]) != U_AUTO && !l->k.center)
+                side = 1;
+            if (side && !bw_eq(m.name, "input") && !bw_eq(m.name, "br")) {
+                size_t next = i, e = nothing || is_raw(m.name) ? i : item_end(h, n, i, m.name, &next);
+                if (e < n || nothing) {
+                    add_float(l, &m, &s, h, (size_t)(m.t - h) - strlen(m.name) - 1, next, side == 2, nth);
+                    if (in)
+                        in->prev = who;
+                    l->st = &no_style;
+                    i = next;
+                    continue;
+                }
+            }
+        }
         if (bw_eq(m.name, "select") && !l->skip) {
             size_t next, e = find_end(h, n, i, "select", &next);
             add_select(l, m.t, m.n, h, i, e);
@@ -3025,6 +4214,15 @@ static void read_html(struct lay *l, const char *h, size_t i, size_t n)
             size_t next, e = find_end(h, n, i, "table", &next);
             block(l, 6);
             place_gap(l);
+            l->item = false;
+            int was_left = l->k.left, was_right = l->k.right;
+            if (l->nfl && !l->measuring) {      /* beside the floats if there is room, or below them */
+                if (RIGHT(l) - LEFT(l) < (was_right - was_left) / 2)
+                    l->y = floats_end(l, 3, 0);
+                int left = LEFT(l), right = RIGHT(l);
+                l->k.left = l->x = left;
+                l->k.right = right;
+            }
             bool on = el_push(l, &who, m.name), fits;
             el_look(l, m.name, m.t, m.n, &s);
             l->k.center = on ? els[l->nels - 1].was.center : l->k.center;       /* (that is for its cells) */
@@ -3032,6 +4230,10 @@ static void read_html(struct lay *l, const char *h, size_t i, size_t n)
             fits = table(l, m.t, m.n, h, i, e);
             if (on)
                 el_end(l);
+            l->k.left = was_left;
+            l->k.right = was_right;
+            if (line_empty(l))
+                line_home(l);
             if (fits) {
                 l->st = &no_style;
                 block(l, 6);
@@ -3040,15 +4242,18 @@ static void read_html(struct lay *l, const char *h, size_t i, size_t n)
             }
         }
         /* beside the one before, or on its own though its kind isn't */
-        int show = HAS(&s, C_SHOW) ? s.v[C_SHOW] : 0, k = -1;
-        bool side = is_block(m.name) && (show == SHOW_INLINE || (listed && (l->k.row || (HAS(&s, C_FLOAT) && s.v[C_FLOAT]))));
-        bool alone = !is_block(m.name) && (show == SHOW_BLOCK) && !l->skip && !bw_eq(m.name, "body") && !bw_eq(m.name, "html");
+        int k = -1;
+        bool drawn = bw_eq(m.name, "img") || bw_eq(m.name, "input") || bw_eq(m.name, "button") || bw_eq(m.name, "select") || bw_eq(m.name, "textarea") || bw_eq(m.name, "table");
+        bool beside = (show == SHOW_ROW || show == SHOW_GRID) && !nothing && !drawn && !is_raw(m.name) && !l->skip && !l->button && l->nest < BW_MAX_NEST;
+        bool side = !item && is_block(m.name) && (show == SHOW_INLINE || (listed && l->k.row));
+        bool alone = !is_block(m.name) && (show == SHOW_BLOCK || beside || (item && !drawn)) && !l->skip && !page;
         if (alone)
             block(l, HAS(&s, C_MT) ? side_px(l, &s, C_MT) : 0);
         if (!nothing && el_push(l, &who, m.name)) {
             k = l->nels - 1;
             els[k].side = side;
             els[k].block = alone;
+            els[k].item = item;
             if (HAS(&s, C_MB)) {
                 els[k].gap = side_px(l, &s, C_MB);
                 els[k].gap = els[k].gap > 50 ? 50 : els[k].gap;
@@ -3058,7 +4263,7 @@ static void read_html(struct lay *l, const char *h, size_t i, size_t n)
         l->edge_gap = HAS(&s, C_MT) ? side_px(l, &s, C_MT) : -1;
         l->edge_gap = l->edge_gap > 50 ? 50 : l->edge_gap;
         open_tag(l, m.name, m.t, m.n);
-        l->side = false;
+        l->side = l->item = false;
         l->edge_gap = -1;
         if (k >= 0) {
             el_look(l, m.name, m.t, m.n, &s);
@@ -3071,8 +4276,27 @@ static void read_html(struct lay *l, const char *h, size_t i, size_t n)
                     l->text = (uint32_t)s.v[C_COLOUR];
             }
             l->k.row = (bw_eq(m.name, "ul") || bw_eq(m.name, "ol") || bw_eq(m.name, "menu")) && show == SHOW_ROW;
-            if ((is_block(m.name) && !side) || alone || bw_eq(m.name, "body") || bw_eq(m.name, "html"))
+            if ((is_block(m.name) && !side) || alone || page)
                 el_box(l, &els[k], m.name, &s);
+            else if (!side && !l->skip && !drawn && !l->button)
+                el_inline(l, &els[k], &s);
+            if (beside && line_empty(l)) {
+                size_t next, e = find_end(h, n, i, m.name, &next);
+                int left = l->k.left, right = l->k.right;
+                if (l->nfl && !l->measuring) {
+                    if (RIGHT(l) - LEFT(l) < (right - left) / 2)
+                        l->y = floats_end(l, 3, 0);
+                    int a = LEFT(l), b = RIGHT(l);
+                    l->k.left = a;
+                    l->k.right = b;
+                }
+                if (columns(l, &s, h, i, e))
+                    i = e;
+                l->k.left = left;
+                l->k.right = right;
+                if (line_empty(l))
+                    line_home(l);
+            }
         } else if (alone) {
             block(l, 0);
         }
@@ -3101,11 +4325,12 @@ void bw_layout(struct bw_doc *d, const char *h, size_t n, enum bw_charset cs, bo
     if (d->pool_cap)
         d->pool[0] = 0;
     d->nruns = d->nlinks = d->ninputs = d->nforms = d->nanchors = d->nimages = d->nsheets = 0;
-    d->title[0] = d->base[0] = 0;
+    d->title[0] = d->base[0] = d->next[0] = 0;
     d->width = d->height = 0;
     d->truncated = false;
     d->bg = 0xffffff;
     ncells = 0;
+    memset(known, 0, sizeof known);
     static struct lay L;
     struct lay *l = &L;
     memset(l, 0, sizeof *l);
@@ -3140,6 +4365,8 @@ void bw_layout(struct bw_doc *d, const char *h, size_t n, enum bw_charset cs, bo
         }
     } else {
         read_sheets(l, h, n, width);
+        el_push(l, &no_prev, "");               /* what is round the page: it ends with it */
+        l->base = l->nels;
         read_html(l, h, 0, n);
     }
     if (l->button)
@@ -3148,6 +4375,10 @@ void bw_layout(struct bw_doc *d, const char *h, size_t n, enum bw_charset cs, bo
         end_line(l);
     while (l->nels)
         el_end(l);
+    if (l->nfl)
+        l->y = floats_end(l, 3, 0);
+    for (int i = 0; d->truncated && i < d->nruns; i++)
+        l->y = MAX(l->y, d->runs[i].y + (is_text(&d->runs[i]) ? 0 : d->runs[i].h));
     d->height = l->y + 16;
     if (d->width < width)
         d->width = width;

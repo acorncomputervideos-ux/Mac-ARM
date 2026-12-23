@@ -20,7 +20,7 @@ enum { MBAR_ID = 128, WIND_ID = 128, ALRT_ABOUT = 128, TEXT_HOME = 128, TEXT_TIP
 enum { M_APPLE = 128, M_FILE = 129, M_EDIT = 130, M_GO = 131, M_MARKS = 132, M_VIEW = 133, M_POPUP = 200 };
 enum { I_ABOUT = 1 };
 enum { I_NEW_TAB = 1, I_OPEN_LOC = 2, I_OPEN_FILE = 3, I_SAVE = 5, I_CLOSE = 7, I_QUIT = 9 };
-enum { I_CUT = 3, I_COPY = 4, I_PASTE = 5, I_CLEAR = 6, I_ALL = 7, I_FIND = 9, I_AGAIN = 10 };
+enum { I_CUT = 3, I_COPY = 4, I_PASTE = 5, I_CLEAR = 6, I_ALL = 7, I_FIND = 9, I_AGAIN = 10, I_PREFS = 12 };
 enum { I_BACK = 1, I_FORWARD = 2, I_RELOAD = 4, I_STOP = 5, I_HOME = 7, I_SET_HOME = 8, I_HISTORY = 10, I_NEXT_TAB = 12 };
 enum { I_LARGER = 1, I_SMALLER = 2, I_NORMAL = 3, I_PICTURES = 5, I_SHEETS = 6, I_SOURCE = 8 };
 enum { I_ADD = 1, I_SHOW = 2, I_FIRST = 4 };
@@ -32,7 +32,20 @@ enum { I_ADD = 1, I_SHOW = 2, I_FIRST = 4 };
 #define PIC_URL "about:picture/"
 #define SOURCE "view-source:"
 #define PAGE_TYPES "text/html, text/plain, image/png, image/jpeg, image/gif, */*;q=0.5"
-#define SEARCH_URL "http://frogfind.com/?q="   /* what words in the address bar search with */
+
+/* What words in the address bar search with (Preferences: menu 201 has
+ * their names, in this order). All of them answer without scripts. */
+static const struct { const char *name, *url, *form, *field; } engines[] = {
+    { "FrogFind", "http://frogfind.com/?q=", "http://frogfind.com/", "q" },
+    { "DuckDuckGo", "https://html.duckduckgo.com/html/?q=", "https://html.duckduckgo.com/html/", "q" },
+    { "Wikipedia", "https://en.wikipedia.org/w/index.php?search=", "https://en.wikipedia.org/w/index.php", "search" },
+    { "Wiby", "http://wiby.me/?q=", "http://wiby.me/", "q" },
+};
+static int engine;
+static bool for_google = true;          /* Google's own results need scripts: search with it for them */
+enum { NEW_START, NEW_HOME, NEW_BLANK };
+static int new_tabs = NEW_START;        /* what a new tab shows */
+static bool keep_past = true;           /* remember the pages read */
 
 enum { TB_H = 50, ST_H = 16, SB_W = 16, TABS_H = 21, LINE_STEP = 24 };
 enum { B_BACK, B_FORWARD, B_RELOAD, B_HOME, B_MARK, B_PAST, NBUTTONS };
@@ -109,7 +122,7 @@ static int32_t file_dir;
 
 /* loading */
 static struct fetch page_f;
-static struct { int tab; bool push, source; int32_t want_scroll; } ld;   /* want_scroll: from the history; -1: the top or the fragment */
+static struct { int tab; bool push, source, google; int32_t want_scroll; } ld;   /* want_scroll: from the history; -1: the top or the fragment */
 static char recv_buf[BODY_MAX + 1];
 static size_t recv_n;
 static bool loading(void) { return F_BUSY(&page_f); }
@@ -152,6 +165,30 @@ static void resolve(const char *ref, char *out, int cap);
 static const char *bare(const char *u);
 static void complete(void);
 static void open_location(void);
+
+/* A search at Google, as an address of the search engine chosen: Google's
+ * results are drawn by scripts, so its page would only say to turn them on. */
+static bool google_words(const struct bw_url *u, char *url, int cap)
+{
+    const char *h = u->host, *p = u->path;
+    if (bw_starts(h, strlen(h), "www."))
+        h += 4;
+    if (!bw_starts(h, strlen(h), "google.") || !bw_starts(p, strlen(p), "/search?"))
+        return false;
+    for (p += 8; *p;) {
+        int n = 0;
+        while (p[n] && p[n] != '&')
+            n++;
+        if (n > 2 && p[0] == 'q' && p[1] == '=') {
+            char q[BW_URL_MAX];
+            bw_copy(q, sizeof q, p + 2, n - 2);
+            ksnprintf(url, (size_t)cap, "%s%s", engines[engine].url, q);
+            return true;
+        }
+        p += p[n] ? n + 1 : n;
+    }
+    return false;
+}
 
 static void page_host(const char *url, char *out, int cap)
 {
@@ -996,7 +1033,7 @@ static int find_past(const char *url)
 
 static void add_past(uint32_t when, const char *title, const char *url)
 {
-    if (!bw_starts(url, strlen(url), "http") || strlen(url) >= sizeof past[0].url)
+    if (!keep_past || !bw_starts(url, strlen(url), "http") || strlen(url) >= sizeof past[0].url)
         return;
     int i = find_past(url);
     if (i < 0 && npast == MAX_PAST)
@@ -1750,6 +1787,24 @@ static void picture_page(const char *url, bool push)
     show_html(h, url, push);
 }
 
+/* A page that sends its reader on to another (<meta http-equiv=refresh>),
+ * at once or nearly. Not round and round, and not from the Web to a file. */
+static void send_on(void)
+{
+    static uint32_t began;
+    static int times;
+    static char to[BW_URL_MAX];
+    resolve(doc.next, to, sizeof to);
+    if (doc.next_wait > 5 || !strcmp(to, page_url) || !bw_starts(to, strlen(to), "http"))
+        return;
+    if (TickCount() - began > 30 * 60)
+        began = TickCount(), times = 0;
+    if (++times > 5)
+        return;
+    page_host(page_url, go_from, sizeof go_from);
+    go(to, false, NULL, -1);
+}
+
 static void tab_came(struct tab *t);
 
 /* Called every time round the event loop while loading. */
@@ -1805,8 +1860,12 @@ static void step_load(void)
     status_msg[0] = 0;
     if (page_f.h.status >= 400)
         ksnprintf(status_msg, sizeof status_msg, "The server answered %d.", page_f.h.status);
+    if (ld.google && !status_msg[0])
+        ksnprintf(status_msg, sizeof status_msg, "Searched with %s: Google's own results need JavaScript. (Edit > Preferences)", engines[engine].name);
     as_source = ld.source;
     page_ready(page_f.url, ld.push, ld.want_scroll);
+    if (!ld.source && doc.next[0])
+        send_on();
     if (!ld.source && page_f.h.status < 400)
         add_past(NFClockNow(), doc.title, page_f.url);
     if (recv_n >= BODY_MAX)
@@ -1930,6 +1989,16 @@ static void load_prefs(void)
                 use_sheets = s[7] != '0';
             else if (bw_starts(s, k, "text "))
                 zoom = MIN((int)number(s + 5), MOST_ZOOM - LEAST_ZOOM) + LEAST_ZOOM;
+            else if (bw_starts(s, k, "search "))
+                engine = MIN((int)number(s + 7), (int)ARRAY_SIZE(engines) - 1);
+            else if (bw_starts(s, k, "google "))
+                for_google = s[7] != '0';
+            else if (bw_starts(s, k, "newtab "))
+                new_tabs = MIN((int)number(s + 7), NEW_BLANK);
+            else if (bw_starts(s, k, "cookies "))
+                cookie_rule = MIN((int)number(s + 8), COOKIES_NONE);
+            else if (bw_starts(s, k, "past "))
+                keep_past = s[5] != '0';
             else if (bw_starts(s, k, "home ") && s[5])
                 ksnprintf(home, sizeof home, "%s", s + 5);
         }
@@ -1943,7 +2012,8 @@ static void load_prefs(void)
 
 static void save_prefs(void)
 {
-    int n = ksnprintf(prefs, sizeof prefs, "pictures %d\rsheets %d\rtext %d\rhome %s\r", show_pics, use_sheets, zoom - LEAST_ZOOM, home);
+    int n = ksnprintf(prefs, sizeof prefs, "pictures %d\rsheets %d\rtext %d\rsearch %d\rgoogle %d\rnewtab %d\rcookies %d\rpast %d\rhome %s\r",
+                      show_pics, use_sheets, zoom - LEAST_ZOOM, engine, for_google, new_tabs, cookie_rule, keep_past, home);
     for (int i = 0; i < nmarks; i++)
         n += ksnprintf(prefs + n, sizeof prefs - (size_t)n, "%s\t%s\r", marks[i].title, marks[i].url);
     if (!write_prefs("", n))
@@ -1993,7 +2063,7 @@ static void save_past(bool now)
         int n = 0;
         for (int i = 0; i < ncookies; i++) {
             const struct cookie *c = &cookies[i];
-            if (c->until)
+            if (c->until && cookie_rule == COOKIES_KEEP)
                 n += ksnprintf(prefs + n, sizeof prefs - (size_t)n, "%s\t%s\t%s%s%s-\t%u\t%s\t%s\r", c->domain, c->path, c->only_host ? "h" : "", c->secure ? "s" : "",
                                c->strict ? "c" : "", (unsigned)MIN(c->until, 0xffffffffLL), c->name, c->value);
         }
@@ -2136,6 +2206,8 @@ static int start_part(const char *what, char *out, int cap)
             n = ksnprintf(out, (size_t)cap, "<tr><td class=none>The pages you read will be here, to go back to.");
         return n;
     }
+    if (!strcmp(what, "ACTION") || !strcmp(what, "FIELD") || !strcmp(what, "ENGINE"))
+        return ksnprintf(out, (size_t)cap, "%s", what[0] == 'A' ? engines[engine].form : what[0] == 'F' ? engines[engine].field : engines[engine].name);
     if (!strcmp(what, "TIP")) {                 /* another one every time: they are lines of a TEXT */
         static char t[6000];
         static int turn = -1;
@@ -2367,10 +2439,13 @@ static void go(const char *typed, bool push, const char *post, int32_t want_scro
         char q[BW_URL_MAX] = "", w[BW_URL_MAX];
         to_utf8(typed, w, sizeof w);
         bw_url_encode(q, sizeof q, w);
-        ksnprintf(url, sizeof url, "%s%s", SEARCH_URL, q);
+        ksnprintf(url, sizeof url, "%s%s", engines[engine].url, q);
         if (!bw_url_parse(url, &u))
             return;
     }
+    bool google = for_google && !source && !post && google_words(&u, url, sizeof url);
+    if (google && !bw_url_parse(url, &u))
+        return;
     bw_url_format(&u, url, sizeof url);
     as_source = source && (bw_eq(u.scheme, "about") || bw_eq(u.scheme, "file"));
     if (bw_eq(u.scheme, "about")) {
@@ -2418,6 +2493,7 @@ static void go(const char *typed, bool push, const char *post, int32_t want_scro
     ld.push = push;
     ld.source = source;
     ld.want_scroll = want_scroll;
+    ld.google = google;
     ksnprintf(address, sizeof address, "%s", url);
     addr_focus = false;
     page_f.headed = page_headed;
@@ -2646,6 +2722,8 @@ static void tab_enter(int k)
         t->want[0] = 0;
         ksnprintf(go_from, sizeof go_from, "%s", t->from);
         go(url, t->push, NULL, t->want_scroll);
+    } else if (doc.next[0]) {
+        send_on();
     }
     SetPort(win);
     draw_toolbar();
@@ -2686,8 +2764,9 @@ static void tab_new(void)
         return;
     tab_leave();
     tab_enter(ntabs - 1);
-    go(HOME_URL, true, NULL, -1);
-    open_location();
+    go(new_tabs == NEW_HOME ? home : new_tabs == NEW_BLANK ? "about:blank" : HOME_URL, true, NULL, -1);
+    if (new_tabs != NEW_HOME || !strcmp(home, HOME_URL))
+        open_location();
 }
 
 /* A link in a tab of its own, which loads while the page in front is read. */
@@ -2712,6 +2791,10 @@ static void tab_open(const char *url)
     if (k < 0)
         return;
     struct tab *t = &tabs[k];
+    struct bw_url u;
+    static char words[BW_URL_MAX];
+    if (for_google && bw_url_parse(url, &u) && google_words(&u, words, sizeof words))
+        url = words;
     ksnprintf(t->want, sizeof t->want, "%s", url);
     ksnprintf(t->from, sizeof t->from, "%s", from);
     ksnprintf(t->title, sizeof t->title, "%s", bare(url));
@@ -2806,7 +2889,7 @@ static void step_tabs(void)
             ld.tab = k;
             ld.push = t->push;
             ld.want_scroll = t->want_scroll;
-            ld.source = false;
+            ld.source = ld.google = false;
             page_f.headed = page_headed;
             page_f.take = page_take;
             fetch_ready(&page_f, t->want, NULL, PAGE_TYPES);
@@ -2874,6 +2957,110 @@ static void set_home(void)
         ksnprintf(home, sizeof home, "%s", page_url);
     save_prefs();
     set_status(strcmp(home, HOME_URL) ? "Home is this page now." : "Home is the start page now.");
+}
+
+/* ---- Preferences ---- */
+enum { DLOG_PREFS = 129, P_OK = 1, P_CANCEL, P_HOME, P_THIS, P_START, P_TAB, P_ENGINE, P_GOOGLE, P_TEXT, P_PICS, P_SHEETS, P_COOKIES,
+       P_PAST, P_FORGET_PAST, P_FORGET_COOKIES };
+
+static ControlHandle pref(DialogPtr d, int item)
+{
+    int16_t type;
+    Handle h;
+    Rect box;
+    GetDialogItem(d, (int16_t)item, &type, &h, &box);
+    return h;
+}
+
+static void preferences(void)
+{
+    DialogPtr d = GetNewDialog(DLOG_PREFS, 0, kFirstWindowOfClass);
+    if (!d)
+        return;
+    uint8_t p[256];
+    SetDialogItemText(pref(d, P_HOME), nf_pstr(p, home));
+    SetControlValue(pref(d, P_TAB), (int16_t)(new_tabs + 1));
+    SetControlValue(pref(d, P_ENGINE), (int16_t)(engine + 1));
+    SetControlValue(pref(d, P_GOOGLE), for_google);
+    SetControlValue(pref(d, P_TEXT), (int16_t)(zoom - LEAST_ZOOM + 1));
+    SetControlValue(pref(d, P_PICS), show_pics);
+    SetControlValue(pref(d, P_SHEETS), use_sheets);
+    SetControlValue(pref(d, P_COOKIES), (int16_t)(cookie_rule + 1));
+    SetControlValue(pref(d, P_PAST), keep_past);
+    HiliteControl(pref(d, P_THIS), page_url[0] && strlen(page_url) < 255 ? 0 : 255);
+    HiliteControl(pref(d, P_FORGET_PAST), npast ? 0 : 255);
+    HiliteControl(pref(d, P_FORGET_COOKIES), ncookies ? 0 : 255);
+    SetDialogDefaultItem(d, P_OK);
+    SetDialogCancelItem(d, P_CANCEL);
+    SelectDialogItemText(d, P_HOME, 0, 32767);
+    ShowWindow(d);
+    bool no_past = false, no_cookies = false;
+    int16_t item;
+    do {
+        ModalDialog(NULL, &item);
+        switch (item) {
+        case P_GOOGLE: case P_PICS: case P_SHEETS: case P_PAST:
+            SetControlValue(pref(d, item), !GetControlValue(pref(d, item)));
+            break;
+        case P_THIS: case P_START:
+            SetDialogItemText(pref(d, P_HOME), nf_pstr(p, item == P_THIS ? page_url : HOME_URL));
+            SelectDialogItemText(d, P_HOME, 0, 32767);
+            break;
+        case P_FORGET_PAST:                     /* (done when OK is clicked: the button says it will be) */
+            no_past = true;
+            HiliteControl(pref(d, item), 255);
+            break;
+        case P_FORGET_COOKIES:
+            no_cookies = true;
+            HiliteControl(pref(d, item), 255);
+            break;
+        }
+    } while (item != P_OK && item != P_CANCEL);
+    if (item == P_OK) {
+        Str255 t;
+        char typed[256], *s = typed;
+        GetDialogItemText(pref(d, P_HOME), t);
+        memcpy(typed, t + 1, t[0]);
+        typed[t[0]] = 0;
+        while (*s == ' ')
+            s++;
+        for (size_t n = strlen(s); n && s[n - 1] == ' ';)
+            s[--n] = 0;
+        struct bw_url u;
+        if (!*s)
+            ksnprintf(home, sizeof home, "%s", HOME_URL);
+        else if (bw_url_parse(s, &u))
+            bw_url_format(&u, home, sizeof home);
+        else
+            SysBeep(1);                         /* not an address: as it was */
+        new_tabs = GetControlValue(pref(d, P_TAB)) - 1;
+        engine = GetControlValue(pref(d, P_ENGINE)) - 1;
+        for_google = GetControlValue(pref(d, P_GOOGLE));
+        zoom = GetControlValue(pref(d, P_TEXT)) - 1 + LEAST_ZOOM;
+        show_pics = GetControlValue(pref(d, P_PICS));
+        use_sheets = GetControlValue(pref(d, P_SHEETS));
+        cookie_rule = GetControlValue(pref(d, P_COOKIES)) - 1;
+        keep_past = GetControlValue(pref(d, P_PAST));
+        if (no_past)
+            npast = 0, past_changed = true;
+        if (no_cookies || cookie_rule == COOKIES_NONE)
+            ncookies = 0;
+        cookies_changed = true;                 /* (what is kept on the card may be less now) */
+    }
+    DisposeDialog(d);
+    SetPort(win);
+    if (item != P_OK)
+        return;
+    save_past(true);
+    stop_pics();
+    if (!strcmp(page_url, HOME_URL) || !strcmp(page_url, PAST_URL)) {     /* pages that show some of it */
+        save_prefs();
+        go(page_url, false, NULL, scroll);
+    } else {
+        look_again();
+    }
+    draw_toolbar();
+    set_status("Your preferences have been saved.");
 }
 
 /* ---- finding words ---- */
@@ -3107,6 +3294,8 @@ static void do_command(int32_t mc)
             start_find();
         else if (item == I_AGAIN)
             find_next();
+        else if (item == I_PREFS)
+            preferences();
         else
             edit_command(item);
         break;
@@ -3438,7 +3627,7 @@ static void click_page(Point p, int16_t mods)
 
 static void grow(Point where)
 {
-    Rect limits = { 200, 420, 760, 1020 };
+    Rect limits = { 200, 420, 2000, 3000 };
     int32_t sz = GrowWindow(win, where, &limits);
     if (!sz)
         return;
@@ -3460,7 +3649,7 @@ static void mouse_down(const EventRecord *e)
         do_command(MenuSelect(e->where));
         break;
     case inDrag: {
-        Rect limit = { 24, 4, 764, 1020 };
+        Rect limit = { 24, 4, 2000, 3000 };
         DragWindow(w, e->where, &limit);
         break;
     }

@@ -405,7 +405,7 @@ static void test_sheets(void)
     RGB("a{color:red}", "<a href=q>x</a>", 0xff0000);
     RGB("a:link{color:red}a:hover{color:blue}", "<a href=q>x</a>", 0xff0000);
     /* what isn't understood is left out alone */
-    RGB("p{color:red}p:not(.q){color:blue}p::before{color:blue}p+p{color:blue}p[a=b]{color:blue}", "<p>x", 0xff0000);
+    RGB("p{color:red}p:not(:last-of-type){color:blue}p:hover{color:blue}p::before{color:blue}p+p{color:blue}p[a=b]{color:blue}", "<p>x", 0xff0000);
     RGB("p{color:red;color:wibble(3);frob:1;:;;}", "<p>x", 0xff0000);
     RGB("@import 'x.css';@charset \"u\";@font-face{color:blue}@keyframes k{from{color:blue}}p{color:red}", "<p>x", 0xff0000);
     RGB("p{color:red}}p{color:blue}", "<p>x", 0x0000ff);
@@ -475,6 +475,7 @@ static void test_sheets(void)
     CHECK(with("one")->x == 10 && doc.nruns == 2 && with("two")->y > with("one")->y, "a plain list");
     lay("<style>nav ul{display:flex}</style><nav><ul><li><a href=a>one</a><li><a href=b>two</a><li>three</ul></nav>under", 600);
     CHECK(with("one")->y == with("two")->y && with("two")->y == with("three")->y && with("two")->x > with("one")->x + with("one")->w && with("under")->y > with("one")->y, "a menu in a row");
+    CHECK(count_kind(&doc, BW_BULLET) == 0, "without bullets");
     lay("<style>li a{display:block}</style><ul><li><a href=a>one</a><li><a href=b>two</a></ul>", 600);
     CHECK(runs[0].kind == BW_BULLET && runs[0].y == with("one")->y && with("two")->y > with("one")->y, "links that are blocks");
     lay("<ul><li><p>one</p><li><div>two</div></ul>", 600);
@@ -724,11 +725,111 @@ static void test_speed(void)
     CHECK(took < 5, "took %.1f s", took);
 }
 
+#define AT_X(word) (with(word) ? with(word)->x : -1)
+#define AT_Y(word) (with(word) ? with(word)->y : -1)
+#define END_X(word) (with(word) ? with(word)->x + with(word)->w : -1)
+
+static void test_columns(void)
+{
+    /* flex rows */
+    lay("<style>.r{display:flex}.g{flex:1}</style><div class=r><div class=g>one</div><div class=g>two</div></div>under", 620);
+    CHECK(AT_X("one") == 10 && AT_X("two") == 310 && AT_Y("one") == AT_Y("two") && AT_Y("under") > AT_Y("one"), "equal halves: %d %d", AT_X("one"), AT_X("two"));
+    lay("<style>.r{display:flex}.a{width:200px}.b{flex:1}</style><div class=r><div class=a>one</div><div class=b>two two two two two two two two two two two two two two two two two two two two two two two two</div></div>", 620);
+    CHECK(AT_X("two") == 210 && AT_Y("two") == AT_Y("one") && doc.width == 620, "a column of 200: %d", AT_X("two"));
+    lay("<style>.r{display:flex;justify-content:space-between}</style><div class=r><p>one</p><p>two</p><p>three</p></div>", 620);
+    CHECK(AT_X("one") == 10 && END_X("three") >= 608 && AT_X("two") > 250 && AT_X("two") < 350, "apart: %d %d %d", AT_X("one"), AT_X("two"), END_X("three"));
+    lay("<style>.r{display:flex;justify-content:center;gap:20px}</style><div class=r><p>one</p>two</div>", 620);
+    CHECK(AT_X("two") - END_X("one") == 20 && AT_X("one") - 10 == 610 - END_X("two"), "in the middle: %d %d", AT_X("one"), END_X("two"));
+    lay("<style>.r{display:flex}.e{margin-left:auto}</style><div class=r><p>one</p><p class=e>two</p></div>", 620);
+    CHECK(END_X("two") == 610, "pushed to the end: %d", END_X("two"));
+    lay("<style>.r{display:flex;flex-wrap:wrap}.r div{width:50%}</style><div class=r><div>one</div><div>two</div><div>three</div></div>", 620);
+    CHECK(AT_X("one") == AT_X("three") && AT_X("two") == 310 && AT_Y("three") > AT_Y("one") && AT_Y("two") == AT_Y("one"), "wrapped: %d %d", AT_X("two"), AT_X("three"));
+    lay("<style>.r{display:flex;flex-direction:column;align-items:center}</style><div class=r><div>one</div><div>two</div></div>", 620);
+    CHECK(AT_Y("two") > AT_Y("one") && AT_X("one") > 250, "down: %d", AT_X("one"));
+    lay("<style>.r{display:flex}.r div{flex:1;background:#ff0000}</style><div class=r><div>one</div><div>two<br>two<br>three</div></div>", 620);
+    int32_t tall[2], k = 0;
+    for (int i = 0; i < doc.nruns; i++)
+        if (doc.runs[i].kind == BW_FILL && k < 2)
+            tall[k++] = doc.runs[i].h;
+    CHECK(k == 2 && tall[0] == tall[1] && tall[0] > 40, "as tall as each other");
+    lay("<style>.r{display:flex;align-items:center}</style><div class=r><div>one</div><div>two<br>mid<br>three</div></div>", 620);
+    CHECK(AT_Y("one") == AT_Y("mid"), "centred: %d %d", AT_Y("one"), AT_Y("mid"));
+    /* grids */
+    lay("<style>.g{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}</style><div class=g><p>one<p>two</p><p>three</p><p>four</p></div>", 620);
+    lay("<style>.g{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}</style><div class=g><div>one</div><div>two</div><div>three</div><div>four</div></div>", 620);
+    CHECK(AT_X("one") == 10 && AT_X("two") > 208 && AT_X("two") < 215 && AT_X("three") > 410 && AT_Y("four") > AT_Y("one") && AT_X("four") == 10, "three to a row: %d %d", AT_X("two"), AT_X("three"));
+    lay("<style>.g{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr))}</style><div class=g><div>one</div><div>two</div><div>three</div><div>four</div></div>", 620);
+    CHECK(AT_X("two") == 210 && AT_X("three") == 410 && AT_X("four") == 10, "as many as fit: %d %d", AT_X("two"), AT_X("three"));
+    lay("<style>.g{display:grid;grid-template-columns:100px 1fr;grid-template-areas:'h h' 's m'}.h{grid-area:h}.s{grid-area:s}.m{grid-area:m}</style>"
+        "<div class=g><div class=m>main</div><div class=s>side</div><div class=h>head</div></div>", 620);
+    CHECK(AT_X("head") == 10 && AT_X("side") == 10 && AT_X("main") == 110 && AT_Y("main") == AT_Y("side") && AT_Y("head") < AT_Y("side"), "areas: %d %d", AT_X("main"), AT_Y("head"));
+    lay("<style>.g{display:grid;grid-template-columns:1fr 1fr}.w{grid-column:1/-1}</style><div class=g><div class=w>wide</div><div>one</div><div>two</div></div>", 620);
+    CHECK(AT_Y("one") > AT_Y("wide") && AT_Y("two") == AT_Y("one") && AT_X("two") == 310, "over all of them");
+    /* floats */
+    lay("<style>.f{float:right;width:200px}</style><div class=f>side</div><div>word word word word word word word word word word word word word word word word word word word word word</div>", 620);
+    CHECK(AT_X("side") == 410 && AT_Y("side") == AT_Y("word"), "at the right: %d, %d %d", AT_X("side"), AT_Y("side"), AT_Y("word"));
+    for (int i = 0; i < doc.nruns; i++)
+        CHECK(i == 0 || doc.runs[i].y > AT_Y("side") + 4 || doc.runs[i].x + doc.runs[i].w <= 410, "beside it");
+    lay("<img src=q width=100 height=50 align=left>one<br>two<br clear=all>three", 620);
+    CHECK(AT_X("one") > 10 && AT_X("three") == 10 && AT_Y("three") > AT_Y("two"), "round a picture: %d %d", AT_X("one"), AT_X("three"));
+    lay("<style>li{float:left;width:33%}</style><ul style='list-style:none;padding:0'><li>one<li>two<li>three<li>four</ul><p style=clear:both>under", 620);
+    CHECK(AT_Y("one") == AT_Y("two") && AT_Y("four") > AT_Y("one") && AT_X("four") == AT_X("one") && AT_Y("under") > AT_Y("four"), "a grid of floats");
+    lay("<style>.a{float:left;width:150px}.b{margin-left:170px}</style><div class=a>menu</div><div class=b>text</div>", 620);
+    CHECK(AT_Y("menu") == AT_Y("text") && AT_X("text") == 180, "an old-fashioned column: %d", AT_X("text"));
+    lay("some <span style='float:right'>side</span> words", 620);
+    CHECK(AT_Y("side") == AT_Y("some") && END_X("side") == 610, "in the middle of a line: %d", END_X("side"));
+    /* selectors and sums */
+    RGB("p + p{color:red}", "<p>y<p>x", 0xff0000);
+    RGB("p + p{color:red}", "<p>x<p>y", 0x000000);
+    RGB("li:nth-child(2n+1){color:red}", "<ul><li>a<li>b<li>x</ul>", 0xff0000);
+    RGB("li:nth-child(odd){color:red}", "<ul><li>a<li>x<li>c</ul>", 0x000000);
+    RGB("li:first-child{color:red}", "<ul><li>x<li>b</ul>", 0xff0000);
+    RGB("p:not(.a):not(#b){color:red}", "<p>x", 0xff0000);
+    RGB("p:not(.a){color:red}", "<p class=a>x", 0x000000);
+    RGB("p:not(:hover){color:red}", "<p>x", 0xff0000);
+    RGB(":is(h1,p.a) b{color:red}", "<p class=a><b>x", 0xff0000);
+    RGB("[data-k=v]{color:red}", "<p data-k=v>x", 0xff0000);
+    RGB("[class^='col-']{color:red}", "<p class='col-3 q'>x", 0xff0000);
+    RGB("a[href$=\".pdf\"]{color:red}", "<a href=a.pdf>x</a>", 0xff0000);
+    RGB("p[hidden]{color:red}", "<p>x", 0x000000);
+    RGB("@media (width >= 300px){p{color:red}}", "<p>x", 0xff0000);
+    RGB("@media (width < 300px){p{color:red}}", "<p>x", 0x000000);
+    lay("<div style='width:calc(100% - 200px);background:#ff0000'>one</div>", 620);
+    CHECK(runs[0].kind == BW_FILL && runs[0].w >= 400 && runs[0].w <= 410, "100%% - 200px: %d", runs[0].w);
+    lay("<div style='width:min(100%, 20em + 30px*2);background:#ff0000'>one</div>", 620);
+    CHECK(runs[0].kind == BW_FILL && runs[0].w >= 380 && runs[0].w <= 390, "min(): %d", runs[0].w);
+    /* a page that sends its reader on */
+    lay("<meta http-equiv=refresh content='0; url=/there?a=1&amp;b=2'>x", 620);
+    CHECK(!strcmp(doc.next, "/there?a=1&b=2") && doc.next_wait == 0, "refresh: %s", doc.next);
+    lay("<meta http-equiv='Refresh' content=\"12;URL='next.html'\">x", 620);
+    CHECK(!strcmp(doc.next, "next.html") && doc.next_wait == 12, "refresh: %s", doc.next);
+    lay("<meta http-equiv=refresh content=300>x", 620);
+    CHECK(!doc.next[0], "only again: %s", doc.next);
+    /* menus not opened; words with a background; icons without words */
+    lay("<style>.m{position:absolute;opacity:0;height:0;visibility:hidden;left:-1px}.k{left:auto}</style>one<div class='m k'>no</div> two<button><svg></svg></button>", 620);
+    CHECK(!with("no")->w && with("two")->w && count_kind(&doc, BW_BUTTON) == 1, "a menu that is shut");
+    lay("<style>i{background:#ff0000;padding:2px 8px}</style>one <i>two</i> three", 620);
+    CHECK(count_kind(&doc, BW_FILL) == 1 && AT_Y("one") == AT_Y("three"), "a label");
+    /* deep and many */
+    static char deep[60000];
+    strcpy(deep, "<style>div{display:flex}</style>");
+    for (int i = 0; i < 400; i++)
+        strcat(deep, "<div><span>a</span>");
+    clock_t t0 = clock();
+    lay(deep, 620);
+    CHECK((clock() - t0) / (double)CLOCKS_PER_SEC < 2, "deep columns take too long");
+}
+
 static void test_fuzz(void)
 {
     static const char *const bits[] = {
         "<style>", "</style>", "p{", "}", "color:red;", ".a>", ".a ", "#b", "*", ",", "{", ":root{--x:", "var(--x)", "var(", ")", "@media (min-width:1px){",
-        "margin:", "padding:9em 2px;", "border:1px solid red;", "display:flex;", "display:inline;", "display:block;", "background:linear-gradient(", "font:bold 9px/2 x;",
+        "margin:", "padding:9em 2px;", "border:1px solid red;", "display:flex;", "display:grid;grid-template-columns:repeat(3,1fr);gap:4px;", "grid-template-columns:repeat(auto-fit,minmax(90px,1fr)) [x] 20%", "grid-area:2/3/span 2;", "grid-template-areas:'a b' 'c a';", "grid-column:1/-1;",
+        "float:left;", "float:right;width:40%;", "clear:both;", "flex:1 1 0;", "flex-wrap:wrap;", "flex-direction:column;", "align-items:center;", "width:calc(100% - 3em);", "min(", "clamp(1px,", "calc(", "line-height:2;",
+        ":not(", ":is(.a,#b)", ":nth-child(2n+1)", "[href]", "[class*=a]", "+", "position:absolute;opacity:0;",
+        "<style>div{display:flex;flex-wrap:wrap}li{float:left;width:30%}b{float:right}</style>", "<style>*{display:grid}</style>", "<style>*{display:flex;gap:9px;background:#eee}</style>",
+        "<style>div{display:grid;grid-template-columns:1fr 2fr}p{float:left}i{display:flex;background:red}</style>", "<div>", "<div>", "<div class=a>", "</div>", "<style>a,i,b{background:#fc0;padding:3px 9px;border:1px solid}</style>",
+        "<img src=known.png align=left>", "<img src=known.png style=float:right>", "<br clear=all>", "display:inline;", "display:block;", "background:linear-gradient(", "font:bold 9px/2 x;",
         "<div class=a id=b>", "<li class=a>", "<style>*{display:block;border:1px solid;width:300px;margin:auto;padding:3px}</style>", "/*", "*/", "\"", "!important",
         "<style>li,p,b{display:inline}td{float:left;padding:90px}</style>", "</div>", "</b>", "<b>", "<dd>", "<dt>", "<dl>", "</dl>", "<body style='max-width:300px;margin:0 auto'>",
         "<", ">", "</", "<p>", "</p>", "<a href=\"", "\">", "<li>", "</ul>", "<ul>", "<ol start=9>", "<pre>",
@@ -780,7 +881,10 @@ static void test_fuzz(void)
         for (int i = 0; i < doc.nruns && ok; i++)
             ok = doc.runs[i].text + doc.runs[i].len < doc.pool_n && doc.runs[i].link < doc.nlinks && doc.runs[i].image < doc.nimages &&
                  doc.runs[i].input < doc.ninputs && doc.runs[i].h >= 0 && doc.runs[i].y >= 0 && doc.runs[i].y <= doc.height + 40;
-        CHECK(ok, "round %d", round);
+        CHECK(ok, "round %d: %d runs, %d high, width %d", round, doc.nruns, doc.height, width);
+        for (int i = 0; i < doc.nruns && !ok; i++)
+            if (doc.runs[i].h < 0 || doc.runs[i].y < 0 || doc.runs[i].y > doc.height + 40)
+                printf("  kind %d y %d h %d w %d\n", doc.runs[i].kind, doc.runs[i].y, doc.runs[i].h, doc.runs[i].w);
         static char copy[3000];
         struct bw_place a = { 0, 0 }, b = { doc.nruns, 0 };
         bw_find(&doc, "word w", a, &a, &b);
@@ -811,6 +915,7 @@ int main(void)
     test_cookies();
     test_pictures();
     test_menus();
+    test_columns();
     test_text();
     test_pieces();
     test_speed();

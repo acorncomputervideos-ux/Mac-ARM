@@ -44,6 +44,10 @@ struct fetch {
     char head[FETCH_HEAD_MAX];
 };
 
+/* Who is asking: its own name, and that it reads today's HTML. ("Mozilla/4.0",
+ * as it said before, had sites send pages meant for browsers of 1998.) */
+#define BROWSER_AGENT "Mozilla/5.0 (Ninefold; ARM64) NinefoldWebBrowser/3.0"
+
 static void fetch_hang_up(struct fetch *f)
 {
     if (f->conn >= 0) {
@@ -118,7 +122,7 @@ static void fetch_ask(struct fetch *f)
     if (fetch_cookies(f) && !(cross && f->is_post))     /* (no site sends another's forms in someone's name) */
         cookies_for(&f->u, cross, fetch_now(), mine, sizeof mine);
     f->req_n = ksnprintf(f->req, sizeof f->req,
-                         "%s %s HTTP/1.1\r\nHost: %s\r\nUser-Agent: Mozilla/4.0 (compatible; Ninefold Web Browser 2.1)\r\n"
+                         "%s %s HTTP/1.1\r\nHost: %s\r\nUser-Agent: " BROWSER_AGENT "\r\n"
                          "Accept: %s\r\nAccept-Encoding: identity\r\nConnection: close\r\n%s%s%s%s%s%s%s%s%s\r\n%s",
                          f->is_post ? "POST" : "GET", f->u.path, host, f->accept,
                          f->is_post ? "Content-Type: " : "", f->is_post ? f->post_type ? f->post_type : "application/x-www-form-urlencoded" : "",

@@ -1,0 +1,49 @@
+# Clubs of Europe, in 1996 (docs/DUNFERMLINE.md): full name | short | country | about how strong, of 100 (an estimate) | shirt | shorts | the title it has in Wikipedia
+Juventus|Juventus|Italy|93|S K W|W|Juventus FC
+AC Milan|AC Milan|Italy|89|S R K|W|AC Milan
+Internazionale|Inter|Italy|86|S B K|K|Inter Milan
+Fiorentina|Fiorentina|Italy|84|P P W|P|ACF Fiorentina
+Parma|Parma|Italy|85|P W Y|W|Parma Calcio 1913
+Roma|Roma|Italy|82|P M A|W|AS Roma
+Lazio|Lazio|Italy|84|P L W|W|SS Lazio
+Barcelona|Barcelona|Spain|91|S B M|B|FC Barcelona
+Real Madrid|Real Madrid|Spain|90|P W P|W|Real Madrid CF
+Atletico Madrid|Atl. Madrid|Spain|87|S R W|B|Atlético Madrid
+Valencia|Valencia|Spain|81|P W K|K|Valencia CF
+Deportivo La Coruna|Deportivo|Spain|82|S B W|B|Deportivo de La Coruña
+Borussia Dortmund|Dortmund|Germany|90|P Y K|K|Borussia Dortmund
+Bayern Munich|Bayern Munich|Germany|89|P R B|B|FC Bayern Munich
+Schalke 04|Schalke|Germany|80|P B W|W|FC Schalke 04
+Borussia Monchengladbach|M'gladbach|Germany|77|P W G|W|Borussia Mönchengladbach
+Hamburg|Hamburg|Germany|77|P W R|R|Hamburger SV
+Kaiserslautern|K'lautern|Germany|78|P R W|R|1. FC Kaiserslautern
+Paris Saint-Germain|Paris S-G|France|85|B N R|N|Paris Saint-Germain FC
+Auxerre|Auxerre|France|81|P W B|W|AJ Auxerre
+Monaco|Monaco|France|83|Q R W|R|AS Monaco FC
+Nantes|Nantes|France|78|P Y G|Y|FC Nantes
+Marseille|Marseille|France|76|P W L|W|Olympique de Marseille
+Ajax|Ajax|Holland|87|B W R|W|AFC Ajax
+PSV Eindhoven|PSV|Holland|82|S R W|K|PSV Eindhoven
+Feyenoord|Feyenoord|Holland|79|Q R W|K|Feyenoord
+Porto|Porto|Portugal|84|S B W|B|FC Porto
+Benfica|Benfica|Portugal|80|P R W|W|S.L. Benfica
+Sporting Lisbon|Sporting|Portugal|78|H D W|K|Sporting CP
+Anderlecht|Anderlecht|Belgium|76|P P W|P|R.S.C. Anderlecht
+Club Brugge|Club Brugge|Belgium|75|S B K|K|Club Brugge KV
+Rosenborg|Rosenborg|Norway|74|P W K|K|Rosenborg BK
+IFK Gothenburg|Gothenburg|Sweden|73|S B W|B|IFK Göteborg
+Brondby|Brondby|Denmark|73|P Y B|B|Brøndby IF
+Galatasaray|Galatasaray|Turkey|77|Q A R|R|Galatasaray S.K. (football)
+Fenerbahce|Fenerbahce|Turkey|75|S Y N|W|Fenerbahçe S.K. (football)
+Spartak Moscow|Spartak Mosc.|Russia|77|B R W|W|FC Spartak Moscow
+Steaua Bucharest|Steaua|Romania|74|P R B|B|FC Steaua București
+Rapid Vienna|Rapid Vienna|Austria|74|P G W|G|SK Rapid Wien
+Grasshoppers|Grasshoppers|Switzerland|72|Q B W|W|Grasshopper Club Zürich
+Sparta Prague|Sparta Prague|Czech Rep.|73|P M W|W|AC Sparta Prague
+Ferencvaros|Ferencvaros|Hungary|68|S G W|W|Ferencvárosi TC
+Red Star Belgrade|Red Star|Yugoslavia|75|S R W|R|Red Star Belgrade
+Panathinaikos|Panathinaikos|Greece|75|P G W|W|Panathinaikos F.C.
+Croatia Zagreb|Croatia Zag.|Croatia|72|P B W|B|GNK Dinamo Zagreb
+Legia Warsaw|Legia Warsaw|Poland|71|P W G|G|Legia Warsaw
+Dynamo Kiev|Dynamo Kiev|Ukraine|78|P W B|W|FC Dynamo Kyiv
+Shelbourne|Shelbourne|Ireland|56|P R W|W|Shelbourne F.C.

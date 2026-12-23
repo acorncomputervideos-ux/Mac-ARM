@@ -14,14 +14,14 @@ uart_2ndstage=0
 # Screen size. Ninefold draws at this size; the firmware scales it to the
 # monitor. Desktop Settings can change these two lines (restart to apply).
 # Remove both to use the monitor's own size (up to 2048x1536).
-framebuffer_width=1024
-framebuffer_height=768
+framebuffer_width=1280
+framebuffer_height=1024
 disable_overscan=1
 hdmi_force_hotplug=1
 
-# Uncomment to make the HDMI *signal* exactly 1024x768@60 (DMT mode 16):
+# Uncomment to make the HDMI *signal* exactly 1280x1024@60 (DMT mode 35):
 #hdmi_group=2
-#hdmi_mode=16
+#hdmi_mode=35
 
 # Keep the firmware from loading Linux-oriented overlays.
 disable_splash=1

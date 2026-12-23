@@ -126,7 +126,7 @@ class Session:
             self.type("Test Programs")
             self.command("o")
         else:
-            self.go(98, 110)            # Enclosing Folder
+            self.go(98, 128)            # Enclosing Folder
             self.double_click()
 
     def heap_sites(self):               # the kernel heap by caller: {pc: (blocks, bytes)}
@@ -258,7 +258,7 @@ def main():
         s.go(976, 58)
         s.double_click()
         time.sleep(2)
-        s.go(194, 110)
+        s.go(194, 128)
         s.double_click()
         time.sleep(2)
         base = s.memory()

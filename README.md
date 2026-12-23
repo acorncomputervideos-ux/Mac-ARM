@@ -224,7 +224,8 @@ the SD card. There is no Linux underneath, and it is not SheepShaver.
 > ([docs/DESKTOP.md](docs/DESKTOP.md#the-desktop-itself-0996)); a real **Get
 > Info**; errors told in alerts, in plain words; long names on two lines; the
 > control panels all in one style, with a pop-up menu for the screen size
-> and new Network and Wi-Fi panels; the
+> (1280 x 1024 on a new card, with the desktop pictures redrawn for it) and new
+> Network and Wi-Fi panels; the
 > number of items and the room left under each window's title; and a card with
 > fewer things at the top. The pointer glides: the mouse is read far more often
 > ([docs/USB.md](docs/USB.md)). [docs/HARDWARE-SETUP.md](docs/HARDWARE-SETUP.md#updating-without-writing-the-card-again)

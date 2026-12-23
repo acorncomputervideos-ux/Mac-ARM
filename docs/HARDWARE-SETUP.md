@@ -136,7 +136,7 @@ mmu: on, 39-bit VA, PA range 2, D+I caches enabled
 pmm: ... MB managed, ... MB free
 memtest: PASSED in ... ms
 irq: GIC-400, 500 Hz tick on core 0
-fb: 1024x768, pitch 4096, ...
+fb: 1280x1024, pitch 5120, ...
 smp: core 1 online
 smp: core 2 online
 smp: core 3 online

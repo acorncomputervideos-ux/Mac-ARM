@@ -27,7 +27,7 @@ like the brand artwork, ask before using that picture elsewhere.
     python3 tools/wallpapers.py OUTDIR --size 1920x1080 --only "Desert Light"
 
 makes any of them at any size (numpy and Pillow; a minute or so each).
-Those here are 1024x768, the size of Ninefold's screen: progressive JPEGs
+Those here are 1280x1024, the size of Ninefold's screen (since 0.996): progressive JPEGs
 with 4:2:0 chroma, which Ninefold reads with its own decoder
 (`src/gfx/jpeg.c`, written from ITU-T T.81). `tools/mksdimg.py --sample`
 (and so `make sd.img`) puts them on the card in `ninefold/Desktop Pictures`.

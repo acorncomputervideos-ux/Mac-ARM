@@ -404,7 +404,7 @@ def sample_towns():
 
 
 def desktop_pictures():
-    """The desktop pictures (art/wallpapers/*.jpg, 1024x768 JPEGs)."""
+    """The desktop pictures (art/wallpapers/*.jpg, 1280x1024 JPEGs)."""
     return {f: open(os.path.join(WALLPAPERS, f), "rb").read()
             for f in sorted(os.listdir(WALLPAPERS)) if f.endswith(".jpg")}
 

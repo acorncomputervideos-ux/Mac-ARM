@@ -59,6 +59,38 @@ int main(int argc, char **argv)
         f_seal();
         if (!f_sound())
             return puts("the game is spoilt"), 1;
+        /* and a match runs smoothly: nobody jumps, but for a cut or a man coming on, nor does the ball */
+        long steps = 0, moves = 0;
+        for (int match = 0; match < 4; match++) {
+            f_new(20261996u + (unsigned)match, 40, "Alex", "Marshall"), settle();
+            see.view = M_PITCH, see.speed = 1;
+            while (see.screen != S_LIVE) {
+                act(I_GO, 0);
+                if (see.screen == S_TEAM)
+                    act(I_SET, 9);
+            }
+            act(I_KICK, 0);
+            for (int still = 0; !over; steps++) {
+                struct still_ was = field.past[field.npast - 1];
+                int cut = field.wipe || field.replay, minute = live.minute, ev = seen_ev;
+                live_tick();
+                if (see.panel == 2)     /* half-time: they change ends behind it */
+                    act(I_TALK, vr(4)), cut = 1;
+                still = live.minute == minute && seen_ev == ev ? still + 1 : 0;
+                if (still > 900)
+                    return printf("match %d stands still at minute %d\n", match, live.minute), 1;
+                const struct still_ *q = &field.past[field.npast - 1];
+                if (cut || see.panel || field.wipe || field.replay || live.half == SHOOTOUT)
+                    continue;
+                if (far_(q->bx - was.bx, q->by - was.by) / 16 > 90)
+                    return printf("the ball jumps at step %ld, minute %d\n", steps, live.minute), 1;
+                for (int k = 0; k < 2; k++)
+                    for (int i = 0; i < 16; i++)
+                        if (q->man[k][i].on && was.man[k][i].on && ++moves && far_(q->man[k][i].x - was.man[k][i].x, q->man[k][i].y - was.man[k][i].y) / 16 > 16)
+                            return printf("man %d of side %d jumps at step %ld, minute %d\n", i, k, steps, live.minute), 1;
+            }
+        }
+        printf("dunfermline: %ld steps of four matches, %ld moves, all smooth\n", steps, moves);
         printf("dunfermline: %ld things pressed, %ld summers\n", presses, seasons);
         return 0;
     }

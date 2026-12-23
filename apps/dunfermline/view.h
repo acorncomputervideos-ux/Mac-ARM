@@ -13,7 +13,7 @@
 enum { S_NEWS, S_TEAM, S_SQUAD, S_TRAIN, S_GAMES, S_TABLES, S_CUPS, S_STATS, S_MARKET, S_STAFF, S_MONEY, S_GROUND, S_CLUB, S_BOSS, NAVS, S_MAN = NAVS, S_LIVE, S_AFTER, S_TITLE, S_NEW, SCREENS };
 static const char *const nav_name[NAVS] = { "News", "Team", "Squad", "Training", "Games", "Tables", "Cups", "Statistics", "Market", "Staff", "Money", "Ground", "Clubs", "Manager" };
 enum { I_NONE, I_NAV, I_GO, I_MAN, I_CLUB, I_SCROLL, I_TAB, I_SORT, I_DIV, I_COMP, I_ROUND, I_DAY, I_STORY, I_ANSWER, I_SPOT, I_PICKMAN, I_SET, I_TRAIN, I_EFFORT, I_SKILL, I_FILTER, I_JOB, I_HIRE, I_SEND, I_TICKET, I_BANK, I_BUILD, I_BETTER,
-       I_APPLY, I_RESIGN, I_DOMAN, I_DEAL, I_BACK, I_KICK, I_SPEED, I_SHOW, I_PANEL, I_LIVESET, I_LIVEMAN, I_SUB, I_NEWGAME, I_OPEN, I_CHOOSE, I_BEGIN, I_NAME, I_PANELBACK, I_SKIP };
+       I_APPLY, I_RESIGN, I_DOMAN, I_DEAL, I_BACK, I_KICK, I_SPEED, I_SHOW, I_PANEL, I_LIVESET, I_LIVEMAN, I_SUB, I_NEWGAME, I_OPEN, I_CHOOSE, I_BEGIN, I_NAME, I_PANELBACK, I_SKIP, I_TALK, I_CAMERA };
 enum { BX = 84, BY = 23, BW = 389, BH = 281 };
 enum { DEAL_NONE, DEAL_FEE, DEAL_TERMS, DEAL_ASK, DEAL_SAID, DEAL_RESIGN };
 static struct {
@@ -23,7 +23,8 @@ static struct {
     int spot;                           /* chosen on the Team page: 0-15 a place, 100 + a man; -1: none */
     int f_role, f_age, f_price, f_good, f_where;       /* what the Market shows */
     int deal, deal_man, deal_years, deal_tries, deal_ask; int32_t deal_v, deal_fee, deal_want; char said[160];
-    int speed, view, panel, off, on;    /* the match: speed 1-3; view: what is in the middle; panel: 1 the dugout */
+    int speed, view, panel, off, on;    /* the match: speed 1-3; view: what is in the middle; panel: 1 the dugout, 2 half-time */
+    bool whole, no_replay; int part;    /* all of the pitch rather than near the ball; part: of 256, how far between two steps we are */
     char hint[90]; int hint_for;
     char first[20], last[20]; int field, begin_div, begin_club;
     bool changed, want_open;            /* for the program: something is not saved; Open was pressed */
@@ -40,7 +41,8 @@ static struct { char s[110]; uint8_t min, colour; } lines[60];
 static struct { uint16_t man; uint8_t side, min, pen; } scorers[40];
 static int nscorers;
 static char bar_[180];                  /* what is being said, and by whose colours; side 2: nobody's */
-static int bar_side, bar_flash;
+static int bar_side, bar_flash, talk_due, kick_next, ntrend;       /* talk_due: 1 half-time has come, 2 they are in the dressing room; kick_next: who kicks off when the goal has been seen, + 1 */
+static int8_t trend[130];                /* minute by minute, who was on top */
 enum { M_PITCH, M_WORDS, M_MARKS, M_NUMBERS, M_SCORES, MIDDLES };
 
 static void hint(const char *s) { ksnprintf(see.hint, sizeof see.hint, "%s", s), see.hint_for = 60; }
@@ -194,7 +196,7 @@ static void frame_all(void)             /* the bar along the top, in somebody's 
     int own = W.me != FREE ? W.me : FREE, whose = see.screen == S_CLUB ? lim(see.club, 0, CLUBS - 1) : see.screen == S_MAN ? W.man[lim(see.man, 0, MEN - 1)].club : own;
     char s[80];
     backdrop(scene_of[lim(see.screen, 0, NAVS)], whose < CLUBS ? whose : FREE);
-    struct kit k = whose < CLUBS ? kit_of(whose) : (struct kit){ 0, 3, 4, 4 };
+    struct kit k = whose < CLUBS ? kit_of(whose) : (struct kit){ 0, 3, 4, 4, 0 };
     club_bar(0, 0, PW, 42, k);
     int ink = over_kit(k.c1);
     page_name(s, sizeof s);
@@ -341,7 +343,7 @@ static void draw_team(void)
         if (m < MEN) {
             struct kit k = kit_of(W.me);
             if (!i)
-                k = (struct kit){ 0, 8, 8, 5 };
+                k = (struct kit){ 0, 8, 8, 5, 0 };
             shirt(x, y, k);
             const struct man *p = &W.man[m];
             const char *nm = f_last(p);
@@ -554,7 +556,7 @@ static void draw_man(void)
     char s[120];
     panel_(x, y, BW, 58, 0);
     head_(x, y, BW, mname(i));
-    shirt(x + 8, y + 20, m->club < CLUBS ? kit_of(m->club) : (struct kit){ 0, 6, 6, 6 });
+    shirt(x + 8, y + 20, m->club < CLUBS ? kit_of(m->club) : (struct kit){ 0, 6, 6, 6, 0 });
     ksnprintf(s, sizeof s, "%s, %d, %s", f_role_long[f_main(m)], f_age(m), f_land(m->nation));
     text(x + 34, y + 17, s, WHITE);
     int yy, mo, d;
@@ -1452,7 +1454,7 @@ static void to_match(int game)
     f_others();
     f_start(&live, game, false);
     field_new(&live);
-    seen_ev = wait_ = shown_h = shown_a = pens_h = pens_a = flash_at = nlines = nscorers = big_for = lead_ = bar_flash = 0, bar_side = 2, bar_[0] = 0, playing = true, kicked = over = paused = false;
+    seen_ev = wait_ = shown_h = shown_a = pens_h = pens_a = flash_at = nlines = nscorers = big_for = lead_ = bar_flash = talk_due = kick_next = ntrend = 0, bar_side = 2, bar_[0] = 0, playing = true, kicked = over = paused = false;
     see.screen = S_LIVE, see.panel = 0, see.off = see.on = -1, see.nback = 0, see.deal = DEAL_NONE;
 }
 static bool shows(const struct event *e)        /* worth a pause before it */
@@ -1469,6 +1471,7 @@ static void lead_in(const struct event *e)      /* the words before we know */
         ksnprintf(bar_, sizeof bar_, open_[vr(10)], cl(live.s[e->side].club));
     bar_side = e->side;
 }
+static void trend_by(int side, int v) { if (ntrend) trend[ntrend - 1] = (int8_t)lim(trend[ntrend - 1] + (side ? -v : v), -60, 60); }
 static void reveal(const struct event *e)
 {
     char t[110];
@@ -1491,73 +1494,152 @@ static void reveal(const struct event *e)
     } else if (e->kind == EV_HALF || e->kind == EV_FULL) {
         v_sound(V_LONG);
     }
-    if (e->kind == EV_HALF || (e->kind == EV_EXTRA))
-        field.ends = !field.ends, field.bx = field.by = 4000, field.who = -1, line_up(&live, true);
+    trend_by(e->side, goal ? 26 : e->kind == EV_SAVE || e->kind == EV_POST || e->kind == EV_WIDE || e->kind == EV_BLOCK ? 12 : 0);
+    if (e->kind == EV_SUB)
+        field_change(&live, e->side, e->who, e->who2);
+    if (e->kind == EV_HALF || e->kind == EV_EXTRA)
+        talk_due = e->kind == EV_HALF && (live.s[0].human || live.s[1].human);
+}
+static bool acted(const struct event *e)       /* worth seeing on the pitch */
+{
+    return shows(e) || (e->who >= 0 && (e->kind == EV_YELLOW || e->kind == EV_RED || e->kind == EV_HURT || e->kind == EV_PEN));
+}
+static void cut_(void)                  /* behind the shutters: to the replay, or from it to the kick-off */
+{
+    if (kick_next > 0 && !field.replay && !see.no_replay && see.speed < 3 && field.goal_at > 45) {
+        field.replay = 2 * (field.goal_at - 42), field.replay_end = 2 * MIN(field.goal_at + 9, field.npast - 1);
+        return;
+    }
+    field.replay = 0;
+    if (kick_next)
+        line_up(&live, ABS(kick_next) - 1);
+    kick_next = 0;
+}
+static bool settled(void)               /* what had to be seen has been; false: a cut has begun */
+{
+    bool tea = talk_due == 1;
+    if (tea)
+        talk_due = 2, see.panel = 2;
+    if (kick_next) {
+        if (see.view == M_PITCH && !tea) {
+            field.wipe = 1;
+            return false;
+        }
+        line_up(&live, ABS(kick_next) - 1), kick_next = 0;
+    } else if (field.hold) {
+        field_over(&live);
+    }
+    return true;
+}
+static void live_step(void)
+{
+    if (field.wipe) {
+        field.frame++;
+        if (++field.wipe == 8)
+            cut_();
+        else if (field.wipe >= 16)
+            field.wipe = 0;
+        return;
+    }
+    if (field.replay) {
+        field.frame++;
+        if (++field.replay >= field.replay_end || see.view != M_PITCH)
+            kick_next = -ABS(kick_next), field.wipe = 1;
+        return;
+    }
+    field_step(&live);
+    if (seen_ev < live.nev) {           /* something to see, or to say */
+        const struct event *e = &live.ev[seen_ev];
+        bool goal = e->kind == EV_GOAL || e->kind == EV_PEN_GOAL;
+        if (lead_) {
+            if (--lead_ == 0) {
+                reveal(e), seen_ev++, wait_ = goal ? 60 : 26;
+                if (goal)
+                    kick_next = -1 - !e->side;
+            }
+            return;
+        }
+        if (wait_ == -1) {              /* its move is on: it is said as the ball gets there */
+            if (see.view != M_PITCH)    /* he has looked away from the pitch */
+                field.nact = field.at = 0, field.who = -1, field.dead = false;
+            if (field_busy() && field.at < field.tell)
+                return;
+            reveal(e), seen_ev++, wait_ = goal ? 64 : e->kind == EV_SHOOT_IN || e->kind == EV_SHOOT_OUT ? 34 : 26;
+            if (goal)
+                kick_next = 1 + !e->side;
+            return;
+        }
+        if (wait_ > 0) {
+            if (--wait_ == 0)
+                settled();
+            return;
+        }
+        if (see.view != M_PITCH && shows(e)) {
+            lead_in(e), lead_ = 18;
+            return;
+        }
+        if (see.view == M_PITCH && acted(e)) {
+            field.hold = true;
+            if (field_busy())           /* the pass that is on is let go through */
+                return;
+            if (e->kind == EV_PEN)
+                field_award(e->side, e->who);
+            else
+                shows(e) ? field_move(&live, e) : field_foul(&live, e);
+            wait_ = -1;
+            return;
+        }
+        reveal(e), seen_ev++;
+        wait_ = e->kind == EV_HALF || e->kind == EV_FULL || e->kind == EV_EXTRA || e->kind == EV_SHOOTOUT ? 40 : 10;
+        if (e->kind == EV_HALF || e->kind == EV_EXTRA)
+            field.ends = !field.ends, kick_next = -1 - vr(2);
+        return;
+    }
+    if (wait_ > 0) {
+        if (--wait_ == 0)
+            settled();
+        return;
+    }
+    if (live.half == OVER) {
+        over = true;
+        return;
+    }
+    f_minute(&live);
+    while (flash_at < f_nflash && f_flash[flash_at].min <= live.minute)
+        flash_at++;
+    if (seen_ev == live.nev && live.minute % 7 == 3 && vr(3) == 0)
+        line_say(f_idle((unsigned)vr(1000)), live.minute, GREY1), ksnprintf(bar_, sizeof bar_, "%s", lines[nlines - 1].s), bar_side = 2;
+    if (seen_ev == live.nev)
+        field_sync(&live);
+    field.want = live.s[0].ball + live.s[1].ball ? vr(live.s[0].mid + live.s[1].mid) >= live.s[0].mid : 0;
+    if (ntrend < 130)
+        trend[ntrend] = (int8_t)(ntrend ? trend[ntrend - 1] * 6 / 8 : 0), ntrend++, trend_by(field.want, 7);
+    wait_ = see.view == M_PITCH ? 12 : 7;
 }
 static void live_tick(void)
 {
     if (!playing)
         return;
     big_for -= big_for > 0, bar_flash -= bar_flash > 0;
-    if (!kicked || over || paused || see.panel == 1)
+    if (!kicked || over || paused || see.panel)
         return;
-    int steps = see.speed == 3 ? 5 : see.speed;
-    for (int i = 0; i < steps; i++) {
-        field_step(&live);
-        if (seen_ev < live.nev) {       /* something to see, or to say */
-            const struct event *e = &live.ev[seen_ev];
-            if (lead_) {
-                if (--lead_ == 0)
-                    reveal(e), seen_ev++, wait_ = e->kind == EV_GOAL || e->kind == EV_PEN_GOAL ? 60 : 26;
-                continue;
-            }
-            if (wait_ == -1 && see.view != M_PITCH)     /* he has looked away from the pitch */
-                field.nact = field.at = 0, field.who = -1;
-            if (wait_ == -1) {          /* its move is on: say it as the ball gets there */
-                bool shot = field_busy() && field.act[field.at].kind != A_SHOW && field.at < field.nact - 1;
-                bool last = field_busy() && field.at == field.nact - 1 && field.act[field.at].kind == A_SHOT;
-                if (shot || last)
-                    continue;
-                reveal(e), seen_ev++, wait_ = e->kind == EV_GOAL || e->kind == EV_PEN_GOAL ? 45 : 14;
-                continue;
-            }
-            if (wait_ > 0) {
-                if (--wait_ == 0)
-                    field.party = false, field.still = false;
-                continue;
-            }
-            if (shows(e) && see.view != M_PITCH) {
-                lead_in(e), lead_ = 18;
-                continue;
-            }
-            if (shows(e)) {
-                field_move(&live, e), wait_ = -1;
-                continue;
-            }
-            reveal(e), seen_ev++;
-            wait_ = e->kind == EV_HALF || e->kind == EV_FULL || e->kind == EV_EXTRA || e->kind == EV_SHOOTOUT ? 40 : e->kind == EV_GOAL ? 24 : 10;
-            continue;
-        }
-        if (wait_ > 0) {
-            if (--wait_ == 0) {
-                if (field.party)        /* back for the kick-off */
-                    field.bx = field.by = 4000, field.bz = 0, field.who = -1, line_up(&live, false);
-                field.party = field.still = false;
-            }
-            continue;
-        }
-        if (live.half == OVER) {
-            over = true;
-            return;
-        }
-        f_minute(&live);
-        while (flash_at < f_nflash && f_flash[flash_at].min <= live.minute)
-            flash_at++;
-        if (seen_ev == live.nev && live.minute % 7 == 3 && vr(3) == 0)
-            line_say(f_idle((unsigned)vr(1000)), live.minute, GREY1), ksnprintf(bar_, sizeof bar_, "%s", lines[nlines - 1].s), bar_side = 2;
-        field_idle(&live, live.s[0].ball + live.s[1].ball ? (vr(live.s[0].mid + live.s[1].mid) >= live.s[0].mid) : 0);
-        wait_ = see.view == M_PITCH ? 9 : 7;
+    for (int i = 0; i < (see.speed == 3 ? 5 : see.speed) && !over && !see.panel; i++)
+        live_step();
+}
+static void talk(int how)               /* what the manager says at half-time: 0 praise, 1 patience, 2 a roasting, 3 nothing */
+{
+    static const char *const did[4] = { "You could hear a pin drop. They go out in silence.", "That got through to them. They can't wait to get out there.", "They nod, and look for their boots.", "Wrong thing to say. One or two heads have gone down." };
+    int us = my_side(), lead = live.score[us] - live.score[!us], by = 0;
+    switch (how) {
+    case 0: by = lead > 0 ? 3 : lead == 0 ? 1 : -3; break;
+    case 1: by = lead == 0 || lead == -1 ? 2 : lead > 0 ? 1 : -2; break;
+    case 2: by = lead < -1 ? 3 : lead < 0 ? 4 : lead == 0 ? vr(5) - 1 : -3; break;
     }
+    if (how < 3 && vr(6) == 0)          /* you never know with them */
+        by = -by / 2;
+    live.s[us].talk = by, f_weigh(&live, us), see.panel = talk_due = 0;
+    ksnprintf(bar_, sizeof bar_, "%s", did[how == 3 ? 0 : by >= 2 ? 1 : by >= 0 ? 2 : 3]), bar_side = 2;
+    line_say(bar_, 45, SKY);
 }
 static void live_skip(void)             /* to the end, at once */
 {
@@ -1572,7 +1654,7 @@ static void live_skip(void)             /* to the end, at once */
             scorers[nscorers].man = live.s[e->side].p[e->who].man, scorers[nscorers].side = e->side, scorers[nscorers].min = e->min, scorers[nscorers++].pen = e->kind == EV_PEN_GOAL;
     }
     ksnprintf(bar_, sizeof bar_, "%s", nlines ? lines[nlines - 1].s : ""), bar_side = 2, lead_ = 0;
-    shown_h = live.score[0], shown_a = live.score[1], pens_h = live.kicks[0], pens_a = live.kicks[1], flash_at = f_nflash, kicked = over = true, wait_ = 0, field.party = false;
+    shown_h = live.score[0], shown_a = live.score[1], pens_h = live.kicks[0], pens_a = live.kicks[1], flash_at = f_nflash, kicked = over = true, wait_ = 0, see.panel = talk_due = kick_next = 0, field.party = false, field.replay = field.wipe = 0;
     v_sound(V_LONG);
 }
 static void scorers_at(int x, int y, int w, int side, int c);
@@ -1583,7 +1665,7 @@ static void score_board(void)
     backdrop(B_NIGHT, live.s[0].club);
     plate(0, 0, PW, 38, 0x30406c, false), fill(0, 38, PW, 1, INK);
     ksnprintf(s, sizeof s, "%s", comp_of(f)), glyphs(12, 26, s, pal_[WHITE], 1, 0);
-    ksnprintf(s, sizeof s, "%s. %s here.", f->flags & G_NEUTRAL ? "Neutral ground" : club_[live.s[0].club].ground, num(live.gate * 10)), right(SW_ - 6, 6, s, SKY);
+    ksnprintf(s, sizeof s, "%s. %s. %s here.", f->flags & G_NEUTRAL ? "Neutral ground" : club_[live.s[0].club].ground, weather(), num(live.gate * 10)), right(SW_ - 6, 6, s, SKY);
     for (int k = 0; k < 2; k++) {
         int x = k ? 572 : 8;
         const char *n = cl(live.s[k].club);
@@ -1657,22 +1739,69 @@ static void numbers_at(int y)           /* how the two compare, with bars */
     int all = MAX(a->ball + b->ball, 1), v[5][2] = { { a->ball * 100 / all, b->ball * 100 / all }, { a->shots, b->shots }, { a->target, b->target }, { a->corner, b->corner }, { a->fouls, b->fouls } };
     static const char *const lab[5] = { "Possession, per cent", "Shots", "On target", "Corners", "Fouls" };
     for (int i = 0; i < 5; i++) {
-        int yy = y + i * 28, sum = MAX(v[i][0] + v[i][1], 1), l = 760 * v[i][0] / sum;
+        int yy = y + i * 21, sum = MAX(v[i][0] + v[i][1], 1), l = 760 * v[i][0] / sum;
         if (!(v[i][0] + v[i][1]))
             l = 380;
         centre(SW_ / 2, yy, lab[i], GOLD), text(48, yy, num(v[i][0]), WHITE), right(SW_ - 48, yy, num(v[i][1]), WHITE);
         fill(94, 2 * yy + 21, 764, 18, INK), plate(96, 2 * yy + 23, l, 14, pal_[kit(field.kits[0].c1, 1)], false), plate(96 + l, 2 * yy + 23, 760 - l, 14, pal_[kit(field.kits[1].c1, 1)], false);
         fill(95 + l, 2 * yy + 21, 2, 18, INK);
     }
+    int x0 = 96, mid = 2 * y + 262, step = 760 / 95;    /* and who has been on top, minute by minute */
+    text(48, y + 105, "On top", GOLD), fill(x0 - 2, mid - 34, 764, 68, INK), fill(x0, mid, 760, 1, GREY1), fill(x0 + 45 * step, mid - 32, 1, 64, GREY1);
+    for (int i = MAX(ntrend - 95, 0), n = 0; i < ntrend; i++, n++) {
+        int v = lim(trend[i] * 3 / 4, -33, 33);
+        fill(x0 + n * step + 1, v > 0 ? mid - v : mid + 1, step - 1, ABS(v), kit(field.kits[v < 0].c1, 1));
+    }
+}
+static void draw_pitch(void)
+{
+    draw_field(&live, see.part, see.whole ? 2 : 3);
+    if (big_for > 0 && !field.replay && !field.wipe) {
+        int x = PW / 2 - glyphs(0, -100, "GOAL!", 0, 2, 1) / 2, y = VIEW_Y + 110;
+        glyphs(x + 4, y + 4, "GOAL!", pal_[INK], 2, 1), glyphs(x, y, "GOAL!", pal_[big_for / 3 % 2 ? WHITE : GOLD], 2, 1);
+    }
+}
+static void draw_half(void)             /* the dressing room */
+{
+    static const char *const say_[4] = { "\"Well done. More of the same.\"", "\"Be patient. It will come.\"", "\"You are better than this!\"", "Say nothing" };
+    char s[120];
+    nhot = 0;
+    int us = my_side(), x = 78, w = SW_ - 156, top = 78, h = 164, lead = live.score[us] - live.score[!us];
+    const struct side *a = &live.s[us], *b = &live.s[!us];
+    plate(2 * x, 2 * top, 2 * w, 2 * h, 0x24304c, false), frame_(x - 1, top - 1, w + 2, h + 2, INK), head_(x + 2, top + 2, w - 4, "Half-time");
+    ksnprintf(s, sizeof s, "%s %d, %s %d", cl(live.s[0].club), shown_h, cl(live.s[1].club), shown_a), big(SW_ / 2 - wide(s, 2) / 2, top + 18, s, GOLD, 2);
+    ksnprintf(s, sizeof s, "Our shots: %d, theirs %d. On target: %d and %d. Our share of the ball: %d per cent.", a->shots, b->shots, a->target, b->target, a->ball * 100 / MAX(a->ball + b->ball, 1));
+    centre(SW_ / 2, top + 38, s, GREY4);
+    int best = -1, low = -1, tired = 0;
+    for (int i = 0; i < a->n; i++) {
+        if (!f_on(&a->p[i]))
+            continue;
+        if (best < 0 || f_mark_of(&live, us, i) > f_mark_of(&live, us, best))
+            best = i;
+        if (low < 0 || a->p[i].puff < a->p[low].puff)
+            low = i;
+        tired += a->p[i].puff < 640;
+    }
+    if (best >= 0 && low >= 0) {
+        ksnprintf(s, sizeof s, "Your assistant: \"%s has been our best. %s %s.\"", f_last(f_man(&a->p[best])), f_last(f_man(&a->p[low])), tired ? "is blowing hard" : "has run the furthest");
+        centre(SW_ / 2, top + 51, s, SKY);
+    }
+    centre(SW_ / 2, top + 66, lead > 0 ? "They look pleased with themselves. What do you say?" : lead < 0 ? "Nobody wants to catch your eye. What do you say?" : "They are waiting for you. What do you say?", WHITE);
+    for (int i = 0; i < 4; i++)
+        push(I_TALK, i, SW_ / 2 - 90, top + 80 + i * 17, 180, 15, say_[i], PLAIN);
+    push(I_PANEL, 1, x + 8, top + h - 16, 60, 13, "Tactics", PLAIN);
 }
 static void draw_live(void)
 {
     static const char *const vn[MIDDLES] = { "The pitch", "Commentary", "Players", "Statistics", "Latest scores" }, *const sp[3] = { "Slow", "Quick", "Fast" };
     char s[90];
+    if (see.view == M_PITCH)
+        field_ready();
     score_board();
     int y = 76;
     if (see.view == M_PITCH) {
-        draw_field(&live, y);
+        draw_pitch();
+        button_at(I_CAMERA, 0, 0, y, SW_, 171);
     } else {
         panel_(4, y, SW_ - 8, 172, vn[see.view]);
         if (see.view == M_WORDS) {
@@ -1698,9 +1827,9 @@ static void draw_live(void)
         }
     }
     /* the bar: what is being said now */
-    struct kit k = bar_side < 2 ? field.kits[bar_side] : (struct kit){ 0, 5, 6, 6 };
+    struct kit k = bar_side < 2 ? field.kits[bar_side] : (struct kit){ 0, 5, 6, 6, 0 };
     if (bar_flash / 4 % 2)
-        k = (struct kit){ k.pattern, k.c2 == k.c1 ? 4 : k.c2, k.c1, k.shorts };
+        k = (struct kit){ k.pattern, k.c2 == k.c1 ? 4 : k.c2, k.c1, k.shorts, k.socks };
     club_bar(8, 504, PW - 16, 56, k);
     const char *b = !kicked ? "The teams are out." : bar_[0] ? bar_ : "And they are off.";
     int f = broad(b, 1) < PW - 40 ? 1 : 0;
@@ -1717,6 +1846,8 @@ static void draw_live(void)
         else
             push(I_KICK, 1, 414, 286, 58, 17, paused ? "Play on" : "Pause", paused ? GO : PLAIN);
     }
+    if (see.panel == 2)
+        draw_half();
     if (see.panel != 1)
         return;
     /* the bench: everything waits */
@@ -1777,7 +1908,7 @@ static void draw_after(void)
     int n = 0;
     const struct game *g = &W.game[live.game];
     panel_(308, 76, 164, 206, "The other games");
-    for (int i = 0; i < W.ngames && n < 19; i++) {
+    for (int i = 0; i < W.ngames && n < 17; i++) {
         const struct game *q = &W.game[i];
         if (i == live.game || q->slot != g->slot || q->comp != g->comp || !(q->flags & G_DONE) || (g->comp == C_LEAGUE && W.club[q->home].div != W.club[g->home].div))
             continue;
@@ -1789,6 +1920,12 @@ static void draw_after(void)
     }
     if (!n)
         text(314, 92, "There were none.", GREY2);
+    int bk = 0, bi = 0;
+    for (int k = 0; k < 2; k++)
+        for (int i = 0; i < live.s[k].n; i++)
+            if ((f_on(&live.s[k].p[i]) || live.s[k].p[i].went) && f_mark_of(&live, k, i) > f_mark_of(&live, bk, bi))
+                bk = k, bi = i;
+    centre(390, 262, "Man of the match", GOLD), centre(390, 272, f_last(f_man(&live.s[bk].p[bi])), WHITE);
     const struct side *a = &live.s[0], *b = &live.s[1];
     panel_(4, 255, 300, 48, 0);
     int all = MAX(a->ball + b->ball, 1), v[4][2] = { { a->ball * 100 / all, b->ball * 100 / all }, { a->shots, b->shots }, { a->target, b->target }, { a->corner, b->corner } };
@@ -2081,17 +2218,29 @@ static void act(int id, int arg)        /* a click on something */
     case I_DOMAN: do_man(arg); break;
     case I_DEAL: do_deal(arg); break;
     case I_BACK: go_back(); break;
-    case I_KICK: if (arg) paused = !paused; else kicked = true; break;
+    case I_KICK:
+        if (field.replay && !paused)    /* enough of that */
+            field.replay = field.replay_end;
+        else if (arg)
+            paused = !paused;
+        else
+            kicked = true;
+        break;
     case I_SPEED: see.speed = see.speed % 3 + 1; break;
     case I_SHOW: see.view = arg; break;
-    case I_PANEL: see.panel = arg, see.off = see.on = -1; break;
+    case I_PANEL: see.panel = !arg && talk_due == 2 ? 2 : arg, see.off = see.on = -1; break;
     case I_SKIP: live_skip(); break;
+    case I_TALK: talk(arg); break;
+    case I_CAMERA:
+        if (field.replay)
+            field.replay = field.replay_end;
+        else
+            see.whole = !see.whole;
+        break;
     case I_LIVESET: live_set(arg); break;
     case I_LIVEMAN: live_man(arg); break;
     case I_SUB:
         if (f_come_on(&live, my_side(), see.off, see.on)) {
-            int k = my_side();          /* he runs on from the side */
-            field.man[k][see.on] = field.man[k][see.off], field.man[k][see.on].y = 0;
             hint("");
         }
         see.off = see.on = -1;

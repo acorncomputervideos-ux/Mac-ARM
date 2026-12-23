@@ -1,15 +1,15 @@
 # The clubs of 1996-97, for Dunfermline Manager (docs/DUNFERMLINE.md).
-# division | full name | short | nickname | ground | holds (about) | shirt: pattern, colour, colour | shorts | manager in August 1996 (- : not known here, one is made up)
+# division | full name | short | nickname | ground | holds (about) | shirt: pattern, colour, colour | shorts | manager in August 1996 (- : not known here, one is made up) | socks (nothing: like the shirt) | the change strip: pattern, two colours, shorts, socks (nothing: not known, the game picks one)
 # In each division: in the order they finished in 1996-97. patterns: P plain, S stripes, H hoops, V sleeves, Q halves, B a band. Holds: round figures, for the game.
-E1|Manchester United|Man United|The Red Devils|Old Trafford|55000|P R W|W|Alex Ferguson
+E1|Manchester United|Man United|The Red Devils|Old Trafford|55000|P R W|W|Alex Ferguson|K|P W K K W
 E1|Newcastle United|Newcastle|The Magpies|St James' Park|36600|S K W|K|Kevin Keegan
-E1|Arsenal|Arsenal|The Gunners|Highbury|38500|V R W|W|Stewart Houston
-E1|Liverpool|Liverpool|The Reds|Anfield|41000|P R W|R|Roy Evans
+E1|Arsenal|Arsenal|The Gunners|Highbury|38500|V R W|W|Stewart Houston|W|P Y N N N
+E1|Liverpool|Liverpool|The Reds|Anfield|41000|P R W|R|Roy Evans|R|P W K K W
 E1|Aston Villa|Aston Villa|The Villans|Villa Park|39300|V M L|W|Brian Little
-E1|Chelsea|Chelsea|The Blues|Stamford Bridge|28500|P B W|B|Ruud Gullit
+E1|Chelsea|Chelsea|The Blues|Stamford Bridge|28500|P B W|B|Ruud Gullit|W|
 E1|Sheffield Wednesday|Sheffield Wed|The Owls|Hillsborough|39800|S B W|K|David Pleat
 E1|Wimbledon|Wimbledon|The Dons|Selhurst Park|26300|P N Y|N|Joe Kinnear
-E1|Leicester City|Leicester|The Foxes|Filbert Street|22500|P B W|W|Martin O'Neill
+E1|Leicester City|Leicester|The Foxes|Filbert Street|22500|P B W|B|Martin O'Neill|B|P W B W W
 E1|Tottenham Hotspur|Tottenham|Spurs|White Hart Lane|33200|P W N|N|Gerry Francis
 E1|Leeds United|Leeds|The Whites|Elland Road|40000|P W Y|W|Howard Wilkinson
 E1|Derby County|Derby|The Rams|Baseball Ground|18300|P W K|K|Jim Smith
@@ -17,7 +17,7 @@ E1|Blackburn Rovers|Blackburn|Rovers|Ewood Park|31300|Q B W|W|Ray Harford
 E1|Middlesbrough|Middlesbrough|The Boro|Riverside Stadium|30000|P R W|W|Bryan Robson
 E1|West Ham United|West Ham|The Hammers|Upton Park|26000|V M L|W|Harry Redknapp
 E1|Everton|Everton|The Toffees|Goodison Park|40200|P B W|W|Joe Royle
-E1|Southampton|Southampton|The Saints|The Dell|15200|S R W|K|Graeme Souness
+E1|Southampton|Southampton|The Saints|The Dell|15200|S R W|K|Graeme Souness|R|P Y B B B
 E1|Coventry City|Coventry|The Sky Blues|Highfield Road|23600|P L N|L|Ron Atkinson
 E1|Sunderland|Sunderland|The Rokermen|Roker Park|22600|S R W|K|Peter Reid
 E1|Nottingham Forest|Nottm Forest|Forest|City Ground|30500|P R W|W|Frank Clark
@@ -28,14 +28,14 @@ E2|Ipswich Town|Ipswich|Town|Portman Road|22600|V B W|W|George Burley
 E2|Sheffield United|Sheffield Utd|The Blades|Bramall Lane|30400|S R W|K|Howard Kendall
 E2|Crystal Palace|Crystal Palace|The Eagles|Selhurst Park|26300|S R B|R|Dave Bassett
 E2|Portsmouth|Portsmouth|Pompey|Fratton Park|19200|P B W|W|Terry Fenwick
-E2|Port Vale|Port Vale|The Valiants|Vale Park|22400|P W K|K|John Rudge
+E2|Port Vale|Port Vale|The Valiants|Vale Park|22400|P W K|K|John Rudge|K|P Y K Y K
 E2|Queens Park Rangers|QPR|The Superhoops|Loftus Road|19100|H B W|W|Ray Wilkins
 E2|Birmingham City|Birmingham|The Blues|St Andrew's|25800|P B W|W|Trevor Francis
-E2|Tranmere Rovers|Tranmere|Rovers|Prenton Park|16800|P W B|B|John Aldridge
+E2|Tranmere Rovers|Tranmere|Rovers|Prenton Park|16800|P W B|W|John Aldridge|W|
 E2|Stoke City|Stoke|The Potters|Victoria Ground|24000|S R W|W|Lou Macari
 E2|Norwich City|Norwich|The Canaries|Carrow Road|21900|P Y D|D|Mike Walker
 E2|Manchester City|Man City|The Blues|Maine Road|31500|P L W|W|Alan Ball
-E2|Charlton Athletic|Charlton|The Addicks|The Valley|15000|P R W|W|Alan Curbishley
+E2|Charlton Athletic|Charlton|The Addicks|The Valley|15000|P R W|W|Alan Curbishley|R|
 E2|West Bromwich Albion|West Brom|The Baggies|The Hawthorns|25400|S N W|W|Alan Buckley
 E2|Oxford United|Oxford United|The U's|Manor Ground|9600|P Y N|N|Denis Smith
 E2|Reading|Reading|The Royals|Elm Park|15000|H B W|W|Jimmy Quinn
@@ -43,21 +43,21 @@ E2|Huddersfield Town|Huddersfield|The Terriers|Kirklees Stadium|19600|S B W|W|Br
 E2|Swindon Town|Swindon|The Robins|County Ground|15800|P R W|W|Steve McMahon
 E2|Bradford City|Bradford City|The Bantams|Valley Parade|18000|S M A|K|Chris Kamara
 E2|Grimsby Town|Grimsby|The Mariners|Blundell Park|8900|S K W|K|Brian Laws
-E2|Oldham Athletic|Oldham|The Latics|Boundary Park|13500|P B W|B|Graeme Sharp
+E2|Oldham Athletic|Oldham|The Latics|Boundary Park|13500|P B W|W|Graeme Sharp|R|
 E2|Southend United|Southend|The Shrimpers|Roots Hall|12400|P B Y|B|Ronnie Whelan
 E3|Bury|Bury|The Shakers|Gigg Lane|11800|P W N|N|Stan Ternent
-E3|Stockport County|Stockport|The Hatters|Edgeley Park|11500|P B W|B|Dave Jones
+E3|Stockport County|Stockport|The Hatters|Edgeley Park|11500|P B W|W|Dave Jones|B|
 E3|Luton Town|Luton|The Hatters|Kenilworth Road|9900|P W O|N|Lennie Lawrence
 E3|Brentford|Brentford|The Bees|Griffin Park|12800|S R W|K|David Webb
 E3|Bristol City|Bristol City|The Robins|Ashton Gate|21400|P R W|W|Joe Jordan
 E3|Crewe Alexandra|Crewe|The Railwaymen|Gresty Road|6000|P R W|W|Dario Gradi
 E3|Blackpool|Blackpool|The Seasiders|Bloomfield Road|11300|P O W|W|Gary Megson
 E3|Wrexham|Wrexham|The Robins|Racecourse Ground|11900|P R W|W|Brian Flynn
-E3|Burnley|Burnley|The Clarets|Turf Moor|22500|V M L|W|Adrian Heath
+E3|Burnley|Burnley|The Clarets|Turf Moor|22500|V M L|M|Adrian Heath||
 E3|Chesterfield|Chesterfield|The Spireites|Saltergate|8900|P B W|W|John Duncan
 E3|Watford|Watford|The Hornets|Vicarage Road|22000|P Y K|K|Kenny Jackett
-E3|Gillingham|Gillingham|The Gills|Priestfield Stadium|10400|P B W|B|Tony Pulis
-E3|Walsall|Walsall|The Saddlers|Bescot Stadium|9000|P R W|W|Chris Nicholl
+E3|Gillingham|Gillingham|The Gills|Priestfield Stadium|10400|P B W|B|Tony Pulis|W|P R W R W
+E3|Walsall|Walsall|The Saddlers|Bescot Stadium|9000|P R W|K|Chris Nicholl||
 E3|Millwall|Millwall|The Lions|The Den|20100|P N W|W|Jimmy Nicholl
 E3|Preston North End|Preston|The Lilywhites|Deepdale|17000|P W N|N|Gary Peters
 E3|AFC Bournemouth|Bournemouth|The Cherries|Dean Court|10700|S R K|K|Mel Machin
@@ -116,28 +116,28 @@ E5|Bath City|Bath|The Romans|Twerton Park|8900|S K W|K|-
 E5|Bromley|Bromley|The Ravens|Hayes Lane|5000|P W K|K|-
 E5|Altrincham|Altrincham|The Robins|Moss Lane|6100|S R W|K|-
 S1|Rangers|Rangers|The Gers|Ibrox|50500|P B W|W|Walter Smith
-S1|Celtic|Celtic|The Bhoys|Celtic Park|47000|H G W|W|Tommy Burns
-S1|Dundee United|Dundee United|The Terrors|Tannadice|14200|P O K|K|Billy Kirkwood
+S1|Celtic|Celtic|The Bhoys|Celtic Park|47000|H G W|W|Tommy Burns|W|
+S1|Dundee United|Dundee United|The Terrors|Tannadice|14200|P O K|K|Billy Kirkwood|O|P W K W K
 S1|Heart of Midlothian|Hearts|The Jam Tarts|Tynecastle|16600|P M W|W|Jim Jefferies
 S1|Dunfermline Athletic|Dunfermline|The Pars|East End Park|18300|S K W|K|Bert Paton
 S1|Aberdeen|Aberdeen|The Dons|Pittodrie|21600|P R W|R|Roy Aitken
-S1|Kilmarnock|Kilmarnock|Killie|Rugby Park|18100|S B W|B|Alex Totten
+S1|Kilmarnock|Kilmarnock|Killie|Rugby Park|18100|S B W|W|Alex Totten|W|
 S1|Motherwell|Motherwell|The Well|Fir Park|13700|B A M|A|Alex McLeish
 S1|Hibernian|Hibs|The Hibees|Easter Road|16200|V G W|W|Alex Miller
 S1|Raith Rovers|Raith Rovers|Rovers|Stark's Park|10100|P N W|W|Jimmy Thomson
 S2|St Johnstone|St Johnstone|The Saints|McDiarmid Park|10700|P B W|W|Paul Sturrock
 S2|Airdrieonians|Airdrie|The Diamonds|Broadwood|8000|P W R|W|Alex MacDonald
-S2|Dundee|Dundee|The Dee|Dens Park|14200|P N W|W|Jim Duffy
+S2|Dundee|Dundee|The Dee|Dens Park|14200|P N W|W|Jim Duffy|N|
 S2|St Mirren|St Mirren|The Buddies|Love Street|15400|S K W|W|Jimmy Bone
 S2|Falkirk|Falkirk|The Bairns|Brockville|9700|P N W|W|Eamonn Bannon
 S2|Partick Thistle|Partick|The Jags|Firhill|20900|S Y R|K|Murdo MacLeod
 S2|Stirling Albion|Stirling|The Binos|Forthbank|3800|P R W|W|Kevin Drinkell
 S2|Greenock Morton|Morton|The Ton|Cappielow|14300|H B W|W|Allan McGraw
-S2|Clydebank|Clydebank|The Bankies|Boghead|5500|S W R|K|Brian Wright
+S2|Clydebank|Clydebank|The Bankies|Boghead|5500|V W R|W|Brian Wright|W|
 S2|East Fife|East Fife|The Fifers|Bayview|5400|S A K|K|Steve Archibald
 S3|Ayr United|Ayr|The Honest Men|Somerset Park|12200|P W K|K|Gordon Dalziel
 S3|Hamilton Academical|Hamilton|The Accies|Firhill|20900|H R W|W|Iain Munro
-S3|Livingston|Livingston|Livi|Almondvale|6100|P A K|K|Jim Leishman
+S3|Livingston|Livingston|Livi|Almondvale|6100|P K A|K|Jim Leishman|K|P R W R R
 S3|Clyde|Clyde|The Bully Wee|Broadwood|8000|P W R|K|-
 S3|Queen of the South|Queen of South|The Doonhamers|Palmerston Park|8400|P B W|W|Rowan Alexander
 S3|Stenhousemuir|Stenhousemuir|The Warriors|Ochilview|3500|P M W|W|Terry Christie

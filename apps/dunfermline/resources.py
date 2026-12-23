@@ -103,11 +103,11 @@ def paper(t):
 
 
 def resources(rf, r):
-    appres.standard(rf, r, NAME, CREATOR, "1.0",
+    appres.standard(rf, r, NAME, CREATOR, "2.0",
                     "The football of 1996-97 in England and Scotland: pick the team, buy and sell, and keep the board happy. Players' ratings are our own guesses.",
                     [("File", ["New Game…/N", "Open…/O", "-", "Save/S", "Save As…", "-", "Quit/Q"]),
                      ("Pages", ["News/1", "Team/2", "Squad/3", "Training/4", "Games/5", "Tables/6", "Cups/7", "Statistics/8", "Market/9", "Staff", "Money", "Ground", "Clubs", "Manager"]),
-                     ("Match", ["Kick Off/K", "Tactics…/T", "To the End/E", "-", "Slow", "Normal", "Fast", "-", "Sounds"])],
+                     ("Match", ["Kick Off/K", "Tactics…/T", "To the End/E", "-", "Slow", "Normal", "Fast", "-", "Follow the Ball", "Goal Replays", "-", "Sounds"])],
                     icons.dunfermline_app(), (952, 616), 8192,
                     snds=[(200, whistle, 0.45), (201, kick, 0.12), (202, roar, 2.5), (203, groan, 1.3), (204, click, 0.03), (205, cash, 0.6),
                           (206, no, 0.25), (207, clap, 1.6), (208, long_whistle, 1.5), (209, paper, 0.3)],

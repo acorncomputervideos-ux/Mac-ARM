@@ -10,9 +10,11 @@
 
 enum { MN_FILE = 129, MN_PAGE, MN_MATCH };
 enum { F_NEW = 1, F_OPEN, F_SAVE = 4, F_SAVE_AS, F_QUIT = 7 };
-enum { A_KICK = 1, A_BENCH, A_FINISH, A_SLOW = 5, A_SOUND = 9 };
+enum { A_KICK = 1, A_BENCH, A_FINISH, A_SLOW = 5, A_NEAR = 9, A_REPLAY, A_SOUND = 12 };
 static bool has_spec, holding;
 static uint8_t quiet;
+static uint32_t stepped;                /* when things last moved, in ticks */
+static void put_by(void) { uint8_t b = (uint8_t)(quiet | see.whole << 1 | see.no_replay << 2); app_save("Dunfermline Manager", &b, 1); }
 static FSSpec spec;
 static int held_id, held_arg;            /* the button the pointer went down on */
 static int32_t next_v[V_SOUNDS];        /* when it may be heard again */
@@ -142,6 +144,8 @@ static void do_it(int id, int arg)
     if (id != I_GO && id != I_KICK && id != I_DEAL)
         v_sound(V_CLICK);
     act(id, arg);
+    if (id == I_CAMERA)
+        put_by();
 }
 static void over_what(int x, int y)     /* what the pointer is over */
 {
@@ -201,7 +205,7 @@ static void menus(void)
     ABLE(m, A_KICK, on && !see.panel), ABLE(m, A_BENCH, on), ABLE(m, A_FINISH, on && !see.panel);
     for (int i = 0; i < 3; i++)
         CheckItem(m, (int16_t)(A_SLOW + i), see.speed == i + 1);
-    CheckItem(m, A_SOUND, !quiet);
+    CheckItem(m, A_NEAR, !see.whole), CheckItem(m, A_REPLAY, !see.no_replay), CheckItem(m, A_SOUND, !quiet);
 }
 static void command(int menu, int item)
 {
@@ -220,8 +224,12 @@ static void command(int menu, int item)
             see.deal = DEAL_NONE, act(I_NAV, item - 1);
     } else if (menu == MN_MATCH) {
         if (item == A_SOUND)
-            quiet = !quiet, app_save("Dunfermline Manager", &quiet, 1);
-        else if (item >= A_SLOW)
+            quiet = !quiet, put_by();
+        else if (item == A_NEAR)
+            see.whole = !see.whole, put_by();
+        else if (item == A_REPLAY)
+            see.no_replay = !see.no_replay, put_by();
+        else if (item >= A_SLOW && item < A_SLOW + 3)
             see.speed = item - A_SLOW + 1;
         else if (see.screen == S_LIVE && !over)
             item == A_KICK ? act(I_KICK, kicked) : item == A_BENCH ? act(I_PANEL, !see.panel) : act(I_SKIP, 0);
@@ -264,7 +272,12 @@ static void key(int ch, int vk, int mods)
         else if (ch == 0x1e || ch == 0x1f)
             try_(I_DEAL, ch == 0x1e ? 3 : 0);
     } else if (see.screen == S_LIVE) {
-        if (see.panel) {
+        if (see.panel == 2) {
+            if (ch >= '1' && ch <= '4')
+                act(I_TALK, ch - '1');
+            else if (ch == 27 || ret)
+                act(I_TALK, 3);
+        } else if (see.panel) {
             if (ch == 27 || ret || (ch | 32) == 't')
                 act(I_PANEL, 0);
         } else if (over) {
@@ -274,7 +287,9 @@ static void key(int ch, int vk, int mods)
             act(I_KICK, kicked);
         else if ((ch | 32) == 't')
             act(I_PANEL, 1);
-        if (ch >= '1' && ch <= '0' + MIDDLES)
+        if ((ch | 32) == 'c')
+            see.whole = !see.whole, put_by();
+        if (ch >= '1' && ch <= '0' + MIDDLES && !see.panel)
             see.view = ch - '1';
         else if (ch == '+' || ch == '=')
             see.speed = MIN(see.speed + 1, 3);
@@ -302,34 +317,56 @@ static void key(int ch, int vk, int mods)
 }
 
 /* ---- the clock ---- */
-static void tick(void)
+static void put_out(int y0, int y1)     /* those rows of the picture, for the window */
 {
-    see.frame++;
-    if (see.hint_for && --see.hint_for == 0)
-        app_dirty = true;
-    if (see.screen == S_LIVE) {
-        bool was = over;
-        live_tick();
-        if (playing && kicked && ((!over && !paused && !see.panel) || over != was || big_for || bar_flash))
-            app_dirty = true;
-    }
-    if (!holding) {
-        Point p;
-        SetPort(app_win);
-        GetMouse(&p);
-        bool in = p.h >= 0 && p.v >= 0 && p.h < PW && p.v < PH && app_win == FrontWindow();
-        over_what(in ? p.h : -1, p.v);
-    }
-}
-static void draw(void)
-{
-    draw_all();
-    for (int y = 0; y < PH; y++) {
+    for (int y = y0; y < y1; y++) {
         uint32_t *d = cv_px + y * cv->w;
         const uint32_t *s = scr[y];
         for (int x = 0; x < PW; x++)
             d[x] = __builtin_bswap32(s[x]);
     }
+}
+static int32_t what_is_said(void)       /* it differs when more than the pitch must be drawn */
+{
+    return live.minute + 200 * seen_ev + 60000 * lead_ + 1700000 * (big_for / 3 + bar_flash / 4) + 7 * live.half + 31 * nlines + 100000007 * over + 300000007 * see.panel;
+}
+static void tick(void)
+{
+    uint32_t now = TickCount();
+    bool match = see.screen == S_LIVE && playing && kicked && !paused && !over && !see.panel;
+    if (now - stepped >= 3) {           /* twenty times a second */
+        stepped = now - stepped > 9 ? now : stepped + 3;
+        see.frame++;
+        if (see.hint_for && --see.hint_for == 0)
+            app_dirty = true;
+        if (see.screen == S_LIVE) {
+            int32_t was = what_is_said();
+            live_tick();
+            if (what_is_said() != was || (over && (big_for || bar_flash)))
+                app_dirty = true;
+        }
+        if (!holding) {
+            Point p;
+            SetPort(app_win);
+            GetMouse(&p);
+            bool in = p.h >= 0 && p.v >= 0 && p.h < PW && p.v < PH && app_win == FrontWindow();
+            over_what(in ? p.h : -1, p.v);
+        }
+    }
+    match = match && see.view == M_PITCH && !over && !see.panel;
+    app->period = match ? 1 : 3;
+    see.part = match ? (int)MIN((now - stepped) * 256 / 3, 255u) : 255;
+    if (match && !app_dirty) {          /* only the pitch, sixty times a second */
+        Rect r = { VIEW_Y, 0, VIEW_Y + VIEW_H, PW };
+        cv_use(&app_canvas);
+        draw_pitch(), put_out(VIEW_Y, VIEW_Y + VIEW_H);
+        SetPort(app_win);
+        cv_show(&app_canvas, &r, &r);
+    }
+}
+static void draw(void)
+{
+    draw_all(), put_out(0, PH);
 }
 static void start(void)
 {
@@ -342,8 +379,9 @@ static void start(void)
         return;
     }
     v_seed = TickCount() * 2654435761u | 1;
-    if (app_load("Dunfermline Manager", &quiet, 1) != 1)
-        quiet = false;
+    uint8_t kept = 0;
+    if (app_load("Dunfermline Manager", &kept, 1) == 1)
+        quiet = kept & 1, see.whole = kept >> 1 & 1, see.no_replay = kept >> 2 & 1;
     see.screen = S_TITLE;
 }
 static bool closing(void) { return may_leave(); }

@@ -463,7 +463,7 @@ There is no JavaScript. Its start page points to sites
 that are mostly words, such as FrogFind. It works on a real Pi 400
 over Ethernet (0.49.1).
 
-**About This Computer** (Apple menu) is laid out like Mac OS 9's. It
+**About This Computer** (Apple menu) was redrawn for 1.0. It
 shows the version, built-in and unused memory and the processor, then a
 row for Ninefold and each open program with its icon, its memory and a
 bar for how much of it is in use

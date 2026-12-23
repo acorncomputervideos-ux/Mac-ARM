@@ -1,454 +1,1081 @@
 #pragma once
 /*
- * The match as it is seen (docs/DUNFERMLINE.md): a stand full of people, a
- * pitch, and twenty-two little men. match.h says what happened; here a move
- * is made up that ends that way, and played. Along the pitch x goes from 0
- * to 1000, across it y from 0 (the far side) to 1000.
+ * The match as it is seen (docs/DUNFERMLINE.md; made anew for 1.0). match.h
+ * says what happened; here a move is made up that ends that way, and
+ * played. Along the pitch x goes from 0 to 1000, across it y from 0 (the
+ * far side) to 1000; heights are in tenths of a metre: a man is 18, the bar
+ * 24. The men think twenty times a second; each time how things stand is
+ * put by (struct still_), and what is drawn, sixty times a second, lies
+ * between the last two. A replay is the same thing from further back.
  */
 enum { V_WHISTLE, V_KICK, V_ROAR, V_GROAN, V_CLICK, V_CASH, V_NO, V_CLAP, V_LONG, V_PAPER, V_SOUNDS };
 static void v_sound(int id);            /* the program's, or the test's */
 static uint32_t v_seed = 12345;
 static int vr(int n) { v_seed = v_seed * 1664525u + 1013904223u; return n > 0 ? (int)((v_seed >> 10) % (unsigned)n) : 0; }
 
-enum { P_TOP = 125, P_BOTTOM = 243 };
-static void seen(int x, int y, int *sx, int *sy)
-{
-    int v = (y * 750 + y * y / 4) / 1000;       /* nearer is larger */
-    *sy = P_TOP + v * (P_BOTTOM - P_TOP) / 1000;
-    int half = 184 + 46 * v / 1000;
-    *sx = SW_ / 2 + (x - 500) * half / 500;
-}
-struct sprite { int x, y, tx, ty, speed, step; };       /* in eighths; step: how far he has run, for his legs */
-enum { A_PASS, A_RUN, A_SHOT, A_WAIT, A_SHOW };
-struct act { uint8_t kind, side, frames, arc; int8_t who; int16_t x, y, z; };
+enum { U = 64, REFS = 3, STILLS = 200 };  /* U: a man's place is in 64ths; STILLS: so many are kept */
+enum { P_RUN, P_KICK, P_HEAD, P_SLIDE, P_DOWN, P_DIVE, P_UP, P_CARD, P_FLAG, P_HOLD, P_ALAS };
+enum { D_RIGHT, D_LEFT, D_AWAY, D_NEAR };
+struct sprite { int x, y, vx, vy, tx, ty; uint8_t pose, left, step, dir, placed, slow; };  /* left: how long the pose lasts; placed: he goes to tx, ty and waits */
+struct spot { int16_t x, y; uint8_t pose, step, dir, on; };    /* x, y in 16ths */
+struct still_ { struct spot man[2][16], ref[REFS]; int16_t bx, by, bz; int8_t side, who; };
+enum { A_PASS, A_RUN, A_SHOT, A_WAIT, A_SHOW, A_SET, A_FOUL, A_CARD };
+enum { SET_CORNER = 1, SET_FREE, SET_PEN };
+struct act { uint8_t kind, side, set, arc; int8_t who; int16_t x, y, z, frames; };
 static struct {
-    struct sprite man[2][16];
-    int bx, by, bz, fx, fy, fz, tx, ty, tz;     /* the ball, whence and whither */
+    struct sprite man[2][16], ref[REFS];
+    int bx, by, bz, fx, fy, fz;         /* the ball, and whence it was kicked */
+    int lx, ly, tide;                   /* where play has been of late; tide: -64 to 64, who has had it */
     int side, who;                      /* whose it is; who: -1 on its way */
-    struct act act[14]; int nact, at, t;
-    bool ends, party, still;            /* ends: they have changed over; still: waiting for a kick */
-    int party_side, frame;
+    struct act act[16]; int nact, at, t, tell;          /* tell: what happened may be said once this act begins */
+    bool ends, party, dead, hold, hands;        /* ends: they have changed over; dead: the ball waits for a kick; hold: no new pass is begun; hands: a keeper has it; one_way: a shoot-out, all at the same goal */
+    int party_side, frame, want, chaser[2], fouled, one_way, saved;
+    uint16_t on[2];                     /* who has been seen to be on the pitch */
     struct kit kits[2], keeper[2];
-    int full;                           /* of 100: how full the ground is */
+    int game, full, sky;                 /* of 100: how full the ground is */
+    struct still_ past[STILLS]; int npast, goal_at;
+    int replay, replay_end, wipe;       /* in halves of a still; 0: none */
+    int camx, camy;                     /* in 16ths of a dot of the screen */
+    bool camera_set;
 } field;
+enum { SKY_DAY, SKY_NIGHT, SKY_RAIN, SKY_SNOW };
+static const int8_t f_sin[32] = { 0, 12, 24, 36, 45, 53, 59, 63, 64, 63, 59, 53, 45, 36, 24, 12, 0, -12, -24, -36, -45, -53, -59, -63, -64, -63, -59, -53, -45, -36, -24, -12 };
 
 static int way(int k) { return (k == 0) != field.ends ? 1 : -1; }       /* which way side k plays */
 static int fwd(int k, int x) { return way(k) > 0 ? x : 1000 - x; }      /* x for side k: 0 its own goal */
+static int far_(int dx, int dy)         /* how far, as x is measured: the pitch is two thirds as wide as long */
+{
+    dx = ABS(dx), dy = ABS(dy) * 2 / 3;
+    return MAX(dx, dy) + MIN(dx, dy) * 3 / 8;
+}
+static bool is_on(const struct play *g, int k, int i) { return i >= 0 && i < g->s[k].n && (field.on[k] >> i & 1); }
+static bool is_keeper(const struct play *g, int k, int i) { return g->s[k].p[i].role == R_GK && f_on(&g->s[k].p[i]); }
 static void home_of(const struct play *g, int k, int i, int *x, int *y) /* where he belongs, with the ball where it is */
 {
     const struct player *p = &g->s[k].p[i];
     int slot = p->slot < 11 ? p->slot : 0;
     const struct place *q = &f_shape[g->s[k].shape].at[slot];
-    int ball = fwd(k, field.bx / 8), up = p->role == R_GK ? 25 : 70 + q->y * 8 + (ball - 500) * 45 / 100, across = 60 + q->x * 88 / 10;
+    int ball = fwd(k, field.lx / U), side = way(k) > 0 ? field.ly / U : 1000 - field.ly / U, up, across, sway = f_sin[(field.frame / 6 + i * 7 + k * 3) & 31], roll = f_sin[(field.frame / 7 + i * 5 + k * 11) & 31];
     if (p->role != R_GK) {
-        if (g->s[k].bold == 2)
-            up += 40;
-        else if (g->s[k].bold == 0)
-            up -= 35;
-        across += (((way(k) > 0 ? field.by : 8000 - field.by) / 8) - across) / 5;
+        up = 70 + q->y * 8 + (ball - 500) * 48 / 100 + (k ? -field.tide : field.tide) * (p->role == R_FC ? 70 : 45) / 64;
+        up += (g->s[k].bold == 2 ? 40 : g->s[k].bold == 0 ? -35 : 0) + sway / 4;
+        across = 60 + q->x * 88 / 10;
+        across += (side - across) / 5 + roll / 3;
     } else {
-        across = 500 + ((way(k) > 0 ? field.by : 8000 - field.by) / 8 - 500) / 10;
+        up = 16 + lim((ball - 120) / 8, 0, 70), across = 500 + (side - 500) * (ball < 300 ? 9 : 5) / 100;
     }
-    *x = fwd(k, lim(up, 20, 940)), *y = way(k) > 0 ? lim(across, 30, 970) : 1000 - lim(across, 30, 970);
+    *x = fwd(k, lim(up, 12, 930)), *y = way(k) > 0 ? lim(across, 30, 970) : 1000 - lim(across, 30, 970);
 }
-static void line_up(const struct play *g, bool at_once)
+static void stand(struct sprite *s, int x, int y) { s->x = s->tx = x * U, s->y = s->ty = y * U, s->vx = s->vy = 0, s->pose = P_RUN, s->left = 0; }
+static void place(struct sprite *s, int x, int y) { s->tx = x * U, s->ty = y * U, s->placed = 1; }
+static void strike(struct sprite *s, int pose, int frames) { s->pose = (uint8_t)pose, s->left = (uint8_t)frames; }
+static void keep_still(const struct play *g);
+static void line_up(const struct play *g, int first)    /* for the kick-off, which is side first's */
 {
-    for (int k = 0; k < 2; k++)
-        for (int i = 0; i < 16; i++) {
+    memset(field.man, 0, sizeof field.man), memset(field.ref, 0, sizeof field.ref);
+    field.bx = field.by = field.lx = field.ly = 500 * U, field.bz = field.tide = 0, field.nact = field.at = field.t = 0;
+    field.party = field.dead = field.hands = field.hold = false, field.who = -1, field.side = field.want = first, field.camera_set = false;
+    int n = 0;
+    for (int k = 0; k < 2; k++) {
+        field.on[k] = 0;
+        for (int i = 0; i < g->s[k].n; i++) {
             struct sprite *s = &field.man[k][i];
             int x, y;
+            if (!f_on(&g->s[k].p[i]))
+                continue;
+            field.on[k] |= (uint16_t)(1 << i);
             home_of(g, k, i, &x, &y);
             int half = fwd(k, x);       /* everybody in his own half */
-            x = fwd(k, half > 480 ? 480 - (half - 480) / 6 : half * 9 / 10);
-            s->tx = x * 8, s->ty = y * 8, s->speed = 40;
-            if (at_once)
-                s->x = s->tx, s->y = s->ty;
+            half = half > 470 ? 470 - (half - 470) / 5 : half * 95 / 100;
+            if (k != first && far_(half - 500, y - 500) < 95)
+                half = 400;
+            if (k == first && g->s[k].p[i].role == R_FC && n < 2) {
+                half = n ? 485 : 492, y = n ? 560 : 497;
+                if (!n)
+                    field.who = i;
+                n++;
+            }
+            stand(s, fwd(k, half), y), s->dir = way(k) > 0 ? D_RIGHT : D_LEFT;
         }
+    }
+    for (int i = 0; field.who < 0 && i < g->s[first].n; i++)
+        if (f_on(&g->s[first].p[i]) && g->s[first].p[i].role != R_GK)
+            field.who = i, stand(&field.man[first][i], fwd(first, 492), 497);
+    stand(&field.ref[0], 455, 610), stand(&field.ref[1], 620, -14), stand(&field.ref[2], 380, 1016);
+    field.ref[1].dir = D_NEAR, field.ref[2].dir = D_AWAY;
+    keep_still(g), keep_still(g);
 }
 static void field_new(const struct play *g)
 {
     memset(&field, 0, sizeof field);
-    field.bx = field.by = 4000, field.who = -1;
+    field.game = g->game;
     field.kits[0] = kit_of(g->s[0].club), field.kits[1] = change_of(g->s[1].club, field.kits[0]);
-    field.keeper[0] = (struct kit){ 0, 8, 8, 5 }, field.keeper[1] = (struct kit){ 0, 6, 6, 5 };
+    field.keeper[0] = (struct kit){ 0, 8, 8, 5, 0 }, field.keeper[1] = (struct kit){ 0, 6, 6, 5, 0 };
     for (int k = 0; k < 2; k++)
         if (near_(field.kits[0].c1, field.keeper[k].c1) > 4 || near_(field.kits[1].c1, field.keeper[k].c1) > 4)
             field.keeper[k].c1 = field.keeper[k].c2 = k ? 11 : 10;
     const struct game *f = &W.game[g->game];
-    int holds = f->flags & G_NEUTRAL ? 6000 : W.club[f->home].holds * 10;
+    int holds = f->flags & G_NEUTRAL ? 6000 : W.club[f->home].holds * 10, y, m, d, day = f_slot_day(f->slot), luck = (int)(speck(g->game + 17 * W.year, f->slot) % 100);
     field.full = lim(g->gate * 100 / MAX(holds, 1), 4, 100);
-    line_up(g, true);
+    f_date(day, &y, &m, &d);
+    bool winter = m == 12 || m <= 2, wet = winter || m == 3 || m >= 10;         /* 1 January 1940 was a Monday */
+    field.sky = winter && luck < 11 ? SKY_SNOW : luck < (wet ? 42 : 15) ? SKY_RAIN : day % 7 < 5 ? SKY_NIGHT : SKY_DAY;
+    line_up(g, vr(2));
 }
-static void add_act(int kind, int side, int who, int x, int y, int z, int frames, int arc)
-{
-    if (field.nact < 14)
-        field.act[field.nact++] = (struct act){ (uint8_t)kind, (uint8_t)side, (uint8_t)MAX(frames, 1), (uint8_t)arc, (int8_t)who, (int16_t)x, (int16_t)y, (int16_t)z };
-}
+static const char *weather(void) { return field.sky == SKY_SNOW ? "Snow" : field.sky == SKY_RAIN ? "Rain" : field.sky == SKY_NIGHT ? "A clear night" : "Dry"; }
 static bool field_busy(void) { return field.at < field.nact; }
 static int somebody(const struct play *g, int k, int from, int to, int but)     /* on the pitch, with a role between those */
 {
     int n = 0, pick = -1;
     for (int i = 0; i < g->s[k].n; i++)
-        if (f_on(&g->s[k].p[i]) && i != but && g->s[k].p[i].role >= from && g->s[k].p[i].role <= to && vr(++n) == 0)
+        if (f_on(&g->s[k].p[i]) && is_on(g, k, i) && i != but && g->s[k].p[i].role >= from && g->s[k].p[i].role <= to && vr(++n) == 0)
             pick = i;
     return pick;
 }
-static void pass_to(const struct play *g, int k, int i, int x, int y, int arc)
+static int nearest(const struct play *g, int k, int x, int y, int but)  /* of side k's men to x, y (in 64ths); not the keeper */
 {
-    (void)g;
-    int n = field.nact, fx = field.bx / 8, fy = field.by / 8;
-    if (n)
-        fx = field.act[n - 1].x, fy = field.act[n - 1].y;
-    int d = MAX(ABS(fx - x), ABS(fy - y) * 2 / 3);
-    add_act(A_PASS, k, i, x, y, 0, lim(d / (arc ? 26 : 30), 5, 22), arc);
+    int best = -1, v = 1 << 30;
+    for (int i = 0; i < g->s[k].n; i++) {
+        const struct sprite *s = &field.man[k][i];
+        if (i == but || !is_on(g, k, i) || !f_on(&g->s[k].p[i]) || g->s[k].p[i].role == R_GK || s->pose == P_DOWN)
+            continue;
+        int d = far_(s->x - x, s->y - y);
+        if (d < v)
+            v = d, best = i;
+    }
+    return best;
 }
-static void field_idle(const struct play *g, int k)     /* the ball goes about in midfield */
+
+/* ---- making up a move: acts one after another, each with time enough for those in it to get there ---- */
+static struct act *add_act(int kind, int side, int who, int x, int y, int z, int frames, int arc)
 {
-    if (field_busy())
+    static struct act none;
+    struct act *a = field.nact < 16 ? &field.act[field.nact++] : &none;
+    *a = (struct act){ (uint8_t)kind, (uint8_t)side, 0, (uint8_t)arc, (int8_t)who, (int16_t)x, (int16_t)y, (int16_t)z, (int16_t)MAX(frames, 1) };
+    return a;
+}
+static void pass_to(int k, int i, int x, int y, int z, int arc)
+{
+    int fx = field.bx / U, fy = field.by / U, all = 0, mx = field.man[k][MAX(i, 0)].x / U, my = field.man[k][MAX(i, 0)].y / U, from = 0, holder = field.who, side = field.side;
+    for (int n = field.at; n < field.nact; n++) {
+        const struct act *a = &field.act[n];
+        all += a->frames, fx = a->x, fy = a->y;
+        if (a->kind == A_PASS || a->kind == A_RUN)
+            holder = a->who, side = a->side;
+        if (a->who == i && a->side == k)
+            mx = a->x, my = a->y, from = all;
+    }
+    int d = far_(fx - x, fy - y), frames = lim(d / (arc > 30 ? 15 : 17), 5, 34), need = i < 0 ? 0 : far_(mx - x, my - y) / 6 + 2, slack = all - from + frames;
+    if (need > slack) {                 /* whoever has it takes it on a little, and waits for the run */
+        int pad = MIN(need - slack, 40);
+        struct act *last = field.nact ? &field.act[field.nact - 1] : 0;
+        if (last && (last->kind == A_RUN || last->kind == A_WAIT))
+            last->frames = (int16_t)(last->frames + pad);
+        else if (holder >= 0 && !field.dead)
+            add_act(A_RUN, side, holder, lim(fx + way(side) * pad * 2, 30, 970), lim(fy + (fy < 500 ? pad : -pad), 30, 970), 0, pad, 0);
+        else
+            add_act(A_WAIT, side, holder, fx, fy, 0, pad, 0);
+    }
+    add_act(A_PASS, k, i, x, y, z, frames, arc);
+}
+static void run_to(int k, int i, int x, int y)
+{
+    int n = field.nact, fx = n ? field.act[n - 1].x : field.bx / U, fy = n ? field.act[n - 1].y : field.by / U;
+    add_act(A_RUN, k, i, x, y, 0, far_(fx - x, fy - y) / 5 + 2, 0);
+}
+static void field_idle(const struct play *g)    /* the ball goes about; field.want: who should have it */
+{
+    if (field_busy() || field.dead || field.party || field.hold)
         return;
     field.nact = field.at = field.t = 0;
-    int i = somebody(g, k, R_DR, R_FC, field.side == k ? field.who : -1), x, y;
-    if (i < 0)
+    int k = field.side, h = field.who;
+    if (h < 0 || !is_on(g, k, h) || !f_on(&g->s[k].p[h])) {     /* nobody's: the nearest */
+        k = field.want, h = nearest(g, k, field.bx, field.by, -1);
+        if (h >= 0)
+            pass_to(k, h, lim((field.bx + field.man[k][h].x) / 2 / U, 20, 980), lim((field.by + field.man[k][h].y) / 2 / U, 20, 980), 0, 0);
         return;
-    home_of(g, k, i, &x, &y);
-    x = lim(x + vr(80) - 40, 60, 940), y = lim(y + vr(80) - 40, 40, 960);
-    pass_to(g, k, i, x, y, vr(4) ? 0 : 60);
-    if (vr(2))
-        add_act(A_RUN, k, i, lim(x + way(k) * (30 + vr(60)), 60, 940), lim(y + vr(80) - 40, 40, 960), 0, 10 + vr(6), 0);
+    }
+    const struct sprite *s = &field.man[k][h];
+    int x = s->x / U, y = s->y / U;
+    if (g->s[k].p[h].role == R_GK) {    /* the keeper clears it */
+        int to = somebody(g, field.want, R_MR, R_FC, h);
+        if (to < 0)
+            return;
+        add_act(A_RUN, k, h, fwd(k, 70), y, 0, 14, 0);
+        pass_to(field.want, to, fwd(k, 480 + vr(140)), 250 + vr(500), 0, 90);
+        return;
+    }
+    if (field.want != k) {              /* it is lost: a tackle, or a pass that somebody reads */
+        int o = nearest(g, !k, s->x, s->y, -1);
+        if (o < 0)
+            return;
+        const struct sprite *q = &field.man[!k][o];
+        if (far_(q->x - s->x, q->y - s->y) < 90 * U && vr(3)) {
+            run_to(k, h, lim(x + way(k) * 20, 30, 970), y);
+            add_act(A_PASS, !k, o, lim(x + way(k) * 34, 30, 970), lim(y + vr(60) - 30, 30, 970), 0, 6, 0)->set = 1;
+        } else {
+            pass_to(!k, o, lim((q->x / U * 3 + x) / 4, 30, 970), lim((q->y / U * 3 + y) / 4, 30, 970), 0, 0);
+        }
+        return;
+    }
+    if (vr(5)) {
+        int step = 24 + vr(50), nx = fwd(k, lim(fwd(k, x) + step, 60, 800));
+        run_to(k, h, nx, lim(y + vr(120) - 60, 50, 950));
+        x = field.act[0].x, y = field.act[0].y;
+    }
+    int best = -1, v = -1000;
+    for (int i = 0; i < g->s[k].n; i++) {
+        const struct sprite *q = &field.man[k][i];
+        if (i == h || !is_on(g, k, i) || !f_on(&g->s[k].p[i]) || (g->s[k].p[i].role == R_GK && vr(12)))
+            continue;
+        int d = far_(q->x / U - x, q->y / U - y), up = fwd(k, q->x / U) - fwd(k, x), w = vr(110) - ABS(d - 170) / 3 + lim(up, -120, 120) / 3;
+        if (d > 80 && d < 480 && w > v)
+            v = w, best = i;
+    }
+    if (best < 0)
+        return;
+    const struct sprite *q = &field.man[k][best];
+    int d = far_(q->x / U - x, q->y / U - y), lead = MIN(d / 17, 16);
+    pass_to(k, best, lim((q->x + q->vx * lead) / U + way(k) * 14, 30, 970), lim((q->y + q->vy * lead) / U, 30, 970), 0, d > 300 ? 70 : vr(6) ? 0 : 30);
+}
+static bool on_spot(const struct event *e) { return e->kind == EV_PEN_GOAL || e->kind == EV_PEN_MISS || e->kind == EV_SHOOT_IN || e->kind == EV_SHOOT_OUT; }
+static void arrange(const struct play *g, const struct act *a)  /* everybody to his place for a corner, a free kick, a penalty */
+{
+    int k = a->side, w = field.one_way ? field.one_way : way(k), n[2] = { 0, 0 };
+#define X_(v) (w > 0 ? (v) : 1000 - (v))
+    for (int j = 0; j < 2; j++)
+        for (int i = 0; i < g->s[j].n; i++) {
+            struct sprite *s = &field.man[j][i];
+            int role = g->s[j].p[i].role, c = n[j];
+            if (!is_on(g, j, i))
+                continue;
+            if (role == R_GK && f_on(&g->s[j].p[i])) {
+                j == k ? place(s, X_(field.one_way ? 960 : 180), field.one_way ? 780 : 500) : place(s, X_(990), 500);
+                continue;
+            }
+            n[j]++;
+            if (a->set == SET_PEN && field.one_way)       /* shoot-out: they wait in the middle */
+                place(s, X_(c % 2 ? 505 : 485) + c * 4, (j ? 240 : 560) + c * 22);
+            else if (a->set == SET_PEN)
+                place(s, X_(790 - (c * 5 + j * 3) % 7 * 7), 190 + (c * 2 + j) * 28);
+            else if (a->set == SET_CORNER) {
+                if (j == k ? c < 6 : c < 8)
+                    place(s, X_((j == k ? 895 : 935) + (c * 7 + j * 4) % 9 * 5), 350 + (c * 5 + j * 2) % 9 * 36);
+                else
+                    place(s, X_(j == k ? 640 + c * 6 : 700), 200 + c * 60);
+            } else if (j != k && c < 4)                 /* the wall */
+                place(s, a->x + w * 82, a->y + (500 - a->y) / 3 - 42 + 27 * c);
+            else
+                place(s, X_((j == k ? 850 : 880) + (c * 7) % 5 * 8), 230 + (c * 5 + j * 3) % 11 * 52);
+        }
+    if (a->who >= 0)
+        place(&field.man[k][a->who], a->x - w * (a->set == SET_CORNER ? -4 : 46), a->y + (a->set == SET_CORNER ? (a->y > 500 ? 26 : -26) : 12));
+    place(&field.ref[0], X_(a->set == SET_FREE ? 770 : 860), a->y > 500 ? 330 : 690);
+#undef X_
 }
 static void field_move(const struct play *g, const struct event *e)     /* a move that ends as e says */
 {
-    int k = e->side, w = way(k), goal = w > 0 ? 1000 : 0, who = e->who, help = e->who2;
-    bool pen = e->kind == EV_PEN_GOAL || e->kind == EV_PEN_MISS || e->kind == EV_SHOOT_IN || e->kind == EV_SHOOT_OUT, in = e->kind == EV_GOAL || e->kind == EV_PEN_GOAL || e->kind == EV_SHOOT_IN;
+    int k = e->side, who = e->who, help = e->who2;
+    bool pen = on_spot(e), in = e->kind == EV_GOAL || e->kind == EV_PEN_GOAL || e->kind == EV_SHOOT_IN;
     if (who < 0)
         return;
-    if (e->kind == EV_SAVE || e->kind == EV_BLOCK || pen)
+    field.one_way = e->kind == EV_SHOOT_IN || e->kind == EV_SHOOT_OUT ? 1 : 0;
+    int w = field.one_way ? field.one_way : way(k), goal = w > 0 ? 1000 : 0;
+    if (e->kind == EV_SAVE || e->kind == EV_BLOCK || pen || (help >= 0 && !is_on(g, k, help)))
         help = -1;
-    field.nact = field.at = field.t = 0;
+    field.nact = field.at = field.t = 0, field.hands = false;
 #define X_(v) (w > 0 ? (v) : 1000 - (v))
-    int side = vr(2), sx = 880, sy = 420 + vr(160), wing = side ? 910 : 90;
+    int side = vr(2), sx = 880, sy = 420 + vr(160), wing = side ? 920 : 80;
+    bool header = false;
+    if (field.who < 0 && !field.dead)
+        field.who = nearest(g, field.side, field.bx, field.by, -1);
     if (pen) {
-        field.still = true;
-        field.bx = X_(890) * 8, field.by = 4000, field.bz = 0, field.who = -1;
-        for (int j = 0; j < 2; j++)
-            for (int i = 0; i < 16; i++) {
-                struct sprite *s = &field.man[j][i];
-                bool keeper = j != k && g->s[j].p[i].role == R_GK;
-                s->tx = X_(keeper ? 992 : 770 + (i * 7 + j * 3) % 12 * 3) * 8, s->ty = (keeper ? 500 : 180 + (i * 2 + j) * 20) * 8, s->speed = 100;
-            }
-        field.man[k][who].tx = X_(860) * 8, field.man[k][who].ty = 4000;
-        add_act(A_WAIT, k, who, X_(890), 500, 0, 26, 0);
+        field.dead = true, field.who = who, field.side = k;
+        field.bx = X_(890) * U, field.by = 500 * U, field.bz = 0;
+        if (field.one_way)                /* he has walked up already */
+            stand(&field.man[k][who], X_(800), 500), keep_still(g);
+        add_act(A_SET, k, who, X_(890), 500, 0, field.one_way ? 24 : 40, 0)->set = SET_PEN;
+        add_act(A_RUN, k, who, X_(882), 505, 0, 10, 0);
         sx = 890, sy = 500;
     } else if (e->how == H_CORNER) {
-        int c = help >= 0 ? help : somebody(g, k, R_MR, R_MC, who);
-        field.still = true;
-        field.bx = X_(996) * 8, field.by = (side ? 996 : 4) * 8, field.who = -1;
-        for (int j = 0; j < 2; j++)
-            for (int i = 0; i < g->s[j].n; i++)
-                if (g->s[j].p[i].role != R_GK && i % 4) {
-                    struct sprite *s = &field.man[j][i];
-                    s->tx = X_(880 + vr(90)) * 8, s->ty = (330 + vr(340)) * 8, s->speed = 90;
-                }
-        if (c >= 0)
-            field.man[k][c].tx = X_(998) * 8, field.man[k][c].ty = (side ? 1000 : 0) * 8, field.man[k][c].speed = 130;
-        add_act(A_WAIT, k, c, X_(996), side ? 996 : 4, 0, 24, 0);
-        sx = 935, sy = 440 + vr(120);
-        pass_to(g, k, who, X_(sx), sy, 150);
+        int c = help >= 0 ? help : somebody(g, k, R_MR, R_MC, who), y = side ? 994 : 6;
+        if (c < 0)
+            c = who;
+        pass_to(k, c, X_(840), side ? 860 : 140, 0, 30);
+        run_to(k, c, X_(925), side ? 890 : 110);
+        add_act(A_SHOT, !k, -2, X_(1022), side ? 800 : 200, 4, 9, 10);          /* put behind */
+        add_act(A_PASS, k, -1, X_(996), y, 0, 20, 0);
+        add_act(A_SET, k, c, X_(996), y, 0, 30, 0)->set = SET_CORNER;
+        sx = 935, sy = 430 + vr(140), header = true;
+        add_act(A_PASS, k, who, X_(sx), sy, 19, 22, 75);
     } else if (e->how == H_FREE) {
-        sx = 790, sy = 330 + vr(340);
-        field.still = true;
-        field.bx = X_(sx) * 8, field.by = sy * 8, field.who = -1;
-        for (int i = 0, n = 0; i < g->s[!k].n; i++)     /* the wall */
-            if (f_on(&g->s[!k].p[i]) && g->s[!k].p[i].role != R_GK && n < 4)
-                field.man[!k][i].tx = X_(870) * 8, field.man[!k][i].ty = (sy + (500 - sy) / 3 - 40 + 26 * n++) * 8, field.man[!k][i].speed = 90;
-        field.man[k][who].tx = X_(sx - 40) * 8, field.man[k][who].ty = sy * 8, field.man[k][who].speed = 110;
-        add_act(A_WAIT, k, who, X_(sx), sy, 0, 28, 0);
+        int v = help >= 0 ? help : somebody(g, k, R_MR, R_FC, who);
+        sx = 780, sy = 330 + vr(340);
+        if (v < 0)
+            v = who;
+        pass_to(k, v, X_(sx - 70), sy, 0, 0);
+        run_to(k, v, X_(sx), sy);
+        add_act(A_FOUL, k, v, X_(sx), sy, 0, 26, 0);
+        add_act(A_SET, k, who, X_(sx), sy, 0, 36, 0)->set = SET_FREE;
+        add_act(A_RUN, k, who, X_(sx - 8), sy + 4, 0, 10, 0);
     } else {
         int m = somebody(g, k, R_DR, R_MC, who);
         if (m >= 0 && m != help)
-            pass_to(g, k, m, X_(430 + vr(120)), 250 + vr(500), 0);
+            pass_to(k, m, X_(440 + vr(120)), 250 + vr(500), 0, 0), run_to(k, m, X_(580 + vr(40)), 300 + vr(400));
         switch (e->how) {
         case H_CROSS:
-            sx = 930, sy = 430 + vr(140);
-            if (help >= 0) {
-                pass_to(g, k, help, X_(700), wing, 40);
-                add_act(A_RUN, k, help, X_(890), wing, 0, 14, 0);
-            } else {
-                pass_to(g, k, m >= 0 ? m : who, X_(880), wing, 40);
-            }
-            pass_to(g, k, who, X_(sx), sy, 130);
+            sx = 925, sy = 430 + vr(140), header = true;
+            if (help < 0)
+                help = m >= 0 ? m : who;
+            pass_to(k, help, X_(730), wing, 0, 40);
+            run_to(k, help, X_(895), wing);
+            pass_to(k, who, X_(sx), sy, 19, 65);
             break;
         case H_DRIBBLE:
-            pass_to(g, k, who, X_(660), side ? 700 : 300, 0);
-            add_act(A_RUN, k, who, X_(760), side ? 560 : 430, 0, 9, 0);
-            add_act(A_RUN, k, who, X_(810), side ? 640 : 350, 0, 6, 0);
-            sx = 880, sy = side ? 570 : 430;
-            add_act(A_RUN, k, who, X_(sx), sy, 0, 8, 0);
+            pass_to(k, who, X_(640), side ? 700 : 300, 0, 0);
+            run_to(k, who, X_(730), side ? 580 : 420), run_to(k, who, X_(790), side ? 670 : 330), run_to(k, who, X_(840), side ? 590 : 410);
+            sx = 878, sy = side ? 540 : 460;
+            run_to(k, who, X_(sx), sy);
             break;
         case H_LONG:
             sx = 740 + vr(40), sy = 300 + vr(400);
-            pass_to(g, k, who, X_(sx), sy, 0);
+            pass_to(k, who, X_(sx - 45), sy, 0, 0);
+            run_to(k, who, X_(sx), sy);
             break;
         case H_SCRAMBLE:
-            sx = 955, sy = 450 + vr(100);
-            pass_to(g, k, help >= 0 ? help : who, X_(840), side ? 700 : 300, 0);
-            pass_to(g, k, who, X_(930), 500 + (side ? 80 : -80), 30);
-            pass_to(g, k, who, X_(sx), sy, 0);
+            sx = 952, sy = 450 + vr(100);
+            pass_to(k, help >= 0 ? help : who, X_(840), side ? 760 : 240, 0, 0);
+            pass_to(k, who, X_(925), 500 + (side ? 70 : -70), 0, 24);
+            run_to(k, who, X_(sx), sy);
             break;
         default:
             if (help >= 0)
-                pass_to(g, k, help, X_(640), 300 + vr(400), 0);
-            pass_to(g, k, who, X_(830), sy, 0);
-            add_act(A_RUN, k, who, X_(sx), sy, 0, 6, 0);
+                pass_to(k, help, X_(650), 300 + vr(400), 0, 0), run_to(k, help, X_(700), 380 + vr(240));
+            pass_to(k, who, X_(815), sy, 0, 0);
+            run_to(k, who, X_(sx), sy);
             break;
         }
     }
     /* the end of it */
-    if (e->kind == EV_OFFSIDE) {
-        field.nact = MAX(field.nact - 1, 1);
+    if (e->kind == EV_OFFSIDE) {        /* the flag, as the ball reaches him */
+        while (field.nact > 1 && field.act[field.nact - 1].kind != A_PASS)
+            field.nact--;
+        field.tell = field.nact;
+        const struct act a = field.act[field.nact - 1];
+        add_act(A_WAIT, k, who, a.x, a.y, 0, 34, 0)->set = 9;
         return;
     }
-    int far = goal == 1000 ? 1 : -1, y = in ? (vr(2) ? 456 + vr(18) : 526 + vr(18)) : 470 + vr(60), fr = lim((1000 - sx) / 32, 5, 11);
+    int out = w, y = in ? (vr(2) ? 458 + vr(16) : 526 + vr(16)) : 474 + vr(52), fr = lim((1000 - sx) / 17, 5, 15), z = header ? 4 + vr(12) : 1 + vr(19);
+    if (header)
+        fr += 2;
+    field.tell = field.nact + 1, field.saved = 0;
     if (in) {
-        add_act(A_SHOT, k, who, goal + far * 14, y, vr(16), fr, 0);
-        add_act(A_SHOW, k, who, goal + far * 14, y, 0, 40, 0);
+        add_act(A_SHOT, k, who, goal + out * 13, y, z, fr, e->how == H_FREE ? 26 : 0);
+        add_act(A_SHOW, k, who, goal + out * 13, y, 0, field.one_way ? 26 : 74, 0);
     } else if (e->kind == EV_SAVE || e->kind == EV_PEN_MISS || e->kind == EV_SHOOT_OUT) {
-        add_act(A_SHOT, k, who, goal - far * 12, y, vr(10), fr, 0);
-        add_act(A_WAIT, !k, f_keeper(&g->s[!k]), goal - far * 12, y, 0, 14, 0);
+        field.saved = 1;
+        add_act(A_SHOT, k, who, goal - out * 14, y, z / 2 + 3, fr, e->how == H_FREE ? 26 : 0);
+        add_act(A_WAIT, !k, f_keeper(&g->s[!k]), goal - out * 14, y, 9, 28, 0)->set = 8;
     } else if (e->kind == EV_POST) {
-        add_act(A_SHOT, k, who, goal, vr(2) ? 446 : 554, 6, fr, 0);
-        add_act(A_SHOT, !k, -2, goal - far * 130, 300 + vr(400), 0, 10, 0);
-        add_act(A_WAIT, !k, -1, goal - far * 130, 500, 0, 8, 0);
+        int d = nearest(g, !k, X_(880) * U, 500 * U, -1);
+        add_act(A_SHOT, k, who, goal, vr(2) ? 446 : 554, 6 + vr(14), fr, 0);
+        add_act(A_SHOT, !k, -2, goal - out * 90, 400 + vr(200), 0, 10, 14);
+        add_act(A_PASS, !k, d, goal - out * 150, 300 + vr(400), 0, 12, 0);
     } else if (e->kind == EV_BLOCK) {
-        int mx = X_((sx + 1000) / 2 - 20), my = (sy + 500) / 2;
-        if (e->who2 >= 0) {
-            field.man[!k][e->who2].tx = mx * 8, field.man[!k][e->who2].ty = my * 8, field.man[!k][e->who2].speed = 90;
-        }
-        add_act(A_SHOT, k, who, mx, my, 0, 4, 0);
-        add_act(A_SHOT, !k, -2, X_(700), vr(2) ? 40 : 960, 0, 12, 50);
+        int mx = X_((sx + 1000) / 2 - 20), my = (sy + 500) / 2, d = e->who2 >= 0 && is_on(g, !k, e->who2) ? e->who2 : nearest(g, !k, mx * U, my * U, -1);
+        if (d >= 0)
+            place(&field.man[!k][d], mx, my);
+        add_act(A_SHOT, k, who, mx - out * 6, my, 3, 6, 0)->set = (uint8_t)(d + 1);
+        add_act(A_SHOT, !k, -2, X_(760), vr(2) ? 200 : 800, 0, 16, 46);
     } else {
         bool over = vr(2);
-        add_act(A_SHOT, k, who, goal + far * 40, over ? 480 + vr(40) : vr(2) ? 360 + vr(50) : 590 + vr(50), over ? 44 : 6, fr + 1, 0);
-        add_act(A_WAIT, !k, -1, goal + far * 40, 500, 0, 12, 0);
+        add_act(A_SHOT, k, who, goal + out * 46, over ? 470 + vr(60) : vr(2) ? 370 + vr(50) : 580 + vr(50), over ? 38 + vr(20) : 3, fr + 2, 0);
+        add_act(A_WAIT, !k, -1, goal + out * 46, 500, 0, 24, 0)->set = 7;
+        add_act(A_PASS, !k, f_keeper(&g->s[!k]), X_(955), 520, 0, 16, 20);      /* thrown back for the goal kick */
     }
 #undef X_
 }
-static void walk(struct sprite *s)
+static void field_foul(const struct play *g, const struct event *e)     /* a yellow card, a red one, or somebody hurt */
 {
-    int dx = s->tx - s->x, dy = s->ty - s->y, d = MAX(ABS(dx), ABS(dy)) + MIN(ABS(dx), ABS(dy)) / 2;
-    if (d <= s->speed || !d) {
-        s->x = s->tx, s->y = s->ty, s->step = d ? s->step + 1 : 0;
+    int k = e->kind == EV_HURT ? !e->side : e->side, i = e->kind == EV_HURT ? e->who2 : e->who, v = e->kind == EV_HURT ? e->who : -1, x, y;
+    field.nact = field.at = field.t = 0, field.hands = false, field.one_way = 0;
+    if (v < 0 || !is_on(g, !k, v))
+        v = field.side != k && field.who >= 0 && !is_keeper(g, !k, field.who) ? field.who : nearest(g, !k, field.bx, field.by, -1);
+    if (i < 0 || v < 0 || !is_on(g, k, i))
+        return;
+    x = lim(field.man[!k][v].x / U, 90, 910), y = lim(field.man[!k][v].y / U, 90, 910);
+    if (field.who != v || field.side == k)
+        pass_to(!k, v, x, y, 0, 0);
+    int need = far_(field.man[k][i].x / U - x, field.man[k][i].y / U - y) / 6 + 4, have = field.nact ? field.act[field.nact - 1].frames : 0;
+    add_act(A_RUN, !k, v, lim(x + way(!k) * 40, 60, 940), y, 0, lim(need - have, 10, 60), 0);
+    x = field.act[field.nact - 1].x;
+    add_act(A_FOUL, !k, v, x, y, 0, 24, 0)->set = (uint8_t)(i + 1);
+    field.tell = field.nact;
+    add_act(A_CARD, k, i, x, y, 0, e->kind == EV_HURT ? 34 : 40, 0)->set = e->kind == EV_HURT ? 0 : e->kind == EV_RED ? 2 : 1;
+}
+static void field_award(int k, int who)     /* he is brought down in the area */
+{
+    field.nact = field.at = field.t = 0, field.hands = false, field.one_way = 0;
+    pass_to(k, who, fwd(k, 800), 440 + vr(120), 0, 0), run_to(k, who, fwd(k, 885), 420 + vr(160));
+    const struct act a = field.act[field.nact - 1];
+    field.tell = field.nact, add_act(A_FOUL, k, who, a.x, a.y, 0, 34, 0);
+}
+static void field_sync(const struct play *g)    /* those on the pitch are those who are playing */
+{
+    for (int k = 0; k < 2; k++)
+        for (int i = 0; i < 16; i++) {
+            bool on = i < g->s[k].n && f_on(&g->s[k].p[i]);
+            if (on && !(field.on[k] >> i & 1))
+                stand(&field.man[k][i], k ? 515 : 485, -18);
+            field.on[k] = (uint16_t)((field.on[k] & ~(1 << i)) | on << i);
+        }
+}
+static void field_over(const struct play *g)    /* whatever it was is over: the ball is somebody's */
+{
+    field.party = field.dead = field.hold = false, field.one_way = 0, field.nact = field.at = field.t = 0;
+    for (int k = 0; k < 2; k++)
+        for (int i = 0; i < 16; i++)
+            field.man[k][i].placed = 0;
+    field_sync(g);
+    field.ref[0].placed = 0;
+}
+static void field_change(const struct play *g, int k, int on, int off)  /* one off, one on, by the halfway line */
+{
+    (void)g;
+    if (on < 0 || off < 0)
+        return;
+    if (!(field.on[k] >> on & 1))
+        stand(&field.man[k][on], k ? 515 : 485, -18), field.man[k][on].dir = D_NEAR;
+    field.on[k] = (uint16_t)((field.on[k] | 1 << on) & ~(1 << off));
+    if (field.side == k && field.who == off)
+        field.who = on;
+}
+
+/* ---- a twentieth of a second ---- */
+static void go(struct sprite *s, int vx, int vy)        /* he can't turn on the spot */
+{
+    s->vx += (vx - s->vx) * 3 / 8, s->vy += (vy - s->vy) * 3 / 8;
+    if (ABS(vx - s->vx) < 6)
+        s->vx = vx;
+    if (ABS(vy - s->vy) < 6)
+        s->vy = vy;
+}
+static void towards(struct sprite *s, int tx, int ty, int most) /* and slows down as he gets there */
+{
+    int dx = tx - s->x, dy = ty - s->y, d = far_(dx, dy), v = MIN(most, d / 6);
+    if (d < (s->slow ? 26 * U : 7 * U)) {
+        s->slow = 1, go(s, 0, 0);
         return;
     }
-    s->x += dx * s->speed / d, s->y += dy * s->speed / d, s->step++;
+    s->slow = 0, go(s, dx * v / d, dy * v / d);
+}
+static void moved(struct sprite *s)
+{
+    if (s->left && --s->left == 0)
+        s->pose = P_RUN;
+    if (s->pose == P_DOWN || s->pose == P_SLIDE)
+        s->vx = s->vx * 13 / 16, s->vy = s->vy * 13 / 16;
+    s->x += s->vx, s->y += s->vy;
+    int v = far_(s->vx, s->vy);
+    s->step = v < 12 ? 0 : (uint8_t)(s->step + v * 256 / (30 * U));
+    if (v > 50 && s->pose != P_DOWN) {
+        int ax = ABS(s->vx), ay = ABS(s->vy) / 3;
+        if (ax * 4 > ay * 5)
+            s->dir = s->vx > 0 ? D_RIGHT : D_LEFT;
+        else if (ay * 4 > ax * 5)
+            s->dir = s->vy > 0 ? D_NEAR : D_AWAY;
+    } else if (v < 12 && s->pose == P_RUN && field.frame % 9 == 0 && ABS(field.bx - s->x) > 20 * U) {
+        s->dir = field.bx > s->x ? D_RIGHT : D_LEFT;    /* he watches the ball */
+    }
+}
+static void keep_still(const struct play *g)
+{
+    if (field.npast == STILLS)
+        memmove(field.past, field.past + 1, (STILLS - 1) * sizeof *field.past), field.npast--, field.goal_at--;
+    struct still_ *q = &field.past[field.npast++];
+    for (int k = 0; k < 2; k++)
+        for (int i = 0; i < 16; i++) {
+            const struct sprite *s = &field.man[k][i];
+            q->man[k][i] = (struct spot){ (int16_t)(s->x / 4), (int16_t)(s->y / 4), s->pose, s->step, s->dir, is_on(g, k, i) };
+        }
+    for (int i = 0; i < REFS; i++)
+        q->ref[i] = (struct spot){ (int16_t)(field.ref[i].x / 4), (int16_t)(field.ref[i].y / 4), field.ref[i].pose, field.ref[i].step, field.ref[i].dir, 1 };
+    q->bx = (int16_t)(field.bx / 4), q->by = (int16_t)(field.by / 4), q->bz = (int16_t)(field.bz / 4), q->side = (int8_t)field.side, q->who = (int8_t)(field.party ? -1 : field.who);
+}
+static void begin(const struct play *g, struct act *a)
+{
+    int had = field.who, had_side = field.side;
+    field.fx = field.bx, field.fy = field.by, field.fz = field.bz;
+    if (a->kind == A_PASS) {
+        if (had >= 0 && !(had == a->who && had_side == a->side)) {
+            struct sprite *s = &field.man[had_side][had];
+            if (a->set == 1 && a->who >= 0)     /* it is taken off him */
+                strike(&field.man[a->side][a->who], P_SLIDE, 11);
+            else
+                strike(s, P_KICK, 6), s->dir = a->x * U > s->x ? D_RIGHT : D_LEFT;
+            if (a->arc > 60)
+                v_sound(V_KICK);
+        }
+        field.dead = a->who < 0, field.hands = false, field.side = a->side, field.who = -1;
+    } else if (a->kind == A_RUN) {
+        field.side = a->side, field.who = a->who, field.hands = field.hands && is_keeper(g, a->side, a->who);
+    } else if (a->kind == A_SHOT) {
+        field.side = a->side, field.who = -1, field.dead = field.hands = false;
+        v_sound(V_KICK);
+        if (a->who >= 0) {
+            struct sprite *s = &field.man[a->side][a->who];
+            strike(s, field.bz > 12 * U ? P_HEAD : P_KICK, 8), s->dir = a->x * U > s->x ? D_RIGHT : D_LEFT;
+            int kp = f_keeper(&g->s[!a->side]);
+            if (kp >= 0 && is_on(g, !a->side, kp)) {
+                bool in = field.at + 1 < field.nact && field.act[field.at + 1].kind == A_SHOW;
+                int y = in ? vr(3) ? 500 + (a->y - 500) * 45 / 100 : 1000 - a->y : field.saved ? a->y : lim(a->y, 455, 545);
+                struct sprite *q = &field.man[!a->side][kp];
+                place(q, a->x > 500 ? 988 : 12, y);
+                if (ABS(q->y - y * U) > 20 * U)
+                    strike(q, P_DIVE, a->frames + (field.saved ? 6 : 14));
+                else
+                    strike(q, P_HOLD, a->frames + 6);
+            }
+        }
+        if (a->set)                     /* somebody throws himself at it */
+            strike(&field.man[!a->side][a->set - 1], P_SLIDE, 14);
+    } else if (a->kind == A_SHOW) {
+        field.party = true, field.party_side = a->side, field.goal_at = field.npast;
+    } else if (a->kind == A_SET) {
+        field.dead = true, field.side = a->side, field.who = a->who, field.bx = a->x * U, field.by = a->y * U, field.bz = 0;
+        arrange(g, a);
+    } else if (a->kind == A_FOUL) {
+        struct sprite *v = &field.man[a->side][a->who];
+        int i = a->set ? a->set - 1 : nearest(g, !a->side, v->x, v->y, -1);
+        strike(v, P_DOWN, 34), field.dead = true, field.who = -1;
+        v_sound(V_WHISTLE);
+        if (i >= 0) {
+            struct sprite *q = &field.man[!a->side][i];
+            strike(q, P_SLIDE, 14), q->dir = v->x > q->x ? D_RIGHT : D_LEFT;
+        }
+        place(&field.ref[0], a->x - 40, lim(a->y + 60, 40, 960));
+    } else if (a->kind == A_CARD) {
+        for (int k = 0; k < 2; k++)
+            for (int i = 0; i < 16; i++)
+                if (field.man[k][i].pose != P_DOWN)
+                    place(&field.man[k][i], field.man[k][i].x / U, field.man[k][i].y / U);
+        place(&field.man[a->side][a->who], a->x + 26, lim(a->y - 30, 30, 970));
+        if (a->set)
+            strike(&field.ref[0], P_CARD, 38), field.ref[0].dir = D_NEAR;
+        else
+            strike(&field.man[!a->side][field.act[field.at - 1].who], P_DOWN, 38);
+        field.fouled = a->set;
+    } else if (a->kind == A_WAIT) {
+        if (a->set == 9)                /* offside */
+            strike(&field.ref[a->x > 500 ? 1 : 2], P_FLAG, 40), v_sound(V_WHISTLE);
+        else if (a->set == 8)
+            field.side = a->side, field.who = a->who, field.hands = true;
+        if ((a->set == 8 || a->set == 7) && field.at && field.act[field.at - 1].who >= 0)
+            strike(&field.man[!a->side][field.act[field.at - 1].who], P_ALAS, 26);
+    }
 }
 static void field_step(const struct play *g)
 {
     field.frame++;
-    const struct act *a = field_busy() ? &field.act[field.at] : 0;
-    if (a && field.t == 0) {            /* it begins */
-        field.fx = field.bx, field.fy = field.by, field.fz = field.bz;
-        field.side = a->side;
-        if (a->kind == A_PASS || a->kind == A_RUN) {
-            field.still = false;
-            if (a->kind == A_PASS)
-                field.who = -1;
-            if (a->who >= 0) {          /* he will be there when it is */
-                struct sprite *s = &field.man[a->side][a->who];
-                s->tx = a->x * 8, s->ty = a->y * 8;
-                int d = MAX(ABS(s->tx - s->x), ABS(s->ty - s->y)) + MIN(ABS(s->tx - s->x), ABS(s->ty - s->y)) / 2;
-                s->speed = d / a->frames + 1;
-            }
-        } else if (a->kind == A_SHOT) {
-            field.still = false, field.who = -1;
-            if (a->who >= 0)
-                v_sound(V_KICK);
-            int kp = f_keeper(&g->s[!a->side]);
-            if (kp >= 0 && a->who != -2) {
-                bool late = field.at + 1 < field.nact && field.act[field.at + 1].kind == A_SHOW;
-                struct sprite *s = &field.man[!a->side][kp];
-                s->tx = fwd(!a->side, 12) * 8, s->ty = (late ? 500 + (a->y - 500) / 3 : a->y) * 8, s->speed = 60;
-            }
-        } else if (a->kind == A_SHOW) {
-            field.party = true, field.party_side = a->side;
-        } else if (a->kind == A_WAIT && a->who >= 0 && !field.still) {
-            field.who = a->who;
-        }
-    }
+    field_idle(g);
+    struct act *a = field_busy() ? &field.act[field.at] : 0;
+    if (a && field.t == 0)
+        begin(g, a);
+    int shown = a ? a->kind : -1;
     if (a) {
         field.t++;
+        int t = field.t, n = a->frames;
         if (a->kind == A_PASS || a->kind == A_SHOT) {
-            int t = field.t, n = a->frames;
-            field.bx = field.fx + (a->x * 8 - field.fx) * t / n, field.by = field.fy + (a->y * 8 - field.fy) * t / n;
-            field.bz = (field.fz * (n - t) + a->z * 8 * t) / n + a->arc * 8 * 4 * t * (n - t) / (n * n) / 4;
-        } else if (a->kind == A_RUN && a->who >= 0) {
-            field.who = a->who;
+            int dx = a->x * U, dy = a->y * U, p = 256 * t / n;
+            if (a->kind == A_PASS && a->who >= 0) {     /* to where he will be */
+                const struct sprite *s = &field.man[a->side][a->who];
+                dx += (s->x - dx) * p / 256, dy += (s->y - dy) * p / 256;
+            }
+            if (!a->arc && a->kind == A_PASS)
+                p += p * (256 - p) / 640;       /* along the ground it slows */
+            field.bx = field.fx + (dx - field.fx) / 16 * p / 16, field.by = field.fy + (dy - field.fy) / 16 * p / 16;
+            field.bz = (field.fz * (n - t) + a->z * U * t) / n + a->arc * U * 4 * t / n * (n - t) / n;
         }
-        if (field.t >= a->frames) {
+        bool there = true;
+        if (a->kind == A_SET && a->who >= 0) {
+            const struct sprite *s = &field.man[a->side][a->who];
+            there = far_(s->x - s->tx, s->y - s->ty) < 14 * U || t >= n + 60;
+        }
+        if (t >= n && there) {
             if (a->kind == A_PASS)
                 field.who = a->who;
             field.t = 0, field.at++;
         }
     }
-    if (field.who >= 0 && !(a && (a->kind == A_PASS || a->kind == A_SHOT || a->kind == A_SHOW))) {      /* at his feet */
+    if (field.party && field.bz > 0)    /* it drops in the net */
+        field.bz = MAX(field.bz - 3 * U, 0);
+    if (field.who >= 0 && !field.dead && !(shown == A_PASS || shown == A_SHOT || shown == A_SHOW)) {   /* at his feet, or in his hands */
         const struct sprite *s = &field.man[field.side][field.who];
-        field.bx = s->x + way(field.side) * 80, field.by = s->y + 30, field.bz = 0;
+        int d = field.hands ? 5 : 10, x = s->x + (s->dir == D_RIGHT ? d : s->dir == D_LEFT ? -d : 0) * U + s->vx, y = s->y + (s->dir == D_NEAR ? 14 : s->dir == D_AWAY ? -14 : 5) * U + s->vy;
+        field.bx += (x - field.bx) / 2, field.by += (y - field.by) / 2, field.bz += ((field.hands ? 9 * U : 0) - field.bz) / 2;
     }
+    field.lx += (field.bx - field.lx) / 14, field.ly += (field.by - field.ly) / 14;
+    field.tide = lim(field.tide + (field.side ? -2 : 2), -64, 64);
+    if (field.frame % 6 == 0)
+        for (int k = 0; k < 2; k++)
+            field.chaser[k] = k == field.side ? -1 : nearest(g, k, field.bx + way(!k) * 20 * U, field.by, -1);
     for (int k = 0; k < 2; k++)
-        for (int i = 0; i < 16; i++) {
+        for (int i = 0; i < g->s[k].n; i++) {
             struct sprite *s = &field.man[k][i];
-            bool busy = a && a->who == i && a->side == k;
-            if (!field.still && !busy && !field.party && (field.frame + i * 5 + k * 3) % 8 == 0 && !(a && a->kind == A_SHOT)) {
+            if (!is_on(g, k, i))
+                continue;
+            int left = -field.t, duty = -1;
+            for (int n = field.at; n < field.nact && duty < 0; n++) {   /* the next thing he has to do, and when */
+                const struct act *q = &field.act[n];
+                left += q->frames;
+                if (q->kind == A_SET)
+                    break;
+                if (q->who == i && q->side == k && (q->kind == A_PASS || q->kind == A_RUN))
+                    duty = n;
+            }
+            if (s->pose == P_SLIDE || s->pose == P_DOWN) {
+            } else if (field.party) {
+                bool scorer = a && a->who == i;
+                int cx = field.bx > 500 * U ? 925 : 75, cy = field.act[field.nact - 1].y > 500 ? 905 : 95;
+                if (k == field.party_side && !is_keeper(g, k, i)) {
+                    const struct sprite *h = &field.man[k][a ? a->who : i];
+                    if (scorer)
+                        towards(s, cx * U, cy * U, 7 * U / 2 + 60);
+                    else
+                        towards(s, h->x + ((i * 37) % 9 - 4) * 13 * U, h->y + ((i * 53) % 9 - 4) * 16 * U, 5 * U);
+                    if (scorer || far_(s->x - h->x, s->y - h->y) < 90 * U)
+                        s->pose = P_UP, s->left = 3;
+                } else {
+                    towards(s, s->x + way(k) * -U, s->y, 0);
+                    if (is_keeper(g, k, i) && k != field.party_side && s->pose == P_RUN)
+                        strike(s, P_ALAS, 30);
+                }
+            } else if (duty >= 0) {
+                const struct act *q = &field.act[duty];
+                int T = MAX(left, 1), dx = q->x * U - s->x, dy = q->y * U - s->y;
+                if (T > 8 && far_(dx, dy) / T > 7 * U)
+                    dx = dx * 7 * U / MAX(far_(dx, dy) / T, 1), dy = dy * 7 * U / MAX(far_(dx, dy) / T, 1);
+                if (T < 4)
+                    s->vx = dx / T, s->vy = dy / T;
+                else
+                    go(s, dx / T, dy / T);
+                int v = far_(s->vx, s->vy);
+                if (v > 10 * U)         /* nobody is that fast */
+                    s->vx = s->vx * 10 * U / v, s->vy = s->vy * 10 * U / v;
+            } else if (s->pose == P_DIVE) {
+                int T = MAX(shown == A_SHOT ? a->frames - field.t : 1, 1);
+                s->vx = lim((s->tx - s->x) / T, -9 * U, 9 * U), s->vy = lim((s->ty - s->y) / T, -12 * U, 12 * U);
+            } else if (s->placed) {
+                towards(s, s->tx, s->ty, (field.dead ? 5 : 6) * U);
+            } else if (i == field.chaser[k] && !field.dead && shown != A_SHOT) {        /* he closes in, goal side */
+                towards(s, field.bx - way(k) * 26 * U, field.by + 8 * U, 4 * U + 20);
+            } else if (!(k == field.side && i == field.who)) {
                 int x, y;
                 home_of(g, k, i, &x, &y);
-                s->tx = (x + vr(50) - 25) * 8, s->ty = (y + vr(50) - 25) * 8;
-                s->speed = 24 + vr(16);
-                if (k != field.side && g->s[k].p[i].role != R_GK && ABS(s->x - field.bx) + ABS(s->y - field.by) < 1300)   /* he closes in */
-                    s->tx = field.bx + way(k) * -160, s->ty = field.by, s->speed = 40;
+                int d = far_(x * U - s->x, y * U - s->y);
+                towards(s, x * U, y * U, d > 110 * U ? 5 * U : 5 * U / 2);
+            } else if (a == 0 || shown == A_WAIT) {
+                go(s, 0, 0);
             }
-            if (field.party && k == field.party_side && g->s[k].p[i].role != R_GK) {
-                const struct sprite *h = &field.man[k][MAX(a && a->who >= 0 ? a->who : 0, 0)];
-                if (s != h)
-                    s->tx = h->x + ((i * 37) % 9 - 4) * 90, s->ty = h->y + ((i * 53) % 9 - 4) * 70, s->speed = 60;
-            }
-            walk(s);
+            for (int j = 0; j < 2; j++)         /* they do not stand in one another */
+                for (int m = 0; m < g->s[j].n; m++) {
+                    const struct sprite *q = &field.man[j][m];
+                    int dx = s->x - q->x, dy = s->y - q->y;
+                    if (q == s || duty >= 0 || !is_on(g, j, m) || ABS(dx) > 16 * U || ABS(dy) > 26 * U || s->pose != P_RUN)
+                        continue;
+                    s->x += dx > 0 || (!dx && i & 1) ? U / 2 : -U / 2, s->y += dy > 0 || (!dy && i & 1) ? U : -U;
+                }
+            moved(s);
         }
+    struct sprite *r = field.ref;
+    if (r[0].pose == P_RUN)
+        r[0].placed ? towards(r, r[0].tx, r[0].ty, 5 * U) : towards(r, field.lx + (field.lx > 500 * U ? -70 : 70) * U, field.ly + (field.ly > 500 * U ? -130 : 130) * U, 4 * U);
+    else
+        go(r, 0, 0);
+    towards(&r[1], lim(field.lx / U + 30, 505, 985) * U, -14 * U, 4 * U), towards(&r[2], lim(field.lx / U - 30, 15, 495) * U, 1016 * U, 4 * U);
+    for (int i = 0; i < REFS; i++)
+        moved(&r[i]);
+    keep_still(g);
 }
 
-/* ---- drawing it ---- */
-static void crowd(int x, int y, int w, int h, struct kit a, struct kit b, int full, int hop)
+/* ---- the ground, painted once in two sizes: the whole of it with dots of two, and nearer with dots of three ---- */
+enum { VIEW_Y = 152, VIEW_H = 342, FAR_W = PW, NEAR_W = 1560, NEAR_H = 513 };
+static uint32_t far_ground[VIEW_H][FAR_W], near_ground[NEAR_H][NEAR_W];
+static int ground_w(int u) { return u == 2 ? FAR_W : NEAR_W; }
+static void seen(int x, int y, int u, int *sx, int *sy)         /* x, y in 16ths; to 16ths of a dot in that picture */
+{
+    int v = (y * 750 + y * y / 64) / 1000, half = u * (184000 + 46 * v / 16);   /* nearer is larger */
+    *sy = 49 * u * 16 + v * 118 * u / 1000;
+    *sx = ground_w(u) * 8 + (int)((int64_t)(x - 8000) * half / 500000);
+}
+static void crowd(int ox, int oy, int u, int w, struct kit a, struct kit b, int full, int hop, int only)        /* only: just those who are up; its corner is at ox, oy */
 {
     static const uint8_t skin[4] = { SKIN1, SKIN1, SKIN2, SKIN3 }, coat[8] = { SLATE, GREY1, BROWN, STEEL, GREY2, GREEN2, BROWN2, RED2 };
-    for (int r = 0; r * 5 < h; r++)
-        for (int i = 0; i * 4 < w; i++) {
-            int gx = x + i * 4 + (r & 1) * 2, gy = y + r * 5;
-            unsigned p = speck(gx, gy + 7);
-            box(gx, gy, 4, 5, r & 1 ? CONC2 : STEEL);
+    int first = MAX(-ox / (4 * u) - 1, 0), last = MIN((PW - ox) / (4 * u) + 1, w / (4 * u) + 1);
+    for (int r = 0; r < 6; r++)
+        for (int i = first; i < last; i++) {
+            int gx = ox + (i * 4 + (r & 1) * 2) * u, gy = oy + r * 5 * u;
+            unsigned p = speck(i * 4 + (r & 1) * 2, r * 5 + 7);
+            int up = hop && (int)(p % 100) < full && (only == 1 ? (int)((p >> 9) % 61) == hop / 14 % 61 : (p >> 9) % 4 != 0 && (hop / 5 + (int)(p >> 7)) % 4 < 2);
+            if (only && !up)
+                continue;
+            fill(gx, gy, 4 * u, 5 * u, r & 1 ? CONC2 : STEEL);
             if ((int)(p % 100) >= full)
                 continue;
-            struct kit k = i * 4 < w * 4 / 5 ? a : b;
-            int up = hop && (p >> 9) % 3 != 0 && (hop + (int)(p >> 7)) % 4 < 2;
-            int c = (p >> 12) % 5 < 3 ? kit((p >> 15) & 1 ? k.c1 : k.c2, 1) : coat[(p >> 16) & 7];
-            box(gx, gy + 2 - up, 3, 3, c), box(gx + 1, gy - up, 1, 2, skin[(p >> 20) & 3]);
-            if (up)
-                dot(gx, gy, skin[(p >> 20) & 3]), dot(gx + 2, gy, skin[(p >> 20) & 3]);
+            struct kit k = i * 4 * u < w * 4 / 5 ? a : b;
+            int c = (p >> 12) % 5 < 3 ? kit((p >> 15) & 1 ? k.c1 : k.c2, 1) : coat[(p >> 16) & 7], s = skin[(p >> 20) & 3], y = gy - up * u;
+            fill(gx, y + 2 * u, 3 * u, 3 * u, c), fill(gx + u, y, u, 2 * u, s);
+            if (up && only != 1)
+                fill(gx, y, u, u, s), fill(gx + 2 * u, y, u, u, s);
         }
 }
-static void pitch_line(int x0, int y0, int x1, int y1)
+static void stroke(int x0, int y0, int x1, int y1, int wide, int c)     /* in dots */
+{
+    int dx = ABS(x1 - x0), dy = -ABS(y1 - y0), e = dx + dy;
+    for (;;) {
+        fill(x0, y0, wide, wide, c);
+        if (x0 == x1 && y0 == y1)
+            return;
+        int f = 2 * e;
+        if (f >= dy)
+            e += dy, x0 += x0 < x1 ? 1 : -1;
+        if (f <= dx)
+            e += dx, y0 += y0 < y1 ? 1 : -1;
+    }
+}
+static int g_ox, g_oy, g_u;
+static void chalk(int x0, int y0, int x1, int y1)
 {
     int a, b, c, d;
-    seen(x0, y0, &a, &b), seen(x1, y1, &c, &d);
-    line_(a, b, c, d, GREY4);
-}
-static void little_man(int x, int y, struct kit k, int skin, int hair, int step, bool dive, int face, bool arms)     /* x, y: his feet */
-{
-    int s = kit(k.c1, 1), t = kit(k.pattern == 1 || k.pattern == 2 || k.pattern == 4 || k.pattern == 5 ? k.c2 : k.c1, 1), sl = kit(k.pattern == 3 ? k.c2 : k.c1, k.pattern == 3 ? 1 : 0), sh = kit(k.shorts, 1);
-    box(x - 3, y, 7, 1, GRASS0);
-    if (dive) {                         /* full stretch */
-        box(x - 5, y - 4, 3, 2, sh), box(x - 7, y - 3, 2, 1, skin), box(x - 2, y - 5, 5, 3, s), box(x + 3, y - 6, 2, 2, skin), box(x + 5, y - 7, 3, 1, skin);
-        return;
-    }
-    int f = step / 2 % 4;
-    box(x - 1, y - 12, 3, 1, hair), box(x - 1, y - 11, 3, 2, skin);
-    if (face < 0)
-        dot(x + 1, y - 11, hair);
+    seen(x0 * 16, y0 * 16, g_u, &a, &b), seen(x1 * 16, y1 * 16, g_u, &c, &d);
+    a = g_ox + a / 16, b = g_oy + b / 16, c = g_ox + c / 16, d = g_oy + d / 16;
+    if (field.sky == SKY_SNOW)          /* swept, so that it can be seen */
+        stroke(a, b, c, d, 1 + g_u, GRASS2);
     else
-        dot(x - 1, y - 11, hair);
-    box(x - 1, y - 9, 3, 4, s);
-    if (k.pattern == 1)
-        box(x, y - 9, 1, 4, t);
-    else if (k.pattern == 2)
-        box(x - 1, y - 8, 3, 1, t), box(x - 1, y - 6, 3, 1, t);
-    else if (k.pattern == 4)
-        box(x + 1, y - 9, 1, 4, t);
-    else if (k.pattern == 5)
-        box(x - 1, y - 8, 3, 1, t);
-    if (arms) {
-        dot(x - 2, y - 10, sl), dot(x + 2, y - 10, sl), dot(x - 3, y - 11, skin), dot(x + 3, y - 11, skin);
-    } else {
-        dot(x - 2, y - 9, sl), dot(x + 2, y - 9, sl);
-        dot(x - 2 - (f == 1), y - 8 + (f != 1), skin), dot(x + 2 + (f == 3), y - 8 + (f != 3), skin);
-    }
-    box(x - 1, y - 5, 3, 2, sh);
-    if (!step || f == 0 || f == 2) {
-        box(x - 1, y - 3, 1, 2, skin), box(x + 1, y - 3, 1, 2, skin), dot(x - 1, y - 1, INK), dot(x + 1, y - 1, INK);
-    } else {
-        dot(x - 1, y - 3, skin), dot(x + 1, y - 3, skin), dot(x - 2, y - 2, skin), dot(x + 2, y - 2, skin), dot(x + (f == 1 ? 3 : -3), y - 2, INK), dot(x + (f == 1 ? -2 : 2), y - 1, INK);
-    }
+        stroke(a, b, c, d, 2, GREY4);
 }
-static void draw_field(const struct play *g, int y0)    /* from y0 down to P_BOTTOM + 4 */
+static void paint_ground(int ox, int oy, int u)         /* so that its corner is at ox, oy of the screen */
 {
     static const char *const boards[6] = { "TARTAN TAXIS", "BRIDIE & SONS", "NINEFOLD", "FORTH FISH SUPPERS", "MUCKLE TYRES", "ABBEY GLAZING" };
-    clip(0, y0, SW_, P_BOTTOM + 4 - y0);
-    shade(0, y0, SW_, 10, DUSK0, SEA);
-    box(0, y0 + 6, SW_, 2, GREY2), box(0, y0 + 8, SW_, 3, STEEL);       /* the roof of the stand */
-    crowd(0, y0 + 11, SW_, P_TOP - 8 - y0 - 11, field.kits[0], field.kits[1], field.full, field.party ? field.frame : 0);
-    for (int x = 58; x < SW_; x += 119)
-        box(x, y0 + 8, 2, P_TOP - 16 - y0, GREY1);
-    for (int i = 0, x = 0; x < SW_; i++) {
+    int w = ground_w(u), night = field.sky == SKY_NIGHT;
+    fade(ox, oy, w, 10 * u, pal_[night ? INK : DUSK0], pal_[night ? DUSK0 : SEA]);
+    fill(ox, oy + 6 * u, w, 2 * u, GREY2), fill(ox, oy + 8 * u, w, 3 * u, STEEL);       /* the roof of the stand */
+    crowd(ox, oy + 11 * u, u, w, field.kits[0], field.kits[1], field.full, 0, 0);
+    for (int x = 58 * u; x < w; x += 119 * u)
+        fill(ox + x, oy + 8 * u, 2 * u, 33 * u, GREY1);
+    if (night)
+        for (int i = 0; i < 4; i++)     /* the lamps under the roof */
+            for (int j = 0; j < 9; j++)
+                fill(ox + w * (2 * i + 1) / 8 + (j - 4) * 3 * u, oy + 7 * u, 2 * u, u, LAMP);
+    int f = u > 2, y = oy + 38 * u, h = 9 * u;
+    for (int i = 0, x = 0; x < w; i++) {
         static const uint8_t board[4] = { GREY4, SEA, GOLD, RED2 }, ink[4] = { RED2, GOLD, INK, WHITE };
-        int w = width(boards[i % 6]) + 14;
-        box(x, P_TOP - 11, w, 9, board[i & 3]), text(x + 7, P_TOP - 10, boards[i % 6], ink[i & 3]), x += w;
+        int b = broad(boards[i % 6], f) + 14 * u;
+        fill(ox + x, y, b, h, board[i & 3]), fill(ox + x, y, 1, h, INK), glyphs(ox + x + 7 * u, y + (f ? 22 : 15), boards[i % 6], pal_[ink[i & 3]], f, 0), x += b;
     }
-    box(0, P_TOP - 2, SW_, 1, INK);
-    for (int y = P_TOP - 1; y < P_BOTTOM + 4; y++) {    /* the grass, mown in bands */
-        int half = 184 + 46 * (y - P_TOP) / (P_BOTTOM - P_TOP);
-        for (int b = -2; b < 12; b++) {
-            int a = SW_ / 2 + (b * 100 - 500) * half / 500, c = SW_ / 2 + (b * 100 - 400) * half / 500;
-            fade(2 * a, 2 * y, 2 * (c - a), 2, b & 1 ? 0x2a7038 : 0x3a8842, b & 1 ? 0x2a7038 : 0x3a8842);
+    fill(ox, oy + 47 * u, w, u, INK);
+    uint32_t g0 = 0x2a7038, g1 = 0x3a8842;
+    if (night)
+        g0 = 0x1f6034, g1 = 0x2f7a40;
+    else if (field.sky == SKY_RAIN)
+        g0 = 0x265c36, g1 = 0x31703e;
+    else if (field.sky == SKY_SNOW)
+        g0 = 0xb4c8c4, g1 = 0xc8d8d6;
+    bool muddy = f_slot_day(W.game[field.game].slot) % 365 < 90 || field.sky == SKY_RAIN;
+    for (int j = 48 * u; j < 171 * u; j += u) {         /* the grass, mown in bands, and worn */
+        int v = lim((j - 49 * u) * 1000 / (118 * u), 0, 1040), half = u * (184 + 46 * v / 1000);
+        for (int i = 0; i < w; i += u) {
+            int x = (i - w / 2) * 500 / half + 500, band = (x + 1000) / 100;
+            unsigned p = speck(i / u, j / u + 900);
+            uint32_t c = band & 1 ? g0 : g1;
+            if (x < -25 || x > 1025)
+                c = mix(c, 0x102818, 60);
+            int worn = muddy ? MAX(MAX(70 - ABS(x - 30) - ABS(v - 520) / 5, 70 - ABS(x - 970) - ABS(v - 520) / 5), 40 - (ABS(x - 500) + ABS(v - 520) / 4) / 2) : 0;
+            if (worn > 0 && (int)(p >> 8 & 63) < worn)
+                c = mix(c, field.sky == SKY_SNOW ? 0x5c8068 : 0x5a4a2c, 60 + (p >> 16 & 63));
+            else if (p % 9 == 0)
+                c = mix(c, field.sky == SKY_SNOW ? 0x5c8c70 : 0x123c1c, 40);
+            else if (p % 11 == 0)
+                c = mix(c, 0xa0d080, 24);
+            fade(ox + i, oy + j, u, u, c, c);
         }
     }
     static const int16_t ring[24][2] = { { 1000, 0 }, { 966, 259 }, { 866, 500 }, { 707, 707 }, { 500, 866 }, { 259, 966 }, { 0, 1000 }, { -259, 966 }, { -500, 866 }, { -707, 707 }, { -866, 500 }, { -966, 259 },
                                          { -1000, 0 }, { -966, -259 }, { -866, -500 }, { -707, -707 }, { -500, -866 }, { -259, -966 }, { 0, -1000 }, { 259, -966 }, { 500, -866 }, { 707, -707 }, { 866, -500 }, { 966, -259 } };
-    pitch_line(0, 0, 1000, 0), pitch_line(0, 1000, 1000, 1000), pitch_line(0, 0, 0, 1000), pitch_line(1000, 0, 1000, 1000), pitch_line(500, 0, 500, 1000);
+    g_ox = ox, g_oy = oy, g_u = u;
+    chalk(0, 0, 1000, 0), chalk(0, 1000, 1000, 1000), chalk(0, 0, 0, 1000), chalk(1000, 0, 1000, 1000), chalk(500, 0, 500, 1000);
     for (int i = 0; i < 24; i++)
-        pitch_line(500 + ring[i][0] * 87 / 1000, 500 + ring[i][1] * 135 / 1000, 500 + ring[(i + 1) % 24][0] * 87 / 1000, 500 + ring[(i + 1) % 24][1] * 135 / 1000);
+        chalk(500 + ring[i][0] * 87 / 1000, 500 + ring[i][1] * 135 / 1000, 500 + ring[(i + 1) % 24][0] * 87 / 1000, 500 + ring[(i + 1) % 24][1] * 135 / 1000);
+    int sx, sy;
+    seen(8000, 8000, u, &sx, &sy), fill(ox + sx / 16 - 1, oy + sy / 16 - 1, 4, 3, GREY4);
     for (int e = 0; e < 2; e++) {
 #define E_(v) (e ? 1000 - (v) : (v))
-        pitch_line(E_(0), 205, E_(157), 205), pitch_line(E_(0), 795, E_(157), 795), pitch_line(E_(157), 205, E_(157), 795);
-        pitch_line(E_(0), 365, E_(52), 365), pitch_line(E_(0), 635, E_(52), 635), pitch_line(E_(52), 365, E_(52), 635);
-        int x, y;
-        seen(E_(110), 500, &x, &y), dot(x, y, WHITE);
-        int ax, ay, bx, by, out = e ? 9 : -9;           /* the goal: posts, bar and net */
-        seen(E_(0), 440, &ax, &ay), seen(E_(0), 560, &bx, &by);
-        for (int i = 0; i <= 9; i += 3)
-            line_(ax + (e ? i : -i), ay - 11 + i / 3, bx + (e ? i : -i), by - 11 + i / 3, GREY2);
-        for (int i = 0; i <= by - ay; i += 3)
-            line_(ax + (bx - ax) * i / MAX(by - ay, 1) + out, ay + i - 8, ax + (bx - ax) * i / MAX(by - ay, 1) + out, ay + i, GREY2);
+        chalk(E_(0), 205, E_(157), 205), chalk(E_(0), 795, E_(157), 795), chalk(E_(157), 205, E_(157), 795);
+        chalk(E_(0), 365, E_(52), 365), chalk(E_(0), 635, E_(52), 635), chalk(E_(52), 365, E_(52), 635);
+        static const int16_t arc[7][2] = { { 157, 386 }, { 171, 405 }, { 185, 432 }, { 197, 500 }, { 185, 568 }, { 171, 595 }, { 157, 614 } };
+        for (int i = 0; i < 6; i++)
+            chalk(E_(arc[i][0]), arc[i][1], E_(arc[i + 1][0]), arc[i + 1][1]);
+        seen(E_(110) * 16, 8000, u, &sx, &sy), fill(ox + sx / 16 - 1, oy + sy / 16 - 1, 3, 3, GREY4);
+        int ax, ay, bx, by, out = e ? 1 : -1, H = 20 * u;       /* the goal: net, posts and bar */
+        seen(E_(0) * 16, 446 * 16, u, &ax, &ay), seen(E_(0) * 16, 554 * 16, u, &bx, &by);
+        ax = ox + ax / 16, ay = oy + ay / 16, bx = ox + bx / 16, by = oy + by / 16;
+        for (int i = 0; i <= 6; i++) {
+            int x = ax + (bx - ax) * i / 6, y = ay + (by - ay) * i / 6;
+            stroke(x + out * 7 * u, y - H + u, x + out * 12 * u, y, 1, GREY2), stroke(x, y - H, x + out * 7 * u, y - H + u, 1, GREY2);
+        }
+        for (int i = 0; i <= 5; i++) {
+            int dx = out * (7 * u + i * u), dy = -H + u + i * (H - u) / 5;
+            stroke(ax + dx, ay + dy, bx + dx, by + dy, 1, GREY2);
+            stroke(ax, ay - H * (5 - i) / 5, ax + dx, ay + dy, 1, GREY2), stroke(bx, by - H * (5 - i) / 5, bx + dx, by + dy, 1, GREY2);
+        }
+        fill(ax, ay - H, u, H, WHITE), fill(bx, by - H, u, H, WHITE), stroke(ax, ay - H, bx, by - H, u, WHITE);
+        for (int s = 0; s < 2; s++) {   /* corner flags */
+            seen(E_(0) * 16, s * 16000, u, &sx, &sy);
+            sx = ox + sx / 16, sy = oy + sy / 16;
+            fill(sx, sy - 10 * u, MAX(u - 1, 1), 10 * u, GOLD), fill(sx + (out < 0 ? 0 : -4 * u), sy - 10 * u, 4 * u, 3 * u, RED);
+        }
 #undef E_
     }
-    /* the men, far ones first, and the ball in its turn */
-    struct { int16_t y; int8_t k, i; } order[33];
-    int n = 0;
+}
+static void field_ready(void)           /* paints it if it is not that of this match; the screen is drawn over */
+{
+    static uint32_t is;
+    uint32_t key = 1;
     for (int k = 0; k < 2; k++)
-        for (int i = 0; i < g->s[k].n; i++)
-            if (f_on(&g->s[k].p[i]))
-                order[n].y = (int16_t)(field.man[k][i].y / 8), order[n].k = (int8_t)k, order[n++].i = (int8_t)i;
-    order[n].y = (int16_t)(field.by / 8), order[n].k = 2, order[n++].i = 0;
+        key = key * 31 + field.kits[k].pattern, key = key * 31 + field.kits[k].c1, key = key * 31 + field.kits[k].c2;
+    key = (key * 101 + (uint32_t)field.full) * 7 + (uint32_t)field.sky + 1000003u * (uint32_t)field.game;
+    if (key == is)
+        return;
+    is = key, unclip();
+    paint_ground(0, 0, 2);
+    memcpy(far_ground, scr, sizeof far_ground);
+    for (int x = 0; x < NEAR_W; x += PW) {
+        paint_ground(-x, 0, 3);
+        for (int y = 0; y < NEAR_H; y++)
+            memcpy(near_ground[y] + x, scr[y], (size_t)MIN((int)PW, NEAR_W - x) * 4);
+    }
+}
+
+/* ---- the men: a head, a body and legs, in letters: h hair, s skin, c shirt, l sleeve, b shorts, k sock, o boot; all look right ---- */
+#define ROW13 [14]
+static const char h_side[4] ROW13 = { ".....hhh.....", "....hhhss....", "....hhsss....", ".....sss....." }, h_front[4] ROW13 = { ".....hhh.....", "....hhhhh....", "....hsssh....", ".....sss....." },
+                  h_back[4] ROW13 = { ".....hhh.....", "....hhhhh....", "....hhhhh....", ".....hhh....." }, h_up[4] ROW13 = { "..s..hhh..s..", "..s.hhhhh.s..", "..s.hsssh.s..", "..ss.sss.ss.." },
+                  h_card[4] ROW13 = { ".....hhh..s..", "....hhhhh.s..", "....hsssh.s..", ".....sss.ss.." };
+static const char t_swing[5] ROW13 = { "....lccc.....", "...llcccl....", "..s.cccclss..", "..s.cccc..s..", "....cccc....." }, t_pass[5] ROW13 = { "....lccc.....", "....llcc.....", "....clsc.....", "....csss.....", "....cccc....." },
+                  t_front[5] ROW13 = { "....ccccc....", "...lcccccl...", "...lcccccl...", "...scccccs...", "...scccccs..." }, t_up[5] ROW13 = { "...lcccccl...", "....ccccc....", "....ccccc....", "....ccccc....", "....ccccc...." },
+                  t_wide[5] ROW13 = { "....ccccc....", ".sllcccccl...", "ss..cccccll..", "....ccccc.ss.", "....ccccc...." }, t_card[5] ROW13 = { "....cccccl...", "...lcccccl...", "...lccccc....", "...sccccc....", "...sccccc...." },
+                  t_alas[5] ROW13 = { "...lcccccl...", "..l.ccccc.l..", "....ccccc....", "....ccccc....", "....ccccc...." }, t_hold[5] ROW13 = { "....lccc.....", "....llccc....", "....cllss....", "....cccss....", "....cccc....." };
+static const char h_alas[4] ROW13 = { "....shhhs....", "...shhhhhs...", "...shsssh.s..", "..s..sss..s.." };
+static const char l_run[4][7] ROW13 = {
+    { "....bbbb.....", "...bbbbbb....", "...ss..sss...", "..ss.....ss..", ".kk......kk..", ".k........kk.", "oo........oo." },
+    { "....bbbb.....", "....bbbb.....", "....ssss.....", "...ss.ss.....", "..kk..kk.....", ".okk..kk.....", ".o....ooo...." },
+    { "....bbbb.....", "....bbbbb....", ".....ssss....", ".....s..ss...", ".....kk.kk...", ".....kk.oo...", ".....ooo....." },
+    { "....bbbb.....", "...bbbbbb....", "...sss.sss...", "..ss.....ss..", ".kk......kk..", "okk.......koo", "o............" } };
+static const char l_stand[7] ROW13 = { "....bbbbb....", "....bb.bb....", "....ss.ss....", "....kk.kk....", "....kk.kk....", "....kk.kk....", "....oo.oo...." },
+                  l_wait[7] ROW13 = { "....bbbb.....", "....bbbb.....", "....sss......", "....sss......", "....kkk......", "....kkk......", "....oooo....." },
+                  l_toe[2][7] ROW13 = { { "....bbbbb....", "....bb.bb....", "....ss.ss....", "....ss.kk....", "....kk.oo....", "....kk.......", "....oo......." }, { "....bbbbb....", "....bb.bb....", "....ss.ss....", "....kk.ss....", "....oo.kk....", ".......kk....", ".......oo...." } },
+                  l_back[7] ROW13 = { "....bbbb.....", "...bbbbb.....", "..sss.ss.....", ".ss....s.....", "kk.....kk....", "ok.....kk....", "o......oo...." }, l_hit[7] ROW13 = { "....bbbb.....", "....bbbbbb...", "....ss..sss..", "....ss....sk.", "....kk.....ko", "....kk......o", "....oo......." },
+                  l_jump[7] ROW13 = { "....bbbb.....", "....bbbb.....", "...sssss.....", "..ss..ss.....", "..kk..kk.....", "..oo..kk.....", "......oo....." };
+static const char flat_slide[7][19] = { "...hh.............", "..hhss............", "...ssllc..........", "..s.cccccbb.......", ".s...ccccbbbsskk..", "........bbbssskkoo", ".........sskko...." },
+                  flat_down[4][19] = { ".....s....s.......", "hhs.lcccbb.sskk...", "hsslccccbbbsskkoo.", ".s..lcccbb.sskkoo." }, flat_dive[5][19] = { "............hhh...", "kk....bbccccchhs.s", "okksssbbccccclssss", "o..ss.bbcccccll...", "..kko............." };
+static void man_at(int x, int y, int u, const struct spot *p, struct kit k, int skin, int hair, int extra)     /* x, y: his feet, in 16ths of a dot; extra: a card's or a flag's colour */
+{
+    static uint8_t d[18][22];
+    memset(d, 0, sizeof d);
+    bool side = p->dir <= D_LEFT, flip = p->dir == D_LEFT;
+    int w = 13, h = 16, lift = 0, run = p->step >> 6 & 3;
+    if (p->pose == P_SLIDE || p->pose == P_DOWN || p->pose == P_DIVE) {
+        w = 18, h = p->pose == P_SLIDE ? 7 : p->pose == P_DOWN ? 4 : 5;
+        for (int j = 0; j < h; j++)
+            for (int i = 0; i < w; i++)
+                d[j + 1][i + 1] = (uint8_t)(p->pose == P_SLIDE ? flat_slide : p->pose == P_DOWN ? flat_down : flat_dive)[j][i];
+        lift = p->pose == P_DIVE ? 4 : 0;
+    } else {
+        const char(*a) ROW13 = side ? h_side : p->dir == D_AWAY ? h_back : h_front, (*b) ROW13 = side ? (p->step && (run == 0 || run == 3) ? t_swing : t_pass) : t_front, (*c) ROW13;
+        c = !p->step ? (side ? l_wait : l_stand) : side ? l_run[run] : run == 1 ? l_toe[0] : run == 3 ? l_toe[1] : l_stand;
+        lift = p->step && side && run == 3;
+        if (p->pose == P_KICK)
+            a = h_side, b = t_swing, c = l_hit, side = true;
+        else if (p->pose == P_HEAD)
+            a = h_side, b = t_wide, c = l_jump, lift = 5;
+        else if (p->pose == P_UP)
+            a = h_up, b = t_up;
+        else if (p->pose == P_CARD || p->pose == P_FLAG)
+            a = h_card, b = t_card, c = l_stand;
+        else if (p->pose == P_ALAS)
+            a = h_alas, b = t_alas, c = p->step ? c : l_stand;
+        else if (p->pose == P_HOLD)
+            a = h_side, b = t_hold;
+        for (int i = 0; i < w; i++) {
+            for (int j = 0; j < 4; j++)
+                d[j + 1][i + 1] = (uint8_t)a[j][i];
+            for (int j = 0; j < 5; j++)
+                d[j + 5][i + 1] = (uint8_t)b[j][i];
+            for (int j = 0; j < 7; j++)
+                d[j + 10][i + 1] = (uint8_t)c[j][i];
+        }
+    }
+    x = (x + 8) >> 4, y = (y + 8) >> 4;
+    int left = x - (flip ? w - 1 - w / 2 : w / 2) * u - u / 2, top = y - (h + lift) * u;
+    for (int j = 0; j < 2 * u; j++) {   /* his shadow */
+        int half = (w > 13 ? 7 : 4) * u - ABS(2 * j - 2 * u + 1) * u / 2;
+        for (int i = x - half; i < x + half; i++)
+            if (i >= cx0 && i < cx1 && y - u + j >= cy0 && y - u + j < cy1)
+                scr[y - u + j][i] = mix(scr[y - u + j][i], 0x04140a, 110);
+    }
+    int trim = k.pattern == 3 ? kit(k.c2, 1) : kit(k.c1, 0);
+    for (int j = 0; j < h + 2; j++)
+        for (int i = 0; i < w + 2; i++) {
+            int ch = d[j][i], c = 0, X = left + (flip ? w - i : i - 1) * u, Y = top + (j - 1) * u;
+            switch (ch) {
+            case 'h': c = hair; break;
+            case 's': c = skin; break;
+            case 'l': c = trim; break;
+            case 'b': c = kit(k.shorts, 1); break;
+            case 'k': c = kit(k.socks ? k.socks - 1 : k.c1, 1); break;
+            case 'o': c = INK; break;
+            case 'c': {
+                bool two = k.pattern == 1 ? i & 1 : k.pattern == 2 ? j & 1 : k.pattern == 4 ? i > 7 : k.pattern == 5 && (w > 13 ? i % 4 == 2 : j == 7);
+                c = kit(two ? k.c2 : k.c1, 1);
+                break;
+            }
+            }
+            if (c) {
+                fill(X, Y, u, u, c);
+                continue;
+            }
+#define SOLID(b, a) ((b) >= 0 && (b) < h + 2 && (a) >= 0 && (a) < w + 2 && d[b][a] > '.')
+            if (!SOLID(j, i - 1) && !SOLID(j, i + 1) && !SOLID(j - 1, i) && !SOLID(j + 1, i))
+                continue;
+#undef SOLID
+            for (int b = MAX(Y, cy0); b < MIN(Y + u, cy1); b++)
+                for (int a = MAX(X, cx0); a < MIN(X + u, cx1); a++)
+                    scr[b][a] = mix(scr[b][a], 0x06120c, 150);
+        }
+    if (extra)
+        fill(left + (flip ? 1 : 10) * u, top - 4 * u, (p->pose == P_FLAG ? 5 : 3) * u, 4 * u, extra);
+}
+static int between(int a, int b, int f) { return a + (b - a) * f / 256; }
+static struct spot halfway(const struct spot *a, const struct spot *b, int f)
+{
+    struct spot s = *b;
+    if (ABS(a->x - b->x) < 800 && ABS(a->y - b->y) < 1200)      /* not if he was put somewhere else */
+        s.x = (int16_t)between(a->x, b->x, f), s.y = (int16_t)between(a->y, b->y, f);
+    if (a->step && b->step)
+        s.step = (uint8_t)(a->step + (uint8_t)(b->step - a->step) * f / 256);
+    if (b->step && !s.step)
+        s.step = 1;
+    return s;
+}
+static void draw_field(const struct play *g, int f, int u)      /* f of 256 of the way from the last still but one to the last; u: 2 the whole pitch, 3 nearer */
+{
+    int at = MAX(field.npast - 1, 1);
+    if (field.replay) {
+        int r = field.replay - 1;
+        at = lim(r / 2 + 1, 1, field.npast - 1), f = (r & 1) * 128 + f / 2, u = 3;
+    }
+    const struct still_ *a = &field.past[at - 1], *b = &field.past[at];
+    int bx = between(a->bx, b->bx, f), by = between(a->by, b->by, f), bz = between(a->bz, b->bz, f), x, y;
+    if (ABS(a->bx - b->bx) > 1200)
+        bx = b->bx, by = b->by, bz = b->bz;
+    /* the camera: after the ball, and not in a hurry */
+    int w = ground_w(u), h = 171 * u;
+    seen(bx, lim(by, 0, 16000), u, &x, &y);
+    x = lim(x - PW * 8, 0, (w - PW) * 16), y = lim(y - 200 * 16, 0, (h - VIEW_H) * 16);
+    static int last_u;
+    if (!field.camera_set || last_u != u)
+        field.camx = x, field.camy = y, field.camera_set = true, last_u = u;
+    else
+        field.camx += (x - field.camx) / 14, field.camy += (y - field.camy) / 18;
+    int cx = field.camx >> 4, cy = field.camy >> 4;
+    clip(0, VIEW_Y / 2, SW_, VIEW_H / 2);
+    for (int j = 0; j < VIEW_H; j++)
+        memcpy(scr[VIEW_Y + j], u == 2 ? far_ground[j] : near_ground[cy + j] + cx, sizeof scr[0]);
+    int ox = -cx, oy = VIEW_Y - cy;
+    crowd(ox, oy + 11 * u, u, w, field.kits[0], field.kits[1], field.full, field.party || field.replay ? field.frame + 1 : field.frame + 14, field.party || field.replay ? 2 : 1);
+    /* the men, far ones first, and the ball in its turn */
+    struct { int16_t y; int8_t k, i; } order[2 * 16 + REFS + 1];
+    struct spot who[2 * 16 + REFS];
+    int n = 0;
+    for (int k = 0; k < 3; k++)
+        for (int i = 0; i < (k < 2 ? 16 : (int)REFS); i++) {
+            const struct spot *p = k < 2 ? &a->man[k][i] : &a->ref[i], *q = k < 2 ? &b->man[k][i] : &b->ref[i];
+            if (!q->on)
+                continue;
+            struct spot s = p->on ? halfway(p, q, f) : *q;
+            who[k * 16 + i] = s, order[n].y = s.y, order[n].k = (int8_t)k, order[n++].i = (int8_t)i;
+        }
+    order[n].y = (int16_t)(by + 1), order[n].k = 3, order[n++].i = 0;
     for (int i = 1; i < n; i++)
         for (int j = i; j && order[j].y < order[j - 1].y; j--) {
             __typeof__(order[0]) t = order[j];
             order[j] = order[j - 1], order[j - 1] = t;
         }
     for (int q = 0; q < n; q++) {
-        int k = order[q].k, i = order[q].i, x, y;
-        if (k == 2) {
-            seen(field.bx / 8, field.by / 8, &x, &y);
-            box(x - 1, y, 3, 1, GRASS0);
-            int z = field.bz * 3 / 16;
-            box(x - 1, y - 2 - z, 3, 2, WHITE), dot(x, y - 3 - z, WHITE), dot(x + 1, y - 1 - z, GREY2);
+        int k = order[q].k, i = order[q].i;
+        if (k == 3) {
+            seen(bx, by, u, &x, &y);
+            x = ox + ((x + 8) >> 4), y = oy + ((y + 8) >> 4);
+            int z = bz * u * 83 / 1600, r = (u == 2 ? 5 : 7) + (bz > 30 * 16);
+            for (int j = 0; j < 3; j++)
+                for (int m = -r / 2 - (j == 1); m <= r / 2 + (j == 1); m++)
+                    if (x + m >= cx0 && x + m < cx1 && y - 1 + j >= cy0 && y - 1 + j < cy1)
+                        scr[y - 1 + j][x + m] = mix(scr[y - 1 + j][x + m], 0x04140a, 130);
+            int c = field.sky == SKY_SNOW ? ORANGE : WHITE, top = y - z - r, spin = (bx + by) / 60 & 3;
+            fill(x - r / 2 - 1, top + 1, r + 2, r - 2, INK), fill(x - r / 2 + 1, top - 1, r - 2, r + 2, INK);
+            fill(x - r / 2, top + 1, r, r - 2, c), fill(x - r / 2 + 1, top, r - 2, r, c);
+            fill(x - r / 2 + 1 + spin % 2 * 2, top + 1 + spin / 2 * 2, 2, 2, INK), fill(x + r / 2 - 1, top + r - 2, 1, 1, GREY2);
             continue;
         }
-        const struct sprite *s = &field.man[k][i];
-        const struct man *m = f_man(&g->s[k].p[i]);
-        seen(s->x / 8, s->y / 8, &x, &y);
-        static const uint8_t hair[4] = { BROWN2, INK, BROWN, GOLD2 };
-        bool gk = g->s[k].p[i].role == R_GK, dive = gk && field_busy() && field.act[field.at].kind == A_SHOT && field.act[field.at].side != k && field.t > 3 && ABS(s->ty - s->y) > 60;
-        little_man(x, y, gk ? field.keeper[k] : field.kits[k], SKIN2, hair[m->first % 4], s->step, dive, way(k), field.party && k == field.party_side && field.frame / 3 % 2);
-        if (field.who == i && field.side == k && !field.party) {
-            const char *nm = f_last(m);
-            shadowed(lim(x - width(nm) / 2, 2, SW_ - width(nm) - 2), y - 22, nm, WHITE);
+        const struct spot *s = &who[k * 16 + i];
+        seen(s->x, s->y, u, &x, &y);
+        x += ox * 16, y += oy * 16;
+        if (k == 2) {
+            man_at(x, y, u, s, (struct kit){ 0, 5, 6, 5, 0 }, SKIN2, i ? BROWN2 : GREY2, s->pose == P_CARD ? (field.fouled == 2 ? RED : GOLD) : s->pose == P_FLAG ? RED : 0);
+            continue;
         }
+        static const uint8_t hair[5] = { BROWN2, INK, BROWN, GOLD2, BROWN2 };
+        const struct man *m = f_man(&g->s[k].p[i]);
+        man_at(x, y, u, s, is_keeper(g, k, i) ? field.keeper[k] : field.kits[k], SKIN1, hair[(m->first + i) % 5], 0);
+        if (b->who == i && b->side == k && !field.replay) {
+            const char *nm = f_last(m);
+            int wide_ = broad(nm, 0), tx = lim((x >> 4) - wide_ / 2, 4, PW - wide_ - 4), ty = (y >> 4) - 19 * u - 4;
+            glyphs(tx + 1, ty + 1, nm, pal_[INK], 0, 0), glyphs(tx, ty, nm, pal_[WHITE], 0, 0);
+        }
+    }
+    if (field.sky == SKY_RAIN || field.sky == SKY_SNOW) {
+        static int drop;
+        drop++;
+        for (int i = 0; i < 170; i++) {
+            unsigned p = speck(i, 77);
+            int snow = field.sky == SKY_SNOW, sx = (int)(p % PW), sy = (int)((p >> 9) % VIEW_H);
+            sy = VIEW_Y + (sy + drop * (snow ? 2 + (int)(p >> 28 & 1) : 15 + (int)(p >> 27 & 7))) % VIEW_H;
+            sx = (sx + (snow ? f_sin[(drop / 8 + i) & 31] / 5 : -(sy - VIEW_Y) / 6) + 2 * PW) % PW;
+            if (snow)
+                fill(sx, sy, 2 + (i & 1), 2 + (i & 1), WHITE);
+            else
+                for (int j = 0; j < 9; j++)
+                    if (sy + j < cy1 && sx - j / 5 >= 0)
+                        scr[sy + j][sx - j / 5] = mix(scr[sy + j][sx - j / 5], 0xc8dcf0, 90);
+        }
+    }
+    if (u == 3 && !field.replay) {      /* where everybody is */
+        int mw = 150, mh = 54, mx = PW / 2 - mw / 2, my = VIEW_Y + VIEW_H - mh - 8;
+        for (int j = my; j < my + mh; j++)
+            for (int i = mx; i < mx + mw; i++)
+                scr[j][i] = i == mx || i == mx + mw - 1 || j == my || j == my + mh - 1 || i == PW / 2 ? mix(scr[j][i], 0xffffff, 120) : mix(scr[j][i], 0x04180c, 130);
+        for (int k = 0; k < 2; k++)
+            for (int i = 0; i < 16; i++)
+                if (b->man[k][i].on)
+                    fill(mx + lim(who[k * 16 + i].x * (mw - 4) / 16000, 0, mw - 4), my + lim(who[k * 16 + i].y * (mh - 4) / 16000, 0, mh - 4), 4, 4, kit(is_keeper(g, k, i) ? field.keeper[k].c1 : field.kits[k].c1, 1));
+        fill(mx + lim(bx * (mw - 3) / 16000, 0, mw - 3), my + lim(by * (mh - 3) / 16000, 0, mh - 3), 3, 3, WHITE);
+    }
+    if (field.replay && field.frame / 8 % 3)
+        glyphs(19, VIEW_Y + 31, "REPLAY", pal_[INK], 1, 0), glyphs(18, VIEW_Y + 30, "REPLAY", pal_[GOLD], 1, 0);
+    if (field.wipe) {                   /* shutters, closing and opening */
+        int t = field.wipe > 8 ? 16 - field.wipe : field.wipe;
+        for (int i = 0; i < PW; i += 68)
+            fill(i, VIEW_Y, 68 * t / 8, VIEW_H, INK);
     }
     unclip();
 }

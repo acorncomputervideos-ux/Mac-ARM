@@ -252,8 +252,8 @@ static int good_colour(int v) { return v >= 80 ? GOLD : v >= 60 ? GREEN : v >= 4
 
 /* ---- shirts ---- */
 static int kit(int c, int shade_) { return KIT + 3 * c + shade_; }      /* c: of "RBLNWKYAGMOPD"; shade: 0 dark, 1, 2 light */
-struct kit { uint8_t pattern, c1, c2, shorts; };
-static struct kit kit_of(int c) { return c < CLUBS ? (struct kit){ club_[c].pattern, club_[c].c1, club_[c].c2, club_[c].c3 } : (struct kit){ 0, 4, 5, 5 }; }
+struct kit { uint8_t pattern, c1, c2, shorts, socks; };      /* socks: 0 like the shirt, else a colour + 1 */
+static struct kit kit_of(int c) { return c < CLUBS ? (struct kit){ club_[c].pattern, club_[c].c1, club_[c].c2, club_[c].c3, club_[c].socks } : (struct kit){ 0, 4, 5, 5, 0 }; }
 static int near_(int a, int b)          /* 0 to 9: how alike two shirt colours are */
 {
     static const char like[13][14] = { "9100000200560", "0934020000100", "0390300000000", "0409060000042", "0030920300000", "0206290000043", "0000309700300", "0000005900600", "0000000090000", "5000000009124",
@@ -265,11 +265,14 @@ static struct kit change_of(int c, struct kit other)    /* what the visitors wea
     struct kit k = kit_of(c);
     if (near_(k.c1, other.c1) < 5 && !(k.pattern == other.pattern && k.pattern && near_(k.c1, other.c2) > 4))
         return k;
+    const uint8_t *h = c < CLUBS ? club_[c].change : 0;         /* what they had that year, if it will do */
+    if (h && h[0] && near_(h[2], other.c1) < 5 && (other.pattern == 0 || other.pattern == 3 || near_(h[2], other.c2) < 6))
+        return (struct kit){ h[1], h[2], h[3], h[4], h[5] };
     static const uint8_t try[6] = { 6, 4, 1, 0, 8, 5 };
     for (int i = 0; i < 6; i++) {
         int c1 = i ? try[i] : k.c2;
         if (near_(c1, other.c1) < 4 && (other.pattern == 0 || other.pattern == 3 || near_(c1, other.c2) < 5))
-            return (struct kit){ 0, (uint8_t)c1, k.c1, (uint8_t)(c1 == 5 ? 4 : c1) };
+            return (struct kit){ 0, (uint8_t)c1, k.c1, (uint8_t)(c1 == 5 ? 4 : c1), 0 };
     }
     return k;
 }

@@ -128,26 +128,26 @@ static struct world {
 static const uint8_t *fd, *fd_men, *fd_land, *fd_names;
 static const char *fd_pool;
 static int fd_clubs, fd_nmen, fd_lands, fd_len;
-struct about { const char *name, *shortly, *nick, *ground, *boss, *land; uint8_t div, rep, pattern, c1, c2, c3; uint16_t holds; };
+struct about { const char *name, *shortly, *nick, *ground, *boss, *land; uint8_t div, rep, pattern, c1, c2, c3, socks, change[6]; uint16_t holds; };       /* socks: 0 like the shirt, else a colour + 1; change: 1 if known, then pattern, two colours, shorts, socks */
 static struct about club_[CLUBS];
 static struct { int n; const uint8_t *at; } fd_first[4], fd_last[4];
 static int f_16(const uint8_t *b) { return b[0] | b[1] << 8; }
 static bool f_data(const uint8_t *b, int len)
 {
-    if (len < 12 || memcmp(b, "DfM1", 4))
+    if (len < 12 || memcmp(b, "DfM2", 4))
         return false;
     fd = b, fd_len = len, fd_clubs = f_16(b + 4), fd_nmen = f_16(b + 6), fd_lands = f_16(b + 8);
     const uint8_t *c = b + 12;
-    fd_men = c + fd_clubs * 20, fd_land = fd_men + fd_nmen * 14, fd_names = fd_land + fd_lands * 2;
+    fd_men = c + fd_clubs * 27, fd_land = fd_men + fd_nmen * 14, fd_names = fd_land + fd_lands * 2;
     fd_pool = (const char *)fd_names + f_16(b + 10);
     if (fd_clubs != CLUBS)
         return false;
-    for (int i = 0; i < CLUBS; i++, c += 20) {
+    for (int i = 0; i < CLUBS; i++, c += 27) {
         const char **s = &club_[i].name;
         for (int k = 0; k < 6; k++)
             s[k] = fd_pool + f_16(c + 2 * k);
         club_[i].holds = (uint16_t)f_16(c + 12);
-        club_[i].div = c[14], club_[i].rep = c[15], club_[i].pattern = c[16], club_[i].c1 = c[17], club_[i].c2 = c[18], club_[i].c3 = c[19];
+        club_[i].div = c[14], club_[i].rep = c[15], club_[i].pattern = c[16], club_[i].c1 = c[17], club_[i].c2 = c[18], club_[i].c3 = c[19], club_[i].socks = c[20], memcpy(club_[i].change, c + 21, 6);
     }
     const uint8_t *n = fd_names;
     for (int t = 0; t < 8; t++) {

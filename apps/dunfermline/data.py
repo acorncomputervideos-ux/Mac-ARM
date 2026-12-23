@@ -40,6 +40,13 @@ def blob():
         return at[t].to_bytes(2, "little")
     clubs, out, short = lines("clubs.txt"), bytearray(), []
     place = {}
+
+    def more(f):                        # socks (0: like the shirt, else a colour + 1), and the change strip: whether, pattern, two colours, shorts, socks
+        out = bytes([COLOURS.index(f[0]) + 1 if f and f[0] else 0])
+        if len(f) < 2 or not f[1]:
+            return out + bytes(6)
+        p, a, b, sh, so = f[1].split()
+        return out + bytes([1, PATTERNS.index(p), COLOURS.index(a), COLOURS.index(b), COLOURS.index(sh), COLOURS.index(so) + 1])
     for c in clubs:
         d, i = c[0], place.setdefault(c[0], 0)
         place[d] += 1
@@ -49,12 +56,12 @@ def blob():
         p, k1, k2 = c[6].split()
         short.append(c[2])
         out += s(c[1]) + s(c[2]) + s(c[3]) + s(c[4]) + s("" if c[8] == "-" else c[8]) + s("Scotland" if d[0] == "S" else "England") + (int(c[5]) // 100).to_bytes(2, "little")
-        out += bytes([DIVS.index(d), round(st), PATTERNS.index(p), COLOURS.index(k1), COLOURS.index(k2), COLOURS.index(c[7])])
+        out += bytes([DIVS.index(d), round(st), PATTERNS.index(p), COLOURS.index(k1), COLOURS.index(k2), COLOURS.index(c[7])]) + more(c[9:])
     for e in lines("europe.txt"):
         p, k1, k2 = e[4].split()
         short.append(e[1])
         out += s(e[0]) + s(e[1]) + s(e[2]) + s(e[0]) + s("") + s(e[2]) + (max(int(e[3]) * 9 - 420, 90)).to_bytes(2, "little")
-        out += bytes([9, int(e[3]), PATTERNS.index(p), COLOURS.index(k1), COLOURS.index(k2), COLOURS.index(e[5])])
+        out += bytes([9, int(e[3]), PATTERNS.index(p), COLOURS.index(k1), COLOURS.index(k2), COLOURS.index(e[5])]) + more([])
     men, lands = lines("players.txt"), ["England", "Scotland", "Wales", "Ireland"]
     players = bytearray()
     for m in men:
@@ -71,7 +78,7 @@ def blob():
             w = table[k].split()
             names += len(w).to_bytes(2, "little") + b"".join(s(x) for x in w)
     land = b"".join(s(x) for x in lands)
-    head = b"DfM1" + b"".join(x.to_bytes(2, "little") for x in (len(short), len(men), len(lands), len(names)))
+    head = b"DfM2" + b"".join(x.to_bytes(2, "little") for x in (len(short), len(men), len(lands), len(names)))
     assert len(pool) < 65536 and len(lands) < 256
     return bytes(head + out + players + land + names + pool)
 

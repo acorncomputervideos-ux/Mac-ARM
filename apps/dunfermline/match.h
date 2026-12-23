@@ -17,6 +17,7 @@ struct side {
     struct player p[16];
     int8_t captain, pens, frees, corners;
     int def, mid, att, gk;
+    int talk;                           /* per cent: what was said at half-time does */
     uint16_t shots, target, corner, fouls, ball;
 };
 enum { FIRST_HALF, SECOND_HALF, EXTRA_ONE, EXTRA_TWO, SHOOTOUT, OVER };
@@ -89,6 +90,7 @@ static void f_weigh(struct play *g, int k)      /* the side's strength, from who
         d = d * (97 + lim((pace - lvl + 10) / 3, 0, 7)) / 100;
     if (k == 0 && !g->neutral)          /* at home */
         d = d * 107 / 100, m = m * 109 / 100, a = a * 109 / 100;
+    d = d * (100 + s->talk) / 100, m = m * (100 + s->talk) / 100, a = a * (100 + s->talk) / 100;
     s->def = MAX(d, 30), s->mid = MAX(m, 30), s->att = MAX(a, 30);
 }
 static void f_event(struct play *g, int side, int kind, int how, int who, int who2)

@@ -325,6 +325,16 @@ def sample_boxes():
     return out
 
 
+def sample_sheets():
+    import macfile, sheets
+    out = {}
+    for name, data in sheets.sheets().items():
+        out[name] = data
+        if not name.endswith(".csv"):
+            out["._" + name] = macfile.appledouble(b"NfLD", b"NfLg", b"")
+    return out
+
+
 def sample_mac_disk():
     """A small HFS Plus disk image (original contents) to open, and to copy
     from onto the card by dragging items to the card's desktop icon."""
@@ -430,6 +440,7 @@ def sample_tree():
         },
         # boxes of cards for Shoebox
         "Boxes": sample_boxes(),
+        "Sheets": sample_sheets(),
         "Documents with a long name": {
             "Read me first.txt": b"Long file names work in both directions.\n",
             "A rather long file name, to test LFN chains.txt": b"x" * 5000,

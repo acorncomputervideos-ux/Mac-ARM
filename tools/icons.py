@@ -849,6 +849,35 @@ def chess_app():
     return c
 
 
+def ledger_sheet(c, x0, y0, x1, y1):
+    """A little table with a coloured top and side, and bars growing in it."""
+    c.rect(x0, y0, x1, y1, lin_v(y0, y1, WHITE, c8(232, 240, 234)), INK, r=1.2, w=1.0)
+    c.rect(x0 + .6, y0 + .6, x1 - .6, y0 + 4.6, lin_v(y0, y0 + 5, c8(120, 206, 140), c8(48, 146, 82)), r=.8)
+    c.rect(x0 + .6, y0 + 4.6, x0 + 4.6, y1 - .6, c8(204, 230, 210))
+    w = (x1 - x0 - 4.6) / 3
+    for i in range(1, 4):
+        c.line([(x0 + 4.6 + w * (i - 1), y0 + 1), (x0 + 4.6 + w * (i - 1), y1 - .8)], c8(150, 184, 160), 0.6)
+    h = (y1 - y0 - 4.6) / 4
+    for i in range(1, 4):
+        c.line([(x0 + .8, y0 + 4.6 + h * i), (x1 - .8, y0 + 4.6 + h * i)], c8(150, 184, 160), 0.6)
+
+
+def ledger_app():
+    """Ledger: a sheet of figures with a chart standing on it."""
+    c = Art()
+    ledger_sheet(c, 2.5, 3, 29.5, 25)
+    for x, top, a, b in ((9, 19, c8(120, 170, 250), c8(50, 100, 210)), (15.5, 14.5, c8(255, 170, 110), c8(226, 100, 50)),
+                         (22, 10, c8(250, 220, 110), c8(226, 166, 30))):
+        c.rect(x, top, x + 5, 29, lin_v(top, 29, a, b), INK, r=.8, w=0.9)
+    return c
+
+
+def ledger_document():
+    c = document()
+    ledger_sheet(c, 8.5, 10.5, 24, 25.5)
+    return c
+
+
 def paintbox_app():
     """Paintbox: a tin of watercolours with a brush across it."""
     c = Art()

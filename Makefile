@@ -68,6 +68,8 @@ $(eval $(call nf_app,Chess,apps/chess/chess.c,apps/chess/resources.py))
 $(BUILD)/apps/Chess.elf: apps/chess/engine.h apps/chess/book.h apps/chess/pieces.h
 $(eval $(call nf_app,Paintbox,apps/paintbox/paintbox.c,apps/paintbox/resources.py))
 $(BUILD)/apps/Paintbox.elf: apps/paintbox/core.h
+$(eval $(call nf_app,Ledger,apps/ledger/ledger.c,apps/ledger/resources.py))
+$(BUILD)/apps/Ledger.elf: apps/ledger/sheet.h apps/common/letters.h
 $(eval $(call nf_app,Letterbox,apps/letterbox/letterbox.c,apps/letterbox/resources.py))
 $(BUILD)/apps/Letterbox.elf: apps/letterbox/mime.h apps/letterbox/post.h apps/letterbox/sheet.h apps/common/letters.h
 $(eval $(call nf_app,Patience,apps/patience/patience.c,apps/patience/resources.py))
@@ -93,7 +95,7 @@ TITLE_TinCans := Tin Cans
 TEST_FOLDER := Applications/Test Programs
 folder = $(if $(filter $(R68_APPS) $(BUILD)/apps68k/Hello68k %/Hello68k,$(1)),$(TEST_FOLDER),Applications)
 title = $(or $(TITLE_$(notdir $(1))),$(notdir $(1)))
-COMMON_APPS := PaperWings Letterbox Chess Paintbox Patience Parrot Lightbox Daybook Gauges Unpacker NightFair NineGreens LostCluster TinCans Shoebox
+COMMON_APPS := Ledger PaperWings Letterbox Chess Paintbox Patience Parrot Lightbox Daybook Gauges Unpacker NightFair NineGreens LostCluster TinCans Shoebox
 $(BUILD)/apps/Shoebox.elf: apps/shoebox/core.c apps/shoebox/core.h apps/shoebox/script.c apps/shoebox/art.h
 $(BUILD)/apps/Daybook.elf: src/toolbox/agenda.h
 $(BUILD)/apps/LostCluster.elf: apps/lostcluster/story.h
@@ -220,7 +222,7 @@ $(BUILD)/System.rsrc: tools/mksystem.py tools/rsrc.py $(wildcard third_party/fon
 	@mkdir -p $(@D)
 	python3 tools/mksystem.py $@
 
-$(BUILD)/sd.img: tools/mksdimg.py tools/shoeboxes.py art/wallpapers $(BUILD)/System.rsrc $(NF_APPS) $(M68K_APPS) $(R68_APPS) $(R68_DAS) $(PPC_APPS) $(PPC_LIBS)
+$(BUILD)/sd.img: tools/mksdimg.py tools/shoeboxes.py tools/sheets.py art/wallpapers $(BUILD)/System.rsrc $(NF_APPS) $(M68K_APPS) $(R68_APPS) $(R68_DAS) $(PPC_APPS) $(PPC_LIBS)
 	@mkdir -p $(BUILD)
 	python3 tools/mksdimg.py $@ --scheme $(SCHEME) $(if $(filter apm,$(SCHEME)),,--sample --add boot/config.txt --add $(BUILD)/System.rsrc=ninefold/System.rsrc --add "$(BUILD)/apps/WebBrowser=Applications/Web Browser" --add "$(BUILD)/apps/._WebBrowser=Applications/._Web Browser" $(DA_ADDS) $(foreach a,$(filter-out %/WebBrowser $(DA_BUILT),$(NF_APPS)) $(M68K_APPS) $(R68_APPS),--add $(a)="$(call folder,$(a))/$(call title,$(a))" --add $(dir $(a))._$(notdir $(a))="$(call folder,$(a))/._$(call title,$(a))") $(foreach a,$(R68_DAS),--add $(a)="ninefold/Apple Menu Items/$(notdir $(a))" --add $(dir $(a))._$(notdir $(a))="ninefold/Apple Menu Items/._$(notdir $(a))") $(foreach a,$(PPC_APPS) $(PPC_LIBS),--add $(a)="$(TEST_FOLDER)/PowerPC/$(notdir $(a))" --add $(dir $(a))._$(notdir $(a))="$(TEST_FOLDER)/PowerPC/._$(notdir $(a))"))
 
@@ -378,6 +380,11 @@ test: $(TEST_NEEDS)
 	$(BUILD)/tests/test_pinball
 	$(HOSTCC) -std=gnu11 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined -I. tests/host/test_paintbox.c -o $(BUILD)/tests/test_paintbox
 	$(BUILD)/tests/test_paintbox
+	@# Ledger: by hand, against Python's decimal numbers, and the card's own sheets
+	$(HOSTCC) -std=gnu11 -O1 -g -Wall -Wextra -Wno-stringop-truncation -fsanitize=address,undefined -fno-sanitize-recover=undefined -I. tests/host/test_ledger.c -o $(BUILD)/tests/test_ledger
+	python3 tools/sheets.py $(BUILD)/tests/sheets
+	$(BUILD)/tests/test_ledger $(BUILD)/tests/sheets/*
+	python3 tests/host/test_ledger.py $(BUILD)/tests/test_ledger
 	$(HOSTCC) -std=gnu11 -O2 -g -Wall -Wextra -I. tests/host/test_chess.c -o $(BUILD)/tests/test_chess
 	$(BUILD)/tests/test_chess
 	$(HOSTCC) -std=gnu11 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined -I. tests/host/test_chess.c -o $(BUILD)/tests/test_chess_safe

@@ -219,6 +219,11 @@ the SD card. There is no Linux underneath, and it is not SheepShaver.
 > Since 0.71 a stress test opens all 14 bundled programs together and
 > quits them, round after round, checking that memory comes back
 > ([docs/COMPAT.md](docs/COMPAT.md#many-programs-at-once-the-stress-test)).
+> New in 0.94: **Ledger**, a spreadsheet with formulas and charts
+> ([docs/LEDGER.md](docs/LEDGER.md)); **Edwin**, a black cat, lives on the
+> desktop now, and will purr if you stroke him
+> ([docs/DESKTOP.md](docs/DESKTOP.md)); and Space in the Finder peeks inside
+> a file without opening it.
 > New in 0.93: a **driver for the Pi's 3D chip**, which Paper Wings uses when
 > it passes its start-up trial ([docs/3D.md](docs/3D.md)); not yet run on a
 > real Pi.

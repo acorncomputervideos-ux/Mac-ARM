@@ -595,6 +595,12 @@ program wants (`app_full_max`); a wider screen gets it enlarged.
 `NF3DDraw` has the Pi's 3D chip draw a list of coloured triangles over a
 program's picture: [3D.md](3D.md). `NF3DAvailable()` says whether it can.
 
+## Ledger (0.94)
+
+**Ledger** (`apps/ledger`) is a spreadsheet: [LEDGER.md](LEDGER.md).
+`sheet.h` holds the cells and works the formulas out without the Toolbox, so
+`test_ledger` runs it on a PC. Its numbers are whole millionths in 64 bits.
+
 ## Shoebox (0.83)
 
 **Shoebox** (`apps/shoebox`) makes boxes of cards that do things:

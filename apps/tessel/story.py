@@ -7,7 +7,7 @@ import struct
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-OPS = "end say jmp jz set clear get lose note goto call ask wait card sound music hide reach credits alt".split()
+OPS = "end say jmp jz set clear get lose note goto call ask wait card sound music hide reach credits alt paper".split()
 OP = {n: i for i, n in enumerate(OPS)}
 VERBS = ["look", "talk", "take", "open", "use", "show", "walk", "usewith", "enter"]
 DIRS = {"down": 0, "up": 1, "left": 2, "right": 3}
@@ -15,6 +15,16 @@ MUSIC = ["none", "home", "street", "house", "club", "shop", "finale", "title", "
 SOUNDS = ["click", "chime", "bell", "phone", "type", "glass", "whistle", "note", "steps", "bong", "pips"]
 FX = ["fire", "lamp", "pend", "spark", "spot", "tick", "water", "steam", "mist", "bigpend", "red", "motes", "gear"]
 NONE = 0xffff
+# The flags of the story as it was in 1.0, in its order: a case saved then goes on now (play.h, OLD_STORY).
+FLAGS10 = """
+watch telegram cocoa glass cake monocle drops report revolver key carbon harmonia order bbc sample blotter ticket bonds trumpet waybill card diary
+handbill hairpin penny plan pass ink match f_shot f_pips f_left f_taxi out seen_body lab slow caught twenty hasbonds f_elsie capt doc cook hasorder
+f_bell f_bbc f_said p_elsie tookticket jammed took_cocoa p5go ended begun p5 really p_square bet crewe p_chemist p_clocks p_belfry p_club p_office
+p_shelter p_studio p_river p_station p_lab mapped part2 part3 drive decoy arrived letin seen_feet in_hall fingermark seen_book seen_yard gone_harm
+took_glass took_cake took_mono noblood drawered white in_draw boots goodnight parroted in_kit seen_tin cakelab in_club metivy met_lawes gotdrops
+gotgun gus_nine in_bed sneezed in_bel tooktrumpet in_stu in_she in_dre photo in_clocks saw_small trusted in_chem hasblot inkwell in_lab in_river
+hungry sable_out in_off decoyed allgot seen905 began6 case in_sta z1 z2 z3 y1 y2 y3 y4 z_told z_stuck grounded guarded in_works oak p_bank told_go
+in_cell cellknown seenclock in_theatre in_tube through in_wk riddled forged in_bank in_aero hung w1 w2 w3""".split()
 
 
 class Bad(Exception):
@@ -27,7 +37,8 @@ class Story:
         self.strings, self.stroff, self.pool = {}, [], bytearray()
         self.code, self.conds, self.condat = bytearray(), bytearray(), {}
         self.speakers, self.items, self.rooms, self.notes, self.rows, self.goals, self.objs = [], [], [], [], [], [], {}
-        self.flags, self.subs, self.calls, self.scripts, self.once, self.alts = {}, {}, [], [], 0, 0
+        self.flags, self.subs, self.calls, self.scripts, self.once, self.alts = {f: i for i, f in enumerate(FLAGS10)}, {}, [], [], 0, 0
+        self.pins, self.links = {}, []
         self.used, self.set_ = {}, set()
         lines = []
         for n, s in enumerate(text.split("\n"), 1):
@@ -144,6 +155,12 @@ class Story:
             w = s.split()[0]
             if w in ("item", "speaker", "note"):
                 pass
+            elif w == "pin":        # a note's card on the board: its title, whose or what picture, and on which board
+                m = re.fullmatch(r'pin (\w+) "(.+)" (\w+) ([123])', s)
+                self.pins[self.nt[m[1]]] = (self.text(m[2]), self.objs[m[3]], int(m[4]))
+            elif w == "link":       # two cards that go together, and what Tessel says of it
+                m = re.fullmatch(r'link (\w+) (\w+) (\w+) "(.+)"', s)
+                self.links.append((self.nt[m[1]], self.nt[m[2]], self.flag(m[3], True), self.text(m[4])))
             elif w == "row":
                 m = re.fullmatch(r'row (\w+) "(.+)" "(.+)" "(.+)"', s)
                 self.rows.append((self.flag(m[1]), self.text(m[2]), self.text(m[3]), self.text(m[4])))
@@ -291,6 +308,9 @@ class Story:
                 self.op("wait", int(s.split()[1]))
             elif w == "card":
                 self.op("card", self.text(re.fullmatch(r'card "(.+)"', s)[1]))
+            elif w == "paper":      # the front page of a newspaper, with somebody's picture
+                m = re.fullmatch(r'paper (\w+) "(.+)" "(.+)"', s)
+                self.op("paper", self.sp[m[1]], self.text(m[2]), self.text(m[3]))
             elif w == "sound":
                 self.op("sound", SOUNDS.index(s.split()[1]))
             elif w == "music":
@@ -407,7 +427,8 @@ class Story:
         parts = [table([(self.once, self.alts, len(self.flags), len(self.stroff))]), strs, bytes(self.code), bytes(self.conds),
                  table([(self.objs[a], b) for a, b in self.items]), table([(b, c >> 16, c >> 8 & 255, c & 255) for a, b, c in self.speakers]),
                  table([(b,) for a, b in self.notes]), table(self.rows), table(self.goals), table(sorted(self.scripts)),
-                 struct.pack("<H", len(offs)) + b"".join(struct.pack("<I", o) for o in offs) + bytes(rooms)]
+                 struct.pack("<H", len(offs)) + b"".join(struct.pack("<I", o) for o in offs) + bytes(rooms),
+                 table([self.pins[i] for i in range(len(self.notes))]), table(self.links), table([(i,) for f, i in self.flags.items() if f.startswith("e_")])]
         head, at = b"", 8 + 4 * len(parts)
         body = b""
         for p in parts:

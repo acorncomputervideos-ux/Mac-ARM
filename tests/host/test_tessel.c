@@ -12,6 +12,7 @@
 #include <string.h>
 #include "apps/tessel/voice.h"
 static void play_voice(int who, const char *line, int n);
+#define ksnprintf snprintf
 #include "apps/tessel/play.h"
 
 static int sounds, music_now;
@@ -170,6 +171,7 @@ static uint32_t mark(void)
     return h;
 }
 static int visits[64];
+static void try_board(void);
 static void shuffle(int *a, int n)
 {
     for (int i = n - 1; i > 0; i--) {
@@ -211,6 +213,70 @@ static void search_room(void)           /* all there is to do in here */
     }
     if (!credits_seen && can_save() && dice(3) == 0)
         save_and_go_on();
+    if (!credits_seen && (dice(6) == 0 || loose(0) >= 0 || loose(1) >= 0))
+        try_board();
+}
+/* The board: every card that is up joined to every other, by two clicks or by pulling the string. */
+static int joins, refused, boards;
+static void middle(int n, int *x, int *y)
+{
+    CHECK(card_at(n, x, y), "no card %d", n);
+    *x += CARD_W / 2, *y += CARD_H / 2;
+    CHECK(card_under(*x, *y) == n, "card %d is covered", n);
+}
+static void try_board(void)
+{
+    if (!can_save() || P.mode != M_ROOM)
+        return;
+    boards++;
+    P.verb = P.held = -1;
+    play_click(296, 188, false, false);
+    CHECK(P.mode == M_BOARD, "the board does not open");
+    for (int side = 0; side < 1 + has_second(); side++) {
+        if (P.board != side)
+            play_click(20, 192, false, false);
+        CHECK(P.board == side, "the other board");
+        int hint = loose(side), before = tied();
+        if (hint >= 0) {
+            play_click(250, 192, false, false), play_draw(), play_click(250, 192, false, false), play_draw();
+            CHECK(P.hint == 2, "no hint");
+        }
+        for (int a = 0; a < r16(t_notes); a++)
+            for (int b = 0; b < r16(t_notes); b++) {
+                int x, y, u, v, k = tied();
+                if (a == b || !card_at(a, &x, &y) || !card_at(b, &x, &y) || (k == before && hint < 0 && dice(30)))
+                    continue;
+                middle(a, &x, &y), middle(b, &u, &v);
+                play_click(x, y, false, false);
+                CHECK(P.pick == a, "not taken up");
+                if (dice(2))
+                    play_release(u, v);
+                else
+                    play_release(x, y), play_click(u, v, false, false);
+                CHECK(P.wait == W_SAY && P.pick < 0, "nothing said");
+                tied() > k ? joins++ : refused++;
+                for (int q = 0; P.wait == W_SAY; q++) {
+                    CHECK(q < 2000, "he does not stop");
+                    if (dice(60) == 0)
+                        play_draw();
+                    if (dice(9) == 0)
+                        play_click(5, 5, false, false);
+                    play_tick();
+                }
+                CHECK(P.wait == W_IDLE && P.mode == M_BOARD, "left the board");
+            }
+        CHECK(loose(side) < 0, "two that go together were not joined");
+        play_draw();
+    }
+    play_click(295, 192, false, false);
+    CHECK(P.mode == M_ROOM && P.wait == W_IDLE, "the board does not close");
+}
+static int ends_seen(void)
+{
+    int n = 0;
+    for (int i = 0; i < r16(t_ends); i++)
+        n += flag(r16(t_ends + 2 + i * 2));
+    return n;
 }
 static uint16_t taken[64][40];
 static void leave(void)                 /* by the way out least taken: so everywhere is come to again */
@@ -302,6 +368,9 @@ static void go_mad(void)                /* anything pressed at any time */
         for (int i = 0; i < 256; i++)
             if (dice(3) == 0 && g)
                 put_flag(i, true);
+        for (int i = 0; g && i < r16(t_notes); i++)
+            if (dice(2))
+                gm.notes[gm.nnotes++] = (uint8_t)i;
         gm.nitems = 0;
         for (int i = 0; i < r16(t_items); i++)
             if (flag(i))
@@ -311,6 +380,8 @@ static void go_mad(void)                /* anything pressed at any time */
         for (int i = 0; i < 6000; i++) {
             if (dice(3) == 0)
                 play_click(dice(SW + 40) - 20, dice(SH + 40) - 20, dice(4) == 0, dice(6) == 0);
+            else if (dice(5) == 0)
+                play_release(dice(SW + 40) - 20, dice(SH + 40) - 20);
             else if (dice(6) == 0)
                 play_key(dice(128));
             P.mx = dice(SW + 40) - 20, P.my = dice(SH + 40) - 20;
@@ -335,16 +406,30 @@ int main(int argc, char **argv)
     int first = argc > 4 ? atoi(argv[4]) : 0;       /* so that several can run beside each other */
     for (int g = first; g < first + games; g++) {
         int c = clicks, t = one_game((unsigned)(g * 7919 + 11));
-        printf("game %d: %d journeys, %d things done, %d minutes\n", g + 1, t, clicks - c, gm.ticks / 1200);
+        printf("game %d: %d journeys, %d things done, %d minutes, %d strings, %d wrong ends\n", g + 1, t, clicks - c, gm.ticks / 1200, tied(), ends_seen());
+        for (int i = 0; i < r16(t_links); i++)
+            if (!flag(r16(link(i) + 4)))
+                printf("not tied: %s (%d, %d)\n", str(r16(link(i) + 6)), noted(r16(link(i))), noted(r16(link(i) + 2)));
+        CHECK(tied() == r16(t_links), "not every string was tied");
+        CHECK(ends_seen() == r16(t_ends), "not every end was come to");
+        for (P.credits = 0; P.credits < 2000; P.credits += 97)
+            play_draw();
         while (P.mode == M_CREDITS)
             play_tick();
         play_draw();
     }
-    printf("%d saves, %d ticks, %d sounds\n", saves, ticks, sounds);
+    printf("%d boards, %d joined, %d refused; %d saves, %d ticks, %d sounds\n", boards, joins, refused, saves, ticks, sounds);
     struct game g;
     play_new();
     settle();
     game_seal(&g);
+    struct game old = g;                /* a case that was saved by 1.0 goes on */
+    memset(old.once, 0xff, sizeof old.once), memset(old.alts, 0xff, sizeof old.alts);
+    old.story = OLD_STORY, old.sum = game_sum(&old);
+    CHECK(game_good(&old), "an old case refused");
+    play_resume(&old);
+    settle();
+    CHECK(gm.once[0] == 0 && gm.alts[3] == 0 && !memcmp(gm.flags, g.flags, sizeof g.flags), "an old case went wrong");
     for (int i = 0; i < 20000; i++) {   /* a damaged game is refused, or at least does no harm */
         struct game h = g;
         for (int k = 1 + dice(4); k; k--)

@@ -205,10 +205,41 @@ goal only "See the Inspector at 9 Carraway Square." if !seen_body
 goal only "Take the tonic glass to Miss Crumb at Scotland Yard, and find her some pear drops." if !lab
 goal only "Tell the Inspector to bring everybody together." if slow & !caught
 goal only "It is complete. Ask Mr. Finch to set the clocks back, then tell the Inspector to bring everybody together." if twenty & match & ink & hasbonds & f_elsie & !caught
+# ---- the board: cards, and what goes with what (the numbers: 1 the murder, 2 the clock, 3 both) ----
+pin n_dead "Three|ways" revolver 1
+pin n_poison "In the|tonic" report 1
+pin n_tonic "Poured|at 8.45" stokes 1
+pin n_capt "The|Captain" carrow 1
+pin n_doc "The|Doctor" monocle 1
+pin n_cook "The|cook" cake 1
+pin n_sable "Left at|8.30" sable 1
+pin n_carbon "Missing|money" carbon 3
+pin n_parrot "The|parrot" parrot 1
+pin n_order "The|order" order 1
+pin n_twenty "Twenty|minutes" finch 3
+pin n_match "Falling|e" sample 1
+pin n_ink "Green|ink" blotter 1
+pin n_bell "The|bell" trumpet 1
+pin n_bbc "The|pips" bbc 1
+pin n_taxi "The|taxi" waybill 1
+pin n_elsie "Elsie|saw" elsie 1
+pin n_bonds "The|suitcase" bonds 3
+link n_capt n_doc d_two "One of them killed a clock, and the other a man who was past caring. I have two murderers, and no murder. The Captain and the Doctor may go home."
+link n_cook n_poison d_cake "Cyanide in the glass and sugar in the cake. Mrs. Pettigrew is guilty of nothing but icing."
+link n_sable n_tonic d_alibi "He is gone at half past eight. The tonic is poured at a quarter to nine. It is a perfect alibi. I have never trusted anything perfect. Nature does not make them."
+link n_bell n_bbc d_true "The church and the B.B.C. agree to the minute, and they have never met. Then it is not they who are wrong."
+link n_taxi n_sable d_cab "8.31, says the cab. Half past eight, says the passenger. He told me the truth! That is what is so suspicious."
+link n_parrot n_tonic d_bird "A parrot invents nothing. Somebody stood by that tonic, and told Sir Hector to drink it while it was fresh. And it was not said in the voice of a butler."
+link n_carbon n_bonds d_why "Forty thousand pounds leave the trust, and arrive in a suitcase. Sir Hector had noticed. That is WHY."
+link n_ink n_poison d_means "Mr. J. Smith buys the poison, and he signs for it in green. A man who cannot resist a good pen. That is WITH WHAT."
+link n_order n_match d_how "The house was fast because somebody ordered it, and he ordered it on his own typewriter. That is HOW."
+link n_elsie n_twenty d_when "Half past eight by the only honest clock in the house, and the tonic was already poured. He came out of the study with the bottle in his hand. That is WHEN."
+
 goal "Somebody shot at Sir Hector. Where does one throw a revolver?" if !capt
 goal "Somebody stabbed Sir Hector, and lost a monocle." if !doc
 goal "Somebody baked a cake. Miss Crumb should see it, and the cook." if !cook
 goal "Every clock was seen to tonight. Talk to Mr. Finch, who will want to see the Harmonia." if !hasorder
+goal "If I can show the Inspector why, with what, how and when, all tied with string upon my board, he may have a name from me." if lab & !named & !slow
 goal "The times do not agree! When my table is full and every clock in it is sworn to, think it over with Freddie." if !twenty
 goal "Is the bell of St. Barnabas right? The sexton should know, if one can make him hear." if f_shot & !f_bell
 goal "Were the pips late? Ask the B.B.C., at Savoy Hill." if f_pips & !f_bbc
@@ -945,8 +976,116 @@ on talk grubb:
         set p_club
       "There are the marks of boots in the flower bed, Inspector." if seen_feet & !capt once:
         grubb: Boots? What boots? ...I may have stood in them.
+      "Arrest somebody, Inspector. I have a name." if lab & !named:
+        sub accuse
       "I shall leave you to your Theory.":
         end
+sub accuse:
+  grubb: A name? Go on, then. I've got a van outside, and nobody in it.
+  t: Then listen carefully, Inspector. It was...
+  ask:
+    "...Captain Carrow.":
+      grubb: The boots! I KNEW it was the boots! WIMPLE! Bring the van round!
+      paper carrow "CAPTAIN HELD" "Hero of the Regiment confesses at once, and then twice more, to whoever will listen. The clock is expected to recover."
+      grubb: He's signed the lot. Shooting, poisoning, and something about a horse in 1915.
+      t: He would sign for a parcel, Inspector. He fired at Sir Hector, and he hit the wall. One cannot be hanged for a clock.
+      set e_captain
+      sub again
+    "...Lady Cordelia.":
+      grubb: The wife! It's always the wife. My own wife says so.
+      paper cordelia "WIDOW TAKEN" "Lady Cordelia Marchbanks asked the police to wait while she found her gloves. They are waiting still."
+      grubb: She wants the cell done out in lilac. And she says she never went near him, because she'd have had to look at him.
+      t: That, I regret, is evidence. They had not been in the same room since August.
+      set e_widow
+      sub again
+    "...Dr. Moule.":
+      grubb: The doctor! Well, he did stab him. There's a knife.
+      paper moule "DOCTOR IN DOCK" "Dr. Moule declared Sir Hector dead at ten, and is now accused of having made certain of it. He has asked for a second opinion."
+      grubb: He says he can't have killed him, he was dead already. I said that's what they all say.
+      t: They do not, Inspector. In thirty years, nobody has ever said it but he.
+      set e_doctor
+      sub again
+    "...Stokes.":
+      grubb: The BUTLER! Ha! I said it first! You were all my witnesses!
+      paper stokes "IT WAS HIM" "The butler did it, say police. The accused asked to be allowed to announce himself. Inspector Grubb is to have his photograph taken."
+      grubb: Only there's a difficulty. He drank some of that tonic himself, every night, to see that it was all right.
+      t: Then either he is innocent, or he is the most patient suicide in London.
+      set e_butler
+      sub again
+    "...Mrs. Pettigrew.":
+      grubb: The cook! Poison! It's staring you in the face!
+      paper pettigrew "CAKE HORROR" "A cook is held after a seed cake was found to contain sugar. The public is asked not to finish anything."
+      grubb: She's been in the cells an hour, and the whole station's had scones. I've got constables asking to be arrested.
+      t: She put icing sugar in a cake, Inspector. If that is murder, then hang me beside her.
+      set e_cook
+      sub again
+    "...Miss Ivy.":
+      grubb: The daughter. Comes into money, does she?
+      paper ivy "FLAPPER SEIZED" "Miss Ivy Marchbanks was arrested during the second chorus. Four million listeners say that she was singing at the time."
+      grubb: I've had a telegram from Aberdeen. And one from a lighthouse. They ALL heard her!
+      t: It is the best alibi in Great Britain, Inspector. One may buy it on a gramophone record.
+      set e_singer
+      sub again
+    "...the parrot.":
+      grubb: The... Have you been at the tonic?
+      paper parrot "BIRD SILENT" "The Commodore, a parrot, is helping police with their enquiries. He has so far repeated all of the questions."
+      parrot: Raaark! WHERE WERE YOU ON THE NIGHT OF THE EIGHTEENTH!
+      t: He was there, Inspector. He heard everything. But he has not the thumbs for it.
+      set e_parrot
+      sub again
+    "...Mr. Sable.":
+      sub charge
+      end
+    "...No. Not yet.":
+      grubb: Hmph. Theory, that's what you want. I've got several.
+      end
+sub again:
+  card "And so it might have ended.|But the wrong person was in Cell Four, and the right one caught his train.||No. Think again."
+  t: Let us say that I did not say it, Inspector.
+  grubb: I never heard a thing. I'll send the van back.
+sub charge:
+  clear q_why
+  clear q_means
+  clear q_how
+  clear q_when
+  grubb: The LAWYER? He'd gone home! The butler's got it in his book! He'd left before there was any tonic to put it in!
+  t: So everybody says.
+  grubb: Then you'd better have it all. Why, and with what, and how, and when. I'm not going up against a solicitor with a bit of string.
+  ask:
+    "With several bits of string. WHY: the trust and the suitcase." if d_why & !q_why:
+      t: Forty thousand pounds, Inspector. Gone from the trust, and found at Victoria, in his suitcase.
+      grubb: Forty THOUSAND? I'd have... no, I wouldn't. Go on.
+      set q_why
+    "WITH WHAT: the poison book, in green ink." if d_means & !q_means:
+      t: He bought it on Monday, for wasps, as J. Smith. And he signed in green.
+      grubb: Nobody honest uses green ink. My sergeant used green ink. Go on.
+      set q_means
+    "HOW: the order for twenty minutes." if d_how & !q_how:
+      t: He paid to have every clock in this house put wrong. He typed the order himself, and the typewriter remembers.
+      grubb: Every clock? So that's why I was late for my dinner!
+      set q_how
+    "WHEN: Elsie, and her alarm clock." if d_when & !q_when:
+      t: The housemaid saw him come from the study after the tonic was poured, with the bottle. At half past eight, in truth. At ten to nine, by the house.
+      grubb: So he WAS here! He was here and he was gone, both at once!
+      t: You have it exactly, Inspector. I congratulate you.
+      set q_when
+    "He is too punctual.":
+      grubb: I can't put that on a charge sheet. I'd have to arrest the Great Western Railway.
+    "That is all I have.":
+      end
+  if q_why & q_means & q_how & q_when
+    grubb: ...Well, I'll be blowed. It was the lawyer.
+    grubb: WIMPLE! No. Hold on. If I knock on his door, he'll have six more lawyers behind it.
+    t: And a train, Inspector, at five past nine tomorrow. No. He must be told it here, before everybody. And first I must see Mr. Finch, about the clocks.
+    grubb: You've got a look on your face. I had a cat used to look like that.
+    set named
+  else
+    grubb: And that's the lot, is it? All right. On your head be it.
+    paper sable "LAWYER FREED" "Mr. Julian Sable was released after eleven minutes, for want of evidence. He thanked the police for their promptness, and left for the Continent."
+    grubb: He made me sign a RECEIPT, Tessel. For his time.
+    t: I had the right man, and the wrong moment. It is the worst mistake there is. There are cards on my board that I have not yet tied together.
+    set e_toosoon
+    sub again
 on show waybill to grubb:
   grubb: Eight thirty-one? The butler's book says he left at ten to nine. Somebody wants to buy a watch.
 on show diary to grubb:
@@ -2781,6 +2920,10 @@ on enter finale:
       parrot: Drink it up, Sir Hector! Drink it while it's fresh! Punctual to the minute! Raaark!
       wait 20
       sable: ...I never liked that bird.
+    "All four strings of my board." if d_why & d_means & d_how & d_when once:
+      t: Why, with what, how, and when. Four strings, monsieur, and they all come to one pin.
+      sable: How very untidy. You might have used tape.
+      grubb: He told me last night! I've known since LAST NIGHT! I want that written down!
     "The seed cake.":
       pettigrew: You leave my cake out of it!
     "I rest my case." if y1 & y2 & y3 & y4:

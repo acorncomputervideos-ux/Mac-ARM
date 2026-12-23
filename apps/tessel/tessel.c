@@ -1,5 +1,5 @@
 /*
- * Death Keeps Time - a murder in London in 1926, for Ninefold (0.993;
+ * Death Keeps Time - a murder in London in 1926, for Ninefold (0.993, second edition 2.0;
  * original story, code, pictures and music; docs/TESSEL.md). The game is
  * play.h, which knows nothing of windows; this is the pointer, the keys,
  * the menus, the files and the band.
@@ -12,7 +12,7 @@ static void play_voice(int who, const char *line, int n);
 enum { Z = 3, PW = SW * Z, PH = SH * Z, TUNES = 10 };
 enum { MN_FILE = 129, MN_CASE };
 enum { F_NEW = 1, F_OPEN, F_SAVE = 4, F_SAVE_AS, F_QUIT = 7 };
-enum { C_BOOK = 1, C_SHOW, C_SLOW = 4, C_NORMAL, C_QUICK, C_MUSIC = 8, C_SOUND, C_VOICE };
+enum { C_BOOK = 1, C_BOARD, C_SHOW, C_SLOW = 5, C_NORMAL, C_QUICK, C_MUSIC = 9, C_SOUND, C_VOICE };
 #define PREFS "Death Keeps Time"
 #define OURS FOUR_CC('N', 'f', 'T', 'S')
 
@@ -58,7 +58,7 @@ static void band_tick(void)
         band_do(soundCmd, rd32(tunes[want]));
         band_do(freqCmd, 60);
     } else if (now) {                   /* under the talking when there is talking */
-        int to = P.wait == W_SAY || P.wait == W_ASK || P.mode == M_BOOK ? 30 : now == 7 ? 64 : 52;
+        int to = P.wait == W_SAY || P.wait == W_ASK || P.mode == M_BOOK || P.mode == M_BOARD ? 30 : now == 7 ? 64 : 52;
         if (loud != to) {
             loud += loud < to ? MIN(2, to - loud) : -MIN(2, loud - to);
             band_loud();
@@ -109,7 +109,7 @@ static void play_voice(int who, const char *line, int n)
 }
 
 /* ---- files ---- */
-static bool in_game(void) { return P.mode == M_ROOM || P.mode == M_BOOK; }
+static bool in_game(void) { return P.mode == M_ROOM || P.mode == M_BOOK || P.mode == M_BOARD; }
 static void say(const char *s)
 {
     uint8_t p[256];
@@ -224,6 +224,7 @@ static void press(int x, int y, int clicks, int mods)
 {
     play_click(lim(x / Z, 0, SW - 1), lim(y / Z, 0, SH - 1), (mods & (controlKey | optionKey)) != 0, clicks == 2);
 }
+static void let_go(int x, int y) { play_release(lim(x / Z, 0, SW - 1), lim(y / Z, 0, SH - 1)); }
 static void key(int ch, int vk, int mods)
 {
     (void)vk, (void)mods;
@@ -237,8 +238,8 @@ static void menus(void)
 #define ABLE(m, i, yes) ((yes) ? EnableItem(m, i) : DisableItem(m, i))
     MenuHandle f = GetMenuHandle(MN_FILE), c = GetMenuHandle(MN_CASE);
     ABLE(f, F_SAVE, can_save()), ABLE(f, F_SAVE_AS, can_save());
-    ABLE(c, C_BOOK, P.mode == M_BOOK || can_save()), ABLE(c, C_SHOW, P.mode == M_ROOM);
-    CheckItem(c, C_BOOK, P.mode == M_BOOK), CheckItem(c, C_SHOW, P.show_all);
+    ABLE(c, C_BOOK, P.mode == M_BOOK || can_save()), ABLE(c, C_BOARD, P.mode == M_BOARD || can_save()), ABLE(c, C_SHOW, P.mode == M_ROOM);
+    CheckItem(c, C_BOOK, P.mode == M_BOOK), CheckItem(c, C_BOARD, P.mode == M_BOARD), CheckItem(c, C_SHOW, P.show_all);
     for (int i = 0; i < 3; i++)
         CheckItem(c, (int16_t)(C_SLOW + i), P.speed == i);
     CheckItem(c, C_MUSIC, !prefs.no_music), CheckItem(c, C_SOUND, !prefs.no_sound), CheckItem(c, C_VOICE, !prefs.no_voice);
@@ -256,7 +257,11 @@ static void command(int menu, int item)
             app_quit = true;
     } else if (menu == MN_CASE) {
         if (item == C_BOOK && (P.mode == M_BOOK || can_save()))
-            play_key('n');
+            P.mode = P.mode == M_BOARD ? M_ROOM : P.mode, play_key('n');
+        else if (item == C_BOARD && P.mode == M_BOARD)
+            P.mode = M_ROOM, P.wait = W_IDLE;
+        else if (item == C_BOARD && can_save())
+            P.mode = M_ROOM, play_key('b');
         else if (item == C_SHOW)
             P.show_all = !P.show_all;
         else if (item >= C_SLOW && item <= C_QUICK)
@@ -292,7 +297,7 @@ static void tick(void)
         P.moved = false, keep();
     if (P.mode == M_CREDITS && prefs.g.magic)
         keep();
-    if (P.wait != W_SAY || P.mode != M_ROOM)
+    if (P.wait != W_SAY || (P.mode != M_ROOM && P.mode != M_BOARD))
         hush();
     band_tick();
     play_draw();
@@ -344,6 +349,6 @@ static bool closing(void)               /* nothing is lost: it can be gone on wi
 
 int main(void)
 {
-    static struct app a = { "Death Keeps Time", FOUR_CC('N', 'f', 'T', 'k'), PW, PH, 3, false, start, tick, draw, press, 0, 0, key, menus, command, open_game, closing };
+    static struct app a = { "Death Keeps Time", FOUR_CC('N', 'f', 'T', 'k'), PW, PH, 3, false, start, tick, draw, press, 0, let_go, key, menus, command, open_game, closing };
     return app_run(&a);
 }

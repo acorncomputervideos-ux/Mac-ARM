@@ -8,9 +8,9 @@
  */
 enum { SW = 320, SH = 200, RH = 144, NONE16 = 0xffff };
 enum { V_LOOK, V_TALK, V_TAKE, V_OPEN, V_USE, V_SHOW, V_WALK, V_WITH };
-enum { O_END, O_SAY, O_JMP, O_JZ, O_SET, O_CLEAR, O_GET, O_LOSE, O_NOTE, O_GOTO, O_CALL, O_ASK, O_WAIT, O_CARD, O_SOUND, O_MUSIC, O_HIDE, O_REACH, O_CREDITS, O_ALT };
+enum { O_END, O_SAY, O_JMP, O_JZ, O_SET, O_CLEAR, O_GET, O_LOSE, O_NOTE, O_GOTO, O_CALL, O_ASK, O_WAIT, O_CARD, O_SOUND, O_MUSIC, O_HIDE, O_REACH, O_CREDITS, O_ALT, O_PAPER };
 enum { FACE_DOWN, FACE_UP, FACE_LEFT, FACE_RIGHT };
-enum { M_TITLE, M_ROOM, M_BOOK, M_CREDITS };
+enum { M_TITLE, M_ROOM, M_BOOK, M_CREDITS, M_BOARD };
 enum { W_NONE, W_IDLE, W_SAY, W_WAIT, W_ASK, W_CARD, W_OUT, W_IN };
 enum { WANT_NONE, WANT_NEW, WANT_RESUME, WANT_OPEN };   /* what the title asks its owner for */
 enum { FXFIRE, FXLAMP, FXPEND, FXSPARK, FXSPOT, FXTICK, FXWATER, FXSTEAM, FXMIST, FXBIGPEND, FXRED, FXMOTES, FXGEAR };
@@ -30,7 +30,7 @@ static struct game gm;
 /* ---- the story and the pictures ---- */
 static const uint8_t *T, *A;            /* the two blobs */
 static uint32_t T_len;
-static const uint8_t *t_strs, *t_code, *t_conds, *t_items, *t_speakers, *t_notes, *t_rows, *t_goals, *t_scripts, *t_rooms;
+static const uint8_t *t_strs, *t_code, *t_conds, *t_items, *t_speakers, *t_notes, *t_rows, *t_goals, *t_scripts, *t_rooms, *t_pins, *t_links, *t_ends;
 static int n_strings, n_pics, n_props, n_figs, n_flags;
 static uint32_t scr[SH][SW];            /* 00RRGGBB */
 
@@ -60,7 +60,9 @@ static struct {
     int mode, wait, timer, pc, stack[8], sp, verb, held, mx, my, page, pages, scroll, t, want;
     int to_room, to_x, to_y, to_dir;
     int speaker, say_page, say_pages, nopt, opt[12], reach, music, credits, look;
-    const char *line;
+    const char *line, *head;            /* head: of a newspaper, or none */
+    int board, pick, hint, snap;        /* which board; the card in hand; how much help is given; a string that came to nothing */
+    int snap_a, snap_b;
     uint32_t hidden;
     int tx, ty, walking, walked, pend_verb, pend_a, pend_b, pend_dir;
     bool can_resume, moved, show_all;
@@ -677,7 +679,8 @@ static void script(void)                /* until it waits for something */
             break;
         case O_ASK: P.pc++, ask(); break;
         case O_WAIT: P.timer = a, P.wait = W_WAIT, P.pc += 3; break;
-        case O_CARD: P.line = str(a), P.timer = 60 + length(P.line), P.wait = W_CARD, P.pc += 3; break;
+        case O_PAPER: P.speaker = a, P.head = str(r16(p + 3)), P.line = str(r16(p + 5)), P.timer = 200 + length(P.line) * 2, P.wait = W_CARD, P.pc += 7; play_sound(8); break;
+        case O_CARD: P.head = 0, P.line = str(a), P.timer = 60 + length(P.line), P.wait = W_CARD, P.pc += 3; break;
         case O_SOUND: play_sound(a), P.pc += 3; break;
         case O_MUSIC: play_music(P.music = a), P.pc += 3; break;
         case O_HIDE: P.hidden |= 1u << a, P.pc += 3; break;
@@ -709,11 +712,13 @@ static uint32_t story_sum(void)         /* a game goes with the story it was beg
         h = (h ^ T[i]) * 16777619u;
     return h;
 }
+/* 1.0's story had the same places, things, notes and flags; its questions were numbered otherwise */
+#define OLD_STORY 0xb5948f34u
 static bool can_save(void) { return P.mode != M_TITLE && P.mode != M_CREDITS && P.wait == W_IDLE; }
 static void game_seal(struct game *g) { *g = gm; g->magic = GAME_MAGIC; g->story = story_sum(); g->sum = game_sum(g); }
 static bool game_good(const struct game *g)
 {
-    if (g->magic != GAME_MAGIC || g->story != story_sum() || g->sum != game_sum(g) || g->room < 0 || g->room >= r16(t_rooms) ||
+    if (g->magic != GAME_MAGIC || (g->story != story_sum() && g->story != OLD_STORY) || g->sum != game_sum(g) || g->room < 0 || g->room >= r16(t_rooms) ||
         g->nitems < 0 || g->nitems > 32 || g->nnotes < 0 || g->nnotes > 32 || g->x < 0 || g->x >= SW || g->y < 0 || g->y >= RH || g->dir < 0 || g->dir > 3)
         return false;
     for (int i = 0; i < g->nitems; i++)
@@ -727,6 +732,11 @@ static bool game_good(const struct game *g)
 static void play_resume(const struct game *g)   /* one that game_good has passed */
 {
     gm = *g;
+    if (gm.story == OLD_STORY) {
+        for (int i = 0; i < 64; i++)
+            gm.once[i] = gm.alts[i] = 0;
+        gm.story = story_sum();
+    }
     int x = gm.x, y = gm.y, d = gm.dir;
     P.mode = M_ROOM, P.reach = 0, P.scroll = 0;
     enter_room(gm.room, x, y, d);
@@ -749,8 +759,8 @@ static bool play_init(const uint8_t *story, uint32_t len, const uint8_t *art)
     n_pics = (int)r32(A + 8), n_props = (int)r32(A + 12), n_figs = (int)r32(A + 16);
     n_flags = r16(story_part(0) + 6), n_strings = r16(story_part(0) + 8);
     t_strs = story_part(1), t_code = story_part(2), t_conds = story_part(3), t_items = story_part(4), t_speakers = story_part(5), t_notes = story_part(6);
-    t_rows = story_part(7), t_goals = story_part(8), t_scripts = story_part(9), t_rooms = story_part(10);
-    P.mode = M_TITLE, P.wait = W_IDLE, P.verb = P.held = P.pend_verb = -1, P.speed = 1, P.music = -1;
+    t_rows = story_part(7), t_goals = story_part(8), t_scripts = story_part(9), t_rooms = story_part(10), t_pins = story_part(11), t_links = story_part(12), t_ends = story_part(13);
+    P.mode = M_TITLE, P.wait = W_IDLE, P.verb = P.held = P.pend_verb = P.pick = -1, P.speed = 1, P.music = -1;
     return true;
 }
 static void to_title(void)
@@ -811,15 +821,21 @@ static void next_page(void)
     if (++P.say_page < P.say_pages)
         fresh_page();
     else
-        P.wait = W_NONE;
+        P.wait = P.mode == M_BOARD ? W_IDLE : W_NONE;
 }
 static void play_tick(void)             /* twenty a second */
 {
     P.t++;
     if (P.look)
         P.look--;
-    if (P.mode == M_CREDITS && ++P.credits > 1800)
+    if (P.mode == M_CREDITS && ++P.credits > 2000)
         to_title();
+    if (P.mode == M_BOARD) {
+        if (P.snap)
+            P.snap--;
+        if (P.wait == W_SAY && --P.timer <= 0)
+            next_page();
+    }
     if (P.mode != M_ROOM)
         return;
     gm.ticks++;
@@ -867,7 +883,8 @@ static int slot_at(int x, int y)
     int i = (y - INV_Y) / SLOT_H * 8 + (x - INV_X) / SLOT_W + P.scroll;
     return i < gm.nitems ? i : -1;
 }
-static bool on_book(int x, int y) { return x >= 276 && x < 318 && y >= 158 && y < 198; }
+static bool on_book(int x, int y) { return x >= 276 && x < 318 && y >= 158 && y < 177; }
+static bool on_board(int x, int y) { return x >= 276 && x < 318 && y >= 178 && y < 199; }
 static bool on_more(int x, int y) { return gm.nitems > 16 && x >= 272 && x < 318 && y >= 144 && y < 157; }
 static void raised(int x, int y, int w, int h, uint32_t c, bool in)
 {
@@ -912,6 +929,12 @@ static void sentence(char *d, int cap)
         join(d, n, cap, str(R.name));
     }
 }
+static void thread(int x0, int y0, int x1, int y1, uint32_t c)
+{
+    int dx = x1 - x0, dy = y1 - y0, n = iabs(dx) > iabs(dy) ? iabs(dx) : iabs(dy);
+    for (int i = 0; i <= n; i++)
+        dot(x0 + (n ? dx * i / n : 0), y0 + (n ? dy * i / n : 0), c);
+}
 static void draw_panel(void)
 {
     char s[96];
@@ -945,8 +968,13 @@ static void draw_panel(void)
     }
     /* the notebook: it opens by itself for a moment when something is written */
     bool bright = on_book(P.mx, P.my) || (P.look && P.look / 6 % 2);
-    box(281, 160, 32, 36, 0x100c14), box(280, 159, 32, 36, bright ? 0xb84450 : 0x8c2c38), box(280, 159, 32, 1, 0xd87078), box(282, 194, 31, 2, 0xf0e8d0), box(312, 161, 1, 34, 0xf0e8d0);
-    box(285, 164, 22, 12, 0xf0e4c0), box(288, 167, 16, 1, 0x605040), box(288, 170, 12, 1, 0x605040), box(288, 173, 14, 1, 0x605040), box(305, 159, 3, 39, 0xd8a840);
+    box(281, 160, 32, 17, 0x100c14), box(280, 159, 32, 17, bright ? 0xb84450 : 0x8c2c38), box(280, 159, 32, 1, 0xd87078), box(282, 175, 31, 1, 0xf0e8d0), box(312, 161, 1, 15, 0xf0e8d0);
+    box(285, 161, 17, 11, 0xf0e4c0), box(288, 164, 11, 1, 0x605040), box(288, 167, 8, 1, 0x605040), box(305, 159, 3, 18, 0xd8a840);
+    /* the board, with its string */
+    bright = on_board(P.mx, P.my);
+    box(281, 180, 32, 18, 0x100c14), box(280, 179, 32, 18, bright ? 0xa87c48 : 0x7c5830), box(281, 180, 30, 16, bright ? 0xd8b078 : 0xb08c58);
+    box(283, 182, 8, 6, 0xf4ecd4), box(299, 182, 9, 6, 0xf4ecd4), box(290, 190, 9, 5, 0xf4ecd4);
+    thread(287, 184, 303, 184, 0xd02830), thread(303, 184, 294, 191, 0xd02830);
 }
 static int ask_top(void)
 {
@@ -1013,8 +1041,51 @@ static void draw_speech(void)
     for (int i = 0; i < n; i++)
         text_edged(x - text_w(P.line + at[from + i], len[from + i]) / 2, y + i * 11, P.line + at[from + i], len[from + i], speaker_colour(P.speaker), 1);
 }
+static void big_picture(int sp, int x, int y, int w, int h)     /* somebody at twice their size, as far as there is room */
+{
+    const uint8_t *p = art_part(sp < n_figs - 2 ? n_pics + n_props + 1 + (sp ? 2 + sp : 1) : n_pics + 8), *s = p + r32(p + 770);
+    int sw = s16(s + 4), sh = s16(s + 6);
+    s += 8;
+    for (int j = 0; j < h - 6 && j / 2 < sh; j++)
+        for (int i = 0; i < sw * 2; i++) {
+            const uint8_t *c = p + s[j / 2 * sw + i / 2] * 3;
+            int a = w / 2 - sw + i;
+            if (s[j / 2 * sw + i / 2] && a >= 0 && a < w)
+                dot(x + a, y + 6 + j, (uint32_t)(c[0] << 16 | c[1] << 8 | c[2]));
+        }
+}
+static void draw_paper(void)            /* the front page: whom they took, and in what spirit */
+{
+    int at[24], len[24], n;
+    box(0, 0, SW, SH, 0x100a14), box(23, 7, 280, 190, 0x06040a), box(20, 4, 280, 190, 0xe8e0cc);
+    const char *name = "THE LONDON LANTERN";
+    text(160 - text_w(name, 40), 6, name, 40, 0x201c20, 2);
+    box(28, 29, 264, 1, 0x504840), box(28, 31, 264, 1, 0x504840);
+    text(30, 32, "Late Extra", 20, 0x504840, 1), text(290 - text_w("One Penny", 9), 32, "One Penny", 9, 0x504840, 1);
+    box(28, 45, 264, 1, 0x504840);
+    n = wrap(P.head, 128, at, len, 2);
+    for (int i = 0; i < n; i++)
+        text(160 - text_w(P.head + at[i], len[i]), 48 + i * 23, P.head + at[i], len[i], 0x181418, 2);
+    int y = 52 + n * 23, h = 186 - y;
+    box(30, y, 76, h, 0x504840), box(31, y + 1, 74, h - 2, 0xb8b0a0);
+    big_picture(P.speaker, 31, y + 1, 74, h - 2);
+    for (int b = y; b < SH; b++)        /* and in no colours */
+        for (int a = 30; a < 106; a++) {
+            uint32_t c = scr[b][a];
+            int v = (int)((c >> 16) * 5 + (c >> 8 & 255) * 9 + (c & 255) * 2) / 16;
+            scr[b][a] = b < y + h ? (uint32_t)(v * 0x10101) - (uint32_t)(v / 12) : b < 194 ? 0xe8e0cc : 0x06040a;
+        }
+    y += para(114, y - 2, 176, P.line, 0x201c20, true) + 6;
+    for (int c = 0; c < 2; c++)         /* and so on, for two columns */
+        for (int b = y; b < 184; b += 4)
+            box(114 + c * 90, b, 84 - (b * 7 + c * 31) % 19, 1, 0x988c7c);
+}
 static void draw_card(void)
 {
+    if (P.head) {
+        draw_paper();
+        return;
+    }
     box(0, 0, SW, SH, 0x100a14);
     for (int i = 0; i < 2; i++) {       /* a frame like a silent film's */
         int a = 10 + i * 4;
@@ -1101,6 +1172,229 @@ static void draw_book(void)
     text(146, 7, "close", 5, 0x8c5c54, 1);
 }
 
+/* ---- the board: what is known, on cards, and red string ---- */
+enum { CARD_W = 48, CARD_H = 47 };
+static bool noted(int n)
+{
+    for (int i = 0; i < gm.nnotes; i++)
+        if (gm.notes[i] == n)
+            return true;
+    return false;
+}
+static bool card_at(int n, int *x, int *y)      /* the corner of its place on this board */
+{
+    const uint8_t *p = t_pins + 2 + n * 6;
+    int k = 0, all = 0, bit = P.board + 1;
+    if (!(r16(p + 4) & bit))
+        return false;
+    for (int i = 0; i < r16(t_pins); i++)
+        if (r16(t_pins + 2 + i * 6 + 4) & bit)
+            all++, k += i < n;
+    int per = all > 10 ? 6 : 5, dx = per == 6 ? 52 : 62, dy = per == 6 ? 50 : 62;
+    *x = (SW - per * dx) / 2 + 2 + k % per * dx + (n * 5 & 3) - 1;
+    *y = (per == 6 ? 4 : 18) + k / per * dy + (n * 7 & 3) - 1;
+    return noted(n);
+}
+static int card_under(int x, int y)
+{
+    int cx, cy;
+    for (int i = r16(t_notes) - 1; i >= 0; i--)
+        if (card_at(i, &cx, &cy) && x >= cx && x < cx + CARD_W && y >= cy && y < cy + CARD_H)
+            return i;
+    return -1;
+}
+static const uint8_t *link(int i) { return t_links + 2 + i * 8; }
+static int tied(void)
+{
+    int n = 0;
+    for (int i = 0; i < r16(t_links); i++)
+        n += flag(r16(link(i) + 4));
+    return n;
+}
+static int loose(int board)             /* two cards that are up there and go together */
+{
+    for (int i = 0; i < r16(t_links); i++) {
+        const uint8_t *p = link(i);
+        int both = r16(t_pins + 2 + r16(p) * 6 + 4) & r16(t_pins + 2 + r16(p + 2) * 6 + 4);
+        if (!flag(r16(p + 4)) && noted(r16(p)) && noted(r16(p + 2)) && both >> board & 1)
+            return i;
+    }
+    return -1;
+}
+static bool has_second(void)            /* the second board is for the second day */
+{
+    for (int i = 0; i < gm.nnotes; i++)
+        if (r16(t_pins + 2 + gm.notes[i] * 6 + 4) == 2)
+            return true;
+    return false;
+}
+static void string_between(int x0, int y0, int x1, int y1, uint32_t c, int sag)
+{
+    int n = iabs(x1 - x0) + iabs(y1 - y0) + 1, px = x0, py = y0;
+    for (int i = 1; i <= 12; i++) {
+        int x = x0 + (x1 - x0) * i / 12, y = y0 + (y1 - y0) * i / 12 + (sag * n / 100) * i * (12 - i) / 36;
+        thread(px + 1, py + 2, x + 1, y + 2, 0x6c4c2c);
+        thread(px, py, x, y, c), thread(px, py + 1, x, y + 1, mix(c, 0, 80));
+        px = x, py = y;
+    }
+}
+static void draw_pin(int x, int y) { box(x - 1, y - 1, 4, 4, 0x5c3c24), box(x - 2, y - 2, 4, 4, 0xc82830), dot(x - 1, y - 1, 0xffb0a8); }
+static void small_picture(int obj, int x, int y)        /* 22 square: a thing, or somebody's head */
+{
+    int n = r16(t_items);
+    if (obj < n) {
+        sprite(n_pics + n_props, obj, x, y, -1, false, 0);
+        return;
+    }
+    int sp = obj - n;
+    if (sp >= n_figs - 2) {             /* the parrot */
+        sprite(n_pics + 8, 0, x, y - 2, -1, false, 0);
+        return;
+    }
+    const uint8_t *p = art_part(n_pics + n_props + 1 + (sp ? 2 + sp : 1)), *s = p + r32(p + 770);
+    int x0 = s16(s), y0 = s16(s + 2), w = s16(s + 4), h = s16(s + 6);
+    (void)y0;
+    s += 8;
+    for (int j = 0; j < 22 && j < h; j++)
+        for (int i = 0; i < w; i++) {
+            const uint8_t *c = p + s[j * w + i] * 3;
+            int a = x0 + i - 11;
+            if (s[j * w + i] && a >= 0 && a < 22)
+                dot(x + a, y + j, (uint32_t)(c[0] << 16 | c[1] << 8 | c[2]));
+        }
+}
+static const char *const board_words[3] = { "close", "a hint", "the other board" };
+static int board_word(int x, int y)
+{
+    if (y < 186)
+        return -1;
+    return x >= 280 ? 0 : x >= 236 ? 1 : x < 100 && has_second() ? 2 : -1;
+}
+static void draw_board(void)
+{
+    int x, y, a, b, over = card_under(P.mx, P.my), n = r16(t_notes);
+    for (int j = 0; j < SH; j++)
+        for (int i = 0; i < SW; i++) {
+            uint32_t r = (uint32_t)(i * 7919 + j * 104729) * 2654435761u >> 28;
+            scr[j][i] = r < 3 ? 0x94703c : r > 13 ? 0xc49c64 : 0xb08850;
+        }
+    int help = P.hint && P.wait == W_IDLE ? loose(P.board) : -1;
+    for (int i = 0; i < n; i++) {
+        if (!card_at(i, &x, &y))
+            continue;
+        bool lit = i == P.pick || (over == i && P.wait == W_IDLE);
+        if (help >= 0 && P.t & 8 && (i == r16(link(help)) || (P.hint > 1 && i == r16(link(help) + 2))))
+            lit = true;
+        box(x + 2, y + 2, CARD_W, CARD_H, 0x74542c), box(x, y, CARD_W, CARD_H, lit ? 0xfff8dc : 0xe8dcc0);
+        if (lit)
+            box(x, y, CARD_W, 1, 0xd02830), box(x, y + CARD_H - 1, CARD_W, 1, 0xd02830), box(x, y, 1, CARD_H, 0xd02830), box(x + CARD_W - 1, y, 1, CARD_H, 0xd02830);
+    }
+    for (int i = 0; i < r16(t_links); i++) {
+        const uint8_t *p = link(i);
+        if (flag(r16(p + 4)) && card_at(r16(p), &x, &y) && card_at(r16(p + 2), &a, &b))
+            string_between(x + CARD_W / 2, y + 2, a + CARD_W / 2, b + 2, 0xd82830, 8);
+    }
+    if (P.snap && card_at(P.snap_a, &x, &y) && card_at(P.snap_b, &a, &b)) {     /* it falls */
+        int d = 14 - P.snap;
+        string_between(x + CARD_W / 2, y + 2 + d * d, a + CARD_W / 2, b + 2 + d * d, 0x9c7878, 12 + d * 3);
+    }
+    for (int i = 0; i < n; i++) {       /* over the string, so that it can be read */
+        if (!card_at(i, &x, &y))
+            continue;
+        const uint8_t *p = t_pins + 2 + i * 6;
+        small_picture(r16(p + 2), x + 13, y + 3);
+        int at[4], len[4], k = wrap(str(r16(p)), 46, at, len, 2);
+        for (int q = 0; q < k; q++)
+            text(x + CARD_W / 2 - text_w(str(r16(p)) + at[q], len[q]) / 2, y + 24 + q * 10 + (k == 1 ? 5 : 0), str(r16(p)) + at[q], len[q], 0x2c2444, 1);
+    }
+    for (int i = 0; i < n; i++)
+        if (card_at(i, &x, &y))
+            draw_pin(x + CARD_W / 2, y + 2);
+    if (P.pick >= 0 && card_at(P.pick, &x, &y))
+        string_between(x + CARD_W / 2, y + 2, P.mx, P.my, 0xf04038, 14);
+    /* below: what the card says, or what he makes of it */
+    box(0, 154, SW, 46, 0x1c1424), box(0, 154, SW, 1, 0xb08848), box(0, 155, SW, 1, 0x5c4028);
+    if (P.wait == W_SAY) {
+        int at[24], len[24], from, k;
+        if (page_of(P.line, P.say_page, &from, &k)) {
+            wrap(P.line, 250, at, len, 24);
+            small_picture(r16(t_items), 8, 164);
+            for (int i = 0; i < k; i++)
+                text(40, 157 + i * 10, P.line + at[from + i], len[from + i], speaker_colour(0), 1);
+        }
+        return;
+    }
+    char s[64];
+    if (over >= 0)
+        para(8, 157, 304, str(r16(t_notes + 2 + over * 2)), 0xf0e4c8, true);
+    else
+        para(8, 157, 304, !gm.nnotes ? "Whatever I find out will be pinned up here." : P.pick >= 0 ? "And what does it go with?" :
+             loose(P.board) >= 0 ? "Two of these belong together. Pull a string from one card to the other." : "Nothing more goes together, for the present.", 0xb8a8c0, true);
+    ksnprintf(s, sizeof s, "%d of %d strings tied", tied(), r16(t_links));
+    text(160 - text_w(s, 64) / 2, 187, s, 64, 0x9c8468, 1);
+    int w = board_word(P.mx, P.my);
+    text(286, 187, board_words[0], 20, w == 0 ? 0xffe08c : 0xc8a878, 1), text(240, 187, board_words[1], 20, loose(P.board) < 0 ? 0x5c5058 : w == 1 ? 0xffe08c : 0xc8a878, 1);
+    if (has_second())
+        text(8, 187, board_words[2], 20, w == 2 ? 0xffe08c : 0xc8a878, 1);
+}
+static void board_open(void)
+{
+    P.mode = M_BOARD, P.verb = P.held = -1, P.walking = 0, P.pend_verb = -1, P.pick = -1, P.hint = 0, P.snap = 0;
+    P.board = has_second() && loose(0) < 0;
+}
+static void board_join(int a, int b)
+{
+    static const char *const no[] = { "No. I can hear the string complaining.", "They are both true, and they have nothing to say to each other.", "I should like it to be so. It is not so.", "No, no. That is how the Inspector would do it." };
+    P.pick = -1;
+    P.speaker = 0, P.say_page = 0;
+    for (int i = 0; i < r16(t_links); i++) {
+        const uint8_t *p = link(i);
+        if ((r16(p) == a && r16(p + 2) == b) || (r16(p) == b && r16(p + 2) == a)) {
+            bool was = flag(r16(p + 4));
+            put_flag(r16(p + 4), true);
+            P.line = str(r16(p + 6)), P.hint = 0;
+            play_sound(was ? 0 : 1);
+            P.wait = W_SAY;
+            fresh_page();
+            return;
+        }
+    }
+    P.line = no[(a * 5 + b + P.t) & 3];
+    P.snap = 14, P.snap_a = a, P.snap_b = b;
+    P.wait = W_SAY;
+    fresh_page();
+}
+static void board_click(int x, int y)
+{
+    if (P.wait == W_SAY) {
+        next_page();
+        return;
+    }
+    int c = card_under(x, y), w = board_word(x, y);
+    if (c >= 0 && P.pick >= 0 && c != P.pick) {
+        board_join(P.pick, c);
+    } else if (c >= 0) {
+        P.pick = P.pick == c ? -1 : c;
+        play_sound(0);
+    } else {
+        P.pick = -1;
+        if (w == 0)
+            P.mode = M_ROOM;
+        else if (w == 1 && loose(P.board) >= 0)
+            P.hint = P.hint < 2 ? P.hint + 1 : 0;
+        else if (w == 2)
+            P.board ^= 1, P.hint = 0;
+        if (w >= 0)
+            play_sound(0);
+    }
+}
+static void play_release(int x, int y)  /* the string can be pulled across, too */
+{
+    int c = P.mode == M_BOARD && P.wait == W_IDLE && P.pick >= 0 ? card_under(x, y) : -1;
+    if (c >= 0 && c != P.pick)
+        board_join(P.pick, c);
+}
+
 /* ---- the title and the end ---- */
 static const char *const title_words[3] = { "A New Case", "Go On", "Open a Case" };
 static int title_at(int x, int y) { return y >= 158 && y < 182 && x >= 12 && x < 312 && (x - 12) % 100 < 96 ? (x - 12) / 100 : -1; }
@@ -1130,9 +1424,26 @@ static const char *const credit_lines[] = {
     "DEATH KEEPS TIME", "", "A mystery for Ninefold", "", "", "with", "Anatole Tessel", "Miss Winifred Bell", "", "Inspector Grubb of the Yard", "Constable Wimple, now quite warm", "", "Stokes, who did not do it", "Lady Cordelia, who never looked",
     "Captain Carrow, who missed", "Dr. Moule, who was late", "Mrs. Pettigrew, who used sugar", "Miss Ivy, who sang", "Elsie, who was on time", "", "Mr. Finch and the Harmonia", "Mr. Pottle, whom one may ring at night", "Miss Crumb, who liked it all",
     "Tuppence, who kept the change", "Mr. Trundle, who never lost a bag", "Mr. Dole and Old Barnaby", "Mr. Vane, who was never late", "Bert Noakes, half a crown richer", "Madame Olga, of all the Russias", "Mrs. Lawes, who saw it coming", "Gus Lamont and his Thursday Men", "The Commodore, as himself", "", "Sergeant Huckaby, now in Hull", "The Great Zambini (Alf Potts)", "Mr. Tansy, still on duty", "Miss Prudence Quill, inventor", "Sergeant-Major Bristow and his cocoa", "Miss Kit Farraday, upside down", "Mr. Amos Oakapple and the Great Clock", "",
-    "and Mr. Julian Sable,", "who missed his train,", "and then his aeroplane", "", "", "No clocks were harmed.", "Two were.", "They are both going again.", "", "", "THE END" };
+    "and Mr. Julian Sable,", "who missed his train,", "and then his aeroplane", "", "", "No clocks were harmed.", "Two were.", "They are both going again.", "", "", "*1", "*2", "*3", "", "", "THE END" };
+static const char *credit(int i, char *d, int cap)       /* the last lines are about the player */
+{
+    const char *s = credit_lines[i];
+    if (s[0] != '*')
+        return s;
+    int k = tied(), all = r16(t_links), e = 0, n = r16(t_ends);
+    for (int q = 0; q < n; q++)
+        e += flag(r16(t_ends + 2 + q * 2));
+    if (s[1] == '1')
+        ksnprintf(d, cap, "Strings tied: %d of %d", k, all);
+    else if (s[1] == '2')
+        ksnprintf(d, cap, "Cases closed too soon: %d of %d", e, n);
+    else
+        ksnprintf(d, cap, "You think like %s", k == all ? "Mr. Tessel" : k * 3 >= all * 2 ? "Miss Bell" : k * 3 >= all ? "a sergeant" : k ? "Inspector Grubb" : "the parrot");
+    return d;
+}
 static void draw_credits(void)
 {
+    char own[64];
     picture(n_pics - 1);
     front = 0;
     for (int y = 0; y < SH; y++)
@@ -1144,7 +1455,7 @@ static void draw_credits(void)
         if (last < 90)                  /* and there it stays */
             y += 90 - last;
         if (y > -30 && y < SH)
-            text_edged(SW / 2 - text_w(credit_lines[i], 60) * k / 2, y, credit_lines[i], 60, k == 2 ? 0xe8b860 : 0xf0e4c8, k);
+            text_edged(SW / 2 - text_w(credit(i, own, sizeof own), 60) * k / 2, y, credit(i, own, sizeof own), 60, k == 2 ? 0xe8b860 : 0xf0e4c8, k);
     }
 }
 static void play_draw(void)
@@ -1159,6 +1470,10 @@ static void play_draw(void)
     }
     if (P.mode == M_BOOK) {
         draw_book();
+        return;
+    }
+    if (P.mode == M_BOARD) {
+        draw_board();
         return;
     }
     if (P.wait == W_CARD) {
@@ -1240,6 +1555,10 @@ static void play_click(int x, int y, bool right, bool twice)
         play_sound(0);
         return;
     }
+    if (P.mode == M_BOARD) {
+        board_click(x, y);
+        return;
+    }
     if (P.mode != M_ROOM || P.wait == W_SAY || P.wait == W_CARD || P.wait == W_WAIT) {
         play_skip();
         return;
@@ -1259,6 +1578,9 @@ static void play_click(int x, int y, bool right, bool twice)
         if (on_book(x, y)) {
             P.mode = M_BOOK, P.page = 0, P.verb = P.held = -1, P.walking = 0, P.pend_verb = -1;
             P.pages = book(false);
+            play_sound(0);
+        } else if (on_board(x, y)) {
+            board_open();
             play_sound(0);
         } else if (on_more(x, y)) {
             P.scroll = P.scroll + 16 < gm.nitems ? P.scroll + 8 : 0;
@@ -1324,6 +1646,15 @@ static void play_key(int c)
             P.mode = M_ROOM;
         return;
     }
+    if (P.mode == M_BOARD) {
+        if (P.wait == W_SAY)
+            next_page();
+        else if (P.pick >= 0)
+            P.pick = -1;
+        else
+            P.mode = M_ROOM;
+        return;
+    }
     if (P.wait == W_ASK) {
         choose(c - '1');
         return;
@@ -1340,6 +1671,8 @@ static void play_key(int c)
     if (c == 'n') {
         P.mode = M_BOOK, P.page = 0, P.walking = 0, P.pend_verb = -1;
         P.pages = book(false);
+    } else if (c == 'b') {
+        board_open();
     } else if (c == 27) {
         P.verb = P.held = -1;
     } else if (c == 9) {

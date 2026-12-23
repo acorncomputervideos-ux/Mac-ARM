@@ -7,6 +7,18 @@ note n_forged "The forty thousand pounds in the suitcase are forgeries. Sir Hect
 note n_vault "The real bonds are in the Bank. The door opens by itself, on Fridays, when the Great Clock strikes nine. At half past eight the guard goes to supper."
 note n_wings "A Mr. Smith has an aeroplane waiting at Croydon, for a quarter past nine."
 
+pin n_cell "Cell|Four" huckaby 2
+pin n_magic "The|conjuror" handbill 2
+pin n_plan "Great|Clock" plan 2
+pin n_forged "False|bonds" penny 2
+pin n_vault "The|Bank" pass 2
+pin n_wings "The|wings" kit 2
+link n_cell n_twenty d_same "Twenty minutes in Carraway Square, and twenty in a corridor. He has only one trick. But one must admit that he does it beautifully."
+link n_cell n_magic d_show "A cake, a file, a false moustache, and nobody used any of them. It was for us to look at. A clock let him out."
+link n_plan n_vault d_door "He does not mean to break into the Bank. He means to make it nine o'clock, and the Bank will let him in."
+link n_forged n_carbon d_first "The forty thousand were missing before they were stolen. Sir Hector had robbed himself! And Mr. Sable killed a man to hide the loss of nothing at all."
+link n_vault n_wings d_away "The door opens at nine, and the aeroplane goes at a quarter past. He has allowed himself fifteen minutes to be the richest man in Croydon."
+
 goal "Mr. Sable was in Cell Four at Scotland Yard. How does one walk out of a cell?" if p5 & !handbill & !z_told
 goal "The Great Zambini, at the Palladrome, sent a cake to a murderer. I should like to hear the trick explained." if handbill & !z_told
 goal "The Great Zambini is locked in his own handcuffs. Who has a hairpin? I know a head of hair that might." if z_stuck & !z_told & !hairpin
@@ -1039,6 +1051,12 @@ sub epilogue:
   freddie: It is a bit.
   t: Then let us give it to the aspidistra.
   wait 30
+  if d_two & d_cake & d_alibi & d_true & d_cab & d_bird & d_why & d_means & d_how & d_when & d_same & d_show & d_door & d_first & d_away
+    freddie: Oh, and there's this. From the Inspector. It's heavy.
+    t: "To A. Tessel. One ball of best red string. With the compliments of Scotland Yard."
+    freddie: He's had your board put up in his office. He tells people he did it. But he's left all your knots in.
+    t: Fifteen strings, and not one of them loose. ...I am very much moved, Miss Bell. Find me something to tie up.
+    wait 30
   freddie: ...I'm sorry about your watch, boss. Mr. Finch says he can mend it. He says it'll be a while.
   t: Yes. It has earned a rest.
   wait 20

@@ -6,6 +6,7 @@
  */
 #include "toolbox/mactypes.h"
 #include "toolbox/nffiles.h"
+#include "toolbox/picture.h"
 
 /* ---- picture files (BMP, JPEG, PNG, GIF) ---- */
 typedef struct NFPictureInfo {
@@ -85,6 +86,15 @@ typedef struct NFUnzipInfo {
 OSErr NFUnzip(const FSSpec *spec);      /* starts; fBsyErr: another is being unpacked */
 bool NFUnzipStatus(NFUnzipInfo *info);  /* true while it goes on */
 void NFUnzipStop(void);
+
+/* ---- printing (0.95) ---- */
+/* Each page is a picture (OpenPicture to ClosePicture) of the whole sheet,
+ * whose size is in points, 72 to the inch. NFPrintClose makes the PDF
+ * file, in Printouts; fileName, a Str63 or NULL, is what it is called.
+ * Without a title what was printed so far is thrown away. */
+OSErr NFPrintOpen(int16_t paperW, int16_t paperH);      /* fBsyErr: another program is printing */
+OSErr NFPrintPage(PicHandle page);
+OSErr NFPrintClose(const uint8_t *title, uint8_t *fileName);
 
 /* ---- the clock ---- */
 bool NFClock24(void);

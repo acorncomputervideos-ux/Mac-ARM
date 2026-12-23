@@ -325,6 +325,15 @@ def sample_boxes():
     return out
 
 
+def sample_papers():
+    import macfile, papers
+    out = {}
+    for name, data in papers.papers().items():
+        out[name] = data
+        out["._" + name] = macfile.appledouble(b"RTF ", b"NfFc", b"")
+    return out
+
+
 def sample_sheets():
     import macfile, sheets
     out = {}
@@ -440,6 +449,7 @@ def sample_tree():
         },
         # boxes of cards for Shoebox
         "Boxes": sample_boxes(),
+        "Papers": sample_papers(),
         "Sheets": sample_sheets(),
         "Documents with a long name": {
             "Read me first.txt": b"Long file names work in both directions.\n",

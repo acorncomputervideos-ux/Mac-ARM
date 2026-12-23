@@ -22,6 +22,7 @@
  * belong to the driver.
  */
 #include "toolbox/print.h"
+#include "toolbox/printout.h"
 #include "settings.h"
 #include "toolbox/qdint.h"
 
@@ -392,32 +393,6 @@ static void print_close_page(struct trapctx *t, uint32_t b)
     qd_free(buf);
 }
 
-/* the file: Printouts/<title>.pdf, or <title> 2.pdf and so on */
-static int print_write(struct mac68k_print *pr, const uint8_t *data, uint32_t len, char *path, size_t cap)
-{
-    char dir[64] = "/boot/Printouts";           /* or on the disk the Chooser names (0.72) */
-    const char *vn = settings_get("print.volume", "");
-    for (int i = 0; vn[0] && i < vfs_volume_count(); i++) {
-        struct vfs_volume *v = vfs_volume(i);
-        if (v && v->writable && !strcmp(v->name, vn))
-            ksnprintf(dir, sizeof dir, "/%s/Printouts", v->name);
-    }
-    vfs_mkdir(dir);
-    for (int n = 1; n < 1000; n++) {
-        if (n == 1)
-            ksnprintf(path, cap, "%s/%s.pdf", dir, pr->title);
-        else
-            ksnprintf(path, cap, "%s/%s %d.pdf", dir, pr->title, n);
-        struct vfs_dirent e;
-        if (vfs_stat(path, &e) != 0)
-            break;
-    }
-    int r = vfs_write_file(path, data, len);
-    if (!r)
-        vfs_set_finder_info(path, FOUR_CC('P', 'D', 'F', ' '), FOUR_CC('p', 'r', 'v', 'w'), 0);
-    return r;
-}
-
 static void print_close_doc(struct trapctx *t, uint32_t b)
 {
     uint32_t port = rd32(b);
@@ -439,7 +414,7 @@ static void print_close_doc(struct trapctx *t, uint32_t b)
         if (!pdf_finish(pr->doc, pr->title, &data, &len)) {
             wr16(LM_PrintErr, (uint16_t)memFullErr);
         } else {
-            int r = print_write(pr, data, len, path, sizeof path);
+            int r = print_write(pr->title, data, len, path, sizeof path);
             if (r) {
                 say("mac68k: printing to %s: %s", path, vfs_strerror(r));
                 wr16(LM_PrintErr, (uint16_t)ioErr);

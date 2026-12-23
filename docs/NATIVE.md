@@ -606,3 +606,14 @@ program's picture: [3D.md](3D.md). `NF3DAvailable()` says whether it can.
 **Shoebox** (`apps/shoebox`) makes boxes of cards that do things:
 [SHOEBOX.md](SHOEBOX.md). `core.c` and `script.c` know nothing of the
 Toolbox, so `test_shoebox` runs them on a PC.
+
+## Foolscap, and printing (0.95)
+
+**Foolscap** (`apps/foolscap`) is a word processor: [FOOLSCAP.md](FOOLSCAP.md).
+`doc.h` is the document, with nothing of the Toolbox in it.
+
+Any native program can print. `NFPrintOpen(w, h)` begins with a sheet's size
+in points (A4 is 595 by 842), `NFPrintPage(pic)` adds a page that
+`OpenPicture` recorded, and `NFPrintClose(title, fileName)` writes a PDF to
+Printouts, or with no title throws the pages away. One program prints at a
+time.

@@ -219,6 +219,10 @@ the SD card. There is no Linux underneath, and it is not SheepShaver.
 > Since 0.71 a stress test opens all 14 bundled programs together and
 > quits them, round after round, checking that memory comes back
 > ([docs/COMPAT.md](docs/COMPAT.md#many-programs-at-once-the-stress-test)).
+> New in 0.95: **Foolscap**, a word processor with styles, lists, find and
+> replace and PDF printing, which saves rich text that other computers open
+> ([docs/FOOLSCAP.md](docs/FOOLSCAP.md)).
+>
 > New in 0.94: **Ledger**, a spreadsheet with formulas and charts
 > ([docs/LEDGER.md](docs/LEDGER.md)); **Edwin**, a black cat, lives on the
 > desktop now, and will purr if you stroke him

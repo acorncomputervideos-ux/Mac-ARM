@@ -862,6 +862,27 @@ def ledger_sheet(c, x0, y0, x1, y1):
         c.line([(x0 + .8, y0 + 4.6 + h * i), (x1 - .8, y0 + 4.6 + h * i)], c8(150, 184, 160), 0.6)
 
 
+def foolscap_app():
+    """Foolscap: a written page wearing a jester's cap (the old watermark)."""
+    c = Art()
+    c.rect(6, 9, 26, 30, lin_v(9, 30, WHITE, c8(238, 236, 226)), INK, r=1, w=1.0)
+    for i, y in enumerate((16.5, 19.5, 22.5, 25.5)):
+        c.line([(9, y), (23 if i < 3 else 17, y)], c8(110, 114, 134), 1.0)
+    c.poly([(8, 12.5), (4, 3.5), (12, 6), (16, 1.5), (20, 6), (28, 3.5), (24, 12.5)], lin_v(1, 13, c8(236, 80, 90), c8(180, 30, 60)), INK, w=1.0)
+    c.poly([(16, 1.5), (20, 6), (28, 3.5), (24, 12.5), (16, 12.5)], lin_v(1, 13, c8(120, 150, 250), c8(60, 80, 200)))
+    c.line([(16, 1.5), (20, 6), (28, 3.5), (24, 12.5), (8, 12.5)], INK, 1.0)
+    for x, y in ((4, 3.5), (16, 2), (28, 3.5)):
+        c.ellipse(x, y, 1.9, 1.9, Radial((x - .5, y - .5), 2.2, c8(255, 236, 140), c8(226, 160, 20)), INK, w=0.7)
+    return c
+
+
+def foolscap_document():
+    c = document()
+    c.poly([(11, 13), (9.5, 8), (13, 9.6), (16, 7), (19, 9.6), (22.5, 8), (21, 13)], lin_v(7, 13, c8(236, 80, 90), c8(90, 70, 190)), INK, w=0.8)
+    text_lines(c, 9.5, 23.5, [16.5, 19.5, 22.5, 25.5], short=(3,))
+    return c
+
+
 def ledger_app():
     """Ledger: a sheet of figures with a chart standing on it."""
     c = Art()

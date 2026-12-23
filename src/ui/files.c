@@ -1250,9 +1250,10 @@ static enum win_kind open_ent(const struct ent *e, const char *path)
         return WIN_FILES;
     }
     /* pictures in Lightbox, and .zip archives in Unpacker (0.81); .box: Shoebox;
-     * .csv: Ledger (0.94) */
+     * .csv: Ledger (0.94); .rtf: Foolscap (0.95) */
     uint32_t with = e->d.dir ? 0 : kind_of(e) == K_PICTURE ? FOURCC('N', 'f', 'L', 'x') :
                     has_ext(e->d.name, "zip") ? FOURCC('N', 'f', 'Z', 'p') :
+                    has_ext(e->d.name, "rtf") ? FOURCC('N', 'f', 'F', 'c') :
                     has_ext(e->d.name, "csv") ? FOURCC('N', 'f', 'L', 'g') :
                     has_ext(e->d.name, "box") ? FOURCC('N', 'f', 'S', 'b') : 0;
     if (with && dt_get_appl(with, 0, app, sizeof app) && proc_is_application(app)) {

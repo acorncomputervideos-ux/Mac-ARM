@@ -3,6 +3,8 @@
 #include "toolbox/agenda.h"
 #include "toolbox/memory.h"
 #include "toolbox/nfaevents.h"
+#include "toolbox/print.h"
+#include "toolbox/printout.h"
 #include "toolbox/process.h"
 #include "toolbox/toolbox.h"
 #include "gfx/bmp.h"
@@ -71,8 +73,72 @@ bool nfsys_front_busy(void)
     return p >= 0 && p < MAX_PROCESSES && busy_of[p];
 }
 
+/* ---- printing ---- */
+static struct pdf_doc *print_doc;
+static int print_owner, print_w, print_h;
+
+static void print_drop(void)
+{
+    if (print_doc)
+        pdf_free(print_doc);
+    print_doc = NULL;
+}
+OSErr NFPrintOpen(int16_t paperW, int16_t paperH)
+{
+    if (paperW < 72 || paperH < 72)
+        return paramErr;
+    if (print_doc && print_owner != proc_current())
+        return fBsyErr;
+    print_drop();
+    print_doc = pdf_new();
+    print_owner = proc_current();
+    print_w = paperW, print_h = paperH;
+    return print_doc ? noErr : memFullErr;
+}
+OSErr NFPrintPage(PicHandle page)
+{
+    if (!print_doc || print_owner != proc_current() || !page)
+        return paramErr;
+    uint32_t n = (uint32_t)GetHandleSize(page);
+    return n > 10 && pdf_page(print_doc, Gn(deref(page), n), n, print_w, print_h, 0, 0) ? noErr : memFullErr;
+}
+OSErr NFPrintClose(const uint8_t *title, uint8_t *fileName)
+{
+    const uint8_t *data;
+    uint32_t len;
+    char t[28], path[200];
+    OSErr e = noErr;
+    if (!print_doc || print_owner != proc_current())
+        return paramErr;
+    if (title) {
+        int n = 0;
+        while (n < title[0] && n < (int)sizeof t - 1) {
+            char c = (char)title[n + 1];
+            t[n++] = (uint8_t)c < 32 || (uint8_t)c > 126 || c == '/' || c == ':' || c == '\\' || c == '*' || c == '?' || c == '"' || c == '<' || c == '>' || c == '|' ? '-' : c;
+        }
+        t[n] = 0;
+        if (!pdf_finish(print_doc, t, &data, &len))
+            e = memFullErr;
+        else if (print_write(n ? t : "Untitled", data, len, path, sizeof path))
+            e = ioErr;
+        if (!e && fileName) {
+            const char *f = path;
+            for (const char *p = path; *p; p++)
+                if (*p == '/')
+                    f = p + 1;
+            int k = MIN((int)strlen(f), 63);
+            fileName[0] = (uint8_t)k;
+            memcpy(fileName + 1, f, (size_t)k);
+        }
+    }
+    print_drop();
+    return e;
+}
+
 void nfsys_owner_ended(int process)
 {
+    if (print_doc && print_owner == process)
+        print_drop();
     if (process >= 0 && process < MAX_PROCESSES)
         busy_of[process] = false;
     for (int i = 0; i < MAX_PICS; i++)

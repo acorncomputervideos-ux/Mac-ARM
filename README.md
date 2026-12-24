@@ -230,7 +230,9 @@ the SD card. There is no Linux underneath, and it is not SheepShaver.
 > itself each December; Special > Snow and Lights is for the rest of the year.
 > And **Knick-Knacks**: a lava lamp, a snow globe and a ball cradle; and
 > **Edwin's Night Out**, a platform game over the rooftops of London; and
-> **Skirting Board Grand Prix**, tiny cars all round the house, for one or two.
+> **Skirting Board Grand Prix**, tiny cars all round the house, for one or two; and
+> **Death Takes the Sleeper**, Mr. Tessel's second case: Hogmanay, 1927, a night
+> train fast in the snow, and a dead man in Number Four ([docs/SLEEPER.md](docs/SLEEPER.md)).
 >
 > New in 1.4: the **Living Desktop**, flowing ribbons of colour painted
 > by the computer that go from sunrise to night with the real day and, if you name

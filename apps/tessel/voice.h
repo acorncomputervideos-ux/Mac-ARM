@@ -19,6 +19,7 @@ struct voice {
 };
 
 /* In the order of the speakers in story.txt. */
+#if !defined(BOOK) || BOOK == 1
 static const struct voice voices[] = {
     {  256, 104, 0,  7,  0 },     /* Tessel */
     {  445, 118, 1,  9,  0 },     /* Freddie */
@@ -53,6 +54,28 @@ static const struct voice voices[] = {
     {  760, 116, 0, 12,  8 },     /* The Commodore: a parrot */
     {  248,  92, 0,  5,  0 },     /* a voice */
 };
+#else
+static const struct voice voices[] = {
+    {  256, 104, 0,  7,  0 },     /* Tessel */
+    {  445, 118, 1,  9,  0 },     /* Freddie */
+    {  311,  96, 3,  9,  0 },     /* Mrs. Lawes */
+    {  336,  94, 2, 12,  2 },     /* Miss Thorne */
+    {  421, 108, 1,  7,  1 },     /* Miss Rannoch */
+    {  184,  96, 3,  8,  0 },     /* Major Tulloch */
+    {  366,  82, 1,  5,  4 },     /* Lady Kilbrannan */
+    {  292, 122, 0, 11,  1 },     /* Mr. Tibbs */
+    {  398, 104, 1,  5,  0 },     /* Dr. Sinclair */
+    {  238,  92, 0,  7,  2 },     /* McPhee */
+    {  172,  88, 2,  6,  1 },     /* Guard Tosh */
+    {  268, 112, 2, 11,  0 },     /* Monsieur Pocock */
+    {  160,  86, 3,  4,  0 },     /* Rab Gillespie */
+    {  304, 120, 0, 12,  3 },     /* Angus Orr */
+    {  276, 106, 1,  8,  0 },     /* P.C. Mackay */
+    {  196,  84, 2,  4,  0 },     /* Mr. Crole */
+    {  352, 116, 3, 10,  2 },     /* Wee Tam */
+    {  248,  92, 0,  5,  0 },     /* a voice */
+};
+#endif
 
 static const int16_t vo_scale[13] = {   /* five notes to the octave, 256 = the middle one */
     108, 128, 144, 171, 192, 215, 256, 287, 342, 383, 431, 512, 575,

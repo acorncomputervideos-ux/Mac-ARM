@@ -1263,6 +1263,39 @@ def tessel_document():
     return c
 
 
+def sleeper_engine(c, x, y, k):
+    """The Night Mail, end on, coming out of the snow."""
+    at = lambda px, py: (x + px * k, y + py * k)
+    c.poly([at(-11, 10), at(-8.5, 7), at(8.5, 7), at(11, 10)], c8(150, 40, 36), INK, w=1.0)
+    c.ellipse(x, y, 9 * k, 9 * k, lin_v(y - 9 * k, y + 9 * k, c8(76, 132, 96), c8(18, 52, 40)), INK, w=1.1)
+    c.ellipse(x, y, 6.6 * k, 6.6 * k, c8(24, 30, 36), c8(208, 164, 72), w=.9)
+    c.poly([at(-2.6, -8), at(-2.2, -13), at(2.2, -13), at(2.6, -8)], c8(40, 40, 52), INK, w=.9)
+    c.poly([at(-3.2, -12.4), at(-3.2, -14), at(3.2, -14), at(3.2, -12.4)], c8(208, 164, 72), INK, w=.7)
+    c.ellipse(x, y - 1 * k, 3.4 * k, 3.4 * k, Radial(at(0, -1.4), 3.6 * k, c8(255, 252, 220), c8(248, 190, 80)), INK, w=.8)
+    for s in (-1, 1):
+        c.ellipse(x + 6.4 * k * s, y + 8.4 * k, 1.9 * k, 1.9 * k, c8(120, 124, 140), INK, w=.8)
+
+
+def sleeper_app():
+    """Death Takes the Sleeper: the engine, the snow, and a bowler hat upon the chimney."""
+    c = Art()
+    c.ellipse(16, 27.6, 14.6, 3.6, c8(236, 242, 255), c8(140, 156, 196), w=.8)
+    sleeper_engine(c, 16, 18.4, 1.0)
+    hat = c8(52, 48, 68)
+    c.poly([(11.2, 6.4), (11.6, 3.6), (13.4, 1.6), (18.6, 1.6), (20.4, 3.6), (20.8, 6.4)], hat, INK, w=.9)
+    c.poly([(11.4, 5), (20.6, 5), (20.8, 6.6), (11.2, 6.6)], c8(150, 44, 56))
+    c.poly([(8, 6), (9.6, 6.8), (22.4, 6.8), (24, 6), (22.8, 8.4), (9.2, 8.4)], hat, INK, w=.9)
+    for x, y, r in ((3.6, 8, 1.1), (6, 16, .8), (28, 12, 1.1), (26.4, 4.4, .8), (2.8, 21, .9), (29.4, 20.4, .8)):
+        c.ellipse(x, y, r, r, c8(255, 255, 255), c8(150, 166, 206), w=.4)
+    return c
+
+
+def sleeper_document():
+    c = document()
+    sleeper_engine(c, 16.4, 19.6, .62)
+    return c
+
+
 def oompah_document():
     c = document()
     tuba(c, 7.5, 10, 0.68)

@@ -87,7 +87,10 @@ $(eval $(call nf_app,Dunfermline,apps/dunfermline/dunfermline.c,apps/dunfermline
 $(BUILD)/apps/Dunfermline.elf: $(wildcard apps/dunfermline/*.h)
 $(BUILD)/apps/Dunfermline: apps/dunfermline/art.py apps/dunfermline/data.py $(wildcard art/football/*.txt) $(wildcard third_party/fonts/ninefold-grotesque-*b.bdf)
 $(eval $(call nf_app,Tessel,apps/tessel/tessel.c,apps/tessel/resources.py))
-$(BUILD)/apps/Tessel.elf: apps/tessel/play.h apps/tessel/parlour.h apps/tessel/extras.h apps/tessel/people.h apps/tessel/voice.h
+$(BUILD)/apps/Tessel.elf: apps/tessel/play.h apps/tessel/parlour.h apps/tessel/extras.h apps/tessel/people.h apps/tessel/voice.h apps/tessel/cat.h
+$(eval $(call nf_app,Sleeper,apps/sleeper/sleeper.c,apps/sleeper/resources.py))
+$(BUILD)/apps/Sleeper.elf: apps/tessel/tessel.c apps/tessel/play.h apps/tessel/voice.h apps/tessel/cat.h $(wildcard apps/sleeper/*.h)
+$(BUILD)/apps/Sleeper: $(wildcard apps/sleeper/*.py) apps/sleeper/story.txt $(wildcard apps/tessel/*.py) third_party/fonts/ninefold-pixel-12.bdf
 $(BUILD)/apps/Tessel: $(wildcard apps/tessel/*.py) $(wildcard apps/tessel/*.txt) third_party/fonts/ninefold-pixel-12.bdf
 $(eval $(call nf_app,Ledger,apps/ledger/ledger.c,apps/ledger/resources.py))
 $(BUILD)/apps/Ledger.elf: apps/ledger/sheet.h apps/common/letters.h
@@ -131,6 +134,7 @@ $(BUILD)/apps/Shoebox: apps/common/jingles.py
 TITLE_NightFair := Night Fair
 TITLE_Dunfermline := Dunfermline Manager
 TITLE_Tessel := Death Keeps Time
+TITLE_Sleeper := Death Takes the Sleeper
 TITLE_PaperWings := Paper Wings
 TITLE_PartyLine := Party Line
 TITLE_PaperRound := Paper Round
@@ -149,7 +153,7 @@ TITLE_TinCans := Tin Cans
 TEST_FOLDER := Applications/Test Programs
 folder = $(if $(filter $(R68_APPS) $(BUILD)/apps68k/Hello68k %/Hello68k %/Stuck,$(1)),$(TEST_FOLDER),Applications)
 title = $(or $(TITLE_$(notdir $(1))),$(notdir $(1)))
-COMMON_APPS := Skirting NightOut KnickKnacks CornerShop PartyLine PaperRound Magpie Tessel Dunfermline Nimby Oompah Galley Foolscap Ledger PaperWings Letterbox Chess Paintbox Patience Parrot Lightbox Daybook Gauges Stuck Unpacker NightFair NineGreens LostCluster TinCans Shoebox Tinker Installer
+COMMON_APPS := Sleeper Skirting NightOut KnickKnacks CornerShop PartyLine PaperRound Magpie Tessel Dunfermline Nimby Oompah Galley Foolscap Ledger PaperWings Letterbox Chess Paintbox Patience Parrot Lightbox Daybook Gauges Stuck Unpacker NightFair NineGreens LostCluster TinCans Shoebox Tinker Installer
 $(BUILD)/apps/Shoebox.elf: apps/shoebox/core.c apps/shoebox/core.h apps/shoebox/script.c apps/shoebox/art.h apps/common/words.h apps/common/edit.h
 $(BUILD)/apps/Daybook.elf: src/toolbox/agenda.h
 $(BUILD)/apps/LostCluster.elf: apps/lostcluster/story.h
@@ -296,7 +300,7 @@ $(BUILD)/Dictionary: tools/mkwords.py third_party/words/words.txt third_party/wo
 CARD_ADDS = --add $(BUILD)/System.rsrc=ninefold/System.rsrc --add $(BUILD)/Dictionary=ninefold/Dictionary --add third_party/words/COPYRIGHT.txt="ninefold/Dictionary Copyright.txt" --add "$(BUILD)/apps/WebBrowser=Applications/Web Browser" --add "$(BUILD)/apps/._WebBrowser=Applications/._Web Browser" $(DA_ADDS) $(foreach a,$(filter-out %/WebBrowser $(DA_BUILT),$(NF_APPS)) $(M68K_APPS) $(R68_APPS),--add $(a)="$(call folder,$(a))/$(call title,$(a))" --add $(dir $(a))._$(notdir $(a))="$(call folder,$(a))/._$(call title,$(a))") $(foreach a,$(R68_DAS),--add $(a)="ninefold/Apple Menu Items/$(notdir $(a))" --add $(dir $(a))._$(notdir $(a))="ninefold/Apple Menu Items/._$(notdir $(a))") $(foreach a,$(PPC_APPS) $(PPC_LIBS),--add $(a)="$(TEST_FOLDER)/PowerPC/$(notdir $(a))" --add $(dir $(a))._$(notdir $(a))="$(TEST_FOLDER)/PowerPC/._$(notdir $(a))")
 $(BUILD)/sd.img: tools/mksdimg.py tools/shoeboxes.py tools/sheets.py tools/papers.py tools/proofs.py boot/config.txt art/wallpapers $(BUILD)/System.rsrc $(BUILD)/Dictionary third_party/words/COPYRIGHT.txt $(NF_APPS) $(M68K_APPS) $(R68_APPS) $(R68_DAS) $(PPC_APPS) $(PPC_LIBS)
 	@mkdir -p $(BUILD)
-	python3 tools/mksdimg.py $@ --scheme $(SCHEME) $(if $(filter apm,$(SCHEME)),,--card --add boot/config.txt $(CARD_ADDS))
+	python3 tools/mksdimg.py $@ --size-mb 128 --scheme $(SCHEME) $(if $(filter apm,$(SCHEME)),,--card --add boot/config.txt $(CARD_ADDS))
 
 # A file for Software Update (docs/UPDATE.md): the kernel, the System file
 # and the programs, with what boot/whatsnew.txt says is new
@@ -530,6 +534,10 @@ test: $(TEST_NEEDS)
 	$(HOSTCC) -std=gnu11 -O2 -g -Wall -Wextra -Wno-parentheses -fsanitize=address,undefined -fno-sanitize-recover=undefined -I. tests/host/test_tessel.c -o $(BUILD)/tests/test_tessel
 	$(BUILD)/tests/test_tessel $(BUILD)/tests/tessel_story.bin $(BUILD)/tests/tessel_art.bin 1
 	$(BUILD)/tests/test_tessel $(BUILD)/tests/tessel_story.bin $(BUILD)/tests/tessel_art.bin 0
+	python3 apps/sleeper/tell.py $(BUILD)/tests/sleeper_story.bin
+	python3 apps/sleeper/paint.py $(BUILD)/tests/sleeper_art.bin
+	$(HOSTCC) -std=gnu11 -O2 -g -Wall -Wextra -Wno-parentheses -fsanitize=address,undefined -fno-sanitize-recover=undefined -I. tests/host/test_sleeper.c -o $(BUILD)/tests/test_sleeper
+	$(BUILD)/tests/test_sleeper $(BUILD)/tests/sleeper_story.bin $(BUILD)/tests/sleeper_art.bin 1
 	@# spelling: the words, what is suggested for common slips, damaged lists
 	$(HOSTCC) -std=gnu11 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined -Isrc -Isrc/include tests/host/test_wordlist.c src/toolbox/wordlist.c -o $(BUILD)/tests/test_wordlist
 	python3 tools/mkwords.py pack third_party/words/words.txt $(BUILD)/tests/Dictionary

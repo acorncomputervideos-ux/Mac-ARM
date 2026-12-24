@@ -1,0 +1,2161 @@
+# Death Takes the Sleeper: the second case of Mr. Anatole Tessel (original;
+# docs/SLEEPER.md says how this is written). Do not read it before you have
+# played it. It gives everything away.
+
+item watch "watch"
+item ticket "berth tickets"
+item pig3 "stained bottle"
+item pig8 "Number Eight's bottle"
+item cup "cocoa cup"
+item carkey "carriage key"
+item chain "gold watch-chain"
+item leaf "written page"
+item diary "Mr. Crole's notebook"
+item letter "letter of refusal"
+item book "novel"
+item gin "glass of gin"
+item coal "bucket of coal"
+item roll "bacon roll"
+item bead "black bead"
+item matches "matches"
+
+speaker t "Tessel" f4f0e4
+speaker freddie "Freddie" ffb060
+speaker lawes "Mrs. Lawes" ff9088
+speaker thorne "Miss Thorne" d8a0f8
+speaker rannoch "Miss Rannoch" a0e0b0
+speaker tulloch "Major Tulloch" f0c070
+speaker kilbrannan "Lady Kilbrannan" a8c8f8
+speaker tibbs "Mr. Tibbs" f0e08c
+speaker sinclair "Dr. Sinclair" f0a8a0
+speaker mcphee "McPhee" 98b8f8
+speaker tosh "Guard Tosh" a8d8a0
+speaker pocock "Monsieur Pocock" f8f8f8
+speaker rab "Rab Gillespie" f0a070
+speaker orr "Angus Orr" 90d8c8
+speaker mackay "P.C. Mackay" 90b0ff
+speaker crole "Mr. Crole" d0c090
+speaker tam "Wee Tam, by telephone" e8d8a0
+speaker voice "a voice" c0c0d0
+
+note n_dead "Mr. Crole was found dead in his bed, in Number Four. He had been struck once on the head."
+note n_pig "On his floor lay a stone hot-water bottle, stained. It is marked with a 3."
+note n_quarrel "Miss Rannoch, of Number Three, quarrelled with him at dinner. Her own bottle is gone."
+note n_blood "Dr. Sinclair finds too little blood in Number Four. And his boots are on the wrong feet."
+note n_time "He died between half past twelve and half past one, says Dr. Sinclair."
+note n_cocoa "There was a sleeping-draught in Miss Rannoch's cocoa. Miss Thorne had kindly carried it to her."
+note n_asleep "Miss Rannoch heard nothing at all. She did not even wake when the train stopped."
+note n_squeak "Mr. Tibbs heard a mouse go by, squeaking, along the whole corridor. It was after one."
+note n_hamper "The linen hamper in Number Five has a wheel that squeaks, and blood in the bottom of it."
+note n_bead "A black glass bead was in the hamper, among the sheets."
+note n_heard "The Major heard typing in the night, all the time we stood at Carsmuir: tap, tap, tap, ting."
+note n_alibi "Miss Thorne says that she typed from a quarter to one until a quarter past, and that the whole car must have heard."
+note n_mute "Miss Thorne's typewriter has no bell. She had it taken out."
+note n_tapper "At Carsmuir a man goes along the train with a hammer and tries each wheel. Tap, tap, tap. And then a ting."
+note n_tam "Wee Tam saw it from the platform, on a blind: an arm go up, and come down. It was the THIRD WINDOW FROM THE ENGINE."
+note n_turn "At Carsmuir the engine comes off one end of the train, and another goes on at the other. We came out backwards."
+note n_ink "The 8 on the bottle from Number Eight comes off in gin. Under it is a 3."
+note n_round "The 3 on the stained bottle is round, and scratched along one side. McPhee paints his with a flat top."
+note n_carkey "The carriage key that McPhee lent was in Miss Thorne's hat-box."
+note n_lent "Number Five is kept locked. It takes a carriage key, and McPhee has lent his spare one, for research."
+note n_leaf "In Mr. Crole's case: a page of a story, written by hand, and a notebook. 'Th. 500 a quarter. R. in 3!'"
+note n_hand "The page is in Miss Rannoch's hand. She sent stories to Mr. Crole for ten years. He sent every one of them back."
+note n_book "It is also, word for word, the first page of Miss Thorne's most famous book."
+
+pin n_dead "Number|Four" crole 1
+pin n_pig "A pig,|marked 3" pig3 1
+pin n_quarrel "The|quarrel" rannoch 1
+pin n_blood "Too little|blood" sinclair 1
+pin n_time "Half past|twelve" watch 2
+pin n_cocoa "The|cocoa" cup 1
+pin n_asleep "Slept|sound" rannoch 1
+pin n_squeak "A|mouse" tibbs 2
+pin n_hamper "The|hamper" mcphee 3
+pin n_bead "The|bead" bead 2
+pin n_heard "Tap, tap,|ting" tulloch 2
+pin n_alibi "Typing" thorne 2
+pin n_mute "No|bell" thorne 2
+pin n_tapper "The|hammer" orr 2
+pin n_tam "Third|window" tam 2
+pin n_turn "The other|end" rab 2
+pin n_ink "Under|the ink" pig8 1
+pin n_round "A round|three" pig3 1
+pin n_carkey "The|hat-box" carkey 1
+pin n_lent "The spare|key" mcphee 1
+pin n_leaf "The|page" leaf 1
+pin n_hand "Whose|hand" letter 1
+pin n_book "Whose|book" book 1
+
+link n_pig n_quarrel d_neat "Her quarrel, her number, her bottle, and it is left upon the floor like a visiting card. It is all so neat. Real murderers are not neat. Only the ones in books."
+link n_blood n_hamper d_moved "He did not die where he was found. He was brought there, in the washing."
+link n_cocoa n_asleep d_sleep "She slept because she had been made to. Somebody wished Number Three to be there all the night, and to know nothing."
+link n_carkey n_lent d_key "The key went out for research, and it opened Number Five. That is thorough. One must admire it, from a distance."
+link n_ink n_round d_what "Two bottles. The 8 was scratched until it was a 3, and the 3 was inked until it was an 8! The bottle that killed him came from Number Eight. That is WITH WHAT."
+link n_hand n_book d_why "One woman wrote it, and another woman signed it, and Mr. Crole stood between them with his hand out. That is WHY."
+link n_squeak n_bead d_mouse "It was a large mouse. It went upon wheels, it wore a necklace, and it was wheeling Mr. Crole home."
+link n_alibi n_mute d_ting "The whole car heard her typing, with a bell at the end of each line. And her machine has no bell!"
+link n_heard n_tapper d_when "Tap, tap, tap, ting. It was a hammer, on our own wheels! Nobody was typing at all while the train stood at Carsmuir. That is WHEN."
+link n_tam n_turn d_where "The third window from the engine! But the engine had changed ends. Not Number Three: count from the other side. Ten, nine, EIGHT. That is WHERE."
+
+goal only "The train goes at 8.25. Miss Bell has our tickets. Show them to the attendant." if !aboard
+goal only "Meet the others in the dining-car: Mr. Crole, Miss Rannoch, Miss Thorne and the Major." if aboard & !dined
+goal only "To bed. Number One is through the door on the left." if dined & !p2
+goal only "Send that trolley into the coal siding! The diagram on the wall says how the levers go." if fled & !caught
+goal "Everybody has a story about the night. Ask them all." if p2 & !(n_a & n_b & n_c)
+goal "What is in the cup in Number Three? Dr. Sinclair would know." if p2 & !drugged
+goal "Mr. Crole's case is locked. The Doctor has what was in his pockets." if p2 & !leafed
+goal "Number Five is locked, and the spare key was lent to somebody." if p2 & !in5
+goal "I should like to see Number Eight while Miss Thorne is not in it. She likes to be asked. And Freddie can keep anybody talking." if p2 & !signing
+goal "Is a bottle marked 8 the bottle from Number Eight? Mrs. Lawes says that gin will take off anything." if pig8 & !inked
+goal "Whose hand wrote the page in Mr. Crole's case? And where have I read it?" if leafed & !(handed & booked)
+goal "Mrs. Lawes has nothing to light her cigarette with." if p2 & !lit
+goal "The galley range has gone out. There is coal upon an engine." if in_galley & !stoked
+goal "The signal box has a telephone, but the snow is in the way. The driver has a shovel, and no breakfast." if in_engine & !dug
+goal "A telephone goes to Carsmuir. Who was on the platform in the night?" if dug & !tamtold
+goal "Why did the engine change ends? Ask the driver." if tamtold & !turned
+goal "If I can say why, with what, where and when, all tied with string upon my board, I may give the constable a name." if pc & !named
+
+on look watch:
+  t: Eight jewels, one crystal, no opinions. It has not been wrong since Friday.
+on open watch:
+  t: "To Anatole, who was early." I always am.
+on use watch:
+  if p2
+    t: It goes. It is the train that has stopped.
+  else
+    t: She goes at twenty-five past. We shall go with her.
+on look ticket:
+  t: Two first-class berths to Inverlochty: Number One, and Number Two. Freddie has written "wake me for bacon" on hers.
+on look pig3:
+  t: A hot-water bottle of brown stone. The Scots call it a pig. It weighs as much as a bad conscience, and it is stained at one end.
+  t: There is a 3 painted on it, in black.
+  if inked & !rounded
+    sub compare
+  elif !rounded
+    t: It is a plump, round sort of 3.
+on look pig8:
+  if inked
+    t: It is McPhee's own 3, with a flat top. Somebody closed it up with ink, and called it an 8.
+  else
+    t: Another pig, quite clean, with an 8 painted on it. The top of the 8 is flat. How odd. And one half of it is blacker than the other.
+on use pig3 with pig8:
+  sub compare
+on use pig8 with pig3:
+  sub compare
+sub compare:
+  if rounded
+    t: Two threes. One has a flat top, and one is round. I have not finished being pleased.
+  elif !inked
+    t: A 3 and an 8. The tops do not agree. One is round, and one is flat. Now, who paints an 8 with a flat top?
+  else
+    t: Let us put them side by side.
+    wait 16
+    t: Two threes! McPhee's has a flat top, like a shelf. But this one, the one that killed him, is as round as a bun.
+    t: And all down its left side the stone is scratched. It was an 8, and somebody has taken away half of it with a nail file!
+    sound chime
+    set rounded
+    note n_round
+on use gin with pig8:
+  sub wash
+on use pig8 with gin:
+  sub wash
+sub wash:
+  if inked
+    t: It has had enough. So have I, from the smell.
+  else
+    t: Forgive me, Mrs. Lawes. It is for justice.
+    sound glass
+    wait 20
+    t: It runs! Two little black curves come off the 8, like a pair of spectacles. And under it, in good honest paint...
+    t: A 3. This is not Number Eight's bottle at all. It is Number Three's.
+    set inked
+    note n_ink
+    lose gin
+    t: The gin is finished. It died usefully.
+on use gin with pig3:
+  t: The paint on this one is honest paint. It does not move at all.
+on look gin:
+  t: A very large glass. She said that it was a small one.
+on use gin:
+  t: At this hour? No. It has work to do.
+on look cup:
+  if drugged
+    t: Cocoa, milk, sugar, and enough veronal for a pony.
+  else
+    t: Half a cup of cocoa, quite cold. There is a white tide-mark round the inside. I know cocoa. Cocoa does not do that.
+on use cup:
+  t: I would drink any cocoa in Europe but this one.
+on look carkey:
+  t: A square carriage key. It opens every door on the train that ought to be shut.
+on look chain:
+  t: A gold watch-chain. It has a cigar-cutter at one end, and at the other a small flat key.
+on look leaf:
+  t: "The Vicar had been dead for some time before anybody noticed, because he had never been a talkative man."
+  t: It is a good hand, small and clear, with a tail on every y like a cat that has been pleased.
+on look diary:
+  t: "Th. 500 a quarter. Paid. Paid. Paid." It goes back for years. And then yesterday: "R. is in 3!! She does not know. Introduce them at breakfast? Th. will pay DOUBLE."
+on look letter:
+  t: "Dear Miss Rannoch, I return your story. It is without merit, like the last ten. Yours, S. Crole, Literary Agent."
+  t: And on the back she has begun an answer, in ink, and thought better of it. "Dear Mr. Crole, You are very unkind to my Vicar..."
+on look book:
+  if leafed & !booked
+    sub samebook
+  else
+    t: "The Silent Vicar", by Augusta Thorne. Two hundred thousand sold. There is a ring on the cover, where a glass has stood.
+on open book:
+  sub samebook
+on use book with leaf:
+  sub samebook
+on use leaf with book:
+  sub samebook
+sub samebook:
+  if !leafed
+    t: "The Vicar had been dead for some time before anybody noticed, because he had never been a talkative man." I should like to have written that.
+  elif booked
+    t: Word for word. Even the comma.
+  else
+    t: Chapter One. "The Vicar had been dead for some time before anybody noticed..." But I have that in my pocket! In ink!
+    t: Here is the same page, in handwriting. And here a word is crossed out, and a better one put in. Nobody does that who is only copying.
+    sound chime
+    set booked
+    note n_book
+on use letter with leaf:
+  sub samehand
+on use leaf with letter:
+  sub samehand
+sub samehand:
+  if handed
+    t: The same hand, and the same cat's tail on the y.
+  else
+    t: "Unkind to my Vicar", on the letter. And on the page, "The Vicar". The same V. The same y, with its tail in the air!
+    sound chime
+    t: Miss Rannoch wrote this page. And Mr. Crole told her that it was without merit, and kept it locked in his case.
+    set handed
+    note n_hand
+on use chain with leaf:
+  t: The key has done its work.
+on look coal:
+  t: Best Fife steam coal. One could propose marriage with a lump of it.
+on look roll:
+  t: Bacon, in a roll, with brown sauce. The Swiss have mountains, and watches, and they have never thought of this.
+on use roll:
+  t: No. It is an instrument of diplomacy.
+on look bead:
+  t: Black glass, cut like jet. It is one bead, from a long string of them.
+on look matches:
+  t: Matches. The Northern and Lochaber Railway hopes that I shall not need them.
+
+on look *:
+  t: I see nothing there that was not there a minute ago.
+on talk *:
+  t: It has nothing to say. On this train, that is a relief.
+  | t: I have had better conversations with buffers.
+on take *:
+  t: No. That belongs to the railway company, and they count.
+  | t: It is very well where it is.
+on open *:
+  t: It does not open. Not for me, at least.
+on use *:
+  t: That would serve no purpose, and I dislike to do things twice.
+  | t: No. Think, Anatole, think.
+on show *:
+  t: That does not interest them.
+  | t: It produces no effect whatever.
+on use * with *:
+  t: Those two have no connection. I know about connections.
+  | t: If that worked, we should not be standing in the snow.
+
+# ================================================================ King's Cross
+room kings "King's Cross, Platform Ten" kings street
+  walk 16:102-138 240:102-138 250:130-138 312:130-138
+  start 196,124,left
+  hot k_door "sleeping-car door" 108,32,28,56 at 122,104,up exit
+  hot k_train "Night Mail" 0,24,106,66 at 80,106,up
+  hot k_diner "dining-car windows" 138,34,66,30 at 170,106,up
+  hot k_board "departure board" 140,6,86,17 at 190,108,up
+  hot k_clock "clock" 262,4,27,27 at 238,112,right
+  hot k_wreath "holly wreath" 239,44,20,24 at 238,110,right
+  hot k_mail "mail barrow" 254,94,52,32 at 246,134,right
+  who freddie 220,120,left at 200,122,right
+  who mcphee 146,106,right at 166,112,left
+  who thorne 66,114,right at 92,116,left if !thorne_in
+  fx mist 160,110
+on enter kings:
+  if !begun
+    set begun
+    get watch
+    card "PART ONE|The 8.25 to Inverlochty"
+    card "King's Cross.|Friday, the 30th of December, 1927.|Ten minutes past eight at night."
+    freddie: There she is, boss! And I've not got to drive her. It's snowing from here to Iceland, and my wipers have died.
+    t: A sleeping-train, Miss Bell. One lies down in England, and one gets up in Scotland, and in between it is all somebody else's fault.
+    freddie: And it's Hogmanay tomorrow! That's New Year's, only they mean it.
+    t: We shall be in Inverlochty at 7.40. I have promised my cousin a quiet week. No bodies.
+    freddie: Course not. Who'd do a murder on a train? You can't even get out.
+on look k_train:
+  t: Teak and brass, and ten berths, with ten little windows. Everything in its place, and everything numbered. It is my idea of Paradise.
+on look k_diner:
+  t: Lamps upon the tables. And there, at the bar... surely not. No. I should know that hair anywhere.
+on look k_board:
+  t: "8.25, Night Mail, Inverlochty. All stations asleep." It does not say that. But it is what it means.
+on look k_clock:
+  t: It is right. I looked at it, and it looked at me.
+on look k_wreath:
+  t: Christmas is over, but nobody has told the ironwork.
+on look k_mail:
+  t: Letters for the Highlands. Some of them are bills. It is a heavy responsibility for a barrow.
+on take k_mail:
+  t: That is six months, with hard labour. I looked it up once, for a friend.
+on look k_door:
+  t: The attendant stands beside it, with his list. One does not simply get on.
+on walk k_door:
+  sub getin
+on open k_door:
+  sub getin
+on use k_door:
+  sub getin
+sub getin:
+  mcphee: Tickets, sir, if you please. I've ten berths and ten names, and I'll have no strays.
+  if ticket
+    t: He would like to see them, not to hear about them.
+  else
+    t: Miss Bell has them. She has everything.
+on look freddie:
+  t: Miss Winifred Bell, called Freddie. She drives my motor-car, when it is not snowing, and me, when it is.
+on talk freddie:
+  if !aboard
+    ask:
+      "Where are our tickets, Miss Bell?" if !ticket once:
+        freddie: Safe as houses, boss. I've had them down my boot.
+        reach
+        get ticket
+        t: They are warm. I shall not ask again.
+      "What do you know of our fellow travellers?" once:
+        freddie: That one in the fur's AUGUSTA THORNE! The Augusta Thorne! Thirty-one murders, and I've read the lot twice!
+        t: Thirty-one? And she is at liberty?
+        freddie: She WRITES them, boss.
+      "That will be all, Miss Bell.":
+        freddie: Right you are.
+        end
+  elif !p2
+    freddie: I'm off to find out what's for pudding. You go and be charming.
+  elif !signing
+    ask:
+      "What did you hear in the night?" once:
+        freddie: Me? Nothing. I was dead to the... oh. Sorry. I slept, boss. Best bed I've ever had.
+        freddie: I did wake when we stopped at that junction. There was a sort of tapping. I thought, that's cosy, and off I went again.
+      "What do you make of Miss Rannoch?" once:
+        freddie: She never did it! She's got a darn in her glove. You can't bash a man's head in and then go and darn a glove.
+        t: It is not evidence. But I should not like to argue against it.
+      "Would you keep Miss Thorne talking for me?" if visit:
+        freddie: Keep her TALKING? Boss, I've got eleven of her books in my case. I'll have her sign the lot! I'll ask her where she gets her ideas!
+        t: They say that nothing takes longer.
+        freddie: Give me a minute, and I'll have her in the dining-car till Easter.
+        set signing
+        hide freddie
+        t: And now Number Eight has nobody in it but the furniture.
+        end
+      "That will be all, Miss Bell.":
+        end
+  else
+    freddie: She's on book seven, boss, and she's writing a whole VERSE in it. Take your time.
+on show * to freddie:
+  freddie: Very nice, boss. Is it a clue?
+on look mcphee:
+  t: Duncan McPhee, sleeping-car attendant. The buttons are like stars, and there is not one out of line.
+on show ticket to mcphee:
+  if aboard
+    mcphee: I've seen it, sir. I never forget a ticket.
+  else
+    mcphee: Mr. Tessel, Number One. Miss Bell, Number Two. Welcome aboard, sir. There'll be a pig in your bed at eleven.
+    t: ...I beg your pardon?
+    mcphee: A pig, sir. For your feet.
+    t: I have heard that the Scots were hospitable.
+    lose ticket
+    set aboard
+    set thorne_in
+    sound whistle
+    card "8.25. To the second."
+    goto din
+on use ticket with k_door:
+  t: It is McPhee who eats tickets, not the door.
+on look thorne:
+  t: Miss Augusta Thorne, the celebrated author. She wears a dead fox, a turban, and black beads down to the waist. She looks at everybody as if she were choosing.
+on talk thorne:
+  if !aboard
+    thorne: Mr. Tessel! The little man with the watch! I read of you last winter. The clocks, the lawyer, the fog. I could have made something of it.
+    t: It had already been made, madame. It was very uncomfortable.
+    thorne: I kill people for a living, you know. Thirty-one, so far. Never the same way twice.
+    thorne: We shall talk murder at dinner. Do NOT sit me near anybody who writes. They always want to tell me about it.
+    set thorne_in
+    hide thorne
+    t: She has gone in. The fox went last.
+  elif !p2
+    if !met_thorne
+      set met_thorne
+      thorne: Sit down, sit down! I'm looking for a victim. Now, which of these would you kill?
+      t: Before dinner, madame? Nobody. After it, one can never be sure of the chef.
+      thorne: I should choose the man at the end table. There's always one whom everybody has a reason for. It keeps the thing moving.
+      t: And who is he?
+      thorne: I've no idea. I never saw him before in my life.
+      t: She said that very quickly. She has a great deal of practice with lies: she is paid by the word.
+      sub introduced
+    else
+      thorne: Run along and detect something. I must type tonight. Chapter Nine will not write itself.
+  else
+    sub thorne2
+
+# ================================================================ dinner
+room din "Dining-car" dining_n club
+  walk 14:104-138 306:104-138
+  start 40,122,right
+  hot d_out "sleeping-car" 0,14,13,80 at 20,112,left exit
+  hot d_galley "galley door" 304,14,16,80 at 300,112,right exit
+  hot d_window "window" 90,20,52,34 at 116,106,up
+  hot d_lamp "table lamp" 38,54,18,18 at 46,106,up
+  hot d_table "table" 88,66,52,32 at 114,106,up
+  hot d_bar "bar" 222,69,78,31 at 246,108,up
+  hot d_bottles "bottles" 228,14,70,42 at 246,108,up
+  who crole 196,110,left at 172,114,right if !dined
+  who rannoch 150,122,right at 128,126,right if !storm
+  who thorne 74,112,right at 98,116,left
+  who tulloch 26,118,right at 50,122,left
+  who lawes 270,120,left at 242,124,right
+  who tibbs 104,132,left at 130,134,left
+  who kilbrannan 226,132,left at 200,134,right
+on enter din:
+  if !diner
+    set diner
+    t: Lamps, and linen, and a menu with only two mistakes in it. We passed Hatfield at 8.51. All is well with the world.
+    t: But a wise man looks about him. There is Mr. Somebody at the end, with an eyeglass. And a young lady who is trying not to look at him.
+on look d_window:
+  t: Dark, and the snow going by sideways. Somewhere out there is Peterborough. It is best like this.
+on look d_lamp:
+  t: A little rose lamp. It makes everybody look ten years younger, and it makes the soup look like soup.
+on look d_table:
+  t: The knives are straight. I have only had to move one.
+on look d_bar:
+  t: It is made of mahogany, and held up by Mrs. Lawes.
+on look d_bottles:
+  t: Every one of them rings very softly against the next. The train plays them, like a harp.
+on take d_bottles:
+  lawes: Oi! There's a queue, love, and I'm it.
+on walk d_galley:
+  pocock: Non! Non, non, non! Ze galley, she is sacred! Nobody enter when I make ze sauce!
+  t: From behind the door came a smell of gravy, and an accent that I could not place. I do not think that he could, either.
+on look d_galley:
+  t: The galley. One hears whisking.
+on open d_galley:
+  pocock: NON!
+on look d_out:
+  t: The sleeping-car, with my bed in it.
+on walk d_out:
+  if dined
+    goto ca_n 300,122,left
+  else
+    t: It is too early. I have not yet met Mr. Crole, Miss Rannoch, Miss Thorne and the Major. A man should know with whom he is asleep.
+on look crole:
+  t: A narrow man, with an eyeglass and a wide smile. The smile does not belong to him. I think he took it for a debt.
+on talk crole:
+  if !met_crole
+    set met_crole
+    crole: Silas Crole. Literary agent. I take ten per cent of other people's cleverness.
+    t: And what do they get?
+    crole: They get to keep the rest. For the present. You're Tessel. You find things out, and give them to the police. A dreadful waste.
+    t: What would you do with them?
+    crole: Why, I should keep them safe. People are so grateful, when one keeps things safe. There are ten berths on this car, and I'd say that three of them are grateful.
+    t: I have met cyanide that I liked better.
+    sub introduced
+  else
+    crole: Breakfast, Mr. Tessel. Don't miss breakfast. I've planned a little introduction. It'll be as good as a play.
+on look rannoch:
+  if !p2
+    t: Red hair, grey tweed, and one glove darned at the thumb. She has a book of sums under her arm, and the look of somebody who has counted to ten.
+  else
+    t: She is frightened, and she sits up very straight. It is what one teaches children to do.
+on talk rannoch:
+  if !p2
+    sub rann1
+  else
+    sub rann2
+sub rann1:
+  rannoch: Elspeth Rannoch. I'm a governess: three boys and a wee girl, at Strathbogle. I've been to London to see somebody. I shouldn't have.
+  t: He was not kind?
+  rannoch: He's sitting THERE. Eating a chop! I wrote stories, Mr. Tessel. Only for the bairns, at first. For ten years I sent them to that man, and for ten years he's sent them back.
+  crole: Without merit, Miss Rannoch! I thought we'd agreed. Do sit down. You're frightening the soup.
+  rannoch: I'll tell you what's without merit, you wee long drink of vinegar! If you were a boy of mine I'd... I'd hit you with the ATLAS!
+  sound glass
+  wait 20
+  t: The whole car has stopped eating. Even the train seems to hold its breath.
+  rannoch: ...I beg your pardon, everyone. Good night.
+  set storm
+  hide rannoch
+  thorne: Well! THAT'S a motive, if ever I heard one. Somebody ought to write it down.
+  sub introduced
+sub introduced:
+  if met_crole & storm & met_thorne & met_major & !dined
+    set dined
+    hide crole
+    t: Mr. Crole has folded his napkin, and gone. He looked round the car first, as one looks round a shop.
+    t: And I have met everybody whom I need to, and one or two besides. To bed, Anatole.
+on look tulloch:
+  t: A Major, retired, in a kilt. He has the complexion of a sunset, and knees to match.
+on talk tulloch:
+  if !met_major & !p2
+    set met_major
+    tulloch: Tulloch! Fergus Tulloch! D'ye curl, sir?
+    t: Only in very cold weather, and only my toes.
+    tulloch: HA! It's a game, man! Ye slide forty pounds of granite down the ice, and another fellow runs in front of it with a broom!
+    tulloch: We're to have the match at Inverlochty on Ne'erday. I've my stones in the van.
+    t: Forty pounds of granite. And you have several?
+    tulloch: Sixteen! There's nothing ye can't settle with a stone.
+    t: I shall remember that he said so. One generally has to.
+    sub introduced
+  elif gathering
+    tulloch: I was at WAR wi' it, sir!
+  elif p2
+    sub major2
+  else
+    tulloch: The ice'll be PERFECT. Unless it snows.
+on look lawes:
+  t: Mrs. Lawes. Curls, green spectacles, a cigarette in a holder and a gin in the other hand. She is the nearest thing to a fixed point that I have found in this country.
+on talk lawes:
+  if !p2
+    if !met_lawes
+      set met_lawes
+      lawes: Well, if it isn't my little clock man! Hello, love. Fancy seeing you off the end of a bar.
+      t: Mrs. Lawes! What brings you to Scotland?
+      lawes: Hogmanay, sweetheart. They shut the pubs in London at eleven. Up there, they're only getting their coats off.
+      lawes: I've got a seat in the third class. I've not seen it yet. I like it here, it's got shelves.
+    else
+      lawes: Watch that one with the eyeglass. I've known men like that. They'd skin a flea, and charge it for the operation.
+  else
+    sub lawes2
+on look tibbs:
+  t: A young man with a moustache and a sample case. He is smiling at the furniture, in case it should want to buy something.
+on talk tibbs:
+  if !p2
+    if !met_tibbs
+      set met_tibbs
+      tibbs: Percy Tibbs, sir! Tibbs's Tepid-O-Matic! The RUBBER hot-water bottle! Feel that. Go on. Isn't it like a friend?
+      t: It is like a very old fish.
+      tibbs: They use STONE ones on this railway! Six pounds each! In this day and age! Drop one on your foot, you'd know about it. Drop one on your HEAD...
+      t: Thank you, Mr. Tibbs. I had just begun to be comfortable.
+    else
+      tibbs: No obligation, sir! It comes in puce!
+  else
+    sub tibbs2
+on look kilbrannan:
+  t: Lady Kilbrannan, of Kilbrannan. White hair, a black stick, and pearls that have seen off three kings.
+on talk kilbrannan:
+  if !p2
+    if !met_lady
+      set met_lady
+      kilbrannan: You are the foreign person with the watch. What time is it?
+      t: Eleven minutes to nine, madame. And nineteen seconds.
+      kilbrannan: Thank you. Nobody ever tells one the seconds. I read three murders a week, young man, and I always know by page forty.
+      kilbrannan: It's never the butler. One can't get one.
+    else
+      kilbrannan: I sleep like a tomb. I've already chosen it.
+  else
+    sub lady2
+
+# ================================================================ corridors by night
+room ca_n "Sleeping-car, berths one to five" corr_an rails
+  walk 10:104-138 310:104-138
+  start 300,122,left
+  hot n_dining "dining-car" 304,14,16,84 at 304,114,right exit
+  hot n_far "berths six to ten" 0,14,14,84 at 14,114,left exit
+  hot n_one "Number One" 256,32,30,66 at 270,106,up exit
+  hot n_two "Number Two" 198,32,30,66 at 212,106,up
+  hot n_three "Number Three" 140,32,30,66 at 154,106,up
+  hot n_four "Number Four" 82,32,30,66 at 96,106,up
+  hot n_five "Number Five" 24,32,30,66 at 38,106,up
+  who mcphee 226,118,right at 250,120,left
+on enter ca_n:
+  if !lateshow
+    set lateshow
+    t: Twenty to eleven. The numbers run from One, by the dining-car, away to Ten at the far end. I could be happy here.
+on look n_two:
+  t: Freddie's. She snores in third gear.
+on look n_three:
+  t: Miss Rannoch's. There is a line of light under the door.
+on talk n_three:
+  rannoch: I'm quite all right, thank you. Miss Thorne's bringing me a cocoa. She's been awful kind, and me only a governess.
+on look n_four:
+  t: Mr. Crole's. He is humming.
+on look n_five:
+  t: Number Five. No name upon the card.
+on open n_five:
+  t: It is locked.
+on look n_one:
+  t: Number One. Mine. Everything should begin at one.
+on look n_far:
+  t: Six, seven, eight, nine, ten. They go on just as they ought.
+on walk n_far:
+  mcphee: Folk are abed down there, sir. Best let them be.
+on look n_dining:
+  t: The dining-car. They are putting out the lamps.
+on walk n_dining:
+  t: No. I have dined. One must not do things twice.
+on walk n_one:
+  goto b1n
+on open n_one:
+  goto b1n
+on talk mcphee:
+  if !p2
+    ask:
+      "Who sleeps where, Mr. McPhee?" once:
+        mcphee: Yourself in One, Miss Bell in Two, the governess in Three, Mr. Crole in Four.
+        mcphee: Five's my linen. Lady Kilbrannan in Six, the Major in Seven, Miss Thorne in Eight, Mr. Tibbs in Nine, and the Doctor in Ten.
+        t: In order. It does one good to hear it.
+      "What is in Number Five?" once:
+        mcphee: Sheets, sir. I keep it locked. It wants a carriage key. I've the two of them. Well, the one, the night. I lent the other.
+        t: To whom?
+        mcphee: Och, it was for research. She asked that nicely.
+        set lentto
+        note n_lent
+      "And... the pig?" once:
+        mcphee: Your hot bottle, sir. Good Leith stoneware. I paint the number on each one mysel', so that everybody gets his own pig back. I've an awful neat hand for a number.
+      "Good night, McPhee.":
+        mcphee: Good night, sir. We change engines at Carsmuir at ten to one, but ye'll sleep through it. Everybody does.
+        end
+  else
+    sub mcphee2
+
+room b1n "Number One" b1n rails
+  walk 34:126-138 130:126-138 140:106-138 292:106-138
+  start 284,120,left
+  hot b_door "door" 297,10,22,124 at 290,122,right exit
+  hot b_bed "bed" 30,82,96,38 at 110,128,up use
+  hot b_blind "window" 132,26,50,38 at 158,108,up
+  hot b_basin "basin" 222,64,40,33 at 240,108,up
+  hot b_flask "flask of cocoa" 204,56,12,16 at 210,108,up
+  hot b_rack "luggage rack" 28,8,90,24 at 110,128,up
+on enter b1n:
+  if !settled
+    set settled
+    t: A bed, a basin, a lamp and a hook for one's watch. Some architect thought about this, and then he stopped. It is so rare.
+on walk b_door:
+  goto ca_n 270,108,down
+on open b_door:
+  goto ca_n 270,108,down
+on look b_door:
+  t: It has a bolt. I approve of it.
+on look b_blind:
+  if p2
+    t: White. It has stopped pretending to be anywhere.
+  else
+    t: Grantham, I think. It is black, and it smells of brass.
+on look b_basin:
+  t: It folds. So does the towel. So, very nearly, do I.
+on look b_flask:
+  t: Swiss cocoa. I do not leave these things to the railway.
+on look b_rack:
+  t: My case, and Freddie's sandwiches.
+on look b_bed:
+  if p2
+    t: I shall make it later. No. I shall make it now, in my mind. There.
+  else
+    t: Turned down, at exactly the right angle. And there is a lump in it.
+on use b_bed:
+  if p2
+    t: It is ten hours too soon.
+  else
+    t: Ah! It is HOT! There is something in the... oh. The pig. It is a stone bottle, with a 1 on it. How very thoughtful, and how very alarming.
+    t: Good night, Anatole. Nothing whatever will happen.
+    sub night
+sub night:
+  music none
+  card "Ten minutes to one.|A lamp goes by. Voices, and a hammer somewhere, tapping."
+  wait 20
+  card "Ten minutes past two.||The train has stopped."
+  t: Hm? We do not stop at ten past two.
+  wait 20
+  card "Seven in the morning.||It has not started again."
+  sound bell
+  voice: HELP! Somebody! Och, mercy! Somebody come to Number Four!
+  set p2
+  goto ca 268,112,left
+
+# ================================================================ PART TWO: the snow
+room ca "Sleeping-car, berths one to five" corr_a snow
+  walk 10:104-138 310:104-138
+  start 268,112,left
+  hot a_dining "dining-car" 304,14,16,84 at 304,114,right exit
+  hot a_far "berths six to ten" 0,14,14,84 at 14,114,left exit
+  hot a_one "Number One" 256,32,30,66 at 270,106,up exit
+  hot a_two "Number Two" 198,32,30,66 at 212,106,up
+  hot a_three "Number Three" 140,32,30,66 at 154,106,up exit
+  hot a_four "Number Four" 82,32,30,66 at 96,106,up exit
+  hot a_five "Number Five" 24,32,30,66 at 38,106,up exit
+  who mcphee 126,120,right at 150,122,left
+  who freddie 226,120,left at 204,122,right if !signing
+on enter ca:
+  if !part2
+    set part2
+    card "PART TWO|A Pig in a Poke"
+    mcphee: Oh, Mr. Tessel, sir! It's Mr. Crole! I took him his tea, and he'll never drink it!
+    t: Where are we, McPhee?
+    mcphee: Drumbogle Summit, sir. In a drift. There's nobody been on this train since Carsmuir, and nobody off it. There's no' a mark in the snow!
+    t: Then whoever did it is having breakfast. Freddie! My other hat.
+on walk a_dining:
+  goto dine 22,116,right
+on look a_dining:
+  t: Breakfast is that way. So, I suppose, is a murderer.
+on walk a_far:
+  goto cb 302,116,left
+on look a_far:
+  t: Six to Ten, and beyond them the guard's van, and the engine.
+on walk a_one:
+  goto b1
+on open a_one:
+  goto b1
+on look a_one:
+  t: Mine. I have an alibi: I snore. Freddie has told me so.
+on look a_two:
+  t: Freddie's. It looks as if a small bomb had gone off in it, and she says that it always does.
+on open a_two:
+  t: One does not open a lady's door. Also, things would fall out.
+on walk a_three:
+  goto b3
+on open a_three:
+  goto b3
+on look a_three:
+  t: Miss Rannoch's. They have taken her away, and left the door on the latch.
+on walk a_four:
+  goto b4
+on open a_four:
+  goto b4
+on look a_four:
+  t: Mr. Crole's. The door is open. He will not mind.
+on look a_five:
+  t: Number Five. Linen.
+on walk a_five:
+  sub five
+on open a_five:
+  sub five
+sub five:
+  if carkey | in5
+    goto b5
+  else
+    t: Locked, as he said. It takes a square carriage key, and I have none.
+on use carkey with a_five:
+  goto b5
+on show carkey to mcphee:
+  mcphee: That's my spare! Where did ye get it? I lent it to Miss Thorne at King's Cross. For her research, she said.
+  t: It has been researching in a hat-box.
+sub mcphee2:
+  ask:
+    "Tell me how you found him." once:
+      mcphee: Tea at seven, sir. I knocked, and I looked in. He was tucked up like a bairn, with his boots on. And the pig on the floor, with... och, sir. And it was HER pig.
+    "Where were you when we stood at Carsmuir?" once:
+      mcphee: On the platform, sir, signing for the mails. Ten to one till ten past. There was nobody in the car but the passengers.
+      t: And whoever wished to use the corridor had it to himself.
+    "Who has the other carriage key?":
+      mcphee: Miss Thorne, sir. For her research. She wanted to know what it feels like to have one. She's no' given it back.
+      note n_lent
+      set lentto
+    "How do you paint your numbers?" if pig3 | pig8:
+      mcphee: With a flat top to my 3, sir, like my father before me. So ye'll never take it for an 8 in the dark. There's been McPhees painting pigs on this line since the Queen.
+      t: A flat top. Always?
+      mcphee: ALWAYS, sir.
+      set flattop
+    "Did you make the cocoa for Miss Rannoch?" once:
+      mcphee: The chef made it, sir. I was to take it, but Miss Thorne said that she'd carry it through hersel'. The poor lassie had been greeting.
+      t: That was kind.
+      mcphee: That's what I said, sir.
+    "That is all, McPhee.":
+      end
+on show pig3 to mcphee:
+  if flattop | rounded
+    mcphee: That's no' my 3! See the top of it. It's as round as a scone!
+  else
+    mcphee: That's the one. Number Three's. I canna look at it. ...Though it's an awful fat 3, for one of mine.
+on show pig8 to mcphee:
+  mcphee: Number Eight's pig. Funny. I dinna mind giving my 8 a flat top.
+
+room b1 "Number One" b1 snow
+  walk 34:126-138 130:126-138 140:106-138 292:106-138
+  start 284,120,left
+  hot b1_out "corridor" 297,10,22,124 at 290,122,right exit
+  hot b_bed "bed" 30,82,96,38 at 110,128,up
+  hot b_blind "window" 132,26,50,38 at 158,108,up
+  hot b_basin "basin" 222,64,40,33 at 240,108,up
+  hot b_flask "flask of cocoa" 204,56,12,16 at 210,108,up
+  hot b_rack "luggage rack" 28,8,90,24 at 110,128,up
+on walk b1_out:
+  goto ca 270,108,down
+on open b1_out:
+  goto ca 270,108,down
+on look b1_out:
+  t: The corridor.
+on open b_flask:
+  t: Still warm! There are some things that one can rely upon. They are nearly all in this flask.
+on use b_flask:
+  t: Ah. ...Ah. Now I can think.
+
+room b3 "Number Three" b3 snow
+  walk 34:126-138 130:126-138 140:106-138 292:106-138
+  start 284,120,left
+  hot b3_out "corridor" 297,10,22,124 at 290,122,right exit
+  hot b3_bed "bed" 30,82,96,38 at 110,128,up
+  hot b3_books "school-books" 194,62,12,10 at 204,108,up
+  hot b3_cup "cocoa cup" 208,62,10,9 at 212,108,up take if !tookcup
+  hot b3_window "window" 132,26,50,38 at 158,108,up
+  hot b3_rack "luggage rack" 28,8,90,24 at 110,128,up
+  hot b3_basin "basin" 222,64,40,33 at 240,108,up
+  prop cup_p 213,72,1 if !tookcup
+on enter b3:
+  if !in3
+    set in3
+    t: Everything is folded. Even the newspaper. If I had a daughter, I should send her to this young lady.
+on walk b3_out:
+  goto ca 154,108,down
+on open b3_out:
+  goto ca 154,108,down
+on look b3_out:
+  t: The corridor.
+on look b3_bed:
+  t: She lay down on top of it in her clothes, and never moved. There is only the one dent. And there is no pig.
+on look b3_books:
+  t: "Sums for Boys." "The Rivers of Asia." She has written in the margin: "Robert, this is NOT where the Ganges goes."
+on look b3_cup:
+  t: It is half full, and quite cold.
+on take b3_cup:
+  reach
+  get cup
+  set tookcup
+  t: There is something at the bottom that is not cocoa.
+on look b3_window:
+  t: Snow, up to the sill. Nobody got in by that.
+on look b3_rack:
+  t: One small case, and one hat. The hat has been a good hat for a very long time.
+on look b3_basin:
+  t: Clean. She dries the basin after her. In the whole of my life I have met three people who do that, and I was two of them.
+
+room b4 "Number Four" b4 night
+  walk 34:126-138 130:126-138 140:106-138 292:106-138
+  start 284,120,left
+  hot b4_out "corridor" 297,10,22,124 at 290,122,right exit
+  hot b4_body "Mr. Crole" 32,78,92,34 at 110,128,up
+  hot b4_pig "hot-water bottle" 104,114,24,14 at 134,130,left take if !tookpig
+  hot b4_case "Mr. Crole's case" 36,4,38,18 at 110,128,up open
+  hot b4_blind "blind" 132,26,50,38 at 158,108,up
+  hot b4_cards "papers" 196,64,20,8 at 206,108,up
+  who sinclair 176,118,left at 206,124,left
+  who tosh 262,116,left at 236,120,right if !framed
+  prop pig_p 116,127,1 if !tookpig
+on enter b4:
+  if !framed
+    sinclair: Una Sinclair. I'm a doctor, I've been one for six months, and please don't touch anything. ...Oh! You're HIM.
+    t: I am generally him. What have we, Doctor?
+    sinclair: One blow, on the back of the head. Something heavy and round. Between half past twelve and half past one: I'd swear to it.
+    note n_dead
+    note n_time
+    tosh: And there's what did it! A pig, sir! With a 3 on it, as plain as my own face! And who's in Number Three? The lassie that was for hitting him with an atlas!
+    note n_pig
+    note n_quarrel
+    t: And what does she say?
+    tosh: That she slept like a log. HA! I'm Guard of this train. I've put her in my van, by the stove, wi' the cat to watch her. The polis can have her when there IS polis.
+    t: Mr. Tosh, let me look about me for an hour or two, before you hang anybody.
+    tosh: An hour! We'll be here till Ne'erday, man. Look all ye like!
+    set framed
+    hide tosh
+on walk b4_out:
+  goto ca 96,108,down
+on open b4_out:
+  goto ca 96,108,down
+on look b4_out:
+  t: The corridor, and warmer company.
+on look b4_body:
+  t: Under the sheet he is still smiling. I have never seen anybody look so little surprised.
+  t: He has his boots on. And they are on the wrong feet. A man may go to bed in his boots, but he does not put them on like that himself.
+on open b4_body:
+  t: No. I saw enough of him at dinner.
+on look b4_pig:
+  t: A stone bottle, lying where nobody could fail to see it. There is a 3 on it.
+on take b4_pig:
+  sinclair: You may as well. There's not a fingermark on it. It's been wiped. All but the one end, which is a funny way to clean a thing.
+  reach
+  get pig3
+  set tookpig
+  t: Six pounds, at least. One would need only one arm, and a reason.
+on look b4_case:
+  if leafed
+    t: Empty, and still unpleasant.
+  else
+    t: Good leather, with a good lock. He kept other people's secrets better than his own hair.
+on open b4_case:
+  if leafed
+    t: There is nothing more in it but collars.
+  elif chain
+    sub opencase
+  else
+    t: It is locked. There will be a small key somewhere.
+on use chain with b4_case:
+  if leafed
+    t: There is nothing more in it but collars.
+  else
+    sub opencase
+sub opencase:
+  t: The little key...
+  sound click
+  wait 12
+  t: Collars. A bottle of hair-oil. And under the lining, a notebook, and one page of a story, written by hand.
+  reach
+  get leaf
+  get diary
+  set leafed
+  note n_leaf
+  t: So this is how he kept things safe.
+on look b4_blind:
+  t: Pulled right down. He would not have cared for the view.
+on look b4_cards:
+  t: "S. Crole, Literary Agent. Your Secrets My Speciality." No. I read that too quickly. "Your STORIES."
+on look sinclair:
+  t: Dr. Sinclair. She has a stethoscope, a level eye, and the only clean cuffs on the train.
+on talk sinclair:
+  if gathering
+    sinclair: I've never seen one of these. Do they always sit so still?
+  else
+    ask:
+      "Is anything odd, Doctor?":
+        sinclair: The blood. There should be a lot more of it. A scalp bleeds like a tap. There's hardly enough here for a good nose-bleed.
+        sinclair: And somebody's put his boots on him in the dark.
+        t: As if he had been put away, like washing.
+        note n_blood
+      "What was in his pockets?" if !chain & !leafed:
+        sinclair: A watch-chain, with no watch on it. He'd pawned it, I'd say. You can have that. There's a key on the end.
+        reach
+        get chain
+      "Did you hear anything yourself?" once:
+        sinclair: I'm in Number Ten, right at the end. I heard the engine come off. Or go on. There was a great clank by my head, and then steam. I put a pillow over it.
+      "Thank you, Doctor.":
+        end
+on show cup to sinclair:
+  if drugged
+    sinclair: Veronal. She's lucky she only drank half.
+  else
+    sinclair: Cocoa? No, wait. That's never sugar. ...Veronal! There's enough in there to put out a horse!
+    sinclair: If she drank half of that at eleven, then she couldn't have hit a man at one o'clock. She couldn't have hit a pillow.
+    set drugged
+    note n_cocoa
+    t: And Miss Thorne was so kind as to carry it to her.
+on show pig3 to sinclair:
+  sinclair: That fits. The curve's just right. Whoever it was hit him from behind, sitting down. Him, I mean. He was sitting, and they were standing.
+on show bead to sinclair:
+  sinclair: It isn't one of mine. I don't own anything that isn't washable.
+
+room b5 "Number Five" b5 snow
+  walk 34:126-138 130:126-138 140:106-138 292:106-138
+  start 284,120,left
+  hot b5_out "corridor" 297,10,22,124 at 290,122,right exit
+  hot b5_hamper "linen hamper" 174,94,60,36 at 204,134,up open
+  hot b5_wheel "wheel" 176,122,16,10 at 170,136,right use
+  hot b5_sheets "sheets" 64,64,56,24 at 110,128,up
+  hot b5_window "window" 132,26,50,38 at 158,108,up
+on enter b5:
+  if !in5
+    set in5
+    sound click
+    t: The key turns, and there is the linen. Sheets, sheets, and a large hamper, on wheels. I do like a hamper on wheels.
+on walk b5_out:
+  goto ca 38,108,down
+on open b5_out:
+  goto ca 38,108,down
+on look b5_out:
+  t: The corridor.
+on look b5_hamper:
+  t: It is big enough for the washing of ten people. Or for one person, if he did not mind his knees.
+on open b5_hamper:
+  if gotbead
+    t: Sheets. One of them will want more than soap.
+  else
+    t: Sheets, sheets... and one in the bottom that is not white. It is brown and stiff, and about the size of a man's head.
+    note n_hamper
+    t: And something has rolled into the corner.
+    reach
+    get bead
+    set gotbead
+    note n_bead
+on use b5_wheel:
+  sound tap
+  t: Eek. Eek. Eek. One could hear that through a pillow.
+  note n_hamper
+on look b5_wheel:
+  t: It wants oil. It has said so for years, I imagine, to anybody who pushed it.
+on look b5_sheets:
+  t: Twelve pairs. The thirteenth is in the hamper.
+on look b5_window:
+  t: Snow, and more snow behind it, waiting.
+
+room cb "Sleeping-car, berths six to ten" corr_b snow
+  walk 10:104-138 310:104-138
+  start 302,116,left
+  hot c_near "berths one to five" 304,14,16,84 at 304,114,right exit
+  hot c_van "van" 0,14,14,84 at 14,114,left exit
+  hot c_six "Number Six" 256,32,30,66 at 270,106,up
+  hot c_seven "Number Seven" 198,32,30,66 at 212,106,up exit
+  hot c_eight "Number Eight" 140,32,30,66 at 154,106,up exit
+  hot c_nine "Number Nine" 82,32,30,66 at 96,106,up
+  hot c_ten "Number Ten" 24,32,30,66 at 38,106,up
+  who kilbrannan 244,118,left at 220,122,right
+on walk c_near:
+  goto ca 16,116,right
+on look c_near:
+  t: Back to the low numbers.
+on walk c_van:
+  goto van 24,122,right
+on look c_van:
+  t: The guard's van is next to the engine. I can smell the stove.
+on look c_six:
+  t: Lady Kilbrannan's. There is a smell of lavender, and of three murders a week.
+on open c_six:
+  kilbrannan: Young man! There is a corset in there, and it is not dressed.
+on walk c_seven:
+  goto b7
+on open c_seven:
+  goto b7
+on look c_seven:
+  t: The Major's. I can hear him polishing.
+on look c_eight:
+  t: Miss Thorne's. There is a card on the door: "GENIUS. Do not disturb. Do not even breathe."
+on walk c_eight:
+  sub eight
+on open c_eight:
+  sub eight
+sub eight:
+  if signing | visit
+    goto b8
+  else
+    t: It is locked. She has it locked even at breakfast. I had better ask to be asked.
+on look c_nine:
+  t: Mr. Tibbs's. His samples are hung on the handle, like game.
+on open c_nine:
+  t: Something rubber fell against the inside of it, and sighed. I shall leave it alone.
+on look c_ten:
+  t: The Doctor's, the last of all. She sleeps next to the engine.
+on open c_ten:
+  t: There is nothing in there but a bag, and a very large book about bones.
+sub lady2:
+  ask:
+    "Did you hear anything in the night, madame?":
+      kilbrannan: I sleep like a tomb. But I was up at one, for my drops, and somebody went by my door with a squeak. I supposed that it was the Major's knees.
+      t: From which side to which?
+      kilbrannan: From the high numbers to the low. And then back again, much quicker.
+      t: That is a full hamper, and an empty one.
+      set n_b
+    "You read three murders a week. Who did it?" once:
+      kilbrannan: The one who's enjoying it. It always is.
+    "What do you think of Miss Thorne's books?" once:
+      kilbrannan: I adored them. For ten years they had the same voice, like an old friend with a wicked tongue. She's nothing like it to talk to. I was so disappointed.
+    "Thank you, madame.":
+      end
+on show book to kilbrannan:
+  kilbrannan: "The Silent Vicar". I guessed that one by page thirty-eight. It is the only time that I was sorry to.
+on show bead to kilbrannan:
+  kilbrannan: That's not jet, it's glass. I should not be seen dead in it. I hope that nobody was.
+
+room b7 "Number Seven" b7 snow
+  walk 34:126-138 130:126-138 140:106-138 292:106-138
+  start 284,120,left
+  hot b7_out "corridor" 297,10,22,124 at 290,122,right exit
+  hot b7_bed "bed" 30,82,96,38 at 110,128,up
+  hot b7_broom "broom" 84,22,16,60 at 110,128,up
+  hot b7_stone "curling stone" 162,106,28,20 at 196,128,left
+  hot b7_whisky "medicine" 194,56,18,16 at 204,108,up
+  hot b7_window "window" 132,26,50,38 at 158,108,up
+  who tulloch 246,116,left at 220,122,right
+on walk b7_out:
+  goto cb 212,108,down
+on open b7_out:
+  goto cb 212,108,down
+on look b7_out:
+  t: The corridor.
+on look b7_bed:
+  t: It has been slept in by a man who was dreaming of a charge.
+on look b7_broom:
+  t: One sweeps the ice with it, in front of the stone, shouting. The Scots invented golf, too. I think that it is the weather.
+on look b7_stone:
+  t: Forty pounds. If this had hit Mr. Crole, we should be looking for Mr. Crole in the next county.
+on take b7_stone:
+  t: Hnnf. ...No. It has decided to stay.
+on look b7_whisky:
+  t: "For the knees." It is half empty. They must be very bad.
+on look b7_window:
+  t: The Major says that the ice will be perfect. He has said it to everybody.
+sub major2:
+  ask:
+    "What did you hear in the night, Major?":
+      tulloch: I'll tell ye what I heard! That woman next door, TYPING! At one in the morning! All the time we stood at yon junction! Tap, tap, tap, TING! Tap, tap, tap, TING!
+      t: And you are sure of the ting?
+      tulloch: It went through my head like a bayonet!
+      set n_a
+      note n_heard
+    "Did you know Mr. Crole?" once:
+      tulloch: He had some letters of mine. To a lady in Simla. He was going to print them, unless I... Aye, well. I paid. I'd have paid him with a stone, if I'd had one by me.
+      t: You have sixteen.
+      tulloch: They were in the VAN, sir!
+    "How is the ice, Major?":
+      tulloch: PERFECT!
+    "Good day, Major.":
+      end
+
+room b8 "Number Eight" b8 night
+  walk 34:126-138 130:126-138 140:106-138 292:106-138
+  start 284,120,left
+  hot b8_out "corridor" 297,10,22,124 at 290,122,right exit
+  hot b8_bed "bed" 30,82,96,38 at 110,128,up open
+  hot b8_type "typewriter" 178,46,32,28 at 196,110,up use
+  hot b8_ink "bottle of ink" 206,68,10,7 at 212,110,up
+  hot b8_hats "hat-box" 88,8,28,14 at 110,128,up open
+  hot b8_window "window" 132,26,50,38 at 158,108,up
+  hot b8_basin "basin" 222,64,40,33 at 240,108,up
+  who thorne 162,116,right at 190,122,left if !signing
+on enter b8:
+  if !signing & !shown8
+    set shown8
+    thorne: Behold! The cell of the spider. This is where it happens, Mr. Tessel. Murder! By the yard!
+    thorne: You may look. You may not touch. My things are used only to me.
+  elif signing & !alone8
+    set alone8
+    t: Violet scent, violet cushions, and nobody at home. Quickly, Anatole. But neatly.
+on walk b8_out:
+  goto cb 154,108,down
+on open b8_out:
+  goto cb 154,108,down
+on look b8_out:
+  t: The corridor.
+on look b8_bed:
+  t: The quilt is the colour of a bishop. There is a lump at the foot of it.
+on open b8_bed:
+  sub bed8
+on take b8_bed:
+  sub bed8
+on use b8_bed:
+  sub bed8
+sub bed8:
+  if gotpig8
+    t: There is nothing else in it but crumbs.
+  elif !signing
+    thorne: Mr. Tessel! That is a lady's bed, and it has a pig in it!
+  else
+    t: Her hot-water bottle. It is stone cold. It has an 8 on it, as it should.
+    reach
+    get pig8
+    set gotpig8
+    t: I shall take it for a little walk.
+on look b8_type:
+  t: There is a page in it. "CHAPTER NINE. The Inspector looked at the body. It was dead. 'Dead,' he said." It does not go on.
+  t: It is not very good. I wonder that nobody has told her.
+on use b8_type:
+  if !signing
+    thorne: Hands OFF! She's a thoroughbred.
+  else
+    sound type
+    t: Tap, tap, tap, and at the end of the line... nothing. Again. Tap, tap, tap... Nothing!
+    t: Where is the bell? Here is the little post for it, with nothing on it. She must have had it taken out.
+    set mute
+    note n_mute
+on open b8_type:
+  if signing
+    t: No bell. There is only the place where it was.
+  else
+    thorne: One does not open her. She is not a tin of sardines.
+on look b8_ink:
+  t: Indian ink, as black as a boot. The brush beside it is still wet.
+on take b8_ink:
+  t: I have seen what I wished to see. One does not carry ink in these trousers.
+on look b8_hats:
+  t: A hat-box, for a turban. The lid is not quite down.
+on open b8_hats:
+  sub hats
+on take b8_hats:
+  sub hats
+sub hats:
+  if gotkey
+    t: One turban, and one moth. They have an understanding.
+  elif !signing
+    thorne: That is my OTHER turban. It bites.
+  else
+    t: A turban. And under the turban, wrapped in a handkerchief... a square carriage key!
+    reach
+    get carkey
+    set gotkey
+    note n_carkey
+    t: "For research." I shall do a little of my own.
+on look b8_window:
+  t: It looks out on the snow. At Carsmuir it looked out on the platform.
+on look b8_basin:
+  t: It has been scrubbed, and scrubbed again. And she does not scrub her cups.
+
+sub thorne2:
+  if gathering
+    thorne: Do go on. I'm taking notes.
+  elif signing
+    thorne: "To Winifred, who asked where I get my ideas..." Not now, Mr. Tessel. I'm being adored.
+  else
+    ask:
+      "You are the expert, madame. Who did it?" once:
+        thorne: My dear man, it's TOO easy. The governess. Quarrel, chapter two. Body, chapter four. It's a little obvious. My readers would send it back.
+        thorne: If I wanted somebody better, I'd have the Major. He's got sixteen lumps of granite, and a temper.
+        t: And if they would not have the Major?
+        thorne: Then the little rubber man. He hates those stone bottles. Or her ladyship: that stick's very heavy. One can always find a reason. It's only a matter of typing.
+      "Where were you when we stood at Carsmuir?":
+        thorne: Working, of course! I typed from a quarter to one until a quarter past. The whole car must have heard me. Ask anybody!
+        t: A quarter to one, until a quarter past. You are very exact.
+        thorne: Aren't you?
+        set n_d
+        note n_alibi
+      "Did you know Mr. Crole?" once:
+        thorne: Never set eyes on him. An agent, wasn't he? I don't use them. They're like leeches, only one can't put salt on them.
+      "Might I see where you work, madame?" if !visit:
+        thorne: You WOULD like it! They all do. Come along, then. Number Eight. I'll give you a tour.
+        set visit
+        hide thorne
+        end
+      "Thank you, madame.":
+        end
+on show leaf to thorne:
+  thorne: What's that? Somebody's laundry list? I shouldn't keep it, if I were you. One picks up such dreadful germs from paper.
+  t: She did not ask to read it. An author always asks to read it.
+on show bead to thorne:
+  thorne: A bead? How sweet. Do you sew?
+  t: Her hand went to her necklace, and it counted.
+on show pig3 to thorne:
+  thorne: Ugh. A blunt instrument. I've used six of those.
+on show pig8 to thorne:
+  if signing
+    thorne: My pig! Whatever are you doing with my pig?
+    t: I was cold, madame.
+  else
+    thorne: Put that down.
+on show book to thorne:
+  thorne: The Vicar! My darling Vicar. I wrote him in a single night, with a wet towel round my head.
+  t: And how does it begin, madame?
+  thorne: Oh... with a vicar.
+
+# ================================================================ the dining-car by day
+room dine "Dining-car" dining club
+  walk 14:104-138 306:104-138
+  start 22,116,right
+  hot e_out "sleeping-car" 0,14,13,80 at 20,112,left exit
+  hot e_galley "galley door" 304,14,16,80 at 300,112,right exit
+  hot e_window "window" 90,20,52,34 at 116,106,up
+  hot e_table "table" 20,66,52,32 at 46,106,up
+  hot e_bar "bar" 222,69,78,31 at 246,108,up
+  hot e_bottles "bottles" 228,14,70,42 at 246,108,up
+  who lawes 270,120,left at 242,124,right
+  who tibbs 120,124,left at 146,128,left
+  who thorne 74,112,right at 98,116,left if !visit | signing
+  who freddie 46,118,right at 66,126,left if signing
+  who mackay 188,122,left at 164,126,right if pc
+on walk e_out:
+  goto ca 300,116,left
+on look e_out:
+  t: The sleeping-car.
+on walk e_galley:
+  goto galley 24,122,right
+on open e_galley:
+  goto galley 24,122,right
+on look e_galley:
+  t: The galley. No whisking this morning. I hear somebody say a word that is not in any French dictionary.
+on look e_window:
+  t: White hills, white sky, and a white field with a cow in it, who is wondering about us.
+on look e_table:
+  t: Marmalade, but no toast. This is how civilisations end.
+on look e_bar:
+  t: Mrs. Lawes has moved it, or it has moved Mrs. Lawes. They were not quite there last night.
+on look e_bottles:
+  t: They have stopped ringing. I miss them.
+on take e_bottles:
+  lawes: Ask nicely, love. It's what I'm here for.
+sub lawes2:
+  if gathering
+    lawes: I've had my money on her since the soup, love.
+  elif !lit
+    lawes: Morning, love. Murder, snow, and I've not got a LIGHT. Fourteen hours I've been holding this cigarette. It's gone soft.
+    lawes: You find me a match, and I'll give you anything on these shelves. Within reason. Within reach.
+  else
+    ask:
+      "Might I have a glass of gin?" if !gin & !inked:
+        lawes: Now you're talking! ...What d'you mean, it's not for drinking?
+        lawes: Well. It'll take the varnish off a piano, that. I've seen it done. There you are, love. A small one.
+        reach
+        get gin
+      "What are you reading, Mrs. Lawes?" if !book:
+        lawes: "The Silent Vicar". One of hers. It's ever so good. You'd never think she'd wrote it.
+        lawes: Here, have it. I've finished. It was the organist.
+        reach
+        get book
+      "What do you think of all this?" once:
+        lawes: That girl never did it. She said sorry to the SOUP. And I'll tell you another thing. Madam in the turban had two large brandies at breakfast. And she'd slept so well, she said.
+      "What did you see last night?" once:
+        lawes: I was in here till they put the chairs on me. That Crole went off at half past twelve. He'd got his boots shined, and his hair done.
+        lawes: That's not a man going to bed, love. That's a man going to CALL on somebody.
+      "Thank you, Mrs. Lawes.":
+        end
+on show matches to lawes:
+  sub alight
+on use matches with lawes:
+  sub alight
+sub alight:
+  if lit
+    lawes: Keep them, love. I'll shout.
+  else
+    lawes: Oh, you ANGEL!
+    wait 16
+    lawes: ...Ahhhh. That's better. Now I can see straight. Not that I want to.
+    set lit
+    lose matches
+    lawes: Go on, then. What'll it be?
+on show gin to lawes:
+  lawes: Cheers!
+on show book to lawes:
+  lawes: The organist, love. With the candlestick. I cried.
+sub tibbs2:
+  ask:
+    "Did you hear anything in the night?":
+      tibbs: A mouse! A great big one! Eek, eek, eek, right past my door, ever so slow. It was gone one, because we'd just started off again.
+      t: Past Number Nine? And going which way?
+      tibbs: Well... it started NEXT door, sir, now I think of it. And off down the car. I got right under the blankets.
+      set n_c
+      note n_squeak
+    "Those stone bottles, Mr. Tibbs..." once:
+      tibbs: I didn't do it, sir! I know how it looks! I SAID someone'd be brained with one! It's in our brochure!
+      t: It is a very good brochure, Mr. Tibbs, but it is not evidence.
+    "Good day, Mr. Tibbs.":
+      tibbs: They come in puce, sir!
+      end
+on show pig3 to tibbs:
+  tibbs: Stone! What did I tell them! You couldn't hurt a FLY with a Tepid-O-Matic!
+on show bead to tibbs:
+  tibbs: Not one of ours, sir. We don't do the hard stuff.
+
+room galley "Galley" galley club
+  walk 14:112-138 306:112-138
+  start 24,122,right
+  hot g_out "dining-car" 0,14,13,98 at 18,120,left exit
+  hot g_range "range" 22,60,94,46 at 78,114,up open
+  hot g_pans "copper pans" 26,18,56,22 at 60,114,up
+  hot g_shelf "sauces" 236,12,34,18 at 226,114,up
+  hot g_tins "tins" 184,34,82,14 at 226,114,up
+  hot g_urn "tea urn" 194,44,20,24 at 204,114,up
+  hot g_ham "pie" 222,50,22,16 at 232,114,up
+  hot g_window "window" 126,18,46,30 at 150,114,up
+  who pocock 156,120,left at 184,124,left
+  fx fire 68,79,20 if stoked
+  fx steam 106,42 if stoked
+on enter galley:
+  if !in_galley
+    set in_galley
+    pocock: Out! Out! Ze galley, she is... oh, what's the USE. The range has gone out, guv, and I ain't got no coal, and there's a stiff in Number Four that never even paid for his chop.
+    t: Monsieur Pocock! Your French has got off at Carsmuir.
+    pocock: Bermondsey, guv. Albert. They pay another four bob a week for a Frenchman. You won't let on?
+    t: Monsieur, I am Swiss, and I say nothing in four languages.
+on walk g_out:
+  goto dine 300,114,left
+on open g_out:
+  goto dine 300,114,left
+on look g_out:
+  t: The dining-car.
+on look g_range:
+  if stoked
+    t: It roars. One could launch a ship with it.
+  else
+    t: Black, cold, and out of coal.
+on open g_range:
+  if stoked
+    t: It is full of bacon. I shall close it, with respect.
+  else
+    t: Ash. And one sausage, abandoned.
+on use coal with g_range:
+  sub stoke
+on show coal to pocock:
+  sub stoke
+sub stoke:
+  if stoked
+    pocock: She's going a treat, guv!
+  else
+    lose coal
+    set stoked
+    pocock: COAL! Oh, guv, you're a toff! Stand back!
+    sound bong
+    wait 20
+    pocock: There she goes! Now that's a FIRE. Here, you'll have a bacon roll. I does them for meself, on the quiet. It ain't on the menu, on account of being nice.
+    reach
+    get roll
+    get matches
+    pocock: And you have them matches. I shan't let this one out till Easter.
+on look g_pans:
+  t: In order of size. There is some good in the man.
+on look g_shelf:
+  t: Brown sauce, brown sauce, and brown sauce. "Sauce Marron", he has written.
+on look g_tins:
+  t: Tea, flour, sugar, and one marked "FRENCH". It has onions in it.
+on look g_urn:
+  t: The British can lose a railway, but not an urn.
+on look g_ham:
+  t: Pork. It has a pastry thistle on it.
+on take g_ham:
+  pocock: That's for Hogmanay, guv! Paws off!
+on look g_window:
+  t: The same white field, with the same cow in it.
+on look pocock:
+  t: Albert Pocock, of Bermondsey. The moustache is held on by faith, and a little gravy.
+on talk pocock:
+  if gathering
+    pocock: Mon Dieu, guv.
+  else
+    ask:
+      "Did you make a cocoa last night?" once:
+        pocock: For the governess. That Miss Thorne come and fetched it herself. Stood right there, she did, stirring it. I said, I've done that, miss. She said, one can't stir too much.
+      "What did you think of Mr. Crole?" once:
+        pocock: He knew about me being Bermondsey. A quid a month, he had off me, to keep quiet. A quid! It was only four bob a week more in the first place!
+        t: You were paying him to lose money. He must have been very proud of that one.
+      "How is the range?":
+        if stoked
+          pocock: Lovely, guv. Just lovely.
+        else
+          pocock: Out, guv. There's a mountain of coal on that engine, and I ain't allowed off the train in me slippers.
+      "Au revoir, Monsieur Pocock.":
+        pocock: Oh-revor, guv.
+        end
+on show roll to pocock:
+  pocock: Don't you like it, guv? I'll have it back!
+
+# ================================================================ the van, and the snow
+room van "Guard's van" van snow
+  walk 14:104-138 100:104-138 106:128-138 142:128-138 148:104-138 306:104-138
+  start 24,122,right
+  hot v_out "sleeping-car" 0,14,13,98 at 18,118,left exit
+  hot v_doors "outer doors" 244,14,28,82 at 258,106,up exit
+  hot v_stones "curling stones" 100,102,46,34 at 92,130,right
+  hot v_trunks "trunks" 60,56,80,42 at 84,106,up
+  hot v_hamper "hamper of haggis" 142,58,28,40 at 160,106,up
+  hot v_stag "stag" 174,12,38,46 at 190,108,up
+  hot v_stove "stove" 174,80,30,24 at 190,110,up
+  hot v_flags "flags" 22,42,38,38 at 42,106,up
+  hot v_basket "cushion" 198,98,28,14 at 212,116,up
+  who rannoch 222,120,left at 196,126,right
+  who tosh 54,122,right at 78,128,left
+  fx fire 189,96,16
+on enter van:
+  if !in_van
+    set in_van
+    tosh: She's all yours, sir. She's no trouble. She's sewn on two of my buttons.
+on walk v_out:
+  goto cb 18,116,right
+on look v_out:
+  t: The sleeping-car. We are beside the engine here, and Number Ten is just behind that door.
+on walk v_doors:
+  goto engine 40,114,down
+on open v_doors:
+  goto engine 40,114,down
+on look v_doors:
+  t: The great outdoors. I have always thought that it was overdone.
+on look v_stones:
+  t: The Major's. Sixteen, he said. Yes. And there is dust on all of them, so nobody has been throwing them about.
+on look v_trunks:
+  t: One of them says "THORNE. FRAGILE. GENIUS." The rest are only heavy.
+on look v_hamper:
+  t: It is labelled "HAGGIS. LIVE." I believe that to be the Guard's humour.
+on open v_hamper:
+  t: No. If it is a joke, I shall not laugh, and if it is not, I shall run.
+on look v_stag:
+  t: He looks as if he had been told something in confidence, and wishes that he had not.
+on look v_stove:
+  t: At last, something on this train that is warmer than I am.
+on look v_flags:
+  t: Red for stop, and green for go. We have not needed either since ten past two.
+on look v_basket:
+  t: A cushion, with a great many black hairs on it. I know somebody with hairs like that.
+on look tosh:
+  t: Guard Tosh. A white beard, a green coat, and forty years without an accident. He takes this one personally.
+on talk tosh:
+  if gathering
+    tosh: Wheesht, man! I'm listening!
+  else
+    ask:
+      "What happened last night, Mr. Tosh?" once:
+        tosh: Out of Carsmuir at ten past one, right time! Up the bank to the Summit by ten past two, and into a drift the size of St. Giles'!
+        tosh: Nobody on, nobody off. I walked right round her wi' a lamp.
+      "How may one send word?" once:
+        tosh: There's Angus Orr's box, up the line. He has the telephone. But the snow's over your hat, man!
+        tosh: Rab Gillespie might dig ye through. He's a shovel. He'll no' do it on an empty stomach.
+      "Will you let Miss Rannoch go?":
+        tosh: No' till ye find me a better one. I canna have a murder on my train and NOBODY in the van. It looks careless.
+      "Carry on, Mr. Tosh.":
+        end
+sub rann2:
+  if gathering
+    rannoch: I don't understand it. Why ever would anybody want to be ME?
+  else
+    ask:
+      "Tell me about the night." once:
+        rannoch: There's nothing to tell. I'd a good cry, and Miss Thorne came with a cocoa. I drank the half of it. And then it was morning, and they were all shouting.
+        rannoch: I'm a light sleeper, too. You have to be, with boys. And I never even knew that we'd stopped.
+        note n_asleep
+      "Where was your hot-water bottle?" once:
+        rannoch: At my feet, when I lay down. In the morning it wasn't there. Mr. Tosh says that I took it for a walk.
+      "Who knew that you wrote stories?" once:
+        rannoch: Only Mr. Crole. And the bairns. And I told Miss Thorne, over the cocoa. I said, it's silly, but I do murders. She went quite white. I thought that I'd shocked her.
+      "Have you read Miss Thorne's books?" once:
+        rannoch: Me? Murders? They'd never allow it in the schoolroom! I only write them. I've not read a single one.
+        t: Then you do not know how they begin?
+        rannoch: No. Are they good?
+        t: Mademoiselle... they are very good indeed.
+      "Have you anything from Mr. Crole?" if !letter:
+        rannoch: Just his last letter. I was going to answer it. I've a very good answer on the back, only I ran out of adjectives.
+        reach
+        get letter
+      "Courage, mademoiselle.":
+        rannoch: Och, I'm fine. I've had measles in a house with four boys.
+        end
+on show leaf to rannoch:
+  rannoch: That's my VICAR! Where did you get him? Mr. Crole told me that he'd burnt it!
+  if !handed & letter
+    sub samehand
+  elif !handed
+    t: Yours, mademoiselle? Have you anything else in your handwriting? I like to have two of a thing.
+on show book to rannoch:
+  rannoch: "The Silent Vicar"? That's funny. I did one about a vicar.
+on show cup to rannoch:
+  rannoch: No more, thank you. It tasted of chalk.
+
+room engine "In the snow, by the engine" engine snow
+  walk 14:108-138 200:108-138 220:112-138 306:112-138
+  start 40,114,down
+  hot x_van "van door" 4,38,38,60 at 34,110,up exit
+  hot x_side "far side of the train" 0,100,12,44 at 16,126,left exit
+  hot x_box "path to the signal box" 270,48,34,34 at 300,116,right exit
+  hot x_drift "snowdrift" 196,44,74,62 at 220,116,up
+  hot x_engine "engine" 140,24,56,76 at 170,112,up
+  hot x_coal "coal" 66,38,42,14 at 90,110,up take if !tookcoal
+  hot x_cab "cab" 110,28,30,58 at 124,110,up
+  hot x_lamp "head-lamp" 208,78,14,12 at 220,116,up
+  who rab 136,118,left at 108,122,right
+  fx steam 207,22
+on enter engine:
+  if !in_engine
+    set in_engine
+    t: So this is outside. It is very white, and there is too much of it, and it is not on any timetable.
+on walk x_van:
+  goto van 258,108,down
+on open x_van:
+  goto van 258,108,down
+on look x_van:
+  t: The van, and a stove.
+on walk x_side:
+  goto cutting 300,124,left
+on look x_side:
+  t: One can walk back along the train, under the windows.
+on walk x_box:
+  if dug
+    if !in_box
+      t: Up the line, between two walls of snow, like Moses. In galoshes.
+    goto box
+  else
+    t: Between me and that signal box there is a great deal of Scotland, and it is all lying down. Somebody will have to dig.
+on look x_box:
+  t: A signal box, with a lamp in it, two hundred yards up the line. Telephone wires go to it. People in signal boxes always know everything.
+on look x_drift:
+  t: We have gone into it up to the chimney. The mountain did not even notice.
+on look x_engine:
+  t: Sixty tons, and she sits in the snow like a hen. "Heather Belle", it says on her side.
+on look x_cab:
+  t: The warmest place in Scotland. It is full of Mr. Gillespie.
+on look x_lamp:
+  t: Still lit, and shining upon nothing at all, six inches away.
+on look x_coal:
+  t: Coal, under a blanket of snow. There is a bucket of it by the step.
+on take x_coal:
+  if in_galley
+    rab: Help yersel', pal. We're no' going anywhere.
+    reach
+    get coal
+    set tookcoal
+    t: There. I have never been so well dressed for the part.
+  else
+    t: What should I do with coal? I have only the one waistcoat.
+on look rab:
+  t: Rab Gillespie, driver. He is the same colour as the engine. I think that he may be a part of it.
+on talk rab:
+  ask:
+    "Mr. Gillespie! How long shall we be here?" once:
+      rab: Till she melts, or they send the plough. She's a grand engine, but she's no' a mole.
+    "Would you dig a way to the signal box?" if !dug:
+      rab: I would, aye. I've the shovel. But I've had nothing since Carsmuir but a cold tattie. A man canna dig on a cold tattie.
+      if roll
+        rab: ...Is that BACON I can smell?
+    "You came on at Carsmuir?" once:
+      sub turned
+    "Good day, Mr. Gillespie.":
+      rab: Aye. Is it?
+      end
+sub turned:
+  rab: I did. The London engine comes off there, and I go on. At the other end.
+  t: ...At the OTHER end?
+  rab: Ye didna ken? Carsmuir's a dead end, man. Ye go in nose first, and ye come out tail first. She that was last is first. It's in the Bible.
+  t: So all the way from London the engine was in front of Number One. And since Carsmuir it has been in front of Number Ten.
+  rab: And they never notice. They wake up facing the wrong way, and blame the kippers.
+  set turned
+  note n_turn
+on show roll to rab:
+  sub feed
+on use roll with rab:
+  sub feed
+sub feed:
+  lose roll
+  rab: Bacon. BROWN SAUCE. ...Ye're a gentleman, whatever they say.
+  wait 20
+  rab: Right. Stand clear of the shovel.
+  card "Forty minutes later."
+  set dug
+  rab: There's your road. Mind Angus. He's no' had a soul to talk to since October.
+on show coal to rab:
+  rab: I've four ton of it, pal.
+
+room cutting "In the snow, under the windows" cutting snow
+  walk 14:108-138 306:108-138
+  start 300,124,left
+  hot y_back "engine" 306,96,14,48 at 302,124,right exit
+  hot y_ten "nearest window" 272,42,26,24 at 284,112,up
+  hot y_eight "third window" 216,42,26,24 at 228,114,up
+  hot y_four "fourth window" 104,42,26,24 at 116,112,up
+  hot y_one "last window" 20,42,26,24 at 32,112,up
+  hot y_car "sleeping-car" 14,66,290,30 at 160,112,up
+  hot y_hole "small hole in the snow" 222,106,14,10 at 210,116,right
+  hot y_hill "hills" 0,8,320,26 at 160,112,up
+on enter cutting:
+  if !in_cut
+    set in_cut
+    t: Ten windows, in a row. The engine is over there, on the right, and the nearest window to it is... let me see. I must count.
+on walk y_back:
+  goto engine 18,126,right
+on look y_back:
+  t: Back to the engine.
+on look y_ten:
+  t: The first window from the engine. I can see a very large book about bones. That is Dr. Sinclair's, and it is Number Ten.
+on look y_eight:
+  if tamtold & turned
+    t: One, two, three from the engine. There are violet curtains. This is what Wee Tam saw. It is Number Eight.
+  else
+    t: Violet curtains, and a typewriter. That is Miss Thorne's.
+on look y_four:
+  t: The green blind, pulled down. Mr. Crole.
+on look y_one:
+  t: That is mine. I can see my flask. It is as far from the engine as one can be.
+on look y_car:
+  t: "Sleeping Car. Night Mail." There are no footmarks under any window. Nobody climbed out, and nobody climbed in.
+on look y_hole:
+  t: Something small has been dropped from the window above. It went in hot, or sharp.
+on take y_hole:
+  sub hole
+on open y_hole:
+  sub hole
+on use y_hole:
+  sub hole
+sub hole:
+  if filed
+    t: There is nothing more in it but Scotland.
+  else
+    set filed
+    reach
+    t: A nail file! It is worn quite smooth, and there is brown dust in the teeth of it. Stone dust.
+    t: Somebody in Number Eight has been filing something harder than nails. I shall leave it with Mr. Gillespie, for the constable.
+on look y_hill:
+  t: The Highlands. In summer, they say, one can see them.
+
+# ================================================================ PART THREE: the box
+room box "Drumbogle Summit signal box" box box
+  walk 14:106-138 24:106-138 306:106-138
+  start 24,122,right
+  hot o_out "snow" 0,16,9,106 at 18,120,left exit
+  hot o_phone "telephone" 226,52,24,28 at 234,108,up use
+  hot o_plan "diagram of the line" 228,14,74,34 at 250,108,up
+  hot o_levers "levers" 28,52,126,52 at 90,108,up
+  hot o_stove "stove" 182,48,28,56 at 206,110,up
+  hot o_bells "block bells" 24,36,140,16 at 90,108,up
+  hot o_chair "armchair" 248,72,34,46 at 246,124,right
+  hot o_window "window" 20,12,196,24 at 130,108,up
+  who orr 168,120,right at 196,124,left
+on enter box:
+  if !in_box
+    set in_box
+    card "PART THREE|The Loneliest Man in Scotland"
+    orr: A VISITOR! Come in, come in! Sit down! Will ye take tea? D'ye like jigsaws? What's your opinion of the Pope?
+    t: Mr. Orr, there has been a murder.
+    orr: Och, that's TERRIBLE! ...Milk?
+on walk o_out:
+  goto engine 296,118,left
+on open o_out:
+  goto engine 296,118,left
+on look o_out:
+  t: The snow, and Mr. Gillespie's trench.
+on look o_plan:
+  t: The main line, going down the bank to Carsmuir. And a siding, which goes off to a heap of coal, and stops.
+  t: There are notes, in a careful hand. "First the RED, to danger. Then the BLACK, to draw the bolt. Then the BLUE, to turn the points. The yellow is for telling folk."
+on look o_levers:
+  t: One yellow, one red, one blue, one black. All polished. I should very much like to pull one.
+on use o_levers:
+  orr: Ah, ah! Ye'll no' touch my levers! ...No' unless it was an emergency.
+on look o_stove:
+  t: There is a kettle on it. There has been a kettle on it since 1903.
+on look o_bells:
+  t: They speak to the next box, and the next box speaks to them. Two beats, then one. It is the best conversation in the Highlands.
+on look o_chair:
+  t: It has taken the shape of Mr. Orr.
+on look o_window:
+  t: From here one sees the whole train, like a toy that somebody has dropped. The engine is at this end of it, against Number Ten.
+on look orr:
+  t: Angus Orr, signalman. He has knitted everything that he has on, except the boots. I should not swear to the boots.
+on talk orr:
+  if fled
+    orr: The levers, man! THE LEVERS!
+  else
+    ask:
+      "What happens at Carsmuir, in the night?":
+        orr: Och, all sorts! Mails on, mails off. The engine. And auld Wullie the wheel-tapper, he goes the whole length of her wi' his long hammer. Tap, tap, tap. Every wheel.
+        t: A hammer? What for?
+        orr: For cracks! A bad wheel goes thunk. A good one RINGS. Tap, tap, tap... TING! Ye can hear it right through the car. Folk have asked me who it is that's typing!
+        set tapped
+        note n_tapper
+      "May I use your telephone?" once:
+        orr: Aye, surely! It goes to Carsmuir. Wee Tam'll be on. Give him my love! Tell him that it's his move! He's in check!
+      "Are you not lonely here, Mr. Orr?" once:
+        orr: Lonely? Me? There's the bells. And there's a sheep. And every night, at ten past two, there's ten wee windows going by. I wave.
+      "I must go, Mr. Orr.":
+        orr: Already? Ye've no' seen my SOCKS!
+        end
+on look o_phone:
+  t: It goes to Carsmuir Junction, and from there to the world.
+on use o_phone:
+  if fled
+    t: There is no time!
+  elif tamtold & pc
+    tam: Is it about the chess?
+    t: No.
+    tam: Tell him, knight to bishop five.
+  else
+    sound phone
+    wait 16
+    tam: Carsmuir Junction, Night Porter! It's no' night, but I'm still here!
+    ask:
+      "We need a policeman, if you please." once:
+        tam: For yon train? I'll get Murdo Mackay! He's at Drumbogle, and he's got the skis! He'll be there in an hour, if he doesna hit the kirk again!
+        set pc
+        t: A policeman, on skis. I shall not tell Inspector Grubb. He would want some.
+      "Did you see the Night Mail in the night?" if !tamtold:
+        tam: Aye! I was on the platform, wi' the barrow. It was five past one. The engine was on, and she was ready to go. And I looked up, and I saw a THING.
+        t: What thing, Tam?
+        tam: On a blind! There was a lamp behind it, ye ken. There was one shadow, sitting. And one standing.
+        tam: And the one that stood put up an arm, wi' a big round thing in it like a loaf. And down it came!
+        t: And you told nobody?
+        tam: I thought they were killing a spider!
+        t: Which window, Tam? Think. Which one?
+        tam: I dinna need to think. I counted. The third from the engine.
+        note n_tam
+        set tamtold
+        t: The third from the engine. Number Three! ...It is Miss Rannoch's. Oh dear. Oh dear, oh dear.
+      "Thank you, Tam.":
+        tam: Tell Angus that it's HIS move!
+        end
+on use matches with o_stove:
+  t: It has not been out since the old Queen died.
+
+# ================================================================ PART FOUR: a name
+on look mackay:
+  t: Police Constable Mackay. He has snow in his eyebrows, skis under his arm, and an expression of great willingness.
+on talk mackay:
+  if named
+    mackay: I've got the notebook ready, sir.
+  else
+    if !met_mackay
+      set met_mackay
+      mackay: P.C. Mackay, sir! Drumbogle! I've come over the top! I've never had a murder before. I once had a goose.
+      mackay: You just tell me who to arrest, sir, and I'll arrest them. I've been practising on the goose.
+      t: That is a very dangerous thing to say to anybody, Constable.
+    ask:
+      "It was...":
+        sub accuse
+        end
+      "What do you know so far?" once:
+        mackay: That it's awful cold, sir, and that you're in charge.
+      "Not yet, Constable.":
+        mackay: I'll keep my mitts on, then.
+        end
+sub accuse:
+  mackay: Hold on, sir, my pencil's frozen. ...Right. Who?
+  ask:
+    "...Miss Rannoch.":
+      mackay: The governess! Right! Elspeth Rannoch, I arrest... oh, she's come quietly. She's done my top button up.
+      paper rannoch "PIG MURDER" "A governess is held after the Night Mail affair. She has corrected the spelling on the charge sheet. Miss A. Thorne is to write the book."
+      mackay: Only there's this, sir. The Doctor says that she was drugged to the eyeballs. She couldn't have hit a drum.
+      t: And who would like us to forget that, Constable? That is the person to look for.
+      set e_rannoch
+      sub again
+    "...Major Tulloch.":
+      mackay: The Major! He's got SIXTEEN murder weapons!
+      paper tulloch "MAJOR SWEPT UP" "Major F. Tulloch, curler, is in custody at Drumbogle. He says that the floor of the cell is excellent, and has asked for a broom."
+      mackay: He says that if he'd done it, there'd be a hole in the train.
+      t: That is so. A man who owns granite does not borrow a bottle.
+      set e_major
+      sub again
+    "...Lady Kilbrannan.":
+      mackay: Her LADYSHIP? She owns my house, sir. ...Well, if you say so.
+      paper kilbrannan "DOWAGER IN DOCK" "Lady Kilbrannan told the Sheriff that she had known by page forty. She has since bought the prison, and let everybody go."
+      mackay: She's put my rent up, sir.
+      t: She is eighty-one, Constable, and he weighed eleven stone. She would have sent somebody.
+      set e_lady
+      sub again
+    "...Mr. Tibbs.":
+      mackay: The rubber man! He hates those stone things! It's in his brochure!
+      paper tibbs "RUBBER MAN HELD" "Mr. Percy Tibbs is helping the police. Every constable in Drumbogle now has warm feet, and a receipt."
+      mackay: He says, would he use the competition's product, sir?
+      t: It is the best defence that I ever heard. He would sooner have been hanged.
+      set e_rubber
+      sub again
+    "...Duncan McPhee.":
+      mackay: Uncle Duncan?
+      paper mcphee "ATTENDANT TAKEN" "Mr. D. McPhee was led away in tears, and stopped to straighten the mat. The numbers on the cells have been painted again."
+      mackay: He was on the platform with the mails, sir. Tam saw him. And my mother's not speaking to me.
+      t: Quite right. Of either of them.
+      set e_mcphee
+      sub again
+    "...Monsieur Pocock.":
+      mackay: The FRENCHMAN! They're awful hot-blooded!
+      paper pocock "MON DIEU!" "M. Albert Pocock, chef, is under arrest. He was asked to say something in French, and said that he wanted his mum."
+      mackay: He was peeling tatties from midnight till two, sir. There's four hundred of them.
+      t: No murderer could be so thorough. Let him go, before he makes a sauce.
+      set e_chef
+      sub again
+    "...Mrs. Lawes.":
+      lawes: You WHAT, love?
+      paper lawes "GIN AND IT" "Mrs. Lawes was taken to Drumbogle police station, where there is now a sing-song. The Inspector has sent out for lemons."
+      mackay: She never left the bar, sir. The bar'll swear to it. And I've a terrible head.
+      t: I do not know what came over me, Mrs. Lawes. I think that it was the fumes.
+      lawes: You owe me one, sweetheart. A large one.
+      set e_lawes
+      sub again
+    "...the cat.":
+      mackay: There's a cat, sir?
+      paper voice "CAT CAUTIONED" "A black cat has been detained. He has a white spot under the chin, and no fixed address. He is refusing to speak without a haddock."
+      mackay: He's gone, sir. He went through the bars. He LOOKED at me.
+      t: Edwin was in the van all night. I have it from a stag.
+      set e_cat
+      sub again
+    "...Miss Thorne.":
+      sub charge
+      end
+    "...No. Not yet.":
+      mackay: Take your time, sir. I'm still thawing.
+      end
+sub again:
+  card "And so it might have ended.|But the wrong person went to Drumbogle on the back of a sledge, and the right one wrote it all down, and sold the film.||No. Think again."
+  t: Let us say that I did not say it, Constable.
+  mackay: I hadn't got to the end of the name, sir.
+sub charge:
+  clear q_why
+  clear q_what
+  clear q_where
+  clear q_when
+  mackay: Miss AUGUSTA Thorne? My gran's got all of hers! But she was typing, sir! The Major heard her! And the porter saw it in Number THREE!
+  t: So everybody says.
+  mackay: I'd need it all, sir. Why, and with what, and where, and when. I can't arrest a thing with a hardback edition on just a feeling.
+  ask:
+    "WHY: the page, and the book." if d_why & !q_why:
+      t: She never wrote them, Constable. Miss Rannoch did. Mr. Crole sent them back to the one, and sold them to the other, and lived on the difference.
+      mackay: The VICAR? The Vicar's HERS? Oh, that's wicked.
+      set q_why
+    "WITH WHAT: two pigs, and a glass of gin." if d_what & !q_what:
+      t: The bottle that killed him was Number Eight's. She filed the 8 into a 3. Then she took the real 3 from Miss Rannoch's bed, and she inked it into an 8.
+      mackay: She swapped the PIGS!
+      set q_what
+    "WHERE: the third window from the engine." if d_where & !q_where:
+      t: Tam saw it in the third window from the engine. But at Carsmuir the engine had just gone to the other end. Count from there, Constable.
+      mackay: Ten... nine... EIGHT! Oh, that's braw!
+      set q_where
+    "WHEN: tap, tap, tap, ting." if d_when & !q_when:
+      t: The Major heard the wheel-tapper, with his hammer. Nobody typed. At five past one Miss Thorne was not at her desk. She was standing behind Mr. Crole.
+      mackay: And she TOLD us that she was typing! Because she'd heard the tapping too!
+      set q_when
+    "...That is all that I have.":
+      if q_why & q_what & q_where & q_when
+        sub named
+      else
+        mackay: It's good, sir, but it's got holes in it. She'd be out by teatime.
+        paper thorne "AUTHORESS FREED" "Miss Augusta Thorne was released for want of evidence. She thanked the police for a delightful afternoon. It will be Chapter Ten."
+        card "Why. With what. Where. When.|It wants four strings upon the board, and all of them tied.||No. Not yet."
+        mackay: I'll keep my pencil warm, sir.
+      end
+sub named:
+  mackay: That's the lot! That's ALL of it! Will I get the handcuffs?
+  t: Not yet. She has written thirty-one last chapters, Constable. It would be discourteous not to give her one of her own.
+  t: Have everybody brought to the dining-car, when the lamps are lit.
+  set named
+  music none
+  card "PART FOUR|The Last Chapter"
+  card "New Year's Eve. Half past four in the afternoon,|and already dark."
+  goto gath
+
+room gath "Dining-car" dining_n finale
+  walk 14:104-138 306:104-138
+  start 160,130,up
+  hot h_table "table" 88,66,52,32 at 114,106,up
+  who thorne 74,112,right at 100,122,left if !fled
+  who rannoch 214,110,left at 190,118,right
+  who tulloch 24,112,right
+  who tibbs 48,128,right
+  who kilbrannan 104,108,right
+  who sinclair 132,110,right
+  who mcphee 296,112,left
+  who tosh 236,130,left
+  who pocock 286,132,left
+  who lawes 258,112,left
+  who mackay 28,136,right
+  who freddie 190,130,left
+on enter gath:
+  if !gathering
+    set gathering
+    sub lastchapter
+on look h_table:
+  t: Later.
+sub lastchapter:
+  t: Ladies and gentlemen. You are all here, and the doors are shut, and it is snowing. I am told that this is how it is done.
+  thorne: Oh, you're going to do the SPEECH! May I take notes?
+  t: Please. I shall need you to correct me.
+  t: Mr. Crole was a man who kept things safe. Letters, for the Major. An accent, for the chef. And for one person here, ten years of her life.
+  t: He was not killed in Number Four. He was killed in another berth, and he was brought home in the linen.
+  tosh: But the lassie's PIG...
+  t: Miss Rannoch was asleep. She had been given a cocoa that would have stopped a clock.
+  t: The person whom we want has killed thirty-one people already. She has been very much admired for it. Has she not, Miss Thorne?
+  wait 24
+  freddie: BOSS! No!
+  thorne: Ha! Oh, that's good. The celebrated author! I should never have dared. But you'll have to do better than that, little man. I was TYPING. Everybody heard me.
+  ask:
+    "Your typewriter has no bell, madame.":
+      t: They heard a ting at the end of each line. Your machine cannot do it. The bell was taken out. What the Major heard was a hammer upon our wheels.
+      tulloch: The WHEEL-TAPPER! By God! I was at war wi' the wheel-tapper!
+      end
+    "The Major is rather deaf.":
+      tulloch: I'm WHAT?
+      thorne: You see? He heard that. Do try again.
+    "Nobody can type at one in the morning.":
+      thorne: You have clearly never had a publisher. Do try again.
+  thorne: Very neat. But there was a witness, I hear. The third window from the engine. That's Number THREE. I can count, Mr. Tessel.
+  ask:
+    "The engine had changed ends.":
+      t: So can I. At Carsmuir the engine goes to the other end of the train. You had never travelled on this line, and you did not know it.
+      t: From there, madame, the third window is yours.
+      mcphee: Ten, nine... EIGHT. Oh, mistress. And you were such a nice tipper.
+      end
+    "The porter cannot count.":
+      thorne: He can count to three. It's more than you're doing. Do try again.
+    "It was the third window from the dining-car.":
+      thorne: Which is also Number Three. Do try again.
+  thorne: And the bottle? It was marked with a 3. You found it yourself. It had a 3 on it, and mine has an 8!
+  ask:
+    "Yours was filed, madame, and hers was inked.":
+      t: Yours was an 8, until you took away one half of it. Hers was a 3, until you added one. But McPhee paints his with a flat top. And Indian ink does not care for gin.
+      lawes: Nothing does, love. It just hasn't the nerve to say so.
+      end
+    "You washed it.":
+      thorne: I've never washed anything in my life. Do try again.
+    "A 3 is half of an 8.":
+      thorne: How very mystical. Half a hanging, then? Do try again.
+  thorne: ...And why? Why should I kill a man whom I had never even met?
+  ask:
+    "Because you never wrote a word of them.":
+      t: "The Vicar had been dead for some time before anybody noticed, because he had never been a talkative man." Miss Rannoch? How does it go on?
+      rannoch: "It was the organist who remarked on it, in the second hymn." But... how do you know that? That's mine. I wrote that for wee Robert's birthday.
+      kilbrannan: That is the VOICE! That is the voice! Good heavens! It was the governess all the time!
+      end
+    "Because he did not like your books.":
+      thorne: He never read them. He only sold them. ...Oh. How very stupid of me.
+      t: You had never met him, madame. How do you know what he sold?
+      thorne: That proves nothing. Do try again.
+    "For the practice.":
+      thorne: Ha! I may use that. Do try again.
+  wait 20
+  thorne: Ten years. Do you know what it is like to be told that you're a genius, every day for ten years, and to open the post each quarter to find out what you've written?
+  thorne: He was going to introduce us. At BREAKFAST. I'd have had to pass her the marmalade.
+  thorne: No. I don't think that I care for this ending. I shall write another.
+  sound glass
+  music none
+  hide thorne
+  set fled
+  card "And the lamps went out."
+  music hunt
+  mcphee: The door! She's locked the door behind her! She has my KEY!
+  if carkey
+    t: I have your key, McPhee.
+    mcphee: Then she has my OTHER one! She's had it out of my pocket!
+  freddie: She's out in the snow, boss! She's running for the signal box!
+  mackay: The platelayers' trolley! It's standing on the down line! It's nine miles down the bank to Carsmuir, and she'll no' need to pump once!
+  t: Carsmuir, and the London train at 5.40. She has read her timetable at last. Come, Miss Bell! By the window!
+  goto boxn
+
+# ================================================================ PART FIVE: the levers
+room boxn "Drumbogle Summit signal box" box_n hunt
+  walk 14:106-138 306:106-138
+  start 60,124,right
+  hot l_yellow "yellow lever" 36,52,14,48 at 44,110,up use
+  hot l_red "red lever" 66,52,14,48 at 74,110,up use
+  hot l_blue "blue lever" 96,52,14,48 at 104,110,up use
+  hot l_black "black lever" 126,52,14,48 at 134,110,up use
+  hot o_plan "diagram of the line" 228,14,74,34 at 250,108,up
+  hot o_phone "telephone" 226,52,24,28 at 234,108,up use
+  hot l_window "window" 20,12,196,24 at 130,108,up
+  who orr 176,120,left at 202,124,left
+  who freddie 226,126,left at 206,130,right
+on enter boxn:
+  if !part5
+    set part5
+    card "PART FIVE|Down the Bank"
+    orr: She's away! She's took my TROLLEY! There's the lamp of it, going down past the distant signal!
+    freddie: She'll be doing forty by the bottom, boss! We'll never catch her!
+    t: We shall not run after her, Miss Bell. I was thirty-one years with the railway. One does not run after things. One changes the points.
+    orr: The coal siding! Aye! It's a mile down! But ye'll need to be quick. My specs are frozen, I canna see which is which! Ye'll have to pull them yersel'!
+on look l_window:
+  t: The moon has come out. And far down the white hill there is one small red lamp, going away.
+on look l_yellow:
+  if y_y
+    t: Yellow, and over.
+  else
+    t: Number one, yellow. That one is for telling folk.
+on look l_red:
+  t: Number two, red. It sets the signal to danger.
+on look l_blue:
+  t: Number three, blue. It moves the points.
+on look l_black:
+  t: Number four, black. It draws the bolt that holds the points.
+on use l_yellow:
+  sound lever
+  if y_y
+    clear y_y
+    t: Back it goes. Nobody down there is looking.
+  else
+    set y_y
+    orr: That just tells her that there's something coming! She KENS that!
+on use l_red:
+  if y_r
+    t: It is at danger already. So is she.
+  else
+    sound lever
+    set y_r
+    t: Clunk. Somewhere down there an arm has gone up, and a light has gone red.
+    orr: That's the road locked! She's at danger! Now the points'll shift, if the bolt's out!
+on use l_black:
+  if y_k
+    t: The bolt is out.
+  elif !y_r
+    sound click
+    t: It will not move. It is holding on to something.
+    orr: It's the interlocking, man! It'll no' budge till the signal's at danger! It's so that fools canna kill folk!
+  else
+    sound lever
+    set y_k
+    t: Clunk. And a long way off, something slid.
+    freddie: Boss, she's nearly THERE!
+on use l_blue:
+  if !y_k
+    sound click
+    t: It is held fast.
+    orr: The BOLT, man! Ye canna turn the points wi' the bolt in!
+  else
+    sound lever
+    t: And now... the points.
+    wait 16
+    orr: Over! They're over! Look at the lamp!
+    freddie: It's turning! Boss, it's TURNING!
+    sound whistle
+    wait 24
+    sound glass
+    card "A mile down the bank, a small red lamp left the main line,|went very fast past a heap of coal,|and stopped."
+    set caught
+    goto siding
+
+room siding "The coal siding" siding night
+  walk 60:112-138 300:112-138
+  start 120,126,right
+  hot s_trolley "trolley" 214,56,40,34 at 210,118,right
+  hot s_buffer "buffers" 168,72,48,40 at 190,118,up
+  hot s_hut "platelayers' hut" 102,44,42,48 at 124,114,up
+  who thorne 262,116,left at 232,122,right
+  who mackay 288,124,left at 250,132,right
+  who freddie 92,124,right at 112,130,left
+on enter siding:
+  if !ended
+    set ended
+    wait 20
+    thorne: ...There's snow down my turban.
+    t: Good evening, madame. I am afraid that you have come to a full stop.
+    thorne: That's a dreadful line.
+    t: I have nobody to write mine for me.
+    thorne: It would have worked, you know. The quarrel, the cocoa, the number on the pig. It was perfectly plotted.
+    t: It was. It was the best thing that you ever wrote.
+    t: But you did not know that the train goes backwards. An author may be anything, madame, but she must not be careless of a railway.
+    thorne: She'd have known. The girl. She'd have LOOKED IT UP. She always looked things up. There was a tide-table in number nineteen...
+    wait 16
+    thorne: They were awfully good, weren't they?
+    t: They were, madame.
+    thorne: I used to read them all night, when they came. I think that I was the first person in the world to love them. Isn't that absurd?
+    mackay: Augusta Thorne, I arrest you for the murder of Silas Crole. ...Could you sign this? It's for my gran.
+    card "Five minutes to midnight."
+    goto hogm
+on look s_trolley:
+  t: It is standing on its nose.
+on look s_buffer:
+  t: This is what they are for.
+on look s_hut:
+  t: Somebody has left a lamp in it.
+
+room hogm "Dining-car, Hogmanay" dining_n bells
+  walk 14:104-138 306:104-138
+  start 150,128,right
+  hot h2_table "table" 88,66,52,32 at 114,106,up
+  who rannoch 178,116,left
+  who lawes 268,120,left
+  who tulloch 28,114,right
+  who tibbs 60,130,right
+  who kilbrannan 104,110,right
+  who sinclair 136,110,right
+  who mcphee 298,114,left
+  who tosh 236,128,left
+  who pocock 286,134,left
+  who orr 210,112,left
+  who freddie 118,132,right
+  who rab 20,136,right
+on look h2_table:
+  t: Later.
+on enter hogm:
+  if !toasted
+    set toasted
+    pocock: One pie! Pork! With a FRENCH thistle on it!
+    orr: There's TWELVE of you! I've never seen twelve! Ye've all got such different faces!
+    kilbrannan: Miss Rannoch. My late husband left me a castle, a grouse moor, and a publishing house. I have never known what to do with the last one. I believe I do now.
+    rannoch: You mean... with my own name on it?
+    kilbrannan: In gold. And they'll do the old ones again, all thirty-one. I shall want the next by Easter. And do NOT let me guess it.
+    rannoch: I've had an idea for one, as it happens. It's on a train.
+    tulloch: Wheesht! It's time!
+    sound bong
+    wait 20
+    sound bong
+    wait 20
+    sound bong
+    t: Midnight. Eleven seconds late. ...No. Let it go, Anatole.
+    lawes: Happy New Year, my darlings!
+    mcphee: Wait, wait! The first foot! The first one over the door in the New Year! It has to be somebody tall and dark, or there's no luck in it!
+    rab: Dinna look at me. I'm only dirty.
+    t: Somebody dark... Listen. There is something at the door.
+    wait 16
+    freddie: It's EDWIN!
+    t: He is very dark indeed. He has on his dress shirt. And he has brought us something. ...It is a mouse.
+    tibbs: I TOLD you there was a mouse!
+    t: Then there will be luck in it. Good evening, Edwin. You are exactly on time.
+    lawes: Budge up, love. He can have the stool next to mine.
+    freddie: Told you, boss. Who'd do a murder on a train?
+    t: Miss Bell, next year we shall go by road.
+    wait 20
+    credits

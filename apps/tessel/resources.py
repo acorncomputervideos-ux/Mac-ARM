@@ -103,6 +103,10 @@ def resources(rf, r):
     rf.add(b"NfTa", 128, art.blob())
     for k, b in enumerate(music.all_blobs()):
         rf.add(b"NfTm", 129 + k, b)
+    alerts(rf, r)
+
+
+def alerts(rf, r):
     rf.add(b"DITL", 129, r.ditl_res([(r.BUTTON, (90, 300, 110, 380), "OK"), (r.STATTEXT | r.DISABLED, (10, 74, 80, 384), "^0")]))
     rf.add(b"ALRT", 129, r.alrt_res(122, 400, 129))
     rf.add(b"DITL", 130, r.ditl_res([(r.BUTTON, (70, 300, 90, 380), "Save"), (r.BUTTON, (70, 206, 90, 286), "Cancel"),

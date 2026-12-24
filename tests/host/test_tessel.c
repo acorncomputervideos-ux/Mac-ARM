@@ -182,11 +182,13 @@ static void shuffle(int *a, int n)
 static void search_room(void)           /* all there is to do in here */
 {
     int room = gm.room, objs[60], n = 0;
+#if BOOK == 1
     if (!nohero() && card_here() >= 0 && can_save()) {      /* the cards and the cat would take a press meant for something else */
         const struct card *c = &cards[card_here()];
         play_click(c->x + 2, c->y + 2, false, false);
         CHECK(card_here() < 0, "the card in %s cannot be taken", str(R.name));
     }
+#endif
     Cat.here = false;
     for (int pass = 0; pass < 2 && !credits_seen; pass++) {
         uint32_t was = mark();
@@ -303,6 +305,13 @@ static void leave(void)                 /* by the way out least taken: so everyw
     play_click(x, y, false, false);
     settle();
 }
+static int ways_out(void)
+{
+    int n = 0;
+    for (int i = 0; i < R.nhot; i++)
+        n += (R.hot[i].verb & 15) == V_WALK && holds(R.hot[i].cond);
+    return n;
+}
 static int one_game(unsigned s)
 {
     int seen[64] = { 0 }, trips = 0;
@@ -316,6 +325,11 @@ static int one_game(unsigned s)
             for (int i = 0; i < r16(t_goals); i++)
                 if (holds(r16(t_goals + 4 + i * 6)))
                     printf("to be done: %s\n", str(r16(t_goals + 2 + i * 6)));
+            printf("flags:");
+            for (int i = 0; i < 256; i++)
+                if (flag(i))
+                    printf(" %d", i);
+            printf("\n");
             for (int i = 0; i < gm.nitems; i++)
                 printf("in the pocket: %s\n", item_name(gm.items[i]));
             for (int i = 0; i < r16(t_rooms); i++)
@@ -324,11 +338,22 @@ static int one_game(unsigned s)
         }
         visits[gm.room]++;
         if (seen[gm.room] != (int)(mark() | 1)) {
+            int here = gm.room;
             search_room();
-            seen[gm.room] = (int)(mark() | 1);
+            if (gm.room == here)        /* (or he was taken somewhere else in the middle of it) */
+                seen[here] = (int)(mark() | 1);
+            else if (!credits_seen) {   /* a look round elsewhere first: there may be more to find before the end */
+                if (ways_out())
+                    leave();
+                continue;
+            }
         }
         if (credits_seen)
             break;
+        if (!ways_out()) {              /* there is something to be done here first */
+            seen[gm.room] = 0;
+            continue;
+        }
         leave();
     }
     return trips;
@@ -396,7 +421,7 @@ static void watch_the_titles(void)
     play_draw();
     for (int i = 0; i < 40; i++) {          /* gone from at any moment, and a case begun or gone on with */
         play_titles();
-        for (int k = dice(1300); k && P.mode == M_TITLES; k--)
+        for (int k = dice(n - 20); k && P.mode == M_TITLES; k--)
             play_tick();
         play_draw();
         dice(2) ? play_click(dice(SW), dice(SH), false, false) : play_key(dice(128));
@@ -440,6 +465,7 @@ static void go_mad(void)                /* anything pressed at any time */
         }
     }
 }
+#if BOOK == 1
 /* ---- Midnight at Marrow Hall ---- */
 static void deals(void)                 /* every deal is fair, and can be solved */
 {
@@ -772,12 +798,55 @@ static void extras_mad(void)            /* anything pressed at any time in the n
     AL.magic || (album_seal(), 1);
     CHECK(album_good(&AL), "the album is spoilt");
 }
+#else
+static void cat_and_book(void)          /* the cat, what has been said, and who is who, of the second case */
+{
+    int seen = 0, stroked = 0;
+    play_new(), settle();
+    for (int r = 0; r < r16(t_rooms) * 12; r++) {
+        gm.ticks += 131;
+        enter_room(r % r16(t_rooms), NONE16, 0, 0), P.wait = W_IDLE, cat_enter();
+        seen += Cat.here;
+        for (int t = 0; Cat.here; t++) {
+            CHECK(t < 6000, "he never goes");
+            CHECK(Cat.x > 0 && Cat.x < SW && Cat.y > 60 && Cat.y < RH + 2, "the cat is at %d,%d in %s", Cat.x, Cat.y, str(R.name));
+            play_tick();
+            if (t % 400 == 90) {
+                play_draw();
+                if (on_cat(Cat.x, Cat.y - 5)) {
+                    play_click(Cat.x, Cat.y - 5, false, false);
+                    CHECK(P.wait == W_SAY, "he is not stroked");
+                    settle(), stroked++;
+                }
+            }
+        }
+    }
+    CHECK(seen > 9 && stroked > 20, "he is hardly ever there (%d, %d)", seen, stroked);
+    printf("the cat came %d times and was stroked %d\n", seen, stroked);
+    play_key('r'), play_draw();
+    CHECK(P.mode == M_LOG && said_n > 0, "nothing was said");
+    for (int i = 0; i < 40; i++)
+        play_key(30), play_draw();
+    play_key(27);
+    CHECK(P.mode == M_ROOM, "not back");
+    for (int i = 1; i < n_figs - 2 - 2; i++) {
+        CHECK(who_lines[i], "nobody knows speaker %d", i);
+        gm.once[(MET + i) >> 3] |= (uint8_t)(1 << (i & 7));
+    }
+    play_key('n');
+    for (int i = 0; i < 12; i++)
+        play_draw(), play_key(29);
+    play_key(27);
+    CHECK(P.mode == M_ROOM, "the notebook does not shut");
+}
+#endif
 int main(int argc, char **argv)
 {
     uint32_t sl, al;
     CHECK(argc > 3, "arguments");
     uint8_t *s = load(argv[1], &sl), *a = load(argv[2], &al);
     CHECK(play_init(s, sl, a), "init");
+#if BOOK == 1
     if (!atoi(argv[3])) {                           /* the parlour game alone */
         deals();
         parlour_games(argc > 4 ? atoi(argv[4]) : 0, 120);
@@ -788,6 +857,7 @@ int main(int argc, char **argv)
         puts("parlour: all checks passed");
         return 0;
     }
+#endif
     play_draw();
     look_at_all();
     watch_the_titles();
@@ -812,6 +882,7 @@ int main(int argc, char **argv)
     play_new();
     settle();
     game_seal(&g);
+#if BOOK == 1
     struct game old = g;                /* a case that was saved by 1.0 goes on */
     memset(old.once, 0xff, sizeof old.once), memset(old.alts, 0xff, sizeof old.alts);
     old.story = OLD_STORY, old.sum = game_sum(&old);
@@ -819,6 +890,7 @@ int main(int argc, char **argv)
     play_resume(&old);
     settle();
     CHECK(gm.once[0] == 0 && gm.alts[3] == 0 && !memcmp(gm.flags, g.flags, sizeof g.flags), "an old case went wrong");
+#endif
     for (int i = 0; i < 20000; i++) {   /* a damaged game is refused, or at least does no harm */
         struct game h = g;
         for (int k = 1 + dice(4); k; k--)
@@ -833,8 +905,11 @@ int main(int argc, char **argv)
                 play_draw(), P.mode = M_BOOK, play_draw();
         }
     }
+#if BOOK == 2
+    cat_and_book();
+#endif
     go_mad();
-    printf("Death Keeps Time: ok\n");
+    printf("%s: ok\n", BOOK == 1 ? "Death Keeps Time" : "Death Takes the Sleeper");
     free(s), free(a);
     return 0;
 }

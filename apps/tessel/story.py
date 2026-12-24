@@ -438,10 +438,14 @@ class Story:
         return b"DKT2" + struct.pack("<I", len(parts)) + head + body
 
 
+def fits(st):                       # as much as play.h has room for
+    assert len(st.flags) <= 256 and st.once <= 448 and st.alts <= 64 and len(st.items) <= 32 and len(st.notes) <= 32 and len(st.code) < 65535
+
+
 def pack(art):
     st = Story("".join(open(os.path.join(HERE, n), encoding="ascii").read() for n in ("story.txt", "story5.txt")), art.PICTURES, art.PROPS)
     assert [a for a, _ in st.items] == art.ITEMS and [a[0] for a in st.speakers] == ["t"] + art.FIGURES[3:] + ["parrot", "voice"]
-    assert len(st.flags) <= 256 and st.once <= 448 and st.alts <= 64 and len(st.items) <= 32 and len(st.notes) <= 32 and len(st.code) < 65535
+    fits(st)
     return st
 
 

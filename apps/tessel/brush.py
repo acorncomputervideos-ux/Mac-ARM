@@ -200,8 +200,12 @@ class Box:
         self.back = p.rect(x0, top, x1 - x0, base - top)
         self.lw = p.poly((x0 - 1, top), (x0 - 1, base - 1), (-1, out(x0, base, -1)), (-1, out(x0, top, -1))) if x0 > 0 else None
         self.rw = p.poly((x1, top), (x1, base - 1), (W, out(x1, base, W)), (W, out(x1, top, W))) if x1 < W else None
-        self.floor = (YY >= base) & ~(self.lw if self.lw is not None else False) & ~(self.rw if self.rw is not None else False)
-        self.ceil = (YY < top) & ~(self.lw if self.lw is not None else False) & ~(self.rw if self.rw is not None else False)
+        side = np.zeros((H, W), bool)
+        for m in (self.lw, self.rw):
+            if m is not None:
+                side |= m
+        self.floor = (YY >= base) & ~side
+        self.ceil = (YY < top) & ~side
 
     def ground(self):
         """Where on the floor each dot is: across, and away from us."""

@@ -1,4 +1,7 @@
 #pragma once
+#ifndef BOOK
+#define BOOK 1                          /* 1 Death Keeps Time; 2 Death Takes the Sleeper, whose own parts are in apps/sleeper/book.h */
+#endif
 /*
  * Death Keeps Time: the engine (original; docs/TESSEL.md). A room of
  * 320 x 144 dots with people in it, a panel of 56 lines below, and the
@@ -25,7 +28,13 @@ struct game {
     uint8_t flags[32], once[64], alts[64], items[32], notes[32];
 };
 static struct game gm;
+#if BOOK == 1
 #define GAME_MAGIC 0x444b5433u
+enum { CUT_OUTS = 3, SMALL_VOICE = 8 };          /* the last so many props are cut out of a room; the prop that stands for a voice */
+#else
+#define GAME_MAGIC 0x444c5331u
+enum { CUT_OUTS = 0, SMALL_VOICE = 0 };          /* the telephone; and after it a door, for a voice from behind one */
+#endif
 
 /* ---- the story and the pictures ---- */
 static const uint8_t *T, *A;            /* the two blobs */
@@ -80,10 +89,17 @@ static void utter(int sp, const char *s)
         gm.once[(MET + sp) >> 3] |= (uint8_t)(1 << (sp & 7));
 }
 static bool is_met(int sp) { return gm.once[(MET + sp) >> 3] >> (sp & 7) & 1; }
+#if BOOK == 1
 #include "apps/tessel/people.h"
+#else
+#include "apps/sleeper/people.h"
+#endif
 
-static void draw_lying_card(void), draw_edwin(void), cat_enter(void), extras_tick(void), draw_toast(void), draw_short(void), draw_album(void), draw_log(void);
-static void short_open(void), album_open(void), short_click(int x, int y), album_click(int x, int y), log_click(int x, int y), extras_key(int c), stroke_cat(void), log_open(void), take_card(void);
+static void draw_lying_card(void), draw_edwin(void), cat_enter(void), extras_tick(void), draw_toast(void), draw_log(void);
+#if BOOK == 1
+static void draw_short(void), draw_album(void), short_open(void), album_open(void), short_click(int x, int y), album_click(int x, int y), parlour_tick(void);
+#endif
+static void log_click(int x, int y), extras_key(int c), stroke_cat(void), log_open(void), take_card(void);
 static bool on_card(int x, int y), on_cat(int x, int y);
 static bool cat_here(int *y);
 
@@ -536,7 +552,7 @@ static void draw_room(void)
         } else if (best < R.nwho + R.nprop) {
             const struct prop *q = &R.prop[best - R.nwho];
             const uint8_t *p = art_part(n_pics + q->id), *s = p + r32(p + 770);
-            if (q->id >= n_props - 3)   /* cut out of the room itself */
+            if (q->id >= n_props - CUT_OUTS)   /* cut out of the room itself */
                 sprite(n_pics + q->id, 0, 0, 0, q->z, false, 0);
             else
                 sprite(n_pics + q->id, 0, q->x - s16(s) - s16(s + 4) / 2, q->y - s16(s + 2) - s16(s + 6), q->z, false, 0);
@@ -787,7 +803,11 @@ static uint32_t story_sum(void)         /* a game goes with the story it was beg
     return h;
 }
 /* 1.0's story had the same places, things, notes and flags; its questions were numbered otherwise */
+#if BOOK == 1
 #define OLD_STORY 0xb5948f34u
+#else
+#define OLD_STORY story_sum()
+#endif
 static bool can_save(void) { return P.mode != M_TITLE && P.mode != M_TITLES && P.mode != M_CREDITS && P.mode < M_PARLOUR && P.wait == W_IDLE; }
 static void game_seal(struct game *g) { *g = gm; g->magic = GAME_MAGIC; g->story = story_sum(); g->sum = game_sum(g); }
 static bool game_good(const struct game *g)
@@ -806,7 +826,7 @@ static bool game_good(const struct game *g)
 static void play_resume(const struct game *g)   /* one that game_good has passed */
 {
     gm = *g;
-    if (gm.story == OLD_STORY) {
+    if (gm.story != story_sum()) {
         for (int i = 0; i < 64; i++)
             gm.once[i] = gm.alts[i] = 0;
         gm.story = story_sum();
@@ -844,7 +864,6 @@ static void to_title(void)
 }
 
 static void titles_tick(void);
-static void parlour_tick(void);
 
 /* ---- walking, and time ---- */
 static void walk_to(int x, int y, int v, int a, int b, int dir)
@@ -910,8 +929,10 @@ static void play_tick(void)             /* twenty a second */
         to_title();
     if (P.mode == M_TITLES)
         titles_tick();
+#if BOOK == 1
     if (P.mode == M_PARLOUR)
         parlour_tick();
+#endif
     if (P.mode == M_BOARD) {
         if (P.snap)
             P.snap--;
@@ -1192,7 +1213,7 @@ static void draw_speech(void)
 }
 static void big_picture(int sp, int x, int y, int w, int h)     /* somebody at twice their size, as far as there is room */
 {
-    const uint8_t *p = art_part(sp < n_figs - 2 ? n_pics + n_props + 1 + (sp ? 2 + sp : 1) : n_pics + 8), *s = p + r32(p + 770);
+    const uint8_t *p = art_part(sp < n_figs - 2 ? n_pics + n_props + 1 + (sp ? 2 + sp : 1) : n_pics + SMALL_VOICE + (BOOK == 2 && sp == n_figs - 1)), *s = p + r32(p + 770);
     int sw = s16(s + 4), sh = s16(s + 6);
     s += 8;
     for (int j = 0; j < h - 6 && j / 2 < sh; j++)
@@ -1207,7 +1228,7 @@ static void draw_paper(void)            /* the front page: whom they took, and i
 {
     int at[24], len[24], n;
     box(0, 0, SW, SH, 0x100a14), box(23, 7, 280, 190, 0x06040a), box(20, 4, 280, 190, 0xe8e0cc);
-    const char *name = "THE LONDON LANTERN";
+    const char *name = BOOK == 1 ? "THE LONDON LANTERN" : "THE DRUMBOGLE BUGLE";
     text(160 - text_w(name, 40), 6, name, 40, 0x201c20, 2);
     box(28, 29, 264, 1, 0x504840), box(28, 31, 264, 1, 0x504840);
     text(30, 32, "Late Extra", 20, 0x504840, 1), text(290 - text_w("One Penny", 9), 32, "One Penny", 9, 0x504840, 1);
@@ -1317,7 +1338,7 @@ static int book(bool draw)              /* returns how many pages it has */
         SAY(str(r16(t_notes + 2 + gm.notes[i] * 2)), ink)
     any = false;
     for (int i = 1; i < 31; i++) {      /* everybody who has said anything in this case */
-        if (!is_met(i))
+        if (!is_met(i) || !who_lines[i])
             continue;
         if (!any)
             HEAD("WHO IS WHO")
@@ -1433,7 +1454,7 @@ static void small_picture(int obj, int x, int y)        /* 22 square: a thing, o
     }
     int sp = obj - n;
     if (sp >= n_figs - 2) {             /* the parrot */
-        sprite(n_pics + 8, 0, x, y - 2, -1, false, 0);
+        sprite(n_pics + SMALL_VOICE + (BOOK == 2 && sp == n_figs - 1), 0, x, y - 2, -1, false, 0);
         return;
     }
     const uint8_t *p = art_part(n_pics + n_props + 1 + (sp ? 2 + sp : 1)), *s = p + r32(p + 770);
@@ -1586,6 +1607,7 @@ static void play_release(int x, int y)  /* the string can be pulled across, too 
 }
 
 /* ---- the title and the end ---- */
+#if BOOK == 1
 static const char *const title_words[6] = { "A New Case", "Go On", "Open a Case", "Parlour Game", "Short Cases", "The Album" };
 static int title_at(int x, int y) { return y >= 178 && y < 195 && x >= 12 && x < 312 && (x - 12) % 100 < 96 ? 3 + (x - 12) / 100 : y >= 151 && y < 173 && x >= 12 && x < 312 && (x - 12) % 100 < 96 ? (x - 12) / 100 : -1; }
 static void draw_title(void)
@@ -1619,6 +1641,9 @@ static const char *const credit_lines[] = {
     "Captain Carrow, who missed", "Dr. Moule, who was late", "Mrs. Pettigrew, who used sugar", "Miss Ivy, who sang", "Elsie, who was on time", "", "Mr. Finch and the Harmonia", "Mr. Pottle, whom one may ring at night", "Miss Crumb, who liked it all",
     "Tuppence, who kept the change", "Mr. Trundle, who never lost a bag", "Mr. Dole and Old Barnaby", "Mr. Vane, who was never late", "Bert Noakes, half a crown richer", "Madame Olga, of all the Russias", "Mrs. Lawes, who saw it coming", "Gus Lamont and his Thursday Men", "The Commodore, as himself", "", "Sergeant Huckaby, now in Hull", "The Great Zambini (Alf Potts)", "Mr. Tansy, still on duty", "Miss Prudence Quill, inventor", "Sergeant-Major Bristow and his cocoa", "Miss Kit Farraday, upside down", "Mr. Amos Oakapple and the Great Clock", "",
     "and Mr. Julian Sable,", "who missed his train,", "and then his aeroplane", "", "", "No clocks were harmed.", "Two were.", "They are both going again.", "", "", "*1", "*2", "*3", "", "", "THE END" };
+#else
+#include "apps/sleeper/book.h"
+#endif
 static const char *credit(int i, char *d, int cap)       /* the last lines are about the player */
 {
     const char *s = credit_lines[i];
@@ -1657,6 +1682,7 @@ static void draw_credits(void)
  * The players are seen close to, in rooms and clothes of their own: the
  * pictures of the game itself at twice their size, through a round shutter. */
 struct scene { int8_t room; int16_t x, y; uint8_t ticks; const char *over, *before, *name, *after; };
+#if BOOK == 1
 static const struct scene scenes[] = {      /* room -1: words alone; (x, y): what is in the middle */
     { -1, 0, 0, 72, 0, "", "INDIGO COMPUTERS", "present" },
     { -1, 0, 0, 56, 0, "a", "NINEFOLD", "picture" },
@@ -1678,7 +1704,10 @@ static const struct scene scenes[] = {      /* room -1: words alone; (x, y): wha
     { -2, 0, 0, 110, 0, 0, "Clocks by Finch of Clerkenwell|Music by Gus Lamont and his Thursday Men|Refreshments by Mrs. Lawes|Fog by arrangement with London||Passed by the Board of Timetables|(c) Indigo Computers MMXXVI", 0 },
     { -3, 0, 0, 120, 0, 0, 0, 0 },          /* the title: the clock strikes, and the colour comes */
 };
-enum { SCENES = sizeof scenes / sizeof *scenes, REEL_X = 84, REEL_Y = 100, REEL_R = 62 };
+#else
+#include "apps/sleeper/reel.h"
+#endif
+enum { SCENES = sizeof scenes / sizeof *scenes, REEL_X = 84, REEL_Y = 100, REEL_R = 62, SHUT_X = BOOK == 1 ? 249 : 286, SHUT_Y = BOOK == 1 ? 54 : 20 };
 static const uint8_t *deco_letter(int c)
 {
     static const char order[] = "ABCDEFGHIKLMNOPRSTUVWY";
@@ -1720,7 +1749,7 @@ static void set_scene(int i)
         load_room(scenes[i].room);
         gm.x = R.sx, gm.y = i == 2 ? R.sy : -1, gm.dir = FACE_LEFT;    /* the hero is in his own scene only */
     } else if (scenes[i].room == -3) {
-        play_sound(9);
+        play_sound(BOOK == 1 ? 9 : 6);
     }
 }
 static void play_titles(void)
@@ -1772,7 +1801,7 @@ static void draw_titles(void)
         int c = lim((t - 50) * 5, 0, 256), r = t * t / 2 + t * 4;
         for (int y = 0; y < SH; y++)
             for (int x = 0; x < SW; x++)
-                scr[y][x] = y >= RH ? mix(0x100a14, scr[y][x], c) : (x - 249) * (x - 249) + (y - 54) * (y - 54) > r * r ? 0x100a14 : scr[y][x];
+                scr[y][x] = y >= RH ? mix(0x100a14, scr[y][x], c) : (x - SHUT_X) * (x - SHUT_X) + (y - SHUT_Y) * (y - SHUT_Y) > r * r ? 0x100a14 : scr[y][x];
         old_film(256 - c);
         return;
     }
@@ -1821,6 +1850,7 @@ static void draw_titles(void)
     }
     old_film(256);
 }
+#if BOOK == 1
 #include "apps/tessel/parlour.h"
 #include "apps/tessel/extras.h"
 static bool cat_here(int *y) { *y = Cat.y; return Cat.here; }
@@ -1831,14 +1861,19 @@ static void take_card(void)
     album_seal();
     play_sound(7);
 }
+#else
+#include "apps/sleeper/rest.h"
+#endif
 static void draw_all(void)
 {
-    if (P.mode >= M_ALBUM) {
-        P.mode == M_ALBUM ? draw_album() : P.mode == M_SHORT ? draw_short() : draw_log();
+#if BOOK == 1
+    if (P.mode == M_PARLOUR || P.mode == M_ALBUM || P.mode == M_SHORT) {
+        P.mode == M_PARLOUR ? draw_parlour() : P.mode == M_ALBUM ? draw_album() : draw_short();
         return;
     }
-    if (P.mode == M_PARLOUR) {
-        draw_parlour();
+#endif
+    if (P.mode == M_LOG) {
+        draw_log();
         return;
     }
     if (P.mode == M_TITLES) {
@@ -1934,20 +1969,25 @@ static void play_click(int x, int y, bool right, bool twice)
     }
     if (P.mode == M_TITLE) {
         int k = title_at(x, y);
+#if BOOK == 1
         if (k == 3)
             play_sound(0), parlour_open();
         else if (k > 3)
             play_sound(0), k == 4 ? short_open() : album_open();
-        else if (k >= 0 && !(k == 1 && !P.can_resume))
+        else
+#endif
+        if (k >= 0 && !(k == 1 && !P.can_resume))
             play_sound(0), P.want = WANT_NEW + k;
         return;
     }
-    if (P.mode == M_PARLOUR) {
-        parlour_click(x, y);
+#if BOOK == 1
+    if (P.mode == M_PARLOUR || P.mode == M_ALBUM || P.mode == M_SHORT) {
+        P.mode == M_PARLOUR ? parlour_click(x, y) : P.mode == M_ALBUM ? album_click(x, y) : short_click(x, y);
         return;
     }
-    if (P.mode >= M_ALBUM) {
-        P.mode == M_ALBUM ? album_click(x, y) : P.mode == M_SHORT ? short_click(x, y) : log_click(x, y);
+#endif
+    if (P.mode == M_LOG) {
+        log_click(x, y);
         return;
     }
     if (P.mode == M_BOOK) {
@@ -2052,10 +2092,12 @@ static void play_click(int x, int y, bool right, bool twice)
 }
 static void play_key(int c)
 {
+#if BOOK == 1
     if (P.mode == M_PARLOUR) {
         parlour_key(c);
         return;
     }
+#endif
     if (P.mode >= M_ALBUM) {
         extras_key(c);
         return;

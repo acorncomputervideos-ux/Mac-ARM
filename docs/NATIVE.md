@@ -725,6 +725,9 @@ It shows how to keep music going behind a program: an 'snd ' sampled header
 whose loop is the whole tune, `soundCmd` and `freqCmd` on a channel of its own,
 and `volumeCmd` to bring it down while somebody speaks.
 
+**Death Takes the Sleeper** (`apps/sleeper`) is the second case, played by the
+same program: [SLEEPER.md](SLEEPER.md).
+
 ## Dunfermline Manager (0.992)
 
 **Dunfermline Manager** (`apps/dunfermline`) is a football manager's game:

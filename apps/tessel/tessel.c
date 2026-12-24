@@ -4,6 +4,9 @@
  * play.h, which knows nothing of windows; this is the pointer, the keys,
  * the menus, the files and the band.
  */
+#ifndef BOOK
+#define BOOK 1                          /* the second case is apps/sleeper/sleeper.c */
+#endif
 #include "apps/common/app.h"
 #include "apps/tessel/voice.h"
 static void play_voice(int who, const char *line, int n);
@@ -12,11 +15,20 @@ static void play_voice(int who, const char *line, int n);
 enum { Z = 3, PW = SW * Z, PH = SH * Z, TUNES = 10 };
 enum { MN_FILE = 129, MN_CASE };
 enum { F_NEW = 1, F_OPEN, F_SAVE = 4, F_SAVE_AS, F_QUIT = 7 };
+#if BOOK == 1
 enum { C_BOOK = 1, C_BOARD, C_SHOW, C_SLOW = 5, C_NORMAL, C_QUICK, C_MUSIC = 9, C_SOUND, C_VOICE, C_TITLES = 13, C_PARLOUR, C_SHORT, C_ALBUM, C_SAID };
 #define PREFS "Death Keeps Time"
+#define SAVE_AS "Carraway Square.dkt"
+#define CREATOR FOUR_CC('N', 'f', 'T', 'k')
+#else
+enum { C_BOOK = 1, C_BOARD, C_SHOW, C_SLOW = 5, C_NORMAL, C_QUICK, C_MUSIC = 9, C_SOUND, C_VOICE, C_TITLES = 13, C_SAID };
+#define PREFS "Death Takes the Sleeper"
+#define SAVE_AS "Drumbogle Summit.dts"
+#define CREATOR FOUR_CC('N', 'f', 'T', 'z')
+#endif
 #define BOX "Midnight at Marrow Hall"
 #define ALBUM "London by Night"
-#define OURS FOUR_CC('N', 'f', 'T', 'S')
+#define OURS (BOOK == 1 ? FOUR_CC('N', 'f', 'T', 'S') : FOUR_CC('N', 'f', 'T', 'Z'))
 
 static struct { uint32_t magic; uint8_t speed, no_music, no_sound, no_voice; struct game g; } prefs;
 static bool has_spec;
@@ -37,6 +49,14 @@ static void band_loud(void)             /* 0x100 is full; it never comes near th
 {
     uint32_t v = (uint32_t)(loud * 5 / 4);
     band_do(volumeCmd, v << 16 | v);
+}
+static bool short_talk(void)            /* somebody is speaking in a short case, or in the parlour */
+{
+#if BOOK == 1
+    return (P.mode == M_PARLOUR && J.phase == QP_SAY) || (P.mode == M_SHORT && X.line_t);
+#else
+    return false;
+#endif
 }
 static void band_tick(void)
 {
@@ -60,7 +80,7 @@ static void band_tick(void)
         band_do(soundCmd, rd32(tunes[want]));
         band_do(freqCmd, 60);
     } else if (now) {                   /* under the talking when there is talking */
-        int to = P.wait == W_SAY || P.wait == W_ASK || P.mode == M_BOOK || P.mode == M_BOARD || P.mode == M_LOG || (P.mode == M_SHORT && X.line_t) ? 30 : P.mode == M_ALBUM ? 80 : now == 7 ? 64 : 52;
+        int to = P.wait == W_SAY || P.wait == W_ASK || P.mode == M_BOOK || P.mode == M_BOARD || P.mode == M_LOG || short_talk() ? 30 : P.mode == M_ALBUM ? 80 : now == 7 ? 64 : 52;
         if (loud != to) {
             loud += loud < to ? MIN(2, to - loud) : -MIN(2, loud - to);
             band_loud();
@@ -121,7 +141,7 @@ static void say(const char *s)
 static void set_title(void)
 {
     uint8_t p[256];
-    SetWTitle(app_win, has_spec ? spec.name : nf_pstr(p, "Death Keeps Time"));
+    SetWTitle(app_win, has_spec ? spec.name : nf_pstr(p, PREFS));
 }
 static void keep(void)                  /* where we are, for "Go On" */
 {
@@ -141,7 +161,7 @@ static bool save(bool ask)
     if (!has_spec || ask) {
         StandardFileReply r;
         uint8_t q[40], name[64];
-        StandardPutFile(nf_pstr(q, "Save this case as:"), nf_pstr(name, "Carraway Square.dkt"), &r);
+        StandardPutFile(nf_pstr(q, "Save this case as:"), nf_pstr(name, SAVE_AS), &r);
         if (!r.sfGood)
             return false;
         spec = r.sfFile;
@@ -245,10 +265,13 @@ static void menus(void)
     for (int i = 0; i < 3; i++)
         CheckItem(c, (int16_t)(C_SLOW + i), P.speed == i);
     CheckItem(c, C_MUSIC, !prefs.no_music), CheckItem(c, C_SOUND, !prefs.no_sound), CheckItem(c, C_VOICE, !prefs.no_voice);
-    ABLE(c, C_TITLES, P.mode == M_TITLE), ABLE(c, C_PARLOUR, P.mode == M_TITLE || P.mode == M_PARLOUR || can_save()), CheckItem(c, C_PARLOUR, P.mode == M_PARLOUR);
+    ABLE(c, C_TITLES, P.mode == M_TITLE), ABLE(c, C_SAID, P.mode == M_LOG || (P.mode == M_ROOM && can_save())), CheckItem(c, C_SAID, P.mode == M_LOG);
+#if BOOK == 1
+    ABLE(c, C_PARLOUR, P.mode == M_TITLE || P.mode == M_PARLOUR || can_save()), CheckItem(c, C_PARLOUR, P.mode == M_PARLOUR);
     bool may = P.mode == M_TITLE || (P.mode == M_ROOM && can_save());
-    ABLE(c, C_SHORT, may || P.mode == M_SHORT), ABLE(c, C_ALBUM, may || P.mode == M_ALBUM), ABLE(c, C_SAID, P.mode == M_LOG || (P.mode == M_ROOM && can_save()));
-    CheckItem(c, C_SHORT, P.mode == M_SHORT), CheckItem(c, C_ALBUM, P.mode == M_ALBUM), CheckItem(c, C_SAID, P.mode == M_LOG);
+    ABLE(c, C_SHORT, may || P.mode == M_SHORT), ABLE(c, C_ALBUM, may || P.mode == M_ALBUM);
+    CheckItem(c, C_SHORT, P.mode == M_SHORT), CheckItem(c, C_ALBUM, P.mode == M_ALBUM);
+#endif
 }
 static void command(int menu, int item)
 {
@@ -280,6 +303,7 @@ static void command(int menu, int item)
             hush();
         else if (item == C_TITLES && P.mode == M_TITLE)
             play_titles();
+#if BOOK == 1
         else if (item == C_PARLOUR && P.mode == M_PARLOUR)
             parlour_close();
         else if (item == C_PARLOUR && (P.mode == M_TITLE || can_save()))
@@ -288,6 +312,7 @@ static void command(int menu, int item)
             extras_close();
         else if ((item == C_SHORT || item == C_ALBUM) && (P.mode == M_TITLE || (P.mode == M_ROOM && can_save())))
             keep(), item == C_SHORT ? short_open() : album_open();
+#endif
         else if (item == C_SAID && P.mode == M_LOG)
             P.mode = M_ROOM;
         else if (item == C_SAID && P.mode == M_ROOM && can_save())
@@ -317,13 +342,13 @@ static void tick(void)
         P.moved = false, keep();
     if (P.mode == M_CREDITS && prefs.g.magic)
         keep();
+#if BOOK == 1
     if (P.mode == M_PARLOUR && P.moved)
         P.moved = false, app_save(BOX, &MH_kept, sizeof MH_kept);
     if (X.save)
         X.save = false, app_save(ALBUM, &AL, sizeof AL);
-    if ((P.mode == M_PARLOUR && J.phase == QP_SAY) || (P.mode == M_SHORT && X.line_t))
-        ;
-    else if (P.wait != W_SAY || (P.mode != M_ROOM && P.mode != M_BOARD))
+#endif
+    if (!short_talk() && (P.wait != W_SAY || (P.mode != M_ROOM && P.mode != M_BOARD)))
         hush();
     band_tick();
     play_draw();
@@ -356,11 +381,13 @@ static void start(void)
         memset(&prefs, 0, sizeof prefs), prefs.speed = 1;
     P.speed = lim(prefs.speed, 0, 2);
     P.can_resume = game_good(&prefs.g);
+#if BOOK == 1
     if (app_load(BOX, &MH_kept, sizeof MH_kept) != (int32_t)sizeof MH_kept || !parlour_good(&MH_kept))
         memset(&MH_kept, 0, sizeof MH_kept);
     if (app_load(ALBUM, &AL, sizeof AL) != (int32_t)sizeof AL || !album_good(&AL))
         memset(&AL, 0, sizeof AL);
     q_seed = (uint32_t)TickCount() | 1;
+#endif
     play_titles();
     play_draw();
 }
@@ -380,6 +407,6 @@ static bool closing(void)               /* nothing is lost: it can be gone on wi
 
 int main(void)
 {
-    static struct app a = { "Death Keeps Time", FOUR_CC('N', 'f', 'T', 'k'), PW, PH, 3, false, start, tick, draw, press, 0, let_go, key, menus, command, open_game, closing };
+    static struct app a = { PREFS, CREATOR, PW, PH, 3, false, start, tick, draw, press, 0, let_go, key, menus, command, open_game, closing };
     return app_run(&a);
 }

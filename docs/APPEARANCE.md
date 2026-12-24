@@ -56,7 +56,7 @@ not there.
 
 ## Glass (1.3)
 
-![Glass, with a dialog and the Appearance panel](media/ninefold-themes-glass.png)
+![Glass, with the Appearance panel](media/ninefold-themes-glass.png)
 
 Glass is in the spirit of the first years of this century: buttons, ticks,
 progress bars and scroll bars of coloured gel, windows with round upper

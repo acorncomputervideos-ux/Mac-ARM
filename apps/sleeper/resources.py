@@ -42,7 +42,7 @@ def lever(t):
 
 def resources(rf, r):
     f = first
-    appres.standard(rf, r, NAME, CREATOR, "1.0",
+    appres.standard(rf, r, NAME, CREATOR, "1.1",
                     "Hogmanay, 1927: the Night Mail is fast in the snow, there is a dead man in Number Four, and Mr. Anatole Tessel is counting windows.",
                     [("File", ["New Case\u2026/N", "Open\u2026/O", "-", "Save/S", "Save As\u2026", "-", "Quit/Q"]),
                      ("Case", ["Notebook/B", "Deduction Board/D", "Show What Can Be Clicked/K", "-", "Slow Talk", "Normal Talk", "Quick Talk", "-", "Music/M", "Sounds", "Voices", "-", "Opening Titles", "What Has Been Said/R"])],

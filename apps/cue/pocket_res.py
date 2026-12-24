@@ -13,7 +13,7 @@ NAME = "Corner Pocket"
 
 
 def resources(rf, r):
-    appres.standard(rf, r, NAME, CREATOR, "1.0", "Eight ball and nine ball, from above, against six people or a friend.",
+    appres.standard(rf, r, NAME, CREATOR, "1.1", "Eight ball and nine ball, from above, against six people or a friend.",
                     [("Game", ["New Game/N", "Give Up This Frame", "-", "See It Again/R", "-", "How to Play…", "-", "Quit/Q"]),
                      ("Edit", ["Take Back the Stroke/Z", "-", "(Cut/X", "(Copy/C", "(Paste/V"]),
                      ("Table", ["Lines to Aim By/L", "Sounds", "-", "Green Cloth", "Blue Cloth", "Claret Cloth", "Purple Cloth"])],

@@ -16,7 +16,10 @@ enum { I_CUT = 3, I_COPY, I_PASTE, I_ALL, I_FIND = 8, I_AGAIN };
 enum { I_JOIN = 1, I_LIST, I_LEAVE, I_ALWAYS = 5, I_NEXT = 7, I_BEFORE, I_NEWS, I_CLEAR = 11 };
 enum { I_CHAT = 1, I_WHOIS, I_PING, I_IGNORE = 5, I_OP = 7, I_VOICE, I_KICK, I_BAN };
 enum { I_BOLD = 1, I_ITALIC, I_UNDER, I_RED = 5, I_ORANGE, I_GREEN, I_BLUE, I_PURPLE, I_PLAIN = 11 };
-enum { W = 940, H = 650, LW = 184, X = LW + 1, PW = 152, TOP = 48, FOOT = 22, INH = 36, BOTTOM = H - FOOT - INH, SB = 15, TREE = 19, PROW = 16 };
+enum { W0 = 940, H0 = 650, LW = 184, X = LW + 1, PW = 152, TOP = 48, FOOT = 22, INH = 36, SB = 15, TREE = 19, PROW = 16 };
+#define W (app->w)                      /* as the window is now (1.6) */
+#define H (app->h)
+#define BOTTOM (H - FOOT - INH)
 enum { V_TALK, V_NETS, V_LIST, V_PREFS };
 enum { B_NETS = 1, B_ROOMS, B_CHAT, B_WHOIS, B_DONE, B_GO, B_ADD, B_REMOVE, B_TLS, B_START, B_KEEP, B_JOINIT, B_REFRESH, B_STAMP, B_COMES, B_SOUND, B_PEOPLE, B_SMALL, B_MIDDLE, B_LARGE, B_PRESET };
 enum { S_CALL = 201, S_KNOCK = 202 };
@@ -720,7 +723,8 @@ static void filter_list(void)
     }
     list_at = -1;
 }
-enum { LTOP = 66, LROW = 18, LSEE = (H - FOOT - 44 - LTOP) / LROW };
+enum { LTOP = 66, LROW = 18 };
+#define LSEE ((H - FOOT - 44 - LTOP) / LROW)
 static void draw_list(bool front)
 {
     char t[120];
@@ -1771,9 +1775,17 @@ static void wheel(int x, int y, int n)
     app_dirty = true;
 }
 
+static void resized(void)
+{
+    for (int i = 0; i < ir_rooms; i++)          /* the talk is broken into lines again */
+        for (int k = 0; k < IR_LINES; k++)
+            ir_room[i]->line[k].rows = 0;
+    if (cur)
+        scroll_to(scroll);
+}
 int main(void)
 {
-    static struct app a = { .name = "Party Line", .creator = FOUR_CC('N', 'f', 'P', 'L'), .w = W, .h = H, .period = 2, .background = true,
+    static struct app a = { .name = "Party Line", .creator = FOUR_CC('N', 'f', 'P', 'L'), .w = W0, .h = H0, .fit = FIT_FLOW, .minw = 760, .minh = 440, .resized = resized, .period = 2, .background = true,
                             .start = start, .tick = tick, .draw = draw, .press = press, .drag = drag, .release = release, .key = key,
                             .menus = menus, .command = command, .close = close_up, .button = button };
     a.wheel = wheel;

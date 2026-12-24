@@ -17,4 +17,4 @@ def resources(rf, r):
                     [("File", ["Open…/O", "Close/W", "-", "Quit/Q"]),
                      ("Edit", ["(Undo/Z", "-", "Cut/X", "Copy/C", "Paste/V", "Clear", "-", "Select All/A"]),
                      ("Say", ["Speak/S", "Stop/.", "-", "The Time/T", "A Joke/J", "What's on the Clipboard"])],
-                    icons.parrot_app(), (580, 356), 2048)
+                    icons.parrot_app(), (580, 356), 2048, grow=False)

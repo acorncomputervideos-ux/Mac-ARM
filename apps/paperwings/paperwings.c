@@ -572,7 +572,7 @@ static void start(void)
 
 int main(void)
 {
-    static struct app a = { .name = "Paper Wings", .creator = FOUR_CC('N', 'f', 'P', 'W'), .w = W, .h = H, .period = 1, .background = true, .start = start,
+    static struct app a = { .name = "Paper Wings", .creator = FOUR_CC('N', 'f', 'P', 'W'), .w = W, .h = H, .own_full = true, .period = 1, .background = true, .start = start,
                             .tick = tick, .draw = picture, .press = press, .key = key, .menus = menus, .command = command, .close = closing, .event = event };
     return app_run(&a);
 }

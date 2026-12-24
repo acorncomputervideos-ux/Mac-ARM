@@ -18,7 +18,7 @@ def resources(rf, r):
     rf.add(b"MENU", 131, r.menu_res(131, "Font", []))      # filled with the font families at launch
     rf.add(b"MENU", 132, r.menu_res(132, "Size", ["9", "10", "12", "14", "18", "24"]))
     rf.add(b"MBAR", 128, r.mbar_res([128, 129, 130, 131, 132]))
-    rf.add(b"WIND", 128, r.wind_res(90, 300, 330, 700, 4, "Note 1"))
+    rf.add(b"WIND", 128, r.wind_res(90, 300, 330, 700, 8, "Note 1"))
     rf.add(b"DITL", 128, r.ditl_res([
         (r.BUTTON, (90, 300, 110, 380), "OK"),
         (r.STATTEXT | r.DISABLED, (10, 74, 80, 384),

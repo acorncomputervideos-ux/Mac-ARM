@@ -225,6 +225,11 @@ the SD card. There is no Linux underneath, and it is not SheepShaver.
 > (its people lit by the lamps of each room, a panel of lacquer and brass; twelve short cases, an album of cards, cuttings and records, who is who, and a
 > cat to stroke; [docs/TESSEL.md](docs/TESSEL.md)).
 >
+> New in 1.6: **windows of any size, and games on the whole screen**. Drag a
+> window's corner and a working program lays itself out again; a game's picture
+> grows with it. Command-F, or the new Window menu, gives a game the whole
+> screen ([docs/NATIVE.md](docs/NATIVE.md)).
+>
 > New in 1.5: **Christmas**. Snow falls behind the windows and settles on them,
 > fairy lights hang under the menu bar, and Edwin has a hat for it. It comes by
 > itself each December; Special > Snow and Lights is for the rest of the year.

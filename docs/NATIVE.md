@@ -681,6 +681,30 @@ picture never slows the plane until it falls below ten a second. `test_fly`
 flies every course to its end with the game's own pilot, checks the steering
 and that nothing is drawn outside the picture, then throws the stick about.
 
+## Windows of any size, and the whole screen (1.6)
+
+A program on `app.h` has a corner to drag, a zoom box and a Window menu (Full
+Screen, As Big as Fits, Normal Size) without doing anything. `fit` in its
+`struct app` says what another size means:
+
+| `fit` | What happens | Who |
+|---|---|---|
+| `FIT_SCALE` (usual) | the same picture, enlarged with its shape kept | the games, Shoebox, Oompah, Knick-Knacks |
+| `FIT_FLOW` | a new canvas of the window's size; `a->w` and `a->h` change, then `resized` is called; not smaller than `minw` x `minh` | Foolscap, Ledger, Letterbox, Paintbox, Galley, Lightbox, Tinker, Party Line, Paper Round, Tin Cans, Daybook, Gauges, Installer, Corner Shop, Magpie |
+| `FIT_FIXED` | one size (and `grow=False` in `resources.py`) | Unpacker, Parrot, Stuck |
+
+Whatever the size, a `FIT_SCALE` program draws and is clicked in the
+coordinates of its own picture: `app.h` puts its own `GetMouse`, `GlobalToLocal`
+and `LocalToGlobal` in the place of the Toolbox's. Command-F is Full Screen unless
+the program has that key already (Shoebox: Find; use the menu). On the whole
+screen the menu bar comes when the pointer is at the very top. A game with a
+full screen of its own (`own_full`: Paper Wings, the cue games, Skirting Board
+Grand Prix, Edwin's Night Out, Doom) keeps it. A program with an event loop
+of its own can use `apps/common/grow.h`, as Notes and Sketch do. Mugshot, Sonar and
+the desk accessories other than Stickies stay one size.
+
+In Patience, Send Cards Home moved from Command-F to Command-E.
+
 `app_go_full` in `apps/common/app.h` can now be told the widest picture a
 program wants (`app_full_max`); a wider screen gets it enlarged.
 

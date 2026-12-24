@@ -11,7 +11,7 @@ NAME = "Paper Round"
 
 
 def resources(rf, r):
-    appres.standard(rf, r, NAME, CREATOR, "1.0",
+    appres.standard(rf, r, NAME, CREATOR, "1.1",
                     "The news from the papers and websites you choose (RSS and Atom), with a front page every morning.",
                     [("File", ["Add a Paper…/N", "Read a List of Papers…/O", "Save a List of Papers…", "-", "Look for News/R", "-", "Quit/Q"]),
                      ("Edit", ["(Undo/Z", "-", "Cut/X", "Copy/C", "Paste/V", "-", "Find/F", "-", "Preferences…/;"]),

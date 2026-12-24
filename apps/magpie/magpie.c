@@ -20,7 +20,10 @@ enum { I_CUT = 3, I_COPY, I_PASTE };
 enum { I_PAUSE = 1, I_REMOVE, I_CHECK = 4, I_COPYLINK, I_PAUSEALL = 7, I_RESUMEALL };
 enum { I_DOWN = 2, I_UP = 9, I_STOP = 16, I_DHT = 21 };         /* the first choice of each kind */
 enum { B_OPEN = 1, B_LINK, B_PAUSE, B_REMOVE, B_TAB, B_ADD = 20, B_CANCEL };
-enum { W = 780, H = 540, LIST_Y = 52, ROW = 48, ROWS = 4, TABS_Y = LIST_Y + ROW * ROWS + 10, BOX_Y = TABS_Y + 24, BOX_H = H - 26 - BOX_Y, LINE = 18 };
+enum { W0 = 780, H0 = 540, LIST_Y = 52, ROW = 48, ROWS = 4, TABS_Y = LIST_Y + ROW * ROWS + 10, BOX_Y = TABS_Y + 24, LINE = 18 };
+#define W (app->w)                      /* as the window is now (1.6) */
+#define H (app->h)
+#define BOX_H (H - 26 - BOX_Y)
 enum { TAB_ABOUT, TAB_FILES, TAB_PEOPLE, TAB_TRACKERS };
 #define INK 0x1c1c24
 #define SOFT 0x5c5c68
@@ -359,7 +362,7 @@ static int lines(void)                          /* how many the open tab has */
             n += conns[i].state >= C_GREET && conns[i].t == cur;
     return n;
 }
-enum { SHOWN = (BOX_H - 26) / LINE };
+#define SHOWN ((BOX_H - 26) / LINE)
 static int file_line(int n)                     /* the n-th that isn't padding */
 {
     const struct torrent *t = &tts[cur];
@@ -886,9 +889,16 @@ static void wheel(int x, int y, int n)          /* the mouse's wheel (1.0) */
     app_dirty = true;
 }
 
+static void resized(void)
+{
+    if (linking) {
+        app_put(B_ADD, W - 70 - 98, 150 + 104);
+        app_put(B_CANCEL, W - 70 - 190, 150 + 104);
+    }
+}
 int main(void)
 {
-    static struct app a = { .name = "Magpie", .creator = FOUR_CC('N', 'f', 'M', 'p'), .w = W, .h = H, .period = 1, .background = true, .start = start,
+    static struct app a = { .name = "Magpie", .creator = FOUR_CC('N', 'f', 'M', 'p'), .w = W0, .h = H0, .fit = FIT_FLOW, .minw = 680, .minh = 430, .resized = resized, .period = 1, .background = true, .start = start,
         .tick = tick, .draw = draw, .press = press, .key = key, .menus = menus, .command = command, .open = open_doc, .close = closing, .button = button };
     a.wheel = wheel;
     return app_run(&a);

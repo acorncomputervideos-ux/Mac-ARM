@@ -30,7 +30,14 @@ struct app {
     void (*redrawn)(void);              /* the canvas has just been copied to the window */
     Rect hole;                          /* a part of the window the canvas is never copied to */
     void (*wheel)(int x, int y, int n); /* the mouse's wheel: n notches, above 0 down the page (1.0) */
+    int fit;                            /* what a change of the window's size does (1.6): below */
+    int minw, minh;                     /* FIT_FLOW: no smaller than this */
+    void (*resized)(void);              /* FIT_FLOW: w, h and the canvas are new; put things where they go */
+    bool own_full;                      /* it has a full screen of its own */
 };
+/* The picture enlarged with its shape kept; or a canvas as big as the
+ * window, laid out again by the program; or a window of one size only. */
+enum { FIT_SCALE, FIT_FLOW, FIT_FIXED };
 static struct app *app;
 static WindowPtr app_win;
 static struct canvas app_canvas;
@@ -111,6 +118,7 @@ static struct app_button *app_button(int id)
             return &app_buttons[i];
     return &app_buttons[0];
 }
+static void app_put(int id, int x, int y) { struct app_button *b = app_button(id); if (b->id == id) b->x = x, b->y = y; }
 static void app_draw_buttons(void)
 {
     cv_font(kFontSans, 12, 0);
@@ -230,13 +238,193 @@ static void app_end_full(void)
     app_dirty = true;
 }
 
-/* ---- the window ---- */
+/* ---- the window, of whatever size it is dragged to (1.6) ---- */
+static Rect app_at;                     /* where in the window the picture is */
+static bool app_filling;                /* it fills the screen; the menu bar is away */
+static uint32_t app_hint;               /* until then: how to come back */
+static bool app_same(void) { return app_at.right - app_at.left == app->w && app_at.bottom - app_at.top == app->h; }
+static void app_place(void)             /* after the window's size has changed */
+{
+    Rect p;
+    SetPort(app_win);
+    GetPortRect(&p);
+    int ww = p.right - p.left, wh = p.bottom - p.top, w = app->w, h = app->h;
+    if (app->fit == FIT_SCALE && (ww != w || wh != h)) {
+        w = ww, h = (ww * app->h + app->w / 2) / app->w;
+        if (h > wh)
+            h = wh, w = MIN((wh * app->w + app->h / 2) / app->h, ww);
+    }
+    int x = MAX((ww - w) / 2, 0), y = MAX((wh - h) / 2, 0);
+    app_at = (Rect){ (int16_t)y, (int16_t)x, (int16_t)(y + h), (int16_t)(x + w) };
+    app_dirty = true;
+}
+static void app_to_picture(Point *p)
+{
+    int w = MAX(app_at.right - app_at.left, 1), h = MAX(app_at.bottom - app_at.top, 1), x = p->h - app_at.left, y = p->v - app_at.top;
+    if (w != app->w)
+        x = (x < 0 ? x - w : x) * app->w / w;
+    if (h != app->h)
+        y = (y < 0 ? y - h : y) * app->h / h;
+    p->h = (int16_t)x, p->v = (int16_t)y;
+}
+static bool app_port(void)
+{
+    GrafPtr g;
+    GetPort(&g);
+    return g == app_win && app_at.right;
+}
+/* A program knows only its picture: these take the place of the Toolbox's. */
+static void app_get_mouse(Point *p)
+{
+    GetMouse(p);
+    if (app_port())
+        app_to_picture(p);
+}
+static void app_to_local(Point *p)
+{
+    GlobalToLocal(p);
+    if (app_port())
+        app_to_picture(p);
+}
+static void app_to_global(Point *p)
+{
+    if (app_port()) {
+        p->h = (int16_t)(app_at.left + p->h * (app_at.right - app_at.left) / app->w);
+        p->v = (int16_t)(app_at.top + p->v * (app_at.bottom - app_at.top) / app->h);
+    }
+    LocalToGlobal(p);
+}
+
+/* The picture enlarged or reduced: between two of its dots the colours are
+ * mixed over one dot of the screen only, so the edges stay sharp and no dot
+ * comes out wider than its neighbour. A strip at a time. */
+enum { APP_STRIP = 32, APP_WIDE = 4096 };
+static struct canvas app_strip;
+static void app_step(int i, int from, int to, int *at, int *mix)
+{
+    int f = (int)(((2 * (int64_t)i + 1) * from * 128) / to) - 128, t = f & 255;
+    *at = f >> 8;
+    if (to > from)
+        t = (t - 128) * to / from + 128;
+    *mix = t < 0 ? 0 : t > 256 ? 256 : t;
+    if (*at < 0)
+        *at = 0, *mix = 0;
+    if (*at >= from - 1)
+        *at = from - 1, *mix = 0;
+}
+static uint32_t app_blend(uint32_t a, uint32_t b, uint32_t t)
+{
+    a >>= 8, b >>= 8;
+    uint32_t rb = ((a & 0xff00ff) * (256 - t) + (b & 0xff00ff) * t) >> 8 & 0xff00ff;
+    uint32_t g = ((a & 0xff00) * (256 - t) + (b & 0xff00) * t) >> 8 & 0xff00;
+    return (rb | g) << 8;
+}
+static bool app_enlarge(void)
+{
+    static uint16_t col[APP_WIDE], mix[APP_WIDE];
+    static uint32_t row[2][APP_WIDE];
+    static int made_w, made_from;
+    int w = app_at.right - app_at.left, h = app_at.bottom - app_at.top, has[2] = { -1, -1 };
+    if (w > APP_WIDE || w < 1 || h < 1)
+        return false;
+    if (!app_strip.gw || app_strip.w != w) {
+        struct canvas *was = cv;
+        if (app_strip.gw)
+            NFDisposeGWorld(app_strip.gw);
+        app_strip.gw = 0;
+        bool ok = cv_new(&app_strip, w, APP_STRIP);
+        cv_use(was ? was : &app_canvas);
+        if (!ok)
+            return false;
+    }
+    if (made_w != w || made_from != app->w) {
+        for (int i = 0; i < w; i++) {
+            int a, m;
+            app_step(i, app->w, w, &a, &m);
+            col[i] = (uint16_t)a, mix[i] = (uint16_t)m;
+        }
+        made_w = w, made_from = app->w;
+    }
+    for (int y0 = 0; y0 < h; y0 += APP_STRIP) {
+        int n = MIN(APP_STRIP, h - y0);
+        const uint32_t *from = (const uint32_t *)(const void *)Gn(rd32(rd32(GetGWorldPixMap(app_canvas.gw))), (uint32_t)(app_canvas.w * app_canvas.h * 4));
+        uint32_t *to = (uint32_t *)(void *)Gn(rd32(rd32(GetGWorldPixMap(app_strip.gw))), (uint32_t)(w * APP_STRIP * 4));
+        for (int y = 0; y < n; y++, to += w) {
+            int at, m;
+            app_step(y0 + y, app->h, h, &at, &m);
+            for (int k = 0; k < 2; k++) {       /* the two rows it lies between, each widened once */
+                int r = at + k;
+                if ((k && !m) || has[r & 1] == r)
+                    continue;
+                const uint32_t *s = from + r * app->w;
+                uint32_t *d = row[r & 1];
+                for (int i = 0; i < w; i++)
+                    d[i] = !mix[i] ? s[col[i]] : mix[i] == 256 ? s[col[i] + 1] : app_blend(s[col[i]], s[col[i] + 1], mix[i]);
+                has[r & 1] = r;
+            }
+            const uint32_t *a = row[at & 1], *b = row[(at + 1) & 1];
+            if (!m)
+                memcpy(to, a, (size_t)w * 4);
+            else if (m == 256)
+                memcpy(to, b, (size_t)w * 4);
+            else
+                for (int i = 0; i < w; i++)
+                    to[i] = app_blend(a[i], b[i], (uint32_t)m);
+        }
+        Rect f = { 0, 0, (int16_t)n, (int16_t)w };
+        Rect t = { (int16_t)(app_at.top + y0), app_at.left, (int16_t)(app_at.top + y0 + n), app_at.right };
+        cv_show(&app_strip, &f, &t);
+    }
+    return true;
+}
+/* The canvas to the window, as it is: `part` of it, or 0 for all. */
+static void app_copy(const Rect *part)
+{
+    Rect all = { 0, 0, (int16_t)app->h, (int16_t)app->w }, p;
+    SetPort(app_win);
+    if (app_same()) {
+        Rect f = part ? *part : all, t = f;
+        t.left += app_at.left, t.right += app_at.left, t.top += app_at.top, t.bottom += app_at.top;
+        cv_show(&app_canvas, &f, &t);
+    } else if (!app_enlarge()) {
+        cv_show(&app_canvas, &all, &app_at);
+    }
+    GetPortRect(&p);
+    if (part || (!app_at.left && !app_at.top && app_at.right >= p.right && app_at.bottom >= p.bottom))
+        return;
+    RGBColor black = { 0, 0, 0 };
+    RGBForeColor(&black);
+    Rect bar[4] = { { 0, 0, app_at.top, p.right }, { app_at.bottom, 0, p.bottom, p.right },
+                    { app_at.top, 0, app_at.bottom, app_at.left }, { app_at.top, app_at.right, app_at.bottom, p.right } };
+    for (int i = 0; i < 4; i++)
+        if (bar[i].bottom > bar[i].top && bar[i].right > bar[i].left)
+            PaintRect(&bar[i]);
+}
+static int app_full_key;                /* the letter that fills the screen, or 0 */
+static void app_extras(void)            /* on the picture, over what the program painted */
+{
+    if (app->fit != FIT_FIXED && !app_filling)      /* the corner to pull at */
+        for (int i = 0; i < 3; i++)
+            for (int k = 0; k < 4 + i * 4; k++) {
+                int x = app->w - 3 - k, y = app->h - 3 - (3 + i * 4) + k;
+                cv_set(x, y, 0x585868), cv_set(x, y + 1, 0xf4f4fa);
+            }
+    if (app_hint && app_filling) {
+        const char *t = app_full_key ? "Command-F to leave the full screen. The menus are at the very top." : "The menus are at the very top of the screen.";
+        cv_font(kFontSans, 12, 0);
+        int w = cv_width(t) + 32, x = (app->w - w) / 2, y = app->h - 54;
+        cv_box(x, y, w, 30, 9, 0x101018, 0x101018);
+        cv_centre(app->w / 2, y + 19, t, 0xffffff);
+    }
+}
 static void app_present(void)
 {
     if (app_dirty) {
         app_dirty = false;
         cv_use(&app_canvas);
         app->draw();
+        cv_use(&app_canvas);
+        app_extras();
     }
     SetPort(app_win);
     Rect r = { 0, 0, (int16_t)app->h, (int16_t)app->w };
@@ -247,10 +435,195 @@ static void app_present(void)
             if (part[i].bottom > part[i].top && part[i].right > part[i].left)
                 cv_show(&app_canvas, &part[i], &part[i]);
     } else {
-        cv_show(&app_canvas, &r, &r);
+        app_copy(0);
     }
     if (app->redrawn)
         app->redrawn();
+}
+
+static void app_screen(Rect *r)
+{
+    GrafPtr wm, save;
+    GetPort(&save);
+    GetWMgrPort(&wm);
+    SetPort(wm);
+    GetPortRect(r);
+    SetPort(save);
+}
+static void app_window_is(Rect *r)      /* its content, on the screen */
+{
+    Point p = { 0, 0 };
+    SetPort(app_win);
+    LocalToGlobal(&p);
+    GetPortRect(r);
+    *r = (Rect){ p.v, p.h, (int16_t)(p.v + r->bottom - r->top), (int16_t)(p.h + r->right - r->left) };
+}
+/* The window put at `to`. A program that lays itself out gets a canvas to
+ * match; if there is no memory for one, everything stays as it was. */
+static bool app_window_to(const Rect *to)
+{
+    int w = to->right - to->left, h = to->bottom - to->top;
+    if (app->fit == FIT_FLOW && (w != app->w || h != app->h)) {
+        NFDisposeGWorld(app_canvas.gw);         /* its room is wanted; and if that isn't enough, it is there still */
+        if (!cv_new(&app_canvas, w, h)) {
+            if (!cv_new(&app_canvas, app->w, app->h))
+                ExitToShell();
+            app_dirty = true;
+            SysBeep(10);
+            return false;
+        }
+        app->w = w, app->h = h;
+        cv_rect(0, 0, w, h, 0xffffff);
+        if (app->resized)
+            app->resized();
+    }
+    MoveWindow(app_win, to->left, to->top, false);
+    SizeWindow(app_win, (int16_t)w, (int16_t)h, true);
+    app_place();
+    Rect p;
+    GetPortRect(&p);
+    InvalRect(&p);
+    return true;
+}
+static int app_w0, app_h0;              /* the size it was made for */
+static Rect app_was, app_unzoomed;
+static void app_fill_screen(bool on)
+{
+    Rect r;
+    if (on == app_filling || app->fit == FIT_FIXED || app->own_full)
+        return;
+    if (on) {
+        app_window_is(&app_was);
+        app_screen(&r);
+        HideMenuBar();
+        if (!app_window_to(&r)) {
+            ShowMenuBar();
+            return;
+        }
+        app_filling = true;
+        app_hint = TickCount() + 240;
+    } else {
+        app_filling = false;
+        app_hint = 0;
+        app_window_to(&app_was);
+        ShowMenuBar();
+        DrawMenuBar();
+    }
+    app_dirty = true;
+}
+static void app_shape(int *w, int *h, int was_w, int was_h)     /* a size asked for, made one it can have */
+{
+    if (app->fit == FIT_FLOW) {
+        *w = MAX(*w, MIN(app->minw ? app->minw : app_w0 * 2 / 3, app_w0)), *h = MAX(*h, MIN(app->minh ? app->minh : app_h0 * 2 / 3, app_h0));
+        return;
+    }
+    /* the side that was pulled further says how big; the other goes with it */
+    int by_w = ABS(*w - was_w) * was_h, by_h = ABS(*h - was_h) * was_w;
+    int k = by_w >= by_h ? *w * 1000 / app->w : *h * 1000 / app->h;
+    k = MAX(k, 500);
+    *w = (app->w * k + 500) / 1000, *h = (app->h * k + 500) / 1000;
+    if (ABS(*w - app->w) < 14)          /* near its own size, exactly its own size */
+        *w = app->w, *h = app->h;
+}
+static void app_grow(Point where)
+{
+    Rect r, lim = { 100, 150, 4000, APP_WIDE };
+    app_window_is(&r);
+    if (app->fit == FIT_FLOW)
+        lim.top = (int16_t)MIN(app->minh ? app->minh : app_h0 * 2 / 3, app_h0), lim.left = (int16_t)MIN(app->minw ? app->minw : app_w0 * 2 / 3, app_w0);
+    int32_t sz = GrowWindow(app_win, where, &lim);
+    if (!sz)
+        return;
+    int w = sz & 0xffff, h = sz >> 16 & 0xffff;
+    app_shape(&w, &h, r.right - r.left, r.bottom - r.top);
+    r.right = (int16_t)(r.left + w), r.bottom = (int16_t)(r.top + h);
+    app_window_to(&r);
+}
+static void app_zoom(void)              /* as big as fits below the menu bar, and back */
+{
+    Rect s, r, to;
+    app_screen(&s);
+    app_window_is(&r);
+    int top = 24 + 22, most_w = s.right - 16, most_h = s.bottom - top - 10, w = most_w, h = most_h;
+    if (app->fit == FIT_SCALE) {
+        h = w * app->h / app->w;
+        if (h > most_h)
+            h = most_h, w = h * app->w / app->h;
+    }
+    to = (Rect){ (int16_t)top, (int16_t)((s.right - w) / 2), (int16_t)(top + h), (int16_t)((s.right - w) / 2 + w) };
+    if (ABS(r.right - r.left - w) < 3 && ABS(r.bottom - r.top - h) < 3) {       /* it is: back */
+        if (app_unzoomed.right)
+            to = app_unzoomed;
+        else
+            to.left = (int16_t)((s.right - app_w0) / 2), to.right = (int16_t)(to.left + app_w0), to.bottom = (int16_t)(to.top + app_h0);
+    } else {
+        app_unzoomed = r;
+    }
+    app_window_to(&to);
+}
+/* A Window menu after the program's own: nothing for it to do itself. */
+enum { APP_WINDOW_MENU = 190, APP_FULL = 1, APP_ZOOM, APP_NORMAL };
+static void app_window_menu(void)
+{
+    uint8_t t[64];
+    if (app->fit == FIT_FIXED)
+        return;
+    app_full_key = app->own_full ? 0 : 'F';
+    for (int id = 129; GetMenuHandle((int16_t)id); id++) {
+        MenuHandle m = GetMenuHandle((int16_t)id);
+        for (int i = 1; i <= CountMenuItems(m); i++) {
+            int16_t c = 0;
+            GetItemCmd(m, (int16_t)i, &c);
+            if (c == 'F' || c == 'f')
+                app_full_key = 0;
+        }
+    }
+    MenuHandle m = NewMenu(APP_WINDOW_MENU, nf_pstr(t, "Window"));
+    if (!m)
+        return;
+    AppendMenu(m, nf_pstr(t, app->own_full ? "(Full Screen" : app_full_key ? "Full Screen/F" : "Full Screen"));
+    AppendMenu(m, nf_pstr(t, "As Big as Fits"));
+    AppendMenu(m, nf_pstr(t, "Normal Size"));
+    if (app->own_full)
+        DeleteMenuItem(m, 1);
+    InsertMenu(m, 0);
+}
+static void app_window_command(int item)
+{
+    Rect r;
+    item += app->own_full;
+    if (item == APP_FULL) {
+        app_fill_screen(!app_filling);
+        return;
+    }
+    app_fill_screen(false);
+    if (item == APP_ZOOM) {
+        app_zoom();
+    } else if (item == APP_NORMAL) {
+        app_window_is(&r);
+        r.right = (int16_t)(r.left + app_w0), r.bottom = (int16_t)(r.top + app_h0);
+        app_window_to(&r);
+    }
+}
+/* With the screen filled: the menu bar comes down when the pointer goes to
+ * the very top, and goes when it leaves. */
+static void app_watch_top(void)
+{
+    Point p = { 0, 0 };
+    if (!app_filling)
+        return;
+    if (app_hint && (int32_t)(TickCount() - app_hint) > 0)
+        app_hint = 0, app_dirty = true;
+    if (app_win != FrontWindow())
+        return;
+    SetPort(app_win);
+    GetMouse(&p);
+    if (p.v <= 1 && !IsMenuBarVisible()) {
+        ShowMenuBar();
+    } else if (p.v > 26 && IsMenuBarVisible()) {
+        HideMenuBar();
+        app_dirty = true;
+    }
 }
 
 static OSErr app_on_quit(const AppleEvent *ev, AppleEvent *reply, int32_t refcon)
@@ -287,7 +660,9 @@ static OSErr app_on_start(const AppleEvent *ev, AppleEvent *reply, int32_t refco
 static void app_command(int32_t mc)
 {
     int menu = (int)(mc >> 16), item = (int)(mc & 0xffff);
-    if (menu == 128 && item == 1)
+    if (menu == APP_WINDOW_MENU)
+        app_window_command(item);
+    else if (menu == 128 && item == 1)
         Alert(128, NULL);
     else if (menu > 128)
         app->command(menu, item);
@@ -300,14 +675,26 @@ static void app_mouse(const EventRecord *e)
     static Point where;
     static int clicks;
     WindowPtr w;
-    switch (FindWindow(e->where, &w)) {
+    int part = FindWindow(e->where, &w);
+    if (app_filling && ((part == inMenuBar && !IsMenuBarVisible()) || (w == app_win && part != inMenuBar)))
+        part = inContent, w = app_win;
+    switch (part) {
+    case inGrow:
+        if (w == app_win && app->fit != FIT_FIXED)
+            app_grow(e->where);
+        break;
+    case inZoomIn:
+    case inZoomOut:
+        if (TrackBox(w, e->where, (int16_t)part))
+            app_zoom();
+        break;
     case inMenuBar:
         if (app->menus)
             app->menus();
         app_command(MenuSelect(e->where));
         break;
     case inDrag: {
-        Rect limit = { 24, 4, 764, 1020 };
+        Rect limit = { 24, 4, 3000, 4000 };
         DragWindow(w, e->where, &limit);
         break;
     }
@@ -326,7 +713,7 @@ static void app_mouse(const EventRecord *e)
         where = e->where;
         Point p = e->where;
         SetPort(app_win);
-        GlobalToLocal(&p);
+        app_to_local(&p);
         for (int i = app_nbuttons - 1; i >= 0; i--) {
             const struct app_button *b = &app_buttons[i];
             if (b->off || p.h < b->x || p.h >= b->x + b->w || p.v < b->y || p.v >= b->y + b->h)
@@ -337,7 +724,7 @@ static void app_mouse(const EventRecord *e)
             app_present();
             while (StillDown()) {
                 SetPort(app_win);
-                GetMouse(&p);
+                app_get_mouse(&p);
                 bool now = p.h >= b->x && p.h < b->x + b->w && p.v >= b->y && p.v < b->y + b->h;
                 if (now != in) {
                     in = now;
@@ -360,7 +747,7 @@ static void app_mouse(const EventRecord *e)
         uint32_t t = 0;
         while (StillDown()) {
             SetPort(app_win);
-            GetMouse(&p);
+            app_get_mouse(&p);
             if (app->drag && (p.h != was.h || p.v != was.v))
                 app->drag(p.h, p.v);
             was = p;
@@ -372,7 +759,7 @@ static void app_mouse(const EventRecord *e)
                 app_present();
         }
         SetPort(app_win);
-        GetMouse(&p);
+        app_get_mouse(&p);
         if (app->release)
             app->release(p.h, p.v);
         break;
@@ -399,7 +786,10 @@ static int app_run(struct app *a)
         SysBeep(10);
         return 1;
     }
-    SetPort(app_win);
+    app_w0 = a->w, app_h0 = a->h;
+    app_place();
+    app_window_menu();
+    DrawMenuBar();
     if (a->start)
         a->start();
     cv_use(&app_canvas);
@@ -413,13 +803,13 @@ static int app_run(struct app *a)
             app_quit = false;
         }
         EventRecord e;
-        uint32_t gone = TickCount() - last, wait = !a->period ? 30 : gone >= (uint32_t)a->period ? 0 : (uint32_t)a->period - gone;
+        uint32_t gone = TickCount() - last, wait = !a->period ? (app_filling ? 6 : 30) : gone >= (uint32_t)a->period ? 0 : (uint32_t)a->period - gone;
         bool ev = WaitNextEvent(everyEvent, &e, MAX(wait, 1u), 0);
         int turned = a->wheel ? NFTakeWheel(0) : 0;
         if (turned) {
             SetPort(app_win);
             Point p;
-            GetMouse(&p);
+            app_get_mouse(&p);
             a->wheel(p.h, p.v, turned);
         }
         if (a->tick && a->period && TickCount() - last >= (uint32_t)a->period) {
@@ -427,6 +817,7 @@ static int app_run(struct app *a)
             if (a->background || app_win == FrontWindow())
                 a->tick();
         }
+        app_watch_top();
         if (app_dirty)
             app_present();
         if (!ev || (a->event && a->event(&e)))
@@ -459,7 +850,12 @@ static int app_run(struct app *a)
     for (int i = 0; i < 4; i++)
         if (app_chan[i])
             SndDisposeChannel(app_chan[i], true);
+    if (app_filling)
+        ShowMenuBar();
     DisposeWindow(app_win);
     NFDisposeGWorld(app_canvas.gw);
     return 0;
 }
+#define GetMouse app_get_mouse
+#define GlobalToLocal app_to_local
+#define LocalToGlobal app_to_global

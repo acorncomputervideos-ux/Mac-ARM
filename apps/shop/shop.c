@@ -31,7 +31,12 @@ static const char *const places[] = {
 };
 enum { PLACES = 1 };
 
-enum { W = 760, H = 520, SIDE = 156, TOP = 84, FOOT = 40, ROW = 66, X0 = SIDE + 1, CW = W - X0, VIEW = H - TOP - FOOT, ROWS = VIEW / ROW };
+enum { W0 = 760, H0 = 520, SIDE = 156, TOP = 84, FOOT = 40, ROW = 66, X0 = SIDE + 1 };
+#define W (app->w)                      /* as the window is now (1.6) */
+#define H (app->h)
+#define CW (W - X0)
+#define VIEW (H - TOP - FOOT)
+#define ROWS (VIEW / ROW)
 enum { B_BACK = 1, B_STOP, B_AGAIN, B_ALL, B_MAIN, B_ROW = 100 };
 enum { Q_NONE, Q_WAITS, Q_FETCH, Q_CHECK, Q_PUT, Q_DONE, Q_WRONG };
 
@@ -579,17 +584,17 @@ static void front(void)                 /* the shop and its street (front.py): 2
     static Handle h;
     if (!h && (h = GetResource(FOUR_CC('N', 'f', 'P', 'i'), 128)) != 0)
         HLock(h);
-    if (!h || GetHandleSize(h) < 768 + W * TOP) {
+    if (!h || GetHandleSize(h) < 768 + W0 * TOP) {
         cv_rect(0, 0, W, TOP, 0x40306c);
         return;
     }
-    const uint8_t *p = Gn(rd32(h), 768 + W * TOP), *px = p + 768;
+    const uint8_t *p = Gn(rd32(h), 768 + W0 * TOP), *px = p + 768;
     uint32_t colour[256];
     for (int i = 0; i < 256; i++)
         colour[i] = __builtin_bswap32((uint32_t)p[i * 3] << 16 | (uint32_t)p[i * 3 + 1] << 8 | p[i * 3 + 2]);
-    for (int y = 0; y < TOP; y++)
+    for (int y = 0; y < TOP; y++, px += W0)     /* the street goes on for as long as the window does */
         for (int x = 0; x < W; x++)
-            cv_px[y * cv->w + x] = colour[*px++];
+            cv_px[y * cv->w + x] = colour[px[x % (2 * W0) < W0 ? x % W0 : W0 - 1 - x % W0]];
 }
 
 static void side(void)
@@ -936,7 +941,7 @@ static void start(void)
 int main(void)
 {
     static struct app a = {
-        .name = "Corner Shop", .creator = FOUR_CC('N', 'f', 'C', 's'), .w = W, .h = H, .period = 1, .background = true,
+        .name = "Corner Shop", .creator = FOUR_CC('N', 'f', 'C', 's'), .w = W0, .h = H0, .fit = FIT_FLOW, .minw = 620, .minh = 360, .resized = layout, .period = 1, .background = true,
         .start = start, .tick = tick, .draw = draw, .press = press, .key = key, .command = command, .button = button,
         .close = closing, .wheel = wheel,
     };

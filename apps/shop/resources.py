@@ -13,9 +13,9 @@ NAME = "Corner Shop"
 
 
 def resources(rf, r):
-    appres.standard(rf, r, NAME, CREATOR, "1.1",
+    appres.standard(rf, r, NAME, CREATOR, "1.2",
                     "Games, applications and new versions of them, fetched from Ninefold's own shelf on the Internet.",
                     [("Shop", ["Look Again/R", "Show Updates/U", "-", "Close/W", "-", "Quit/Q"]),
                      ("Edit", ["(Undo/Z", "-", "(Cut/X", "(Copy/C", "(Paste/V"])],
-                    icons.shop_app(), (760, 520), 8192)
+                    icons.shop_app(), (760, 520), 14336)
     rf.add(b"NfPi", 128, front.resource())

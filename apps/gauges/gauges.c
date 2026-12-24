@@ -6,7 +6,11 @@
 #include "apps/common/app.h"
 
 enum { M_FILE = 129, M_EDIT = 130, M_TASK = 131 };
-enum { W = 640, H = 560, NHIST = 120, ROWS = 11, LIST_Y = 282, ROW_H = 19 };
+enum { W0 = 640, H0 = 560, NHIST = 120, LIST_Y = 282, ROW_H = 19 };
+#define W (app->w)                      /* as the window is now (1.6) */
+#define H (app->h)
+#define PANELW ((W - 32) / 2)
+#define ROWS ((H - 351) / ROW_H)
 enum { B_FRONT = 1, B_QUIT, B_ALL, B_FORCE };
 
 static NFSystemStats now;
@@ -124,12 +128,12 @@ static void draw(void)
     for (int i = 0; i < now.cores && i < 4; i++)
         sum += now.load[i];
     ksnprintf(s, sizeof s, "%d%%", now.cores ? sum / now.cores : 0);
-    panel(12, 12, 304, 124, "Processor", s, 0xffffff);
+    panel(12, 12, PANELW, 124, "Processor", s, 0xffffff);
     for (int c = 0; c < 4; c++) {
         for (int i = 0; i < NHIST; i++)
             h[i] = load[c][i];
         if (c < now.cores) {
-            graph(h, 22, 44, 284, 80, 100, core_colour[c], false);
+            graph(h, 22, 44, PANELW - 20, 80, 100, core_colour[c], false);
             cv_disc(98 + c * 42, 27, 4, core_colour[c], core_colour[c]);
             cv_font(kFontSans, 10, 0);
             ksnprintf(s, sizeof s, "%d%%", now.load[c]);        /* each core's own, in its colour */
@@ -137,23 +141,23 @@ static void draw(void)
         }
     }
     ksnprintf(s, sizeof s, "%d of %d MB", (int)((now.zoneKB - now.zoneFreeKB) >> 10), (int)(now.zoneKB >> 10));
-    panel(324, 12, 304, 124, "Memory for programs", s, 0xc0a0ff);
-    graph(mem, 334, 44, 284, 80, (int32_t)now.zoneKB, 0xb08cff, true);
+    panel(20 + PANELW, 12, PANELW, 124, "Memory for programs", s, 0xc0a0ff);
+    graph(mem, 30 + PANELW, 44, PANELW - 20, 80, (int32_t)now.zoneKB, 0xb08cff, true);
     int32_t most = 10240;
     for (int i = 0; i < NHIST; i++)
         most = MAX(most, MAX(down[i], up[i]));
     rate_text(a, sizeof a, down[NHIST - 1]);
     rate_text(b, sizeof b, up[NHIST - 1]);
     ksnprintf(s, sizeof s, "in %s, out %s", a, b);
-    panel(12, 144, 304, 124, "Network", s, 0x7ad8f0);
-    graph(down, 22, 176, 284, 80, most, 0x4ac0f8, true);
-    graph(up, 22, 176, 284, 80, most, 0xffa04a, false);
+    panel(12, 144, PANELW, 124, "Network", s, 0x7ad8f0);
+    graph(down, 22, 176, PANELW - 20, 80, most, 0x4ac0f8, true);
+    graph(up, 22, 176, PANELW - 20, 80, most, 0xffa04a, false);
     if (now.celsius)
         ksnprintf(s, sizeof s, "%d.%d\xa1" "C at %d MHz", now.celsius / 10, now.celsius % 10, (int)now.clockMHz);
     else
         ksnprintf(s, sizeof s, "not known here");
-    panel(324, 144, 304, 124, "Temperature", s, now.celsius >= 800 ? 0xff6a5a : 0xffb060);
-    graph(heat, 334, 176, 284, 80, 900, 0xff8a4a, true);        /* up to 90 degrees; the Pi slows down at 80 */
+    panel(20 + PANELW, 144, PANELW, 124, "Temperature", s, now.celsius >= 800 ? 0xff6a5a : 0xffb060);
+    graph(heat, 30 + PANELW, 176, PANELW - 20, 80, 900, 0xff8a4a, true);        /* up to 90 degrees; the Pi slows down at 80 */
     /* what is running */
     cv_rect(12, LIST_Y, W - 24, ROW_H * (ROWS + 1) + 2, 0x55555c);
     cv_rect(13, LIST_Y + 1, W - 26, ROW_H, 0xc8c8d0);
@@ -282,9 +286,20 @@ static void start(void)
     measure();
 }
 
+static void resized(void)
+{
+    app_put(B_ALL, 14, H - 32);
+    app_put(B_FRONT, W - 238, H - 34);
+    app_put(B_QUIT, W - 114, H - 34);
+    top = MIN(top, MAX(0, nrow - ROWS));
+}
 int main(void)
 {
-    static struct app a = { "Gauges", FOUR_CC('N', 'f', 'G', 'a'), W, H, 60, true, start, measure, draw, press, NULL, NULL,
+    static struct app a = { "Gauges", FOUR_CC('N', 'f', 'G', 'a'), W0, H0, 60, true, start, measure, draw, press, NULL, NULL,
                             key, menus, command, NULL, NULL, button, NULL, NULL, { 0, 0, 0, 0 } };
+    a.fit = FIT_FLOW;
+    a.minw = 640;
+    a.minh = 440;
+    a.resized = resized;
     return app_run(&a);
 }

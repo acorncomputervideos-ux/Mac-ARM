@@ -17,7 +17,9 @@ enum { E_UNDO = 1, E_REDO, E_CUT = 4, E_COPY, E_PASTE, E_CLEAR, E_ALL = 9, E_FIN
 enum { L_PLAIN = 1, L_BOLD, L_ITALIC, L_UNDER, L_STRIKE, L_INK = 7, L_MARK = 16 };
 enum { P_STYLE = 1, P_ALIGN = 7, P_SPACING = 12, P_GAP = 15, P_BULLETS = 17, P_NUMBERS, P_MORE = 20, P_LESS, P_NEWPAGE = 23 };
 enum { G_A4 = 1, G_LETTER, G_MARGIN = 4, G_NUMBERS = 9 };
-enum { W = 880, H = 690, TOP = 36, FOOT = 20, BAR = 15, FIND = 32, GUTTER = 14 };
+enum { W0 = 880, H0 = 690, TOP = 36, FOOT = 20, BAR = 15, FIND = 32, GUTTER = 14 };
+#define W (app->w)                      /* as the window is now (1.6) */
+#define H (app->h)
 enum { T_STYLE = 1, T_FONT, T_SIZE, T_BOLD, T_ITALIC, T_UNDER, T_ALIGN, T_BULLETS = T_ALIGN + 4, T_NUMBERS, T_INK, T_MARK = T_INK + 8 };
 enum { B_NEXT = 1, B_REPLACE, B_ALL, B_DONE };
 #define RTF FOUR_CC('R', 'T', 'F', ' ')
@@ -1289,7 +1291,7 @@ static void wheel(int x, int y, int n)          /* the mouse's wheel (1.0) */
 
 int main(void)
 {
-    static struct app a = { .name = "Foolscap", .creator = FOUR_CC('N', 'f', 'F', 'c'), .w = W, .h = H, .period = 4, .start = start, .tick = tick, .draw = draw,
+    static struct app a = { .name = "Foolscap", .creator = FOUR_CC('N', 'f', 'F', 'c'), .w = W0, .h = H0, .fit = FIT_FLOW, .minw = 880, .minh = 360, .resized = keep_scroll, .period = 4, .start = start, .tick = tick, .draw = draw,
                             .press = press, .drag = drag, .release = release, .key = key, .menus = menus, .command = command, .open = open_spec, .close = may_leave, .button = button };
     a.wheel = wheel;
     return app_run(&a);

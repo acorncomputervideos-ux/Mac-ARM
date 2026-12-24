@@ -13,8 +13,11 @@ enum { E_UNDO = 1, E_REDO, E_CUT = 4, E_COPY, E_PASTE, E_CLEAR, E_ALL = 9, E_DOW
 enum { C_ROW = 1, C_COL, C_NO_ROW, C_NO_COL, C_UP = 6, C_DOWN, C_SUM = 9, C_HELP = 11 };
 enum { L_FIRST = 1, L_LAST = 7, L_BOLD = 9, L_LEFT = 11, L_RIGHT = 13, L_COLOUR = 15, L_COLOUR_END = 22 };
 enum { G_BARS = 1, G_LINES, G_PIE, G_NONE = 5 };
-enum { W = 900, H = 620, ENTRY_Y = 38, HEAD_Y = 68, HEAD_H = 20, SIDE = 44, ROW = 20, FOOT = 22, BAR = 15,
-       GX = SIDE, GY = HEAD_Y + HEAD_H, GW = W - SIDE - BAR, GH = H - GY - FOOT - BAR, WIDE = 84, PW = 400, PH = 256 };
+enum { W0 = 900, H0 = 620, ENTRY_Y = 38, HEAD_Y = 68, HEAD_H = 20, SIDE = 44, ROW = 20, FOOT = 22, BAR = 15, GX = SIDE, GY = HEAD_Y + HEAD_H, WIDE = 84, PW = 400, PH = 256 };
+#define W (app->w)                      /* as the window is now (1.6) */
+#define H (app->h)
+#define GW (W - SIDE - BAR)
+#define GH (H - GY - FOOT - BAR)
 enum { B_BOLD = 1, B_POUND, B_PERCENT, B_TWO, B_LEFT, B_MIDDLE, B_RIGHT, B_SUM, B_CHART };
 #define DOC FOUR_CC('N', 'f', 'L', 'D')
 
@@ -32,7 +35,7 @@ static int clip_c, clip_r, clip_w, clip_h;      /* where it came from, and its s
 static bool clip_cut;
 static int16_t clip_count;              /* the scrap's, when it was ours */
 static char big[4 << 20];               /* a file */
-static int px = W - PW - 24, py = H - PH - 44;  /* the chart's place */
+static int px = W0 - PW - 24, py = H0 - PH - 44;  /* the chart's place */
 static enum { D_NONE, D_SELECT, D_ROWS, D_COLS, D_WIDTH, D_CHART, D_POINT, D_VBAR, D_HBAR } dragging;
 static int drag_a, drag_b, point_at;
 static char note[80];                   /* in the foot, until the next thing done */
@@ -1069,9 +1072,14 @@ static void wheel(int x, int y, int n)          /* the mouse's wheel (1.0) */
     app_dirty = true;
 }
 
+static void resized(void)
+{
+    px = MAX(MIN(px, W - PW), 0), py = MAX(MIN(py, H - PH), HEAD_Y);
+    top = MAX(MIN(top, TL_ROWS - GH / ROW), 0);
+}
 int main(void)
 {
-    static struct app a = { .name = "Ledger", .creator = FOUR_CC('N', 'f', 'L', 'g'), .w = W, .h = H, .start = start, .draw = draw, .press = press, .drag = drag,
+    static struct app a = { .name = "Ledger", .creator = FOUR_CC('N', 'f', 'L', 'g'), .w = W0, .h = H0, .fit = FIT_FLOW, .minw = 760, .minh = 440, .resized = resized, .start = start, .draw = draw, .press = press, .drag = drag,
                             .release = release, .key = key, .menus = menus, .command = command, .open = open_spec, .close = may_leave, .button = button };
     a.wheel = wheel;
     return app_run(&a);

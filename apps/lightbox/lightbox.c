@@ -9,7 +9,10 @@
 enum { M_FILE = 129, M_EDIT = 130, M_VIEW = 131 };
 enum { I_OPEN = 1, I_CLOSE = 2, I_DESK = 4, I_QUIT = 6 };
 enum { I_NEXT = 1, I_PREV = 2, I_BIG = 4, I_SMALL = 5, I_ACTUAL = 6, I_FIT = 7, I_TURN = 9, I_SHOW = 11 };
-enum { W = 900, H = 640, STRIP = 82, BAR = 40, VH = H - STRIP - BAR, TW = 92, TH = 62 };
+enum { W0 = 900, H0 = 640, STRIP = 82, BAR = 40, TW = 92, TH = 62 };
+#define W (app->w)                      /* as the window is now (1.6) */
+#define H (app->h)
+#define VH (H - STRIP - BAR)
 enum { B_PREV = 1, B_NEXT, B_SMALL, B_BIG, B_FIT, B_TURN, B_SHOW, B_DESK };
 enum { MAXPIC = 500, SECS = 5 };
 
@@ -499,10 +502,20 @@ static void wheel(int x, int y, int n)          /* the mouse's wheel (1.0) */
     key(n < 0 ? 28 : 29, 0, 0);
 }
 
+static void resized(void)
+{
+    static const int8_t of[] = { B_PREV, B_NEXT, B_SMALL, B_BIG, B_FIT, B_TURN, B_SHOW, B_DESK };
+    for (unsigned i = 0; i < ARRAY_SIZE(of); i++)
+        app_put(of[i], app_button(of[i])->x, H - 31);
+}
 int main(void)
 {
-    static struct app a = { "Lightbox", FOUR_CC('N', 'f', 'L', 'x'), W, H, 2, false, start, tick, draw, press, drag, NULL,
+    static struct app a = { "Lightbox", FOUR_CC('N', 'f', 'L', 'x'), W0, H0, 2, false, start, tick, draw, press, drag, NULL,
                             key, menus, command, open_spec, NULL, button, event, NULL, { 0, 0, 0, 0 } };
     a.wheel = wheel;
+    a.fit = FIT_FLOW;
+    a.minw = 900;
+    a.minh = 400;
+    a.resized = resized;
     return app_run(&a);
 }

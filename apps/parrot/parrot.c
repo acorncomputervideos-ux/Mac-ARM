@@ -479,5 +479,6 @@ int main(void)
 {
     static struct app a = { "Parrot", FOUR_CC('N', 'f', 'S', 'q'), W, H, 5, true, start, tick, draw, press, NULL, NULL,
                             key, menus, command, open_file, closing, button, event, NULL, { TY, TX, TY + TH, TX + TW } };
+    a.fit = FIT_FIXED;
     return app_run(&a);
 }

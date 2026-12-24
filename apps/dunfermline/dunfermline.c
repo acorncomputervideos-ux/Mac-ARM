@@ -361,7 +361,7 @@ static void tick(void)
         cv_use(&app_canvas);
         draw_pitch(), put_out(VIEW_Y, VIEW_Y + VIEW_H);
         SetPort(app_win);
-        cv_show(&app_canvas, &r, &r);
+        app_copy(&r);
     }
 }
 static void draw(void)

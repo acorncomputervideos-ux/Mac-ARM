@@ -16,7 +16,7 @@ def resources(rf, r):
     rf.add(b"MENU", 131, r.menu_res(131, "Pen", ["Thin", "Thick", "-", "Black", "Red", "Blue"]))
     rf.add(b"MBAR", 128, r.mbar_res([128, 129, 130, 131]))
     # an 8-pixel-a-side margin under the menu bar; noGrowDocProc (4)
-    rf.add(b"WIND", 128, r.wind_res(60, 40, 400, 520, 4, "Sketch"))
+    rf.add(b"WIND", 128, r.wind_res(60, 40, 400, 520, 8, "Sketch"))
     rf.add(b"DITL", 128, r.ditl_res([
         (r.BUTTON, (90, 300, 110, 380), "OK"),
         (r.STATTEXT | r.DISABLED, (10, 74, 80, 384),

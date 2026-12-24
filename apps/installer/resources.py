@@ -15,4 +15,4 @@ def resources(rf, r):
                     "Adds one application, or a newer version of it, from a package (.nfapp), and takes it away again.",
                     [("File", ["Open Package…/O", "Installed Applications/L", "-", "Close/W", "-", "Quit/Q"]),
                      ("Edit", ["(Undo/Z", "-", "(Cut/X", "(Copy/C", "(Paste/V"])],
-                    icons.installer_app(), (500, 340), 1024, docs=[(b"NfPK", icons.installer_doc())], top=120)
+                    icons.installer_app(), (500, 340), 9216, docs=[(b"NfPK", icons.installer_doc())], top=120)

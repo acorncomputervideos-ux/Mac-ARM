@@ -2,7 +2,7 @@
 /* The program's frame, for a test: no window, nothing kept, sounds counted. */
 #include "apps/common/canvas.h"
 struct app {
-    const char *name; uint32_t creator; int w, h, period; bool background;
+    const char *name; uint32_t creator; int w, h, period; bool background, own_full;
     void (*start)(void), (*tick)(void), (*draw)(void), (*press)(int, int, int, int), (*drag)(int, int), (*release)(int, int), (*key)(int, int, int), (*menus)(void), (*command)(int, int);
     bool (*close)(void), (*event)(const EventRecord *);
     void (*wheel)(int, int, int);

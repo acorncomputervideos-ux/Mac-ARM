@@ -1,4 +1,4 @@
-Christmas: fairy lights under the menu bar, and snow that falls behind your windows and settles on them
-Edwin has a hat for it, and leaves his footprints in the snow
-It comes by itself every December, once the clock is set: Special > Snow and Lights turns it off, or on at any time
-From 1.4: the Living Desktop, and Edwin brings you your mail. From 1.3: Glass, a smooth look, in Appearance
+Drag the corner of a window to make it another size: nearly every program can now, and the box beside the title fills the screen
+Games on the whole screen: Command-F, or the new Window menu. Move the pointer to the very top for the menus
+In Patience, Send Cards Home is now Command-E
+From 1.5: Christmas, snow on your windows and Edwin's hat, each December

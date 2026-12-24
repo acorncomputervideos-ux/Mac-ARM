@@ -91,7 +91,7 @@ def resources(rf, r):
     import art
     import music
     import story
-    appres.standard(rf, r, NAME, CREATOR, "4.0",
+    appres.standard(rf, r, NAME, CREATOR, "4.1",
                     "London, 1926: Sir Hector Marchbanks has been shot in a locked study, and Mr. Anatole Tessel does not believe the clock.",
                     [("File", ["New Case…/N", "Open…/O", "-", "Save/S", "Save As…", "-", "Quit/Q"]),
                      ("Case", ["Notebook/B", "Deduction Board/D", "Show What Can Be Clicked/K", "-", "Slow Talk", "Normal Talk", "Quick Talk", "-", "Music/M", "Sounds", "Voices", "-", "Opening Titles", "The Parlour Game", "The Short Cases", "The Album", "What Has Been Said/R"])],

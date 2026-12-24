@@ -20,9 +20,15 @@ static const char *const tool_help[NTOOLS] = {
     "Shift keeps it level, upright or slanted.", "Click a colour in the picture. Option: the second colour.", "Shift makes a square.",
     "Shift makes a square.", "Shift makes a circle.", "Draw round a shape and it closes itself.",
     "Click, then type. Drag the words to move them; Esc drops them.", "Drag outwards for size, and round to turn it." };
-enum { W = 960, H = 660, PANEL = 92, VW = W - PANEL - 14, VH = 570, STRIP = VH + 14 };
+enum { W0 = 960, H0 = 660, PANEL = 92 };
+#define W (app->w)                      /* as the window is now (1.6) */
+#define H (app->h)
+#define VW (W - PANEL - 14)
+#define VH (H - 90)
+#define STRIP (VH + 14)
+#define PAL_Y (STRIP + 6)
 enum { TOOL_Y = 6, KIND_Y = 252, SIZE_Y = 302, MODE_Y = 354, MIRROR_Y = 384, STAMP_Y = 414, ZOOM_Y = 470 };
-enum { PAL_X = 96, PAL_Y = STRIP + 6, HUE_X = 384, HUE_W = 180, HUE_H = 42, PAT_X = 576 };
+enum { PAL_X = 96, HUE_X = 384, HUE_W = 180, HUE_H = 42, PAT_X = 576 };
 
 static int tool = T_BRUSH, kind = ROUND, size_i = 3, mode, mirror, stamp, pattern;
 static const uint8_t sizes[6] = { 1, 3, 6, 12, 26, 52 };
@@ -106,7 +112,7 @@ static void draw_view(void)
 {
     int vx = view_x(), vy = view_y(), w = MIN(VW, (dw - sx) * zoom), h = MIN(VH, (dh - sy) * zoom);
     uint32_t desk = __builtin_bswap32(0x74747e), shade = __builtin_bswap32(0x54545e);
-    static uint32_t row[VW];
+    static uint32_t row[APP_WIDE];
     for (int y = 0; y < VH; y++) {
         uint32_t *o = cv_px + y * W + PANEL;
         int py = y - vy;
@@ -1527,10 +1533,19 @@ static void wheel(int x, int y, int n)          /* the mouse's wheel (1.0) */
     app_dirty = true;
 }
 
+static void resized(void)
+{
+    keep_view();
+    ui_dirty = true;
+}
 int main(void)
 {
-    static struct app a = { "Paintbox", FOUR_CC('N', 'f', 'P', 'b'), W, H, 1, false, start, tick, draw, press, drag, release, key, menus, command,
+    static struct app a = { "Paintbox", FOUR_CC('N', 'f', 'P', 'b'), W0, H0, 1, false, start, tick, draw, press, drag, release, key, menus, command,
                             open_picture, closing };
     a.wheel = wheel;
+    a.fit = FIT_FLOW;
+    a.minw = 960;
+    a.minh = 600;
+    a.resized = resized;
     return app_run(&a);
 }

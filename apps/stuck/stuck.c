@@ -49,5 +49,6 @@ int main(void)
 {
     static struct app a = { "Stuck", FOUR_CC('N', 'f', 'S', 'k'), W, H, 0, false, start, NULL, draw, press, NULL, NULL,
                             key, NULL, command, NULL, NULL, button, NULL, NULL, { 0, 0, 0, 0 } };
+    a.fit = FIT_FIXED;
     return app_run(&a);
 }

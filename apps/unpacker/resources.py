@@ -15,4 +15,4 @@ def resources(rf, r):
                     "Unpacks .zip archives beside themselves. Double-click an archive in the Finder, or choose Open.",
                     [("File", ["Open…/O", "Close/W", "-", "Quit/Q"]),
                      ("Edit", ["(Undo/Z", "-", "(Cut/X", "(Copy/C", "(Paste/V"])],
-                    icons.unpacker_app(), (440, 150), 1024, docs=[(b"ZIP ", icons.unpacker_doc())], top=150)
+                    icons.unpacker_app(), (440, 150), 1024, docs=[(b"ZIP ", icons.unpacker_doc())], top=150, grow=False)

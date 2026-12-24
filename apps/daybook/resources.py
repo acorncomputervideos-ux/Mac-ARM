@@ -16,4 +16,4 @@ def resources(rf, r):
                     [("File", ["New Event/N", "Delete Event", "-", "Close/W", "-", "Quit/Q"]),
                      ("Edit", ["(Undo/Z", "-", "(Cut/X", "(Copy/C", "(Paste/V"]),
                      ("Go", ["Today/T", "Previous Month/[", "Next Month/]"])],
-                    icons.daybook_app(), (900, 600), 3072)
+                    icons.daybook_app(), (900, 600), 10240)

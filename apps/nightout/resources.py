@@ -90,7 +90,7 @@ def resources(rf, r):
     import art
     import levels
     import music
-    appres.standard(rf, r, NAME, CREATOR, "1.0",
+    appres.standard(rf, r, NAME, CREATOR, "1.1",
                     "A magpie has stolen Edwin's bell, and the chase is on across the rooftops of London. Fifteen levels, nine lives and one very cross cat.",
                     [("Game", ["Title", "The Street", "Begin Again/R", "-", "Pause", "How to Play\u2026", "Forget Everything", "-", "Quit/Q"]),
                      ("Edit", ["(Undo/Z", "-", "(Cut/X", "(Copy/C", "(Paste/V"]),

@@ -464,7 +464,7 @@ static void turn_to(int card, const char *effect)      /* the page canvas still 
             }
         }
         SetPort(app_win);
-        cv_show(&app_canvas, &r, &r);
+        app_copy(&r);
         while (TickCount() - t0 < 2) {
             EventRecord e;
             if (WaitNextEvent(updateMask, &e, 1, 0) && e.what == updateEvt) {

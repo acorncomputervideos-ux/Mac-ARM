@@ -14,7 +14,9 @@ enum { F_OPEN = 1, F_ABOUT = 3, F_QUIT = 5 };
 enum { E_COPY = 1, E_ALL, E_FIND = 4, E_NEXT, E_BEFORE };
 enum { V_WIDTH = 1, V_PAGE, V_REAL, V_LARGER = 5, V_SMALLER };
 enum { G_NEXT = 1, G_BEFORE, G_FIRST = 4, G_LAST, G_BACK = 7 };
-enum { W = 920, H = 700, TOP = 36, FOOT = 20, BAR = 15, GUTTER = 14 };
+enum { W0 = 920, H0 = 700, TOP = 36, FOOT = 20, BAR = 15, GUTTER = 14 };
+#define W (app->w)                      /* as the window is now (1.6) */
+#define H (app->h)
 enum { B_BEFORE = 1, B_NEXT, B_SMALL, B_LARGE, B_WIDTH, B_WHOLE, B_FIND };
 enum { KEPT = 8, HOLD = 26 << 20 };     /* pages kept drawn, and the most they may take */
 
@@ -895,9 +897,15 @@ static void wheel(int x, int y, int n)          /* the mouse's wheel (1.0) */
     app_dirty = true;
 }
 
+static void resized(void)
+{
+    app_put(B_FIND, W - 70, 7);
+    if (pd_npages)
+        set_zoom(zoom, fit);
+}
 int main(void)
 {
-    static struct app a = { .name = "Galley", .creator = FOUR_CC('N', 'f', 'G', 'y'), .w = W, .h = H, .period = 4, .start = start, .tick = tick, .draw = draw,
+    static struct app a = { .name = "Galley", .creator = FOUR_CC('N', 'f', 'G', 'y'), .w = W0, .h = H0, .fit = FIT_FLOW, .minw = 800, .minh = 400, .resized = resized, .period = 4, .start = start, .tick = tick, .draw = draw,
                             .press = press, .drag = drag, .release = release, .key = key, .menus = menus, .command = command, .open = open_file, .button = button };
     a.wheel = wheel;
     return app_run(&a);

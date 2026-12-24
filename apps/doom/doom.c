@@ -94,9 +94,7 @@ void port_show(const uint8_t *px, const uint32_t pal[256])
     }
     cv_use(&app_canvas);
     enlarge(px, pal, cv_px, W, W, H);
-    Rect r = { 0, 0, H, W };
-    SetPort(app_win);
-    cv_show(&app_canvas, &r, &r);
+    app_copy(0);
 }
 static void full(bool on)
 {
@@ -710,5 +708,6 @@ int main(void)
 {
     static struct app a = { "Ninefold Doom", FOUR_CC('N', 'f', 'D', 'm'), W, H, 1, true, start, tick, draw, press, NULL, NULL,
                             key, menus, command, bring, closing, button, on_event, NULL, { 0, 0, 0, 0 }, wheel };
+    a.own_full = true;
     return app_run(&a);
 }

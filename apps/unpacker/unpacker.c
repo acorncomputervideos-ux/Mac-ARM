@@ -164,5 +164,6 @@ int main(void)
 {
     static struct app a = { "Unpacker", FOUR_CC('N', 'f', 'Z', 'p'), W, H, 4, true, start, tick, draw, NULL, NULL, NULL,
                             NULL, NULL, command, open_spec, closing, button, NULL, NULL, { 0, 0, 0, 0 } };
+    a.fit = FIT_FIXED;
     return app_run(&a);
 }

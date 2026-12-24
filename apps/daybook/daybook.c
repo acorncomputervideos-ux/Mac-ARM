@@ -8,7 +8,12 @@
 #include "toolbox/agenda.h"
 
 enum { M_FILE = 129, M_EDIT = 130, M_GO = 131 };
-enum { W = 900, H = 600, SIDE = 300, GX = 14, GY = 78, CW = 82, CH = 84, X = W - SIDE, LISTY = 74, ROWH = 36, LISTN = 5, EDY = 280 };
+enum { W0 = 900, H0 = 600, SIDE = 300, GX = 14, GY = 78, LISTY = 74, ROWH = 36, LISTN = 5, EDY = 280 };
+#define W (app->w)                      /* as the window is now (1.6) */
+#define H (app->h)
+#define X (W - SIDE)
+#define CW ((X - 26) / 7)              /* a day */
+#define CH ((H - 96) / 6)
 enum { B_PREV = 1, B_TODAY, B_NEXT, B_NEW, B_DELETE, B_HM, B_HP, B_MM, B_MP, B_LM, B_LP, B_ALLDAY, B_REPEAT, B_REMIND };
 enum { MAXEV = 600 };
 static struct agenda_event ev[MAXEV];
@@ -444,10 +449,10 @@ static bool closing(void)
     return true;
 }
 
-static void start(void)
+static void buttons(void)
 {
-    static const struct { int id, kind, x, y, w; const char *label; } b[] = {
-        { B_PREV, B_PUSH, GX + 408, 18, 34, "<" }, { B_TODAY, B_PUSH, GX + 448, 18, 78, "Today" }, { B_NEXT, B_PUSH, GX + 532, 18, 40, ">" },
+    const struct { int id, kind, x, y, w; const char *label; } b[] = {
+        { B_PREV, B_PUSH, X - 178, 18, 34, "<" }, { B_TODAY, B_PUSH, X - 138, 18, 78, "Today" }, { B_NEXT, B_PUSH, X - 54, 18, 40, ">" },
         { B_NEW, B_PUSH, W - 116, H - 36, 100, "New Event" }, { B_DELETE, B_PUSH, W - 224, H - 36, 100, "Delete" },
         { B_HM, B_PUSH, X + 66, EDY + 60, 22, "-" }, { B_HP, B_PUSH, X + 92, EDY + 60, 22, "+" },
         { B_MM, B_PUSH, X + 206, EDY + 60, 22, "-" }, { B_MP, B_PUSH, X + 232, EDY + 60, 22, "+" },
@@ -456,7 +461,14 @@ static void start(void)
         { B_REPEAT, B_PUSH, X + 66, EDY + 150, 188, "" }, { B_REMIND, B_PUSH, X + 66, EDY + 180, 188, "" },
     };
     for (unsigned i = 0; i < ARRAY_SIZE(b); i++)
-        app_add_button(b[i].id, b[i].kind, b[i].x, b[i].y, b[i].w, 22, b[i].label);
+        if (app_nbuttons < (int)ARRAY_SIZE(b))
+            app_add_button(b[i].id, b[i].kind, b[i].x, b[i].y, b[i].w, 22, b[i].label);
+        else                            /* the window has another size */
+            app_put(b[i].id, b[i].x, b[i].y);
+}
+static void start(void)
+{
+    buttons();
     h24 = NFClock24();
     load();
     uint32_t now = NFClockNow();
@@ -466,7 +478,11 @@ static void start(void)
 
 int main(void)
 {
-    static struct app a = { "Daybook", FOUR_CC('N', 'f', 'D', 'b'), W, H, 30, true, start, tick, draw, press, NULL, NULL,
+    static struct app a = { "Daybook", FOUR_CC('N', 'f', 'D', 'b'), W0, H0, 30, true, start, tick, draw, press, NULL, NULL,
                             key, menus, command, NULL, closing, button, NULL, NULL, { 0, 0, 0, 0 } };
+    a.fit = FIT_FLOW;
+    a.minw = 830;
+    a.minh = 560;
+    a.resized = buttons;
     return app_run(&a);
 }

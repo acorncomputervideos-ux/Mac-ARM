@@ -8,6 +8,7 @@
  * of strokes on update events.
  */
 #include "ninefold.h"
+#include "../common/grow.h"
 
 enum { MBAR_ID = 128, WIND_ID = 128, ALRT_ABOUT = 128 };
 enum { M_APPLE = 128, M_FILE = 129, M_EDIT = 130, M_PEN = 131 };
@@ -192,6 +193,11 @@ static void mouse_down(const EventRecord *e)
         DragWindow(w, e->where, &limit);
         break;
     }
+    case inGrow:
+    case inZoomIn:
+    case inZoomOut:
+        grow_window(w, part, e->where, 160, 100);
+        break;
     case inGoAway:
         if (TrackGoAway(w, e->where))
             close_window(w);
@@ -213,6 +219,7 @@ static void update(WindowPtr w)
     GetPortRect(&r);
     EraseRect(&r);
     draw_strokes(w);
+    DrawGrowIcon(w);
     EndUpdate(w);
 }
 

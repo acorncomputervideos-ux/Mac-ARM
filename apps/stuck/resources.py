@@ -12,4 +12,4 @@ NAME = "Stuck"
 
 def resources(rf, r):
     appres.standard(rf, r, NAME, CREATOR, "1.0", "Stops answering on purpose, for trying Force Quit.",
-                    [("File", ["Quit/Q"])], icons.gauges_app(), (420, 170), 2560)
+                    [("File", ["Quit/Q"])], icons.gauges_app(), (420, 170), 2560, grow=False)

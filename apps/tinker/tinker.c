@@ -17,8 +17,14 @@
 #include "apps/tinker/player.c"
 #include "apps/tinker/appfile.c"
 
-enum { W = 980, H = 660, TOP = 40, FOOT = H - 22, PANEL = 222, PX = W - PANEL, LEFT = 112 };
-enum { OX = LEFT + 14, OY = TOP + 34, MAXW = PX - OX - 14, MAXH = FOOT - OY - 14 };    /* the window being made */
+enum { W0 = 980, H0 = 660, TOP = 40, PANEL = 222, LEFT = 112 };
+#define W (app->w)                      /* as the window is now (1.6) */
+#define H (app->h)
+#define FOOT (H - 22)
+#define PX (W - PANEL)
+enum { OX = LEFT + 14, OY = TOP + 34 };    /* the window being made */
+#define MAXW (W0 - PANEL - OX - 14)    /* what is made has the same limits in a window of any size */
+#define MAXH (H0 - 22 - OY - 14)
 enum { M_FILE = 129, M_EDIT, M_SHOW, M_THING, M_EXAMPLES };
 enum { F_NEW = 1, F_OPEN, F_SAVE = 4, F_SAVEAS, F_APP = 7, F_QUIT = 9 };
 enum { E_UNDO = 1, E_REDO, E_CUT = 4, E_COPY, E_PASTE, E_DELETE, E_ALL, E_DUP = 10, E_FIND = 12, E_MORE, E_TIDY = 15 };
@@ -583,7 +589,8 @@ static void draw_design(void)
 }
 
 /* ---- painting: the code ---- */
-enum { GUTTER = 46, OUTH = 92, CODE_H = FOOT - TOP - OUTH, ROW = 16 };
+enum { GUTTER = 46, OUTH = 92, ROW = 16 };
+#define CODE_H (FOOT - TOP - OUTH)
 static int mono;                        /* a letter's width */
 static int topic, word_now = -1, words_top;
 static int code_rows(void) { return (CODE_H - 6) / ROW; }
@@ -821,7 +828,8 @@ static void dot_show(int x, int y)
     if (x >= 0 && y >= 0 && x < P.pic[pic_now].w && y < P.pic[pic_now].h)
         cell(x, y, pic_colour);
 }
-enum { PLIST_ROW = 46, PLIST_N = (FOOT - TOP - 80) / PLIST_ROW };
+enum { PLIST_ROW = 46 };
+#define PLIST_N ((FOOT - TOP - 80) / PLIST_ROW)
 static int plist_top;
 static void draw_pics(void)
 {
@@ -2495,7 +2503,7 @@ static void start(void)
 }
 
 static struct app me = {
-    .name = "Tinker", .creator = FOUR_CC('N', 'f', 'T', 'k'), .w = W, .h = H, .period = 1, .background = true, .start = start, .tick = tick, .draw = draw,
+    .name = "Tinker", .creator = FOUR_CC('N', 'f', 'T', 'k'), .w = W0, .h = H0, .fit = FIT_FLOW, .minw = W0, .minh = H0, .resized = layout, .period = 1, .background = true, .start = start, .tick = tick, .draw = draw,
     .press = press, .drag = drag, .release = release, .key = key, .menus = menus, .command = command, .open = open_spec, .close = close_all,
     .button = button, .event = event, .wheel = wheel,
 };

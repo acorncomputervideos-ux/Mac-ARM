@@ -25,7 +25,7 @@ def resources(rf, r):
                      ("Look", ["Plain", "1,000", "1,000.00", "£1,000.00", "$1,000.00", "€1,000.00", "100%", "-", "Bold/B", "-", "Left",
                                "Middle", "Right", "-", "No Colour", "Yellow", "Green", "Blue", "Pink", "Orange", "Purple", "Grey"]),
                      ("Chart", ["Bars", "Lines", "Pie", "-", "No Chart"])],
-                    icons.ledger_app(), (900, 620), 6144, docs=[(b"NfLD", icons.ledger_document())])
+                    icons.ledger_app(), (900, 620), 12800, docs=[(b"NfLD", icons.ledger_document())])
     rf.add(b"DITL", 129, r.ditl_res([(r.BUTTON, (90, 300, 110, 380), "OK"), (r.STATTEXT | r.DISABLED, (10, 74, 80, 384), "^0")]))
     rf.add(b"ALRT", 129, r.alrt_res(122, 400, 129))
     rf.add(b"DITL", 130, r.ditl_res([(r.BUTTON, (70, 300, 90, 380), "Save"), (r.BUTTON, (70, 206, 90, 286), "Cancel"),

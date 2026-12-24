@@ -20,6 +20,7 @@
  * ('NfCo'/'note', waiting for the reply), which shows it.
  */
 #include "ninefold.h"
+#include "../common/grow.h"
 
 enum { MBAR_ID = 128, WIND_ID = 128, ALRT_ABOUT = 128, ALRT_SAVE = 129, ALRT_SENT = 130 };
 enum { SAVE_SAVE = 1, SAVE_CANCEL = 2, SAVE_DONT = 3 };
@@ -682,6 +683,21 @@ static void mouse_down(const EventRecord *e)
         DragWindow(w, e->where, &limit);
         break;
     }
+    case inGrow:
+    case inZoomIn:
+    case inZoomOut:
+        if (grow_window(w, part, e->where, 200, 100)) {
+            TEHandle te = te_of(w);
+            Rect r;
+            text_rect(&r);
+            for (int k = 0; k < 2; k++) {
+                uint32_t at = deref(te) + (k ? teViewRect : teDestRect);
+                wr16(at, (uint16_t)r.top), wr16(at + 2, (uint16_t)r.left);
+                wr16(at + 4, (uint16_t)r.bottom), wr16(at + 6, (uint16_t)r.right);
+            }
+            TECalText(te);
+        }
+        break;
     case inGoAway:
         if (TrackGoAway(w, e->where))
             close_note(w, false);
@@ -731,6 +747,7 @@ static void update(WindowPtr w)
     GetPortRect(&r);
     EraseRect(&r);
     TEUpdate(&r, te_of(w));
+    DrawGrowIcon(w);
     EndUpdate(w);
 }
 

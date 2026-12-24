@@ -7,7 +7,10 @@
  */
 #include "apps/common/app.h"
 
-enum { W = 500, H = 340, ROW = 34, TOP = 66, ROWS = 6, MAXI = 60 };
+enum { W0 = 500, H0 = 340, ROW = 34, TOP = 66, MAXI = 60 };
+#define W (app->w)                      /* as the window is now (1.6) */
+#define H (app->h)
+#define ROWS ((H - 136) / ROW)
 enum { B_INSTALL = 1, B_CANCEL, B_OPEN, B_DONE, B_CHOOSE, B_REMOVE, B_LAUNCH, B_LIST };
 static enum { LIST, ASK, WORK, OVER, WRONG } view;
 static NFPackageInfo pk;                /* the one shown */
@@ -403,7 +406,7 @@ static void start(void) { show(LIST); }
 
 int main(void)
 {
-    static struct app a = { .name = "Installer", .creator = FOUR_CC('N', 'f', 'I', 'n'), .w = W, .h = H, .period = 5, .background = true,
+    static struct app a = { .name = "Installer", .creator = FOUR_CC('N', 'f', 'I', 'n'), .w = W0, .h = H0, .fit = FIT_FLOW, .minw = 500, .minh = 340, .resized = buttons, .period = 5, .background = true,
                             .start = start, .tick = tick, .draw = draw, .press = press, .key = key, .command = command,
                             .open = open_spec, .close = closing, .button = button, .wheel = wheel };
     return app_run(&a);

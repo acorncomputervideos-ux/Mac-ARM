@@ -345,7 +345,7 @@ static bool event(const EventRecord *e)         /* full screen has a window of i
 
 int main(void)
 {
-    static struct app a = { .name = "Green Baize", .creator = FOUR_CC('N', 'f', 'G', 'B'), .w = W, .h = H, .period = 1, .background = true,  .start = start, .tick = tick,
+    static struct app a = { .name = "Green Baize", .creator = FOUR_CC('N', 'f', 'G', 'B'), .w = W, .h = H, .own_full = true, .period = 1, .background = true,  .start = start, .tick = tick,
                             .draw = play_draw, .press = press, .drag = play_drag, .release = play_release, .key = key, .menus = menus, .command = command, .close = closing,
                             .wheel = wheel, .event = event };
     return app_run(&a);

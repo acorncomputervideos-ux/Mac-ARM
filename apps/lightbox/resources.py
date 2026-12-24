@@ -18,4 +18,4 @@ def resources(rf, r):
                      ("Edit", ["(Undo/Z", "-", "(Cut/X", "(Copy/C", "(Paste/V"]),
                      ("View", ["Next Picture", "Previous Picture", "-", "Bigger/+", "Smaller/-", "Actual Size/1",
                                "Fit in Window/0", "-", "Turn/R", "-", "Slideshow/L"])],
-                    icons.lightbox_app(), (900, 640), 12288)
+                    icons.lightbox_app(), (900, 640), 18432)

@@ -11,14 +11,13 @@
  *
  * The field is a 320 x 160 grid of materials (air, earth, rock, brick),
  * drawn at twice the size: each frame it goes into a 32-bit PixMap with
- * the walkers over it, and CopyBits puts that in the window. The game
+ * the walkers over it, and CopyBits puts that in the picture that app.h
+ * shows in the window (of any size, or the whole screen). The game
  * steps 15 times a second (every 4 ticks).
  */
-#include "ninefold.h"
+#include "../common/app.h"
 
-enum { MBAR_ID = 128, WIND_ID = 128, ALRT_ABOUT = 128 };
-enum { M_APPLE = 128, M_GAME = 129, M_EDIT = 130, M_LEVEL = 131 };
-enum { I_ABOUT = 1 };
+enum { M_GAME = 129, M_EDIT = 130, M_LEVEL = 131 };
 enum { I_RESTART = 1, I_PAUSE = 2, I_FASTER = 4, I_SLOWER = 5, I_ALLGO = 7, I_QUIT = 9 };
 
 enum { FW = 320, FH = 160, SCALE = 2, PANEL = 64, WW = FW * SCALE, WH = FH * SCALE + PANEL };
@@ -27,8 +26,7 @@ enum { MAXW = 60, NSKILLS = 5 };
 enum { SK_BROLLY, SK_STOPPER, SK_BUILDER, SK_TUNNEL, SK_DIGGER };
 static const char *const skill_name[NSKILLS] = { "Brolly", "Stopper", "Builder", "Tunneller", "Digger" };
 
-static WindowPtr win;
-static bool quitting, paused;
+static bool paused;
 static SndChannelPtr chan;
 
 /* ---- the field ---- */
@@ -777,7 +775,7 @@ static void draw_banner(void)
 
 static void draw_all(void)
 {
-    SetPort(win);
+    SetPort(app_canvas.gw);
     if (intro > 0 || level_over) {
         if (!still_drawn) {
             draw_field();
@@ -793,7 +791,6 @@ static void draw_all(void)
 /* ---- playing ---- */
 static void click(Point where)
 {
-    GlobalToLocal(&where);
     if (level_over) {
         set_level(saved >= levels[lvl].need && lvl + 1 < NLEVELS ? lvl + 1 : lvl);
         frame = 0;
@@ -874,10 +871,6 @@ static void do_command(int32_t mc)
 {
     int menu = (int)(mc >> 16), item = (int)(mc & 0xffff);
     switch (menu) {
-    case M_APPLE:
-        if (item == I_ABOUT)
-            Alert(ALRT_ABOUT, NULL);
-        break;
     case M_GAME:
         if (item == I_RESTART)
             set_level(lvl), frame = 0;
@@ -896,14 +889,13 @@ static void do_command(int32_t mc)
                     lost++;
                 }
         } else if (item == I_QUIT)
-            quitting = true;
+            app_quit = true;
         break;
     case M_LEVEL:
         if (item >= 1 && item <= NLEVELS)
             set_level(item - 1), frame = 0;
         break;
     }
-    HiliteMenu(0);
 }
 
 static void key(char ch)
@@ -918,106 +910,46 @@ static void key(char ch)
         do_command((int32_t)M_GAME << 16 | I_SLOWER);
 }
 
-static void mouse_down(const EventRecord *e)
+static void tick_all(void)
 {
-    WindowPtr wp;
-    int part = FindWindow(e->where, &wp);
-    switch (part) {
-    case inMenuBar:
-        update_menus();
-        do_command(MenuSelect(e->where));
-        break;
-    case inDrag: {
-        Rect limit = { 24, 4, 764, 1020 };
-        DragWindow(wp, e->where, &limit);
-        break;
-    }
-    case inGoAway:
-        if (TrackGoAway(wp, e->where))
-            quitting = true;
-        break;
-    case inContent:
-        if (wp != FrontWindow())
-            SelectWindow(wp);
-        else
-            click(e->where);
-        break;
-    }
+    if (!paused && app_win == FrontWindow())
+        tick();
+    app_dirty = true;
 }
-
-static OSErr do_quit(const AppleEvent *ev, AppleEvent *reply, int32_t refcon)
+static void press(int x, int y, int clicks, int mods)
 {
-    (void)ev, (void)reply, (void)refcon;
-    quitting = true;
-    return noErr;
+    (void)clicks, (void)mods;
+    click((Point){ (int16_t)y, (int16_t)x });
+    app_dirty = true;
 }
-
-int main(void)
+static void on_key(int ch, int vk, int mods)
 {
-    Handle mbar = GetNewMBar(MBAR_ID);
-    if (!mbar)
-        return 1;
-    SetMenuBar(mbar);
-    DrawMenuBar();
-    InitCursor();
-    AEInstallEventHandler(kCoreEventClass, kAEQuitApplication, do_quit, 0, false);
+    (void)vk, (void)mods;
+    key((char)ch);
+}
+static void command(int menu, int item) { do_command((int32_t)menu << 16 | item); }
+static void start(void)
+{
     field_pm = NewPixMap32(FW, FH);
-    if (!field_pm)
-        return 1;
+    if (!field_pm) {
+        app_quit = true;
+        return;
+    }
     field_px = Gn(rd32(rd32(field_pm)), FW * FH * 4);
-    win = GetNewCWindow(WIND_ID, 0, kFirstWindowOfClass);
-    if (!win)
-        return 1;
-    SetPort(win);
-    ShowWindow(win);
-    SelectWindow(win);
     if (SndNewChannel(&chan, squareWaveSynth, 0, 0) != noErr)
         chan = 0;
     load_best();
     set_level(0);
+}
 
-    uint32_t last = TickCount();
-    while (!quitting) {
-        EventRecord e;
-        bool ev = WaitNextEvent(everyEvent, &e, 1, 0);
-        uint32_t now = TickCount();
-        if (now - last >= 4) {
-            last = now;
-            if (!paused && win == FrontWindow())
-                tick();
-            draw_all();
-        }
-        if (!ev)
-            continue;
-        switch (e.what) {
-        case mouseDown:
-            mouse_down(&e);
-            break;
-        case keyDown:
-        case autoKey:
-            if (e.modifiers & cmdKey) {
-                update_menus();
-                do_command(MenuKey((int16_t)(e.message & charCodeMask)));
-            } else {
-                key((char)(e.message & charCodeMask));
-            }
-            break;
-        case updateEvt:
-            SetPort(win);
-            BeginUpdate(win);
-            still_drawn = false;
-            panel_sig[0] = 0;
-            draw_all();
-            EndUpdate(win);
-            break;
-        case kHighLevelEvent:
-            AEProcessAppleEvent(&e);
-            break;
-        }
-    }
+int main(void)
+{
+    static struct app a = { .name = "Waddlers", .creator = FOUR_CC('N', 'f', 'W', 'd'), .w = WW, .h = WH, .period = 4, .background = true,
+                            .start = start, .tick = tick_all, .draw = draw_all, .press = press, .key = on_key, .menus = update_menus, .command = command };
+    int r = app_run(&a);
     if (chan)
         SndDisposeChannel(chan, true);
-    DisposeWindow(win);
-    DisposePixMap32(field_pm);
-    return 0;
+    if (field_pm)
+        DisposePixMap32(field_pm);
+    return r;
 }

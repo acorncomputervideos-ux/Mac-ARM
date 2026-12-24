@@ -22,7 +22,7 @@ def printer(t):                                 # line after line after line
 
 
 def resources(rf, r):
-    appres.standard(rf, r, NAME, CREATOR, "1.0",
+    appres.standard(rf, r, NAME, CREATOR, "1.1",
                     "A mystery inside an old computer, told in words. Type what you would like to do.",
                     [("Story", ["New Story/N", "-", "Keep This Place/S", "Go Back to the Kept Place/R", "-", "Hint/H", "Read Aloud", "-", "Quit/Q"]),
                      ("Edit", ["(Undo/Z", "-", "(Cut/X", "(Copy/C", "(Paste/V"])],

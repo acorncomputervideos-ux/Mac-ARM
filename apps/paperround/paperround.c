@@ -17,8 +17,13 @@
 #include "feed.h"
 #pragma clang diagnostic ignored "-Wunused-function"
 
-enum { W = 980, H = 680, TB = 46, FOOT = 22, SIDE = 196, SB = 14, LX = SIDE + 1, LW = 292, RX = LX + LW + 1, RW = W - RX, BODY = H - TB - FOOT, ROW = 62, SROW = 22 };
-enum { SEEN = BODY / ROW, SSEEN = (BODY - 8) / SROW };
+enum { W0 = 980, H0 = 680, TB = 46, FOOT = 22, SIDE = 196, SB = 14, LX = SIDE + 1, LW = 292, RX = LX + LW + 1, ROW = 62, SROW = 22 };
+#define W (app->w)                      /* as the window is now (1.6) */
+#define H (app->h)
+#define RW (W - RX)
+#define BODY (H - TB - FOOT)
+#define SEEN (BODY / ROW)
+#define SSEEN ((BODY - 8) / SROW)
 enum { MAX_P = 64, KEEP = 100, MAX_LIST = (MAX_P + 1) * KEEP * 2, SAVED = MAX_P };
 enum { BLACK = 0x1c1c26, DIM = 0x7a7e92, BLUE = 0x2f5fd0, PAPER = 0xfffdf7 };
 enum { ST_STAY = 8 };                   /* read just now: it stays among the unread ones until another list is chosen */
@@ -2303,10 +2308,31 @@ static void start(void)
     }
 }
 
+static void resized(void)
+{
+    static int was_w = W0;
+    struct canvas was = page;
+    if (cv_new(&page, RW - 14 - SB - 8, BODY)) {
+        NFDisposeGWorld(was.gw);
+    } else {
+        page = was;
+    }
+    cv_use(&app_canvas);
+    int32_t part = doc.height ? scroll * 1000 / doc.height : 0;
+    if (laid) {
+        lay_out();
+        scroll = MAX(MIN(doc.height * part / 1000, doc.height - page.h), 0);
+    }
+    if (sheet) {                        /* its buttons go with it */
+        for (int i = 0; i < app_nbuttons; i++)
+            app_buttons[i].x += W / 2 - was_w / 2;
+    }
+    was_w = W;
+}
 int main(void)
 {
     static struct app a = {
-        .name = "Paper Round", .creator = FOUR_CC('N', 'f', 'P', 'R'), .w = W, .h = H, .period = 1, .background = true,
+        .name = "Paper Round", .creator = FOUR_CC('N', 'f', 'P', 'R'), .w = W0, .h = H0, .fit = FIT_FLOW, .minw = 860, .minh = 480, .resized = resized, .period = 1, .background = true,
         .start = start, .tick = tick, .draw = draw, .press = press, .drag = drag, .release = release, .key = key, .menus = menus, .command = command,
         .button = button, .close = closing, .wheel = wheel, .open = read_list,
     };

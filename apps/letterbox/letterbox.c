@@ -15,7 +15,12 @@ enum { M_FILE = 129, M_EDIT = 130, M_LETTER = 131 };
 enum { I_WRITE = 1, I_GET = 2, I_KEEP = 4, I_ACCOUNT = 6, I_QUIT = 8 };
 enum { I_CUT = 3, I_COPY = 4, I_PASTE = 5, I_ALL = 6, I_FIND = 8, I_SPELL = 10 };
 enum { I_REPLY = 1, I_REPLYALL, I_FORWARD, I_UNREAD = 5, I_STAR, I_BIN = 8, I_OLDER = 10 };
-enum { W = 940, H = 650, BAR = 42, FOOT = 22, LW = 172, X = LW + 1, RW = W - X, LISTH = 220, ROW = 20, HEAD = 64, READY = BAR + LISTH + 1, CHIP = 24 };
+enum { W0 = 940, H0 = 650, BAR = 42, FOOT = 22, LW = 172, X = LW + 1, ROW = 20, HEAD = 64, CHIP = 24 };
+#define W (app->w)                      /* as the window is now (1.6) */
+#define H (app->h)
+#define RW (W - X)
+#define LISTH (220 + (H - H0) / 3)     /* a third of what is gained or lost */
+#define READY (BAR + LISTH + 1)
 enum { B_GET = 1, B_WRITE, B_REPLY, B_REPLYALL, B_FORWARD, B_BIN, B_SEND, B_ATTACH, B_LATER, B_THROW, B_DONE, B_KEEPPASS, B_COPYLINK, B_NOLINK, B_ACCOUNT, B_OLDER };
 enum { S_POST = 201, S_SENT = 202 };
 enum { V_MAIL, V_WRITE, V_ACCOUNT };
@@ -1455,9 +1460,16 @@ static void wheel(int x, int y, int n)          /* the mouse's wheel (1.0) */
         sh_scroll(sheet(), n * 3 * SH_LINE);
 }
 
+static void resized(void)
+{
+    writing.w = paper.w = RW;
+    sh_lay(&writing);
+    sh_lay(&paper);
+    list_top = MAX(0, MIN(list_top, rows - (LISTH - 20) / ROW));
+}
 int main(void)
 {
-    static struct app a = { .name = "Letterbox", .creator = FOUR_CC('N', 'f', 'L', 't'), .w = W, .h = H, .period = 2, .background = true,
+    static struct app a = { .name = "Letterbox", .creator = FOUR_CC('N', 'f', 'L', 't'), .w = W0, .h = H0, .fit = FIT_FLOW, .minw = 860, .minh = 480, .resized = resized, .period = 2, .background = true,
                             .start = start, .tick = tick, .draw = draw, .press = press, .drag = drag, .release = release, .key = key,
                             .menus = menus, .command = command, .close = close_up, .button = button };
     a.wheel = wheel;

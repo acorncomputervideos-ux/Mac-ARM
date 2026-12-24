@@ -72,7 +72,7 @@ class Box:
 
 def resources(rf, r):
     box = Box()
-    appres.standard(rf, r, NAME, CREATOR, "1.0",
+    appres.standard(rf, r, NAME, CREATOR, "1.1",
                     "A lava lamp, a snow globe to shake, and five steel balls to swing. Drag them about; click the lamp for another colour, and the key for a tune.",
                     [("File", ["Quit/Q"]),
                      ("Edit", ["(Undo/Z", "-", "(Cut/X", "(Copy/C", "(Paste/V"]),

@@ -76,7 +76,7 @@ def resources(rf, r):
     import tracks
     where = os.path.join(HERE, "..", "..", "build", "skirting")
     tracks.make(where)
-    appres.standard(rf, r, NAME, CREATOR, "1.0",
+    appres.standard(rf, r, NAME, CREATOR, "1.1",
                     "Eight very small cars, eight tracks round the house, and one cat. Race for the cup, against the clock, or two of you at one keyboard.",
                     [("Game", ["Title", "Begin Again/R", "-", "Pause", "How to Play\u2026", "Forget Everything", "-", "Quit/Q"]),
                      ("Edit", ["(Undo/Z", "-", "(Cut/X", "(Copy/C", "(Paste/V"]),

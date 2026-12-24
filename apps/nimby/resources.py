@@ -80,7 +80,7 @@ def coin(t):
 
 
 def resources(rf, r):
-    appres.standard(rf, r, NAME, CREATOR, "1.0",
+    appres.standard(rf, r, NAME, CREATOR, "1.1",
                     "A town to build: roads, homes, shops, works and power, the rates to set, and now and then a visitor.",
                     [("File", ["New Town…/N", "Open…/O", "-", "Save/S", "Save As…", "-", "Quit/Q"]),
                      ("Edit", ["Undo/Z"]),

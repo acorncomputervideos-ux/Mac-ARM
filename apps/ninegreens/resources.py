@@ -56,7 +56,7 @@ def cheer(t):
 
 
 def resources(rf, r):
-    appres.standard(rf, r, NAME, CREATOR, "1.0",
+    appres.standard(rf, r, NAME, CREATOR, "1.1",
                     "Miniature golf for one to four. Pull back from the ball and let go; the further, the harder.",
                     [("Game", ["New Round/N", "New Round for Two", "New Round for Three", "New Round for Four", "-",
                                "Give Up This Hole", "Sounds", "Forget the Best Round", "-", "Quit/Q"]),

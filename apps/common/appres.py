@@ -10,9 +10,9 @@ import icons  # noqa: E402
 import sounds  # noqa: E402
 
 
-def standard(rf, r, name, creator, version, about, menus, icon, size, heap_kb, snds=(), docs=(), top=None, left=None):
+def standard(rf, r, name, creator, version, about, menus, icon, size, heap_kb, snds=(), docs=(), top=None, left=None, grow=True):
     """menus: [(title, items)], IDs from 129. size: (width, height) of the
-    window. snds: [(id, function, seconds)]. docs: [(type, icon)]."""
+    window; it can be made another (app.h) unless not `grow`. snds: [(id, function, seconds)]. docs: [(type, icon)]."""
     rf.add(b"MENU", 128, r.menu_res(128, r.APPLE_TITLE, ["About %s…" % name]))
     ids = [128]
     for k, (title, items) in enumerate(menus):
@@ -22,7 +22,7 @@ def standard(rf, r, name, creator, version, about, menus, icon, size, heap_kb, s
     w, h = size
     top = max(44, (768 - h) // 2 - 10) if top is None else top
     left = (1024 - w) // 2 if left is None else left
-    rf.add(b"WIND", 128, r.wind_res(top, left, top + h, left + w, 4, name))
+    rf.add(b"WIND", 128, r.wind_res(top, left, top + h, left + w, 8 if grow else 4, name))
     rf.add(b"DITL", 128, r.ditl_res([
         (r.BUTTON, (120, 300, 140, 380), "OK"),
         (r.STATTEXT | r.DISABLED, (10, 74, 114, 384),

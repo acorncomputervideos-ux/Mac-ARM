@@ -12,7 +12,11 @@ enum { M_FILE = 129, M_EDIT = 130, M_FRIENDS = 131 };
 enum { I_SETTINGS = 1, I_CLEAR = 3, I_QUIT = 5 };
 enum { I_CUT = 3, I_COPY = 4, I_PASTE = 5, I_COPYLAST = 7 };
 enum { I_TWANG = 1, I_ALOUD = 2, I_NEW = 4, I_CHANGE = 5, I_FORGET = 6 };
-enum { W = 760, H = 520, LW = 214, ROW = 43, LISTY = 44, HEAD = 56, FOOT = 58, CX = LW + 1, CW = W - LW - 1, TOP = HEAD + 1, BOTTOM = H - FOOT };
+enum { W0 = 760, H0 = 520, LW = 214, ROW = 43, LISTY = 44, HEAD = 56, FOOT = 58, CX = LW + 1, TOP = HEAD + 1 };
+#define W (app->w)                      /* as the window is now (1.6) */
+#define H (app->h)
+#define CW (W - LW - 1)
+#define BOTTOM (H - FOOT)
 enum { MINE = 4, TINS = 6, NF = 1 + FR_COUNT + MINE, CHAT = 24000 };      /* friend 0: the model as itself */
 enum { S_SEND = 201, S_GOT = 202, S_TWANG = 203, S_ON = 204 };
 enum { B_SEND = 1, B_SET, B_DONE, B_TRY, B_NONE = 10, B_CLAUDE, B_OWN, B_OPUS = 20, B_SONNET, B_HAIKU, B_SAVE = 30, B_CANCEL, B_FACE = 40 };
@@ -1135,7 +1139,7 @@ static void wheel(int x, int y, int n)          /* the mouse's wheel (1.0) */
 
 int main(void)
 {
-    static struct app a = { .name = "Tin Cans", .creator = FOUR_CC('N', 'f', 'T', 'c'), .w = W, .h = H, .period = 2, .background = true,
+    static struct app a = { .name = "Tin Cans", .creator = FOUR_CC('N', 'f', 'T', 'c'), .w = W0, .h = H0, .fit = FIT_FLOW, .minw = 660, .minh = 520, .period = 2, .background = true,
                             .start = start, .tick = tick, .draw = draw, .press = press, .drag = drag, .release = release, .key = key,
                             .menus = menus, .command = command, .close = close_up, .button = button };
     a.wheel = wheel;

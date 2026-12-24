@@ -16,7 +16,7 @@ def resources(rf, r):
                     [("File", ["Close/W", "-", "Quit/Q"]),
                      ("Edit", ["(Undo/Z", "-", "(Cut/X", "(Copy/C", "(Paste/V"]),
                      ("Program", ["Bring to Front/B", "Quit Program", "Force Quit…", "-", "Show the System's Threads/T"])],
-                    icons.gauges_app(), (640, 560), 2560)
+                    icons.gauges_app(), (640, 560), 9728)
     rf.add(b"DITL", 129, r.ditl_res([(r.BUTTON, (84, 280, 104, 380), "Force Quit"), (r.BUTTON, (84, 182, 104, 262), "Cancel"),
                                      (r.STATTEXT | r.DISABLED, (10, 74, 74, 384), "^0")]))
     rf.add(b"ALRT", 129, r.alrt_res(116, 400, 129))

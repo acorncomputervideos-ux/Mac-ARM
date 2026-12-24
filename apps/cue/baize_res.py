@@ -13,7 +13,7 @@ NAME = "Green Baize"
 
 
 def resources(rf, r):
-    appres.standard(rf, r, NAME, CREATOR, "1.0", "Snooker and pool in three dimensions, against six people or a friend.",
+    appres.standard(rf, r, NAME, CREATOR, "1.1", "Snooker and pool in three dimensions, against six people or a friend.",
                     [("Game", ["New Game/N", "Give Up This Frame", "-", "See It Again/R", "-", "How to Play…", "-", "Quit/Q"]),
                      ("Edit", ["Take Back the Stroke/Z", "-", "(Cut/X", "(Copy/C", "(Paste/V"]),
                      ("View", ["Whole Screen/F", "-", "Behind the Ball/1", "From Above/2", "Across the Table/3", "-", "Lines to Aim By/L", "Sounds"]),

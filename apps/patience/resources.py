@@ -43,10 +43,10 @@ def fanfare(t):
 
 
 def resources(rf, r):
-    appres.standard(rf, r, NAME, CREATOR, "1.0",
+    appres.standard(rf, r, NAME, CREATOR, "1.1",
                     "The card game: build each suit from ace to king. Double-click a card to send it home, "
                     "press H for a hint.",
-                    [("Game", ["New Game/N", "Same Cards Again", "-", "Hint/H", "Send Cards Home/F", "-",
+                    [("Game", ["New Game/N", "Same Cards Again", "-", "Hint/H", "Send Cards Home/E", "-",
                                "Turn One Card", "Turn Three Cards", "-", "Sounds", "Scores…", "-", "Quit/Q"]),
                      ("Edit", ["Undo/Z", "-", "(Cut/X", "(Copy/C", "(Paste/V"]),
                      ("Cards", ["Nines", "Cats", "Tide", "Night Sky", "Tartan"])],

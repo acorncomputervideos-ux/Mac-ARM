@@ -481,11 +481,11 @@ into the kernel's copies. The earlier folded-strip logo (`tools/logo.py`,
 
 **The desktop pictures** are the Ninefold OS wallpaper collection, also
 from the project's owner ([art/wallpapers](art/wallpapers/README.md)):
-ten pictures, one for each Appearance theme, which change with it
+a picture for almost every Appearance theme, which changes with it
 ([docs/APPEARANCE.md](docs/APPEARANCE.md)). Ninefold reads them with a
 JPEG decoder of its own, and they fill the screen.
 
-![The Dusk theme and its picture](docs/media/ninefold-themes-dusk.png)
+![The Glass theme and the Appearance panel](docs/media/ninefold-themes-glass.png)
 
 **Web Browser** (0.49) is on the desktop, above the Bin. It is a small
 browser written for Ninefold, not a port of an existing one

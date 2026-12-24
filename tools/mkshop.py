@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Fill the shelf of Corner Shop: the folder shop/ (docs/SHOP.md). Original.
+"""Fill the shelf of Corner Shop: the project ninefold-shop, beside this one (docs/SHOP.md). Original.
 
     tools/mkshop.py [--put NAME.nfapp]... [--system Ninefold-Update.zip] [--date "24 December 2026"]
 
-What there is to say of each thing is in shop/shelf.toml; its version and
+What there is to say of each thing is in its shelf.toml; its version and
 what is new come from the package itself. --put puts a new package on the
-shelf in the old one's place. The list (shop/catalogue.txt) is then written
+shelf in the old one's place. The list (catalogue.txt) is then written
 again, with a higher number if anything in it has changed: that is all a
 Pi needs to see the update.
 """
@@ -69,9 +69,11 @@ def main():
     ap.add_argument("--put", action="append", default=[], metavar="FILE.nfapp")
     ap.add_argument("--system", metavar="UPDATE.zip")
     ap.add_argument("--date")
-    ap.add_argument("--shop", default=os.path.join(ROOT, "shop"), help="another shelf, to try things on")
+    ap.add_argument("--shop", default=os.path.join(ROOT, "..", "ninefold-shop"), help="another shelf, to try things on")
     a = ap.parse_args()
     SHOP, FILES = a.shop, os.path.join(a.shop, "files")
+    if not os.path.exists(os.path.join(SHOP, "shelf.toml")):
+        sys.exit("mkshop: no shelf at %s: clone ninefold-shop beside this project, or say --shop" % SHOP)
     os.makedirs(FILES, exist_ok=True)
     plan = tomllib.load(open(os.path.join(SHOP, "shelf.toml"), "rb"))
     known = {i["name"]: i for i in plan["item"]}
@@ -87,7 +89,7 @@ def main():
         data = open(p, "rb").read()
         l = listed(data, "Ninefold Application.txt")
         if l["name"] not in known:
-            sys.exit("mkshop: say something of %s in shop/shelf.toml first" % l["name"])
+            sys.exit("mkshop: say something of %s in shelf.toml first" % l["name"])
         if not l["notes"]:
             sys.exit("mkshop: %s doesn't say what is new" % p)
         s = slug(l["name"])
@@ -104,7 +106,7 @@ def main():
         pat = r"ninefold-([0-9.]+)-update\.zip" if system else re.escape(s) + r"-([0-9.]+)\.nfapp"
         have = [f for f in os.listdir(FILES) if re.fullmatch(pat, f)]
         if len(have) != 1 and not (system and not have):
-            sys.exit("mkshop: %d packages of %s in shop/files" % (len(have), i["name"]))
+            sys.exit("mkshop: %d packages of %s in files/" % (len(have), i["name"]))
         l = {"version": i.get("version"), "needs": "1.0", "by": "Indigo Computers", "notes": i.get("notes", [])}
         lines = []
         if have:

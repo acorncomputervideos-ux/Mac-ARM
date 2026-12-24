@@ -25,14 +25,13 @@
 
 static int64_t fetch_now(void) { return (int64_t)NFClockNow() - 2082844800; }
 
-/* Both are looked at, and the list with the higher number is the shop. */
+/* If there are several, the list with the highest number is the shop. */
 static const char *const places[] = {
-    "https://raw.githubusercontent.com/acorncomputervideos-ux/Mac-ARM/main/shop/",
-    "https://raw.githubusercontent.com/acorncomputervideos-ux/Mac-ARM/claude/gifted-curie-dwqv7n/shop/",
+    "https://raw.githubusercontent.com/acorncomputervideos-ux/ninefold-shop/main/",
 };
-enum { PLACES = 2 };
+enum { PLACES = 1 };
 
-enum { W = 760, H = 520, SIDE = 156, TOP = 62, FOOT = 40, ROW = 66, X0 = SIDE + 1, CW = W - X0, VIEW = H - TOP - FOOT, ROWS = VIEW / ROW };
+enum { W = 760, H = 520, SIDE = 156, TOP = 84, FOOT = 40, ROW = 66, X0 = SIDE + 1, CW = W - X0, VIEW = H - TOP - FOOT, ROWS = VIEW / ROW };
 enum { B_BACK = 1, B_STOP, B_AGAIN, B_ALL, B_MAIN, B_ROW = 100 };
 enum { Q_NONE, Q_WAITS, Q_FETCH, Q_CHECK, Q_PUT, Q_DONE, Q_WRONG };
 
@@ -575,24 +574,22 @@ static void icon(int i, int x, int y, int size)
     cv_centre(x + size / 2, y + size / 2 + 6, t, 0xffffff);
 }
 
-static void awning(void)                /* the shop's front */
+static void front(void)                 /* the shop and its street (front.py): 256 colours, then the pixels */
 {
-    enum { S = 38, N = W / S };
-    cv_rect(0, 0, W, TOP, 0xe9e2d3);
-    for (int y = 40; y < TOP; y++)      /* in its shade */
-        cv_rect(0, y, W, 1, cv_mix(0xb8ad98, 0xf1ebdf, (y - 40) * 256 / (TOP - 40)));
-    for (int i = 0; i < N; i++) {
-        uint32_t a = i & 1 ? 0xffffff : 0x5a50c8, b = i & 1 ? 0xd9d7ea : 0x332a92;
-        cv_disc(i * S + S / 2, 32, S / 2, b, cv_mix(b, 0x000000, 40));
-        for (int y = 0; y < 34; y++)
-            cv_rect(i * S, y, S, 1, cv_mix(a, b, y * 256 / 34));
+    static Handle h;
+    if (!h && (h = GetResource(FOUR_CC('N', 'f', 'P', 'i'), 128)) != 0)
+        HLock(h);
+    if (!h || GetHandleSize(h) < 768 + W * TOP) {
+        cv_rect(0, 0, W, TOP, 0x40306c);
+        return;
     }
-    cv_rect(0, 0, W, 2, 0x26206c);
-    cv_box(W / 2 - 104, 7, 208, 32, 6, 0x5a3a1c, 0x3a2410);
-    cv_box(W / 2 - 102, 9, 204, 28, 5, 0xf8e7b4, 0xe2c274);
-    cv_font(kFontSans, 18, bold);
-    cv_centre(W / 2, 30, "Corner Shop", 0x4a2c10);
-    cv_rect(0, TOP - 1, W, 1, 0x8a8272);
+    const uint8_t *p = Gn(rd32(h), 768 + W * TOP), *px = p + 768;
+    uint32_t colour[256];
+    for (int i = 0; i < 256; i++)
+        colour[i] = __builtin_bswap32((uint32_t)p[i * 3] << 16 | (uint32_t)p[i * 3 + 1] << 8 | p[i * 3 + 2]);
+    for (int y = 0; y < TOP; y++)
+        for (int x = 0; x < W; x++)
+            cv_px[y * cv->w + x] = colour[*px++];
 }
 
 static void side(void)
@@ -786,7 +783,7 @@ static void foot(void)
 static void draw(void)
 {
     cv_rect(0, 0, W, H, 0xffffff);
-    awning();
+    front();
     side();
     if (open_shop && shown >= 0) {
         draw_item();

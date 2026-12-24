@@ -42,10 +42,18 @@ doom: $(BUILD)/apps/NinefoldDoom doom-source
 	    --add "ports/freedoom/CREDITS.txt=$(DOOM_FILES)/Freedoom credits.txt" \
 	    --add "ports/freedoom/CREDITS-MUSIC.txt=$(DOOM_FILES)/Freedoom music credits.txt" \
 	    --add "$(BUILD)/doom-source.zip=$(DOOM_FILES)/Source code.zip"
-# The GPL wants the source to go with the program: all it is made from.
+# The GPL wants the source to go with the program: all it is made from. Of
+# Ninefold itself that is what any program needs to be built, headers and
+# the tools that pack it, and nothing of the system's own source.
+DOOM_INCLUDE := blockdev errors fat hfs kprintf mmio mutex percpu spinlock types vfs
+DOOM_TOOLBOX := aem controls dialogs eventmgr filemgr fonts kchr mactypes memory menus nf3d nfabi nfaevents nfapi nfdrag \
+    nffiles nfnet nfstore nfsys picture process quickdraw resource scrap sound speak spell textedit windows
+DOOM_TOOLS := mkapp mkrom mksystem rsrc macfile icons kchr sounds mkpackage zipsource
 doom-source:
-	python3 tools/zipsource.py $(BUILD)/doom-source.zip ports/doomgeneric/LICENSE ports/doomgeneric/README.md $(DOOM_SRC) apps/doom apps/common sdk \
-	    src/include src/toolbox $(wildcard tools/*.py) scripts/fetch-doom.sh tests/host/doom_engine.c tests/host/doom_check.sh tests/host/test_doom.c LICENSE docs/DOOM.md
+	rm -f $(BUILD)/doom-source.zip
+	python3 tools/zipsource.py $(BUILD)/doom-source.zip ports/doomgeneric/LICENSE ports/doomgeneric/README.md $(DOOM_SRC) apps/doom sdk \
+	    apps/common/app.h apps/common/canvas.h apps/common/appres.py $(DOOM_INCLUDE:%=src/include/%.h) $(DOOM_TOOLBOX:%=src/toolbox/%.h) \
+	    $(DOOM_TOOLS:%=tools/%.py) scripts/fetch-doom.sh tests/host/doom_engine.c tests/host/doom_check.sh tests/host/test_doom.c LICENSE docs/DOOM.md
 
 # The same engine and glue on this computer, with memory checking: every
 # level of both games, played at random for a while, in four parts at once.

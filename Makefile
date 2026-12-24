@@ -101,6 +101,7 @@ $(eval $(call nf_app,Unpacker,apps/unpacker/unpacker.c,apps/unpacker/resources.p
 $(eval $(call nf_app,Installer,apps/installer/installer.c,apps/installer/resources.py))
 $(eval $(call nf_app,CornerShop,apps/shop/shop.c,apps/shop/resources.py))
 $(BUILD)/apps/CornerShop.elf: apps/shop/shelf.h src/net/crypto.c apps/browser/core.c apps/browser/style.c apps/browser/cookies.c apps/browser/core.h apps/browser/fetch.h
+$(BUILD)/apps/CornerShop: apps/shop/front.py tools/edwin.py third_party/fonts/ninefold-outline-serif-bold.ttf
 $(eval $(call nf_app,NightFair,apps/nightfair/nightfair.c,apps/nightfair/resources.py))
 $(eval $(call nf_app,PaperWings,apps/paperwings/paperwings.c,apps/paperwings/resources.py))
 $(eval $(call nf_app,NineGreens,apps/ninegreens/ninegreens.c,apps/ninegreens/resources.py))
@@ -277,8 +278,8 @@ update: $(BUILD)/kernel8.img $(BUILD)/sd.img
 package: $(BUILD)/apps/$(APP)
 	python3 tools/mkpackage.py "$(BUILD)/$(call title,$(APP)) $(VER).nfapp" --name "$(call title,$(APP))" --version $(VER) $(if $(NEEDS),--needs $(NEEDS)) $(if $(NOTES),--notes $(NOTES)) --add $(BUILD)/apps/$(APP)="Applications/$(call title,$(APP))" --add $(BUILD)/apps/._$(APP)="Applications/._$(call title,$(APP))"
 
-# The same, onto the shelf of Corner Shop (docs/SHOP.md): once shop/ has been
-# committed and pushed, every Pi with the shop is offered it.
+# The same, onto the shelf of Corner Shop (docs/SHOP.md), the project ninefold-shop
+# beside this one: once that is committed and pushed, every Pi with the shop is offered it.
 #   make publish APP=Tessel VER=2.2 NOTES=file
 publish: package
 	python3 tools/mkshop.py --put "$(BUILD)/$(call title,$(APP)) $(VER).nfapp"
@@ -521,7 +522,7 @@ test: $(TEST_NEEDS)
 	python3 tests/host/test_fetch.py $(BUILD)/tests/test_fetch
 	@# Corner Shop's reader, on the real list and on damaged ones (AddressSanitizer + UBSan)
 	$(HOSTCC) -std=gnu11 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined -I. tests/host/test_shelf.c -o $(BUILD)/tests/test_shelf
-	$(BUILD)/tests/test_shelf shop/catalogue.txt
+	$(BUILD)/tests/test_shelf tests/data/shelf.txt
 	@# .zip archives made by Python and zip, unpacked and compared, then damaged (AddressSanitizer + UBSan)
 	$(HOSTCC) -std=gnu11 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined -Isrc/include -Isrc tests/host/test_zip.c src/media/zip.c src/media/inflate.c -o $(BUILD)/tests/test_zip
 	python3 tests/host/mk_zip_tests.py $(BUILD)/tests/zip $(BUILD)/tests/test_zip

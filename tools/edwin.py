@@ -293,4 +293,5 @@ def main(argv):
         f.write("static const char *const edwin[E_COUNT] = {\n%s\n};\n" % "\n".join(body))
 
 
-main(sys.argv)
+if __name__ == "__main__":
+    main(sys.argv)

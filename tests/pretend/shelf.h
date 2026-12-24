@@ -49,7 +49,7 @@ static void fetch_step(struct fetch *f)
             return;
         const char *p = f->url, *at = NULL;
         for (; *p; p++)
-            if (p[0] == '/' && p[1] == 's' && p[2] == 'h' && p[3] == 'o' && p[4] == 'p' && p[5] == '/')
+            if (p[0] == '/' && p[1] == 'm' && p[2] == 'a' && p[3] == 'i' && p[4] == 'n' && p[5] == '/')
                 at = p + 6;
         FSSpec s;
         char path[300];

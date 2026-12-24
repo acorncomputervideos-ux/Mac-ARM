@@ -1,7 +1,7 @@
 Ninefold Shelf 1
-issue 2
+issue 4
 date 24 December 2026
-sheet icons-030e993a.png
+sheet icons-0255f11b.png
 
 item Ninefold
 version 1.2
@@ -219,7 +219,7 @@ file tinker-1.0.nfapp 248201 5d1d12a8502838bfe7e482cb0e8d9f5469f5986e7344678bd2e
 * The same as comes with Ninefold 1.2: get it again here if you have thrown it away
 
 item Corner Shop
-version 1.0
+version 1.1
 shelf Applications
 by Indigo Computers
 needs 1.2
@@ -227,6 +227,6 @@ line This shop
 about Everything made for Ninefold in one place. New games and new versions of what you have appear here by themselves.
 icon 16
 opens Applications/Corner Shop
-file corner-shop-1.0.nfapp 44590 f79ef1555482c98a29ebca11b5138605dceba33fa887ec658460a6c1710c318b
-* The first Corner Shop
-* Games, applications and new versions, from the Internet
+file corner-shop-1.1.nfapp 62646 160dc07be2a5cbd21fc325c73acfe30fc8d29c6a600512b977ffeb98301f577e
+* A new shop front, in a street at dusk, and a new icon
+* The shelf has moved to a project of its own: this version looks there

@@ -26,7 +26,8 @@ struct play {
     int game, minute, half, added;
     struct side s[2];
     int8_t score[2], kicks[2], kicked;
-    bool neutral, quick;
+    bool neutral, quick, derby;
+    uint8_t weather;
     uint16_t gate;
     struct event ev[EVENTS]; int nev;
 };
@@ -90,6 +91,13 @@ static void f_weigh(struct play *g, int k)      /* the side's strength, from who
         d = d * (97 + lim((pace - lvl + 10) / 3, 0, 7)) / 100;
     if (k == 0 && !g->neutral)          /* at home */
         d = d * 107 / 100, m = m * 109 / 100, a = a * 109 / 100;
+    switch (g->weather) {               /* what the sky makes of it */
+    case WX_RAIN: m = s->style == 1 ? m * 97 / 100 : m; break;
+    case WX_POUR: case WX_SNOW: m = s->style == 1 ? m * 93 / 100 : s->style == 2 ? m * 104 / 100 : m * 98 / 100, a = a * 97 / 100; break;
+    case WX_WIND: a = s->style == 2 ? a * 94 / 100 : a * 99 / 100; break;
+    case WX_FOG: a = a * 98 / 100; break;
+    default: break;
+    }
     d = d * (100 + s->talk) / 100, m = m * (100 + s->talk) / 100, a = a * (100 + s->talk) / 100;
     s->def = MAX(d, 30), s->mid = MAX(m, 30), s->att = MAX(a, 30);
 }
@@ -343,13 +351,13 @@ static void f_think(struct play *g, int k)      /* a manager who is not the user
     if (b >= 0 && f_at(f_man(&s->p[b]), s->p[worst].role) * 10 > f_now(s, &s->p[worst]) - 90)
         f_come_on(g, k, worst, b);
 }
-static void f_tire(struct side *s)
+static void f_tire(struct side *s, int heavy)
 {
     for (int i = 0; i < s->n; i++) {
         struct player *p = &s->p[i];
         if (!f_on(p))
             continue;
-        int cost = p->role == R_GK ? 10 : 52 - f_man(p)->sk[STAM] * 28 / 100 + (s->style == 4 ? 9 : 0);
+        int cost = p->role == R_GK ? 10 : 52 - f_man(p)->sk[STAM] * 28 / 100 + (s->style == 4 ? 9 : 0) + heavy;
         p->puff = (int16_t)MAX(p->puff - cost / 10 - ((int)rnd(10) < cost % 10), 150);
     }
 }
@@ -387,7 +395,8 @@ static void f_minute(struct play *g)            /* a minute goes by; g->half is 
     g->minute++;
     if (g->minute % 5 == 0)
         f_weigh(g, 0), f_weigh(g, 1);
-    f_tire(&g->s[0]), f_tire(&g->s[1]);
+    int heavy = g->weather == WX_HOT ? 7 : g->weather == WX_POUR || g->weather == WX_SNOW ? 5 : 0;
+    f_tire(&g->s[0], heavy), f_tire(&g->s[1], heavy);
     int64_t h = g->s[0].mid + 200, a = g->s[1].mid + 200;
     h *= h, a *= a;
     int k = (int)rnd(1000) >= (int)(h * 1000 / (h + a));
@@ -398,7 +407,7 @@ static void f_minute(struct play *g)            /* a minute goes by; g->half is 
         odds = odds * (g->score[k] > g->score[!k] + 4 ? 2 : 3) / 4;       /* the game is won */
     if ((int)rnd(1000) < lim(odds, 20, 480))
         f_chance(g, k);
-    if (pc(13 + (g->s[!k].hard - 1) * 4))
+    if (pc(13 + (g->s[!k].hard - 1) * 4 + g->derby * 4))
         f_foul(g, !k);
     if (pc(5))
         f_foul(g, k);
@@ -441,6 +450,8 @@ static int f_gate(const struct game *g)         /* how many come: tens */
     n = n * pull[g->comp] / 100;
     n = n * (70 + h->mood * 6 / 10) / 100;
     n = n * lim(100 + (a->rep - h->rep) * 2, 85, 150) / 100;
+    if (x_derby(g->home, g->away))
+        n = n * 125 / 100;
     n = n * (93 + (int)rnd(15)) / 100;
     if (g->home == W.me && g->comp != C_FRIEND) {
         int fair = 5 + h->rep / 8;      /* pounds: what they think right */
@@ -490,6 +501,7 @@ static void f_start(struct play *g, int game, bool quick)
     const struct game *f = &W.game[game];
     memset(g, 0, sizeof *g);
     g->game = game, g->quick = quick, g->neutral = f->flags & G_NEUTRAL;
+    g->weather = (uint8_t)x_weather(f), g->derby = x_derby(f->home, f->away) && f->comp != C_FRIEND;
     g->added = (int)rnd(3), g->gate = (uint16_t)f_gate(f);
     bool rest = f->comp == C_SHIELD || f->comp == C_CHALL || f->comp == C_FRIEND;
     f_side(&g->s[0], f->home, rest), f_side(&g->s[1], f->away, rest);

@@ -1,4 +1,4 @@
-# Dunfermline Manager (0.992, version 2 in 1.0)
+# Dunfermline Manager (version 3)
 
 **Dunfermline Manager** (`apps/dunfermline`, creator `NfDf`) is a football
 manager's game set in the season of 1996-97, drawn as the last games for DOS
@@ -24,6 +24,7 @@ something happens. What you do in between is on the pages at the left:
 | Market, Staff | find and buy players, send the scout, hire coaches |
 | Money, Ground | tickets, the bank; stands, pitch, youth academy, shop |
 | Clubs, Manager | look at anybody; what the board thinks of you; other jobs |
+| Office | your assistant's advice, friendlies, a holiday; the next opponents; records; medals; the challenge that is on |
 
 The match is played by 22 men, a referee and two linesmen: passes, runs,
 tackles, fouls, cards, corners, free kicks with a wall, penalties and
@@ -43,6 +44,32 @@ Escape goes back.
 Players grow, tire, sulk, get hurt and booked, retire; boys come through; other
 clubs buy, sell and change their managers. A board that loses patience will
 dismiss you, and another club may ask for you. The records keep the last 40 seasons.
+
+## New in version 3
+
+- **The papers ask questions.** A reporter wants a word after a game, before a
+  derby, or because of the pies. Each question has three answers, and the squad,
+  the supporters, the board or a rival will have read them.
+- **A word with a player**, on his page: praise him, ask for more, promise him a
+  place (he will count the games) or fine him. What he makes of it depends on his
+  form, age and temper.
+- **The next opponents**: man for man, their shape, the one to watch, the weather,
+  and a plan from your assistant that one button puts into effect.
+- **Weather** that matters: rain, downpours, wind, snow, fog and heat, seen on the
+  pitch and heard in the commentary. A passing side dislikes mud.
+- **Derbies**, some ninety pairs of them: louder, fuller and rougher.
+- **Challenges** when a game begins: twelve points behind, the bank at the door,
+  no cheque book, a cup for Cowdenbeath, all the way up, the impossible double,
+  nights in Europe.
+- **Medals** (24) and the club's **records**: biggest win, largest crowd, longest
+  runs, and who has played and scored most for you.
+- **Lend your boys out** (mark one "For loan"), **arrange friendlies**, and see
+  players **called up** by their countries, sometimes to come home hurt.
+- **A holiday**: the assistant picks the team and plays the games.
+- Letters from supporters, and much more commentary.
+
+Games saved with version 2 open; their records and medals start empty. Version 2
+cannot open those of version 3.
 
 ## What is in it
 
@@ -75,8 +102,8 @@ dismiss you, and another club may ask for you. The records keep the last 40 seas
   and what the papers say. Coaches, scouts and later managers are made up.
 
 Simplified: one human manager; nobody goes down from the Conference or the Third
-Division; friendlies are arranged for you; work permits, agents and internationals
-are left out.
+Division; work permits and agents
+are left out; national teams play in midweek, off stage.
 
 ## Files
 

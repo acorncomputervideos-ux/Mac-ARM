@@ -4,13 +4,49 @@
  * played for the user, and two things a match must know: which clubs
  * cannot stand each other, and what the weather is doing.
  */
-static void x_fresh(void)
+static void x_fresh(void)                /* nothing has happened yet */
 {
     memset(&XT, 0, sizeof XT);
     memcpy(XT.magic, "DfX1", 4);
     for (int i = 0; i < WORDS; i++)
         XT.word[i].man = MEN;
     XT.needle_club = XT.press_club = XT.scen_club = FREE, XT.was_div = FREE;
+}
+
+/* ---- in a file ---- */
+static uint32_t x_sum(void)
+{
+    const uint8_t *b = (const uint8_t *)&XT;
+    uint32_t s = 2166136261u;
+    for (size_t i = 0; i < __builtin_offsetof(struct more, sum); i++)
+        s = (s ^ b[i]) * 16777619u;
+    return s;
+}
+static void x_seal(void) { XT.sum = x_sum(); }
+static bool x_sound(void)               /* what was read is whole, and points nowhere it should not */
+{
+    if (memcmp(XT.magic, "DfX1", 4) || XT.sum != x_sum() || XT.nown > OWNS || XT.scen > CHALLENGES || XT.scen_state > 3 || (XT.scen_club != FREE && XT.scen_club >= BRITISH))
+        return false;
+    int pool = (int)(fd_len - (fd_pool - (const char *)fd));
+    for (int i = 0; i < XT.nown; i++)
+        if (XT.own[i].first >= pool || XT.own[i].last >= pool)
+            return false;
+    for (int i = 0; i < WORDS; i++)
+        if (XT.word[i].man > MEN)
+            return false;
+    const struct best_game *b[3] = { &XT.win, &XT.loss, &XT.crowd };
+    for (int i = 0; i < 3; i++)
+        if (b[i]->h >= CLUBS || b[i]->a >= CLUBS || b[i]->comp >= COMPS)
+            return false;
+    return XT.needle_club == FREE || XT.needle_club < CLUBS;
+}
+static bool x_read(int got)             /* W has been read and is sound; got: bytes in all. A file from before has no more */
+{
+    if (got == (int)sizeof W) {
+        x_fresh();
+        return true;
+    }
+    return got == (int)sizeof all_ && x_sound();
 }
 
 /* ---- those who have played for the user ---- */

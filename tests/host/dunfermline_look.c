@@ -122,6 +122,10 @@ int main(int argc, char **argv)
                 if (see.screen == S_TEAM)
                     act(I_SET, 9);
             }
+        } else if (!strncmp(argv[i], "press", 5)) {      /* the papers ask that question */
+            XT.press = 0, x_question(atoi(argv[i] + 5) % QUESTIONS, f_squad[W.me][3], x_club("Celtic")), see.screen = S_NEWS, see.story = 0;
+        } else if (!strncmp(argv[i], "sky", 3)) {        /* that weather, in the match that is on */
+            live.weather = (uint8_t)(atoi(argv[i] + 3) % WEATHERS), field_new(&live);
         } else if (!strncmp(argv[i], "until", 5)) {     /* until a move of that kind has reached its end */
             for (int k = 0; k < 9000 && !(field_busy() && field.act[field.at].kind == atoi(argv[i] + 5) && field.t > 2); k++)
                 live_tick();

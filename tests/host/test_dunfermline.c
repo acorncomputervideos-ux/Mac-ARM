@@ -85,6 +85,33 @@ static void meddle(void)                /* whatever a user may do, at random */
         if (rand() % 90 == 0)
             m->flags ^= T_LISTED;
     }
+    /* and in the office */
+    if (XT.press)
+        for (int k = 0; k < NEWS_ && f_news_at(k); k++)
+            if (x_asked(f_news_at(k)) && rand() % 3)
+                x_reply(f_news_at(k), rand() % 3);
+    if (rand() % 3 == 0)
+        x_have_word(f_squad[W.me][rand() % f_nsquad[W.me]], rand() % SAYS);
+    if (rand() % 20 == 0)
+        x_friendly(rand() % 3);
+    if (rand() % 12 == 0)
+        W.man[f_squad[W.me][rand() % f_nsquad[W.me]]].flags |= T_LOANS;
+    char what[200];
+    int says = 0;
+    while (x_advice(says, what, sizeof what)) {
+        OK(what[0] && strlen(what) < 190, "advice %d", says);
+        says++;
+    }
+    OK(says && says < 20, "%d pieces of advice", says);
+    int g = f_next_game(W.me, W.slot);
+    if (g >= 0) {
+        struct plan p = x_plan(g);
+        OK(p.style < STYLES && p.bold < 3 && p.hard < 3 && p.why, "a plan");
+    }
+    struct line top[8];
+    int n = x_top(top, 8, rand() & 1);
+    for (int i = 1; i < n; i++)
+        OK(top[i].apps <= top[i - 1].apps || top[i].goals <= top[i - 1].goals, "in order");
     if (rand() % 9 == 0)
         W.team.shape = (uint8_t)(rand() % SHAPES), W.team.style = (uint8_t)(rand() % STYLES), W.team.bold = (uint8_t)(rand() % 3), W.team.hard = (uint8_t)(rand() % 3), W.team.trap = rand() & 1;
 }
@@ -120,6 +147,13 @@ int main(int argc, char **argv)
             if (c == 0 || c == 19 || c == 20 || c == 91 || c == 114 || c == 118 || c == 153)
                 printf("%d %s rep %d strength %d squad %d worth %d fans %d\n", year, club_[c].shortly, W.club[c].rep, f_strength(c), f_nsquad[c], W.club[c].money, W.club[c].fans * 10);
         while (W.year == year) {
+            if (rand() % 40 == 0 && W.me != FREE) {     /* away for a while: the assistant sees to it */
+                int was = W.slot, y0 = W.year;
+                x_holiday(4);
+                OK(W.year > y0 || (W.slot >= was && W.slot <= was + 4), "back at %d from %d", W.slot, was);
+                if (W.year > y0)
+                    break;
+            }
             meddle();
             int before = W.slot;
             f_others();
@@ -211,19 +245,56 @@ int main(int argc, char **argv)
                 look_over("later");
         }
         f_seal();
-        static struct world keep;
-        keep = W;
-        OK(f_sound(), "a game that cannot be read again");
-        OK(!memcmp(&keep, &W, sizeof W), "reading changed it");
+        static union { char b[sizeof all_]; } keep;
+        memcpy(&keep, &all_, sizeof all_);
+        OK(f_sound() && x_read(sizeof all_), "a game that cannot be read again");
+        OK(!memcmp(&keep, &all_, sizeof all_), "reading changed it");
         W.club[3].money ^= 1;
         OK(!f_sound(), "a spoilt file was taken");
-        W = keep;
+        memcpy(&all_, &keep, sizeof all_);
+        XT.run ^= 1;
+        OK(!x_read(sizeof all_), "a spoilt second half was taken");
+        OK(!x_read(sizeof W + 5), "half a file was taken");
+        OK(f_sound() && x_read(sizeof W) && !XT.run && !XT.nown, "one from before is not read");
+        memcpy(&all_, &keep, sizeof all_);
+        f_index();
     }
+    /* the challenges: each begins as its story says, and ends one way or the other */
+    printf("dunfermline: %d medals, %d of the hall, %d answers, %d lent, derbies %d-%d-%d, longest run %d\n", x_medal_count(), XT.nown, XT.answers, XT.lent, XT.derby[0], XT.derby[1], XT.derby[2], XT.run_best);
+    for (int i = 0; i < PAIRS; i++)
+        for (int k = 0; k < 2; k++)
+            OK(x_club(x_pairs[i][k]) < BRITISH, "no club is called %s", x_pairs[i][k]);
+    for (int c = seed % 2; c < CHALLENGES; c += 2) {
+        int club = x_club(x_challenge[c].club);
+        OK(club < BRITISH, "no club for %s", x_challenge[c].name);
+        f_new(seed + 77u * (unsigned)c, club, "Bert", "Tester");
+        x_challenge_on(c);
+        OK(XT.scen_state == 1, "%s is not on", x_challenge[c].name);
+        if (c == 0)
+            OK(f_points(&W.club[club].t) == -12, "no points gone");
+        if (c == 2) {
+            int t = 0, i = 0;
+            int32_t w;
+            W.fund = 50000000, W.club[club].money = 50000000;
+            while (W.man[i].club != 40)
+                i++;
+            OK(f_offer(i, 1000000, &t, &w) == D_MONEY, "a cheque was written");
+        }
+        for (int s = 0; s < SLOTS && XT.scen_state == 1; s++)
+            x_holiday(1);
+        if (x_challenge[c].years == 1)
+            OK(XT.scen_state > 1, "%s never ends", x_challenge[c].name);
+    }
+    int sky[WEATHERS] = { 0 };
+    for (int i = 0; i < W.ngames; i++)
+        sky[x_weather(&W.game[i])]++;
+    for (int i = 0; i < WEATHERS; i++)
+        OK(sky[i] > W.ngames / 200, "%s: %d of %d", x_weather_[i], sky[i], W.ngames);
     double g1 = (double)goals / games;
     OK(g1 > 2.2 && g1 < 3.1, "%.2f goals a game", g1);
     OK(home * 100 / games > 38 && home * 100 / games < 54, "home wins %ld%%", home * 100 / games);
     printf("dunfermline: %d seasons, %ld league games, %.2f goals, home %ld%%, drawn %ld%%, %ld cup games, %ld shoot-outs, most goals %ld; the user's %ld: %.2f booked, %.2f off, %.2f hurt; world %zu bytes\n", years, games, g1,
-           home * 100 / games, draws * 100 / games, cup_games, shoot, big, mine, (double)yellows / MAX(mine, 1), (double)reds / MAX(mine, 1), (double)hurts / MAX(mine, 1), sizeof W);
+           home * 100 / games, draws * 100 / games, cup_games, shoot, big, mine, (double)yellows / MAX(mine, 1), (double)reds / MAX(mine, 1), (double)hurts / MAX(mine, 1), sizeof all_);
     printf("dunfermline: %ld checks, %ld failed\n", checks, failed);
     return failed != 0;
 }

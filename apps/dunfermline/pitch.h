@@ -32,13 +32,14 @@ static struct {
     int party_side, frame, want, chaser[2], fouled, one_way, saved;
     uint16_t on[2];                     /* who has been seen to be on the pitch */
     struct kit kits[2], keeper[2];
-    int game, full, sky;                 /* of 100: how full the ground is */
+    int game, full, sky, wet;            /* full: of 100: how full the ground is; wet: how many drops */
+    bool wind;
     struct still_ past[STILLS]; int npast, goal_at;
     int replay, replay_end, wipe;       /* in halves of a still; 0: none */
     int camx, camy;                     /* in 16ths of a dot of the screen */
     bool camera_set;
 } field;
-enum { SKY_DAY, SKY_NIGHT, SKY_RAIN, SKY_SNOW };
+enum { SKY_DAY, SKY_NIGHT, SKY_RAIN, SKY_SNOW, SKY_FOG };
 static const int8_t f_sin[32] = { 0, 12, 24, 36, 45, 53, 59, 63, 64, 63, 59, 53, 45, 36, 24, 12, 0, -12, -24, -36, -45, -53, -59, -63, -64, -63, -59, -53, -45, -36, -24, -12 };
 
 static int way(int k) { return (k == 0) != field.ends ? 1 : -1; }       /* which way side k plays */
@@ -115,14 +116,14 @@ static void field_new(const struct play *g)
         if (near_(field.kits[0].c1, field.keeper[k].c1) > 4 || near_(field.kits[1].c1, field.keeper[k].c1) > 4)
             field.keeper[k].c1 = field.keeper[k].c2 = k ? 11 : 10;
     const struct game *f = &W.game[g->game];
-    int holds = f->flags & G_NEUTRAL ? 6000 : W.club[f->home].holds * 10, y, m, d, day = f_slot_day(f->slot), luck = (int)(speck(g->game + 17 * W.year, f->slot) % 100);
+    int holds = f->flags & G_NEUTRAL ? 6000 : W.club[f->home].holds * 10, day = f_slot_day(f->slot);
     field.full = lim(g->gate * 100 / MAX(holds, 1), 4, 100);
-    f_date(day, &y, &m, &d);
-    bool winter = m == 12 || m <= 2, wet = winter || m == 3 || m >= 10;         /* 1 January 1940 was a Monday */
-    field.sky = winter && luck < 11 ? SKY_SNOW : luck < (wet ? 42 : 15) ? SKY_RAIN : day % 7 < 5 ? SKY_NIGHT : SKY_DAY;
+    int wx = g->weather;                /* 1 January 1940 was a Monday */
+    field.sky = wx == WX_SNOW ? SKY_SNOW : wx == WX_RAIN || wx == WX_POUR ? SKY_RAIN : wx == WX_FOG ? SKY_FOG : day % 7 < 5 ? SKY_NIGHT : SKY_DAY;
+    field.wet = wx == WX_POUR ? 300 : 170, field.wind = wx == WX_WIND;
     line_up(g, vr(2));
 }
-static const char *weather(void) { return field.sky == SKY_SNOW ? "Snow" : field.sky == SKY_RAIN ? "Rain" : field.sky == SKY_NIGHT ? "A clear night" : "Dry"; }
+static const char *weather(const struct play *g) { return field.sky == SKY_NIGHT && g->weather == WX_FINE ? "A clear night" : x_weather_[g->weather % WEATHERS]; }
 static bool field_busy(void) { return field.at < field.nact; }
 static int somebody(const struct play *g, int k, int from, int to, int but)     /* on the pitch, with a role between those */
 {
@@ -1046,7 +1047,7 @@ static void draw_field(const struct play *g, int f, int u)      /* f of 256 of t
     if (field.sky == SKY_RAIN || field.sky == SKY_SNOW) {
         static int drop;
         drop++;
-        for (int i = 0; i < 170; i++) {
+        for (int i = 0; i < field.wet; i++) {
             unsigned p = speck(i, 77);
             int snow = field.sky == SKY_SNOW, sx = (int)(p % PW), sy = (int)((p >> 9) % VIEW_H);
             sy = VIEW_Y + (sy + drop * (snow ? 2 + (int)(p >> 28 & 1) : 15 + (int)(p >> 27 & 7))) % VIEW_H;
@@ -1059,6 +1060,21 @@ static void draw_field(const struct play *g, int f, int u)      /* f of 256 of t
                         scr[sy + j][sx - j / 5] = mix(scr[sy + j][sx - j / 5], 0xc8dcf0, 90);
         }
     }
+    if (field.sky == SKY_FOG)           /* thicker at the far side */
+        for (int j = 0; j < VIEW_H; j++) {
+            unsigned t = (unsigned)(150 - j * 90 / VIEW_H);
+            for (int i = 0; i < PW; i++)
+                if (((i >> 1) + (j >> 1)) & 1)
+                    scr[VIEW_Y + j][i] = mix(scr[VIEW_Y + j][i], 0xb4bece, t);
+                else
+                    scr[VIEW_Y + j][i] = mix(scr[VIEW_Y + j][i], 0x8c98ac, t * 3 / 4);
+        }
+    if (field.wind)                     /* what the wind has found: paper, leaves */
+        for (int i = 0; i < 9; i++) {
+            unsigned p = speck(i, 91);
+            int sx = (int)((p % PW + (unsigned)field.frame * (5 + (p >> 28 & 3))) % PW), sy = VIEW_Y + (int)((p >> 9) % (VIEW_H - 40)) + 20 + f_sin[(field.frame / 3 + i * 5) & 31] / 9;
+            fill(sx, sy, 5, 3, i % 3 ? BROWN : PAPER), fill(sx + 2, sy - 1 + (field.frame / 4 & 2), 4, 2, i % 3 ? BROWN2 : PAPER2);
+        }
     if (u == 3 && !field.replay) {      /* where everybody is */
         int mw = 150, mh = 54, mx = PW / 2 - mw / 2, my = VIEW_Y + VIEW_H - mh - 8;
         for (int j = my; j < my + mh; j++)

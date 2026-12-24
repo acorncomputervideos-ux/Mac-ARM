@@ -16,6 +16,15 @@ static const char *f_boss_name(const struct boss *b, char *t, int n)
     return t;
 }
 
+/* ---- office.h ---- */
+static void x_medal(int i);
+static bool x_no_cheques(void);
+static void x_new_club(void);
+static void x_after(struct play *p);
+static void x_week(void);
+static void x_evening(void);
+static void x_season(const struct champs *h, int div, int place);
+
 /* ---- moving house ---- */
 static void f_move(int i, int to, int32_t fee)
 {
@@ -87,7 +96,7 @@ static int f_offer(int i, int32_t fee, int *tries, int32_t *want)       /* tries
     int why = f_may_buy(i);
     if (why)
         return why;
-    if (fee > W.fund || fee > W.club[W.me].money + 50000)
+    if (fee > W.fund || (fee && x_no_cheques()) || fee > W.club[W.me].money + 50000)
         return D_MONEY;
     int32_t p = f_price(i);
     *want = p;
@@ -236,6 +245,8 @@ static int f_answer(struct ask *a, int say, int32_t want)      /* 0 no, 1 yes, 2
     f_move(i, by, fee);
     f_contract(i, f_wage(f_good(m), f_age(m)), 3);
     f_tell(N_SOLD, i, by, 0, fee, false);
+    if (fee >= 1000000)
+        x_medal(15);
     return D_YES;
 }
 
@@ -382,6 +393,8 @@ static void f_take_over(int c)          /* the user becomes the manager of club 
         if (W.jobs[k] == c)
             W.jobs[k] = FREE;
     W.me = (uint8_t)c, W.stage = 1;
+    if (old != c)
+        x_new_club();
     struct club *k = &W.club[c];
     int rep = k->rep;
     W.board = 60, W.warned = 0, W.weeks = 0, W.debt = 0, W.offer = FREE;
@@ -702,6 +715,7 @@ static void f_board(void)               /* what they think upstairs, each week *
         int c = W.me;
         W.me = FREE, W.stage = 2, W.rep = (uint8_t)MAX(W.rep - 5, 20);
         f_vacancy(c);
+        x_new_club();
     }
 }
 static void f_jobs(void)                /* who is sacked, who gets what */
@@ -860,6 +874,7 @@ static void f_season_over(void)
         if (p != 1)
             f_tell(N_STAYED, 0, W.me, p, d, false);
     }
+    int was_div = W.me != FREE ? W.club[W.me].div : FREE, was_place = W.me != FREE ? W.club[W.me].was : 0;
     /* who plays abroad next year */
     memset(W.neuro, 0, sizeof W.neuro);
     uint8_t *t = f_final[E1], *u = f_final[S1];
@@ -891,6 +906,7 @@ static void f_season_over(void)
     for (int d = S2; d < S4; d++)
         for (int i = 0; i < 2; i++)
             f_go_to(f_final[d][9 - i], d + 1), f_go_to(f_final[d + 1][i], d);
+    x_season(h, was_div, was_place);
     W.nchamps = (uint8_t)MIN(W.nchamps + 1, 39);
 }
 static void f_boys(int c, int n)        /* sign on from school */
@@ -1053,7 +1069,7 @@ static void f_season_begins(void)
 /* ---- a new game ---- */
 static void f_new(uint32_t seed, int me, const char *first, const char *last)
 {
-    memset(&W, 0, sizeof W);
+    memset(&W, 0, sizeof W), x_fresh();
     W.rng = seed ? seed : 1, W.year = 96, W.me = FREE, W.offer = FREE;
     ksnprintf(W.name[0], sizeof W.name[0], "%s", first), ksnprintf(W.name[1], sizeof W.name[1], "%s", last);
     memset(W.jobs, FREE, sizeof W.jobs), memset(W.champs, FREE, sizeof W.champs);
@@ -1190,6 +1206,7 @@ static void f_mine_done(struct play *g) /* the user's game is over */
                 f_tell(N_BANNED, p->man, W.me, p->off, m->ban, false);
         }
     }
+    x_after(g);
 }
 static void f_evening(void)             /* when the last whistle has gone: on to the next slot */
 {
@@ -1240,6 +1257,9 @@ static void f_evening(void)             /* when the last whistle has gone: on to
         if (W.asks[k].man < MEN && (W.man[W.asks[k].man].club != W.me || rnd(7) == 0))
             W.asks[k].man = MEN;
     f_tidy_team();
+    x_evening();
+    if (W.me != FREE && (W.slot & 1))
+        x_week();
     if (++W.slot < SLOTS)
         return;
     f_season_over();
@@ -1262,7 +1282,7 @@ static uint32_t f_sum(void)
         s = (s ^ b[i]) * 16777619u;
     return s;
 }
-static void f_seal(void) { memcpy(W.magic, "DfM2", 4), W.sum = f_sum(); }
+static void f_seal(void) { memcpy(W.magic, "DfM2", 4), W.sum = f_sum(), x_seal(); }
 static bool f_sound(void)               /* what was read is a game, whole */
 {
     if (memcmp(W.magic, "DfM2", 4) || W.sum != f_sum())

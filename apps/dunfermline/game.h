@@ -67,7 +67,8 @@ static const char *const f_comp[COMPS] = { "League", "FA Cup", "League Cup", "As
 /* ---- news: a kind and a few numbers; f_news says it in words ---- */
 enum { N_NONE, N_WELCOME, N_WON, N_DREW, N_LOST, N_HURT, N_BANNED, N_BID, N_BOUGHT, N_SOLD, N_WORLD_BUY, N_SACKED, N_HIRED, N_DRAW, N_CUP_OUT, N_CUP_WON, N_CUP_WINNER, N_CHAMPIONS, N_UP, N_DOWN, N_STAYED,
        N_BUILT, N_BOARD_BAD, N_BOARD_GOOD, N_FANS_BAD, N_YOU_SACKED, N_OFFER, N_CONTRACT, N_LEFT, N_RETIRED, N_YOUTH, N_SCOUTED, N_MONTH, N_YEAR_BOSS, N_POTY, N_DEBT, N_LOAN_BACK, N_UNHAPPY, N_BETTER,
-       N_NEWSEASON, N_SPONSOR, N_FIT, N_POSTPONED, N_EUROPE, N_NO_JOB, N_LOANED, N_RECORD, N_REFUSED, N_INTEREST, NEWS_KINDS };
+       N_NEWSEASON, N_SPONSOR, N_FIT, N_POSTPONED, N_EUROPE, N_NO_JOB, N_LOANED, N_RECORD, N_REFUSED, N_INTEREST,
+       N_PRESS, N_PROMISE, N_LENT, N_FRIENDLY, N_FIRST_CAP, N_CALLED, N_NATION, N_LETTER, N_MEDAL, N_CHALLENGE, NEWS_KINDS };
 struct news { uint8_t kind, slot, flags, club; uint16_t man, x; int32_t v; };  /* flags: 1 read, 2 wants an answer */
 
 /* ---- the user's club, beyond what every club has ---- */
@@ -87,7 +88,7 @@ struct past { uint8_t year, club, div, place, of, w, d, l; uint16_t cups; uint8_
 struct champs { uint8_t year, league[DIVS], cup[COMPS]; };
 struct ask { uint16_t man; uint8_t club, tries; int32_t fee; };         /* a bid for one of the user's */
 
-static struct world {
+struct world {
     char magic[4];
     uint32_t rng;
     uint8_t year, slot, me, stage;      /* year: after 1900, of its August; me: the user's club or FREE */
@@ -122,7 +123,11 @@ static struct world {
     uint8_t euro[3][16], neuro[3];      /* the British in Europe next season */
     uint16_t top_buy_man; int32_t top_buy; uint8_t top_buy_club, spare2[3];
     uint32_t sum;                       /* of all before it, in a file */
-} W;
+};
+#include "apps/dunfermline/keep.h"
+static struct { struct world w; struct more x; } all_;          /* a file is both, one after the other */
+#define W all_.w
+#define XT all_.x
 
 /* ---- what never changes: the blob ---- */
 static const uint8_t *fd, *fd_men, *fd_land, *fd_names;
@@ -235,10 +240,11 @@ static int f_good(const struct man *m) { return f_raw(m, f_main(m)); }
 static int f_avg(const struct man *m) { int n = m->apps + m->subs; return n ? (m->marks + n / 2) / n : 0; }     /* in tenths */
 static int f_line(int role) { return role == R_GK ? 0 : role <= R_DC ? 1 : role <= R_MC ? 2 : 3; }
 static bool f_able(const struct man *m) { return !m->hurt && !m->ban; }
+static int f_next(uint32_t *h, int n) { *h = *h * 1664525u + 1013904223u; return (int)((*h >> 12) % (unsigned)n); }
 static void f_make_skills(struct man *m, int good, int rate, uint32_t h)       /* rate: goals in 100 games, or 255 */
 {
     int role = 0;
-#define NEXT(n) (h = h * 1664525u + 1013904223u, (int)((h >> 12) % (n)))
+#define NEXT(n) f_next(&h, n)
     while (!(m->pos >> role & 1))
         role++;
     if (m->pos & 1 << R_FC)
@@ -258,7 +264,8 @@ static void f_make_skills(struct man *m, int good, int rate, uint32_t h)       /
             if (f_weight[role][k] >= 7)
                 m->sk[k] = (uint8_t)lim(m->sk[k] + by, 3, 99);
     }
-    m->temper = (uint8_t)(10 + NEXT(45) + NEXT(40)), m->steady = (uint8_t)(30 + NEXT(40) + NEXT(30)), m->glass = (uint8_t)(5 + NEXT(50) + NEXT(40));
+    int a = NEXT(45), b = NEXT(40), c = NEXT(40), d = NEXT(30), e = NEXT(50), f = NEXT(40);     /* one by one: every compiler makes the same man */
+    m->temper = (uint8_t)(10 + a + b), m->steady = (uint8_t)(30 + c + d), m->glass = (uint8_t)(5 + e + f);
 #undef NEXT
 }
 
@@ -314,6 +321,7 @@ static void f_index(void)
             f_squad[c][f_nsquad[c]++] = (uint16_t)i;
     }
 }
+static void x_left(int i);              /* extra.h */
 static int f_blank(void)
 {
     static int from;
@@ -326,6 +334,8 @@ static int f_blank(void)
     for (int i = 0; i < MEN; i++)
         if (W.man[i].club == FREE && (worst < 0 || f_good(&W.man[i]) < f_good(&W.man[worst])))
             worst = i;
+    if (worst >= 0)
+        x_left(worst);
     return worst;
 }
 static int f_nation(int c)
@@ -361,7 +371,7 @@ static int f_new_man(int c, int role, int good, int age, int nation)
     m->wage = (uint16_t)f_wage(f_good(m), age), m->until = (uint8_t)(W.year - 90 + 1 + (int)rnd(3)), m->joined = W.year;
     return i;
 }
-static void f_free(int i) { memset(&W.man[i], 0, sizeof(struct man)); }
+static void f_free(int i) { x_left(i), memset(&W.man[i], 0, sizeof(struct man)); }
 
 /* ---- news ---- */
 static void f_tell(int kind, int man, int club, int x, int32_t v, bool answer)
@@ -526,5 +536,7 @@ static void f_enter(struct row *h, struct row *a, int hg, int ag)
     h->f[0] = (uint8_t)(h->f[0] + hg), h->a[0] = (uint8_t)(h->a[0] + ag), a->f[1] = (uint8_t)(a->f[1] + ag), a->a[1] = (uint8_t)(a->a[1] + hg);
 }
 #include "apps/dunfermline/cups.h"
+#include "apps/dunfermline/extra.h"
 #include "apps/dunfermline/match.h"
 #include "apps/dunfermline/life.h"
+#include "apps/dunfermline/office.h"

@@ -56,7 +56,7 @@ static bool save(bool ask)
     if (see.screen == S_LIVE)           /* no going back to a match that has begun */
         live_skip(), go_on();
     f_seal();
-    OSErr e = app_write(&spec, &W, sizeof W, app->creator, FOUR_CC('N', 'f', 'D', 'S'));
+    OSErr e = app_write(&spec, &all_, sizeof all_, app->creator, FOUR_CC('N', 'f', 'D', 'S'));
     if (e) {
         say(e == dskFulErr ? "The disk is full: the game was not saved." : "The game could not be saved there.");
         return false;
@@ -78,18 +78,18 @@ static bool may_leave(void)
 }
 static void read_game(const FSSpec *s)
 {
-    static struct world was;
+    static __typeof__(all_) was;
     int16_t ref;
-    int32_t n = sizeof W;
+    int32_t n = sizeof all_;
     if (FSpOpenDF(s, fsRdPerm, &ref) != noErr) {
         say("That game could not be opened.");
         return;
     }
-    was = W;
-    OSErr e = FSRead(ref, &n, &W);
+    was = all_;
+    OSErr e = FSRead(ref, &n, &all_);
     FSClose(ref);
-    if ((e && e != eofErr) || n != (int32_t)sizeof W || !f_sound()) {
-        W = was;
+    if ((e && e != eofErr) || n < (int32_t)sizeof W || !f_sound() || !x_read((int)n)) {
+        all_ = was;
         f_index(), f_busy_again();
         say("That is not one of Dunfermline Manager's games, or it is damaged.");
         return;

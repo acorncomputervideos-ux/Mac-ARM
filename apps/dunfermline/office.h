@@ -476,7 +476,7 @@ static const struct { const char *name, *for_; } x_medals[MEDALS] = {
     { "First blood", "Win a match" }, { "Five on the trot", "Win five in a row" }, { "Hard to beat", "Fifteen games unbeaten" }, { "Ours, thank you", "Win a derby" },
     { "Town hero", "Win five derbies" }, { "Cricket score", "Win by six or more" }, { "Giant killer", "Beat a far stronger side in a cup" }, { "Full house", "Fill your ground" },
     { "Champion", "Win a league" }, { "On the up", "Win promotion" }, { "Silverware", "Win a cup" }, { "The double", "League and cup in one season" },
-    { "King of Europe", "Win a European trophy" }, { "Top flight", "Manage in a top division" }, { "Golden boot", "A player with 30 goals" }, { "Bargain hunter", "Sell a player for a million" },
+    { "King of Europe", "Win a European trophy" }, { "Top flight", "Finish a season in a top division, and stay" }, { "Golden boot", "A player with 30 goals" }, { "Bargain hunter", "Sell a player for a million" },
     { "Flying the flag", "A player called up by his country" }, { "Safe hands", "Ten games without letting one in" }, { "Man of words", "Answer the papers 20 times" }, { "Good neighbour", "Lend out five players" },
     { "Long service", "Five seasons at one club" }, { "Old hand", "A hundred wins" }, { "Challenge met", "Finish a challenge" }, { "Ten years on", "Ten seasons a manager" },
 };
@@ -592,7 +592,7 @@ static void x_after(struct play *p)     /* the user's game is over and is in the
             sulk = i;
     }
     int may[QUESTIONS], n = 0;
-#define ASK(q, yes) do { if ((yes) && (q) != x_last_question) may[n++] = (q); } while (0)
+#define ASK(q, yes) ((yes) && (q) != x_last_question ? (void)(may[n++] = (q)) : (void)0)
     if (d <= -3)
         may[n++] = Q_THRASHED;
     else if (d >= 4)
@@ -618,8 +618,6 @@ static void x_week(void)                /* the user has a club, and a week has g
     for (int i = 0; i < MEN; i++)       /* those who have gone */
         if (XT.apps[i] && W.man[i].club != W.me && W.man[i].lender != W.me)
             x_left(i);
-    if (W.club[W.me].div == E1 || W.club[W.me].div == S1)
-        x_medal(13);
     if (W.slot > SAT(1) && W.slot < SAT(40) && pc(13))
         x_post();
     int g = f_next_game(W.me, W.slot + 1);
@@ -656,6 +654,8 @@ static void x_season(const struct champs *h, int div, int place)        /* div, 
             x_medal(8);
         if (now < div)
             x_medal(9);
+        if (now == div && (now == E1 || now == S1))
+            x_medal(13);
         if (league && cup)
             x_medal(11);
         if (europe)

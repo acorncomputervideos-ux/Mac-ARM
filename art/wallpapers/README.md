@@ -19,13 +19,13 @@ for the logo on "Ninefold" (see below).
 | Mountain Mist | Mist, Jelly | peaks above a sea of cloud |
 | Aurora Night | Aurora | northern lights over a lake |
 | Midnight Water | Midnight | the moon on the sea |
-| Deco Sunburst | Deco | gold rays and fans |
+| Deco Sunburst | Deco | gold rays behind skyscrapers |
 | Neon Sunset | Neon | a striped sun over a grid |
 | Walnut Boards | Walnut | a wooden table top |
 | Saturday Night | Terrace | a football ground under its lights |
 | Cherry Blossom | Blossom | branches in flower |
-| Edwin's Rooftop | Edwin | a cat on the tiles, under the moon |
-| First Light | Frost | a frozen morning |
+| Edwin's Rooftop | Edwin | a cat on a chimney, under the moon |
+| First Light | Frost | pale sheets of ice at dawn |
 | Christmas Eve | Christmas | snow, a village and a tree |
 | Flower Power | | 1960s-style daisies (`tools/flowerpower.py`) |
 

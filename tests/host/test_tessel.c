@@ -361,6 +361,46 @@ static void look_at_all(void)
         most = lim(text_w(item_name(i), 99), most, 999);
     CHECK(2 * most + text_w("Show  with ", 99) < 316, "sentences too long: %d", most);
 }
+static void watch_the_titles(void)
+{
+    play_titles();
+    CHECK(P.mode == M_TITLES && !can_save(), "no titles");
+    int n = 0, was = -1;
+    for (; P.mode == M_TITLES; n++) {
+        CHECK(n < 3000, "they do not end");
+        const struct scene *s = &scenes[P.scene];
+        if (P.scene != was && s->room != -2 && s->room != -3) {
+            int w = s->room < 0 ? 270 : 146;
+            was = P.scene;
+            CHECK(deco(0, 0, s->name, false) <= w, "%s is %d wide", s->name, deco(0, 0, s->name, false));
+            for (const char *c = s->name; *c; c++)
+                CHECK(*c == ' ' || deco_letter(*c), "no letter %c", *c);
+            CHECK((!s->over || text_w(s->over, 99) <= w) && text_w(s->before, 99) <= w && text_w(s->after, 99) <= w, "words too wide with %s", s->name);
+            for (int v = 0; s->room >= 0 && P.scene > 2 && v < 1; v++) {    /* somebody or something is there */
+                bool there = P.scene >= SCENES - 5;
+                for (int i = 0; i < R.nwho; i++)
+                    there |= shown(&R.who[i]) && iabs(R.who[i].x - s->x) < 8 && iabs(R.who[i].y - 38 - s->y) < 14;
+                CHECK(there, "nobody in the picture with %s", s->name);
+            }
+        }
+        play_draw();
+        play_tick();
+    }
+    CHECK(P.mode == M_TITLE && was > 10, "what follows is not the title");
+    play_draw();
+    for (int i = 0; i < 40; i++) {          /* gone from at any moment, and a case begun or gone on with */
+        play_titles();
+        for (int k = dice(1300); k && P.mode == M_TITLES; k--)
+            play_tick();
+        play_draw();
+        dice(2) ? play_click(dice(SW), dice(SH), false, false) : play_key(dice(128));
+        CHECK(P.mode == M_TITLE && !P.want, "not at the title");
+        play_new();
+        settle();
+        CHECK(gm.room == 0 && !P.want, "a case begins somewhere else");
+    }
+    printf("titles: %d seconds\n", n / 20);
+}
 static void go_mad(void)                /* anything pressed at any time */
 {
     for (int g = 0; g < 6; g++) {
@@ -402,6 +442,7 @@ int main(int argc, char **argv)
     CHECK(play_init(s, sl, a), "init");
     play_draw();
     look_at_all();
+    watch_the_titles();
     int games = atoi(argv[3]);
     int first = argc > 4 ? atoi(argv[4]) : 0;       /* so that several can run beside each other */
     for (int g = first; g < first + games; g++) {

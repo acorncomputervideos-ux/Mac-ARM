@@ -12,7 +12,7 @@ static void play_voice(int who, const char *line, int n);
 enum { Z = 3, PW = SW * Z, PH = SH * Z, TUNES = 10 };
 enum { MN_FILE = 129, MN_CASE };
 enum { F_NEW = 1, F_OPEN, F_SAVE = 4, F_SAVE_AS, F_QUIT = 7 };
-enum { C_BOOK = 1, C_BOARD, C_SHOW, C_SLOW = 5, C_NORMAL, C_QUICK, C_MUSIC = 9, C_SOUND, C_VOICE };
+enum { C_BOOK = 1, C_BOARD, C_SHOW, C_SLOW = 5, C_NORMAL, C_QUICK, C_MUSIC = 9, C_SOUND, C_VOICE, C_TITLES = 13 };
 #define PREFS "Death Keeps Time"
 #define OURS FOUR_CC('N', 'f', 'T', 'S')
 
@@ -243,6 +243,7 @@ static void menus(void)
     for (int i = 0; i < 3; i++)
         CheckItem(c, (int16_t)(C_SLOW + i), P.speed == i);
     CheckItem(c, C_MUSIC, !prefs.no_music), CheckItem(c, C_SOUND, !prefs.no_sound), CheckItem(c, C_VOICE, !prefs.no_voice);
+    ABLE(c, C_TITLES, P.mode == M_TITLE);
 }
 static void command(int menu, int item)
 {
@@ -272,6 +273,8 @@ static void command(int menu, int item)
             prefs.no_sound = !prefs.no_sound;
         else if (item == C_VOICE && (prefs.no_voice = !prefs.no_voice))
             hush();
+        else if (item == C_TITLES && P.mode == M_TITLE)
+            play_titles();
     }
 }
 
@@ -330,7 +333,7 @@ static void start(void)
         memset(&prefs, 0, sizeof prefs), prefs.speed = 1;
     P.speed = lim(prefs.speed, 0, 2);
     P.can_resume = game_good(&prefs.g);
-    to_title();
+    play_titles();
     play_draw();
 }
 static bool closing(void)               /* nothing is lost: it can be gone on with */

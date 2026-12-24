@@ -1,4 +1,4 @@
-# Death Keeps Time (0.993, voices 0.994, second edition 2.0)
+# Death Keeps Time (0.993, voices 0.994, second edition 2.0, opening titles 2.1)
 
 London, a foggy night in 1926. Sir Hector Marchbanks has been shot in a locked
 study, a broken clock says when, and Mr. Anatole Tessel, who used to write
@@ -56,6 +56,19 @@ asked can be asked again.
 The **Case** menu has the speed of the talk, the music, the sounds and the voices. A case is
 kept whenever a new place is entered, and when the program is left: **Go On**
 takes it up again. **Save** makes a document (`.dkt`), as many as you like.
+
+### The opening titles (2.1)
+
+When the game is opened it begins as a film of the time would: in black and
+white, with a flicker and some dust, "Indigo Computers present", and the
+players one by one, close to, in their own rooms. Then the clock strikes and
+the colour comes. They last a little over a minute; a click or a key goes
+straight to the game, and **Opening Titles** in the Case menu, at the title,
+shows them again. Nobody in them is given away.
+
+Everything seen in them is drawn by the game from its own rooms and people,
+at twice their size (`scenes` in `play.h`). The names are in the letters of the
+title (`alphabet` in `title.py`).
 
 ## How it is made
 

@@ -8,7 +8,8 @@ from rooms import *  # noqa: F401,F403
 def deco(ch, h, fat, thin):
     """(the letter, the line let into it), in dots, each h high."""
     k = 8
-    wide = {"D": .60, "E": .44, "A": .68, "T": .58, "H": .60, "K": .60, "P": .54, "S": .52, "I": 0, "M": .84}[ch]
+    wide = {"D": .60, "E": .44, "A": .68, "T": .58, "H": .60, "K": .60, "P": .54, "S": .52, "I": 0, "M": .84,
+            "B": .54, "C": .66, "F": .44, "G": .70, "L": .44, "N": .66, "O": .78, "R": .56, "U": .62, "V": .66, "W": .98, "Y": .62}[ch]
     w = max(fat, round(h * wide))
     im, il = Image.new("1", (w * k, h * k)), Image.new("1", (w * k, h * k))
     d, e = ImageDraw.Draw(im), ImageDraw.Draw(il)
@@ -20,7 +21,7 @@ def deco(ch, h, fat, thin):
         d.arc([x0 * k, y0 * k, x1 * k - 1, y1 * k - 1], a0, a1, fill=1, width=thin * k)
 
     inset = fat // 2
-    if ch in "DEHKPIT":
+    if ch in "BDEFHKLPIRT":
         x = (w - fat) // 2 if ch == "T" else 0
         bar(d, x, 0, fat, h), bar(e, x + inset, 2, 1, h - 4)
     low, high = round(h * .62), round(h * .36)
@@ -29,6 +30,47 @@ def deco(ch, h, fat, thin):
     elif ch == "E":
         for y in (0, high, h - thin):
             bar(d, fat, y, w - fat - (2 if y == high else 0), thin)
+    elif ch == "F":
+        for y in (0, high):
+            bar(d, fat, y, w - fat - (2 if y else 0), thin)
+    elif ch == "L":
+        bar(d, fat, h - thin, w - fat, thin), bar(d, w - 1, h - thin - 2, 1, 2)
+    elif ch in "BR":
+        waist = round(h * .46)
+        ring(2 * fat - w + 2, 0, w - 1, waist + thin, -90, 90), bar(d, fat - 1, 0, 2, thin), bar(d, fat - 1, waist, 2, thin)
+        if ch == "B":
+            ring(2 * fat - w, waist, w, h, -90, 90), bar(d, fat - 1, h - thin, 2, thin)
+        else:
+            d.polygon([(fat * k, (waist + 1) * k), ((fat + thin + 2) * k, (waist + 1) * k), (w * k, h * k), ((w - fat + 1) * k, h * k)], fill=1)
+    elif ch in "COG":
+        d.ellipse([0, 0, w * k - 1, h * k - 1], fill=1), d.ellipse([fat * k, thin * k, (w - thin) * k - 1, (h - thin) * k - 1], fill=0)
+        e.arc([inset * k, inset * k, (2 * w - inset) * k, (h - inset) * k], 125, 235, fill=1, width=k)
+        if ch != "O":
+            bar_y = round(h * .54) if ch == "G" else round(h * .74)
+            d.rectangle([w * .66 * k, h * .24 * k, w * k, bar_y * k - 1], fill=0)
+            if ch == "G":
+                bar(d, round(w * .56), bar_y, w - round(w * .56), thin), bar(d, w - thin, bar_y, thin, round(h * .3))
+    elif ch == "N":
+        bar(d, 0, 0, thin, h), bar(d, w - thin, 0, thin, h)
+        d.polygon([(0, 0), (fat * k, 0), (w * k, h * k), ((w - fat) * k, h * k)], fill=1)
+        e.line([(fat * .55 * k, 2 * k), ((w - fat * .55) * k, (h - 2) * k)], fill=1, width=k)
+    elif ch == "U":
+        r = round(h * .34)
+        bar(d, 0, 0, fat, h - r + 1), bar(d, w - thin, 0, thin, h - r + 1), bar(e, inset, 2, 1, h - r - 1)
+        d.pieslice([0, (h - 2 * r) * k, w * k - 1, h * k - 1], 0, 180, fill=1), d.pieslice([fat * k, (h - 2 * r) * k, (w - thin) * k - 1, (h - thin) * k - 1], 0, 180, fill=0)
+    elif ch in "VW":
+        n, v = (2, w * .56) if ch == "W" else (1, w)
+        for q in range(n):
+            o = q * (w - v)
+            m = o + v * .60
+            d.polygon([(o * k, 0), ((o + fat + .5) * k, 0), ((m + fat * .35) * k, h * k), ((m - fat * .45) * k, h * k)], fill=1)
+            d.line([((o + v) * k - thin * k / 2 - 1, 0), (m * k, (h - 1) * k)], fill=1, width=thin * k + 2)
+            e.line([((o + fat * .55) * k, 2 * k), ((m - 0) * k, (h - 3) * k)], fill=1, width=k)
+    elif ch == "Y":
+        m, x = round(h * .56), (w - fat) // 2
+        d.polygon([(0, 0), ((fat + .5) * k, 0), ((x + fat) * k, m * k), (x * k, m * k)], fill=1)
+        d.line([(w * k - thin * k / 2 - 1, 0), ((x + fat - 1) * k, m * k)], fill=1, width=thin * k + 2)
+        bar(d, x, m - 1, fat, h - m + 1), bar(e, x + inset, m, 1, h - m - 2)
     elif ch == "T":
         bar(d, 0, 0, w, thin), bar(d, 0, 0, 1, thin + 2), bar(d, w - 1, 0, 1, thin + 2)
     elif ch == "H":
@@ -77,6 +119,25 @@ def words(p, x, y, s, h, fat, thin, gap=2):
         for yy, xx in zip(*np.nonzero(g)):
             p.px[y + yy, x0 + xx] = rgb(0x5c2c1c) if line[yy, xx] else rgb(tones[min(3, yy * 4 // h)])
     return x
+
+
+LETTERS = "ABCDEFGHIKLMNOPRSTUVWY"
+
+
+def alphabet(h=22, fat=6, thin=2):
+    """The same letters one by one, for the names in the opening titles: each
+    with its dark edge, one dot before it and two after."""
+    out = []
+    for ch in LETTERS:
+        g = Pic(0xffffff)
+        g.px[:] = -1
+        w = deco(ch, h, fat, thin)[0].shape[1]
+        words(g, 1, 1, ch, h, fat, thin)
+        a = np.zeros((h + 3, w + 3, 4), np.uint8)
+        v = g.px[:h + 3, :w + 3]
+        a[..., :3], a[..., 3] = np.clip(v, 0, 255), (v[..., 0] >= 0) * 255
+        out.append(a)
+    return out
 
 
 def width(s, h, fat, thin, gap=2):

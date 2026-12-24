@@ -151,6 +151,8 @@ def blob():
     fr = cast.frames()
     parts += [pack(fr[n]) for n in FIGURES]
     parts.append(font())
+    import title
+    parts.append(pack(title.alphabet()))
     at, offs = 20 + 4 * len(parts), []
     out = b""
     for q in parts:

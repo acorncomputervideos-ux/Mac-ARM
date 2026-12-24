@@ -26,9 +26,9 @@ added to the system since. It says so, and changes nothing.
 
 An application built from this repository:
 
-    make package APP=Tessel VER=2.0 NOTES=notes.txt
+    make package APP=Tessel VER=2.1 NOTES=notes.txt
 
-makes `build/Death Keeps Time 2.0.nfapp`. Each line of the notes is a line
+makes `build/Death Keeps Time 2.1.nfapp`. Each line of the notes is a line
 under "What's new". Any other files, for instance an application made in
 [Tinker](TINKER.md) with its `._` file beside it:
 

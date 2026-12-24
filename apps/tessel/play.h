@@ -10,7 +10,7 @@ enum { SW = 320, SH = 200, RH = 144, NONE16 = 0xffff };
 enum { V_LOOK, V_TALK, V_TAKE, V_OPEN, V_USE, V_SHOW, V_WALK, V_WITH };
 enum { O_END, O_SAY, O_JMP, O_JZ, O_SET, O_CLEAR, O_GET, O_LOSE, O_NOTE, O_GOTO, O_CALL, O_ASK, O_WAIT, O_CARD, O_SOUND, O_MUSIC, O_HIDE, O_REACH, O_CREDITS, O_ALT, O_PAPER };
 enum { FACE_DOWN, FACE_UP, FACE_LEFT, FACE_RIGHT };
-enum { M_TITLE, M_ROOM, M_BOOK, M_CREDITS, M_BOARD };
+enum { M_TITLE, M_ROOM, M_BOOK, M_CREDITS, M_BOARD, M_TITLES };
 enum { W_NONE, W_IDLE, W_SAY, W_WAIT, W_ASK, W_CARD, W_OUT, W_IN };
 enum { WANT_NONE, WANT_NEW, WANT_RESUME, WANT_OPEN };   /* what the title asks its owner for */
 enum { FXFIRE, FXLAMP, FXPEND, FXSPARK, FXSPOT, FXTICK, FXWATER, FXSTEAM, FXMIST, FXBIGPEND, FXRED, FXMOTES, FXGEAR };
@@ -59,7 +59,7 @@ static struct {
 static struct {
     int mode, wait, timer, pc, stack[8], sp, verb, held, mx, my, page, pages, scroll, t, want;
     int to_room, to_x, to_y, to_dir;
-    int speaker, say_page, say_pages, nopt, opt[12], reach, music, credits, look;
+    int speaker, say_page, say_pages, nopt, opt[12], reach, music, credits, scene, look;
     const char *line, *head;            /* head: of a newspaper, or none */
     int board, pick, hint, snap;        /* which board; the card in hand; how much help is given; a string that came to nothing */
     int snap_a, snap_b;
@@ -714,7 +714,7 @@ static uint32_t story_sum(void)         /* a game goes with the story it was beg
 }
 /* 1.0's story had the same places, things, notes and flags; its questions were numbered otherwise */
 #define OLD_STORY 0xb5948f34u
-static bool can_save(void) { return P.mode != M_TITLE && P.mode != M_CREDITS && P.wait == W_IDLE; }
+static bool can_save(void) { return P.mode != M_TITLE && P.mode != M_TITLES && P.mode != M_CREDITS && P.wait == W_IDLE; }
 static void game_seal(struct game *g) { *g = gm; g->magic = GAME_MAGIC; g->story = story_sum(); g->sum = game_sum(g); }
 static bool game_good(const struct game *g)
 {
@@ -768,6 +768,8 @@ static void to_title(void)
     P.mode = M_TITLE, P.wait = W_IDLE;
     play_music(P.music = 7);
 }
+
+static void titles_tick(void);
 
 /* ---- walking, and time ---- */
 static void walk_to(int x, int y, int v, int a, int b, int dir)
@@ -830,6 +832,8 @@ static void play_tick(void)             /* twenty a second */
         P.look--;
     if (P.mode == M_CREDITS && ++P.credits > 2000)
         to_title();
+    if (P.mode == M_TITLES)
+        titles_tick();
     if (P.mode == M_BOARD) {
         if (P.snap)
             P.snap--;
@@ -1080,12 +1084,8 @@ static void draw_paper(void)            /* the front page: whom they took, and i
         for (int b = y; b < 184; b += 4)
             box(114 + c * 90, b, 84 - (b * 7 + c * 31) % 19, 1, 0x988c7c);
 }
-static void draw_card(void)
+static void film_frame(void)
 {
-    if (P.head) {
-        draw_paper();
-        return;
-    }
     box(0, 0, SW, SH, 0x100a14);
     for (int i = 0; i < 2; i++) {       /* a frame like a silent film's */
         int a = 10 + i * 4;
@@ -1097,6 +1097,14 @@ static void draw_card(void)
             int x = q & 1 ? SW - 24 - r : 23 + r, y = q & 2 ? SH - 24 : 23;
             box(x, q & 2 ? y - (8 - r) : y, 1, 9 - r, 0x6c5030);
         }
+}
+static void draw_card(void)
+{
+    if (P.head) {
+        draw_paper();
+        return;
+    }
+    film_frame();
     int at[24], len[24], n = wrap(P.line, 270, at, len, 24), big = P.line[0] == 'P' && P.line[1] == 'A' && P.line[2] == 'R', y = SH / 2 - n * 7 - (big ? 8 : 0);
     for (int i = 0; i < n; i++) {
         int k = big && i == 0 ? 2 : 1;
@@ -1458,8 +1466,181 @@ static void draw_credits(void)
             text_edged(SW / 2 - text_w(credit(i, own, sizeof own), 60) * k / 2, y, credit(i, own, sizeof own), 60, k == 2 ? 0xe8b860 : 0xf0e4c8, k);
     }
 }
+
+/* ---- the opening titles: a film of the time, and no colour in it until the end ----
+ * The players are seen close to, in rooms and clothes of their own: the
+ * pictures of the game itself at twice their size, through a round shutter. */
+struct scene { int8_t room; int16_t x, y; uint8_t ticks; const char *over, *before, *name, *after; };
+static const struct scene scenes[] = {      /* room -1: words alone; (x, y): what is in the middle */
+    { -1, 0, 0, 72, 0, "", "INDIGO COMPUTERS", "present" },
+    { -1, 0, 0, 56, 0, "a", "NINEFOLD", "picture" },
+    { 0, 190, 84, 80, "Starring", "Mr. Anatole", "TESSEL", "who is never late" },
+    { 0, 100, 88, 74, "and", "Miss Winifred", "BELL", "at the wheel" },
+    { 4, 246, 82, 60, "with", "Inspector", "GRUBB", "of Scotland Yard" },
+    { 2, 154, 74, 56, 0, "Constable", "WIMPLE", "in the cold" },
+    { 3, 232, 78, 56, 0, "", "STOKES", "the butler" },
+    { 5, 146, 76, 56, 0, "Lady", "CORDELIA", "late of the stage" },
+    { 5, 226, 84, 56, 0, "Captain", "CARROW", "a friend of the family" },
+    { 7, 92, 78, 56, 0, "Dr. Crispin", "MOULE", "a medical man" },
+    { 6, 252, 82, 56, 0, "Mrs.", "PETTIGREW", "below stairs" },
+    { 7, 206, 52, 60, 0, "Miss", "IVY", "and a song" },
+    { 17, 172, 70, 56, 0, "Mr. Julian", "SABLE", "a man of law" },
+    { 15, 236, 70, 56, 0, "Miss Hester", "CRUMB", "among the bottles" },
+    { 5, 272, 58, 60, "and introducing", "The", "COMMODORE", "a parrot" },
+    { 4, 164, 88, 64, "with", "Sir", "HECTOR", "Marchbanks, deceased" },
+    { 7, 42, 84, 88, "and", "Mrs.", "LAWES", "as Herself" },
+    { -2, 0, 0, 110, 0, 0, "Clocks by Finch of Clerkenwell|Music by Gus Lamont and his Thursday Men|Refreshments by Mrs. Lawes|Fog by arrangement with London||Passed by the Board of Timetables|(c) Indigo Computers MMXXVI", 0 },
+    { -3, 0, 0, 120, 0, 0, 0, 0 },          /* the title: the clock strikes, and the colour comes */
+};
+enum { SCENES = sizeof scenes / sizeof *scenes, REEL_X = 84, REEL_Y = 100, REEL_R = 62 };
+static const uint8_t *deco_letter(int c)
+{
+    static const char order[] = "ABCDEFGHIKLMNOPRSTUVWY";
+    for (int i = 0; order[i]; i++)
+        if (order[i] == c) {
+            const uint8_t *p = art_part(n_pics + n_props + n_figs + 2);
+            return p + r32(p + 770 + i * 4);
+        }
+    return 0;
+}
+static int deco(int x, int y, const char *s, bool draw)     /* returns how wide it is */
+{
+    int x0 = x, close = length(s) == 9 || length(s) == 10;      /* the longest names are set closer */
+    for (; *s; s++) {
+        const uint8_t *g = deco_letter((uint8_t)*s), *p = art_part(n_pics + n_props + n_figs + 2);
+        if (!g) {
+            x += 8;
+            continue;
+        }
+        int w = s16(g + 4), h = s16(g + 6);
+        for (int i = 0; draw && i < w * h; i++) {
+            const uint8_t *c = p + g[8 + i] * 3;
+            if (g[8 + i])
+                dot(x - 1 + i % w, y - 1 + i / w, (uint32_t)(c[0] << 16 | c[1] << 8 | c[2]));
+        }
+        x += w - 1 - close;
+    }
+    return x - x0 - 2 + close;
+}
+static void middle_text(int x, int y, const char *s, uint32_t c, int k)
+{
+    if (s)
+        text(x - text_w(s, 99) * k / 2, y, s, 99, c, k);
+}
+static void set_scene(int i)
+{
+    P.scene = i, P.credits = 0;
+    if (scenes[i].room >= 0) {
+        load_room(scenes[i].room);
+        gm.x = R.sx, gm.y = i == 2 ? R.sy : -1, gm.dir = FACE_LEFT;    /* the hero is in his own scene only */
+    } else if (scenes[i].room == -3) {
+        play_sound(9);
+    }
+}
+static void play_titles(void)
+{
+    uint8_t *p = (uint8_t *)&gm;            /* everybody where they are when it begins */
+    for (uint32_t i = 0; i < sizeof gm; i++)
+        p[i] = 0;
+    to_title();
+    P.mode = M_TITLES, P.reach = 0;
+    set_scene(0);
+}
+static void titles_tick(void)
+{
+    if (++P.credits < scenes[P.scene].ticks)
+        return;
+    if (P.scene + 1 < SCENES)
+        set_scene(P.scene + 1);
+    else
+        P.mode = M_TITLE;                   /* the picture and the tune go on */
+}
+static void old_film(int k)                 /* k of 256: how much of it is left */
+{
+    int shake = 256 - (int)((uint32_t)(P.t / 2) * 2654435761u >> 28);
+    for (int y = 0; y < SH; y++)
+        for (int x = 0; x < SW; x++) {
+            uint32_t c = scr[y][x];
+            int v = ((int)(c >> 16) * 5 + (int)(c >> 8 & 255) * 9 + (int)(c & 255) * 2) / 16 * shake / 256;
+            scr[y][x] = mix(c, (uint32_t)(v << 16 | v * 244 / 256 << 8 | v * 222 / 256), k);
+        }
+    if (k < 200)
+        return;
+    uint32_t r = (uint32_t)(P.t / 2) * 2654435761u;
+    for (int i = 0; i < 3; i++, r = r * 1103515245u + 12345u) {     /* dust */
+        int x = (int)(r >> 8) % SW, y = (int)(r >> 20) % SH;
+        dot(iabs(x), y, 0xd8d0c0), dot(iabs(x) + 1, y + (int)(r >> 30 & 1), 0xd8d0c0);
+    }
+    if (P.t / 9 % 7 == 3)                   /* and a scratch */
+        for (int y = 0; y < SH; y++)
+            if ((y * 7 + P.t) % 11)
+                dot(40 + P.t / 63 * 97 % 240, y, mix(scr[y][40 + P.t / 63 * 97 % 240], 0xffffff, 70));
+}
+static void draw_titles(void)
+{
+    static uint32_t near[REEL_R + 2][REEL_R + 2];
+    const struct scene *s = &scenes[P.scene];
+    int t = P.credits, left = s->ticks - t, k = lim(lim(t * 26, 0, 256), 0, left * 32);
+    if (s->room == -3) {                    /* the shutter opens on the tower */
+        draw_title();
+        int c = lim((t - 50) * 5, 0, 256), r = t * t / 2 + t * 4;
+        for (int y = 0; y < SH; y++)
+            for (int x = 0; x < SW; x++)
+                scr[y][x] = y >= RH ? mix(0x100a14, scr[y][x], c) : (x - 249) * (x - 249) + (y - 54) * (y - 54) > r * r ? 0x100a14 : scr[y][x];
+        old_film(256 - c);
+        return;
+    }
+    bool side = P.scene & 1;                /* they take turns to be on the left */
+    int cx = side ? SW - REEL_X : REEL_X, tx = side ? 90 : SW - 90;
+    if (s->room >= 0) {                     /* close to: the camera moves a very little */
+        draw_room();
+        int x0 = lim(s->x - REEL_R / 2 - 3 + t / 14, 0, SW - REEL_R - 2), y0 = lim(s->y - REEL_R / 2, 0, RH - REEL_R - 2);
+        for (int y = 0; y < REEL_R + 2; y++)
+            for (int x = 0; x < REEL_R + 2; x++)
+                near[y][x] = scr[y0 + y][x0 + x];
+    }
+    film_frame();
+    if (s->room == -2) {
+        int at[12], len[12], n = wrap(s->name, 270, at, len, 12);
+        for (int i = 0; i < n; i++)
+            text(SW / 2 - text_w(s->name + at[i], len[i]) / 2, 44 + i * 16, s->name + at[i], len[i], i < 4 ? 0xf0e4c8 : 0xc8a058, 1);
+    } else {
+        int x = s->room < 0 ? SW / 2 : tx;
+        middle_text(x, 42, s->over, 0xc8a058, 1);
+        middle_text(x, 66, s->before, 0xf0e4c8, 1);
+        deco(x - deco(0, 0, s->name, false) / 2, 84, s->name, true);
+        for (int i = 0; i < 3; i++)         /* steps, as below the title */
+            box(x - 40 + i * 12, 114 + i * 4, 80 - i * 24, 2, i == 0 ? 0xf4cc70 : i == 1 ? 0xd89838 : 0xa86424);
+        middle_text(x, 130, s->after, 0xf0e4c8, 1);
+        if (P.scene == 0)
+            middle_text(x, 166, "A click or a key goes straight to the game", 0x8c6c3c, 1);
+    }
+    for (int y = 16; y < SH - 16; y++)      /* the words come and go */
+        for (int e = y > 34 && y < SH - 34 ? 16 : 34, x = e; x < SW - e; x++)
+            scr[y][x] = mix(0x100a14, scr[y][x], k);
+    if (s->room >= 0) {
+        int r = lim(lim(t * 7, 0, REEL_R), 0, left * 9);
+        for (int y = -REEL_R - 6; y <= REEL_R + 6; y++)
+            for (int x = -REEL_R - 6; x <= REEL_R + 6; x++) {
+                int d = x * x + y * y, e = REEL_R;
+                if (d < r * r)
+                    dot(cx + x, REEL_Y + y, near[(y + e) / 2][(x + e) / 2]);
+                else if (d < (e + 1) * (e + 1))
+                    dot(cx + x, REEL_Y + y, 0x08050c);
+                else if (d < (e + 3) * (e + 3))
+                    dot(cx + x, REEL_Y + y, 0xd8a850);
+                else if (d >= (e + 5) * (e + 5) && d < (e + 6) * (e + 6))
+                    dot(cx + x, REEL_Y + y, 0x8c6c3c);
+            }
+    }
+    old_film(256);
+}
 static void play_draw(void)
 {
+    if (P.mode == M_TITLES) {
+        draw_titles();
+        return;
+    }
     if (P.mode == M_TITLE) {
         draw_title();
         return;
@@ -1537,6 +1718,10 @@ static void act(int v, const struct target *t)
 static void play_click(int x, int y, bool right, bool twice)
 {
     P.mx = x, P.my = y;
+    if (P.mode == M_TITLES) {
+        to_title();
+        return;
+    }
     if (P.mode == M_TITLE) {
         int k = title_at(x, y);
         if (k >= 0 && !(k == 1 && !P.can_resume))
@@ -1635,6 +1820,8 @@ static void play_click(int x, int y, bool right, bool twice)
 }
 static void play_key(int c)
 {
+    if (P.mode == M_TITLES)
+        to_title();
     if (P.mode == M_TITLE)
         return;
     if (P.mode == M_BOOK) {

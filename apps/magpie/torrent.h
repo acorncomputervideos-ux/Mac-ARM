@@ -1325,8 +1325,14 @@ static bool hello(struct conn *c)               /* the 68 bytes that begin a con
     }
     memcpy(c->id, p + 48, 20);
     for (int i = 0; i < TT_CONNS; i++)
-        if (&conns[i] != c && conns[i].state == C_OPEN && conns[i].t == c->t && !memcmp(conns[i].id, c->id, 20))
-            return false;                       /* we have it already */
+        if (&conns[i] != c && conns[i].state == C_OPEN && conns[i].t == c->t && !memcmp(conns[i].id, c->id, 20)) {
+            /* We have it already. If each rang the other at once, both must
+             * keep the same call, or both are lost: that of the greater id. */
+            bool ours = memcmp(tt_id, c->id, 20) > 0;
+            if (!c->cand == !conns[i].cand || !c->cand == ours)
+                return false;
+            hang_up(&conns[i]);
+        }
     c->ext = p[20 + 5] & 0x10;
     if (p[20 + 7] & 1 && tt_use_dht && tt_udp >= 0) {
         uint8_t b[7] = { 0, 0, 0, 3, 9, (uint8_t)(tt_port >> 8), (uint8_t)tt_port };

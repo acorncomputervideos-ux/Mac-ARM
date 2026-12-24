@@ -10,7 +10,14 @@ prog, top = os.path.abspath(sys.argv[1]), os.path.abspath(sys.argv[2])
 shutil.rmtree(top, ignore_errors=True)
 os.makedirs(top)
 rnd = random.Random(7)
-base_port = 20000 + os.getpid() % 200 * 100
+def claim():
+    """a hundred ports of our own: below 32768, where Linux takes them for calls out, and held by the first against another run of this"""
+    for i in range(120):
+        k = socket.socket(); n = 20000 + (os.getpid() + i) % 120 * 100
+        try: k.bind(("127.0.0.1", n)); k.listen(1); return k, n
+        except OSError: k.close()
+    raise SystemExit("no ports free")
+claimed, base_port = claim()
 
 def enc(v):
     if isinstance(v, int): return b"i%de" % v

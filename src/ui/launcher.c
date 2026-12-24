@@ -116,10 +116,14 @@ void launcher_draw(rect_t r)
         if (b.y + b.h > c.y + c.h)
             break;
         bool down = i == pressed;
+        rect_t in = R(b.x + 1, b.y + 1, b.w - 2, b.h - 2);
+        if (ROUNDED)
+            theme_box(b.x, b.y, b.x + b.w, b.y + b.h, 8, down ? (struct shade){ C_PRESSED, C_HILITE } : (struct shade){ 0xffffff, theme_mix(C_PLAT, 0x000000, 20) }, GEL_LINE, 0, !down);
+        else {
         ui_fill(b, down ? C_PRESSED : C_PLAT);
         ui_frame(b, C_SHADOW);
-        rect_t in = R(b.x + 1, b.y + 1, b.w - 2, b.h - 2);
         ui_bevel(in, down ? C_PLAT_DK : C_WHITE, down ? C_WHITE : C_PLAT_DK);
+        }
         if (items[i].has_ic) {
             static struct icon32 dark;
             dark = items[i].ic;

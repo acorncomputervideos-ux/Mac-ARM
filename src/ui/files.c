@@ -1145,7 +1145,7 @@ static void draw_one_icon(const struct layout *L, int idx)
     int at = name_break(name, a, sizeof a);
     color_t col = on ? 0xffffff : idx == UP_ITEM ? C_SHADOW : C_BLACK;
     if (on)
-        ui_fill(lb, C_BLACK);
+        ui_chosen(lb);
     name_line(lb, lb.y + 1, at ? a : name, col);
     if (at)
         name_line(lb, lb.y + 1 + ui_font_height(), name + at, col);
@@ -1773,7 +1773,8 @@ static void copy_window_draw(uint64_t done, uint64_t total, bool all)
         Draw1Control(cw.stop);
     }
     if (fill != cw.drawn || all) {
-        ui_fill(R(20, 34, fill, 10), C_FILL);
+        if (!ui_gel_meter(R(19, 33, bw + 2, 12), fill, GEL))
+            ui_fill(R(20, 34, fill, 10), C_FILL);
         char a[24], b[24], l[80];
         size_text(a, sizeof a, done);
         size_text(b, sizeof b, total);
@@ -4459,10 +4460,13 @@ static void info_disk(rect_t c, int y)
     fmt_bytes(s, sizeof s, room);
     y = info_row(c, y, "Available:", s);
     rect_t bar = R(c.x + 118, y + 2, c.w - 150, 14);
-    ui_frame(bar, C_BLACK);
-    ui_fill(R(bar.x + 1, bar.y + 1, bar.w - 2, bar.h - 2), C_WHITE);
     int w = all ? (int)(used * (uint64_t)(bar.w - 2) / all) : 0;
-    ui_fill(R(bar.x + 1, bar.y + 1, w, bar.h - 2), all && room * 20 < all ? 0xcc5544 : C_FILL);
+    uint32_t tone = all && room * 20 < all ? 0xcc5544 : ROUNDED ? GEL : C_FILL;
+    if (!ui_gel_meter(bar, w, tone)) {
+        ui_frame(bar, C_BLACK);
+        ui_fill(R(bar.x + 1, bar.y + 1, bar.w - 2, bar.h - 2), C_WHITE);
+        ui_fill(R(bar.x + 1, bar.y + 1, w, bar.h - 2), tone);
+    }
     y += 28;
     ui_rule(c.x + 16, y, c.w - 32);
     y += 10;

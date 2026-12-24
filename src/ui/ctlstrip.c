@@ -103,16 +103,37 @@ static void light(rect_t k, color_t c)
     gfx_pixel(l.x + 1, l.y + 1, C_WHITE);
 }
 
+void desk_box(rect_t r, int radius, struct shade s, int a)
+{
+    for (int y = 0; y < r.h; y++) {
+        uint32_t c = theme_shade(s, y, r.h);
+        for (int x = 0; x < r.w; x++) {
+            int k = theme_cover(x, y, r.w, r.h, radius) * a / 256;
+            if (k > 0 && r.x + x >= 0 && r.y + y < (int)screen.h && r.x + x < (int)screen.w)
+                gfx_pixel(r.x + x, r.y + y, k >= 256 ? c : theme_mix(gfx_get_pixel(r.x + x, r.y + y) & 0xffffff, c, k));
+        }
+    }
+}
+
 void ctlstrip_draw(void)
 {
     if (!ctlstrip_shown())
         return;
     rect_t r = ctlstrip_rect();
+    if (ROUNDED) {                          /* from the screen's edge, its right end round, a soft shadow under it */
+        rect_t o = R(-12, r.y, r.x + r.w + 12, r.h);
+        for (int i = 2; i > 0; i--)
+            desk_box(R(o.x, o.y + 1, o.w + i, o.h + i), 8 + i, theme_flatshade(0x000000), 44);
+        uint32_t line = DRESS ? DRESS->line : GEL_LINE;
+        desk_box(o, 8, theme_flatshade(line), 256);
+        desk_box(R(o.x, o.y + 1, o.w - 1, o.h - 2), 7, (struct shade){ 0xffffff, theme_mix(C_PLAT, 0x000000, 26) }, 256);
+    } else {
     gfx_fill(R(r.x + 2, r.y + r.h, r.w, 2), C_SHADOW);           /* a shadow below and right */
     gfx_fill(R(r.x + r.w, r.y + 2, 2, r.h), C_SHADOW);
     gfx_fill(r, C_PLAT);
     gfx_frame(r, C_BLACK);
     gfx_bevel(R(r.x + 1, r.y + 1, r.w - 2, r.h - 2), C_WHITE, C_PLAT_DK);
+    }
     for (int t = STRIP_TAB + 1; t < STRIP_NTILES && !folded; t++) {
         rect_t k = ctlstrip_tile_rect(t);
         bool down = pressed == t && pressed_on;
@@ -138,7 +159,7 @@ void ctlstrip_draw(void)
                     gfx_pixel(x, y - j, j == h ? 0xa0f090 : j > 6 ? 0xe05048 : 0x2f7a44);
             }
         }
-        gfx_vline(k.x + k.w - 1, k.y + 3, k.h - 6, C_PLAT_DK);  /* between the buttons */
+        gfx_vline(k.x + k.w - 1, k.y + 3, k.h - 6, ROUNDED ? theme_mix(C_PLAT_DK, C_PLAT, 130) : C_PLAT_DK);  /* between the buttons */
         gfx_vline(k.x + k.w, k.y + 3, k.h - 6, C_WHITE);
     }
     rect_t tab = ctlstrip_tile_rect(STRIP_TAB);                  /* the tab: grip lines and a pointer */

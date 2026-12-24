@@ -36,6 +36,9 @@ void ui_pixmap(int x, int y, const struct pixmap *pm);
 
 void ui_button(rect_t r, const char *label, bool def);  /* a drawn (inert) push button */
 void ui_rule(int x, int y, int w);                       /* a groove across a panel */
+#define C_LINE (ROUNDED ? GEL_LINE : 0x000000u)           /* round lists and wells */
+void ui_chosen(rect_t r);                                /* behind the name of a chosen icon */
+bool ui_gel_meter(rect_t r, int fill, color_t c);        /* a glass tube, fill pixels of it full; false: this look has none */
 void ui_popup(rect_t r, const char *choice);             /* a drawn pop-up menu, closed */
 void ui_button_off(rect_t r, const char *label);         /* one that can't be pressed now */
 void ui_group(rect_t r, const char *title);              /* a grooved box, its title in the top edge */

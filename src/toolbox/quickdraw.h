@@ -256,6 +256,9 @@ PixMapHandle GetGWorldPixMap(GWorldPtr gw);
 
 /* Native: copy host 0xRRGGBB pixels into the current port at (left, top)
  * (local coordinates, clipped); keyed: a non-zero top byte is transparent. */
+/* What is painted in this colour in a 32-bit port is lined with fine stripes
+ * (what windows are lined with in Glass, 1.3); above 0xffffff: nothing is. */
+extern uint32_t qd_paper;
 void qd_blit_native(const uint32_t *px, int w, int h, int stride, int16_t left, int16_t top, bool keyed);
 /* Native: wrap 32-bit pixels at a guest address as the screen. */
 void qd_init_screen(Ptr base, int16_t width, int16_t height, int16_t rowBytes);

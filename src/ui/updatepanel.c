@@ -123,10 +123,13 @@ void updatepanel_draw(rect_t r)
 
     if (st.state == UPDATE_PREPARING) {
         rect_t b = R(c.x + 20, w.y + w.h + 14, c.w - 40, 12);
-        ui_fill(b, C_WHITE);
-        ui_frame(b, C_BLACK);
         uint32_t t = st.total ? st.total : 1, d = MIN(st.done, t);
-        ui_fill(R(b.x + 1, b.y + 1, (int)((uint64_t)d * (uint32_t)(b.w - 2) / t), b.h - 2), C_HILITE);
+        int fill = (int)((uint64_t)d * (uint32_t)(b.w - 2) / t);
+        if (!ui_gel_meter(b, fill, GEL)) {
+            ui_fill(b, C_WHITE);
+            ui_frame(b, C_BLACK);
+            ui_fill(R(b.x + 1, b.y + 1, fill, b.h - 2), C_HILITE);
+        }
     } else {
         lines(c.x + 20, w.y + w.h + 6, c.w - 40, 2, st.error, C_ERROR, false);
     }

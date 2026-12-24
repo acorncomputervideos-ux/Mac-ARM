@@ -494,7 +494,7 @@ static void jelly(int l, int t, int r, int b, bool hi)          /* shaded, for t
         return;
     }
     for (int y = t; y < b; y++)
-        fill(l, y, r, y + 1, hi ? theme_mix(0x62a4f4, 0x2260c8, (y - t) * 256 / (b - t)) : theme_mix(0xffffff, 0xdfe2ea, (y - t) * 256 / (b - t)));
+        fill(l, y, r, y + 1, hi ? theme_mix(theme_mix(C_HILITE, 0xffffff, y == t ? 110 : 70), C_HILITE, (y - t) * 256 / (b - t)) : theme_bar(y - t, kMenuBarHeight - 3));
 }
 
 static void draw_title(int i, bool hi)
@@ -502,7 +502,7 @@ static void draw_title(int i, bool hi)
     MenuHandle m = bar[i].h;
     int x = bar[i].left;
     fill(x, 1, x + bar[i].width, kMenuBarHeight - 2, hi ? C_HILITE : C_PLAT);
-    if (LOOK == LOOK_JELLY || LOOK == LOOK_DRESS)
+    if (ROUNDED)
         jelly(x, 1, x + bar[i].width, kMenuBarHeight - 2, hi);
     if (m == appm && i == nbar) {
         int tx = x + 8;
@@ -563,12 +563,12 @@ void DrawMenuBar(void)
     SetPort(menu_port());
     int w = screen_width();
     fill(0, 0, w, kMenuBarHeight, C_PLAT);
-    if (LOOK == LOOK_JELLY || LOOK == LOOK_DRESS)
-        jelly(0, 1, w, kMenuBarHeight - 2, false);
+    if (ROUNDED)
+        jelly(0, 1, w, kMenuBarHeight - 1, false);
     fill(0, 0, w, 1, LOOK == LOOK_DRESS ? theme_mix(DRESS->bar.top, 0xffffff, 60) : 0xffffff);
     if (!theme_flat())
         fill(0, kMenuBarHeight - 2, w, kMenuBarHeight - 1, C_PLAT_DK);
-    fill(0, kMenuBarHeight - 1, w, kMenuBarHeight, 0x000000);
+    fill(0, kMenuBarHeight - 1, w, kMenuBarHeight, LOOK == LOOK_DRESS ? DRESS->line : LOOK == LOOK_GLASS ? 0x7c8294 : 0x000000);
     layout();
     int n = ntitles();
     for (int i = 0; i < n; i++)
@@ -766,6 +766,10 @@ static void draw_item(MenuHandle m, int item, bool hi)
     int y = item_top(m, item);
     Rect r = open.r;
     if (is_separator(m, item)) {
+        if (ROUNDED) {
+            fill(r.left + 10, y + 3, r.right - 10, y + 4, theme_mix(C_PLAT_DK, C_PLAT, 110));
+            return;
+        }
         fill(r.left + 1, y + 3, r.right - 1, y + 4, C_PLAT_DK);
         if (LOOK == LOOK_MONO)              /* dots */
             for (int x = r.left + 1; x < r.right - 1; x++)
@@ -777,7 +781,7 @@ static void draw_item(MenuHandle m, int item, bool hi)
     bool en = mm_item_enabled(m, (int16_t)item);
     hi = hi && en;
     fill(r.left + 1, y, r.right - 1, y + ITEM_H, hi ? C_HILITE : C_PLAT);
-    if (hi && (LOOK == LOOK_JELLY || LOOK == LOOK_DRESS))
+    if (hi && (ROUNDED))
         jelly(r.left + 1, y, r.right - 1, y + ITEM_H, true);
     if (!hi && !theme_flat()) {                 /* keep the bevel */
         fill(r.left + 1, y, r.left + 2, y + ITEM_H, 0xffffff);
@@ -812,6 +816,8 @@ static void draw_item(MenuHandle m, int item, bool hi)
     }
 }
 
+uint32_t menu_line(void) { return LOOK == LOOK_DRESS ? theme_mix(DRESS->line, C_PLAT_DK, 70) : LOOK == LOOK_GLASS ? 0x8c90a0 : 0x000000; }
+
 static void draw_body(void);
 static void layer(enum mm_layer what)
 {
@@ -845,7 +851,7 @@ static void draw_body(void)
     Rect sv = { open.r.top, open.r.left, (int16_t)(open.r.bottom + 2), (int16_t)(open.r.right + 2) };
     Rect gb = { 0, 0, (int16_t)(sv.bottom - sv.top), (int16_t)(sv.right - sv.left) };
     open.save = 0;
-    open.layered = mm_hooks.layer && mm_hooks.layer(mmLayerOpen, &sv);
+    open.layered = mm_hooks.layer && mm_hooks.layer(mmLayerOpen, theme_soft() ? &open.r : &sv);
     if (!open.layered) {
         THz z = GetZone();
         SetZone(SystemZone());                  /* a small program's heap has no room for it */
@@ -856,7 +862,7 @@ static void draw_body(void)
         CopyBits(mport + gpPortBits, open.save + gpPortBits, &sv, &gb, srcCopy, 0);
     Rect r = open.r;
     fill(r.left, r.top, r.right, r.bottom, C_PLAT);
-    color(0);
+    color(menu_line());
     FrameRect(&r);
     if (!theme_flat()) {
         fill(r.left + 1, r.top + 1, r.right - 1, r.top + 2, 0xffffff);
@@ -866,8 +872,10 @@ static void draw_body(void)
     }
     int sh = LOOK == LOOK_SEVEN || LOOK == LOOK_MONO ? 1 : 2;
     uint32_t shade = LOOK == LOOK_MONO ? 0x000000 : 0x555555;
-    fill(r.left + 2, r.bottom, r.right + sh, r.bottom + sh, shade);     /* drop shadow */
-    fill(r.right, r.top + 2, r.right + sh, r.bottom, shade);
+    if (!open.layered || !theme_soft()) {   /* drop shadow (the layer has soft ones) */
+        fill(r.left + 2, r.bottom, r.right + sh, r.bottom + sh, shade);
+        fill(r.right, r.top + 2, r.right + sh, r.bottom, shade);
+    }
     if (mdef_of(m)) {
         Rect in = r;                            /* the definition draws inside the frame */
         InsetRect(&in, 1, 1);

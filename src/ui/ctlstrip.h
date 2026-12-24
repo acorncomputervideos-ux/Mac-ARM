@@ -1,5 +1,6 @@
 #pragma once
 #include "gfx/gfx.h"
+#include "toolbox/theme.h"
 
 /*
  * The Control Strip (0.72; docs/DESKTOP.md): a row of small buttons at
@@ -10,6 +11,8 @@
 enum strip_tile { STRIP_NONE = -1, STRIP_TAB, STRIP_PROGRAMS, STRIP_SOUND, STRIP_NETWORK, STRIP_SHARING, STRIP_DISK,
                   STRIP_ACTIVITY, STRIP_THEME, STRIP_PICTURE, STRIP_KEYBOARD, STRIP_CAMERA, STRIP_CAT, STRIP_SLEEP, STRIP_NTILES };
 
+/* On the desktop itself: a round-cornered box, a of 256 solid (1.3) */
+void desk_box(rect_t r, int radius, struct shade s, int a);
 bool ctlstrip_shown(void);              /* "desktop.controlstrip" is not "off" */
 rect_t ctlstrip_rect(void);             /* all of it, as drawn now (collapsed or not) */
 int ctlstrip_room(void);                /* pixels at the left it needs when open (0: hidden) */

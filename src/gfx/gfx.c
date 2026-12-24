@@ -226,16 +226,57 @@ void gfx_menu_set(uint32_t *px, rect_t r)
     o->changed = true;
 }
 
+/* ---- soft shadows and see-through pixels (1.3) ---- */
+static const uint8_t *sh_map;
+static const int16_t *sh_lo, *sh_hi;
+static bool sh_off;
+void gfx_shadows_set(const uint8_t *map, const int16_t *lo, const int16_t *hi)
+{
+    bool irq = irq_is_on();                     /* (the pointer's thread) */
+    irq_off();
+    sh_map = map;
+    sh_lo = lo;
+    sh_hi = hi;
+    if (irq)
+        irq_on();
+}
+
+void gfx_shadows_show(bool on)
+{
+    if (sh_off == on) {
+        sh_off = !on;
+        gfx_mark_dirty(R(0, 0, screen.w, screen.h));
+    }
+}
+
+/* three colours at once; a: 0..255 */
+static inline uint32_t darker(uint32_t v, uint32_t a)
+{
+    a = 256 - a;
+    return ((v & 0xff00ff) * a >> 8 & 0xff00ff) | ((v & 0xff00) * a >> 8 & 0xff00);
+}
+
+static inline uint32_t over_by(uint32_t under, uint32_t v)      /* v's top byte: how solid it is */
+{
+    uint32_t a = v >> 24;
+    if (a == 255)
+        return v & 0xffffff;
+    uint32_t rest = darker(under, a);
+    return rest + (((v & 0xff00ff) * a >> 8 & 0xff00ff) | ((v & 0xff00) * a >> 8 & 0xff00));
+}
+
 void gfx_capture(rect_t r, uint32_t *out)
 {
     for (int y = 0; y < r.h; y++)
         for (int x = 0; x < r.w; x++) {
             uint32_t v = __builtin_bswap32(screen.px[(r.y + y) * screen.stride + r.x + x]) & 0xffffff;
+            if (sh_map && !sh_off && r.x + x >= sh_lo[r.y + y] && r.x + x < sh_hi[r.y + y])
+                v = darker(v, sh_map[(r.y + y) * screen.w + r.x + x]);
             for (int i = 0; i < NOV; i++) {
                 const struct overlay *o = &overlays[i];
                 int ox = r.x + x - o->r.x, oy = r.y + y - o->r.y;
                 if (ox >= 0 && oy >= 0 && ox < o->r.w && oy < o->r.h && o->px[oy * o->maxw + ox] >> 24)
-                    v = o->px[oy * o->maxw + ox] & 0xffffff;
+                    v = over_by(v, o->px[oy * o->maxw + ox]);
             }
             out[y * r.w + x] = v;
         }
@@ -278,9 +319,21 @@ static void line_over(const uint32_t *px, int stride, rect_t r, int x0, int x1, 
     const uint32_t *from = px + (y - r.y) * stride;
     for (int x = MAX(x0, r.x); x < MIN(x1, r.x + r.w); x++) {
         uint32_t v = from[x - r.x];
-        if (v >> 24)
-            line[x - x0] = screen.swap_rb ? swap_rb(v & 0xffffff) : (v & 0xffffff);
+        if (v >> 24) {
+            uint32_t c = screen.swap_rb ? (v & 0xff000000u) | swap_rb(v & 0xffffff) : v;
+            line[x - x0] = over_by(line[x - x0], c);
+        }
     }
+}
+
+static void line_shadows(int x0, int x1, int y)
+{
+    if (!sh_map || sh_off)
+        return;
+    const uint8_t *m = sh_map + y * screen.w;
+    for (int x = MAX(x0, sh_lo[y]), e = MIN(x1, sh_hi[y]); x < e; x++)
+        if (m[x])
+            line[x - x0] = darker(line[x - x0], m[x]);
 }
 
 static void line_out(uint32_t *to, int n)
@@ -346,6 +399,7 @@ static void present(bool drawn)
         int x0 = t[i].x0, x1 = MIN(t[i].x1, x0 + LINE_MAX);
         for (int y = t[i].y0; y < t[i].y1; y++) {
             line_from_back(&screen.px[y * screen.stride + x0], line, x1 - x0);
+            line_shadows(x0, x1, y);
             for (int k = 0; k < NOV; k++)
                 if (over[k])
                     line_over(overlays[k].px, overlays[k].maxw, overlays[k].r, x0, x1, y);

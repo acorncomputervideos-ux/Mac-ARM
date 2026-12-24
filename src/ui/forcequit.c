@@ -84,7 +84,7 @@ void forcequit_draw(rect_t r)
     ui_text(c.x + 14, c.y + 25, "and click Force Quit.", C_BLACK);
     rect_t l = list(c);
     ui_fill(l, C_WHITE);
-    ui_frame(l, C_BLACK);
+    ui_frame(l, C_LINE);
     shown_empty = !n;
     if (!n)
         ui_text(l.x + 10, l.y + 8, "No programs are open.", C_SHADOW);

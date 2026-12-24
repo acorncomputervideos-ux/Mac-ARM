@@ -376,6 +376,7 @@ static void run(bool sleep)
     for (int j = 0; j < H; j++)
         memcpy(saved + (size_t)j * W, screen.px + (size_t)j * screen.stride, (size_t)W * 4);
     pet_hide();
+    gfx_shadows_show(false);
     gfx_cursor_show(false);
     gfx_clip_reset();
     rng ^= (uint32_t)timer_us();
@@ -427,6 +428,7 @@ static void run(bool sleep)
     kfree(tank);
     tank = NULL;
     gfx_mark_dirty(R(0, 0, W, H));
+    gfx_shadows_show(true);
     gfx_cursor_show(true);
     gfx_present();
 }

@@ -3,49 +3,51 @@
  * own choices.
  */
 #include "toolbox/theme.h"
+#include "toolbox/quickdraw.h"
 #include "kprintf.h"
 
-/* The dressed themes (1.2) */
+/* The dressed themes (1.2; tailored again in 1.3: quiet materials, smooth
+ * edges, and a title that is easy to read before anything else) */
 static const struct dress deco = {
-    CLOTH_FANS, { 0x232127, 0x0d0c0f }, 0x8a6c2e, 0xf4d88e, 0x151418, 0x000000, 0xc9a24a, { 0x2b2930, 0x121115 }, 0xf4d88e,
-    { 0x1f6f67, 0x0e4540 }, { 0xfbf5e4, 0xdccda4 }, { 0xecd084, 0xb88e36 }, 0x000000, { 0xe4c670, 0xa8822e }, { 0xecd084, 0xa8822e }, 0x2a1e08, 0, false, { 0x103a3a, 0x061a1c } };
+    CLOTH_DECO, { 0x34323a, 0x121115 }, 0xd8b25a, 0xf6e2a8, 0x08080a, 0xb8923e, { 0x2c2a31, 0x141317 }, 0xf4e0a8,
+    { 0x24786f, 0x14544d }, 0xd0a63c, 0xd8ae48, false };
 static const struct dress neon = {
-    CLOTH_SCAN, { 0x2c1460, 0xb02c92 }, 0xff6ec8, 0xffffff, THEME_NONE, 0x1a0c38, 0x36dcf0, { 0x1a0e34, 0x331a60 }, 0xf6dcff,
-    { 0xd03aa8, 0x7a1c9c }, { 0xffffff, 0xd6cbee }, { 0xff8ad4, 0xd03aa8 }, 0x2a0830, { 0xff7acc, 0xb02c92 }, { 0x7af0fa, 0x1ca6c4 }, 0x0c2440, 6, false, { 0x24104e, 0xf0508c } };
+    CLOTH_NEON, { 0x36206e, 0x170c36 }, 0xe0409c, 0xffffff, 0x0e0722, 0x3ce0f4, { 0x2a1a56, 0x160c30 }, 0xf2e6ff,
+    { 0xc63aa6, 0x8a2492 }, 0xe0409c, 0x34c8e0, false };
 static const struct dress walnut = {
-    CLOTH_GRAIN, { 0x94643a, 0x5c361a }, 0x3c200c, 0xfff0d2, THEME_NONE, 0x2c1608, 0xd8b45c, { 0x7a4e2c, 0x4a2a14 }, 0xfae6c2,
-    { 0x9a5c2c, 0x64340f }, { 0xfffaf0, 0xdccdb4 }, { 0xf0d490, 0xc09a48 }, 0x000000, { 0xecd08a, 0xb08a3a }, { 0xf4dc9c, 0xb08a3a }, 0x3c2408, 4, false, { 0x6e4422, 0x2c1608 } };
+    CLOTH_GRAIN, { 0x8a5a34, 0x5a3519 }, 0x3a1e0a, 0xfff2d8, 0x25130a, 0xc9a452, { 0x7c5130, 0x553219 }, 0xfceed0,
+    { 0x94592c, 0x6a3a16 }, 0xc8923a, 0xd2a04c, false };
 static const struct dress terrace = {
-    CLOTH_BARS, { 0xffffff, 0xe8e8ea }, 0x141418, 0x000000, 0xffffff, 0x000000, 0x2f9444, { 0xffffff, 0xe2e3e6 }, 0x000000,
-    { 0x3a3a42, 0x101014 }, { 0xffffff, 0xd6d8dc }, { 0x5cc070, 0x2b8a40 }, 0x000000, { 0x4a4a52, 0x16161a }, { 0xffffff, 0xd6d8dc }, 0x000000, 0, false, { 0x0c1a30, 0x2f8a3c } };
+    CLOTH_STRIPES, { 0xffffff, 0xdfe1e6 }, 0x17171c, 0x101014, 0x26262c, 0x8a8c94, { 0xffffff, 0xe6e7ea }, 0x101014,
+    { 0x3e3e47, 0x1e1e24 }, 0x2f9a48, 0xb8bcc6, false };
 static const struct dress blossom = {
-    CLOTH_PETALS, { 0xfde0e8, 0xf4b4c8 }, 0xffffff, 0x5c1c36, 0xfbd6e1, 0xb4748a, 0xffffff, { 0xfff8fa, 0xf9dbe5 }, 0x4a1a2c,
-    { 0xe06a92, 0xb83a66 }, { 0xffffff, 0xfadce6 }, { 0xf9a4c0, 0xe06a92 }, 0x3c0c20, { 0xf9b0c8, 0xe07a9e }, { 0xffffff, 0xf9c4d4 }, 0x9c3458, 7, false, { 0xd4ecf8, 0xf8c8d8 } };
+    CLOTH_PETALS, { 0xfff1f5, 0xf7cad8 }, 0xffffff, 0x5c1c36, 0xb06a84, 0xe49ab2, { 0xfffafc, 0xfbe4ec }, 0x4a1a2c,
+    { 0xce5480, 0xb23c66 }, 0xe8709a, 0xec7ea4, false };
 static const struct dress edwin = {
-    CLOTH_STARS, { 0x3a3a48, 0x17171d }, 0xf8f8d0, 0xf8f8f4, THEME_NONE, 0x0c0c10, 0xf8f8f4, { 0x33333f, 0x17171d }, 0xf8f8f4,
-    { 0x50506a, 0x2b2b3a }, { 0xffffff, 0xdadae2 }, { 0xf0f07c, 0xc4c43c }, 0x000000, { 0x5a5a72, 0x24242e }, { 0xf0f07c, 0xb4b434 }, 0x101014, 5, true, { 0x141a38, 0x4a5888 } };
+    CLOTH_SATIN, { 0x3c3c46, 0x1b1b21 }, 0xffffff, 0xf8f8f4, 0x08080b, 0x5a5a68, { 0x32323b, 0x1c1c22 }, 0xf8f8f4,
+    { 0x54546a, 0x38384a }, 0xe0b83c, 0xe0b83c, true };
 static const struct dress frost = {
-    CLOTH_PLAIN, { 0xffffff, 0xe4e9f2 }, 0xffffff, 0x2a3142, THEME_NONE, 0x98a2b6, 0xcdd5e2, { 0xffffff, 0xeef1f7 }, 0x1c2230,
-    { 0x5a9aff, 0x2f6cdc }, { 0xffffff, 0xeaeef5 }, { 0x7cb2ff, 0x3f82ee }, 0x04122c, { 0xc2cbda, 0xa4b0c4 }, { 0xffffff, 0xd8e0ec }, 0x44506a, 8, false, { 0xc4d8f8, 0xf4d4e4 } };
+    CLOTH_SATIN, { 0xffffff, 0xe6ebf3 }, 0xffffff, 0x2a3142, 0x8a94a8, 0xc6cedc, { 0xffffff, 0xf0f3f8 }, 0x1c2230,
+    { 0x3f7ce4, 0x2a62cc }, 0x4a90f8, 0xa8b8d0, false };
 static const struct dress yule = {
-    CLOTH_CANE, { 0xd4303e, 0xa81826 }, 0xfbf6f0, 0xffffff, 0x145a32, 0x2a0a0c, 0xd8b04c, { 0x1f7a46, 0x0f4a28 }, 0xfff6e0,
-    { 0xd4303e, 0x98141f }, { 0xffffff, 0xe6dccd }, { 0x5cbc7c, 0x238048 }, 0x000000, { 0xe04a56, 0xa01624 }, { 0xf4dc94, 0xc09434 }, 0x3a2408, 5, false, { 0x10204a, 0xdce6f4 } };
+    CLOTH_RIBBON, { 0xb8283a, 0x86121f }, 0xffffff, 0xfff4e0, 0x3c0810, 0xd6b25c, { 0x1c6c40, 0x0f4628 }, 0xfff6e0,
+    { 0xc03040, 0x94182a }, 0x2c9450, 0xd8ac50, false };
 
 static const struct theme themes[] = {
     /*  name        plat      light     dark      track     pressed   hilite    fill      text      picture */
     { "Platinum", 0xdddddd, 0xeeeeee, 0x999999, 0xbbbbbb, 0x666666, 0x3355cc, 0x5577cc, 0xccccff, "Ninefold", LOOK_PLATINUM },
-    { "Graphite", 0xdadbdd, 0xecedef, 0x95989e, 0xb8bbc1, 0x60646b, 0x56606e, 0x7a8494, 0xd2d7df, "Blue Horizons", LOOK_PLATINUM },
-    { "Sage",     0xd8dfd4, 0xe9eee6, 0x919c8d, 0xb4beb0, 0x5d6a59, 0x3c7649, 0x5a9a68, 0xcfe6d2, "Autumn Woodland", LOOK_PLATINUM },
-    { "Sand",     0xe1dbcd, 0xefeadf, 0xa19886, 0xc3bba8, 0x6f6655, 0x9c5426, 0xc07840, 0xf2d8bf, "Desert Light", LOOK_PLATINUM },
-    { "Lavender", 0xdedae7, 0xedeaf3, 0x9893a6, 0xbab5c9, 0x645e75, 0x6446ac, 0x8a6cd0, 0xddd2f5, "Lavender Flow", LOOK_PLATINUM },
-    { "Ocean",    0xd6dde3, 0xe8edf1, 0x8e99a3, 0xb0bcc6, 0x56636e, 0x1f6f8b, 0x3f93ad, 0xc8e4ee, "Glass Tides", LOOK_PLATINUM },
-    { "Dusk",     0xdfdae3, 0xeeebf1, 0x9a93a2, 0xbcb5c4, 0x665e6f, 0x86507f, 0xa8709f, 0xead2e6, "Coastal Dusk", LOOK_PLATINUM },
-    { "Mist",     0xd9dbe6, 0xebecf3, 0x9395a6, 0xb6b9c9, 0x5f6275, 0x4a5cb0, 0x6c7ed0, 0xd3d9f5, "Mountain Mist", LOOK_PLATINUM },
-    { "Aurora",   0xd5dedc, 0xe7eeec, 0x8b9a97, 0xaebdba, 0x55645f, 0x16806a, 0x36a88c, 0xc6ece2, "Aurora Night", LOOK_PLATINUM },
-    { "Midnight", 0xd3d7de, 0xe6e9ee, 0x8a909c, 0xadb3bf, 0x525967, 0x1d3f7a, 0x3d62a6, 0xc7d3ea, "Midnight Water", LOOK_PLATINUM },
+    { "Glass",    0xf0f1f3, 0xf9fafb, 0xa9adb6, 0xe4e6ea, 0x2a66c4, THEME_GLASS_BLUE, 0x3b8cf2, 0xb5d5ff, "Blue Current", LOOK_GLASS },
+    { "Graphite", 0xeff0f2, 0xf8f9fa, 0xa8acb4, 0xe3e5e9, 0x56616f, 0x66738a, 0x8293ab, 0xd2dae6, "Silver Current", LOOK_GLASS },
+    { "Sage",     0xeef2ec, 0xf8faf7, 0xa4b0a0, 0xe0e7dd, 0x3a6e44, 0x3c7d4c, 0x58ae6c, 0xcfe6d2, "Autumn Woodland", LOOK_GLASS },
+    { "Sand",     0xf4f0e8, 0xfbf9f4, 0xb4aa98, 0xe9e2d5, 0x8e5220, 0xac5e28, 0xe08a3c, 0xf5dcc0, "Desert Light", LOOK_GLASS },
+    { "Lavender", 0xf1eff6, 0xf9f8fc, 0xaca6bc, 0xe4e0ee, 0x5a3e9c, 0x6c4cb8, 0x9670e8, 0xddd2f5, "Lavender Flow", LOOK_GLASS },
+    { "Ocean",    0xedf2f5, 0xf7fafb, 0xa0aeb8, 0xdde6ec, 0x1c6680, 0x1f7a98, 0x34aacc, 0xc8e4ee, "Glass Tides", LOOK_GLASS },
+    { "Dusk",     0xf3eff4, 0xfaf8fb, 0xb0a6b4, 0xe8e0ea, 0x7c4674, 0x95558c, 0xcc72ba, 0xeed4ea, "Coastal Dusk", LOOK_GLASS },
+    { "Mist",     0xeff0f6, 0xf8f9fc, 0xa6a9bc, 0xe0e3ee, 0x44549c, 0x4f64c0, 0x7088ea, 0xd3d9f5, "Mountain Mist", LOOK_GLASS },
+    { "Aurora",   0xecf2f0, 0xf7faf9, 0x9eb0ab, 0xdce7e4, 0x146e5c, 0x168068, 0x2cb890, 0xc6ece2, "Aurora Night", LOOK_GLASS },
+    { "Midnight", 0xeceff4, 0xf7f8fb, 0x9ca4b2, 0xdde2ea, 0x1c3870, 0x24498c, 0x4674cc, 0xc7d3ea, "Midnight Water", LOOK_GLASS },
     { "Seven",         0xffffff, 0xeeeeee, 0xaaaaaa, 0xdddddd, 0x000000, 0x000000, 0x444444, 0xccccff, "#a9a9b4", LOOK_SEVEN },
     { "Black & White", 0xffffff, 0xffffff, 0x000000, 0xffffff, 0x000000, 0x000000, 0x000000, 0xc8c8c8, "#aaaaaa", LOOK_MONO },
-    { "Jelly",         0xeeeef2, 0xf6f6f9, 0xb4b6c2, 0xe2e4ea, 0x2f7cdc, 0x2f74dc, 0x3d8cf0, 0xb5d5ff, "Mountain Mist", LOOK_JELLY },
     { "Slab",          0xaeb2ba, 0xc4c8ce, 0x5c6068, 0x868a92, 0x70757e, 0x22242a, 0x3a4664, 0xccd2de, "=4a5670", LOOK_SLAB },
     { "Deco",      0xece6d8, 0xf7f2e7, 0xa39a84, 0xd3cab5, 0x3a3428, 0x17564f, 0xc09a3c, 0xf2dfae, "Deco Sunburst", LOOK_DRESS, &deco },
     { "Neon",      0xe6e0f2, 0xf3effb, 0x9488b4, 0xcbc2e2, 0x5a2a8c, 0x9c2898, 0xe0409c, 0xf7c6ea, "Neon Sunset", LOOK_DRESS, &neon },
@@ -80,10 +82,13 @@ static bool same(const char *a, const char *b)
 
 bool theme_choose(const char *name)
 {
+    if (same(name, "Jelly"))                /* what it was until 1.3 */
+        name = "Glass";
     for (int i = 0; i < N_THEMES; i++)
         if (same(themes[i].name, name)) {
             current = i;
             ui_theme = themes[i];
+            qd_paper = ROUNDED ? C_PLAT : ~0u;
             return true;
         }
     return false;
@@ -93,7 +98,7 @@ uint32_t theme_bar(int y, int h)
 {
     if (LOOK == LOOK_DRESS)
         return theme_shade(DRESS->bar, y, h);
-    return LOOK == LOOK_JELLY ? theme_mix(0xffffff, 0xdfe2ea, y * 256 / h) : C_PLAT;
+    return LOOK == LOOK_GLASS ? theme_mix(0xffffff, theme_mix(C_PLAT, y & 2 ? 0x000000 : 0xffffff, y & 2 ? 10 : 60), 110 + y * 146 / h) : C_PLAT;
 }
 
 static uint32_t speck(int a, int b)         /* the same for the same place, always */
@@ -103,66 +108,197 @@ static uint32_t speck(int a, int b)         /* the same for the same place, alwa
     return n ^ n >> 16;
 }
 
-uint32_t theme_cloth_at(const struct dress *d, int x, int y, int h)
+/* smooth noise 0..255: wide is how far along x one lump goes */
+static int drift(int x, int y, int wide, int seed)
+{
+    int c = x / wide, t = x % wide * 256 / wide;
+    t = t * t / 256 * (768 - 2 * t) / 256;
+    int a = (int)(speck(c + seed * 97, y) & 255), b = (int)(speck(c + 1 + seed * 97, y) & 255);
+    return a + (b - a) * t / 256;
+}
+
+/* A title bar w wide and h high whose words stand between tl and tr. All
+ * of them are shaded the same way: a fine light line along the top, then
+ * from the top colour to the foot's. */
+uint32_t theme_cloth_at(const struct dress *d, int x, int y, int w, int h, int tl, int tr)
 {
     uint32_t c = theme_shade(d->title, y, h);
+    int away = x < tl ? tl - x : x > tr ? x - tr : 0;       /* from the words */
     switch (d->cloth) {
-    case CLOTH_PLAIN:
+    case CLOTH_SATIN:
         break;
-    case CLOTH_FANS: {                      /* scallops of three arcs, each row half a fan along */
-        for (int row = 2; row >= 0; row--) {
-            int cy = h - 1 - row * 8 + 1, cx = (x + (row & 1 ? 9 : 0)) % 18 - 9;
-            int q = cx * cx + (y - cy) * (y - cy);
-            if (y > cy || q > 81)
-                continue;
-            c = theme_shade(d->title, y, h);                /* it covers the row behind it */
-            if (q > 64 || (q > 20 && q <= 33))
-                c = theme_mix(c, d->motif, q > 64 ? 210 : 120);
+    case CLOTH_DECO:                        /* two gold lines each side, fading away from the title */
+        if (away > 0 && (y == h / 2 - 2 || y == h / 2 + 1)) {
+            int room = (x < tl ? tl - 70 : w - tr) - 12, a = room > 0 ? 200 - away * 200 / room : 0;
+            if (a > 0)
+                c = theme_mix(c, d->motif, a);
+        }
+        break;
+    case CLOTH_NEON:                        /* violet to magenta along it, a glow above the foot */
+        c = theme_mix(c, d->motif, x * 90 / MAX(w, 1));
+        if (y >= h - 4)
+            c = theme_mix(c, d->trim, (y - h + 5) * (y - h + 5) * 4);
+        break;
+    case CLOTH_GRAIN: {                     /* long fine lines, and broad ones under them */
+        int k = drift(x, y, 90, 1) * 5 / 8 + drift(x + 31, y / 2, 170, 2) * 3 / 8;
+        c = theme_mix(c, d->motif, k * k / 256 * 100 / 256);
+        break;
+    }
+    case CLOTH_STRIPES: {                   /* broad stripes, shaded; plain behind the words */
+        int k = (x < tl ? x - 72 + 240 : w - 14 - x + 240) % 24, a = k < 11 ? 256 : k == 11 || k == 23 ? 128 : 0;
+        if (away < 12 || x < 72 || x > w - 14)          /* and round the window's buttons */
+            a = 0;
+        c = theme_mix(c, theme_mix(theme_mix(d->motif, 0xffffff, 40), d->motif, y * 256 / h), a);
+        break;
+    }
+    case CLOTH_PETALS: {                    /* a few soft lights, as of blossom out of focus */
+        for (int cell = x / 46 - 1; cell <= x / 46 + 1; cell++) {
+            uint32_t r = speck(cell, 11);
+            int cx = cell * 46 + (int)(r % 40), cy = (int)(r >> 8) % h, q = 5 + (int)(r >> 16) % 6;
+            int dd = (x - cx) * (x - cx) + (y - cy) * (y - cy), a = (q * q - dd) * 6;
+            if (a > 0)
+                c = theme_mix(c, d->motif, MIN(a, 74));
         }
         break;
     }
-    case CLOTH_SCAN:                        /* lines of an old screen, a glow at the foot */
-        if (y & 1)
-            c = theme_mix(c, 0x000000, 44);
-        if (y >= h - 2)
-            c = theme_mix(c, d->motif, 150);
-        break;
-    case CLOTH_GRAIN: {                     /* long streaks that wander a little */
-        int bend = (int)(speck(x / 64, 1) & 1) * (64 - x % 64) / 64 + (int)(speck(x / 64 + 1, 1) & 1) * (x % 64) / 64;
-        uint32_t a = speck(y * 3 + bend, x / 48) % 100, b = speck(y * 3 + bend, x / 48 + 1) % 100;
-        int k = (int)((a * (uint32_t)(48 - x % 48) + b * (uint32_t)(x % 48)) / 48);
-        c = theme_mix(c, d->motif, k * 110 / 100);
-        if (!y)
-            c = theme_mix(c, 0xffffff, 70);
-        break;
-    }
-    case CLOTH_BARS:
-        if (x / 9 & 1)
-            c = theme_mix(d->motif, 0x3a3a42, (h - 1 - y) * 256 / h);
-        break;
-    case CLOTH_PETALS: {                    /* five petals and a heart, here and there */
-        static const char *const flower[7] = { "..pp...", ".pppp..", "pppppp.", "pphhppp", ".phhppp", ".pppppp", "..pp.p." };
-        int cell = x / 22;
-        uint32_t r = speck(cell, 7);
-        int fx = x - cell * 22 - (int)(r % 14), fy = y - (int)(r >> 8) % MAX(h - 7, 1);
-        if (fx >= 0 && fx < 7 && fy >= 0 && fy < 7 && flower[fy][fx] != '.')
-            c = theme_mix(c, flower[fy][fx] == 'h' ? 0xe87ca0 : d->motif, 200);
-        break;
-    }
-    case CLOTH_STARS: {
-        uint32_t r = speck(x, y * 31 + 5);
-        if (r % 71 == 0)
-            c = theme_mix(c, d->motif, 60 + (int)(r >> 12) % 170);
-        break;
-    }
-    case CLOTH_CANE: {
-        int k = (x + y) % 22;
-        if (k < 11)
-            c = theme_mix(d->motif, 0xd8ccc4, y * 256 / h);
-        if (k == 0 || k == 11)              /* a soft edge */
-            c = theme_mix(theme_shade(d->title, y, h), d->motif, 128);
+    case CLOTH_RIBBON: {                    /* tone on tone, on the slant, as wrapping paper has it */
+        int k = (x + y) % 20, a = k > 0 && k < 9 ? 20 : k == 0 || k == 9 ? 10 : 0;
+        c = theme_mix(c, d->motif, a);
         break;
     }
     }
+    if (!y)
+        c = theme_mix(c, 0xffffff, theme_dark(d->title.top) ? 46 : 170);
     return c;
+}
+
+/* ---- smooth shapes (1.3) ----
+ * Every edge is worked out in sixteenths of a pixel and blended into what
+ * is there. */
+static int root(int n)
+{
+    int r = 0;
+    for (int b = 1 << 14; b; b >>= 1)
+        if ((r + b) * (r + b) <= n)
+            r += b;
+    return r;
+}
+
+/* how much of pixel x, y a round-cornered w x h box covers, 0..256 */
+int theme_cover(int x, int y, int w, int h, int r)
+{
+    if (x < 0 || y < 0 || x >= w || y >= h)
+        return 0;
+    r = MIN(r, MIN(w, h) / 2);
+    int px = x * 16 + 8, py = y * 16 + 8, k = r * 16;
+    int dx = MAX(MAX(k - px, px - (w * 16 - k)), 0), dy = MAX(MAX(k - py, py - (h * 16 - k)), 0);
+    if (!dx || !dy)
+        return 256;
+    int a = k + 8 - root(dx * dx + dy * dy);
+    return a <= 0 ? 0 : a >= 16 ? 256 : a * 16;
+}
+
+#define TILE_W 256
+#define TILE_H 32
+static uint32_t tile[TILE_W * TILE_H];
+
+/* pixel(): 0xTTRRGGBB with TT how clear it is, as qd_blit_native has it */
+#define PAINT(l, t, r, b, expr) do { \
+    for (int ty_ = (t); ty_ < (b); ty_ += TILE_H) \
+        for (int tx_ = (l); tx_ < (r); tx_ += TILE_W) { \
+            int tw_ = MIN(TILE_W, (r) - tx_), th_ = MIN(TILE_H, (b) - ty_); \
+            for (int j_ = 0; j_ < th_; j_++) \
+                for (int i_ = 0; i_ < tw_; i_++) { \
+                    int x = tx_ + i_ - (l), y = ty_ + j_ - (t); \
+                    tile[j_ * tw_ + i_] = (expr); \
+                } \
+            qd_blit_native(tile, tw_, th_, tw_, (int16_t)tx_, (int16_t)ty_, true); \
+        } \
+} while (0)
+
+static uint32_t clear_by(uint32_t rgb, int a) { return (uint32_t)(255 - MIN(a, 255)) << 24 | (rgb & 0xffffff); }
+
+struct boxed { int w, h, r; struct shade s; uint32_t line; int gloss; bool lifted; };
+
+/* Pixel x, y of a round piece of coloured glass, w x h, lit from above: deep
+ * at the top and the rim, light gathering at the foot, and the lamp's
+ * reflection lying over the upper half. */
+static uint32_t glass_pixel(uint32_t base, int x, int y, int w, int h, int r)
+{
+    int t = h > 1 ? MIN(MAX(y, 0) * 256 / (h - 1), 256) : 0, up = t * t / 256;
+    uint32_t c = theme_mix(theme_mix(base, 0x000000, 34), theme_mix(base, 0xffffff, 176), up);
+    int in = theme_cover(x - 1, y - 1, w - 2, h - 2, r - 1), in2 = theme_cover(x - 2, y - 2, w - 4, h - 4, r - 2);
+    c = theme_mix(c, theme_mix(base, 0x000000, 60), (512 - in - in2) * 52 / 256);
+    int gh = MAX(h * 9 / 20, 3), side = MIN(r / 3 + 1, 4), gloss = theme_cover(x - side, y, w - 2 * side, gh, gh / 2 + 1);
+    return theme_mix(c, 0xffffff, gloss * (222 - y * 120 / gh) / 256);
+}
+
+static uint32_t box_pixel(const struct boxed *q, int x, int y)
+{
+    int h = q->lifted ? q->h - 1 : q->h, out = theme_cover(x, y, q->w, h, q->r);
+    int under = q->lifted ? theme_cover(x, y - 1, q->w, h, q->r) * 36 / 256 : 0;        /* a hint of a shadow below */
+    if (!out)
+        return under ? clear_by(0x000000, under) : 0xff000000u;
+    int in = theme_cover(x - 1, y - 1, q->w - 2, h - 2, q->r - 1);
+    uint32_t c = q->gloss == GLASS ? glass_pixel(q->s.top, x - 1, y - 1, q->w - 2, h - 2, q->r - 1)
+               : q->gloss == GLASS_ACROSS ? glass_pixel(q->s.top, y - 1, x - 1, h - 2, q->w - 2, q->r - 1) : theme_shade(q->s, y - 1, h - 2);
+    if (q->gloss > 0 && y == 1)
+        c = theme_mix(c, 0xffffff, q->gloss);
+    c = theme_mix(q->line, c, in);
+    return out >= 256 ? c : clear_by(c, MAX(out, under));
+}
+
+void theme_box(int l, int t, int r, int b, int radius, struct shade s, uint32_t line, int gloss, bool lifted)
+{
+    struct boxed q = { r - l, b - t, radius, s, line, gloss, lifted };
+    if (q.w > 2 && q.h > 2)
+        PAINT(l, t, r, b, box_pixel(&q, x, y));
+}
+
+/* The small marks, as strokes between points in sixteenths of a pixel from
+ * the middle of a 16 x 16 square; half: half the stroke's width. */
+static const struct { int8_t n, half; int8_t p[8]; } marks[] = {
+    [MARK_CLOSE]  = { 2, 13, { -44, -44, 44, 44, -44, 44, 44, -44 } },
+    [MARK_LESS]   = { 1, 12, { -48, 0, 48, 0 } },
+    [MARK_MORE]   = { 2, 12, { -48, 0, 48, 0, 0, -48, 0, 48 } },
+    [MARK_UP]     = { 3, 14, { -56, 26, 0, -30, 56, 26 } },
+    [MARK_DOWN]   = { 3, 14, { -56, -26, 0, 30, 56, -26 } },
+    [MARK_LEFT]   = { 3, 14, { 26, -56, -30, 0, 26, 56 } },
+    [MARK_RIGHT]  = { 3, 14, { -26, -56, 30, 0, -26, 56 } },
+    [MARK_CHECK]  = { 3, 16, { -58, 2, -18, 42, 56, -46 } },
+    [MARK_DOT]    = { 1, 40, { 0, 0, 0, 0 } },
+};
+
+static int stroke(int x, int y, int ax, int ay, int bx, int by, int half)
+{
+    int dx = bx - ax, dy = by - ay, len = dx * dx + dy * dy, t = len ? (x - ax) * dx + (y - ay) * dy : 0;
+    t = t < 0 ? 0 : t > len ? len : t;
+    int ex = x - ax - (len ? dx * t / len : 0), ey = y - ay - (len ? dy * t / len : 0);
+    int a = half + 8 - root(ex * ex + ey * ey);
+    return a <= 0 ? 0 : a >= 16 ? 256 : a * 16;
+}
+
+static int mark_cover(enum theme_mark m, int x, int y)
+{
+    int best = 0;
+    const int8_t *p = marks[m].p;
+    x = x * 16 - 120;
+    y = y * 16 - 120;
+    if (marks[m].n == 3)                    /* one line with a bend; the others are lines of their own */
+        for (int i = 0; i < 2; i++) {
+            int a = stroke(x, y, p[2 * i], p[2 * i + 1], p[2 * i + 2], p[2 * i + 3], marks[m].half);
+            best = MAX(best, a);
+        }
+    else
+        for (int i = 0; i < marks[m].n; i++) {
+            int a = stroke(x, y, p[4 * i], p[4 * i + 1], p[4 * i + 2], p[4 * i + 3], marks[m].half);
+            best = MAX(best, a);
+        }
+    return best;
+}
+
+/* a mark in a square of 15 pixels whose top left is x0, y0 */
+void theme_mark(enum theme_mark m, int x0, int y0, uint32_t rgb)
+{
+    PAINT(x0, y0, x0 + 15, y0 + 15, clear_by(rgb, mark_cover(m, x, y)));
 }

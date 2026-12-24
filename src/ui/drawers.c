@@ -237,7 +237,14 @@ void drawers_draw(void)
         if (!dr[i].here)
             continue;
         rect_t t = dr[i].tab;
-        for (int y = 0; y < t.h; y++) {         /* rounded shoulders */
+        if (ROUNDED) {                          /* a paler, rounder one, a soft shadow round it */
+            rect_t o = R(t.x, t.y, t.w, t.h + 12);
+            desk_box(R(o.x - 2, o.y - 1, o.w + 4, o.h), 10, theme_flatshade(0x000000), 36);
+            desk_box(R(o.x - 1, o.y, o.w + 2, o.h), 9, theme_flatshade(0x000000), 36);
+            desk_box(o, 8, theme_flatshade(DRESS ? DRESS->line : GEL_LINE), 256);
+            desk_box(R(o.x + 1, o.y + 1, o.w - 2, o.h - 1), 7, (struct shade){ 0xffffff, theme_mix(C_PLAT, 0x000000, 26) }, 256);
+        }
+        for (int y = 0; y < t.h && !ROUNDED; y++) {         /* rounded shoulders */
             int in = y == 0 ? 4 : y == 1 ? 2 : y < 4 ? 1 : 0;
             gfx_hline(t.x + in, t.y + y, t.w - 2 * in, y == 0 ? C_BLACK : C_PLAT);
             gfx_hline(t.x + in, t.y + y, y == 1 ? 2 : 1, C_BLACK);
@@ -245,7 +252,8 @@ void drawers_draw(void)
             if (y > 1)
                 gfx_pixel(t.x + in + 1, t.y + y, C_WHITE), gfx_pixel(t.x + t.w - in - 2, t.y + y, C_PLAT_DK);
         }
-        gfx_hline(t.x + 4, t.y + 1, t.w - 8, C_WHITE);
+        if (!ROUNDED)
+            gfx_hline(t.x + 4, t.y + 1, t.w - 8, C_WHITE);
         for (int k = 0; k < 4; k++)             /* a small folder */
             gfx_hline(t.x + 9 + (k == 0), t.y + 5 + k, k == 0 ? 3 : k == 1 ? 5 : 11, k ? 0xa8a8f0 : C_BLACK);
         gfx_fill(R(t.x + 9, t.y + 7, 11, 7), 0xa8a8f0);
@@ -377,7 +385,7 @@ void drawer_draw(rect_t c)
         fit(nm, sizeof nm, items[k].shown, CELL_W - 6);
         int w = ui_text_width(nm);
         if (k == picked)
-            ui_fill(R(cx - w / 2 - 2, r.y + 36, w + 4, ui_font_height() + 2), C_BLACK);
+            ui_chosen(R(cx - w / 2 - 2, r.y + 36, w + 4, ui_font_height() + 2));
         ui_text(cx - w / 2, r.y + 37, nm, k == picked ? C_WHITE : C_BLACK);
     }
     if (more) {

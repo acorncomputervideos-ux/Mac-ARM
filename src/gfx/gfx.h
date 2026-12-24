@@ -83,11 +83,16 @@ void gfx_capture(rect_t r, uint32_t *out);
 void gfx_cursor_live(int x, int y);
 void gfx_cursor_show(bool on);
 /* An overlay above everything but the pointer (help balloons, 0.72):
- * px is w*h 0xffRRGGBB (0: clear), copied; NULL takes it away. */
+ * px is w*h 0xAARRGGBB (AA: how solid it is), copied; NULL takes it away. */
 /* Point every drawing call at px (w*h, 0x00RRGGBB) until _end. */
 void gfx_offscreen_begin(uint32_t *px, int w, int h);
 void gfx_offscreen_end(void);
 void gfx_overlay_set(const uint32_t *px, int w, int h, int x, int y);
+/* Soft shadows (1.3, src/ui/shadows.c): a w x h map of the screen, how much
+ * of 255 each pixel is darkened as it is shown; in row y nothing is outside
+ * lo[y]..hi[y]. NULL: none. The caller keeps it, and marks what changes. */
+void gfx_shadows_set(const uint8_t *map, const int16_t *lo, const int16_t *hi);
+void gfx_shadows_show(bool on);          /* off while something else has the whole screen */
 /* An open menu: px (r.w x r.h, not copied) lies between those two until it is set to NULL (0.994). */
 void gfx_menu_set(uint32_t *px, rect_t r);
 void gfx_pet_set(const uint32_t *px, int w, int h, int x, int y);     /* another, below that one, up to 80 x 72 (0.80) */

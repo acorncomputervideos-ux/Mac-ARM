@@ -70,6 +70,9 @@ static uint32_t px(int x, int y)
     return (uint32_t)rd8(a + 1) << 16 | (uint32_t)rd8(a + 2) << 8 | rd8(a + 3);
 }
 
+/* A button is shaded (1.3): its face is one of the greys between the light one and the plain one. */
+static bool face(uint32_t c) { return (c & 255) >= 0xdd && (c & 255) <= 0xee && (c & 255) == (c >> 8 & 255) && (c & 255) == c >> 16; }
+
 static WindowPtr win;
 static Rect content;
 /* global screen pixel at a point local to `win` */
@@ -156,7 +159,7 @@ int main(int argc, char **argv)
           rd8(b + contrlVis) == 255 && rd32(b + contrlRfCon) == 77 && rd8(b + contrlTitle) == 2 &&
           !memcmp(G(b + contrlTitle + 1), "OK", 2) && rd32(b + contrlDefProc) == pushButProc,
           "ControlRecord fields");
-    CHECK(lpx(35, 24) == 0xdddddd && lpx(20, 30) == 0x000000, "button drawn: face %06x, frame %06x", lpx(35, 24), lpx(20, 30));
+    CHECK(face(lpx(35, 24)) && lpx(20, 30) == 0x000000, "button drawn: face %06x, frame %06x", lpx(35, 24), lpx(20, 30));
 
     Rect cr = { 60, 20, 78, 140 }, rr2 = { 90, 20, 108, 140 }, rr3 = { 110, 20, 128, 140 };
     ControlHandle chk = NewControl(win, &cr, (const uint8_t *)"\x05" "Check", true, 0, 0, 1, checkBoxProc, 0);
@@ -196,7 +199,7 @@ int main(int argc, char **argv)
     CHECK(FindControl((Point){ 119, 30 }, win, &hit) == inCheckBox && hit == r2, "FindControl radio");
     CHECK(FindControl((Point){ 200, 300 }, win, &hit) == 0 && !hit, "FindControl miss");
     HiliteControl(ok, kControlInactivePart);
-    CHECK(TestControl(ok, (Point){ 30, 50 }) == 0 && lpx(35, 24) == 0xdddddd && lpx(20, 30) == 0x9a9a9a, "inactive: no hits, gray frame");
+    CHECK(TestControl(ok, (Point){ 30, 50 }) == 0 && face(lpx(35, 24)) && lpx(20, 30) == 0x9a9a9a, "inactive: no hits, gray frame");
     HiliteControl(ok, 0);
     HideControl(chk);
     CHECK(TestControl(chk, (Point){ 69, 80 }) == 0 && lpx(26, box_t + 5) == 0xffffff, "hidden: erased, no hits");
@@ -221,7 +224,7 @@ int main(int argc, char **argv)
     for (int y = 0; y < 40; y++)
         for (int x = 0; x < 80; x++)
             same &= before[y][x] == lpx(x + 20, y + 10);
-    CHECK(same && seen == 0xdddddd, "button redrawn normally after tracking");
+    CHECK(same && face(seen), "button redrawn normally after tracking");
     p = press(50, 30);
     run((struct step[]){ { MOVE, content.left + 52, content.top + 31 }, { MOVE, content.left + 200, content.top + 200 },
                          { UP, content.left + 200, content.top + 200 } }, 3);
@@ -229,7 +232,7 @@ int main(int argc, char **argv)
 
     /* pressed look, as during tracking */
     HiliteControl(ok, inButton);
-    CHECK(lpx(35, 25) == 0x666666, "pressed button is dark: %06x", lpx(35, 25));
+    CHECK((lpx(35, 25) & 255) <= 0x66, "pressed button is dark: %06x", lpx(35, 25));
     HiliteControl(ok, 0);
 
     /* default ring */
@@ -305,9 +308,9 @@ int main(int argc, char **argv)
     /* ---- progress bar ---- */
     Rect pr = { 280, 20, 292, 222 };
     ControlHandle prog = NewControl(win, &pr, (const uint8_t *)"", true, 25, 0, 100, kControlProgressBarProc, 0);
-    CHECK(count_color(21, 221, 286, 0x5577cc) == 50, "progress at 25%%: %d px", count_color(21, 221, 286, 0x5577cc));
+    CHECK(200 - count_color(21, 221, 286, 0xeeeeee) == 50, "progress at 25%%: %d px", 200 - count_color(21, 221, 286, 0xeeeeee));
     SetControlValue(prog, 100);
-    CHECK(count_color(21, 221, 286, 0x5577cc) == 200, "progress at 100%%");
+    CHECK(count_color(21, 221, 286, 0xeeeeee) == 0, "progress at 100%%");
     CHECK(TestControl(prog, (Point){ 286, 100 }) == 0, "a progress bar is not clickable");
 
     /* optional picture of the controls, for looking at */
@@ -342,15 +345,15 @@ int main(int argc, char **argv)
     settle();
     uint8_t t[256];
     GetControlTitle(ok, t);
-    CHECK(t[0] == 6 && !memcmp(t + 1, "Cancel", 6) && lpx(35, 24) == 0xdddddd, "uncovered and redrawn by its update");
+    CHECK(t[0] == 6 && !memcmp(t + 1, "Cancel", 6) && face(lpx(35, 24)), "uncovered and redrawn by its update");
 
     /* ---- moving, sizing, disposing ---- */
     MoveControl(ok, 200, 20);
     GetControlBounds(ok, &rr);
-    CHECK(rr.left == 200 && rr.top == 20 && rr.right == 280 && lpx(60, 30) == 0xffffff && lpx(240, 30) == 0xdddddd, "MoveControl");
+    CHECK(rr.left == 200 && rr.top == 20 && rr.right == 280 && lpx(60, 30) == 0xffffff && face(lpx(240, 30)), "MoveControl");
     SizeControl(ok, 100, 30);
     GetControlBounds(ok, &rr);
-    CHECK(rr.right == 300 && rr.bottom == 50 && lpx(290, 45) == 0xdddddd, "SizeControl");
+    CHECK(rr.right == 300 && rr.bottom == 50 && face(lpx(290, 45)), "SizeControl");
     DisposeControl(r1);
     for (ControlHandle c = rd32(win + wControlList); c; c = rd32(deref(c) + contrlNextControl))
         CHECK(c != r1, "disposed control unlinked");

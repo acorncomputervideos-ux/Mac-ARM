@@ -10,13 +10,15 @@ for the logo on "Ninefold" (see below).
 |---|---|---|
 | Ninefold | Platinum (the default) | the logo over sheets of satin |
 | Platinum Arc | | rings of brushed metal |
-| Blue Horizons | Graphite | layers of still blue-grey |
+| Blue Current | Glass | sheets of light, flowing |
+| Silver Current | Graphite | the same, in silver |
+| Blue Horizons | | layers of still blue-grey |
 | Autumn Woodland | Sage | a wood in morning mist |
 | Desert Light | Sand | rippled dunes in low sun |
 | Lavender Flow | Lavender | silk |
 | Glass Tides | Ocean | discs of thick glass |
 | Coastal Dusk | Dusk | the sun going down over a bay |
-| Mountain Mist | Mist, Jelly | peaks above a sea of cloud |
+| Mountain Mist | Mist | peaks above a sea of cloud |
 | Aurora Night | Aurora | northern lights over a lake |
 | Midnight Water | Midnight | the moon on the sea |
 | Deco Sunburst | Deco | gold rays behind skyscrapers |

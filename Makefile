@@ -257,6 +257,16 @@ $(BUILD)/ROM.rsrc: tools/sounds.py tools/mkrom.py tools/mksystem.py tools/rsrc.p
 	@mkdir -p $(@D)
 	python3 tools/mkrom.py $@
 $(BUILD)/src/toolbox/romrsrc.o: $(BUILD)/ROM.rsrc
+$(BUILD)/src/toolbox/themeviews.o: art/themes/views.jpg
+
+# The pictures of the themes in Appearance, drawn by the real managers: after
+# a change to a theme, a control or a window's frame.
+VIEWER_SRC := tests/host/theme_views.c src/ui/shadows.c src/toolbox/controls.c src/toolbox/windows.c src/toolbox/menus.c src/toolbox/eventmgr.c
+themeviews: $(BUILD)/ROM.rsrc $(BUILD)/System.rsrc
+	@mkdir -p $(BUILD)/tests
+	$(HOSTCC) -std=gnu11 -O1 -Wall -Wextra -DSHADOWS_HOST -Isrc/include -Isrc $(VIEWER_SRC) $(TB_QD) -o $(BUILD)/tests/theme_views
+	python3 tools/themeviews.py $(BUILD)/tests/theme_views $(BUILD)/ROM.rsrc $(BUILD)/System.rsrc art/wallpapers art/themes/views.jpg
+.PHONY: themeviews
 
 # System resources (fonts) for the SD card: /ninefold/System.rsrc
 $(BUILD)/System.rsrc: tools/mksystem.py tools/rsrc.py $(wildcard third_party/fonts/*.bdf)
@@ -595,6 +605,11 @@ test: $(TEST_NEEDS)
 	@# Toolbox: Window Manager, against a model of the screen
 	$(HOSTCC) -std=c11 -O1 -Wall -Wextra -Isrc/include -Isrc tests/host/test_windows.c src/toolbox/windows.c src/toolbox/menus.c src/toolbox/eventmgr.c $(TB_QD) -o $(BUILD)/tests/test_windows
 	$(BUILD)/tests/test_windows $(BUILD)/ROM.rsrc $(BUILD)/System.rsrc
+	@# The themes: words that can be read, their pictures, smooth corners; then all of them drawn small
+	$(HOSTCC) -std=gnu11 -O1 -Wall -Wextra -Isrc/include -Isrc tests/host/test_theme.c $(TB_QD) -lm -o $(BUILD)/tests/test_theme
+	$(BUILD)/tests/test_theme $(BUILD)/ROM.rsrc $(BUILD)/System.rsrc art/wallpapers art/themes/views.jpg
+	$(HOSTCC) -std=gnu11 -O1 -Wall -Wextra -DSHADOWS_HOST -Isrc/include -Isrc tests/host/test_shadows.c $(filter-out tests/host/%,$(VIEWER_SRC)) $(TB_QD) -o $(BUILD)/tests/test_shadows
+	$(BUILD)/tests/test_shadows
 	@# Toolbox: Control Manager (scripted tracking, pixels)
 	$(HOSTCC) -std=c11 -O1 -Wall -Wextra -Isrc/include -Isrc tests/host/test_controls.c src/toolbox/controls.c src/toolbox/windows.c src/toolbox/menus.c src/toolbox/eventmgr.c $(TB_QD) -o $(BUILD)/tests/test_controls
 	$(BUILD)/tests/test_controls $(BUILD)/ROM.rsrc $(BUILD)/System.rsrc

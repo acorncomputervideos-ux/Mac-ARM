@@ -14,13 +14,13 @@ enum theme_look {
     LOOK_PLATINUM,          /* raised grey, wide window borders */
     LOOK_SEVEN,             /* flat white menus and buttons, thin lines, pinstriped titles */
     LOOK_MONO,              /* the same with nothing but black and white */
-    LOOK_JELLY,             /* glassy, rounded, shaded */
+    LOOK_GLASS,             /* gel and glass over fine stripes, everything round and soft (1.3) */
     LOOK_SLAB,              /* a workstation: heavy square edges, black titles */
-    LOOK_DRESS,             /* dressed (1.2): title bars of a cloth of their own, soft buttons; struct dress says how */
+    LOOK_DRESS,             /* dressed (1.2): Glass, with title bars of a cloth of their own; struct dress says how */
 };
 
 /* What the title bars of a dressed theme are made of */
-enum theme_cloth { CLOTH_PLAIN, CLOTH_FANS, CLOTH_SCAN, CLOTH_GRAIN, CLOTH_BARS, CLOTH_PETALS, CLOTH_STARS, CLOTH_CANE };
+enum theme_cloth { CLOTH_SATIN, CLOTH_DECO, CLOTH_NEON, CLOTH_GRAIN, CLOTH_STRIPES, CLOTH_PETALS, CLOTH_RIBBON };
 
 struct shade { uint32_t top, foot; };
 struct dress {
@@ -28,21 +28,14 @@ struct dress {
     struct shade title;     /* the bar itself, */
     uint32_t motif;         /* what is drawn on it, */
     uint32_t ink;           /* its words, */
-    uint32_t plate;         /* what they stand on (THEME_NONE: nothing) */
     uint32_t line, trim;    /* round the window; under its title */
     struct shade bar;       /* the menu bar */
     uint32_t bar_ink;
     struct shade chosen;    /* the menu item under the pointer */
-    struct shade button, first;                 /* buttons, and the default one */
-    uint32_t first_ink;
-    struct shade thumb;     /* the scroll bar's */
-    struct shade box;       /* the window's own little buttons */
-    uint32_t box_ink;
-    int round;              /* how round the windows' upper corners and the buttons are */
+    uint32_t gel;           /* the default button, ticks, the scroll bar's thumb */
+    uint32_t bead;          /* the window's own little buttons */
     bool ears;              /* a cat's, on top of the window */
-    struct shade desk;      /* the desktop in Appearance's small picture */
 };
-#define THEME_NONE 0xffffffffu
 
 struct theme {
     const char *name;
@@ -59,6 +52,7 @@ struct theme {
     const struct dress *dress;                  /* LOOK_DRESS only */
 };
 
+#define THEME_GLASS_BLUE 0x2f6fd4        /* what is chosen in Glass itself, whose window buttons differ in colour */
 extern struct theme ui_theme;            /* the current theme's colours */
 
 int theme_count(void);
@@ -68,20 +62,13 @@ bool theme_choose(const char *name);     /* false: no such theme (nothing change
 
 #define LOOK        (ui_theme.look)
 /* no raised edges: a line round a thing is all there is */
-static inline bool theme_flat(void) { return LOOK == LOOK_SEVEN || LOOK == LOOK_MONO || LOOK == LOOK_JELLY || LOOK == LOOK_DRESS; }
+static inline bool theme_flat(void) { return LOOK == LOOK_SEVEN || LOOK == LOOK_MONO || LOOK == LOOK_GLASS || LOOK == LOOK_DRESS; }
 static inline uint32_t theme_mix(uint32_t a, uint32_t b, int t)        /* t: 0 is a, 256 is b */
 {
     uint32_t v = 0;
     for (int s = 0; s < 24; s += 8)
         v |= (uint32_t)((int)(a >> s & 255) + ((int)(b >> s & 255) - (int)(a >> s & 255)) * t / 256) << s;
     return v;
-}
-/* Glass, line y of h: light above, the colour itself below the middle,
- * lighter again at the foot. */
-static inline uint32_t theme_glass(uint32_t base, int y, int h)
-{
-    int t = h > 1 ? y * 256 / (h - 1) : 0;
-    return t < 120 ? theme_mix(0xffffff, base, 60 + t * 90 / 120) : theme_mix(base, 0xffffff, (t - 120) * 110 / 136);
 }
 /* How far line y of a box h high is in from its side, for corners of radius r. */
 static inline int theme_round(int y, int h, int r)
@@ -94,46 +81,40 @@ static inline int theme_round(int y, int h, int r)
     return x;
 }
 
-/* A round-cornered glassy box with a line round it, drawn with the
- * caller's own fill(left, top, right, bottom, colour). */
-static inline void theme_glass_box(void (*fill)(int, int, int, int, uint32_t), int l, int t, int r, int b, int radius, uint32_t base, uint32_t line)
-{
-    int h = b - t;
-    for (int y = 0; y < h; y++) {
-        int out = theme_round(y, h, radius), in = out + 1;
-        if (y && theme_round(y - 1, h, radius) > in)
-            in = theme_round(y - 1, h, radius);
-        if (y < h - 1 && theme_round(y + 1, h, radius) > in)
-            in = theme_round(y + 1, h, radius);
-        fill(l + out, t + y, r - out, t + y + 1, line);
-        if (y && y < h - 1)
-            fill(l + in, t + y, r - in, t + y + 1, theme_glass(base, y - 1, h - 2));
-    }
-}
-
 /* Dressed themes */
+static inline struct shade theme_flatshade(uint32_t c) { return (struct shade){ c, c }; }
 #define DRESS       (ui_theme.dress)
+/* how round the upper corners of a window are */
+#define WINDOW_ROUND (ROUNDED ? 8 : 0)
+/* gel: coloured, and clear; the lines round them; the words on them */
+#define ROUNDED     (LOOK == LOOK_GLASS || LOOK == LOOK_DRESS)
+#define GEL         (DRESS ? DRESS->gel : C_FILL)
+#define GEL_DEEP    theme_mix(GEL, 0x000000, 116)
+#define GEL_INK     theme_mix(GEL, 0x000000, 206)
+#define GEL_CLEAR   theme_mix(C_PLAT, 0x9aa0b0, 50)
+#define GEL_LINE    theme_mix(0x82868e, C_PLAT_DK, 90)
+#define GEL_FAINT   theme_mix(C_PLAT_DK, C_PLAT, 130)   /* what cannot be used now */
 #define BAR_INK     (LOOK == LOOK_DRESS ? DRESS->bar_ink : 0x000000u)
 uint32_t theme_bar(int y, int h);        /* line y of the menu bar, h high, in any theme that shades it */
-/* the pixel x, y of a title bar h high made of t's cloth */
-uint32_t theme_cloth_at(const struct dress *d, int x, int y, int h);
+/* the pixel x, y of a title bar w x h made of d's cloth, with words between tl and tr */
+uint32_t theme_cloth_at(const struct dress *d, int x, int y, int w, int h, int tl, int tr);
+static inline bool theme_dark(uint32_t c) { return (c >> 16 & 255) * 3 + (c >> 8 & 255) * 6 + (c & 255) < 1280; }
 static inline uint32_t theme_shade(struct shade s, int y, int h) { return theme_mix(s.top, s.foot, h > 1 ? y * 256 / (h - 1) : 0); }
-/* a round-cornered box shaded from its top to its foot, in a line */
-static inline void theme_soft_box(void (*fill)(int, int, int, int, uint32_t), int l, int t, int r, int b, int radius, struct shade s, uint32_t line)
-{
-    int h = b - t;
-    for (int y = 0; y < h; y++) {
-        int out = theme_round(y, h, radius), in = out + 1;
-        if (y && theme_round(y - 1, h, radius) > in)
-            in = theme_round(y - 1, h, radius);
-        if (y < h - 1 && theme_round(y + 1, h, radius) > in)
-            in = theme_round(y + 1, h, radius);
-        fill(l + out, t + y, r - out, t + y + 1, line);
-        if (y && y < h - 1 && in < r - l - in)
-            fill(l + in, t + y, r - in, t + y + 1, theme_shade(s, y - 1, h - 2));
-    }
-}
-static inline struct shade theme_flatshade(uint32_t c) { return (struct shade){ c, c }; }
+
+/* Smooth shapes (1.3), drawn into the current port. A round-cornered box
+ * shaded from top to foot in a line: gloss (of 256) lightens its first
+ * row (GLASS: it is made of coloured glass, s.top, instead); lifted: its last row is a
+ * hint of a shadow. */
+#define GLASS (-1)
+#define GLASS_ACROSS (-2)               /* the same, lit from the left: for what stands upright */
+int theme_cover(int x, int y, int w, int h, int r);
+void theme_box(int l, int t, int r, int b, int radius, struct shade s, uint32_t line, int gloss, bool lifted);
+enum theme_mark { MARK_CLOSE, MARK_LESS, MARK_MORE, MARK_UP, MARK_DOWN, MARK_LEFT, MARK_RIGHT, MARK_CHECK, MARK_DOT };
+void theme_mark(enum theme_mark m, int x0, int y0, uint32_t rgb);
+
+/* Windows and menus have soft shadows where the screen can show them
+ * (src/ui/shadows.c); the two oldest looks keep their hard ones. */
+static inline bool theme_soft(void) { return LOOK != LOOK_SEVEN && LOOK != LOOK_MONO; }
 
 #define C_PLAT      (ui_theme.plat)
 #define C_PLAT_LT   (ui_theme.plat_lt)

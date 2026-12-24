@@ -607,6 +607,9 @@ static bool port_clip(const struct bits *b, struct nrgn *clip)
     return !nr_empty(clip);
 }
 
+uint32_t qd_paper = ~0u;
+static uint32_t paper_line(int y) { return y & 2 ? qd_paper - 0x040404u : qd_paper + 0x040404u; }
+
 /* Paint `shape` (local coordinates) on bits b, already clipped. */
 static void paint_spans(const struct bits *b, const struct nrgn *area, const Pattern *pat, int mode,
                         uint32_t fg, uint32_t bk)
@@ -623,6 +626,10 @@ static void paint_spans(const struct bits *b, const struct nrgn *area, const Pat
         const struct nband *bd = &area->b[i];
         for (int y = bd->top; y < bd->bot; y++) {
             uint8_t prow = pat->pat[(y - b->bounds.top) & 7];
+            if (qd_paper <= 0xffffff && b->depth == 32) {
+                wf = word_of_rgb(fg == qd_paper ? paper_line(y) : fg);
+                wb = word_of_rgb(bk == qd_paper ? paper_line(y) : bk);
+            }
             for (int k = 0; k < bd->n; k++) {
                 const struct nspan *s = &area->s[bd->first + k];
                 if (b->depth == 32) {

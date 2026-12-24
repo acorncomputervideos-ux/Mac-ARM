@@ -191,8 +191,6 @@ void ui_pixmap(int x, int y, const struct pixmap *pm)
     kfree(px);
 }
 
-static void ui_span(int l, int t, int r, int b, uint32_t rgb) { ui_fill(R(l, t, r - l, b - t), rgb); }
-
 /* A filled box whose corners are cut by `cut` steps: 3, 2, 1, 1... */
 static void round_box(rect_t r, int cut, color_t c)
 {
@@ -216,17 +214,20 @@ void ui_button_off(rect_t r, const char *label)
 
 void ui_button(rect_t r, const char *label, bool def)
 {
-    if (LOOK == LOOK_JELLY) {
-        theme_glass_box(ui_span, r.x, r.y, r.x + r.w, r.y + r.h, MIN(r.h / 2, 11), def ? 0x4a98ec : 0xdcdfe8, def ? 0x2c5a9c : 0x7c8294);
-        ui_text(r.x + (r.w - ui_text_width(label)) / 2, r.y + (r.h - ui_font_height()) / 2, label, button_ink);
+    int tx = r.x + (r.w - ui_text_width(label)) / 2, ty = r.y + (r.h - ui_font_height()) / 2;
+    if (ROUNDED) {
+        theme_box(r.x, r.y, r.x + r.w, r.y + r.h, 12, theme_flatshade(def ? GEL : GEL_CLEAR), def ? GEL_DEEP : GEL_LINE, GLASS, true);
+        ui_text(tx, ty, label, button_ink);
         return;
     }
-    if (LOOK == LOOK_DRESS) {
-        const struct dress *d = DRESS;
+    if (LOOK == LOOK_PLATINUM) {                /* as the Control Manager's */
         if (def)
-            theme_soft_box(ui_span, r.x - 3, r.y - 3, r.x + r.w + 3, r.y + r.h + 3, d->round + 3, theme_flatshade(C_PLAT), d->first.foot);
-        theme_soft_box(ui_span, r.x, r.y, r.x + r.w, r.y + r.h, d->round, def ? d->first : d->button, theme_mix(d->line, C_PLAT_DK, def ? 0 : 128));
-        ui_text(r.x + (r.w - ui_text_width(label)) / 2, r.y + (r.h - ui_font_height()) / 2, label, def && !button_ink ? d->first_ink : button_ink);
+            theme_box(r.x - 3, r.y - 3, r.x + r.w + 3, r.y + r.h + 3, 6, (struct shade){ C_PLAT, theme_mix(C_PLAT, C_PLAT_DK, 200) }, 0x000000, 200, false);
+        theme_box(r.x, r.y, r.x + r.w, r.y + r.h, 4, (struct shade){ C_PLAT_LT, C_PLAT }, 0x000000, 256, false);
+        ui_vline(r.x + 1, r.y + 3, r.h - 6, 0xffffff);
+        ui_hline(r.x + 3, r.y + r.h - 2, r.w - 6, C_PLAT_DK);
+        ui_vline(r.x + r.w - 2, r.y + 3, r.h - 6, C_PLAT_DK);
+        ui_text(tx, ty, label, button_ink);
         return;
     }
     if (LOOK == LOOK_SLAB) {
@@ -243,12 +244,6 @@ void ui_button(rect_t r, const char *label, bool def)
         }
         round_box(r, 3, 0x000000);
         round_box(R(r.x + 1, r.y + 1, r.w - 2, r.h - 2), 2, C_PLAT);
-        if (!theme_flat()) {
-            ui_hline(r.x + 2, r.y + 1, r.w - 4, 0xffffff);
-            ui_vline(r.x + 1, r.y + 2, r.h - 4, 0xffffff);
-            ui_hline(r.x + 2, r.y + r.h - 2, r.w - 4, C_PLAT_DK);
-            ui_vline(r.x + r.w - 2, r.y + 2, r.h - 4, C_PLAT_DK);
-        }
     }
     ui_text(r.x + (r.w - ui_text_width(label)) / 2, r.y + (r.h - ui_font_height()) / 2, label, button_ink);
 }
@@ -261,14 +256,30 @@ void ui_rule(int x, int y, int w)
         ui_hline(x, y + 1, w, 0xffffff);
 }
 
+void ui_chosen(rect_t r)
+{
+    if (ROUNDED)
+        theme_box(r.x - 1, r.y, r.x + r.w + 1, r.y + r.h, 6, theme_flatshade(C_HILITE), C_HILITE, 0, false);
+    else
+        ui_fill(r, 0x000000);
+}
+
+bool ui_gel_meter(rect_t r, int fill, color_t c)
+{
+    if (!ROUNDED)
+        return false;
+    theme_box(r.x, r.y, r.x + r.w, r.y + r.h, 7, (struct shade){ theme_mix(C_TRACK, 0xffffff, 60), theme_mix(C_TRACK, 0xffffff, 190) }, C_PLAT_DK, 0, false);
+    if (fill > 0)
+        theme_box(r.x, r.y, r.x + MIN(MAX(fill, 7), r.w), r.y + r.h, 7, theme_flatshade(c), theme_mix(c, 0x000000, 100), GLASS, false);
+    return true;
+}
+
 /* A pop-up menu's box, as the Control Manager draws its own */
 void ui_popup(rect_t r, const char *choice)
 {
     enum { ARROW = 20 };
-    if (LOOK == LOOK_JELLY) {
-        theme_glass_box(ui_span, r.x, r.y, r.x + r.w, r.y + r.h, 5, 0xdcdfe8, 0x7c8294);
-    } else if (LOOK == LOOK_DRESS) {
-        theme_soft_box(ui_span, r.x, r.y, r.x + r.w, r.y + r.h, MIN(DRESS->round, 5), DRESS->button, theme_mix(DRESS->line, C_PLAT_DK, 128));
+    if (ROUNDED) {
+        theme_box(r.x, r.y, r.x + r.w, r.y + r.h, 6, theme_flatshade(GEL_CLEAR), GEL_LINE, GLASS, true);
     } else {
         ui_fill(r, C_PLAT);
         ui_frame(r, 0x000000);
@@ -279,7 +290,9 @@ void ui_popup(rect_t r, const char *choice)
     ui_vline(ax, r.y + 3, r.h - 6, C_PLAT_DK);
     if (!theme_flat())
         ui_vline(ax + 1, r.y + 3, r.h - 6, 0xffffff);
-    for (int i = 0; i < 4; i++)
+    if (ROUNDED)
+        theme_mark(MARK_DOWN, cx - 7, r.y + r.h / 2 - 8, theme_mix(0x000000, C_PLAT, 50));
+    for (int i = 0; i < 4 && !ROUNDED; i++)
         ui_hline(cx - 3 + i, cy + i, 7 - 2 * i, 0x000000);
     ui_text_clipped(r.x + 10, r.y + (r.h - ui_font_height()) / 2, choice, r.w - ARROW - 16, 0x000000);
 }
@@ -301,7 +314,7 @@ void ui_well(rect_t r, bool on, bool focus)
     if (focus || !theme_flat())
         ui_bevel(R(r.x - 1, r.y - 1, r.w + 2, r.h + 2), focus ? C_HILITE : C_PLAT_DK, focus ? C_HILITE : 0xffffff);
     ui_fill(r, on ? 0xffffff : C_PLAT_LT);
-    ui_frame(r, on ? 0x000000 : C_PLAT_DK);
+    ui_frame(r, ROUNDED ? theme_mix(C_PLAT_DK, 0x000000, on ? 40 : 0) : on ? 0x000000 : C_PLAT_DK);
 }
 
 static uint32_t mix(uint32_t a, uint32_t b, int k)       /* k sixteenths of b */

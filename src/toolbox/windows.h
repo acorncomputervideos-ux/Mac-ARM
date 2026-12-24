@@ -125,6 +125,9 @@ struct wm_hooks {
     /* A window is about to appear with this frame (global coordinates). */
     void (*showing)(const Rect *frame);
     int (*owner)(WindowPtr w);              /* its application, to link each one's windows */
+    /* Windows may have moved, come or gone. Set: soft shadows are drawn by
+     * the one who set it, and windows have none of their own (1.3). */
+    void (*arranged)(void);
 };
 extern struct wm_hooks wm_hooks;
 
@@ -142,3 +145,5 @@ void wm_content_rect(WindowPtr w, Rect *r);
 void wm_vis_global(WindowPtr w, RgnHandle out);
 void wm_look_changed(void);              /* after theme_choose: the frames' sizes follow the look */
 bool wm_is_visible(WindowPtr w);
+bool wm_frame(WindowPtr w, Rect *f);     /* the frame of a window on the screen that has a shadow, global */
+RgnHandle wm_structure(WindowPtr w);     /* all it covers, global; the window's own */

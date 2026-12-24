@@ -21,6 +21,7 @@
 #include "clock.h"
 #include "timezone.h"
 #include "kprintf.h"
+#include "gfx/image.h"
 #include "macroman.h"
 #include "settings.h"
 #include "vfs.h"
@@ -69,12 +70,30 @@ static void status_bar(rect_t c, const char *msg, bool err)
     ui_text_clipped(c.x + 8, c.y + c.h - 16, msg, c.w - 16, err ? C_ERROR : C_SHADOW);
 }
 
+/* A small round-cornered box in the looks that have such, as the Control
+ * Manager's. false: this isn't one of them, and nothing was drawn. */
+static bool made_soft(rect_t b, int round, bool on, bool enabled)
+{
+    if (!ROUNDED)
+        return false;
+    theme_box(b.x, b.y, b.x + b.w, b.y + b.h, round, theme_flatshade(on && enabled ? GEL : GEL_CLEAR), !enabled ? GEL_FAINT : on ? GEL_DEEP : GEL_LINE, GLASS, false);
+    return true;
+}
+
 static void checkbox(int x, int y, const char *label, bool on)
 {
     rect_t b = R(x, y + 2, 12, 12);
+    if (made_soft(R(b.x - 1, b.y - 1, 14, 14), 3, on, true)) {
+        if (on)
+            theme_mark(MARK_CHECK, b.x - 2, b.y - 2, GEL_INK);
+        ui_text(x + 18, y, label, C_BLACK);
+        return;
+    }
     ui_fill(b, C_WHITE);
     ui_frame(b, C_BLACK);
-    if (on)
+    if (on && LOOK != LOOK_SEVEN && LOOK != LOOK_MONO)
+        theme_mark(MARK_CHECK, b.x - 2, b.y - 2, C_BLACK);
+    else if (on)
         for (int i = 0; i < 8; i++) {           /* an X */
             ui_fill(R(b.x + 2 + i, b.y + 2 + i, 1, 1), C_BLACK);
             ui_fill(R(b.x + 9 - i, b.y + 2 + i, 1, 1), C_BLACK);
@@ -85,6 +104,11 @@ static void checkbox(int x, int y, const char *label, bool on)
 /* Up and down arrows in one 13 x 22 box, as the Control Manager's little arrows. */
 static void little_arrows(rect_t a)
 {
+    if (made_soft(a, 6, false, true)) {
+        theme_mark(MARK_UP, a.x - 1, a.y - 2, C_BLACK);
+        theme_mark(MARK_DOWN, a.x - 1, a.y + a.h - 13, C_BLACK);
+        return;
+    }
     ui_fill(a, C_PLAT);
     ui_frame(a, C_BLACK);
     ui_hline(a.x + 1, a.y + a.h / 2, a.w - 2, C_BLACK);
@@ -144,7 +168,7 @@ void kbdpanel_draw(rect_t r)
     ui_text(c.x + 20, c.y + 12, "Keyboard layout", C_BLACK);
     rect_t l = kb_list(c);
     ui_fill(l, C_WHITE);
-    ui_frame(l, C_BLACK);
+    ui_frame(l, C_LINE);
     for (int i = 0; i < kb_n && i < 10; i++) {
         rect_t row = R(l.x + 2, l.y + 2 + i * KB_ROW, l.w - 4, KB_ROW);
         bool on = kb_ids[i] == kbd_layout();
@@ -161,7 +185,7 @@ void kbdpanel_draw(rect_t r)
     ui_text(c.x + 20, c.y + 232, "Type here to try it (click to clear):", C_BLACK);
     rect_t f = kb_field(c);
     ui_fill(f, C_WHITE);
-    ui_frame(f, C_BLACK);
+    ui_frame(f, C_LINE);
     char utf[sizeof kb_try * 3 + 1];
     int n = macroman_to_utf8(kb_try, kb_len, utf, sizeof utf);
     utf[n] = 0;
@@ -532,6 +556,12 @@ static void radio(int x, int y, const char *label, bool on, bool enabled)
     rect_t b = R(x, y + 2, 12, 12);
     /* a circle, 12 pixels across, from rows of the right widths */
     static const int half[12] = { 2, 4, 5, 5, 6, 6, 6, 6, 5, 5, 4, 2 };
+    if (made_soft(R(b.x - 1, b.y - 1, 14, 14), 7, on, enabled)) {
+        if (on)
+            theme_mark(MARK_DOT, b.x - 2, b.y - 2, enabled ? GEL_INK : C_DISABLED);
+        ui_text(x + 18, y, label, ink);
+        return;
+    }
     for (int i = 0; i < 12; i++) {
         ui_hline(b.x + 6 - half[i], b.y + i, 2 * half[i], C_WHITE);
         ui_hline(b.x + 6 - half[i], b.y + i, 1, ink);
@@ -549,6 +579,14 @@ static void radio(int x, int y, const char *label, bool on, bool enabled)
 static void slider(rect_t s, int value, bool enabled)
 {
     int ty = s.y + s.h / 2 - 2;
+    if (ROUNDED) {
+        int k = s.x + (s.w - 11) * value / 100, m = s.y + s.h / 2;
+        theme_box(s.x, m - 3, s.x + s.w, m + 3, 3, (struct shade){ C_TRACK, 0xffffff }, C_PLAT_DK, 0, false);
+        if (enabled && k > s.x + 2)
+            theme_box(s.x, m - 3, k + 6, m + 3, 3, theme_flatshade(GEL), GEL_DEEP, GLASS, false);
+        made_soft(R(k - 2, m - 7, 15, 15), 8, false, enabled);
+        return;
+    }
     rect_t track = R(s.x, ty, s.w, 5);
     ui_fill(track, C_TRACK);
     ui_frame(track, enabled ? C_BLACK : C_DISABLED);
@@ -579,7 +617,7 @@ static char ap_status[96];
 static bool ap_err;
 
 /* The themes (1.2: little pictures of them, in rows), then the rest */
-enum { AP_COLS = 6, AP_W = 100, AP_H = 72, TH_W = 88, TH_H = 48 };
+enum { AP_COLS = 6, AP_W = 100, AP_H = 90, TH_W = 88, TH_H = 60 };
 static int ap_rows(void) { return (theme_count() + AP_COLS - 1) / AP_COLS; }
 static rect_t ap_card(rect_t c, int i) { return R(c.x + 13 + i % AP_COLS * AP_W, c.y + 12 + i / AP_COLS * AP_H, AP_W, AP_H); }
 static int ap_foot(rect_t c) { return c.y + 22 + ap_rows() * AP_H; }
@@ -588,82 +626,48 @@ static rect_t ap_picture(rect_t c) { return R(c.x + 320, ap_foot(c) - 2, 280, 18
 static rect_t ap_smooth(rect_t c) { return R(c.x + 320, ap_foot(c) + 20, 240, 18); }
 static bool ap_follow = true;      /* appearance.picture: the theme sets the desktop picture */
 
-/* A theme's title bar in small: the pixel x, y of h lines. */
-static uint32_t ap_title(const struct theme *t, int x, int y, int h)
+/* The themes' pictures (art/themes/views.jpg, by tools/themeviews.py), one
+ * above the other: each is that theme's own window over its own desktop. */
+extern const uint8_t theme_views_start[], theme_views_end[];
+static const uint32_t *ap_views(void)
 {
-    switch (t->look) {
-    case LOOK_DRESS: return theme_cloth_at(t->dress, x * 3 / 2, y * 17 / h, 17);
-    case LOOK_SEVEN: return y & 1 ? 0x8888a0 : 0xeeeeee;
-    case LOOK_MONO: return y & 1 ? 0x000000 : 0xffffff;
-    case LOOK_JELLY: return theme_mix(0xfdfdff, 0xc4c8d4, y * 256 / h);
-    case LOOK_SLAB: return 0x16171b;
-    default: return y & 1 ? t->plat_dk : t->plat_lt;
-    }
-}
-
-/* A desk, a menu bar and a window in theme t's own clothes. */
-static void ap_thumb(const struct theme *t, int x0, int y0)
-{
-    static uint32_t px[TH_W * TH_H];
-    const struct dress *d = t->look == LOOK_DRESS ? t->dress : NULL;
-    uint32_t flat = 0;
-    for (int i = 1; (t->picture[0] == '#' || t->picture[0] == '=') && i < 7; i++)
-        flat = flat << 4 | (uint32_t)(t->picture[i] <= '9' ? t->picture[i] - '0' : (t->picture[i] | 32) - 'a' + 10);
-    struct shade desk = d ? d->desk : flat ? theme_flatshade(flat) : (struct shade){ theme_mix(t->hilite, 0xffffff, 190), theme_mix(t->hilite, 0xffffff, 60) };
-    uint32_t line = d ? d->line : t->look == LOOK_JELLY ? 0x8c90a0 : 0x000000;
-    enum { L = 14, T = 13, RR = 76, B = 43, HB = 8 };                  /* the window; its title's height */
-    for (int y = 0; y < TH_H; y++)
-        for (int x = 0; x < TH_W; x++) {
-            uint32_t v = theme_shade(desk, y, TH_H);
-            if (y < 6)
-                v = d ? theme_shade(d->bar, y, 6) : t->look == LOOK_JELLY ? theme_mix(0xffffff, 0xdfe2ea, y * 50) : t->plat;
-            if (y > 1 && y < 5 && ((x > 4 && x < 8) || (x > 11 && x < 20) || (x > 23 && x < 34) || (x > 72 && x < 84)))
-                v = theme_mix(v, d ? d->bar_ink : 0x000000, 150);
-            if (y == 6)
-                v = 0x000000;
-            int in = d && d->round > 3 ? theme_round(y - T, 99, d->round / 2) : 0;
-            if (x >= L + 2 && x < RR + 2 && y >= T + 3 && y < B + 2)
-                v = theme_mix(v, 0x000000, 100);
-            if (y >= T && y < B && x >= L + in && x < RR - in) {
-                int ix = x - L, iy = y - T;
-                if (!ix || !iy || x == RR - 1 || y == B - 1 || x == L + in || x == RR - 1 - in)
-                    v = line;
-                else if (iy <= HB)
-                    v = iy == HB ? d ? d->trim : line : ix > 2 && ix < 7 && iy > 1 && iy < 6 ? d ? d->box.foot : t->look == LOOK_JELLY ? 0x4a98ec : t->plat : ap_title(t, ix, iy - 1, HB - 1);
-                else if (iy < 22)           /* two lines of a list, one of them chosen */
-                    v = iy > 10 && iy < 16 && ix > 3 && ix < 40 ? t->hilite : iy > 17 && iy < 20 && ix > 6 && ix < 30 ? 0xa0a0a8 : 0xffffff;
-                else
-                    v = t->plat;
-                if (iy >= 11 && iy < 27 && ix > 52 && ix < 58)          /* a scroll bar */
-                    v = iy > 14 && iy < 19 ? d ? d->thumb.foot : t->look == LOOK_JELLY ? 0x4a98ec : t->plat_dk : t->track;
-                if (iy > 22 && iy < 28 && ix > 34 && ix < 49)           /* the default button */
-                    v = d ? theme_shade(d->first, iy - 23, 5) : t->look == LOOK_JELLY ? 0x4a98ec : iy == 23 || iy == 27 || ix == 35 || ix == 48 ? 0x000000 : t->plat_lt;
-            }
-            if (d && d->ears && y >= T - 4 && y < T)
-                for (int e = 0; e < 2; e++)
-                    if (x >= L + 11 + e * 9 + (T - y) / 2 && x < L + 18 + e * 9 - (T - y) / 2)
-                        v = d->title.top;
-            px[y * TH_W + x] = v;
+    static uint32_t *px;
+    static bool tried;
+    int w = 0, h = 0;
+    if (!tried) {
+        tried = true;
+        if (image_decode(theme_views_start, (uint32_t)(theme_views_end - theme_views_start), &px, &w, &h) || w != TH_W || h != TH_H * theme_count()) {
+            kprintf("appearance: the pictures are %dx%d\n", w, h);
+            px = NULL;
         }
-    ui_blit(x0, y0, TH_W, TH_H, px, TH_W);
+    }
+    return px;
 }
 
 void appearpanel_draw(rect_t r)
 {
     draw_panel_frame(r, "Appearance");
     rect_t c = window_content(r);
+    const uint32_t *views = ap_views();
     for (int i = 0; i < theme_count(); i++) {
         const struct theme *t = theme_at(i);
         rect_t k = ap_card(c, i);
         bool on = i == theme_index();
         int x = k.x + (k.w - TH_W) / 2, w = ui_text_width(t->name);
-        if (on)
+        bool round = theme_soft();
+        if (on && round) {                  /* a ring round it and a pill behind its name */
+            theme_box(x - 4, k.y - 1, x + TH_W + 4, k.y + TH_H + 7, 5, theme_flatshade(C_HILITE), C_HILITE, 0, false);
+            theme_box(k.x + (k.w - w) / 2 - 8, k.y + TH_H + 9, k.x + (k.w + w) / 2 + 8, k.y + TH_H + 25, 8, theme_flatshade(C_HILITE), C_HILITE, 0, false);
+        } else if (on) {
             ui_fill(R(x - 4, k.y - 1, TH_W + 8, TH_H + 8), C_HILITE);
-        ui_fill(R(x - 1, k.y + 2, TH_W + 2, TH_H + 2), on ? C_WHITE : C_PLAT_DK);
-        ap_thumb(t, x, k.y + 3);
-        if (on)
-            ui_fill(R(k.x + (k.w - w) / 2 - 6, k.y + TH_H + 6, w + 12, 16), C_HILITE);
-        ui_text(k.x + (k.w - w) / 2, k.y + TH_H + 6, t->name, on ? C_WHITE : C_BLACK);
+            ui_fill(R(k.x + (k.w - w) / 2 - 6, k.y + TH_H + 9, w + 12, 16), C_HILITE);
+        }
+        ui_frame(R(x - 1, k.y + 2, TH_W + 2, TH_H + 2), on ? C_WHITE : C_PLAT_DK);
+        if (views)
+            ui_blit(x, k.y + 3, TH_W, TH_H, views + i * TH_W * TH_H, TH_W);
+        else
+            ui_fill(R(x, k.y + 3, TH_W, TH_H), t->hilite);
+        ui_text(k.x + (k.w - w) / 2, k.y + TH_H + 9, t->name, on ? C_WHITE : C_BLACK);
     }
     ui_rule(c.x + 12, ap_foot(c) - 12, c.w - 24);
     ui_text(c.x + 18, ap_foot(c) + 3, "System font", C_BLACK);
@@ -822,7 +826,7 @@ void soundpanel_draw(rect_t r)
     ui_text(c.x + 20, c.y + 12, "Alert sound", C_BLACK);
     rect_t l = sn_list(c);
     ui_fill(l, C_WHITE);
-    ui_frame(l, C_BLACK);
+    ui_frame(l, C_LINE);
     for (int i = 0; i < sn_n && i < 8; i++) {
         rect_t row = R(l.x + 2, l.y + 2 + i * SN_ROW, l.w - 4, SN_ROW);
         bool on = !strcmp(sn_names[i], snd_alert_name());
@@ -1327,21 +1331,27 @@ void wifipanel_draw(rect_t r)
     }
     /* the scroll bar: arrows at its ends, and the thumb between them if there is more */
     bool more_nets = wf.nbss > WF_ROWS;
-    ui_fill(sb, more_nets ? C_PLAT_DK : C_PLAT_LT);
-    ui_frame(sb, C_BLACK);
+    ui_fill(sb, more_nets && !ROUNDED ? C_PLAT_DK : C_PLAT_LT);
+    ui_frame(sb, C_LINE);
     for (int e = 0; e < 2; e++) {
         rect_t a = R(sb.x, e ? sb.y + sb.h - 16 : sb.y, 16, 16);
         ui_fill(a, C_PLAT);
-        ui_frame(a, C_BLACK);
-        for (int i = 0; i < 4; i++)
+        ui_frame(a, C_LINE);
+        for (int i = 0; i < 4 && !ROUNDED; i++)
             ui_hline(a.x + 7 - i, a.y + (e ? 9 - i : 6 + i), 2 * i + 2, more_nets ? C_BLACK : C_PLAT_DK);
+        if (ROUNDED)
+            theme_mark(e ? MARK_DOWN : MARK_UP, a.x, a.y, more_nets ? theme_mix(0x000000, C_PLAT, 70) : C_DISABLED);
     }
     if (more_nets) {
         int run = sb.h - 32 - 24, at = run * wf_top / (wf.nbss - WF_ROWS);
         rect_t th = R(sb.x, sb.y + 16 + at, 16, 24);
-        ui_fill(th, C_PLAT_LT);
-        ui_frame(th, C_BLACK);
-        for (int i = 0; i < 3; i++)
+        if (ROUNDED)
+            theme_box(th.x + 1, th.y, th.x + th.w - 1, th.y + th.h, 7, theme_flatshade(GEL), GEL_DEEP, GLASS_ACROSS, false);
+        else {
+            ui_fill(th, C_PLAT_LT);
+            ui_frame(th, C_BLACK);
+        }
+        for (int i = 0; i < 3 && !ROUNDED; i++)
             ui_hline(th.x + 4, th.y + 8 + i * 3, 8, C_PLAT_DK);
     }
 
@@ -1536,7 +1546,7 @@ void chooser_draw(rect_t r)
     rect_t l = ch_list(c);
     ui_text(l.x, l.y - 20, "Printer", C_BLACK);
     ui_fill(l, C_WHITE);
-    ui_frame(l, C_BLACK);
+    ui_frame(l, C_LINE);
     rect_t row = R(l.x + 2, l.y + 2, l.w - 4, 52);
     ui_fill(row, C_HILITE);
     /* a page with a folded corner, drawn */

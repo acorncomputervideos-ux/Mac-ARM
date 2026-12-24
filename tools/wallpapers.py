@@ -1187,7 +1187,39 @@ def christmas_eve(path):
     finish(img, path, glow=0.45, grain=0.005)
 
 
+def current(path, deep, mid, light, seed=0.0):
+    """Sheets of light that flow across the screen, for the Glass themes."""
+    X, Y = np.meshgrid(np.linspace(0, 1, W, dtype=F), np.linspace(0, 1, H, dtype=F))
+    d = np.clip(np.hypot((X - 0.62) * 1.15, Y - 0.46) / 0.95, 0, 1)
+    d = d * d * (3 - 2 * d)
+    img = mix(rgb(mid) * np.ones((H, W, 3), F), rgb(deep), d)
+    sheets = [                              # height at the left, slope, bend, waves, how broad, how strong, up or down
+        (0.86, -0.72, 0.42, 0.9, 0.55, 0.30, 1), (0.98, -0.60, 0.30, 1.3, 0.40, 0.34, 1),
+        (0.40, 0.42, -0.62, 0.8, 0.46, 0.22, -1), (0.70, -0.20, -0.34, 1.1, 0.30, 0.40, 1),
+        (0.62, -0.30, -0.22, 1.2, 0.16, 0.42, 1), (0.18, 0.30, 0.30, 0.7, 0.60, 0.16, -1),
+    ]
+    for i, (y0, slope, bend, waves, broad, power, way) in enumerate(sheets):
+        c = y0 + slope * X + bend * X * X + 0.055 * np.sin((X * waves + seed + i * 0.37) * 2 * np.pi)
+        w = broad * (0.45 + 0.75 * X)
+        t = (Y - c) * way
+        body = np.where(t > 0, np.exp(-t / (w * 0.42)), 0) * step(0, 0.0022, t)       # a clean edge, fading behind it
+        rim = np.exp(-(np.abs(t) / 0.0035) ** 1.2) * 0.42 + np.exp(-np.abs(t) / 0.020) * 0.10
+        shine = 0.40 + 0.60 * np.exp(-((X - 0.60 - 0.06 * i) / 0.36) ** 2)
+        img = mix(img, rgb(light), np.clip(body * power * shine, 0, 1))
+        img = mix(img, np.ones(3, F), np.clip(rim * power * shine * 1.5, 0, 1))
+    finish(img, path, glow=0.18, grain=0.004)
+
+
+def blue_current(path):
+    current(path, "0b3f92", "3f8fe0", "bfe2ff")
+
+
+def silver_current(path):
+    current(path, "4d5868", "98a6b8", "f0f5fb", 0.21)
+
+
 PICTURES = {
+    "Blue Current": blue_current, "Silver Current": silver_current,
     "Ninefold": ninefold,
     "Platinum Arc": platinum_arc, "Blue Horizons": blue_horizons, "Autumn Woodland": autumn_woodland,
     "Desert Light": desert_light, "Lavender Flow": lavender_flow, "Glass Tides": glass_tides,

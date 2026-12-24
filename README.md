@@ -219,6 +219,10 @@ the SD card. There is no Linux underneath, and it is not SheepShaver.
 > Since 0.71 a stress test opens all 14 bundled programs together and
 > quits them, round after round, checking that memory comes back
 > ([docs/COMPAT.md](docs/COMPAT.md#many-programs-at-once-the-stress-test)).
+> New in 1.3: **Glass**, a smooth look for windows, menus and buttons: coloured
+> gel, fine stripes, round corners and soft shadows, in blue and nine other
+> colours; the picture themes are tailored to match
+> ([docs/APPEARANCE.md](docs/APPEARANCE.md#glass-13)).
 > New in 1.2: **Corner Shop**, a shelf of games, applications and new versions
 > on the Internet, each with a Get or Update button
 > ([docs/SHOP.md](docs/SHOP.md)); and eight **dressed themes**, with title
@@ -325,7 +329,7 @@ the SD card. There is no Linux underneath, and it is not SheepShaver.
 > New in 0.91: the **desktop pictures**, all redrawn
 > ([art/wallpapers](art/wallpapers/README.md)).
 > New in 0.90: four **themes with a look of their own** (Seven, Black &
-> White, Jelly and Slab, [docs/APPEARANCE.md](docs/APPEARANCE.md#looks-090)),
+> White, Jelly and Slab, [docs/APPEARANCE.md](docs/APPEARANCE.md#classic-looks-090)),
 > and polish: a pointer that never flickers, tidier menus that go to an item
 > when you type its letter, and a display check in the start-up log.
 > New in 0.89: **Letterbox**, electronic mail: read, search, write, reply,

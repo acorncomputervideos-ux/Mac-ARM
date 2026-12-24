@@ -26,6 +26,7 @@
 #include "version.h"
 #include "ui/zoom.h"
 #include "ui/menulayer.h"
+#include "ui/shadows.h"
 #include "ui/bootscreen.h"
 #include "ui/desktop.h"
 #include "ui/art.h"
@@ -294,6 +295,8 @@ static const uint32_t *brand16_as_icon(void)
 static void meter(rect_t bar, uint64_t used, uint64_t given, color_t c)
 {
     int fill = given ? (int)((uint64_t)(bar.w - 2) * MIN(used, given) / given) : 0;
+    if (ui_gel_meter(bar, given && used ? MAX(fill, 1) : 0, c == C_FILL && ROUNDED ? GEL : c))
+        return;
     ui_fill(bar, C_PLAT_LT);
     ui_fill(R(bar.x + 1, bar.y + 1, MAX(fill, 1), bar.h - 2), c);
     ui_hline(bar.x + 1, bar.y + 1, MAX(fill, 1), shade(c, 60));
@@ -450,6 +453,8 @@ static void draw_about(rect_t r)
             w = 1;
         ui_fill(R(bar.x + at, bar.y, w, bar.h), part[i]);
         ui_fill(R(bar.x + at, bar.y, w, 5), shade(part[i], 36));
+        if (ROUNDED && i < 2 && w > 2)
+            theme_box(bar.x + at, bar.y, bar.x + at + w, bar.y + bar.h, 0, theme_flatshade(part[i]), theme_mix(part[i], 0x000000, 90), GLASS, false);
         at += w;
         ui_fill(R(lx, box.y + 41, 10, 10), part[i]);
         ui_frame(R(lx, box.y + 41, 10, 10), C_SHADOW);
@@ -458,7 +463,7 @@ static void draw_about(rect_t r)
         ui_text(lx + 16, box.y + 39, v, C_BLACK);
         lx += box.w / 3;
     }
-    ui_frame(bar, C_BLACK);
+    ui_frame(bar, ROUNDED ? GEL_LINE : C_BLACK);
 
     /* the programs: Ninefold itself, then each application */
     int mw, mh;
@@ -1360,6 +1365,23 @@ static void draw_rom_icon(int i, int16_t id, const struct pixmap *fallback, cons
         draw_icon(i, fallback, label);
 }
 
+/* An icon's name: on white as ever, or in the round looks white words on a
+ * smoky pill, the chosen one's in the theme's own colour (1.3). */
+static void desk_label(int i, int cx, int y, const char *label)
+{
+    int tw = gfx_text_width(label), h = gfx_font_height() + 2;
+    rect_t lr = R(cx - tw / 2 - 2, y, tw + 4, h);
+    if (ROUNDED) {
+        bool on = desk_on(i);
+        desk_box(R(lr.x - 5, y, tw + 14, h), h / 2, theme_flatshade(on ? C_HILITE : 0x101828), on ? 256 : 118);
+        gfx_text(lr.x + 2, lr.y + 2, label, theme_mix(on ? C_HILITE : 0x101828, 0x000000, 128));
+        gfx_text(lr.x + 2, lr.y + 1, label, C_WHITE);
+        return;
+    }
+    gfx_fill(lr, desk_on(i) ? C_BLACK : C_WHITE);
+    gfx_text(lr.x + 2, lr.y + 1, label, desk_on(i) ? C_WHITE : C_BLACK);
+}
+
 static void draw_icon(int i, const struct pixmap *pm, const char *label)
 {
     rect_t r = icon_rect(i);
@@ -1370,10 +1392,7 @@ static void draw_icon(int i, const struct pixmap *pm, const char *label)
             for (int x = cx - 16; x < cx + 16; x++)
                 if (gfx_get_pixel(x, y) != gfx_get_pixel(cx - 17, y))
                     gfx_pixel(x, y, (gfx_get_pixel(x, y) >> 1) & 0x7f7f7f);
-    int tw = gfx_text_width(label);
-    rect_t lr = R(cx - tw / 2 - 2, r.y + 36, tw + 4, gfx_font_height() + 2);
-    gfx_fill(lr, desk_on(i) ? C_BLACK : C_WHITE);
-    gfx_text(lr.x + 2, lr.y + 1, label, desk_on(i) ? C_WHITE : C_BLACK);
+    desk_label(i, cx, r.y + 36, label);
 }
 
 static void draw_icon32(int i, const struct icon32 *ic, const char *label)
@@ -1392,10 +1411,7 @@ static void draw_icon32(int i, const struct icon32 *ic, const char *label)
                     gfx_pixel(cx - 16 + x, r.y + y, icon_over(c, c >> 24 ? gfx_get_pixel(cx - 16 + x, r.y + y) : 0));
                 }
     }
-    int tw = gfx_text_width(label);
-    rect_t lr = R(cx - tw / 2 - 2, r.y + 36, tw + 4, gfx_font_height() + 2);
-    gfx_fill(lr, desk_on(i) ? C_BLACK : C_WHITE);
-    gfx_text(lr.x + 2, lr.y + 1, label, desk_on(i) ? C_WHITE : C_BLACK);
+    desk_label(i, cx, r.y + 36, label);
 }
 
 static void draw_desktop(void)
@@ -1520,7 +1536,7 @@ static void repaint_icons(void)
     SetRectRgn(r, (int16_t)(screen.w - 120), MENU_H + 20, (int16_t)screen.w, (int16_t)screen.h);
     for (int k = -desk_icons(); k < ndesk; k++) {       /* the disks and the Bin, then the items, labels and all */
         rect_t d = k < 0 ? icon_rect(-1 - k) : desk[k].r;
-        SetRectRgn(t, (int16_t)(d.x - 16), (int16_t)d.y, (int16_t)(d.x + d.w + 16), (int16_t)(d.y + d.h));
+        SetRectRgn(t, (int16_t)(d.x - 22), (int16_t)d.y, (int16_t)(d.x + d.w + 22), (int16_t)(d.y + d.h));
         UnionRgn(r, t, r);
     }
     PaintOne(0, r);
@@ -4485,6 +4501,7 @@ static bool start_toolbox(void)
     wm_hooks.paint_desk = paint_desk;
     zoom_init();
     menulayer_init();
+    shadows_init();
     dm_hooks.other_event = dialog_event;
     dm_hooks.draw_icon = draw_dialog_icon;
     speak_init();

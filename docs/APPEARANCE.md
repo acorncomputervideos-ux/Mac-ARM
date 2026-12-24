@@ -11,11 +11,12 @@ colours they use:
 - progress bars
 - selected text
 
-Ten of the twenty-two themes change colours only: Platinum (the
-default), Graphite, Sage, Sand, Lavender, Ocean, Dusk, Mist, Aurora and
-Midnight. A theme applies everywhere: in the Finder, in native programs
-and in 68k programs. Black, white and the colours inside icons and
-pictures stay as they are.
+There are twenty-two. **Platinum** is the default and the classic one.
+**Glass** and nine more in other colours (Graphite, Sage, Sand, Lavender,
+Ocean, Dusk, Mist, Aurora and Midnight) are smooth: see
+[Glass](#glass-13). A theme applies everywhere: in the Finder, in native
+programs and in 68k programs. Black, white and the colours inside icons
+and pictures stay as they are.
 
 Each theme also has a **desktop picture**, drawn from code by
 `tools/wallpapers.py` ([art/wallpapers](../art/wallpapers/README.md); all
@@ -24,16 +25,21 @@ redrawn in 0.91), kept on the card in `ninefold/Desktop Pictures`:
 | Theme | Picture | Theme | Picture |
 |---|---|---|---|
 | Platinum | Ninefold | Ocean | Glass Tides |
-| Graphite | Blue Horizons | Dusk | Coastal Dusk |
+| Graphite | Silver Current | Dusk | Coastal Dusk |
 | Sage | Autumn Woodland | Mist | Mountain Mist |
 | Sand | Desert Light | Aurora | Aurora Night |
 | Lavender | Lavender Flow | Midnight | Midnight Water |
+| Glass | Blue Current | | |
 
 Platinum, the default, has "Ninefold": the Ninefold OS logo over sheets of
-satin. "Platinum Arc" and "Flower Power" are there too, for no theme.
+satin. "Platinum Arc", "Blue Horizons" and "Flower Power" are there too,
+for no theme.
 
 The **Appearance** control panel (Apple menu) shows every theme as a
-little picture of its own window. Choosing one changes the colours and, while *Theme sets the
+small picture of its own window over its own desktop. The pictures are
+real: `make themeviews` has the Window, Menu and Control Managers draw
+each theme (`tests/host/theme_views.c`) and packs the results into
+`art/themes/views.jpg`, which is built into the kernel. Choosing one changes the colours and, while *Theme sets the
 desktop picture* is on, puts its picture on the desktop, filling the
 screen. Turn it off to keep a picture of your own (Desktop Settings, or
 *Use as Desktop Picture* in the picture viewer) when you change theme.
@@ -42,50 +48,72 @@ are kept in `settings.txt` as `appearance.theme`, `appearance.picture`
 (`theme` or `own`) and `appearance.smooth`; the picture itself is in
 `desktop.picture`.
 
-![The Dusk theme with Coastal Dusk](media/ninefold-themes-dusk.png)
-
 The themes are in `src/toolbox/theme.c`. Adding one is one line: its
 colours and the name of its picture (a `.jpg` in `Desktop Pictures`;
 without the file the desktop stays as it is). This is not Apple's Appearance Manager: its calls
 (`RegisterAppearanceClient`, theme brushes, `'appr'` from Gestalt) are
 not there.
 
-## Looks (0.90)
+## Glass (1.3)
 
-Four more themes change the shapes too, not only the colours. All are
-drawn from scratch by Ninefold's own code; no artwork, font or code of
-anyone else's is used.
+![Glass, with a dialog and the Appearance panel](media/ninefold-themes-glass.png)
+
+Glass is in the spirit of the first years of this century: buttons, ticks,
+progress bars and scroll bars of coloured gel, windows with round upper
+corners lined with fine pale stripes, three round beads at the left of the
+title bar, and soft shadows under windows and menus. In Glass itself the
+beads are red, amber and green; in its nine other colours they match the
+theme. All of it is worked out by Ninefold's own code, pixel by pixel
+(`theme_box`, `theme_mark` and `theme_cover` in `src/toolbox/theme.c`): no
+artwork, font or code of anyone else's is used.
+
+- **Smooth edges.** How much of a pixel a shape covers is worked out in
+  sixteenths and blended with what is behind.
+- **Soft shadows** (`src/ui/shadows.c`). The screen is darkened as it is
+  sent to the display; nothing of a shadow is ever in the picture programs
+  draw into, so none has to know. The front window's is deeper. Seven and
+  Black & White keep their hard ones.
+- **On the desktop** the names of icons are white on a smoky pill, and the
+  Control Strip and drawers have round ends.
+- **Menus** let a little of what is behind them through.
+
+A theme called "Jelly" in `settings.txt`, from before 1.3, is Glass now.
+
+## Classic looks (0.90)
 
 | Theme | Look | Desktop |
 |---|---|---|
 | **Seven** | thin black borders, fine lilac-grey stripes in the title bar, white menus and round-cornered plain buttons, as in the early nineties | grey checks |
 | **Black & White** | two colours for everything the system draws, with dotted scroll bars; icons and pictures keep their colours | grey checks |
-| **Jelly** | glassy pill buttons, round blue window buttons, a bead in the scroll bar, soft edges | Mountain Mist |
 | **Slab** | square slabs of grey metal and black title bars, as on a workstation | slate blue dots |
 
-## Dressed themes (1.2)
+## Dressed themes (1.2, tailored again in 1.3)
 
-Eight more have a title bar, buttons, scroll bars and menu bar of their
-own, and a desktop picture each. Everything is drawn by
-`src/toolbox/theme.c` and `windows.c`, or made by `tools/wallpapers.py`.
+Eight are Glass with title and menu bars of a material of their own, and a
+desktop picture each.
 
 | Theme | What it is like | Desktop picture |
 |---|---|---|
-| **Deco** | black and gold, with fans in the title bar | Deco Sunburst |
-| **Neon** | dark, with bright edges and scan lines | Neon Sunset |
+| **Deco** | black lacquer with thin gold lines | Deco Sunburst |
+| **Neon** | violet to magenta, with a glow | Neon Sunset |
 | **Walnut** | wood grain and brass | Walnut Boards |
 | **Terrace** | black and white stripes, for match days | Saturday Night |
-| **Blossom** | pink, with petals and round corners | Cherry Blossom |
+| **Blossom** | pink, with soft lights | Cherry Blossom |
 | **Edwin** | a black cat: the windows have ears | Edwin's Rooftop |
-| **Frost** | pale ice under small stars | First Light |
-| **Christmas** | red, green and candy stripes | Christmas Eve |
+| **Frost** | pale ice | First Light |
+| **Christmas** | red ribbon, green and gold | Christmas Eve |
 
-![The Appearance panel in the Edwin theme](media/ninefold-themes-dressed.png)
+![All the themes](media/ninefold-themes-all.png)
+
+`tests/host/test_theme.c` checks that every theme's words can be read on
+what they stand on (a contrast of 4.5 to 1 or more), that its picture is
+there, and that the pictures in Appearance are up to date.
 
 Changing theme changes the open windows at once. A desktop pattern is
 kept in `settings.txt` as `desktop.pattern` (`dots` or `checks`, with
 `desktop.color`). What a program draws for itself inside its windows, such
-as the picture buttons of the Web Browser or Jukebox, keeps its own style.
+as the picture buttons of the Web Browser or Jukebox, or the buttons of
+Daybook and Gauges, keeps its own style.
 
 ## Other control panels
 

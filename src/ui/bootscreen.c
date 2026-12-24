@@ -575,6 +575,7 @@ static void goodbye_logo(const char *what)
     glow_cx = screen.w / 2;
     glow_cy = logo_y + lk->h / 2;
     glow_r2 = (lk->w * 9 / 10) * (lk->w * 9 / 10);
+    gfx_shadows_show(false);
     gfx_cursor_show(false);
     paint_bg(R(0, 0, screen.w, screen.h));
     for (int k = 1; k <= 8; k++) {

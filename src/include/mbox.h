@@ -30,8 +30,13 @@
 
 #define CLOCK_UART 2
 #define CLOCK_ARM  3
+#define CLOCK_CORE 4
 
 extern volatile uint32_t mbox[64];
+
+/* Around any use of mbox[] once threads run (mbox_tag does it itself). */
+void mbox_begin(void);
+void mbox_end(void);
 
 /* Send mbox[] on the given channel; returns true on firmware success. */
 bool mbox_call(uint8_t channel);

@@ -64,12 +64,15 @@ void v3d_clock_on(void)
     uint32_t id = CLOCK_V3D, rate = 0;
     if (!mbox_tag(TAG_GET_MAX_CLOCK_RATE, &id, &rate, 1) || rate < 100000000 || rate > 1000000000)
         rate = 500000000;
+    mbox_begin();
     mbox[0] = 9 * 4; mbox[1] = MBOX_REQUEST;
     mbox[2] = TAG_SET_CLOCK_RATE; mbox[3] = 12; mbox[4] = 0;
     mbox[5] = CLOCK_V3D; mbox[6] = rate; mbox[7] = 0;
     mbox[8] = MBOX_TAG_LAST;
-    if (mbox_call(MBOX_CH_PROP))
-        kprintf("3d: clock %u MHz\n", mbox[6] / 1000000);
+    uint32_t hz = mbox_call(MBOX_CH_PROP) ? mbox[6] : 0;
+    mbox_end();
+    if (hz)
+        kprintf("3d: clock %u MHz\n", hz / 1000000);
     else
         kprintf("3d: the firmware would not set the clock to %u MHz\n", rate / 1000000);
 }

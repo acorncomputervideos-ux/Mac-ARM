@@ -6,6 +6,7 @@
 #include "timer.h"
 #include "irq.h"
 #include "events.h"
+#include "kprintf.h"
 
 #define GPIO_BASE   0x200000
 #define GPFSEL1     (GPIO_BASE + 0x04)
@@ -75,10 +76,27 @@ void uart_init(void)
     mmio_write(UART_CR, (1 << 0) | (1 << 8) | (1 << 9));  /* EN, TXE, RXE */
 }
 
+/* The mini UART (BCM2711 ARM Peripherals, chapter 2): the console moves to
+ * it, on the same two pins, when Bluetooth needs UART0. */
+#define AUX_ENABLES 0x215004
+#define MU_IO       0x215040
+#define MU_IER      0x215044
+#define MU_IIR      0x215048
+#define MU_LCR      0x21504C
+#define MU_MCR      0x215050
+#define MU_LSR      0x215054
+#define MU_CNTL     0x215060
+#define MU_BAUD     0x215068
+static volatile bool mini;
+
 void uart_flush(void)
 {
-    while (mmio_read(UART_FR) & FR_BUSY)
-        ;
+    if (mini)
+        while (!(mmio_read(MU_LSR) & 0x40))
+            ;
+    else
+        while (mmio_read(UART_FR) & FR_BUSY)
+            ;
 }
 
 void uart_set_baud(uint32_t baud)
@@ -98,6 +116,12 @@ void uart_putc(char c)
 {
     if (c == '\n')
         uart_putc('\r');
+    if (mini) {
+        while (!(mmio_read(MU_LSR) & 0x20))
+            ;
+        mmio_write(MU_IO, (uint32_t)(uint8_t)c);
+        return;
+    }
     while (mmio_read(UART_FR) & FR_TXFF)
         ;
     mmio_write(UART_DR, (uint32_t)(uint8_t)c);
@@ -111,6 +135,8 @@ void uart_puts(const char *s)
 
 int uart_getc_nonblock(void)
 {
+    if (mini)
+        return mmio_read(MU_LSR) & 1 ? (int)(mmio_read(MU_IO) & 0xFF) : -1;
     if (mmio_read(UART_FR) & FR_RXFE)
         return -1;
     return (int)(mmio_read(UART_DR) & 0xFF);
@@ -124,7 +150,8 @@ static void uart_irq(void *arg)
     (void)arg;
     /* Cleared first: a letter that comes while the others are read asks
      * again. Cleared last, it could be forgotten, and the port go deaf. */
-    mmio_write(UART_ICR, INT_RX | INT_RT);
+    if (!mini)
+        mmio_write(UART_ICR, INT_RX | INT_RT);
     int c;
     while ((c = uart_getc_nonblock()) >= 0)
         event_post(EV_KEY_DOWN, (uint32_t)c);
@@ -137,4 +164,32 @@ void uart_irq_init(void)
     mmio_write(UART_ICR, 0x7FF);
     mmio_write(UART_IMSC, INT_RX | INT_RT);
     irq_enable(IRQ_UART0);
+}
+
+void uart_leave_uart0(void)
+{
+    if (mini)
+        return;
+    uint32_t id = CLOCK_CORE, hz = 0;
+    if (!mbox_tag(TAG_GET_CLOCK_RATE, &id, &hz, 1) || !hz)
+        hz = 500000000;
+    kprintf("uart: the console moves to the mini UART (Bluetooth has UART0)\n");
+    uart_flush();
+    mmio_write(UART_IMSC, 0);
+    mmio_write(AUX_ENABLES, mmio_read(AUX_ENABLES) | 1);
+    mmio_write(MU_CNTL, 0);
+    mmio_write(MU_IER, 0);
+    mmio_write(MU_LCR, 3);                      /* 8 bits */
+    mmio_write(MU_MCR, 0);
+    mmio_write(MU_IIR, 0xC6);                   /* empty the FIFOs */
+    mmio_write(MU_BAUD, (hz + 4 * 115200) / (8 * 115200) - 1);
+    uint32_t sel = mmio_read(GPFSEL1);          /* GPIO14/15 -> ALT5 */
+    sel &= ~((7u << 12) | (7u << 15));
+    sel |= (2u << 12) | (2u << 15);
+    mmio_write(GPFSEL1, sel);
+    mmio_write(MU_CNTL, 3);
+    mini = true;
+    irq_register(IRQ_AUX, uart_irq, NULL);
+    mmio_write(MU_IER, 0xD);                    /* when something has come (the manual's bits, as its errata have them) */
+    irq_enable(IRQ_AUX);
 }

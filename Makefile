@@ -49,7 +49,7 @@ ASFLAGS := $(TARGET) -mcpu=cortex-a72 -Isrc/include -DROM_RSRC='"$(BUILD)/ROM.rs
 LDFLAGS := -nostdlib -T src/arch/aarch64/link.ld --gc-sections
 
 SRCS_S := $(wildcard src/arch/aarch64/*.S src/toolbox/*.S)
-SRCS_C := $(wildcard src/net/*.c src/kernel/*.c src/drivers/*.c src/gfx/*.c src/ui/*.c src/toolbox/*.c src/m68k/*.c src/mac68k/*.c src/sane/*.c src/ppc/*.c) src/media/inflate.c src/media/speech.c src/media/zip.c
+SRCS_C := $(wildcard src/net/*.c src/kernel/*.c src/drivers/*.c src/gfx/*.c src/ui/*.c src/toolbox/*.c src/m68k/*.c src/mac68k/*.c src/sane/*.c src/ppc/*.c src/bluetooth/*.c) src/media/inflate.c src/media/speech.c src/media/zip.c
 OBJS   := $(SRCS_S:%.S=$(BUILD)/%.o) $(SRCS_C:%.c=$(BUILD)/%.o)
 DEPS   := $(OBJS:.o=.d)
 
@@ -124,6 +124,7 @@ $(BUILD)/apps/NightOut: $(wildcard apps/nightout/*.py) apps/common/pen.py apps/t
 $(eval $(call nf_app,NineGreens,apps/ninegreens/ninegreens.c,apps/ninegreens/resources.py))
 $(eval $(call nf_app,LostCluster,apps/lostcluster/lostcluster.c,apps/lostcluster/resources.py))
 $(eval $(call nf_app,TinCans,apps/tincans/tincans.c,apps/tincans/resources.py))
+$(eval $(call nf_app,Flipside,apps/flipside/flipside.c,apps/flipside/resources.py))
 $(eval $(call nf_app,Magpie,apps/magpie/magpie.c,apps/magpie/resources.py))
 $(eval $(call nf_app,Shoebox,apps/shoebox/shoebox.c,apps/shoebox/resources.py))
 $(eval $(call nf_app,Tinker,apps/tinker/tinker.c,apps/tinker/resources.py))
@@ -153,7 +154,7 @@ TITLE_TinCans := Tin Cans
 TEST_FOLDER := Applications/Test Programs
 folder = $(if $(filter $(R68_APPS) $(BUILD)/apps68k/Hello68k %/Hello68k %/Stuck,$(1)),$(TEST_FOLDER),Applications)
 title = $(or $(TITLE_$(notdir $(1))),$(notdir $(1)))
-COMMON_APPS := Sleeper Skirting NightOut KnickKnacks CornerShop PartyLine PaperRound Magpie Tessel Dunfermline Nimby Oompah Galley Foolscap Ledger PaperWings Letterbox Chess Paintbox Patience Parrot Lightbox Daybook Gauges Stuck Unpacker NightFair NineGreens LostCluster TinCans Shoebox Tinker Installer
+COMMON_APPS := Sleeper Skirting NightOut KnickKnacks CornerShop PartyLine PaperRound Magpie Flipside Tessel Dunfermline Nimby Oompah Galley Foolscap Ledger PaperWings Letterbox Chess Paintbox Patience Parrot Lightbox Daybook Gauges Stuck Unpacker NightFair NineGreens LostCluster TinCans Shoebox Tinker Installer
 $(BUILD)/apps/Shoebox.elf: apps/shoebox/core.c apps/shoebox/core.h apps/shoebox/script.c apps/shoebox/art.h apps/common/words.h apps/common/edit.h
 $(BUILD)/apps/Daybook.elf: src/toolbox/agenda.h
 $(BUILD)/apps/LostCluster.elf: apps/lostcluster/story.h
@@ -169,6 +170,7 @@ $(eval $(call nf_app,WebBrowser,apps/browser/browser.c,apps/browser/resources.py
 $(BUILD)/apps/WebBrowser: $(wildcard art/browser/*)
 $(BUILD)/apps/WebBrowser.elf: apps/browser/core.c apps/browser/style.c apps/browser/cookies.c apps/browser/core.h apps/browser/fetch.h
 $(eval $(call nf_app,Jukebox,apps/jukebox/jukebox.c,apps/jukebox/resources.py))
+$(BUILD)/apps/Flipside.elf: $(wildcard apps/flipside/*.h) src/kernel/macroman.c src/media/inflate.c
 $(BUILD)/apps/Magpie.elf: $(wildcard apps/magpie/*.h) src/kernel/macroman.c
 $(BUILD)/apps/Jukebox.elf: apps/jukebox/chrome.h apps/jukebox/meta.c apps/jukebox/visuals.c apps/browser/core.c apps/browser/style.c apps/browser/core.h src/media/mp3.c src/media/mp3.h src/media/mp3tab.h src/kernel/macroman.c
 # The Apple menu items (apps/da): on the card in ninefold/Apple Menu Items,
@@ -339,7 +341,7 @@ install: $(BUILD)/kernel8.img $(BUILD)/System.rsrc
 	cp boot/config.txt "$(SDCARD)/config.txt"
 	cp $(BUILD)/kernel8.img "$(SDCARD)/kernel8.img"
 	mkdir -p "$(SDCARD)/ninefold" && cp $(BUILD)/System.rsrc "$(SDCARD)/ninefold/System.rsrc"
-	@if [ -d firmware/brcm ]; then mkdir -p "$(SDCARD)/brcm" && cp firmware/brcm/brcmfmac* "$(SDCARD)/brcm/" && echo "Wi-Fi firmware copied to brcm/"; \
+	@if [ -d firmware/brcm ]; then mkdir -p "$(SDCARD)/brcm" && cp firmware/brcm/brcmfmac* firmware/brcm/*.hcd "$(SDCARD)/brcm/" && echo "Wi-Fi and Bluetooth firmware copied to brcm/"; \
 	 else echo "No Wi-Fi firmware (firmware/brcm): Wi-Fi will be off. Re-run scripts/fetch-firmware.sh."; fi
 	sync
 	@echo "SD card ready. Eject it before removing: diskutil eject \"$(SDCARD)\""
@@ -589,6 +591,10 @@ test: $(TEST_NEEDS)
 	@# Magpie's engine and the system's large files, among trackers, helpers and peers good and bad (AddressSanitizer + UBSan)
 	$(HOSTCC) -std=gnu11 -O1 -g -Wall -Wextra -DHOST_TEST -fsanitize=address,undefined -fno-sanitize-recover=undefined -Isrc/include -Isrc -I. tests/host/test_torrent.c src/net/sha1.c -o $(BUILD)/tests/test_torrent
 	python3 tests/host/test_torrent.py $(BUILD)/tests/test_torrent $(BUILD)/tests/torrent
+	@# Flipside's engine fed rubbish, and among others: a server, another make of Soulseek (SLSK=venv/bin/python with aioslsk) and a stranger (AddressSanitizer + UBSan)
+	$(HOSTCC) -std=gnu11 -O1 -g -Wall -Wextra -DHOST_TEST -fsanitize=address,undefined -fno-sanitize-recover=undefined -Isrc/include -Isrc -I. tests/host/test_soul.c src/net/sha1.c -o $(BUILD)/tests/test_soul
+	for i in 1 2 3; do $(BUILD)/tests/test_soul fuzz $$i || exit 1; done
+	if [ -n "$(SLSK)" ]; then $(SLSK) tests/host/test_soul.py $(BUILD)/tests/test_soul $(BUILD)/tests/soul; fi
 	@# The browser's downloader against web servers, good and bad (AddressSanitizer + UBSan)
 	$(HOSTCC) -std=gnu11 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined -Isrc/include -Isrc -I. tests/host/test_fetch.c src/net/tls.c src/net/crypto.c src/net/roots.c -o $(BUILD)/tests/test_fetch
 	python3 tests/host/test_fetch.py $(BUILD)/tests/test_fetch
@@ -631,6 +637,13 @@ test: $(TEST_NEEDS)
 	$(BUILD)/tests/test_net
 	$(HOSTCC) -std=c11 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined -Isrc/include -Isrc tests/host/test_wifi.c src/drivers/cyw43.c src/net/sha1.c src/net/wpa.c -o $(BUILD)/tests/test_wifi
 	$(BUILD)/tests/test_wifi
+	@# Bluetooth: the sound encoder; nonsense packets; and, where bumble is (docs/BLUETOOTH.md), a headset
+	$(HOSTCC) -std=gnu11 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined -Isrc/include -Isrc tests/host/test_sbc.c -lm -o $(BUILD)/tests/test_sbc
+	$(BUILD)/tests/test_sbc
+	$(HOSTCC) -std=gnu11 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined -Isrc/include -Isrc tests/host/test_bt_fuzz.c src/bluetooth/sbc.c -o $(BUILD)/tests/test_bt_fuzz
+	$(BUILD)/tests/test_bt_fuzz
+	$(HOSTCC) -std=gnu11 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined -Isrc/include -Isrc tests/host/bt_host.c src/bluetooth/bt.c src/bluetooth/sbc.c -lm -o $(BUILD)/tests/bt_host
+	@if [ -n "$(BUMBLE)" ]; then $(BUMBLE) tests/host/test_bluetooth.py $(BUILD)/tests/bt_host; else echo "(BUMBLE not set: no headset to test Bluetooth with, skipped)"; fi
 	$(HOSTCC) -std=c11 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined -Isrc/include -Isrc tests/host/test_sound.c src/toolbox/sound.c src/drivers/iec958.c src/toolbox/memory.c src/toolbox/resource.c -o $(BUILD)/tests/test_sound
 	$(BUILD)/tests/test_sound
 	@# Toolbox: keyboard layouts ('KCHR') and KeyTranslate

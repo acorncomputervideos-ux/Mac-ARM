@@ -39,5 +39,9 @@ fetch "$W/brcm/brcmfmac43456-sdio.clm_blob"       brcmfmac43456-sdio.clm_blob
 fetch "$W/cypress/cyfmac43455-sdio-standard.bin"  brcmfmac43455-sdio.bin
 fetch "$W/brcm/brcmfmac43455-sdio.txt"            brcmfmac43455-sdio.txt
 fetch "$W/cypress/cyfmac43455-sdio.clm_blob"      brcmfmac43455-sdio.clm_blob
+# Bluetooth, the other half of the same chip (Cypress licence)
+B=https://raw.githubusercontent.com/RPi-Distro/bluez-firmware/bookworm/debian
+fetch "$B/firmware/broadcom/BCM4345C5.hcd"        BCM4345C5.hcd      # Pi 400
+fetch "$B/firmware/broadcom/BCM4345C0.hcd"        BCM4345C0.hcd      # Pi 4 B
 fetch "$NONFREE/copyright"                        COPYRIGHT
 echo "Firmware saved in ./firmware (see firmware/LICENCE.broadcom and firmware/brcm/COPYRIGHT)"

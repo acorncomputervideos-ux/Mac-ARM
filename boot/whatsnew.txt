@@ -1,4 +1,4 @@
-Drag the corner of a window to make it another size: nearly every program can now, and the box beside the title fills the screen
-Games on the whole screen: Command-F, or the new Window menu. Move the pointer to the very top for the menus
-In Patience, Send Cards Home is now Command-E
-From 1.5: Christmas, snow on your windows and Edwin's hat, each December
+Bluetooth: Ninefold's sound on wireless headphones and speakers. Choose Bluetooth in the Apple menu; the first time it fetches the chip's firmware
+Their volume buttons work, and they are remembered for the next time
+Flipside, a new program for Soulseek: search, fetch, and share only what you choose
+From 1.6: drag a window's corner to make it another size, and Command-F for games on the whole screen

@@ -43,6 +43,7 @@ static inline uint32_t r32(uintptr_t a) { return *(volatile uint32_t *)a; }
 #define GIC_SGI_RESCHED 0
 #define GIC_PPI_CNTPNS  30
 #define GIC_SPI_UART0   153    /* VideoCore IRQ 57 + 96 */
+#define GIC_SPI_AUX     125    /* 29 + 96: the mini UART */
 
 static int gic_id(enum irq_line l)
 {
@@ -50,6 +51,7 @@ static int gic_id(enum irq_line l)
     case IRQ_TIMER: return GIC_PPI_CNTPNS;
     case IRQ_IPI:   return GIC_SGI_RESCHED;
     case IRQ_UART0: return GIC_SPI_UART0;
+    case IRQ_AUX:   return GIC_SPI_AUX;
     default:        return -1;
     }
 }
@@ -116,6 +118,9 @@ static void gic_init_cpu(void)
 #define LEGACY_PENDING2   0xB208
 #define LEGACY_ENABLE2    0xB214
 #define LEGACY_UART0_BIT  (1u << (57 - 32))
+#define LEGACY_PENDING1   0xB204
+#define LEGACY_ENABLE1    0xB210
+#define LEGACY_AUX_BIT    (1u << 29)
 
 static void local_init(void)
 {
@@ -166,6 +171,8 @@ void irq_enable(enum irq_line irq)
         w32(GICD_ISENABLER + (id / 32) * 4, 1u << (id % 32));
     } else if (irq == IRQ_UART0) {
         *(volatile uint32_t *)(mmio_base + LEGACY_ENABLE2) = LEGACY_UART0_BIT;
+    } else if (irq == IRQ_AUX) {
+        *(volatile uint32_t *)(mmio_base + LEGACY_ENABLE1) = LEGACY_AUX_BIT;
     }
 }
 
@@ -198,6 +205,7 @@ void irq_handle(void *frame)
             if (id == GIC_PPI_CNTPNS)       dispatch(IRQ_TIMER);
             else if (id == GIC_SGI_RESCHED) dispatch(IRQ_IPI);
             else if (id == GIC_SPI_UART0)   dispatch(IRQ_UART0);
+            else if (id == GIC_SPI_AUX)     dispatch(IRQ_AUX);
             w32(GICC_EOIR, iar);
         }
     } else {
@@ -212,6 +220,8 @@ void irq_handle(void *frame)
             uint32_t p2 = *(volatile uint32_t *)(mmio_base + LEGACY_PENDING2);
             if (p2 & LEGACY_UART0_BIT)
                 dispatch(IRQ_UART0);
+            if (*(volatile uint32_t *)(mmio_base + LEGACY_PENDING1) & LEGACY_AUX_BIT)
+                dispatch(IRQ_AUX);
         }
     }
 

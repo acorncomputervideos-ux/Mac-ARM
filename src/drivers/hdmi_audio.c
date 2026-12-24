@@ -18,6 +18,7 @@
  * with hdmi_drive=2 in config.txt); and DMA channel 4 is free (the
  * firmware's device tree gives Linux channels 0, 2 and 4-10).
  */
+#include "bthost.h"
 #include "drivers/hdmi_audio.h"
 #include "drivers/iec958.h"
 #include "dma.h"
@@ -169,7 +170,10 @@ static bool write_audio_infoframe(void)
 
 static void fill(int i)
 {
-    snd_mix(mixbuf, FRAMES);
+    if (bluetooth_plays())              /* the headset has the sound, and mixes it */
+        memset(mixbuf, 0, sizeof mixbuf);
+    else
+        snd_mix(mixbuf, FRAMES);
     iec958_pack(&iec, mixbuf, bufs[i], FRAMES);
 }
 

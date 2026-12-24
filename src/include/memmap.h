@@ -28,4 +28,6 @@ uint64_t memmap_total_ram(void);
 bool fdt_valid(const void *fdt);
 uint32_t fdt_totalsize(const void *fdt);
 int fdt_memory(const void *fdt, struct mem_region *out, int max);
+/* The first property of that name anywhere in the tree, or NULL. */
+const uint8_t *fdt_property(const void *fdt, const char *name, uint32_t *len);
 int fdt_memreserve(const void *fdt, struct mem_region *out, int max);

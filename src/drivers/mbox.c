@@ -5,6 +5,8 @@
  * as a GPU bus address through the 0xC0000000 alias (uncached, maps to ARM
  * physical 0..1 GiB on both BCM2837 and BCM2711). */
 #include "mbox.h"
+#include "mmu.h"
+#include "spinlock.h"
 #include "mmio.h"
 #include "cache.h"
 
@@ -39,8 +41,28 @@ bool mbox_call(uint8_t ch)
     }
 }
 
+/* One user at a time: several threads ask the firmware for things. (Locks
+ * need the MMU; before it is on, there is one processor and no threads.) */
+static spinlock_t mbox_lock = SPINLOCK_INIT("mailbox");
+static bool locked;
+void mbox_begin(void)
+{
+    if (mmu_enabled()) {
+        spin_lock(&mbox_lock);
+        locked = true;
+    }
+}
+void mbox_end(void)
+{
+    if (locked) {
+        locked = false;
+        spin_unlock(&mbox_lock);
+    }
+}
+
 bool mbox_tag(uint32_t tag, uint32_t *v0, uint32_t *v1, int nin)
 {
+    mbox_begin();
     mbox[0] = 8 * 4;
     mbox[1] = MBOX_REQUEST;
     mbox[2] = tag;
@@ -49,9 +71,11 @@ bool mbox_tag(uint32_t tag, uint32_t *v0, uint32_t *v1, int nin)
     mbox[5] = nin > 0 ? *v0 : 0;
     mbox[6] = nin > 1 ? *v1 : 0;
     mbox[7] = MBOX_TAG_LAST;
-    if (!mbox_call(MBOX_CH_PROP))
-        return false;
-    *v0 = mbox[5];
-    *v1 = mbox[6];
-    return true;
+    bool ok = mbox_call(MBOX_CH_PROP);
+    if (ok) {
+        *v0 = mbox[5];
+        *v1 = mbox[6];
+    }
+    mbox_end();
+    return ok;
 }

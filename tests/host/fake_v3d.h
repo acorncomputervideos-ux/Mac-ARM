@@ -44,6 +44,8 @@ int kprintf(const char *fmt, ...)
 int ksnprintf(char *b, size_t n, const char *fmt, ...) { va_list ap; va_start(ap, fmt); int r = vsnprintf(b, n, fmt, ap); va_end(ap); return r; }
 uint64_t timer_us(void) { return now++; }
 void delay_us(uint64_t us) { now += us; }
+void mbox_begin(void) { }
+void mbox_end(void) { }
 bool mbox_call(uint8_t ch) { (void)ch; return true; }
 bool mbox_tag(uint32_t tag, uint32_t *a, uint32_t *b, int n) { (void)tag; (void)a; (void)n; *b = 500000000; return true; }
 uint64_t pmm_alloc_below(size_t pages, uint64_t limit)

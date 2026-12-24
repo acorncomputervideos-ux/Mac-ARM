@@ -20,7 +20,7 @@ enum win_kind { WIN_NONE, WIN_ABOUT, WIN_HELP, WIN_VOLUME, WIN_CPU, WIN_DEMO,
                 WIN_FILES, WIN_TEXT, WIN_PICTURE, WIN_DESKSET, WIN_QD,
                 WIN_KEYBOARD, WIN_DATETIME, WIN_APPEARANCE, WIN_SOUND, WIN_NETWORK,
                 WIN_WIFI, WIN_LAUNCHER, WIN_CHOOSER, WIN_DRAWER, WIN_SHARING, WIN_FORCE,
-                WIN_UPDATE, WIN_SAVER, WIN_LAST = WIN_SAVER };
+                WIN_UPDATE, WIN_SAVER, WIN_BLUETOOTH, WIN_LAST = WIN_BLUETOOTH };
 
 /* Erase a window's content area to white (the title is the Window
  * Manager's: see SetWTitle). */
@@ -228,6 +228,12 @@ void netpanel_set_manual(bool on);
 bool netpanel_click(rect_t r, int x, int y);         /* true: redraw */
 bool netpanel_key(uint8_t ch);                       /* true: redraw */
 bool netpanel_changed(void);                         /* what it shows changed */
+void btpanel_draw(rect_t r);
+bool btpanel_click(rect_t r, int x, int y, bool twice);
+bool btpanel_key(uint8_t ch);
+bool btpanel_changed(void);
+bool btpanel_offer(char *t, size_t n);               /* the Control Strip's line about it, if there is one */
+void btpanel_offered(void);                          /* and what that does */
 void wifipanel_draw(rect_t r);
 bool wifipanel_click(rect_t r, int x, int y);        /* true: redraw */
 bool wifipanel_key(uint8_t ch);                      /* true: redraw */

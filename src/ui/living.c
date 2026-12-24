@@ -2,6 +2,7 @@
 #include "ui/living.h"
 #include "ui/sky.h"
 #include "ui/weather.h"
+#include "ui/btfirm.h"
 #include "clock.h"
 #include "timezone.h"
 #include "heap.h"
@@ -207,6 +208,7 @@ void living_idle(void (*repaint)(rect_t r))
 {
     static uint64_t tick;
     uint64_t t = timer_us();
+    btfirm_idle();
     if (!shown || t < tick)
         return;
     tick = t + 45000;

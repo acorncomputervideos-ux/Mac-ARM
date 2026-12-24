@@ -861,6 +861,23 @@ def torrent_doc():
     return c
 
 
+def flipside_app():
+    """Flipside: a record half out of its sleeve, and an arrow each way."""
+    c = Art()
+    c.ellipse(20, 14, 10.5, 10.5, lin_v(3, 25, c8(70, 70, 84), c8(16, 16, 22)), INK, w=0.9)
+    for r in (8.4, 6.6):
+        c.ellipse(20, 14, r, r, None, c8(104, 104, 122), w=0.5)
+    c.ellipse(20, 14, 4, 4, lin_v(10, 18, c8(255, 196, 80), c8(232, 110, 50)), c8(110, 50, 20), w=0.6)
+    c.ellipse(20, 14, 0.9, 0.9, WHITE)
+    c.rect(2, 4, 18.5, 24.5, lin_v(4, 25, c8(84, 176, 214), c8(34, 88, 158)), INK, r=1, w=1.0)
+    c.poly([(2.6, 17), (8, 11), (12, 15), (15, 12), (18, 15.5), (18, 24), (2.6, 24)], lin_v(11, 24, c8(250, 214, 120), c8(234, 120, 90)))
+    c.ellipse(7, 8.5, 1.9, 1.9, c8(255, 246, 214))
+    for x, w, a, b in ((21, 1, c8(130, 226, 140), c8(36, 142, 70)), (27, -1, c8(255, 170, 120), c8(212, 74, 44))):
+        y = 26 if w > 0 else 25.5
+        c.poly([(x - 1.4, y - 5 * w), (x + 1.4, y - 5 * w), (x + 1.4, y), (x + 3.2, y), (x, y + 4.6 * w), (x - 3.2, y), (x - 1.4, y)], lin_v(20, 31, a, b), INK, w=0.7)
+    return c
+
+
 def shoebox_app():
     """Shoebox: cards standing up in an open cardboard box."""
     c = Art()

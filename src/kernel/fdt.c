@@ -102,6 +102,30 @@ int fdt_memory(const void *fdt, struct mem_region *out, int max)
     return n;
 }
 
+const uint8_t *fdt_property(const void *fdt, const char *name, uint32_t *len)
+{
+    const uint8_t *base = fdt, *p = base + be32(base + 8), *end = base + fdt_totalsize(fdt);
+    const char *strings = (const char *)base + be32(base + 12);
+    while (p + 4 <= end) {
+        uint32_t tok = be32(p);
+        p += 4;
+        if (tok == FDT_BEGIN_NODE) {
+            while (p < end && *p) p++;
+            p = (const uint8_t *)(((uintptr_t)p + 4) & ~3ul);
+        } else if (tok == FDT_PROP && p + 8 <= end) {
+            *len = be32(p);
+            if (*len > (size_t)(end - p) - 8)
+                return NULL;
+            if (str_eq(strings + be32(p + 4), name))
+                return p + 8;
+            p += 8 + ((*len + 3) & ~3u);
+        } else if (tok != FDT_NOP && tok != FDT_END_NODE) {
+            return NULL;
+        }
+    }
+    return NULL;
+}
+
 int fdt_memreserve(const void *fdt, struct mem_region *out, int max)
 {
     const uint8_t *p = (const uint8_t *)fdt + be32((const uint8_t *)fdt + 16);

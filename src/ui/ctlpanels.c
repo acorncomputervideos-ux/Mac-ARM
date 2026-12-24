@@ -26,6 +26,8 @@
 #include "settings.h"
 #include "vfs.h"
 #include "audiohost.h"
+#include "bthost.h"
+#include "ui/btfirm.h"
 #include "net.h"
 #include "nethost.h"
 #include "toolbox/fonts.h"
@@ -853,7 +855,7 @@ void soundpanel_draw(rect_t r)
     rect_t u = sn_ui_check(c);
     checkbox(u.x, u.y, "Play interface sounds", snd_ui_sounds());
     char out[96];
-    ksnprintf(out, sizeof out, "Sound output: %s", audio_status);
+    ksnprintf(out, sizeof out, "Sound output: %s", bluetooth_plays() ? "Bluetooth headphones or speaker" : audio_status);
     ui_text_clipped(c.x + 20, c.y + 196, out, c.w - 40, C_SHADOW);
     ui_text_clipped(c.x + 20, c.y + 214, "Click a sound to hear it. Without sound, an alert flashes the menu bar.",
                     c.w - 40, C_SHADOW);
@@ -1503,6 +1505,284 @@ bool wifipanel_changed(void)
               now.rssi != wf.rssi || now.present != wf.present || strcmp(now.note, wf.note) ||
               strcmp(now.failure, wf.failure) || now.using_wifi != wf.using_wifi;
     return ch;
+}
+
+/* ---- Bluetooth (docs/BLUETOOTH.md) --------------------------------------------- */
+/* The headphones and speakers that are paired, then the ones found nearby.
+ * The work is the kernel's bluetooth thread's (bthost.h). */
+#define BP_ROWS 7
+#define BP_ROW 22
+static struct bluetooth_status bp;
+static uint8_t bp_sel[6];
+static bool bp_any, bp_looked, bp_err;
+static char bp_status[96], bp_told[96];
+static struct { const uint8_t *addr; const char *name; const struct bt_found *f; bool paired; } bp_row[BT_PAIRED_MAX + BT_FOUND_MAX];
+static int bp_n;
+
+static rect_t bp_look(rect_t c) { return R(c.x + c.w - 118, c.y + 17, 98, 22); }
+static rect_t bp_list(rect_t c) { return R(c.x + 28, c.y + 76, c.w - 56, BP_ROWS * BP_ROW + 2); }
+static rect_t bp_use(rect_t c) { return R(c.x + c.w - 118, c.y + 254, 98, 22); }
+static rect_t bp_drop(rect_t c) { return R(c.x + c.w - 226, c.y + 254, 98, 22); }
+static rect_t bp_on(rect_t c) { return R(c.x + 20, c.y + 256, 160, 18); }
+static rect_t bp_get(rect_t c) { rect_t l = bp_list(c); return R(l.x + 16, l.y + 104, 130, 22); }
+
+static void headphones(int x, int y, color_t band, color_t cup)
+{
+    for (int i = 0; i < 24; i++) {              /* the band: half a ring */
+        int d = i < 12 ? 11 - i : i - 12, h = 0;
+        while (h * h + d * d < 144)
+            h++;
+        ui_vline(x + 4 + i, y + 14 - h, d > 9 ? 9 : d > 6 ? 5 : 3, band);
+    }
+    for (int s = 0; s < 2; s++) {
+        rect_t e = R(x + (s ? 23 : 1), y + 14, 8, 13);
+        ui_fill(e, cup);
+        ui_frame(e, C_BLACK);
+        ui_vline(e.x + 2, e.y + 2, 6, C_WHITE);
+    }
+}
+
+static const char *bp_kind(uint32_t kind)
+{
+    switch (kind >> 2 & 63) {
+    case 1: case 2: return "Headset";
+    case 5: case 10: return "Speaker";
+    case 6: return "Headphones";
+    case 8: return "Car";
+    }
+    return "Sound";
+}
+
+static void bp_rows(void)
+{
+    bp_n = 0;
+    for (int i = 0; i < bp.npaired; i++) {
+        bp_row[bp_n].addr = bp.paired[i].addr, bp_row[bp_n].name = bp.paired[i].name, bp_row[bp_n].f = NULL;
+        for (int k = 0; k < bp.nfound; k++)
+            if (!memcmp(bp.found[k].addr, bp.paired[i].addr, 6))
+                bp_row[bp_n].f = &bp.found[k];
+        bp_row[bp_n++].paired = true;
+    }
+    for (int k = 0; k < bp.nfound; k++) {
+        bool known = !bp.found[k].sound;        /* a telephone or a keyboard: not for here */
+        for (int i = 0; i < bp.npaired; i++)
+            known |= !memcmp(bp.found[k].addr, bp.paired[i].addr, 6);
+        if (known)
+            continue;
+        bp_row[bp_n].addr = bp.found[k].addr, bp_row[bp_n].name = bp.found[k].name;
+        bp_row[bp_n].f = &bp.found[k], bp_row[bp_n++].paired = false;
+    }
+    if (bp_n && !bp_any)
+        memcpy(bp_sel, bp_row[0].addr, 6), bp_any = true;
+}
+static int bp_chosen(void)
+{
+    for (int i = 0; i < bp_n; i++)
+        if (bp_any && !memcmp(bp_row[i].addr, bp_sel, 6))
+            return i;
+    return -1;
+}
+static bool bp_busy_with(int i) { return i >= 0 && bp.state >= BT_CONNECTING && !memcmp(bp_row[i].addr, bp.peer, 6); }
+
+static const char *bp_name(int i, char *t, size_t n)
+{
+    const uint8_t *a = bp_row[i].addr;
+    if (bp_row[i].name[0])
+        ksnprintf(t, n, "%s", bp_row[i].name);
+    else
+        ksnprintf(t, n, "%02x:%02x:%02x:%02x:%02x:%02x", a[5], a[4], a[3], a[2], a[1], a[0]);
+    return t;
+}
+
+static color_t bp_state_text(char *t, size_t n)
+{
+    const char *who = bp.peer_name[0] ? bp.peer_name : "the device";
+    if (!bp.possible)
+        ksnprintf(t, n, "Bluetooth is not available");
+    else if (!bp.on)
+        ksnprintf(t, n, "Bluetooth is off");
+    else if (bp.needs_firmware)
+        ksnprintf(t, n, "Bluetooth is nearly ready");
+    else if (bp.starting)
+        ksnprintf(t, n, "Starting\xE2\x80\xA6");
+    else if (bp.state == BT_OFF)
+        ksnprintf(t, n, "Bluetooth did not start");
+    else if (bp.state == BT_IDLE)
+        ksnprintf(t, n, "Not connected");
+    else if (bp.state >= BT_READY)
+        ksnprintf(t, n, "Connected to \"%s\"", who);
+    else
+        ksnprintf(t, n, "%s \"%s\"\xE2\x80\xA6", bp.state == BT_PAIRING ? "Pairing with" : "Connecting to", who);
+    return bp.state >= BT_READY ? LAMP_ON : bp.starting || bp.state > BT_IDLE ? LAMP_WAIT
+         : bp.on && !bp.needs_firmware && bp.state == BT_OFF ? LAMP_BAD : LAMP_OFF;
+}
+
+void btpanel_draw(rect_t r)
+{
+    draw_panel_frame(r, "Bluetooth");
+    rect_t c = window_content(r);
+    bluetooth_get_status(&bp);
+    bp_rows();
+    bool up = bp.state != BT_OFF, wants = bp.possible && !up && !bp.starting && (bp.needs_firmware || !bp.on);
+    if (up && !bp_looked && bp.state == BT_IDLE) {      /* look as soon as it opens */
+        bp_looked = true;
+        if (!bp.nfound && !bp.searching)
+            bluetooth_search();
+    }
+    char t[128], more[128];
+    color_t lamp = bp_state_text(t, sizeof t);
+    if (bp.state == BT_PLAYING)
+        ksnprintf(more, sizeof more, "All of Ninefold's sound goes there");
+    else if (bp.state == BT_READY)
+        ksnprintf(more, sizeof more, "Ready: sound will go there");
+    else if (up)
+        ksnprintf(more, sizeof more, "This computer is \"Ninefold\", %02x:%02x:%02x:%02x:%02x:%02x", bp.addr[5], bp.addr[4], bp.addr[3], bp.addr[2], bp.addr[1], bp.addr[0]);
+    else
+        ksnprintf(more, sizeof more, "%s", bp.note[0] ? bp.note : "Sound for wireless headphones and speakers");
+    sentence(more);
+    headphones(c.x + 20, c.y + 11, up ? 0x404048 : C_PLAT_DK, bp.state >= BT_READY ? C_HILITE : up ? 0x808088 : C_PLAT_DK);
+    net_head(c, lamp, t, more, c.w - 128);
+    if (up && !bp.searching && bp.state != BT_CONNECTING && bp.state != BT_PAIRING)
+        ui_button(bp_look(c), "Look Again", false);
+    else
+        ui_button_off(bp_look(c), bp.searching ? "Looking\xE2\x80\xA6" : "Look Again");
+
+    ui_group(R(c.x + 16, c.y + 54, c.w - 32, 190), "Headphones and speakers");
+    rect_t l = bp_list(c);
+    ui_well(l, true, false);
+    if (wants && bp.needs_firmware) {
+        static const char *const why[] = { "The Bluetooth chip needs a small program from its maker each time it", "starts. Ninefold may not include it, but can fetch it for you, once,",
+                                           "from Raspberry Pi's own store on the internet (117 K)." };
+        for (int i = 0; i < 3; i++)
+            ui_text_clipped(l.x + 16, l.y + 22 + i * 18, why[i], l.w - 24, C_BLACK);
+        if (btfirm_busy())
+            ui_button_off(bp_get(c), "Fetching\xE2\x80\xA6");
+        else
+            ui_button(bp_get(c), "Get Firmware", true);
+    } else if (!bp_n) {
+        ui_text(l.x + 16, l.y + 8, !up ? "Nothing can be shown while Bluetooth is off." : bp.searching ? "Looking for headphones and speakers\xE2\x80\xA6"
+                                   : "Nothing was found. Put it in pairing mode, and click Look Again.", C_SHADOW);
+    }
+    int sel = bp_chosen(), xk = l.x + l.w - 210, xs = l.x + l.w - 122, xb = l.x + l.w - 36;
+    for (int i = 0; i < bp_n && i < BP_ROWS && !(wants && bp.needs_firmware); i++) {
+        rect_t row = R(l.x + 1, l.y + 1 + i * BP_ROW, l.w - 2, BP_ROW);
+        color_t ink = i == sel ? C_WHITE : C_BLACK, soft = i == sel ? C_WHITE : C_SHADOW;
+        ui_fill(row, i == sel ? C_HILITE : i & 1 ? 0xf4f4f6 : C_WHITE);
+        if (bp_busy_with(i) && bp.state >= BT_READY)
+            tick(row.x + 7, row.y + 5, ink);
+        ui_text_clipped(l.x + 24, row.y + 4, bp_name(i, t, sizeof t), xk - l.x - 34, ink);
+        if (bp_row[i].f)
+            ui_text(xk, row.y + 4, bp_kind(bp_row[i].f->kind), soft);
+        ui_text(xs, row.y + 4, bp_busy_with(i) ? (bp.state >= BT_READY ? "Connected" : "Connecting") : bp_row[i].paired ? "Paired" : "New", soft);
+        if (bp_row[i].f && bp_row[i].f->rssi)
+            bars(xb, row.y + 3, bp_row[i].f->rssi + 10, ink, i == sel ? 0x8a8ac0 : C_PLAT_DK);
+    }
+    checkbox(bp_on(c).x, bp_on(c).y, "Bluetooth on", bp.on);
+    if (up && sel >= 0)
+        ui_button(bp_use(c), bp_busy_with(sel) ? "Disconnect" : "Connect", true);
+    else
+        ui_button_off(bp_use(c), "Connect");
+    if (sel >= 0 && bp_row[sel].paired)
+        ui_button(bp_drop(c), "Forget", false);
+    else
+        ui_button_off(bp_drop(c), "Forget");
+    bool bad = up && bp.state == BT_IDLE && bp.note[0];
+    if (btfirm_text()[0] && (wants || btfirm_busy())) {
+        status_bar(c, btfirm_text(), btfirm_failed());
+    } else if (bad) {
+        ksnprintf(t, sizeof t, "%s: %s.", bp.peer_name[0] ? bp.peer_name : "The device", bp.note);
+        status_bar(c, t, true);
+    } else {
+        status_bar(c, bp_status[0] ? bp_status : "Hold the button on the headphones or speaker until its light flashes: that is pairing mode.", bp_err);
+    }
+    ksnprintf(bp_told, sizeof bp_told, "%s", btfirm_text());
+}
+
+static void bp_connect_now(void)
+{
+    int i = bp_chosen();
+    if (i < 0 || bp.state == BT_OFF)
+        return;
+    if (bp_busy_with(i))
+        bluetooth_disconnect();
+    else
+        bluetooth_connect(bp_row[i].addr);
+}
+
+bool btpanel_click(rect_t r, int x, int y, bool twice)
+{
+    rect_t c = window_content(r), l = bp_list(c);
+    bool up = bp.state != BT_OFF;
+    int sel = bp_chosen();
+    if (bp.possible && rect_contains(bp_on(c), x, y)) {
+        settings_set("bluetooth", bp.on ? "off" : "on");
+        note_saved(bp_status, sizeof bp_status, &bp_err);
+        bluetooth_turn(!bp.on);
+        bp_looked = false;
+    } else if (up && !bp.searching && rect_contains(bp_look(c), x, y)) {
+        bluetooth_search();
+        bp_status[0] = 0;
+    } else if (!up && bp.needs_firmware && !btfirm_busy() && rect_contains(bp_get(c), x, y)) {
+        btfirm_get();
+    } else if (up && rect_contains(bp_use(c), x, y)) {
+        bp_connect_now();
+    } else if (sel >= 0 && bp_row[sel].paired && rect_contains(bp_drop(c), x, y)) {
+        bluetooth_forget(bp_row[sel].addr);
+    } else if (rect_contains(l, x, y) && (y - l.y - 1) / BP_ROW < MIN(bp_n, BP_ROWS)) {
+        int i = (y - l.y - 1) / BP_ROW;
+        bool same = i == sel;
+        memcpy(bp_sel, bp_row[i].addr, 6);
+        bp_any = true;
+        if (same && twice && !bp_busy_with(i))
+            bp_connect_now();
+    } else {
+        return false;
+    }
+    return true;
+}
+
+bool btpanel_key(uint8_t ch)
+{
+    int i = MIN(bp_n, BP_ROWS), s = bp_chosen();
+    if (ch == '\r' || ch == 0x03) {
+        bp_connect_now();
+        return true;
+    }
+    if ((ch == 0x1e || ch == 0x1f) && i) {      /* the arrows up and down */
+        s = MAX(0, MIN(i - 1, s + (ch == 0x1e ? -1 : 1)));
+        memcpy(bp_sel, bp_row[s].addr, 6);
+        return true;
+    }
+    return false;
+}
+
+bool btpanel_changed(void)
+{
+    static struct bluetooth_status now;
+    bluetooth_get_status(&now);
+    return now.news != bp.news || now.starting != bp.starting || now.on != bp.on || strcmp(bp_told, btfirm_text());
+}
+
+/* For the Control Strip: "Connect to X" or "Disconnect X", or false if nothing is paired. */
+bool btpanel_offer(char *t, size_t n)
+{
+    static struct bluetooth_status s;
+    bluetooth_get_status(&s);
+    bool on = s.state >= BT_CONNECTING;
+    const char *who = on ? s.peer_name : s.npaired ? s.paired[0].name : "";
+    if (s.state == BT_OFF || (!on && !s.npaired))
+        return false;
+    ksnprintf(t, n, "%s %s", on ? "Disconnect" : "Connect to", who[0] ? who : "Bluetooth");
+    return true;
+}
+void btpanel_offered(void)
+{
+    static struct bluetooth_status s;
+    bluetooth_get_status(&s);
+    if (s.state >= BT_CONNECTING)
+        bluetooth_disconnect();
+    else if (s.npaired)
+        bluetooth_connect(s.paired[0].addr);
 }
 
 /* ---- Chooser (0.72; docs/DESKTOP.md) ----------------------------------------

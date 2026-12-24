@@ -690,7 +690,7 @@ Screen, As Big as Fits, Normal Size) without doing anything. `fit` in its
 | `fit` | What happens | Who |
 |---|---|---|
 | `FIT_SCALE` (usual) | the same picture, enlarged with its shape kept | the games, Shoebox, Oompah, Knick-Knacks |
-| `FIT_FLOW` | a new canvas of the window's size; `a->w` and `a->h` change, then `resized` is called; not smaller than `minw` x `minh` | Foolscap, Ledger, Letterbox, Paintbox, Galley, Lightbox, Tinker, Party Line, Paper Round, Tin Cans, Daybook, Gauges, Installer, Corner Shop, Magpie |
+| `FIT_FLOW` | a new canvas of the window's size; `a->w` and `a->h` change, then `resized` is called; not smaller than `minw` x `minh` | Foolscap, Ledger, Letterbox, Paintbox, Galley, Lightbox, Tinker, Party Line, Paper Round, Tin Cans, Daybook, Gauges, Installer, Corner Shop, Magpie, Flipside |
 | `FIT_FIXED` | one size (and `grow=False` in `resources.py`) | Unpacker, Parrot, Stuck |
 
 Whatever the size, a `FIT_SCALE` program draws and is clicked in the

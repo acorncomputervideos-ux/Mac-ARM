@@ -10,6 +10,7 @@
  */
 #include "audiohost.h"
 #include "board.h"
+#include "bthost.h"
 #include "kprintf.h"
 #include "mutex.h"
 #include "sched.h"
@@ -33,7 +34,8 @@ static void silent_output(void)
     for (;;) {
         uint64_t due = (timer_us() - start) * SND_RATE / 1000000;
         while (done + 441 <= due) {
-            snd_mix(buf, 441);
+            if (!bluetooth_plays())     /* (it mixes them itself) */
+                snd_mix(buf, 441);
             done += 441;
         }
         thread_sleep_ms(10);

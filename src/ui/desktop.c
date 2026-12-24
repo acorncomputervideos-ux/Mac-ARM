@@ -78,6 +78,7 @@
 #include "toolbox/nfsys.h"
 #include "ui/ctlstrip.h"
 #include "nethost.h"
+#include "bthost.h"
 #include "net.h"
 #include "toolbox/kchr.h"
 #include "clock.h"
@@ -114,9 +115,9 @@ static bool desk_clicked;
 enum { MENU_APPLE = 128, MENU_FILE, MENU_EDIT, MENU_VIEW, MENU_SPECIAL, MENU_HELP };
 enum { I_BALLOONS = 1 };                        /* Help menu */
 enum { MENU_LABEL = 134, I_LABEL_NONE = 1, I_LABEL_FIRST = 3 };   /* Label (0.72): item - 2 = colour */
-enum { I_ABOUT = 1, I_APPEARANCE = 3, I_DATETIME = 4, I_DESKSET = 5, I_KEYBOARD = 6, I_LAUNCHER = 7,
-       I_NETWORK = 8, I_SAVER = 9, I_SHARING = 10, I_UPDATE = 11, I_SOUND = 12, I_WIFI = 13,
-       I_CHOOSER = 15, I_FORCE = 16 };
+enum { I_ABOUT = 1, I_APPEARANCE = 3, I_BLUETOOTH = 4, I_DATETIME = 5, I_DESKSET = 6, I_KEYBOARD = 7, I_LAUNCHER = 8,
+       I_NETWORK = 9, I_SAVER = 10, I_SHARING = 11, I_UPDATE = 12, I_SOUND = 13, I_WIFI = 14,
+       I_CHOOSER = 16, I_FORCE = 17 };
 enum { I_NEW_FOLDER = 1, I_OPEN = 2, I_OPEN_VOLUME = 3, I_GET_INFO = 5, I_DUPLICATE = 6, I_MAKE_ALIAS = 7,
        I_FIND = 9, I_FIND_AGAIN = 10, I_MOVE_TO_BIN = 12, I_PUT_AWAY = 13, I_CLOSE = 15 };
 enum { I_AS_ICONS = 1, I_AS_LIST = 2, I_BY_NAME = 4, I_BY_KIND = 7, I_CLEAN_UP = 9, I_PEEK = 10 };
@@ -822,6 +823,7 @@ static void draw_content(int kind, rect_t r)
     case WIN_SOUND:   soundpanel_draw(r); break;
     case WIN_NETWORK: netpanel_draw(r); break;
     case WIN_WIFI: wifipanel_draw(r); break;
+    case WIN_BLUETOOTH: btpanel_draw(r); break;
     case WIN_SHARING: sharepanel_draw(r); break;
     case WIN_LAUNCHER: launcher_draw(r); break;
     case WIN_CHOOSER: chooser_draw(r); break;
@@ -2282,7 +2284,7 @@ static void do_command(int32_t choice)
             forcequit_opening();
         if (item == I_UPDATE)
             updatepanel_opening();
-        open_kind(item == I_FORCE ? WIN_FORCE : item == I_UPDATE ? WIN_UPDATE : item == I_SAVER ? WIN_SAVER : item == I_DESKSET ? WIN_DESKSET : item == I_KEYBOARD ? WIN_KEYBOARD
+        open_kind(item == I_BLUETOOTH ? WIN_BLUETOOTH : item == I_FORCE ? WIN_FORCE : item == I_UPDATE ? WIN_UPDATE : item == I_SAVER ? WIN_SAVER : item == I_DESKSET ? WIN_DESKSET : item == I_KEYBOARD ? WIN_KEYBOARD
                   : item == I_DATETIME ? WIN_DATETIME : item == I_APPEARANCE ? WIN_APPEARANCE
                   : item == I_SOUND ? WIN_SOUND : item == I_NETWORK ? WIN_NETWORK
                   : item == I_WIFI ? WIN_WIFI : item == I_SHARING ? WIN_SHARING : item == I_LAUNCHER ? WIN_LAUNCHER
@@ -2718,6 +2720,15 @@ static void content_click(WindowPtr w, Point p, uint32_t when)
         if (sharepanel_click(r, p.h, p.v))
             refresh(WIN_SHARING);
         break;
+    case WIN_BLUETOOTH: {
+        static uint32_t before;
+        uint32_t t = TickCount();
+        bool twice = t - before <= GetDblTime();
+        before = t;
+        if (btpanel_click(r, p.h, p.v, twice))
+            refresh(WIN_BLUETOOTH);
+        break;
+    }
     case WIN_WIFI:
         if (wifipanel_click(r, p.h, p.v))
             refresh(WIN_WIFI);
@@ -3591,16 +3602,22 @@ static void strip_click(int tile, const EventRecord *e)
     }
     case STRIP_SOUND: {
         static const int pct[] = { 0, 25, 50, 75, 100 };
-        static const char *const items[] = { "Mute", "25%", "50%", "75%", "100%", NULL, "Sound Settings\xC9" };
+        static char blue[64];
+        const char *items[] = { "Mute", "25%", "50%", "75%", "100%", NULL, "Sound Settings\xC9", "Bluetooth Settings\xC9", blue };
+        bool offer = btpanel_offer(blue, sizeof blue);
         int v = soundpanel_volume(), near = 0;
         for (int i = 1; i < 5; i++)
             if ((v > pct[i] ? v - pct[i] : pct[i] - v) < (v > pct[near] ? v - pct[near] : pct[near] - v))
                 near = i;
-        item = strip_menu(tile, items, 7, near + 1);
+        item = strip_menu(tile, items, offer ? 9 : 8, near + 1);
         if (item >= 1 && item <= 5)
             soundpanel_set_volume(pct[item - 1]);
         else if (item == 7)
             open_kind(WIN_SOUND);
+        else if (item == 8)
+            open_kind(WIN_BLUETOOTH);
+        else if (item == 9)
+            btpanel_offered();
         break;
     }
     case STRIP_NETWORK: {
@@ -3993,6 +4010,11 @@ static void do_key(const EventRecord *e)
             refresh(WIN_NETWORK);
         return;
     }
+    if (kind == WIN_BLUETOOTH) {
+        if (btpanel_key((uint8_t)c))
+            refresh(WIN_BLUETOOTH);
+        return;
+    }
     if (kind == WIN_WIFI) {
         if (wifipanel_key((uint8_t)c))
             refresh(WIN_WIFI);
@@ -4192,6 +4214,7 @@ static const char *const win_help[WIN_LAST + 1] = {
     [WIN_SOUND] = "Sound: choose the alert sound and the volume.",
     [WIN_NETWORK] = "Network: how this computer connects to a network.",
     [WIN_SHARING] = "Sharing: let other computers and phones in the house fetch and send files with a web browser.",
+    [WIN_BLUETOOTH] = "Bluetooth: send this computer's sound to wireless headphones or a speaker.",
     [WIN_WIFI] = "Wi-Fi: choose a wireless network to join.",
     [WIN_LAUNCHER] = "Launcher: click a button once to open its item. Add aliases to the Launcher Items folder to add buttons.",
     [WIN_SAVER] = "Screen Saver: what to show when nobody is using the computer, and how soon.",
@@ -4517,6 +4540,13 @@ static void idle(void)
                 sync_controls(WIN_FILES);
                 refresh(WIN_FILES);
             }
+        }
+        if (wins[WIN_BLUETOOTH] && btpanel_changed())
+            refresh(WIN_BLUETOOTH);
+        static bool by_air;                     /* the sound goes somewhere else now */
+        if (by_air != bluetooth_plays()) {
+            by_air = !by_air;
+            refresh(WIN_SOUND);
         }
         if (wins[WIN_WIFI] && wifipanel_changed())
             refresh(WIN_WIFI);

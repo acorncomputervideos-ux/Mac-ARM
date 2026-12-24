@@ -225,6 +225,13 @@ the SD card. There is no Linux underneath, and it is not SheepShaver.
 > (its people lit by the lamps of each room, a panel of lacquer and brass; twelve short cases, an album of cards, cuttings and records, who is who, and a
 > cat to stroke; [docs/TESSEL.md](docs/TESSEL.md)).
 >
+> New in 1.7: **Bluetooth**, for headphones and speakers: a driver for the
+> Pi 400's own chip, a stack and an encoder written for Ninefold, and a
+> control panel. Tested against another make of Bluetooth on a PC, not yet on
+> a real Pi ([docs/BLUETOOTH.md](docs/BLUETOOTH.md)). And **Flipside**, a
+> program for Soulseek that shares nothing unless you say so, and is plain
+> about what the network can't keep secret ([docs/FLIPSIDE.md](docs/FLIPSIDE.md)).
+>
 > New in 1.6: **windows of any size, and games on the whole screen**. Drag a
 > window's corner and a working program lays itself out again; a game's picture
 > grows with it. Command-F, or the new Window menu, gives a game the whole

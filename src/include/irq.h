@@ -2,9 +2,9 @@
 #include "types.h"
 
 /* Logical interrupt numbers, mapped to the SoC's controller:
- *   BCM2711: GIC-400 (PPI 30 timer, SGI 0 IPI, SPI 153 UART0)
+ *   BCM2711: GIC-400 (PPI 30 timer, SGI 0 IPI, SPI 153 UART0, 125 the mini UART)
  *   BCM2837: ARM local controller + legacy VideoCore controller (QEMU) */
-enum irq_line { IRQ_TIMER, IRQ_IPI, IRQ_UART0, IRQ_COUNT };
+enum irq_line { IRQ_TIMER, IRQ_IPI, IRQ_UART0, IRQ_AUX, IRQ_COUNT };
 
 typedef void (*irq_handler_t)(void *arg);
 

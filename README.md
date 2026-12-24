@@ -249,6 +249,11 @@ the SD card. There is no Linux underneath, and it is not SheepShaver.
 > ([docs/USB.md](docs/USB.md)). [docs/HARDWARE-SETUP.md](docs/HARDWARE-SETUP.md#updating-without-writing-the-card-again)
 > says how to update a card without writing it again.
 >
+> New, as a package for the Installer: **Ninefold Doom**, id Software's own
+> engine (GPL) with the free Freedoom games, on the whole screen or in a
+> window ([docs/DOOM.md](docs/DOOM.md)). The engine and the games are fetched
+> by a script and are not in this repository.
+>
 > New, as a package for the Installer: **Party Line**, an IRC program: six
 > networks at once, secure lines, accounts, a room list
 > ([docs/PARTYLINE.md](docs/PARTYLINE.md)).

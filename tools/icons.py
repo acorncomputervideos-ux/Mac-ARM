@@ -673,6 +673,20 @@ def waddlers_app():
     return c
 
 
+def doom_app():
+    """Ninefold Doom: a cracked helmet's visor, with fire behind it."""
+    c = Art()
+    c.rect(2, 2, 30, 30, lin_v(2, 30, c8(250, 150, 40), c8(120, 16, 10)), INK, r=4)
+    for x, h in ((5, 11), (9.5, 6), (14, 9.5), (18.5, 4.5), (23, 8.5), (27, 12)):
+        c.poly([(x - 2.8, 19), (x, h), (x + 2.8, 19)], c8(255, 214, 92))
+    c.poly([(7, 28), (5.5, 17), (9, 9.5), (16, 6.8), (23, 9.5), (26.5, 17), (25, 28), (20, 30), (12, 30)], lin_v(7, 30, c8(126, 150, 104), c8(44, 62, 42)), INK, w=1)
+    c.poly([(8, 15.5), (24, 15.5), (22.8, 21), (18, 21.6), (16, 20), (14, 21.6), (9.2, 21)], lin_v(15, 22, c8(150, 220, 255), c8(24, 60, 120)), INK, w=1)
+    c.poly([(10, 16.6), (14, 16.6), (12.4, 19.6), (10.6, 19.6)], WHITE)
+    c.rect(13, 24.4, 19, 25.6, INK)
+    c.rect(13, 26.8, 19, 28, INK)
+    return c
+
+
 def nightfair_app():
     """Night Fair: a silver ball over a flipper, under coloured bulbs."""
     c = Art()

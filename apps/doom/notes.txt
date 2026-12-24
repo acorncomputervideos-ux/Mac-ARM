@@ -1,0 +1,4 @@
+Doom, on Ninefold: the real engine, which its makers gave away as free software
+With Freedoom, a whole game of its own by other people: two parts, 68 levels
+Or bring your own DOOM.WAD or DOOM2.WAD
+On the whole screen or in a window, with sound, music and saved games

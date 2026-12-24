@@ -4,3 +4,4 @@ firmware/
 build-alt/
 __pycache__/
 release/
+ports/

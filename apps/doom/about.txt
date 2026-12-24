@@ -1,0 +1,23 @@
+Ninefold Doom 1.0
+
+THE PROGRAM is Doom's own engine, (C) 1993-1996 id Software, Inc., which id
+released under the GNU General Public License; with later work by Simon Howard
+and others (Chocolate Doom) and by ozkl and others (doomgeneric). The port to
+Ninefold is (C) 2026 Indigo Computers. The program as a whole is under the GNU
+GPL, version 2 (see "Engine licence (GPL 2).txt"). There is NO WARRANTY.
+
+Its complete source code is in "Source code.zip", beside this file (to build
+it: make -f apps/doom/build.mk). You may
+give the program to others, changed or not, under the same licence, with the
+source.
+
+THE GAME that comes with it is Freedoom 0.13.0 (freedoom1.wad, freedoom2.wad),
+(C) 2001-2024 the Freedoom project's contributors, under the licence in
+"Freedoom licence.txt". It is not id's game: its levels, creatures, pictures
+and music are its own.
+
+DOOM'S OWN LEVELS are not here: they are not free. If you have the game, put
+its DOOM.WAD or DOOM2.WAD in this folder, or use Add... in the program.
+
+DOOM is a trademark of id Software LLC. This program is neither made nor
+approved by id Software, nor by the Freedoom project.

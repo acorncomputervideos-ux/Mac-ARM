@@ -57,6 +57,7 @@ DEPS   := $(OBJS:.o=.d)
 
 .DEFAULT_GOAL := all
 include sdk/app.mk
+include apps/doom/doom.mk
 $(eval $(call nf_app,Sketch,apps/sketch/sketch.c,apps/sketch/resources.py))
 $(eval $(call nf_app,Notes,apps/notes/notes.c,apps/notes/resources.py))
 $(eval $(call nf_app,Mugshot,apps/mugshot/mugshot.c,apps/mugshot/resources.py))
@@ -495,6 +496,10 @@ test: $(TEST_NEEDS)
 	$(HOSTCC) -std=gnu11 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined -Isrc/include -Isrc -I. tests/host/test_party.c src/net/tls.c src/net/crypto.c src/net/roots.c -o $(BUILD)/tests/test_party
 	for i in 1 2 3; do $(BUILD)/tests/test_party fuzz $$i || exit 1; done
 	python3 tests/host/test_party.py $(BUILD)/tests/test_party
+	@# Doom's music and little C library, without the engine; then rubbish for music (make doom-check has the engine itself)
+	$(HOSTCC) -std=gnu11 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined -DLIBC_TEXT_ONLY -I. tests/host/test_doom.c apps/doom/libc.c -lm -o $(BUILD)/tests/test_doom
+	$(BUILD)/tests/test_doom
+	for i in 1 2 3; do $(BUILD)/tests/test_doom fuzz $$i || exit 1; done
 	@# Magpie's engine and the system's large files, among trackers, helpers and peers good and bad (AddressSanitizer + UBSan)
 	$(HOSTCC) -std=gnu11 -O1 -g -Wall -Wextra -DHOST_TEST -fsanitize=address,undefined -fno-sanitize-recover=undefined -Isrc/include -Isrc -I. tests/host/test_torrent.c src/net/sha1.c -o $(BUILD)/tests/test_torrent
 	python3 tests/host/test_torrent.py $(BUILD)/tests/test_torrent $(BUILD)/tests/torrent

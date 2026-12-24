@@ -219,6 +219,7 @@ the SD card. There is no Linux underneath, and it is not SheepShaver.
 > Since 0.71 a stress test opens all 14 bundled programs together and
 > quits them, round after round, checking that memory comes back
 > ([docs/COMPAT.md](docs/COMPAT.md#many-programs-at-once-the-stress-test)).
+> 1.3.3 gives folders their labels, in clear colours.
 > 1.3.2 mends a grey line across Death Keeps Time when somebody spoke. With it
 > comes Death Keeps Time 2.2 and **Midnight at Marrow Hall**, a board game
 > inside the game ([docs/TESSEL.md](docs/TESSEL.md#midnight-at-marrow-hall-22)).

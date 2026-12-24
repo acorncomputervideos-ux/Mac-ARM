@@ -171,11 +171,15 @@ top level ("All Volumes") or in a Bin.
 ## Labels
 
 The Label menu gives the selected items one of seven colours, or None.
-A labelled item's icon is tinted with its colour, and the menu ticks the
+A labelled item's icon is tinted with its colour (a folder takes the colour
+whole), in the Files window and on the desktop, and the menu ticks the
 label the selection has. The colour number (1 to 7) is stored in bits
 1 to 3 of the item's Finder flags, which is where the Macintosh Finder
 keeps it (Inside Macintosh, Finder Interface). Ninefold's colours and
-names are its own. Items on a read-only volume can't be labelled.
+names are its own. A folder's are kept in a "._" file beside it, as a
+file's are (since 1.3.3), and go with it when it is moved, renamed or
+copied. Items on a read-only volume, and Mac files still packed in a
+`.bin`, `.hqx` or `.as` file, can't be labelled.
 
 ## Recent Items
 

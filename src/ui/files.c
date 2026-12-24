@@ -241,6 +241,8 @@ bool files_take_alert(char *out, int cap, bool *mild)
     return true;
 }
 
+#define E_PACKED (-9001)        /* only here: a Mac file inside another file */
+
 /* An error as the end of "...can't be copied, because", and what to do. */
 static const char *because(int err)
 {
@@ -260,6 +262,9 @@ static const char *because(int err)
     case E_XDEV:     return "it is on another disk.";
     case E_BUSY:     return "it is in use. Quit the program that has it open, then try again.";
     case E_NODEV:    return "the disk was removed.";
+    case E_ISDIR:    return "it is a folder.";
+    case E_NOTDIR:   return "one of the folders it is in could not be found.";
+    case E_PACKED:   return "it is packed for sending. Unpack it first.";
     default:         return "of an unexpected error.";
     }
 }
@@ -532,6 +537,15 @@ static void assign_icons(void)
     document_icons();
 }
 
+/* Finder labels (0.72; docs/DESKTOP.md): the colour index lives in the
+ * Finder flags' colour bits 1-3, as on the Macintosh. */
+#define LABEL_MASK 0x000E
+static const uint32_t label_rgb[8] = { 0, 0xE03030, 0xF08020, 0xE8C820, 0x30A040, 0x3070E0, 0x9040C0, 0x8C8C8C };
+static void label_icon(struct icon32 *ic, const struct ent *e, int lab)
+{
+    (e->d.dir && !e->own ? icon_colour : icon_tint)(ic, label_rgb[lab]);
+}
+
 /* The icon the Files window would show for the item at `path` (0.69: for
  * the desktop's own items): its custom or application icon, its
  * application's document icon, else the generic one. */
@@ -586,6 +600,8 @@ bool files_icon_for(const char *path, const struct vfs_dirent *d, struct icon32 
     const struct icon32 *src = e.own ? e.own : generic_icon(e.icon);
     if (src)
         *out = *src;
+    if (src && d->finder_flags & LABEL_MASK)
+        label_icon(out, &e, (d->finder_flags & LABEL_MASK) >> 1);
     kfree(e.own);
     return src != NULL;
 }
@@ -605,11 +621,6 @@ bool files_desktop_changed(void)
     return true;
 }
 
-/* Finder labels (0.72; docs/DESKTOP.md): the colour index lives in the
- * Finder flags' colour bits 1-3, as on the Macintosh. */
-#define LABEL_MASK 0x000E
-static const uint32_t label_rgb[8] = { 0, 0xE03030, 0xF08020, 0xE8C820, 0x30A040, 0x3070E0, 0x9040C0, 0x8C8C8C };
-
 static const struct icon32 *icon_of(int idx)
 {
     if (idx == UP_ITEM)
@@ -620,7 +631,7 @@ static const struct icon32 *icon_of(int idx)
         return ic;
     static struct icon32 tinted;                /* the caller draws it straight away */
     tinted = *ic;
-    icon_tint(&tinted, label_rgb[lab]);
+    label_icon(&tinted, &ents[idx], lab);
     return &tinted;
 }
 
@@ -3216,6 +3227,8 @@ void files_set_label(int lab)
         if (!e)
             e = vfs_set_finder_info(p[i].path, st.type, st.creator,
                                     (uint16_t)((st.finder_flags & ~LABEL_MASK) | (lab & 7) << 1));
+        if (e == E_RDONLY && (st.wrap == VFS_MACBINARY || st.wrap == VFS_APPLESINGLE || st.wrap == VFS_BINHEX))
+            e = E_PACKED;
         if (e)
             err = e;
         else {

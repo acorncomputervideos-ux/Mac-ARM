@@ -345,16 +345,20 @@ static int fat_mac_open(struct fat_vol *fv, const char *rel, enum vfs_wrap kind,
  * file, 0 there is none, -1 unknown (look). */
 static void fat_mac_info(struct fat_vol *fv, const char *rel, int sidecar, struct vfs_dirent *e)
 {
-    if (e->dir || (e->name[0] == '.' && e->name[1] == '_'))
+    if (e->name[0] == '.' && e->name[1] == '_')
         return;
     struct mac_info *mi = kmalloc(sizeof *mi);
     if (!mi)
         return;
     struct fat_file *f;
     if (sidecar != 0 && !fat_mac_open(fv, rel, VFS_APPLEDOUBLE, mi, &f)) {
-        e->wrap = VFS_APPLEDOUBLE;
-        e->rsrc_size = mi->rsrc_len;
-    } else if (onefile_kind(e->name) && !fat_mac_open(fv, rel, onefile_kind(e->name), mi, &f)) {
+        if (e->dir) {                               /* a folder has flags (its label) and a place, no forks */
+            mi->type = mi->creator = 0;
+        } else {
+            e->wrap = VFS_APPLEDOUBLE;
+            e->rsrc_size = mi->rsrc_len;
+        }
+    } else if (!e->dir && onefile_kind(e->name) && !fat_mac_open(fv, rel, onefile_kind(e->name), mi, &f)) {
         e->wrap = onefile_kind(e->name);
         e->size = mi->data_len;
         e->rsrc_size = mi->rsrc_len;
@@ -438,14 +442,14 @@ static int fat_list_mac(struct vfs_volume *v, const char *rel,
         struct vfs_dirent *e = &b.e[i];
         if (e->name[0] == '.' && e->name[1] == '_')
             e->hidden = true;                       /* AppleDouble: part of another item */
-        if (e->dir || e->hidden)
+        if (e->hidden)
             continue;
         int sidecar = 0;
         for (int j = 0; j < b.n && !sidecar; j++)
             if (b.e[j].name[0] == '.' && b.e[j].name[1] == '_' && !b.e[j].dir &&
                 ieq_n(b.e[j].name + 2, e->name, (int)strlen(b.e[j].name + 2)))
                 sidecar = 1;
-        if (!sidecar && !onefile_kind(e->name))
+        if (!sidecar && (e->dir || !onefile_kind(e->name)))
             continue;
         ksnprintf(p, 600, "%s/%s", rel, e->name);
         fat_mac_info(v->fat, p, sidecar, e);
@@ -930,6 +934,10 @@ int vfs_set_finder_info(const char *path, uint32_t type, uint32_t creator, uint1
     const char *rel;
     struct vfs_dirent d;
     int r = mac_writable(path, &v, &rel, &d);
+    if (r == E_ISDIR && *base_name(rel)) {          /* a folder keeps its flags in a "._" file too */
+        type = creator = 0;
+        r = 0;
+    }
     if (r)
         return r;
     if (d.type == type && d.creator == creator && d.finder_flags == flags)

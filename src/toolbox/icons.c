@@ -321,6 +321,31 @@ void icon_darken(struct icon32 *ic)
     }
 }
 
+/* The whole icon in one colour, its lights and shades kept: for folders,
+ * which are all of one colour already (a tint over blue is mud). */
+static void colour_in(uint32_t *px, int n, uint32_t rgb)
+{
+    enum { MID = 160 };                         /* this bright is the colour itself */
+    for (int i = 0; i < n; i++) {
+        uint32_t c = px[i], out = 0;
+        if (c == ICON_CLEAR || (c >> 24) >= 0x80)
+            continue;
+        uint32_t l = (((c >> 16) & 0xff) * 77 + ((c >> 8) & 0xff) * 150 + (c & 0xff) * 29) >> 8;
+        for (int s = 16; s >= 0; s -= 8) {
+            uint32_t v = (rgb >> s) & 0xff;
+            v = l < MID ? v * l / MID : v + (255 - v) * (l - MID) / (255 - MID);
+            out |= v << s;
+        }
+        px[i] = (c & 0xff000000u) | out;
+    }
+}
+void icon_colour(struct icon32 *ic, uint32_t rgb)
+{
+    colour_in(ic->px, ICON_SIZE * ICON_SIZE, rgb);
+    if (ic->has_sm)
+        colour_in(ic->sm, 16 * 16, rgb);
+}
+
 void icon_tint(struct icon32 *ic, uint32_t rgb)
 {
     uint32_t m[3] = { 96 + ((rgb >> 16) & 0xff) * 159 / 255, 96 + ((rgb >> 8) & 0xff) * 159 / 255,

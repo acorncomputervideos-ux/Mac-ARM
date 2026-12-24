@@ -98,3 +98,4 @@ void icon_darken(struct icon32 *ic);
 /* A Finder label's look (0.72): the icon's colours multiplied by a light
  * shade of `rgb` (0x00RRGGBB), so its outlines stay dark. */
 void icon_tint(struct icon32 *ic, uint32_t rgb);
+void icon_colour(struct icon32 *ic, uint32_t rgb);      /* one colour, lights and shades kept */

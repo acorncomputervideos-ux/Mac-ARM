@@ -1,3 +1,4 @@
+Fixed: folders can have labels, and labelled items keep their colour on the desktop
 Death Keeps Time 2.2: Midnight at Marrow Hall, a board game to play against Freddie, Inspector Grubb and Mrs. Lawes
 Fixed: the grey line across Death Keeps Time when somebody spoke, and the voices themselves
 About This Computer says who made it

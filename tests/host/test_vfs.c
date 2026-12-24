@@ -496,6 +496,22 @@ static void test_rename(void)
     /* a folder with a "._" file */
     CHECK(vfs_rename("/MACFILES/Folder", "/MACFILES/Images/Folder") == 0);
     CHECK(vfs_stat("/MACFILES/Images/._Folder", &d) == 0 && vfs_stat("/MACFILES/Images/Folder/Inside", &d) == 0);
+    /* a folder's label: kept, listed, taken along and taken off again */
+    CHECK(vfs_mkdir("/MACFILES/Tinted.bin") == 0 && vfs_mkdir("/MACFILES/Tinted.bin/In") == 0);
+    CHECK(vfs_set_finder_info("/MACFILES/Tinted.bin", 0, 0, 6) == 0);
+    CHECK(vfs_stat("/MACFILES/Tinted.bin", &d) == 0 && d.dir && d.finder_flags == 6 && !d.rsrc_size && !d.type);
+    CHECK(vfs_stat("/MACFILES/Tinted.bin/In", &d) == 0 && d.dir && !d.finder_flags);
+    CHECK((nents = 0, vfs_list("/MACFILES", collect, NULL)) == 0 && find("Tinted.bin") && find("Tinted.bin")->finder_flags == 6 && !find("Tinted.bin")->hidden);
+    CHECK(vfs_rename("/MACFILES/Tinted.bin", "/MACFILES/Images/Tinted") == 0);
+    CHECK(vfs_stat("/MACFILES/._Tinted.bin", &d) == E_NOENT && vfs_stat("/MACFILES/Images/Tinted", &d) == 0 && d.finder_flags == 6);
+    CHECK(vfs_copy("/MACFILES/Images/Tinted", "/MACFILES", NULL, NULL, 0, NULL, NULL) == 0);
+    CHECK(vfs_stat("/MACFILES/Tinted", &d) == 0 && d.dir && d.finder_flags == 6);
+    CHECK(vfs_set_finder_info("/MACFILES/Tinted", 0, 0, 0) == 0 && vfs_stat("/MACFILES/._Tinted", &d) == E_NOENT);
+    CHECK(vfs_stat("/MACFILES/Tinted", &d) == 0 && !d.finder_flags);
+    CHECK(vfs_delete("/MACFILES/Tinted") == 0 && vfs_delete("/MACFILES/Images/Tinted") == 0);
+    CHECK(vfs_stat("/MACFILES/Images/._Tinted", &d) == E_NOENT);
+    CHECK(vfs_set_finder_info("/MACFILES", 0, 0, 6) != 0);                  /* the disk itself has none */
+    CHECK(vfs_write_fork("/MACFILES/Images", VFS_RSRC, "x", 1) == E_ISDIR);
     /* what it refuses */
     CHECK(vfs_rename("/MACFILES/Lonely", "/Ninefold HD/Lonely") == E_XDEV);
     CHECK(vfs_rename("/Ninefold HD/Read Me", "/Ninefold HD/Read Me 2") == E_RDONLY);

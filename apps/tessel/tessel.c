@@ -12,8 +12,9 @@ static void play_voice(int who, const char *line, int n);
 enum { Z = 3, PW = SW * Z, PH = SH * Z, TUNES = 10 };
 enum { MN_FILE = 129, MN_CASE };
 enum { F_NEW = 1, F_OPEN, F_SAVE = 4, F_SAVE_AS, F_QUIT = 7 };
-enum { C_BOOK = 1, C_BOARD, C_SHOW, C_SLOW = 5, C_NORMAL, C_QUICK, C_MUSIC = 9, C_SOUND, C_VOICE, C_TITLES = 13 };
+enum { C_BOOK = 1, C_BOARD, C_SHOW, C_SLOW = 5, C_NORMAL, C_QUICK, C_MUSIC = 9, C_SOUND, C_VOICE, C_TITLES = 13, C_PARLOUR };
 #define PREFS "Death Keeps Time"
+#define BOX "Midnight at Marrow Hall"
 #define OURS FOUR_CC('N', 'f', 'T', 'S')
 
 static struct { uint32_t magic; uint8_t speed, no_music, no_sound, no_voice; struct game g; } prefs;
@@ -74,7 +75,7 @@ static void play_sound(int id)
 
 /* ---- the voices: made as they are wanted, on a channel of their own ---- */
 static SndChannelPtr throat;
-static uint8_t *said;                   /* a sound header (22 bytes) and what follows it */
+static Ptr said;                        /* a sound header (22 bytes) and what follows it */
 static bool speaking;
 static void hush(void)
 {
@@ -88,7 +89,7 @@ static void play_voice(int who, const char *line, int n)
     hush();
     if (prefs.no_voice || n <= 0)
         return;
-    if (!said && !(said = (uint8_t *)NewPtr(22 + VOICE_MAX)))
+    if (!said && !(said = NewPtr(22 + VOICE_MAX)))
         return;
     if (!throat) {
         if (SndNewChannel(&throat, sampledSynth, 0, 0) != noErr) {
@@ -98,12 +99,12 @@ static void play_voice(int who, const char *line, int n)
         SndCommand v = { volumeCmd, 0, 0x00b000b0 };
         SndDoImmediate(throat, &v);
     }
-    int len = voice_say(who, line, n, said + 22, VOICE_MAX);
+    int len = voice_say(who, line, n, Gn(said + 22, VOICE_MAX), VOICE_MAX);
     if (!len)
         return;
-    uint32_t h = (uint32_t)(uintptr_t)said;
+    uint32_t h = said;
     wr32(h, 0), wr32(h + 4, (uint32_t)len), wr32(h + 8, (uint32_t)VOICE_RATE << 16);
-    wr32(h + 12, 0), wr32(h + 16, 0), said[20] = 0, said[21] = 60;
+    wr32(h + 12, 0), wr32(h + 16, 0), wr8(h + 20, 0), wr8(h + 21, 60);
     SndCommand c = { bufferCmd, 0, (int32_t)h };
     speaking = SndDoImmediate(throat, &c) == noErr;
 }
@@ -243,7 +244,7 @@ static void menus(void)
     for (int i = 0; i < 3; i++)
         CheckItem(c, (int16_t)(C_SLOW + i), P.speed == i);
     CheckItem(c, C_MUSIC, !prefs.no_music), CheckItem(c, C_SOUND, !prefs.no_sound), CheckItem(c, C_VOICE, !prefs.no_voice);
-    ABLE(c, C_TITLES, P.mode == M_TITLE);
+    ABLE(c, C_TITLES, P.mode == M_TITLE), ABLE(c, C_PARLOUR, P.mode == M_TITLE || P.mode == M_PARLOUR || can_save()), CheckItem(c, C_PARLOUR, P.mode == M_PARLOUR);
 }
 static void command(int menu, int item)
 {
@@ -275,6 +276,10 @@ static void command(int menu, int item)
             hush();
         else if (item == C_TITLES && P.mode == M_TITLE)
             play_titles();
+        else if (item == C_PARLOUR && P.mode == M_PARLOUR)
+            parlour_close();
+        else if (item == C_PARLOUR && (P.mode == M_TITLE || can_save()))
+            keep(), parlour_open();
     }
 }
 
@@ -300,7 +305,11 @@ static void tick(void)
         P.moved = false, keep();
     if (P.mode == M_CREDITS && prefs.g.magic)
         keep();
-    if (P.wait != W_SAY || (P.mode != M_ROOM && P.mode != M_BOARD))
+    if (P.mode == M_PARLOUR && P.moved)
+        P.moved = false, app_save(BOX, &MH_kept, sizeof MH_kept);
+    if (P.mode == M_PARLOUR && J.phase == QP_SAY)
+        ;
+    else if (P.wait != W_SAY || (P.mode != M_ROOM && P.mode != M_BOARD))
         hush();
     band_tick();
     play_draw();
@@ -333,6 +342,9 @@ static void start(void)
         memset(&prefs, 0, sizeof prefs), prefs.speed = 1;
     P.speed = lim(prefs.speed, 0, 2);
     P.can_resume = game_good(&prefs.g);
+    if (app_load(BOX, &MH_kept, sizeof MH_kept) != (int32_t)sizeof MH_kept || !parlour_good(&MH_kept))
+        memset(&MH_kept, 0, sizeof MH_kept);
+    q_seed = (uint32_t)TickCount() | 1;
     play_titles();
     play_draw();
 }

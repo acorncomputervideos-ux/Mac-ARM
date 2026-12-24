@@ -10,7 +10,7 @@ enum { SW = 320, SH = 200, RH = 144, NONE16 = 0xffff };
 enum { V_LOOK, V_TALK, V_TAKE, V_OPEN, V_USE, V_SHOW, V_WALK, V_WITH };
 enum { O_END, O_SAY, O_JMP, O_JZ, O_SET, O_CLEAR, O_GET, O_LOSE, O_NOTE, O_GOTO, O_CALL, O_ASK, O_WAIT, O_CARD, O_SOUND, O_MUSIC, O_HIDE, O_REACH, O_CREDITS, O_ALT, O_PAPER };
 enum { FACE_DOWN, FACE_UP, FACE_LEFT, FACE_RIGHT };
-enum { M_TITLE, M_ROOM, M_BOOK, M_CREDITS, M_BOARD, M_TITLES };
+enum { M_TITLE, M_ROOM, M_BOOK, M_CREDITS, M_BOARD, M_TITLES, M_PARLOUR };
 enum { W_NONE, W_IDLE, W_SAY, W_WAIT, W_ASK, W_CARD, W_OUT, W_IN };
 enum { WANT_NONE, WANT_NEW, WANT_RESUME, WANT_OPEN };   /* what the title asks its owner for */
 enum { FXFIRE, FXLAMP, FXPEND, FXSPARK, FXSPOT, FXTICK, FXWATER, FXSTEAM, FXMIST, FXBIGPEND, FXRED, FXMOTES, FXGEAR };
@@ -714,7 +714,7 @@ static uint32_t story_sum(void)         /* a game goes with the story it was beg
 }
 /* 1.0's story had the same places, things, notes and flags; its questions were numbered otherwise */
 #define OLD_STORY 0xb5948f34u
-static bool can_save(void) { return P.mode != M_TITLE && P.mode != M_TITLES && P.mode != M_CREDITS && P.wait == W_IDLE; }
+static bool can_save(void) { return P.mode != M_TITLE && P.mode != M_TITLES && P.mode != M_CREDITS && P.mode != M_PARLOUR && P.wait == W_IDLE; }
 static void game_seal(struct game *g) { *g = gm; g->magic = GAME_MAGIC; g->story = story_sum(); g->sum = game_sum(g); }
 static bool game_good(const struct game *g)
 {
@@ -770,6 +770,7 @@ static void to_title(void)
 }
 
 static void titles_tick(void);
+static void parlour_tick(void);
 
 /* ---- walking, and time ---- */
 static void walk_to(int x, int y, int v, int a, int b, int dir)
@@ -834,6 +835,8 @@ static void play_tick(void)             /* twenty a second */
         to_title();
     if (P.mode == M_TITLES)
         titles_tick();
+    if (P.mode == M_PARLOUR)
+        parlour_tick();
     if (P.mode == M_BOARD) {
         if (P.snap)
             P.snap--;
@@ -1404,8 +1407,8 @@ static void play_release(int x, int y)  /* the string can be pulled across, too 
 }
 
 /* ---- the title and the end ---- */
-static const char *const title_words[3] = { "A New Case", "Go On", "Open a Case" };
-static int title_at(int x, int y) { return y >= 158 && y < 182 && x >= 12 && x < 312 && (x - 12) % 100 < 96 ? (x - 12) / 100 : -1; }
+static const char *const title_words[4] = { "A New Case", "Go On", "Open a Case", "The Parlour Game" };
+static int title_at(int x, int y) { return y >= 178 && y < 195 && x >= 80 && x < 240 ? 3 : y >= 151 && y < 173 && x >= 12 && x < 312 && (x - 12) % 100 < 96 ? (x - 12) / 100 : -1; }
 static void draw_title(void)
 {
     picture(n_pics - 1);
@@ -1424,9 +1427,11 @@ static void draw_title(void)
     int over = title_at(P.mx, P.my);
     for (int i = 0; i < 3; i++) {
         bool off = i == 1 && !P.can_resume;
-        raised(12 + i * 100, 158, 96, 24, off ? 0x2c2430 : over == i ? 0x7c5038 : 0x4c3444, false);
-        text(12 + i * 100 + 48 - text_w(title_words[i], 20) / 2, 165, title_words[i], 20, off ? 0x6c6068 : over == i ? 0xfff0c0 : 0xe0c890, 1);
+        raised(12 + i * 100, 151, 96, 22, off ? 0x2c2430 : over == i ? 0x7c5038 : 0x4c3444, false);
+        text(12 + i * 100 + 48 - text_w(title_words[i], 20) / 2, 157, title_words[i], 20, off ? 0x6c6068 : over == i ? 0xfff0c0 : 0xe0c890, 1);
     }
+    raised(80, 178, 160, 17, over == 3 ? 0x7c5038 : 0x3c3050, false);
+    text(160 - text_w(title_words[3], 20) / 2, 181, title_words[3], 20, over == 3 ? 0xfff0c0 : 0xd0c0e0, 1);
 }
 static const char *const credit_lines[] = {
     "DEATH KEEPS TIME", "", "A mystery for Ninefold", "", "", "with", "Anatole Tessel", "Miss Winifred Bell", "", "Inspector Grubb of the Yard", "Constable Wimple, now quite warm", "", "Stokes, who did not do it", "Lady Cordelia, who never looked",
@@ -1635,8 +1640,13 @@ static void draw_titles(void)
     }
     old_film(256);
 }
+#include "apps/tessel/parlour.h"
 static void play_draw(void)
 {
+    if (P.mode == M_PARLOUR) {
+        draw_parlour();
+        return;
+    }
     if (P.mode == M_TITLES) {
         draw_titles();
         return;
@@ -1724,8 +1734,14 @@ static void play_click(int x, int y, bool right, bool twice)
     }
     if (P.mode == M_TITLE) {
         int k = title_at(x, y);
-        if (k >= 0 && !(k == 1 && !P.can_resume))
+        if (k == 3)
+            play_sound(0), parlour_open();
+        else if (k >= 0 && !(k == 1 && !P.can_resume))
             play_sound(0), P.want = WANT_NEW + k;
+        return;
+    }
+    if (P.mode == M_PARLOUR) {
+        parlour_click(x, y);
         return;
     }
     if (P.mode == M_BOOK) {
@@ -1820,6 +1836,10 @@ static void play_click(int x, int y, bool right, bool twice)
 }
 static void play_key(int c)
 {
+    if (P.mode == M_PARLOUR) {
+        parlour_key(c);
+        return;
+    }
     if (P.mode == M_TITLES)
         to_title();
     if (P.mode == M_TITLE)

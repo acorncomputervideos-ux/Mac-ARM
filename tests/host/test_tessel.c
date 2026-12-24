@@ -434,12 +434,193 @@ static void go_mad(void)                /* anything pressed at any time */
         }
     }
 }
+/* ---- Midnight at Marrow Hall ---- */
+static void deals(void)                 /* every deal is fair, and can be solved */
+{
+    for (int i = 0; i < QSUS; i++)
+        for (int k = 0; k < i; k++)
+            CHECK(memcmp(q_trait[i], q_trait[k], 4), "%d and %d are the same", i, k);
+    int who[QSUS] = { 0 };
+    for (int g = 0; g < 4000; g++) {
+        int level = g & 1;
+        q_deal(level, (uint32_t)g * 2654435761u + 77);
+        who[MH.culprit]++;
+        int lies = 0, spoken[QSUS] = { 0 };
+        for (int w = 0; w < 6; w++) {
+            CHECK(bits16(MH.clears[w]) == 3, "a witness speaks for %d", bits16(MH.clears[w]));
+            lies += MH.clears[w] >> MH.culprit & 1;
+            for (int s = 0; s < QSUS; s++)
+                spoken[s] += MH.clears[w] >> s & 1;
+        }
+        CHECK(lies == level, "%d lies", lies);
+        for (int s = 0; s < QSUS; s++)
+            CHECK(s == MH.culprit || spoken[s], "nobody speaks for %d", s);
+        CHECK(q_left(0x3ff) == 1 << MH.culprit, "everything known, and %x are left", q_left(0x3ff));
+        for (int k = 0; k < 20; k++)    /* no clue ever crosses out the murderer */
+            CHECK(q_left((uint16_t)dice(1024)) >> MH.culprit & 1, "the murderer was cleared");
+        for (int i = 0; i < 6; i++)
+            CHECK(q_room_at(q_clock[i][0], q_clock[i][1]) < 0, "a clock in a room");
+        for (int r = 0; r < QROOMS; r++) {
+            q_ways(1000 + r);
+            for (int k = 0; k < QROOMS; k++)
+                CHECK(k == r || J.dist[q_index(1000 + k)] > 0, "no way from %d to %d", r, k);
+        }
+    }
+    for (int s = 0; s < QSUS; s++)
+        CHECK(who[s] > 230 && who[s] < 440, "%d did it %d times", s, who[s]);
+}
+/* A player who takes notes, and names somebody when no more than `nerve` are left. */
+static void a_turn_of_mine(int nerve)
+{
+    play_tick();
+    CHECK(J.phase != QP_SAY || length(J.line) > 3, "nothing said");
+    if (dice(80) == 0)
+        play_draw();
+    if (J.phase == QP_CLUE || (J.phase == QP_VERDICT && dice(3) == 0)) {
+        play_draw(), play_click(100, 100, false, false);
+    } else if (J.phase == QP_MEET) {
+        play_draw(), play_click(dice(4) ? 30 : 120, 100, false, false);
+    } else if (J.phase == QP_WHO) {
+        play_draw(), play_click(60, 60 + dice(3) * 18, false, false);
+    } else if (J.phase == QP_NAME) {
+        uint16_t v = q_left(MH.know[0]);
+        if (bits16(v) > nerve) {
+            play_click(120, 100, false, false);
+            return;
+        }
+        for (int s = 0; s < QSUS; s++)
+            if (v >> s & 1) {
+                play_click(10 + s * 26, 180, false, false);
+                break;
+            }
+        CHECK(J.accused >= 0, "nobody was named");
+        play_draw(), play_click(30, 100, false, false);
+    } else if (J.phase == QP_WHERE) {
+        for (int r = 0; r < 10; r++)
+            if (!(MH.know[0] >> r & 1) && MH.at[0] != 1000 + r) {
+                play_click(q_rect[r][0] * Q + 12, q_rect[r][1] * Q + 12, false, false);
+                return;
+            }
+        play_click(100, 80, false, false);
+    } else if (J.phase == QP_CARDS) {
+        play_click(60, 50, false, false);
+    } else if (J.phase == QP_TURN && !MH.turn) {
+        if (MH.at[0] == 1000 + QDRAW && bits16(q_left(MH.know[0])) <= nerve) {
+            for (int y = 60; y < 158 && J.phase == QP_TURN; y++)
+                if (q_button_at(250, y) == 3)
+                    play_click(250, y, false, false);
+            CHECK(J.phase == QP_NAME, "no button to name with");
+        } else if (MH.cards[0] && !J.used && MH.round > 1 && MH.card[0][0] != QC_LIFT) {
+            J.phase = QP_CARDS;
+        } else {
+            play_key('r');
+        }
+    } else if (J.phase == QP_MOVE) {
+        int best = -1, cost = 9999;
+        bool done = bits16(q_left(MH.know[0])) <= nerve;
+        for (int r = 0; r < 11; r++)
+            if (done ? r == QDRAW : r < 10 && !(MH.know[0] >> r & 1) && MH.at[0] != 1000 + r)
+                if (J.dist[q_index(1000 + r)] < cost)
+                    cost = J.dist[q_index(1000 + r)], best = 1000 + r;
+        if (best < 0)
+            best = 1000 + QDRAW;
+        while (best >= 0 && J.dist[q_index(best)] > J.steps)
+            best = J.from[q_index(best)];
+        play_draw();
+        if (best >= 1000)
+            play_click(q_rect[best - 1000][0] * Q + 10, q_rect[best - 1000][1] * Q + 10, false, false);
+        else
+            play_click(best % QW * Q + 3, best / QW * Q + 3, false, false);
+        CHECK(J.phase == QP_WALK, "could not walk to %d", best);
+    }
+}
+static void parlour_games(int first, int games)
+{
+    for (int level = 0; level < 2; level++) {
+        int won[10] = { 0 }, rounds = 0;
+        long t = 0;
+        for (int g = 0; g < games; g++) {
+            q_deal(level, (uint32_t)(first + g) * 7919u + 5 + (uint32_t)level), q_turn();
+            P.mode = M_PARLOUR;
+            int n = 0;
+            for (; J.phase != QP_END && n < 60000; n++)
+                a_turn_of_mine(level ? 1 : 1);
+            CHECK(J.phase == QP_END, "game %d of level %d does not end (phase %d, turn %d)", g, level, J.phase, MH.turn);
+            play_draw();
+            won[MH.winner]++, rounds += MH.round, t += n;
+            CHECK(!MH.over || MH.winner == 9 || J.accused == MH.culprit, "won with the wrong name");
+            CHECK(parlour_good(&MH_kept), "the game that was kept is not good");
+        }
+        printf("parlour, %s: you %d, Freddie %d, Grubb %d, Mrs. Lawes %d, midnight %d of %d; %d rounds, %ld seconds of the others and walking\n", level ? "proper" : "gentle", won[0], won[1], won[2], won[3], won[9], games, rounds / games, t / games / 20);
+        CHECK(won[0] * 8 > games, "a careful player hardly ever wins (%d of %d)", won[0], games);
+        CHECK(won[1] + won[2] + won[3] > games / 6, "the others hardly ever win");
+    }
+}
+static void parlour_box(void)           /* out of the box and in again; and anything pressed at any time */
+{
+    play_new();
+    settle();
+    struct game before = gm;
+    int music = P.music;
+    parlour_open();
+    CHECK(P.mode == M_PARLOUR && !can_save(), "not open");
+    play_draw();
+    play_click(200, 105, false, false);
+    CHECK(J.phase == QP_TURN && MH.level == 1 && parlour_waits(), "a proper game does not begin");
+    for (int i = 0; i < 900; i++)
+        a_turn_of_mine(1);
+    play_key(27);
+    if (J.phase == QP_NOTES || J.phase != QP_MENU)
+        play_key(27);
+    CHECK(J.phase == QP_MENU, "Escape");
+    struct parlour k = MH_kept;
+    play_click(60, 125, false, false);
+    CHECK(MH.over || (J.phase == QP_TURN && !memcmp(&k.know, &MH.know, sizeof k.know) && k.round == MH.round), "does not go on");
+    J.phase = QP_MENU;
+    play_key(27);
+    CHECK(P.mode == M_ROOM && P.music == music && !memcmp(&before, &gm, sizeof gm), "the case is not as it was");
+    CHECK(parlour_good(&k), "a kept game");
+    for (int i = 8; i < (int)sizeof k; i++) {       /* damaged in any place */
+        struct parlour b = k;
+        ((uint8_t *)&b)[i] ^= 0x40;
+        CHECK(!parlour_good(&b), "a damaged game was taken (%d)", i);
+        b.sum = q_sum(&b);
+        if (parlour_good(&b)) {
+            MH_kept = b, MH = b, P.mode = M_PARLOUR, q_turn();
+            for (int n = 0; n < 60; n++)
+                a_turn_of_mine(2);
+        }
+    }
+    MH_kept = k;
+    P.mode = M_TITLE;
+    for (int i = 0; i < 20000; i++) {
+        if (P.mode == M_TITLE)
+            parlour_open();
+        if (dice(3) == 0)
+            play_click(dice(SW + 40) - 20, dice(SH + 40) - 20, dice(4) == 0, dice(6) == 0);
+        else if (dice(12) == 0)
+            play_key(dice(128));
+        P.mx = dice(SW + 40) - 20, P.my = dice(SH + 40) - 20;
+        for (int n = dice(12); n; n--)
+            play_tick();
+        if (dice(30) == 0)
+            play_draw();
+    }
+    to_title();
+}
 int main(int argc, char **argv)
 {
     uint32_t sl, al;
     CHECK(argc > 3, "arguments");
     uint8_t *s = load(argv[1], &sl), *a = load(argv[2], &al);
     CHECK(play_init(s, sl, a), "init");
+    if (!atoi(argv[3])) {                           /* the parlour game alone */
+        deals();
+        parlour_games(argc > 4 ? atoi(argv[4]) : 0, 120);
+        parlour_box();
+        puts("parlour: all checks passed");
+        return 0;
+    }
     play_draw();
     look_at_all();
     watch_the_titles();

@@ -501,9 +501,11 @@ static void draw_about(rect_t r)
     /* the foot: the maker */
     bootscreen_maker(c.x + 12, foot + 4, C_PLAT);
     static const char owner[] = "\xc2\xa9 Indigo Computers 2026";
-    ui_text(c.x + c.w - 14 - ui_text_width(owner), foot + 12, owner, C_BLACK);
+    static const char creator[] = "Created and directed by Justin Lawes";
+    ui_text(c.x + c.w - 14 - ui_text_width(creator), foot + 18 - fh, creator, C_BLACK);
+    ui_text(c.x + c.w - 14 - ui_text_width(owner), foot + 18, owner, C_BLACK);
     ksnprintf(v, sizeof v, "Board 0x%06x, firmware 0x%08x", board.revision, board.fw_revision);
-    ui_text(c.x + c.w - 14 - ui_text_width(v), foot + 12 + fh, v, C_SHADOW);
+    ui_text(c.x + c.w - 14 - ui_text_width(v), foot + 18 + fh, v, C_SHADOW);
 }
 
 static void draw_help(rect_t r)

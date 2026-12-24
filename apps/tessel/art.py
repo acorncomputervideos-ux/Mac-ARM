@@ -153,6 +153,8 @@ def blob():
     parts.append(font())
     import title
     parts.append(pack(title.alphabet()))
+    import hall
+    parts.append(hall.blob())       # the board of the parlour game: after everything, so that nothing else moves
     at, offs = 20 + 4 * len(parts), []
     out = b""
     for q in parts:

@@ -1,4 +1,4 @@
-# Death Keeps Time (0.993, voices 0.994, second edition 2.0, opening titles 2.1)
+# Death Keeps Time (0.993, voices 0.994, second edition 2.0, opening titles 2.1, parlour game 2.2)
 
 London, a foggy night in 1926. Sir Hector Marchbanks has been shot in a locked
 study, a broken clock says when, and Mr. Anatole Tessel, who used to write
@@ -70,6 +70,34 @@ Everything seen in them is drawn by the game from its own rooms and people,
 at twice their size (`scenes` in `play.h`). The names are in the letters of the
 title (`alphabet` in `title.py`).
 
+### Midnight at Marrow Hall (2.2)
+
+**The Parlour Game**, on the title or in the Case menu, is a board game in a
+box (original rules, words and pictures). It says nothing about the real
+case, and a case that is going on waits as it was. Its own game is kept as
+each turn begins; "Go On" in the box takes it up again.
+
+You, Freddie, Inspector Grubb and Mrs. Lawes start in the Drawing Room at
+eight. At midnight, 24 rounds later, the guests go home. Ten rooms each hold
+one clue, which only the finder sees:
+
+- four **things**, which never lie: each gives one trait of the murderer
+  (what is smoked, which hand, how large the feet, what is drunk);
+- six **witnesses**, who each speak for three of the twelve suspects. In a
+  Proper Game one of the six is lying, and speaks for the murderer: somebody
+  for whom two witnesses speak is innocent. In a Gentle Game all of them tell
+  the truth, and faces are crossed out for you.
+
+A turn is a throw of two dice and a walk; going into a room ends it. In a
+room with a rival you may compare notes. Stopping on one of the six clocks
+gives a card (the Dumb Waiter, Brisk Walk, Keyhole, Telephone Call), one to
+be played before a throw. The murderer is named in the Drawing Room; who is
+wrong misses two turns, and everybody knows that suspect to be innocent.
+
+The others play by the clues they have seen and no more. They miss some
+(most in a Gentle Game). Freddie names nobody until she is sure; the other
+two take a chance between two names after the sixth round.
+
 ## How it is made
 
 | File | |
@@ -102,6 +130,12 @@ a five-note scale, so the same line is always the same little tune. They are
 made as they are wanted, and stop when the line does.
 
 ## Tests
+
+The parlour game (`parlour.h`, its board `hall.py`) has a test of its own:
+4,000 deals are looked at (one murderer, solved by the ten clues, no clue
+against the truth), 240 games are played by a careful player through the
+clicks alone, kept games are damaged in every byte, and anything is pressed
+at any time.
 
 `tests/host/test_tessel.c` plays the game to its end by trying every verb on
 every thing and person, in an order that differs with each game. It joins

@@ -8,10 +8,13 @@
 # info and resource fork, from RESOURCES_SCRIPT, a Python file run by
 # tools/mkapp.py), ready to copy to a card.
 
+# A Ptr is an address in guest memory, not a C pointer: G() and Gn() make
+# one of it, and a cast in their place is an error (it wrote over the screen).
 NF_CFLAGS := $(TARGET) -mcpu=cortex-a72 -std=c11 -O2 -g \
              -ffreestanding -fno-builtin -nostdlib -fno-stack-protector \
              -fPIE -fvisibility=hidden -mgeneral-regs-only \
              -Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers \
+             -Werror=int-to-pointer-cast \
              -Isdk -Isrc/include -Isrc -I.
 NF_LDFLAGS := -nostdlib -pie --no-dynamic-linker -z norelro -z max-page-size=4096 \
               -e _start --gc-sections --hash-style=sysv

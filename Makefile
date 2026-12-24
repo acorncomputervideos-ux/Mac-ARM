@@ -85,7 +85,7 @@ $(eval $(call nf_app,Dunfermline,apps/dunfermline/dunfermline.c,apps/dunfermline
 $(BUILD)/apps/Dunfermline.elf: $(wildcard apps/dunfermline/*.h)
 $(BUILD)/apps/Dunfermline: apps/dunfermline/art.py apps/dunfermline/data.py $(wildcard art/football/*.txt) $(wildcard third_party/fonts/ninefold-grotesque-*b.bdf)
 $(eval $(call nf_app,Tessel,apps/tessel/tessel.c,apps/tessel/resources.py))
-$(BUILD)/apps/Tessel.elf: apps/tessel/play.h apps/tessel/voice.h
+$(BUILD)/apps/Tessel.elf: apps/tessel/play.h apps/tessel/parlour.h apps/tessel/voice.h
 $(BUILD)/apps/Tessel: $(wildcard apps/tessel/*.py) $(wildcard apps/tessel/*.txt) third_party/fonts/ninefold-pixel-12.bdf
 $(eval $(call nf_app,Ledger,apps/ledger/ledger.c,apps/ledger/resources.py))
 $(BUILD)/apps/Ledger.elf: apps/ledger/sheet.h apps/common/letters.h
@@ -495,6 +495,7 @@ test: $(TEST_NEEDS)
 	python3 apps/tessel/art.py $(BUILD)/tests/tessel_art.bin
 	$(HOSTCC) -std=gnu11 -O2 -g -Wall -Wextra -Wno-parentheses -fsanitize=address,undefined -fno-sanitize-recover=undefined -I. tests/host/test_tessel.c -o $(BUILD)/tests/test_tessel
 	$(BUILD)/tests/test_tessel $(BUILD)/tests/tessel_story.bin $(BUILD)/tests/tessel_art.bin 1
+	$(BUILD)/tests/test_tessel $(BUILD)/tests/tessel_story.bin $(BUILD)/tests/tessel_art.bin 0
 	@# spelling: the words, what is suggested for common slips, damaged lists
 	$(HOSTCC) -std=gnu11 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined -Isrc -Isrc/include tests/host/test_wordlist.c src/toolbox/wordlist.c -o $(BUILD)/tests/test_wordlist
 	python3 tools/mkwords.py pack third_party/words/words.txt $(BUILD)/tests/Dictionary

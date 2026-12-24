@@ -1,3 +1,4 @@
-Fixed: a menu item could be left on the desktop, and be chosen again, by clicking an empty part of the menu bar
-Fixed: dotted lines left across a window when something was dragged over a program that plays music, such as Death Keeps Time
+Death Keeps Time 2.2: Midnight at Marrow Hall, a board game to play against Freddie, Inspector Grubb and Mrs. Lawes
+Fixed: the grey line across Death Keeps Time when somebody spoke, and the voices themselves
+About This Computer says who made it
 From 1.3: Glass, a smooth new look, in Appearance (Apple menu), and every theme tailored to match

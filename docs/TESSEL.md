@@ -1,12 +1,12 @@
-# Death Keeps Time (0.993, voices 0.994, second edition 2.0, opening titles 2.1, parlour game 2.2, third edition 3.0)
+# Death Keeps Time (0.993, voices 0.994, second edition 2.0, opening titles 2.1, parlour game 2.2, third edition 3.0, relit 4.0)
 
 London, a foggy night in 1926. Sir Hector Marchbanks has been shot in a locked
 study, a broken clock says when, and Mr. Anatole Tessel, who used to write
 railway timetables, does not believe the clock.
 
-![The title](media/tessel.png)
+![At home, with the panel](media/tessel.png)
 ![The club](media/tessel-club.png)
-![The board, and one of the ways of being wrong](media/tessel-board.png)
+![The board, and the notebook](media/tessel-board.png)
 
 A point-and-click adventure in six parts, with 29 places and about thirty
 people. The story, the people, the pictures, the sounds and the music are
@@ -116,6 +116,24 @@ round about it (`extras.h`, `people.h`; original):
 - **What Has Been Said** (R): the last 128 things said, to be read again.
 - **Edwin**, a black cat with a white spot, has business of his own in most
   parts of London. He may be stroked.
+
+### Relit (4.0)
+
+The same pixel art, in better light:
+
+- **People are lit by the room.** Each picture carries a map of its own lamps, 40
+  by 18, and everybody in it is coloured by that, dot by dot, with a brighter edge
+  towards the lamp. Polished floors and wet streets show them upside down.
+- **Rooms**: a finer pattern of dots, light that spreads from what is very bright,
+  and floors that reflect the wall. The map of London has a printed edge.
+- **The panel** is black lacquer and brass: verbs with pictures, one velvet tray
+  for the pockets in place of sixteen empty boxes, and a name plate for what is
+  about to be done.
+- **Speech** stands on smoked glass, so it can be read over anything.
+- Real buttons for close, back and more; new frames for the black cards; portraits
+  in the notebook; paper cards on the board.
+
+Saved games from 3.0 go on.
 
 ## How it is made
 

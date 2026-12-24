@@ -46,6 +46,9 @@ class Pic:
         self.glow = np.zeros((H, W, 3))
         self.r = np.random.RandomState(seed)
         self.fronts = []
+        self.polish = None      # a floor that shines: its dots, where it begins, how much, and how it was before things stood on it
+        self.wet = 0
+        self.bare = np.zeros((H, W), bool)
 
     # ---- masks ----
     def poly(self, *pts):
@@ -141,11 +144,39 @@ class Pic:
 
     def finish(self):
         v = self.px * self.light + self.glow
+        if self.polish:             # the wall, upside down in the floor, where nothing stands
+            m, base, k, was = self.polish
+            f = self.px.sum(axis=2, keepdims=True) / np.maximum(was.sum(axis=2, keepdims=True), 1)
+            bare = m & (np.abs(self.px - was * f).sum(axis=2) < 14) & (f[..., 0] < 1.3)
+            self.bare = bare
+            soft = v.copy()
+            for _ in range(3):
+                soft = (soft + np.roll(soft, 1, 0) + np.roll(soft, -1, 0) + np.roll(soft, 1, 1) + np.roll(soft, -1, 1)) / 5
+            d = YY - base
+            up = soft[np.clip(base - 1 - d * 13 // 10, 0, H - 1), XX]
+            v = np.where(bare[..., None], v * 1.14 + np.minimum(up, 230) * (k * np.exp(-np.maximum(d, 0) / 26))[..., None], v)
+        b = np.clip(v - 165, 0, 160)        # what is very bright spreads a little
+        for n in (1, 2, 4, 6):
+            b = (b + np.roll(b, n, 0) + np.roll(b, -n, 0) + np.roll(b, n, 1) + np.roll(b, -n, 1)) / 5
+        v = v + b * .55
         v = 255 * (1 - np.exp(-np.clip(v, 0, None) / 255 * 1.25)) * 1.22     # bright things crowd together, not burn out
         return np.clip(v, 0, 255)
 
+    def lightmap(self):
+        """How the room lights whoever is in it: 40 by 18, 128 for as they are painted."""
+        v = self.light + self.glow / 255 * .6
+        for n in (1, 2, 4, 6, 6):
+            q = np.pad(v, ((n, n), (n, n), (0, 0)), "edge")
+            v = (q[n:-n, n:-n] + q[2 * n:, n:-n] + q[:-2 * n, n:-n] + q[n:-n, 2 * n:] + q[n:-n, :-2 * n]) / 5
+        v = v[4::8, 4::8]
+        lum = (v @ np.array([.3, .5, .2]))[..., None]
+        mean = lum[7:17].mean()
+        hue = v / np.maximum(lum, 1e-3)
+        out = np.clip(lum / mean, .2, 4) ** .48 * (1 + (hue - 1) * .42)
+        return np.clip(out * 126, 62, 158).astype(np.uint8)
 
-def quantise(v, n, amount=22):
+
+def quantise(v, n, amount=11):
     """n colours chosen for this picture, mixed with a pattern of dots."""
     im = Image.fromarray(np.clip(v, 0, 255).astype(np.uint8))
     pal = np.array(im.quantize(n, Image.Quantize.MEDIANCUT, kmeans=3).getpalette()[:n * 3], float).reshape(-1, 3)
@@ -185,11 +216,13 @@ class Box:
         self.p.px[self.floor & (fr < 0.09)] *= 0.62
         st = noise(31, 2, cellx=3)
         self.p.px[self.floor] *= (0.9 + 0.2 * st)[self.floor][:, None]
+        self.p.polish = (self.floor, self.base, .2, self.p.px.copy())
 
     def tiles(self, a, b, size=0.6):
         u, z = self.ground()
         chk = (np.floor(u / size) + np.floor(z / size * .8)) % 2 < 1
         self.p.fill(self.floor & chk, a, 0.05, CLOUD, .2), self.p.fill(self.floor & ~chk, b, 0.05, CLOUD, .2)
+        self.p.polish = (self.floor, self.base, .3, self.p.px.copy())
 
     def paper(self, m, c, d, kind="damask", flat=1.0):
         """Wallpaper."""

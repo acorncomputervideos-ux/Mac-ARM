@@ -273,6 +273,7 @@ static void add_dot(int x, int y, int r, int g, int b)
 
 /* ---- pictures and people ---- */
 static const uint8_t *front;            /* for each dot: hidden behind it, whoever stands above this line */
+static const uint8_t *lights;           /* how this room lights people, 40 by 18, 128 for as they are painted; before it, how the floor shines, and after it where it is bare */
 static void picture(int id)
 {
     const uint8_t *p = art_part(id), *d = p + 600;
@@ -282,7 +283,7 @@ static void picture(int id)
     for (int y = 0; y < RH; y++)
         for (int x = 0; x < SW; x++)
             scr[y][x] = pal[*d++];
-    front = d;
+    front = d, lights = d + SW * RH + 4;
 }
 static void sprite(int part, int frame, int x, int y, int z, bool mirror, const int *tint)      /* (x, y): its box's corner, or the middle when it is mirrored */
 {
@@ -303,15 +304,61 @@ static void sprite(int part, int frame, int x, int y, int z, bool mirror, const 
             scr[py][px] = tint ? (uint32_t)(c[0] * tint[0] / 255 << 16 | c[1] * tint[1] / 255 << 8 | c[2] * tint[2] / 255) : (uint32_t)(c[0] << 16 | c[1] << 8 | c[2]);
         }
 }
+static int light_at(int x, int y, int c)        /* between the four nearest */
+{
+    x = lim(x - 4, 0, 311), y = lim(y - 4, 0, 135);
+    const uint8_t *l = lights + (y / 8 * 40 + x / 8) * 3 + c;
+    int fx = x & 7, fy = y & 7;
+    return ((l[0] * (8 - fx) + l[3] * fx) * (8 - fy) + (l[120] * (8 - fx) + l[123] * fx) * fy) >> 6;
+}
+static void lit_sprite(int part, int frame, int x, int y, int z, bool mirror)      /* somebody in the light of the room, and under him the floor that shines */
+{
+    const uint8_t *p = art_part(part);
+    if (frame >= r16(p + 768))
+        frame = 0;
+    const uint8_t *s = p + r32(p + 770 + frame * 4);
+    int x0 = s16(s), y0 = s16(s + 2), w = s16(s + 4), h = s16(s + 6), shine = lights[-4];
+    s += 8;
+    for (int j = h - 1; shine && j >= 0 && h - 1 - j < 26; j--)
+        for (int i = 0, py = z + (h - 1 - j) * 5 / 6 + 1; i < w; i++) {
+            int px = mirror ? x - x0 - i : x + x0 + i, k = shine * (26 - (h - 1 - j)) * 2 / 26;
+            if (!s[j * w + i] || (unsigned)px >= SW || py >= RH || !(lights[2160 + py * 40 + px / 8] >> (px & 7) & 1) || front[py * SW + px] > z)
+                continue;
+            const uint8_t *c = p + s[j * w + i] * 3;
+            scr[py][px] = mix(scr[py][px], (uint32_t)(c[0] << 16 | c[1] << 8 | c[2]), lim(k, 0, 200));
+        }
+    int mid = lim(y + y0 + h / 3, 0, RH - 1), side = light_at(x + (mirror ? -22 : 22) + 14, mid, 0) + light_at(x + (mirror ? -22 : 22) + 14, mid, 2) - light_at(x + (mirror ? -22 : 22) - 14, mid, 0) - light_at(x + (mirror ? -22 : 22) - 14, mid, 2);
+    if (mirror)
+        side = -side;
+    for (int j = 0; j < h; j++)
+        for (int i = 0; i < w; i++, s++) {
+            if (!*s)
+                continue;
+            int px = mirror ? x - x0 - i : x + x0 + i, py = y + y0 + j;
+            if ((unsigned)px >= SW || (unsigned)py >= SH || (py < RH && front[py * SW + px] > z))
+                continue;
+            const uint8_t *c = p + *s * 3;
+            int v[3], k = 128;
+            /* the edge towards the lamp is brighter, and the one away from it darker */
+            bool l = i < 2 || !s[-2], r = i > w - 3 || !s[2], top = j < 2 || !s[-2 * w];
+            if (top)
+                k += 14;
+            if (l != r)
+                k += lim((r ? side : -side) * 3 / 4, -34, 44);
+            for (int q = 0; q < 3; q++)
+                v[q] = lim(((c[q] * R.tint[q] / 255 * light_at(px, py, q)) >> 7) * k >> 7, 0, 255);
+            scr[py][px] = (uint32_t)(v[0] << 16 | v[1] << 8 | v[2]);
+        }
+}
 static void figure(int fig, int frame, int x, int y, bool left)
 {
     for (int j = -2; j <= 2; j++)       /* its shadow */
         for (int i = -11; i <= 11; i++) {
             int px = x + i, py = y + j;
             if (i * i + j * j * 25 < 125 && (unsigned)px < SW && (unsigned)py < RH && front[py * SW + px] <= y)
-                scr[py][px] = mix(scr[py][px], 0, 110);
+                scr[py][px] = mix(scr[py][px], 0, 150 - (i * i + j * j * 25));
         }
-    sprite(n_pics + n_props + 1 + fig, frame, left ? x + 22 : x - 22, y - 58, y, left, R.tint);
+    lit_sprite(n_pics + n_props + 1 + fig, frame, left ? x + 22 : x - 22, y - 58, y, left);
 }
 static void figure_box(int fig, int x, int y, bool left, int *b)
 {
@@ -922,11 +969,31 @@ static int slot_at(int x, int y)
 static bool on_book(int x, int y) { return x >= 276 && x < 318 && y >= 158 && y < 177; }
 static bool on_board(int x, int y) { return x >= 276 && x < 318 && y >= 178 && y < 199; }
 static bool on_more(int x, int y) { return gm.nitems > 16 && x >= 272 && x < 318 && y >= 144 && y < 157; }
-static void raised(int x, int y, int w, int h, uint32_t c, bool in)
+static void shade(int x, int y, int w, int h, uint32_t a, uint32_t b)    /* from a, above, to b */
 {
-    box(x, y, w, h, c);
-    uint32_t hi = mix(c, 0xffffff, 70), lo = mix(c, 0, 120);
-    box(x, y, w, 1, in ? lo : hi), box(x, y, 1, h, in ? lo : hi), box(x, y + h - 1, w, 1, in ? hi : lo), box(x + w - 1, y, 1, h, in ? hi : lo);
+    for (int j = 0; j < h; j++)
+        box(x, y + j, w, 1, mix(a, b, h > 1 ? j * 256 / (h - 1) : 0));
+}
+enum { BRASS = 0xc89848, BRASS_HI = 0xf4d890, BRASS_LO = 0x7c5428 };
+static void raised(int x, int y, int w, int h, uint32_t c, bool in)     /* a plate with its corners cut, in a thin frame of brass */
+{
+    shade(x + 1, y + 1, w - 2, h - 2, mix(c, in ? 0 : 0xffffff, in ? 70 : 36), mix(c, in ? 0xffffff : 0, in ? 20 : 80));
+    box(x + 1, y, w - 2, 1, in ? BRASS_LO : BRASS), box(x + 1, y + h - 1, w - 2, 1, in ? BRASS : BRASS_LO), box(x, y + 1, 1, h - 2, in ? BRASS_LO : BRASS), box(x + w - 1, y + 1, 1, h - 2, BRASS_LO);
+    dot(x + 1, y + 1, BRASS), dot(x + w - 2, y + 1, BRASS), dot(x + 1, y + h - 2, BRASS_LO), dot(x + w - 2, y + h - 2, BRASS_LO);
+}
+static void button(int x, int y, int w, int h, const char *s, int how)     /* 0, 1 with the pointer over it, 2 in, 3 not to be had */
+{
+    raised(x, y, w, h, how == 3 ? 0x2c2430 : how == 2 ? 0x8c5c30 : how ? 0x7c4c3c : 0x4c2c3c, how == 2);
+    text(x + w / 2 - text_w(s, 40) / 2, y + h / 2 - 7, s, 40, how == 3 ? 0x6c6068 : how ? 0xfff0c0 : 0xe8cc94, 1);
+}
+static void bar_(int top)               /* black lacquer and a rail of brass, down to the bottom of the screen */
+{
+    shade(0, top, SW, SH - top, 0x34202e, 0x180e18);
+    for (int y = top + 3; y < SH; y++)
+        for (int x = 0; x < SW; x++)
+            if ((sn8(x * 2 + y * 23) + sn8(x * 5 - y * 41)) / 16 > 2)
+                scr[y][x] = mix(scr[y][x], 0x5c3440, 60);
+    box(0, top, SW, 1, BRASS_HI), box(0, top + 1, SW, 1, 0xa87838), box(0, top + 2, SW, 1, 0x0c060c);
 }
 static int join(char *d, int at, int cap, const char *s)
 {
@@ -975,46 +1042,73 @@ static void thread(int x0, int y0, int x1, int y1, uint32_t c)
     for (int i = 0; i <= n; i++)
         dot(x0 + (n ? dx * i / n : 0), y0 + (n ? dy * i / n : 0), c);
 }
+static const char *const verb_words[6] = { "Look", "Talk", "Take", "Open", "Use", "Show" };
+static const char *const verb_art[6] = {        /* 9 by 9: a glass, words, a hand, a door, a key, a card */
+    "..###....|.#...#...|#..o..#..|#.o...#..|#.....#..|.#...##..|..###.##.|......###|.......##", ".#######.|#.......#|#.ooooo.#|#.......#|#.ooo...#|#.......#|.##.####.|.#.#.....|.##......",
+    "...#.#...|.#.#.#.#.|.#.#.#.#.|.#.#.#.#.|.#######.|#.#####..|########.|.#######.|..#####..", "#######..|#....###.|#....####|#....####|#...o####|#....####|#....####|#######.#|......#..",
+    "..###....|.#ooo#...|.#o.o#...|.#ooo#...|..###....|...#.....|...###...|...#.....|...###...", "#########|#ooo....#|#ooo.oo.#|#ooo....#|#....ooo#|#.......#|#.ooooo.#|#.......#|#########" };
+static void verb_icon(int v, int x, int y, uint32_t c)
+{
+    for (int j = 0; j < 9; j++)
+        for (int i = 0; i < 9; i++) {
+            char k = verb_art[v][j * 10 + i];
+            if (k != '.')
+                dot(x + i, y + j, k == 'o' ? mix(c, 0x4c2c3c, 110) : c);
+        }
+}
 static void draw_panel(void)
 {
     char s[96];
-    box(0, RH, SW, SH - RH, 0x2c2030);
-    for (int y = RH; y < SH; y++)       /* walnut */
-        for (int x = 0; x < SW; x++)
-            if ((sn8(x * 2 + y * 23) + sn8(x * 5 - y * 41)) / 16 > 2)
-                scr[y][x] = 0x342436;
-    box(0, RH, SW, 1, 0xb08848), box(0, RH + 1, SW, 1, 0x5c4028);
+    bar_(RH);
     bool busy = P.wait != W_IDLE;
     int over = verb_at(P.mx, P.my);
     for (int i = 0; i < 6; i++) {
         int x = 2 + i % 2 * 46, y = 157 + i / 2 * 14;
         bool on = P.verb == i;
-        raised(x, y, 44, 13, on ? 0x8c5c30 : 0x4c3444, on);
-        text(x + 22 - text_w(verb_names[i], 9) / 2, y, verb_names[i], 9, busy ? 0x8c7c80 : on ? 0xfff0c0 : over == i ? 0xffe08c : 0xe0c890, 1);
+        uint32_t c = busy ? 0x8c7c80 : on ? 0xfff0c0 : over == i ? 0xffe08c : 0xe8cc94;
+        raised(x, y, 45, 13, on ? 0x8c5c30 : over == i && !busy ? 0x6c4048 : 0x4c2c3c, on);
+        verb_icon(i, x + 3, y + 2, c), text(x + 14, y - 1, verb_words[i], 9, c, 1);
     }
-    for (int i = 0; i < 16; i++) {
+    /* the pockets: one tray lined with velvet, and only what is there is seen */
+    int tx = INV_X - 1, ty = INV_Y, tw = 8 * SLOT_W + 1, th = 2 * SLOT_H;
+    shade(tx, ty, tw, th, 0x180c1c, 0x3a1c34);
+    box(tx, ty, tw, 1, BRASS_LO), box(tx, ty, 1, th, BRASS_LO), box(tx, ty + th - 1, tw, 1, BRASS), box(tx + tw - 1, ty, 1, th, BRASS);
+    for (int i = 1; i < 8; i++)
+        dot(tx + i * SLOT_W, ty + SLOT_H, 0x9c7440), dot(tx + i * SLOT_W - 1, ty + SLOT_H, 0x5c3c30), dot(tx + i * SLOT_W, ty + SLOT_H + 1, 0x5c3c30);
+    for (int i = 0; i < 16 && i + P.scroll < gm.nitems; i++) {
         int x = INV_X + i % 8 * SLOT_W, y = INV_Y + i / 8 * SLOT_H, k = i + P.scroll;
-        bool on = k < gm.nitems && gm.items[k] == P.held;
-        raised(x, y, SLOT_W - 1, SLOT_H - 1, on ? 0x7c5c38 : k < gm.nitems && slot_at(P.mx, P.my) == k && !busy ? 0x44303c : 0x241a28, true);
-        if (k < gm.nitems)
-            sprite(n_pics + n_props, gm.items[k], x, y, -1, false, 0);
+        bool on = gm.items[k] == P.held, lit = slot_at(P.mx, P.my) == k && !busy;
+        shade(x + 1, y + 1, SLOT_W - 3, SLOT_H - 2, on ? 0xa07038 : lit ? 0x6c4458 : 0x44283c, on ? 0x6c4428 : lit ? 0x50304a : 0x301a2c);
+        if (on)
+            box(x + 1, y + 1, SLOT_W - 3, 1, BRASS_HI), box(x + 1, y + SLOT_H - 2, SLOT_W - 3, 1, BRASS_HI);
+        sprite(n_pics + n_props, gm.items[k], x, y, -1, false, 0);
     }
-    if (gm.nitems > 16)
-        text(274, 146, "more", 4, on_more(P.mx, P.my) ? 0xffe08c : 0xb09870, 1);
+    /* what would be done: on a name plate with wings */
     if (!busy) {
         sentence(s, sizeof s);
-        int w = text_w(s, 96);
-        text(SW / 2 - w / 2, 144, s, 96, P.held >= 0 || P.verb >= 0 ? 0xffe08c : 0xd8ccb4, 1);
+        int w = text_w(s, 96), x = SW / 2 - w / 2;
+        shade(x - 8, 146, w + 16, 10, 0x140a14, 0x2c1824);
+        box(x - 9, 147, 1, 8, BRASS), box(x + w + 8, 147, 1, 8, BRASS), dot(x - 8, 146, BRASS), dot(x + w + 7, 146, BRASS), dot(x - 8, 155, BRASS), dot(x + w + 7, 155, BRASS);
+        for (int k = 0; k < 3; k++) {
+            int l = lim(x - 14, 0, 60) - k * 14;
+            if (l > 4)
+                box(x - 11 - l, 148 + k * 3, l, 1, k ? BRASS_LO : BRASS), box(x + w + 11, 148 + k * 3, l, 1, k ? BRASS_LO : BRASS);
+        }
+        text(x, 144, s, 96, P.held >= 0 || P.verb >= 0 ? 0xffe08c : 0xf0e0c0, 1);
     }
+    if (gm.nitems > 16)
+        button(276, 145, 42, 12, "more", on_more(P.mx, P.my));
     /* the notebook: it opens by itself for a moment when something is written */
     bool bright = on_book(P.mx, P.my) || (P.look && P.look / 6 % 2);
-    box(281, 160, 32, 17, 0x100c14), box(280, 159, 32, 17, bright ? 0xb84450 : 0x8c2c38), box(280, 159, 32, 1, 0xd87078), box(282, 175, 31, 1, 0xf0e8d0), box(312, 161, 1, 15, 0xf0e8d0);
-    box(285, 161, 17, 11, 0xf0e4c0), box(288, 164, 11, 1, 0x605040), box(288, 167, 8, 1, 0x605040), box(305, 159, 3, 18, 0xd8a840);
+    raised(276, 157, 42, 20, bright ? 0x7c4c3c : 0x3c2434, false);
+    shade(283, 160, 27, 14, bright ? 0xc84c58 : 0xa03440, 0x6c1c28), box(284, 174, 27, 1, 0xf0e8d0), box(310, 161, 1, 13, 0xf0e8d0), box(283, 160, 27, 1, 0xe08088);
+    box(287, 163, 14, 7, 0xf4e8c8), box(289, 165, 10, 1, 0x605040), box(289, 167, 7, 1, 0x605040), shade(304, 160, 3, 14, 0xf4d070, 0xa87830);
     /* the board, with its string */
     bright = on_board(P.mx, P.my);
-    box(281, 180, 32, 18, 0x100c14), box(280, 179, 32, 18, bright ? 0xa87c48 : 0x7c5830), box(281, 180, 30, 16, bright ? 0xd8b078 : 0xb08c58);
-    box(283, 182, 8, 6, 0xf4ecd4), box(299, 182, 9, 6, 0xf4ecd4), box(290, 190, 9, 5, 0xf4ecd4);
-    thread(287, 184, 303, 184, 0xd02830), thread(303, 184, 294, 191, 0xd02830);
+    raised(276, 179, 42, 20, bright ? 0x7c4c3c : 0x3c2434, false);
+    box(282, 181, 30, 16, 0x5c3820), shade(283, 182, 28, 14, bright ? 0xe0b880 : 0xc49c64, 0x9c7844);
+    box(285, 184, 7, 5, 0xf8f0dc), box(300, 184, 8, 5, 0xf8f0dc), box(292, 190, 8, 5, 0xf8f0dc);
+    thread(288, 185, 303, 185, 0xd02830), thread(303, 185, 296, 191, 0xd02830), dot(288, 185, 0xff8080), dot(303, 185, 0xff8080), dot(296, 191, 0xff8080);
 }
 static int ask_top(void)
 {
@@ -1039,11 +1133,25 @@ static int ask_at(int x, int y)
 static void draw_ask(void)
 {
     int top = ask_top(), y = top + 4, over = ask_at(P.mx, P.my);
-    box(0, top, SW, SH - top, 0x1c1424), box(0, top, SW, 1, 0xb08848), box(0, top + 1, SW, 1, 0x5c4028);
+    bar_(top);
     for (int k = 0; k < P.nopt; k++) {
-        text(6, y, "-", 1, over == k ? 0xffe08c : 0x9c8468, 1);
-        y += para(14, y, 298, str(option(P.opt[k], 0)), over == k ? 0xffe8a0 : 0xc8b4d8, true) + 1;
+        if (over == k)
+            shade(2, y + 1, SW - 4, para(14, y, 298, str(option(P.opt[k], 0)), 0, false) + 1, 0x5c3440, 0x40242e);
+        for (int d = 0; d < 5; d++)
+            box(8 - (d < 3 ? d : 4 - d), y + 4 + d, (d < 3 ? d : 4 - d) * 2 + 1, 1, over == k ? 0xffe08c : 0xb08848);
+        y += para(16, y, 298, str(option(P.opt[k], 0)), over == k ? 0xffe8a0 : 0xe0d0e0, true) + 1;
     }
+}
+static void speech_plate(int cx, int y, int most, int n, uint32_t c)     /* smoked glass behind the words */
+{
+    int x0 = cx - most / 2 - 5, w = most + 10, h = n * 11 + 4;
+    for (int j = 0; j < h; j++)
+        for (int i = 0; i < w; i++) {
+            int a = x0 + i, b = y + j;
+            bool end = i == 0 || i == w - 1, lid = j == 0 || j == h - 1;
+            if ((unsigned)a < SW && (unsigned)b < RH && !(end && lid))
+                scr[b][a] = end || lid ? mix(scr[b][a], mix(c, 0x100a18, 90), 170) : mix(scr[b][a], 0x100a18, 158);
+        }
 }
 static void draw_speech(void)
 {
@@ -1076,8 +1184,9 @@ static void draw_speech(void)
         int k = text_w(P.line + at[i], len[i]);
         most = k > most ? k : most;
     }
-    x = lim(x, most / 2 + 4, SW - most / 2 - 4);
+    x = lim(x, most / 2 + 7, SW - most / 2 - 7);
     y = lim(y - 3 - n * 11, 3, RH - n * 11);
+    speech_plate(x, y, most, n, speaker_colour(P.speaker));
     for (int i = 0; i < n; i++)
         text_edged(x - text_w(P.line + at[from + i], len[from + i]) / 2, y + i * 11, P.line + at[from + i], len[from + i], speaker_colour(P.speaker), 1);
 }
@@ -1120,19 +1229,34 @@ static void draw_paper(void)            /* the front page: whom they took, and i
         for (int b = y; b < 184; b += 4)
             box(114 + c * 90, b, 84 - (b * 7 + c * 31) % 19, 1, 0x988c7c);
 }
-static void film_frame(void)
+static bool film_feet = true;           /* the suns in the lower corners */
+static void film_frame(void)            /* a frame like a silent film's, and behind it a fan of the time */
 {
-    box(0, 0, SW, SH, 0x100a14);
-    for (int i = 0; i < 2; i++) {       /* a frame like a silent film's */
-        int a = 10 + i * 4;
-        uint32_t c = i ? 0x8c6c3c : 0xc8a058;
-        box(a, a, SW - 2 * a, 1, c), box(a, SH - 1 - a, SW - 2 * a, 1, c), box(a, a, 1, SH - 2 * a, c), box(SW - 1 - a, a, 1, SH - 2 * a, c);
-    }
-    for (int q = 0; q < 4; q++)
-        for (int r = 0; r < 9; r++) {
-            int x = q & 1 ? SW - 24 - r : 23 + r, y = q & 2 ? SH - 24 : 23;
-            box(x, q & 2 ? y - (8 - r) : y, 1, 9 - r, 0x6c5030);
+    for (int y = 0; y < SH; y++)
+        for (int x = 0; x < SW; x++) {
+            int dx = x - 160, dy = 214 - y, ray = (dx * 9 / dy + 90) & 1, r = iabs(dx) + dy * 3 / 2;
+            scr[y][x] = mix(ray ? 0x24142c : 0x180e20, 0x0c0610, lim(r * 256 / 420, 0, 256));
         }
+    for (int i = 0; i < 2; i++) {
+        int a = 9 + i * 4;
+        uint32_t c = i ? BRASS_LO : BRASS;
+        box(a + 14, a, SW - 2 * a - 28, 1, c), box(a + 14, SH - 1 - a, SW - 2 * a - 28, 1, c), box(a, a + 14, 1, SH - 2 * a - 28, c), box(SW - 1 - a, a + 14, 1, SH - 2 * a - 28, c);
+    }
+    for (int q = 0; q < 4; q++) {       /* steps at the corners, and a quarter of a sun in each */
+        int sx = q & 1 ? -1 : 1, sy = q & 2 ? -1 : 1, ox = q & 1 ? SW - 1 - 9 : 9, oy = q & 2 ? SH - 1 - 9 : 9;
+#define AT_(a, b, c) dot(ox + (a) * sx, oy + (b) * sy, c)
+        for (int k = 0; k < 8; k++)
+            AT_(14, k, BRASS), AT_(k, 14, BRASS), AT_(7 + k, 7, BRASS), AT_(7, 7 + k, BRASS);
+        for (int b = 0; b < 26 && (q < 2 || film_feet); b++)
+            for (int a = 0; a < 26; a++) {
+                int d = a * a + b * b;
+                if (d < 26 && d > 0)
+                    AT_(17 + a, 17 + b, BRASS_HI);
+                else if (d >= 49 && d < 420 && (a * 8 / (b + 1) % 3 == 1 || b * 8 / (a + 1) % 3 == 1) && (a > b ? b * 8 / (a + 1) % 3 == 1 : a * 8 / (b + 1) % 3 == 1))
+                    AT_(17 + a, 17 + b, mix(BRASS, 0x180e20, d * 200 / 420));
+            }
+#undef AT_
+    }
 }
 static void draw_card(void)
 {
@@ -1153,9 +1277,9 @@ static void small_picture(int obj, int x, int y);
 /* ---- the notebook ---- */
 static int book(bool draw)              /* returns how many pages it has */
 {
-    int col = 0, y = 18, n;
+    int col = 0, y = 21, n;
     const uint32_t ink = 0x2c2444, red = 0xa02c30;
-#define FLOW(h) if (y + (h) > 188) { col++; y = 18; }
+#define FLOW(h) if (y + (h) > 192) { col++; y = 21; }
 #define HERE (draw && col / 2 == P.page)
 #define COLX (col % 2 ? 172 : 14)
 #define SAY(s, c) { int h_ = para(0, 0, 134, s, 0, false); FLOW(h_) para(COLX, y, 134, s, c, HERE); y += h_ + 4; }
@@ -1198,12 +1322,12 @@ static int book(bool draw)              /* returns how many pages it has */
         if (!any)
             HEAD("WHO IS WHO")
         any = true;
-        int h = para(0, 0, 108, who_lines[i], 0, false) + 13;
-        h = h < 28 ? 28 : h;
+        int h = para(0, 0, 106, who_lines[i], 0, false) + 14;
+        h = h < 29 ? 29 : h;
         FLOW(h)
         if (HERE) {
-            small_picture(r16(t_items) + i, COLX, y);
-            text(COLX + 26, y, speaker_name(i), 40, red, 1), para(COLX + 26, y + 10, 108, who_lines[i], ink, true);
+            box(COLX - 1, y + 1, 24, 24, 0x8c6c48), shade(COLX, y + 2, 22, 22, 0xc8d0c8, 0x8c9c9c), small_picture(r16(t_items) + i, COLX, y + 2);
+            text(COLX + 28, y, speaker_name(i), 40, red, 1), para(COLX + 28, y + 10, 108, who_lines[i], ink, true);
         }
         y += h;
     }
@@ -1227,10 +1351,10 @@ static void draw_book(void)
     P.page = lim(P.page, 0, P.pages - 1);
     book(true);
     if (P.page)
-        text(14, 7, "< back", 6, P.mx < 160 ? 0xa02c30 : 0x8c7c74, 1);
+        button(12, 6, 40, 13, "back", P.mx < 130 ? 1 : 0);
     if (P.page < P.pages - 1)
-        text(268, 7, "more >", 6, P.mx >= 160 ? 0xa02c30 : 0x8c7c74, 1);
-    text(146, 7, "close", 5, 0x8c5c54, 1);
+        button(268, 6, 40, 13, "more", P.mx >= 190 ? 1 : 0);
+    button(138, 6, 44, 13, "close", P.my < 20 && P.mx >= 130 && P.mx < 190 ? 1 : 0);
 }
 
 /* ---- the board: what is known, on cards, and red string ---- */
@@ -1336,9 +1460,10 @@ static void draw_board(void)
     int x, y, a, b, over = card_under(P.mx, P.my), n = r16(t_notes);
     for (int j = 0; j < SH; j++)
         for (int i = 0; i < SW; i++) {
-            uint32_t r = (uint32_t)(i * 7919 + j * 104729) * 2654435761u >> 28;
-            scr[j][i] = r < 3 ? 0x94703c : r > 13 ? 0xc49c64 : 0xb08850;
+            uint32_t q = (uint32_t)(i * 7919 + j * 104729) * 2654435761u, r = (q ^ q >> 15) * 2246822519u >> 28;
+            scr[j][i] = mix(r < 3 ? 0x94703c : r > 13 ? 0xc49c64 : 0xb08850, 0x2c1808, lim((iabs(i - 160) + iabs(j - 76) * 2) * 80 / 312 - 20, 0, 90));
         }
+    box(0, 0, SW, 1, 0x8c5c34), box(0, 1, SW, 1, 0x5c3820), box(0, 2, SW, 1, 0x3c2414), box(0, 0, 1, 154, 0x8c5c34), box(1, 1, 1, 153, 0x4c2c18), box(SW - 1, 0, 1, 154, 0x3c2414), box(SW - 2, 1, 1, 153, 0x6c4428);
     int help = P.hint && P.wait == W_IDLE ? loose(P.board) : -1;
     for (int i = 0; i < n; i++) {
         if (!card_at(i, &x, &y))
@@ -1346,7 +1471,11 @@ static void draw_board(void)
         bool lit = i == P.pick || (over == i && P.wait == W_IDLE);
         if (help >= 0 && P.t & 8 && (i == r16(link(help)) || (P.hint > 1 && i == r16(link(help) + 2))))
             lit = true;
-        box(x + 2, y + 2, CARD_W, CARD_H, 0x74542c), box(x, y, CARD_W, CARD_H, lit ? 0xfff8dc : 0xe8dcc0);
+        for (int j = 0; j < CARD_H; j++)        /* its shadow on the cork */
+            for (int q = 0; q < CARD_W; q++)
+                if (y + j + 3 < SH)
+                    scr[y + j + 3][lim(x + q + 2, 0, SW - 1)] = mix(0x5c4020, 0x94703c, 60);
+        shade(x, y, CARD_W, CARD_H, lit ? 0xfffcec : 0xf4ecd4, lit ? 0xfff0c0 : 0xd8c8a4), box(x + 3, y + 24, CARD_W - 6, 1, 0xc8b48c);
         if (lit)
             box(x, y, CARD_W, 1, 0xd02830), box(x, y + CARD_H - 1, CARD_W, 1, 0xd02830), box(x, y, 1, CARD_H, 0xd02830), box(x + CARD_W - 1, y, 1, CARD_H, 0xd02830);
     }
@@ -1374,12 +1503,12 @@ static void draw_board(void)
     if (P.pick >= 0 && card_at(P.pick, &x, &y))
         string_between(x + CARD_W / 2, y + 2, P.mx, P.my, 0xf04038, 14);
     /* below: what the card says, or what he makes of it */
-    box(0, 154, SW, 46, 0x1c1424), box(0, 154, SW, 1, 0xb08848), box(0, 155, SW, 1, 0x5c4028);
+    bar_(154);
     if (P.wait == W_SAY) {
         int at[24], len[24], from, k;
         if (page_of(P.line, P.say_page, &from, &k)) {
             wrap(P.line, 250, at, len, 24);
-            small_picture(r16(t_items), 8, 164);
+            box(7, 162, 24, 24, 0xb08848), shade(8, 163, 22, 22, 0x4c4460, 0x2c2438), small_picture(r16(t_items), 8, 163);
             for (int i = 0; i < k; i++)
                 text(40, 157 + i * 10, P.line + at[from + i], len[from + i], speaker_colour(0), 1);
         }
@@ -1394,9 +1523,9 @@ static void draw_board(void)
     ksnprintf(s, sizeof s, "%d of %d strings tied", tied(), r16(t_links));
     text(160 - text_w(s, 64) / 2, 187, s, 64, 0x9c8468, 1);
     int w = board_word(P.mx, P.my);
-    text(286, 187, board_words[0], 20, w == 0 ? 0xffe08c : 0xc8a878, 1), text(240, 187, board_words[1], 20, loose(P.board) < 0 ? 0x5c5058 : w == 1 ? 0xffe08c : 0xc8a878, 1);
+    button(281, 187, 37, 12, board_words[0], w == 0), button(236, 187, 43, 12, board_words[1], loose(P.board) < 0 ? 3 : w == 1);
     if (has_second())
-        text(8, 187, board_words[2], 20, w == 2 ? 0xffe08c : 0xc8a878, 1);
+        button(2, 187, 96, 12, board_words[2], w == 2);
 }
 static void board_open(void)
 {
@@ -1473,7 +1602,7 @@ static void draw_title(void)
         R.tint[i] = 215;
     figure(P.t % 160 < 60 ? 1 : 0, P.t % 71 < 3 ? 3 : 0, 86, 141, false);
     figure(3, P.t % 83 < 3 ? 3 : 0, 172, 141, true);
-    box(0, RH, SW, SH - RH, 0x1c1424), box(0, RH, SW, 1, 0xb08848), box(0, RH + 1, SW, 1, 0x5c4028);
+    bar_(RH);
     int over = title_at(P.mx, P.my);
     for (int i = 0; i < 3; i++) {
         bool off = i == 1 && !P.can_resume;
@@ -1822,7 +1951,7 @@ static void play_click(int x, int y, bool right, bool twice)
         return;
     }
     if (P.mode == M_BOOK) {
-        if (y < 18 && x > 130 && x < 190)
+        if (y < 20 && x >= 130 && x < 190)
             P.mode = M_ROOM;
         else if (x >= 160 && P.page < P.pages - 1)
             P.page++;

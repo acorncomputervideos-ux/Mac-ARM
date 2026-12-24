@@ -103,7 +103,7 @@ def paper(t):
 
 
 def resources(rf, r):
-    appres.standard(rf, r, NAME, CREATOR, "3.0",
+    appres.standard(rf, r, NAME, CREATOR, "4.0",
                     "The football of 1996-97 in England and Scotland: pick the team, buy and sell, and keep the board happy. Players' ratings are our own guesses.",
                     [("File", ["New Game…/N", "Open…/O", "-", "Save/S", "Save As…", "-", "Quit/Q"]),
                      ("Pages", ["News/1", "Team/2", "Squad/3", "Training/4", "Games/5", "Tables/6", "Cups/7", "Statistics/8", "Market/9", "Staff", "Money", "Ground", "Clubs", "Manager", "Office/0"]),

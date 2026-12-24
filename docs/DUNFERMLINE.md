@@ -1,4 +1,4 @@
-# Dunfermline Manager (version 3)
+# Dunfermline Manager (version 4)
 
 **Dunfermline Manager** (`apps/dunfermline`, creator `NfDf`) is a football
 manager's game set in the season of 1996-97, drawn as the last games for DOS
@@ -44,6 +44,27 @@ Escape goes back.
 Players grow, tire, sulk, get hurt and booked, retire; boys come through; other
 clubs buy, sell and change their managers. A board that loses patience will
 dismiss you, and another club may ask for you. The records keep the last 40 seasons.
+
+## New in version 4
+
+The same look, drawn much better:
+
+- **The match**: the view is taller, with a stand of two tiers behind it whose
+  seats are in the club's colours, flags on the balcony, smooth circles, grass
+  mown both ways, light from the lamps, shadows by day and by night, shaded
+  players, and stripes that can be seen to be stripes. The score, minute and
+  scorers are in one flat board.
+- **The menu at the left** is in four groups with a picture for each page, and
+  says how many stories are unread. The bar above has the club's colours, the
+  bank and the date in their own places.
+- **The papers** are a paper: *The Evening Whistle*, with a photograph.
+- **The team page** has a marked pitch, numbered shirts, fitness under each name,
+  and a red flag on anybody who is out of his place.
+- **The ground** is drawn in perspective, with the stands you have built.
+- **Lists** have coloured tags for positions, tiles for skills, and a little shirt
+  for each club. The pictures behind the pages no longer fight with the words.
+
+`style.h` has the icons, shirts, tiles, ground and newspaper.
 
 ## New in version 3
 

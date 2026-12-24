@@ -34,7 +34,8 @@ def picture(name):
     front = np.zeros(i.shape, np.uint8)
     for m, base in p.fronts:
         front[m] = np.maximum(front[m], int(base))
-    return i.astype(np.uint8), pal, front, v, getattr(p, "chair", None)
+    more = bytes([max(int(p.polish[2] * 255) if p.polish else 0, p.wet), 0, 0, 0]) + p.lightmap().tobytes() + np.packbits(p.bare | (p.wet > 0), axis=1, bitorder="little").tobytes()       # how the floor shines, how the room lights people, and which dots of it are bare floor
+    return i.astype(np.uint8), pal, front, v, getattr(p, "chair", None), more
 
 
 def sprite(a, pal):
@@ -130,20 +131,20 @@ def blob():
         made = dict(zip(PICTURES + ["chair_dead", "chair_empty", "noharm"], ex.map(picture, PICTURES + ["chair_dead", "chair_empty", "noharm"])))
     parts = []
     for n in PICTURES:
-        i, pal, front, _, _ = made[n]
-        parts.append(bytes(pal.tobytes()) + bytes(600 - pal.size) + i.tobytes() + front.tobytes())
+        i, pal, front, _, _, more = made[n]
+        parts.append(bytes(pal.tobytes()) + bytes(600 - pal.size) + i.tobytes() + front.tobytes() + more)
     pr = props.props()
     base = made["study"][3]
     for n in PROPS:
         if n in pr:
             a = pr[n]
         elif n == "noharm":
-            i, pal, _, v, _ = made[n]
+            i, pal, _, v, _, _ = made[n]
             m = np.zeros(i.shape, bool)
             m[0:46, 188:232] = True
             a = cut(pal[i], m & (np.abs(v - base).sum(2) > 2))
         else:
-            i, pal, _, v, m = made[n]
+            i, pal, _, v, m, _ = made[n]
             a = cut(pal[i], m)
         parts.append(pack([a]))
     it = props.items()

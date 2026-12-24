@@ -221,8 +221,8 @@ the SD card. There is no Linux underneath, and it is not SheepShaver.
 > ([docs/COMPAT.md](docs/COMPAT.md#many-programs-at-once-the-stress-test)).
 > In the Corner Shop since: **Paper Round**, which brings the news from the papers
 > and websites you choose ([docs/PAPERROUND.md](docs/PAPERROUND.md)); **Night Fair 2**,
-> in the colours of a 16-bit arcade; **Dunfermline Manager 3**; and **Death Keeps Time 3**
-> (twelve short cases, an album of cards, cuttings and records, who is who, and a
+> in the colours of a 16-bit arcade; **Dunfermline Manager 4**, drawn again from the stand to the boots; and **Death Keeps Time 4**
+> (its people lit by the lamps of each room, a panel of lacquer and brass; twelve short cases, an album of cards, cuttings and records, who is who, and a
 > cat to stroke; [docs/TESSEL.md](docs/TESSEL.md)).
 >
 > New in 1.4: the **Living Desktop**, flowing ribbons of colour painted

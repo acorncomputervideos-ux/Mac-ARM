@@ -13,7 +13,7 @@ enum { SW_ = 476, SH_ = 308, PW = 2 * SW_, PH = 2 * SH_ };
 enum { CLEAR, INK, NAVY, NAVY2, SLATE, GREY1, GREY2, GREY3, GREY4, WHITE, PAPER, PAPER2, GRASS0, GRASS1, GRASS2, GRASS3, GOLD, GOLD2, RED, RED2, GREEN, GREEN2, BLUE, SKY, ORANGE, BROWN, BROWN2, SKIN1, SKIN2,
        SKIN3, CONC, CONC2, STEEL, DUSK0, DUSK1, DUSK2, DUSK3, DUSK4, LAMP, SEA, KIT };        /* KIT: thirteen colours in three shades */
 static const uint32_t pal_[KIT + 39] = {
-    0x000000, 0x05070c, 0x04060c, 0x081428, 0x3c5078, 0x5c6880, 0x8c98ac, 0xb4bece, 0xdce2ec, 0xffffff, 0xf2ead4, 0xd8caa8, 0x14401e, 0x1f6430, 0x26713a, 0x4a9a58, 0xffe63c, 0xc89010, 0xff5a50, 0xa01c20,
+    0x000000, 0x05070c, 0x0a1228, 0x14213f, 0x3c5078, 0x5c6880, 0x8c98ac, 0xb4bece, 0xdce2ec, 0xffffff, 0xf2ead4, 0xd8caa8, 0x14401e, 0x1f6430, 0x26713a, 0x4a9a58, 0xffe63c, 0xc89010, 0xff5a50, 0xa01c20,
     0x5cf070, 0x188038, 0x3c78f0, 0x78dcff, 0xffa040, 0x74502e, 0x4a321e, 0xf0c49c, 0xd29c6c, 0x6a4028, 0x9c968a, 0x6a665e, 0x3a4658, 0x0a1024, 0x18244c, 0x3a3a70, 0x7c5078, 0xd08860, 0xfff4c0, 0x2c4888,
     0x8c1a1e, 0xd42a2c, 0xf06058, 0x1a3c94, 0x2c5cd0, 0x5c8cf0, 0x5c94bc, 0x8cc4e8, 0xb8e0f8, 0x10183a, 0x1e2a5c, 0x3c4a88, 0xb4b8c4, 0xf0f2f6, 0xffffff, 0x0a0a10, 0x22242e, 0x484c5c, 0xc4a018, 0xf4d830, 0xfcf088,
     0xb07014, 0xe89c24, 0xf8c464, 0x0e5c2c, 0x1e8c44, 0x4cb86c, 0x561026, 0x86203c, 0xb04864, 0xb85010, 0xec7424, 0xfca460, 0x401c60, 0x64348c, 0x9464bc, 0x38140c, 0x5c2818, 0x845040 };
@@ -28,7 +28,7 @@ static uint32_t mix(uint32_t a, uint32_t b, unsigned t)         /* t of 256 of b
     uint32_t rb = ((a & 0xff00ff) * (256 - t) + (b & 0xff00ff) * t) >> 8 & 0xff00ff, g = ((a & 0xff00) * (256 - t) + (b & 0xff00) * t) >> 8 & 0xff00;
     return rb | g;
 }
-static unsigned glass(int c) { return c == NAVY ? 164 : c == NAVY2 ? 176 : 0; }
+static unsigned glass(int c) { return c == NAVY ? 212 : c == NAVY2 ? 216 : 0; }
 static void fill(int x, int y, int w, int h, int c)     /* in dots */
 {
     int x0 = MAX(x, cx0), x1 = MIN(x + w, cx1);
@@ -236,6 +236,11 @@ static void push(int id, int arg, int x, int y, int w, int h, const char *s, int
     static const uint8_t body[5] = { SEA, GREEN2, RED2, GOLD, SLATE }, ink[5] = { WHITE, WHITE, WHITE, INK, GREY2 };
     bool in = down_id == id && down_arg == arg && look != FAINT, over = over_id == id && over_arg == arg && look != FAINT;
     slab(x, y, w, h, over && look == PLAIN ? BLUE : body[look], in);
+    if (!in) {                          /* light on its upper half, in two steps */
+        uint32_t v = pal_[over && look == PLAIN ? BLUE : body[look]];
+        fade(2 * x + 3, 2 * y + 3, 2 * w - 6, h - 3, mix(v, 0xffffff, look == FAINT ? 10 : 30), mix(v, 0xffffff, look == FAINT ? 10 : 30));
+        fade(2 * x + 3, 2 * y + 3, 2 * w - 6, (h - 3) / 2, mix(v, 0xffffff, look == FAINT ? 16 : 52), mix(v, 0xffffff, look == FAINT ? 16 : 52));
+    }
     int at = 2 * x + w - broad(s, 0) / 2 + in, base = 2 * (y + (h - 7) / 2) + 13 + in;
     if (look != LIT)
         glyphs(at + 1, base + 1, s, pal_[INK], 0, 0);
@@ -246,7 +251,11 @@ static void push(int id, int arg, int x, int y, int w, int h, const char *s, int
 static void meter(int x, int y, int w, int v, int most, int c)
 {
     int in = (2 * w - 2) * lim(v, 0, most) / MAX(most, 1);
-    fill(2 * x, 2 * y, 2 * w, 10, INK), fade(2 * x + 1, 2 * y + 1, in, 8, pal_[c], pal_[c]), fade(2 * x + 1, 2 * y + 7, in, 2, mix(pal_[c], 0, 120), mix(pal_[c], 0, 120));
+    fill(2 * x, 2 * y, 2 * w, 10, INK);
+    for (int i = 0; i < 2 * w - 3; i += 4) {    /* in little blocks, those that are not lit just to be seen */
+        uint32_t u = i < in ? pal_[c] : 0x1c2844;
+        fade(2 * x + 1 + i, 2 * y + 1, 3, 8, u, u), fade(2 * x + 1 + i, 2 * y + 1, 3, 2, mix(u, 0xffffff, i < in ? 110 : 20), mix(u, 0xffffff, i < in ? 110 : 20)), fade(2 * x + 1 + i, 2 * y + 7, 3, 2, mix(u, 0, 110), mix(u, 0, 110));
+    }
 }
 static int good_colour(int v) { return v >= 80 ? GOLD : v >= 60 ? GREEN : v >= 40 ? SKY : v >= 25 ? GREY3 : GREY2; }
 

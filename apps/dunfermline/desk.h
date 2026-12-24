@@ -38,7 +38,7 @@ static void draw_desk(int x, int y)
             continue;
         if (yy + 10 <= BY + BH) {
             strip(x, yy, BW, n, over_row(I_MAN, i));
-            text(x + 4, yy + 1, f_role[f_main(m)], GOLD), text_in(x + 20, yy + 1, 120, mname(i), WHITE), text(x + 146, yy + 1, cl(m->club), GREY4);
+            role_tag(x + 2, yy, f_main(m)), text_in(x + 20, yy + 1, 120, mname(i), WHITE), text(x + 146, yy + 1, cl(m->club), GREY4);
             ksnprintf(s, sizeof s, "%d game%s, %d goal%s", m->apps + m->subs, m->apps + m->subs == 1 ? "" : "s", m->goals, m->goals == 1 ? "" : "s"), text(x + 240, yy + 1, s, GREY4);
             ksnprintf(s, sizeof s, "ability %d", f_good(m)), right(x + BW - 6, yy + 1, s, good_colour(f_good(m)));
             button_at(I_MAN, i, x, yy, BW, 10);
@@ -63,7 +63,7 @@ static void draw_next(int x, int y)
     int o = home ? q->away : q->home, us[4], them[4], wx = x_weather(q);
     panel_(x, y, BW, 58, 0), head_(x, y, BW, clubname(o));
     button_at(I_CLUB, o, x, y, BW, 58);
-    shirt(x + 8, y + 24, kit_of(o));
+    great_shirt(x + 4, y + 23, kit_of(o), 0);
     ksnprintf(s, sizeof s, "%s, %s, %s", comp_of(q), home ? "at home" : q->flags & G_NEUTRAL ? "on neutral ground" : "away", date_of(f_slot_day(q->slot), false)), text(x + 34, y + 18, s, WHITE);
     if (o < BRITISH)
         ksnprintf(s, sizeof s, "They are %s in the %s", nth(MAX(f_place(o), 1)), f_div[W.club[o].div % 10]);

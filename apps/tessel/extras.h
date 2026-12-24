@@ -339,17 +339,17 @@ static void draw_short(void)
     const struct small_case *c = &shorts[X.no];
     if (X.phase == SH_LIST) {
         int over = short_at(P.mx, P.my);
-        film_frame();
+        film_feet = false, film_frame(), film_feet = true;
         centred(24, "THE SHORT CASES", 0xe8b860, 2);
         for (int i = 0; i < SHORTS; i++) {
             int x = 26 + i / 6 * 136, y = 59 + i % 6 * 17;
-            box(x - 2, y, 132, 15, over == i ? 0x5c3c34 : 0x241828);
+            raised(x - 2, y, 132, 15, over == i ? 0x6c4438 : 0x302034, false);
             text(x + 2, y + 1, shorts[i].name, 40, over == i ? 0xfff0c0 : 0xe0d0b8, 1);
             for (int k = 0; k < 3; k++)
                 draw_star(x + 104 + k * 9, y + 4, k < AL.stars[i] ? 0xf0b840 : 0x44343c);
         }
         centred(161, "In each, somebody says what cannot be true.", 0xb8a8c0, 1);
-        centred(174, "back", P.my >= 172 && P.my < 188 ? 0xffe08c : 0xc8a878, 1);
+        button(136, 174, 48, 13, "back", P.my >= 172 && P.my < 188);
         return;
     }
     if (X.phase != SH_ROOM) {
@@ -384,17 +384,22 @@ static void draw_short(void)
                 cx = short_x(i);
         for (int i = 0; i < n; i++)
             most = lim(text_w(X.line + at[i], len[i]), most, 999);
-        cx = lim(cx, most / 2 + 5, SW - most / 2 - 5);
+        cx = lim(cx, most / 2 + 7, SW - most / 2 - 7);
+        speech_plate(cx, 66 - n * 11, most, n, speaker_colour(X.line_sp));
         for (int i = 0; i < n; i++)
             text_edged(cx - text_w(X.line + at[i], len[i]) / 2, 66 - n * 11 + i * 11, X.line + at[i], len[i], speaker_colour(X.line_sp), 1);
     }
-    box(0, RH, SW, SH - RH, 0x1c1424), box(0, RH, SW, 1, 0xb08848), box(0, RH + 1, SW, 1, 0x5c4028);
+    bar_(RH);
     for (int i = 0; i < 4; i++) {
         bool on = sort_mark(P.my) == i && X.who >= 0;
-        text(8, 147 + i * 10, "-", 1, 0xa02c30, 1), text(16, 147 + i * 10, c->fact[i], 99, on ? 0xffe08c : 0xe0d4bc, 1);
+        if (on)
+            shade(2, 148 + i * 10, SW - 4, 11, 0x5c3440, 0x40242e);
+        for (int d = 0; d < 5; d++)
+            box(9 - (d < 3 ? d : 4 - d), 151 + i * 10 + d, (d < 3 ? d : 4 - d) * 2 + 1, 1, on ? 0xffe08c : 0xb08848);
+        text(16, 147 + i * 10, c->fact[i], 99, on ? 0xffe08c : 0xe0d4bc, 1);
     }
     text(8, 188, X.who < 0 ? "Click them, and hear what they say." : "Which fact will not allow it? Or hear another.", 99, 0x9c84b0, 1);
-    text(286, 188, "leave", 5, P.my >= 187 && P.mx > 280 ? 0xffe08c : 0xc8a878, 1);
+    button(279, 187, 39, 12, "leave", P.my >= 187 && P.mx > 280);
 }
 static void short_open(void)
 {
@@ -564,13 +569,14 @@ static void log_open(void)
 }
 static void draw_log(void)              /* the newest at the bottom, and back from there */
 {
-    box(0, 0, SW, SH, 0x18101c), box(0, 0, SW, 14, 0x3c2838), box(0, 14, SW, 1, 0xb08848);
-    text(8, 1, "What has been said", 40, 0xe8b860, 1), text(286, 1, "close", 5, P.my < 14 ? 0xffe08c : 0xc8a878, 1);
+    shade(0, 0, SW, SH, 0x20141f, 0x140c18), shade(0, 0, SW, 14, 0x4c2c3c, 0x301c2a), box(0, 14, SW, 1, BRASS);
     int y = 184;
     for (int i = X.top; i < said_n && y > 18; i++) {
         const struct utter *u = &said_[(said_at - 1 - i) & (SAID - 1)];
         int h = para(0, 0, 226, u->line, 0, false);
         y -= h + 3;
+        if (i & 1)
+            shade(4, lim(y + 1, 16, SH), SW - 8, h + 2 - (y < 15 ? 15 - y : 0), 0x2c1c2a, 0x2c1c2a);
         for (int k = 0, at[24], len[24], n = wrap(u->line, 226, at, len, 24); k < n; k++)
             if (y + k * 10 > 15)
                 text(86, y + k * 10, u->line + at[k], len[k], 0xe8dcc8, 1);
@@ -579,8 +585,10 @@ static void draw_log(void)              /* the newest at the bottom, and back fr
     }
     if (!said_n)
         centred(90, "Nothing yet. It is early.", 0x9c8468, 1);
-    box(0, 187, SW, 13, 0x3c2838);
-    text(8, 187, X.top < said_n - 1 ? "earlier" : "", 10, 0xc8a878, 1), text(286, 187, X.top ? "later" : "", 10, 0xc8a878, 1);
+    shade(0, 0, SW, 14, 0x4c2c3c, 0x301c2a), box(0, 14, SW, 1, BRASS);
+    text(8, 0, "What has been said", 40, 0xe8b860, 1), button(279, 1, 39, 12, "close", P.my < 14);
+    bar_(185);
+    button(3, 187, 48, 12, "earlier", X.top < said_n - 1 ? P.my >= 187 && P.mx < 160 : 3), button(275, 187, 43, 12, "later", X.top ? P.my >= 187 && P.mx >= 160 : 3);
 }
 static void log_move(int by) { X.top = lim(X.top + by, 0, said_n ? said_n - 1 : 0); }
 static void log_click(int x, int y)

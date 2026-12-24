@@ -312,7 +312,7 @@ static void key(int ch, int vk, int mods)
                 break;
             }
     } else if ((ch == 0x1c || ch == 0x1d) && see.screen < NAVS) {
-        act(I_NAV, (see.screen + (ch == 0x1c ? NAVS - 1 : 1)) % NAVS);
+        act(I_NAV, nav_next(see.screen, ch == 0x1c ? -1 : 1));
     }
 }
 

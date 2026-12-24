@@ -134,6 +134,7 @@ def railings(p, x0, x1, base, h=15, c=0x141c28):
 
 
 def street(p, y, kerb=5, wet=0x30384c):
+    p.wet = 60
     p.fill(p.rect(0, y, W, H - y), 0x6c7078, .06, CLOUD, .25)
     for yy, step in ((y + 5, 38), (y + 12, 46)):
         p.mul(p.rect(0, yy, W, 1), .75)
@@ -1031,6 +1032,11 @@ def london(places=None):
     p.fill(p.oval(302, 18, 12, 12) & ~p.oval(302, 18, 10, 10), 0x8c5c38), p.fill(p.poly((302, 4), (305, 18), (302, 32), (299, 18)), 0x9c3428), p.fill(p.poly((290, 18), (302, 16), (314, 18), (302, 20)), 0x6c4c30), tiny(p, 301, 0, "N", 0x6c2c20)
     for i, (x, y, what) in enumerate(places or PLACES):
         pin(p, x, y, what)
+    p.fill(p.rect(5, 125, 47, 15), 0x6c4c30), p.fill(p.rect(6, 126, 45, 13), 0xe8d8ac, .04), p.panel(8, 128, 41, 9, 0, True), tiny(p, 17, 130, "LONDON", 0x7c2c20)
+    for a, c in ((1, 0x7c5838), (3, 0xa08058)):     # a printed edge, as maps have
+        p.hline(a, a, W - 2 * a, c), p.hline(a, H - 1 - a, W - 2 * a, c), p.vline(a, a, H - 2 * a, c), p.vline(W - 1 - a, a, H - 2 * a, c)
+    for k in range(0, 40, 2):
+        p.fill(p.rect(k * 8, 2, 8, 1) | p.rect(k * 8, H - 3, 8, 1), 0x5c3c28)
     # the cab at the edge, with its lamps lit
     p.lamp(160, 72, 220, 0x504030, .6), p.mul(np.hypot((XX - 160) / 190, (YY - 72) / 100) > 1, .8)
     return p

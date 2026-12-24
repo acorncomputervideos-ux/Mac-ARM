@@ -700,34 +700,41 @@ static void field_step(const struct play *g)
 }
 
 /* ---- the ground, painted once in two sizes: the whole of it with dots of two, and nearer with dots of three ---- */
-enum { VIEW_Y = 152, VIEW_H = 342, FAR_W = PW, NEAR_W = 1560, NEAR_H = 513 };
+enum { VIEW_Y = 104, VIEW_H = 390, TOP = 72, DEPTH = TOP + 123, FAR_W = PW, NEAR_W = 1560, NEAR_H = 3 * DEPTH };       /* TOP: so far down the grass begins, in units */
+static int live_home(void) { int h = W.game[field.game].home; return h < CLUBS ? h : 0; }
 static uint32_t far_ground[VIEW_H][FAR_W], near_ground[NEAR_H][NEAR_W];
 static int ground_w(int u) { return u == 2 ? FAR_W : NEAR_W; }
 static void seen(int x, int y, int u, int *sx, int *sy)         /* x, y in 16ths; to 16ths of a dot in that picture */
 {
     int v = (y * 750 + y * y / 64) / 1000, half = u * (184000 + 46 * v / 16);   /* nearer is larger */
-    *sy = 49 * u * 16 + v * 118 * u / 1000;
+    *sy = (TOP + 1) * u * 16 + v * 118 * u / 1000;
     *sx = ground_w(u) * 8 + (int)((int64_t)(x - 8000) * half / 500000);
 }
 static void crowd(int ox, int oy, int u, int w, struct kit a, struct kit b, int full, int hop, int only)        /* only: just those who are up; its corner is at ox, oy */
 {
     static const uint8_t skin[4] = { SKIN1, SKIN1, SKIN2, SKIN3 }, coat[8] = { SLATE, GREY1, BROWN, STEEL, GREY2, GREEN2, BROWN2, RED2 };
     int first = MAX(-ox / (4 * u) - 1, 0), last = MIN((PW - ox) / (4 * u) + 1, w / (4 * u) + 1);
-    for (int r = 0; r < 6; r++)
+    for (int r = 0; r < 9; r++)         /* five rows upstairs, four down */
         for (int i = first; i < last; i++) {
-            int gx = ox + (i * 4 + (r & 1) * 2) * u, gy = oy + r * 5 * u;
+            int gx = ox + (i * 4 + (r & 1) * 2) * u, gy = oy + (r * 5 + (r > 4 ? 7 : 0)) * u;
             unsigned p = speck(i * 4 + (r & 1) * 2, r * 5 + 7);
             int up = hop && (int)(p % 100) < full && (only == 1 ? (int)((p >> 9) % 61) == hop / 14 % 61 : (p >> 9) % 4 != 0 && (hop / 5 + (int)(p >> 7)) % 4 < 2);
             if (only && !up)
                 continue;
-            fill(gx, gy, 4 * u, 5 * u, r & 1 ? CONC2 : STEEL);
-            if ((int)(p % 100) >= full)
+            unsigned dark = r < 5 ? 110 - (unsigned)r * 14 : r == 5 ? 120 : 60 - (unsigned)(r - 6) * 20;      /* under the roof, and under the seats above */
+            uint32_t step = mix(pal_[r & 1 ? CONC2 : STEEL], 0x060a18, dark);
+            fade(gx, gy, 4 * u, 5 * u, step, step);
+            if ((int)(p % 100) >= full) {       /* a seat nobody is in */
+                uint32_t seat = mix(mix(pal_[kit(field.kits[0].c1, 1)], 0x8c98ac, 90), 0x060a18, MIN(dark + 60, 200u)), lid = mix(seat, 0xffffff, 40);
+                fade(gx, gy + 3 * u, 3 * u, 2 * u, seat, seat), fade(gx, gy + 3 * u, 3 * u, 1, lid, lid);
                 continue;
+            }
             struct kit k = i * 4 * u < w * 4 / 5 ? a : b;
             int c = (p >> 12) % 5 < 3 ? kit((p >> 15) & 1 ? k.c1 : k.c2, 1) : coat[(p >> 16) & 7], s = skin[(p >> 20) & 3], y = gy - up * u;
-            fill(gx, y + 2 * u, 3 * u, 3 * u, c), fill(gx + u, y, u, 2 * u, s);
+            uint32_t cv = mix(pal_[c], 0x060a18, dark), cl_ = mix(cv, 0, 70), sv = mix(pal_[s], 0x060a18, dark), hv = mix((p >> 22) % 5 ? 0x2a1c12 : (p >> 25) & 1 ? 0xb0a080 : pal_[kit(k.c1, 1)], 0x060a18, dark);
+            fade(gx, y + 2 * u, 3 * u, 3 * u, cv, cv), fade(gx + 2 * u, y + 2 * u, u, 3 * u, cl_, cl_), fade(gx + u, y + u, u, u, sv, sv), fade(gx + u, y, u, u, hv, hv);
             if (up && only != 1)
-                fill(gx, y, u, u, s), fill(gx + 2 * u, y, u, u, s);
+                fade(gx, y, u, u, sv, sv), fade(gx + 2 * u, y, u, u, sv, sv);
         }
 }
 static void stroke(int x0, int y0, int x1, int y1, int wide, int c)     /* in dots */
@@ -761,20 +768,32 @@ static void paint_ground(int ox, int oy, int u)         /* so that its corner is
     int w = ground_w(u), night = field.sky == SKY_NIGHT;
     fade(ox, oy, w, 10 * u, pal_[night ? INK : DUSK0], pal_[night ? DUSK0 : SEA]);
     fill(ox, oy + 6 * u, w, 2 * u, GREY2), fill(ox, oy + 8 * u, w, 3 * u, STEEL);       /* the roof of the stand */
+    fade(ox, oy + 11 * u, w, 60 * u, 0x0a1020, 0x0a1020);
     crowd(ox, oy + 11 * u, u, w, field.kits[0], field.kits[1], field.full, 0, 0);
+    /* the front of the upstairs, in the club's colours, with what they have hung on it */
+    uint32_t c1 = pal_[kit(field.kits[0].c1, 1)], c2 = pal_[kit(field.kits[0].c2, 1)];
+    fade(ox, oy + 36 * u, w, 7 * u, 0x0a1020, 0x0a1020), fade(ox, oy + 36 * u, w, 5 * u, mix(c1, 0xffffff, 20), mix(c1, 0, 50)), fade(ox, oy + 36 * u, w, u, 0xb4bece, 0xb4bece);
+    for (int i = 0, x = 30 * u; x < w - 60 * u; i++) {
+        static const char *const flag[5] = { "", "NORTH STAND BAR", "ON AND ON", "", "SATURDAYS ARE FOR THIS" };
+        const char *t = i % 5 == 0 ? club_[live_home()].nick : i % 5 == 3 ? club_[live_home()].shortly : flag[i % 5];
+        int b = broad(t, 0) + 10 * u;
+        uint32_t cloth_ = i & 1 ? c2 : 0xf0f2f6, on = i & 1 ? (over_kit(field.kits[0].c2) == INK ? 0x0a0a10 : 0xffffff) : 0x0a0a10;
+        fade(ox + x, oy + 35 * u, b, 8 * u, cloth_, mix(cloth_, 0, 50)), fade(ox + x, oy + 35 * u, b, 1, 0x05070c, 0x05070c), glyphs(ox + x + 5 * u, oy + 39 * u + 5, t, on, 0, 0);
+        x += b + (50 + (int)(speck(i, 61) % 60)) * u;
+    }
     for (int x = 58 * u; x < w; x += 119 * u)
-        fill(ox + x, oy + 8 * u, 2 * u, 33 * u, GREY1);
+        fade(ox + x, oy + 8 * u, u, 28 * u, 0xb4bece, 0xb4bece), fade(ox + x + u, oy + 8 * u, u, 28 * u, 0x5c6880, 0x5c6880);
     if (night)
         for (int i = 0; i < 4; i++)     /* the lamps under the roof */
             for (int j = 0; j < 9; j++)
                 fill(ox + w * (2 * i + 1) / 8 + (j - 4) * 3 * u, oy + 7 * u, 2 * u, u, LAMP);
-    int f = u > 2, y = oy + 38 * u, h = 9 * u;
+    int f = u > 2, y = oy + (TOP - 9) * u - u, h = 9 * u;
     for (int i = 0, x = 0; x < w; i++) {
         static const uint8_t board[4] = { GREY4, SEA, GOLD, RED2 }, ink[4] = { RED2, GOLD, INK, WHITE };
         int b = broad(boards[i % 6], f) + 14 * u;
         fill(ox + x, y, b, h, board[i & 3]), fill(ox + x, y, 1, h, INK), glyphs(ox + x + 7 * u, y + (f ? 22 : 15), boards[i % 6], pal_[ink[i & 3]], f, 0), x += b;
     }
-    fill(ox, oy + 47 * u, w, u, INK);
+    fill(ox, oy + (TOP - 1) * u, w, u, INK), fade(ox, oy + (TOP - 1) * u - h - u, w, u, 0xb4bece, 0xb4bece);
     uint32_t g0 = 0x2a7038, g1 = 0x3a8842;
     if (night)
         g0 = 0x1f6034, g1 = 0x2f7a40;
@@ -783,12 +802,17 @@ static void paint_ground(int ox, int oy, int u)         /* so that its corner is
     else if (field.sky == SKY_SNOW)
         g0 = 0xb4c8c4, g1 = 0xc8d8d6;
     bool muddy = f_slot_day(W.game[field.game].slot) % 365 < 90 || field.sky == SKY_RAIN;
-    for (int j = 48 * u; j < 171 * u; j += u) {         /* the grass, mown in bands, and worn */
-        int v = lim((j - 49 * u) * 1000 / (118 * u), 0, 1040), half = u * (184 + 46 * v / 1000);
+    for (int j = TOP * u; j < DEPTH * u; j += u) {         /* the grass, mown in bands, and worn */
+        int v = lim((j - (TOP + 1) * u) * 1000 / (118 * u), 0, 1040), half = u * (184 + 46 * v / 1000);
         for (int i = 0; i < w; i += u) {
             int x = (i - w / 2) * 500 / half + 500, band = (x + 1000) / 100;
             unsigned p = speck(i / u, j / u + 900);
+            int across = v / 170;
             uint32_t c = band & 1 ? g0 : g1;
+            if (across & 1)             /* mown both ways */
+                c = mix(c, band & 1 ? g1 : g0, 90);
+            if (night)                  /* the lamps are over the middle */
+                c = mix(c, 0x0a2818, (unsigned)lim(ABS(x - 500) * 90 / 500 + ABS(v - 420) * 50 / 600 - 20, 0, 140));
             if (x < -25 || x > 1025)
                 c = mix(c, 0x102818, 60);
             int worn = muddy ? MAX(MAX(70 - ABS(x - 30) - ABS(v - 520) / 5, 70 - ABS(x - 970) - ABS(v - 520) / 5), 40 - (ABS(x - 500) + ABS(v - 520) / 4) / 2) : 0;
@@ -801,21 +825,21 @@ static void paint_ground(int ox, int oy, int u)         /* so that its corner is
             fade(ox + i, oy + j, u, u, c, c);
         }
     }
-    static const int16_t ring[24][2] = { { 1000, 0 }, { 966, 259 }, { 866, 500 }, { 707, 707 }, { 500, 866 }, { 259, 966 }, { 0, 1000 }, { -259, 966 }, { -500, 866 }, { -707, 707 }, { -866, 500 }, { -966, 259 },
-                                         { -1000, 0 }, { -966, -259 }, { -866, -500 }, { -707, -707 }, { -500, -866 }, { -259, -966 }, { 0, -1000 }, { 259, -966 }, { 500, -866 }, { 707, -707 }, { 866, -500 }, { 966, -259 } };
     g_ox = ox, g_oy = oy, g_u = u;
     chalk(0, 0, 1000, 0), chalk(0, 1000, 1000, 1000), chalk(0, 0, 0, 1000), chalk(1000, 0, 1000, 1000), chalk(500, 0, 500, 1000);
-    for (int i = 0; i < 24; i++)
-        chalk(500 + ring[i][0] * 87 / 1000, 500 + ring[i][1] * 135 / 1000, 500 + ring[(i + 1) % 24][0] * 87 / 1000, 500 + ring[(i + 1) % 24][1] * 135 / 1000);
+    for (int q = 0; q < 3; q++)         /* the circle, and as much of two more as is outside the boxes */
+        for (int i = -87; i < 87; i++) {
+            int mx_ = q == 0 ? 500 : q == 1 ? 110 : 890, y0_ = root(7569 - i * i) * 135 / 87, y1_ = root(7569 - (i + 1) * (i + 1)) * 135 / 87;
+            if ((q == 1 && mx_ + i < 157) || (q == 2 && mx_ + i >= 843))
+                continue;
+            chalk(mx_ + i, 500 + y0_, mx_ + i + 1, 500 + y1_), chalk(mx_ + i, 500 - y0_, mx_ + i + 1, 500 - y1_);
+        }
     int sx, sy;
     seen(8000, 8000, u, &sx, &sy), fill(ox + sx / 16 - 1, oy + sy / 16 - 1, 4, 3, GREY4);
     for (int e = 0; e < 2; e++) {
 #define E_(v) (e ? 1000 - (v) : (v))
         chalk(E_(0), 205, E_(157), 205), chalk(E_(0), 795, E_(157), 795), chalk(E_(157), 205, E_(157), 795);
         chalk(E_(0), 365, E_(52), 365), chalk(E_(0), 635, E_(52), 635), chalk(E_(52), 365, E_(52), 635);
-        static const int16_t arc[7][2] = { { 157, 386 }, { 171, 405 }, { 185, 432 }, { 197, 500 }, { 185, 568 }, { 171, 595 }, { 157, 614 } };
-        for (int i = 0; i < 6; i++)
-            chalk(E_(arc[i][0]), arc[i][1], E_(arc[i + 1][0]), arc[i + 1][1]);
         seen(E_(110) * 16, 8000, u, &sx, &sy), fill(ox + sx / 16 - 1, oy + sy / 16 - 1, 3, 3, GREY4);
         int ax, ay, bx, by, out = e ? 1 : -1, H = 20 * u;       /* the goal: net, posts and bar */
         seen(E_(0) * 16, 446 * 16, u, &ax, &ay), seen(E_(0) * 16, 554 * 16, u, &bx, &by);
@@ -924,6 +948,14 @@ static void man_at(int x, int y, int u, const struct spot *p, struct kit k, int 
             if (i >= cx0 && i < cx1 && y - u + j >= cy0 && y - u + j < cy1)
                 scr[y - u + j][i] = mix(scr[y - u + j][i], 0x04140a, 110);
     }
+    if (field.sky == SKY_NIGHT || field.sky == SKY_DAY)         /* by lamplight two more, and by day a long one */
+        for (int s = field.sky == SKY_DAY; s < 2; s++)
+            for (int j = 0; j < 7 * u; j++)
+                for (int i = 0; i < 4 * u - j * u / (4 * u); i++) {
+                    int a = x + (s ? 1 : -1) * (j * 3 / 2 + i - u), q = y - j / 3;
+                    if (a >= cx0 && a < cx1 && q >= cy0 && q < cy1 && w < 14)
+                        scr[q][a] = mix(scr[q][a], 0x04140a, field.sky == SKY_DAY ? 34 : 22);
+                }
     int trim = k.pattern == 3 ? kit(k.c2, 1) : kit(k.c1, 0);
     for (int j = 0; j < h + 2; j++)
         for (int i = 0; i < w + 2; i++) {
@@ -931,7 +963,7 @@ static void man_at(int x, int y, int u, const struct spot *p, struct kit k, int 
             switch (ch) {
             case 'h': c = hair; break;
             case 's': c = skin; break;
-            case 'l': c = trim; break;
+            case 'l': c = k.pattern == 1 && w < 14 ? kit((i & 1) == (k.c1 == 5) ? k.c1 : k.c2, 1) : trim; break;    /* so that stripes are seen for stripes */
             case 'b': c = kit(k.shorts, 1); break;
             case 'k': c = kit(k.socks ? k.socks - 1 : k.c1, 1); break;
             case 'o': c = INK; break;
@@ -941,8 +973,18 @@ static void man_at(int x, int y, int u, const struct spot *p, struct kit k, int 
                 break;
             }
             }
-            if (c) {
-                fill(X, Y, u, u, c);
+            if (c) {                    /* lit from the left: the edge that is away from it is darker */
+                uint32_t v = pal_[c];
+                bool edge = flip ? d[j][i - 1] != ch : d[j][i + 1] != ch;
+                if (edge && ch != 'o' && ch != 'k')
+                    v = mix(v, 0x101830, ch == 's' ? 60 : 78);
+                else if (ch == 'h' && d[j - 1][i] != 'h')
+                    v = mix(v, 0xffffff, 40);
+                else if (ch == 'c' && j == 5)
+                    v = mix(v, 0xffffff, 46);
+                if (ch == 'k' && d[j - 1][i] != 'k')
+                    v = pal_[kit(k.c2, 1)];
+                fade(X, Y, u, u, v, v);
                 continue;
             }
 #define SOLID(b, a) ((b) >= 0 && (b) < h + 2 && (a) >= 0 && (a) < w + 2 && d[b][a] > '.')
@@ -980,9 +1022,9 @@ static void draw_field(const struct play *g, int f, int u)      /* f of 256 of t
     if (ABS(a->bx - b->bx) > 1200)
         bx = b->bx, by = b->by, bz = b->bz;
     /* the camera: after the ball, and not in a hurry */
-    int w = ground_w(u), h = 171 * u;
+    int w = ground_w(u), h = DEPTH * u;
     seen(bx, lim(by, 0, 16000), u, &x, &y);
-    x = lim(x - PW * 8, 0, (w - PW) * 16), y = lim(y - 200 * 16, 0, (h - VIEW_H) * 16);
+    x = lim(x - PW * 8, 0, (w - PW) * 16), y = lim(y - 285 * 16, 0, (h - VIEW_H) * 16);
     static int last_u;
     if (!field.camera_set || last_u != u)
         field.camx = x, field.camy = y, field.camera_set = true, last_u = u;
@@ -1032,7 +1074,7 @@ static void draw_field(const struct play *g, int f, int u)      /* f of 256 of t
         seen(s->x, s->y, u, &x, &y);
         x += ox * 16, y += oy * 16;
         if (k == 2) {
-            man_at(x, y, u, s, (struct kit){ 0, 5, 6, 5, 0 }, SKIN2, i ? BROWN2 : GREY2, s->pose == P_CARD ? (field.fouled == 2 ? RED : GOLD) : s->pose == P_FLAG ? RED : 0);
+            man_at(x, y, u, s, (struct kit){ 0, 5, 4, 5, 0 }, SKIN2, i ? BROWN2 : GREY2, s->pose == P_CARD ? (field.fouled == 2 ? RED : GOLD) : s->pose == P_FLAG ? RED : 0);
             continue;
         }
         static const uint8_t hair[5] = { BROWN2, INK, BROWN, GOLD2, BROWN2 };
@@ -1076,10 +1118,10 @@ static void draw_field(const struct play *g, int f, int u)      /* f of 256 of t
             fill(sx, sy, 5, 3, i % 3 ? BROWN : PAPER), fill(sx + 2, sy - 1 + (field.frame / 4 & 2), 4, 2, i % 3 ? BROWN2 : PAPER2);
         }
     if (u == 3 && !field.replay) {      /* where everybody is */
-        int mw = 150, mh = 54, mx = PW / 2 - mw / 2, my = VIEW_Y + VIEW_H - mh - 8;
+        int mw = 150, mh = 58, mx = PW - mw - 10, my = VIEW_Y + VIEW_H - mh - 8;
         for (int j = my; j < my + mh; j++)
             for (int i = mx; i < mx + mw; i++)
-                scr[j][i] = i == mx || i == mx + mw - 1 || j == my || j == my + mh - 1 || i == PW / 2 ? mix(scr[j][i], 0xffffff, 120) : mix(scr[j][i], 0x04180c, 130);
+                scr[j][i] = i == mx || i == mx + mw - 1 || j == my || j == my + mh - 1 || i == mx + mw / 2 ? mix(scr[j][i], 0xffffff, 120) : mix(scr[j][i], 0x04180c, 130);
         for (int k = 0; k < 2; k++)
             for (int i = 0; i < 16; i++)
                 if (b->man[k][i].on)

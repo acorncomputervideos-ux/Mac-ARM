@@ -83,6 +83,7 @@ bool event_post(uint16_t what, uint32_t message)
 bool event_post_move(int dx, int dy) { return event_post(EV_MOUSE_MOVED, (uint16_t)dx | (uint32_t)(uint16_t)dy << 16); }
 void pointer_moved(int *dx, int *dy) { (void)dx; (void)dy; }        /* no speed-up: the test adds up counts */
 void pointer_unmoved(void) { }
+void pointer_led(int dx, int dy) { (void)dx; (void)dy; }
 
 void harness_fault(uint64_t kind, uint64_t esr, uint64_t elr, uint64_t far)
 {

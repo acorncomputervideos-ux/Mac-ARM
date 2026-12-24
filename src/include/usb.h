@@ -142,6 +142,14 @@ void hid_disconnect(struct usb_device *d);
 void hid_poll(void);                /* key repeat, mouse event coalescing */
 int  hid_keyboards(void);
 int  hid_mice(void);
+int  hid_char(uint8_t usage, uint8_t mods);   /* the U.S. character of a key, or -1 */
+
+/* Xbox controllers (xpad.c): no HID, a protocol of their own. */
+int  xpad_probe(struct usb_device *d, struct usb_interface *ifc);
+void xpad_disconnect(struct usb_device *d);
+void xpad_poll(void);
+struct pad_state;
+bool xpad_decode(bool one, const uint8_t *r, int n, struct pad_state *s);     /* into what was known before */
 
 /* Mass storage (msc.c): Bulk-Only Transport, SCSI transparent command set. */
 int  msc_probe(struct usb_device *d, struct usb_interface *ifc);

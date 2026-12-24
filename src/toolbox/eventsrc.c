@@ -59,6 +59,14 @@ static uint8_t mac_key(uint8_t usage)
     return usage < sizeof hid_mac ? hid_mac[usage] : 0x7f;
 }
 
+uint8_t hid_usage_of(uint8_t vk)
+{
+    for (unsigned u = 4; u < sizeof hid_mac; u++)
+        if (hid_mac[u] == vk)
+            return u > 4 && !vk ? 0 : (uint8_t)u;
+    return 0;
+}
+
 /* The key a US keyboard would have used for a character (serial input). */
 static uint8_t key_of_char(uint8_t c)
 {
@@ -232,16 +240,23 @@ static void serial_char(uint8_t c)
 static int live_x, live_y, screen_w, screen_h;
 static volatile int on_the_way;                 /* moves shown and not yet fed */
 
+void pointer_led(int dx, int dy)
+{
+    if (!screen_w)
+        return;
+    live_x = MAX(0, MIN(screen_w - 1, live_x + dx));
+    live_y = MAX(0, MIN(screen_h - 1, live_y + dy));
+    __atomic_add_fetch(&on_the_way, 1, __ATOMIC_SEQ_CST);
+    gfx_cursor_live(live_x, live_y);
+}
+
 void pointer_moved(int *dx, int *dy)
 {
     static struct accel hand;
     if (!screen_w)
         return;
     accel_move(&hand, timer_us(), *dx, *dy, dx, dy);
-    live_x = MAX(0, MIN(screen_w - 1, live_x + *dx));
-    live_y = MAX(0, MIN(screen_h - 1, live_y + *dy));
-    __atomic_add_fetch(&on_the_way, 1, __ATOMIC_SEQ_CST);
-    gfx_cursor_live(live_x, live_y);
+    pointer_led(*dx, *dy);
 }
 
 void pointer_unmoved(void)

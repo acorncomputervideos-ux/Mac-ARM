@@ -228,7 +228,9 @@ the SD card. There is no Linux underneath, and it is not SheepShaver.
 > New in 1.7: **Bluetooth**, for headphones and speakers: a driver for the
 > Pi 400's own chip, a stack and an encoder written for Ninefold, and a
 > control panel. Tested against another make of Bluetooth on a PC, not yet on
-> a real Pi ([docs/BLUETOOTH.md](docs/BLUETOOTH.md)). And **Flipside**, a
+> a real Pi ([docs/BLUETOOTH.md](docs/BLUETOOTH.md)). **Game controllers** by USB,
+> Xbox, PlayStation and ordinary ones, for every game and the desktop too
+> ([docs/CONTROLLERS.md](docs/CONTROLLERS.md)). And **Flipside**, a
 > program for Soulseek that shares nothing unless you say so, and is plain
 > about what the network can't keep secret ([docs/FLIPSIDE.md](docs/FLIPSIDE.md)).
 >

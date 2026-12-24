@@ -37,6 +37,10 @@ bool event_post_move(int dx, int dy);
  * pointer_unmoved: that made no event of its own. */
 void pointer_moved(int *dx, int *dy);
 void pointer_unmoved(void);
+/* The same for a game controller's stick, which has a pace of its own: not quickened. */
+void pointer_led(int dx, int dy);
+/* The HID usage of a Mac's virtual key code; 0: none. */
+uint8_t hid_usage_of(uint8_t vk);
 bool event_wait(struct event *e, uint64_t deadline_us);
 
 /* Character codes for non-printing keys (as on classic Mac keyboards). */

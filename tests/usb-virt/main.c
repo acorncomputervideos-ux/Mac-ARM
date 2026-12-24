@@ -6,6 +6,7 @@
 #include "timer.h"
 #include "usb.h"
 #include "blockdev.h"
+#include "gamepad.h"
 #include "drivers/xhci.h"
 
 #define ECAM     0x3f000000ul    /* virt, highmem=off */
@@ -102,6 +103,11 @@ int main(void)
         kprintf("xhci init failed\n");
         return 1;
     }
+    static struct pad_map map;                  /* A Space, B click, the pad WASD, the left stick the pointer; the second one's A is 2 */
+    map.act[0][PB_A] = 0x2c, map.act[0][PB_B] = PA_CLICK, map.act[0][PB_GUIDE] = 0x29, map.act[0][PB_LUP] = PA_POINTER;
+    map.act[0][PB_UP] = 0x1a, map.act[0][PB_DOWN] = 0x16, map.act[0][PB_LEFT] = 0x04, map.act[0][PB_RIGHT] = 0x07;
+    map.act[1][PB_A] = 0x1f;
+    gamepad_use(&map);
     usb_host_start(x);
     kprintf("USB-READY\n");
     for (;;) {

@@ -278,6 +278,8 @@ static int enumerate(struct usb_device *parent, int port, int speed, int root_po
             if (hid_probe(d, f))
                 kprintf("usb: %s if%d: HID subclass %d protocol %d: nothing Ninefold uses\n",
                         d->name, f->number, f->subclass, f->protocol);
+        } else if (f->cls == 0xff && !xpad_probe(d, f)) {
+            ;                                   /* an Xbox controller: xpad.c */
         } else {
             kprintf("usb: %s if%d: class 0x%02x: no driver yet\n", d->name, f->number, f->cls);
         }
@@ -305,6 +307,7 @@ static void remove_device(struct usb_device *d)
     d->gone = true;
     xhci_disable_device(hc, d);         /* first: it takes back the pipes' rings */
     hid_disconnect(d);
+    xpad_disconnect(d);
     msc_disconnect(d);
     for (int i = 0; i < ndevs; i++)
         if (devs[i] == d) {
@@ -375,6 +378,7 @@ void usb_host_poll(void)
     usb_lock();
     xhci_poll(hc);
     hid_poll();
+    xpad_poll();
     if (timer_us() >= next_scan) {
         scan_all();
         next_scan = timer_us() + RESCAN_US;

@@ -16,6 +16,7 @@
 #include "drivers/xhci.h"
 #include "events.h"
 #include "heap.h"
+#include "gamepad.h"
 #include "hidreport.h"
 #include "kprintf.h"
 #include "timer.h"
@@ -44,6 +45,9 @@ struct hid {
     uint64_t repeat_at;
     /* mouse */
     uint8_t buttons;
+    /* game controller */
+    int pad;                                    /* its number, or below 0 */
+    struct pad_raw raw;
 };
 
 static struct hid *hids[MAX_HID];
@@ -83,6 +87,8 @@ static int usage_char(uint8_t u, uint8_t mods, bool caps)
     default:   return -1;
     }
 }
+
+int hid_char(uint8_t usage, uint8_t mods) { return usage_char(usage, mods, false); }
 
 static bool in_report(const uint8_t *r, uint8_t u)
 {
@@ -178,6 +184,11 @@ static void mouse_report(struct hid *h, const uint8_t *r, int n)
 /* A report in the device's own form. */
 static void own_report(struct hid *h, const uint8_t *r, int n)
 {
+    if (h->pad >= 0) {
+        if (hid_pad_apply(h->own, r, n, &h->raw))
+            gamepad_input_raw(h->pad, &h->raw);
+        return;
+    }
     struct hid_seen s;
     hid_layout_apply(h->own, r, n, &s);
     moved(s.dx, s.dy);
@@ -223,7 +234,7 @@ static struct hid_layout *own_layout(struct usb_device *d, struct usb_interface 
     if (r > 0)
         hid_layout_read(l, b, r);
     kfree(b);
-    if (r <= 0 || !(l->mouse || l->keys)) {
+    if (r <= 0 || !(l->mouse || l->keys || l->pad)) {
         kfree(l);
         return NULL;
     }
@@ -265,6 +276,7 @@ int hid_probe(struct usb_device *d, struct usb_interface *f)
     }
     h->dev = d;
     h->iface = f->number;
+    h->pad = -1;
     h->own = own;
     h->keyboard = boot && f->protocol == 1;
     h->mouse = own ? own->mouse : !h->keyboard;
@@ -279,7 +291,14 @@ int hid_probe(struct usb_device *d, struct usb_interface *f)
     h->pipe.dev = d;
     h->pipe.complete = complete;
     h->pipe.ctx = h;
+    if (own && own->pad && (h->pad = gamepad_add(d->product, d->desc.idVendor, d->desc.idProduct, false, own->joystick)) < 0) {
+        r = h->pad;                             /* there are four already */
+        kfree(own);
+        kfree(h);
+        return r;
+    }
     if ((r = xhci_open_pipe(d->hc, &h->pipe, in)) || (r = xhci_submit(d->hc, &h->pipe))) {
+        gamepad_remove(h->pad);
         kfree(own);
         kfree(h);
         return r;
@@ -292,7 +311,7 @@ int hid_probe(struct usb_device *d, struct usb_interface *f)
     }
     hids[slot] = h;
     kprintf("hid: %s: %s ready (endpoint 0x%02x, every %d ms)\n", d->name,
-            h->keyboard ? "keyboard" : h->mouse ? "mouse" : "special keys", in->addr, in->interval);
+            h->keyboard ? "keyboard" : h->mouse ? "mouse" : h->pad >= 0 ? "game controller" : "special keys", in->addr, in->interval);
     if (h->mouse && own)
         for (int i = 0; i < own->n; i++)
             if (own->f[i].what == HF_WHEEL) {
@@ -310,6 +329,7 @@ void hid_disconnect(struct usb_device *d)
                 nkbd--;
             else if (hids[i]->mouse)
                 nmouse--;
+            gamepad_remove(hids[i]->pad);
             kfree(hids[i]->own);
             kfree(hids[i]);
             hids[i] = NULL;
@@ -319,6 +339,7 @@ void hid_disconnect(struct usb_device *d)
 void hid_poll(void)
 {
     uint64_t now = timer_us();
+    gamepad_tick(now);
     for (int i = 0; i < MAX_HID; i++) {
         struct hid *h = hids[i];
         if (!h || !h->keyboard)

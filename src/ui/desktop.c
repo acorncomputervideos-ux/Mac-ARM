@@ -60,6 +60,7 @@
 #include "storage.h"
 #include "settings.h"
 #include "sdhci.h"
+#include "ui/padpanel.h"
 #include "ui/wm.h"
 #include "ui/uidraw.h"
 #include "vfs.h"
@@ -115,9 +116,9 @@ static bool desk_clicked;
 enum { MENU_APPLE = 128, MENU_FILE, MENU_EDIT, MENU_VIEW, MENU_SPECIAL, MENU_HELP };
 enum { I_BALLOONS = 1 };                        /* Help menu */
 enum { MENU_LABEL = 134, I_LABEL_NONE = 1, I_LABEL_FIRST = 3 };   /* Label (0.72): item - 2 = colour */
-enum { I_ABOUT = 1, I_APPEARANCE = 3, I_BLUETOOTH = 4, I_DATETIME = 5, I_DESKSET = 6, I_KEYBOARD = 7, I_LAUNCHER = 8,
-       I_NETWORK = 9, I_SAVER = 10, I_SHARING = 11, I_UPDATE = 12, I_SOUND = 13, I_WIFI = 14,
-       I_CHOOSER = 16, I_FORCE = 17 };
+enum { I_ABOUT = 1, I_APPEARANCE = 3, I_BLUETOOTH = 4, I_PADS = 5, I_DATETIME = 6, I_DESKSET = 7, I_KEYBOARD = 8, I_LAUNCHER = 9,
+       I_NETWORK = 10, I_SAVER = 11, I_SHARING = 12, I_UPDATE = 13, I_SOUND = 14, I_WIFI = 15,
+       I_CHOOSER = 17, I_FORCE = 18 };
 enum { I_NEW_FOLDER = 1, I_OPEN = 2, I_OPEN_VOLUME = 3, I_GET_INFO = 5, I_DUPLICATE = 6, I_MAKE_ALIAS = 7,
        I_FIND = 9, I_FIND_AGAIN = 10, I_MOVE_TO_BIN = 12, I_PUT_AWAY = 13, I_CLOSE = 15 };
 enum { I_AS_ICONS = 1, I_AS_LIST = 2, I_BY_NAME = 4, I_BY_KIND = 7, I_CLEAN_UP = 9, I_PEEK = 10 };
@@ -824,6 +825,7 @@ static void draw_content(int kind, rect_t r)
     case WIN_NETWORK: netpanel_draw(r); break;
     case WIN_WIFI: wifipanel_draw(r); break;
     case WIN_BLUETOOTH: btpanel_draw(r); break;
+    case WIN_PADS: padpanel_draw(r); break;
     case WIN_SHARING: sharepanel_draw(r); break;
     case WIN_LAUNCHER: launcher_draw(r); break;
     case WIN_CHOOSER: chooser_draw(r); break;
@@ -1077,6 +1079,8 @@ static void close_window(WindowPtr w)
     }
     if (kind == WIN_TEXT || kind == WIN_PICTURE)
         viewer_close();
+    if (kind == WIN_PADS)
+        padpanel_shut();
     if (kind == WIN_FILES && files_renaming())
         with_files_port(files_rename_end, true);     /* closing keeps the new name, as the Finder does */
     HideWindow(w);
@@ -2284,7 +2288,7 @@ static void do_command(int32_t choice)
             forcequit_opening();
         if (item == I_UPDATE)
             updatepanel_opening();
-        open_kind(item == I_BLUETOOTH ? WIN_BLUETOOTH : item == I_FORCE ? WIN_FORCE : item == I_UPDATE ? WIN_UPDATE : item == I_SAVER ? WIN_SAVER : item == I_DESKSET ? WIN_DESKSET : item == I_KEYBOARD ? WIN_KEYBOARD
+        open_kind(item == I_PADS ? WIN_PADS : item == I_BLUETOOTH ? WIN_BLUETOOTH : item == I_FORCE ? WIN_FORCE : item == I_UPDATE ? WIN_UPDATE : item == I_SAVER ? WIN_SAVER : item == I_DESKSET ? WIN_DESKSET : item == I_KEYBOARD ? WIN_KEYBOARD
                   : item == I_DATETIME ? WIN_DATETIME : item == I_APPEARANCE ? WIN_APPEARANCE
                   : item == I_SOUND ? WIN_SOUND : item == I_NETWORK ? WIN_NETWORK
                   : item == I_WIFI ? WIN_WIFI : item == I_SHARING ? WIN_SHARING : item == I_LAUNCHER ? WIN_LAUNCHER
@@ -2720,6 +2724,20 @@ static void content_click(WindowPtr w, Point p, uint32_t when)
         if (sharepanel_click(r, p.h, p.v))
             refresh(WIN_SHARING);
         break;
+    case WIN_PADS: {
+        const char *items[24];
+        rect_t b;
+        int now, n = padpanel_popup(r, p.h, p.v, items, &b, &now);
+        if (n) {
+            int32_t got = PopUpMenuSelect(pop_menu(items, n, now + 1), (int16_t)(b.y + gp.v - p.v), (int16_t)(b.x + gp.h - p.h), (int16_t)MAX(now + 1, 1));
+            if (got & 0xffff)
+                padpanel_chose((got & 0xffff) - 1);
+            refresh(WIN_PADS);
+        } else if (padpanel_click(r, p.h, p.v)) {
+            refresh(WIN_PADS);
+        }
+        break;
+    }
     case WIN_BLUETOOTH: {
         static uint32_t before;
         uint32_t t = TickCount();
@@ -4010,6 +4028,11 @@ static void do_key(const EventRecord *e)
             refresh(WIN_NETWORK);
         return;
     }
+    if (kind == WIN_PADS) {
+        if (padpanel_key((uint8_t)c, (uint8_t)(e->message >> 8)))
+            refresh(WIN_PADS);
+        return;
+    }
     if (kind == WIN_BLUETOOTH) {
         if (btpanel_key((uint8_t)c))
             refresh(WIN_BLUETOOTH);
@@ -4214,6 +4237,7 @@ static const char *const win_help[WIN_LAST + 1] = {
     [WIN_SOUND] = "Sound: choose the alert sound and the volume.",
     [WIN_NETWORK] = "Network: how this computer connects to a network.",
     [WIN_SHARING] = "Sharing: let other computers and phones in the house fetch and send files with a web browser.",
+    [WIN_PADS] = "Controllers: what a game controller's buttons and sticks do, in each program.",
     [WIN_BLUETOOTH] = "Bluetooth: send this computer's sound to wireless headphones or a speaker.",
     [WIN_WIFI] = "Wi-Fi: choose a wireless network to join.",
     [WIN_LAUNCHER] = "Launcher: click a button once to open its item. Add aliases to the Launcher Items folder to add buttons.",
@@ -4362,6 +4386,9 @@ static void repaint_part(rect_t r)              /* of the desktop, where it show
 
 static void idle(void)
 {
+    padpanel_idle();
+    if (wins[WIN_PADS] && padpanel_changed())
+        refresh(WIN_PADS);
     saver_idle();
     if (appearance_living() && !mm_bar_hidden())
         living_idle(repaint_part);

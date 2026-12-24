@@ -1,4 +1,5 @@
 Bluetooth: Ninefold's sound on wireless headphones and speakers. Choose Bluetooth in the Apple menu; the first time it fetches the chip's firmware
 Their volume buttons work, and they are remembered for the next time
+Game controllers: plug in an Xbox, PlayStation or ordinary USB one and play. Controllers, in the Apple menu, changes what each button does
 Flipside, a new program for Soulseek: search, fetch, and share only what you choose
 From 1.6: drag a window's corner to make it another size, and Command-F for games on the whole screen

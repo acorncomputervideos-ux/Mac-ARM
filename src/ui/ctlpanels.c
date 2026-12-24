@@ -65,7 +65,7 @@ static void default_status(char *out, size_t n)
         ksnprintf(out, n, v->writable ? "Changes are saved on %s." : "%s is locked, so changes last until you restart.", v->name);
 }
 
-static void status_bar(rect_t c, const char *msg, bool err)
+void panel_status(rect_t c, const char *msg, bool err)
 {
     ui_fill(R(c.x, c.y + c.h - 20, c.w, 20), C_PLAT_LT);
     ui_hline(c.x, c.y + c.h - 20, c.w, C_PLAT_DK);
@@ -197,7 +197,7 @@ void kbdpanel_draw(rect_t r)
         ui_vline(cx + 1, f.y + 4, 16, C_BLACK);     /* the insertion point */
     if (!kb_status[0])
         default_status(kb_status, sizeof kb_status);
-    status_bar(c, kb_status, kb_err);
+    panel_status(c, kb_status, kb_err);
 }
 
 bool kbdpanel_choose(const char *layout)
@@ -380,7 +380,7 @@ void datepanel_draw(rect_t r)
         ui_button_off(ask_button(c), "Set Now");
     if (!dt_status[0])
         default_status(dt_status, sizeof dt_status);
-    status_bar(c, dt_status, dt_err);
+    panel_status(c, dt_status, dt_err);
 }
 
 static void begin_edit(void)
@@ -578,7 +578,7 @@ static void radio(int x, int y, const char *label, bool on, bool enabled)
 }
 
 /* A horizontal slider: a track with a knob; value 0..100. */
-static void slider(rect_t s, int value, bool enabled)
+void panel_slider(rect_t s, int value, bool enabled)
 {
     int ty = s.y + s.h / 2 - 2;
     if (ROUNDED) {
@@ -601,7 +601,7 @@ static void slider(rect_t s, int value, bool enabled)
     ui_bevel(R(k.x + 1, k.y + 1, k.w - 2, k.h - 2), C_WHITE, C_PLAT_DK);
 }
 
-static int slider_value(rect_t s, int x)
+int panel_slider_value(rect_t s, int x)
 {
     int v = (x - s.x - 5) * 100 / (s.w - 11);
     return v < 0 ? 0 : v > 100 ? 100 : v;
@@ -680,7 +680,7 @@ void appearpanel_draw(rect_t r)
     checkbox(sm.x, sm.y, "Smooth text", fm_smooth_text);
     if (!ap_status[0])
         default_status(ap_status, sizeof ap_status);
-    status_bar(c, ap_status, ap_err);
+    panel_status(c, ap_status, ap_err);
 }
 
 rect_t appearpanel_font_rect(rect_t r) { return ap_font(window_content(r)); }
@@ -848,7 +848,7 @@ void soundpanel_draw(rect_t r)
         char t[48];
         ksnprintf(t, sizeof t, "%s: %d%%", label[i], val[i]);
         ui_text(s.x - 6, s.y - 20, t, C_BLACK);
-        slider(s, val[i], i == 0 || st);
+        panel_slider(s, val[i], i == 0 || st);
     }
     rect_t k = sn_check(c);
     checkbox(k.x, k.y, "Play alert sounds", st != 0);
@@ -861,7 +861,7 @@ void soundpanel_draw(rect_t r)
                     c.w - 40, C_SHADOW);
     if (!sn_status[0])
         default_status(sn_status, sizeof sn_status);
-    status_bar(c, sn_status, sn_err);
+    panel_status(c, sn_status, sn_err);
 }
 
 bool soundpanel_click(rect_t r, int x, int y)
@@ -880,7 +880,7 @@ bool soundpanel_click(rect_t r, int x, int y)
     for (int i = 0; i < 2; i++) {
         rect_t s = sn_slider(c, i);
         if (rect_contains(R(s.x - 4, s.y - 2, s.w + 8, s.h + 4), x, y)) {
-            int32_t v = pct_vol(slider_value(s, x));
+            int32_t v = pct_vol(panel_slider_value(s, x));
             if (i == 0)
                 SetDefaultOutputVolume(v);
             else
@@ -1045,7 +1045,7 @@ void netpanel_draw(rect_t r)
         ui_button_off(nw_apply(c), "Apply");
     if (!nw_status[0])
         default_status(nw_status, sizeof nw_status);
-    status_bar(c, nw_status, nw_err);
+    panel_status(c, nw_status, nw_err);
 }
 
 static void nw_apply_now(void)
@@ -1393,9 +1393,9 @@ void wifipanel_draw(rect_t r)
     if (wf.state == WIFI_FAILED && wf.failure[0] && !wf_err) {
         ksnprintf(t, sizeof t, "%s.", wf.failure);
         t[0] = (char)(t[0] >= 'a' && t[0] <= 'z' ? t[0] - 32 : t[0]);
-        status_bar(c, t, true);
+        panel_status(c, t, true);
     } else {
-        status_bar(c, wf_status, wf_err);
+        panel_status(c, wf_status, wf_err);
     }
 }
 
@@ -1688,12 +1688,12 @@ void btpanel_draw(rect_t r)
         ui_button_off(bp_drop(c), "Forget");
     bool bad = up && bp.state == BT_IDLE && bp.note[0];
     if (btfirm_text()[0] && (wants || btfirm_busy())) {
-        status_bar(c, btfirm_text(), btfirm_failed());
+        panel_status(c, btfirm_text(), btfirm_failed());
     } else if (bad) {
         ksnprintf(t, sizeof t, "%s: %s.", bp.peer_name[0] ? bp.peer_name : "The device", bp.note);
-        status_bar(c, t, true);
+        panel_status(c, t, true);
     } else {
-        status_bar(c, bp_status[0] ? bp_status : "Hold the button on the headphones or speaker until its light flashes: that is pairing mode.", bp_err);
+        panel_status(c, bp_status[0] ? bp_status : "Hold the button on the headphones or speaker until its light flashes: that is pairing mode.", bp_err);
     }
     ksnprintf(bp_told, sizeof bp_told, "%s", btfirm_text());
 }
@@ -1862,7 +1862,7 @@ void chooser_draw(rect_t r)
          "Programs print to PDF files. Page Setup chooses the paper for each document.", C_SHADOW);
     if (!ch_status[0])
         default_status(ch_status, sizeof ch_status);
-    status_bar(c, ch_status, ch_err);
+    panel_status(c, ch_status, ch_err);
 }
 
 bool chooser_click(rect_t r, int x, int y)
@@ -1951,7 +1951,7 @@ void sharepanel_draw(rect_t r)
     }
     if (!sh_status[0])
         ksnprintf(sh_status, sizeof sh_status, "Only computers on this network can connect. Nothing can be deleted from there.");
-    status_bar(c, sh_status, sh_err);
+    panel_status(c, sh_status, sh_err);
 }
 
 static bool sh_new_password(void)

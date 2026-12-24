@@ -20,7 +20,7 @@ enum win_kind { WIN_NONE, WIN_ABOUT, WIN_HELP, WIN_VOLUME, WIN_CPU, WIN_DEMO,
                 WIN_FILES, WIN_TEXT, WIN_PICTURE, WIN_DESKSET, WIN_QD,
                 WIN_KEYBOARD, WIN_DATETIME, WIN_APPEARANCE, WIN_SOUND, WIN_NETWORK,
                 WIN_WIFI, WIN_LAUNCHER, WIN_CHOOSER, WIN_DRAWER, WIN_SHARING, WIN_FORCE,
-                WIN_UPDATE, WIN_SAVER, WIN_BLUETOOTH, WIN_LAST = WIN_BLUETOOTH };
+                WIN_UPDATE, WIN_SAVER, WIN_BLUETOOTH, WIN_PADS, WIN_LAST = WIN_PADS };
 
 /* Erase a window's content area to white (the title is the Window
  * Manager's: see SetWTitle). */
@@ -228,6 +228,10 @@ void netpanel_set_manual(bool on);
 bool netpanel_click(rect_t r, int x, int y);         /* true: redraw */
 bool netpanel_key(uint8_t ch);                       /* true: redraw */
 bool netpanel_changed(void);                         /* what it shows changed */
+/* What the control panels share. */
+void panel_slider(rect_t s, int value, bool enabled);        /* value 0 to 100 */
+int panel_slider_value(rect_t s, int x);
+void panel_status(rect_t c, const char *msg, bool err);      /* the line at the foot */
 void btpanel_draw(rect_t r);
 bool btpanel_click(rect_t r, int x, int y, bool twice);
 bool btpanel_key(uint8_t ch);

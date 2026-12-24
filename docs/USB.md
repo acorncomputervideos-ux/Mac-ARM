@@ -132,7 +132,9 @@ controller, a hub, a keyboard behind the hub and a mouse. `run.py` types
 keys, moves and clicks the mouse and unplugs and replugs both devices
 through the QEMU monitor, then checks the events. It also plugs in a USB
 stick (at SuperSpeed and at full speed behind the hub), reads, writes and
-reads back, pulls it out mid-use, and plugs it in write-protected.
+reads back, pulls it out mid-use, and plugs it in write-protected. Three
+pretend game controllers ([CONTROLLERS.md](CONTROLLERS.md)) come and go through
+QEMU's `usb-redir`.
 
 What this does **not** cover:
 

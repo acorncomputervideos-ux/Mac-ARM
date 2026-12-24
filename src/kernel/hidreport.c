@@ -1,9 +1,10 @@
 /* HID report descriptors: see hidreport.h. Written from the HID 1.11
  * specification and the HID Usage Tables. */
 #include "hidreport.h"
+#include "gamepad.h"
 #include "kprintf.h"
 
-struct globals { uint32_t page, id, size, count; int32_t lmin, lmax; };
+struct globals { uint32_t page, id, size, count; int32_t lmin, lmax; uint32_t lmaxu; };
 
 int hid_key_of(uint32_t page, uint32_t usage)
 {
@@ -28,7 +29,35 @@ static void add(struct hid_layout *l, struct hid_field f)
         l->mouse = true;
     if (f.what == HF_KEY || f.what == HF_KEYS)
         l->keys = true;
+    if (f.what == HF_PAD_BUTTON || f.what == HF_AXIS)
+        l->pad = true;
     l->f[l->n++] = f;
+}
+
+/* What a usage is on a game controller, in f. */
+static bool pad_field(struct hid_field *f, uint32_t page, uint32_t w, const struct globals *g)
+{
+    /* an unsigned axis whose top was written in too few bytes: 25 FF for 255 */
+    int32_t top = g->lmin >= 0 && g->lmax < g->lmin ? (int32_t)g->lmaxu : g->lmax;
+    f->least = g->lmin;
+    f->usage = (uint32_t)top;
+    if (page == 9 && w >= 1 && w <= 32) {
+        f->what = HF_PAD_BUTTON, f->arg = (uint8_t)w;
+    } else if (page == 1 && w >= 0x90 && w <= 0x93) {
+        static const uint8_t bit[4] = { PH_UP, PH_DOWN, PH_RIGHT, PH_LEFT };
+        f->what = HF_HAT_BIT, f->arg = bit[w - 0x90];
+    } else if (top <= g->lmin) {
+        return false;
+    } else if (page == 1 && w >= 0x30 && w <= 0x35) {
+        f->what = HF_AXIS, f->arg = (uint8_t)(w - 0x30);
+    } else if (page == 2 && (w == 0xc4 || w == 0xc5)) {     /* accelerator, brake */
+        f->what = HF_AXIS, f->arg = w == 0xc4 ? 7 : 6;
+    } else if (page == 1 && w == 0x39) {
+        f->what = HF_HAT;
+    } else {
+        return false;
+    }
+    return true;
 }
 
 void hid_layout_read(struct hid_layout *l, const uint8_t *d, int len)
@@ -40,7 +69,8 @@ void hid_layout_read(struct hid_layout *l, const uint8_t *d, int len)
     bool range = false;
     uint32_t bits[16] = { 0 };                  /* how long each report is so far */
     uint8_t idof[16] = { 0 };
-    int nrep = 1, rep = 0;
+    int nrep = 1, rep = 0, inside = 0;
+    bool pad = false;                           /* inside a game controller's collection */
 
     memset(l, 0, sizeof *l);
     for (int i = 0; i < len;) {
@@ -64,7 +94,7 @@ void hid_layout_read(struct hid_layout *l, const uint8_t *d, int len)
         /* globals */
         case 0x04: g.page = u & 0xffff; break;
         case 0x14: g.lmin = s; break;
-        case 0x24: g.lmax = s; break;
+        case 0x24: g.lmax = s; g.lmaxu = u; break;
         case 0x74: g.size = u; break;
         case 0x94: g.count = u; break;
         case 0x84:
@@ -139,6 +169,11 @@ void hid_layout_read(struct hid_layout *l, const uint8_t *d, int len)
                             break;
                         uint32_t page = use >> 16, w = use & 0xffff;
                         struct hid_field one = f;
+                        if (pad) {
+                            if (!relative && pad_field(&one, page, w, &g))
+                                add(l, one);
+                            continue;
+                        }
                         if (page == 9 && w >= 1 && w <= 3)
                             one.what = HF_BUTTON, one.arg = (uint8_t)w;
                         else if (page == 1 && relative && w >= 0x30 && w <= 0x31)
@@ -154,8 +189,21 @@ void hid_layout_read(struct hid_layout *l, const uint8_t *d, int len)
                 }
             }
             bits[rep] += g.size * g.count;
-            /* fall through */
-        case 0x90: case 0xb0: case 0xa0: case 0xc0:     /* Output, Feature, Collection, End */
+            goto done;
+        case 0xa0:
+            if (!inside++) {
+                uint32_t what = nu ? usages[0] : 0;
+                pad = what == 0x10004 || what == 0x10005 || what == 0x10008;    /* joystick, gamepad, one with many axes */
+                if (what == 0x10004)
+                    l->joystick = true;
+            }
+            goto done;
+        case 0xc0:
+            if (inside && !--inside)
+                pad = false;
+            goto done;
+        done:
+        case 0x90: case 0xb0:                /* Output, Feature */
             nu = 0;
             range = false;
             umin = umax = 0;
@@ -219,4 +267,46 @@ void hid_layout_apply(const struct hid_layout *l, const uint8_t *r, int len, str
             break;
         }
     }
+}
+
+bool hid_pad_apply(const struct hid_layout *l, const uint8_t *r, int len, struct pad_raw *p)
+{
+    uint8_t id = 0;
+    bool any = false;
+    if (l->ids) {
+        if (len < 1)
+            return false;
+        id = *r++;
+        len--;
+    }
+    for (int i = 0; i < l->n; i++) {
+        const struct hid_field *f = &l->f[i];
+        if (f->id != id || f->bit + f->size > len * 8)
+            continue;
+        uint32_t u = take(r, len, f->bit, f->size);
+        int64_t v = f->least < 0 ? sign(u, f->size) : (int64_t)u, top = (int32_t)f->usage;
+        switch (f->what) {
+        case HF_PAD_BUTTON:
+            p->buttons = (p->buttons & ~(1u << (f->arg - 1))) | (uint32_t)(u != 0) << (f->arg - 1);
+            break;
+        case HF_AXIS:
+            v = MIN(MAX(v, f->least), top);
+            p->axis[f->arg] = (int32_t)((2 * v - f->least - top) * 32767 / (top - f->least));
+            p->axes |= (uint8_t)(1 << f->arg);
+            break;
+        case HF_HAT: {
+            static const uint8_t way[8] = { PH_UP, PH_UP | PH_RIGHT, PH_RIGHT, PH_RIGHT | PH_DOWN, PH_DOWN, PH_DOWN | PH_LEFT, PH_LEFT, PH_LEFT | PH_UP };
+            int64_t at = v - f->least, places = top - f->least + 1;
+            p->hat = v < f->least || v > top ? 0 : places == 4 ? way[at * 2] : at < 8 ? way[at] : 0;     /* outside its ends: let go */
+            break;
+        }
+        case HF_HAT_BIT:
+            p->hat = (uint8_t)(u ? p->hat | f->arg : p->hat & ~f->arg);
+            break;
+        default:
+            continue;
+        }
+        any = true;
+    }
+    return any;
 }

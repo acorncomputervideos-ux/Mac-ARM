@@ -206,7 +206,7 @@ $(BUILD)/kernel8.img: $(BUILD)/kernel8.elf
 # USB stack test: the real xHCI/USB/HID code on QEMU's "virt" machine with
 # an emulated xHCI controller, hub, keyboard and mouse (needs qemu).
 USBT_SRCS := tests/usb-virt/start.S tests/usb-virt/hal.c tests/usb-virt/main.c \
-             src/drivers/xhci.c src/kernel/usb.c src/kernel/hid.c src/kernel/hidreport.c src/kernel/msc.c src/kernel/kprintf.c
+             src/drivers/xhci.c src/kernel/usb.c src/kernel/hid.c src/kernel/hidreport.c src/kernel/gamepad.c src/kernel/xpad.c src/kernel/msc.c src/kernel/kprintf.c
 $(BUILD)/usb-virt/usbtest.elf: $(USBT_SRCS) tests/usb-virt/link.ld $(wildcard src/include/*.h) src/drivers/xhci.h
 	@mkdir -p $(@D)
 	$(CC) $(CFLAGS) -nostdlib -fuse-ld=lld -Wl,-T,tests/usb-virt/link.ld $(USBT_SRCS) -o $@
@@ -661,6 +661,8 @@ test: $(TEST_NEEDS)
 	@# Toolbox: Menu Manager (the shell's MENU/MBAR resources, MenuSelect tracking)
 	$(HOSTCC) -std=c11 -O1 -g -fsanitize=address,undefined -Wall -Wextra -Isrc/include tests/host/test_hidreport.c src/kernel/hidreport.c -o $(BUILD)/tests/test_hidreport
 	$(BUILD)/tests/test_hidreport
+	$(HOSTCC) -std=gnu11 -O1 -g -fsanitize=address,undefined -Wall -Wextra -ffunction-sections -Wl,--gc-sections -Isrc/include -Isrc tests/host/test_gamepad.c src/kernel/hidreport.c src/kernel/gamepad.c src/kernel/xpad.c -o $(BUILD)/tests/test_gamepad
+	$(BUILD)/tests/test_gamepad
 	$(HOSTCC) -std=gnu11 -O2 -Wall -Wextra -Isrc/include tests/host/test_timezone.c src/kernel/timezone.c -o $(BUILD)/tests/test_timezone
 	$(BUILD)/tests/test_timezone
 	$(HOSTCC) -std=c11 -O1 -Wall -Wextra -Isrc/include tests/host/test_accel.c -o $(BUILD)/tests/test_accel

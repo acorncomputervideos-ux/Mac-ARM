@@ -9,6 +9,7 @@ each block). Keys, mouse motion, clicks and hot-plugging are injected
 through the QEMU monitor; the harness prints each kernel event as
 "EV <what> <message>", which this script checks.
 """
+import pads
 import os, socket, subprocess, sys, tempfile, time
 
 EV_MOUSE_DOWN, EV_MOUSE_UP, EV_KEY_DOWN, EV_MOUSE_MOVED, EV_WHEEL = 1, 2, 3, 16, 18
@@ -150,6 +151,62 @@ def main():
         mark = len(log)
         hmp("sendkey z")
         check(chars(events(mark)) == "z", "new keyboard types")
+        # Game controllers: pretend ones, through QEMU's usb-redir
+        def plug(pad, port, ready):
+            mark = len(log)
+            hmp("chardev-add socket,id=c%s,host=127.0.0.1,port=%d" % (pad.port, pad.port), 0.2)
+            hmp("device_add usb-redir,bus=xhci.0,port=%s,chardev=c%s,id=p%s" % (port, pad.port, pad.port), 0.8)
+            wait(ready, 5)
+            check(ready in log[mark:], "%s: %s" % (pad.name, ready))
+            pad.listening.wait(3)
+        def says(pad, *reports):
+            mark = len(log)
+            for r in reports:
+                pad.input(bytes(r))
+                pump(0.15)
+            return events(mark)
+        rest = [1, 128, 128, 128, 128, 8] + [0] * 58
+        def sony(**k):
+            r = list(rest)
+            for at, v in k.items():
+                r[int(at[1:])] = v
+            return r
+        one = pads.sony()
+        plug(one, "1.4", "game controller ready")
+        ev = says(one, sony(_5=0x28), rest, sony(_5=0x48), rest, sony(_5=0), rest)
+        check(chars(ev) == " w", "a HID pad's A and direction pad type: %r" % chars(ev))
+        check([w for w, m in ev if w in (1, 2)] == [1, 2], "its B clicks")
+        ev = says(one, sony(_1=255), sony(_1=255), sony(_1=255), rest)
+        dx = sum(((m & 0xffff) ^ 0x8000) - 0x8000 for w, m in ev if w == EV_MOUSE_MOVED)
+        check(200 < dx < 1500, "its stick moves the pointer: %d" % dx)
+        two = pads.xbox360()
+        plug(two, "1.3", "Xbox 360 controller ready")
+        check((0xc1, 1, 0x100, 0) in two.asked, "the 360 pad was asked for its state")
+        still = [0, 20] + [0] * 18
+        ev = says(two, [0, 20, 0, 0x10] + [0] * 16, still)
+        check(chars(ev) == "2", "the second controller has the second player's keys: %r" % chars(ev))
+        mark = len(log)
+        says(one, sony(_5=0x28))
+        hmp("device_del p%s" % one.port, 1.0)
+        up = [m >> 8 & 255 for w, m in events(mark) if w == 4]
+        check(up == [0x2c], "unplugged with A held: the key is let go")
+        ev = says(two, [0, 20, 1, 0x10] + [0] * 16, still)
+        check(sorted(chars(ev)) == [" ", "w"], "and the other is the first now: %r" % chars(ev))
+        hmp("device_del p%s" % two.port, 0.8)
+        three = pads.XboxOne()
+        plug(three, "1.4", "Xbox One controller ready")
+        check(three.on and [d[0] for d in three.heard] == [5, 0x0a, 6] and [d[2] for d in three.heard] == [0, 1, 2], "the Xbox One pad was greeted: %r" % [d.hex() for d in three.heard])
+        idle = [0x20, 0, 1, 14] + [0] * 14
+        a = list(idle); a[4] = 0x10
+        ev = says(three, a, idle)
+        check(chars(ev) == " ", "its A: %r" % chars(ev))
+        ev = says(three, [7, 0x30, 0x21, 2, 1, 0x5b], [7, 0x30, 0x22, 2, 0, 0x5b])
+        check(chars(ev) == "\x1b" and [d.hex() for d in three.heard[3:]] == ["0120210900072002" + "00" * 5, "0120220900072002" + "00" * 5], "its guide button, and it was answered: %r" % [d.hex() for d in three.heard[3:]])
+        three.heard.clear()
+        says(three, [2, 0x20, 1, 0])
+        check([d[0] for d in three.heard] == [5, 0x0a, 6], "it woke and announced itself: greeted again")
+        hmp("device_del p%s" % three.port, 0.8)
+
         # USB stick: brought up, read (single blocks, a 300-block read in
         # three commands), written, unplugged, then plugged in write-protected.
         wait("MSC-WRITE", 10)

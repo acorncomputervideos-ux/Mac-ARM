@@ -67,6 +67,7 @@ with a path, sizes too large, a list of another kind);
 
 In the emulator, with the shelf in a folder on the card in place of the
 Internet (`-DSHOP_PRETEND`): getting, opening, updating, *Update All*, a
-damaged file, and no network. The downloading itself is the Web Browser's
-code. The whole way, from GitHub to a real Raspberry Pi 400, has not been
-tried yet.
+damaged file, and no network. On a PC, Ninefold's own TLS and HTTP code
+(`apps/browser/fetch.h`, `src/net/tls.c`) fetched the list, the icons and
+every package from GitHub itself, with GitHub's certificate checked. The
+two together, on a real Raspberry Pi 400, have not been tried yet.

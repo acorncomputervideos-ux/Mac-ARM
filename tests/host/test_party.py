@@ -251,7 +251,7 @@ if ng:
         out = run("\n".join(["net 0\t127.0.0.1:%d\tplain\tada\t-\t#boats\t-" % port, "wait You are in #boats", "net 1\t127.0.0.1:%d\tplain\tada\t-\t#boats\t-" % port,
                              "wait ada_ came in", "@0 #boats", "> hello, ada_", "wait <ada> hello, ada_", "> /topic Boats \x02and\x02 tea", "wait changed the topic to: Boats", "> /op ada_", "wait set +o ada_", "rest 300",
                              "people", "> /msg ada_ psst", "meet 1 ada", "@1 ada", "> /me nods", "wait <ada_> nods", "@1 #boats", "> /nick bert", "wait ada_ is now called bert", "> /whois ada", "wait ada\x02 is",
-                             "> /list", "rest 1500", "list", "> /ping ada", "wait answered in", "> /part so long", "wait bert left", "@0 #boats", "> /mode +i", "wait set +i", "@1 #boats",
+                             "> /list", "got 2", "list", "> /ping ada", "wait answered in", "> /part so long", "wait bert left", "@0 #boats", "> /mode +i", "wait set +i", "@1 #boats",
                              "> /join", "wait only for those who are invited", "@0 #boats", "> /invite bert", "wait invites you to #boats", "@1 #boats", "> /join", "rest 300", "show"]) + "\n")
         check("a real server", "NEVER" not in out and "NO SUCH" not in out, out)
         check("its people", "@ada @ada_" in out, out[:800])

@@ -219,6 +219,10 @@ the SD card. There is no Linux underneath, and it is not SheepShaver.
 > Since 0.71 a stress test opens all 14 bundled programs together and
 > quits them, round after round, checking that memory comes back
 > ([docs/COMPAT.md](docs/COMPAT.md#many-programs-at-once-the-stress-test)).
+> In the Corner Shop since: **Dunfermline Manager 3** and **Death Keeps Time 3**
+> (twelve short cases, an album of cards, cuttings and records, who is who, and a
+> cat to stroke; [docs/TESSEL.md](docs/TESSEL.md)).
+>
 > New in 1.4: the **Living Desktop**, flowing ribbons of colour painted
 > by the computer that go from sunrise to night with the real day and, if you name
 > your town, follow your weather, with rain on the glass. And **Edwin** the cat sleeps at night, bats

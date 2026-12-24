@@ -10,7 +10,7 @@ enum { SW = 320, SH = 200, RH = 144, NONE16 = 0xffff };
 enum { V_LOOK, V_TALK, V_TAKE, V_OPEN, V_USE, V_SHOW, V_WALK, V_WITH };
 enum { O_END, O_SAY, O_JMP, O_JZ, O_SET, O_CLEAR, O_GET, O_LOSE, O_NOTE, O_GOTO, O_CALL, O_ASK, O_WAIT, O_CARD, O_SOUND, O_MUSIC, O_HIDE, O_REACH, O_CREDITS, O_ALT, O_PAPER };
 enum { FACE_DOWN, FACE_UP, FACE_LEFT, FACE_RIGHT };
-enum { M_TITLE, M_ROOM, M_BOOK, M_CREDITS, M_BOARD, M_TITLES, M_PARLOUR };
+enum { M_TITLE, M_ROOM, M_BOOK, M_CREDITS, M_BOARD, M_TITLES, M_PARLOUR, M_ALBUM, M_SHORT, M_LOG };
 enum { W_NONE, W_IDLE, W_SAY, W_WAIT, W_ASK, W_CARD, W_OUT, W_IN };
 enum { WANT_NONE, WANT_NEW, WANT_RESUME, WANT_OPEN };   /* what the title asks its owner for */
 enum { FXFIRE, FXLAMP, FXPEND, FXSPARK, FXSPOT, FXTICK, FXWATER, FXSTEAM, FXMIST, FXBIGPEND, FXRED, FXMOTES, FXGEAR };
@@ -68,6 +68,24 @@ static struct {
     bool can_resume, moved, show_all;
     int speed;                          /* 0 slow, 1 normal, 2 quick */
 } P;
+
+/* what has been said lately, to be read again; and who has said anything in this case */
+enum { SAID = 128, MET = 448 };         /* MET: the bits of gm.once from there are not used by the questions (story.py sees to that) */
+static struct utter { const char *line; int sp; } said_[SAID];
+static int said_at, said_n;
+static void utter(int sp, const char *s)
+{
+    said_[said_at] = (struct utter){ s, sp }, said_at = (said_at + 1) & (SAID - 1), said_n += said_n < SAID;
+    if (sp > 0 && sp < 32)
+        gm.once[(MET + sp) >> 3] |= (uint8_t)(1 << (sp & 7));
+}
+static bool is_met(int sp) { return gm.once[(MET + sp) >> 3] >> (sp & 7) & 1; }
+#include "apps/tessel/people.h"
+
+static void draw_lying_card(void), draw_edwin(void), cat_enter(void), extras_tick(void), draw_toast(void), draw_short(void), draw_album(void), draw_log(void);
+static void short_open(void), album_open(void), short_click(int x, int y), album_click(int x, int y), log_click(int x, int y), extras_key(int c), stroke_cat(void), log_open(void), take_card(void);
+static bool on_card(int x, int y), on_cat(int x, int y);
+static bool cat_here(int *y);
 
 static int iabs(int v) { return v < 0 ? -v : v; }
 static int lim(int v, int lo, int hi) { return v < lo ? lo : v > hi ? hi : v; }
@@ -440,12 +458,14 @@ static void draw_room(void)
         if (R.prop[i].x == NONE16 && holds(R.prop[i].cond))
             sprite(n_pics + R.prop[i].id, 0, 0, 0, -1, false, 0);
     effects(false);
+    int cat_y = 0;
+    bool cat = cat_here(&cat_y) && P.mode == M_ROOM;
     /* everybody, from the back to the front */
     int done = -1;
     uint32_t drew[1] = { 0 };
     for (;;) {
         int best = -1, bz = 9999;
-        for (int i = 0; i < R.nwho + R.nprop + 1; i++) {
+        for (int i = 0; i < R.nwho + R.nprop + 1 + cat; i++) {
             int z;
             if (drew[0] >> i & 1)
                 continue;
@@ -453,8 +473,10 @@ static void draw_room(void)
                 z = shown(&R.who[i]) ? R.who[i].y : -1;
             else if (i < R.nwho + R.nprop)
                 z = R.prop[i - R.nwho].x != NONE16 && holds(R.prop[i - R.nwho].cond) ? R.prop[i - R.nwho].z : -1;
-            else
+            else if (i == R.nwho + R.nprop)
                 z = nohero() ? -1 : gm.y;
+            else
+                z = cat_y;
             if (z >= 0 && z < bz)
                 best = i, bz = z;
         }
@@ -471,11 +493,14 @@ static void draw_room(void)
                 sprite(n_pics + q->id, 0, 0, 0, q->z, false, 0);
             else
                 sprite(n_pics + q->id, 0, q->x - s16(s) - s16(s + 4) / 2, q->y - s16(s + 2) - s16(s + 6), q->z, false, 0);
-        } else {
+        } else if (best == R.nwho + R.nprop) {
             hero();
+        } else {
+            draw_edwin();
         }
     }
     (void)done;
+    draw_lying_card();
     effects(true);
     if (nohero())                       /* where one can go */
         for (int i = 0; i < R.nhot; i++) {
@@ -615,6 +640,7 @@ static void choose(int k)
     int i = P.opt[k], o = option(i, 2);
     if (o != NONE16)
         gm.once[o >> 3] |= (uint8_t)(1 << (o & 7));
+    utter(0, str(option(i, 0)));
     P.pc = option(i, 3);
     P.wait = W_NONE;
 }
@@ -632,6 +658,7 @@ static void script(void)                /* until it waits for something */
             break;
         case O_SAY:
             P.speaker = a, P.line = str(r16(p + 3)), P.say_page = 0, P.pc += 5, P.wait = W_SAY;
+            utter(a, P.line);
             fresh_page();
             break;
         case O_JMP: P.pc = a; break;
@@ -714,7 +741,7 @@ static uint32_t story_sum(void)         /* a game goes with the story it was beg
 }
 /* 1.0's story had the same places, things, notes and flags; its questions were numbered otherwise */
 #define OLD_STORY 0xb5948f34u
-static bool can_save(void) { return P.mode != M_TITLE && P.mode != M_TITLES && P.mode != M_CREDITS && P.mode != M_PARLOUR && P.wait == W_IDLE; }
+static bool can_save(void) { return P.mode != M_TITLE && P.mode != M_TITLES && P.mode != M_CREDITS && P.mode < M_PARLOUR && P.wait == W_IDLE; }
 static void game_seal(struct game *g) { *g = gm; g->magic = GAME_MAGIC; g->story = story_sum(); g->sum = game_sum(g); }
 static bool game_good(const struct game *g)
 {
@@ -738,7 +765,7 @@ static void play_resume(const struct game *g)   /* one that game_good has passed
         gm.story = story_sum();
     }
     int x = gm.x, y = gm.y, d = gm.dir;
-    P.mode = M_ROOM, P.reach = 0, P.scroll = 0;
+    P.mode = M_ROOM, P.reach = 0, P.scroll = 0, said_n = 0;
     enter_room(gm.room, x, y, d);
     P.wait = W_IN, P.timer = 6, P.pc = -1;
 }
@@ -747,7 +774,7 @@ static void play_new(void)
     uint8_t *p = (uint8_t *)&gm;
     for (uint32_t i = 0; i < sizeof gm; i++)
         p[i] = 0;
-    P.mode = M_ROOM, P.reach = 0, P.scroll = 0;
+    P.mode = M_ROOM, P.reach = 0, P.scroll = 0, said_n = 0;
     enter_room(0, NONE16, 0, 0);
     run(R.enter);
 }
@@ -831,6 +858,7 @@ static void play_tick(void)             /* twenty a second */
     P.t++;
     if (P.look)
         P.look--;
+    extras_tick();
     if (P.mode == M_CREDITS && ++P.credits > 2000)
         to_title();
     if (P.mode == M_TITLES)
@@ -862,6 +890,7 @@ static void play_tick(void)             /* twenty a second */
             enter_room(P.to_room, P.to_x, P.to_y, P.to_dir);
             P.wait = W_IN, P.timer = 6, P.pc = R.enter == NONE16 ? -1 : R.enter;
             P.moved = true;
+            cat_enter();
         }
         break;
     case W_IN:
@@ -912,6 +941,10 @@ static void sentence(char *d, int cap)
     int s = slot_at(P.mx, P.my), n = 0;
     const char *what = t.obj >= 0 ? t.name : s >= 0 ? item_name(gm.items[s]) : 0;
     d[0] = 0;
+    if (P.held < 0 && (on_card(P.mx, P.my) || on_cat(P.mx, P.my))) {
+        join(d, n, cap, on_card(P.mx, P.my) ? "Pick up a cigarette card" : "Stroke Edwin, who is passing");
+        return;
+    }
     if (P.held >= 0) {
         bool who = t.obj >= 0 && is_person(t.obj), show = who || P.verb == V_SHOW;
         n = join(d, n, cap, show ? "Show " : "Use ");
@@ -1116,6 +1149,7 @@ static void draw_card(void)
     }
 }
 
+static void small_picture(int obj, int x, int y);
 /* ---- the notebook ---- */
 static int book(bool draw)              /* returns how many pages it has */
 {
@@ -1157,6 +1191,22 @@ static int book(bool draw)              /* returns how many pages it has */
         HEAD("WHAT I KNOW")
     for (int i = 0; i < gm.nnotes; i++)
         SAY(str(r16(t_notes + 2 + gm.notes[i] * 2)), ink)
+    any = false;
+    for (int i = 1; i < 31; i++) {      /* everybody who has said anything in this case */
+        if (!is_met(i))
+            continue;
+        if (!any)
+            HEAD("WHO IS WHO")
+        any = true;
+        int h = para(0, 0, 108, who_lines[i], 0, false) + 13;
+        h = h < 28 ? 28 : h;
+        FLOW(h)
+        if (HERE) {
+            small_picture(r16(t_items) + i, COLX, y);
+            text(COLX + 26, y, speaker_name(i), 40, red, 1), para(COLX + 26, y + 10, 108, who_lines[i], ink, true);
+        }
+        y += h;
+    }
 #undef SAY
 #undef HEAD
 #undef COLX
@@ -1407,8 +1457,8 @@ static void play_release(int x, int y)  /* the string can be pulled across, too 
 }
 
 /* ---- the title and the end ---- */
-static const char *const title_words[4] = { "A New Case", "Go On", "Open a Case", "The Parlour Game" };
-static int title_at(int x, int y) { return y >= 178 && y < 195 && x >= 80 && x < 240 ? 3 : y >= 151 && y < 173 && x >= 12 && x < 312 && (x - 12) % 100 < 96 ? (x - 12) / 100 : -1; }
+static const char *const title_words[6] = { "A New Case", "Go On", "Open a Case", "Parlour Game", "Short Cases", "The Album" };
+static int title_at(int x, int y) { return y >= 178 && y < 195 && x >= 12 && x < 312 && (x - 12) % 100 < 96 ? 3 + (x - 12) / 100 : y >= 151 && y < 173 && x >= 12 && x < 312 && (x - 12) % 100 < 96 ? (x - 12) / 100 : -1; }
 static void draw_title(void)
 {
     picture(n_pics - 1);
@@ -1430,8 +1480,10 @@ static void draw_title(void)
         raised(12 + i * 100, 151, 96, 22, off ? 0x2c2430 : over == i ? 0x7c5038 : 0x4c3444, false);
         text(12 + i * 100 + 48 - text_w(title_words[i], 20) / 2, 157, title_words[i], 20, off ? 0x6c6068 : over == i ? 0xfff0c0 : 0xe0c890, 1);
     }
-    raised(80, 178, 160, 17, over == 3 ? 0x7c5038 : 0x3c3050, false);
-    text(160 - text_w(title_words[3], 20) / 2, 181, title_words[3], 20, over == 3 ? 0xfff0c0 : 0xd0c0e0, 1);
+    for (int i = 3; i < 6; i++) {
+        raised(12 + (i - 3) * 100, 178, 96, 17, over == i ? 0x7c5038 : 0x3c3050, false);
+        text(12 + (i - 3) * 100 + 48 - text_w(title_words[i], 20) / 2, 181, title_words[i], 20, over == i ? 0xfff0c0 : 0xd0c0e0, 1);
+    }
 }
 static const char *const credit_lines[] = {
     "DEATH KEEPS TIME", "", "A mystery for Ninefold", "", "", "with", "Anatole Tessel", "Miss Winifred Bell", "", "Inspector Grubb of the Yard", "Constable Wimple, now quite warm", "", "Stokes, who did not do it", "Lady Cordelia, who never looked",
@@ -1641,8 +1693,21 @@ static void draw_titles(void)
     old_film(256);
 }
 #include "apps/tessel/parlour.h"
-static void play_draw(void)
+#include "apps/tessel/extras.h"
+static bool cat_here(int *y) { *y = Cat.y; return Cat.here; }
+static void take_card(void)
 {
+    int c = card_here();
+    AL.cards |= 1u << c, X.toast = cards[c].name, X.toast_t = 110;
+    album_seal();
+    play_sound(7);
+}
+static void draw_all(void)
+{
+    if (P.mode >= M_ALBUM) {
+        P.mode == M_ALBUM ? draw_album() : P.mode == M_SHORT ? draw_short() : draw_log();
+        return;
+    }
     if (P.mode == M_PARLOUR) {
         draw_parlour();
         return;
@@ -1696,6 +1761,12 @@ static void play_draw(void)
         draw_ask();
 }
 
+static void play_draw(void)
+{
+    draw_all();
+    draw_toast();
+}
+
 /* ---- being told things ---- */
 static void play_skip(void)             /* the rest of what is being said */
 {
@@ -1736,12 +1807,18 @@ static void play_click(int x, int y, bool right, bool twice)
         int k = title_at(x, y);
         if (k == 3)
             play_sound(0), parlour_open();
+        else if (k > 3)
+            play_sound(0), k == 4 ? short_open() : album_open();
         else if (k >= 0 && !(k == 1 && !P.can_resume))
             play_sound(0), P.want = WANT_NEW + k;
         return;
     }
     if (P.mode == M_PARLOUR) {
         parlour_click(x, y);
+        return;
+    }
+    if (P.mode >= M_ALBUM) {
+        P.mode == M_ALBUM ? album_click(x, y) : P.mode == M_SHORT ? short_click(x, y) : log_click(x, y);
         return;
     }
     if (P.mode == M_BOOK) {
@@ -1815,6 +1892,16 @@ static void play_click(int x, int y, bool right, bool twice)
         }
         return;
     }
+    if (P.held < 0 && on_card(x, y)) {
+        take_card();
+        return;
+    }
+    if (P.held < 0 && on_cat(x, y)) {
+        P.verb = -1;
+        face(x, y);
+        stroke_cat();
+        return;
+    }
     struct target t = target_at(x, y);
     P.pend_verb = -1;
     if (t.obj < 0) {
@@ -1838,6 +1925,10 @@ static void play_key(int c)
 {
     if (P.mode == M_PARLOUR) {
         parlour_key(c);
+        return;
+    }
+    if (P.mode >= M_ALBUM) {
+        extras_key(c);
         return;
     }
     if (P.mode == M_TITLES)
@@ -1880,6 +1971,8 @@ static void play_key(int c)
         P.pages = book(false);
     } else if (c == 'b') {
         board_open();
+    } else if (c == 'r') {
+        log_open();
     } else if (c == 27) {
         P.verb = P.held = -1;
     } else if (c == 9) {

@@ -1,4 +1,4 @@
-# Death Keeps Time (0.993, voices 0.994, second edition 2.0, opening titles 2.1, parlour game 2.2)
+# Death Keeps Time (0.993, voices 0.994, second edition 2.0, opening titles 2.1, parlour game 2.2, third edition 3.0)
 
 London, a foggy night in 1926. Sir Hector Marchbanks has been shot in a locked
 study, a broken clock says when, and Mr. Anatole Tessel, who used to write
@@ -98,6 +98,25 @@ The others play by the clues they have seen and no more. They miss some
 (most in a Gentle Game). Freddie names nobody until she is sure; the other
 two take a chance between two names after the sixth round.
 
+### The third edition (3.0)
+
+The murder is as it was, and so are cases saved with any edition before. New,
+round about it (`extras.h`, `people.h`; original):
+
+- **The Short Cases**, on the title or in the Case menu: twelve small matters
+  (gin, a pie, a parrot's language), a few minutes each. Four people say what
+  they were doing; one of them has said what one of the four facts will not
+  allow. Click the person, then the fact. Three stars for doing it at once.
+- **The Album**, there too. *Cards*: 24 cigarette cards lie about London, one in
+  a place, and catch the light now and then. *Cuttings*: twenty things to be
+  proud of. *Records*: the ten tunes, on a gramophone. The album is the
+  player's own, and is kept from one case to the next.
+- **Who is who**: the notebook has a picture and a line for everybody who has
+  spoken in this case. (A case begun in an older edition learns them as they speak.)
+- **What Has Been Said** (R): the last 128 things said, to be read again.
+- **Edwin**, a black cat with a white spot, has business of his own in most
+  parts of London. He may be stroked.
+
 ## How it is made
 
 | File | |
@@ -109,6 +128,7 @@ two take a chance between two names after the sixth round.
 | `art.py` | packs the pictures: a palette for each, and for each dot how near it is |
 | `music.py` | ten tunes and the band that plays them |
 | `play.h` | the game, with nothing of the Toolbox in it |
+| `parlour.h`, `extras.h`, `people.h` | the board game; the short cases, the album and the cat; who is who |
 | `tessel.c` | the window, the menus, the files, and the music channel |
 
 `pin` gives a note its card on the board and `link` says which two go together.
@@ -136,6 +156,10 @@ The parlour game (`parlour.h`, its board `hall.py`) has a test of its own:
 against the truth), 240 games are played by a careful player through the
 clicks alone, kept games are damaged in every byte, and anything is pressed
 at any time.
+
+The short cases are each answered in all sixteen ways, of which one must be
+right; every card is found, every record played, the album damaged in every
+byte, and the cat followed about.
 
 `tests/host/test_tessel.c` plays the game to its end by trying every verb on
 every thing and person, in an order that differs with each game. It joins

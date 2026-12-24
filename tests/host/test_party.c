@@ -3,7 +3,8 @@
  * TLS (test_party.py runs it, with servers to talk to):
  *   test_party ROOTS NOW < script       lines: "net I HOST:PORT tls|plain NICK
  *       PASS JOIN RUN", "@I room" (go there), "> words" (type), "wait TEXT",
- *       "until STATE I", "meet I room" (until it is there), "ignore MASKS", "words W,W", "show", "people", "rest MS"
+ *       "until STATE I", "meet I room" (until it is there), "ignore MASKS", "words W,W", "show", "people", "got N" (until N
+ *       rooms are listed), "rest MS"
  *   test_party fuzz SEED                lines made of rubbish
  */
 #include <arpa/inet.h>
@@ -259,13 +260,13 @@ int main(int argc, char **argv)
                 here = ir_server(&ir_net[0]);
             if (r)
                 here = r;
-        } else if (!strncmp(l, "wait", 4) || !strncmp(l, "meet", 4) || !strncmp(l, "until", 5) || !strncmp(l, "rest", 4)) {
+        } else if (!strncmp(l, "wait", 4) || !strncmp(l, "meet", 4) || !strncmp(l, "until", 5) || !strncmp(l, "got ", 4) || !strncmp(l, "rest", 4)) {
             uint32_t t0 = real();
             bool ok = false, rest = l[0] == 'r';
             int ticks = rest ? atoi(a) * 60 / 1000 : 9 * 60;
             while (!ok && (int32_t)(real() - t0) < ticks) {
                 ir_step();
-                ok = !rest && (l[0] == 'w' ? said(a) : l[0] == 'm' ? ir_find(&ir_net[a[0] - '0'], a + 2) != NULL : ir_net[a[2] - '0'].state == a[0] - '0');
+                ok = !rest && (l[0] == 'w' ? said(a) : l[0] == 'm' ? ir_find(&ir_net[a[0] - '0'], a + 2) != NULL : l[0] == 'g' ? ir_listed >= atoi(a) : ir_net[a[2] - '0'].state == a[0] - '0');
                 usleep(300);
             }
             if (!rest)

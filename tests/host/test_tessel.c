@@ -182,6 +182,12 @@ static void shuffle(int *a, int n)
 static void search_room(void)           /* all there is to do in here */
 {
     int room = gm.room, objs[60], n = 0;
+    if (!nohero() && card_here() >= 0 && can_save()) {      /* the cards and the cat would take a press meant for something else */
+        const struct card *c = &cards[card_here()];
+        play_click(c->x + 2, c->y + 2, false, false);
+        CHECK(card_here() < 0, "the card in %s cannot be taken", str(R.name));
+    }
+    Cat.here = false;
     for (int pass = 0; pass < 2 && !credits_seen; pass++) {
         uint32_t was = mark();
         n = 0;
@@ -608,6 +614,164 @@ static void parlour_box(void)           /* out of the box and in again; and anyt
     }
     to_title();
 }
+/* ---- the third edition: the short cases, the album, what has been said, and the cat ---- */
+static void short_cases(void)
+{
+    to_title();
+    memset(&AL, 0, sizeof AL);
+    short_open();
+    for (int k = 0; k < SHORTS; k++) {
+        const struct small_case *c = &shorts[k];
+        CHECK(c->liar < 4 && c->breaks < 4 && c->room < r16(t_rooms), "case %d", k);
+        CHECK(text_w(c->name, 99) < 100, "%s is too long", c->name);
+        for (int i = 0; i < 4; i++) {
+            int at[24], len[24];
+            CHECK(text_w(c->fact[i], 99) < 300, "too long: %s", c->fact[i]);
+            CHECK(wrap(c->who[i].say, 250, at, len, 24) <= 4 && c->who[i].sp > 0 && c->who[i].sp < 30, "too long: %s", c->who[i].say);
+            for (int j = 0; j < i; j++)
+                CHECK(c->who[i].sp != c->who[j].sp, "twice in %s", c->name);
+        }
+        int at[24], len[24];
+        CHECK(wrap(c->intro, 262, at, len, 24) <= 8 && wrap(c->truth, 262, at, len, 24) <= 8, "%s: %d, %d lines", c->name, wrap(c->intro, 262, at, len, 24), wrap(c->truth, 262, at, len, 24));
+        for (int tries = 0; tries < 2; tries++) {       /* first every wrong answer, and then the right one at once */
+            CHECK(X.phase == SH_LIST && P.mode == M_SHORT, "not at the list");
+            play_draw(), play_click(30 + k / 6 * 136, 62 + k % 6 * 17, false, false);
+            CHECK(X.phase == SH_INTRO && X.no == k, "case %d does not open", k);
+            play_draw(), play_click(100, 100, false, false);
+            play_click(20, 150, false, false);
+            CHECK(X.phase == SH_ROOM && !X.wrong, "a fact without a face");
+            for (int w = 0; w < 4 && !tries; w++)
+                for (int f = 0; f < 4; f++) {
+                    if (w == c->liar && f == c->breaks)
+                        continue;
+                    play_click(short_x(w), 110, false, false), play_tick(), play_draw();
+                    play_click(20, 150 + f * 10, false, false);
+                    CHECK(X.phase == SH_ROOM, "%s has two answers", c->name);
+                    play_draw();
+                }
+            play_key('1' + c->liar), play_click(20, 150 + c->breaks * 10, false, false);
+            CHECK(X.phase == SH_END && AL.stars[k] == (tries ? 3 : 1) && album_good(&AL), "%s is not solved", c->name);
+            play_draw(), play_click(5, 5, false, false);
+        }
+    }
+    for (int i = 0; i < 5000; i++)
+        play_tick();
+    CHECK(AL.cuttings >> 14 == 7, "no cuttings for the casebook (%x)", AL.cuttings);
+    play_key(27);
+    CHECK(P.mode == M_TITLE, "not back at the title");
+}
+static void the_album(void)
+{
+    static struct game was;
+    int strokes = 0;
+    play_new();
+    settle();
+    memset(&AL, 0, sizeof AL);
+    for (int i = 0; i < CARDS; i++) {
+        const struct card *c = &cards[i];
+        CHECK(c->x >= 2 && c->x < SW - 8 && c->y >= 2 && c->y < RH - 9 && c->cx + 32 <= SW && c->cy + 40 <= RH, "card %d", i);
+        CHECK(para(0, 0, 178, c->back, 0, false) <= 60 && text_w(c->name, 40) < 178, "too much on the back of %s", c->name);
+        for (int j = 0; j < i; j++)
+            CHECK(cards[j].room != c->room, "two cards in a room");
+        enter_room(c->room, NONE16, 0, 0), P.wait = W_IDLE, Cat.here = false;
+        CHECK(!nohero(), "a card on the map");
+        play_draw();
+        P.verb = P.held = -1;
+        play_click(c->x + 3, c->y + 3, false, false);
+        CHECK(AL.cards >> i & 1 && P.wait == W_IDLE && !P.walking && bits32(AL.cards) == i + 1, "card %d cannot be taken", i);
+        play_click(c->x + 3, c->y + 3, false, false);
+        settle();
+        P.mode = M_ROOM;
+        play_new(), settle();
+    }
+    was = gm;
+    album_open();
+    CHECK(!can_save(), "saved from the album");
+    for (int i = 0; i < CARDS; i++) {
+        P.mx = 12 + i % 8 * 38, P.my = 32 + i / 8 * 47;
+        play_draw(), play_click(P.mx, P.my, false, false), play_draw();
+        CHECK(X.big == i, "card %d does not open", i);
+        play_click(0, 0, false, false);
+    }
+    play_click(100, 12, false, false), play_draw();
+    CHECK(X.tab == 1, "no cuttings");
+    for (int i = 0; i < CUTTINGS; i++)
+        CHECK(text_w(cuttings[i].head, 60) < 144 && text_w(cuttings[i].how, 60) < 144, "too long: %s / %s", cuttings[i].head, cuttings[i].how);
+    play_click(180, 12, false, false);
+    for (int i = 1; i <= 10; i++) {
+        play_draw(), play_click(200, 35 + (i - 1) * 15, false, false), play_draw();
+        CHECK(music_now == i, "record %d plays %d", i, music_now);
+    }
+    play_click(290, 12, false, false);
+    CHECK(P.mode == M_ROOM && !memcmp(was.flags, gm.flags, sizeof gm.flags) && gm.room == was.room && music_now == R.music, "the case is not as it was");
+    for (int i = 0; i < 3000; i++)
+        play_tick();
+    CHECK(AL.cuttings >> 11 == (7u | 1u << 8), "cuttings for the cards and the records: %x", AL.cuttings);
+    for (int i = 0; i < (int)sizeof AL; i++) {
+        struct album b = AL;
+        ((uint8_t *)&b)[i] ^= 0x20;
+        CHECK(!album_good(&b), "a damaged album (%d)", i);
+    }
+    int seen = 0;                       /* he comes now and then, stays on the floor, and goes away again */
+    for (int r = 0; r < r16(t_rooms) * 12; r++) {
+        gm.ticks += 131;
+        enter_room(r % r16(t_rooms), NONE16, 0, 0), P.wait = W_IDLE, cat_enter();
+        CHECK(!Cat.here || !nohero(), "a cat on the map");
+        seen += Cat.here;
+        for (int t = 0; Cat.here; t++) {
+            CHECK(t < 6000, "he never goes");
+            CHECK(Cat.x > 0 && Cat.x < SW && Cat.y > 60 && Cat.y < RH + 2, "the cat is at %d,%d in %s", Cat.x, Cat.y, str(R.name));
+            play_tick();
+            if (t % 400 == 90) {
+                play_draw();
+                if (on_cat(Cat.x, Cat.y - 5) && !on_card(Cat.x, Cat.y - 5)) {
+                    play_click(Cat.x, Cat.y - 5, false, false);
+                    CHECK(P.wait == W_SAY, "he is not stroked");
+                    settle(), strokes++;
+                    CHECK(AL.strokes == strokes, "strokes");
+                }
+            }
+        }
+    }
+    CHECK(seen > 20 && strokes > 20, "he is hardly ever there (%d, %d)", seen, strokes);
+    printf("album: the cat came %d times and was stroked %d\n", seen, strokes);
+    play_key('r'), play_draw();
+    CHECK(P.mode == M_LOG && said_n > 0, "nothing was said");
+    for (int i = 0; i < 40; i++)
+        play_key(30), play_draw();
+    play_key(27);
+    CHECK(P.mode == M_ROOM, "not back");
+    for (int i = 1; i < 31; i++) {
+        CHECK(who_lines[i], "nobody knows speaker %d", i);
+        gm.once[(MET + i) >> 3] |= (uint8_t)(1 << (i & 7));
+    }
+    play_key('n');
+    for (int i = 0; i < 12; i++)
+        play_draw(), play_key(29);
+    play_key(27);
+    CHECK(P.mode == M_ROOM, "the notebook does not shut");
+}
+static void extras_mad(void)            /* anything pressed at any time in the new places */
+{
+    for (int i = 0; i < 20000; i++) {
+        if (i % 200 == 0)
+            P.mode = M_ROOM, play_new(), settle(), dice(3) == 0 ? log_open() : dice(2) ? album_open() : short_open();
+        if (P.mode == M_TITLES || P.mode == M_PARLOUR)
+            to_title();
+        if (dice(3))
+            play_click(dice(SW + 40) - 20, dice(SH + 40) - 20, dice(4) == 0, dice(6) == 0);
+        else
+            play_key(dice(128));
+        P.mx = dice(SW + 40) - 20, P.my = dice(SH + 40) - 20;
+        for (int n = dice(12); n; n--)
+            play_tick();
+        if (dice(20) == 0)
+            play_draw();
+        P.want = WANT_NONE;
+    }
+    AL.magic || (album_seal(), 1);
+    CHECK(album_good(&AL), "the album is spoilt");
+}
 int main(int argc, char **argv)
 {
     uint32_t sl, al;
@@ -618,6 +782,9 @@ int main(int argc, char **argv)
         deals();
         parlour_games(argc > 4 ? atoi(argv[4]) : 0, 120);
         parlour_box();
+        short_cases();
+        the_album();
+        extras_mad();
         puts("parlour: all checks passed");
         return 0;
     }

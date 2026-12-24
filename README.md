@@ -219,7 +219,9 @@ the SD card. There is no Linux underneath, and it is not SheepShaver.
 > Since 0.71 a stress test opens all 14 bundled programs together and
 > quits them, round after round, checking that memory comes back
 > ([docs/COMPAT.md](docs/COMPAT.md#many-programs-at-once-the-stress-test)).
-> In the Corner Shop since: **Dunfermline Manager 3** and **Death Keeps Time 3**
+> In the Corner Shop since: **Paper Round**, which brings the news from the papers
+> and websites you choose ([docs/PAPERROUND.md](docs/PAPERROUND.md)); **Night Fair 2**,
+> in the colours of a 16-bit arcade; **Dunfermline Manager 3**; and **Death Keeps Time 3**
 > (twelve short cases, an album of cards, cuttings and records, who is who, and a
 > cat to stroke; [docs/TESSEL.md](docs/TESSEL.md)).
 >

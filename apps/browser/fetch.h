@@ -35,6 +35,7 @@ struct fetch {
     /* its own */
     const char *accept;
     const char *post_type;              /* NULL: a form's */
+    const char *extra;                  /* more lines for the head, each with its CR LF, or NULL */
     int conn, redirects, req_n, req_sent, head_n;
     bool tls, is_post;
     uint32_t ip, since;
@@ -125,8 +126,8 @@ static void fetch_ask(struct fetch *f)
         cookies_for(&f->u, cross, fetch_now(), mine, sizeof mine);
     f->req_n = ksnprintf(f->req, sizeof f->req,
                          "%s %s HTTP/1.1\r\nHost: %s\r\nUser-Agent: " BROWSER_AGENT "\r\n"
-                         "Accept: %s\r\nAccept-Encoding: identity\r\nConnection: close\r\n%s%s%s%s%s%s%s%s%s\r\n%s",
-                         f->is_post ? "POST" : "GET", f->u.path, host, f->accept,
+                         "Accept: %s\r\nAccept-Encoding: identity\r\nConnection: close\r\n%s%s%s%s%s%s%s%s%s%s\r\n%s",
+                         f->is_post ? "POST" : "GET", f->u.path, host, f->accept, f->extra ? f->extra : "",
                          f->is_post ? "Content-Type: " : "", f->is_post ? f->post_type ? f->post_type : "application/x-www-form-urlencoded" : "",
                          f->is_post ? "\r\nContent-Length: " : "", len,
                          f->is_post ? "\r\n" : "", mine[0] ? "Cookie: " : "", mine, mine[0] ? "\r\n" : "",
@@ -153,7 +154,7 @@ static void fetch_ready(struct fetch *f, const char *url, const char *post, cons
     fetch_stop(f);
     ksnprintf(f->url, sizeof f->url, "%s", url);
     f->accept = accept;
-    f->post_type = NULL;
+    f->post_type = f->extra = NULL;
     f->part = f->fresh = false;
     f->from[0] = 0;
     f->redirects = 0;

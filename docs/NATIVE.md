@@ -700,3 +700,11 @@ shapes and reads outline fonts, `pdf.h` reads the file, `page.h` draws a page.
 
 Any native program can ask whether a word is spelt right, and for others like
 it: [SPELLING.md](SPELLING.md).
+
+## Paper Round (1.4)
+
+**Paper Round** (`apps/paperround`) reads the news: [PAPERROUND.md](PAPERROUND.md).
+It is an example of a program that borrows the Web Browser's engine to lay out
+pages in a window of its own, and that asks the browser to open an address: it
+writes a small page that sends its reader on (`<meta http-equiv="refresh">`)
+and opens it with `NFOpenInFinder`.

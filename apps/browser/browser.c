@@ -3905,8 +3905,11 @@ static OSErr do_open_docs(const AppleEvent *ev, AppleEvent *reply, int32_t refco
         AEKeyword k;
         DescType t;
         int32_t got;
-        if (AEGetNthPtr(&docs, 1, typeFSS, &k, &t, &spec, (int32_t)sizeof spec, &got) == noErr)
+        if (AEGetNthPtr(&docs, 1, typeFSS, &k, &t, &spec, (int32_t)sizeof spec, &got) == noErr) {
             open_spec(&spec, true);
+            if (doc.next[0])            /* a page by which another program asks for an address */
+                send_on();
+        }
     }
     AEDisposeDesc(&docs);
     return noErr;

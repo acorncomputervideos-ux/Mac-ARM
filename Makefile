@@ -67,6 +67,8 @@ $(eval $(call nf_app,Waddlers,apps/waddlers/waddlers.c,apps/waddlers/resources.p
 # programs built on apps/common (0.80)
 $(eval $(call nf_app,PartyLine,apps/partyline/partyline.c,apps/partyline/resources.py))
 $(BUILD)/apps/PartyLine.elf: apps/partyline/irc.h apps/letterbox/mime.h apps/common/edit.h apps/common/letters.h
+$(eval $(call nf_app,PaperRound,apps/paperround/paperround.c,apps/paperround/resources.py))
+$(BUILD)/apps/PaperRound.elf: apps/paperround/feed.h apps/common/app.h apps/common/canvas.h apps/common/letters.h apps/browser/core.c apps/browser/style.c apps/browser/cookies.c apps/browser/core.h apps/browser/fetch.h
 $(eval $(call nf_app,Chess,apps/chess/chess.c,apps/chess/resources.py))
 $(BUILD)/apps/Chess.elf: apps/chess/engine.h apps/chess/book.h apps/chess/pieces.h
 $(eval $(call nf_app,Paintbox,apps/paintbox/paintbox.c,apps/paintbox/resources.py))
@@ -123,6 +125,7 @@ TITLE_Dunfermline := Dunfermline Manager
 TITLE_Tessel := Death Keeps Time
 TITLE_PaperWings := Paper Wings
 TITLE_PartyLine := Party Line
+TITLE_PaperRound := Paper Round
 TITLE_CornerPocket := Corner Pocket
 TITLE_GreenBaize := Green Baize
 TITLE_CornerShop := Corner Shop
@@ -135,7 +138,7 @@ TITLE_TinCans := Tin Cans
 TEST_FOLDER := Applications/Test Programs
 folder = $(if $(filter $(R68_APPS) $(BUILD)/apps68k/Hello68k %/Hello68k %/Stuck,$(1)),$(TEST_FOLDER),Applications)
 title = $(or $(TITLE_$(notdir $(1))),$(notdir $(1)))
-COMMON_APPS := CornerShop PartyLine Magpie Tessel Dunfermline Nimby Oompah Galley Foolscap Ledger PaperWings Letterbox Chess Paintbox Patience Parrot Lightbox Daybook Gauges Stuck Unpacker NightFair NineGreens LostCluster TinCans Shoebox Tinker Installer
+COMMON_APPS := CornerShop PartyLine PaperRound Magpie Tessel Dunfermline Nimby Oompah Galley Foolscap Ledger PaperWings Letterbox Chess Paintbox Patience Parrot Lightbox Daybook Gauges Stuck Unpacker NightFair NineGreens LostCluster TinCans Shoebox Tinker Installer
 $(BUILD)/apps/Shoebox.elf: apps/shoebox/core.c apps/shoebox/core.h apps/shoebox/script.c apps/shoebox/art.h apps/common/words.h apps/common/edit.h
 $(BUILD)/apps/Daybook.elf: src/toolbox/agenda.h
 $(BUILD)/apps/LostCluster.elf: apps/lostcluster/story.h
@@ -551,6 +554,10 @@ test: $(TEST_NEEDS)
 	@# The browser's downloader against web servers, good and bad (AddressSanitizer + UBSan)
 	$(HOSTCC) -std=gnu11 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined -Isrc/include -Isrc -I. tests/host/test_fetch.c src/net/tls.c src/net/crypto.c src/net/roots.c -o $(BUILD)/tests/test_fetch
 	python3 tests/host/test_fetch.py $(BUILD)/tests/test_fetch
+	@# Paper Round's reader of feeds: good, odd, damaged and made of rubbish (AddressSanitizer + UBSan)
+	$(HOSTCC) -std=gnu11 -O1 -g -Wall -Wextra -Wno-unused-function -fsanitize=address,undefined -fno-sanitize-recover=undefined -I. tests/host/test_feed.c -o $(BUILD)/tests/test_feed
+	$(BUILD)/tests/test_feed
+	for i in 1 2 3; do $(BUILD)/tests/test_feed fuzz $$i || exit 1; done
 	@# Corner Shop's reader, on the real list and on damaged ones (AddressSanitizer + UBSan)
 	$(HOSTCC) -std=gnu11 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined -I. tests/host/test_shelf.c -o $(BUILD)/tests/test_shelf
 	$(BUILD)/tests/test_shelf tests/data/shelf.txt

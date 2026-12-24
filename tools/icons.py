@@ -1290,6 +1290,20 @@ def partyline_app():
     return c
 
 
+def paperround_app():
+    """Paper Round: a folded newspaper with a picture, in a red paper-boy's bag."""
+    c = Art()
+    c.poly([(5.4, 4.6), (22.6, 1.2), (27.4, 23.2), (9.8, 26.8)], lin_v(1, 27, WHITE, c8(232, 228, 214)), INK, w=1.0)
+    c.line([(8.2, 7.4), (21.8, 4.7)], c8(40, 40, 52), 2.0)
+    c.poly([(8.9, 10.6), (15.3, 9.3), (16.6, 15.4), (10.2, 16.7)], lin_v(9, 17, c8(130, 190, 250), c8(60, 120, 210)), c8(60, 64, 90), w=0.6)
+    for k in range(3):
+        c.line([(17.6 + k * 0.42, 9.0 + k * 2.1), (22.8 + k * 0.42, 7.9 + k * 2.1)], c8(120, 124, 140), 0.8)
+    c.rect(2.0, 16.4, 30.0, 30.8, lin_v(16, 31, c8(236, 84, 66), c8(168, 34, 30)), INK, r=3.0)
+    c.poly([(2.6, 17.0), (29.4, 17.0), (26.4, 24.0), (5.6, 24.0)], lin_v(17, 24, c8(250, 122, 98), c8(206, 58, 46)), INK, w=0.9)
+    c.rect(13.6, 21.8, 18.4, 26.2, lin_v(22, 26, c8(255, 226, 130), c8(220, 160, 40)), INK, r=1.0, w=0.8)
+    return c
+
+
 def parrot_app():
     """Parrot: a green parrot's head with an open beak, and sound coming
     out of it."""

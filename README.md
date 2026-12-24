@@ -210,11 +210,6 @@ the SD card. There is no Linux underneath, and it is not SheepShaver.
 > clippings or promised files there, and icons dragged from the Files
 > window can be dropped into programs' windows
 > ([docs/MAC68K.md](docs/MAC68K.md#drags-between-programs-and-with-the-finder-062)).
-> New in 1.5: **Christmas**. Snow falls behind the windows and settles on them,
-> fairy lights hang under the menu bar, and Edwin has a hat for it. It comes by
-> itself each December; Special > Snow and Lights is for the rest of the year.
-> And **Knick-Knacks**: a lava lamp, a snow globe and a ball cradle.
->
 > New in 0.72, the desktop gained the classic conveniences, in original
 > code and artwork: Apple menu items (Note Pad, Stickies, Calculator,
 > Scrapbook, Key Caps, Puzzle), Find and Make Alias, Labels, Cut/Copy/Paste
@@ -229,6 +224,12 @@ the SD card. There is no Linux underneath, and it is not SheepShaver.
 > in the colours of a 16-bit arcade; **Dunfermline Manager 4**, drawn again from the stand to the boots; and **Death Keeps Time 4**
 > (its people lit by the lamps of each room, a panel of lacquer and brass; twelve short cases, an album of cards, cuttings and records, who is who, and a
 > cat to stroke; [docs/TESSEL.md](docs/TESSEL.md)).
+>
+> New in 1.5: **Christmas**. Snow falls behind the windows and settles on them,
+> fairy lights hang under the menu bar, and Edwin has a hat for it. It comes by
+> itself each December; Special > Snow and Lights is for the rest of the year.
+> And **Knick-Knacks**: a lava lamp, a snow globe and a ball cradle; and
+> **Edwin's Night Out**, a platform game over the rooftops of London.
 >
 > New in 1.4: the **Living Desktop**, flowing ribbons of colour painted
 > by the computer that go from sunrise to night with the real day and, if you name

@@ -620,6 +620,24 @@ hand their speed on, so as many fly off as were let go: drag one, or press 1 to
 4. Dim the Lights leaves the room to the lamp. `toys.h` moves them,
 `shelf.h` draws them, and `tests/host/test_knickknacks.c` plays with them.
 
+## Edwin's Night Out (1.5)
+
+**Edwin's Night Out** (`apps/nightout`) is a platform game: a magpie has
+Edwin's bell, and he goes after it over the rooftops, the market, the river,
+the snow and up the great clock, fifteen levels in all. The arrows (or WASD)
+prowl and climb, Space jumps (longer is higher), X or Shift pounces, on the
+ground or in the air; Down and Space drops through a plank. Washing lines and
+awnings are springs, loose slates fall, dogs see stars when landed on, and
+hedgehogs are for jumping over. Three bells are hidden in each level.
+
+`play.h` is what happens, in whole numbers and with no pictures: one moment
+of a level is a small `struct world`, so `tests/host/test_nightout.c` can keep
+tens of thousands of them and find its own way through every level, to each
+fish and bell, without losing a life. `levels.py` builds the levels a house at
+a time, `art.py` draws everything (and writes `art.gen.h`), `music.py` has the
+seven tunes, `draw.h` puts the 384 x 240 screen together and `night.h` goes
+from the title to the last bell. All of it is original.
+
 ## Paper Wings (0.92)
 
 **Paper Wings** (`apps/paperwings`) is a game in three dimensions: a paper

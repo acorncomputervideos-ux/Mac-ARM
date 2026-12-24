@@ -192,6 +192,18 @@ static Rect content(WindowPtr w) { Rect r; wm_content_rect(w, &r); return r; }
 WindowPtr test_owned[3];
 int owner_of_test(WindowPtr w) { return w == test_owned[1] ? 2 : w == test_owned[0] || w == test_owned[2] ? 1 : 0; }
 
+static const uint8_t *outline_under;
+static int outline_calls, outline_n, outline_most, outline_drawn;
+static bool fake_outline(const Rect *r, int n)
+{
+    (void)r;
+    outline_calls++;
+    outline_n = n;
+    outline_most = MAX(outline_most, n);
+    outline_drawn += memcmp(outline_under, G(screen), SW * SH * 4) != 0;
+    return true;
+}
+
 int main(int argc, char **argv)
 {
     if (argc < 3) { printf("usage: test_windows ROM.rsrc System.rsrc\n"); return 2; }
@@ -300,6 +312,23 @@ int main(int argc, char **argv)
     Rect na = content(a);
     CHECK(na.left == ac.left + 40 && na.top == ac.top + 30, "dragged by 40,30: now %d,%d", na.left - ac.left, na.top - ac.top);
     CHECK(model("DragWindow"), "drag");
+
+    /* the same with the outline shown above the picture (1.3.1): nothing of it is ever drawn there */
+    static uint8_t was[SW * SH * 4];
+    ac = content(a);
+    start = (Point){ (int16_t)(ac.top - 10), (int16_t)(ac.left + 80) };
+    em_input_mouse_to(start.h, start.v);
+    em_input_button(true, 0);
+    GetNextEvent(mDownMask, &e);
+    memcpy(was, G(screen), sizeof was);
+    outline_under = was;
+    wm_hooks.outline = fake_outline;
+    run((struct step[]){ { MOVE, start.h - 20, start.v - 10 }, { MOVE, start.h - 40, start.v - 30 }, { UP, start.h - 40, start.v - 30 } }, 3);
+    int32_t off = DragGrayRgn(rd32(a + wStrucRgn), start, &lim, &lim, 0);
+    CHECK((int16_t)(off & 0xffff) == -40 && off >> 16 == -30, "dragged by %d,%d", (int16_t)(off & 0xffff), off >> 16);
+    CHECK(outline_calls >= 6 && !outline_n && !outline_drawn, "%d outlines, %d boxes left, drawn into the picture %d times", outline_calls, outline_n, outline_drawn);
+    CHECK(outline_most >= 4 && !memcmp(was, G(screen), sizeof was), "the picture is as it was (%d boxes)", outline_most);
+    wm_hooks.outline = NULL;
 
     /* TrackGoAway: release inside, then outside */
     na = content(a);

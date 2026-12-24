@@ -81,6 +81,7 @@ int32_t DragGrayRgn(RgnHandle r, Point start, const Rect *limit, const Rect *slo
  * true to do it (it may redraw anything). */
 extern int wm_outlining;                /* >0: an outline is being dragged */
 extern bool (*wm_drag_spring)(Point mouse, bool act);
+void wm_outline_gone(void);              /* the program that dragged one is no more */
 void wm_xor_outline(RgnHandle r);           /* a gray outline (global), XORed: twice takes it away */
 int32_t GrowWindow(WindowPtr w, Point start, const Rect *sizeRect);   /* height << 16 | width, or 0 */
 bool TrackGoAway(WindowPtr w, Point p);
@@ -128,6 +129,11 @@ struct wm_hooks {
     /* Windows may have moved, come or gone. Set: soft shadows are drawn by
      * the one who set it, and windows have none of their own (1.3). */
     void (*arranged)(void);
+    /* The gray outline that is dragged about: n thin boxes on the screen,
+     * shown above everything until the next call; 0: none. false: too many.
+     * Without this it is drawn into the picture, and a program that draws
+     * there meanwhile leaves bits of it behind (until 1.3.1). */
+    bool (*outline)(const Rect *r, int n);
 };
 extern struct wm_hooks wm_hooks;
 

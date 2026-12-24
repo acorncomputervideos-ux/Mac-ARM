@@ -912,6 +912,7 @@ static void close_menu(bool unhilite)
         hilited = 0;
     }
     open.index = -1;
+    open.item = 0;                          /* or the next click in an empty part of the bar chose it again (until 1.3.1) */
 }
 
 static void set_item(int item)
@@ -1044,6 +1045,7 @@ static int32_t menu_select(Point start)
     HiliteMenu(0);
     SetPort(menu_port());
     open.index = -1;
+    open.item = 0;
     int t = title_at(start);
     if (t >= 0)
         open_menu(t);

@@ -4466,6 +4466,17 @@ static void qd_dirty(int16_t top, int16_t left, int16_t bottom, int16_t right)
     gfx_mark_dirty(R(left, top, right - left, bottom - top));
 }
 
+/* The Window Manager's gray outline: above everything (gfx.c). */
+static bool show_outline(const Rect *r, int n)
+{
+    static rect_t b[512];
+    if (n > 512)
+        return false;
+    for (int i = 0; i < n; i++)
+        b[i] = R(r[i].left, r[i].top, r[i].right - r[i].left, r[i].bottom - r[i].top);
+    return gfx_outline_set(b, n);
+}
+
 /* ---- Public ------------------------------------------------------------ */
 /* QuickDraw, the ROM's resources and its fonts: early, so the start-up
  * screen can write with the System font while the SD card is read. */
@@ -4499,6 +4510,7 @@ static bool start_toolbox(void)
     mm_hooks.draw_app_icon = draw_app_icon;
     mm_hooks.right_margin = (int16_t)(136 + (eyes_on() ? EYES_W : 0));      /* the clock and the eyes */
     wm_hooks.paint_desk = paint_desk;
+    wm_hooks.outline = show_outline;
     zoom_init();
     menulayer_init();
     shadows_init();

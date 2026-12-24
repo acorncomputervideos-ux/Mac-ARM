@@ -336,6 +336,37 @@ static void line_shadows(int x0, int x1, int y)
             line[x - x0] = darker(line[x - x0], m[x]);
 }
 
+#define OUTLINES 512
+static rect_t outlines[OUTLINES];
+static int noutlines;
+bool gfx_outline_set(const rect_t *r, int n)
+{
+    if (n > OUTLINES || !screen.mac_order)
+        return false;
+    for (int i = 0; i < noutlines; i++)
+        gfx_mark_dirty(outlines[i]);
+    bool had = present_lock();                  /* (the pointer's thread) */
+    for (int i = 0; i < n; i++)
+        outlines[i] = r[i];
+    noutlines = n;
+    present_unlock(had);
+    for (int i = 0; i < n; i++)
+        gfx_mark_dirty(r[i]);
+    return true;
+}
+
+static void line_outlines(int x0, int x1, int y)
+{
+    for (int i = 0; i < noutlines; i++) {
+        const rect_t *r = &outlines[i];
+        if (y < r->y || y >= r->y + r->h)
+            continue;
+        for (int x = MAX(x0, r->x), e = MIN(x1, r->x + r->w); x < e; x++)
+            if (!((x + y) & 1))
+                line[x - x0] ^= 0xffffff;
+    }
+}
+
 static void line_out(uint32_t *to, int n)
 {
     int i = 0;
@@ -403,6 +434,7 @@ static void present(bool drawn)
             for (int k = 0; k < NOV; k++)
                 if (over[k])
                     line_over(overlays[k].px, overlays[k].maxw, overlays[k].r, x0, x1, y);
+            line_outlines(x0, x1, y);
             if (cur_on && cr.w)
                 line_over(busy.on ? busy.px : cur_px, CUR_MAX, cr, x0, x1, y);
             line_out(&fb.pixels[y * fstride + x0], x1 - x0);

@@ -92,6 +92,10 @@ void gfx_overlay_set(const uint32_t *px, int w, int h, int x, int y);
  * of 255 each pixel is darkened as it is shown; in row y nothing is outside
  * lo[y]..hi[y]. NULL: none. The caller keeps it, and marks what changes. */
 void gfx_shadows_set(const uint8_t *map, const int16_t *lo, const int16_t *hi);
+/* The gray outline of what is being dragged (1.3.1): n boxes, copied, in
+ * which every other pixel is turned round as it is shown; 0: none.
+ * false: there are too many, and nothing is shown. */
+bool gfx_outline_set(const rect_t *r, int n);
 void gfx_shadows_show(bool on);          /* off while something else has the whole screen */
 /* An open menu: px (r.w x r.h, not copied) lies between those two until it is set to NULL (0.994). */
 void gfx_menu_set(uint32_t *px, rect_t r);

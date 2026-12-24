@@ -234,6 +234,13 @@ int main(int argc, char **argv)
     HiliteMenu(0);
     CHECK(same_as(snap), "screen restored after the menu closes");
 
+    /* a click in an empty part of the bar chooses nothing: not the last item again (until 1.3.1) */
+    em_input_mouse_to(500, 8);
+    em_input_button(true, 0);
+    GetNextEvent(everyEvent, &e);
+    run((struct step[]){ { UP, 500, 8 } }, 1);
+    CHECK(MenuSelect(e.where) == 0 && same_as(snap), "an empty part of the bar");
+
     /* in a layer: what a program draws under the menu stays */
     mm_hooks.layer = fake_layer;
     em_input_mouse_to(fx, 8);

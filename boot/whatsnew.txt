@@ -1,5 +1,3 @@
-A smooth new look: Glass, in Appearance (Apple menu), with coloured gel, fine stripes, round corners and soft shadows
-Graphite, Sage, Ocean, Midnight and five more themes have it too, in their own colours
-Deco, Neon, Walnut, Terrace, Blossom, Edwin, Frost and Christmas are tailored again to match
-Appearance shows a true picture of every theme
-Two new desktop pictures: Blue Current and Silver Current
+Fixed: a menu item could be left on the desktop, and be chosen again, by clicking an empty part of the menu bar
+Fixed: dotted lines left across a window when something was dragged over a program that plays music, such as Death Keeps Time
+From 1.3: Glass, a smooth new look, in Appearance (Apple menu), and every theme tailored to match

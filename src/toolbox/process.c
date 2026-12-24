@@ -710,6 +710,7 @@ static void reap(int p)
     wheel_ended(p);
     if (outliner == p) {                        /* it went while dragging */
         wm_outlining = 0;
+        wm_outline_gone();
         outliner = -1;
     }
     snd_owner_ended((uint32_t)p + 1);           /* its sounds stop before its heap goes */

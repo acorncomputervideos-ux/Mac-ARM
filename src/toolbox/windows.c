@@ -1359,12 +1359,51 @@ void ZoomWindow(WindowPtr w, int16_t part, bool front)
 }
 
 /* ---- tracking ---- */
+enum { MANY = 512 };
+static bool floating;                   /* one is shown above the windows (wm_hooks.outline) */
+
+static bool float_outline(RgnHandle edge)
+{
+    static Rect box[MANY];
+    if (floating) {                     /* the second time takes it away */
+        floating = false;
+        return wm_hooks.outline(NULL, 0);
+    }
+    struct nrgn e, g, both;
+    nr_init(&e); nr_init(&g); nr_init(&both);
+    nr_from_handle(&e, edge);
+    nr_from_handle(&g, gray);
+    nr_op(&e, &g, NR_SECT, &both);
+    int n = 0;
+    bool fits = true;
+    for (int i = 0; i < both.nb && fits; i++)
+        for (int k = 0; k < both.b[i].n && fits; k++) {
+            const struct nspan *s = &both.s[both.b[i].first + k];
+            fits = n < MANY;
+            if (fits)
+                box[n++] = (Rect){ (int16_t)both.b[i].top, (int16_t)s->l, (int16_t)both.b[i].bot, (int16_t)s->r };
+        }
+    nr_free(&e); nr_free(&g); nr_free(&both);
+    return fits && (floating = wm_hooks.outline(box, n));
+}
+
+void wm_outline_gone(void)
+{
+    if (floating)
+        wm_hooks.outline(NULL, 0);
+    floating = false;
+}
+
 static void xor_outline(RgnHandle r)
 {
     RgnHandle in = NewRgn();
     CopyRgn(r, in);
     InsetRgn(in, 1, 1);
     DiffRgn(r, in, in);
+    if (wm_hooks.outline && float_outline(in)) {
+        DisposeRgn(in);
+        return;
+    }
     PenMode(patXor);
     PenPat(&qdGray);
     color(0);

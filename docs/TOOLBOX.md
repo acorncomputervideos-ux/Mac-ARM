@@ -423,6 +423,12 @@ title) and pixel by pixel after `pdftoppm` renders it.
   Window Manager port. `windowDefProc` holds the procID. Any other
   definition ID uses a 68k 'WDEF' of that ID, through the 68k
   dispatcher (8f, [MAC68K.md](MAC68K.md#definition-procedures)).
+- **The dragged outline** (`DragGrayRgn`, `GrowWindow`, the Drag Manager's)
+  is shown above the picture as it goes to the display (1.3.1,
+  `wm_hooks.outline`, `gfx_outline_set`). Before, it was XORed into the
+  picture; programs that play sound go on running during a drag, and what
+  they painted over it left dots behind. A 'WDEF' that draws its own
+  (`wGrow`) still XORs, as does an outline of more than 512 boxes.
 - **Repainting** works the classic way: a window's visible region is the
   desktop minus the windows in front of it. When the order or position
   changes, each window repaints only the area it newly gained: its frame

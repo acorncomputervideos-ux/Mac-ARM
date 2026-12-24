@@ -1,5 +1,4 @@
-Fixed: folders can have labels, and labelled items keep their colour on the desktop
-Death Keeps Time 2.2: Midnight at Marrow Hall, a board game to play against Freddie, Inspector Grubb and Mrs. Lawes
-Fixed: the grey line across Death Keeps Time when somebody spoke, and the voices themselves
-About This Computer says who made it
-From 1.3: Glass, a smooth new look, in Appearance (Apple menu), and every theme tailored to match
+The Living Desktop: flowing ribbons of colour that change with the real day, from sunrise to night (Apple menu, Desktop Settings)
+Name your town there and it follows your weather too: rain runs down the screen, and snow falls
+Edwin sleeps at night, bats at the pointer, likes the window you are using, and brings you new mail: click him to read it
+From 1.3: Glass, a smooth new look, in Appearance (Apple menu)

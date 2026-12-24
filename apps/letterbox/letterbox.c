@@ -1372,6 +1372,20 @@ static void tick(void)
     uint32_t now = (uint32_t)(im.step * 7 + im.tag * 131 + im_heads * 1031 + im.now.kind * 17 + im.jobs * 5 + sm.step * 3 + im.in / 60000 * 65537 + im_folders * 11);
     if (now != before)
         before = now, app_dirty = true;
+    static uint32_t newest;                 /* the last letter seen in this folder: anything after it is new */
+    static int newest_in = -1;
+    if (im.step == IM_READY && !im_busy()) {
+        uint32_t last = 0;
+        int fresh = 0;
+        for (int i = 0; i < im_heads; i++) {
+            last = MAX(last, im_head[i].uid);
+            fresh += im_head[i].uid > newest && !im_head[i].seen;
+        }
+        if (newest_in == im.want && newest && fresh)
+            NFPostArrived((int16_t)MIN(fresh, 99));
+        newest = newest_in == im.want ? MAX(newest, last) : last;
+        newest_in = im.want;
+    }
     static int step;
     if (step != im.step) {
         step = im.step;

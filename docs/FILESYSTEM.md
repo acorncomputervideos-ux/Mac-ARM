@@ -527,7 +527,7 @@ comment. Comments and unknown keys are kept when Ninefold saves the file.
 |---|---|
 | `desktop.color` | `RRGGBB` hex, e.g. `6670b4` |
 | `desktop.picture` | path relative to `/boot` (`ninefold/Desktop Pictures/Ninefold.jpg`) or full (`/VOL/x.jpg`) |
-| `desktop.picture.mode` | `fill`, `tile`, `center` or `none` |
+| `desktop.picture.mode` | `fill`, `tile`, `center`, `none` or `living` ([DESKTOP.md](DESKTOP.md)) |
 
 *Fill* scales the picture (smoothly) to cover the whole screen, cropping
 what doesn't fit; a picture the size of the screen (1024×768) is shown

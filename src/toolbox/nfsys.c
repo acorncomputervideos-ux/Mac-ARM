@@ -476,6 +476,12 @@ OSErr NFMyFile(FSSpec *spec)
     const char *path = proc_path(proc_current());
     return path && *path ? NFPathToSpec(path, spec) : fnfErr;
 }
+void (*nf_post_hook)(int letters);              /* desktop.c */
+void NFPostArrived(int16_t letters)
+{
+    if (nf_post_hook && letters > 0)
+        nf_post_hook(letters);
+}
 void NFSystemVersion(char version[16]) { ksnprintf(version, 16, "%s", NINEFOLD_VERSION); }
 OSErr NFForceQuit(int16_t p) { return proc_force_quit(p) ? noErr : procNotFound; }
 bool NFNotResponding(int16_t p) { return proc_hung(p); }

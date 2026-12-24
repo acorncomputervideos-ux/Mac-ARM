@@ -20,6 +20,12 @@ Point em_mouse(void) { return mouse; }
 static bool hidden;
 bool mm_bar_hidden(void) { return hidden; }
 const char *settings_get(const char *k, const char *d) { (void)k; return d; }
+static uint32_t hour = 12;
+uint32_t clock_now(void) { return hour * 3600; }
+enum clock_state clock_state(void) { return CLOCK_SET; }
+int ksnprintf(char *b, size_t n, const char *f, ...) { __builtin_va_list a; __builtin_va_start(a, f); int r = vsnprintf(b, n, f, a); __builtin_va_end(a); return r; }
+static bool pressed;
+bool Button(void) { return pressed; }
 void settings_set(const char *k, const char *v) { (void)k, (void)v; }
 int settings_save(void) { return 0; }
 static int sounds[16];
@@ -58,7 +64,7 @@ static void windows(void)
 int main(void)
 {
     static const rect_t bin = { 958, 690, 32, 32 };
-    static int seen[E_COUNT], states[EAT + 1];
+    static int seen[E_COUNT], states[BAT + 1];
     screen.w = 1024, screen.h = 768;
     CHECK(PW <= 80 && PH <= 72, "more than gfx.c's PET_MAXW x PET_MAXH: %d x %d", PW, PH);
     for (int p = 0; p < E_COUNT; p++) {                 /* every picture: EH rows, EW wide, his colours, the white spot */
@@ -94,8 +100,13 @@ int main(void)
                 mouse = (Point){ (int16_t)(rand() % 768), (int16_t)(rand() % 1024) };
             if (i % 700 > 660)                          /* a hand, now and then */
                 mouse = (Point){ (int16_t)(pet.y / 16 - 20), (int16_t)(pet.x / 16 + (i & 1 ? 6 : -6)) };
+            if (i % 900 > 870)                          /* something dangled over him */
+                mouse = (Point){ (int16_t)(pet.y / 16 - 50), (int16_t)(pet.x / 16 + 30 + (i & 1 ? 4 : -4)) };
             if (i % 5000 == 4000)
                 pet_feed();
+            if (i % 7000 == 3000)
+                pet_post(1, "/Card/Letterbox");
+            hour = (uint32_t)(i / 1000);
             pet_idle(bin);
             int x = pet.x / 16, y = pet.y / 16;
             states[pet.st]++;
@@ -108,6 +119,8 @@ int main(void)
             still = ABS(x - lx) > 20 ? 0 : still + 1;
             if (!still)
                 lx = x;
+            if (hour >= 22 || hour < 6 || pet.st == NAP)
+                still = MIN(still, 5000);                /* asleep */
             CHECK(still < 6000, "life %d: hasn't moved for %d steps, state %d at %d", life, still, pet.st, x);
             if (still >= 6000)
                 still = 0;
@@ -115,7 +128,7 @@ int main(void)
         }
         CHECK(far1 - far0 > 500, "life %d: went from %d to %d only", life, far0, far1);
     }
-    for (int s = 0; s <= EAT; s++)
+    for (int s = 0; s <= BAT; s++)
         CHECK(states[s], "never in state %d", s);
     for (int p = 0; p < E_COUNT; p++)
         CHECK(seen[p], "picture %d never shown", p);
@@ -148,6 +161,24 @@ int main(void)
     pet.dir = -1, draw();
     for (int i = 0; i < PW * PH; i++)
         CHECK(shot[i] == right[i / PW * PW + PW - 1 - i % PW], "mirror at %d", i);
+    /* the post: he takes it to the front window, waits there, and a click on him opens it */
+    hour = 12;
+    win[0].vis = true, win[0].r = R(300, 300, 400, 300);
+    wr32(256 + wStrucRgn, 456), wr32(456, 460), wr16(462, 300), wr16(464, 300), wr16(466, 600), wr16(468, 700);
+    mouse = (Point){ 10, 10 };
+    char open[64];
+    pet.st = SIT, pet.left = 1, pet.x = 500 * 16, pet.y = 767 * 16;
+    pet_post(2, "/Card/Letterbox");
+    for (int i = 0; i < 400; i++)
+        now_us += 45001, pet_idle(bin);
+    CHECK(!pet_wants(open, sizeof open), "opened by itself");
+    CHECK(pet.y / 16 == 301 && pet.post, "with the post at %d, %d", pet.x / 16, pet.y / 16);
+    CHECK(shot[34 * PW + (pet.dir < 0 ? PW - 1 - 43 : 43)] >> 24, "no letter in his mouth");
+    wr16(462, 310), wr16(466, 610), now_us += 45001, pet_idle(bin);       /* the window is dragged a little */
+    CHECK(pet.y / 16 == 311 && pet.st != FALL, "did not ride: %d, state %d", pet.y / 16, pet.st);
+    mouse = (Point){ (int16_t)(pet.y / 16 - 20), (int16_t)(pet.x / 16) }, now_us += 45001, pet_idle(bin);
+    pressed = true, now_us += 45001, pet_idle(bin), pressed = false;
+    CHECK(pet_wants(open, sizeof open) && !strcmp(open, "/Card/Letterbox") && !pet.post && !pet_wants(open, sizeof open), "the click opened nothing");
     hidden = true, now_us += 45001, pet_idle(bin);
     CHECK(!on_show, "still there over a program with the whole screen");
     printf("pet: %d checks, %d failed\n", checks, bad);

@@ -173,7 +173,9 @@ bool appearance_set_picture(const char *path, const char **msg);
 #define DESKTOP_PICTURES "ninefold/Desktop Pictures"   /* on the boot volume */
 bool appearance_theme_picture(const char *name);  /* <DESKTOP_PICTURES>/<name>.jpg; true: changed */
 const char *appearance_picture(void);             /* the picture shown, or "" */
-#define PANEL_MODES 4                              /* none, tile, centre, fill */
+#define PANEL_MODES 5                              /* none, tile, centre, fill, living */
+bool appearance_living(void);                     /* the Living Desktop is on (1.4) */
+rect_t panel_weather_rect(rect_t r);              /* its Weather button */
 void panel_draw(rect_t r);
 bool panel_click(rect_t r, int x, int y);    /* true: desktop needs redraw */
 /* The picture-mode radio buttons (controls made by the shell). */

@@ -161,6 +161,23 @@ def sit(tail=0, eye="open", wash=0):
     return p
 
 
+def bat(n):                             # up on his haunches, a paw at something over him
+    p = Pose()
+    p.line("k", [(22, 40), (13, 41), (7, 38), (5, 32 + n * 2)], 4.0, 3.2)
+    p.ball("k", 26, 35, 10, 8.4)
+    p.ball("k", 31, 27, 7.6, 13, 6)
+    p.line("k", [(29, 41.7), (37, 41.7)], 3.4)
+    p.line("k", [(34, 26), (39, 31), (42, 29)], 5, 3.8)     # the other paw, held in front
+    a, b = ((47, 10), (43, 18)) if n == 0 else ((53, 20), (46, 22))
+    p.line("k", [(34, 23), b, a], 5.6, 4.2)
+    p.light()
+    p.line("d", [(21, 31), (19, 36), (23, 40)], 1.1, over="k")
+    p.ball("m", a[0], a[1] - 0.5, 1.2, 1.2, over="kdr")
+    side_head(p, 33, 11 + n, "wide")
+    p.ball("w", 32.5, 22.4, 3.3, 3.8, 0, over="kdr")
+    return p
+
+
 def stretch():
     p = Pose()
     p.line("k", [(16, 24), (10, 18), (9, 10), (13, 6)], 3.8, 3.0)
@@ -250,7 +267,7 @@ def eat(n):                             # at his fish: n bites gone
 
 POSES = [("WALK", [walk(n) for n in range(8)]), ("RUN", [walk(n, True) for n in range(8)]), ("SIT", [sit(0), sit(2)]), ("BLINK", [sit(0, "shut"), sit(2, "shut")]),
          ("HAPPY", [sit(0, "happy"), sit(2, "happy")]), ("WASH", [sit(0, "shut", 1), sit(0, "shut", 2)]), ("STRETCH", [stretch()]),
-         ("LEAP", [leap()]), ("DROP", [leap(True)]), ("NAP", [nap(0), nap(1)]), ("FLOP", [flop(0), flop(1)]), ("EAT", [eat(n) for n in range(4)])]
+         ("LEAP", [leap()]), ("DROP", [leap(True)]), ("NAP", [nap(0), nap(1)]), ("FLOP", [flop(0), flop(1)]), ("EAT", [eat(n) for n in range(4)]), ("BAT", [bat(0), bat(1)])]
 
 
 def pack(row):                          # "k5.3": runs, a letter and how many

@@ -526,6 +526,9 @@ test: $(TEST_NEEDS)
 	ASAN_OPTIONS=detect_leaks=0 $(BUILD)/tests/test_gfx
 	$(HOSTCC) -std=gnu11 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined -Isrc/include -Isrc tests/host/test_pet.c -o $(BUILD)/tests/test_pet
 	$(BUILD)/tests/test_pet
+	@# The Living Desktop's scene at every hour, day and weather, and what the weather service says (AddressSanitizer + UBSan)
+	$(HOSTCC) -std=gnu11 -O2 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined -Isrc/include -Isrc tests/host/test_sky.c -o $(BUILD)/tests/test_sky
+	$(BUILD)/tests/test_sky
 	$(HOSTCC) -std=gnu11 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined -I. tests/host/test_mail.c -o $(BUILD)/tests/test_mail
 	$(BUILD)/tests/test_mail
 	python3 tests/host/test_mail.py $(BUILD)/tests/test_mail

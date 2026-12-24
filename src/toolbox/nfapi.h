@@ -646,3 +646,5 @@ NF_API(NFPackageRemove)
 NF_API(NFOpenInFinder)
 /* 1.2 */
 NF_API(NFSystemVersion)
+/* 1.4 */
+NF_API(NFPostArrived)

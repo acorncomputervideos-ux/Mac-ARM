@@ -341,6 +341,34 @@ them off.) He is drawn over everything else, so no program needs to know about
 him, and clicks go through him. Special > Edwin the Cat sends him away or calls
 him back (`desktop.pet`; `src/ui/pet.c`). `tools/edwin.py` draws his pictures.
 
+Since 1.4 he likes the front window best, and rides it if it is dragged gently.
+Hold the pointer near him and he rears up and bats at it. Between ten at night
+and six in the morning he mostly sleeps. When Letterbox is open and a new letter
+comes, he brings it in his mouth to the window in front and waits two minutes:
+click him and Letterbox comes forward (`NFPostArrived`).
+
+## The Living Desktop (1.4)
+
+Desktop Settings > Living Desktop (also in the Control Strip's picture menu)
+shows ribbons of colour that follow the day: pastels at sunrise, bright at noon,
+gold and pink at sunset, deep blue and violet at night, by the real height of the
+sun for the date. No picture of it is stored: `src/ui/sky.c` paints it, in whole
+numbers. The ribbons drift, too slowly to see, so it is never quite the same
+twice. A new one is painted a few rows at a time and replaces the last once a
+minute, so nothing waits for it. It goes with every theme.
+
+The weather is mostly fine, unless you press **Weather...** and name your town.
+Then the town's name is sent once to the free service
+[Open-Meteo](https://open-meteo.com), and its place, to a tenth of a degree, every
+half hour while the Living Desktop shows (`src/ui/weather.c`, over TLS). Of several
+towns with a name, the one in this computer's time zone is taken. When it rains
+there, the colours turn cooler and drops gather on the glass and run down it; when it snows, flakes fall. Give
+no town and nothing is sent.
+
+Settings: `desktop.picture.mode = living`, `weather.town`, `weather.place`. For
+pictures and tests, `desktop.living = 1125 4` holds it at a minute of the day and
+a weather (0 clear, 1 fair, 2 cloudy, 3 fog, 4 rain, 5 snow, 6 thunder).
+
 ## Eyes in the menu bar (0.80)
 
 Two eyes next to the clock follow the pointer, and blink. Special > Eyes

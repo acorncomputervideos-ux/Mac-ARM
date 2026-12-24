@@ -6,13 +6,15 @@
  *   desktop.picture = ninefold/Desktop Pictures/Ninefold.jpg
  *                         (relative to /boot, or a full path like /VOL/x.bmp;
  *                          a BMP or a JPEG)
- *   desktop.picture.mode = fill | tile | center | none
+ *   desktop.picture.mode = fill | tile | center | none | living (living.h)
  *   desktop.pattern = dots | checks     drawn in that colour and a darker one
  *
  * "fill" scales the picture to cover the whole screen (cropping what
  * doesn't fit), with bilinear filtering, once; drawing then copies.
  */
 #include "ui/wm.h"
+#include "ui/living.h"
+#include "ui/weather.h"
 #include "ui/uidraw.h"
 #include "gfx/image.h"
 #include "heap.h"
@@ -22,11 +24,11 @@
 
 #define DEFAULT_COLOR 0x6670b4
 
-enum pic_mode { PIC_NONE, PIC_TILE, PIC_CENTER, PIC_FILL, N_MODES };
+enum pic_mode { PIC_NONE, PIC_TILE, PIC_CENTER, PIC_FILL, PIC_LIVE, N_MODES };
 _Static_assert(N_MODES == PANEL_MODES, "the Desktop Settings radio buttons");
-static const char *const mode_keys[] = { "none", "tile", "center", "fill" };
+static const char *const mode_keys[] = { "none", "tile", "center", "fill", "living" };
 static const char *const mode_labels[] = { "No picture (pattern only)", "Tile picture", "Centre picture",
-                                           "Fill screen" };
+                                           "Fill screen", "Living Desktop" };
 
 static color_t desk_color = DEFAULT_COLOR;
 static enum pic_mode mode = PIC_NONE;
@@ -134,7 +136,8 @@ static void save(void)
     }
 }
 
-const char *appearance_picture(void) { return pic && mode != PIC_NONE ? pic_path : ""; }
+const char *appearance_picture(void) { return pic && mode != PIC_NONE && mode != PIC_LIVE ? pic_path : ""; }
+bool appearance_living(void) { return mode == PIC_LIVE; }
 
 bool appearance_set_picture(const char *path, const char **msg)
 {
@@ -162,7 +165,7 @@ bool appearance_set_picture(const char *path, const char **msg)
  * volume, filling the screen. true: the desktop changed. */
 bool appearance_theme_picture(const char *name)
 {
-    if (!name || !name[0])
+    if (!name || !name[0] || mode == PIC_LIVE)          /* (the Living Desktop goes with every theme) */
         return false;
     if (name[0] == '=' || name[0] == '#') {  /* a colour and a pattern, no picture */
         uint32_t v = 0;
@@ -250,6 +253,11 @@ static bool make_fill(void)
 
 static color_t desk_pixel(rect_t r, int x, int y)
 {
+    if (mode == PIC_LIVE) {
+        const uint32_t *p = living_pixels();
+        if (p && x >= 0 && y >= 0 && x < screen.w && y < screen.h)
+            return p[(size_t)y * (size_t)screen.w + (size_t)x];
+    }
     if (mode == PIC_FILL && make_fill() && x >= 0 && y >= 0 && x < fw && y < fh)
         return fillpx[(size_t)y * (size_t)fw + (size_t)x];
     if (pic && mode == PIC_TILE)
@@ -264,6 +272,16 @@ static color_t desk_pixel(rect_t r, int x, int y)
 
 void appearance_draw(rect_t r)
 {
+    if (mode == PIC_LIVE) {
+        const uint32_t *p = living_pixels();
+        if (p) {
+            gfx_blit(r.x, r.y, r.w, r.h, p + (size_t)r.y * (size_t)screen.w + (size_t)r.x, screen.w);
+            living_drops(r);
+            return;
+        }
+    } else {
+        living_stop();
+    }
     if (mode == PIC_FILL && make_fill() && r.x >= 0 && r.y >= 0 && r.x + r.w <= fw && r.y + r.h <= fh) {
         gfx_blit(r.x, r.y, r.w, r.h, fillpx + (size_t)r.y * (size_t)fw + (size_t)r.x, fw);
         return;
@@ -429,9 +447,9 @@ void panel_draw(rect_t r)
         ksnprintf(l, sizeof l, "Picture: %s (%d x %d)", base, pw, ph);
     else
         ksnprintf(l, sizeof l, "No picture. Open a picture file and click");
-    ui_text_clipped(c.x + 20, c.y + 200, l, c.w - 240, C_SHADOW);
+    ui_text_clipped(c.x + 20, c.y + 222, l, c.w - 240, C_SHADOW);
     if (!pic)
-        ui_text(c.x + 20, c.y + 216, "\"Use as Desktop Picture\".", C_SHADOW);
+        ui_text(c.x + 20, c.y + 238, "\"Use as Desktop Picture\".", C_SHADOW);
 
     /* Miniature screen preview. */
     rect_t p = preview_rect(c);
@@ -449,6 +467,9 @@ void panel_draw(rect_t r)
         kfree(row);
     }
     ui_frame(R(p.x - 1, p.y - 1, p.w + 2, p.h + 2), C_BLACK);
+
+    ui_text_clipped(c.x + 20, c.y + 266, weather_text(), c.w - 160, C_BLACK);
+    ui_button(panel_weather_rect(r), "Weather\xE2\x80\xA6", false);
 
     if (cur_size == -2)
         read_size();
@@ -478,7 +499,7 @@ bool panel_click(rect_t r, int x, int y)
     for (int i = 0; i < (int)ARRAY_SIZE(swatches); i++)
         if (rect_contains(swatch_rect(c, i), x, y) && desk_color != swatches[i]) {
             desk_color = swatches[i];
-            if (mode == PIC_TILE || mode == PIC_FILL)   /* the picture would hide the colour */
+            if (mode == PIC_TILE || mode >= PIC_FILL)   /* the picture would hide the colour */
                 mode = PIC_NONE;
             save();
             return true;
@@ -489,7 +510,9 @@ bool panel_click(rect_t r, int x, int y)
 rect_t panel_radio_rect(rect_t r, int i) { return radio_rect(window_content(r), i); }
 const char *panel_mode_label(int i) { return mode_labels[i]; }
 int panel_mode(void) { return (int)mode; }
-bool panel_mode_enabled(int i) { return i == PIC_NONE || pic; }
+bool panel_mode_enabled(int i) { return i == PIC_NONE || i == PIC_LIVE || pic; }
+static rect_t weather_rect(rect_t c) { return R(c.x + c.w - 120, c.y + 262, 100, 24); }
+rect_t panel_weather_rect(rect_t r) { return weather_rect(window_content(r)); }
 
 bool panel_set_mode(int i)
 {

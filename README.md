@@ -219,6 +219,10 @@ the SD card. There is no Linux underneath, and it is not SheepShaver.
 > Since 0.71 a stress test opens all 14 bundled programs together and
 > quits them, round after round, checking that memory comes back
 > ([docs/COMPAT.md](docs/COMPAT.md#many-programs-at-once-the-stress-test)).
+> New in 1.4: the **Living Desktop**, flowing ribbons of colour painted
+> by the computer that go from sunrise to night with the real day and, if you name
+> your town, follow your weather, with rain on the glass. And **Edwin** the cat sleeps at night, bats
+> at the pointer and brings you new mail ([docs/DESKTOP.md](docs/DESKTOP.md)).
 > 1.3.3 gives folders their labels, in clear colours.
 > 1.3.2 mends a grey line across Death Keeps Time when somebody spoke. With it
 > comes Death Keeps Time 2.2 and **Midnight at Marrow Hall**, a board game

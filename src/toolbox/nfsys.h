@@ -90,6 +90,10 @@ OSErr NFMyFile(FSSpec *spec);
 OSErr NFOpenInFinder(const FSSpec *spec);
 /* Which Ninefold this is, as "1.2" (1.2). */
 void NFSystemVersion(char version[16]);
+/* New letters have come: Edwin, if he is out, brings them, and a click on
+ * him opens this program (1.4). */
+void NFPostArrived(int16_t letters);
+extern void (*nf_post_hook)(int letters);      /* the Finder sets it */
 
 /* ---- packages: one program, to install or remove (1.0; docs/INSTALLER.md) ---- */
 typedef struct NFPackageInfo {

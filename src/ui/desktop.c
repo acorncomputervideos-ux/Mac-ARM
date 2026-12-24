@@ -84,6 +84,8 @@
 #include "mac68k/mac68k.h"
 #include "ui/iconpos.h"
 #include "ui/drawers.h"
+#include "ui/living.h"
+#include "ui/weather.h"
 #include "share.h"
 
 /* ---- State --------------------------------------------------------------- */
@@ -123,7 +125,7 @@ enum { I_EMPTY_BIN = 1, I_EJECT = 2, I_PET = 4, I_FISH = 5, I_EYES = 6,
        I_CPU = 12, I_MEMTEST = 13, I_PDEMO = 14, I_QDDEMO = 15 };       /* only with Option held (special_extras) */
 /* dialogs and alerts (tools/mkrom.py: FINDER_ID, in the system's range of IDs) */
 enum { ALRT_RESTART = FINDER_ID, ALRT_SHUTDOWN = FINDER_ID + 1, ALRT_ERROR = FINDER_ID + 2, ALRT_NOTIFY = FINDER_ID + 5, ALRT_SHORT = FINDER_ID + 6,
-       DLOG_NEW_FOLDER = FINDER_ID, DLOG_FIND = FINDER_ID + 1 };
+       DLOG_NEW_FOLDER = FINDER_ID, DLOG_FIND = FINDER_ID + 1, DLOG_WEATHER = FINDER_ID + 2 };
 enum { SD_SHUT_DOWN = 1, SD_CANCEL = 2, SD_RESTART = 4, SD_SLEEP = 5 };       /* the Shut Down alert's buttons */
 enum { NF_CREATE = 1, NF_CANCEL = 2, NF_NAME = 4 };
 
@@ -1961,6 +1963,37 @@ static void find(bool ask)
         SysBeep(1);
 }
 
+/* Desktop Settings > Weather: which town is it? */
+static void ask_weather(void)
+{
+    DialogPtr d = GetNewDialog(DLOG_WEATHER, 0, kFirstWindowOfClass);
+    if (!d)
+        return;
+    int16_t type, item;
+    Handle h;
+    Rect box;
+    Str255 p;
+    GetDialogItem(d, NF_NAME, &type, &h, &box);
+    c2pstr_copy(p, weather_town());
+    SetDialogItemText(h, p);
+    SetDialogCancelItem(d, NF_CANCEL);
+    SelectDialogItemText(d, NF_NAME, 0, 32767);
+    ShowWindow(d);
+    do
+        ModalDialog(NULL, &item);
+    while (item != NF_CREATE && item != NF_CANCEL);
+    GetDialogItemText(h, p);
+    DisposeDialog(d);
+    if (item == NF_CANCEL)
+        return;
+    char t[64];
+    int n = MIN(p[0], (int)sizeof t - 1);
+    memcpy(t, p + 1, (size_t)n);
+    t[n] = 0;
+    if (strcmp(t, weather_town()))
+        weather_set_town(t);
+}
+
 /* File > New Folder: ask for a name, then make the folder in the folder
  * the Files window shows. */
 static void new_folder(void)
@@ -2615,6 +2648,11 @@ static void content_click(WindowPtr w, Point p, uint32_t when)
         refresh(WIN_PICTURE);
         break;
     case WIN_DESKSET:
+        if (rect_contains(panel_weather_rect(r), p.h, p.v)) {
+            ask_weather();
+            refresh(WIN_DESKSET);
+            break;
+        }
         if (rect_contains(panel_size_rect(r), p.h, p.v)) {     /* the pop-up menu: its choice over the box */
             static char name[12][32];
             const char *items[12];
@@ -3459,7 +3497,7 @@ static void strip_click(int tile, const EventRecord *e)
     }
     case STRIP_PICTURE: {
         static struct picnames p;
-        const char *items[PICNAMES + 4];
+        const char *items[PICNAMES + 5];
         char path[200];
         int check = 0;
         p.n = 0;
@@ -3473,9 +3511,12 @@ static void strip_click(int tile, const EventRecord *e)
         int n = p.n;
         if (n)
             items[n++] = NULL;
+        items[n++] = "Living Desktop";
         items[n++] = "Pattern Only";
         items[n++] = "Desktop Settings\xC9";
-        if (!appearance_picture()[0])
+        if (appearance_living())
+            check = n - 2;
+        else if (!appearance_picture()[0])
             check = n - 1;
         item = strip_menu(tile, items, n, check);
         const char *msg = NULL;
@@ -3485,6 +3526,8 @@ static void strip_click(int tile, const EventRecord *e)
             changed = appearance_set_picture(path, &msg);
             if (!changed && msg)
                 error_alert(msg);
+        } else if (item == n - 2) {
+            changed = panel_set_mode(4);
         } else if (item == n - 1) {
             changed = panel_set_mode(0);
         } else if (item == n) {
@@ -4006,6 +4049,7 @@ static void do_disk(void)
         if (toolbox_open_system())
             uifonts_load();
         appearance_load();
+        weather_load();
         static bool kbd_done;
         if (!kbd_done) {                    /* the layout and other settings in settings.txt */
             kbd_done = true;
@@ -4273,11 +4317,38 @@ static void balloon_idle(void)
     balloon_show(p.h, p.v, t);
 }
 
+static void post_arrived(int letters)
+{
+    const char *path = proc_path(proc_current());
+    if (path && path[0])
+        pet_post(letters, path);
+}
+
+static void repaint_part(rect_t r)              /* of the desktop, where it shows */
+{
+    static RgnHandle g;
+    if (!g)
+        g = NewRgn();
+    SetRectRgn(g, (int16_t)MAX(r.x, 0), (int16_t)MAX(r.y, MENU_H), (int16_t)MIN(r.x + r.w, screen.w), (int16_t)MIN(r.y + r.h, screen.h));
+    if (!EmptyRgn(g))
+        PaintOne(0, g);
+}
+
 static void idle(void)
 {
     saver_idle();
+    if (appearance_living() && !mm_bar_hidden())
+        living_idle(repaint_part);
+    static char said[128];
+    if (wins[WIN_DESKSET] && wm_is_visible(wins[WIN_DESKSET]) && strcmp(said, weather_text())) {
+        ksnprintf(said, sizeof said, "%s", weather_text());
+        refresh(WIN_DESKSET);
+    }
     balloon_idle();
     pet_idle(icon_rect(SEL_BIN));
+    char post[256];
+    if (pet_wants(post, sizeof post))
+        proc_request_open(post);
     if (!mm_bar_hidden())
         eyes_idle();
     if (shot_at && timer_us() >= shot_at) {
@@ -4577,6 +4648,7 @@ void desktop_thread(void *arg)
         for (;;)
             thread_sleep_ms(1000);
     mac68k_hooks.finder_folder = finder_folder;
+    nf_post_hook = post_arrived;
     mac68k_hooks.finder_drop = finder_drop;
     mac68k_hooks.finder_hilite = finder_hilite;
     kprintf("Desktop ready (thread on core %d). Mouse, or serial keys: wasd/arrows move, space click, h press/release, ` typing, ? help.\n",
@@ -4588,7 +4660,7 @@ void desktop_thread(void *arg)
         uint32_t sleep = (uint32_t)((to_next * 60 + 999999) / 1000000);
         if (pdemo_running())
             sleep = MIN(sleep, 6u);
-        if (pet_on() || eyes_on())
+        if (pet_on() || eyes_on() || appearance_living())
             sleep = MIN(sleep, 3u);
         if (dt_scanning())
             sleep = 1;

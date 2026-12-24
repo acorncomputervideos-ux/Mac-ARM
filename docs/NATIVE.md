@@ -638,6 +638,30 @@ a time, `art.py` draws everything (and writes `art.gen.h`), `music.py` has the
 seven tunes, `draw.h` puts the 384 x 240 screen together and `night.h` goes
 from the title to the last bell. All of it is original.
 
+## Skirting Board Grand Prix (1.5)
+
+**Skirting Board Grand Prix** (`apps/skirting`) races six of eight very small
+cars round the kitchen table, a desk, a bedroom floor and the garden path:
+eight tracks, for a cup, one at a time, against the clock (with a ghost of
+the best lap) or with two people at one keyboard. Up goes, Down stops, Left
+and Right steer, and Space uses whatever was in the last parcel. With two,
+the left half of the screen is WASD and Q, the right half the arrows and
+Return.
+
+`tracks.py` has the tracks: a list of points to go through, what lies about,
+what is spilt and what moves. It paints each one whole, with a second picture
+that says what every dot is to drive on (road, carpet, jam, thin air...), and
+packs both. `race.h` is the race, in whole numbers and with no pictures;
+`art.py` draws the cars, already turned to each of 32 directions; `game.h`
+has the screens; `music.py` six tunes and one turn of an engine, which the
+program plays at whatever note the speed asks for.
+
+`tests/host/test_skirting.c` races every track at every speed, looks along
+the whole way for holes, tries each puddle, ramp, parcel and paw, and then
+plays the game from the title to the cup. All of it is original. Edwin's
+Night Out shares its small screen (`apps/common/small.h`) and its pen
+(`apps/common/pen.py`).
+
 ## Paper Wings (0.92)
 
 **Paper Wings** (`apps/paperwings`) is a game in three dimensions: a paper

@@ -229,7 +229,8 @@ the SD card. There is no Linux underneath, and it is not SheepShaver.
 > fairy lights hang under the menu bar, and Edwin has a hat for it. It comes by
 > itself each December; Special > Snow and Lights is for the rest of the year.
 > And **Knick-Knacks**: a lava lamp, a snow globe and a ball cradle; and
-> **Edwin's Night Out**, a platform game over the rooftops of London.
+> **Edwin's Night Out**, a platform game over the rooftops of London; and
+> **Skirting Board Grand Prix**, tiny cars all round the house, for one or two.
 >
 > New in 1.4: the **Living Desktop**, flowing ribbons of colour painted
 > by the computer that go from sunrise to night with the real day and, if you name

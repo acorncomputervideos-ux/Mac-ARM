@@ -42,7 +42,7 @@ static bool levels_open(const uint8_t *p, uint32_t len)
 }
 static bool level_get(struct level *l, int i)
 {
-    uint32_t at = no32(levels_data + 8 + 8 * i), len = no32(levels_data + 12 + 8 * i);
+    uint32_t at = sm32(levels_data + 8 + 8 * i), len = sm32(levels_data + 12 + 8 * i);
     return at <= levels_len && len <= levels_len - at && level_read(l, levels_data + at, len);
 }
 static void go(int screen) { N.screen = screen, N.age = 0, N.paused = false; }

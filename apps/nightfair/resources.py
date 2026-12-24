@@ -70,8 +70,8 @@ highbell = tune([(0, 1174.7), (0.02, 1174.7 * 2.01)], 0.3)
 
 
 def resources(rf, r):
-    appres.standard(rf, r, NAME, CREATOR, "1.0",
-                    "Pinball at the fairground, after dark. Z and / work the flippers; hold Space and let go to send the ball up.",
+    appres.standard(rf, r, NAME, CREATOR, "2.0",
+                    "Pinball at the fairground, after dark, in 32 colours. Z and / work the flippers; hold Space and let go to send the ball up.",
                     [("Game", ["New Game/N", "-", "Sounds", "How to Play…", "Forget the Best Scores", "-", "Quit/Q"]),
                      ("Edit", ["(Undo/Z", "-", "(Cut/X", "(Copy/C", "(Paste/V"])],
                     icons.nightfair_app(), (640, 690), 7168, top=46,

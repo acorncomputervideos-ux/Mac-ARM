@@ -587,7 +587,10 @@ deflated are reported, not unpacked.
 ## Night Fair, Nine Greens, Lost Cluster and Tin Cans (0.82)
 
 **Night Fair** (`apps/nightfair`) is a pinball table: Z and / (or the
-arrows) are the flippers. **Nine Greens** (`apps/ninegreens`) is nine holes
+arrows) are the flippers. Since 2.0 it is drawn as a home computer of 1990
+would have: 320 dots across, 32 colours of 4,096 with one of them changed on
+every line for the sky, and shown at twice the size (`pix.h`, `paint.h`;
+`nightfair_look` draws every state of it on a PC). **Nine Greens** (`apps/ninegreens`) is nine holes
 of miniature golf for one to four players: pull back from the ball and let
 go; Practice (⌘1 to ⌘9) plays one hole. Both roll the ball with
 `apps/common/phys.h`, in whole numbers. `test_pinball` and `test_golf` play

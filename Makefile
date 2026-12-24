@@ -142,7 +142,7 @@ $(BUILD)/apps/LostCluster.elf: apps/lostcluster/story.h
 $(BUILD)/apps/TinCans.elf: apps/tincans/talk.h apps/tincans/wire.h apps/tincans/friends.h apps/common/letters.h
 $(BUILD)/apps/PaperWings.elf: apps/paperwings/fly.h
 $(BUILD)/apps/NineGreens.elf: apps/ninegreens/course.h apps/common/phys.h
-$(BUILD)/apps/NightFair.elf: apps/nightfair/table.h apps/common/phys.h
+$(BUILD)/apps/NightFair.elf: apps/nightfair/table.h apps/nightfair/pix.h apps/nightfair/paint.h apps/common/phys.h
 $(COMMON_APPS:%=$(BUILD)/apps/%.elf): apps/common/app.h apps/common/canvas.h
 $(COMMON_APPS:%=$(BUILD)/apps/%): apps/common/appres.py tools/sounds.py
 $(BUILD)/apps/Patience.elf: apps/patience/cards.h
@@ -467,6 +467,9 @@ test: $(TEST_NEEDS)
 	$(BUILD)/tests/test_v3d
 	$(HOSTCC) -std=gnu11 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined -I. tests/host/test_pinball.c -lm -o $(BUILD)/tests/test_pinball
 	$(BUILD)/tests/test_pinball
+	@# and every picture of it drawn (AddressSanitizer + UBSan)
+	$(HOSTCC) -std=gnu11 -O2 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined -I. tests/host/nightfair_look.c -o $(BUILD)/tests/nightfair_look
+	$(BUILD)/tests/nightfair_look
 	$(HOSTCC) -std=gnu11 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined -I. tests/host/test_paintbox.c -o $(BUILD)/tests/test_paintbox
 	$(BUILD)/tests/test_paintbox
 	@# Foolscap: its documents, the card's own, and other word processors' files

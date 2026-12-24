@@ -241,6 +241,53 @@ void gfx_shadows_set(const uint8_t *map, const int16_t *lo, const int16_t *hi)
         irq_on();
 }
 
+/* ---- snow and lights (1.5) ---- */
+static const uint32_t *fr_map;
+static const int16_t *fr_lo, *fr_hi;
+#define FLAKES 48
+static struct gfx_flake flakes[FLAKES];
+static rect_t flakes_spoilt[2 * FLAKES];
+static int nflakes, nspoilt;
+void gfx_frost_set(const uint32_t *map, const int16_t *lo, const int16_t *hi)
+{
+    bool irq = irq_is_on();                     /* (the pointer's thread) */
+    irq_off();
+    fr_map = map;
+    fr_lo = lo;
+    fr_hi = hi;
+    if (irq)
+        irq_on();
+}
+
+static rect_t flake_rect(const struct gfx_flake *f) { return R(f->x - 2, f->y - 2, 5, 5); }
+void gfx_flakes_set(const struct gfx_flake *f, int n)
+{
+    n = MIN(n, FLAKES);
+    bool irq = irq_is_on();
+    irq_off();
+    if (nspoilt + nflakes + n > 2 * FLAKES) {           /* not shown since the last time: they are where they were then */
+        for (int i = 0; i < nspoilt; i++)
+            gfx_mark_dirty(flakes_spoilt[i]);
+        nspoilt = 0;
+    }
+    for (int i = 0; i < nflakes; i++)
+        flakes_spoilt[nspoilt++] = flake_rect(&flakes[i]);
+    for (int i = 0; i < n; i++) {
+        flakes[i] = f[i];
+        if (nspoilt < 2 * FLAKES)
+            flakes_spoilt[nspoilt++] = flake_rect(&f[i]);
+    }
+    nflakes = n;
+    if (irq)
+        irq_on();
+}
+
+static const uint8_t flake_px[3][5][5] = {
+    { { 0, 0, 0, 0, 0 }, { 0, 0, 0, 0, 0 }, { 0, 0, 220, 140, 0 }, { 0, 0, 140, 90, 0 }, { 0, 0, 0, 0, 0 } },
+    { { 0, 0, 0, 0, 0 }, { 0, 110, 210, 110, 0 }, { 0, 210, 255, 210, 0 }, { 0, 110, 210, 110, 0 }, { 0, 0, 0, 0, 0 } },
+    { { 0, 90, 170, 90, 0 }, { 90, 235, 255, 235, 90 }, { 170, 255, 255, 255, 170 }, { 90, 235, 255, 235, 90 }, { 0, 90, 170, 90, 0 } },
+};
+
 void gfx_shadows_show(bool on)
 {
     if (sh_off == on) {
@@ -265,6 +312,16 @@ static inline uint32_t over_by(uint32_t under, uint32_t v)      /* v's top byte:
     return rest + (((v & 0xff00ff) * a >> 8 & 0xff00ff) | ((v & 0xff00) * a >> 8 & 0xff00));
 }
 
+static uint32_t flake_at(int x, int y, uint32_t v)      /* v with the flakes there over it */
+{
+    for (int i = 0; i < nflakes; i++) {
+        int k = x - flakes[i].x + 2, j = y - flakes[i].y + 2;
+        if (k >= 0 && j >= 0 && k < 5 && j < 5 && flake_px[flakes[i].size][j][k])
+            v = over_by(v, (uint32_t)flake_px[flakes[i].size][j][k] << 24 | 0xfcfcfc);
+    }
+    return v;
+}
+
 void gfx_capture(rect_t r, uint32_t *out)
 {
     for (int y = 0; y < r.h; y++)
@@ -272,6 +329,11 @@ void gfx_capture(rect_t r, uint32_t *out)
             uint32_t v = __builtin_bswap32(screen.px[(r.y + y) * screen.stride + r.x + x]) & 0xffffff;
             if (sh_map && !sh_off && r.x + x >= sh_lo[r.y + y] && r.x + x < sh_hi[r.y + y])
                 v = darker(v, sh_map[(r.y + y) * screen.w + r.x + x]);
+            if (!sh_off) {
+                if (fr_map && r.x + x >= fr_lo[r.y + y] && r.x + x < fr_hi[r.y + y])
+                    v = over_by(v, fr_map[(r.y + y) * screen.w + r.x + x]);
+                v = flake_at(r.x + x, r.y + y, v);
+            }
             for (int i = 0; i < NOV; i++) {
                 const struct overlay *o = &overlays[i];
                 int ox = r.x + x - o->r.x, oy = r.y + y - o->r.y;
@@ -336,6 +398,23 @@ static void line_shadows(int x0, int x1, int y)
             line[x - x0] = darker(line[x - x0], m[x]);
 }
 
+static void line_frost(int x0, int x1, int y)
+{
+    if (sh_off)
+        return;
+    if (fr_map && fr_lo[y] < fr_hi[y])
+        line_over(&fr_map[y * screen.w + fr_lo[y]], screen.w, R(fr_lo[y], y, fr_hi[y] - fr_lo[y], 1), x0, x1, y);
+    for (int i = 0; i < nflakes; i++) {
+        const struct gfx_flake *f = &flakes[i];
+        if (y < f->y - 2 || y > f->y + 2 || f->x + 2 < x0 || f->x - 2 >= x1)
+            continue;
+        const uint8_t *a = flake_px[f->size][y - f->y + 2];
+        for (int k = 0; k < 5; k++)
+            if (a[k] && f->x - 2 + k >= x0 && f->x - 2 + k < x1)
+                line[f->x - 2 + k - x0] = over_by(line[f->x - 2 + k - x0], (uint32_t)a[k] << 24 | 0xfcfcfc);    /* (the same either way round) */
+    }
+}
+
 #define OUTLINES 512
 static rect_t outlines[OUTLINES];
 static int noutlines;
@@ -398,7 +477,7 @@ static int touch(struct box *t, int n, rect_t r)
 /* drawn: also what has been drawn since the last time, not just the pointer */
 static void present(bool drawn)
 {
-    struct box t[BOXES + 2 + 2 * NOV];
+    struct box t[BOXES + 2 + 2 * NOV + 2 * FLAKES];
     int n = 0, fstride = (int)(fb.pitch / 4);
     bool over[NOV];
     bool irq = irq_is_on();                     /* the pointer's place, all at one time */
@@ -426,11 +505,16 @@ static void present(bool drawn)
     }
     for (int i = 0; drawn && i < nboxes; i++)
         n = touch(t, n, R(boxes[i].x0, boxes[i].y0, boxes[i].x1 - boxes[i].x0, boxes[i].y1 - boxes[i].y0));
+    for (int i = 0; drawn && i < nspoilt; i++)
+        n = touch(t, n, flakes_spoilt[i]);
+    if (drawn)
+        nspoilt = 0;
     for (int i = 0; i < n; i++) {
         int x0 = t[i].x0, x1 = MIN(t[i].x1, x0 + LINE_MAX);
         for (int y = t[i].y0; y < t[i].y1; y++) {
             line_from_back(&screen.px[y * screen.stride + x0], line, x1 - x0);
             line_shadows(x0, x1, y);
+            line_frost(x0, x1, y);
             for (int k = 0; k < NOV; k++)
                 if (over[k])
                     line_over(overlays[k].px, overlays[k].maxw, overlays[k].r, x0, x1, y);

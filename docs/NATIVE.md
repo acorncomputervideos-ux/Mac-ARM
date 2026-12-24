@@ -609,6 +609,17 @@ while nobody has told the machine what it is.
 Any program can make a secure connection as it does, with the `NetTLS...`
 calls: [TLS.md](TLS.md).
 
+## Knick-Knacks (1.5)
+
+**Knick-Knacks** (`apps/knickknacks`, 1.5) is a shelf with three toys. The
+lava lamp's wax is warmed at the foot, rises, cools and sinks; a click on it
+changes its colour, and its switch is on its foot. The snow globe is picked up
+and shaken with the mouse, and the key in its side winds a music box that plays
+"Silent Night" (Franz Gruber, 1818; this setting is ours). The five steel balls
+hand their speed on, so as many fly off as were let go: drag one, or press 1 to
+4. Dim the Lights leaves the room to the lamp. `toys.h` moves them,
+`shelf.h` draws them, and `tests/host/test_knickknacks.c` plays with them.
+
 ## Paper Wings (0.92)
 
 **Paper Wings** (`apps/paperwings`) is a game in three dimensions: a paper

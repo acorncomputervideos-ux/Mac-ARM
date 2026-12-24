@@ -110,6 +110,8 @@ $(BUILD)/apps/CornerPocket.elf $(BUILD)/apps/GreenBaize.elf: $(wildcard apps/cue
 $(BUILD)/apps/CornerPocket $(BUILD)/apps/GreenBaize: apps/cue/cueres.py
 $(eval $(call nf_app,NightFair,apps/nightfair/nightfair.c,apps/nightfair/resources.py))
 $(eval $(call nf_app,PaperWings,apps/paperwings/paperwings.c,apps/paperwings/resources.py))
+$(eval $(call nf_app,KnickKnacks,apps/knickknacks/knickknacks.c,apps/knickknacks/resources.py))
+$(BUILD)/apps/KnickKnacks.elf: apps/knickknacks/toys.h apps/knickknacks/shelf.h
 $(eval $(call nf_app,NineGreens,apps/ninegreens/ninegreens.c,apps/ninegreens/resources.py))
 $(eval $(call nf_app,LostCluster,apps/lostcluster/lostcluster.c,apps/lostcluster/resources.py))
 $(eval $(call nf_app,TinCans,apps/tincans/tincans.c,apps/tincans/resources.py))
@@ -130,6 +132,7 @@ TITLE_CornerPocket := Corner Pocket
 TITLE_GreenBaize := Green Baize
 TITLE_CornerShop := Corner Shop
 TITLE_WebBrowser := Web Browser
+TITLE_KnickKnacks := Knick-Knacks
 TITLE_NineGreens := Nine Greens
 TITLE_LostCluster := Lost Cluster
 TITLE_TinCans := Tin Cans
@@ -138,7 +141,7 @@ TITLE_TinCans := Tin Cans
 TEST_FOLDER := Applications/Test Programs
 folder = $(if $(filter $(R68_APPS) $(BUILD)/apps68k/Hello68k %/Hello68k %/Stuck,$(1)),$(TEST_FOLDER),Applications)
 title = $(or $(TITLE_$(notdir $(1))),$(notdir $(1)))
-COMMON_APPS := CornerShop PartyLine PaperRound Magpie Tessel Dunfermline Nimby Oompah Galley Foolscap Ledger PaperWings Letterbox Chess Paintbox Patience Parrot Lightbox Daybook Gauges Stuck Unpacker NightFair NineGreens LostCluster TinCans Shoebox Tinker Installer
+COMMON_APPS := KnickKnacks CornerShop PartyLine PaperRound Magpie Tessel Dunfermline Nimby Oompah Galley Foolscap Ledger PaperWings Letterbox Chess Paintbox Patience Parrot Lightbox Daybook Gauges Stuck Unpacker NightFair NineGreens LostCluster TinCans Shoebox Tinker Installer
 $(BUILD)/apps/Shoebox.elf: apps/shoebox/core.c apps/shoebox/core.h apps/shoebox/script.c apps/shoebox/art.h apps/common/words.h apps/common/edit.h
 $(BUILD)/apps/Daybook.elf: src/toolbox/agenda.h
 $(BUILD)/apps/LostCluster.elf: apps/lostcluster/story.h
@@ -461,6 +464,8 @@ test: $(TEST_NEEDS)
 	$(BUILD)/tests/test_cue
 	$(HOSTCC) -std=gnu11 -O2 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined -Itests/pretend/cue -I. -Wno-unused -Wno-unused-parameter -Wno-unknown-pragmas tests/host/test_fill.c -o $(BUILD)/tests/test_fill
 	$(BUILD)/tests/test_fill
+	$(HOSTCC) -std=gnu11 -O2 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined -Itests/pretend/cue -I. -Wno-unused -Wno-unused-parameter -Wno-unknown-pragmas tests/host/test_knickknacks.c -o $(BUILD)/tests/test_knickknacks
+	$(BUILD)/tests/test_knickknacks
 	$(HOSTCC) -std=gnu11 -O2 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined -Itests/pretend/cue -I. -Wno-unused -Wno-unused-parameter -Wno-unknown-pragmas '-DGAME="apps/cue/pocket.c"' tests/host/test_hall.c -lm -o $(BUILD)/tests/test_pocket
 	$(BUILD)/tests/test_pocket
 	$(HOSTCC) -std=gnu11 -O2 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined -Itests/pretend/cue -I. -Wno-unused -Wno-unused-parameter -Wno-unknown-pragmas -DHALL '-DGAME="apps/cue/baize.c"' tests/host/test_hall.c -lm -o $(BUILD)/tests/test_baize
@@ -532,6 +537,8 @@ test: $(TEST_NEEDS)
 	ASAN_OPTIONS=detect_leaks=0 $(BUILD)/tests/test_gfx
 	$(HOSTCC) -std=gnu11 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined -Isrc/include -Isrc tests/host/test_pet.c -o $(BUILD)/tests/test_pet
 	$(BUILD)/tests/test_pet
+	$(HOSTCC) -std=gnu11 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined -Isrc/include -Isrc tests/host/test_christmas.c -o $(BUILD)/tests/test_christmas
+	$(BUILD)/tests/test_christmas
 	@# The Living Desktop's scene at every hour, day and weather, and what the weather service says (AddressSanitizer + UBSan)
 	$(HOSTCC) -std=gnu11 -O2 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined -Isrc/include -Isrc tests/host/test_sky.c -o $(BUILD)/tests/test_sky
 	$(BUILD)/tests/test_sky

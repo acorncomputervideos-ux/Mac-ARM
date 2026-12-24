@@ -1,4 +1,4 @@
-The Living Desktop: flowing ribbons of colour that change with the real day, from sunrise to night (Apple menu, Desktop Settings)
-Name your town there and it follows your weather too: rain runs down the screen, and snow falls
-Edwin sleeps at night, bats at the pointer, likes the window you are using, and brings you new mail: click him to read it
-From 1.3: Glass, a smooth new look, in Appearance (Apple menu)
+Christmas: fairy lights under the menu bar, and snow that falls behind your windows and settles on them
+Edwin has a hat for it, and leaves his footprints in the snow
+It comes by itself every December, once the clock is set: Special > Snow and Lights turns it off, or on at any time
+From 1.4: the Living Desktop, and Edwin brings you your mail. From 1.3: Glass, a smooth look, in Appearance

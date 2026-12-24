@@ -374,6 +374,21 @@ a weather (0 clear, 1 fair, 2 cloudy, 3 fog, 4 rain, 5 snow, 6 thunder).
 Two eyes next to the clock follow the pointer, and blink. Special > Eyes
 in Menu Bar turns them off (`desktop.eyes`; `src/ui/eyes.c`).
 
+## Snow and lights (1.5)
+
+At Christmas there are fairy lights under the menu bar, snow falls behind the
+windows and settles on the tops of them, and Edwin wears a hat. Snow stays on
+its window when that is moved, though a good shake gets half of it off, and
+Edwin treads it flat. It comes by itself from the 1st of December to the 6th of
+January, once the computer knows the date. Special > Snow and Lights turns it
+off for that winter, or on at any other time of the year.
+
+It is laid over the picture on its way to the display (`gfx_frost_set` and
+`gfx_flakes_set` in `src/gfx/gfx.c`), never drawn in a window, and clicks go
+through it. A program with the whole screen has it to itself. `desktop.christmas`
+is `auto`, `on` or `off 2026` (`src/ui/christmas.c`,
+`tests/host/test_christmas.c`).
+
 ## Reminders (0.81)
 
 Daybook ([NATIVE.md](NATIVE.md)) keeps its events in

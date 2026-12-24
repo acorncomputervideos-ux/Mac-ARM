@@ -19,6 +19,9 @@ static Point mouse = { 300, 500 };
 Point em_mouse(void) { return mouse; }
 static bool hidden;
 bool mm_bar_hidden(void) { return hidden; }
+static bool xmas;
+bool christmas_on(void) { return xmas; }
+void christmas_tread(int x, int y) { (void)x, (void)y; }
 const char *settings_get(const char *k, const char *d) { (void)k; return d; }
 static uint32_t hour = 12;
 uint32_t clock_now(void) { return hour * 3600; }

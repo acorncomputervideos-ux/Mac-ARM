@@ -76,6 +76,7 @@ class Pose:
 
 def side_head(p, x, y, eye="open", tilt=0):
     """Looking right, turned a little to us. x, y: its middle."""
+    p.head = int(x), int(y)
     p.poly("k", [(x - 7, y - 3), (x - 6, y - 12), (x + 0, y - 6)])
     p.poly("k", [(x + 1, y - 6), (x + 6.2, y - 12), (x + 7, y - 3)])
     p.ball("k", x, y, 8, 6.8)
@@ -307,6 +308,7 @@ def main(argv):
         f.write("static uint32_t edwin_colour(char c)\n{\n    switch (c) {\n")
         f.write("".join("    case '%s': return 0xff%06x;\n" % kv for kv in COLOURS.items()))
         f.write("    }\n    return 0;\n}\n")
+        f.write("/* the middle of his head in each: for a hat */\nstatic const int8_t edwin_head[E_COUNT][2] = { %s };\n" % ", ".join("{ %d, %d }" % p.head for _, ps in POSES for p in ps))
         f.write("static const char *const edwin[E_COUNT] = {\n%s\n};\n" % "\n".join(body))
 
 

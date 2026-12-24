@@ -1,5 +1,6 @@
 /* Edwin, the desktop cat: see pet.h. Original code and artwork. */
 #include "ui/pet.h"
+#include "ui/christmas.h"
 #include "ui/wm.h"
 #include "toolbox/eventmgr.h"
 #include "toolbox/menus.h"
@@ -455,6 +456,34 @@ void pet_picture(int what, int n, bool flip, uint32_t *px)
         }
 }
 
+/* His hat at Christmas: red, with white fur, falling back over one ear. */
+static void hat(uint32_t *px, int p, bool flip)
+{
+    static const char *const art[13] = {
+        "......rrrr......",
+        "....rrRRRRr.....",
+        "...rrRRRRRRr....",
+        "..rrrrRRRRRRr...",
+        ".www.rrRRRRRr...",
+        "wwwww.rrRRRRRr..",
+        "wwwwg.rrRRRRRr..",
+        ".wgg.rrrrRRRRRr.",
+        "....wwwwwwwwwwww",
+        "...wwwwwwwwwwwww",
+        "...gwwwwwwwwwwwg",
+        "....gggggggggggg",
+        "................",
+    };
+    int hx = edwin_head[p][0] - 9, hy = PH - EH + edwin_head[p][1] - 16;
+    for (int y = 0; y < 13; y++)
+        for (int x = 0; x < 16; x++) {
+            char c = art[y][x];
+            int at = hx + x, row = hy + y;
+            if (c != '.' && row >= 0 && row < PH && at >= 0 && at < PW)
+                px[row * PW + (flip ? PW - 1 - at : at)] = c == 'w' ? 0xfffbfbff : c == 'g' ? 0xffc4cce0 : c == 'R' ? 0xffe0303c : 0xffa81828;
+        }
+}
+
 static void draw(void)
 {
     static uint32_t px[PW * PH];
@@ -462,7 +491,8 @@ static void draw(void)
     static const char *const heart[5] = { ".x.x.", "xxxxx", "xxxxx", ".xxx.", "..x.." };
     int p = pose(), z = pet.st == NAP ? 1 + pet.left / 16 % 3 : pet.st == PURR ? 1 + pet.left / 10 % 3 : 0;
     bool flip = pet.dir < 0;
-    int now = p << 5 | (pet.post ? 16 : 0) | z << 1 | flip;
+    bool hatted = christmas_on();
+    int now = hatted << 12 | p << 5 | (pet.post ? 16 : 0) | z << 1 | flip;
     if (now != sig) {
         sig = now;
         memset(px, 0, sizeof px);
@@ -477,6 +507,8 @@ static void draw(void)
                     if (v)
                         px[(PH - EH + y) * PW + (flip ? EW - 1 - x : x)] = v;
             }
+        if (hatted)
+            hat(px, p, flip);
         if (pet.post) {                                 /* an envelope in his mouth */
             int my = p >= E_SIT && p < E_WASH ? 33 : p < E_SIT ? 37 : p == E_LEAP ? 30 : 40, mx = p >= E_SIT && p < E_WASH ? 41 : 48;
             for (int j = 0; j < 11; j++)
@@ -533,6 +565,8 @@ void pet_idle(rect_t bin)
     int ox = pet.x / 16, oy = pet.y / 16;
     enum state was = pet.st;
     move(bin);
+    if (pet.st != JUMP && pet.st != FALL)
+        christmas_tread(pet.x / 16, pet.y / 16);
     if (!shown || pet.x / 16 != ox || pet.y / 16 != oy || pet.st != was || pet.st == SIT || pet.st >= NAP)
         draw();
 }

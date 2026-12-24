@@ -73,6 +73,7 @@
 #include "ui/screenshot.h"
 #include "ui/pet.h"
 #include "ui/eyes.h"
+#include "ui/christmas.h"
 #include "toolbox/speak.h"
 #include "toolbox/nfsys.h"
 #include "ui/ctlstrip.h"
@@ -120,9 +121,9 @@ enum { I_NEW_FOLDER = 1, I_OPEN = 2, I_OPEN_VOLUME = 3, I_GET_INFO = 5, I_DUPLIC
        I_FIND = 9, I_FIND_AGAIN = 10, I_MOVE_TO_BIN = 12, I_PUT_AWAY = 13, I_CLOSE = 15 };
 enum { I_AS_ICONS = 1, I_AS_LIST = 2, I_BY_NAME = 4, I_BY_KIND = 7, I_CLEAN_UP = 9, I_PEEK = 10 };
 enum { I_UNDO = 1, I_CUT = 3, I_COPY = 4, I_PASTE = 5, I_SELECT_ALL = 7 };
-enum { I_EMPTY_BIN = 1, I_EJECT = 2, I_PET = 4, I_FISH = 5, I_EYES = 6,
-       I_SLEEP = 8, I_RESTART = 9, I_SHUTDOWN = 10,
-       I_CPU = 12, I_MEMTEST = 13, I_PDEMO = 14, I_QDDEMO = 15 };       /* only with Option held (special_extras) */
+enum { I_EMPTY_BIN = 1, I_EJECT = 2, I_PET = 4, I_FISH = 5, I_EYES = 6, I_XMAS = 7,
+       I_SLEEP = 9, I_RESTART = 10, I_SHUTDOWN = 11,
+       I_CPU = 13, I_MEMTEST = 14, I_PDEMO = 15, I_QDDEMO = 16 };       /* only with Option held (special_extras) */
 /* dialogs and alerts (tools/mkrom.py: FINDER_ID, in the system's range of IDs) */
 enum { ALRT_RESTART = FINDER_ID, ALRT_SHUTDOWN = FINDER_ID + 1, ALRT_ERROR = FINDER_ID + 2, ALRT_NOTIFY = FINDER_ID + 5, ALRT_SHORT = FINDER_ID + 6,
        DLOG_NEW_FOLDER = FINDER_ID, DLOG_FIND = FINDER_ID + 1, DLOG_WEATHER = FINDER_ID + 2 };
@@ -2151,6 +2152,7 @@ static void adjust_menus(void)
     if (sp) {
         CheckItem(sp, I_PET, pet_on());
         CheckItem(sp, I_EYES, eyes_on());
+        CheckItem(sp, I_XMAS, christmas_on());
     }
     MenuHandle v = GetMenuHandle(MENU_VIEW);
     if (v) {
@@ -2418,6 +2420,7 @@ static void do_command(int32_t choice)
         case I_PET:      pet_set_on(!pet_on()); break;
         case I_FISH:     pet_feed(); break;
         case I_EYES:     toggle_eyes(); break;
+        case I_XMAS:     christmas_set_on(!christmas_on()); break;
         case I_SLEEP:
             HiliteMenu(0);
             saver_run(true);
@@ -4345,6 +4348,7 @@ static void idle(void)
         refresh(WIN_DESKSET);
     }
     balloon_idle();
+    christmas_idle();
     pet_idle(icon_rect(SEL_BIN));
     char post[256];
     if (pet_wants(post, sizeof post))
@@ -4660,7 +4664,7 @@ void desktop_thread(void *arg)
         uint32_t sleep = (uint32_t)((to_next * 60 + 999999) / 1000000);
         if (pdemo_running())
             sleep = MIN(sleep, 6u);
-        if (pet_on() || eyes_on() || appearance_living())
+        if (pet_on() || eyes_on() || appearance_living() || christmas_on())
             sleep = MIN(sleep, 3u);
         if (dt_scanning())
             sleep = 1;

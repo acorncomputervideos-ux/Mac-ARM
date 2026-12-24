@@ -67,3 +67,13 @@ static void TextMode(int f) { (void)f; }
 static int TextWidth(const void *s, int a, int n) { (void)s, (void)a; return n * 7; }
 static void MoveTo(int x, int y) { (void)x, (void)y; }
 static void DrawText(const void *s, int a, int n) { (void)s, (void)a, (void)n; }
+
+/* a sound channel of a program's own */
+typedef uint32_t SndChannelPtr;
+typedef struct { uint16_t cmd; int16_t param1; int32_t param2; } SndCommand;
+enum { quietCmd = 3, flushCmd = 4, sampledSynth = 5, noErr = 0 };
+static int SndDoImmediate(SndChannelPtr c, const SndCommand *k) { (void)c, (void)k; return 0; }
+static int SndNewChannel(SndChannelPtr *c, int s, int i, int f) { (void)s, (void)i, (void)f; *c = 1; return 0; }
+static int SndDisposeChannel(SndChannelPtr c, bool now) { (void)c, (void)now; return 0; }
+static int SndPlay(SndChannelPtr c, Handle h, bool later) { (void)c, (void)h, (void)later; return 0; }
+static Handle GetResource(uint32_t type, int16_t id) { (void)type; return (Handle)id; }

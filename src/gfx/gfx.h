@@ -96,6 +96,11 @@ void gfx_shadows_set(const uint8_t *map, const int16_t *lo, const int16_t *hi);
  * which every other pixel is turned round as it is shown; 0: none.
  * false: there are too many, and nothing is shown. */
 bool gfx_outline_set(const rect_t *r, int n);
+/* Laid over the windows and their shadows, under the overlays: 0xAARRGGBB, the screen's size, lo and hi as above.
+ * And small flakes of snow over that, of three sizes (1.5). gfx_mark_dirty what of the first has changed. */
+void gfx_frost_set(const uint32_t *map, const int16_t *lo, const int16_t *hi);
+struct gfx_flake { int16_t x, y; uint8_t size; };
+void gfx_flakes_set(const struct gfx_flake *f, int n);
 void gfx_shadows_show(bool on);          /* off while something else has the whole screen */
 /* An open menu: px (r.w x r.h, not copied) lies between those two until it is set to NULL (0.994). */
 void gfx_menu_set(uint32_t *px, rect_t r);

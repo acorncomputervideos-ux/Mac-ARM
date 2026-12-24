@@ -210,6 +210,11 @@ the SD card. There is no Linux underneath, and it is not SheepShaver.
 > clippings or promised files there, and icons dragged from the Files
 > window can be dropped into programs' windows
 > ([docs/MAC68K.md](docs/MAC68K.md#drags-between-programs-and-with-the-finder-062)).
+> New in 1.5: **Christmas**. Snow falls behind the windows and settles on them,
+> fairy lights hang under the menu bar, and Edwin has a hat for it. It comes by
+> itself each December; Special > Snow and Lights is for the rest of the year.
+> And **Knick-Knacks**: a lava lamp, a snow globe and a ball cradle.
+>
 > New in 0.72, the desktop gained the classic conveniences, in original
 > code and artwork: Apple menu items (Note Pad, Stickies, Calculator,
 > Scrapbook, Key Caps, Puzzle), Find and Make Alias, Labels, Cut/Copy/Paste

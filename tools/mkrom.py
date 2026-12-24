@@ -112,7 +112,7 @@ MENUS = [
                    "Find…/F", "Find Again/G", "-", "Move to Bin", "Put Away/Y", "-", "Close Window/W"]),
     (130, "Edit", ["(Undo/Z", "-", "Cut/X", "Copy/C", "Paste/V", "(Clear", "Select All/A"]),
     (131, "View", ["as Icons", "as List", "-", "by Name", "by Date", "by Size", "by Kind", "-", "Clean Up", "Peek at Item"]),
-    (132, "Special", ["Empty Bin…", "Eject/E", "-", "Edwin the Cat", "Give Edwin a Fish", "Eyes in Menu Bar", "-",
+    (132, "Special", ["Empty Bin…", "Eject/E", "-", "Edwin the Cat", "Give Edwin a Fish", "Eyes in Menu Bar", "Snow and Lights", "-",
                       "Sleep", "Restart…", "Shut Down…"]),       # with Option, more (desktop.c: special_extras)
     (134, "Label", ["None", "-", "Red", "Orange", "Yellow", "Green", "Blue", "Purple", "Grey"]),
     (133, "Help", ["Show Balloons", "-", "Ninefold Help/?"]),

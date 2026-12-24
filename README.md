@@ -255,6 +255,10 @@ the SD card. There is no Linux underneath, and it is not SheepShaver.
 > ([docs/USB.md](docs/USB.md)). [docs/HARDWARE-SETUP.md](docs/HARDWARE-SETUP.md#updating-without-writing-the-card-again)
 > says how to update a card without writing it again.
 >
+> New in Corner Shop: **Corner Pocket**, pool from above, and **Green
+> Baize**, snooker and pool in three dimensions, against six people or a
+> friend ([docs/CUE.md](docs/CUE.md)).
+>
 > New, as a package for the Installer: **Ninefold Doom**, id Software's own
 > engine (GPL) with the free Freedoom games, on the whole screen or in a
 > window ([docs/DOOM.md](docs/DOOM.md)). The engine and the games are fetched

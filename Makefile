@@ -102,6 +102,10 @@ $(eval $(call nf_app,Installer,apps/installer/installer.c,apps/installer/resourc
 $(eval $(call nf_app,CornerShop,apps/shop/shop.c,apps/shop/resources.py))
 $(BUILD)/apps/CornerShop.elf: apps/shop/shelf.h src/net/crypto.c apps/browser/core.c apps/browser/style.c apps/browser/cookies.c apps/browser/core.h apps/browser/fetch.h
 $(BUILD)/apps/CornerShop: apps/shop/front.py tools/edwin.py third_party/fonts/ninefold-outline-serif-bold.ttf
+$(eval $(call nf_app,CornerPocket,apps/cue/pocket.c,apps/cue/pocket_res.py))
+$(eval $(call nf_app,GreenBaize,apps/cue/baize.c,apps/cue/baize_res.py))
+$(BUILD)/apps/CornerPocket.elf $(BUILD)/apps/GreenBaize.elf: $(wildcard apps/cue/*.h) apps/common/app.h apps/common/canvas.h
+$(BUILD)/apps/CornerPocket $(BUILD)/apps/GreenBaize: apps/cue/cueres.py
 $(eval $(call nf_app,NightFair,apps/nightfair/nightfair.c,apps/nightfair/resources.py))
 $(eval $(call nf_app,PaperWings,apps/paperwings/paperwings.c,apps/paperwings/resources.py))
 $(eval $(call nf_app,NineGreens,apps/ninegreens/ninegreens.c,apps/ninegreens/resources.py))
@@ -119,6 +123,8 @@ TITLE_Dunfermline := Dunfermline Manager
 TITLE_Tessel := Death Keeps Time
 TITLE_PaperWings := Paper Wings
 TITLE_PartyLine := Party Line
+TITLE_CornerPocket := Corner Pocket
+TITLE_GreenBaize := Green Baize
 TITLE_CornerShop := Corner Shop
 TITLE_WebBrowser := Web Browser
 TITLE_NineGreens := Nine Greens
@@ -438,6 +444,14 @@ test: $(TEST_NEEDS)
 	$(BUILD)/tests/test_agenda
 	$(HOSTCC) -std=gnu11 -O2 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined -I. tests/host/test_fly.c -o $(BUILD)/tests/test_fly
 	$(BUILD)/tests/test_fly
+	$(HOSTCC) -std=gnu11 -O2 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined -Wno-unused-function -I. tests/host/test_cue.c -lm -o $(BUILD)/tests/test_cue
+	$(BUILD)/tests/test_cue
+	$(HOSTCC) -std=gnu11 -O2 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined -Itests/pretend/cue -I. -Wno-unused -Wno-unused-parameter -Wno-unknown-pragmas tests/host/test_fill.c -o $(BUILD)/tests/test_fill
+	$(BUILD)/tests/test_fill
+	$(HOSTCC) -std=gnu11 -O2 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined -Itests/pretend/cue -I. -Wno-unused -Wno-unused-parameter -Wno-unknown-pragmas '-DGAME="apps/cue/pocket.c"' tests/host/test_hall.c -lm -o $(BUILD)/tests/test_pocket
+	$(BUILD)/tests/test_pocket
+	$(HOSTCC) -std=gnu11 -O2 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined -Itests/pretend/cue -I. -Wno-unused -Wno-unused-parameter -Wno-unknown-pragmas -DHALL '-DGAME="apps/cue/baize.c"' tests/host/test_hall.c -lm -o $(BUILD)/tests/test_baize
+	$(BUILD)/tests/test_baize
 	@# The 3D driver, its lists and the NF3D calls, against a pretend chip
 	$(HOSTCC) -std=gnu11 -O2 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined -I. -Isrc/include -Isrc tests/host/test_v3d.c -lm -o $(BUILD)/tests/test_v3d
 	$(BUILD)/tests/test_v3d

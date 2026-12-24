@@ -224,7 +224,9 @@ static void cv_fill_at(uint32_t c0, uint32_t c1, int alpha, int ox, int oy)
         return;
     int W = MIN(cv->w, 2047);
     for (int y = MAX(top >> 4, 0); y <= bot >> 4 && y < cv->h; y++) {
-        int lo = W, hi = -1;
+        int lo = W, hi = -1, in0 = 0, in1 = W;         /* in0 to in1: inside at every height, if the row is one plain stretch */
+        struct { int a, b; } span[4];
+        bool plain = true;
         for (int k = 0; k < 4; k++) {
             int sy = y * 16 + 2 + k * 4, nx = 0;
             struct { int x, way; } cross[64];
@@ -241,6 +243,24 @@ static void cv_fill_at(uint32_t c0, uint32_t c1, int alpha, int ox, int oy)
                 cross[at].x = x;
                 cross[at].way = way;
             }
+            span[k].a = span[k].b = 0;
+            if (plain && nx == 2 && cross[0].way) {  /* put off, in case all four are like it */
+                span[k].a = MAX(cross[0].x, 0), span[k].b = MIN(cross[1].x, W * 16);
+                in0 = MAX(in0, (span[k].a >> 4) + 1), in1 = MIN(in1, ((span[k].b - 1) >> 4) - 1);
+                if (in1 - in0 >= 8)
+                    continue;
+            }
+            for (int q = 0; q < k && plain; q++) {   /* not so: those put off, dot by dot */
+                int a = span[q].a, b = span[q].b;
+                if (b <= a)
+                    continue;
+                int pa = a >> 4, pb = (b - 1) >> 4;
+                lo = MIN(lo, pa);
+                hi = MAX(hi, pb);
+                for (int p = pa; p <= pb; p++)
+                    cover[p] = (int16_t)(cover[p] + MIN(b, p * 16 + 16) - MAX(a, p * 16));
+            }
+            plain = false;
             int wind = 0;
             for (int i = 0; i + 1 < nx; i++) {
                 wind += cross[i].way;
@@ -262,11 +282,36 @@ static void cv_fill_at(uint32_t c0, uint32_t c1, int alpha, int ox, int oy)
                 }
             }
         }
+        if (plain) {                    /* the ends dot by dot, the middle at one go */
+            for (int k = 0; k < 4; k++) {
+                int a = span[k].a, b = span[k].b;
+                lo = MIN(lo, a >> 4);
+                hi = MAX(hi, (b - 1) >> 4);
+                for (int p = a >> 4; p < in0; p++)
+                    cover[p] = (int16_t)(cover[p] + p * 16 + 16 - MAX(a, p * 16));
+                for (int p = in1 + 1; p <= (b - 1) >> 4; p++)
+                    cover[p] = (int16_t)(cover[p] + MIN(b, p * 16 + 16) - p * 16);
+            }
+        }
         if (hi < lo)
             continue;
         uint32_t c = c0 == c1 ? c0 : cv_mix(c0, c1, MIN(MAX((y * 16 + 8 - top) * 256 / (bot - top), 0), 256));
         uint32_t full = __builtin_bswap32(c);
+        if (plain) {
+            uint32_t *p = &cv_px[y * cv->w + in0], *end = p + (in1 - in0 + 1);
+            int t = alpha + (alpha >> 7);
+            if (t >= 256)
+                while (p < end)
+                    *p++ = full;
+            else if (t > 0)
+                for (; p < end; p++)
+                    *p = __builtin_bswap32(cv_mix(__builtin_bswap32(*p) & 0xffffff, c, t));
+        }
         for (int x = lo; x <= hi; x++) {
+            if (plain && x == in0) {
+                x = in1;
+                continue;
+            }
             int t = MIN((int)cover[x], 64) * (alpha + (alpha >> 7)) / 64;
             cover[x] = 0;
             if (t >= 256)

@@ -11,7 +11,7 @@ colours they use:
 - progress bars
 - selected text
 
-Ten of the fourteen themes change colours only: Platinum (the
+Ten of the twenty-two themes change colours only: Platinum (the
 default), Graphite, Sage, Sand, Lavender, Ocean, Dusk, Mist, Aurora and
 Midnight. A theme applies everywhere: in the Finder, in native programs
 and in 68k programs. Black, white and the colours inside icons and
@@ -32,8 +32,8 @@ redrawn in 0.91), kept on the card in `ninefold/Desktop Pictures`:
 Platinum, the default, has "Ninefold": the Ninefold OS logo over sheets of
 satin. "Platinum Arc" and "Flower Power" are there too, for no theme.
 
-The **Appearance** control panel (Apple menu) lists the themes with a
-sample. Choosing one changes the colours and, while *Theme sets the
+The **Appearance** control panel (Apple menu) shows every theme as a
+little picture of its own window. Choosing one changes the colours and, while *Theme sets the
 desktop picture* is on, puts its picture on the desktop, filling the
 screen. Turn it off to keep a picture of your own (Desktop Settings, or
 *Use as Desktop Picture* in the picture viewer) when you change theme.
@@ -62,6 +62,25 @@ anyone else's is used.
 | **Black & White** | two colours for everything the system draws, with dotted scroll bars; icons and pictures keep their colours | grey checks |
 | **Jelly** | glassy pill buttons, round blue window buttons, a bead in the scroll bar, soft edges | Mountain Mist |
 | **Slab** | square slabs of grey metal and black title bars, as on a workstation | slate blue dots |
+
+## Dressed themes (1.2)
+
+Eight more have a title bar, buttons, scroll bars and menu bar of their
+own, and a desktop picture each. Everything is drawn by
+`src/toolbox/theme.c` and `windows.c`, or made by `tools/wallpapers.py`.
+
+| Theme | What it is like | Desktop picture |
+|---|---|---|
+| **Deco** | black and gold, with fans in the title bar | Deco Sunburst |
+| **Neon** | dark, with bright edges and scan lines | Neon Sunset |
+| **Walnut** | wood grain and brass | Walnut Boards |
+| **Terrace** | black and white stripes, for match days | Saturday Night |
+| **Blossom** | pink, with petals and round corners | Cherry Blossom |
+| **Edwin** | a black cat: the windows have ears | Edwin's Rooftop |
+| **Frost** | pale ice under small stars | First Light |
+| **Christmas** | red, green and candy stripes | Christmas Eve |
+
+![The Appearance panel in the Edwin theme](media/ninefold-themes-dressed.png)
 
 Changing theme changes the open windows at once. A desktop pattern is
 kept in `settings.txt` as `desktop.pattern` (`dots` or `checks`, with

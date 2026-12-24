@@ -154,8 +154,9 @@ static void draw_clock(void)
     if (clock_in_menubar())
         clock_text(clock_now(), buf, sizeof buf, true);
     int w = gfx_text_width(buf);
-    gfx_fill(R(screen.w - 130, 1, 130 - 12, MENU_H - 3), C_PLAT);   /* above the bar's shade and edge */
-    gfx_text(screen.w - 12 - w, 4, buf, C_BLACK);
+    for (int y = 1; y < MENU_H - 2; y++)                            /* above the bar's shade and edge */
+        gfx_fill(R(screen.w - 130, y, 130 - 12, 1), theme_bar(y - 1, MENU_H - 3));
+    gfx_text(screen.w - 12 - w, 4, buf, BAR_INK);
 }
 
 
@@ -184,7 +185,7 @@ static void draw_app_icon(int x, int y, bool hilited)
         for (int sy = 0; sy < 16; sy++)
             for (int sx = 0; sx < 16; sx++)
                 if (sicn[sy * 2 + sx / 8] & (0x80 >> (sx % 8)))
-                    gfx_pixel(x + sx, y + sy, C_BLACK);
+                    gfx_pixel(x + sx, y + sy, BAR_INK);
         return;
     }
     const struct icon32 *ic = proc_icon(proc_front());
@@ -2620,6 +2621,17 @@ static void content_click(WindowPtr w, Point p, uint32_t when)
             refresh(WIN_KEYBOARD);
         break;
     case WIN_APPEARANCE:
+        if (rect_contains(appearpanel_font_rect(r), p.h, p.v)) {
+            const char *items[16];
+            int n = MIN(fm_sysfont_count(), 16), now = fm_sysfont_index() + 1;
+            for (int i = 0; i < n; i++)
+                items[i] = fm_sysfont_name(i);
+            rect_t b = appearpanel_font_rect(r);
+            int32_t got = PopUpMenuSelect(pop_menu(items, n, now), (int16_t)(b.y + gp.v - p.v), (int16_t)(b.x + gp.h - p.h), (int16_t)now);
+            appearpanel_font((got & 0xffff) - 1);
+            repaint_all();
+            break;
+        }
         if (appearpanel_click(r, p.h, p.v)) {
             sync_controls(WIN_DESKSET);         /* the theme may have set a picture */
             repaint_all();                      /* new colours everywhere */
@@ -3549,9 +3561,9 @@ static void strip_click(int tile, const EventRecord *e)
         break;
     }
     case STRIP_THEME: {
-        const char *items[20];
+        const char *items[34];
         int n = 0;
-        for (int i = 0; i < theme_count() && n < 17; i++)
+        for (int i = 0; i < theme_count() && n < 32; i++)
             items[n++] = theme_at(i)->name;
         int themes = n;
         items[n++] = NULL;
@@ -3997,6 +4009,12 @@ static void open_requests(void)
     while (proc_take_open_request(req, sizeof req)) {
         enum win_kind k;
         kprintf("desktop: opening %s\n", req);
+        size_t n = strlen(req);
+        if (n > 11 && !strcmp(req + n - 11, "-Update.zip")) {  /* fetched by Corner Shop */
+            updatepanel_opening();
+            open_kind(WIN_UPDATE);
+            continue;
+        }
         files_took_folder();
         if (files_open_path(req, &k))
             continue;

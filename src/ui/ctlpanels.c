@@ -575,102 +575,109 @@ static void note_saved(char *status, size_t n, bool *err)
 }
 
 /* ---- Appearance ---------------------------------------------------------- */
-#define AP_ROW 18
 static char ap_status[96];
 static bool ap_err;
 
-static rect_t ap_list(rect_t c) { return R(c.x + 20, c.y + 32, 170, AP_ROW * theme_count() + 4); }
-/* the system font choices (0.74), under the themes */
-static int ap_fonts_y(rect_t c) { rect_t l = ap_list(c); return l.y + l.h + 14; }
-static rect_t ap_fonts(rect_t c) { return R(c.x + 20, ap_fonts_y(c) + 20, 170, AP_ROW * fm_sysfont_count() + 4); }
-static rect_t ap_picture(rect_t c) { return R(c.x + 220, c.y + 192, 300, 18); }
-static rect_t ap_smooth(rect_t c) { return R(c.x + 220, c.y + 214, 240, 18); }
+/* The themes (1.2: little pictures of them, in rows), then the rest */
+enum { AP_COLS = 6, AP_W = 100, AP_H = 72, TH_W = 88, TH_H = 48 };
+static int ap_rows(void) { return (theme_count() + AP_COLS - 1) / AP_COLS; }
+static rect_t ap_card(rect_t c, int i) { return R(c.x + 13 + i % AP_COLS * AP_W, c.y + 12 + i / AP_COLS * AP_H, AP_W, AP_H); }
+static int ap_foot(rect_t c) { return c.y + 22 + ap_rows() * AP_H; }
+static rect_t ap_font(rect_t c) { return R(c.x + 112, ap_foot(c), 170, 22); }
+static rect_t ap_picture(rect_t c) { return R(c.x + 320, ap_foot(c) - 2, 280, 18); }
+static rect_t ap_smooth(rect_t c) { return R(c.x + 320, ap_foot(c) + 20, 240, 18); }
 static bool ap_follow = true;      /* appearance.picture: the theme sets the desktop picture */
+
+/* A theme's title bar in small: the pixel x, y of h lines. */
+static uint32_t ap_title(const struct theme *t, int x, int y, int h)
+{
+    switch (t->look) {
+    case LOOK_DRESS: return theme_cloth_at(t->dress, x * 3 / 2, y * 17 / h, 17);
+    case LOOK_SEVEN: return y & 1 ? 0x8888a0 : 0xeeeeee;
+    case LOOK_MONO: return y & 1 ? 0x000000 : 0xffffff;
+    case LOOK_JELLY: return theme_mix(0xfdfdff, 0xc4c8d4, y * 256 / h);
+    case LOOK_SLAB: return 0x16171b;
+    default: return y & 1 ? t->plat_dk : t->plat_lt;
+    }
+}
+
+/* A desk, a menu bar and a window in theme t's own clothes. */
+static void ap_thumb(const struct theme *t, int x0, int y0)
+{
+    static uint32_t px[TH_W * TH_H];
+    const struct dress *d = t->look == LOOK_DRESS ? t->dress : NULL;
+    uint32_t flat = 0;
+    for (int i = 1; (t->picture[0] == '#' || t->picture[0] == '=') && i < 7; i++)
+        flat = flat << 4 | (uint32_t)(t->picture[i] <= '9' ? t->picture[i] - '0' : (t->picture[i] | 32) - 'a' + 10);
+    struct shade desk = d ? d->desk : flat ? theme_flatshade(flat) : (struct shade){ theme_mix(t->hilite, 0xffffff, 190), theme_mix(t->hilite, 0xffffff, 60) };
+    uint32_t line = d ? d->line : t->look == LOOK_JELLY ? 0x8c90a0 : 0x000000;
+    enum { L = 14, T = 13, RR = 76, B = 43, HB = 8 };                  /* the window; its title's height */
+    for (int y = 0; y < TH_H; y++)
+        for (int x = 0; x < TH_W; x++) {
+            uint32_t v = theme_shade(desk, y, TH_H);
+            if (y < 6)
+                v = d ? theme_shade(d->bar, y, 6) : t->look == LOOK_JELLY ? theme_mix(0xffffff, 0xdfe2ea, y * 50) : t->plat;
+            if (y > 1 && y < 5 && ((x > 4 && x < 8) || (x > 11 && x < 20) || (x > 23 && x < 34) || (x > 72 && x < 84)))
+                v = theme_mix(v, d ? d->bar_ink : 0x000000, 150);
+            if (y == 6)
+                v = 0x000000;
+            int in = d && d->round > 3 ? theme_round(y - T, 99, d->round / 2) : 0;
+            if (x >= L + 2 && x < RR + 2 && y >= T + 3 && y < B + 2)
+                v = theme_mix(v, 0x000000, 100);
+            if (y >= T && y < B && x >= L + in && x < RR - in) {
+                int ix = x - L, iy = y - T;
+                if (!ix || !iy || x == RR - 1 || y == B - 1 || x == L + in || x == RR - 1 - in)
+                    v = line;
+                else if (iy <= HB)
+                    v = iy == HB ? d ? d->trim : line : ix > 2 && ix < 7 && iy > 1 && iy < 6 ? d ? d->box.foot : t->look == LOOK_JELLY ? 0x4a98ec : t->plat : ap_title(t, ix, iy - 1, HB - 1);
+                else if (iy < 22)           /* two lines of a list, one of them chosen */
+                    v = iy > 10 && iy < 16 && ix > 3 && ix < 40 ? t->hilite : iy > 17 && iy < 20 && ix > 6 && ix < 30 ? 0xa0a0a8 : 0xffffff;
+                else
+                    v = t->plat;
+                if (iy >= 11 && iy < 27 && ix > 52 && ix < 58)          /* a scroll bar */
+                    v = iy > 14 && iy < 19 ? d ? d->thumb.foot : t->look == LOOK_JELLY ? 0x4a98ec : t->plat_dk : t->track;
+                if (iy > 22 && iy < 28 && ix > 34 && ix < 49)           /* the default button */
+                    v = d ? theme_shade(d->first, iy - 23, 5) : t->look == LOOK_JELLY ? 0x4a98ec : iy == 23 || iy == 27 || ix == 35 || ix == 48 ? 0x000000 : t->plat_lt;
+            }
+            if (d && d->ears && y >= T - 4 && y < T)
+                for (int e = 0; e < 2; e++)
+                    if (x >= L + 11 + e * 9 + (T - y) / 2 && x < L + 18 + e * 9 - (T - y) / 2)
+                        v = d->title.top;
+            px[y * TH_W + x] = v;
+        }
+    ui_blit(x0, y0, TH_W, TH_H, px, TH_W);
+}
 
 void appearpanel_draw(rect_t r)
 {
     draw_panel_frame(r, "Appearance");
     rect_t c = window_content(r);
-    ui_text(c.x + 20, c.y + 12, "Theme", C_BLACK);
-    rect_t l = ap_list(c);
-    ui_fill(l, C_WHITE);
-    ui_frame(l, C_BLACK);
     for (int i = 0; i < theme_count(); i++) {
         const struct theme *t = theme_at(i);
-        rect_t row = R(l.x + 2, l.y + 2 + i * AP_ROW, l.w - 4, AP_ROW);
+        rect_t k = ap_card(c, i);
         bool on = i == theme_index();
+        int x = k.x + (k.w - TH_W) / 2, w = ui_text_width(t->name);
         if (on)
-            ui_fill(row, C_HILITE);
-        rect_t sw = R(row.x + 6, row.y + 2, 14, 14);   /* the theme's own colours */
-        ui_fill(sw, t->plat);
-        ui_fill(R(sw.x + 7, sw.y, 7, 14), t->hilite);
-        ui_frame(sw, C_BLACK);
-        ui_text(row.x + 28, row.y + 1, t->name, on ? C_WHITE : C_BLACK);
-    }
-
-    ui_text(c.x + 20, ap_fonts_y(c), "System font", C_BLACK);
-    rect_t fl = ap_fonts(c);
-    ui_fill(fl, C_WHITE);
-    ui_frame(fl, C_BLACK);
-    for (int i = 0; i < fm_sysfont_count(); i++) {   /* each in its own letters */
-        rect_t row = R(fl.x + 2, fl.y + 2 + i * AP_ROW, fl.w - 4, AP_ROW);
-        bool on = i == fm_sysfont_index();
+            ui_fill(R(x - 4, k.y - 1, TH_W + 8, TH_H + 8), C_HILITE);
+        ui_fill(R(x - 1, k.y + 2, TH_W + 2, TH_H + 2), on ? C_WHITE : C_PLAT_DK);
+        ap_thumb(t, x, k.y + 3);
         if (on)
-            ui_fill(row, C_HILITE);
-        int16_t fam;
-        uint8_t st;
-        fm_sysfont_font(i, &fam, &st);
-        fm_sysfont_raw(true);
-        ui_text_font(row.x + 8, row.y + 1, fm_sysfont_name(i), on ? C_WHITE : C_BLACK, fam, st);
-        fm_sysfont_raw(false);
+            ui_fill(R(k.x + (k.w - w) / 2 - 6, k.y + TH_H + 6, w + 12, 16), C_HILITE);
+        ui_text(k.x + (k.w - w) / 2, k.y + TH_H + 6, t->name, on ? C_WHITE : C_BLACK);
     }
-
-    /* a sample: a little window, a menu with its chosen item, a button */
-    int sx = c.x + 220, sy = c.y + 32;
-    ui_text(sx, c.y + 12, "Sample", C_BLACK);
-    rect_t win = R(sx, sy, c.w - 240, 150);
-    ui_fill(win, C_PLAT);
-    ui_frame(win, C_BLACK);
-    ui_bevel(R(win.x + 1, win.y + 1, win.w - 2, win.h - 2), C_WHITE, C_PLAT_DK);
-    bool thin = LOOK != LOOK_PLATINUM;
-    if (LOOK == LOOK_SLAB)
-        ui_fill(R(win.x + 1, win.y + 1, win.w - 2, 17), 0x16171b);
-    else if (LOOK == LOOK_JELLY)
-        for (int k = 0; k < 17; k++)
-            ui_hline(win.x + 1, win.y + 1 + k, win.w - 2, theme_mix(k & 1 ? 0xfdfdff : 0xf0f1f6, 0xc4c8d4, k * 13));
-    else
-        for (int k = 0; k < 6; k++)
-            ui_hline(win.x + (thin ? 2 : 6), win.y + 4 + 2 * k, win.w - (thin ? 4 : 12), thin || (k & 1) ? (LOOK == LOOK_SEVEN ? 0x8888a0 : C_PLAT_DK) : C_WHITE);
-    rect_t in = thin ? R(win.x, win.y + 18, win.w, win.h - 18) : R(win.x + 6, win.y + 18, win.w - 12, win.h - 24);
-    ui_fill(in, C_WHITE);
-    ui_frame(in, thin ? C_BLACK : C_PLAT_DK);
-    rect_t menu = R(in.x + 10, in.y + 10, 120, 62);
-    ui_fill(menu, C_PLAT);
-    ui_frame(menu, C_BLACK);
-    ui_text(menu.x + 10, menu.y + 3, "Open", C_BLACK);
-    ui_fill(R(menu.x + 1, menu.y + 21, menu.w - 2, 20), C_HILITE);
-    ui_text(menu.x + 10, menu.y + 23, "Get Info", C_WHITE);
-    ui_text(menu.x + 10, menu.y + 43, "Duplicate", C_DISABLED);
-    ui_button(R(in.x + in.w - 90, in.y + in.h - 34, 74, 22), "OK", true);
-    rect_t bar = R(menu.x + menu.w + 14, in.y + 16, in.w - menu.w - 44, 10);
-    ui_frame(bar, C_BLACK);
-    ui_fill(R(bar.x + 1, bar.y + 1, (bar.w - 2) * 2 / 3, bar.h - 2), C_FILL);
-    rect_t sel = R(menu.x + menu.w + 14, in.y + 40, 64, 16);
-    ui_fill(sel, ui_theme.text_hilite);
-    ui_text(sel.x + 3, sel.y + 1, "selected", C_BLACK);
-
+    ui_rule(c.x + 12, ap_foot(c) - 12, c.w - 24);
+    ui_text(c.x + 18, ap_foot(c) + 3, "System font", C_BLACK);
+    ui_popup(ap_font(c), fm_sysfont_name(fm_sysfont_index()));
     rect_t pc = ap_picture(c);
     checkbox(pc.x, pc.y, "Theme sets the desktop picture", ap_follow);
     rect_t sm = ap_smooth(c);
     checkbox(sm.x, sm.y, "Smooth text", fm_smooth_text);
-    wrap(sm.x + 18, sm.y + 22, c.x + c.w - sm.x - 36,
-         "Themes change how menus, windows, controls and highlighting look, "
-         "in applications too; the last four change their shapes as well. The system font is the one menus, window titles "
-         "and dialogs use, in applications too.", C_SHADOW);
     if (!ap_status[0])
         default_status(ap_status, sizeof ap_status);
     status_bar(c, ap_status, ap_err);
 }
+
+rect_t appearpanel_font_rect(rect_t r) { return ap_font(window_content(r)); }
 
 /* Theme i (also from the Control Strip, 0.72); everything needs redrawing after. */
 void appearpanel_choose(int i)
@@ -687,8 +694,10 @@ void appearpanel_choose(int i)
 }
 
 /* System font choice i; everything needs redrawing after. */
-static void appearpanel_font(int i)
+void appearpanel_font(int i)
 {
+    if (i < 0 || i == fm_sysfont_index())
+        return;
     if (!fm_sysfont_choose(i)) {
         ksnprintf(ap_status, sizeof ap_status, "The font \"%s\" isn't in the System file.", fm_sysfont_name(i));
         ap_err = true;
@@ -703,21 +712,14 @@ static void appearpanel_font(int i)
 /* true: everything needs redrawing (the colours or the text changed) */
 bool appearpanel_click(rect_t r, int x, int y)
 {
-    rect_t c = window_content(r), l = ap_list(c), fl = ap_fonts(c);
-    if (rect_contains(fl, x, y)) {
-        int i = (y - fl.y - 2) / AP_ROW;
-        if (i < 0 || i >= fm_sysfont_count() || i == fm_sysfont_index())
-            return false;
-        appearpanel_font(i);
-        return true;
-    }
-    if (rect_contains(l, x, y)) {
-        int i = (y - l.y - 2) / AP_ROW;
-        if (i < 0 || i >= theme_count() || i == theme_index())
-            return false;
-        appearpanel_choose(i);
-        return true;
-    }
+    rect_t c = window_content(r);
+    for (int i = 0; i < theme_count(); i++)
+        if (rect_contains(ap_card(c, i), x, y)) {
+            if (i == theme_index())
+                return false;
+            appearpanel_choose(i);
+            return true;
+        }
     if (rect_contains(ap_picture(c), x, y)) {
         ap_follow = !ap_follow;
         settings_set("appearance.picture", ap_follow ? "theme" : "own");

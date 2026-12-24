@@ -6,6 +6,9 @@ added stay as they are.
 
 ## Using it
 
+Since 1.2 the easiest way is [Corner Shop](SHOP.md), which fetches the new
+version and opens it here. By hand:
+
 1. Put `Ninefold-X-Update.zip`, as it is, on a USB disk and plug it in; or
    send it to the computer from another one or a phone with
    [Sharing](SHARING.md); or copy it onto the card.
@@ -59,6 +62,7 @@ That is the Installer's work, and needs no restart: [INSTALLER.md](INSTALLER.md)
 
 ## What it doesn't do yet
 
-It does not fetch updates from the Internet, and **an update is not signed**:
+The panel itself does not fetch updates from the Internet ([Corner
+Shop](SHOP.md) does, and opens them here), and **an update is not signed**:
 the check shows that a file is whole, not who made it. Install only updates
 from someone you trust.

@@ -219,6 +219,12 @@ the SD card. There is no Linux underneath, and it is not SheepShaver.
 > Since 0.71 a stress test opens all 14 bundled programs together and
 > quits them, round after round, checking that memory comes back
 > ([docs/COMPAT.md](docs/COMPAT.md#many-programs-at-once-the-stress-test)).
+> New in 1.2: **Corner Shop**, a shelf of games, applications and new versions
+> on the Internet, each with a Get or Update button
+> ([docs/SHOP.md](docs/SHOP.md)); and eight **dressed themes**, with title
+> bars, buttons and desktop pictures of their own
+> ([docs/APPEARANCE.md](docs/APPEARANCE.md#dressed-themes-12)).
+>
 > New in 1.0: the **Installer**, which adds or updates one application from a
 > package, without a new Ninefold ([docs/INSTALLER.md](docs/INSTALLER.md));
 > **Tinker**, for making your own programs on Ninefold itself

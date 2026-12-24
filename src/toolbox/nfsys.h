@@ -88,6 +88,8 @@ int16_t NFTakeWheel(uint32_t *window);
 OSErr NFMyFile(FSSpec *spec);
 /* The Finder opens it, as a double-click would (1.0). */
 OSErr NFOpenInFinder(const FSSpec *spec);
+/* Which Ninefold this is, as "1.2" (1.2). */
+void NFSystemVersion(char version[16]);
 
 /* ---- packages: one program, to install or remove (1.0; docs/INSTALLER.md) ---- */
 typedef struct NFPackageInfo {

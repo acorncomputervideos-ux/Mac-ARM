@@ -1,0 +1,232 @@
+Ninefold Shelf 1
+issue 2
+date 24 December 2026
+sheet icons-030e993a.png
+
+item Ninefold
+version 1.2
+shelf System
+by Indigo Computers
+needs 1.0
+line The system itself
+about The newest Ninefold. It is fetched like everything else here, and Software Update then installs it as the computer restarts. Your documents and settings are left alone, and the version before is kept.
+icon 0
+* Corner Shop: games, applications and new versions, from the Internet
+* Eight new themes, each with its own desktop picture
+
+item Death Keeps Time
+version 2.1
+shelf Games
+by Indigo Computers
+needs 1.0
+line A murder mystery in the London of the 1920s
+about London, a foggy night in 1926. Sir Hector Marchbanks has been shot in a locked study, and a broken clock says when. Mr. Anatole Tessel does not believe the clock. Point and click, in proper pixel art, with music: 29 places, thirty people, one murderer.
+icon 1
+opens Applications/Death Keeps Time
+picture death-keeps-time.jpg
+file death-keeps-time-2.1.nfapp 4465412 46f1b56895c58f2e959daf9f31d41426a7efd08898fc14c51c2e692489ae2f11
+* Opening titles, like a film of the 1930s: "Starring Mr. Anatole Tessel"
+* They play when the game is opened; one click goes straight to the game
+* Opening Titles in the Case menu shows them again
+* Cases already saved carry on
+
+item Dunfermline Manager
+version 2.0
+shelf Games
+by Indigo Computers
+needs 1.0
+line Football management, season 1996-97
+about Run Dunfermline, or any of 153 other clubs in the English and Scottish leagues. Buy, sell, pick the team, choose the tactics and watch the match being played, all in 256 colours, as it should be.
+icon 2
+opens Applications/Dunfermline Manager
+picture dunfermline-manager.jpg
+file dunfermline-manager-2.0.nfapp 435335 49f7381e6d297a489e9d5bb5a9e4e650ac687b657ab1cdd2c992563c57db35a9
+* The same as comes with Ninefold 1.2: get it again here if you have thrown it away
+
+item Ninefold Doom
+version 1.0
+shelf Games
+by Indigo Computers
+needs 1.0
+line The famous one, with a whole free game to play
+about The real engine, which its makers gave away as free software, with Freedoom: two games of its own, 68 levels, by people all over the world. Or bring your own DOOM.WAD. Sound, music, saved games, the whole screen. Not for small children.
+icon 3
+opens Applications/Ninefold Doom
+picture ninefold-doom.jpg
+file ninefold-doom-1.0.nfapp 22652169 40f36ca34475fb9b2f0ba07d00d3ef96109faa0daf2736de2ba4f96b5d668599
+* Doom, on Ninefold: the real engine, which its makers gave away as free software
+* With Freedoom, a whole game of its own by other people: two parts, 68 levels
+* Or bring your own DOOM.WAD or DOOM2.WAD
+* On the whole screen or in a window, with sound, music and saved games
+
+item Nimby
+version 1.0
+shelf Games
+by Indigo Computers
+needs 1.0
+line Build a town, and keep it happy
+about Roads, houses, factories, power, and people with opinions about all of them. Mind the budget, mind the traffic, and mind the giant cat.
+icon 4
+opens Applications/Nimby
+picture nimby.jpg
+file nimby-1.0.nfapp 182331 42f888c8e1df2202fe560c72ce66fb3e23fdfad7cb5b656449c86353c712b7ba
+* The same as comes with Ninefold 1.2: get it again here if you have thrown it away
+
+item Night Fair
+version 1.0
+shelf Games
+by Indigo Computers
+needs 1.0
+line A pinball table under the coloured lights
+about One table, a fairground after dark. Light the letters, ride the big wheel, and get two balls going for the jackpot. Z and / work the flippers.
+icon 5
+opens Applications/Night Fair
+picture night-fair.jpg
+file night-fair-1.0.nfapp 114238 66c023aec4b96bd44a205fe33d325bcfa5cc41a08f37aa0d7bf7932201831bd1
+* The same as comes with Ninefold 1.2: get it again here if you have thrown it away
+
+item Nine Greens
+version 1.0
+shelf Games
+by Indigo Computers
+needs 1.0
+line Miniature golf, nine holes
+about Nine holes, each more awkward than the last. Pull back from the ball, let go, and try to look as if you meant it. For one to four players.
+icon 6
+opens Applications/Nine Greens
+picture nine-greens.jpg
+file nine-greens-1.0.nfapp 66550 a1220804ec0687ce4512ba1b139d6b2fa489e7113fae0f8f027261552cfb4fb4
+* The same as comes with Ninefold 1.2: get it again here if you have thrown it away
+
+item Paper Wings
+version 1.0
+shelf Games
+by Indigo Computers
+needs 1.0
+line Fly a paper plane over four little worlds
+about A flying game in three dimensions, over four little worlds. Steer through the rings, pick up the stars, save your puffs of wind for when you need them, or just fly about and look at the view.
+icon 7
+opens Applications/Paper Wings
+picture paper-wings.jpg
+file paper-wings-1.0.nfapp 163277 c4dca910431c0eaad3c5c4dfcdacdb08e97871b35bc7b1ac53b1a50dcb22267b
+* The same as comes with Ninefold 1.2: get it again here if you have thrown it away
+
+item Lost Cluster
+version 1.0
+shelf Games
+by Indigo Computers
+needs 1.0
+line A mystery in words, inside an old computer
+about Somebody has switched the computer on, after a long time. You are a very small program, and you must be here to do something. Type what you would like to do, talk to those you meet, and draw your map as you go.
+icon 8
+opens Applications/Lost Cluster
+picture lost-cluster.jpg
+file lost-cluster-1.0.nfapp 85048 9983550784b3c2f6b9995ede0b57db58cff3bce28eb1daab4dc0096353bc73a6
+* The same as comes with Ninefold 1.2: get it again here if you have thrown it away
+
+item Chess
+version 1.0
+shelf Games
+by Indigo Computers
+needs 1.0
+line Against the computer, or a friend
+about Six levels, from Pawn, who is kind, to King, who is not. It takes moves back, gives hints, and keeps your games.
+icon 9
+opens Applications/Chess
+picture chess.jpg
+file chess-1.0.nfapp 78176 da1489c09be6881e38083c33721ac76955a17f6552c76b0503e841000a81b133
+* The same as comes with Ninefold 1.2: get it again here if you have thrown it away
+
+item Patience
+version 1.0
+shelf Games
+by Indigo Computers
+needs 1.0
+line The card game that ate the office
+about Seven columns, four aces, and a tidy green table. Undo as much as you like, and see what happens when you win.
+icon 10
+opens Applications/Patience
+picture patience.jpg
+file patience-1.0.nfapp 66586 1d9fcf1139d3ad6e7f4e3e6b91a86c792f7aec80f7281e0386669476957c6166
+* The same as comes with Ninefold 1.2: get it again here if you have thrown it away
+
+item Party Line
+version 1.0
+shelf Internet
+by Indigo Computers
+needs 1.0
+line Internet Relay Chat
+about Rooms full of people talking about everything, on as many as six networks at once, over secure lines. A list of rooms, private talks, and a sound when somebody calls you.
+icon 11
+opens Applications/Party Line
+picture party-line.jpg
+file party-line-1.0.nfapp 88100 0dad2130d559d86febaed32bea7488f278474c057a03c71db352564b2154c300
+* Internet Relay Chat: rooms full of people, talking about everything
+* As many as six networks at once, over secure lines
+* A room list, private talks, and a sound when somebody calls you
+* Accounts, colours, names finished with Tab, and /help for the rest
+* Comes back by itself if the line goes
+
+item Web Browser
+version 1.0
+shelf Internet
+by Indigo Computers
+needs 1.0
+line Read the web
+about Pages, pictures, forms, tabs and bookmarks, over secure connections. It doesn't run the programs inside pages, which makes it quick, quiet and hard to follow about.
+icon 12
+opens Applications/Web Browser
+picture web-browser.jpg
+file web-browser-1.0.nfapp 259283 47249b9eb58fe9ad359dc65684c80ba7797ae86190bdbf8c90eb1fcaea0dadb1
+* The same as comes with Ninefold 1.2: get it again here if you have thrown it away
+
+item Letterbox
+version 1.0
+shelf Internet
+by Indigo Computers
+needs 1.0
+line Electronic mail
+about Read and write your mail, with pictures and attachments, on an account that speaks IMAP. The line is always secure.
+icon 13
+opens Applications/Letterbox
+file letterbox-1.0.nfapp 100251 d08b61913c814683d725b5e693a62f8002ea2bd9f036126bb2f2b3f7c579d46d
+* The same as comes with Ninefold 1.2: get it again here if you have thrown it away
+
+item Jukebox
+version 1.0
+shelf Applications
+by Indigo Computers
+needs 1.0
+line Your music, and radio from everywhere
+about A library, playlists and search for your MP3s, radio stations from all over the world, and lights that dance to it all, on the whole screen if you like.
+icon 14
+opens Applications/Jukebox
+picture jukebox.jpg
+file jukebox-1.0.nfapp 127960 ecf243c15886a0cf5ffb63dd31edb6f8c3a6e8682bc062aadc3e47757c3dc746
+* The same as comes with Ninefold 1.2: get it again here if you have thrown it away
+
+item Tinker
+version 1.0
+shelf Applications
+by Indigo Computers
+needs 1.0
+line Make programs of your own
+about Put buttons and pictures in a window, say in a few plain words what they do, and press Run. When you are pleased with it, turn it into a real application for the desktop.
+icon 15
+opens Applications/Tinker
+picture tinker.jpg
+file tinker-1.0.nfapp 248201 5d1d12a8502838bfe7e482cb0e8d9f5469f5986e7344678bd2e06537e8bc57e3
+* The same as comes with Ninefold 1.2: get it again here if you have thrown it away
+
+item Corner Shop
+version 1.0
+shelf Applications
+by Indigo Computers
+needs 1.2
+line This shop
+about Everything made for Ninefold in one place. New games and new versions of what you have appear here by themselves.
+icon 16
+opens Applications/Corner Shop
+file corner-shop-1.0.nfapp 44590 f79ef1555482c98a29ebca11b5138605dceba33fa887ec658460a6c1710c318b
+* The first Corner Shop
+* Games, applications and new versions, from the Internet

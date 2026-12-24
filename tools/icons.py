@@ -902,6 +902,28 @@ def installer_app():
     return c
 
 
+def shop_app():
+    """Corner Shop: a little shop with a striped awning, its lights on."""
+    c = Art()
+    c.poly([(3.5, 11), (28.5, 11), (28.5, 29.5), (3.5, 29.5)], lin_v(11, 30, c8(252, 236, 196), c8(226, 190, 126)), INK)
+    c.rect(6, 15.5, 17.5, 25, lin_v(15, 25, c8(255, 250, 190), c8(255, 206, 96)), INK, w=0.9)
+    c.ellipse(9.4, 22.6, 1.9, 1.9, c8(226, 60, 50))
+    c.ellipse(13.6, 22.6, 1.9, 1.9, c8(70, 170, 80))
+    c.rect(10.2, 17.4, 13.2, 19.8, c8(90, 80, 200))
+    c.rect(20, 15.5, 26.2, 29.5, lin_v(15, 30, c8(120, 104, 226), c8(64, 50, 160)), INK, w=0.9)
+    c.rect(21.4, 17, 24.8, 22, c8(196, 226, 255))
+    c.ellipse(21.9, 25, 0.8, 0.8, c8(250, 214, 90))
+    for i in range(6):                                          # the awning: six stripes with round ends
+        x0, x1 = 1 + i * 5, 6 + i * 5
+        a = (c8(108, 96, 220), c8(58, 46, 160)) if i % 2 == 0 else (WHITE, c8(214, 212, 234))
+        t0, t1 = 3.5 + i * 25 / 6, 3.5 + (i + 1) * 25 / 6
+        c.ellipse((x0 + x1) / 2, 11.6, 2.5, 2.9, a[1], INK, w=0.8)
+        c.poly([(t0, 2.6), (t1, 2.6), (x1, 11.8), (x0, 11.8)], lin_v(2, 12, *a))
+    c.line([(3.5, 2.6), (28.5, 2.6), (31, 11.8)], INK, 0.9)
+    c.line([(3.5, 2.6), (1, 11.8)], INK, 0.9)
+    return c
+
+
 def installer_doc():
     """A package for it: a small parcel, tied up."""
     c = Art()

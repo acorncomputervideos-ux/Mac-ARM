@@ -244,6 +244,16 @@ static void frame_rect(WindowPtr w, Rect *f)
 
 static bool has_shadow(int p) { return has_title(p) || p == dBoxProc || p == altDBoxProc; }
 
+/* The cat's ears on top of a window, in the theme that has them: row y of
+ * ear e. They lean outwards a little. */
+#define EAR_H 9
+static void ear_row(const Rect *f, int e, int y, int *l, int *r)
+{
+    int near = (EAR_H - 1 - y) * 3 / 4, far = (EAR_H - 1 - y) / 4, x = f->left + (e ? 48 : 28);
+    *l = x + (e ? near : far);
+    *r = x + 14 - (e ? far : near);
+}
+
 /* Recompute strucRgn and contRgn from the port. */
 static void calc_regions(WindowPtr w)
 {
@@ -262,6 +272,24 @@ static void calc_regions(WindowPtr w)
         UnionRgn(s, t, s);
         SetRectRgn(t, f.right, (int16_t)(f.top + k), (int16_t)(f.right + SHADOW), (int16_t)(f.bottom + SHADOW));
         UnionRgn(s, t, s);
+    }
+    if (LOOK == LOOK_DRESS && has_title(proc_of(w))) {
+        for (int y = 0; y < DRESS->round; y++) {        /* its upper corners are round */
+            int in = theme_round(y, 999, DRESS->round);
+            if (!in)
+                break;
+            SetRectRgn(t, f.left, (int16_t)(f.top + y), (int16_t)(f.left + in), (int16_t)(f.top + y + 1));
+            DiffRgn(s, t, s);
+            SetRectRgn(t, (int16_t)(f.right - in), (int16_t)(f.top + y), f.right, (int16_t)(f.top + y + 1));
+            DiffRgn(s, t, s);
+        }
+        for (int e = 0; DRESS->ears && doc_like(proc_of(w)) && e < 2; e++)
+            for (int y = 0; y < EAR_H; y++) {
+                int l, r;
+                ear_row(&f, e, y, &l, &r);
+                SetRectRgn(t, (int16_t)l, (int16_t)(f.top - EAR_H + y), (int16_t)r, (int16_t)(f.top - EAR_H + y + 1));
+                UnionRgn(s, t, s);
+            }
     }
     if (IsWindowCollapsed(w))
         SetEmptyRgn(rgn_of(w, wContRgn));
@@ -423,6 +451,21 @@ static void draw_box(WindowPtr w, int part, bool pressed)
         }
         return;
     }
+    if (LOOK == LOOK_DRESS) {
+        const struct dress *d = DRESS;
+        struct shade s = pressed ? (struct shade){ d->box.foot, d->box.foot } : d->box;
+        theme_soft_box(fill, r.left, r.top, r.right, r.bottom, MIN(d->round, 5), s, d->line);
+        if (part == inGoAway)
+            for (int i = -2; i <= 2; i++) {
+                fill(r.left + 5 + i, r.top + 5 + i, r.left + 6 + i, r.top + 6 + i, d->box_ink);
+                fill(r.left + 5 + i, r.top + 5 - i, r.left + 6 + i, r.top + 6 - i, d->box_ink);
+            }
+        else if (zoom)
+            frame(r.left + 3, r.top + 3, r.right - 3, r.bottom - 3, d->box_ink);
+        else
+            fill(r.left + 3, r.top + 5, r.right - 3, r.top + 6, d->box_ink);
+        return;
+    }
     fill(r.left, r.top, r.right, r.bottom, pressed ? 0x888888 : C_PLAT);
     frame(r.left, r.top, r.right, r.bottom, C_SHADOW);
     bevel(r.left + 1, r.top + 1, r.right - 1, r.bottom - 1, pressed ? C_SHADOW : 0xffffff, pressed ? 0xbbbbbb : C_PLAT_DK);
@@ -454,6 +497,14 @@ static void draw_title_text(WindowPtr w, const Rect *f, bool active)
         fill(tx - 6, f->top + 3, tx + tw + 6, f->top + TITLE_H - 2, LOOK == LOOK_MONO || !active ? 0xffffff : 0xeeeeee);
     else if (LOOK == LOOK_PLATINUM)
         fill(tx - 8, f->top + 2, tx + tw + 8, f->top + TITLE_H - 1, C_PLAT);
+    if (LOOK == LOOK_DRESS) {
+        if (active && DRESS->plate != THEME_NONE) {
+            fill(tx - 9, f->top + 1, tx + tw + 9, f->top + TITLE_H - 2, DRESS->plate);
+            fill(tx - 10, f->top + 1, tx - 9, f->top + TITLE_H - 2, DRESS->trim);
+            fill(tx + tw + 9, f->top + 1, tx + tw + 10, f->top + TITLE_H - 2, DRESS->trim);
+        }
+        color(active ? DRESS->ink : 0x70747c);
+    } else
     color(LOOK == LOOK_SLAB ? (active ? 0xffffff : 0xd8dade) : active ? 0x000000 : C_DISABLED);
     MoveTo((int16_t)tx, (int16_t)(f->top + 15));
     DrawString(t);
@@ -467,6 +518,17 @@ static void draw_thin_title(WindowPtr w, const Rect *f, bool active)
     if (LOOK == LOOK_JELLY) {
         for (int y = t; y < b; y++)         /* shaded, with a fine line every other row */
             fill(l, y, r, y + 1, active ? theme_mix(y & 1 ? 0xfdfdff : 0xf0f1f6, 0xc4c8d4, (y - t) * 220 / (b - t)) : 0xf2f2f5);
+    } else if (LOOK == LOOK_DRESS) {
+        static uint32_t px[256 * TITLE_H];
+        int h = b - t - 1;
+        for (int x = l; x < r; x += 256) {
+            int n = MIN(r - x, 256);
+            for (int y = 0; y < h; y++)
+                for (int i = 0; i < n; i++)
+                    px[y * n + i] = active ? theme_cloth_at(DRESS, x - l + i, y, h) : theme_mix(C_PLAT_LT, C_PLAT, y * 256 / h);
+            qd_blit_native(px, n, h, n, (int16_t)x, (int16_t)t, false);
+        }
+        fill(l, b - 1, r, b, active ? DRESS->trim : C_PLAT_DK);
     } else if (LOOK == LOOK_SLAB) {
         fill(l, t, r, b, active ? 0x16171b : 0x868a92);
         bevel(l, t, r, b, active ? 0x5a5d66 : C_PLAT_LT, active ? 0x000000 : C_PLAT_DK);
@@ -477,7 +539,7 @@ static void draw_thin_title(WindowPtr w, const Rect *f, bool active)
             for (int k = 0; k < 6; k++)
                 fill(l + 1, t + 3 + 2 * k, r - 1, t + 4 + 2 * k, mono ? 0x000000 : 0x8888a0);
     }
-    fill(l, b, r, b + 1, LOOK == LOOK_JELLY ? 0x8c90a0 : active ? 0x000000 : C_SHADOW);
+    fill(l, b, r, b + 1, LOOK == LOOK_JELLY ? 0x8c90a0 : LOOK == LOOK_DRESS && active ? DRESS->line : active ? 0x000000 : C_SHADOW);
     if (active && doc_like(proc_of(w))) {
         if (has_box(w, inGoAway)) draw_box(w, inGoAway, false);
         if (has_box(w, inZoomIn)) draw_box(w, inZoomIn, false);
@@ -524,11 +586,33 @@ static void draw_frame(WindowPtr w)
     fill(f.left, f.top, f.right, f.bottom, C_PLAT);
     SetClip(save);
     if (THIN) {
-        frame(f.left, f.top, f.right, f.bottom, LOOK == LOOK_JELLY ? 0x8c90a0 : active || LOOK == LOOK_MONO ? 0x000000 : C_SHADOW);
+        uint32_t dl = LOOK == LOOK_DRESS ? active ? DRESS->line : 0x8c9098 : 0;
+        frame(f.left, f.top, f.right, f.bottom, LOOK == LOOK_DRESS ? dl : LOOK == LOOK_JELLY ? 0x8c90a0 : active || LOOK == LOOK_MONO ? 0x000000 : C_SHADOW);
         if (has_title(p)) {
             draw_thin_title(w, &f, active);
+            for (int y = 1; LOOK == LOOK_DRESS && y < DRESS->round; y++) {     /* the line goes round the corners */
+                int in = theme_round(y, 999, DRESS->round), to = MAX(theme_round(y - 1, 999, DRESS->round), in + 1);
+                fill(f.left + in, f.top + y, f.left + to, f.top + y + 1, dl);
+                fill(f.right - to, f.top + y, f.right - in, f.top + y + 1, dl);
+            }
+            for (int e = 0; LOOK == LOOK_DRESS && DRESS->ears && doc_like(p) && e < 2; e++)
+                for (int y = 0; y <= EAR_H; y++) {
+                    int a, z;
+                    ear_row(&f, e, y, &a, &z);
+                    if (y == EAR_H) {               /* they grow out of the bar */
+                        ear_row(&f, e, y - 1, &a, &z);
+                        fill(a + 1, f.top, z - 1, f.top + 1, active ? DRESS->title.top : C_PLAT_LT);
+                        break;
+                    }
+                    fill(a, f.top - EAR_H + y, z, f.top - EAR_H + y + 1, dl);
+                    fill(a + 1, f.top - EAR_H + y, z - 1, f.top - EAR_H + y + 1, active ? DRESS->title.top : C_PLAT_LT);
+                    if (y > 3)                      /* pink inside */
+                        fill(a + 4, f.top - EAR_H + y, z - 4, f.top - EAR_H + y + 1, active ? 0xc07c88 : C_PLAT);
+                }
         } else if (LOOK == LOOK_SLAB) {
             bevel(f.left + 1, f.top + 1, f.right - 1, f.bottom - 1, 0xffffff, C_PLAT_DK);
+        } else if (LOOK == LOOK_DRESS) {
+            frame(f.left + 2, f.top + 2, f.right - 2, f.bottom - 2, DRESS->trim);
         } else if (LOOK != LOOK_JELLY) {    /* a dialog: a second, thicker line inside the first */
             frame(f.left + 3, f.top + 3, f.right - 3, f.bottom - 3, 0x000000);
             frame(f.left + 4, f.top + 4, f.right - 4, f.bottom - 4, 0x000000);
@@ -1507,7 +1591,7 @@ void DrawGrowIcon(WindowPtr w)
         fill(l + 6, t + 6, l + 12, t + 12, 0xffffff);
         fill(l + 2, t + 2, l + 9, t + 9, 0x000000);
         fill(l + 3, t + 3, l + 8, t + 8, 0xffffff);
-    } else if (is_hilited(w) && LOOK == LOOK_JELLY) {
+    } else if (is_hilited(w) && (LOOK == LOOK_JELLY || LOOK == LOOK_DRESS)) {
         for (int k = 3; k < 12; k++)
             for (int j = 0; j < 3; j++)
                 if (k + 4 * j < 12)

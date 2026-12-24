@@ -644,3 +644,5 @@ NF_API(NFPackageInstall)
 NF_API(NFPackageStatus)
 NF_API(NFPackageRemove)
 NF_API(NFOpenInFinder)
+/* 1.2 */
+NF_API(NFSystemVersion)

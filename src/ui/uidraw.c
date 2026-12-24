@@ -221,6 +221,14 @@ void ui_button(rect_t r, const char *label, bool def)
         ui_text(r.x + (r.w - ui_text_width(label)) / 2, r.y + (r.h - ui_font_height()) / 2, label, button_ink);
         return;
     }
+    if (LOOK == LOOK_DRESS) {
+        const struct dress *d = DRESS;
+        if (def)
+            theme_soft_box(ui_span, r.x - 3, r.y - 3, r.x + r.w + 3, r.y + r.h + 3, d->round + 3, theme_flatshade(C_PLAT), d->first.foot);
+        theme_soft_box(ui_span, r.x, r.y, r.x + r.w, r.y + r.h, d->round, def ? d->first : d->button, theme_mix(d->line, C_PLAT_DK, def ? 0 : 128));
+        ui_text(r.x + (r.w - ui_text_width(label)) / 2, r.y + (r.h - ui_font_height()) / 2, label, def && !button_ink ? d->first_ink : button_ink);
+        return;
+    }
     if (LOOK == LOOK_SLAB) {
         if (def)
             ui_fill(R(r.x - 3, r.y - 3, r.w + 6, r.h + 6), 0x16171b);
@@ -259,6 +267,8 @@ void ui_popup(rect_t r, const char *choice)
     enum { ARROW = 20 };
     if (LOOK == LOOK_JELLY) {
         theme_glass_box(ui_span, r.x, r.y, r.x + r.w, r.y + r.h, 5, 0xdcdfe8, 0x7c8294);
+    } else if (LOOK == LOOK_DRESS) {
+        theme_soft_box(ui_span, r.x, r.y, r.x + r.w, r.y + r.h, MIN(DRESS->round, 5), DRESS->button, theme_mix(DRESS->line, C_PLAT_DK, 128));
     } else {
         ui_fill(r, C_PLAT);
         ui_frame(r, 0x000000);

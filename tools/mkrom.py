@@ -206,7 +206,7 @@ WINDOWS = [
     (10, "QuickDraw Demo", (77, 212, 434, 812)),
     (11, "Keyboard", (161, 292, 461, 732)),
     (12, "Date & Time", (161, 262, 471, 762)),
-    (13, "Appearance", (96, 232, 616, 792)),   # taller in 0.74: the system font list
+    (13, "Appearance", (76, 202, 464, 834)),   # pictures of the themes since 1.2
     (14, "Sound", (161, 252, 441, 772)),
     (15, "Network", (141, 242, 431, 782)),
     (16, "Wi-Fi", (121, 252, 481, 772)),

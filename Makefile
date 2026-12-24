@@ -53,7 +53,7 @@ SRCS_C := $(wildcard src/net/*.c src/kernel/*.c src/drivers/*.c src/gfx/*.c src/
 OBJS   := $(SRCS_S:%.S=$(BUILD)/%.o) $(SRCS_C:%.c=$(BUILD)/%.o)
 DEPS   := $(OBJS:.o=.d)
 
-.PHONY: test-needs all clean run run-headless install disasm test sdimage send test-usb test-net test-ppcjit test-m68kjit
+.PHONY: publish publish-system package update test-needs all clean run run-headless install disasm test sdimage send test-usb test-net test-ppcjit test-m68kjit
 
 .DEFAULT_GOAL := all
 include sdk/app.mk
@@ -99,6 +99,8 @@ $(eval $(call nf_app,Gauges,apps/gauges/gauges.c,apps/gauges/resources.py))
 $(eval $(call nf_app,Stuck,apps/stuck/stuck.c,apps/stuck/resources.py))
 $(eval $(call nf_app,Unpacker,apps/unpacker/unpacker.c,apps/unpacker/resources.py))
 $(eval $(call nf_app,Installer,apps/installer/installer.c,apps/installer/resources.py))
+$(eval $(call nf_app,CornerShop,apps/shop/shop.c,apps/shop/resources.py))
+$(BUILD)/apps/CornerShop.elf: apps/shop/shelf.h src/net/crypto.c apps/browser/core.c apps/browser/style.c apps/browser/cookies.c apps/browser/core.h apps/browser/fetch.h
 $(eval $(call nf_app,NightFair,apps/nightfair/nightfair.c,apps/nightfair/resources.py))
 $(eval $(call nf_app,PaperWings,apps/paperwings/paperwings.c,apps/paperwings/resources.py))
 $(eval $(call nf_app,NineGreens,apps/ninegreens/ninegreens.c,apps/ninegreens/resources.py))
@@ -116,6 +118,8 @@ TITLE_Dunfermline := Dunfermline Manager
 TITLE_Tessel := Death Keeps Time
 TITLE_PaperWings := Paper Wings
 TITLE_PartyLine := Party Line
+TITLE_CornerShop := Corner Shop
+TITLE_WebBrowser := Web Browser
 TITLE_NineGreens := Nine Greens
 TITLE_LostCluster := Lost Cluster
 TITLE_TinCans := Tin Cans
@@ -124,7 +128,7 @@ TITLE_TinCans := Tin Cans
 TEST_FOLDER := Applications/Test Programs
 folder = $(if $(filter $(R68_APPS) $(BUILD)/apps68k/Hello68k %/Hello68k %/Stuck,$(1)),$(TEST_FOLDER),Applications)
 title = $(or $(TITLE_$(notdir $(1))),$(notdir $(1)))
-COMMON_APPS := PartyLine Magpie Tessel Dunfermline Nimby Oompah Galley Foolscap Ledger PaperWings Letterbox Chess Paintbox Patience Parrot Lightbox Daybook Gauges Stuck Unpacker NightFair NineGreens LostCluster TinCans Shoebox Tinker Installer
+COMMON_APPS := CornerShop PartyLine Magpie Tessel Dunfermline Nimby Oompah Galley Foolscap Ledger PaperWings Letterbox Chess Paintbox Patience Parrot Lightbox Daybook Gauges Stuck Unpacker NightFair NineGreens LostCluster TinCans Shoebox Tinker Installer
 $(BUILD)/apps/Shoebox.elf: apps/shoebox/core.c apps/shoebox/core.h apps/shoebox/script.c apps/shoebox/art.h apps/common/words.h apps/common/edit.h
 $(BUILD)/apps/Daybook.elf: src/toolbox/agenda.h
 $(BUILD)/apps/LostCluster.elf: apps/lostcluster/story.h
@@ -271,7 +275,16 @@ update: $(BUILD)/kernel8.img $(BUILD)/sd.img
 # One program for the Installer (docs/INSTALLER.md):
 #   make package APP=Tessel VER=2.0 [NOTES=file]
 package: $(BUILD)/apps/$(APP)
-	python3 tools/mkpackage.py "$(BUILD)/$(call title,$(APP)) $(VER).nfapp" --name "$(call title,$(APP))" --version $(VER) $(if $(NOTES),--notes $(NOTES)) --add $(BUILD)/apps/$(APP)="Applications/$(call title,$(APP))" --add $(BUILD)/apps/._$(APP)="Applications/._$(call title,$(APP))"
+	python3 tools/mkpackage.py "$(BUILD)/$(call title,$(APP)) $(VER).nfapp" --name "$(call title,$(APP))" --version $(VER) $(if $(NEEDS),--needs $(NEEDS)) $(if $(NOTES),--notes $(NOTES)) --add $(BUILD)/apps/$(APP)="Applications/$(call title,$(APP))" --add $(BUILD)/apps/._$(APP)="Applications/._$(call title,$(APP))"
+
+# The same, onto the shelf of Corner Shop (docs/SHOP.md): once shop/ has been
+# committed and pushed, every Pi with the shop is offered it.
+#   make publish APP=Tessel VER=2.2 NOTES=file
+publish: package
+	python3 tools/mkshop.py --put "$(BUILD)/$(call title,$(APP)) $(VER).nfapp"
+# and a new Ninefold:
+publish-system: update
+	python3 tools/mkshop.py --system $(BUILD)/Ninefold-Update.zip
 
 sdimage:
 	rm -f $(BUILD)/sd.img
@@ -506,6 +519,9 @@ test: $(TEST_NEEDS)
 	@# The browser's downloader against web servers, good and bad (AddressSanitizer + UBSan)
 	$(HOSTCC) -std=gnu11 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined -Isrc/include -Isrc -I. tests/host/test_fetch.c src/net/tls.c src/net/crypto.c src/net/roots.c -o $(BUILD)/tests/test_fetch
 	python3 tests/host/test_fetch.py $(BUILD)/tests/test_fetch
+	@# Corner Shop's reader, on the real list and on damaged ones (AddressSanitizer + UBSan)
+	$(HOSTCC) -std=gnu11 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined -I. tests/host/test_shelf.c -o $(BUILD)/tests/test_shelf
+	$(BUILD)/tests/test_shelf shop/catalogue.txt
 	@# .zip archives made by Python and zip, unpacked and compared, then damaged (AddressSanitizer + UBSan)
 	$(HOSTCC) -std=gnu11 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined -Isrc/include -Isrc tests/host/test_zip.c src/media/zip.c src/media/inflate.c -o $(BUILD)/tests/test_zip
 	python3 tests/host/mk_zip_tests.py $(BUILD)/tests/zip $(BUILD)/tests/test_zip

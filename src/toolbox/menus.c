@@ -486,8 +486,13 @@ static void layout(void)
     }
 }
 
-static void jelly(int l, int t, int r, int b, bool hi)          /* shaded, for that look */
+static void jelly(int l, int t, int r, int b, bool hi)          /* shaded, for that look and the dressed ones */
 {
+    if (LOOK == LOOK_DRESS) {
+        for (int y = t; y < b; y++)
+            fill(l, y, r, y + 1, theme_shade(hi ? DRESS->chosen : DRESS->bar, y - t, b - t));
+        return;
+    }
     for (int y = t; y < b; y++)
         fill(l, y, r, y + 1, hi ? theme_mix(0x62a4f4, 0x2260c8, (y - t) * 256 / (b - t)) : theme_mix(0xffffff, 0xdfe2ea, (y - t) * 256 / (b - t)));
 }
@@ -497,7 +502,7 @@ static void draw_title(int i, bool hi)
     MenuHandle m = bar[i].h;
     int x = bar[i].left;
     fill(x, 1, x + bar[i].width, kMenuBarHeight - 2, hi ? C_HILITE : C_PLAT);
-    if (LOOK == LOOK_JELLY)
+    if (LOOK == LOOK_JELLY || LOOK == LOOK_DRESS)
         jelly(x, 1, x + bar[i].width, kMenuBarHeight - 2, hi);
     if (m == appm && i == nbar) {
         int tx = x + 8;
@@ -505,7 +510,7 @@ static void draw_title(int i, bool hi)
             mm_hooks.draw_app_icon(x + 8, 2, hi);
             tx += 20;
         }
-        color(hi ? 0xffffff : 0x000000);
+        color(hi ? 0xffffff : BAR_INK);
         TextFont(systemFont);
         TextSize(12);
         MoveTo((int16_t)tx, 15);
@@ -519,7 +524,7 @@ static void draw_title(int i, bool hi)
             fill(x + 9, 5, x + 21, 15, hi ? 0xffffff : 0x000000);
         return;
     }
-    color(hi ? 0xffffff : mm_item_enabled(m, 0) ? 0x000000 : C_DISABLED);
+    color(hi ? 0xffffff : mm_item_enabled(m, 0) ? BAR_INK : LOOK == LOOK_DRESS ? theme_mix(BAR_INK, DRESS->bar.foot, 128) : C_DISABLED);
     TextFont(systemFont);
     TextSize(12);
     MoveTo((int16_t)(x + 8), 15);
@@ -558,9 +563,9 @@ void DrawMenuBar(void)
     SetPort(menu_port());
     int w = screen_width();
     fill(0, 0, w, kMenuBarHeight, C_PLAT);
-    if (LOOK == LOOK_JELLY)
+    if (LOOK == LOOK_JELLY || LOOK == LOOK_DRESS)
         jelly(0, 1, w, kMenuBarHeight - 2, false);
-    fill(0, 0, w, 1, 0xffffff);
+    fill(0, 0, w, 1, LOOK == LOOK_DRESS ? theme_mix(DRESS->bar.top, 0xffffff, 60) : 0xffffff);
     if (!theme_flat())
         fill(0, kMenuBarHeight - 2, w, kMenuBarHeight - 1, C_PLAT_DK);
     fill(0, kMenuBarHeight - 1, w, kMenuBarHeight, 0x000000);
@@ -772,7 +777,7 @@ static void draw_item(MenuHandle m, int item, bool hi)
     bool en = mm_item_enabled(m, (int16_t)item);
     hi = hi && en;
     fill(r.left + 1, y, r.right - 1, y + ITEM_H, hi ? C_HILITE : C_PLAT);
-    if (hi && LOOK == LOOK_JELLY)
+    if (hi && (LOOK == LOOK_JELLY || LOOK == LOOK_DRESS))
         jelly(r.left + 1, y, r.right - 1, y + ITEM_H, true);
     if (!hi && !theme_flat()) {                 /* keep the bevel */
         fill(r.left + 1, y, r.left + 2, y + ITEM_H, 0xffffff);

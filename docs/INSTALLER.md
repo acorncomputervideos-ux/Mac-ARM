@@ -74,7 +74,8 @@ every write refused in turn; from 150 damaged packages; and removes it.
 
 ## What it doesn't do yet
 
-It does not fetch packages from the Internet, and **a package is not signed**:
+The Installer itself does not fetch packages from the Internet
+([Corner Shop](SHOP.md) does that, and hands them over), and **a package is not signed**:
 the check shows that a file is whole, not who made it. An application can do
 anything on the Pi that Ninefold itself can. Install only those from someone
 you trust.

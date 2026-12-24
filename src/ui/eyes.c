@@ -57,7 +57,8 @@ void eyes_draw(void)
 {
     if (!eyes_on())
         return;
-    gfx_fill(R(left() - 2, 1, EYES_W - 2, MENU_H - 3), C_PLAT);
+    for (int y = 1; y < MENU_H - 2; y++)
+        gfx_fill(R(left() - 2, y, EYES_W - 2, 1), theme_bar(y - 1, MENU_H - 3));
     for (int i = 0; i < 2; i++)
         for (int y = 0; y < EH; y++)
             for (int x = 0; x < EW; x++) {
@@ -84,7 +85,7 @@ void eyes_draw(void)
                 int bare = SS * SS - white - line;
                 uint32_t c = 0;
                 for (int s = 0; s < 24; s += 8) {
-                    int bg = (int)(C_PLAT >> s & 255), lid = shut ? (int)(0xe8c4a0 >> s & 255) : 255;
+                    int bg = (int)(theme_bar(1 + y, MENU_H - 3) >> s & 255), lid = shut ? (int)(0xe8c4a0 >> s & 255) : 255;
                     c |= (uint32_t)((bg * bare + lid * white + 0x20 * line) / (SS * SS)) << s;
                 }
                 gfx_pixel(left() + i * (EW + 2) + x, 2 + y, c);

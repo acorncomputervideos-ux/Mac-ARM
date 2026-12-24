@@ -1,0 +1,151 @@
+# What stands on the shelf of Corner Shop, in this order (docs/SHOP.md).
+# Versions and what is new come from the packages; tools/mkshop.py writes
+# catalogue.txt from the two. Plain letters only.
+
+[[item]]
+name = "Ninefold"
+shelf = "System"
+icon = "installer_app"
+version = "1.2"
+line = "The system itself"
+about = """The newest Ninefold. It is fetched like everything else here, and Software Update then installs it
+as the computer restarts. Your documents and settings are left alone, and the version before is kept."""
+notes = ["Corner Shop: games, applications and new versions, from the Internet", "Eight new themes, each with its own desktop picture"]
+
+[[item]]
+name = "Death Keeps Time"
+shelf = "Games"
+icon = "tessel_app"
+picture = "death-keeps-time.jpg"
+line = "A murder mystery in the London of the 1920s"
+about = """London, a foggy night in 1926. Sir Hector Marchbanks has been shot in a locked study, and a broken clock says when.
+Mr. Anatole Tessel does not believe the clock. Point and click, in proper pixel art, with music: 29 places, thirty people, one murderer."""
+
+[[item]]
+name = "Dunfermline Manager"
+shelf = "Games"
+icon = "dunfermline_app"
+picture = "dunfermline-manager.jpg"
+line = "Football management, season 1996-97"
+about = """Run Dunfermline, or any of 153 other clubs in the English and Scottish leagues. Buy, sell, pick the team,
+choose the tactics and watch the match being played, all in 256 colours, as it should be."""
+
+[[item]]
+name = "Ninefold Doom"
+shelf = "Games"
+icon = "doom_app"
+picture = "ninefold-doom.jpg"
+line = "The famous one, with a whole free game to play"
+about = """The real engine, which its makers gave away as free software, with Freedoom: two games of its own, 68 levels,
+by people all over the world. Or bring your own DOOM.WAD. Sound, music, saved games, the whole screen. Not for small children."""
+
+[[item]]
+name = "Nimby"
+shelf = "Games"
+icon = "nimby_app"
+picture = "nimby.jpg"
+line = "Build a town, and keep it happy"
+about = """Roads, houses, factories, power, and people with opinions about all of them. Mind the budget, mind the traffic,
+and mind the giant cat."""
+
+[[item]]
+name = "Night Fair"
+shelf = "Games"
+icon = "nightfair_app"
+picture = "night-fair.jpg"
+line = "A pinball table under the coloured lights"
+about = """One table, a fairground after dark. Light the letters, ride the big wheel, and get two balls going for the jackpot.
+Z and / work the flippers."""
+
+[[item]]
+name = "Nine Greens"
+shelf = "Games"
+icon = "ninegreens_app"
+picture = "nine-greens.jpg"
+line = "Miniature golf, nine holes"
+about = """Nine holes, each more awkward than the last. Pull back from the ball, let go, and try to look as if you meant it.
+For one to four players."""
+
+[[item]]
+name = "Paper Wings"
+shelf = "Games"
+icon = "paperwings_app"
+picture = "paper-wings.jpg"
+line = "Fly a paper plane over four little worlds"
+about = """A flying game in three dimensions, over four little worlds. Steer through the rings, pick up the stars,
+save your puffs of wind for when you need them, or just fly about and look at the view."""
+
+[[item]]
+name = "Lost Cluster"
+shelf = "Games"
+icon = "lostcluster_app"
+picture = "lost-cluster.jpg"
+line = "A mystery in words, inside an old computer"
+about = """Somebody has switched the computer on, after a long time. You are a very small program, and you must be here to do
+something. Type what you would like to do, talk to those you meet, and draw your map as you go."""
+
+[[item]]
+name = "Chess"
+shelf = "Games"
+icon = "chess_app"
+picture = "chess.jpg"
+line = "Against the computer, or a friend"
+about = """Six levels, from Pawn, who is kind, to King, who is not. It takes moves back, gives hints, and keeps your games."""
+
+[[item]]
+name = "Patience"
+shelf = "Games"
+icon = "patience_app"
+picture = "patience.jpg"
+line = "The card game that ate the office"
+about = """Seven columns, four aces, and a tidy green table. Undo as much as you like, and see what happens when you win."""
+
+[[item]]
+name = "Party Line"
+shelf = "Internet"
+icon = "partyline_app"
+picture = "party-line.jpg"
+line = "Internet Relay Chat"
+about = """Rooms full of people talking about everything, on as many as six networks at once, over secure lines.
+A list of rooms, private talks, and a sound when somebody calls you."""
+
+[[item]]
+name = "Web Browser"
+shelf = "Internet"
+icon = "web_browser_app"
+picture = "web-browser.jpg"
+line = "Read the web"
+about = """Pages, pictures, forms, tabs and bookmarks, over secure connections. It doesn't run the programs inside pages,
+which makes it quick, quiet and hard to follow about."""
+
+[[item]]
+name = "Letterbox"
+shelf = "Internet"
+icon = "letterbox_app"
+line = "Electronic mail"
+about = """Read and write your mail, with pictures and attachments, on an account that speaks IMAP. The line is always secure."""
+
+[[item]]
+name = "Jukebox"
+shelf = "Applications"
+icon = "jukebox_app"
+picture = "jukebox.jpg"
+line = "Your music, and radio from everywhere"
+about = """A library, playlists and search for your MP3s, radio stations from all over the world, and lights that dance to it all,
+on the whole screen if you like."""
+
+[[item]]
+name = "Tinker"
+shelf = "Applications"
+icon = "tinker_app"
+picture = "tinker.jpg"
+line = "Make programs of your own"
+about = """Put buttons and pictures in a window, say in a few plain words what they do, and press Run.
+When you are pleased with it, turn it into a real application for the desktop."""
+
+[[item]]
+name = "Corner Shop"
+shelf = "Applications"
+icon = "shop_app"
+line = "This shop"
+about = """Everything made for Ninefold in one place. New games and new versions of what you have appear here by themselves."""

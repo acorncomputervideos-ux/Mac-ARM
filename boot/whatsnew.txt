@@ -1,8 +1,3 @@
-Installer: add or update one application at a time, without updating Ninefold
-Tinker, in Applications: make your own programs, with their own icons
-A new Web Browser: pages in columns, Google, and Preferences
-The date and time are set over the internet, in your time zone
-The mouse's wheel scrolls, and the power key asks to shut down
-Clean Up works on the desktop, and every window's collapse box works
-About This Computer and CPU Monitor, redrawn
-Dunfermline Manager 2: a new match view, half-time talks, replays
+Corner Shop: games, applications and new versions from the Internet, with a button to get them
+Eight new themes with their own windows and desktop pictures: Deco, Neon, Walnut, Terrace, Blossom, Edwin, Frost and Christmas
+The Appearance panel shows every theme as a little picture

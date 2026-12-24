@@ -203,6 +203,8 @@ void soundpanel_draw(rect_t r);
 int soundpanel_volume(void);               /* percent (0.72: the Control Strip) */
 void soundpanel_set_volume(int pct);
 void appearpanel_choose(int theme);
+rect_t appearpanel_font_rect(rect_t r);              /* its pop-up menu */
+void appearpanel_font(int i);
 void forcequit_opening(void);              /* Force Quit (0.994) */
 void forcequit_draw(rect_t r);
 bool forcequit_click(rect_t r, int x, int y);

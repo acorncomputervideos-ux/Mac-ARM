@@ -151,8 +151,8 @@ def resources(rf, r):
     # isHighLevelEventAware; the page buffers are static: the heap is for
     # the window's picture and the picture files on their way
     rf.add(b"SIZE", -1, struct.pack(">HII", 0x0040, 12 * 1024 * 1024, 5 * 1024 * 1024))
-    rf.add(b"vers", 1, bytes([3, 0x00, 0x80, 0, 0, 0]) + r.pstr("3.0") +
-           r.pstr("3.0, a native Ninefold application"))
+    rf.add(b"vers", 1, bytes([3, 0x10, 0x80, 0, 0, 0]) + r.pstr("3.1") +
+           r.pstr("3.1, a native Ninefold application"))
     rf.add(b"BNDL", 128, struct.pack(">4shh", CREATOR, 0, 1) +
            struct.pack(">4shhh", b"ICN#", 0, 0, 128) +
            struct.pack(">4shhh", b"FREF", 0, 0, 128))

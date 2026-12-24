@@ -1,7 +1,8 @@
 # Web Browser
 
 Ninefold has a small web browser, **Web Browser** (since 0.49; version 2.0
-came with 0.83, 2.1 with 0.84 and 3.0 with 1.0). Its icon is on the
+came with 0.83, 2.1 with 0.84 and 3.0 with 1.0; 3.1, in the Corner Shop, goes to addresses
+other programs hand it). Its icon is on the
 desktop, above the Bin. The program is `Applications/Web Browser` on the
 card.
 

@@ -34,7 +34,7 @@ feed is, and Paper Round finds it.
   programs read, and **Read a List of Papers** reads theirs.
 
 Many papers put only the first lines in their feed: **Read it all where it
-came from** opens the rest in the Web Browser. (Web Browser 1.1 goes straight
+came from** opens the rest in the Web Browser. (Web Browser 3.1 goes straight
 there; an older one shows a link to click first.)
 
 ## How it works

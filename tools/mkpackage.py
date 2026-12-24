@@ -38,6 +38,10 @@ def main():
         if not dest.startswith(OURS) or len(dest.encode()) > 199:
             sys.exit("mkpackage: %s isn't a place for a package's files" % dest)
         files[dest] = open(src, "rb").read()
+        # Corner Shop compares its list with the version a program itself says ('vers' 1)
+        v = a.version.encode()
+        if "/._" in dest and b"vers" in files[dest] and bytes([len(v)]) + v not in files[dest]:
+            sys.exit("mkpackage: %s doesn't say it is version %s: change its 'vers', or the shop will never offer it" % (src, a.version))
     said = ["Ninefold Application 1", "name " + a.name, "version " + a.version, "by " + a.by, "needs " + a.needs]
     if a.notes:
         said += ["* " + l.strip() for l in open(a.notes, encoding="utf-8") if l.strip()]

@@ -961,7 +961,7 @@ static void open_url(const char *url)   /* the Web Browser opens a page of ours 
     if (!url[0])
         return;
     pr_xml(u, sizeof u, url, tk_roman);
-    /* (Web Browser 1.1 goes there by itself; one before it shows this, to be clicked) */
+    /* (Web Browser 3.1 goes there by itself; one before it shows this, to be clicked) */
     int n = ksnprintf(t, sizeof t, "<title>Paper Round</title><meta http-equiv=\"refresh\" content=\"0;url=%s\"><h2><a href=\"%s\">Read the story</a></h2>", u, u);
     if (!file_of("Story.html", &s) || app_write(&s, t, n, FOUR_CC('N', 'f', 'W', 'b'), FOUR_CC('T', 'E', 'X', 'T')) || NFOpenInFinder(&s))
         say("The Web Browser couldn't be opened.");

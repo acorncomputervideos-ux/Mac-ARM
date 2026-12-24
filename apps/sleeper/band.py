@@ -34,7 +34,6 @@ def club():
     for b, d, root, ks in cs:
         p.play("bass", low(root), b, .9, .42, .3)
         for k in (1, 2):
-            p.play("brush", 60, b + k, .3, .12, .1)
             for m in p.near(root, ks, 62):
                 p.play("piano", m, b + k, .6, .09, .4)
     p.tune("vibes", "eb5:2 c5:1 | ab5:3 | g5:1 gb5:1 f5:1 | c5:3 | db5:2 f5:1 | bb5:2 g5:1 | c6:3 | r:3 | bb5:2 g5:1 | a5:2 f5:1 | ab5:1 f5:1 db5:1 | e5:3 | eb5:2 c5:1 | a5:2 c6:1 | d6:1 c6:1 ab5:1 | g5:3 |"
@@ -101,9 +100,6 @@ def title():
     p = Piece(16, 4, 150, .1, 27)
     cs = p.chords("Em6|Em6|Am6|B7|Em6|C7|F#h|B7|G6|E7|Am7|D7|G6|C7|F#h B7|Em6 B+")
     foxtrot(p, cs, .48, .11, .24, 62, True)
-    for b, d, root, ks in cs:
-        for k in range(int(d) * 2):
-            p.play("brush", 60, b + k * .5 + (.25 if k % 2 else 0), .2, .12, .1)
     p.tune("trumpet", "e5:1.5 d#5:.5 e5:1 g5:1 | b5:3 a#5:1 | a5:1.5 g5:.5 e5:1 c5:1 | b4:2 d#5:2 | e5:1.5 f#5:.5 g5:1 b5:1 | bb5:2 g5:1 e5:1 | c6:1.5 b5:.5 a5:1 f#5:1 | b5:4 |"
            "d6:1.5 b5:.5 g5:1 b5:1 | g#5:2 b5:2 | c6:1.5 a5:.5 e5:1 a5:1 | f#5:2 a5:2 | b5:1 d6:1 g5:1 b5:1 | bb5:2 g5:2 | a5:1 c6:1 d#5:1 f#5:1 | e5:3 r:1", .27)
     p.tune("celesta", "r:2 b5:.5 e6:.5 g6:.5 b6:.5 | r:4 | r:4 | r:2 f#6:.5 d#6:.5 b5:.5 a5:.5", .14, 4)
@@ -135,8 +131,6 @@ def hunt():
         for k in range(int(d) * 2):
             p.play("pizz", ms[(0, 2, 1, 2)[k % 4]], b + k * .5, .3, .26, .3)
         p.play("bass", low(root), b, .8, .5, .2), p.play("bass", low(root) + 7, b + 2, .8, .4, .2), p.play("drum", 0, b, .4, .4, .3), p.play("drum", 0, b + 2, .4, .28, .3)
-        for k in range(4):
-            p.play("brush", 60, b + k + .5, .2, .2, .1)
     p.tune("strings", "d5:1 a4:1 d5:1 f5:1 | a5:3 g#5:1 | bb5:1 ab5:1 f5:1 d5:1 | c#5:2 e5:2 | d5:1 f5:1 a5:1 d6:1 | c6:2 a5:2 | bb5:1 g5:1 e5:1 bb4:1 | a4:4 | g5:1 d5:1 g5:1 bb5:1 | d6:3 c6:1 | a5:1 f5:1 d5:1 f5:1 | a5:4 | ab5:1 bb5:1 ab5:1 f5:1 | d5:2 ab5:2 | g5:1 bb5:1 e5:1 g5:1 | c#5:1 e5:1 a5:2", .3, wet=.4)
     p.tune("trumpet", "r:4 | r:2 a5:.5 a5:.5 a5:1 | r:4 | r:2 e5:.5 e5:.5 a5:1 | r:4 | r:2 a5:.5 a5:.5 a5:1", .15)
     return p.done()

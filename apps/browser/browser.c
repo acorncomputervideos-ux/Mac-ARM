@@ -3933,7 +3933,16 @@ int main(void)
     win = GetNewCWindow(WIND_ID, 0, kFirstWindowOfClass);
     if (!win)
         return 1;
+    GrafPtr wm;
+    GetWMgrPort(&wm);
+    SetPort(wm);
+    Rect sr = port_rect();
     SetPort(win);
+    Rect wr = port_rect();
+    Point at = { 0, 0 };
+    LocalToGlobal(&at);
+    if (at.v + wr.bottom > sr.bottom - 4)       /* fewer lines than it is made for (1280 x 720) */
+        SizeWindow(win, wr.right, (int16_t)(sr.bottom - 4 - at.v), false);
     Rect sb = { 0, 0, 100, SB_W };
     uint8_t empty[1] = { 0 };
     vbar = NewControl(win, &sb, empty, true, 0, 0, 0, scrollBarProc, 0);

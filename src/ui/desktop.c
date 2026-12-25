@@ -1271,7 +1271,8 @@ static void desk_layout(void)
     for (int k = 0; k < ndesk; k++) {
         int16_t h, v;
         if (desk_path(k, path, sizeof path) && iconpos_get(path, &h, &v)) {
-            desk[k].r = R(h, v, 64, 56);
+            /* on a smaller screen than it was put on (1280 x 720): at the edge, and its place is kept */
+            desk[k].r = R(MAX(0, MIN(h, screen.w - 64)), MAX(MENU_H + 2, MIN(v, screen.h - 56)), 64, 56);
             placed[k] = true;
         }
     }

@@ -539,6 +539,23 @@ static void app_grow(Point where)
     r.right = (int16_t)(r.left + w), r.bottom = (int16_t)(r.top + h);
     app_window_to(&r);
 }
+/* On a screen with fewer lines than the window has (1280 x 720): as much
+ * of it as fits below the menu bar. */
+static void app_fit_screen(void)
+{
+    Rect s, r;
+    app_screen(&s);
+    app_window_is(&r);
+    int most = s.bottom - 4 - r.top, w = r.right - r.left;
+    if (r.bottom - r.top <= most || most < 200 || app->fit == FIT_FIXED)
+        return;
+    if (app->fit == FIT_SCALE) {
+        int to = most * app->w / app->h;
+        r.left = (int16_t)(r.left + (w - to) / 2), r.right = (int16_t)(r.left + to);
+    }
+    r.bottom = (int16_t)(r.top + most);
+    app_window_to(&r);
+}
 static void app_zoom(void)              /* as big as fits below the menu bar, and back */
 {
     Rect s, r, to;
@@ -788,6 +805,7 @@ static int app_run(struct app *a)
     }
     app_w0 = a->w, app_h0 = a->h;
     app_place();
+    app_fit_screen();
     app_window_menu();
     DrawMenuBar();
     if (a->start)

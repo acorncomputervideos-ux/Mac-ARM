@@ -1,4 +1,6 @@
-Desktop Settings, in the Apple menu, has a Refresh rate: choose 60 Hz for a 4K television that is only sent 30 pictures a second
+Desktop Settings has a new Screen size, 1280 x 720 (720p): bigger letters and pictures on a television
+Programs taller than the screen open at a size that fits
+From 1.7.2: Desktop Settings, in the Apple menu, has a Refresh rate: choose 60 Hz for a 4K television that is only sent 30 pictures a second
 A new rate is tried first. If there is no picture, wait: Ninefold goes back to the old one by itself
 From 1.7.1: wireless mice and keyboards: the pointer keeps up, even while the screen is busy, and a bad signal no longer stops them
 From 1.7: Bluetooth: Ninefold's sound on wireless headphones and speakers. Choose Bluetooth in the Apple menu; the first time it fetches the chip's firmware

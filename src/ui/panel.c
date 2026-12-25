@@ -307,7 +307,7 @@ void appearance_draw(rect_t r)
 /* ---- screen size: the framebuffer_width/height lines of /boot/config.txt ------- */
 #define CONFIG_PATH "/boot/config.txt"
 static const uint16_t sizes[][2] = {
-    { 1024, 768 }, { 1280, 1024 }, { 1440, 900 }, { 1680, 1050 }, { 1920, 1080 }, { 0, 0 },
+    { 1024, 768 }, { 1280, 720 }, { 1280, 1024 }, { 1440, 900 }, { 1680, 1050 }, { 1920, 1080 }, { 0, 0 },
 };
 static int cur_size = -2;       /* -2 not read yet, -1 something else */
 

@@ -496,3 +496,12 @@ if it is switched off before anybody answered. The old file is
 `src/ui/hdmitext.h` changes the lines and keeps all others
 (`tests/host/test_hdmitext.c`). The emulator has no HDMI signal, so the signal
 itself has not been tried on a television here.
+
+## 1280 x 720 (1.7.3)
+
+Screen size has 1280 x 720 too: everything is bigger on a television, and it
+is exactly the 720p signal's size. It has fewer lines than 1024 x 768, which
+programs' windows were made for, so `app_fit_screen` in `apps/common/app.h`
+(and the Web Browser itself) makes a window that is too tall fit as it opens.
+Icons on the desktop that were put lower down than the screen now goes are
+shown at its edge; their own places are kept for a bigger screen.

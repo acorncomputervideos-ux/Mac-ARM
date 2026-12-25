@@ -251,6 +251,9 @@ the SD card. There is no Linux underneath, and it is not SheepShaver.
 > grows with it. Command-F, or the new Window menu, gives a game the whole
 > screen ([docs/NATIVE.md](docs/NATIVE.md)).
 >
+> New in Corner Shop: **Quiz Night**, a general knowledge quiz round a board, for two
+> to four at one computer ([docs/NATIVE.md](docs/NATIVE.md)).
+>
 > New in 1.5: **Christmas**. Snow falls behind the windows and settles on them,
 > fairy lights hang under the menu bar, and Edwin has a hat for it. It comes by
 > itself each December; Special > Snow and Lights is for the rest of the year.

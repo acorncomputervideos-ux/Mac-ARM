@@ -115,6 +115,9 @@ $(eval $(call nf_app,NightFair,apps/nightfair/nightfair.c,apps/nightfair/resourc
 $(eval $(call nf_app,PaperWings,apps/paperwings/paperwings.c,apps/paperwings/resources.py))
 $(eval $(call nf_app,KnickKnacks,apps/knickknacks/knickknacks.c,apps/knickknacks/resources.py))
 $(BUILD)/apps/KnickKnacks.elf: apps/knickknacks/toys.h apps/knickknacks/shelf.h
+$(eval $(call nf_app,QuizNight,apps/quiznight/quiznight.c,apps/quiznight/resources.py))
+$(BUILD)/apps/QuizNight.elf: apps/quiznight/rules.h apps/quiznight/table.h src/ui/edwin.h
+$(BUILD)/apps/QuizNight: apps/quiznight/questions.txt apps/common/jingles.py
 $(eval $(call nf_app,Skirting,apps/skirting/skirting.c,apps/skirting/resources.py))
 $(BUILD)/apps/Skirting.elf: $(wildcard apps/skirting/*.h) apps/common/small.h src/media/inflate.c
 $(BUILD)/apps/Skirting: $(wildcard apps/skirting/*.py) apps/common/pen.py apps/tessel/music.py third_party/fonts/ninefold-pixel-12.bdf
@@ -144,6 +147,7 @@ TITLE_GreenBaize := Green Baize
 TITLE_CornerShop := Corner Shop
 TITLE_WebBrowser := Web Browser
 TITLE_KnickKnacks := Knick-Knacks
+TITLE_QuizNight := Quiz Night
 TITLE_Skirting := Skirting Board Grand Prix
 TITLE_NightOut := Edwin's Night Out
 TITLE_NineGreens := Nine Greens
@@ -154,7 +158,7 @@ TITLE_TinCans := Tin Cans
 TEST_FOLDER := Applications/Test Programs
 folder = $(if $(filter $(R68_APPS) $(BUILD)/apps68k/Hello68k %/Hello68k %/Stuck,$(1)),$(TEST_FOLDER),Applications)
 title = $(or $(TITLE_$(notdir $(1))),$(notdir $(1)))
-COMMON_APPS := Sleeper Skirting NightOut KnickKnacks CornerShop PartyLine PaperRound Magpie Flipside Tessel Dunfermline Nimby Oompah Galley Foolscap Ledger PaperWings Letterbox Chess Paintbox Patience Parrot Lightbox Daybook Gauges Stuck Unpacker NightFair NineGreens LostCluster TinCans Shoebox Tinker Installer
+COMMON_APPS := QuizNight Sleeper Skirting NightOut KnickKnacks CornerShop PartyLine PaperRound Magpie Flipside Tessel Dunfermline Nimby Oompah Galley Foolscap Ledger PaperWings Letterbox Chess Paintbox Patience Parrot Lightbox Daybook Gauges Stuck Unpacker NightFair NineGreens LostCluster TinCans Shoebox Tinker Installer
 $(BUILD)/apps/Shoebox.elf: apps/shoebox/core.c apps/shoebox/core.h apps/shoebox/script.c apps/shoebox/art.h apps/common/words.h apps/common/edit.h
 $(BUILD)/apps/Daybook.elf: src/toolbox/agenda.h
 $(BUILD)/apps/LostCluster.elf: apps/lostcluster/story.h
@@ -495,6 +499,8 @@ test: $(TEST_NEEDS)
 	$(BUILD)/tests/test_nightout $(BUILD)/tests/nightout_levels.bin $(BUILD)/tests/nightout_art.bin
 	$(HOSTCC) -std=gnu11 -O2 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined -Itests/pretend/cue -I. -Wno-unused -Wno-unused-parameter -Wno-unknown-pragmas tests/host/test_knickknacks.c -o $(BUILD)/tests/test_knickknacks
 	$(BUILD)/tests/test_knickknacks
+	$(HOSTCC) -std=gnu11 -O2 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined -Itests/pretend/cue -I. -Wno-unused -Wno-unused-parameter -Wno-unknown-pragmas tests/host/test_quiznight.c -o $(BUILD)/tests/test_quiznight
+	$(BUILD)/tests/test_quiznight
 	$(HOSTCC) -std=gnu11 -O2 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined -Itests/pretend/cue -I. -Wno-unused -Wno-unused-parameter -Wno-unknown-pragmas '-DGAME="apps/cue/pocket.c"' tests/host/test_hall.c -lm -o $(BUILD)/tests/test_pocket
 	$(BUILD)/tests/test_pocket
 	$(HOSTCC) -std=gnu11 -O2 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined -Itests/pretend/cue -I. -Wno-unused -Wno-unused-parameter -Wno-unknown-pragmas -DHALL '-DGAME="apps/cue/baize.c"' tests/host/test_hall.c -lm -o $(BUILD)/tests/test_baize

@@ -739,6 +739,25 @@ def knickknacks_app():
     return c
 
 
+def quiznight_app():
+    """Quiz Night: a question mark in a ring of six colours."""
+    c = Art()
+    c.ellipse(16, 16.6, 15.2, 14.8, lin_v(1, 31, c8(240, 200, 120), c8(150, 98, 40)), INK, w=1)
+    ring = [(47, 127, 208), (201, 138, 30), (47, 154, 88), (194, 64, 143), (122, 82, 196), (217, 83, 47)]
+    for k, col in enumerate(ring):
+        a, b = math.tau * k / 6 - 1.4, math.tau * (k + 1) / 6 - 1.6
+        pts = [(16 + 13.2 * math.cos(a + (b - a) * t / 6), 16.4 + 12.8 * math.sin(a + (b - a) * t / 6)) for t in range(7)]
+        c.poly(pts + [(16, 16.4)], c8(*col))
+    c.ellipse(16, 16.4, 8.8, 8.6, lin_v(8, 25, c8(42, 106, 88), c8(18, 54, 48)), INK, w=0.8)
+    Y = c8(255, 226, 138)
+    pts = [(12.9, 13.4), (13.4, 11.6), (15, 10.6), (17, 10.6), (18.7, 11.8), (19, 13.6), (18, 15.2), (16.4, 16.4), (16, 18.6)]
+    for (x0, y0), (x1, y1) in zip(pts, pts[1:]):
+        for t in range(9):
+            c.ellipse(x0 + (x1 - x0) * t / 8, y0 + (y1 - y0) * t / 8, 1.25, 1.25, Y)
+    c.ellipse(16, 21.8, 1.5, 1.5, Y)
+    return c
+
+
 def skirting_app():
     """Skirting Board Grand Prix: a very small red car on a gingham cloth."""
     c = Art()

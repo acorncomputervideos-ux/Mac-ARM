@@ -1,0 +1,308 @@
+; Quiz Night's questions (original wording). A line is: question|right|wrong|wrong|wrong
+; Only things that stay true: no records that may be broken, no "at present".
+# The World
+What is the capital of Australia?|Canberra|Sydney|Melbourne|Perth
+Which is the largest ocean?|The Pacific|The Atlantic|The Indian|The Arctic
+What is the capital of Canada?|Ottawa|Toronto|Montreal|Vancouver
+On which continent is Egypt?|Africa|Asia|Europe|South America
+Which country has the shape of a boot?|Italy|Greece|Norway|Portugal
+What is the capital of Scotland?|Edinburgh|Glasgow|Aberdeen|Dundee
+Which river flows through London?|The Thames|The Severn|The Trent|The Mersey
+Which is the smallest country in the world?|Vatican City|Monaco|San Marino|Malta
+In which country is Mount Fuji?|Japan|China|South Korea|Nepal
+What is the capital of Spain?|Madrid|Barcelona|Seville|Valencia
+Which desert covers much of North Africa?|The Sahara|The Gobi|The Kalahari|The Atacama
+Which two countries does the Channel Tunnel join?|England and France|England and Belgium|Wales and Ireland|France and Spain
+In which city is the Colosseum?|Rome|Athens|Naples|Istanbul
+What is the highest mountain in the British Isles?|Ben Nevis|Snowdon|Scafell Pike|Slieve Donard
+Which country has a maple leaf on its flag?|Canada|Lebanon|Japan|Switzerland
+What is the capital of Portugal?|Lisbon|Porto|Faro|Braga
+Which river flows through Paris?|The Seine|The Rhine|The Loire|The Rhone
+In which country would you find Machu Picchu?|Peru|Mexico|Chile|Bolivia
+What is the capital of Norway?|Oslo|Bergen|Stockholm|Copenhagen
+Which sea lies between Europe and Africa?|The Mediterranean|The Baltic|The Black Sea|The Red Sea
+How many continents are there, as usually taught in Britain?|Seven|Five|Six|Eight
+What is the capital of Greece?|Athens|Sparta|Corinth|Thessaloniki
+Which canal joins the Atlantic and the Pacific?|The Panama Canal|The Suez Canal|The Kiel Canal|The Erie Canal
+In which country is the Taj Mahal?|India|Pakistan|Iran|Bangladesh
+What is the largest country by area?|Russia|Canada|China|The United States
+Which US state is made up of islands in the Pacific?|Hawaii|Alaska|Florida|California
+What is the capital of Wales?|Cardiff|Swansea|Newport|Wrexham
+Which mountains lie between France and Spain?|The Pyrenees|The Alps|The Carpathians|The Dolomites
+What money is used in Japan?|The yen|The won|The yuan|The baht
+Which waterfall is on the border of Canada and the USA?|Niagara Falls|Victoria Falls|Angel Falls|Iguazu Falls
+In which city would you find the Brandenburg Gate?|Berlin|Vienna|Munich|Hamburg
+What is the capital of Ireland?|Dublin|Cork|Galway|Limerick
+Greenland is part of which kingdom?|Denmark|Norway|Sweden|The Netherlands
+What is the capital of Argentina?|Buenos Aires|Santiago|Lima|Montevideo
+In which ocean is Madagascar?|The Indian|The Atlantic|The Pacific|The Southern
+Which English county is Land's End in?|Cornwall|Devon|Dorset|Somerset
+Which country is famous for its fjords and has Bergen as a port?|Norway|Finland|Denmark|Poland
+What is the capital of Turkey?|Ankara|Istanbul|Izmir|Antalya
+Which city is on two continents?|Istanbul|Cairo|Moscow|Athens
+Which is the longest river in South America?|The Amazon|The Orinoco|The Parana|The Magdalena
+What is the capital of New Zealand?|Wellington|Auckland|Christchurch|Queenstown
+Which country has a red disc on a white flag?|Japan|Bangladesh|Turkey|Poland
+In which Scottish loch is a monster said to live?|Loch Ness|Loch Lomond|Loch Awe|Loch Fyne
+What is the capital of Belgium?|Brussels|Bruges|Antwerp|Ghent
+Which red railway bridge crosses the water north of Edinburgh?|The Forth Bridge|The Tay Bridge|The Skye Bridge|The Clifton Bridge
+Which mountain range has Mount Everest?|The Himalayas|The Andes|The Rockies|The Alps
+Which country has the cities of Rotterdam and Utrecht?|The Netherlands|Belgium|Denmark|Germany
+What is the capital of Egypt?|Cairo|Alexandria|Luxor|Giza
+Which island is just south of mainland Italy's toe?|Sicily|Sardinia|Corsica|Crete
+Which line of latitude goes round the middle of the Earth?|The Equator|The Tropic of Cancer|The Arctic Circle|The Meridian
+# Long Ago
+In which year was the Battle of Hastings?|1066|1166|1215|1314
+Who was the first person to walk on the Moon?|Neil Armstrong|Buzz Aldrin|Yuri Gagarin|John Glenn
+How many wives did Henry VIII have?|Six|Four|Five|Eight
+In which year did the Second World War end?|1945|1939|1944|1950
+Which ship sank after striking an iceberg in 1912?|Titanic|Lusitania|Mary Rose|Bismarck
+Who built the pyramids of Giza?|The Egyptians|The Romans|The Greeks|The Persians
+Where did the Great Fire of London start in 1666?|A bakery|A brewery|A church|A theatre
+Which wall did the Romans build across the north of Britain?|Hadrian's Wall|Offa's Dyke|The Berlin Wall|The London Wall
+Who was Britain's prime minister for most of the Second World War?|Winston Churchill|Neville Chamberlain|Clement Attlee|David Lloyd George
+In which year did the First World War begin?|1914|1912|1916|1918
+Who was the first man in space?|Yuri Gagarin|Neil Armstrong|Alan Shepard|Laika
+Which queen reigned from 1837 to 1901?|Victoria|Anne|Mary I|Elizabeth I
+What did Guy Fawkes and his friends try to blow up?|Parliament|The Tower of London|London Bridge|St Paul's
+In which year did the Berlin Wall open?|1989|1979|1985|1995
+Which volcano buried Pompeii?|Vesuvius|Etna|Stromboli|Krakatoa
+Who won the Battle of Bannockburn in 1314?|Robert the Bruce|William Wallace|Edward II|Macbeth
+Which famous document did King John seal in 1215?|Magna Carta|The Domesday Book|The Bill of Rights|The Act of Union
+From which people did longships come to raid Britain?|The Vikings|The Romans|The Normans|The Saxons
+Who was the first President of the United States?|George Washington|Abraham Lincoln|Thomas Jefferson|John Adams
+Which general was beaten at Waterloo?|Napoleon|Wellington|Nelson|Caesar
+At which battle did Nelson die?|Trafalgar|Waterloo|The Nile|Copenhagen
+What was the plague of 1348 in England called?|The Black Death|The Red Plague|The Great Stink|The Sweat
+Which explorer reached the Americas in 1492?|Christopher Columbus|Marco Polo|Francis Drake|James Cook
+Which queen of Egypt did Mark Antony love?|Cleopatra|Nefertiti|Boudicca|Helen
+Which steelmaker and giver of libraries was born in Dunfermline?|Andrew Carnegie|James Watt|John Rockefeller|Henry Ford
+What was the secret wartime work of Bletchley Park?|Breaking codes|Building ships|Splitting atoms|Training spies
+Which queen of the Iceni fought the Romans?|Boudicca|Cleopatra|Matilda|Guinevere
+Who made the first powered aeroplane flights in 1903?|The Wright brothers|Louis Bleriot|Amelia Earhart|The Montgolfiers
+Which city was the capital of the eastern Roman Empire?|Constantinople|Alexandria|Athens|Carthage
+In which country did the Industrial Revolution begin?|Great Britain|France|Germany|The United States
+What was the name of the first artificial satellite?|Sputnik 1|Apollo 1|Telstar|Vostok 1
+Which US president gave the Gettysburg Address?|Abraham Lincoln|George Washington|Ulysses Grant|John F. Kennedy
+Which Egyptian city is named after a Macedonian king?|Alexandria|Cairo|Luxor|Aswan
+What did suffragettes campaign for?|Votes for women|Free schools|Shorter hours|Cheaper bread
+Which royal house came after the Tudors in England?|The Stuarts|The Windsors|The Normans|The Hanovers
+Whose tomb did Howard Carter find in 1922?|Tutankhamun|Ramses II|Cleopatra|Khufu
+Which people built Machu Picchu?|The Incas|The Aztecs|The Maya|The Olmecs
+Who beat Captain Scott to the South Pole?|Roald Amundsen|Ernest Shackleton|Robert Peary|Fridtjof Nansen
+In which city was Julius Caesar murdered?|Rome|Athens|Alexandria|Carthage
+What is the old survey of England made for William I?|The Domesday Book|Magna Carta|The Bayeux Tapestry|The Doom Roll
+Who was beheaded in London in 1649?|Charles I|Charles II|James I|Richard III
+In which decade did Britain change to decimal money?|The 1970s|The 1950s|The 1960s|The 1980s
+In which city were Richard III's bones found under a car park?|Leicester|York|Lincoln|Derby
+Which nurse was "the lady with the lamp"?|Florence Nightingale|Edith Cavell|Mary Seacole|Marie Curie
+What did the Montgolfier brothers send up in 1783?|A hot-air balloon|A rocket|A glider|A kite
+Which English king had a famous navy and a ship called Mary Rose?|Henry VIII|Henry V|George III|Alfred
+Where was Mary, Queen of Scots, born?|Linlithgow|Stirling|Edinburgh|Dunfermline
+What did the Greeks hide inside to get into Troy?|A wooden horse|A wooden ship|A great barrel|A hay cart
+Which country gave the Statue of Liberty to the United States?|France|Britain|Spain|Italy
+What were Roman fighters in the arena called?|Gladiators|Centurions|Senators|Legionaries
+# Nature & Science
+Which planet is nearest the Sun?|Mercury|Venus|Mars|Earth
+How many legs has a spider?|Eight|Six|Ten|Twelve
+What is H2O better known as?|Water|Salt|Oxygen|Sugar
+Which is the largest planet in the solar system?|Jupiter|Saturn|Neptune|Uranus
+What gas do plants take in to make food?|Carbon dioxide|Nitrogen|Helium|Hydrogen
+What is a baby kangaroo called?|A joey|A kit|A cub|A calf
+Which animal is the tallest?|The giraffe|The elephant|The ostrich|The camel
+What is the chemical symbol for gold?|Au|Ag|Go|Gd
+Which organ pumps blood round the body?|The heart|The liver|The lungs|The kidneys
+What do bees collect from flowers to make honey?|Nectar|Dew|Sap|Seeds
+At what temperature does pure water boil at sea level?|100 degrees C|90 degrees C|120 degrees C|212 degrees C
+Which bird cannot fly but swims very well?|The penguin|The puffin|The swan|The cormorant
+What force pulls things towards the Earth?|Gravity|Magnetism|Friction|Tension
+Which is the largest animal that has ever lived, as far as we know?|The blue whale|The elephant|Diplodocus|The whale shark
+What is the hardest natural substance?|Diamond|Quartz|Iron|Granite
+How many bones has a grown human, about?|206|106|306|406
+What is a group of lions called?|A pride|A pack|A flock|A school
+Which planet is known for its bright rings?|Saturn|Mars|Venus|Mercury
+What do caterpillars turn into?|Butterflies and moths|Beetles|Dragonflies|Worms
+What metal is liquid at room temperature?|Mercury|Lead|Tin|Zinc
+Which gas do we need to breathe to live?|Oxygen|Nitrogen|Argon|Neon
+What is a female fox called?|A vixen|A doe|A sow|A mare
+Which part of a plant is usually underground?|The roots|The petals|The leaves|The stamens
+What is the study of stars and planets called?|Astronomy|Astrology|Geology|Biology
+Which scientist is known for E = mc squared?|Albert Einstein|Isaac Newton|Marie Curie|Charles Darwin
+What are clouds made of?|Drops of water and ice|Smoke|Steam from kettles|Cotton
+Which blood cells carry oxygen?|Red blood cells|White blood cells|Platelets|Nerve cells
+How long does the Earth take to go round the Sun?|A year|A day|A month|A week
+What is a baby swan called?|A cygnet|A gosling|A duckling|A pullet
+What is the nearest star to the Earth?|The Sun|Sirius|The Pole Star|Betelgeuse
+Which animal builds dams?|The beaver|The otter|The badger|The water vole
+Which vitamin does sunlight on the skin help us make?|Vitamin D|Vitamin A|Vitamin C|Vitamin K
+What sort of animal is a frog?|An amphibian|A reptile|A mammal|A fish
+What is the centre of an atom called?|The nucleus|The electron|The molecule|The orbit
+Who wrote "On the Origin of Species"?|Charles Darwin|Gregor Mendel|Isaac Newton|Louis Pasteur
+What does a thermometer measure?|Temperature|Pressure|Speed|Weight
+How many hearts has an octopus?|Three|One|Two|Eight
+Which tree do acorns come from?|The oak|The beech|The ash|The elm
+What is the main gas in the air?|Nitrogen|Oxygen|Carbon dioxide|Hydrogen
+Which sense do your ears give you?|Hearing|Sight|Smell|Taste
+What is frozen water called?|Ice|Steam|Dew|Mist
+Which is the only mammal that can truly fly?|The bat|The flying squirrel|The lemur|The penguin
+What do pandas mostly eat?|Bamboo|Fish|Grass seed|Honey
+What is the fastest land animal?|The cheetah|The lion|The horse|The greyhound
+How many teeth has a full set of adult human teeth?|32|28|24|36
+Which planet is called the Red Planet?|Mars|Jupiter|Venus|Mercury
+What is a scientist who studies rocks called?|A geologist|A botanist|A zoologist|A chemist
+Which instrument looks at very small things?|A microscope|A telescope|A periscope|A stethoscope
+What do you call an animal that eats only plants?|A herbivore|A carnivore|An omnivore|An insectivore
+Which colour do you get by mixing blue and yellow paint?|Green|Orange|Purple|Brown
+# Music & Screen
+Which band were John, Paul, George and Ringo?|The Beatles|The Kinks|The Who|The Monkees
+How many strings has a violin?|Four|Five|Six|Eight
+Who directed "Jaws"?|Steven Spielberg|Alfred Hitchcock|George Lucas|Ridley Scott
+Which composer went deaf but kept on writing?|Beethoven|Mozart|Bach|Handel
+What does Doctor Who travel in?|The TARDIS|The Enterprise|The Nautilus|A DeLorean
+Which city is "EastEnders" set in?|London|Manchester|Liverpool|Bristol
+Which singer was called "the King" of rock and roll?|Elvis Presley|Chuck Berry|Buddy Holly|Cliff Richard
+How many keys has a full-sized piano?|88|66|76|100
+Which Swedish group won Eurovision in 1974 with "Waterloo"?|ABBA|Roxette|Ace of Base|Europe
+Who wrote "The Four Seasons"?|Vivaldi|Haydn|Chopin|Verdi
+In "The Wizard of Oz", what is Dorothy's dog called?|Toto|Rex|Lassie|Snowy
+Which film studio is known for "Toy Story"?|Pixar|Aardman|Hammer|Ealing
+What are Wallace and Gromit made of?|Modelling clay|Wood|Wool|Paper
+Which spy is known as 007?|James Bond|Jason Bourne|Harry Palmer|George Smiley
+Which family of instruments does the trumpet belong to?|Brass|Woodwind|Strings|Percussion
+Which film has a shark, a small boat and a police chief called Brody?|Jaws|Titanic|The Deep|Moby Dick
+Who sang "Space Oddity"?|David Bowie|Elton John|Freddie Mercury|Rod Stewart
+What is the name of the hotel owner in "Fawlty Towers"?|Basil|Manuel|Norman|Rodney
+Which street is home to the Rovers Return?|Coronation Street|Albert Square|Brookside Close|Baker Street
+Who wrote the music for "The Magic Flute"?|Mozart|Wagner|Puccini|Bizet
+Which group recorded "Bohemian Rhapsody"?|Queen|Genesis|Pink Floyd|Led Zeppelin
+In "Star Wars", who is Luke's father?|Darth Vader|Obi-Wan Kenobi|Han Solo|Yoda
+Which bear from Peru lives with the Browns?|Paddington|Rupert|Baloo|Yogi
+How many people play in a string quartet?|Four|Three|Five|Eight
+Who played the Tramp, with a bowler hat and a cane?|Charlie Chaplin|Buster Keaton|Stan Laurel|Harold Lloyd
+Which musical has the song "Memory" sung by Grizabella?|Cats|Evita|Oliver!|Grease
+What colour is the submarine in the Beatles song?|Yellow|Blue|Red|Green
+Which director made "Psycho" and "The Birds"?|Alfred Hitchcock|Orson Welles|David Lean|Billy Wilder
+Which film has the line "Frankly, my dear, I don't give a damn"?|Gone with the Wind|Casablanca|Citizen Kane|Rebecca
+Which instrument has black and white keys and bellows?|The accordion|The oboe|The harp|The bagpipes
+Which ballet is about a princess turned into a swan?|Swan Lake|The Nutcracker|Giselle|Coppelia
+What is Del Boy's surname in "Only Fools and Horses"?|Trotter|Boyce|Fletcher|Steptoe
+In which film do ghosts, a green slimer and Dr Venkman appear?|Ghostbusters|Gremlins|Beetlejuice|Poltergeist
+Which Scottish duo sang "500 Miles"?|The Proclaimers|Wet Wet Wet|Big Country|Deacon Blue
+Which band from Dunfermline had a hit with "Fields of Fire"?|Big Country|Simple Minds|Runrig|Nazareth
+Who was Laurel's partner in comedy?|Hardy|Costello|Wise|Barker
+What does "piano" mean in a piece of music?|Quietly|Loudly|Quickly|Sadly
+Which ship meets its end in James Cameron's film of 1997?|Titanic|Poseidon|Bounty|Lusitania
+Who wrote "Blue Suede Shoes"?|Carl Perkins|Tom Jones|Johnny Cash|Roy Orbison
+Which film has a time-travelling DeLorean?|Back to the Future|The Terminator|Blade Runner|Time Bandits
+Which comedy team made "Life of Brian"?|Monty Python|The Goons|The Goodies|The Two Ronnies
+What are the Teletubbies' names: Tinky Winky, Dipsy, Laa-Laa and...?|Po|Jo|Bo|Mo
+Which film robot is small, round and beeps beside C-3PO?|R2-D2|K-9|Marvin|Robby
+Which opera is about a cigarette factory girl in Seville?|Carmen|Tosca|Aida|La Boheme
+How many lines are there in a musical stave?|Five|Four|Six|Seven
+Which singer was born Reginald Dwight?|Elton John|David Bowie|Sting|Cliff Richard
+Which film features the von Trapp family?|The Sound of Music|Mary Poppins|My Fair Lady|Oklahoma!
+Which large drum can be tuned and is used in orchestras?|The timpani|The snare drum|The tambourine|The bongo
+What sort of creature is Shrek?|An ogre|A troll|A giant|A goblin
+Which actor starred in "The Great Escape" on a motorcycle?|Steve McQueen|Paul Newman|Clint Eastwood|Yul Brynner
+# Words & Books
+Who wrote "Romeo and Juliet"?|William Shakespeare|Charles Dickens|Christopher Marlowe|John Milton
+Which detective lives at 221B Baker Street?|Sherlock Holmes|Hercule Poirot|Father Brown|Lord Peter Wimsey
+Who wrote "Oliver Twist"?|Charles Dickens|Thomas Hardy|Jane Austen|Mark Twain
+What is the opposite of "ancient"?|Modern|Old|Antique|Early
+Which word means the same as "enormous"?|Huge|Tiny|Quick|Empty
+How many letters are there in the English alphabet?|26|24|25|28
+Who wrote "The Hobbit"?|J. R. R. Tolkien|C. S. Lewis|Terry Pratchett|Lewis Carroll
+In "Alice's Adventures in Wonderland", which animal is late?|The White Rabbit|The Cheshire Cat|The Dormouse|The Mock Turtle
+Which poet wrote "Tam o' Shanter"?|Robert Burns|Walter Scott|William Wordsworth|Lord Byron
+What is a word that sounds the same as another but means something else?|A homophone|A synonym|An antonym|An acronym
+Who wrote "Pride and Prejudice"?|Jane Austen|Emily Bronte|George Eliot|Mary Shelley
+What does the French word "chat" mean?|Cat|Hat|Talk|House
+Who created Winnie-the-Pooh?|A. A. Milne|Beatrix Potter|Kenneth Grahame|Roald Dahl
+Which plural is right for "mouse", the animal?|Mice|Mouses|Meese|Mices
+Who wrote "Treasure Island"?|Robert Louis Stevenson|Jules Verne|Daniel Defoe|Rudyard Kipling
+What is the name of the pirate with one leg in "Treasure Island"?|Long John Silver|Captain Hook|Blackbeard|Billy Bones
+Which language does the word "spaghetti" come from?|Italian|French|German|Spanish
+Who wrote "Frankenstein"?|Mary Shelley|Bram Stoker|Edgar Allan Poe|H. G. Wells
+Which book begins "Call me Ishmael"?|Moby-Dick|Robinson Crusoe|Kidnapped|Dracula
+What do we call a person who writes dictionaries?|A lexicographer|A librarian|A linguist|A stationer
+Who wrote "Charlie and the Chocolate Factory"?|Roald Dahl|Enid Blyton|Dr. Seuss|Jacqueline Wilson
+Which wizard school does Harry Potter go to?|Hogwarts|Greyfriars|St Trinian's|Malory Towers
+What does "RSVP" ask you to do?|Reply|Dress up|Bring a bottle|Come early
+Who wrote "The War of the Worlds"?|H. G. Wells|Jules Verne|Ray Bradbury|Isaac Asimov
+What is a baker's dozen?|13|12|11|20
+Which of these is a palindrome?|Level|Lever|Letter|Ladle
+In "A Christmas Carol", what is Scrooge's first name?|Ebenezer|Jacob|Bob|Timothy
+Who wrote "Murder on the Orient Express"?|Agatha Christie|Dorothy L. Sayers|Arthur Conan Doyle|Ngaio Marsh
+What do the letters "e.g." stand for in English?|For example|That is|And so on|Take note
+What does a thesaurus list?|Words of like meaning|Dinosaurs|Maps|Rhymes only
+Which punctuation mark ends a question?|A question mark|A comma|A colon|A dash
+Which animal is Mr Toad's friend who lives underground?|Mole|Heron|Squirrel|Goose
+Who wrote "The Lion, the Witch and the Wardrobe"?|C. S. Lewis|J. R. R. Tolkien|E. Nesbit|Philip Pullman
+What does "au revoir" mean?|Goodbye|Good morning|Thank you|Please
+Which Shakespeare play has three witches on a heath?|Macbeth|Hamlet|King Lear|Othello
+Who wrote "Nineteen Eighty-Four"?|George Orwell|Aldous Huxley|Graham Greene|Evelyn Waugh
+What is a group of three lines, often used in poetry, called?|A tercet|A couplet|A quatrain|A sonnet
+How many lines has a sonnet?|14|10|12|16
+Which is spelt correctly?|Necessary|Neccessary|Necesary|Neccesary
+Which is spelt correctly here?|Separate|Seperate|Separete|Sepparate
+Who wrote "The Tale of Peter Rabbit"?|Beatrix Potter|A. A. Milne|Enid Blyton|Alison Uttley
+In which language is "danke" the word for thank you?|German|Dutch|Danish|Spanish
+What is a writer's made-up name called?|A pen name|A nickname|A surname|A byword
+Which count from Transylvania did Bram Stoker write about?|Dracula|Monte Cristo|Orlok|Fosco
+What is a word like "bang" or "hiss" an example of?|Onomatopoeia|Irony|Alliteration|A metaphor
+Which boy did not want to grow up?|Peter Pan|Tom Sawyer|Oliver Twist|William Brown
+What does "noon" mean?|Midday|Midnight|Dawn|Dusk
+Who chases the white whale in "Moby-Dick"?|Captain Ahab|Captain Nemo|Captain Flint|Captain Hook
+What is the first letter of the Greek alphabet?|Alpha|Beta|Omega|Delta
+Which adjective describes something to do with cats?|Feline|Canine|Bovine|Equine
+# Sport & Play
+How many players has a football team on the pitch?|11|10|12|15
+What colour card sends a footballer off?|Red|Yellow|Blue|Black
+In which sport do you score a try?|Rugby|Football|Hockey|Netball
+How many dots are there on one die altogether?|21|18|20|24
+Which country won the football World Cup in 1966?|England|Brazil|West Germany|Italy
+What is Dunfermline Athletic's nickname?|The Pars|The Jambos|The Dons|The Bairns
+At which ground do Dunfermline Athletic play?|East End Park|Tynecastle|Easter Road|Stark's Park
+Which piece in chess moves only diagonally?|The bishop|The rook|The knight|The king
+How many squares are there on a chessboard?|64|49|81|100
+Where is the Wimbledon tennis championship played?|London|Paris|Birmingham|New York
+What is a score of nought called in tennis?|Love|Duck|Blank|Nil
+Which sport uses a shuttlecock?|Badminton|Squash|Table tennis|Lacrosse
+How many balls does a snooker player pot in a 147 break?|36|21|22|15
+What is the black ball worth in snooker?|Seven|Five|Six|Ten
+In golf, what is one stroke under par?|A birdie|A bogey|An eagle|An albatross
+How many rings are on the Olympic flag?|Five|Four|Six|Seven
+How long is a marathon, about?|26 miles|20 miles|13 miles|30 miles
+How many cards are in a pack without jokers?|52|48|50|54
+What is the highest score with one dart?|60|50|20|100
+Which sport is played at Lord's?|Cricket|Rugby|Polo|Bowls
+What is it called when a cricketer is out for nought?|A duck|A goose|A maiden|A love
+Which town in Scotland is called the home of golf?|St Andrews|Troon|Carnoustie|Gleneagles
+How many pins stand in ten-pin bowling?|10|9|12|15
+In which country did judo begin?|Japan|China|Korea|Thailand
+Which race is run over the jumps at Aintree?|The Grand National|The Derby|The Oaks|The St Leger
+How many players are there in a netball team on court?|Seven|Five|Six|Nine
+What are the two colours of a zebra crossing and of the Pars' shirts?|Black and white|Red and white|Blue and white|Green and white
+How many points is a bullseye worth, the inner one, in darts?|50|25|60|100
+Which boxer said he floated like a butterfly?|Muhammad Ali|Joe Frazier|Mike Tyson|George Foreman
+In which sport would you use an epee?|Fencing|Archery|Rowing|Curling
+What do curlers slide along the ice?|Stones|Pucks|Discs|Bricks
+How many players are in a rugby union team?|15|13|11|14
+Which stroke is swum on the back?|Backstroke|Butterfly|Breaststroke|Front crawl
+Which country do the All Blacks play for?|New Zealand|Australia|South Africa|Fiji
+How many sets win a men's singles match at Wimbledon?|Three|Two|Four|Five
+What is thrown in the field event with a cage: the discus and the...?|Hammer|Javelin|Shot|Caber
+In which card game do you say "stick" or "twist"?|Pontoon|Bridge|Cribbage|Whist
+In which event do Scots throw a tree trunk?|Tossing the caber|Putting the stone|Tug of war|The sheaf toss
+How many counters does each side have in backgammon?|15|12|10|16
+In which city were the first modern Olympics held, in 1896?|Athens|Paris|London|Rome
+Which game has a goal attack and a wing defence?|Netball|Hockey|Basketball|Handball
+What is a score of 180 with three darts made of?|Three treble twenties|Three bullseyes|Six thirties|Two double tops
+How many points is a touchdown worth before the extra?|Six|Seven|Five|Three
+Which winter sport mixes skiing and rifle shooting?|Biathlon|Luge|Skeleton|Slalom
+Which animal do you ride in polo?|A horse|A camel|An elephant|A donkey
+What is the ice hockey "ball" called?|A puck|A stone|A disc|A bung
+In draughts, how many pieces does each side start with?|12|8|10|16
+What does the referee use to stop play in football?|A whistle|A bell|A horn|A drum
+Which shape is a baseball infield often called?|A diamond|An oval|A star|A ring
+Which is the oldest of tennis's four great tournaments?|Wimbledon|The US Open|The French Open|The Australian Open

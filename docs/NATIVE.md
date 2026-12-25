@@ -638,6 +638,27 @@ a time, `art.py` draws everything (and writes `art.gen.h`), `music.py` has the
 seven tunes, `draw.h` puts the 384 x 240 screen together and `night.h` goes
 from the title to the last bell. All of it is original.
 
+## Quiz Night
+
+**Quiz Night** (`apps/quiznight`) is a general knowledge quiz round a board, for
+two to four at one computer; any chair can have a computer's player in it (easy,
+clever or genius). The board, the rules, the questions and the pictures are ours.
+
+The board is a ring of thirty squares: six sorts of question, four squares each,
+and six others. Roll, choose which way round to go, and answer. A right answer
+wins that sort's badge and another go, three at most. *Choose* lets you pick the
+sort; *All play* is for everybody, and whoever presses their buzzer first (Q, P, Z
+or M) answers; *Edwin* does as he likes. With all six badges (or any four, in the
+short game), one last question wins the night.
+
+`questions.txt` has three hundred questions, fifty of each sort, a line each:
+the question, the right answer and three wrong ones, which the program shuffles.
+`resources.py` stops the build at a line that is wrong (an answer missing or
+there twice, a question there twice, something too long). None is asked again,
+even in another game, until its whole sort has been. `rules.h` plays without a
+window or a clock of its own, `table.h` draws, and `tests/host/test_quiznight.c`
+plays 240 games between the computer's players and then presses anything at all.
+
 ## Skirting Board Grand Prix (1.5)
 
 **Skirting Board Grand Prix** (`apps/skirting`) races six of eight very small

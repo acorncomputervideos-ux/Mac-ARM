@@ -62,7 +62,7 @@ static void *hand(void *a)
     while (!__atomic_load_n(&stop_it, __ATOMIC_ACQUIRE)) {
         at_x = rand_r(&s) % screen.w, at_y = rand_r(&s) % screen.h;
         gfx_cursor_live(at_x, at_y);
-        moves++;
+        __atomic_add_fetch(&moves, 1, __ATOMIC_RELEASE);
         for (int i = rand_r(&s) % 3000; i; i--)
             __atomic_load_n(&stop_it, __ATOMIC_RELAXED);
     }
@@ -83,7 +83,10 @@ static void both(int w, int h)
         pthread_t t;
         stop_it = 0;
         gfx_fill(R(0, 0, w, h), (color_t)(rand() & 0xffffff));
+        moves = 0;
         pthread_create(&t, NULL, hand, NULL);
+        while (!__atomic_load_n(&moves, __ATOMIC_ACQUIRE))       /* on a busy computer it may be a while before it starts */
+            ;
         for (int i = 0; i < 8; i++) {
             gfx_mark_dirty(R(rand() % w, rand() % h, rand() % w + 1, rand() % h + 1));
             gfx_present();

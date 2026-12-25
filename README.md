@@ -234,6 +234,11 @@ the SD card. There is no Linux underneath, and it is not SheepShaver.
 > program for Soulseek that shares nothing unless you say so, and is plain
 > about what the network can't keep secret ([docs/FLIPSIDE.md](docs/FLIPSIDE.md)).
 >
+> 1.7.1 is for mice and keyboards without a wire: the pointer keeps up with a
+> quick receiver, isn't held up by a busy screen, and a bad moment on the air
+> no longer stops a mouse until it is plugged in again
+> ([docs/USB.md](docs/USB.md#without-a-wire-171)).
+>
 > New in 1.6: **windows of any size, and games on the whole screen**. Drag a
 > window's corner and a working program lays itself out again; a game's picture
 > grows with it. Command-F, or the new Window menu, gives a game the whole

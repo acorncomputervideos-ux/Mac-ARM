@@ -110,7 +110,7 @@ static bool present_lock(void)
 static void present_unlock(bool had)
 {
     if (had)
-        __atomic_store_n(&presenting, 0, __ATOMIC_RELEASE);
+        __atomic_store_n(&presenting, 0, __ATOMIC_SEQ_CST);
 }
 
 void gfx_cursor_set(const uint32_t *px, int w, int h, int hotx, int hoty)
@@ -474,44 +474,20 @@ static int touch(struct box *t, int n, rect_t r)
     return n + 1;
 }
 
-/* drawn: also what has been drawn since the last time, not just the pointer */
-static void present(bool drawn)
+/* The boxes, line by line. A move of the pointer that comes meanwhile
+ * (cur_late: its thread found the display taken) is shown between two
+ * lines and not at the end: a whole screen takes longer than a picture. */
+static void present_pointer(void);
+static rect_t boxes_out(const struct box *t, int n, const bool *over, rect_t cr, bool drawn)
 {
-    struct box t[BOXES + 2 + 2 * NOV + 2 * FLAKES];
-    int n = 0, fstride = (int)(fb.pitch / 4);
-    bool over[NOV];
-    bool irq = irq_is_on();                     /* the pointer's place, all at one time */
-    irq_off();
-    rect_t cr = cursor_rect();
-    bool changed = cur_changed;
-    cur_changed = false;
-    if (irq)
-        irq_on();
-    if (changed && cur_drawn.w)
-        n = touch(t, n, cur_drawn);
-    if (cur_on && cr.w && (changed || !cur_drawn.w))
-        n = touch(t, n, cr);
-    for (int i = 0; i < NOV; i++) {
-        struct overlay *o = &overlays[i];
-        if (drawn && o->changed && o->drawn.w)
-            n = touch(t, n, o->drawn);
-        if (drawn && o->r.w && (o->changed || !o->drawn.w))
-            n = touch(t, n, o->r);
-        over[i] = o->r.w && (drawn || (o->drawn.w && !o->changed));
-        if (drawn) {
-            o->drawn = o->r;
-            o->changed = false;
-        }
-    }
-    for (int i = 0; drawn && i < nboxes; i++)
-        n = touch(t, n, R(boxes[i].x0, boxes[i].y0, boxes[i].x1 - boxes[i].x0, boxes[i].y1 - boxes[i].y0));
-    for (int i = 0; drawn && i < nspoilt; i++)
-        n = touch(t, n, flakes_spoilt[i]);
-    if (drawn)
-        nspoilt = 0;
+    int fstride = (int)(fb.pitch / 4);
     for (int i = 0; i < n; i++) {
         int x0 = t[i].x0, x1 = MIN(t[i].x1, x0 + LINE_MAX);
         for (int y = t[i].y0; y < t[i].y1; y++) {
+            if (drawn && __atomic_exchange_n(&cur_late, false, __ATOMIC_ACQUIRE)) {
+                present_pointer();
+                cr = cur_drawn;
+            }
             line_from_back(&screen.px[y * screen.stride + x0], line, x1 - x0);
             line_shadows(x0, x1, y);
             line_frost(x0, x1, y);
@@ -519,15 +495,76 @@ static void present(bool drawn)
                 if (over[k])
                     line_over(overlays[k].px, overlays[k].maxw, overlays[k].r, x0, x1, y);
             line_outlines(x0, x1, y);
-            if (cur_on && cr.w)
+            if (cr.w)
                 line_over(busy.on ? busy.px : cur_px, CUR_MAX, cr, x0, x1, y);
             line_out(&fb.pixels[y * fstride + x0], x1 - x0);
         }
     }
-    cur_drawn = cur_on ? cr : R(0, 0, 0, 0);
+    return cr;
+}
+
+/* Where it is. Its thread is on another core: the mark is taken before the
+ * place is read, so a move that comes just now is marked again and shown
+ * next; without a mark it is where it was. */
+static rect_t pointer_now(bool *changed)
+{
+    bool irq = irq_is_on();
+    irq_off();
+    *changed = __atomic_exchange_n(&cur_changed, false, __ATOMIC_SEQ_CST);
+    rect_t cr = !*changed ? cur_drawn : cur_on ? cursor_rect() : R(0, 0, 0, 0);
+    if (irq)
+        irq_on();
+    return cr;
+}
+
+static int pointer_boxes(struct box *t, rect_t cr, bool changed)
+{
+    int n = 0;
+    if (changed && cur_drawn.w)
+        n = touch(t, n, cur_drawn);
+    if (cr.w && (changed || !cur_drawn.w))
+        n = touch(t, n, cr);
+    return n;
+}
+
+static void present_pointer(void)
+{
+    struct box t[2];
+    bool over[NOV], changed;
+    rect_t cr = pointer_now(&changed);
+    int n = pointer_boxes(t, cr, changed);
+    for (int i = 0; i < NOV; i++)
+        over[i] = overlays[i].drawn.w && !overlays[i].changed;
+    cur_drawn = boxes_out(t, n, over, cr, false);
     __asm__ volatile("dsb sy" ::: "memory");
-    if (drawn)
-        dirty_reset();
+}
+
+/* The pointer, and what has been drawn since the last time. */
+static void present_all(void)
+{
+    struct box t[BOXES + 2 + 2 * NOV + 2 * FLAKES];
+    bool over[NOV], changed;
+    rect_t cr = pointer_now(&changed);
+    int n = pointer_boxes(t, cr, changed);
+    for (int i = 0; i < NOV; i++) {
+        struct overlay *o = &overlays[i];
+        if (o->changed && o->drawn.w)
+            n = touch(t, n, o->drawn);
+        if (o->r.w && (o->changed || !o->drawn.w))
+            n = touch(t, n, o->r);
+        over[i] = o->r.w;
+        o->drawn = o->r;
+        o->changed = false;
+    }
+    for (int i = 0; i < nboxes; i++)
+        n = touch(t, n, R(boxes[i].x0, boxes[i].y0, boxes[i].x1 - boxes[i].x0, boxes[i].y1 - boxes[i].y0));
+    for (int i = 0; i < nspoilt; i++)
+        n = touch(t, n, flakes_spoilt[i]);
+    nspoilt = 0;
+    cur_drawn = cr;                             /* (or there soon) */
+    cur_drawn = boxes_out(t, n, over, cr, true);
+    __asm__ volatile("dsb sy" ::: "memory");
+    dirty_reset();
 }
 
 /* Is the display's memory there, and does it keep what is written? The
@@ -569,10 +606,16 @@ void gfx_present(void)
     }
     bool had = present_lock();
     cur_late = false;
-    present(true);
-    if (cur_late)
-        present(false);
-    present_unlock(had);
+    present_all();
+    for (;;) {
+        if (__atomic_exchange_n(&cur_late, false, __ATOMIC_ACQUIRE))
+            present_pointer();
+        present_unlock(had);
+        /* one that came just now, too late for that and too early for its own thread */
+        if (!__atomic_load_n(&cur_late, __ATOMIC_SEQ_CST) || __atomic_exchange_n(&presenting, 1, __ATOMIC_SEQ_CST))
+            break;
+        had = true;
+    }
 }
 
 /* What is under the pointer comes from the back buffer, where the program
@@ -597,7 +640,7 @@ bool gfx_cursor_busy(const uint32_t *px, int w, int h, int hotx, int hoty)
             busy.hy = hoty;
         }
         cur_changed = true;
-        present(false);
+        present_pointer();
         present_unlock(had);
     }
     if (irq)
@@ -612,13 +655,16 @@ void gfx_cursor_live(int x, int y)
     irq_off();
     cur_x = x;
     cur_y = y;
-    cur_changed = true;
+    __atomic_store_n(&cur_changed, true, __ATOMIC_SEQ_CST);
     if (screen.mac_order) {
-        if (!__atomic_exchange_n(&presenting, 1, __ATOMIC_ACQUIRE)) {
-            present(false);
+        bool mine = !__atomic_exchange_n(&presenting, 1, __ATOMIC_SEQ_CST);
+        if (!mine) {                            /* whoever has it shows it (gfx_present) */
+            __atomic_store_n(&cur_late, true, __ATOMIC_SEQ_CST);
+            mine = !__atomic_exchange_n(&presenting, 1, __ATOMIC_SEQ_CST);      /* unless it was done before it was told */
+        }
+        if (mine) {
+            present_pointer();
             present_unlock(true);
-        } else {
-            cur_late = true;                    /* whoever has it shows it (gfx_present), or the next move */
         }
     }
     if (irq)

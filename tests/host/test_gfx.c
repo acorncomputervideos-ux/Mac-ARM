@@ -49,6 +49,55 @@ static void check(const char *when, int k)
             }
 }
 
+/* The pointer's thread, moving it while another shows the screen: no
+ * trace of it may be left. */
+typedef unsigned long pthread_t;                /* (<pthread.h> would find the kernel's sched.h) */
+int pthread_create(pthread_t *, const void *, void *(*)(void *), void *);
+int pthread_join(pthread_t, void **);
+static int stop_it, moves, at_x, at_y;
+static void *hand(void *a)
+{
+    unsigned s = 5;
+    (void)a;
+    while (!__atomic_load_n(&stop_it, __ATOMIC_ACQUIRE)) {
+        at_x = rand_r(&s) % screen.w, at_y = rand_r(&s) % screen.h;
+        gfx_cursor_live(at_x, at_y);
+        moves++;
+        for (int i = rand_r(&s) % 3000; i; i--)
+            __atomic_load_n(&stop_it, __ATOMIC_RELAXED);
+    }
+    return NULL;
+}
+static void both(int w, int h)
+{
+    fb = (struct framebuffer){ calloc((size_t)(w * h), 4), (uint32_t)w, (uint32_t)h, (uint32_t)w * 4, (uint32_t)(w * h) * 4, false };
+    gfx_init_screen(NULL);
+    petr = ballr = R(0, 0, 0, 0);
+    gfx_pet_set(NULL, 0, 0, 0, 0);
+    gfx_overlay_set(NULL, 0, 0, 0, 0);
+    for (int i = 0; i < 256; i++)
+        arrow[i] = art();
+    gfx_cursor_set(arrow, 16, 16, 0, 0);
+    gfx_cursor_show(true);
+    for (int k = 0; k < 60; k++) {
+        pthread_t t;
+        stop_it = 0;
+        gfx_fill(R(0, 0, w, h), (color_t)(rand() & 0xffffff));
+        pthread_create(&t, NULL, hand, NULL);
+        for (int i = 0; i < 8; i++) {
+            gfx_mark_dirty(R(rand() % w, rand() % h, rand() % w + 1, rand() % h + 1));
+            gfx_present();
+        }
+        __atomic_store_n(&stop_it, 1, __ATOMIC_RELEASE);
+        pthread_join(t, NULL);
+        cur = R(at_x, at_y, 16, 16);
+        cur_shown = true;
+        check("the pointer from another thread", k);
+    }
+    free(fb.pixels);
+    free(screen.px);
+}
+
 static void run(int w, int h, bool rgb)
 {
     fb = (struct framebuffer){ NULL, (uint32_t)w, (uint32_t)h, (uint32_t)(w + 6) * 4, 0, rgb };
@@ -116,6 +165,11 @@ int main(void)
     run(640, 480, true);
     run(801, 333, false);
     run(801, 333, true);
+    both(640, 480);
+    if (moves < 1000) {
+        printf("FAILED: the pointer moved only %d times\n", moves);
+        return 1;
+    }
     /* two small changes in opposite corners: two small boxes */
     fb = (struct framebuffer){ calloc(1024 * 768, 4), 1024, 768, 4096, 4096 * 768, false };
     gfx_init_screen(NULL);

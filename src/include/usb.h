@@ -119,7 +119,12 @@ struct usb_pipe {
     /* the last transfer's result (set before `complete` is called) */
     volatile bool done;
     int code, actual;
+    /* listening (xhci_listen): several transfers wait at the device at once */
+    uint8_t *many;                  /* USB_LISTEN buffers of 64 bytes */
+    int next;                       /* the one that comes back next; 0 .. USB_LISTEN - 1 */
+    bool listening;
 };
+#define USB_LISTEN 8
 
 /* Completion codes passed to pipe callbacks (xHCI numbering). */
 #define USB_CC_SUCCESS 1
@@ -139,6 +144,7 @@ struct usb_device *usb_device_get(int i);
 /* Class drivers (hid.c). Return 0 if they took the interface. */
 int  hid_probe(struct usb_device *d, struct usb_interface *ifc);
 void hid_disconnect(struct usb_device *d);
+void hid_flush(void);               /* the motion of the reports just read, as one move */
 void hid_poll(void);                /* key repeat, mouse event coalescing */
 int  hid_keyboards(void);
 int  hid_mice(void);

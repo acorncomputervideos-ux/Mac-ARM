@@ -82,11 +82,12 @@ enum {
 #define CC_SHORT   13
 
 #define RING_N 64                   /* TRBs per ring, the last is a link */
-#define EVENT_N 64
+#define EVENT_N 256                 /* more than can be waiting on all the pipes that listen */
 
 struct ring {
     volatile struct trb *trb;
     uint32_t idx, cycle;
+    uint8_t *many;                  /* the buffers of a pipe that listens: they stay with the ring */
 };
 
 struct xslot {
@@ -189,6 +190,12 @@ static void in_reset(struct xhci *x, struct xslot *s, uint32_t add)
         in_ctx(x, s, 1)[i] = out_ctx(x, s, 0)[i];
 }
 
+static void listen_push(struct usb_pipe *p, int i)
+{
+    uint64_t at = dma_addr(p->many + i * 64);
+    ring_push(p->ring, (uint32_t)at, (uint32_t)(at >> 32), (uint32_t)p->len, TRB_TYPE(TRB_NORMAL) | TRB_IOC | TRB_ISP);
+}
+
 /* ---- events ------------------------------------------------------------------ */
 void xhci_poll(struct xhci *x)
 {
@@ -219,7 +226,19 @@ void xhci_poll(struct xhci *x)
                 }
             } else if (s && s->pipe[dci]) {
                 struct usb_pipe *p = s->pipe[dci];
-                if (p->busy) {
+                if (p->listening) {                 /* they come back in the order they went */
+                    int i = p->next, n = p->len - (int)MIN(resid, (uint32_t)p->len);
+                    bool good = code == CC_SUCCESS || code == CC_SHORT;
+                    p->buf = p->many + i * 64;
+                    p->next = (i + 1) % USB_LISTEN;
+                    p->listening = good;
+                    p->complete(p, (int)code, n);
+                    if (good) {
+                        listen_push(p, i);
+                        dsb();
+                        wr(x->db + 4 * (uintptr_t)slot, dci);
+                    }
+                } else if (p->busy) {
                     p->busy = false;
                     p->code = (int)code;
                     p->actual = p->len - (int)MIN(resid, (uint32_t)p->len);
@@ -239,6 +258,8 @@ void xhci_poll(struct xhci *x)
     }
     if (any)
         wr64(x->rt + IR_ERDP, dma_addr(&x->ev[x->ev_idx]) | 8);   /* 8: clear EHB */
+    if (any)
+        hid_flush();
 }
 
 static int command(struct xhci *x, uint32_t p0, uint32_t p1, uint32_t ctrl, uint32_t *slot)
@@ -663,6 +684,33 @@ int xhci_submit(struct xhci *x, struct usb_pipe *p)
     dsb();
     wr(x->db + 4 * (uintptr_t)p->dev->slot, (uint32_t)p->dci);
     return 0;
+}
+
+int xhci_listen(struct xhci *x, struct usb_pipe *p)
+{
+    struct ring *r = p->ring;
+    if (!p->dev->hcpriv || !r)
+        return E_NODEV;
+    if (!r->many && !(r->many = dma_alloc(64 * USB_LISTEN, 64)))
+        return E_NOMEM;
+    p->many = r->many;
+    p->next = 0;
+    p->listening = true;
+    for (int i = 0; i < USB_LISTEN; i++)
+        listen_push(p, i);
+    dsb();
+    wr(x->db + 4 * (uintptr_t)p->dev->slot, (uint32_t)p->dci);
+    return 0;
+}
+
+int xhci_listen_again(struct xhci *x, struct usb_pipe *p)
+{
+    if (!p->dev->hcpriv || !p->ring)
+        return E_NODEV;
+    if (p->listening)
+        return 0;
+    recover_ep(x, p->dev, p->dci, p->ring);         /* past those that were still waiting */
+    return xhci_listen(x, p);
 }
 
 /* ---- bulk transfers -------------------------------------------------------------- */

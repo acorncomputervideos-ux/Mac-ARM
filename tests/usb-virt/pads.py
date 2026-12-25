@@ -14,7 +14,8 @@ def descriptor_of(name):
 
 
 class Pad:
-    def __init__(self, name, vendor, product, iface, report=b"", out=False, full=True):
+    def __init__(self, name, vendor, product, iface, report=b"", out=False, full=True, every=4):
+        self.every = every                      # milliseconds
         self.name, self.ids, self.iface, self.report, self.out = name, (vendor, product), iface, report, out
         self.speed = 1 if full else 2
         self.heard, self.asked = [], []         # what was sent to its OUT pipe; control requests
@@ -33,12 +34,17 @@ class Pad:
         self.n += 1
         self.send(INTERRUPT, struct.pack("<BBH", 0x81, 0, len(data)) + data, self.n)
 
+    def trouble(self, status=4):
+        """the next report is an error"""
+        self.n += 1
+        self.send(INTERRUPT, struct.pack("<BBH", 0x81, status, 0), self.n)
+
     def config(self):
         c, s, p = self.iface
         d = struct.pack("<BBBBBBBBB", 9, 4, 0, 0, 2 if self.out else 1, c, s, p, 0)
         if self.report:
             d += struct.pack("<BBHBBBH", 9, 0x21, 0x111, 0, 1, 0x22, len(self.report))
-        d += struct.pack("<BBBBHB", 7, 5, 0x81, 3, 64, 4)
+        d += struct.pack("<BBBBHB", 7, 5, 0x81, 3, 64, self.every)
         if self.out:
             d += struct.pack("<BBBBHB", 7, 5, 0x02, 3, 64, 4)
         return struct.pack("<BBHBBBBB", 9, 2, 9 + len(d), 1, 1, 0, 0x80, 250) + d
@@ -75,7 +81,7 @@ class Pad:
                     ty, iv, ifc, mps = [255] * 32, [0] * 32, [0] * 32, [0] * 32
                     ty[0] = ty[16] = 0
                     mps[0] = mps[16] = 64
-                    ty[17], iv[17], mps[17] = 3, 4, 64
+                    ty[17], iv[17], mps[17] = 3, self.every, 64
                     if self.out:
                         ty[2], iv[2], mps[2] = 3, 4, 64
                     self.send(EPS, bytes(ty + iv + ifc) + struct.pack("<32H", *mps))
@@ -116,6 +122,11 @@ class Pad:
 
 def sony():
     return Pad("Pretend Pad", 0x054c, 0x09cc, (3, 0, 0), descriptor_of("sony"))
+
+
+def receiver():
+    """a wireless mouse's receiver, that has many reports waiting at once"""
+    return Pad("Pretend Receiver", 0x1234, 0x0001, (3, 1, 2), every=1)
 
 
 def xbox360():

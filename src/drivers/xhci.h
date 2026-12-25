@@ -24,6 +24,12 @@ int  xhci_control(struct xhci *x, struct usb_device *d, const struct usb_setup *
                   void *data);                      /* -> bytes transferred or error */
 int  xhci_open_pipe(struct xhci *x, struct usb_pipe *p, const struct usb_endpoint *ep);
 int  xhci_submit(struct xhci *x, struct usb_pipe *p);
+/* Keeps several transfers waiting on an interrupt IN pipe, so that a device
+ * with more than one thing to say is not made to wait for us between them.
+ * Each calls p->complete with p->buf at what came, and is put back by
+ * itself. After an error the endpoint has stopped: xhci_listen_again. */
+int  xhci_listen(struct xhci *x, struct usb_pipe *p);
+int  xhci_listen_again(struct xhci *x, struct usb_pipe *p);
 /* A bulk endpoint; p->buf is set by the caller (a DMA buffer that does not
  * cross a 64 KB boundary). */
 int  xhci_open_bulk(struct xhci *x, struct usb_pipe *p, const struct usb_endpoint *ep);

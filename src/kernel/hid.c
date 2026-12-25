@@ -33,6 +33,9 @@ struct hid {
     struct usb_device *dev;
     struct usb_pipe pipe;
     int iface;
+    uint8_t ep;                                 /* its endpoint's address */
+    int fails;                                  /* errors since the last report that came */
+    uint64_t again_at;                          /* when to listen again after one, or 0 */
     bool keyboard, mouse;
     struct hid_layout *own;                     /* its reports are its own, not the boot protocol's */
     uint8_t held;                               /* HK_ bits: special keys down */
@@ -153,10 +156,45 @@ static void keyboard_report(struct hid *h, const uint8_t *r, int n)
 
 /* The pointer itself moves here and now, whatever the programs are doing
  * (eventsrc.c); the event tells them. */
+static int gone_x, gone_y;                      /* read, and not shown yet */
 static void moved(int dx, int dy)
 {
+    gone_x += dx;
+    gone_y += dy;
+}
+
+/* How evenly the reports come while the mouse moves, for log.txt: a
+ * wireless one with a bad signal has long waits that are not ours. */
+static struct { uint64_t last, polled; int n, late, told; uint32_t longest, ours, sum; } pace;
+static void pace_note(uint64_t now)
+{
+    uint64_t gap = now - pace.last;
+    pace.last = now;
+    if (gap > 150000 || pace.told >= 4)         /* it was at rest */
+        return;
+    pace.n++;
+    pace.sum += (uint32_t)gap;
+    pace.late += gap > 30000;
+    pace.longest = MAX(pace.longest, (uint32_t)gap);
+    if (pace.n < 2000)
+        return;
+    kprintf("mouse: moving, it is heard from every %u.%u ms; %d of %d waits were over 30 ms, the longest %u ms. "
+            "Ninefold was away for %u ms at most\n", pace.sum / 2000 / 1000, pace.sum / 2000 / 100 % 10, pace.late, pace.n,
+            pace.longest / 1000, pace.ours / 1000);
+    pace.n = pace.late = 0;
+    pace.sum = pace.longest = pace.ours = 0;
+    pace.told++;
+}
+
+/* All that was read at one time is one move. By itself each report would
+ * seem to have come a moment after the one before, from a very quick hand. */
+void hid_flush(void)
+{
+    int dx = gone_x, dy = gone_y;
     if (!dx && !dy)
         return;
+    gone_x = gone_y = 0;
+    pace_note(timer_us());
     pointer_moved(&dx, &dy);
     if (!event_post_move(dx, dy))
         pointer_unmoved();
@@ -165,6 +203,8 @@ static void moved(int dx, int dy)
 /* ---- mouse ------------------------------------------------------------------- */
 static void buttons_are(struct hid *h, uint8_t b)
 {
+    if (b != h->buttons)
+        hid_flush();                            /* a click lands where the user sees it */
     for (int i = 0; i < 3; i++) {
         uint8_t m = (uint8_t)(1u << i);
         if ((b & m) != (h->buttons & m))
@@ -177,7 +217,7 @@ static void mouse_report(struct hid *h, const uint8_t *r, int n)
 {
     if (n < 3)
         return;
-    moved((int8_t)r[1], (int8_t)r[2]);          /* before a click, so that it lands where the user sees it */
+    moved((int8_t)r[1], (int8_t)r[2]);
     buttons_are(h, r[0] & 7);
 }
 
@@ -209,16 +249,19 @@ static void complete(struct usb_pipe *p, int code, int actual)
 {
     struct hid *h = p->ctx;
     if (code != USB_CC_SUCCESS && code != USB_CC_SHORT) {
-        kprintf("hid: %s: transfer error %d, stopping\n", h->dev->name, code);
-        return;                                 /* re-armed only by replugging */
+        if (!h->fails)
+            kprintf("hid: %s: transfer error %d\n", h->dev->name, code);
+        h->again_at = timer_us() + (uint64_t)MIN(h->fails * 50, 500) * 1000;     /* the first time, at once */
+        h->fails++;
+        return;                                 /* hid_poll listens again */
     }
+    h->fails = 0;
     if (h->own)
         own_report(h, p->buf, actual);
     else if (h->keyboard)
         keyboard_report(h, p->buf, actual);
     else
         mouse_report(h, p->buf, actual);
-    xhci_submit(h->dev->hc, p);
 }
 
 /* What the device's own reports hold, if it is anything of use. */
@@ -276,6 +319,7 @@ int hid_probe(struct usb_device *d, struct usb_interface *f)
     }
     h->dev = d;
     h->iface = f->number;
+    h->ep = in->addr;
     h->pad = -1;
     h->own = own;
     h->keyboard = boot && f->protocol == 1;
@@ -297,7 +341,7 @@ int hid_probe(struct usb_device *d, struct usb_interface *f)
         kfree(h);
         return r;
     }
-    if ((r = xhci_open_pipe(d->hc, &h->pipe, in)) || (r = xhci_submit(d->hc, &h->pipe))) {
+    if ((r = xhci_open_pipe(d->hc, &h->pipe, in)) || (r = xhci_listen(d->hc, &h->pipe))) {
         gamepad_remove(h->pad);
         kfree(own);
         kfree(h);
@@ -339,9 +383,17 @@ void hid_disconnect(struct usb_device *d)
 void hid_poll(void)
 {
     uint64_t now = timer_us();
+    if (pace.polled && now - pace.last < 150000)
+        pace.ours = MAX(pace.ours, (uint32_t)(now - pace.polled));
+    pace.polled = now;
     gamepad_tick(now);
     for (int i = 0; i < MAX_HID; i++) {
         struct hid *h = hids[i];
+        if (h && h->again_at && now >= h->again_at) {
+            h->again_at = 0;
+            usb_control(h->dev, USB_TYPE_STD | 0x02, USB_REQ_CLEAR_FEATURE, 0, h->ep, NULL, 0);     /* ENDPOINT_HALT */
+            xhci_listen_again(h->dev->hc, &h->pipe);
+        }
         if (!h || !h->keyboard)
             continue;
         if (h->led_pending) {

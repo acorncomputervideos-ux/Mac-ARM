@@ -206,6 +206,29 @@ def main():
         says(three, [2, 0x20, 1, 0])
         check([d[0] for d in three.heard] == [5, 0x0a, 6], "it woke and announced itself: greeted again")
         hmp("device_del p%s" % three.port, 0.8)
+        # A wireless mouse with a queue of its own, and a bad moment on the air
+        air = pads.receiver()
+        plug(air, "1.4", "mouse ready")
+        def far(mark, want, secs=5):
+            t0, dx = time.time(), 0
+            while time.time() - t0 < secs and dx < want:
+                pump(0.02)
+                dx = sum(((m & 0xffff) ^ 0x8000) - 0x8000 for w, m in events(mark) if w == EV_MOUSE_MOVED)
+            return dx, time.time() - t0
+        mark = len(log)
+        for i in range(400):
+            air.input(bytes([0, 1, 0]))
+        dx, secs = far(mark, 400)
+        check(dx == 400, "400 reports at once all arrive: %d, in %.2f s" % (dx, secs))
+        mark = len(log)
+        air.trouble()
+        wait("transfer error", 3)
+        pump(0.5)
+        for i in range(10):
+            air.input(bytes([0, 1, 0]))
+        dx, secs = far(mark, 10)
+        check("transfer error" in log[mark:] and dx == 10, "after an error it is listened to again: %d" % dx)
+        hmp("device_del p%s" % air.port, 0.8)
 
         # USB stick: brought up, read (single blocks, a 300-block read in
         # three commands), written, unplugged, then plugged in write-protected.

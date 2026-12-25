@@ -33,8 +33,8 @@ The kernel starts a `usb` thread on core 0:
 5. **USB core** (`src/kernel/usb.c`): poll the root ports and hubs every
    250 ms; enumerate new devices (address, descriptors, configuration) and
    bind class drivers; tear down unplugged devices, recursively for hubs.
-6. **HID** (`src/kernel/hid.c`): boot protocol, one interrupt transfer in
-   flight per device, events into the kernel event queue.
+6. **HID** (`src/kernel/hid.c`): boot protocol or the device's own reports, eight
+   interrupt transfers waiting per device, events into the kernel event queue.
 
 Everything is polled (every 2 ms); no USB interrupts yet. The USB thread goes
 before the others on its core.
@@ -46,6 +46,35 @@ devices no longer holds it up), and the speed-up goes by the hand's speed
 instead of the size of a report, without steps (`src/include/accel.h`,
 `tests/host/test_accel.c`). Moves that the program in front has not read yet are
 added together, so they can't crowd a click out of the event queue.
+
+### Without a wire (1.7.1)
+
+A 2.4 GHz mouse and keyboard speak to a receiver, which looks like any USB
+mouse and keyboard; but the reports come in bunches, and some receivers have
+one ready every millisecond. Four things were in their way:
+
+- one transfer was in flight per device, and the next was only asked for when
+  Ninefold looked again (2 ms). Now eight wait at once (`xhci_listen`). In QEMU
+  400 waiting reports took 0.81 s, and take 0.45 s;
+- reports read together each counted as a very quick move, and the pointer
+  leapt. They are now added up and count as one (`hid_flush`);
+- the pointer waited for the whole screen to be shown when much had been drawn.
+  It is now shown between two lines (`boxes_out` in `src/gfx/gfx.c`). And a move
+  that came at the very moment another core was reading the pointer's place
+  could be lost until the next;
+- one transfer error, and the device was not heard again until it was plugged
+  in anew. Now it is reset and listened to at once.
+
+After a while of moving, `log.txt` says how evenly the mouse is heard from:
+
+```
+mouse: moving, it is heard from every 8.0 ms; 0 of 2000 waits were over 30 ms, the longest 16 ms. Ninefold was away for 4 ms at most
+```
+
+Many waits over 30 ms while Ninefold was away for a few means the radio.
+USB 3 sockets and what is plugged into them make noise at 2.4 GHz, and so does Wi-Fi
+on that band: put the receiver in the socket that isn't blue, or on a short
+extension lead. None of this has been measured on a real Pi.
 
 Lines to look for on the serial console of a Pi 4 / Pi 400 (the values
 in angle brackets depend on the board):

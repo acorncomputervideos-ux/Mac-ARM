@@ -463,3 +463,36 @@ copies you put on the card later are hidden too, and only at the top of the
 start-up card: the same names elsewhere show as usual. Nothing on the card
 is marked or moved, so another computer still shows them all, to update
 Ninefold or edit `config.txt`.
+
+## The refresh rate (1.7.2)
+
+The Raspberry Pi's firmware chooses the signal to the display, and scales
+Ninefold's screen to it. Left alone it takes what the display asks for: for a
+4K television that is 4K, and only 30 pictures a second. Desktop Settings >
+Refresh rate chooses another:
+
+| Choice | `hdmi_group` | `hdmi_mode` |
+|---|---|---|
+| Automatic | - | - |
+| 60 Hz (1920 x 1080), the one for a television | 1 | 16 |
+| 60 Hz (1280 x 720) | 1 | 4 |
+| 50 Hz (1920 x 1080) | 1 | 31 |
+| 60 Hz (1280 x 1024), for a monitor of that shape | 2 | 35 |
+
+The numbers are from Raspberry Pi's
+[config.txt documentation](https://www.raspberrypi.com/documentation/computers/legacy_config_txt.html).
+The largest screen size Ninefold offers is 1920 x 1080, so 4K at 60 Hz would show
+nothing more; it also needs a faster cable and makes the computer hotter, so it isn't offered.
+Beside the pop-up is what the display is really sent now, as the firmware
+tells it (`src/drivers/fb.c`, also in `log.txt`).
+
+**It can't leave a black screen.** The new rate starts at the next restart,
+and is on trial: Ninefold asks whether the picture looks right, and with no
+answer in 30 seconds it puts the old `config.txt` back and restarts. The same
+if it is switched off before anybody answered. The old file is
+`ninefold/config.before`; the last way out is to take the `hdmi_` lines under
+`# The signal to the display` out of `config.txt` on another computer.
+
+`src/ui/hdmitext.h` changes the lines and keeps all others
+(`tests/host/test_hdmitext.c`). The emulator has no HDMI signal, so the signal
+itself has not been tried on a television here.

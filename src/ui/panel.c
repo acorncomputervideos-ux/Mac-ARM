@@ -13,10 +13,13 @@
  * doesn't fit), with bilinear filtering, once; drawing then copies.
  */
 #include "ui/wm.h"
+#include "ui/hdmitext.h"
 #include "ui/living.h"
 #include "ui/weather.h"
 #include "ui/uidraw.h"
 #include "gfx/image.h"
+#include "errors.h"
+#include "fb.h"
 #include "heap.h"
 #include "kprintf.h"
 #include "settings.h"
@@ -383,7 +386,8 @@ static int write_size(int k)
 }
 
 /* ---- control panel ------------------------------------------------------------- */
-static rect_t size_rect(rect_t c) { return R(c.x + 120, c.y + c.h - 60, 190, 22); }
+static rect_t size_rect(rect_t c) { return R(c.x + 120, c.y + c.h - 90, 190, 22); }
+static rect_t rate_rect(rect_t c) { return R(c.x + 120, c.y + c.h - 60, 190, 22); }
 
 /* The screen size's pop-up menu (0.996): the desktop puts it up. */
 rect_t panel_size_rect(rect_t r) { return size_rect(window_content(r)); }
@@ -416,6 +420,122 @@ void panel_set_size(int i)
         status_col = C_ERROR;
     }
 }
+
+/* ---- the refresh rate: what the firmware sends to the display (1.7.2) ----
+ * A 4K television is sent 4K, and that only 30 times a second. A signal
+ * that it can't show would leave a black screen and no way back, so a new
+ * one is on trial: the config.txt from before is kept, and is put back
+ * unless somebody says in time that they can see the picture, or if the
+ * computer was switched off before they did. */
+#define CONFIG_BEFORE "/boot/ninefold/config.before"
+static int cur_rate = -2;                       /* as cur_size */
+static bool trial_seen;                         /* the one that is running now is on trial */
+
+static void read_rate(void)
+{
+    char *buf = NULL;
+    uint32_t len = 0;
+    cur_rate = -1;
+    if (vfs_read_file(CONFIG_PATH, (void **)&buf, &len, 64 * 1024))
+        return;
+    cur_rate = hdmi_rate_of(buf, len);
+    kfree(buf);
+}
+
+rect_t panel_rate_rect(rect_t r) { return rate_rect(window_content(r)); }
+int panel_rates(void) { return HDMI_RATES; }
+int panel_rate(void) { return cur_rate; }
+const char *panel_rate_name(int i, char *b, int cap)
+{
+    if (i < 0 || i >= HDMI_RATES)
+        ksnprintf(b, (size_t)cap, "Other");
+    else if (!i)
+        ksnprintf(b, (size_t)cap, "Automatic");
+    else
+        ksnprintf(b, (size_t)cap, "%u Hz (%u x %u)", hdmi_rates[i].hz, hdmi_rates[i].w, hdmi_rates[i].h);
+    return b;
+}
+
+static int write_rate(int k)
+{
+    char *buf = NULL;
+    uint32_t len = 0;
+    int r = vfs_read_file(CONFIG_PATH, (void **)&buf, &len, 64 * 1024);
+    if (r)
+        return r;
+    if (!settings_get("display.trial", "")[0])  /* else the one kept is older, and known to work */
+        r = vfs_write_file(CONFIG_BEFORE, buf, len);
+    char *out = r ? NULL : kmalloc(len + 160);
+    if (!r && !out)
+        r = E_NOMEM;
+    if (!r) {
+        settings_set("display.trial", "next");
+        r = settings_save();
+    }
+    if (!r)
+        r = vfs_write_file(CONFIG_PATH, out, hdmi_rate_put(buf, len, k, out));
+    kfree(out);
+    kfree(buf);
+    kprintf("panel: display signal %u/%u: %s\n", hdmi_rates[k].group, hdmi_rates[k].mode, r ? vfs_strerror(r) : "ok");
+    return r;
+}
+
+void panel_set_rate(int i)
+{
+    if (i < 0 || i >= HDMI_RATES || i == cur_rate)
+        return;
+    int r = write_rate(i);
+    if (!r) {
+        cur_rate = i;
+        ksnprintf(status, sizeof status, "Restart to try it. If there is no picture, wait: it goes back by itself.");
+        status_col = C_BLACK;
+    } else {
+        ksnprintf(status, sizeof status, r == E_RDONLY ? "The refresh rate can't be changed, because the disk is locked."
+                                                       : "The refresh rate could not be saved.");
+        status_col = C_ERROR;
+    }
+}
+
+static bool put_back(void)
+{
+    void *buf = NULL;
+    uint32_t len = 0;
+    int r = vfs_read_file(CONFIG_BEFORE, &buf, &len, 64 * 1024);
+    if (!r)
+        r = len ? vfs_write_file(CONFIG_PATH, buf, len) : E_INVAL;
+    kfree(buf);
+    kprintf("panel: display signal put back: %s\n", r ? vfs_strerror(r) : "ok");
+    cur_rate = cur_size = -2;
+    return !r;
+}
+
+int panel_trial(void)
+{
+    const char *t = settings_get("display.trial", "");
+    if (!t[0])
+        return TRIAL_NONE;
+    if (!strcmp(t, "next")) {
+        settings_set("display.trial", "now");
+        if (!settings_save()) {
+            trial_seen = true;
+            return TRIAL_ASK;
+        }
+    }
+    settings_set("display.trial", "");          /* it was switched off with nobody having answered */
+    settings_save();
+    return put_back() ? TRIAL_BACK : TRIAL_NONE;
+}
+
+bool panel_trial_over(bool keep)
+{
+    if (!trial_seen)
+        return true;
+    trial_seen = false;
+    settings_set("display.trial", "");
+    settings_save();
+    return keep || !put_back();
+}
+
 static rect_t swatch_rect(rect_t c, int i) { return R(c.x + 20 + i * 44, c.y + 34, 36, 26); }
 static rect_t radio_rect(rect_t c, int i) { return R(c.x + 20, c.y + 104 + i * 22, 220, 18); }
 static rect_t preview_rect(rect_t c) { return R(c.x + c.w - 196, c.y + 98, 176, 132); }
@@ -473,12 +593,20 @@ void panel_draw(rect_t r)
 
     if (cur_size == -2)
         read_size();
-    ui_rule(c.x + 16, c.y + c.h - 76, c.w - 32);
+    if (cur_rate == -2)
+        read_rate();
+    ui_rule(c.x + 16, c.y + c.h - 106, c.w - 32);
     char cs[80], l2[32];
     ui_text(c.x + 20, size_rect(c).y + 3, "Screen size", C_BLACK);
     ui_popup(size_rect(c), panel_size_name(cur_size, l2, sizeof l2));
     ksnprintf(cs, sizeof cs, "Now %d x %d.", screen.w, screen.h);
     ui_text(size_rect(c).x + size_rect(c).w + 14, size_rect(c).y + 3, cs, C_SHADOW);
+    ui_text(c.x + 20, rate_rect(c).y + 3, "Refresh rate", C_BLACK);
+    ui_popup(rate_rect(c), panel_rate_name(cur_rate, l2, sizeof l2));
+    if (fb_signal.w) {
+        ksnprintf(cs, sizeof cs, "Now %u Hz (%u x %u).", (fb_signal.mhz + 500) / 1000, fb_signal.w, fb_signal.h);
+        ui_text(rate_rect(c).x + rate_rect(c).w + 14, rate_rect(c).y + 3, cs, C_SHADOW);
+    }
 
     ui_fill(R(c.x, c.y + c.h - 20, c.w, 20), C_PLAT_LT);
     ui_hline(c.x, c.y + c.h - 20, c.w, C_PLAT_DK);

@@ -184,6 +184,15 @@ int panel_sizes(void);
 int panel_size(void);
 const char *panel_size_name(int i, char *b, int cap);
 void panel_set_size(int i);
+/* The refresh rate: the signal to the display (1.7.2). A new one is on trial at the next start. */
+rect_t panel_rate_rect(rect_t r);
+int panel_rates(void);
+int panel_rate(void);                       /* -1: something else */
+const char *panel_rate_name(int i, char *b, int cap);
+void panel_set_rate(int i);
+enum { TRIAL_NONE, TRIAL_ASK, TRIAL_BACK };
+int panel_trial(void);                      /* at start-up. TRIAL_BACK: nobody saw it, it was put back; restart */
+bool panel_trial_over(bool keep);           /* false: put back; restart */
 rect_t panel_radio_rect(rect_t r, int i);
 const char *panel_mode_label(int i);
 int panel_mode(void);

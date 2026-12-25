@@ -1,4 +1,6 @@
-Wireless mice and keyboards: the pointer keeps up, even while the screen is busy, and a bad signal no longer stops them
+Desktop Settings, in the Apple menu, has a Refresh rate: choose 60 Hz for a 4K television that is only sent 30 pictures a second
+A new rate is tried first. If there is no picture, wait: Ninefold goes back to the old one by itself
+From 1.7.1: wireless mice and keyboards: the pointer keeps up, even while the screen is busy, and a bad signal no longer stops them
 From 1.7: Bluetooth: Ninefold's sound on wireless headphones and speakers. Choose Bluetooth in the Apple menu; the first time it fetches the chip's firmware
 Their volume buttons work, and they are remembered for the next time
 Game controllers: plug in an Xbox, PlayStation or ordinary USB one and play. Controllers, in the Apple menu, changes what each button does

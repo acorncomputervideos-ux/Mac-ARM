@@ -147,6 +147,8 @@ DITLS = {
           (EDITTEXT, (46, 23, 62, 341), ""),
           (STATTEXT | DISABLED, (76, 20, 136, 344),
            "Its name and rough place are sent to open-meteo.com, a free weather service, and to nobody else.")],
+    -16291: [(BUTTON, (90, 290, 110, 380), "Go Back"), (BUTTON, (90, 190, 110, 280), "Keep It"),
+          (STATTEXT | DISABLED, (14, 20, 80, 384), "^0")],
     # Standard File (src/toolbox/stdfile.c), with the IDs the Mac used: Open, Save, Replace.
     # Items: 1 Open/Save, 2 Cancel, 3 folder pop-up, 4 list (with its scroll bar), 5 Desktop,
     # 6 the volume's name; Save adds 7 the prompt and 8 the name.
@@ -191,7 +193,7 @@ ALERTS = [(FINDER_ID, 98, 400, FINDER_ID), (FINDER_ID + 1, 98, 400, FINDER_ID + 
           (FINDER_ID + 5, 122, 400, FINDER_ID + 2)]                     # +5: a notification (note)
 MOVABLE_DBOX = 5
 DBOX = 1
-DIALOGS = [(FINDER_ID, 128, 364, MOVABLE_DBOX, "New Folder", FINDER_ID + 3), (FINDER_ID + 1, 128, 364, MOVABLE_DBOX, "Find", FINDER_ID + 6), (FINDER_ID + 2, 178, 364, MOVABLE_DBOX, "Weather", FINDER_ID + 8),                  # id, height, width, proc, title, DITL
+DIALOGS = [(FINDER_ID, 128, 364, MOVABLE_DBOX, "New Folder", FINDER_ID + 3), (FINDER_ID + 1, 128, 364, MOVABLE_DBOX, "Find", FINDER_ID + 6), (FINDER_ID + 2, 178, 364, MOVABLE_DBOX, "Weather", FINDER_ID + 8), (FINDER_ID + 3, 122, 400, MOVABLE_DBOX, "Refresh Rate", FINDER_ID + 9),                  # id, height, width, proc, title, DITL
            (-6042, 196, 344, DBOX, "", -6042), (-6043, 212, 344, DBOX, "", -6043),
            (-8192, 160, 364, MOVABLE_DBOX, "Page Setup", -8192), (-8191, 160, 364, MOVABLE_DBOX, "Print", -8191)]                  # id, height, width, proc, title, DITL
 
@@ -207,7 +209,7 @@ WINDOWS = [
     (6, "Files", (85, 46, 498, 674)),
     (7, "Text", (71, 76, 544, 704)),
     (8, "Picture", (71, 66, 544, 714)),
-    (9, "Desktop Settings", (121, 228, 514, 796)),
+    (9, "Desktop Settings", (111, 228, 534, 796)),
     (10, "QuickDraw Demo", (77, 212, 434, 812)),
     (11, "Keyboard", (161, 292, 461, 732)),
     (12, "Date & Time", (161, 262, 471, 762)),

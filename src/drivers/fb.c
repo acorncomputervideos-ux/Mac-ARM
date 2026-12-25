@@ -4,6 +4,7 @@
 #include "kprintf.h"
 
 struct framebuffer fb;
+struct fb_signal fb_signal;
 
 static bool try_mode(uint32_t w, uint32_t h)
 {
@@ -55,6 +56,38 @@ static void firmware_size(uint32_t *width, uint32_t *height)
     }
 }
 
+/* The display's timing (what Linux's vc4_firmware_kms.c asks for): nine
+ * words, of which the first names the display. The rate is worked out
+ * from the pixel clock; the field for it is a whole number. */
+static void read_signal(void)
+{
+    uint32_t id = 0, none = 0;
+    if (!mbox_tag(TAG_FB_GET_DISPLAY_ID, &id, &none, 1))
+        id = 2;                                 /* the first HDMI socket */
+    mbox_begin();
+    for (int i = 0; i < 16; i++)
+        mbox[i] = 0;
+    mbox[0] = 15 * 4;
+    mbox[1] = MBOX_REQUEST;
+    mbox[2] = TAG_GET_DISPLAY_TIMING;
+    mbox[3] = 36;
+    mbox[5] = id & 0xff;
+    mbox[14] = MBOX_TAG_LAST;
+    if (mbox_call(MBOX_CH_PROP) && mbox[4] >> 31) {
+        uint32_t khz = mbox[6], across = mbox[7] & 0xffff, total = mbox[8] >> 16, down = mbox[9] >> 16, lines = mbox[11] & 0xffff;
+        if (khz && across && down && total >= across && lines >= down) {
+            fb_signal.w = across;
+            fb_signal.h = down;
+            fb_signal.mhz = (uint32_t)((uint64_t)khz * 1000000 / (total * lines));
+            fb_signal.interlaced = mbox[13] >> 2 & 1;
+        }
+    }
+    mbox_end();
+    if (fb_signal.w)
+        kprintf("fb: the display is sent %ux%u%s at %u.%02u Hz\n", fb_signal.w, fb_signal.h, fb_signal.interlaced ? " interlaced" : "",
+                fb_signal.mhz / 1000, fb_signal.mhz % 1000 / 10);
+}
+
 bool fb_init(uint32_t width, uint32_t height)
 {
     firmware_size(&width, &height);
@@ -67,6 +100,7 @@ bool fb_init(uint32_t width, uint32_t height)
         if (try_mode(w, h)) {
             kprintf("fb: %ux%u, pitch %u, %s order, at %p (%u bytes)\n",
                     w, h, fb.pitch, fb.rgb ? "RGB" : "BGR", fb.pixels, fb.size);
+            read_signal();
             return true;
         }
         kprintf("fb: mode %ux%u refused\n", w, h);

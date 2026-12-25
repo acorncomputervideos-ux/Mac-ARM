@@ -665,6 +665,8 @@ test: $(TEST_NEEDS)
 	$(BUILD)/tests/test_gamepad
 	$(HOSTCC) -std=gnu11 -O2 -Wall -Wextra -Isrc/include tests/host/test_timezone.c src/kernel/timezone.c -o $(BUILD)/tests/test_timezone
 	$(BUILD)/tests/test_timezone
+	$(HOSTCC) -std=gnu11 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined -Isrc/include tests/host/test_hdmitext.c -o $(BUILD)/tests/test_hdmitext
+	$(BUILD)/tests/test_hdmitext
 	$(HOSTCC) -std=c11 -O1 -Wall -Wextra -Isrc/include tests/host/test_accel.c -o $(BUILD)/tests/test_accel
 	$(BUILD)/tests/test_accel
 	$(HOSTCC) -std=c11 -O1 -Wall -Wextra -Isrc/include -Isrc tests/host/test_menus.c src/toolbox/menus.c src/toolbox/eventmgr.c $(TB_QD) -o $(BUILD)/tests/test_menus

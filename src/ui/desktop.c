@@ -128,7 +128,7 @@ enum { I_EMPTY_BIN = 1, I_EJECT = 2, I_PET = 4, I_FISH = 5, I_EYES = 6, I_XMAS =
        I_CPU = 13, I_MEMTEST = 14, I_PDEMO = 15, I_QDDEMO = 16 };       /* only with Option held (special_extras) */
 /* dialogs and alerts (tools/mkrom.py: FINDER_ID, in the system's range of IDs) */
 enum { ALRT_RESTART = FINDER_ID, ALRT_SHUTDOWN = FINDER_ID + 1, ALRT_ERROR = FINDER_ID + 2, ALRT_NOTIFY = FINDER_ID + 5, ALRT_SHORT = FINDER_ID + 6,
-       DLOG_NEW_FOLDER = FINDER_ID, DLOG_FIND = FINDER_ID + 1, DLOG_WEATHER = FINDER_ID + 2 };
+       DLOG_NEW_FOLDER = FINDER_ID, DLOG_FIND = FINDER_ID + 1, DLOG_WEATHER = FINDER_ID + 2, DLOG_RATE = FINDER_ID + 3 };
 enum { SD_SHUT_DOWN = 1, SD_CANCEL = 2, SD_RESTART = 4, SD_SLEEP = 5 };       /* the Shut Down alert's buttons */
 enum { NF_CREATE = 1, NF_CANCEL = 2, NF_NAME = 4 };
 
@@ -1822,6 +1822,60 @@ static void update_act(enum update_act a)
     }
 }
 
+/* A new refresh rate is on trial (panel.c): can anybody see it? */
+static bool rate_asked;
+static uint32_t rate_until;
+static int rate_left;
+static void rate_text(DialogPtr d)
+{
+    int16_t type;
+    Handle h;
+    Rect box;
+    Str255 p;
+    char t[200], sig[60] = "";
+    if (fb_signal.w)
+        ksnprintf(sig, sizeof sig, " The display now gets %u x %u at %u Hz.", fb_signal.w, fb_signal.h, (fb_signal.mhz + 500) / 1000);
+    ksnprintf(t, sizeof t, "Does the picture look right?%s In %d second%s Ninefold goes back to the old refresh rate and restarts.",
+              sig, rate_left, rate_left == 1 ? "" : "s");
+    GetDialogItem(d, 3, &type, &h, &box);
+    c2pstr_copy(p, t);
+    SetDialogItemText(h, p);
+}
+static bool rate_filter(DialogPtr d, EventRecord *e, int16_t *item)
+{
+    (void)e;
+    int left = (int)((int32_t)(rate_until - TickCount()) + 59) / 60;
+    if (left <= 0) {
+        *item = 1;
+        return true;
+    }
+    if (left != rate_left) {
+        rate_left = left;
+        rate_text(d);
+    }
+    return false;
+}
+static void ask_rate(void)
+{
+    rate_asked = false;
+    DialogPtr d = GetNewDialog(DLOG_RATE, 0, kFirstWindowOfClass);
+    if (!d) {
+        panel_trial_over(true);
+        return;
+    }
+    int16_t item;
+    rate_left = 30;                             /* a television takes some seconds over a new signal */
+    rate_until = TickCount() + 30 * 60;
+    rate_text(d);
+    ShowWindow(d);
+    do
+        ModalDialog(rate_filter, &item);
+    while (item != 1 && item != 2);
+    DisposeDialog(d);
+    if (!panel_trial_over(item == 2))
+        restart_now();
+}
+
 static char update_said[220];           /* for idle() to show, once the desktop is up */
 static bool update_said_no;
 
@@ -1838,6 +1892,12 @@ static void after_update(void)
         bootscreen_restarting();
         system_restart();
     }
+    int trial = panel_trial();
+    if (trial == TRIAL_BACK) {
+        bootscreen_restarting();
+        system_restart();
+    }
+    rate_asked = trial == TRIAL_ASK;
     package_finish();                                   /* an application's installation */
     ksnprintf(was, sizeof was, "%s", settings_get("update.was", ""));
     if (!was[0])
@@ -2673,6 +2733,20 @@ static void content_click(WindowPtr w, Point p, uint32_t when)
                                           (int16_t)MAX(now + 1, 1));
             if (got & 0xffff)
                 panel_set_size((got & 0xffff) - 1);
+            refresh(WIN_DESKSET);
+            break;
+        }
+        if (rect_contains(panel_rate_rect(r), p.h, p.v)) {
+            static char name[8][32];
+            const char *items[8];
+            int n = MIN(panel_rates(), 8), now = panel_rate();
+            for (int i = 0; i < n; i++)
+                items[i] = panel_rate_name(i, name[i], sizeof name[i]);
+            rect_t b = panel_rate_rect(r);
+            int32_t got = PopUpMenuSelect(pop_menu(items, n, now + 1), (int16_t)(b.y + gp.v - p.v), (int16_t)(b.x + gp.h - p.h),
+                                          (int16_t)MAX(now + 1, 1));
+            if (got & 0xffff)
+                panel_set_rate((got & 0xffff) - 1);
             refresh(WIN_DESKSET);
             break;
         }
@@ -4424,6 +4498,8 @@ static void idle(void)
     }
     if (wins[WIN_FORCE] && wm_is_visible(wins[WIN_FORCE]) && forcequit_changed())
         refresh(WIN_FORCE);
+    if (rate_asked)
+        ask_rate();
     if (update_said[0]) {
         char msg[sizeof update_said];
         memcpy(msg, update_said, sizeof msg);

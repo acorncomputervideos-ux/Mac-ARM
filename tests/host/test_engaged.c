@@ -106,10 +106,20 @@ int main(int argc, char **argv)
         }
     }
     CHECK(slow[0] > 2 * slow[1] && slow[0] < 12 * 60 * 40, "%ld and %ld ticks", slow[0], slow[1]);
+    for (int p = 0; p < PAGES; p++)                     /* every link, clicked, goes where it says */
+        for (int i = 0; ; i++) {
+            page_open(p, true), ui.adv = 0, ui.got = ui.all, ln.mum = 0;
+            if (i >= ui.rows) break;
+            struct row r = ui.row[i];
+            if (r.kind != '>' && r.kind != '*') continue;
+            scroll_by(r.y - 40), game_click(60, TOP + r.y - ui.scroll + 6);
+            CHECK(ui.page == r.arg, "page %d, line %d: %d, not %d", p, i, ui.page, r.arg);
+        }
+    page_open(PG_HOME, true), ui.got = ui.all, ui.adv = 1, ui.adv_x = 28, ui.adv_y = 128, game_click(105, 189), CHECK(ui.page == PG_FILES && !ui.adv, "an advert's OK");
     page_open(PG_GLADYS, true), ui.got = ui.all, typed("where is Edwin"), game_key(13);
     CHECK(!strcmp(ui.answer, gladys_knows[1].answer), "gladys: %s", ui.answer);
     ln.mum_in = 9000, run(900), shot("gladys");
-    page_open(PG_GUESTS, true), ui.got = ui.all;
+    page_open(PG_GUESTS, true), ui.got = ui.all, ui.adv = 0;
     for (int i = 0; i < 7; i++) typed("nice cat. 10/10 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"), game_key(13);
     CHECK(prefs.nguests == GUESTS, "guests"); shot("guests");
     advert(), shot("advert"), ui.adv = 0;

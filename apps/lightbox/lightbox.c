@@ -8,7 +8,7 @@
 
 enum { M_FILE = 129, M_EDIT = 130, M_VIEW = 131 };
 enum { I_OPEN = 1, I_CLOSE = 2, I_DESK = 4, I_QUIT = 6 };
-enum { I_NEXT = 1, I_PREV = 2, I_BIG = 4, I_SMALL = 5, I_ACTUAL = 6, I_FIT = 7, I_TURN = 9, I_SHOW = 11 };
+enum { I_NEXT = 1, I_PREV = 2, I_BIG = 4, I_SMALL = 5, I_ACTUAL = 6, I_FIT = 7, I_TURN = 9, I_SHOW = 11, I_SHUFFLE = 12 };
 enum { W0 = 900, H0 = 640, STRIP = 82, BAR = 40, TW = 92, TH = 62 };
 #define W (app->w)                      /* as the window is now (1.6) */
 #define H (app->h)
@@ -192,71 +192,160 @@ static void draw(void)
     app_draw_buttons();
 }
 
-/* ---- the slideshow ---- */
-static void show_full(bool first)
+/* ---- the slideshow ----
+ * Since 1.8 each picture melts into the next as it drifts slowly across the
+ * screen. One of another shape than the screen (a tall one, say) stands in
+ * the middle, with itself behind it, large, dark and soft. `slide` is a
+ * picture made ready: a tenth larger than the screen, for room to drift. */
+enum { MELT = 75 };                     /* ticks */
+static struct slide { Ptr at; uint32_t *px; int x0, y0, x1, y1; } slides[2];
+static int sw_, sh_, on_show;           /* a slide's size; which one is the new one */
+static bool shuffled, held;
+static uint32_t held_at, shuffle_seed;
+
+static void slide_soft(uint32_t *to)    /* the picture, large, dark and soft, for behind it */
 {
-    cv_use(&app_full);
-    int w = app_full.w, h = app_full.h;
-    if (first) {
-        cv_rect(0, 0, w, h, 0);
-        paint(0, 0, w, h);
-        app_show_full();
+    enum { GW = 20, GH = 12 };
+    static uint32_t g[GW * GH];
+    int w = MIN(pw(), ph() * sw_ / sh_), h = MIN(ph(), pw() * sh_ / sw_);
+    NFCopyPicture(ref, (int16_t)frame, (int16_t)turn, (pw() - w) / 2, (ph() - h) / 2, MAX(w, 1), MAX(h, 1), g, GW, GW, GH);
+    for (int y = 0; y < sh_; y++) {
+        int v = y * (GH - 1) * 256 / sh_, gy = v >> 8, fy = v & 255;
+        for (int x = 0; x < sw_; x++) {
+            int u = x * (GW - 1) * 256 / sw_, gx = u >> 8, fx = u & 255;
+            const uint32_t *q = g + gy * GW + gx;
+            uint32_t out = 0;
+            for (int k = 0; k < 24; k += 8) {
+                int t = (int)(q[0] >> k & 255) * (256 - fx) + (int)(q[1] >> k & 255) * fx;
+                int b = (int)(q[GW] >> k & 255) * (256 - fx) + (int)(q[GW + 1] >> k & 255) * fx;
+                out |= (uint32_t)((t * (256 - fy) + b * fy) >> 16) * 2 / 5 << k;
+            }
+            to[y * sw_ + x] = out;
+        }
     }
+}
+
+static void slide_make(int which)       /* the picture that is open */
+{
+    struct slide *s = &slides[which];
+    int w = app_full.w, h = app_full.h;
+    int over = MAX(pw() * h * 100 / (ph() * w), ph() * w * 100 / (pw() * h));
+    if (over <= 135 && pw() * 3 >= w) {         /* nearly the screen's shape: it fills it, and drifts */
+        int cw = MIN(pw(), ph() * sw_ / sh_), ch = MIN(ph(), pw() * sh_ / sw_);
+        NFCopyPicture(ref, (int16_t)frame, (int16_t)turn, (pw() - cw) / 2, (ph() - ch) / 2, MAX(cw, 1), MAX(ch, 1), s->px, sw_, sw_, sh_);
+        int k = (cur * 7 + 1) & 3;
+        s->x0 = k & 1 ? 0 : sw_ - w, s->x1 = sw_ - w - s->x0;
+        s->y0 = k & 2 ? 0 : sh_ - h, s->y1 = sh_ - h - s->y0;
+        return;
+    }
+    slide_soft(s->px);
+    int z = MIN(MIN(w * 94 * 4 / pw(), h * 94 * 4 / ph()), 1600);       /* in 1/400ths; at most four times its size */
+    int dw = MAX(pw() * z / 400, 1), dh = MAX(ph() * z / 400, 1), x = (sw_ - dw) / 2, y = (sh_ - dh) / 2;
+    for (int e = 6; e > 0; e--)                 /* a soft shadow, and the picture on it */
+        for (int j = MAX(y - e, 0); j < MIN(y + dh + e, sh_); j++)
+            for (int i = MAX(x - e, 0); i < MIN(x + dw + e, sw_); i++) {
+                if (j >= y && j < y + dh && i == x)
+                    i = x + dw;                 /* not where the picture goes */
+                if (i < MIN(x + dw + e, sw_))
+                    s->px[j * sw_ + i] = (s->px[j * sw_ + i] >> 3 & 0x1f1f1f) * 7;
+            }
+    NFCopyPicture(ref, (int16_t)frame, (int16_t)turn, 0, 0, pw(), ph(), s->px + y * sw_ + x, sw_, dw, dh);
+    s->x0 = s->x1 = (sw_ - w) / 2;
+    s->y0 = s->y1 = (sh_ - h) / 2;
+}
+
+static const uint32_t *slide_row(const struct slide *s, int y, int at, int of)
+{
+    int x = s->x0 + (s->x1 - s->x0) * at / of;
+    return s->px + (s->y0 + (s->y1 - s->y0) * at / of + y) * sw_ + x;
+}
+
+static void show_full(void)
+{
+    uint32_t t = (held ? held_at : TickCount()) - slide_at;
+    int of = SECS * 60 + MELT, a = MIN((int)(t * 256 / MELT), 256), at = MIN((int)t, of), w = app_full.w, h = app_full.h;
+    a = a * a / 256 * (768 - 2 * a) / 256;      /* gently in, gently out */
+    cv_use(&app_full);
+    const struct slide *s = &slides[on_show], *o = &slides[!on_show];
+    for (int y = 0; y < h; y++) {
+        uint32_t *to = cv_px + y * w;
+        const uint32_t *p = slide_row(s, y, at, of), *q = slide_row(o, y, MIN(at + SECS * 60, of), of);
+        if (a >= 256) {
+            memcpy(to, p, (size_t)w * 4);
+            continue;
+        }
+        for (int x = 0; x < w; x++) {
+            uint32_t rb = ((p[x] & 0xff00ff) * (uint32_t)a + (q[x] & 0xff00ff) * (uint32_t)(256 - a)) >> 8 & 0xff00ff;
+            to[x] = rb | (((p[x] & 0xff00) * (uint32_t)a + (q[x] & 0xff00) * (uint32_t)(256 - a)) >> 8 & 0xff00);
+        }
+    }
+    if (held)                                   /* two bars in the corner */
+        for (int i = 0; i < 2; i++)
+            cv_rect(w - 52 + i * 16, 28, 10, 28, 0xffffff);
+    app_show_full();
     cv_use(&app_canvas);
 }
 
-/* The next picture comes in through a blind: a sixteenth of each slat at a time. */
-static void next_slide(void)
+static void next_slide(int by)
 {
+    held = false;
     if (npic < 2) {
-        slide_at = TickCount();
+        slide_at = TickCount() - MELT;
         return;
+    }
+    if (shuffled) {
+        shuffle_seed = shuffle_seed * 1103515245u + 12345u;
+        by = 1 + (int)((shuffle_seed >> 8) % (uint32_t)(npic - 1));
     }
     int tries = 0;
     do
-        go((cur + 1) % npic);
+        go((cur + by + npic) % npic);
     while (ref <= 0 && ++tries < npic);
-    if (ref <= 0)
-        return;
-    cv_use(&app_full);
-    int w = app_full.w, h = app_full.h;
-    int z = percent(w, h), dw = MAX((int)((int64_t)pw() * z / 100), 1), dh = MAX((int)((int64_t)ph() * z / 100), 1);
-    dw = MIN(dw, w), dh = MIN(dh, h);
-    int x0 = (w - dw) / 2, y0 = (h - dh) / 2;
-    enum { SLAT = 48, STEPS = 12 };
-    for (int k = 0; k < STEPS; k++) {
-        uint32_t t = TickCount();
-        for (int y = 0; y < h; y += SLAT)
-            for (int r = y + k * SLAT / STEPS; r < MIN(y + (k + 1) * SLAT / STEPS, h); r++) {
-                cv_rect(0, r, w, 1, 0);
-                int sy = (r - y0) * ph() / dh;
-                if (r >= y0 && r < y0 + dh && sy < ph())
-                    NFCopyPicture(ref, 0, (int16_t)turn, 0, sy, pw(), 1, cv_px + r * w + x0, w, dw, 1);
-            }
-        app_show_full();
-        while (TickCount() - t < 2) { }
+    if (ref > 0) {
+        on_show = !on_show;
+        slide_make(on_show);
     }
-    show_full(true);
-    slide_at = TickCount();
-}
-
-static void slideshow(void)
-{
-    if (cur < 0)
-        return;
-    if (!app_go_full()) {
-        SysBeep(10);
-        return;
-    }
-    full = true;
-    show_full(true);
     slide_at = TickCount();
 }
 
 static void end_show(void)
 {
     full = false;
+    for (int i = 0; i < 2; i++) {
+        if (slides[i].at)
+            DisposePtr(slides[i].at);
+        slides[i].at = 0;
+        slides[i].px = NULL;
+    }
     app_end_full();
+}
+
+static void slideshow(void)
+{
+    if (cur < 0 || ref <= 0)
+        return;
+    if (!app_go_full()) {
+        SysBeep(10);
+        return;
+    }
+    full = true;
+    held = false;
+    shuffle_seed = TickCount();
+    sw_ = app_full.w * 11 / 10;
+    sh_ = app_full.h * 11 / 10;
+    for (int i = 0; i < 2; i++) {
+        slides[i].at = NewPtr((uint32_t)(sw_ * sh_ * 4));
+        slides[i].px = slides[i].at ? (uint32_t *)G(slides[i].at) : NULL;
+    }
+    if (!slides[0].px || !slides[1].px) {
+        end_show();
+        SysBeep(10);
+        return;
+    }
+    memset(slides[!on_show].px, 0, (size_t)sw_ * (size_t)sh_ * 4);      /* out of the dark */
+    slide_make(on_show);
+    slide_at = TickCount();
+    show_full();
 }
 
 static bool event(const EventRecord *e)
@@ -267,11 +356,17 @@ static bool event(const EventRecord *e)
     case keyDown:
     case autoKey: {
         int ch = (int)(e->message & charCodeMask);
-        if (ch == 29 || ch == ' ' || ch == 31) {
-            next_slide();
+        if (ch == ' ') {                        /* stay on this one, or go on */
+            uint32_t now = TickCount();
+            if (held)
+                slide_at += now - held_at;
+            held = !held;
+            held_at = now;
+            show_full();
+        } else if (ch == 29 || ch == 31) {
+            next_slide(1);
         } else if (ch == 28 || ch == 30) {
-            go((cur + npic - 1) % npic);
-            show_full(true);
+            next_slide(-1);
         } else {
             end_show();
         }
@@ -325,13 +420,15 @@ static void tick(void)
         frame_at = now;
         frame = (frame + 1) % info.frames;
         if (full)
-            show_full(true);
+            slide_make(on_show);
         else
             app_dirty = true;
     }
     if (full) {
-        if (now - slide_at > SECS * 60)
-            next_slide();
+        if (!held && now - slide_at > SECS * 60)
+            next_slide(1);
+        if (!held)
+            show_full();
     } else if (now - quiet_at > 20 && npic) {
         make_thumb();
     }
@@ -450,10 +547,11 @@ static void menus(void)
 {
     MenuHandle f = GetMenuHandle(M_FILE), v = GetMenuHandle(M_VIEW);
     (ref > 0 ? EnableItem : DisableItem)(f, I_DESK);
-    for (int16_t i = I_NEXT; i <= I_SHOW; i++)
+    for (int16_t i = I_NEXT; i <= I_SHUFFLE; i++)
         if (i != 3 && i != 8 && i != 10)
             (ref > 0 ? EnableItem : DisableItem)(v, i);
     CheckItem(v, I_FIT, !zoom);
+    CheckItem(v, I_SHUFFLE, shuffled);
 }
 
 static void command(int menu, int item)
@@ -475,6 +573,7 @@ static void command(int menu, int item)
         case I_FIT:    zoom = 0; break;
         case I_TURN:   button(B_TURN); break;
         case I_SHOW:   slideshow(); break;
+        case I_SHUFFLE: shuffled = !shuffled; break;
         }
     }
     app_dirty = true;

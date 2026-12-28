@@ -20,7 +20,7 @@ enum win_kind { WIN_NONE, WIN_ABOUT, WIN_HELP, WIN_VOLUME, WIN_CPU, WIN_DEMO,
                 WIN_FILES, WIN_TEXT, WIN_PICTURE, WIN_DESKSET, WIN_QD,
                 WIN_KEYBOARD, WIN_DATETIME, WIN_APPEARANCE, WIN_SOUND, WIN_NETWORK,
                 WIN_WIFI, WIN_LAUNCHER, WIN_CHOOSER, WIN_DRAWER, WIN_SHARING, WIN_FORCE,
-                WIN_UPDATE, WIN_SAVER, WIN_BLUETOOTH, WIN_PADS, WIN_LAST = WIN_PADS };
+                WIN_UPDATE, WIN_SAVER, WIN_BLUETOOTH, WIN_PADS, WIN_FOUND, WIN_LAST = WIN_FOUND };
 
 /* Erase a window's content area to white (the title is the Window
  * Manager's: see SetWTitle). */
@@ -28,6 +28,7 @@ void draw_window_frame(rect_t r, const char *title);
 void draw_panel_frame(rect_t r, const char *title);   /* the same, in the grey of a control panel */
 rect_t window_content(rect_t r);
 
+struct icon32;
 /* files.c: file browser and viewers. Clicks return the window to show
  * (viewer_click_picture: WIN_DESKSET when the desktop picture changed). */
 void files_open(const char *path);            /* e.g. "/NINEBOOT" */
@@ -102,7 +103,6 @@ void files_volumes_changed(void);
 void files_open_bin(void);                /* the boot card's Bin, in the Files window */
 void files_move_to_bin(void);             /* the selection */
 void files_bin_paths(char (*paths)[256], int n);   /* these files, from a program's drag (0.68) */
-struct icon32;
 struct vfs_dirent;
 bool files_icon_for(const char *path, const struct vfs_dirent *d, struct icon32 *out);  /* the desktop's items */
 const char *files_shown_name(const struct vfs_dirent *d);   /* a name as the Finder shows it: no ".hqx", ".bin", ".as" */
@@ -149,6 +149,17 @@ void files_set_spring_shown(void (*fn)(void));   /* redraws the Files window dur
  * holds the text, in its folder; false if there is none */
 bool files_find(rect_t r, const char *text);
 const char *files_find_text(void);
+void files_find_all(const char *text, bool (*each)(const char *path));
+bool files_about(const char *path, struct icon32 *icon, char *kind, size_t cap);
+void files_show(rect_t r, const char *path);
+
+/* findpanel.c: what Find found (1.8). click and key: 1 draw it again, 2 open the one chosen, 3 show it in its folder */
+int findpanel_look(const char *text);
+const char *findpanel_path(void);
+void findpanel_draw(rect_t r);
+int findpanel_click(rect_t r, int x, int y, bool twice);
+int findpanel_key(int ch);
+bool findpanel_wheel(int by);
 bool files_is_alias(const struct vfs_dirent *d);
 bool files_alias_target(const char *path, char *out, int cap);
 

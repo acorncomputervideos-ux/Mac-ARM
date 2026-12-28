@@ -3343,6 +3343,7 @@ struct find_state {
     const char *after;              /* the item found last: matches up to it are skipped */
     bool passed, done;
     int visits;
+    bool (*each)(const char *path);     /* for all of them, or NULL: false when it has enough */
     char found[sizeof cwd + 260];
 };
 
@@ -3388,6 +3389,9 @@ static void find_in(const char *dir, int depth, struct find_state *st)
             ksnprintf(path, sizeof cwd + 260, "%s/%s", dir, name);
             if (st->after[0] && !strcmp(path, st->after)) {
                 st->passed = true;
+            } else if (st->each) {
+                if (name_holds(name, find_text) && !st->each(path))
+                    st->done = true;
             } else if (name_holds(name, find_text) && (!st->after[0] || st->passed)) {
                 ksnprintf(st->found, sizeof st->found, "%s", path);
                 st->done = true;
@@ -3414,6 +3418,61 @@ static bool find_from(const char *after, char *found, int cap)
     if (st.done)
         ksnprintf(found, (size_t)cap, "%s", st.found);
     return st.done;
+}
+
+/* All of them (1.8): the list of Found Items. */
+void files_find_all(const char *text, bool (*each)(const char *path))
+{
+    static struct find_state st;
+    memset(&st, 0, sizeof st);
+    st.after = "";
+    st.each = each;
+    ksnprintf(find_text, sizeof find_text, "%s", text);
+    find_last[0] = 0;
+    for (int i = 0; i < vfs_volume_count() && !st.done; i++) {
+        char root[VFS_MAX_NAME + 2];
+        ksnprintf(root, sizeof root, "/%s", vfs_volume(i)->name);
+        find_in(root, 0, &st);
+    }
+}
+
+/* The icon and the kind of the item at `path`. */
+bool files_about(const char *path, struct icon32 *icon, char *kind, size_t cap)
+{
+    struct ent e;
+    memset(&e, 0, sizeof e);
+    e.vol = -1;
+    kind[0] = 0;
+    if (vfs_stat(path, &e.d))
+        return false;
+    const char *name = path;
+    for (const char *c = path; *c; c++)
+        if (*c == '/')
+            name = c + 1;
+    ksnprintf(e.d.name, sizeof e.d.name, "%s", name);
+    ksnprintf(kind, cap, "%s", files_is_alias(&e.d) ? "Alias" : kind_names[kind_of(&e)]);
+    return icon_for_path(path, icon, 0);
+}
+
+/* The item at `path`, chosen in its folder; Find Again goes on from it. */
+void files_show(rect_t r, const char *path)
+{
+    char dir[sizeof find_last];
+    int n = (int)strlen(path);
+    if (n >= (int)sizeof dir)
+        return;
+    memcpy(dir, path, (size_t)n + 1);
+    memcpy(find_last, path, (size_t)n + 1);
+    while (n > 0 && dir[n - 1] != '/')
+        n--;
+    dir[n > 1 ? n - 1 : 1] = 0;
+    ksnprintf(cwd, sizeof cwd, "%s", dir);
+    reload();
+    select_named(path + n);
+    struct layout L;
+    layout(r, &L);
+    if (sel >= 0)
+        reveal(&L, sel);
 }
 
 const char *files_find_text(void) { return find_text; }

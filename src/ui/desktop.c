@@ -827,6 +827,7 @@ static void draw_content(int kind, rect_t r)
     case WIN_WIFI: wifipanel_draw(r); break;
     case WIN_BLUETOOTH: btpanel_draw(r); break;
     case WIN_PADS: padpanel_draw(r); break;
+    case WIN_FOUND: findpanel_draw(r); break;
     case WIN_SHARING: sharepanel_draw(r); break;
     case WIN_LAUNCHER: launcher_draw(r); break;
     case WIN_CHOOSER: chooser_draw(r); break;
@@ -1987,6 +1988,7 @@ static int selected_volume(void)
 
 /* File > Find: ask for some text, then show the first item whose name
  * holds it (Find Again: the next). */
+static void files_opened(int k);
 static void find(bool ask)
 {
     char text[64];
@@ -2019,6 +2021,11 @@ static void find(bool ask)
         memcpy(text, p + 1, (size_t)n);
         text[n] = 0;
     }
+    if (text[0] && findpanel_look(text)) {      /* a list of them (1.8) */
+        open_kind(WIN_FOUND);
+        refresh(WIN_FOUND);
+        return;
+    }
     if (!wm_is_visible(wins[WIN_FILES]))
         open_volume();
     if (!wins[WIN_FILES])
@@ -2034,6 +2041,35 @@ static void find(bool ask)
     refresh(WIN_FILES);
     if (!found)
         SysBeep(1);
+}
+
+/* Something was clicked or typed in Found Items. */
+static void found_act(int what)
+{
+    char path[800];
+    if (what == 1)
+        refresh(WIN_FOUND);
+    if (what < 2 || !findpanel_path())
+        return;
+    ksnprintf(path, sizeof path, "%s", findpanel_path());
+    enum win_kind kind;
+    if (what == 2 && !files_open_path(path, &kind)) {
+        files_opened(kind);
+        if (!files_took_folder())
+            return;
+    } else {
+        if (!wm_is_visible(wins[WIN_FILES]))
+            open_volume();
+        if (!wins[WIN_FILES])
+            return;
+        GrafPtr save;
+        GetPort(&save);
+        SetPort(wins[WIN_FILES]);
+        files_show(outer_of(wins[WIN_FILES]), path);
+        SetPort(save);
+        files_opened(WIN_FILES);
+    }
+    open_kind(WIN_FILES);
 }
 
 /* Desktop Settings > Weather: which town is it? */
@@ -2886,6 +2922,14 @@ static void content_click(WindowPtr w, Point p, uint32_t when)
         } else if (padpanel_click(r, p.h, p.v)) {
             refresh(WIN_PADS);
         }
+        break;
+    }
+    case WIN_FOUND: {
+        static uint32_t before;
+        uint32_t t = TickCount();
+        bool twice = t - before <= GetDblTime();
+        before = t;
+        found_act(findpanel_click(r, p.h, p.v, twice));
         break;
     }
     case WIN_BLUETOOTH: {
@@ -4206,6 +4250,13 @@ static void do_key(const EventRecord *e)
             refresh(WIN_FORCE);
         return;
     }
+    if (kind == WIN_FOUND) {
+        if (c == 0x1b)
+            close_window(FrontWindow());
+        else
+            found_act(findpanel_key(c));
+        return;
+    }
     if (kind == WIN_SAVER) {
         if (c == 0x1b)
             close_window(FrontWindow());
@@ -4418,6 +4469,8 @@ static void wheel_turned(void)
 {
     WindowPtr w;
     int n = NFTakeWheel(&w), kind = n ? kind_of(w) : 0;
+    if (kind == WIN_FOUND && findpanel_wheel(n * 3))
+        refresh(WIN_FOUND);
     if (kind == WIN_FILES || kind == WIN_TEXT)
         scroll_by(kind, kind == WIN_FILES && files_get_view() == FILES_ICONS ? n : n * 3, 0);
 }
@@ -4439,6 +4492,7 @@ static const char *const win_help[WIN_LAST + 1] = {
     [WIN_SOUND] = "Sound: choose the alert sound and the volume.",
     [WIN_NETWORK] = "Network: how this computer connects to a network.",
     [WIN_SHARING] = "Sharing: let other computers and phones in the house fetch and send files with a web browser.",
+    [WIN_FOUND] = "Found Items: everything Find found. Double-click an item to open it.",
     [WIN_PADS] = "Controllers: what a game controller's buttons and sticks do, in each program.",
     [WIN_BLUETOOTH] = "Bluetooth: send this computer's sound to wireless headphones or a speaker.",
     [WIN_WIFI] = "Wi-Fi: choose a wireless network to join.",

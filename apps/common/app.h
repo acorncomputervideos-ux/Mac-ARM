@@ -832,7 +832,7 @@ static int app_run(struct app *a)
         }
         if (a->tick && a->period && TickCount() - last >= (uint32_t)a->period) {
             last = TickCount();
-            if (a->background || app_win == FrontWindow())
+            if (a->background || app_win == FrontWindow() || (app_fullwin && app_fullwin == FrontWindow()))
                 a->tick();
         }
         app_watch_top();

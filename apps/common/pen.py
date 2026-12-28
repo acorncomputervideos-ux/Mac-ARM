@@ -98,7 +98,12 @@ def cv(a, b, t):
     return v[0] << 16 | v[1] << 8 | v[2]
 
 
-def font():
+CLEAR = {"R": ("#####.", "######", "##..##", "##..##", "##..##", "#####.", "####..", "##.##.", "##..##"),
+         "e": (".####.", "##..##", "##..##", "######", "##....", "##..##", ".####.")}
+
+
+def font(clear=False):
+    """The letters; clear: an R and an e that can't be taken for an A and an o."""
     out = []
     text = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "third_party", "fonts", "ninefold-pixel-12.bdf"), encoding="latin-1").read()
     for g in text.split("STARTCHAR")[1:]:
@@ -108,6 +113,10 @@ def font():
             p = Pen(max(int(re.search(r"DWIDTH (\d+)", g)[1]), 1), 14)
             for k, line in enumerate(g.split("BITMAP\n")[1].split("\n")[:h]):
                 p.put(0xffffff, *[(q + x, 10 - (y + h) + k) for q in range(w) if int(line[q], 16) > 7])
+            if clear and chr(c) in CLEAR:
+                p.a[:] = 0
+                rows = CLEAR[chr(c)]
+                p.put(0xffffff, *[(q + x, 10 - (y + h) + k) for k, row in enumerate(rows) for q in range(6) if row[q] == "#"])
             out.append((c, p.a))
     assert [c for c, _ in out] == list(range(32, 127))
     return [a for _, a in out]

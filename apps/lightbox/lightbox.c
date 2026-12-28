@@ -215,7 +215,7 @@ static void slide_soft(uint32_t *to)    /* the picture, large, dark and soft, fo
             int u = x * (GW - 1) * 256 / sw_, gx = u >> 8, fx = u & 255;
             const uint32_t *q = g + gy * GW + gx;
             uint32_t out = 0;
-            for (int k = 0; k < 24; k += 8) {
+            for (int k = 8; k < 32; k += 8) {      /* 00 RR GG BB in memory */
                 int t = (int)(q[0] >> k & 255) * (256 - fx) + (int)(q[1] >> k & 255) * fx;
                 int b = (int)(q[GW] >> k & 255) * (256 - fx) + (int)(q[GW + 1] >> k & 255) * fx;
                 out |= (uint32_t)((t * (256 - fy) + b * fy) >> 16) * 2 / 5 << k;
@@ -247,7 +247,7 @@ static void slide_make(int which)       /* the picture that is open */
                 if (j >= y && j < y + dh && i == x)
                     i = x + dw;                 /* not where the picture goes */
                 if (i < MIN(x + dw + e, sw_))
-                    s->px[j * sw_ + i] = (s->px[j * sw_ + i] >> 3 & 0x1f1f1f) * 7;
+                    s->px[j * sw_ + i] = (s->px[j * sw_ + i] >> 3 & 0x1f1f1f1f) * 7;
             }
     NFCopyPicture(ref, (int16_t)frame, (int16_t)turn, 0, 0, pw(), ph(), s->px + y * sw_ + x, sw_, dw, dh);
     s->x0 = s->x1 = (sw_ - w) / 2;
@@ -275,8 +275,9 @@ static void show_full(void)
             continue;
         }
         for (int x = 0; x < w; x++) {
-            uint32_t rb = ((p[x] & 0xff00ff) * (uint32_t)a + (q[x] & 0xff00ff) * (uint32_t)(256 - a)) >> 8 & 0xff00ff;
-            to[x] = rb | (((p[x] & 0xff00) * (uint32_t)a + (q[x] & 0xff00) * (uint32_t)(256 - a)) >> 8 & 0xff00);
+            uint32_t m = p[x] >> 8, n = q[x] >> 8;      /* 00 RR GG BB in memory */
+            uint32_t rb = (m & 0xff00ff) * (uint32_t)a + (n & 0xff00ff) * (uint32_t)(256 - a);
+            to[x] = (rb & 0xff00ff00) | (((m & 0xff00) * (uint32_t)a + (n & 0xff00) * (uint32_t)(256 - a)) & 0xff0000);
         }
     }
     if (held)                                   /* two bars in the corner */

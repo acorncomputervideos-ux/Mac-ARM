@@ -1,4 +1,10 @@
-Desktop Settings has a new Screen size, 1280 x 720 (720p): bigger letters and pictures on a television
+A clock on the desktop with the weather and the time in three cities. Click it to choose them, drag it anywhere
+Appearance has everything about looks in one window: themes, small pictures of all the desktop pictures, fonts and more
+Windows open, close and roll up smoothly, and the Bin leaps for joy when it is emptied
+Find shows a list of all it found, to open or to show in its folder
+A chime when Ninefold starts, and six new alert sounds, an owl among them: Sound, in the Apple menu
+Lightbox's slideshow melts from picture to picture as they drift by, and can shuffle
+From 1.7.3: Desktop Settings has a new Screen size, 1280 x 720 (720p): bigger letters and pictures on a television
 Programs taller than the screen open at a size that fits
 From 1.7.2: Desktop Settings, in the Apple menu, has a Refresh rate: choose 60 Hz for a 4K television that is only sent 30 pictures a second
 A new rate is tried first. If there is no picture, wait: Ninefold goes back to the old one by itself

@@ -105,8 +105,8 @@ Monitor, Memory Test, Parallel Demo and QuickDraw Demo
 
 ## Opening (0.992)
 
-What is opened grows out of its icon: gray outlines fly from the icon to where
-the window will be, for about a quarter of a second, and the window appears.
+What is opened grows out of its icon (since 1.8 smoothly; in the oldest looks gray outlines fly from the icon to where
+the window will be, for about a quarter of a second), and the window appears.
 It is so for programs, documents, disks, the Bin and what the Launcher opens;
 a program that is running already only comes to the front. `src/ui/zoom.c`
 draws them; the Window Manager calls it just before it first shows a window
@@ -142,18 +142,15 @@ alias is followed, up to four steps. See `files_alias_target` in
 
 ## Find and Find Again
 
-File > Find… (Command-F) asks for some text. It then shows the first
-item whose name contains that text, in any letter case: it opens the
-item's folder in the Files window and selects the item. Find Again
+File > Find… (Command-F) asks for some text and lists the items whose name
+contains it, in any letter case (1.8). Show in Folder opens an item's folder
+in the Files window and selects it. Find Again
 (Command-G) goes on to the next match, through every mounted volume,
 and starts from the beginning again after the last one.
 
 The search skips hidden items and names that start with a dot, so it
 also skips the Bin. It goes at most 14 folders deep and looks at no more
 than 30,000 items each time.
-
-This follows how the early Finders found files, one at a time. A window
-listing every match would be a further step.
 
 ## Cut, Copy and Paste of items
 
@@ -360,7 +357,7 @@ minute, so nothing waits for it. It goes with every theme.
 The weather is mostly fine, unless you press **Weather...** and name your town.
 Then the town's name is sent once to the free service
 [Open-Meteo](https://open-meteo.com), and its place, to a tenth of a degree, every
-half hour while the Living Desktop shows (`src/ui/weather.c`, over TLS). Of several
+half hour while the Living Desktop or the desktop's clock shows (`src/ui/weather.c`, over TLS). Of several
 towns with a name, the one in this computer's time zone is taken. When it rains
 there, the colours turn cooler and drops gather on the glass and run down it; when it snows, flakes fall. Give
 no town and nothing is sent.
@@ -505,3 +502,38 @@ programs' windows were made for, so `app_fit_screen` in `apps/common/app.h`
 (and the Web Browser itself) makes a window that is too tall fit as it opens.
 Icons on the desktop that were put lower down than the screen now goes are
 shown at its edge; their own places are kept for a bigger screen.
+
+## The clock, one Appearance window and smoother windows (1.8)
+
+**The clock** (`src/ui/widget.c`) lies on the desktop, under the icons and the
+windows: a clock face, the date, the weather and up to three cities, whose
+faces are dark while it is night there. Drag it anywhere. A click opens its
+menu: Weather... (the town, as for the Living Desktop; no weather is asked for
+until you name one), Hide the Clock, and every time zone Ninefold knows, to
+tick or untick. Special > Clock and Weather, and Appearance, show and hide
+it. Settings: `desktop.clock = on | off`, `desktop.clock.at = "x y"`,
+`desktop.clock.cities = "newyork delhi sydney"` or `none`.
+
+**Appearance** has three leaves. *Themes* is as before. *Desktop Pictures*
+shows the Living Desktop, the pattern and everything in `ninefold/Desktop
+Pictures` as small pictures; a click uses one. Pictures you add there are made
+small one at a time while nothing else is going on. The ones that come with
+Ninefold are made small beforehand (`make paperviews`). *Text and Windows* has
+the system font, smooth text, smooth windows and the clock. Desktop Settings
+still has the screen's size, its refresh rate and how a picture is fitted.
+
+**Smooth windows** (`src/ui/zoom.c`): a window grows from what opened it,
+shrinks back into it as it closes, and slides as it rolls up. Seven and Black &
+White keep the dotted outlines of their day. `desktop.animate = on | off`; `slow`
+is twelve times slower, for looking at them.
+
+**The Bin** leaps when it has been emptied.
+
+**Find** lists everything it found (`src/ui/findpanel.c`, at most 400), those
+that begin with the text first. Return or a double-click opens one, Show in
+Folder selects it in the Files window, and Find Again goes on from there.
+
+**The chime** (`tools/sounds.py`, `ui_start`) is Ninefold's own: a chord that
+opens from low to high. The Sound panel turns it off
+(`sound.startup = off`). The new alert sounds are Marimba, Bubbles, Cuckoo,
+Harp, Typewriter and Owl; all are made by arithmetic, none is a recording.

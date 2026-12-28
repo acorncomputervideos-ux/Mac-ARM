@@ -6,8 +6,10 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "common"))
+sys.path.insert(0, HERE)
 import appres  # noqa: E402
 import icons  # noqa: E402
+import art  # noqa: E402
 from jingles import tune  # noqa: E402
 from sounds import _env, _noise, ui_mew  # noqa: E402
 
@@ -30,7 +32,7 @@ def questions():
                 raise SystemExit("questions.txt, line %d: %s" % (n, line))
             seen.add(ask)
             count[-1] += 1
-    if len(count) != 6 or min(count) < 40 or max(count) > 64:
+    if len(count) != 6 or min(count) < 40 or max(count) > 224:
         raise SystemExit("questions.txt: %s" % count)
     return text.encode("ascii")
 
@@ -57,15 +59,16 @@ def buzzer(t):
 
 def resources(rf, r):
     C, E, G, C2, E2, G2 = 523.25, 659.25, 783.99, 1046.5, 1318.5, 1568.0
-    appres.standard(rf, r, NAME, CREATOR, "1.0",
-                    "General knowledge round a board, for two to four of you at one computer. Any chair can have a computer's player in it.",
+    appres.standard(rf, r, NAME, CREATOR, "2.0",
+                    "General knowledge round a board in a pub, for two to four of you at one computer. Any chair can have a computer's player in it. Over eleven hundred questions.",
                     [("Game", ["Change Players/N", "Begin Again/R", "-", "How to Play\u2026", "Shuffle All the Questions", "-", "Quit/Q"]),
                      ("Edit", ["(Undo/Z", "-", "(Cut/X", "(Copy/C", "(Paste/V"]),
                      ("Options", ["Sounds"])],
-                    icons.quiznight_app(), (960, 568), 10240,
+                    icons.quiznight_app(), (768, 480), 14336,
                     snds=[(200, dice, .75), (201, step, .1), (202, tune([(0, G)], .2), .5), (203, wrong, .7), (204, buzzer, .36),
                           (205, tune([(0, C), (.09, E), (.18, G), (.27, C2)], .24), .9),
                           (206, tune([(0, C), (.14, C), (.28, C), (.42, E), (.7, G), (.98, C2), (1.12, E2), (1.26, G2)], .5), 2.4), (207, ui_mew, .6)])
     rf.add(b"Quiz", 128, questions())
+    rf.add(b"NfQa", 128, art.blob()[0])
     rf.add(b"DITL", 129, r.ditl_res([(r.BUTTON, (120, 300, 140, 380), "OK"), (r.STATTEXT | r.DISABLED, (10, 74, 114, 384), "^0")]))
     rf.add(b"ALRT", 129, r.alrt_res(152, 400, 129))

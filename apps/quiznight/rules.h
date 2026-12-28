@@ -5,7 +5,7 @@
  * that tests/host/test_quiznight.c can play it by itself. Time is `now`, in
  * ticks (60 a second), and `quiz_rand` is the program's.
  */
-enum { CATS = 6, PEOPLE = 4, SQUARES = 30, QMAX = 400, PER_CAT = 64, NAME_LEN = 12 };
+enum { CATS = 6, PEOPLE = 4, SQUARES = 30, PER_CAT = 224, WORDS = PER_CAT / 32, NAME_LEN = 12 };
 enum { SQ_START = CATS, SQ_ANY, SQ_ALL, SQ_DIP };       /* below CATS: a question of that sort */
 enum { K_NONE, K_PERSON, K_EASY, K_CLEVER, K_GENIUS, KINDS };
 enum { P_ROLL, P_ROLLING, P_CHOOSE, P_MOVE, P_PICK, P_ASK, P_SHOW, P_NOTE, P_WON };
@@ -34,7 +34,7 @@ struct game {
     char note[128];
 };
 static struct game gm;
-static uint32_t used[CATS][2];                          /* the questions already asked: also in later games */
+static uint32_t used[CATS][WORDS];                          /* the questions already asked: also in later games */
 
 static int quiz_rand(int n);
 static void quiz_sound(int id);
@@ -86,7 +86,7 @@ static void ask(int cat, int mode, uint32_t now)
     for (int i = 0; i < n; i++)
         free += !(used[cat][i / 32] >> i % 32 & 1);
     if (!free)                                          /* all of them heard: from the top */
-        used[cat][0] = used[cat][1] = 0, free = n;
+        memset(used[cat], 0, sizeof used[cat]), free = n;
     int k = quiz_rand(free), q = 0;
     for (;; q++)
         if (!(used[cat][q / 32] >> q % 32 & 1) && !k--)

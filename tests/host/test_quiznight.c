@@ -1,22 +1,22 @@
 /* Quiz Night (apps/quiznight) with a pretend system: hundreds of games between
  * the computer's players, and games where every key and click is pressed at
  * random; the questions, the board and the rules hold all the way.
- * "test_quiznight shots DIR" saves pictures (without words). */
+ * "test_quiznight shots DIR" saves pictures. */
 #define main game_main
 #define QUIZ_TEST
 #include <stdint.h>
-static char *questions(uint32_t *n);
+static char *resource(unsigned int type, uint32_t *n);
 #include "apps/quiznight/quiznight.c"
 #undef main
 static struct app *it;
 static int bad, checks;
 #define CHECK(c, ...) ({ checks++; if (!(c)) { if (bad++ < 12) { printf("FAIL line %d: ", __LINE__); printf(__VA_ARGS__); printf("\n"); } } })
 static int app_run(struct app *a) { it = a; return 0; }
-static char *questions(uint32_t *n)
+static char *resource(unsigned int type, uint32_t *n)
 {
-    FILE *f = fopen("apps/quiznight/questions.txt", "rb");
-    char *s = f ? malloc(100000) : 0;
-    *n = s ? (uint32_t)fread(s, 1, 100000, f) : 0;
+    FILE *f = fopen((type & 255) == 'a' ? "build/tests/quiznight_art.bin" : "apps/quiznight/questions.txt", "rb");
+    char *s = f ? malloc(1 << 20) : 0;
+    *n = s ? (uint32_t)fread(s, 1, 1 << 20, f) : 0;
     if (f)
         fclose(f);
     return s ? realloc(s, *n) : 0;                      /* no zero after it, as in a resource */
@@ -61,15 +61,15 @@ int main(int argc, char **argv)
     it->start(), it->draw();
     CHECK(ready, "no questions");
     for (int c = 0; c < CATS; c++)
-        CHECK(quests[c] >= 40, "%s: %d questions", cat_name[c], quests[c]);
+        CHECK(quests[c] >= 150, "%s: %d questions", cat_name[c], quests[c]);
     if (dir)
         save(dir, "title");
     /* each question once before any comes twice */
     for (int c = 0; c < CATS; c++) {
-        uint64_t seen = 0;
+        uint8_t seen[PER_CAT] = { 0 };
         chairs(1, 1, 0, 0), gm.turn = 0;
         for (int i = 0; i < quests[c]; i++)
-            ask(c, M_TURN, 0), CHECK(!(seen >> gm.q & 1), "%s: %d again", cat_name[c], gm.q), seen |= 1ull << gm.q;
+            ask(c, M_TURN, 0), CHECK(!seen[gm.q], "%s: %d again", cat_name[c], gm.q), seen[gm.q] = 1;
         ask(c, M_TURN, 0);
         CHECK(gm.q < quests[c], "a pack used up");
     }
@@ -137,7 +137,7 @@ int main(int argc, char **argv)
         int r = rand() % 10;
         if (r < 4 && nspots) {
             int k = rand() % nspots;
-            it->press(spots[k].x + 3, spots[k].y + 3, 1, 0);
+            it->press((spots[k].x + 3) * Z, (spots[k].y + 3) * Z, 1, 0);
         } else if (r < 6) {
             it->press(rand() % W, rand() % H, 1, 0);
         } else {
@@ -154,6 +154,13 @@ int main(int argc, char **argv)
             char s[20];
             snprintf(s, sizeof s, "p%d", gm.phase), it->draw(), save(dir, s);
         }
+    }
+    if (dir) {                                          /* the screens that chance may leave out */
+        title = false, chairs(1, 1, 1, 0), quiz_new(6, false, 0), now = 100, name_all();
+        gm.who[0].badges = 21, gm.who[1].badges = 6, gm.die = 4, gm.who[gm.turn].at = 20, gm.phase = P_CHOOSE;
+        it->draw(), save(dir, "way");
+        ask(0, M_ALL, now), quiz_buzz(1, now), it->draw(), save(dir, "all");
+        gm.phase = P_WON, gm.winner = 2, it->draw(), save(dir, "won");
     }
     CHECK(part == 1 || phases == 511, "phases seen: %x", phases);
     /* what a damaged file says */

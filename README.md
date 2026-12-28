@@ -234,7 +234,9 @@ the SD card. There is no Linux underneath, and it is not SheepShaver.
 > program for Soulseek that shares nothing unless you say so, and is plain
 > about what the network can't keep secret ([docs/FLIPSIDE.md](docs/FLIPSIDE.md)).
 >
-> 1.7.3 adds 1280 x 720 (720p) to the screen sizes.
+> 1.7.3 adds 1280 x 720 (720p) to the screen sizes. 1.8 adds a clock with the
+> weather and a few cities on the desktop, one Appearance window for themes and
+> desktop pictures, smoother windows, a list of what Find found, and a chime.
 >
 > 1.7.2 lets you choose the refresh rate, in Desktop Settings. A 4K
 > television is usually sent only 30 pictures a second; choose 60 Hz

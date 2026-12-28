@@ -116,8 +116,8 @@ $(eval $(call nf_app,PaperWings,apps/paperwings/paperwings.c,apps/paperwings/res
 $(eval $(call nf_app,KnickKnacks,apps/knickknacks/knickknacks.c,apps/knickknacks/resources.py))
 $(BUILD)/apps/KnickKnacks.elf: apps/knickknacks/toys.h apps/knickknacks/shelf.h
 $(eval $(call nf_app,QuizNight,apps/quiznight/quiznight.c,apps/quiznight/resources.py))
-$(BUILD)/apps/QuizNight.elf: apps/quiznight/rules.h apps/quiznight/table.h src/ui/edwin.h
-$(BUILD)/apps/QuizNight: apps/quiznight/questions.txt apps/common/jingles.py
+$(BUILD)/apps/QuizNight.elf: $(wildcard apps/quiznight/*.h) apps/common/small.h src/ui/edwin.h
+$(BUILD)/apps/QuizNight: apps/quiznight/questions.txt apps/quiznight/art.py apps/common/pen.py third_party/fonts/ninefold-pixel-12.bdf apps/common/jingles.py
 $(eval $(call nf_app,Skirting,apps/skirting/skirting.c,apps/skirting/resources.py))
 $(BUILD)/apps/Skirting.elf: $(wildcard apps/skirting/*.h) apps/common/small.h src/media/inflate.c
 $(BUILD)/apps/Skirting: $(wildcard apps/skirting/*.py) apps/common/pen.py apps/tessel/music.py third_party/fonts/ninefold-pixel-12.bdf
@@ -503,6 +503,8 @@ test: $(TEST_NEEDS)
 	$(BUILD)/tests/test_nightout $(BUILD)/tests/nightout_levels.bin $(BUILD)/tests/nightout_art.bin
 	$(HOSTCC) -std=gnu11 -O2 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined -Itests/pretend/cue -I. -Wno-unused -Wno-unused-parameter -Wno-unknown-pragmas tests/host/test_knickknacks.c -o $(BUILD)/tests/test_knickknacks
 	$(BUILD)/tests/test_knickknacks
+	python3 apps/quiznight/art.py $(BUILD)/tests/quiznight_art.bin $(BUILD)/tests/quiznight_art.h
+	cmp $(BUILD)/tests/quiznight_art.h apps/quiznight/art.gen.h
 	$(HOSTCC) -std=gnu11 -O2 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined -Itests/pretend/cue -I. -Wno-unused -Wno-unused-parameter -Wno-unknown-pragmas tests/host/test_quiznight.c -o $(BUILD)/tests/test_quiznight
 	$(BUILD)/tests/test_quiznight
 	$(HOSTCC) -std=gnu11 -O2 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined -Itests/pretend/cue -I. -Wno-unused -Wno-unused-parameter -Wno-unknown-pragmas '-DGAME="apps/cue/pocket.c"' tests/host/test_hall.c -lm -o $(BUILD)/tests/test_pocket

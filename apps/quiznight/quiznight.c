@@ -5,14 +5,16 @@
  */
 #include "apps/common/app.h"
 #include "src/ui/edwin.h"
+#include "apps/quiznight/art.gen.h"
+#include "apps/common/small.h"
 #include "rules.h"
 #include "table.h"
 
 enum { M_GAME = 129, M_EDIT, M_OPTIONS };
 enum { I_NEW = 1, I_AGAIN, I_HOW = 4, I_FORGET = 5, I_QUIT = 7 };
 enum { O_SOUND = 1 };
-#define QN_MAGIC 0x516e3031u
-static struct { uint32_t magic, used[CATS][2]; struct game g; uint8_t need, slow, mute, going; } prefs;
+#define QN_MAGIC 0x516e3032u
+static struct { uint32_t magic, used[CATS][WORDS]; struct game g; uint8_t need, slow, mute, going; } prefs;
 static bool title = true, ready;
 static uint32_t last_tick;
 
@@ -104,7 +106,7 @@ static void act(int id)
 static void press(int x, int y, int clicks, int mods)
 {
     (void)clicks, (void)mods;
-    int id = spot_at(x, y);
+    int id = spot_at(x / Z, y / Z);
     if (id || editing >= 0)
         act(id);
 }
@@ -167,57 +169,57 @@ static void tick(void)
     last_tick = t;
     Point p;
     GetMouse(&p);
-    int h = spot_at(p.h, p.v);
+    int h = p.h < 0 || p.v < 0 ? 0 : spot_at(p.h / Z, p.v / Z);
     if (h != hover)
         hover = h, app_dirty = true;
     if (title) {
-        if (now / 180 != (uint32_t)bar)
-            bar = (int)(now / 180), app_dirty = true;
+        if (now / 12 != (uint32_t)bar)
+            bar = (int)(now / 12), app_dirty = true;
         return;
     }
     if (quiz_tick(now))
         app_dirty = true;
-    int b = gm.phase == P_CHOOSE || gm.phase == P_WON ? (int)(now / 4) : gm.phase == P_ASK ? (int)(now / 8) : gm.phase == P_ROLL ? (int)(now / 200) : gm.phase == P_MOVE ? (int)now : 0;
+    int b = gm.phase == P_WON || gm.phase == P_CHOOSE ? (int)(now / 3) : gm.phase == P_MOVE || gm.phase == P_ROLLING ? (int)now : (int)(now / 6);
     if (b != bar)
         bar = b, app_dirty = true;
     if (gm.turn != was_turn)
         was_turn = gm.turn, keep();
 }
+/* the small screen, on the window */
+static void show(void)
+{
+    for (int y = 0; y < SH; y++) {
+        uint32_t *row = cv_px + (size_t)(y * Z * W);
+        for (int x = 0; x < SW; x++)
+            row[x * 2] = row[x * 2 + 1] = __builtin_bswap32(scr[y][x]);
+        memcpy(row + W, row, (size_t)W * 4);
+    }
+}
 static void draw(void)
 {
-    int want = title ? 1 : 2;
     nspots = 0;
-    if (back_has != want && (back_has || cv_new(&back, W, H))) {
-        cv_use(&back);
-        if (title) wood();
-        else draw_back();
-        cv_use(&app_canvas);
-        back_has = want;
-    }
-    if (back_has)
-        cv_blit(&back, 0, 0, W, H, 0, 0, -1);
-    else if (title)
-        wood();
-    else
-        draw_back();
-    if (title) {
-        if (ready) {
-            draw_title();
-        } else {
-            cv_font(kFontSans, 18, bold);
-            cv_centre(W / 2, H / 2, "Quiz Night can't find its questions. Get it again from Corner Shop.", 0xffffff);
-        }
+    if (!ready) {
+        cv_rect(0, 0, W, H, INK);
+        cv_font(kFontSans, 18, bold);
+        cv_centre(W / 2, H / 2, "Quiz Night can't find its questions. Get it again from Corner Shop.", 0xffffff);
         return;
     }
-    draw_people();
-    draw_middle();
-    draw_pawns();
-    char t[80];
-    ksnprintf(t, sizeof t, "First to %s, and one last question, wins.", gm.need == 6 ? "six badges" : "four badges");
-    cv_font(kFontSans, 14, bold);
-    cv_text(BX, 28, "Quiz Night", 0xffe28a);
-    cv_font(FACE, 12, 0);
-    cv_text(BX + 100, 28, t, 0xe8d4b0);
+    if (title) {
+        draw_title();
+    } else if (gm.phase == P_ASK || gm.phase == P_SHOW) {
+        blit(P_PUB, 0, 0, false, 0, 0);
+        draw_question();
+    } else if (gm.phase == P_WON) {
+        blit(P_PUB, 0, 0, false, 0, 0);
+        draw_won();
+    } else {
+        blit(P_TABLE, 0, 0, false, 0, 0);
+        draw_people();
+        draw_middle();
+        draw_pawns();
+        draw_hint();
+    }
+    show();
 }
 static void menus(void)
 {
@@ -254,9 +256,9 @@ static void command(int menu, int item)
 static bool closing(void) { keep(); return true; }
 
 #ifndef QUIZ_TEST
-static char *questions(uint32_t *n)
+static char *resource(OSType type, uint32_t *n)
 {
-    Handle h = GetResource(FOUR_CC('Q', 'u', 'i', 'z'), 128);
+    Handle h = GetResource(type, 128);
     if (!h)
         return 0;
     HLock(h);
@@ -267,9 +269,11 @@ static char *questions(uint32_t *n)
 static void start(void)
 {
     uint32_t n = 0;
-    char *s = questions(&n);
+    char *s = resource(FOUR_CC('Q', 'u', 'i', 'z'), &n);
+    uint32_t m = 0;
+    const uint8_t *art = (const uint8_t *)resource(FOUR_CC('N', 'f', 'Q', 'a'), &m);
     now = 1000, last_tick = TickCount();
-    ready = s && quiz_read(s, n) > 0;
+    ready = s && art && art_open(art, m) && quiz_read(s, n) > 0;
     for (int c = 0; c < CATS; c++)
         ready = ready && quests[c] >= 4;
     if (app_load("Quiz Night", &prefs, sizeof prefs) == (int32_t)sizeof prefs && prefs.magic == QN_MAGIC && (gm = prefs.g, quiz_sane())) {

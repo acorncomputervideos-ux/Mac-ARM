@@ -8,6 +8,9 @@
 #include <string.h>
 #define __asm__                         /* the ARM instructions */
 #define volatile(...)
+/* A Pi's pointer thread can't be paused while it has the display (interrupts are
+ * off); this computer's can, for longer than the kernel would wait. */
+#define PRESENT_TRIES 0x7fffffff
 #include "../../src/gfx/gfx.c"
 #undef volatile
 
@@ -83,9 +86,9 @@ static void both(int w, int h)
         pthread_t t;
         stop_it = 0;
         gfx_fill(R(0, 0, w, h), (color_t)(rand() & 0xffffff));
-        moves = 0;
+        int before = moves;
         pthread_create(&t, NULL, hand, NULL);
-        while (!__atomic_load_n(&moves, __ATOMIC_ACQUIRE))       /* on a busy computer it may be a while before it starts */
+        while (__atomic_load_n(&moves, __ATOMIC_ACQUIRE) == before)       /* on a busy computer it may be a while before it starts */
             ;
         for (int i = 0; i < 8; i++) {
             gfx_mark_dirty(R(rand() % w, rand() % h, rand() % w + 1, rand() % h + 1));

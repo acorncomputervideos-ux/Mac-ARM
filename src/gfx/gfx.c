@@ -96,11 +96,14 @@ static struct { uint32_t px[CUR_MAX * CUR_MAX]; int w, h, hx, hy; bool on; } bus
 
 /* One thread at a time puts pixels on the display. (Not for ever: a
  * message about a crash must still get there.) */
+#ifndef PRESENT_TRIES
+#define PRESENT_TRIES 20000000
+#endif
 static int presenting;
 static bool cur_late;                           /* moved while the display was being written: once more */
 static bool present_lock(void)
 {
-    for (int i = 0; i < 20000000; i++) {
+    for (int i = 0; i < PRESENT_TRIES; i++) {
         if (!__atomic_exchange_n(&presenting, 1, __ATOMIC_ACQUIRE))
             return true;
         __asm__ volatile("yield");

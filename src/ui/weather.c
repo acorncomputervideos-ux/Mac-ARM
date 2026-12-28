@@ -157,6 +157,7 @@ void weather_load(void)
 const char *weather_town(void) { return town; }
 const char *weather_text(void) { return town[0] ? text : "No town is given, so the weather is made up here."; }
 int weather_kind(void) { return town[0] && code >= 0 ? weather_sky(code) : -1; }
+const char *weather_now(int *c10) { *c10 = temp; return weather_word(code); }
 bool weather_place(int *la, int *lo)
 {
     *la = lat, *lo = lon;

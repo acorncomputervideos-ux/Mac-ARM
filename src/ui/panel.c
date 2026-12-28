@@ -15,6 +15,7 @@
 #include "ui/wm.h"
 #include "ui/hdmitext.h"
 #include "ui/living.h"
+#include "ui/sky.h"
 #include "ui/weather.h"
 #include "ui/uidraw.h"
 #include "gfx/image.h"
@@ -271,6 +272,21 @@ static color_t desk_pixel(rect_t r, int x, int y)
             return pic[(size_t)(y - oy) * (size_t)pw + (size_t)(x - ox)];
     }
     return (desk_pattern[y & 7] >> (7 - (x & 7)) & 1) ? darker(desk_color) : desk_color;
+}
+
+void appearance_small(bool living, uint32_t *px, int w, int h)
+{
+    static struct sky *s;
+    if (living && (s || (s = sky_new(w, h)))) {
+        struct sky_when t;
+        living_now(&t);
+        sky_begin(s, &t);
+        sky_more(s, px, h);
+        return;
+    }
+    for (int y = 0; y < h; y++)
+        for (int x = 0; x < w; x++)
+            px[y * w + x] = (desk_pattern[y & 7] >> (7 - (x & 7)) & 1) ? darker(desk_color) : desk_color;
 }
 
 void appearance_draw(rect_t r)

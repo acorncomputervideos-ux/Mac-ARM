@@ -112,7 +112,7 @@ MENUS = [
                    "Find…/F", "Find Again/G", "-", "Move to Bin", "Put Away/Y", "-", "Close Window/W"]),
     (130, "Edit", ["(Undo/Z", "-", "Cut/X", "Copy/C", "Paste/V", "(Clear", "Select All/A"]),
     (131, "View", ["as Icons", "as List", "-", "by Name", "by Date", "by Size", "by Kind", "-", "Clean Up", "Peek at Item"]),
-    (132, "Special", ["Empty Bin…", "Eject/E", "-", "Edwin the Cat", "Give Edwin a Fish", "Eyes in Menu Bar", "Snow and Lights", "-",
+    (132, "Special", ["Empty Bin…", "Eject/E", "-", "Edwin the Cat", "Give Edwin a Fish", "Eyes in Menu Bar", "Snow and Lights", "Clock and Weather", "-",
                       "Sleep", "Restart…", "Shut Down…"]),       # with Option, more (desktop.c: special_extras)
     (134, "Label", ["None", "-", "Red", "Orange", "Yellow", "Green", "Blue", "Purple", "Grey"]),
     (133, "Help", ["Show Balloons", "-", "Ninefold Help/?"]),
@@ -213,8 +213,8 @@ WINDOWS = [
     (10, "QuickDraw Demo", (77, 212, 434, 812)),
     (11, "Keyboard", (161, 292, 461, 732)),
     (12, "Date & Time", (161, 262, 471, 762)),
-    (13, "Appearance", (56, 202, 516, 834)),   # pictures of the themes since 1.2
-    (14, "Sound", (161, 252, 441, 772)),
+    (13, "Appearance", (46, 202, 546, 834)),   # themes, pictures and the rest since 1.8
+    (14, "Sound", (121, 252, 451, 772)),
     (15, "Network", (141, 242, 431, 782)),
     (16, "Wi-Fi", (121, 252, 481, 772)),
     (17, "Launcher", (101, 150, 261, 690)),

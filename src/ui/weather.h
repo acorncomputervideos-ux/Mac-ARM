@@ -11,6 +11,7 @@ const char *weather_town(void);                 /* "" : off */
 void weather_set_town(const char *name);        /* "": off, and forget the place */
 bool weather_place(int *lat10, int *lon10);     /* tenths of a degree north and east; false: not known */
 int weather_kind(void);                         /* SKY_, or -1: not known */
+const char *weather_now(int *celsius10);        /* "rain"; only when weather_kind() is known */
 const char *weather_text(void);                 /* "Dunfermline: rain, 8°C" or what is the matter */
 void weather_idle(void);                        /* call often */
 bool weather_changed(void);                     /* since the last call */

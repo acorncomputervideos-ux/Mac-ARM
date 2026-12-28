@@ -281,7 +281,7 @@ $(BUILD)/ROM.rsrc: tools/sounds.py tools/mkrom.py tools/mksystem.py tools/rsrc.p
 	@mkdir -p $(@D)
 	python3 tools/mkrom.py $@
 $(BUILD)/src/toolbox/romrsrc.o: $(BUILD)/ROM.rsrc
-$(BUILD)/src/toolbox/themeviews.o: art/themes/views.jpg
+$(BUILD)/src/toolbox/themeviews.o: art/themes/views.jpg art/themes/papers.jpg
 
 # The pictures of the themes in Appearance, drawn by the real managers: after
 # a change to a theme, a control or a window's frame.
@@ -291,6 +291,10 @@ themeviews: $(BUILD)/ROM.rsrc $(BUILD)/System.rsrc
 	$(HOSTCC) -std=gnu11 -O1 -Wall -Wextra -DSHADOWS_HOST -Isrc/include -Isrc $(VIEWER_SRC) $(TB_QD) -o $(BUILD)/tests/theme_views
 	python3 tools/themeviews.py $(BUILD)/tests/theme_views $(BUILD)/ROM.rsrc $(BUILD)/System.rsrc art/wallpapers art/themes/views.jpg
 .PHONY: themeviews
+# ...and of the desktop pictures: after a change to those.
+paperviews:
+	python3 tools/paperviews.py art/wallpapers art/themes/papers.jpg src/ui/paper_names.h
+.PHONY: paperviews
 
 # System resources (fonts) for the SD card: /ninefold/System.rsrc
 $(BUILD)/System.rsrc: tools/mksystem.py tools/rsrc.py $(wildcard third_party/fonts/*.bdf)

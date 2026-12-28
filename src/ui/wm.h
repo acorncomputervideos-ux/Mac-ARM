@@ -174,6 +174,7 @@ bool appearance_set_picture(const char *path, const char **msg);
 bool appearance_theme_picture(const char *name);  /* <DESKTOP_PICTURES>/<name>.jpg; true: changed */
 const char *appearance_picture(void);             /* the picture shown, or "" */
 #define PANEL_MODES 5                              /* none, tile, centre, fill, living */
+void appearance_small(bool living, uint32_t *px, int w, int h);  /* what the Living Desktop, or the pattern, looks like now */
 bool appearance_living(void);                     /* the Living Desktop is on (1.4) */
 rect_t panel_weather_rect(rect_t r);              /* its Weather button */
 void panel_draw(rect_t r);
@@ -208,7 +209,9 @@ bool datepanel_click(rect_t r, int x, int y, bool *redraw);   /* true: the menu 
 bool datepanel_key(uint8_t ch, uint8_t code, bool *menubar);  /* true: redraw */
 rect_t datepanel_zone(rect_t r);                    /* the time zone pop-up */
 bool datepanel_live(void);                           /* showing the running clock */
+void soundpanel_chime(void);                         /* the start-up chime (1.8), unless it is off */
 void appearpanel_draw(rect_t r);
+bool appearpanel_idle(void);                         /* one more picture was made small: draw it again */
 bool appearpanel_click(rect_t r, int x, int y);      /* true: everything needs redrawing */
 void soundpanel_draw(rect_t r);
 int soundpanel_volume(void);               /* percent (0.72: the Control Strip) */

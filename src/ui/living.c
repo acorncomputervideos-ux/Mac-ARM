@@ -28,7 +28,7 @@ static int rnd(int n)
 }
 
 /* "desktop.living" = "1290 5": a minute and a SKY_ to hold it at, for pictures of it and tests */
-static void now(struct sky_when *t)
+void living_now(struct sky_when *t)
 {
     int64_t utc = clock_utc();
     int la = 540, lo = 0, k = weather_kind(), z = clock_zone();
@@ -69,7 +69,7 @@ const uint32_t *living_pixels(void)
         return NULL;
     }
     struct sky_when t;
-    now(&t);
+    living_now(&t);
     uint64_t t0 = timer_us();
     sky_begin(sky, &t);
     while (!sky_more(sky, shown, 64))
@@ -223,7 +223,7 @@ void living_idle(void (*repaint)(rect_t r))
         due = 0;
     if (!painting && t >= due) {
         struct sky_when w;
-        now(&w);
+        living_now(&w);
         sky_begin(sky, &w);
         painting = true;
         due = t + 60000000;
@@ -237,7 +237,7 @@ void living_idle(void (*repaint)(rect_t r))
             shown = next, next = p;
             painting = false;
             struct sky_when w;
-            now(&w);
+            living_now(&w);
             kind = w.kind;
             repaint(R(0, 0, screen.w, screen.h));
         }

@@ -1039,7 +1039,7 @@ bool snd_ui_sounds(void) { return ui_on; }
  * A new one cuts off the one before. */
 void snd_ui(enum snd_ui which)
 {
-    if (!ui_on || !snd_output || !beep_volume || !out_volume)
+    if ((!ui_on && which != SND_UI_START) || !snd_output || !beep_volume || !out_volume)
         return;
     Handle h = GetResource(FOUR_CC('s', 'n', 'd', ' '), (int16_t)(8300 + which));
     if (!h || !snd_system_channel(&ui_chan))

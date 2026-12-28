@@ -22,6 +22,7 @@
 #include "timezone.h"
 #include "kprintf.h"
 #include "gfx/image.h"
+#include "heap.h"
 #include "macroman.h"
 #include "settings.h"
 #include "vfs.h"
@@ -36,6 +37,8 @@
 #include "toolbox/sound.h"
 #include "toolbox/theme.h"
 #include "ui/uifonts.h"
+#include "ui/widget.h"
+#include "ui/zoom.h"
 
 /* ---- shared bits ---------------------------------------------------------- */
 /* What a driver says of itself ("no cable"), to stand on its own ("No cable"). */
@@ -621,11 +624,18 @@ static bool ap_err;
 /* The themes (1.2: little pictures of them, in rows), then the rest */
 enum { AP_COLS = 6, AP_W = 100, AP_H = 90, TH_W = 88, TH_H = 60 };
 static int ap_rows(void) { return (theme_count() + AP_COLS - 1) / AP_COLS; }
-static rect_t ap_card(rect_t c, int i) { return R(c.x + 13 + i % AP_COLS * AP_W, c.y + 12 + i / AP_COLS * AP_H, AP_W, AP_H); }
-static int ap_foot(rect_t c) { return c.y + 22 + ap_rows() * AP_H; }
-static rect_t ap_font(rect_t c) { return R(c.x + 112, ap_foot(c), 170, 22); }
-static rect_t ap_picture(rect_t c) { return R(c.x + 320, ap_foot(c) - 2, 280, 18); }
-static rect_t ap_smooth(rect_t c) { return R(c.x + 320, ap_foot(c) + 20, 240, 18); }
+/* Since 1.8 there are three leaves: the themes, the desktop pictures, and the rest. */
+enum { AP_THEMES, AP_PICTURES, AP_REST, AP_LEAVES, AP_TOP = 40, AP_PAGE = 5 * AP_COLS, AP_PH = 82, AP_MOST = 90 };
+static const char *const ap_leaf_name[AP_LEAVES] = { "Themes", "Desktop Pictures", "Text and Windows" };
+static int ap_leaf, ap_page;
+static rect_t ap_tab(rect_t c, int i) { return R(c.x + c.w / 2 - 210 + i * 140, c.y + 10, 140, 22); }
+static rect_t ap_card(rect_t c, int i) { return R(c.x + 13 + i % AP_COLS * AP_W, c.y + AP_TOP + 6 + i / AP_COLS * AP_H, AP_W, AP_H); }
+static rect_t ap_paper(rect_t c, int i) { return R(c.x + 13 + i % AP_COLS * AP_W, c.y + AP_TOP + 3 + i / AP_COLS * AP_PH, AP_W, AP_PH); }
+static int ap_foot(rect_t c) { return c.y + AP_TOP + 14 + ap_rows() * AP_H; }
+static rect_t ap_picture(rect_t c) { return R(c.x + 18, ap_foot(c) - 2, 280, 18); }
+static rect_t ap_font(rect_t c) { return R(c.x + 150, c.y + 62, 190, 22); }
+static rect_t ap_check(rect_t c, int i) { return R(c.x + 150, c.y + 108 + i * 48, 400, 18); }
+static rect_t ap_turn(rect_t c, int i) { return R(c.x + c.w - 100 + i * 42, c.y + c.h - 48, 38, 20); }
 static bool ap_follow = true;      /* appearance.picture: the theme sets the desktop picture */
 
 /* The themes' pictures (art/themes/views.jpg, by tools/themeviews.py), one
@@ -646,44 +656,251 @@ static const uint32_t *ap_views(void)
     return px;
 }
 
+/* ---- the desktop pictures, small ---- */
+extern const uint8_t paper_views_start[], paper_views_end[];
+#include "ui/paper_names.h"
+static struct paper { char name[64], shown[64]; const uint32_t *px; bool tried; } *paper;
+static int npaper;                      /* after the Living Desktop and the pattern */
+
+static const uint32_t *paper_view(const char *name)     /* of one that came with Ninefold */
+{
+    static uint32_t *px;
+    static bool tried;
+    int w = 0, h = 0, n = (int)ARRAY_SIZE(paper_names);
+    if (!tried) {
+        tried = true;
+        if (image_decode(paper_views_start, (uint32_t)(paper_views_end - paper_views_start), &px, &w, &h) || w != TH_W || h != TH_H * n)
+            px = NULL;
+    }
+    for (int i = 0; px && i < n; i++)
+        if (!strcmp(paper_names[i], name))
+            return px + i * TH_W * TH_H;
+    return NULL;
+}
+
+static bool ends(const char *s, size_t n, const char *with)     /* with: in small letters */
+{
+    size_t k = strlen(with);
+    if (n <= k)
+        return false;
+    for (size_t i = 0; i < k; i++)
+        if ((s[n - k + i] | 32) != (with[i] | 32))
+            return false;
+    return true;
+}
+
+static int paper_found(void *ctx, const struct vfs_dirent *e)
+{
+    size_t n = strlen(e->name);
+    (void)ctx;
+    if (e->dir || e->hidden || e->name[0] == '.' || n >= sizeof paper->name || !(ends(e->name, n, ".jpg") || ends(e->name, n, ".jpeg") || ends(e->name, n, ".png") || ends(e->name, n, ".bmp")))
+        return 0;
+    int j = npaper++;
+    for (; j && strcmp(paper[j - 1].name, e->name) > 0; j--)
+        paper[j] = paper[j - 1];
+    struct paper *p = &paper[j];
+    memcpy(p->name, e->name, n + 1);
+    memcpy(p->shown, e->name, n + 1);
+    while (p->shown[--n] != '.')
+        ;
+    p->shown[n] = 0;
+    p->px = paper_view(e->name);
+    p->tried = p->px != NULL;
+    return npaper == AP_MOST;
+}
+
+static void papers_look(void)
+{
+    if (!paper && !(paper = kzalloc(AP_MOST * sizeof *paper)))
+        return;
+    static uint32_t *own[AP_MOST];
+    for (int i = 0; i < npaper; i++)            /* those made here are made again */
+        if (paper[i].px && !paper_view(paper[i].name))
+            own[i] = (uint32_t *)(uintptr_t)paper[i].px;
+    for (int i = 0; i < AP_MOST; i++)
+        kfree(own[i]), own[i] = NULL;
+    npaper = ap_page = 0;
+    vfs_list("/boot/" DESKTOP_PICTURES, paper_found, NULL);
+}
+
+static void paper_path(int i, char *out, size_t n) { ksnprintf(out, n, "/boot/%s/%s", DESKTOP_PICTURES, paper[i].name); }
+
+/* One that somebody added: made small, one at a time, when nothing else is going on. */
+bool appearpanel_idle(void)
+{
+    if (ap_leaf != AP_PICTURES || !paper)
+        return false;
+    for (int i = 0; i < npaper; i++) {
+        if (paper[i].tried)
+            continue;
+        paper[i].tried = true;
+        char at[200];
+        uint8_t *data;
+        uint32_t len, *px, *out;
+        int w, h;
+        paper_path(i, at, sizeof at);
+        if (vfs_read_file(at, (void **)&data, &len, 32 * 1024 * 1024))
+            return false;
+        int e = image_decode(data, len, &px, &w, &h);
+        kfree(data);
+        if (e)
+            return false;
+        int cw = MIN(w, h * TH_W / TH_H), ch = MAX(cw * TH_H / TH_W, 1);
+        if (cw > 0 && (out = kmalloc(TH_W * TH_H * 4))) {
+            for (int y = 0; y < TH_H; y++)
+                for (int x = 0; x < TH_W; x++) {        /* the mean of what it stands for */
+                    int x0 = (w - cw) / 2 + x * cw / TH_W, x1 = MAX((w - cw) / 2 + (x + 1) * cw / TH_W, x0 + 1);
+                    int y0 = (h - ch) / 2 + y * ch / TH_H, y1 = MAX((h - ch) / 2 + (y + 1) * ch / TH_H, y0 + 1);
+                    uint64_t rr = 0, g = 0, b = 0, n = 0;
+                    for (int v = y0; v < MIN(y1, h); v++)
+                        for (int u = x0; u < MIN(x1, w); u++) {
+                            uint32_t k = px[(size_t)v * (size_t)w + (size_t)u];
+                            rr += k >> 16 & 255, g += k >> 8 & 255, b += k & 255, n++;
+                        }
+                    n = MAX(n, (uint64_t)1);
+                    out[y * TH_W + x] = (uint32_t)(rr / n << 16 | g / n << 8 | b / n);
+                }
+            paper[i].px = out;
+        }
+        kfree(px);
+        return true;
+    }
+    return false;
+}
+
+/* A small picture with its name under it, in a cell; the one that is chosen
+ * has a ring round it and a pill behind its name. */
+static void ap_one(rect_t k, const char *name, const uint32_t *px, color_t plain, bool on)
+{
+    char t[64];
+    ksnprintf(t, sizeof t, "%s", name);
+    for (size_t n = strlen(t); n > 4 && ui_text_width(t) > AP_W - 14; n--)
+        memcpy(t + n - 4, "...", 4);
+    int x = k.x + (k.w - TH_W) / 2, w = ui_text_width(t);
+    if (on && theme_soft()) {
+        theme_box(x - 4, k.y - 1, x + TH_W + 4, k.y + TH_H + 7, 5, theme_flatshade(C_HILITE), C_HILITE, 0, false);
+        theme_box(k.x + (k.w - w) / 2 - 8, k.y + TH_H + 8, k.x + (k.w + w) / 2 + 8, k.y + TH_H + 24, 8, theme_flatshade(C_HILITE), C_HILITE, 0, false);
+    } else if (on) {
+        ui_fill(R(x - 4, k.y - 1, TH_W + 8, TH_H + 8), C_HILITE);
+        ui_fill(R(k.x + (k.w - w) / 2 - 6, k.y + TH_H + 8, w + 12, 16), C_HILITE);
+    }
+    ui_frame(R(x - 1, k.y + 2, TH_W + 2, TH_H + 2), on ? C_WHITE : C_PLAT_DK);
+    if (px)
+        ui_blit(x, k.y + 3, TH_W, TH_H, px, TH_W);
+    else
+        ui_fill(R(x, k.y + 3, TH_W, TH_H), plain);
+    ui_text(k.x + (k.w - w) / 2, k.y + TH_H + 8, t, on ? C_WHITE : C_BLACK);
+}
+
+static int papers_pages(void) { return (npaper + 2 + AP_PAGE - 1) / AP_PAGE; }
+static bool paper_on(int i)             /* 0: the Living Desktop, 1: the pattern, then the pictures */
+{
+    char at[200];
+    if (i < 2 || !appearance_picture()[0])
+        return i == (appearance_living() ? 0 : appearance_picture()[0] ? -1 : 1);
+    ksnprintf(at, sizeof at, "%s/%s", DESKTOP_PICTURES, paper[i - 2].name);
+    return !strcmp(at, appearance_picture());
+}
+
+static void papers_draw(rect_t c)
+{
+    static uint32_t live[TH_W * TH_H], dots[TH_W * TH_H];
+    if (!paper)
+        papers_look();
+    for (int i = ap_page * AP_PAGE; i < MIN(npaper + 2, (ap_page + 1) * AP_PAGE); i++) {
+        rect_t k = ap_paper(c, i % AP_PAGE);
+        if (i < 2)
+            appearance_small(!i, i ? dots : live, TH_W, TH_H);
+        ap_one(k, !i ? "Living Desktop" : i == 1 ? "Pattern" : paper[i - 2].shown, !i ? live : i == 1 ? dots : paper[i - 2].px, C_PLAT_DK, paper_on(i));
+    }
+    if (papers_pages() > 1) {
+        ui_button(ap_turn(c, 0), "<", false);
+        ui_button(ap_turn(c, 1), ">", false);
+    }
+}
+
+static bool papers_click(rect_t c, int x, int y)
+{
+    if (!paper)
+        return false;
+    for (int i = 0; i < 2 && papers_pages() > 1; i++)
+        if (rect_contains(ap_turn(c, i), x, y)) {
+            ap_page = (ap_page + (i ? 1 : papers_pages() - 1)) % papers_pages();
+            return true;
+        }
+    for (int i = ap_page * AP_PAGE; i < MIN(npaper + 2, (ap_page + 1) * AP_PAGE); i++) {
+        if (!rect_contains(ap_paper(c, i % AP_PAGE), x, y))
+            continue;
+        if (paper_on(i))
+            return false;
+        char at[200];
+        const char *msg = "";
+        bool ok;
+        if (i < 2) {
+            ok = panel_set_mode(i ? 0 : 4);
+        } else {
+            paper_path(i - 2, at, sizeof at);
+            ok = appearance_set_picture(at, &msg);
+        }
+        if (!ok && msg[0])
+            ksnprintf(ap_status, sizeof ap_status, "%s", msg);
+        else
+            default_status(ap_status, sizeof ap_status);
+        ap_err = !ok;
+        return true;
+    }
+    return false;
+}
+
+static const struct { const char *label, *why; } ap_option[] = {
+    { "Smooth text", "The edges of letters are softened." },
+    { "Smooth windows", "Windows grow, shrink and roll up as they open and close." },
+    { "Clock and weather on the desktop", "Click the clock for its cities and its town; drag it where you like." },
+};
+static bool ap_option_on(int i) { return !i ? fm_smooth_text : i == 1 ? zoom_smooth() : widget_on(); }
+
 void appearpanel_draw(rect_t r)
 {
     draw_panel_frame(r, "Appearance");
     rect_t c = window_content(r);
-    const uint32_t *views = ap_views();
-    for (int i = 0; i < theme_count(); i++) {
-        const struct theme *t = theme_at(i);
-        rect_t k = ap_card(c, i);
-        bool on = i == theme_index();
-        int x = k.x + (k.w - TH_W) / 2, w = ui_text_width(t->name);
-        bool round = theme_soft();
-        if (on && round) {                  /* a ring round it and a pill behind its name */
-            theme_box(x - 4, k.y - 1, x + TH_W + 4, k.y + TH_H + 7, 5, theme_flatshade(C_HILITE), C_HILITE, 0, false);
-            theme_box(k.x + (k.w - w) / 2 - 8, k.y + TH_H + 9, k.x + (k.w + w) / 2 + 8, k.y + TH_H + 25, 8, theme_flatshade(C_HILITE), C_HILITE, 0, false);
-        } else if (on) {
-            ui_fill(R(x - 4, k.y - 1, TH_W + 8, TH_H + 8), C_HILITE);
-            ui_fill(R(k.x + (k.w - w) / 2 - 6, k.y + TH_H + 9, w + 12, 16), C_HILITE);
+    for (int i = 0; i < AP_LEAVES; i++) {
+        rect_t t = ap_tab(c, i);
+        bool on = i == ap_leaf;
+        int w = ui_text_width(ap_leaf_name[i]);
+        if (theme_soft()) {
+            theme_box(t.x, t.y, t.x + t.w - 4, t.y + t.h, 10, on ? theme_flatshade(C_HILITE) : (struct shade){ 0xffffff, C_PLAT }, on ? C_HILITE : C_PLAT_DK, 0, false);
+        } else {
+            ui_fill(R(t.x, t.y, t.w - 4, t.h), on ? C_HILITE : C_WHITE);
+            ui_frame(R(t.x, t.y, t.w - 4, t.h), C_BLACK);
         }
-        ui_frame(R(x - 1, k.y + 2, TH_W + 2, TH_H + 2), on ? C_WHITE : C_PLAT_DK);
-        if (views)
-            ui_blit(x, k.y + 3, TH_W, TH_H, views + i * TH_W * TH_H, TH_W);
-        else
-            ui_fill(R(x, k.y + 3, TH_W, TH_H), t->hilite);
-        ui_text(k.x + (k.w - w) / 2, k.y + TH_H + 9, t->name, on ? C_WHITE : C_BLACK);
+        ui_text(t.x + (t.w - 4 - w) / 2, t.y + 4, ap_leaf_name[i], on ? C_WHITE : C_BLACK);
     }
-    ui_rule(c.x + 12, ap_foot(c) - 12, c.w - 24);
-    ui_text(c.x + 18, ap_foot(c) + 3, "System font", C_BLACK);
-    ui_popup(ap_font(c), fm_sysfont_name(fm_sysfont_index()));
-    rect_t pc = ap_picture(c);
-    checkbox(pc.x, pc.y, "Theme sets the desktop picture", ap_follow);
-    rect_t sm = ap_smooth(c);
-    checkbox(sm.x, sm.y, "Smooth text", fm_smooth_text);
     if (!ap_status[0])
         default_status(ap_status, sizeof ap_status);
     panel_status(c, ap_status, ap_err);
+    if (ap_leaf == AP_PICTURES) {
+        papers_draw(c);
+        return;
+    }
+    if (ap_leaf == AP_REST) {
+        ui_text(c.x + 150 - 12 - ui_text_width("System font"), ap_font(c).y + 3, "System font", C_BLACK);
+        ui_popup(ap_font(c), fm_sysfont_name(fm_sysfont_index()));
+        for (int i = 0; i < (int)ARRAY_SIZE(ap_option); i++) {
+            rect_t k = ap_check(c, i);
+            checkbox(k.x, k.y, ap_option[i].label, ap_option_on(i));
+            ui_text(k.x + 18, k.y + 18, ap_option[i].why, C_SHADOW);
+        }
+        return;
+    }
+    const uint32_t *views = ap_views();
+    for (int i = 0; i < theme_count(); i++)
+        ap_one(ap_card(c, i), theme_at(i)->name, views ? views + i * TH_W * TH_H : NULL, theme_at(i)->hilite, i == theme_index());
+    ui_rule(c.x + 12, ap_foot(c) - 10, c.w - 24);
+    rect_t pc = ap_picture(c);
+    checkbox(pc.x, pc.y, "Theme sets the desktop picture", ap_follow);
 }
 
-rect_t appearpanel_font_rect(rect_t r) { return ap_font(window_content(r)); }
+rect_t appearpanel_font_rect(rect_t r) { return ap_leaf == AP_REST ? ap_font(window_content(r)) : R(0, 0, 0, 0); }
 
 /* Theme i (also from the Control Strip, 0.72); everything needs redrawing after. */
 void appearpanel_choose(int i)
@@ -719,6 +936,33 @@ void appearpanel_font(int i)
 bool appearpanel_click(rect_t r, int x, int y)
 {
     rect_t c = window_content(r);
+    for (int i = 0; i < AP_LEAVES; i++)
+        if (rect_contains(ap_tab(c, i), x, y)) {
+            if (i == AP_PICTURES)
+                papers_look();
+            bool other = i != ap_leaf;
+            ap_leaf = i;
+            return other;
+        }
+    if (ap_leaf == AP_PICTURES)
+        return papers_click(c, x, y);
+    if (ap_leaf == AP_REST) {
+        for (int i = 0; i < (int)ARRAY_SIZE(ap_option); i++) {
+            if (!rect_contains(ap_check(c, i), x, y))
+                continue;
+            if (!i) {
+                fm_smooth_text = !fm_smooth_text;
+                settings_set("appearance.smooth", fm_smooth_text ? "on" : "off");
+            } else if (i == 1) {
+                zoom_set_smooth(!zoom_smooth());
+            } else {
+                widget_set_on(!widget_on());
+            }
+            note_saved(ap_status, sizeof ap_status, &ap_err);
+            return true;
+        }
+        return false;
+    }
     for (int i = 0; i < theme_count(); i++)
         if (rect_contains(ap_card(c, i), x, y)) {
             if (i == theme_index())
@@ -734,27 +978,25 @@ bool appearpanel_click(rect_t r, int x, int y)
         note_saved(ap_status, sizeof ap_status, &ap_err);
         return true;
     }
-    if (rect_contains(ap_smooth(c), x, y)) {
-        fm_smooth_text = !fm_smooth_text;
-        settings_set("appearance.smooth", fm_smooth_text ? "on" : "off");
-        note_saved(ap_status, sizeof ap_status, &ap_err);
-        return true;
-    }
     return false;
 }
 
 /* ---- Sound ----------------------------------------------------------------- */
 #define SN_MAX 16
 #define SN_ROW 18
+#define SN_ROWS 12
 static char sn_names[SN_MAX][32];
 static int sn_n;
 static char sn_status[96];
 static bool sn_err;
 
-static rect_t sn_list(rect_t c) { return R(c.x + 20, c.y + 32, 170, SN_ROW * 8 + 4); }
+static rect_t sn_list(rect_t c) { return R(c.x + 20, c.y + 32, 170, SN_ROW * SN_ROWS + 4); }
 static rect_t sn_slider(rect_t c, int i) { return R(c.x + 226, c.y + 50 + i * 56, c.w - 270, 15); }
 static rect_t sn_check(rect_t c) { return R(c.x + 220, c.y + 150, 220, 18); }
 static rect_t sn_ui_check(rect_t c) { return R(c.x + 220, c.y + 172, 240, 18); }
+static rect_t sn_start_check(rect_t c) { return R(c.x + 220, c.y + 194, 240, 18); }
+static bool chime(void) { return strcmp(settings_get("sound.startup", "on"), "off") != 0; }
+void soundpanel_chime(void) { if (chime()) snd_ui(SND_UI_START); }
 
 static int vol_pct(int32_t level) { return (int)((level & 0xffff) * 100 / 0x100); }
 static int32_t pct_vol(int p) { uint32_t v = (uint32_t)(p * 0x100 / 100); return (int32_t)(v << 16 | v); }
@@ -829,7 +1071,7 @@ void soundpanel_draw(rect_t r)
     rect_t l = sn_list(c);
     ui_fill(l, C_WHITE);
     ui_frame(l, C_LINE);
-    for (int i = 0; i < sn_n && i < 8; i++) {
+    for (int i = 0; i < sn_n && i < SN_ROWS; i++) {
         rect_t row = R(l.x + 2, l.y + 2 + i * SN_ROW, l.w - 4, SN_ROW);
         bool on = !strcmp(sn_names[i], snd_alert_name());
         if (on)
@@ -854,10 +1096,12 @@ void soundpanel_draw(rect_t r)
     checkbox(k.x, k.y, "Play alert sounds", st != 0);
     rect_t u = sn_ui_check(c);
     checkbox(u.x, u.y, "Play interface sounds", snd_ui_sounds());
+    rect_t a = sn_start_check(c);
+    checkbox(a.x, a.y, "Play a chime at start-up", chime());
     char out[96];
     ksnprintf(out, sizeof out, "Sound output: %s", bluetooth_plays() ? "Bluetooth headphones or speaker" : audio_status);
-    ui_text_clipped(c.x + 20, c.y + 196, out, c.w - 40, C_SHADOW);
-    ui_text_clipped(c.x + 20, c.y + 214, "Click a sound to hear it. Without sound, an alert flashes the menu bar.",
+    ui_text_clipped(c.x + 20, c.y + 262, out, c.w - 40, C_SHADOW);
+    ui_text_clipped(c.x + 20, c.y + 280, "Click a sound to hear it. Without sound, an alert flashes the menu bar.",
                     c.w - 40, C_SHADOW);
     if (!sn_status[0])
         default_status(sn_status, sizeof sn_status);
@@ -896,6 +1140,12 @@ bool soundpanel_click(rect_t r, int x, int y)
         SndGetSysBeepState(&st);
         SndSetSysBeepState(!st);
         save_volumes();
+        return true;
+    }
+    if (rect_contains(sn_start_check(c), x, y)) {
+        settings_set("sound.startup", chime() ? "off" : "on");
+        note_saved(sn_status, sizeof sn_status, &sn_err);
+        soundpanel_chime();
         return true;
     }
     if (rect_contains(sn_ui_check(c), x, y)) {

@@ -74,6 +74,7 @@
 #include "ui/screenshot.h"
 #include "ui/pet.h"
 #include "ui/eyes.h"
+#include "ui/widget.h"
 #include "ui/christmas.h"
 #include "toolbox/speak.h"
 #include "toolbox/nfsys.h"
@@ -123,9 +124,9 @@ enum { I_NEW_FOLDER = 1, I_OPEN = 2, I_OPEN_VOLUME = 3, I_GET_INFO = 5, I_DUPLIC
        I_FIND = 9, I_FIND_AGAIN = 10, I_MOVE_TO_BIN = 12, I_PUT_AWAY = 13, I_CLOSE = 15 };
 enum { I_AS_ICONS = 1, I_AS_LIST = 2, I_BY_NAME = 4, I_BY_KIND = 7, I_CLEAN_UP = 9, I_PEEK = 10 };
 enum { I_UNDO = 1, I_CUT = 3, I_COPY = 4, I_PASTE = 5, I_SELECT_ALL = 7 };
-enum { I_EMPTY_BIN = 1, I_EJECT = 2, I_PET = 4, I_FISH = 5, I_EYES = 6, I_XMAS = 7,
-       I_SLEEP = 9, I_RESTART = 10, I_SHUTDOWN = 11,
-       I_CPU = 13, I_MEMTEST = 14, I_PDEMO = 15, I_QDDEMO = 16 };       /* only with Option held (special_extras) */
+enum { I_EMPTY_BIN = 1, I_EJECT = 2, I_PET = 4, I_FISH = 5, I_EYES = 6, I_XMAS = 7, I_CLOCK = 8,
+       I_SLEEP = 10, I_RESTART = 11, I_SHUTDOWN = 12,
+       I_CPU = 14, I_MEMTEST = 15, I_PDEMO = 16, I_QDDEMO = 17 };       /* only with Option held (special_extras) */
 /* dialogs and alerts (tools/mkrom.py: FINDER_ID, in the system's range of IDs) */
 enum { ALRT_RESTART = FINDER_ID, ALRT_SHUTDOWN = FINDER_ID + 1, ALRT_ERROR = FINDER_ID + 2, ALRT_NOTIFY = FINDER_ID + 5, ALRT_SHORT = FINDER_ID + 6,
        DLOG_NEW_FOLDER = FINDER_ID, DLOG_FIND = FINDER_ID + 1, DLOG_WEATHER = FINDER_ID + 2, DLOG_RATE = FINDER_ID + 3 };
@@ -1432,6 +1433,7 @@ static void draw_icon32(int i, const struct icon32 *ic, const char *label)
 static void draw_desktop(void)
 {
     appearance_draw(R(0, MENU_H, screen.w, screen.h - MENU_H));
+    widget_draw();
     const char *vn = storage_volume_name();
     draw_rom_icon(SEL_SD, IC_SD_CARD, &sdcard_pm, vn ? vn : (storage.state == STORAGE_PROBING ? "SD Card" : "No Card"));
     for (int i = SEL_VOL; i < desk_icons(); i++)
@@ -2272,6 +2274,7 @@ static void adjust_menus(void)
     if (sp) {
         CheckItem(sp, I_PET, pet_on());
         CheckItem(sp, I_EYES, eyes_on());
+        CheckItem(sp, I_CLOCK, widget_on());
         CheckItem(sp, I_XMAS, christmas_on());
     }
     MenuHandle v = GetMenuHandle(MENU_VIEW);
@@ -2341,6 +2344,19 @@ static void toggle_eyes(void)
     eyes_set_on(!eyes_on());
     mm_hooks.right_margin = (int16_t)(136 + (eyes_on() ? EYES_W : 0));
     DrawMenuBar();
+}
+
+/* The clock on the desktop (1.8; src/ui/widget.c): r is where it was, too. */
+static void repaint_widget(rect_t was)
+{
+    rect_t r = widget_rect();
+    RgnHandle a = NewRgn(), b = NewRgn();
+    SetRectRgn(a, (int16_t)was.x, (int16_t)was.y, (int16_t)(was.x + was.w), (int16_t)(was.y + was.h));
+    SetRectRgn(b, (int16_t)r.x, (int16_t)r.y, (int16_t)(r.x + r.w), (int16_t)(r.y + r.h));
+    UnionRgn(a, b, a);
+    PaintOne(0, a);
+    DisposeRgn(b);
+    DisposeRgn(a);
 }
 
 /* File > Get Info: the item selected, in the window or on the desktop; else
@@ -2540,6 +2556,12 @@ static void do_command(int32_t choice)
         case I_PET:      pet_set_on(!pet_on()); break;
         case I_FISH:     pet_feed(); break;
         case I_EYES:     toggle_eyes(); break;
+        case I_CLOCK: {
+            rect_t was = widget_rect();
+            widget_set_on(!widget_on());
+            repaint_widget(was);
+            break;
+        }
         case I_XMAS:     christmas_set_on(!christmas_on()); break;
         case I_SLEEP:
             HiliteMenu(0);
@@ -3955,6 +3977,54 @@ static void desk_marquee(Point start, bool extend)
     SetPort(save);
 }
 
+/* Dragged, the clock moves; clicked, it has a menu. */
+static void widget_click(Point start)
+{
+    rect_t r = widget_rect();
+    EventRecord e;
+    bool moved = false;
+    while (StillDown()) {
+        Point q = em_mouse();
+        if (moved || ABS(q.h - start.h) > 3 || ABS(q.v - start.v) > 3) {
+            rect_t was = widget_rect();
+            moved = true;
+            widget_move(r.x + q.h - start.h, r.y + q.v - start.v);
+            if (widget_rect().x != was.x || widget_rect().y != was.y)
+                repaint_widget(was);
+        }
+        WaitNextEvent(0, &e, 1, 0);
+    }
+    if (moved) {
+        widget_save();
+        return;
+    }
+    static char names[40][32];
+    const char *items[48];
+    int zones = MIN(zone_count(), 40), n = 0;
+    items[n++] = "Weather\xC9";
+    items[n++] = "Hide the Clock";
+    items[n++] = NULL;
+    for (int i = 0; i < zones; i++) {           /* (a menu's words are Mac Roman, and so are these) */
+        const char *z = zone_name(i);
+        int k = 0;
+        for (; z[k] && z[k] != ',' && k < 31; k++)
+            names[i][k] = z[k];
+        names[i][k] = 0;
+        items[n++] = names[i];
+    }
+    MenuHandle m = pop_menu(items, n, 0);
+    for (int i = 0; i < zones; i++)
+        CheckItem(m, (int16_t)(i + 4), widget_city(i));
+    int got = (int16_t)(PopUpMenuSelect(m, start.v, start.h, 0) & 0xffff);
+    if (got == 1)
+        ask_weather();
+    else if (got == 2)
+        widget_set_on(false);
+    else if (got >= 4)
+        widget_toggle_city(got - 4);
+    repaint_widget(r);
+}
+
 static void desk_click(const EventRecord *e)
 {
     desk_clicked = true;
@@ -3997,6 +4067,10 @@ static void desk_click(const EventRecord *e)
     } else if (hit != icon_sel || !shift) {
         desk_select(hit);
         repaint_icons();
+    }
+    if (hit == SEL_NONE && !shift && rect_contains(widget_rect(), e->where.h, e->where.v)) {
+        widget_click(e->where);
+        return;
     }
     if (hit == SEL_NONE) {
         desk_marquee(e->where, shift);
@@ -4361,7 +4435,7 @@ static const char *const win_help[WIN_LAST + 1] = {
     [WIN_DESKSET] = "Desktop Settings: choose the desktop picture and how it fills the screen.",
     [WIN_KEYBOARD] = "Keyboard: choose the keyboard layout and how fast keys repeat.",
     [WIN_DATETIME] = "Date & Time: your time zone, the clock set over the internet or by hand, and a 12- or 24-hour clock.",
-    [WIN_APPEARANCE] = "Appearance: choose a theme and a system font for the desktop, the menus and the windows.",
+    [WIN_APPEARANCE] = "Appearance: choose a theme, a desktop picture, and how text and windows look.",
     [WIN_SOUND] = "Sound: choose the alert sound and the volume.",
     [WIN_NETWORK] = "Network: how this computer connects to a network.",
     [WIN_SHARING] = "Sharing: let other computers and phones in the house fetch and send files with a web browser.",
@@ -4533,6 +4607,10 @@ static void idle(void)
         proc_request_open(post);
     if (!mm_bar_hidden())
         eyes_idle();
+    if (wins[WIN_APPEARANCE] && wm_is_visible(wins[WIN_APPEARANCE]) && !IsWindowCollapsed(wins[WIN_APPEARANCE]) && appearpanel_idle())
+        refresh(WIN_APPEARANCE);
+    if (!mm_bar_hidden() && widget_idle())
+        repaint_widget(widget_rect());
     if (shot_at && timer_us() >= shot_at) {
         shot_at = 0;
         shot_screen();
@@ -4844,6 +4922,7 @@ void desktop_thread(void *arg)
     mac68k_hooks.finder_hilite = finder_hilite;
     kprintf("Desktop ready (thread on core %d). Mouse, or serial keys: wasd/arrows move, space click, h press/release, ` typing, ? help.\n",
             this_cpu()->id);
+    soundpanel_chime();
     for (;;) {
         /* Sleep until an event, the next clock second, or (while the demo
          * runs) the next progress update. */

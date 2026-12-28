@@ -36,6 +36,8 @@ the game is in front:
 | Game | |
 | --- | --- |
 | Edwin's Night Out | stick or pad to run, A to jump, X or B to pounce, Start to pause |
+| New Balls Please | stick to run and to aim; A drives (and serves), B slices, Y lobs, Start waits. A second controller is the second player |
+| Slime and Punishment | stick to crawl and aim; hold A or a trigger for more puff, B hops, Y hops backwards, X opens the bag, left bumper is the next snail, right bumper the fuse |
 | Skirting Board Grand Prix | stick to steer; right trigger or X goes, left trigger or B brakes, A uses the parcel. A second controller is the second player |
 | Night Fair | bumpers or triggers for the flippers, A for the plunger, X and Y to nudge, Start to begin |
 | Paper Wings | stick to fly, A Space, Start Return, Back to pause |

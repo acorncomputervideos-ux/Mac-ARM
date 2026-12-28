@@ -343,6 +343,7 @@ static void game_draw(void)
     switch (ui.screen) {
     case U_TITLE:
         blit(P_LOGO, (SW - pic_of(P_LOGO).w) / 2, 62 + gl_sin((int)ui.t) * 2 / 4096, false, 0, 0);
+        box(0, 190, SW, 42, 0x181440, 120);
         if (ui.t / 32 % 4)
             write_mid(SW / 2, 196, "Press Space", 0xffffff);
         write_mid(SW / 2, 214, "Tennis for one or two, and a cat", 0xffe8a0);

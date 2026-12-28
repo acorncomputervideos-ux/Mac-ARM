@@ -664,6 +664,36 @@ four regulars, the board and the die) for a screen of 384 x 240, which `table.h`
 draws on with `apps/common/small.h`; `tests/host/test_quiznight.c`
 plays 240 games between the computer's players and then presses anything at all.
 
+## Slime and Punishment (1.8.1)
+
+**Slime and Punishment** (`apps/slime`) is a game of turns: two to four teams of
+snails, each a person or the computer (easy, clever or crafty), lob things at one
+another over ground that falls to bits. Five places, fourteen weapons, wind, water
+that nobody survives, parcels that fall from the sky, and a gravestone for each of the fallen.
+
+`snails.h` has the rules: the ground is a picture of what is solid, and everything
+moves in whole numbers, so that a game can be played again from its seed. It draws
+nothing and needs no window. The computer's snails try shots on the real rules, a
+few each step, and then miss on purpose, by as much as their cleverness allows.
+`game.h` draws it on 384 x 240, `art.py` paints it dot by dot, `music.py` has three
+tunes. `tests/host/test_slime.c` plays whole matches and presses anything at all.
+
+## New Balls Please (1.8.1)
+
+**New Balls Please** (`apps/tennis`) is tennis for two people, or for one and the
+computer (four strengths), or a cup of seven matches with Edwin in the last. Eight
+players, each good at something else, and five courts on which the ball bounces
+differently. The scoring is the real thing: deuce, tie-breaks, lets, double faults.
+
+Run to the ring, where the ball will come down, and swing as it gets there: early
+goes one way, late the other, and the direction held adds to it. The first player
+has the arrows, Space, / and . and the second W A S D, F, G and H. The rules
+(`tennis.h`) work in whole 256ths of a centimetre; a sliced ball
+stays low, and the net sometimes lets one over. The crowd's heads follow the ball,
+and there is no music during play. `tests/host/test_tennis.c` checks the scoring
+point by point, plays the computer's players against one another, and looks at how
+often each sort of point comes up.
+
 ## Skirting Board Grand Prix (1.5)
 
 **Skirting Board Grand Prix** (`apps/skirting`) races six of eight very small

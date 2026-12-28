@@ -1,4 +1,7 @@
-A clock on the desktop with the weather and the time in three cities. Click it to choose them, drag it anywhere
+Slime and Punishment: teams of snails, a garden that falls to bits and fourteen dreadful weapons. For two to four, or against the computer
+New Balls Please: tennis for one or two, eight players, five courts and the Strawberry Cup. Edwin plays, and plays well
+Both work with game controllers, one each for two at tennis
+From 1.8: A clock on the desktop with the weather and the time in three cities. Click it to choose them, drag it anywhere
 Appearance has everything about looks in one window: themes, small pictures of all the desktop pictures, fonts and more
 Windows open, close and roll up smoothly, and the Bin leaps for joy when it is emptied
 Find shows a list of all it found, to open or to show in its folder

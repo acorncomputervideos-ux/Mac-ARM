@@ -66,6 +66,7 @@ WindowPtr FrontWindow(void);
 WindowPtr GetNextWindow(WindowPtr w);
 WindowPtr wm_first_window(void);            /* the window list, visible or not */
 WindowPtr wm_next_window(WindowPtr w);      /* ... in it, every application's */
+WindowPtr wm_front_window(void);            /* the highlighted one, whoever's it is */
 WindowPtr wm_my_first_window(void);         /* the asking application's first window */
 void wm_relink(void);                       /* windows changed owner: redo their nextWindow */
 int16_t FindWindow(Point p, WindowPtr *w);
@@ -114,6 +115,8 @@ RgnHandle GetGrayRgn(void);
 void GetWMgrPort(GrafPtr *p);
 
 /* ---- native ---- */
+enum wm_going { WM_HIDE, WM_FOLD, WM_UNFOLD };
+bool wm_doc_like(WindowPtr w);           /* a document's window, with a title bar */
 struct wm_hooks {
     /* Paint part of the desktop (global coordinates, already clipped to
      * what is visible): the shell's desktop picture and icons. */
@@ -124,7 +127,10 @@ struct wm_hooks {
     void (*closed)(WindowPtr w);
     bool (*mine)(WindowPtr w);
     /* A window is about to appear with this frame (global coordinates). */
-    void (*showing)(const Rect *frame);
+    void (*showing)(WindowPtr w, const Rect *frame);
+    /* A visible window is about to go, or to be rolled up or down
+     * (after: it has been), for a picture of it on its way (1.8). */
+    void (*going)(WindowPtr w, enum wm_going what, bool after);
     int (*owner)(WindowPtr w);              /* its application, to link each one's windows */
     /* Windows may have moved, come or gone. Set: soft shadows are drawn by
      * the one who set it, and windows have none of their own (1.3). */

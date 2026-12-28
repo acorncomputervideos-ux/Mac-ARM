@@ -1366,12 +1366,15 @@ static const struct icon32 *usb_icon(void)
     return u ? u : disk_icon();
 }
 
+static bool bin_away;                           /* its picture is in the air (bounce_bin) */
 static void draw_rom_icon(int i, int16_t id, const struct pixmap *fallback, const char *label)
 {
     static struct icon32 *cache[3];
     int k = id == IC_SD_CARD ? 0 : id == IC_BIN_EMPTY ? 1 : 2;
     const struct icon32 *ic = rom_icon(id, &cache[k]);
-    if (ic)
+    if (i == SEL_BIN && bin_away)
+        draw_icon32(i, NULL, label);
+    else if (ic)
         draw_icon32(i, ic, label);
     else
         draw_icon(i, fallback, label);
@@ -2141,6 +2144,52 @@ static void with_files_port(void (*fn)(bool), bool arg)
     SetPort(save);
 }
 
+/* Emptied, the Bin jumps for joy (1.8): it squats, leaps, and lands on a
+ * squashed foot, twice and a little. Only its picture moves, over the rest;
+ * its name stays. Not if a window lies over it. */
+static void bounce_bin(void)
+{
+    enum { ROOM = 56, W = 44, H = ICON_SIZE + ROOM, TIME = 1010000 };
+    static uint32_t px[W * H];
+    static struct icon32 *cache;
+    const struct icon32 *ic = rom_icon(IC_BIN_EMPTY, &cache);
+    rect_t r = icon_rect(SEL_BIN);
+    if (!ic || !zoom_smooth() || FindWindow((Point){ (int16_t)(r.y + 16), (int16_t)(r.x + r.w / 2) }, &(WindowPtr){ 0 }) != inDesk)
+        return;
+    bin_away = true;
+    repaint_icons();
+    uint64_t t0 = timer_us();
+    for (int t; (t = (int)((timer_us() - t0) / (uint64_t)zoom_slow())) < TIME; ) {
+        /* each hop: how long (ms) and how high */
+        static const struct { int ms, up; } hop[] = { { 110, 0 }, { 440, 46 }, { 300, 18 }, { 160, 5 } };
+        int ms = t / 1000, k = 0, up = 0, fat = 0;      /* fat: 1/64 wider and lower */
+        while (k < 4 && ms >= hop[k].ms)
+            ms -= hop[k++].ms;
+        if (!k) {
+            fat = 14 * ms / hop[0].ms;                  /* squatting */
+        } else if (k < 4) {
+            int n = hop[k].ms, x = 2 * ms - n;
+            up = hop[k].up - hop[k].up * x / n * x / n;
+            fat = up < 6 ? (6 - up) * hop[k].up / 26 : -MIN(up / 8, 5);
+        }
+        int w = 32 * (64 + fat) / 64, h = 32 * (64 - fat) / 64;
+        memset(px, 0, sizeof px);
+        for (int y = 0; y < h; y++)
+            for (int x = 0; x < w; x++) {
+                uint32_t c = ic->px[y * 32 / h * ICON_SIZE + x * 32 / w];
+                int yy = H - up - h + y, xx = (W - w) / 2 + x;
+                if (c != ICON_CLEAR && yy >= 0 && yy < H && xx >= 0 && xx < W)
+                    px[yy * W + xx] = (255 - (c >> 24)) << 24 | (c & 0xffffff);
+            }
+        gfx_fly_set(px, R(r.x + r.w / 2 - W / 2, r.y - ROOM, W, H));
+        gfx_present();
+        delay_us(12000);
+    }
+    gfx_fly_set(NULL, R(0, 0, 0, 0));
+    bin_away = false;
+    repaint_icons();
+}
+
 /* Special > Empty Bin: ask, then delete what is in the Bins. */
 static void empty_bin(void)
 {
@@ -2166,7 +2215,11 @@ static void empty_bin(void)
     if (wins[WIN_FILES]) {
         sync_controls(WIN_FILES);
         refresh(WIN_FILES);
+        if (wm_is_visible(wins[WIN_FILES]))
+            do_update(wins[WIN_FILES]);         /* what the alert covered, before anything jumps */
     }
+    if (!r)
+        bounce_bin();
 }
 
 static void adjust_menus(void)

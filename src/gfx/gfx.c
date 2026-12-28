@@ -184,10 +184,11 @@ void gfx_cursor_show(bool on)
 static rect_t cursor_rect(void) { return busy.on ? R(cur_x - busy.hx, cur_y - busy.hy, busy.w, busy.h) : R(cur_x - cur_hx, cur_y - cur_hy, cur_w, cur_h); }
 
 /* Overlays above the windows and under the pointer: like the pointer,
- * never in the back buffer. In drawing order: the desktop pet (0.80), an
+ * never in the back buffer. In drawing order: what is flying about (1.8:
+ * src/ui/zoom.c keeps its pixels), the desktop pet (0.80), an
  * open menu (0.994; its pixels are kept by src/ui/menulayer.c), then help
  * balloons (0.72). */
-enum { OV_PET, OV_MENU, OV_BALLOON, NOV };
+enum { OV_FLY, OV_PET, OV_MENU, OV_BALLOON, NOV };
 #define OV_MAXW 420
 #define OV_MAXH 220
 #define PET_MAXW 80
@@ -195,6 +196,7 @@ enum { OV_PET, OV_MENU, OV_BALLOON, NOV };
 static uint32_t ov_px[OV_MAXW * OV_MAXH];      /* 0xffRRGGBB opaque, 0 transparent */
 static uint32_t pet_px[PET_MAXW * PET_MAXH];
 static struct overlay { uint32_t *px; int maxw, maxh; rect_t r, drawn; bool changed; } overlays[NOV] = {
+    { NULL, 0, 0, { 0, 0, 0, 0 }, { 0, 0, 0, 0 }, false },
     { pet_px, PET_MAXW, PET_MAXH, { 0, 0, 0, 0 }, { 0, 0, 0, 0 }, false },
     { NULL, 0, 0, { 0, 0, 0, 0 }, { 0, 0, 0, 0 }, false },
     { ov_px, OV_MAXW, OV_MAXH, { 0, 0, 0, 0 }, { 0, 0, 0, 0 }, false },
@@ -218,9 +220,8 @@ static void overlay_set(struct overlay *o, const uint32_t *px, int w, int h, int
 
 void gfx_overlay_set(const uint32_t *px, int w, int h, int x, int y) { overlay_set(&overlays[OV_BALLOON], px, w, h, x, y); }
 void gfx_pet_set(const uint32_t *px, int w, int h, int x, int y) { overlay_set(&overlays[OV_PET], px, w, h, x, y); }
-void gfx_menu_set(uint32_t *px, rect_t r)
+static void borrowed_set(struct overlay *o, uint32_t *px, rect_t r)
 {
-    struct overlay *o = &overlays[OV_MENU];
     if (!px) {
         overlay_set(o, NULL, 0, 0, 0, 0);
         return;
@@ -228,6 +229,8 @@ void gfx_menu_set(uint32_t *px, rect_t r)
     o->px = px, o->maxw = r.w, o->maxh = r.h, o->r = r;
     o->changed = true;
 }
+void gfx_menu_set(uint32_t *px, rect_t r) { borrowed_set(&overlays[OV_MENU], px, r); }
+void gfx_fly_set(uint32_t *px, rect_t r) { borrowed_set(&overlays[OV_FLY], px, r); }
 
 /* ---- soft shadows and see-through pixels (1.3) ---- */
 static const uint8_t *sh_map;

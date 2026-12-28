@@ -379,6 +379,8 @@ static WindowPtr front_of_all(void)
     return 0;
 }
 
+WindowPtr wm_front_window(void) { return front_of_all(); }
+
 /* FrontWindow: the asking process's front window. Each application sees
  * only its own windows, as each had its own layer on Mac OS; an
  * application that closes windows until FrontWindow is NULL must not
@@ -1057,7 +1059,7 @@ void ShowWindow(WindowPtr w)
     if (wm_hooks.showing) {
         Rect f;
         GetRegionBounds(rgn_of(w, wStrucRgn), &f);
-        wm_hooks.showing(&f);
+        wm_hooks.showing(w, &f);
     }
     calc_all_vis();
     if (front_of_all() == w)
@@ -1070,6 +1072,8 @@ void HideWindow(WindowPtr w)
 {
     if (!w || !is_visible(w))
         return;
+    if (wm_hooks.going)
+        wm_hooks.going(w, WM_HIDE, false);
     RgnHandle was = visible_area(w);
     SectRgn(was, rgn_of(w, wStrucRgn), was);
     wr8(w + wVisible, 0);
@@ -1078,6 +1082,8 @@ void HideWindow(WindowPtr w)
     SetEmptyRgn(rgn_of(w, wUpdateRgn));
     DisposeRgn(was);
     update_front();
+    if (wm_hooks.going)
+        wm_hooks.going(w, WM_HIDE, true);
 }
 
 void ShowHide(WindowPtr w, bool show) { if (show) ShowWindow(w); else HideWindow(w); }
@@ -1332,11 +1338,19 @@ static void do_collapse(WindowPtr w, int on, int unused)
         wr16(d + WS_FLAGS, (uint16_t)(on ? rd16(d + WS_FLAGS) | WF_COLLAPSED : rd16(d + WS_FLAGS) & ~WF_COLLAPSED));
 }
 
+bool wm_doc_like(WindowPtr w) { return doc_like(proc_of(w)); }
+
 void CollapseWindow(WindowPtr w, bool collapse)
 {
     if (!doc_like(proc_of(w)) || IsWindowCollapsed(w) == collapse)
         return;
+    enum wm_going what = collapse ? WM_FOLD : WM_UNFOLD;
+    bool tell = wm_hooks.going && is_visible(w);
+    if (tell)
+        wm_hooks.going(w, what, false);
     reshape(w, do_collapse, collapse, 0, true);
+    if (tell)
+        wm_hooks.going(w, what, true);
 }
 
 void ZoomWindow(WindowPtr w, int16_t part, bool front)

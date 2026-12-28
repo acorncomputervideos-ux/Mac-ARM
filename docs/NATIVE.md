@@ -664,6 +664,22 @@ four regulars, the board and the die) for a screen of 384 x 240, which `table.h`
 draws on with `apps/common/small.h`; `tests/host/test_quiznight.c`
 plays 240 games between the computer's players and then presses anything at all.
 
+## Engaged Tone
+
+**Engaged Tone** (`apps/engaged`) pretends to dial up the internet of 1997. Nothing in
+it is real and it never touches the network: PigeonNet, its pages and the people in
+its chat room are all in the program, and so is every word they say.
+
+`line.h` is the telephone line: the tone, the dialling, engaged or not (always, the
+first time), the screeching, the meter, and somebody downstairs who picks up the phone.
+`pages.h` is the internet, a dozen pages in a small language of one letter a line.
+`web.h` draws the desk, the browser and the bill on 384 x 240; pages arrive by the byte
+at the modem's speed, and pictures in four passes, first in lumps. The noises are made
+from their proper frequencies in `resources.py`; the number is one of those kept for
+films and plays, and the addresses all end in .example. `tests/host/test_engaged.c`
+follows every link, loads every page at two speeds, checks the bill, and then presses
+anything at all.
+
 ## Slime and Punishment (1.8.1)
 
 **Slime and Punishment** (`apps/slime`) is a game of turns: two to four teams of

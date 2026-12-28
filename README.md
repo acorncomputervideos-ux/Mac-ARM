@@ -253,6 +253,9 @@ the SD card. There is no Linux underneath, and it is not SheepShaver.
 > grows with it. Command-F, or the new Window menu, gives a game the whole
 > screen ([docs/NATIVE.md](docs/NATIVE.md)).
 >
+> New in Corner Shop: **Engaged Tone**, the internet of 1997 by telephone. A modem that
+> screeches, pages that take their time, a phone bill, and all of it pretend.
+>
 > New in 1.8.1 and in Corner Shop: **Slime and Punishment**, snails taking turns to blow
 > holes in a garden and in each other, for two to four teams; and **New Balls Please**,
 > tennis for one or two on five courts, with a cat to beat. Both work with controllers.

@@ -28,11 +28,11 @@ def questions():
         elif line and not line.startswith(";"):
             p = line.split("|")
             ask = re.sub(r"\W", "", p[0].lower())
-            if len(p) != 5 or not all(p) or len(set(p[1:])) != 4 or ask in seen or len(p[0]) > 78 or max(map(len, p[1:])) > 25:
+            if len(p) != 5 or not all(p) or len(set(p[1:])) != 4 or ask in seen or len(p[0]) > 88 or max(map(len, p[1:])) > 25:
                 raise SystemExit("questions.txt, line %d: %s" % (n, line))
             seen.add(ask)
             count[-1] += 1
-    if len(count) != 6 or min(count) < 40 or max(count) > 224:
+    if len(count) != 6 or min(count) < 40 or max(count) > 256:
         raise SystemExit("questions.txt: %s" % count)
     return text.encode("ascii")
 
@@ -60,7 +60,7 @@ def buzzer(t):
 def resources(rf, r):
     C, E, G, C2, E2, G2 = 523.25, 659.25, 783.99, 1046.5, 1318.5, 1568.0
     appres.standard(rf, r, NAME, CREATOR, "2.0",
-                    "General knowledge round a board in a pub, for two to four of you at one computer. Any chair can have a computer's player in it. Over eleven hundred questions.",
+                    "A quiz round a board in a pub, with nearly 1,400 questions, for two to four of you or the computer's players.",
                     [("Game", ["Change Players/N", "Begin Again/R", "-", "How to Play\u2026", "Shuffle All the Questions", "-", "Quit/Q"]),
                      ("Edit", ["(Undo/Z", "-", "(Cut/X", "(Copy/C", "(Paste/V"]),
                      ("Options", ["Sounds"])],

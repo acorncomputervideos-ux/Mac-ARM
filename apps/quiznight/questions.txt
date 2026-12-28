@@ -178,6 +178,49 @@ What is a narrow strip of land joining two larger ones called?|An isthmus|An est
 Which country is home to Transylvania?|Romania|Hungary|Bulgaria|Serbia
 Which country was once called Siam?|Thailand|Myanmar|Sri Lanka|Malaysia
 Which country was once called Persia?|Iran|Iraq|Turkey|Syria
+Ouagadougou is the capital of which country?|Burkina Faso|Mali|Niger|Chad
+The Strait of Messina separates Sicily from which landmass?|Mainland Italy|Sardinia|Corsica|Malta
+Which river flows through Tbilisi?|The Kura|The Aras|The Rioni|The Terek
+Bishkek is the capital of which country?|Kyrgyzstan|Kazakhstan|Tajikistan|Uzbekistan
+Mount Elbrus stands in which mountain range?|The Caucasus|The Urals|The Altai|The Tien Shan
+Paramaribo is the capital of which country?|Suriname|Guyana|Ecuador|Bolivia
+Praia is the capital of which island country?|Cape Verde|Sao Tome and Principe|Mauritius|The Comoros
+The Irrawaddy is the chief river of which country?|Myanmar|Thailand|Vietnam|Cambodia
+Which strait separates Sakhalin from mainland Russia?|The Strait of Tartary|La Perouse Strait|The Bering Strait|The Korea Strait
+Thimphu is the capital of which country?|Bhutan|Nepal|Bangladesh|Sri Lanka
+Which sea lies west of the Kamchatka Peninsula?|The Sea of Okhotsk|The Bering Sea|The Sea of Japan|The Chukchi Sea
+What is the main island of the St Kilda archipelago?|Hirta|Soay|Boreray|Mingulay
+Which river flows through Durham?|The Wear|The Tyne|The Tees|The Coquet
+Lundy lies in which body of water?|The Bristol Channel|The English Channel|The Irish Sea|St George's Channel
+The island of Socotra belongs to which country?|Yemen|Oman|Somalia|Eritrea
+Which river joins the Amazon at Manaus?|The Rio Negro|The Madeira|The Tapajos|The Xingu
+N'Djamena is the capital of which country?|Chad|Niger|Mali|Gabon
+Which city was formerly known as Batavia?|Jakarta|Manila|Bangkok|Kuala Lumpur
+Which country's flag features a rifle, a book and a hoe?|Mozambique|Angola|Zimbabwe|Zambia
+The quetzal is the currency of which country?|Guatemala|Honduras|Nicaragua|Costa Rica
+Which island is shared by Indonesia, Malaysia and Brunei?|Borneo|New Guinea|Timor|Sulawesi
+Cabinda is an exclave of which country?|Angola|Gabon|Namibia|Zambia
+The Aral Sea lies between Kazakhstan and which other country?|Uzbekistan|Turkmenistan|Kyrgyzstan|Tajikistan
+Which river flows through Seville?|The Guadalquivir|The Ebro|The Tagus|The Douro
+Which river flows through Wroclaw?|The Oder|The Vistula|The Elbe|The Danube
+Which of these capital cities is not on the Danube?|Prague|Vienna|Bratislava|Budapest
+The Brenner Pass links Austria with which country?|Italy|Switzerland|Germany|Slovenia
+Which strait separates Tasmania from mainland Australia?|The Bass Strait|The Torres Strait|The Cook Strait|The Foveaux Strait
+Which strait separates the Danish island of Zealand from Sweden?|The Oresund|The Great Belt|The Kattegat|The Skagerrak
+The Blue Nile flows from which lake?|Lake Tana|Lake Victoria|Lake Turkana|Lake Chad
+Which country does not border Lake Tanganyika?|Uganda|Burundi|Tanzania|Zambia
+Mount Toubkal, in the Atlas Mountains, is in which country?|Morocco|Algeria|Tunisia|Libya
+Mount Bromo stands on which Indonesian island?|Java|Sumatra|Bali|Lombok
+The Douro reaches the Atlantic at which city?|Porto|Lisbon|Vigo|A Coruna
+Which desert occupies much of Xinjiang in China?|The Taklamakan|The Gobi|The Ordos|The Badain Jaran
+The Dasht-e Kavir desert is in which country?|Iran|Iraq|Afghanistan|Pakistan
+The Agulhas Current flows along which coast?|South-east Africa|Peru|Japan|Southern Australia
+The Wakhan Corridor separates Pakistan from which country?|Tajikistan|Uzbekistan|Kyrgyzstan|Turkmenistan
+What is the capital of Moldova?|Chisinau|Bucharest|Minsk|Kyiv
+Which river forms much of the border between Russia and China?|The Amur|The Lena|The Ob|The Yenisei
+The Mackenzie River empties into which sea?|The Beaufort Sea|The Bering Sea|The Chukchi Sea|The Labrador Sea
+The Drakensberg mountains lie between South Africa and which country?|Lesotho|Eswatini|Mozambique|Botswana
+
 # Long Ago
 In which year was the Battle of Hastings?|1066|1166|1215|1314
 Who was the first person to walk on the Moon?|Neil Armstrong|Buzz Aldrin|Yuri Gagarin|John Glenn
@@ -349,6 +392,47 @@ Which grave robbers sold bodies in Edinburgh?|Burke and Hare|Bonnie and Clyde|Ho
 Which bridge over a firth fell in a storm in 1879?|The Tay Bridge|The Forth Bridge|Tower Bridge|The Menai Bridge
 Which ancient ring of stones is on Salisbury Plain?|Stonehenge|Avebury|Callanish|Brodgar
 Which buried village was found on Orkney after a storm?|Skara Brae|Pompeii|Sutton Hoo|Lindow
+Which pharaoh promoted the worship of the sun disc Aten?|Akhenaten|Tutankhamun|Ramesses II|Khufu
+Hammurabi, famed for his law code, was king of which city?|Babylon|Nineveh|Thebes|Tyre
+Who commanded the Athenian forces at the Battle of Marathon?|Miltiades|Themistocles|Pericles|Alcibiades
+At which battle did Alexander the Great finally defeat Darius III of Persia?|Gaugamela|Issus|Granicus|Chaeronea
+Who first unified China as its emperor in 221 BC?|Qin Shi Huang|Liu Bang|Emperor Wu|Sun Yat-sen
+At which battle in 216 BC did Hannibal destroy a Roman army?|Cannae|Zama|Trebia|Lake Trasimene
+Which Roman emperor set up the Tetrarchy, rule by four emperors?|Diocletian|Constantine|Augustus|Trajan
+Who led the Frankish forces at the Battle of Tours?|Charles Martel|Charlemagne|Pepin the Short|Clovis I
+Chang'an, capital of Tang dynasty China, is which modern city?|Xi'an|Luoyang|Beijing|Nanjing
+Who is generally regarded as the first king of all England?|Athelstan|Alfred the Great|Edward the Elder|Edgar
+Which Norwegian king was killed at the Battle of Stamford Bridge in 1066?|Harald Hardrada|Olaf Tryggvason|Magnus Barefoot|Haakon IV
+Which pope launched the First Crusade at Clermont in 1095?|Urban II|Gregory VII|Innocent III|Alexander III
+Who recaptured Jerusalem from the Crusaders in 1187?|Saladin|Richard the Lionheart|Nur ad-Din|Baybars
+The Declaration of Arbroath of 1320 was sent to which pope?|John XXII|Benedict XII|Clement V|Boniface VIII
+Who conquered Constantinople in 1453?|Mehmed II|Bayezid I|Selim I|Suleiman I
+At which Indian port did Vasco da Gama land in 1498?|Calicut|Goa|Cochin|Bombay
+Who completed the first circumnavigation of the world after Magellan's death?|Juan Sebastian Elcano|Ferdinand Magellan|Francis Drake|Vasco da Gama
+Which Inca emperor was captured by Francisco Pizarro?|Atahualpa|Huayna Capac|Manco Inca|Tupac Amaru
+Which Scottish king was killed at the Battle of Flodden in 1513?|James IV|James III|James V|Robert III
+Who became the first shogun of the Tokugawa shogunate?|Tokugawa Ieyasu|Toyotomi Hideyoshi|Oda Nobunaga|Ashikaga Yoshimitsu
+The Peace of Westphalia ended which war?|The Thirty Years War|The Hundred Years War|The Nine Years War|The Seven Years War
+Which battle in 1645 destroyed the main army of Charles I?|Naseby|Marston Moor|Edgehill|Newbury
+Who succeeded Oliver Cromwell as Lord Protector?|Richard Cromwell|John Lambert|George Monck|Thomas Fairfax
+Who commanded the government forces at the Battle of Culloden in 1746?|The Duke of Cumberland|The Duke of Marlborough|Lord George Murray|John Churchill
+At which battle in 1805 did Napoleon defeat the Austrian and Russian armies?|Austerlitz|Jena|Wagram|Borodino
+Which Austrian foreign minister presided over the Congress of Vienna?|Metternich|Talleyrand|Castlereagh|Alexander I
+Who was president of the United States when the Mexican-American War began in 1846?|James K. Polk|John Tyler|Zachary Taylor|Millard Fillmore
+Who commanded the Union Army of the Potomac at Gettysburg?|George Meade|Ulysses S. Grant|Joseph Hooker|George McClellan
+Who led the Charge of the Light Brigade at Balaclava?|Lord Cardigan|Lord Raglan|Lord Lucan|Sir Colin Campbell
+Which suffragette died after being struck by the king's horse at the 1913 Derby?|Emily Davison|Emmeline Pankhurst|Christabel Pankhurst|Millicent Fawcett
+Who was British prime minister at the outbreak of the First World War?|H. H. Asquith|David Lloyd George|Andrew Bonar Law|Arthur Balfour
+Which treaty took Russia out of the First World War?|Brest-Litovsk|Versailles|Trianon|Sevres
+Operation Barbarossa was the German invasion of which country?|The Soviet Union|Poland|France|Norway
+Which D-Day landing beach was assigned to Canadian forces?|Juno|Gold|Sword|Omaha
+Which German field marshal surrendered at Stalingrad?|Friedrich Paulus|Erich von Manstein|Heinz Guderian|Erwin Rommel
+Who became prime minister of independent Ghana in 1957?|Kwame Nkrumah|Jomo Kenyatta|Julius Nyerere|Kenneth Kaunda
+Who assassinated Mahatma Gandhi in 1948?|Nathuram Godse|Bhagat Singh|Subhas Chandra Bose|V. D. Savarkar
+The Evian Accords of 1962 led to the independence of which country from France?|Algeria|Morocco|Tunisia|Senegal
+Who was Soviet leader during the Cuban Missile Crisis?|Nikita Khrushchev|Leonid Brezhnev|Joseph Stalin|Georgy Malenkov
+The medieval traveller Ibn Battuta was born in which city?|Tangier|Fez|Marrakech|Tunis
+
 # Nature & Science
 Which planet is nearest the Sun?|Mercury|Venus|Mars|Earth
 How many legs has a spider?|Eight|Six|Ten|Twelve
@@ -537,6 +621,49 @@ What is the distance round a circle called?|The circumference|The radius|The dia
 What is 12 times 12?|144|124|132|156
 What is the square root of 81?|9|8|7|11
 What is a quarter of 100?|25|20|40|50
+Which chemical element has the symbol Sb?|Antimony|Arsenic|Selenium|Bismuth
+What is the SI unit of luminous intensity?|The candela|The lumen|The lux|The nit
+Which moon of Saturn has a thick atmosphere made mostly of nitrogen?|Titan|Enceladus|Iapetus|Rhea
+Which element is most abundant in the Earth's crust by mass?|Oxygen|Silicon|Aluminium|Iron
+Which is the longest of the cranial nerves?|The vagus nerve|The trigeminal nerve|The facial nerve|The optic nerve
+Cobalamin is better known as which vitamin?|Vitamin B12|Vitamin B6|Vitamin B9|Vitamin B2
+Which hormone is produced by the pineal gland?|Melatonin|Insulin|Adrenaline|Thyroxine
+The Avogadro constant is about 6.022 times ten to which power?|23|21|19|27
+Which effect is the splitting of spectral lines by a magnetic field?|The Zeeman effect|The Stark effect|The Compton effect|The Doppler effect
+Which particle mediates the strong nuclear force?|The gluon|The photon|The W boson|The Higgs boson
+How many carbon atoms are in a molecule of buckminsterfullerene?|60|50|70|80
+Which planet has the shortest day, by rotation period?|Jupiter|Saturn|Uranus|Neptune
+The Mohorovicic discontinuity is the boundary between which two layers of the Earth?|Crust and mantle|Mantle and outer core|Outer and inner core|Crust and atmosphere
+Which geological period immediately followed the Devonian?|The Carboniferous|The Silurian|The Permian|The Triassic
+Apart from the platypus, which mammals lay eggs?|Echidnas|Wombats|Numbats|Quolls
+Which animals are the closest living relatives of hippopotamuses?|Whales and dolphins|Pigs and peccaries|Rhinoceroses|Manatees
+Which of these animals has haemocyanin, rather than haemoglobin, in its blood?|The horseshoe crab|The earthworm|The common frog|The pigeon
+Which genus of mosquito transmits malaria to humans?|Anopheles|Aedes|Culex|Mansonia
+Tuberculosis is caused by what kind of germ?|A bacterium|A virus|A fungus|A worm
+What is the chemical symbol for tin?|Sn|Ti|Tn|Si
+What is the half-life of carbon-14, approximately?|5,730 years|1,430 years|2,865 years|11,460 years
+Which blood vessel carries oxygenated blood from the lungs to the heart?|The pulmonary vein|The pulmonary artery|The aorta|The vena cava
+The oxygen released in photosynthesis comes from splitting which molecule?|Water|Carbon dioxide|Glucose|Chlorophyll
+What does ATP, the energy-carrying molecule in cells, stand for?|Adenosine triphosphate|Adenosine diphosphate|Amino triphosphate|Acetyl triphosphate
+Which lobe of the brain is chiefly concerned with vision?|The occipital lobe|The frontal lobe|The temporal lobe|The parietal lobe
+Who discovered the neutron?|James Chadwick|J. J. Thomson|Ernest Rutherford|Niels Bohr
+Which scientist is associated with the X-ray diffraction image known as Photo 51?|Rosalind Franklin|Marie Curie|Dorothy Hodgkin|Barbara McClintock
+Which is the largest moon in the solar system?|Ganymede|Titan|Callisto|Europa
+Which dwarf planet lies in the asteroid belt?|Ceres|Eris|Haumea|Makemake
+The Sun is classified as which type of star?|A yellow dwarf|A red giant|A white dwarf|A neutron star
+Which nebula is the remnant of a supernova observed in 1054?|The Crab Nebula|The Orion Nebula|The Ring Nebula|The Eagle Nebula
+In which constellation is Polaris, the North Star?|Ursa Minor|Ursa Major|Cassiopeia|Cepheus
+Which sea is bounded by ocean currents rather than by land?|The Sargasso Sea|The Coral Sea|The Tasman Sea|The Beaufort Sea
+In which layer of the atmosphere is the ozone layer found?|The stratosphere|The troposphere|The mesosphere|The thermosphere
+Who proposed the theory of continental drift?|Alfred Wegener|Charles Lyell|James Hutton|Harry Hess
+What is the point underground where an earthquake rupture begins called?|The hypocentre|The epicentre|The fault plane|The seismic shadow
+Which mineral is number 1, the softest, on the Mohs hardness scale?|Talc|Gypsum|Calcite|Fluorite
+Which Madagascan primate has a greatly elongated middle finger for extracting insects?|The aye-aye|The indri|The sifaka|The mouse lemur
+Which insects are the essential pollinators of fig trees?|Fig wasps|Honeybees|Hoverflies|Hawk moths
+Vanilla pods come from a plant in which family?|The orchid family|The pea family|The mint family|The rose family
+Saffron is made from which part of a crocus flower?|The stigmas|The petals|The roots|The seeds
+Which desert plant of Namibia and Angola grows only two main leaves in its lifetime?|Welwitschia|The baobab|The saguaro|Rafflesia
+
 # Music & Screen
 Which band were John, Paul, George and Ringo?|The Beatles|The Kinks|The Who|The Monkees
 How many strings has a violin?|Four|Five|Six|Eight
@@ -721,6 +848,48 @@ Who starred in and directed "City Lights"?|Charlie Chaplin|Buster Keaton|Harold 
 Which blonde star sang "Diamonds Are a Girl's Best Friend"?|Marilyn Monroe|Grace Kelly|Doris Day|Jayne Mansfield
 Who played Terminator and said "I'll be back"?|Arnold Schwarzenegger|Sylvester Stallone|Bruce Willis|Dolph Lundgren
 Which awards are golden statuettes for films?|The Oscars|The Grammys|The Tonys|The Brits
+Who composed the opera "The Cunning Little Vixen"?|Leos Janacek|Antonin Dvorak|Bedrich Smetana|Bohuslav Martinu
+Who composed "Threnody to the Victims of Hiroshima"?|Krzysztof Penderecki|Gyorgy Ligeti|Henryk Gorecki|Witold Lutoslawski
+Who completed Puccini's unfinished opera "Turandot"?|Franco Alfano|Pietro Mascagni|Ruggero Leoncavallo|Umberto Giordano
+Elgar's "Nimrod" variation depicts which friend?|August Jaeger|Charles Villiers Stanford|Hubert Parry|Arthur Sullivan
+Who composed the jazz standard "Take Five"?|Paul Desmond|Dave Brubeck|Joe Morello|Eugene Wright
+Who composed "Fanfare for the Common Man"?|Aaron Copland|Samuel Barber|Leonard Bernstein|George Gershwin
+Who composed the "Gymnopedies"?|Erik Satie|Claude Debussy|Maurice Ravel|Gabriel Faure
+Beethoven's "Hammerklavier" is which piano sonata?|No. 29|No. 26|No. 27|No. 32
+Which poet co-wrote the libretto of "The Rake's Progress"?|W. H. Auden|T. S. Eliot|Dylan Thomas|Stephen Spender
+In orchestral music, what does "divisi" instruct a section to do?|Split into separate parts|Play without vibrato|Repeat the passage|Play an octave higher
+Who sang the first UK singles chart number one in 1952?|Al Martino|Vera Lynn|Jo Stafford|Nat King Cole
+Who won the first Eurovision Song Contest in 1956?|Lys Assia|Corry Brokken|Andre Claveau|Domenico Modugno
+Rush's "2112" was inspired by which Ayn Rand novel?|Anthem|Atlas Shrugged|The Fountainhead|We the Living
+Neil Peart replaced which drummer in Rush?|John Rutsey|Jeff Jones|Lindy Young|Mitchell Bosman
+Who is the protagonist of Genesis's "The Lamb Lies Down on Broadway"?|Rael|Gabriel|Harold|Cynthia
+Rick Wakeman replaced which keyboard player in Yes in 1971?|Tony Kaye|Patrick Moraz|Geoff Downes|Igor Khoroshev
+Who produced Joy Division's album "Unknown Pleasures"?|Martin Hannett|Steve Lillywhite|Brian Eno|Conny Plank
+Who founded Factory Records in Manchester?|Tony Wilson|Alan Erasmus|Rob Gretton|Peter Saville
+Which band briefly performed as the New Yardbirds?|Led Zeppelin|Deep Purple|Black Sabbath|The Jeff Beck Group
+Which guitarist played uncredited on "While My Guitar Gently Weeps"?|Eric Clapton|Jeff Beck|Jimmy Page|Peter Green
+Which group performed the first music video shown on MTV?|The Buggles|Duran Duran|Dire Straits|The Cars
+Which film won the first Academy Award for Best Picture?|Wings|Sunrise|The Jazz Singer|Seventh Heaven
+Who was the first woman to win the Academy Award for Best Director?|Kathryn Bigelow|Sofia Coppola|Jane Campion|Barbra Streisand
+Who was the first performer to win two Academy Awards for acting?|Luise Rainer|Spencer Tracy|Katharine Hepburn|Bette Davis
+Who directed the film "The Third Man"?|Carol Reed|David Lean|Michael Powell|Alexander Korda
+Who played Mrs Danvers in the 1940 film "Rebecca"?|Judith Anderson|Joan Fontaine|Gladys Cooper|Florence Bates
+Who played Sam, the pianist, in "Casablanca"?|Dooley Wilson|Arthur Dooley|Hoagy Carmichael|Fats Waller
+Who played James Bond in the 1954 television "Casino Royale"?|Barry Nelson|Peter Lorre|Sean Connery|David Niven
+Who composed the melody of the "Doctor Who" theme?|Ron Grainer|Delia Derbyshire|Dudley Simpson|Tristram Cary
+Who is credited as writer of the first "Doctor Who" serial?|Anthony Coburn|Terry Nation|Robert Holmes|Malcolm Hulke
+Who created the television soap "Coronation Street"?|Tony Warren|Harry Kershaw|Bill Podmore|Mervyn Watson
+Who was the original presenter of "Desert Island Discs"?|Roy Plomley|Richard Baker|Michael Parkinson|Sue Lawley
+What is the title of the theme tune to "The Archers"?|Barwick Green|Ambridge Green|Maypole Dance|Village Green
+BBC2's first colour broadcasts in 1967 showed which event?|Wimbledon tennis|The Forsyte Saga|Pot Black|Civilisation
+Who is the hospital patient in "The Singing Detective"?|Philip Marlow|Philip Marlowe|Dan Dark|Arthur Parker
+Who originally played DCI Jim Taggart on television?|Mark McManus|James Macpherson|Blythe Duff|Colin McCredie
+Who directed the 1983 film "Local Hero"?|Bill Forsyth|Ken Loach|Mike Leigh|Lindsay Anderson
+Who wrote the song "Flower of Scotland"?|Roy Williamson|Ronnie Browne|Andy Stewart|Matt McGinn
+Who played Lord Summerisle in "The Wicker Man"?|Christopher Lee|Edward Woodward|Peter Cushing|Vincent Price
+"Brief Encounter" makes famous use of which composer's Piano Concerto No. 2?|Sergei Rachmaninoff|Pyotr Tchaikovsky|Edvard Grieg|Frederic Chopin
+Who composed the overture "Tam o' Shanter"?|Malcolm Arnold|Peter Maxwell Davies|James MacMillan|William Walton
+
 # Words & Books
 Who wrote "Romeo and Juliet"?|William Shakespeare|Charles Dickens|Christopher Marlowe|John Milton
 Which detective lives at 221B Baker Street?|Sherlock Holmes|Hercule Poirot|Father Brown|Lord Peter Wimsey
@@ -928,6 +1097,49 @@ What never boils, according to the proverb?|A watched pot|A rolling stone|A crac
 What spoil the broth?|Too many cooks|Many hands|Bad apples|Hot potatoes
 What does "to spill the beans" mean?|To give away a secret|To make a mess|To cook badly|To be hungry
 What does "once in a blue moon" mean?|Very rarely|Every month|At night|Very sadly
+Who wrote the epic poem "The Faerie Queene"?|Edmund Spenser|John Milton|Geoffrey Chaucer|Ben Jonson
+Who is the host of the inn in "The Canterbury Tales"?|Harry Bailey|John of Gaunt|The Miller|The Pardoner
+In "Twelfth Night", Viola disguises herself under what name?|Cesario|Sebastian|Malvolio|Feste
+Which of King Lear's daughters is the youngest?|Cordelia|Goneril|Regan|Ophelia
+What is Pip's full real name in "Great Expectations"?|Philip Pirrip|Philip Pocket|Herbert Pirrip|Joseph Gargery
+In "A Tale of Two Cities", which character knits a register of names for the guillotine?|Madame Defarge|Madame Guillotine|Lucie Manette|Miss Pross
+Who is the heroine of Jane Austen's "Mansfield Park"?|Fanny Price|Anne Elliot|Catherine Morland|Elinor Dashwood
+What is Mr Rochester's first name in "Jane Eyre"?|Edward|Edmund|Edgar|Edwin
+What is Tess's family surname at the start of "Tess of the d'Urbervilles"?|Durbeyfield|Clare|Stoke|Nurse
+In "Heart of Darkness", which ivory trader does Marlow travel upriver to find?|Kurtz|Klein|Fresleven|The manager
+On what date is James Joyce's "Ulysses" set?|16 June 1904|16 June 1914|2 February 1922|10 June 1904
+What is Mrs Dalloway's first name in Virginia Woolf's novel?|Clarissa|Septima|Lucrezia|Elizabeth
+In "Brideshead Revisited", who is Charles Ryder's charismatic friend at Oxford?|Sebastian Flyte|Anthony Blanche|Rex Mottram|Boy Mulcaster
+Who is the young hero and narrator of Robert Louis Stevenson's "Kidnapped"?|David Balfour|Alan Breck|Ebenezer Balfour|James Durie
+Who wrote "The Prime of Miss Jean Brodie"?|Muriel Spark|Iris Murdoch|Doris Lessing|A. S. Byatt
+Which month is called the cruellest in the opening of T. S. Eliot's "The Waste Land"?|April|March|November|January
+The line about the falcon that cannot hear the falconer comes from which Yeats poem?|The Second Coming|Easter, 1916|Sailing to Byzantium|Leda and the Swan
+In "Waiting for Godot", who is Estragon's companion?|Vladimir|Pozzo|Lucky|Godot
+In "The Importance of Being Earnest", who was found as a baby in a handbag?|Jack Worthing|Algernon Moncrieff|Lane|Canon Chasuble
+Who wrote the play "A Doll's House"?|Henrik Ibsen|Anton Chekhov|August Strindberg|George Bernard Shaw
+Who created the salesman Willy Loman?|Arthur Miller|Tennessee Williams|Eugene O'Neill|Sam Shepard
+Who wrote "Madame Bovary"?|Gustave Flaubert|Honore de Balzac|Emile Zola|Stendhal
+What is the real name of the Count of Monte Cristo?|Edmond Dantes|Fernand Mondego|Gerard de Villefort|Maximilien Morrel
+Who wrote the poem "The Whitsun Weddings"?|Philip Larkin|Ted Hughes|Seamus Heaney|W. H. Auden
+Who narrates F. Scott Fitzgerald's "The Great Gatsby"?|Nick Carraway|Tom Buchanan|Jordan Baker|Meyer Wolfsheim
+What is the name of the old fisherman in Hemingway's "The Old Man and the Sea"?|Santiago|Manolin|Pedro|Anselmo
+What is Scout's full real name in "To Kill a Mockingbird"?|Jean Louise Finch|Jean Marie Finch|Louise Alexandra Finch|Mary Louise Finch
+From which school has Holden Caulfield been expelled in "The Catcher in the Rye"?|Pencey Prep|Elkton Hills|Whooton School|Saxon Hall
+In "Northern Lights", what is the name of Lyra's daemon?|Pantalaimon|Iorek|Serafina|Stelmaria
+In which village does Miss Marple live?|St Mary Mead|St Mary Major|King's Abbot|Chipping Cleghorn
+Who created the detective Philip Marlowe?|Raymond Chandler|Dashiell Hammett|Ross Macdonald|Mickey Spillane
+Currer Bell was the pen name of which novelist?|Charlotte Bronte|Emily Bronte|Anne Bronte|Elizabeth Gaskell
+In the opening of "Rebecca", the narrator dreams she has returned to which house?|Manderley|Thornfield Hall|Pemberley|Brideshead
+The word "disaster" comes from Greek words meaning what?|Bad star|Fallen star|Dark sky|Broken fate
+The word "muscle" comes from a Latin word meaning what?|Little mouse|Little rope|Small knot|Young bull
+The word "window" comes from Old Norse words meaning what?|Wind eye|Wall opening|Light hole|Weather door
+What did the word "silly" originally mean in Old English?|Blessed or happy|Slow-witted|Small and weak|Full of laughter
+Which European language is a language isolate, unrelated to any other known language?|Basque|Finnish|Hungarian|Maltese
+The Korean alphabet, Hangul, was devised under which king?|Sejong the Great|Taejo|Sejo|Gojong
+In linguistics, what is the smallest unit of language that carries meaning called?|A morpheme|A phoneme|A grapheme|A syllable
+How many lines are there in a villanelle?|19|14|16|21
+"Petrichor" is the smell of what?|Rain on dry earth|Cut grass|Old books|Burning leaves
+
 # Sport & Play
 How many players has a football team on the pitch?|11|10|12|15
 What colour card sends a footballer off?|Red|Yellow|Blue|Black
@@ -1137,3 +1349,43 @@ Which video game has blocks that fall and make lines?|Tetris|Pong|Breakout|Aster
 Which plumber jumps on mushrooms?|Mario|Wario|Pac-Man|Crash
 What colour is Sonic the Hedgehog?|Blue|Red|Green|Yellow
 Which early video game was two bats and a square ball?|Pong|Tetris|Frogger|Asteroids
+Who won the marathon at the first modern Olympics in 1896?|Spyridon Louis|Charilaos Vasilakos|Edwin Flack|Thomas Burke
+Which town hosted the first Winter Olympics in 1924?|Chamonix|St Moritz|Lake Placid|Garmisch-Partenkirchen
+At which Olympics was the modern marathon distance set?|London 1908|Paris 1900|St Louis 1904|Stockholm 1912
+Who won the women's 100 metres at the 1936 Olympics?|Helen Stephens|Stella Walsh|Betty Robinson|Fanny Blankers-Koen
+Which event ends the Olympic decathlon?|1500 metres|Pole vault|Javelin|110 metres hurdles
+Who scored the first goal in football World Cup history in 1930?|Lucien Laurent|Guillermo Stabile|Pedro Cea|Bert Patenaude
+Which club won the first FA Cup final in 1872?|Wanderers|Royal Engineers|Old Etonians|Oxford University
+Which club won the first Scottish Cup final in 1874?|Queen's Park|Clydesdale|Vale of Leven|Renton
+Which football club, founded in 1857, is recognised as the world's oldest?|Sheffield FC|Notts County|Queen's Park|Wanderers
+New Zealand beat which team in the first Rugby World Cup final in 1987?|France|Australia|Wales|England
+Who took the first hat-trick in Test cricket in 1879?|Fred Spofforth|Billy Bates|George Lohmann|Hugh Trumble
+Australia's 1882 win at which ground prompted the Ashes obituary?|The Oval|Lord's|Old Trafford|Trent Bridge
+Who won the first Open golf championship in 1860?|Willie Park Sr|Old Tom Morris|Allan Robertson|Young Tom Morris
+A round at St Andrews originally consisted of how many holes?|22|12|20|24
+Who won the first Wimbledon men's singles title in 1877?|Spencer Gore|William Renshaw|Frank Hadow|John Hartley
+Who won the first Wimbledon ladies' singles title in 1884?|Maud Watson|Lilian Watson|Blanche Bingley|Lottie Dod
+Who won the first World Snooker Championship in 1927?|Joe Davis|Fred Davis|Walter Donaldson|Horace Lindrum
+Who hit the first televised nine-dart finish in 1984?|John Lowe|Eric Bristow|Phil Taylor|Bob Anderson
+Who won the first Formula One World Championship in 1950?|Giuseppe Farina|Juan Manuel Fangio|Alberto Ascari|Luigi Fagioli
+Who won the first Tour de France in 1903?|Maurice Garin|Lucien Petit-Breton|Henri Cornet|Francois Faber
+Who first beat Muhammad Ali in a professional boxing match?|Joe Frazier|Ken Norton|Leon Spinks|Sonny Liston
+Which university won the first Oxford and Cambridge Boat Race in 1829?|Oxford|Cambridge|Neither, it was drawn|Neither, it was abandoned
+How many players does a men's shinty team field?|12|10|11|15
+What is the ball called in hurling?|A sliotar|A caman|A poc|A hurley
+How many players does an Australian rules team field at once?|18|15|16|22
+How many feathers are in a feathered badminton shuttlecock?|16|12|14|18
+Who founded the martial art of judo?|Jigoro Kano|Gichin Funakoshi|Morihei Ueshiba|Masutatsu Oyama
+Who invented basketball in 1891?|James Naismith|William Morgan|Walter Camp|Amos Alonzo Stagg
+Who invented volleyball in 1895?|William Morgan|James Naismith|Alfred Halstead|George Hancock
+Who was the first official World Chess Champion?|Wilhelm Steinitz|Paul Morphy|Emanuel Lasker|Jose Raul Capablanca
+A standard Go board has how many lines each way?|19|17|18|21
+How many territories are there on a standard Risk board?|42|36|40|48
+How many tiles are in a double-six domino set?|28|24|32|36
+What is the highest possible hand score in cribbage?|29|28|30|31
+What is the highest value on a backgammon doubling cube?|64|32|48|128
+Which two letters score 10 points each in Scrabble?|Q and Z|J and X|K and Q|X and Z
+In the British game of Cluedo, who is the murder victim?|Dr Black|Mr Boddy|Professor Plum|Colonel Mustard
+Who designed "The Landlord's Game", forerunner of Monopoly?|Elizabeth Magie|Charles Darrow|George Parker|Milton Bradley
+Who devised the scoring system for contract bridge in 1925?|Harold Vanderbilt|Ely Culbertson|Charles Goren|Omar Sharif
+In poker, the "dead man's hand" consists of aces and which other pair?|Eights|Kings|Queens|Tens

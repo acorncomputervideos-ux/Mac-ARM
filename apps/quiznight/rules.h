@@ -5,7 +5,7 @@
  * that tests/host/test_quiznight.c can play it by itself. Time is `now`, in
  * ticks (60 a second), and `quiz_rand` is the program's.
  */
-enum { CATS = 6, PEOPLE = 4, SQUARES = 30, PER_CAT = 224, WORDS = PER_CAT / 32, NAME_LEN = 12 };
+enum { CATS = 6, PEOPLE = 4, SQUARES = 30, PER_CAT = 256, WORDS = PER_CAT / 32, NAME_LEN = 12 };
 enum { SQ_START = CATS, SQ_ANY, SQ_ALL, SQ_DIP };       /* below CATS: a question of that sort */
 enum { K_NONE, K_PERSON, K_EASY, K_CLEVER, K_GENIUS, KINDS };
 enum { P_ROLL, P_ROLLING, P_CHOOSE, P_MOVE, P_PICK, P_ASK, P_SHOW, P_NOTE, P_WON };

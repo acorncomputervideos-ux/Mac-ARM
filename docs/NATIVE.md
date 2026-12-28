@@ -653,12 +653,15 @@ sort; *All play* is for everybody, and whoever presses their buzzer first (Q, P,
 or M) answers; *Edwin* does as he likes. With all six badges (or any four, in the
 short game), one last question wins the night.
 
-`questions.txt` has three hundred questions, fifty of each sort, a line each:
+`questions.txt` has 1,379 questions, about 230 of each sort, a line each (250 of
+them, the hard ones, came with 1.1):
 the question, the right answer and three wrong ones, which the program shuffles.
 `resources.py` stops the build at a line that is wrong (an answer missing or
 there twice, a question there twice, something too long). None is asked again,
 even in another game, until its whole sort has been. `rules.h` plays without a
-window or a clock of its own, `table.h` draws, and `tests/host/test_quiznight.c`
+window or a clock of its own. In 2.0 `art.py` paints it all dot by dot (the pub, the
+four regulars, the board and the die) for a screen of 384 x 240, which `table.h`
+draws on with `apps/common/small.h`; `tests/host/test_quiznight.c`
 plays 240 games between the computer's players and then presses anything at all.
 
 ## Skirting Board Grand Prix (1.5)

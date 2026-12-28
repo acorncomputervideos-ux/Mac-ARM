@@ -124,6 +124,9 @@ $(BUILD)/apps/Skirting: $(wildcard apps/skirting/*.py) apps/common/pen.py apps/t
 $(eval $(call nf_app,NightOut,apps/nightout/nightout.c,apps/nightout/resources.py))
 $(BUILD)/apps/NightOut.elf: $(wildcard apps/nightout/*.h) apps/common/small.h
 $(BUILD)/apps/NightOut: $(wildcard apps/nightout/*.py) apps/common/pen.py apps/tessel/music.py tools/edwin.py third_party/fonts/ninefold-pixel-12.bdf
+$(eval $(call nf_app,Tennis,apps/tennis/tennis.c,apps/tennis/resources.py))
+$(BUILD)/apps/Tennis.elf: $(wildcard apps/tennis/*.h) apps/common/small.h
+$(BUILD)/apps/Tennis: $(wildcard apps/tennis/*.py) apps/common/pen.py apps/tessel/music.py third_party/fonts/ninefold-pixel-12.bdf
 $(eval $(call nf_app,Slime,apps/slime/slime.c,apps/slime/resources.py))
 $(BUILD)/apps/Slime.elf: $(wildcard apps/slime/*.h) apps/common/small.h
 $(BUILD)/apps/Slime: $(wildcard apps/slime/*.py) apps/common/pen.py apps/tessel/music.py third_party/fonts/ninefold-pixel-12.bdf
@@ -153,6 +156,7 @@ TITLE_KnickKnacks := Knick-Knacks
 TITLE_QuizNight := Quiz Night
 TITLE_Skirting := Skirting Board Grand Prix
 TITLE_NightOut := Edwin's Night Out
+TITLE_Tennis := New Balls Please
 TITLE_Slime := Slime and Punishment
 TITLE_NineGreens := Nine Greens
 TITLE_LostCluster := Lost Cluster
@@ -162,7 +166,7 @@ TITLE_TinCans := Tin Cans
 TEST_FOLDER := Applications/Test Programs
 folder = $(if $(filter $(R68_APPS) $(BUILD)/apps68k/Hello68k %/Hello68k %/Stuck,$(1)),$(TEST_FOLDER),Applications)
 title = $(or $(TITLE_$(notdir $(1))),$(notdir $(1)))
-COMMON_APPS := Slime QuizNight Sleeper Skirting NightOut KnickKnacks CornerShop PartyLine PaperRound Magpie Flipside Tessel Dunfermline Nimby Oompah Galley Foolscap Ledger PaperWings Letterbox Chess Paintbox Patience Parrot Lightbox Daybook Gauges Stuck Unpacker NightFair NineGreens LostCluster TinCans Shoebox Tinker Installer
+COMMON_APPS := Tennis Slime QuizNight Sleeper Skirting NightOut KnickKnacks CornerShop PartyLine PaperRound Magpie Flipside Tessel Dunfermline Nimby Oompah Galley Foolscap Ledger PaperWings Letterbox Chess Paintbox Patience Parrot Lightbox Daybook Gauges Stuck Unpacker NightFair NineGreens LostCluster TinCans Shoebox Tinker Installer
 $(BUILD)/apps/Shoebox.elf: apps/shoebox/core.c apps/shoebox/core.h apps/shoebox/script.c apps/shoebox/art.h apps/common/words.h apps/common/edit.h
 $(BUILD)/apps/Daybook.elf: src/toolbox/agenda.h
 $(BUILD)/apps/LostCluster.elf: apps/lostcluster/story.h
@@ -505,6 +509,13 @@ test: $(TEST_NEEDS)
 	$(BUILD)/tests/test_nightout $(BUILD)/tests/nightout_levels.bin 6 10
 	$(BUILD)/tests/test_nightout $(BUILD)/tests/nightout_levels.bin 11 15
 	$(BUILD)/tests/test_nightout $(BUILD)/tests/nightout_levels.bin $(BUILD)/tests/nightout_art.bin
+	python3 apps/tennis/art.py $(BUILD)/tests/tennis_art.bin $(BUILD)/tests/tennis_art.h
+	cmp $(BUILD)/tests/tennis_art.h apps/tennis/art.gen.h
+	$(HOSTCC) -std=gnu11 -O2 -g -Wall -Wextra -Wno-unused-function -fsanitize=address,undefined -fno-sanitize-recover=undefined -I. tests/host/test_tennis.c -o $(BUILD)/tests/test_tennis
+	$(BUILD)/tests/test_tennis 1
+	$(BUILD)/tests/test_tennis 2
+	$(HOSTCC) -std=gnu11 -O2 -g -Wall -Wextra -Wno-unused-function -fsanitize=address,undefined -fno-sanitize-recover=undefined -I. -DTENNIS_SHOW tests/host/test_tennis.c -o $(BUILD)/tests/test_tennis_show
+	$(BUILD)/tests/test_tennis_show $(BUILD)/tests/tennis_art.bin
 	python3 apps/slime/art.py $(BUILD)/tests/slime_art.bin $(BUILD)/tests/slime_art.h
 	cmp $(BUILD)/tests/slime_art.h apps/slime/art.gen.h
 	$(HOSTCC) -std=gnu11 -O2 -g -Wall -Wextra -Wno-unused-function -fsanitize=address,undefined -fno-sanitize-recover=undefined -I. tests/host/test_slime.c -o $(BUILD)/tests/test_slime

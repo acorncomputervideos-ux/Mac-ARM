@@ -823,6 +823,24 @@ def slime_app():
     return c
 
 
+def tennis_app():
+    """New Balls Please: a racket, and the ball about to meet it."""
+    c = Art()
+    c.rect(0.5, 0.5, 31.5, 31.5, lin_v(1, 31, c8(120, 206, 96), c8(44, 132, 62)), INK, r=5)
+    c.line([(1.4, 24), (30.6, 17)], c8(255, 255, 255), 1.4)
+    c.line([(5, 28.4), (12.4, 20)], INK, 4.6)
+    c.line([(5, 28.4), (12.4, 20)], c8(150, 88, 44), 2.8)
+    c.line([(5, 28.4), (7.4, 25.7)], c8(244, 244, 250), 2.8)
+    c.ellipse(18, 13.4, 8.6, 9.2, lin_v(4, 23, c8(255, 112, 112), c8(200, 34, 60)), INK, w=0.9)
+    c.ellipse(18, 13.4, 6.2, 6.8, c8(86, 168, 84), INK, w=0.6)
+    for k in (-3.8, -1.3, 1.3, 3.8):
+        c.line([(18 + k, 7.6 + abs(k) * .4), (18 + k, 19.2 - abs(k) * .4)], c8(246, 248, 255), 0.7)
+        c.line([(12.6 + abs(k) * .4, 13.4 + k), (23.4 - abs(k) * .4, 13.4 + k)], c8(246, 248, 255), 0.7)
+    c.ellipse(24.6, 22.6, 4.8, 4.8, lin_v(18, 27, c8(240, 255, 130), c8(176, 208, 32)), INK, w=0.9)
+    c.line([(21.2, 20.4), (23.6, 21.6), (24.6, 24), (24.2, 26.6)], WHITE, 0.9)
+    return c
+
+
 def ninegreens_app():
     """Nine Greens: a flag in its hole, and the ball nearly there."""
     c = Art()

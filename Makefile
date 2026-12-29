@@ -389,7 +389,7 @@ SANE_SRC := src/sane/xf.c src/sane/xdec.c src/sane/xelem.c src/sane/sane.c
 QUADMATH := $(shell echo 'int main(void){return 0;}' | $(HOSTCC) -x c - -lquadmath -o /dev/null 2>/dev/null && echo -DHAVE_QUADMATH -lquadmath)
 # under another name, `make -n test` prints these lines without running them
 SUBMAKE := $(MAKE)
-TEST_NEEDS := $(BUILD)/System.rsrc $(BUILD)/ROM.rsrc $(BUILD)/apps/Sketch.elf $(M68K_APPS) $(R68_APPS) $(R68_DAS) $(R68_TEST_APPS) $(PPC_APPS) $(PPC_LIBS)
+TEST_NEEDS := $(BUILD)/System.rsrc $(BUILD)/ROM.rsrc $(BUILD)/apps/Sketch.elf $(M68K_APPS) $(R68_APPS) $(R68_DAS) $(R68_TEST_APPS) $(PPC_APPS) $(PPC_LIBS) $(BUILD)/hellcat/done
 # tests/parallel.py runs the recipe below with its independent steps side by side
 test-needs: $(TEST_NEEDS)
 test: $(TEST_NEEDS)
@@ -530,6 +530,12 @@ test: $(TEST_NEEDS)
 	python3 apps/nightout3d/levels.py $(BUILD)/tests/nightout3d.bin $(BUILD)/tests/nightout3d_routes.bin
 	$(HOSTCC) -std=gnu11 -O2 -g -Wall -Wextra -Wno-unused-function -fsanitize=address,undefined -fno-sanitize-recover=undefined -I. tests/host/test_nightout3d.c -o $(BUILD)/tests/test_nightout3d
 	$(BUILD)/tests/test_nightout3d $(BUILD)/tests/nightout3d.bin $(BUILD)/tests/nightout3d_routes.bin
+	python3 apps/hellcat/font.py $(BUILD)/hellcat/hc.font
+	$(HOSTCC) -std=gnu11 -O2 -g -Wall -Wextra -Wno-unused-function -Wno-format-truncation -fsanitize=address,undefined -fno-sanitize-recover=undefined -I. tests/host/test_hellcat.c -o $(BUILD)/tests/test_hellcat
+	$(BUILD)/tests/test_hellcat $(BUILD)/hellcat/hc 0 3
+	$(BUILD)/tests/test_hellcat $(BUILD)/hellcat/hc 4 6
+	$(BUILD)/tests/test_hellcat $(BUILD)/hellcat/hc 7 10
+	$(BUILD)/tests/test_hellcat $(BUILD)/hellcat/hc menus
 	python3 apps/engaged/art.py $(BUILD)/tests/engaged_art.bin $(BUILD)/tests/engaged_art.h
 	cmp $(BUILD)/tests/engaged_art.h apps/engaged/art.gen.h
 	$(HOSTCC) -std=gnu11 -O2 -g -Wall -Wextra -Wno-unused-function -fsanitize=address,undefined -fno-sanitize-recover=undefined -I. tests/host/test_engaged.c -o $(BUILD)/tests/test_engaged

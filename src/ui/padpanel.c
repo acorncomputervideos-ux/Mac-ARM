@@ -29,7 +29,7 @@ static const struct { const char *name; uint8_t act[PB_ALL]; } usual[] = {
     { "Edwin's Night Out", { K_SPC, K('x'), K('x'), K_SPC, K('x'), K('x'), 0, 0, K_ESC, K('p'), 0, 0, ARROWS, 0, ARROWS, 0, 0, 0, 0 } },
     { "Edwin's Night Out 3D", { K_SPC, K('x'), K('x'), K_SPC, K('q'), K('e'), K('q'), K('e'), K_ESC, K('p'), 0, 0, ARROWS, 0, ARROWS, 0, 0, K('q'), K('e') } },
     { "Green Baize", { K_SPC, PA_CLICK, 0, 0, PA_CLICK, PA_CLICK, 0, K_SPC, K_ESC, K_RET, 0, PA_CLICK, WASD, 0, ARROWS, POINTER } },
-    { "Hellcat", { K_SPC, K('e'), K('q'), K_TAB, K('e'), K('r'), K('q'), K_CTRL, K('m'), K('p'), K_SHIFT, K('q'), ARROWS, 0, WASD, POINTER } },
+    { "Hellcat", { K_SPC, K('e'), K('q'), K_TAB, K('e'), K('r'), K('q'), K_CTRL, K_ESC, K('p'), K_SHIFT, K('q'), ARROWS, 0, WASD, POINTER } },
     { "New Balls Please", { K_SPC, K_SLASH, K_SPC, K_DOT, K_DOT, K_SLASH, K_SPC, K_SPC, K_ESC, K('p'), 0, 0, ARROWS, 0, ARROWS, 0, 0, 0, 0 } },
     { "Night Fair", { K_SPC, K_SLASH, K('x'), K('c'), K('z'), K_SLASH, K('z'), K_SLASH, K('p'), K_RET, 0, 0, K_SPC, K_SPC, K('z'), K_SLASH, 0, 0, K_SPC, K('x'), K('c'), 0, 0, 0, 0 } },
     { "Nimby", { PA_CLICK, K_ESC, K_SPC, K_RET, PA_RIGHT_CLICK, PA_CLICK, 0, 0, K_ESC, K_SPC, PA_CLICK, 0, ARROWS, 0, POINTER, ARROWS } },

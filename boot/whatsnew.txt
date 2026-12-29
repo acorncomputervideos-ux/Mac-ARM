@@ -1,4 +1,6 @@
-Music plays on behind the screen saver, and so does everything else: what is being fetched is fetched
+Hellcat: a 3D shooting game with a cat in it. Three in the morning, nine circles down, six weapons and a giant thieving magpie. In Corner Shop, under Games
+Hellcat works with game controllers, and Edwin has opinions about it
+From 1.8.4: Music plays on behind the screen saver, and so does everything else: what is being fetched is fetched
 Flipside 2.0: rooms to talk in, friends and when they are about, wishes it goes on looking for, and several searches at once
 Party Line 2.0: friends, everything said to you in one place, talk that is remembered, links that open, and three looks
 Letterbox: links open in the Web Browser, and two letters of a name are enough for somebody you have written to before

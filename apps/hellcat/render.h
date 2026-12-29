@@ -381,14 +381,14 @@ static void draw_rows(const struct slope *g, int y0, int y1, const uint32_t *dot
         int64_t zi = g->z + y * g->zy + x * g->zx, uz = g->u + y * g->uy + x * g->ux, vz = g->v + y * g->vy + x * g->vx;
         uint32_t *px = rd_px + y * rd_stride + x, *zb = rd_z + y * rd_w + x;
         int64_t zz = ((int64_t)1 << 62) / MAX(zi, (int64_t)1 << 20);
-        int u = (int)MIN(MAX((uz * zz >> 39) >> mip, (int64_t)0), (int64_t)um), v = (int)MIN(MAX((vz * zz >> 39) >> mip, (int64_t)0), (int64_t)vm);
+        int u = (int)MIN(MAX(((int64_t)((__int128)uz * zz >> 39)) >> mip, (int64_t)0), (int64_t)um), v = (int)MIN(MAX(((int64_t)((__int128)vz * zz >> 39)) >> mip, (int64_t)0), (int64_t)vm);
         while (x < e) {
             int n = MIN(16, e - x);
             int64_t z2 = zi + n * g->zx;
             uz += n * g->ux, vz += n * g->vx;
             /* hidden all along? then nothing is worked out but the depths */
             zz = ((int64_t)1 << 62) / MAX(z2, (int64_t)1 << 20);
-            int u2 = (int)MIN(MAX((uz * zz >> 39) >> mip, (int64_t)0), (int64_t)um), v2 = (int)MIN(MAX((vz * zz >> 39) >> mip, (int64_t)0), (int64_t)vm);
+            int u2 = (int)MIN(MAX(((int64_t)((__int128)uz * zz >> 39)) >> mip, (int64_t)0), (int64_t)um), v2 = (int)MIN(MAX(((int64_t)((__int128)vz * zz >> 39)) >> mip, (int64_t)0), (int64_t)vm);
             int du = (u2 - u) / n, dv = (v2 - v) / n;
             for (int k = 0; k < n; k++, zi += g->zx) {
                 uint32_t d = (uint32_t)(zi >> 6);
@@ -415,10 +415,10 @@ static void draw_flowing(const struct slope *g, int y0, int y1, const struct tex
         while (x < e) {
             int n = MIN(16, e - x);
             int64_t zz = ((int64_t)1 << 62) / MAX(zi, (int64_t)1 << 20), z2 = zi + n * g->zx;
-            int u = (int)(uz * zz >> 39), v = (int)(vz * zz >> 39);
+            int u = (int)((int64_t)((__int128)uz * zz >> 39)), v = (int)((int64_t)((__int128)vz * zz >> 39));
             uz += n * g->ux, vz += n * g->vx;
             zz = ((int64_t)1 << 62) / MAX(z2, (int64_t)1 << 20);
-            int u2 = (int)(uz * zz >> 39), v2 = (int)(vz * zz >> 39);
+            int u2 = (int)((int64_t)((__int128)uz * zz >> 39)), v2 = (int)((int64_t)((__int128)vz * zz >> 39));
             u += (tu << 16) + fsin((v >> 7) + sway) * 12, v += (tv << 16) + fsin((u >> 7) + sway + 9000) * 12;
             u2 += (tu << 16) + fsin((v2 >> 7) + sway) * 12, v2 += (tv << 16) + fsin((u2 >> 7) + sway + 9000) * 12;
             int du = (u2 - u) / n, dv = (v2 - v) / n;
@@ -480,15 +480,15 @@ static void draw_surf(int i)
     /* 1/z = n.ray / d; scaled by 2^44 */
     struct slope g;
     int64_t den = dd * rd_f;
-    g.zx = (nn[0] << 44) / den, g.zy = -((nn[1] << 44) / den);
-    int64_t z0 = (nn[2] << 44) / dd;                            /* in the middle */
+    g.zx = (nn[0] * ((int64_t)1 << 44)) / den, g.zy = -((nn[1] * ((int64_t)1 << 44)) / den);
+    int64_t z0 = (nn[2] * ((int64_t)1 << 44)) / dd;                            /* in the middle */
     g.z = z0 - g.zx * (rd_w / 2) - g.zy * (rd_h / 2) + (g.zx + g.zy) / 2;
     int64_t au = -(uu[0] * o.x + uu[1] * o.y + uu[2] * o.z), av = -(vv[0] * o.x + vv[1] * o.y + vv[2] * o.z);
-    int64_t ux = (uu[0] << 16) / rd_f, uy = -((uu[1] << 16) / rd_f), vx = (vv[0] << 16) / rd_f, vy = -((vv[1] << 16) / rd_f);
+    int64_t ux = (uu[0] * ((int64_t)1 << 16)) / rd_f, uy = -((uu[1] * ((int64_t)1 << 16)) / rd_f), vx = (vv[0] * ((int64_t)1 << 16)) / rd_f, vy = -((vv[1] * ((int64_t)1 << 16)) / rd_f);
     g.ux = ux + (int64_t)((__int128)au * g.zx >> 28), g.uy = uy + (int64_t)((__int128)au * g.zy >> 28);
     g.vx = vx + (int64_t)((__int128)av * g.zx >> 28), g.vy = vy + (int64_t)((__int128)av * g.zy >> 28);
-    g.u = (uu[2] << 16) + (int64_t)((__int128)au * z0 >> 28) - g.ux * (rd_w / 2) - g.uy * (rd_h / 2) + (g.ux + g.uy) / 2;
-    g.v = (vv[2] << 16) + (int64_t)((__int128)av * z0 >> 28) - g.vx * (rd_w / 2) - g.vy * (rd_h / 2) + (g.vx + g.vy) / 2;
+    g.u = (uu[2] * ((int64_t)1 << 16)) + (int64_t)((__int128)au * z0 >> 28) - g.ux * (rd_w / 2) - g.uy * (rd_h / 2) + (g.ux + g.uy) / 2;
+    g.v = (vv[2] * ((int64_t)1 << 16)) + (int64_t)((__int128)av * z0 >> 28) - g.vx * (rd_w / 2) - g.vy * (rd_h / 2) + (g.vx + g.vy) / 2;
     if (!rows_seen(&g, y0, y1))
         return;
     if (t->flags & TF_LIQUID) {

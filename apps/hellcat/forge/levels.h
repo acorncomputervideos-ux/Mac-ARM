@@ -64,7 +64,7 @@ static void coal_cellar(void)
     use(X_BURNT, X_FLAGS, X_PIPES), hall(26, 6, 44, 24, 8, 18, 3);
     pillar(33, 13, 8, 18, X_STEEL);
     solid(33, 6, 37, 8, 8, 14, X_STEEL), solid(34, 7, 36, 8, 9, 11, X_LAVA), lamp(35, 9, 10, 11, FIRE, 2.2f);
-    scratcher(28, 9, 8, 15), thing(T_COLLAR, 29.5f, 10.5f, 16, 0, 0), tell(26, 7, 33, 14, 8, 11, "A scratching post! Walk into the rope and up he goes");
+    scratcher(28, 9, 8, 13), thing(T_COLLAR, 29.5f, 10.5f, 14, 0, 0), tell(26, 7, 33, 14, 8, 11, "A scratching post! Walk into the rope and up he goes");
     bulb(30, 19, 18, 11, WARM, 1.5f), bulb(40, 19, 18, 11, WARM, 1.5f), lamp(35, 15, 16, 9, RED_, .9f);
     thing(T_NAILGUN, 35, 11, 8, 0, 0), row_of(T_BONES, 38, 10, 8, 3, 1, 0);
     thing(T_HOUND, 41, 20, 8, 200, 0), thing(T_HOUND, 29, 21, 8, 130, 0), hard(1), thing(T_MOUSE, 41, 10, 8, 200, 0), thing(T_MOUSE, 42, 13, 8, 200, 0), hard(2);
@@ -145,7 +145,7 @@ static void catacombs(void)
     use(X_ROCK, X_EARTH, X_ROCK), room(53, 21, 60, 25, 8, 14), door_(52, 22, 53, 24, 8, 1), candles(56, 24.4f, 8);
     use(X_ROCK, X_CRACKS, X_ROCK), hall(61, 12, 76, 36, 2, 18, 3), hole(60, 21, 61, 25, 8, 13), steps(61, 21, 67, 25, 2, 'w', X_TOMB);
     use(X_ROCK, X_LAVA, X_ROCK), room(69, 15, 75, 33, 1, 2), solid(69, 20, 75, 22, 1, 2, X_TOMB), solid(71, 26, 73, 33, 1, 2, X_TOMB), solid(71, 21, 73, 26, 1, 2, X_TOMB), lamp(72, 18, 4, 11, FIRE, 1.8f), lamp(72, 30, 4, 11, FIRE, 1.8f), lamp(64, 32, 8, 8, FIRE, 1);
-    solid(70, 33, 74, 36, 2, 4, X_TOMB), thing(T_KEYBIRD, 72, 34.5f, 4, 0, 0), lamp(72, 34, 7, 5, RED_, 1.5f), thing(T_VACUUM, 65, 32, 2, 128, 0), thing(T_CUCUMBER, 72, 24, 2, 192, 0), thing(T_CUCUMBER, 65, 15, 2, 64, 0), thing(T_POSTMAN, 74.5f, 14, 2, 192, 0), thing(T_PIGEON, 71, 20, 10, 192, 0), thing(T_PIGEON, 71, 28, 10, 192, 0), hard(1), thing(T_BONEBOX, 63, 34, 2, 0, 0), thing(T_MILK, 63, 14, 2, 0, 0), thing(T_HAIR, 66, 34, 2, 0, 0);
+    solid(70, 33, 74, 36, 2, 4, X_TOMB), thing(T_KEYBIRD, 72, 34.5f, 4, 0, 0), lamp(72, 34, 7, 5, RED_, 1.5f), thing(T_VACUUM, 65, 32, 2, 128, 0), thing(T_CUCUMBER, 72, 24, 2, 192, 0), thing(T_CUCUMBER, 65, 15, 2, 64, 0), thing(T_POSTMAN, 73, 15, 2, 192, 0), thing(T_PIGEON, 71, 20, 10, 192, 0), thing(T_PIGEON, 71, 28, 10, 192, 0), hard(1), thing(T_BONEBOX, 63, 34, 2, 0, 0), thing(T_MILK, 63, 14, 2, 0, 0), thing(T_HAIR, 66, 34, 2, 0, 0);
     /* behind the altar */
     use(X_TOMB, X_FLAGS, X_TOMB), room(38, 39, 42, 45, 11, 16), door_(39, 38, 41, 39, 11, 3), candles(38.6f, 42, 11), candles(41.4f, 42, 11);
     use(X_BONES, X_EARTH, X_ROCK), hall(22, 46, 58, 68, 4, 22, 5), hole(38, 45, 42, 46, 11, 15), solid(38, 46, 42, 48, 4, 11, X_TOMB), steps(38, 48, 42, 55, 4, 's', X_TOMB);
@@ -244,7 +244,7 @@ static void dust_works(void)
     thing(T_KEYFISH, 72.5f, 16, 12, 0, 0), lamp(72.5f, 16, 15, 5, 0x40a0ff, 1.5f), thing(T_CELLBOX, 60, 32, 6, 0, 0), thing(T_SARDINE, 72, 12, 6, 0, 0), thing(T_MILK, 48, 32, 6, 0, 0), thing(T_BARREL, 55, 28, 6, 0, 0), thing(T_BARREL, 56, 29, 6, 0, 0), thing(T_BARREL, 66, 34, 6, 0, 0), thing(T_HAIR, 48, 24, 6, 0, 0);
     lift(47, 34, 50, 37, 6, 6), hole(47, 34, 50, 37, 7, 13);
     /* the blue door: the bag room */
-    use(X_STEEL, X_GRATE, X_PIPES), room(30, 35, 40, 38, 12, 17), hole(40, 35, 41, 38, 12, 16), bulb(35, 36.5f, 17, 8, WARM, 1.3f), door_(29, 35, 30, 37, 12, 1);
+    use(X_STEEL, X_GRATE, X_PIPES), room(30, 35, 40, 38, 12, 17), hole(40, 35, 46, 38, 12, 17), bulb(35, 36.5f, 17, 8, WARM, 1.3f), door_(29, 35, 30, 37, 12, 1);
     use(X_DUST, X_DUST, X_DUST), hall(6, 22, 29, 48, 12, 24, 4), lamp(12, 28, 20, 13, PINK_, 1.1f), lamp(22, 42, 20, 13, PINK_, 1.1f), lamp(12, 42, 16, 10, WARM, 1.2f), lamp(23, 28, 16, 10, WARM, 1.2f);
     solid(10, 30, 14, 34, 12, 14, X_DUST), solid(11, 31, 13, 33, 14, 15, X_DUST), solid(19, 36, 24, 40, 12, 14, X_DUST), pillar(16, 33, 12, 24, X_STEEL);
     trigger(TR_WAKE, 16, 26, 27, 46, 12, 18, 1, "Ooh, it's got in the bag"), thing(T_VACUUM, 8, 35, 12, 64, 1), thing(T_VACUUM, 17, 46, 12, 128, 1), thing(T_GROOMER, 9, 44, 12, 64, 1), thing(T_CUCUMBER, 10, 26, 12, 64, 1), thing(T_CUCUMBER, 26, 45, 12, 192, 1), thing(T_VACUUM, 24, 24, 12, 128, 1), hard(2);
@@ -284,7 +284,7 @@ static void bath_house(void)
     use(X_BATH, X_CARPET, X_MARBLE), room(38, 48, 42, 53, 10, 16), door_(39, 47, 41, 48, 10, 3), lamp(40, 50.5f, 15, 7, PINK_, 1.4f);
     use(X_BATH, X_REDTILE, X_MARBLE), hall(20, 54, 60, 71, 10, 24, 4), hole(38, 53, 42, 54, 10, 15);
     for (int x = 25; x < 58; x += 10) solid(x, 60, x + 2, 64, 10, 12, X_MARBLE), lamp(x + 1, 62, 20, 11, x % 20 == 5 ? PINK_ : 0xb0a0ff, 1.4f);
-    trigger(TR_WAKE, 34, 55, 46, 60, 10, 16, 2, "A little off the ears?"), thing(T_GROOMER, 30, 68, 10, 128, 2), thing(T_GROOMER, 50, 68, 10, 128, 2), thing(T_GROOMER, 40, 69, 10, 128, 2), hard(1), thing(T_VACUUM, 23, 62, 10, 64, 2), thing(T_VACUUM, 57, 62, 10, 192, 2), thing(T_CUCUMBER, 34, 68, 10, 128, 2), thing(T_CUCUMBER, 46, 68, 10, 128, 2), hard(1);
+    trigger(TR_WAKE, 34, 55, 46, 60, 10, 16, 2, "A little off the ears?"), thing(T_GROOMER, 30, 68, 10, 128, 2), thing(T_GROOMER, 50, 68, 10, 128, 2), thing(T_GROOMER, 40, 69, 10, 128, 2), hard(1), thing(T_VACUUM, 23, 62, 10, 64, 2), thing(T_VACUUM, 58.6f, 62, 10, 192, 2), thing(T_CUCUMBER, 34, 68, 10, 128, 2), thing(T_CUCUMBER, 46, 68, 10, 128, 2), hard(1);
     thing(T_SARDINE, 26, 57, 10, 0, 0), thing(T_SARDINE, 54, 57, 10, 0, 0), thing(T_BONEBOX, 30, 56, 10, 0, 0), thing(T_HAIRBOX, 50, 56, 10, 0, 0), thing(T_CELLBOX, 40, 66, 10, 0, 0), thing(T_COLLAR, 40, 57, 10, 0, 0);
     use(X_TOMB, X_FLAGS, X_TOMB), flap(40, 72, 10), gate(39, 71, 41, 72, 10, 2);
 }
@@ -296,7 +296,7 @@ static void house(int x0, int z0, int x1, int z1, int high, int side)   /* side:
 static void brimstone_row(void)
 {
     clear();
-    P.fog = 70, P.fogc = 0x301410, P.tune = 8, P.par = 200, P.sky = 2, ambient[0] = .09f, ambient[1] = .05f, ambient[2] = .07f, sunc[0] = .5f, sunc[1] = .22f, sunc[2] = .2f, skyc[0] = .7f, skyc[1] = .28f, skyc[2] = .22f, sund[0] = -.6f, sund[1] = .5f, sund[2] = -.35f;
+    P.fog = 70, P.fogc = 0x301410, P.tune = 8, P.par = 200, P.sky = 2, ambient[0] = .13f, ambient[1] = .08f, ambient[2] = .11f, sunc[0] = .5f, sunc[1] = .22f, sunc[2] = .2f, skyc[0] = .7f, skyc[1] = .28f, skyc[2] = .22f, sund[0] = -.6f, sund[1] = .5f, sund[2] = -.35f;
     begin(8, 32, 8, 64, "A Farewell to Wings", "Brimstone Row: handy for the shops, some fire damage. Something up there likes shiny things.");
     use(X_BURNT, X_COBBLES, X_SKY), room(4, 24, 76, 42, 8, 32);
     solid(4, 24, 76, 27, 8, 9, X_FLAGS), solid(4, 39, 76, 42, 8, 9, X_FLAGS);
@@ -340,7 +340,7 @@ static void doghouse(void)
     lamp(12, 40, 10, 14, FIRE, 1.6f), lamp(68, 40, 10, 14, FIRE, 1.6f), lamp(12, 60, 10, 14, FIRE, 1.6f), lamp(68, 60, 10, 14, FIRE, 1.6f);
     scratcher(19, 41, 12, 24), thing(T_CATNIP, 20.5f, 42.5f, 25, 0, 0), scratcher(58, 41, 12, 24), thing(T_NINTH, 59.5f, 42.5f, 25, 0, 0);
     /* his house */
-    solid(30, 64, 50, 76, 12, 24, X_KENNEL), solid(32, 64, 48, 76, 24, 26, X_SLATES), solid(35, 64, 45, 76, 26, 28, X_SLATES), hole(35, 64, 45, 73, 12, 22), redo(35, 64, 45, 73, 11, 12, X_STRAW), lamp(40, 70, 18, 11, RED_, 1.8f), thing(T_BOWL, 33, 62.5f, 12, 0, 0), thing(T_BONEPILE, 47, 62.5f, 12, 0, 0);
+    solid(30, 64, 50, 76, 12, 24, X_KENNEL), solid(32, 64, 48, 76, 24, 26, X_SLATES), solid(35, 64, 45, 76, 26, 28, X_SLATES), hole(35, 64, 45, 73, 12, 22), solid(35, 64, 45, 76, 8, 12, X_STRAW), lamp(40, 70, 18, 11, RED_, 1.8f), thing(T_BOWL, 33, 62.5f, 12, 0, 0), thing(T_BONEPILE, 47, 62.5f, 12, 0, 0);
     trigger(TR_WAKE, 30, 28, 50, 34, 12, 18, 1, "Oh. Good boy. Good boys."), thing(T_CERBERUS, 40, 67, 12, 128, 1);
     thing(T_HOUND, 20, 50, 12, 64, 1), hard(1), thing(T_HOUND, 60, 50, 12, 192, 1), hard(1), thing(T_PIGEON, 26, 46, 20, 64, 1), hard(2), thing(T_PIGEON, 54, 46, 20, 192, 1), hard(2);
     thing(T_SARDINE, 28.5f, 36.5f, 12, 0, 0), thing(T_CELLBOX, 51.5f, 36.5f, 12, 0, 0), thing(T_HAIRBOX, 28.5f, 55.5f, 12, 0, 0), thing(T_CATNIP, 51.5f, 55.5f, 12, 0, 0), thing(T_SARDINE, 18, 46, 12, 0, 0), thing(T_SARDINE, 62, 46, 12, 0, 0), thing(T_BONEBOX, 40, 46, 12, 0, 0), thing(T_SOUL, 22, 64, 12, 0, 0), thing(T_SOUL, 58, 64, 12, 0, 0), thing(T_CELLBOX, 18, 36, 12, 0, 0), thing(T_HAIR, 62, 36, 12, 0, 0), thing(T_SARDINE, 40, 26, 12, 0, 0);
@@ -359,7 +359,7 @@ static void nine_lives(void)                    /* wave after wave, for as long 
     scratcher(39, 39, 8, 24), thing(T_NINTH, 40.5f, 40.5f, 25, 0, 0);
     static const uint8_t who[5][8] = { { T_MOUSE, T_MOUSE, T_MOUSE, T_MOUSE, T_HOUND, T_HOUND, T_MOUSE, T_MOUSE }, { T_POSTMAN, T_POSTMAN, T_CUCUMBER, T_CUCUMBER, T_PIGEON, T_PIGEON, T_POSTMAN, T_CUCUMBER }, { T_VACUUM, T_VACUUM, T_HOUND, T_HOUND, T_POSTMAN, T_POSTMAN, T_HOUND, T_HOUND },
         { T_GROOMER, T_GROOMER, T_PIGEON, T_PIGEON, T_VACUUM, T_CUCUMBER, T_CUCUMBER, T_PIGEON }, { T_MAGPIE, T_GROOMER, T_HOUND, T_HOUND, T_VACUUM, T_MOUSE, T_MOUSE, T_MOUSE } };
-    static const uint8_t at[8][2] = { { 40, 57 }, { 40, 23 }, { 25, 40 }, { 55, 40 }, { 30, 53 }, { 50, 53 }, { 30, 26 }, { 50, 26 } };
+    static const uint8_t at[8][2] = { { 40, 53 }, { 40, 27 }, { 25, 40 }, { 55, 40 }, { 30, 53 }, { 50, 53 }, { 30, 26 }, { 50, 26 } };
     for (int w = 0; w < 5; w++) for (int k = 0; k < 8; k++) thing(who[w][k], at[k][0], at[k][1], 8, 0, w + 1), k > 5 ? hard(1) : (void)0;
     thing(T_NAILGUN, 40, 46, 8, 0, 0), thing(T_BLUNDER, 40, 18, 13, 0, 0), thing(T_HAIRGUN, 40, 62, 13, 0, 0), thing(T_LASER, 28.5f, 40, 8, 0, 0), thing(T_TAILS, 51.5f, 40, 8, 0, 0);
     for (int k = 0; k < 4; k++) thing(T_SARDINE, 24 + k % 2 * 32, 30 + k / 2 * 20, 8, 0, 0), thing(T_BONEBOX, 30 + k % 2 * 20, 18 + k / 2 * 44, 13, 0, 0), thing(k & 1 ? T_CELLBOX : T_HAIRBOX, 24 + k % 2 * 32, 34 + k / 2 * 12, 8, 0, 0);
@@ -389,8 +389,8 @@ static void old_house(void)                     /* the one he remembers, at the 
     /* the kitchen */
     use(X_BATH, X_LINO, X_WHITEWASH), room(46, 8, 74, 40, 4, 27), hole(44, 34, 46, 38, 4, 15), hole(39, 34, 44, 38, 4, 15);
     solid(66, 9, 74, 28, 4, 13, X_KENNEL), solid(65, 9, 74, 28, 13, 14, X_MARBLE), hole(68, 14, 72, 20, 12, 14), redo(68, 14, 72, 20, 11, 12, X_STEEL), solid(66, 30, 74, 38, 4, 25, X_STEEL), hole(66, 31, 67, 37, 13, 23), redo(67, 31, 68, 37, 13, 23, X_LAMP), lamp(63, 34, 16, 16, WHITE_, 1.6f);
-    solid(74, 12, 75, 22, 17, 24, X_SKY), solid(74, 16, 75, 18, 17, 24, X_WHITEWASH), lamp(71, 17, 20, 15, COLD, 1.6f), solid(56, 18, 58, 22, 4, 9, X_PLANKS), solid(54, 17, 60, 23, 9, 10, X_PLANKS), solid(61, 24, 65, 27, 4, 7, X_CRATE), solid(63, 24, 65, 26, 7, 10, X_CRATE), solid(62, 26, 63, 27, 7, 8, X_CRATE);
-    thing(T_BOWL, 50, 10, 4, 0, 0), thing(T_SARDINE, 50, 10.6f, 5, 0, 0), thing(T_SARDINE, 70, 24, 14, 0, 0), thing(T_CELLBOX, 70, 11, 14, 0, 0), thing(T_CONE, 57, 20, 10, 0, 0), thing(T_HAIRBOX, 67.6f, 34, 23, 0, 0), tell(47, 8, 54, 13, 4, 9, "His bowl. You can see the bottom of it. This is an emergency.");
+    solid(74, 12, 75, 22, 17, 24, X_SKY), solid(74, 16, 75, 18, 17, 24, X_WHITEWASH), lamp(71, 17, 20, 15, COLD, 1.6f), solid(56, 18, 58, 22, 4, 9, X_PLANKS), solid(54, 17, 60, 23, 9, 10, X_PLANKS), solid(52, 19, 54, 21, 4, 7, X_SOFA), solid(63, 32, 66, 34, 4, 6, X_CRATE), solid(64, 32, 66, 34, 6, 9, X_CRATE), solid(61, 24, 65, 27, 4, 7, X_CRATE), solid(63, 24, 65, 26, 7, 10, X_CRATE), solid(62, 26, 63, 27, 7, 8, X_CRATE);
+    thing(T_BOWL, 50, 10, 4, 0, 0), thing(T_SARDINE, 50, 10.6f, 5, 0, 0), thing(T_SARDINE, 70, 24, 14, 0, 0), thing(T_CELLBOX, 70, 11, 14, 0, 0), thing(T_CONE, 57, 20, 10, 0, 0), thing(T_HAIRBOX, 66.5f, 34.5f, 13, 0, 0), tell(47, 8, 54, 13, 4, 9, "His bowl. You can see the bottom of it. This is an emergency.");
     use(X_PLANKS, X_PLANKS, X_PLANKS), room(48, 42, 56, 50, 4, 14), hole(49, 40, 54, 42, 4, 11), lamp(52, 47, 10, 8, RED_, 1.1f), trigger(TR_WAKE, 48, 36, 56, 43, 4, 10, 1, "It lives in the cupboard. It has always lived in the cupboard."), thing(T_VACUUM, 52, 48, 4, 128, 1);
     lamp(57, 20, 23, 17, WARM, .8f);
     still(60, 39.85f, 62, 40, 4, 8, X_FLAP), lamp(61, 38.6f, 7, 8, 0x50ff90, 1.8f), finish_to(60, 39, 62, 40, 4, 8, 3), still(56, 8, 58, 8.15f, 14, 18, X_CLOCK);

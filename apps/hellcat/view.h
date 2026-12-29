@@ -226,7 +226,7 @@ static void view_draw(int who, int x, int y, int w, int h)
         if (!s->kind) continue;
         light_at(s->x, s->y, s->z, l);
         int pic = s->kind == SH_SOUL ? FX_STAR : FX_LETTER + (s->kind - 1) * 2;
-        draw_sprite(pic + (W.time / 4 & 1), s->x >> 4, s->y >> 4, s->z >> 4, s->life & 8, l, 256, 256, s->kind == SH_SOUL ? 0x4080ff : 0);
+        draw_sprite(pic + (W.time / 4 & 1), s->x >> 4, s->y >> 4, s->z >> 4, s->life & 8, l, s->kind == SH_SOUL ? MIN(256, (50 - MIN(s->life, 48)) * 28) : 256, 256, s->kind == SH_SOUL ? 0x4080ff : 0);         /* souls grow as they go */
     }
     for (int i = 0; i < SPECKS; i++) if (W.speck[i].left) draw_speck(W.speck[i].x >> 4, W.speck[i].y >> 4, W.speck[i].z >> 4, W.speck[i].size, W.speck[i].c, 256);
     if (W.dott) {
@@ -246,7 +246,8 @@ static void view_draw(int who, int x, int y, int w, int h)
     /* his paws */
     if (!p->dead && W.time > 1) {
         light_at(p->x, p->y + ONE, p->z, l);
-        for (int k = 0; k < 3; k++) l[k] = MIN(l[k] + 24, 256);
+        int grey = (l[0] + l[1] + l[2]) / 3;
+        for (int k = 0; k < 3; k++) l[k] = p->gun == A_CLAWS ? MIN((l[k] + grey) / 4 + 24, 120) : MIN(l[k] + 24, 256);      /* he is a black cat */
         int size = MIN(w * 256 / 320, h * 256 / 170), down = p->swap ? (p->swap < 10 ? p->swap : 20 - p->swap) * h / 14 : 0, f = p->frame ? 1 + MIN((16 - p->frame) * 3 / 16, 2) : 0;
         int bx = fsin(p->bob / 2) * (p->air ? 0 : MIN(ABS(p->vx) + ABS(p->vz), 160)) / 16384 * w / 7000, by = ABS(bx) / 2 + p->kick / 40 + MAX(MIN(p->up / 260, 10), -10) + (p->climb ? (W.time / 6 & 1) * 14 : 0);
         pic_at(S_WEAPON + p->gun * W_FRAMES + f, x + w / 2 + bx, y + h + weapon_low[p->gun] * size / 256 + down + by, size, l, y, y + h, false);

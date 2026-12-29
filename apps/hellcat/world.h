@@ -527,13 +527,13 @@ static void player_step(int who, const struct input *in)
     if (p->y != oy) p->up = MAX(MIN(p->up + oy - p->y, ONE), -ONE), p->vy = 0;
     int32_t floor = floor_under(p->x, p->y, p->z, r, &on);
     if (!p->climb && !p->air && p->vy <= 0 && p->y - floor <= 2100 && p->y > floor) p->up = MIN(p->up + p->y - floor, ONE), p->y = floor;        /* down a step */
-    if ((tap & IN_JUMP) && (!p->air || p->jumps < 2)) p->vy = p->air ? 250 : 285, p->jumps = p->air ? 2 : 1, p->air = 1, ev(EV_JUMP, p->x, p->z);
+    if ((tap & IN_JUMP) && (!p->air || p->jumps < 2)) p->vy = p->air ? 360 : 390, p->jumps = p->air ? 2 : 1, p->air = 1, ev(EV_JUMP, p->x, p->z);
     if (p->climb) {
     } else if (p->vy > 0 || p->y > floor) {
-        p->vy -= 13, p->vy = MAX(p->vy, -900);
+        p->vy -= 15, p->vy = MAX(p->vy, -900);
         if (p->vy > 0) { if (blocked(p->x, p->y + p->vy, p->z, r, h)) p->vy = 0; else p->y += p->vy; }
         else if (p->y + p->vy <= floor) {
-            if (p->vy < -260) ev(EV_LAND, p->x, p->z), p->up = MIN(-p->vy * 2, CM(35));         /* cats land on their feet */
+            if (p->vy < -300) ev(EV_LAND, p->x, p->z), p->up = MIN(-p->vy * 2, CM(35));         /* cats land on their feet */
             p->y = floor, p->vy = 0, p->air = 0, p->jumps = 0;
         } else p->y += p->vy;
         if (p->y > floor + 200 && !p->air) p->air = 1, p->jumps = 1;

@@ -10,7 +10,6 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "common"))
 import appres  # noqa: E402
 import icons  # noqa: E402
-import pen  # noqa: E402
 
 TYPE, CREATOR = b"APPL", b"NfHc"
 NAME = "Hellcat"
@@ -29,15 +28,6 @@ def packed(ext):
     return struct.pack(">I", len(b)) + zlib.compress(b, 9)
 
 
-def letters():                                  # each: how wide, then 14 rows, the leftmost dot highest
-    out = b""
-    for a in pen.font(True):
-        out += bytes([a.shape[1]])
-        for row in a[:, :, 3]:
-            out += struct.pack(">H", sum(1 << (15 - x) for x, v in enumerate(row[:16]) if v))
-    return out
-
-
 def resources(rf, r):
     appres.standard(rf, r, NAME, CREATOR, "1.0",
                     "Three o\u2019clock in the morning. Edwin is up, obviously, and somebody has left the cat flap open in the coal cellar. Nine circles down.",
@@ -47,7 +37,7 @@ def resources(rf, r):
                     icons.hellcat_app(), (640, 400), 40960, snds=_load("sounds").snds())
     rf.add(b"HcTx", 128, packed("tex"))
     rf.add(b"HcPc", 128, packed("pic"))
-    rf.add(b"HcFt", 128, letters())
+    rf.add(b"HcFt", 128, _load("font").letters())
     for i in range(11):
         rf.add(b"HcPl", 128 + i, packed(str(i)))
     for k, b in enumerate(_load("music").all_blobs()):

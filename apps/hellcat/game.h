@@ -328,11 +328,11 @@ static void game_draw(void)
         words_mid(mx, my + 78, "Space to have nine more      Escape for the title", 1, 0xd0c0d8, 0x9080a0);
         break;
     case S_END: {
-        for (int y = 0; y < vw_h; y++) vw_box(0, y, vw_w, 1, vw_mix(0x283868, 0xffb070, y * 256 / vw_h), 256);
-        clock_big(mx, 8, 2);
-        words_mid(mx, 36, "The cat flap is shut.", 2, 0xffffff, 0xffe0a0);
-        words_in(30, 66, vw_w - 60, "The dog has gone back to being a dog. The vacuum cleaner is in its cupboard and is thinking about what it did. The fish tags, the mouse tags and the bird tags are under the sofa, where they will never be found.", 0x201830, true);
-        words_in(30, 118 + (vw_h > 220) * 10, vw_w - 60, "Edwin sits down on your chest, puts one paw on your nose, and tells you, at some length, that it is time for breakfast.", 0x201830, true);
+        for (int y = 0; y < vw_h; y++) vw_box(0, y, vw_w, 1, vw_mix(0x141c40, 0xb05838, y * 256 / vw_h), 256);
+        clock_big(mx, 5, 2);
+        words_mid(mx, 32, "The cat flap is shut.", 2, 0xffffff, 0xffe0a0);
+        words_in(24, 58, vw_w - 48, "The dog has gone back to being a dog. The vacuum cleaner is in its cupboard and is thinking about what it did. The fish tags, the mouse tags and the bird tags are under the sofa, where they will never be found.", 0xd8d0f0, true);
+        words_in(24, MAX(132, my + 12), vw_w - 48, "Edwin sits down on your chest, puts one paw on your nose, and tells you, at some length, that it is time for breakfast.", 0xffe8b0, true);
         face_big(Q.age % 120 < 60 ? FACE_OUCH : 1, mx, vw_h - 14, 256);
         break;
     }

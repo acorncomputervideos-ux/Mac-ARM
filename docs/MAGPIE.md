@@ -1,4 +1,4 @@
-# Magpie (0.995)
+# Magpie (1.1)
 
 A BitTorrent program: files that many people share, fetched a piece from each,
 and passed on. It is for things you may share: free software, your own work,
@@ -17,7 +17,8 @@ other programs.
   once, so that it can't run out halfway. If something else there has the name
   already, that is left alone and a number is added to the new one.
 - **Files**: untick what you don't want. **People** and **Trackers** show who is
-  linked and what the trackers say.
+  linked and what the trackers say. **Speed** draws the last ten minutes.
+- Double-click a torrent, or one of its files, to open what has been fetched.
 - **Limits**: how fast to fetch and give, and when to stop giving: at twice the
   size, unless you choose otherwise.
 - **Pause** keeps everything; **Remove** takes it off the list and leaves the

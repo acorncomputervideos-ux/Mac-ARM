@@ -4,6 +4,7 @@
  * the talk with the servers, sheet.h the paper; this is the window.
  */
 #include "apps/common/app.h"
+#include "apps/common/weblink.h"
 #include "apps/common/spelling.h"
 #ifdef LETTERBOX_PRETEND                 /* tests/pretend/mail.h: a mail server inside the program, for a machine with no network */
 #include "tests/pretend/mail.h"
@@ -12,7 +13,7 @@
 #include "apps/letterbox/sheet.h"
 
 enum { M_FILE = 129, M_EDIT = 130, M_LETTER = 131 };
-enum { I_WRITE = 1, I_GET = 2, I_KEEP = 4, I_ACCOUNT = 6, I_QUIT = 8 };
+enum { I_WRITE = 1, I_GET = 2, I_KEEP = 4, I_SAVE, I_ACCOUNT = 7, I_QUIT = 9 };
 enum { I_CUT = 3, I_COPY = 4, I_PASTE = 5, I_ALL = 6, I_FIND = 8, I_SPELL = 10 };
 enum { I_REPLY = 1, I_REPLYALL, I_FORWARD, I_UNREAD = 5, I_STAR, I_BIN = 8, I_OLDER = 10 };
 enum { W0 = 940, H0 = 650, BAR = 42, FOOT = 22, LW = 172, X = LW + 1, ROW = 20, HEAD = 64, CHIP = 24 };
@@ -21,7 +22,7 @@ enum { W0 = 940, H0 = 650, BAR = 42, FOOT = 22, LW = 172, X = LW + 1, ROW = 20, 
 #define RW (W - X)
 #define LISTH (220 + (H - H0) / 3)     /* a third of what is gained or lost */
 #define READY (BAR + LISTH + 1)
-enum { B_GET = 1, B_WRITE, B_REPLY, B_REPLYALL, B_FORWARD, B_BIN, B_SEND, B_ATTACH, B_LATER, B_THROW, B_DONE, B_KEEPPASS, B_COPYLINK, B_NOLINK, B_ACCOUNT, B_OLDER };
+enum { B_GET = 1, B_WRITE, B_REPLY, B_REPLYALL, B_FORWARD, B_BIN, B_SEND, B_ATTACH, B_LATER, B_THROW, B_DONE, B_KEEPPASS, B_COPYLINK, B_NOLINK, B_ACCOUNT, B_OLDER, B_OPENLINK };
 enum { S_POST = 201, S_SENT = 202 };
 enum { V_MAIL, V_WRITE, V_ACCOUNT };
 
@@ -489,7 +490,7 @@ static void draw_reading(bool front)
             cv_rect(X, y, RW, linky, 0xfff4cc);
             cv_rect(X, y, RW, 1, 0xe0c060);
             cv_font(kFontSans, 11, 0);
-            fit(X + 12, y + 17, RW - 220, look.linktext + look.link[link_at], 0x4a3a08);
+            fit(X + 12, y + 17, RW - 300, look.linktext + look.link[link_at], 0x4a3a08);
         }
         if (!look.n && !look.files) {
             cv_font(kFontSans, 12, 0);
@@ -522,6 +523,117 @@ static void draw_reading(bool front)
     }
 }
 
+/* ---- people written to before (Preferences > Letterbox People) ----
+ * One to a line, the latest first, as they are typed: "Ada <ada@example.org>". */
+static char known[12000];
+static bool same_text(const char *a, const char *b, int n)     /* big or small letters alike */
+{
+    for (int i = 0; i < n; i++)
+        if (!a[i] || ml_lower((uint8_t)a[i]) != ml_lower((uint8_t)b[i]))
+            return false;
+    return true;
+}
+static const char *addr_in(const char *p, int n, int *len)     /* the address itself, in "Ada <ada@...>" */
+{
+    int a = 0, b = n;
+    for (int i = 0; i < n; i++)
+        if (p[i] == '<')
+            a = i + 1;
+        else if (p[i] == '>' && a)
+            b = i;
+    *len = MAX(b - a, 0);
+    return p + a;
+}
+static void know(const char *p, int n)
+{
+    static char keep[sizeof known];
+    int len, k = 0;
+    while (n && *p == ' ')
+        p++, n--;
+    while (n && p[n - 1] == ' ')
+        n--;
+    const char *a = addr_in(p, n, &len);
+    if (n < 3 || n > 300 || len < 3)
+        return;
+    memcpy(keep, p, (size_t)n);
+    keep[k = n] = '\n', k++;
+    for (const char *q = known; *q;) {
+        int m = 0, l2;
+        while (q[m] && q[m] != '\n')
+            m++;
+        const char *b = addr_in(q, m, &l2);
+        if ((l2 != len || !same_text(b, a, len)) && k + m + 2 < (int)sizeof keep) {
+            memcpy(keep + k, q, (size_t)m);
+            k += m;
+            keep[k++] = '\n';
+        }
+        q += m + (q[m] == '\n');
+    }
+    keep[k] = 0;
+    memcpy(known, keep, (size_t)k + 1);
+}
+static int next_person(const char *s, int from)                /* where the one that begins there ends: at a comma outside quotes */
+{
+    bool quote = false;
+    int i = from;
+    for (; s[i] && (quote || (s[i] != ',' && s[i] != ';')); i++)
+        quote ^= s[i] == '"';
+    return i;
+}
+static void know_all(const char *s)
+{
+    for (int a = 0; s[a];) {
+        int b = next_person(s, a);
+        know(s + a, b - a);
+        a = b + (s[b] != 0);
+    }
+}
+/* The one that begins as what is being typed in To or Copies to; its length in *n */
+static const char *guess(int *n, int *from)
+{
+    if (view != V_WRITE || focus < 0 || focus > L_CC)
+        return NULL;
+    const char *s = out.f[focus];
+    int a = 0, len = (int)strlen(s);
+    if (l_field[focus].caret < len)
+        return NULL;
+    for (int b; b = next_person(s, a), s[b];)
+        a = b + 1;
+    while (s[a] == ' ')
+        a++;
+    int m = len - a;
+    if (m < 2 || s[len - 1] == '>')
+        return NULL;
+    for (const char *q = known; *q;) {
+        int k = 0, l2;
+        while (q[k] && q[k] != '\n')
+            k++;
+        const char *b = addr_in(q, k, &l2);
+        bool word = false;              /* the name, any word of it, or the address */
+        for (int i = 0; i < k && !word; i++)
+            word = (!i || q[i - 1] == ' ' || q[i - 1] == '"' || q + i == b) && k - i >= m && same_text(q + i, s + a, m);
+        if (word && !(l2 == m && same_text(b, s + a, m))) {
+            *n = k, *from = a;
+            return q;
+        }
+        q += k + (q[k] == '\n');
+    }
+    return NULL;
+}
+static bool take_guess(void)
+{
+    int n, a;
+    char t[320];
+    const char *q = guess(&n, &a);
+    char *s = q ? out.f[focus] : NULL;
+    if (!q || a + n + 3 > (int)sizeof out.f[0])
+        return false;
+    ml_copy(t, sizeof t, q, n);
+    ksnprintf(s + a, sizeof out.f[0] - (size_t)a, "%s, ", t);
+    l_field[focus].caret = (int)strlen(s);
+    return true;
+}
+
 /* ---- writing ---- */
 static void draw_writing(bool front)
 {
@@ -541,6 +653,20 @@ static void draw_writing(bool front)
         app_field_draw(&l_field[i], X + 86, y, RW - 100, 23, front && focus == i);
         if (!out.f[i][0] && focus != i && i < 2)
             cv_text(X + 94, y + 16, i ? "" : "name@example.org, another@example.org", 0xaaacba);
+    }
+    int gn, ga;
+    const char *g = guess(&gn, &ga);
+    if (g) {                                    /* under the field: Tab takes it */
+        char p[320];
+        ml_copy(p, sizeof p, g, gn);
+        int gy = BAR + 8 + focus * 28 + 24;
+        cv_font(kFontSans, 12, 0);
+        int gw = MIN(cv_width(p) + 96, RW - 104);
+        cv_box(X + 88, gy, gw, 22, 4, 0x8088a8, 0x707898);
+        cv_box(X + 89, gy + 1, gw - 2, 20, 3, 0xfffbe6, 0xfff3c0);
+        fit(X + 97, gy + 15, gw - 84, p, 0x24344e);
+        cv_font(kFontSans, 10, 0);
+        cv_text(X + 88 + gw - 68, gy + 15, "Tab takes it", 0x8a7a4a);
     }
     cv_rect(X, foot, RW, H - FOOT - foot, 0xeef0f6);
     cv_rect(X, foot, RW, 1, 0xc4c6d4);
@@ -635,6 +761,8 @@ static void buttons(void)
         app_button(B_REPLY)->off = app_button(B_REPLYALL)->off = app_button(B_FORWARD)->off = !h || shown != cur;
         app_button(B_BIN)->off = !h;
         if (link_at >= 0 && shown == cur) {
+            app_add_button(B_OPENLINK, B_PUSH, W - 284, paper.y + paper.h + 3, 78, 20, "Open");
+            app_button(B_OPENLINK)->off = !ml_begins(look.linktext + look.link[link_at], "http");
             app_add_button(B_COPYLINK, B_PUSH, W - 200, paper.y + paper.h + 3, 110, 20, "Copy Address");
             app_add_button(B_NOLINK, B_PUSH, W - 82, paper.y + paper.h + 3, 70, 20, "Close");
         }
@@ -875,6 +1003,9 @@ static void send(void)
         return;
     }
     ksnprintf(people, sizeof people, "%s, %s", out.f[L_TO], out.f[L_CC]);
+    know_all(out.f[L_CC]);
+    know_all(out.f[L_TO]);
+    app_save("Letterbox People", known, (int32_t)strlen(known));
     save_letter();
     say("Sending\xc9", false);
     view = V_MAIL;
@@ -958,6 +1089,37 @@ static void keep_file(int i)            /* one that came with a letter */
         say(e ? "The file could not be saved. Is the card full?" : "Saved.", e != 0);
 }
 
+static void save_as_text(void)          /* the letter chosen, with who it is from and when */
+{
+    static char t[sizeof words + 4000];
+    StandardFileReply r;
+    uint8_t name[64], ask[40];
+    char d[60], s[40];
+    const struct im_head *h = im_find(cur);
+    if (!h || shown != cur)
+        return;
+    int k = 0;
+    for (const char *p = h->subject[0] ? h->subject : "Letter"; *p && k < 30; p++)
+        if (*p != ':' && *p != '/' && *p != '\\' && *p != '?' && *p != '*' && *p != '"' && *p != '<' && *p != '>' && *p != '|')
+            s[k++] = *p;
+    s[k] = 0;
+    nf_pstr(name, s);
+    nf_pstr(ask, "Save this letter as:");
+    StandardPutFile(ask, name, &r);
+    app_dirty = true;
+    if (!r.sfGood)
+        return;
+    when(h->date, d, sizeof d, true);
+    int n = ksnprintf(t, sizeof t, "From: %s <%s>\nTo: %s\nDate: %s\nSubject: %s\n\n", h->from, h->addr, more_info[1], d, h->subject);
+    int m = MIN(paper.n, (int)sizeof t - n);
+    memcpy(t + n, paper.s, (size_t)m);
+    n += m;
+    for (int i = 0; i < n; i++)
+        if (t[i] == '\n')
+            t[i] = '\r';
+    OSErr e = app_write(&r.sfFile, t, n, FOUR_CC('t', 't', 'x', 't'), FOUR_CC('T', 'E', 'X', 'T'));
+    say(e ? "The letter could not be saved. Is the card full?" : "Saved.", e != 0);
+}
 static void go_account(void)
 {
     if (view != V_ACCOUNT)
@@ -1064,6 +1226,13 @@ static void button(int id)
         break;
     case B_NOLINK: link_at = -1; break;
     case B_OLDER: im_older(); break;
+    case B_OPENLINK:
+        if (web_open("Letterbox", look.linktext + look.link[link_at]))
+            say("Opening it in the Web Browser.", false);
+        else
+            say("The Web Browser couldn't be opened. Copy the address instead.", true);
+        link_at = -1;
+        break;
     case B_COPYLINK: {
         const char *s = look.linktext + look.link[link_at];
         int n = (int)strlen(s);
@@ -1235,6 +1404,8 @@ static void key(int ch, int vk, int mods)
     struct app_field *f = active();
     int n = view == V_WRITE ? L_FIELDS + 1 : A_FIELDS;
     app_dirty = true;
+    if (ch == 9 && !shift && take_guess())
+        return;
     if (view != V_MAIL && (ch == 9 || ((ch == 13 || ch == 3) && f)) && !(view == V_WRITE && focus == L_FIELDS && !shift)) {
         if (view == V_ACCOUNT && ch != 9 && focus >= A_PASS)
             done_account();
@@ -1327,7 +1498,7 @@ static void menus(void)
     const struct im_head *h = im_find(cur);
     bool mail = view == V_MAIL, here = mail && h && shown == cur, text = active() || (view != V_ACCOUNT && sheet()->from != sheet()->to), edits = active() || (view == V_WRITE && focus == L_FIELDS);
     struct { MenuHandle m; int item; bool on; } all[] = {
-        { fi, I_WRITE, has_account() && view != V_WRITE }, { fi, I_GET, has_account() && (im.step == IM_OFF || im.step == IM_READY) }, { fi, I_KEEP, here && look.files }, { fi, I_ACCOUNT, view != V_ACCOUNT },
+        { fi, I_WRITE, has_account() && view != V_WRITE }, { fi, I_GET, has_account() && (im.step == IM_OFF || im.step == IM_READY) }, { fi, I_KEEP, here && look.files }, { fi, I_SAVE, here }, { fi, I_ACCOUNT, view != V_ACCOUNT },
         { e, I_CUT, edits && text }, { e, I_COPY, text }, { e, I_PASTE, edits }, { e, I_ALL, view != V_ACCOUNT && !active() }, { e, I_FIND, mail },
         { l, I_REPLY, here }, { l, I_REPLYALL, here }, { l, I_FORWARD, here }, { l, I_UNREAD, mail && h }, { l, I_STAR, mail && h }, { l, I_BIN, mail && h }, { l, I_OLDER, mail && im.low > 1 } };
     for (int i = 0; i < (int)ARRAY_SIZE(all); i++)
@@ -1343,6 +1514,7 @@ static void command(int menu, int item)
         case I_WRITE: if (has_account()) write_new(); break;
         case I_GET: get_mail(); break;
         case I_KEEP: keep_file(0); break;
+        case I_SAVE: save_as_text(); break;
         case I_ACCOUNT: go_account(); break;
         case I_QUIT: app_quit = true; break;
         }
@@ -1429,6 +1601,8 @@ static void start(void)
         else
             sh_set(&writing, k);
     }
+    n = app_load("Letterbox People", known, sizeof known - 1);
+    known[MAX(n, 0)] = 0;
     focus = -1;
     drag_x = -1;
     if (has_account())

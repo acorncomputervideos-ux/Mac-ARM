@@ -5,6 +5,7 @@
  */
 #include "apps/common/app.h"
 #include "apps/common/edit.h"
+#include "apps/common/weblink.h"
 #ifdef PARTYLINE_PRETEND                /* tests/pretend/party.h: a network inside the program, for a machine without one */
 #include "tests/pretend/party.h"
 #endif
@@ -51,7 +52,7 @@ struct look_of { uint32_t paper, ink, faint, info, come, error, action, notice, 
 static const struct look_of looks[3] = {
     { 0xffffff, 0x16161e, 0xa0a4b2, 0x55607a, 0x9094a4, 0xb02a20, 0x7a35a8, 0x8a5a10, 0xfff3c4, 0xb8cdf6, 0x1a45c8, 0xf5f6fa, 0xc0c4d4, 0x20222e, 0xa6aabc, 0xe05a4a, 0 },
     { 0x1c1e2b, 0xe4e6f2, 0x6c7190, 0x9fb0d8, 0x72779a, 0xff8a7a, 0xd3a4f6, 0xe8c07a, 0x443c22, 0x3c5290, 0x8ab4ff, 0x242738, 0x3a3e56, 0xd4d8ec, 0x6c7190, 0xff7a68, 130 },
-    { 0x06120a, 0x54f07c, 0x23803c, 0x3cc05c, 0x2a8a44, 0xb8ff6a, 0x8affa0, 0xa8e868, 0x123a1c, 0x1c6432, 0xa6ffc0, 0x0a1a10, 0x1c4a2a, 0x46d068, 0x2a7a40, 0xb8ff6a, 0 },
+    { 0x06120a, 0x54f07c, 0x23803c, 0x3cc05c, 0x2a8a44, 0xb8ff6a, 0x8affa0, 0xa8e868, 0x123a1c, 0x1c6432, 0xa6ffc0, 0x0a1a10, 0x1c4a2a, 0x46d068, 0x2a7a40, 0xb8ff6a, 130 },
 };
 static const struct look_of *lk = &looks[0];
 
@@ -1360,23 +1361,11 @@ static void to_call(int i)              /* where that was said */
     }
     tell("You aren't in that room now.");
 }
-static void open_link(const char *url)  /* the Web Browser opens a page of ours that sends it there */
+static void open_link(const char *url)
 {
-    static char u[1300], x[4000], t[8300];
-    FSSpec s;
-    int k = 0;
+    static char u[1300];
     u[ml_to_utf8(u, sizeof u - 1, url, (int)strlen(url))] = 0;
-    for (const char *p = u; *p && k < (int)sizeof x - 8; p++)
-        if (*p == '&')
-            memcpy(x + k, "&amp;", 5), k += 5;
-        else if ((uint8_t)*p <= 32 || (uint8_t)*p > 126 || *p == '"' || *p == '<' || *p == '>' || *p == '\'' || *p == ';')
-            k += ksnprintf(x + k, 4, "%%%02X", (uint8_t)*p);
-        else
-            x[k++] = *p;
-    x[k] = 0;
-    const char *pre = ml_begins(x, "www.") ? "https://" : "";
-    int n = ksnprintf(t, sizeof t, "<title>Party Line</title><meta http-equiv=\"refresh\" content=\"0;url=%s%s\"><h2><a href=\"%s%s\">Open the link</a></h2>", pre, x, pre, x);
-    if (app_pref("Party Line Link.html", &s) || app_write(&s, t, n, FOUR_CC('N', 'f', 'W', 'b'), FOUR_CC('T', 'E', 'X', 'T')) || NFOpenInFinder(&s)) {
+    if (!web_open("Party Line", u)) {
         to_clip(url, (int)strlen(url));
         tell("The Web Browser couldn't be opened, so the address is copied.");
     } else

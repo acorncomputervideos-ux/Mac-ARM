@@ -107,7 +107,8 @@ icon = "partyline_app"
 picture = "party-line.jpg"
 line = "Internet Relay Chat"
 about = """Rooms full of people talking about everything, on as many as six networks at once, over secure lines.
-A list of rooms, private talks, and a sound when somebody calls you."""
+It tells you when your friends are about, remembers what was said, keeps everything said to you in one place, and
+opens links in the Web Browser. In paper, evening or green screen."""
 
 [[item]]
 name = "Web Browser"

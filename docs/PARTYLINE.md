@@ -1,15 +1,14 @@
-# Party Line (1.0): Internet Relay Chat
+# Party Line (2.0): Internet Relay Chat
 
 ![A room](media/partyline.png)
 
-A program of its own (`Party Line 1.0.nfapp`, for the Installer of Ninefold
-1.0; also on new cards). Original code, pictures and sounds, written from
+A program of its own (in Corner Shop, under Internet; also on new cards). Original code, pictures and sounds, written from
 RFC 1459, RFC 2812 and the IRCv3 specifications.
 
 ## Using it
 
-The first time, choose a network (Libera.Chat, OFTC, EFnet, Undernet, or any
-other server's address), a nickname, and press **Connect**. **Room List**
+The first time, choose a network (Libera.Chat, OFTC, hackint, Rizon, DALnet,
+EFnet, Undernet, or any other server's address), a nickname, and press **Connect**. **Room List**
 shows the network's rooms, the fullest first; double-click one to go in. Or
 type `/join #room`.
 
@@ -17,7 +16,23 @@ type `/join #room`.
 - At the left, a number shows what is new; red when somebody called you.
 - **Tab** finishes a name; the up arrow brings back what you typed;
   Page Up and the wheel go back through the talk (500 lines of each room).
-- Click on a `#room` in the talk to go there; on a web address to copy it.
+- Click on a `#room` in the talk to go there; on a web address to open it in the
+  Web Browser (with Option held, only to copy it); on a name to choose that
+  person, and twice for a private talk.
+- **For You** (Command-Y): the last hundred things said to you, wherever it was.
+  Double-click one to go there.
+- **Friends** (Command-R): who of them is about; a line and a sound when one
+  comes. Add them with the Person menu or `/friend`.
+- **What was said is remembered**: the last 150 lines of each room are there,
+  paler, the next time, with a line for each new day. Talks with NickServ and
+  the like are never kept. Preferences turns it off.
+- **Quiet Here** (Room menu): a busy room no longer shows numbers or makes
+  sounds, unless somebody calls you. It wears a moon.
+- Who comes and goes: everybody, nobody, or only those who have been talking.
+- Three looks: Paper, Evening and Green Screen.
+- **Commands of your own**: `/alias hi /say Hello, $1!` and then `/hi Ada`. Also
+  `/roll 2d6`, `/time`, `/cycle`, `/knock` and, for special occasions,
+  `/haddock`.
 - Bold, italics and colours: the Words menu.
 - **Come Here Every Time** (Room menu) joins the room at each start.
 - If the line goes, it calls again by itself and goes back to its rooms.

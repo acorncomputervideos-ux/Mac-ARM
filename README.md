@@ -253,6 +253,10 @@ the SD card. There is no Linux underneath, and it is not SheepShaver.
 > grows with it. Command-F, or the new Window menu, gives a game the whole
 > screen ([docs/NATIVE.md](docs/NATIVE.md)).
 >
+> New in 1.8.4: **Flipside 2.0** with rooms, friends and wishes ([docs/FLIPSIDE.md](docs/FLIPSIDE.md)),
+> **Party Line 2.0** with friends, remembered talk and links that open
+> ([docs/PARTYLINE.md](docs/PARTYLINE.md)), and music that plays on behind the screen saver.
+>
 > New in 1.8.3: **Edwin talks**. A speech bubble over his head, now and then, with terrible
 > advice in it, and five new meows. He can be hushed ([docs/DESKTOP.md](docs/DESKTOP.md)).
 >

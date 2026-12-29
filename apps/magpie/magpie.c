@@ -17,14 +17,16 @@ static void tt_free(void *p);
 enum { M_FILE = 129, M_EDIT = 130, M_TORRENT = 131, M_LIMITS = 132 };
 enum { I_OPEN = 1, I_LINK, I_QUIT = 4 };
 enum { I_CUT = 3, I_COPY, I_PASTE };
-enum { I_PAUSE = 1, I_REMOVE, I_CHECK = 4, I_COPYLINK, I_PAUSEALL = 7, I_RESUMEALL };
+enum { I_PAUSE = 1, I_REMOVE, I_CHECK = 4, I_COPYLINK, I_PAUSEALL = 7, I_RESUMEALL, I_LOOK = 10, I_PLACE };
 enum { I_DOWN = 2, I_UP = 9, I_STOP = 16, I_DHT = 21 };         /* the first choice of each kind */
 enum { B_OPEN = 1, B_LINK, B_PAUSE, B_REMOVE, B_TAB, B_ADD = 20, B_CANCEL };
 enum { W0 = 780, H0 = 540, LIST_Y = 52, ROW = 48, ROWS = 4, TABS_Y = LIST_Y + ROW * ROWS + 10, BOX_Y = TABS_Y + 24, LINE = 18 };
 #define W (app->w)                      /* as the window is now (1.6) */
 #define H (app->h)
 #define BOX_H (H - 26 - BOX_Y)
-enum { TAB_ABOUT, TAB_FILES, TAB_PEOPLE, TAB_TRACKERS };
+enum { TAB_ABOUT, TAB_FILES, TAB_PEOPLE, TAB_TRACKERS, TAB_SPEED, TABS };
+enum { PAST = 600 };                    /* seconds of speed remembered: ten minutes */
+static int past_in[PAST], past_out[PAST], past_n;
 #define INK 0x1c1c24
 #define SOFT 0x5c5c68
 
@@ -506,6 +508,50 @@ static void draw_trackers(struct torrent *t)
         }
     }
 }
+static void draw_speed(void)                    /* everything's, over the last ten minutes */
+{
+    int x = 24, y = BOX_Y + 34, w = W - 120, h = BOX_H - 66, most = 50000, top_in = 0, top_out = 0;
+    static const int step[] = { 50000, 100000, 200000, 500000, 1000000, 2000000, 5000000, 10000000, 20000000, 50000000, 125000000 };
+    for (int i = MAX(0, past_n - PAST); i < past_n; i++) {
+        top_in = MAX(top_in, past_in[i % PAST]);
+        top_out = MAX(top_out, past_out[i % PAST]);
+    }
+    for (unsigned i = 0; i < ARRAY_SIZE(step) && most < MAX(top_in, top_out); i++)
+        most = step[i];
+    cv_font(kFontSans, 11, 0);
+    cv_rect(x, BOX_Y + 14, 10, 8, 0x4848b8);
+    int tx = x + 16;
+    char s[60];
+    ksnprintf(s, sizeof s, "In, %s at the most", speed(top_in));
+    cv_text(tx, BOX_Y + 22, s, INK);
+    tx += cv_width(s) + 24;
+    cv_rect(tx, BOX_Y + 14, 10, 8, 0xe08a28);
+    ksnprintf(s, sizeof s, "Out, %s at the most", speed(top_out));
+    cv_text(tx + 16, BOX_Y + 22, s, INK);
+    cv_rect(x, y, w, h, 0xf6f6fb);
+    for (int i = 0; i <= 4; i++) {
+        cv_rect(x, y + h * i / 4, w, 1, i == 4 ? 0x6a6a76 : 0xdcdce6);
+        cv_text(x + w + 6, y + h * i / 4 + 4, speed((int)((int64_t)most * (4 - i) / 4)), SOFT);
+    }
+    int was = -1, was_in = -1;
+    for (int c = 0; c < w; c++) {
+        int back = (w - 1 - c) * PAST / w, i = past_n - 1 - back;
+        if (i < 0)
+            continue;
+        int a = (int)((int64_t)h * MIN(past_in[i % PAST], most) / most), b = (int)((int64_t)h * MIN(past_out[i % PAST], most) / most);
+        for (int k = 0; k < a; k++)
+            cv_rect(x + c, y + h - 1 - k, 1, 1, cv_mix(0xd8d8f4, 0x7878d0, k * 256 / h));
+        int wa = was_in < 0 ? a : was_in;
+        if (MAX(a, wa))
+            cv_rect(x + c, y + h - MAX(a, wa), 1, MAX(ABS(a - wa), 2), 0x4848b8);
+        was_in = a;
+        cv_rect(x + c, y + h - 1 - MAX(b, was < 0 ? b : was), 1, MAX(ABS(b - (was < 0 ? b : was)), 2), 0xe08a28);
+        was = b;
+    }
+    cv_font(kFontSans, 10, 0);
+    cv_text(x, y + h + 14, "10 minutes ago", SOFT);
+    right(x + w, y + h + 14, "now", SOFT);
+}
 static void draw_link(void)
 {
     int x = 70, y = 150, w = W - 140, h = 150;
@@ -543,9 +589,11 @@ static void draw(void)
         draw_files(t);
     else if (t && tab == TAB_PEOPLE)
         draw_people();
-    else if (t)
+    else if (t && tab == TAB_TRACKERS)
         draw_trackers(t);
-    if (t)
+    if (tab == TAB_SPEED)
+        draw_speed();
+    else if (t)
         scroll_mark(BOX_Y + 23, BOX_H - 27, top_line, SHOWN, lines());
     cv_font(kFontSans, 10, 0);
     int64_t room = NFStoreRoom("/boot");
@@ -555,7 +603,7 @@ static void draw(void)
         words(16, H - 9, W - 200, status, INK);
     else
         words(16, H - 9, W - 200, online ? "Pieces are passed on to others while they are being fetched, and after." : "There is no network. See the Network control panel.", SOFT);
-    for (int i = 0; i < 4; i++)
+    for (int i = 0; i < TABS; i++)
         app_button(B_TAB + i)->on = tab == i;
     if (linking) {                              /* its own buttons go over everything */
         struct app_button keep[2] = { *app_button(B_ADD), *app_button(B_CANCEL) };
@@ -655,6 +703,27 @@ static void pause_cur(void)
     else
         tt_pause(cur);
 }
+static void open_fetched(int f)                 /* a file of it in its own program; -1: all of it */
+{
+    static char p[1400];
+    struct torrent *t = &tts[cur];
+    FSSpec s;
+    if (!t->m.files) {
+        say("What is in it isn't known yet.");
+        return;
+    }
+    if (f >= 0 && t->m.files[f].got < t->m.files[f].size) {
+        say("That one isn't all here yet.");
+        return;
+    }
+    if (f < 0 && t->m.one && t->m.files[0].got < t->m.files[0].size) {
+        say("It isn't all here yet.");
+        return;
+    }
+    ksnprintf(p, sizeof p, f >= 0 && !t->m.one ? "%s/%s/%s" : "%s/%s", tt_folder, t->base, f >= 0 ? t->m.files[f].path : "");
+    if (NFPathToSpec(p, &s) || NFOpenInFinder(&s))
+        say("It couldn't be opened: no program here knows that sort of file.");
+}
 static void button(int id)
 {
     const char *why = NULL;
@@ -684,15 +753,18 @@ static void button(int id)
 }
 static void press(int x, int y, int clicks, int mods)
 {
-    (void)clicks, (void)mods;
+    (void)mods;
     if (linking)
         return;
     if (y >= LIST_Y && y < LIST_Y + ROW * ROWS) {
         int i = row_of(top_row + (y - LIST_Y) / ROW);
         if (x >= W - 26 && count() > ROWS)
             top_row = (int)lim(top_row + (y > LIST_Y + ROW * ROWS / 2 ? 1 : -1), 0, count() - ROWS);
-        else if (i >= 0)
+        else if (i >= 0) {
             choose_row(i);
+            if (clicks == 2)
+                open_fetched(-1);
+        }
     } else if (y > BOX_Y + 20 && y < BOX_Y + BOX_H && cur >= 0) {
         if (x >= W - 26)
             top_line = (int)lim(top_line + (y > BOX_Y + BOX_H / 2 ? SHOWN - 1 : 1 - SHOWN), 0, MAX(lines() - SHOWN, 0));
@@ -700,6 +772,10 @@ static void press(int x, int y, int clicks, int mods)
             int f = file_line(top_line + (y - BOX_Y - 22) / LINE);
             if (f >= 0 && (y - BOX_Y - 22) / LINE < SHOWN)
                 tt_want(cur, f, !tts[cur].m.files[f].want);
+        } else if (tab == TAB_FILES && clicks == 2) {
+            int f = file_line(top_line + (y - BOX_Y - 22) / LINE);
+            if (f >= 0 && (y - BOX_Y - 22) / LINE < SHOWN)
+                open_fetched(f);
         }
     }
     app_dirty = true;
@@ -742,6 +818,7 @@ static void menus(void)
     for (int i = I_PAUSE; i <= I_COPYLINK; i++)
         if (i != 3)
             (on && (i != I_CHECK || tts[cur].m.files) ? EnableItem : DisableItem)(t, (int16_t)i);
+    (on && tts[cur].m.files ? EnableItem : DisableItem)(t, I_LOOK);
     (linking ? EnableItem : DisableItem)(e, I_PASTE);
     for (int i = 0; i < 6; i++) {
         CheckItem(l, (int16_t)(I_DOWN + i), tt_limit_down == down_limits[i] * 1000);
@@ -792,6 +869,13 @@ static void command(int menu, int item)
             paste();
         else if (item == I_PASTE)
             begin_link();
+    } else if (menu == M_TORRENT && item == I_PLACE) {
+        FSSpec s;
+        if (NFPathToSpec(tt_folder, &s) || NFOpenInFinder(&s))
+            say("There is no Downloads folder yet: it comes with the first torrent.");
+    } else if (menu == M_TORRENT && item == I_LOOK) {
+        if (cur >= 0 && !linking)
+            open_fetched(-1);
     } else if (menu == M_TORRENT && item >= I_PAUSEALL) {
         for (int i = 0; i < TT_MOST; i++)
             if (!tts[i].leaving)
@@ -823,6 +907,15 @@ static void tick(void)
     static uint32_t drawn;
     NetInfo ni;
     uint32_t now = TickCount();
+    static uint32_t noted;
+    if (now - noted >= SEC) {
+        int a = 0, b = 0;
+        noted = now;
+        for (int i = 0; i < TT_MOST; i++)
+            a += tts[i].rdown, b += tts[i].rup;
+        past_in[past_n % PAST] = a, past_out[past_n % PAST] = b;
+        past_n++;
+    }
     if (now - drawn >= 30) {
         drawn = now;
         app_dirty = true;
@@ -868,12 +961,12 @@ static bool closing(void)
 }
 static void start(void)
 {
-    static const char *const tabs[4] = { "About It", "Files", "People", "Trackers" };
+    static const char *const tabs[] = { "About It", "Files", "People", "Trackers", "Speed" };
     app_add_button(B_OPEN, B_PUSH, 12, 12, 76, 26, "Open...");
     app_add_button(B_LINK, B_PUSH, 96, 12, 90, 26, "Add Link...");
     app_add_button(B_PAUSE, B_PUSH, 210, 12, 80, 26, "Pause");
     app_add_button(B_REMOVE, B_PUSH, 298, 12, 80, 26, "Remove");
-    for (int i = 0; i < 4; i++)
+    for (int i = 0; i < TABS; i++)
         app_add_button(B_TAB + i, B_RADIO, 16 + i * 100, TABS_Y, 96, 20, tabs[i]);
     saved_at = TickCount();
     tt_begin(6881);

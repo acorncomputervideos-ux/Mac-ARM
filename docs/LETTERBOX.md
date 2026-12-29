@@ -1,4 +1,4 @@
-# Letterbox (0.89)
+# Letterbox (1.2)
 
 Electronic mail: a native program, `apps/letterbox`, original code,
 pictures and sounds. It reads with IMAP and sends with SMTP.
@@ -32,7 +32,12 @@ cannot show. It says this rather than failing in a puzzling way.
   sender, the people it went to, or the subject.
 - **Attachments** are along the bottom of a letter: click one to save it.
 - A click on a **link** shows where it really goes, which is not always
-  what its words say. *Copy Address* takes it to the Web Browser.
+  what its words say. *Open* takes you there in the Web Browser;
+  *Copy Address* copies it.
+- **People you have written to** are remembered on the card ("Letterbox People" in
+  the preferences): type two letters of a name or an address and Tab puts in the
+  rest.
+- **Save Letter as Text** (File menu) keeps a letter where you like.
 - **Write**, **Reply**, **Reply to All**, **Forward**. Up to eight files,
   2.5 MB in all, can go with a letter. *Finish It Later* keeps one
   unfinished letter, also after a restart (but not its files).

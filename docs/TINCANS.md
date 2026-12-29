@@ -45,6 +45,8 @@ loads; Tin Cans waits four.
   and a tin. Up to four. They need a service.
 - **Twang the String** (⌘T) shakes the window, and they notice.
 - **Read Aloud** speaks the answers, a voice for each friend.
+- **Save Conversation** (File menu) writes the talk to a text file; Copy the Whole
+  Conversation (Edit menu) takes it to another program.
 - Escape or Stop ends an answer. Tab goes to the next friend. Clear This
   Conversation (⌘K) forgets it.
 - Conversations are kept on the card, about 24,000 letters each; the oldest go

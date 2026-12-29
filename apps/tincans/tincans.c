@@ -9,8 +9,8 @@
 #include "apps/tincans/friends.h"
 
 enum { M_FILE = 129, M_EDIT = 130, M_FRIENDS = 131 };
-enum { I_SETTINGS = 1, I_CLEAR = 3, I_QUIT = 5 };
-enum { I_CUT = 3, I_COPY = 4, I_PASTE = 5, I_COPYLAST = 7 };
+enum { I_SETTINGS = 1, I_SAVE = 3, I_CLEAR, I_QUIT = 6 };
+enum { I_CUT = 3, I_COPY = 4, I_PASTE = 5, I_COPYLAST = 7, I_COPYALL };
 enum { I_TWANG = 1, I_ALOUD = 2, I_NEW = 4, I_CHANGE = 5, I_FORGET = 6 };
 enum { W0 = 760, H0 = 520, LW = 214, ROW = 43, LISTY = 44, HEAD = 56, FOOT = 58, CX = LW + 1, TOP = HEAD + 1 };
 #define W (app->w)                      /* as the window is now (1.6) */
@@ -982,6 +982,42 @@ static void paste(void)
     if (h)
         DisposeHandle(h);
 }
+static char whole[CHAT + 40000];
+static int as_text(int f)               /* the conversation, with who said what */
+{
+    int n = 0;
+    for (int i = 0; i < chat[f].n;) {
+        int a = i + 1;
+        while (i < chat[f].n && chat[f].text[i] != '\1')
+            i++;
+        const char *who = chat[f].text[a - 1] == 'u' ? "You" : chat[f].text[a - 1] == '-' ? "(Tin Cans)" : name_of(f);
+        if (n + i - a + 60 > (int)sizeof whole)
+            break;
+        n += ksnprintf(whole + n, sizeof whole - (size_t)n, "%s: ", who);
+        for (; a < i; a++)
+            whole[n++] = chat[f].text[a] == '\n' ? '\r' : chat[f].text[a];
+        whole[n++] = '\r', whole[n++] = '\r';
+        i++;
+    }
+    return n;
+}
+static void save_talk(void)
+{
+    StandardFileReply r;
+    uint8_t name[64], ask[40];
+    char t[60];
+    ksnprintf(t, sizeof t, "Talk with %s", name_of(cur));
+    t[31] = 0;
+    nf_pstr(name, t);
+    nf_pstr(ask, "Save this conversation as:");
+    StandardPutFile(ask, name, &r);
+    app_dirty = true;
+    if (!r.sfGood)
+        return;
+    int n = as_text(cur);
+    if (app_write(&r.sfFile, whole, n, FOUR_CC('t', 't', 'x', 't'), FOUR_CC('T', 'E', 'X', 'T')))
+        SysBeep(5);
+}
 static void menus(void)
 {
     MenuHandle e = GetMenuHandle(M_EDIT), f = GetMenuHandle(M_FRIENDS);
@@ -990,7 +1026,7 @@ static void menus(void)
     for (int i = 0; i < MINE; i++)
         spare += !set.mine[i].used;
     struct { MenuHandle m; int item; bool on; } all[] = {
-        { e, I_CUT, active() != NULL }, { e, I_COPY, active() != NULL }, { e, I_PASTE, active() != NULL }, { e, I_COPYLAST, talk && chat[cur].n },
+        { e, I_CUT, active() != NULL }, { e, I_COPY, active() != NULL }, { e, I_PASTE, active() != NULL }, { e, I_COPYLAST, talk && chat[cur].n }, { e, I_COPYALL, talk && chat[cur].n }, { GetMenuHandle(M_FILE), I_SAVE, talk && chat[cur].n },
         { f, I_TWANG, talk && !net.step }, { f, I_NEW, talk && spare }, { f, I_CHANGE, mine }, { f, I_FORGET, mine && !net.step } };
     for (int i = 0; i < (int)ARRAY_SIZE(all); i++)
         (all[i].on ? EnableItem : DisableItem)(all[i].m, (int16_t)all[i].item);
@@ -1006,7 +1042,9 @@ static void command(int menu, int item)
             chat[cur].n = 0;
             go_to(cur);
             changed();
-        } else if (item == I_QUIT)
+        } else if (item == I_SAVE && view == 0 && chat[cur].n)
+            save_talk();
+        else if (item == I_QUIT)
             app_quit = true;
     } else if (menu == M_EDIT) {
         if ((item == I_CUT || item == I_COPY) && a) {
@@ -1015,6 +1053,8 @@ static void command(int menu, int item)
                 a->s[0] = 0, a->caret = 0;
         } else if (item == I_PASTE) {
             paste();
+        } else if (item == I_COPYALL && chat[cur].n) {
+            to_clip(whole, as_text(cur));
         } else if (item == I_COPYLAST && chat[cur].n) {
             int at = last_of(cur);
             to_clip(chat[cur].text + at + 1, chat[cur].n - at - 2);

@@ -18,11 +18,11 @@ def done(t):                                    # two soft notes, going up
 
 
 def resources(rf, r):
-    appres.standard(rf, r, NAME, CREATOR, "1.0",
+    appres.standard(rf, r, NAME, CREATOR, "1.1",
                     "Fetches files that many people share, a piece from each, and passes the pieces on (BitTorrent).",
                     [("File", ["Open Torrent…/O", "Add Link…/L", "-", "Quit/Q"]),
                      ("Edit", ["(Undo/Z", "-", "(Cut/X", "(Copy/C", "Paste/V"]),
-                     ("Torrent", ["Pause/P", "Remove from List", "-", "Check Its Files", "Copy Its Link", "-", "Pause All", "Resume All"]),
+                     ("Torrent", ["Pause/P", "Remove from List", "-", "Check Its Files", "Copy Its Link", "-", "Pause All", "Resume All", "-", "Open/D", "Show the Downloads Folder"]),
                      ("Limits", ["(Fetch at most", "As fast as it goes", "2 MB a second", "1 MB a second", "500 KB a second", "200 KB a second", "50 KB a second",
                                  "(Give at most", "As fast as it goes", "1 MB a second", "500 KB a second", "200 KB a second", "100 KB a second", "20 KB a second",
                                  "(Stop giving when as much is given as", "Its size", "Twice its size", "Three times its size", "Never stop", "-",

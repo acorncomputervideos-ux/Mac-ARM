@@ -205,7 +205,8 @@ when the drag ends.
 When nobody has touched the mouse or keyboard for a while, the screen saver
 starts. Choose which, and after how long (a minute to an hour, or never), with
 **Screen Saver…** in the Apple menu; **Try It** shows it at once. The moon on
-the Control Strip chooses one too.
+the Control Strip chooses one too. Programs go on behind it (1.8.4): music plays,
+and what is being fetched is fetched.
 
 - **Stars** fly out from the middle, and the time drifts slowly past.
 - **Fish Tank** (0.81): fourteen fish of six kinds, weeds and bubbles.

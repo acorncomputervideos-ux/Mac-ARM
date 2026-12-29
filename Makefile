@@ -66,7 +66,7 @@ $(eval $(call nf_app,Sonar,apps/sonar/sonar.c,apps/sonar/resources.py))
 $(eval $(call nf_app,Waddlers,apps/waddlers/waddlers.c,apps/waddlers/resources.py))
 # programs built on apps/common (0.80)
 $(eval $(call nf_app,PartyLine,apps/partyline/partyline.c,apps/partyline/resources.py))
-$(BUILD)/apps/PartyLine.elf: apps/partyline/irc.h apps/letterbox/mime.h apps/common/edit.h apps/common/letters.h
+$(BUILD)/apps/PartyLine.elf: apps/partyline/irc.h apps/letterbox/mime.h apps/common/edit.h apps/common/letters.h apps/common/weblink.h
 $(eval $(call nf_app,PaperRound,apps/paperround/paperround.c,apps/paperround/resources.py))
 $(BUILD)/apps/PaperRound.elf: apps/paperround/feed.h apps/common/app.h apps/common/canvas.h apps/common/letters.h apps/browser/core.c apps/browser/style.c apps/browser/cookies.c apps/browser/core.h apps/browser/fetch.h
 $(eval $(call nf_app,Chess,apps/chess/chess.c,apps/chess/resources.py))
@@ -95,7 +95,7 @@ $(BUILD)/apps/Tessel: $(wildcard apps/tessel/*.py) $(wildcard apps/tessel/*.txt)
 $(eval $(call nf_app,Ledger,apps/ledger/ledger.c,apps/ledger/resources.py))
 $(BUILD)/apps/Ledger.elf: apps/ledger/sheet.h apps/common/letters.h
 $(eval $(call nf_app,Letterbox,apps/letterbox/letterbox.c,apps/letterbox/resources.py))
-$(BUILD)/apps/Letterbox.elf: apps/common/spelling.h apps/letterbox/mime.h apps/letterbox/post.h apps/letterbox/sheet.h apps/common/letters.h
+$(BUILD)/apps/Letterbox.elf: apps/common/spelling.h apps/letterbox/mime.h apps/letterbox/post.h apps/letterbox/sheet.h apps/common/letters.h apps/common/weblink.h
 $(eval $(call nf_app,Patience,apps/patience/patience.c,apps/patience/resources.py))
 $(eval $(call nf_app,Parrot,apps/parrot/parrot.c,apps/parrot/resources.py))
 $(eval $(call nf_app,Lightbox,apps/lightbox/lightbox.c,apps/lightbox/resources.py))

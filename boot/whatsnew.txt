@@ -1,4 +1,11 @@
-Edwin talks. Now and then a bubble comes up over his head, with something in it that nobody asked for
+Music plays on behind the screen saver, and so does everything else: what is being fetched is fetched
+Flipside 2.0: rooms to talk in, friends and when they are about, wishes it goes on looking for, and several searches at once
+Party Line 2.0: friends, everything said to you in one place, talk that is remembered, links that open, and three looks
+Letterbox: links open in the Web Browser, and two letters of a name are enough for somebody you have written to before
+Magpie: a picture of its speed, and a double-click opens what was fetched
+Tin Cans: keep a conversation as a text file
+Icons no longer vanish while a name is being edited
+From 1.8.3: Edwin talks. Now and then a bubble comes up over his head, with something in it that nobody asked for
 He meows in five ways, answers back when he is clicked, stroked, fed or run over, and has views on the program you are using
 Had enough? Edwin Talks, in the Special menu, hushes him. So does the cat in the Control Strip
 From 1.8.2: Edwin's Night Out 3D: the rooftops of London all the way round. Ten places, thirty hidden bells and one magpie. In Corner Shop, under Games

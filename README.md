@@ -264,6 +264,10 @@ the SD card. There is no Linux underneath, and it is not SheepShaver.
 > New in 1.8.3: **Edwin talks**. A speech bubble over his head, now and then, with terrible
 > advice in it, and five new meows. He can be hushed ([docs/DESKTOP.md](docs/DESKTOP.md)).
 >
+> New in Corner Shop: **It Was Like That**. It is three in the morning, you are
+> Edwin, and there are things on shelves. Push them off, and be found asleep in
+> a box ([docs/INNOCENT.md](docs/INNOCENT.md)).
+>
 > New in 1.8.2 and in Corner Shop: **Edwin's Night Out 3D**, the rooftops of London again,
 > all the way round: ten places to run, jump, climb and pounce through after that magpie.
 >

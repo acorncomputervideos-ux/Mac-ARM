@@ -801,6 +801,29 @@ def nightout_app():
     return c
 
 
+def innocent_app():
+    """It Was Like That: Edwin at the edge of a shelf, and a vase that has just left it."""
+    c = Art()
+    c.rect(0.5, 0.5, 31.5, 31.5, lin_v(1, 30, c8(28, 60, 92), c8(40, 112, 112)), INK, r=5)
+    c.ellipse(25, 6.6, 3.6, 3.6, c8(255, 246, 212), w=0)
+    c.rect(1.5, 20.4, 22, 23.6, lin_v(20, 24, c8(226, 168, 104), c8(160, 104, 58)), INK, w=0.7)
+    K, P = c8(26, 24, 36), c8(150, 148, 200)
+    c.line([(6, 19), (3.2, 17), (3.4, 12)], K, 1.8)
+    c.ellipse(9.4, 16.4, 5.4, 4.2, K, P, w=0.5)
+    c.line([(12, 17), (18, 15.6), (21.4, 16.4)], K, 2.4)
+    c.poly([(8.2, 9), (8.2, 3), (12, 6.4)], K, P, w=0.5)
+    c.poly([(13, 6.4), (17, 3), (17, 9)], K, P, w=0.5)
+    c.ellipse(12.6, 10, 5, 4.4, K, P, w=0.5)
+    c.ellipse(12.6, 10, 4.5, 3.9, K, w=0)
+    for x in (10.8, 14.8):
+        c.ellipse(x, 9.6, 1.4, 1.5, c8(244, 236, 84), w=0)
+        c.ellipse(x + 0.3, 9.7, 0.5, 1.1, K, w=0)
+    c.ellipse(12.8, 15.6, 1.8, 1.5, WHITE, w=0)
+    c.poly([(23.4, 21.6), (27.6, 20), (28.6, 21.6), (27.6, 23), (30, 27), (26, 30), (22.4, 27.4), (23.6, 23.4)], c8(78, 140, 220), INK, w=0.8)
+    c.line([(23.4, 25.6), (28.4, 25)], WHITE, 0.9)
+    return c
+
+
 def nightout3d_app():
     """Edwin's Night Out 3D: the same cat, looking straight at you over a roof's corner."""
     c = Art()

@@ -1,6 +1,7 @@
 /* Edwin, the desktop cat: see pet.h. Original code and artwork. */
 #include "ui/pet.h"
 #include "ui/christmas.h"
+#include "ui/petsay.h"
 #include "ui/wm.h"
 #include "toolbox/eventmgr.h"
 #include "toolbox/menus.h"
@@ -10,6 +11,7 @@
 #include "timer.h"
 #include "toolbox/sound.h"
 
+#include "toolbox/process.h"
 #include "ui/edwin.h"
 #include "clock.h"
 enum { PW = EW, PH = EH + 14 };         /* the picture, with room above for a "z" or a heart */
@@ -28,8 +30,11 @@ static struct {
     int stood;                          /* step, when last drawn */
     int stroked;                        /* how much, lately */
     uint32_t born;
+    int saying, letters;                /* steps it has been up, how many letters it has; 0: silent */
+    int say_in;                         /* steps until he next has something to say */
 } pet;
 static int on = -1;
+static void hush(void);
 static bool shown;
 static uint32_t rng = 0x1d872b41;
 
@@ -58,6 +63,57 @@ void pet_set_on(bool v)
         pet_hide();
 }
 
+/* ---- what he has to say ---- */
+static int talks = -1;
+bool pet_talks(void)
+{
+    if (talks < 0)
+        talks = strcmp(settings_get("desktop.petsay", "on"), "off") != 0;
+    return talks;
+}
+
+static uint32_t dice(void) { return (uint32_t)rnd(1 << 30); }
+static void hush(void)
+{
+    pet.saying = 0;
+    petsay_end();
+}
+static void say(enum say why, bool aloud)
+{
+    static const uint8_t voice[] = { SND_UI_MEOW, SND_UI_MEOW, SND_UI_PRRP, SND_UI_YOWL, SND_UI_MIP, SND_UI_MEW };
+    if (!pet_talks() && why != SAY_HUSHED)
+        return;
+    int p = proc_front();
+    struct say_about a = { p > 0 ? proc_name(p) : NULL, clock_state() == CLOCK_GUESS ? -1 : (int)(clock_now() / 3600 % 24), why == SAY_ANY ? files_bin_count() : 0, christmas_on() };
+    pet.letters = petsay_begin(petsay_line(why, &a, dice));
+    pet.saying = 1;
+    pet.say_in = 1500 + rnd(3000);      /* a minute or three */
+    if (aloud)
+        snd_ui((enum snd_ui)voice[rnd((int)sizeof voice)]);
+}
+static void talk(void)                  /* a step of it */
+{
+    if (!pet.saying)
+        return;
+    bool flying = pet.st == JUMP || pet.st == FALL || pet.st == FLOP;
+    if (++pet.saying > pet.letters / 2 + 70 + pet.letters || (flying && pet.saying > 60)) {
+        hush();
+        return;
+    }
+    petsay_at(pet.x / 16 + pet.dir * 10, pet.y / 16 - EH - 2, MIN(pet.saying, pet.letters));
+}
+
+void pet_set_talks(bool v)
+{
+    if (!v && pet_on())
+        say(SAY_HUSHED, false);
+    talks = v;
+    settings_set("desktop.petsay", v ? "on" : "off");
+    settings_save();
+    if (v && pet_on())
+        say(SAY_BACK, true);
+}
+
 void pet_feed(void)
 {
     if (!pet_on())
@@ -70,6 +126,7 @@ void pet_hide(void)
     if (shown)
         gfx_pet_set(NULL, 0, 0, 0, 0);
     shown = false;
+    hush();
 }
 
 static char post_app[256], post_open[256];
@@ -80,6 +137,7 @@ void pet_post(int letters, const char *app)
     ksnprintf(post_app, sizeof post_app, "%s", app);
     pet.post = 2700;                    /* two minutes */
     snd_ui(SND_UI_MEW);
+    say(SAY_POST, false);
 }
 
 bool pet_wants(char *app, int cap)
@@ -259,6 +317,16 @@ static void move(rect_t bin)
         if (grounded && pet.post && pet.st != SIT && pet.st != WALK && pet.st != EAT)
             sit(4);
     }
+    static bool pressed_before;
+    bool pressed_now = !pet.post && Button();
+    if (pressed_now && !pressed_before && touching && grounded && pet.st != EAT)
+        say(SAY_CLICK, true);
+    pressed_before = pressed_now;
+    if (!pet.saying && --pet.say_in <= 0 && !pet.post && (pet.st == SIT || pet.st == WALK || pet.st == WASH)) {
+        say(SAY_ANY, true);
+        if (pet.saying)
+            sit(pet.letters + 60);
+    }
     if (pet.fish && grounded) {                         /* whatever he was doing */
         pet.fish = pet.to_nap = false;
         pet.st = EAT;
@@ -270,6 +338,8 @@ static void move(rect_t bin)
         if (pet.stroked > 50) {
             if (pet.st != PURR)
                 snd_ui(SND_UI_PURR);
+            if (pet.st != PURR)
+                say(SAY_STROKED, false);
             pet.st = PURR;
             pet.left = 60;
             pet.to_nap = false;
@@ -280,6 +350,7 @@ static void move(rect_t bin)
     if (touching && moved > 60 && grounded && pet.st != EAT) {
         pet.st = FLOP;                                  /* bowled over */
         snd_ui(SND_UI_MEW);
+        say(SAY_BOWLED, false);
         pet.vx = (mx < 0 ? -1 : 1) * MIN(ABS(mx) * 6 + 60, 260);
         pet.dir = mx < 0 ? -1 : 1;
     }
@@ -334,6 +405,7 @@ static void move(rect_t bin)
             pet.st = PURR;
             pet.left = 70;
             snd_ui(SND_UI_PURR);
+            say(SAY_FED, false);
         } else if (pet.left <= 0)
             sit(30 + rnd(40));
         break;
@@ -561,6 +633,7 @@ void pet_idle(rect_t bin)
         pet.dir = 1;
         pet.st = WALK;
         pet.left = 120;
+        pet.say_in = 500 + rnd(500);                    /* he waits half a minute, to be polite */
     }
     int ox = pet.x / 16, oy = pet.y / 16;
     enum state was = pet.st;
@@ -569,4 +642,5 @@ void pet_idle(rect_t bin)
         christmas_tread(pet.x / 16, pet.y / 16);
     if (!shown || pet.x / 16 != ox || pet.y / 16 != oy || pet.st != was || pet.st == SIT || pet.st >= NAP)
         draw();
+    talk();
 }

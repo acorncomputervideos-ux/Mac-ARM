@@ -178,6 +178,52 @@ def ui_mew(t):       # Edwin: "mrow", a glide up and down through an opening mou
     return 0.35 * min(1.0, t / 0.03, max(0.0, (0.4 - t) / 0.12)) * a
 
 
+def _cat(name, t, length, pitch, mouth, rough=0.0, loud=0.5):
+    """Edwin's voice: a buzz whose overtones a moving mouth lets through. pitch and mouth are curves, points (share of the time, value):
+    hertz, and how open it is, from 0 (mm) by .5 (ee) to 1 (ow)."""
+    def at(curve):
+        u = t / length
+        for (a, x), (b, y) in zip(curve, curve[1:]):
+            if u <= b:
+                s = (u - a) / (b - a)
+                return x + (y - x) * s * s * (3 - 2 * s)
+        return curve[-1][1]
+    st = _cat.state
+    f = at(pitch) * (1 + 0.012 * math.sin(2 * math.pi * 6.5 * t) + rough * 0.05 * math.sin(2 * math.pi * 31 * t))
+    st[name] = 0.0 if t == 0 else st[name] + 2 * math.pi * f / RATE
+    m = at(mouth)
+    f1, f2 = (650 + 900 * m, 2600 + 500 * (1 - abs(2 * m - 1)) - 700 * max(0, m - .5) * 2)
+    a = 0.0
+    for k in range(1, 15):
+        h = f * k
+        if h > RATE * 0.45:
+            break
+        g = 1 / (1 + ((h - f1) / 380) ** 2) + 0.55 * m / (1 + ((h - f2) / 420) ** 2) + (0.5 if k == 1 else 0.03)
+        a += g * math.sin(st[name] * k + k * k * 0.4) / (1 + 0.12 * k)
+    a *= 1 - rough * 0.5 * (0.5 + 0.5 * math.sin(2 * math.pi * 31 * t))
+    return max(-1.0, min(1.0, loud * a * min(1.0, t / 0.035, max(0.0, (length - t) / 0.14)) * (0.35 + 0.65 * min(1, m * 2))))
+
+
+_cat.state = {}
+
+
+def ui_meow(t):      # the whole word: m, ee, ow
+    return _cat("meow", t, 0.78, ((0, 430), (.22, 690), (.5, 640), (1, 380)), ((0, 0), (.2, .45), (.55, 1), (1, .25)), 0.05, 0.42)
+
+
+def ui_prrp(t):      # a question, with a trill in it
+    trill = 0.55 + 0.45 * math.sin(2 * math.pi * 27 * t) if t < 0.24 else 1.0
+    return trill * _cat("prrp", t, 0.42, ((0, 380), (.5, 480), (1, 830)), ((0, .1), (.6, .35), (1, .6)), 0, 0.5)
+
+
+def ui_yowl(t):      # a complaint
+    return _cat("yowl", t, 1.15, ((0, 400), (.18, 610), (.42, 520), (.62, 640), (1, 300)), ((0, .1), (.2, .6), (.45, .9), (.62, .6), (.8, 1), (1, .1)), 0.5, 0.42)
+
+
+def ui_mip(t):       # hardly worth opening his mouth for
+    return _cat("mip", t, 0.2, ((0, 640), (.4, 820), (1, 700)), ((0, .1), (.5, .6), (1, .2)), 0, 0.42)
+
+
 def ui_start(t):     # the desktop is here (1.8): a chord that opens like a curtain, low to high, and a last small light on top
     a = 0.0
     for s, f, g, d in ((0, 146.83, .5, 1.5), (.05, 220.0, .42, 1.4), (.12, 293.66, .38, 1.3), (.21, 369.99, .34, 1.2), (.32, 493.88, .3, 1.1), (.46, 659.26, .24, 1.0)):
@@ -202,6 +248,10 @@ UI_SOUNDS = [                   # (id, function, seconds)
     (8307, ui_purr, 1.9),
     (8308, ui_mew, 0.4),
     (8309, ui_start, 2.9),
+    (8310, ui_meow, 0.78),
+    (8311, ui_prrp, 0.42),
+    (8312, ui_yowl, 1.15),
+    (8313, ui_mip, 0.2),
 ]
 
 SOUNDS = [                      # (id, name, function, seconds)

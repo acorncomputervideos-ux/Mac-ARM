@@ -291,7 +291,7 @@ There are no network or USB printers: Ninefold has no printer drivers.
 The Finder plays short sounds when a menu command is chosen, a window opens
 or closes, the Bin is emptied and items are dropped into a folder. They are
 original sounds synthesized at build time by `tools/sounds.py` as unnamed
-`'snd '` resources 8300-8308 in ROM.rsrc (so they are not offered as alert
+`'snd '` resources 8300-8313 in ROM.rsrc (so they are not offered as alert
 sounds), and play at the alert volume. Turn them off with **Play interface
 sounds** in the Sound control panel, saved as `sound.ui=off` in
 `settings.txt`.
@@ -343,6 +343,17 @@ Hold the pointer near him and he rears up and bats at it. Between ten at night
 and six in the morning he mostly sleeps. When Letterbox is open and a new letter
 comes, he brings it in his mouth to the window in front and waits two minutes:
 click him and Letterbox comes forward (`NFPostArrived`).
+
+Since 1.8.3 he talks. Every minute or three, while he sits, walks or washes, a
+speech bubble comes up over his head with a line of terrible advice, a complaint
+or just "Meow.": about the program in front, the hour, the full Bin, Christmas,
+or nothing at all. Click him and he answers back; stroking, feeding or bowling
+into him, and the post, get a remark too. No line comes again until two dozen
+others have. He says nothing while he sleeps or a program has the whole screen.
+Five meows (`tools/sounds.py`: a buzz through a moving mouth, all arithmetic) go
+with it, as interface sounds. Special > Edwin Talks, or the cat in the Control
+Strip, hushes him (`desktop.petsay`). The words and the bubble are in
+`src/ui/petsay.c`, its overlay (`gfx_say_set`) in `src/gfx/gfx.c`.
 
 ## The Living Desktop (1.4)
 

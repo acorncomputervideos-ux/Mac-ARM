@@ -6,6 +6,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "../../src/ui/pet.c"
+#include "../../src/ui/petsay.c"
 
 static uint8_t zone[4096];
 uint8_t *guest_mem = zone;
@@ -31,7 +32,7 @@ static bool pressed;
 bool Button(void) { return pressed; }
 void settings_set(const char *k, const char *v) { (void)k, (void)v; }
 int settings_save(void) { return 0; }
-static int sounds[16];
+static int sounds[32];
 void snd_ui(enum snd_ui w) { sounds[w]++; }
 #define NWIN 5
 static struct { rect_t r; bool vis; } win[NWIN];        /* window i + 1, front first; its record at (i + 1) * 256 */
@@ -41,6 +42,29 @@ bool wm_is_visible(WindowPtr w) { return win[w / 256 - 1].vis; }
 static int px_w, px_h, at_x, at_y, checks, bad;
 static bool on_show;
 static uint32_t shot[PW * PH];
+/* what he says: letters 7 wide; the bubble must fit the screen and stay over his head */
+static const uint32_t *said;
+static rect_t said_at;
+static int front, words, cut;
+static const char *const apps[] = { "Finder", "Ninefold Doom", "Chess", "Edwin's Night Out", "Nothing Known" };
+int proc_front(void) { return front; }
+const char *proc_name(int p) { return p > 0 && p < 5 ? apps[p] : NULL; }
+int files_bin_count(void) { return 3; }
+int gfx_text_width(const char *t) { return 7 * (int)strlen(t); }
+int gfx_font_height(void) { return 16; }
+enum gfx_face gfx_select_face(enum gfx_face f) { return f; }
+static uint32_t *canvas;
+static int canvas_w, canvas_h;
+void gfx_offscreen_begin(uint32_t *p, int w, int h) { canvas = p, canvas_w = w, canvas_h = h; if (w > MAXW || h > MAXH) printf("a bubble of %d x %d\n", w, h), exit(1); }
+void gfx_offscreen_end(void) { canvas = NULL; }
+int gfx_text(int x, int y, const char *t, color_t c)
+{
+    (void)c;
+    cut += x < 2 || y < 0 || x + gfx_text_width(t) > canvas_w - 2 || y + 16 > canvas_h - TAIL + 1;
+    words++;
+    return x;
+}
+void gfx_say_set(uint32_t *p, rect_t r) { said = p, said_at = r; }
 void gfx_pet_set(const uint32_t *px, int w, int h, int x, int y)
 {
     on_show = px != NULL;
@@ -94,7 +118,7 @@ int main(void)
         pet.born = 0;
         now_us += (uint64_t)rand() * 1000;
         windows();
-        int still = 0, lx = 0, far0 = 9999, far1 = 0;
+        int said_n = 0, talking = 0, still = 0, lx = 0, far0 = 9999, far1 = 0;
         for (int i = 0; i < 24000; i++) {               /* 18 minutes */
             now_us += 45001;
             if (life && rand() % 400 == 0)
@@ -119,6 +143,15 @@ int main(void)
             static int air;                             /* a step past the edge is all right: the next one falls */
             air = pet.st != JUMP && pet.st != FALL && !under(x, y) && y != 767 ? air + 1 : 0;
             CHECK(air < 2, "life %d step %d: on nothing at %d, %d, state %d", life, i, x, y, pet.st);
+            CHECK(!!said == !!pet.saying, "a bubble by itself");
+            if (said) {
+                talking++;
+                CHECK(said_at.x >= 0 && said_at.y >= 24 && said_at.x + said_at.w <= 1024 && said_at.y + said_at.h <= 768, "the bubble is at %d, %d", said_at.x, said_at.y);
+                CHECK(said_at.x < x + 20 && said_at.x + said_at.w > x - 20, "the bubble is at %d, he at %d", said_at.x, x);
+            }
+            if (pet.saying == 2)
+                said_n++;
+            front = i / 3000 % 5;
             still = ABS(x - lx) > 20 ? 0 : still + 1;
             if (!still)
                 lx = x;
@@ -129,6 +162,7 @@ int main(void)
                 still = 0;
             far0 = MIN(far0, x), far1 = MAX(far1, x);
         }
+        CHECK(said_n > 6 && talking < 24000 / 4, "life %d: %d remarks, %d steps of them", life, said_n, talking);
         CHECK(far1 - far0 > 500, "life %d: went from %d to %d only", life, far0, far1);
     }
     for (int s = 0; s <= BAT; s++)
@@ -157,6 +191,43 @@ int main(void)
     pet.st = SIT, pet.left = 100;
     mouse.h = 495, now_us += 45001, pet_idle(bin);
     CHECK(pet.st == FLOP && sounds[SND_UI_MEW] == 1 && pet.vx > 0, "bowled into: state %d", pet.st);
+    /* every line fits its bubble, whole */
+    for (int i = 0; i < 60000; i++) {
+        struct say_about a = { i % 3 ? busy_with[i % (int)ARRAY_SIZE(busy_with)].app : NULL, i % 25 - 1, i & 1, i & 2 };
+        const char *l = petsay_line((enum say)(i % (SAY_BACK + 1)), &a, dice);
+        int spaces = 0, all = petsay_begin(l), shown_n = 0;
+        for (const char *c = l; *c; c++)
+            spaces += *c == ' ';
+        for (int r = 0; r < rows; r++)
+            shown_n += (int)strlen(row[r]);
+        CHECK(all == shown_n && all >= (int)strlen(l) - rows + 1, "\"%s\": %d of %d letters", l, all, (int)strlen(l));
+        if (i < 3000)
+            petsay_at(i % 1024, 60 + i % 700, all);
+    }
+    CHECK(words && !cut, "%d of %d lines of writing do not fit", cut, words);
+    if (getenv("BUBBLE")) {                             /* a look at one */
+        petsay_begin(getenv("BUBBLE")), petsay_at(500, 500, 99);
+        FILE *f = fopen("bubble.ppm", "wb");
+        fprintf(f, "P6 %d %d 255\n", said_at.w, said_at.h);
+        for (int i = 0; i < said_at.w * said_at.h; i++)
+            for (int k = 16; k >= 0; k -= 8)
+                fputc((int)(((said[i] >> k & 255) * (said[i] >> 24) + 0x60 * (255 - (said[i] >> 24))) / 255), f);
+        fclose(f);
+    }
+    /* a click has him say so; hushed, he does not */
+    for (int quiet = 0; quiet < 2; quiet++) {
+        for (int i = 0; i < NWIN; i++)
+            win[i].vis = false;
+        talks = !quiet, hush();
+        pet.st = SIT, pet.left = 900, pet.x = 500 * 16, pet.y = 767 * 16, pet.post = 0, pet.stroked = 0, pet.say_in = 9999;
+        mouse = (Point){ 745, 500 }, now_us += 45001, pet_idle(bin), pet.st = SIT, pet.left = 900;
+        pressed = true, now_us += 45001, pet_idle(bin), pressed = false;
+        CHECK(!!said == !quiet, "clicked, %s", quiet ? "hushed, and he spoke" : "and he said nothing");
+        for (int i = 0; i < 900; i++)
+            now_us += 45001, pet_idle(bin);
+        CHECK(!said, "he never stops");
+    }
+    talks = 1;
     /* facing left he is his own mirror image, white spot and all */
     pet.st = STRETCH, pet.left = 9, pet.dir = 1, draw();
     static uint32_t right[PW * PH];

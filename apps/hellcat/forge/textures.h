@@ -40,7 +40,7 @@ static float cells(int x, int y, int n, int s, float *edge, int *which)         
 }
 enum { X_COAL, X_BRICK, X_WHITEWASH, X_FLAGS, X_PLANKS, X_BEAMS, X_SEWER, X_SLIME, X_WATER, X_LAVA, X_BONES, X_TOMB, X_EARTH, X_VET, X_VETLINE, X_LINO, X_STEEL, X_GRATE, X_PIPES, X_DUST,
        X_BATH, X_MARBLE, X_ROCK, X_CRACKS, X_BURNT, X_WINDOW, X_SLATES, X_COBBLES, X_KENNEL, X_STRAW, X_GOLD, X_DOOR, X_DOORFISH, X_DOORMOUSE, X_DOORBIRD, X_FLAP, X_LAMP, X_SKY, X_CRATE, X_LIFT,
-       X_CARPET, X_PAPER, X_PAW, X_SPIKE, X_SKULLS, X_POSTER, X_REDTILE, X_CHIMNEY, X_COUNT };
+       X_CARPET, X_PAPER, X_PAW, X_SPIKE, X_SKULLS, X_POSTER, X_REDTILE, X_CHIMNEY, X_SISAL, X_SOFA, X_CLOCK, X_VINYL, X_COUNT };
 static struct { rgb c[64][64]; float h[64][64]; unsigned char g[64][64]; } tx;
 static void put(int x, int y, rgb c, float h) { x = wrap(x, 64), y = wrap(y, 64), tx.c[y][x] = c, tx.h[y][x] = h; }
 static void block(int x0, int y0, int w, int h, rgb c, float high) { for (int y = y0; y < y0 + h; y++) for (int x = x0; x < x0 + w; x++) put(x, y, c, high); }
@@ -156,6 +156,10 @@ static void texture(int id)
     case X_PAW: EACH { float n = cloud(x, y, 8, 89); SET(scale(C(0x54505c), .7f + .5f * n), .5f + n * .3f); } shape(sh_paw, 14, 16, 4, C(0xff9030), .1f); EACH if (tx.h[y][x] == .1f) tx.g[y][x] = 1; break;
     case X_SPIKE: EACH { cells(x, y, 6, 90, &e, &w); SET(scale(C(0x4a3034), .6f + e), e); } for (int k = 0; k < 4; k++) for (int y = 0; y < 40; y++) block(k * 16 + 8 - y / 6, 12 + y, y / 3 + 1, 1, mix(C(0xf0e8d0), C(0x8a7a68), y / 40.f), 1 + y / 40.f); break;
     case X_POSTER: tiles(16, C(0xd4dcd8), C(0xe4eae6), C(0x8a9a98), 64, .5f); block(12, 8, 40, 48, C(0x3a4a5a), 1.2f), block(14, 10, 36, 44, C(0xf4ecd0), 1.1f), round_(32, 26, 9, 8, C(0x303038), 1.1f), block(23, 15, 5, 7, C(0x303038), 1.1f), block(36, 15, 5, 7, C(0x303038), 1.1f), round_(28.5f, 26, 2, 2.5f, C(0xf0e050), 1.2f), round_(35.5f, 26, 2, 2.5f, C(0xf0e050), 1.2f), block(18, 40, 28, 3, C(0xc03030), 1.1f), block(20, 46, 24, 2, C(0x707070), 1.1f); break;
+    case X_SISAL: EACH { int v = wrap(y + (x >= 0 ? (int)(1.5f * sinf(x * .1963f)) : 0), 8); float a = v / 3.5f - 1, n = noise(x * .5f + y * .3f, y * .5f, 64, 91); bool tw = wrap(x + v * 2, 8) < 2; SET(v == 7 ? C(0x3a2a18) : scale(C(0xc8a468), (.62f + .42f * sqrtf(clamp01(1 - a * a))) * (tw ? .8f : 1) * (.85f + .3f * n)), v == 7 ? 0 : 1.2f - a * a); } for (int i = 0; i < 9; i++) { int x = hash2(i, 0, 92) % 64, y = hash2(i, 1, 92) % 64; for (int k = 0; k < 9; k++) put(x, y + k, C(0x7a5c34), .5f), put(x + 3, y + k + 1, C(0x7a5c34), .5f); } break;
+    case X_SOFA: EACH { float n = h01(x, y, 93), c = cloud(x, y, 6, 94); int u = x % 32, v = y % 32; bool seam = !u || !v; SET(seam ? C(0x2a3a4a) : scale(C(0x4a6a86), .75f + .25f * n + .3f * (c - .5f) + .2f * sinf(u * .098f) * sinf(v * .098f)), seam ? 0 : .8f + n * .3f); } break;
+    case X_CLOCK: bricks(16, 8, C(0x6a3a2c), C(0x8e523c), C(0x3a3230), 11, .9f); round_(32, 32, 29, 29, C(0x2a2018), 1.6f), round_(32, 32, 26, 26, C(0xf0e8d0), 1.2f); for (int i = 0; i < 12; i++) { float a = i * .5236f; round_(32 + 22 * sinf(a), 32 - 22 * cosf(a), i % 3 ? 1.2f : 2.4f, i % 3 ? 1.2f : 2.4f, C(0x201820), 1.2f); } block(31, 12, 3, 21, C(0x201820), 1.4f), block(31, 31, 15, 3, C(0x201820), 1.4f), round_(32.5f, 32.5f, 3, 3, C(0xc02828), 1.6f); break;       /* it is always three */
+    case X_VINYL: EACH { float n = noise(x * .3f, y * 2.f, 64, 95); SET(scale(C(0x24242c), .7f + .6f * n + (y % 4 == 0) * .3f), (y & 1) * .5f); } break;
     case X_CHIMNEY: bricks(16, 8, C(0x7a4a30), C(0x9a6440), C(0x3a2a24), 20, .8f); EACH if (y < 8) SET(C(0x2a2224), 1.3f); break;
     }
 }

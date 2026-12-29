@@ -12,7 +12,7 @@
 #include "apps/hellcat/level.h"
 #include "apps/common/sines.h"
 
-enum { RD_MAXW = 1024, RD_MAXH = 800, EU = 4096 };      /* EU: the eye's units to the metre */
+enum { RD_MAXW = 512, RD_MAXH = 400, EU = 4096 };      /* EU: the eye's units to the metre */
 static uint32_t *rd_px;                 /* where to draw: bytes 0 R G B, as Mac pixels are */
 static int rd_w, rd_h, rd_stride, rd_f; /* rd_f: dots across one metre, one metre away */
 static uint32_t rd_z[RD_MAXW * RD_MAXH];                /* 2^38 over the distance */

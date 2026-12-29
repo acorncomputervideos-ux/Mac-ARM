@@ -4,6 +4,7 @@
  */
 struct pose { float walk, hit, hurt; };
 static float swing(const struct pose *p, float at) { return p->walk < 0 ? 0 : sinf((p->walk + at) * 6.28318f); }
+#define ABS_(a) ((a) < 0 ? -(a) : (a))
 static void hellmouse(const struct pose *p)
 {
     float a = swing(p, 0), h = p->hit, bob = fabsf(a) * .03f;
@@ -188,7 +189,7 @@ static void cerberus(const struct pose *p)
     }
     for (int i = 0; i < 9; i++) K(i & 1 ? R_FLAME : R_EMBER, 0, 2.05f - i * .035f, .45f - i * .2f, sinf(i * 2.f + a * 3) * .12f, 2.50f - (i % 3) * .14f, .25f - i * .2f, .12f, .01f, 0);
     for (int n = -1; n <= 1; n++) {
-        float up = n ? 0 : .22f, hh = clamp01(h * 1.3f - fabsf(n) * .15f);
+        float up = n ? 0 : .22f, hh = clamp01(h * 1.3f - (n ? .15f : 0));
         K(R_HOUND, n * .34f, 1.75f, .55f, n * .66f, 2.10f + up, .95f, .33f, .24f, .15f);
         push(), move(n * .54f, 1.98f + up * .8f, .82f), turn('y', n * 34, 0, 0, 0), turn('x', 40, 0, 0, 0), E(R_IRON, 0, 0, 0, .34f, .09f, .34f, 0);
         for (int i = -3; i <= 3; i++) K(R_STEEL, sinf(i * .6f) * .33f, 0, cosf(i * .6f) * .33f, sinf(i * .6f) * .47f, 0, cosf(i * .6f) * .47f, .05f, .004f, 0);
@@ -208,4 +209,24 @@ static void cerberus(const struct pose *p)
     }
     K(R_HOUND, 0, 1.65f, -1.25f, sinf(a) * .2f, 2.05f, -1.75f, .12f, .06f, .08f), K(R_EMBER, sinf(a) * .2f, 2.05f, -1.75f, sinf(a) * .3f, 2.45f, -1.9f, .11f, .01f, 0);
 }
-static void (*const beasts[])(const struct pose *) = { hellmouse, hellhound, postman, vacuum, pigeon, cucumber, groomer, vet, cerberus };
+/* five metres across the wings, and it wants your collar */
+static void magpie(const struct pose *p)
+{
+    float a = p->walk < 0 ? 0 : cosf(p->walk * 6.28318f), h = p->hit;
+    move(0, .35f - a * .10f, 0), turn('x', 14 - h * 34 - p->hurt * 25, 0, .9f, 0);
+    E(R_CAT, 0, .95f, -.05f, .42f, .44f, .70f, 0), E(R_WHITE, 0, .78f, .16f, .40f, .34f, .46f, .05f), E(R_CAT, 0, 1.28f, .50f, .30f, .36f, .28f, .15f), E(R_CAT, 0, 1.62f, .68f, .27f, .27f, .30f, .08f);
+    for (int i = -1; i <= 1; i++) K(i ? R_NAVY : R_TEAL, i * .08f, .95f, -.60f, i * .16f, 1.02f - ABS_(i) * .05f, -1.75f + ABS_(i) * .35f, .13f, .05f, .03f);
+    K(R_RUBBER, 0, 1.60f, .92f, 0, 1.50f - h * .06f, 1.38f, .115f, .02f, 0), K(R_IRON, 0, 1.53f - h * .10f, .90f, 0, 1.42f - h * .20f, 1.28f, .08f, .015f, 0);
+    E(R_GOLD, 0, 1.44f - h * .15f, 1.24f, .10f, .03f, .10f, 0);
+    if (h > .8f) E(R_EMBER, 0, 1.46f, 1.12f, .13f, .10f, .13f, 0);
+    for (int s = -1; s <= 1; s += 2) {
+        E(R_REDGLOW, s * .20f, 1.70f, .84f, .075f, .085f, .08f, 0), E(R_FLAME, s * .225f, 1.71f, .885f, .025f, .05f, .03f, 0), K(R_RUBBER, s * .06f, 1.80f, .92f, s * .27f, 1.88f, .74f, .045f, .03f, 0);
+        K(R_IRON, s * .16f, .62f, .05f, s * .20f, .28f, .22f + h * .35f, .06f, .045f, 0);
+        for (int i = -1; i <= 1; i++) K(R_IRON, s * .20f, .28f, .22f + h * .35f, s * .20f + i * .12f, .14f, .40f + h * .40f, .04f, .008f, 0);
+        push(), turn('z', s * a * 48 + s * h * 18, s * .34f, 1.12f, 0);
+        E(R_CAT, s * .80f, 1.12f, 0, .58f, .09f, .40f, .05f), E(R_WHITE, s * 1.22f, 1.13f, -.08f, .40f, .07f, .28f, .04f), E(R_NAVY, s * .85f, 1.16f, -.20f, .46f, .06f, .18f, .02f);
+        for (int i = 0; i < 6; i++) K(i & 1 ? R_WHITE : R_RUBBER, s * (1.10f + i * .11f), 1.12f, -.10f, s * (1.25f + i * .15f), 1.08f, -.66f + i * .11f, .065f, .025f, 0);
+        pop();
+    }
+}
+static void (*const beasts[])(const struct pose *) = { hellmouse, hellhound, postman, vacuum, pigeon, cucumber, groomer, vet, magpie, cerberus };

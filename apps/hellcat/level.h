@@ -44,12 +44,12 @@ struct place {
     uint32_t magic;
     int32_t nsurf, nlux, nthing, nmover, ntrigger;
     int16_t sx, sy, sz; uint8_t sturn, sky, tune, arena; int16_t par; int16_t fog; uint32_t fogc;     /* arena: how many waves; par: seconds; fog: how many metres off it is thick */
-    char name[40], line[120];
+    char name[40], line[160];
     struct mover mover[MOVERS];
     struct trigger trigger[TRIGGERS];
     struct thing thing[THINGS];
     char words[WORDS];
-    uint8_t floors[256];                /* by texture + 1: 1 burns, 2 stings */
+    uint8_t floors[256];                /* by texture + 1: 1 burns, 2 stings, 4 can be climbed */
     uint16_t vox[MX * MY * MZ];
     uint8_t air[MX * MZ * (MY / 4)][3];   /* the light in the middle of it: for whoever stands there */
     struct surf surf[SURFS];
@@ -59,7 +59,7 @@ struct place {
 /* things: who and what. The forge draws them, in this order. */
 enum {
     T_NONE,
-    T_MOUSE, T_HOUND, T_POSTMAN, T_VACUUM, T_PIGEON, T_CUCUMBER, T_GROOMER, T_VET, T_CERBERUS, T_LASTFOE = T_CERBERUS,
+    T_MOUSE, T_HOUND, T_POSTMAN, T_VACUUM, T_PIGEON, T_CUCUMBER, T_GROOMER, T_VET, T_MAGPIE, T_CERBERUS, T_LASTFOE = T_CERBERUS,
     T_MILK, T_SARDINE, T_TREAT, T_COLLAR, T_CONE, T_BONES, T_BONEBOX, T_HAIR, T_HAIRBOX, T_CELL, T_CELLBOX, T_SOUL,
     T_NAILGUN, T_BLUNDER, T_HAIRGUN, T_LASER, T_TAILS,
     T_KEYFISH, T_KEYMOUSE, T_KEYBIRD, T_CATNIP, T_NINTH, T_BOX,
@@ -68,7 +68,7 @@ enum {
 /* pictures of things and people */
 struct sprite { int16_t w, h, ox, oy; uint32_t at; };   /* ox, oy: where its feet are; dots from `at`, a byte each: ramp * 8 + shade, 0 nothing */
 /* where each is among the pictures. Foes: seven poses (four steps, two of hitting, hurt) from five sides, then four of going. */
-enum { FOES = 9, S_SIDES = 5, S_POSES = 7, S_DIE = S_SIDES * S_POSES, S_FOE = S_DIE + 4,
+enum { FOES = 10, S_SIDES = 5, S_POSES = 7, S_DIE = S_SIDES * S_POSES, S_FOE = S_DIE + 4,
        S_THING = FOES * S_FOE, S_PER = 4,                                      /* four of each thing */
        S_FX = S_THING + (THING_KINDS - T_MILK) * S_PER,
        FX_LETTER = S_FX, FX_BONE = FX_LETTER + 2, FX_HAIR = FX_BONE + 2, FX_CONE = FX_HAIR + 2, FX_GOO = FX_CONE + 2, FX_FIRE = FX_GOO + 2, FX_FEATHER = FX_FIRE + 2, FX_BOOM = FX_FEATHER + 2, FX_PUFF = FX_BOOM + 6, FX_STAR = FX_PUFF + 4, FX_REMAINS = FX_STAR + 4,

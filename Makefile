@@ -127,6 +127,16 @@ $(BUILD)/apps/NightOut: $(wildcard apps/nightout/*.py) apps/common/pen.py apps/t
 $(eval $(call nf_app,NightOut3D,apps/nightout3d/nightout3d.c,apps/nightout3d/resources.py))
 $(BUILD)/apps/NightOut3D.elf: $(wildcard apps/nightout3d/*.h) apps/common/solid.h apps/common/sines.h
 $(BUILD)/apps/NightOut3D: apps/nightout3d/levels.py apps/nightout/resources.py apps/nightout/music.py apps/tessel/music.py
+$(eval $(call nf_app,Hellcat,apps/hellcat/hellcat.c,apps/hellcat/resources.py))
+$(BUILD)/apps/Hellcat.elf: $(wildcard apps/hellcat/*.h) apps/common/sines.h src/media/inflate.c
+$(BUILD)/tools/hellcat_forge: $(wildcard apps/hellcat/forge/*) apps/hellcat/level.h
+	@mkdir -p $(@D)
+	$(HOSTCC) -std=gnu11 -O2 -Wall -Wextra -Wno-unused-function -I. apps/hellcat/forge/forge.c -o $@ -lm
+$(BUILD)/hellcat/done: $(BUILD)/tools/hellcat_forge apps/hellcat/forge.sh
+	@mkdir -p $(@D)
+	sh apps/hellcat/forge.sh $(BUILD)/tools/hellcat_forge $(@D)/hc
+	touch $@
+$(BUILD)/apps/Hellcat: $(BUILD)/hellcat/done apps/hellcat/music.py apps/hellcat/sounds.py apps/common/pen.py third_party/fonts/ninefold-pixel-12.bdf
 $(eval $(call nf_app,Engaged,apps/engaged/engaged.c,apps/engaged/resources.py))
 $(BUILD)/apps/Engaged.elf: $(wildcard apps/engaged/*.h) apps/common/small.h
 $(BUILD)/apps/Engaged: $(wildcard apps/engaged/*.py) apps/common/pen.py apps/tessel/music.py third_party/fonts/ninefold-pixel-12.bdf
@@ -174,7 +184,7 @@ TITLE_TinCans := Tin Cans
 TEST_FOLDER := Applications/Test Programs
 folder = $(if $(filter $(R68_APPS) $(BUILD)/apps68k/Hello68k %/Hello68k %/Stuck,$(1)),$(TEST_FOLDER),Applications)
 title = $(or $(TITLE_$(notdir $(1))),$(notdir $(1)))
-COMMON_APPS := NightOut3D Engaged Tennis Slime QuizNight Sleeper Skirting NightOut KnickKnacks CornerShop PartyLine PaperRound Magpie Flipside Tessel Dunfermline Nimby Oompah Galley Foolscap Ledger PaperWings Letterbox Chess Paintbox Patience Parrot Lightbox Daybook Gauges Stuck Unpacker NightFair NineGreens LostCluster TinCans Shoebox Tinker Installer
+COMMON_APPS := Hellcat NightOut3D Engaged Tennis Slime QuizNight Sleeper Skirting NightOut KnickKnacks CornerShop PartyLine PaperRound Magpie Flipside Tessel Dunfermline Nimby Oompah Galley Foolscap Ledger PaperWings Letterbox Chess Paintbox Patience Parrot Lightbox Daybook Gauges Stuck Unpacker NightFair NineGreens LostCluster TinCans Shoebox Tinker Installer
 $(BUILD)/apps/Shoebox.elf: apps/shoebox/core.c apps/shoebox/core.h apps/shoebox/script.c apps/shoebox/art.h apps/common/words.h apps/common/edit.h
 $(BUILD)/apps/Daybook.elf: src/toolbox/agenda.h
 $(BUILD)/apps/LostCluster.elf: apps/lostcluster/story.h

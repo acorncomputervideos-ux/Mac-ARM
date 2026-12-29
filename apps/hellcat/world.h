@@ -14,7 +14,7 @@ enum { AM_BONES, AM_HAIR, AM_CELLS, AM_SOULS, AMMOS };
 enum { IN_FIRE = 1, IN_JUMP = 2, IN_USE = 4, IN_NEXT = 8, IN_PREV = 16, IN_RUN = 32, IN_MEOW = 64 };
 struct input { int go, side, turn, look; int keys; int pick; };         /* go, side: -256 to 256; turn, look: 65536 to the turn; pick: 1 to 6, a weapon */
 enum { EV_CLAW = 1, EV_NAIL, EV_BLUNDER, EV_HAIR, EV_LASER, EV_TAILS, EV_NONE, EV_BOOM, EV_HIT, EV_PICK, EV_AMMO, EV_GUN, EV_KEY, EV_LIFE, EV_NIP, EV_HURT, EV_DIE, EV_JUMP, EV_LAND, EV_DOOR, EV_LOCKED, EV_LIFT, EV_SECRET, EV_MEOW,
-       EV_LETTER, EV_FIRE, EV_GOO, EV_SUCK, EV_FUSE, EV_EXIT, EV_WAVE, EV_WAKE, EV_GONE = EV_WAKE + FOES, EV_SPLASH = EV_GONE + FOES, EV_COUNT };
+       EV_LETTER, EV_FIRE, EV_GOO, EV_SUCK, EV_FUSE, EV_CLIMB, EV_EXIT, EV_WAVE, EV_WAKE, EV_GONE = EV_WAKE + FOES, EV_SPLASH = EV_GONE + FOES, EV_COUNT };
 struct ev_ { int id, x, z; };
 
 struct foe {
@@ -33,7 +33,7 @@ struct player {
     int32_t x, y, z, vx, vy, vz, up;            /* up: how far the eye lags behind a step */
     int yaw, pitch, hp, armour, coat;           /* coat: 0 none, 1 collar, 2 cone */
     int ammo[AMMOS], have, gun, next, swap, cool, kick;       /* swap: 0 up, counting while it changes */
-    int keys, nip, bob, red, gold, dead, air, jumps, step, ouch, grin, was, meow, frame;
+    int keys, nip, bob, red, gold, dead, air, jumps, step, ouch, grin, was, meow, frame, climb;
     int32_t hx, hz;                             /* where he was hurt from */
     int fish;                                   /* foes seen off */
 };
@@ -47,7 +47,7 @@ static struct {
     struct player pl[2];
     struct mv_ mv[MOVERS];
     bool did[TRIGGERS], woken[256];
-    int skill, time, foes, gone, secrets, found, picks, got, wave, wavet, done;
+    int skill, time, foes, gone, secrets, found, picks, got, wave, wavet, done, next;          /* next: the place this flap goes to + 1; 0: whatever comes after */
     const char *say; int sayt;
     struct ev_ ev[EVS]; int nev;
     int shake, lives;
@@ -61,7 +61,7 @@ static void say_(const char *s) { W.say = s, W.sayt = 240; }
 
 static const struct foe_is { int16_t hp, speed, r, h, bite, reach, cool, flinch; bool flies; } foe_is[FOES] = {      /* speed: cm a second; r, h, reach: cm; flinch: of 256 */
     { 20, 330, 28, 95, 6, 110, 40, 200, false }, { 55, 520, 45, 120, 13, 150, 50, 110, false }, { 45, 210, 32, 185, 9, 0, 110, 170, false }, { 130, 260, 50, 105, 14, 150, 45, 60, false }, { 25, 420, 34, 60, 0, 0, 100, 220, true },
-    { 24, 560, 26, 115, 0, 130, 0, 90, false }, { 230, 190, 48, 225, 20, 170, 110, 40, false }, { 1100, 230, 60, 300, 26, 210, 90, 10, false }, { 2000, 300, 105, 280, 34, 300, 100, 6, false },
+    { 24, 560, 26, 115, 0, 130, 0, 90, false }, { 230, 190, 48, 225, 20, 170, 110, 40, false }, { 1100, 230, 60, 300, 26, 210, 90, 10, false }, { 850, 560, 95, 200, 22, 240, 80, 8, true }, { 2000, 300, 105, 280, 34, 300, 100, 6, false },
 };
 static const struct gun_is { int16_t ammo, uses, cool, kick; } gun_is[WEAPONS] = { { -1, 0, 22, 0 }, { AM_BONES, 1, 7, 60 }, { AM_BONES, 4, 48, 260 }, { AM_HAIR, 1, 44, 200 }, { AM_CELLS, 1, 4, 8 }, { AM_SOULS, 1, 62, 120 } };
 static const int ammo_most[AMMOS] = { 250, 50, 300, 30 };
@@ -177,7 +177,7 @@ static void spray(int n, uint32_t c, int32_t x, int32_t y, int32_t z, int fast, 
     for (int i = 0; i < n; i++)
         W.speck[W.speckat++ % SPECKS] = (struct speck){ x, y, z, wr(fast * 2) - fast, wr(fast * 2) - fast / 2, wr(fast * 2) - fast, c, (int16_t)(20 + wr(30)), (int16_t)size };
 }
-static const uint32_t bits_of[FOES] = { 0xa08080, 0xff8020, 0xe8dcb8, 0xc03038, 0x90a0b8, 0x70d040, 0xe080b0, 0xe8f0f8, 0xff8020 };
+static const uint32_t bits_of[FOES] = { 0xa08080, 0xff8020, 0xe8dcb8, 0xc03038, 0x90a0b8, 0x70d040, 0xe080b0, 0xe8f0f8, 0x4060c0, 0xff8020 };
 
 /* ---- hurting ---- */
 static void boom(int32_t x, int32_t y, int32_t z, int most, int32_t reach, int by);
@@ -459,7 +459,7 @@ static bool take(struct player *p, int kind)
     case T_CELL: AMMO(AM_CELLS, 25); break;
     case T_CELLBOX: AMMO(AM_CELLS, 90); say_("Batteries for the pointer"); break;
     case T_SOUL: AMMO(AM_SOULS, 3); break;
-    case T_NAILGUN: give_gun(p, A_NAILS, AM_BONES, 30), say_("The Fishbone Nailgun!"); break;
+    case T_NAILGUN: give_gun(p, A_NAILS, AM_BONES, 30), say_("The Fishbone Nailgun! Today's Tom purrior."); break;
     case T_BLUNDER: give_gun(p, A_BLUNDER, AM_BONES, 24), say_("The Tin Can Blunderbuss!"); break;
     case T_HAIRGUN: give_gun(p, A_HAIR, AM_HAIR, 6), say_("The Hairball Launcher!"); break;
     case T_LASER: give_gun(p, A_LASER, AM_CELLS, 80), say_("The Laser Pointer! Now they can chase it."); break;
@@ -471,6 +471,16 @@ static bool take(struct player *p, int kind)
     }
     p->gold = 10;
     return true;
+}
+/* A meow, and they all turn round: those who are asleep come, and those who aren't lose the thread for a moment. */
+static void taunt(const struct player *p)
+{
+    noise(p->x, p->z, 30 * ONE);
+    for (int i = 0; i < W.nfoe; i++) {
+        struct foe *f = &W.foe[i];
+        if (f->kind && f->kind < T_VET && (f->state == F_COMING || f->state == F_HITTING) && ABS(f->x - p->x) < 9 * ONE && ABS(f->z - p->z) < 9 * ONE && ABS(f->y - p->y) < 3 * ONE)
+            f->state = F_HURT, f->t = -40, f->cool = MAX(f->cool, 40), fx_add(FX_STAR, 4, 10, 300, f->x, f->y + CM(foe_is[f->kind - T_MOUSE].h) + 600, f->z, 4);
+    }
 }
 static void player_start(struct player *p, bool fresh)  /* fresh: with nothing but his claws */
 {
@@ -503,13 +513,23 @@ static void player_step(int who, const struct input *in)
     int64_t wx = ((int64_t)fsin(p->yaw) * go + (int64_t)fcos(p->yaw) * side) * fast * 4 >> 22, wz = ((int64_t)fcos(p->yaw) * go - (int64_t)fsin(p->yaw) * side) * fast * 4 >> 22;
     int grip = p->air ? 26 : 5;
     p->vx += (int32_t)((wx - p->vx) / grip), p->vz += (int32_t)((wz - p->vz) / grip);
-    int32_t oy = p->y;
+    int32_t oy = p->y, wasx = p->x, wasz = p->z;
     walk(&p->x, &p->y, &p->z, r, h, p->vx, p->vz, true);
+    p->climb = 0;
+    if (in->go > 60) {                                          /* rope is for climbing */
+        int32_t fx = p->x + (int32_t)((int64_t)fsin(p->yaw) * CM(60) >> 14), fz = p->z + (int32_t)((int64_t)fcos(p->yaw) * CM(60) >> 14);
+        if (W.p->floors[V_MAT(vox_at(fx >> 12, (p->y + CM(20)) >> 11, fz >> 12))] == 4 && ABS(p->x - wasx) + ABS(p->z - wasz) < 60) {
+            p->climb = 1, p->air = 1, p->jumps = 0, p->vy = 0;
+            if (!blocked(p->x, p->y + 150, p->z, r, h)) p->y += 150, oy = p->y; 
+            if (W.time % 14 == 0) ev(EV_CLIMB, p->x, p->z), spray(2, 0xc8a468, fx, p->y + ONE, fz, 50, 7);
+        }
+    }
     if (p->y != oy) p->up = MAX(MIN(p->up + oy - p->y, ONE), -ONE), p->vy = 0;
     int32_t floor = floor_under(p->x, p->y, p->z, r, &on);
-    if (!p->air && p->vy <= 0 && p->y - floor <= 2100 && p->y > floor) p->up = MIN(p->up + p->y - floor, ONE), p->y = floor;        /* down a step */
+    if (!p->climb && !p->air && p->vy <= 0 && p->y - floor <= 2100 && p->y > floor) p->up = MIN(p->up + p->y - floor, ONE), p->y = floor;        /* down a step */
     if ((tap & IN_JUMP) && (!p->air || p->jumps < 2)) p->vy = p->air ? 250 : 285, p->jumps = p->air ? 2 : 1, p->air = 1, ev(EV_JUMP, p->x, p->z);
-    if (p->vy > 0 || p->y > floor) {
+    if (p->climb) {
+    } else if (p->vy > 0 || p->y > floor) {
         p->vy -= 13, p->vy = MAX(p->vy, -900);
         if (p->vy > 0) { if (blocked(p->x, p->y + p->vy, p->z, r, h)) p->vy = 0; else p->y += p->vy; }
         else if (p->y + p->vy <= floor) {
@@ -543,7 +563,7 @@ static void player_step(int who, const struct input *in)
     }
     p->cool -= p->cool > 0, p->frame -= p->frame > 0, p->kick -= p->kick / 5 + (p->kick > 0);
     if ((keys & IN_FIRE) && !p->cool && !p->swap) fire(who);
-    if ((tap & IN_MEOW) && !p->meow) p->meow = 70, ev(EV_MEOW, p->x, p->z), noise(p->x, p->z, 30 * ONE);
+    if ((tap & IN_MEOW) && !p->meow) p->meow = 260, ev(EV_MEOW, p->x, p->z), taunt(p);
     if (tap & IN_USE) secret_hit(p->x + (int32_t)((int64_t)fsin(p->yaw) * ONE >> 14), p->y + ONE, p->z + (int32_t)((int64_t)fcos(p->yaw) * ONE >> 14), ONE);
     /* what he finds */
     for (int i = 0; i < W.nitem; i++) {
@@ -558,7 +578,7 @@ static void player_step(int who, const struct input *in)
         W.did[i] = true;
         if (t->what == TR_SECRET) W.found++, ev(EV_SECRET, p->x, p->z), say_("A secret place!");
         if (t->what == TR_WORDS) say_(W.p->words + t->say);
-        if (t->what == TR_EXIT) W.done = 1, ev(EV_EXIT, p->x, p->z);
+        if (t->what == TR_EXIT) W.done = 1, W.next = t->tag, ev(EV_EXIT, p->x, p->z);
         if (t->what == TR_WAKE) W.woken[t->tag] = true;
     }
 }
@@ -645,6 +665,7 @@ static void foe_step(int i)
             else if (kind == T_PIGEON) for (int s = -1; s <= 1; s++) foe_throw(f, p, SH_FEATHER, 1300, 5, s * 1100, 0), ev(EV_LETTER, f->x, f->z);
             else if (kind == T_GROOMER) for (int s = -1; s <= 1; s++) foe_throw(f, p, SH_FIRE, 1150, 13, s * 1700, 0), ev(EV_FIRE, f->x, f->z);
             else if (kind == T_VET) { if (wr(3)) for (int s = -2; s <= 2; s++) foe_throw(f, p, SH_GOO, 1300, 12, s * 1500, 700), ev(EV_GOO, f->x, f->z); else foe_throw(f, p, SH_CONE, 1500, 16, 0, 0), ev(EV_LETTER, f->x, f->z); }
+            else if (kind == T_MAGPIE) { for (int s = -3; s <= 3; s++) foe_throw(f, p, SH_FEATHER, 1700, 9, s * 1000, (s & 1) * 500); ev(EV_LETTER, f->x, f->z); }
             else if (kind == T_CERBERUS) { int n = f->hp < 900 ? 4 : 3; for (int s = -n; s <= n; s++) foe_throw(f, p, SH_FIRE, 1400, 15, s * 1500, 0); ev(EV_FIRE, f->x, f->z), W.shake = MAX(W.shake, 8); }
         }
         if (f->t >= (kind == T_VACUUM ? 80 : at + 14)) f->state = F_COMING, f->t = 0, f->cool = k->cool * (60 + wr(80)) / fast;
@@ -684,7 +705,7 @@ static void foe_step(int i)
     walk(&f->x, &f->y, &f->z, r, h, mx, mz, !k->flies);
     if (ABS(f->x - ox) + ABS(f->z - oz) < v / 3 && f->wayt <= 0) f->way = wr(2) ? 11000 + wr(9000) : -11000 - wr(9000), f->wayt = 20 + wr(50);   /* stuck: round it */
     if (k->flies) {
-        int32_t want = p->y + CM(190) + fsin(W.time * 500 + i * 9000) * CM(40) / 16384, go = MIN(MAX(want - f->y, -90), 90);
+        int32_t want = p->y + (kind == T_MAGPIE ? (W.time / 200 % 3 == 2 ? CM(40) : CM(420)) : CM(190)) + fsin(W.time * 500 + i * 9000) * CM(40) / 16384, go = MIN(MAX(want - f->y, -90), 90);
         if (!blocked(f->x, f->y + go, f->z, r, h)) f->y += go;
     } else if (kind == T_MOUSE && d < 4 * ONE && d > 2 * ONE && !f->vy && wr(40) == 0) f->vy = 200;
 }

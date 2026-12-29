@@ -65,10 +65,9 @@ static void thing(int kind, float x, float z, int y, int turn, int tag)
     else fprintf(stderr, "too many things\n"), exit(1);
 }
 static void hard(int skill) { P.thing[P.nthing - 1].skill = (uint8_t)skill; }  /* the last one: only from this difficulty on */
+static int used;
 static int words(const char *s)
 {
-    static int used;
-    if (!P.nthing && !P.ntrigger && !P.nmover) used = 1;
     int k = used, n = (int)strlen(s) + 1;
     if (used + n > WORDS) fprintf(stderr, "too many words\n"), exit(1);
     memcpy(P.words + used, s, (size_t)n), used += n;
@@ -101,6 +100,7 @@ static void trigger(int what, int x0, int z0, int x1, int z1, int y0, int y1, in
 }
 static void secret(int x0, int z0, int x1, int z1, int y0, int y1) { trigger(TR_SECRET, x0, z0, x1, z1, y0, y1, 0, 0); }
 static void tell(int x0, int z0, int x1, int z1, int y0, int y1, const char *s) { trigger(TR_WORDS, x0, z0, x1, z1, y0, y1, 0, s); }
+static void finish_to(int x0, int z0, int x1, int z1, int y0, int y1, int next) { trigger(TR_EXIT, x0, z0, x1, z1, y0, y1, next + 1, 0); }
 static void finish(int x0, int z0, int x1, int z1, int y0, int y1) { trigger(TR_EXIT, x0, z0, x1, z1, y0, y1, 0, 0); }
 static void begin(float x, float z, int y, int turn, const char *name, const char *line)
 {
@@ -109,9 +109,9 @@ static void begin(float x, float z, int y, int turn, const char *name, const cha
 }
 static void clear(void)
 {
-    memset(&P, 0, sizeof P), nlamps = 0, nlux = 0, P.magic = 0x48434154, P.floors[X_LAVA + 1] = 1, P.floors[X_SLIME + 1] = 2;
+    memset(&P, 0, sizeof P), nlamps = 0, nlux = 0, used = 1, P.magic = 0x48434154, P.floors[X_LAVA + 1] = 1, P.floors[X_SLIME + 1] = 2, P.floors[X_SISAL + 1] = 4;
     for (int i = 0; i < MX * MY * MZ; i++) P.vox[i] = X_ROCK + 1;
-    for (int k = 0; k < 3; k++) ambient[k] = .05f, sunc[k] = 0, skyc[k] = 0;
+    for (int k = 0; k < 3; k++) ambient[k] = .085f, sunc[k] = 0, skyc[k] = 0;
     sund[0] = .4f, sund[1] = .8f, sund[2] = .45f;
 }
 
@@ -188,6 +188,13 @@ static void faces(void)
             case F_S: surf_put(f, tex, X0, Y1, Z0, X1 - X0, Y1 - Y0, 0); break;
             }
         }
+    }
+    for (int y = 0; y < MY - 1; y++) for (int z = 0; z < MZ; z++) for (int x = 0; x < MX; x++) {   /* floors and roofs half hidden by something cut across */
+        static const int other[5] = { 0, SH_NE, SH_NW, SH_SW, SH_SE };
+        unsigned a = at(x, y, z), b = at(x, y + 1, z);
+        if (!V_MAT(a) || !V_MAT(b) || V_SHAPE(a) == V_SHAPE(b)) continue;
+        if (V_SHAPE(b)) surf_put(F_UP, (int)V_MAT(a) - 1, x * 256, (y + 1) * 128, z * 256 + 256, 256, 256, V_SHAPE(a) ? (int)V_SHAPE(a) : (int)other[V_SHAPE(b)]);
+        if (V_SHAPE(a)) surf_put(F_DOWN, (int)V_MAT(b) - 1, x * 256, (y + 1) * 128, z * 256, 256, 256, V_SHAPE(b) ? (int)V_SHAPE(b) : (int)other[V_SHAPE(a)]);
     }
     for (int z = 0; z < MZ; z++) for (int x = 0; x < MX; x++) for (int y = 0; y < MY;) {        /* the slants */
         unsigned v = at(x, y, z);

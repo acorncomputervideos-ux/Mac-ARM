@@ -217,6 +217,46 @@ out = run("net 0\tlocalhost:%d\ttls\tada\tsecret\t#one\t-\nwait Trying again\nsh
 check("somebody else's certificate", not n and "saw Trying again" in out, out)
 
 
+# ---- friends, times, commands of one's own ----
+def newer(monitor):
+    def talk(s):
+        s.get("CAP LS")
+        s.put(":irc.test CAP * LS :server-time chghost\r\n")
+        s.get("CAP END")
+        seen["caps"] = list(s.log)
+        t = "@time=2026-12-29T%s.000Z :irc.test "
+        s.put((t % "13:40:02") + "001 ada :Hello\r\n:irc.test 005 ada %s :are supported\r\n:irc.test 376 ada :End\r\n" % ("MONITOR=100" if monitor else "NICKLEN=20"))
+        ask = s.get("MONITOR" if monitor else "ISON")
+        seen["pals%d" % monitor] = ask
+        s.put(":irc.test 730 ada :Bob!b@h\r\n:irc.test 731 ada :cat\r\n" if monitor else ":irc.test 303 ada :bob\r\n")
+        s.put(":ada!u@h JOIN #one\r\n:irc.test 353 ada = #one :ada bob dan eve\r\n:irc.test 366 ada #one :End\r\n")
+        s.put("@time=2026-12-28T23:10:00.000Z :dan!d@h PRIVMSG #one :said yesterday\r\n@x=y;time=2026-12-29T09:00:00.500Z :dan!d@h PRIVMSG #one :said this morning\r\n")
+        s.put(":dan!d@h QUIT :bye\r\n:eve!d@h QUIT :bye\r\n:bob!b@h PART #one\r\n")
+        s.get("MODE")
+        seen["said%d" % monitor] = [s.get("PRIVMSG") for _ in range(4)]
+        if monitor:
+            s.put(":irc.test 731 ada :bob,cat\r\n")
+        s.get("QUIT")
+    return talk
+
+
+# our clock is an hour ahead of the server's, and three seconds slow
+mac = 86400 * ((2026 - 1904) * 365 + (2026 - 1901) // 4 + 362) + 14 * 3600 + 39 * 60 + 59
+for mon in (1, 0):
+    out = run("\n".join(["clock %d" % mac, "net 0\tlocalhost:%d\tplain\tada\t-\t-\t-" % serve([newer(mon)]), "> /friend Bob", "> /friend cat", "> /friend", "wait bob left", "@0 #one", "times",
+                         "> /alias hug /me gives $1 a $3$* hug", "> /hug dan big warm", "> /alias me no", "> /alias loop /loop", "> /loop", "> /unalias loop", "> /loop", "> /alias",
+                         "> /haddock eve", "> /say /not a command", "> /roll 2d6", "> /roll 99d6", "> /mute", "later 20", "rest 300"] + (["wait Bob has gone"] if mon else []) + ["> /unfriend BOB", "> /friend", "show"]) + "\n")
+    check("friends %d" % mon, seen.get("pals%d" % mon) == ("MONITOR + Bob,cat" if mon else "ISON Bob cat"), seen)
+    check("a friend is here %d" % mon, "friend 0 Bob here first" in out and "cat here" not in out and "Your friends: Bob (here)  cat  " in out + "Your friends: Bob (here)  cat  ", out)
+    check("no more a friend %d" % mon, "Your friends: cat  " in out and "You won't be told about BOB" in out, out)
+    check("times %d" % mon, "at %d 0 said yesterday" % (mac // 86400 * 86400 + 600) in out and "at %d 0 said this morning" % (mac // 86400 * 86400 + 36000) in out, out)
+    check("who has spoken %d" % mon, re.search(r"at \d+ 0 dan hung up", out) and re.search(r"at \d+ 8 eve hung up", out) and re.search(r"at \d+ 0 bob left", out), out)
+    said = seen.get("said%d" % mon)
+    check("commands of one's own %d" % mon, said and said[0].endswith("ACTION gives dan a warmdan big warm hug\x01") and "/me is a command already" in out and "/loop goes round" in out and "/loop is gone" in out and "There is no /loop" in out, said)
+    check("say and roll %d" % mon, said and said[2] == "PRIVMSG #one :/not a command" and re.search(r"rolls 2d6: [1-6] \+ [1-6] = \d+", said[3]) and "damp haddock" in said[1], said)
+check("caps", [x for x in seen["caps"] if "REQ" in x] == ["CAP REQ :server-time", "CAP REQ :chghost"], seen.get("caps"))
+
+
 # ---- a password isn't said over a line anyone can read ----
 def plain(s):
     s.get("USER")

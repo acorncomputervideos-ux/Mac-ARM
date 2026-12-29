@@ -26,12 +26,15 @@ static void pp_line(int c, char *l)
             pp_say(c, ":%s!me@pi NICK :%s", me, l + 5);
         ksnprintf(pp_nick[c], 40, "%s", l + 5);
     } else if (pp_is(l, "CAP LS"))
-        pp_say(c, ":pretend CAP * LS :multi-prefix away-notify");
+        pp_say(c, ":pretend CAP * LS :multi-prefix away-notify server-time");
     else if (pp_is(l, "CAP END")) {
         pp_say(c, ":pretend 001 %s :Welcome to the Harbour network, %s", me, me);
-        pp_say(c, ":pretend 005 %s NETWORK=Harbour PREFIX=(ov)@+ CHANTYPES=# CHANMODES=beI,k,l,imnpst ELIST=U :are supported", me);
+        pp_say(c, ":pretend 005 %s NETWORK=Harbour PREFIX=(ov)@+ CHANTYPES=# CHANMODES=beI,k,l,imnpst ELIST=U MONITOR=100 :are supported", me);
         pp_say(c, ":pretend 372 %s :- Tea is served at four. Be kind to one another.", me);
         pp_say(c, ":pretend 376 %s :End", me);
+    } else if (pp_is(l, "MONITOR +")) {
+        pp_say(c, ":pretend 730 %s :tilly!t@h,oldcoat!o@h", me);
+        pp_say(c, ":pretend 731 %s :heron", me);
     } else if (pp_is(l, "PING"))
         pp_say(c, ":pretend PONG pretend :party-line");
     else if (pp_is(l, "JOIN ")) {

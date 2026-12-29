@@ -3611,11 +3611,17 @@ static void ren_draw(const struct layout *L)
             Rect d = { (int16_t)y, (int16_t)x, (int16_t)(y + 400), (int16_t)(x + w) };
             ren_te = TENew(&d, &d);
             if (ren_te) {
+                RgnHandle was = NewRgn();       /* nothing is drawn yet: it would erase the icons below */
+                Rect none = { 0, 0, 0, 0 };
+                GetClip(was);
+                ClipRect(&none);
                 if (view == FILES_ICONS)
                     TESetAlignment(teCenter, ren_te);
                 TESetText(mr, n, ren_te);
                 TESetSelect(0, 32767, ren_te);
                 TEActivate(ren_te);
+                SetClip(was);
+                DisposeRgn(was);
             }
         }
     }

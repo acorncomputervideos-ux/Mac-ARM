@@ -25,12 +25,12 @@ def knock(t):                                   # knuckles on a door, twice
 
 
 def resources(rf, r):
-    appres.standard(rf, r, NAME, CREATOR, "1.1",
+    appres.standard(rf, r, NAME, CREATOR, "2.0",
                     "Internet Relay Chat: rooms full of people, on as many as six networks at once.",
                     [("File", ["Networks…/;", "Connect/K", "Disconnect", "-", "Save Conversation…/S", "-", "Preferences…", "-", "Quit/Q"]),
                      ("Edit", ["(Undo/Z", "-", "Cut/X", "Copy/C", "Paste/V", "Select All/A", "-", "Find/F", "Find Again/G"]),
-                     ("Room", ["Join a Room/J", "Room List/L", "Leave This Room/W", "-", "Come Here Every Time", "-", "Next Room/]", "Previous Room/[", "Next With News/N", "-", "Clear"]),
-                     ("Person", ["Chat Alone/T", "Who Is", "How Far Away", "-", "Don't Hear", "-", "Make an Operator", "Let Speak", "Put Out", "Ban"]),
+                     ("Room", ["Join a Room/J", "Room List/L", "Leave This Room/W", "-", "Come Here Every Time", "-", "Next Room/]", "Previous Room/[", "Next With News/N", "-", "Clear", "-", "Quiet Here", "For You/Y", "Friends/R"]),
+                     ("Person", ["Chat Alone/T", "Who Is", "How Far Away", "-", "Don't Hear", "-", "Make an Operator", "Let Speak", "Put Out", "Ban", "-", "A Friend"]),
                      ("Words", ["Bold/B", "Italic/I", "Underline/U", "-", "Red", "Orange", "Green", "Blue", "Purple", "-", "Plain"])],
                     icons.partyline_app(), (940, 650), 27648, snds=[(201, called, 0.5), (202, knock, 0.35)])
     rf.add(b"DITL", 130, r.ditl_res([(r.BUTTON, (70, 286, 90, 380), "Remove"), (r.BUTTON, (70, 190, 90, 270), "Cancel"),

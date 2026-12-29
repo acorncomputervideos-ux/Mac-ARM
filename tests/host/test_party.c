@@ -116,12 +116,15 @@ static const char *NetTLSErrorText(int e) { return e <= -200 ? tls_error_text(e)
 
 static void *ir_alloc(size_t n) { return calloc(1, n); }
 static void ir_free(void *p) { free(p); }
-static uint32_t ir_clock(void) { return 0; }
+static uint32_t clock_now;
+static uint32_t ir_clock(void) { return clock_now; }
+static void ir_opened(struct ir_room *r) { (void)r; }
 static struct ir_room *here;
 static bool quiet;
 static void ir_called(struct ir_room *r, const struct ir_line *l) { if (!quiet) printf("called %s <%s> %s\n", r->shown, l->who, l->text); }
 static void ir_gone(struct ir_room *r) { if (here == r) here = NULL; for (int i = 0; i < IR_NETS; i++) if (ir_asked_in[i] == r) ir_asked_in[i] = NULL; }
 static void ir_arrived(struct ir_room *r) { here = r; }
+static void ir_friend(struct ir_net *n, const struct ir_pal *p, bool first) { if (!quiet) printf("friend %d %s %s%s\n", (int)(n - ir_net), p->nick, p->here >> (n - ir_net) & 1 ? "here" : "gone", first ? " first" : ""); }
 
 static bool said(const char *what)
 {
@@ -139,7 +142,7 @@ static bool said(const char *what)
 }
 static void show(void)
 {
-    static const char kinds[] = "sani*!";
+    static const char kinds[] = "sani*!d";
     for (int i = 0; i < ir_rooms; i++) {
         struct ir_room *r = ir_room[i];
         printf("room %d %s joined=%d people=%d unread=%d called=%d modes=%s topic=%s\n", r->net, r->kind ? r->shown : "(server)", r->joined, r->people, r->unread, r->called, r->modes, r->topic);
@@ -164,7 +167,7 @@ static int fuzz(unsigned seed)
 {
     static const char *const word[] = { "PRIVMSG", "NOTICE", "JOIN", "PART", "QUIT", "NICK", "MODE", "KICK", "TOPIC", "353", "366", "332", "324", "005", "001", "322", "323", "321", "433", "CAP", "LS", "ACK",
         "AUTHENTICATE", "#a", "#b", "&c", "me", "bob", "@bob", "+al", "\001ACTION x\001", "\001PING 5\001", "\001", "PREFIX=(qaohv)~&@%+", "PREFIX=(ov", "CHANMODES=a,b,c,d", "CHANTYPES=", "+ov-l", "+kkb", "311", "317", "319",
-        "\0033,4hi", "\003", "\xc3\xa9\xf0\x9f\x98\x80", "99999999999999", "*", ":", "::", "sasl", "multi-prefix", "=", "900", "471", "INVITE", "AWAY", "ERROR", "CASEMAPPING=ascii", "\004ff", "401", "404", "PONG", "PING" };
+        "\0033,4hi", "\003", "\xc3\xa9\xf0\x9f\x98\x80", "99999999999999", "*", ":", "::", "sasl", "multi-prefix", "=", "900", "471", "INVITE", "AWAY", "ERROR", "CASEMAPPING=ascii", "303", "730", "731", "MONITOR=9", "bob!u@h,al", "CHGHOST", "\004ff", "401", "404", "PONG", "PING" };
     static char l[20000];
     srand(seed);
     quiet = true;
@@ -172,6 +175,8 @@ static int fuzz(unsigned seed)
     n->set.used = 1, n->c = -1;
     strcpy(n->set.host, "x"), strcpy(n->set.nick, "me"), strcpy(n->set.pass, "p"), strcpy(n->nick, "me");
     ir_open(n, R_SERVER, "");
+    ir_befriend("bob", true), ir_befriend("al", true);
+    clock_now = 3800000000u;
     strcpy(ir_ignored, "al!*@* *z*"), strcpy(ir_words, "hi, two words");
     for (int i = 0; i < 60000; i++) {
         if (i % 500 == 0)
@@ -180,7 +185,7 @@ static int fuzz(unsigned seed)
             n->state = rand() % 3 ? IR_ON : IR_HELLO, n->secure = rand() % 2, strcpy(n->nick, "me");
         l[0] = 0;
         if (rand() % 8)
-            sprintf(l, ":%s!u@h ", rand() % 3 ? word[23 + rand() % 7] : "x[y]");
+            sprintf(l, "%s:%s!u@h ", rand() % 5 ? "" : rand() % 2 ? "@time=2026-12-29T16:40:05.000Z " : "@a=b;time=2026-1", rand() % 3 ? word[23 + rand() % 7] : "x[y]");
         int k = rand() % 40 ? 1 + rand() % 7 : 300;
         while (k--) {
             strcat(l, rand() % 30 ? word[(unsigned)rand() % ARRAY_SIZE(word)] : "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz");
@@ -286,6 +291,11 @@ int main(int argc, char **argv)
             strcpy(ir_ignored, a);
         } else if (!strncmp(l, "words ", 6)) {
             strcpy(ir_words, a);
+        } else if (!strncmp(l, "clock ", 6)) {
+            clock_now = (uint32_t)strtoul(a, NULL, 10);
+        } else if (!strcmp(l, "times")) {
+            for (int i = 0; here && i < (int)here->total; i++)
+                printf("at %u %d %s\n", here->line[i % IR_LINES].when, here->line[i % IR_LINES].flags, here->line[i % IR_LINES].text);
         } else if (!strncmp(l, "later ", 6)) {
             ahead += (uint32_t)atoi(a) * 60;
         }

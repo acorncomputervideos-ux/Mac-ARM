@@ -10,22 +10,23 @@
  */
 #include "apps/letterbox/mime.h"
 
-enum { IR_NETS = 6, IR_ROOMS = 40, IR_LINES = 500, IR_TEXT = 540, IR_PEOPLE = 4000, IR_NICK = 40, IR_NAME = 64, IR_LIST = 5000 };
+enum { IR_NETS = 6, IR_ROOMS = 40, IR_LINES = 500, IR_TEXT = 540, IR_PEOPLE = 4000, IR_NICK = 40, IR_NAME = 64, IR_LIST = 5000, IR_PALS = 40 };
 enum { IR_OFF, IR_LOOK, IR_TCP, IR_TLS, IR_HELLO, IR_ON, IR_WAIT };             /* a network's state */
 enum { R_SERVER, R_CHANNEL, R_PERSON };
-enum { K_SAY, K_ACTION, K_NOTICE, K_INFO, K_COME, K_ERROR };                    /* K_COME: joins, leaves, new names */
-enum { F_MINE = 1, F_CALLED = 2 };
+enum { K_SAY, K_ACTION, K_NOTICE, K_INFO, K_COME, K_ERROR, K_DAY };             /* K_COME: joins, leaves, new names; K_DAY: a new day begins */
+enum { F_MINE = 1, F_CALLED = 2, F_OLD = 4, F_QUIET = 8 };                      /* F_OLD: from the card; F_QUIET: came or went without having said a thing */
 
 struct ir_conf {                        /* what is typed for a network, and kept */
     char name[32], host[96], nick[IR_NICK], account[64], pass[128], server_pass[128], real[64], join[400], run[300];
     int32_t used, tls, at_start, keep;  /* keep: the passwords, on the card */
 };
 struct ir_line { uint32_t when; uint8_t kind, flags; int16_t rows; char who[IR_NICK], text[IR_TEXT]; };
-struct ir_person { char nick[IR_NICK]; uint8_t modes; bool away; };             /* modes: bit 0 for the highest rank */
+struct ir_person { char nick[IR_NICK]; uint8_t modes; bool away; uint32_t spoke; };             /* modes: bit 0 for the highest rank; spoke: ticks */
+struct ir_pal { char nick[IR_NICK]; uint8_t here, known; };                     /* a friend; a bit for each network */
 struct ir_room {
     int net, kind;
     char name[IR_NAME], shown[IR_NAME], key[32], topic[IR_TEXT], modes[32];
-    bool joined, naming;
+    bool joined, naming, quiet;         /* quiet: nobody's calling rings here */
     int unread, called;
     uint32_t total, seen;               /* lines so far; how many when it was last left */
     int people;
@@ -49,8 +50,13 @@ struct ir_net {
     char wire[520], out[24000];         /* the line on its way, and those waiting */
     int wire_n, wire_at, out_n;
     uint32_t ctcp;                      /* when we last answered a CTCP */
+    int monitor;                        /* the server tells us about friends itself */
+    int pal_a, pal_b;                   /* else: the friends we have just asked for */
+    uint32_t pal_when;
+    bool timed;                         /* the server writes times; ahead: our clock's hours from its */
+    int32_t ahead;
 };
-struct ir_msg { char *from, *user, *host, *cmd, *p[16]; int n; };
+struct ir_msg { char *from, *user, *host, *cmd, *p[16]; int n; uint32_t time; };
 struct ir_listed { char name[IR_NAME], topic[120]; int users; };
 
 static struct ir_net ir_net[IR_NETS];
@@ -59,6 +65,11 @@ static int ir_rooms;
 static struct ir_listed ir_list[IR_LIST];
 static int ir_listed, ir_list_net = -1, ir_list_least;
 static char ir_words[200], ir_ignored[600];    /* words that call us; masks of people not to hear: "nick nick!*@* ..." */
+static struct ir_pal ir_pal[IR_PALS];
+static int ir_pals;
+static char ir_aliases[1500];                   /* commands of one's own: "name words\n" */
+static uint32_t ir_kept;                        /* goes up when something to be kept on the card has changed */
+static uint32_t ir_sent;                        /* when what we are reading was said, by our clock; 0: now */
 static uint32_t ir_changes;                     /* goes up whenever there is something new to draw */
 
 static void *ir_alloc(size_t n);                /* zeroed, or NULL */
@@ -67,6 +78,8 @@ static uint32_t ir_clock(void);                 /* seconds of the day, or of any
 static void ir_called(struct ir_room *r, const struct ir_line *l);      /* somebody wants us */
 static void ir_gone(struct ir_room *r);         /* is about to be thrown away */
 static void ir_arrived(struct ir_room *r);      /* a room we asked for is there */
+static void ir_opened(struct ir_room *r);       /* has just been made: what was said last time can go in */
+static void ir_friend(struct ir_net *n, const struct ir_pal *p, bool first);    /* has come or gone; first: that is how we found it */
 
 /* ---- small things ---- */
 static bool ir_late(uint32_t since, int seconds) { return (int32_t)(TickCount() - since) > seconds * 60; }
@@ -199,25 +212,50 @@ static bool ir_mentions(const char *text, const char *word)    /* as a whole wor
 }
 
 /* ---- rooms ---- */
-static void ir_put(struct ir_room *r, int kind, int flags, const char *who, const char *text)  /* in Mac Roman */
+static struct ir_line *ir_add(struct ir_room *r, uint32_t when, int kind, int flags, const char *who, const char *text)   /* in Mac Roman */
 {
-    if (!r)
-        return;
     struct ir_line *l = &r->line[r->total++ % IR_LINES];
-    l->when = ir_clock();
+    l->when = when;
     l->kind = (uint8_t)kind;
     l->flags = (uint8_t)flags;
     l->rows = 0;
-    ir_show(l->who, sizeof l->who, who);
+    ir_cpy(l->who, sizeof l->who, who);
     ir_cpy(l->text, sizeof l->text, text);
+    ir_changes++;
+    return l;
+}
+static void ir_day_words(char *o, int cap, uint32_t t)         /* seconds since 1904, which began on a Friday */
+{
+    static const char *const day[] = { "Friday", "Saturday", "Sunday", "Monday", "Tuesday", "Wednesday", "Thursday" };
+    static const char *const month[] = { "January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December" };
+    static const uint8_t len[] = { 31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31 };
+    int d = (int)(t / 86400), w = d % 7, y = 1904, m = 0;
+    for (; d >= 365 + !(y % 4); y++)    /* (this clock ends in 2040) */
+        d -= 365 + !(y % 4);
+    for (int k; d >= (k = len[m] + (m == 1 && !(y % 4))); m++)
+        d -= k;
+    ksnprintf(o, (size_t)cap, "%s %d %s %d", day[w], d + 1, month[m], y);
+}
+static void ir_put(struct ir_room *r, int kind, int flags, const char *who, const char *text)  /* in Mac Roman */
+{
+    char t[60];
+    if (!r)
+        return;
+    uint32_t when = ir_sent ? ir_sent : ir_clock(), last = r->total ? r->line[(r->total - 1) % IR_LINES].when : 0;
+    if (last && when / 86400 > last / 86400) {
+        ir_day_words(t, sizeof t, when);
+        ir_add(r, when, K_DAY, 0, "", t);
+    }
+    ir_show(t, sizeof t, who);
+    struct ir_line *l = ir_add(r, when, kind, flags, t, text);
     if (!(flags & F_MINE) && (kind == K_SAY || kind == K_ACTION || (kind == K_NOTICE && r->kind != R_SERVER)))
         r->unread++;
-    if (flags & F_CALLED) {
+    if (flags & F_CALLED && !r->quiet) {
         r->called++;
         ir_called(r, l);
     }
-    ir_changes++;
 }
+static int ir_hush;                             /* a flag for the next ir_say */
 static void ir_say(struct ir_room *r, int kind, const char *f, ...)
 {
     char t[IR_TEXT];
@@ -225,7 +263,8 @@ static void ir_say(struct ir_room *r, int kind, const char *f, ...)
     va_start(a, f);
     kvsnprintf(t, sizeof t, f, a);
     va_end(a);
-    ir_put(r, kind, 0, "", t);
+    ir_put(r, kind, ir_hush, "", t);
+    ir_hush = 0;
 }
 static struct ir_room *ir_find(const struct ir_net *n, const char *name)
 {
@@ -263,6 +302,8 @@ static struct ir_room *ir_open(struct ir_net *n, int kind, const char *name)    
     ir_room[at] = r;
     ir_rooms++;
     ir_changes++;
+    if (kind != R_SERVER)
+        ir_opened(r);
     return r;
 }
 static void ir_shut(struct ir_room *r)
@@ -321,6 +362,20 @@ static int ir_sign(const struct ir_net *n, int modes)          /* '@', '+' ...; 
 {
     int b = ir_bits(modes);
     return b < (int)strlen(n->prefix_sign) ? n->prefix_sign[b] : 0;
+}
+
+static int ir_pal_at(const struct ir_net *n, const char *nick)         /* -1: not a friend */
+{
+    for (int i = 0; i < ir_pals; i++)
+        if (!ir_cmp(n, ir_pal[i].nick, nick))
+            return i;
+    return -1;
+}
+static int ir_talker(const struct ir_room *r, int i)           /* the flag for a line about who[i]'s coming or going */
+{
+    if (i >= 0 && ((r->who[i].spoke && !ir_late(r->who[i].spoke, 1800)) || ir_pal_at(&ir_net[r->net], r->who[i].nick) >= 0))
+        return 0;
+    return F_QUIET;
 }
 
 /* ---- sending ---- */
@@ -387,6 +442,77 @@ static void ir_talk(struct ir_net *n, const char *to, const char *text, int kind
     }
 }
 
+/* ---- friends ---- */
+static void ir_pal_is(struct ir_net *n, int i, bool on)
+{
+    uint8_t bit = (uint8_t)(1 << (n - ir_net));
+    struct ir_pal *p = &ir_pal[i];
+    bool first = !(p->known & bit), was = (p->here & bit) != 0;
+    char w[60];
+    p->known |= bit;
+    if (was == on)
+        return;
+    p->here = (uint8_t)(on ? p->here | bit : p->here & ~bit);
+    ir_show(w, sizeof w, p->nick);
+    ir_say(ir_server(n), K_INFO, on ? "%s is here." : "%s has gone.", w);
+    struct ir_room *r = ir_find(n, p->nick);
+    if (r)
+        ir_say(r, K_INFO, on ? "%s is here." : "%s has gone.", w);
+    ir_friend(n, p, first);
+    ir_changes++;
+}
+static void ir_pals_ask(struct ir_net *n, const char *cmd, int a)      /* as many as go in a line, from one on */
+{
+    char t[460];
+    int i = a;
+    ksnprintf(t, sizeof t, "%s", cmd);
+    for (; i < ir_pals && strlen(t) + strlen(ir_pal[i].nick) + 2 < 430; i++) {
+        if (i > a)
+            ir_cat(t, sizeof t, n->monitor ? "," : " ");
+        ir_cat(t, sizeof t, ir_pal[i].nick);
+    }
+    n->pal_a = a, n->pal_b = i;
+    n->pal_when = TickCount();
+    if (i > a)
+        ir_queue(n, t, false);
+}
+static void ir_pals_begin(struct ir_net *n)
+{
+    n->pal_a = n->pal_b = 0;
+    if (!n->monitor)
+        ir_pals_ask(n, "ISON ", 0);
+    else
+        for (int i = 0; i < ir_pals; i = n->pal_b)
+            ir_pals_ask(n, "MONITOR + ", i);
+}
+static bool ir_befriend(const char *nick, bool on)              /* false: there is no space, or no such friend */
+{
+    int i = 0;
+    while (i < ir_pals && ir_cmp(&ir_net[0], ir_pal[i].nick, nick))
+        i++;
+    if (on == (i < ir_pals))
+        return on;
+    if (on && (ir_pals == IR_PALS || !nick[0]))
+        return false;
+    for (int k = 0; k < IR_NETS; k++) {
+        struct ir_net *n = &ir_net[k];
+        if (n->state == IR_ON && n->given && n->monitor)
+            ir_send(n, "MONITOR %c %s", on ? '+' : '-', nick);
+        n->pal_a = n->pal_b = 0;
+        n->pal_when = TickCount() - 3600;       /* ask again soon */
+    }
+    if (on) {
+        memset(&ir_pal[ir_pals], 0, sizeof ir_pal[0]);
+        ir_cpy(ir_pal[ir_pals++].nick, IR_NICK, nick);
+    } else {
+        memmove(ir_pal + i, ir_pal + i + 1, (size_t)(ir_pals - i - 1) * sizeof ir_pal[0]);
+        ir_pals--;
+    }
+    ir_kept++;
+    ir_changes++;
+    return true;
+}
+
 /* ---- coming and going ---- */
 static void ir_usual(struct ir_net *n)          /* until the server says otherwise */
 {
@@ -396,7 +522,8 @@ static void ir_usual(struct ir_net *n)          /* until the server says otherwi
     static const char *const m[4] = { "beI", "k", "l", "imnpst" };
     for (int i = 0; i < 4; i++)
         ir_cpy(n->chanmodes[i], 48, m[i]);
-    n->ascii = n->elist = false;
+    n->ascii = n->elist = n->timed = false;
+    n->monitor = 0;
 }
 static void ir_hang_up(struct ir_net *n)
 {
@@ -411,6 +538,11 @@ static void ir_hang_up(struct ir_net *n)
     n->too_long = n->given = n->sasl = n->listing = n->away = false;
     n->asked = 0;
     n->lag = -1;
+    n->pal_a = n->pal_b = 0;
+    for (int i = 0; i < ir_pals; i++) {
+        ir_pal[i].here &= (uint8_t)~(1 << (n - ir_net));
+        ir_pal[i].known &= (uint8_t)~(1 << (n - ir_net));
+    }
     for (int i = 0; i < ir_rooms; i++)
         if (&ir_net[ir_room[i]->net] == n) {
             if (ir_room[i]->kind == R_CHANNEL && ir_room[i]->people)
@@ -593,9 +725,31 @@ static void ir_settled(struct ir_net *n)        /* the server has said who it is
     }
     if (t[0])
         ir_join(n, t);
+    ir_pals_begin(n);
 }
 
 /* ---- what the server says ---- */
+static uint32_t ir_tag_time(const char *s)      /* "2026-12-29T16:40:05.000Z", as seconds since 1904; 0: it isn't one */
+{
+    static const uint8_t len[] = { 31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31 };
+    static const char form[] = "dddd-dd-ddTdd:dd:dd";
+    int v[6] = { 0 }, k = 0;
+    for (int i = 0; form[i]; i++)
+        if (form[i] != 'd') {
+            if (s[i] != form[i])
+                return 0;
+            k++;
+        } else if (s[i] < '0' || s[i] > '9')
+            return 0;
+        else
+            v[k] = v[k] * 10 + s[i] - '0';
+    if (v[0] < 1904 || v[0] > 2039 || v[1] < 1 || v[1] > 12 || v[2] < 1 || v[2] > 31 || v[3] > 23 || v[4] > 59 || v[5] > 60)
+        return 0;
+    uint32_t d = (uint32_t)((v[0] - 1904) * 365 + (v[0] - 1901) / 4 + v[2] - 1);
+    for (int m = 1; m < v[1]; m++)
+        d += (uint32_t)(len[m - 1] + (m == 2 && !(v[0] % 4)));
+    return d * 86400 + (uint32_t)(v[3] * 3600 + v[4] * 60 + v[5]);
+}
 static bool ir_split(char *s, struct ir_msg *m)
 {
     static char none[1];
@@ -603,9 +757,10 @@ static bool ir_split(char *s, struct ir_msg *m)
     m->from = m->user = m->host = none;
     for (int i = 0; i < 16; i++)
         m->p[i] = none;
-    if (*s == '@') {                    /* tags: we ask for none, but a server may send some */
-        while (*s && *s != ' ')
-            s++;
+    if (*s == '@') {                    /* tags: only the time is for us */
+        for (char *t = s; *s && *s != ' '; s++)
+            if ((s == t || *s == ';') && ml_begins(s + 1, "time="))
+                m->time = ir_tag_time(s + 6);
         while (*s == ' ')
             s++;
     }
@@ -705,6 +860,8 @@ static void ir_isupport(struct ir_net *n, const char *s)
         n->ascii = ml_is(s + 12, "ascii");
     else if (ml_begins(s, "NETWORK="))
         ir_cpy(n->title, sizeof n->title, s + 8);
+    else if (ml_is(s, "MONITOR") || ml_begins(s, "MONITOR="))
+        n->monitor = 1;
     else if (ml_begins(s, "ELIST="))
         n->elist = ir_has(s + 6, 'U') || ir_has(s + 6, 'u');
     else if (ml_begins(s, "CHANMODES=")) {
@@ -729,7 +886,7 @@ static void ir_cap(struct ir_net *n, struct ir_msg *m)
         const char *s = list;
         while (*s) {
             s = ir_word(s, w, sizeof w);
-            if (ml_is(w, "multi-prefix") || ml_is(w, "away-notify"))
+            if (ml_is(w, "multi-prefix") || ml_is(w, "away-notify") || ml_is(w, "server-time") || ml_is(w, "chghost"))
                 ir_send(n, "CAP REQ :%s", w);
             else if ((ml_is(w, "sasl") || ml_begins(w, "sasl=")) && n->set.pass[0] && n->secure) {
                 ir_send(n, "CAP REQ :sasl");
@@ -824,7 +981,7 @@ static void ir_ctcp(struct ir_net *n, struct ir_msg *m, char *s)       /* s: bet
         return;                         /* nobody makes us flood the server */
     n->ctcp = TickCount();
     if (ml_is(what, "VERSION"))
-        ir_send(n, "NOTICE %s :\001VERSION Party Line 1.0 for Ninefold\001", m->from);
+        ir_send(n, "NOTICE %s :\001VERSION Party Line 2.0 for Ninefold\001", m->from);
     else if (ml_is(what, "PING"))
         ir_send(n, "NOTICE %s :\001PING %s\001", m->from, rest);
     else if (ml_is(what, "CLIENTINFO"))
@@ -880,6 +1037,11 @@ static void ir_heard(struct ir_net *n, struct ir_msg *m, bool notice)
     if (room) {
         if (!(r = ir_find(n, to)))
             r = ir_server(n);
+        else if (r->kind == R_CHANNEL) {
+            int i = ir_person(r, m->from);
+            if (i >= 0)
+                r->who[i].spoke = TickCount() | 1;
+        }
     } else if (server || n->state != IR_ON)
         r = ir_server(n);
     else {
@@ -973,6 +1135,11 @@ static void ir_numeric(struct ir_net *n, struct ir_msg *m, int v)
         if (m->p[0][0] && strcmp(m->p[0], "*"))
             ir_cpy(n->nick, sizeof n->nick, m->p[0]);
         ir_state(n, IR_ON);
+        if (m->time && ir_clock()) {    /* this was said just now: so many quarters of an hour are we from the server's time */
+            int32_t d = (int32_t)(ir_clock() - m->time);
+            n->ahead = (d + (d < 0 ? -450 : 450)) / 900 * 900;
+            n->timed = true;
+        }
         ir_rest(t, sizeof t, m, 1);
         ir_say(sv, K_INFO, "%s", t);
         return;
@@ -1021,6 +1188,38 @@ static void ir_numeric(struct ir_net *n, struct ir_msg *m, int v)
     case 366:
         if (r)
             r->naming = false, ir_changes++;
+        return;
+    case 303: {                         /* of the friends we asked for, those who are here */
+        if (n->pal_a == n->pal_b)
+            break;
+        int a = n->pal_a, b = MIN(n->pal_b, ir_pals);
+        uint64_t here = 0;
+        for (const char *s = m->p[m->n - 1]; m->n > 1 && *s;) {
+            char w[100];
+            s = ir_word(s, w, sizeof w);
+            int i = ir_pal_at(n, w);
+            here |= i >= 0 ? 1ull << i : 0;
+        }
+        for (int i = a; i < b; i++)
+            ir_pal_is(n, i, here >> i & 1);
+        n->pal_a = n->pal_b = 0;
+        if (b < ir_pals)
+            ir_pals_ask(n, "ISON ", b);
+        return;
+    }
+    case 730: case 731:                 /* friends came, or went: "nick!user@host,nick" */
+        for (char *s = m->p[1]; *s;) {
+            char w[IR_NICK];
+            int k = 0;
+            while (s[k] && s[k] != ',' && s[k] != '!')
+                k++;
+            ml_copy(w, sizeof w, s, k);
+            int i = ir_pal_at(n, w);
+            if (i >= 0)
+                ir_pal_is(n, i, v == 730);
+            for (s += k; *s && *s++ != ',';)
+                ;
+        }
         return;
     case 311: case 314:
         ir_show(t, sizeof t, m->p[5]);
@@ -1107,6 +1306,7 @@ static void ir_line(struct ir_net *n, char *s)
     char who[80], x[80];
     if (!ir_split(s, &m))
         return;
+    ir_sent = m.time && n->timed && m.time + (uint32_t)n->ahead <= ir_clock() ? m.time + (uint32_t)n->ahead : 0;
     const char *c = m.cmd;
     struct ir_room *r = m.n ? ir_find(n, m.p[0]) : NULL, *sv = ir_server(n);
     bool mine = *m.from && !ir_cmp(n, m.from, n->nick);
@@ -1152,6 +1352,7 @@ static void ir_line(struct ir_net *n, char *s)
             struct ir_person p = { 0 };
             ir_cpy(p.nick, sizeof p.nick, m.from);
             ir_enter(r, p);
+            ir_hush = ir_talker(r, ir_person(r, m.from));
             ir_say(r, K_COME, "%s came in.", who);
         }
     } else if (ml_is(c, "PART")) {
@@ -1163,10 +1364,11 @@ static void ir_line(struct ir_net *n, char *s)
             ir_say(r, K_COME, "You left %s.", r->shown);
             return;
         }
-        int i = ir_person(r, m.from);
+        int i = ir_person(r, m.from), hush = ir_talker(r, i);
         if (i >= 0)
             ir_leave(r, i);
         ir_show(t, sizeof t, m.p[1]);
+        ir_hush = hush;
         ir_say(r, K_COME, t[0] ? "%s left (%s)." : "%s left.", who, t);
     } else if (ml_is(c, "QUIT")) {
         ir_show(t, sizeof t, m.p[0]);
@@ -1174,9 +1376,10 @@ static void ir_line(struct ir_net *n, char *s)
             r = ir_room[i];
             if (&ir_net[r->net] != n)
                 continue;
-            int at = r->kind == R_CHANNEL ? ir_person(r, m.from) : -1;
+            int at = r->kind == R_CHANNEL ? ir_person(r, m.from) : -1, hush = at >= 0 ? ir_talker(r, at) : 0;
             if (at >= 0)
                 ir_leave(r, at);
+            ir_hush = at >= 0 ? hush : 0;
             if (at >= 0 || (r->kind == R_PERSON && !ir_cmp(n, r->name, m.from)))
                 ir_say(r, K_COME, t[0] ? "%s hung up (%s)." : "%s hung up.", who, t);
         }
@@ -1203,7 +1406,7 @@ static void ir_line(struct ir_net *n, char *s)
             r = ir_room[i];
             if (&ir_net[r->net] != n)
                 continue;
-            int at = r->kind == R_CHANNEL ? ir_person(r, m.from) : -1;
+            int at = r->kind == R_CHANNEL ? ir_person(r, m.from) : -1, hush = at >= 0 && !mine ? ir_talker(r, at) : 0;
             if (at >= 0) {
                 struct ir_person p = ir_leave(r, at);
                 ir_cpy(p.nick, sizeof p.nick, m.p[0]);
@@ -1214,10 +1417,12 @@ static void ir_line(struct ir_net *n, char *s)
                 ir_show(r->shown, sizeof r->shown, m.p[0]);
                 at = 0;
             }
+            ir_hush = hush;
             if (at >= 0 && !mine)
                 ir_say(r, K_COME, "%s is now called %s.", who, x);
             else if (mine && (at >= 0 || r->kind == R_SERVER))
                 ir_say(r, K_COME, "You are now called %s.", x);
+            ir_hush = 0;
         }
         if (mine)
             ir_cpy(n->nick, sizeof n->nick, m.p[0]);
@@ -1292,6 +1497,7 @@ static void ir_take(struct ir_net *n, const char *b, int k)            /* bytes 
             n->too_long = false;
             if (len && whole)
                 ir_line(n, n->in);
+            ir_sent = 0, ir_hush = 0;
             if (n->state != IR_HELLO && n->state != IR_ON)
                 return;                 /* that was the end of it */
         } else if (n->in_n < (int)sizeof n->in - 1) {
@@ -1366,6 +1572,8 @@ static void ir_step_net(struct ir_net *n)
             ir_queue(n, "PING :party-line", true);
         } else if (n->state == IR_ON && ir_late(n->heard, 150))
             ir_lost(n, "The server went quiet.");
+        else if (n->state == IR_ON && n->given && !n->monitor && ir_pals && ir_late(n->pal_when, 60))
+            ir_pals_ask(n, "ISON ", 0);
         break;
     }
 }
@@ -1394,6 +1602,12 @@ static const struct { char name[10]; int id; char args[30], what[74]; } ir_cmds[
     { "ns", 28, "words", "say something to NickServ" }, { "cs", 29, "words", "say something to ChanServ" },
     { "clear", 30, "", "forget what was said in this room" }, { "quit", 31, "why", "disconnect from this network" },
     { "connect", 32, "", "connect to this network again" }, { "raw", 33, "words", "exactly this to the server" },
+    { "friend", 36, "nick", "be told when somebody comes; on its own, the list" }, { "unfriend", 37, "nick", "no more of that" },
+    { "mute", 38, "", "nobody's calling rings in this room; again: it does" }, { "cycle", 39, "", "leave this room and come straight back" },
+    { "say", 35, "words", "say this, even if it begins with /" }, { "ame", 40, "does something", "say what you are doing, in all this network's rooms" },
+    { "amsg", 41, "words", "say something in all this network's rooms" }, { "time", 46, "nick", "what time it is where somebody is" },
+    { "alias", 42, "name words", "a command of your own: $1 to $9 and $* are what follows it" }, { "unalias", 43, "name", "take it away" },
+    { "roll", 45, "2d6", "throw dice, for all to see" }, { "haddock", 44, "nick", "what it says" }, { "knock", 47, "#room", "ask to be let into a room" },
     { "help", 34, "", "this list" }, { "j", 1, "", "" }, { "leave", 2, "", "" }, { "q", 5, "", "" }, { "w", 9, "", "" }, { "quote", 33, "", "" }, { "back", 11, "", "" },
     { "n", 13, "", "" }, { "k", 15, "", "" }, { "reconnect", 32, "", "" }, { "m", 4, "", "" }, { "bye", 31, "", "" },
 };
@@ -1425,6 +1639,69 @@ static void ir_list_ask(struct ir_net *n)
     n->listing = true;
     ir_send(n, n->elist ? "LIST >4" : "LIST");
 }
+static const char *ir_alias(const char *name)   /* its words, up to a line's end; NULL: there is none */
+{
+    for (const char *s = ir_aliases; *s;) {
+        char w[40];
+        const char *t = ir_word(s, w, sizeof w);
+        if (ml_is(w, name))
+            return t;
+        while (*s && *s++ != '\n')
+            ;
+    }
+    return NULL;
+}
+static bool ir_set_alias(const char *name, const char *words)   /* words empty: gone; false: no space */
+{
+    static char keep[sizeof ir_aliases];
+    keep[0] = 0;
+    for (const char *s = ir_aliases; *s;) {
+        char w[40], l[500];
+        int k = 0;
+        while (s[k] && s[k] != '\n')
+            k++;
+        ml_copy(l, sizeof l, s, k);
+        s += k + (s[k] == '\n');
+        ir_word(l, w, sizeof w);
+        if (!ml_is(w, name))
+            ir_cat(keep, sizeof keep, l), ir_cat(keep, sizeof keep, "\n");
+    }
+    if (strlen(keep) + strlen(name) + strlen(words) + 3 > sizeof keep || strlen(words) > 440)
+        return false;
+    if (words[0])
+        ksnprintf(keep + strlen(keep), sizeof keep - strlen(keep), "%s %s\n", name, words);
+    ir_cpy(ir_aliases, sizeof ir_aliases, keep);
+    ir_kept++;
+    return true;
+}
+static void ir_expand(char *o, int cap, const char *words, const char *rest)
+{
+    int k = 0;
+    for (; *words && *words != '\n' && k < cap - 1; words++) {
+        if (words[0] != '$' || (words[1] != '*' && (words[1] < '1' || words[1] > '9'))) {
+            o[k++] = *words;
+            continue;
+        }
+        char w[300];
+        const char *s = rest;
+        w[0] = 0;
+        if (*++words == '*')
+            ir_cpy(w, sizeof w, rest);
+        else
+            for (int i = *words - '0'; i; i--)
+                s = ir_word(s, w, sizeof w);
+        ir_cpy(o + k, cap - k, w);
+        k += (int)strlen(o + k);
+    }
+    o[k] = 0;
+}
+static int ir_dice(int sides)
+{
+    static uint32_t x;
+    x ^= TickCount() * 2654435761u + ir_changes + 1;
+    x ^= x << 13, x ^= x >> 17, x ^= x << 5;
+    return (int)((x >> 8) % (uint32_t)sides) + 1;
+}
 /* A line typed in a room, in Mac Roman. Returns a room to go to, or NULL; *list: show the list of rooms */
 static struct ir_room *ir_typed(struct ir_room *r, const char *s, bool *list)
 {
@@ -1452,6 +1729,19 @@ static struct ir_room *ir_typed(struct ir_room *r, const char *s, bool *list)
     for (unsigned i = 0; i < ARRAY_SIZE(ir_cmds) && !id; i++)
         if (ml_is(name, ir_cmds[i].name))
             id = ir_cmds[i].id;
+    if (!id && ir_alias(name)) {
+        static int deep;
+        char t[1000];
+        if (deep > 3) {
+            ir_say(r, K_ERROR, "/%s goes round in circles.", name);
+            return NULL;
+        }
+        deep++;
+        ir_expand(t, sizeof t, ir_alias(name), rest);
+        struct ir_room *q = ir_typed(r, t, list);
+        deep--;
+        return q;
+    }
     if (!id) {
         ir_say(r, K_ERROR, "There is no /%s here. /help lists what there is; /raw sends words as they are.", name);
         return NULL;
@@ -1475,6 +1765,58 @@ static struct ir_room *ir_typed(struct ir_room *r, const char *s, bool *list)
         else
             ir_say(r, K_INFO, ir_ignored[0] ? "Not heard: %s" : "You hear everybody.", ir_ignored);
         return NULL;
+    case 36: case 37:
+        if (!a[0]) {
+            char t[IR_TEXT] = "";
+            for (int i = 0; i < ir_pals; i++) {
+                ir_show(b, sizeof b, ir_pal[i].nick);
+                ir_cat(t, sizeof t, b), ir_cat(t, sizeof t, ir_pal[i].here ? " (here)  " : "  ");
+            }
+            ir_say(r, K_INFO, ir_pals ? "Your friends: %s" : "No friends yet: /friend and a name. You are told when they come.", t);
+        } else {
+            char w[IR_NICK];
+            ir_cpy(w, sizeof w, a);
+            ir_show(b, sizeof b, w);
+            bool ok = ir_befriend(w, id == 36);
+            ir_say(r, ok ? K_INFO : K_ERROR, !ok ? id == 36 ? "There is no space for %s: forty friends are the most." : "%s isn't in the list." :
+                   id == 36 ? "You will be told when %s comes." : "You won't be told about %s any more.", b);
+        }
+        return NULL;
+    case 38:
+        r->quiet = !r->quiet;
+        ir_kept++;
+        ir_say(r, K_INFO, r->quiet ? "It is quiet here now: nobody's calling rings." : "You will hear it again when somebody calls you here.");
+        return NULL;
+    case 42: case 43: {
+        if (!a[0]) {
+            for (const char *s = ir_aliases; *s;) {
+                char w[40], l[500];
+                int k = 0;
+                while (s[k] && s[k] != '\n')
+                    k++;
+                ml_copy(l, sizeof l, s, k);
+                s += k + (s[k] == '\n');
+                const char *t = ir_word(l, w, sizeof w);
+                ir_say(r, K_INFO, "\002/%s\002: %s", w, t);
+            }
+            if (!ir_aliases[0])
+                ir_say(r, K_INFO, "None yet. For example: /alias hug /me gives $1 a hug");
+            return NULL;
+        }
+        char w[40];
+        const char *words = ir_word(rest, w, sizeof w), *plain = w[0] == '/' ? w + 1 : w;
+        bool ours = false;
+        for (unsigned i = 0; i < ARRAY_SIZE(ir_cmds); i++)
+            ours = ours || ml_is(ir_cmds[i].name, plain);
+        if (!plain[0] || (id == 42 && ours)) {
+            ir_say(r, K_ERROR, "/%s is a command already.", plain);
+            return NULL;
+        }
+        if (id == 42 && !words[0])
+            break;
+        ir_say(r, K_INFO, !ir_set_alias(plain, id == 42 ? words : "") ? "There is no space for /%s." : id == 42 ? "/%s is yours." : "/%s is gone.", plain);
+        return NULL;
+    }
     case 3:
         if (r->kind == R_SERVER)
             return NULL;
@@ -1603,6 +1945,59 @@ static struct ir_room *ir_typed(struct ir_room *r, const char *s, bool *list)
         else
             ir_say(r, K_INFO, r->modes[0] ? "This room's modes: +%s" : "This room has no modes.", r->modes);
         return NULL;
+    case 35:
+        if (r->kind == R_SERVER || !rest[0])
+            break;
+        ir_talk(n, r->name, rest, K_SAY);
+        return NULL;
+    case 39:
+        if (!room)
+            break;
+        if (r->joined)
+            ir_send(n, "PART %s", r->name);
+        ir_send(n, r->key[0] ? "JOIN %s %s" : "JOIN %s", r->name, r->key);
+        return NULL;
+    case 40: case 41:
+        if (!rest[0])
+            break;
+        for (int i = 0; i < ir_rooms; i++)
+            if (&ir_net[ir_room[i]->net] == n && ir_room[i]->kind == R_CHANNEL && ir_room[i]->joined)
+                ir_talk(n, ir_room[i]->name, rest, id == 40 ? K_ACTION : K_SAY);
+        return NULL;
+    case 44: {
+        char t[200], w[80];
+        ir_word(rest, w, sizeof w);
+        if (r->kind == R_SERVER || !w[0])
+            break;
+        ksnprintf(t, sizeof t, "slaps %s about the face with a damp haddock", w);
+        ir_talk(n, r->name, t, K_ACTION);
+        return NULL;
+    }
+    case 45: {
+        char t[300];
+        int dice = 0, sides = 0, sum = 0;
+        const char *s = a;
+        for (; *s >= '0' && *s <= '9'; s++)
+            dice = MIN(dice * 10 + *s - '0', 1000);
+        if (*s == 'd' || *s == 'D')
+            sides = ir_num(s + 1);
+        if (!a[0])
+            dice = 1, sides = 6;
+        if (r->kind == R_SERVER || dice < 1 || dice > 20 || sides < 2 || sides > 1000)
+            break;
+        ksnprintf(t, sizeof t, "rolls %dd%d:", dice, sides);
+        for (int i = 0; i < dice; i++) {
+            int v = ir_dice(sides);
+            sum += v;
+            ksnprintf(t + strlen(t), sizeof t - strlen(t), i ? " + %d" : " %d", v);
+        }
+        if (dice > 1)
+            ksnprintf(t + strlen(t), sizeof t - strlen(t), " = %d", sum);
+        ir_talk(n, r->name, t, K_ACTION);
+        return NULL;
+    }
+    case 46: if (!a[0]) break; ir_send(n, "PRIVMSG %s :\001TIME\001", a); return NULL;
+    case 47: if (!a[0]) break; ir_send(n, "KNOCK %s :%s", a, more[0] ? more : "Please may I come in?"); return NULL;
     case 24: if (!a[0]) break; ir_send(n, "PRIVMSG %s :\001PING %u\001", a, TickCount()); return NULL;
     case 25:
         if (!a[0] || !b[0])

@@ -13,15 +13,15 @@
 enum { M_FILE = 129, M_EDIT, M_ROOM, M_PERSON, M_WORDS };
 enum { I_NETS = 1, I_CONNECT, I_OFF, I_SAVE = 5, I_PREFS = 7, I_QUIT = 9 };
 enum { I_CUT = 3, I_COPY, I_PASTE, I_ALL, I_FIND = 8, I_AGAIN };
-enum { I_JOIN = 1, I_LIST, I_LEAVE, I_ALWAYS = 5, I_NEXT = 7, I_BEFORE, I_NEWS, I_CLEAR = 11 };
-enum { I_CHAT = 1, I_WHOIS, I_PING, I_IGNORE = 5, I_OP = 7, I_VOICE, I_KICK, I_BAN };
+enum { I_JOIN = 1, I_LIST, I_LEAVE, I_ALWAYS = 5, I_NEXT = 7, I_BEFORE, I_NEWS, I_CLEAR = 11, I_QUIETLY = 13, I_FORYOU, I_PALS };
+enum { I_CHAT = 1, I_WHOIS, I_PING, I_IGNORE = 5, I_OP = 7, I_VOICE, I_KICK, I_BAN, I_FRIEND = 12 };
 enum { I_BOLD = 1, I_ITALIC, I_UNDER, I_RED = 5, I_ORANGE, I_GREEN, I_BLUE, I_PURPLE, I_PLAIN = 11 };
 enum { W0 = 940, H0 = 650, LW = 184, X = LW + 1, PW = 152, TOP = 48, FOOT = 22, INH = 36, SB = 15, TREE = 19, PROW = 16 };
 #define W (app->w)                      /* as the window is now (1.6) */
 #define H (app->h)
 #define BOTTOM (H - FOOT - INH)
-enum { V_TALK, V_NETS, V_LIST, V_PREFS };
-enum { B_NETS = 1, B_ROOMS, B_CHAT, B_WHOIS, B_DONE, B_GO, B_ADD, B_REMOVE, B_TLS, B_START, B_KEEP, B_JOINIT, B_REFRESH, B_STAMP, B_COMES, B_SOUND, B_PEOPLE, B_SMALL, B_MIDDLE, B_LARGE, B_PRESET };
+enum { V_TALK, V_NETS, V_LIST, V_PREFS, V_CALLS, V_PALS };
+enum { B_NETS = 1, B_ROOMS, B_CHAT, B_WHOIS, B_DONE, B_GO, B_ADD, B_REMOVE, B_TLS, B_START, B_KEEP, B_JOINIT, B_REFRESH, B_STAMP, B_COMES, B_SOUND, B_PEOPLE, B_SMALL, B_MIDDLE, B_LARGE, B_CALLS, B_PALS, B_ALL, B_TALKERS, B_NOBODY, B_WORDS, B_PAPER, B_EVENING, B_GREEN, B_PALADD, B_PALOUT, B_PALCHAT, B_PALWHO, B_FORGET, B_PRESET };
 enum { S_CALL = 201, S_KNOCK = 202 };
 
 /* ---- what is kept (Preferences > Party Line) ---- */
@@ -33,6 +33,28 @@ static struct {
     struct ir_conf net[IR_NETS];
 } set;
 
+/* What Party Line 1 didn't have is kept in files of its own, so that its settings still load. */
+enum { CALLS = 100 };
+struct call { uint32_t when; char net[32], room[IR_NAME], who[IR_NICK], text[200]; };
+static struct {
+    uint32_t magic;
+    int32_t look, forget, pals, calls;  /* forget: what was said isn't kept */
+    char pal[IR_PALS][IR_NICK], alias[sizeof ir_aliases];
+    struct call call[CALLS];            /* the newest first */
+} more;
+static int calls_new, calls_top, call_at = -1, pal_at = -1, pals_top;
+static uint32_t kept_seen, kept_when;
+static bool talk_new;                   /* something has been said since the talk was last kept */
+
+/* ---- how the talk looks ---- */
+struct look_of { uint32_t paper, ink, faint, info, come, error, action, notice, called, sel, link, panel, line, person, away, mark; int light; };
+static const struct look_of looks[3] = {
+    { 0xffffff, 0x16161e, 0xa0a4b2, 0x55607a, 0x9094a4, 0xb02a20, 0x7a35a8, 0x8a5a10, 0xfff3c4, 0xb8cdf6, 0x1a45c8, 0xf5f6fa, 0xc0c4d4, 0x20222e, 0xa6aabc, 0xe05a4a, 0 },
+    { 0x1c1e2b, 0xe4e6f2, 0x6c7190, 0x9fb0d8, 0x72779a, 0xff8a7a, 0xd3a4f6, 0xe8c07a, 0x443c22, 0x3c5290, 0x8ab4ff, 0x242738, 0x3a3e56, 0xd4d8ec, 0x6c7190, 0xff7a68, 130 },
+    { 0x06120a, 0x54f07c, 0x23803c, 0x3cc05c, 0x2a8a44, 0xb8ff6a, 0x8affa0, 0xa8e868, 0x123a1c, 0x1c6432, 0xa6ffc0, 0x0a1a10, 0x1c4a2a, 0x46d068, 0x2a7a40, 0xb8ff6a, 0 },
+};
+static const struct look_of *lk = &looks[0];
+
 static int view, scroll, tree_top, people_top, grab, list_top, list_at = -1, list_n;
 static struct ir_room *cur;
 static uint32_t cur_total, mark;        /* lines there at the last drawing; where the news begins (0: nowhere) */
@@ -41,6 +63,8 @@ static bool bad_note, finding, was_front;
 static uint32_t status_at;
 static char typed[1200], find[80], filter[60];
 static struct ed_text in;
+static char pal_name[IR_NICK];
+static struct app_field pal_field = { pal_name, sizeof pal_name, 0 };
 static struct app_field find_field = { find, sizeof find, 0 }, filter_field = { filter, sizeof filter, 0 };
 static uint32_t found_line = 0xffffffffu;
 static char history[40][600];
@@ -97,7 +121,10 @@ static uint32_t nick_ink(const char *s)
     uint32_t h = 5381;
     for (; *s; s++)
         h = h * 33 + (uint32_t)ml_lower((uint8_t)*s);
-    return c[(h ^ h >> 7) % 12];
+    int k = (int)((h ^ h >> 7) % 12);
+    if (more.look == 2)
+        return cv_mix(0x2fa84c, 0xb4ffc4, k * 21);
+    return cv_mix(c[k], 0xffffff, lk->light);
 }
 
 /* ---- a line of talk: its rows ---- */
@@ -187,10 +214,10 @@ static void draw_row(const char *s, int a, int b, struct look k, int x, int y, u
             continue;
         }
         if (in_sel)
-            cv_rect(x, y - line_h + 4, w, line_h, 0xb8cdf6);
+            cv_rect(x, y - line_h + 4, w, line_h, lk->sel);
         else if (k.bg >= 0)
             cv_rect(x, y - line_h + 4, w, line_h, ink[k.bg & 15]);
-        uint32_t c2 = link ? 0x1a45c8 : k.fg >= 0 ? (k.fg % 16 == 0 && k.bg < 0 ? 0x9a9aa4 : ink[k.fg & 15]) : k.bg == 1 ? 0xffffff : usual;
+        uint32_t c2 = link ? lk->link : k.fg >= 0 ? (k.bg >= 0 ? ink[k.fg & 15] : k.fg % 16 == 0 ? 0x9a9aa4 : k.fg % 16 == 1 ? usual : cv_mix(ink[k.fg & 15], 0xffffff, lk->light)) : k.bg == 1 ? 0xffffff : usual;
         cv_font(kFontSans, font_size(), k.bold | (k.italic ? 2 : 0));
         cv_text(x, y, run, c2);
         if (link || k.under)
@@ -207,7 +234,7 @@ static int text_x(void) { return X + 8 + (set.stamp ? 44 : 0) + 112; }
 static int text_w(void) { return talk_right() - SB - 10 - text_x(); }
 static int rows_of(struct ir_line *l)           /* 0: not shown */
 {
-    if (l->kind == K_COME && !set.comes)
+    if (l->kind == K_COME && (!set.comes || (set.comes == 2 && l->flags & F_QUIET)))
         return 0;
     if (!l->rows) {
         struct look k = { .fg = -1, .bg = -1 };
@@ -245,18 +272,32 @@ static void draw_line(uint32_t n, int y)        /* y: its first row's baseline *
     char t[80];
     int tx = text_x(), top = TOP + 4, x = X + 8;
     int rows = rows_of(l);
-    uint32_t c = l->kind == K_ERROR ? 0xb02a20 : l->kind == K_COME ? 0x9094a4 : l->kind == K_INFO ? 0x55607a : l->kind == K_ACTION ? 0x7a35a8 : l->kind == K_NOTICE ? 0x8a5a10 : 0x16161e;
+    if (l->kind == K_DAY) {
+        int mid = (X + talk_right() - SB) / 2, w;
+        if (y < top + 8 || y >= BOTTOM)
+            return;
+        cv_font(kFontSans, 11, 1);
+        w = cv_width(l->text) / 2 + 12;
+        cv_rect(X + 12, y - 4, mid - w - X - 12, 1, lk->line);
+        cv_rect(mid + w, y - 4, talk_right() - SB - 12 - mid - w, 1, lk->line);
+        cv_centre(mid, y, l->text, lk->faint);
+        return;
+    }
+    bool old = l->flags & F_OLD;        /* from the card */
+    uint32_t c = l->kind == K_ERROR ? lk->error : l->kind == K_COME ? lk->come : l->kind == K_INFO ? lk->info : l->kind == K_ACTION ? lk->action : l->kind == K_NOTICE ? lk->notice : lk->ink;
+    if (old)
+        c = cv_mix(c, lk->paper, 90);
     if (l->flags & F_CALLED && cur->kind == R_CHANNEL)
         for (int i = 0; i < rows; i++)
             if (y + i * line_h - line_h + 4 >= top - 2 && y + i * line_h < BOTTOM)
-                cv_rect(X, y + (i - 1) * line_h + 4, talk_right() - SB - X, line_h, 0xfff3c4);
+                cv_rect(X, y + (i - 1) * line_h + 4, talk_right() - SB - X, line_h, lk->called);
     if (n == found_line)
         cv_rect(X, MAX(y - line_h + 4, TOP), 3, MIN(rows * line_h, BOTTOM - TOP), 0xe08a18);
     if (y >= top + 8) {
         if (set.stamp) {
             clock_words(t, sizeof t, l->when);
             cv_font(kFontSans, 10, 0);
-            cv_text(x, y, t, 0xa0a4b2);
+            cv_text(x, y, t, lk->faint);
         }
         cv_font(kFontSans, font_size(), 1);
         if (l->who[0]) {
@@ -264,9 +305,9 @@ static void draw_line(uint32_t n, int y)        /* y: its first row's baseline *
             int k = (int)strlen(t);
             while (k > 2 && cv_width(t) > 104)
                 t[--k] = 0, t[k - 1] = (char)0xc9;
-            cv_text(tx - 10 - cv_width(t), y, t, l->flags & F_MINE ? 0x50535f : nick_ink(l->who));
+            cv_text(tx - 10 - cv_width(t), y, t, cv_mix(l->flags & F_MINE ? lk->info : nick_ink(l->who), lk->paper, old ? 90 : 0));
         } else
-            cv_text(tx - 18, y, l->kind == K_ERROR ? "!" : "\xa5", l->kind == K_ERROR ? c : 0xc0c4d0);
+            cv_text(tx - 18, y, l->kind == K_ERROR ? "!" : "\xa5", l->kind == K_ERROR ? c : lk->line);
     }
     mark_links(&ir_net[cur->net], l->text);
     int from = 0, to = 0, len = (int)strlen(l->text);
@@ -292,8 +333,9 @@ static void thumb(int total, int see, int at, int y0, int h, int *y, int *len)  
 static void draw_bar(int x, int y0, int h, int total, int see, int at)
 {
     int y, len;
-    cv_rect(x, y0, SB, h, 0xe6e7ee);
-    cv_rect(x, y0, 1, h, 0xb8bac8);
+    bool dark = view == V_TALK && more.look;
+    cv_rect(x, y0, SB, h, dark ? lk->panel : 0xe6e7ee);
+    cv_rect(x, y0, 1, h, dark ? lk->line : 0xb8bac8);
     if (total <= see)
         return;
     thumb(total, see, at, y0, h, &y, &len);
@@ -303,7 +345,7 @@ static void draw_bar(int x, int y0, int h, int total, int see, int at)
 static void draw_talk(void)
 {
     int right = talk_right();
-    cv_rect(X, TOP, right - X, BOTTOM - TOP, 0xffffff);
+    cv_rect(X, TOP, right - X, BOTTOM - TOP, lk->paper);
     if (!cur) {
         cv_font(kFontSans, 14, 1);
         cv_centre((X + W) / 2, 280, "Not on any network yet", 0x8086a0);
@@ -328,10 +370,10 @@ static void draw_talk(void)
         if (first - line_h < BOTTOM)
             draw_line(n, first);
         if (mark && n == mark && first - line_h + 3 > TOP && first - line_h + 3 < BOTTOM) {
-            cv_rect(X + 4, first - line_h + 3, right - SB - X - 8, 1, 0xe05a4a);
+            cv_rect(X + 4, first - line_h + 3, right - SB - X - 8, 1, lk->mark);
             cv_font(kFontSans, 10, 1);
-            cv_rect(right - SB - 36, first - line_h - 2, 28, 11, 0xffffff);
-            cv_text(right - SB - 32, first - line_h + 6, "new", 0xe05a4a);
+            cv_rect(right - SB - 36, first - line_h - 2, 28, 11, lk->paper);
+            cv_text(right - SB - 32, first - line_h + 6, "new", lk->mark);
         }
         y = first - line_h;
     }
@@ -435,6 +477,11 @@ static void draw_tree(void)
         fit(x, y + 14, right - x, s, on ? 0xffffff : gone && r->kind != R_SERVER ? 0x9a9eb0 : 0x20222e);
         if (r->unread && r->kind != R_SERVER)
             badge(LW - 10, y + 3, r->unread, r->called > 0);
+        else if (r->quiet) {            /* a moon: quiet here */
+            uint32_t c = on ? 0xffffff : 0x9aa0bc, b = on ? 0x5260b2 : 0xe8eaf2;
+            cv_disc(LW - 17, y + 9, 5, c, c);
+            cv_disc(LW - 14, y + 7, 4, b, b);
+        }
     }
     cv_rect(0, H - FOOT - 66, LW, 1, 0xc4c8d8);
 }
@@ -443,15 +490,15 @@ static void draw_people(void)
     int x = W - PW, h = BOTTOM - TOP - 34, see = h / PROW;
     char t[80];
     const struct ir_net *n = &ir_net[cur->net];
-    cv_rect(x - 1, TOP, 1, BOTTOM - TOP, 0xc0c4d4);
-    cv_rect(x, TOP, PW, BOTTOM - TOP, 0xf5f6fa);
+    cv_rect(x - 1, TOP, 1, BOTTOM - TOP, lk->line);
+    cv_rect(x, TOP, PW, BOTTOM - TOP, lk->panel);
     people_top = MAX(0, MIN(people_top, cur->people - see));
     for (int i = people_top; i < cur->people && i < people_top + see; i++) {
         const struct ir_person *p = &cur->who[i];
         int y = TOP + 4 + (i - people_top) * PROW, s = ir_sign(n, p->modes);
         bool on = chosen[0] && !ir_cmp(n, chosen, p->nick);
         if (on)
-            cv_rect(x, y, PW - (cur->people > see ? SB : 0), PROW, 0xc8d6fa);
+            cv_rect(x, y, PW - (cur->people > see ? SB : 0), PROW, lk->sel);
         if (s) {
             uint32_t c = s == '+' ? 0x4a78d8 : s == '%' ? 0x9a62d0 : 0xd8901c;
             cv_disc(x + 11, y + 8, 5, cv_mix(c, 0xffffff, 60), c);
@@ -461,11 +508,11 @@ static void draw_people(void)
         }
         ir_show(t, sizeof t, p->nick);
         cv_font(kFontSans, 12, 0);
-        fit(x + 21, y + 12, PW - 24 - (cur->people > see ? SB : 0), t, p->away ? 0xa6aabc : 0x20222e);
+        fit(x + 21, y + 12, PW - 24 - (cur->people > see ? SB : 0), t, p->away ? lk->away : lk->person);
     }
     if (cur->people > see)
         draw_bar(W - SB, TOP, h + 2, cur->people, see, people_top);
-    cv_rect(x, BOTTOM - 32, PW, 1, 0xd4d7e4);
+    cv_rect(x, BOTTOM - 32, PW, 1, lk->line);
 }
 static void draw_input(bool front)
 {
@@ -474,11 +521,11 @@ static void draw_input(bool front)
     bar(X, y, W - X, INH);
     cv_rect(X, y, W - X, 1, 0xa4a8ba);
     cv_rect(x, y + 6, w, INH - 12, front && !finding ? 0x3a3a9a : 0x7a7a88);
-    cv_rect(x + 1, y + 7, w - 2, INH - 14, 0xffffff);
+    cv_rect(x + 1, y + 7, w - 2, INH - 14, lk->paper);
     if (!in.n) {
         cv_font(kFontSans, 12, 0);
         ksnprintf(a, sizeof a, !cur ? " " : cur->kind == R_SERVER ? "Type a command, such as /join #room or /help" : "Say something in %s", cur ? cur->shown : "");
-        cv_text(x + 8, y + 23, a, 0xb0b3c2);
+        cv_text(x + 8, y + 23, a, lk->faint);
     }
     struct look k = { .fg = -1, .bg = -1 };
     int upto = 0, start = 0;
@@ -504,9 +551,9 @@ static void draw_input(bool front)
             break;
         e += c ? c : 1;
     }
-    draw_row(typed, start, e, k0, x + 8, y + 23, 0x14141c, false, MIN(in.at, in.from), MAX(in.at, in.from));
+    draw_row(typed, start, e, k0, x + 8, y + 23, lk->ink, false, MIN(in.at, in.from), MAX(in.at, in.from));
     if (front && !finding && in.at == in.from)
-        cv_rect(x + 8 + upto, y + 10, 1, INH - 20, 0x14141c);
+        cv_rect(x + 8 + upto, y + 10, 1, INH - 20, lk->ink);
 }
 static void draw_head(void)
 {
@@ -572,8 +619,9 @@ static const char *const f_tip[N_FIELDS] = {
     "", "Its address, and a port after a colon if it needs one", "What the others call you", "Only if you have registered one; empty: the nickname",
     "Your account's", "Most servers have none; bouncers do", "Anything, or nothing: anybody can see it", "#one, #two: when it connects", "Separated by semicolons, as you would type them with /raw",
 };
-static const struct { const char *name, *host; int tls; } presets[4] = {
+static const struct { const char *name, *host; int tls; } presets[7] = {
     { "Libera.Chat", "irc.libera.chat:6697", 1 }, { "OFTC", "irc.oftc.net:6697", 1 }, { "EFnet", "irc.efnet.org:6667", 0 }, { "Undernet", "irc.undernet.org:6667", 0 },
+    { "hackint", "irc.hackint.org:6697", 1 }, { "Rizon", "irc.rizon.net:6697", 1 }, { "DALnet", "irc.dal.net:6697", 1 },
 };
 static void save(void)
 {
@@ -778,12 +826,110 @@ static void draw_prefs(bool front)
     cv_text(X + 24, 146, "People you don't hear", 0x20222e);
     cv_text(X + 24, 220, "The talk", 0x20222e);
     cv_text(X + 24, 356, "Letters", 0x20222e);
+    cv_text(X + 340, 220, "Show who comes and goes", 0x20222e);
+    cv_text(X + 340, 322, "The look", 0x20222e);
     cv_font(kFontSans, 12, 0);
-    app_field_draw(&w_field[0], X + 24, 80, 640, 23, front && focus == 0);
-    app_field_draw(&w_field[1], X + 24, 154, 640, 23, front && focus == 1);
+    app_field_draw(&w_field[0], X + 24, 80, MIN(640, W - X - 48), 23, front && focus == 0);
+    app_field_draw(&w_field[1], X + 24, 154, MIN(640, W - X - 48), 23, front && focus == 1);
     cv_font(kFontSans, 10, 0);
     cv_text(X + 26, 116, "Besides your nickname, with commas between them. You hear a sound, and the line is marked.", 0x8a8ea0);
     cv_text(X + 26, 190, "Nicknames, or masks such as *!*@example.org, with blanks between them.", 0x8a8ea0);
+}
+
+/* ---- what was said to you, and your friends ---- */
+enum { CROW = 40, FROW = 26 };
+#define CSEE ((H - FOOT - 40 - 44) / CROW)
+#define FSEE ((H - FOOT - 40 - 84) / FROW)
+static void page(const char *title, const char *words)
+{
+    cv_rect(X, 0, W - X, H - FOOT, 0xffffff);
+    bar(X, 0, W - X, 40);
+    cv_rect(X, 39, W - X, 1, 0xa4a8ba);
+    cv_font(kFontSans, 14, 1);
+    cv_text(X + 14, 25, title, 0x20222e);
+    int x = X + 28 + cv_width(title);
+    cv_font(kFontSans, 11, 0);
+    fit(x, 25, W - x - 12, words, 0x7a7e92);
+    cv_rect(X, H - FOOT - 40, W - X, 1, 0xc0c4d4);
+    cv_rect(X, H - FOOT - 39, W - X, 39, 0xf0f1f6);
+}
+static void draw_calls(void)
+{
+    char t[200], w[16];
+    page("For You", "Everything said to you, wherever it was. Double-click to go there.");
+    if (!more.calls) {
+        cv_font(kFontSans, 13, 0);
+        cv_centre((X + W) / 2, 200, "Nobody has called you yet.", 0x8086a0);
+    }
+    calls_top = MAX(0, MIN(calls_top, more.calls - CSEE));
+    for (int i = calls_top; i < more.calls && i < calls_top + CSEE; i++) {
+        const struct call *c = &more.call[i];
+        int y = 42 + (i - calls_top) * CROW, right = W - SB - 12;
+        if (i == call_at)
+            cv_rect(X, y, W - X - SB, CROW, 0xc8d6fa);
+        else if (i & 1)
+            cv_rect(X, y, W - X - SB, CROW, 0xf5f7fc);
+        cv_font(kFontSans, 11, 0);
+        clock_words(w, sizeof w, c->when);
+        if (c->when / 86400 != NFClockNow() / 86400) {
+            char d[60];
+            ir_day_words(d, sizeof d, c->when);
+            int k = (int)strlen(d);
+            d[k > 5 ? k - 5 : k] = 0;   /* without the year */
+            ksnprintf(t, sizeof t, "%s, %s", d, w);
+        } else
+            ksnprintf(t, sizeof t, "%s", w);
+        right -= cv_width(t);
+        cv_text(right, y + 16, t, 0x8a8ea0);
+        cv_font(kFontSans, 12, 1);
+        uint32_t ink1 = nick_ink(c->who);
+        cv_text(X + 14, y + 16, c->who, more.look ? 0x2f55b8 : ink1);
+        int x = X + 14 + cv_width(c->who);
+        cv_font(kFontSans, 11, 0);
+        if (strcmp(c->room, c->who))
+            ksnprintf(t, sizeof t, "in %s, %s", c->room, c->net);
+        else
+            ksnprintf(t, sizeof t, "to you alone, %s", c->net);
+        fit(x + 8, y + 16, right - x - 20, t, 0x7a7e92);
+        cv_font(kFontSans, 12, 0);
+        fit(X + 14, y + 32, W - X - SB - 28, c->text, 0x20222e);
+    }
+    draw_bar(W - SB, 40, H - FOOT - 80, more.calls, CSEE, calls_top);
+}
+static void draw_pals(bool front)
+{
+    char t[200], w[60];
+    page("Friends", "You are told when they come, on every network you are on.");
+    app_field_draw(&pal_field, X + 14, 50, 214, 23, front);
+    cv_font(kFontSans, 12, 0);
+    if (!pal_name[0])
+        cv_text(X + 22, 66, "A nickname to add", 0xa4a6b4);
+    cv_rect(X, 82, W - X, 1, 0xd4d7e4);
+    if (!ir_pals) {
+        cv_font(kFontSans, 13, 0);
+        cv_centre((X + W) / 2, 220, "Nobody yet. Add a name here, or choose A Friend in the Person menu.", 0x8086a0);
+    }
+    pals_top = MAX(0, MIN(pals_top, ir_pals - FSEE));
+    for (int i = pals_top; i < ir_pals && i < pals_top + FSEE; i++) {
+        const struct ir_pal *p = &ir_pal[i];
+        int y = 84 + (i - pals_top) * FROW;
+        if (i == pal_at)
+            cv_rect(X, y, W - X - SB, FROW, 0xc8d6fa);
+        uint32_t c = p->here ? 0x1f9438 : 0xa4a8b8;
+        cv_disc(X + 22, y + 13, 5, cv_mix(c, 0xffffff, 110), c);
+        ir_show(w, sizeof w, p->nick);
+        cv_font(kFontSans, 12, 1);
+        cv_text(X + 36, y + 17, w, p->here ? 0x20222e : 0x8a8ea0);
+        t[0] = 0;
+        for (int k = 0; k < IR_NETS; k++)
+            if (p->here >> k & 1) {
+                ir_cat(t, sizeof t, t[0] ? ", " : "on ");
+                ir_cat(t, sizeof t, ir_net[k].title);
+            }
+        cv_font(kFontSans, 11, 0);
+        fit(X + 220, y + 17, W - X - SB - 230, t[0] ? t : p->known ? "not here" : "not connected", 0x7a7e92);
+    }
+    draw_bar(W - SB, 83, H - FOOT - 123, ir_pals, FSEE, pals_top);
 }
 
 /* ---- buttons ---- */
@@ -791,8 +937,10 @@ static void buttons(void)
 {
     app_nbuttons = 0;
     struct ir_net *n = cur ? &ir_net[cur->net] : NULL;
-    app_add_button(B_NETS, B_PUSH, 10, H - FOOT - 58, LW - 20, 23, "Networks\xc9");
-    app_add_button(B_ROOMS, B_PUSH, 10, H - FOOT - 31, LW - 20, 23, "Room List");
+    app_add_button(B_NETS, B_PUSH, 8, H - FOOT - 58, 82, 23, "Networks\xc9");
+    app_add_button(B_ROOMS, B_PUSH, 94, H - FOOT - 58, 82, 23, "Room List");
+    app_add_button(B_CALLS, B_PUSH, 8, H - FOOT - 31, 82, 23, "For You");
+    app_add_button(B_PALS, B_PUSH, 94, H - FOOT - 31, 82, 23, "Friends");
     app_button(B_ROOMS)->off = !n || n->state != IR_ON;
     if (view == V_TALK && with_people()) {
         app_add_button(B_CHAT, B_PUSH, W - PW + 6, BOTTOM - 27, 68, 22, "Chat");
@@ -805,8 +953,8 @@ static void buttons(void)
         app_button(B_ADD)->off = nets() == IR_NETS || (form_at >= 0 && !ir_net[form_at].set.used);
         app_button(B_REMOVE)->off = form_at < 0 || !ir_net[form_at].set.used;
         if (form_at >= 0) {
-            for (int i = 0; i < 4 && !ir_net[form_at].set.used; i++)
-                app_add_button(B_PRESET + i, B_PUSH, x + 116 + i * 106, 88, 98, 23, presets[i].name);
+            for (int i = 0; i < 7 && !ir_net[form_at].set.used; i++)
+                app_add_button(B_PRESET + i, B_PUSH, x + (i ? 22 + i * 75 : 6), 88, i ? 70 : 86, 23, presets[i].name);
             app_add_button(B_TLS, B_CHECK, x + 426, 122 + 44, 124, 22, "Secure (TLS)");
             app_add_button(B_KEEP, B_CHECK, x + 426, 122 + 44 * 4, 124, 22, "Keep on the card");
             app_add_button(B_START, B_CHECK, x + 116, 122 + 44 * 9, 300, 22, "Connect when Party Line opens");
@@ -822,16 +970,37 @@ static void buttons(void)
         app_add_button(B_DONE, B_PUSH, W - 112, H - FOOT - 32, 96, 24, "Done");
         app_button(B_JOINIT)->off = list_at < 0 || list_at >= list_n;
         app_button(B_REFRESH)->off = ir_list_net < 0 || ir_net[ir_list_net].listing || ir_net[ir_list_net].state != IR_ON;
+    } else if (view == V_CALLS) {
+        app_add_button(B_FORGET, B_PUSH, X + 12, H - FOOT - 32, 100, 24, "Forget All");
+        app_button(B_FORGET)->off = !more.calls;
+        app_add_button(B_DONE, B_PUSH, W - 112, H - FOOT - 32, 96, 24, "Done");
+    } else if (view == V_PALS) {
+        bool one = pal_at >= 0 && pal_at < ir_pals;
+        app_add_button(B_PALADD, B_PUSH, X + 236, 50, 70, 24, "Add");
+        app_button(B_PALADD)->off = !pal_name[0];
+        app_add_button(B_PALCHAT, B_PUSH, X + 12, H - FOOT - 32, 80, 24, "Chat");
+        app_add_button(B_PALWHO, B_PUSH, X + 100, H - FOOT - 32, 80, 24, "Who Is");
+        app_add_button(B_PALOUT, B_PUSH, X + 188, H - FOOT - 32, 80, 24, "Remove");
+        app_button(B_PALCHAT)->off = app_button(B_PALWHO)->off = !one || !ir_pal[pal_at].here;
+        app_button(B_PALOUT)->off = !one;
+        app_add_button(B_DONE, B_PUSH, W - 112, H - FOOT - 32, 96, 24, "Done");
     } else if (view == V_PREFS) {
-        app_add_button(B_STAMP, B_CHECK, X + 24, 232, 300, 22, "Show the time of each line");
-        app_add_button(B_COMES, B_CHECK, X + 24, 258, 300, 22, "Show who comes and goes");
-        app_add_button(B_PEOPLE, B_CHECK, X + 24, 284, 300, 22, "Show the people in a room");
-        app_add_button(B_SOUND, B_CHECK, X + 24, 310, 300, 22, "A sound when somebody calls you");
+        static const char *const who[3] = { "Nobody", "Everybody", "Only those who have been talking" }, *const look[3] = { "Paper", "Evening", "Green screen" };
+        app_add_button(B_STAMP, B_CHECK, X + 24, 230, 290, 22, "Show the time of each line");
+        app_add_button(B_PEOPLE, B_CHECK, X + 24, 254, 290, 22, "Show the people in a room");
+        app_add_button(B_SOUND, B_CHECK, X + 24, 278, 290, 22, "A sound when somebody calls you");
+        app_add_button(B_WORDS, B_CHECK, X + 24, 302, 290, 22, "Remember what was said, on the card");
+        app_button(B_WORDS)->on = !more.forget;
+        for (int i = 0; i < 3; i++) {
+            app_add_button(B_ALL + i, B_RADIO, X + 340, 230 + i * 24, 230, 22, who[(i + 1) % 3]);
+            app_add_button(B_PAPER + i, B_RADIO, X + 340, 332 + i * 24, 200, 22, look[i]);
+        }
+        app_button(B_ALL + (set.comes + 2) % 3)->on = true;
+        app_button(B_PAPER + more.look)->on = true;
         app_add_button(B_SMALL, B_RADIO, X + 24, 368, 80, 22, "Small");
         app_add_button(B_MIDDLE, B_RADIO, X + 114, 368, 80, 22, "Medium");
         app_add_button(B_LARGE, B_RADIO, X + 214, 368, 80, 22, "Large");
         app_button(B_STAMP)->on = set.stamp;
-        app_button(B_COMES)->on = set.comes;
         app_button(B_PEOPLE)->on = set.people;
         app_button(B_SOUND)->on = set.sound;
         app_button(B_SMALL + MIN(MAX(set.size, 0), 2))->on = true;
@@ -851,19 +1020,184 @@ static void draw(void)
         draw_nets(front);
     else if (view == V_LIST)
         draw_list(front);
+    else if (view == V_CALLS)
+        draw_calls();
+    else if (view == V_PALS)
+        draw_pals(front);
     else
         draw_prefs(front);
     draw_tree();
     draw_foot();
     buttons();
     app_draw_buttons();
+    if (calls_new)
+        badge(94, H - FOOT - 36, calls_new, true);
+    int here = 0;
+    for (int i = 0; i < ir_pals; i++)
+        here += ir_pal[i].here != 0;
+    if (here)
+        badge(180, H - FOOT - 36, here, false);
+}
+
+/* ---- what was said, on the card (Preferences > Party Line Talk) ----
+ * "PLT2", then for each room: its network's name and its own (32 and IR_NAME
+ * bytes), whether it is quiet, how many bytes of lines follow; a line is its
+ * time, kind and flags, and two strings. */
+enum { TALK_CAP = 2 << 20, TALK_LINES = 150 };
+struct kept_room { char net[32], name[IR_NAME]; int32_t quiet, bytes; };
+static uint8_t *kept;
+static int kept_n;
+static bool talk_kept(const struct ir_room *r)
+{
+    int k = (int)strlen(r->shown);      /* not what is said to NickServ and the like */
+    return r->kind != R_SERVER && ir_net[r->net].set.used && (r->kind == R_CHANNEL || k < 4 || !ml_is(r->shown + k - 4, "serv"));
+}
+static void keep_talk(void)             /* into memory: the rooms there are, then the others from before */
+{
+    uint8_t *b = ir_alloc(TALK_CAP);
+    int n = 4;
+    if (!b)
+        return;
+    memcpy(b, "PLT2", 4);
+    for (int i = 0; i < ir_rooms; i++) {
+        struct ir_room *r = ir_room[i];
+        struct kept_room h = { .quiet = r->quiet };
+        if (!talk_kept(r) || n + (int)sizeof h > TALK_CAP)
+            continue;
+        ksnprintf(h.net, sizeof h.net, "%s", ir_net[r->net].set.name);
+        ksnprintf(h.name, sizeof h.name, "%s", r->name);
+        int at = n + (int)sizeof h, m = at, left = TALK_LINES;
+        uint32_t from = r->total;
+        while (from > first_line(r) && left) {
+            const struct ir_line *l = &r->line[--from % IR_LINES];
+            left -= l->kind == K_SAY || l->kind == K_ACTION || l->kind == K_NOTICE;
+        }
+        for (; from < r->total && !more.forget; from++) {
+            const struct ir_line *l = &r->line[from % IR_LINES];
+            int a = (int)strlen(l->who) + 1, c = (int)strlen(l->text) + 1;
+            if (l->kind != K_SAY && l->kind != K_ACTION && l->kind != K_NOTICE && l->kind != K_DAY)
+                continue;
+            if (m + 6 + a + c > TALK_CAP)
+                break;
+            memcpy(b + m, &l->when, 4);
+            b[m + 4] = l->kind, b[m + 5] = l->flags;
+            memcpy(b + m + 6, l->who, (size_t)a);
+            memcpy(b + m + 6 + a, l->text, (size_t)c);
+            m += 6 + a + c;
+        }
+        h.bytes = m - at;
+        memcpy(b + n, &h, sizeof h);
+        n = m;
+    }
+    for (int at = 4; at + (int)sizeof(struct kept_room) <= kept_n;) {
+        struct kept_room h;
+        memcpy(&h, kept + at, sizeof h);
+        bool open = false;
+        for (int i = 0; i < ir_rooms; i++)
+            open = open || (ir_room[i]->kind != R_SERVER && !strcmp(ir_net[ir_room[i]->net].set.name, h.net) && !strcmp(ir_room[i]->name, h.name));
+        int all = (int)sizeof h + h.bytes;
+        if (more.forget)
+            h.bytes = 0, memcpy(kept + at, &h, sizeof h);
+        if (!open && (h.bytes || h.quiet) && n + (int)sizeof h + h.bytes <= TALK_CAP / 2) {
+            memcpy(b + n, kept + at, sizeof h + (size_t)h.bytes);
+            n += (int)sizeof h + h.bytes;
+        }
+        at += all;
+    }
+    ir_free(kept);
+    kept = ir_alloc((size_t)n);
+    kept_n = kept ? n : 0;
+    if (kept)
+        memcpy(kept, b, (size_t)n);
+    ir_free(b);
+}
+static void load_talk(void)
+{
+    kept = ir_alloc(TALK_CAP);
+    int n = kept ? app_load("Party Line Talk", kept, TALK_CAP) : 0, at = 4;
+    if (n >= 4 && kept[0] == 'P' && kept[1] == 'L' && kept[2] == 'T' && kept[3] == '2')
+        while (at + (int)sizeof(struct kept_room) <= n) {      /* as far as it makes sense */
+            struct kept_room h;
+            memcpy(&h, kept + at, sizeof h);
+            if (h.bytes < 0 || h.bytes > n - at - (int)sizeof h || h.net[31] || h.name[IR_NAME - 1])
+                break;
+            at += (int)sizeof h + h.bytes;
+        }
+    kept_n = at > 4 ? at : 0;
+}
+static void ir_opened(struct ir_room *r)
+{
+    for (int at = 4; at + (int)sizeof(struct kept_room) <= kept_n;) {
+        struct kept_room h;
+        memcpy(&h, kept + at, sizeof h);
+        const uint8_t *p = kept + at + sizeof h, *e = p + h.bytes;
+        at += (int)sizeof h + h.bytes;
+        if (strcmp(h.net, ir_net[r->net].set.name) || strcmp(h.name, r->name))
+            continue;
+        r->quiet = h.quiet != 0;
+        while (e - p > 8) {
+            uint32_t when;
+            int kind = p[4], flags = p[5];
+            memcpy(&when, p, 4);
+            const char *who = (const char *)p + 6, *text;
+            const uint8_t *z = p + 6;
+            while (z < e && *z)
+                z++;
+            text = (const char *)++z;
+            while (z < e && *z)
+                z++;
+            if (z >= e)
+                break;
+            p = z + 1;
+            if (kind <= K_DAY)
+                ir_add(r, when, kind, flags | F_OLD, who, text);
+        }
+        r->seen = r->total;
+        return;
+    }
+}
+static void save_more(void)
+{
+    more.magic = 0x506c3230;
+    more.pals = ir_pals;
+    for (int i = 0; i < ir_pals; i++)
+        ksnprintf(more.pal[i], IR_NICK, "%s", ir_pal[i].nick);
+    memcpy(more.alias, ir_aliases, sizeof more.alias);
+    app_save("Party Line More", &more, sizeof more);
+}
+static void save_talk_kept(void)
+{
+    keep_talk();
+    if (kept_n)
+        app_save("Party Line Talk", kept, kept_n);
+    talk_new = false;
+    kept_when = TickCount();
+}
+static void load_more(void)
+{
+    if (app_load("Party Line More", &more, sizeof more) != (int32_t)sizeof more || more.magic != 0x506c3230)
+        memset(&more, 0, sizeof more);
+    more.look = more.look < 0 || more.look > 2 ? 0 : more.look;
+    lk = &looks[more.look];
+    more.calls = MAX(0, MIN(more.calls, CALLS));
+    for (int i = 0; i < CALLS; i++) {
+        struct call *c = &more.call[i];
+        c->net[31] = c->room[IR_NAME - 1] = c->who[IR_NICK - 1] = c->text[199] = 0;
+    }
+    more.alias[sizeof more.alias - 1] = 0;
+    memcpy(ir_aliases, more.alias, sizeof ir_aliases);
+    for (int i = 0; i < MIN(more.pals, IR_PALS); i++) {
+        more.pal[i][IR_NICK - 1] = 0;
+        ir_befriend(more.pal[i], true);
+    }
+    kept_seen = ir_kept;
 }
 
 /* ---- doing things ---- */
 static void leave_view(void)            /* from the settings, back to the talk */
 {
     if (view == V_PREFS)
-        save();
+        save(), save_more();
     if (view == V_NETS)
         form_at = -1;
     view = V_TALK;
@@ -897,6 +1231,8 @@ static void go(struct ir_room *r)
 }
 static void ir_gone(struct ir_room *r)
 {
+    if (r->kind != R_SERVER)
+        keep_talk(), talk_new = true;   /* it may be opened again */
     for (int i = 0; i < IR_NETS; i++)
         if (ir_asked_in[i] == r)
             ir_asked_in[i] = NULL;
@@ -911,6 +1247,16 @@ static void ir_gone(struct ir_room *r)
     go(next);
     view = v;
 }
+static bool form_done(void) { return view != V_NETS || !ir_net[form_at < 0 ? 0 : form_at].set.used || form_keep(); }
+static void other_view(int v)
+{
+    if (view == v || !form_done())
+        return;
+    leave_view();
+    finding = false;
+    view = v;
+}
+static void to_clip(const char *s, int n);
 static bool expecting;                  /* a room was asked for by hand: go there when it opens */
 static void ir_arrived(struct ir_room *r)
 {
@@ -921,10 +1267,34 @@ static void ir_arrived(struct ir_room *r)
 static uint32_t rang;
 static void ir_called(struct ir_room *r, const struct ir_line *l)
 {
-    (void)l;
+    struct call *c = &more.call[0];
+    memmove(more.call + 1, more.call, sizeof more.call - sizeof more.call[0]);
+    memset(c, 0, sizeof *c);
+    more.calls = MIN(more.calls + 1, CALLS);
+    c->when = l->when;
+    ksnprintf(c->net, sizeof c->net, "%s", ir_net[r->net].set.name);
+    ksnprintf(c->room, sizeof c->room, "%s", r->shown);
+    ksnprintf(c->who, sizeof c->who, "%s", l->who);
+    ir_plain(c->text, sizeof c->text, l->text);
+    if (view == V_CALLS)
+        call_at += call_at >= 0, calls_top += calls_top > 0;
+    else if (r != cur || FrontWindow() != app_win || view != V_TALK)
+        calls_new = MIN(calls_new + 1, CALLS);
     if (set.sound && (r != cur || FrontWindow() != app_win || view != V_TALK) && (!rang || TickCount() - rang > 90)) {
         rang = TickCount();
         app_sound(r->kind == R_PERSON ? S_KNOCK : S_CALL);
+    }
+}
+static void ir_friend(struct ir_net *n, const struct ir_pal *p, bool first)
+{
+    char w[60];
+    bool here = p->here >> (n - ir_net) & 1;
+    ir_show(w, sizeof w, p->nick);
+    ksnprintf(status, sizeof status, here ? "%s is here, on %s." : "%s has gone from %s.", w, n->title);
+    status_at = TickCount();
+    if (here && !first && set.sound && (!rang || TickCount() - rang > 90)) {
+        rang = TickCount();
+        app_sound(S_KNOCK);
     }
 }
 static void show_list(void)
@@ -948,6 +1318,69 @@ static void type_out(const char *s)             /* as if typed in this room */
     if (list)
         show_list();
     app_dirty = true;
+}
+static void pal_talk(bool who)          /* to the friend chosen, on the first network they are on */
+{
+    if (pal_at < 0 || pal_at >= ir_pals || !ir_pal[pal_at].here)
+        return;
+    char t[100], w[60];
+    struct ir_net *n = &ir_net[ir_bits(ir_pal[pal_at].here)];
+    ir_show(w, sizeof w, ir_pal[pal_at].nick);
+    if (!cur || &ir_net[cur->net] != n)
+        go(ir_server(n));
+    leave_view();
+    ksnprintf(t, sizeof t, who ? "/whois %s" : "/query %s", w);
+    type_out(t);
+}
+static void to_call(int i)              /* where that was said */
+{
+    if (i < 0 || i >= more.calls)
+        return;
+    const struct call c = more.call[i];
+    static char t[IR_TEXT];
+    for (int k = 0; k < ir_rooms; k++) {
+        struct ir_room *r = ir_room[k];
+        if (r->kind == R_SERVER || strcmp(r->shown, c.room) || strcmp(ir_net[r->net].set.name, c.net))
+            continue;
+        go(r);
+        for (uint32_t n = r->total; n-- > first_line(r);) {
+            struct ir_line *l = &r->line[n % IR_LINES];
+            ir_plain(t, sizeof c.text, l->text);
+            if (l->when != c.when || strcmp(l->who, c.who) || strcmp(t, c.text))
+                continue;
+            int below = 0;
+            for (uint32_t j = n + 1; j < r->total; j++)
+                below += rows_of(&r->line[j % IR_LINES]);
+            found_line = n;
+            scroll_to(MAX(0, below - see_rows() / 2));
+            return;
+        }
+        tell("That was too long ago: it isn't in the room any more.");
+        return;
+    }
+    tell("You aren't in that room now.");
+}
+static void open_link(const char *url)  /* the Web Browser opens a page of ours that sends it there */
+{
+    static char u[1300], x[4000], t[8300];
+    FSSpec s;
+    int k = 0;
+    u[ml_to_utf8(u, sizeof u - 1, url, (int)strlen(url))] = 0;
+    for (const char *p = u; *p && k < (int)sizeof x - 8; p++)
+        if (*p == '&')
+            memcpy(x + k, "&amp;", 5), k += 5;
+        else if ((uint8_t)*p <= 32 || (uint8_t)*p > 126 || *p == '"' || *p == '<' || *p == '>' || *p == '\'' || *p == ';')
+            k += ksnprintf(x + k, 4, "%%%02X", (uint8_t)*p);
+        else
+            x[k++] = *p;
+    x[k] = 0;
+    const char *pre = ml_begins(x, "www.") ? "https://" : "";
+    int n = ksnprintf(t, sizeof t, "<title>Party Line</title><meta http-equiv=\"refresh\" content=\"0;url=%s%s\"><h2><a href=\"%s%s\">Open the link</a></h2>", pre, x, pre, x);
+    if (app_pref("Party Line Link.html", &s) || app_write(&s, t, n, FOUR_CC('N', 'f', 'W', 'b'), FOUR_CC('T', 'E', 'X', 'T')) || NFOpenInFinder(&s)) {
+        to_clip(url, (int)strlen(url));
+        tell("The Web Browser couldn't be opened, so the address is copied.");
+    } else
+        tell("Opening it in the Web Browser. (With Option held, a click only copies the address.)");
 }
 static void type_to(const char *cmd, const char *who)           /* "/whois", about the person chosen */
 {
@@ -1102,6 +1535,10 @@ static struct app_field *active(void)           /* the one-line field being type
 {
     if (view == V_NETS)
         return form_at >= 0 ? &f_field[focus] : NULL;
+    if (view == V_CALLS)
+        return NULL;
+    if (view == V_PALS)
+        return &pal_field;
     return view == V_PREFS ? &w_field[focus & 1] : view == V_LIST ? &filter_field : finding ? &find_field : NULL;
 }
 static void copy_out(bool cut)
@@ -1260,7 +1697,7 @@ static void word_code(int item)
 
 static void button(int id)
 {
-    if (id >= B_PRESET && id < B_PRESET + 4) {
+    if (id >= B_PRESET && id < B_PRESET + 7) {
         preset(id - B_PRESET);
         app_dirty = true;
         return;
@@ -1343,7 +1780,29 @@ static void button(int id)
         }
         break;
     case B_STAMP: set.stamp = !set.stamp; measure(); break;
-    case B_COMES: set.comes = !set.comes; measure(); break;
+    case B_ALL: case B_TALKERS: case B_NOBODY: set.comes = (id - B_ALL + 1) % 3; measure(); break;
+    case B_WORDS: more.forget = !more.forget; talk_new = true; break;
+    case B_PAPER: case B_EVENING: case B_GREEN: more.look = id - B_PAPER; lk = &looks[more.look]; break;
+    case B_CALLS: other_view(V_CALLS); calls_new = calls_top = 0; call_at = -1; break;
+    case B_PALS: other_view(V_PALS); pals_top = 0; break;
+    case B_FORGET: more.calls = 0; call_at = -1; ir_kept++; break;
+    case B_PALADD: {
+        char w[IR_NICK], u[120];
+        u[ml_to_utf8(u, sizeof u - 1, pal_name, (int)strlen(pal_name))] = 0;
+        ir_word(u, w, sizeof w);
+        if (!w[0])
+            break;
+        if (!ir_befriend(w, true))
+            tell("Forty friends are the most.");
+        pal_name[0] = 0, pal_field.caret = 0;
+        break;
+    }
+    case B_PALOUT:
+        if (pal_at >= 0 && pal_at < ir_pals)
+            ir_befriend(ir_pal[pal_at].nick, false);
+        pal_at = -1;
+        break;
+    case B_PALCHAT: case B_PALWHO: pal_talk(id == B_PALWHO); break;
     case B_PEOPLE: set.people = !set.people; measure(); break;
     case B_SOUND: set.sound = !set.sound; break;
     case B_SMALL: case B_MIDDLE: case B_LARGE: set.size = id - B_SMALL; measure(); break;
@@ -1351,9 +1810,11 @@ static void button(int id)
     app_dirty = true;
 }
 
+static int press_mods;
 static void press(int x, int y, int clicks, int mods)
 {
     grab = 0;
+    press_mods = mods;
     if (x < LW) {
         int i = tree_top + (y - 8) / TREE;
         if (y >= 8 && i < ir_rooms && i < tree_top + tree_see()) {
@@ -1390,6 +1851,28 @@ static void press(int x, int y, int clicks, int mods)
             focus = 0;
         if (y >= 154 && y < 178)
             focus = 1;
+        app_dirty = true;
+        return;
+    }
+    if (view == V_CALLS) {
+        int i = calls_top + (y - 42) / CROW;
+        if (x >= W - SB)
+            grab = 5;
+        else if (y >= 42 && y < 42 + CSEE * CROW) {
+            call_at = i < more.calls ? i : -1;
+            if (clicks == 2)
+                to_call(call_at);
+        }
+        app_dirty = true;
+        return;
+    }
+    if (view == V_PALS) {
+        int i = pals_top + (y - 84) / FROW;
+        if (y >= 84 && y < 84 + FSEE * FROW && x < W - SB) {
+            pal_at = i < ir_pals ? i : -1;
+            if (clicks == 2)
+                pal_talk(false);
+        }
         app_dirty = true;
         return;
     }
@@ -1458,6 +1941,20 @@ static void press(int x, int y, int clicks, int mods)
         return;
     }
     if (place_at(x, y, &sel_a)) {
+        const struct ir_line *l = &cur->line[sel_a.line % IR_LINES];
+        if (x < text_x() - 4 && x > text_x() - 116 && l->who[0]) {      /* on a name: that person */
+            char w[60];
+            for (int i = 0; i < cur->people; i++) {
+                ir_show(w, sizeof w, cur->who[i].nick);
+                if (strcmp(w, l->who))
+                    continue;
+                ksnprintf(chosen, sizeof chosen, "%s", cur->who[i].nick);
+                people_top = i - (BOTTOM - TOP - 34) / PROW / 2;
+                if (clicks == 2)
+                    type_to("/query", chosen);
+                return;
+            }
+        }
         sel_b = sel_a;
         selected = false;
         grab = 4;
@@ -1479,6 +1976,9 @@ static void drag(int x, int y)
     } else if (grab == 3) {
         list_top = (y - LTOP) * list_n / (LSEE * LROW) - LSEE / 2;
         app_dirty = true;
+    } else if (grab == 5) {
+        calls_top = (y - 42) * more.calls / (CSEE * CROW) - CSEE / 2;
+        app_dirty = true;
     } else if (grab == 4 && cur) {
         if (y < TOP + 4)
             scroll_to(scroll + 1);
@@ -1491,7 +1991,7 @@ static void drag(int x, int y)
 }
 static void release(int x, int y)
 {
-    if (grab == 1 || grab == 2 || grab == 3)
+    if (grab == 1 || grab == 2 || grab == 3 || grab == 5)
         drag(x, y);
     if (grab == 4 && !selected && cur && sel_a.line < cur->total && x >= text_x()) {            /* a click: on an address? */
         struct ir_line *l = &cur->line[sel_a.line % IR_LINES];
@@ -1512,8 +2012,11 @@ static void release(int x, int y)
                 ksnprintf(code, sizeof code, "/join %s", t);
                 type_out(code);
             } else {
-                to_clip(t, (int)strlen(t));
-                tell("The address is copied. Paste it into the Web Browser's address line to go there.");
+                if (press_mods & (optionKey | rightOptionKey)) {
+                    to_clip(t, (int)strlen(t));
+                    tell("The address is copied.");
+                } else
+                    open_link(t);
             }
         }
     }
@@ -1537,6 +2040,24 @@ static void key(int ch, int vk, int mods)
             app_field_key(f, ch);
         if (view == V_NETS && ch >= 32)
             note[0] = bad_note ? 0 : note[0], bad_note = false;
+        return;
+    }
+    if (view == V_CALLS || view == V_PALS) {
+        bool c = view == V_CALLS;
+        int *at = c ? &call_at : &pal_at, n = c ? more.calls : ir_pals;
+        if (ch == 27)
+            leave_view();
+        else if (ch == 13 || ch == 3) {
+            if (c)
+                to_call(call_at);
+            else
+                button(pal_name[0] ? B_PALADD : B_PALCHAT);
+        } else if ((ch == 30 || ch == 31) && n) {
+            *at = MAX(0, MIN(*at + (ch == 30 ? -1 : 1), n - 1));
+            int see = c ? CSEE : FSEE, *top = c ? &calls_top : &pals_top;
+            *top = *at < *top ? *at : *at >= *top + see ? *at - see + 1 : *top;
+        } else if (f)
+            app_field_key(f, ch);
         return;
     }
     if (view == V_LIST) {
@@ -1608,6 +2129,7 @@ static void menus(void)
         { r, I_JOIN, on }, { r, I_LIST, on }, { r, I_LEAVE, talk && cur->kind != R_SERVER }, { r, I_ALWAYS, room }, { r, I_NEXT, ir_rooms > 1 }, { r, I_BEFORE, ir_rooms > 1 },
         { r, I_NEWS, ir_rooms > 0 }, { r, I_CLEAR, talk && cur->total }, { p, I_CHAT, who && room }, { p, I_WHOIS, who }, { p, I_PING, who }, { p, I_IGNORE, who },
         { p, I_OP, who && boss }, { p, I_VOICE, who && boss }, { p, I_KICK, who && boss }, { p, I_BAN, who && boss },
+        { r, I_QUIETLY, talk && cur->kind != R_SERVER }, { p, I_FRIEND, talk && (cur->kind == R_PERSON || (room && chosen[0])) },
     };
     for (unsigned i = 0; i < ARRAY_SIZE(all); i++)
         (all[i].on ? EnableItem : DisableItem)(all[i].m, (int16_t)all[i].item);
@@ -1615,6 +2137,8 @@ static void menus(void)
         if (i != 4 && i != 10)
             (talk && !finding ? EnableItem : DisableItem)(w, (int16_t)i);
     CheckItem(r, I_ALWAYS, room && always());
+    CheckItem(r, I_QUIETLY, talk && cur->quiet);
+    CheckItem(p, I_FRIEND, talk && n && ir_pal_at(n, cur->kind == R_PERSON ? cur->name : chosen) >= 0);
 }
 static void command(int menu, int item)
 {
@@ -1672,6 +2196,9 @@ static void command(int menu, int item)
         case I_NEXT: step_room(1, false); break;
         case I_BEFORE: step_room(-1, false); break;
         case I_NEWS: step_room(1, true); break;
+        case I_QUIETLY: if (cur) type_out("/mute"); break;
+        case I_FORYOU: button(B_CALLS); break;
+        case I_PALS: button(B_PALS); break;
         case I_CLEAR: type_out("/clear"); selected = false; mark = 0; scroll = 0; break;
         }
     } else if (menu == M_PERSON && who[0]) {
@@ -1680,6 +2207,7 @@ static void command(int menu, int item)
         case I_WHOIS: type_to("/whois", who); break;
         case I_PING: type_to("/ping", who); break;
         case I_IGNORE: type_to("/ignore", who); save(); break;
+        case I_FRIEND: type_to(ir_pal_at(&ir_net[cur->net], who) >= 0 ? "/unfriend" : "/friend", who); break;
         case I_OP: type_to("/op", who); break;
         case I_VOICE: type_to("/voice", who); break;
         case I_KICK: type_to("/kick", who); break;
@@ -1703,7 +2231,13 @@ static void tick(void)
         app_dirty = true;
     }
     if (before_changes != ir_changes)
-        before_changes = ir_changes, app_dirty = true;
+        before_changes = ir_changes, app_dirty = talk_new = true;
+    if (kept_seen != ir_kept) {         /* friends, commands of one's own, quiet rooms: at once */
+        kept_seen = ir_kept;
+        save_more();
+        save_talk_kept();
+    } else if (talk_new && TickCount() - kept_when > 4 * 3600)
+        save_talk_kept(), save_more();
     if (status[0] && TickCount() - status_at > 8 * 60)
         status[0] = 0, app_dirty = true;
     if (was_front != front) {
@@ -1725,6 +2259,9 @@ static void start(void)
     memcpy(ir_words, set.words, sizeof ir_words);
     memcpy(ir_ignored, set.ignored, sizeof ir_ignored);
     ed_begin(&in, typed, sizeof typed);
+    load_more();
+    load_talk();
+    kept_when = TickCount();
     measure();
     for (int i = 0; i < IR_NETS; i++) {
         struct ir_net *n = &ir_net[i];
@@ -1753,6 +2290,8 @@ static bool close_up(void)
     if (view == V_NETS && form_at >= 0 && ir_net[form_at].set.used && form.host[0] && form.nick[0])
         form_keep();
     save();
+    save_more();
+    save_talk_kept();
     for (int i = 0; i < IR_NETS; i++) {
         if (ir_net[i].set.used)
             ir_quit(&ir_net[i], "Party Line, on Ninefold");
@@ -1768,6 +2307,10 @@ static void wheel(int x, int y, int n)
         tree_top += n * 2;
     else if (view == V_LIST)
         list_top += n * 3;
+    else if (view == V_CALLS)
+        calls_top += n;
+    else if (view == V_PALS)
+        pals_top += n;
     else if (view == V_TALK && with_people() && x >= W - PW)
         people_top += n * 3;
     else if (view == V_TALK && cur)

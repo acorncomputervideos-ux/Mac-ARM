@@ -109,7 +109,7 @@ static void begin(float x, float z, int y, int turn, const char *name, const cha
 }
 static void clear(void)
 {
-    memset(&P, 0, sizeof P), nlamps = 0, nlux = 0, P.magic = 0x48434154;
+    memset(&P, 0, sizeof P), nlamps = 0, nlux = 0, P.magic = 0x48434154, P.floors[X_LAVA + 1] = 1, P.floors[X_SLIME + 1] = 2;
     for (int i = 0; i < MX * MY * MZ; i++) P.vox[i] = X_ROCK + 1;
     for (int k = 0; k < 3; k++) ambient[k] = .05f, sunc[k] = 0, skyc[k] = 0;
     sund[0] = .4f, sund[1] = .8f, sund[2] = .45f;

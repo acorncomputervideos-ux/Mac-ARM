@@ -34,21 +34,22 @@ static const int16_t face_u[FACES][3] = { { 0, 0, 16384 }, { 0, 0, -16384 }, { 1
 static const int16_t face_v[FACES][3] = { { 0, -16384, 0 }, { 0, -16384, 0 }, { 0, 0, -16384 }, { 0, 0, 16384 }, { 0, -16384, 0 }, { 0, -16384, 0 }, { 0, -16384, 0 }, { 0, -16384, 0 }, { 0, -16384, 0 }, { 0, -16384, 0 } };
 
 /* doors, lifts and walls that aren't: boxes that move up or down */
-enum { MV_DOOR, MV_LIFT, MV_SECRET, MV_CRUSHER };
-struct mover { int16_t x0, y0, z0, x1, y1, z1; int16_t travel, speed, wait; uint8_t kind, key, tex, tag; };      /* key: 1 fish, 2 mouse, 3 bird; tag: only by that */
-enum { TR_SECRET = 1, TR_OPEN, TR_WORDS, TR_EXIT, TR_WAKE, TR_BOSS };
+enum { MV_DOOR, MV_LIFT, MV_SECRET, MV_CRUSHER, MV_STILL };
+struct mover { int16_t x0, y0, z0, x1, y1, z1; int16_t travel, speed, wait; uint8_t kind, key, tex, tag; };      /* key: 1 fish, 2 mouse, 3 bird; tag: opens when everybody with that tag has gone */
+enum { TR_SECRET = 1, TR_WORDS, TR_EXIT, TR_WAKE };
 struct trigger { int16_t x0, y0, z0, x1, y1, z1; uint8_t what, tag; int16_t say; };
 struct thing { int16_t x, y, z; uint8_t kind, turn, tag, skill; };      /* turn: of 256; tag: comes when that is woken; skill: from which on */
 
 struct place {
     uint32_t magic;
     int32_t nsurf, nlux, nthing, nmover, ntrigger;
-    int16_t sx, sy, sz; uint8_t sturn, sky, tune, par; int16_t fog; uint32_t fogc;      /* fog: how many metres off it is thick */
+    int16_t sx, sy, sz; uint8_t sturn, sky, tune, arena; int16_t par; int16_t fog; uint32_t fogc;     /* arena: how many waves; par: seconds; fog: how many metres off it is thick */
     char name[40], line[120];
     struct mover mover[MOVERS];
     struct trigger trigger[TRIGGERS];
     struct thing thing[THINGS];
     char words[WORDS];
+    uint8_t floors[256];                /* by texture + 1: 1 burns, 2 stings */
     uint16_t vox[MX * MY * MZ];
     uint8_t air[MX * MZ * (MY / 4)][3];   /* the light in the middle of it: for whoever stands there */
     struct surf surf[SURFS];
@@ -66,3 +67,12 @@ enum {
 };
 /* pictures of things and people */
 struct sprite { int16_t w, h, ox, oy; uint32_t at; };   /* ox, oy: where its feet are; dots from `at`, a byte each: ramp * 8 + shade, 0 nothing */
+/* where each is among the pictures. Foes: seven poses (four steps, two of hitting, hurt) from five sides, then four of going. */
+enum { FOES = 9, S_SIDES = 5, S_POSES = 7, S_DIE = S_SIDES * S_POSES, S_FOE = S_DIE + 4,
+       S_THING = FOES * S_FOE, S_PER = 4,                                      /* four of each thing */
+       S_FX = S_THING + (THING_KINDS - T_MILK) * S_PER,
+       FX_LETTER = S_FX, FX_BONE = FX_LETTER + 2, FX_HAIR = FX_BONE + 2, FX_CONE = FX_HAIR + 2, FX_GOO = FX_CONE + 2, FX_FIRE = FX_GOO + 2, FX_FEATHER = FX_FIRE + 2, FX_BOOM = FX_FEATHER + 2, FX_PUFF = FX_BOOM + 6, FX_STAR = FX_PUFF + 4, FX_REMAINS = FX_STAR + 4,
+       S_WEAPON = FX_REMAINS + FOES, WEAPONS = 6, W_FRAMES = 4,
+       S_FACE = S_WEAPON + WEAPONS * W_FRAMES, FACES_ = 18, S_COUNT = S_FACE + FACES_ };
+/* his face: four states of health looking left, ahead and right, then these */
+enum { FACE_OUCH = 12, FACE_GRIN, FACE_MAD, FACE_DEAD, FACE_NIP, FACE_BLINK };

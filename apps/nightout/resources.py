@@ -85,6 +85,13 @@ def swoop(t):
 C, D, E, G, A, C2, D2, E2, G2, A2 = 523.25, 587.33, 659.25, 783.99, 880.0, 1046.5, 1174.7, 1318.5, 1568.0, 1760.0
 
 
+def snds():                                             # Edwin's Night Out 3D has the same ones
+    return [(200, slide(300, 620, .13, .3), .14), (201, thud, .08), (202, tune([(0, E2), (.05, A2)], .05, .22), .18), (203, tune([(0, C2), (.09, E2), (.18, G2), (.3, 2093)], .3), 1.1),
+            (204, tune([(0, G), (.1, C2), (.2, E2), (.3, G2)], .2), .8), (205, tune([(k * .06, n) for k, n in enumerate((C, E, G, C2, E, G, C2, E2, G, C2, E2, G2))], .08, .28), 1.0),
+            (206, mew, .38), (207, splash, .5), (208, spring, .42), (209, swipe, .17), (210, bonk, .2), (211, tune([(0, A), (.12, E2)], .35, .26), .9), (212, coo, .42), (213, bark, .38),
+            (214, tune([(0, C), (.14, E), (.28, G), (.42, C2), (.6, G), (.74, C2), (.74, E2)], .4, .3), 1.8), (215, crack, .22), (216, caw, .52), (217, swoop, .52), (218, tune([(0, D2)], .04, .25), .1)]
+
+
 def resources(rf, r):
     sys.path.insert(0, HERE)
     import art
@@ -96,10 +103,7 @@ def resources(rf, r):
                      ("Edit", ["(Undo/Z", "-", "(Cut/X", "(Copy/C", "(Paste/V"]),
                      ("Options", ["Full Screen/F", "-", "Music/M", "Sounds", "-", "Santa Hat"])],
                     icons.nightout_app(), (768, 480), 14336,
-                    snds=[(200, slide(300, 620, .13, .3), .14), (201, thud, .08), (202, tune([(0, E2), (.05, A2)], .05, .22), .18), (203, tune([(0, C2), (.09, E2), (.18, G2), (.3, 2093)], .3), 1.1),
-                          (204, tune([(0, G), (.1, C2), (.2, E2), (.3, G2)], .2), .8), (205, tune([(k * .06, n) for k, n in enumerate((C, E, G, C2, E, G, C2, E2, G, C2, E2, G2))], .08, .28), 1.0),
-                          (206, mew, .38), (207, splash, .5), (208, spring, .42), (209, swipe, .17), (210, bonk, .2), (211, tune([(0, A), (.12, E2)], .35, .26), .9), (212, coo, .42), (213, bark, .38),
-                          (214, tune([(0, C), (.14, E), (.28, G), (.42, C2), (.6, G), (.74, C2), (.74, E2)], .4, .3), 1.8), (215, crack, .22), (216, caw, .52), (217, swoop, .52), (218, tune([(0, D2)], .04, .25), .1)])
+                    snds=snds())
     rf.add(b"NfNa", 128, art.blob()[0])
     rf.add(b"NfNl", 128, levels.blob())
     for k, b in enumerate(music.all_blobs()):

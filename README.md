@@ -253,6 +253,9 @@ the SD card. There is no Linux underneath, and it is not SheepShaver.
 > grows with it. Command-F, or the new Window menu, gives a game the whole
 > screen ([docs/NATIVE.md](docs/NATIVE.md)).
 >
+> New in 1.8.2 and in Corner Shop: **Edwin's Night Out 3D**, the rooftops of London again,
+> all the way round: ten places to run, jump, climb and pounce through after that magpie.
+>
 > New in Corner Shop: **Engaged Tone**, the internet of 1997 by telephone. A modem that
 > screeches, pages that take their time, a phone bill, and all of it pretend.
 >

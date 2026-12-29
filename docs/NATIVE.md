@@ -664,6 +664,24 @@ four regulars, the board and the die) for a screen of 384 x 240, which `table.h`
 draws on with `apps/common/small.h`; `tests/host/test_quiznight.c`
 plays 240 games between the computer's players and then presses anything at all.
 
+## Edwin's Night Out 3D (1.8.2)
+
+**Edwin's Night Out 3D** (`apps/nightout3d`) is the platform game again with a town that
+goes all the way round: ten places over the rooftops, seen from behind the cat, each with
+three bells hidden off the way. The magpie waits a roof or two ahead, which is how you
+know where to go.
+
+`world.h` has the rules, in whole numbers, 4096 to a pace: boxes that swing, turn, spring,
+crack, freeze or have ivy on them, what lies about and who is in the way. `levels.py`
+writes the places down a hop at a time and knows how far a cat can jump. `scene.h` builds
+the town out of flat faces with the lamplight already on them, and draws the sky, the
+animals and what follows Edwin about. `apps/common/solid.h` is the 3D it shares with Paper
+Wings: triangles through `NF3DDraw`, or by the processor where there is no 3D chip. The
+sounds and the band are the first game's. `tests/host/test_nightout3d.c` plays every
+level to the end, goes out to every bell and every fish and back, jumps on the spot on
+every roof, looks at each place as a player would, and then opens three thousand broken
+levels.
+
 ## Engaged Tone
 
 **Engaged Tone** (`apps/engaged`) pretends to dial up the internet of 1997. Nothing in

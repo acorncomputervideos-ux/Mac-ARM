@@ -124,6 +124,9 @@ $(BUILD)/apps/Skirting: $(wildcard apps/skirting/*.py) apps/common/pen.py apps/t
 $(eval $(call nf_app,NightOut,apps/nightout/nightout.c,apps/nightout/resources.py))
 $(BUILD)/apps/NightOut.elf: $(wildcard apps/nightout/*.h) apps/common/small.h
 $(BUILD)/apps/NightOut: $(wildcard apps/nightout/*.py) apps/common/pen.py apps/tessel/music.py tools/edwin.py third_party/fonts/ninefold-pixel-12.bdf
+$(eval $(call nf_app,NightOut3D,apps/nightout3d/nightout3d.c,apps/nightout3d/resources.py))
+$(BUILD)/apps/NightOut3D.elf: $(wildcard apps/nightout3d/*.h) apps/common/solid.h
+$(BUILD)/apps/NightOut3D: apps/nightout3d/levels.py apps/nightout/resources.py apps/nightout/music.py apps/tessel/music.py
 $(eval $(call nf_app,Engaged,apps/engaged/engaged.c,apps/engaged/resources.py))
 $(BUILD)/apps/Engaged.elf: $(wildcard apps/engaged/*.h) apps/common/small.h
 $(BUILD)/apps/Engaged: $(wildcard apps/engaged/*.py) apps/common/pen.py apps/tessel/music.py third_party/fonts/ninefold-pixel-12.bdf
@@ -159,6 +162,7 @@ TITLE_KnickKnacks := Knick-Knacks
 TITLE_QuizNight := Quiz Night
 TITLE_Skirting := Skirting Board Grand Prix
 TITLE_NightOut := Edwin's Night Out
+TITLE_NightOut3D := Edwin's Night Out 3D
 TITLE_Engaged := Engaged Tone
 TITLE_Tennis := New Balls Please
 TITLE_Slime := Slime and Punishment
@@ -170,12 +174,12 @@ TITLE_TinCans := Tin Cans
 TEST_FOLDER := Applications/Test Programs
 folder = $(if $(filter $(R68_APPS) $(BUILD)/apps68k/Hello68k %/Hello68k %/Stuck,$(1)),$(TEST_FOLDER),Applications)
 title = $(or $(TITLE_$(notdir $(1))),$(notdir $(1)))
-COMMON_APPS := Engaged Tennis Slime QuizNight Sleeper Skirting NightOut KnickKnacks CornerShop PartyLine PaperRound Magpie Flipside Tessel Dunfermline Nimby Oompah Galley Foolscap Ledger PaperWings Letterbox Chess Paintbox Patience Parrot Lightbox Daybook Gauges Stuck Unpacker NightFair NineGreens LostCluster TinCans Shoebox Tinker Installer
+COMMON_APPS := NightOut3D Engaged Tennis Slime QuizNight Sleeper Skirting NightOut KnickKnacks CornerShop PartyLine PaperRound Magpie Flipside Tessel Dunfermline Nimby Oompah Galley Foolscap Ledger PaperWings Letterbox Chess Paintbox Patience Parrot Lightbox Daybook Gauges Stuck Unpacker NightFair NineGreens LostCluster TinCans Shoebox Tinker Installer
 $(BUILD)/apps/Shoebox.elf: apps/shoebox/core.c apps/shoebox/core.h apps/shoebox/script.c apps/shoebox/art.h apps/common/words.h apps/common/edit.h
 $(BUILD)/apps/Daybook.elf: src/toolbox/agenda.h
 $(BUILD)/apps/LostCluster.elf: apps/lostcluster/story.h
 $(BUILD)/apps/TinCans.elf: apps/tincans/talk.h apps/tincans/wire.h apps/tincans/friends.h apps/common/letters.h
-$(BUILD)/apps/PaperWings.elf: apps/paperwings/fly.h
+$(BUILD)/apps/PaperWings.elf: apps/paperwings/fly.h apps/common/solid.h
 $(BUILD)/apps/NineGreens.elf: apps/ninegreens/course.h apps/common/phys.h
 $(BUILD)/apps/NightFair.elf: apps/nightfair/table.h apps/nightfair/pix.h apps/nightfair/paint.h apps/common/phys.h
 $(COMMON_APPS:%=$(BUILD)/apps/%.elf): apps/common/app.h apps/common/canvas.h
@@ -513,6 +517,9 @@ test: $(TEST_NEEDS)
 	$(BUILD)/tests/test_nightout $(BUILD)/tests/nightout_levels.bin 6 10
 	$(BUILD)/tests/test_nightout $(BUILD)/tests/nightout_levels.bin 11 15
 	$(BUILD)/tests/test_nightout $(BUILD)/tests/nightout_levels.bin $(BUILD)/tests/nightout_art.bin
+	python3 apps/nightout3d/levels.py $(BUILD)/tests/nightout3d.bin $(BUILD)/tests/nightout3d_routes.bin
+	$(HOSTCC) -std=gnu11 -O2 -g -Wall -Wextra -Wno-unused-function -fsanitize=address,undefined -fno-sanitize-recover=undefined -I. tests/host/test_nightout3d.c -o $(BUILD)/tests/test_nightout3d
+	$(BUILD)/tests/test_nightout3d $(BUILD)/tests/nightout3d.bin $(BUILD)/tests/nightout3d_routes.bin
 	python3 apps/engaged/art.py $(BUILD)/tests/engaged_art.bin $(BUILD)/tests/engaged_art.h
 	cmp $(BUILD)/tests/engaged_art.h apps/engaged/art.gen.h
 	$(HOSTCC) -std=gnu11 -O2 -g -Wall -Wextra -Wno-unused-function -fsanitize=address,undefined -fno-sanitize-recover=undefined -I. tests/host/test_engaged.c -o $(BUILD)/tests/test_engaged

@@ -93,6 +93,14 @@ static int away(int unused)
     struct package_info in;
     CHECK(!package_remove("Clockwork", running, why) && is("none") && package_installed(0, &in) == E_NOENT);
     CHECK(package_remove("Clockwork", running, why) && package_remove("../kernel8", running, why));
+    /* withdrawn ones go, and nothing else does */
+    CHECK(!vfs_write_file("/boot/Applications/Hellcat", "x", 1) && !vfs_write_file("/boot/Applications/._Hellcat", "y", 1) && !vfs_write_file("/boot/Applications/Hellcat Notes", "z", 1));
+    vfs_mkdir("/boot/ninefold/Preferences");
+    CHECK(!vfs_write_file("/boot/ninefold/Preferences/Hellcat", "k", 1));
+    for (int i = 0; i < 2; i++)
+        package_retired();
+    struct vfs_dirent d;
+    CHECK(vfs_stat("/boot/Applications/Hellcat", &d) == E_NOENT && vfs_stat("/boot/Applications/._Hellcat", &d) == E_NOENT && vfs_stat("/boot/ninefold/Preferences/Hellcat", &d) == E_NOENT && !vfs_stat("/boot/Applications/Hellcat Notes", &d) && same("Applications/Other", "base"));
     sound();
     return 0;
 }

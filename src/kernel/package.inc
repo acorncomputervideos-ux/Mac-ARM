@@ -480,6 +480,24 @@ int package_remove(const char *name, package_running_fn running, char *why)
     return r;
 }
 
+/* Programs that came with Ninefold or from the shop once, and were withdrawn. */
+void package_retired(void)
+{
+    static const char *const gone[] = { "Hellcat" };
+    struct fat_vol *v = disk();
+    char why[160], p[120];
+    for (size_t i = 0; v && i < sizeof gone / sizeof *gone; i++) {
+        package_remove(gone[i], NULL, why);
+        for (int side = 0; side < 3; side++) {      /* it, its other half, and what it remembered */
+            ksnprintf(p, sizeof p, "%s%s", side == 2 ? "ninefold/Preferences/" : side ? "Applications/._" : "Applications/", gone[i]);
+            if (there(v, p)) {
+                int r = fat_unlink(v, p);
+                kprintf("package: %s is withdrawn: %s\n", p, r ? vfs_strerror(r) : "removed");
+            }
+        }
+    }
+}
+
 bool package_finish(void)
 {
     struct fat_vol *v = disk();

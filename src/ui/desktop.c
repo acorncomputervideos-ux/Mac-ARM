@@ -1910,6 +1910,8 @@ static void after_update(void)
     if (!was[0])
         return;
     bool failed = settings_get("update.failed", "")[0];
+    if (!failed)
+        package_retired();
     settings_set("update.was", "");
     settings_set("update.failed", "");
     settings_save();

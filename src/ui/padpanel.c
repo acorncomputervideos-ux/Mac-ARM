@@ -29,7 +29,6 @@ static const struct { const char *name; uint8_t act[PB_ALL]; } usual[] = {
     { "Edwin's Night Out", { K_SPC, K('x'), K('x'), K_SPC, K('x'), K('x'), 0, 0, K_ESC, K('p'), 0, 0, ARROWS, 0, ARROWS, 0, 0, 0, 0 } },
     { "Edwin's Night Out 3D", { K_SPC, K('x'), K('x'), K_SPC, K('q'), K('e'), K('q'), K('e'), K_ESC, K('p'), 0, 0, ARROWS, 0, ARROWS, 0, 0, K('q'), K('e') } },
     { "Green Baize", { K_SPC, PA_CLICK, 0, 0, PA_CLICK, PA_CLICK, 0, K_SPC, K_ESC, K_RET, 0, PA_CLICK, WASD, 0, ARROWS, POINTER } },
-    { "Hellcat", { K_SPC, K('e'), K('q'), K_TAB, K('e'), K('r'), K('q'), K_CTRL, K_ESC, K('p'), K_SHIFT, K('q'), ARROWS, 0, WASD, POINTER } },
     { "New Balls Please", { K_SPC, K_SLASH, K_SPC, K_DOT, K_DOT, K_SLASH, K_SPC, K_SPC, K_ESC, K('p'), 0, 0, ARROWS, 0, ARROWS, 0, 0, 0, 0 } },
     { "Night Fair", { K_SPC, K_SLASH, K('x'), K('c'), K('z'), K_SLASH, K('z'), K_SLASH, K('p'), K_RET, 0, 0, K_SPC, K_SPC, K('z'), K_SLASH, 0, 0, K_SPC, K('x'), K('c'), 0, 0, 0, 0 } },
     { "Nimby", { PA_CLICK, K_ESC, K_SPC, K_RET, PA_RIGHT_CLICK, PA_CLICK, 0, 0, K_ESC, K_SPC, PA_CLICK, 0, ARROWS, 0, POINTER, ARROWS } },
@@ -41,7 +40,6 @@ static const struct { const char *name; uint8_t act[PB_ALL]; } usual[] = {
 #define NUSUAL ((int)(sizeof usual / sizeof *usual))
 /* The second player's, where two play: the keys of the left hand. */
 static const uint8_t skirting2[PB_ALL] = { K('q'), K('s'), K('w'), K('q'), K('q'), K('q'), K('s'), K('w'), K_ESC, K('p'), 0, 0, WASD, 0, WASD, 0, 0, 0, 0 };
-static const uint8_t hellcat2[PB_ALL] = { K_SLASH, K('l'), K(';'), K('\''), K('\''), K('\''), K(';'), K_RET, K_ESC, K('p'), 0, 0, ARROWS, 0, K_UP, K_DOWN, K_COMMA, K_DOT, 0, 0, K_LEFT, K_RIGHT };
 static const uint8_t tennis2[PB_ALL] = { K('f'), K('g'), K('f'), K('h'), K('h'), K('g'), K('f'), K('f'), K_ESC, K('p'), 0, 0, WASD, 0, WASD, 0, 0, 0, 0 };
 
 /* ---- what the user has changed ---- */
@@ -80,7 +78,7 @@ static void map_of(const char *prog, struct pad_map *m)
         for (int i = 0; i < nchanges; i++)
             if (same(changes[i].prog, pass ? prog : ""))
                 memcpy(m->act[0] + row_first[changes[i].row], changes[i].act, (size_t)row_width(changes[i].row));
-    memcpy(m->act[1], same(prog, "Skirting Board Grand Prix") ? skirting2 : same(prog, "New Balls Please") ? tennis2 : same(prog, "Hellcat") ? hellcat2 : m->act[0], PB_ALL);
+    memcpy(m->act[1], same(prog, "Skirting Board Grand Prix") ? skirting2 : same(prog, "New Balls Please") ? tennis2 : m->act[0], PB_ALL);
 }
 static void change(const char *prog, int row, const uint8_t act[4])
 {

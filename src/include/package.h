@@ -34,5 +34,6 @@ bool package_busy(uint32_t *done, uint32_t *total);     /* KB */
 int package_result(char *why);          /* of the last one, when it is over */
 
 int package_remove(const char *name, package_running_fn running, char *why);
+void package_retired(void);             /* after an update: what Ninefold no longer has goes from the card */
 bool package_finish(void);              /* at start-up: true if there was something to finish */
 uint32_t package_changes(void);         /* goes up whenever files came or went */

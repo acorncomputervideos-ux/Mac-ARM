@@ -253,9 +253,6 @@ the SD card. There is no Linux underneath, and it is not SheepShaver.
 > grows with it. Command-F, or the new Window menu, gives a game the whole
 > screen ([docs/NATIVE.md](docs/NATIVE.md)).
 >
-> New in 1.8.5 and in Corner Shop: **Hellcat**, a 3D shooting game. Three in the morning,
-> nine circles down, one cat ([docs/HELLCAT.md](docs/HELLCAT.md)).
->
 > New in 1.8.6: **Edwin, worse**. Twice as much to say, knock-knock jokes, talking in his
 > sleep, running about at three in the morning, and mugs pushed off the edges of windows
 > ([docs/DESKTOP.md](docs/DESKTOP.md)).

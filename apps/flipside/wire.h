@@ -27,6 +27,7 @@ static const uint8_t *rd_take(struct rd *r, int64_t n)
 static uint32_t le32(const uint8_t *p) { return (uint32_t)p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24; }
 static int rd_8(struct rd *r) { const uint8_t *p = rd_take(r, 1); return p ? *p : 0; }
 static uint32_t rd_32(struct rd *r) { const uint8_t *p = rd_take(r, 4); return p ? le32(p) : 0; }
+static uint32_t rd_most(struct rd *r, uint32_t most) { uint32_t v = rd_32(r); return v < most ? v : most; }   /* (MIN would read it twice) */
 static uint64_t rd_64(struct rd *r) { uint64_t a = rd_32(r); return a | (uint64_t)rd_32(r) << 32; }
 static const uint8_t *rd_bytes(struct rd *r, int *n)
 {

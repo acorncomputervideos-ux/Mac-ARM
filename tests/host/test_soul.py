@@ -92,6 +92,21 @@ class Server:
                     self.send(q.username, m.ConnectToPeer.Response(username=me, typ=q.typ, ip="127.0.0.1", port=self.ports.get(me, 0), ticket=q.ticket, privileged=False, obfuscated_port_amount=0, obfuscated_port=0))
                 elif kind == "CannotConnect":
                     self.send(q.username, m.CannotConnect.Response(ticket=q.ticket, username=me))
+                elif kind == "JoinRoom":
+                    who = [me, "Zoe", "friend"]
+                    wr.write(framed(u32(14) + text(q.room) + u32(3) + b"".join(text(w) for w in who) + u32(3) + u32(2) + u32(1) + u32(2) + u32(3) + b"".join(u32(9) + u32(0) + u32(0) + u32(70 + i) + u32(5) for i in range(3)) +
+                                    u32(3) + bytes(12) + u32(3) + text("GB") * 3))
+                    wr.write(framed(u32(16) + text(q.room) + text("abel") + u32(2) + u32(1) + u32(0) + u32(0) + u32(12) + u32(3) + u32(0) + text("FR")))
+                    wr.write(framed(u32(17) + text(q.room) + text("Zoe")))
+                elif kind == "RoomChatMessage":
+                    wr.write(framed(u32(13) + text(q.room) + text(me) + text(q.message)))
+                    wr.write(framed(u32(13) + text(q.room) + text("abel") + text("well said, " + me.upper() + "!")))
+                elif kind == "RoomList":
+                    wr.write(framed(u32(64) + u32(3) + text("small") + text("The Big One") + text("") + u32(3) + u32(3) + u32(900) + u32(5) + bytes(28)))
+                elif kind == "WishlistSearch":
+                    for p in list(self.people):
+                        if p != me:
+                            self.send(p, m.FileSearch.Response(username=me, ticket=q.ticket, query=q.query))
                 elif kind == "FileSearch":
                     for p in list(self.people):
                         if p != me:
@@ -326,6 +341,38 @@ async def main(program, work):
     check(s == "word from friend: Hi?you", "and come in: %s" % s)
     check(await until(lambda: any(x[0] == "PrivateChatMessageAck" and x[2].chat_id == 5 for x in server.seen)), "and are acknowledged")
 
+    print("wishes, rooms and friends", flush=True)
+    flip.say("wish first song")
+    s = await flip.hear("wish 0", "wish 1", "wish 2", "wish 3", "wish 4")
+    check(s and s.endswith("first song: 1, 1 new"), "a wish is asked, and answered: %s" % s)
+    n = len(flip.lines)
+    flip.say("again")
+    check(await until(lambda: len([x for x in server.seen if x[0] == "WishlistSearch"]) == 2), "and asked again")
+    await asyncio.sleep(1)
+    check(not any(s.startswith("wish") for s in flip.lines[n:]), "but what is known isn't news")
+    flip.say("enter harbour")
+    s = await flip.hear("room harbour <Zoe>")
+    check(s and "left." in s, "into a room, where people come and go: %s" % s)
+    n = len(flip.lines)
+    flip.say("crowd")
+    await until(lambda: len([s for s in flip.lines[n:] if s.startswith("in ")]) >= 3)
+    check([s for s in flip.lines[n:] if s.startswith("in ")] == ["in abel 2 12", "in friend 2 72", "in ninefold 2 70"], "and these are there: %s" % flip.lines[n:])
+    flip.say("say Good evening")
+    s = await flip.hear("room harbour <ninefold>")
+    check(s and s.endswith("Good evening (1)"), "what we say comes back: %s" % s)
+    s = await flip.hear("room harbour <abel>")
+    check(s and s.endswith("well said, NINEFOLD! (3)"), "and we hear our name: %s" % s)
+    flip.say("enter  two  blanks")
+    check(await flip.hear("no room"), "a name the server wouldn't have")
+    flip.say("rooms")
+    check((await flip.hear("rooms 2")) == "rooms 2 The Big One", "the rooms there are, the fullest first")
+    flip.say("friend friend")
+    check(await flip.hear("person 2 friend"), "a friend is there")
+    flip.say("who friend")
+    check(await flip.hear("person 2 friend 2"), "and says something of themselves")
+    flip.say("leave 0")
+    check(await until(lambda: any(x[0] == "LeaveRoom" for x in server.seen)), "and out again")
+
     print("a stranger who tries things", flush=True)
     rd, wr = await peer(flip, "stranger")
     for path in ("..\\..\\private.txt", "Shared\\..\\..\\private.txt", "/private.txt", "/boot/Music/Secret.txt", "Shared\\Nothing.mp3"):
@@ -366,7 +413,7 @@ async def main(program, work):
     lost = [await peer(flip, "crowd%d" % i) for i in range(80)]
     await asyncio.sleep(0.4)
     flip.say("search first song")
-    check(await flip.hear("found"), "a crowd at the door doesn't stop us")
+    check(await flip.hear("found", "wish"), "a crowd at the door doesn't stop us")
     for _, w in lost:
         w.close()
     flip.say("hush friend")

@@ -9,14 +9,15 @@
 #include "errors.h"
 #include "apps/flipside/soul.h"
 
-enum { M_FILE = 129, M_EDIT = 130, M_SHOW = 131, M_ITEM = 132, M_LIMITS = 133 };
-enum { I_SIGN = 1, I_OUT, I_QUIT = 4 };
-enum { I_CUT = 3, I_COPY, I_PASTE };
-enum { I_FETCH = 1, I_FOLDER, I_THEIRS, I_WORDS = 5, I_HUSH, I_PAUSE = 8, I_REMOVE, I_FIND, I_CLEAR = 12 };
+enum { M_FILE = 129, M_EDIT = 130, M_SHOW = 131, M_ITEM = 132, M_LIMITS = 133, M_ASK = 134 };
+enum { I_SIGN = 1, I_OUT, I_AWAY, I_QUIT = 5 };
+enum { I_CUT = 3, I_COPY, I_PASTE, I_KEEPWORDS = 7, I_FORGETWORDS };
+enum { I_FETCH = 1, I_FOLDER, I_THEIRS, I_WORDS = 5, I_ABOUT, I_FRIEND, I_HUSH, I_PAUSE = 10, I_REMOVE, I_FIND, I_OPEN, I_CLEAR = 15 };
 enum { I_DOWN = 2, I_UP = 9, I_EARS = 16 };
-enum { B_TAB = 1, B_SEARCH = 10, B_MUSIC, B_GOOD, B_BEST, B_FETCH, B_FOLDER, B_THEIRS, B_PAUSE, B_REMOVE, B_REVEAL, B_CLEAR, B_SHARE, B_SHAREMUSIC, B_LOOK, B_OPENSHARE, B_SEND, B_HUSH, B_BROWSE,
-       B_SIGN, B_CANCEL = 40, B_KEEP, B_MAKE, B_SEE, B_GO };
-enum { TAB_SEARCH, TAB_GETS, TAB_SHELF, TAB_WORDS, TAB_SHARE, TABS };
+enum { I_AGAIN = 1, I_WISH, I_FORGET, I_NEXT = 5, I_BEFORE };
+enum { B_SEARCH = 10, B_MUSIC, B_GOOD, B_BEST, B_FETCH, B_FOLDER, B_THEIRS, B_PAUSE, B_REMOVE, B_REVEAL, B_CLEAR, B_SHARE, B_SHAREMUSIC, B_LOOK, B_OPENSHARE, B_SEND, B_HUSH, B_BROWSE,
+       B_SIGN, B_CANCEL = 40, B_KEEP, B_MAKE, B_SEE, B_GO, B_WISH = 50, B_OPEN, B_FRIEND, B_ABOUT, B_ENTER, B_LEAVE, B_ASKROOMS, B_SPEAK };
+enum { TAB_SEARCH, TAB_GETS, TAB_SHELF, TAB_WORDS, TAB_ROOMS, TAB_SHARE, TABS };
 enum { SEC = 60 };
 enum { W0 = 900, H0 = 580, TOP = 46, LINE = 19, FOOT = 26 };
 #define W (app->w)
@@ -29,12 +30,14 @@ enum { W0 = 900, H0 = 580, TOP = 46, LINE = 19, FOOT = 26 };
 static const int down_limits[6] = { 0, 2000, 1000, 500, 200, 50 }, up_limits[6] = { 0, 1000, 500, 200, 100, 20 };
 static struct { uint32_t magic; char name[SO_NAME], pass[64]; int32_t keep, down, up, share, sharemusic, deaf, music, quality, nignore; char ignore[40][SO_NAME]; } prefs;
 static int tab;
-static bool signing, seeing, dirty, online, news;
+static bool signing, seeing, dirty, online, news, wished;
+static uint32_t greeted;
 static char status[200];
 static uint32_t status_until, saved_at;
-static char f_words[200], f_name[31], f_pass[64], f_say[400], f_user[SO_NAME], f_filter[80];
+static char f_words[200], f_name[31], f_pass[64], f_say[400], f_user[SO_NAME], f_filter[80], f_only[80], f_room[SO_ROOM], f_about[150];
 static struct app_field search = { f_words, sizeof f_words, 0 }, name_field = { f_name, sizeof f_name, 0 }, pass_field = { f_pass, sizeof f_pass, 0 }, say_field = { f_say, sizeof f_say, 0 },
-    user_field = { f_user, sizeof f_user, 0 }, filter = { f_filter, sizeof f_filter, 0 };
+    user_field = { f_user, sizeof f_user, 0 }, filter = { f_filter, sizeof f_filter, 0 },
+    only = { f_only, sizeof f_only, 0 }, room_field = { f_room, sizeof f_room, 0 }, about_field = { f_about, sizeof f_about, 0 };
 static struct app_field *active = &search;
 
 static void *so_alloc(size_t n) { Ptr p = NewPtr((uint32_t)n + 8); return p ? G(p) : NULL; }
@@ -134,6 +137,68 @@ static void save_list(void)
         say("The list of downloads couldn't be saved on the card.");
     so_free(b);
 }
+/* Friends, wishes, rooms, and what was said: in files of their own, so that
+ * the settings of Flipside 1.0 are still read. */
+static struct {
+    uint32_t magic;
+    int32_t nfriends, nwishes, nrooms, nokeep;
+    char friends[SO_FRIENDS][SO_NAME], wishes[SO_HUNTS][200], rooms[SO_ROOMS][SO_ROOM], about[200];
+} folk;
+static bool folk_dirty, words_dirty;
+static void save_folk(void)
+{
+    folk_dirty = false;
+    int nokeep = folk.nokeep;
+    memset(&folk, 0, sizeof folk);
+    folk.magic = 0x4e664633;
+    folk.nokeep = nokeep;
+    folk.nfriends = so_nfriends;
+    for (int i = 0; i < so_nfriends; i++)
+        ksnprintf(folk.friends[i], SO_NAME, "%s", friends[i].name);
+    for (int i = 0; i < so_hunts; i++)
+        if (hunts[i].wish)
+            ksnprintf(folk.wishes[folk.nwishes++], 200, "%s", hunts[i].words);
+    folk.nrooms = so_nrooms;
+    for (int i = 0; i < so_nrooms; i++)
+        ksnprintf(folk.rooms[i], SO_ROOM, "%s", rooms[i].name);
+    ksnprintf(folk.about, sizeof folk.about, "%s", so_about);
+    if (!app_save("Flipside People", &folk, sizeof folk))
+        say("Friends and rooms couldn't be saved on the card.");
+}
+static void save_words(void)
+{
+    words_dirty = false;
+    if (!folk.nokeep)
+        app_save("Flipside Words", so_words_kept, (int32_t)((size_t)so_nwords * sizeof so_words_kept[0]));
+}
+static void load_folk(void)
+{
+    if (app_load("Flipside People", &folk, sizeof folk) != (int32_t)sizeof folk || folk.magic != 0x4e664633)
+        memset(&folk, 0, sizeof folk);
+    for (int i = 0; i < SO_FRIENDS; i++)
+        folk.friends[i][SO_NAME - 1] = 0;
+    for (int i = 0; i < SO_HUNTS; i++)
+        folk.wishes[i][199] = 0;
+    folk.about[199] = 0;
+    for (int i = 0; i < MIN(folk.nfriends, SO_FRIENDS); i++)
+        so_befriend(folk.friends[i], true);
+    for (int i = 0; i < MIN(folk.nwishes, SO_HUNTS); i++)
+        if (folk.wishes[i][0])
+            hunt_new(folk.wishes[i], true);
+    for (int i = 0; i < MIN(folk.nrooms, SO_ROOMS); i++) {
+        folk.rooms[i][SO_ROOM - 1] = 0;
+        so_enter(folk.rooms[i]);
+    }
+    ksnprintf(so_about, sizeof so_about, "%s", folk.about);
+    int n = utf8_to_macroman(so_about, f_about, sizeof f_about - 1);
+    f_about[MIN(MAX(n, 0), (int)sizeof f_about - 1)] = 0;
+    about_field.caret = (int)strlen(f_about);
+    int32_t got = folk.nokeep ? 0 : app_load("Flipside Words", so_words_kept, sizeof so_words_kept);
+    so_nwords = MIN(MAX(got, 0) / (int)sizeof so_words_kept[0], (int)ARRAY_SIZE(so_words_kept));
+    for (int i = 0; i < so_nwords; i++)
+        so_words_kept[i].who[SO_NAME - 1] = so_words_kept[i].text[sizeof so_words_kept[i].text - 1] = 0;
+    folk_dirty = words_dirty = false;
+}
 static void load(void)
 {
     enum { CAP = 1 << 20 };
@@ -202,7 +267,7 @@ static void share_all(void)
 /* ---- a list of files, sorted and sifted ---- */
 enum { S_NAME, S_FOLDER, S_SIZE, S_LENGTH, S_QUALITY, S_WHO, S_READY, S_NONE };
 struct view { struct list *l; int *at; int n, cap, top, cur, sort, seen; bool down, stale; uint32_t when; };
-static struct view hits = { .l = &so_hits, .cur = -1, .sort = S_READY, .stale = true }, shelf = { .l = &so_shelf, .cur = -1, .sort = S_FOLDER, .stale = true };
+static struct view hits = { .l = &hunts[0].l, .cur = -1, .sort = S_READY, .stale = true }, shelf = { .l = &so_shelf, .cur = -1, .sort = S_FOLDER, .stale = true };
 static int quality(const struct found *f)       /* to compare: what it keeps of the sound */
 {
     if (f->kind == KIND_FLAC || f->kind == KIND_WAV || f->kind == KIND_AIFF)
@@ -241,7 +306,9 @@ static int compare(const struct view *v, int i, int j)
 }
 static bool sifted(const struct view *v, const struct found *f)
 {
-    if (v->l == &so_hits) {
+    if (v == &hits) {
+        if (f_only[0] && !so_match(said(v->l, f->name), (const uint8_t *)f_only, (int)strlen(f_only)))
+            return false;
         if (prefs.music && !is_music(f->kind))
             return false;
         return prefs.quality == 0 || quality(f) >= (prefs.quality == 1 ? 256 : 10000);
@@ -293,8 +360,21 @@ static void more_in_view(struct view *v)
             v->at[v->n++] = v->seen;
     v->when = TickCount();
 }
-static struct view *view(void) { return tab == TAB_SHELF ? &shelf : &hits; }
-#define VIEW_Y (TOP + 74)
+static struct view *view(void)
+{
+    static uint32_t of;
+    if (tab == TAB_SHELF)
+        return &shelf;
+    hits.l = &hunts[so_at].l;                   /* another search is looked at, or this one was asked again */
+    if (of != hunts[so_at].token) {
+        of = hunts[so_at].token;
+        hits.cur = -1;
+        hits.top = 0;
+        hits.stale = true;
+    }
+    return &hits;
+}
+#define VIEW_Y (TOP + 74 + (tab == TAB_SEARCH && so_hunts ? 26 : 0))
 #define ROWS ((H - FOOT - 40 - VIEW_Y - 20) / LINE)
 struct col { int x, w; const char *name; };
 static void columns(struct col c[7])
@@ -475,79 +555,313 @@ static void draw_gets(void)
     draw_bar(TOP + 12, GROWS * GROW - 6, gtop, GROWS, all);
 }
 
-/* ---- words between people ---- */
+/* ---- what people say, broken to fit ---- */
+enum { MOST_LINES = 10 };
+static int broken(const char *utf, int w, char lines[MOST_LINES][160])  /* in the font now set */
+{
+    char t[420];
+    int n = utf8_to_macroman(utf, t, sizeof t - 1), nl = 0, a = 0;
+    t[MIN(MAX(n, 0), (int)sizeof t - 1)] = 0;
+    n = (int)strlen(t);
+    while (a < n && nl < MOST_LINES) {
+        int e = a, gap = a;
+        while (e < n && e - a < 158 && TextWidth(t, (int16_t)a, (int16_t)(e - a + 1)) < w) {
+            if (t[e] == ' ')
+                gap = e;
+            e++;
+        }
+        if (e < n && gap > a)
+            e = gap;
+        e = MAX(e, a + 1);
+        memcpy(lines[nl], t + a, (size_t)(e - a));
+        lines[nl++][e - a] = 0;
+        a = e + (t[e] == ' ');
+    }
+    return nl;
+}
+static uint32_t colour_of(const char *who)      /* each has one of their own */
+{
+    static const uint32_t c[10] = { 0x9a3c10, 0x1c6c8c, 0x7a2c8c, 0x2c7038, 0xa02c50, 0x44509c, 0x806010, 0x0c706c, 0x8c3838, 0x5c4c9c };
+    uint32_t h = 7;
+    while (*who)
+        h = h * 31 + (uint8_t)*who++;
+    return c[(h ^ h >> 7) % 10];
+}
+static const char *hour_of(uint32_t when)
+{
+    static char s[12];
+    s[0] = 0;
+    if (when)
+        ksnprintf(s, sizeof s, "%d:%02d", (int)(NFClock24() ? when / 3600 % 24 : (when / 3600 + 11) % 12 + 1), (int)(when / 60 % 60));
+    return s;
+}
+/* One thing said, its last line at y; the y for the one before it. */
+static int draw_saying(int x, int y, int w, int top, const char *who, const char *text, uint32_t when, int kind)
+{
+    char lines[MOST_LINES][160];
+    int name = 96;
+    if (kind == 2) {                            /* came, went */
+        cv_font(kFontSans, 10, 0);
+        words(x + 40 + 8, y, w - 60, who, 0x9090a0);
+        char u[SO_NAME + 2];
+        ksnprintf(u, sizeof u, "%s", who);
+        int nx = who[0] ? cv_width(u) + 5 : 0;
+        words(x + 48 + nx, y, w - 60 - nx, text, 0x9090a0);
+        return y - 16;
+    }
+    cv_font(kFontSans, 12, 0);
+    int n = broken(text, w - name - 56, lines);
+    if (kind == 3)
+        cv_rect(x, y - 13 - (n - 1) * 17, w, n * 17 + 1, 0xfff4c8);
+    for (int k = n - 1; k >= 0 && y > top; k--, y -= 17) {
+        cv_text(x + 46 + name, y, lines[k], INK);
+        if (k)
+            continue;
+        cv_font(kFontSans, 10, 0);
+        right(x + 36, y, hour_of(when), 0x9090a0);
+        cv_font(kFontSans, 12, bold);
+        words(x + 44, y, name - 6, who, kind == 1 ? 0x3c3ca0 : colour_of(who));
+        cv_font(kFontSans, 12, 0);
+    }
+    return y - 3;
+}
+static void lamp(int x, int y, int state)       /* here, away, gone */
+{
+    uint32_t c = state == 2 ? 0x30b050 : state ? 0xf0b030 : 0xb8b8c4;
+    cv_disc(x, y, 4, 0x6a6a74, 0x6a6a74);
+    cv_disc(x, y, 3, cv_mix(0xffffff, c, 150), c);
+}
+
+/* ---- people: friends, those spoken with, those not heard ---- */
+enum { P_HEAD, P_FRIEND, P_TALK, P_HUSHED };
 static char talk_to[SO_NAME];
-static char people[60][SO_NAME];
-static int npeople;
-static void find_people(void)                   /* the latest first */
+static struct { int kind; const char *name; } people[SO_FRIENDS + 120];
+static int npeople, plist_top, talk_top;
+static void person_add(int kind, const char *name)
+{
+    if (npeople < (int)ARRAY_SIZE(people))
+        people[npeople].kind = kind, people[npeople++].name = name;
+}
+static void find_people(void)
 {
     npeople = 0;
-    if (talk_to[0])
-        memcpy(people[npeople++], talk_to, SO_NAME);
-    for (int i = so_nwords - 1; i >= 0; i--) {
-        bool there = false;
-        for (int k = 0; k < npeople; k++)
-            there |= !strcmp(people[k], so_words_kept[i].who);
-        if (!there && npeople < 60)
-            memcpy(people[npeople++], so_words_kept[i].who, SO_NAME);
+    if (so_nfriends)
+        person_add(P_HEAD, "Friends");
+    for (int st = 2; st >= 0; st--)             /* those who are here first */
+        for (int i = 0; i < so_nfriends; i++)
+            if (friends[i].state == st)
+                person_add(P_FRIEND, friends[i].name);
+    int head = npeople;
+    person_add(P_HEAD, "Spoken with");
+    if (talk_to[0] && !friend_of(talk_to) && !so_ignored(talk_to))
+        person_add(P_TALK, talk_to);
+    for (int i = so_nwords - 1; i >= 0; i--) {  /* the latest first */
+        const char *who = so_words_kept[i].who;
+        bool there = friend_of(who) || so_ignored(who);
+        for (int k = head; k < npeople; k++)
+            there |= !strcmp(people[k].name, who);
+        if (!there && npeople < head + 60)
+            person_add(P_TALK, who);
     }
+    if (npeople == head + 1)
+        npeople = head;
+    if (so_nignore)
+        person_add(P_HEAD, "Not heard");
+    for (int i = 0; i < so_nignore; i++)
+        person_add(P_HUSHED, so_ignore[i]);
 }
 #define TALK_H (H - FOOT - 40 - TOP - 8)
+static void pane(int x, int w)
+{
+    cv_rect(x, TOP + 8, w, TALK_H, 0x6a6a74);
+    cv_rect(x + 1, TOP + 9, w - 2, TALK_H - 2, 0xffffff);
+}
 static void draw_words(void)
 {
-    cv_rect(12, TOP + 8, 170, TALK_H, 0x6a6a74);
-    cv_rect(13, TOP + 9, 168, TALK_H - 2, 0xffffff);
-    cv_rect(190, TOP + 8, W - 202, TALK_H, 0x6a6a74);
-    cv_rect(191, TOP + 9, W - 204, TALK_H - 2, 0xffffff);
+    char s[200];
+    int rows = (TALK_H - 4) / LINE;
+    pane(12, 170);
+    pane(190, W - 202);
     find_people();
-    cv_font(kFontSans, 12, 0);
-    for (int i = 0; i < npeople && i < (TALK_H - 4) / LINE; i++) {
-        bool on = !strcmp(people[i], talk_to);
-        if (on)
-            cv_rect(13, TOP + 10 + i * LINE, 168, LINE, 0xd8dcf8);
-        words(22, TOP + 24 + i * LINE, 150, people[i], INK);
+    plist_top = MAX(MIN(plist_top, npeople - rows), 0);
+    for (int r = 0; r < rows && plist_top + r < npeople; r++) {
+        int i = plist_top + r, y = TOP + 10 + r * LINE;
+        if (people[i].kind == P_HEAD) {
+            cv_rect(13, y, 168, LINE, 0xe6e6ee);
+            cv_font(kFontSans, 10, bold);
+            cv_text(20, y + 13, people[i].name, SOFT);
+            continue;
+        }
+        if (!strcmp(people[i].name, talk_to))
+            cv_rect(13, y, 168, LINE, 0xd8dcf8);
+        const struct person *f = friend_of(people[i].name);
+        if (f)
+            lamp(24, y + 9, f->state);
+        cv_font(kFontSans, 12, 0);
+        words(f ? 36 : 22, y + 14, f ? 138 : 152, people[i].name, people[i].kind == P_HUSHED || (f && !f->state) ? SOFT : INK);
     }
+    cv_font(kFontSans, 12, 0);
     if (!npeople)
         cv_text(22, TOP + 28, "Nobody yet", SOFT);
     if (!talk_to[0]) {
-        cv_text(206, TOP + 32, "Choose somebody's file and then Say Something in the Item menu, or wait to be spoken to.", SOFT);
-        cv_text(206, TOP + 52, "What is said here goes through the server as it is: it is not secret.", SOFT);
+        cv_text(206, TOP + 32, "Choose somebody's file, then Say Something, or wait to be spoken to.", SOFT);
+        cv_text(206, TOP + 52, "Add somebody as a friend, and you are told when they come in.", SOFT);
+        cv_text(206, TOP + 72, "What is said here goes through the server as it is: it is not secret.", SOFT);
         return;
     }
-    int y = TOP + TALK_H - 6;                   /* from the last, upwards */
-    for (int i = so_nwords - 1; i >= 0 && y > TOP + 26; i--) {
-        const struct word *w = &so_words_kept[i];
-        if (strcmp(w->who, talk_to))
-            continue;
-        char t[420], lines[8][160];
-        int n = utf8_to_macroman(w->text, t, sizeof t - 1), nl = 0, a = 0;
-        t[MIN(MAX(n, 0), (int)sizeof t - 1)] = 0;
+    const struct person *f = friend_of(talk_to);    /* who they are */
+    cv_rect(191, TOP + 9, W - 204, 34, 0xeeeef6);
+    cv_rect(191, TOP + 43, W - 204, 1, 0xc4c4d0);
+    if (f)
+        lamp(206, TOP + 26, f->state);
+    cv_font(kFontSans, 14, bold);
+    words(f ? 218 : 202, TOP + (f && f->files ? 24 : 31), W - (f ? 556 : 540), talk_to, INK);
+    cv_font(kFontSans, 10, 0);
+    if (f && f->files) {
+        ksnprintf(s, sizeof s, "%s; shares %d files, %s a second", f->state == 2 ? "here" : f->state ? "away" : "not here", f->files, amount(f->speed));
+        words(218, TOP + 38, W - 556, s, SOFT);
+    }
+    int top = TOP + 46;
+    if (so_info.state && !strcmp(so_info.who, talk_to)) {       /* what they say of themselves */
+        char lines[MOST_LINES][160];
         cv_font(kFontSans, 12, 0);
-        n = (int)strlen(t);
-        while (a < n && nl < 8) {               /* broken where it fits */
-            int e = a, gap = a;
-            while (e < n && e - a < 158 && TextWidth(t, (int16_t)a, (int16_t)(e - a + 1)) < W - 330) {
-                if (t[e] == ' ')
-                    gap = e;
-                e++;
-            }
-            if (e < n && gap > a)
-                e = gap;
-            e = MAX(e, a + 1);
-            memcpy(lines[nl], t + a, (size_t)(e - a));
-            lines[nl++][e - a] = 0;
-            a = e + (t[e] == ' ');
+        int n = so_info.state == 2 ? MIN(broken(so_info.text, W - 240, lines), 4) : 0, h = 26 + n * 16;
+        cv_rect(191, top - 2, W - 204, h, 0xfffbe8);
+        cv_rect(191, top - 2 + h, W - 204, 1, 0xdcd4a8);
+        for (int k = 0; k < n; k++)
+            cv_text(206, top + 14 + k * 16, lines[k], INK);
+        cv_font(kFontSans, 10, 0);
+        if (so_info.state == 2)
+            ksnprintf(s, sizeof s, "Gives to %d at once; %d waiting%s", so_info.slots, so_info.queue, so_info.open ? "; there is room now" : "");
+        else
+            ksnprintf(s, sizeof s, so_info.state == 1 ? "Asking them..." : "They can't be reached just now, or they won't say.");
+        cv_text(206, top + 15 + n * 16, s, SOFT);
+        top += h;
+    }
+    int y = TOP + TALK_H - 6, skip = talk_top, n = 0;           /* from the last, upwards */
+    for (int i = so_nwords - 1; i >= 0; i--)
+        n += !strcmp(so_words_kept[i].who, talk_to);
+    skip = talk_top = MIN(talk_top, MAX(n - 1, 0));
+    for (int i = so_nwords - 1; i >= 0 && y > top + 12; i--) {
+        const struct word *w = &so_words_kept[i];
+        if (strcmp(w->who, talk_to) || skip-- > 0)
+            continue;
+        y = draw_saying(196, y, W - 214, top + 12, w->ours ? "You" : w->who, w->text, 0, w->ours);
+    }
+}
+
+/* ---- rooms ---- */
+enum { CROWD_W = 156 };
+static int cur_r = -1, room_top, crowd_top, listed_top;
+static char room_who[SO_NAME];                  /* the one chosen among those there */
+static bool room_pick;                          /* the name was clicked, not typed: the list isn't sifted by it */
+static struct room *cur_room(void) { return cur_r >= 0 && cur_r < so_nrooms ? &rooms[cur_r] : NULL; }
+static void ask_rooms(void)
+{
+    struct wr w = msg_begin(64, false);
+    if (so_state == SO_ON)
+        msg_send(&srv, &w);
+}
+static int room_at(int n)                       /* the n-th there is, of those that have what is typed */
+{
+    int k = (int)strlen(f_room);
+    if (n < 0)
+        return -1;
+    for (int i = 0; i < so_nlisted; i++) {
+        bool ok = room_pick || !k;
+        for (const char *p = so_listed[i].name; !ok && *p; p++) {
+            int j = 0;
+            while (j < k && low((uint8_t)p[j]) == low((uint8_t)f_room[j]))
+                j++;
+            ok = j == k;
         }
-        for (int k = nl - 1; k >= 0 && y > TOP + 26; k--) {
-            cv_text(310, y, lines[k], INK);
-            if (!k) {
-                cv_font(kFontSans, 12, bold);
-                words(202, y, 100, w->ours ? "You" : w->who, w->ours ? 0x3c3ca0 : 0x8a4a10);
-                cv_font(kFontSans, 12, 0);
-            }
-            y -= 17;
+        if (ok && n-- == 0)
+            return i;
+    }
+    return -1;
+}
+static void draw_rooms(void)
+{
+    char s[100];
+    struct room *r = cur_room();
+    int rows = (TALK_H - 4) / LINE;
+    pane(12, 170);
+    for (int i = -1; i < so_nrooms; i++) {
+        int y = TOP + 10 + (i + 1) * LINE;
+        if (i == (r ? cur_r : -1))
+            cv_rect(13, y, 168, LINE, 0xd8dcf8);
+        cv_font(kFontSans, 12, i < 0 || rooms[i].unread ? bold : 0);
+        words(22, y + 14, 116, i < 0 ? "All rooms" : rooms[i].name, i < 0 || rooms[i].in ? INK : SOFT);
+        if (i >= 0 && rooms[i].unread) {
+            ksnprintf(s, sizeof s, "%d", MIN(rooms[i].unread, 999));
+            cv_font(kFontSans, 10, bold);
+            int w = cv_width(s) + 12;
+            uint32_t c = rooms[i].called ? 0xd84828 : 0x6a78d0;
+            cv_box(176 - w, y + 3, w, 14, 7, c, c);
+            cv_text(182 - w, y + 14, s, 0xffffff);
         }
-        y -= 3;
+    }
+    if (!r) {                                   /* what rooms there are */
+        pane(190, W - 202);
+        cv_rect(191, TOP + 9, W - 204, LINE + 1, 0xe6e6ee);
+        cv_font(kFontSans, 10, bold);
+        cv_text(206, TOP + 23, "Room", SOFT);
+        right(W - 34, TOP + 23, "People in it", SOFT);
+        cv_font(kFontSans, 12, 0);
+        if (!so_nlisted)
+            cv_text(206, TOP + 50, so_state == SO_ON ? "Asking which rooms there are..." : "Sign in to see which rooms there are.", SOFT);
+        int all = 0;
+        while (room_at(all) >= 0 && all <= listed_top + rows)
+            all++;
+        listed_top = MAX(MIN(listed_top, all - rows + 2), 0);
+        for (int k = 0; k < rows - 1; k++) {
+            int i = room_at(listed_top + k), y = TOP + 10 + (k + 1) * LINE;
+            if (i < 0) {
+                if (so_nlisted && !k)
+                    cv_text(206, y + 14, "There is no room of that name. Go In makes one.", SOFT);
+                break;
+            }
+            bool on = !strcmp(so_listed[i].name, f_room);
+            cv_rect(191, y, W - 204, LINE, on ? 0xd8dcf8 : k & 1 ? 0xf5f5fa : 0xffffff);
+            words(206, y + 14, W - 340, so_listed[i].name, INK);
+            ksnprintf(s, sizeof s, "%d", so_listed[i].people);
+            right(W - 34, y + 14, s, SOFT);
+        }
+        return;
+    }
+    r->unread = r->called = 0;
+    pane(190, W - 202 - CROWD_W - 6);
+    pane(W - 12 - CROWD_W, CROWD_W);
+    int y = TOP + TALK_H - 6, x = 196, w = W - 214 - CROWD_W - 6;
+    int kept = (int)MIN(r->total, SO_SAID);
+    room_top = MIN(room_top, MAX(kept - 1, 0));
+    if (!r->in && !kept) {
+        cv_font(kFontSans, 12, 0);
+        cv_text(206, TOP + 32, so_state == SO_ON ? "Going in..." : "You go in when you are signed in.", SOFT);
+    }
+    for (int k = room_top; k < kept && y > TOP + 22; k++) {
+        const struct saying *a = &r->say[(r->total - 1 - (uint32_t)k) % SO_SAID];
+        y = draw_saying(x, y, w, TOP + 20, a->who, a->text, a->when, a->kind);
+    }
+    if (room_top) {
+        cv_box(x + w / 2 - 80, TOP + TALK_H - 20, 160, 20, 9, 0x5a62b0, 0x444c98);
+        cv_font(kFontSans, 10, bold);
+        cv_centre(x + w / 2, TOP + TALK_H - 6, "Scroll down for the latest", 0xffffff);
+    }
+    x = W - 11 - CROWD_W;
+    cv_rect(x, TOP + 9, CROWD_W - 2, LINE + 1, 0xe6e6ee);
+    cv_font(kFontSans, 10, bold);
+    ksnprintf(s, sizeof s, r->people == 1 ? "1 person" : "%d people", r->people);
+    cv_text(x + 10, TOP + 23, s, SOFT);
+    crowd_top = MAX(MIN(crowd_top, r->people - rows + 1), 0);
+    for (int k = 0; k < rows - 1 && crowd_top + k < r->people; k++) {
+        const struct person *p = &r->crowd[crowd_top + k];
+        int py = TOP + 10 + (k + 1) * LINE;
+        if (!strcmp(p->name, room_who))
+            cv_rect(x, py, CROWD_W - 2, LINE, 0xd8dcf8);
+        lamp(x + 11, py + 9, p->state);
+        cv_font(kFontSans, 12, friend_of(p->name) ? bold : 0);
+        words(x + 22, py + 14, CROWD_W - 30, p->name, so_ignored(p->name) ? 0x9a9aa8 : p->state == 2 ? INK : SOFT);
     }
 }
 
@@ -560,13 +874,15 @@ static void draw_share(void)
     cv_text(20, y, "What you let others fetch", INK);
     cv_font(kFontSans, 12, 0);
     cv_text(20, y + 20, "Nothing, unless you tick a box here. Only what is in those folders can ever be seen or fetched; the rest of the card can't.", SOFT);
-    cv_text(20, y + 38, "Most people here share something, and some won't give to those who don't. Share only what you may: your own music, say.", SOFT);
+    cv_text(20, y + 38, "Most people here share something, and some won't give to those who don't. Your friends go first. Share only what you may.", SOFT);
     if (nshares)
         ksnprintf(s, sizeof s, "%d file%s in %d folder%s can be fetched by others. %s given since Flipside was opened.", nshares, nshares == 1 ? "" : "s", so_share_dirs, so_share_dirs == 1 ? "" : "s", amount(so_given_all));
     else
         ksnprintf(s, sizeof s, "%s", prefs.share || prefs.sharemusic ? "There is nothing in there yet. Put something in, then click Look Again." : "Nothing is shared.");
     cv_text(20, TOP + 142, s, nshares ? 0x2c7c44 : INK);
-    int top = TOP + 156, h = H - FOOT - 40 - top, n = 0;
+    cv_text(20, TOP + 172, "Of yourself you say", SOFT);
+    app_field_draw(&about_field, 146, TOP + 155, W - 162, 24, active == &about_field && !signing);
+    int top = TOP + 190, h = H - FOOT - 40 - top, n = 0;
     frame(top, h);
     cv_rect(13, top + 1, W - 26, 19, 0xe6e6ee);
     cv_font(kFontSans, 10, bold);
@@ -632,17 +948,14 @@ static void draw_sign(void)
 }
 static void show_buttons(void)                  /* those of the open tab; the sheet's */
 {
-    static const char *const names[TABS] = { "Search", "Downloads", "Their Things", "Words", "Sharing" };
     app_nbuttons = 0;
     int y = H - FOOT - 32;
-    for (int i = 0; i < TABS; i++)
-        app_add_button(B_TAB + i, B_RADIO, 14 + i * 110, 14, 104, 20, i == TAB_WORDS && news ? "Words (new)" : names[i]);
     app_add_button(B_SIGN, B_PUSH, W - 96, 11, 84, 26, so_wanted ? "Sign Out" : "Sign In...");
     if (tab == TAB_SEARCH) {
         app_add_button(B_SEARCH, B_PUSH, W - 96, TOP + 10, 84, 26, "Search");
         app_add_button(B_MUSIC, B_CHECK, 14, TOP + 46, 110, 20, "Only music");
         app_add_button(B_GOOD, B_CHECK, 134, TOP + 46, 150, 20, "256 kbit/s or better");
-        app_add_button(B_BEST, B_CHECK, 304, TOP + 46, 110, 20, "Only lossless");
+        app_add_button(B_BEST, B_CHECK, 294, TOP + 46, 110, 20, "Only lossless");
     }
     if (tab == TAB_SHELF)
         app_add_button(B_BROWSE, B_PUSH, 280, TOP + 10, 84, 26, "Look");
@@ -651,16 +964,32 @@ static void show_buttons(void)                  /* those of the open tab; the sh
         app_add_button(B_FOLDER, B_PUSH, 104, y, 130, 26, "Fetch the Folder");
         if (tab == TAB_SEARCH)
             app_add_button(B_THEIRS, B_PUSH, 242, y, 150, 26, "See What They Have");
+        app_add_button(B_SPEAK, B_PUSH, tab == TAB_SEARCH ? 400 : 242, y, 120, 26, "Say Something");
+        if (tab == TAB_SEARCH && so_hunts)
+            app_add_button(B_WISH, B_CHECK, W - 226, y + 3, 210, 20, "A wish: keep on asking for it");
     }
     if (tab == TAB_GETS) {
         app_add_button(B_PAUSE, B_PUSH, 12, y, 84, 26, "Pause");
         app_add_button(B_REMOVE, B_PUSH, 104, y, 84, 26, "Remove");
         app_add_button(B_REVEAL, B_PUSH, 196, y, 120, 26, "Show Its Folder");
-        app_add_button(B_CLEAR, B_PUSH, 324, y, 150, 26, "Clear Those Done");
+        app_add_button(B_OPEN, B_PUSH, 324, y, 84, 26, "Open");
+        app_add_button(B_CLEAR, B_PUSH, W - 162, y, 150, 26, "Clear Those Done");
     }
     if (tab == TAB_WORDS) {
         app_add_button(B_SEND, B_PUSH, W - 96, y, 84, 26, "Say");
-        app_add_button(B_HUSH, B_PUSH, 12, y, 150, 26, "Don't Hear Them");
+        app_add_button(B_HUSH, B_PUSH, 12, y, 170, 26, so_ignored(talk_to) ? "Hear Them Again" : "Don't Hear Them");
+        if (talk_to[0]) {
+            app_add_button(B_ABOUT, B_PUSH, W - 100, TOP + 14, 82, 24, "About");
+            app_add_button(B_THEIRS, B_PUSH, W - 212, TOP + 14, 106, 24, "Their Things");
+            app_add_button(B_FRIEND, B_PUSH, W - 330, TOP + 14, 112, 24, friend_of(talk_to) ? "Not a Friend" : "Add as Friend");
+        }
+    }
+    if (tab == TAB_ROOMS && cur_room()) {
+        app_add_button(B_SEND, B_PUSH, W - 96, y, 84, 26, "Say");
+        app_add_button(B_LEAVE, B_PUSH, 12, y, 170, 26, "Leave the Room");
+    } else if (tab == TAB_ROOMS) {
+        app_add_button(B_ENTER, B_PUSH, W - 96, y, 84, 26, "Go In");
+        app_add_button(B_ASKROOMS, B_PUSH, 12, y, 170, 26, "Ask Again");
     }
     if (tab == TAB_SHARE) {
         app_add_button(B_SHARE, B_CHECK, 20, TOP + 76, 460, 20, "Share the folder \"Shared for Soulseek\" on the card");
@@ -676,6 +1005,50 @@ static void show_buttons(void)                  /* those of the open tab; the sh
         app_add_button(B_CANCEL, B_PUSH, SX + SW - 194, SY + SH - 42, 84, 26, "Not Now");
     }
 }
+/* The tabs, as those of folders in a drawer; a dot says that something is new. */
+#define TAB_W ((MIN(W, 960) - 116) / TABS)
+static void draw_tabs(void)
+{
+    static const char *const names[TABS] = { "Search", "Downloads", "Their Things", "People", "Rooms", "Sharing" };
+    int called = 0, unread = 0;
+    for (int i = 0; i < so_nrooms; i++)
+        called += rooms[i].called, unread += rooms[i].unread;
+    for (int i = 0; i < TABS; i++) {
+        int x = 10 + i * TAB_W, w = TAB_W - 4;
+        bool on = tab == i;
+        cv_box(x, on ? 9 : 12, w, 50, 7, 0x8a8a98, 0x8a8a98);
+        cv_box(x + 1, on ? 10 : 13, w - 2, 50, 6, on ? 0xffffff : 0xd4d4de, on ? 0xe0e0e8 : 0xb4b4c0);
+        cv_font(kFontSans, 12, on ? bold : 0);
+        cv_centre(x + w / 2, 31, names[i], on ? INK : 0x3c3c48);
+        uint32_t c = i == TAB_WORDS && news ? 0xe05030 : i == TAB_SEARCH && wished ? 0x40a060 : i == TAB_ROOMS && called ? 0xe05030 : i == TAB_ROOMS && unread ? 0x6a78d8 : 0;
+        if (c && !on)
+            cv_disc(x + w - 9, 21, 4, cv_mix(0xffffff, c, 170), c);
+    }
+}
+/* The searches under the question: each can be gone back to, and closed. */
+static int chip_x[SO_HUNTS + 1];
+static void draw_chips(void)
+{
+    int w = MIN((W - 24) / so_hunts, 190), x = 14, y = TOP + 72;
+    for (int i = 0; i < so_hunts; i++, x += w) {
+        const struct hunt *h = &hunts[i];
+        bool on = i == so_at;
+        char n[16];
+        chip_x[i] = x;
+        cv_box(x, y, w - 6, 21, 10, on ? 0x5a62b0 : 0x9a9aa8, on ? 0x5a62b0 : 0x9a9aa8);
+        cv_box(x + 1, y + 1, w - 8, 19, 9, on ? 0xe8eaff : 0xf6f6fa, on ? 0xc8cef4 : 0xe0e0e8);
+        if (h->wish)
+            for (int k = 0; k < 7; k++)         /* a star, small */
+                cv_rect(x + 13 - (k < 4 ? k : 6 - k), y + 7 + k, 1 + 2 * (k < 4 ? k : 6 - k), 1, 0xd09010);
+        cv_font(kFontSans, 10, 0);
+        ksnprintf(n, sizeof n, h->fresh && !on ? "+%d" : "%d", h->fresh && !on ? h->fresh : h->l.n);
+        right(x + w - 25, y + 14, n, h->fresh && !on ? 0x2c7c44 : SOFT);
+        words(x + (h->wish ? 21 : 10), y + 14, w - 40 - cv_width(n) - (h->wish ? 16 : 5), h->words, INK);
+        cv_stroke(x + w - 20, y + 7, x + w - 14, y + 13, 24, SOFT);
+        cv_stroke(x + w - 14, y + 7, x + w - 20, y + 13, 24, SOFT);
+    }
+    chip_x[so_hunts] = x;
+}
 static const char *state_text(void)
 {
     static char s[200];
@@ -683,7 +1056,7 @@ static const char *state_text(void)
     if (!online)
         return "There is no network. See the Network control panel.";
     if (so_state == SO_ON)
-        ksnprintf(s, sizeof s, "Signed in as %s", so_me);
+        ksnprintf(s, sizeof s, so_away ? "Signed in as %s, and away" : "Signed in as %s", so_me);
     else if (so_state == SO_WAITING)
         ksnprintf(s, sizeof s, "%s. It will be tried again in %s.", so_why[0] ? so_why : "Not connected", while_of((int32_t)(so_again - so_now) / 60));
     else
@@ -699,8 +1072,9 @@ static void draw(void)
     cv_rect(0, 0, W, 1, 0xffffff);
     cv_rect(0, TOP - 1, W, 1, 0xb4b4c0);
     cv_rect(0, TOP, W, 1, 0xf4f4f8);
-    for (int i = 0; i < TABS; i++)
-        app_button(B_TAB + i)->on = tab == i;
+    draw_tabs();
+    cv_rect(10 + tab * TAB_W + 1, TOP - 1, TAB_W - 6, 2, 0xe0e0e8);
+    cv_rect(0, TOP + 1, W, H - TOP - 1, 0xdedee6);
     struct view *v = view();
     bool some = v->cur >= 0 && v->cur < v->l->n;
     cv_font(kFontSans, 12, 0);
@@ -710,13 +1084,24 @@ static void draw(void)
         app_button(B_GOOD)->on = prefs.quality == 1;
         app_button(B_BEST)->on = prefs.quality == 2;
         app_button(B_SEARCH)->off = so_state != SO_ON;
-        draw_view(v, so_search_token ? "Nothing yet" : "What would you like to hear?",
-                  so_search_token ? so_hits.n ? "There are answers, but not of the kind ticked above." : "Answers come in for a minute or so. Fewer words find more." : "Type a singer, a song or a record. A word with - before it leaves things out: beatles -live");
+        const struct hunt *h = &hunts[so_at];
+        if (so_hunts) {
+            draw_chips();
+            hunts[so_at].fresh = 0;
+            app_button(B_WISH)->on = h->wish;
+        }
+        wished = false;
         cv_font(kFontSans, 12, 0);
-        if (so_hits.n) {
-            ksnprintf(s, sizeof s, "%d file%s from %d %s", so_hits.n, so_hits.n == 1 ? "" : "s", so_answers, so_answers == 1 ? "person" : "people");
-            if (v->n != so_hits.n)
-                ksnprintf(s, sizeof s, "%d of %d files, from %d people", v->n, so_hits.n, so_answers);
+        cv_text(410, TOP + 60, "With", SOFT);
+        app_field_draw(&only, 442, TOP + 45, MIN(W - 640, 220), 22, active == &only && !signing);
+        draw_view(v, !so_hunts ? "What would you like to hear?" : h->wish && !h->l.n ? "Nobody has it yet" : "Nothing yet",
+                  !so_hunts ? "Type a singer, a song or a record. A word with - before it leaves things out: beatles -live" : h->l.n ? "There are answers, but not of the kind chosen above." :
+                  h->wish ? "It is asked for again every few minutes, for as long as you are signed in." : "Answers come in for a minute or so. Fewer words find more.");
+        cv_font(kFontSans, 12, 0);
+        if (h->l.n) {
+            ksnprintf(s, sizeof s, "%d file%s from %d %s", h->l.n, h->l.n == 1 ? "" : "s", h->answers, h->answers == 1 ? "person" : "people");
+            if (v->n != h->l.n)
+                ksnprintf(s, sizeof s, "%d of %d, from %d", v->n, h->l.n, h->answers);
             right(W - 16, TOP + 60, s, SOFT);
         }
     } else if (tab == TAB_SHELF) {
@@ -734,6 +1119,7 @@ static void draw(void)
         app_button(B_PAUSE)->label = on && gets[gcur].state == G_PAUSED ? "Resume" : on && gets[gcur].state == G_FAILED ? "Try Again" : "Pause";
         app_button(B_REMOVE)->off = !on;
         app_button(B_REVEAL)->off = !on || !gets[gcur].made;
+        app_button(B_OPEN)->off = !on || gets[gcur].state != G_DONE || gets[gcur].odd;
         draw_gets();
     } else if (tab == TAB_WORDS) {
         draw_words();
@@ -741,6 +1127,20 @@ static void draw(void)
         app_field_draw(&say_field, 190, y + 1, W - 296, 24, active == &say_field && !signing);
         app_button(B_SEND)->off = so_state != SO_ON || !talk_to[0];
         app_button(B_HUSH)->off = !talk_to[0];
+        if (talk_to[0])
+            app_button(B_ABOUT)->off = app_button(B_THEIRS)->off = so_state != SO_ON;
+    } else if (tab == TAB_ROOMS) {
+        draw_rooms();
+        cv_font(kFontSans, 12, 0);
+        if (cur_room()) {
+            app_field_draw(&say_field, 190, y + 1, W - 296, 24, active == &say_field && !signing);
+            app_button(B_SEND)->off = so_state != SO_ON || !cur_room()->in;
+        } else {
+            cv_text(192, y + 17, "Room", SOFT);
+            app_field_draw(&room_field, 232, y + 1, W - 338, 24, active == &room_field && !signing);
+            app_button(B_ENTER)->off = !f_room[0];
+            app_button(B_ASKROOMS)->off = so_state != SO_ON;
+        }
     } else {
         app_button(B_SHARE)->on = prefs.share;
         app_button(B_SHAREMUSIC)->on = prefs.sharemusic;
@@ -752,6 +1152,7 @@ static void draw(void)
         app_button(B_FETCH)->off = app_button(B_FOLDER)->off = !some;
         if (tab == TAB_SEARCH)
             app_button(B_THEIRS)->off = !some || so_state != SO_ON;
+        app_button(B_SPEAK)->off = !some;
     }
     cv_font(kFontSans, 10, 0);
     int rd = 0, ru = 0;
@@ -798,9 +1199,11 @@ static void to_utf8(const char *s, char *out, int cap)          /* what was type
 static void open_tab(int t)
 {
     tab = t;
-    active = t == TAB_SEARCH ? &search : t == TAB_SHELF ? &user_field : t == TAB_WORDS ? &say_field : NULL;
+    active = t == TAB_SEARCH ? &search : t == TAB_SHELF ? &user_field : t == TAB_WORDS || (t == TAB_ROOMS && cur_room()) ? &say_field : t == TAB_ROOMS ? &room_field : t == TAB_SHARE ? &about_field : NULL;
     if (t == TAB_WORDS)
         news = false;
+    if (t == TAB_ROOMS && !cur_room() && !so_nlisted)
+        ask_rooms();
     app_dirty = true;
 }
 static void begin_sign(void)
@@ -860,11 +1263,8 @@ static void start_search(void)
         return;
     }
     to_utf8(f_words, q, sizeof q);
-    if (so_search(q, NULL)) {
-        hits.cur = -1;
-        hits.top = 0;
-        hits.stale = true;
-    }
+    if (!so_search(q) && q[0] && so_hunts == SO_HUNTS)
+        say("There is no room for another search: all of them are wishes. Close one of those first.");
 }
 static const char *cur_who(void)                /* whose the chosen thing is, or NULL */
 {
@@ -873,6 +1273,8 @@ static const char *cur_who(void)                /* whose the chosen thing is, or
         return gcur >= 0 && gets[gcur].state ? gets[gcur].user : NULL;
     if (tab == TAB_WORDS)
         return talk_to[0] ? talk_to : NULL;
+    if (tab == TAB_ROOMS)
+        return cur_room() && room_who[0] ? room_who : NULL;
     if (tab == TAB_SHARE || v->cur < 0 || v->cur >= v->l->n)
         return NULL;
     return tab == TAB_SHELF ? so_shelf_of : said(v->l, v->l->f[v->cur].who);
@@ -925,16 +1327,62 @@ static void speak_to(const char *who)
 {
     if (!who)
         return;
-    ksnprintf(talk_to, sizeof talk_to, "%s", who);
+    if (who != talk_to)
+        ksnprintf(talk_to, sizeof talk_to, "%s", who);
+    talk_top = 0;
     open_tab(TAB_WORDS);
 }
 static void hush(const char *who)
 {
     if (!who)
         return;
-    so_hush(who);
+    if (so_ignored(who)) {
+        for (int i = 0; i < so_nignore; i++)
+            if (!strcmp(so_ignore[i], who)) {
+                memmove(so_ignore[i], so_ignore[i + 1], (size_t)(--so_nignore - i) * SO_NAME);
+                break;
+            }
+        say("They are heard again.");
+    } else {
+        so_befriend(who, false);
+        so_hush(who);
+        say("They aren't heard any more, and can't fetch anything of yours.");
+    }
     save_prefs();
-    say("They aren't heard any more, and can't fetch anything of yours.");
+}
+static void befriend(const char *who)
+{
+    if (!who)
+        return;
+    bool on = !friend_of(who);
+    if (!so_befriend(who, on))
+        say("There is no room for another friend.");
+    else
+        say(on ? "You will be told when they are here, and they go first when they fetch from you." : "They aren't on the list of friends any more.");
+}
+static void about_them(const char *who)
+{
+    if (!who)
+        return;
+    char w[SO_NAME];                            /* it may be the place that is written to */
+    ksnprintf(w, sizeof w, "%s", who);
+    speak_to(w);
+    if (!so_who(w))
+        say("They can't be asked just now.");
+}
+static void enter_room(const char *name)
+{
+    if (!room_of(name) && so_nrooms == SO_ROOMS)
+        say("Eight rooms at once are the most. Leave one first.");
+    else if (!so_enter(name))
+        say("A room's name is of plain letters and numbers, 24 at the most.");
+    else {
+        cur_r = (int)(room_of(name) - rooms);
+        room_top = crowd_top = 0;
+        room_who[0] = 0;
+        open_tab(TAB_ROOMS);
+        folk_dirty = true;
+    }
 }
 static void reveal(const char *path)            /* the folder it is in */
 {
@@ -946,6 +1394,12 @@ static void reveal(const char *path)            /* the folder it is in */
         n--;
     p[n - 1] = 0;
     if (NFPathToSpec(p, &spec) == noErr)
+        NFOpenInFinder(&spec);
+}
+static void open_got(int i)                     /* a song in the Jukebox, a picture in the Lightbox */
+{
+    FSSpec spec;
+    if (i >= 0 && gets[i].state == G_DONE && !gets[i].odd && NFPathToSpec(gets[i].local, &spec) == noErr)
         NFOpenInFinder(&spec);
 }
 static void clear_done(void)
@@ -996,23 +1450,59 @@ static void button(int id)
     case B_SHAREMUSIC: prefs.sharemusic = !prefs.sharemusic; share_all(); save_prefs(); break;
     case B_LOOK: share_all(); break;
     case B_OPENSHARE: reveal(SHAREDIR "/x"); break;
-    case B_HUSH: hush(cur_who()); talk_to[0] = 0; break;
+    case B_HUSH: hush(cur_who()); break;
+    case B_FRIEND: befriend(cur_who()); break;
+    case B_ABOUT: about_them(cur_who()); break;
+    case B_SPEAK: speak_to(cur_who()); break;
+    case B_OPEN: open_got(gcur); break;
+    case B_WISH: hunts[so_at].wish = so_hunts && !hunts[so_at].wish; folk_dirty = true; break;
+    case B_ENTER: { char r[SO_ROOM]; memcpy(r, f_room, sizeof r); enter_room(r); break; }
+    case B_LEAVE: so_leave(cur_r); cur_r = -1; open_tab(TAB_ROOMS); break;
+    case B_ASKROOMS: ask_rooms(); break;
     case B_SEND: {
         char t[800];
         to_utf8(f_say, t, sizeof t);
-        if (talk_to[0] && so_tell(talk_to, t)) {
+        if (tab == TAB_ROOMS ? cur_room() && so_room_tell(cur_room(), t) : talk_to[0] && so_tell(talk_to, t)) {
             f_say[0] = 0;
             say_field.caret = 0;
         }
         break;
     }
-    default:
-        if (id >= B_TAB && id < B_TAB + TABS)
-            open_tab(id - B_TAB);
     }
     app_dirty = true;
 }
+static void open_it(int id) { (void)id; open_got(gcur); }
 static bool in(int x, int y, int bx, int by, int bw, int bh) { return x >= bx && x < bx + bw && y >= by && y < by + bh; }
+static void press_rooms(int x, int y, int clicks)
+{
+    int row = (y - TOP - 10) / LINE;
+    if (y < TOP + 10 || y >= TOP + 8 + TALK_H)
+        return;
+    if (x < 182) {
+        cur_r = row > 0 && row <= so_nrooms ? row - 1 : row == 0 ? -1 : cur_r;
+        room_top = crowd_top = 0;
+        room_who[0] = 0;
+        open_tab(TAB_ROOMS);
+        if (cur_r < 0 && !so_nlisted)
+            ask_rooms();
+    } else if (!cur_room()) {
+        int i = room_at(listed_top + row - 1);
+        if (row > 0 && i >= 0) {
+            ksnprintf(f_room, sizeof f_room, "%s", so_listed[i].name);
+            room_field.caret = (int)strlen(f_room);
+            room_pick = true;
+            if (clicks == 2)
+                button(B_ENTER);
+        }
+    } else if (x >= W - 12 - CROWD_W) {
+        int i = crowd_top + row - 1;
+        if (row > 0 && i < cur_room()->people) {
+            ksnprintf(room_who, sizeof room_who, "%s", cur_room()->crowd[i].name);
+            if (clicks == 2 && strcmp(room_who, so_me))
+                speak_to(room_who);
+        }
+    }
+}
 static void press(int x, int y, int clicks, int mods)
 {
     (void)mods;
@@ -1024,6 +1514,26 @@ static void press(int x, int y, int clicks, int mods)
             active = &pass_field;
         return;
     }
+    if (y < TOP) {
+        if (x >= 10 && x < 10 + TABS * TAB_W)
+            open_tab((x - 10) / TAB_W);
+        return;
+    }
+    if (tab == TAB_SEARCH && so_hunts && y >= TOP + 72 && y < TOP + 94) {
+        for (int i = 0; i < so_hunts; i++)
+            if (x >= chip_x[i] && x < chip_x[i + 1] - 6) {
+                if (x >= chip_x[i + 1] - 24) {
+                    folk_dirty |= hunts[i].wish;
+                    hunt_drop(i);
+                } else {
+                    so_at = i;
+                }
+                break;
+            }
+        return;
+    }
+    if (tab == TAB_SEARCH)
+        active = in(x, y, 442, TOP + 45, MIN(W - 640, 220), 22) ? &only : in(x, y, 14, TOP + 11, W - 120, 24) ? &search : active;
     if (tab == TAB_SHELF && in(x, y, 36, TOP + 11, 236, 24))
         active = &user_field;
     else if (tab == TAB_SHELF && in(x, y, 50, TOP + 45, 222, 22))
@@ -1057,12 +1567,46 @@ static void press(int x, int y, int clicks, int mods)
         else if (i >= 0) {
             gcur = i;
             if (clicks == 2 && gets[i].state == G_DONE)
-                reveal(gets[i].local);
+                (gets[i].odd ? button : open_it)(B_REVEAL);
         }
     } else if (tab == TAB_WORDS && in(x, y, 12, TOP + 9, 170, TALK_H)) {
-        int i = (y - TOP - 10) / LINE;
-        if (i >= 0 && i < npeople)
-            memmove(talk_to, people[i], SO_NAME);
+        int i = plist_top + (y - TOP - 10) / LINE;
+        if (i >= 0 && i < npeople && people[i].kind != P_HEAD)
+            speak_to(people[i].name);
+    } else if (tab == TAB_ROOMS) {
+        press_rooms(x, y, clicks);
+    }
+}
+static void typed(void)                         /* what has been typed matters to what is shown */
+{
+    shelf.stale |= active == &filter;
+    hits.stale |= active == &only;
+    if (active == &room_field)
+        room_pick = false, listed_top = 0;
+    if (active == &about_field) {
+        to_utf8(f_about, so_about, sizeof so_about);
+        folk_dirty = true;
+    }
+}
+static void finish_name(void)                   /* Tab: somebody's name, begun */
+{
+    const struct room *r = cur_room();
+    int e = say_field.caret, a = e;
+    while (a && f_say[a - 1] != ' ')
+        a--;
+    for (int i = 0; e > a && i < r->people; i++) {
+        const char *n = r->crowd[i].name;
+        int k = 0;
+        while (k < e - a && low((uint8_t)n[k]) == low((uint8_t)f_say[a + k]))
+            k++;
+        if (k == e - a) {
+            for (n += k; *n; n++)
+                app_field_key(&say_field, (uint8_t)*n);
+            app_field_key(&say_field, a ? ' ' : ',');
+            if (!a)
+                app_field_key(&say_field, ' ');
+            break;
+        }
     }
 }
 static void key(int ch, int vk, int mods)
@@ -1086,8 +1630,10 @@ static void key(int ch, int vk, int mods)
             start_search();
         else if (tab == TAB_SHELF && active == &user_field)
             button(B_BROWSE);
-        else if (tab == TAB_WORDS)
+        else if (tab == TAB_WORDS || (tab == TAB_ROOMS && cur_room()))
             button(B_SEND);
+        else if (tab == TAB_ROOMS)
+            button(B_ENTER);
     } else if ((ch == 30 || ch == 31) && (tab == TAB_SEARCH || tab == TAB_SHELF) && v->n) {
         int r = -1;
         for (int i = 0; i < v->n; i++)
@@ -1110,12 +1656,20 @@ static void key(int ch, int vk, int mods)
         int d = ch == 12 ? 1 : -1;
         if (tab == TAB_GETS)
             gtop += d * (GROWS - 1);
+        else if (tab == TAB_WORDS)
+            talk_top = MAX(talk_top - d * 5, 0);
+        else if (tab == TAB_ROOMS)
+            *(cur_room() ? &room_top : &listed_top) = cur_room() ? MAX(room_top - d * 8, 0) : MAX(listed_top + d * 15, 0);
         else
             v->top += d * (ROWS - 1);
     } else if (ch == 9 && tab == TAB_SHELF) {
         active = active == &user_field ? &filter : &user_field;
-    } else if (active && app_field_key(active, ch) && active == &filter) {
-        shelf.stale = true;
+    } else if (ch == 9 && tab == TAB_SEARCH) {
+        active = active == &search ? &only : &search;
+    } else if (ch == 9 && tab == TAB_ROOMS && cur_room()) {
+        finish_name();
+    } else if (active && app_field_key(active, ch)) {
+        typed();
     }
     app_dirty = true;
 }
@@ -1130,11 +1684,11 @@ static void paste(void)
     }
     if (h)
         DisposeHandle(h);
-    shelf.stale |= active == &filter;
+    typed();
 }
 static void menus(void)
 {
-    MenuHandle f = GetMenuHandle(M_FILE), e = GetMenuHandle(M_EDIT), s = GetMenuHandle(M_SHOW), t = GetMenuHandle(M_ITEM), l = GetMenuHandle(M_LIMITS);
+    MenuHandle f = GetMenuHandle(M_FILE), e = GetMenuHandle(M_EDIT), s = GetMenuHandle(M_SHOW), t = GetMenuHandle(M_ITEM), l = GetMenuHandle(M_LIMITS), a = GetMenuHandle(M_ASK);
     struct view *v = view();
     bool some = !signing && (tab == TAB_SEARCH || tab == TAB_SHELF) && v->cur >= 0 && v->cur < v->l->n, got = !signing && tab == TAB_GETS && gcur >= 0 && gets[gcur].state, who = !signing && cur_who();
     (so_wanted || signing ? DisableItem : EnableItem)(f, I_SIGN);
@@ -1144,10 +1698,18 @@ static void menus(void)
         CheckItem(s, (int16_t)(i + 1), tab == i);
     (some ? EnableItem : DisableItem)(t, I_FETCH);
     (some ? EnableItem : DisableItem)(t, I_FOLDER);
-    for (int i = 0; i < 3; i++)
-        (who ? EnableItem : DisableItem)(t, (int16_t)(i ? I_WORDS + i - 1 : I_THEIRS));
-    for (int i = I_PAUSE; i <= I_FIND; i++)
+    (who ? EnableItem : DisableItem)(t, I_THEIRS);
+    for (int i = I_WORDS; i <= I_HUSH; i++)
+        (who ? EnableItem : DisableItem)(t, (int16_t)i);
+    CheckItem(t, I_FRIEND, who && friend_of(cur_who()));
+    CheckItem(t, I_HUSH, who && so_ignored(cur_who()));
+    for (int i = I_PAUSE; i <= I_OPEN; i++)
         (got ? EnableItem : DisableItem)(t, (int16_t)i);
+    CheckItem(f, I_AWAY, so_away);
+    CheckItem(e, I_KEEPWORDS, !folk.nokeep);
+    for (int i = I_AGAIN; i <= I_BEFORE; i++)
+        (so_hunts && !signing ? EnableItem : DisableItem)(a, (int16_t)i);
+    CheckItem(a, I_WISH, so_hunts && hunts[so_at].wish);
     for (int i = 0; i < 6; i++) {
         CheckItem(l, (int16_t)(I_DOWN + i), so_down_limit == down_limits[i] * 1000);
         CheckItem(l, (int16_t)(I_UP + i), so_up_limit == up_limits[i] * 1000);
@@ -1159,10 +1721,37 @@ static void command(int menu, int item)
     if (menu == M_FILE) {
         if (item == I_QUIT)
             app_quit = true;
+        else if (item == I_AWAY)
+            so_set_away(!so_away);
         else if ((item == I_SIGN) != so_wanted)
             button(B_SIGN);
     } else if (menu == M_EDIT && item == I_PASTE) {
         paste();
+    } else if (menu == M_EDIT && item == I_KEEPWORDS) {
+        folk.nokeep = !folk.nokeep;
+        if (folk.nokeep)
+            app_save("Flipside Words", so_words_kept, 0);
+        words_dirty = folk_dirty = true;
+        say(folk.nokeep ? "What is said is forgotten when Flipside quits." : "What is said between you and others is kept on the card.");
+    } else if (menu == M_EDIT && item == I_FORGETWORDS) {
+        so_nwords = 0;
+        save_words();
+        say("All that was said has been forgotten.");
+    } else if (menu == M_ASK && !signing && so_hunts) {
+        if (item == I_AGAIN) {
+            char q[200];
+            memcpy(q, hunts[so_at].words, sizeof q);
+            if (!so_search(q))
+                say("Sign in first.");
+        } else if (item == I_WISH) {
+            button(B_WISH);
+        } else if (item == I_FORGET) {
+            folk_dirty |= hunts[so_at].wish;
+            hunt_drop(so_at);
+        } else {
+            so_at = (so_at + (item == I_NEXT ? 1 : so_hunts - 1)) % so_hunts;
+        }
+        open_tab(TAB_SEARCH);
     } else if (menu == M_SHOW && !signing) {
         open_tab(item - 1);
     } else if (menu == M_ITEM && !signing) {
@@ -1174,8 +1763,12 @@ static void command(int menu, int item)
             speak_to(cur_who());
         else if (item == I_HUSH)
             hush(cur_who());
-        else if (tab == TAB_GETS && item <= I_FIND)
-            button(item == I_PAUSE ? B_PAUSE : item == I_REMOVE ? B_REMOVE : B_REVEAL);
+        else if (item == I_ABOUT)
+            about_them(cur_who());
+        else if (item == I_FRIEND)
+            befriend(cur_who());
+        else if (tab == TAB_GETS && item <= I_OPEN)
+            button(item == I_PAUSE ? B_PAUSE : item == I_REMOVE ? B_REMOVE : item == I_FIND ? B_REVEAL : B_OPEN);
         else if (item == I_CLEAR)
             clear_done();
     } else if (menu == M_LIMITS) {
@@ -1203,10 +1796,36 @@ static void so_note(int what, int which)
         app_sound(300);
     } else if (what == N_TROUBLE) {
         say(so_why);
+    } else if (what == N_STATE && so_state == SO_ON) {
+        greeted = so_now + 15 * SEC;
     } else if (what == N_STATE && so_state == SO_OFF && so_why[0]) {
         if (!signing)
             begin_sign();
-    } else if (what == N_WORD && !so_words_kept[which].ours) {
+    } else if (what == N_WISH) {
+        wished = tab != TAB_SEARCH;
+        if (which != so_at && hunts[which].fresh) {
+            static char s[200];
+            ksnprintf(s, sizeof s, "Somebody has something for your wish: %s", hunts[which].words);
+            say(s);
+        }
+    } else if (what == N_PERSON) {
+        folk_dirty |= !which;
+        if (which && (int32_t)(so_now - greeted) > 0) {         /* (not all of them, as we come in ourselves) */
+            static char s[100];
+            ksnprintf(s, sizeof s, "%s is here.", friends[which - 1].name);
+            say(s);
+            app_sound(301);
+        }
+    } else if (what == N_ROOMS) {
+        folk_dirty = true;
+    } else if (what == N_ROOM && rooms[which].called) {
+        if (tab == TAB_ROOMS && cur_r == which)
+            return;
+        app_sound(301);
+    } else if (what == N_WORD && so_words_kept[which].ours) {
+        words_dirty = true;
+    } else if (what == N_WORD) {
+        words_dirty = true;
         if (!talk_to[0])
             memcpy(talk_to, so_words_kept[which].who, SO_NAME);
         news = tab != TAB_WORDS;
@@ -1234,6 +1853,14 @@ static void tick(void)
 #else
     so_step();
 #endif
+    static uint32_t folk_at;
+    if ((folk_dirty || words_dirty) && now - folk_at > 4 * SEC) {
+        folk_at = now;
+        if (folk_dirty)
+            save_folk();
+        if (words_dirty)
+            save_words();
+    }
     if (now - saved_at > (dirty ? 5 : 60) * SEC) {      /* how far each has come is worth keeping too */
         bool moving = dirty;
         for (int i = 0; i < SO_GETS; i++)
@@ -1248,15 +1875,24 @@ static bool closing(void)
     so_stop("");
     save_list();
     save_prefs();
+    save_folk();
+    save_words();
     so_end();
+    memset(so_words_kept, 0, sizeof so_words_kept);
     memset(&prefs, 0, sizeof prefs);
     return true;
 }
 static void wheel(int x, int y, int n)
 {
-    (void)x, (void)y;
+    (void)y;
     if (tab == TAB_GETS)
         gtop += n;
+    else if (tab == TAB_WORDS)
+        *(x < 186 ? &plist_top : &talk_top) = MAX(x < 186 ? plist_top + n * 2 : talk_top - n, 0);
+    else if (tab == TAB_ROOMS && !cur_room())
+        listed_top = MAX(listed_top + n * 3, 0);
+    else if (tab == TAB_ROOMS)
+        *(x > W - 12 - CROWD_W ? &crowd_top : &room_top) = MAX(x > W - 12 - CROWD_W ? crowd_top + n * 3 : room_top - n * 2, 0);
     else
         view()->top = MAX(view()->top + n * 3, 0);
     app_dirty = true;
@@ -1274,7 +1910,9 @@ static void start(void)
         gives[i].store = -1;
     for (int i = 0; i < SO_CONNS; i++)
         conns[i].tcp = -1;
+    so_clock = NFClockNow;
     load();
+    load_folk();
     dirty = false;
     so_ears(!prefs.deaf);
     share_all();

@@ -22,14 +22,15 @@ def word(t):                                    # a tap on a glass
 
 
 def resources(rf, r):
-    appres.standard(rf, r, NAME, CREATOR, "1.0",
-                    "Finds the music that other people share, and fetches it from them (Soulseek).",
-                    [("File", ["Sign In…/I", "Sign Out", "-", "Quit/Q"]),
-                     ("Edit", ["(Undo/Z", "-", "(Cut/X", "(Copy/C", "Paste/V"]),
-                     ("Show", ["Search/1", "Downloads/2", "Their Things/3", "Words/4", "Sharing/5"]),
-                     ("Item", ["Fetch/F", "Fetch the Folder", "See What They Have", "-", "Say Something…", "Don't Hear Them", "-", "Pause/P", "Remove from List", "Show Its Folder", "-",
+    appres.standard(rf, r, NAME, CREATOR, "2.0",
+                    "Finds the music that other people share, fetches it from them, and lets you talk about it (Soulseek).",
+                    [("File", ["Sign In…/I", "Sign Out", "Away", "-", "Quit/Q"]),
+                     ("Edit", ["(Undo/Z", "-", "(Cut/X", "(Copy/C", "Paste/V", "-", "Keep What Is Said", "Forget What Was Said"]),
+                     ("Show", ["Search/1", "Downloads/2", "Their Things/3", "People/4", "Rooms/5", "Sharing/6"]),
+                     ("Item", ["Fetch/F", "Fetch the Folder", "See What They Have", "-", "Say Something…/T", "About Them", "A Friend", "Not Heard", "-", "Pause/P", "Remove from List", "Show Its Folder", "Open/O", "-",
                                "Clear Those Done"]),
                      ("Limits", ["(Fetch at most", "As fast as it goes", "2 MB a second", "1 MB a second", "500 KB a second", "200 KB a second", "50 KB a second",
                                  "(Give at most", "As fast as it goes", "1 MB a second", "500 KB a second", "200 KB a second", "100 KB a second", "20 KB a second",
-                                 "-", "Let Others Call In"])],
+                                 "-", "Let Others Call In"]),
+                     ("Again", ["Ask Again/R", "A Wish: Keep Asking", "Forget This Search", "-", "Next Search/]", "Search Before/["])],
                     icons.flipside_app(), (900, 580), 40960, snds=[(300, done, 0.9), (301, word, 0.5)])

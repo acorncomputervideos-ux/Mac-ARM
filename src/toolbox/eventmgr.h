@@ -115,3 +115,5 @@ bool em_button(void);                       /* down, as last seen; no pumping */
 bool em_pending(void);
 uint16_t em_modifiers(void);                /* including btnState */
 uint32_t em_input_count(void);              /* goes up with each move, click or key (0.72) */
+void em_deaf(bool on);                      /* input is counted, but is nobody's event (1.8.4) */
+void em_rest(uint32_t ms);                  /* the Finder has nothing to do so long: others run */

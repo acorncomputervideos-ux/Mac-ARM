@@ -149,6 +149,7 @@ static uint32_t so_random(void) { return seed = seed * 1664525 + 1013904223, see
 #include "apps/flipside/soul.h"
 #include "src/media/inflate.c"
 #include <dirent.h>
+#define so_hits (hunts[so_at].l)
 
 static bool quiet;
 static bool so_exists(const char *p) { return !access(where(p), F_OK); }
@@ -163,7 +164,15 @@ static void so_note(int what, int i)
     else if (what == N_TROUBLE)
         printf("trouble %s\n", so_why);
     else if (what == N_FOUND)
-        printf("found %d from %d\n", so_hits.n, so_answers);
+        printf("found %d from %d\n", so_hits.n, hunts[so_at].answers);
+    else if (what == N_WISH)
+        printf("wish %d %s: %d, %d new\n", i, hunts[i].words, hunts[i].l.n, hunts[i].fresh), hunts[i].fresh = 0;
+    else if (what == N_ROOM && rooms[i].total)
+        printf("room %s <%s> %s (%d)\n", rooms[i].name, rooms[i].say[(rooms[i].total - 1) % SO_SAID].who, rooms[i].say[(rooms[i].total - 1) % SO_SAID].text, rooms[i].say[(rooms[i].total - 1) % SO_SAID].kind);
+    else if (what == N_ROOMS)
+        printf("rooms %d %s\n", so_nlisted, so_nlisted ? so_listed[0].name : "");
+    else if (what == N_PERSON)
+        printf("person %d %s %d| %s\n", so_nfriends ? friends[0].state : -1, so_nfriends ? friends[0].name : "", so_info.state, so_info.text);
     else if (what == N_SHELF)
         printf("shelf %d %d\n", so_shelf_state, so_shelf.n);
     else if (what == N_WORD)
@@ -217,7 +226,7 @@ static void order(char *s)
     else if (!strcmp(s, "off")) so_stop("");
     else if (!strcmp(s, "deaf")) so_ears(false);
     else if (!strcmp(s, "share")) { so_share_none(); if (*a) share_dir(a, "Shared"); so_share_ready(); printf("shared %d %d\n", nshares, so_share_dirs); }
-    else if (!strcmp(s, "search")) so_search(a, NULL);
+    else if (!strcmp(s, "search")) so_search(a);
     else if (!strcmp(s, "hits")) show(&so_hits);
     else if (!strcmp(s, "shelf")) show(&so_shelf);
     else if (!strcmp(s, "get")) { const char *why; int i = atoi(a); if (so_fetch(said(&so_hits, so_hits.f[i].who), said(&so_hits, so_hits.f[i].name), so_hits.f[i].size, &why) < 0) printf("no %s\n", why); }
@@ -225,6 +234,15 @@ static void order(char *s)
     else if (!strcmp(s, "folder")) { int i = atoi(a); so_fetch_folder(said(&so_hits, so_hits.f[i].who), said(&so_hits, so_hits.f[i].name)); }
     else if (!strcmp(s, "browse")) so_browse(a);
     else if (!strcmp(s, "tell")) { char *p = strchr(a, ' '); *p++ = 0; so_tell(a, p); }
+    else if (!strcmp(s, "wish")) hunt_new(a, true), so_wish_when = so_now;
+    else if (!strcmp(s, "again")) so_wish_when = so_now;
+    else if (!strcmp(s, "enter")) { if (!so_enter(a)) printf("no room\n"); }
+    else if (!strcmp(s, "leave")) so_leave(atoi(a));
+    else if (!strcmp(s, "say")) printf(so_room_tell(&rooms[0], a) ? "said\n" : "not said\n");
+    else if (!strcmp(s, "crowd")) { for (int i = 0; i < rooms[0].people; i++) printf("in %s %d %d\n", rooms[0].crowd[i].name, rooms[0].crowd[i].state, rooms[0].crowd[i].files); }
+    else if (!strcmp(s, "rooms")) { struct wr w = msg_begin(64, false); msg_send(&srv, &w); }
+    else if (!strcmp(s, "friend")) so_befriend(a, true);
+    else if (!strcmp(s, "who")) so_who(a);
     else if (!strcmp(s, "hush")) so_hush(a);
     else if (!strcmp(s, "limit")) so_down_limit = atoi(a);
     else if (!strcmp(s, "pause")) so_get_pause(atoi(a));
@@ -239,7 +257,7 @@ static void order(char *s)
 static uint8_t junk[70000];
 static int some(struct wr *w, int kind)         /* something nearly right, for the message `kind` */
 {
-    static const char *const names[] = { "friend", "enemy", "me", "", "a\\b\\Song.mp3", "Shared\\One\\Song.mp3", "..\\..\\x", "Queued", "File not shared.", "P", "F", "D", "Shared\\One", "INVALIDPASS" };
+    static const char *const names[] = { "friend", "enemy", "me", "", "a\\b\\Song.mp3", "Shared\\One\\Song.mp3", "..\\..\\x", "Queued", "File not shared.", "P", "F", "D", "Shared\\One", "INVALIDPASS", "harbour", "harbour", "nowhere", "friend: me!" };
     int n = (int)(so_random() % 12);
     for (int i = 0; i < n; i++)
         switch (so_random() % 6) {
@@ -247,13 +265,13 @@ static int some(struct wr *w, int kind)         /* something nearly right, for t
         case 1: wr_32(w, so_random() % 4); break;
         case 2: wr_32(w, so_random()); break;
         case 3: wr_64(w, so_random() % 9000); break;
-        default: wr_str(w, names[so_random() % 14]);
+        default: wr_str(w, names[so_random() % 18]);
         }
     return kind;
 }
 static int fuzz(int s)
 {
-    static const int codes[] = { 1, 3, 5, 7, 18, 22, 26, 41, 93, 102, 130, 160, 1001, 64 }, peer[] = { 4, 5, 9, 15, 16, 36, 37, 40, 41, 43, 44, 46, 50, 51, 52 };
+    static const int codes[] = { 1, 3, 5, 7, 18, 22, 26, 41, 93, 102, 130, 160, 1001, 64, 13, 14, 16, 17, 36, 104, 14, 17 }, peer[] = { 4, 5, 9, 15, 16, 36, 37, 40, 41, 43, 44, 46, 50, 51, 52 };
     seed = (uint32_t)s * 7919 + 1;
     quiet = true;
     strcpy(root, "/nonexistent");
@@ -274,25 +292,42 @@ static int fuzz(int s)
             }
             so_fetch_folder("friend", "a\\b\\c");
             so_browse("friend");
-            so_search("song", NULL);
+            while (so_hunts)
+                hunt_drop(0);
+            hunt_new("gold", true);
+            so_search("song");
+            so_enter("harbour");
+            so_befriend("friend", true);
+            so_who("friend");
         }
+        if (so_random() % 50 == 0 && so_nrooms)
+            rooms[0].in = true;
         so_now += so_random() % 40;
         so_state = SO_ON;
         struct wr w = { junk, 0, 60000, false };
         int which = (int)(so_random() % 4);
         if (which == 0) {
-            wr_32(&w, (uint32_t)codes[so_random() % 14]);
+            wr_32(&w, (uint32_t)codes[so_random() % 22]);
         } else if (which == 1) {
             wr_32(&w, (uint32_t)peer[so_random() % 15]);
         } else {
             wr_8(&w, (int)(so_random() % 8));
         }
         int code = (int)le32(junk);
+        if (which == 0 && (code == 13 || code == 14 || code == 16 || code == 17) && so_random() % 6)
+            wr_str(&w, "harbour");
+        if (which == 0 && code == 14 && so_random() % 3) {      /* a crowd, nearly right */
+            uint32_t k = so_random() % 5;
+            wr_32(&w, k);
+            for (uint32_t i = 0; i < k; i++)
+                wr_str(&w, i & 1 ? "friend" : "zed");
+            wr_32(&w, so_random() % 6);
+        }
         some(&w, code);
         if (which == 1 && (code == 5 || code == 9 || code == 37) && so_random() % 8) {   /* squeezed, and right in part */
             static uint8_t body[9000], work[DEFLATE_WORK];
             struct wr b = { body, 0, sizeof body, false };
-            if (code == 9) { wr_str(&b, "friend"); wr_32(&b, so_search_token); }
+            if (code == 9) { wr_str(&b, "friend"); wr_32(&b, hunts[so_random() % 2].token); }
             if (code == 37) { wr_32(&b, so_wish[0].token); wr_str(&b, "a\\b"); }
             wr_32(&b, so_random() % 3 + 1);
             if (code != 9) { wr_str(&b, "a\\b"); wr_32(&b, so_random() % 3 + 1); }
@@ -338,6 +373,8 @@ static int fuzz(int s)
         so_safe(safe, (int)(so_random() % 40) + 20, (const char *)raw, nr);
         if (!safe[0] || safe[0] == '.' || strchr(safe, '/') || strchr(safe, '\\') || strchr(safe, ':'))
             return printf("a bad name got through: %s\n", safe), 1;
+        if (so_nrooms > SO_ROOMS || so_nfriends > SO_FRIENDS || (so_nrooms && (rooms[0].people < 0 || rooms[0].people > SO_CROWD)) || so_nlisted > SO_LISTED)
+            return printf("too many people\n"), 1;
         if (srv.txn > 1 << 20)
             srv.txn = 0;
         for (int i = 0; i < SO_GETS; i++)

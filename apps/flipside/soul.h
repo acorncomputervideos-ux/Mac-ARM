@@ -19,7 +19,7 @@ enum { SO_NAME = 40, SO_CONNS = 60, SO_GETS = 400, SO_GIVES = 200, SO_FOUND = 50
 enum { SEC60 = 60, SO_MAJOR = 177, SO_MINOR = 917 };   /* 177: programs of one's own (the protocol's notes) */
 
 enum { SO_OFF, SO_LOOKUP, SO_CALLING, SO_SIGNING, SO_ON, SO_WAITING };
-enum { N_STATE = 1, N_FOUND, N_GET, N_DONE, N_GIVE, N_WORD, N_SHELF, N_TROUBLE };
+enum { N_STATE = 1, N_FOUND, N_GET, N_DONE, N_GIVE, N_WORD, N_SHELF, N_TROUBLE, N_WISH, N_ROOM, N_ROOMS, N_PERSON };
 static void so_note(int what, int which);
 static bool so_exists(const char *path);
 static void so_delete(const char *path);
@@ -44,9 +44,13 @@ static void trouble(const char *s)
 /* ---- what was found, and what is on somebody's shelf ---- */
 struct found { uint32_t name, who; int64_t size; int32_t kbps, secs, rate, speed, queue; uint8_t bits, vbr, open, kind; };
 struct list { struct found *f; int n, cap; char *text; int ntext, captext; bool more; };
-static struct list so_hits, so_shelf;           /* a search's answers; one person's things */
-static uint32_t so_search_token;
-static int so_answers;                          /* how many people answered */
+static struct list so_shelf;                    /* one person's things */
+/* A search and its answers. A wish is one that is asked again, for as long
+ * as we are signed in, whenever the server says we may (2.0). */
+enum { SO_HUNTS = 8, SO_WISH_MOST = 1000 };
+struct hunt { char words[200]; uint32_t token; struct list l; int answers, fresh; bool wish; };
+static struct hunt hunts[SO_HUNTS];
+static int so_hunts, so_at;                     /* how many; the one looked at */
 static char so_shelf_of[SO_NAME];
 static int so_shelf_state;                      /* 0 none, 1 asked, 2 here, -1 it couldn't be had */
 static uint32_t so_shelf_when;
@@ -876,20 +880,402 @@ static bool so_tell(const char *who, const char *text)
     return true;
 }
 
+/* ---- friends, and what is known of people (2.0) ---- */
+enum { SO_FRIENDS = 60, SO_ROOMS = 8, SO_CROWD = 1500, SO_SAID = 300, SO_LISTED = 1500, SO_ROOM = 25 };
+struct person { char name[SO_NAME]; uint8_t state; int speed, files, dirs; };  /* state: 0 gone, 1 away, 2 here */
+static struct person friends[SO_FRIENDS];
+static int so_nfriends;
+static bool so_away;
+static char so_about[200];                      /* what we say of ourselves, UTF-8 */
+static struct { char who[SO_NAME], text[1000]; int state, slots, queue; bool open; uint32_t when; } so_info;   /* state: 1 asked, 2 here, -1 no */
+static struct person *friend_of(const char *who)
+{
+    for (int i = 0; i < so_nfriends; i++)
+        if (!strcmp(friends[i].name, who))
+            return &friends[i];
+    return NULL;
+}
+static bool so_befriend(const char *who, bool on)
+{
+    struct person *f = friend_of(who);
+    if (on && !f) {
+        if (so_nfriends == SO_FRIENDS || !*who || !strcmp(who, so_me))
+            return false;
+        f = &friends[so_nfriends++];
+        memset(f, 0, sizeof *f);
+        ksnprintf(f->name, SO_NAME, "%s", who);
+        if (so_state == SO_ON)
+            srv_1s(5, who);
+    } else if (!on && f) {
+        memmove(f, f + 1, (size_t)(&friends[--so_nfriends] - f) * sizeof *f);
+        if (so_state == SO_ON)
+            srv_1s(6, who);
+    }
+    so_note(N_PERSON, 0);
+    return true;
+}
+static void so_set_away(bool away)
+{
+    so_away = away;
+    if (so_state == SO_ON)
+        srv_1n(28, away ? 1 : 2);
+}
+static bool so_who(const char *user)            /* what do they say of themselves? */
+{
+    struct conn *c = so_link(user, 'P');
+    struct wr w = msg_begin(15, false);
+    memset(&so_info, 0, sizeof so_info);
+    ksnprintf(so_info.who, SO_NAME, "%s", user);
+    so_info.state = c && msg_send(c, &w) ? 1 : -1;
+    so_info.when = so_now + 45 * SEC60;
+    return so_info.state == 1;
+}
+static void got_info(struct conn *c, struct rd *r)
+{
+    int n;
+    if (so_info.state != 1 || strcmp(so_info.who, c->user))
+        return;
+    const uint8_t *p = rd_bytes(r, &n);
+    char t[1000];
+    n = MIN(n, (int)sizeof t - 1);
+    for (int i = 0; i < n; i++)
+        t[i] = p[i] < 32 ? ' ' : (char)p[i];
+    t[n] = 0;
+    so_show(so_info.text, sizeof so_info.text, t);
+    if (rd_8(r))
+        rd_bytes(r, &n);                        /* a picture: not looked at */
+    so_info.slots = (int)rd_most(r, 9999);
+    so_info.queue = (int)rd_most(r, 99999);
+    so_info.open = rd_8(r);
+    so_info.state = 2;
+    so_note(N_PERSON, 0);
+}
+
+/* ---- rooms (2.0) ---- */
+struct saying { char who[SO_NAME]; char text[400]; uint32_t when; uint8_t kind; };     /* kind: 0 said, 1 ours, 2 came or went, 3 we are named */
+struct room {
+    char name[SO_ROOM];
+    bool in;                                    /* the server has let us in */
+    struct person *crowd;
+    int people, unread, called;
+    struct saying *say;                         /* the last SO_SAID: number n is at n % SO_SAID */
+    uint32_t total;
+};
+static struct room rooms[SO_ROOMS];
+static int so_nrooms;
+static struct { char name[SO_ROOM]; int people; } so_listed[SO_LISTED];
+static int so_nlisted;
+static uint32_t (*so_clock)(void);              /* the hour, for showing */
+static struct room *room_of(const char *name)
+{
+    for (int i = 0; i < so_nrooms; i++)
+        if (!strcmp(rooms[i].name, name))
+            return &rooms[i];
+    return NULL;
+}
+static bool room_name_ok(const char *s)         /* as the server wants them */
+{
+    int n = (int)strlen(s);
+    for (int i = 0; i < n; i++)
+        if (s[i] < 32 || s[i] > 126 || (s[i] == ' ' && (!i || i == n - 1 || s[i + 1] == ' ')))
+            return false;
+    return n > 0 && n < SO_ROOM;
+}
+static void room_say(struct room *r, const char *who, const char *text, int kind)
+{
+    struct saying *s = &r->say[r->total++ % SO_SAID];
+    ksnprintf(s->who, SO_NAME, "%s", who);
+    so_show(s->text, sizeof s->text, text);
+    s->kind = (uint8_t)kind;
+    s->when = so_clock ? so_clock() : 0;
+    if (kind == 0 || kind == 3)
+        r->unread++;
+    r->called += kind == 3;
+    so_note(N_ROOM, (int)(r - rooms));
+}
+static struct room *so_enter(const char *name)
+{
+    struct room *r = room_of(name);
+    if (!r) {
+        if (so_nrooms == SO_ROOMS || !room_name_ok(name))
+            return NULL;
+        struct person *p = so_alloc(SO_CROWD * sizeof *p);
+        struct saying *s = so_alloc(SO_SAID * sizeof *s);
+        if (!p || !s) {
+            so_free(p);
+            so_free(s);
+            return NULL;
+        }
+        r = &rooms[so_nrooms++];
+        memset(r, 0, sizeof *r);
+        ksnprintf(r->name, SO_ROOM, "%s", name);
+        r->crowd = p;
+        r->say = s;
+    }
+    if (so_state == SO_ON && !r->in) {
+        struct wr w = msg_begin(14, false);
+        wr_str(&w, r->name);
+        wr_32(&w, 0);
+        msg_send(&srv, &w);
+    }
+    so_note(N_ROOMS, 0);
+    return r;
+}
+static void so_leave(int i)
+{
+    if (i < 0 || i >= so_nrooms)
+        return;
+    if (so_state == SO_ON)
+        srv_1s(15, rooms[i].name);
+    so_free(rooms[i].crowd);
+    so_free(rooms[i].say);
+    memmove(rooms + i, rooms + i + 1, (size_t)(--so_nrooms - i) * sizeof *rooms);
+    memset(&rooms[so_nrooms], 0, sizeof *rooms);
+    so_note(N_ROOMS, 0);
+}
+static bool so_room_tell(struct room *r, const char *text)
+{
+    if (so_state != SO_ON || !r->in || !*text)
+        return false;
+    struct wr w = msg_begin(13, false);
+    wr_str(&w, r->name);
+    wr_str(&w, text);
+    return msg_send(&srv, &w);                  /* it comes back to us, and is shown then */
+}
+static bool names_me(const char *t)             /* our name in it, as a word */
+{
+    int n = (int)strlen(so_me);
+    for (int i = 0; n && t[i]; i++) {
+        int k = 0;
+        while (k < n && low((uint8_t)t[i + k]) == low((uint8_t)so_me[k]))
+            k++;
+        if (k == n && (!i || !word_letter((uint8_t)t[i - 1])) && !word_letter((uint8_t)t[i + n]))
+            return true;
+    }
+    return false;
+}
+static int crowd_find(const struct room *r, const char *who)
+{
+    for (int i = 0; i < r->people; i++)
+        if (!strcmp(r->crowd[i].name, who))
+            return i;
+    return -1;
+}
+static int name_order(const char *a, const char *b)
+{
+    while (*a && low((uint8_t)*a) == low((uint8_t)*b))
+        a++, b++;
+    return low((uint8_t)*a) - low((uint8_t)*b);
+}
+static void crowd_sort(struct room *r)
+{
+    for (int gap = 1093; gap; gap /= 3)
+        for (int i = gap; i < r->people; i++) {
+            struct person x = r->crowd[i];
+            int k = i;
+            for (; k >= gap && name_order(r->crowd[k - gap].name, x.name) > 0; k -= gap)
+                r->crowd[k] = r->crowd[k - gap];
+            r->crowd[k] = x;
+        }
+}
+static void rd_stats(struct rd *r, struct person *p)
+{
+    int speed = (int)rd_most(r, 0x7ffffff);
+    rd_32(r);
+    rd_32(r);
+    int files = (int)rd_most(r, 0x7ffffff), dirs = (int)rd_most(r, 0x7ffffff);
+    if (!r->bad && p)
+        p->speed = speed, p->files = files, p->dirs = dirs;
+}
+static void got_room(struct rd *r)              /* we are in: who else is */
+{
+    char name[SO_ROOM * 2], who[SO_NAME];
+    rd_name(r, name, sizeof name);
+    struct room *m = room_of(name);
+    if (r->bad)
+        return;
+    if (!m) {                                   /* one we have left meanwhile */
+        srv_1s(15, name);
+        return;
+    }
+    uint32_t n = rd_32(r);
+    m->people = 0;
+    for (uint32_t i = 0; i < n && !r->bad; i++) {
+        rd_name(r, who, SO_NAME);
+        if (!r->bad && i < SO_CROWD) {
+            memset(&m->crowd[i], 0, sizeof m->crowd[i]);
+            memcpy(m->crowd[i].name, who, SO_NAME);
+            m->crowd[i].state = 2;
+            m->people = (int)i + 1;
+        }
+    }
+    uint32_t k = rd_32(r);
+    for (uint32_t i = 0; i < k && !r->bad; i++) {
+        uint32_t st = rd_32(r);
+        if ((int)i < m->people && i < SO_CROWD)
+            m->crowd[i].state = (uint8_t)MIN(st, 2);
+    }
+    k = rd_32(r);
+    for (uint32_t i = 0; i < k && !r->bad; i++)
+        rd_stats(r, i < SO_CROWD && (int)i < m->people ? &m->crowd[i] : NULL);
+    crowd_sort(m);
+    if (!m->in)
+        room_say(m, "", "You are in the room.", 2);
+    m->in = true;
+    so_note(N_ROOMS, 0);
+}
+static void got_room_word(uint32_t code, struct rd *r)          /* 13 said, 16 came, 17 went */
+{
+    char name[SO_ROOM * 2], who[SO_NAME], t[400];
+    rd_name(r, name, sizeof name);
+    rd_name(r, who, SO_NAME);
+    struct room *m = room_of(name);
+    if (r->bad || !m || !m->in)
+        return;
+    if (code == 13) {
+        int n;
+        const uint8_t *s = rd_bytes(r, &n);
+        if (r->bad || so_ignored(who))
+            return;
+        n = MIN(n, (int)sizeof t - 1);
+        for (int i = 0; i < n; i++)
+            t[i] = s[i] < 32 ? ' ' : (char)s[i];
+        t[n] = 0;
+        room_say(m, who, t, !strcmp(who, so_me) ? 1 : names_me(t) ? 3 : 0);
+        return;
+    }
+    int i = crowd_find(m, who);
+    if (code == 17 && i >= 0) {
+        memmove(m->crowd + i, m->crowd + i + 1, (size_t)(--m->people - i) * sizeof *m->crowd);
+    } else if (code == 16 && i < 0 && m->people < SO_CROWD) {
+        struct person p = { .state = 0 };
+        memcpy(p.name, who, SO_NAME);
+        p.state = (uint8_t)rd_most(r, 2);
+        rd_stats(r, &p);
+        for (i = m->people++; i && name_order(m->crowd[i - 1].name, who) > 0; i--)
+            m->crowd[i] = m->crowd[i - 1];
+        m->crowd[i] = p;
+    } else {
+        return;
+    }
+    if (m->people < 60 && !so_ignored(who))     /* in a crowd nobody could read it */
+        room_say(m, who, code == 16 ? "came in." : "left.", 2);
+    so_note(N_ROOM, (int)(m - rooms));
+}
+static void got_rooms(struct rd *r)             /* all there are, the fullest first */
+{
+    uint32_t n = rd_32(r);
+    static char name[SO_LISTED][SO_ROOM];
+    char t[200];
+    so_nlisted = 0;
+    for (uint32_t i = 0; i < n && !r->bad; i++) {
+        rd_name(r, t, sizeof t);
+        if (i < SO_LISTED)
+            ksnprintf(name[i], SO_ROOM, "%s", room_name_ok(t) ? t : "");
+    }
+    uint32_t k = rd_32(r);
+    for (uint32_t i = 0; i < k && !r->bad; i++) {
+        int people = (int)rd_most(r, 999999);
+        if (r->bad || i >= n || i >= SO_LISTED || !name[i][0])
+            continue;
+        int at = so_nlisted++;
+        for (; at && so_listed[at - 1].people < people; at--)
+            so_listed[at] = so_listed[at - 1];
+        memcpy(so_listed[at].name, name[i], SO_ROOM);
+        so_listed[at].people = people;
+    }
+    so_note(N_ROOMS, 0);
+}
+static void person_is(const char *who, int st)  /* the server says so: in the rooms, among friends */
+{
+    for (int i = 0; i < so_nrooms; i++) {
+        int k = crowd_find(&rooms[i], who);
+        if (k >= 0 && st)
+            rooms[i].crowd[k].state = (uint8_t)MIN(st, 2);
+    }
+    struct person *f = friend_of(who);
+    if (f && f->state != MIN(st, 2)) {
+        bool came = !f->state;
+        f->state = (uint8_t)MIN(st, 2);
+        so_note(N_PERSON, came ? (int)(f - friends) + 1 : 0);
+    }
+}
+static void rooms_quiet(void)                   /* the line has gone */
+{
+    for (int i = 0; i < so_nrooms; i++)
+        rooms[i].in = false, rooms[i].people = 0;
+    for (int i = 0; i < so_nfriends; i++)
+        friends[i].state = 0;
+}
+
 /* ---- searching ---- */
-static bool so_search(const char *words, const char *user)      /* user: only their things, or NULL */
+static uint32_t so_wish_every = 720 * SEC60, so_wish_when;      /* the server says how often a wish may be asked */
+static int so_wish_turn;
+static bool so_ask(struct hunt *h, uint32_t code)
+{
+    struct wr w = msg_begin(code, false);
+    wr_32(&w, h->token);
+    wr_str(&w, h->words);
+    return msg_send(&srv, &w);
+}
+static void hunt_drop(int i)
+{
+    if (i < 0 || i >= so_hunts)
+        return;
+    list_clear(&hunts[i].l);
+    memmove(hunts + i, hunts + i + 1, (size_t)(--so_hunts - i) * sizeof *hunts);
+    memset(&hunts[so_hunts], 0, sizeof *hunts);
+    if (so_at > i || so_at >= so_hunts)
+        so_at = MAX(so_at - 1, 0);
+}
+/* A place for a search: a new one, or the oldest that isn't a wish; NULL: all are wishes. */
+static struct hunt *hunt_new(const char *words, bool wish)
+{
+    if (so_hunts == SO_HUNTS) {
+        int i = 0;
+        while (i < so_hunts && hunts[i].wish)
+            i++;
+        if (i == so_hunts)
+            return NULL;
+        hunt_drop(i);
+    }
+    struct hunt *h = &hunts[so_hunts++];
+    memset(h, 0, sizeof *h);
+    ksnprintf(h->words, sizeof h->words, "%s", words);
+    h->token = so_token();
+    h->wish = wish;
+    return h;
+}
+static bool so_search(const char *words)
 {
     if (so_state != SO_ON || !*words)
         return false;
-    list_clear(&so_hits);
-    so_answers = 0;
-    so_search_token = so_token();
-    struct wr w = msg_begin(user ? 42 : 26, false);
-    if (user)
-        wr_str(&w, user);
-    wr_32(&w, so_search_token);
-    wr_str(&w, words);
-    return msg_send(&srv, &w);
+    struct hunt *h = NULL;
+    for (int i = 0; i < so_hunts; i++)          /* asked before: its answers make way for new ones */
+        if (same_text(hunts[i].words, words)) {
+            h = &hunts[i];
+            list_clear(&h->l);
+            h->answers = h->fresh = 0;
+            h->token = so_token();
+        }
+    if (!h && !(h = hunt_new(words, false)))
+        return false;
+    so_at = (int)(h - hunts);
+    return so_ask(h, 26);
+}
+static void wishes_step(void)
+{
+    if (so_state != SO_ON || !so_due(so_wish_when))
+        return;
+    for (int k = 0; k < so_hunts; k++) {
+        int i = (so_wish_turn + k) % so_hunts;
+        if (hunts[i].wish) {
+            so_ask(&hunts[i], 103);
+            so_wish_turn = i + 1;
+            break;
+        }
+    }
+    so_wish_when = so_now + so_wish_every;
 }
 static bool so_browse(const char *user)
 {
@@ -926,7 +1312,7 @@ static void got_answer(struct conn *c, const uint8_t *b, int n)
 {
     int len;
     char who[SO_NAME];
-    if (!so_search_token || so_hits.n >= SO_FOUND || so_ignored(c->user))
+    if (!so_hunts || so_ignored(c->user))
         return;
     uint8_t *u = unsqueezed(b, n, 4 << 20, &len);
     if (!u)
@@ -934,39 +1320,53 @@ static void got_answer(struct conn *c, const uint8_t *b, int n)
     struct rd r = { u, len, false };
     rd_name(&r, who, SO_NAME);
     uint32_t token = rd_32(&r), count = rd_32(&r);
-    if (r.bad || token != so_search_token || strcmp(who, c->user)) {
+    struct hunt *h = NULL;
+    for (int i = 0; i < so_hunts; i++)
+        if (hunts[i].token == token)
+            h = &hunts[i];
+    int most = h && h->wish ? SO_WISH_MOST : SO_FOUND;
+    if (r.bad || !h || h->l.n >= most || strcmp(who, c->user)) {
         so_free(u);
         return;
     }
-    int first = so_hits.n;
+    struct list *l = &h->l;
+    int first = l->n;
     uint32_t name = 0;
     for (uint32_t i = 0; i < count && i < 1000; i++) {
         struct afile f;
         if (!rd_file(&r, &f))
             break;
-        if (!list_room(&so_hits, f.n + SO_NAME + 2, SO_FOUND, SO_WORDS)) {
-            so_hits.more = true;
+        if (h->wish) {                          /* it is asked again and again: what is known isn't news */
+            bool known = false;
+            for (int k = 0; k < first && !known; k++)
+                known = l->f[k].size == f.size && same_bytes(said(l, l->f[k].name), f.name, f.n) && !strcmp(said(l, l->f[k].who), who);
+            if (known)
+                continue;
+        }
+        if (l->n >= most || !list_room(l, f.n + SO_NAME + 2, most, SO_WORDS)) {
+            l->more = true;
             break;
         }
-        if (so_hits.n == first)
-            name = list_say(&so_hits, NULL, 0, (const uint8_t *)who, (int)strlen(who));
-        struct found *h = &so_hits.f[so_hits.n];
-        *h = (struct found){ .who = name, .size = f.size, .kbps = f.kbps, .secs = f.secs, .rate = f.rate, .bits = (uint8_t)f.bits, .vbr = (uint8_t)f.vbr };
-        h->name = list_say(&so_hits, NULL, 0, f.name, f.n);
-        h->kind = (uint8_t)kind_of(said(&so_hits, h->name));
-        so_hits.n++;
+        if (l->n == first)
+            name = list_say(l, NULL, 0, (const uint8_t *)who, (int)strlen(who));
+        struct found *x = &l->f[l->n];
+        *x = (struct found){ .who = name, .size = f.size, .kbps = f.kbps, .secs = f.secs, .rate = f.rate, .bits = (uint8_t)f.bits, .vbr = (uint8_t)f.vbr };
+        x->name = list_say(l, NULL, 0, f.name, f.n);
+        x->kind = (uint8_t)kind_of(said(l, x->name));
+        l->n++;
     }
     int open = 0, speed = 0, queue = 0;
     if (!r.bad)
-        open = rd_8(&r), speed = (int)MIN(rd_32(&r), 0x7ffffff), queue = (int)MIN(rd_32(&r), 0x7ffffff);
-    for (int i = first; i < so_hits.n; i++) {
-        so_hits.f[i].open = !r.bad && open;
-        so_hits.f[i].speed = speed;
-        so_hits.f[i].queue = queue;
+        open = rd_8(&r), speed = (int)rd_most(&r, 0x7ffffff), queue = (int)rd_most(&r, 0x7ffffff);
+    for (int i = first; i < l->n; i++) {
+        l->f[i].open = !r.bad && open;
+        l->f[i].speed = speed;
+        l->f[i].queue = queue;
     }
-    if (so_hits.n > first) {
-        so_answers++;
-        so_note(N_FOUND, 0);
+    if (l->n > first) {
+        h->answers++;
+        h->fresh += l->n - first;
+        so_note(h->wish ? N_WISH : N_FOUND, (int)(h - hunts));
     }
     so_free(u);
 }
@@ -1166,7 +1566,7 @@ static void peer_says(struct conn *c, uint8_t *b, int size)
         for (int i = 0; i < SO_GIVES; i++)
             waiting += gives[i].state != V_FREE;
         struct wr w = msg_begin(16, false);
-        wr_str(&w, "Flipside, on Ninefold OS.");
+        wr_str(&w, so_about[0] ? so_about : "Flipside, on Ninefold OS.");
         wr_8(&w, 0);
         wr_32(&w, (uint32_t)so_give_slots);
         wr_32(&w, (uint32_t)waiting);
@@ -1175,6 +1575,7 @@ static void peer_says(struct conn *c, uint8_t *b, int size)
         msg_send(c, &w);
         break;
     }
+    case 16: got_info(c, &r); break;
     case 36: {
         uint32_t token = rd_32(&r);
         char dir[600];
@@ -1207,7 +1608,7 @@ static void peer_says(struct conn *c, uint8_t *b, int size)
     }
     case 44: {
         name = rd_bytes(&r, &n);
-        int place = (int)MIN(rd_32(&r), 0x7ffffff);
+        int place = (int)rd_most(&r, 0x7ffffff);
         struct get *g = r.bad ? NULL : get_of(c, name, n);
         if (g && g->state == G_ASKED) {
             g->place = place;
@@ -1260,7 +1661,7 @@ static void parent_says(struct conn *c, const uint8_t *b, int size)
     struct rd r = { b, size, false };
     int code = rd_8(&r);
     if (code == 4)
-        c->level = (int)MIN(rd_32(&r), 1000);
+        c->level = (int)rd_most(&r, 1000);
     else if (code == 5)
         rd_name(&r, c->root, SO_NAME);
     else if (code == 3) {
@@ -1303,8 +1704,13 @@ static void signed_in(void)
     so_tries = 0;
     so_why[0] = 0;
     srv_1n(2, (uint32_t)so_mine);
-    srv_1n(28, 2);
+    srv_1n(28, so_away ? 1 : 2);
     srv_1b(100, false);                         /* we pass no questions on */
+    so_wish_when = so_now + 5 * SEC60;
+    for (int i = 0; i < so_nfriends; i++)
+        srv_1s(5, friends[i].name);
+    for (int i = 0; i < so_nrooms; i++)
+        so_enter(rooms[i].name);
     so_share_ready();
     so_pinged = so_now + 60 * SEC60;
     for (int i = 0; i < SO_GETS; i++)           /* tell us when they come and go */
@@ -1380,6 +1786,8 @@ static void server_says(const uint8_t *b, int size)
     case 7: {                                   /* somebody has come or gone */
         rd_name(&r, who, SO_NAME);
         uint32_t st = rd_32(&r);
+        if (!r.bad)
+            person_is(who, (int)MIN(st, 2));
         for (int i = 0; i < SO_GETS && !r.bad; i++)
             if (!strcmp(gets[i].user, who) && (gets[i].state == G_WAIT || gets[i].state == G_ASKED)) {
                 if (st) {
@@ -1417,6 +1825,41 @@ static void server_says(const uint8_t *b, int size)
         const uint8_t *q = rd_bytes(&r, &n);
         if (!r.bad)
             so_question(who, token, q, n);
+        break;
+    }
+    case 5: {                                   /* somebody we asked to be told of */
+        rd_name(&r, who, SO_NAME);
+        if (r.bad || !rd_8(&r))
+            break;
+        int st = (int)rd_most(&r, 2);
+        rd_stats(&r, friend_of(who));
+        if (!r.bad)
+            person_is(who, st);
+        break;
+    }
+    case 36: {
+        struct person p = { .state = 0 };
+        rd_name(&r, who, SO_NAME);
+        rd_stats(&r, &p);
+        if (r.bad)
+            break;
+        struct person *f = friend_of(who);
+        if (f)
+            f->speed = p.speed, f->files = p.files, f->dirs = p.dirs;
+        for (int i = 0; i < so_nrooms; i++) {
+            int k = crowd_find(&rooms[i], who);
+            if (k >= 0)
+                f = &rooms[i].crowd[k], f->speed = p.speed, f->files = p.files, f->dirs = p.dirs;
+        }
+        break;
+    }
+    case 13: case 16: case 17: got_room_word(code, &r); break;
+    case 14: got_room(&r); break;
+    case 64: got_rooms(&r); break;
+    case 104: {
+        uint32_t s = rd_32(&r);
+        if (!r.bad)
+            so_wish_every = MIN(MAX(s, 60), 7200) * SEC60;
         break;
     }
     case 41: so_stop("You have signed in somewhere else, so this has been signed out."); break;
@@ -1772,6 +2215,7 @@ static void gave_way(struct conn *was)
 /* ---- being on ---- */
 static void srv_shut(void)
 {
+    rooms_quiet();
     if (srv.tcp >= 0)
         NetTCPAbort(srv.tcp);
     so_free(srv.msg);
@@ -1989,6 +2433,7 @@ static void gives_step(void)
 {
     int busy = 0;
     struct give *next = NULL;
+    bool next_pal = false;
     for (int i = 0; i < SO_GIVES; i++) {
         struct give *v = &gives[i];
         if (!v->state)
@@ -2002,13 +2447,14 @@ static void gives_step(void)
             continue;
         }
         busy += v->state > V_QUEUED;
-        if (v->state != V_QUEUED || (next && next->order < v->order))
-            continue;
+        bool pal = friend_of(v->user) != NULL;
+        if (v->state != V_QUEUED || (next && (next_pal != pal ? next_pal : next->order < v->order)))
+            continue;                           /* friends first, then as they came */
         bool already = false;
         for (int k = 0; k < SO_GIVES; k++)
             already |= gives[k].state > V_QUEUED && !strcmp(gives[k].user, v->user);
         if (!already)
-            next = v;
+            next = v, next_pal = pal;
     }
     if (!next || busy >= so_give_slots || so_state != SO_ON)
         return;
@@ -2039,6 +2485,11 @@ static void so_step(void)
         so_up_left = so_up_limit ? so_up_limit : 1 << 30;
         gets_step();
         gives_step();
+        wishes_step();
+        if (so_info.state == 1 && so_due(so_info.when)) {
+            so_info.state = -1;
+            so_note(N_PERSON, 0);
+        }
         if (so_shelf_state == 1 && so_due(so_shelf_when)) {
             so_shelf_state = -1;
             so_note(N_SHELF, 0);
@@ -2183,7 +2634,11 @@ static void so_end(void)
     so_free(so_banned);
     so_banned = NULL;
     so_nbanned = 0;
-    list_clear(&so_hits);
+    while (so_hunts)
+        hunt_drop(0);
+    while (so_nrooms)
+        so_leave(0);
+    so_nfriends = so_nlisted = 0;
     list_clear(&so_shelf);
     memset(so_pass, 0, sizeof so_pass);
 }

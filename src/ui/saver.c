@@ -364,6 +364,10 @@ void saver_choose(int kind)
     }
 }
 
+/* The saver has a picture of its own to draw in, and the screen's stays as
+ * the programs have it: they go on meanwhile (music plays, files come,
+ * people are heard), and draw there unseen (1.8.4). Before, all of them
+ * stood still, and what was playing fell silent. */
 static void run(bool sleep)
 {
     int W = screen.w, H = screen.h;
@@ -375,6 +379,7 @@ static void run(bool sleep)
     }
     for (int j = 0; j < H; j++)
         memcpy(saved + (size_t)j * W, screen.px + (size_t)j * screen.stride, (size_t)W * 4);
+    uint32_t *theirs = screen.px, *ours = screen.mac_order ? kmalloc((size_t)screen.stride * (size_t)H * 4) : NULL;
     pet_hide();
     gfx_shadows_show(false);
     gfx_cursor_show(false);
@@ -385,6 +390,10 @@ static void run(bool sleep)
     int kind = saver_kind();
     if (kind == SAVER_ANY)
         kind = rnd(SAVER_ANY);
+    if (ours) {
+        memcpy(ours, theirs, (size_t)screen.stride * (size_t)H * 4);
+        screen.px = ours;
+    }
     melt_t = 0;
     if (sleep)
         gfx_fill(R(0, 0, W, H), 0);
@@ -400,9 +409,24 @@ static void run(bool sleep)
     if (!sleep && kind == SAVER_STARS)
         stars_start();
     uint32_t seen = em_input_count();
+    int rest = 5;
     EventRecord e;
+    em_deaf(true);
     for (;;) {
-        EventAvail(everyEvent, &e);             /* collects input (and shows what was drawn) */
+        gfx_present();
+        if (ours) {
+            uint64_t end = timer_us() + (sleep ? 100000 : rest * 1000);
+            screen.px = theirs;
+            gfx_hold(true);
+            do {
+                em_rest((uint32_t)MAX((int64_t)(end - timer_us()) / 1000, 1));
+            } while (em_input_count() == seen && timer_us() < end);
+            gfx_hold(false);
+            screen.px = ours;
+        } else {
+            thread_sleep_ms(sleep ? 100 : (uint32_t)rest);
+        }
+        EventAvail(updateMask, &e);             /* collects input */
         if (em_input_count() != seen)
             break;
         uint64_t t = timer_us();
@@ -417,13 +441,17 @@ static void run(bool sleep)
         else
             stars_step();
         int took = (int)((timer_us() - t) / 1000);
-        thread_sleep_ms(sleep ? 100 : (uint32_t)MAX(33 - took, 5));
+        rest = MAX(33 - took, 5);
     }
+    em_deaf(false);
+    screen.px = theirs;
     while (Button())                            /* the click that woke it is not a click */
         EventAvail(everyEvent, &e);
     FlushEvents(everyEvent, 0);
-    for (int j = 0; j < H; j++)
-        memcpy(screen.px + (size_t)j * screen.stride, saved + (size_t)j * W, (size_t)W * 4);
+    if (!ours)
+        for (int j = 0; j < H; j++)
+            memcpy(screen.px + (size_t)j * screen.stride, saved + (size_t)j * W, (size_t)W * 4);
+    kfree(ours);
     kfree(saved);
     kfree(tank);
     tank = NULL;

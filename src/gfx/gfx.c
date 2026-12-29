@@ -606,8 +606,12 @@ void gfx_check(void)
             (uint64_t)screen.w * (uint64_t)screen.h * 4 / us);
 }
 
+static bool held;
+void gfx_hold(bool on) { held = on; }
 void gfx_present(void)
 {
+    if (held)
+        return;
     if (!screen.mac_order) {
         dirty_reset();
         return;
@@ -631,7 +635,7 @@ void gfx_present(void)
  * are put right when it is done. */
 bool gfx_cursor_busy(const uint32_t *px, int w, int h, int hotx, int hoty)
 {
-    if (!screen.mac_order || (px && cur_lent))
+    if (!screen.mac_order || held || (px && cur_lent))
         return true;
     bool irq = irq_is_on();
     irq_off();                              /* (nobody waits for this while it is not running) */

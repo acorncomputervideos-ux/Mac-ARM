@@ -1,2 +1,2 @@
 /* Made by apps/engaged/art.py: do not edit. */
-enum { P_DESK = 0, P_EDSIT = 1, P_EDWIN = 3, P_LORRY = 4, P_SAUCER = 5, P_SHED = 6, P_GERBIL = 7, P_DIG = 9, P_GLOBE = 11, P_POST = 17, P_POSTBIT = 18, P_PIGEON = 19, P_NEW = 23, P_FIRE = 25, P_TILE = 28, P_PHONE = 32, P_FONT = 33, P_COUNT = 128 };
+enum { P_EDWIN = 0, P_LORRY = 1, P_SAUCER = 2, P_SHED = 3, P_GERBIL = 4, P_DIG = 6, P_GLOBE = 8, P_POST = 14, P_POSTBIT = 15, P_PIGEON = 16, P_NEW = 20, P_FIRE = 22, P_TILE = 25, P_PHONE = 29, P_FONT = 30, P_COUNT = 125 };

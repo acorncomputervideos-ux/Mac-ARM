@@ -125,7 +125,7 @@ $(eval $(call nf_app,NightOut,apps/nightout/nightout.c,apps/nightout/resources.p
 $(BUILD)/apps/NightOut.elf: $(wildcard apps/nightout/*.h) apps/common/small.h
 $(BUILD)/apps/NightOut: $(wildcard apps/nightout/*.py) apps/common/pen.py apps/tessel/music.py tools/edwin.py third_party/fonts/ninefold-pixel-12.bdf
 $(eval $(call nf_app,NightOut3D,apps/nightout3d/nightout3d.c,apps/nightout3d/resources.py))
-$(BUILD)/apps/NightOut3D.elf: $(wildcard apps/nightout3d/*.h) apps/common/solid.h
+$(BUILD)/apps/NightOut3D.elf: $(wildcard apps/nightout3d/*.h) apps/common/solid.h apps/common/sines.h
 $(BUILD)/apps/NightOut3D: apps/nightout3d/levels.py apps/nightout/resources.py apps/nightout/music.py apps/tessel/music.py
 $(eval $(call nf_app,Engaged,apps/engaged/engaged.c,apps/engaged/resources.py))
 $(BUILD)/apps/Engaged.elf: $(wildcard apps/engaged/*.h) apps/common/small.h
@@ -179,7 +179,7 @@ $(BUILD)/apps/Shoebox.elf: apps/shoebox/core.c apps/shoebox/core.h apps/shoebox/
 $(BUILD)/apps/Daybook.elf: src/toolbox/agenda.h
 $(BUILD)/apps/LostCluster.elf: apps/lostcluster/story.h
 $(BUILD)/apps/TinCans.elf: apps/tincans/talk.h apps/tincans/wire.h apps/tincans/friends.h apps/common/letters.h
-$(BUILD)/apps/PaperWings.elf: apps/paperwings/fly.h apps/common/solid.h
+$(BUILD)/apps/PaperWings.elf: apps/paperwings/fly.h apps/common/solid.h apps/common/sines.h
 $(BUILD)/apps/NineGreens.elf: apps/ninegreens/course.h apps/common/phys.h
 $(BUILD)/apps/NightFair.elf: apps/nightfair/table.h apps/nightfair/pix.h apps/nightfair/paint.h apps/common/phys.h
 $(COMMON_APPS:%=$(BUILD)/apps/%.elf): apps/common/app.h apps/common/canvas.h

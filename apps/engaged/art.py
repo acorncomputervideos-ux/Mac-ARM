@@ -1,4 +1,4 @@
-"""Engaged Tone's pictures (original): a desk with a modem on it, and what the
+"""Engaged Tone's pictures (original): what the
 internet looked like, dot by dot. "python3 art.py FILE HEADER" writes the file
 the program carries and its art.gen.h."""
 import math
@@ -31,27 +31,6 @@ def paste(p, q, x, y):
     h, w = q.a.shape[:2]
     m = q.a[:, :, 3] > 0
     p.a[y:y + h, x:x + w][m] = q.a[m]
-
-
-def edwin_sits(k):
-    p = Pen(56, 50)
-    p.line(CAT, [(38, 45), (49, 44 - k * 2), (51, 34 - k * 4), (46, 28 - k * 6)] if k else [(38, 45), (49, 46), (53, 40), (50, 33)], 5, 3.4)
-    p.ball(CAT, 27, 38, 13, 11)
-    p.ball(CAT, 25, 29, 9, 11)
-    p.poly(CAT, [(12, 15), (13, 3), (21, 9)]), p.poly(CAT, [(37, 15), (36, 3), (28, 9)])
-    p.poly(0xe890a0, [(14, 11), (14.6, 6), (18, 9)]), p.poly(0xe890a0, [(35, 11), (34.4, 6), (31, 9)])
-    p.ball(CAT, 24.5, 17, 12.4, 10)
-    p.ball(SHINE, 20, 11, 5, 2, over=True)
-    for q in (-1, 1):
-        p.ball(EYE, 24.5 + q * 5.4, 16.6, 3.1, 3.3)
-        p.ball(0x181020, 24.5 + q * 5.4 + (1 if k else 0), 16.8, 1.1, 2.7)
-    p.ball(0xe890a0, 24.5, 21, 1.4, 1)
-    p.line(0xd8d8e8, [(14, 21), (7, 19.6)], .9), p.line(0xd8d8e8, [(35, 21), (42, 19.6)], .9)
-    p.ball(0xffffff, 24.5, 30, 3.6, 4.2)
-    p.ball(0xffffff, 20, 47.6, 3.4, 2), p.ball(0xffffff, 29, 47.6, 3.4, 2)
-    p.outline(0x100c20)
-    p.a[-1:, :] = 0
-    return p
 
 
 def edwin():
@@ -261,51 +240,8 @@ def phone():
     return p
 
 
-def desk():
-    p = Pen(SW, SH)
-    ramp(p, 0, 0, SW, 180, 0x384878, 0x5870a0, 5)       # a bedroom, 1997
-    for y in range(6, 180, 24):
-        for x in range(4 + y // 24 % 2 * 14, SW, 28):
-            p.ball(0x6880b0, x, y, 2), p.put(0xa0b4d8, (x, y))
-    # a poster
-    p.box(INK, 126, 38, 58, 78), p.box(0xf8d848, 128, 40, 54, 74)
-    paste(p, gerbil(0), 138, 52)
-    p.box(0xd03058, 128, 97, 54, 17), p.box(0xffffff, 136, 102, 38, 2), p.box(0xffffff, 142, 107, 26, 2)
-    for x, y in ((128, 40), (178, 40)):
-        p.box(0xe8e8d0, x - 2, y - 2, 7, 5)
-    # the desk
-    ramp(p, 0, 178, SW, SH, 0xb87c48, 0x885028, 5)
-    p.box(0xe0a868, 0, 178, SW, 2), p.box(0x603818, 0, 214, SW, 2)
-    for x, y, w in ((10, 208, 40), (120, 211, 60), (60, 224, 90), (0, 231, 30), (150, 234, 60)):
-        p.box(0x9c6030, x, y, w, 1)
-    # the computer
-    B, Bl, Bd = 0xe0d4b0, 0xf8f0d8, 0xa89870
-    p.box(INK, 17, 91, 98, 78), p.box(B, 18, 92, 96, 76), p.box(Bl, 18, 92, 96, 3), p.box(Bd, 111, 95, 3, 73), p.box(Bd, 18, 165, 96, 3)
-    p.box(INK, 26, 99, 80, 56), p.box(0x103828, 27, 100, 78, 54)
-    for y in range(101, 154, 2):
-        p.box(0x184830, 27, y, 78, 1)
-    p.poly(0x205838, [(27, 100), (52, 100), (34, 154), (27, 154)])
-    p.box(0x50e080, 96, 159, 5, 3), p.box(Bd, 26, 159, 26, 3)
-    p.poly(INK, [(42, 169), (90, 169), (98, 180), (34, 180)]), p.poly(Bd, [(43, 169), (89, 169), (96, 179), (36, 179)])
-    # the modem
-    p.box(INK, 39, 183, 78, 22), p.box(B, 40, 184, 76, 20), p.box(Bl, 40, 184, 76, 2), p.box(0x302828, 44, 190, 64, 9)
-    p.box(Bd, 40, 202, 76, 2)
-    p.line(0x303040, [(116, 196), (122, 202), (130, 200)], 1.8)
-    # the telephone
-    p.poly(INK, [(127, 207), (132, 187), (174, 187), (179, 207)]), p.poly(0xd84048, [(129, 206), (133, 188), (173, 188), (177, 206)])
-    p.ball(0xfff4e0, 153, 197, 9, 7)
-    for a in range(8):
-        p.put(0x703038, (153 + 6.4 * math.cos(a * .7), 197 + 5 * math.sin(a * .7)))
-    p.ball(0xd84048, 153, 197, 3, 2.4)
-    p.line(INK, [(131, 186), (142, 180), (164, 180), (175, 186)], 8), p.line(0xd84048, [(131, 186), (142, 180), (164, 180), (175, 186)], 6), p.line(0xf07070, [(133, 183), (143, 178.4), (163, 178.4)], 1.4, over=[0xd84048])
-    # tea
-    p.box(INK, 11, 186, 19, 20), p.box(0x50a8e0, 12, 187, 17, 18), p.box(0x90d0f8, 13, 187, 2, 18), p.ball(0x704020, 20.5, 187.6, 7.6, 2), p.box(0xf8f8ff, 12, 194, 17, 3)
-    p.line(INK, [(12, 190), (6, 191), (6, 200), (12, 201)], 2.4)
-    return p
-
-
 def every():
-    return [("DESK", [desk().a]), ("EDSIT", [edwin_sits(k).a for k in (0, 1)]), ("EDWIN", [edwin().a]), ("LORRY", [lorry().a]), ("SAUCER", [saucer().a]), ("SHED", [shed().a]), ("GERBIL", [gerbil(k).a for k in (0, 1)]),
+    return [("EDWIN", [edwin().a]), ("LORRY", [lorry().a]), ("SAUCER", [saucer().a]), ("SHED", [shed().a]), ("GERBIL", [gerbil(k).a for k in (0, 1)]),
             ("DIG", [dig(k).a for k in (0, 1)]), ("GLOBE", [globe(k).a for k in range(6)]), ("POST", [post(True).a]), ("POSTBIT", [post(False).a]), ("PIGEON", [pigeon(k).a for k in range(4)]),
             ("NEW", [new(k).a for k in (0, 1)]), ("FIRE", [fire(k).a for k in range(3)]), ("TILE", [tile(k).a for k in range(4)]), ("PHONE", [phone().a]), ("FONT", font(True))]
 

@@ -116,12 +116,12 @@ def resources(rf, r):
     sys.path.insert(0, HERE)
     import art
     import music
-    appres.standard(rf, r, NAME, CREATOR, "1.0",
-                    "The internet of 1997, by telephone. All of it is pretend: it never goes near your network. Mind the bill.",
-                    [("Line", ["Connect/K", "-", "What Is This?\u2026", "-", "Quit/Q"]),
+    appres.standard(rf, r, NAME, CREATOR, "1.1",
+                    "The internet of 1997, by telephone. All of it is pretend: no number is ever rung. Mind the bill.",
+                    [("Line", ["Connect/K", "Open Browser/B", "-", "What Is This?\u2026", "-", "Quit/Q"]),
                      ("Edit", ["(Undo/Z", "-", "(Cut/X", "(Copy/C", "(Paste/V"]),
-                     ("Options", ["Full Screen/F", "-", "Music/M", "Sounds"])],
-                    icons.engaged_app(), (768, 480), 14336,
+                     ("Options", ["Music/M", "Modem Speaker", "Redial If Engaged"])],
+                    icons.engaged_app(), (456, 446), 14336,
                     snds=[(200, two(350, 440, .26), 1.32)] + [(201 + n, digit(n), .13) for n in range(10)] +
                          [(211, engaged, 3.2), (212, ring, 3.0), (213, Screech(), 9.4), (214, lambda t: .5 * _env(t, .0005, .01) * _noise(), .05), (215, key, .07),
                           (216, tune([(0, 783.99), (.13, 1046.5), (.26, 1318.5), (.4, 1568)], .3, .26), 1.0), (217, tune([(0, 1318.5), (.1, 1318.5)], .12, .3), .4), (218, pickup, 1.5), (219, drop, 1.6), (220, boing, .2), (221, meow, .5)])

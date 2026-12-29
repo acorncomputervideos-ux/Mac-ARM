@@ -685,18 +685,25 @@ levels.
 ## Engaged Tone
 
 **Engaged Tone** (`apps/engaged`) pretends to dial up the internet of 1997. Nothing in
-it is real and it never touches the network: PigeonNet, its pages and the people in
-its chat room are all in the program, and so is every word they say.
+it is real, it never touches the network and no number is ever rung: PigeonNet, its
+pages and the people in its chat room are all in the program, and so is every word they
+say. The names in its "Connect to" menu are only names; it has nothing to do with the
+companies that had them.
+
+1.1 is a dialler of the days of System 7 and Mac OS 8: who to connect to, a name, a
+password, a number and a modem to choose, a light for each way, the modem's own words
+underneath, and redialling when it is engaged. Then "Open Browser" has the window
+bigger, with grey pages, blue links and everything. Of the password it keeps only how
+long it is.
 
 `line.h` is the telephone line: the tone, the dialling, engaged or not (always, the
 first time), the screeching, the meter, and somebody downstairs who picks up the phone.
 `pages.h` is the internet, a dozen pages in a small language of one letter a line.
-`web.h` draws the desk, the browser and the bill on 384 x 240; pages arrive by the byte
-at the modem's speed, and pictures in four passes, first in lumps. The noises are made
-from their proper frequencies in `resources.py`; the number is one of those kept for
-films and plays, and the addresses all end in .example. `tests/host/test_engaged.c`
-follows every link, loads every page at two speeds, checks the bill, and then presses
-anything at all.
+`web.h` has the rules of the browser and the bill, and `look.h` draws it all; pages
+arrive by the byte at the modem's speed, and pictures in four passes, first in lumps.
+The noises are made from their proper frequencies in `resources.py`, and the addresses
+all end in .example. `tests/host/test_engaged.c` follows every link, loads every page at
+two speeds, checks the bill and the redialling, and then presses anything at all.
 
 ## Slime and Punishment (1.8.1)
 

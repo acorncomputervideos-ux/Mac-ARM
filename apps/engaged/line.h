@@ -9,13 +9,15 @@
 enum { L_IDLE, L_TONE, L_DIAL, L_BUSY, L_RING, L_SCREECH, L_LOGIN, L_ON };
 enum { SO_TONE = 200, SO_DIGIT, SO_BUSY = 211, SO_RING, SO_SCREECH, SO_CLICK, SO_KEY, SO_POST, SO_DING, SO_NOISE, SO_DROP, SO_BOING, SO_MEOW };
 enum { MINUTE = 600 };                                  /* ticks: time flies on the internet */
-enum { SPEEDS = 4, NDIGITS = 11 };
+enum { SPEEDS = 4, NUMBER = 24, ISPS = 4 };
 static void line_sound(int id);                         /* the line has a loudspeaker of its own; 0: hush */
 static void play_sound(int id);
-static const char number_text[] = "020 7946 0056";      /* one of those kept for plays and films */
-static const struct { const char *name, *got; int bytes, screech; } speeds[SPEEDS] = {
-    { "14.4", "CONNECT 12000", 1500, 570 }, { "28.8", "CONNECT 26400", 2600, 570 }, { "33.6", "CONNECT 28800", 3300, 570 }, { "56k", "CONNECT 31200, probably", 4600, 570 } };
-static struct line { uint8_t state, speed, engaged, log_n, asked, mum, mum_say, dropped; int t, digit, on, mum_in, mum_left; char log[7][40]; } ln;
+static const char number_first[] = "01383 736850";      /* until another is typed. None of them is ever rung */
+static const char *const isps[ISPS] = { "Freeserve", "Virgin.net", "AOL", "PigeonNet" };
+static const struct { const char *name, *got, *rate; int bytes, screech; } speeds[SPEEDS] = {
+    { "14.4 (V.32bis)", "CONNECT 12000", "12,000 bps", 1500, 570 }, { "28.8 (V.34)", "CONNECT 26400", "26,400 bps", 2600, 570 },
+    { "33.6 (V.34+)", "CONNECT 31200", "31,200 bps", 3300, 570 }, { "56K (V.90)", "CONNECT 44000", "44,000 bps", 4600, 570 } };
+static struct line { uint8_t state, speed, engaged, log_n, asked, mum, mum_say, dropped; int t, digit, on, mum_in, mum_left; char log[7][40], number[NUMBER]; uint8_t isp; } ln;
 
 static uint32_t dice = 1997;
 static int toss(int n) { dice = dice * 1103515245u + 12345u; return (int)((dice >> 12) % (uint32_t)n); }
@@ -35,11 +37,16 @@ static void log_line(const char *a, const char *b)
     put_text(ln.log[ln.log_n++], 40, a, b);
 }
 static void line_to(int s) { ln.state = (uint8_t)s, ln.t = 0; }
-static void line_dial(void)
+static int line_digit(int n)                            /* the n'th digit of the number; -1: there are no more */
 {
-    int speed = ln.speed, engaged = ln.engaged, asked = ln.asked;
-    ln = (struct line){ .speed = (uint8_t)speed, .engaged = (uint8_t)engaged, .asked = (uint8_t)asked };
-    log_line("ATZ", 0), log_line("OK", 0), log_line("ATDT ", number_text);
+    for (const char *s = ln.number; *s; s++)
+        if (*s >= '0' && *s <= '9' && n-- == 0) return *s - '0';
+    return -1;
+}
+static void line_dial(void)                             /* ln.number, ln.isp and ln.speed say where and how */
+{
+    ln.log_n = ln.mum = ln.dropped = 0, ln.digit = ln.on = 0;
+    log_line("ATZ", 0), log_line("OK", 0), log_line("ATDT ", ln.number);
     line_to(L_TONE), line_sound(SO_TONE);
 }
 static void mum_again(void) { ln.mum_in = 2400 + toss(4200) - (ln.asked > 3 ? 1200 : ln.asked * 400); }
@@ -60,13 +67,9 @@ static bool line_step(void)
         if (ln.t >= 80) line_to(L_DIAL), ln.digit = 0;
         break;
     case L_DIAL:
-        if (ln.t % 9 == 1 && ln.digit < NDIGITS) {
-            int k = 0, i = 0;
-            for (; number_text[i]; i++)
-                if (number_text[i] != ' ' && k++ == ln.digit) break;
-            line_sound(SO_DIGIT + number_text[i] - '0'), ln.digit++;
-        }
-        if (ln.t > NDIGITS * 9 + 50) {
+        if (ln.t % 9 == 1 && line_digit(ln.digit) >= 0)
+            line_sound(SO_DIGIT + line_digit(ln.digit)), ln.digit++;
+        if (ln.t > ln.digit * 9 + 50) {
             /* the first time ever, of course; then two times in five, but never three running */
             bool busy = ln.engaged == 0 || (ln.engaged > 1 && ln.engaged < 4 && toss(5) < 2);
             if (busy) ln.engaged = ln.engaged ? (uint8_t)(ln.engaged + 1) : 1, line_to(L_BUSY), line_sound(SO_BUSY), log_line("BUSY", 0);
@@ -80,13 +83,13 @@ static bool line_step(void)
         if (ln.t > 178) line_to(L_SCREECH), line_sound(SO_SCREECH);
         break;
     case L_SCREECH:
-        if (ln.t == 200) log_line("Hello? Hello.", 0);
-        if (ln.t == 380) log_line("Agreeing on how to argue...", 0);
+        if (ln.t == 200) log_line("CARRIER", 0);
+        if (ln.t == 380) log_line("PROTOCOL: LAPM, or thereabouts", 0);
         if (ln.t > speeds[ln.speed].screech) line_to(L_LOGIN), line_sound(0), log_line(speeds[ln.speed].got, 0);
         break;
     case L_LOGIN:
-        if (ln.t == 40) log_line("Checking your name", 0);
-        if (ln.t == 90) log_line("Checking your password: *****", 0);
+        if (ln.t == 40) log_line("PPP: name and password sent", 0);
+        if (ln.t == 90) log_line("PPP: welcome to ", isps[ln.isp]);
         if (ln.t > 170) { line_to(L_ON), ln.on = 0, mum_again(); return true; }
         break;
     case L_ON:

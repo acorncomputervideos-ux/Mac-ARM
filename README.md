@@ -256,6 +256,10 @@ the SD card. There is no Linux underneath, and it is not SheepShaver.
 > New in 1.8.5 and in Corner Shop: **Hellcat**, a 3D shooting game. Three in the morning,
 > nine circles down, one cat ([docs/HELLCAT.md](docs/HELLCAT.md)).
 >
+> New in 1.8.6: **Edwin, worse**. Twice as much to say, knock-knock jokes, talking in his
+> sleep, running about at three in the morning, and mugs pushed off the edges of windows
+> ([docs/DESKTOP.md](docs/DESKTOP.md)).
+>
 > New in 1.8.4: **Flipside 2.0** with rooms, friends and wishes ([docs/FLIPSIDE.md](docs/FLIPSIDE.md)),
 > **Party Line 2.0** with friends, remembered talk and links that open
 > ([docs/PARTYLINE.md](docs/PARTYLINE.md)), and music that plays on behind the screen saver.

@@ -2,6 +2,7 @@
 #include "ui/pet.h"
 #include "ui/christmas.h"
 #include "ui/petsay.h"
+#include "ui/weather.h"
 #include "ui/wm.h"
 #include "toolbox/eventmgr.h"
 #include "toolbox/menus.h"
@@ -16,7 +17,7 @@
 #include "clock.h"
 enum { PW = EW, PH = EH + 14 };         /* the picture, with room above for a "z" or a heart */
 
-enum state { SIT, WALK, CHASE, JUMP, FALL, FLOP, NAP, WASH, STRETCH, PURR, EAT, BAT };
+enum state { SIT, WALK, CHASE, JUMP, FALL, FLOP, NAP, WASH, STRETCH, PURR, EAT, BAT, ZOOM, SHOVE };
 static struct {
     enum state st;
     int x, y;                           /* its feet, in the middle; 1/16 pixels */
@@ -32,7 +33,12 @@ static struct {
     uint32_t born;
     int saying, letters;                /* steps it has been up, how many letters it has; 0: silent */
     int say_in;                         /* steps until he next has something to say */
+    int gap;                            /* steps until the next line of a joke */
+    int cross;                          /* clicks lately, times 260 */
+    bool to_zoom;                       /* about to run about for no reason */
 } pet;
+static struct { int on, x, y, vx, vy, t; } mug;         /* somebody's. on: 1 where it was left, 2 on its way down, 3 in bits; x, y: 1/16 */
+static void mug_gone(void);
 static int on = -1;
 static void hush(void);
 static bool shown;
@@ -81,15 +87,25 @@ static void hush(void)
 static void say(enum say why, bool aloud)
 {
     static const uint8_t voice[] = { SND_UI_MEOW, SND_UI_MEOW, SND_UI_PRRP, SND_UI_YOWL, SND_UI_MIP, SND_UI_MEW };
-    if (!pet_talks() && why != SAY_HUSHED)
+    pet.gap = 0, petsay_drop();
+    if ((!pet_talks() && why != SAY_HUSHED) || mug.on)
         return;
     int p = proc_front();
-    struct say_about a = { p > 0 ? proc_name(p) : NULL, clock_state() == CLOCK_GUESS ? -1 : (int)(clock_now() / 3600 % 24), why == SAY_ANY ? files_bin_count() : 0, christmas_on() };
+    struct say_about a = { p > 0 ? proc_name(p) : NULL, clock_state() == CLOCK_GUESS ? -1 : (int)(clock_now() / 3600 % 24), why == SAY_ANY ? files_bin_count() : 0, christmas_on(), weather_kind() };
     pet.letters = petsay_begin(petsay_line(why, &a, dice));
     pet.saying = 1;
     pet.say_in = 1500 + rnd(3000);      /* a minute or three */
     if (aloud)
         snd_ui((enum snd_ui)voice[rnd((int)sizeof voice)]);
+}
+static void go_on(void)                 /* the next line of what he began */
+{
+    const char *s = mug.on || !pet_talks() ? NULL : petsay_more();
+    if (!s)
+        return;
+    pet.letters = petsay_begin(s);
+    pet.saying = 1;
+    snd_ui(rnd(2) ? SND_UI_MIP : SND_UI_MEW);
 }
 static void talk(void)                  /* a step of it */
 {
@@ -98,6 +114,9 @@ static void talk(void)                  /* a step of it */
     bool flying = pet.st == JUMP || pet.st == FALL || pet.st == FLOP;
     if (++pet.saying > pet.letters / 2 + 70 + pet.letters || (flying && pet.saying > 60)) {
         hush();
+        if (flying)
+            petsay_drop();
+        pet.gap = flying ? 0 : 16;
         return;
     }
     petsay_at(pet.x / 16 + pet.dir * 10, pet.y / 16 - EH - 2, MIN(pet.saying, pet.letters));
@@ -127,6 +146,8 @@ void pet_hide(void)
         gfx_pet_set(NULL, 0, 0, 0, 0);
     shown = false;
     hush();
+    pet.gap = 0;
+    mug_gone();
 }
 
 static char post_app[256], post_open[256];
@@ -248,6 +269,29 @@ static void think(const struct ledge *l, rect_t bin)
             sit(200);
         return;
     }
+    int h = clock_state() == CLOCK_GUESS ? -1 : (int)(clock_now() / 3600 % 24);
+    if (pet.to_zoom || (!pet.to_nap && rnd(h >= 2 && h < 5 ? 7 : 40) == 0)) {    /* about nothing, at full speed, best of all at three in the morning */
+        pet.to_zoom = l != &ledges[0];
+        if (pet.to_zoom) {
+            jump_to(MIN(MAX(x, 60), screen.w - 60), ledges[0].y);
+        } else {
+            pet.st = ZOOM;
+            pet.left = 130 + rnd(120);
+            snd_ui(SND_UI_CHATTER);
+        }
+        return;
+    }
+    if (l && l != &ledges[0] && l != &ledges[1] && l->y < screen.h - 160 && l->x1 - l->x0 > 130 && !mug.on && !pet.to_nap && rnd(40) == 0) {
+        bool left = x - l->x0 < l->x1 - x;              /* somebody has left a mug near the edge */
+        int mx = left ? l->x0 + 13 : l->x1 - 13;
+        if (mx > 40 && mx < screen.w - 40) {
+            hush();
+            mug.on = 1, mug.x = mx * 16, mug.y = l->y * 16, mug.vx = mug.vy = mug.t = 0;
+            pet.st = SHOVE;
+            pet.left = 70;
+            return;
+        }
+    }
     if (pet.to_nap || rnd(night() ? 3 : 14) == 0) {     /* sleepy: off to the Bin */
         pet.to_nap = true;
         if (l && l->y == bin.y + 2) {
@@ -296,6 +340,56 @@ static void think(const struct ledge *l, rect_t bin)
     }
 }
 
+/* ---- the mug ---- */
+enum { MUG_W = 52, MUG_H = 24 };
+static void mug_gone(void)
+{
+    if (mug.on && !pet.saying)
+        gfx_say_set(NULL, R(0, 0, 0, 0));
+    mug.on = 0;
+}
+static void mug_step(void)
+{
+    static uint32_t px[MUG_W * MUG_H];
+    static const char *const art[14] = { "kkkkkkkkkkk...", "kcccccccccckk.", "kwwwwwwwwwk.kk", "kwwwwwwwwwk..k", "kbbbbbbbbbk..k", "kwwwwwwwwwk..k", "kbbbbbbbbbk.kk", "kwwwwwwwwwkkk.", "kwwwwwwwwgk...", "kwwwwwwwwgk...", "kwwwwwwwggk...", ".kwwwwwggk....", "..kkkkkkk.....", ".............." };
+    static const int8_t bit[7][4] = { { -22, 1, 5, 4 }, { -13, -5, 4, 3 }, { -6, 2, 7, 5 }, { 2, -7, 4, 4 }, { 8, 1, 6, 4 }, { 15, -3, 3, 3 }, { 20, 2, 5, 3 } };
+    if (!mug.on)
+        return;
+    if (mug.on == 1 && pet.st != SHOVE)                 /* he was called away, or the window went: down it goes */
+        mug.on = 2;
+    if (mug.on == 2) {
+        mug.vy = MIN(mug.vy + 14, 400);
+        mug.x = MIN(MAX(mug.x + mug.vx, 28 * 16), (screen.w - 28) * 16), mug.y += mug.vy;
+        if (mug.y >= (screen.h - 1) * 16) {
+            mug.y = (screen.h - 1) * 16, mug.on = 3, mug.t = 0;
+            snd_ui(SND_UI_CRASH);
+        }
+    } else if (mug.on == 3 && ++mug.t > 45) {
+        mug_gone();
+        say(SAY_SHOVED, false);
+        return;
+    }
+    memset(px, 0, sizeof px);
+    if (mug.on < 3) {
+        for (int y = 0; y < 14; y++)
+            for (int x = 0; x < 14; x++) {
+                char c = art[y][x];
+                if (c != '.')
+                    px[(MUG_H - 14 + y) * MUG_W + 19 + x] = c == 'k' ? 0xff30344c : c == 'c' ? 0xff5a3420 : c == 'b' ? 0xff3a6cd0 : c == 'g' ? 0xffc4c8dc : 0xfffafaff;
+            }
+    } else {
+        int out = MIN(mug.t + 3, 9);
+        for (int i = 0; i < 7; i++)
+            for (int y = 0; y < bit[i][3]; y++)
+                for (int x = 0; x < bit[i][2]; x++) {
+                    int qx = MUG_W / 2 + bit[i][0] * out / 9 + x, qy = MUG_H - bit[i][3] + y - (out < 9 ? MAX(-bit[i][1], 0) + 2 : 0);
+                    if (qx >= 0 && qx < MUG_W && qy >= 0 && qy < MUG_H)
+                        px[qy * MUG_W + qx] = !y || !x ? 0xff30344c : i % 3 ? 0xfffafaff : 0xff3a6cd0;
+                }
+    }
+    gfx_say_set(px, R(mug.x / 16 - MUG_W / 2, mug.y / 16 - MUG_H + 1, MUG_W, MUG_H));
+}
+
 static void move(rect_t bin)
 {
     static Point was;
@@ -319,13 +413,37 @@ static void move(rect_t bin)
     }
     static bool pressed_before;
     bool pressed_now = !pet.post && Button();
-    if (pressed_now && !pressed_before && touching && grounded && pet.st != EAT)
-        say(SAY_CLICK, true);
+    if (pet.cross)
+        pet.cross--;
+    if (pressed_now && !pressed_before && touching && grounded && pet.st != EAT && pet.st != SHOVE) {
+        pet.cross += 260;                               /* he keeps count */
+        if (pet.cross > 6 * 260) {
+            say(SAY_FURIOUS, false);
+            snd_ui(SND_UI_YOWL);
+            pet.cross = 0, pet.to_nap = true;
+            sit(45);
+        } else if (pet.cross > 3 * 260) {
+            say(SAY_CROSS, false);
+            snd_ui(SND_UI_GRUMBLE);
+        } else {
+            say(SAY_CLICK, true);
+        }
+    }
     pressed_before = pressed_now;
-    if (!pet.saying && --pet.say_in <= 0 && !pet.post && (pet.st == SIT || pet.st == WALK || pet.st == WASH)) {
+    if (pet.gap && !pet.saying && --pet.gap == 0) {
+        if (grounded)
+            go_on();
+        else
+            pet.gap = 4;                                /* when he has landed */
+        if (pet.saying && (pet.st == SIT || pet.st == WALK))
+            sit(pet.letters * 3 / 2 + 100);             /* and he waits for the laugh */
+    }
+    if (pet.st == NAP && !pet.saying && !pet.gap && --pet.say_in <= 0)
+        say(SAY_ASLEEP, false);
+    if (!pet.saying && !pet.gap && --pet.say_in <= 0 && !pet.post && (pet.st == SIT || pet.st == WALK || pet.st == WASH)) {
         say(SAY_ANY, true);
         if (pet.saying)
-            sit(pet.letters + 60);
+            sit(pet.letters * 3 / 2 + 100);
     }
     if (pet.fish && grounded) {                         /* whatever he was doing */
         pet.fish = pet.to_nap = false;
@@ -389,6 +507,7 @@ static void move(rect_t bin)
         if (--pet.left <= 0) {
             pet.st = STRETCH;
             pet.left = 40;
+            snd_ui(SND_UI_YAWN);
         }
         break;
     case BAT:
@@ -397,6 +516,36 @@ static void move(rect_t bin)
         if (--pet.left <= 0 || away > 90)
             sit(20 + rnd(30));
         break;
+    case ZOOM:
+        pet.dir = pet.x < 40 * 16 ? 1 : pet.x > (screen.w - 40) * 16 ? -1 : rnd(90) ? pet.dir : -pet.dir;
+        pet.x += pet.dir * 210;
+        pet.step += 150;
+        if (--pet.left <= 0) {
+            sit(80);
+            say(SAY_ZOOMED, false);
+            snd_ui(SND_UI_MIP);
+        }
+        break;
+    case SHOVE: {
+        int side = l && mug.x / 16 < (l->x0 + l->x1) / 2 ? -1 : 1, to = mug.x / 16 - side * 27;         /* he stands on the inside of it */
+        if (!l || mug.on != 1) {
+            sit(60);
+        } else if (pet.left == 70 && ABS(to - x) > 3) {
+            pet.dir = to < x ? -1 : 1;
+            pet.x += pet.dir * 30;
+            pet.step += 30;
+        } else {
+            pet.dir = side;
+            if (--pet.left <= 0) {
+                mug.on = 2, mug.vx = side * 40, mug.vy = -30;
+                sit(150);
+            } else if (pet.left < 44 && pet.left % 14 == 0) {
+                mug.x += side * 48;                     /* a little further. Looks at you. A little further */
+                snd_ui(SND_UI_DROP);
+            }
+        }
+        break;
+    }
     case WASH:
     case STRETCH:
     case PURR:
@@ -506,6 +655,8 @@ static int pose(void)
     case EAT:     return E_EAT + (n > 120 ? 0 : n > 60 ? 1 : n > 24 ? 2 : 3);
     case STRETCH: return E_STRETCH;
     case BAT:     return E_BAT + n / 5 % 2;
+    case ZOOM:    return E_RUN + pet.step / 110 % 8;
+    case SHOVE:   return n == 70 ? E_WALK + pet.step / 52 % 8 : n < 44 && n % 14 < 6 ? E_BAT : n < 44 && n % 14 > 11 ? E_BLINK : E_SIT;
     case PURR:    return E_HAPPY + n / 14 % 2;
     default:      return (n % 90 < 3 ? E_BLINK : E_SIT) + n / 18 % 2;
     }
@@ -642,5 +793,6 @@ void pet_idle(rect_t bin)
         christmas_tread(pet.x / 16, pet.y / 16);
     if (!shown || pet.x / 16 != ox || pet.y / 16 != oy || pet.st != was || pet.st == SIT || pet.st >= NAP)
         draw();
+    mug_step();
     talk();
 }

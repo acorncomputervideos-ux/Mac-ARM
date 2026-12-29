@@ -50,6 +50,7 @@ static const char *const apps[] = { "Finder", "Ninefold Doom", "Chess", "Edwin's
 int proc_front(void) { return front; }
 const char *proc_name(int p) { return p > 0 && p < 5 ? apps[p] : NULL; }
 int files_bin_count(void) { return 3; }
+int weather_kind(void) { return (int)(hour % 7) - 1; }
 int gfx_text_width(const char *t) { return 7 * (int)strlen(t); }
 int gfx_font_height(void) { return 16; }
 enum gfx_face gfx_select_face(enum gfx_face f) { return f; }
@@ -91,7 +92,7 @@ static void windows(void)
 int main(void)
 {
     static const rect_t bin = { 958, 690, 32, 32 };
-    static int seen[E_COUNT], states[BAT + 1];
+    static int seen[E_COUNT], states[SHOVE + 1], mugs, jokes, dreams;
     screen.w = 1024, screen.h = 768;
     CHECK(PW <= 80 && PH <= 72, "more than gfx.c's PET_MAXW x PET_MAXH: %d x %d", PW, PH);
     for (int p = 0; p < E_COUNT; p++) {                 /* every picture: EH rows, EW wide, his colours, the white spot */
@@ -143,8 +144,11 @@ int main(void)
             static int air;                             /* a step past the edge is all right: the next one falls */
             air = pet.st != JUMP && pet.st != FALL && !under(x, y) && y != 767 ? air + 1 : 0;
             CHECK(air < 2, "life %d step %d: on nothing at %d, %d, state %d", life, i, x, y, pet.st);
-            CHECK(!!said == !!pet.saying, "a bubble by itself");
-            if (said) {
+            CHECK(!!said == (pet.saying || mug.on), "a bubble by itself"); CHECK(!(pet.saying && mug.on), "he talks with a mug in the air");
+            mugs += mug.on == 3 && mug.t == 1, jokes += pet.saying == 2 && telling && told > 1, dreams += pet.saying == 2 && pet.st == NAP;
+            if (mug.on)
+                CHECK(said_at.x >= 0 && said_at.y >= 0 && said_at.x + said_at.w <= 1024 && said_at.y + said_at.h <= 768, "the mug is at %d, %d", said_at.x, said_at.y);
+            if (pet.saying) {
                 talking++;
                 CHECK(said_at.x >= 0 && said_at.y >= 24 && said_at.x + said_at.w <= 1024 && said_at.y + said_at.h <= 768, "the bubble is at %d, %d", said_at.x, said_at.y);
                 CHECK(said_at.x < x + 20 && said_at.x + said_at.w > x - 20, "the bubble is at %d, he at %d", said_at.x, x);
@@ -165,8 +169,20 @@ int main(void)
         CHECK(said_n > 6 && talking < 24000 / 4, "life %d: %d remarks, %d steps of them", life, said_n, talking);
         CHECK(far1 - far0 > 500, "life %d: went from %d to %d only", life, far0, far1);
     }
-    for (int s = 0; s <= BAT; s++)
+    for (int s = 0; s <= SHOVE; s++)
         CHECK(states[s], "never in state %d", s);
+    /* left alone at noon he gets round to his jokes, and to the ends of them */
+    int ends = 0;
+    hour = 12, front = 0, mouse = (Point){ 5, 5 };
+    for (int i = 0, was = 0; i < 1000000; i++) {
+        now_us += 45001, pet_idle(bin);
+        jokes += pet.saying == 2 && telling && told > 1;
+        ends += was && !telling && pet.st != NAP;
+        was = telling;
+    }
+    CHECK(ends > 5, "%d jokes ended", ends);
+    printf("%d mugs, %d jokes gone on with, %d said asleep\n", mugs, jokes, dreams);
+    CHECK(mugs > 5 && jokes > 20 && dreams > 5 && sounds[SND_UI_CRASH] && sounds[SND_UI_YAWN], "%d mugs, %d jokes, %d dreams", mugs, jokes, dreams);
     for (int p = 0; p < E_COUNT; p++)
         CHECK(seen[p], "picture %d never shown", p);
     /* stroked, asleep or awake: he purrs, and stops when the hand has gone */
@@ -193,8 +209,8 @@ int main(void)
     CHECK(pet.st == FLOP && sounds[SND_UI_MEW] == 1 && pet.vx > 0, "bowled into: state %d", pet.st);
     /* every line fits its bubble, whole */
     for (int i = 0; i < 60000; i++) {
-        struct say_about a = { i % 3 ? busy_with[i % (int)ARRAY_SIZE(busy_with)].app : NULL, i % 25 - 1, i & 1, i & 2 };
-        const char *l = petsay_line((enum say)(i % (SAY_BACK + 1)), &a, dice);
+        struct say_about a = { i % 3 ? busy_with[i % (int)ARRAY_SIZE(busy_with)].app : NULL, i % 25 - 1, i & 1, i & 2, i % 7 - 1 };
+        const char *l = petsay_line((enum say)(i % SAY_WHYS), &a, dice);
         int spaces = 0, all = petsay_begin(l), shown_n = 0;
         for (const char *c = l; *c; c++)
             spaces += *c == ' ';
@@ -228,6 +244,18 @@ int main(void)
         CHECK(!said, "he never stops");
     }
     talks = 1;
+    /* clicked and clicked: cross, then furious, then off he goes */
+    static const char *const *const mood[3] = { click, cross, furious };
+    for (int i = 0; i < 7; i++) {
+        pet.st = SIT, pet.left = 900, mouse = (Point){ 745, 500 }, pet.x = 500 * 16, pet.y = 767 * 16, pet.stroked = 0;
+        pressed = false, now_us += 45001, pet_idle(bin), pressed = true, now_us += 45001, pet_idle(bin), pressed = false;
+        int m = i < 3 ? 0 : i < 6 ? 1 : 2, many[3] = { (int)ARRAY_SIZE(click), (int)ARRAY_SIZE(cross), (int)ARRAY_SIZE(furious) }, is = 0;
+        for (int k = 0; k < many[m]; k++)
+            is += !strncmp(mood[m][k], row[0], strlen(row[0]));
+        CHECK(is, "click %d: \"%s\"", i + 1, row[0]);
+    }
+    CHECK(pet.to_nap && !pet.cross, "he stayed");
+    mouse = (Point){ 10, 10 }, pet.to_nap = false, hush(), pet.gap = 0;
     /* facing left he is his own mirror image, white spot and all */
     pet.st = STRETCH, pet.left = 9, pet.dir = 1, draw();
     static uint32_t right[PW * PH];

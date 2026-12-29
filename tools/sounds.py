@@ -224,6 +224,29 @@ def ui_mip(t):       # hardly worth opening his mouth for
     return _cat("mip", t, 0.2, ((0, 640), (.4, 820), (1, 700)), ((0, .1), (.5, .6), (1, .2)), 0, 0.42)
 
 
+def ui_crash(t):     # a mug, and then the bits of it
+    a = 0.0
+    for i, (s, g) in enumerate(((0, 1.0), (.05, .5), (.11, .6), (.19, .3), (.27, .22), (.4, .12))):
+        u = t - s
+        if u >= 0:
+            for f, h in ((2150 + i * 310, .5), (3380 - i * 190, .4), (5120 + i * 130, .3), (980 + i * 90, .35 if i == 0 else .1)):
+                a += g * h * math.exp(-u * (26 + i * 9)) * math.sin(2 * math.pi * f * u + i)
+    return 0.55 * a * min(1, t / .002)
+
+
+def ui_grumble(t):   # not opening his mouth, and meaning it
+    return _cat("grumble", t, 0.95, ((0, 210), (.3, 255), (.7, 225), (1, 170)), ((0, .02), (.5, .14), (1, .02)), 1.0, 0.75)
+
+
+def ui_chatter(t):   # at a bird, or at nothing
+    k = t % .115
+    return (1 if k < .06 else 0) * min(1, k / .006) * max(0, 1 - k / .06) * 1.6 * _cat("chatter", t, 0.8, ((0, 720), (.5, 860), (1, 700)), ((0, .4), (.5, .55), (1, .35)), 0.4, 0.45)
+
+
+def ui_yawn(t):      # a long one, falling
+    return _cat("yawn", t, 1.0, ((0, 520), (.2, 600), (1, 240)), ((0, .1), (.35, .95), (.8, .7), (1, .05)), 0.15, 0.3)
+
+
 def ui_start(t):     # the desktop is here (1.8): a chord that opens like a curtain, low to high, and a last small light on top
     a = 0.0
     for s, f, g, d in ((0, 146.83, .5, 1.5), (.05, 220.0, .42, 1.4), (.12, 293.66, .38, 1.3), (.21, 369.99, .34, 1.2), (.32, 493.88, .3, 1.1), (.46, 659.26, .24, 1.0)):
@@ -252,6 +275,10 @@ UI_SOUNDS = [                   # (id, function, seconds)
     (8311, ui_prrp, 0.42),
     (8312, ui_yowl, 1.15),
     (8313, ui_mip, 0.2),
+    (8314, ui_crash, 0.62),
+    (8315, ui_grumble, 0.95),
+    (8316, ui_chatter, 0.8),
+    (8317, ui_yawn, 1.0),
 ]
 
 SOUNDS = [                      # (id, name, function, seconds)

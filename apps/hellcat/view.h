@@ -142,7 +142,6 @@ static void sky_make(int kind)
 }
 
 /* ---- one pair of eyes ---- */
-static const int32_t thing_tall[] = { 0 };
 static void light_at(int32_t x, int32_t y, int32_t z, int out[3])
 {
     const uint8_t *a = air_at(W.p, x >> 4, y >> 4, z >> 4);
@@ -163,7 +162,6 @@ static int weapon_low[WEAPONS] = { -48, -52, -52, -46, -56, -44 };  /* how far b
 static void view_draw(int who, int x, int y, int w, int h)
 {
     struct player *p = &W.pl[who];
-    (void)thing_tall;
     rd_px = vw_px + y * vw_stride + x, rd_w = w, rd_h = h, rd_stride = vw_stride, rd_f = MAX(w * 170 / 320, h * 170 / 200 * 7 / 8), rd_far = 90 * 256;
     if (h * 2 <= w) rd_f = w * 150 / 320;
     /* what shines */

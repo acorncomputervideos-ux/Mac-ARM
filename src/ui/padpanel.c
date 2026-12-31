@@ -36,12 +36,14 @@ static const struct { const char *name; uint8_t act[PB_ALL]; } usual[] = {
     { "Paper Wings", { K_SPC, K('v'), K('v'), K('m'), 0, 0, 0, 0, K('p'), K_RET, 0, 0, ARROWS, 0, ARROWS, 0, 0, 0, 0 } },
     { "Skirting Board Grand Prix", { K_RET, K_DOWN, K_UP, K_RET, K_RET, K_RET, K_DOWN, K_UP, K_ESC, K('p'), 0, 0, ARROWS, 0, ARROWS, 0, 0, 0, 0 } },
     { "Slime and Punishment", { K_SPC, K_RET, K('q'), K('b'), K('n'), K('r'), K_SPC, K_SPC, K_ESC, K('p'), 0, 0, ARROWS, 0, ARROWS, 0, 0, 0, 0 } },
+    { "Square Go", { K('f'), K('h'), K('g'), K('j'), K('h'), K('g'), K('j'), K('g'), K_ESC, K('p'), 0, 0, WASD, 0, WASD, 0, 0, 0, 0 } },
     { "Waddlers", { PA_CLICK, K_ESC, K('p'), K_RET, PA_RIGHT_CLICK, PA_CLICK, 0, 0, K_ESC, K('p'), PA_CLICK, 0, ARROWS, 0, POINTER, WHEEL } },
 };
 #define NUSUAL ((int)(sizeof usual / sizeof *usual))
-/* The second player's, where two play: the keys of the left hand. */
+/* The second player's, where two play: the keys of the other hand. */
 static const uint8_t skirting2[PB_ALL] = { K('q'), K('s'), K('w'), K('q'), K('q'), K('q'), K('s'), K('w'), K_ESC, K('p'), 0, 0, WASD, 0, WASD, 0, 0, 0, 0 };
 static const uint8_t tennis2[PB_ALL] = { K('f'), K('g'), K('f'), K('h'), K('h'), K('g'), K('f'), K('f'), K_ESC, K('p'), 0, 0, WASD, 0, WASD, 0, 0, 0, 0 };
+static const uint8_t square2[PB_ALL] = { K('m'), K_DOT, K_COMMA, K_SLASH, K_DOT, K_COMMA, K_SLASH, K_COMMA, K_ESC, K('p'), 0, 0, ARROWS, 0, ARROWS, 0, 0, 0, 0 };
 
 /* ---- what the user has changed ---- */
 enum { ROW_PAD = 13, ROW_LEFT, ROW_RIGHT, ROWS };
@@ -79,7 +81,7 @@ static void map_of(const char *prog, struct pad_map *m)
         for (int i = 0; i < nchanges; i++)
             if (same(changes[i].prog, pass ? prog : ""))
                 memcpy(m->act[0] + row_first[changes[i].row], changes[i].act, (size_t)row_width(changes[i].row));
-    memcpy(m->act[1], same(prog, "Skirting Board Grand Prix") ? skirting2 : same(prog, "New Balls Please") ? tennis2 : m->act[0], PB_ALL);
+    memcpy(m->act[1], same(prog, "Skirting Board Grand Prix") ? skirting2 : same(prog, "New Balls Please") ? tennis2 : same(prog, "Square Go") ? square2 : m->act[0], PB_ALL);
 }
 static void change(const char *prog, int row, const uint8_t act[4])
 {

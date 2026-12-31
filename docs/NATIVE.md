@@ -735,6 +735,29 @@ and there is no music during play. `tests/host/test_tennis.c` checks the scoring
 point by point, plays the computer's players against one another, and looks at how
 often each sort of point comes up.
 
+## Square Go
+
+**Square Go** (`apps/squarego`) is a fighting game for two people, or for one and
+the computer (four strengths). Eight people of Fife, one of whom is a cat, settle
+sixteen different arguments from the Glen to the harbour wall in Anstruther. What
+is lost is not blood but Dignity. The Kingdom Tour is the other seven in a row,
+Edwin last, with an ending for each fighter.
+
+Four buttons: light, heavy, Special and huff. Light leads to heavy and heavy to a
+Special when they land; back guards, back and down guards low; forward and light,
+close to, throws somebody who only guards. The Huff fills with blows given and
+taken, and full, it is let out. On the left, W A S D and F, G, H, J; on the right,
+the arrows and M (or Space), comma, full stop and /; alone, either; or a
+controller each.
+
+`fight.h` has the rules, in whole 256ths of a dot, and can be played again from
+its seed. `fighters.py` draws each fighter as a jointed puppet, 52 ways, and writes
+down where the fist or the handbag is, so a blow lands where the picture has it.
+The computer's players press the same buttons as anybody. `tests/host/test_squarego.c`
+tries every move against one who stands, guards high and guards low, looks for
+runs of blows that never let go, and plays 168 matches to see that all eight have
+a fair chance.
+
 ## Skirting Board Grand Prix (1.5)
 
 **Skirting Board Grand Prix** (`apps/skirting`) races six of eight very small

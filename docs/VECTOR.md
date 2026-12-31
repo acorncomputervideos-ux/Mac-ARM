@@ -45,6 +45,11 @@ Feet are heard on what they land on, and a controller with motors in it feels it
 
 Command-F fills the screen.
 
+A jump out of a dash is a long one: he keeps the speed until he lands. Machines
+seen to one after another, with no more than three seconds between them, are
+counted on the screen, and every fourth is worth a cell; one that is knocked away
+takes the next with it. Crystals picked up one after another go up the scale.
+
 ## How it is made
 
 - `world.h` and `bosses.h` are the rules, in whole numbers, sixty steps a second.

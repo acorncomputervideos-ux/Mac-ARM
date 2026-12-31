@@ -54,6 +54,7 @@ struct world {
     uint16_t yaw, cyaw;
     int16_t on;                                 /* the box he is on, or -1 */
     uint8_t ground, coyote, want, was, sprung, jumps, cells, over, wet, skills, boss_on, hitby;
+    int16_t swift, chain, chaint;               /* still going from a dash; how many he has seen to without a rest, and how long that counts */
     int16_t dash, dashed, spin, pound, pulse, safe, down, stun, done, crys, at, check, kills, grav, stroke, restarts, falls, again;
     uint32_t time, events;
     uint32_t got[(MAX_THING + 31) / 32], broke[(MAX_BOX + 31) / 32];
@@ -211,7 +212,7 @@ static int under(const struct level *l, const struct world *w, int32_t x, int32_
 static bool in_vol(const struct vol *v, int32_t x, int32_t y, int32_t z) { return ABS(x - v->x) < v->hx && ABS(z - v->z) < v->hz && y < v->top && y > v->bot; }
 
 /* ---- VECTOR ---- */
-enum { RAD = 2100, TALL = 7600, STEP = 1900, RUN = 880, LEAP = 1970, LEAP2 = 1790, RISE = 100, FALL = 152, FAST = 3000, DASH = 15, DSPEED = 1650, SPRING = 2940, SPIN = 24, WADE = 520, PULSE = 24, PULSE_WAIT = 50, STAMP_R = 4 * P };
+enum { RAD = 2100, TALL = 7600, STEP = 1900, RUN = 880, LEAP = 1970, LEAP2 = 1790, RISE = 100, FALL = 152, FAST = 3000, DASH = 15, DSPEED = 1650, SPRING = 2940, SWIFT = 1300, SPIN = 24, WADE = 520, PULSE = 24, PULSE_WAIT = 50, STAMP_R = 4 * P };
 
 static int most_cells(const struct world *w) { return CELLS + !!(w->skills & A_CELL5) + !!(w->skills & A_CELL6); }
 static void cart_put(const struct level *l, struct world *w, int32_t s);
@@ -257,6 +258,12 @@ static int32_t toward(int32_t v, int32_t to, int32_t by) { return v < to ? MIN(v
 static int64_t dist2(int32_t dx, int32_t dy, int32_t dz) { return (int64_t)dx * dx + (int64_t)dy * dy + (int64_t)dz * dz; }
 static bool near_to(int32_t dx, int32_t dy, int32_t dz, int32_t r) { return dist2(dx, dy, dz) < (int64_t)r * r; }
 
+/* Another of them seen to. One after another is worth something: every fourth, a cell. */
+static void bonk(struct world *w)
+{
+    w->events |= E_BONK, w->kills++, w->chain++, w->chaint = 170;
+    if (w->chain % 4 == 0 && w->cells < most_cells(w)) w->cells++, w->events |= E_CELL;
+}
 static void crack(struct world *w, int box)
 {
     if (crumb_of(w, box))
@@ -363,13 +370,14 @@ static void vector_step(const struct level *l, struct world *w, const struct in 
     }
     w->grav = light ? 112 : 256;
     bool pushing = in->go > 60 && !w->stun;
-    int run = (wet ? WADE : RUN) * MIN(in->go, 256) / 256, grip = w->ground ? pushing ? 96 : 130 : wet ? 34 : 52;
+    if (w->swift && (w->ground || wet || w->stun || w->pound || !--w->swift)) w->swift = 0;
+    int run = (wet ? WADE : w->swift ? SWIFT : RUN) * MIN(in->go, 256) / 256, grip = w->ground ? pushing ? 96 : 130 : wet ? 34 : 52;
     if (w->dash) {
         w->dash--;
         int v = wet ? DSPEED * 3 / 4 : DSPEED;
         w->vx = v * fsin(w->yaw) >> 14, w->vz = v * fcos(w->yaw) >> 14;
         if (!w->dash)
-            w->vx = w->vx * 5 / 10, w->vz = w->vz * 5 / 10;
+            w->vx = w->vx * 5 / 8, w->vz = w->vz * 5 / 8;           /* out of it at a run and a bit */
     } else if (w->pound) {
         w->vx = w->vx * 3 / 4, w->vz = w->vz * 3 / 4;
     } else if (!w->stun) {
@@ -398,9 +406,11 @@ static void vector_step(const struct level *l, struct world *w, const struct in 
         if ((w->ground || w->coyote) && !w->stun && !w->pound) {
             w->vy = wet ? 800 : LEAP, w->ground = 0, w->coyote = 0, w->want = 0, w->on = -1, w->sprung = 0, w->jumps = 0, w->stroke = 16;
             w->events |= E_JUMP;
+            if (w->dash && !wet) w->dash = 0, w->swift = 90;           /* out of a dash, and he keeps the speed */
         } else if (!w->ground && !wet && w->want == 7 && w->skills & A_DOUBLE && !w->jumps && !w->stun && !w->pound) {
             w->vy = LEAP2, w->want = 0, w->jumps = 1, w->sprung = 0;
             w->events |= E_DOUBLE;
+            if (w->dash) w->dash = 0, w->swift = 90;
         }
     }
     if (press & IN_DASH && w->skills & A_DASH && !w->dash && !w->dashed && !w->stun && !w->pound) {
@@ -578,7 +588,7 @@ static void things(const struct level *l, struct world *w)
         const struct thing *t = &l->thing[i];
         if (got(w, i))
             continue;
-        int32_t r = t->kind == T_CRYSTAL ? P * 5 / 4 + reach : t->kind == T_EXIT ? P * 2 : t->kind == T_CHECK ? P * 5 / 2 : t->kind == T_HINT ? P * (l->ride ? 22 : 5) : P * 3 / 2;
+        int32_t r = t->kind == T_CRYSTAL ? P * 7 / 4 + reach : t->kind == T_EXIT ? P * 2 : t->kind == T_CHECK ? P * 5 / 2 : t->kind == T_HINT ? P * (l->ride ? 22 : 5) : P * 3 / 2;
         if (!near_to(t->x - w->x, t->y - w->y - TALL / 2, t->z - w->z, r + RAD / 2))
             continue;
         if (t->kind == T_HINT) {
@@ -657,7 +667,7 @@ static void foes_hit(const struct level *l, struct world *w, int32_t r, int how)
         }
         int a = fatan(f->x - w->x, f->z - w->z);
         f->state = 1, f->t = 0, f->vx = 1150 * fsin(a) >> 14, f->vz = 1150 * fcos(a) >> 14;
-        w->events |= E_BONK, w->kills++;
+        bonk(w);
     }
     if (how == BY_SPIN || how == BY_PULSE)
         for (int i = 0; i < MAX_ORB; i++) {
@@ -681,7 +691,13 @@ static void creatures(const struct level *l, struct world *w)
         struct foe *f = &w->foe[i];
         if (d->kind >= C_HARVESTER)
             continue;
-        if (f->state) {                         /* over the horizon with it */
+        if (f->state) {                         /* over the horizon with it, and with whatever is in the way */
+            for (int k = 0; k < l->nfoe && f->t < 24 && (f->vx || f->vz); k++) {
+                struct foe *o = &w->foe[k];
+                int kind = l->foe[k].kind;
+                if (o->state || steel(kind) || kind == C_EEL || ABS(o->y - f->y) > 3 * P || !near_to(o->x - f->x, 0, o->z - f->z, 5 * P / 2)) continue;
+                o->state = 1, o->t = 0, o->vx = f->vx, o->vz = f->vz, bonk(w);
+            }
             if (f->t < 90) f->t++, f->x += f->vx, f->z += f->vz, f->y += f->vx || f->vz ? MAX(1700 - f->t * 130, -3200) : 0;       /* knocked away; or flat where it stood */
             continue;
         }
@@ -753,11 +769,11 @@ static void creatures(const struct level *l, struct world *w)
                 w->events |= E_CLANG;
             } else {
                 f->state = 1, f->t = 0, f->vx = f->vz = 0;
-                w->events |= E_BONK, w->kills++;
+                bonk(w);
             }
             if (!w->pound) w->vy = w->was & IN_JUMP ? LEAP : 1300, w->jumps = 0, w->dashed = 0;
         } else if (w->dash && d->kind != C_SHELL && d->kind != C_EEL) {
-            f->state = 1, f->t = 0, f->vx = w->vx, f->vz = w->vz, w->events |= E_BONK, w->kills++;
+            f->state = 1, f->t = 0, f->vx = w->vx, f->vz = w->vz, bonk(w);
         } else if (!f->stun) {
             hurt(w, f->x, f->z);
         }
@@ -838,6 +854,7 @@ static void world_step(const struct level *l, struct world *w, const struct in *
     if (l->ride) cart_step(l, w, w->done ? &still : in);
     else vector_step(l, w, w->done ? &still : in);
     if (w->safe) w->safe--;
+    if (w->chaint && !--w->chaint) w->chain = 0;
     channels(l, w);
     if (w->down || w->done)
         return;

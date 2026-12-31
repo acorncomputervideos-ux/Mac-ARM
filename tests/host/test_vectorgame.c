@@ -105,6 +105,28 @@ int main(int c, char **v)
         snprintf(name, sizeof name, "film%02d", i), picture(name);
     }
     reached(U_TITLE), run(200, 0), picture("title"), run(160, 0), picture("title2");
+    {                                           /* how it feels: a jump out of a dash is a jump, and a long one; and they are counted */
+        static struct world w;
+        int32_t far[2];
+        for (int k = 0; k < 2; k++) {
+            scene_load(2), world_start(&lvl, &w, A_DASH);
+            struct in in = { lvl.yaw0, 0, 0 };
+            while (!w.ground) world_step(&lvl, &w, &in);
+            in.go = 256;
+            for (int i = 0; i < 8; i++) in.keys = k && i > 2 ? IN_DASH : 0, world_step(&lvl, &w, &in);
+            int32_t x = w.x, z = w.z, up = w.y;
+            in.keys = IN_JUMP;
+            for (int i = 0; i < 30; i++) world_step(&lvl, &w, &in), up = MAX(up, w.y);
+            CHECK(up - lvl.box[lvl.path[0]].top > 3 * P, "he is in the air (%d)", up);
+            far[k] = fsqrt(dist2(w.x - x, 0, w.z - z));
+        }
+        CHECK(far[1] > far[0] * 5 / 4, "out of a dash he goes further: %d, %d", far[1], far[0]);
+        w.cells = 2, w.chain = w.chaint = 0;
+        for (int i = 0; i < 4; i++) bonk(&w);
+        CHECK(w.chain == 4 && w.cells == 3, "four in a row are worth a cell");
+        for (int i = 0; i < 171; i++) if (w.chaint && !--w.chaint) w.chain = 0;
+        CHECK(!w.chain, "and it is forgotten");
+    }
     /* left alone, it plays by itself */
     reach(U_DEMO), run(400, 0), picture("demo");
     while (ui.steps * 4 + 40 < (int)demo_len && ui.screen == U_DEMO) run(1, 0);

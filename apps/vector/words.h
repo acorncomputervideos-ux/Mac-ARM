@@ -24,7 +24,7 @@ static const char *const hints[38] = {
     "Pound a bounce flower and it throws you higher still.",
     "The Harvester charges, and then it sticks. Spin it when it sticks.",
     "The belts go where the arrows go, and take you with them.",
-    "\3 to dash. Jump first, and dash at the top.",
+    "\3 to dash. Dash at the top of a jump, or jump out of a dash and keep the speed.",
     "A press. Wait for it to go up, then don't wait.",
     "\5 sends out a pulse. Those glass nodes are listening for it.",
     "This node forgets. Be over the bridge before it does.",

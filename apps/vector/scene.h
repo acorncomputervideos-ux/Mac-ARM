@@ -490,11 +490,12 @@ static uint32_t dimmed(uint32_t c, int t) { return mixed(0, c, MAX(0, MIN(256, t
 enum { ACT_NONE, ACT_SLEEP, ACT_LOOK, ACT_GIVE, ACT_DOZE };
 enum { NOD = 2050 };                            /* how long he can stand about before he sits down */
 enum { MOOD_CALM, MOOD_HAPPY, MOOD_WIDE, MOOD_HURT, MOOD_CROSS, MOOD_SLEEPY, MOOD_SAD, MOOD_SHUT };
-static struct { int32_t x, y, z, tx, ty, tz; int yaw, pitch, hand, shake, dist, flat; bool set; } cam;       /* x..: where it is; t..: what it follows */
+static struct { int32_t x, y, z, tx, ty, tz; int yaw, pitch, hand, shake, dist, flat, ax, az; bool set; } cam;       /* x..: where it is; t..: what it follows */
 static int32_t sunk;                            /* how far down the Foreman still is */
 static bool lurking;                            /* it has not come yet */
 static struct { bool on, only; int32_t x, y, z, r; int yaw, pitch, broken, shut; } guest;            /* the Null, when a scene wants it */
-static struct { bool away; int act, step, steps, idle, mood, moodt, wave, lean, tilt, squash, squashv, gold, blink, dim, skid, teeter, shake, dizzy, about, facing, ride, rock, rocked, rolled; int32_t lx, ly; } him;         /* how he is going; gold, big: what has been unlocked */
+enum { FLIES = 22 };                         /* how long a crystal takes to go and be counted */
+static struct { bool away; int act, step, steps, idle, mood, moodt, wave, lean, tilt, squash, squashv, gold, blink, dim, skid, teeter, shake, dizzy, about, facing, ride, rock, rocked, rolled, trail, trailt, counted, fly[6]; int32_t lx, ly; } him;         /* how he is going; gold, big: what has been unlocked */
 static void leg(const struct pose *b, int side, int swing, int bend, uint32_t shell, uint32_t trim)
 {
     struct pose h = pose_in(b, side * 40, -34, 0, 0, swing, 0);
@@ -1306,6 +1307,7 @@ static int way_yaw(const struct level *l, const struct world *w)               /
 static void cam_ride(const struct level *l, const struct world *w, int turn, bool first);
 static void cam_start(const struct level *l, const struct world *w)
 {
+    cam.ax = cam.az = 0;
     cam.set = true, cam.hand = cam.shake = 0, cam.dist = 1500, cam.pitch = -2600, cam.flat = 0;
     cam.tx = w->x >> 4, cam.ty = w->y >> 4, cam.tz = w->z >> 4, cam.yaw = w->cyaw;
     cam.yaw = way_yaw(l, w);
@@ -1353,9 +1355,12 @@ static void cam_step(const struct level *l, const struct world *w, int turn, boo
     if (l->ride) { cam_ride(l, w, turn, false); return; }
     int32_t vx = w->x >> 4, vy = w->y >> 4, vz = w->z >> 4;
     if (w->down && !w->cells) vy = cam.ty;
+    int quick = fsqrt((int64_t)w->vx * w->vx + (int64_t)w->vz * w->vz);          /* it looks where he is going, and stands back when he hurries */
+    cam.ax += ((w->vx >> 4) * 11 - cam.ax) / 22, cam.az += ((w->vz >> 4) * 11 - cam.az) / 22;
+    if (l->boss < 0) vx += cam.ax, vz += cam.az;
     cam.tx += (vx - cam.tx) / 5, cam.tz += (vz - cam.tz) / 5;
-    int32_t dy = vy - cam.ty, slack = w->ground || w->wet ? 0 : 260;
-    if (dy > slack) cam.ty += (dy - slack) / 9; else if (dy < 0 && (w->ground || w->wet || dy < -200)) cam.ty += dy / (dy < -600 ? 4 : 8);
+    int32_t dy = vy - cam.ty, slack = w->ground || w->wet ? 0 : 170;
+    if (dy > slack) cam.ty += (dy - slack) / 6; else if (dy < 0 && (w->ground || w->wet || dy < -200)) cam.ty += dy / (dy < -600 ? 4 : 8);
     if (turn) cam.yaw = (cam.yaw + turn * 3) & 65535, cam.hand = 110;
     else if (cam.hand) cam.hand--;
     else if (!easy) {
@@ -1371,14 +1376,18 @@ static void cam_step(const struct level *l, const struct world *w, int turn, boo
     bool boss = l->boss >= 0 && w->boss_on, deep = w->wet;
     int32_t want = boss ? 2500 : deep ? 1900 : 2050, high = boss ? 700 : deep ? 480 : 740, aim = boss ? 640 : 400;
     if (w->done) want = 1300, high = 420, cam.yaw = (cam.yaw + 160) & 65535;
-    cam.dist += (want - cam.dist) / 24, cam.flat += (high - cam.flat) / 24;
+    if (!boss && !w->done && quick > 1000) want += MIN(420, (quick - 1000) * 2 / 3);
+    cam.dist += (want - cam.dist) / (want > cam.dist ? 12 : 24), cam.flat += (high - cam.flat) / 24;
     int s = fsin(cam.yaw), c = fcos(cam.yaw);
+    const int32_t still = cam.dist;
+    cam.dist += MAX(0, (int32_t)(((int64_t)cam.ax * s + (int64_t)cam.az * c) >> 14));       /* looking ahead of him, not creeping up on him */
     int32_t d = cam.dist;
     for (int k = 4; k <= 8; k++) {              /* not through a wall */
         int32_t q = cam.dist * k / 8;
         if (blocked(l, w, cam.tx - (int32_t)((int64_t)q * s >> 14), cam.ty + 200 + cam.flat * k / 8, cam.tz - (int32_t)((int64_t)q * c >> 14))) { d = cam.dist * (k - 1) / 8; break; }
     }
     int32_t x = cam.tx - (int32_t)((int64_t)d * s >> 14), z = cam.tz - (int32_t)((int64_t)d * c >> 14), y = cam.ty + 200 + cam.flat * d / MAX(1, cam.dist) + (cam.dist - d) / 2;
+    cam.dist = still;
     cam.x += (x - cam.x) / 4, cam.y += (y - cam.y) / 6, cam.z += (z - cam.z) / 4;
     int32_t gx = cam.tx - cam.x, gy = cam.ty + aim - cam.y, gz = cam.tz - cam.z;
     cam.pitch = turn_to(0, fatan(gy, MAX(1, fsqrt((int64_t)gx * gx + (int64_t)gz * gz))));
@@ -1552,7 +1561,7 @@ static void scene_draw(const struct level *l, const struct world *w, int lv)
     for (int i = 0; i < l->nthing; i++) {
         const struct thing *t = &l->thing[i];
         int32_t z = to_eye(t->x >> 4, t->y >> 4, t->z >> 4).z;
-        if (!got(w, i) && z < (t->kind == T_CRYSTAL ? U(56) : fog.to) && seen(VV(t->x >> 4, t->y >> 4, t->z >> 4), t->kind == T_CRYSTAL ? 160 : 700)) draw_thing(l, w, i, age);
+        if (!got(w, i) && z < (t->kind == T_CRYSTAL ? U(56) : fog.to) && (t->kind != T_CRYSTAL || l->ride || z > U(3)) && seen(VV(t->x >> 4, t->y >> 4, t->z >> 4), t->kind == T_CRYSTAL ? 160 : 700)) draw_thing(l, w, i, age);
     }
     for (int i = 0; i < l->nfoe; i++) {
         const struct foe *f = &w->foe[i];

@@ -95,9 +95,9 @@ static void cart_foes(const struct level *l, struct world *w)
         if (d->kind == C_DRONE) f->y += fsin((int)(w->time * 700)) * (P / 2) >> 14, q = P / 2;
         int32_t ds = f->vx - w->s, dy = w->y - f->y;
         if (ABS(ds) > 3 * P || dy > 2 * P || dy < -2 * P - q) continue;
-        if (w->spin > 14 && ABS(ds) < 11 * P / 4) f->state = 1, f->t = 0, w->events |= E_BONK, w->kills++;
+        if (w->spin > 14 && ABS(ds) < 11 * P / 4) f->state = 1, f->t = 0, bonk(w);
         else if (ABS(ds) > 3 * P / 2) continue;
-        else if (!w->ground && w->vy < 0 && dy > P / 2) f->state = 2, f->t = 0, w->vy = HOP * 7 / 8, w->sprung = 1, w->events |= E_BONK | E_SPRING, w->kills++;
+        else if (!w->ground && w->vy < 0 && dy > P / 2) f->state = 2, f->t = 0, w->vy = HOP * 7 / 8, w->sprung = 1, w->events |= E_SPRING, bonk(w);
         else if (!w->safe && !w->down && !w->done) {
             f->state = 1, f->t = 0, w->events |= E_HURT | E_CLANG, w->safe = 90, w->v = w->v * 2 / 3;
             if (w->cells) w->cells--;

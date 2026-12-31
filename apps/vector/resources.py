@@ -186,7 +186,7 @@ SOUNDS = [                                      # in the order of game.h
     (swish((0, .045), .3, .035), .15), (swish((0, .055), .28, .04), .16),                                    # sand
     (rolling(1.15, .3, 58, (.09, .31, .37, .62, .88)), 1.16), (rolling(1.2, .3, 52, (.17, .44, .7, .76, 1.0)), 1.21),       # wheels, never twice the same
     (also(thump(120, .06, .42, .8), clank(392, .16, .2), after(.045, clank(587, .1, .1)), swish((0, .05), .12)), .42),      # and down on the rails
-]
+] + [(notes([(0, f), (.045, f * 1.5)], .09, .24), .26) for f in (1318.5, 1480., 1568., 1760., 1975.5, 2217.5, 2349.3)]      # crystals and bonks, one after another: up the scale
 
 
 def resources(rf, r):
@@ -194,7 +194,7 @@ def resources(rf, r):
     import art
     import levels
     import music
-    appres.standard(rf, r, NAME, CREATOR, "1.2",
+    appres.standard(rf, r, NAME, CREATOR, "1.3",
                     "VECTOR: Beyond the Grid. \xa9 2026 Indigo Computers. All rights reserved.",
                     [("Game", ["Title Screen", "Pause", "-", "How to Play\u2026", "Keys\u2026", "-", "Quit/Q"]),
                      ("Edit", ["(Undo/Z", "-", "(Cut/X", "(Copy/C", "(Paste/V"]),

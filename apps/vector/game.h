@@ -37,7 +37,7 @@ static bool dirty;                              /* there is something to keep */
 /* sounds and tunes, for whoever is listening */
 enum { SND_JUMP = 200, SND_DOUBLE, SND_LAND, SND_STEP, SND_SPIN, SND_DASH, SND_POUND, SND_PULSE, SND_CRYSTAL, SND_CELL, SND_SHARD, SND_SKILL, SND_CHECK, SND_EXIT, SND_HURT, SND_FALL, SND_SPRING, SND_BONK, SND_CLANG, SND_BREAK, SND_SWITCH,
        SND_OPEN, SND_WRONG, SND_CRACK, SND_SPLASH, SND_SWIM, SND_SHOT, SND_ROAR, SND_BOSS, SND_BOOM, SND_GRAV, SND_TICK, SND_YES, SND_NO, SND_CHIRP, SND_SAD, SND_CHEER, SND_HUH, SND_OW, SND_WHEE, SND_GIGGLE, SND_NULL, SND_COUNT, SND_RANK, SND_SLAM, SND_SKID, SND_YAWN, SND_SNORE, SND_SHIVER,
-       SND_GRASS, SND_STONE = SND_GRASS + 2, SND_WOOD = SND_STONE + 2, SND_IRON = SND_WOOD + 2, SND_GLASS = SND_IRON + 2, SND_SAND = SND_GLASS + 2, SND_ROLL = SND_SAND + 2, SND_TRACK = SND_ROLL + 2, SND_LAST };  /* two of each, for two feet */
+       SND_GRASS, SND_STONE = SND_GRASS + 2, SND_WOOD = SND_STONE + 2, SND_IRON = SND_WOOD + 2, SND_GLASS = SND_IRON + 2, SND_SAND = SND_GLASS + 2, SND_ROLL = SND_SAND + 2, SND_TRACK = SND_ROLL + 2, SND_RISE, SND_LAST = SND_RISE + 7 };  /* two of each, for two feet */
 enum { TUNE_NONE, TUNE_TITLE, TUNE_W1, TUNE_W2, TUNE_W3, TUNE_W4, TUNE_BOSS, TUNE_NULL, TUNE_END, TUNE_QUIET, TUNE_FILM, TUNE_CART, TUNES };
 static void play_sound(int id);
 static int pad_kind(void);                      /* what he is steered with: 0 the keyboard, 1 a controller, 2 one with a cross and a circle on it */
@@ -48,7 +48,7 @@ enum { U_LOGO, U_TITLE, U_MENU, U_SLOTS, U_MAP, U_LEVELS, U_BRIEF, U_PLAY, U_DON
 static struct {
     int screen, t, sel, wipe, to, arg, was;     /* wipe: how far the lids are shut, up to LIDS and back */
     int world, lv, slot, trial, paused, pick, next, before;     /* next: where to go after a story */
-    int shot, letters, say, say_n, quiet, got, gott, bossbar, fresh, ending;
+    int shot, letters, say, say_n, quiet, got, gott, chain, chaint, bossbar, fresh, ending;
     const struct shot *story;
     const char *line;
     int crys, rank, medal, steps, record, page;
@@ -175,7 +175,7 @@ static void enter(int screen, int arg)
         world_start(&lvl, &wld, screen == U_DEMO ? 0 : me()->skills | upgrades());
         for (int i = 0; i < lvl.nthing; i++) if (lvl.thing[i].kind == T_SKILL && wld.skills >> lvl.thing[i].arg & 1) wld.got[i / 32] |= 1u << (i % 32);
         show_ready();
-        ui.steps = 0, ui.quiet = 700, ui.got = 0, ui.gott = 0, tune_for(ui.lv);
+        ui.steps = 0, ui.quiet = 700, ui.chaint = 0, ui.got = 0, ui.gott = 0, tune_for(ui.lv);
         break;
     case U_STORY: ui.shot = -1, play_music(ui.story == story_start || ui.story == story_choose ? TUNE_QUIET : ui.story == story_give || ui.story == story_two_of_us || ui.story == story_old ? TUNE_END : TUNE_QUIET); break;
     case U_CHOOSE: scene_load(19), guest.on = guest.only = true, ui.sel = 1, ui.shot = 2, ui.story = story_choose, shot_start(); break;
@@ -326,7 +326,7 @@ static void events(void)
     uint32_t e = w->events;
     V at = VV(w->x >> 4, w->y >> 4, w->z >> 4), mid = VV(at.x, at.y + 240, at.z);
     static const struct { uint32_t e; int s; } loud[] = {
-        { E_JUMP, SND_JUMP }, { E_DOUBLE, SND_DOUBLE }, { E_SPRING | E_EXIT, SND_WHEE }, { E_HURT, SND_OW }, { E_SHARD | E_SKILL | E_OPEN, SND_CHEER }, { E_CHECK | E_CELL, SND_GIGGLE }, { E_FALL, SND_SAD }, { E_LAND, SND_LAND }, { E_CRYSTAL, SND_CRYSTAL }, { E_CELL, SND_CELL }, { E_SHARD, SND_SHARD }, { E_SKILL, SND_SKILL }, { E_CHECK, SND_CHECK }, { E_EXIT, SND_EXIT }, { E_HURT, SND_HURT }, { E_FALL, SND_FALL },
+        { E_JUMP, SND_JUMP }, { E_DOUBLE, SND_DOUBLE }, { E_SPRING | E_EXIT, SND_WHEE }, { E_HURT, SND_OW }, { E_SHARD | E_SKILL | E_OPEN, SND_CHEER }, { E_CHECK | E_CELL, SND_GIGGLE }, { E_FALL, SND_SAD }, { E_LAND, SND_LAND }, { E_CELL, SND_CELL }, { E_SHARD, SND_SHARD }, { E_SKILL, SND_SKILL }, { E_CHECK, SND_CHECK }, { E_EXIT, SND_EXIT }, { E_HURT, SND_HURT }, { E_FALL, SND_FALL },
         { E_SPRING, SND_SPRING }, { E_SPIN, SND_SPIN }, { E_DASH, SND_DASH }, { E_STAMP, SND_POUND }, { E_PULSE, SND_PULSE }, { E_BONK, SND_BONK }, { E_BREAK, SND_BREAK }, { E_SWITCH, SND_SWITCH }, { E_OPEN, SND_OPEN }, { E_CRACK, SND_CRACK }, { E_SPLASH, SND_SPLASH },
         { E_SHOT, SND_SHOT }, { E_ROAR, SND_ROAR }, { E_BOSS, SND_BOSS }, { E_BOOM, SND_BOOM }, { E_WRONG, SND_WRONG }, { E_CLANG, SND_CLANG }, { E_GRAV, SND_GRAV }, { E_SWIM, SND_SWIM } };
     for (int i = 0; i < (int)ARRAY_SIZE(loud); i++) if (e & loud[i].e) play_sound(loud[i].s);
@@ -337,7 +337,22 @@ static void events(void)
     if (e & E_JUMP) burst(B_PUFF, at, 4, 14, 60, 0xe0e0d8, 18, 0, 0);
     if (e & E_DOUBLE) bit_add(B_RING, at, VV(0, 0, 0), 60, 22, 0x60c8ff, 18, 0, 0), burst(B_STAR, at, 5, 20, 70, 0x80e0ff, 20, 1, 0);
     if (e & E_LAND && !lvl.ride) play_sound(underfoot(w)), burst(B_PUFF, at, 5, 16, 70, 0xd8d0c0, 18, 0, 0);
-    if (e & E_CRYSTAL) burst(B_STAR, mid, 5, 22, 80, 0x70d8ff, 22, 1, 0);
+    if (e & E_CRYSTAL) {                        /* one after another, they go up the scale; and off to be counted */
+        him.trail = him.trailt ? him.trail + 1 : 0, him.trailt = 70;
+        play_sound(him.trail ? SND_RISE + (him.trail < 8 ? him.trail - 1 : 5 + (him.trail & 1)) : SND_CRYSTAL);
+        burst(B_STAR, mid, 5, 22, 80, 0x70d8ff, 22, 1, 0);
+        for (int i = 0; i < (int)ARRAY_SIZE(him.fly); i++) if (!him.fly[i]) { him.fly[i] = 1; break; }
+        if (him.trail == 9) him.mood = MOOD_HAPPY, him.moodt = 60, play_sound(SND_GIGGLE);
+    }
+    if (him.trailt) him.trailt--;
+    for (int i = 0; i < (int)ARRAY_SIZE(him.fly); i++) if (him.fly[i] && ++him.fly[i] > FLIES) him.fly[i] = 0, him.counted = 8;
+    if (him.counted) him.counted--;
+    if (e & E_BONK && w->chain > 1) {
+        play_sound(SND_RISE + MIN(w->chain - 2, 6)), ui.chain = w->chain, ui.chaint = 80;
+        bit_add(B_RING, at, VV(0, 4, 0), 90, 30, 0xffe080, 22, 0, 0);
+        if (w->chain >= 3) him.mood = MOOD_HAPPY, him.moodt = 70;
+    }
+    if (w->swift && w->time % 2 == 0) bit_add(B_GLOW, mid, VV(0, 0, 0), 120, -5, 0x60c0ff, 14, 0, 0);
     if (e & E_CELL) burst(B_STAR, mid, 12, 26, 90, 0x60ff90, 30, 1, 0), him.mood = MOOD_HAPPY, him.moodt = 60;
     if (e & E_SHARD) burst(B_STAR, mid, 22, 34, 120, 0xff80e0, 46, 1, 0), bit_add(B_RING, at, VV(0, 6, 0), 80, 30, 0xff70d0, 34, 0, 0), him.mood = MOOD_HAPPY, him.moodt = 110, ui.got = 1, ui.gott = 170;
     if (e & E_CHECK) burst(B_STAR, VV(at.x, at.y + 300, at.z), 14, 30, 110, 0x60e8ff, 40, 0, 0), him.mood = MOOD_HAPPY, him.moodt = 70, ui.got = 2, ui.gott = 110;
@@ -462,6 +477,7 @@ static void play_step(int held, int press)
     events(), bits_step(), remarks();
     cam_step(&lvl, w, turning(held), prefs.still);
     if (ui.gott) ui.gott--;
+    if (ui.chaint) ui.chaint--;
     if (lvl.boss >= 0) {
         ui.bossbar += ((w->boss_on ? 34 : 0) - ui.bossbar) / 6 + ((w->boss_on ? 34 : 0) > ui.bossbar) - ((w->boss_on ? 34 : 0) < ui.bossbar);
         if (w->events & E_BOOM) play_music(TUNE_QUIET);
@@ -920,8 +936,7 @@ static void hud(void)
     char t[60], *e;
     int most = most_cells(w), red = w->cells == 1 && ui.ticks / 12 & 1;
     for (int i = 0; i < most; i++) blit(P_CELL + (i >= w->cells), 10 + i * 13, 9, false, 0xff4040, red && !i ? 150 : 0);
-    int pop = 0;
-    for (int i = 0; i < (int)ARRAY_SIZE(bits) && !pop; i++) pop = bits[i].kind == B_STAR && bits[i].c == 0x70d8ff && bits[i].life > 18;
+    int pop = him.counted > 0;
     e = put_number(t, w->crys), *e++ = '/', put_number(e, lvl.ncrys);
     int x = SW - 14 - words_wide(t);
     write_at(x, 11, t, 0xffffff), blit(P_CRYSTAL, x - 18, 9 - pop * 2, false, 0xffffff, pop * 110);
@@ -944,6 +959,17 @@ static void hud(void)
         int n = paragraph(0, 0, 300, hints[w->hint], 0, false, false);
         frame(30, SH - 20 - n * 13, 324, n * 13 + 10, 160), paragraph(42, SH - 15 - n * 13, 300, hints[w->hint], 0xd8f4ff, true, true);
     } else if (ui.say_n) it_says(ui.line, SH - 56, ui.say / 2, ui.say / 80 % 3);
+    for (int i = 0; i < (int)ARRAY_SIZE(him.fly); i++) if (him.fly[i]) {
+        int k = him.fly[i] * him.fly[i] * 256 / (FLIES * FLIES);
+        blit(P_CRYSTAL, SW / 2 - 6 + (x - 18 - SW / 2 + 6) * k / 256, SH * 11 / 20 + (9 - SH * 11 / 20) * k / 256 - him.fly[i] * (FLIES - him.fly[i]) / 8, false, 0xffffff, 60);
+    }
+    if (ui.chaint && !w->done && !ui.gott) {    /* it goes in hard and settles */
+        static const char *const n[] = { "TIDY", "VERY TIDY", "SPOTLESS", "RUTHLESS", "UNREASONABLE" };
+        static const uint32_t c[] = { 0xfff0c0, 0xffe080, 0xffb850, 0xff80a0, 0xff70ff };
+        int k = MIN(ui.chain - 2, 4), y = 27 - MAX(0, ui.chaint - 72) * 3 - MAX(0, 12 - ui.chaint) * 5;
+        e = put_words(t, n[k]), e = put_words(e, "  X"), put_number(e, ui.chain);
+        big_mid(SW / 2 + (ui.chaint > 66 ? (ui.chaint & 2) - 1 : 0), y, t, c[k]);
+    }
     if (ui.gott && !w->done) {
         int y = 40 - MAX(0, ui.gott > 100 ? 0 : 20 - ui.gott) * 3;
         if (ui.got == 1) big_mid(SW / 2, y, "NEXUS RECORD", 0xff90d8);

@@ -1,0 +1,211 @@
+#pragma once
+/*
+ * The drawing of VECTOR (original): triangles with pictures on them, right in
+ * perspective, with light at the corners, fog, a depth buffer, and the last
+ * three bits of every colour left to a pattern of dots, as in 1998. Whole
+ * numbers only. Lengths are 1/256 of a unit; x east, y up, z north; angles
+ * 65536 a turn. It paints on small.h's screen.
+ */
+#define U(n) ((n) * 256)
+struct v3 { int32_t x, y, z; };
+typedef struct v3 V;
+#define VV(a, b, c) ((V){ (a), (b), (c) })
+struct vtx { int32_t x, y, z, u, v, r, g, b; }; /* in front of the eye; u, v 1/16 of a dot; light 256 as painted, to 511 */
+enum { TEX = 64, FOCUS = 330, NEAR = 160, GUARD = 1800 };
+enum { DRAW_SOLID, DRAW_HALF, DRAW_ADD, DRAW_DARK };
+static uint32_t zbuf[SW * SH];
+static struct { int32_t x, y, z; int m[3][3]; } eye;            /* right, up, ahead */
+static struct { int r, g, b; int32_t from, to; } fog;
+static int tris;
+static const uint16_t *textures;                /* TEX x TEX each; 1555, the top bit a hole */
+static const uint16_t *tex_of(int i) { return textures + (size_t)i * TEX * TEX; }
+
+static void eye_look(int yaw, int pitch, int roll)
+{
+    int sy = fsin(yaw), cy = fcos(yaw), sp = fsin(pitch), cp = fcos(pitch), sr = fsin(roll), cr = fcos(roll);
+    int f[3] = { sy * cp >> 14, sp, cy * cp >> 14 }, r[3] = { cy, 0, -sy };
+    int u[3] = { (f[1] * r[2] - f[2] * r[1]) >> 14, (f[2] * r[0] - f[0] * r[2]) >> 14, (f[0] * r[1] - f[1] * r[0]) >> 14 };
+    for (int i = 0; i < 3; i++) {
+        eye.m[0][i] = (r[i] * cr - u[i] * sr) >> 14;
+        eye.m[1][i] = (u[i] * cr + r[i] * sr) >> 14;
+        eye.m[2][i] = f[i];
+    }
+}
+static V to_eye(int32_t x, int32_t y, int32_t z)
+{
+    int64_t dx = x - eye.x, dy = y - eye.y, dz = z - eye.z;
+    return VV((int32_t)((dx * eye.m[0][0] + dy * eye.m[0][1] + dz * eye.m[0][2]) >> 14),
+              (int32_t)((dx * eye.m[1][0] + dy * eye.m[1][1] + dz * eye.m[1][2]) >> 14),
+              (int32_t)((dx * eye.m[2][0] + dy * eye.m[2][1] + dz * eye.m[2][2]) >> 14));
+}
+
+struct sv { int32_t x, y; int64_t w, uw, vw; int32_t c[4]; };   /* on the screen, in sixteenths; w: 2^39 / z; r, g, b and fog */
+static const uint8_t bayer[4][4] = { { 0, 4, 1, 5 }, { 6, 2, 7, 3 }, { 1, 5, 0, 4 }, { 7, 3, 6, 2 } };
+#define LANES(r, g, b) ((int64_t)(r) * ((int64_t)1 << 42) + (int64_t)(g) * (1 << 21) + (int64_t)(b))
+
+static void raster(const struct sv *p, const struct sv *q, const struct sv *r, const uint16_t *tex, int mode)
+{
+    const struct sv *s;
+    if (q->y < p->y) s = p, p = q, q = s;
+    if (r->y < p->y) s = p, p = r, r = s;
+    if (r->y < q->y) s = q, q = r, r = s;
+    if (r->y <= 0 || p->y >= SH * 16 || MAX(MAX(p->x, q->x), r->x) <= 0 || MIN(MIN(p->x, q->x), r->x) >= SW * 16)
+        return;
+    int64_t ax = q->x - p->x, ay = q->y - p->y, bx = r->x - p->x, by = r->y - p->y, area = ax * by - bx * ay;
+    if (!area)
+        return;
+    int y0 = (int)MAX((p->y + 7) >> 4, 0), y1 = (int)MIN((r->y + 7) >> 4, SH);
+    if (y0 >= y1)
+        return;
+    tris++;
+#define GRADX(f, k) (((q->f - p->f) * by - (r->f - p->f) * ay) * (k) / area)
+#define GRADY(f, k) (((r->f - p->f) * ax - (q->f - p->f) * bx) * (k) / area)
+    int64_t wx = GRADX(w, 16), wy = GRADY(w, 1), ux = GRADX(uw, 16), uy = GRADY(uw, 1), vx = GRADX(vw, 16), vy = GRADY(vw, 1);
+    int64_t cx[4], cy[4];
+    for (int i = 0; i < 4; i++)
+        cx[i] = GRADX(c[i], (int64_t)16 * 1024), cy[i] = GRADY(c[i], (int64_t)1024);
+#undef GRADX
+#undef GRADY
+    int64_t colx = LANES(cx[0], cx[1], cx[2]);
+    int64_t ls = bx * 65536 / by, lx = (int64_t)p->x * 65536 + (y0 * 16 + 8 - p->y) * ls;       /* the long side */
+    int64_t s1 = ay ? ax * 65536 / ay : 0, s2 = r->y > q->y ? (int64_t)(r->x - q->x) * 65536 / (r->y - q->y) : 0;
+    bool right = area < 0;                      /* the long side is on the right */
+    for (int y = y0; y < y1; y++, lx += ls * 16) {
+        int yc = y * 16 + 8;
+        int64_t sx = yc < q->y ? (int64_t)p->x * 65536 + (yc - p->y) * s1 : (int64_t)q->x * 65536 + (yc - q->y) * s2;
+        int64_t a = right ? sx : lx, b = right ? lx : sx;
+        int x0 = (int)MAX((a + (8 << 16) - 1) >> 20, (int64_t)0), x1 = (int)MIN((b + (8 << 16) - 1) >> 20, (int64_t)SW);
+        if (x0 >= x1)
+            continue;
+        int64_t ox = x0 * 16 + 8 - p->x, oy = yc - p->y;
+        int64_t w = p->w + ox * wx / 16 + oy * wy, uw = p->uw + ox * ux / 16 + oy * uy, vw = p->vw + ox * vx / 16 + oy * vy;
+        int64_t c[4];
+        for (int i = 0; i < 4; i++) {
+            c[i] = (int64_t)p->c[i] * 1024 + ox * cx[i] / 16 + oy * cy[i];
+            c[i] = MAX(c[i], (int64_t)1024);
+        }
+        int64_t col = LANES(c[0], c[1], c[2]), f = c[3];
+        uint32_t *px = scr[y] + x0, *z = zbuf + y * SW + x0;
+        const uint8_t *dots = bayer[y & 3];
+        int n = x1 - x0, x = x0;
+        if (w < 256) w = 256;
+        int32_t u = (int32_t)((uw << 12) / w), v = (int32_t)((vw << 12) / w);
+        while (n > 0) {                         /* sixteen dots at a time are near enough straight */
+            int m = MIN(n, 16);
+            int64_t we = w + wx * m, ue = uw + ux * m, ve = vw + vx * m;
+            if (we < 256) we = 256;
+            int32_t u1 = (int32_t)((ue << 12) / we), v1 = (int32_t)((ve << 12) / we), du = (u1 - u) / m, dv = (v1 - v) / m;
+            int fg = (int)(f >> 10);
+            fg = MAX(0, MIN(256, fg));
+            uint32_t fr = (uint32_t)(fog.r * fg) >> 8, fgr = (uint32_t)(fog.g * fg) >> 8, fb = (uint32_t)(fog.b * fg) >> 8;
+            int64_t wk = w;
+            for (int i = 0; i < m; i++, wk += wx, u += du, v += dv, col += colx) {
+                uint32_t d = (uint32_t)wk;
+                if (d <= z[i])
+                    continue;
+                uint32_t t = tex[(v >> 8 & 63) << 6 | (u >> 8 & 63)];
+                if (t & 0x8000)
+                    continue;
+                uint32_t e = dots[(x + i) & 3];
+                uint32_t cr = ((t >> 10) * ((uint32_t)((uint64_t)col >> 52) & 511) >> 5) + fr, cg = ((t >> 5 & 31) * ((uint32_t)((uint64_t)col >> 31) & 511) >> 5) + fgr, cb = ((t & 31) * ((uint32_t)col >> 10 & 511) >> 5) + fb;
+                if (mode == DRAW_SOLID) {
+                    z[i] = d;
+                } else {
+                    uint32_t o = px[i], r0 = o >> 16 & 255, g0 = o >> 8 & 255, b0 = o & 255;
+                    if (mode == DRAW_HALF) cr = (cr + r0) >> 1, cg = (cg + g0) >> 1, cb = (cb + b0) >> 1;
+                    else if (mode == DRAW_ADD) cr += r0, cg += g0, cb += b0;
+                    else cr = r0 * cr >> 8, cg = g0 * cg >> 8, cb = b0 * cb >> 8;
+                }
+                cr += e, cg += e, cb += e;
+                cr = cr > 255 ? 255 : cr, cg = cg > 255 ? 255 : cg, cb = cb > 255 ? 255 : cb;
+                px[i] = (cr & 0xf8) << 16 | (cg & 0xf8) << 8 | (cb & 0xf8);
+            }
+            px += m, z += m, x += m, n -= m;
+            w += wx * m, uw = ue, vw = ve, f += cx[3] * m, u = u1, v = v1;
+            if (w < 256) w = 256;
+        }
+    }
+}
+static struct sv project(const struct vtx *a, bool foggy)
+{
+    struct sv s;
+    s.x = (int32_t)(SW * 8 + (int64_t)a->x * FOCUS * 16 / a->z), s.y = (int32_t)(SH * 8 - (int64_t)a->y * FOCUS * 16 / a->z);
+    s.w = ((int64_t)1 << 39) / a->z;
+    s.uw = a->u * (s.w >> 8), s.vw = a->v * (s.w >> 8);
+    int f = foggy ? a->z <= fog.from ? 0 : a->z >= fog.to ? 256 : (int)((int64_t)(a->z - fog.from) * 256 / (fog.to - fog.from)) : 0;
+    s.c[0] = MAX(2, MIN(508, a->r)) * (256 - f) >> 8, s.c[1] = MAX(2, MIN(508, a->g)) * (256 - f) >> 8, s.c[2] = MAX(2, MIN(508, a->b)) * (256 - f) >> 8, s.c[3] = f;
+    return s;
+}
+static bool foggy = true;
+/* One triangle; cut where it comes too near, or goes too far to a side for the numbers. */
+static void tri(const struct vtx *a, const struct vtx *b, const struct vtx *c, int tex, int mode)
+{
+    const struct vtx *in[3] = { a, b, c };
+    int out = 0, all = 31;
+    for (int i = 0; i < 3; i++) {
+        const struct vtx *p = in[i];
+        int64_t x = (int64_t)p->x * FOCUS, y = (int64_t)p->y * FOCUS, z = (int64_t)p->z * GUARD, zs = (int64_t)p->z * (SW / 2), zt = (int64_t)p->z * (SH / 2);
+        int o = p->z < NEAR ? 1 : (x > z ? 2 : 0) | (x < -z ? 4 : 0) | (y > z ? 8 : 0) | (y < -z ? 16 : 0);
+        int k = p->z < NEAR ? 1 : (x > zs ? 2 : 0) | (x < -zs ? 4 : 0) | (y > zt ? 8 : 0) | (y < -zt ? 16 : 0);
+        out |= o, all &= k;
+    }
+    if (all)
+        return;
+    const uint16_t *t = tex_of(tex);
+    if (!out) {
+        struct sv p = project(a, foggy), q = project(b, foggy), r = project(c, foggy);
+        raster(&p, &q, &r, t, mode);
+        return;
+    }
+    struct vtx buf[2][10];
+    int n = 3, at = 0;
+    buf[0][0] = *a, buf[0][1] = *b, buf[0][2] = *c;
+    for (int k = 0; k < 5 && n; k++) {
+        if (k && !(out >> k & 1) && !(out & 1))
+            continue;
+        const struct vtx *from = buf[at];
+        struct vtx *to = buf[at ^ 1];
+        int m = 0;
+#define SIDE(p) (k == 0 ? (int64_t)(p)->z - NEAR : k == 1 ? (int64_t)(p)->z * GUARD - (int64_t)(p)->x * FOCUS : k == 2 ? (int64_t)(p)->z * GUARD + (int64_t)(p)->x * FOCUS : k == 3 ? (int64_t)(p)->z * GUARD - (int64_t)(p)->y * FOCUS : (int64_t)(p)->z * GUARD + (int64_t)(p)->y * FOCUS)
+        for (int i = 0; i < n; i++) {
+            const struct vtx *p = &from[i], *q = &from[(i + 1) % n];
+            int64_t dp = SIDE(p), dq = SIDE(q);
+            if (dp >= 0)
+                to[m++] = *p;
+            if ((dp >= 0) != (dq >= 0)) {
+                while (ABS(dp) > 1 << 28 || ABS(dq) > 1 << 28) dp /= 2, dq /= 2;
+                int64_t d = dp - dq;
+                if (!d) d = 1;
+#define CUT(f) (int32_t)(p->f + (q->f - (int64_t)p->f) * dp / d)
+                to[m++] = (struct vtx){ CUT(x), CUT(y), MAX(CUT(z), NEAR), CUT(u), CUT(v), CUT(r), CUT(g), CUT(b) };
+#undef CUT
+            }
+        }
+#undef SIDE
+        n = m, at ^= 1;
+    }
+    if (n < 3)
+        return;
+    struct sv s[10];
+    for (int i = 0; i < n; i++)
+        s[i] = project(&buf[at][i], foggy);
+    for (int i = 2; i < n; i++)
+        raster(&s[0], &s[i - 1], &s[i], t, mode);
+}
+static void quad(const struct vtx *a, const struct vtx *b, const struct vtx *c, const struct vtx *d, int tex, int mode) { tri(a, b, c, tex, mode), tri(a, c, d, tex, mode); }
+
+/* A picture that always faces the eye: u0.. in dots, half as wide and high as hw and hh, its middle at (x, y, z). */
+static void sprite(int32_t x, int32_t y, int32_t z, int32_t hw, int32_t hh, int turn, int tex, int u0, int v0, int u1, int v1, uint32_t light, int mode)
+{
+    V c = to_eye(x, y, z);
+    if (c.z < NEAR)
+        return;
+    int s = fsin(turn), k = fcos(turn), r = (int)(light >> 16 & 511), g = (int)(light >> 8 & 255), b = (int)(light & 255);
+    r = (r & 255) * 2, g *= 2, b *= 2;
+    struct vtx v[4];
+    for (int i = 0; i < 4; i++) {
+        int32_t dx = i == 0 || i == 3 ? -hw : hw, dy = i < 2 ? hh : -hh;
+        v[i] = (struct vtx){ c.x + (int32_t)(((int64_t)dx * k - (int64_t)dy * s) >> 14), c.y + (int32_t)(((int64_t)dx * s + (int64_t)dy * k) >> 14), c.z, (i == 0 || i == 3 ? u0 : u1) * 16, (i < 2 ? v0 : v1) * 16, r, g, b };
+    }
+    quad(&v[0], &v[1], &v[2], &v[3], tex, mode);
+}

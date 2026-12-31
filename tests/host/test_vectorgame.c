@@ -53,7 +53,7 @@ static void reached(int screen) { reach(screen), run(30, 0); }
 static void finish(int crys, int shards)        /* the level, as if it had been played */
 {
     reach(U_PLAY), run(60, 0);
-    wld.crys = (int16_t)MIN(crys, lvl.ncrys), wld.shards = (uint8_t)(lvl.boss >= 0 || secret(ui.lv) ? 0 : shards), wld.done = 1, wld.cells = 3;
+    wld.crys = (int16_t)MIN(crys, lvl.ncrys), wld.shards = (uint8_t)(lvl.boss >= 0 || secret(ui.lv) ? 0 : shards), wld.done = 1, wld.down = 0, wld.cells = 3;
     if (lvl.boss >= 0) wld.b.state = 99;
 }
 static void through(void)                       /* a story, looked at */
@@ -83,6 +83,17 @@ int main(int c, char **v)
     film_data = load(v[4], &film_len);
     v++, c--;
     dir = c > 4 && v[4][0] != '-' ? v[4] : 0;
+    {                                           /* what was kept when there were twenty */
+        struct prefs_was o = { .magic = MAGIC_WAS, .set = { 1, 0, 2, 0, 1, 0, 0, 2 } };
+        for (int i = 0; i < WAS; i++) o.s[1].done[i] = (uint8_t)(i % 5), o.s[1].crys[i] = (uint16_t)(i * 7), o.s[1].best[i] = 1000u + (uint32_t)i, o.s[1].shards[i] = (uint8_t)(i % 8);
+        o.s[1].used = 1, o.s[1].skills = 15, o.s[1].ending = 5, o.s[1].played = 77;
+        memcpy(&prefs, &o, sizeof o), prefs_read(sizeof o);
+        const struct slot *q = &prefs.s[1];
+        CHECK(prefs.magic == MAGIC && prefs.no_music && prefs.shake == NO_SHAKE && prefs.still && prefs.last == 2, "the settings come along");
+        for (int i = 0; i < WAS; i++) CHECK(q->done[i] == i % 5 && q->crys[i] == i * 7 && q->best[i] == 1000u + (uint32_t)i && q->shards[i] == i % 8, "level %d comes along", i + 1);
+        CHECK(!q->done[20] && !q->crys[20] && q->used && q->skills == 15 && q->ending == 5 && q->played == 77 && !prefs.s[0].used, "and nothing else");
+        prefs_read(sizeof prefs), CHECK(prefs.s[1].used, "what is new stays"), prefs_read(-1), CHECK(!prefs.magic && !prefs.s[1].used, "nothing kept");
+    }
     prefs.magic = 1, prefs.gold = 9;
     game_first();
     CHECK(prefs.magic == MAGIC && !prefs.gold, "old settings are not believed");
@@ -108,7 +119,7 @@ int main(int c, char **v)
     press(K_PAUSE), picture("pause"), press(K_PAUSE), CHECK(!ui.paused, "on again");
     run(100, K_U), CHECK(wld.z > lvl.z0 + P, "up goes away from us"), picture("hint"), kind = 1, picture("hint1"), kind = 2, picture("hint2"), kind = 0;
     say(it_check[1]), run(130, 0), picture("remark");
-    for (int lv = 1; lv < 20; lv++) {           /* all of it, in order */
+    for (int lv = 1; ; lv = lv == 8 ? RIDE : lv == RIDE ? 9 : lv + 1) {           /* all of it, in order */
         CHECK(ui.lv == lv && ui.screen == U_PLAY, "level %d comes next (%d)", lv, ui.lv);
         for (int i = 0; i < lvl.nthing; i++) if (lvl.thing[i].kind == T_SKILL) {
             struct thing *t = &lvl.thing[i];
@@ -121,15 +132,15 @@ int main(int c, char **v)
         run(150, 0);
         if (lvl.boss >= 0) wld.x = lvl.box[lvl.path[lvl.npath - 1]].x, wld.boss_on = 1, run(50, 0);
         snprintf(name, sizeof name, "level%d", lv), picture(name);
-        finish(lv % 2 ? 999 : 30, 7), reach(U_DONE), run(260, 0);
+        finish(lv % 2 && lv != RIDE ? 999 : 30, 7), reach(U_DONE), run(260, 0);
         CHECK(me()->done[lv - 1] && dirty, "it is kept");
         snprintf(name, sizeof name, "done%d", lv);
         if (lv < 5 || lv == 9) picture(name);
         press(K_JUMP);
         if (lv == 19) break;
         if (lv % 5 == 4) through(), reached(U_MAP), picture(lv == 4 ? "map2" : lv == 9 ? "map3" : "map4"), CHECK(ui.world == (lv + 1) / 5, "the next world"), press(K_OK), lv++;
-        reached(U_LEVELS), run(40, 0), CHECK(ui.lv == lv + 1, "level %d is offered (%d)", lv + 1, ui.lv);
-        snprintf(name, sizeof name, "levels%d", lv + 1), picture(name);
+        reached(U_LEVELS), run(40, 0), CHECK(ui.lv == (lv == 8 ? RIDE : lv == RIDE ? 9 : lv + 1), "level after %d is offered (%d)", lv, ui.lv);
+        snprintf(name, sizeof name, "levels%d", ui.lv), picture(name);
         press(K_OK), reach(U_BRIEF), run(100, 0), press(K_OK), reach(U_PLAY), run(30, 0);
     }
     for (int e = 0; e < 3; e++) {
@@ -162,7 +173,7 @@ int main(int c, char **v)
             if (roll(60) == 0) held = 0, kind = roll(3);
             game_step(held & ~(roll(400) ? K_BACK | K_PAUSE : 0), roll(5) ? 0 : 1 << roll(roll(60) ? 11 : 14));
             if (i % 9000 == 0 && ui.screen < U_PLAY) for (int k = 0; k < LEVELS; k++) me()->done[k] = 1, me()->used = 1;
-            if (i % 5000 == 4999) ui.trial = 0, ui.lv = 1 + roll(20), ui.wipe = 0, enter(U_PLAY, 0);
+            if (i % 5000 == 4999) ui.trial = 0, ui.lv = 1 + roll(LEVELS), ui.wipe = 0, enter(U_PLAY, 0);
             if (i % 61 == 0) game_draw();
             checks++;
         }
@@ -192,7 +203,7 @@ int main(int c, char **v)
         for (int lv = 1, k = 0; lv <= LEVELS; lv++) {           /* a record; and signs, in the wrong order */
             ui.lv = lv, ui.trial = 0, enter(U_PLAY, 0), run(30, 0);
             for (k = 0; k < lvl.nthing && lvl.thing[k].kind != T_SHARD; k++) { }
-            if (k < lvl.nthing) wld.x = lvl.thing[k].x, wld.y = lvl.thing[k].y - P, wld.z = lvl.thing[k].z, run(3, 0), CHECK(wld.shards, "level %d: a record", lv);
+            if (k < lvl.nthing) wld.x = lvl.thing[k].x, wld.y = lvl.thing[k].y - P, wld.z = lvl.thing[k].z, lvl.ride ? things(&lvl, &wld) : run(3, 0), CHECK(wld.shards, "level %d: a record", lv);
             int last = -1;
             for (k = 0; k < lvl.ndev; k++) if (lvl.dev[k].kind == D_GLYPH && (last < 0 || lvl.dev[k].arg > lvl.dev[last].arg)) last = k;
             if (last < 0) continue;

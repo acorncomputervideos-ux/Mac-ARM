@@ -299,8 +299,7 @@ static uint8_t *resource(OSType type, uint32_t *n)
 }
 static void start(void)
 {
-    if (app_load("VECTOR", &prefs, sizeof prefs) != (int32_t)sizeof prefs)
-        prefs.magic = 0;
+    prefs_read(app_load("VECTOR", &prefs, sizeof prefs));
     uint32_t n = 0, m = 0;
     const uint8_t *a = resource(FOUR_CC('N', 'f', 'N', 'a'), &n), *l = resource(FOUR_CC('N', 'f', 'L', 'v'), &m);
     demo_data = resource(FOUR_CC('N', 'f', 'D', 'm'), &demo_len);

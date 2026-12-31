@@ -8,6 +8,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from build import Level  # noqa: E402
+from mine import ore_run  # noqa: E402
 
 ISLES = dict(deco=("flowers", "fern", "reeds", "fern", "flowers"), far=("tree", "tree", "pillar", "falls", "arch"))
 WORKS = dict(deco=("vent", "pipe"), far=("stack", "gear", "crane", "mast", "stack"))
@@ -638,7 +639,7 @@ def beyond():
     return v.finish(26, hi=14, **CORE)
 
 
-LEVELS = (first_light, orchard, waterwheel, harvester, cloudline, loading_bay, clockwork, smelter, foreman, night_shift, drowned_gate, records, lantern, warden, old_tide, edge, upwards, last_machine, null, beyond)
+LEVELS = (first_light, orchard, waterwheel, harvester, cloudline, loading_bay, clockwork, smelter, foreman, night_shift, drowned_gate, records, lantern, warden, old_tide, edge, upwards, last_machine, null, beyond, ore_run)
 
 
 def all_levels():

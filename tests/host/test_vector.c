@@ -347,18 +347,120 @@ static void crystals(int i, int has)
     CHECK(!left, "level %d: %d things are out of reach", i + 1, left);
 }
 
+/* The one that is ridden: everybody who could be on the line at each moment, kept apart by where they are and how they go. */
+enum { FEW = 300, TICK = 5, RIDES = 2000000 };
+static int bits_of(int v) { int n = 0; while (v) n += v & 1, v >>= 1; return n; }
+struct rider { struct world w; int32_t node; int worth; };
+static struct { int32_t up; uint8_t key; } *ridden;
+static int32_t nridden;
+static int ride_from(const struct world *w0, int limit, int32_t until, uint32_t *all, int32_t *end)     /* best worth; end: its last node */
+{
+    static struct rider now[FEW], next[FEW];
+    static uint64_t name[FEW];
+    int n = 1, best = -1;
+    int32_t far = 0;
+    now[0] = (struct rider){ *w0, -1, 0 }, nridden = 0;
+    for (int t = 0; n && t < 100 * 60 / TICK; t++) {
+        int m = 0;
+        for (int i = 0; i < n; i++)
+            for (int k = 0; k < 4; k++) {
+                struct rider r = now[i];
+                struct in in = { 0, 0, (k & 1 ? IN_JUMP : 0) | (k & 2 ? IN_SPIN : 0) };
+                bool ok = true;
+                for (int q = 0; q < TICK && ok && !r.w.done; q++) world_step(&L, &r.w, &in), ok = !(r.w.events & (E_HURT | E_FALL)) && !r.w.down;
+                if (!ok || nridden >= RIDES) continue;
+                for (int q = 0; q < (MAX_THING + 31) / 32; q++) all[q] |= r.w.got[q];
+                ridden[nridden].up = now[i].node, ridden[nridden].key = (uint8_t)in.keys, r.node = nridden++;
+                r.worth = r.w.crys + 40 * bits_of(r.w.shards);
+                if (r.w.done || r.w.s >= until) { if (r.worth > best) best = r.worth, *end = r.node; continue; }
+                uint64_t id = (uint64_t)(r.w.s >> 12) << 40 ^ (uint64_t)((r.w.y + 400 * P) >> 11) << 16 ^ (uint64_t)((r.w.vy + 4000) >> 8) << 8 ^ (uint64_t)(r.w.spin > 14) << 4 ^ (uint64_t)in.keys << 2 ^ r.w.ground;
+                int at = -1, low = 0;
+                for (int j = 0; j < m; j++) { if (name[j] == id) { at = j; break; } if (next[j].worth < next[low].worth) low = j; }
+                if (at < 0 && m < limit) at = m++;
+                else if (at < 0) at = low;
+                else if (next[at].worth >= r.worth) continue;
+                if (at == low && name[at] != id && at < m - 1 && next[at].worth > r.worth) continue;
+                next[at] = r, name[at] = id;
+            }
+        for (int j = 0; j < m; j++) far = MAX(far, next[j].w.s);
+        memcpy(now, next, (size_t)m * sizeof *now), n = m;
+    }
+    if (best < 0) printf("  nobody got past %d\n", (int)(far / P));
+    return best;
+}
+static void ride(int i, const char *save)
+{
+    static struct world w;
+    uint32_t all[(MAX_THING + 31) / 32] = { 0 }, some[(MAX_THING + 31) / 32] = { 0 };
+    int32_t end = -1;
+    ridden = malloc(RIDES * sizeof *ridden);
+    world_start(&L, &w, 15);
+    int best = ride_from(&w, FEW, 1 << 30, all, &end), left = 0, shards = 0, hurt = 0;
+    CHECK(best >= 0, "level %d: the end of the line", i + 1);
+    for (int k = 0; k < L.nthing; k++) if (L.thing[k].kind <= T_CELL && !(all[k / 32] >> (k % 32) & 1)) left++, printf("  level %d: thing %d (kind %d) at %d %d %d was not got\n", i + 1, k, L.thing[k].kind, L.thing[k].x / P, L.thing[k].y / P, L.thing[k].z / P);
+    CHECK(!left, "level %d: %d things are out of reach", i + 1, left);
+    if (best < 0) return;
+    static uint8_t key[8000];
+    int n = 0;
+    for (int32_t k = end; k >= 0; k = ridden[k].up) key[n++] = ridden[k].key;
+    FILE *f = save ? fopen(save, "wb") : 0;
+    world_start(&L, &w, 15);
+    int steps = 0;
+    for (int k = n - 1; k >= 0; k--)
+        for (int q = 0; q < TICK && !w.done; q++, steps++) {
+            struct in in = { 0, 0, key[k] };
+            world_step(&L, &w, &in), hurt += !!(w.events & (E_HURT | E_FALL));
+            if (f) fwrite(&in, sizeof in, 1, f);
+        }
+    if (f) fwrite(&(struct in){ 15, 0, 0 }, sizeof(struct in), 1, f), fclose(f);
+    shards = bits_of(w.shards);
+    CHECK(w.done && !hurt && shards == 3, "level %d: the way again: %d, %d records", i + 1, w.done, shards);
+    CHECK(w.at >= L.npath - 2, "level %d: the way is counted (%d of %d)", i + 1, w.at, L.npath);
+    printf("level %2d: %d s along the line (par %d), %d records, %d crystals of %d\n", i + 1, steps / 60, L.par / 60, shards, w.crys, L.ncrys);
+    /* from wherever he is put back, there is a way on, and not by a hair */
+    for (int k = 0; k < L.nbox; k++) {
+        const struct box *b = &L.box[k];
+        if (b->style || !(b->phase & R_SAFE) || b->arg == R_HIGH || b->arg == R_GAP) continue;
+        world_start(&L, &w, 15), w.at = 0, w.falls = 1, w.ss = b->my + P, cart_put(&L, &w, w.ss), w.ground = 1, w.vy = 0;
+        CHECK(ride_from(&w, 160, w.ss + 60 * P, some, &end) >= 0 || w.ss + 80 * P > L.box[L.path[L.npath - 1]].my, "level %d: put back at %d, there is no way on", i + 1, (int)(b->my / P));
+    }
+    for (int k = 0; k < L.nbox; k++) {          /* each jump, tried from everywhere */
+        const struct box *b = &L.box[k];
+        if (b->arg != R_GAP || (k && L.box[k - 1].arg == R_GAP)) continue;
+        int32_t to = b->my;
+        for (int j = k; L.box[j].arg == R_GAP; j++) to = L.box[j].my + 2 * L.box[j].hz;
+        int good = 0;
+        for (int d = 0; d < 90; d++) {
+            int32_t x, y, z, from = b->my - 22 * P;
+            world_start(&L, &w, 15), w.safe = 0;
+            const struct box *on = &L.box[way_at(&L, from, &x, &y, &z)];
+            if (on->arg == R_GAP) from = b->my - 13 * P, on = &L.box[way_at(&L, from, &x, &y, &z)];
+            cart_put(&L, &w, from), w.v = on->arg == R_FAST ? CART_FAST : CART, w.ground = 1, w.vy = 0;
+            for (int j = 0; j < L.nfoe; j++) w.foe[j].state = 1;
+            for (int t = 0; t < 200 && w.s < to + P && !(w.events & E_FALL); t++) { struct in in = { 0, 0, t >= d && t < d + 40 ? IN_JUMP : 0 }; world_step(&L, &w, &in); }
+            int32_t deep = 0;
+            way_at(&L, w.s, &x, &deep, &z);
+            good += w.s >= to + P && w.y > deep - P;
+        }
+        printf("  jump at %d, %d long: %d of 90\n", (int)(b->my / P), (int)((to - b->my) / P), good);
+        CHECK(good >= 9, "level %d: the jump at %d has to be too good (%d)", i + 1, (int)(b->my / P), good);
+    }
+    free(ridden);
+}
+
 int main(int c, char **v)
 {
     uint32_t n;
     D = load(v[1], &dlen), R = load(v[2], &n);
     tape = malloc(sizeof *tape * 4000000);
     int levels = w16(D), only = c > 3 ? atoi(v[3]) : 0;
-    CHECK(levels == 20 && w16(R) == levels, "twenty levels");
+    CHECK(levels == 21 && w16(R) == levels, "twenty-one levels");
     const uint8_t *p = R + 2;
     for (int i = 0; i < levels; i++) {
         seed = (uint32_t)i + 1;
         CHECK(open_level(i), "level %d opens", i + 1);
-        if (only == i + 1 || only == -1 - i % 4) play_level(i, p, c > 4 ? v[4] : 0), crystals(i, w16(p) | (i % 5 < 3 ? 15 : 0));
+        if (L.ride) { if (only == i + 1 || only == -1) ride(i, c > 4 ? v[4] : 0); }
+        else if (only == i + 1 || only == -1 - i % 4) play_level(i, p, c > 4 ? v[4] : 0), crystals(i, w16(p) | (i % 5 < 3 ? 15 : 0));
         int nr = w16(p + 2);
         p += 4;
         while (nr--) p += 2 + 8 * w16(p);

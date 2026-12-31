@@ -9,7 +9,7 @@ static const char *const skill_line[4] = {
     "Press \3 for a burst of speed. In the air it carries you a very long way.",
     "Press \5. It talks to machines: it wakes some of them up, and sends others to sleep.",
 };
-static const char *const hints[34] = {
+static const char *const hints[38] = {
     "\7 to move, \1 to jump. \6 turns the view.",
     "\2 is a spin. Crates break, and there are crystals in them.",
     "Hold \1 a little longer to jump a little higher.",
@@ -44,6 +44,10 @@ static const char *const hints[34] = {
     "Down comes and goes here. Wait for it to be off, and jump.",
     "One more row of signs. You know how this goes.",
     "Pulse the violet orb back at it. When it falls, spin.",
+    "It goes by itself. \1 jumps, cart and all. Hold it to go further.",
+    "Something on the line: \2 knocks it off. Or jump it, or land on it.",
+    "Somebody is coming the other way, and hasn't seen you.",
+    "All downhill now. Jump at the very end, and hold on.",
 };
 /* it can't help itself */
 static const char *const it_fell[] = { "Down is the easy direction.", "I counted that one as well.", "I did wonder about that ledge.", "You are quite sure you have only one eye?", "Do sit down for a minute.", "That is a long way for somebody so small." };
@@ -126,4 +130,4 @@ static const struct face faces[] = {
     { C_WARDEN, "THE WARDEN", "Leaves a light on for visitors." },
     { C_NULL, "THE NULL", "It never asked for anything." },
 };
-static const char *const tune_name[] = { "", "Something Small", "Islands That Never Came Down", "Nine Hundred Thousand Brackets", "What the Sea Kept", "Holding It Up", "Not Supposed to Do That", "Hello, VECTOR", "One Light Out", "The Quiet Part", "Two Hundred and Fifty Years" };
+static const char *const tune_name[] = { "", "Something Small", "Islands That Never Came Down", "Nine Hundred Thousand Brackets", "What the Sea Kept", "Holding It Up", "Not Supposed to Do That", "Hello, VECTOR", "One Light Out", "The Quiet Part", "Two Hundred and Fifty Years", "No Brakes" };

@@ -14,7 +14,7 @@ KINDS = {"": (0, 4, 7), "7": (0, 4, 7, 10), "M7": (0, 4, 7, 11), "2": (0, 4, 7, 
 # VECTOR's own tune: up a fifth, a skip, and straight back for another go
 HOOK = "d5:.5 >a5:.75 f#5:.75 a5:.5 b5:.5 a5:1"
 # in the order of game.h: (its name, how many recordings of it there are, one on top of the other)
-TUNES = (("title", 1), ("isles", 1), ("works", 1), ("kingdom", 1), ("core", 1), ("boss", 3), ("null", 3), ("ending", 1), ("quiet", 1), ("film", 1))
+TUNES = (("title", 1), ("isles", 1), ("works", 1), ("kingdom", 1), ("core", 1), ("boss", 3), ("null", 3), ("ending", 1), ("quiet", 1), ("film", 1), ("runaway", 1))
 
 
 def chord(s):
@@ -560,6 +560,69 @@ def film():                                     # sixteen bars, two seconds each
     p.tune("lead", ">d6:1.5 r:2.5", 15, .95), p.tune("trumpet", ">d6:1.6 r:2.4", 15, .95), p.tune("violins", "d6+a5+f#6:1.6 r:2.4", 15, .95), p.tune("horns", "d4+a4+d5:1.6 r:2.4", 15, .95), p.tune("trombone", "d3+a3:1.6 r:2.4", 15, .95), power(p, "loud", on[-1:], ((0, 1.6),), 1), p.tune("bass", "d2:1.6 r:2.4", 15, .95)
     p.play("kick", "boom", 60, 1, 1), p.play("timpani", 38, 60, 2, 1), p.play("thud", "big", 60, 0, 1), p.tune("bells", "d6:.25 f#6:.25 a6:.25 d7:1 r:2.25", 15, .5)
     return p.mix(big=2.6, glue=(-3, 2), loud=-14.5)
+
+
+def runaway():                                  # there are no brakes. It gallops, and somebody at the front has a trumpet
+    from band import player as who
+    from studio import Song, eq
+    p = Song(40, 4, 160, 0, 21)
+    rhythm(p, 1), small(p, -9)
+    p.part("bass", who("pick"), 1, 0, .01, .05, 0, eq(38, 5200, ((85, 2, .7), (280, -3, .8), (1600, 4, .8))), (-6, 4, .008, .1), .003, .2, 1.4)
+    p.part("deep", who("growl"), -9, 0, .02, 0, 0, eq(38, 2200), None, .002, .3)
+    p.part("gut", who("spanish"), -3, .5, .12, .35, 0, eq(110, 0, ((250, -3, .8), (3200, 4, .9))), (-7, 3, .008, .1), .006)
+    p.part("trumpet", who("trumpet"), 0, .06, .24, .3, 0, eq(230, 0, ((2600, 2, 1),)), (-6, 2, .01, .15), .007, 0, 0, .12, early=.02)
+    p.part("trumpets", who("trumpets"), -4, .35, .18, .35, 0, eq(230, 0, ((1900, 2, 1),)), None, .006), p.part("bones", who("trombones"), -4, -.3, .18, .35, 0, eq(90), None, .006), p.part("tuba", who("tuba"), -8, 0, .1, .3, 0, eq(45), None, .006)
+    p.part("sax", who("sax"), -2, -.3, .18, .35, 0, eq(150, 0, ((2600, 3, 1),)), (-6, 2, .01, .15), .008, early=.03)
+    p.part("cellobows", who("cellobows"), -3, -.45, .2, .3, 0, eq(80, 0, ((1800, 2, 1),)), None, .006), p.part("violabows", who("violabows"), -5, -.2, .22, .3, 0, eq(170, 0, ((2400, 2, 1),)), None, .006), p.part("bows", who("bows"), -4, .4, .24, .3, 0, eq(230, 0, ((3000, 3, 1),)), None, .006)
+    p.part("violins", who("violins"), -3, .35, .4, .2, 0, eq(230, 0, ((2800, 2, 1),)), None, .008, .1, early=.05), p.part("horns", who("horns"), -4, -.3, .4, .25, 0, eq(120), None, .01, .1, early=.05)
+    p.part("marimba", who("marimba"), -4, .3, .2, .3, 0, eq(160), None, .005), p.part("plucks", who("plucks"), -5, -.35, .3, .3, 0, eq(200), None, .007), p.part("bells", who("glock"), -14, .4, .4, .2, 0, eq(600), None, .005)
+    p.part("iron", who("perc"), -9, .5, .3, .5, 0, eq(300, 9000), None, .004), p.part("timpani", who("timpani"), -6, 0, .3, .3, 0, eq(45), None, .005)
+    for s, at in (("L", -.88), ("R", .88)):
+        p.part("loud" + s, who("loud"), -7, at, .05, .2, 0, eq(100, 6500, ((380, -4, 1), (2300, 2, .8))), None, .006)
+    a, b, c = "Em|Em|C|D|Em|G|C|B7", "G|D|Em|C|G|D|Am|B7", "Em|F|Em|F|C|D|B|B7"
+    cs = chords("|".join((a, a, b, c, a)))
+    hoofs = tuple((k + q, ln, w) for k, w in ((0, 0), (1, 0), (2, 2), (3, 0)) for q, ln in ((0, .42), (.5, .2), (.75, .2)))
+    bass(p, "bass", cs[:24] + cs[32:], hoofs[:9] + ((3, .42, 1), (3.5, .2, 1), (3.75, .2, 4)), .85, 28), bass(p, "deep", cs[8:24] + cs[32:], hoofs, .7, 28)
+    bass(p, "bass", cs[24:32], ((0, .4, 0), (1.5, .4, 0), (2.5, .4, 2), (3.5, .4, 1)), .8, 28)
+    full = list(range(8, 24)) + list(range(32, 40))
+    groove(p, range(0, 8), "X.....x.X.......", "o.ooX.oxo.ooX.ox", "................", (), .6)
+    groove(p, full, "X..xX...X.x.X...", "o.ooX.oxo.ooX.oo", "x...x.x...x.x..x", (2.5,), .7)
+    groove(p, range(24, 32), "X.......x.......", "................", "................", (), .5)
+    for k in range(48):                         # it is coming; it is definitely coming
+        if k % 4 != 1:
+            p.play("snare", "tap" if k < 30 else "snare", 116 + k * .25, 0, .2 + .015 * k)
+    p.pattern("iron", "anvil", full, "....x.......x..o", .6), p.pattern("iron", "brake", range(24, 32), "..x....x.o......", .5)
+    p.pattern("clap", "clap", list(range(16, 24)) + list(range(32, 40)), "....X.......X...", .8), shuffle(p, range(0, 40), .5, "Xoxxxoxo Xoxoxoxx"), congas(p, range(24, 32), .85)
+    for bar, how in ((7, 1), (15, 0), (23, 2), (39, 0)):
+        fill(p, bar, how)
+    crash(p, 0, 8, 16, 24, 32), rise(p, 8), rise(p, 16), rise(p, 32, 8, 1)
+    strum(p, "gut", cs[:24] + cs[32:], "D.xuD.xuD.xuDudu", .8, 52, 5), strum(p, "gut", cs[24:32], "D.....u.D.......", .7, 52, 5)
+    for i, (at, d, root, ks) in enumerate(cs):
+        lo, mid = 36 + root, near(root, ks[:3], 62)
+        for k in range(4):
+            for q, v in ((0, .85), (.5, .6), (.75, .65)):
+                if i // 8 != 3:
+                    p.play("cellobows", lo + (7 if k == 2 else 0), at + k + q, .3, v * .9), p.play("violabows", mid[(k + (q > .5)) % 3], at + k + q, .3, v * .8)
+    arp(p, "bows", cs[16:24], .7, 78, .25, (0, 1, 2, 1, 2, 1, 0, 1)), arp(p, "bows", cs[32:], .6, 78, .25, (2, 1, 0, 1, 2, 1, 0, 2))
+    chug(p, "loud", cs[8:16], (0, .5, .75, 1, 1.5, 1.75, 2, 2.5, 2.75, 3, 3.5, 3.75), .75, 40), power(p, "loud", cs[16:24], ((0, 1.9), (2, 1.9)), .8, 40), power(p, "loud", cs[32:], ((0, .9), (1, .4), (1.5, .45), (2, .9), (3, .9)), .85, 40)
+    one = ">e5:.75 e5:.25 g5:.5 b5:1 a5:.5 g5:.5 f#5:.5 | >g5:.5 e5:1 r:.5 b4:.5 e5:.5 g5:1 | >c6:.75 b5:.25 a5:.5 g5:1 a5:.5 b5:.5 g5:.5 | >a5:.5 f#5:1 r:.5 d5:.5 f#5:.5 a5:1 | "
+    one += ">e5:.75 e5:.25 g5:.5 b5:1 a5:.5 g5:.5 f#5:.5 | >b5:.5 >d6:1 r:.5 b5:.5 a5:.5 g5:1 | >c6:.75 b5:.25 a5:.5 g5:.5 >e6:1 d6:.5 c6:.5 | >b5:1 d#5:.5 f#5:.5 >b5:1 r:1"
+    p.tune("sax", one, 0, .85, -12, legato=.8), p.tune("plucks", one, 0, .8), p.tune("marimba", one, 0, .5)
+    p.tune("trumpet", one, 8, .9, scoop=.25, shake=.12, legato=.84), p.tune("trumpets", third(one, "E F# G A B C D"), 8, .55, legato=.7), p.tune("bells", one, 8, .5, 12)
+    shout = "r:3 b4:.5 >e5:.5 | r:3.5 >b5:.5 | r:3 g5:.5 >c6:.5 | r:3 a5:.5 >d6:.5 | r:3 b4:.5 >e5:.5 | r:3 d5:.5 >g5:.5 | r:4 | f#5+b4:.5 r:.5 a5+d#5:.5 r:.5 >b5+f#5:.5 b5+f#5:.5 >b5+f#5:.5 r:.5"
+    p.tune("trumpets", shout, 8, .8, legato=.7), p.tune("bones", shout, 8, .85, -12, .7)
+    two = "g5:.5 >d6:.75 b5:.75 d6:.5 e6:.5 d6:1 | f#5:.5 >d6:.75 a5:.75 d6:.5 e6:.5 d6:1 | g5:.5 >e6:.75 b5:.75 e6:.5 f#6:.5 g6:1 | >e6:2 c6:1 g5:1 | "
+    two += "g5:.5 >d6:.75 b5:.75 d6:.5 e6:.5 d6:1 | f#5:.5 >d6:.75 a5:.75 d6:.5 f#6:.5 a6:1 | c6:1 >e6:1 a5:1 c6:1 | b5:1 f#5:.5 a5:.5 >d#6:1 r:1"
+    p.tune("violins", two, 16, .9), p.tune("trumpet", two, 16, .75, -12, scoop=.2, shake=.12), p.tune("horns", "g3+d4:3 b3:1 | f#4+d4:3 a3:1 | g4+e4:4 | g4+c4:4 | b3+d4:3 g3:1 | a3+d4:4 | c4+e4:4 | b3+f#4:3 r:1", 16, .8), p.tune("bells", two, 16, .4)
+    stab(p, "bones", cs[16:24] + cs[32:], (0, 1.5, 3), .8, 52, .3), stab(p, "tuba", [(x, d, r, (0,)) for x, d, r, k in cs[8:24] + cs[32:]], (0, 2), .8, 40, .5)
+    climb = "e4:.5 g4:.5 b4:.5 e5:.5 d5:.5 b4:.5 g4:.5 b4:.5 | f4:.5 a4:.5 c5:.5 f5:.5 e5:.5 c5:.5 a4:.5 c5:.5 | g4:.5 b4:.5 e5:.5 g5:.5 f#5:.5 e5:.5 b4:.5 e5:.5 | a4:.5 c5:.5 f5:.5 a5:.5 g5:.5 f5:.5 c5:.5 f5:.5 | "
+    climb += "g4:.5 c5:.5 e5:.5 g5:.5 e5:.5 g5:.5 c6:.5 g5:.5 | a4:.5 d5:.5 f#5:.5 a5:.5 f#5:.5 a5:.5 d6:.5 a5:.5 | b4:.5 d#5:.5 f#5:.5 b5:.5 d#5:.5 f#5:.5 b5:.5 d#6:.5 | f#5:.5 b5:.5 d#6:.5 f#6:.5 b5:.5 d#6:.5 >f#6:.5 a6:.5"
+    p.tune("plucks", climb, 24, .85), p.tune("marimba", climb, 24, .8), p.tune("cellobows", climb, 28, .8, -12), p.tune("bows", climb, 28, .75)
+    p.tune("sax", "r:2 b4:.5 e5:.5 >g5:1 | f5:.5 e5:.5 c5:3 | r:2 e5:.5 g5:.5 >b5:1 | a5:.5 g5:.5 f5:3 | r:4 | r:4 | r:4 | r:4", 24, .85, scoop=.6, shake=.2), p.tune("horns", "e4+g4:4 | f#4+a4:4 | f#4+b4:4 | a4+d#5:3 r:1", 28, .8)
+    p.tune("trumpet", one, 32, 1, scoop=.25, shake=.14, legato=.84), p.tune("violins", one, 32, .8, 12), p.tune("sax", third(one, "E F# G A B C D"), 32, .75, legato=.8), p.tune("horns", one, 32, .7, -12), p.tune("trumpets", shout, 32, .85, legato=.7), p.tune("bones", shout, 32, .85, -12, .7)
+    for bar, m in ((0, 40), (8, 40), (16, 43), (24, 40), (31, 47), (32, 40), (39, 47)):
+        p.play("timpani", m, bar * 4, 2, .85)
+    return p.mix(glue=(-4, 2.6), loud=-14)
 
 
 def files():                                    # (tune, layer, its file)

@@ -92,6 +92,23 @@ def grind(f, d, loud, wob=9):
     return lambda t: 0 if t >= d else loud * min(t / .03, 1) * min((d - t) / .1, 1) * (sum(math.sin(TAU * f * m * t) / m for m in range(1, 7)) * (.7 + .3 * math.sin(TAU * wob * t)) + .3 * _noise())
 
 
+def rolling(d, loud, f, bumps):                 # iron on iron, coming up and going away again, so that one runs into the next
+    held = [0., 0.]
+
+    def at(t):
+        if t >= d:
+            return 0
+        n = _noise()
+        held[0] += (n - held[0]) * .09
+        held[1] += (n - held[1]) * .4
+        v = held[0] * 1.9 + .22 * math.sin(TAU * f * t + 1.3 * math.sin(TAU * 7.3 * t)) + .05 * math.sin(TAU * f * 5.1 * t) * held[1]
+        for s in bumps:
+            if t >= s:
+                v += .5 * _env(t - s, .001, .022) * (held[1] + math.sin(TAU * 210 * (t - s))) + .10 * _env(t - s, .001, .05) * math.sin(TAU * 1240 * (t - s))
+        return loud * v * math.sin(math.pi * t / d) ** .8
+    return at
+
+
 def pulse(t):                                   # its own light, let out
     d = .55
     if t >= d:
@@ -167,6 +184,8 @@ SOUNDS = [                                      # in the order of game.h
     (also(thump(240, .012, .2, .6), clank(523, .05, .13)), .16), (also(thump(220, .012, .2, .6), clank(466, .055, .13)), .17),               # iron
     (also(thump(500, .008, .16, .5), notes([(0, A5)], .05, .1, .6)), .13), (also(thump(460, .008, .16, .5), notes([(0, F5)], .05, .1, .6)), .13),    # glass, in tune
     (swish((0, .045), .3, .035), .15), (swish((0, .055), .28, .04), .16),                                    # sand
+    (rolling(1.15, .3, 58, (.09, .31, .37, .62, .88)), 1.16), (rolling(1.2, .3, 52, (.17, .44, .7, .76, 1.0)), 1.21),       # wheels, never twice the same
+    (also(thump(120, .06, .42, .8), clank(392, .16, .2), after(.045, clank(587, .1, .1)), swish((0, .05), .12)), .42),      # and down on the rails
 ]
 
 

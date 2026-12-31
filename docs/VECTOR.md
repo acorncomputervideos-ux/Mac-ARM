@@ -27,6 +27,11 @@ There are three endings, a rank for each level, a race against the clock in each
 one already finished, a library of records, a who's who, a sound test, and a coat
 of gold paint for those who find everything. Three games can be kept.
 
+And between the Smelter and the Foreman there is the Ore Run: a cart, a mile and a
+half of somebody else's railway, and no brakes. The cart goes by itself; jumping
+takes it along (`cart.h` is its rules, `ride.h` draws the line, `mine.py` lays it).
+Feet are heard on what they land on, and a controller with motors in it feels it.
+
 | To | Keys | Controller |
 |---|---|---|
 | go | arrows, or W A S D | left stick |
@@ -54,7 +59,7 @@ Command-F fills the screen.
   real ones (`film.bin`, made by `film.py` from what the test's player pressed;
   it and `demo.bin` are made again when the way he moves is changed). `vector.c` is the window, the keys and the band.
 - `build.py` and `levels.py` build the levels, `art.py` the textures, the lettering
-  and the pictures (`art.gen.h`), `music.py` the ten tunes, `resources.py` the
+  and the pictures (`art.gen.h`), `music.py` the eleven tunes, `resources.py` the
   sounds. VECTOR's voice is made of syllables, each a note that slides.
 
 ## Tests

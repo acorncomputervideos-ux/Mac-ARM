@@ -197,9 +197,9 @@ static void fly_name(int t)                     /* it has a name, and says it */
     int size = k < 0 ? most - k * 170 : most + (k < 8 ? (8 - k) * 4 : 0), y = SH / 2 - 52 - (size * 9 >> 8);
     huge_mid(y - out * out / 2, s, k >= 0 && k < 3 ? 0xffffff : 0xfff4dc, size, k < 0 ? 256 + k * 26 : 256);
     if (k > 12) {
-        char w[60], *e = put_words(w, world_name[(ui.lv - 1) / 5]);
+        char w[60], *e = put_words(w, world_name[world_of(ui.lv)]);
         e = put_words(e, secret(ui.lv) ? "   secret" : "   ");
-        if (!secret(ui.lv)) put_number(e, (ui.lv - 1) % 5 + 1);
+        if (!secret(ui.lv)) put_number(e, row_of(ui.lv) + 1);
         small_words((SW - words_wide(w)) / 2, SH / 2 - 20 + (most >> 5) + out * out / 2, w, 0xffe070);
     }
 }

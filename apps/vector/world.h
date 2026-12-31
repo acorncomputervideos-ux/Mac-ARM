@@ -33,7 +33,7 @@ struct prop { int32_t x, y, z; int16_t kind, arg; };
 struct dev { int32_t x, y, z; int16_t kind, chan, arg; };
 struct vol { int32_t x, z, hx, hz, top, bot, mx, my, mz; int16_t kind; };
 struct level {
-    int zone, nbox, nthing, nfoe, npath, nprop, ndev, nvol, ncrys, yaw0, glitch, boss, par;
+    int zone, nbox, nthing, nfoe, npath, nprop, ndev, nvol, ncrys, yaw0, glitch, boss, par, ride;
     int32_t x0, y0, z0, floor;                  /* floor: nobody comes back from there */
     struct box box[MAX_BOX];
     struct thing thing[MAX_THING];
@@ -49,11 +49,12 @@ struct ring { int32_t x, y, z, r; int16_t t, mine; };
 struct boss { int32_t x, y, z, vx, vz, hx, hz; int16_t t, state, hits, yaw, n, shield; };
 struct world {
     int32_t x, y, z, vx, vy, vz;
+    int32_t s, v, ss, cs;                       /* in the cart: how far along, how fast; the same place as s_ and c_ here */
     int32_t sx, sy, sz, cx, cy, cz;             /* where he last stood safely; the last checkpoint */
     uint16_t yaw, cyaw;
     int16_t on;                                 /* the box he is on, or -1 */
     uint8_t ground, coyote, want, was, sprung, jumps, cells, over, wet, skills, boss_on, hitby;
-    int16_t dash, dashed, spin, pound, pulse, safe, down, stun, done, crys, at, check, kills, grav, stroke, restarts, falls;
+    int16_t dash, dashed, spin, pound, pulse, safe, down, stun, done, crys, at, check, kills, grav, stroke, restarts, falls, again;
     uint32_t time, events;
     uint32_t got[(MAX_THING + 31) / 32], broke[(MAX_BOX + 31) / 32];
     uint8_t shards;
@@ -82,6 +83,7 @@ static bool level_read(struct level *l, const uint8_t *p, uint32_t len)
         || l->ndev < 0 || l->ndev > MAX_DEV || l->nvol < 0 || l->nvol > MAX_VOL || l->boss < -1 || l->boss >= l->nfoe || l->par < 1
         || len < (uint32_t)(HEAD + l->nbox * BOX + l->nthing * THING + l->nfoe * FOE + l->npath * 2 + l->nprop * PROP + l->ndev * DEV + l->nvol * VOL))
         return false;
+    l->ride = l->glitch == 2, l->glitch = l->glitch == 1;
     p += HEAD, l->ncrys = 0;
     for (int i = 0; i < l->nbox; i++, p += BOX) {
         struct box *b = &l->box[i];
@@ -120,6 +122,10 @@ static bool level_read(struct level *l, const uint8_t *p, uint32_t len)
         l->vol[i] = (struct vol){ len_at(p + 2), len_at(p + 4), len_at(p + 6), len_at(p + 8), len_at(p + 10), len_at(p + 12), len_at(p + 14), len_at(p + 16), len_at(p + 18), (int16_t)w16(p) };
         if (l->vol[i].kind < V_WATER || l->vol[i].kind > V_LIGHT)
             return false;
+    }
+    for (int i = 0, any = 0; l->ride && i <= l->nbox; i++) {         /* a way to ride on has a piece to begin with */
+        if (i == l->nbox) { if (!any) return false; break; }
+        any |= l->box[i].arg && l->box[i].arg != 3 && !l->box[i].style;
     }
     return true;
 }
@@ -208,6 +214,7 @@ static bool in_vol(const struct vol *v, int32_t x, int32_t y, int32_t z) { retur
 enum { RAD = 2100, TALL = 7600, STEP = 1900, RUN = 880, LEAP = 1970, LEAP2 = 1790, RISE = 100, FALL = 152, FAST = 3000, DASH = 15, DSPEED = 1650, SPRING = 2940, SPIN = 24, WADE = 520, PULSE = 24, PULSE_WAIT = 50, STAMP_R = 4 * P };
 
 static int most_cells(const struct world *w) { return CELLS + !!(w->skills & A_CELL5) + !!(w->skills & A_CELL6); }
+static void cart_put(const struct level *l, struct world *w, int32_t s);
 static void world_start(const struct level *l, struct world *w, int skills)
 {
     __builtin_memset(w, 0, sizeof *w);
@@ -217,6 +224,7 @@ static void world_start(const struct level *l, struct world *w, int skills)
         w->foe[i] = (struct foe){ .x = l->foe[i].x, .y = l->foe[i].y, .z = l->foe[i].z, .t = (int16_t)(i * 7) };
     if (l->boss >= 0)
         w->b.x = w->b.hx = l->foe[l->boss].x, w->b.y = l->foe[l->boss].y, w->b.z = w->b.hz = l->foe[l->boss].z, w->b.yaw = (int16_t)32767;
+    if (l->ride) w->ss = w->cs = 4 * P, cart_put(l, w, w->ss), w->v = 0, w->ground = 1;
 }
 static void put_down(struct world *w)
 {
@@ -570,7 +578,7 @@ static void things(const struct level *l, struct world *w)
         const struct thing *t = &l->thing[i];
         if (got(w, i))
             continue;
-        int32_t r = t->kind == T_CRYSTAL ? P * 5 / 4 + reach : t->kind == T_EXIT ? P * 2 : t->kind == T_CHECK ? P * 5 / 2 : t->kind == T_HINT ? P * 5 : P * 3 / 2;
+        int32_t r = t->kind == T_CRYSTAL ? P * 5 / 4 + reach : t->kind == T_EXIT ? P * 2 : t->kind == T_CHECK ? P * 5 / 2 : t->kind == T_HINT ? P * (l->ride ? 22 : 5) : P * 3 / 2;
         if (!near_to(t->x - w->x, t->y - w->y - TALL / 2, t->z - w->z, r + RAD / 2))
             continue;
         if (t->kind == T_HINT) {
@@ -581,7 +589,7 @@ static void things(const struct level *l, struct world *w)
             continue;                           /* not while that is still going */
         if (t->kind == T_CHECK) {
             if (w->check == i || !w->ground) continue;
-            w->check = (int16_t)i, w->cx = t->x, w->cy = t->y - P, w->cz = t->z, w->cyaw = w->yaw;
+            w->check = (int16_t)i, w->cx = t->x, w->cy = t->y - P, w->cz = t->z, w->cyaw = w->yaw, w->cs = w->s;
             w->cells = (uint8_t)most_cells(w), w->events |= E_CHECK;
             continue;
         }
@@ -793,6 +801,7 @@ static void creatures(const struct level *l, struct world *w)
     }
 }
 #include "apps/vector/bosses.h"
+#include "apps/vector/cart.h"
 
 /* A sixtieth of a second. */
 static void world_step(const struct level *l, struct world *w, const struct in *in)
@@ -820,14 +829,21 @@ static void world_step(const struct level *l, struct world *w, const struct in *
             boss_again(l, w);
         }
         put_down(w);
+        if (l->ride) {
+            if (w->restarts != w->again) w->again = w->restarts, w->ss = w->cs;
+            cart_put(l, w, w->ss);
+        }
         return;
     }
-    vector_step(l, w, w->done ? &still : in);
+    if (l->ride) cart_step(l, w, w->done ? &still : in);
+    else vector_step(l, w, w->done ? &still : in);
     if (w->safe) w->safe--;
     channels(l, w);
     if (w->down || w->done)
         return;
-    things(l, w), creatures(l, w);
+    things(l, w);
+    if (l->ride) { cart_foes(l, w); return; }
+    creatures(l, w);
     if (l->boss >= 0)
         boss_step(l, w);
 }

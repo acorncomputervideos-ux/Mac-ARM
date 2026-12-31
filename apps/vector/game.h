@@ -12,17 +12,33 @@
 #include "apps/vector/words.h"
 
 enum { K_L = 1, K_R = 2, K_U = 4, K_D = 8, K_JUMP = 16, K_SPIN = 32, K_DASH = 64, K_POUND = 128, K_PULSE = 256, K_CL = 512, K_CR = 1024, K_PAUSE = 2048, K_BACK = 4096, K_OK = 8192 };
-enum { LEVELS = 20, SLOTS = 3, MAGIC = 0x56454331 };
+enum { LEVELS = 21, SLOTS = 3, MAGIC = 0x56454332, MAGIC_WAS = 0x56454331, WAS = 20, RIDE = 21 };       /* there used to be 20; the Ore Run came later, and is in the second world */
 enum { NO_SHAKE = 2 };                          /* in prefs.shake */
 struct slot { uint8_t used, skills, ending, seen, done[LEVELS], shards[LEVELS], medal[LEVELS]; uint16_t crys[LEVELS]; uint32_t best[LEVELS], trial[LEVELS], played; };  /* done: 0, or a rank from 1 (C) to 4 (S) */
 static struct { uint32_t magic; uint8_t no_music, no_sound, shake, gold, still, back, quiet, last; struct slot s[SLOTS]; } prefs;           /* still: the eye does not turn by itself; back: Q and E the other way; quiet: no hints */
+struct slot_was { uint8_t used, skills, ending, seen, done[WAS], shards[WAS], medal[WAS]; uint16_t crys[WAS]; uint32_t best[WAS], trial[WAS], played; };
+struct prefs_was { uint32_t magic; uint8_t set[8]; struct slot_was s[SLOTS]; };
+static void prefs_read(int32_t n)               /* so many bytes were kept: believe them, or make what they were into what they are */
+{
+    static struct prefs_was o;
+    if (n == (int32_t)sizeof prefs && prefs.magic == MAGIC) return;
+    __builtin_memcpy(&o, &prefs, sizeof o), __builtin_memset(&prefs, 0, sizeof prefs);
+    if (n != (int32_t)sizeof o || o.magic != MAGIC_WAS) return;
+    prefs.magic = MAGIC, __builtin_memcpy(&prefs.no_music, o.set, sizeof o.set);
+    for (int i = 0; i < SLOTS; i++) {
+        struct slot *a = &prefs.s[i];
+        const struct slot_was *b = &o.s[i];
+        a->used = b->used, a->skills = b->skills, a->ending = b->ending, a->seen = b->seen, a->played = b->played;
+        for (int k = 0; k < WAS; k++) a->done[k] = b->done[k], a->shards[k] = b->shards[k], a->medal[k] = b->medal[k], a->crys[k] = b->crys[k], a->best[k] = b->best[k], a->trial[k] = b->trial[k];
+    }
+}
 static bool dirty;                              /* there is something to keep */
 
 /* sounds and tunes, for whoever is listening */
 enum { SND_JUMP = 200, SND_DOUBLE, SND_LAND, SND_STEP, SND_SPIN, SND_DASH, SND_POUND, SND_PULSE, SND_CRYSTAL, SND_CELL, SND_SHARD, SND_SKILL, SND_CHECK, SND_EXIT, SND_HURT, SND_FALL, SND_SPRING, SND_BONK, SND_CLANG, SND_BREAK, SND_SWITCH,
        SND_OPEN, SND_WRONG, SND_CRACK, SND_SPLASH, SND_SWIM, SND_SHOT, SND_ROAR, SND_BOSS, SND_BOOM, SND_GRAV, SND_TICK, SND_YES, SND_NO, SND_CHIRP, SND_SAD, SND_CHEER, SND_HUH, SND_OW, SND_WHEE, SND_GIGGLE, SND_NULL, SND_COUNT, SND_RANK, SND_SLAM, SND_SKID, SND_YAWN, SND_SNORE, SND_SHIVER,
-       SND_GRASS, SND_STONE = SND_GRASS + 2, SND_WOOD = SND_STONE + 2, SND_IRON = SND_WOOD + 2, SND_GLASS = SND_IRON + 2, SND_SAND = SND_GLASS + 2, SND_LAST = SND_SAND + 2 };  /* two of each, for two feet */
-enum { TUNE_NONE, TUNE_TITLE, TUNE_W1, TUNE_W2, TUNE_W3, TUNE_W4, TUNE_BOSS, TUNE_NULL, TUNE_END, TUNE_QUIET, TUNE_FILM, TUNES };
+       SND_GRASS, SND_STONE = SND_GRASS + 2, SND_WOOD = SND_STONE + 2, SND_IRON = SND_WOOD + 2, SND_GLASS = SND_IRON + 2, SND_SAND = SND_GLASS + 2, SND_ROLL = SND_SAND + 2, SND_TRACK = SND_ROLL + 2, SND_LAST };  /* two of each, for two feet */
+enum { TUNE_NONE, TUNE_TITLE, TUNE_W1, TUNE_W2, TUNE_W3, TUNE_W4, TUNE_BOSS, TUNE_NULL, TUNE_END, TUNE_QUIET, TUNE_FILM, TUNE_CART, TUNES };
 static void play_sound(int id);
 static int pad_kind(void);                      /* what he is steered with: 0 the keyboard, 1 a controller, 2 one with a cross and a circle on it */
 static void pad_shake(int strong, int weak, int ms);
@@ -68,25 +84,32 @@ static void level_get(int lv)
     level_read(&lvl, levels_data + sm32(e), sm32(e + 4));
     __builtin_memset(bits, 0, sizeof bits);
 }
+static const uint8_t the_way[LEVELS] = { 1, 2, 3, 4, 5, 6, 7, 8, RIDE, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20 }, world_at[5] = { 0, 5, 11, 16, 21 };    /* in what order; where each world begins */
+static int world_of(int lv) { return lv == RIDE ? 1 : (lv - 1) / 5; }
+static int row_of(int lv) { int k = 0; while (the_way[k] != lv) k++; return k - world_at[world_of(lv)]; }
+static int rows(int w) { return world_at[w + 1] - world_at[w]; }
+static int level_at(int w, int row) { return the_way[world_at[w] + row]; }
 static bool secret(int lv) { return lv % 5 == 0; }
 static bool bossy(int lv) { return lv % 5 == 4; }
+enum { RECORDS = 39 };
+static int row_high(int w) { return rows(w) > 5 ? 20 : 24; }
 static int bits_in(int v) { int n = 0; while (v) n += v & 1, v >>= 1; return n; }
 static int crys_in(int lv) { static int16_t n[LEVELS + 1]; if (!n[lv]) { static struct level q; const uint8_t *e = levels_data + 4 + 8 * (lv - 1); level_read(&q, levels_data + sm32(e), sm32(e + 4)); n[lv] = (int16_t)q.ncrys; } return n[lv]; }
 static int crys_all(void) { int n = 0; for (int i = 0; i < LEVELS; i++) n += me()->crys[i]; return n; }
 static int crys_most(void) { int n = 0; for (int i = 1; i <= LEVELS; i++) n += crys_in(i); return n; }
-static int shards_in(int world) { int n = 0; for (int i = 0; i < 5; i++) n += bits_in(me()->shards[world * 5 + i]); return n; }
+static int shards_in(int world) { int n = 0; for (int i = 0; i < rows(world); i++) n += bits_in(me()->shards[level_at(world, i) - 1]); return n; }
 static int shards_all(void) { return shards_in(0) + shards_in(1) + shards_in(2) + shards_in(3); }
 static bool world_open(int w) { return !w || me()->done[w * 5 - 2]; }
 static bool level_open(int lv)
 {
-    int w = (lv - 1) / 5, k = (lv - 1) % 5;
-    return world_open(w) && (secret(lv) ? shards_in(w) == 9 : !k || me()->done[lv - 2]);
+    int w = world_of(lv), k = row_of(lv);       /* nobody has to have been down the mine: he may have been past it before it was there */
+    return world_open(w) && (secret(lv) ? shards_in(w) >= 9 : !k || me()->done[level_at(w, k - 1) - 1] || (lv == 9 && me()->done[7]));
 }
 static int upgrades(void) { int n = crys_all(); return (n >= 100) * A_CELL5 | (n >= 250) * A_MAGNET | (n >= 450) * A_WIDE | (n >= 700) * A_CELL6; }
 static bool bonus_open(void) { return me()->ending != 0; }
 static bool everything(void)
 {
-    if (crys_all() < crys_most() || shards_all() < 36) return false;
+    if (crys_all() < crys_most() || shards_all() < RECORDS) return false;
     for (int i = 0; i < LEVELS; i++) if (!me()->done[i]) return false;
     return true;
 }
@@ -114,11 +137,11 @@ static V middle(int n, int of) { const struct box *b = &lvl.box[lvl.path[(lvl.np
 static void scene_load(int lv)
 {
     level_get(lv), world_start(&lvl, &wld, 0);
-    him.away = false, him.act = him.dim = him.moodt = him.lean = him.tilt = him.squash = him.squashv = 0, him.lx = him.ly = 0, him.idle = 0, him.skid = him.teeter = him.shake = him.dizzy = him.about = him.facing = 0, lurking = false, sunk = 0;
+    him.ride = lvl.ride, him.rock = him.rocked = him.rolled = 0, him.away = false, him.act = him.dim = him.moodt = him.lean = him.tilt = him.squash = him.squashv = 0, him.lx = him.ly = 0, him.idle = 0, him.skid = him.teeter = him.shake = him.dizzy = him.about = him.facing = 0, lurking = false, sunk = 0;
     him.gold = prefs.gold && bonus_open();
     guest.on = guest.only = false, cam.set = false, cam.shake = 0, ui.say_n = 0;
 }
-static void tune_for(int lv) { play_music(lv == 19 ? TUNE_NULL : bossy(lv) ? TUNE_BOSS : TUNE_W1 + (lv - 1) / 5); }
+static void tune_for(int lv) { play_music(lv == 19 ? TUNE_NULL : lv == RIDE ? TUNE_CART : bossy(lv) ? TUNE_BOSS : TUNE_W1 + world_of(lv)); }
 static void tell_story(const struct shot *s, int next, int arg) { ui.story = s, ui.next = next, ui.before = arg, go_to(U_STORY, 0); }
 static void stage(int kind)                     /* somewhere to be looked at */
 {
@@ -132,7 +155,7 @@ static void stage(int kind)                     /* somewhere to be looked at */
     l->foe[0] = (struct foedef){ .kind = (int16_t)(kind ? kind : 1), .c = 300, .a = P };
     if (!kind) l->nfoe = 0;
     world_start(l, &wld, 0);
-    him.away = kind != 0, guest.on = false, wld.ground = 1, wld.on = 1, him.idle = 0, him.act = 0, him.dim = 0;
+    him.ride = 0, him.away = kind != 0, guest.on = false, wld.ground = 1, wld.on = 1, him.idle = 0, him.act = 0, him.dim = 0;
 }
 static void enter(int screen, int arg)
 {
@@ -145,7 +168,7 @@ static void enter(int screen, int arg)
     case U_MENU: if (ui.was != U_TITLE) scene_load(2), wld.ground = 1; ui.sel = arg, play_music(TUNE_TITLE); break;
     case U_SLOTS: ui.sel = ui.slot, ui.pick = 0; break;
     case U_MAP: ui.world = arg, ui.pick = 0, scene_load(ui.world * 5 + 1), him.away = true, play_music(TUNE_W1 + ui.world); break;
-    case U_LEVELS: ui.lv = arg, ui.world = (arg - 1) / 5, ui.sel = (arg - 1) % 5, scene_load(level_open(arg) ? arg : ui.world * 5 + 1), him.away = true, play_music(TUNE_W1 + ui.world); break;
+    case U_LEVELS: ui.lv = arg, ui.world = world_of(arg), ui.sel = row_of(arg), scene_load(level_open(arg) ? arg : ui.world * 5 + 1), him.away = true, play_music(TUNE_W1 + ui.world); break;
     case U_BRIEF: ui.lv = arg, ui.letters = 0, scene_load(arg), world_start(&lvl, &wld, me()->skills | upgrades()), him.away = true, show_ready(), tune_for(arg); break;
     case U_DEMO: case U_PLAY:
         scene_load(ui.lv), cam.set = false;
@@ -198,12 +221,12 @@ static void after_level(void)                   /* on from the counting-up */
 {
     if (!ui.trial && ui.fresh & 1 && bossy(ui.lv)) {
         static const struct shot *const s[3] = { story_one, story_two, story_three };
-        if (ui.lv < 19) tell_story(s[ui.lv / 5], U_MAP, ui.lv / 5 + 1);
+        if (ui.lv < 19) tell_story(s[world_of(ui.lv)], U_MAP, world_of(ui.lv) + 1);
         else tell_story(story_choose, U_CHOOSE, 0);
     } else if (!ui.trial && ui.lv == 19) {
         tell_story(story_choose, U_CHOOSE, 0);
-    } else if (!ui.trial && !secret(ui.lv) && ui.lv % 5 < 4) {
-        go_to(U_LEVELS, ui.lv + 1);
+    } else if (!ui.trial && !secret(ui.lv) && !bossy(ui.lv)) {
+        go_to(U_LEVELS, level_at(world_of(ui.lv), row_of(ui.lv) + 1));
     } else go_to(U_LEVELS, ui.lv);
 }
 
@@ -273,6 +296,30 @@ static int underfoot(const struct world *w)
     int s = w->on >= 0 && w->on < lvl.nbox ? lvl.box[w->on].style : 0;
     return s < 30 ? of[s] : SND_STONE;
 }
+static void riding(uint32_t e)                  /* what a cart does by itself */
+{
+    struct world *w = &wld;
+    static int roll, was;
+    V at = VV(w->x >> 4, (w->y >> 4) + 20, w->z >> 4);
+    him.idle = 0, him.rolled = (him.rolled + (int)((int64_t)w->v * 10430 / (62 * 16))) & 65535;
+    him.ride = w->ground ? MAX(1, him.ride - 40) : MIN(257, him.ride + 16);
+    if (w->ground && w->v > 200 && !w->down && --roll <= 0) play_sound(SND_ROLL + fl_rand(2)), roll = 34 + fl_rand(20);
+    if (w->ground && w->v > 200 && w->time % 9 == 0) feel(24, w->v > CART + 200 ? 60 : 24, 170);
+    if (w->ground && fl_rand(26) == 0 && w->v > 600) him.rocked += fl_rand(2) ? 170 : -170, him.squashv += 26;
+    if (e & E_LAND) {
+        him.rocked += 700, play_sound(SND_TRACK), feel(200, 120, 150), cam.shake = MAX(cam.shake, 7);
+        for (int s = -1; s <= 1; s += 2) burst(B_STAR, VV(at.x + (fcos(w->yaw) * s * 118 >> 14), at.y, at.z - (fsin(w->yaw) * s * 118 >> 14)), 6, 44, 70, 0xffc050, 22, 3, 0);
+    }
+    if (e & (E_JUMP | E_BONK)) him.rocked -= 520;
+    him.rocked += -him.rock / 9 - him.rocked / 7, him.rock += him.rocked;
+    if (w->ground && w->v > CART + 250 && w->time % 2 == 0) {           /* sparks, going down */
+        int s = w->time % 4 ? 1 : -1;
+        bit_add(B_STAR, VV(at.x + (fcos(w->yaw) * s * 118 >> 14), at.y, at.z - (fsin(w->yaw) * s * 118 >> 14)), VV((w->vx >> 5) + fl_rand(31) - 15, 14 + fl_rand(24), (w->vz >> 5) + fl_rand(31) - 15), 54, -2, 0xffb040, 20, 3, 0);
+    }
+    if (!was && w->down) him.ride = 1;
+    was = w->down;
+    if (e & E_JUMP && fl_rand(4) == 0) play_sound(SND_WHEE);
+}
 static void events(void)
 {
     struct world *w = &wld;
@@ -289,7 +336,7 @@ static void events(void)
     for (int i = 0; i < (int)ARRAY_SIZE(felt); i++) if (e & felt[i].e) { feel(felt[i].strong, felt[i].weak, felt[i].ms); break; }
     if (e & E_JUMP) burst(B_PUFF, at, 4, 14, 60, 0xe0e0d8, 18, 0, 0);
     if (e & E_DOUBLE) bit_add(B_RING, at, VV(0, 0, 0), 60, 22, 0x60c8ff, 18, 0, 0), burst(B_STAR, at, 5, 20, 70, 0x80e0ff, 20, 1, 0);
-    if (e & E_LAND) play_sound(underfoot(w)), burst(B_PUFF, at, 5, 16, 70, 0xd8d0c0, 18, 0, 0);
+    if (e & E_LAND && !lvl.ride) play_sound(underfoot(w)), burst(B_PUFF, at, 5, 16, 70, 0xd8d0c0, 18, 0, 0);
     if (e & E_CRYSTAL) burst(B_STAR, mid, 5, 22, 80, 0x70d8ff, 22, 1, 0);
     if (e & E_CELL) burst(B_STAR, mid, 12, 26, 90, 0x60ff90, 30, 1, 0), him.mood = MOOD_HAPPY, him.moodt = 60;
     if (e & E_SHARD) burst(B_STAR, mid, 22, 34, 120, 0xff80e0, 46, 1, 0), bit_add(B_RING, at, VV(0, 6, 0), 80, 30, 0xff70d0, 34, 0, 0), him.mood = MOOD_HAPPY, him.moodt = 110, ui.got = 1, ui.gott = 170;
@@ -316,8 +363,9 @@ static void events(void)
     for (int i = 0; i < MAX_ORB; i++) if (w->orb[i].t && w->orb[i].kind >= 2 && w->time % 3 == 0) bit_add(B_GLOW, VV(w->orb[i].x >> 4, w->orb[i].y >> 4, w->orb[i].z >> 4), VV(0, 0, 0), 130, -5, w->orb[i].kind == 2 ? 0xb040ff : 0x40c0ff, 20, 0, 0);
 
     int was = him.step, fast = fsqrt((int64_t)w->vx * w->vx + (int64_t)w->vz * w->vz);
-    if (w->ground) him.step = (him.step + fast * 15 / 4) & 0xffffff;
-    if (w->ground && fast > 200 && (was >> 15) != (him.step >> 15)) {
+    if (lvl.ride) riding(e);
+    if (w->ground && !lvl.ride) him.step = (him.step + fast * 15 / 4) & 0xffffff;
+    if (w->ground && !lvl.ride && fast > 200 && (was >> 15) != (him.step >> 15)) {
         play_sound(underfoot(w) + (him.step >> 15 & 1)), him.steps++ % 4 ? (void)0 : play_sound(SND_STEP);
         if (!w->wet) burst(B_PUFF, at, 1, 8, 44, 0xd0c8b8, 14, 0, 0);
     }
@@ -330,12 +378,12 @@ static void events(void)
         int hard = MIN(3300, -was_vy);
         him.squashv += hard / (w->wet ? 16 : 7);
         if (hard > 2200) feel(hard >= 3000 ? 190 : 110, 50, 110), cam.shake = MAX(cam.shake, 6), burst(B_PUFF, at, 6, 30, 90, 0xd8d0c0, 20, 0, 0);
-        if (hard >= 3000 && e & E_LAND && !w->wet) him.dizzy = 60;
+        if (hard >= 3000 && e & E_LAND && !w->wet && !lvl.ride) him.dizzy = 60;
     }
     if (e & (E_JUMP | E_DOUBLE | E_SPRING)) him.squash = -500, him.squashv = -60;
     him.squashv += -him.squash / 7 - him.squashv / 4, him.squash += him.squashv;
     if (ABS(him.squash) < 12 && ABS(him.squashv) < 12) him.squash = him.squashv = 0;
-    him.tilt += (MAX(-3000, MIN(3000, w->ground ? (fast - was_fast) * 44 : 0)) - him.tilt) / 5, was_vy = w->vy, was_fast = fast;
+    him.tilt += (MAX(-3000, MIN(3000, w->ground && !lvl.ride ? (fast - was_fast) * 44 : 0)) - him.tilt) / 5, was_vy = w->vy, was_fast = fast;
     for (int i = 0; i < lvl.nfoe; i++) {        /* and what they weigh */
         const struct foedef *d = &lvl.foe[i];
         const struct foe *f = &w->foe[i];
@@ -347,7 +395,7 @@ static void events(void)
         if (f->state && f->t == 1 && !f->vx && !f->vz) burst(B_PUFF, p, 8, 34, 80, 0xe0d8c8, 18, 0, 0), cam.shake = MAX(cam.shake, 8);
     }
     if (him.moodt) him.moodt--;
-    habits(fast, e);
+    if (!lvl.ride) habits(fast, e);
     if (him.blink) him.blink--;
     else him.blink = 110 + fl_rand(200);
     /* he looks at what is interesting */
@@ -618,16 +666,16 @@ static void game_step(int held, int press)
         if (back) go_to(U_MENU, 0);
         if (ok) {
             if (!world_open(ui.world)) { play_sound(SND_NO); break; }
-            int lv = ui.world * 5 + 1;
-            while (lv % 5 < 4 && me()->done[lv - 1]) lv++;
-            play_sound(SND_YES), go_to(U_LEVELS, lv);
+            int k = 0;
+            while (!bossy(level_at(ui.world, k)) && me()->done[level_at(ui.world, k) - 1]) k++;
+            play_sound(SND_YES), go_to(U_LEVELS, level_at(ui.world, k));
         }
         break;
     }
     case U_LEVELS: {
         int was = ui.sel;
-        choose(press, 5);
-        int lv = ui.world * 5 + 1 + ui.sel;
+        choose(press, rows(ui.world));
+        int lv = level_at(ui.world, ui.sel);
         if (ui.sel != was && level_open(lv)) scene_load(lv), him.away = true, ui.lv = lv;
         ui.lv = lv;
         if (back) go_to(U_MAP, ui.world);
@@ -699,11 +747,10 @@ static void game_step(int held, int press)
     case U_CREDITS: if (ok || back || ui.t > 2700) go_to(U_MENU, 0); break;
     case U_LIBRARY:
         if (press & (K_L | K_R)) {
-            ui.sel = (ui.sel + LEVELS + sway_of(press & K_L, press & K_R)) % LEVELS;
-            while (secret(ui.sel + 1) || bossy(ui.sel + 1)) ui.sel = (ui.sel + LEVELS + sway_of(press & K_L, press & K_R)) % LEVELS;
+            do ui.sel = (ui.sel + LEVELS + sway_of(press & K_L, press & K_R)) % LEVELS; while (secret(the_way[ui.sel]) || bossy(the_way[ui.sel]));
             play_sound(SND_TICK);
         }
-        if (secret(ui.sel + 1) || bossy(ui.sel + 1)) ui.sel = ui.sel / 5 * 5;
+        if (secret(the_way[ui.sel]) || bossy(the_way[ui.sel])) ui.sel = 0;
         if (back || ok) go_to(U_MENU, 1);
         break;
     case U_BONUS:
@@ -893,7 +940,7 @@ static void hud(void)
         write_mid(SW / 2, y, n[kind - C_HARVESTER], 0xffc0e4);
         for (int i = 0; i < lives; i++) box(SW / 2 - lives * 15 + i * 30, y + 16, 27, 7, 0x100818, 256), box(SW / 2 - lives * 15 + i * 30 + 1, y + 17, 25, 5, i < left ? 0xff3c90 : 0x382038, 256), box(SW / 2 - lives * 15 + i * 30 + 1, y + 17, 25, 1, i < left ? 0xffc0e0 : 0x382038, 256);
     }
-    if (w->hint >= 0 && w->hint < 34 && !prefs.quiet && ui.paused != 2 && !ui.say_n && !w->boss_on && !w->done) {
+    if (w->hint >= 0 && w->hint < (int)ARRAY_SIZE(hints) && !prefs.quiet && ui.paused != 2 && !ui.say_n && !w->boss_on && !w->done) {
         int n = paragraph(0, 0, 300, hints[w->hint], 0, false, false);
         frame(30, SH - 20 - n * 13, 324, n * 13 + 10, 160), paragraph(42, SH - 15 - n * 13, 300, hints[w->hint], 0xd8f4ff, true, true);
     } else if (ui.say_n) it_says(ui.line, SH - 56, ui.say / 2, ui.say / 80 % 3);
@@ -1000,7 +1047,7 @@ static void game_draw(void)
                 e = put_words(t, "GAME "), e = put_number(e, i + 1), put_words(e, q->used ? q->ending & 4 ? "   Complete" : "" : "   Empty");
                 list_line(MX, MY - 4 + i * 28, 208, t, ui.sel == i, CREAM);
                 if (!q->used) continue;
-                e = put_number(t, d), e = put_words(e, "/20 levels   "), e = put_number(e, n), e = put_words(e, " crystals   "), e = put_number(e, m), put_words(e, "/36 records");
+                e = put_number(t, d), e = put_words(e, "/21 levels   "), e = put_number(e, n), e = put_words(e, " crystals   "), e = put_number(e, m), put_words(e, "/39 records");
                 write_at(MX + 4, MY + 9 + i * 28, t, 0xc8d0dc);
             }
             write_at(MX + 4, 200, ui.pick ? "Erase this game?  \1 yes   \10 no" : "\1 select   \2 erase   \10 back", ui.pick ? 0xffa088 : GREY);
@@ -1024,11 +1071,11 @@ static void game_draw(void)
         if (ui.world < 3) big_words(SW - 34 - (int)(ui.ticks / 20 & 1), 104, ">", CREAM);
         if (open) {
             int c = 0, of = 0, d = 0;
-            for (int i = 1; i <= 5; i++) c += s->crys[ui.world * 5 + i - 1], of += crys_in(ui.world * 5 + i), d += s->done[ui.world * 5 + i - 1] != 0;
+            for (int i = 0; i < rows(ui.world); i++) { int lv = level_at(ui.world, i); c += s->crys[lv - 1], of += crys_in(lv), d += s->done[lv - 1] != 0; }
             frame(62, 178, 260, 44, 160);
             blit(P_CRYSTAL, 76, 184, false, 0, 0), e = put_number(t, c), *e++ = '/', put_number(e, of), write_at(94, 186, t, 0xffffff);
-            blit(P_SHARD, 176, 184, false, 0, 0), e = put_number(t, shards_in(ui.world)), put_words(e, "/9"), write_at(196, 186, t, 0xffffff);
-            e = put_number(t, d), put_words(e, "/5 levels"), write_at(250, 186, t, 0xffffff);
+            blit(P_SHARD, 176, 184, false, 0, 0), e = put_number(t, shards_in(ui.world)), *e++ = '/', put_number(e, ui.world == 1 ? 12 : 9), write_at(196, 186, t, 0xffffff);
+            e = put_number(t, d), *e++ = '/', e = put_number(e, rows(ui.world)), put_words(e, " levels"), write_at(250, 186, t, 0xffffff);
             write_mid(SW / 2, 204, "\1 go   \7 look   \10 back", GREY);
         }
         break;
@@ -1037,8 +1084,8 @@ static void game_draw(void)
         big_words(16, 10, world_name[ui.world], CREAM);
         e = put_number(t, crys_all()), put_words(e, " crystals"), write_at(SW - 14 - words_wide(t), 16, t, 0xc0ecff);
         frame(30, 42, 338, 134, 160);
-        for (int i = 0; i < 5; i++) {
-            int lv = ui.world * 5 + 1 + i, y = 52 + i * 24;
+        for (int i = 0; i < rows(ui.world); i++) {
+            int lv = level_at(ui.world, i), y = 52 + i * row_high(ui.world);
             bool open = level_open(lv), sel = ui.sel == i;
             list_line(56, y, 304, open ? words_of(lv, 0) : secret(lv) ? "? ? ?" : "- - -", sel, open ? 0xc8e4f8 : 0x707888);
             if (!open) continue;
@@ -1049,8 +1096,8 @@ static void game_draw(void)
             }
             if (!secret(lv) && !bossy(lv)) for (int k = 0; k < 3; k++) blit(P_SHARD + !(s->shards[lv - 1] >> k & 1), 268 + k * 16, y - 2, false, 0, 0);
         }
-        int lv = ui.world * 5 + 1 + ui.sel;
-        if (!level_open(lv)) write_mid(SW / 2, 186, secret(lv) ? "All nine records of this world, and it opens." : "Finish the one before it.", 0xe0b0c8);
+        int lv = level_at(ui.world, ui.sel);
+        if (!level_open(lv)) write_mid(SW / 2, 186, secret(lv) ? "Nine records of this world, and it opens." : "Finish the one before it.", 0xe0b0c8);
         else if (s->done[lv - 1]) {
             e = put_words(t, "Best "), e = put_time(e, s->best[lv - 1]);
             if (s->trial[lv - 1]) e = put_words(e, "    Time trial "), put_time(e, s->trial[lv - 1]);
@@ -1148,12 +1195,12 @@ static void game_draw(void)
         break;
     case U_LIBRARY: {
         big_words(16, 8, "THE NEXUS RECORDS", CREAM);
-        e = put_words(t, world_name[ui.sel / 5]), e = put_words(e, "   "), put_words(e, words_of(ui.sel + 1, 0)), write_at(18, 36, t, GREY);
-        e = put_number(t, shards_all()), put_words(e, "/36"), write_at(SW - 16 - words_wide(t), 14, t, 0xffd0f0);
+        e = put_words(t, world_name[world_of(the_way[ui.sel])]), e = put_words(e, "   "), put_words(e, words_of(the_way[ui.sel], 0)), write_at(18, 36, t, GREY);
+        e = put_number(t, shards_all()), put_words(e, "/39"), write_at(SW - 16 - words_wide(t), 14, t, 0xffd0f0);
         for (int i = 0; i < 3; i++) {
-            bool have = s->shards[ui.sel] >> i & 1;
+            bool have = s->shards[the_way[ui.sel] - 1] >> i & 1;
             frame(14, 54 + i * 52, 356, 49, 170), blit(P_SHARD + !have, 24, 70 + i * 52, false, 0, 0);
-            paragraph(48, 58 + i * 52, 314, have ? words_of(ui.sel + 1, 2 + i) : "Not found yet.", have ? 0xf0e8f8 : 0x707888, false, true);
+            paragraph(48, 58 + i * 52, 314, have ? words_of(the_way[ui.sel], 2 + i) : "Not found yet.", have ? 0xf0e8f8 : 0x707888, false, true);
         }
         write_mid(SW / 2, 218, "\7 turn the page   \10 back", GREY);
         break;
@@ -1165,7 +1212,7 @@ static void game_draw(void)
     case U_TUNES:
         big_words(16, 8, "SOUND TEST", CREAM);
         frame(130, 38, 240, 190, 170);
-        for (int i = 0; i < TUNES - 1; i++) list_line(160, 45 + i * 18, 200, tune_name[1 + i], ui.sel == i, CREAM);
+        for (int i = 0; i < TUNES - 1; i++) list_line(160, 45 + i * 16, 200, tune_name[1 + i], ui.sel == i, CREAM);
         write_at(16, 216, "\1 play it", GREY);
         break;
     }
@@ -1175,7 +1222,7 @@ static void game_draw(void)
 /* the mouse: which line of a list it is on, and yes */
 static int game_click(int x, int y)
 {
-    static const struct { uint8_t screen, y, step, n; } list[] = { { U_MENU, 112, 19, 5 }, { U_SLOTS, 108, 28, 3 }, { U_BONUS, 112, 21, 3 }, { U_OPTIONS, 110, 14, 7 }, { U_LEVELS, 50, 24, 5 }, { U_TUNES, 43, 18, TUNES - 1 }, { U_CHOOSE, 112, 22, 3 } };
+    static const struct { uint8_t screen, y, step, n; } list[] = { { U_MENU, 112, 19, 5 }, { U_SLOTS, 108, 28, 3 }, { U_BONUS, 112, 21, 3 }, { U_OPTIONS, 110, 14, 7 }, { U_LEVELS, 50, 24, 5 }, { U_TUNES, 43, 16, TUNES - 1 }, { U_CHOOSE, 112, 22, 3 } };
     if (ui.wipe) return 0;
     if (ui.screen == U_PLAY && ui.paused == 1) {
         if (y < 90 || y >= 90 + 4 * 20) return 0;
@@ -1188,8 +1235,9 @@ static int game_click(int x, int y)
     }
     for (int i = 0; i < (int)ARRAY_SIZE(list); i++) {
         if (list[i].screen != ui.screen) continue;
-        int k = (y - list[i].y) / list[i].step;
-        if (y < list[i].y || k >= list[i].n || (ui.screen == U_SLOTS && ui.pick)) return 0;
+        bool levels = ui.screen == U_LEVELS;
+        int k = (y - list[i].y) / (levels ? row_high(ui.world) : list[i].step);
+        if (y < list[i].y || k >= (levels ? rows(ui.world) : list[i].n) || (ui.screen == U_SLOTS && ui.pick)) return 0;
         if (ui.screen == U_LEVELS && k != ui.sel) return k > ui.sel ? K_D : K_U;
         ui.sel = k;
         return K_OK;

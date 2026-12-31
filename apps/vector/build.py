@@ -35,7 +35,7 @@ class Level:
         s.route, s.side, s.branch = [], [], None
         s.h, s.cur, s.prev, s.shards, s.boss, s.chan = 0, None, None, 0, -1, 0
         s.r = random.Random(seed)
-        s.sea_at = None
+        s.sea_at = s.deep = None
 
     # -- the way
     def _add(s, b, way=True):
@@ -267,7 +267,7 @@ class Level:
         for n, v, m in (("box", s.box, 230), ("thing", s.thing, 150), ("foe", s.foe, 40), ("path", s.path, 64), ("prop", s.prop, 160), ("dev", s.dev, 16), ("vol", s.vol, 16)):
             assert len(v) <= m, (s.name, n, len(v))
         q = lambda v: max(-32768, min(32767, round(v * 16)))                                    # noqa: E731
-        floor = min(b.bot for b in s.box if not b.flags & F["show"]) - 14
+        floor = s.deep if s.deep is not None else min(b.bot for b in s.box if not b.flags & F["show"]) - 14
         o = struct.pack(">16h", s.zone, *(q(v) for v in s.begin), q(floor), 0, len(s.box), len(s.thing), len(s.foe), len(s.path), len(s.prop), len(s.dev), len(s.vol), s.glitch, s.boss, min(s.par(), 32000))
         for b in s.box:
             o += struct.pack(">16h", q(b.x), q(b.z), q(b.w / 2), q(b.d / 2), q(b.top), q(b.bot), q(b.rise), *(q(v) for v in b.move), b.period, b.phase, b.flags, STYLE[b.style], b.arg, b.chan)

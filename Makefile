@@ -558,7 +558,7 @@ test: $(TEST_NEEDS)
 	cmp $(BUILD)/tests/vector_art.h apps/vector/art.gen.h
 	python3 apps/vector/levels.py $(BUILD)/tests/vector.bin $(BUILD)/tests/vector_routes.bin
 	$(HOSTCC) -std=gnu11 -O2 -g -Wall -Wextra -Wno-unused-function -I. tests/host/test_vector.c -o $(BUILD)/tests/test_vector
-	seq 1 20 | xargs -P4 -I{} $(BUILD)/tests/test_vector $(BUILD)/tests/vector.bin $(BUILD)/tests/vector_routes.bin {} $(BUILD)/tests/vector_run{}
+	seq 1 21 | xargs -P4 -I{} $(BUILD)/tests/test_vector $(BUILD)/tests/vector.bin $(BUILD)/tests/vector_routes.bin {} $(BUILD)/tests/vector_run{}
 	$(HOSTCC) -std=gnu11 -O2 -g -Wall -Wextra -Wno-unused-function -fsanitize=address,undefined -fno-sanitize-recover=undefined -I. tests/host/test_vectorgame.c -o $(BUILD)/tests/test_vectorgame
 	$(BUILD)/tests/test_vectorgame $(BUILD)/tests/vector_art.bin $(BUILD)/tests/vector.bin apps/vector/demo.bin apps/vector/film.bin - $(BUILD)/tests/vector_run
 	$(HOSTCC) -std=gnu11 -O2 -g -Wall -Wextra -Wno-unused-function -fsanitize=address,undefined -fno-sanitize-recover=undefined -I. -Isrc/include -Isrc tests/host/test_vectorband.c -o $(BUILD)/tests/test_vectorband

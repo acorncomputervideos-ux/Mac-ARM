@@ -1338,13 +1338,13 @@ static void cam_ride(const struct level *l, const struct world *w, int turn, boo
     int32_t dy = high - cam.ty, slack = w->ground ? 0 : 200;
     if (first) cam.tx = tx, cam.tz = tz, cam.ty = high;
     cam.tx += (tx - cam.tx) / 4, cam.tz += (tz - cam.tz) / 4;
-    if (dy > slack) cam.ty += (dy - slack) / 5; else if (dy < 0) cam.ty += dy / (w->ground ? 5 : 11);
+    if (dy > slack) cam.ty += (dy - slack) / 5; else if (dy < 0) cam.ty += dy / (w->ground ? 5 : 11) + (dy < -260 ? (dy + 260) / 3 : 0);       /* over a drop it goes down with him */
     int32_t want = w->done ? 1700 : 2700 + MAX(0, w->v - CART) / 2, tall = w->done ? 700 : 1020;
     cam.dist = first ? want : cam.dist + (want - cam.dist) / 24;
     int32_t x = cam.tx - (int32_t)((int64_t)cam.dist * fsin(yaw) >> 14), z = cam.tz - (int32_t)((int64_t)cam.dist * fcos(yaw) >> 14), y = cam.ty + tall;
     cam.x = first ? x : cam.x + (x - cam.x) / 2, cam.y = first ? y : cam.y + (y - cam.y) / 4, cam.z = first ? z : cam.z + (z - cam.z) / 2;
     int32_t gx = cam.tx - cam.x, gz = cam.tz - cam.z;
-    cam.pitch = turn_to(0, fatan(cam.ty + (w->done ? 360 : 560) - cam.y, MAX(1, fsqrt((int64_t)gx * gx + (int64_t)gz * gz))));
+    cam.pitch = turn_to(0, fatan(cam.ty + (w->done ? 360 : 440) - cam.y, MAX(1, fsqrt((int64_t)gx * gx + (int64_t)gz * gz))));
     if (cam.shake) cam.shake--;
 }
 static void cam_step(const struct level *l, const struct world *w, int turn, bool easy)          /* turn: -256 to 256 */

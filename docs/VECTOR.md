@@ -18,7 +18,7 @@ blow is slow, and VECTOR, left to himself, turns round, waves, taps his foot,
 stretches, cleans his window, dances when he thinks nobody is looking and at last
 sits down and nods off. He skids, teeters on edges, and shakes himself dry.
 
-Four worlds of five levels each: Verdant Isles, Machine Works, Sunken Kingdom and
+Four worlds of five levels each, and the Ore Run between two of them: Verdant Isles, Machine Works, Sunken Kingdom and
 the Central Core. In each world three levels, a boss, and a level behind a door
 that opens for those who found all nine of its Nexus records. Four abilities come
 one at a time (double jump, ground pound, dash, pulse), and crystals buy the rest:
@@ -61,6 +61,13 @@ Command-F fills the screen.
 - `build.py` and `levels.py` build the levels, `art.py` the textures, the lettering
   and the pictures (`art.gen.h`), `music.py` the eleven tunes, `resources.py` the
   sounds. VECTOR's voice is made of syllables, each a note that slides.
+
+## The booklet
+
+**VECTOR Booklet** (`apps/vectorbook`) comes in the same package: the box and its
+manual, sixteen pages, whose leaves turn. `book.html` is the pages as written and
+`book.sh` makes the pictures of them that the program shows. Its art is the game's
+own drawing, made large.
 
 ## Tests
 

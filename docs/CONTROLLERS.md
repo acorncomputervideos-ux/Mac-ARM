@@ -21,7 +21,10 @@ Finder, and in programs that were made long before it.
 
 Up to four at once. Not handled: Bluetooth controllers, the Xbox 360's wireless
 receiver, PlayStation 3 and Switch Pro controllers (those two want a
-greeting of their own), rumble, lights, motion and the touchpad.
+greeting of their own), lights, motion and the touchpad.
+
+A program can have a controller shake with `NFRumble` (1.8.11): PlayStation 4 and 5
+and Xbox ones do. It has not been tried with a real one by its author.
 
 ## What the controls do
 

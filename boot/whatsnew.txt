@@ -1,4 +1,6 @@
-VECTOR: Beyond the Grid, a 3D platform adventure in four worlds, is in Corner Shop. Controllers work in it straight away
+VECTOR 1.2 is in Corner Shop, and it wants this update. There is a mine cart. It has no brakes
+Controllers can shake now, in games that ask: VECTOR does, and there is a switch for it in his Options
+From 1.8.10: VECTOR: Beyond the Grid, a 3D platform adventure in four worlds, is in Corner Shop. Controllers work in it straight away
 Edwin has met it
 New title screens for sixteen games, in Corner Shop too: proper lettering, and whose they are along the bottom
 From 1.8.9: Square Go, a new fighting game set in Fife, is in Corner Shop. Controllers work in it straight away, one each for two

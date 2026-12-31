@@ -576,7 +576,8 @@ call says that the program knows wheels; without it the wheel works the arrows o
 the window's scroll bar. `NFMyFile(&spec)` (1.0) is the program's own file,
 `NFSystemVersion` (1.2) says which Ninefold is running, `NFPostArrived(letters)`
 (1.4) has Edwin the cat bring new mail, and a click on him opens the program,
-and `NFOpenInFinder(&spec)` opens a file as a double-click would. The
+`NFOpenInFinder(&spec)` opens a file as a double-click would, and
+`NFRumble(strong, weak, ms)` (1.8.11; 0 to 255 each) shakes the controller in use. The
 `NFPackage` calls are the [Installer](INSTALLER.md)'s.
 
 **Unpacker** (`apps/unpacker`) unpacks a `.zip` into a folder beside it.

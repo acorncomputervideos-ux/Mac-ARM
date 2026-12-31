@@ -266,7 +266,7 @@ the SD card. There is no Linux underneath, and it is not SheepShaver.
 >
 > New in Corner Shop: **VECTOR: Beyond the Grid**, a 3D platform adventure and the largest
 > game there is for Ninefold. A small robot with one eye wakes two hundred and fifty years
-> late and goes to put the lights back on: four worlds, twenty levels, four bosses, three
+> late and goes to put the lights back on: four worlds, twenty-one levels, four bosses, three
 > endings ([docs/VECTOR.md](docs/VECTOR.md)).
 >
 > New in Corner Shop: **Square Go**, a fighting game for one or two in which eight people

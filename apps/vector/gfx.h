@@ -41,7 +41,7 @@ static V to_eye(int32_t x, int32_t y, int32_t z)
 
 struct sv { int32_t x, y; int64_t w, uw, vw; int32_t c[4]; };   /* on the screen, in sixteenths; w: 2^39 / z; r, g, b and fog */
 static const uint8_t bayer[4][4] = { { 0, 4, 1, 5 }, { 6, 2, 7, 3 }, { 1, 5, 0, 4 }, { 7, 3, 6, 2 } };
-#define LANES(r, g, b) ((int64_t)(r) * ((int64_t)1 << 42) + (int64_t)(g) * (1 << 21) + (int64_t)(b))
+#define LANES(r, g, b) ((uint64_t)(int64_t)(r) * ((uint64_t)1 << 42) + (uint64_t)(int64_t)(g) * (1u << 21) + (uint64_t)(int64_t)(b))
 
 static void raster(const struct sv *p, const struct sv *q, const struct sv *r, const uint16_t *tex, int mode)
 {
@@ -66,7 +66,7 @@ static void raster(const struct sv *p, const struct sv *q, const struct sv *r, c
         cx[i] = GRADX(c[i], (int64_t)16 * 1024), cy[i] = GRADY(c[i], (int64_t)1024);
 #undef GRADX
 #undef GRADY
-    int64_t colx = LANES(cx[0], cx[1], cx[2]);
+    uint64_t colx = LANES(cx[0], cx[1], cx[2]);
     int64_t ls = bx * 65536 / by, lx = (int64_t)p->x * 65536 + (y0 * 16 + 8 - p->y) * ls;       /* the long side */
     int64_t s1 = ay ? ax * 65536 / ay : 0, s2 = r->y > q->y ? (int64_t)(r->x - q->x) * 65536 / (r->y - q->y) : 0;
     bool right = area < 0;                      /* the long side is on the right */
@@ -84,17 +84,18 @@ static void raster(const struct sv *p, const struct sv *q, const struct sv *r, c
             c[i] = (int64_t)p->c[i] * 1024 + ox * cx[i] / 16 + oy * cy[i];
             c[i] = MAX(c[i], (int64_t)1024);
         }
-        int64_t col = LANES(c[0], c[1], c[2]), f = c[3];
+        uint64_t col = LANES(c[0], c[1], c[2]);
+        int64_t f = c[3];
         uint32_t *px = scr[y] + x0, *z = zbuf + y * SW + x0;
         const uint8_t *dots = bayer[y & 3];
         int n = x1 - x0, x = x0;
         if (w < 256) w = 256;
-        int32_t u = (int32_t)((uw << 12) / w), v = (int32_t)((vw << 12) / w);
+        int32_t u = (int32_t)(uw * 4096 / w), v = (int32_t)(vw * 4096 / w);
         while (n > 0) {                         /* sixteen dots at a time are near enough straight */
             int m = MIN(n, 16);
             int64_t we = w + wx * m, ue = uw + ux * m, ve = vw + vx * m;
             if (we < 256) we = 256;
-            int32_t u1 = (int32_t)((ue << 12) / we), v1 = (int32_t)((ve << 12) / we), du = (u1 - u) / m, dv = (v1 - v) / m;
+            int32_t u1 = (int32_t)(ue * 4096 / we), v1 = (int32_t)(ve * 4096 / we), du = (u1 - u) / m, dv = (v1 - v) / m;
             int fg = (int)(f >> 10);
             fg = MAX(0, MIN(256, fg));
             uint32_t fr = (uint32_t)(fog.r * fg) >> 8, fgr = (uint32_t)(fog.g * fg) >> 8, fb = (uint32_t)(fog.b * fg) >> 8;
@@ -108,7 +109,7 @@ static void raster(const struct sv *p, const struct sv *q, const struct sv *r, c
                 if (t & 0x8000)
                     continue;
                 uint32_t e = dots[(x + i) & 3];
-                uint32_t cr = ((t >> 10) * ((uint32_t)((uint64_t)col >> 52) & 511) >> 5) + fr, cg = ((t >> 5 & 31) * ((uint32_t)((uint64_t)col >> 31) & 511) >> 5) + fgr, cb = ((t & 31) * ((uint32_t)col >> 10 & 511) >> 5) + fb;
+                uint32_t cr = ((t >> 10) * ((uint32_t)(col >> 52) & 511) >> 5) + fr, cg = ((t >> 5 & 31) * ((uint32_t)(col >> 31) & 511) >> 5) + fgr, cb = ((t & 31) * ((uint32_t)col >> 10 & 511) >> 5) + fb;
                 if (mode == DRAW_SOLID) {
                     z[i] = d;
                 } else {

@@ -480,13 +480,16 @@ static void eyeball(const struct pose *p, int32_t r, uint32_t white, int tex, ui
         int shut = k ? down : up;
         if (shut < 60) continue;
         struct pose t = pose_in(p, 0, 0, 0, 0, k ? 32768 + 8192 - shut * 40 : 9000 - shut * 60 + 0, k ? 0 : tilt);
-        globe(&t, 0, 0, 0, r * 110 / 100, r * 110 / 100, r * 110 / 100, 0, 16384);
+        globe(&t, 0, 0, 0, r * 115 / 100, r * 115 / 100, r * 115 / 100, 0, 16384);
     }
 }
 
+static uint32_t dimmed(uint32_t c, int t) { return mixed(0, c, MAX(0, MIN(256, t))); }
 /* ---- VECTOR ---- */
+enum { ACT_NONE, ACT_SLEEP, ACT_LOOK, ACT_GIVE };
 enum { MOOD_CALM, MOOD_HAPPY, MOOD_WIDE, MOOD_HURT, MOOD_CROSS, MOOD_SLEEPY, MOOD_SAD, MOOD_SHUT };
-static struct { int step, idle, mood, moodt, wave, lean, squash, gold, big, blink, dim; int32_t lx, ly; } him;         /* how he is going; gold, big: what has been unlocked */
+static struct { bool on, only; int32_t x, y, z, r; int yaw, pitch, broken, shut; } guest;            /* the Null, when a scene wants it */
+static struct { bool away; int act, step, idle, mood, moodt, wave, lean, squash, gold, big, blink, dim; int32_t lx, ly; } him;         /* how he is going; gold, big: what has been unlocked */
 static void leg(const struct pose *b, int side, int swing, int bend, uint32_t shell, uint32_t trim)
 {
     struct pose h = pose_in(b, side * 40, -34, 0, 0, swing, 0);
@@ -518,7 +521,10 @@ static void draw_vector(int32_t x, int32_t y, int32_t z, int yaw, const struct w
     int al = -swing * 3 / 4, ar = swing * 3 / 4, ol = 2600 + (breath >> 5), or = ol, bl = 2600 + run * 14, br = bl, ll = swing * 5 / 8, lr = -swing * 5 / 8, kl = MAX(0, -swing) * 3 / 4 + 600, kr = MAX(0, swing) * 3 / 4 + 600;
     int pitch = -run * 9, roll = him.lean, up = 0, tall = 256 + (breath >> 11), hp = 0, hy = him.lx, hr = 0;
     bool spinning = w->spin > 14;
-    if (w->done) {                              /* he has done it, and he dances */
+    if (him.act == ACT_SLEEP) hp = -5200, al = ar = 400, ol = or = 1500, tall = 236, bl = br = 900;
+    else if (him.act == ACT_GIVE) al = ar = -17000, ol = or = 1200, bl = br = 3500, hp = -1500 + (fsin(age * 200) >> 5);
+    else if (him.act == ACT_LOOK) hp = 2600, hy += fsin(age * 170) >> 2;
+    else if (w->done) {                              /* he has done it, and he dances */
         int k = age * 1500;
         up = ABS(fsin(k)) >> 9, al = ar = -26000, ol = 3000 + (fsin(k) >> 3), or = 3000 - (fsin(k) >> 3), ll = lr = 0, kl = kr = 900, yaw += fsin(k / 2) >> 2, hr = fsin(k) >> 4, pitch = 0;
     } else if (w->stun && w->ground == 0) {
@@ -552,7 +558,7 @@ static void draw_vector(int32_t x, int32_t y, int32_t z, int yaw, const struct w
     plated(shell, X_PLATE, 70), globe(&b, 0, 14, 0, 74, 66 * tall / 256, 62, -9000, 16384);
     plated(trim, X_WHITE, 60), tube(&b, VV(0, -40, 0), VV(0, -22, 0), 52, 66, 1);
     struct pose c = pose_in(&b, 0, 18, 8, 0, 1200, 0);          /* the heart of him */
-    int beat = 256 + (fsin(age * 900) >> 8);
+    int beat = 256 + (fsin(age * 900) >> 8);                    /* him.dim: how far it has gone out */
     plated(0x4c5468, X_WHITE, 80), cap(&c, 60, 6200);
     lit_up(blue, MAX(60, beat - him.dim)), cap(&c, 62, 4700), lit_up(0xe8fcff, MAX(60, beat - him.dim)), cap(&c, 64, 2400);
     arm(&b, -1, al, ol, bl, shell, trim), arm(&b, 1, ar, or, br, shell, trim);
@@ -582,7 +588,9 @@ static void draw_vector(int32_t x, int32_t y, int32_t z, int yaw, const struct w
     if (m == MOOD_SLEEPY) lup = 190, ly = -1200;
     if (m == MOOD_SAD) lup = 120, tilt = -2600, ly = -1600, pup = 140;
     if (m == MOOD_SHUT || him.blink < 7) lup = 260, ldn = 160;
-    eyeball(&e, 74, 0x10203c, X_WHITE, 0x1c60c0, 0x38b0ff, 0x9cf0ff, wide, pup, lx, ly, 0x8494b4, lup, ldn, tilt);
+    int glow = MAX(24, 256 - him.dim);
+    if (him.dim) eyeball(&e, 74, 0x10203c, X_WHITE, dimmed(0x1c60c0, glow), dimmed(0x38b0ff, glow), dimmed(0x9cf0ff, glow), wide, pup, lx, ly, 0x8494b4, lup, ldn, tilt);
+    else eyeball(&e, 74, 0x10203c, X_WHITE, 0x1c60c0, 0x38b0ff, 0x9cf0ff, wide, pup, lx, ly, 0x8494b4, lup, ldn, tilt);
     fine = 8;
 }
 
@@ -638,7 +646,6 @@ static void bits_step(void)
         b->life--, b->at.x += b->v.x, b->at.y += b->v.y, b->at.z += b->v.z, b->v.y -= b->fall, b->r += b->dr;
     }
 }
-static uint32_t dimmed(uint32_t c, int t) { return mixed(0, c, MAX(0, MIN(256, t))); }
 static void bits_draw(void)
 {
     for (int i = 0; i < (int)ARRAY_SIZE(bits); i++) {
@@ -1420,9 +1427,9 @@ static void scene_draw(const struct level *l, const struct world *w, int lv)
     eye_look(cam.yaw, cam.pitch, l->glitch && age % 600 >= 360 ? fsin((age % 600 - 360) * 273) >> 4 : 0);
     draw_sky(l->zone, cam.yaw, cam.pitch, deep);
     __builtin_memset(zbuf, 0, sizeof zbuf);
-    nlamp = 0, lampk = l->zone == 0 && mood_of(0) > 50 ? 90 : l->zone == 2 ? 180 : 240;
+    nlamp = 0, lampk = l->zone == 0 && mood_of(0) > 50 ? 90 : l->zone == 2 ? 180 : l->zone == 1 ? 165 : 240;
     if (w->pulse > PULSE_WAIT) lamp_add(w->x >> 4, (w->y >> 4) + 300, w->z >> 4, U(12), 0x6090ff, (w->pulse - PULSE_WAIT) * 12);
-    lamp_add(w->x >> 4, (w->y >> 4) + 340, w->z >> 4, U(5), 0x4090c0, moods[lv > 0 && lv <= 20 ? lv : 0][0] < 50 || deep ? 230 : 70);
+    if (!him.away) lamp_add(w->x >> 4, (w->y >> 4) + 340, w->z >> 4, U(5), 0x4090c0, moods[lv > 0 && lv <= 20 ? lv : 0][0] < 50 || deep ? 230 : 70);
     for (int i = 0; i < MAX_ORB; i++) if (w->orb[i].t) lamp_add(w->orb[i].x >> 4, w->orb[i].y >> 4, w->orb[i].z >> 4, U(4), w->orb[i].kind == 1 ? 0x000000 : 0xff50a0, 200);
     for (int i = 0; i < l->nprop; i++) {
         const struct prop *g = &l->prop[i];
@@ -1450,8 +1457,9 @@ static void scene_draw(const struct level *l, const struct world *w, int lv)
         const struct foe *f = &w->foe[i];
         if (i != l->boss && seen(VV(f->x >> 4, f->y >> 4, f->z >> 4), l->foe[i].kind == C_BAR ? l->foe[i].a >> 4 : 1000)) draw_foe(&l->foe[i], f, age);
     }
-    if (l->boss >= 0) draw_boss(l, w, age);
-    else if (age % 2600 > 1500 && age % 2600 < 2100) {           /* it looks in, from a long way off */
+    if (guest.on) draw_null(guest.x, guest.y, guest.z, guest.yaw, guest.pitch, guest.r, guest.broken, guest.shut, age);
+    if (l->boss >= 0 && !guest.only) draw_boss(l, w, age);
+    else if (!guest.on && !him.away && age % 2600 > 1500 && age % 2600 < 2100) {           /* it looks in, from a long way off */
         int t = age % 2600 - 1500, up = MIN(t, 600 - t), a = way_yaw(l, w) + 5200;
         int32_t d = fog.to * 3 / 4;
         draw_null(eye.x + (int32_t)((int64_t)d * fsin(a) >> 14), eye.y + U(9) - MAX(0, 100 - up) * 90, eye.z + (int32_t)((int64_t)d * fcos(a) >> 14), a + 32768, -1500, 900, 20, MAX(0, 260 - up * 2), age);
@@ -1463,19 +1471,19 @@ static void scene_draw(const struct level *l, const struct world *w, int lv)
         if (o->kind == 1) stand(p.at), plated(0xf4d878, X_BARK, 0), tube(&p, VV(-130, 0, 0), VV(130, 0, 0), 110, 110, 3);
         else lit_up(o->kind == 3 ? 0x70e8ff : o->kind == 2 ? 0xd070ff : 0xff60b0, 330), ball(&p, 0, 0, 0, o->kind == 2 ? 100 : 56);
     }
-    if (!(w->safe % 8 > 4 && !w->down && !w->done) || w->stun) {
+    if (!him.away && (!(w->safe % 8 > 4 && !w->down && !w->done) || w->stun)) {
         if (!(w->down && w->y < l->floor)) {
             int k = w->down && !w->cells ? MAX(0, w->down - 10) * 256 / 60 : 256;
             if (k > 8) draw_vector(w->x >> 4, w->y >> 4, w->z >> 4, w->yaw + (w->done ? turn_to(w->yaw, cam.yaw + 32768) : 0), w, k);
         }
     }
     /* and what can be seen through */
-    shade_under(l, w, w->x, w->y, w->z, 210);
+    if (!him.away) shade_under(l, w, w->x, w->y, w->z, 210);
     for (int i = 0; i < l->nfoe; i++)
-        if (i != l->boss && l->foe[i].kind < C_BAR && !w->foe[i].state && near_to(w->foe[i].x - (eye.x << 4), 0, w->foe[i].z - (eye.z << 4), 40 * P)) shade_under(l, w, w->foe[i].x, w->foe[i].y, w->foe[i].z, 260);
-    if (l->boss >= 0 && w->b.state < 98) shade_under(l, w, w->b.x, w->b.y, w->b.z, 620);
+        if (i != l->boss && l->foe[i].kind < C_BAR && !w->foe[i].state && near_to(w->foe[i].x - (eye.x * 16), 0, w->foe[i].z - (eye.z * 16), 40 * P)) shade_under(l, w, w->foe[i].x, w->foe[i].y, w->foe[i].z, 260);
+    if (l->boss >= 0 && !guest.only && w->b.state < 98) shade_under(l, w, w->b.x, w->b.y, w->b.z, 620);
     for (int i = 0; i < l->nthing; i++)
-        if (l->thing[i].kind == T_CRYSTAL && !got(w, i) && near_to(l->thing[i].x - (eye.x << 4), 0, l->thing[i].z - (eye.z << 4), 18 * P)) shade_under(l, w, l->thing[i].x, l->thing[i].y, l->thing[i].z, 80);
+        if (l->thing[i].kind == T_CRYSTAL && !got(w, i) && near_to(l->thing[i].x - (eye.x * 16), 0, l->thing[i].z - (eye.z * 16), 18 * P)) shade_under(l, w, l->thing[i].x, l->thing[i].y, l->thing[i].z, 80);
     for (int i = 0; i < l->nbox; i++) draw_box(l, w, i, true);
     for (int i = 0; i < l->nprop; i++) draw_prop(l, &l->prop[i], i, age, true);
     if (sea_top > -(1 << 30)) draw_water(sea_top);
@@ -1498,7 +1506,7 @@ static void scene_draw(const struct level *l, const struct world *w, int lv)
     for (int i = 0; i < l->nthing; i++) {
         const struct thing *t = &l->thing[i];
         int32_t x = t->x >> 4, y = t->y >> 4, z = t->z >> 4;
-        if (got(w, i) || !near_to(t->x - (eye.x << 4), 0, t->z - (eye.z << 4), 90 * P)) continue;
+        if (got(w, i) || !near_to(t->x - (eye.x * 16), 0, t->z - (eye.z * 16), 90 * P)) continue;
         if (t->kind == T_CRYSTAL && (age + i * 13) % 90 < 16 && near_to(t->x - w->x, 0, t->z - w->z, 24 * P)) sprite(x + 20, y + 50, z, 90, 90, age * 300, X_STAR, 0, 0, 64, 64, 0x708080, DRAW_ADD);
         if (t->kind == T_SHARD) halo(x, y, z, 330, 0xff60d0, 120);
         if (t->kind == T_CELL) halo(x, y, z, 230, 0x40ff90, 90);
@@ -1508,7 +1516,7 @@ static void scene_draw(const struct level *l, const struct world *w, int lv)
     }
     for (int i = 0; i < l->nprop; i++) {
         const struct prop *g = &l->prop[i];
-        if ((g->kind != G_LAMP && g->kind != G_LANTERN) || !near_to(g->x - (eye.x << 4), 0, g->z - (eye.z << 4), 70 * P)) continue;
+        if ((g->kind != G_LAMP && g->kind != G_LANTERN) || !near_to(g->x - (eye.x * 16), 0, g->z - (eye.z * 16), 70 * P)) continue;
         struct pose p = pose_at(g->x >> 4, g->y >> 4, g->z >> 4, g->arg * 1021, 0, 0, 256);
         V q = placed(&p, g->kind == G_LAMP ? 130 : 0, g->kind == G_LAMP ? 940 : 600, 0);
         halo(q.x, q.y, q.z, 340, 0xffc060, 130);

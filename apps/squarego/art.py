@@ -170,7 +170,7 @@ def face(w):
     q.ball(INK, 19, 47, 21, 13.4), q.ball(sh[0], 19, 47, 19.6, 12), q.ball(sh[1], 22, 47.6, 17, 11)
     if d["style"] == "cat":
         q.ball(0xffffff, 24, 41, 6, 6)
-    head(q, d, 19, 23 + (2 if d["style"] in ("flowers", "plait", "cat") else 0), 1.42, "calm" if w != 7 else "smug", 0)
+    head(q, d, 19, 23 + (2 if d["style"] in ("flowers", "plait", "cat", "helmet") else 0), 1.42, "calm", 0)
     see = q.a[:, :, 3] > 0
     p.a[see] = q.a[see]
     p.a[0], p.a[-1], p.a[:, 0], p.a[:, -1] = [rgb(INK) + (255,)] * 4
@@ -178,8 +178,8 @@ def face(w):
 
 
 def bust(w, how):
-    """who meets whom: 116 x 126"""
-    n, m = 116, 126
+    """who meets whom: 136 x 126"""
+    n, m = 136, 126
     pose = ("idle1", "huff0", "hurt0")[how]
     p, _ = fighters.fighter(w, pose, 2.0, (260, 330, 118, 268))
     top = int(268 - 2 * 92 * fighters.WHO[w]["tall"] - 8)

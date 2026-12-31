@@ -233,13 +233,13 @@ def head(p, d, x, y, k, face, turn):
             poly(0xe08898, [(a - 1.4, b + 7), (a + w, b), (a + 2.4, b + 7)])
         ball(INK, 0, 0, 12.4, 10.8), ball(lo, 0, 0, 11.2, 9.6), ball(skin, .8, -1, 10, 8.4), ball(hi, 2, -6.6, 5, 1.6, over=[skin])
         ball(cv(skin, 0xffffff, .16), 6, 4, 5, 3.6)
-        for a, r in ((1, 3), (8, 2.6)):
+        for a, r in ((.6, 3.4), (8, 2.9)):
             if face in ("ow", "wince", "out"):
                 line(0xf0e850, [(a - 2, -2.4), (a + 1.4, -.8), (a - 2, .8)], 1.1)
             elif face in ("glad", "smug"):
                 line(0xf0e850, [(a - 2.4, 0), (a, -2), (a + 2.4, 0)], 1.3)
             else:
-                ball(0xf4ec58, a, -1, r, r * (1 if face == "calm" else .8)), ball(INK, a + .8, -1, .9, r * .85)
+                ball(0xf4ec58, a, -1, r, r * (1 if face == "calm" else .8)), ball(INK, a + .9, -1, 1.1, r * .8)
                 if face == "cross":
                     line(INK, [(a - 3, -4.6 if a < 5 else -2.6), (a + 2.6, -2.8 if a < 5 else -4.4)], 1.6)
         poly(0xf090a0, [(7.6, 2), (10.4, 2), (9, 3.8)])
@@ -255,90 +255,104 @@ def head(p, d, x, y, k, face, turn):
     ball(INK, 0, 0, 10.9, 11.7), ball(INK, 3.4, 6, 7.6, 6.9)
     ball(lo, 0, 0, 9.8, 10.6), ball(lo, 3.4, 6, 6.5, 5.8)
     ball(skin, 1.6, -.6, 8.4, 9.6), ball(skin, 4.2, 5.4, 5.5, 5)
-    ball(hi, 4, -3, 4.4, 3, over=[skin]), ball(skin, 5, -1.6, 4, 2.6, over=[hi])
-    # the nose, of some size
-    big = {"alan": 1.5, "kev": 1.25, "maureen": 1.1, "nigel": 1.2}.get(d["id"], 1)
-    ball(INK, 10, 2.2, 3.3 * big, 2.8 * big), ball(cv(skin, 0xe86058, .35 if big > 1.2 else .15), 9.8, 2, 2.3 * big, 1.8 * big), ball(hi, 10.2, 1, 1, .7)
-    ball(skin, 7, 1.4, 2, 2)
-    # the eyes
-    for a, r in ((2.6, 2.3), (7.8, 1.9)):
-        if face in ("ow", "wince"):
-            line(INK, [(a - 1.7, -3.4), (a + 1.2, -2), (a - 1.7, -.6)], 1.1)
-        elif face == "out":
-            line(INK, [(a - 1.6, -3.4), (a + 1.6, -.6)], 1.1), line(INK, [(a + 1.6, -3.4), (a - 1.6, -.6)], 1.1)
-        elif face in ("glad", "smug"):
-            line(INK, [(a - 2, -1.4), (a, -3), (a + 2, -1.4)], 1.2)
-        else:
-            ball(0xffffff, a, -2, r, r * 1.05), ball(INK, a + .8, -1.8, 1.1, 1.4)
-    brow = hd if st not in ("curlers", "cap") else 0x807088
-    up = dict(cross=(-6.6, -4), ow=(-5, -7), wince=(-6, -4.6), glad=(-6.4, -6.4), smug=(-7, -6)).get(face, (-6, -5.4))
-    line(brow, [(0, up[0]), (4.6, up[1])], 1.7), line(brow, [(6.6, up[1]), (10, up[0])], 1.6)
-    # the mouth
-    if face == "cross":
-        poly(INK, [(2.6, 6), (9, 5.4), (8.4, 9), (3.4, 9.2)]), poly(0xffffff, [(3.6, 6.4), (8.2, 6), (8, 7.4), (3.8, 7.6)])
-    elif face in ("ow", "out"):
-        ball(0x701828, 6.2, 7.6, 2.4, 2.8), ball(0xe06878, 6.2, 9, 1.4, 1)
-    elif face == "glad":
-        poly(0x701828, [(1.6, 5.4), (9.4, 5), (6.6, 10), (3.6, 9.4)]), poly(0xffffff, [(2.4, 5.6), (8.8, 5.2), (8, 6.8), (3.2, 7)])
-    elif face == "smug":
-        line(0x701828, [(2.6, 6.2), (5.6, 8), (9, 5.6)], 1.2)
-    else:
-        line(0x782838, [(3, 7.6), (6, 6.8), (8.6, 7.4)], 1.2)
-    ball(lo, -3.4, 1.4, 2.5, 3.2), ball(skin, -3, 1.2, 1.6, 2.3)
-    # and on top
+
+    def bare(a, b, rx, ry):                     # where the hair stops and the face begins
+        ball(skin, a, b, rx, ry, over=[hd, h, hl, INK, 0x9c7088])
+
+    # the hair and the hat first: nothing may lie across the eyes
+    ear = True
     if st == "curlers":
-        ball(INK, -2.4, -6, 11.4, 8), ball(hd, -2.4, -6, 10.4, 7), ball(h, -1.6, -7, 9, 5.6)
-        ball(skin, 5, -3.6, 6, 4.6, over=[hd, h])
-        for a, b in ((-10.4, -3), (-9, -9.6), (-2.8, -13), (4, -11.4), (-10, 3)):
+        ball(INK, -3, -5, 10.8, 9.6), ball(hd, -3, -5, 9.8, 8.6), ball(h, -2, -6.4, 8.6, 7)
+        bare(4.4, 1.4, 5.4, 8)
+        for a, b in ((-10.8, -2), (-9.4, -8.8), (-3.4, -13), (4, -12.4), (-10, 4.4)):
             ball(INK, a, b, 4.4, 3.6), ball(0xf078a8, a, b, 3.4, 2.6), line(0xffc0d8, [(a - 1.8, b - 1), (a + 1.6, b - 1)], 1), line(0xb84078, [(a - 1.8, b + 1.2), (a + 1.6, b + 1.2)], .8)
-        line(0xe8c040, [(-3, 5), (-3, 7.4)], 2)
-        if face != "ow":
-            line(0xd83058, [(3.4, 7.8), (8.6, 7.4)], 1.4)
     elif st == "cap":
-        ball(h, -6.4, 0, 3.4, 5)
-        ball(INK, -.4, -7.4, 11.8, 6.8), ball(0x20283c, -.4, -7.6, 10.8, 5.8), ball(0x384868, .6, -9, 8.4, 3.4)
-        poly(INK, [(3, -7), (17, -4.6), (16, -2.4), (3, -3.6)]), poly(0x181c2c, [(4, -6), (15.6, -4.2), (15, -3.4), (4, -4.4)])
-        ball(0xf8d020, 6, -8.6, 2.2)
-        poly(INK, [(1.4, 4), (11.4, 3.4), (13, 7.6), (7, 6.6), (.4, 8)]), poly(h, [(2.2, 4.6), (11, 4.2), (12, 6.6), (7, 5.8), (1.4, 7)])         # a moustache
+        ball(INK, -6.4, .4, 4.6, 6.4), ball(h, -6.2, .4, 3.6, 5.4), bare(3.6, 2, 6, 7)
+        ball(INK, -.8, -9.4, 11.8, 6), ball(0x20283c, -.8, -9.6, 10.8, 5), ball(0x384868, 0, -11, 8.4, 2.8)
+        poly(INK, [(2, -9.4), (16.6, -8), (15.6, -5.2), (2, -5.8)]), poly(0x181c2c, [(3, -8.4), (15.2, -7.2), (14.6, -6.2), (3, -6.8)])
+        ball(0xf8d020, 5.4, -10.8, 2.2)
     elif st == "net":
-        ball(INK, -3, -4.6, 11.4, 9.4), ball(hd, -3, -4.6, 10.4, 8.4), ball(h, -2.4, -6, 8.8, 6.2)
-        ball(skin, 5, -2.4, 6.4, 5, over=[hd, h])
-        for q in range(-12, 8, 4):
-            line(0x9c7088, [(q, -12), (q + 5, -1)], .7, over=[hd, h]), line(0x9c7088, [(q + 5, -12), (q, -1)], .7, over=[hd, h])
-        poly(INK, [(-4, -9), (9.6, -10.6), (10.6, -5), (-4, -4)]), poly(0xffffff, [(-3, -8), (8.8, -9.4), (9.4, -6), (-3, -5)])
-        ball(0xf0c840, -3, 5.6, 1.6)
+        ball(INK, -3.4, -4.6, 11, 10), ball(hd, -3.4, -4.6, 10, 9), ball(h, -2.8, -6, 8.4, 6.8)
+        for q in range(-14, 8, 4):
+            line(0x9c7088, [(q, -13), (q + 7, 3)], .7, over=[hd, h]), line(0x9c7088, [(q + 7, -13), (q, 3)], .7, over=[hd, h])
+        bare(4.2, 1.6, 5.4, 8)
+        poly(INK, [(-4, -12.2), (9, -12.4), (10.4, -7), (-4, -6.4)]), poly(0xffffff, [(-3, -11.2), (8.4, -11.4), (9.2, -8), (-3, -7.4)])
     elif st == "parting":
-        ball(INK, -2.6, -5, 10.8, 8.4), ball(hd, -2.6, -5, 9.8, 7.4), ball(h, -1.6, -6.4, 8.4, 5.4)
-        ball(skin, 5.2, -2.2, 6, 5.4, over=[hd, h])
-        poly(h, [(-2, -11.6), (9.4, -9), (8, -5.6), (2, -7.6)]), line(hl, [(-2, -9.6), (6, -8.4)], 1.2)
-        for a, r in ((2.6, 3.6), (8.4, 3.1)):   # his spectacles
-            q = [(a + r * math.cos(i * math.tau / 14), -1.8 + r * math.sin(i * math.tau / 14)) for i in range(15)]
-            line(0x302040, q, .95)
-        line(0x302040, [(-1, -2), (-4, -2.4)], 1)
+        ball(INK, -3, -5, 10.6, 9), ball(hd, -3, -5, 9.6, 8), ball(h, -2, -6.4, 8.2, 6)
+        bare(4.4, 1.4, 5.6, 7.6)
+        poly(INK, [(-3, -13), (9.8, -11.6), (9.6, -6.4), (3, -6.8)]), poly(h, [(-3, -12), (8.8, -10.6), (8.6, -7.4), (3, -7.8)]), line(hl, [(-3, -10.6), (6, -9.4)], 1.2)
     elif st == "flowers":
-        ball(INK, -3, 3, 9, 9), ball(hd, -3, 3, 8, 8), ball(skin, 3, 0, 7, 7.6, over=[hd, INK])
-        poly(INK, [(-3.6, 3), (11, 6), (9, 14), (2, 17), (-4, 12)]), poly(hd, [(-2.6, 4), (10, 6.8), (8, 13.4), (2, 15.6), (-3, 11)]), poly(h, [(0, 5), (10, 7), (7.6, 12), (3, 13)])
-        if face in ("cross", "glad", "ow", "out"):
-            ball(0x701828, 6.4, 8.4, 2.6, 1.8)
-        else:
-            line(0x702018, [(4, 8), (8.6, 8)], 1)
-        ball(INK, 0, -8, 14.4, 3.8), ball(0xd8b060, 0, -8.2, 13.2, 2.7), ball(INK, -.4, -12, 8.8, 5), ball(0xe8c878, -.4, -12, 7.8, 4)
+        ball(INK, -4, 3, 8.4, 9), ball(hd, -4, 3, 7.4, 8), bare(4, 0, 5.8, 8)
+        poly(INK, [(-4.6, 2.4), (-1, 5.6), (4, 5), (11, 5.4), (9.6, 13.6), (2, 17), (-4, 12)]), poly(hd, [(-3.6, 4.4), (-1, 6.8), (4, 6.2), (10, 6.6), (8.6, 13), (2, 15.6), (-3, 11)]), poly(h, [(0, 7), (4, 6.4), (9.8, 6.8), (7.8, 12), (3, 13)])
+        ball(INK, 0, -9.6, 14, 3.8), ball(0xd8b060, 0, -9.8, 12.8, 2.7), ball(INK, -.4, -13.4, 8.8, 5), ball(0xe8c878, -.4, -13.4, 7.8, 4)
         for a, c in ((-9, 0xe84858), (-5, 0xf8f060), (-1, 0x70a8f0), (3, 0xf078b0), (7, 0xffffff), (10.4, 0xe84858)):
-            ball(INK, a, -9.4, 3), ball(c, a, -9.4, 2.1), ball(0xfff8c0, a, -9.6, .8)
+            ball(INK, a, -11, 3), ball(c, a, -11, 2.1), ball(0xfff8c0, a, -11.2, .8)
     elif st == "helmet":
-        ball(hd, -7, 1, 3, 5.4)
-        ball(INK, -.6, -6.6, 12, 9.4), ball(0xc89818, -.6, -6.8, 11, 8.4), ball(0xf8d030, .6, -8, 9.4, 6.8), ball(0xfff0a0, 3, -11, 3.6, 1.8)
-        ball(skin, 5.4, .4, 6, 4.8, over=[0xc89818, 0xf8d030])
-        poly(INK, [(-12, -4.6), (15.6, -5.4), (15.6, -2.2), (-12, -1.8)]), poly(0xe0b020, [(-11, -4), (14.8, -4.6), (14.8, -3), (-11, -2.6)])
-        for a in range(-1, 9, 2):                # has not shaved
-            p.put(cv(skin, INK, .3), at(a, 9.4), at(a + 1, 11))
+        ball(INK, -6.4, 1, 4.4, 6), ball(hd, -6.2, 1, 3.4, 5), bare(3.6, 2, 6, 7)
+        ball(INK, -.8, -8, 11.8, 9), ball(0xc89818, -.8, -8.2, 10.8, 8), ball(0xf8d030, .2, -9.4, 9.2, 6.4), ball(0xfff0a0, 2.6, -12.4, 3.6, 1.8)
+        ball(skin, 3.4, .6, 6, 6.6, over=[0xc89818, 0xf8d030, INK])
+        poly(INK, [(-11.6, -7.6), (15, -8.6), (15, -5.2), (-11.6, -4.6)]), poly(0xe0b020, [(-10.6, -6.8), (14.2, -7.6), (14.2, -6), (-10.6, -5.4)])
     elif st == "plait":
-        ball(INK, -2.6, -5, 11.2, 9), ball(hd, -2.6, -5, 10.2, 8), ball(h, -1.6, -6.4, 8.8, 6)
-        ball(skin, 5.2, -1.8, 6.2, 5.4, over=[hd, h]), line(hl, [(-6, -9), (3, -11)], 1.4)
-        poly(INK, [(-13, -7.6), (9, -10.4), (6, -16.6), (-9, -15.6)]), poly(0x203058, [(-12, -8.4), (8, -11), (5.4, -15.4), (-8.4, -14.6)])
-        line(0xe83848, [(-11, -8.6), (7.4, -11)], 1.8), ball(0xe83848, -2, -16, 2.6)
-        for a in (0, 2, 5):
-            p.put(cv(skin, 0xc05030, .5), at(a, 3.4), at(a + 1, 4.6))
+        ball(INK, -3, -4, 10.6, 9.6), ball(hd, -3, -4, 9.6, 8.6), ball(h, -2, -5.4, 8.4, 6.8)
+        bare(4.4, 1.6, 5.4, 7.6)
+        poly(INK, [(-9.4, -7), (-8, -15), (6, -16), (10.4, -8.4), (10, -6)]), poly(0x203060, [(-8, -9), (-7, -14), (5.4, -15), (9, -9.6)]), poly(0xe83848, [(-8.4, -7.4), (-8.2, -9.6), (9, -10.2), (9.4, -7.2)])
+        ball(INK, -.4, -16.4, 3.4), ball(0xf04858, -.4, -16.4, 2.4)
+    # an ear, and some colour in the cheek
+    if ear and st not in ("curlers", "plait"):
+        ball(lo, -3.6, 2, 2.6, 3.3), ball(skin, -3.2, 1.8, 1.7, 2.4), ball(lo, -3, 2, .7, 1.2)
+    ball(cv(skin, 0xe85048, .24), 2.6, 4, 2.3, 1.4, over=[skin])
+    # the nose, of some size
+    big = {"alan": 1.4, "kev": 1.2, "nigel": 1.1, "barnaby": 1.1}.get(d["id"], .95)
+    ball(INK, 10.2, 2.4, 3.1 * big, 2.7 * big), ball(cv(skin, 0xe86058, .38 if big > 1.15 else .16), 10, 2.2, 2.1 * big, 1.7 * big), ball(hi, 10.4, 1.4, .9, .7)
+    ball(skin, 7.4, 1.8, 1.8, 1.8)
+    # the eyes: white all round, a lid above, and both of them looking at you know who
+    for a, r in ((2, 2.7), (7.7, 2.1)):
+        if face in ("ow", "wince"):
+            line(INK, [(a - 2, -4), (a + 1.6, -2), (a - 2, 0)], 1.3)
+        elif face == "out":
+            line(INK, [(a - 1.9, -3.9), (a + 1.9, -.1)], 1.3), line(INK, [(a + 1.9, -3.9), (a - 1.9, -.1)], 1.3)
+        elif face in ("glad", "smug"):
+            line(INK, [(a - 2.2, -1), (a, -3.2), (a + 2.2, -1)], 1.4)
+        else:
+            if st == "parting":                 # behind glass
+                ball(0xffffff, a, -1.7, r + .9, r + .9)
+            else:
+                ball(INK, a, -1.9, r + .55, r + .75), ball(0xffffff, a, -1.7, r - .1, r)
+            ball(INK, a + r * .34, -1.5, r * .52, r * .66)
+            if k > 1.3:
+                ball(0xffffff, a + r * .52, -2.3, .55)
+    brow = hd if st not in ("curlers", "cap", "net") else 0x807088 if st == "curlers" else 0xf0f0f8 if st == "cap" else 0x281418
+    n = 2.2 if st in ("cap", "flowers") else 1.5
+    up = dict(cross=(-7, -4.2), ow=(-5, -6.8), wince=(-6.4, -5), glad=(-6, -6.2), smug=(-6.8, -5.8)).get(face, (-6.4, -5))
+    line(brow, [(-1, up[0]), (4, up[1])], n), line(brow, [(6.4, up[1]), (10, up[0])], n)
+    # the mouth
+    lips = 0xd02850 if st == "curlers" else 0x782838
+    if face == "cross":
+        poly(INK, [(2.6, 6.6), (9, 6), (8.4, 9.4), (3.4, 9.8)]), poly(0xffffff, [(3.6, 7.2), (8, 6.8), (7.8, 8.2), (3.9, 8.6)])
+    elif face in ("ow", "out"):
+        ball(0x701828, 6, 8, 2.4, 2.7), ball(0xe06878, 6, 9.3, 1.4, 1)
+    elif face == "glad":
+        poly(0x701828, [(1.6, 6), (9.2, 5.6), (6.6, 10.4), (3.6, 9.8)]), poly(0xffffff, [(2.4, 6.2), (8.6, 5.8), (7.8, 7.4), (3.2, 7.6)])
+    elif face == "smug":
+        line(lips, [(2.4, 6.8), (5.4, 8.6), (8.8, 6.2)], 1.3)
+    elif st != "cap":
+        line(lips, [(3, 8.2), (6, 7.6), (8.6, 8)], 1.4)
+    # and what is worn on it
+    if st in ("curlers", "net"):
+        ball(0xf0c840, -3, 6, 1.5)
+    elif st == "cap":                           # a moustache
+        poly(INK, [(2, 4.8), (11.4, 4.2), (12.8, 8), (7, 7.2), (1, 8.6)]), poly(h, [(2.8, 5.4), (11, 5), (11.8, 7), (7, 6.4), (2, 7.6)])
+    elif st == "parting":                       # his spectacles
+        for a, r in ((2, 3.9), (8.2, 3.2)):
+            q = [(a + r * math.cos(i * math.tau / 14), -1.7 + r * math.sin(i * math.tau / 14)) for i in range(15)]
+            line(INK, q, .95)
+        line(INK, [(-2, -2), (-5, -2.4)], 1)
+    elif st == "helmet":                        # has not shaved
+        for a in range(-1, 9, 2):
+            p.put(cv(skin, INK, .3), at(a, 9.8)), p.put(cv(skin, INK, .3), at(a + 1, 11))
+    elif st == "plait":                         # freckles
+        for a, b in ((1, 4), (3, 4.8), (4.8, 3.8)):
+            p.put(cv(skin, 0xa04018, .5), at(a, b))
 
 
 def fighter(w, name, k=1.0, paper=None, only=None):

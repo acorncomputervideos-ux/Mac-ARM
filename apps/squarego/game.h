@@ -300,7 +300,7 @@ static void versus_draw(void)
             uint32_t c = d < 0 ? 0x2858b0 : 0xb02840;
             scr[y][x] = d > -4 && d < 4 ? 0xfff8d0 : mixed(c, 0x100820, ((x + y * 2 + (d < 0 ? (int)ui.t : -(int)ui.t)) >> 4 & 1 ? 40 : 90) + y / 3);
         }
-    blit(P_BUST + a * 3, 26 - in, 34, false, 0, 0), blit(P_BUST + b * 3, SW - 142 + in, 34, true, 0, 0);
+    blit(P_BUST + a * 3, 26 - in, 34, false, 0, 0), blit(P_BUST + b * 3, SW - 162 + in, 34, true, 0, 0);
     box(0, 160, SW, 80, 0x181024, 256), box(0, 160, SW, 1, 0xfff8d0, 256);
     big_words(84 - in, 12, people[a].name, 2, 0xffffff, who_col[a]), big_words(SW - 84 + in, 12, people[b].name, 2, 0xffffff, who_col[b]);
     big_words(SW / 2, 84, "V", 4, 0xfff080, 0xf03020);
@@ -314,7 +314,7 @@ static void after_draw(void)
     blit(P_BACK + fg.place, -29, 0, false, 0x180c30, 120);
     box(0, 158, SW, SH - 158, 0x181024, 256), box(0, 158, SW, 1, who_col[a], 256);
     glow(100, 96, 90, who_col[a], 110);
-    blit(P_BUST + a * 3 + 1, 42, 32, false, 0, 0), blit(P_BUST + b * 3 + 2, SW - 148, 40, true, 0x301840, 90);
+    blit(P_BUST + a * 3 + 1, 42, 32, false, 0, 0), blit(P_BUST + b * 3 + 2, SW - 168, 32, true, 0x301840, 90);
     big_words(SW / 2, 8, people[a].name, 2, 0xffffff, who_col[a]);
     write_mid(SW / 2, 36, "wins the argument", 0xffffff);
     paragraph(24, 170, SW - 48, last_word[a][ui.after % 3], 0xffffff, true, true);

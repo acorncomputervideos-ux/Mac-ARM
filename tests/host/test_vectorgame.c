@@ -18,6 +18,9 @@ static bool check_(bool ok, int line) { checks++; if (!ok) bad++, printf("FAIL l
 #define CHECK(c, ...) (check_(c, __LINE__) ? printf(__VA_ARGS__), puts("") : 0)
 static void play_sound(int id) { if (id < 200 || id >= SND_LAST) bad++, printf("sound %d?\n", id); else heard[id]++; }
 static void play_music(int id) { if (id < 0 || id >= TUNES) bad++, printf("tune %d?\n", id); else tune = id, tunes |= 1 << id; }
+static int kind, shaken;
+static int pad_kind(void) { return kind; }
+static void pad_shake(int strong, int weak, int ms) { if (strong < 0 || strong > 255 || weak < 0 || weak > 255 || ms < 0 || ms > 2000) bad++, puts("shaken?"); shaken++; }
 static uint8_t *load(const char *n, uint32_t *len)
 {
     FILE *f = fopen(n, "rb");
@@ -98,12 +101,12 @@ int main(int c, char **v)
     reached(U_TITLE);
     press(K_JUMP), run(40, 0), picture("menu"), CHECK(ui.screen == U_MENU, "the menu");
     press(K_D), press(K_D), press(K_OK), run(20, 0), picture("bonus_shut"), press(K_OK), CHECK(ui.screen == U_BONUS, "nothing opens yet"), press(K_BACK);
-    press(K_D), press(K_OK), run(10, 0), picture("options"), press(K_D), press(K_D), press(K_R), CHECK(prefs.quiet, "hints off"), press(K_R), press(K_BACK);
+    press(K_D), press(K_OK), run(10, 0), picture("options"), press(K_D), press(K_D), press(K_R), CHECK(prefs.quiet, "hints off"), press(K_R), press(K_D), press(K_D), press(K_D), press(K_OK), CHECK(prefs.shake == NO_SHAKE, "no shaking"), press(K_OK), CHECK(!prefs.shake && shaken, "and again"), press(K_BACK);
     while (ui.sel) press(K_U);
     press(K_OK), run(10, 0), picture("slots"), press(K_OK), through(), reach(U_BRIEF), run(140, 0), picture("brief");
     press(K_OK), reach(U_PLAY), run(100, 0), picture("play");
     press(K_PAUSE), picture("pause"), press(K_PAUSE), CHECK(!ui.paused, "on again");
-    run(100, K_U), CHECK(wld.z > lvl.z0 + P, "up goes away from us"), picture("hint");
+    run(100, K_U), CHECK(wld.z > lvl.z0 + P, "up goes away from us"), picture("hint"), kind = 1, picture("hint1"), kind = 2, picture("hint2"), kind = 0;
     say(it_check[1]), run(130, 0), picture("remark");
     for (int lv = 1; lv < 20; lv++) {           /* all of it, in order */
         CHECK(ui.lv == lv && ui.screen == U_PLAY, "level %d comes next (%d)", lv, ui.lv);
@@ -151,11 +154,12 @@ int main(int c, char **v)
     finish(3, 0), reach(U_DONE), run(200, 0), picture("trialdone"), CHECK(me()->medal[6] == 3, "a gold medal");
     CHECK(tunes == (1 << TUNES) - 2 + 1, "every tune is played somewhere (%x)", tunes);
     enter(U_MENU, 0), press(K_OK), press(K_SPIN), picture("slots2"), press(K_OK), CHECK(!prefs.s[0].used, "forgotten");
+    CHECK(shaken > 5, "it is felt");
     if (!dir) {
         for (int i = 0; i < 260000; i++) {      /* a cat on the keys */
             static int held;
             if (roll(9) == 0) held ^= 1 << roll(14);
-            if (roll(60) == 0) held = 0;
+            if (roll(60) == 0) held = 0, kind = roll(3);
             game_step(held & ~(roll(400) ? K_BACK | K_PAUSE : 0), roll(5) ? 0 : 1 << roll(roll(60) ? 11 : 14));
             if (i % 9000 == 0 && ui.screen < U_PLAY) for (int k = 0; k < LEVELS; k++) me()->done[k] = 1, me()->used = 1;
             if (i % 5000 == 4999) ui.trial = 0, ui.lv = 1 + roll(20), ui.wipe = 0, enter(U_PLAY, 0);

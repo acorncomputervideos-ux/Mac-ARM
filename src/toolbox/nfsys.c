@@ -17,6 +17,7 @@
 #include "clock.h"
 #include "errors.h"
 #include "heap.h"
+#include "gamepad.h"
 #include "kprintf.h"
 #include "mbox.h"
 #include "net.h"
@@ -482,6 +483,8 @@ void NFPostArrived(int16_t letters)
     if (nf_post_hook && letters > 0)
         nf_post_hook(letters);
 }
+void NFRumble(int16_t strong, int16_t weak, int16_t ms) { gamepad_rumble(strong, weak, ms); }
+int16_t NFLastInput(void) { return (int16_t)gamepad_last(); }
 void NFSystemVersion(char version[16]) { ksnprintf(version, 16, "%s", NINEFOLD_VERSION); }
 OSErr NFForceQuit(int16_t p) { return proc_force_quit(p) ? noErr : procNotFound; }
 bool NFNotResponding(int16_t p) { return proc_hung(p); }

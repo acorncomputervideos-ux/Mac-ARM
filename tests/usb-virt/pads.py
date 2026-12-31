@@ -121,7 +121,7 @@ class Pad:
 
 
 def sony():
-    return Pad("Pretend Pad", 0x054c, 0x09cc, (3, 0, 0), descriptor_of("sony"))
+    return Pad("Pretend Pad", 0x054c, 0x09cc, (3, 0, 0), descriptor_of("sony"), out=True)
 
 
 def receiver():

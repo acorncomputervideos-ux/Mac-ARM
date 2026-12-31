@@ -73,6 +73,17 @@ def rush(d, loud, f0, f1):
     return lambda t: 0 if t >= d else loud * math.sin(math.pi * t / d) * (_noise() * .7 + .3 * math.sin(TAU * (f0 + (f1 - f0) * t / d / 2) * t))
 
 
+def swish(at, loud, d=.018):                    # blades and grains: noise without its top or its bottom
+    held = [0., 0.]
+
+    def f(t):
+        n = _noise()
+        held[0] += (n - held[0]) * .5
+        held[1] += (held[0] - held[1]) * .12
+        return loud * sum(_env(t - s, .006, d) for s in at if t >= s) * (held[0] - held[1]) * 1.6
+    return f
+
+
 def clank(f, d, loud):
     return lambda t: loud * sum(_env(t, .0008, d / (1 + k * .5)) * math.sin(TAU * f * m * t) * g for k, (m, g) in enumerate(((1, 1), (2.76, .6), (5.4, .4), (8.9, .2)))) + loud * .4 * _env(t, .0005, .01) * _noise()
 
@@ -150,6 +161,12 @@ SOUNDS = [                                      # in the order of game.h
     (says([(0, .42, 420, 900, .9), (.42, .6, 900, 300, .7)], .3, .4, 5), 1.04),                              # yawn
     (also(says([(0, .5, 150, 215, .3)], .26, .8, 24), after(.62, says([(0, .5, 620, 380, .1)], .13))), 1.15),        # snore: grr, wheee
     (also(says([(0, .5, 700, 760, .5)], .26, 2.4, 15), rush(.5, .18, 500, 900)), .52),                       # brrrr
+    (swish((0, .024, .05), .30), .12), (swish((0, .03, .062), .26), .13),                                    # on grass
+    (also(thump(310, .010, .30, .9), swish((.012, .03), .07)), .075), (also(thump(270, .012, .30, .8), swish((.016, .035), .07)), .08),      # stone, with grit on it
+    (also(thump(196, .034, .42, .35), thump(420, .014, .16, .2)), .13), (also(thump(172, .038, .42, .35), thump(380, .014, .16, .2)), .14),  # planks, hollow underneath
+    (also(thump(240, .012, .2, .6), clank(523, .05, .13)), .16), (also(thump(220, .012, .2, .6), clank(466, .055, .13)), .17),               # iron
+    (also(thump(500, .008, .16, .5), notes([(0, A5)], .05, .1, .6)), .13), (also(thump(460, .008, .16, .5), notes([(0, F5)], .05, .1, .6)), .13),    # glass, in tune
+    (swish((0, .045), .3, .035), .15), (swish((0, .055), .28, .04), .16),                                    # sand
 ]
 
 
@@ -158,7 +175,7 @@ def resources(rf, r):
     import art
     import levels
     import music
-    appres.standard(rf, r, NAME, CREATOR, "1.1",
+    appres.standard(rf, r, NAME, CREATOR, "1.2",
                     "VECTOR: Beyond the Grid. \xa9 2026 Indigo Computers. All rights reserved.",
                     [("Game", ["Title Screen", "Pause", "-", "How to Play\u2026", "Keys\u2026", "-", "Quit/Q"]),
                      ("Edit", ["(Undo/Z", "-", "(Cut/X", "(Copy/C", "(Paste/V"]),
@@ -168,7 +185,7 @@ def resources(rf, r):
     rf.add(b"NfLv", 128, levels.blob())
     rf.add(b"NfDm", 128, open(os.path.join(HERE, "demo.bin"), "rb").read())
     rf.add(b"NfFm", 128, open(os.path.join(HERE, "film.bin"), "rb").read())
-    for k, b in enumerate(music.all_blobs()):
-        rf.add(b"NfTm", 129 + k, b)
+    for k, layer, path in music.files():
+        rf.add(b"NfTm", 128 + 4 * (k + 1) + layer, open(path, "rb").read())
     rf.add(b"DITL", 129, r.ditl_res([(r.BUTTON, (156, 320, 176, 400), "OK"), (r.STATTEXT | r.DISABLED, (10, 74, 150, 404), "^0")]))
     rf.add(b"ALRT", 129, r.alrt_res(188, 420, 129))

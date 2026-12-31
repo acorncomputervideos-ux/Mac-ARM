@@ -154,6 +154,28 @@ static void xbox(void)
 
 static uint64_t t;
 static void pass(int ms) { for (int i = 0; i < ms; i++) gamepad_tick(t += 1000); }
+static void motors(void)
+{
+    uint8_t s = 9, w = 9;
+    int a = gamepad_add("a", 0x045e, 1, true, false), b = gamepad_add("b", 0x054c, 1, true, false);
+    struct pad_state on = { .buttons = BIT(PB_A) }, off = { 0 };
+    gamepad_typed(), CHECK(gamepad_last() == 0);
+    gamepad_rumble(255, 255, 500), gamepad_motors(a, &s, &w), CHECK(!s && !w);   /* nobody is holding one */
+    gamepad_input(a, &on), CHECK(gamepad_last() == 1);
+    gamepad_input(a, &off), CHECK(gamepad_last() == 1);
+    gamepad_input(b, &off), CHECK(gamepad_last() == 1);                          /* lying there is not using it */
+    gamepad_input(b, &on), CHECK(gamepad_last() == 2);
+    pass(5), gamepad_rumble(300, -4, 100), gamepad_motors(b, &s, &w), CHECK(s == 255 && w == 0);
+    gamepad_motors(a, &s, &w), CHECK(!s && !w);
+    pass(90), gamepad_motors(b, &s, &w), CHECK(s == 255);
+    pass(20), gamepad_motors(b, &s, &w), CHECK(!s);
+    gamepad_rumble(10, 20, 60000), pass(1990), gamepad_motors(b, &s, &w), CHECK(s == 10 && w == 20);
+    pass(20), gamepad_motors(b, &s, &w), CHECK(!s && !w);
+    gamepad_typed(), CHECK(gamepad_last() == 0);
+    gamepad_input(b, &off), gamepad_input(b, &on), gamepad_remove(b), CHECK(gamepad_last() == 0);
+    gamepad_rumble(1, 1, 1), gamepad_remove(a);
+    gamepad_motors(-1, &s, &w), gamepad_motors(99, &s, &w), CHECK(!s && !w);
+}
 static void keys(void)
 {
     struct pad_map m = { 0 }, two = { 0 };
@@ -255,6 +277,7 @@ int main(int argc, char **argv)
     srand(argc > 1 ? (unsigned)atoi(argv[1]) : 1);
     hid();
     xbox();
+    motors();
     keys();
     fuzz(60000);
     printf("test_gamepad: %d checks, %d failures\n", checks, failures);

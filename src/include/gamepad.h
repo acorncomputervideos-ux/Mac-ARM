@@ -54,7 +54,15 @@ void gamepad_input(int pad, const struct pad_state *s);         /* a standard on
 void gamepad_input_raw(int pad, const struct pad_raw *r);
 void gamepad_tick(uint64_t now_us);             /* often: the pointer, the wheel, keys that repeat */
 
+/* What its two motors should be doing now, 0 to 255: the heavy one and the light one. The driver tells it when that changes. */
+void gamepad_motors(int pad, uint8_t *strong, uint8_t *weak);
+void gamepad_typed(void);                       /* somebody used the keyboard */
+
 /* ---- the desktop ---- */
+/* Shake the controller that was used last, 0 to 255 each, for so many milliseconds (at most 2000). */
+void gamepad_rumble(int strong, int weak, int ms);
+/* What was used last: 0 the keyboard, 1 a controller, 2 one with a cross, a circle, a square and a triangle on it. */
+int gamepad_last(void);
 void gamepad_use(const struct pad_map *m);      /* for the program in front; NULL: controllers do nothing */
 void gamepad_hold(bool held);                   /* the panel listens, and nobody else */
 void gamepad_speed(int percent);                /* the pointer's: 100 is usual */

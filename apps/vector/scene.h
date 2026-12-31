@@ -493,7 +493,7 @@ static struct { int32_t x, y, z, tx, ty, tz; int yaw, pitch, hand, shake, dist, 
 static int32_t sunk;                            /* how far down the Foreman still is */
 static bool lurking;                            /* it has not come yet */
 static struct { bool on, only; int32_t x, y, z, r; int yaw, pitch, broken, shut; } guest;            /* the Null, when a scene wants it */
-static struct { bool away; int act, step, idle, mood, moodt, wave, lean, tilt, squash, squashv, gold, blink, dim, skid, teeter, shake, dizzy, about, facing; int32_t lx, ly; } him;         /* how he is going; gold, big: what has been unlocked */
+static struct { bool away; int act, step, steps, idle, mood, moodt, wave, lean, tilt, squash, squashv, gold, blink, dim, skid, teeter, shake, dizzy, about, facing; int32_t lx, ly; } him;         /* how he is going; gold, big: what has been unlocked */
 static void leg(const struct pose *b, int side, int swing, int bend, uint32_t shell, uint32_t trim)
 {
     struct pose h = pose_in(b, side * 40, -34, 0, 0, swing, 0);

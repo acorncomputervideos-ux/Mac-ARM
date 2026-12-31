@@ -112,6 +112,15 @@ int main(void)
     kprintf("USB-READY\n");
     for (;;) {
         usb_host_poll();
+        static bool shook;                      /* down on the direction pad: shake a little */
+        struct pad_info pads[PADS];
+        bool now = false;
+        gamepad_get(pads);
+        for (int i = 0; i < PADS; i++)
+            now |= pads[i].here && pads[i].now.buttons >> PB_DOWN & 1;
+        if (now && !shook)
+            gamepad_rumble(200, 100, 120);
+        shook = now;
         if (untested) {
             struct blockdev *d = untested;
             untested = NULL;

@@ -93,6 +93,13 @@ void NFSystemVersion(char version[16]);
 /* New letters have come: Edwin, if he is out, brings them, and a click on
  * him opens this program (1.4). */
 void NFPostArrived(int16_t letters);
+/* Shake the controller that was used last (1.8.11): its heavy motor and its
+ * light one, 0 to 255, for so many milliseconds, at most 2000. Nothing
+ * happens if the keyboard was used last, or if it has no motors. */
+void NFRumble(int16_t strong, int16_t weak, int16_t ms);
+/* What was used last (1.8.11): 0 the keyboard, 1 a controller, 2 a
+ * controller with a cross, a circle, a square and a triangle on it. */
+int16_t NFLastInput(void);
 extern void (*nf_post_hook)(int letters);      /* the Finder sets it */
 
 /* ---- packages: one program, to install or remove (1.0; docs/INSTALLER.md) ---- */

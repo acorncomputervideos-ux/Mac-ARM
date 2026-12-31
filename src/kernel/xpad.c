@@ -20,7 +20,7 @@ static struct xpad {
     struct usb_pipe in, out;
     int pad;
     bool one, greet, ack;
-    uint8_t serial, ack_serial;
+    uint8_t serial, ack_serial, strong, weak;   /* the last two: what its motors were told */
     struct pad_state s;
 } *xpads[MAX_XPAD];
 
@@ -81,7 +81,8 @@ static void tell(struct xpad *x, const uint8_t *b, int n, int serial)
     if (!x->out.buf)
         return;
     memcpy(x->out.buf, b, (size_t)n);
-    x->out.buf[2] = serial < 0 ? x->serial++ : (uint8_t)serial;
+    if (x->one)
+        x->out.buf[2] = serial < 0 ? x->serial++ : (uint8_t)serial;
     int r = xhci_bulk(x->dev->hc, &x->out, n, 100);
     if (r < 0)
         kprintf("xpad: %s: it would not hear %02x (%d)\n", x->dev->name, b[0], r);
@@ -95,6 +96,18 @@ static void greet(struct xpad *x)
         tell(x, s_on, sizeof s_on, -1);
     tell(x, led, sizeof led, -1);
     tell(x, agreed, sizeof agreed, -1);
+}
+
+/* What it takes to make it shake: 8 bytes for a 360, 13 for a One, whose motors go from 0 to 127. */
+int xpad_shake(bool one, uint8_t strong, uint8_t weak, uint8_t b[13])
+{
+    memset(b, 0, 13);
+    if (one) {
+        b[0] = 0x09, b[3] = 9, b[5] = 0x0f, b[8] = strong / 2, b[9] = weak / 2, b[10] = 0xff, b[12] = 0xff;
+        return 13;
+    }
+    b[1] = 8, b[3] = strong, b[4] = weak;
+    return 8;
 }
 
 int xpad_probe(struct usb_device *d, struct usb_interface *f)
@@ -121,8 +134,8 @@ int xpad_probe(struct usb_device *d, struct usb_interface *f)
     x->out.complete = sent;
     x->in.ctx = x->out.ctx = x;
     int r = x->pad = gamepad_add(d->product, d->desc.idVendor, d->desc.idProduct, true, false);
-    if (r >= 0 && one)
-        r = xhci_open_pipe(d->hc, &x->out, out);
+    if (r >= 0 && out && xhci_open_pipe(d->hc, &x->out, out) < 0 && one)
+        r = E_IO;                               /* a 360 only loses its motors */
     if (r >= 0)
         r = xhci_open_pipe(d->hc, &x->in, in);
     if (r >= 0)
@@ -157,6 +170,12 @@ void xpad_poll(void)
         if (x->greet) {
             x->greet = false;
             greet(x);
+        }
+        uint8_t strong, weak, b[13];
+        gamepad_motors(x->pad, &strong, &weak);
+        if (strong != x->strong || weak != x->weak) {
+            x->strong = strong, x->weak = weak;
+            tell(x, b, xpad_shake(x->one, strong, weak, b), -1);
         }
     }
 }

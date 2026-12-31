@@ -8,6 +8,9 @@ static void big_words(int x, int y, const char *s, uint32_t c);
 static int big_wide(const char *s);
 static void small_words(int x, int y, const char *s, uint32_t c);
 static void title_eye(void);
+static void feel(int strong, int weak, int ms);
+static char *put_words(char *t, const char *s);
+static char *put_number(char *t, int n);
 
 static int32_t part_way(int32_t a, int32_t b, int e) { return a + (int32_t)((int64_t)(b - a) * e >> 8); }
 static int eased(int t, int of) { int k = MAX(0, MIN(256, t * 256 / MAX(1, of))); return k * k * (768 - 2 * k) >> 16; }
@@ -107,8 +110,8 @@ static void boss_lands(void)                    /* the moment itself */
 static void entrance_step(int press)
 {
     scene.t++;
-    if (scene.t == HIT) boss_lands(), him.mood = MOOD_WIDE, him.moodt = 200, him.squash = 700;
-    if (scene.t == NAMED) play_sound(SND_SLAM), cam.shake = MAX(cam.shake, 12);
+    if (scene.t == HIT) boss_lands(), feel(255, 200, 500), him.mood = MOOD_WIDE, him.moodt = 200, him.squash = 700;
+    if (scene.t == NAMED) play_sound(SND_SLAM), feel(160, 80, 160), cam.shake = MAX(cam.shake, 12);
     if (cam.shake) cam.shake--;
     him.squash = him.squash * 7 / 8;
     if (press & (K_JUMP | K_OK | K_BACK) && scene.t > 20 && scene.t < LEAVE) scene.t = LEAVE;
@@ -150,6 +153,55 @@ static void show_draw(int mood_lv)
     bars(e * 26 >> 8);
     if (scene.t) entrance_name(scene.t);
     else if (scene.over < 6) box(0, 0, SW, SH, 0xffffff, 256 - scene.over * 42);
+}
+
+/* ---- how he arrives: back along the whole of the level, from where it ends to where he stands ---- */
+enum { FLY = 372, SETTLE = 48, FLOWN = FLY + SETTLE };
+static V fly_at(int u)                          /* 0: where he starts; 65536: the end. The corners are cut */
+{
+    int64_t x = 0, y = 0, z = 0;
+    for (int k = -4; k <= 4; k++) {
+        int v = MAX(0, MIN(65536, u + k * 65536 / MAX(6, lvl.npath - 1) / 3)) , n = lvl.npath - 1;
+        int64_t q = (int64_t)v * n;
+        int i = MIN(n - 1, (int)(q >> 16)), f = (int)(q - ((int64_t)i << 16)) >> 8;
+        const struct box *a = &lvl.box[lvl.path[i]], *b = &lvl.box[lvl.path[i + 1]];
+        x += part_way(a->x, b->x, f), y += part_way(a->top, b->top, f), z += part_way(a->z, b->z, f);
+    }
+    return VV((int32_t)(x / 144), (int32_t)(y / 144), (int32_t)(z / 144));
+}
+static struct seat fly_seat(int t)
+{
+    int fine = MAX(0, MIN(65536, t * 65536 / FLY)); /* 256 places are not enough to be smooth */
+    int u = 65536 - (int)((int64_t)fine * fine / 65536 * (3 * 65536 - 2 * fine) / 65536);
+    V a = fly_at(u), b = fly_at(MIN(65536, u + 9000)), c = fly_at(MAX(0, u - 9000));
+    int yaw = fatan(b.x - c.x, b.z - c.z);
+    look_from(a, yaw, 2700, 1350, 700);
+    return seat_now();
+}
+static void fly_draw(int t)
+{
+    cam_start(&lvl, &wld);
+    struct seat home = seat_now(), from = fly_seat(MIN(t, FLY));
+    if (t > FLY - 60) {                         /* and down, behind him */
+        sit_between(from, home, eased(t - FLY + 60, SETTLE + 60));
+    }
+    scene_draw(&lvl, &wld, ui.lv);
+    int in = eased(t, 20), out = eased(t - FLY - 16, 32);
+    bars((in - out) * 26 >> 8);
+}
+static void fly_name(int t)                     /* it has a name, and says it */
+{
+    const char *s = words_of(ui.lv, 0);
+    int k = t - 34, out = MAX(0, t - 176), most = MIN(400, (SW - 36) * 256 / MAX(1, big_wide(s)));
+    if (k < -8 || out > 20) return;
+    int size = k < 0 ? most - k * 170 : most + (k < 8 ? (8 - k) * 4 : 0), y = SH / 2 - 52 - (size * 9 >> 8);
+    huge_mid(y - out * out / 2, s, k >= 0 && k < 3 ? 0xffffff : 0xfff4dc, size, k < 0 ? 256 + k * 26 : 256);
+    if (k > 12) {
+        char w[60], *e = put_words(w, world_name[(ui.lv - 1) / 5]);
+        e = put_words(e, secret(ui.lv) ? "   secret" : "   ");
+        if (!secret(ui.lv)) put_number(e, (ui.lv - 1) % 5 + 1);
+        small_words((SW - words_wide(w)) / 2, SH / 2 - 20 + (most >> 5) + out * out / 2, w, 0xffe070);
+    }
 }
 
 /* ---- the film: 120 steps to a bar ---- */

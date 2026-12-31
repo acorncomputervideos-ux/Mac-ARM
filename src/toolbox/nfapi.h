@@ -648,3 +648,6 @@ NF_API(NFOpenInFinder)
 NF_API(NFSystemVersion)
 /* 1.4 */
 NF_API(NFPostArrived)
+/* 1.8.11 */
+NF_API(NFRumble)
+NF_API(NFLastInput)

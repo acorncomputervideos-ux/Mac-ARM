@@ -51,6 +51,9 @@ struct hid {
     /* game controller */
     int pad;                                    /* its number, or below 0 */
     struct pad_raw raw;
+    struct usb_pipe out;                        /* one of Sony's: where its motors are told */
+    enum { SHAKES_NOT, SHAKES_4, SHAKES_5, SHAKES_5_NEW } shakes;
+    uint8_t strong, weak;
 };
 
 static struct hid *hids[MAX_HID];
@@ -111,6 +114,7 @@ static void keyboard_report(struct hid *h, const uint8_t *r, int n)
     if (rep[2] == 0x01)                         /* phantom state: too many keys */
         return;
     uint8_t mods = rep[0];
+    gamepad_typed();
     for (int i = 2; i < 8; i++) {
         uint8_t u = rep[i];
         if (u < 4 || in_report(h->prev, u))
@@ -284,6 +288,57 @@ static struct hid_layout *own_layout(struct usb_device *d, struct usb_interface 
     return l;
 }
 
+/* ---- the motors of two of Sony's (what the bytes mean was read in Linux's hid-playstation.c) ---- */
+static void out_done(struct usb_pipe *p, int code, int actual) { (void)p, (void)code, (void)actual; }
+static void shakes(struct hid *h, struct usb_interface *f)
+{
+    const struct usb_device_desc *d = &h->dev->desc;
+    bool four = d->idProduct == 0x05c4 || d->idProduct == 0x09cc || d->idProduct == 0x0ba0, five = d->idProduct == 0x0ce6, edge = d->idProduct == 0x0df2;
+    if (d->idVendor != 0x054c || !(four || five || edge))
+        return;
+    for (int i = 0; i < f->nep; i++)
+        if (!(f->ep[i].addr & 0x80) && (f->ep[i].attr & 3) == 3) {
+            h->out.dev = h->dev;
+            h->out.complete = out_done;
+            h->out.ctx = h;
+            if (xhci_open_pipe(h->dev->hc, &h->out, &f->ep[i]) < 0)
+                h->out.buf = NULL;
+            break;
+        }
+    h->shakes = four ? SHAKES_4 : edge ? SHAKES_5_NEW : SHAKES_5;
+    if (five) {                                 /* its newer firmware wants asking another way */
+        uint8_t b[64] = { 0 };
+        int r = usb_control(h->dev, USB_DIR_IN | USB_TYPE_CLASS | USB_RCPT_IF, 1 /* GET_REPORT */, 0x0320, f->number, b, sizeof b);
+        if (r >= 46 && (b[44] | b[45] << 8) >= 0x0215)
+            h->shakes = SHAKES_5_NEW;
+    }
+}
+int hid_shake(int kind, uint8_t strong, uint8_t weak, uint8_t b[63])
+{
+    memset(b, 0, 63);
+    if (kind == SHAKES_4) {
+        b[0] = 5, b[1] = 1, b[4] = weak, b[5] = strong;
+        return 32;
+    }
+    b[0] = 2, b[1] = kind == SHAKES_5 ? 3 : 2, b[3] = weak, b[4] = strong, b[39] = kind == SHAKES_5 ? 0 : 4;
+    return 63;
+}
+static void shake(struct hid *h)
+{
+    uint8_t strong, weak, b[63];
+    gamepad_motors(h->pad, &strong, &weak);
+    if (!h->shakes || (strong == h->strong && weak == h->weak))
+        return;
+    h->strong = strong, h->weak = weak;
+    int n = hid_shake(h->shakes, strong, weak, b);
+    if (h->out.buf) {
+        memcpy(h->out.buf, b, (size_t)n);
+        xhci_bulk(h->dev->hc, &h->out, n, 100);
+    } else {
+        usb_control(h->dev, USB_TYPE_CLASS | USB_RCPT_IF, HID_SET_REPORT, (uint16_t)(0x0200 | b[0]), h->iface, b, (uint16_t)n);
+    }
+}
+
 int hid_probe(struct usb_device *d, struct usb_interface *f)
 {
     bool boot = f->subclass == 1 && (f->protocol == 1 || f->protocol == 2);
@@ -353,6 +408,8 @@ int hid_probe(struct usb_device *d, struct usb_interface *f)
     } else if (h->mouse) {
         nmouse++;
     }
+    if (h->pad >= 0)
+        shakes(h, f);
     hids[slot] = h;
     kprintf("hid: %s: %s ready (endpoint 0x%02x, every %d ms)\n", d->name,
             h->keyboard ? "keyboard" : h->mouse ? "mouse" : h->pad >= 0 ? "game controller" : "special keys", in->addr, in->interval);
@@ -394,6 +451,8 @@ void hid_poll(void)
             usb_control(h->dev, USB_TYPE_STD | 0x02, USB_REQ_CLEAR_FEATURE, 0, h->ep, NULL, 0);     /* ENDPOINT_HALT */
             xhci_listen_again(h->dev->hc, &h->pipe);
         }
+        if (h && h->pad >= 0 && !h->dev->gone)
+            shake(h);
         if (!h || !h->keyboard)
             continue;
         if (h->led_pending) {

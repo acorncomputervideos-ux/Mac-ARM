@@ -5,6 +5,9 @@
  * round them; this is the window, the keys and the band.
  */
 #include "apps/common/app.h"
+#define MP3_NO_STRING
+#include "media/mp3.c"
+#include "apps/vector/player.h"
 #include "apps/vector/game.h"
 
 enum { Z = 2, W = SW * Z, H = SH * Z };
@@ -15,45 +18,88 @@ enum { O_FULL = 1, O_MUSIC = 3, O_SOUND };
 static bool full, ready;
 static int tapped;                              /* pressed and let go again between two looks; and the mouse */
 
-/* ---- the band: one channel that goes round and round ---- */
+/* ---- the band, and the pair of buffers it plays into ---- */
 static SndChannelPtr player;
+static Ptr heads, buffer[2];
 static int playing, wanted, loud;
-static void band_do(int cmd, uint32_t p2)
+static void band_loud(void)
 {
-    SndCommand c = { (uint16_t)cmd, 0, (int32_t)p2 };
+    SndCommand c = { volumeCmd, 0, (int32_t)((uint32_t)loud << 16 | (uint32_t)loud) };
     if (player)
         SndDoImmediate(player, &c);
 }
-static void band_loud(void) { band_do(volumeCmd, (uint32_t)loud << 16 | (uint32_t)loud); }
+static void band_fill(int i)
+{
+    band_take((int16_t *)Gn(buffer[i] + 16, BLOCK * 4), BLOCK);
+    wr32(buffer[i], BLOCK), wr32(buffer[i] + 4, 1);
+}
+static void band_back(SndChannelPtr c, const SndCommand *cmd)
+{
+    (void)c;
+    if (cmd->cmd == SND_DOUBLEBACK && playing)
+        band_fill(cmd->param1 & 1);
+}
+static void band_stop(void)
+{
+    if (player)
+        SndDisposeChannel(player, true);
+    player = 0, playing = 0;
+}
+static bool band_start(int id)
+{
+    static Handle tune[TUNES][LAYERS];
+    int n = id == TUNE_BOSS || id == TUNE_NULL ? LAYERS : 1;
+    for (int l = 0; l < n; l++) {
+        Handle *h = &tune[id][l];
+        if (!*h && (*h = GetResource(FOUR_CC('N', 'f', 'T', 'm'), (int16_t)(128 + id * 4 + l))) != 0)
+            HLock(*h);
+        if (!*h || !band_open(l, Gn(rd32(*h), (uint32_t)GetHandleSize(*h)), (int)GetHandleSize(*h)))
+            return false;
+    }
+    if (!heads)
+        heads = NewPtrClear(24), buffer[0] = NewPtrClear(16 + BLOCK * 4), buffer[1] = NewPtrClear(16 + BLOCK * 4);
+    if (!heads || !buffer[0] || !buffer[1] || SndNewChannel(&player, sampledSynth, 0, 0) != noErr) {
+        player = 0;
+        return false;
+    }
+    SndSetNativeCallBack(player, band_back);
+    wr16(heads, 2), wr16(heads + 2, 16), wr16(heads + 4, 0), wr16(heads + 6, 0);
+    wr32(heads + 8, 44100u << 16), wr32(heads + 12, buffer[0]), wr32(heads + 16, buffer[1]), wr32(heads + 20, 0);
+    playing = id;
+    band_loud();
+    band_fill(0), band_fill(1);
+    if (SndPlayDoubleBuffer(player, heads) == noErr)
+        return true;
+    band_stop();
+    return false;
+}
 static void band_tick(void)
 {
-    static Handle tune[TUNES];
-    int want = prefs.no_music || FrontWindow() != (full ? app_fullwin : app_win) ? 0 : wanted, to = ui.paused ? 34 : ui.screen == U_PLAY ? 80 : 92;
-    if (playing != want && loud) {
+    bool here = FrontWindow() == (full ? app_fullwin : app_win), play = ui.screen == U_PLAY || ui.screen == U_DEMO;
+    int want = prefs.no_music || !here ? 0 : wanted, to = ui.paused ? 60 : play ? 104 : 120;
+    bool fight = play && lvl.boss >= 0 && ui.screen != U_TUNES;
+    band_layers(!fight, wld.boss_on, wld.b.hits, fight ? boss_lives(lvl.foe[lvl.boss].kind) : 1);
+    band.mudto = here && ((play && wld.wet) || ui.paused == 1) ? 0 : 4096;
+    if (playing != want && loud && player) {
         loud = MAX(loud - 6, 0);
         band_loud();
     } else if (playing != want) {
-        band_do(quietCmd, 0);
-        playing = 0;
-        if (!want)
-            return;
-        if (!tune[want] && (tune[want] = GetResource(FOUR_CC('N', 'f', 'T', 'm'), (int16_t)(128 + want))) != 0)
-            HLock(tune[want]);
-        if (!tune[want] || (!player && SndNewChannel(&player, sampledSynth, 0, 0) != noErr)) {
+        band_stop();
+        if (want && !band_start(want))
             wanted = 0;
-            return;
+    } else if (playing) {
+        if (loud != to) {
+            loud += loud < to ? MIN(4, to - loud) : -MIN(4, loud - to);
+            band_loud();
         }
-        playing = want;
-        band_loud();
-        band_do(soundCmd, rd32(tune[want]));
-        band_do(freqCmd, 60);
-    } else if (playing && loud != to) {
-        loud += loud < to ? MIN(4, to - loud) : -MIN(4, loud - to);
-        band_loud();
+        if (band.in - band.out < BLOCK + 1152)
+            band_make();
     }
 }
 static void play_music(int id) { wanted = id; }
 static void play_sound(int id) { app_sound(id); }
+static int pad_kind(void) { return NFLastInput(); }
+static void pad_shake(int strong, int weak, int ms) { NFRumble((int16_t)strong, (int16_t)weak, (int16_t)ms); }
 static void keep(void) { dirty = false, app_save("VECTOR", &prefs, sizeof prefs); }
 
 /* ---- the small screen, on the large one ---- */
@@ -238,8 +284,7 @@ static bool closing(void)
 {
     set_full(false);
     keep();
-    if (player)
-        SndDisposeChannel(player, true);
+    band_stop();
     return true;
 }
 

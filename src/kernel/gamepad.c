@@ -13,10 +13,12 @@ static struct pad {
     bool joystick;
     uint32_t down;                              /* PB_ bits, the sticks' too */
     uint8_t did[PB_ALL];                        /* what each did when it went down, to be undone */
+    uint8_t strong, weak;                       /* its motors, until: */
+    uint64_t still_at;
 } pads[PADS];
 static struct pad_map map;
 static struct pad_teach taught[PAD_TAUGHT];
-static int ntaught, speed = 100;
+static int ntaught, speed = 100, last_pad = -1; /* below 0: the keyboard was used last */
 static bool held;
 static uint32_t news;
 static uint8_t count[256];                      /* how many controls hold this down */
@@ -97,6 +99,8 @@ static void pressed(int n)
     int stick[8] = { -s->ly, s->ly, -s->lx, s->lx, -s->ry, s->ry, -s->rx, s->rx };
     for (int k = 0; k < 8; k++)
         d |= (uint32_t)leaning(stick[k], w >> (PB_LUP + k) & 1) << (PB_LUP + k);
+    if (d & ~w)
+        last_pad = n;
     p->down = d;
     if (held)
         return;
@@ -138,6 +142,8 @@ void gamepad_remove(int n)
     spin_lock(&lock);
     let_go(&pads[n]);
     pads[n].i.here = false;
+    if (last_pad == n)
+        last_pad = -1;
     news++;
     spin_unlock(&lock);
 }
@@ -251,6 +257,9 @@ void gamepad_tick(uint64_t now)
             if (a[PB_RUP] == PA_POINTER)
                 lean(s->rx, s->ry, us, &mx, &my);
         }
+    for (int i = 0; i < PADS; i++)
+        if (pads[i].still_at && now >= pads[i].still_at)
+            pads[i].strong = pads[i].weak = 0, pads[i].still_at = 0;
     if (repeat_act) {
         if (!repeat_at) {
             repeat_at = now + REPEAT_DELAY;
@@ -321,5 +330,32 @@ void gamepad_get(struct pad_info info[PADS])
     for (int i = 0; i < PADS; i++)
         info[i] = pads[i].i;
     spin_unlock(&lock);
+}
+void gamepad_motors(int n, uint8_t *strong, uint8_t *weak)
+{
+    *strong = *weak = 0;
+    if (n < 0 || n >= PADS)
+        return;
+    spin_lock(&lock);
+    if (pads[n].i.here)
+        *strong = pads[n].strong, *weak = pads[n].weak;
+    spin_unlock(&lock);
+}
+void gamepad_typed(void) { last_pad = -1; }
+void gamepad_rumble(int strong, int weak, int ms)
+{
+    spin_lock(&lock);
+    int n = last_pad;
+    if (n >= 0 && pads[n].i.here && last_tick) {
+        struct pad *p = &pads[n];
+        p->strong = (uint8_t)MIN(MAX(strong, 0), 255), p->weak = (uint8_t)MIN(MAX(weak, 0), 255);
+        p->still_at = last_tick + (uint64_t)MIN(MAX(ms, 0), 2000) * 1000 + 1;
+    }
+    spin_unlock(&lock);
+}
+int gamepad_last(void)
+{
+    int n = last_pad;
+    return n < 0 || !pads[n].i.here ? 0 : pads[n].i.vendor == 0x054c ? 2 : 1;
 }
 uint32_t gamepad_news(void) { return news; }

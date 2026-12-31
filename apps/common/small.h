@@ -111,17 +111,26 @@ static void dot(int x, int y, uint32_t c)
 }
 
 /* ---- words ---- */
+#ifdef BADGES                                   /* a game may have 1 to 8 in its words mean a small picture: a key, a button */
+static int badge(int which, int x, int y, bool draw);   /* how wide it is */
+#else
+#define badge(which, x, y, draw) 0
+#endif
 static int words_wide(const char *s)
 {
     int w = 0;
     for (; *s; s++)
         if (*s >= 32 && *s < 127)
             w += pic_of(P_FONT + *s - 32).w;
+        else if (*s > 0 && *s < 9)
+            w += badge(*s, 0, 0, false);
     return w;
 }
 static void words_edge(int x, int y, const char *s)
 {
     for (; *s; s++) {
+        if (*s > 0 && *s < 9)
+            x += badge(*s, x, y, false);
         if (*s < 32 || *s > 126)
             continue;
         int g = P_FONT + *s - 32;
@@ -138,6 +147,8 @@ static void write_at(int x, int y, const char *s, uint32_t c)   /* the edge of t
         if (*s >= 32 && *s < 127) {
             blit(P_FONT + *s - 32, x, y, false, c, 256);
             x += pic_of(P_FONT + *s - 32).w;
+        } else if (*s > 0 && *s < 9) {
+            x += badge(*s, x, y, true);
         }
 }
 static void write_mid(int x, int y, const char *s, uint32_t c) { write_at(x - words_wide(s) / 2, y, s, c); }

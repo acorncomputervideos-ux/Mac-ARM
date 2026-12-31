@@ -5,6 +5,7 @@
  * (vector.c), the test and the film all go through game_step and game_draw.
  */
 #include "apps/vector/art.gen.h"
+#define BADGES
 #include "apps/common/small.h"
 #include "apps/vector/world.h"
 #include "apps/vector/scene.h"
@@ -12,15 +13,19 @@
 
 enum { K_L = 1, K_R = 2, K_U = 4, K_D = 8, K_JUMP = 16, K_SPIN = 32, K_DASH = 64, K_POUND = 128, K_PULSE = 256, K_CL = 512, K_CR = 1024, K_PAUSE = 2048, K_BACK = 4096, K_OK = 8192 };
 enum { LEVELS = 20, SLOTS = 3, MAGIC = 0x56454331 };
+enum { NO_SHAKE = 2 };                          /* in prefs.shake */
 struct slot { uint8_t used, skills, ending, seen, done[LEVELS], shards[LEVELS], medal[LEVELS]; uint16_t crys[LEVELS]; uint32_t best[LEVELS], trial[LEVELS], played; };  /* done: 0, or a rank from 1 (C) to 4 (S) */
-static struct { uint32_t magic; uint8_t no_music, no_sound, spare, gold, still, back, quiet, last; struct slot s[SLOTS]; } prefs;           /* still: the eye does not turn by itself; back: Q and E the other way; quiet: no hints */
+static struct { uint32_t magic; uint8_t no_music, no_sound, shake, gold, still, back, quiet, last; struct slot s[SLOTS]; } prefs;           /* still: the eye does not turn by itself; back: Q and E the other way; quiet: no hints */
 static bool dirty;                              /* there is something to keep */
 
 /* sounds and tunes, for whoever is listening */
 enum { SND_JUMP = 200, SND_DOUBLE, SND_LAND, SND_STEP, SND_SPIN, SND_DASH, SND_POUND, SND_PULSE, SND_CRYSTAL, SND_CELL, SND_SHARD, SND_SKILL, SND_CHECK, SND_EXIT, SND_HURT, SND_FALL, SND_SPRING, SND_BONK, SND_CLANG, SND_BREAK, SND_SWITCH,
-       SND_OPEN, SND_WRONG, SND_CRACK, SND_SPLASH, SND_SWIM, SND_SHOT, SND_ROAR, SND_BOSS, SND_BOOM, SND_GRAV, SND_TICK, SND_YES, SND_NO, SND_CHIRP, SND_SAD, SND_CHEER, SND_HUH, SND_OW, SND_WHEE, SND_GIGGLE, SND_NULL, SND_COUNT, SND_RANK, SND_SLAM, SND_SKID, SND_YAWN, SND_SNORE, SND_SHIVER, SND_LAST };
+       SND_OPEN, SND_WRONG, SND_CRACK, SND_SPLASH, SND_SWIM, SND_SHOT, SND_ROAR, SND_BOSS, SND_BOOM, SND_GRAV, SND_TICK, SND_YES, SND_NO, SND_CHIRP, SND_SAD, SND_CHEER, SND_HUH, SND_OW, SND_WHEE, SND_GIGGLE, SND_NULL, SND_COUNT, SND_RANK, SND_SLAM, SND_SKID, SND_YAWN, SND_SNORE, SND_SHIVER,
+       SND_GRASS, SND_STONE = SND_GRASS + 2, SND_WOOD = SND_STONE + 2, SND_IRON = SND_WOOD + 2, SND_GLASS = SND_IRON + 2, SND_SAND = SND_GLASS + 2, SND_LAST = SND_SAND + 2 };  /* two of each, for two feet */
 enum { TUNE_NONE, TUNE_TITLE, TUNE_W1, TUNE_W2, TUNE_W3, TUNE_W4, TUNE_BOSS, TUNE_NULL, TUNE_END, TUNE_QUIET, TUNE_FILM, TUNES };
 static void play_sound(int id);
+static int pad_kind(void);                      /* what he is steered with: 0 the keyboard, 1 a controller, 2 one with a cross and a circle on it */
+static void pad_shake(int strong, int weak, int ms);
 static void play_music(int id);
 
 enum { U_LOGO, U_TITLE, U_MENU, U_SLOTS, U_MAP, U_LEVELS, U_BRIEF, U_PLAY, U_DONE, U_STORY, U_CHOOSE, U_ENDING, U_CREDITS, U_LIBRARY, U_BONUS, U_FACES, U_TUNES, U_OPTIONS, U_DEMO, U_FILM };
@@ -141,7 +146,7 @@ static void enter(int screen, int arg)
     case U_SLOTS: ui.sel = ui.slot, ui.pick = 0; break;
     case U_MAP: ui.world = arg, ui.pick = 0, scene_load(ui.world * 5 + 1), him.away = true, play_music(TUNE_W1 + ui.world); break;
     case U_LEVELS: ui.lv = arg, ui.world = (arg - 1) / 5, ui.sel = (arg - 1) % 5, scene_load(level_open(arg) ? arg : ui.world * 5 + 1), him.away = true, play_music(TUNE_W1 + ui.world); break;
-    case U_BRIEF: ui.lv = arg, ui.letters = 0, scene_load(arg), him.away = true, play_music(TUNE_QUIET); break;
+    case U_BRIEF: ui.lv = arg, ui.letters = 0, scene_load(arg), world_start(&lvl, &wld, me()->skills | upgrades()), him.away = true, show_ready(), tune_for(arg); break;
     case U_DEMO: case U_PLAY:
         scene_load(ui.lv), cam.set = false;
         world_start(&lvl, &wld, screen == U_DEMO ? 0 : me()->skills | upgrades());
@@ -259,6 +264,15 @@ static void habits(int fast, uint32_t e)        /* what he does when nobody has 
         if ((k - NOD) % 48 == 20) bit_add(B_RING, VV(at.x, at.y + 380, at.z), VV(4, 9, 0), 24, 1, 0x70a0d0, 50, 0, 0);
     }
 }
+static void feel(int strong, int weak, int ms) { if (prefs.shake != NO_SHAKE && ui.screen == U_PLAY) pad_shake(strong, weak, ms); }
+/* what it sounds like to walk on that */
+static int underfoot(const struct world *w)
+{
+    static const uint16_t of[30] = { SND_STONE, SND_GRASS, SND_STONE, SND_STONE, SND_WOOD, SND_WOOD, SND_STONE, SND_WOOD, SND_STONE, SND_IRON, SND_IRON, SND_IRON, SND_IRON, SND_STONE, SND_IRON, SND_IRON, SND_GLASS, SND_STONE,
+        SND_STONE, SND_SAND, SND_GLASS, SND_STONE, SND_IRON, SND_SAND, SND_GLASS, SND_STONE, SND_GLASS, SND_IRON, SND_WOOD, SND_WOOD };
+    int s = w->on >= 0 && w->on < lvl.nbox ? lvl.box[w->on].style : 0;
+    return s < 30 ? of[s] : SND_STONE;
+}
 static void events(void)
 {
     struct world *w = &wld;
@@ -269,9 +283,13 @@ static void events(void)
         { E_SPRING, SND_SPRING }, { E_SPIN, SND_SPIN }, { E_DASH, SND_DASH }, { E_STAMP, SND_POUND }, { E_PULSE, SND_PULSE }, { E_BONK, SND_BONK }, { E_BREAK, SND_BREAK }, { E_SWITCH, SND_SWITCH }, { E_OPEN, SND_OPEN }, { E_CRACK, SND_CRACK }, { E_SPLASH, SND_SPLASH },
         { E_SHOT, SND_SHOT }, { E_ROAR, SND_ROAR }, { E_BOSS, SND_BOSS }, { E_BOOM, SND_BOOM }, { E_WRONG, SND_WRONG }, { E_CLANG, SND_CLANG }, { E_GRAV, SND_GRAV }, { E_SWIM, SND_SWIM } };
     for (int i = 0; i < (int)ARRAY_SIZE(loud); i++) if (e & loud[i].e) play_sound(loud[i].s);
+    static const struct { uint32_t e; uint8_t strong, weak; int16_t ms; } felt[] = {      /* the hardest first; only the first of them is felt */
+        { E_BOOM, 255, 255, 900 }, { E_BOSS, 255, 160, 380 }, { E_HURT, 220, 180, 300 }, { E_FALL, 160, 60, 260 }, { E_STAMP, 230, 90, 200 }, { E_ROAR, 150, 90, 600 }, { E_CLANG, 90, 200, 140 }, { E_BONK, 140, 170, 130 }, { E_BREAK, 90, 140, 110 },
+        { E_CRACK, 40, 90, 160 }, { E_GRAV, 120, 60, 300 }, { E_SPRING, 100, 120, 130 }, { E_DASH, 60, 110, 120 }, { E_SHARD | E_SKILL | E_CHECK | E_EXIT, 0, 120, 220 }, { E_SPLASH, 50, 50, 140 }, { E_PULSE, 0, 80, 110 }, { E_SPIN, 0, 60, 80 } };
+    for (int i = 0; i < (int)ARRAY_SIZE(felt); i++) if (e & felt[i].e) { feel(felt[i].strong, felt[i].weak, felt[i].ms); break; }
     if (e & E_JUMP) burst(B_PUFF, at, 4, 14, 60, 0xe0e0d8, 18, 0, 0);
     if (e & E_DOUBLE) bit_add(B_RING, at, VV(0, 0, 0), 60, 22, 0x60c8ff, 18, 0, 0), burst(B_STAR, at, 5, 20, 70, 0x80e0ff, 20, 1, 0);
-    if (e & E_LAND) burst(B_PUFF, at, 5, 16, 70, 0xd8d0c0, 18, 0, 0);
+    if (e & E_LAND) play_sound(underfoot(w)), burst(B_PUFF, at, 5, 16, 70, 0xd8d0c0, 18, 0, 0);
     if (e & E_CRYSTAL) burst(B_STAR, mid, 5, 22, 80, 0x70d8ff, 22, 1, 0);
     if (e & E_CELL) burst(B_STAR, mid, 12, 26, 90, 0x60ff90, 30, 1, 0), him.mood = MOOD_HAPPY, him.moodt = 60;
     if (e & E_SHARD) burst(B_STAR, mid, 22, 34, 120, 0xff80e0, 46, 1, 0), bit_add(B_RING, at, VV(0, 6, 0), 80, 30, 0xff70d0, 34, 0, 0), him.mood = MOOD_HAPPY, him.moodt = 110, ui.got = 1, ui.gott = 170;
@@ -300,7 +318,7 @@ static void events(void)
     int was = him.step, fast = fsqrt((int64_t)w->vx * w->vx + (int64_t)w->vz * w->vz);
     if (w->ground) him.step = (him.step + fast * 15 / 4) & 0xffffff;
     if (w->ground && fast > 200 && (was >> 15) != (him.step >> 15)) {
-        play_sound(SND_STEP);
+        play_sound(underfoot(w) + (him.step >> 15 & 1)), him.steps++ % 4 ? (void)0 : play_sound(SND_STEP);
         if (!w->wet) burst(B_PUFF, at, 1, 8, 44, 0xd0c8b8, 14, 0, 0);
     }
     static int turned_from;
@@ -311,7 +329,7 @@ static void events(void)
     if (e & (E_LAND | E_STAMP)) {
         int hard = MIN(3300, -was_vy);
         him.squashv += hard / (w->wet ? 16 : 7);
-        if (hard > 2200) cam.shake = MAX(cam.shake, 6), burst(B_PUFF, at, 6, 30, 90, 0xd8d0c0, 20, 0, 0);
+        if (hard > 2200) feel(hard >= 3000 ? 190 : 110, 50, 110), cam.shake = MAX(cam.shake, 6), burst(B_PUFF, at, 6, 30, 90, 0xd8d0c0, 20, 0, 0);
         if (hard >= 3000 && e & E_LAND && !w->wet) him.dizzy = 60;
     }
     if (e & (E_JUMP | E_DOUBLE | E_SPRING)) him.squash = -500, him.squashv = -60;
@@ -516,7 +534,7 @@ static void story_eye(void)                     /* where it is seen from */
     }
     }
 }
-static int options_n(void) { return 6; }
+static int options_n(void) { return 7; }
 static void game_step(int held, int press)
 {
     ui.ticks++, ui.t++;
@@ -622,8 +640,17 @@ static void game_step(int held, int press)
     }
     case U_BRIEF:
         if (ui.t % 4 == 0 && ui.t > 40 && ui.letters < 200) ui.letters += 2, words_of(ui.lv, 1)[0] && ui.letters < 90 ? play_sound(SND_NULL) : (void)0;
-        if (ok || ui.t > 420) go_to(U_PLAY, 0);
-        if (back) go_to(U_LEVELS, ui.lv);
+        if (back) { go_to(U_LEVELS, ui.lv); break; }
+        wld.time++, bits_step();
+        if (ui.wipe) break;
+        if (ok && ui.t > 12 && ui.t < FLY - 30) ui.t = FLY - 30;
+        if (ui.t == 34) play_sound(SND_SLAM);
+        if (ui.t >= FLY - 6 && him.away) {      /* and there he is */
+            him.away = false, him.squash = 900, him.mood = MOOD_HAPPY, him.moodt = 60, wld.ground = 1;
+            burst(B_STAR, VV(wld.x >> 4, (wld.y >> 4) + 180, wld.z >> 4), 16, 50, 160, 0x70d8ff, 34, 0, 0), play_sound(SND_CHIRP);
+        }
+        him.squash = him.squash * 7 / 8;
+        if (ui.t >= FLOWN) enter(U_PLAY, 0), ui.t = 1000;       /* he is standing in it already */
         break;
     case U_PLAY:
         if (ui.paused == 2) {                   /* he has been given something */
@@ -711,6 +738,7 @@ static void game_step(int held, int press)
         if (ok || press & (K_L | K_R)) {
             uint8_t *const at[5] = { &prefs.no_music, &prefs.no_sound, &prefs.quiet, &prefs.still, &prefs.back };
             if (ui.sel < 5) *at[ui.sel] = !*at[ui.sel], dirty = true;
+            else if (ui.sel == 5) prefs.shake = prefs.shake == NO_SHAKE ? 0 : NO_SHAKE, dirty = true, prefs.shake ? pad_shake(0, 0, 0) : pad_shake(160, 120, 250);
             else if (ok) enter(U_MENU, 3);
             play_sound(SND_TICK);
         }
@@ -725,6 +753,37 @@ static void frame(int x, int y, int w, int h, int dark)         /* where words g
     box(x, y, w, 1, 0xb8c0cc, 150), box(x, y + h - 1, w, 1, 0x505866, 150), box(x, y + 1, 1, h - 2, 0xb8c0cc, 150), box(x + w - 1, y + 1, 1, h - 2, 0x505866, 150);
 }
 enum { YELLOW = 0xffcc18, ORANGE = 0xe25414, CREAM = 0xfafaf4, GREY = 0xa4acb8 };
+static const char *const press_go[3] = { "PRESS SPACE", "PRESS A", "PRESS X" };
+/* the keys and the buttons, as they are: 1 jump, 2 spin, 3 dash, 4 pound, 5 pulse, 6 look round, 7 go, 8 back */
+static int badge(int which, int x, int y, bool draw)
+{
+    static const char *const say_it[3][9] = { { "", "Space", "X", "C", "V", "F", "Q E", "Arrows", "Esc" }, { "", "A", "X", "B", "LT", "Y", "LB RB", "Stick", "Back" }, { "", "", "", "", "L2", "", "L1 R1", "Stick", "Share" } };
+    static const uint32_t paint[3][9] = { { 0 }, { 0, 0x3c9c34, 0x2c68d0, 0xcc3428, 0, 0xc89008, 0, 0, 0 }, { 0, 0x7cb0f8, 0xf090c8, 0xf86858, 0, 0x50d8a8, 0, 0, 0 } };
+    int kind = pad_kind(), round = kind && paint[kind][which] != 0;
+    const char *s = say_it[kind][which];
+    int tw = 0;
+    for (const char *q = s; *q; q++) tw += pic_of(P_FONT + *q - 32).w;
+    int w = round ? 13 : MAX(13, tw + 7);
+    if (!draw) return w;
+    if (round) {                                /* a round one, lit from above */
+        static const uint8_t in[13] = { 4, 2, 1, 1, 0, 0, 0, 0, 0, 1, 1, 2, 4 };
+        uint32_t c = kind == 1 ? paint[1][which] : 0x282c3c;
+        for (int j = 0; j < 13; j++) box(x + in[j], y + j, 13 - 2 * in[j], 1, 0x080a14, 256);
+        for (int j = 1; j < 12; j++) box(x + in[j] + 1, y + j, 11 - 2 * in[j], 1, j < 4 ? mixed(c, 0xffffff, 90) : j > 8 ? mixed(c, 0x000000, 70) : c, 256);
+        c = paint[2][which];
+        if (kind == 2) for (int j = -3; j <= 3; j++) for (int k = -3; k <= 3; k++) {
+            bool on = which == 1 ? ABS(j) == ABS(k) : which == 2 ? MAX(ABS(j), ABS(k)) == 3 : which == 3 ? j * j + k * k >= 7 && j * j + k * k <= 11 : j == 2 ? true : j < 2 && ABS(k) == (j + 4) / 2;
+            if (on) dot(x + 6 + k, y + 6 + j, c);
+        }
+    } else {                                    /* a key, or a shoulder: a cap with a front to it */
+        uint32_t c = kind ? 0x484e60 : 0xe4e2d8;
+        box(x + 1, y, w - 2, 13, 0x080a14, 256), box(x, y + 1, w, 11, 0x080a14, 256);
+        box(x + 1, y + 1, w - 2, 9, c, 256), box(x + 1, y + 10, w - 2, 2, mixed(c, 0x000000, 110), 256), box(x + 1, y + 1, w - 2, 1, mixed(c, 0xffffff, 140), 256);
+    }
+    x += (w - tw + 1) / 2;
+    for (const char *q = s; *q; q++) blit(P_FONT + *q - 32, x, y, false, kind ? 0xffffff : 0x181c2c, 256), x += pic_of(P_FONT + *q - 32).w;
+    return w;
+}
 /* large letters: their dots say how much of each is covered */
 static void ink_in(int i, int x, int y, uint32_t c, int much)
 {
@@ -879,7 +938,7 @@ static void game_draw(void)
     case U_TITLE: case U_MENU: case U_SLOTS: case U_BONUS: case U_OPTIONS: title_eye(), scene_draw(&lvl, &wld, 1); break;
     case U_MAP: orbit(30), scene_draw(&lvl, &wld, ui.world * 5 + 1); if (!world_open(ui.world)) box(0, 0, SW, SH, 0x080c1c, 170); break;
     case U_LEVELS: orbit(24), scene_draw(&lvl, &wld, level_open(ui.lv) ? ui.lv : ui.world * 5 + 1); box(0, 0, SW, SH, 0x080c1c, 60); break;
-    case U_BRIEF: orbit(28), scene_draw(&lvl, &wld, ui.lv), box(0, 0, SW, SH, 0x080c1c, 90); break;
+    case U_BRIEF: fly_draw(ui.t); break;
     case U_LIBRARY: orbit(26), scene_draw(&lvl, &wld, 13), box(0, 0, SW, SH, 0x080c1c, 130); break;
     case U_CREDITS: orbit(32), scene_draw(&lvl, &wld, 20), box(0, 0, SW, SH, 0x080c1c, 110); break;
     case U_STORY: case U_CHOOSE:
@@ -913,7 +972,7 @@ static void game_draw(void)
             static const char *const law[2] = { "VECTOR, the Null, and all other characters, names, places and music in this game are the property of Indigo Computers. Unauthorised copying, hiring, lending, broadcasting or public performance is prohibited.",
                                                 "All characters are fictitious. Any resemblance to actual robots, working or otherwise, is purely coincidental." };
             paragraph(37, 88, 310, law[0], GREY, true, true), paragraph(37, 148, 310, law[1], GREY, true, true);
-            small_mid(SW / 2, 192, "A Ninefold OS original game.  Version 1.1", GREY);
+            small_mid(SW / 2, 192, "A Ninefold OS original game.  Version 1.2", GREY);
         }
         if (dim) box(0, 0, SW, SH, 0x000000, dim);
         break;
@@ -924,7 +983,7 @@ static void game_draw(void)
         blit(P_LOGO, x, y, false, 0, 0), write_at(x + pic_of(P_LOGO).w - 2, y + 4, "`", CREAM);
         box(0, SH - 17, SW, 17, 0x000000, 120), small_mid(SW / 2, SH - 15, owner, CREAM);
         if (first) {
-            if (ui.t / 32 & 1) big_words(50, 146, "PRESS SPACE", CREAM);
+            if (ui.t / 32 & 1) big_words(50, 146, press_go[pad_kind()], CREAM);
             break;
         }
         enum { MX = 58, MY = 114 };
@@ -944,14 +1003,14 @@ static void game_draw(void)
                 e = put_number(t, d), e = put_words(e, "/20 levels   "), e = put_number(e, n), e = put_words(e, " crystals   "), e = put_number(e, m), put_words(e, "/36 records");
                 write_at(MX + 4, MY + 9 + i * 28, t, 0xc8d0dc);
             }
-            write_at(MX + 4, 200, ui.pick ? "Erase this game?  Space: yes   Esc: no" : "Space: select   X: erase   Esc: back", ui.pick ? 0xffa088 : GREY);
+            write_at(MX + 4, 200, ui.pick ? "Erase this game?  \1 yes   \10 no" : "\1 select   \2 erase   \10 back", ui.pick ? 0xffa088 : GREY);
         } else if (ui.screen == U_BONUS) {
             const char *const m[3] = { "WHO'S WHO", "SOUND TEST", prefs.gold ? "GOLD PAINT: ON" : "GOLD PAINT: OFF" };
             for (int i = 0; i < 3; i++) list_line(MX, MY + i * 21, 190, m[i], ui.sel == i, bonus_open() && (i < 2 || everything()) ? CREAM : 0x8890a0);
-            write_at(MX + 4, 188, !bonus_open() ? "Finish the game to open these." : ui.sel == 2 && !everything() ? "Needs every crystal, record and level." : "Esc: back", GREY);
+            write_at(MX + 4, 188, !bonus_open() ? "Finish the game to open these." : ui.sel == 2 && !everything() ? "Needs every crystal, record and level." : "\10 back", GREY);
         } else {
-            const char *const m[6] = { prefs.no_music ? "MUSIC: OFF" : "MUSIC: ON", prefs.no_sound ? "SOUND: OFF" : "SOUND: ON", prefs.quiet ? "HINTS: OFF" : "HINTS: ON", prefs.still ? "CAMERA: MANUAL" : "CAMERA: AUTOMATIC", prefs.back ? "Q AND E: REVERSED" : "Q AND E: NORMAL", "BACK" };
-            for (int i = 0; i < 6; i++) list_line(MX, MY - 4 + i * 16, 200, m[i], ui.sel == i, CREAM);
+            const char *const m[7] = { prefs.no_music ? "MUSIC: OFF" : "MUSIC: ON", prefs.no_sound ? "SOUND: OFF" : "SOUND: ON", prefs.quiet ? "HINTS: OFF" : "HINTS: ON", prefs.still ? "CAMERA: MANUAL" : "CAMERA: AUTOMATIC", prefs.back ? "TURNING: REVERSED" : "TURNING: NORMAL", prefs.shake == NO_SHAKE ? "RUMBLE: OFF" : "RUMBLE: ON", "BACK" };
+            for (int i = 0; i < 7; i++) list_line(MX, MY - 3 + i * 14, 200, m[i], ui.sel == i, CREAM);
         }
         break;
     }
@@ -970,7 +1029,7 @@ static void game_draw(void)
             blit(P_CRYSTAL, 76, 184, false, 0, 0), e = put_number(t, c), *e++ = '/', put_number(e, of), write_at(94, 186, t, 0xffffff);
             blit(P_SHARD, 176, 184, false, 0, 0), e = put_number(t, shards_in(ui.world)), put_words(e, "/9"), write_at(196, 186, t, 0xffffff);
             e = put_number(t, d), put_words(e, "/5 levels"), write_at(250, 186, t, 0xffffff);
-            write_mid(SW / 2, 204, "Space: go   Arrows: look   Esc: back", GREY);
+            write_mid(SW / 2, 204, "\1 go   \7 look   \10 back", GREY);
         }
         break;
     }
@@ -997,19 +1056,17 @@ static void game_draw(void)
             if (s->trial[lv - 1]) e = put_words(e, "    Time trial "), put_time(e, s->trial[lv - 1]);
             write_mid(SW / 2, 186, t, 0xe8f4ff);
         } else write_mid(SW / 2, 186, "New", 0xfff0a0);
-        write_mid(SW / 2, 208, level_open(lv) && s->done[lv - 1] ? "Space: go   C: against the clock   Esc: back" : "Space: go   Esc: back", GREY);
+        write_mid(SW / 2, 208, level_open(lv) && s->done[lv - 1] ? "\1 go   \3 against the clock   \10 back" : "\1 go   \10 back", GREY);
         break;
     }
     case U_BRIEF:
-        e = put_words(t, world_name[(ui.lv - 1) / 5]), e = put_words(e, secret(ui.lv) ? "   secret" : "   "), secret(ui.lv) ? (void)0 : (void)put_number(e, (ui.lv - 1) % 5 + 1);
-        write_mid(SW / 2, 62, t, GREY);
-        big_mid(SW / 2, 76, words_of(ui.lv, 0), CREAM);
-        if (ui.trial) { e = put_words(t, "Against the clock.  Gold: "), put_time(e, (uint32_t)(lvl.par * 5 / 4)), write_mid(SW / 2, 112, t, 0xfff0a0); }
-        it_says(words_of(ui.lv, 1), 160, ui.letters, ui.t / 90 % 3);
+        fly_name(ui.t);
+        if (ui.trial) { e = put_words(t, "Against the clock.  Gold: "), put_time(e, (uint32_t)(lvl.par * 5 / 4)), write_mid(SW / 2, 34, t, 0xfff0a0); }
+        if (ui.t > 40 && ui.t < FLY) it_says(words_of(ui.lv, 1), SH - 82, ui.letters, ui.t / 90 % 3);
         break;
     case U_DEMO:
         hud();
-        if (ui.t / 32 & 1) write_mid(SW / 2, 20, "PRESS SPACE", 0xffffff);
+        if (ui.t / 32 & 1) write_mid(SW / 2, 20, press_go[pad_kind()], 0xffffff);
         break;
     case U_PLAY:
         hud();
@@ -1017,7 +1074,7 @@ static void game_draw(void)
             uint32_t c = skill_paint[ui.pick];
             big_mid(SW / 2, 34, skill_name[ui.pick], c);
             frame(40, 164, 304, 58, 180), paragraph(54, 172, 276, skill_line[ui.pick], 0xe8f4ff, true, true);
-            if (ui.t > 150 && ui.t / 24 & 1) write_mid(SW / 2, 206, "Space", GREY);
+            if (ui.t > 150 && ui.t / 24 & 1) write_mid(SW / 2, 204, "\1", GREY);
         } else if (ui.paused) {
             const char *const m[4] = { "Carry on", "Start again", prefs.quiet ? "Hints: off" : "Hints: on", "Leave" };
             box(0, 0, SW, SH, 0x080c1c, 110), frame(96, 48, 192, 146, 190);
@@ -1054,7 +1111,7 @@ static void game_draw(void)
                 static const char *const m[5] = { "", "Got there.", "Very tidy.", "Splendid.", "Perfectly restored." };
                 write_at(224, 170, m[ui.rank], 0xe8f4ff);
             }
-            write_mid(269, 197, "Space: on   X: again", GREY);
+            write_mid(269, 197, "\1 on   \2 again", GREY);
         }
         break;
     }
@@ -1074,7 +1131,7 @@ static void game_draw(void)
             box(0, SH - 30 - k * 13, SW, k * 13 + 8, 0x000000, 130);
             typed(27, SH - 26 - k * 13, 330, q->text, 0xffffff, n, true);
         }
-        if (ui.t > 90) write_at(SW - 14 - words_wide("Space: on   Esc: skip"), SH - 17, "Space: on   Esc: skip", 0x506080);
+        if (ui.t > 90) write_at(SW - 14 - words_wide("\1 on   \10 skip"), SH - 17, "\1 on   \10 skip", 0x8090b0);
         break;
     }
     case U_ENDING:
@@ -1098,18 +1155,18 @@ static void game_draw(void)
             frame(14, 54 + i * 52, 356, 49, 170), blit(P_SHARD + !have, 24, 70 + i * 52, false, 0, 0);
             paragraph(48, 58 + i * 52, 314, have ? words_of(ui.sel + 1, 2 + i) : "Not found yet.", have ? 0xf0e8f8 : 0x707888, false, true);
         }
-        write_mid(SW / 2, 218, "Arrows: turn the page   Esc: back", GREY);
+        write_mid(SW / 2, 218, "\7 turn the page   \10 back", GREY);
         break;
     }
     case U_FACES:
         big_mid(SW / 2, 10, faces[ui.sel].name, CREAM);
-        frame(34, 194, 316, 36, 170), write_mid(SW / 2, 200, faces[ui.sel].line, 0xe8f4ff), write_mid(SW / 2, 214, "Arrows: the next one   Esc: back", GREY);
+        frame(34, 194, 316, 36, 170), write_mid(SW / 2, 200, faces[ui.sel].line, 0xe8f4ff), write_mid(SW / 2, 214, "\7 the next one   \10 back", GREY);
         break;
     case U_TUNES:
         big_words(16, 8, "SOUND TEST", CREAM);
         frame(130, 38, 240, 190, 170);
         for (int i = 0; i < TUNES - 1; i++) list_line(160, 45 + i * 18, 200, tune_name[1 + i], ui.sel == i, CREAM);
-        write_at(16, 216, "Space: play it", GREY);
+        write_at(16, 216, "\1 play it", GREY);
         break;
     }
     if (ui.screen == U_TITLE && ui.pick == 1 && ui.t < 32) box(0, 0, SW, SH, 0xffffff, 256 - ui.t * 8);
@@ -1118,7 +1175,7 @@ static void game_draw(void)
 /* the mouse: which line of a list it is on, and yes */
 static int game_click(int x, int y)
 {
-    static const struct { uint8_t screen, y, step, n; } list[] = { { U_MENU, 112, 19, 5 }, { U_SLOTS, 108, 28, 3 }, { U_BONUS, 112, 21, 3 }, { U_OPTIONS, 108, 16, 6 }, { U_LEVELS, 50, 24, 5 }, { U_TUNES, 43, 18, TUNES - 1 }, { U_CHOOSE, 112, 22, 3 } };
+    static const struct { uint8_t screen, y, step, n; } list[] = { { U_MENU, 112, 19, 5 }, { U_SLOTS, 108, 28, 3 }, { U_BONUS, 112, 21, 3 }, { U_OPTIONS, 110, 14, 7 }, { U_LEVELS, 50, 24, 5 }, { U_TUNES, 43, 18, TUNES - 1 }, { U_CHOOSE, 112, 22, 3 } };
     if (ui.wipe) return 0;
     if (ui.screen == U_PLAY && ui.paused == 1) {
         if (y < 90 || y >= 90 + 4 * 20) return 0;

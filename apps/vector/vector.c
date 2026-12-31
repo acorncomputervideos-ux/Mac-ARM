@@ -259,6 +259,7 @@ static void start(void)
     uint32_t n = 0, m = 0;
     const uint8_t *a = resource(FOUR_CC('N', 'f', 'N', 'a'), &n), *l = resource(FOUR_CC('N', 'f', 'L', 'v'), &m);
     demo_data = resource(FOUR_CC('N', 'f', 'D', 'm'), &demo_len);
+    film_data = resource(FOUR_CC('N', 'f', 'F', 'm'), &film_len);
     fl_seed = NFClockNow() * 2654435761u ^ TickCount();
     ready = a && l && art_split(a, n) && levels_open(l, m);
     if (ready)

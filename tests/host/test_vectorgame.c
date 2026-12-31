@@ -1,7 +1,7 @@
 /* VECTOR: Beyond the Grid on a PC, screens and all: it is played from its
  * title to the last of its endings by the keys alone, with every screen drawn;
  * then anything at all is pressed. With a directory it writes pictures.
- *   test_vectorgame ART LEVELS DEMO [DIR | - RUNS]
+ *   test_vectorgame ART LEVELS DEMO FILM [DIR | - RUNS]
  * RUNS: how test_vector's own runs through the levels are called, less the
  * number: they are done again here, bosses and all, seen and heard.          */
 #include <stdio.h>
@@ -77,11 +77,20 @@ int main(int c, char **v)
     const uint8_t *l = load(v[2], &n);
     CHECK(levels_open(l, n), "the levels");
     demo_data = load(v[3], &demo_len);
+    film_data = load(v[4], &film_len);
+    v++, c--;
     dir = c > 4 && v[4][0] != '-' ? v[4] : 0;
     prefs.magic = 1, prefs.gold = 9;
     game_first();
     CHECK(prefs.magic == MAGIC && !prefs.gold, "old settings are not believed");
-    run(120, 0), picture("logo"), run(200, 0), picture("legal"), reached(U_TITLE), run(200, 0), picture("title"), run(160, 0), picture("title2");
+    run(120, 0), picture("logo"), run(200, 0), picture("legal"), reach(U_FILM);
+    for (int i = 0; i < (int)ARRAY_SIZE(film_cuts); i++) {
+        int next = i + 1 < (int)ARRAY_SIZE(film_cuts) ? film_cuts[i + 1].from : FILM;
+        while (ui.t < film_cuts[i].from + (next - film_cuts[i].from) * 2 / 3) run(1, 0);
+        CHECK(ui.screen == U_FILM && film.cut == i && (film_cuts[i].see != SEE_RUN || film.tape), "the film, piece %d", i);
+        snprintf(name, sizeof name, "film%02d", i), picture(name);
+    }
+    reached(U_TITLE), run(200, 0), picture("title"), run(160, 0), picture("title2");
     /* left alone, it plays by itself */
     reach(U_DEMO), run(400, 0), picture("demo");
     while (ui.steps * 4 + 40 < (int)demo_len && ui.screen == U_DEMO) run(1, 0);
@@ -165,7 +174,7 @@ int main(int c, char **v)
             demo_data = d;
             ui.wipe = 0, ui.lv = lv, ui.trial = 0, enter(U_DEMO, 0), world_start(&lvl, &wld, *(int *)(void *)(t + len / 12 - 1));
             int far = 0;
-            for (uint32_t k = 0; k + 1 < len / 12 && ui.screen == U_DEMO && !wld.done; k++) {
+            for (uint32_t k = 0; k < len / 12 + 1500 && ui.steps + 1 < (int)(len / 12) && ui.screen == U_DEMO && !wld.done; k++) {     /* the films and the blows take longer than the run did */
                 game_step(0, 0), far++;
                 if (wld.cells < 4 && !wld.down) wld.cells = 4;  /* the run was done with nerves like these */
                 if (k % 37 == 0) game_draw();
@@ -174,6 +183,8 @@ int main(int c, char **v)
             free(d), free(t);
         }
         demo_data = own, demo_len = ownlen;
+        ui.lv = 1, ui.trial = 0, enter(U_PLAY, 0), run(2500, 0);        /* nobody there */
+        CHECK(him.act == ACT_DOZE && ui.screen == U_PLAY, "he nods off"), run(2, K_U), CHECK(him.act != ACT_DOZE, "and wakes");
         for (int lv = 1, k = 0; lv <= LEVELS; lv++) {           /* a record; and signs, in the wrong order */
             ui.lv = lv, ui.trial = 0, enter(U_PLAY, 0), run(30, 0);
             for (k = 0; k < lvl.nthing && lvl.thing[k].kind != T_SHARD; k++) { }

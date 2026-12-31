@@ -11,6 +11,13 @@ Null would rather it did not.
 
 ## What there is
 
+It opens with a film of half a minute, cut to its own music, which any key ends;
+left alone, the title shows it again in turn with a demonstration. Each boss
+makes an entrance the first time it is met (a key cuts that short too), the last
+blow is slow, and VECTOR, left to himself, turns round, waves, taps his foot,
+stretches, cleans his window, dances when he thinks nobody is looking and at last
+sits down and nods off. He skids, teeters on edges, and shakes himself dry.
+
 Four worlds of five levels each: Verdant Isles, Machine Works, Sunken Kingdom and
 the Central Core. In each world three levels, a boss, and a level behind a door
 that opens for those who found all nine of its Nexus records. Four abilities come
@@ -42,9 +49,12 @@ Command-F fills the screen.
   colours and no smoothing, light by the corner, fog into the sky. It is drawn by
   the processor, so it needs no 3D chip. `scene.h` puts the worlds together.
 - `game.h` is all the screens, the story, the saves and the ranks; `words.h` is
-  every word in it. `vector.c` is the window, the keys and the band.
+  every word in it. `film.h` is the film, the entrances and the slow last blow: the
+  world waits meanwhile, so the rules never hear of it. The runs in the film are
+  real ones (`film.bin`, made by `film.py` from what the test's player pressed;
+  it and `demo.bin` are made again when the way he moves is changed). `vector.c` is the window, the keys and the band.
 - `build.py` and `levels.py` build the levels, `art.py` the textures, the lettering
-  and the pictures (`art.gen.h`), `music.py` the nine tunes, `resources.py` the
+  and the pictures (`art.gen.h`), `music.py` the ten tunes, `resources.py` the
   sounds. VECTOR's voice is made of syllables, each a note that slides.
 
 ## Tests

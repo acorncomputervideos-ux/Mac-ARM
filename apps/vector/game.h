@@ -18,12 +18,12 @@ static bool dirty;                              /* there is something to keep */
 
 /* sounds and tunes, for whoever is listening */
 enum { SND_JUMP = 200, SND_DOUBLE, SND_LAND, SND_STEP, SND_SPIN, SND_DASH, SND_POUND, SND_PULSE, SND_CRYSTAL, SND_CELL, SND_SHARD, SND_SKILL, SND_CHECK, SND_EXIT, SND_HURT, SND_FALL, SND_SPRING, SND_BONK, SND_CLANG, SND_BREAK, SND_SWITCH,
-       SND_OPEN, SND_WRONG, SND_CRACK, SND_SPLASH, SND_SWIM, SND_SHOT, SND_ROAR, SND_BOSS, SND_BOOM, SND_GRAV, SND_TICK, SND_YES, SND_NO, SND_CHIRP, SND_SAD, SND_CHEER, SND_HUH, SND_OW, SND_WHEE, SND_GIGGLE, SND_NULL, SND_COUNT, SND_RANK, SND_LAST };
-enum { TUNE_NONE, TUNE_TITLE, TUNE_W1, TUNE_W2, TUNE_W3, TUNE_W4, TUNE_BOSS, TUNE_NULL, TUNE_END, TUNE_QUIET, TUNES };
+       SND_OPEN, SND_WRONG, SND_CRACK, SND_SPLASH, SND_SWIM, SND_SHOT, SND_ROAR, SND_BOSS, SND_BOOM, SND_GRAV, SND_TICK, SND_YES, SND_NO, SND_CHIRP, SND_SAD, SND_CHEER, SND_HUH, SND_OW, SND_WHEE, SND_GIGGLE, SND_NULL, SND_COUNT, SND_RANK, SND_SLAM, SND_SKID, SND_YAWN, SND_SNORE, SND_SHIVER, SND_LAST };
+enum { TUNE_NONE, TUNE_TITLE, TUNE_W1, TUNE_W2, TUNE_W3, TUNE_W4, TUNE_BOSS, TUNE_NULL, TUNE_END, TUNE_QUIET, TUNE_FILM, TUNES };
 static void play_sound(int id);
 static void play_music(int id);
 
-enum { U_LOGO, U_TITLE, U_MENU, U_SLOTS, U_MAP, U_LEVELS, U_BRIEF, U_PLAY, U_DONE, U_STORY, U_CHOOSE, U_ENDING, U_CREDITS, U_LIBRARY, U_BONUS, U_FACES, U_TUNES, U_OPTIONS, U_DEMO };
+enum { U_LOGO, U_TITLE, U_MENU, U_SLOTS, U_MAP, U_LEVELS, U_BRIEF, U_PLAY, U_DONE, U_STORY, U_CHOOSE, U_ENDING, U_CREDITS, U_LIBRARY, U_BONUS, U_FACES, U_TUNES, U_OPTIONS, U_DEMO, U_FILM };
 static struct {
     int screen, t, sel, wipe, to, arg, was;     /* wipe: how far the lids are shut, up to LIDS and back */
     int world, lv, slot, trial, paused, pick, next, before;     /* next: where to go after a story */
@@ -90,6 +90,7 @@ static bool everything(void)
 enum { CARD = 190, PRINT = 330 };               /* how long the first two screens stay */
 static void enter(int screen, int arg);
 static void shot_start(void);
+static void show_ready(void);
 static void go_to(int screen, int arg)
 {
     if (ui.wipe) return;
@@ -108,7 +109,7 @@ static V middle(int n, int of) { const struct box *b = &lvl.box[lvl.path[(lvl.np
 static void scene_load(int lv)
 {
     level_get(lv), world_start(&lvl, &wld, 0);
-    him.away = false, him.act = him.dim = him.moodt = him.lean = him.tilt = him.squash = him.squashv = 0, him.lx = him.ly = 0, him.idle = 0;
+    him.away = false, him.act = him.dim = him.moodt = him.lean = him.tilt = him.squash = him.squashv = 0, him.lx = him.ly = 0, him.idle = 0, him.skid = him.teeter = him.shake = him.dizzy = him.about = him.facing = 0, lurking = false, sunk = 0;
     him.gold = prefs.gold && bonus_open();
     guest.on = guest.only = false, cam.set = false, cam.shake = 0, ui.say_n = 0;
 }
@@ -130,10 +131,12 @@ static void stage(int kind)                     /* somewhere to be looked at */
 }
 static void enter(int screen, int arg)
 {
+    lurking = false;
     ui.was = ui.screen, ui.screen = screen, ui.t = 0, ui.paused = 0, ui.page = 0;
     switch (screen) {
     case U_LOGO: play_music(TUNE_NONE); break;
-    case U_TITLE: scene_load(2), wld.ground = 1, play_music(TUNE_TITLE); break;
+    case U_FILM: play_music(TUNE_FILM); break;
+    case U_TITLE: scene_load(2), wld.ground = 1, play_music(TUNE_TITLE), ui.pick = arg; break;      /* 1: straight out of the light */
     case U_MENU: if (ui.was != U_TITLE) scene_load(2), wld.ground = 1; ui.sel = arg, play_music(TUNE_TITLE); break;
     case U_SLOTS: ui.sel = ui.slot, ui.pick = 0; break;
     case U_MAP: ui.world = arg, ui.pick = 0, scene_load(ui.world * 5 + 1), him.away = true, play_music(TUNE_W1 + ui.world); break;
@@ -143,6 +146,7 @@ static void enter(int screen, int arg)
         scene_load(ui.lv), cam.set = false;
         world_start(&lvl, &wld, screen == U_DEMO ? 0 : me()->skills | upgrades());
         for (int i = 0; i < lvl.nthing; i++) if (lvl.thing[i].kind == T_SKILL && wld.skills >> lvl.thing[i].arg & 1) wld.got[i / 32] |= 1u << (i % 32);
+        show_ready();
         ui.steps = 0, ui.quiet = 700, ui.got = 0, ui.gott = 0, tune_for(ui.lv);
         break;
     case U_STORY: ui.shot = -1, play_music(ui.story == story_start || ui.story == story_choose ? TUNE_QUIET : ui.story == story_give || ui.story == story_two_of_us || ui.story == story_old ? TUNE_END : TUNE_QUIET); break;
@@ -199,6 +203,62 @@ static void after_level(void)                   /* on from the counting-up */
 }
 
 /* ---- what happens to him, seen and heard ---- */
+static void habits(int fast, uint32_t e)        /* what he does when nobody has told him to do anything */
+{
+    const struct world *w = &wld;
+    V at = VV(w->x >> 4, w->y >> 4, w->z >> 4);
+    static int was_fast, wet_was;
+    /* he can't stop dead, or turn on a sixpence, without his heels */
+    int off = fast > 330 ? ABS(turn_to(w->yaw, fatan(w->vx, w->vz))) : 0;
+    bool firm = w->ground && !w->dash && !w->spin && !w->stun && !w->wet && !w->pound;
+    int before = him.skid;
+    if (firm && off > 17000) him.skid = 7;
+    else if (firm && was_fast > 620 && was_fast - fast > 100) him.skid = 108;
+    else if (him.skid > 100) { if (--him.skid == 100) him.skid = 0; }
+    else if (him.skid) him.skid--;
+    if (!firm) him.skid = 0;
+    if (him.skid && !before) play_sound(SND_SKID);
+    if (him.skid && w->time % 2 == 0 && fast > 200) burst(B_PUFF, at, 2, 12, 60, 0xd8d0c0, 18, 0, 0);
+    was_fast = fast;
+    /* the edge */
+    him.idle = w->ground && fast < 60 && !w->done ? him.idle + 1 : 0;
+    int32_t h;
+    bool edge = false;
+    if (firm && him.idle > 8 && him.idle < NOD) for (int k = -1; k <= 1 && !edge; k++) edge = under(&lvl, w, w->x + (900 * fsin(w->yaw + k * 9000) >> 14), w->y + P / 2, w->z + (900 * fcos(w->yaw + k * 9000) >> 14), &h) < 0;
+    if (edge) { if (++him.teeter == 4) play_sound(SND_HUH); him.mood = MOOD_WIDE, him.moodt = 4; }
+    else him.teeter = 0;
+    /* out of the water: once round the houses */
+    if (wet_was && !w->wet) wet_was = 2;
+    else if (w->wet) wet_was = 1;
+    if (wet_was == 2 && firm) wet_was = 0, him.shake = 40, play_sound(SND_SHIVER);
+    if (him.shake) {
+        him.shake--;
+        for (int k = 0; k < 2; k++) bit_add(B_GLOW, VV(at.x, at.y + 200 + fl_rand(160), at.z), VV(fl_rand(81) - 40, fl_rand(34), fl_rand(81) - 40), 34, 0, 0xb0f0ff, 26, 3, 0);
+    }
+    if (him.dizzy) { him.dizzy--; if (him.dizzy % 6 == 0) bit_add(B_STAR, VV(at.x + (fsin(him.dizzy * 2600) >> 7), at.y + 480, at.z + (fcos(him.dizzy * 2600) >> 7)), VV(0, 2, 0), 60, 0, 0xffe080, 16, 0, 0); }
+    if (w->cells == 1 && !w->down && w->time % 34 == 0) bit_add(B_PUFF, VV(at.x, at.y + 330, at.z), VV(fl_rand(9) - 4, 14, fl_rand(9) - 4), 46, 3, 0x605c58, 44, 0, 0);
+    /* left to himself */
+    if (him.act == ACT_DOZE && !him.idle) {     /* what? what? */
+        him.act = ACT_NONE, him.squash = -700, him.squashv = -80, him.mood = MOOD_WIDE, him.moodt = 70;
+        if (!(e & E_HURT)) play_sound(SND_OW);
+    }
+    int k = him.teeter ? 0 : him.idle;
+    him.facing = him.about ? him.facing + turn_to(w->yaw + him.facing, cam.yaw + 32768) : turn_to(w->yaw, cam.yaw + 32768);
+    him.about = k > 470 ? MIN(256, him.about + 9) : MAX(0, him.about - 40);
+    if (k == 262) play_sound(SND_HUH), him.mood = MOOD_WIDE, him.moodt = 50;
+    if (k == 530) play_sound(SND_CHIRP), him.mood = MOOD_HAPPY, him.moodt = 150;
+    if (k == 830) him.mood = MOOD_CROSS, him.moodt = 200;
+    if (k == 1140) play_sound(SND_YAWN), him.mood = MOOD_SHUT, him.moodt = 100;
+    if (k > 1390 && k < 1550 && k % 40 == 0) play_sound(SND_COUNT);
+    if (k == 1562) him.mood = MOOD_HAPPY, him.moodt = 70, play_sound(SND_CRYSTAL), burst(B_STAR, VV(at.x + (fsin(w->yaw) >> 7), at.y + 330, at.z + (fcos(w->yaw) >> 7)), 3, 8, 110, 0xe0ffff, 24, 0, 0);
+    if (k >= 1650 && k < 1950) him.mood = MOOD_HAPPY, him.moodt = 2;
+    if (k == 1650 || k == 1800) play_sound(SND_GIGGLE);
+    if (k >= NOD) {
+        him.act = ACT_DOZE, him.mood = k < NOD + 90 ? MOOD_SLEEPY : MOOD_SHUT, him.moodt = 2;
+        if ((k - NOD) % 192 == 120) play_sound(SND_SNORE);
+        if ((k - NOD) % 48 == 20) bit_add(B_RING, VV(at.x, at.y + 380, at.z), VV(4, 9, 0), 24, 1, 0x70a0d0, 50, 0, 0);
+    }
+}
 static void events(void)
 {
     struct world *w = &wld;
@@ -252,6 +312,7 @@ static void events(void)
         int hard = MIN(3300, -was_vy);
         him.squashv += hard / (w->wet ? 16 : 7);
         if (hard > 2200) cam.shake = MAX(cam.shake, 6), burst(B_PUFF, at, 6, 30, 90, 0xd8d0c0, 20, 0, 0);
+        if (hard >= 3000 && e & E_LAND && !w->wet) him.dizzy = 60;
     }
     if (e & (E_JUMP | E_DOUBLE | E_SPRING)) him.squash = -500, him.squashv = -60;
     him.squashv += -him.squash / 7 - him.squashv / 4, him.squash += him.squashv;
@@ -268,10 +329,7 @@ static void events(void)
         if (f->state && f->t == 1 && !f->vx && !f->vz) burst(B_PUFF, p, 8, 34, 80, 0xe0d8c8, 18, 0, 0), cam.shake = MAX(cam.shake, 8);
     }
     if (him.moodt) him.moodt--;
-    him.idle = w->ground && fast < 60 && !w->done ? him.idle + 1 : 0;
-    if (him.idle == 260) play_sound(SND_HUH), him.mood = MOOD_WIDE, him.moodt = 50;
-    if (him.idle == 600) play_sound(fl_rand(2) ? SND_CHIRP : SND_GIGGLE), him.mood = MOOD_HAPPY, him.moodt = 130;
-    if (him.idle == 1500) him.mood = MOOD_SLEEPY, him.moodt = 600, play_sound(SND_SAD);
+    habits(fast, e);
     if (him.blink) him.blink--;
     else him.blink = 110 + fl_rand(200);
     /* he looks at what is interesting */
@@ -286,6 +344,8 @@ static void events(void)
     }
     him.lx += (wx - him.lx) / 8, him.ly += (wy - him.ly) / 8;
 }
+#include "apps/vector/film.h"
+static void show_ready(void) { __builtin_memset(&scene, 0, sizeof scene), scene.seen = ui.trial, lurking = lvl.boss >= 0 && !scene.seen; }
 static void remarks(void)                       /* the Null, unable to say nothing */
 {
     if (ui.say_n) {
@@ -307,6 +367,9 @@ static void play_step(int held, int press)
 {
     struct world *w = &wld;
     struct in in = { 0, 0, 0 };
+    if (scene.t) { entrance_step(press); return; }
+    if (scene.stop) { scene.stop--, scene.pend |= press; return; }
+    press |= scene.pend, scene.pend = 0;
     int dx = !!(held & K_R) - !!(held & K_L), dz = !!(held & K_U) - !!(held & K_D);
     if (dx || dz) in.ang = (fatan(dx, dz) + cam.yaw) & 65535, in.go = 256;
     held |= press;
@@ -314,11 +377,21 @@ static void play_step(int held, int press)
     if (ui.screen == U_DEMO) {
         const uint8_t *d = demo_data + ui.steps * 4;                /* which way; how hard, and the buttons */
         if ((uint32_t)ui.steps * 4 + 4 > demo_len) { go_to(U_TITLE, 0); in = (struct in){ 0, 0, 0 }; }
-        else in = (struct in){ d[0] << 8 | d[1], (d[2] << 8 | d[3]) >> 5, d[3] & 31 };
+        else in = taped(d);
+    }
+    if (scene.over) {                            /* the last blow: slowly, and then not */
+        scene.over++;
+        if (scene.over > 256) scene.over = 0;
+        else if (scene.over < 56 && scene.over % 4) { bits_step(), cam_step(&lvl, w, 0, true); return; }
+        if (ui.screen == U_PLAY && scene.over < 210) in = (struct in){ 0, 0, 0 };
     }
     if (ui.screen == U_DEMO || ui.t > 20) {
+        int slept = w->b.state;
         world_step(&lvl, w, &in);
         if (!w->done) ui.steps++;
+        if (lvl.boss >= 0 && !slept && w->b.state && !scene.seen) scene.t = 1, scene.seen = true, lurking = false, w->events &= ~(uint32_t)E_ROAR, him.lean = him.tilt = 0;
+        if (lvl.boss >= 0 && slept < 98 && w->b.state == 98) scene.over = 1, scene.was = cam.yaw;
+        scene.stop = w->events & E_BOSS ? 7 : w->events & E_BONK ? 3 : 0;
     }
     events(), bits_step(), remarks();
     cam_step(&lvl, w, turning(held), prefs.still);
@@ -456,7 +529,7 @@ static void game_step(int held, int press)
         if (ui.screen != U_PLAY && ui.screen != U_DEMO) held = 0;
     }
     bool ok = press & (K_JUMP | K_OK), back = press & K_BACK;
-    if (ui.screen != U_PLAY && ui.screen != U_STORY && ui.screen != U_DEMO && ui.screen != U_DONE) {
+    if (ui.screen != U_PLAY && ui.screen != U_STORY && ui.screen != U_DEMO && ui.screen != U_DONE && ui.screen != U_FILM) {
         wld.time++;
         if (him.blink) him.blink--; else him.blink = 130 + fl_rand(160);
         if (him.moodt) him.moodt--;
@@ -467,14 +540,19 @@ static void game_step(int held, int press)
     case U_LOGO:
         if (ui.t == 30) play_sound(SND_RANK);
         if (ui.t < CARD && (ok || back)) ui.t = CARD;
-        else if (ui.t >= CARD + PRINT || ok || back) go_to(U_TITLE, 0);
+        else if (ui.t >= CARD + PRINT || ok || back) enter(U_FILM, 0);
         break;
+    case U_FILM: film_step(press); break;
     case U_TITLE:
         him.idle = ui.t;
         if (ui.t % 420 == 200) him.mood = ui.t / 420 % 2 ? MOOD_HAPPY : MOOD_WIDE, him.moodt = 80, play_sound(ui.t / 420 % 2 ? SND_GIGGLE : SND_HUH);
         him.lx = fsin(ui.t * 90) >> 2;
         if (ok) play_sound(SND_YES), enter(U_MENU, 0);
-        else if (ui.t > 1500 && demo_len) ui.lv = 1, ui.trial = 0, go_to(U_DEMO, 0);
+        else if (ui.t > 1500 && demo_len) {     /* its own film, and then him, and round again */
+            static int turn;
+            if (++turn % 2) ui.lv = 1, ui.trial = 0, go_to(U_DEMO, 0);
+            else play_music(0), go_to(U_FILM, 0);
+        }
         break;
     case U_DEMO:
         play_step(0, 0);
@@ -731,6 +809,7 @@ static void ranks(int x, int y, int r, int z)
 }
 static void hud(void)
 {
+    if (scene.t || (scene.over && scene.over < 210)) return;
     const struct world *w = &wld;
     char t[60], *e;
     int most = most_cells(w), red = w->cells == 1 && ui.ticks / 12 & 1;
@@ -795,6 +874,8 @@ static void game_draw(void)
     int mood_lv = ui.lv;
     switch (ui.screen) {                        /* what is behind it */
     case U_LOGO: box(0, 0, SW, SH, 0x000000, 256); break;
+    case U_FILM: film_draw(); break;
+    case U_PLAY: case U_DEMO: show_draw(mood_lv); break;
     case U_TITLE: case U_MENU: case U_SLOTS: case U_BONUS: case U_OPTIONS: title_eye(), scene_draw(&lvl, &wld, 1); break;
     case U_MAP: orbit(30), scene_draw(&lvl, &wld, ui.world * 5 + 1); if (!world_open(ui.world)) box(0, 0, SW, SH, 0x080c1c, 170); break;
     case U_LEVELS: orbit(24), scene_draw(&lvl, &wld, level_open(ui.lv) ? ui.lv : ui.world * 5 + 1); box(0, 0, SW, SH, 0x080c1c, 60); break;
@@ -832,7 +913,7 @@ static void game_draw(void)
             static const char *const law[2] = { "VECTOR, the Null, and all other characters, names, places and music in this game are the property of Indigo Computers. Unauthorised copying, hiring, lending, broadcasting or public performance is prohibited.",
                                                 "All characters are fictitious. Any resemblance to actual robots, working or otherwise, is purely coincidental." };
             paragraph(37, 88, 310, law[0], GREY, true, true), paragraph(37, 148, 310, law[1], GREY, true, true);
-            small_mid(SW / 2, 192, "A Ninefold OS original game.  Version 1.0", GREY);
+            small_mid(SW / 2, 192, "A Ninefold OS original game.  Version 1.1", GREY);
         }
         if (dim) box(0, 0, SW, SH, 0x000000, dim);
         break;
@@ -1027,16 +1108,17 @@ static void game_draw(void)
     case U_TUNES:
         big_words(16, 8, "SOUND TEST", CREAM);
         frame(130, 38, 240, 190, 170);
-        for (int i = 0; i < TUNES - 1; i++) list_line(160, 47 + i * 19, 200, tune_name[1 + i], ui.sel == i, CREAM);
+        for (int i = 0; i < TUNES - 1; i++) list_line(160, 45 + i * 18, 200, tune_name[1 + i], ui.sel == i, CREAM);
         write_at(16, 216, "Space: play it", GREY);
         break;
     }
+    if (ui.screen == U_TITLE && ui.pick == 1 && ui.t < 32) box(0, 0, SW, SH, 0xffffff, 256 - ui.t * 8);
     if (ui.wipe) lids(ui.wipe);
 }
 /* the mouse: which line of a list it is on, and yes */
 static int game_click(int x, int y)
 {
-    static const struct { uint8_t screen, y, step, n; } list[] = { { U_MENU, 112, 19, 5 }, { U_SLOTS, 108, 28, 3 }, { U_BONUS, 112, 21, 3 }, { U_OPTIONS, 108, 16, 6 }, { U_LEVELS, 50, 24, 5 }, { U_TUNES, 45, 19, TUNES - 1 }, { U_CHOOSE, 112, 22, 3 } };
+    static const struct { uint8_t screen, y, step, n; } list[] = { { U_MENU, 112, 19, 5 }, { U_SLOTS, 108, 28, 3 }, { U_BONUS, 112, 21, 3 }, { U_OPTIONS, 108, 16, 6 }, { U_LEVELS, 50, 24, 5 }, { U_TUNES, 43, 18, TUNES - 1 }, { U_CHOOSE, 112, 22, 3 } };
     if (ui.wipe) return 0;
     if (ui.screen == U_PLAY && ui.paused == 1) {
         if (y < 90 || y >= 90 + 4 * 20) return 0;

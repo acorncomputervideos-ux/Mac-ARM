@@ -126,4 +126,4 @@ static const struct face faces[] = {
     { C_WARDEN, "THE WARDEN", "Leaves a light on for visitors." },
     { C_NULL, "THE NULL", "It never asked for anything." },
 };
-static const char *const tune_name[] = { "", "Something Small", "Islands That Never Came Down", "Nine Hundred Thousand Brackets", "What the Sea Kept", "Holding It Up", "Not Supposed to Do That", "Hello, VECTOR", "One Light Out", "The Quiet Part" };
+static const char *const tune_name[] = { "", "Something Small", "Islands That Never Came Down", "Nine Hundred Thousand Brackets", "What the Sea Kept", "Holding It Up", "Not Supposed to Do That", "Hello, VECTOR", "One Light Out", "The Quiet Part", "Two Hundred and Fifty Years" };

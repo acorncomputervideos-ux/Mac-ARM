@@ -486,10 +486,14 @@ static void eyeball(const struct pose *p, int32_t r, uint32_t white, int tex, ui
 
 static uint32_t dimmed(uint32_t c, int t) { return mixed(0, c, MAX(0, MIN(256, t))); }
 /* ---- VECTOR ---- */
-enum { ACT_NONE, ACT_SLEEP, ACT_LOOK, ACT_GIVE };
+enum { ACT_NONE, ACT_SLEEP, ACT_LOOK, ACT_GIVE, ACT_DOZE };
+enum { NOD = 2050 };                            /* how long he can stand about before he sits down */
 enum { MOOD_CALM, MOOD_HAPPY, MOOD_WIDE, MOOD_HURT, MOOD_CROSS, MOOD_SLEEPY, MOOD_SAD, MOOD_SHUT };
+static struct { int32_t x, y, z, tx, ty, tz; int yaw, pitch, hand, shake, dist, flat; bool set; } cam;       /* x..: where it is; t..: what it follows */
+static int32_t sunk;                            /* how far down the Foreman still is */
+static bool lurking;                            /* it has not come yet */
 static struct { bool on, only; int32_t x, y, z, r; int yaw, pitch, broken, shut; } guest;            /* the Null, when a scene wants it */
-static struct { bool away; int act, step, idle, mood, moodt, wave, lean, tilt, squash, squashv, gold, blink, dim; int32_t lx, ly; } him;         /* how he is going; gold, big: what has been unlocked */
+static struct { bool away; int act, step, idle, mood, moodt, wave, lean, tilt, squash, squashv, gold, blink, dim, skid, teeter, shake, dizzy, about, facing; int32_t lx, ly; } him;         /* how he is going; gold, big: what has been unlocked */
 static void leg(const struct pose *b, int side, int swing, int bend, uint32_t shell, uint32_t trim)
 {
     struct pose h = pose_in(b, side * 40, -34, 0, 0, swing, 0);
@@ -521,7 +525,10 @@ static void draw_vector(int32_t x, int32_t y, int32_t z, int yaw, const struct w
     int al = -swing * 3 / 4, ar = swing * 3 / 4, ol = 2600 + (breath >> 5), or = ol, bl = 2600 + run * 14, br = bl, stride = fcos(him.step) * run >> 8, ll = swing * 6 / 8, lr = -swing * 6 / 8, kl = MAX(0, stride) * 9 / 8 + 700, kr = MAX(0, -stride) * 9 / 8 + 700;     /* the foot that comes forward is off the ground */
     int pitch = -run * 10 - him.tilt, roll = him.lean, up = 0, tall = 256 + (breath >> 11), hp = 0, hy = him.lx, hr = 0;
     bool spinning = w->spin > 14;
-    if (him.act == ACT_SLEEP) hp = -5200, al = ar = 400, ol = or = 1500, tall = 236, bl = br = 900;
+    if (him.act == ACT_DOZE) {                  /* sat down, and nodding */
+        int in = MIN(256, (him.idle - NOD) * 9), nod = fsin(age * 170);
+        up = -84 * in / 256, ll = lr = 15200 * in / 256, kl = kr = 700, pitch = 900 * in / 256, al = ar = 3600 * in / 256, ol = or = 3200, bl = br = 5600 * in / 256, hp = -(3600 + (nod >> 3)) * in / 256, tall = 250 + (nod >> 11);
+    } else if (him.act == ACT_SLEEP) hp = -5200, al = ar = 400, ol = or = 1500, tall = 236, bl = br = 900;
     else if (him.act == ACT_GIVE) al = ar = -17000, ol = or = 1200, bl = br = 3500, hp = -1500 + (fsin(age * 200) >> 5);
     else if (him.act == ACT_LOOK) hp = 2600, hy += fsin(age * 170) >> 2;
     else if (w->done) {                              /* he has done it, and he dances */
@@ -536,6 +543,13 @@ static void draw_vector(int32_t x, int32_t y, int32_t z, int yaw, const struct w
     } else if (w->wet && !w->ground) {          /* he was not built for this, and does it anyway */
         int k = age * 700, kick = fsin(age * 1900) >> 2;
         pitch = -3000 - run * 26, hp = -pitch * 3 / 4, al = ar = -12000 + (fsin(k) >> 1), ol = or = 5000 + (fcos(k) >> 1), ll = kick, lr = -kick, kl = kr = 1800, bl = br = 1500;
+    } else if (w->ground && him.skid) {         /* heels down, arms out */
+        int k = MIN(256, him.skid * 40), back = him.skid > 100 ? 1 : 0;
+        if (back) k = MIN(256, (him.skid - 100) * 40);
+        pitch = (back ? 5200 : -4600) * k / 256, ll = 9000 * k / 256, lr = (back ? 6200 : -9500) * k / 256, kl = kr = 1500, al = (back ? 5000 : -7000) * k / 256, ar = -al, ol = or = 9500 * k / 256, hp = (back ? -2600 : 2400) * k / 256, roll = 1800 * k / 256;
+    } else if (w->ground && him.teeter) {       /* there is nothing there */
+        int k = MIN(256, him.teeter * 12), a = age * 4600;
+        al = a, ar = a + 32768, ol = or = 6800, bl = br = 1200, pitch = (fsin(age * 900) >> 3) * k / 256 + 700, roll = (fcos(age * 760) >> 4) * k / 256, ll = 2600, lr = -2600, kl = 1500 + (fsin(age * 1900) >> 4), kr = 900, hp = -2400;
     } else if (!w->ground) {
         if (w->vy > 0) al = ar = -9000 - run * 10, ol = or = 5200, ll = 6000, kl = 9000, lr = -2500, kr = 5000, hp = 900;
         else {                                  /* arms up, feet reaching for the ground; a long way down, he flaps */
@@ -544,12 +558,27 @@ static void draw_vector(int32_t x, int32_t y, int32_t z, int yaw, const struct w
         }
         if (w->jumps && w->vy > 0) pitch += (LEAP2 - w->vy) * 65536 / LEAP2;
     } else if (!run) {                          /* he can't just stand there */
-        int k = him.idle % 1100;
+        int k = him.idle % NOD, q, face = MAX(-13000, MIN(13000, turn_to(yaw + him.facing * him.about / 256, cam.yaw + 32768)));
         hr = fsin(age * 260) >> 5;
-        if (k > 260 && k < 420) hy += fsin((k - 260) * 410) >> 1;
-        if (k > 560 && k < 700) ar = -25000, or = 3500 + (fsin(k * 3400) >> 3), br = 3000;
-        if (k > 820 && k < 1000) ll = 600, kl = 900, hp = -2600, al = -2500;                    /* taps a foot */
+#define FOR(a, b) (k > (a) && k < (b) && (q = MIN(256, MIN(k - (a), (b) - k) * 14)) > 0)
+        if FOR(260, 420) hy += fsin((k - 260) * 410) >> 1;
+        if FOR(520, 700) hy += face * q / 256, ar = -25000 * q / 256, or = 3500 + (fsin(k * 3400) >> 3), br = 3000, hr = 1500 * q / 256;                   /* you, there: hello */
+        if FOR(820, 1040) {                     /* and what is keeping you? */
+            int tap = MAX(0, fsin(k * 2300)) >> 3;
+            hy += face * q / 256, ll = 900 + tap, kl = 500, hp = -1200 * q / 256, al = ar = 1200, ol = or = 7800 * q / 256 + 2600, bl = br = 13500 * q / 256 + 1000, roll = 1000 * q / 256;
+        }
+        if FOR(1130, 1290) al = ar = -29500 * q / 256, ol = or = 2600 + 2600 * q / 256, bl = br = 900, hp = 4200 * q / 256, pitch += 1500 * q / 256, tall += q / 10;   /* a stretch */
+        if FOR(1380, 1560) ar = -19000 * q / 256 + (fsin(k * 2600) >> 3) * q / 256, or = 1200 - 3400 * q / 256, br = 7600 * q / 256 + (fcos(k * 2600) >> 4), hp = 1300 * q / 256, hy += fsin(k * 1300) >> 5;       /* he does his window */
+        if FOR(1640, 1960) {                    /* nobody is looking */
+            int b = fsin(k * 1092);             /* two beats to the second */
+            al = (-9000 + b) * q / 256, ar = (-9000 - b) * q / 256, ol = or = 5200, bl = br = 7000 * q / 256, up = ABS(b) >> 11, ll = MAX(0, b) >> 2, kl = MAX(0, b) >> 1, lr = MAX(0, -b) >> 2, kr = MAX(0, -b) >> 1, roll = (b >> 3) * q / 256, hr = -(b >> 3) * q / 256, yaw += (fsin((k - 1640) * 205) >> 1) * q / 256;
+        }
+#undef FOR
+        if (w->cells == 1 && !him.away) hp -= 2600, al = ar = -900, ol = or = 1500, pitch -= 1500;                     /* he is not at his best */
     }
+    yaw += him.facing * him.about / 256;        /* nobody waves with his back to you */
+    if (him.shake) yaw += (fsin(him.shake * 9000) >> 2) * him.shake / 40, hr += (fcos(him.shake * 9000) >> 3) * him.shake / 40, ol = or = 6000;       /* like a dog */
+    if (him.dizzy) hy += (fsin(age * 1500) >> 3) * him.dizzy / 60, hr += (fcos(age * 1500) >> 3) * him.dizzy / 60;
     if (spinning) yaw += (SPIN + 14 - w->spin) * 65536 * 2 / SPIN, al = ar = 0, ol = or = 13500, bl = br = 0;
     int sq = MAX(-60, MIN(110, him.squash / 16)), sink = sq;            /* down on his knees with it, or drawn out by the speed */
     if (sq) tall = tall * (256 - sq * 3 / 4) / 256;
@@ -836,7 +865,7 @@ static void draw_boss(const struct level *l, const struct world *w, int age)
 {
     const struct foedef *d = &l->foe[l->boss];
     const struct boss *b = &w->b;
-    if (b->state == 99) return;
+    if (b->state == 99 || lurking) return;
     int32_t x = b->x >> 4, y = b->y >> 4, z = b->z >> 4;
     bool dying = b->state == 98, open = boss_open(d->kind, b), red = b->t < 50 && b->state && (b->t / 4 & 1) && (dying || (b->hits && !open && b->state != 1));
     if (dying) x += fl_rand(41) - 20, z += fl_rand(41) - 20, y -= b->t;
@@ -883,7 +912,7 @@ static void draw_boss(const struct level *l, const struct world *w, int age)
         break;
     }
     case C_FOREMAN: {
-        int32_t dx = d->x >> 4, dy = d->y >> 4, dz = d->z >> 4;
+        int32_t dx = d->x >> 4, dy = (d->y >> 4) - sunk, dz = d->z >> 4;
         V far = beyond(l, 21), near = beyond(l, 19);
         fine = 8;
         plated(0x9098a8, X_PRESS, 90), brick(&p, 0, 330, 0, 330, 330, 330, 210, 210);           /* the fist */
@@ -1258,7 +1287,6 @@ static void draw_prop(const struct level *l, const struct prop *g, int i, int ag
 }
 
 /* ---- the eye ---- */
-static struct { int32_t x, y, z, tx, ty, tz; int yaw, pitch, hand, shake, dist, flat; bool set; } cam;       /* x..: where it is; t..: what it follows */
 static int way_yaw(const struct level *l, const struct world *w)               /* the way from here */
 {
     int k = MIN(w->at, l->npath - 1), n = MIN(k + 1, l->npath - 1);
@@ -1511,7 +1539,7 @@ static void scene_draw(const struct level *l, const struct world *w, int lv)
     if (!him.away) shade_under(l, w, w->x, w->y, w->z, 210);
     for (int i = 0; i < l->nfoe; i++)
         if (i != l->boss && l->foe[i].kind < C_BAR && !w->foe[i].state && near_to(w->foe[i].x - (eye.x * 16), 0, w->foe[i].z - (eye.z * 16), 40 * P)) shade_under(l, w, w->foe[i].x, w->foe[i].y, w->foe[i].z, 260);
-    if (l->boss >= 0 && !guest.only && w->b.state < 98) shade_under(l, w, w->b.x, w->b.y, w->b.z, 620);
+    if (l->boss >= 0 && !guest.only && !lurking && w->b.state < 98) shade_under(l, w, w->b.x, w->b.y, w->b.z, 620);
     for (int i = 0; i < l->nthing; i++)
         if (l->thing[i].kind == T_CRYSTAL && !got(w, i) && near_to(l->thing[i].x - (eye.x * 16), 0, l->thing[i].z - (eye.z * 16), 18 * P)) shade_under(l, w, l->thing[i].x, l->thing[i].y, l->thing[i].z, 80);
     for (int i = 0; i < l->nbox; i++) draw_box(l, w, i, true);

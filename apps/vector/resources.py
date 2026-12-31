@@ -145,6 +145,11 @@ SOUNDS = [                                      # in the order of game.h
     (null, .075),
     (notes([(0, A6)], .02, .13), .045),
     (also(notes([(0, D5), (0, A5), (.11, D6), (.11, F5)], .4, .19, .4), thump(110, .06, .3, .3)), .8),       # and the verdict
+    (also(thump(44, .42, .95, .8), clank(82, .5, .34), clank(123, .3, .2), rush(.5, .22, 90, 40)), 1.1),     # a name, in letters of iron
+    (also(rush(.2, .3, 1500, 700), servo(980, 640, .19, .1)), .21),                                          # heels
+    (says([(0, .42, 420, 900, .9), (.42, .6, 900, 300, .7)], .3, .4, 5), 1.04),                              # yawn
+    (also(says([(0, .5, 150, 215, .3)], .26, .8, 24), after(.62, says([(0, .5, 620, 380, .1)], .13))), 1.15),        # snore: grr, wheee
+    (also(says([(0, .5, 700, 760, .5)], .26, 2.4, 15), rush(.5, .18, 500, 900)), .52),                       # brrrr
 ]
 
 
@@ -153,7 +158,7 @@ def resources(rf, r):
     import art
     import levels
     import music
-    appres.standard(rf, r, NAME, CREATOR, "1.0",
+    appres.standard(rf, r, NAME, CREATOR, "1.1",
                     "VECTOR: Beyond the Grid. \xa9 2026 Indigo Computers. All rights reserved.",
                     [("Game", ["Title Screen", "Pause", "-", "How to Play\u2026", "Keys\u2026", "-", "Quit/Q"]),
                      ("Edit", ["(Undo/Z", "-", "(Cut/X", "(Copy/C", "(Paste/V"]),
@@ -162,6 +167,7 @@ def resources(rf, r):
     rf.add(b"NfNa", 128, art.blob()[0])
     rf.add(b"NfLv", 128, levels.blob())
     rf.add(b"NfDm", 128, open(os.path.join(HERE, "demo.bin"), "rb").read())
+    rf.add(b"NfFm", 128, open(os.path.join(HERE, "film.bin"), "rb").read())
     for k, b in enumerate(music.all_blobs()):
         rf.add(b"NfTm", 129 + k, b)
     rf.add(b"DITL", 129, r.ditl_res([(r.BUTTON, (156, 320, 176, 400), "OK"), (r.STATTEXT | r.DISABLED, (10, 74, 150, 404), "^0")]))

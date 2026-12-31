@@ -248,7 +248,38 @@ def quiet():                                    # for reading by: the tune, half
     return p.done()
 
 
-PIECES = (title, isles, works, kingdom, core, boss, null, ending, quiet)
+def film():                                     # sixteen bars, two seconds each: film.h is cut to them
+    p = Piece(16, 4, 120, 0, 20)
+    cs = p.chords("D|D|G|Gm|Dm|A#|Dm|D|D|A|Bm|G|D|A|G|D")
+    p.pad(cs[:4], "choir", .13, 60), p.pad(cs[1:4], "strings", .09, 62)
+    p.tune("glass", "a4:2 d5:2 | " + HOOK + " | b5:1.5 a5:.5 g5:1 b5:1 | bb5:2 g5:1 d5:1", .3, 0)
+    for k in range(8):                          # it opens its eye
+        p.play("metal", 38 + k, 12 + k * .5, .4, .05 + .02 * k, .6)
+    for q in (16, 16.02, 18.5, 20, 22, 23):     # and that was that
+        p.play("kick", 0, q, .3, .9, .5)
+    p.play("metal", 33, 16, 2, .5, .8), p.play("metal", 38, 20, 2, .4, .8)
+    p.pad(cs[4:6], "choir", .17, 55), p.pad(cs[4:6], "trumpet", .1, 50)
+    p.tune("strings", "d6:.5 c#6:.5 d6:.5 a5:.5 bb5:.5 a5:.5 f5:1 | d5:.5 f5:.5 bb5:.5 a5:.5 f5:.5 e5:.5 d5:1", .4, 16)
+    for q in (25, 27):
+        p.play("glass", 86, q, .3, .1, .9)
+    p.tune("celesta", HOOK, .4, 28)             # something small
+    for k in range(16):
+        p.play("snare", 0, 30 + k / 8, .1, .03 + .012 * k, .3)
+    on = cs[8:15]
+    p.play("metal", 50, 32, 1, .3, .7)
+    p.bass(on, FUNK, vol=.3), p.pad(on, "strings", .07, 62), stabs(p, on, (.5, 1.5, 2.5, 3.5), "trumpet", .07, 66)
+    p.beat(15, (0, 1, 2, 3), (), (.5, 1.5, 2.5, 3.5), (.42, .2, .1), from_=8), clap(p, 15, v=.22, from_=8)
+    p.tune("lead", HOOK + " | e5:.5 a5:.75 e5:.75 c#5:.5 e5:.5 a5:1 | d5:.5 b5:.75 f#5:.75 b5:.5 c#6:.5 d6:1 | b5:.5 a5:.5 g5:.5 f#5:.5 g5:1 b5:1 | " + HOOK + " | c#6:.5 a5:.75 e5:.75 a5:.5 c#6:.5 e6:1 | d6:.5 b5:.5 g5:.5 b5:.5 d6:.5 e6:.5 f#6:.5 g6:.5", .2, 32, legato=.8)
+    p.tune("glass", "f#5:2 a5:2 | e5:2 a5:2 | f#5:2 d6:2 | d6:2 b5:2 | f#5:2 a5:2 | a5:2 c#6:2 | b5:2 d6:2", .2, 32)
+    for k in range(16):
+        p.play("snare", 0, 58 + k / 8, .1, .05 + .016 * k, .3)
+    for m in (50, 57, 62, 66, 69, 74):          # and there it is
+        p.play("trumpet", m, 60, 1.6, .16, .7)
+    p.play("kick", 0, 60, .3, .8, .4), p.play("metal", 50, 60, 1, .4, .8)
+    return p.done()
+
+
+PIECES = (title, isles, works, kingdom, core, boss, null, ending, quiet, film)
 
 
 def blob(k):

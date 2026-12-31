@@ -138,7 +138,7 @@ $(BUILD)/apps/Tennis.elf: $(wildcard apps/tennis/*.h) apps/common/small.h
 $(BUILD)/apps/Tennis: $(wildcard apps/tennis/*.py) apps/common/pen.py apps/tessel/music.py third_party/fonts/ninefold-pixel-12.bdf
 $(eval $(call nf_app,Vector,apps/vector/vector.c,apps/vector/resources.py))
 $(BUILD)/apps/Vector.elf: $(wildcard apps/vector/*.h) apps/common/small.h
-$(BUILD)/apps/Vector: $(wildcard apps/vector/*.py) apps/vector/demo.bin apps/common/pen.py apps/tessel/music.py
+$(BUILD)/apps/Vector: $(wildcard apps/vector/*.py) apps/vector/demo.bin apps/vector/film.bin apps/common/pen.py apps/tessel/music.py
 $(eval $(call nf_app,SquareGo,apps/squarego/squarego.c,apps/squarego/resources.py))
 $(BUILD)/apps/SquareGo.elf: $(wildcard apps/squarego/*.h) apps/common/small.h
 $(BUILD)/apps/SquareGo: $(wildcard apps/squarego/*.py) apps/tennis/resources.py apps/common/pen.py apps/tessel/music.py third_party/fonts/ninefold-pixel-12.bdf
@@ -560,7 +560,7 @@ test: $(TEST_NEEDS)
 	$(HOSTCC) -std=gnu11 -O2 -g -Wall -Wextra -Wno-unused-function -I. tests/host/test_vector.c -o $(BUILD)/tests/test_vector
 	seq 1 20 | xargs -P4 -I{} $(BUILD)/tests/test_vector $(BUILD)/tests/vector.bin $(BUILD)/tests/vector_routes.bin {} $(BUILD)/tests/vector_run{}
 	$(HOSTCC) -std=gnu11 -O2 -g -Wall -Wextra -Wno-unused-function -fsanitize=address,undefined -fno-sanitize-recover=undefined -I. tests/host/test_vectorgame.c -o $(BUILD)/tests/test_vectorgame
-	$(BUILD)/tests/test_vectorgame $(BUILD)/tests/vector_art.bin $(BUILD)/tests/vector.bin apps/vector/demo.bin - $(BUILD)/tests/vector_run
+	$(BUILD)/tests/test_vectorgame $(BUILD)/tests/vector_art.bin $(BUILD)/tests/vector.bin apps/vector/demo.bin apps/vector/film.bin - $(BUILD)/tests/vector_run
 	python3 apps/squarego/art.py $(BUILD)/tests/squarego_art.bin $(BUILD)/tests/squarego_art.h
 	cmp $(BUILD)/tests/squarego_art.h apps/squarego/art.gen.h
 	$(HOSTCC) -std=gnu11 -O2 -g -Wall -Wextra -Wno-unused-function -fsanitize=address,undefined -fno-sanitize-recover=undefined -I. tests/host/test_squarego.c -o $(BUILD)/tests/test_squarego

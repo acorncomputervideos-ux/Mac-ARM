@@ -301,6 +301,7 @@ static void play_level(int i, const uint8_t *p, const char *save)
         world_start(&L, &w, has);
         FILE *f = fopen(save, "wb");
         fwrite(way, sizeof *way, (size_t)nway, f);
+        fwrite(&(struct in){ has, 0, 0 }, sizeof(struct in), 1, f);        /* and what it could do */
         fclose(f);
     }
 }

@@ -99,116 +99,152 @@ class Piece(band.Piece):
                 self.play("hiss", 0, bar * self.beats + q, .1, v[2] * (1 if q % 1 else .6), .1)
 
 
-# VECTOR's five notes: d a b f# e - up, a bit further, and a curious look back
-def title():
-    p = Piece(16, 4, 96, 0, 11)
-    cs = p.chords("D|A|Bm|G|D|A|G|A|Bm|G|D|A|Bm|G|Em A|D")
-    p.pad(cs, "strings", .085, 60), p.pad(cs, "choir", .05, 67)
-    p.arp(cs, "pluck", .11, 72)
-    p.bass(cs, ((0, 1.4, 0), (1.5, .4, 0), (2, 1.4, 2), (3.5, .4, 1)), vol=.24)
-    p.beat(16, (0, 2.5), (), (.5, 1.5, 2.5, 3.5), (.32, .2, .06), 8)
-    p.tune("glass", "d5:1 a5:1 b5:1.5 f#5:.5 | e5:3 r:1 | d5:1 a5:1 b5:1 d6:1 | b5:3 r:1 | d5:1 a5:1 b5:1.5 f#5:.5 | e5:2 c#5:1 e5:1 | g5:2 b5:1 g5:1 | a5:3 r:1", .3)
-    p.tune("lead", "f#5:2 b5:1 c#6:1 | d6:2 b5:1 g5:1 | a5:2 f#5:1 d5:1 | e5:3 r:1 | f#5:2 b5:1 c#6:1 | d6:1 c#6:1 b5:1 g5:1 | e5:1 g5:1 c#5:1 e5:1 | d5:3 r:1", .13, 32)
-    p.tune("glass", "d5:1 a5:1 b5:1 f#5:1", .22, 60)
+def clap(p, bars, at=(1, 3), v=.22, from_=0):    # a snare with company
+    for bar in range(from_, bars):
+        for q in at:
+            p.play("snare", 0, bar * p.beats + q, .2, v, .4)
+            p.play("hiss", 0, bar * p.beats + q + .02, .2, v * .5, .5)
+
+
+def stabs(p, cs, at, kind="pluck", v=.12, mid=67, wet=.3):      # the chord, short, off the beat
+    for b, d, root, ks in cs:
+        for q in at:
+            if q < d:
+                for m in p.near(root, ks[:3], mid):
+                    p.play(kind, m, b + q, .25, v, wet)
+
+
+# VECTOR's own tune: up a fifth, a skip, and straight back for another go
+HOOK = "d5:.5 a5:.75 f#5:.75 a5:.5 b5:.5 a5:1"
+ON = tuple((k * .5, .3, (0, 1)[k % 2]) for k in range(8))               # the bass bounces in octaves
+FUNK = ((0, .4, 0), (.75, .2, 0), (1.5, .4, 1), (2, .3, 0), (2.5, .2, 0), (3, .3, 2), (3.5, .4, 1))
+
+
+def title():                                    # it has been asleep for two hundred and fifty years, and would like to dance
+    p = Piece(24, 4, 128, 0, 11)
+    cs = p.chords("D|A|Bm|G|" * 2 + "D|A|Bm|G|D|A|G|A|" + "G|A|F#m|Bm|G|A|D|A")
+    p.bass(cs, FUNK, vol=.27)
+    p.pad(cs, "strings", .055, 62)
+    stabs(p, cs, (.5, 1.5, 2.5, 3.5), v=.075)
+    p.beat(24, (0, 1, 2, 3), (), (.5, 1.5, 2.5, 3.5), (.36, .2, .08)), clap(p, 24, v=.17)
+    p.tune("lead", (HOOK + " | e5:.5 a5:.75 e5:.75 c#5:.5 e5:.5 a4:1 | " + "d5:.5 b5:.75 f#5:.75 b5:.5 c#6:.5 d6:1 | b5:.5 a5:.5 g5:.5 f#5:.5 g5:1 r:1 | ") * 1
+           + HOOK + " | e5:.5 a5:.75 e5:.75 c#5:.5 e5:.5 a5:1 | d6:.5 c#6:.5 b5:.5 a5:.5 b5:.5 f#5:1.5 | g5:.5 f#5:.5 e5:.5 d5:.5 e5:1 r:1", .17, 0, legato=.8)
+    p.tune("glass", HOOK + " | e5:.5 a5:.75 e5:.75 c#5:.5 e5:.5 a4:1 | d5:.5 b5:.75 f#5:.75 b5:.5 c#6:.5 d6:1 | b5:.5 a5:.5 g5:.5 f#5:.5 g5:1 r:1 |" + HOOK
+           + " | e5:.5 a5:.75 e5:.75 c#5:.5 e5:.5 a5:1 | b5:.5 d6:.5 b5:.5 a5:.5 g5:.5 b5:1.5 | a5:.5 c#6:.5 e6:.5 c#6:.5 a5:1 r:1", .24, 32, legato=.8)
+    p.tune("strings", "f#5:2 d5:2 | e5:2 c#5:2 | f#5:2 b4:2 | d5:4 | f#5:2 d5:2 | e5:2 c#5:2 | g5:4 | e5:4", .2, 32)
+    p.tune("lead", "b5:1.5 g5:.5 d5:1 g5:1 | c#6:1.5 a5:.5 e5:1 a5:1 | a5:.5 c#6:.5 a5:.5 f#5:.5 c#5:1 f#5:1 | d6:1.5 c#6:.5 b5:1 f#5:1 | b5:.5 d6:1 b5:.5 g5:1 d5:1 | c#6:.5 e6:1 c#6:.5 a5:1 e5:1 | " + HOOK + " | e5:.5 c#5:.5 e5:.5 a5:.5 c#6:1 r:1", .17, 64, legato=.8)
     return p.done()
 
 
-def isles():                                    # morning, and nothing to be late for
-    p = Piece(16, 4, 116, .08, 12)
-    cs = p.chords("D|G|D|A|Bm|G|D A|D|G|A|F#m|Bm|G|D|Em|A7")
-    p.pad(cs, "strings", .07, 60)
-    p.arp(cs, "harp", .16, 69, order=(0, 2, 1, 3, 2, 1, 2, 3))
-    p.bass(cs, ((0, .9, 0), (1.5, .4, 2), (2, .9, 1), (3, .8, 2)), "bass", .42)
-    p.beat(16, (0, 2), (), (.5, 1, 1.5, 2.5, 3, 3.5), (.26, .2, .08))
-    p.tune("clarinet", "a4:1 d5:1 f#5:1.5 e5:.5 | d5:1 b4:1 g4:2 | a4:1 d5:1 f#5:1 a5:1 | e5:3 r:1 | f#5:1.5 e5:.5 d5:1 b4:1 | g4:1 b4:1 d5:2 | f#5:1 d5:1 e5:1 c#5:1 | d5:3 r:1", .24)
-    p.tune("glass", "b5:2 g5:1 d5:1 | c#6:2 a5:1 e5:1 | a5:1.5 f#5:.5 c#5:2 | d5:1 f#5:1 b5:2 | g5:1 a5:1 b5:1 d6:1 | a5:2 f#5:2 | g5:1 f#5:1 e5:1 b4:1 | c#5:1 e5:1 a5:2", .24, 32)
+def isles():                                    # a tune to whistle, on something like a steel pan
+    p = Piece(24, 4, 122, .1, 12)
+    a = "G|C|D|G|G|C|D|G|"
+    cs = p.chords(a + a + "Em|C|G|D|Em|C|Am|D")
+    p.bass(cs, ((0, .7, 0), (1.5, .4, 0), (2, .6, 2), (3, .4, 1), (3.5, .4, 2)), "bass", .46)
+    stabs(p, cs, (.5, 1.5, 2.5, 3.5), "pizz", .15, 67)
+    p.beat(24, (0, 2.5), (), (0, .5, 1, 1.5, 2, 2.5, 3, 3.5), (.28, .2, .06)), clap(p, 24, v=.12)
+    one = "b4:.5 d5:.5 g5:1 d5:.5 e5:.5 d5:1 | c5:.5 e5:.5 g5:1 e5:.5 d5:.5 c5:1 | d5:.5 f#5:.5 a5:1 f#5:.5 e5:.5 d5:1 | "
+    p.tune("glass", one + "b4:.5 c5:.5 d5:1 r:2 | " + one + "g5:1 g5:.5 f#5:.5 g5:1 r:1", .34, 0, legato=.7)
+    p.tune("glass", one + "b4:.5 c5:.5 d5:1 r:2 | " + one + "g5:1 g5:.5 f#5:.5 g5:1 r:1", .27, 32, legato=.7)
+    p.tune("clarinet", "r:3 g5:.5 a5:.5 | b5:1 g5:1 e5:1 g5:1 | a5:1.5 b5:.5 a5:1 f#5:1 | g5:1 b5:.5 a5:.5 g5:2 | r:3 g5:.5 a5:.5 | b5:1 c6:1 b5:1 g5:1 | a5:1 f#5:1 d5:1 f#5:1 | g5:3 r:1", .16, 32)
+    p.tune("clarinet", "e5:.5 g5:.5 b5:1 a5:.5 g5:.5 e5:1 | e5:.5 g5:.5 c6:1 b5:.5 a5:.5 g5:1 | d5:.5 g5:.5 b5:1 a5:.5 g5:.5 d5:1 | a5:1 f#5:.5 a5:.5 d5:2 | e5:.5 g5:.5 b5:1 a5:.5 g5:.5 e5:1 | e5:.5 g5:.5 c6:1 b5:.5 a5:.5 g5:1 | a5:.5 b5:.5 c6:1 b5:.5 a5:.5 e5:1 | f#5:.5 g5:.5 a5:1 d6:1 r:1", .27, 64)
+    p.arp(cs, "harp", .1, 76, .5, (0, 2, 1, 3), .5, 64)
     return p.done()
 
 
-def works():                                    # nine hundred thousand of them, and on the beat
-    p = Piece(16, 4, 126, 0, 13)
-    cs = p.chords("Em|Em|C|D|Em|Em|Am|B7|Em|G|Am|C|Em|D|C|B7")
-    p.bass(cs, tuple((k * .5, .35, (0, 0, 1, 0, 0, 2, 0, 1)[k]) for k in range(8)), vol=.27)
-    p.pad(cs, "strings", .055, 57)
-    p.beat(16, (0, 1, 2, 3), (1, 3), (.5, 1.5, 2.5, 3.5), (.42, .2, .1))
-    for bar in range(16):
-        for q, m in ((.75, 52), (1.75, 59), (2.5, 52), (3.25, 64)):
-            p.play("metal", m, bar * 4 + q, .2, .17, .5)
-    p.tune("lead", "e4:.5 g4:.5 b4:1 a4:.5 g4:.5 e4:1 | e4:.5 g4:.5 b4:1 d5:1 b4:1 | c5:.5 b4:.5 g4:1 e4:1 g4:1 | a4:1.5 f#4:.5 d4:2 | e4:.5 g4:.5 b4:1 a4:.5 g4:.5 e4:1 | e4:.5 g4:.5 b4:1 e5:1 d5:1 | c5:1 a4:1 e4:1 a4:1 | b4:3 r:1", .15)
-    p.tune("trumpet", "e5:2 b4:1 g4:1 | d5:2 b4:2 | c5:1 e5:1 a4:2 | g4:1 c5:1 e5:2 | e5:1.5 f#5:.5 g5:1 e5:1 | f#5:1.5 e5:.5 d5:2 | e5:1 c5:1 g4:1 c5:1 | b4:2 d#5:2", .2, 32)
-    p.arp(cs, "pluck", .08, 76, .25, (0, 2, 1, 3), .4, 32)
+def works():                                    # a production line with a good left foot
+    p = Piece(24, 4, 124, 0, 13)
+    a = "Am|Am|F|G|Am|Am|F|E7|"
+    cs = p.chords(a + a + "Dm|Am|F|E7|Dm|Am|E7|E7")
+    p.bass(cs, ((0, .3, 0), (.5, .2, 0), (.75, .2, 1), (1.5, .3, 0), (2, .3, 0), (2.5, .2, 1), (3.25, .2, 2), (3.5, .3, 1)), vol=.32)
+    p.beat(24, (0, 1, 2, 3), (), (.5, 1.5, 2.5, 3.5), (.44, .2, .1)), clap(p, 24, v=.2)
+    for bar in range(24):
+        for q, m in ((.5, 57), (1.75, 64), (2.5, 57), (3.75, 69)):
+            p.play("metal", m, bar * 4 + q, .2, .15, .4)
+    riff = "a4:.5 c5:.5 e5:.5 d5:.5 r:.5 c5:.5 a4:.5 g4:.5 | a4:.5 c5:.5 e5:.5 g5:.5 r:.5 e5:1 r:.5 | "
+    p.tune("lead", riff + "f5:.5 e5:.5 c5:.5 a4:.5 r:.5 c5:.5 f5:.5 e5:.5 | d5:1 b4:1 g4:1 r:1 | " + riff + "f5:.5 e5:.5 c5:.5 a4:.5 r:.5 c5:.5 f5:.5 a5:.5 | g#5:1 e5:1 b4:1 r:1", .19, 0, legato=.7)
+    p.tune("lead", riff + "f5:.5 e5:.5 c5:.5 a4:.5 r:.5 c5:.5 f5:.5 e5:.5 | d5:1 b4:1 g4:1 r:1 | " + riff + "f5:.5 e5:.5 c5:.5 a4:.5 r:.5 c5:.5 f5:.5 a5:.5 | g#5:1 e5:1 b4:1 r:1", .15, 32, legato=.7)
+    p.tune("trumpet", "r:2.5 e5:.5 a5:1 | r:2.5 e5:.5 c6:1 | r:2.5 c5:.5 f5:1 | r:1 b5:.5 g5:.5 d5:1 r:1 | r:2.5 e5:.5 a5:1 | r:2.5 e5:.5 c6:1 | a5:1 f5:1 c5:1 r:1 | b5:1 g#5:1 e5:1 r:1", .24, 32)
+    p.tune("trumpet", "f5:1.5 a5:.5 d5:1 f5:1 | e5:1.5 a5:.5 c5:1 e5:1 | f5:.5 g5:.5 a5:1 c6:1 a5:1 | g#5:2 e5:2 | f5:1.5 a5:.5 d5:1 f5:1 | e5:1.5 a5:.5 c6:1 a5:1 | b5:1 g#5:1 e5:1 g#5:1 | b5:1 d6:1 e5:1 r:1", .24, 64)
+    stabs(p, cs, (1, 3), "pluck", .1, 64)
     return p.done()
 
 
-def kingdom():                                  # what the sea kept: slow, three in a bar, and all of it a long way off
-    p = Piece(24, 3, 92, 0, 14)
-    cs = p.chords("Bm|F#m|G|D|Em|Bm|G|F#|Bm|F#m|G|D|Em|G|A|D|G|D|Em|Bm|G|D|Em|F#")
-    p.pad(cs, "choir", .085, 62), p.pad(cs, "strings", .05, 57)
+def kingdom():                                  # it sways: a slow one, but you will be humming it
+    p = Piece(24, 3, 108, 0, 14)
+    cs = p.chords("Bm|G|D|A|Bm|G|A|A|" * 2 + "G|D|Em|Bm|G|D|A|A")
+    p.pad(cs, "choir", .07, 62)
     p.arp(cs, "glass", .1, 74, .5, (0, 1, 2, 3, 2, 1), .7)
-    p.bass(cs, ((0, 2.6, 0), (2, .8, 2)), "bass", .34)
-    p.tune("glass", "f#5:2 b5:1 | a5:2 f#5:1 | g5:1 d5:1 b4:1 | a4:3 | b4:1 e5:1 g5:1 | f#5:2 d5:1 | b4:1 d5:1 g5:1 | f#5:3 | f#5:2 b5:1 | c#6:2 a5:1 | b5:1 g5:1 d5:1 | f#5:3 | g5:1 e5:1 b4:1 | d5:1 g5:1 b5:1 | a5:1 c#6:1 e5:1 | d5:3", .26)
-    p.tune("clarinet", "b4:2 d5:1 | f#5:2 d5:1 | e5:1 g5:1 e5:1 | d5:2 b4:1 | d5:1 g5:1 b5:1 | a5:1 f#5:1 d5:1 | e5:2 g5:1 | f#5:2 a#4:1", .2, 48)
-    for bar in range(0, 24, 4):
-        p.play("bell", 47, bar * 3, 3, .16, .8)
+    p.bass(cs, ((0, 1.6, 0), (1.5, .4, 0), (2, .8, 2)), "bass", .42)
+    for bar in range(24):
+        p.play("kick", 0, bar * 3, .3, .24, .1), p.play("hiss", 0, bar * 3 + 1, .1, .09, .4), p.play("hiss", 0, bar * 3 + 2, .1, .07, .4)
+    one = "f#5:1 b5:1 f#5:.5 e5:.5 | d5:1 g5:1 d5:1 | f#5:1 a5:1 f#5:.5 d5:.5 | e5:2 c#5:1 | f#5:1 b5:1 f#5:.5 e5:.5 | d5:1 g5:1 b5:1 | "
+    p.tune("glass", one + "a5:1 g5:.5 f#5:.5 e5:1 | c#5:2 r:1", .32)
+    p.tune("clarinet", one + "a5:1 b5:.5 c#6:.5 a5:1 | e5:2 r:1", .27, 24)
+    p.tune("strings", "b5:1.5 a5:.5 g5:1 | a5:1.5 f#5:.5 d5:1 | g5:1 f#5:1 e5:1 | f#5:2 b4:1 | b5:1.5 a5:.5 g5:1 | a5:1.5 b5:.5 d6:1 | c#6:1 b5:1 a5:1 | e5:2 c#5:1", .4, 48)
     return p.done()
 
 
-def core():                                     # held up by one tired thing, for a very long time
-    p = Piece(16, 4, 104, 0, 15)
-    cs = p.chords("Bm|G|D|A|Bm|G|Em|F#|G|A|Bm|D|G|A|Bm|F#")
-    p.pad(cs, "choir", .07, 62), p.pad(cs, "strings", .06, 57)
-    p.arp(cs, "pluck", .13, 72, .25, (0, 1, 2, 3, 1, 2, 3, 2), .5)
-    p.bass(cs, ((0, .7, 0), (.75, .5, 0), (1.5, .4, 1), (2, .7, 0), (2.75, .5, 0), (3.5, .4, 2)), vol=.25)
-    p.beat(16, (0, .75, 2, 2.75), (1, 3), (.5, 1.5, 2.5, 3.5), (.38, .18, .07))
-    p.tune("lead", "b4:1 f#5:1 g5:1.5 d5:.5 | b4:3 r:1 | a4:1 f#5:1 g5:1 f#5:1 | e5:3 r:1 | b4:1 f#5:1 g5:1.5 d5:.5 | b4:2 d5:1 g5:1 | e5:1 g5:1 b5:1 g5:1 | f#5:3 r:1", .13)
-    p.tune("strings", "b5:2 g5:2 | c#6:2 a5:2 | d6:2 b5:1 f#5:1 | a5:3 r:1 | b5:1 d6:1 g5:2 | e6:1 c#6:1 a5:2 | d6:1 b5:1 f#5:1 b5:1 | a#5:3 r:1", .32, 32)
+def core():                                     # the same five notes with the lights off, and running
+    p = Piece(24, 4, 132, 0, 15)
+    a = "Bm|G|D|A|Bm|G|Em|F#|"
+    cs = p.chords(a + a + "G|A|Bm|D|G|A|F#|F#")
+    p.arp(cs, "pluck", .12, 72, .25, (0, 1, 2, 3, 1, 2, 3, 2), .4)
+    p.bass(cs, tuple((k * .5, .28, (0, 0, 1, 0, 0, 1, 0, 2)[k]) for k in range(8)), vol=.29)
+    p.beat(24, (0, 1, 2, 3), (), (.5, 1.5, 2.5, 3.5), (.42, .2, .09)), clap(p, 24, v=.18)
+    p.pad(cs, "strings", .055, 59)
+    one = "b4:.5 f#5:.75 d5:.75 f#5:.5 g5:.5 f#5:1 | b4:.5 g5:.75 d5:.75 g5:.5 a5:.5 b5:1 | a5:.5 f#5:.75 d5:.75 f#5:.5 a5:.5 d6:1 | c#6:.5 b5:.5 a5:.5 e5:.5 a5:1 r:1 | b4:.5 f#5:.75 d5:.75 f#5:.5 g5:.5 f#5:1 | b4:.5 g5:.75 d5:.75 g5:.5 b5:.5 d6:1 | "
+    p.tune("lead", one + "e5:.5 g5:.5 b5:.5 e6:.5 d6:.5 b5:1 r:.5 | c#6:.5 a#5:.5 f#5:.5 a#5:.5 c#6:1 r:1", .18, 0, legato=.8)
+    p.tune("glass", one + "e5:.5 g5:.5 b5:.5 e6:.5 d6:.5 b5:1 r:.5 | c#6:.5 a#5:.5 f#5:.5 a#5:.5 c#6:1 r:1", .24, 32, legato=.8)
+    p.tune("strings", "d6:2 b5:1 g5:1 | e6:2 c#6:1 a5:1 | d6:1.5 c#6:.5 b5:1 f#5:1 | a5:3 r:1 | b5:1 d6:1 g5:1 b5:1 | c#6:1 e6:1 a5:1 c#6:1 | a#5:1 c#6:1 f#5:2 | a#5:1 c#6:1 e6:1 r:1", .42, 64)
     return p.done()
 
 
-def boss():                                     # something large would like a word
-    p = Piece(16, 4, 148, 0, 16)
-    cs = p.chords("Em|Em|F|F|Em|Em|C|B7|Am|Am|Em|Em|F|F|B7|B7")
-    p.bass(cs, tuple((k * .5, .3, (0, 0, 0, 1, 0, 0, 2, 1)[k]) for k in range(8)), vol=.3)
-    p.beat(16, (0, 1.5, 2, 3.5), (1, 3), (.5, 1.5, 2.5, 3.5), (.46, .3, .1))
-    p.pad(cs, "strings", .07, 57)
-    p.tune("trumpet", "e5:1.5 e5:.5 g5:1 e5:1 | b5:3 r:1 | f5:1.5 f5:.5 a5:1 f5:1 | c6:3 r:1 | e5:1.5 e5:.5 g5:1 e5:1 | b5:1 a5:1 g5:1 e5:1 | c5:1 e5:1 g5:1 e5:1 | d#5:2 b4:2", .22)
-    p.tune("lead", "a4:.5 c5:.5 e5:.5 a5:.5 g5:1 e5:1 | a4:.5 c5:.5 e5:.5 a5:.5 c6:1 a5:1 | e4:.5 g4:.5 b4:.5 e5:.5 d5:1 b4:1 | e4:.5 g4:.5 b4:.5 e5:.5 g5:1 e5:1 | f4:.5 a4:.5 c5:.5 f5:.5 e5:1 c5:1 | f5:1 e5:1 c5:1 a4:1 | b4:.5 d#5:.5 f#5:.5 a5:.5 f#5:1 d#5:1 | b4:1 d#5:1 f#5:1 a5:1", .15, 32)
+def boss():                                     # stamp, stamp, and look out
+    p = Piece(16, 4, 152, 0, 16)
+    cs = p.chords("Em|Em|G|A|Em|Em|C|B7|" + "Am|Am|Em|Em|F|F|B7|B7")
+    p.bass(cs, ((0, .3, 0), (.5, .3, 0), (1, .3, 1), (1.5, .3, 0), (2.5, .3, 0), (3, .3, 2), (3.5, .3, 1)), vol=.33)
+    p.beat(16, (0, .5, 2, 2.5), (), (.5, 1.5, 2.5, 3.5), (.48, .3, .1)), clap(p, 16, v=.26)
+    stabs(p, cs, (0, 1.5, 3), "trumpet", .1, 64, .2)
+    p.tune("lead", "e5:.5 e5:.5 g5:.5 e5:.5 bb5:.5 a5:.5 g5:.5 e5:.5 | e5:.5 e5:.5 g5:.5 e5:.5 d5:.5 e5:1 r:.5 | g5:.5 g5:.5 b5:.5 g5:.5 d6:.5 b5:.5 g5:1 | a5:.5 c#6:.5 e6:.5 c#6:.5 a5:1 r:1 | e5:.5 e5:.5 g5:.5 e5:.5 bb5:.5 a5:.5 g5:.5 e5:.5 | e5:.5 g5:.5 b5:.5 e6:.5 d6:.5 b5:1 r:.5 | c6:.5 b5:.5 g5:.5 e5:.5 g5:1 e5:1 | d#5:.5 f#5:.5 a5:.5 f#5:.5 b5:1 r:1", .2, legato=.7)
+    p.tune("trumpet", "a5:1.5 e5:.5 c6:1 a5:1 | b5:.5 a5:.5 e5:1 r:2 | g5:1.5 e5:.5 b5:1 g5:1 | a5:.5 g5:.5 e5:1 r:2 | f5:1.5 c5:.5 a5:1 f5:1 | c6:.5 a5:.5 f5:1 r:2 | b5:1 a5:1 f#5:1 d#5:1 | b4:.5 d#5:.5 f#5:.5 a5:.5 b5:1 r:1", .27, 32)
     for bar in range(0, 16, 2):
-        p.play("metal", 45, bar * 4, .5, .3, .6)
+        p.play("metal", 45, bar * 4, .5, .25, .6)
     return p.done()
 
 
-def null():                                     # his own tune, turned upside down by somebody who likes it
-    p = Piece(20, 4, 138, 0, 17)
-    cs = p.chords("Bm|Bm|G|G|Em|Em|F#|F#|Bm|Bm|C|C|G|A|F#|F#|Bm|G|Em|F#")
-    p.bass(cs, tuple((k * .5, .32, (0, 1, 0, 0, 2, 0, 1, 0)[k]) for k in range(8)), vol=.27)
-    p.beat(20, (0, .75, 2, 2.5), (1, 3), (.5, 1.5, 2.5, 3.5), (.44, .27, .09), 4)
-    p.pad(cs, "choir", .1, 62), p.pad(cs, "strings", .06, 57)
-    p.tune("glass", "f#5:1 b4:1 a4:1.5 d5:.5 | e5:3 r:1 | d5:1 g4:1 f#4:1 b4:1 | g4:3 r:1", .3)
-    p.tune("strings", "b5:1 g5:1 e5:1 b5:1 | a5:1 g5:1 e5:2 | f#5:1 a#5:1 c#6:1 a#5:1 | f#5:3 r:1 | f#5:1 b5:1 d6:1.5 b5:.5 | c#6:1 b5:1 f#5:2 | g5:1 c6:1 e6:1.5 c6:.5 | d6:1 c6:1 g5:2 | b5:2 d6:1 g5:1 | c#6:2 e6:1 a5:1 | c#6:1 a#5:1 f#5:1 a#5:1 | c#6:3 r:1", .38, 16)
-    p.tune("lead", "d5:1 a5:1 b5:1.5 f#5:.5 | g5:2 b5:1 g5:1 | e5:1 g5:1 b5:1 e6:1 | c#6:2 a#5:2", .16, 64)
-    p.arp(cs, "pluck", .1, 76, .25, (0, 2, 1, 3), .5, 32)
+def null():                                     # VECTOR's tune, turned upside down by somebody who likes it
+    p = Piece(24, 4, 144, 0, 17)
+    cs = p.chords("Bm|Bm|G|F#|Bm|Bm|G|F#|" * 2 + "Em|A|D|G|Em|A|F#|F#")
+    p.bass(cs, tuple((k * .5, .3, (0, 1, 0, 0, 2, 0, 1, 0)[k]) for k in range(8)), vol=.3)
+    p.beat(24, (0, .75, 2, 2.5), (), (.5, 1.5, 2.5, 3.5), (.46, .27, .09)), clap(p, 24, v=.22)
+    p.pad(cs, "choir", .1, 62)
+    up = "b5:.5 f#5:.75 a5:.75 f#5:.5 e5:.5 f#5:1 | b5:.5 f#5:.75 a5:.75 f#5:.5 d5:.5 b4:1 | b5:.5 g5:.75 b5:.75 g5:.5 d5:.5 g5:1 | a#5:.5 f#5:.5 c#5:.5 f#5:.5 a#5:1 r:1 | "
+    p.tune("glass", up + up.rstrip(" |"), .3, 0, legato=.8)
+    p.tune("strings", up + up.rstrip(" |"), .42, 32, legato=.9)
+    p.arp(cs, "pluck", .1, 76, .25, (0, 2, 1, 3), .4, 32)
+    p.tune("lead", "g5:.5 b5:1 g5:.5 e5:1 g5:1 | a5:.5 c#6:1 a5:.5 e5:1 a5:1 | " + HOOK + " | b5:.5 a5:.5 g5:.5 d5:.5 g5:1 r:1 | g5:.5 b5:1 g5:.5 e5:1 g5:1 | a5:.5 c#6:1 a5:.5 e6:1 c#6:1 | a#5:.5 c#6:.5 f#5:.5 a#5:.5 c#6:1 a#5:1 | f#5:1 a#5:1 c#6:1 r:1", .2, 64, legato=.8)
     return p.done()
 
 
 def ending():                                   # it goes out; and then
-    p = Piece(16, 4, 76, 0, 18)
-    cs = p.chords("G|D|Em|Bm|G|D|A|A|G|A|F#m|Bm|G|D A|D|D")
+    p = Piece(16, 4, 84, 0, 18)
+    cs = p.chords("D|A|Bm|G|D|A|G|A|D|A|Bm|G|G|A|D|D")
     p.pad(cs, "strings", .1, 60), p.pad(cs, "choir", .05, 67)
     p.arp(cs, "harp", .12, 67, .5, (0, 1, 2, 3, 2, 1, 2, 1))
-    p.bass(cs, ((0, 1.8, 0), (2, 1.8, 2)), "bass", .32)
-    p.tune("piano", "d5:1 a5:1 b5:1.5 f#5:.5 | e5:1 f#5:1 d5:2 | b4:1 e5:1 g5:1.5 e5:.5 | d5:3 r:1 | d5:1 b5:1 a5:1.5 g5:.5 | f#5:1 a5:1 d5:2 | e5:1 a5:1 c#6:1 b5:1 | a5:3 r:1", .32)
-    p.tune("strings", "b5:2 d6:1 b5:1 | c#6:2 e6:1 c#6:1 | a5:1 c#6:1 f#5:2 | b5:1.5 c#6:.5 d6:2 | b5:1 g5:1 d5:1 g5:1 | f#5:1 a5:1 e5:1 c#5:1", .36, 32)
-    p.tune("glass", "d5:1 a5:1 b5:1.5 f#5:.5 | d6:3 r:1", .3, 56)
+    p.bass(cs, ((0, 1.8, 0), (2, 1.8, 2)), "bass", .34)
+    p.tune("piano", "d5:1 a5:1 f#5:.5 a5:.5 b5:1 | a5:2 e5:1 c#5:1 | d5:1 b5:1 f#5:.5 b5:.5 c#6:1 | d6:2 b5:2 | d5:1 a5:1 f#5:.5 a5:.5 b5:1 | a5:1.5 e5:.5 c#5:2 | b4:1 d5:1 g5:1 b5:1 | a5:3 r:1", .34)
+    p.tune("strings", "d5:1 a5:1 f#5:.5 a5:.5 b5:1 | a5:2 e5:1 c#5:1 | d5:1 b5:1 f#5:.5 b5:.5 c#6:1 | d6:2 b5:2 | b5:1 d6:1 g5:.5 b5:.5 d6:1 | c#6:2 e6:1 a5:1 | d6:4 | r:4", .42, 32)
+    p.tune("glass", HOOK, .32, 60)
     return p.done()
 
 
-def quiet():                                    # for reading by
-    p = Piece(12, 4, 66, 0, 19)
-    cs = p.chords("Bm|G|Em|F#|Bm|G|D|A|G|D|Em|F#")
-    p.pad(cs, "choir", .08, 60), p.pad(cs, "strings", .05, 55)
-    p.tune("glass", "f#5:3 r:1 | d5:1 a5:1 b5:2 | r:2 g5:2 | f#5:3 r:1 | b5:3 r:1 | d5:1 g5:1 b5:2 | a5:2 f#5:2 | e5:3 r:1 | d5:1 a5:1 b5:1 f#5:1 | e5:3 r:1 | g5:2 e5:2 | c#5:3 r:1", .24)
-    p.bass(cs, ((0, 3.5, 0),), "bass", .28)
+def quiet():                                    # for reading by: the tune, half asleep
+    p = Piece(12, 4, 72, 0, 19)
+    cs = p.chords("D|A|Bm|G|D|A|G|A|Bm|G|Em|A")
+    p.pad(cs, "choir", .07, 60), p.pad(cs, "strings", .05, 55)
+    p.tune("celesta", "d5:1 a5:1.5 f#5:.5 a5:1 | b5:1 a5:2 r:1 | d5:1 b5:1.5 f#5:.5 b5:1 | d6:1 b5:2 r:1 | d5:1 a5:1.5 f#5:.5 a5:1 | b5:1 a5:2 r:1 | g5:1 f#5:1 e5:1 d5:1 | e5:3 r:1 | f#5:1 b5:1.5 a5:.5 f#5:1 | g5:1 d5:2 r:1 | e5:1 g5:1 b5:1 g5:1 | a5:3 r:1", .3)
+    p.bass(cs, ((0, 3.5, 0),), "bass", .3)
     return p.done()
 
 

@@ -105,7 +105,7 @@ static const char *const end_name[4] = { "", "THE OLD WORLD", "TWO TO HOLD IT UP
 static const char *const choice_name[3] = { "Switch off the Null", "Work with the Null", "Give the Nexus your own light" };
 static const char *const choice_line[3] = { "Start the old network again, just as it was.", "Hold it up together, for as long as it takes.", "It would hold for ever. You would not." };
 static const char *const credits[] = {
-    "*VECTOR", "Beyond the Grid", "", "A Ninefold OS original game", "(c) 2026 Indigo Computers", "", "",
+    "*VECTOR", "Beyond the Grid", "", "A Ninefold OS original game", "~ 2026 Indigo Computers", "", "",
     "*THE PLAYERS", "VECTOR  . . .  itself", "The Null  . . .  itself, and it is sorry", "The Harvester  . . .  agricultural machinery", "The Foreman  . . .  never missed a shift", "The Warden  . . .  a big softie, really",
     "The crabs  . . .  local talent", "The shellbacks  . . .  shellbacks", "The eels  . . .  uncredited, and cross about it", "", "*THE PLACES", "Verdant Isles  . . .  held up by habit", "Machine Works  . . .  900,000 brackets", "Sunken Kingdom  . . .  please wipe your feet", "Central Core  . . .  no fixed direction", "",
     "*MADE OF", "Whole numbers, every one of them", "Triangles, at a guess four thousand at a time", "384 dots by 240", "One robot, who played it first, all night,", "so that every crystal can be reached", "", "*NOBODY WAS HURT", "Several machines were", "taken apart, and will be put back", "", "",

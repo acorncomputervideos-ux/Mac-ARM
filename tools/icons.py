@@ -909,6 +909,25 @@ def tennis_app():
     return c
 
 
+def vector_app():
+    """VECTOR: a small robot, nearly all eye."""
+    c = Art()
+    c.rect(0.5, 0.5, 31.5, 31.5, lin_v(1, 31, c8(246, 126, 40), c8(196, 58, 12)), INK, r=5)
+    c.poly([(1, 24), (31, 17), (31, 27), (27, 31), (5, 31), (1, 27)], c8(150, 36, 8), None)
+    c.line([(20.5, 5), (22.6, 1.8)], INK, 1.2)
+    c.ellipse(23, 2, 1.1, 1.1, c8(255, 236, 130), INK, w=0.6)
+    c.rect(11, 22.5, 21, 30.4, lin_v(22, 30, WHITE, c8(176, 184, 198)), INK, r=2.4, w=0.9)
+    c.ellipse(16, 26.6, 1.9, 1.9, c8(110, 224, 255), c8(20, 70, 130), w=0.7)
+    c.ellipse(4.8, 14.4, 2.4, 3.6, c8(255, 196, 60), INK, w=0.9)
+    c.ellipse(27.2, 14.4, 2.4, 3.6, c8(255, 196, 60), INK, w=0.9)
+    c.ellipse(16, 13.8, 10.6, 9.6, lin_v(4, 23, WHITE, c8(168, 178, 196)), INK, w=1)
+    c.ellipse(16, 14, 8.2, 7.7, c8(20, 26, 48), None)
+    c.ellipse(16, 14, 6.4, 6.4, lin_v(8, 20, c8(60, 150, 255), c8(90, 226, 255)), None)
+    c.ellipse(16, 14, 3.1, 3.1, c8(8, 12, 30), None)
+    c.ellipse(13.6, 11.4, 1.6, 1.6, WHITE, None)
+    return c
+
+
 def squarego_app():
     """Square Go: a handbag, on its way, and the star where it lands."""
     c = Art()

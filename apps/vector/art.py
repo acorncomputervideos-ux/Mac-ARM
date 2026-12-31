@@ -6,14 +6,16 @@ here, dot by dot.
 """
 import math
 import os
+import re
 import struct
 import sys
 
 import numpy as np
+from PIL import Image, ImageDraw, ImageFont
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "common"))
-from pen import Pen, bundle, cv, font  # noqa: E402
+from pen import Pen, bundle, cv  # noqa: E402
 
 N = 64
 Y, X = np.mgrid[0:N, 0:N].astype(float)
@@ -868,55 +870,131 @@ def sky(zone):
     return np.clip(a, 0, 255)
 
 
-# ---- the name ----
-LETTER = {"V": ((0, 0, 7, 24), (7, 24, 14, 0)), "E": ((0, 0, 0, 24), (0, 0, 13, 0), (0, 12, 10, 12), (0, 24, 13, 24)), "C": ((13, 0, 4, 0), (4, 0, 0, 5), (0, 5, 0, 19), (0, 19, 4, 24), (4, 24, 13, 24)),
-          "T": ((0, 0, 14, 0), (7, 0, 7, 24)), "O": (), "R": ((0, 24, 0, 0), (0, 0, 10, 0), (10, 0, 13, 3), (13, 3, 13, 9), (13, 9, 10, 12), (10, 12, 0, 12), (7, 12, 13, 24))}
+
+FONTS = os.path.join(HERE, "..", "..", "third_party", "fonts")
+FAT = os.path.join(FONTS, "ninefold-outline-grotesque-bolditalic.ttf")
+SIGNS = {126: 0xa9, 96: 0x2122}                 # two that the game writes as ~ and `
 
 
-def logo():
-    """VECTOR, cut out of metal; the O is an eye, and it is looking."""
-    w, h, z = 268, 66, 4
-    yy, xx = np.mgrid[0:h * z, 0:w * z].astype(float) / z
+def letters():
+    """The small letters: a plain bold grotesque with hard edges, on the baseline of the pixel font they stand in for."""
+    f, out = ImageFont.truetype(os.path.join(FONTS, "ninefold-outline-grotesque-bold.ttf"), 11), {}
+    for c in range(32, 127):
+        w = max(1, round(f.getlength(chr(c))))
+        im = Image.new("L", (w + 8, 14), 0)
+        d = ImageDraw.Draw(im)
+        d.fontmode = "1"
+        d.text((4, 10), chr(c), font=f, fill=255, anchor="ls")
+        a = np.asarray(im) > 0
+        ink = np.flatnonzero(a.any(0))
+        if len(ink):                            # one clear dot after each
+            a, w = a[:, ink[0]:], ink[-1] - ink[0] + 2
+        p = Pen(w, 14)
+        ys, xs = np.nonzero(a[:, :w])
+        p.put(0xffffff, *zip(xs.tolist(), ys.tolist()))
+        out[c] = p
+    p = Pen(10, 14)
+    p.put(0xffffff, *[(q, r + 1) for r, row in enumerate(("###.#...#", ".#..##.##", ".#..#.#.#", ".#..#...#")) for q, v in enumerate(row) if v == "#"])
+    out[0x2122] = p
+    p = Pen(11, 14)
+    p.put(0xffffff, *[(q, k + 2) for k, row in enumerate(("..#####..", ".#.....#.", "#..###..#", "#.#.....#", "#.#.....#", "#.#.....#", "#..###..#", ".#.....#.", "..#####..")) for q, v in enumerate(row) if v == "#"])
+    out[0xa9] = p
+    return [out[SIGNS.get(c, c)] for c in range(32, 127)]
 
-    def strokes(r, dx=0, dy=0):
-        m = np.zeros((h * z, w * z), bool)
-        x0 = 14
+
+def soft(size, chars, h, base):
+    """Large letters, as how much of each dot they cover (the game puts the colour in); four dots of lean either side."""
+    f, out = ImageFont.truetype(FAT, size * 4), []
+    for c in chars:
+        w = max(1, round(f.getlength(c) / 4))
+        im = Image.new("L", ((w + 8) * 4, h * 4), 0)
+        ImageDraw.Draw(im).text((16, base * 4), c, font=f, fill=255, anchor="ls")
+        a = np.asarray(im, float).reshape(h, 4, w + 8, 4).mean((1, 3))
+        a = np.round(a / 36.4) * 36.4
+        p = Pen(w + 8, h)
+        p.a[..., :3] = np.clip(a, 0, 255)[..., None].round()
+        p.a[..., 3] = np.where(a > 8, 255, 0)
+        out.append(p)
+    return out
+
+
+# The name: straight cuts, one weight, leaning. In hundredths of a letter's height, and all by hand.
+NAME = {
+    "V": (86, [[(0, 0), (30, 0), (46, 62), (62, 0), (92, 0), (61, 100), (31, 100)]], []),
+    "E": (68, [[(0, 0), (66, 0), (66, 26), (29, 26), (29, 38), (59, 38), (59, 61), (29, 61), (29, 74), (66, 74), (66, 100), (0, 100)]], []),
+    "C": (76, [[(16, 0), (74, 0), (74, 27), (36, 27), (30, 33), (30, 67), (36, 73), (74, 73), (74, 100), (16, 100), (0, 84), (0, 16)]], []),
+    "T": (74, [[(0, 0), (76, 0), (76, 27), (53, 27), (53, 100), (23, 100), (23, 27), (0, 27)]], []),
+    "O": (88, [[(18, 0), (68, 0), (86, 18), (86, 82), (68, 100), (18, 100), (0, 82), (0, 18)]], [[(35, 27), (51, 27), (57, 33), (57, 67), (51, 73), (35, 73), (29, 67), (29, 33)]]),
+    "R": (80, [[(0, 0), (62, 0), (78, 16), (78, 48), (66, 60), (80, 100), (49, 100), (37, 64), (29, 64), (29, 100), (0, 100)]], [[(29, 24), (45, 24), (49, 28), (49, 38), (45, 42), (29, 42)]]),
+}
+
+
+def logo(w=300, h=90):
+    """VECTOR, as it would be on the box: flat white on a hard dark edge, and the rest of the name on a bar under it."""
+    z, tall, lean = 6, 57, .2
+    im = Image.new("RGBA", (w * z, h * z), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    k = tall / 100
+
+    def name(col, grow=0, dx=0, dy=0, holes=True):
+        x0 = 10
         for ch in "VECTOR":
-            for a, b, c, d in LETTER[ch]:
-                k = 1.75
-                x1, y1, x2, y2 = x0 + a * k + dx, 12 + b * k + dy, x0 + c * k + dx, 12 + d * k + dy
-                sl = -.16                       # leaning into it
-                x1, x2 = x1 - (y1 - 33) * -sl * -1, x2 - (y2 - 33) * -sl * -1
-                ex, ey = x2 - x1, y2 - y1
-                t = np.clip(((xx - x1) * ex + (yy - y1) * ey) / (ex * ex + ey * ey), 0, 1)
-                m |= np.hypot(xx - x1 - t * ex, yy - y1 - t * ey) < r
-            if ch == "O":
-                m |= np.hypot(xx - x0 - 17 - dx, yy - 33 - dy) < 20 + r
-            x0 += {"O": 47, "V": 38, "T": 36, "R": 40}.get(ch, 38)
-        return m
-    im = np.zeros((h * z, w * z, 4))
-    for k in range(6, 0, -1):                   # its thickness
-        im[strokes(6.2, k * .7, k * .8)] = tuple(rgb(cv(0x0c1c48, 0x1c4890, (6 - k) / 6))) + (255,)
-    im[strokes(6.2)] = tuple(rgb(0x081430)) + (255,)
-    face = strokes(4.6)
-    t = np.clip((yy - 8) / 50, 0, 1)
-    metal = np.where((t < .5)[..., None], ramp(t * 2, 0xf4fcff, 0xb8e4fc, 0x58b0f0), ramp(t * 2 - 1, 0x1c5cb8, 0x3c98e8, 0xb8f0ff))
-    im[face] = np.concatenate([metal, np.full(metal.shape[:2] + (1,), 255.)], 2)[face]
-    ox, oy = 14 + 38 * 3 + 36 + 17, 33           # the eye
-    d = np.hypot(xx - ox, yy - oy)
-    for r, c in ((24.6, 0x0c1c48), (22.8, 0xf4fcff), (20.5, 0x9cb4c8), (18, 0x0a1026), (14.4, 0x1868c8), (12, 0x38b0f8), (9, 0x98ecff), (6.4, 0x061024)):
-        im[d < r] = tuple(rgb(c)) + (255,)
-    for a in range(24):
-        q = seg_at(xx, yy, ox + 10 * math.cos(a * math.tau / 24), oy + 10 * math.sin(a * math.tau / 24), ox + 14 * math.cos(a * math.tau / 24), oy + 14 * math.sin(a * math.tau / 24))
-        im[q < .35] = tuple(rgb(0xc8f8ff)) + (255,)
-    im[np.hypot(xx - ox + 6, yy - oy + 7) < 3.6] = (255, 255, 255, 255)
-    im[np.hypot(xx - ox - 5, yy - oy - 5) < 1.5] = (200, 240, 255, 255)
-    al = im[..., 3].reshape(h, z, w, z).mean((1, 3))
-    c = (im[..., :3] * (im[..., 3:] / 255)).reshape(h, z, w, z, 3).mean((1, 3)) / np.maximum(al / 255, 1e-6)[..., None]
+            wide, solid, hole = NAME[ch]
+
+            def at(q):
+                return [((x0 + px * k + (100 - py) * k * lean - 6 + dx) * z, (6 + py * k + dy) * z) for px, py in q]
+            for q in solid:
+                q = at(q)
+                d.polygon(q, fill=col)
+                if grow:
+                    d.line(q + q[:2], fill=col, width=int(grow * 2 * z), joint="curve")
+            if holes and not grow:
+                for q in hole:
+                    d.polygon(at(q), fill=(10, 16, 34, 255))
+            x0 += wide * k - 2.6 + (6 if ch != "V" else 4)
+    for n in range(8, 0, -1):
+        name((226, 84, 20, 255), 2.4, n * .55, n * .55)
+    name((10, 16, 34, 255), 2.4)
+    name((250, 250, 244, 255))
+    f = ImageFont.truetype(FAT, 13 * z)
+    y = 69
+    bar = [(6, y), (w - 8, y), (w - 12, y + 18), (2, y + 18)]
+    d.polygon([((x + 1.6) * z, (q + 1.6) * z) for x, q in bar], fill=(10, 16, 34, 255))
+    d.polygon([(x * z, q * z) for x, q in bar], fill=(226, 84, 20, 255))
+    text = "BEYOND THE GRID"
+    total = sum(f.getlength(c) for c in text) + (len(text) - 1) * 5.4 * z
+    x = (w * z - total) / 2 - 3 * z
+    for c in text:
+        d.text((x, (y + 14) * z), c, font=f, fill=(255, 250, 236, 255), anchor="ls")
+        x += f.getlength(c) + 5.4 * z
+    a = np.asarray(im, float).reshape(h, z, w, z, 4)
+    al = a[..., 3].mean((1, 3))
+    c = (a[..., :3] * (a[..., 3:] / 255)).mean((1, 3)) / np.maximum(al / 255, 1e-6)[..., None]
     p = Pen(w, h)
-    q = np.round(np.clip(c, 0, 255) / 12.75) * 12.75        # few enough colours
-    p.a[..., :3] = q
+    p.a[..., :3] = np.round(np.clip(c, 0, 255) / 17) * 17
     p.a[..., 3] = np.where(al > 127, 255, 0)
+    return p
+
+
+def maker(w=230, h=70):
+    """Whose game it is, for the first screen."""
+    z = 6
+    im = Image.new("RGB", (w * z, h * z), (255, 255, 255))
+    d = ImageDraw.Draw(im)
+    ink = (52, 36, 140)
+    f = ImageFont.truetype(FAT, 46 * z)
+    d.text((w * z / 2, 44 * z), "indigo", font=f, fill=ink, anchor="ms")
+    x0, x1 = w * z / 2 - f.getlength("indigo") / 2, w * z / 2 + f.getlength("indigo") / 2
+    d.rectangle((x0, 54 * z, x1, 67 * z), fill=ink)
+    g = ImageFont.truetype(FAT, 11 * z)
+    text, gap = "COMPUTERS", 4 * z
+    x = (x0 + x1 - sum(g.getlength(c) for c in text) - 8 * gap) / 2
+    for c in text:
+        d.text((x, 64.6 * z), c, font=g, fill=(255, 255, 255), anchor="ls")
+        x += g.getlength(c) + gap
+    a = np.asarray(im, float).reshape(h, z, w, z, 3).mean((1, 3))
+    p = Pen(w, h)
+    p.a[..., :3], p.a[..., 3] = np.round(a / 17) * 17, 255
     return p
 
 
@@ -978,18 +1056,13 @@ def bake():
         t = f()
         ts.append((name, pack16(t.a, t.hole)))
     skies = [pack16(sky(k)) for k in range(4)]
-    named = [("LOGO", [logo()])] + small() + [("FONT", [_pen(a) for a in font(True)])]
+    named = [("LOGO", [logo()])] + small() + [("MAKER", [maker()]), ("FONT", letters()), ("BIG", soft(21, map(chr, range(32, 127)), 26, 20)), ("RANK", soft(46, "-CBAS", 50, 42))]
     pics, names = bundle([(n, [p.a for p in ps]) for n, ps in named])
     count = struct.unpack(">I", pics[:4])[0]
     head = "/* Made by apps/vector/art.py; do not change it here. */\nenum { " + ", ".join("P_%s = %d" % (n, k) for n, k in names) + ", P_COUNT = %d };\n" % count
     head += "enum { " + ", ".join("X_%s" % n.upper() for n, _ in ts) + ", X_COUNT };\nenum { SKW = %d, SKH = %d };\n" % (SKW, SKH)
     data = b"".join(a.astype(">u2").tobytes() for _, a in ts) + b"".join(a.astype(">u2").tobytes() for a in skies)
     return pics, data, head, ts, skies
-
-
-class _pen:
-    def __init__(s, a):
-        s.a = a
 
 
 def blob():
@@ -1003,8 +1076,6 @@ if __name__ == "__main__":
     if not (os.path.exists(sys.argv[2]) and open(sys.argv[2]).read() == head):
         open(sys.argv[2], "w").write(head)
     if len(sys.argv) > 3:
-        from PIL import Image
-
         def show(a):
             v = np.stack([(a >> 10 & 31), (a >> 5 & 31), a & 31], -1).astype(np.uint8) * 8
             v[a >= 0x8000] = (255, 0, 255)
@@ -1014,7 +1085,7 @@ if __name__ == "__main__":
             im.paste(show(a).resize((128, 128), 0), (k % 12 * 130, k // 12 * 130))
         for k, a in enumerate(skies):
             im.paste(show(a).resize((768, 240)), (k % 2 * 780, 655 + k // 2 * 250))
-        lg = Image.fromarray(logo().a, "RGBA").resize((268 * 3, 66 * 3), 0)
+        lg = Image.fromarray(logo().a, "RGBA").resize((300 * 3, 90 * 3), 0)
         im.paste(lg, (10, 1160), lg)
         x = 840
         for _, ps in small():

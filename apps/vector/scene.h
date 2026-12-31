@@ -489,7 +489,7 @@ static uint32_t dimmed(uint32_t c, int t) { return mixed(0, c, MAX(0, MIN(256, t
 enum { ACT_NONE, ACT_SLEEP, ACT_LOOK, ACT_GIVE };
 enum { MOOD_CALM, MOOD_HAPPY, MOOD_WIDE, MOOD_HURT, MOOD_CROSS, MOOD_SLEEPY, MOOD_SAD, MOOD_SHUT };
 static struct { bool on, only; int32_t x, y, z, r; int yaw, pitch, broken, shut; } guest;            /* the Null, when a scene wants it */
-static struct { bool away; int act, step, idle, mood, moodt, wave, lean, squash, gold, big, blink, dim; int32_t lx, ly; } him;         /* how he is going; gold, big: what has been unlocked */
+static struct { bool away; int act, step, idle, mood, moodt, wave, lean, squash, gold, blink, dim; int32_t lx, ly; } him;         /* how he is going; gold, big: what has been unlocked */
 static void leg(const struct pose *b, int side, int swing, int bend, uint32_t shell, uint32_t trim)
 {
     struct pose h = pose_in(b, side * 40, -34, 0, 0, swing, 0);
@@ -565,9 +565,7 @@ static void draw_vector(int32_t x, int32_t y, int32_t z, int yaw, const struct w
     plated(0x4c5468, X_WHITE, 60), tube(&b, VV(0, 70, 0), VV(0, 96, 0), 26, 26, 0);
     plated(0x5c6880, X_PANEL, 70), brick(&b, 0, 20, -66, 44, 40, 20, 210, 200);
     for (int s = -1; s <= 1; s += 2) lit_up(blue, MAX(60, beat - him.dim)), brick(&b, s * 20, 22, -88, 8, 22, 4, 256, 256);
-    int hs = him.big ? 384 : 256;
     struct pose h = pose_in(&b, 0, 92, 0, hy, hp - pitch * (w->pound || w->jumps ? 0 : 3) / 4, hr - roll / 2);
-    h.size = h.size * hs / 256;
     fine = 10;
     plated(shell, X_PLATE, 80), globe(&h, 0, 92, -14, 112, 98, 98, -16384, 16384);
     plated(trim, X_WHITE, 60), egg(&h, 0, 94, -16, 24, 100, 101);

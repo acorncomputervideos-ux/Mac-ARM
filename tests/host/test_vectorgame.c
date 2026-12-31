@@ -1,7 +1,9 @@
 /* VECTOR: Beyond the Grid on a PC, screens and all: it is played from its
  * title to the last of its endings by the keys alone, with every screen drawn;
  * then anything at all is pressed. With a directory it writes pictures.
- *   test_vectorgame ART LEVELS DEMO [DIR]                                    */
+ *   test_vectorgame ART LEVELS DEMO [DIR | - RUNS]
+ * RUNS: how test_vector's own runs through the levels are called, less the
+ * number: they are done again here, bosses and all, seen and heard.          */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -75,11 +77,11 @@ int main(int c, char **v)
     const uint8_t *l = load(v[2], &n);
     CHECK(levels_open(l, n), "the levels");
     demo_data = load(v[3], &demo_len);
-    dir = c > 4 ? v[4] : 0;
-    prefs.magic = 1, prefs.big = 9;
+    dir = c > 4 && v[4][0] != '-' ? v[4] : 0;
+    prefs.magic = 1, prefs.gold = 9;
     game_first();
-    CHECK(prefs.magic == MAGIC && !prefs.big, "old settings are not believed");
-    run(120, 0), picture("logo"), reached(U_TITLE), run(200, 0), picture("title"), run(160, 0), picture("title2");
+    CHECK(prefs.magic == MAGIC && !prefs.gold, "old settings are not believed");
+    run(120, 0), picture("logo"), run(200, 0), picture("legal"), reached(U_TITLE), run(200, 0), picture("title"), run(160, 0), picture("title2");
     /* left alone, it plays by itself */
     reach(U_DEMO), run(400, 0), picture("demo");
     while (ui.steps * 4 + 40 < (int)demo_len && ui.screen == U_DEMO) run(1, 0);
@@ -133,10 +135,10 @@ int main(int c, char **v)
     for (int i = 0; i < (int)ARRAY_SIZE(faces); i++) run(60, 0), snprintf(name, sizeof name, "face%d", i), picture(name), press(K_R);
     press(K_BACK), reached(U_BONUS), press(K_D), press(K_OK), reached(U_TUNES);
     for (int i = 0; i < TUNES - 1; i++) press(K_OK), CHECK(tune == i + 1, "tune %d", i + 1), press(K_D);
-    picture("tunes"), press(K_BACK), reached(U_BONUS), press(K_D), press(K_OK), CHECK(prefs.big, "a very large head");
+    picture("tunes"), press(K_BACK), reached(U_BONUS);
     for (int i = 0; i < LEVELS; i++) me()->crys[i] = (uint16_t)crys_in(i + 1), me()->shards[i] = secret(i + 1) || bossy(i + 1) ? 0 : 7, me()->done[i] = 4;
     press(K_D), press(K_OK), CHECK(prefs.gold, "gold paint"), run(30, 0), picture("gold");
-    prefs.big = 0, ui.lv = 7, enter(U_LEVELS, 7), run(30, 0), press(K_DASH), CHECK(ui.trial, "against the clock"), reach(U_BRIEF), press(K_OK), reach(U_PLAY), run(200, 0), picture("trial");
+    ui.lv = 7, enter(U_LEVELS, 7), run(30, 0), press(K_DASH), CHECK(ui.trial, "against the clock"), reach(U_BRIEF), press(K_OK), reach(U_PLAY), run(200, 0), picture("trial");
     finish(3, 0), reach(U_DONE), run(200, 0), picture("trialdone"), CHECK(me()->medal[6] == 3, "a gold medal");
     CHECK(tunes == (1 << TUNES) - 2 + 1, "every tune is played somewhere (%x)", tunes);
     enter(U_MENU, 0), press(K_OK), press(K_SPIN), picture("slots2"), press(K_OK), CHECK(!prefs.s[0].used, "forgotten");
@@ -150,6 +152,37 @@ int main(int c, char **v)
             if (i % 5000 == 4999) ui.trial = 0, ui.lv = 1 + roll(20), ui.wipe = 0, enter(U_PLAY, 0);
             if (i % 61 == 0) game_draw();
             checks++;
+        }
+        const uint8_t *const own = demo_data;
+        const uint32_t ownlen = demo_len;
+        for (int lv = 1; lv <= LEVELS && c > 5; lv++) {
+            char f[300];
+            snprintf(f, sizeof f, "%s%d", v[5], lv);
+            uint32_t len;
+            struct in *t = (struct in *)load(f, &len);
+            uint8_t *d = malloc(demo_len = len / 3);
+            for (uint32_t k = 0; k < len / 12; k++) d[4 * k] = (uint8_t)(t[k].ang >> 8), d[4 * k + 1] = (uint8_t)t[k].ang, d[4 * k + 2] = (uint8_t)(t[k].go >> 3), d[4 * k + 3] = (uint8_t)(t[k].go << 5 | t[k].keys);
+            demo_data = d;
+            ui.wipe = 0, ui.lv = lv, ui.trial = 0, enter(U_DEMO, 0), world_start(&lvl, &wld, *(int *)(void *)(t + len / 12 - 1));
+            int far = 0;
+            for (uint32_t k = 0; k + 1 < len / 12 && ui.screen == U_DEMO && !wld.done; k++) {
+                game_step(0, 0), far++;
+                if (wld.cells < 4 && !wld.down) wld.cells = 4;  /* the run was done with nerves like these */
+                if (k % 37 == 0) game_draw();
+            }
+            CHECK(wld.done && !wld.falls, "level %d, again: done %d, %d falls, after %d of %d", lv, wld.done, wld.falls, far, (int)(len / 12));
+            free(d), free(t);
+        }
+        demo_data = own, demo_len = ownlen;
+        for (int lv = 1, k = 0; lv <= LEVELS; lv++) {           /* a record; and signs, in the wrong order */
+            ui.lv = lv, ui.trial = 0, enter(U_PLAY, 0), run(30, 0);
+            for (k = 0; k < lvl.nthing && lvl.thing[k].kind != T_SHARD; k++) { }
+            if (k < lvl.nthing) wld.x = lvl.thing[k].x, wld.y = lvl.thing[k].y - P, wld.z = lvl.thing[k].z, run(3, 0), CHECK(wld.shards, "level %d: a record", lv);
+            int last = -1;
+            for (k = 0; k < lvl.ndev; k++) if (lvl.dev[k].kind == D_GLYPH && (last < 0 || lvl.dev[k].arg > lvl.dev[last].arg)) last = k;
+            if (last < 0) continue;
+            enter(U_PLAY, 0), run(30, 0), wld.skills = 255, wld.x = lvl.dev[last].x, wld.y = lvl.dev[last].y, wld.z = lvl.dev[last].z, wld.pulse = 0;
+            run(2, K_PULSE), run(6, 0);
         }
         for (int i = 200; i < SND_LAST; i++) CHECK(heard[i], "sound %d is never heard", i);
     }

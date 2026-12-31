@@ -13,12 +13,12 @@
 enum { K_L = 1, K_R = 2, K_U = 4, K_D = 8, K_JUMP = 16, K_SPIN = 32, K_DASH = 64, K_POUND = 128, K_PULSE = 256, K_CL = 512, K_CR = 1024, K_PAUSE = 2048, K_BACK = 4096, K_OK = 8192 };
 enum { LEVELS = 20, SLOTS = 3, MAGIC = 0x56454331 };
 struct slot { uint8_t used, skills, ending, seen, done[LEVELS], shards[LEVELS], medal[LEVELS]; uint16_t crys[LEVELS]; uint32_t best[LEVELS], trial[LEVELS], played; };  /* done: 0, or a rank from 1 (C) to 4 (S) */
-static struct { uint32_t magic; uint8_t no_music, no_sound, big, gold, still, back, quiet, last; struct slot s[SLOTS]; } prefs;           /* still: the eye does not turn by itself; back: Q and E the other way; quiet: no hints */
+static struct { uint32_t magic; uint8_t no_music, no_sound, spare, gold, still, back, quiet, last; struct slot s[SLOTS]; } prefs;           /* still: the eye does not turn by itself; back: Q and E the other way; quiet: no hints */
 static bool dirty;                              /* there is something to keep */
 
 /* sounds and tunes, for whoever is listening */
 enum { SND_JUMP = 200, SND_DOUBLE, SND_LAND, SND_STEP, SND_SPIN, SND_DASH, SND_POUND, SND_PULSE, SND_CRYSTAL, SND_CELL, SND_SHARD, SND_SKILL, SND_CHECK, SND_EXIT, SND_HURT, SND_FALL, SND_SPRING, SND_BONK, SND_CLANG, SND_BREAK, SND_SWITCH,
-       SND_OPEN, SND_WRONG, SND_CRACK, SND_SPLASH, SND_SWIM, SND_SHOT, SND_ROAR, SND_BOSS, SND_BOOM, SND_GRAV, SND_TICK, SND_YES, SND_NO, SND_CHIRP, SND_SAD, SND_NULL, SND_COUNT, SND_RANK, SND_LAST };
+       SND_OPEN, SND_WRONG, SND_CRACK, SND_SPLASH, SND_SWIM, SND_SHOT, SND_ROAR, SND_BOSS, SND_BOOM, SND_GRAV, SND_TICK, SND_YES, SND_NO, SND_CHIRP, SND_SAD, SND_CHEER, SND_HUH, SND_OW, SND_WHEE, SND_GIGGLE, SND_NULL, SND_COUNT, SND_RANK, SND_LAST };
 enum { TUNE_NONE, TUNE_TITLE, TUNE_W1, TUNE_W2, TUNE_W3, TUNE_W4, TUNE_BOSS, TUNE_NULL, TUNE_END, TUNE_QUIET, TUNES };
 static void play_sound(int id);
 static void play_music(int id);
@@ -87,6 +87,7 @@ static bool everything(void)
 }
 
 /* ---- getting about ---- */
+enum { CARD = 190, PRINT = 330 };               /* how long the first two screens stay */
 static void enter(int screen, int arg);
 static void shot_start(void);
 static void go_to(int screen, int arg)
@@ -108,7 +109,7 @@ static void scene_load(int lv)
 {
     level_get(lv), world_start(&lvl, &wld, 0);
     him.away = false, him.act = him.dim = him.moodt = him.lean = him.squash = 0, him.lx = him.ly = 0, him.idle = 0;
-    him.big = prefs.big && bonus_open(), him.gold = prefs.gold && bonus_open();
+    him.gold = prefs.gold && bonus_open();
     guest.on = guest.only = false, cam.set = false, cam.shake = 0, ui.say_n = 0;
 }
 static void tune_for(int lv) { play_music(lv == 19 ? TUNE_NULL : bossy(lv) ? TUNE_BOSS : TUNE_W1 + (lv - 1) / 5); }
@@ -204,7 +205,7 @@ static void events(void)
     uint32_t e = w->events;
     V at = VV(w->x >> 4, w->y >> 4, w->z >> 4), mid = VV(at.x, at.y + 240, at.z);
     static const struct { uint32_t e; int s; } loud[] = {
-        { E_JUMP, SND_JUMP }, { E_DOUBLE, SND_DOUBLE }, { E_LAND, SND_LAND }, { E_CRYSTAL, SND_CRYSTAL }, { E_CELL, SND_CELL }, { E_SHARD, SND_SHARD }, { E_SKILL, SND_SKILL }, { E_CHECK, SND_CHECK }, { E_EXIT, SND_EXIT }, { E_HURT, SND_HURT }, { E_FALL, SND_FALL },
+        { E_JUMP, SND_JUMP }, { E_DOUBLE, SND_DOUBLE }, { E_SPRING | E_EXIT, SND_WHEE }, { E_HURT, SND_OW }, { E_SHARD | E_SKILL | E_OPEN, SND_CHEER }, { E_CHECK | E_CELL, SND_GIGGLE }, { E_FALL, SND_SAD }, { E_LAND, SND_LAND }, { E_CRYSTAL, SND_CRYSTAL }, { E_CELL, SND_CELL }, { E_SHARD, SND_SHARD }, { E_SKILL, SND_SKILL }, { E_CHECK, SND_CHECK }, { E_EXIT, SND_EXIT }, { E_HURT, SND_HURT }, { E_FALL, SND_FALL },
         { E_SPRING, SND_SPRING }, { E_SPIN, SND_SPIN }, { E_DASH, SND_DASH }, { E_STAMP, SND_POUND }, { E_PULSE, SND_PULSE }, { E_BONK, SND_BONK }, { E_BREAK, SND_BREAK }, { E_SWITCH, SND_SWITCH }, { E_OPEN, SND_OPEN }, { E_CRACK, SND_CRACK }, { E_SPLASH, SND_SPLASH },
         { E_SHOT, SND_SHOT }, { E_ROAR, SND_ROAR }, { E_BOSS, SND_BOSS }, { E_BOOM, SND_BOOM }, { E_WRONG, SND_WRONG }, { E_CLANG, SND_CLANG }, { E_GRAV, SND_GRAV }, { E_SWIM, SND_SWIM } };
     for (int i = 0; i < (int)ARRAY_SIZE(loud); i++) if (e & loud[i].e) play_sound(loud[i].s);
@@ -248,7 +249,8 @@ static void events(void)
     if (him.squash) him.squash--;
     if (him.moodt) him.moodt--;
     him.idle = w->ground && fast < 60 && !w->done ? him.idle + 1 : 0;
-    if (him.idle == 600) play_sound(SND_CHIRP), him.mood = MOOD_HAPPY, him.moodt = 130;
+    if (him.idle == 260) play_sound(SND_HUH), him.mood = MOOD_WIDE, him.moodt = 50;
+    if (him.idle == 600) play_sound(fl_rand(2) ? SND_CHIRP : SND_GIGGLE), him.mood = MOOD_HAPPY, him.moodt = 130;
     if (him.idle == 1500) him.mood = MOOD_SLEEPY, him.moodt = 600, play_sound(SND_SAD);
     if (him.blink) him.blink--;
     else him.blink = 110 + fl_rand(200);
@@ -380,7 +382,8 @@ static void story_step(int press)
         him.mood = t < 420 ? MOOD_SHUT : t < 500 ? MOOD_SLEEPY : t < 540 ? MOOD_WIDE : MOOD_HAPPY, him.moodt = 2;
         him.dim = t < 240 ? 256 : t < 246 ? 150 : t < 320 ? 256 : t < 330 ? 110 : t < 380 ? 256 : MAX(0, 256 - (t - 380) * 3);
         if (t == 240 || t == 320 || t == 380) play_sound(SND_SWITCH);
-        if (t == 510) him.act = ACT_LOOK, play_sound(SND_CHIRP);
+        if (t == 510) him.act = ACT_LOOK, play_sound(SND_HUH);
+        if (t == 560) play_sound(SND_GIGGLE);
     }
 }
 static void story_eye(void)                     /* where it is seen from */
@@ -442,12 +445,13 @@ static void game_step(int held, int press)
     if (me()->used && ui.screen == U_PLAY && !ui.paused && ui.ticks % 60 == 0) me()->played++;
     switch (ui.screen) {
     case U_LOGO:
-        if (ui.t == 40) play_sound(SND_CHIRP);
-        if (ui.t > 230 || ok || back) go_to(U_TITLE, 0);
+        if (ui.t == 30) play_sound(SND_RANK);
+        if (ui.t < CARD && (ok || back)) ui.t = CARD;
+        else if (ui.t >= CARD + PRINT || ok || back) go_to(U_TITLE, 0);
         break;
     case U_TITLE:
         him.idle = ui.t;
-        if (ui.t % 420 == 200) him.mood = ui.t / 420 % 2 ? MOOD_HAPPY : MOOD_WIDE, him.moodt = 80, play_sound(SND_CHIRP);
+        if (ui.t % 420 == 200) him.mood = ui.t / 420 % 2 ? MOOD_HAPPY : MOOD_WIDE, him.moodt = 80, play_sound(ui.t / 420 % 2 ? SND_GIGGLE : SND_HUH);
         him.lx = fsin(ui.t * 90) >> 2;
         if (ok) play_sound(SND_YES), enter(U_MENU, 0);
         else if (ui.t > 1500 && demo_len) ui.lv = 1, ui.trial = 0, go_to(U_DEMO, 0);
@@ -549,6 +553,7 @@ static void game_step(int held, int press)
         wld.time++, cam_step(&lvl, &wld, 0, true), bits_step();
         if (ui.t < 120 && ui.t % 3 == 0 && ui.t > 16 && !ui.trial) play_sound(SND_COUNT);
         if (ui.t == 150) play_sound(SND_RANK);
+        if (ui.t == 185) play_sound(ui.rank > 2 || ui.trial ? SND_CHEER : SND_CHIRP);
         if (ui.t == 230 && ui.got) play_sound(SND_SKILL);
         if (ok && ui.t < 150) ui.t = 150;
         else if (ok && ui.t > 165) after_level();
@@ -578,15 +583,14 @@ static void game_step(int held, int press)
         break;
     case U_BONUS:
         him.idle = ui.t;
-        choose(press, 4);
+        choose(press, 3);
         if (back) enter(U_MENU, 2);
         if (ok && !bonus_open()) play_sound(SND_NO);
         else if (ok) {
             play_sound(SND_YES);
             if (ui.sel == 0) go_to(U_FACES, 0);
             if (ui.sel == 1) go_to(U_TUNES, 0);
-            if (ui.sel == 2) prefs.big = !prefs.big, him.big = prefs.big, dirty = true;
-            if (ui.sel == 3) { if (everything()) prefs.gold = !prefs.gold, him.gold = prefs.gold, dirty = true; else play_sound(SND_NO); }
+            if (ui.sel == 2) { if (everything()) prefs.gold = !prefs.gold, him.gold = prefs.gold, dirty = true; else play_sound(SND_NO); }
         }
         break;
     case U_FACES: {
@@ -617,30 +621,41 @@ static void game_step(int held, int press)
 }
 
 /* ---- the edges of the screen ---- */
-static void frame(int x, int y, int w, int h, int dark)         /* where words go: dark glass, with a blue edge that doesn't quite meet */
+static void frame(int x, int y, int w, int h, int dark)         /* where words go: a plain dark plate with a fine line round it */
 {
-    box(x, y, w, h, 0x081024, dark);
-    box(x + 6, y, w - 12, 1, 0x48b8f0, 200), box(x + 6, y + h - 1, w - 12, 1, 0x48b8f0, 200), box(x, y + 6, 1, h - 12, 0x48b8f0, 200), box(x + w - 1, y + 6, 1, h - 12, 0x48b8f0, 200);
-    for (int k = 0; k < 6; k++) dot(x + k, y + 5 - k, 0xb0f0ff), dot(x + w - 1 - k, y + 5 - k, 0xb0f0ff), dot(x + k, y + h - 6 + k, 0xb0f0ff), dot(x + w - 1 - k, y + h - 6 + k, 0xb0f0ff);
+    box(x, y, w, h, 0x060810, dark);
+    box(x, y, w, 1, 0xb8c0cc, 150), box(x, y + h - 1, w, 1, 0x505866, 150), box(x, y + 1, 1, h - 2, 0xb8c0cc, 150), box(x + w - 1, y + 1, 1, h - 2, 0x505866, 150);
 }
-static void big_words(int x, int y, const char *s, uint32_t top, uint32_t low, int z)   /* the same letters, larger, and cut from something that shines */
+enum { YELLOW = 0xffcc18, ORANGE = 0xe25414, CREAM = 0xfafaf4, GREY = 0xa4acb8 };
+/* large letters: their dots say how much of each is covered */
+static void ink_in(int i, int x, int y, uint32_t c, int much)
 {
-    for (int pass = 0; pass < 2; pass++) {
-        int at = x;
+    struct pic p = pic_of(i);
+    for (int j = MAX(0, clip_y0 - y); j < p.h && y + j < clip_y1; j++)
+        for (int k = MAX(0, clip_x0 - x); k < p.w && x + k < clip_x1; k++) {
+            int v = p.px[j * p.w + k];
+            if (v) v = (int)(sm32(p.pal + 4 * v) & 255) + 1, scr[y + j][x + k] = mixed(scr[y + j][x + k], c, v * much >> 8);
+        }
+}
+static int big_wide(const char *s) { int w = 0; for (; *s; s++) if (*s >= 32 && *s < 127) w += pic_of(P_BIG + *s - 32).w - 8; return w; }
+static void big_words(int x, int y, const char *s, uint32_t c)
+{
+    for (int pass = 0; pass < 6; pass++) {
+        static const int8_t dx[6] = { -1, 1, 0, 0, 2, 0 }, dy[6] = { 0, 0, -1, 1, 2, 0 };
+        int at = x - 4;
         for (const char *q = s; *q; q++) {
             if (*q < 32 || *q > 126) continue;
-            struct pic p = pic_of(P_FONT + *q - 32);
-            for (int j = 0; j < p.h; j++)
-                for (int i = 0; i < p.w; i++) {
-                    if (!p.px[j * p.w + i]) continue;
-                    if (!pass) box(at + i * z - 1, y + j * z - 1, z + 3, z + 3, 0x081024, 256);
-                    else for (int k = 0; k < z; k++) box(at + i * z, y + j * z + k, z, 1, mixed(top, low, MIN(256, (j * z + k) * 256 / MAX(1, p.h * z - 1))), 256);
-                }
-            at += p.w * z;
+            ink_in(P_BIG + *q - 32, at + dx[pass], y + dy[pass], pass == 5 ? c : 0x0a1022, 256);
+            at += pic_of(P_BIG + *q - 32).w - 8;
         }
     }
 }
-static void big_mid(int x, int y, const char *s, uint32_t top, uint32_t low, int z) { big_words(x - words_wide(s) * z / 2, y, s, top, low, z); }
+static void big_mid(int x, int y, const char *s, uint32_t c) { big_words(x - big_wide(s) / 2, y, s, c); }
+static void small_words(int x, int y, const char *s, uint32_t c)        /* the small print: no edge to it */
+{
+    for (; *s; s++) if (*s >= 32 && *s < 127) blit(P_FONT + *s - 32, x, y, false, c, 256), x += pic_of(P_FONT + *s - 32).w;
+}
+static void small_mid(int x, int y, const char *s, uint32_t c) { small_words(x - words_wide(s) / 2, y, s, c); }
 static char *put_words(char *t, const char *s) { while (*s) *t++ = *s++; *t = 0; return t; }
 static char *put_number(char *t, int v) { return t + number(t, MAX(0, v)); }
 static char *put_time(char *t, uint32_t steps)
@@ -672,14 +687,11 @@ static void typed(int x, int y, int w, const char *s, uint32_t c, int n, bool mi
         while (*s == ' ') s++;
     }
 }
-static void menu_line(int x, int y, int w, const char *s, bool on, uint32_t c)
+static void list_line(int x, int y, int w, const char *s, bool on, uint32_t c)
 {
-    if (on) {
-        int q = 120 + (fsin((int)ui.ticks * 900) >> 8);
-        box(x, y - 2, w, 15, 0x2880d0, q), box(x, y - 2, 2, 15, 0xb0f4ff, 256);
-        blit(P_FACE, x - 24, y - 4, false, 0, 0);
-    }
-    write_at(x + 8, y, s, on ? 0xffffff : c);
+    (void)w;
+    if (on) for (int k = 0; k < 4; k++) box(x - 5 + k, y + 3 + k, 1, 7 - 2 * k, YELLOW, 256);
+    write_at(x + 4, y, s, on ? YELLOW : c);
 }
 static void it_says(const char *s, int y, int n, int look)
 {
@@ -689,16 +701,13 @@ static void it_says(const char *s, int y, int n, int look)
 }
 static void ranks(int x, int y, int r, int z)
 {
-    static const char *const s[5] = { "-", "C", "B", "A", "S" };
-    static const uint8_t ess[9] = { 62, 99, 96, 112, 62, 7, 3, 99, 62 };       /* the letters' own S looks like a six when it is big */
-    static const uint32_t c[5][2] = { { 0x506080, 0x506080 }, { 0xe0b080, 0x905030 }, { 0xf0f4ff, 0x7888a8 }, { 0xfff0a0, 0xe09820 }, { 0xf0ffff, 0x30b0f0 } };
-    if (r != 4 || z < 2) { big_mid(x, y, s[r], c[r][0], c[r][1], z); return; }
-    for (int pass = 0; pass < 2; pass++)
-        for (int j = 0; j < 9; j++)
-            for (int i = 0; i < 7; i++) if (ess[j] >> (6 - i) & 1) {
-                if (!pass) box(x + (2 * i - 7) * z / 2 - 1, y + j * z - 1, z + 3, z + 3, 0x081024, 256);
-                else box(x + (2 * i - 7) * z / 2, y + j * z, z, z, mixed(c[4][0], c[4][1], j * 32), 256);
-            }
+    static const char *const t[5] = { "-", "C", "B", "A", "S" };
+    static const uint32_t c[5] = { GREY, 0xd08850, 0xd0d8e4, YELLOW, 0x58d0ff };
+    static const int8_t of[5] = { 0, 1, 2, 3, 4 };
+    if (z < 2) { write_mid(x, y, t[r], c[r]); return; }
+    x -= pic_of(P_RANK + of[r]).w / 2;
+    for (int k = 0; k < 4; k++) ink_in(P_RANK + of[r], x + (k & 1 ? 3 : -1), y + (k & 2 ? 3 : -1), 0x0a1022, 256);
+    ink_in(P_RANK + of[r], x, y, c[r], 256);
 }
 static void hud(void)
 {
@@ -718,7 +727,7 @@ static void hud(void)
         }
     if (ui.trial) {
         put_time(t, (uint32_t)ui.steps);
-        big_mid(SW / 2, 8, t, ui.steps <= lvl.par * 5 / 4 ? 0xfff0a0 : 0xffffff, ui.steps <= lvl.par * 5 / 4 ? 0xe09820 : 0x80b0e0, 2);
+        big_mid(SW / 2, 8, t, ui.steps <= lvl.par * 5 / 4 ? YELLOW : CREAM);
     }
     if (lvl.boss >= 0 && ui.bossbar > 2) {
         static const char *const n[4] = { "THE HARVESTER", "THE FOREMAN", "THE WARDEN", "THE NULL" };
@@ -732,8 +741,8 @@ static void hud(void)
     } else if (ui.say_n) it_says(ui.line, SH - 56, ui.say / 2, ui.say / 80 % 3);
     if (ui.gott && !w->done) {
         int y = 40 - MAX(0, ui.gott > 100 ? 0 : 20 - ui.gott) * 3;
-        if (ui.got == 1) big_mid(SW / 2, y, "NEXUS RECORD", 0xfff0ff, 0xf060c8, 2);
-        if (ui.got == 2) big_mid(SW / 2, y, "BEACON LIT", 0xf0ffff, 0x40c8f0, 2);
+        if (ui.got == 1) big_mid(SW / 2, y, "NEXUS RECORD", 0xff90d8);
+        if (ui.got == 2) big_mid(SW / 2, y, "BEACON LIT", 0x70d8ff);
     }
     if (ui.t < 150 && ui.screen == U_PLAY && !ui.trial) {
         int a = ui.t < 130 ? 0 : (ui.t - 130) * 6;
@@ -746,8 +755,8 @@ static void lids(int t)                         /* one eye shuts, and opens some
     int shut = t <= LIDS ? t : 2 * LIDS - t, h = (SH / 2 + 24) * shut / LIDS;
     for (int x = 0; x < SW; x++) {
         int d = ABS(x - SW / 2), bend = d * d / 700 * (LIDS - shut) / LIDS, y0 = MIN(SH / 2, MAX(0, h - 24 + bend)), y1 = MAX(SH / 2, SH - MAX(0, h - 24 + bend));
-        for (int y = 0; y < y0; y++) scr[y][x] = y > y0 - 3 ? 0x48b8f0 : 0x060a18;
-        for (int y = y1; y < SH; y++) scr[y][x] = y < y1 + 3 ? 0x48b8f0 : 0x060a18;
+        for (int y = 0; y < y0; y++) scr[y][x] = y > y0 - 3 ? ORANGE : 0x000000;
+        for (int y = y1; y < SH; y++) scr[y][x] = y < y1 + 3 ? ORANGE : 0x000000;
     }
 }
 static void title_eye(void)
@@ -755,13 +764,9 @@ static void title_eye(void)
     V m = VV(wld.x >> 4, wld.y >> 4, wld.z >> 4);
     wld.yaw = 32768;
     int a = (fsin((int)wld.time * 40) >> 3) - 2400;
-    look_from(VV(m.x - (fcos(a) * 300 >> 14), m.y, m.z), a, 1180, 330, 250);
+    look_from(VV(m.x - (fcos(a) * 380 >> 14), m.y, m.z), a, 1500, 330, 480);
 }
-static void badge(int x, int y)                 /* whose it is, small */
-{
-    static const uint32_t c[3] = { 0x60b050, 0xf0b030, 0xe05038 };
-    for (int i = 0; i < 9; i++) box(x + i % 3 * 4, y + i / 3 * 4, 3, 3, i == 4 ? 0xffffff : mixed(c[i / 3], 0x3080e0, i % 3 * 90), 256);
-}
+static const char owner[] = "~ 2026 Indigo Computers. All rights reserved.";
 static void game_draw(void)
 {
     char t[90], *e;
@@ -769,7 +774,7 @@ static void game_draw(void)
     struct slot *s = me();
     int mood_lv = ui.lv;
     switch (ui.screen) {                        /* what is behind it */
-    case U_LOGO: box(0, 0, SW, SH, 0x060a18, 256); break;
+    case U_LOGO: box(0, 0, SW, SH, 0x000000, 256); break;
     case U_TITLE: case U_MENU: case U_SLOTS: case U_BONUS: case U_OPTIONS: title_eye(), scene_draw(&lvl, &wld, 1); break;
     case U_MAP: orbit(30), scene_draw(&lvl, &wld, ui.world * 5 + 1); if (!world_open(ui.world)) box(0, 0, SW, SH, 0x080c1c, 170); break;
     case U_LEVELS: orbit(24), scene_draw(&lvl, &wld, level_open(ui.lv) ? ui.lv : ui.world * 5 + 1); box(0, 0, SW, SH, 0x080c1c, 60); break;
@@ -798,69 +803,65 @@ static void game_draw(void)
     default: scene_draw(&lvl, &wld, mood_lv); break;
     }
     switch (ui.screen) {
-    case U_LOGO: {
-        int a = MIN(256, ui.t * 6), n = ui.t / 6;
-        for (int i = 0; i < 9 && i < n; i++) {
-            static const uint32_t c[3] = { 0x60b050, 0xf0b030, 0xe05038 };
-            box(SW / 2 - 25 + i % 3 * 18, 70 + i / 3 * 18, 15, 15, i == 4 ? 0xffffff : mixed(c[i / 3], 0x3080e0, i % 3 * 90), a);
+    case U_LOGO: {                              /* whose it is; then the small print */
+        int k = ui.t < CARD ? ui.t : ui.t - CARD, len = ui.t < CARD ? CARD : PRINT, dim = MAX(0, 256 - MIN(k, len - k) * 12);
+        if (ui.t < CARD) {
+            box(0, 0, SW, SH, 0xffffff, 256), blit(P_MAKER, (SW - pic_of(P_MAKER).w) / 2, 76, false, 0, 0);
+        } else {
+            small_mid(SW / 2, 44, "VECTOR`: Beyond the Grid", CREAM), small_mid(SW / 2, 60, owner, CREAM);
+            static const char *const law[2] = { "VECTOR, the Null, and all other characters, names, places and music in this game are the property of Indigo Computers. Unauthorised copying, hiring, lending, broadcasting or public performance is prohibited.",
+                                                "All characters are fictitious. Any resemblance to actual robots, working or otherwise, is purely coincidental." };
+            paragraph(37, 88, 310, law[0], GREY, true, true), paragraph(37, 148, 310, law[1], GREY, true, true);
+            small_mid(SW / 2, 192, "A Ninefold OS original game.  Version 1.0", GREY);
         }
-        if (ui.t > 60) write_mid(SW / 2, 142, "A Ninefold OS Original Game", 0xe8f4ff);
-        if (ui.t > 90) write_mid(SW / 2, 162, "(c) 2026 Indigo Computers", 0x7888a8);
+        if (dim) box(0, 0, SW, SH, 0x000000, dim);
         break;
     }
     case U_TITLE: case U_MENU: case U_SLOTS: case U_BONUS: case U_OPTIONS: {
         bool first = ui.screen == U_TITLE;
-        int y = first ? 26 - MAX(0, 40 - ui.t) * 2 : 8;
-        blit(P_LOGO, first ? 14 : SW / 2 - 134, y, false, 0, 0);
-        int sweep = (int)(ui.ticks * 4 % 900);  /* a gleam goes over it */
-        struct pic p = pic_of(P_LOGO);
-        for (int j = 0; j < p.h; j++) {
-            int i = sweep - j;
-            for (int k = 0; k < 9; k++) if (i + k >= 0 && i + k < p.w && p.px[j * p.w + i + k] && y + j >= 0) { uint32_t *q = &scr[y + j][(first ? 14 : SW / 2 - 134) + i + k]; *q = added(*q, 0xffffff, 110 - ABS(k - 4) * 22); }
-        }
+        int x = (SW - pic_of(P_LOGO).w) / 2, y = first ? 12 - MAX(0, 26 - ui.t) * 4 : 12;
+        blit(P_LOGO, x, y, false, 0, 0), write_at(x + pic_of(P_LOGO).w - 2, y + 4, "`", CREAM);
+        box(0, SH - 17, SW, 17, 0x000000, 120), small_mid(SW / 2, SH - 15, owner, CREAM);
         if (first) {
-            big_words(48, y + 66, "BEYOND THE GRID", 0xffffff, 0x60c0f0, 1);
-            if (ui.t / 32 & 1) write_at(74, 168, "PRESS SPACE", 0xffffff);
-            badge(14, 219), write_at(32, 220, "A Ninefold OS Original Game", 0xe8f4ff);
+            if (ui.t / 32 & 1) big_words(50, 146, "PRESS SPACE", CREAM);
             break;
         }
-        frame(66, 82, 252, 134, 170);
+        enum { MX = 58, MY = 114 };
+        frame(40, 106, ui.screen == U_SLOTS ? 240 : ui.screen == U_BONUS ? 240 : 172, 110, 150);
         if (ui.screen == U_MENU) {
-            static const char *const m[5] = { "Play", "The Nexus Records", "Bonus", "Options", "Credits" };
-            for (int i = 0; i < 5; i++) menu_line(104, 94 + i * 23, 190, m[i], ui.sel == i, 0xa8c8e0);
+            static const char *const m[5] = { "NEW GAME / CONTINUE", "THE NEXUS RECORDS", "BONUS", "OPTIONS", "CREDITS" };
+            for (int i = 0; i < 5; i++) list_line(MX, MY + i * 19, 190, m[i], ui.sel == i, CREAM);
         } else if (ui.screen == U_SLOTS) {
             for (int i = 0; i < SLOTS; i++) {
                 struct slot *q = &prefs.s[i];
                 int keep = ui.slot, n, m, d = 0;
                 ui.slot = i, n = crys_all(), m = shards_all(), ui.slot = keep;
                 for (int k = 0; k < LEVELS; k++) d += q->done[k] != 0;
-                e = put_words(t, "Unit "), e = put_number(e, i + 1);
-                if (!q->used) put_words(e, "    not switched on yet");
-                menu_line(100, 92 + i * 34, 208, t, ui.sel == i, 0xa8c8e0);
+                e = put_words(t, "GAME "), e = put_number(e, i + 1), put_words(e, q->used ? q->ending & 4 ? "   Complete" : "" : "   Empty");
+                list_line(MX, MY - 4 + i * 28, 208, t, ui.sel == i, CREAM);
                 if (!q->used) continue;
-                e = put_number(t, d), e = put_words(e, " of 20 levels   "), e = put_number(e, n), e = put_words(e, " crystals   "), e = put_number(e, m), put_words(e, "/36");
-                write_at(108, 106 + i * 34, t, 0x78a0c0);
-                if (q->ending & 4) blit(P_SHARD, 292, 90 + i * 34, false, 0, 0);
+                e = put_number(t, d), e = put_words(e, "/20 levels   "), e = put_number(e, n), e = put_words(e, " crystals   "), e = put_number(e, m), put_words(e, "/36 records");
+                write_at(MX + 4, MY + 9 + i * 28, t, 0xc8d0dc);
             }
-            write_mid(SW / 2, 198, ui.pick ? "Forget it all?  Space: yes" : "Space: begin   X: forget it", ui.pick ? 0xffa0a0 : 0x88b0d0);
+            write_at(MX + 4, 200, ui.pick ? "Erase this game?  Space: yes   Esc: no" : "Space: select   X: erase   Esc: back", ui.pick ? 0xffa088 : GREY);
         } else if (ui.screen == U_BONUS) {
-            const char *const m[4] = { "Who's Who", "Listening Post", prefs.big ? "Very Large Head: on" : "Very Large Head: off", prefs.gold ? "Gold Paint: on" : "Gold Paint: off" };
-            for (int i = 0; i < 4; i++) menu_line(104, 94 + i * 23, 190, m[i], ui.sel == i, bonus_open() && (i < 3 || everything()) ? 0xa8c8e0 : 0x506888);
-            write_mid(SW / 2, 192, !bonus_open() ? "Finish the story to open all this." : ui.sel == 3 && !everything() ? "Every crystal, every record, every level." : "Well earned.", 0x88b0d0);
+            const char *const m[3] = { "WHO'S WHO", "SOUND TEST", prefs.gold ? "GOLD PAINT: ON" : "GOLD PAINT: OFF" };
+            for (int i = 0; i < 3; i++) list_line(MX, MY + i * 21, 190, m[i], ui.sel == i, bonus_open() && (i < 2 || everything()) ? CREAM : 0x8890a0);
+            write_at(MX + 4, 188, !bonus_open() ? "Finish the game to open these." : ui.sel == 2 && !everything() ? "Needs every crystal, record and level." : "Esc: back", GREY);
         } else {
-            const char *const m[6] = { prefs.no_music ? "Music: off" : "Music: on", prefs.no_sound ? "Sounds: off" : "Sounds: on", prefs.quiet ? "Hints: off" : "Hints: on", prefs.still ? "The view turns: when told" : "The view turns: by itself", prefs.back ? "Q and E: the other way round" : "Q and E: as usual", "Back" };
-            for (int i = 0; i < 6; i++) menu_line(104, 90 + i * 20, 200, m[i], ui.sel == i, 0xa8c8e0);
+            const char *const m[6] = { prefs.no_music ? "MUSIC: OFF" : "MUSIC: ON", prefs.no_sound ? "SOUND: OFF" : "SOUND: ON", prefs.quiet ? "HINTS: OFF" : "HINTS: ON", prefs.still ? "CAMERA: MANUAL" : "CAMERA: AUTOMATIC", prefs.back ? "Q AND E: REVERSED" : "Q AND E: NORMAL", "BACK" };
+            for (int i = 0; i < 6; i++) list_line(MX, MY - 4 + i * 16, 200, m[i], ui.sel == i, CREAM);
         }
         break;
     }
     case U_MAP: {
         bool open = world_open(ui.world);
         e = put_words(t, "WORLD 0"), put_number(e, ui.world + 1);
-        write_mid(SW / 2, 22, t, 0x98d0f0);
-        big_mid(SW / 2, 36, open ? world_name[ui.world] : "NOT YET", 0xffffff, 0x60c0f0, 2);
+        write_mid(SW / 2, 22, t, GREY);
+        big_mid(SW / 2, 36, open ? world_name[ui.world] : "NOT YET", CREAM);
         write_mid(SW / 2, 68, open ? world_line[ui.world] : "Something is still in the way.", 0xe8f4ff);
-        if (ui.world) big_words(10 + (int)(ui.ticks / 20 & 1), 104, "<", 0xffffff, 0x60c0f0, 3);
-        if (ui.world < 3) big_words(SW - 34 - (int)(ui.ticks / 20 & 1), 104, ">", 0xffffff, 0x60c0f0, 3);
+        if (ui.world) big_words(10 + (int)(ui.ticks / 20 & 1), 104, "<", CREAM);
+        if (ui.world < 3) big_words(SW - 34 - (int)(ui.ticks / 20 & 1), 104, ">", CREAM);
         if (open) {
             int c = 0, of = 0, d = 0;
             for (int i = 1; i <= 5; i++) c += s->crys[ui.world * 5 + i - 1], of += crys_in(ui.world * 5 + i), d += s->done[ui.world * 5 + i - 1] != 0;
@@ -868,21 +869,21 @@ static void game_draw(void)
             blit(P_CRYSTAL, 76, 184, false, 0, 0), e = put_number(t, c), *e++ = '/', put_number(e, of), write_at(94, 186, t, 0xffffff);
             blit(P_SHARD, 176, 184, false, 0, 0), e = put_number(t, shards_in(ui.world)), put_words(e, "/9"), write_at(196, 186, t, 0xffffff);
             e = put_number(t, d), put_words(e, "/5 levels"), write_at(250, 186, t, 0xffffff);
-            write_mid(SW / 2, 204, "Space: go   Arrows: look   Esc: back", 0x88b0d0);
+            write_mid(SW / 2, 204, "Space: go   Arrows: look   Esc: back", GREY);
         }
         break;
     }
     case U_LEVELS: {
-        big_words(16, 10, world_name[ui.world], 0xffffff, 0x60c0f0, 2);
+        big_words(16, 10, world_name[ui.world], CREAM);
         e = put_number(t, crys_all()), put_words(e, " crystals"), write_at(SW - 14 - words_wide(t), 16, t, 0xc0ecff);
         frame(30, 42, 338, 134, 160);
         for (int i = 0; i < 5; i++) {
             int lv = ui.world * 5 + 1 + i, y = 52 + i * 24;
             bool open = level_open(lv), sel = ui.sel == i;
-            menu_line(56, y, 304, open ? words_of(lv, 0) : secret(lv) ? "? ? ?" : "- - -", sel, open ? 0xc8e4f8 : 0x506888);
+            list_line(56, y, 304, open ? words_of(lv, 0) : secret(lv) ? "? ? ?" : "- - -", sel, open ? 0xc8e4f8 : 0x707888);
             if (!open) continue;
             if (s->done[lv - 1]) {
-                e = put_number(t, s->crys[lv - 1]), *e++ = '/', put_number(e, crys_in(lv)), write_at(256 - words_wide(t), y, t, s->crys[lv - 1] == crys_in(lv) ? 0x80f0ff : 0xa8c8e0);
+                e = put_number(t, s->crys[lv - 1]), *e++ = '/', put_number(e, crys_in(lv)), write_at(256 - words_wide(t), y, t, s->crys[lv - 1] == crys_in(lv) ? 0x80f0ff : CREAM);
                 ranks(344, y - 1, s->done[lv - 1], 1);
                 if (s->medal[lv - 1]) { static const uint32_t c[4] = { 0, 0xd08850, 0xd0d8e8, 0xffd840 }; box(322, y + 1, 9, 9, 0x081024, 256), box(323, y + 2, 7, 7, c[s->medal[lv - 1]], 256), box(325, y + 3, 2, 2, 0xffffff, 200); }
             }
@@ -895,13 +896,13 @@ static void game_draw(void)
             if (s->trial[lv - 1]) e = put_words(e, "    Time trial "), put_time(e, s->trial[lv - 1]);
             write_mid(SW / 2, 186, t, 0xe8f4ff);
         } else write_mid(SW / 2, 186, "New", 0xfff0a0);
-        write_mid(SW / 2, 208, level_open(lv) && s->done[lv - 1] ? "Space: go   C: against the clock   Esc: back" : "Space: go   Esc: back", 0x88b0d0);
+        write_mid(SW / 2, 208, level_open(lv) && s->done[lv - 1] ? "Space: go   C: against the clock   Esc: back" : "Space: go   Esc: back", GREY);
         break;
     }
     case U_BRIEF:
         e = put_words(t, world_name[(ui.lv - 1) / 5]), e = put_words(e, secret(ui.lv) ? "   secret" : "   "), secret(ui.lv) ? (void)0 : (void)put_number(e, (ui.lv - 1) % 5 + 1);
-        write_mid(SW / 2, 62, t, 0x98d0f0);
-        big_mid(SW / 2, 76, words_of(ui.lv, 0), 0xffffff, 0x60c0f0, words_wide(words_of(ui.lv, 0)) > 180 ? 1 : 2);
+        write_mid(SW / 2, 62, t, GREY);
+        big_mid(SW / 2, 76, words_of(ui.lv, 0), CREAM);
         if (ui.trial) { e = put_words(t, "Against the clock.  Gold: "), put_time(e, (uint32_t)(lvl.par * 5 / 4)), write_mid(SW / 2, 112, t, 0xfff0a0); }
         it_says(words_of(ui.lv, 1), 160, ui.letters, ui.t / 90 % 3);
         break;
@@ -913,21 +914,21 @@ static void game_draw(void)
         hud();
         if (ui.paused == 2) {
             uint32_t c = skill_paint[ui.pick];
-            big_mid(SW / 2, 34, skill_name[ui.pick], 0xffffff, c, 2);
+            big_mid(SW / 2, 34, skill_name[ui.pick], c);
             frame(40, 164, 304, 58, 180), paragraph(54, 172, 276, skill_line[ui.pick], 0xe8f4ff, true, true);
-            if (ui.t > 150 && ui.t / 24 & 1) write_mid(SW / 2, 206, "Space", 0x88b0d0);
+            if (ui.t > 150 && ui.t / 24 & 1) write_mid(SW / 2, 206, "Space", GREY);
         } else if (ui.paused) {
             const char *const m[4] = { "Carry on", "Start again", prefs.quiet ? "Hints: off" : "Hints: on", "Leave" };
             box(0, 0, SW, SH, 0x080c1c, 110), frame(96, 48, 192, 146, 190);
-            big_mid(SW / 2, 58, "PAUSED", 0xffffff, 0x60c0f0, 2);
-            for (int i = 0; i < 4; i++) menu_line(134, 92 + i * 20, 136, m[i], ui.sel == i, 0xa8c8e0);
-            write_mid(SW / 2, 176, "He doesn't mind waiting.", 0x88b0d0);
+            big_mid(SW / 2, 58, "PAUSED", CREAM);
+            for (int i = 0; i < 4; i++) list_line(134, 92 + i * 20, 136, m[i], ui.sel == i, CREAM);
+            write_mid(SW / 2, 176, "VECTOR doesn't mind waiting.", GREY);
         }
         break;
     case U_DONE: {
         frame(166, 26, 206, 186, 170);
-        write_mid(269, 34, words_of(ui.lv, 0), 0x98d0f0);
-        big_mid(269, 46, ui.trial ? "FINISHED" : "RESTORED", 0xffffff, 0x60c0f0, 2);
+        write_mid(269, 34, words_of(ui.lv, 0), GREY);
+        big_mid(269, 46, ui.trial ? "FINISHED" : "RESTORED", CREAM);
         int q = MIN(ui.t, 120);
         if (!ui.trial) {
             blit(P_CRYSTAL, 184, 78, false, 0, 0), write_at(204, 80, "Crystals", 0xc0dcf0);
@@ -942,7 +943,7 @@ static void game_draw(void)
         if (ui.t > 150) {
             int z = ui.t < 158 ? 6 - (ui.t - 150) / 3 : 4;
             if (!ui.trial) ranks(196, 154, ui.rank, z);
-            else { static const char *const m[4] = { "Try again?", "Bronze", "Silver", "Gold" }; static const uint32_t c[4] = { 0x8898b0, 0xd08850, 0xd0d8e8, 0xffd840 }; big_mid(269, 158, m[ui.medal], 0xffffff, c[ui.medal], 2); }
+            else { static const char *const m[4] = { "Try again?", "Bronze", "Silver", "Gold" }; static const uint32_t c[4] = { 0x8898b0, 0xd08850, 0xd0d8e8, 0xffd840 }; big_mid(269, 158, m[ui.medal], c[ui.medal]); }
             if (!ui.trial && ui.got && ui.t > 230) {
                 static const char *const m[4] = { "A fifth cell!", "A crystal magnet!", "A sixth cell!", "A wider spin!" };
                 int k = ui.got & A_CELL5 ? 0 : ui.got & A_MAGNET ? 1 : ui.got & A_CELL6 ? 2 : 3;
@@ -952,7 +953,7 @@ static void game_draw(void)
                 static const char *const m[5] = { "", "Got there.", "Very tidy.", "Splendid.", "Perfectly restored." };
                 write_at(224, 170, m[ui.rank], 0xe8f4ff);
             }
-            write_mid(269, 197, "Space: on   X: again", 0x88b0d0);
+            write_mid(269, 197, "Space: on   X: again", GREY);
         }
         break;
     }
@@ -961,7 +962,7 @@ static void game_draw(void)
         box(0, 0, SW, 22, 0x000000, 256), box(0, SH - 22, SW, 22, 0x000000, 256);
         if (ui.screen == U_CHOOSE) {
             frame(52, 104, 280, 108, 190), write_mid(SW / 2, 32, "What should VECTOR do?", 0xffffff);
-            for (int i = 0; i < 3; i++) menu_line(92, 114 + i * 22, 226, choice_name[i], ui.sel == i, 0xa8c8e0);
+            for (int i = 0; i < 3; i++) list_line(92, 114 + i * 22, 226, choice_name[i], ui.sel == i, CREAM);
             write_mid(SW / 2, 188, choice_line[ui.sel], 0xfff0c0);
             break;
         }
@@ -976,41 +977,65 @@ static void game_draw(void)
         break;
     }
     case U_ENDING:
-        write_mid(SW / 2, 84, "THE END", 0x7888a8), big_mid(SW / 2, 102, end_name[ui.ending & 3], 0xffffff, 0x60c0f0, 2);
-        if (ui.t > 90) { e = put_number(t, bits_in(me()->ending)), put_words(e, " of 3 endings found"), write_mid(SW / 2, 146, t, 0x98d0f0); }
+        write_mid(SW / 2, 84, "THE END", 0x7888a8), big_mid(SW / 2, 102, end_name[ui.ending & 3], CREAM);
+        if (ui.t > 90) { e = put_number(t, bits_in(me()->ending)), put_words(e, " of 3 endings found"), write_mid(SW / 2, 146, t, GREY); }
         break;
     case U_CREDITS:
         for (int i = 0; credits[i]; i++) {
             int y = SH + i * 17 - ui.t * 2 / 5;
             if (y < -30 || y > SH) continue;
-            if (credits[i][0] == '*') big_mid(SW / 2, y - 6, credits[i] + 1, 0xffffff, 0x60c0f0, 2);
+            if (credits[i][0] == '*') big_mid(SW / 2, y - 6, credits[i] + 1, CREAM);
             else write_mid(SW / 2, y, credits[i], 0xe8f4ff);
         }
         break;
     case U_LIBRARY: {
-        big_words(16, 8, "THE NEXUS RECORDS", 0xffffff, 0xf080d0, 2);
-        e = put_words(t, world_name[ui.sel / 5]), e = put_words(e, "   "), put_words(e, words_of(ui.sel + 1, 0)), write_at(18, 36, t, 0x98d0f0);
+        big_words(16, 8, "THE NEXUS RECORDS", CREAM);
+        e = put_words(t, world_name[ui.sel / 5]), e = put_words(e, "   "), put_words(e, words_of(ui.sel + 1, 0)), write_at(18, 36, t, GREY);
         e = put_number(t, shards_all()), put_words(e, "/36"), write_at(SW - 16 - words_wide(t), 14, t, 0xffd0f0);
         for (int i = 0; i < 3; i++) {
             bool have = s->shards[ui.sel] >> i & 1;
             frame(14, 54 + i * 52, 356, 49, 170), blit(P_SHARD + !have, 24, 70 + i * 52, false, 0, 0);
-            paragraph(48, 58 + i * 52, 314, have ? words_of(ui.sel + 1, 2 + i) : "Not found yet.", have ? 0xf0e8f8 : 0x506888, false, true);
+            paragraph(48, 58 + i * 52, 314, have ? words_of(ui.sel + 1, 2 + i) : "Not found yet.", have ? 0xf0e8f8 : 0x707888, false, true);
         }
-        write_mid(SW / 2, 218, "Arrows: turn the page   Esc: back", 0x88b0d0);
+        write_mid(SW / 2, 218, "Arrows: turn the page   Esc: back", GREY);
         break;
     }
     case U_FACES:
-        big_mid(SW / 2, 10, faces[ui.sel].name, 0xffffff, 0x60c0f0, 2);
-        frame(34, 194, 316, 36, 170), write_mid(SW / 2, 200, faces[ui.sel].line, 0xe8f4ff), write_mid(SW / 2, 214, "Arrows: the next one   Esc: back", 0x88b0d0);
+        big_mid(SW / 2, 10, faces[ui.sel].name, CREAM);
+        frame(34, 194, 316, 36, 170), write_mid(SW / 2, 200, faces[ui.sel].line, 0xe8f4ff), write_mid(SW / 2, 214, "Arrows: the next one   Esc: back", GREY);
         break;
     case U_TUNES:
-        big_words(16, 8, "LISTENING POST", 0xffffff, 0x60c0f0, 2);
+        big_words(16, 8, "SOUND TEST", CREAM);
         frame(130, 38, 240, 190, 170);
-        for (int i = 0; i < TUNES - 1; i++) menu_line(160, 47 + i * 19, 200, tune_name[1 + i], ui.sel == i, 0xa8c8e0);
-        write_at(16, 216, "Space: play it", 0x88b0d0);
+        for (int i = 0; i < TUNES - 1; i++) list_line(160, 47 + i * 19, 200, tune_name[1 + i], ui.sel == i, CREAM);
+        write_at(16, 216, "Space: play it", GREY);
         break;
     }
     if (ui.wipe) lids(ui.wipe);
+}
+/* the mouse: which line of a list it is on, and yes */
+static int game_click(int x, int y)
+{
+    static const struct { uint8_t screen, y, step, n; } list[] = { { U_MENU, 112, 19, 5 }, { U_SLOTS, 108, 28, 3 }, { U_BONUS, 112, 21, 3 }, { U_OPTIONS, 108, 16, 6 }, { U_LEVELS, 50, 24, 5 }, { U_TUNES, 45, 19, TUNES - 1 }, { U_CHOOSE, 112, 22, 3 } };
+    if (ui.wipe) return 0;
+    if (ui.screen == U_PLAY && ui.paused == 1) {
+        if (y < 90 || y >= 90 + 4 * 20) return 0;
+        ui.sel = (y - 90) / 20;
+        return K_OK;
+    }
+    if (ui.screen == U_MAP || ui.screen == U_FACES || ui.screen == U_LIBRARY) {
+        if (x < 60) return K_L;
+        if (x >= SW - 60) return K_R;
+    }
+    for (int i = 0; i < (int)ARRAY_SIZE(list); i++) {
+        if (list[i].screen != ui.screen) continue;
+        int k = (y - list[i].y) / list[i].step;
+        if (y < list[i].y || k >= list[i].n || (ui.screen == U_SLOTS && ui.pick)) return 0;
+        if (ui.screen == U_LEVELS && k != ui.sel) return k > ui.sel ? K_D : K_U;
+        ui.sel = k;
+        return K_OK;
+    }
+    return ui.screen == U_PLAY && !ui.paused ? 0 : K_OK;
 }
 static void game_first(void)
 {

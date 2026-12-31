@@ -104,6 +104,7 @@ $(eval $(call nf_app,Gauges,apps/gauges/gauges.c,apps/gauges/resources.py))
 $(eval $(call nf_app,Stuck,apps/stuck/stuck.c,apps/stuck/resources.py))
 $(eval $(call nf_app,Unpacker,apps/unpacker/unpacker.c,apps/unpacker/resources.py))
 $(eval $(call nf_app,Installer,apps/installer/installer.c,apps/installer/resources.py))
+$(eval $(call nf_app,SafetyNet,apps/safetynet/safetynet.c,apps/safetynet/resources.py))
 $(eval $(call nf_app,CornerShop,apps/shop/shop.c,apps/shop/resources.py))
 $(BUILD)/apps/CornerShop.elf: apps/shop/shelf.h src/net/crypto.c apps/browser/core.c apps/browser/style.c apps/browser/cookies.c apps/browser/core.h apps/browser/fetch.h
 $(BUILD)/apps/CornerShop: apps/shop/front.py tools/edwin.py third_party/fonts/ninefold-outline-serif-bold.ttf
@@ -171,6 +172,7 @@ TITLE_PartyLine := Party Line
 TITLE_PaperRound := Paper Round
 TITLE_CornerPocket := Corner Pocket
 TITLE_GreenBaize := Green Baize
+TITLE_SafetyNet := Safety Net
 TITLE_CornerShop := Corner Shop
 TITLE_WebBrowser := Web Browser
 TITLE_KnickKnacks := Knick-Knacks
@@ -193,7 +195,7 @@ TITLE_TinCans := Tin Cans
 TEST_FOLDER := Applications/Test Programs
 folder = $(if $(filter $(R68_APPS) $(BUILD)/apps68k/Hello68k %/Hello68k %/Stuck,$(1)),$(TEST_FOLDER),Applications)
 title = $(or $(TITLE_$(notdir $(1))),$(notdir $(1)))
-COMMON_APPS := Vector VectorBook SquareGo Innocent NightOut3D Engaged Tennis Slime QuizNight Sleeper Skirting NightOut KnickKnacks CornerShop PartyLine PaperRound Magpie Flipside Tessel Dunfermline Nimby Oompah Galley Foolscap Ledger PaperWings Letterbox Chess Paintbox Patience Parrot Lightbox Daybook Gauges Stuck Unpacker NightFair NineGreens LostCluster TinCans Shoebox Tinker Installer
+COMMON_APPS := SafetyNet Vector VectorBook SquareGo Innocent NightOut3D Engaged Tennis Slime QuizNight Sleeper Skirting NightOut KnickKnacks CornerShop PartyLine PaperRound Magpie Flipside Tessel Dunfermline Nimby Oompah Galley Foolscap Ledger PaperWings Letterbox Chess Paintbox Patience Parrot Lightbox Daybook Gauges Stuck Unpacker NightFair NineGreens LostCluster TinCans Shoebox Tinker Installer
 $(BUILD)/apps/Shoebox.elf: apps/shoebox/core.c apps/shoebox/core.h apps/shoebox/script.c apps/shoebox/art.h apps/common/words.h apps/common/edit.h
 $(BUILD)/apps/Daybook.elf: src/toolbox/agenda.h
 $(BUILD)/apps/LostCluster.elf: apps/lostcluster/story.h
@@ -441,6 +443,10 @@ test: $(TEST_NEEDS)
 	$(BUILD)/tests/test_vfs $(BUILD)/tests/vfs > $(BUILD)/tests/vfs.log || { cat $(BUILD)/tests/vfs.log; exit 1; }
 	@if command -v fsck.fat >/dev/null; then fsck.fat -n $(BUILD)/tests/vfs/after.img | tail -1; fi
 	@if command -v mtype >/dev/null && test -f $(BUILD)/tests/vfs/after.img; then python3 tests/host/check_copies.py $(BUILD)/tests/vfs/after.img; fi
+	@# Safety Net: backups of a card changed at random, and every one looked at again
+	@mkdir -p $(BUILD)/tests/backup
+	$(HOSTCC) -std=gnu11 -DHOST_TEST -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined -Isrc/include tests/host/test_backup.c src/kernel/backup.c src/kernel/vfs.c src/kernel/fat.c src/kernel/hfs.c src/kernel/partition.c src/kernel/macfile.c src/kernel/macroman.c -o $(BUILD)/tests/backup/test_backup
+	sh tests/host/backup.sh $(BUILD)/tests/backup 1 2 3
 	@# File Manager (the Mac's file calls) on a sample card with an HFS Plus image on it
 	python3 tools/mksdimg.py $(BUILD)/tests/fm.img --sample > /dev/null
 	$(HOSTCC) -std=c11 -O1 -Wall -Wextra -DHOST_TEST -Isrc/include -Isrc tests/host/test_filemgr.c src/toolbox/filemgr.c src/toolbox/memory.c src/kernel/vfs.c src/kernel/fat.c src/kernel/hfs.c src/kernel/partition.c src/kernel/macfile.c src/kernel/macroman.c -o $(BUILD)/tests/test_filemgr

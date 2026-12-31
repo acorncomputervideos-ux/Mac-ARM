@@ -55,6 +55,11 @@ struct vfs_dirent {
 
 struct vfs_file;
 
+/* One of the files at the top of the card that the Raspberry Pi starts from. */
+bool vfs_startup_name(const char *name);
+/* The owner of a disk says that it may be written to: it is told so for good
+ * ("ninefold/allow-writes" is made on it). */
+int vfs_allow_writes(int volume);
 /* Mount `dev` as FAT32 / HFS; return the volume index or a negative error. */
 int vfs_mount_fat(struct blockdev *dev);
 int vfs_mount_hfs(struct blockdev *dev, const char *image);

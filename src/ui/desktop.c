@@ -4369,6 +4369,7 @@ static void do_disk(void)
             prefs_load();
             drawers_load();
             sharing_load();
+            nfsafety_load();
             after_update();
         }
     }
@@ -4850,6 +4851,11 @@ static void idle(void)
         }
         if (wins[WIN_WIFI] && wifipanel_changed())
             refresh(WIN_WIFI);
+    }
+    if (nf_restart_wanted) {
+        nf_restart_wanted = false;
+        if (quit_applications("Restart"))
+            restart_now();
     }
     clock_idle();
 }

@@ -69,6 +69,8 @@ void fat_close(struct fat_file *f);
 int  fat_reserve(struct fat_file *f, uint32_t size);
 
 int fat_mkdir(struct fat_vol *v, const char *path);
+/* Give a file or folder this date and time of modification. */
+int fat_touch(struct fat_vol *v, const char *path, uint16_t date, uint16_t time);
 int fat_unlink(struct fat_vol *v, const char *path);
 /* Rename or move a file or folder within the volume. `to` must not exist;
  * a folder cannot move into itself. Its data is not copied. */

@@ -800,7 +800,8 @@ void fat_set_writable(struct fat_vol *v, bool rw)
 {
     mutex_lock(&v->lock);
     v->writable = rw;
-    v->dev->writable = rw;
+    if (v->dev->parent || rw)           /* a whole disk's own says whether its switch is on: that stays */
+        v->dev->writable = rw;
     mutex_unlock(&v->lock);
 }
 
@@ -1415,6 +1416,28 @@ out:
 done:
     kfree(d);
     kfree(x);
+    return r;
+}
+
+int fat_touch(struct fat_vol *v, const char *path, uint16_t date, uint16_t time)
+{
+    struct fat_dirent *d = kmalloc(sizeof *d);
+    if (!d)
+        return E_NOMEM;
+    mutex_lock(&v->lock);
+    int r = v->writable ? lookup(v, path, d, NULL) : E_RDONLY;
+    uint8_t e[32];
+    if (!r && !d->ent_clus)
+        r = E_INVAL;                    /* the root */
+    if (!r)
+        r = ent_read(v, (struct dpos){ d->ent_clus, d->ent_idx }, e);
+    if (!r) {
+        wr16(e + 22, time);
+        wr16(e + 24, date);
+        r = ent_write(v, (struct dpos){ d->ent_clus, d->ent_idx }, e);
+    }
+    mutex_unlock(&v->lock);
+    kfree(d);
     return r;
 }
 

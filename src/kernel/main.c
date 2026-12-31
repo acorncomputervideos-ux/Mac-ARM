@@ -28,6 +28,7 @@
 #include "uart.h"
 #include "usbhost.h"
 #include "share.h"
+#include "backup.h"
 #include "nethost.h"
 #include "audiohost.h"
 #include "bthost.h"
@@ -213,6 +214,7 @@ void kernel_main(uint64_t dtb, uint64_t boot_el)
     bootscreen_part(BOOT_PART_USB);
     net_start();
     share_start();
+    backup_start();
     bluetooth_start();
     bootscreen_part(BOOT_PART_NETWORK);
     thread_create("log", log_thread, NULL, -1);

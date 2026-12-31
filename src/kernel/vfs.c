@@ -180,7 +180,7 @@ static void fat_to_vfs(const struct fat_dirent *d, struct vfs_dirent *e)
  * They are no business of the Finder's, and are marked hidden there. By
  * name, not by the FAT attribute, so that a file copied onto the card
  * later is hidden too, and other computers still show them all. */
-static bool startup_file(const struct vfs_volume *v, const char *rel)
+bool vfs_startup_name(const char *rel)
 {
     static const char *const names[] = {
         "config.txt", "cmdline.txt", "kernel8.img", "bootcode.bin", "LICENCE.broadcom",
@@ -192,12 +192,37 @@ static bool startup_file(const struct vfs_volume *v, const char *rel)
     while (*rel == '/')
         rel++;
     int n = (int)strlen(rel);
-    if (v != &vols[0])
-        return false;
     for (int i = 0; i < (int)(sizeof names / sizeof *names); i++)
         if ((int)strlen(names[i]) == n && ieq_n(rel, names[i], n))
             return true;
     return false;
+}
+
+static bool startup_file(const struct vfs_volume *v, const char *rel) { return v == &vols[0] && vfs_startup_name(rel); }
+
+int vfs_allow_writes(int i)
+{
+    static const char say[] = "Ninefold may write to this disk.\n";
+    struct vfs_volume *v = vfs_volume(i);
+    if (!v || v->kind != VFS_FAT)
+        return E_NODEV;
+    if (v->writable)
+        return 0;
+    if (!blockdev_root(v->dev)->writable)
+        return E_RDONLY;                        /* the disk's own switch */
+    fat_set_writable(v->fat, true);
+    int r = fat_mkdir(v->fat, "ninefold");
+    struct fat_file *f = r && r != E_EXIST ? NULL : fat_open(v->fat, "ninefold/allow-writes", FAT_O_WRITE | FAT_O_CREATE | FAT_O_TRUNC, &r);
+    if (f) {
+        r = fat_write(f, say, sizeof say - 1);
+        r = r < 0 ? r : 0;
+        fat_close(f);
+    }
+    if (r)
+        fat_set_writable(v->fat, false);
+    v->writable = !r;
+    generation++;
+    return r;
 }
 
 /* Mac dates count seconds from 1 January 1904. */

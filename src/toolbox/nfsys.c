@@ -485,6 +485,8 @@ void NFPostArrived(int16_t letters)
 }
 void NFRumble(int16_t strong, int16_t weak, int16_t ms) { gamepad_rumble(strong, weak, ms); }
 int16_t NFLastInput(void) { return (int16_t)gamepad_last(); }
+bool nf_restart_wanted;
+void NFRestart(void) { nf_restart_wanted = true; }
 void NFSystemVersion(char version[16]) { ksnprintf(version, 16, "%s", NINEFOLD_VERSION); }
 OSErr NFForceQuit(int16_t p) { return proc_force_quit(p) ? noErr : procNotFound; }
 bool NFNotResponding(int16_t p) { return proc_hung(p); }

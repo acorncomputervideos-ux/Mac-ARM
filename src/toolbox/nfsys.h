@@ -101,6 +101,10 @@ void NFRumble(int16_t strong, int16_t weak, int16_t ms);
  * controller with a cross, a circle, a square and a triangle on it. */
 int16_t NFLastInput(void);
 extern void (*nf_post_hook)(int letters);      /* the Finder sets it */
+/* As Restart in the Special menu: every program is asked to quit, this one
+ * too, so it returns first (1.9). */
+void NFRestart(void);
+extern bool nf_restart_wanted;          /* (the Finder's) */
 
 /* ---- packages: one program, to install or remove (1.0; docs/INSTALLER.md) ---- */
 typedef struct NFPackageInfo {
@@ -146,6 +150,37 @@ bool NFClock24(void);
 uint32_t NFClockNow(void);              /* local time, seconds since 1 January 1904 */
 int64_t NFClockUTC(void);               /* 0.89: UTC, seconds since 1970, from a time server; 0: not asked yet (a secure connection asks) */
 
+/* ---- Safety Net (1.9; docs/SAFETYNET.md) ---- */
+/* Backups of the start-up card on a USB stick. Paths are from the top of the
+ * card, as "Documents/Letters"; "" is all of it; names in Mac Roman. */
+enum { kSafetyIdle, kSafetyLooking, kSafetyCopying, kSafetyTidying, kSafetyPuttingBack };
+typedef struct NFSafetyInfo {
+    int16_t state;
+    bool automatic, applications;       /* by itself, each hour; Applications too */
+    bool restart;                       /* settings were put back: restart to use them */
+    char stick[32];                     /* its name, or "": none is in */
+    int32_t doneKB, totalKB;
+    int32_t files, kept;                /* copied or put back; and those there that were renamed */
+    uint32_t last;                      /* seconds since 1904; 0: never */
+    int32_t next;                       /* seconds to go; 0: not known */
+    int32_t serial;                     /* another one when the backups are not the same any more */
+    char note[160];                     /* what went wrong, or "" */
+} NFSafetyInfo;
+typedef struct NFSafetyDay { char name[24]; uint32_t when; int32_t added, changed, removed; } NFSafetyDay;
+typedef struct NFSafetyItem { char name[256]; bool folder; uint32_t size, modified; } NFSafetyItem;
+void  NFSafetyStatus(NFSafetyInfo *info);
+void  NFSafetySet(bool automatic, bool applications);
+OSErr NFSafetyDisk(int16_t index, char name[32], int32_t *freeMB, int32_t *totalMB, bool *used);        /* USB disks it could use, from 0; used: it has one on it */
+OSErr NFSafetyUse(const char *disk);            /* begin one there */
+void  NFSafetyNow(void);
+void  NFSafetyStop(void);
+/* How many; -1: busy, ask again; -2: no stick. The newest first. */
+int32_t NFSafetyDays(NFSafetyDay *days, int32_t max);
+int32_t NFSafetyList(const char *day, const char *folder, NFSafetyItem *items, int32_t max);
+OSErr NFSafetyWhere(const char *day, const char *path, FSSpec *spec);   /* the copy on the stick: only to read */
+OSErr NFSafetyPutBack(const char *day, const char *path);       /* begins; NFSafetyStatus tells how it goes */
+
 /* ---- native ---- */
+void nfsafety_load(void);
 void nfsys_owner_ended(int process);    /* its pictures are let go */
 bool reminders_due(char *text, int cap);        /* the Finder, each second: a reminder to show */

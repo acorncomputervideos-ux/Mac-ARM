@@ -112,8 +112,13 @@ void settings_set(const char *key, const char *value)
     ksnprintf(lines[i], LINE_LEN, "%s = %s", key, value);
 }
 
+static bool held;
+void settings_hold(void) { held = true; }
+
 int settings_save(void)
 {
+    if (held)
+        return 0;
     char *buf = kmalloc(MAX_LINES * LINE_LEN);
     if (!buf)
         return E_NOMEM;

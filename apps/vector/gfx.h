@@ -98,6 +98,7 @@ static void raster(const struct sv *p, const struct sv *q, const struct sv *r, c
             int fg = (int)(f >> 10);
             fg = MAX(0, MIN(256, fg));
             uint32_t fr = (uint32_t)(fog.r * fg) >> 8, fgr = (uint32_t)(fog.g * fg) >> 8, fb = (uint32_t)(fog.b * fg) >> 8;
+            if (mode == DRAW_ADD) fr = fgr = fb = 0;       /* light fades; it doesn't turn grey */
             int64_t wk = w;
             for (int i = 0; i < m; i++, wk += wx, u += du, v += dv, col += colx) {
                 uint32_t d = (uint32_t)wk;

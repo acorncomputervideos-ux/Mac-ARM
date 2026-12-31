@@ -520,7 +520,7 @@ def _():                                        # and what it hasn't got to
 @tile("panel")
 def _():
     n = noise(57, (4, 1), (16, .7))
-    t = Tile(ramp(n, 0xb0b4b4, 0xd4d6d0))
+    t = Tile(ramp(n, 0x90989c, 0xb8bcb8))
     for i in range(2):
         for j in range(2):
             t.bevel(i * 32, j * 32, 32, 32, 1.14, .6)

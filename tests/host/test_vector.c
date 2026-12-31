@@ -115,7 +115,7 @@ static bool attempt(struct world *w, const struct goal *g, int n)
         if (there(w, g)) return true;
         if (w->ground && w->on != from && i > 6) {
             if (w->on == g->box) return true;
-            if (g->box >= 0 && L.box[w->on].style == 20 && w->wet) { from = w->on; continue; }  /* the bottom of the sea is on the way to anywhere */
+            if (g->box >= 0 && L.box[w->on].style == 19 && w->wet) { from = w->on; continue; }  /* the bottom of the sea is on the way to anywhere */
             if (++still > 50) return false;
         }
     }

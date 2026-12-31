@@ -9,6 +9,7 @@ OUT = os.path.join(HERE, "..", "nightout")
 sys.path.insert(0, os.path.join(HERE, "..", "common"))
 import appres  # noqa: E402
 import icons  # noqa: E402
+import wordmark  # noqa: E402
 
 TYPE, CREATOR = b"APPL", b"NfE3"
 NAME = "Edwin's Night Out 3D"
@@ -22,10 +23,11 @@ def _load(name, path):
 
 
 def resources(rf, r):
+    rf.add(b"NfNm", 128, wordmark.nightout3d())
     levels = _load("levels3d", os.path.join(HERE, "levels.py"))
     first = _load("nightout_resources", os.path.join(OUT, "resources.py"))
     music = _load("nightout_music", os.path.join(OUT, "music.py"))
-    appres.standard(rf, r, NAME, CREATOR, "1.0",
+    appres.standard(rf, r, NAME, CREATOR, "1.1",
                     "The magpie has the bell again, and this time the town has a front, a back and two sides. Ten places to go, all the way round.",
                     [("Game", ["Title", "Where To?", "Begin Again/R", "-", "Pause", "How to Play\u2026", "Forget Everything", "-", "Quit/Q"]),
                      ("Edit", ["(Undo/Z", "-", "(Cut/X", "(Copy/C", "(Paste/V"]),

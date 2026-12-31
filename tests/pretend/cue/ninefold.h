@@ -76,4 +76,5 @@ static int SndDoImmediate(SndChannelPtr c, const SndCommand *k) { (void)c, (void
 static int SndNewChannel(SndChannelPtr *c, int s, int i, int f) { (void)s, (void)i, (void)f; *c = 1; return 0; }
 static int SndDisposeChannel(SndChannelPtr c, bool now) { (void)c, (void)now; return 0; }
 static int SndPlay(SndChannelPtr c, Handle h, bool later) { (void)c, (void)h, (void)later; return 0; }
+static int GetHandleSize(Handle h) { (void)h; return 0; }
 static Handle GetResource(uint32_t type, int16_t id) { (void)type; return (Handle)id; }

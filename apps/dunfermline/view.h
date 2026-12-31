@@ -1,3 +1,4 @@
+#include "apps/common/owner.gen.h"
 #pragma once
 /*
  * The screens of Dunfermline Manager and what their buttons do
@@ -2036,6 +2037,10 @@ static void draw_title(void)
     push(I_NEWGAME, 0, 28, 220, 150, 22, "New game", GO), push(I_OPEN, 0, 28, 246, 150, 22, "Open a saved game", PLAIN);
     if (see.going)
         push(I_PANELBACK, 0, 28, 272, 150, 22, "Back to the game", PLAIN);
+    for (int j = 0; j < OWNER_H; j++)
+        for (int i = 0; i < OWNER_W; i++)
+            if (owner_at(i, j))
+                scr[PH - 21 + j][PW - OWNER_W - 13 + i] = 0x05060c, scr[PH - 22 + j][PW - OWNER_W - 14 + i] = 0xffffff;
 }
 static void draw_new(void)
 {

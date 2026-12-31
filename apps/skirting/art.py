@@ -14,6 +14,7 @@ from PIL import Image
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [os.path.join(HERE, "..", "common"), HERE]
+import wordmark  # noqa: E402
 from pen import Pen, bundle, cv, font  # noqa: E402
 import tracks  # noqa: E402
 
@@ -261,26 +262,6 @@ STROKES = {
     "X": (((1, 1), (10, 13)), ((10, 1), (1, 13))), " ": ()}
 
 
-def logo():
-    p = Pen(312, 92)
-
-    def words(s, x, y, k, w, c, dx=0, dy=0):
-        for ch in s:
-            for st in STROKES[ch]:
-                q = [(x + dx + a * k, y + dy + b * k) for a, b in st]
-                for a, b in zip(q, q[1:]):
-                    p.line(c, [a, b], w)
-            x += ((4 if ch == "I" else 7 if ch == " " else 11) + 2.4) * k
-        return x
-    for s, x, y, k, col in (("SKIRTING BOARD", 13, 10, 1.72, (0xf87020, 0xffb020, 0xffe470)), ("GRAND PRIX", 52, 50, 1.86, (0xc8d4ec, 0xf0f4ff, 0xffffff))):
-        words(s, x, y, k, 11, INK), words(s, x, y, k, 11, INK, 2, 3), words(s, x, y, k, 11, INK, 1, 5)
-        words(s, x, y, k, 5.6, col[0], 0, .6), words(s, x, y, k, 4.6, col[1], 0, -.2), words(s, x, y, k, 1.6, col[2], -.8, -1)
-    for i in range(312 // 6):                               # the chequers underneath
-        for j in range(2):
-            p.box((0x181420, 0xf8f8f8)[(i + j) & 1], i * 6, 82 + j * 5, 6, 5)
-    return p
-
-
 def every(d):
     cars, big = [], []
     for fn in CARS:
@@ -292,7 +273,7 @@ def every(d):
         small.append(np.dstack([im, np.full(im.shape[:2], 255, np.uint8)]))
     return [("CAR", cars), ("BIG", big), ("SNAIL", turned(snail, 16, 34, 1)), ("MOUSE", turned(mouse, 16, 36, 1)), ("TRAIN", [train().a]), ("PAW", [paw(k).a for k in range(4)]), ("TOAST", [toast().a]), ("MARBLE", [marble(k).a for k in range(6)]),
             ("PARCEL", [parcel(k).a for k in range(4)]), ("THING", [p.a for p in things()]), ("DROP", [drop().a]), ("BAND", [band(k).a for k in range(8)]), ("PUFF", [puff(k).a for k in range(4)]), ("STAR", [star(k).a for k in range(4)]),
-            ("CUP", [cup(k).a for k in range(3)]), ("LOGO", [logo().a]), ("SMALL", small), ("FONT", font())]
+            ("CUP", [cup(k).a for k in range(3)]), ("LOGO", [wordmark.skirting().a]), ("OWNER", [wordmark.owner().a]), ("SMALL", small), ("FONT", font())]
 
 
 def blob(d):

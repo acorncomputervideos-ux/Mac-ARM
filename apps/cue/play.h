@@ -5,6 +5,7 @@
  * this shows the table its own way, with the view_ functions below.
  */
 #include "apps/common/app.h"
+#include "apps/common/nameplate.h"
 #include "apps/cue/player.h"
 #include "apps/cue/look.h"
 
@@ -16,7 +17,7 @@ static void view_hover(int x, int y);
 static void view_begin(void);           /* a new stroke is to be played */
 static const char *const view_help;
 static const int8_t *const view_kinds;  /* the games on offer, then -1 */
-static const char *const view_name, *const view_line;
+static const char *const view_name;
 
 enum { P_TITLE, P_AIM, P_PULL, P_ROLL, P_WAIT, P_THINK, P_SHOW, P_END };
 enum { FRIEND = PEOPLE, ALONE };        /* who else there is to play */
@@ -482,11 +483,9 @@ static void draw_title(void)
     int w = cv->w, h = cv->h, pw = 600, x = (w - pw) / 2, y = MAX((h - 440) / 2, 20);
     char s[64];
     veil(x - 12, y - 6, pw + 24, prefs.best ? 440 : 412, 16, 0x081018, 165);
-    cv_font(20, 48, bold);              /* Ninefold Serif */
-    cv_centre(w / 2 + 2, y + 54, view_name, 0x000000);
-    cv_centre(w / 2, y + 52, view_name, 0xf4d078);
-    cv_font(kFontSans, 14, 0);
-    cv_centre(w / 2, y + 78, view_line, 0xe8e4d8);
+    cv_name(w / 2, y + 8);
+    cv_font(kFontSans, 12, 0);
+    cv_centre(w / 2, y + 80, "\xa9 2026 Indigo Computers", 0xe8e4d8);
     static const char *const kinds[] = { "Snooker", "Six Reds", "Eight Ball", "Nine Ball" };
     int n = 0;
     while (view_kinds[n] >= 0)

@@ -39,6 +39,7 @@ the game is in front:
 | Edwin's Night Out 3D | the same, and the shoulders or the right stick look round him |
 | It Was Like That | stick or pad to walk and sit, A to jump, X to paw, B to look innocent, Y to demand food, right shoulder for zoomies, left for a hairball |
 | New Balls Please | stick to run and to aim; A drives (and serves), B slices, Y lobs, Start waits. A second controller is the second player |
+| VECTOR | stick to walk, A jumps, X spins, B dashes, either trigger pounds, Y lets the pulse go; the bumpers and the right stick look round, Start waits |
 | Square Go | stick to walk, jump and crouch, and back to guard; A light, X heavy, B Special, Y huff, Start waits. The first controller is on the left, the second on the right |
 | Slime and Punishment | stick to crawl and aim; hold A or a trigger for more puff, B hops, Y hops backwards, X opens the bag, left bumper is the next snail, right bumper the fuse |
 | Skirting Board Grand Prix | stick to steer; right trigger or X goes, left trigger or B brakes, A uses the parcel. A second controller is the second player |

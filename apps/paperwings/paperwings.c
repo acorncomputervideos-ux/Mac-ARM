@@ -4,6 +4,7 @@
  * drawing are fly.h; this is the window, the keys and what is written on top.
  */
 #include "apps/common/app.h"
+#include "apps/common/nameplate.h"
 #include "apps/paperwings/fly.h"
 
 #define NAME_PREFS "Paper Wings"
@@ -259,11 +260,9 @@ static void card_at(int i, int *x, int *y, int *w, int *h)
 static void draw_title(void)
 {
     int w = cv->w;
-    cv_font(kFontSans, 48, bold);
-    cv_centre(w / 2 + 2, 94, "Paper Wings", 0x203050);
-    cv_centre(w / 2, 92, "Paper Wings", 0xffffff);
-    cv_font(kFontSans, 14, bold);
-    middle(w / 2, 120, "Through the rings, on a sheet of paper", 0xffffff);
+    cv_name(w / 2, 34);
+    cv_font(kFontSans, 12, bold);
+    middle(w / 2, cv->h - 10, "\xa9 2026 Indigo Computers", 0xffffff);
     for (int i = 0; i < FL_WORLDS; i++) {
         int x, y, cw, ch;
         card_at(i, &x, &y, &cw, &ch);
@@ -286,7 +285,7 @@ static void draw_title(void)
     }
     if (age % 90 < 66) {
         cv_font(kFontSans, 14, bold);
-        middle(w / 2, cv->h - 22, "Return to fly the course,  J to just fly,  the arrows to choose a world", 0xffffff);
+        middle(w / 2, cv->h - 28, "Return to fly the course,  J to just fly,  the arrows to choose a world", 0xffffff);
     }
 }
 

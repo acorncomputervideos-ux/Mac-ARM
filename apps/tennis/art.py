@@ -12,6 +12,7 @@ from PIL import Image
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "common"))
+import wordmark  # noqa: E402
 from pen import Pen, bundle, cv, font, rgb  # noqa: E402
 
 INK = 0x201830
@@ -465,60 +466,10 @@ GLYPHS = {"N": [[(1, 13), (1, 1), (10, 13), (10, 1)]], "E": [[(9, 1), (1, 1), (1
           "S": [[(10, 3), (8, 1), (3, 1), (1, 3), (1, 5.4), (3, 7), (8, 7), (10, 8.8), (10, 11), (8, 13), (3, 13), (1, 11)]], "P": [[(1, 13), (1, 1), (8, 1), (10, 3), (10, 6), (8, 8), (1, 8)]]}
 
 
-def logo():
-    """NEW BALLS, the A one of them, and PLEASE beneath"""
-    w, h, z = 330, 88, 8
-    p = Pen(w, h)
-
-    def word(text, k, y0):
-        wide = dict(W=14, L=9, E=9, A=13)
-        total = sum(16 / k if c == " " and k < 2 else 8 if c == " " else wide.get(c, 11) + 3.4 for c in text) - 3.4
-        x, out, at = (w / k - total) / 2, [], None
-        for c in text:
-            if c == " ":
-                x += 8
-                continue
-            if c == "A" and k > 2:
-                at = ((x + 6) * k, y0 + 7 * k)
-            else:
-                for st in GLYPHS.get(c, [[(1, 13), (5.5, 1), (10, 13)], [(3, 9), (8, 9)]]):
-                    out.append([((x + a) * k, y0 + b * k) for a, b in st])
-            x += wide.get(c, 11) + 3.4
-        return out, at
-
-    def strokes(lines, c, t, dx=0, dy=0):
-        for pts in lines:
-            def paint(d, pts=pts):
-                v = [((a + dx) * z, (b + dy) * z) for a, b in pts]
-                d.line(v, fill=255, width=int(t * z), joint="curve")
-                for a, b in v:
-                    d.ellipse([a - t * z / 2, b - t * z / 2, a + t * z / 2, b + t * z / 2], fill=255)
-            p.shape(c, paint)
-    a, at = word("NEW BALLS", 2.5, 8)
-    b, _ = word("PLEASE", 1.7, 57)
-    for d in range(4):
-        strokes(a, INK, 12.4, 0, d), strokes(b, INK, 8.6, 0, d)
-        p.ball(INK, at[0], at[1] + d, 20)
-    strokes(a, 0x2860b8, 9, 0, 1.6)
-    strokes(a, 0xffffff, 9)
-    m = np.all(p.a[:, :, :3] == 255, 2)
-    ys, xs = np.mgrid[0:h, 0:w]
-    t = np.clip(np.floor((ys - 6) / 38 * 5 + BAYER[ys % 4, xs % 4]), 0, 5).astype(int)
-    p.a[m, :3] = np.array([rgb(c) for c in between(0xffffff, 0x70c0ff, 6)], np.uint8)[t][m]
-    strokes(b, 0xa83018, 5.6, 0, 1.4)
-    strokes(b, 0xffb030, 5.6)
-    strokes(b, 0xffe890, 1.6, -.6, -1.4)
-    x, y = at
-    p.ball(0xb8d020, x, y, 17.4), p.ball(0xdcf448, x - .8, y - 1.4, 15.8), p.ball(0xf8ffb0, x - 6, y - 7, 5.4, 4)
-    for q in (-1, 1):                           # its seam
-        p.line(0xffffff, [(x + q * (15.6 - 8.4 * math.cos(i * .31 - 1.24)), y + 17 * math.sin(i * .31 - 1.24)) for i in range(9)], 2, over=[0xb8d020, 0xdcf448, 0xf8ffb0])
-    return p
-
-
 def every():
     return [("NEAR", [player(w, False, k, .98).a for w in range(8) for k in range(N_POSES)]), ("FAR", [player(w, True, k, .64).a for w in range(8) for k in range(N_POSES)]),
             ("HERO", [player(w, True, k, .98).a for w in range(8) for k in (0, 1, 15, 16)]), ("FACE", [face(w).a for w in range(8)]), ("COURT", [court(c).a for c in range(5)]), ("NET", [net().a]),
-            ("FAN", [fan(k, q).a for k in range(6) for q in (-1, 0, 1)]), ("BALL", [ball(r).a for r in (1, 2, 3, 4)]), ("UMPIRE", [umpire(0).a, umpire(1).a]), ("CUP", [cup().a]), ("LOGO", [logo().a]), ("FONT", font(True))]
+            ("FAN", [fan(k, q).a for k in range(6) for q in (-1, 0, 1)]), ("BALL", [ball(r).a for r in (1, 2, 3, 4)]), ("UMPIRE", [umpire(0).a, umpire(1).a]), ("CUP", [cup().a]), ("LOGO", [wordmark.tennis().a]), ("OWNER", [wordmark.owner().a]), ("FONT", font(True))]
 
 
 def blob():

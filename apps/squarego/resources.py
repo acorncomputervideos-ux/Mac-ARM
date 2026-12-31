@@ -81,7 +81,7 @@ def resources(rf, r):
     sys.path.insert(0, HERE)
     import art
     import music
-    appres.standard(rf, r, NAME, CREATOR, "1.1",
+    appres.standard(rf, r, NAME, CREATOR, "1.2",
                     "Eight people of Fife fall out, one with another, over nothing at all. One of them is a cat.",
                     [("Game", ["Title", "New Fight\u2026/N", "-", "Pause", "How to Play\u2026", "Keys\u2026", "-", "Quit/Q"]),
                      ("Edit", ["(Undo/Z", "-", "(Cut/X", "(Copy/C", "(Paste/V"]),

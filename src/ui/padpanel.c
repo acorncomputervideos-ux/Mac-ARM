@@ -37,6 +37,7 @@ static const struct { const char *name; uint8_t act[PB_ALL]; } usual[] = {
     { "Skirting Board Grand Prix", { K_RET, K_DOWN, K_UP, K_RET, K_RET, K_RET, K_DOWN, K_UP, K_ESC, K('p'), 0, 0, ARROWS, 0, ARROWS, 0, 0, 0, 0 } },
     { "Slime and Punishment", { K_SPC, K_RET, K('q'), K('b'), K('n'), K('r'), K_SPC, K_SPC, K_ESC, K('p'), 0, 0, ARROWS, 0, ARROWS, 0, 0, 0, 0 } },
     { "Square Go", { K('f'), K('h'), K('g'), K('j'), K('h'), K('g'), K('j'), K('g'), K_ESC, K('p'), 0, 0, WASD, 0, WASD, 0, 0, 0, 0 } },
+    { "VECTOR", { K_SPC, K('c'), K('x'), K('f'), K('q'), K('e'), K('v'), K('v'), K_ESC, K('p'), 0, 0, ARROWS, 0, ARROWS, 0, 0, K('q'), K('e') } },
     { "Waddlers", { PA_CLICK, K_ESC, K('p'), K_RET, PA_RIGHT_CLICK, PA_CLICK, 0, 0, K_ESC, K('p'), PA_CLICK, 0, ARROWS, 0, POINTER, WHEEL } },
 };
 #define NUSUAL ((int)(sizeof usual / sizeof *usual))

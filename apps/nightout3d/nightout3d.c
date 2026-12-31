@@ -5,6 +5,7 @@
  * it looks; this is the window, the keys, the band and what is written on top.
  */
 #include "apps/common/app.h"
+#include "apps/common/nameplate.h"
 enum { FL_MAXW = 1024, FL_MAXH = 768 };
 #include "apps/nightout3d/scene.h"
 
@@ -296,16 +297,6 @@ static void draw_play(void)
         cv_centre(cw / 2, ch / 2 + 30, "Run at a ledge or at ivy to climb it", 0xd8d4f0), cv_centre(cw / 2, ch / 2 + 64, "Space to go on,  Escape to leave", 0xfff0a0);
     }
 }
-static void big_name(int x, int y)      /* with some thickness to it, as is only right */
-{
-    static const char *const s[2] = { "Edwin's Night Out", "3D" };
-    for (int k = 0; k < 2; k++) {
-        cv_font(kFontSans, 48, bold);
-        int lx = k ? x + 196 : x - 50, ly = k ? y + 10 + (cv_sin(N.age) >> 10) : y;
-        for (int d = k ? 9 : 6; d > 0; d--) cv_centre(lx + d, ly + d, s[k], k ? cv_mix(0xb02838, 0x401028, d * 25) : cv_mix(0x5848a8, 0x1c1450, d * 38));
-        cv_centre(lx, ly, s[k], k ? 0xffd850 : 0xffffff);
-    }
-}
 static void row_at(int i, int *x, int *y, int *rw, int *rh) { *rh = MIN((cv->h - 120) / LEVELS, 44), *rw = MIN(cv->w - 60, 430), *x = 30, *y = 80 + i * *rh; }
 static void draw_map(void)
 {
@@ -360,7 +351,8 @@ static void picture(void)
     int cw = cv->w, ch = cv->h;
     switch (N.screen) {
     case S_TITLE:
-        big_name(cw / 2, 90);
+        cv_name(cw / 2, 22);
+        cv_font(kFontSans, 12, bold), middle(cw / 2, ch - 14, "\xa9 2026 Indigo Computers", 0xffffff);
         cv_font(kFontSans, 18, bold);
         if (N.age / 40 % 3) middle(cw / 2, ch - 40, "Press Space", 0xffffff);
         break;

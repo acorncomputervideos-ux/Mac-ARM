@@ -406,5 +406,5 @@ static void draw_title(void)
         button(S_START, 54, 202, 124, 21, "New Game", 0x3c9858), button(S_GO_ON, 186, 202, 144, 21, "Go On with the Last", 0x3c68c0);
     else
         button(S_START, 130, 202, 124, 21, "Start", 0x3c9858);
-    write_mid(SW / 2, 225, "Buzzers: Q, P, Z and M. Click a name to change it.", 0xe8d0b0);
+    blit(P_OWNER, SW / 2 - pic_of(P_OWNER).w / 2, 226, false, 0, 0);
 }

@@ -536,10 +536,10 @@ static void game_draw(void)
     clip(0, 0, SW, SH);
     world_draw();
     if (ui.screen == U_TITLE) {
-        blit(P_LOGO, (SW - pic_of(P_LOGO).w) / 2, 14 + gn_sin((int)ui.t) * 3 / 4096, false, 0, 0);
+        blit(P_LOGO, (SW - pic_of(P_LOGO).w) / 2, 14, false, 0, 0);
         if (ui.t / 32 % 4)
             write_mid(SW / 2, 206, "Press Space", 0xffffff);
-        write_mid(SW / 2, 222, "Snails, sprouts and no hard feelings", 0xffe8a0);
+        blit(P_OWNER, SW / 2 - pic_of(P_OWNER).w / 2, 222, false, 0, 0);
         return;
     }
     if (ui.screen == U_SETUP) {

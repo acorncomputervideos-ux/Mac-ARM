@@ -14,6 +14,7 @@ sys.path[:0] = [os.path.join(HERE, "..", "common"), HERE]
 import fighters  # noqa: E402
 import places  # noqa: E402
 from fighters import INK, OX, OY, Fast, head, prop, shades  # noqa: E402
+import wordmark  # noqa: E402
 from pen import bundle, cv, rgb  # noqa: E402
 from places import BAYER, between, few, ramp, solid  # noqa: E402
 
@@ -195,44 +196,6 @@ GLYPHS = {"S": [[(10, 3), (8, 1), (3, 1), (1, 3), (1, 5.4), (3, 7), (8, 7), (10,
           "!": [[(2, 1), (2, 8)], [(2, 12.6), (2, 13)]]}
 
 
-def logo():
-    """SQUARE, and a very large GO!, leaning into it"""
-    w, h = 300, 118
-    p = Fast(w, h)
-
-    def word(text, k, x, y0, slant):
-        out = []
-        for c in text:
-            for st in GLYPHS[c]:
-                out.append([((x + a) * k + (13 - b) * k * slant, y0 + b * k) for a, b in st])
-            x += 14.4 if c != "!" else 6
-        return out
-
-    def straight(c, pts, t, over=None):
-        for a, b in zip(pts, pts[1:]):
-            p.line(c, [a, b], t, None, over)
-
-    def paint(lines, t, cols, edge):
-        for d in range(7):
-            for s in lines:
-                straight(INK, [(x + d * .7, y + d) for x, y in s], t + 6)
-        for d in range(5, 0, -1):
-            for s in lines:
-                straight(edge, [(x + d * .7, y + d) for x, y in s], t)
-        for s in lines:
-            straight(cols[0], s, t)
-        ys, xs = np.mgrid[0:h, 0:w]
-        m = np.all(p.a[:, :, :3] == rgb(cols[0]), 2) & (p.a[:, :, 3] > 0)
-        y0, y1 = ys[m].min(), ys[m].max()
-        q = np.clip(np.floor((ys - y0) / (y1 - y0) * (len(cols) - 1) + BAYER[ys % 4, xs % 4]), 0, len(cols) - 1).astype(int)
-        p.a[m, :3] = np.array([rgb(c) for c in cols], np.uint8)[q][m]
-        up = m & ~np.vstack([np.zeros((2, w), bool), m[:-2]])
-        p.a[up, :3] = 255
-    paint(word("SQUARE", 2.55, 3.4, 8, .16), 8.4, between(0xf8f8ff, 0x58a8f0, 7), 0x204898)
-    paint(word("GO!", 4.5, 17.6, 50, .16), 14, between(0xfff080, 0xf03018, 9), 0x8c1428)
-    return p
-
-
 def crowd():
     return [places.watcher(k, u).a for k in range(6) for u in (0, 1)]
 
@@ -245,7 +208,7 @@ def every():
             a, x, y = fighters.cropped(p)
             figs.append(a), off.append((x - OX, y - OY)), hits.append(tuple(int(round(v)) for v in hit))
     named = [("FIG", figs), ("BACK", [few(f(), 220).a for f in places.PLACES]), ("FLOOR", [few(places.floor(k), 80).a for k in range(8)]), ("CROWD", crowd()), ("FLY", [q.a for q in flying()]), ("BANG", [q.a for q in bangs()]),
-             ("SPLAT", [q.a for q in splats()]), ("FACE", [face(w).a for w in range(8)]), ("BUST", [bust(w, h).a for w in range(8) for h in range(3)]), ("LOGO", [logo().a]), ("FONT", places.FONT)]
+             ("SPLAT", [q.a for q in splats()]), ("FACE", [face(w).a for w in range(8)]), ("BUST", [bust(w, h).a for w in range(8) for h in range(3)]), ("LOGO", [wordmark.squarego().a]), ("OWNER", [wordmark.owner().a]), ("FONT", places.FONT)]
     return named, off, hits
 
 

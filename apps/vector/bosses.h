@@ -82,7 +82,8 @@ static void boss_step(const struct level *l, struct world *w)
             }
             boss_touch(w, 2 * P, 4 * P);
         } else if (b->state == H_CHARGE) {
-            b->x += b->vx, b->z += b->vz;
+            int go = MIN(256, 40 + b->t * 12);  /* it takes some shifting */
+            b->x += b->vx * go / 256, b->z += b->vz * go / 256;
             boss_touch(w, 2 * P, 4 * P);
             if (!near_to(b->x - d->x, 0, b->z - d->z, ARENA - 2 * P) && ((int64_t)b->vx * (b->x - d->x) + (int64_t)b->vz * (b->z - d->z)) > 0)
                 boss_state(b, H_STUCK), w->events |= E_CLANG;
@@ -95,13 +96,13 @@ static void boss_step(const struct level *l, struct world *w)
     case C_FOREMAN:                             /* x, y, z is where his fist is */
         if (b->state == M_LIFT) {
             int32_t up = d->y + 9 * P;
-            b->y = toward(b->y, up, 700);
+            b->y = toward(b->y, up, MIN(900, 60 + b->t * 45));
             int v = 430 + more * 60;
             b->x = toward(b->x, w->x, v), b->z = toward(b->z, w->z, v);
             if (!near_to(b->x - d->x, 0, b->z - d->z, ARENA)) b->x = toward(b->x, d->x, v * 2), b->z = toward(b->z, d->z, v * 2);
             if (b->t > 80 - more * 9 && b->y == up) boss_state(b, M_DROP);
         } else if (b->state == M_DROP) {
-            if (b->t > 14) b->y = toward(b->y, d->y, 2700);
+            if (b->t > 14) b->y = toward(b->y, d->y, MIN(4200, (b->t - 14) * 600));
             if (b->t > 14) boss_touch(w, 2 * P, 3 * P);
             if (b->y == d->y) {
                 shock(w, b->x, b->y, b->z), w->events |= E_STAMP;
@@ -130,7 +131,7 @@ static void boss_step(const struct level *l, struct world *w)
                 for (int i = 0; i < l->ndev; i++) if (!l->dev[i].chan) w->lit[i] = 0;
             }
         } else if (b->state == W_STUNNED) {
-            b->y = toward(b->y, d->y, 300);
+            if (b->y > d->y && (b->y = toward(b->y, d->y, b->t * 110)) == d->y) w->events |= E_STAMP;
             if (b->t > 330) boss_state(b, W_ROUND);
         } else if (b->t > 60) {
             boss_state(b, W_ROUND);
@@ -156,7 +157,7 @@ static void boss_step(const struct level *l, struct world *w)
                     boss_state(b, N_FALLEN), w->events |= E_CLANG | E_ROAR;
                 }
         } else if (b->state == N_FALLEN) {
-            b->y = toward(b->y, d->y, 500);
+            if (b->y > d->y && (b->y = toward(b->y, d->y, b->t * 110)) == d->y) w->events |= E_STAMP;       /* like the lump it is */
             if (b->t > 300) boss_state(b, N_FLOAT);
         } else if (b->t > 80) {
             boss_state(b, N_FLOAT);

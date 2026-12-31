@@ -6,6 +6,7 @@ import sys
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "common"))
 import appres  # noqa: E402
 import icons  # noqa: E402
+import wordmark  # noqa: E402
 from sounds import _env, _noise  # noqa: E402
 
 TYPE, CREATOR = b"APPL", b"NfPW"
@@ -46,8 +47,9 @@ SCALE = [523.25, 587.33, 659.25, 783.99, 880.0, 1046.5, 1174.7, 1318.5]
 
 
 def resources(rf, r):
+    rf.add(b"NfNm", 128, wordmark.paperwings())
     rings = [(200 + i, tune([(0, f), (0.07, f * 1.5)], 0.16), 0.5) for i, f in enumerate(SCALE)]
-    appres.standard(rf, r, NAME, CREATOR, "1.1",
+    appres.standard(rf, r, NAME, CREATOR, "1.2",
                     "Fly a paper plane through the rings, over four little worlds. The arrows steer; Space is a puff of wind.",
                     [("Game", ["Fly the Course/N", "Just Fly/J", "End This Flight/E", "-", "How to Play…", "Forget the Best Times", "-", "Quit/Q"]),
                      ("Edit", ["(Undo/Z", "-", "(Cut/X", "(Copy/C", "(Paste/V"]),

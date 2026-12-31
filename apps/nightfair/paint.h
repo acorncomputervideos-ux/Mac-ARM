@@ -436,7 +436,11 @@ static void draw_panel(const struct show *w)
     n = digits(s, w->shown);
     int k = wide(s, n, 2) <= wd - 9 ? 2 : 1;
     words(cx - wide(s, n, k) / 2, 17, s, n, k, 2, 34, 0);
-    if (!tb_ballno) {
+    if (!tb_ballno && age / 240 % 2) {
+        middle(cx, 34, "@ 2026", X_BL3);
+        middle(cx, 45, "INDIGO", X_BL3);
+        middle(cx, 56, "COMPUTERS", X_BL3);
+    } else if (!tb_ballno) {
         middle(cx, 38, "PRESS RETURN", age / 30 % 2 ? X_GO3 : X_GO1);
         middle(cx, 48, "TO PLAY", age / 30 % 2 ? X_GO3 : X_GO1);
     } else if (w->demo) {

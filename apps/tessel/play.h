@@ -1,3 +1,4 @@
+#include "apps/common/owner.gen.h"
 #pragma once
 #ifndef BOOK
 #define BOOK 1                          /* 1 Death Keeps Time; 2 Death Takes the Sleeper, whose own parts are in apps/sleeper/book.h */
@@ -1622,9 +1623,13 @@ static void draw_title(void)
     glow(20, 46, 30, 80, 60, 24, 50 + sn(P.t) / 5), glow(249, 54, 30, 60, 44, 12, 40 + sn8(P.t * 3) / 4);
     for (int i = 0; i < 3; i++)
         R.tint[i] = 215;
-    figure(P.t % 160 < 60 ? 1 : 0, P.t % 71 < 3 ? 3 : 0, 86, 141, false);
-    figure(3, P.t % 83 < 3 ? 3 : 0, 172, 141, true);
+    figure(P.t % 160 < 60 ? 1 : 0, P.t % 71 < 3 ? 3 : 0, 70, 141, false);
+    figure(3, P.t % 83 < 3 ? 3 : 0, 154, 141, true);
     bar_(RH);
+    for (int j = 0; j < OWNER_H; j++)
+        for (int i = 0; i < OWNER_W; i++)
+            if (owner_at(i, j))
+                dot(SW - OWNER_W - 2 + i, RH - 14 + j, 0x100c18), dot(SW - OWNER_W - 3 + i, RH - 15 + j, 0xe8dcc0);
     int over = title_at(P.mx, P.my);
     for (int i = 0; i < 3; i++) {
         bool off = i == 1 && !P.can_resume;

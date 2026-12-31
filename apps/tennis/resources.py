@@ -95,7 +95,7 @@ def resources(rf, r):
     sys.path.insert(0, HERE)
     import art
     import music
-    appres.standard(rf, r, NAME, CREATOR, "1.0",
+    appres.standard(rf, r, NAME, CREATOR, "1.1",
                     "Tennis for one or two, on five courts, with eight players. One of them is a cat.",
                     [("Game", ["Title", "New Match\u2026/N", "-", "Pause", "How to Play\u2026", "Keys\u2026", "-", "Quit/Q"]),
                      ("Edit", ["(Undo/Z", "-", "(Cut/X", "(Copy/C", "(Paste/V"]),

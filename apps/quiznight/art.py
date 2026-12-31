@@ -13,6 +13,7 @@ from PIL import Image
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "common"))
+import wordmark  # noqa: E402
 from pen import Pen, bundle, cv, font, rgb  # noqa: E402
 
 INK = 0x1a1024
@@ -588,57 +589,10 @@ def pint():                                     # and its mat
 
 
 # ---- the name over the door ----
-def logo():
-    glyphs = {"Q": [[(1, 3), (3, 1), (8, 1), (10, 3), (10, 11), (8, 13), (3, 13), (1, 11), (1, 3)], [(6.6, 9.6), (11, 14.4)]], "U": [[(1, 1), (1, 11), (3, 13), (8, 13), (10, 11), (10, 1)]],
-              "I": [[(1, 1), (1, 13)]], "Z": [[(1, 1), (9.6, 1), (1, 13), (9.6, 13)]], "N": [[(1, 13), (1, 1), (10, 13), (10, 1)]],
-              "G": [[(10, 3), (8, 1), (3, 1), (1, 3), (1, 11), (3, 13), (8, 13), (10, 11), (10, 7.4), (6.4, 7.4)]], "H": [[(1, 1), (1, 13)], [(10, 1), (10, 13)], [(1, 7), (10, 7)]], "T": [[(0, 1), (10, 1)], [(5, 1), (5, 13)]]}
-    wide = {"I": 2, "T": 10}
-    w, h, k = 330, 52, 2.35
-    x, lines = 9, []
-    for i, ch in enumerate("QUIZ NIGHT"):
-        if ch == " ":
-            x += 5
-            continue
-        for st in glyphs[ch]:
-            lines.append([((x + a) * k, 8 + b * k + (1.6 if i % 2 else -1.6)) for a, b in st])
-        x += wide.get(ch, 11) + 4
-    z = 8
-    span = max(a for st in lines for a, _ in st) + min(a for st in lines for a, _ in st)
-    lines = [[(a + (w - span) / 2, b) for a, b in st] for st in lines]
-
-    def strokes(q, c, t, dx=0, dy=0):
-        for pts in lines:
-            def paint(d, pts=pts):
-                v = [((a + dx) * z, (b + dy) * z) for a, b in pts]
-                d.line(v, fill=255, width=int(t * z), joint="curve")
-                for a, b in v:
-                    d.rectangle([a - t * z / 2, b - t * z / 2, a + t * z / 2, b + t * z / 2], fill=255)
-            q.shape(c, paint)
-    p = Pen(w, h)
-    for d in range(5):
-        strokes(p, INK, 9, 1, d + 1)
-    strokes(p, INK, 9.4)
-    for d in range(3, 0, -1):
-        strokes(p, 0x902048, 6.6, 0, d)
-    strokes(p, 0xffffff, 6.6)
-    inner = Pen(w, h)
-    strokes(inner, 0xffffff, 6.6)
-    m = inner.a[:, :, 3] > 0
-    ys, xs = np.mgrid[0:h, 0:w]
-    t = np.clip((ys - 6) / 38, 0, 1)
-    ramp = [0xfff8d0, 0xffe880, 0xffd048, 0xf8a830, 0xe87828, 0xd05030]
-    v = np.clip(np.floor(t * 5 + BAYER[ys % 4, xs % 4]), 0, 5).astype(int)
-    pal = np.array([rgb(c) for c in ramp], np.uint8)
-    p.a[m, :3] = pal[v][m]
-    top = m & ~np.vstack([np.zeros((1, w), bool), m[:-1]])
-    p.a[top, :3] = 255
-    return p
-
-
 def every():
     return [("ICON", [icon(c).a for c in range(6)]), ("BADGE", [badge(c, h).a for h in (False, True) for c in range(6)]), ("GUEST", [guest(n, k).a for n in range(4) for k in range(5)]),
             ("STOOL", [stool().a]), ("PAW", [paw_sign().a]), ("PAWN", [pawn(n, k).a for n in range(4) for k in range(2)]), ("DIE", [die(n).a for n in range(1, 7)]), ("TUMBLE", [tumble(k).a for k in range(4)]),
-            ("PUB", [pub().a]), ("TABLE", [table().a]), ("PINT", [pint().a]), ("LOGO", [logo().a]), ("FONT", font(True))]
+            ("PUB", [pub().a]), ("TABLE", [table().a]), ("PINT", [pint().a]), ("LOGO", [wordmark.quiznight().a]), ("OWNER", [wordmark.owner().a]), ("FONT", font(True))]
 
 
 def squares_match():                            # the board as rules.h has it

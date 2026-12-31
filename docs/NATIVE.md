@@ -758,6 +758,10 @@ tries every move against one who stands, guards high and guards low, looks for
 runs of blows that never let go, and plays 168 matches to see that all eight have
 a fair chance.
 
+## VECTOR: Beyond the Grid
+
+The 3D platform adventure (`apps/vector`) has a page to itself: [VECTOR.md](VECTOR.md).
+
 ## Skirting Board Grand Prix (1.5)
 
 **Skirting Board Grand Prix** (`apps/skirting`) races six of eight very small

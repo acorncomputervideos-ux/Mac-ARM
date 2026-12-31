@@ -205,7 +205,7 @@ static int under(const struct level *l, const struct world *w, int32_t x, int32_
 static bool in_vol(const struct vol *v, int32_t x, int32_t y, int32_t z) { return ABS(x - v->x) < v->hx && ABS(z - v->z) < v->hz && y < v->top && y > v->bot; }
 
 /* ---- VECTOR ---- */
-enum { RAD = 2100, TALL = 7600, STEP = 1900, RUN = 760, LEAP = 1720, LEAP2 = 1560, FALL = 76, FAST = 2300, DASH = 15, DSPEED = 1650, SPRING = 2560, SPIN = 24, WADE = 520, PULSE = 24, PULSE_WAIT = 50, STAMP_R = 4 * P };
+enum { RAD = 2100, TALL = 7600, STEP = 1900, RUN = 880, LEAP = 1970, LEAP2 = 1790, RISE = 100, FALL = 152, FAST = 3000, DASH = 15, DSPEED = 1650, SPRING = 2940, SPIN = 24, WADE = 520, PULSE = 24, PULSE_WAIT = 50, STAMP_R = 4 * P };
 
 static int most_cells(const struct world *w) { return CELLS + !!(w->skills & A_CELL5) + !!(w->skills & A_CELL6); }
 static void world_start(const struct level *l, struct world *w, int skills)
@@ -243,7 +243,7 @@ static void hurt(struct world *w, int32_t fx, int32_t fz)
     }
     int a = fatan(w->x - fx, w->z - fz);
     w->safe = 110, w->stun = 16, w->dash = w->spin = w->pound = 0, w->on = -1, w->ground = 0;
-    w->vx = 620 * fsin(a) >> 14, w->vz = 620 * fcos(a) >> 14, w->vy = w->wet ? 400 : 900;
+    w->vx = 620 * fsin(a) >> 14, w->vz = 620 * fcos(a) >> 14, w->vy = w->wet ? 400 : 1150;
 }
 static int32_t toward(int32_t v, int32_t to, int32_t by) { return v < to ? MIN(v + by, to) : MAX(v - by, to); }
 static int64_t dist2(int32_t dx, int32_t dy, int32_t dz) { return (int64_t)dx * dx + (int64_t)dy * dy + (int64_t)dz * dz; }
@@ -355,7 +355,7 @@ static void vector_step(const struct level *l, struct world *w, const struct in 
     }
     w->grav = light ? 112 : 256;
     bool pushing = in->go > 60 && !w->stun;
-    int run = (wet ? WADE : RUN) * MIN(in->go, 256) / 256, grip = w->ground ? 100 : wet ? 34 : 44;
+    int run = (wet ? WADE : RUN) * MIN(in->go, 256) / 256, grip = w->ground ? pushing ? 96 : 130 : wet ? 34 : 52;
     if (w->dash) {
         w->dash--;
         int v = wet ? DSPEED * 3 / 4 : DSPEED;
@@ -460,9 +460,9 @@ static void vector_step(const struct level *l, struct world *w, const struct in 
         w->vy = MAX(w->vy - 26, -330);
         if (w->dash) w->vy = in->keys & IN_JUMP ? 500 : 0;
     } else if (w->pound) {
-        w->vy = w->pound < 12 ? 0 : -2900;
+        w->vy = w->pound < 11 ? 0 : -3300;
     } else {
-        w->vy -= (w->vy > 0 && !(in->keys & IN_JUMP) && !w->sprung ? FALL * 2 : FALL) * w->grav / 256;
+        w->vy -= (w->vy <= 0 ? FALL : !(in->keys & IN_JUMP) && !w->sprung ? RISE * 5 / 2 : RISE) * w->grav / 256;       /* down is quicker than up */
         w->vy = MAX(w->vy, -FAST);
         if (wind && w->vy < wind / 60 + 500)
             w->vy += 190;
@@ -648,7 +648,7 @@ static void foes_hit(const struct level *l, struct world *w, int32_t r, int how)
             continue;
         }
         int a = fatan(f->x - w->x, f->z - w->z);
-        f->state = 1, f->t = 0, f->vx = 900 * fsin(a) >> 14, f->vz = 900 * fcos(a) >> 14;
+        f->state = 1, f->t = 0, f->vx = 1150 * fsin(a) >> 14, f->vz = 1150 * fcos(a) >> 14;
         w->events |= E_BONK, w->kills++;
     }
     if (how == BY_SPIN || how == BY_PULSE)
@@ -661,6 +661,11 @@ static void foes_hit(const struct level *l, struct world *w, int32_t r, int how)
         }
 }
 
+static int hop_at(const struct foedef *d, uint32_t time, int i)        /* how far through the air, of 65536; 0: on the ground */
+{
+    uint32_t a = (uint32_t)((time + (uint32_t)i * 37) % (uint32_t)d->c * 65536 / (uint32_t)d->c) * 8 & 65535;
+    return a < 31500 ? 0 : (int)((a - 31500) * 65535 / 34036);
+}
 static void creatures(const struct level *l, struct world *w)
 {
     for (int i = 0; i < l->nfoe; i++) {
@@ -669,7 +674,7 @@ static void creatures(const struct level *l, struct world *w)
         if (d->kind >= C_HARVESTER)
             continue;
         if (f->state) {                         /* over the horizon with it */
-            if (f->t < 90) f->t++, f->x += f->vx, f->z += f->vz, f->y += (24 - f->t) * 60;
+            if (f->t < 90) f->t++, f->x += f->vx, f->z += f->vz, f->y += f->vx || f->vz ? MAX(1700 - f->t * 130, -3200) : 0;       /* knocked away; or flat where it stood */
             continue;
         }
         f->t = (int16_t)((f->t + 1) % 30000);
@@ -678,13 +683,19 @@ static void creatures(const struct level *l, struct world *w)
             if (d->kind != C_BAR && d->kind != C_JET && d->kind != C_SAW) goto touch;
         }
         int a = (int)((uint32_t)(w->time + (uint32_t)i * 37) % (uint32_t)d->c * 65536 / (uint32_t)d->c);
+        if (d->kind == C_HOP) {                 /* down, gathers itself, and off again */
+            int u = hop_at(d, w->time, i);
+            f->vz = a * 8 & 65535;              /* for whoever draws it */
+            f->y = d->y + (int32_t)((int64_t)u * (65536 - u) * 10 * P >> 32), a = (int)(((uint32_t)a * 8 & 0x70000) + (uint32_t)u) / 8;
+        } else if (d->kind == C_SHELL) {        /* a step, and a step: it leans into each */
+            a += 65536 / d->c * (fsin((int)(w->time * 2600)) * 3 >> 10) >> 4;
+        }
         switch (d->kind) {
         case C_CRAB: case C_SHELL: case C_HOP: case C_DRONE: case C_EEL: case C_SAW: {
             int32_t x = d->x + (int32_t)((int64_t)d->a * fsin(a) >> 14), z = d->z + (int32_t)((int64_t)d->b * fsin(a) >> 14);
             if (ABS(x - f->x) + ABS(z - f->z) > 40) f->yaw = (int16_t)fatan(x - f->x, z - f->z);
             else if (!d->a && !d->b) f->yaw = (int16_t)fatan(w->x - f->x, w->z - f->z);
             f->x = x, f->z = z;
-            if (d->kind == C_HOP) f->y = d->y + (int32_t)(((int64_t)ABS(fsin(a * 4)) * 10 * P >> 14) / 4);
             if (d->kind == C_DRONE) f->y = d->y + (fsin(a * 3) * P >> 15);
             break;
         }
@@ -736,7 +747,7 @@ static void creatures(const struct level *l, struct world *w)
                 f->state = 1, f->t = 0, f->vx = f->vz = 0;
                 w->events |= E_BONK, w->kills++;
             }
-            if (!w->pound) w->vy = w->was & IN_JUMP ? LEAP : 1100, w->jumps = 0, w->dashed = 0;
+            if (!w->pound) w->vy = w->was & IN_JUMP ? LEAP : 1300, w->jumps = 0, w->dashed = 0;
         } else if (w->dash && d->kind != C_SHELL && d->kind != C_EEL) {
             f->state = 1, f->t = 0, f->vx = w->vx, f->vz = w->vz, w->events |= E_BONK, w->kills++;
         } else if (!f->stun) {

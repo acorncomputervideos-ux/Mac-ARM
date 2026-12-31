@@ -9,7 +9,11 @@ resources.py puts `blob()` in the program."""
 import math
 import random
 import struct
+import os
 import sys
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "common"))
+import wordmark  # noqa: E402
 
 PAL = """000000 1a1c2c 3a3e52 5a6072 8a90a0 b6bac6 dfe2e8 ffffff
 2f6a3c 3f8644 58a34c 7cbf58 1e4636 2a6440 43884a 6aa850
@@ -1288,44 +1292,10 @@ z .... .... #### ..#. .#.. #... ####
 ~ ..##. .#..# .#... ###.. .#... .#... #####
 """.strip().split("\n")                 # ~ is a pound
 
-LOGO = """
-##...##.####.##...##.#####..##...##
-##...##.####.###.###.######.##...##
-###..##..##..#######.##..##.##...##
-####.##..##..##.#.##.##..##.##...##
-##.####..##..##...##.#####...#####.
-##..###..##..##...##.#####....###..
-##...##..##..##...##.##..##...###..
-##...##..##..##...##.##..##...###..
-##...##.####.##...##.######...###..
-##...##.####.##...##.#####....###..
-"""
-
-
-def logo():
-    """Its name in blocks of brick, three dots to a block, with depth."""
-    rows = LOGO.strip().split("\n")
-    w, h, s = len(rows[0]) * 5 + 8, len(rows) * 5 + 8, 5
-    px = [[0] * w for _ in range(h)]
-    solid = lambda x, y: 0 <= y // s < len(rows) and 0 <= x // s < len(rows[0]) and y >= 0 and x >= 0 and rows[y // s][x // s] == "#"
-    for y in range(h):
-        for x in range(w):
-            a, b = x - 2, y - 2
-            if solid(a, b):
-                edge = not solid(a, b - 1) or not solid(a - 1, b)
-                low = not solid(a, b + 1) or not solid(a + 1, b)
-                t = b * 16 // (len(rows) * s)
-                px[y][x] = F2 if edge else F0 if low else dith(Y1, F1, t, a, b)
-            elif any(solid(a - k, b - k) for k in range(1, 5)):
-                px[y][x] = B0
-            elif any(solid(a - k + i, b - k + j) for k in range(0, 5) for i in (-1, 0, 1) for j in (-1, 0, 1)):
-                px[y][x] = INK
-    return w, h, 0, px
-
-
 def extras():
     out = {"i" + k: loose(v.strip("\n").split("\n"), LETTERS) for k, v in ICONS.items()}
-    out["logo"] = logo()
+    px = wordmark.nimby(INK, WHITE)
+    out["logo"] = len(px[0]), len(px), 0, px
     return out
 
 

@@ -59,7 +59,7 @@ def buzzer(t):
 
 def resources(rf, r):
     C, E, G, C2, E2, G2 = 523.25, 659.25, 783.99, 1046.5, 1318.5, 1568.0
-    appres.standard(rf, r, NAME, CREATOR, "2.0",
+    appres.standard(rf, r, NAME, CREATOR, "2.1",
                     "A quiz round a board in a pub, with nearly 1,400 questions, for two to four of you or the computer's players.",
                     [("Game", ["Change Players/N", "Begin Again/R", "-", "How to Play\u2026", "Shuffle All the Questions", "-", "Quit/Q"]),
                      ("Edit", ["(Undo/Z", "-", "(Cut/X", "(Copy/C", "(Paste/V"]),

@@ -90,7 +90,7 @@ static void game_draw(int v0, int v1, int top)  /* into fb, for eyes that see v0
     scene_draw(&Q.g, v0, v1, top, Q.screen == S_PLAY);
     switch (Q.screen) {
     case S_TITLE: {
-        blit(P_LOGO, mid - 206, ROOM_Y + 12, false, false, 0);
+        blit(P_LOGO, mid - pic_of(P_LOGO).w / 2, ROOM_Y + 12, false, false, 0), blit(P_OWNER, mid - pic_of(P_OWNER).w / 2, ROOM_Y + RH - 16, false, false, 0);
         int y = ROOM_Y + 88;
         panel(mid - 118, y, 236, 66);
         say_mid(mid, y + 7, room_name[Q.room], 0xffffff);

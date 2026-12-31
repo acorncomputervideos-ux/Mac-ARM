@@ -264,6 +264,11 @@ the SD card. There is no Linux underneath, and it is not SheepShaver.
 > New in 1.8.3: **Edwin talks**. A speech bubble over his head, now and then, with terrible
 > advice in it, and five new meows. He can be hushed ([docs/DESKTOP.md](docs/DESKTOP.md)).
 >
+> New in Corner Shop: **VECTOR: Beyond the Grid**, a 3D platform adventure and the largest
+> game there is for Ninefold. A small robot with one eye wakes two hundred and fifty years
+> late and goes to put the lights back on: four worlds, twenty levels, four bosses, three
+> endings ([docs/VECTOR.md](docs/VECTOR.md)).
+>
 > New in Corner Shop: **Square Go**, a fighting game for one or two in which eight people
 > of Fife, one of them Edwin, settle things from the Glen to Anstruther harbour. Handbags,
 > cabers and stovies ([docs/NATIVE.md](docs/NATIVE.md)).

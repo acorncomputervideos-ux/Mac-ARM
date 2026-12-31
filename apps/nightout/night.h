@@ -240,9 +240,9 @@ static void night_draw(void)
         edwin_at(P_EDWIN + (a % 240 < 7 ? 2 : a / 40 & 1) + (hat ? 31 : 0), 96, 200, 1, 0, 0);
         x = a % 900 - 120;
         blit(P_MAGPIE + (a / 5 & 3), x, 118 + wave(a * 2) / 600, false, 0, 0);
-        blit(P_LOGO, 42, 12 + wave(a) / 2100, false, 0, 0);
+        blit(P_LOGO, 42, 12, false, 0, 0), blit(P_OWNER, SW / 2 - pic_of(P_OWNER).w / 2, 223, false, 0, 0);
         if (a / 30 % 3)
-            write_mid(SW / 2, 222, "Press Space", 0xffffff);
+            write_mid(SW / 2, 206, "Press Space", 0xffffff);
         break;
     }
     case N_STREET: {                    /* five houses, three windows each: a light for every level that is done */

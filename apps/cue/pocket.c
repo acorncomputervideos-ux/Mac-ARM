@@ -8,7 +8,7 @@
 #include "apps/cue/stick.h"
 
 enum { W = 1000, H = 640, BW = 820, BH = 410, OX = 62, OY = 77 };       /* the bed, and where its corner is */
-static const char *const view_name = "Corner Pocket", *const view_line = "Eight ball and nine ball, in a hall that never shuts";
+static const char *const view_name = "Corner Pocket";
 static const int8_t kinds[] = { G_EIGHT, G_NINE, -1 };
 static const int8_t *const view_kinds = kinds;
 static const char *const view_help = "Hold the button on the table to aim. Pull down on the bar at the right and let go to play; or hold Space and let go; "

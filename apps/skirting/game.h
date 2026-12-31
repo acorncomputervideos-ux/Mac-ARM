@@ -658,7 +658,8 @@ static void game_draw(void)
                 box(121, 125 + 17 * i, 142, 16, 0xf87020, 200), blit(P_CAR + prefs.who[0] * 32, 104 + (G2.age / 6 & 1), 119 + 17 * i, false, 0, 0);
             write_mid(192, 126 + 17 * i, item[i], i == G2.pick ? WHITE_ : PALE);
         }
-        write_mid(192, 206, what[G2.pick], YELLOW);
+        write_mid(192, 203, what[G2.pick], YELLOW);
+        blit(P_OWNER, 192 - pic_of(P_OWNER).w / 2, 223, false, 0, 0);
         for (int i = 0; i < 3; i++)
             if (prefs.cup[i] && prefs.cup[i] < 4)
                 shrunk(P_CUP + prefs.cup[i] - 1, 300 + 26 * i, 176, 100), write_mid(300 + 26 * i, 192, i == 0 ? "D" : i == 1 ? "B" : "F", PALE);

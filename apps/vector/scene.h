@@ -489,7 +489,7 @@ static uint32_t dimmed(uint32_t c, int t) { return mixed(0, c, MAX(0, MIN(256, t
 enum { ACT_NONE, ACT_SLEEP, ACT_LOOK, ACT_GIVE };
 enum { MOOD_CALM, MOOD_HAPPY, MOOD_WIDE, MOOD_HURT, MOOD_CROSS, MOOD_SLEEPY, MOOD_SAD, MOOD_SHUT };
 static struct { bool on, only; int32_t x, y, z, r; int yaw, pitch, broken, shut; } guest;            /* the Null, when a scene wants it */
-static struct { bool away; int act, step, idle, mood, moodt, wave, lean, squash, gold, blink, dim; int32_t lx, ly; } him;         /* how he is going; gold, big: what has been unlocked */
+static struct { bool away; int act, step, idle, mood, moodt, wave, lean, tilt, squash, squashv, gold, blink, dim; int32_t lx, ly; } him;         /* how he is going; gold, big: what has been unlocked */
 static void leg(const struct pose *b, int side, int swing, int bend, uint32_t shell, uint32_t trim)
 {
     struct pose h = pose_in(b, side * 40, -34, 0, 0, swing, 0);
@@ -517,9 +517,9 @@ static void draw_vector(int32_t x, int32_t y, int32_t z, int yaw, const struct w
 {
     uint32_t shell = him.gold ? 0xffd860 : 0xfff6e6, trim = him.gold ? 0xf0f4ff : 0xff8c2c, blue = 0x48ccff;
     int age = (int)now, speed = fsqrt(((int64_t)w->vx * w->vx + (int64_t)w->vz * w->vz)), run = MIN(256, speed * 256 / RUN);
-    int swing = fsin(him.step) * run >> 8, bob = ABS(fsin(him.step)) * run >> 8, breath = fsin(age * 500);
-    int al = -swing * 3 / 4, ar = swing * 3 / 4, ol = 2600 + (breath >> 5), or = ol, bl = 2600 + run * 14, br = bl, ll = swing * 5 / 8, lr = -swing * 5 / 8, kl = MAX(0, -swing) * 3 / 4 + 600, kr = MAX(0, swing) * 3 / 4 + 600;
-    int pitch = -run * 9, roll = him.lean, up = 0, tall = 256 + (breath >> 11), hp = 0, hy = him.lx, hr = 0;
+    int swing = fsin(him.step) * run >> 8, bob = ABS(fcos(him.step)) * run >> 8, breath = fsin(age * 500);
+    int al = -swing * 3 / 4, ar = swing * 3 / 4, ol = 2600 + (breath >> 5), or = ol, bl = 2600 + run * 14, br = bl, stride = fcos(him.step) * run >> 8, ll = swing * 6 / 8, lr = -swing * 6 / 8, kl = MAX(0, stride) * 9 / 8 + 700, kr = MAX(0, -stride) * 9 / 8 + 700;     /* the foot that comes forward is off the ground */
+    int pitch = -run * 10 - him.tilt, roll = him.lean, up = 0, tall = 256 + (breath >> 11), hp = 0, hy = him.lx, hr = 0;
     bool spinning = w->spin > 14;
     if (him.act == ACT_SLEEP) hp = -5200, al = ar = 400, ol = or = 1500, tall = 236, bl = br = 900;
     else if (him.act == ACT_GIVE) al = ar = -17000, ol = or = 1200, bl = br = 3500, hp = -1500 + (fsin(age * 200) >> 5);
@@ -538,7 +538,10 @@ static void draw_vector(int32_t x, int32_t y, int32_t z, int yaw, const struct w
         pitch = -3000 - run * 26, hp = -pitch * 3 / 4, al = ar = -12000 + (fsin(k) >> 1), ol = or = 5000 + (fcos(k) >> 1), ll = kick, lr = -kick, kl = kr = 1800, bl = br = 1500;
     } else if (!w->ground) {
         if (w->vy > 0) al = ar = -9000 - run * 10, ol = or = 5200, ll = 6000, kl = 9000, lr = -2500, kr = 5000, hp = 900;
-        else al = ar = -19000 + (fsin(age * 5200) >> 4), ol = or = 7600 + (fsin(age * 5200) >> 3), ll = 2500, lr = -1500, kl = 3000, kr = 4200, hp = -1500;
+        else {                                  /* arms up, feet reaching for the ground; a long way down, he flaps */
+            int far = w->vy < -2700 ? fsin(age * 7000) >> 2 : 0, down = MIN(256, -w->vy / 8);
+            al = ar = -9000 - down * 46 + far / 2, ol = or = 5200 + down * 12 + far, ll = 4200, lr = -1200, kl = 5200 - down * 12, kr = 4600 - down * 12, hp = -down * 9, pitch = -run * 6 - down * 8;
+        }
         if (w->jumps && w->vy > 0) pitch += (LEAP2 - w->vy) * 65536 / LEAP2;
     } else if (!run) {                          /* he can't just stand there */
         int k = him.idle % 1100;
@@ -548,14 +551,16 @@ static void draw_vector(int32_t x, int32_t y, int32_t z, int yaw, const struct w
         if (k > 820 && k < 1000) ll = 600, kl = 900, hp = -2600, al = -2500;                    /* taps a foot */
     }
     if (spinning) yaw += (SPIN + 14 - w->spin) * 65536 * 2 / SPIN, al = ar = 0, ol = or = 13500, bl = br = 0;
-    if (him.squash) tall = tall * (256 - him.squash * 7) / 256;
-    
+    int sq = MAX(-60, MIN(110, him.squash / 16)), sink = sq;            /* down on his knees with it, or drawn out by the speed */
+    if (sq) tall = tall * (256 - sq * 3 / 4) / 256;
+    if (sq > 0 && w->ground) ll += sq * 56, lr += sq * 56, kl += sq * 112, kr += sq * 112, al += sq * 30, ar += sq * 30, ol += sq * 40, or += sq * 40, pitch -= sq * 14, hp += sq * 16;
+    else sink = 0;
     struct pose r = pose_at(x, y, z, yaw, 0, 0, size);
     stand(VV(x, y + 200, z));
     fine = 8;
-    struct pose b = pose_in(&r, 0, (152 + (bob >> 11)) * tall / 256 + up, 0, 0, pitch, roll);
+    struct pose b = pose_in(&r, 0, (146 + (bob >> 10)) * (256 + (breath >> 11)) / 256 - sink * 2 / 5 + up, 0, 0, pitch, roll);
     leg(&b, -1, ll, kl, shell, trim), leg(&b, 1, lr, kr, shell, trim);
-    plated(shell, X_PLATE, 70), globe(&b, 0, 14, 0, 74, 66 * tall / 256, 62, -9000, 16384);
+    plated(shell, X_PLATE, 70), globe(&b, 0, 14, 0, 74, 66 * tall / 256, 62 * (256 + sq / 2) / 256, -9000, 16384);
     plated(trim, X_WHITE, 60), tube(&b, VV(0, -40, 0), VV(0, -22, 0), 52, 66, 1);
     struct pose c = pose_in(&b, 0, 18, 8, 0, 1200, 0);          /* the heart of him */
     int beat = 256 + (fsin(age * 900) >> 8);                    /* him.dim: how far it has gone out */
@@ -673,17 +678,23 @@ static void draw_foe(const struct foedef *d, const struct foe *f, int age)
     bool out = f->stun > 0;
     if (f->state) {
         if (f->t > 80) return;
-        tum = f->t * 2600, y += MAX(0, 30 - f->t) * 4;
+        tum = f->t * 4200;
         if (!f->vx && !f->vz && f->t < 40) tum = 0;             /* stamped flat */
     }
     if (out) roll = fsin(f->stun * 2600) >> 6, y -= 8;
     struct pose p = pose_at(x, y, z, yaw, tum, roll, 256);
-    if (f->state && !tum) p.m[1][1] = p.m[1][1] / 4, p.m[1][0] /= 4, p.m[1][2] /= 4;
+    if (f->state && !tum) {                     /* flat at once, and springs a little */
+        int h = f->t < 3 ? 40 : f->t < 14 ? 40 + (fsin((f->t - 3) * 32768 / 11) * 60 >> 14) : 40;
+        if (f->t > 40) return;
+        for (int k = 0; k < 3; k++) p.m[1][k] = p.m[1][k] * h / 256, p.m[0][k] = p.m[0][k] * 330 / 256, p.m[2][k] = p.m[2][k] * 330 / 256;
+    }
     stand(VV(x, y + 200, z));
     fine = 8;
-    int step = age * 2600;
+    /* feet go as far as the ground does: by where it is, not by the clock */
+    int gone = (int)(((int64_t)(f->x - d->x) * fsin(yaw) + (int64_t)(f->z - d->z) * fcos(yaw)) >> 18), step = d->a || d->b ? gone * 210 : age * 700;
     switch (d->kind) {
     case C_CRAB:
+        p.at.y += (ABS(fsin(step)) >> 10) - 8;
         for (int s = -1; s <= 1; s += 2)
             for (int k = 0; k < 3; k++) {
                 int a = fsin(step + k * 21845 + (s > 0 ? 32768 : 0)), lift = MAX(0, a) >> 9, sw = fcos(step + k * 21845 + (s > 0 ? 32768 : 0)) >> 9;
@@ -702,7 +713,12 @@ static void draw_foe(const struct foedef *d, const struct foe *f, int age)
         bad_eye(&p, 0, 290, 66, 56, out);
         break;
     case C_HOP: {
-        int up = (f->y - d->y) >> 4, sq = MAX(0, 120 - up) * 100 / 120;                         /* on a spring */
+        int k0 = f->vz & 65535, up = (f->y - d->y) >> 4, sq;     /* on a spring: long in the air, short when it lands, and gathered to go */
+        if (k0 >= 31500) sq = MAX(-40, 70 - up);
+        else if (k0 < 5000) sq = 70 + k0 * 60 / 5000;
+        else if (k0 < 11000) sq = 130 - (k0 - 5000) * 60 / 6000;
+        else sq = k0 < 26000 ? 70 + (k0 - 11000) * 60 / 15000 : 130 - (k0 - 26000) * 90 / 5500;
+        if (f->state) sq = 40;
         plated(0x5c6074, X_WHITE, 70), tube(&p, VV(0, 0, 0), VV(0, 26, 0), 100, 84, 3);
         for (int k = 0; k < 7; k++) {
             int a0 = k * 24000, a1 = a0 + 24000, h0 = 26 + k * (26 - sq / 10), h1 = h0 + 26 - sq / 10;
@@ -735,7 +751,9 @@ static void draw_foe(const struct foedef *d, const struct foe *f, int age)
         break;
     }
     case C_CHARGER: {
-        int roll2 = age * 2400;
+        int roll2 = gone * 145;                 /* its wheels turn as far as it goes */
+        int fast = (int)(((int64_t)f->vx * fsin(yaw) + (int64_t)f->vz * fcos(yaw)) >> 14);
+        if (!f->state) p = pose_at(x, y + (fast > 200 ? age % 4 : 0), z, yaw, -fast * 2, roll, 256);
         for (int k = 0; k < 4; k++) {
             struct pose q = pose_in(&p, k & 1 ? 120 : -120, 70, k & 2 ? 90 : -110, 0, -roll2, 0);
             plated(0x3c4050, X_WHITE, 40), tube(&q, VV(k & 1 ? 0 : -46, 0, 0), VV(k & 1 ? 46 : 0, 0, 0), 72, 72, 3);
@@ -749,9 +767,13 @@ static void draw_foe(const struct foedef *d, const struct foe *f, int age)
         break;
     }
     case C_SHELL:
+        if (!f->state) {                        /* its weight goes from side to side */
+            int beat = d->a || d->b ? age * 1300 : age * 300, far = fsin(beat);
+            p = pose_at(x, y + (ABS(fcos(beat)) >> 10), z, yaw, ABS(fcos(beat)) >> 5, roll + (far >> 4), 256), step = beat;
+        }
         for (int k = 0; k < 4; k++) {
-            int sw = fsin(step / 2 + k * 32768 + (k & 2 ? 16384 : 0)) >> 9;
-            plated(0x70c078, X_RUST, 60), tube(&p, VV(k & 1 ? 130 : -130, 90, k & 2 ? 110 : -110), VV(k & 1 ? 160 : -160, 0, (k & 2 ? 130 : -130) + sw), 40, 46, 2);
+            int b2 = step + ((k ^ k >> 1) & 1) * 32768, sw = fsin(b2) >> 8, lift = MAX(0, fcos(b2)) >> 8;
+            plated(0x70c078, X_RUST, 60), tube(&p, VV(k & 1 ? 130 : -130, 90, k & 2 ? 110 : -110), VV(k & 1 ? 160 : -160, lift, (k & 2 ? 130 : -130) + sw), 40, 46, 2);
         }
         plated(0x90a8d0, X_COG, 150), globe(&p, 0, 90, 0, 226, 210, 220, 0, 16384);
         plated(0x5c6074, X_WHITE, 70), tube(&p, VV(0, 66, 0), VV(0, 100, 0), 210, 234, 1);
@@ -820,11 +842,19 @@ static void draw_boss(const struct level *l, const struct world *w, int age)
     if (dying) x += fl_rand(41) - 20, z += fl_rand(41) - 20, y -= b->t;
     int yaw = (uint16_t)b->yaw;
     struct pose p = pose_at(x, y, z, yaw, open ? fsin(b->t * 1500) >> 7 : 0, open ? fsin(b->t * 2100) >> 7 : 0, 256);
+    if (d->kind == C_HARVESTER && !dying) {     /* back on its wheels to go; nose down when it hits */
+        int nod = b->state == H_CHARGE ? MIN(0, b->t * 60 - 1500) : b->state == H_STUCK && b->t < 40 ? fsin(b->t * 1900) * (40 - b->t) / 260 : 0;
+        p = pose_at(x, y + (b->state == H_CHARGE ? age * 7 % 13 : b->state == H_AIM ? age / 3 % 2 * 5 : 0), z, yaw, nod + (open ? fsin(b->t * 1500) >> 8 : 0), open ? fsin(b->t * 2100) >> 8 : 0, 256);
+    }
+    if (d->kind == C_FOREMAN && b->state != M_LIFT && b->state != M_DROP && b->t < 12) {   /* the fist gives as it lands */
+        int h = 256 - (12 - b->t) * 7;
+        for (int k = 0; k < 3; k++) p.m[1][k] = p.m[1][k] * h / 256, p.m[0][k] = p.m[0][k] * (512 - h) / 256, p.m[2][k] = p.m[2][k] * (512 - h) / 256;
+    }
     stand(VV(x, y + 500, z));
     if (red) here[0] += 260, here[1] += 60, here[2] += 60;
     switch (d->kind) {
     case C_HARVESTER: {
-        int run = b->state == H_CHARGE ? age * 3000 : b->state == H_AIM ? age * 900 : 0;
+        int run = b->state == H_CHARGE ? age * 5200 : b->state == H_AIM ? age * 900 : 0;
         fine = 10;
         for (int k = 0; k < 4; k++) {
             int s = k & 1 ? 1 : -1, big = k & 2 ? 230 : 170;
@@ -1053,6 +1083,8 @@ static void draw_prop(const struct level *l, const struct prop *g, int i, int ag
     if ((g->kind == G_FALLS || g->kind == G_BEAM) != clear)
         return;
     bool small = g->kind == G_FERN || g->kind == G_FLOWERS || g->kind == G_REEDS || g->kind == G_CORAL || g->kind == G_KELP || g->kind == G_VENT || g->kind == G_PIPE || g->kind == G_SHARDS;
+    if (small && near < U(3) && near > -U(3) && ABS(x - eye.x) + ABS(z - eye.z) < U(3))
+        return;                                 /* not in his face */
     if (near > (small ? U(48) : fog.to) || !seen(VV(x, y + (small ? 200 : 800), z), small ? 500 : g->kind == G_FALLS || g->kind == G_STACK || g->kind == G_CRANE || g->kind == G_MAST ? U(14) : g->kind == G_GEAR ? U(6) : U(7)))
         return;
     struct pose p = pose_at(x, y, z, a, 0, 0, 220 + g->arg % 5 * 18);

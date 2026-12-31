@@ -145,6 +145,10 @@ $(BUILD)/apps/SquareGo: $(wildcard apps/squarego/*.py) apps/tennis/resources.py 
 $(eval $(call nf_app,Slime,apps/slime/slime.c,apps/slime/resources.py))
 $(BUILD)/apps/Slime.elf: $(wildcard apps/slime/*.h) apps/common/small.h
 $(BUILD)/apps/Slime: $(wildcard apps/slime/*.py) apps/common/pen.py apps/tessel/music.py third_party/fonts/ninefold-pixel-12.bdf
+# the names of the games, and the line that says whose they are
+$(foreach a,NightOut Tennis SquareGo Slime QuizNight Skirting Innocent Nimby NightOut3D PaperWings CornerPocket GreenBaize,$(BUILD)/apps/$(a)): apps/common/wordmark.py apps/common/pen.py
+$(foreach a,Nimby Dunfermline Tessel Sleeper,$(BUILD)/apps/$(a).elf): apps/common/owner.gen.h
+$(foreach a,NightOut3D PaperWings CornerPocket GreenBaize,$(BUILD)/apps/$(a).elf): apps/common/nameplate.h
 $(eval $(call nf_app,NineGreens,apps/ninegreens/ninegreens.c,apps/ninegreens/resources.py))
 $(eval $(call nf_app,LostCluster,apps/lostcluster/lostcluster.c,apps/lostcluster/resources.py))
 $(eval $(call nf_app,TinCans,apps/tincans/tincans.c,apps/tincans/resources.py))
@@ -541,6 +545,8 @@ test: $(TEST_NEEDS)
 	cmp $(BUILD)/tests/engaged_art.h apps/engaged/art.gen.h
 	$(HOSTCC) -std=gnu11 -O2 -g -Wall -Wextra -Wno-unused-function -fsanitize=address,undefined -fno-sanitize-recover=undefined -I. tests/host/test_engaged.c -o $(BUILD)/tests/test_engaged
 	$(BUILD)/tests/test_engaged $(BUILD)/tests/engaged_art.bin
+	python3 apps/common/wordmark.py $(BUILD)/tests/owner.h
+	cmp $(BUILD)/tests/owner.h apps/common/owner.gen.h
 	python3 apps/tennis/art.py $(BUILD)/tests/tennis_art.bin $(BUILD)/tests/tennis_art.h
 	cmp $(BUILD)/tests/tennis_art.h apps/tennis/art.gen.h
 	$(HOSTCC) -std=gnu11 -O2 -g -Wall -Wextra -Wno-unused-function -fsanitize=address,undefined -fno-sanitize-recover=undefined -I. tests/host/test_tennis.c -o $(BUILD)/tests/test_tennis

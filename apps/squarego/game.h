@@ -351,9 +351,9 @@ static void game_draw(void)
     case U_TITLE:
         fight_draw(), dim(70);
         blit(P_LOGO, SW / 2 - 150, 34 + (ui.t < 20 ? -(20 - (int)ui.t) * 8 : 0), false, 0, 0);
-        write_mid(SW / 2, 160, "Settling things, all over Fife", 0xffffff);
-        if (ui.t / 24 % 2) write_mid(SW / 2, 192, "Press Space", 0xfff080);
-        if (prefs.crowns) { char t[40]; int n = number(t, prefs.crowns); for (const char *q = prefs.crowns == 1 ? " Kingdom won" : " Kingdoms won"; *q; q++) t[n++] = *q; t[n] = 0; write_mid(SW / 2, 218, t, 0xf8c848); }
+        blit(P_OWNER, SW / 2 - pic_of(P_OWNER).w / 2, 224, false, 0, 0);
+        if (ui.t / 24 % 2) write_mid(SW / 2, 176, "Press Space", 0xfff080);
+        if (prefs.crowns) { char t[40]; int n = number(t, prefs.crowns); for (const char *q = prefs.crowns == 1 ? " Kingdom won" : " Kingdoms won"; *q; q++) t[n++] = *q; t[n] = 0; write_mid(SW / 2, 200, t, 0xf8c848); }
         break;
     case U_MENU: fight_draw(), dim(120), menu_draw(); break;
     case U_CHOOSE: choose_draw(); break;

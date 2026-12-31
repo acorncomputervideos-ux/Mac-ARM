@@ -16,6 +16,7 @@ from PIL import Image, ImageDraw
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [os.path.join(HERE, "..", "..", "tools"), os.path.join(HERE, "..", "common")]
 import edwin  # noqa: E402
+import wordmark  # noqa: E402
 from pen import Z, Pen, bundle, cv, font, rgb  # noqa: E402
 
 # ---- Edwin, half as big as on the desktop: the same poses, with a face to suit ----
@@ -855,64 +856,13 @@ def gear():                                     # six pictures, a twelfth of a t
     return out
 
 
-def logo():
-    """The name of the game, in strokes: a night's sky inside, a gold edge."""
-    glyphs = {                                  # on a square of 10 wide, 14 high
-        "E": [[(9, 1), (1, 1), (1, 13), (9, 13)], [(1, 7), (7, 7)]], "D": [[(1, 1), (5, 1), (9, 4.5), (9, 9.5), (5, 13), (1, 13), (1, 1)]],
-        "W": [[(0, 1), (3, 13), (6, 4), (9, 13), (12, 1)]], "I": [[(1, 1), (1, 13)]], "N": [[(1, 13), (1, 1), (9, 13), (9, 1)]], "'": [[(1, 1), (0.4, 4)]],
-        "S": [[(9, 2.6), (6, 1), (3, 1), (1, 3.6), (3, 6.4), (7, 7.6), (9, 10.4), (7, 13), (3.6, 13), (1, 11.4)]], "G": [[(9, 3), (6, 1), (3.6, 1), (1, 4), (1, 10), (3.6, 13), (6.4, 13), (9, 11), (9, 7.6), (6, 7.6)]],
-        "H": [[(1, 1), (1, 13)], [(9, 1), (9, 13)], [(1, 7), (9, 7)]], "T": [[(0, 1), (10, 1)], [(5, 1), (5, 13)]], "O": [[(5, 1), (1.4, 3.6), (1, 7), (1.4, 10.4), (5, 13), (8.6, 10.4), (9, 7), (8.6, 3.6), (5, 1)]],
-        "U": [[(1, 1), (1, 9.6), (3, 13), (7, 13), (9, 9.6), (9, 1)]]}
-    wide = {"W": 12, "I": 2, "'": 1.5}
-
-    def word(text, k, y0, w):
-        total = sum(wide.get(c, 10) + 4.4 for c in text) - 4.4
-        x, out = (w / k - total) / 2, []
-        for i, c in enumerate(text):
-            for st in glyphs[c]:
-                out.append(([((x + a) * k, y0 + b * k + (i % 2) * 1.5) for a, b in st], k))
-            x += wide.get(c, 10) + 4.4
-        return out
-    w, h = 300, 96
-    lines = word("EDWIN'S", 2.3, 8, w) + word("NIGHT OUT".replace(" ", ""), 2.3, 52, w)
-    # a space between the two last words
-    cut = sum(len(glyphs[c]) for c in "EDWIN'S") + sum(len(glyphs[c]) for c in "NIGHT")
-    lines = [([(x + (-9 if i >= cut - sum(len(glyphs[c]) for c in "NIGHT") and i < cut else 9 if i >= cut else 0), y) for x, y in pts], k) for i, (pts, k) in enumerate(lines)]
-    p = Pen(w, h)
-
-    def strokes(q, c, t, dx=0, dy=0, **k):
-        for pts, _ in lines:
-            def paint(d, pts=pts):
-                z = [((x + dx) * Z, (y + dy) * Z) for x, y in pts]
-                d.line(z, fill=255, width=int(t * Z), joint="curve")
-                for x, y in z:
-                    d.ellipse([x - t * Z / 2, y - t * Z / 2, x + t * Z / 2, y + t * Z / 2], fill=255)
-            q.shape(c, paint, **k)
-    strokes(p, 0x120c2c, 12, 1, 3)
-    strokes(p, 0x120c2c, 11)
-    strokes(p, 0xa85c20, 8.4, 0, 1)
-    strokes(p, 0xffd060, 8.4)
-    inner = Pen(w, h)
-    strokes(inner, 0xffffff, 5)
-    rs = np.random.RandomState(2)
-    m = inner.a[:, :, 3] > 0
-    for y in range(h):
-        c = cv(0xfff8e0, 0xffa848, ((y - 6) % 44) / 36)
-        p.a[y, m[y]] = rgb(c) + (255,)
-    for i in range(90):
-        x, y = rs.randint(w), rs.randint(h)
-        if m[y, x]:
-            p.put(0xffffff, (x, y))
-    return p
-
-
 # ---- the file ----
 def every():
     """[(name, [RGBA arrays])]: the pictures, in the order the game has them."""
     out = [("EDWIN", [p.a for p in edwins()]), ("FISH", [fish(n).a for n in range(4)]), ("BELL", [bell(n).a for n in range(4)]), ("MILK", [milk().a]), ("CATNIP", [catnip().a]),
            ("PIGEON", [pigeon(n).a for n in range(4)]), ("HEDGEHOG", [hedgehog(n).a for n in range(2)]), ("DOG", [dog(n).a for n in range(4)]), ("OWL", [owl(n).a for n in range(3)]),
            ("MAGPIE", [magpie(n).a for n in range(6)]), ("PUFF", [puff(n).a for n in range(4)]), ("SPARK", [spark(n).a for n in range(4)]), ("LAMP", [lamp(0).a, lamp(1).a]),
-           ("HOME", [way_out().a]), ("PLANK", [bucket(0).a, bucket(1).a]), ("GEAR", [p.a for p in gear()]), ("LOGO", [logo().a]), ("FONT", font())]
+           ("HOME", [way_out().a]), ("PLANK", [bucket(0).a, bucket(1).a]), ("GEAR", [p.a for p in gear()]), ("LOGO", [wordmark.nightout().a]), ("OWNER", [wordmark.owner().a]), ("FONT", font())]
     for z in range(5):
         out.append(("TILES%d" % z, tiles(z)))
     for z in range(5):

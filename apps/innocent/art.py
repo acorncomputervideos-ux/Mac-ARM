@@ -15,6 +15,7 @@ import bed  # noqa: E402
 import cat  # noqa: E402
 import rooms  # noqa: E402
 import things  # noqa: E402
+import wordmark  # noqa: E402
 from pen import bundle, font  # noqa: E402
 from scene import Scene, rgb  # noqa: E402
 
@@ -79,43 +80,13 @@ def flakes(p):                                  # what is left of the crisps, an
         p.oval(x, y, 7, 4, 0xf4c040, .3), p.lit(x + 2, y, 1, 4, -1.4), p.lit(x + 4, y, 1, 4, -1.4)
 
 
-def logo():
-    glyphs = {"I": ("###", ".#.", ".#.", ".#.", ".#.", ".#.", "###"), "T": ("#####", "..#..", "..#..", "..#..", "..#..", "..#..", "..#.."), "W": ("#...#", "#...#", "#...#", "#.#.#", "#.#.#", "##.##", "#...#"),
-              "A": (".###.", "#...#", "#...#", "#####", "#...#", "#...#", "#...#"), "S": (".####", "#....", "#....", ".###.", "....#", "....#", "####."), "L": ("#....", "#....", "#....", "#....", "#....", "#....", "#####"),
-              "K": ("#...#", "#..#.", "#.#..", "##...", "#.#..", "#..#.", "#...#"), "E": ("#####", "#....", "#....", "####.", "#....", "#....", "#####"), "H": ("#...#", "#...#", "#...#", "#####", "#...#", "#...#", "#...#")}
-    z = 6
-    tilt = dict(enumerate([0, 2, 0, 0, -1, 1, 0, 0, 1, 0, -2, 0, 0, 1, 0, 9]))
-    p = Scene(416, 76, True)
-    x, k = 6, 0
-    for ch in "IT WAS LIKE THAT":
-        if ch == " ":
-            x, k = x + 14, k + 1
-            continue
-        g, off = glyphs[ch], tilt.get(k, 0)
-        lean = .34 if k == 15 else 0            # the last one is on its way off
-        for j, row in enumerate(g):
-            for i, c in enumerate(row):
-                if c == "#":
-                    a, b = x + i * (z - 1) - lean * j * z + (14 if lean else 0), 10 + j * z + off + lean * i * z
-                    q = [(a, b), (a + z - 1.6, b + lean * z), (a + z - 1.6 - lean * z, b + z), (a - lean * z, b + z - lean * 2)]
-                    p.poly(q, 0xffe070 if j < 3 else 0xffb84c, .8 - j * .28)
-        x, k = x + len(g[0]) * (z - 1) + 4, k + 1
-    p.outline(0x5a2430), p.outline(0x5a2430)
-    s = Scene(p.w, p.h, True)
-    s.a[3:, 2:] = p.a[:-3, :-2]
-    s.c[s.a] = rgb(0x140c20)
-    s.c[p.a], s.s[p.a] = p.c[p.a], p.s[p.a]
-    s.a |= p.a
-    return still(s)
-
-
 def every():
     out = [("FONT", font(True))]
     out += [("C_" + n, [p.a for p in ps]) for n, ps in cat.every()]
     out += [("T_" + n, [still(things.thing(w, h, d))]) for n, w, h, d, *_ in things.THINGS]
     out += [(n, [still(p) for p in ps]) for n, ps in things.humans() + bed.beds()]
     out += [("BOWL", [bowl(False), bowl(True)]), ("CARTON", [small(38, 22, carton)]), ("CHICKEN", [small(46, 26, chicken)]), ("HAIRBALL", [small(18, 11, hairball)]),
-            ("PAWMARK", [pawmark(0x4c4668, -1), pawmark(0xffc84c)]), ("FLAKES", [small(50, 19, flakes)]), ("LOGO", [logo()])]
+            ("PAWMARK", [pawmark(0x4c4668, -1), pawmark(0xffc84c)]), ("FLAKES", [small(50, 19, flakes)]), ("LOGO", [wordmark.likethat().a]), ("OWNER", [wordmark.owner().a])]
     return out
 
 

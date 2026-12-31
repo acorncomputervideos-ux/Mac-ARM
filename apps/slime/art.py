@@ -12,6 +12,7 @@ from PIL import Image
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "common"))
+import wordmark  # noqa: E402
 from pen import Pen, bundle, cv, font, rgb  # noqa: E402
 
 INK = 0x201430
@@ -659,74 +660,12 @@ def water(t, k):
     return p
 
 
-def logo():
-    """SLIME in slime, and PUNISHMENT beneath it"""
-    glyphs = {"S": [[(10, 3), (8, 1), (3, 1), (1, 3), (1, 5.4), (3, 7), (8, 7), (10, 8.8), (10, 11), (8, 13), (3, 13), (1, 11)]], "L": [[(1, 1), (1, 13), (9, 13)]], "I": [[(1, 1), (1, 13)]],
-              "M": [[(1, 13), (1, 1), (6.5, 8), (12, 1), (12, 13)]], "E": [[(9, 1), (1, 1), (1, 13), (9, 13)], [(1, 7), (7.4, 7)]], "P": [[(1, 13), (1, 1), (8, 1), (10, 3), (10, 6), (8, 8), (1, 8)]],
-              "U": [[(1, 1), (1, 11), (3, 13), (8, 13), (10, 11), (10, 1)]], "N": [[(1, 13), (1, 1), (10, 13), (10, 1)]], "H": [[(1, 1), (1, 13)], [(10, 1), (10, 13)], [(1, 7), (10, 7)]], "T": [[(0, 1), (10, 1)], [(5, 1), (5, 13)]],
-              "&": [[(10, 13), (3, 4), (4, 1.4), (7, 1.4), (8, 4), (2, 8), (1.4, 11), (4, 13), (7, 12.6), (10, 8.6)]]}
-    wide = {"I": 2, "M": 13, "L": 9, "E": 9}
-    w, h, z = 300, 92, 8
-    p = Pen(w, h)
-
-    def word(text, k, y0, wob):
-        total = sum(wide.get(c, 11) + 3.6 for c in text) - 3.6
-        x, out = (w / k - total) / 2, []
-        for i, ch in enumerate(text):
-            for st in glyphs[ch]:
-                out.append([((x + a) * k, y0 + b * k + (wob if i % 2 else -wob)) for a, b in st])
-            x += wide.get(ch, 11) + 3.6
-        return out
-
-    def strokes(q, lines, c, t, dx=0, dy=0, square=False):
-        for pts in lines:
-            def paint(d, pts=pts):
-                v = [((a + dx) * z, (b + dy) * z) for a, b in pts]
-                d.line(v, fill=255, width=int(t * z), joint="curve")
-                for a, b in v:
-                    (d.rectangle if square else d.ellipse)([a - t * z / 2, b - t * z / 2, a + t * z / 2, b + t * z / 2], fill=255)
-            q.shape(c, paint)
-    a, b = word("SLIME", 3.2, 5, 1.6), word("PUNISHMENT", 1.75, 60, .8)
-    drips = [(52, 48, 15), (90, 50, 9), (118, 48, 18), (160, 50, 11), (196, 48, 20), (236, 50, 10)]
-    for d in range(4):
-        strokes(p, a, INK, 14, 0, d)
-        strokes(p, b, INK, 8.6, 0, d, True)
-    for x, y, n in drips:
-        p.line(INK, [(x, y), (x, y + n)], 8)
-    strokes(p, a, 0x2c8c30, 10.4, 0, 1.4)
-    strokes(p, a, 0x60d040, 10.4)
-    for x, y, n in drips:
-        p.line(0x2c8c30, [(x + .6, y - 2), (x + .6, y + n)], 5)
-        p.line(0x60d040, [(x, y - 4), (x, y + n - 1)], 4.4)
-        p.ball(0x60d040, x, y + n, 2.8)
-        p.ball(0xd8ffb0, x - 1, y + n - 1, 1)
-    strokes(p, a, 0x98f060, 6, -.8, -1.4)
-    strokes(p, a, 0xe0ffc0, 1.6, -2, -3)
-    strokes(p, b, 0x982838, 5.6, 0, 1.6, True)
-    strokes(p, b, 0xff7058, 5.6, 0, 0, True)
-    g, x = font(True), w // 2 - 12
-    m = np.all(p.a[:, :, :3] == rgb(0xff7058), 2)
-    ys, xs = np.mgrid[0:h, 0:w]
-    t = np.clip(np.floor((ys - 60) / 26 * 4 + BAYER[ys % 4, xs % 4]), 0, 4).astype(int)
-    p.a[m, :3] = np.array([rgb(c) for c in between(0xffe8a0, 0xf05040, 5)], np.uint8)[t][m]
-    q = Pen(40, 18)                             # the little word between
-    x = 9
-    for ch in "and":
-        a = g[ord(ch) - 32]
-        q.a[3:3 + a.shape[0], x:x + a.shape[1]][a[:, :, 3] > 0] = rgb(0xffffff) + (255,)
-        x += a.shape[1]
-    q.outline(INK), q.outline(INK)
-    s = q.a[:, :, 3] > 0
-    p.a[45:63, 12:52][s] = q.a[s]
-    return p
-
-
 def every():
     out = [("SNAIL", [snail(t, k).a for t in range(4) for k in range(10)]), ("ROLL", [rolling(t, k).a for t in range(4) for k in range(4)]), ("GRAVE", [grave(t).a for t in range(4)]),
            ("ARM", [weapon(w).a for w in range(14)]), ("GHERKIN", [gherkin().a]), ("DROPPING", [dropping().a]), ("HOG", [hedgehog(0).a, hedgehog(1).a]), ("GULL", [gull(0).a, gull(1).a]),
            ("PARCEL", [parcel(False).a, parcel(True).a]), ("BOOM", [boom(k, False).a for k in range(4)]), ("BIGBOOM", [boom(k, True).a for k in range(4)]), ("AIM", [aim().a]), ("ARROW", [arrow().a]),
            ("SKY", [sky(t).a for t in range(5)]), ("FAR", [far(t).a for t in range(5)]), ("DIRT", [dirt(t).a for t in range(5)]), ("PROP", [p.a for t in range(5) for p in props(t)]),
-           ("WATER", [water(t, k).a for t in range(5) for k in range(4)]), ("LOGO", [logo().a]), ("FONT", font(True))]
+           ("WATER", [water(t, k).a for t in range(5) for k in range(4)]), ("LOGO", [wordmark.slime().a]), ("OWNER", [wordmark.owner().a]), ("FONT", font(True))]
     return out
 
 

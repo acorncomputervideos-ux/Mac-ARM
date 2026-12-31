@@ -1,7 +1,7 @@
 /* Made by apps/innocent/art.py: do not edit. */
 #pragma once
 #include <stdint.h>
-enum { P_COUNT = 211 };
+enum { P_COUNT = 212 };
 enum {
     P_FONT = 0,
     P_C_STAND = 95,
@@ -70,6 +70,7 @@ enum {
     P_PAWMARK = 207,
     P_FLAKES = 209,
     P_LOGO = 210,
+    P_OWNER = 211,
 };
 struct thing_info { uint8_t w, h, points, noise, lands; uint32_t bit[2]; };
 enum { K_VASE, K_CLOCK, K_PLANT, K_MUG, K_PHOTO, K_GLOBE, K_TROPHY, K_LAMP, K_CANDLE, K_DOG, K_TEAPOT, K_JAR, K_HONEY, K_RADIO, K_PLATE, K_GLASS, K_BOTTLE, K_PENS, K_LOO, K_BRUSH, K_DUCK, K_SHAMPOO, K_SOAP, K_SCENT, K_BAUBLE, K_BLUE, K_STAR, K_SCREEN, K_CACTUS, K_WORLD, K_CRISPS, KINDS };

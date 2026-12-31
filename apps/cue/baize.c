@@ -7,7 +7,7 @@
 #include "apps/cue/hall.h"
 
 enum { W = 1000, H = 640 };
-static const char *const view_name = "Green Baize", *const view_line = "Snooker and pool, with the lamps low and the cloth brushed";
+static const char *const view_name = "Green Baize";
 static const int8_t kinds[] = { G_SNOOKER, G_SIX, G_EIGHT, G_NINE, -1 };
 static const int8_t *const view_kinds = kinds;
 static const char *const view_help = "Drag left and right to aim, up and down to raise your eye; the wheel comes nearer. The arrows aim finely. "

@@ -1,3 +1,4 @@
+#include "apps/common/owner.gen.h"
 #pragma once
 /* Death Takes the Sleeper: the title, and the names at the end. */
 static const char *const title_words[3] = { "A New Case", "Go On", "Open a Case" };
@@ -17,6 +18,10 @@ static void draw_title(void)
             dot(x - 9, y, 0xd0d8f0);
     }
     bar_(RH);
+    for (int j = 0; j < OWNER_H; j++)
+        for (int i = 0; i < OWNER_W; i++)
+            if (owner_at(i, j))
+                dot(SW - OWNER_W - 2 + i, RH - 14 + j, 0x100c18), dot(SW - OWNER_W - 3 + i, RH - 15 + j, 0xe8dcc0);
     int over = title_at(P.mx, P.my);
     for (int i = 0; i < 3; i++) {
         bool off = i == 1 && !P.can_resume;

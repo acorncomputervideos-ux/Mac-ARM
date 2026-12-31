@@ -97,7 +97,7 @@ def resources(rf, r):
     sys.path.insert(0, HERE)
     import art
     import music
-    appres.standard(rf, r, NAME, CREATOR, "1.0",
+    appres.standard(rf, r, NAME, CREATOR, "1.1",
                     "Two to four teams of snails lob dreadful things over a garden that falls to bits. Mind the wind.",
                     [("Game", ["Title", "Who's Crawling?", "Begin Again/R", "-", "Pause", "How to Play\u2026", "Keys\u2026", "-", "Quit/Q"]),
                      ("Edit", ["(Undo/Z", "-", "(Cut/X", "(Copy/C", "(Paste/V"]),

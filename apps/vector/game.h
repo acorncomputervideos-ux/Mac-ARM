@@ -108,7 +108,7 @@ static V middle(int n, int of) { const struct box *b = &lvl.box[lvl.path[(lvl.np
 static void scene_load(int lv)
 {
     level_get(lv), world_start(&lvl, &wld, 0);
-    him.away = false, him.act = him.dim = him.moodt = him.lean = him.squash = 0, him.lx = him.ly = 0, him.idle = 0;
+    him.away = false, him.act = him.dim = him.moodt = him.lean = him.tilt = him.squash = him.squashv = 0, him.lx = him.ly = 0, him.idle = 0;
     him.gold = prefs.gold && bonus_open();
     guest.on = guest.only = false, cam.set = false, cam.shake = 0, ui.say_n = 0;
 }
@@ -211,7 +211,7 @@ static void events(void)
     for (int i = 0; i < (int)ARRAY_SIZE(loud); i++) if (e & loud[i].e) play_sound(loud[i].s);
     if (e & E_JUMP) burst(B_PUFF, at, 4, 14, 60, 0xe0e0d8, 18, 0, 0);
     if (e & E_DOUBLE) bit_add(B_RING, at, VV(0, 0, 0), 60, 22, 0x60c8ff, 18, 0, 0), burst(B_STAR, at, 5, 20, 70, 0x80e0ff, 20, 1, 0);
-    if (e & E_LAND) burst(B_PUFF, at, 5, 16, 70, 0xd8d0c0, 18, 0, 0), him.squash = 12;
+    if (e & E_LAND) burst(B_PUFF, at, 5, 16, 70, 0xd8d0c0, 18, 0, 0);
     if (e & E_CRYSTAL) burst(B_STAR, mid, 5, 22, 80, 0x70d8ff, 22, 1, 0);
     if (e & E_CELL) burst(B_STAR, mid, 12, 26, 90, 0x60ff90, 30, 1, 0), him.mood = MOOD_HAPPY, him.moodt = 60;
     if (e & E_SHARD) burst(B_STAR, mid, 22, 34, 120, 0xff80e0, 46, 1, 0), bit_add(B_RING, at, VV(0, 6, 0), 80, 30, 0xff70d0, 34, 0, 0), him.mood = MOOD_HAPPY, him.moodt = 110, ui.got = 1, ui.gott = 170;
@@ -219,13 +219,13 @@ static void events(void)
     if (e & E_HURT) burst(B_STAR, mid, 10, 34, 100, 0xffd060, 24, 2, 0), cam.shake = 14;
     if (e & E_SPRING) bit_add(B_RING, at, VV(0, 0, 0), 120, 34, 0xffa0d0, 20, 0, 0), him.mood = MOOD_WIDE, him.moodt = 40;
     if (e & E_STAMP) bit_add(B_RING, VV(at.x, at.y + 20, at.z), VV(0, 0, 0), 100, 70, 0xffc080, 18, 0, 0), burst(B_PUFF, at, 10, 34, 110, 0xd0c4b0, 26, 0, 0), cam.shake = 16;
-    if (e & E_BONK) burst(B_CHUNK, VV(at.x + (fsin(w->yaw) >> 6), at.y + 200, at.z + (fcos(w->yaw) >> 6)), 7, 40, 50, 0xd0a080, 50, 3, X_RUST), burst(B_STAR, mid, 6, 40, 120, 0xffe080, 20, 1, 0), cam.shake = MAX(cam.shake, 6);
+    if (e & E_BONK) burst(B_CHUNK, VV(at.x + (fsin(w->yaw) >> 6), at.y + 200, at.z + (fcos(w->yaw) >> 6)), 7, 54, 50, 0xd0a080, 40, 6, X_RUST), burst(B_STAR, mid, 6, 40, 120, 0xffe080, 20, 1, 0), cam.shake = MAX(cam.shake, 6);
     if (e & E_BREAK) {
         V b = mid;
         int tex = X_RUST;
         if (w->hitby < 255 && w->hitby < lvl.nbox) b = VV(lvl.box[w->hitby].x >> 4, (lvl.box[w->hitby].top >> 4) - 200, lvl.box[w->hitby].z >> 4), tex = lvl.box[w->hitby].flags & F_CRACK ? X_CRACK : X_PLANK;
         else if (lvl.boss >= 0) b = VV((w->b.x >> 4) + fl_rand(1400) - 700, (w->b.y >> 4) + fl_rand(1100), (w->b.z >> 4) + fl_rand(1400) - 700), burst(B_GLOW, b, 6, 30, 500, 0xffa040, 26, 0, 0), cam.shake = 12;
-        burst(B_CHUNK, b, 12, 44, 90, 0xffffff, 60, 3, tex), burst(B_PUFF, b, 5, 20, 140, 0xc0a880, 24, 0, 0);
+        burst(B_CHUNK, b, 12, 60, 90, 0xffffff, 50, 6, tex), burst(B_PUFF, b, 5, 20, 140, 0xc0a880, 24, 0, 0);
     }
     if (e & E_OPEN) him.mood = MOOD_HAPPY, him.moodt = 50;
     if (e & E_CLANG) burst(B_STAR, mid, 8, 40, 90, 0xffffff, 16, 1, 0), cam.shake = MAX(cam.shake, 8);
@@ -238,7 +238,7 @@ static void events(void)
     for (int i = 0; i < MAX_ORB; i++) if (w->orb[i].t && w->orb[i].kind >= 2 && w->time % 3 == 0) bit_add(B_GLOW, VV(w->orb[i].x >> 4, w->orb[i].y >> 4, w->orb[i].z >> 4), VV(0, 0, 0), 130, -5, w->orb[i].kind == 2 ? 0xb040ff : 0x40c0ff, 20, 0, 0);
 
     int was = him.step, fast = fsqrt((int64_t)w->vx * w->vx + (int64_t)w->vz * w->vz);
-    if (w->ground) him.step = (him.step + fast * 9 / 4) & 0xffffff;
+    if (w->ground) him.step = (him.step + fast * 15 / 4) & 0xffffff;
     if (w->ground && fast > 200 && (was >> 15) != (him.step >> 15)) {
         play_sound(SND_STEP);
         if (!w->wet) burst(B_PUFF, at, 1, 8, 44, 0xd0c8b8, 14, 0, 0);
@@ -246,7 +246,27 @@ static void events(void)
     static int turned_from;
     int spun = turn_to(turned_from, w->yaw);
     turned_from = w->yaw, him.lean += (MAX(-2400, MIN(2400, spun * 2)) * MIN(256, fast / 3) / 256 - him.lean) / 6;
-    if (him.squash) him.squash--;
+    /* what he weighs: he gives when he lands, comes back a little past it, and is still */
+    static int32_t was_vy, was_fast;
+    if (e & (E_LAND | E_STAMP)) {
+        int hard = MIN(3300, -was_vy);
+        him.squashv += hard / (w->wet ? 16 : 7);
+        if (hard > 2200) cam.shake = MAX(cam.shake, 6), burst(B_PUFF, at, 6, 30, 90, 0xd8d0c0, 20, 0, 0);
+    }
+    if (e & (E_JUMP | E_DOUBLE | E_SPRING)) him.squash = -500, him.squashv = -60;
+    him.squashv += -him.squash / 7 - him.squashv / 4, him.squash += him.squashv;
+    if (ABS(him.squash) < 12 && ABS(him.squashv) < 12) him.squash = him.squashv = 0;
+    him.tilt += (MAX(-3000, MIN(3000, w->ground ? (fast - was_fast) * 44 : 0)) - him.tilt) / 5, was_vy = w->vy, was_fast = fast;
+    for (int i = 0; i < lvl.nfoe; i++) {        /* and what they weigh */
+        const struct foedef *d = &lvl.foe[i];
+        const struct foe *f = &w->foe[i];
+        V p = VV(f->x >> 4, f->y >> 4, f->z >> 4);
+        if (ABS(p.x - at.x) + ABS(p.z - at.z) > U(24)) continue;
+        if (d->kind == C_HOP && !f->state && !f->stun && w->time && !hop_at(d, w->time, i) && hop_at(d, w->time - 1, i)) burst(B_PUFF, p, 5, 20, 70, 0xd0c8b8, 16, 0, 0);
+        if (d->kind == C_SHELL && !f->state && !f->stun && (d->a || d->b) && ((w->time * 1300 + 16384) >> 15) != (((w->time - 1) * 1300 + 16384) >> 15)) burst(B_PUFF, p, 2, 14, 80, 0xd0c8b8, 14, 0, 0);
+        if (d->kind == C_CHARGER && !f->state && w->time % 6 == 0 && ABS(f->vx) + ABS(f->vz) > 300) burst(B_PUFF, p, 1, 8, 60, 0xd0c8b8, 16, 0, 0);
+        if (f->state && f->t == 1 && !f->vx && !f->vz) burst(B_PUFF, p, 8, 34, 80, 0xe0d8c8, 18, 0, 0), cam.shake = MAX(cam.shake, 8);
+    }
     if (him.moodt) him.moodt--;
     him.idle = w->ground && fast < 60 && !w->done ? him.idle + 1 : 0;
     if (him.idle == 260) play_sound(SND_HUH), him.mood = MOOD_WIDE, him.moodt = 50;

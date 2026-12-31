@@ -1,3 +1,4 @@
+#include "apps/common/owner.gen.h"
 #pragma once
 /*
  * What Nimby shows (0.991; original code; docs/NIMBY.md): a picture 476 dots
@@ -794,12 +795,12 @@ static void draw_new(void)
 }
 static void draw_title(void)
 {
-    static const char *const words = "Homes, shops, works and a cat";
     const struct pic *p = find("logo");
     int x = SW_ / 2;
-    put_ui(p, x - p->w / 2, 44 + (int)(cv_wave(see.frame * 3) * 3 / 4096));
-    int w = width(words) + 16;
-    box(x - w / 2, 110, w, 13, UI + INK), centre(x, 113, words, UI + Y2);
+    put_ui(p, x - p->w / 2, 62);
+    for (int j = -2; j < OWNER_H + 2; j++)
+        for (int i = -4; i < OWNER_W + 4; i++)
+            dot(x - OWNER_W / 2 + i, SH_ - 20 + j, owner_at(i, j) ? UI + WHITE : UI + INK);
     push(U_T_SAMPLE, x - 62, 150, 124, 20, "Take over Edwinton", false);
     push(U_T_NEW, x - 62, 176, 124, 20, "Begin a new town", false);
     push(U_T_OPEN, x - 62, 202, 124, 20, "Open a town...", false);

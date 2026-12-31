@@ -242,12 +242,27 @@ static void wifi_service(void)
     }
 }
 
+#ifdef NET_SERIAL
+#include "tests/pretend/netserial.h"
+#endif
+
 static void net_thread(void *arg)
 {
     (void)arg;
     net_platform.now_us = timer_us;
     net_platform.lock = lock;
     net_platform.unlock = unlock;
+#ifdef NET_SERIAL
+    for (ns_start();; net_poll()) {
+        static uint64_t next;
+        int n = ns_poll();
+        net_status = net_ready() ? "connected" : "getting an address";
+        if (timer_us() >= next)
+            next = timer_us() + 200000, snapshot(false);
+        if (!n)
+            thread_sleep_ms(1);
+    }
+#endif
     if (board.soc != SOC_BCM2711) {
         kprintf("net: this board's Ethernet is on USB (Pi 3), which has no driver\n");
         net_status = "Ethernet is not supported on this board";

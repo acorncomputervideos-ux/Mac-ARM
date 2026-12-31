@@ -1933,6 +1933,7 @@ static struct mat pg_matrix(int page, fx z)
     }
 }
 /* Draws a page into px, w by h, z pixels to a point; px NULL: finds only its words. */
+static struct mat pg_after = { FX1, 0, 0, FX1, 0, 0 };          /* and then this: a part of a page, or one turned (Press Room) */
 static void pg_draw(int page, uint32_t *px, int w, int h, fx z)
 {
     pg_t = (struct target){ px, w, h };
@@ -1943,7 +1944,7 @@ static void pg_draw(int page, uint32_t *px, int w, int h, fx z)
     pg_budget = 30000000;
     pg_tclip = NULL;
     memset(&pg_g, 0, sizeof pg_g);
-    pg_g.m = pg_base = pg_matrix(page, z);
+    pg_g.m = pg_base = mat_mul(pg_matrix(page, z), pg_after);
     pg_g.clip = (struct og_clip){ 0, 0, w, h, NULL };
     pg_g.fill = pg_g.line = (struct ink){ { CS_GREY, 1, { 0 }, { 0 }, 0 }, 0, { 0 }, { 0 }, 255 };
     pg_g.mul = 255, pg_g.lw = pg_g.th = FX1, pg_g.miter = FXI(10);

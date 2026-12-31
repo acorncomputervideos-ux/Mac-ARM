@@ -95,7 +95,7 @@ speak TLS 1.3, so <a href="http://frogfind.com/">FrogFind</a> is still the best 
 def resources(rf, r):
     rf.add(b"MENU", 128, r.menu_res(128, r.APPLE_TITLE, ["About Web Browser…"]))
     rf.add(b"MENU", 129, r.menu_res(129, "File", ["New Tab/T", "Open Location…/L", "Open File…/O", "-",
-                                                  "Save Page As…/S", "-", "Close/W", "-", "Quit/Q"]))
+                                                  "Save Page As…/S", "-", "Print…/P", "-", "Close/W", "-", "Quit/Q"]))
     rf.add(b"MENU", 130, r.menu_res(130, "Edit", ["(Undo/Z", "-", "Cut/X", "Copy/C",
                                                   "Paste/V", "Clear", "Select All/A", "-",
                                                   "Find…/F", "Find Again/G", "-", "Preferences…/;"]))
@@ -151,7 +151,7 @@ def resources(rf, r):
     # isHighLevelEventAware; the page buffers are static: the heap is for
     # the window's picture and the picture files on their way
     rf.add(b"SIZE", -1, struct.pack(">HII", 0x0040, 12 * 1024 * 1024, 5 * 1024 * 1024))
-    rf.add(b"vers", 1, bytes([3, 0x10, 0x80, 0, 0, 0]) + r.pstr("3.1") +
+    rf.add(b"vers", 1, bytes([3, 0x20, 0x80, 0, 0, 0]) + r.pstr("3.2") +
            r.pstr("3.1, a native Ninefold application"))
     rf.add(b"BNDL", 128, struct.pack(">4shh", CREATOR, 0, 1) +
            struct.pack(">4shhh", b"ICN#", 0, 0, 128) +

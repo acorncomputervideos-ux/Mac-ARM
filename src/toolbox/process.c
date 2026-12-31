@@ -139,6 +139,8 @@ struct process {
     uint64_t run_ticks;                 /* the desktop thread's, while it was running */
     bool bar_hidden;                    /* a native application hid the menu bar (HideMenuBar) */
     bool hung;                          /* it has not asked for an event for HUNG_US: the others run in between */
+    int opener;                         /* the program in front when it was started */
+    uint32_t serial, opener_serial;     /* (a place in the table is used again) */
     volatile bool kill;                 /* Force Quit: gone at the Finder's next turn */
 };
 
@@ -734,8 +736,15 @@ static void reap(int p)
         DrawMenuBar();
     }
     pr->bar_hidden = false;
-    if (front == p)
-        set_front(0);
+    if (front == p) {
+        /* Back to the program whose window lies under it, if it was opened
+         * from there (Print, say, which opens Press Room); else the Finder. */
+        int back = pr->opener;
+        if (back > 0 && procs[back].used && !procs[back].hidden && !procs[back].done && procs[back].serial == pr->opener_serial)
+            proc_bring_front(back);
+        else
+            set_front(0);
+    }
     for (int q = 1; q < MAX_PROCESSES; q++)    /* anyone waiting for its reply waits no more */
         if (procs[q].used && procs[q].m68k && procs[q].m68k->ae_waiting && procs[q].m68k->ae_wait_from == p)
             procs[q].wake_us = 0;
@@ -1483,6 +1492,14 @@ void proc_bring_front(int p)
         }
 }
 
+static void opened(struct process *pr)          /* a new one: from where */
+{
+    static uint32_t serial;
+    pr->serial = ++serial;
+    pr->opener = front;
+    pr->opener_serial = procs[front].serial;
+}
+
 static bool is_elf(const char *path)
 {
     int err;
@@ -1721,6 +1738,7 @@ static int launch_68k(int p, const char *path, const char *doc, char *why, int w
     SetZone(z);
     mac68k_current = NULL;                      /* switch_to sets it */
     pr->used = true;
+    opened(pr);
     pr->resfile = rf;
     pr->curres = rf;                            /* its own resources come first, as on a Mac */
     UseResFile(saved);
@@ -1806,6 +1824,7 @@ int proc_open(const char *path, const char *doc, char *why, int why_cap)
         return E_NOMEM;
     }
     pr->used = true;
+    opened(pr);
     set_names(pr, path);
 
     /* its resource fork joins the chain, the Finder's current file stays */

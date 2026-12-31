@@ -196,6 +196,10 @@ static int ip_route_send(uint32_t dst, uint8_t *frame, size_t iplen)
 {
     if (dst == 0xffffffff || (cfg.mask && (dst | cfg.mask) == 0xffffffff))
         return eth_send(bcast_mac, 0x0800, frame, iplen);
+    if (dst >> 28 == 14) {                  /* to a group, on this network only (printers listen to 224.0.0.251) */
+        const uint8_t group[6] = { 1, 0, 0x5e, (uint8_t)(dst >> 16 & 0x7f), (uint8_t)(dst >> 8), (uint8_t)dst };
+        return eth_send(group, 0x0800, frame, iplen);
+    }
     uint32_t hop = dst;
     if (cfg.mask && (dst & cfg.mask) != (cfg.ip & cfg.mask)) {
         if (!cfg.gw)
@@ -316,7 +320,7 @@ void net_input(const void *frame, size_t len)
         return;
     }
     if (memcmp(f, nif->mac, 6) && memcmp(f, bcast_mac, 6)) {
-        stats.rx_dropped++;             /* not ours (multicast is not used) */
+        stats.rx_dropped++;             /* not ours (nor are groups' joined: their answers come to us alone) */
         UNLOCK();
         return;
     }

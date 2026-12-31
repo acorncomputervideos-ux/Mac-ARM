@@ -36,6 +36,7 @@
 #include "toolbox/resource.h"
 #include "toolbox/sound.h"
 #include "toolbox/theme.h"
+#include "toolbox/process.h"
 #include "ui/uifonts.h"
 #include "ui/widget.h"
 #include "ui/zoom.h"
@@ -2036,8 +2037,9 @@ void btpanel_offered(void)
 }
 
 /* ---- Chooser (0.72; docs/DESKTOP.md) ----------------------------------------
- * Ninefold's one printer is "PDF File" (src/mac68k/printing.inc). The
- * Chooser picks the paper a new print record starts with ("print.paper")
+ * Programs print to "PDF File" (src/mac68k/printing.inc) or to the printer
+ * Press Room found on the network (docs/PRINTING.md). The Chooser picks
+ * which, the paper a new print record starts with ("print.paper")
  * and the disk whose Printouts folder takes the files ("print.volume"). */
 #define CH_MAXV 6
 static char ch_status[96];
@@ -2059,6 +2061,9 @@ static int ch_volumes(struct vfs_volume **out)
     return n;
 }
 
+static rect_t ch_find(rect_t c) { return R(c.x + 20, c.y + 162, 150, 22); }
+static bool ch_to_printer(void) { return !strcmp(settings_get("print.to", "pdf"), "printer") && settings_get("print.name", "")[0]; }
+
 static bool ch_is_volume(int i, int nv, struct vfs_volume **vs)
 {
     const char *want = settings_get("print.volume", "");
@@ -2077,13 +2082,15 @@ void chooser_draw(rect_t r)
     ui_text(l.x, l.y - 20, "Printer", C_BLACK);
     ui_fill(l, C_WHITE);
     ui_frame(l, C_LINE);
+    bool real = ch_to_printer();
     rect_t row = R(l.x + 2, l.y + 2, l.w - 4, 52);
-    ui_fill(row, C_HILITE);
+    if (!real)
+        ui_fill(row, C_HILITE);
     /* a page with a folded corner, drawn */
     int px = row.x + (row.w - 24) / 2, py = row.y + 4;
     ui_fill(R(px, py, 24, 30), C_WHITE);
     ui_frame(R(px, py, 24, 30), C_BLACK);
-    ui_fill(R(px + 16, py, 8, 8), C_HILITE);
+    ui_fill(R(px + 16, py, 8, 8), real ? C_WHITE : C_HILITE);
     for (int i = 0; i < 8; i++)
         ui_hline(px + 16, py + i, i + 1, C_WHITE);
     ui_hline(px + 16, py + 8, 8, C_BLACK);
@@ -2092,7 +2099,24 @@ void chooser_draw(rect_t r)
         ui_hline(px + 4, py + 12 + i * 4, 15, C_SHADOW);
     ui_fill(R(px + 3, py + 25, 9, 4), 0xd03030);                 /* the "PDF" tag */
     int tw = ui_text_width("PDF File");
-    ui_text(row.x + (row.w - tw) / 2, row.y + 36, "PDF File", C_WHITE);
+    ui_text(row.x + (row.w - tw) / 2, row.y + 36, "PDF File", real ? C_BLACK : C_WHITE);
+    const char *pname = settings_get("print.name", "");
+    if (pname[0]) {                     /* the one Press Room found */
+        char t[64];
+        row.y += 56;
+        if (real)
+            ui_fill(row, C_HILITE);
+        px = row.x + (row.w - 32) / 2, py = row.y + 5;
+        ui_fill(R(px + 7, py, 18, 12), C_WHITE), ui_frame(R(px + 7, py, 18, 12), C_BLACK);
+        ui_fill(R(px, py + 11, 32, 13), 0xd8dce6), ui_frame(R(px, py + 11, 32, 13), C_BLACK);
+        ui_fill(R(px + 5, py + 18, 22, 3), C_BLACK), ui_fill(R(px + 25, py + 14, 3, 2), 0x30b040);
+        ui_fill(R(px + 7, py + 20, 18, 8), C_WHITE), ui_frame(R(px + 7, py + 20, 18, 8), C_BLACK);
+        ksnprintf(t, sizeof t, "%s", pname);
+        for (int k = (int)strlen(t); k > 1 && ui_text_width(t) > row.w - 8; k--)
+            t[k - 2] = '.', t[k - 1] = 0;
+        ui_text(row.x + (row.w - ui_text_width(t)) / 2, row.y + 36, t, real ? C_WHITE : C_BLACK);
+    }
+    ui_button(ch_find(c), "Find a Printer...", false);
 
     bool a4 = !strcmp(settings_get("print.paper", "letter"), "a4");
     ui_text(c.x + 200, c.y + 12, "Paper for new documents", C_BLACK);
@@ -2108,8 +2132,9 @@ void chooser_draw(rect_t r)
     }
     if (!nv)
         ui_text(c.x + 200, c.y + 124, "No disk can be written to.", C_SHADOW);
-    wrap(c.x + 20, c.y + 170, 160,
-         "Programs print to PDF files. Page Setup chooses the paper for each document.", C_SHADOW);
+    wrap(c.x + 20, c.y + 192, c.w - 40,
+         real ? "What you print goes to this printer. Page Setup chooses the paper for each document."
+              : "What you print becomes a PDF file. Page Setup chooses the paper for each document.", C_SHADOW);
     if (!ch_status[0])
         default_status(ch_status, sizeof ch_status);
     panel_status(c, ch_status, ch_err);
@@ -2117,7 +2142,18 @@ void chooser_draw(rect_t r)
 
 bool chooser_click(rect_t r, int x, int y)
 {
-    rect_t c = window_content(r);
+    rect_t c = window_content(r), l = ch_list(c);
+    if (rect_contains(ch_find(c), x, y)) {
+        proc_request_open("/boot/Applications/Press Room");
+        return false;
+    }
+    if (rect_contains(l, x, y) && y < l.y + 114) {
+        bool second = y >= l.y + 58;
+        if (!second || settings_get("print.name", "")[0])
+            settings_set("print.to", second ? "printer" : "pdf");
+        note_saved(ch_status, sizeof ch_status, &ch_err);
+        return true;
+    }
     for (int i = 0; i < 2; i++)
         if (rect_contains(ch_paper(c, i), x, y)) {
             settings_set("print.paper", i ? "a4" : "letter");

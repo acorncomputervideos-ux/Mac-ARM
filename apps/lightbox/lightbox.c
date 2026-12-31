@@ -7,7 +7,7 @@
 #include "apps/common/app.h"
 
 enum { M_FILE = 129, M_EDIT = 130, M_VIEW = 131 };
-enum { I_OPEN = 1, I_CLOSE = 2, I_DESK = 4, I_QUIT = 6 };
+enum { I_OPEN = 1, I_CLOSE = 2, I_DESK = 4, I_PRINT = 6, I_QUIT = 8 };
 enum { I_NEXT = 1, I_PREV = 2, I_BIG = 4, I_SMALL = 5, I_ACTUAL = 6, I_FIT = 7, I_TURN = 9, I_SHOW = 11, I_SHUFFLE = 12 };
 enum { W0 = 900, H0 = 640, STRIP = 82, BAR = 40, TW = 92, TH = 62 };
 #define W (app->w)                      /* as the window is now (1.6) */
@@ -548,6 +548,7 @@ static void menus(void)
 {
     MenuHandle f = GetMenuHandle(M_FILE), v = GetMenuHandle(M_VIEW);
     (ref > 0 ? EnableItem : DisableItem)(f, I_DESK);
+    (ref > 0 ? EnableItem : DisableItem)(f, I_PRINT);
     for (int16_t i = I_NEXT; i <= I_SHUFFLE; i++)
         if (i != 3 && i != 8 && i != 10)
             (ref > 0 ? EnableItem : DisableItem)(v, i);
@@ -562,6 +563,8 @@ static void command(int menu, int item)
             choose();
         else if (item == I_DESK)
             as_desktop();
+        else if (item == I_PRINT)
+            NFPrintFile(&pic[cur]);
         else
             app_quit = true;
     } else if (menu == M_VIEW) {

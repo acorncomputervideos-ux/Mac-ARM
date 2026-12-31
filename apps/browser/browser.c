@@ -19,7 +19,7 @@
 enum { MBAR_ID = 128, WIND_ID = 128, ALRT_ABOUT = 128, TEXT_HOME = 128, TEXT_TIPS = 129 };
 enum { M_APPLE = 128, M_FILE = 129, M_EDIT = 130, M_GO = 131, M_MARKS = 132, M_VIEW = 133, M_POPUP = 200 };
 enum { I_ABOUT = 1 };
-enum { I_NEW_TAB = 1, I_OPEN_LOC = 2, I_OPEN_FILE = 3, I_SAVE = 5, I_CLOSE = 7, I_QUIT = 9 };
+enum { I_NEW_TAB = 1, I_OPEN_LOC = 2, I_OPEN_FILE = 3, I_SAVE = 5, I_PRINT = 7, I_CLOSE = 9, I_QUIT = 11 };
 enum { I_CUT = 3, I_COPY = 4, I_PASTE = 5, I_CLEAR = 6, I_ALL = 7, I_FIND = 9, I_AGAIN = 10, I_PREFS = 12 };
 enum { I_BACK = 1, I_FORWARD = 2, I_RELOAD = 4, I_STOP = 5, I_HOME = 7, I_SET_HOME = 8, I_HISTORY = 10, I_NEXT_TAB = 12 };
 enum { I_LARGER = 1, I_SMALLER = 2, I_NORMAL = 3, I_PICTURES = 5, I_SHEETS = 6, I_SOURCE = 8 };
@@ -684,6 +684,33 @@ static void view_pixels(uint32_t **px)
 }
 
 /* A picture, or the place kept for one. */
+static bool on_paper;                   /* the page is being printed, not shown */
+
+/* A picture for the paper: scaled as finely as is worth it, into the page
+ * by CopyBits, as the paper is a recorded picture and not pixels. */
+static bool print_picture(const struct pic *p, const struct bw_run *r, int ox, int oy)
+{
+    int k = MAX(MIN(3, 1400 / MAX(MAX((int)r->w, (int)r->h), 1)), 1), w = r->w * k, h = r->h * k;
+    if (w <= 0 || h <= 0 || w > 4000 || h > 4000)
+        return false;
+    GWorldPtr gw = NFNewGWorld((int16_t)w, (int16_t)h);
+    if (!gw)
+        return false;
+    uint32_t *px = (uint32_t *)(void *)Gn(rd32(rd32(GetGWorldPixMap(gw))), (uint32_t)(w * h * 4));
+    memset(px, 0xff, (size_t)w * (size_t)h * 4);
+    bool ok = !NFShowPictureOver(p->ref, p->frame, w, h, 0, 0, w, h, px, w);
+    if (ok) {
+        Rect from = { 0, 0, (int16_t)h, (int16_t)w };
+        Rect to = { (int16_t)(oy + r->y), (int16_t)(ox + r->x), (int16_t)(oy + r->y + r->h), (int16_t)(ox + r->x + r->w) };
+        RGBColor black = { 0, 0, 0 }, white = { 0xffff, 0xffff, 0xffff };
+        RGBForeColor(&black);
+        RGBBackColor(&white);
+        CopyBits(rd32(GetGWorldPixMap(gw)), view.gw + 2, &from, &to, 0, 0);
+    }
+    NFDisposeGWorld(gw);
+    return ok;
+}
+
 static void draw_picture(const struct bw_run *r, int ox, int oy)
 {
     int x0 = MAX(ox + (int)r->x, 0), y0 = MAX(oy + (int)r->y, 0);
@@ -691,7 +718,10 @@ static void draw_picture(const struct bw_run *r, int ox, int oy)
     if (x0 >= x1 || y0 >= y1)
         return;
     struct pic *p = r->image >= 0 && pic_of[r->image] >= 0 ? &pics[pic_of[r->image]] : NULL;
-    if (p && p->state == P_HERE) {
+    if (p && p->state == P_HERE && on_paper) {
+        if (print_picture(p, r, ox, oy))
+            return;
+    } else if (p && p->state == P_HERE) {
         uint32_t *px;
         view_pixels(&px);
         if (!NFShowPictureOver(p->ref, p->frame, r->w, r->h, x0 - ox - r->x, y0 - oy - r->y, x1 - x0, y1 - y0, px + y0 * view.w + x0, view.w))
@@ -737,14 +767,20 @@ static void draw_selected(int i, int ox, int oy)
 }
 
 /* Paints the page off the screen. */
+static int print_x, print_y;            /* the paper's edges */
 static void paint_page(void)
 {
     SetPort(view.gw);
     Rect all = { 0, 0, (int16_t)view.h, (int16_t)view.w };
     ClipRect(&all);
-    colour(doc.bg);
-    PaintRect(&all);
-    int ox = 0, oy = -(int)scroll;
+    if (on_paper) {
+        Rect sheet = { (int16_t)print_y, (int16_t)print_x, (int16_t)(print_y + view.h), (int16_t)(print_x + view.w) };
+        ClipRect(&sheet);
+    } else {
+        colour(doc.bg);
+        PaintRect(&all);
+    }
+    int ox = print_x, oy = print_y - (int)scroll;
     int32_t top = scroll - 40, bottom = scroll + view.h + 40;
     for (int i = 0; i < doc.nruns; i++) {
         const struct bw_run *r = &doc.runs[i];
@@ -760,7 +796,7 @@ static void paint_page(void)
             break;
         case BW_FILL:
         case BW_FRAME: {
-            int32_t y0 = MAX(oy + r->y, -10), y1 = MIN(oy + r->y + r->h, view.h + 10);
+            int32_t y0 = MAX(oy + r->y, -10), y1 = MIN(oy + r->y + r->h, print_y + view.h + 10);
             Rect b = { (int16_t)y0, (int16_t)(ox + r->x), (int16_t)y1, (int16_t)(ox + r->x + r->w) };
             colour(r->rgb);
             if (r->kind == BW_FILL)
@@ -1175,6 +1211,7 @@ static void list_sheets(void)
 }
 
 /* ---- the page ---- */
+static int print_width;                 /* not 0: laid out for paper, this wide */
 static void lay_out(void)
 {
     need_view();
@@ -1196,7 +1233,7 @@ static void lay_out(void)
     doc.no_sheets = !use_sheets;
     doc.visited = link_visited;
     doc.zoom = zoom;
-    bw_layout(&doc, body, body_n, body_cs, body_plain, c.right - c.left);
+    bw_layout(&doc, body, body_n, body_cs, body_plain, print_width ? print_width : c.right - c.left);
     if (doc.ninputs == nkeep)
         for (int i = 0; i < nkeep; i++)
             if (doc.inputs[i].type == keep[i].type && doc.inputs[i].noptions == keep[i].noptions) {
@@ -2607,6 +2644,116 @@ static void open_location(void)
 }
 
 /* The page's HTML (or text) as a file. */
+/* The page on paper: laid out again as wide as the sheet, and cut between
+ * lines, never through one (unless a picture is taller than a sheet). */
+static void print_page(void)
+{
+    enum { EDGE = 36, SHEETS = 200 };
+    uint8_t t[64], file[64], msg[200];
+    char s[160], n[64];
+    static int32_t cut[SHEETS + 1];
+    GrafPtr was;
+    GetPort(&was);
+    OSErr e = NFPrintOpen(595, 842);
+    if (e) {
+        set_status(e == fBsyErr ? "Another program is printing. Try again when it has finished." : "There is not enough memory to print.");
+        return;
+    }
+    NFSetBusy(true);
+    int kept_w = view.w, kept_h = view.h, wide = 595 - 2 * EDGE, high = 842 - 2 * EDGE;
+    int32_t kept = scroll;
+    print_width = wide * 4 / 3;                 /* the letters are three quarters of the screen's */
+    lay_out();
+    print_width = 0;
+    wide = wide * 4 / 3, high = high * 4 / 3;
+    int sheets = 0;
+    for (int32_t y = 0; y < doc.height && sheets < SHEETS; ) {
+        int32_t end = y + high;
+        for (int again = 0; again < 40 && end < doc.height; again++) {
+            int32_t up = end;
+            for (int i = 0; i < doc.nruns; i++) {
+                const struct bw_run *r = &doc.runs[i];
+                int a, d;
+                if (r->kind == BW_FILL || r->kind == BW_FRAME || r->kind == BW_RULE)
+                    continue;
+                int32_t top = r->y, foot = r->y + r->h;
+                if (r->kind == BW_TEXT || r->kind == BW_BULLET) {
+                    metrics(NULL, r->style, &a, &d);
+                    top = r->y - a, foot = r->y + d;
+                }
+                if (top < end && foot > end && top > y + high / 3)
+                    up = MIN(up, top);
+            }
+            if (up == end)
+                break;
+            end = up;
+        }
+        cut[sheets++] = y;
+        cut[sheets] = y = MIN(end, (int32_t)doc.height);
+    }
+    view.w = wide + 1;
+    on_paper = true;
+    has_sel = false;
+    Rect big = { 0, 0, 842 * 4 / 3, 595 * 4 / 3 }, paper = { 0, 0, 842, 595 };
+    for (int p = 0; p < sheets && !e; p++) {
+        SetPort(view.gw);
+        ClipRect(&big);
+        PicHandle whole = OpenPicture(&big);
+        if (!whole) {
+            e = memFullErr;
+            break;
+        }
+        print_x = EDGE * 4 / 3, print_y = EDGE * 4 / 3;
+        scroll = cut[p];
+        view.h = cut[p + 1] - cut[p];
+        paint_page();
+        ClipRect(&big);
+        use_style(0);
+        TextFont(kFontSans);
+        TextSize(10);
+        TextFace(0);
+        grey(0x7777);
+        ksnprintf(s, sizeof s, "%d of %d", p + 1, sheets);
+        MoveTo((int16_t)(print_x + wide - TextWidth(s, 0, (int16_t)strlen(s))), (int16_t)(842 * 4 / 3 - 24));
+        DrawText(s, 0, (int16_t)strlen(s));
+        MoveTo((int16_t)print_x, (int16_t)(842 * 4 / 3 - 24));
+        DrawText(page_url, 0, (int16_t)MIN((int)strlen(page_url), 90));
+        ClosePicture();
+        print_x = print_y = 0;
+        PicHandle pic = OpenPicture(&paper);    /* the same, at three quarters */
+        if (pic) {
+            DrawPicture(whole, &paper);
+            ClosePicture();
+            e = NFPrintPage(pic);
+            KillPicture(pic);
+        } else {
+            e = memFullErr;
+        }
+        KillPicture(whole);
+    }
+    on_paper = false;
+    view.w = kept_w, view.h = kept_h, scroll = kept;
+    SetPort(view.gw);
+    Rect all = { 0, 0, (int16_t)kept_h, (int16_t)kept_w };
+    ClipRect(&all);
+    name_of(page_url, doc.title, t);
+    int k = MIN((int)t[0], 50);
+    memcpy(n, t + 1, (size_t)k), n[k] = 0;
+    e = e ? (NFPrintClose(NULL, NULL), e) : NFPrintClose(nf_pstr(msg, n[0] ? n : "Web Page"), file);
+    lay_out();
+    NFSetBusy(false);
+    SetPort(was);
+    draw_all();
+    char where[64];
+    NFPrinter(where);
+    if (e)
+        set_status(e == memFullErr ? "There is not enough memory to print all of it." : "The disk could not be written: nothing was printed.");
+    else if (!where[0]) {
+        memcpy(n, file + 1, MIN((int)file[0], 63)), n[MIN((int)file[0], 63)] = 0;
+        set_status("Printed to %s, a PDF file in the Printouts folder.", n);
+    }
+}
+
 static void save_page(void)
 {
     uint8_t name[64], ask[40];
@@ -3284,6 +3431,8 @@ static void do_command(int32_t mc)
             open_file();
         else if (item == I_SAVE)
             save_page();
+        else if (item == I_PRINT)
+            print_page();
         else if (item == I_CLOSE)
             tab_close(cur);
         else if (item == I_QUIT)

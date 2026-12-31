@@ -137,6 +137,38 @@ OSErr NFPrintClose(const uint8_t *title, uint8_t *fileName)
     return e;
 }
 
+void NFPrinter(char name[64]) { ksnprintf(name, 64, "%s", print_to_printer() ? settings_get("print.name", "") : ""); }
+void NFSetPrinter(const char *name)
+{
+    settings_set("print.to", name[0] ? "printer" : "pdf");
+    if (name[0])
+        settings_set("print.name", name);
+    settings_save();
+}
+OSErr NFPrintFile(const FSSpec *spec)
+{
+    char from[256], to[256];
+    OSErr e = NFSpecToPath(spec, from, sizeof from);
+    if (e)
+        return e;
+    const char *name = from;
+    for (const char *p = from; *p; p++)
+        if (*p == '/')
+            name = p + 1;
+    vfs_mkdir(PRINT_QUEUE);
+    struct vfs_dirent there;
+    ksnprintf(to, sizeof to, PRINT_QUEUE "/%s", name);
+    for (int i = 2; i < 100 && !vfs_stat(to, &there); i++)
+        ksnprintf(to, sizeof to, PRINT_QUEUE "/%d %s", i, name);
+    const char *leaf = to + sizeof PRINT_QUEUE;
+    int r = vfs_copy(from, PRINT_QUEUE, leaf, NULL, 0, NULL, NULL);
+    if (r)
+        return r == E_NOSPC ? dskFulErr : ioErr;
+    vfs_set_finder_info(to, FOUR_CC('P', 'J', 'o', 'b'), FOUR_CC('N', 'f', 'P', 'r'), 0);
+    proc_request_open(to);
+    return noErr;
+}
+
 void nfsys_owner_ended(int process)
 {
     if (print_doc && print_owner == process)

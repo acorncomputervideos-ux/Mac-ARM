@@ -10,7 +10,7 @@
 #include "apps/galley/page.h"
 
 enum { M_FILE = 129, M_EDIT, M_VIEW, M_GO };
-enum { F_OPEN = 1, F_ABOUT = 3, F_QUIT = 5 };
+enum { F_OPEN = 1, F_ABOUT = 3, F_PRINT = 5, F_QUIT = 7 };
 enum { E_COPY = 1, E_ALL, E_FIND = 4, E_NEXT, E_BEFORE };
 enum { V_WIDTH = 1, V_PAGE, V_REAL, V_LARGER = 5, V_SMALLER };
 enum { G_NEXT = 1, G_BEFORE, G_FIRST = 4, G_LAST, G_BACK = 7 };
@@ -686,6 +686,8 @@ static void command(int menu, int item)
             ask_open();
         else if (item == F_ABOUT)
             about_document();
+        else if (item == F_PRINT)
+            NFPrintFile(&spec);
         else if (item == F_QUIT)
             app_quit = true;
     } else if (menu == M_EDIT) {
@@ -724,6 +726,7 @@ static void menus(void)
     MenuHandle f = GetMenuHandle(M_FILE), e = GetMenuHandle(M_EDIT), v = GetMenuHandle(M_VIEW), g = GetMenuHandle(M_GO);
     bool any = pd_npages > 0;
     (any ? EnableItem : DisableItem)(f, F_ABOUT);
+    (any ? EnableItem : DisableItem)(f, F_PRINT);
     (chosen() ? EnableItem : DisableItem)(e, E_COPY);
     for (int i = E_ALL; i <= E_BEFORE; i++)
         if (i != 3)

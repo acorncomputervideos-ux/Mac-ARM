@@ -8,6 +8,13 @@
 #include "kprintf.h"
 #include "toolbox/mactypes.h"
 
+#include "toolbox/process.h"
+
+/* To the printer Press Room has chosen (1.9)? Then the file goes to its
+ * queue, and opening it there starts Press Room. */
+#define PRINT_QUEUE "/boot/ninefold/Print Queue"
+static bool print_to_printer(void) { return !strcmp(settings_get("print.to", "pdf"), "printer") && settings_get("print.name", "")[0]; }
+
 /* the file: Printouts/<title>.pdf, or <title> 2.pdf and so on */
 static int print_write(const char *title, const uint8_t *data, uint32_t len, char *path, size_t cap)
 {
@@ -18,6 +25,9 @@ static int print_write(const char *title, const uint8_t *data, uint32_t len, cha
         if (v && v->writable && !strcmp(v->name, vn))
             ksnprintf(dir, sizeof dir, "/%s/Printouts", v->name);
     }
+    bool queue = print_to_printer();
+    if (queue)
+        ksnprintf(dir, sizeof dir, PRINT_QUEUE);
     vfs_mkdir(dir);
     for (int n = 1; n < 1000; n++) {
         if (n == 1)
@@ -30,6 +40,8 @@ static int print_write(const char *title, const uint8_t *data, uint32_t len, cha
     }
     int r = vfs_write_file(path, data, len);
     if (!r)
-        vfs_set_finder_info(path, FOUR_CC('P', 'D', 'F', ' '), FOUR_CC('p', 'r', 'v', 'w'), 0);
+        vfs_set_finder_info(path, FOUR_CC('P', 'D', 'F', ' '), queue ? FOUR_CC('N', 'f', 'P', 'r') : FOUR_CC('p', 'r', 'v', 'w'), 0);
+    if (!r && queue)
+        proc_request_open(path);
     return r;
 }

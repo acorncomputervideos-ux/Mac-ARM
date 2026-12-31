@@ -1164,6 +1164,22 @@ def installer_app():
     return c
 
 
+def pressroom_app():
+    """Press Room: a printer with a printed page coming out of it."""
+    c = Art()
+    c.poly([(8.6, 1.4), (23.4, 1.4), (24.2, 11), (7.8, 11)], lin_v(1, 11, c8(255, 255, 255), c8(212, 222, 240)), INK, w=0.9)
+    c.rect(1.4, 9.4, 30.6, 23.4, lin_v(9, 24, c8(250, 251, 255), c8(158, 172, 204)), INK, r=3)
+    c.rect(3.4, 11, 28.6, 12.8, c8(255, 255, 255), r=0.9)
+    c.rect(5.4, 16.6, 26.6, 20.4, c8(34, 38, 50), r=1.2)
+    c.poly([(7.4, 18.4), (24.6, 18.4), (26, 30.6), (6, 30.6)], lin_v(18, 31, c8(214, 222, 238), c8(255, 255, 255)), INK, w=0.9)
+    for k, col in enumerate((c8(224, 72, 56), c8(244, 196, 48), c8(40, 136, 216))):
+        c.rect(9.4 + k * 4.6, 21.6, 12.8 + k * 4.6, 24.8, col, r=0.6)
+    c.line([(9, 27), (23, 27)], c8(120, 134, 168), 0.8)
+    c.line([(8.8, 29), (18, 29)], c8(120, 134, 168), 0.8)
+    c.ellipse(27.2, 14.8, 1.1, 1.1, c8(80, 206, 90))
+    return c
+
+
 def safetynet_app():
     """Safety Net: a page caught in a net held out by two posts."""
     c = Art()

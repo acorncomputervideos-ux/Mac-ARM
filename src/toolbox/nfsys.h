@@ -145,6 +145,13 @@ OSErr NFPrintOpen(int16_t paperW, int16_t paperH);      /* fBsyErr: another prog
 OSErr NFPrintPage(PicHandle page);
 OSErr NFPrintClose(const uint8_t *title, uint8_t *fileName);
 
+/* A printer on the network (1.9; docs/PRINTING.md), which Press Room finds
+ * and looks after. While one is chosen, what is printed goes to it by way
+ * of Press Room's queue; otherwise it becomes a PDF file in Printouts. */
+void  NFPrinter(char name[64]);         /* "": none, PDF files */
+void  NFSetPrinter(const char *name);   /* (Press Room and the Chooser) */
+OSErr NFPrintFile(const FSSpec *spec);  /* a PDF file or a picture: Press Room asks how, and prints it */
+
 /* ---- the clock ---- */
 bool NFClock24(void);
 uint32_t NFClockNow(void);              /* local time, seconds since 1 January 1904 */

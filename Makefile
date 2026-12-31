@@ -44,7 +44,7 @@ CFLAGS  := $(TARGET) -mcpu=cortex-a72 -std=c11 -O2 -g \
            -fno-pic -mstrict-align -mgeneral-regs-only \
            -Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers \
            -Isrc/include -Isrc \
-           -DFB_WIDTH=$(FB_WIDTH) -DFB_HEIGHT=$(FB_HEIGHT) -DLOADER_WAIT_MS=$(LOADER_WAIT_MS)
+           -DFB_WIDTH=$(FB_WIDTH) -DFB_HEIGHT=$(FB_HEIGHT) -DLOADER_WAIT_MS=$(LOADER_WAIT_MS) $(EXTRA)
 ASFLAGS := $(TARGET) -mcpu=cortex-a72 -Isrc/include -DROM_RSRC='"$(BUILD)/ROM.rsrc"'
 LDFLAGS := -nostdlib -T src/arch/aarch64/link.ld --gc-sections
 
@@ -104,6 +104,9 @@ $(eval $(call nf_app,Gauges,apps/gauges/gauges.c,apps/gauges/resources.py))
 $(eval $(call nf_app,Stuck,apps/stuck/stuck.c,apps/stuck/resources.py))
 $(eval $(call nf_app,Unpacker,apps/unpacker/unpacker.c,apps/unpacker/resources.py))
 $(eval $(call nf_app,Installer,apps/installer/installer.c,apps/installer/resources.py))
+$(eval $(call nf_app,PressRoom,apps/pressroom/pressroom.c,apps/pressroom/resources.py))
+$(BUILD)/apps/PressRoom.elf: apps/pressroom/ipp.h apps/galley/outline.h apps/galley/names.h apps/galley/pdf.h apps/galley/page.h apps/common/letters.h src/media/inflate.c
+$(BUILD)/apps/PressRoom: $(wildcard third_party/fonts/ninefold-outline-*.ttf)
 $(eval $(call nf_app,SafetyNet,apps/safetynet/safetynet.c,apps/safetynet/resources.py))
 $(eval $(call nf_app,CornerShop,apps/shop/shop.c,apps/shop/resources.py))
 $(BUILD)/apps/CornerShop.elf: apps/shop/shelf.h src/net/crypto.c apps/browser/core.c apps/browser/style.c apps/browser/cookies.c apps/browser/core.h apps/browser/fetch.h
@@ -172,6 +175,7 @@ TITLE_PartyLine := Party Line
 TITLE_PaperRound := Paper Round
 TITLE_CornerPocket := Corner Pocket
 TITLE_GreenBaize := Green Baize
+TITLE_PressRoom := Press Room
 TITLE_SafetyNet := Safety Net
 TITLE_CornerShop := Corner Shop
 TITLE_WebBrowser := Web Browser
@@ -195,7 +199,7 @@ TITLE_TinCans := Tin Cans
 TEST_FOLDER := Applications/Test Programs
 folder = $(if $(filter $(R68_APPS) $(BUILD)/apps68k/Hello68k %/Hello68k %/Stuck,$(1)),$(TEST_FOLDER),Applications)
 title = $(or $(TITLE_$(notdir $(1))),$(notdir $(1)))
-COMMON_APPS := SafetyNet Vector VectorBook SquareGo Innocent NightOut3D Engaged Tennis Slime QuizNight Sleeper Skirting NightOut KnickKnacks CornerShop PartyLine PaperRound Magpie Flipside Tessel Dunfermline Nimby Oompah Galley Foolscap Ledger PaperWings Letterbox Chess Paintbox Patience Parrot Lightbox Daybook Gauges Stuck Unpacker NightFair NineGreens LostCluster TinCans Shoebox Tinker Installer
+COMMON_APPS := PressRoom SafetyNet Vector VectorBook SquareGo Innocent NightOut3D Engaged Tennis Slime QuizNight Sleeper Skirting NightOut KnickKnacks CornerShop PartyLine PaperRound Magpie Flipside Tessel Dunfermline Nimby Oompah Galley Foolscap Ledger PaperWings Letterbox Chess Paintbox Patience Parrot Lightbox Daybook Gauges Stuck Unpacker NightFair NineGreens LostCluster TinCans Shoebox Tinker Installer
 $(BUILD)/apps/Shoebox.elf: apps/shoebox/core.c apps/shoebox/core.h apps/shoebox/script.c apps/shoebox/art.h apps/common/words.h apps/common/edit.h
 $(BUILD)/apps/Daybook.elf: src/toolbox/agenda.h
 $(BUILD)/apps/LostCluster.elf: apps/lostcluster/story.h
@@ -700,6 +704,8 @@ test: $(TEST_NEEDS)
 	$(HOSTCC) -std=gnu11 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined -Isrc/include -Isrc -I. tests/host/test_fetch.c src/net/tls.c src/net/crypto.c src/net/roots.c -o $(BUILD)/tests/test_fetch
 	python3 tests/host/test_fetch.py $(BUILD)/tests/test_fetch
 	@# Paper Round's reader of feeds: good, odd, damaged and made of rubbish (AddressSanitizer + UBSan)
+	$(HOSTCC) -std=gnu11 -O1 -g -Wall -Wextra -Wno-unused-function -Wno-format-truncation -Wno-missing-field-initializers -fsanitize=address,undefined -fno-sanitize-recover=undefined -I. tests/host/test_ipp.c -o $(BUILD)/tests/test_ipp
+	$(BUILD)/tests/test_ipp
 	$(HOSTCC) -std=gnu11 -O1 -g -Wall -Wextra -Wno-unused-function -fsanitize=address,undefined -fno-sanitize-recover=undefined -I. tests/host/test_feed.c -o $(BUILD)/tests/test_feed
 	$(BUILD)/tests/test_feed
 	for i in 1 2 3; do $(BUILD)/tests/test_feed fuzz $$i || exit 1; done

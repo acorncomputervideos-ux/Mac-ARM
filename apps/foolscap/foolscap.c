@@ -644,6 +644,9 @@ static void print(void)
         say(e == memFullErr ? "There is not enough memory to print all of it." : "The disk could not be written: nothing was printed.");
         return;
     }
+    NFPrinter(n);
+    if (n[0])                           /* Press Room asks how, and says how it went */
+        return;
     memcpy(n, file + 1, file[0]);
     n[file[0]] = 0;
     ksnprintf(s, sizeof s, "Printed %d page%s to \xd2%s\xd3, a PDF file in the Printouts folder.", fs_pages, fs_pages == 1 ? "" : "s", n);

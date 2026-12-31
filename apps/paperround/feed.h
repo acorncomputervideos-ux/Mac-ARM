@@ -332,8 +332,9 @@ struct pr_item {
     char link[1024], image[1024], audio[1024], talk[1024];      /* whole addresses, or ""; talk: its comments */
     const char *body;                   /* HTML, UTF-8 */
     int body_n;
+    int secs, size;                     /* of its sound (1.9, for Earshot): how long, and bytes; 0: it doesn't say */
 };
-struct pr_about { char title[80], site[400]; int items; };
+struct pr_about { char title[80], site[400]; int items; char author[80], image[1024], text[900]; };
 typedef void (*pr_take)(void *ctx, struct pr_item *it);
 
 static uint64_t pr_hash(const char *s, uint64_t h)
@@ -368,8 +369,33 @@ static void pr_address(const char *base, const char *ref, char *out, int cap)
         bw_copy(out, cap, t, -1);
 }
 
-enum { PF_NONE, PF_TITLE, PF_LINK, PF_ID, PF_DATE, PF_LATER, PF_AUTHOR, PF_SUM, PF_BODY, PF_TALK };
+enum { PF_NONE, PF_TITLE, PF_LINK, PF_ID, PF_DATE, PF_LATER, PF_AUTHOR, PF_SUM, PF_BODY, PF_TALK, PF_SECS, PF_ABOUT, PF_BY };
 static char pr_cap[PR_BODY + 8], pr_sum[PR_BODY + 8], pr_body[PR_BODY + 8];
+
+static int pr_secs(const char *s)       /* "1:02:03", "62:03" or "3723" */
+{
+    int64_t all = 0, v = 0;
+    while (bw_space(*s))
+        s++;
+    for (; bw_digit(*s) || *s == ':'; s++)
+        if (*s == ':')
+            all = (all + v) * 60, v = 0;
+        else
+            v = MIN(v * 10 + *s - '0', 10000000);
+    all += v;
+    return all > 0 && all < 1000000 ? (int)all : 0;
+}
+static bool pr_sounds(const char *type, const char *url)        /* is this sound? by its name, where the feed doesn't say what it is */
+{
+    if (bw_starts(type, strlen(type), "audio"))
+        return true;
+    if (type[0] && !bw_starts(type, strlen(type), "application/octet"))
+        return false;
+    for (int i = 0; url[i]; i++)
+        if (bw_starts(url + i, strlen(url + i), ".mp3"))
+            return true;
+    return false;
+}
 
 /* utf8: from pr_to_utf8; url: where it came from. false: that isn't a feed. */
 static bool pr_read(const char *utf8, int n, const char *url, struct pr_about *about, pr_take take, void *ctx)
@@ -449,6 +475,12 @@ static bool pr_read(const char *utf8, int n, const char *url, struct pr_about *a
             } else if (f == PF_AUTHOR) {
                 if (!it.author[0])
                     pr_plain(pr_cap, cap, it.author, sizeof it.author);
+            } else if (f == PF_SECS) {
+                it.secs = pr_secs(pr_cap);
+            } else if (f == PF_ABOUT && !about->text[0]) {
+                pr_plain(pr_cap, cap, about->text, sizeof about->text);
+            } else if (f == PF_BY && !about->author[0]) {
+                pr_plain(pr_cap, cap, about->author, sizeof about->author);
             } else if (f == PF_SUM && !sum_n) {
                 memcpy(pr_sum, pr_cap, (size_t)(sum_n = cap));
             } else if (f == PF_BODY && !body_n) {
@@ -527,6 +559,12 @@ static bool pr_read(const char *utf8, int n, const char *url, struct pr_about *a
                 pr_address(url, v, it.talk, sizeof it.talk);
             continue;
         }
+        if (!strcmp(x.ns, "itunes") && !strcmp(w, "image")) {
+            char *to = in ? it.image : about->image;
+            if (!to[0] && attr(x.t, x.tn, "href", v, sizeof v))
+                pr_address(url, v, to, sizeof it.image);
+            continue;
+        }
         if (in && ((own && !strcmp(w, "enclosure")) || (!strcmp(x.ns, "media") && (!strcmp(w, "content") || !strcmp(w, "thumbnail"))))) {
             char type[40];
             attr(x.t, x.tn, "type", type, sizeof type);
@@ -535,9 +573,15 @@ static bool pr_read(const char *utf8, int n, const char *url, struct pr_about *a
             char wide[8];
             bool tiny = attr(x.t, x.tn, "width", wide, sizeof wide) && strlen(wide) < 3 && wide[0];     /* somebody's face, 30 across */
             if (!tiny && attr(x.t, x.tn, "url", v, sizeof v)) {
-                if (bw_starts(type, strlen(type), "audio") && !it.audio[0])
+                if (pr_sounds(type, v) && !it.audio[0]) {
                     pr_address(url, v, it.audio, sizeof it.audio);
-                else if ((bw_starts(type, strlen(type), "image") || !strcmp(w, "thumbnail")) && !it.image[0])
+                    char many[16];
+                    int64_t k = 0;
+                    if (attr(x.t, x.tn, "length", many, sizeof many))
+                        for (const char *p = many; bw_digit(*p); p++)
+                            k = k * 10 + *p - '0';
+                    it.size = k < 0x7fffffff ? (int)k : 0;
+                } else if ((bw_starts(type, strlen(type), "image") || !strcmp(w, "thumbnail")) && !it.image[0])
                     pr_address(url, v, it.image, sizeof it.image);
             }
             continue;
@@ -551,8 +595,14 @@ static bool pr_read(const char *utf8, int n, const char *url, struct pr_about *a
             field = PF_TITLE;
         else if (own && !strcmp(w, "link") && !atom)
             field = PF_LINK;
+        else if (!in && own && (!strcmp(w, "description") || !strcmp(w, "subtitle")))
+            field = PF_ABOUT;
+        else if (!in && !strcmp(x.ns, "itunes") && !strcmp(w, "author"))
+            field = PF_BY;
         else if (!in)
             ;
+        else if (!strcmp(x.ns, "itunes") && !strcmp(w, "duration"))
+            field = PF_SECS;
         else if (own && (!strcmp(w, "guid") || !strcmp(w, "id")))
             field = PF_ID;
         else if ((own && (!strcmp(w, "pubdate") || !strcmp(w, "published") || !strcmp(w, "issued") || !strcmp(w, "date"))) ||

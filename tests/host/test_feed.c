@@ -110,7 +110,7 @@ static int fuzz(unsigned seed)
         pr_opml(x8, u, paper, NULL);
         char out[300];
         pr_discover(x8, u, "https://f.example/", out, sizeof out);
-        pr_plain(x8, u, out, 1 + rand() % 299 + 2);
+        pr_plain(x8, u, out, 1 + rand() % 297 + 2);
         free(exact), free(small), free(x8);
     }
     return 0;

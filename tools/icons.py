@@ -1633,6 +1633,21 @@ def paperround_app():
     return c
 
 
+def earshot_app():
+    """Earshot: a pair of headphones on a purple tile, with sound between them."""
+    import math
+    c = Art()
+    c.rect(1.4, 1.4, 30.6, 30.6, lin_v(1, 31, c8(158, 112, 250), c8(78, 40, 176)), c8(48, 24, 110), r=7.0)
+    arc = [(16 - 10 * math.cos(math.radians(t)), 17 - 10 * math.sin(math.radians(t))) for t in range(0, 181, 12)]
+    c.line(arc, c8(44, 24, 96), 4.0)
+    c.line(arc, WHITE, 2.4)
+    for x in (3.6, 22.8):
+        c.rect(x, 15.6, x + 5.6, 25.4, lin_v(15, 26, c8(255, 190, 96), c8(238, 126, 34)), c8(110, 52, 10), r=2.4)
+    for x, h in ((12.2, 2.2), (14.7, 4.8), (17.2, 3.4), (19.7, 1.8)):
+        c.line([(x, 20.4 - h), (x, 20.4 + h)], WHITE, 1.5)
+    return c
+
+
 def parrot_app():
     """Parrot: a green parrot's head with an open beak, and sound coming
     out of it."""

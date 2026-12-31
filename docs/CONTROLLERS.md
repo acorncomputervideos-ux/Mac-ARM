@@ -54,7 +54,7 @@ the game is in front:
 
 ## The Controllers control panel
 
-In the Apple menu. The picture moves as the real one does. Choose a program at
+In the Indigo menu, under Settings. The picture moves as the real one does. Choose a program at
 **Used in**, then what each control does there: a click, the wheel, or any key
 (choose "A key of the keyboard..." and press it). What is set for "Everything
 else" holds for every program without settings of its own. **Usual Settings**

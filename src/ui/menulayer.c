@@ -7,7 +7,9 @@
  * into an overlay (gfx.c) and what was there comes back at once; for a
  * change it is laid down, drawn on, and lifted again. Nobody else runs in
  * between. In most looks the overlay also has a soft shadow round the menu,
- * and smooth round corners (1.3). Original code.
+ * and smooth round corners (1.3). A menu beside another's item (1.9) has a
+ * layer of its own, over those before it; the screen gets all of them laid
+ * together. Original code.
  */
 #include "ui/menulayer.h"
 #include "ui/shadows.h"
@@ -17,18 +19,75 @@
 #include "heap.h"
 #include "kprintf.h"
 
-static rect_t at, body;                 /* the overlay; the menu in it */
+enum { DEEP = 6 };
+static struct sheet {
+    rect_t where, in;                   /* the overlay; the menu in it */
+    uint32_t *dots, *kept;            /* 0xAARRGGBB; the back buffer's own */
+} sheets[DEEP];
+static int nsheets;                     /* the last is the one that changes */
+static struct sheet *sh = sheets;
+#define at    sh->where
+#define body  sh->in
+#define menu  sh->dots
+#define under sh->kept
 static bool soft;
-static uint32_t *menu, *under;          /* 0xffRRGGBB; the back buffer's own */
+static uint32_t *together;              /* all of them, when there are several */
 
 static uint32_t *row(int y) { return &screen.px[(at.y + y) * screen.stride + at.x]; }
 
-static void let_go(void)
+/* Colour a over b, both with their cover in the top byte. */
+static uint32_t over(uint32_t a, uint32_t b)
 {
+    uint32_t ca = a >> 24, cb = (b >> 24) * (255 - ca) / 255, all = ca + cb;
+    if (ca == 255 || !b)
+        return a;
+    if (!all)
+        return 0;
+    return all << 24 | (theme_mix(b & 0xffffff, a & 0xffffff, (int)(ca * 256 / all)) & 0xffffff);
+}
+
+/* The screen gets what the sheets are now. */
+static void show(void)
+{
+    rect_t all = sheets[0].where;
+    gfx_menu_set(NULL, all);
+    kfree(together);
+    together = NULL;
+    if (!nsheets)
+        return;
+    if (nsheets > 1) {
+        int x1 = all.x + all.w, y1 = all.y + all.h;
+        for (int i = 1; i < nsheets; i++) {
+            const struct sheet *q = &sheets[i];
+            all.x = MIN(all.x, q->where.x), all.y = MIN(all.y, q->where.y);
+            x1 = MAX(x1, q->where.x + q->where.w), y1 = MAX(y1, q->where.y + q->where.h);
+        }
+        all.w = x1 - all.x, all.h = y1 - all.y;
+        together = kzalloc((size_t)all.w * (size_t)all.h * 4);
+        for (int i = 0; together && i < nsheets; i++) {
+            const struct sheet *q = &sheets[i];
+            for (int y = 0; y < q->where.h; y++) {
+                uint32_t *d = together + (q->where.y - all.y + y) * all.w + q->where.x - all.x;
+                const uint32_t *m = q->dots + y * q->where.w;
+                for (int x = 0; x < q->where.w; x++)
+                    d[x] = over(m[x], d[x]);
+            }
+        }
+    }
+    const struct sheet *last = &sheets[nsheets - 1];
+    gfx_menu_set(together ? together : last->dots, together ? all : last->where);
+}
+
+static void let_go(void)                /* of the last */
+{
+    if (!nsheets)
+        return;
     gfx_menu_set(NULL, at);
     kfree(menu);
     kfree(under);
     menu = under = NULL;
+    if (--nsheets)
+        sh = &sheets[nsheets - 1];
 }
 
 static void keep_under(void)
@@ -72,14 +131,19 @@ static uint32_t softly(int x, int y, uint32_t c)
 static bool layer(enum mm_layer what, const Rect *r)
 {
     if (what == mmLayerOpen) {
-        let_go();
+        if (nsheets == DEEP)
+            return false;
+        sh = &sheets[nsheets++];
         soft = theme_soft();
         int more = soft ? SHADOW_REACH : 0;
         body = (rect_t){ r->left, r->top, r->right - r->left, r->bottom - r->top };
         int x0 = MAX(r->left - more, 0), y0 = MAX(r->top - (soft && r->top > kMenuBarHeight ? more : 0), 0);
         int x1 = MIN(r->right + more, screen.w), y1 = MIN(r->bottom + more + 4 * soft, screen.h);
-        if (x1 <= x0 || y1 <= y0)
+        menu = under = NULL;
+        if (x1 <= x0 || y1 <= y0) {
+            let_go();
             return false;
+        }
         at = (rect_t){ x0, y0, x1 - x0, y1 - y0 };
         menu = kmalloc((size_t)at.w * (size_t)at.h * 4);
         under = kmalloc((size_t)at.w * (size_t)at.h * 4);
@@ -90,10 +154,11 @@ static bool layer(enum mm_layer what, const Rect *r)
         keep_under();
         return true;
     }
-    if (!menu)
+    if (!nsheets || !menu)
         return false;
     if (what == mmLayerClose) {
         let_go();
+        show();
     } else if (what == mmLayerDown) {
         keep_under();
         for (int y = 0; y < at.h; y++)
@@ -116,7 +181,7 @@ static bool layer(enum mm_layer what, const Rect *r)
                 menu[y * at.w + x] = corner && v == u ? 0 : 0xff000000u | __builtin_bswap32(v);
                 row(y)[x] = u;
             }
-        gfx_menu_set(menu, at);
+        show();
     }
     return true;
 }

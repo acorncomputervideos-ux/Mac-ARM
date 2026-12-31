@@ -1,32 +1,40 @@
 # The desktop's extras
 
 Small things that make Ninefold's desktop feel like a lived-in Mac:
-Apple menu items, and (as they arrive) the Finder's Find, aliases, labels
+Indigo menu items, and (as they arrive) the Finder's Find, aliases, labels
 and the rest. Everything here is original code written for Ninefold.
 None of it is Apple's code, and none of it copies Apple's artwork. The
 ideas are the familiar ones of the classic Mac desktop; the look, the
 code and the files are Ninefold's own.
 
-## Apple menu items
+## The Indigo menu
 
-The card has a folder `ninefold/Apple Menu Items`. Every program in it
-is listed at the bottom of the Apple menu, under a line, sorted by name.
-That holds in the Finder and in every program, native or 68k:
+The menu under the logo (1.9; before that it was called the Apple menu and
+was one long list). It is the same in the Finder and in every native program:
 
-* The Finder adds them to its own Apple menu at start-up
-  (`src/ui/desktop.c`).
-* A native program gets them when it calls `SetMenuBar`
-  (`nf_SetMenuBar` in `src/toolbox/process.c`).
-* A 68k program sees them where the Desk Manager lists desk accessories
-  (`src/mac68k/deskmgr.inc`). Choosing one goes through `OpenDeskAcc`.
+* the program's own **About…**;
+* **Settings** (the control panels), **Desk Accessories** and **Recent
+  Items** (the last twelve programs and documents, and *Clear This List*),
+  each with a menu beside it;
+* **Launcher**, **Chooser**, **Software Update**;
+* **Force Quit…** (its keys are shown).
 
-The list itself is kept in `src/toolbox/applemenu.c`. Choosing an item
-asks the Finder to open that program (`proc_request_open`). Only the
-Finder starts programs, so a program that wants another one started
-leaves the request in a queue, and the Finder takes it from the queue
-on its next turn round its event loop. Drop any program, or an alias to
-one, into the folder and it appears in the menu the next time a menu
-bar is set up.
+`src/toolbox/indigomenu.c` puts everything after About there: in the Finder
+at start-up, in a native program when it calls `SetMenuBar`
+(`nf_SetMenuBar` in `src/toolbox/process.c`). A choice among these never
+reaches the program. It asks the Finder (`proc_request_open`), which takes
+the request on its next turn round its event loop and opens the program or
+panel. The menus beside items are the Menu Manager's
+(`hMenuCmd`, as in Inside Macintosh), so 68k programs that have some get
+theirs too.
+
+**Desk Accessories** lists the programs, and aliases, in the card's folder
+`ninefold/Indigo Menu Items`, by name. Drop one in and it is in the menu. A 68k program
+sees them where the Desk Manager lists desk accessories
+(`src/mac68k/deskmgr.inc`), and choosing one goes through `OpenDeskAcc`. The
+folder was `Apple Menu Items` until 1.9: at start-up what is in that one
+moves over. (Updates still carry their items under the old name, because the
+versions before accept no other.)
 
 Six items come on the card. Each is a small native program in
 `apps/da/`, written for Ninefold. Each keeps its data in a file in
@@ -114,10 +122,11 @@ draws them; the Window Manager calls it just before it first shows a window
 
 ## Force Quit (0.994)
 
-Command-Option-Escape, or **Force Quit…** in the Apple menu, lists the
+Command-Option-Escape (Command is the raspberry key), Control-Alt-Delete, or **Force Quit…** in the Indigo menu, lists the
 programs that are running, and says which are not responding. Choose one and
 press **Force Quit**: it ends at once, without being asked, so what was not
-saved in it is lost. **Gauges** can do the same. `src/ui/forcequit.c` is the
+saved in it is lost. With Shift held too, the program in front ends straight
+away and nothing is asked. **Gauges** can do the same. `src/ui/forcequit.c` is the
 window; [NATIVE.md](NATIVE.md#how-applications-run) says how a program that
 never asks for an event is kept from holding up the rest. The program *Stuck*,
 in Test Programs, stops answering on purpose, to try it with.
@@ -127,8 +136,8 @@ in Test Programs, stops answering on purpose, to try it with.
 File > Make Alias (Command-M) makes "<name> alias" beside each selected
 item in a Files window. Opening an alias opens its original: a folder,
 a program or a document. Aliases can go anywhere, including the Desktop
-Folder and Apple Menu Items, where an alias to a program puts that
-program in the Apple menu. An alias's icon is its original's, with a
+Folder and Indigo Menu Items, where an alias to a program puts that
+program in the Indigo menu. An alias's icon is its original's, with a
 small arrow in the bottom left corner. If the original has gone, the
 Finder says so in an alert.
 
@@ -180,15 +189,11 @@ copied. Items on a read-only volume, and Mac files still packed in a
 
 ## Recent Items
 
-Each program and document opened from the Finder or the Apple menu gets
+Each program and document opened from the Finder or the Indigo menu gets
 an alias in `/boot/ninefold/Recent Items`. The newest twelve are kept;
 older aliases are deleted. The order is kept in the hidden file
-`.order` in that folder. At start-up the Finder makes the folder if it
-is missing, and puts an alias to it in Apple Menu Items, so "Recent
-Items" appears in the Apple menu and opens the folder.
-
-This follows the System 7.5 "Recent Applications/Documents" folders,
-not the Mac OS 8 submenus: Ninefold's menus have no submenus yet.
+`.order` in that folder, from which **Recent Items** in the Indigo menu is
+made each time it opens.
 
 ## Spring-loaded folders
 
@@ -204,7 +209,7 @@ when the drag ends.
 
 When nobody has touched the mouse or keyboard for a while, the screen saver
 starts. Choose which, and after how long (a minute to an hour, or never), with
-**Screen Saver…** in the Apple menu; **Try It** shows it at once. The moon on
+**Screen Saver** in the Indigo menu, under Settings; **Try It** shows it at once. The moon on
 the Control Strip chooses one too. Programs go on behind it (1.8.4): music plays,
 and what is being fetched is fetched.
 
@@ -262,7 +267,7 @@ from other programs can't be added to it.
 
 ## Launcher
 
-Apple menu > Launcher… opens a window of large buttons, one for each
+Indigo menu > Launcher opens a window of large buttons, one for each
 item in `ninefold/Launcher Items`. One click opens the item, as a
 double-click in the Finder would. An alias's button shows its
 original's icon, and its name without " alias". The first time
@@ -274,7 +279,7 @@ start-up.
 
 ## Chooser
 
-Apple menu > Chooser shows Ninefold's one printer, PDF File: programs
+Indigo menu > Chooser shows Ninefold's one printer, PDF File: programs
 print to PDF files (see the Print Manager in `src/mac68k/printing.inc`).
 The Chooser sets two things, saved in `ninefold/settings.txt`:
 

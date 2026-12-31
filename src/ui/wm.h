@@ -134,6 +134,7 @@ int files_selection_label(void);           /* Label menu (0.72): 0-7, -1 mixed/n
 void files_set_label(int lab);
 void files_make_alias(void);
 void files_recent_setup(void);
+void files_recent_clear(void);
 int files_write_alias(const char *at, const char *target);
 /* launcher.c: the Launcher window (0.72; docs/DESKTOP.md) */
 void launcher_setup(void);                 /* start-up: its folder, made if missing */
@@ -144,7 +145,7 @@ void launcher_press(int i);                /* drawn pressed (-1: none) */
 const char *launcher_path(int i);
 const char *launcher_name(int i);          /* NULL: no more */
 bool files_took_folder(void);
-void files_set_spring_shown(void (*fn)(void));   /* redraws the Files window during a drag */             /* did the last files_open_path show a folder? (clears) */            /* Recent Items (0.72): its folder and Apple menu alias */              /* File > Make Alias (0.72; docs/DESKTOP.md) */
+void files_set_spring_shown(void (*fn)(void));   /* redraws the Files window during a drag */             /* did the last files_open_path show a folder? (clears) */            /* Recent Items (0.72): its folder and Indigo menu alias */              /* File > Make Alias (0.72; docs/DESKTOP.md) */
 /* File > Find (text) and Find Again (NULL): show the next item whose name
  * holds the text, in its folder; false if there is none */
 bool files_find(rect_t r, const char *text);

@@ -22,7 +22,7 @@
  *     the thread until input arrives or the next application is due.
  */
 #include "toolbox/process.h"
-#include "toolbox/applemenu.h"
+#include "toolbox/indigomenu.h"
 #include "toolbox/scrap.h"
 #include "toolbox/picture.h"
 #include "toolbox/kchr.h"
@@ -69,8 +69,8 @@
 #define SLICE_US    20000               /* an application that never waits yields this often */
 #define MAX_OWNED   128
 
-/* Native programs' menu bars: their Apple menu (the first) lists the
- * Apple Menu Items, and choosing one of those opens it (applemenu.c). */
+/* Native programs' menu bars: their Indigo menu (the first) lists the
+ * Indigo Menu Items, and choosing one of those opens it (indigomenu.c). */
 static void nf_SetMenuBar(Handle list)
 {
     SetMenuBar(list);

@@ -328,7 +328,7 @@ int mac68k_finder_drag(char (*paths)[256], int n, RgnHandle rgn, Point start, Po
 void mac68k_drag_native_gone(int p);
 /* Low memory the application sees, brought up to date (after a switch). */
 void mac68k_sync(struct mac68k_app *app);
-/* Where desk accessory files are looked for (NULL: ninefold/Apple Menu Items on the boot volume) */
+/* Where desk accessory files are looked for (NULL: ninefold/Indigo Menu Items on the boot volume) */
 void mac68k_set_da_folder(const char *path);
 /* The System Folder FindFolder answers with (NULL: ninefold on the boot volume) */
 void mac68k_set_system_folder(const char *path);

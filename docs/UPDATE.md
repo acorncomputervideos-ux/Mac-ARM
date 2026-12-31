@@ -12,7 +12,7 @@ version and opens it here. By hand:
 1. Put `Ninefold-X-Update.zip`, as it is, on a USB disk and plug it in; or
    send it to the computer from another one or a phone with
    [Sharing](SHARING.md); or copy it onto the card.
-2. Choose **Software Update…** in the Apple menu. It looks in the top level,
+2. Choose **Software Update** in the Indigo menu. It looks in the top level,
    Documents, Downloads, Desktop Folder, Applications and Music of every disk
    and shows the newest update, with what is new in it.
 3. Click **Install**. The update is checked and unpacked beside what is in
@@ -49,7 +49,7 @@ dictionary, the desktop pictures and the programs with a list,
   every step looks at what the files hold first, so it can be repeated.
 - **What it may touch** is fixed in the kernel, whatever an update's list
   says: the kernel, the System file and dictionary, and the folders
-  Applications, Apple Menu Items and Desktop Pictures. Never documents,
+  Applications, Indigo Menu Items and Desktop Pictures. Never documents,
   settings, the Raspberry Pi's firmware or `config.txt`.
 
 `tests/host/test_update.c` installs an update with the power cut after every

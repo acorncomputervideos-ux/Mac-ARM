@@ -1,7 +1,7 @@
 /*
  * Scribble - a desk accessory, original, written for Ninefold with
  * Retro68 and its open Multiversal Interfaces, to try the Desk Manager:
- * a small note pad that opens from any application's Apple menu.
+ * a small note pad that opens from any application's Indigo menu.
  *
  * A desk accessory is a driver ('DRVR' resource): a header (flags, the
  * events it wants, its period, five routine offsets and its name), then

@@ -62,7 +62,7 @@ each step did.
 | SHA-1, HMAC-SHA1, PBKDF2: the WPA2 key from the password | `src/net/sha1.c` | done; checked against Python's `hashlib` and the IEEE 802.11i example |
 | The WPA2 four-way handshake and group key: Ninefold's own, since the chip's firmware may lack one (0.994) | `src/net/wpa.c` | **untested on hardware**; host test `test_wifi` with published and computed vectors |
 | Kernel side: loading the firmware from the card, choosing Ethernet or Wi-Fi, joining again after a drop | `src/kernel/nethost.c` | done |
-| Wi-Fi control panel (Apple menu → Wi-Fi…): scan, a list of networks with security, channel and signal, join, disconnect | `src/ui/ctlpanels.c` | done |
+| Wi-Fi control panel (Indigo menu → Settings → Wi-Fi): scan, a list of networks with security, channel and signal, join, disconnect | `src/ui/ctlpanels.c` | done |
 
 **What is original and what is not.** All of the code above is
 Ninefold's own. The facts it rests on (register addresses, command

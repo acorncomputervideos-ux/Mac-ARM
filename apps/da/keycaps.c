@@ -1,5 +1,5 @@
 /*
- * Key Caps - an Apple menu item of Ninefold's (original code;
+ * Key Caps - an Indigo menu item of Ninefold's (original code;
  * docs/DESKTOP.md).
  *
  * A picture of the keyboard with what each key types in the keyboard

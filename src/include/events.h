@@ -24,7 +24,11 @@ struct event {
 };
 
 bool event_post(uint16_t what, uint32_t message);   /* IRQ-safe; false: the queue is full */
-/* When Force Quit's keys were pressed (timer_us), 0: not, or taken. */
+/* Force Quit's keys (Command-Option-Escape, or Control-Option-Delete): is
+ * this EV_KEY_DOWN's message them? 2: with Shift, the program in front goes
+ * without being asked about. */
+int events_force_keys(uint32_t message);
+/* When they were pressed (timer_us), 0: not, or taken. */
 uint64_t events_force_quit_at(void);
 void events_force_quit_taken(void);
 /* Wait for an event until timer_us() reaches deadline_us. */

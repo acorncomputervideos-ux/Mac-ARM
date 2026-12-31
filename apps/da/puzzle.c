@@ -1,5 +1,5 @@
 /*
- * Puzzle - an Apple menu item of Ninefold's (original code;
+ * Puzzle - an Indigo menu item of Ninefold's (original code;
  * docs/DESKTOP.md).
  *
  * Fifteen numbered tiles in a four-by-four tray with one gap. Click a

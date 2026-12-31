@@ -859,7 +859,7 @@ static void look_all(bool itself)
     last_round = now_utc();
     if (!net.ready) {
         if (!itself)
-            say("This computer isn't on a network. Choose Network or Wi-Fi in the Apple menu.");
+            say("This computer isn't on a network. Choose Settings, then Network or Wi-Fi, in the Indigo menu.");
         last_round -= MAX(set.every, 1) * 60 - 20;      /* again in a moment */
         return;
     }

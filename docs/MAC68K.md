@@ -875,7 +875,7 @@ serves; change it and press Connect on a real network.
 
 ## Desk accessories (0.57)
 
-Desk accessories, the small programs in the Apple menu, are drivers: a
+Desk accessories, the small programs in the Indigo menu, are drivers: a
 `'DRVR'` resource holds a header and then code. The header gives:
 * the driver's flags;
 * how often it wants time;
@@ -891,8 +891,8 @@ or needed.
 **Where they come from.** An application's own `'DRVR'` resources (its
 resource chain), and *desk accessory files*: files of type `'dfil'`, as
 Font/DA Mover and System 7 made them, in the card's
-`ninefold/Apple Menu Items` folder. `AppendResMenu(m, 'DRVR')` (and
-`InsertResMenu`) lists both, by name, so the Apple menu of any
+`ninefold/Indigo Menu Items` folder. `AppendResMenu(m, 'DRVR')` (and
+`InsertResMenu`) lists both, by name, so the Indigo menu of any
 application that builds it the usual way shows them. `OpenDeskAcc` opens
 one by its name. If it is open already, its window comes to the front.
 
@@ -937,9 +937,9 @@ tracks its close box, brings it forward, or passes the click on.
 built with Retro68 as a code resource (`--mac-flat`). It is a small
 TextEdit note pad. Its header and five entry points are a few lines of
 assembly language, and the rest is C. The build puts it in a `'dfil'`
-file in `ninefold/Apple Menu Items` on the card. Poster shows how an
+file in `ninefold/Indigo Menu Items` on the card. Poster shows how an
 application takes desk accessories:
-* the Apple menu with `AppendResMenu` and `OpenDeskAcc`;
+* the Indigo menu with `AppendResMenu` and `OpenDeskAcc`;
 * `inSysWindow` and `SystemClick`;
 * an Edit menu that calls `SystemEdit` first;
 * File > Close with `CloseDeskAcc`;
@@ -947,7 +947,7 @@ application takes desk accessories:
 
 The host test runs Scribble in Poster, built for the 68k and for the
 PowerPC. It checks these, in this order:
-* it chooses Scribble from the Apple menu;
+* it chooses Scribble from the Indigo menu;
 * `FindWindow` returns `inSysWindow`;
 * typing reaches the note;
 * a click and a Shift-click select a word;
@@ -966,7 +966,7 @@ Not done:
 
 ![Scribble open in Poster, in QEMU](media/ninefold-057-scribble-qemu.png)
 
-The Finder's own Apple menu doesn't list desk accessories: they are 68k
+The Finder's own Indigo menu doesn't list desk accessories: they are 68k
 code and need an application to run in. `accRun` is called, but no test
 checks it. A PowerPC application opens them through InterfaceLib's
 `OpenDeskAcc`, and they run on the 68k side, as on a Power Macintosh.
@@ -1041,7 +1041,7 @@ point) on the 68k; `test_mac68k` checks what it shows.
 
 **FindFolder** (`_AliasDispatch`, selector 0, from *Inside Macintosh:
 Files*): Ninefold's System Folder is ninefold/ on the boot volume, and
-the special folders (Preferences, Apple Menu Items, Extensions, Control
+the special folders (Preferences, Indigo Menu Items, Extensions, Control
 Panels, Startup Items, Fonts, Temporary Items, PrintMonitor Documents)
 are folders in it, made when asked for with `kCreateFolder`. Other
 volumes have no special folders (`fnfErr`). A host test runs it on the
@@ -1516,7 +1516,7 @@ AppleDouble file, checked with mtools) with Jotter's document icon, a
 double-click on it opened it in Jotter, the Open dialog listed only text
 files, Save As made a second note, and the Finder's window showed it as
 soon as Jotter quit. For 8d, Jotter was opened from the Finder and its
-About box (*Apple menu > About Jotter…*) drew its `'PICT'` through the
+About box (*Indigo menu > About Jotter…*) drew its `'PICT'` through the
 Dialog Manager's picture item, as in the screenshot above. Jotter's
 `'JSTA'` resource writing is checked by the host test, not in QEMU. For
 8e, Almanac was opened from the Finder; a drag from February to May

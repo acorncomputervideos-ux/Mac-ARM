@@ -28,7 +28,7 @@
 #include "mac68k/mac68k.h"
 #include "toolbox/dialogs.h"
 #include "toolbox/menus.h"
-#include "toolbox/applemenu.h"
+#include "toolbox/indigomenu.h"
 
 static char asked_open[256];             /* what proc_request_open was given */
 #include "toolbox/windows.h"
@@ -1695,8 +1695,8 @@ static void test_poster(const char *path, bool ppc)
 }
 
 /* ---- desk accessories: Scribble (apps68k/retro68/scribble), a 'DRVR'
- * in a 'dfil' file in ninefold/Apple Menu Items, opened from Poster's
- * Apple menu. Its window is at (120, 80), 240 x 140; its note's TEHandle
+ * in a 'dfil' file in ninefold/Indigo Menu Items, opened from Poster's
+ * Indigo menu. Its window is at (120, 80), 240 x 140; its note's TEHandle
  * is the window's refCon. */
 static WindowPtr window_titled(const char *want);
 
@@ -1737,17 +1737,17 @@ static void test_scribble(const char *poster, const char *scribble, bool ppc)
     uint32_t len = 0;
     uint8_t *ad = slurp(scribble, &len);
     vfs_mkdir("/boot/ninefold");
-    vfs_mkdir("/boot/ninefold/Apple Menu Items");
-    CHECK(!vfs_write_file("/boot/ninefold/Apple Menu Items/Scribble", "", 0) &&
-              !vfs_write_file("/boot/ninefold/Apple Menu Items/._Scribble", ad, len),
-          "Scribble goes in ninefold/Apple Menu Items");
+    vfs_mkdir("/boot/ninefold/Indigo Menu Items");
+    CHECK(!vfs_write_file("/boot/ninefold/Indigo Menu Items/Scribble", "", 0) &&
+              !vfs_write_file("/boot/ninefold/Indigo Menu Items/._Scribble", ad, len),
+          "Scribble goes in ninefold/Indigo Menu Items");
     for (size_t i = 0; i + 4 < (size_t)len; i++)     /* and a program there, "Toy" */
         if (!memcmp((char *)ad + i, "dfil", 4)) {
             memcpy((char *)ad + i, "APPL", 4);
             break;
         }
-    CHECK(!vfs_write_file("/boot/ninefold/Apple Menu Items/Toy", "", 0) &&
-              !vfs_write_file("/boot/ninefold/Apple Menu Items/._Toy", ad, len), "Toy too");
+    CHECK(!vfs_write_file("/boot/ninefold/Indigo Menu Items/Toy", "", 0) &&
+              !vfs_write_file("/boot/ninefold/Indigo Menu Items/._Toy", ad, len), "Toy too");
     free(ad);
     int16_t rf = open_appledouble(poster);
     if (rf <= 0)
@@ -1765,7 +1765,7 @@ static void test_scribble(const char *poster, const char *scribble, bool ppc)
         GetMenuItemText(apple, 3, item);
     CHECK(item[0] == 8 && !memcmp(item + 1, "Scribble", 8),
           "AppendResMenu(apple, 'DRVR') lists the desk accessory file (%.*s)", item[0], (const char *)item + 1);
-    {   /* The Apple menu's own items, by name; and a program that quit leaves
+    {   /* The Indigo menu's own items, by name; and a program that quit leaves
          * no mark: its Quit was once taken for one of them (0.994) */
         uint8_t t[32];
         MenuHandle bar = GetMenuBar(), m = NewMenu(900, (memcpy(t, "\1A", 2), t));
@@ -1786,9 +1786,9 @@ static void test_scribble(const char *poster, const char *scribble, bool ppc)
         DeleteMenu(900);
         DisposeMenu(m);
         SetMenuBar(bar);
-        vfs_delete("/boot/ninefold/Apple Menu Items/Toy");
+        vfs_delete("/boot/ninefold/Indigo Menu Items/Toy");
     }
-    /* Apple menu > Scribble */
+    /* Indigo menu > Scribble */
     struct step open[] = { { DOWN, 22, 10 }, { MOVE, 22, 30 }, { MOVE, 40, 63 }, { MOVE, 40, 64 }, { UP, 40, 64 },
                            { MOVE, 300, 300 }, { MOVE, 301, 300 } };
     drive(open, 7);
@@ -2600,8 +2600,8 @@ static void test_porter_pair(const char *path)
     mac68k_hooks.finder_hilite = NULL;
 }
 
-/* The Process Manager is not in this test: an Apple menu item's program
- * would be opened by the Finder (applemenu.c) */
+/* The Process Manager is not in this test: an Indigo menu item's program
+ * would be opened by the Finder (indigomenu.c) */
 void proc_request_open(const char *path) { snprintf(asked_open, sizeof asked_open, "%s", path); }
 
 /* The InterfaceLib calls 0.73 added for PowerPC programs (Aura): their 68k

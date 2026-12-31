@@ -1,5 +1,5 @@
 /*
- * Calculator - an Apple menu item of Ninefold's (original code;
+ * Calculator - an Indigo menu item of Ninefold's (original code;
  * docs/DESKTOP.md).
  *
  * A twelve-digit pocket calculator: click its keys or type them (digits,

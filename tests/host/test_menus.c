@@ -46,7 +46,7 @@ static uint32_t snap[SW * SH];
 static void take(uint32_t *buf) { memcpy(buf, G(screen), sizeof snap); }
 static bool same_as(const uint32_t *buf) { return !memcmp(buf, G(screen), sizeof snap); }
 
-enum { MOVE, DOWN, UP, KEY, SWITCH, PAINT };
+enum { MOVE, DOWN, UP, KEY, SWITCH, PAINT, WAIT };
 struct step { int what, a, b; };
 static struct step script[32];
 static int nscript, pos;
@@ -58,6 +58,10 @@ static void fake_wait(uint64_t timeout)
     if (!timeout || pos >= nscript)
         return;
     struct step *s = &script[pos++];
+    if (s->what == WAIT && s->a-- > 0) {                /* so many turns of nothing */
+        pos--;
+        return;
+    }
     switch (s->what) {
     case MOVE: em_input_mouse_to(s->a, s->b); break;
     case DOWN: em_input_mouse_to(s->a, s->b); em_input_button(true, 0); break;
@@ -316,6 +320,72 @@ int main(int argc, char **argv)
     GetNextEvent(everyEvent, &e);
     run((struct step[]){ { KEY, 0x1b, 0 } }, 1);
     CHECK(MenuSelect(e.where) == 0 && same_as(snap), "Escape cancels");
+
+    /* menus beside items (1.9): Alpha, More > (One, Two, Deep > (Down)), Omega */
+    HiliteMenu(0);
+    FlushEvents(everyEvent, 0);
+    MenuHandle top = NewMenu(210, (pstr(d, "Side"), d)), one = NewMenu(211, d), two = NewMenu(212, d);
+    pstr(d, "Alpha;More;Omega"); AppendMenu(top, d);
+    pstr(d, "One/1;Two;Deep"); AppendMenu(one, d);
+    pstr(d, "Down"); AppendMenu(two, d);
+    SetItemCmd(top, 2, hMenuCmd); SetItemMark(top, 2, 211);
+    SetItemCmd(one, 3, hMenuCmd); SetItemMark(one, 3, 212);
+    InsertMenu(top, 0); InsertMenu(one, hierMenu); InsertMenu(two, hierMenu);
+    CalcMenuSize(top); CalcMenuSize(one);
+    DrawMenuBar();
+    Handle l3 = GetMenuBar();
+    int px0 = title_x(l3, 210), left0 = 0;
+    take(snap);
+    { uint32_t en = deref(l3) + 2 + 6 * 7u; CHECK(rd32(en) == top, "it is the eighth"); left0 = (int16_t)rd16(en + 4); }
+    int xs = left0 + (int16_t)rd16(deref(top) + kMenuWidth), xd = xs + (int16_t)rd16(deref(one) + kMenuWidth), y2 = kMenuBarHeight + 1 + 18 + 9;
+    #define TITLE_CLICK(x) do { em_input_mouse_to(x, 8); em_input_button(true, 0); em_input_button(false, 0); GetNextEvent(everyEvent, &e); } while (0)
+    TITLE_CLICK(px0);
+    run((struct step[]){ { MOVE, left0 + 20, y2 }, { WAIT, 30, 0 }, { MOVE, xs + 20, y2 + 18 }, { WAIT, 5, 0 }, { DOWN, xs + 20, y2 + 18 }, { UP, xs + 20, y2 + 18 } }, 6);
+    CHECK(MenuSelect(e.where) == (211 << 16 | 2), "over the item, across, and Two is chosen");
+    CHECK(px(px0, 5) == 0x3355cc, "the title of the menu it hangs from is lit");
+    HiliteMenu(0);
+    CHECK(same_as(snap), "both menus are gone");
+    /* on the way the pointer strays over Omega: the menu stays open */
+    TITLE_CLICK(px0);
+    run((struct step[]){ { MOVE, left0 + 20, y2 }, { WAIT, 30, 0 }, { MOVE, left0 + 30, y2 + 16 }, { WAIT, 4, 0 }, { MOVE, left0 + 45, y2 + 18 }, { WAIT, 4, 0 },
+                          { MOVE, xs + 20, y2 + 18 }, { WAIT, 5, 0 }, { DOWN, xs + 20, y2 + 18 }, { UP, xs + 20, y2 + 18 } }, 10);
+    CHECK(MenuSelect(e.where) == (211 << 16 | 2), "straying a moment doesn't close it");
+    HiliteMenu(0);
+    /* but staying there does */
+    TITLE_CLICK(px0);
+    run((struct step[]){ { MOVE, left0 + 20, y2 }, { WAIT, 30, 0 }, { MOVE, left0 + 20, y2 + 18 }, { WAIT, 30, 0 }, { DOWN, left0 + 20, y2 + 18 }, { UP, left0 + 20, y2 + 18 } }, 6);
+    CHECK(MenuSelect(e.where) == (210 << 16 | 3), "back in the first: Omega");
+    HiliteMenu(0);
+    CHECK(same_as(snap), "nothing left behind");
+    /* pressed all the way, three deep */
+    em_input_mouse_to(px0, 8);
+    em_input_button(true, 0);
+    GetNextEvent(everyEvent, &e);
+    run((struct step[]){ { MOVE, left0 + 20, y2 }, { WAIT, 30, 0 }, { MOVE, xs + 20, y2 + 36 }, { WAIT, 30, 0 }, { MOVE, xd + 10, y2 + 36 }, { WAIT, 5, 0 }, { UP, xd + 10, y2 + 36 } }, 7);
+    CHECK(MenuSelect(e.where) == (212 << 16 | 1), "three deep: Down");
+    HiliteMenu(0);
+    CHECK(same_as(snap), "all three are gone");
+    /* a click on an item with a menu chooses nothing; a click outside closes them all */
+    TITLE_CLICK(px0);
+    run((struct step[]){ { MOVE, left0 + 20, y2 }, { DOWN, left0 + 20, y2 }, { UP, left0 + 20, y2 }, { WAIT, 10, 0 }, { MOVE, 600, 400 }, { DOWN, 600, 400 }, { UP, 600, 400 } }, 7);
+    CHECK(MenuSelect(e.where) == 0 && same_as(snap), "click outside closes both");
+    FlushEvents(everyEvent, 0);
+    /* keyboard: right goes in, left comes out, Return on the item goes in too */
+    TITLE_CLICK(px0);
+    run((struct step[]){ { KEY, 'm', 0 }, { KEY, 0x1d, 0 }, { KEY, 0x1c, 0 }, { KEY, 0x0d, 0 }, { KEY, 0x1f, 0 }, { KEY, 0x0d, 0 } }, 6);
+    CHECK(MenuSelect(e.where) == (211 << 16 | 2), "keyboard: in, out, in, down, Two");
+    HiliteMenu(0);
+    CHECK(MenuKey('1') == (211 << 16 | 1), "its keys work with it closed");
+    /* as a pop-up menu's */
+    em_input_mouse_to(left0 + 20, 200);
+    em_input_button(true, 0);
+    FlushEvents(everyEvent, 0);
+    run((struct step[]){ { MOVE, left0 + 20, 220 }, { WAIT, 30, 0 }, { MOVE, xs + 10, 220 }, { WAIT, 5, 0 }, { UP, xs + 10, 220 } }, 5);
+    CHECK(PopUpMenuSelect(top, 192, (int16_t)left0, 1) == (211 << 16 | 1) && same_as(snap), "beside a pop-up menu's item");
+    DeleteMenu(210); DeleteMenu(211); DeleteMenu(212);
+    CHECK(CountMenuItems(top) == 3 && !GetMenuHandle(211), "gone from the list");
+    DisposeMenu(top); DisposeMenu(one); DisposeMenu(two);
+    DrawMenuBar();
 
     /* The Application menu: the system's, at the right end of every bar */
     HiliteMenu(0);

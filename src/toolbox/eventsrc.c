@@ -89,11 +89,11 @@ static uint16_t mac_mods(uint32_t usb)
     return m;
 }
 
-static bool force_quit;
-bool eventsrc_take_force_quit(void)
+static int force_quit;                  /* 1: its window; 2: the program in front goes at once */
+int eventsrc_take_force_quit(void)
 {
-    bool r = force_quit;
-    force_quit = false;
+    int r = force_quit;
+    force_quit = 0;
     return r;
 }
 
@@ -304,10 +304,9 @@ static void feed(const struct event *e)
     case EV_KEY_DOWN:
     case EV_KEY_UP: {
         uint8_t c = (uint8_t)e->message, usage = (uint8_t)(e->message >> 8);
-        if (e->what == EV_KEY_DOWN && events_force_quit_at() &&
-            (c == 0x1c || (usage == 0x29 && ((e->message >> 16) & MOD_CMD)))) {
+        if (e->what == EV_KEY_DOWN && events_force_quit_at() && events_force_keys(e->message)) {
             events_force_quit_taken();                 /* Command-Option-Escape: the Finder's */
-            force_quit = true;
+            force_quit = events_force_keys(e->message);
             break;
         }
         if (!usage) {                                  /* the serial console */

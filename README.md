@@ -179,9 +179,9 @@ the SD card. There is no Linux underneath, and it is not SheepShaver.
 > Since 0.56 68k applications run on a 68040: its double- and
 > single-rounding FPU instructions, `MOVE16` and its cache instructions
 > ([docs/M68K.md](docs/M68K.md#the-68040-056)).
-> Since 0.57 desk accessories open from an application's Apple menu:
+> Since 0.57 desk accessories open from an application's Indigo menu:
 > `'DRVR'` resources in the application or in `'dfil'` files in
-> ninefold/Apple Menu Items, run inside that application as under System
+> ninefold/Indigo Menu Items, run inside that application as under System
 > 6. Scribble, an original note pad built with Retro68, is the sample
 > ([docs/MAC68K.md](docs/MAC68K.md#desk-accessories-057)).
 > Since 0.58 68k applications can use the same Open Transport calls as
@@ -211,7 +211,7 @@ the SD card. There is no Linux underneath, and it is not SheepShaver.
 > window can be dropped into programs' windows
 > ([docs/MAC68K.md](docs/MAC68K.md#drags-between-programs-and-with-the-finder-062)).
 > New in 0.72, the desktop gained the classic conveniences, in original
-> code and artwork: Apple menu items (Note Pad, Stickies, Calculator,
+> code and artwork: Indigo menu items (Note Pad, Stickies, Calculator,
 > Scrapbook, Key Caps, Puzzle), Find and Make Alias, Labels, Cut/Copy/Paste
 > of items, Recent Items, spring-loaded folders, a screen saver and Sleep,
 > the Control Strip, the Launcher, the Chooser, interface sounds and help
@@ -588,7 +588,7 @@ There is no JavaScript. Its start page points to sites
 that are mostly words, such as FrogFind. It works on a real Pi 400
 over Ethernet (0.49.1).
 
-**About This Computer** (Apple menu) was redrawn for 1.0. It
+**About This Computer** (Indigo menu) was redrawn for 1.0. It
 shows the version, built-in and unused memory and the processor, then a
 row for Ninefold and each open program with its icon, its memory and a
 bar for how much of it is in use

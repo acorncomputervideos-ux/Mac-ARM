@@ -15,11 +15,12 @@ import sys
 import zipfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-OURS = ("Applications/", "ninefold/Apple Menu Items/", "ninefold/Desktop Pictures/")
+OURS = ("Applications/", "ninefold/Apple Menu Items/", "ninefold/Indigo Menu Items/", "ninefold/Desktop Pictures/")
 OURS_TOO = ("kernel8.img", "ninefold/System.rsrc", "ninefold/Dictionary", "ninefold/Dictionary Copyright.txt")
 INTRO = """
 This is an update for Ninefold OS. Don't unpack it: put the .zip file on the
-start-up disk or a USB disk, and choose Software Update in the Apple menu.
+start-up disk or a USB disk, and choose Software Update in the menu under
+the Ninefold logo.
 
 (From a version before 0.997, which has no Software Update: copy kernel8.img
 from this file onto the card, start Ninefold, then do as above for the rest.)
@@ -40,6 +41,8 @@ def main():
     files = {}
     for add in a.add:
         src, dest = add.split("=", 1)
+        # The Ninefolds before 1.9 take only the folder's old name; the new ones move its items (ami_setup, src/toolbox/indigomenu.c).
+        dest = dest.replace("ninefold/Indigo Menu Items/", "ninefold/Apple Menu Items/")
         files[dest] = open(src, "rb").read()
     for f in sorted(os.listdir(a.pictures)):
         if f.endswith(".jpg"):

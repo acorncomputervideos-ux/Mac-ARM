@@ -66,7 +66,7 @@
 #include "vfs.h"
 #include "settings.h"
 #include "toolbox/process.h"
-#include "toolbox/applemenu.h"
+#include "toolbox/indigomenu.h"
 #include "toolbox/utils.h"
 #include "toolbox/sound.h"
 #include "ui/balloon.h"
@@ -114,12 +114,9 @@ static uint32_t last_click_when;
  * desktop then, even with a window open (1.0). */
 static bool desk_clicked;
 
-enum { MENU_APPLE = 128, MENU_FILE, MENU_EDIT, MENU_VIEW, MENU_SPECIAL, MENU_HELP };
+enum { MENU_INDIGO = 128, MENU_FILE, MENU_EDIT, MENU_VIEW, MENU_SPECIAL, MENU_HELP };
 enum { I_BALLOONS = 1 };                        /* Help menu */
 enum { MENU_LABEL = 134, I_LABEL_NONE = 1, I_LABEL_FIRST = 3 };   /* Label (0.72): item - 2 = colour */
-enum { I_ABOUT = 1, I_APPEARANCE = 3, I_BLUETOOTH = 4, I_PADS = 5, I_DATETIME = 6, I_DESKSET = 7, I_KEYBOARD = 8, I_LAUNCHER = 9,
-       I_NETWORK = 10, I_SAVER = 11, I_SHARING = 12, I_UPDATE = 13, I_SOUND = 14, I_WIFI = 15,
-       I_CHOOSER = 17, I_FORCE = 18 };
 enum { I_NEW_FOLDER = 1, I_OPEN = 2, I_OPEN_VOLUME = 3, I_GET_INFO = 5, I_DUPLICATE = 6, I_MAKE_ALIAS = 7,
        I_FIND = 9, I_FIND_AGAIN = 10, I_MOVE_TO_BIN = 12, I_PUT_AWAY = 13, I_CLOSE = 15 };
 enum { I_AS_ICONS = 1, I_AS_LIST = 2, I_BY_NAME = 4, I_BY_KIND = 7, I_CLEAN_UP = 9, I_PEEK = 10 };
@@ -526,7 +523,7 @@ static void draw_help(rect_t r)
                              "Special > Empty Bin removes what is in the Bin for good." } },
         { "Finding out", { "File > Find looks for items by name. File > Get Info tells you an item's",
                            "size, kind and place. Help > Show Balloons explains what you point at." } },
-        { "If a program stops answering", { "Press Command-Option-Escape, choose the program and click Force Quit.",
+        { "If a program stops answering", { "Press Command-Option-Escape (or Ctrl-Alt-Delete), choose the program and click Force Quit.",
                                             "The rest of Ninefold carries on." } },
         { "Keys", { "Command is the key with the Raspberry (or Windows) on it; Option is Alt." } },
     };
@@ -1632,7 +1629,7 @@ static int selected_desk_item(void)
 /* Everything: after the fonts or the desktop picture changed. */
 static void repaint_all(void)
 {
-    for (int i = MENU_APPLE; i <= MENU_LABEL && proc_front() == 0; i++)  /* the Finder's menus */
+    for (int i = MENU_INDIGO; i <= MENU_LABEL && proc_front() == 0; i++)  /* the Finder's menus */
         if (GetMenuHandle((int16_t)i))
             CalcMenuSize(GetMenuHandle((int16_t)i));
     DrawMenuBar();
@@ -1918,7 +1915,7 @@ static void after_update(void)
     if (failed)
         ksnprintf(msg, SAID, "The update couldn't be installed. Ninefold %s is as it was.", NINEFOLD_VERSION);
     else if (strcmp(was, NINEFOLD_VERSION))
-        ksnprintf(msg, SAID, "This is now Ninefold %s. To return to %s, choose Software Update in the Apple menu.", NINEFOLD_VERSION, was);
+        ksnprintf(msg, SAID, "This is now Ninefold %s. To return to %s, choose Software Update in the Indigo menu.", NINEFOLD_VERSION, was);
     else
         ksnprintf(msg, SAID, "The update to Ninefold %s is installed.", NINEFOLD_VERSION);
     update_said_no = failed;
@@ -2450,18 +2447,8 @@ static void do_command(int32_t choice)
         refresh(WIN_FILES);
     }
     switch (id) {
-    case MENU_APPLE:
-        if (item == I_LAUNCHER)
-            launcher_rescan();                  /* items may have come and gone */
-        if (item == I_FORCE)
-            forcequit_opening();
-        if (item == I_UPDATE)
-            updatepanel_opening();
-        open_kind(item == I_PADS ? WIN_PADS : item == I_BLUETOOTH ? WIN_BLUETOOTH : item == I_FORCE ? WIN_FORCE : item == I_UPDATE ? WIN_UPDATE : item == I_SAVER ? WIN_SAVER : item == I_DESKSET ? WIN_DESKSET : item == I_KEYBOARD ? WIN_KEYBOARD
-                  : item == I_DATETIME ? WIN_DATETIME : item == I_APPEARANCE ? WIN_APPEARANCE
-                  : item == I_SOUND ? WIN_SOUND : item == I_NETWORK ? WIN_NETWORK
-                  : item == I_WIFI ? WIN_WIFI : item == I_SHARING ? WIN_SHARING : item == I_LAUNCHER ? WIN_LAUNCHER
-                  : item == I_CHOOSER ? WIN_CHOOSER : WIN_ABOUT);
+    case MENU_INDIGO:                           /* (the rest of it is indigomenu.c's) */
+        open_kind(WIN_ABOUT);
         break;
     case MENU_FILE:
         if (item == I_NEW_FOLDER) {
@@ -3006,7 +2993,7 @@ static void content_click(WindowPtr w, Point p, uint32_t when)
         redraw_now(w);
         const char *path = launcher_path(b);
         if (in && path)
-            proc_request_open(path);            /* as the Apple menu's items open */
+            proc_request_open(path);            /* as the Indigo menu's items open */
         break;
     }
     case WIN_DATETIME: {
@@ -4377,12 +4364,45 @@ static void do_disk(void)
 }
 
 /* Files and programs another program asked to have opened: an Apple
- * menu item chosen in its menu bar (applemenu.c) */
+ * menu item chosen in its menu bar (indigomenu.c) */
+static void open_panel(int panel)
+{
+    static const uint8_t win[] = {
+        [kPanelAppearance] = WIN_APPEARANCE, [kPanelDesktop] = WIN_DESKSET, [kPanelSaver] = WIN_SAVER, [kPanelBluetooth] = WIN_BLUETOOTH,
+        [kPanelControllers] = WIN_PADS, [kPanelKeyboard] = WIN_KEYBOARD, [kPanelSound] = WIN_SOUND, [kPanelNetwork] = WIN_NETWORK,
+        [kPanelSharing] = WIN_SHARING, [kPanelWiFi] = WIN_WIFI, [kPanelDateTime] = WIN_DATETIME, [kPanelLauncher] = WIN_LAUNCHER,
+        [kPanelChooser] = WIN_CHOOSER, [kPanelUpdate] = WIN_UPDATE, [kPanelForceQuit] = WIN_FORCE,
+    };
+    if (panel == kPanelForgetRecent) {
+        files_recent_clear();
+        return;
+    }
+    if (panel < 1 || panel >= (int)ARRAY_SIZE(win))
+        return;
+    if (panel == kPanelLauncher)
+        launcher_rescan();                      /* items may have come and gone */
+    if (panel == kPanelForceQuit)
+        forcequit_opening();                    /* (before the Finder comes forward: it notes who was there) */
+    if (panel == kPanelUpdate)
+        updatepanel_opening();
+    if (proc_front() != 0)
+        proc_bring_front(0);
+    open_kind(win[panel]);
+}
+
 static void open_requests(void)
 {
     char req[256];
     while (proc_take_open_request(req, sizeof req)) {
         enum win_kind k;
+        if (req[0] == AMI_PANEL[0]) {           /* from the Indigo menu */
+            int p = 0;
+            for (const char *c = req + 1; *c >= '0' && *c <= '9'; c++)
+                p = p * 10 + *c - '0';
+            kprintf("desktop: panel %d\n", p);
+            open_panel(p);
+            continue;
+        }
         kprintf("desktop: opening %s\n", req);
         size_t n = strlen(req);
         if (n > 11 && !strcmp(req + n - 11, "-Update.zip")) {  /* fetched by Corner Shop */
@@ -4394,7 +4414,7 @@ static void open_requests(void)
         if (files_open_path(req, &k))
             continue;
         if (files_took_folder())
-            open_kind(WIN_FILES);               /* a folder (an alias of one, in the Apple menu): show it */
+            open_kind(WIN_FILES);               /* a folder (an alias of one, in the Indigo menu): show it */
         else
             files_opened(k);
     }
@@ -4689,7 +4709,12 @@ static void idle(void)
     }
     special_keys();
     wheel_turned();
-    if (eventsrc_take_force_quit()) {           /* Command-Option-Escape, in whatever program */
+    int force = eventsrc_take_force_quit();     /* Command-Option-Escape, in whatever program */
+    if (force == 2 && proc_front() > 0) {       /* with Shift: that one goes, and nothing is asked */
+        proc_force_quit(proc_front());
+        force = 0;
+    }
+    if (force) {
         forcequit_opening();
         proc_bring_front(0);
         open_kind(WIN_FORCE);
@@ -4938,10 +4963,11 @@ static bool start_toolbox(void)
         return false;
     }
     SetMenuBar(mbar);
+    ami_setup();
     files_recent_setup();
     launcher_setup();
     files_set_spring_shown(spring_shown);
-    ami_extend(GetMenuHandle(MENU_APPLE));  /* Note Pad, Calculator and the others */
+    ami_extend(GetMenuHandle(MENU_INDIGO));  /* Settings, the desk accessories and the others */
     struct vfs_dirent pd;                   /* where they keep their pages, notes and clippings */
     if (vfs_stat("/boot/ninefold/Preferences", &pd))
         vfs_mkdir("/boot/ninefold/Preferences");
@@ -4962,7 +4988,7 @@ void desktop_init(uint64_t boot_el)
         desktop_system_error("The desktop needs QuickDraw and its", "built-in resources to start.");
         return;
     }
-    /* About This Computer is in the Apple menu; "desktop.about = on" in
+    /* About This Computer is in the Indigo menu; "desktop.about = on" in
      * settings.txt opens it at start-up too, as before 0.50.1 */
     if (!strcmp(settings_get("desktop.about", "off"), "on"))
         open_kind(WIN_ABOUT);

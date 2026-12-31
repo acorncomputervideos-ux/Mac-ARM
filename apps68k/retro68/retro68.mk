@@ -47,7 +47,7 @@ $(eval $(call r68_app,Herald,herald,NfHd))
 $(eval $(call r68_app,Porter,porter,NfPt))
 
 # Scribble, a desk accessory (a 'DRVR' in a file of type 'dfil'): it goes
-# in ninefold/Apple Menu Items on the card, where OpenDeskAcc finds it.
+# in ninefold/Indigo Menu Items on the card, where OpenDeskAcc finds it.
 $(BUILD)/apps68k/Scribble: $(wildcard apps68k/retro68/scribble/*.c apps68k/retro68/scribble/*.r) apps68k/retro68/scribble/CMakeLists.txt
 	@mkdir -p $(@D)
 	cmake -S apps68k/retro68/scribble -B $(BUILD)/retro68/scribble -DCMAKE_TOOLCHAIN_FILE=$(R68_TOOLCHAIN) > /dev/null

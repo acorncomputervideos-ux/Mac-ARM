@@ -1,11 +1,11 @@
 #pragma once
 /*
- * What Ninefold's Apple menu items share (original code; docs/DESKTOP.md).
+ * What Ninefold's Indigo menu items share (original code; docs/DESKTOP.md).
  *
  * Note Pad, Stickies, Calculator, Scrapbook, Key Caps and Puzzle are
- * small native programs kept in the card's ninefold/Apple Menu Items
- * folder; the Apple menu of the Finder and of every program lists them
- * (src/toolbox/applemenu.c). Their windows are their whole interface:
+ * small native programs kept in the card's ninefold/Indigo Menu Items
+ * folder; the Indigo menu of the Finder and of every program lists them
+ * (src/toolbox/indigomenu.c). Their windows are their whole interface:
  * closing the last one quits. What they keep - pages, notes, clippings -
  * goes in a file of their own in ninefold/Preferences, the folder beside
  * theirs, written when it changes and when they quit.
@@ -19,7 +19,7 @@ static inline OSErr da_pref_spec(const char *name, FSSpec *spec)
 {
     char p[96];
     uint8_t pp[97];
-    ksnprintf(p, sizeof p, "::Preferences:%s", name);   /* their folder is Apple Menu Items, beside it */
+    ksnprintf(p, sizeof p, "::Preferences:%s", name);   /* their folder is Indigo Menu Items, beside it */
     OSErr e = FSMakeFSSpec(0, 0, nf_pstr(pp, p), spec);
     return e == fnfErr ? noErr : e;
 }

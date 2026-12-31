@@ -33,7 +33,7 @@
 #include "toolbox/eventmgr.h"
 #include "toolbox/windows.h"
 #include "toolbox/menus.h"
-#include "toolbox/applemenu.h"
+#include "toolbox/indigomenu.h"
 #include "toolbox/process.h"
 #include "toolbox/controls.h"
 #include "toolbox/textedit.h"

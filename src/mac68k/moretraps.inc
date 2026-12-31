@@ -386,7 +386,7 @@ void mac68k_set_system_folder(const char *path) { system_folder = path ? path : 
 static const struct { uint32_t type; const char *name; } special_folders[] = {
     { FOUR_CC('m', 'a', 'c', 's'), "" },                  /* kSystemFolderType: the System Folder itself */
     { FOUR_CC('p', 'r', 'e', 'f'), "Preferences" },
-    { FOUR_CC('a', 'm', 'n', 'u'), "Apple Menu Items" },
+    { FOUR_CC('a', 'm', 'n', 'u'), "Indigo Menu Items" },
     { FOUR_CC('e', 'x', 't', 'n'), "Extensions" },
     { FOUR_CC('c', 't', 'r', 'l'), "Control Panels" },
     { FOUR_CC('s', 't', 'r', 't'), "Startup Items" },

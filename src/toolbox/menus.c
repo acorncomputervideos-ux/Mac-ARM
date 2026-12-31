@@ -180,7 +180,7 @@ void CalcMenuSize(MenuHandle m)
         return;
     }
     int n = CountMenuItems(m), w = 0, h = 4;
-    bool cmds = false;
+    int cmds = 0;
     for (int i = 1; i <= n; i++) {
         if (is_separator(m, i)) {
             h += SEP_H;
@@ -194,10 +194,10 @@ void CalcMenuSize(MenuHandle m)
         uint8_t t[256];
         GetMenuItemText(m, (int16_t)i, t);
         w = MAX(w, StringWidth(t));
-        cmds |= cmd > 0x20;                 /* a key; 0x1B-0x1F are special */
+        cmds = MAX(cmds, cmd > 0x20 ? 36 : cmd == kForceQuitCmd ? 58 : 0);     /* a key; 0x1B-0x1F are special */
     }
     TextFace(0);
-    w += 16 + 22 + (cmds ? 36 : 0);
+    w += 16 + 22 + cmds;
     wr16(mbase(m) + kMenuWidth, (uint16_t)MAX(w, 60));
     wr16(mbase(m) + kMenuHeight, (uint16_t)h);
     SetPort(save);
@@ -389,21 +389,22 @@ static GrafPtr menu_port(void)
 
 static void make_glyphs(void)
 {
-    /* rows 0-9: command key (our drawing of U+2318), rows 10-19: check mark */
-    static const uint16_t rows[20] = {
+    /* rows 0-9: command key (our drawing of U+2318), rows 10-19: check mark, rows 20-29: option */
+    static const uint16_t rows[30] = {
         0x6180, 0x9240, 0x9240, 0x7f80, 0x1200, 0x1200, 0x7f80, 0x9240, 0x9240, 0x6180,
         0x0000, 0x0040, 0x00c0, 0x0180, 0x8300, 0xc600, 0x6c00, 0x3800, 0x1000, 0x0000,
+        0x0000, 0xe3c0, 0x1000, 0x1000, 0x0800, 0x0800, 0x0400, 0x0400, 0x03c0, 0x0000,
     };
     THz z = GetZone();
     SetZone(SystemZone());                      /* the system's, whoever draws first */
-    Ptr bits = NewPtrClear(2 * 20);
+    Ptr bits = NewPtrClear(2 * 30);
     glyph_bm = NewPtrClear(14);
     SetZone(z);
-    for (int i = 0; i < 20; i++)
+    for (int i = 0; i < 30; i++)
         wr16(bits + 2 * (uint32_t)i, rows[i]);
     wr32(glyph_bm, bits);
     wr16(glyph_bm + 4, 2);
-    wr_rect(glyph_bm + 6, &(Rect){ 0, 0, 20, 16 });
+    wr_rect(glyph_bm + 6, &(Rect){ 0, 0, 30, 16 });
 }
 
 void InitMenus(void)
@@ -735,15 +736,45 @@ void FlashMenuBar(int16_t id)
 
 /* ---- pull-down menus ---- */
 #define POPUP 1000
+#define SIDE  1001
+#define MAXDEEP 5                           /* a menu and the ones beside it */
 
-static struct {
-    int index;                              /* in bar[], -1: none; POPUP: a pop-up menu */
+/* The open menus: the first hangs from the bar (or pops up), each of the
+ * others belongs to the highlighted item of the one before it (1.9). `open`
+ * is the last of them, the only one that is drawn on. */
+static struct open_menu {
+    int index;                              /* in bar[], -1: none; POPUP: a pop-up menu; SIDE: beside an item */
     MenuHandle m;                           /* the open menu */
     Rect r;                                 /* menu body, global */
     GWorldPtr save;                         /* the bits behind, with the shadow */
     int item;                               /* highlighted item, 0: none */
     bool layered;                           /* in a layer of its own: nothing to put back */
-} open;
+} opened[MAXDEEP];
+static int deep;
+#define open opened[deep]
+static uint32_t over_since;                 /* the pointer came to the item it is over, or strayed from it */
+static int over_x;
+
+/* The menu that opens beside an item: its command is hMenuCmd and its mark
+ * the menu's ID (IM: Toolbox Essentials, ch. 3). The system has some of its
+ * own, for the Indigo menu (mm_hooks.submenu). 0: none. */
+static MenuHandle side_menu(MenuHandle m, int item, bool fresh)
+{
+    int16_t cmd = 0, id = 0;
+    if (!item || mdef_of(m))
+        return 0;
+    GetItemCmd(m, (int16_t)item, &cmd);
+    if (cmd != hMenuCmd)
+        return 0;
+    GetItemMark(m, (int16_t)item, &id);
+    MenuHandle s = 0;
+    int k = hier_of(id);
+    if (k >= 0)
+        s = hier[k];
+    else if (mm_hooks.submenu)
+        s = mm_hooks.submenu(id, fresh);
+    return s && deref(s) ? s : 0;
+}
 
 static int item_top(MenuHandle m, int item)
 {
@@ -794,6 +825,11 @@ static void draw_item(MenuHandle m, int item, bool hi)
     GetItemMark(m, (int16_t)item, &mark);
     GetItemCmd(m, (int16_t)item, &cmd);
     GetItemStyle(m, (int16_t)item, &style);
+    if (cmd == hMenuCmd) {                      /* another menu beside it: an arrow */
+        for (int i = 0; i < 5; i++)
+            fill(r.right - 15 + i, y + 4 + i, r.right - 14 + i, y + 13 - i, ink);
+        mark = 0;
+    }
     if (mark == checkMark)
         glyph(1, r.left + 4, y + 4, ink);
     else if (mark) {
@@ -808,6 +844,13 @@ static void draw_item(MenuHandle m, int item, bool hi)
     MoveTo((int16_t)(r.left + 16), (int16_t)(y + 14));
     DrawString(t);
     TextFace(0);
+    if (cmd == kForceQuitCmd) {
+        glyph(2, r.right - 54, y + 4, ink);
+        glyph(0, r.right - 41, y + 4, ink);
+        color(ink);
+        MoveTo((int16_t)(r.right - 29), (int16_t)(y + 14));
+        DrawString((const uint8_t *)"\x03" "esc");
+    }
     if (cmd > 0x20) {
         glyph(0, r.right - 32, y + 4, ink);
         color(ink);
@@ -894,7 +937,7 @@ static void draw_body(void)
     layer(mmLayerLift);
 }
 
-static void close_menu(bool unhilite)
+static void close_last(bool unhilite)
 {
     if (open.index < 0)
         return;
@@ -907,12 +950,25 @@ static void close_menu(bool unhilite)
         qd_dispose_gworld(open.save);
         open.save = 0;
     }
-    if (unhilite && open.index != POPUP) {
+    if (unhilite && open.index < POPUP) {
         draw_title(open.index, false);
         hilited = 0;
     }
     open.index = -1;
     open.item = 0;                          /* or the next click in an empty part of the bar chose it again (until 1.3.1) */
+}
+
+static void close_to(int n)                 /* the menus beside opened[n] go */
+{
+    while (deep > n) {
+        close_last(false);
+        deep--;
+    }
+}
+static void close_menu(bool unhilite)
+{
+    close_to(0);
+    close_last(unhilite);
 }
 
 static void set_item(int item)
@@ -940,6 +996,30 @@ static int title_at(Point p)
     return -1;
 }
 
+/* The menu beside the highlighted item, if it has one. */
+static bool open_side(void)
+{
+    MenuHandle s = side_menu(open.m, open.item, true);
+    if (!s || deep + 1 >= MAXDEEP || !CountMenuItems(s))
+        return false;
+    CalcMenuSize(s);
+    int w = (int16_t)rd16(mbase(s) + kMenuWidth), h = (int16_t)rd16(mbase(s) + kMenuHeight);
+    Rect pr, of = open.r;
+    GetPortRect(&pr);
+    int x = of.right - 4, y = item_top(open.m, open.item) - 2;
+    if (x + w > pr.right - 4)
+        x = of.left - w + 4;                    /* no room: at the other side */
+    y = MIN(y, pr.bottom - 4 - h);
+    y = MAX(y, kMenuBarHeight + 1);
+    x = MAX(x, 0);
+    deep++;
+    open.r = (Rect){ (int16_t)y, (int16_t)x, (int16_t)(y + h), (int16_t)(x + w) };
+    open.index = SIDE;
+    open.m = s;
+    draw_body();
+    return true;
+}
+
 static int item_at(Point p)
 {
     if (open.index < 0 || !PtInRect(p, &open.r))
@@ -954,26 +1034,69 @@ static int item_at(Point p)
     return 0;
 }
 
-/* Highlight the item under p: the 68k definition's mChooseMsg, or ours. */
-static void choose_at(Point p)
+/* The open menu that p is in, the last first; -1: none. */
+static int depth_at(Point p)
 {
+    for (int d = deep; d >= 0; d--)
+        if (opened[d].index >= 0 && PtInRect(p, &opened[d].r))
+            return d;
+    return -1;
+}
+
+/* Highlight the item under p: the 68k definition's mChooseMsg, or ours.
+ * An item with a menu beside it opens it after a moment, or `now`. On the
+ * way across to that menu the pointer may stray over the items between. */
+static void choose_at(Point p, bool now)
+{
+    int d = depth_at(p), item = 0;
+    if (d >= 0 && d < deep) {                   /* back in a menu before the last */
+        int was = deep;
+        deep = d;
+        item = item_at(p);
+        deep = was;
+        if (item == opened[d].item) {           /* the item the next one belongs to */
+            deep == d + 1 ? set_item(0) : close_to(d + 1);
+            over_since = TickCount();
+            over_x = p.h;
+            return;
+        }
+        bool toward = opened[d + 1].r.left > opened[d].r.left ? p.h > over_x : p.h < over_x;
+        if (toward)
+            over_since = TickCount();
+        over_x = p.h;
+        if (!now && TickCount() - over_since < 14)
+            return;
+        close_to(d);
+    }
     MenuHandle m = open.m;
-    if (!mdef_of(m)) {
-        set_item(item_at(p));
+    if (mdef_of(m)) {
+        item = open.item;
+        layer(mmLayerDown);
+        mdef(m, mChooseMsg, &open.r, p, &item);
+        layer(mmLayerLift);
+        open.item = item;
         return;
     }
-    int item = open.item;
-    layer(mmLayerDown);
-    mdef(m, mChooseMsg, &open.r, p, &item);
-    layer(mmLayerLift);
-    open.item = item;
+    item = item_at(p);
+    if (item != open.item)
+        over_since = TickCount();
+    over_x = p.h;
+    set_item(item);
+    if (item && (now || TickCount() - over_since >= 8))
+        open_side();
 }
 
 static bool in_menu(Point p)
 {
-    if (open.index >= 0 && mdef_of(open.m))
-        return PtInRect(p, &open.r);
-    return item_at(p) != 0;
+    int d = depth_at(p), was = deep;
+    if (d < 0)
+        return false;
+    if (mdef_of(opened[d].m) || d < deep)
+        return true;
+    deep = d;
+    bool in = item_at(p) != 0;
+    deep = was;
+    return in;
 }
 
 static void pause_ticks(uint32_t t)
@@ -1044,6 +1167,7 @@ static int32_t menu_select(Point start)
     TextSize(12);
     HiliteMenu(0);
     SetPort(menu_port());
+    deep = 0;
     open.index = -1;
     open.item = 0;
     int t = title_at(start);
@@ -1059,12 +1183,12 @@ static int32_t menu_select(Point start)
         Point p = em_mouse();
         if (!keyed) {
             int tt = title_at(p);
-            if (tt >= 0 && tt != open.index) {      /* sliding along the bar */
+            if (tt >= 0 && tt != opened[0].index) { /* sliding along the bar */
                 close_menu(true);
                 open_menu(tt);
             }
             if (open.index >= 0)
-                choose_at(p);
+                choose_at(p, false);
         }
         EventRecord e;
         if (!WaitNextEvent(mDownMask | mUpMask | keyDownMask | autoKeyMask, &e, 2, 0))
@@ -1074,14 +1198,18 @@ static int32_t menu_select(Point start)
             if (!sticky)
                 continue;
             int tt = title_at(e.where);
-            if (tt >= 0 && tt == open.index)
+            if (tt >= 0 && tt == opened[0].index)
                 break;                          /* the same title again: close */
             if (tt < 0 && !in_menu(e.where))
                 break;                          /* outside: cancel */
             sticky = false;                     /* track the press; choose on release */
         } else if (e.what == mouseUp) {
             if (!keyed && open.index >= 0)
-                choose_at(e.where);
+                choose_at(e.where, true);
+            if (depth_at(e.where) >= 0 && (depth_at(e.where) < deep || side_menu(open.m, open.item, false))) {
+                sticky = true;                  /* on an item with a menu beside it: that is open now */
+                continue;
+            }
             if (open.item) {
                 result = (int32_t)menu_id(open.m) << 16 | open.item;
                 break;
@@ -1101,11 +1229,17 @@ static int32_t menu_select(Point start)
             sticky = true;
             if (c == 0x1e || c == 0x1f) {
                 set_item(step_item(open.item, c == 0x1f ? 1 : -1));
+            } else if (c == 0x1d && open_side()) {
+                set_item(step_item(0, 1));
+            } else if (c == 0x1c && deep) {
+                close_to(deep - 1);
             } else if (c == 0x1c || c == 0x1d) {
                 int nt = ntitles();
-                int ni = (open.index + (c == 0x1d ? 1 : nt - 1)) % nt;
+                int ni = (opened[0].index + (c == 0x1d ? 1 : nt - 1)) % nt;
                 close_menu(true);
                 open_menu(ni);
+            } else if ((c == 0x0d || c == 0x03) && open_side()) {
+                set_item(step_item(0, 1));
             } else if ((c == 0x0d || c == 0x03) && open.item) {
                 result = (int32_t)menu_id(open.m) << 16 | open.item;
                 break;
@@ -1138,8 +1272,8 @@ static int32_t menu_select(Point start)
                 mm_hooks.app_choose((int16_t)(result & 0xffff));
             return 0;
         }
+        hilited = menu_id(opened[0].m);         /* (the title, also of a menu beside it) */
         close_menu(false);
-        hilited = id;
     } else {
         close_menu(true);
     }
@@ -1164,6 +1298,7 @@ int32_t PopUpMenuSelect(MenuHandle m, int16_t top, int16_t left, int16_t item)
     int w = (int16_t)rd16(mbase(m) + kMenuWidth), h = (int16_t)rd16(mbase(m) + kMenuHeight);
     Rect pr;
     GetPortRect(&pr);
+    deep = 0;
     open.m = m;
     open.index = POPUP;
     open.r = (Rect){ 0, 0, (int16_t)h, (int16_t)w };
@@ -1179,7 +1314,7 @@ int32_t PopUpMenuSelect(MenuHandle m, int16_t top, int16_t left, int16_t item)
     draw_body();
     /* Like the menu bar's, a pop-up stays open after a quick click that
      * doesn't leave the item under the pointer; the next click chooses. */
-    choose_at(em_mouse());
+    choose_at(em_mouse(), false);
     int first = open.item;
     uint32_t t0 = TickCount();
     bool sticky = false, keyed = false;
@@ -1196,7 +1331,7 @@ int32_t PopUpMenuSelect(MenuHandle m, int16_t top, int16_t left, int16_t item)
         if (keyed && (ABS(now.h - still.h) > 2 || ABS(now.v - still.v) > 2))
             keyed = false;              /* the mouse takes over */
         if (!keyed)
-            choose_at(em_mouse());
+            choose_at(em_mouse(), false);
         EventRecord e;
         if (!WaitNextEvent(mDownMask | mUpMask | keyDownMask | autoKeyMask, &e, 2, 0))
             continue;
@@ -1204,7 +1339,7 @@ int32_t PopUpMenuSelect(MenuHandle m, int16_t top, int16_t left, int16_t item)
             keyed = false;
             if (!sticky)
                 continue;
-            if (!PtInRect(e.where, &open.r))
+            if (depth_at(e.where) < 0)
                 break;                          /* outside: cancel */
             sticky = false;                     /* track the press; choose on release */
             first = -1;
@@ -1214,13 +1349,17 @@ int32_t PopUpMenuSelect(MenuHandle m, int16_t top, int16_t left, int16_t item)
             if (sticky)
                 continue;               /* of a click that was before the menu */
             if (!keyed)
-                choose_at(e.where);
-            if (first >= 0 && open.item == first && TickCount() - t0 < GetDblTime()) {
+                choose_at(e.where, true);
+            if (depth_at(e.where) >= 0 && (depth_at(e.where) < deep || side_menu(open.m, open.item, false))) {
+                sticky = true;
+                continue;
+            }
+            if (first >= 0 && !deep && open.item == first && TickCount() - t0 < GetDblTime()) {
                 sticky = true;
                 continue;
             }
             if (open.item)
-                result = (int32_t)menu_id(m) << 16 | open.item;
+                result = (int32_t)menu_id(open.m) << 16 | open.item;
             break;
         }
         uint8_t c = e.message & charCodeMask;   /* keyboard */
@@ -1233,12 +1372,16 @@ int32_t PopUpMenuSelect(MenuHandle m, int16_t top, int16_t left, int16_t item)
         still = em_mouse();
         if (c == 0x1e || c == 0x1f)
             set_item(step_item(open.item, c == 0x1f ? 1 : -1));
+        else if ((c == 0x0d || c == 0x03 || c == 0x1d) && open_side())
+            set_item(step_item(0, 1));
+        else if (c == 0x1c && deep)
+            close_to(deep - 1);
         else if ((c == 0x0d || c == 0x03) && open.item) {
-            result = (int32_t)menu_id(m) << 16 | open.item;
+            result = (int32_t)menu_id(open.m) << 16 | open.item;
             break;
         }
     }
-    if (result && !mdef_of(m)) {
+    if (result && !mdef_of(open.m)) {
         int it = open.item;
         set_item(0);
         pause_ticks(3);
@@ -1291,8 +1434,8 @@ int32_t MenuKey(int16_t ch)
     uint8_t c = (uint8_t)ch;
     if (c >= 'a' && c <= 'z')
         c = (uint8_t)(c - 32);
-    for (int i = nbar - 1; i >= 0; i--) {
-        MenuHandle m = bar[i].h;
+    for (int i = nbar + nhier - 1; i >= 0; i--) {       /* the menus beside items too */
+        MenuHandle m = i < nbar ? bar[i].h : hier[i - nbar];
         if (!mm_item_enabled(m, 0))
             continue;
         int n = CountMenuItems(m);
@@ -1300,8 +1443,8 @@ int32_t MenuKey(int16_t ch)
             int16_t cmd;
             GetItemCmd(m, (int16_t)k, &cmd);
             uint8_t u = (uint8_t)(cmd >= 'a' && cmd <= 'z' ? cmd - 32 : cmd);
-            if (cmd && u == c && mm_item_enabled(m, (int16_t)k)) {
-                HiliteMenu(menu_id(m));
+            if (cmd > 0x20 && u == c && mm_item_enabled(m, (int16_t)k)) {
+                HiliteMenu(i < nbar ? menu_id(m) : 0);
                 return (int32_t)menu_id(m) << 16 | k;
             }
         }

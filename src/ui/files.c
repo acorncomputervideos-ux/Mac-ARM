@@ -4221,20 +4221,20 @@ enum win_kind viewer_click_picture(rect_t r, int x, int y)
 
 /* ---- Recent Items (0.72; docs/DESKTOP.md) ----
  * The folder "Recent Items" holds aliases of the last RECENT_MAX
- * programs and documents opened, newest first in its ".order" file, and
- * the Apple menu holds an alias of the folder: choosing it opens it here. */
+ * programs and documents opened, newest first in its ".order" file, from
+ * which the Indigo menu makes its own list (toolbox/indigomenu.c). */
 #define RECENT_DIR "/boot/ninefold/Recent Items"
 #define RECENT_ORDER RECENT_DIR "/.order"
 #define RECENT_MAX 12
-#define RECENT_AMI "/boot/ninefold/Apple Menu Items/Recent Items"
+#define RECENT_AMI "/boot/ninefold/Indigo Menu Items/Recent Items"
 
 void files_recent_setup(void)
 {
     struct vfs_dirent st;
-    if (vfs_stat(RECENT_DIR, &st) == E_NOENT && vfs_mkdir(RECENT_DIR))
-        return;
-    if (vfs_stat(RECENT_AMI, &st) == E_NOENT)
-        files_write_alias(RECENT_AMI, RECENT_DIR);
+    if (!vfs_stat(RECENT_AMI, &st) && st.type == ALIAS_TYPE)
+        vfs_unlink(RECENT_AMI);                 /* what the menu had until 1.9 */
+    if (vfs_stat(RECENT_DIR, &st) == E_NOENT)
+        vfs_mkdir(RECENT_DIR);
 }
 
 struct recent_old { char (*keep)[VFS_MAX_NAME]; char gone[24][VFS_MAX_NAME]; int n; };
@@ -4249,6 +4249,26 @@ static int recent_old(void *ctx, const struct vfs_dirent *e)
             return 0;
     ksnprintf(r->gone[r->n++], VFS_MAX_NAME, "%s", e->name);
     return 0;
+}
+
+void files_recent_clear(void)
+{
+    static char none[1][VFS_MAX_NAME];
+    static struct recent_old old;
+    do {
+        old.keep = none;
+        old.n = 0;
+        vfs_list(RECENT_DIR, recent_old, &old);
+        for (int i = 0; i < old.n; i++) {
+            char p[sizeof RECENT_DIR + VFS_MAX_NAME + 2];
+            ksnprintf(p, sizeof p, RECENT_DIR "/%s", old.gone[i]);
+            if (vfs_unlink(p)) {
+                old.n = 0;                      /* a disk that won't */
+                break;
+            }
+        }
+    } while (old.n);
+    vfs_unlink(RECENT_ORDER);
 }
 
 static void note_recent(const char *path)

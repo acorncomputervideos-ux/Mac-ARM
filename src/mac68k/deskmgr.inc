@@ -8,8 +8,8 @@
  * Status and Close routines, then its name. Ninefold finds them
  *   - in the application's own resource chain (a 'DRVR' with that name),
  *   - in desk accessory files (type 'dfil', as Font/DA Mover and System 7
- *     made them) in the card's ninefold/Apple Menu Items folder.
- * AppendResMenu(m, 'DRVR') lists both, so an application's Apple menu
+ *     made them) in the card's ninefold/Indigo Menu Items folder.
+ * AppendResMenu(m, 'DRVR') lists both, so an application's Indigo menu
  * shows them, and OpenDeskAcc opens one by name.
  *
  * An accessory runs inside the application that opened it, as under
@@ -37,7 +37,7 @@
  * accessories running in a layer of their own as under System 7.
  */
 
-#define DA_FOLDER_DEFAULT "/boot/ninefold/Apple Menu Items"
+#define DA_FOLDER_DEFAULT "/boot/ninefold/Indigo Menu Items"
 static const char *da_folder = DA_FOLDER_DEFAULT;
 
 void mac68k_set_da_folder(const char *path) { da_folder = path ? path : DA_FOLDER_DEFAULT; }

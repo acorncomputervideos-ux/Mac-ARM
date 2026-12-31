@@ -276,7 +276,7 @@ static void list_over(void)             /* every place has been asked */
     NetInfo net;
     NetGetInfo(&net);
     if (!net.ready)
-        ksnprintf(trouble, sizeof trouble, "This computer isn't on a network. Choose Network or Wi-Fi in the Apple menu, then try again.");
+        ksnprintf(trouble, sizeof trouble, "This computer isn't on a network. Choose Settings, then Network or Wi-Fi, in the Indigo menu, then try again.");
     else
         ksnprintf(trouble, sizeof trouble, "%s", small.why[0] ? small.why : "The shelf's list couldn't be read. It may have been made for a newer shop.");
     int32_t n = app_load("Corner Shop Shelf", list_text, sizeof list_text - 1);

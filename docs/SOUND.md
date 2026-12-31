@@ -20,7 +20,7 @@ host.
 | Native programs: the same calls (`Snd...`) through the call table, with native callbacks | `src/toolbox/sound.h` | done; Sonar uses it |
 | Sound input, MACE compression, playing from files (`SndStartFilePlay`) | | not there: the calls return an error |
 
-The Sound control panel (Apple menu) chooses the alert sound, sets the
+The Sound control panel (Indigo menu, Settings) chooses the alert sound, sets the
 output and alert volumes and turns alert sounds on or off. The settings
 are kept in `settings.txt` as `sound.alert`, `sound.volume`,
 `sound.alertvolume` and `sound.alerts`.

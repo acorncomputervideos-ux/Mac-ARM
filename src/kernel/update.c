@@ -117,7 +117,7 @@ static bool may_replace(const char *p)
     if (!strcmp(p, KERNEL) || !strcmp(p, "ninefold/System.rsrc") || !strcmp(p, "ninefold/Dictionary") ||
         !strcmp(p, "ninefold/Dictionary Copyright.txt"))
         return true;
-    if (!starts(p, "Applications/") && !starts(p, "ninefold/Apple Menu Items/") && !starts(p, "ninefold/Desktop Pictures/"))
+    if (!starts(p, "Applications/") && !starts(p, "ninefold/Apple Menu Items/") && !starts(p, "ninefold/Indigo Menu Items/") && !starts(p, "ninefold/Desktop Pictures/"))
         return false;
     for (const char *q = p; *q; q++)
         if (*q == '\\' || *q == ':' || (uint8_t)*q < ' ' || (*q == '/' && (q[1] == '/' || !q[1] || (q[1] == '.' && q[2] != '_'))))

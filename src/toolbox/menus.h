@@ -11,8 +11,8 @@
  * A 'MENU' resource has the same layout, so GetMenu uses it directly.
  * Menus are drawn by Ninefold's own Platinum-style menu definition, with
  * QuickDraw, when menuProc is 0; a menuProc that is a handle to a 68k
- * 'MDEF' is called with the documented messages instead (mm_set_defs). Pull-down menus only, for now:
- * hierarchical and pop-up menus come later.
+ * 'MDEF' is called with the documented messages instead (mm_set_defs). An item can
+ * have a menu beside it (since 1.9), and that one items with menus too.
  *
  * Like Mac OS 8, menus are "sticky": a click on a title (press and
  * release) leaves the menu open, and the next click chooses.
@@ -23,6 +23,8 @@ typedef Handle MenuHandle;
 
 #define checkMark   0x12            /* markChar for a check mark */
 #define noMark      0
+#define kForceQuitCmd 0x1e          /* Ninefold's own: Option-Command-esc is shown at the item's end (the keys are events.c's) */
+#define hMenuCmd    0x1b            /* an item's command: a menu opens beside it, whose ID is the item's mark */
 #define kApplicationMenuID (-16489)  /* the Process Manager's menu at the right */
 #define kAppleMenuTitle 0x14
 #define hierMenu    (-1)            /* InsertMenu: into the hierarchical portion of the list (IM: Toolbox Essentials, ch. 3) */        /* a title of this one character shows the system logo */
@@ -118,6 +120,9 @@ struct mm_hooks {
     /* More names for AppendResMenu of `type` (Str255s; at most `max`),
      * such as the desk accessories in their own files for 'DRVR'. */
     int (*res_names)(ResType type, uint8_t (*names)[256], int max);
+    /* The system's own menus beside items (the Indigo menu's), by ID; made
+     * anew when `fresh`. 0: there is none with that ID. */
+    MenuHandle (*submenu)(int16_t id, bool fresh);
 };
 extern struct mm_hooks mm_hooks;
 uint32_t menu_line(void);               /* the line round a menu in the theme there is */

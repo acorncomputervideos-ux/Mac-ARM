@@ -1,5 +1,5 @@
 /*
- * Note Pad - an Apple menu item of Ninefold's (original code;
+ * Note Pad - an Indigo menu item of Ninefold's (original code;
  * docs/DESKTOP.md).
  *
  * Eight pages of notes on a small pad of paper. Type on the page in

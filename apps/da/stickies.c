@@ -1,5 +1,5 @@
 /*
- * Stickies - an Apple menu item of Ninefold's (original code;
+ * Stickies - an Indigo menu item of Ninefold's (original code;
  * docs/DESKTOP.md).
  *
  * Coloured notes to leave on the screen. New Note makes one; type in it,

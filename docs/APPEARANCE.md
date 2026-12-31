@@ -35,7 +35,7 @@ Platinum, the default, has "Ninefold": the Ninefold OS logo over sheets of
 satin. "Platinum Arc", "Blue Horizons" and "Flower Power" are there too,
 for no theme.
 
-The **Appearance** control panel (Apple menu) shows every theme as a
+The **Appearance** control panel (Indigo menu, Settings) shows every theme as a
 small picture of its own window over its own desktop. The pictures are
 real: `make themeviews` has the Window, Menu and Control Managers draw
 each theme (`tests/host/theme_views.c`) and packs the results into

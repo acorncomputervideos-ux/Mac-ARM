@@ -106,8 +106,7 @@ def dlog_res(height, width, proc_id, title, ditl, visible=True, go_away=False, p
 
 # The shell's menus.
 MENUS = [
-    (128, APPLE_TITLE, ["About This Computer…", "-", "Appearance…", "Bluetooth…", "Controllers…", "Date & Time…", "Desktop Settings…", "Keyboard…",
-                          "Launcher…", "Network…", "Screen Saver…", "Sharing…", "Software Update…", "Sound…", "Wi-Fi…", "-", "Chooser", "Force Quit…"]),
+    (128, APPLE_TITLE, ["About This Computer…"]),        # the rest of the Indigo menu: src/toolbox/indigomenu.c
     (129, "File", ["New Folder/N", "Open/O", "Open Volume", "-", "Get Info/I", "Duplicate/D", "Make Alias/M", "-",
                    "Find…/F", "Find Again/G", "-", "Move to Bin", "Put Away/Y", "-", "Close Window/W"]),
     (130, "Edit", ["(Undo/Z", "-", "Cut/X", "Copy/C", "Paste/V", "(Clear", "Select All/A"]),

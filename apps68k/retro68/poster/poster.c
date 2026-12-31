@@ -16,7 +16,7 @@
  * Printouts folder on the card.
  *
  * It also takes desk accessories as an application of the time did: their
- * names are added to the Apple menu (AppendResMenu 'DRVR') and open with
+ * names are added to the Indigo menu (AppendResMenu 'DRVR') and open with
  * OpenDeskAcc; a click in an accessory's window (inSysWindow) goes to
  * SystemClick, the Edit menu to SystemEdit first, File > Close closes an
  * accessory's window with CloseDeskAcc, and SystemTask gives them time.

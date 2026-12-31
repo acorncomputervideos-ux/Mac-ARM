@@ -65,7 +65,7 @@ The work is done by `src/kernel/package.inc`, which shares the machinery of
 - What the package brought is written down in `ninefold/Installed`, so that it
   can be removed, and so that files only the older version had go away.
 - Whatever a package's list says, it can only bring files into Applications,
-  the Apple menu's items and the desktop pictures: never the kernel, the
+  the Indigo menu's items and the desktop pictures: never the kernel, the
   System file, documents or settings.
 
 `tests/host/test_package.c` installs a newer version over an older one with

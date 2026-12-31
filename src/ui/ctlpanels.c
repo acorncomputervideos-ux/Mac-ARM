@@ -1,5 +1,5 @@
 /*
- * Small control panels from the Apple menu:
+ * Small control panels from the Indigo menu:
  *
  *   Keyboard     - the keyboard layout ('KCHR'), with a line to try it
  *   Date & Time  - set the clock; 12- or 24-hour; the menu-bar clock

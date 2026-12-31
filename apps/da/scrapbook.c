@@ -1,5 +1,5 @@
 /*
- * Scrapbook - an Apple menu item of Ninefold's (original code;
+ * Scrapbook - an Indigo menu item of Ninefold's (original code;
  * docs/DESKTOP.md).
  *
  * A book of clippings: Paste puts what is on the clipboard (a picture,

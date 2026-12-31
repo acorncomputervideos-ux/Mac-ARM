@@ -9,7 +9,7 @@ the end.
 
 ## Using it
 
-**Bluetooth…** in the Apple menu, or the loudspeaker in the Control Strip.
+**Bluetooth** in the Indigo menu, under Settings, or the loudspeaker in the Control Strip.
 
 1. The first time, click **Get Firmware**. The chip needs a small program
    from its maker each time it is switched on. Its licence is not ours to

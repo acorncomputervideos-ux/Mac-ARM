@@ -376,7 +376,7 @@ title) and pixel by pixel after `pdftoppm` renders it.
   (and keeps its dead-key state); `kbd_translate` is the same through the
   layout in use. A dead key types nothing; the next key gives the
   combined letter (`^` then `e` is `ê`), or the accent then the key.
-- The **Keyboard** control panel (Apple menu) lists the layouts, saves the
+- The **Keyboard** control panel (Indigo menu, Settings) lists the layouts, saves the
   choice as `keyboard.layout` in `settings.txt`, and has a line to try it.
 
 ## Date and time (`src/kernel/clock.c`)
@@ -390,7 +390,7 @@ title) and pixel by pixel after `pdftoppm` renders it.
   built, and Date & Time says so in red.
 - `GetDateTime`, `ReadDateTime`, `SetDateTime` and the low-memory `Time`
   use it, as do the dates of files written to FAT volumes.
-- The **Date & Time** control panel (Apple menu): click a field, then type
+- The **Date & Time** control panel (Indigo menu, Settings): click a field, then type
   digits or use the arrows (or Tab and the arrow keys), and click Set or
   press Return. Options: 24-hour clock (`clock.24h`) and the menu-bar
   clock (`clock.menubar`).

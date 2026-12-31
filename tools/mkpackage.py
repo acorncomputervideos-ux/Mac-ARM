@@ -13,7 +13,7 @@ import os
 import sys
 import zipfile
 
-OURS = ("Applications/", "ninefold/Apple Menu Items/", "ninefold/Desktop Pictures/")
+OURS = ("Applications/", "ninefold/Apple Menu Items/", "ninefold/Indigo Menu Items/", "ninefold/Desktop Pictures/")
 INTRO = """
 This is an application for Ninefold OS. Don't unpack it: put the file on the
 start-up disk or a USB disk, and open it there. The Installer does the rest.

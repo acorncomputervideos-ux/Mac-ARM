@@ -136,6 +136,8 @@ $(BUILD)/apps/Engaged: $(wildcard apps/engaged/*.py) apps/common/pen.py apps/tes
 $(eval $(call nf_app,Tennis,apps/tennis/tennis.c,apps/tennis/resources.py))
 $(BUILD)/apps/Tennis.elf: $(wildcard apps/tennis/*.h) apps/common/small.h
 $(BUILD)/apps/Tennis: $(wildcard apps/tennis/*.py) apps/common/pen.py apps/tessel/music.py third_party/fonts/ninefold-pixel-12.bdf
+$(eval $(call nf_app,VectorBook,apps/vectorbook/vectorbook.c,apps/vectorbook/resources.py))
+$(BUILD)/apps/VectorBook: $(wildcard apps/vectorbook/pages/*.jpg)
 $(eval $(call nf_app,Vector,apps/vector/vector.c,apps/vector/resources.py))
 $(BUILD)/apps/Vector.elf: $(wildcard apps/vector/*.h) apps/common/small.h src/media/mp3.c src/media/mp3.h src/media/mp3tab.h
 $(BUILD)/apps/Vector: $(wildcard apps/vector/*.py) $(wildcard apps/vector/music/*.mp3) apps/vector/demo.bin apps/vector/film.bin apps/common/pen.py apps/tessel/music.py
@@ -181,6 +183,7 @@ TITLE_Engaged := Engaged Tone
 TITLE_Tennis := New Balls Please
 TITLE_SquareGo := Square Go
 TITLE_Vector := VECTOR
+TITLE_VectorBook := VECTOR Booklet
 TITLE_Slime := Slime and Punishment
 TITLE_NineGreens := Nine Greens
 TITLE_LostCluster := Lost Cluster
@@ -190,7 +193,7 @@ TITLE_TinCans := Tin Cans
 TEST_FOLDER := Applications/Test Programs
 folder = $(if $(filter $(R68_APPS) $(BUILD)/apps68k/Hello68k %/Hello68k %/Stuck,$(1)),$(TEST_FOLDER),Applications)
 title = $(or $(TITLE_$(notdir $(1))),$(notdir $(1)))
-COMMON_APPS := Vector SquareGo Innocent NightOut3D Engaged Tennis Slime QuizNight Sleeper Skirting NightOut KnickKnacks CornerShop PartyLine PaperRound Magpie Flipside Tessel Dunfermline Nimby Oompah Galley Foolscap Ledger PaperWings Letterbox Chess Paintbox Patience Parrot Lightbox Daybook Gauges Stuck Unpacker NightFair NineGreens LostCluster TinCans Shoebox Tinker Installer
+COMMON_APPS := Vector VectorBook SquareGo Innocent NightOut3D Engaged Tennis Slime QuizNight Sleeper Skirting NightOut KnickKnacks CornerShop PartyLine PaperRound Magpie Flipside Tessel Dunfermline Nimby Oompah Galley Foolscap Ledger PaperWings Letterbox Chess Paintbox Patience Parrot Lightbox Daybook Gauges Stuck Unpacker NightFair NineGreens LostCluster TinCans Shoebox Tinker Installer
 $(BUILD)/apps/Shoebox.elf: apps/shoebox/core.c apps/shoebox/core.h apps/shoebox/script.c apps/shoebox/art.h apps/common/words.h apps/common/edit.h
 $(BUILD)/apps/Daybook.elf: src/toolbox/agenda.h
 $(BUILD)/apps/LostCluster.elf: apps/lostcluster/story.h
@@ -351,8 +354,10 @@ update: $(BUILD)/kernel8.img $(BUILD)/sd.img
 
 # One program for the Installer (docs/INSTALLER.md):
 #   make package APP=Tessel VER=2.0 [NOTES=file]
-package: $(BUILD)/apps/$(APP)
-	python3 tools/mkpackage.py "$(BUILD)/$(call title,$(APP)) $(VER).nfapp" --name "$(call title,$(APP))" --version $(VER) $(if $(NEEDS),--needs $(NEEDS)) $(if $(NOTES),--notes $(NOTES)) --add $(BUILD)/apps/$(APP)="Applications/$(call title,$(APP))" --add $(BUILD)/apps/._$(APP)="Applications/._$(call title,$(APP))"
+# a program that comes with another, in one package
+WITH_Vector := VectorBook
+package: $(BUILD)/apps/$(APP) $(patsubst %,$(BUILD)/apps/%,$(WITH_$(APP)))
+	python3 tools/mkpackage.py "$(BUILD)/$(call title,$(APP)) $(VER).nfapp" --name "$(call title,$(APP))" --version $(VER) $(if $(NEEDS),--needs $(NEEDS)) $(if $(NOTES),--notes $(NOTES)) --add $(BUILD)/apps/$(APP)="Applications/$(call title,$(APP))" --add $(BUILD)/apps/._$(APP)="Applications/._$(call title,$(APP))" $(foreach a,$(WITH_$(APP)),--add $(BUILD)/apps/$(a)="Applications/$(call title,$(a))" --add $(BUILD)/apps/._$(a)="Applications/._$(call title,$(a))")
 
 # The same, onto the shelf of Corner Shop (docs/SHOP.md), the project ninefold-shop
 # beside this one: once that is committed and pushed, every Pi with the shop is offered it.

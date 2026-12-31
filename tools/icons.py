@@ -909,6 +909,24 @@ def tennis_app():
     return c
 
 
+def vectorbook_app():
+    """VECTOR's booklet: the robot on a cover, and the pages under it."""
+    c = Art()
+    c.rect(6, 3.5, 29.5, 30, c8(226, 222, 208), INK, r=1)
+    c.rect(4.6, 2.4, 28.4, 29, c8(246, 242, 230), INK, w=0.8, r=1)
+    c.rect(2.5, 1, 27, 28, lin_v(1, 28, c8(24, 92, 180), c8(150, 206, 240)), INK, r=1)
+    c.rect(3, 1.5, 5.4, 27.5, c8(10, 16, 34), None)
+    c.poly([(7.4, 3), (25.6, 3), (24.8, 8), (6.8, 8)], c8(226, 84, 20), INK, w=0.7)
+    c.poly([(8.6, 4), (24.4, 4), (24, 6.6), (8.2, 6.6)], c8(250, 250, 244), None)
+    c.rect(12.6, 21, 19.6, 27, lin_v(21, 27, WHITE, c8(176, 184, 198)), INK, r=1.8, w=0.8)
+    c.ellipse(16.2, 16, 7.2, 6.6, lin_v(9, 23, WHITE, c8(168, 178, 196)), INK, w=0.9)
+    c.ellipse(16.2, 16.2, 5.4, 5.1, c8(20, 26, 48), None)
+    c.ellipse(16.2, 16.2, 4.1, 4.1, lin_v(12, 20, c8(60, 150, 255), c8(90, 226, 255)), None)
+    c.ellipse(16.2, 16.2, 2, 2, c8(8, 12, 30), None)
+    c.ellipse(14.7, 14.6, 1.1, 1.1, WHITE, None)
+    return c
+
+
 def vector_app():
     """VECTOR: a small robot, nearly all eye."""
     c = Art()

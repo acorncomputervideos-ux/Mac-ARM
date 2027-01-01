@@ -736,6 +736,12 @@ and there is no music during play. `tests/host/test_tennis.c` checks the scoring
 point by point, plays the computer's players against one another, and looks at how
 often each sort of point comes up.
 
+## The Games Room (2.0)
+
+**Games Room** (`apps/gamesroom`) is a shelf of every game on the computer for the
+whole screen, worked with a controller or the arrows; with trophies and best scores
+([GAMESROOM.md](GAMESROOM.md)). A game joins in with `apps/common/trophies.h`.
+
 ## Square Go
 
 **Square Go** (`apps/squarego`) is a fighting game for two people, or for one and

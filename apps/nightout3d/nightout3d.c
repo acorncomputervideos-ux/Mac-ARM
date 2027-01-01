@@ -4,6 +4,7 @@
  * docs/NATIVE.md). world.h is what happens, levels.py the town, scene.h how
  * it looks; this is the window, the keys, the band and what is written on top.
  */
+#define THIS_GAME TG_NIGHTOUT3D
 #include "apps/common/app.h"
 #include "apps/common/nameplate.h"
 enum { FL_MAXW = 1024, FL_MAXH = 768 };
@@ -29,7 +30,17 @@ static const char *names[LEVELS][2];
 static bool full, ready;
 static struct { char s[48]; int left; } word;
 
-static void keep(void) { app_save(NAME, &prefs, sizeof prefs); }
+static void prizes(void)               /* the trophies, by what has been done so far */
+{
+    int done = 0, all = 0;
+    for (int i = 0; i < LEVELS; i++) {
+        bool three = (prefs.best[i].bells & 7) == 7;
+        done += prefs.best[i].done != 0, all += three;
+        trophy_if(three, 1);
+    }
+    trophy_if(done > 0, 0), trophy_if(done >= 5, 2), trophy_if(done == LEVELS, 3), trophy_if(all == LEVELS, 4);
+}
+static void keep(void) { prizes(), app_save(NAME, &prefs, sizeof prefs); }
 
 /* ---- the band: one channel that goes round and round ---- */
 static SndChannelPtr player;
@@ -593,7 +604,7 @@ static void start(void)
 
 int main(void)
 {
-    static struct app a = { .name = NAME, .creator = FOUR_CC('N', 'f', 'E', '3'), .w = W, .h = H, .own_full = true, .period = 1, .background = true, .start = start,
+    static struct app a = { .name = NAME, .creator = FOUR_CC('N', 'f', 'E', '3'), .w = W, .h = H, .own_full = true, .fill = set_full, .period = 1, .background = true, .start = start,
                             .tick = tick, .draw = picture, .press = press, .key = key, .menus = menus, .command = command, .close = closing, .event = event };
     return app_run(&a);
 }

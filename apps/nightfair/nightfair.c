@@ -4,6 +4,7 @@
  * its physics and rules, is table.h; paint.h draws it on the small screen
  * of pix.h; this shows that at twice the size and listens to the keys.
  */
+#define THIS_GAME TG_NIGHTFAIR
 #include "apps/common/app.h"
 #include "apps/nightfair/paint.h"
 
@@ -91,6 +92,9 @@ static void finished(void)
         demo = false;
         return;
     }
+    trophy_if(tb_score >= 100000, 0), trophy_if(tb_score >= 500000, 1), trophy_if(tb_score >= 1000000, 2);
+    if (tb_score)
+        best_score((int32_t)MIN(tb_score, 2000000000u));
     for (int i = 0; i < 5; i++)
         if (tb_score > prefs.best[i]) {
             memmove(prefs.best + i + 1, prefs.best + i, (size_t)(4 - i) * sizeof prefs.best[0]);

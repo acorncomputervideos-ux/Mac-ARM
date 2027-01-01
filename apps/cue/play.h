@@ -211,6 +211,19 @@ static void settled(void)
         }
         if (snooker() && g.best[0] > prefs.best && prefs.against != FRIEND)
             prefs.best = (uint16_t)g.best[0];
+#ifdef THIS_GAME
+        if (g.over && g.match_over && g.winner == 0 && prefs.against < PEOPLE)
+            trophy_won(0);
+        if (snooker() && prefs.against != FRIEND) {
+            trophy_if(prefs.best >= 30, 1), trophy_if(prefs.best >= 50, 2), trophy_if(prefs.best >= 100, 3);
+            if (g.over && g.best[0])
+                best_score(g.best[0]);
+        }
+        int beaten = 0;
+        for (int i = 0; i < PEOPLE; i++)
+            beaten += prefs.won[i] > 0;
+        trophy_if(beaten == PEOPLE, 4);
+#endif
         if (g.over)
             keep();
         if ((g.over && (g.winner == 0 || prefs.against >= FRIEND)) || (snooker() && g.brk >= 30 && g.brk / 10 != (g.brk - 7) / 10))

@@ -4,6 +4,7 @@
  * docs/NATIVE.md). fight.h has the rules, game.h what it looks like; this is
  * the window, the keys and the band.
  */
+#define THIS_GAME TG_SQUAREGO
 #include "apps/common/app.h"
 #include "apps/squarego/game.h"
 
@@ -53,7 +54,12 @@ static void band_tick(void)
 }
 static void play_music(int id) { wanted = id; }
 static void play_sound(int id) { app_sound(id); }
-static void keep(void) { app_save("Square Go", &prefs, sizeof prefs); }
+static void prizes(void)               /* the trophies, by what has been done so far */
+{
+    trophy_if(prefs.crowns > 0, 1), trophy_if(prefs.crowns >= 3, 3);
+    trophy_if(ui.screen == U_AFTER && (prefs.game == G_TOUR || prefs.game == G_ONE) && fg.champion == 0, 0);
+}
+static void keep(void) { prizes(), app_save("Square Go", &prefs, sizeof prefs); }
 
 /* ---- the small screen, on the large one ---- */
 static void show_on(uint32_t *to, int w, int h)
@@ -128,6 +134,8 @@ static void tick(void)
     for (int i = 0; i < n; i++) {
         game_step(in0 | tapped0, in1 | tapped1);
         tapped0 = tapped1 = 0;
+        if (ui.screen == U_PLAY && prefs.game != G_WATCH && fg.phase == R_DONE && fg.winner >= 0 && (!fg.winner || prefs.game == G_TWO))
+            trophy_if(fg.m[fg.winner].dignity == FULL, 2);
     }
     if (full) {
         cv_use(&app_full);
@@ -273,7 +281,7 @@ static void start(void)
 
 int main(void)
 {
-    static struct app a = { .name = "Square Go", .creator = FOUR_CC('N', 'f', 'S', 'G'), .w = W, .h = H, .own_full = true, .period = 1, .background = true, .start = start,
+    static struct app a = { .name = "Square Go", .creator = FOUR_CC('N', 'f', 'S', 'G'), .w = W, .h = H, .own_full = true, .fill = set_full, .period = 1, .background = true, .start = start,
                             .tick = tick, .draw = draw, .press = press, .key = key, .menus = menus, .command = command, .close = closing, .event = event };
     return app_run(&a);
 }

@@ -347,6 +347,12 @@ static void hide_process(int p)
         proc_bring_front(next);
 }
 
+void proc_hide(int p)
+{
+    if (p > 0 && p < MAX_PROCESSES)
+        hide_process(p);
+}
+
 static int shown_count(void)
 {
     int n = 0;
@@ -1523,6 +1529,14 @@ bool proc_today_name(int i, char name[32], int16_t *times)
     ksnprintf(name, 32, "%s", today[i].name);
     *times = today[i].times;
     return true;
+}
+
+bool proc_opened_by(int p, const char *name)
+{
+    if (p <= 0 || p >= MAX_PROCESSES || !procs[p].used)
+        return false;
+    const struct process *by = &procs[procs[p].opener];
+    return by->used && by->serial == procs[p].opener_serial && !strcmp(by->name, name);
 }
 
 static void opened(struct process *pr)          /* a new one: from where */

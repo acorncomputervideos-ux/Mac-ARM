@@ -22,6 +22,8 @@
  *
  * Runs as a kernel thread pinned to core 0.
  */
+#include "trophies.h"
+#include "gamepad.h"
 #include "update.h"
 #include "version.h"
 #include "ui/zoom.h"
@@ -4888,8 +4890,23 @@ static void repaint_part(rect_t r)              /* of the desktop, where it show
         PaintOne(0, g);
 }
 
+/* A controller's Home button: to the Games Room, or back to it. */
+#define GAMES_ROOM "/boot/Applications/Games Room"
+static void home_button(void)
+{
+    int f = proc_front();
+    struct vfs_dirent st;
+    if (proc_opened_by(f, "Games Room"))
+        proc_ask_quit(f);
+    else if (!vfs_stat(GAMES_ROOM, &st))
+        proc_request_open(GAMES_ROOM);
+}
+
 static void idle(void)
 {
+    toast_idle();
+    if (gamepad_home())
+        home_button();
     rescue_alive();
     padpanel_idle();
     if (wins[WIN_PADS] && padpanel_changed())
@@ -5291,6 +5308,7 @@ void desktop_thread(void *arg)
             begin_due = false;
             begin();
             gfx_hold(false);
+            nfsys_start_programs();
         }
         open_requests();
         idle();

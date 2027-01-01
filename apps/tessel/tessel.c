@@ -7,6 +7,7 @@
 #ifndef BOOK
 #define BOOK 1                          /* the second case is apps/sleeper/sleeper.c */
 #endif
+#define THIS_GAME (BOOK == 1 ? TG_TESSEL : TG_SLEEPER)
 #include "apps/common/app.h"
 #include "apps/tessel/voice.h"
 static void play_voice(int who, const char *line, int n);
@@ -323,9 +324,27 @@ static void command(int menu, int item)
 /* ---- the clock, and the picture three times its size ---- */
 static uint32_t shown_[SH][SW];
 static bool fresh = true;
+static void prizes(void)
+{
+#if BOOK == 1                           /* the cuttings in the album are the trophies */
+    static uint32_t had;
+    for (int i = 0; AL.cuttings != had && i < 32; i++)
+        trophy_if(AL.cuttings >> i & 1, i);
+    had = AL.cuttings;
+#else
+    trophy_if(strokes >= 9, 10);
+    if (P.mode == M_CREDITS) {
+        int ends = 0;
+        for (int i = 0; i < r16(t_ends); i++)
+            ends += flag(r16(t_ends + 2 + i * 2));
+        trophy_won(0), trophy_if(tied() == r16(t_links), 1), trophy_if(!ends, 3);
+    }
+#endif
+}
 static void tick(void)
 {
     Point p;
+    prizes();
     SetPort(app_win);
     GetMouse(&p);
     P.mx = lim(p.h / Z, 0, SW - 1), P.my = lim(p.v / Z, 0, SH - 1);

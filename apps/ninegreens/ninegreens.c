@@ -3,6 +3,7 @@
  * docs/NATIVE.md). The course and how the ball rolls are course.h; this
  * draws them, takes the strokes and keeps the card, for one to four.
  */
+#define THIS_GAME TG_NINEGREENS
 #include "apps/common/app.h"
 #include "apps/ninegreens/course.h"
 
@@ -531,6 +532,8 @@ static void next(void)
         ksnprintf(remark, sizeof remark, "Round in %d: %d under par!", t, 27 - t);
     else
         ksnprintf(remark, sizeof remark, t == 27 ? "Round in %d: right on par!" : "Round in %d.", t);
+    trophy_if(t <= 27, 1), trophy_if(t <= 22, 2);
+    best_score(t);
     if (!prefs.best || t < prefs.best) {
         prefs.best = t;
         app_save("Nine Greens", &prefs, sizeof prefs);
@@ -553,6 +556,7 @@ static void finished(void)
         ksnprintf(remark, sizeof remark, "%s", names[MAX(d + 2, 0)]);
     else
         ksnprintf(remark, sizeof remark, "In at last, in %d.", gf_strokes);
+    trophy_if(gf_state == GF_IN && gf_strokes == 1, 0);
     if (gf_state == GF_IN && d < 0)
         app_sound(208);
     ended_at = age;

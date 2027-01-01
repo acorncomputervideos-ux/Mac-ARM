@@ -4,6 +4,7 @@
  * balls.h, the games rules.h, the other players player.h, and all that goes
  * on round them play.h; this is the table as a bird sees it, and the menus.
  */
+#define THIS_GAME TG_POCKET
 #include "apps/cue/play.h"
 #include "apps/cue/stick.h"
 

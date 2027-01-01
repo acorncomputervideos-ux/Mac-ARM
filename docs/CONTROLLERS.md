@@ -33,11 +33,15 @@ Escape, X Space, Y and Start Return, the left bumper is a right click, the
 direction pad is the arrow keys and the right stick scrolls. That is enough to
 use the whole computer, and any game that is played with the mouse.
 
+Home, or Back and Start held together, opens the Games Room from anywhere, and
+goes back to it from a game that was opened there (2.0).
+
 Games played with keys have settings of their own, which come into force when
 the game is in front:
 
 | Game | |
 | --- | --- |
+| Games Room | stick or pad along the shelf, A plays, X or Y shows the trophies, the shoulders change shelves, B goes back ([GAMESROOM.md](GAMESROOM.md)) |
 | Edwin's Night Out | stick or pad to run, A to jump, X or B to pounce, Start to pause |
 | Edwin's Night Out 3D | the same, and the shoulders or the right stick look round him |
 | It Was Like That | stick or pad to walk and sit, A to jump, X to paw, B to look innocent, Y to demand food, right shoulder for zoomies, left for a hairball |

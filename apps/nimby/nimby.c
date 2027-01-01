@@ -3,6 +3,7 @@
  * docs/NIMBY.md). The town is city.h, what is seen view.h, its pictures
  * art.py's; this is the pointer, the menus and the files.
  */
+#define THIS_GAME TG_NIMBY
 #include "apps/common/app.h"
 static int cv_wave(int a) { return cv_sin(a); }
 #include "apps/nimby/city.h"
@@ -58,9 +59,12 @@ static void look_at(int tx, int ty)
 {
     see.x = (tx - ty) * 16, see.y = (tx + ty) * 8 + 8;
 }
+static int32_t came_with;               /* the people in the town that comes with the game: they are nobody's doing */
+static int began;                       /* the month it was opened in */
 static void settle(void)                /* the town is another */
 {
     npast = 0, touched = false, saved_month = town.month, heard = town.nnews;
+    came_with = has_spec ? 0 : town.people, began = town.month;
     see.panel = P_NONE, see.hint_for = 0, see.map = M_TOWN, see.tool = T_LOOK, see.down = 0;
     int sx = 0, sy = 0, n = 0;          /* the middle of what is built */
     for (int y = 0; y < CN; y++)
@@ -508,6 +512,13 @@ static void key(int ch, int vk, int mods)
 }
 
 /* ---- the clock ---- */
+static void prizes(void)
+{
+    static const int32_t of[3] = { 1000, 10000, 50000 };
+    for (int i = 0; i < 3; i++)
+        trophy_if(came_with < of[i] && town.people >= of[i], i);
+    trophy_if(town.people > came_with && town.people >= 10000 && !town.dark, 3);
+}
 static void tick(void)
 {
     static int slow;
@@ -532,6 +543,8 @@ static void tick(void)
         c_act(&town);
     if (see.frame % 3 && town.act.kind == 2 && town.act.pose == CAT_LAND && town.act.left == 5)
         app_sound(S_CLEAR);
+    if (steps)
+        prizes();
     if (town.month / 12 != year && c_year(&town) > 0)
         app_sound(S_COIN);
     if (town.nnews != heard) {
@@ -570,7 +583,14 @@ static void start(void)
     settle();
     see.panel = P_TITLE;
 }
-static bool closing(void) { return may_leave(); }
+static bool closing(void)
+{
+    if (!may_leave())
+        return false;
+    if (town.people > came_with && town.month != began)
+        best_score(town.people);
+    return true;
+}
 
 int main(void)
 {

@@ -4,6 +4,7 @@
  * what happens, draw.h how it looks, night.h the way through it; this is
  * the window, the keys and the band.
  */
+#define THIS_GAME TG_NIGHTOUT
 #include "apps/common/app.h"
 #include "apps/nightout/night.h"
 
@@ -53,7 +54,14 @@ static void band_tick(void)
 }
 static void play_music(int id) { wanted = id; }
 static void play_sound(int id) { app_sound(id); }
-static void keep(void) { app_save("Edwin's Night Out", &prefs, sizeof prefs); }
+static void prizes(void)               /* the trophies, by what has been done so far */
+{
+    int done = 0;
+    for (int i = 0; i < LEVELS; i++)
+        done += prefs.best[i].done != 0, trophy_if((prefs.best[i].bells & 7) == 7, 1);
+    trophy_if(done > 0, 0), trophy_if(done * 2 >= LEVELS, 2), trophy_if(prefs.seen_end, 3), trophy_if(bells_all() == 3 * LEVELS, 4);
+}
+static void keep(void) { prizes(), app_save("Edwin's Night Out", &prefs, sizeof prefs); }
 
 /* ---- the small screen, on the large one ---- */
 static void show_on(uint32_t *to, int w, int h)
@@ -277,6 +285,7 @@ static void start(void)
     if (app_load("Edwin's Night Out", &prefs, sizeof prefs) != (int32_t)sizeof prefs || prefs.magic != NO_MAGIC || prefs.at >= LEVELS)
         memset(&prefs, 0, sizeof prefs), prefs.magic = NO_MAGIC;
     app_mute = prefs.no_sound;
+    prizes();
     see_hat();
     uint32_t n = 0, m = 0;
     const uint8_t *a = resource(FOUR_CC('N', 'f', 'N', 'a'), &n), *l = resource(FOUR_CC('N', 'f', 'N', 'l'), &m);
@@ -287,7 +296,7 @@ static void start(void)
 
 int main(void)
 {
-    static struct app a = { .name = "Edwin's Night Out", .creator = FOUR_CC('N', 'f', 'E', 'N'), .w = W, .h = H, .own_full = true, .period = 1, .background = true, .start = start,
+    static struct app a = { .name = "Edwin's Night Out", .creator = FOUR_CC('N', 'f', 'E', 'N'), .w = W, .h = H, .own_full = true, .fill = set_full, .period = 1, .background = true, .start = start,
                             .tick = tick, .draw = draw, .press = press, .key = key, .menus = menus, .command = command, .close = closing, .event = event };
     return app_run(&a);
 }

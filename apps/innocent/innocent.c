@@ -4,6 +4,7 @@
  * what happens, draw.h how it looks, game.h from the title to four o'clock;
  * this is the window, the keys and the noise.
  */
+#define THIS_GAME TG_INNOCENT
 #include "apps/common/app.h"
 #include "apps/innocent/game.h"
 #include "src/media/inflate.c"
@@ -16,7 +17,17 @@ enum { I_TITLE = 1, I_AGAIN, I_PAUSE = 4, I_HOW, I_FORGET, I_QUIT = 8 };
 enum { O_FULL = 1, O_MUSIC = 3, O_SOUND };
 static bool full, started;
 
-static void keep(void) { K.magic = MAGIC, K.no_sound = app_mute, app_save(NAME, &K, sizeof K); }
+static void prizes(void)               /* the trophies, by what has been done so far */
+{
+    int all = 0;
+    for (int i = 0; i < ROOMS_; i++) {
+        trophy_if(K.best[i] >= 5000, 0);
+        trophy_if(K.done[i] == (1 << NTASK) - 1, 1);
+        all += K.done[i] == (1 << NTASK) - 1;
+    }
+    trophy_if(all == ROOMS_, 2), trophy_if(K.broken >= 100, 3), trophy_if(K.broken >= 1000, 4);
+}
+static void keep(void) { prizes(), K.magic = MAGIC, K.no_sound = app_mute, app_save(NAME, &K, sizeof K); }
 
 /* ---- the rooms, packed ---- */
 static bool unpack(int id, uint8_t *to, uint32_t room, uint32_t *n)
@@ -172,7 +183,10 @@ static void tick(void)
     GetKeys(k);
     int in = read_keys(k);
     for (int i = 0; i < n; i++) game_step(in | tapped, pressed, now), pressed = tapped = 0, hear();
-    if (was != Q.screen) keep();
+    if (was != Q.screen) {
+        keep();
+        if (Q.screen == S_TALLY && Q.g.score > 0) best_score(Q.g.score);
+    }
     if (full) picture(), app_show_full();
     else app_dirty = true;
 }
@@ -252,6 +266,7 @@ static bool closing(void)
 static void start(void)
 {
     if (app_load(NAME, &K, sizeof K) != (int32_t)sizeof K || K.magic != MAGIC || K.room >= ROOMS_) memset(&K, 0, sizeof K), K.magic = MAGIC;
+    prizes();
     app_mute = K.no_sound, Q.room = K.room;
     started = load_all() && to_title(TickCount());
 }

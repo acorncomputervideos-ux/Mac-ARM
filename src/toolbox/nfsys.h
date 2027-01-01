@@ -100,6 +100,33 @@ void NFRumble(int16_t strong, int16_t weak, int16_t ms);
 /* What was used last (1.8.11): 0 the keyboard, 1 a controller, 2 a
  * controller with a cross, a circle, a square and a triangle on it. */
 int16_t NFLastInput(void);
+/* The Games Room (2.0; docs/GAMESROOM.md). A trophy, number n of this game's,
+ * has been won: a cup slides up over the screen, and it is remembered. True
+ * the first time; after that nothing happens, so a game may say it as often
+ * as it likes. */
+bool NFTrophy(const char *game, int16_t n, const char *title);
+/* A score, for the game's best five; lowest: the fewer the better. Its place
+ * among them, from 1, or 0. */
+int16_t NFScore(const char *game, int32_t value, bool lowest);
+/* This program was opened from the Games Room: it might begin with the whole screen. */
+bool NFFromGamesRoom(void);
+/* News from a program that may be behind others (2.0): a card slides up over
+ * the screen, as for a trophy. 47 and 63 characters are kept; no sound. */
+void NFTell(const char *title, const char *words);
+/* Bytes nobody could guess, from the chip (2.0). False: there were none, and
+ * nothing secret may be made of what is there. */
+bool NFRandomBytes(void *to, int32_t n);
+/* A note from one program to another that it is about to open (2.0; docs/FENCE.md):
+ * up to 512 bytes, kept in memory and not on the card, given once, to the program of that name only,
+ * and for two minutes. NFTakeLeft: how long it was, or 0. */
+bool NFLeaveFor(const char *program, const void *note, int32_t n);
+int32_t NFTakeLeft(void *to, int32_t cap);
+/* This program opens by itself when the computer starts (2.0). It should
+ * then stay out of the way: NFCameWithComputer, NFHide. */
+OSErr NFStartWithComputer(bool on);
+bool NFStartsWithComputer(void);
+bool NFCameWithComputer(void);
+void NFHide(void);                      /* as Hide in the Application menu */
 extern void (*nf_post_hook)(int letters);      /* the Finder sets it */
 /* As Restart in the Special menu: every program is asked to quit, this one
  * too, so it returns first (1.9). */
@@ -208,5 +235,6 @@ bool  NFTodayOpened(int16_t index, char name[32], int16_t *times);      /* progr
 
 /* ---- native ---- */
 void nfsafety_load(void);
+void nfsys_start_programs(void);        /* the Finder, once: those that open with the computer */
 void nfsys_owner_ended(int process);    /* its pictures are let go */
 bool reminders_due(char *text, int cap);        /* the Finder, each second: a reminder to show */

@@ -22,7 +22,7 @@ from concurrent.futures import ProcessPoolExecutor
 K=8; S=48*K                                   # drawn 8 times as large
 icons.SS=12; icons.M=384; INK0=icons.INK
 icons.INK=(.25,.24,.40)
-FULL='earshot doom innocent nightout nightout3d vector tennis pocket slime skirting squarego baize nightfair telegraph wire relay'.split()
+FULL='gamesroom earshot doom innocent nightout nightout3d vector tennis pocket slime skirting squarego baize nightfair telegraph wire relay'.split()
 def art(n):
     c=getattr(icons,n)(); a=np.stack([np.array(v) for v in(c.r,c.g,c.b,c.a)],-1).reshape(384,384,4); al=np.maximum(a[...,3:],1e-6)
     return Image.fromarray((np.concatenate([a[...,:3]/al,a[...,3:]],-1).clip(0,1)*255).astype('u1'),'RGBA')

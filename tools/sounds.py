@@ -260,6 +260,15 @@ def ui_start(t):     # the desktop is here (1.8): a chord that opens like a curt
     return 0.42 * a * min(1, (2.9 - t) / 0.5)
 
 
+def ui_trophy(t):    # four notes up, the last of them held
+    a = 0.0
+    for s, f, d in ((0, 783.99, .16), (.09, 987.77, .16), (.18, 1174.7, .2), (.27, 1568.0, .55)):
+        u = t - s
+        if u > 0:
+            a += min(1, u / .004) * math.exp(-u / d) * (math.sin(2 * math.pi * f * u) + .35 * math.exp(-u * 9) * math.sin(4 * math.pi * f * u) + .16 * math.exp(-u * 16) * math.sin(6 * math.pi * f * u))
+    return .3 * a * min(1, max(0, 1.3 - t) / .3)
+
+
 UI_SOUNDS = [                   # (id, function, seconds)
     (8300, ui_menu, 0.03),
     (8301, ui_open, 0.1),
@@ -279,6 +288,7 @@ UI_SOUNDS = [                   # (id, function, seconds)
     (8315, ui_grumble, 0.95),
     (8316, ui_chatter, 0.8),
     (8317, ui_yawn, 1.0),
+    (8318, ui_trophy, 1.3),
 ]
 
 SOUNDS = [                      # (id, name, function, seconds)

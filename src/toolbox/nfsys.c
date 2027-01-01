@@ -1,4 +1,5 @@
 /* Ninefold's own calls for its newer programs: see nfsys.h. Original code. */
+#include "trophies.h"
 #include "toolbox/nfsys.h"
 #include "toolbox/agenda.h"
 #include "toolbox/memory.h"
@@ -24,13 +25,16 @@
 #include "percpu.h"
 #include "pmm.h"
 #include "sched.h"
+#include "rng.h"
 #include "secure.h"
+#include "settings.h"
 #include "timer.h"
 #include "version.h"
 #include "vfs.h"
 
 /* ---- picture files ---- */
 enum { MAX_PICS = 400, MAX_FILE = 48 * 1024 * 1024, MAX_ALL = 192 * 1024 * 1024 };   /* MAX_ALL: bytes of pixels, everyone's */
+static uint32_t came;                   /* programs that opened with the computer: a bit for each process */
 static struct {
     bool used;
     int owner, w, h;
@@ -174,7 +178,7 @@ void nfsys_owner_ended(int process)
     if (print_doc && print_owner == process)
         print_drop();
     if (process >= 0 && process < MAX_PROCESSES)
-        busy_of[process] = false;
+        busy_of[process] = false, came &= ~(1u << process);
     for (int i = 0; i < MAX_PICS; i++)
         if (pics[i].used && pics[i].owner == process)
             drop(i);
@@ -516,6 +520,106 @@ void NFPostArrived(int16_t letters)
         nf_post_hook(letters);
 }
 void NFRumble(int16_t strong, int16_t weak, int16_t ms) { gamepad_rumble(strong, weak, ms); }
+bool NFTrophy(const char *game, int16_t n, const char *title) { return game && title && toast_trophy(game, n, title); }
+int16_t NFScore(const char *game, int32_t value, bool lowest) { return (int16_t)(game ? toast_score(game, value, lowest) : 0); }
+bool NFFromGamesRoom(void) { return proc_opened_by(proc_current(), "Games Room"); }
+void NFTell(const char *title, const char *words)
+{
+    toast_say(title ? title : "", words ? words : "");
+}
+bool NFRandomBytes(void *to, int32_t n) { return to && n > 0 && rng_bytes(to, (size_t)n); }
+
+static struct { char who[32]; uint8_t note[512]; int32_t n; uint64_t until; } left;
+bool NFLeaveFor(const char *program, const void *note, int32_t n)
+{
+    if (!program || !note || n < 1 || n > (int32_t)sizeof left.note)
+        return false;
+    ksnprintf(left.who, sizeof left.who, "%s", program);
+    memcpy(left.note, note, (size_t)n);
+    left.n = n;
+    left.until = timer_us() + 120000000;
+    return true;
+}
+int32_t NFTakeLeft(void *to, int32_t cap)
+{
+    const char *me = proc_name(proc_current());
+    int32_t n = left.n;
+    if (!to || !n || !me || strcmp(me, left.who) || cap < n)
+        return 0;
+    bool late = timer_us() > left.until;
+    if (!late)
+        memcpy(to, left.note, (size_t)n);
+    memset(&left, 0, sizeof left);
+    return late ? 0 : n;
+}
+
+/* The programs that open with the computer: their names on the card, with | between. */
+#define STARTERS "startup.programs"
+static int starter_at(const char *list, const char *path)       /* where it is, or -1 */
+{
+    for (int i = 0; list[i];) {
+        int k = 0;
+        while (path[k] && list[i + k] == path[k])
+            k++;
+        if (!path[k] && (!list[i + k] || list[i + k] == '|'))
+            return i;
+        while (list[i] && list[i] != '|')
+            i++;
+        i += list[i] == '|';
+    }
+    return -1;
+}
+bool NFStartsWithComputer(void)
+{
+    const char *p = proc_path(proc_current());
+    return p && *p && starter_at(settings_get(STARTERS, ""), p) >= 0;
+}
+OSErr NFStartWithComputer(bool on)
+{
+    const char *p = proc_path(proc_current()), *was = settings_get(STARTERS, "");
+    char list[700];
+    if (!p || !*p)
+        return fnfErr;
+    int at = starter_at(was, p), n = (int)strlen(was), k = (int)strlen(p);
+    if (on == (at >= 0))
+        return noErr;
+    if (n + k + 2 > (int)sizeof list)
+        return dskFulErr;
+    if (on) {
+        ksnprintf(list, sizeof list, "%s%s%s", was, n ? "|" : "", p);
+    } else {
+        memcpy(list, was, (size_t)n + 1);
+        int end = at + k + (list[at + k] == '|');
+        memmove(list + at, list + end, (size_t)(n - end) + 1);
+        int m = (int)strlen(list);
+        if (m && list[m - 1] == '|')
+            list[m - 1] = 0;
+    }
+    settings_set(STARTERS, list);
+    return settings_save() ? ioErr : noErr;
+}
+void nfsys_start_programs(void)
+{
+    const char *s = settings_get(STARTERS, "");
+    for (int i = 0; s[i];) {
+        char path[256];
+        int n = 0;
+        while (s[i] && s[i] != '|') {
+            if (n < (int)sizeof path - 1)
+                path[n++] = s[i];
+            i++;
+        }
+        i += s[i] == '|';
+        path[n] = 0;
+        if (!n || proc_running(path) || proc_launch(path, NULL, 0))
+            continue;
+        for (int p = 1; p < MAX_PROCESSES; p++)
+            if (proc_path(p) && !strcmp(proc_path(p), path))
+                came |= 1u << p;
+    }
+}
+bool NFCameWithComputer(void) { return came >> proc_current() & 1; }
+void NFHide(void) { proc_hide(proc_current()); }
 int16_t NFLastInput(void) { return (int16_t)gamepad_last(); }
 bool nf_restart_wanted;
 void NFRestart(void) { nf_restart_wanted = true; }

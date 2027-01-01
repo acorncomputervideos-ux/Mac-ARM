@@ -4,6 +4,7 @@
  * bosses.h have the rules, gfx.h and scene.h draw them, game.h is everything
  * round them; this is the window, the keys and the band.
  */
+#define THIS_GAME TG_VECTOR
 #include "apps/common/app.h"
 #define MP3_NO_STRING
 #include "media/mp3.c"
@@ -100,7 +101,19 @@ static void play_music(int id) { wanted = id; }
 static void play_sound(int id) { app_sound(id); }
 static int pad_kind(void) { return NFLastInput(); }
 static void pad_shake(int strong, int weak, int ms) { NFRumble((int16_t)strong, (int16_t)weak, (int16_t)ms); }
-static void keep(void) { dirty = false, app_save("VECTOR", &prefs, sizeof prefs); }
+static void prizes(void)               /* the trophies, by what has been done so far */
+{
+    for (int i = 0; i < SLOTS; i++) {
+        const struct slot *s = &prefs.s[i];
+        if (!s->used)
+            continue;
+        for (int k = 0; k < LEVELS; k++)
+            trophy_if(s->done[k], 0), trophy_if(s->done[k] && bossy(k + 1), 1), trophy_if(s->done[k] == 4, 2), trophy_if(s->medal[k] == 3, 3);
+        trophy_if(s->ending, 4), trophy_if((s->ending & 7) == 7, 5);
+    }
+    trophy_if(me()->used && everything(), 6);
+}
+static void keep(void) { prizes(), dirty = false, app_save("VECTOR", &prefs, sizeof prefs); }
 
 /* ---- the small screen, on the large one ---- */
 static void show_on(uint32_t *to, int w, int h)
@@ -313,7 +326,7 @@ static void start(void)
 
 int main(void)
 {
-    static struct app a = { .name = "VECTOR", .creator = FOUR_CC('N', 'f', 'V', 'E'), .w = W, .h = H, .own_full = true, .period = 1, .background = true, .start = start,
+    static struct app a = { .name = "VECTOR", .creator = FOUR_CC('N', 'f', 'V', 'E'), .w = W, .h = H, .own_full = true, .fill = set_full, .period = 1, .background = true, .start = start,
                             .tick = tick, .draw = draw, .press = press, .key = key, .menus = menus, .command = command, .close = closing, .event = event };
     return app_run(&a);
 }

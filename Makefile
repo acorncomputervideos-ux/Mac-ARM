@@ -160,6 +160,9 @@ $(BUILD)/apps/Slime: $(wildcard apps/slime/*.py) apps/common/pen.py apps/tessel/
 $(foreach a,NightOut Tennis SquareGo Slime QuizNight Skirting Innocent Nimby NightOut3D PaperWings CornerPocket GreenBaize,$(BUILD)/apps/$(a)): apps/common/wordmark.py apps/common/pen.py
 $(foreach a,Nimby Dunfermline Tessel Sleeper,$(BUILD)/apps/$(a).elf): apps/common/owner.gen.h
 $(foreach a,NightOut3D PaperWings CornerPocket GreenBaize,$(BUILD)/apps/$(a).elf): apps/common/nameplate.h
+$(eval $(call nf_app,GamesRoom,apps/gamesroom/gamesroom.c,apps/gamesroom/resources.py))
+$(BUILD)/apps/GamesRoom.elf: apps/common/trophies.h
+$(BUILD)/apps/GamesRoom: $(wildcard apps/gamesroom/covers/*) apps/common/trophies.h
 $(eval $(call nf_app,NineGreens,apps/ninegreens/ninegreens.c,apps/ninegreens/resources.py))
 $(eval $(call nf_app,LostCluster,apps/lostcluster/lostcluster.c,apps/lostcluster/resources.py))
 $(eval $(call nf_app,TinCans,apps/tincans/tincans.c,apps/tincans/resources.py))
@@ -197,6 +200,7 @@ TITLE_SquareGo := Square Go
 TITLE_Vector := VECTOR
 TITLE_VectorBook := VECTOR Booklet
 TITLE_Slime := Slime and Punishment
+TITLE_GamesRoom := Games Room
 TITLE_NineGreens := Nine Greens
 TITLE_LostCluster := Lost Cluster
 TITLE_TinCans := Tin Cans
@@ -205,7 +209,7 @@ TITLE_TinCans := Tin Cans
 TEST_FOLDER := Applications/Test Programs
 folder = $(if $(filter $(R68_APPS) $(BUILD)/apps68k/Hello68k %/Hello68k %/Stuck,$(1)),$(TEST_FOLDER),Applications)
 title = $(or $(TITLE_$(notdir $(1))),$(notdir $(1)))
-COMMON_APPS := Radio Earshot PressRoom SafetyNet Vector VectorBook SquareGo Innocent NightOut3D Engaged Tennis Slime QuizNight Sleeper Skirting NightOut KnickKnacks CornerShop PartyLine PaperRound Magpie Flipside Tessel Dunfermline Nimby Oompah Galley Foolscap Ledger PaperWings Letterbox Chess Paintbox Patience Parrot Lightbox Daybook Gauges Stuck Unpacker NightFair NineGreens LostCluster TinCans Shoebox Tinker Installer
+COMMON_APPS := GamesRoom Radio Earshot PressRoom SafetyNet Vector VectorBook SquareGo Innocent NightOut3D Engaged Tennis Slime QuizNight Sleeper Skirting NightOut KnickKnacks CornerShop PartyLine PaperRound Magpie Flipside Tessel Dunfermline Nimby Oompah Galley Foolscap Ledger PaperWings Letterbox Chess Paintbox Patience Parrot Lightbox Daybook Gauges Stuck Unpacker NightFair NineGreens LostCluster TinCans Shoebox Tinker Installer
 $(BUILD)/apps/Shoebox.elf: apps/shoebox/core.c apps/shoebox/core.h apps/shoebox/script.c apps/shoebox/art.h apps/common/words.h apps/common/edit.h
 $(BUILD)/apps/Daybook.elf: src/toolbox/agenda.h
 $(BUILD)/apps/LostCluster.elf: apps/lostcluster/story.h
@@ -470,6 +474,9 @@ test: $(TEST_NEEDS)
 	python3 tools/mksdimg.py $(BUILD)/tests/any.img --sample > /dev/null
 	$(HOSTCC) -std=gnu11 -O1 -g -Wall -Wextra -DHOST_TEST -fsanitize=address,undefined -fno-sanitize-recover=undefined -Isrc/include -Isrc tests/host/test_anything.c src/kernel/anything.c src/kernel/vfs.c src/kernel/fat.c src/kernel/hfs.c src/kernel/partition.c src/kernel/macfile.c src/kernel/macroman.c -o $(BUILD)/tests/test_anything
 	$(BUILD)/tests/test_anything $(BUILD)/tests/any.img | grep -v '^vfs:'
+	@# Trophies and best scores
+	$(HOSTCC) -std=gnu11 -O1 -g -Wall -Wextra -DHOST_TEST -fsanitize=address,undefined -fno-sanitize-recover=undefined -Isrc/include -Isrc tests/host/test_trophies.c src/kernel/trophies.c -o $(BUILD)/tests/test_trophies
+	$(BUILD)/tests/test_trophies
 	@# File Manager (the Mac's file calls) on a sample card with an HFS Plus image on it
 	python3 tools/mksdimg.py $(BUILD)/tests/fm.img --sample > /dev/null
 	$(HOSTCC) -std=c11 -O1 -Wall -Wextra -DHOST_TEST -Isrc/include -Isrc tests/host/test_filemgr.c src/toolbox/filemgr.c src/toolbox/memory.c src/kernel/vfs.c src/kernel/fat.c src/kernel/hfs.c src/kernel/partition.c src/kernel/macfile.c src/kernel/macroman.c -o $(BUILD)/tests/test_filemgr

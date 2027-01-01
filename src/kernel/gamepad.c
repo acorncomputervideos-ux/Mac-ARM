@@ -19,7 +19,8 @@ static struct pad {
 static struct pad_map map;
 static struct pad_teach taught[PAD_TAUGHT];
 static int ntaught, speed = 100, last_pad = -1; /* below 0: the keyboard was used last */
-static bool held;
+static bool held, home;
+static uint64_t both[PADS];                      /* Back and Start are down together since then */
 static uint32_t news;
 static uint8_t count[256];                      /* how many controls hold this down */
 static uint8_t mods;
@@ -91,6 +92,7 @@ static void let_go(struct pad *p)
 
 /* ---- what is pressed ---- */
 static bool leaning(int v, bool was) { return v > (was ? STICK_OFF : STICK_ON); }
+enum { BOTH = 1 << PB_BACK | 1 << PB_START };
 static void pressed(int n)
 {
     struct pad *p = &pads[n];
@@ -105,6 +107,11 @@ static void pressed(int n)
     if (held)
         return;
     const uint8_t *a = acts(n);
+    home |= d & ~w & 1u << PB_GUIDE && !a[PB_GUIDE];
+    if ((d & BOTH) != BOTH)
+        both[n] = 0;
+    else if (!both[n])
+        both[n] = last_tick + 1;
     for (int b = 0; b < PB_ALL; b++) {          /* what is let go first, so that a thumb can roll from one to the next */
         if (w >> b & 1 && !(d >> b & 1) && p->did[b])
             act_up(p->did[b]), p->did[b] = 0;
@@ -258,6 +265,9 @@ void gamepad_tick(uint64_t now)
                 lean(s->rx, s->ry, us, &mx, &my);
         }
     for (int i = 0; i < PADS; i++)
+        if (both[i] && both[i] != ~0ull && now > both[i] + 700000)
+            both[i] = ~0ull, home = true;
+    for (int i = 0; i < PADS; i++)
         if (pads[i].still_at && now >= pads[i].still_at)
             pads[i].strong = pads[i].weak = 0, pads[i].still_at = 0;
     if (repeat_act) {
@@ -293,6 +303,14 @@ void gamepad_tick(uint64_t now)
 }
 
 /* ---- the desktop's side ---- */
+bool gamepad_home(void)
+{
+    spin_lock(&lock);
+    bool was = home;
+    home = false;
+    spin_unlock(&lock);
+    return was;
+}
 void gamepad_use(const struct pad_map *m)
 {
     static const struct pad_map none;

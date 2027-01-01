@@ -3,6 +3,7 @@
  * computer, people or not (original code, board, questions and pictures;
  * docs/NATIVE.md). rules.h plays it, table.h draws it, questions.txt asks.
  */
+#define THIS_GAME TG_QUIZ
 #include "apps/common/app.h"
 #include "src/ui/edwin.h"
 #include "apps/quiznight/art.gen.h"
@@ -179,6 +180,13 @@ static void tick(void)
     }
     if (quiz_tick(now))
         app_dirty = true;
+    if (me()->kind == K_PERSON)
+        trophy_if(gm.streak >= 3, 3), trophy_if(bits(me()->badges) == 6, 2);
+    if (gm.phase == P_WON && gm.who[gm.winner].kind == K_PERSON) {
+        trophy_won(0);
+        for (int i = 0; i < PEOPLE; i++)
+            trophy_if(gm.who[i].kind > K_PERSON, 1);
+    }
     int b = gm.phase == P_WON || gm.phase == P_CHOOSE ? (int)(now / 3) : gm.phase == P_MOVE || gm.phase == P_ROLLING ? (int)now : (int)(now / 6);
     if (b != bar)
         bar = b, app_dirty = true;

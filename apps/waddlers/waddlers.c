@@ -15,6 +15,7 @@
  * shows in the window (of any size, or the whole screen). The game
  * steps 15 times a second (every 4 ticks).
  */
+#define THIS_GAME TG_WADDLERS
 #include "../common/app.h"
 
 enum { M_GAME = 129, M_EDIT = 130, M_LEVEL = 131 };
@@ -515,12 +516,20 @@ static void save_best(void)
     FSClose(ref);
 }
 
+static void prizes(void)
+{
+    int home = 0, every = 0;
+    for (int i = 0; i < NLEVELS; i++)
+        home += best[i] >= levels[i].need, every += best[i] >= levels[i].count;
+    trophy_if(home > 0, 0), trophy_if(every > 0, 1), trophy_if(home == NLEVELS, 2), trophy_if(every >= 3, 3);
+}
 static void level_finished(void)
 {
     new_best = saved > best[lvl];
     if (new_best) {
         best[lvl] = (uint8_t)saved;
         save_best();
+        prizes();
     }
 }
 
@@ -939,6 +948,7 @@ static void start(void)
     if (SndNewChannel(&chan, squareWaveSynth, 0, 0) != noErr)
         chan = 0;
     load_best();
+    prizes();
     set_level(0);
 }
 

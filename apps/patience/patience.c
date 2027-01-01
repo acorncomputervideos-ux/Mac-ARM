@@ -4,6 +4,7 @@
  * traditional ones: build each suit from ace to king at the top right,
  * laying cards downwards in alternating colours on the seven columns.
  */
+#define THIS_GAME TG_PATIENCE
 #include "apps/common/app.h"
 #include "apps/patience/cards.h"
 
@@ -202,6 +203,7 @@ static void remember(void)
     if (!counted) {
         counted = true;
         prefs.played++;
+        trophy_if(prefs.played >= 100, 4);
     }
 }
 
@@ -256,6 +258,8 @@ static void move(int p, int q, int n, int x, int y, bool quick)
         if (!prefs.best || (int)secs < prefs.best)
             prefs.best = (int)secs;
         save();
+        trophy_won(0), trophy_if(prefs.won >= 10, 1), trophy_if(secs < 180, 2), trophy_if(prefs.three, 3);
+        best_score((int32_t)secs);
         party();
     }
 }

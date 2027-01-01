@@ -64,6 +64,7 @@ void gamepad_rumble(int strong, int weak, int ms);
 /* What was used last: 0 the keyboard, 1 a controller, 2 one with a cross, a circle, a square and a triangle on it. */
 int gamepad_last(void);
 void gamepad_use(const struct pad_map *m);      /* for the program in front; NULL: controllers do nothing */
+bool gamepad_home(void);                        /* Home, or Back and Start held together, since the last call: the Games Room's (2.0) */
 void gamepad_hold(bool held);                   /* the panel listens, and nobody else */
 void gamepad_speed(int percent);                /* the pointer's: 100 is usual */
 void gamepad_teach(const struct pad_teach *t, int n);

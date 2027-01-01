@@ -4,6 +4,7 @@
  * story.h; this is the page it is written on, the little ink pictures of
  * its places, and the map.
  */
+#define THIS_GAME TG_LOST
 #include "apps/common/app.h"
 #include "apps/lostcluster/story.h"
 
@@ -485,8 +486,11 @@ static void does(const char *line)
     spoken[0] = 0;
     st_say(s);
     st_command(line);
-    if (st.over && !ended)
+    if (st.over && !ended) {
         app_sound(201);
+        trophy_if(st.won, 0), trophy_if(st.won && st.score >= 100, 1);
+        best_score(st.score);
+    }
     scroll = 0;
     say_it();
     keep();

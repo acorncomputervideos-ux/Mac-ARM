@@ -7,6 +7,9 @@
  */
 #include "ninefold.h"
 #include "apps/common/canvas.h"
+#ifdef THIS_GAME                        /* it has trophies (2.0) */
+#include "apps/common/trophies.h"
+#endif
 
 struct app {
     const char *name;
@@ -34,6 +37,7 @@ struct app {
     int minw, minh;                     /* FIT_FLOW: no smaller than this */
     void (*resized)(void);              /* FIT_FLOW: w, h and the canvas are new; put things where they go */
     bool own_full;                      /* it has a full screen of its own */
+    void (*fill)(bool on);              /* and this is what shows it (2.0) */
 };
 /* The picture enlarged with its shape kept; or a canvas as big as the
  * window, laid out again by the program; or a window of one size only. */
@@ -511,6 +515,21 @@ static void app_fill_screen(bool on)
     }
     app_dirty = true;
 }
+#ifdef THIS_GAME
+static void app_from_sofa(void)         /* opened from the Games Room: the whole screen from the start (2.0) */
+{
+    static bool asked;
+    if (asked || FrontWindow() != app_win)
+        return;
+    asked = true;
+    if (!NFFromGamesRoom() || app_filling)
+        return;
+    if (!app->own_full)
+        app_fill_screen(true);
+    else if (app->fill)
+        app->fill(true);
+}
+#endif
 static void app_shape(int *w, int *h, int was_w, int was_h)     /* a size asked for, made one it can have */
 {
     if (app->fit == FIT_FLOW) {
@@ -830,6 +849,9 @@ static int app_run(struct app *a)
             app_get_mouse(&p);
             a->wheel(p.h, p.v, turned);
         }
+#ifdef THIS_GAME
+        app_from_sofa();
+#endif
         if (a->tick && a->period && TickCount() - last >= (uint32_t)a->period) {
             last = TickCount();
             if (a->background || app_win == FrontWindow() || (app_fullwin && app_fullwin == FrontWindow()))

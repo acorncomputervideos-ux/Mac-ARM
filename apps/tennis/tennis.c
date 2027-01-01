@@ -4,6 +4,7 @@
  * the rules, game.h what it looks like; this is the window, the keys and the
  * band.
  */
+#define THIS_GAME TG_TENNIS
 #include "apps/common/app.h"
 #include "apps/tennis/game.h"
 
@@ -53,7 +54,11 @@ static void band_tick(void)
 }
 static void play_music(int id) { wanted = id; }
 static void play_sound(int id) { app_sound(id); }
-static void keep(void) { app_save("New Balls Please", &prefs, sizeof prefs); }
+static void prizes(void)               /* the trophies, by what has been done so far */
+{
+    trophy_if(prefs.cups > 0, 1), trophy_if(prefs.cups >= 3, 3);
+}
+static void keep(void) { prizes(), app_save("New Balls Please", &prefs, sizeof prefs); }
 
 /* ---- the small screen, on the large one ---- */
 static void show_on(uint32_t *to, int w, int h)
@@ -128,6 +133,8 @@ static void tick(void)
     for (int i = 0; i < n; i++) {
         game_step(in0 | tapped0, in1 | tapped1);
         tapped0 = tapped1 = 0;
+        if (ui.screen == U_PLAY && (prefs.game == G_CUP || prefs.game == G_ONE) && tn.phase == P_OVER && tn.champion == 0)
+            trophy_won(0), trophy_if(prefs.level == 4, 2);
     }
     if (full) {
         cv_use(&app_full);
@@ -275,7 +282,7 @@ static void start(void)
 
 int main(void)
 {
-    static struct app a = { .name = "New Balls Please", .creator = FOUR_CC('N', 'f', 'N', 'B'), .w = W, .h = H, .own_full = true, .period = 1, .background = true, .start = start,
+    static struct app a = { .name = "New Balls Please", .creator = FOUR_CC('N', 'f', 'N', 'B'), .w = W, .h = H, .own_full = true, .fill = set_full, .period = 1, .background = true, .start = start,
                             .tick = tick, .draw = draw, .press = press, .key = key, .menus = menus, .command = command, .close = closing, .event = event };
     return app_run(&a);
 }

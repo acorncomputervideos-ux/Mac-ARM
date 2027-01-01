@@ -3,6 +3,7 @@
  * design and pictures; docs/NATIVE.md). The worlds, the flying and the
  * drawing are fly.h; this is the window, the keys and what is written on top.
  */
+#define THIS_GAME TG_PAPERWINGS
 #include "apps/common/app.h"
 #include "apps/common/nameplate.h"
 #include "apps/paperwings/fly.h"
@@ -24,7 +25,16 @@ static void say(const char *s, uint32_t c, int ticks)
     word.c = c;
     word.left = ticks;
 }
-static void keep(void) { app_save(NAME_PREFS, &prefs, sizeof prefs); }
+static int medal(int world, uint32_t t);
+static void prizes(void)               /* the trophies, by what has been done so far */
+{
+    int flown = 0, gold = 0;
+    for (int i = 0; i < FL_WORLDS; i++)
+        if (prefs.best[i])
+            flown++, gold += medal(i, prefs.best[i]) == 3;
+    trophy_if(flown > 0, 0), trophy_if(gold > 0, 1), trophy_if(flown == FL_WORLDS, 2), trophy_if(gold == FL_WORLDS, 3);
+}
+static void keep(void) { prizes(), app_save(NAME_PREFS, &prefs, sizeof prefs); }
 
 static void fl_event(int what)
 {
@@ -565,13 +575,14 @@ static void start(void)
     if (app_load(NAME_PREFS, &prefs, sizeof prefs) != (int32_t)sizeof prefs || prefs.world >= FL_WORLDS)
         memset(&prefs, 0, sizeof prefs);
     app_mute = prefs.mute;
+    prizes();
     fl_load(prefs.world);
     show_off();
 }
 
 int main(void)
 {
-    static struct app a = { .name = "Paper Wings", .creator = FOUR_CC('N', 'f', 'P', 'W'), .w = W, .h = H, .own_full = true, .period = 1, .background = true, .start = start,
+    static struct app a = { .name = "Paper Wings", .creator = FOUR_CC('N', 'f', 'P', 'W'), .w = W, .h = H, .own_full = true, .fill = set_full, .period = 1, .background = true, .start = start,
                             .tick = tick, .draw = picture, .press = press, .key = key, .menus = menus, .command = command, .close = closing, .event = event };
     return app_run(&a);
 }

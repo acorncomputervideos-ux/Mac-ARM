@@ -4,6 +4,7 @@
  * happens, game.h the way through it and how it looks; this is the window,
  * the keys, the engines and the band.
  */
+#define THIS_GAME TG_SKIRTING
 #include "apps/common/app.h"
 #include "apps/skirting/game.h"
 #include "media/inflate.c"
@@ -108,7 +109,19 @@ static bool track_load(int i)
 }
 static void play_music(int id) { wanted = id; }
 static void play_sound(int id) { app_sound(id); }
-static void keep(void) { app_save("Skirting Board Grand Prix", &prefs, sizeof prefs); }
+static void prizes(void)               /* the trophies, by what has been done so far */
+{
+    const struct race *r = &G2.r;
+    int raced = 0, gold = 0;
+    for (int i = 0; i < r->humans && i < CARS && G2.mode != M_CLOCK; i++)
+        trophy_if(r->car[i].done && !r->car[i].place, 0);
+    for (int i = 0; i < TRACKS; i++)
+        raced += prefs.race[i] != 0;
+    for (int i = 0; i < 3; i++)
+        gold += prefs.cup[i] == 1;
+    trophy_if(gold > 0, 1), trophy_if(raced == TRACKS, 2), trophy_if(gold == 3, 3);
+}
+static void keep(void) { prizes(), app_save("Skirting Board Grand Prix", &prefs, sizeof prefs); }
 
 /* ---- the small screen, on the large one ---- */
 static void show_on(uint32_t *to, int w, int h)
@@ -324,6 +337,7 @@ static void start(void)
     if (app_load("Skirting Board Grand Prix", &prefs, sizeof prefs) != (int32_t)sizeof prefs || prefs.magic != SK_MAGIC || prefs.at >= TRACKS || prefs.who[0] >= DRIVERS || prefs.who[1] >= DRIVERS || prefs.skill > 2)
         memset(&prefs, 0, sizeof prefs), prefs.magic = SK_MAGIC, prefs.who[1] = 7;
     app_mute = prefs.no_sound;
+    prizes();
     G2.seed = TickCount() * 2654435u + 7;
     uint32_t n = 0;
     const uint8_t *a = resource(FOUR_CC('N', 'f', 'S', 'a'), &n);
@@ -334,7 +348,7 @@ static void start(void)
 
 int main(void)
 {
-    static struct app a = { .name = "Skirting Board Grand Prix", .creator = FOUR_CC('N', 'f', 'S', 'B'), .w = W, .h = H, .own_full = true, .period = 1, .background = true, .start = start,
+    static struct app a = { .name = "Skirting Board Grand Prix", .creator = FOUR_CC('N', 'f', 'S', 'B'), .w = W, .h = H, .own_full = true, .fill = set_full, .period = 1, .background = true, .start = start,
                             .tick = tick, .draw = draw, .press = press, .key = key, .menus = menus, .command = command, .close = closing, .event = event };
     return app_run(&a);
 }

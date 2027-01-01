@@ -3,6 +3,7 @@
  * program (0.87; original code and artwork; docs/CHESS.md). The rules and
  * the player are in engine.h, the wood in pieces.h.
  */
+#define THIS_GAME TG_CHESS
 #include "apps/common/app.h"
 #include "apps/chess/engine.h"
 #include "apps/chess/book.h"
@@ -312,6 +313,8 @@ static void play(move_t m, bool slide)
         app_sound(prefs.players != TWO && prefs.players != ITSELF && computers(p.side ^ BLACK) ? S_LOST : S_WON);
     else
         app_sound(in_check(&p) ? S_CHECK : taken || m & MV_EP ? S_TAKE : S_KNOCK);
+    if (ended == CHECKMATE && prefs.players != TWO && prefs.players != ITSELF && !computers(p.side ^ BLACK))
+        trophy_won(0), trophy_if(prefs.level >= 3, 1), trophy_if(prefs.level >= 4, 2), trophy_if(prefs.level >= 5, 3), trophy_if(ngame <= 40, 4);
     if (ended)
         save();
 }

@@ -59,7 +59,9 @@ int proc_count(void);                    /* applications running, the Finder not
 const char *proc_name(int p);            /* NULL if no such process */
 bool proc_running(const char *path);     /* the application at `path`? */
 const char *proc_path(int p);            /* its application file; NULL: the Finder, or none */
+bool proc_opened_by(int p, const char *name);     /* by the program of that name, which still runs (2.0) */
 void proc_bring_front(int p);
+void proc_hide(int p);                   /* as with the Application menu */
 bool proc_hidden(int p);
 /* About This Computer: the memory process p (1..) was given (its heap,
  * stack and code) and how much of its heap is in use. false: no such

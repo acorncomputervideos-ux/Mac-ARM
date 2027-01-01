@@ -4,6 +4,7 @@
  * and those it brings in, what is seen view.h; this is the pointer, the
  * keys, the menus and the files.
  */
+#define THIS_GAME TG_DUNFERMLINE
 #include "apps/common/app.h"
 #include "apps/dunfermline/game.h"
 #include "apps/dunfermline/view.h"
@@ -333,6 +334,8 @@ static int32_t what_is_said(void)       /* it differs when more than the pitch m
 static void tick(void)
 {
     uint32_t now = TickCount();
+    for (int i = 0; i < MEDALS; i++)
+        trophy_if(XT.medal[i], i);
     bool match = see.screen == S_LIVE && playing && kicked && !paused && !over && !see.panel;
     if (now - stepped >= 3) {           /* twenty times a second */
         stepped = now - stepped > 9 ? now : stepped + 3;

@@ -4,6 +4,7 @@
  * sounds and music; docs/NATIVE.md). snails.h has the rules, game.h what it
  * looks like; this is the window, the keys and the band.
  */
+#define THIS_GAME TG_SLIME
 #include "apps/common/app.h"
 #include "apps/slime/game.h"
 
@@ -53,7 +54,17 @@ static void band_tick(void)
 }
 static void play_music(int id) { wanted = id; }
 static void play_sound(int id) { app_sound(id); }
-static void keep(void) { app_save("Slime and Punishment", &prefs, sizeof prefs); }
+static void prizes(void)               /* the trophies, by what has been done so far */
+{
+    trophy_if(prefs.games > 0, 0), trophy_if(prefs.games >= 10, 1), trophy_if(prefs.games >= 50, 3);
+    if (ui.screen == U_PLAY && gn.phase == T_OVER && gn.winner >= 0 && gn.t[gn.winner].kind == K_PERSON) {
+        int n = 0;
+        for (int i = gn.winner * PER; i < gn.winner * PER + PER; i++)
+            n += alive(i);
+        trophy_if(n == gn.per, 2);
+    }
+}
+static void keep(void) { prizes(), app_save("Slime and Punishment", &prefs, sizeof prefs); }
 
 /* ---- the small screen, on the large one ---- */
 static void show_on(uint32_t *to, int w, int h)
@@ -290,7 +301,7 @@ static void start(void)
 
 int main(void)
 {
-    static struct app a = { .name = "Slime and Punishment", .creator = FOUR_CC('N', 'f', 'S', 'P'), .w = W, .h = H, .own_full = true, .period = 1, .background = true, .start = start,
+    static struct app a = { .name = "Slime and Punishment", .creator = FOUR_CC('N', 'f', 'S', 'P'), .w = W, .h = H, .own_full = true, .fill = set_full, .period = 1, .background = true, .start = start,
                             .tick = tick, .draw = draw, .press = press, .key = key, .menus = menus, .command = command, .close = closing, .event = event, .wheel = wheel };
     return app_run(&a);
 }

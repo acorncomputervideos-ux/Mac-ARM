@@ -1,0 +1,12 @@
+<body><label id=l>Tick <input type=checkbox id=c></label><input type=radio name=r value=1 id=r1 checked><input type=radio name=r value=2 id=r2>
+<script>
+var c = document.getElementById("c"), r1 = document.getElementById("r1"), r2 = document.getElementById("r2"), log = s => console.log(s);
+c.onclick = e => { log("click " + c.checked); }; c.onchange = () => log("change " + c.checked); c.oninput = () => log("input");
+c.click(); c.click();
+document.getElementById("l").click(); log(c.checked);
+c.onclick = e => { log("no " + c.checked); return false; }; c.click(); log(c.checked);
+r2.onclick = () => false; r2.click(); log(r1.checked + " " + r2.checked);
+r2.onclick = null; r2.onchange = () => log("r2"); r2.click(); r2.click(); log(r1.checked + " " + r2.checked);
+c.onclick = () => log("mouse " + c.checked);
+</script>
+<!--do: click <input type=; click <label; -->

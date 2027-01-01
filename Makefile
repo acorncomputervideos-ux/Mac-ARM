@@ -226,15 +226,18 @@ $(COMMON_APPS:%=$(BUILD)/apps/%): apps/common/appres.py tools/sounds.py
 $(BUILD)/apps/Patience.elf: apps/patience/cards.h
 # built as WebBrowser (make and spaces don't mix); on the card it is "Ninefold Navigator"
 # its JavaScript is compiled apart, with the floating-point unit (docs/BROWSER.md)
-JS_SRC := $(addprefix apps/browser/,js.c js.h jscore.c jsparse.c jsrun.c jsre.c jslib.c jslib2.c jsnum.c jsnum.h)
+JS_SRC := $(addprefix apps/browser/,js.c js.h jscore.c jsparse.c jsrun.c jsre.c jslib.c jslib2.c jsnum.c jsnum.h live.c live.h dom.c)
 $(BUILD)/browser/jsprelude.h: apps/browser/jslib.js tools/jsprelude.py
 	@mkdir -p $(@D)
 	python3 tools/jsprelude.py $< $@
-$(BUILD)/browser/%.o: apps/browser/%.c $(JS_SRC) $(BUILD)/browser/jsprelude.h sdk/ninefold.h
-	$(CC) $(filter-out -mgeneral-regs-only,$(NF_CFLAGS)) -I$(BUILD)/browser -ffunction-sections -fdata-sections -c $< -o $@
-$(eval $(call nf_app,WebBrowser,apps/browser/browser.c,apps/browser/resources.py,$(BUILD)/browser/js.o $(BUILD)/browser/jsnum.o))
+$(BUILD)/browser/livelib.h: apps/browser/live.js tools/jsprelude.py
+	@mkdir -p $(@D)
+	python3 tools/jsprelude.py $< $@ livelib
+$(BUILD)/browser/%.o: apps/browser/%.c $(JS_SRC) $(BUILD)/browser/jsprelude.h $(BUILD)/browser/livelib.h sdk/ninefold.h
+	$(CC) $(filter-out -mgeneral-regs-only,$(NF_CFLAGS)) -fno-math-errno -ffp-contract=off -I$(BUILD)/browser -ffunction-sections -fdata-sections -c $< -o $@
+$(eval $(call nf_app,WebBrowser,apps/browser/browser.c,apps/browser/resources.py,$(BUILD)/browser/live.o $(BUILD)/browser/jsnum.o))
 $(BUILD)/apps/WebBrowser: $(wildcard art/browser/*)
-$(BUILD)/apps/WebBrowser.elf: apps/browser/core.c apps/browser/style.c apps/browser/cookies.c apps/browser/core.h apps/browser/fetch.h
+$(BUILD)/apps/WebBrowser.elf: apps/browser/core.c apps/browser/style.c apps/browser/cookies.c apps/browser/core.h apps/browser/fetch.h apps/browser/alive.h apps/browser/live.h
 $(eval $(call nf_app,Jukebox,apps/jukebox/jukebox.c,apps/jukebox/resources.py))
 $(BUILD)/apps/Flipside.elf: $(wildcard apps/flipside/*.h) src/kernel/macroman.c src/media/inflate.c
 $(BUILD)/apps/Magpie.elf: $(wildcard apps/magpie/*.h) src/kernel/macroman.c

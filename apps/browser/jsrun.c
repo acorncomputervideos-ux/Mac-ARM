@@ -82,8 +82,11 @@ static jsv trace(js *J, jsv head)       /* head, and where it happened */
 {
     struct build b = { .J = J };
     b_str(&b, head);
-    for (uint32_t i = J->nframes, n = 0; i && n < 8; i--, n++) {
+    for (uint32_t i = J->nframes, n = 0; i && n < 8; i--) {
         struct frame *f = &J->frames[i - 1];
+        if (str_is(J, f->code->file, "live"))
+            continue;                   /* (our own part of the page: no news to its author) */
+        n++;
         b_ascii(&b, "\n    at ");
         if (IS_STR(f->code->name) && len_of(f->code->name))
             b_str(&b, f->code->name), b_ch(&b, ' ');

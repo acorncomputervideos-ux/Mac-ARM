@@ -13,6 +13,7 @@ struct cookie {
     uint32_t used;
     bool only_host;             /* not for hosts below its domain */
     bool secure, strict;        /* strict: not when coming from another site */
+    bool unseen;                /* not for the page's scripts */
 };
 #define MAX_COOKIES 150
 static struct cookie cookies[MAX_COOKIES];
@@ -21,6 +22,7 @@ static uint32_t cookie_clock;
 static bool cookies_changed;
 enum { COOKIES_KEEP, COOKIES_UNTIL_QUIT, COOKIES_NONE };
 static int cookie_rule = COOKIES_KEEP;
+static bool for_script;         /* it is a script that sets or reads them */
 
 static bool ip_host(const char *h)
 {
@@ -158,6 +160,8 @@ static void cookie_set(const struct bw_url *u, const char *s, int n, int64_t now
             bw_copy(c.path, sizeof c.path, val, vl);
         } else if (css_is(name, nl, "secure")) {
             c.secure = true;
+        } else if (css_is(name, nl, "httponly")) {
+            c.unseen = true;
         } else if (css_is(name, nl, "samesite")) {
             c.strict = css_is(val, vl, "strict");
         } else if (css_is(name, nl, "max-age")) {
@@ -173,7 +177,7 @@ static void cookie_set(const struct bw_url *u, const char *s, int n, int64_t now
             gone = c.until && c.until <= now;
         }
     }
-    if (c.secure && !https)
+    if ((c.secure && !https) || (for_script && c.unseen))
         return;
     if (bw_starts(c.name, strlen(c.name), "__secure-") && !c.secure)
         return;
@@ -199,7 +203,7 @@ static void cookie_set(const struct bw_url *u, const char *s, int n, int64_t now
     for (int i = 0; i < ncookies && at < 0; i++)
         if (!strcmp(cookies[i].name, c.name) && bw_eq(cookies[i].domain, c.domain) && !strcmp(cookies[i].path, c.path))
             at = i;
-    if (at >= 0 && cookies[at].secure && !https)
+    if (at >= 0 && ((cookies[at].secure && !https) || (for_script && cookies[at].unseen)))
         return;                                 /* someone in between may not change it */
     if (gone) {
         if (at >= 0)
@@ -240,7 +244,7 @@ static int cookies_for(const struct bw_url *u, bool cross, int64_t now, char *ou
     for (int len = (int)sizeof cookies[0].path; len > 0; len--)         /* the longest paths first */
         for (int i = 0; i < ncookies; i++) {
             struct cookie *c = &cookies[i];
-            if ((int)strlen(c->path) != len || (c->secure && !https) || (c->strict && cross) || !in_path(u->path, c->path) ||
+            if ((int)strlen(c->path) != len || (c->secure && !https) || (c->strict && cross) || (for_script && c->unseen) || !in_path(u->path, c->path) ||
                 !(c->only_host ? bw_eq(u->host, c->domain) : in_domain(u->host, c->domain)))
                 continue;
             int k = (int)(strlen(c->name) + strlen(c->value)) + 3;

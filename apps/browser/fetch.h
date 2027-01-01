@@ -13,7 +13,7 @@
 enum { F_IDLE, F_LOOK, F_JOIN, F_SEND, F_HEAD, F_BODY, F_DONE, F_FAILED };
 #define F_BUSY(f) ((f)->state >= F_LOOK && (f)->state <= F_BODY)
 #define FETCH_HEAD_MAX 24576
-#define FETCH_POST_MAX 4096
+#define FETCH_POST_MAX 32768
 #define FETCH_COOKIES 6000
 
 static int64_t fetch_now(void);         /* seconds since 1970, from the includer */
@@ -36,12 +36,15 @@ struct fetch {
     const char *accept;
     const char *post_type;              /* NULL: a form's */
     const char *extra;                  /* more lines for the head, each with its CR LF, or NULL */
-    int conn, redirects, req_n, req_sent, head_n;
+    const char *method;                 /* NULL: GET, or POST. Else its own, and `extra` says what its body is */
+    const char *body;                   /* what goes with it, if not `post`: it stays there till the end */
+    int body_n;
+    int conn, redirects, req_n, req_sent, body_sent, head_n;
     bool tls, is_post;
     uint32_t ip, since;
     struct bw_chunks chunks;
     char post[FETCH_POST_MAX];
-    char req[BW_URL_MAX + FETCH_POST_MAX + FETCH_COOKIES + 700];
+    char req[BW_URL_MAX + FETCH_COOKIES + 9000];
     char head[FETCH_HEAD_MAX];
 };
 
@@ -101,7 +104,7 @@ static void fetch_keep_cookies(struct fetch *f, int head_len)
 static void fetch_ask(struct fetch *f)
 {
     f->conn = -1;
-    f->head_n = f->req_sent = 0;
+    f->head_n = f->req_sent = f->body_sent = 0;
     f->got = 0;
     f->cut = false;
     memset(&f->chunks, 0, sizeof f->chunks);
@@ -117,21 +120,25 @@ static void fetch_ask(struct fetch *f)
         ksnprintf(host, sizeof host, "%s:%d", f->u.host, f->u.port);
     else
         ksnprintf(host, sizeof host, "%s", f->u.host);
-    if (f->is_post)
-        ksnprintf(len, sizeof len, "%d", (int)strlen(f->post));
+    const char *own = f->method;
+    bool form = f->is_post && !own, has_body = f->is_post || (own && (f->body_n || bw_eq(own, "POST") || bw_eq(own, "PUT") || bw_eq(own, "PATCH")));
+    if (f->is_post && !f->body)
+        f->body = f->post, f->body_n = (int)strlen(f->post);
+    if (has_body)
+        ksnprintf(len, sizeof len, "Content-Length: %d\r\n", f->body_n);
     static char mine[FETCH_COOKIES];
     bool cross = f->from[0] && !same_site(f->u.host, f->from);
     mine[0] = 0;
-    if (fetch_cookies(f) && !(cross && f->is_post))     /* (no site sends another's forms in someone's name) */
+    if (fetch_cookies(f) && !(cross && has_body))     /* (no site sends another's forms in someone's name) */
         cookies_for(&f->u, cross, fetch_now(), mine, sizeof mine);
     f->req_n = ksnprintf(f->req, sizeof f->req,
-                         "%s %s HTTP/1.1\r\nHost: %s\r\nUser-Agent: " BROWSER_AGENT "\r\n"
-                         "Accept: %s\r\nAccept-Encoding: identity\r\nConnection: close\r\n%s%s%s%s%s%s%s%s%s%s\r\n%s",
-                         f->is_post ? "POST" : "GET", f->u.path, host, f->accept, f->extra ? f->extra : "",
-                         f->is_post ? "Content-Type: " : "", f->is_post ? f->post_type ? f->post_type : "application/x-www-form-urlencoded" : "",
-                         f->is_post ? "\r\nContent-Length: " : "", len,
-                         f->is_post ? "\r\n" : "", mine[0] ? "Cookie: " : "", mine, mine[0] ? "\r\n" : "",
-                         f->fresh ? "Cache-Control: no-cache\r\n" : "", f->is_post ? f->post : "");
+                         "%s %s HTTP/1.1\r\nHost: %s\r\nUser-Agent: " BROWSER_AGENT "\r\n%s%s%s"
+                         "Accept-Encoding: identity\r\nConnection: close\r\n%s%s%s%s%s%s%s%s%s\r\n",
+                         own ? own : f->is_post ? "POST" : "GET", f->u.path, host, f->accept ? "Accept: " : "", f->accept ? f->accept : "", f->accept ? "\r\n" : "",
+                         f->extra ? f->extra : "", form ? "Content-Type: " : "", form ? f->post_type ? f->post_type : "application/x-www-form-urlencoded" : "",
+                         form ? "\r\n" : "", len, mine[0] ? "Cookie: " : "", mine, mine[0] ? "\r\n" : "", f->fresh ? "Cache-Control: no-cache\r\n" : "");
+    if (!has_body)
+        f->body_n = 0;
     if (f->req_n >= (int)sizeof f->req) {
         fetch_fail(f, "That address is too long", "The browser can't send it whole.");
         return;
@@ -154,7 +161,8 @@ static void fetch_ready(struct fetch *f, const char *url, const char *post, cons
     fetch_stop(f);
     ksnprintf(f->url, sizeof f->url, "%s", url);
     f->accept = accept;
-    f->post_type = f->extra = NULL;
+    f->post_type = f->extra = f->method = f->body = NULL;
+    f->body_n = 0;
     f->part = f->fresh = false;
     f->from[0] = 0;
     f->redirects = 0;
@@ -196,8 +204,11 @@ static bool fetch_headed(struct fetch *f, int head_len)
         static char next[BW_URL_MAX];
         bw_url_resolve(f->url, f->h.location, next, sizeof next);
         ksnprintf(f->url, sizeof f->url, "%s", next);
-        if (f->h.status != 307 && f->h.status != 308)
+        if (f->h.status != 307 && f->h.status != 308 && (!f->method || f->h.status == 303 || bw_eq(f->method, "POST"))) {
             f->is_post = false;
+            f->method = f->body = NULL;
+            f->body_n = 0;
+        }
         fetch_ask(f);
         return false;
     }
@@ -266,9 +277,11 @@ static void fetch_step(struct fetch *f)
         f->since = now;
     }
     if (f->state == F_SEND) {
-        while (f->req_sent < f->req_n) {
-            const char *p = f->req + f->req_sent;
-            int k = f->tls ? NetTLSSend(f->conn, p, f->req_n - f->req_sent) : NetTCPSend(f->conn, p, f->req_n - f->req_sent);
+        while (f->req_sent < f->req_n || f->body_sent < f->body_n) {
+            bool first = f->req_sent < f->req_n;
+            const char *p = first ? f->req + f->req_sent : f->body + f->body_sent;
+            int left = first ? f->req_n - f->req_sent : f->body_n - f->body_sent;
+            int k = f->tls ? NetTLSSend(f->conn, p, left) : NetTCPSend(f->conn, p, left);
             if (k == E_AGAIN || k == 0) {
                 if (fetch_waited(f, now) > 30 * 60)
                     fetch_fail(f, "The connection failed", "The request couldn't be sent.");
@@ -278,7 +291,7 @@ static void fetch_step(struct fetch *f)
                 fetch_fail(f, "The connection failed", "The request couldn't be sent.");
                 return;
             }
-            f->req_sent += k;
+            *(first ? &f->req_sent : &f->body_sent) += k;
             f->since = now;
         }
         f->state = F_HEAD;

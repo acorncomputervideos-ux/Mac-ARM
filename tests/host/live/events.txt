@@ -15,9 +15,6 @@ load complete
 error Uncaught Error: oh dear
 Uncaught Error: oh dear
     at (page:18)
-    at safe (live:16)
-    at run (live:969)
-    at (live:982)
 window down 1 b
 doc down 1 b
 div down 1 b

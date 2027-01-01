@@ -914,7 +914,7 @@ struct el {
     int kids;                   /* elements in it so far */
     struct who prev;            /* the last of them (tag 0: none) */
     int pill, line, pill_x, tail;       /* words with a background: their first run and its line, -1: none; space after it */
-    uint32_t pill_rgb;
+    uint32_t pill_rgb, at;      /* ... where it is in the HTML */
     int32_t pill_edge;
     int pill_up;
 };
@@ -1676,6 +1676,7 @@ static bool el_push(struct lay *l, const struct who *w, const char *name)
     e->kids = 0;
     e->prev.tag = 0;
     e->pill = -1;
+    e->at = l->here;
     e->tail = 0;
     return true;
 }
@@ -1705,6 +1706,7 @@ static void end_pill(struct lay *l, struct el *e)
         struct bw_run *r = &d->runs[at];
         memset(r, 0, sizeof *r);
         r->kind = j ? BW_FILL : BW_FRAME;
+        r->at = e->at;
         r->rgb = j ? e->pill_rgb : (uint32_t)e->pill_edge;
         r->link = r->input = r->image = -1;
         r->x = e->pill_x;
@@ -4410,6 +4412,11 @@ int bw_hit(const struct bw_doc *d, int32_t x, int32_t y)
             continue;
         run_box(d, r, &top, &bottom);
         if (y >= top && y < bottom)
+            return i;
+    }
+    for (int i = 0; i < d->nruns; i++) {        /* boxes to tick are small: near is good enough */
+        const struct bw_run *r = &d->runs[i];
+        if (r->kind == BW_CHECK && x >= r->x - 5 && x < r->x + r->w + 5 && y >= r->y - 5 && y < r->y + r->h + 5)
             return i;
     }
     return -1;

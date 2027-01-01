@@ -71,6 +71,7 @@ void live_scrolled(struct live *L);
 void live_sized(struct live *L);
 void live_hash(struct live *L, const char *url);        /* the address changed, the page didn't */
 void live_moved(struct live *L, const char *url, int state);    /* back or forward within it */
-int32_t live_at(struct live *L, int32_t at);            /* the same place after live_html: give the one from before */
+int32_t live_focused(struct live *L);                   /* the place of what has the focus, as of live_html; -1: nothing */
+void live_on(void (*f)(void *), void *arg, void *top);  /* f(arg) on another stack, which ends at top (16-byte aligned) */
 /* What `ask` was for has come, or won't (status 0). head: lines. */
 void live_reply(struct live *L, int id, int status, const char *url, const char *head, int head_n, const char *body, size_t n);

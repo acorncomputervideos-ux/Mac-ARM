@@ -6,8 +6,8 @@
  * HTTP with the network calls (fetch.h; docs/NETWORK.md), reads their
  * HTML and style sheets with its own core (core.c, style.c) and draws them
  * with QuickDraw in Ninefold's fonts. The page is painted off the screen
- * and copied to the window whole. Scripts
- * are left out. https:// goes through Ninefold's own TLS (docs/TLS.md).
+ * and copied to the window whole. Scripts run in an engine of its own
+ * (live.c, alive.h). https:// goes through Ninefold's own TLS (docs/TLS.md).
  * Its start page is a 'TEXT' resource; the bookmarks, the pages read
  * before and the cookies are files in ninefold/Preferences.
  */
@@ -66,7 +66,7 @@ static struct bw_doc doc;
 static char pool[1 << 20];
 static struct bw_run runs[32000];
 #define BODY_MAX (2 << 20)
-static char body[BODY_MAX + 1];         /* the page's bytes (for laying out again) */
+static char *body;                      /* the page's bytes (for laying out again) */
 static size_t body_n;
 static bool body_plain;
 static enum bw_charset body_cs;
@@ -92,7 +92,8 @@ static bool said;                       /* what was said matters more, until the
 #define HIST 32
 #define MAX_TABS 8
 static struct tab {
-    struct { char url[BW_URL_MAX]; int32_t scroll; } h[HIST];
+    struct { char url[BW_URL_MAX]; int32_t scroll, life; } h[HIST];      /* life: the live page it is a place of */
+    int32_t id;
     int hn, hpos;
     /* for those not in front: the page */
     char url[BW_URL_MAX], title[80];
@@ -109,7 +110,7 @@ static struct tab {
     bool push, fresh, tried;
     int32_t want_scroll;
 } tabs[MAX_TABS] = { { .hpos = -1 } };
-static int ntabs = 1, cur;
+static int ntabs = 1, cur, tab_ids;
 #define hist (tabs[cur].h)
 #define hist_n (tabs[cur].hn)
 #define hist_pos (tabs[cur].hpos)
@@ -124,7 +125,7 @@ static int32_t file_dir;
 /* loading */
 static struct fetch page_f;
 static struct { int tab; bool push, source, google; int32_t want_scroll; } ld;   /* want_scroll: from the history; -1: the top or the fragment */
-static char recv_buf[BODY_MAX + 1];
+static char *recv_buf;                  /* the page on its way */
 static size_t recv_n;
 static bool loading(void) { return F_BUSY(&page_f); }
 static bool here(void) { return loading() && ld.tab == cur; }  /* the page in front */
@@ -938,6 +939,8 @@ static void set_status(const char *fmt, ...)
     }
 }
 
+static bool live_scrolled_by;           /* the page's scripts are to hear of it */
+
 /* ---- scrolling ---- */
 static int32_t max_scroll(void)
 {
@@ -962,6 +965,7 @@ static void scroll_to(int32_t y)
     if (y == scroll)
         return;
     scroll = y;
+    live_scrolled_by = true;
     sync_bar();
     redraw_page();
 }
@@ -1259,6 +1263,8 @@ static void list_sheets(void)
 }
 
 /* ---- the page ---- */
+#include "alive.h"
+
 static int print_width;                 /* not 0: laid out for paper, this wide */
 static void lay_out(void)
 {
@@ -1281,8 +1287,11 @@ static void lay_out(void)
     doc.no_sheets = !use_sheets;
     doc.visited = link_visited;
     doc.zoom = zoom;
-    bw_layout(&doc, body, body_n, body_cs, body_plain, print_width ? print_width : c.right - c.left);
-    if (doc.ninputs == nkeep)
+    size_t n;
+    enum bw_charset cs;
+    const char *html = live_source(&n, &cs);
+    bw_layout(&doc, html, n, cs, body_plain, print_width ? print_width : c.right - c.left);
+    if (doc.ninputs == nkeep && (!alive || !live_begun))        /* (a live page's tree has them) */
         for (int i = 0; i < nkeep; i++)
             if (doc.inputs[i].type == keep[i].type && doc.inputs[i].noptions == keep[i].noptions) {
                 memcpy(doc.inputs[i].value, keep[i].value, sizeof keep[i].value);
@@ -1300,8 +1309,9 @@ static void lay_out(void)
  * have come: what was at the top of the window stays there. */
 static void lay_out_again(void)
 {
-    static char words[400];
-    int len = -1, nth = 0;
+    static char words[400], chosen[2][2000];
+    int len = -1, nth = 0, sel = has_sel ? bw_copy_text(&doc, sel_a, sel_b, chosen[0], sizeof chosen[0]) : 0;
+    struct bw_place a = sel_a, b = sel_b;
     int32_t dy = 0;
     if (scroll > 0)
         for (int i = 0; i < doc.nruns && len < 0; i++) {
@@ -1324,6 +1334,8 @@ static void lay_out_again(void)
     }
     scroll = MAX(MIN(scroll, max_scroll()), 0);
     sync_bar();
+    if (sel && a.run < doc.nruns && b.run <= doc.nruns && bw_copy_text(&doc, a, b, chosen[1], sizeof chosen[1]) == sel && !memcmp(chosen[0], chosen[1], (size_t)sel))
+        sel_a = a, sel_b = b, has_sel = true;   /* what was selected is there still */
 }
 
 static void set_title(void)
@@ -1380,12 +1392,13 @@ static void push_hist(struct tab *t, const char *url, bool push, int32_t was)
         t->hn = t->hpos + 1;
     }
     if (t->hpos >= 0 && url[0])
-        ksnprintf(t->h[t->hpos].url, sizeof t->h[0].url, "%s", url);
+        ksnprintf(t->h[t->hpos].url, sizeof t->h[0].url, "%s", url), t->h[t->hpos].life = 0;
 }
 
 /* The page in body[] is ready: lay it out and show it. */
 static void page_ready(const char *url, bool push, int32_t want_scroll)
 {
+    live_end();
     stop_pics();
     page_no++;
     pics_new = sheets_new = false;
@@ -1399,9 +1412,16 @@ static void page_ready(const char *url, bool push, int32_t want_scroll)
     field = -1;
     hover = -1;
     doc.ninputs = nrestore;
+    bool typed = nrestore > 0;
     nrestore = 0;
+    live_begin(page_url);
     lay_out();
+    for (int i = 0; i < doc.ninputs && typed && alive; i++)
+        if (doc.inputs[i].type != BW_IN_HIDDEN && doc.inputs[i].type != BW_IN_SUBMIT)
+            live_send_field(i);
     push_hist(&tabs[cur], page_url, push, scroll);
+    if (alive)
+        hist[hist_pos].life = live_no;
     scroll = 0;
     struct bw_url u;
     if (want_scroll >= 0)
@@ -1874,17 +1894,22 @@ static void picture_page(const char *url, bool push)
 
 /* A page that sends its reader on to another (<meta http-equiv=refresh>),
  * at once or nearly. Not round and round, and not from the Web to a file. */
-static void send_on(void)
+static bool too_many_turns(void)
 {
     static uint32_t began;
     static int times;
+    if (TickCount() - began > 30 * 60)
+        began = TickCount(), times = 0;
+    return ++times > 5;
+}
+
+static void send_on(void)
+{
     static char to[BW_URL_MAX];
     resolve(doc.next, to, sizeof to);
     if (doc.next_wait > 5 || !strcmp(to, page_url) || !bw_starts(to, strlen(to), "http"))
         return;
-    if (TickCount() - began > 30 * 60)
-        began = TickCount(), times = 0;
-    if (++times > 5)
+    if (too_many_turns())
         return;
     page_host(page_url, go_from, sizeof go_from);
     go(to, false, NULL, -1);
@@ -2084,6 +2109,8 @@ static void load_prefs(void)
                 new_tabs = MIN((int)number(s + 7), NEW_BLANK);
             else if (bw_starts(s, k, "cookies "))
                 cookie_rule = MIN((int)number(s + 8), COOKIES_NONE);
+            else if (bw_starts(s, k, "scripts "))
+                use_scripts = s[8] != '0';
             else if (bw_starts(s, k, "past "))
                 keep_past = s[5] != '0';
             else if (bw_starts(s, k, "home ") && s[5])
@@ -2099,8 +2126,8 @@ static void load_prefs(void)
 
 static void save_prefs(void)
 {
-    int n = ksnprintf(prefs, sizeof prefs, "pictures %d\rsheets %d\rtext %d\rsearch %d\rgoogle %d\rnewtab %d\rcookies %d\rpast %d\rhome %s\r",
-                      show_pics, use_sheets, zoom - LEAST_ZOOM, engine, for_google, new_tabs, cookie_rule, keep_past, home);
+    int n = ksnprintf(prefs, sizeof prefs, "pictures %d\rsheets %d\rtext %d\rsearch %d\rgoogle %d\rnewtab %d\rcookies %d\rscripts %d\rpast %d\rhome %s\r",
+                      show_pics, use_sheets, zoom - LEAST_ZOOM, engine, for_google, new_tabs, cookie_rule, use_scripts, keep_past, home);
     for (int i = 0; i < nmarks; i++)
         n += ksnprintf(prefs + n, sizeof prefs - (size_t)n, "%s\t%s\r", marks[i].title, marks[i].url);
     if (!write_prefs("", n))
@@ -2123,6 +2150,7 @@ static void load_cookies(void)
             c->only_host = c->only_host || *f == 'h';
             c->secure = c->secure || *f == 's';
             c->strict = c->strict || *f == 'c';
+            c->unseen = c->unseen || *f == 'o';
         }
         c->until = number(q[3]);
         bw_copy(c->name, sizeof c->name, q[4], -1);
@@ -2130,6 +2158,21 @@ static void load_cookies(void)
         c->used = ++cookie_clock;
         ncookies++;
     }
+}
+
+static void load_shelves(void)
+{
+    char *at = prefs, *q[2];
+    if (read_prefs(" Storage") <= 0)
+        return;
+    for (int n; (n = next_line(&at, q, 2)) > 0;)
+        if (n == 2 && strlen(q[0]) < 200 && !shelf_find(q[0], 0, false))
+            shelf_put(q[0], 0, q[1], (int32_t)strlen(q[1]));
+    for (int i = 0; i < (int)ARRAY_SIZE(shelves); i++)          /* (the first was the last used) */
+        if (shelves[i].text)
+            shelves[i].used = (uint32_t)(ARRAY_SIZE(shelves) - (size_t)i);
+    shelf_clock = ARRAY_SIZE(shelves);
+    shelves_changed = false;
 }
 
 /* Pages read and cookies, when they have changed: now and then, and at the end. */
@@ -2151,11 +2194,30 @@ static void save_past(bool now)
         for (int i = 0; i < ncookies; i++) {
             const struct cookie *c = &cookies[i];
             if (c->until && cookie_rule == COOKIES_KEEP)
-                n += ksnprintf(prefs + n, sizeof prefs - (size_t)n, "%s\t%s\t%s%s%s-\t%u\t%s\t%s\r", c->domain, c->path, c->only_host ? "h" : "", c->secure ? "s" : "",
-                               c->strict ? "c" : "", (unsigned)MIN(c->until, 0xffffffffLL), c->name, c->value);
+                n += ksnprintf(prefs + n, sizeof prefs - (size_t)n, "%s\t%s\t%s%s%s%s-\t%u\t%s\t%s\r", c->domain, c->path, c->only_host ? "h" : "", c->secure ? "s" : "",
+                               c->strict ? "c" : "", c->unseen ? "o" : "", (unsigned)MIN(c->until, 0xffffffffLL), c->name, c->value);
         }
         write_prefs(" Cookies", n);
         cookies_changed = false;
+    }
+    if (shelves_changed) {                      /* what sites keep here, the last used first */
+        int n = 0;
+        uint32_t under = 0xffffffffu;
+        for (;;) {
+            struct shelf *best = NULL;
+            for (int i = 0; i < (int)ARRAY_SIZE(shelves); i++)
+                if (shelves[i].text && !shelves[i].tab && shelves[i].used < under && (!best || shelves[i].used > best->used))
+                    best = &shelves[i];
+            if (!best || cookie_rule != COOKIES_KEEP || n + best->n + 210 > (int)sizeof prefs)
+                break;
+            under = best->used;
+            n += ksnprintf(prefs + n, sizeof prefs - (size_t)n, "%s\t", best->origin);
+            memcpy(prefs + n, Gn(best->text, (uint32_t)best->n), (size_t)best->n);
+            n += best->n;
+            prefs[n++] = '\r';
+        }
+        write_prefs(" Storage", n);
+        shelves_changed = false;
     }
 }
 
@@ -2484,6 +2546,23 @@ static bool file_spec(const char *p, FSSpec *spec)
     return n && file_dir && FSMakeFSSpec(file_vref, file_dir, name, spec) == noErr;
 }
 
+/* A file beside the page. */
+static bool load_file(const char *path, int32_t most, Ptr *buf, int32_t *n)
+{
+    FSSpec spec;
+    int16_t ref;
+    int32_t len = 0;
+    if (!file_spec(path, &spec) || FSpOpenDF(&spec, fsRdPerm, &ref))
+        return false;
+    GetEOF(ref, &len);
+    if (len <= most && (*buf = NewPtr(MAX(len, 1)))) {
+        FSRead(ref, &len, Gn(*buf, (uint32_t)MAX(len, 1)));
+        *n = MAX(len, 0);
+    }
+    FSClose(ref);
+    return *buf != 0;
+}
+
 static void open_file_url(const struct bw_url *u, const char *url, bool push)
 {
     FSSpec spec;
@@ -2496,6 +2575,8 @@ static void open_file_url(const struct bw_url *u, const char *url, bool push)
 static void go(const char *typed, bool push, const char *post, int32_t want_scroll)
 {
     char from[sizeof go_from];
+    const char *type = go_type;
+    go_type = NULL;
     bool fresh = go_fresh, source = bw_starts(typed, strlen(typed), SOURCE);
     ksnprintf(from, sizeof from, "%s", go_from);
     go_from[0] = 0;
@@ -2586,6 +2667,11 @@ static void go(const char *typed, bool push, const char *post, int32_t want_scro
     page_f.headed = page_headed;
     page_f.take = page_take;
     fetch_ready(&page_f, url, post, PAGE_TYPES);
+    if (post && type) {
+        static char kind[160];
+        ksnprintf(kind, sizeof kind, "%s", type);
+        page_f.post_type = kind;
+    }
     ksnprintf(page_f.from, sizeof page_f.from, "%s", from);
     page_f.fresh = fresh;
     fetch_ask(&page_f);
@@ -2644,7 +2730,7 @@ static void submit(int form, int pressed)
 
 static void back(void)
 {
-    if (!can_back())
+    if (!can_back() || live_travel(hist_pos - 1))
         return;
     hist[hist_pos].scroll = scroll;
     hist_pos--;
@@ -2653,7 +2739,7 @@ static void back(void)
 
 static void forward(void)
 {
-    if (!can_forward())
+    if (!can_forward() || live_travel(hist_pos + 1))
         return;
     hist[hist_pos].scroll = scroll;
     hist_pos++;
@@ -2860,6 +2946,7 @@ static Ptr keep_copy(const void *d, size_t n)
 static void tab_leave(void)
 {
     struct tab *t = &tabs[cur];
+    live_end();                                 /* (its scripts begin again when it comes back) */
     stop_pics();
     tab_empty(t);
     ksnprintf(t->url, sizeof t->url, "%s", page_url);
@@ -2946,6 +3033,7 @@ static int tab_add(void)
     struct tab *t = &tabs[ntabs++];
     memset(t, 0, sizeof *t);
     t->hpos = -1;
+    t->id = ++tab_ids;
     if (ntabs == 2) {                           /* the strip of tabs appears */
         place_bar();
         lay_out_again();
@@ -3014,6 +3102,7 @@ static void tab_close(int k)
     bool front = k == cur;
     if (front)
         stop_pics();
+    shelves_forget(tabs[k].id + 1);
     tab_empty(&tabs[k]);
     memmove(&tabs[k], &tabs[k + 1], sizeof tabs[0] * (size_t)(ntabs - k - 1));
     ntabs--;
@@ -3158,7 +3247,7 @@ static void set_home(void)
 
 /* ---- Preferences ---- */
 enum { DLOG_PREFS = 129, P_OK = 1, P_CANCEL, P_HOME, P_THIS, P_START, P_TAB, P_ENGINE, P_GOOGLE, P_TEXT, P_PICS, P_SHEETS, P_COOKIES,
-       P_PAST, P_FORGET_PAST, P_FORGET_COOKIES };
+       P_PAST, P_FORGET_PAST, P_FORGET_COOKIES, P_SCRIPTS };
 
 static ControlHandle pref(DialogPtr d, int item)
 {
@@ -3182,21 +3271,22 @@ static void preferences(void)
     SetControlValue(pref(d, P_TEXT), (int16_t)(zoom - LEAST_ZOOM + 1));
     SetControlValue(pref(d, P_PICS), show_pics);
     SetControlValue(pref(d, P_SHEETS), use_sheets);
+    SetControlValue(pref(d, P_SCRIPTS), use_scripts);
     SetControlValue(pref(d, P_COOKIES), (int16_t)(cookie_rule + 1));
     SetControlValue(pref(d, P_PAST), keep_past);
     HiliteControl(pref(d, P_THIS), page_url[0] && strlen(page_url) < 255 ? 0 : 255);
     HiliteControl(pref(d, P_FORGET_PAST), npast ? 0 : 255);
-    HiliteControl(pref(d, P_FORGET_COOKIES), ncookies ? 0 : 255);
+    HiliteControl(pref(d, P_FORGET_COOKIES), ncookies || shelf_clock ? 0 : 255);
     SetDialogDefaultItem(d, P_OK);
     SetDialogCancelItem(d, P_CANCEL);
     SelectDialogItemText(d, P_HOME, 0, 32767);
     ShowWindow(d);
-    bool no_past = false, no_cookies = false;
+    bool no_past = false, no_cookies = false, scripts = use_scripts;
     int16_t item;
     do {
         ModalDialog(NULL, &item);
         switch (item) {
-        case P_GOOGLE: case P_PICS: case P_SHEETS: case P_PAST:
+        case P_GOOGLE: case P_PICS: case P_SHEETS: case P_PAST: case P_SCRIPTS:
             SetControlValue(pref(d, item), !GetControlValue(pref(d, item)));
             break;
         case P_THIS: case P_START:
@@ -3236,23 +3326,33 @@ static void preferences(void)
         zoom = GetControlValue(pref(d, P_TEXT)) - 1 + LEAST_ZOOM;
         show_pics = GetControlValue(pref(d, P_PICS));
         use_sheets = GetControlValue(pref(d, P_SHEETS));
+        scripts = GetControlValue(pref(d, P_SCRIPTS));
         cookie_rule = GetControlValue(pref(d, P_COOKIES)) - 1;
         keep_past = GetControlValue(pref(d, P_PAST));
         if (no_past)
             npast = 0, past_changed = true;
         if (no_cookies || cookie_rule == COOKIES_NONE)
-            ncookies = 0;
+            ncookies = 0, shelves_forget(0);
         cookies_changed = true;                 /* (what is kept on the card may be less now) */
     }
     DisposeDialog(d);
     SetPort(win);
     if (item != P_OK)
         return;
+    if (scripts != use_scripts && (!strcmp(page_url, HOME_URL) || !strcmp(page_url, PAST_URL)))
+        use_scripts = scripts;
     save_past(true);
     stop_pics();
     if (!strcmp(page_url, HOME_URL) || !strcmp(page_url, PAST_URL)) {     /* pages that show some of it */
         save_prefs();
         go(page_url, false, NULL, scroll);
+    } else if (scripts != use_scripts) {        /* the page as it was sent, with its scripts or without */
+        use_scripts = scripts;
+        save_prefs();
+        static char url[BW_URL_MAX];
+        ksnprintf(url, sizeof url, "%s", page_url);
+        if (!bw_starts(url, strlen(url), SOURCE))
+            page_ready(url, false, scroll);
     } else {
         look_again();
     }
@@ -3350,6 +3450,16 @@ static void show_typing(void)
 
 static bool edit_text(char *s, int cap, char ch, bool *all);
 
+/* The scripts hear of what was typed. */
+static void field_typed(void)
+{
+    if (!alive || addr_focus || finding)
+        return;
+    live_acted = true;
+    live_send_field(field);
+    live_after(true);
+}
+
 static void edit_command(int item)
 {
     static char text[32768];
@@ -3376,6 +3486,7 @@ static void edit_command(int item)
     if ((item == I_CUT || item == I_CLEAR) && t && !(secret && item == I_CUT)) {
         t[0] = 0;
         show_typing();
+        field_typed();
     }
     if (item == I_PASTE && t) {
         uint32_t off;
@@ -3390,6 +3501,7 @@ static void edit_command(int item)
         if (h)
             DisposeHandle(h);
         show_typing();
+        field_typed();
     }
 }
 
@@ -3571,6 +3683,9 @@ static void follow(const char *href)
 {
     static char url[BW_URL_MAX];
     int n = 0;
+    resolve(href, url, sizeof url);
+    if (live_jump(url))
+        return;
     if (href[0] == '#') {                       /* on this page */
         int32_t y = bw_anchor_y(&doc, href + 1);
         if (y >= 0)
@@ -3583,7 +3698,7 @@ static void follow(const char *href)
             if (what[0] == 'p')
                 npast = 0, past_changed = true;
             else
-                ncookies = 0, cookies_changed = true;
+                ncookies = 0, cookies_changed = true, shelves_forget(0);
             save_past(true);
             show_past(PAST_URL, false);
             return;
@@ -3750,17 +3865,110 @@ static bool drag_select(Point p, bool wait)
 
 static bool in_word(char c) { return bw_alpha(c) || bw_digit(c) || c == '\'' || (uint8_t)c == 0xd5 || ((uint8_t)c >= 0x80 && (uint8_t)c < 0xa0); }
 
+static void select_word(Point p)
+{
+    struct bw_place a = mouse_place(p), b = a;
+    const char *t = doc.pool + doc.runs[a.run].text;
+    while (a.off > 0 && in_word(t[a.off - 1]))
+        a.off--;
+    while (b.off < doc.runs[b.run].len && in_word(t[b.off]))
+        b.off++;
+    select_range(a, b);
+    redraw_page();
+}
+
+/* The same on a live page: its scripts hear of it first, and may see to it. */
+static void live_click(Point p, int hit, int16_t mods, bool twice)
+{
+    const struct bw_run *r = hit >= 0 ? &doc.runs[hit] : NULL;
+    int32_t at = live_spot(p, hit), life = live_no;
+    int k = r ? r->input : -1, type = k >= 0 ? doc.inputs[k].type : -1;
+    bool words = r && r->kind == BW_TEXT && r->link < 0, redo = addr_focus || field >= 0 || has_sel;
+    static char href[BW_URL_MAX], url[BW_URL_MAX];
+    href[0] = 0;
+    if (r && r->link >= 0)
+        ksnprintf(href, sizeof href, "%s", doc.pool + doc.links[r->link]);
+    live_acted = true;
+    live_hold = true;                           /* the page keeps still until this is over */
+    bool no = live_point("mousedown", at, p, mods);
+    addr_focus = false;
+    has_sel = false;
+    if (!no)
+        live_to_field(type == BW_IN_TEXT || type == BW_IN_PASSWORD ? k : -1);
+    if (field >= 0)
+        finding = false;
+    SetPort(win);
+    if (redo || field >= 0) {
+        draw_toolbar();
+        redraw_page();
+        draw_status();
+    }
+    if (type == BW_IN_SELECT) {
+        int was = doc.inputs[k].chosen;
+        if (!no) {
+            pop_menu(r, &doc.inputs[k]);
+            SetPort(win);
+            redraw_page();
+            if (doc.inputs[k].chosen != was) {
+                live_send_field(k);
+                lc.at = at;
+                live_do(OP_SETTLED);
+            }
+        }
+        live_hold = false;
+        live_after(true);
+        return;
+    }
+    bool dragged = !no && k < 0 && drag_select(p, true);
+    Point q = p;
+    while (StillDown())
+        ;
+    GetMouse(&q);
+    Rect c = content_rect();
+    bool same = !dragged && PtInRect(q, &c) && (live_spot(q, bw_hit(&doc, q.h - c.left, q.v - c.top + scroll)) == at || (ABS(q.h - p.h) < 5 && ABS(q.v - p.v) < 5));
+    live_point("mouseup", at, q, mods);
+    bool done = !same || live_point("click", at, q, mods);
+    if (same && twice) {
+        live_point("dblclick", at, q, mods);
+        if (!done && words)
+            select_word(p);
+    }
+    if (!done && type == BW_IN_SUBMIT) {
+        lc.at = at;
+        lc.on = true;
+        live_do(OP_SUBMIT);
+    }
+    live_hold = false;
+    if (!done && href[0]) {
+        if (live_way.post)
+            DisposePtr(live_way.post);
+        live_way.post = 0;
+        live_way.on = false;                    /* (the link has the last word) */
+        resolve(href, url, sizeof url);
+        if (mods & cmdKey)
+            tab_open(url);
+        else
+            follow(href);
+    }
+    if (life == live_no)
+        live_after(true);
+}
+
 static void click_page(Point p, int16_t mods)
 {
     static uint32_t last_when;
     static Point last_at;
     Rect c = content_rect();
     int hit = bw_hit(&doc, p.h - c.left, p.v - c.top + scroll);
-    bool twice = TickCount() - last_when < GetDblTime() && ABS(p.h - last_at.h) < 4 && ABS(p.v - last_at.v) < 4;
+    bool twice = TickCount() - last_when < (uint32_t)GetDblTime() && ABS(p.h - last_at.h) < 4 && ABS(p.v - last_at.v) < 4;
     last_when = TickCount();
     last_at = p;
     if (mods & controlKey) {
         pop_context(p, hit);
+        return;
+    }
+    if (alive && !live_off) {
+        live_click(p, hit, mods, twice);
         return;
     }
     bool redo = addr_focus || field >= 0 || has_sel;
@@ -3811,14 +4019,7 @@ static void click_page(Point p, int16_t mods)
         return;
     }
     if (twice && r && r->kind == BW_TEXT) {     /* a word */
-        struct bw_place a = mouse_place(p), b = a;
-        const char *t = doc.pool + doc.runs[a.run].text;
-        while (a.off > 0 && in_word(t[a.off - 1]))
-            a.off--;
-        while (b.off < doc.runs[b.run].len && in_word(t[b.off]))
-            b.off++;
-        select_range(a, b);
-        redraw_page();
+        select_word(p);
         return;
     }
     drag_select(p, false);
@@ -3834,6 +4035,7 @@ static void grow(Point where)
     SetPort(win);
     place_bar();
     lay_out_again();
+    live_do(OP_SIZED);
     Rect p = port_rect();
     InvalRect(&p);
 }
@@ -3864,6 +4066,7 @@ static void mouse_down(const EventRecord *e)
             ZoomWindow(w, (int16_t)part, true);
             place_bar();
             lay_out_again();
+            live_do(OP_SIZED);
             p = port_rect();
             InvalRect(&p);
         }
@@ -3983,9 +4186,9 @@ static bool edit_text(char *s, int cap, char ch, bool *all)
     return true;
 }
 
-static void key(char ch, int16_t code)
+static void key_page(char ch);
+static void key(char ch, int16_t mods)
 {
-    (void)code;
     if (addr_focus) {
         if (ch == '\r' || ch == 3) {
             char typed[BW_URL_MAX];
@@ -4029,9 +4232,38 @@ static void key(char ch, int16_t code)
         }
         return;
     }
+    if (!alive || live_off) {
+        key_page(ch);
+        return;
+    }
+    int32_t life = live_no;
+    live_acted = true;
+    live_hold = true;
+    bool no = live_press(ch, mods);
+    if (!no)
+        key_page(ch);
+    if (life == live_no && alive) {
+        live_press(0, mods);
+        live_hold = false;
+        live_after(true);
+    }
+}
+
+/* A key for the page itself. */
+static void key_page(char ch)
+{
     if (field >= 0 && field < doc.ninputs) {
         struct bw_input *in = &doc.inputs[field];
-        if (ch == '\r' || ch == 3) {
+        if ((ch == '\r' || ch == 3) && alive) {
+            if (strcmp(field_was, in->value)) {
+                field_remember();
+                lc.at = (int32_t)in->at;
+                live_do(OP_SETTLED);
+            }
+            lc.at = (int32_t)in->at;
+            lc.on = false;
+            live_do(OP_SUBMIT);
+        } else if (ch == '\r' || ch == 3) {
             int f = in->form;
             field = -1;
             submit(f, -1);
@@ -4039,13 +4271,20 @@ static void key(char ch, int16_t code)
             int i = field + 1;
             while (i < doc.ninputs && doc.inputs[i].type != BW_IN_TEXT && doc.inputs[i].type != BW_IN_PASSWORD)
                 i++;
-            field = i < doc.ninputs ? i : -1;
+            i = i < doc.ninputs ? i : -1;
+            if (alive)
+                live_to_field(i);
+            field = i;
             redraw_page();
         } else if (ch == 27) {
+            if (alive)
+                live_to_field(-1);
             field = -1;
             redraw_page();
         } else if (edit_text(in->value, sizeof in->value, ch, NULL)) {
             redraw_page();
+            if (alive)
+                live_send_field(field);
         }
         return;
     }
@@ -4080,6 +4319,19 @@ static void track_hover(void)
         int r = bw_hit(&doc, p.h - c.left, p.v - c.top + scroll);
         if (r >= 0)
             h = doc.runs[r].link;
+        static int32_t at_was;
+        static uint32_t told;
+        int32_t at = alive && !live_off ? live_spot(p, r) : -1;
+        if (alive && !live_off && live_begun && (at != at_was || TickCount() - told >= 4)) {
+            at_was = at;
+            told = TickCount();
+            live_point("mousemove", at, p, 0);
+            live_after(false);
+            if (!alive)
+                return;
+        }
+        if (h >= doc.nlinks)
+            h = -1;
     }
     if (h != hover) {
         hover = h;
@@ -4143,9 +4395,12 @@ int main(void)
     SetMenuBar(mbar);
     DrawMenuBar();
     InitCursor();
-    win = GetNewCWindow(WIND_ID, 0, kFirstWindowOfClass);
+    Ptr room = NewPtr(2 * (BODY_MAX + 1));
+    win = room ? GetNewCWindow(WIND_ID, 0, kFirstWindowOfClass) : 0;
     if (!win)
         return 1;
+    body = Gn(room, 2 * (BODY_MAX + 1));
+    recv_buf = body + BODY_MAX + 1;
     GrafPtr wm;
     GetWMgrPort(&wm);
     SetPort(wm);
@@ -4166,6 +4421,7 @@ int main(void)
     AEInstallEventHandler(kCoreEventClass, kAEQuitApplication, do_quit, 0, false);
     page_f.conn = sv.f.conn = -1;
     load_cookies();
+    load_shelves();
     for (int i = 0; i < (int)ARRAY_SIZE(jobs); i++)
         jobs[i].f.conn = -1;
     load_prefs();
@@ -4176,7 +4432,8 @@ int main(void)
         bool busy = loading() || beam || F_BUSY(&sv.f), moving = step_frames();
         for (int i = 0; i < (int)ARRAY_SIZE(jobs); i++)
             busy = busy || F_BUSY(&jobs[i].f);
-        bool ev = WaitNextEvent(everyEvent, &e, busy ? 1 : moving ? 2 : 6, 0);
+        int nap = MIN(busy ? 1 : moving ? 2 : 6, live_turn());
+        bool ev = WaitNextEvent(everyEvent, &e, (uint32_t)nap, 0);
         int turned = NFTakeWheel(0);            /* the mouse's wheel (1.0) */
         if (turned) {
             SetPort(win);
@@ -4210,7 +4467,7 @@ int main(void)
             } else if ((e.message & charCodeMask) == 9 && (e.modifiers & controlKey)) {
                 tab_show((cur + 1) % ntabs);
             } else {
-                key((char)(e.message & charCodeMask), (int16_t)((e.message >> 8) & 0xff));
+                key((char)(e.message & charCodeMask), (int16_t)e.modifiers);
             }
             break;
         case updateEvt:
@@ -4228,6 +4485,7 @@ int main(void)
         }
     }
     fetch_stop(&page_f);
+    live_end();
     stop_pics();
     stop();
     save_past(true);

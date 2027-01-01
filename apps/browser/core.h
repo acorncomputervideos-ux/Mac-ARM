@@ -126,8 +126,8 @@ struct bw_anchor {
 };
 
 #define BW_MAX_LINKS 4000
-#define BW_MAX_INPUTS 64
-#define BW_MAX_FORMS 16
+#define BW_MAX_INPUTS 200
+#define BW_MAX_FORMS 32
 #define BW_MAX_ANCHORS 512
 #define BW_MAX_IMAGES 300
 #define BW_MAX_SHEETS 24

@@ -919,6 +919,9 @@ DFN(e_dialog)                           /* (kind, words, answer): false, or true
     js_text(J, A(1), w, sizeof w);
     js_text(J, IS_NIL(A(2)) ? js_str(J, "", 0) : A(2), a, sizeof a);
     uint64_t t0 = J->clock ? J->clock() : 0;
+#ifndef JS_HOST
+    __asm__ volatile("" ::: "v8", "v9", "v10", "v11", "v12", "v13", "v14", "v15");    /* (other programs go on meanwhile) */
+#endif
     bool ok = L->api.dialog(L->api.ctx, kind, w, a, sizeof a);
     if (J->until)
         J->until += J->clock() - t0;            /* (the reader's time isn't the script's) */
@@ -1039,6 +1042,7 @@ struct live *live_new(void *m, size_t size, const struct live_api *api, const ch
     memset(L, 0, sizeof *L);
     L->api = *api;
     L->latin1 = latin1;
+    L->scripts_on = true;
     js *J = L->J = js_new((uint8_t *)m + own, size - own);
     if (!J)
         return NULL;
@@ -1216,11 +1220,17 @@ void live_moved(struct live *L, const char *url, int state)
     jsv a[] = { js_str(L->J, url, -1), js_num(state) };
     hook(L, "moved", 2, a), said_no(L, JS_UNDEF);
 }
-int32_t live_at(struct live *L, int32_t at)
+int32_t live_focused(struct live *L)
 {
-    (void)L;
-    return at;
+    struct dnode *n = ND(js_get(L->J, L->hook, "focal"));
+    return n && in_page(L, n) && n->end > n->start ? (int32_t)n->start : -1;
 }
+#ifndef JS_HOST
+/* An application's own stack is too small for the engine: f(arg) on another. */
+__asm__(".text\n.global live_on\n.type live_on, %function\nlive_on:\n"
+        "stp x29, x30, [sp, #-16]!\nmov x29, sp\nmov sp, x2\nmov x9, x0\nmov x0, x1\nblr x9\n"
+        "mov sp, x29\nldp x29, x30, [sp], #16\nret\n.size live_on, .-live_on\n");
+#endif
 void live_reply(struct live *L, int id, int status, const char *url, const char *head, int head_n, const char *body, size_t n)
 {
     js *J = L->J;

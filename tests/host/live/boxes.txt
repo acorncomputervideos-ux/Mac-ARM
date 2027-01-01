@@ -1,0 +1,27 @@
+click true
+input
+change true
+click false
+input
+change false
+click true
+input
+change true
+true
+no false
+true
+true false
+r2
+false true
+mouse false
+input
+change false
+click <input type=: 1
+mouse true
+input
+change true
+click <label: 1
+<html><head></head><body><label id="l">Tick <input type="checkbox" id="c" checked></label><input type="radio" name="r" value="1" id="r1"><input type="radio" name="r" value="2" id="r2" checked>
+
+
+</body></html>

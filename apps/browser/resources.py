@@ -112,8 +112,8 @@ def resources(rf, r):
         (r.BUTTON, (110, 300, 130, 380), "OK"),
         (r.STATTEXT | r.DISABLED, (10, 74, 100, 384),
          "Ninefold Navigator 4.0, a native Ninefold application. It shows web "
-         "pages with their pictures and style sheets over http and https, "
-         "without scripts. Original code, in apps/browser."),
+         "pages with their pictures, style sheets and JavaScript over http "
+         "and https. Original code, in apps/browser."),
         (r.ICON | r.DISABLED, (10, 20, 42, 52), 128),
     ]))
     rf.add(b"ALRT", 128, r.alrt_res(142, 400, 128))
@@ -140,17 +140,26 @@ def resources(rf, r):
         popup(201, 148, "Search with:", 340),
         (r.CHECKBOX, (174, 156, 192, W - 26), "Also for searches typed at Google"),
         popup(203, 236, "Text size:", 340),
-        (r.CHECKBOX, (262, 156, 280, 300), "Show pictures"), (r.CHECKBOX, (262, 304, 280, W - 26), "Use style sheets"),
+        (r.CHECKBOX, (262, 156, 280, 268), "Show pictures"), (r.CHECKBOX, (262, 270, 280, 374), "Style sheets"),
         popup(204, 324, "Cookies:", 312),
         (r.CHECKBOX, (350, 156, 368, W - 170), "Remember pages"),
         (r.BUTTON, (350, W - 144, 370, W - 28), "Forget Pages"), (r.BUTTON, (324, W - 144, 344, W - 28), "Forget Cookies"),
+        (r.CHECKBOX, (262, 376, 280, W - 22), "JavaScript"),
         (r.STATTEXT | r.DISABLED, (36, 28, 52, 156), "Home page:"),
         (r.STATTEXT | r.DISABLED, (194, 174, 210, W - 26), "(Google's own results need JavaScript.)"),
         group(210, 10, 122, "Home"), group(211, 128, 216, "Search"), group(212, 222, 290, "Pages"), group(213, 296, 382, "Privacy")]))
     rf.add(b"DLOG", 129, r.dlog_res(430, W, 5, "Preferences", 129, visible=False))
+    # what a page's scripts say and ask
+    for id, n in ((130, 1), (131, 2)):
+        rf.add(b"DITL", id, r.ditl_res([(r.BUTTON, (118, 320, 138, 400), "OK")] + [(r.BUTTON, (118, 226, 138, 306), "Cancel")] * (n - 1) + [
+            (r.STATTEXT | r.DISABLED, (10, 74, 26, 400), "^1"), (r.STATTEXT | r.DISABLED, (32, 74, 108, 400), "^0")]))
+        rf.add(b"ALRT", id, r.alrt_res(150, 420, id))
+    rf.add(b"DITL", 132, r.ditl_res([(r.BUTTON, (118, 320, 138, 400), "OK"), (r.BUTTON, (118, 226, 138, 306), "Cancel"), (r.EDITTEXT, (88, 23, 104, 397), ""),
+                                     (r.STATTEXT | r.DISABLED, (10, 20, 26, 400), "^1"), (r.STATTEXT | r.DISABLED, (32, 20, 80, 400), "^0")]))
+    rf.add(b"DLOG", 132, r.dlog_res(150, 420, 1, "", 132, visible=False))
     # isHighLevelEventAware; the page buffers are static: the heap is for
     # the window's picture and the picture files on their way
-    rf.add(b"SIZE", -1, struct.pack(">HII", 0x0040, 12 * 1024 * 1024, 5 * 1024 * 1024))
+    rf.add(b"SIZE", -1, struct.pack(">HII", 0x0040, 52 * 1024 * 1024, 5 * 1024 * 1024))
     rf.add(b"vers", 1, bytes([4, 0x00, 0x80, 0, 0, 0]) + r.pstr("4.0") +
            r.pstr("4.0, a native Ninefold application"))
     rf.add(b"BNDL", 128, struct.pack(">4shh", CREATOR, 0, 1) +

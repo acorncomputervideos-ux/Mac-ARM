@@ -285,9 +285,8 @@
     }
     dispatchEvent(e) {
       if (!(e instanceof Event)) throw new TypeError("that isn't an event");
-      const r = send(this, e, false);
-      if (r && e.type === "click" && this.nodeType === 1 && e instanceof MouseEvent) acts(this);
-      return r;
+      if (e.type !== "click" || this.nodeType !== 1 || !(e instanceof MouseEvent)) return send(this, e, false);
+      return ticks(this, () => { const r = send(this, e, false); if (r) acts(this); return r; });
     }
   }
   const handlers = (proto, names) => {
@@ -817,6 +816,17 @@
     if (fire(f, "submit", { bubbles: true, cancelable: true, submitter: by }, SubmitEvent)) sendForm(f, by);
   };
   // what a click does by itself, when a script made it or the browser can't know: true if something
+  // a click on a box to tick: it changes first, and back again if a script says no
+  const ticks = (el, go) => {
+    const c = el.closest("input"), t = c && !c.disabled ? c.type : "";
+    if (t !== "checkbox" && t !== "radio") return go();
+    const was = c.checked, prev = t === "radio" && c.name ? Array.from((c.form || D).querySelectorAll("input[type=radio]")).find(e => e.name === c.name && e.form === c.form && e.checked) : null;
+    check(c, t === "radio" || !was);
+    const ok = go();
+    if (!ok) { if (prev) check(prev, true); else c._setChecked(was); }
+    else if (c.checked !== was) { fire(c, "input", { bubbles: true, composed: true }); fire(c, "change", { bubbles: true }); }
+    return ok;
+  };
   const acts = el => {
     const c = el.closest("a[href],button,input,label,summary,option");
     if (!c || c.disabled) return false;
@@ -824,7 +834,7 @@
     if (c.tagName === "SUMMARY") { const d = c.parentElement; if (d && d.tagName === "DETAILS") { d.open = !d.open; later(() => fire(d, "toggle")); return true; } return false; }
     if (c.tagName === "LABEL") { const t = c.control; if (t && t !== el && !t.contains(el)) { if (/^(checkbox|radio|submit|button)$/.test(t.type) || t.tagName === "BUTTON") t.click(); else t.focus(); return true; } return false; }
     const t = c.type;
-    if (t === "checkbox" || t === "radio") { if (t === "radio" && c.checked) return true; check(c, t === "radio" || !c.checked); fire(c, "input", { bubbles: true }); fire(c, "change", { bubbles: true }); return true; }
+    if (t === "checkbox" || t === "radio") return true;       // (ticks has done it)
     const f = c.form;
     if ((t === "submit" || t === "image") && f) { askForm(f, c); return true; }
     if (t === "reset" && f) { f.reset(); return true; }
@@ -1322,7 +1332,7 @@
   const focusOn = el => {
     if (el === active) return;
     const was = active;
-    active = el;
+    active = H.focal = el;
     if (was) { fire(was, "blur", { relatedTarget: el, view: G }, FocusEvent); fire(was, "focusout", { bubbles: true, relatedTarget: el, view: G }, FocusEvent); }
     if (el) { fire(el, "focus", { relatedTarget: was, view: G }, FocusEvent); fire(el, "focusin", { bubbles: true, relatedTarget: was, view: G }, FocusEvent); }
   };
@@ -1342,6 +1352,7 @@
     const pt = { mousedown: "pointerdown", mouseup: "pointerup", mousemove: "pointermove" }[type];
     let no = pt ? !fire(n, pt, o, PointerEvent) : false;
     if (n.closest && n.closest("[disabled]") && type !== "mousemove") return true;
+    if (type === "click" && /^(checkbox|radio)$/.test(n.type)) { ticks(n, () => fire(n, type, o, PointerEvent)); return true; }
     no = !fire(n, type, o, type === "click" ? PointerEvent : MouseEvent) || no;
     if (type === "click" && !no) { const c = n.closest("a[href],button,input,label,select,textarea,summary"); if (c && (c.tagName === "LABEL" || c.tagName === "SUMMARY" || (c.tagName === "A" && /^\s*javascript:/i.test(c.getAttribute("href"))) || (c.tagName === "BUTTON" && !/^(submit)$/.test(c.type)))) return acts(n); }
     return no;

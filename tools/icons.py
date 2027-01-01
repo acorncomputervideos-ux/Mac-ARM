@@ -1701,6 +1701,43 @@ def radio_app():
     return c
 
 
+def fleapit_app():
+    """The Fleapit: red curtains parting on a lit screen, and the ears of
+    somebody in the front row."""
+    c = Art()
+    c.rect(1.2, 2.2, 30.8, 29.6, lin_v(2, 30, c8(246, 208, 120), c8(150, 96, 30)), c8(70, 38, 10), r=3.5)
+    c.rect(3.6, 4.8, 28.4, 27.4, c8(20, 10, 30), r=1.5)
+    c.rect(7.5, 7.0, 24.5, 22.5, lin_v(7, 23, c8(255, 255, 255), c8(188, 206, 255)))
+    c.poly([(14, 10.6), (20, 14.4), (14, 18.2)], c8(92, 70, 190))
+    red, dark = c8(206, 40, 60), c8(128, 12, 34)
+    c.poly([(3.6, 4.8), (12.6, 4.8), (11.6, 10), (9.2, 16), (7.6, 23), (7.4, 27.4), (3.6, 27.4)], lin_h(3.6, 12, red, dark))
+    c.poly([(28.4, 4.8), (19.4, 4.8), (20.4, 10), (22.8, 16), (24.4, 23), (24.6, 27.4), (28.4, 27.4)], lin_h(20, 28.4, dark, red))
+    for x in (5.4, 7.6):
+        c.line([(x, 5.4), (x - 0.4 + (x - 5) * 0.3, 26)], c8(150, 18, 42), 0.7)
+        c.line([(32 - x, 5.4), (32.4 - x - (x - 5) * 0.3, 26)], c8(150, 18, 42), 0.7)
+    c.rect(3.6, 4.8, 28.4, 7.2, lin_v(4, 8, c8(226, 60, 74), c8(140, 16, 40)))
+    cat = c8(10, 10, 16)
+    c.ellipse(16, 28.2, 5.4, 4.6, cat)
+    c.ellipse(16, 23.6, 3.9, 3.3, cat)
+    c.poly([(12.4, 23), (12.4, 18.6), (15.2, 21)], cat)
+    c.poly([(19.6, 23), (19.6, 18.6), (16.8, 21)], cat)
+    c.rect(2.6, 27.4, 29.4, 29.0, lin_v(27, 29, c8(232, 184, 92), c8(140, 88, 26)), r=0.8)
+    return c
+
+
+def fleapit_document():
+    """A film: a page with a strip of film across it."""
+    c = Art()
+    page(c)
+    c.rect(8.6, 11, 24.4, 24.6, c8(34, 24, 40), r=1)
+    c.rect(11.6, 12.6, 21.4, 23, lin_v(12, 23, c8(255, 214, 120), c8(226, 84, 96)))
+    c.poly([(15, 15), (19.4, 17.8), (15, 20.6)], c8(255, 255, 255))
+    for i in range(4):
+        y = 12.3 + i * 3.1
+        c.rect(9.5, y, 10.9, y + 1.6, c8(240, 232, 214)), c.rect(22.1, y, 23.5, y + 1.6, c8(240, 232, 214))
+    return c
+
+
 def parrot_app():
     """Parrot: a green parrot's head with an open beak, and sound coming
     out of it."""

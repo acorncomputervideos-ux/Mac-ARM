@@ -72,6 +72,16 @@ $(BUILD)/apps/PaperRound.elf: apps/paperround/feed.h apps/common/app.h apps/comm
 $(eval $(call nf_app,Radio,apps/radio/radio.c,apps/radio/resources.py))
 $(BUILD)/apps/Radio.elf: apps/radio/deck.h apps/radio/show.h apps/radio/script.gen.h src/media/mp3.c src/media/mp3.h apps/radio/audio/voice.bin
 $(BUILD)/apps/Radio: $(wildcard apps/radio/audio/*)
+# the Fleapit's decoders run on the other cores, with the floating-point unit and NEON (docs/FLEAPIT.md)
+$(BUILD)/fleapit/%.o: apps/fleapit/%.c $(wildcard apps/fleapit/*.h) src/media/mp3.h sdk/ninefold.h
+	@mkdir -p $(@D)
+	$(CC) $(filter-out -mgeneral-regs-only,$(NF_CFLAGS)) -O3 -fno-math-errno -Wno-missing-braces -ffunction-sections -fdata-sections -c $< -o $@
+# (but the reel is the program's own)
+$(BUILD)/fleapit/reel.o: apps/fleapit/reel.c apps/fleapit/reel.h sdk/ninefold.h
+	@mkdir -p $(@D)
+	$(CC) $(NF_CFLAGS) -ffunction-sections -fdata-sections -c $< -o $@
+$(eval $(call nf_app,Fleapit,apps/fleapit/film.c,apps/fleapit/resources.py,$(addprefix $(BUILD)/fleapit/,reel.o hands.o h264.o aac.o)))
+$(BUILD)/apps/Fleapit.elf: $(wildcard apps/fleapit/*.h) src/media/mp3.c src/media/mp3.h apps/common/playing.h apps/common/letters.h
 $(eval $(call nf_app,Earshot,apps/earshot/earshot.c,apps/earshot/resources.py))
 $(BUILD)/apps/Earshot.elf: apps/earshot/pod.h apps/earshot/play.h apps/paperround/feed.h apps/common/app.h apps/common/canvas.h apps/common/letters.h apps/common/weblink.h apps/browser/core.c apps/browser/cookies.c apps/browser/core.h apps/browser/fetch.h src/media/mp3.c src/media/mp3.h
 $(eval $(call nf_app,Chess,apps/chess/chess.c,apps/chess/resources.py))
@@ -213,7 +223,7 @@ TITLE_TinCans := Tin Cans
 TEST_FOLDER := Applications/Test Programs
 folder = $(if $(filter $(R68_APPS) $(BUILD)/apps68k/Hello68k %/Hello68k %/Stuck,$(1)),$(TEST_FOLDER),Applications)
 title = $(or $(TITLE_$(notdir $(1))),$(notdir $(1)))
-COMMON_APPS := Fence GamesRoom Radio Earshot PressRoom SafetyNet Vector VectorBook SquareGo Innocent NightOut3D Engaged Tennis Slime QuizNight Sleeper Skirting NightOut KnickKnacks CornerShop PartyLine PaperRound Magpie Flipside Tessel Dunfermline Nimby Oompah Galley Foolscap Ledger PaperWings Letterbox Chess Paintbox Patience Parrot Lightbox Daybook Gauges Stuck Unpacker NightFair NineGreens LostCluster TinCans Shoebox Tinker Installer
+COMMON_APPS := Fleapit Fence GamesRoom Radio Earshot PressRoom SafetyNet Vector VectorBook SquareGo Innocent NightOut3D Engaged Tennis Slime QuizNight Sleeper Skirting NightOut KnickKnacks CornerShop PartyLine PaperRound Magpie Flipside Tessel Dunfermline Nimby Oompah Galley Foolscap Ledger PaperWings Letterbox Chess Paintbox Patience Parrot Lightbox Daybook Gauges Stuck Unpacker NightFair NineGreens LostCluster TinCans Shoebox Tinker Installer
 $(BUILD)/apps/Shoebox.elf: apps/shoebox/core.c apps/shoebox/core.h apps/shoebox/script.c apps/shoebox/art.h apps/common/words.h apps/common/edit.h
 $(BUILD)/apps/Daybook.elf: src/toolbox/agenda.h
 $(BUILD)/apps/LostCluster.elf: apps/lostcluster/story.h
@@ -764,6 +774,15 @@ test: $(TEST_NEEDS)
 	for i in 1 2 3; do $(BUILD)/tests/test_feed fuzz $$i || exit 1; done
 	$(HOSTCC) -std=gnu11 -O1 -g -Wall -Wextra -Wno-unused-function -fsanitize=address,undefined -fno-sanitize-recover=undefined -I. -Isrc/include tests/host/test_earshot.c -lm -o $(BUILD)/tests/test_earshot
 	$(BUILD)/tests/test_earshot
+	@# The Fleapit's pictures, sound and files against ffmpeg's, and damaged films
+	if command -v ffmpeg > /dev/null; then \
+	  W="-std=gnu11 -Wall -Wextra -Wno-unused-function -Wno-missing-braces -Wno-missing-field-initializers -I. -iquote apps/fleapit -idirafter src/include -idirafter src/lib" && A="-O1 -g -fsanitize=address,undefined -fno-sanitize-recover=undefined" && \
+	  $(HOSTCC) $$W -O2 apps/fleapit/test/pictures.c apps/fleapit/h264.c -lpthread -lm -o $(BUILD)/tests/film_pictures && \
+	  $(HOSTCC) $$W $$A apps/fleapit/test/sound.c apps/fleapit/aac.c -lm -o $(BUILD)/tests/film_sound && \
+	  $(HOSTCC) $$W $$A apps/fleapit/test/file.c apps/fleapit/reel.c -o $(BUILD)/tests/film_file && \
+	  $(HOSTCC) $$W $$A apps/fleapit/test/words.c -o $(BUILD)/tests/film_words && \
+	  python3 tests/host/test_film.py $(BUILD)/tests $(BUILD)/tests/film; \
+	else echo "test_film: ffmpeg is not here, skipped"; fi
 	$(HOSTCC) -std=gnu11 -O2 -g -Wall -Wextra -Wno-unused-function -fsanitize=address,undefined -fno-sanitize-recover=undefined -I. -Isrc -Isrc/include tests/host/test_radio.c src/media/mp3.c -lm -o $(BUILD)/tests/test_radio
 	$(BUILD)/tests/test_radio apps/radio/audio 1 1
 	OTHERS=-1 $(BUILD)/tests/test_radio apps/radio/audio | tail -1

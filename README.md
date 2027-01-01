@@ -6,7 +6,14 @@ A whole desktop computer in the spirit of Mac OS 9, written from nothing for the
 Raspberry Pi 400. It starts straight from the SD card, in C and a little
 assembler, with no Linux underneath; and it is not SheepShaver.
 
-## What is new in 2.1
+## What is new in 2.2
+
+* **The Fleapit**, a little cinema: films from a USB stick, on the whole screen, with
+  curtains, subtitles, and your place kept ([docs/FLEAPIT.md](docs/FLEAPIT.md)).
+* **Widgets** on the desktop: your diary, what is playing, notes, and how hungry Edwin
+  says he is ([docs/DESKTOP.md](docs/DESKTOP.md)).
+
+## What was new in 2.1
 
 * **Ninefold Navigator 4.0**, the web browser: a JavaScript engine of its own, pages
   that look right, older secure sites, a Reader for articles, private tabs, a list of
@@ -34,7 +41,7 @@ assembler, with no Linux underneath; and it is not SheepShaver.
   weather; a login, hourly backups and updates over the internet. And Edwin, a black
   cat, who has opinions.
 * **Programs**: a web browser, mail, a word processor, a spreadsheet, paint, photographs,
-  music, internet radio and podcasts, news, a calendar, chat, file sharing, printing on
+  music, films, internet radio and podcasts, news, a calendar, chat, file sharing, printing on
   paper, and Tinker for making your own programs on the computer itself.
 * **Games**: two dozen, from murder mysteries and a football manager to a 3D platform
   adventure. Most come from **Corner Shop**, the shelf on the desktop ([docs/SHOP.md](docs/SHOP.md)).

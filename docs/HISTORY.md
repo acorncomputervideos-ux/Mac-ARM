@@ -591,6 +591,11 @@ private tabs and a list of downloads. Its start page points to sites
 that are mostly words, such as FrogFind. It works on a real Pi 400
 over Ethernet (0.49.1).
 
+**The Fleapit** (2.2) shows films from a USB stick, H.264 and AAC in MP4,
+MOV and MKV files, worked out on the three cores the desktop doesn't use
+([docs/FLEAPIT.md](FLEAPIT.md)). The same version has widgets on the
+desktop ([docs/DESKTOP.md](DESKTOP.md)).
+
 **About This Computer** (Indigo menu) was redrawn for 1.0. It
 shows the version, built-in and unused memory and the processor, then a
 row for Ninefold and each open program with its icon, its memory and a

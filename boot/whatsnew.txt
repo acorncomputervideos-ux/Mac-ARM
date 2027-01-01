@@ -1,4 +1,9 @@
-Ninefold 2.1. The Web Browser is Ninefold Navigator 4.0 now, with a lighthouse of its own, and it runs JavaScript, so a great many more sites work and look right
+Ninefold 2.2. The Fleapit: a little cinema. Put a USB stick of films in and they are on Tonight's Programme. Click one, and the curtains open
+Space stops and starts it, the arrows skip, F is the full screen and S the subtitles. Leave half way and it keeps your place
+It shows MP4, MOV and MKV films, the sort a phone or camera makes. You can double-click one in any folder too
+Widgets: your diary, what is playing, notes, and how hungry Edwin says he is, under the clock on the desktop. Choose them in Special > Widgets
+Edwin is hungry
+From 2.1: The Web Browser is Ninefold Navigator 4.0 now, with a lighthouse of its own, and it runs JavaScript, so a great many more sites work and look right
 The Reader: when a page is an article, press Reader by its address for just the words, in big type, on paper, white or night
 Private tabs (Command-N) leave nothing behind. Reopen Closed Tab is in the File menu, and Pick Up Where You Left Off is in Go
 Downloads have a page of their own in the Go menu, and Find lights up every place a word is as you type it

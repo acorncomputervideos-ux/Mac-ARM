@@ -99,6 +99,7 @@ static const struct { const char *app, *line; } busy_with[] = {
     { "Daybook", "Tomorrow: nothing. Next week: also nothing. Bliss." }, { "Shoebox", "Delete the ones without me in." }, { "Nimby", "This town has no fishmonger. Resign." }, { "Magpie", "I never liked that bird." }, { "Flipside", "Ask them if they've got any purring." },
     { "Skirting Board Grand Prix", "I chase those." }, { "Patience", "I haven't any." }, { "Corner Pocket", "Pot the black. Not me. The BALL." }, { "Night Fair", "Win me a goldfish. Don't ask why." }, { "Tin Cans", "Tell the robot I said hello." },
     { "Ninefold Radio", "I do my own Thought for the Day. They love me." }, { "Ninefold Radio", "Ask them to play Mind the Cat." }, { "Ninefold Radio", "They've got my fish figures wrong." }, { "Earshot", "Is there one about fish?" }, { "Earshot", "Two people agreeing for an hour. Lovely." },
+    { "Fleapit", "Down in front. Not me. I AM the front." }, { "Fleapit", "I have seen this one. The cat should have won." }, { "Fleapit", "Popcorn? Have you nothing with fish in it?" },
     { "Press Room", "I shall sit on the printer. It's warm." }, { "Safety Net", "Back up my good side." },
 };
 

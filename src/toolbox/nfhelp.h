@@ -23,6 +23,12 @@ int16_t NFHelpers(void);                /* fewer than there were: one came to gr
 void *NFBorrow(int32_t bytes);
 void NFGiveBack(void *p);
 
+/* For what goes by the clock, such as a film. */
+int64_t NFMicros(void);                 /* millionths of a second since it was switched on */
+void NFRest(int32_t micros);            /* do nothing for so long, while the disk gets on with it */
+void NFStir(void);                      /* as if a key had been pressed: the screen saver and sleep wait. Every few seconds, while somebody is watching */
+int64_t NFFileSize(const char *path);   /* bytes, for a file of over 2 GB too; -1: it isn't there */
+
 /* ---- native ---- */
 void nfhelp_owner_ended(int process);
 bool nfhelp_fault(void);                /* from the exception handler: it was a helper's (then it doesn't return) */

@@ -1,10 +1,12 @@
 /* Helpers on the other cores, and borrowed memory: see nfhelp.h. Original code. */
 #include "toolbox/nfhelp.h"
 #include "toolbox/process.h"
+#include "toolbox/eventmgr.h"
 #include "heap.h"
 #include "kprintf.h"
 #include "sched.h"
 #include "timer.h"
+#include "vfs.h"
 
 enum { MOST = 3, LOANS = 64, STACK = 64 << 10 };
 static struct helper { struct thread *t; volatile bool here; } helpers[MOST];
@@ -114,6 +116,14 @@ void NFGiveBack(void *p)
             kfree(p);
             loans[i].p = NULL;
         }
+}
+int64_t NFMicros(void) { return (int64_t)timer_us(); }
+void NFRest(int32_t us) { thread_sleep_ms((uint32_t)MIN(MAX(us / 1000, 1), 100)); }
+void NFStir(void) { em_input_stir(); }
+int64_t NFFileSize(const char *path)
+{
+    struct vfs_dirent d;
+    return vfs_stat(path, &d) || d.dir ? -1 : (int64_t)d.size;
 }
 void nfhelp_owner_ended(int process)
 {

@@ -658,7 +658,6 @@ static int vlc_block(struct hv *h, int nc, int max, int16_t *out, const uint8_t 
 
 /* How many there were in the blocks to the left and above: for Y, x and y in
  * blocks; for U and V (1, 2) in theirs. -1: there is no such block. */
-INL int *nz_at(int nz[6][6], int x, int y) { return &nz[y + 1][x + 1]; }
 
 /* ======================================================================
  * Motion, foretold
@@ -1963,6 +1962,8 @@ static void mend(struct hv *h)
 int hv_feed(struct hv *h, const uint8_t *d, int len, int64_t pts)
 {
     int result = HV_OK;
+    if (h->npic && (__atomic_load_n(&h->job[h->tail % HV_JOBS].state, __ATOMIC_ACQUIRE) || !free_pic(h)))
+        return HV_FULL;                         /* (before any work is done in vain) */
     if (h->raw_cap < len + 64) {
         int cap = MAX(len + 64, h->raw_cap * 2);
         cap = MAX(cap, 1 << 20);
@@ -2723,6 +2724,7 @@ struct hv_pic *hv_find(struct hv *h, int64_t pts)
 struct hv_pic *hv_any(struct hv *h, int i) { return &h->pic[i]; }
 void hv_shown(struct hv *h, struct hv_pic *p)
 {
+    (void)h;
     if (!p->shown) {
         p->shown = true;
         add(&p->users, -1);

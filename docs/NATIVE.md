@@ -371,6 +371,27 @@ giving them heaps of their own is R3.
 
 ![Eleven applications at once, in the Application menu](media/ninefold-r2-many-apps.png)
 
+## Helpers on the other cores (2.2)
+
+A program runs on the first core, with the desktop and everybody else. One
+that has a great deal to work out can have up to three helpers, one on each
+of the others (`src/toolbox/nfhelp.h`); the [Fleapit](FLEAPIT.md) does.
+
+| Call | |
+| --- | --- |
+| `NFHelpersStart(step, about, most)` | each helper calls `step(about, which)` over and over: a few thousandths of a second of work, and true if there was any. One program at a time |
+| `NFHelpersStop()` | when it returns, none is at work. Done by itself when the program ends |
+| `NFHelpers()` | how many there are. One that crashes is gone, and the program goes on without it |
+| `NFBorrow(bytes)`, `NFGiveBack(p)` | memory outside the program's heap |
+| `NFMicros()` | millionths of a second since it was switched on |
+| `NFRest(micros)` | do nothing for so long, while the disk gets on with it |
+| `NFStir()` | the screen saver and sleep wait |
+| `NFFileSize(path)` | the size of a file, over 2 GB too |
+
+A helper may use floating point and NEON, which nothing on the first core
+may, and only its own code, the program's memory and `memcpy` and its
+relations: no Toolbox. So keep a helper's code in files of its own.
+
 ## Limits, for now
 
 * **No memory protection.** Applications share the kernel's address
@@ -379,7 +400,7 @@ giving them heaps of their own is R3.
   addresses and undefined instructions are.
 * **One resource chain.** An application's resource file sits on the
   chain while it is current, above the System and ROM resources.
-* **No floating point** in applications (see above).
+* **No floating point** in applications (see above), but for their helpers.
 * At most 15 applications at once (native and 68k together).
 
 ## Tests
@@ -839,7 +860,7 @@ Screen, As Big as Fits, Normal Size) without doing anything. `fit` in its
 | `fit` | What happens | Who |
 |---|---|---|
 | `FIT_SCALE` (usual) | the same picture, enlarged with its shape kept | the games, Shoebox, Oompah, Knick-Knacks |
-| `FIT_FLOW` | a new canvas of the window's size; `a->w` and `a->h` change, then `resized` is called; not smaller than `minw` x `minh` | Foolscap, Ledger, Letterbox, Paintbox, Galley, Lightbox, Tinker, Party Line, Paper Round, Earshot, Tin Cans, Daybook, Gauges, Installer, Corner Shop, Magpie, Flipside |
+| `FIT_FLOW` | a new canvas of the window's size; `a->w` and `a->h` change, then `resized` is called; not smaller than `minw` x `minh` | Foolscap, Ledger, Letterbox, Paintbox, Galley, Lightbox, Tinker, Party Line, Paper Round, Earshot, Fleapit, Tin Cans, Daybook, Gauges, Installer, Corner Shop, Magpie, Flipside |
 | `FIT_FIXED` | one size (and `grow=False` in `resources.py`) | Unpacker, Parrot, Stuck |
 
 Whatever the size, a `FIT_SCALE` program draws and is clicked in the

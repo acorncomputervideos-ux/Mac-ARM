@@ -446,7 +446,7 @@ static bool is_document(const struct ent *e)
  * .csv: Ledger (0.94); .rtf: Foolscap (0.95); .pdf: Galley (0.96); .oom: Oompah, and
  * music: Jukebox (0.99); .nim: Nimby (0.991); .dfm:
  * Dunfermline Manager (0.992); .dkt: Death Keeps Time (0.993);
- * .nfapp: Installer (1.0). 0: none;
+ * .nfapp: Installer (1.0); films: Fleapit (2.2). 0: none;
  * *type: the type its icon goes by. */
 static uint32_t opener(const struct ent *e, uint32_t *type)
 {
@@ -459,6 +459,8 @@ static uint32_t opener(const struct ent *e, uint32_t *type)
         { "dkt", FOURCC('N', 'f', 'T', 'k'), FOURCC('N', 'f', 'T', 'S') },
         { "oom", FOURCC('N', 'f', 'O', 'm'), FOURCC('N', 'f', 'O', 'T') },
         { "mp3", FOURCC('N', 'f', 'J', 'b'), FOURCC('M', 'P', 'G', '3') }, { "wav", FOURCC('N', 'f', 'J', 'b'), FOURCC('M', 'P', 'G', '3') },
+        { "mp4", FOURCC('N', 'f', 'F', 'p'), FOURCC('N', 'f', 'F', 'M') }, { "m4v", FOURCC('N', 'f', 'F', 'p'), FOURCC('N', 'f', 'F', 'M') },
+        { "mov", FOURCC('N', 'f', 'F', 'p'), FOURCC('N', 'f', 'F', 'M') }, { "mkv", FOURCC('N', 'f', 'F', 'p'), FOURCC('N', 'f', 'F', 'M') },
     };
     *type = 0;
     if (e->d.dir || e->vol >= 0)

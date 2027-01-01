@@ -57,8 +57,7 @@ void eyes_draw(void)
 {
     if (!eyes_on())
         return;
-    for (int y = 1; y < MENU_H - 2; y++)
-        gfx_fill(R(left() - 2, y, EYES_W - 2, 1), theme_bar(y - 1, MENU_H - 3));
+    appearance_bar(left() - 2, EYES_W - 2);
     for (int i = 0; i < 2; i++)
         for (int y = 0; y < EH; y++)
             for (int x = 0; x < EW; x++) {

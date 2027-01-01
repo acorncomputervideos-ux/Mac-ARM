@@ -5,6 +5,7 @@
  * window. Original drawing and code.
  */
 #include "ui/wm.h"
+#include "ui/bigicon.h"
 #include "ui/uidraw.h"
 #include "toolbox/icons.h"
 #include "heap.h"
@@ -108,7 +109,7 @@ void findpanel_draw(rect_t r)
             static struct icon32 ic;
             e->looked = true;
             if (files_about(e->path, &ic, e->kind, sizeof e->kind) && (e->px = kmalloc(16 * 16 * 4)))
-                icon_half(&ic, e->px, false);
+                icon_little(&ic, e->px, false);
         }
         if (on)
             ui_fill(k, C_HILITE);

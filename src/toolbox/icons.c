@@ -223,6 +223,11 @@ bool icon_get_family(int16_t id, bool one_deep, struct icon32 *out)
 {
     if (!get_large(id, one_deep, out))
         return false;
+    out->hash = 2166136261u;
+    for (int i = 0; i < ICON_SIZE * ICON_SIZE; i++)
+        out->hash = (out->hash ^ out->px[i]) * 16777619u;
+    out->label = 0;
+    out->app = out->alias = false;
     get_small(id, one_deep, out);
     return true;
 }
@@ -339,8 +344,25 @@ static void colour_in(uint32_t *px, int n, uint32_t rgb)
         px[i] = (c & 0xff000000u) | out;
     }
 }
+void icon_dye(uint32_t *px, int n, uint32_t rgb, bool all)
+{
+    uint32_t m[3] = { 96 + ((rgb >> 16) & 0xff) * 159 / 255, 96 + ((rgb >> 8) & 0xff) * 159 / 255,
+                      96 + (rgb & 0xff) * 159 / 255 };
+    if (all) {
+        colour_in(px, n, rgb);
+        return;
+    }
+    for (int i = 0; i < n; i++) {
+        uint32_t c = px[i];
+        if (c == ICON_CLEAR || (c >> 24) >= 0x80)
+            continue;
+        uint32_t r = ((c >> 16) & 0xff) * m[0] / 255, g = ((c >> 8) & 0xff) * m[1] / 255, b = (c & 0xff) * m[2] / 255;
+        px[i] = (c & 0xff000000u) | r << 16 | g << 8 | b;
+    }
+}
 void icon_colour(struct icon32 *ic, uint32_t rgb)
 {
+    ic->label = 1u << 24 | (rgb & 0xffffff);
     colour_in(ic->px, ICON_SIZE * ICON_SIZE, rgb);
     if (ic->has_sm)
         colour_in(ic->sm, 16 * 16, rgb);
@@ -348,20 +370,8 @@ void icon_colour(struct icon32 *ic, uint32_t rgb)
 
 void icon_tint(struct icon32 *ic, uint32_t rgb)
 {
-    uint32_t m[3] = { 96 + ((rgb >> 16) & 0xff) * 159 / 255, 96 + ((rgb >> 8) & 0xff) * 159 / 255,
-                      96 + (rgb & 0xff) * 159 / 255 };
-    for (int i = 0; i < ICON_SIZE * ICON_SIZE; i++) {
-        uint32_t c = ic->px[i];
-        if (c == ICON_CLEAR || (c >> 24) >= 0x80)
-            continue;
-        uint32_t r = ((c >> 16) & 0xff) * m[0] / 255, g = ((c >> 8) & 0xff) * m[1] / 255, b = (c & 0xff) * m[2] / 255;
-        ic->px[i] = (c & 0xff000000u) | r << 16 | g << 8 | b;
-    }
-    for (int i = 0; ic->has_sm && i < 16 * 16; i++) {
-        uint32_t c = ic->sm[i];
-        if (c == ICON_CLEAR || (c >> 24) >= 0x80)
-            continue;
-        uint32_t r = ((c >> 16) & 0xff) * m[0] / 255, g = ((c >> 8) & 0xff) * m[1] / 255, b = (c & 0xff) * m[2] / 255;
-        ic->sm[i] = (c & 0xff000000u) | r << 16 | g << 8 | b;
-    }
+    ic->label = 2u << 24 | (rgb & 0xffffff);
+    icon_dye(ic->px, ICON_SIZE * ICON_SIZE, rgb, false);
+    if (ic->has_sm)
+        icon_dye(ic->sm, 16 * 16, rgb, false);
 }

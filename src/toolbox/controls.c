@@ -210,7 +210,7 @@ static void draw_button(ControlHandle c, const Rect *r)
     if (ROUNDED) {                          /* the default button is the coloured one */
         bool def = (flags(c) & CF_DEFAULT) && active;
         theme_box(r->left, r->top, r->right, r->bottom, 12, theme_flatshade(pressed ? C_PRESSED : def ? GEL : active ? GEL_CLEAR : C_PLAT_LT), active ? def || pressed ? GEL_DEEP : GEL_LINE : GEL_FAINT, GLASS, active);
-        title_at(c, tx, baseline(r->top, r->bottom), pressed ? 0xffffff : active ? 0x000000 : C_DISABLED);
+        title_at(c, tx, baseline(r->top, r->bottom), pressed ? 0xffffff : def ? GEL_WORDS : active ? 0x000000 : C_DISABLED);
         return;
     }
     if (LOOK == LOOK_SLAB) {
@@ -353,6 +353,12 @@ static void sb_arrow(ControlHandle c, const struct sb *g, bool up, bool pressed,
     if (ROUNDED) {
         const struct dress *d = DRESS;
         uint32_t edge = theme_mix(C_PLAT_DK, C_PLAT, 100);
+        if (PORCELAIN) {                        /* no button of its own: a mark at the end of the groove */
+            fill(b.left + 1, b.top + 1, b.right - 1, b.bottom - 1, pressed ? C_TRACK : C_PLAT_LT);
+            theme_mark(g->vert ? up ? MARK_UP : MARK_DOWN : up ? MARK_LEFT : MARK_RIGHT, (b.left + b.right - 15) / 2, (b.top + b.bottom - 15) / 2,
+                       live ? pressed ? C_HILITE : 0x6a6c86 : 0xb4b6c6);
+            return;
+        }
         struct shade s = !pressed ? (struct shade){ 0xffffff, C_PLAT } : d ? d->chosen : (struct shade){ theme_mix(C_HILITE, 0xffffff, 70), C_HILITE };
         for (int i = 1; i < SB_W - 1; i++) {
             uint32_t k = theme_shade(s, i, SB_W);
@@ -394,11 +400,11 @@ static void draw_scroll(ControlHandle c, const Rect *r)
     bool live = g.thumb0 >= 0;
     int h = hil(c);
     bool soft = ROUNDED;
-    frame(r, soft ? theme_mix(C_PLAT_DK, C_PLAT, 60) : 0x000000);
+    frame(r, PORCELAIN ? 0xe0e1ec : soft ? theme_mix(C_PLAT_DK, C_PLAT, 60) : 0x000000);
     Rect t = across(c, &g, g.track0, g.track1);
     InsetRect(&t, g.vert ? 1 : 0, g.vert ? 0 : 1);
-    fill(t.left, t.top, t.right, t.bottom, live ? C_TRACK : C_PLAT);
-    for (int i = 0; live && soft && i < SB_W - 2; i++) {      /* a shallow groove */
+    fill(t.left, t.top, t.right, t.bottom, PORCELAIN ? C_PLAT_LT : live ? C_TRACK : C_PLAT);
+    for (int i = 0; live && soft && !PORCELAIN && i < SB_W - 2; i++) {      /* a shallow groove */
         uint32_t k = theme_mix(theme_mix(C_TRACK, 0x000000, i ? 8 : 24), C_PLAT_LT, i * 220 / SB_W);
         if (g.vert)
             fill(t.left + i, t.top, t.left + i + 1, t.bottom, k);
@@ -421,11 +427,16 @@ static void draw_scroll(ControlHandle c, const Rect *r)
         if (h == inPageUp || h == inPageDown) {
             Rect p = h == inPageUp ? across(c, &g, g.track0 + 1, g.thumb0) : across(c, &g, g.thumb0 + g.len, g.track1 - 1);
             InsetRect(&p, g.vert ? 1 : 0, g.vert ? 0 : 1);
-            fill(p.left, p.top, p.right, p.bottom, C_PLAT_DK);
+            fill(p.left, p.top, p.right, p.bottom, PORCELAIN ? C_TRACK : C_PLAT_DK);
         }
         Rect th = across(c, &g, g.thumb0, g.thumb0 + g.len);
-        if (soft) {
+        if (PORCELAIN) {                    /* a slim rod */
+            InsetRect(&th, g.vert ? 4 : 1, g.vert ? 1 : 4);
+            uint32_t k = h == inThumb ? C_HILITE : 0xa6a8c0;
+            theme_box(th.left, th.top, th.right, th.bottom, 4, theme_flatshade(k), k, 0, false);
+        } else if (soft)
             theme_box(th.left + 1, th.top, th.right - 1, th.bottom, 7, theme_flatshade(h == inThumb ? C_PRESSED : GEL), GEL_DEEP, g.vert ? GLASS_ACROSS : GLASS, false);
+        if (soft) {
             sb_arrow(c, &g, true, h == inUpButton, live);
             sb_arrow(c, &g, false, h == inDownButton, live);
             return;

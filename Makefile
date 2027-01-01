@@ -330,13 +330,13 @@ $(BUILD)/ROM.rsrc: tools/sounds.py tools/mkrom.py tools/mksystem.py tools/rsrc.p
 $(BUILD)/src/toolbox/romrsrc.o: $(BUILD)/ROM.rsrc
 $(BUILD)/src/toolbox/themeviews.o: art/themes/views.jpg art/themes/papers.jpg
 
-$(BUILD)/src/toolbox/themeviews.o: art/welcome/welcome.mp3
+$(BUILD)/src/toolbox/themeviews.o: art/welcome/welcome.mp3 art/icons/pack.bin
 $(BUILD)/src/media/mp3.o: CFLAGS += -DMP3_NO_STRING -include src/include/kprintf.h
 $(BUILD)/src/ui/welcome.o: CFLAGS += -Isdk -Iapps/common         # draws with the programs' painter
 
 # The pictures of the themes in Appearance, drawn by the real managers: after
 # a change to a theme, a control or a window's frame.
-VIEWER_SRC := tests/host/theme_views.c src/ui/shadows.c src/toolbox/controls.c src/toolbox/windows.c src/toolbox/menus.c src/toolbox/eventmgr.c
+VIEWER_SRC := tests/host/theme_views.c src/ui/shadows.c src/ui/glass.c src/toolbox/controls.c src/toolbox/windows.c src/toolbox/menus.c src/toolbox/eventmgr.c
 themeviews: $(BUILD)/ROM.rsrc $(BUILD)/System.rsrc
 	@mkdir -p $(BUILD)/tests
 	$(HOSTCC) -std=gnu11 -O1 -Wall -Wextra -DSHADOWS_HOST -Isrc/include -Isrc $(VIEWER_SRC) $(TB_QD) -o $(BUILD)/tests/theme_views
@@ -346,6 +346,10 @@ themeviews: $(BUILD)/ROM.rsrc $(BUILD)/System.rsrc
 paperviews:
 	python3 tools/paperviews.py art/wallpapers art/themes/papers.jpg src/ui/paper_names.h
 .PHONY: paperviews
+# ...and the large icons of Porcelain and Nocturne: after a change to tools/icons.py.
+iconpack:
+	python3 tools/iconpack.py art/icons/pack.bin
+.PHONY: iconpack
 
 # System resources (fonts) for the SD card: /ninefold/System.rsrc
 $(BUILD)/System.rsrc: tools/mksystem.py tools/rsrc.py $(wildcard third_party/fonts/*.bdf)

@@ -36,6 +36,8 @@ static const struct dress yule = {
 static const struct theme themes[] = {
     /*  name        plat      light     dark      track     pressed   hilite    fill      text      picture */
     { "Platinum", 0xdddddd, 0xeeeeee, 0x999999, 0xbbbbbb, 0x666666, 0x3355cc, 0x5577cc, 0xccccff, "Ninefold", LOOK_PLATINUM },
+    { "Porcelain", 0xf5f5fb, 0xfbfbfe, 0xc6c8dc, 0xe6e7f1, 0x4536b8, 0x5b4be0, 0x6657e6, 0xd8d3ff, "Porcelain", LOOK_PORCELAIN },
+    { "Nocturne",  0xf5f5fb, 0xfbfbfe, 0xc6c8dc, 0xe6e7f1, 0x6a2fd0, 0x7a3fe8, 0x8a50f0, 0xd6c4ff, "Nocturne", LOOK_PORCELAIN, NULL, true },
     { "Glass",    0xf0f1f3, 0xf9fafb, 0xa9adb6, 0xe4e6ea, 0x2a66c4, THEME_GLASS_BLUE, 0x3b8cf2, 0xb5d5ff, "Blue Current", LOOK_GLASS },
     { "Graphite", 0xeff0f2, 0xf8f9fa, 0xa8acb4, 0xe3e5e9, 0x56616f, 0x66738a, 0x8293ab, 0xd2dae6, "Silver Current", LOOK_GLASS },
     { "Sage",     0xeef2ec, 0xf8faf7, 0xa4b0a0, 0xe0e7dd, 0x3a6e44, 0x3c7d4c, 0x58ae6c, 0xcfe6d2, "Autumn Woodland", LOOK_GLASS },
@@ -89,6 +91,8 @@ bool theme_choose(const char *name)
             current = i;
             ui_theme = themes[i];
             qd_paper = ROUNDED ? C_PLAT : ~0u;
+            qd_lined = ROUNDED && !PORCELAIN;
+            qd_night = NIGHT;
             return true;
         }
     return false;
@@ -98,6 +102,8 @@ uint32_t theme_bar(int y, int h)
 {
     if (LOOK == LOOK_DRESS)
         return theme_shade(DRESS->bar, y, h);
+    if (PORCELAIN)
+        return theme_mix(0xffffff, 0xf1f1f9, y * 256 / h);
     return LOOK == LOOK_GLASS ? theme_mix(0xffffff, theme_mix(C_PLAT, y & 2 ? 0x000000 : 0xffffff, y & 2 ? 10 : 60), 110 + y * 146 / h) : C_PLAT;
 }
 
@@ -233,8 +239,38 @@ static uint32_t glass_pixel(uint32_t base, int x, int y, int w, int h, int r)
     return theme_mix(c, 0xffffff, gloss * (222 - y * 120 / gh) / 256);
 }
 
+/* Porcelain: a quiet shade from top to foot, and a line of light along the
+ * top of what is coloured. At night what is plain is clear: some of the
+ * light behind it, nothing else. */
+static bool dark_here;
+static uint32_t porcelain_pixel(const struct boxed *q, int x, int y)
+{
+    int h = q->lifted ? q->h - 1 : q->h, r = MIN(q->r, 7), out = theme_cover(x, y, q->w, h, r);
+    int under = q->lifted ? theme_cover(x, y - 1, q->w, h, r) * (dark_here ? 70 : 30) / 256 : 0;
+    if (!out)
+        return under ? clear_by(0x000000, under) : 0xff000000u;
+    int in = theme_cover(x - 1, y - 1, q->w - 2, h - 2, r - 1);
+    uint32_t b = q->s.top, c;
+    int hi = MAX(b >> 16 & 255, MAX(b >> 8 & 255, b & 255)), lo = MIN(b >> 16 & 255, MIN(b >> 8 & 255, b & 255));
+    if (hi - lo < 60) {
+        if (dark_here) {
+            bool on = lo > 200;
+            return clear_by(0xffffff, (in * (on ? 74 - y * 40 / h : 22) + (out - in) * (on ? 110 : 50)) / 256);
+        }
+        c = theme_mix(b, theme_mix(b, 0xb4b6d2, 52), y * 256 / h);
+    } else {
+        c = theme_mix(theme_mix(b, 0xffffff, 52), theme_mix(b, 0x000000, 22), y * 256 / h);
+        if (y == 1)
+            c = theme_mix(c, 0xffffff, 80);
+    }
+    c = theme_mix(dark_here ? theme_mix(b, 0xffffff, 120) : q->line, c, in);
+    return out >= 256 ? c : clear_by(c, MAX(out, under));
+}
+
 static uint32_t box_pixel(const struct boxed *q, int x, int y)
 {
+    if (PORCELAIN && q->gloss < 0)
+        return porcelain_pixel(q, x, y);
     int h = q->lifted ? q->h - 1 : q->h, out = theme_cover(x, y, q->w, h, q->r);
     int under = q->lifted ? theme_cover(x, y - 1, q->w, h, q->r) * 36 / 256 : 0;        /* a hint of a shadow below */
     if (!out)
@@ -251,6 +287,9 @@ static uint32_t box_pixel(const struct boxed *q, int x, int y)
 void theme_box(int l, int t, int r, int b, int radius, struct shade s, uint32_t line, int gloss, bool lifted)
 {
     struct boxed q = { r - l, b - t, radius, s, line, gloss, lifted };
+    dark_here = qd_is_night();
+    if (dark_here && gloss >= 0)
+        q.s = (struct shade){ qd_night_fill(s.top), qd_night_fill(s.foot) }, q.line = qd_night_fill(line), q.gloss = 0;
     if (q.w > 2 && q.h > 2)
         PAINT(l, t, r, b, box_pixel(&q, x, y));
 }
@@ -300,5 +339,34 @@ static int mark_cover(enum theme_mark m, int x, int y)
 /* a mark in a square of 15 pixels whose top left is x0, y0 */
 void theme_mark(enum theme_mark m, int x0, int y0, uint32_t rgb)
 {
+    if (qd_is_night())
+        rgb = qd_night_ink(rgb);
     PAINT(x0, y0, x0 + 15, y0 + 15, clear_by(rgb, mark_cover(m, x, y)));
+}
+
+/* a small ball of glazed china: lit from above, light gathering at its foot */
+void theme_bead(int x0, int y0, uint32_t rgb, bool lit)
+{
+    bool night = qd_is_night();
+    if (!lit)
+        rgb = night ? 0x6e6696 : 0xe6e7f0;
+    PAINT(x0, y0, x0 + 13, y0 + 13, ({
+        int out = theme_cover(x, y, 13, 13, 7), in = theme_cover(x - 1, y - 1, 11, 11, 6), top = theme_cover(x - 3, y - 1, 7, 5, 3);
+        uint32_t c = theme_mix(theme_mix(rgb, 0x000000, 16), theme_mix(rgb, 0xffffff, 110), y * y * 256 / 144);
+        c = theme_mix(theme_mix(rgb, 0x000000, lit ? 74 : 44), c, in);
+        clear_by(theme_mix(c, 0xffffff, top * (lit ? 190 - y * 30 : 120) / 256), out);
+    }));
+}
+
+void theme_sheen(int l, int t, int r, int b, bool lit)
+{
+    int h = b - t;
+    PAINT(l, t, r, b, clear_by(0xffffff, ((void)x, lit ? y * 2 < h ? 58 - y * 40 / h : 10 + y * 14 / h : 10)));
+}
+
+void theme_glass(int l, int t, int r, int b)
+{
+    const uint32_t *g = qd_glass;
+    if (g)
+        PAINT(l, t, r, b, g[(t + y) * qd_glass_w + l + x]);
 }

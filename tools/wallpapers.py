@@ -1218,7 +1218,52 @@ def silver_current(path):
     current(path, "4d5868", "98a6b8", "f0f5fb", 0.21)
 
 
+def laid(path, back, layers, shade, rim, lit):
+    """Smooth sheets lying one over another, each with a lit edge and a soft shadow on what is behind it (2.0)."""
+    w, h = W // 2, H // 2
+    X, Y = np.meshgrid(np.linspace(0, 1, w), np.linspace(0, 1, h))
+    rg = np.random.default_rng(4)
+
+    def ramp(t, cs):
+        t = np.clip(t, 0, 1) * (len(cs) - 1)
+        i = np.minimum(t.astype(int), len(cs) - 2)
+        f = (t - i)[..., None]
+        c = np.array(cs, float)
+        return c[i] * (1 - f) + c[i + 1] * f
+
+    img = ramp(X * .45 + Y * .55, back)
+    for (height, swing, waves, start, slope), cs in layers:
+        edge = (height + slope * (X - .5) + swing * np.sin(2 * np.pi * (waves * X + start))
+                + swing * .35 * np.sin(2 * np.pi * (waves * 2.1 * X + start * 1.7 + .2)))
+        d = (Y - edge) * 1024
+        img = img * (1 - (np.exp(-np.maximum(-d, 0) / 70.) * (d < 0) * shade)[..., None])
+        cover = np.clip(d * h / 1024 + .5, 0, 1)[..., None]
+        t = np.clip(d / 1024 * 1.7 + .28 * X + .10 * np.sin(2 * np.pi * (X * .8 + start) + d / 160.), 0, 1)
+        c = ramp(t, cs)
+        c = c + (np.array(lit) - c) * (np.exp(-np.maximum(d, 0) / 3.) * rim + np.exp(-np.maximum(d, 0) / 46.) * rim * .35)[..., None]
+        img = img * (1 - cover) + c * cover
+    img = img + rg.normal(0, 1.1, img.shape[:2])[..., None] + rg.uniform(-.5, .5, img.shape)
+    Image.fromarray(np.clip(img, 0, 255).astype("u1")).save(path, quality=90, subsampling=0, optimize=True)
+
+
+def porcelain(path):
+    laid(path, [(236, 241, 252), (214, 226, 250), (226, 214, 248)], [
+        ((.46, .10, .55, .10, -.30), [(206, 222, 252), (170, 188, 246), (150, 150, 236)]),
+        ((.62, .09, .60, .42, -.20), [(255, 226, 214), (250, 186, 196), (214, 150, 226)]),
+        ((.78, .08, .50, .72, -.16), [(196, 180, 250), (132, 116, 226), (96, 82, 200)]),
+        ((.95, .05, .60, .20, -.10), [(120, 104, 220), (80, 66, 184), (60, 48, 150)])], .16, .85, (255, 255, 255))
+
+
+def nocturne(path):
+    laid(path, [(16, 12, 44), (38, 24, 92), (84, 30, 120)], [
+        ((.34, .12, .50, .15, .28), [(58, 38, 150), (40, 26, 110), (20, 14, 64)]),
+        ((.55, .11, .55, .50, .22), [(206, 58, 150), (112, 38, 150), (36, 22, 96)]),
+        ((.72, .09, .60, .85, .14), [(44, 120, 220), (48, 60, 180), (24, 18, 84)]),
+        ((.92, .06, .50, .30, .08), [(40, 24, 110), (20, 14, 64), (10, 8, 34)])], .42, .6, (190, 200, 255))
+
+
 PICTURES = {
+    "Porcelain": porcelain, "Nocturne": nocturne,
     "Blue Current": blue_current, "Silver Current": silver_current,
     "Ninefold": ninefold,
     "Platinum Arc": platinum_arc, "Blue Horizons": blue_horizons, "Autumn Woodland": autumn_woodland,

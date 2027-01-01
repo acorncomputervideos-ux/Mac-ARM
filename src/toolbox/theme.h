@@ -17,6 +17,7 @@ enum theme_look {
     LOOK_GLASS,             /* gel and glass over fine stripes, everything round and soft (1.3) */
     LOOK_SLAB,              /* a workstation: heavy square edges, black titles */
     LOOK_DRESS,             /* dressed (1.2): Glass, with title bars of a cloth of their own; struct dress says how */
+    LOOK_PORCELAIN,         /* clean and quiet: soft shades, round corners, one strong colour (2.0); night: the same after dark */
 };
 
 /* What the title bars of a dressed theme are made of */
@@ -50,6 +51,7 @@ struct theme {
     const char *picture;    /* its desktop picture: ninefold/Desktop Pictures/<picture>.jpg; "=RRGGBB" a colour with the dotted pattern, "#RRGGBB" with the fine checks */
     enum theme_look look;
     const struct dress *dress;                  /* LOOK_DRESS only */
+    bool night;                                 /* seen the other way round: qd_night */
 };
 
 #define THEME_GLASS_BLUE 0x2f6fd4        /* what is chosen in Glass itself, whose window buttons differ in colour */
@@ -62,7 +64,7 @@ bool theme_choose(const char *name);     /* false: no such theme (nothing change
 
 #define LOOK        (ui_theme.look)
 /* no raised edges: a line round a thing is all there is */
-static inline bool theme_flat(void) { return LOOK == LOOK_SEVEN || LOOK == LOOK_MONO || LOOK == LOOK_GLASS || LOOK == LOOK_DRESS; }
+static inline bool theme_flat(void) { return LOOK == LOOK_SEVEN || LOOK == LOOK_MONO || LOOK == LOOK_GLASS || LOOK == LOOK_DRESS || LOOK == LOOK_PORCELAIN; }
 static inline uint32_t theme_mix(uint32_t a, uint32_t b, int t)        /* t: 0 is a, 256 is b */
 {
     uint32_t v = 0;
@@ -85,16 +87,22 @@ static inline int theme_round(int y, int h, int r)
 static inline struct shade theme_flatshade(uint32_t c) { return (struct shade){ c, c }; }
 #define DRESS       (ui_theme.dress)
 /* how round the upper corners of a window are */
-#define WINDOW_ROUND (ROUNDED ? 8 : 0)
+#define WINDOW_ROUND (PORCELAIN ? 10 : ROUNDED ? 8 : 0)
 /* gel: coloured, and clear; the lines round them; the words on them */
-#define ROUNDED     (LOOK == LOOK_GLASS || LOOK == LOOK_DRESS)
+#define ROUNDED     (LOOK == LOOK_GLASS || LOOK == LOOK_DRESS || LOOK == LOOK_PORCELAIN)
+#define PORCELAIN   (LOOK == LOOK_PORCELAIN)
+#define NIGHT       (ui_theme.night)
+#define GLASS_TINT  (NIGHT ? 0x1c1446u : 0xffffffu)     /* frosted glass's own colour, and how much of it */
+#define GLASS_MORE  (NIGHT ? 176 : 196)
 #define GEL         (DRESS ? DRESS->gel : C_FILL)
-#define GEL_DEEP    theme_mix(GEL, 0x000000, 116)
-#define GEL_INK     theme_mix(GEL, 0x000000, 206)
-#define GEL_CLEAR   theme_mix(C_PLAT, 0x9aa0b0, 50)
-#define GEL_LINE    theme_mix(0x82868e, C_PLAT_DK, 90)
+#define GEL_DEEP    theme_mix(GEL, 0x000000, PORCELAIN ? 60 : 116)
+#define GEL_INK     (PORCELAIN ? 0xffffffu : theme_mix(GEL, 0x000000, 206))
+#define GEL_WORDS   (PORCELAIN ? 0xffffffu : 0x000000u)     /* on the default button */
+#define GEL_CLEAR   (PORCELAIN ? THEME_CLEAR : theme_mix(C_PLAT, 0x9aa0b0, 50))
+#define THEME_CLEAR 0xfdfdff                            /* Porcelain's plain buttons: theme_box shades them */
+#define GEL_LINE    (PORCELAIN ? 0xc2c4d8u : theme_mix(0x82868e, C_PLAT_DK, 90))
 #define GEL_FAINT   theme_mix(C_PLAT_DK, C_PLAT, 130)   /* what cannot be used now */
-#define BAR_INK     (LOOK == LOOK_DRESS ? DRESS->bar_ink : 0x000000u)
+#define BAR_INK     (NIGHT ? 0xf4f2ffu : LOOK == LOOK_DRESS ? DRESS->bar_ink : 0x000000u)
 uint32_t theme_bar(int y, int h);        /* line y of the menu bar, h high, in any theme that shades it */
 /* the pixel x, y of a title bar w x h made of d's cloth, with words between tl and tr */
 uint32_t theme_cloth_at(const struct dress *d, int x, int y, int w, int h, int tl, int tr);
@@ -110,6 +118,9 @@ static inline uint32_t theme_shade(struct shade s, int y, int h) { return theme_
 int theme_cover(int x, int y, int w, int h, int r);
 void theme_box(int l, int t, int r, int b, int radius, struct shade s, uint32_t line, int gloss, bool lifted);
 enum theme_mark { MARK_CLOSE, MARK_LESS, MARK_MORE, MARK_UP, MARK_DOWN, MARK_LEFT, MARK_RIGHT, MARK_CHECK, MARK_DOT };
+void theme_bead(int x0, int y0, uint32_t rgb, bool lit);              /* Porcelain's window buttons, 13 x 13 */
+void theme_glass(int l, int t, int r, int b);                         /* qd_glass as it is, by day (the menu bar) */
+void theme_sheen(int l, int t, int r, int b, bool lit);               /* light on glass, at night */
 void theme_mark(enum theme_mark m, int x0, int y0, uint32_t rgb);
 
 /* Windows and menus have soft shadows where the screen can show them

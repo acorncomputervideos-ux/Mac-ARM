@@ -6,6 +6,7 @@
  * code.
  */
 #include "ui/wm.h"
+#include "ui/bigicon.h"
 #include "ui/uidraw.h"
 #include "toolbox/icons.h"
 #include "toolbox/theme.h"
@@ -97,20 +98,9 @@ void forcequit_draw(rect_t r)
         if (on)
             ui_fill(row, C_HILITE);
         const struct icon32 *ic = proc_icon(pid[i]);
-        if (ic) {                               /* at half its size */
+        if (ic) {
             uint32_t px[16 * 16];
-            for (int y = 0; y < 16; y++)
-                for (int x = 0; x < 16; x++) {
-                    uint32_t sum[3] = { 0, 0, 0 }, k = 0;
-                    for (int q = 0; q < 4; q++) {
-                        uint32_t v = ic->px[(y * 2 + (q >> 1)) * ICON_SIZE + x * 2 + (q & 1)];
-                        if (v >> 24)
-                            continue;
-                        k++;
-                        sum[0] += v >> 16 & 255; sum[1] += v >> 8 & 255; sum[2] += v & 255;
-                    }
-                    px[y * 16 + x] = k < 2 ? 0xff000000u : sum[0] / k << 16 | sum[1] / k << 8 | sum[2] / k;
-                }
+            icon_little(ic, px, false);
             ui_blit_keyed(row.x + 6, row.y + 3, 16, 16, px, 16);
         }
         ui_text_clipped(row.x + 28, row.y + 4, name, stuck[i] ? 170 : row.w - 34, on ? C_WHITE : C_BLACK);

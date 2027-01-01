@@ -85,7 +85,7 @@ static struct { WindowPtr w; RgnHandle vis; } updating[4];
 #include "toolbox/theme.h"
 #define C_SHADOW   0x555555
 #define TITLE_MAX  22
-#define TITLE_H    (ROUNDED ? 22 : 19)
+#define TITLE_H    (PORCELAIN ? 27 : ROUNDED ? 22 : 19)
 #define BORDER     6
 /* the frame round a window with a title: the looks with thin lines have a
  * border of one pixel (0.90) */
@@ -419,7 +419,7 @@ static void box_rect(WindowPtr w, int part, Rect *r)
         x = -10000;
     if (ROUNDED && x > -10000)               /* three beads together at the left */
         x = f.left + (part == inGoAway ? 9 : part == inCollapseBox ? 28 : 47);
-    int y = f.top + (ROUNDED ? 6 : 4);
+    int y = f.top + (PORCELAIN ? 8 : ROUNDED ? 6 : 4);
     *r = (Rect){ (int16_t)y, (int16_t)x, (int16_t)(y + 11), (int16_t)(x + 11) };
 }
 
@@ -452,6 +452,13 @@ static void draw_box(WindowPtr w, int part, bool pressed)
             frame(r.left, r.top, r.left + 7, r.top + 7, mono ? 0x000000 : 0x555577);
         else if (part == inCollapseBox)
             fill(r.left + 1, r.top + 5, r.right - 1, r.top + 6, mono ? 0x000000 : 0x555577);
+        return;
+    }
+    if (PORCELAIN) {
+        uint32_t k = !is_hilited(w) ? QD_WHITE : part == inGoAway ? 0xff5f57 : zoom ? 0x34c26a : 0xffb72e;
+        theme_bead(r.left - 1, r.top - 1, pressed ? theme_mix(k, 0x000000, 80) : k, is_hilited(w));
+        if (is_hilited(w) && pressed)
+            theme_mark(part == inGoAway ? MARK_CLOSE : zoom ? MARK_MORE : MARK_LESS, r.left - 2, r.top - 2, theme_mix(k, 0x000000, 170));
         return;
     }
     if (ROUNDED) {
@@ -516,7 +523,9 @@ static void draw_title_text(WindowPtr w, const Rect *f, bool active)
         fill(tx - 6, f->top + 3, tx + tw + 6, f->top + TITLE_H - 2, LOOK == LOOK_MONO || !active ? 0xffffff : 0xeeeeee);
     else if (LOOK == LOOK_PLATINUM)
         fill(tx - 8, f->top + 2, tx + tw + 8, f->top + TITLE_H - 1, C_PLAT);
-    if (ROUNDED) {     /* cut into the bar: an edge of light below, or of dark */
+    if (PORCELAIN) {
+        color(active ? 0x2a2a42 : 0x8e90a6);
+    } else if (ROUNDED) {     /* cut into the bar: an edge of light below, or of dark */
         uint32_t ink = !active ? 0x80848c : DRESS ? DRESS->ink : 0x20242e;
         bool pale = active && !theme_dark(ink);
         uint32_t behind = !active ? C_PLAT : DRESS ? DRESS->title.foot : 0xe0e2e6;
@@ -526,7 +535,7 @@ static void draw_title_text(WindowPtr w, const Rect *f, bool active)
         color(ink);
     } else
     color(LOOK == LOOK_SLAB ? (active ? 0xffffff : 0xd8dade) : active ? 0x000000 : C_DISABLED);
-    MoveTo((int16_t)tx, (int16_t)(f->top + (ROUNDED ? 16 : 15)));
+    MoveTo((int16_t)tx, (int16_t)(f->top + (PORCELAIN ? 18 : ROUNDED ? 16 : 15)));
     DrawString(t);
 }
 
@@ -535,7 +544,17 @@ static void draw_title_text(WindowPtr w, const Rect *f, bool active)
 static void draw_thin_title(WindowPtr w, const Rect *f, bool active)
 {
     int l = f->left + 1, t = f->top + 1, r = f->right - 1, b = f->top + TITLE_H - 1;
-    if (LOOK == LOOK_GLASS) {
+    if (PORCELAIN) {
+        for (int y = t; y < b; y++) {
+            uint32_t k = theme_mix(0xffffff, active ? 0xeeeff7 : 0xf7f7fc, (y - t) * 256 / (b - t));
+            if (!qd_is_night())
+                fill(l, y, r, y + 1, k);
+        }
+        if (qd_is_night()) {                    /* the same glass, with the light on it */
+            fill(l, t, r, b, C_PLAT);
+            theme_sheen(l, t, r, b, active);
+        }
+    } else if (LOOK == LOOK_GLASS) {
         for (int y = t; y < b; y++)
             fill(l, y, r, y + 1, y == t ? 0xffffff : theme_mix(theme_mix(0xffffff, active ? theme_mix(C_PLAT, 0x000000, 34) : C_PLAT, (y - t) * 256 / (b - t)), 0x000000, (y - t) & 2 ? active ? 7 : 4 : 0));
     } else if (LOOK == LOOK_DRESS) {
@@ -560,7 +579,7 @@ static void draw_thin_title(WindowPtr w, const Rect *f, bool active)
             for (int k = 0; k < 6; k++)
                 fill(l + 1, t + 3 + 2 * k, r - 1, t + 4 + 2 * k, mono ? 0x000000 : 0x8888a0);
     }
-    fill(l, b, r, b + 1, LOOK == LOOK_GLASS ? active ? 0x9a9ea8 : 0xc8cbd1 : LOOK == LOOK_DRESS && active ? DRESS->line : active ? 0x000000 : C_SHADOW);
+    fill(l, b, r, b + 1, PORCELAIN ? active ? 0xd6d8e8 : 0xe4e5f0 : LOOK == LOOK_GLASS ? active ? 0x9a9ea8 : 0xc8cbd1 : LOOK == LOOK_DRESS && active ? DRESS->line : active ? 0x000000 : C_SHADOW);
     if ((active || ROUNDED) && doc_like(proc_of(w))) {
         if (has_box(w, inGoAway)) draw_box(w, inGoAway, false);
         if (has_box(w, inZoomIn)) draw_box(w, inZoomIn, false);
@@ -586,12 +605,12 @@ static void draw_frame(WindowPtr w)
     bool active = is_hilited(w);
     if (has_shadow(p)) {
         int k = p == altDBoxProc ? 2 : 3;
-        uint32_t ink = LOOK == LOOK_MONO ? 0x000000 : LOOK == LOOK_GLASS ? 0x7a7e8a : C_SHADOW;
+        uint32_t ink = LOOK == LOOK_MONO ? 0x000000 : ROUNDED && !DRESS ? 0x7a7e8a : C_SHADOW;
         fill(f.left + k, f.bottom, f.right + SHADOW, f.bottom + SHADOW, ink);
         fill(f.right, f.top + k, f.right + SHADOW, f.bottom + SHADOW, ink);
     }
     if (p == plainDBox || p == altDBoxProc) {
-        frame(f.left, f.top, f.right, f.bottom, 0x000000);
+        frame(f.left, f.top, f.right, f.bottom, PORCELAIN ? 0x9a9cb8 : 0x000000);
         return;
     }
     /* the frame ring (the content is not ours to draw) */
@@ -607,7 +626,7 @@ static void draw_frame(WindowPtr w)
     fill(f.left, f.top, f.right, f.bottom, C_PLAT);
     SetClip(save);
     if (THIN) {
-        uint32_t dl = LOOK == LOOK_DRESS ? active ? DRESS->line : 0x8c9098 : active ? 0x7e838e : 0xa4a8b0;
+        uint32_t dl = PORCELAIN ? NIGHT ? active ? 0xa098d0 : 0xc2bce4 : active ? 0xa9abc4 : 0xc3c5d8 : LOOK == LOOK_DRESS ? active ? DRESS->line : 0x8c9098 : active ? 0x7e838e : 0xa4a8b0;
         frame(f.left, f.top, f.right, f.bottom, ROUNDED ? dl : active || LOOK == LOOK_MONO ? 0x000000 : C_SHADOW);
         if (has_title(p)) {
             draw_thin_title(w, &f, active);
@@ -634,7 +653,7 @@ static void draw_frame(WindowPtr w)
             bevel(f.left + 1, f.top + 1, f.right - 1, f.bottom - 1, 0xffffff, C_PLAT_DK);
         } else if (LOOK == LOOK_DRESS) {
             frame(f.left + 2, f.top + 2, f.right - 2, f.bottom - 2, DRESS->trim);
-        } else if (LOOK != LOOK_GLASS) {    /* a dialog: a second, thicker line inside the first */
+        } else if (LOOK != LOOK_GLASS && !PORCELAIN) {    /* a dialog: a second, thicker line inside the first */
             frame(f.left + 3, f.top + 3, f.right - 3, f.bottom - 3, 0x000000);
             frame(f.left + 4, f.top + 4, f.right - 4, f.bottom - 4, 0x000000);
         }
@@ -1259,6 +1278,12 @@ void MoveWindow(WindowPtr w, int16_t h, int16_t v, bool front)
             /* ...except where it had pending updates */
             SectRgn(keep, rgn_of(w, wUpdateRgn), t);
             DiffRgn(keep, t, keep);
+            if (qd_night && qd_glass) {         /* the glass shows something else there */
+                if (!qd_night_port || qd_night_port(w))
+                    SetEmptyRgn(keep);
+                else
+                    SectRgn(keep, rgn_of(w, wContRgn), keep);
+            }
             if (!EmptyRgn(keep)) {
                 GrafPtr save;
                 Rect d, s;

@@ -15,6 +15,9 @@
 #include "ui/wm.h"
 #include "ui/hdmitext.h"
 #include "ui/living.h"
+#include "ui/glass.h"
+#include "toolbox/quickdraw.h"
+#include "toolbox/theme.h"
 #include "ui/sky.h"
 #include "ui/weather.h"
 #include "ui/uidraw.h"
@@ -120,9 +123,12 @@ void appearance_load(void)
     }
 }
 
+static bool for_now;            /* the look changes with the sun: nothing of it is kept */
 static void save(void)
 {
     char v[16];
+    if (for_now)
+        return;
     ksnprintf(v, sizeof v, "%06x", desk_color);
     settings_set("desktop.color", v);
     settings_set("desktop.pattern", checks ? "checks" : "dots");
@@ -192,6 +198,13 @@ bool appearance_theme_picture(const char *name)
     mode = PIC_FILL;
     save();
     return true;
+}
+
+void appearance_theme_picture_now(const char *name)
+{
+    for_now = true;
+    appearance_theme_picture(name);
+    for_now = false;
 }
 
 /* ---- drawing the desktop ------------------------------------------------------ */
@@ -289,8 +302,55 @@ void appearance_small(bool living, uint32_t *px, int w, int h)
             px[y * w + x] = (desk_pattern[y & 7] >> (7 - (x & 7)) & 1) ? darker(desk_color) : desk_color;
 }
 
+/* What paper looks like at each place of the screen where the look has
+ * frosted glass (2.0): the desktop's picture, blurred and tinted. Made
+ * again when the picture, the look or the screen is another one. */
+void appearance_glass(void)
+{
+    static uint32_t *glass;
+    static struct { const uint32_t *px; int w, h, mode; uint32_t colour, tint; char path[sizeof pic_path]; } was, now;
+    if (!PORCELAIN) {
+        qd_glass = NULL;
+        return;
+    }
+    memset(&now, 0, sizeof now);
+    now.w = screen.w, now.h = screen.h, now.mode = mode, now.colour = desk_color, now.tint = GLASS_TINT;
+    if (mode == PIC_LIVE)
+        now.px = living_pixels();
+    else if (mode == PIC_FILL && make_fill())
+        now.px = fillpx;
+    if (mode != PIC_NONE && mode != PIC_LIVE)
+        memcpy(now.path, pic_path, sizeof now.path);
+    if (glass && !memcmp(&was, &now, sizeof now)) {
+        qd_glass = glass;
+        return;
+    }
+    if (glass && (was.w != now.w || was.h != now.h)) {
+        qd_glass = NULL;
+        kfree(glass);
+        glass = NULL;
+    }
+    if (!glass && !(glass = kmalloc((size_t)screen.w * (size_t)screen.h * 4))) {
+        qd_glass = NULL;
+        return;
+    }
+    const uint32_t *px = now.px;
+    if (!px) {
+        rect_t r = R(0, 0, screen.w, screen.h);
+        for (int y = 0; y < r.h; y++)
+            for (int x = 0; x < r.w; x++)
+                glass[y * r.w + x] = desk_pixel(r, x, y) & 0xffffff;
+        px = glass;
+    }
+    bool ok = glass_make(glass, px, screen.w, screen.w, screen.h, 12, GLASS_TINT, GLASS_MORE);
+    was = now;
+    qd_glass = ok ? glass : NULL;
+    qd_glass_w = screen.w;
+}
+
 void appearance_draw(rect_t r)
 {
+    appearance_glass();
     if (mode == PIC_LIVE) {
         const uint32_t *p = living_pixels();
         if (p) {
@@ -665,4 +725,13 @@ bool panel_set_mode(int i)
     mode = (enum pic_mode)i;
     save();
     return true;
+}
+
+void appearance_bar(int x, int w)
+{
+    for (int y = 1; y < MENU_H - 2; y++)                    /* above the bar's shade and edge */
+        if (PORCELAIN && qd_glass)
+            gfx_blit(x, y, w, 1, qd_glass + y * qd_glass_w + x, qd_glass_w);
+        else
+            gfx_fill(R(x, y, w, 1), theme_bar(y - 1, MENU_H - 3));
 }

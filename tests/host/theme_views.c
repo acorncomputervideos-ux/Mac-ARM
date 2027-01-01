@@ -15,6 +15,7 @@
 #include "toolbox/menus.h"
 #include "toolbox/theme.h"
 #include "ui/shadows.h"
+#include "ui/glass.h"
 
 void *kmalloc(size_t n) { return malloc(n); }
 void kfree(void *p) { free(p); }
@@ -70,6 +71,19 @@ static void desktop_of(const struct theme *t, const char *dir)
     fgetc(f);
     if (!fread(desk, 3, (size_t)(W * H), f)) exit(1);
     fclose(f);
+}
+
+/* what shines through frosted glass: the desktop, much blurred */
+static void glass_of(void)
+{
+    static uint32_t *g;
+    qd_glass = NULL;
+    if (!PORCELAIN || (!g && !(g = malloc((size_t)(W * H) * 4))))
+        return;
+    for (int i = 0; i < W * H; i++)
+        g[i] = (uint32_t)desk[i * 3] << 16 | (uint32_t)desk[i * 3 + 1] << 8 | desk[i * 3 + 2];
+    if (glass_make(g, g, W, W, H, 8, GLASS_TINT, GLASS_MORE))
+        qd_glass = g, qd_glass_w = W;
 }
 
 static void say(int x, int y, const char *s, uint32_t c, int face)
@@ -183,6 +197,7 @@ int main(int argc, char **argv)
             continue;
         theme_choose(theme_at(i)->name);
         desktop_of(theme_at(i), argv[3]);
+        glass_of();
         PaintOne(0, GetGrayRgn());
         DrawMenuBar();
         scene(theme_at(i), W < 400);

@@ -217,7 +217,7 @@ void ui_button(rect_t r, const char *label, bool def)
     int tx = r.x + (r.w - ui_text_width(label)) / 2, ty = r.y + (r.h - ui_font_height()) / 2;
     if (ROUNDED) {
         theme_box(r.x, r.y, r.x + r.w, r.y + r.h, 12, theme_flatshade(def ? GEL : GEL_CLEAR), def ? GEL_DEEP : GEL_LINE, GLASS, true);
-        ui_text(tx, ty, label, button_ink);
+        ui_text(tx, ty, label, def ? GEL_WORDS : button_ink);
         return;
     }
     if (LOOK == LOOK_PLATINUM) {                /* as the Control Manager's */

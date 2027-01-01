@@ -13,6 +13,8 @@
  */
 #include "ui/menulayer.h"
 #include "ui/shadows.h"
+#include "ui/glass.h"
+#include "toolbox/quickdraw.h"
 #include "toolbox/theme.h"
 #include "toolbox/menus.h"
 #include "gfx/gfx.h"
@@ -23,6 +25,7 @@ enum { DEEP = 6 };
 static struct sheet {
     rect_t where, in;                   /* the overlay; the menu in it */
     uint32_t *dots, *kept;            /* 0xAARRGGBB; the back buffer's own */
+    uint32_t *pane;                     /* what paper looks like there, when the look has frosted glass; 0xRRGGBB */
 } sheets[DEEP];
 static int nsheets;                     /* the last is the one that changes */
 static struct sheet *sh = sheets;
@@ -31,6 +34,8 @@ static struct sheet *sh = sheets;
 #define menu  sh->dots
 #define under sh->kept
 static bool soft;
+static const uint32_t *desk_glass;      /* qd_glass, while a menu is drawn on paper that is only plain */
+static uint32_t plain;                  /* and that paper */
 static uint32_t *together;              /* all of them, when there are several */
 
 static uint32_t *row(int y) { return &screen.px[(at.y + y) * screen.stride + at.x]; }
@@ -85,7 +90,8 @@ static void let_go(void)                /* of the last */
     gfx_menu_set(NULL, at);
     kfree(menu);
     kfree(under);
-    menu = under = NULL;
+    kfree(sh->pane);
+    menu = under = sh->pane = NULL;
     if (--nsheets)
         sh = &sheets[nsheets - 1];
 }
@@ -96,7 +102,7 @@ static void keep_under(void)
         memcpy(under + y * at.w, row(y), (size_t)at.w * 4);
 }
 
-enum { ROUND = 5 };
+#define ROUND (PORCELAIN ? 8 : 5)
 static bool in_corner(int x, int y)
 {
     x += at.x - body.x;
@@ -104,6 +110,7 @@ static bool in_corner(int x, int y)
     return x >= 0 && y >= 0 && x < body.w && y < body.h && (x < ROUND || x >= body.w - ROUND) && (y >= body.h - ROUND || (y < ROUND && body.y > kMenuBarHeight));
 }
 
+static uint32_t edge(void) { return NIGHT ? 0x6a5fa6 : menu_line(); }
 /* The overlay's pixel x, y, where the menu was drawn as c: its corners are
  * round (not the upper ones of a menu that hangs from the bar), and there is
  * its shadow. */
@@ -115,7 +122,7 @@ static uint32_t softly(int x, int y, uint32_t c)
     int more = hangs ? ROUND : 0, h = body.h + more;        /* the top is behind the bar */
     int cover = theme_cover(x, y + more, body.w, h, ROUND) * (y >= 0), dark = shadow_at(x, y, body.w, body.h, true) * 5 / 4;
     if (cover >= 256 && (y > body.h - ROUND || (!hangs && y < ROUND)))     /* the line follows the corner */
-        c = theme_mix(menu_line(), c, theme_cover(x - 1, y + more - 1, body.w - 2, h - 2, ROUND - 1));
+        c = theme_mix(edge(), c, theme_cover(x - 1, y + more - 1, body.w - 2, h - 2, ROUND - 1));
     if (cover >= 256) {                     /* in Glass one sees a little through it, but not its words */
         bool paper = LOOK == LOOK_GLASS && (c & 255) > 0xe0 && (c >> 8 & 255) > 0xe0 && (c >> 16) > 0xe0;
         return (paper ? 0xec000000u : 0xff000000u) | c;
@@ -125,7 +132,21 @@ static uint32_t softly(int x, int y, uint32_t c)
     if (!cover)
         return (uint32_t)MIN(dark, 255) << 24;
     int a = MIN(cover, 255), all = a + dark * (255 - a) / 255;             /* the line, over the shadow */
-    return (uint32_t)all << 24 | theme_mix(0, menu_line(), a * 256 / MAX(all, 1));
+    return (uint32_t)all << 24 | theme_mix(0, edge(), a * 256 / MAX(all, 1));
+}
+
+static void draw_plain(void)
+{
+    if (qd_glass)
+        desk_glass = qd_glass;
+    qd_glass = NULL;
+    plain = NIGHT ? qd_night_fill(C_PLAT) : C_PLAT;
+}
+static void draw_glass(void)
+{
+    if (desk_glass)
+        qd_glass = desk_glass;
+    desk_glass = NULL;
 }
 
 static bool layer(enum mm_layer what, const Rect *r)
@@ -139,7 +160,7 @@ static bool layer(enum mm_layer what, const Rect *r)
         body = (rect_t){ r->left, r->top, r->right - r->left, r->bottom - r->top };
         int x0 = MAX(r->left - more, 0), y0 = MAX(r->top - (soft && r->top > kMenuBarHeight ? more : 0), 0);
         int x1 = MIN(r->right + more, screen.w), y1 = MIN(r->bottom + more + 4 * soft, screen.h);
-        menu = under = NULL;
+        menu = under = sh->pane = NULL;
         if (x1 <= x0 || y1 <= y0) {
             let_go();
             return false;
@@ -152,6 +173,15 @@ static bool layer(enum mm_layer what, const Rect *r)
             return false;
         }
         keep_under();
+        if (PORCELAIN && (sh->pane = kmalloc((size_t)at.w * (size_t)at.h * 4))) {
+            for (int i = 0; i < at.w * at.h; i++)
+                sh->pane[i] = __builtin_bswap32(under[i]) & 0xffffff;
+            if (!glass_make(sh->pane, sh->pane, at.w, at.w, at.h, 6, GLASS_TINT, NIGHT ? 168 : 190)) {
+                kfree(sh->pane);
+                sh->pane = NULL;
+            }
+        }
+        draw_plain();
         return true;
     }
     if (!nsheets || !menu)
@@ -161,18 +191,21 @@ static bool layer(enum mm_layer what, const Rect *r)
         show();
     } else if (what == mmLayerDown) {
         keep_under();
+        draw_plain();
         for (int y = 0; y < at.h; y++)
             for (int x = 0; x < at.w; x++)
                 if (soft && in_corner(x, y))        /* the plain menu again */
-                    row(y)[x] = __builtin_bswap32(C_PLAT);
+                    row(y)[x] = __builtin_bswap32(plain);
                 else if (menu[y * at.w + x] >> 24 > 200)
                     row(y)[x] = __builtin_bswap32(menu[y * at.w + x] & 0xffffff);
     } else {
+        draw_glass();
         for (int y = 0; y < at.h; y++)
             for (int x = 0; x < at.w; x++) {
                 uint32_t v = row(y)[x], u = under[y * at.w + x];
                 if (soft) {
-                    menu[y * at.w + x] = softly(x, y, __builtin_bswap32(v) & 0xffffff);
+                    uint32_t c = __builtin_bswap32(v) & 0xffffff;
+                    menu[y * at.w + x] = softly(x, y, sh->pane && c == (plain & 0xffffff) ? sh->pane[y * at.w + x] : c);
                     row(y)[x] = u;
                     continue;
                 }

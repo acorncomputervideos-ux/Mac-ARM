@@ -33,6 +33,10 @@ struct icon32 {
      * list views and small icons use it in place of the large one halved. */
     uint32_t sm[16 * 16];
     bool has_sm;
+    /* What the large icons go by (2.0; ui/bigicon.h): */
+    uint32_t hash;              /* FNV-1a of px as it came from its family */
+    uint32_t label;             /* the label's colour, and 1 (coloured) or 2 (tinted) in the top byte */
+    bool app, alias;            /* a program's; with the arrow */
 };
 
 /* Standard icon IDs (Icons.h) used for the built-in generic icons. */
@@ -97,5 +101,6 @@ int icon_bundle_map(uint32_t *signature, uint32_t *types, int16_t *ids, int max)
 void icon_darken(struct icon32 *ic);
 /* A Finder label's look (0.72): the icon's colours multiplied by a light
  * shade of `rgb` (0x00RRGGBB), so its outlines stay dark. */
+void icon_dye(uint32_t *px, int n, uint32_t rgb, bool all);   /* icon_colour's (all) or icon_tint's work on n pixels */
 void icon_tint(struct icon32 *ic, uint32_t rgb);
 void icon_colour(struct icon32 *ic, uint32_t rgb);      /* one colour, lights and shades kept */

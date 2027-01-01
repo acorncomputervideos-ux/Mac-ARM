@@ -1,6 +1,7 @@
 /* Drawers: see drawers.h. Original code. */
 #include "ui/drawers.h"
 #include "ui/wm.h"
+#include "ui/bigicon.h"
 #include "ui/uidraw.h"
 #include "ui/ctlstrip.h"
 #include "toolbox/icons.h"
@@ -12,7 +13,7 @@
 
 #define FILE_PATH "/boot/ninefold/drawers.txt"
 #define CELL_W 88
-#define CELL_H 64
+#define CELL_H (32 + icon_side())
 #define HEAD_H 22
 #define LEFT MAX(ctlstrip_room(), 8)    /* right of the Control Strip */
 
@@ -375,18 +376,15 @@ void drawer_draw(rect_t c)
         rect_t r = drawer_item_rect(c, k);
         int cx = r.x + r.w / 2;
         if (items[k].has_ic) {
-            static struct icon32 ic;
-            ic = items[k].ic;
-            if (k == picked)
-                icon_darken(&ic);
-            ui_blit_keyed(cx - ICON_SIZE / 2, r.y, ICON_SIZE, ICON_SIZE, ic.px, ICON_SIZE);
+            int n = icon_side();
+            ui_blit_keyed(cx - n / 2, r.y, n, n, icon_face(&items[k].ic, k == picked), n);
         }
         char nm[64];
         fit(nm, sizeof nm, items[k].shown, CELL_W - 6);
         int w = ui_text_width(nm);
         if (k == picked)
-            ui_chosen(R(cx - w / 2 - 2, r.y + 36, w + 4, ui_font_height() + 2));
-        ui_text(cx - w / 2, r.y + 37, nm, k == picked ? C_WHITE : C_BLACK);
+            ui_chosen(R(cx - w / 2 - 2, r.y + icon_side() + 4, w + 4, ui_font_height() + 2));
+        ui_text(cx - w / 2, r.y + icon_side() + 5, nm, k == picked ? C_WHITE : C_BLACK);
     }
     if (more) {
         char b[60];

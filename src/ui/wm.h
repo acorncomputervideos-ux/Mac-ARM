@@ -184,6 +184,9 @@ void appearance_draw(rect_t r);              /* desktop background */
 bool appearance_set_picture(const char *path, const char **msg);
 #define DESKTOP_PICTURES "ninefold/Desktop Pictures"   /* on the boot volume */
 bool appearance_theme_picture(const char *name);  /* <DESKTOP_PICTURES>/<name>.jpg; true: changed */
+void appearance_theme_picture_now(const char *name);  /* the same, and settings.txt is left alone */
+void appearance_bar(int x, int w);            /* the menu bar as it is without anything on it */
+void appearance_glass(void);                 /* qd_glass for the look, if it has changed */
 const char *appearance_picture(void);             /* the picture shown, or "" */
 #define PANEL_MODES 5                              /* none, tile, centre, fill, living */
 void appearance_small(bool living, uint32_t *px, int w, int h);  /* what the Living Desktop, or the pattern, looks like now */
@@ -229,6 +232,7 @@ void soundpanel_draw(rect_t r);
 int soundpanel_volume(void);               /* percent (0.72: the Control Strip) */
 void soundpanel_set_volume(int pct);
 void appearpanel_choose(int theme);
+bool appearpanel_sun(void);                          /* Porcelain by day, Nocturne by night: true: it changed */
 const uint32_t *appearpanel_view(int i);        /* 88 x 60 */
 rect_t appearpanel_font_rect(rect_t r);              /* its pop-up menu */
 void appearpanel_font(int i);

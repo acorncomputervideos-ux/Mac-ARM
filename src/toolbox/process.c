@@ -454,6 +454,7 @@ const struct icon32 *proc_icon(int p)
         kfree(ic);
         return NULL;
     }
+    ic->app = true;
     return pr->icon = ic;
 }
 

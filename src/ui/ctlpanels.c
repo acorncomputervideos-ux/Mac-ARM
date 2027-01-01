@@ -15,6 +15,8 @@
 #include "ui/qr.h"
 #include "share.h"
 #include "ui/wm.h"
+#include "ui/living.h"
+#include "ui/sky.h"
 #include "ui/uidraw.h"
 #include "toolbox/kchr.h"
 #include "toolbox/utils.h"
@@ -634,9 +636,11 @@ static rect_t ap_card(rect_t c, int i) { return R(c.x + 13 + i % AP_COLS * AP_W,
 static rect_t ap_paper(rect_t c, int i) { return R(c.x + 13 + i % AP_COLS * AP_W, c.y + AP_TOP + 3 + i / AP_COLS * AP_PH, AP_W, AP_PH); }
 static int ap_foot(rect_t c) { return c.y + AP_TOP + 14 + ap_rows() * AP_H; }
 static rect_t ap_picture(rect_t c) { return R(c.x + 18, ap_foot(c) - 2, 280, 18); }
+static rect_t ap_sunbox(rect_t c) { return R(c.x + 318, ap_foot(c) - 2, 290, 18); }
 static rect_t ap_font(rect_t c) { return R(c.x + 150, c.y + 62, 190, 22); }
 static rect_t ap_check(rect_t c, int i) { return R(c.x + 150, c.y + 108 + i * 48, 400, 18); }
 static rect_t ap_turn(rect_t c, int i) { return R(c.x + c.w - 100 + i * 42, c.y + c.h - 48, 38, 20); }
+static bool ap_sun = true;         /* appearance.sun: Porcelain turns into Nocturne at sunset, and back */
 static bool ap_follow = true;      /* appearance.picture: the theme sets the desktop picture */
 
 /* The themes' pictures (art/themes/views.jpg, by tools/themeviews.py), one
@@ -902,6 +906,31 @@ void appearpanel_draw(rect_t r)
     ui_rule(c.x + 12, ap_foot(c) - 10, c.w - 24);
     rect_t pc = ap_picture(c);
     checkbox(pc.x, pc.y, "Theme sets the desktop picture", ap_follow);
+    if (PORCELAIN) {
+        rect_t sb = ap_sunbox(c);
+        checkbox(sb.x, sb.y, "Porcelain by day, Nocturne by night", ap_sun);
+    }
+}
+
+/* Which of the two it is time for: by the sun where the weather is for, or
+ * in the middle of Britain. */
+static const char *ap_by_sun(void)
+{
+    struct sky_when w;
+    living_now(&w);
+    return sky_sun(w.minute, w.yday, w.lat) < -140 ? "Nocturne" : "Porcelain";     /* two degrees down: it is getting dark */
+}
+
+bool appearpanel_sun(void)
+{
+    if (!PORCELAIN || !ap_sun || !strcmp(ui_theme.name, ap_by_sun()))
+        return false;
+    theme_choose(ap_by_sun());
+    wm_look_changed();
+    if (ap_follow)
+        appearance_theme_picture_now(ui_theme.picture);
+    kprintf("appearance: the sun: %s\n", ui_theme.name);
+    return true;
 }
 
 rect_t appearpanel_font_rect(rect_t r) { return ap_leaf == AP_REST ? ap_font(window_content(r)) : R(0, 0, 0, 0); }
@@ -913,6 +942,10 @@ void appearpanel_choose(int i)
         return;
     theme_choose(theme_at(i)->name);
     wm_look_changed();
+    if (PORCELAIN && strcmp(ui_theme.name, ap_by_sun())) {      /* this one, whatever the time */
+        ap_sun = false;
+        settings_set("appearance.sun", "off");
+    }
     settings_set("appearance.theme", theme_at(i)->name);
     if (ap_follow)
         appearance_theme_picture(theme_at(i)->picture);   /* saves settings.txt itself */
@@ -974,6 +1007,14 @@ bool appearpanel_click(rect_t r, int x, int y)
             appearpanel_choose(i);
             return true;
         }
+    if (PORCELAIN && rect_contains(ap_sunbox(c), x, y)) {
+        ap_sun = !ap_sun;
+        settings_set("appearance.sun", ap_sun ? "on" : "off");
+        appearpanel_sun();
+        settings_set("appearance.theme", ui_theme.name);
+        note_saved(ap_status, sizeof ap_status, &ap_err);
+        return true;
+    }
     if (rect_contains(ap_picture(c), x, y)) {
         ap_follow = !ap_follow;
         settings_set("appearance.picture", ap_follow ? "theme" : "own");
@@ -1417,6 +1458,11 @@ static int atoi_simple(const char *s)
 
 void prefs_load(void)
 {
+    if (!settings_get("appearance.sun", NULL)) {        /* the first time with 2.0: its look */
+        settings_set("appearance.theme", "Porcelain");
+        settings_set("appearance.sun", "on");
+        settings_save();
+    }
     const char *t = settings_get("appearance.theme", NULL);
     if (t && !theme_choose(t))
         kprintf("appearance: no theme \"%s\"\n", t);
@@ -1430,6 +1476,9 @@ void prefs_load(void)
             kprintf("appearance: no system font \"%s\"\n", f);
     }
     ap_follow = strcmp(settings_get("appearance.picture", "theme"), "own") != 0;
+    ap_sun = strcmp(settings_get("appearance.sun", "on"), "off") != 0;
+    if (!appearpanel_sun() && ap_follow)
+        appearance_theme_picture_now(ui_theme.picture);
     const char *a = settings_get("sound.alert", NULL);
     if (a)
         snd_set_alert_name(a);

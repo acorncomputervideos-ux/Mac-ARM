@@ -24,6 +24,7 @@
 #include "ui/zoom.h"
 #include "ui/busy.h"
 #include "ui/wm.h"
+#include "ui/bigicon.h"
 #include "ui/uidraw.h"
 #include "gfx/image.h"
 #include "gfx/gfx.h"
@@ -55,7 +56,8 @@
 #define MAX_ENTS 256
 #define ROW_H 18
 #define CELL_W 96
-#define CELL_H 76                            /* an icon and a name of up to two lines */
+#define ICON icon_side()
+#define CELL_H (76 + (ICON - 32))            /* an icon and a name of up to two lines */
 
 /* An item: a file or folder, or at "/" a volume (vol >= 0). */
 struct ent {
@@ -91,7 +93,7 @@ static int cols = 1;                         /* icon view: columns at the last l
 static int placed_cols = -1;                 /* the columns the automatic places were found for */
 static int16_t up_px, up_py;                 /* "Enclosing Folder": the grid's first place */
 #define STEP 10                              /* icon view: pixels per scroll step */
-#define CELL_X ((CELL_W - ICON_SIZE) / 2)    /* the icon within its cell */
+#define CELL_X ((CELL_W - ICON_SIZE) / 2)    /* the icon within its cell (a larger one starts further left) */
 
 /* ---- helpers ------------------------------------------------------------- */
 static bool is_on(int idx) { return idx >= 0 ? ents[idx].on : idx == UP_ITEM && sel == UP_ITEM; }
@@ -338,6 +340,7 @@ static void take_family(struct ent *e, int16_t id)
     if (ic && id && icon_get_family(id, true, ic)) {
         kfree(e->own);
         e->own = ic;
+        ic->app = kind_of(e) == K_APP;
     } else {
         kfree(ic);
     }
@@ -392,6 +395,7 @@ static void alias_badge(struct icon32 *ic)
     for (int y = 0; y < 10; y++)
         for (int x = 0; x < 11; x++)
             ic->px[(ICON_SIZE - 10 + y) * ICON_SIZE + x] = art[y][x] == '#' ? 0x202020 : 0xffffff;
+    ic->alias = true;
     ic->has_sm = false;                         /* the small icon is this one halved, arrow and all */
 }
 
@@ -406,7 +410,7 @@ static void alias_icon(const char *path, struct icon32 *out, int depth)
         if (g)
             *out = *g;
         else
-            memset(out, 0xff, sizeof *out);
+            memset(out, 0xff, sizeof *out), out->label = 0, out->has_sm = out->app = out->alias = false;
     }
     alias_badge(out);
 }
@@ -639,14 +643,7 @@ static void draw_icon(int x, int y, const struct icon32 *ic, bool selected)
 {
     if (!ic)
         return;
-    if (!selected) {
-        ui_blit_keyed(x, y, ICON_SIZE, ICON_SIZE, ic->px, ICON_SIZE);
-        return;
-    }
-    static struct icon32 dark;
-    dark = *ic;
-    icon_darken(&dark);
-    ui_blit_keyed(x, y, ICON_SIZE, ICON_SIZE, dark.px, ICON_SIZE);
+    ui_blit_keyed(x, y, ICON, ICON, icon_face(ic, selected), ICON);
 }
 
 /* The list view's small icon: the family's own, else the large one at
@@ -656,7 +653,7 @@ static void draw_small_icon(int x, int y, const struct icon32 *ic, bool selected
     if (!ic)
         return;
     static uint32_t px[16 * 16];
-    icon_half(ic, px, selected);
+    icon_little(ic, px, selected);
     ui_blit_keyed(x, y, 16, 16, px, 16);
 }
 
@@ -852,6 +849,7 @@ static bool prefix(const char *s, const char *p)
     return true;
 }
 
+static void places_find(void);
 static void reload(void)
 {
     ren_drop();
@@ -861,6 +859,7 @@ static void reload(void)
         kfree(ents[i].own);
         ents[i].own = NULL;
     }
+    places_find();
     nents = 0;
     top = 0;
     sel = last_hit = SEL_NOTHING;
@@ -952,9 +951,85 @@ struct layout {
 
 #define INFO_H 20
 
+/* ---- the places down the side (2.0), in the looks that have them ---- */
+#define SIDE_W 138
+#define PLACE_H 22
+enum { PLACES = 20 };
+static struct place { char path[80], name[40]; int16_t icon; bool head; } place[PLACES];
+static int nplaces;
+
+static void places_find(void)
+{
+    static const char *const often[] = { "Applications", "Documents", "Music", "Pictures", "Games", "Downloads" };
+    struct vfs_volume *v = vfs_volume(0);
+    struct vfs_dirent d;
+    nplaces = 0;
+    if (!v)
+        return;
+    for (unsigned i = 0; i < ARRAY_SIZE(often); i++) {
+        struct place *p = &place[nplaces];
+        ksnprintf(p->path, sizeof p->path, "/%s/%s", v->name, often[i]);
+        if (vfs_stat(p->path, &d) || !d.dir)
+            continue;
+        ksnprintf(p->name, sizeof p->name, "%s", often[i]);
+        p->icon = kGenericFolderIconResource, p->head = false;
+        nplaces++;
+    }
+    place[nplaces++] = (struct place){ "", "Disks", 0, true };
+    for (int i = 0; i < vfs_volume_count() && nplaces < PLACES - 1; i++) {
+        struct ent e = { .vol = i };
+        struct place *p = &place[nplaces++];
+        ksnprintf(p->path, sizeof p->path, "/%s", vfs_volume(i)->name);
+        ksnprintf(p->name, sizeof p->name, "%s", vfs_volume(i)->name);
+        p->icon = generic_for(&e), p->head = false;
+    }
+}
+static bool has_side(rect_t c) { return PORCELAIN && c.w >= 400; }
+static rect_t place_rect(rect_t c, int i) { return R(c.x + 6, c.y + 8 + i * PLACE_H, SIDE_W - 12, PLACE_H - 1); }
+static void fitted(char *b, size_t cap, const char *s, int w)
+{
+    ksnprintf(b, cap, "%s", s);
+    for (size_t n = strlen(b); n > 4 && ui_text_width(b) > w; n--)
+        memcpy(b + n - 4, "...", 4);
+}
+static void draw_places(rect_t c)
+{
+    ui_fill(R(c.x, c.y, SIDE_W - 1, c.h), C_PLAT);
+    ui_fill(R(c.x + SIDE_W - 1, c.y, 1, c.h), 0xe0e1ec);
+    for (int i = 0; i < nplaces; i++) {
+        rect_t r = place_rect(c, i);
+        char t[44];
+        if (r.y + r.h > c.y + c.h)
+            break;
+        if (place[i].head) {
+            ui_text(r.x + 6, r.y + 6, place[i].name, C_SHADOW);
+            continue;
+        }
+        bool on = !strcmp(place[i].path, cwd);
+        if (on)
+            theme_box(r.x, r.y, r.x + r.w, r.y + r.h, 6, theme_flatshade(C_HILITE), C_HILITE, GLASS, false);
+        draw_small_icon(r.x + 5, r.y + 3, generic_icon(place[i].icon), false);
+        fitted(t, sizeof t, place[i].name, r.w - 32);
+        ui_text(r.x + 27, r.y + 4, t, on ? 0xffffff : C_BLACK);
+    }
+}
+static bool click_place(rect_t c, int x, int y)
+{
+    if (!has_side(c) || x >= c.x + SIDE_W)
+        return false;
+    for (int i = 0; i < nplaces; i++)
+        if (!place[i].head && rect_contains(place_rect(c, i), x, y) && strcmp(place[i].path, cwd)) {
+            ksnprintf(cwd, sizeof cwd, "%s", place[i].path);
+            reload();
+        }
+    return true;
+}
+
 static void layout(rect_t r, struct layout *L)
 {
     L->c = window_content(r);
+    if (has_side(L->c))
+        L->c.x += SIDE_W, L->c.w -= SIDE_W;
     L->info = R(L->c.x, L->c.y, L->c.w, INFO_H);        /* the strip under the title */
     L->c.y += INFO_H;
     L->c.h -= INFO_H;
@@ -1089,7 +1164,7 @@ static void icon_at(const struct layout *L, int idx, int *x, int *y)
 {
     int px = idx == UP_ITEM ? up_px : ents[idx].px, py = idx == UP_ITEM ? up_py : ents[idx].py;
     px = MIN(px, MAX(CELL_X, L->lw - 8 - CELL_W + CELL_X));     /* no sideways scrolling: keep it in view */
-    *x = L->c.x + 4 + px;
+    *x = L->c.x + 4 + px - (ICON - ICON_SIZE) / 2;
     *y = L->row_y + py - top * STEP;
 }
 
@@ -1130,7 +1205,7 @@ static rect_t label_box(int x, int y, const char *name)
         h += ui_font_height();
     }
     w = MIN(w, CELL_W - 6);
-    return R(x + ICON_SIZE / 2 - w / 2 - 2, y + ICON_SIZE + 2, w + 4, h);
+    return R(x + ICON / 2 - w / 2 - 2, y + ICON + 2, w + 4, h);
 }
 
 /* One line of a name, in the middle of its box */
@@ -1201,6 +1276,8 @@ void files_draw(rect_t r)
     struct layout L;
     draw_window_frame(r, files_title());
     layout(r, &L);
+    if (has_side(window_content(r)))
+        draw_places(window_content(r));
     if (view == FILES_LIST)
         draw_list(&L);
     else
@@ -1988,8 +2065,8 @@ static RgnHandle outline_of(const struct layout *L, int idx, int gdx, int gdy)
         int x, y;
         icon_at(L, idx, &x, &y);
         rect_t lb = label_box(x, y, name_of(idx));
-        SetRectRgn(r, (int16_t)(x + gdx), (int16_t)(y + gdy), (int16_t)(x + ICON_SIZE + gdx),
-                   (int16_t)(y + ICON_SIZE + gdy));
+        SetRectRgn(r, (int16_t)(x + gdx), (int16_t)(y + gdy), (int16_t)(x + ICON + gdx),
+                   (int16_t)(y + ICON + gdy));
         SetRectRgn(t, (int16_t)(lb.x + gdx), (int16_t)(lb.y + gdy), (int16_t)(lb.x + lb.w + gdx),
                    (int16_t)(lb.y + lb.h + gdy));
         UnionRgn(r, t, r);
@@ -2231,7 +2308,7 @@ bool files_drop_box(rect_t r, int x, int y, rect_t *box)
     } else if (place) {
         int ix, iy;
         icon_at(&L, hit, &ix, &iy);
-        *box = R(ix - 3, iy - 3, ICON_SIZE + 6, ICON_SIZE + 6);
+        *box = R(ix - 3, iy - 3, ICON + 6, ICON + 6);
     } else {
         *box = R(L.c.x, L.c.y, L.lw, L.status_y - L.c.y);
     }
@@ -2557,7 +2634,7 @@ void files_marquee_to(rect_t r, int x, int y, bool extend)
             int ix, iy;
             icon_at(&L, i, &ix, &iy);
             rect_t lb = label_box(ix, iy, shown(&ents[i].d));
-            touch = (ix < x1 && ix + ICON_SIZE > x0 && iy < y1 && iy + ICON_SIZE > y0) ||
+            touch = (ix < x1 && ix + ICON > x0 && iy < y1 && iy + ICON > y0) ||
                     (lb.x < x1 && lb.x + lb.w > x0 && lb.y < y1 && lb.y + lb.h > y0);
         }
         ents[i].on = base[i] != touch;
@@ -2603,7 +2680,7 @@ static int hit_item(const struct layout *L, int x, int y)
             int ix, iy;
             icon_at(L, idx, &ix, &iy);
             rect_t lb = label_box(ix, iy, name_of(idx));
-            if ((x >= ix && x < ix + ICON_SIZE && y >= iy && y < iy + ICON_SIZE) ||
+            if ((x >= ix && x < ix + ICON && y >= iy && y < iy + ICON) ||
                 (x >= lb.x && x < lb.x + lb.w && y >= lb.y && y < lb.y + lb.h))
                 return idx;
         }
@@ -2711,7 +2788,7 @@ bool files_selected_box(rect_t r, rect_t *box)
     Rect b;
     GetRegionBounds(o, &b);
     DisposeRgn(o);
-    *box = (rect_t){ b.left, b.top, MIN(b.right - b.left, ICON_SIZE), MIN(b.bottom - b.top, ICON_SIZE) };
+    *box = (rect_t){ b.left, b.top, MIN(b.right - b.left, ICON), MIN(b.bottom - b.top, ICON) };
     return true;
 }
 bool files_has_selection(void) { return !at_top() && npicked() > 0; }
@@ -3535,8 +3612,8 @@ static bool ren_place(const struct layout *L, int idx, int *x, int *y, int *w)
         int ix, iy;
         icon_at(L, idx, &ix, &iy);
         *w = REN_W;
-        *x = ix + ICON_SIZE / 2 - REN_W / 2;
-        *y = iy + ICON_SIZE + 2;
+        *x = ix + ICON / 2 - REN_W / 2;
+        *y = iy + ICON + 2;
     } else {
         int row = -1;
         for (int i = 0; i < L->nrows && top + i < nitems(); i++)
@@ -3789,6 +3866,8 @@ bool files_rename_idle(uint32_t now)
 enum win_kind files_click(rect_t r, int x, int y, uint32_t when)
 {
     struct layout L;
+    if (click_place(window_content(r), x, y))
+        return WIN_FILES;
     layout(r, &L);
     if (view == FILES_LIST && !at_top() && y >= L.c.y && y < L.c.y + 19 && x < L.c.x + L.lw) {
         /* a column's title: sort by it */
@@ -4588,7 +4667,7 @@ void files_info_draw(rect_t r)
     enum kind k = kind_of(e);
     char l[sizeof inf.path], s[32], app[VFS_MAX_NAME];
     if (inf.has_ic)
-        ui_blit_keyed(c.x + 20, c.y + 14, ICON_SIZE, ICON_SIZE, inf.ic.px, ICON_SIZE);
+        ui_blit_keyed(c.x + 20 - (ICON - 32) * 3 / 4, c.y + 14 - (ICON - 32) / 2, ICON, ICON, icon_face(&inf.ic, false), ICON);
     ui_text_clipped(c.x + 64, c.y + 22, shown(&e->d), c.w - 80, C_BLACK);
     ui_rule(c.x + 16, c.y + 56, c.w - 32);
     int y = c.y + 68;

@@ -608,7 +608,49 @@ static bool port_clip(const struct bits *b, struct nrgn *clip)
 }
 
 uint32_t qd_paper = ~0u;
+
+/* ---- night (2.0; see quickdraw.h) ---- */
+bool qd_night;
+bool (*qd_night_port)(GrafPtr p);
+const uint32_t *qd_glass;
+int qd_glass_w;
+bool qd_is_night(void) { return qd_night && the_port && (!qd_night_port || qd_night_port(the_port)); }
+
+/* what a grey of each lightness becomes, white first: a step is 17 */
+static const uint32_t night_grey[16] = {
+    0xf5f3ff, 0xf0edff, 0xe6e2fb, 0xdad5f4, 0xcbc5ea, 0xbbb4e0, 0xaaa2d4, 0x9a92c8,
+    0x8981b8, 0x7870a6, 0x675f94, 0x574f82, 0x484071, 0x3b3362, 0x2f2755, 0x1f1842,
+};
+static uint32_t between(uint32_t a, uint32_t b, int t)          /* t of 256 is b */
+{
+    uint32_t v = 0;
+    for (int s = 0; s < 24; s += 8)
+        v |= (uint32_t)((int)(a >> s & 255) + ((int)(b >> s & 255) - (int)(a >> s & 255)) * t / 256) << s;
+    return v;
+}
+uint32_t qd_night_fill(uint32_t c)
+{
+    if (c == QD_WHITE)
+        return 0xffffff;
+    int r = (int)(c >> 16 & 255), g = (int)(c >> 8 & 255), b = (int)(c & 255);
+    int hi = MAX(r, MAX(g, b)), lo = MIN(r, MIN(g, b)), l = (r * 30 + g * 59 + b * 11) / 100;
+    int keep = MIN(MAX((hi - lo - 44) * 4, 0), 256);            /* how much of a colour it is */
+    uint32_t n = between(night_grey[l / 17], night_grey[MIN(l / 17 + 1, 15)], l % 17 * 256 / 17);
+    return keep ? between(n, c, keep) : n;
+}
+uint32_t qd_night_ink(uint32_t c)
+{
+    int r = (int)(c >> 16 & 255), g = (int)(c >> 8 & 255), b = (int)(c & 255);
+    if (r + g + b > 640)
+        return c;                           /* white words are on something strong */
+    uint32_t n = qd_night_fill(c);
+    int l = (int)((n >> 16 & 255) * 30 + (n >> 8 & 255) * 59 + (n & 255) * 11) / 100;
+    return l < 150 ? between(n, 0xffffff, (150 - l) * 200 / 150) : n;       /* a deep colour as bright as can be read */
+}
+static bool inking;                         /* what is painted is words */
+
 static uint32_t paper_line(int y) { return y & 2 ? qd_paper - 0x040404u : qd_paper + 0x040404u; }
+bool qd_lined;                              /* paper has fine stripes (Glass) */
 
 /* Paint `shape` (local coordinates) on bits b, already clipped. */
 static void paint_spans(const struct bits *b, const struct nrgn *area, const Pattern *pat, int mode,
@@ -622,11 +664,20 @@ static void paint_spans(const struct bits *b, const struct nrgn *area, const Pat
     int op = mode & 3;                                       /* copy, or, xor, bic */
     uint32_t wf = word_of_rgb(fg), wb = word_of_rgb(bk), wx = word_of_rgb(0xffffff);
     bool fbit = fg != 0xffffff, bbit = bk == 0x000000;      /* 1-bit: black ink sets bits */
+    bool gf = false, gb = false;
+    const uint32_t *behind = NULL;
+    if (b->depth == 32 && op != 2 && qd_is_night()) {
+        if (qd_glass && is_screen(b))
+            gf = fg == qd_paper && !inking, gb = bk == qd_paper, behind = qd_glass;
+        wf = word_of_rgb(inking ? qd_night_ink(fg) : qd_night_fill(fg));
+        wb = word_of_rgb(qd_night_fill(bk));
+    }
+    int sw = b->bounds.right - b->bounds.left;
     for (int i = 0; i < area->nb; i++) {
         const struct nband *bd = &area->b[i];
         for (int y = bd->top; y < bd->bot; y++) {
             uint8_t prow = pat->pat[(y - b->bounds.top) & 7];
-            if (qd_paper <= 0xffffff && b->depth == 32) {
+            if (qd_lined && qd_paper <= 0xffffff && b->depth == 32) {
                 wf = word_of_rgb(fg == qd_paper ? paper_line(y) : fg);
                 wb = word_of_rgb(bk == qd_paper ? paper_line(y) : bk);
             }
@@ -634,6 +685,17 @@ static void paint_spans(const struct bits *b, const struct nrgn *area, const Pat
                 const struct nspan *s = &area->s[bd->first + k];
                 if (b->depth == 32) {
                     uint32_t *p = px32(b, s->l, y);
+                    if (gf || gb) {
+                        const uint32_t *g = behind + (y - b->bounds.top) * sw + s->l - b->bounds.left;
+                        for (int x = s->l; x < s->r; x++, p++, g++) {
+                            bool bit = ((prow >> (7 - ((x - b->bounds.left) & 7))) & 1) ^ inv;
+                            if (bit && op != 3)
+                                *p = gf ? word_of_rgb(*g) : wf;
+                            else if (!bit == !op)
+                                *p = gb ? word_of_rgb(*g) : wb;
+                        }
+                        continue;
+                    }
                     for (int x = s->l; x < s->r; x++, p++) {
                         bool bit = ((prow >> (7 - ((x - b->bounds.left) & 7))) & 1) ^ inv;
                         switch (op) {
@@ -1208,7 +1270,7 @@ static bool smooth_text(const struct fm_font *f, const char *s, int count, Point
     struct nrgn clip;
     nr_init(&clip);
     if (port_clip(&b, &clip)) {
-        uint32_t ink = word_of_rgb(fg_rgb());
+        uint32_t ink = word_of_rgb(qd_is_night() ? qd_night_ink(fg_rgb()) : fg_rgb());
         int x0 = pen.h - pad, y0 = pen.v - m->ascent;
         Rect drawn = { 0x7fff, 0x7fff, -0x7fff, -0x7fff };
         struct nr_cursor cur;
@@ -1306,7 +1368,9 @@ void DrawText(const void *text, int16_t first, int16_t count)
             mode = srcOr;
         }
         int pmode = mode == srcXor ? patXor : mode == srcBic ? patBic : patOr;
+        inking = true;
         paint(&ink, &qdBlack, pmode);
+        inking = false;
         nr_free(&ink); nr_free(&box);
         qd_free(mask);
     }
@@ -1405,6 +1469,8 @@ void CopyBits(Ptr srcBits, Ptr dstBits, const Rect *sr, const Rect *dr, int16_t 
     bool inv = mode >= notSrcCopy && mode <= notSrcBic;
     int op = mode == transparent ? 4 : (mode & 3);
     uint32_t fg = the_port ? fg_rgb() : 0, bk = the_port ? bk_rgb() : 0xffffff;
+    if (s.depth == 1 && d.depth == 32 && port_bits(&pb) && pb.gbase == d.gbase && qd_is_night())
+        fg = qd_night_ink(fg), bk = qd_night_fill(bk);
     if (!snap && !inv && op == 0 && s.depth == 32 && d.depth == 32 && sr->left >= s.bounds.left &&
         sr->top >= s.bounds.top && sr->right <= s.bounds.right && sr->bottom <= s.bounds.bottom) {
         /* the common case, 32 bits to 32 bits copied (and perhaps scaled):
@@ -2343,3 +2409,9 @@ void MapPoly(PolyHandle poly, const Rect *s, const Rect *d)
 
 /* Which plane to draw in, for printers with colour planes: kept, no effect. */
 void ColorBit(int16_t which) { if (the_port) pw32(gpColrBit, (uint32_t)which); }
+
+bool qd_on_screen(void)
+{
+    struct bits b;
+    return the_port && port_bits(&b) && is_screen(&b);
+}

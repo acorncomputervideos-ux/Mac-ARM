@@ -62,6 +62,7 @@
 #include "sdhci.h"
 #include "ui/padpanel.h"
 #include "ui/wm.h"
+#include "ui/bigicon.h"
 #include "ui/uidraw.h"
 #include "vfs.h"
 #include "settings.h"
@@ -104,6 +105,8 @@ static ControlHandle radios[PANEL_MODES];             /* Desktop Settings: pictu
 /* Desktop icons: the card, the Bin (at the bottom), and each other
  * volume (an HFS partition or a mounted disk image) below the card:
  * volume i (from 1) is icon SEL_VOL + i - 1. */
+#define DESK_H (icon_side() > 32 ? 66 : 56)      /* an icon and its name */
+#define DESK_STEP (icon_side() > 32 ? 82 : 70)   /* and the room to the next */
 enum { SEL_NONE = -1, SEL_SD = 0, SEL_BIN = 1, SEL_WEB = 2, SEL_VOL = 3 };
 #define MAX_DESK_VOLS 8
 static int icon_sel = SEL_NONE;                 /* the one clicked last */
@@ -159,8 +162,7 @@ static void draw_clock(void)
     if (clock_in_menubar())
         clock_text(clock_now(), buf, sizeof buf, true);
     int w = gfx_text_width(buf);
-    for (int y = 1; y < MENU_H - 2; y++)                            /* above the bar's shade and edge */
-        gfx_fill(R(screen.w - 130, y, 130 - 12, 1), theme_bar(y - 1, MENU_H - 3));
+    appearance_bar(screen.w - 130, 130 - 12);
     gfx_text(screen.w - 12 - w, 4, buf, BAR_INK);
 }
 
@@ -199,7 +201,7 @@ static void draw_app_icon(int x, int y, bool hilited)
         return;
     }
     uint32_t px[16 * 16];
-    icon_half(ic, px, false);
+    icon_little(ic, px, false);
     for (int sy = 0; sy < 16; sy++)
         for (int sx = 0; sx < 16; sx++) {
             uint32_t c = px[sy * 16 + sx];
@@ -493,7 +495,7 @@ static void draw_about(rect_t r)
         if (!ic && icon_get_family(kGenericApplicationIconResource, false, &generic))
             ic = &generic;
         if (ic)
-            icon_half(ic, px, false);
+            icon_little(ic, px, false);
         about_row(list, ry, ic ? px : NULL, proc_name(p) ? proc_name(p) : "?", g, u);
         ry += row_h;
     }
@@ -1248,7 +1250,7 @@ static bool desk_path(int k, char *out, int cap)
 static rect_t desk_slot(int k)
 {
     int rows = desk_rows();
-    return R(screen.w - 80 - 90 * (k / rows + 1), MENU_H + 20 + (k % rows) * 70, 64, 56);
+    return R(screen.w - 80 - 90 * (k / rows + 1), MENU_H + 20 + (k % rows) * DESK_STEP, 64, DESK_H);
 }
 
 static void error_alert(const char *msg);
@@ -1272,7 +1274,7 @@ static void desk_layout(void)
         int16_t h, v;
         if (desk_path(k, path, sizeof path) && iconpos_get(path, &h, &v)) {
             /* on a smaller screen than it was put on (1280 x 720): at the edge, and its place is kept */
-            desk[k].r = R(MAX(0, MIN(h, screen.w - 64)), MAX(MENU_H + 2, MIN(v, screen.h - 56)), 64, 56);
+            desk[k].r = R(MAX(0, MIN(h, screen.w - 64)), MAX(MENU_H + 2, MIN(v, screen.h - DESK_H)), 64, DESK_H);
             placed[k] = true;
         }
     }
@@ -1315,14 +1317,14 @@ static rect_t icon_rect(int i)
     char key[80];
     int16_t h, v;
     if (icon_key(i, key, sizeof key) && iconpos_get(key, &h, &v))
-        return R(MAX(0, MIN(h, screen.w - 64)), MAX(MENU_H + 2, MIN(v, screen.h - 56)), 64, 56);
+        return R(MAX(0, MIN(h, screen.w - 64)), MAX(MENU_H + 2, MIN(v, screen.h - DESK_H)), 64, DESK_H);
     int x = screen.w - 80;
     if (i == SEL_BIN)
-        return R(x, screen.h - 80, 64, 56);
+        return R(x, screen.h - 24 - DESK_H, 64, DESK_H);
     if (i == SEL_WEB)                           /* just above the Bin */
-        return R(x, screen.h - 150, 64, 56);
+        return R(x, screen.h - 24 - DESK_H - DESK_STEP, 64, DESK_H);
     int slot = i == SEL_SD ? 0 : i - SEL_VOL + 1;
-    return R(x, MENU_H + 20 + slot * 70, 64, 56);
+    return R(x, MENU_H + 20 + slot * DESK_STEP, 64, DESK_H);
 }
 
 /* The volume an icon stands for, or NULL. */
@@ -1414,19 +1416,17 @@ static void draw_icon32(int i, const struct icon32 *ic, const char *label)
 {
     rect_t r = icon_rect(i);
     int cx = r.x + r.w / 2;
+    int n = icon_side();
     if (ic) {
-        static struct icon32 dark;
-        dark = *ic;
-        if (desk_on(i))
-            icon_darken(&dark);
-        for (int y = 0; y < ICON_SIZE; y++)      /* straight to the screen, as the desktop draws */
-            for (int x = 0; x < ICON_SIZE; x++)
-                if (dark.px[y * ICON_SIZE + x] != ICON_CLEAR) {
-                    uint32_t c = dark.px[y * ICON_SIZE + x];
-                    gfx_pixel(cx - 16 + x, r.y + y, icon_over(c, c >> 24 ? gfx_get_pixel(cx - 16 + x, r.y + y) : 0));
-                }
+        const uint32_t *px = icon_face(ic, desk_on(i));
+        for (int y = 0; y < n; y++)             /* straight to the screen, as the desktop draws */
+            for (int x = 0; x < n; x++) {
+                uint32_t c = px[y * n + x];
+                if (c != ICON_CLEAR)
+                    gfx_pixel(cx - n / 2 + x, r.y + y, icon_over(c, c >> 24 ? gfx_get_pixel(cx - n / 2 + x, r.y + y) : 0));
+            }
     }
-    desk_label(i, cx, r.y + 36, label);
+    desk_label(i, cx, r.y + n + (n > 32 ? 2 : 4), label);
 }
 
 static void draw_desktop(void)
@@ -1465,6 +1465,16 @@ static void draw_desktop(void)
     }
     ctlstrip_draw();
     drawers_draw();
+}
+
+/* qd_night_port: at night the system's own windows, every dialog and all
+ * frames and menus are dark; what a program draws in its window is its own. */
+static bool at_night(GrafPtr p)
+{
+    for (WindowPtr w = wm_first_window(); w; w = wm_next_window(w))
+        if (w == p)
+            return !wm_hooks.owner || !wm_hooks.owner(w) || (int16_t)rd16(w + wWindowKind) == dialogKind;
+    return qd_on_screen();                      /* not a program's picture in memory */
 }
 
 static void paint_desk_rect(const Rect *g, void *ctx)
@@ -1630,6 +1640,7 @@ static int selected_desk_item(void)
 /* Everything: after the fonts or the desktop picture changed. */
 static void repaint_all(void)
 {
+    appearance_glass();
     for (int i = MENU_INDIGO; i <= MENU_LABEL && proc_front() == 0; i++)  /* the Finder's menus */
         if (GetMenuHandle((int16_t)i))
             CalcMenuSize(GetMenuHandle((int16_t)i));
@@ -2248,7 +2259,8 @@ static void with_files_port(void (*fn)(bool), bool arg)
  * its name stays. Not if a window lies over it. */
 static void bounce_bin(void)
 {
-    enum { ROOM = 56, W = 44, H = ICON_SIZE + ROOM, TIME = 1010000 };
+    enum { ROOM = 56, W = 64, H = 48 + ROOM, TIME = 1010000 };
+    int n = icon_side(), deep = n + ROOM;
     static uint32_t px[W * H];
     static struct icon32 *cache;
     const struct icon32 *ic = rom_icon(IC_BIN_EMPTY, &cache);
@@ -2271,16 +2283,17 @@ static void bounce_bin(void)
             up = hop[k].up - hop[k].up * x / n * x / n;
             fat = up < 6 ? (6 - up) * hop[k].up / 26 : -MIN(up / 8, 5);
         }
-        int w = 32 * (64 + fat) / 64, h = 32 * (64 - fat) / 64;
+        int w = n * (64 + fat) / 64, h = n * (64 - fat) / 64;
+        const uint32_t *face = icon_face(ic, false);
         memset(px, 0, sizeof px);
         for (int y = 0; y < h; y++)
             for (int x = 0; x < w; x++) {
-                uint32_t c = ic->px[y * 32 / h * ICON_SIZE + x * 32 / w];
-                int yy = H - up - h + y, xx = (W - w) / 2 + x;
+                uint32_t c = face[y * n / h * n + x * n / w];
+                int yy = deep - up - h + y, xx = (W - w) / 2 + x;
                 if (c != ICON_CLEAR && yy >= 0 && yy < H && xx >= 0 && xx < W)
                     px[yy * W + xx] = (255 - (c >> 24)) << 24 | (c & 0xffffff);
             }
-        gfx_fly_set(px, R(r.x + r.w / 2 - W / 2, r.y - ROOM, W, H));
+        gfx_fly_set(px, R(r.x + r.w / 2 - W / 2, r.y - ROOM, W, deep));
         gfx_present();
         delay_us(12000);
     }
@@ -3367,7 +3380,7 @@ static void move_fixed_icons(int with, int dh, int dv, RgnHandle was)
         rect_t r = from[i];
         if ((i != with && !desk_on(i)) || !icon_key(i, key, sizeof key))
             continue;
-        iconpos_set(key, (int16_t)MAX(0, MIN(r.x + dh, screen.w - 64)), (int16_t)MAX(MENU_H + 2, MIN(r.y + dv, screen.h - 56)));
+        iconpos_set(key, (int16_t)MAX(0, MIN(r.x + dh, screen.w - 64)), (int16_t)MAX(MENU_H + 2, MIN(r.y + dv, screen.h - DESK_H)));
         SetRectRgn(t, (int16_t)(r.x - 40), (int16_t)r.y, (int16_t)(r.x + r.w + 40), (int16_t)(r.y + r.h + 2));
         UnionRgn(was, t, was);
     }
@@ -3383,7 +3396,7 @@ static void move_desk_items(const int *ks, int n, int dh, int dv, RgnHandle was)
         rect_t r = desk[ks[i]].r;
         if (!desk_path(ks[i], path, sizeof path))
             continue;
-        iconpos_set(path, (int16_t)MAX(0, MIN(r.x + dh, screen.w - 64)), (int16_t)MAX(MENU_H + 2, MIN(r.y + dv, screen.h - 56)));
+        iconpos_set(path, (int16_t)MAX(0, MIN(r.x + dh, screen.w - 64)), (int16_t)MAX(MENU_H + 2, MIN(r.y + dv, screen.h - DESK_H)));
         SetRectRgn(t, (int16_t)(r.x - 16), (int16_t)r.y, (int16_t)(r.x + r.w + 16), (int16_t)(r.y + r.h));
         UnionRgn(was, t, was);
     }
@@ -3461,7 +3474,7 @@ static void drag_item(const char *path, rect_t ir, int k, Point start)
     }
     desk_folder(here, sizeof here);
     int h = MAX(0, MIN(ir.x + (int16_t)(off & 0xffff), screen.w - 64));
-    int v = MAX(MENU_H + 2, MIN(ir.y + (int16_t)(off >> 16), screen.h - 56));
+    int v = MAX(MENU_H + 2, MIN(ir.y + (int16_t)(off >> 16), screen.h - DESK_H));
     bool onto_self = false;
     for (int i = 0; i < np; i++)
         onto_self |= !strcmp(dir, paths[i]);
@@ -4791,6 +4804,12 @@ static void idle(void)
         if (ctlstrip_changed())
             repaint_strip(R(0, 0, 0, 0));
     }
+    static uint64_t sun_at;
+    if (timer_us() >= sun_at && !mm_bar_hidden()) {
+        sun_at = timer_us() + 20000000;
+        if (appearpanel_sun())
+            repaint_all();
+    }
     special_keys();
     wheel_turned();
     int force = eventsrc_take_force_quit();     /* Command-Option-Escape, in whatever program */
@@ -5032,6 +5051,7 @@ static bool start_toolbox(void)
     mm_hooks.draw_app_icon = draw_app_icon;
     mm_hooks.right_margin = (int16_t)(136 + (eyes_on() ? EYES_W : 0));      /* the clock and the eyes */
     wm_hooks.paint_desk = paint_desk;
+    qd_night_port = at_night;
     wm_hooks.outline = show_outline;
     zoom_init();
     menulayer_init();

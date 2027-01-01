@@ -494,6 +494,14 @@ static void jelly(int l, int t, int r, int b, bool hi)          /* shaded, for t
             fill(l, y, r, y + 1, theme_shade(hi ? DRESS->chosen : DRESS->bar, y - t, b - t));
         return;
     }
+    if (!hi && qd_is_night()) {
+        fill(l, t, r, b, C_PLAT);
+        return;
+    }
+    if (!hi && PORCELAIN && qd_glass) {
+        theme_glass(l, t, r, b);
+        return;
+    }
     for (int y = t; y < b; y++)
         fill(l, y, r, y + 1, hi ? theme_mix(theme_mix(C_HILITE, 0xffffff, y == t ? 110 : 70), C_HILITE, (y - t) * 256 / (b - t)) : theme_bar(y - t, kMenuBarHeight - 3));
 }
@@ -563,13 +571,14 @@ void DrawMenuBar(void)
     GetPort(&save);
     SetPort(menu_port());
     int w = screen_width();
-    fill(0, 0, w, kMenuBarHeight, C_PLAT);
+    if (!PORCELAIN)
+        fill(0, 0, w, kMenuBarHeight, C_PLAT);
     if (ROUNDED)
         jelly(0, 1, w, kMenuBarHeight - 1, false);
     fill(0, 0, w, 1, LOOK == LOOK_DRESS ? theme_mix(DRESS->bar.top, 0xffffff, 60) : 0xffffff);
     if (!theme_flat())
         fill(0, kMenuBarHeight - 2, w, kMenuBarHeight - 1, C_PLAT_DK);
-    fill(0, kMenuBarHeight - 1, w, kMenuBarHeight, LOOK == LOOK_DRESS ? DRESS->line : LOOK == LOOK_GLASS ? 0x7c8294 : 0x000000);
+    fill(0, kMenuBarHeight - 1, w, kMenuBarHeight, LOOK == LOOK_DRESS ? DRESS->line : LOOK == LOOK_GLASS ? 0x7c8294 : PORCELAIN ? 0xc4c6d8 : 0x000000);
     layout();
     int n = ntitles();
     for (int i = 0; i < n; i++)
@@ -812,7 +821,10 @@ static void draw_item(MenuHandle m, int item, bool hi)
     bool en = mm_item_enabled(m, (int16_t)item);
     hi = hi && en;
     fill(r.left + 1, y, r.right - 1, y + ITEM_H, hi ? C_HILITE : C_PLAT);
-    if (hi && (ROUNDED))
+    if (hi && PORCELAIN) {                      /* a bar with round ends, in from the sides */
+        fill(r.left + 1, y, r.right - 1, y + ITEM_H, C_PLAT);
+        theme_box(r.left + 4, y, r.right - 4, y + ITEM_H, 5, theme_flatshade(C_HILITE), C_HILITE, GLASS, false);
+    } else if (hi && (ROUNDED))
         jelly(r.left + 1, y, r.right - 1, y + ITEM_H, true);
     if (!hi && !theme_flat()) {                 /* keep the bevel */
         fill(r.left + 1, y, r.left + 2, y + ITEM_H, 0xffffff);
@@ -820,7 +832,7 @@ static void draw_item(MenuHandle m, int item, bool hi)
         if (item == 1)
             fill(r.left + 1, r.top + 1, r.right - 1, r.top + 2, 0xffffff);
     }
-    uint32_t ink = hi ? 0xffffff : en ? 0x000000 : C_DISABLED;
+    uint32_t ink = hi ? QD_WHITE : en ? 0x000000 : C_DISABLED;
     int16_t mark, cmd, style;
     GetItemMark(m, (int16_t)item, &mark);
     GetItemCmd(m, (int16_t)item, &cmd);
@@ -859,7 +871,7 @@ static void draw_item(MenuHandle m, int item, bool hi)
     }
 }
 
-uint32_t menu_line(void) { return LOOK == LOOK_DRESS ? theme_mix(DRESS->line, C_PLAT_DK, 70) : LOOK == LOOK_GLASS ? 0x8c90a0 : 0x000000; }
+uint32_t menu_line(void) { return LOOK == LOOK_DRESS ? theme_mix(DRESS->line, C_PLAT_DK, 70) : LOOK == LOOK_GLASS ? 0x8c90a0 : PORCELAIN ? NIGHT ? 0x6e669c : 0xb2b4ca : 0x000000; }
 
 static void draw_body(void);
 static void layer(enum mm_layer what)
@@ -905,7 +917,7 @@ static void draw_body(void)
         CopyBits(mport + gpPortBits, open.save + gpPortBits, &sv, &gb, srcCopy, 0);
     Rect r = open.r;
     fill(r.left, r.top, r.right, r.bottom, C_PLAT);
-    color(menu_line());
+    color(NIGHT ? 0x8c84ba : menu_line());
     FrameRect(&r);
     if (!theme_flat()) {
         fill(r.left + 1, r.top + 1, r.right - 1, r.top + 2, 0xffffff);

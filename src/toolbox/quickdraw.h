@@ -259,6 +259,24 @@ PixMapHandle GetGWorldPixMap(GWorldPtr gw);
 /* What is painted in this colour in a 32-bit port is lined with fine stripes
  * (what windows are lined with in Glass, 1.3); above 0xffffff: nothing is. */
 extern uint32_t qd_paper;
+/* Night (2.0). A dark look is a light one seen the other way round: programs
+ * and managers go on asking for white paper and black ink, and in the ports
+ * that take part what is painted in a pale colour comes out dark and what is
+ * written in a dark one light. Strong colours, pictures and white words stay
+ * as they are. qd_night_port says which ports take part (NULL: all). Where
+ * qd_glass is set (a picture as big as the screen, 0xRRGGBB, of how paper
+ * looks at each place with what is behind it shining through), what is
+ * painted in qd_paper's colour comes out as that. */
+extern bool qd_night;
+extern bool qd_lined;                    /* qd_paper has its stripes */
+extern bool (*qd_night_port)(GrafPtr p);
+extern const uint32_t *qd_glass;
+extern int qd_glass_w;                   /* its width */
+bool qd_on_screen(void);                 /* the current port draws on the screen */
+bool qd_is_night(void);                  /* here and now: in the current port */
+uint32_t qd_night_fill(uint32_t rgb);
+uint32_t qd_night_ink(uint32_t rgb);
+#define QD_WHITE 0xfffffeu               /* a white that stays white at night, for marks on strong colours */
 void qd_blit_native(const uint32_t *px, int w, int h, int stride, int16_t left, int16_t top, bool keyed);
 /* Native: wrap 32-bit pixels at a guest address as the screen. */
 void qd_init_screen(Ptr base, int16_t width, int16_t height, int16_t rowBytes);

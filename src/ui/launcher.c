@@ -5,6 +5,7 @@
  * drawing and code; the idea is the classic Mac's Launcher.
  */
 #include "ui/wm.h"
+#include "ui/bigicon.h"
 #include "ui/uidraw.h"
 #include "toolbox/icons.h"
 #include "toolbox/theme.h"
@@ -15,7 +16,7 @@
 #define LAUNCH_DIR "/boot/ninefold/Launcher Items"
 #define LAUNCH_MAX 24
 #define BTN_W 88
-#define BTN_H 70
+#define BTN_H (38 + icon_side())
 
 struct item {
     char name[VFS_MAX_NAME];
@@ -125,17 +126,14 @@ void launcher_draw(rect_t r)
         ui_bevel(in, down ? C_PLAT_DK : C_WHITE, down ? C_WHITE : C_PLAT_DK);
         }
         if (items[i].has_ic) {
-            static struct icon32 dark;
-            dark = items[i].ic;
-            if (down)
-                icon_darken(&dark);
-            ui_blit_keyed(b.x + (b.w - ICON_SIZE) / 2, b.y + 8, ICON_SIZE, ICON_SIZE, dark.px, ICON_SIZE);
+            int n = icon_side();
+            ui_blit_keyed(b.x + (b.w - n) / 2, b.y + (n > 32 ? 5 : 8), n, n, icon_face(&items[i].ic, down), n);
         }
         int tw = ui_text_width(items[i].name);
         if (tw > b.w - 6)
-            ui_text_clipped(b.x + 3, b.y + 46, items[i].name, b.w - 6, C_BLACK);
+            ui_text_clipped(b.x + 3, b.y + icon_side() + 14, items[i].name, b.w - 6, C_BLACK);
         else
-            ui_text(b.x + (b.w - tw) / 2, b.y + 46, items[i].name, C_BLACK);
+            ui_text(b.x + (b.w - tw) / 2, b.y + icon_side() + 14, items[i].name, C_BLACK);
     }
 }
 

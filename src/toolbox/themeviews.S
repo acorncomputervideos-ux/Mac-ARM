@@ -19,3 +19,10 @@ paper_views_end:
 welcome_tune_start:
     .incbin "art/welcome/welcome.mp3"
 welcome_tune_end:
+
+/* and the large icons (tools/iconpack.py) */
+    .global icon_pack_start
+    .global icon_pack_end
+icon_pack_start:
+    .incbin "art/icons/pack.bin"
+icon_pack_end:

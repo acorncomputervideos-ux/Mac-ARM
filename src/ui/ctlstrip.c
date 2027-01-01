@@ -125,8 +125,13 @@ void ctlstrip_draw(void)
         for (int i = 2; i > 0; i--)
             desk_box(R(o.x, o.y + 1, o.w + i, o.h + i), 8 + i, theme_flatshade(0x000000), 44);
         uint32_t line = DRESS ? DRESS->line : GEL_LINE;
+        if (PORCELAIN) {                    /* glass: one sees the desktop through it */
+            desk_box(o, 9, theme_flatshade(NIGHT ? 0x8a80c8 : 0xffffff), NIGHT ? 110 : 150);
+            desk_box(R(o.x, o.y + 1, o.w - 1, o.h - 2), 8, theme_flatshade(GLASS_TINT), GLASS_MORE);
+        } else {
         desk_box(o, 8, theme_flatshade(line), 256);
         desk_box(R(o.x, o.y + 1, o.w - 1, o.h - 2), 7, (struct shade){ 0xffffff, theme_mix(C_PLAT, 0x000000, 26) }, 256);
+        }
     } else {
     gfx_fill(R(r.x + 2, r.y + r.h, r.w, 2), C_SHADOW);           /* a shadow below and right */
     gfx_fill(R(r.x + r.w, r.y + 2, 2, r.h), C_SHADOW);
@@ -138,13 +143,13 @@ void ctlstrip_draw(void)
         rect_t k = ctlstrip_tile_rect(t);
         bool down = pressed == t && pressed_on;
         if (down)
-            gfx_fill(R(k.x + 2, k.y + 2, k.w - 3, k.h - 4), C_PRESSED);
+            gfx_fill(R(k.x + 2, k.y + 2, k.w - 3, k.h - 4), NIGHT ? 0x5a4a9c : C_PRESSED);
         draw_pic(k.x + 3, k.y + 5, t);
         {                                /* a menu: the small arrow */
             int ax = k.x + k.w - 6, ay = k.y + k.h - 8;
-            gfx_hline(ax - 2, ay, 5, C_BLACK);
-            gfx_hline(ax - 1, ay + 1, 3, C_BLACK);
-            gfx_pixel(ax, ay + 2, C_BLACK);
+            gfx_hline(ax - 2, ay, 5, BAR_INK);
+            gfx_hline(ax - 1, ay + 1, 3, BAR_INK);
+            gfx_pixel(ax, ay + 2, BAR_INK);
         }
         if (t == STRIP_NETWORK) {
             light_drawn = net_light();
@@ -159,7 +164,7 @@ void ctlstrip_draw(void)
                     gfx_pixel(x, y - j, j == h ? 0xa0f090 : j > 6 ? 0xe05048 : 0x2f7a44);
             }
         }
-        gfx_vline(k.x + k.w - 1, k.y + 3, k.h - 6, ROUNDED ? theme_mix(C_PLAT_DK, C_PLAT, 130) : C_PLAT_DK);  /* between the buttons */
+        gfx_vline(k.x + k.w - 1, k.y + 3, k.h - 6, NIGHT ? 0x4a3f86 : ROUNDED ? theme_mix(C_PLAT_DK, C_PLAT, 130) : C_PLAT_DK);  /* between the buttons */
         gfx_vline(k.x + k.w, k.y + 3, k.h - 6, C_WHITE);
     }
     rect_t tab = ctlstrip_tile_rect(STRIP_TAB);                  /* the tab: grip lines and a pointer */

@@ -205,6 +205,11 @@ the Bin as usual. Hold Option to copy instead. It works only inside the
 Files window, not on desktop icons, and the window does not spring back
 when the drag ends.
 
+## Logging in
+
+The welcome at the first start, the login screen, Lock Screen and Log Out have a
+page of their own: [WELCOME.md](WELCOME.md).
+
 ## Screen saver and Sleep
 
 When nobody has touched the mouse or keyboard for a while, the screen saver

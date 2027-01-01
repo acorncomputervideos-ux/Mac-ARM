@@ -16,7 +16,7 @@ void saver_set_minutes(int m);
 void saver_picture(int kind, uint32_t *px, int w, int h);      /* a small one, for the panel */
 int saver_kind(void);
 void saver_choose(int kind);    /* and remember it */
-void saver_idle(void);          /* call often: starts the saver after "desktop.saver" minutes */
+bool saver_idle(void);          /* call often: starts the saver after "desktop.saver" minutes; true when it has ended */
 
 /* edwinsaver.c: Edwin on the rooftops, in memory of that size. */
 #include "types.h"

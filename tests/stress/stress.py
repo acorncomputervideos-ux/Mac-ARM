@@ -244,6 +244,12 @@ def main():
     os.makedirs(a.out)
     card = os.path.join(a.out, "card.img")
     shutil.copyfile(a.card, card)
+    # somebody has been welcomed on it already (docs/WELCOME.md)
+    at = card + "@@1M"
+    text = subprocess.run(["mtype", "-i", at, "::ninefold/settings.txt"], capture_output=True, check=True).stdout
+    with open(os.path.join(a.out, "settings.txt"), "wb") as f:
+        f.write(text + b"\nwelcome = 1\n")
+    subprocess.run(["mcopy", "-o", "-i", at, f.name, "::ninefold/settings.txt"], check=True)
 
     s = Session(a.out, card, a.kernel)
     problems = []

@@ -112,9 +112,9 @@ MENUS = [
     (130, "Edit", ["(Undo/Z", "-", "Cut/X", "Copy/C", "Paste/V", "(Clear", "Select All/A"]),
     (131, "View", ["as Icons", "as List", "-", "by Name", "by Date", "by Size", "by Kind", "-", "Clean Up", "Peek at Item"]),
     (132, "Special", ["Empty Bin…", "Eject/E", "-", "Edwin the Cat", "Give Edwin a Fish", "Edwin Talks", "Eyes in Menu Bar", "Snow and Lights", "Clock and Weather", "-",
-                      "Sleep", "Restart…", "Shut Down…"]),       # with Option, more (desktop.c: special_extras)
+                      "Lock Screen", "Log Out…", "Sleep", "Restart…", "Shut Down…"]),       # with Option, more (desktop.c: special_extras)
     (134, "Label", ["None", "-", "Red", "Orange", "Yellow", "Green", "Blue", "Purple", "Grey"]),
-    (133, "Help", ["Show Balloons", "-", "Ninefold Help/?"]),
+    (133, "Help", ["Show Balloons", "-", "Ninefold Help/?", "Edwin Shows You Round"]),
 ]
 
 # The shell's alerts and dialogs. An alert's icon comes from the call

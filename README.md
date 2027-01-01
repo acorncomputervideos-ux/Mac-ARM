@@ -219,6 +219,8 @@ the SD card. There is no Linux underneath, and it is not SheepShaver.
 > Since 0.71 a stress test opens all 14 bundled programs together and
 > quits them, round after round, checking that memory comes back
 > ([docs/COMPAT.md](docs/COMPAT.md#many-programs-at-once-the-stress-test)).
+> Since 1.9 the first start is a proper welcome, with music and a tour by Edwin, and there is a
+> login screen with your name, picture and password ([docs/WELCOME.md](docs/WELCOME.md)).
 > In the Corner Shop since: **Paper Round**, which brings the news from the papers
 > and websites you choose ([docs/PAPERROUND.md](docs/PAPERROUND.md)); **Earshot**, for podcasts
 > ([docs/EARSHOT.md](docs/EARSHOT.md)); **Night Fair 2**,

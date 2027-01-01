@@ -22,6 +22,7 @@ extern struct surface screen;
 /* buf: w*h*4 bytes for the back buffer (NULL: allocate one). */
 bool gfx_init_screen(void *buf);
 void gfx_present(void);          /* push dirty area to the display */
+void gfx_front(const uint32_t *px);  /* this is shown instead of the back buffer, which goes on being drawn in; the same size; NULL: the back buffer again (1.9) */
 void gfx_hold(bool on);          /* what is drawn meanwhile is not shown (behind a screen saver) */
 
 void gfx_pixel(int x, int y, color_t c);

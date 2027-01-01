@@ -657,6 +657,9 @@ static const uint32_t *ap_views(void)
     return px;
 }
 
+/* Theme i's picture, THEME_VIEW_W by THEME_VIEW_H, or NULL (also for the welcome, 1.9) */
+const uint32_t *appearpanel_view(int i) { const uint32_t *v = ap_views(); return v ? v + i * TH_W * TH_H : NULL; }
+
 /* ---- the desktop pictures, small ---- */
 extern const uint8_t paper_views_start[], paper_views_end[];
 #include "ui/paper_names.h"

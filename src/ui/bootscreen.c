@@ -160,6 +160,17 @@ void bootscreen_maker_size(int *w, int *h)
 
 void bootscreen_maker(int x, int y, uint32_t bg) { image_over(&boot_maker, x, y, bg); }
 
+/* The logo for the welcome (1.9): BOOT_LOGO_W by BOOT_LOGO_H, 0xAARRGGBB. */
+void bootscreen_logo(uint32_t *px)
+{
+    const struct boot_image *im = &boot_lockup;
+    struct rle_reader c = { im->rle, 0, 0, 0 }, a = { im->alpha, 0, 0, 0 };
+    for (int i = 0; i < im->w * im->h; i++) {
+        uint32_t col = im->palette[rle_next(&c)] & 0xffffff;
+        px[i] = (uint32_t)rle_next(&a) << 24 | col;
+    }
+}
+
 static void draw_icon(int x, int y, const uint32_t *px)
 {
     uint32_t row[ICON];

@@ -30,10 +30,15 @@ bool em_button(void) { return button; }
 uint16_t em_modifiers(void) { return (uint16_t)(mods | (button ? 0 : btnState)); }
 
 static bool deaf, is_input(int what);
+static void (*tap)(const EventRecord *e);
 static void enqueue(int16_t what, uint32_t message)
 {
-    if (deaf && is_input(what))
+    if (deaf && is_input(what)) {
+        EventRecord t = { what, message, TickCount(), mouse, em_modifiers() };
+        if (tap)
+            tap(&t);
         return;
+    }
     if (qcount == QSIZE) {                  /* full: the oldest event is lost */
         qhead = (qhead + 1) % QSIZE;
         qcount--;
@@ -69,6 +74,8 @@ uint32_t em_input_count(void) { return inputs; }
 /* While a screen saver runs, the other programs go on behind it, but the
  * key or click that ends it is for nobody (1.8.4). */
 void em_deaf(bool on) { deaf = on; }
+/* ... except for the one that has the whole screen, which is told of each (1.9: the login screen). */
+void em_tap(void (*f)(const EventRecord *e)) { tap = f; }
 void em_rest(uint32_t ms) { if (em_hooks.wait) em_hooks.wait((uint64_t)ms * 1000); }
 
 void em_input_mouse_to(int x, int y)

@@ -123,6 +123,7 @@ Daybook and Gauges, keeps its own style.
 | Date & Time | the clock, 12 or 24 hours, the menu-bar clock | `clock.*` |
 | Desktop Settings | desktop colour, pattern or picture (fill, tile or centre) | `desktop.*` |
 | Keyboard | the keyboard layout | `keyboard.layout` |
+| Login | your name, picture and password ([WELCOME.md](WELCOME.md)) | `user.*`, `login*` |
 | Network | DHCP or a fixed address ([NETWORK.md](NETWORK.md)) | `net.*` |
 | Sound | alert sound, volumes ([SOUND.md](SOUND.md)) | `sound.*` |
 

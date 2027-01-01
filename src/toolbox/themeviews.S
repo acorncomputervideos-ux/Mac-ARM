@@ -12,3 +12,10 @@ theme_views_end:
 paper_views_start:
     .incbin "art/themes/papers.jpg"
 paper_views_end:
+
+/* and the music of the welcome (tools/welcomemusic.py) */
+    .global welcome_tune_start
+    .global welcome_tune_end
+welcome_tune_start:
+    .incbin "art/welcome/welcome.mp3"
+welcome_tune_end:

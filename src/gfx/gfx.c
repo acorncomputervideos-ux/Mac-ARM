@@ -330,11 +330,22 @@ static uint32_t flake_at(int x, int y, uint32_t v)      /* v with the flakes the
     return v;
 }
 
+/* What is shown, when that is not what is being drawn in (1.9): a login screen, with the programs going on behind it. */
+static const uint32_t *front;
+static const uint32_t *shown_at(int x, int y) { const uint32_t *f = front; return (f ? f : screen.px) + y * screen.stride + x; }
+void gfx_front(const uint32_t *px)
+{
+    bool had = present_lock();
+    front = px;
+    present_unlock(had);
+    gfx_mark_dirty(R(0, 0, screen.w, screen.h));
+}
+
 void gfx_capture(rect_t r, uint32_t *out)
 {
     for (int y = 0; y < r.h; y++)
         for (int x = 0; x < r.w; x++) {
-            uint32_t v = __builtin_bswap32(screen.px[(r.y + y) * screen.stride + r.x + x]) & 0xffffff;
+            uint32_t v = __builtin_bswap32(*shown_at(r.x + x, r.y + y)) & 0xffffff;
             if (sh_map && !sh_off && r.x + x >= sh_lo[r.y + y] && r.x + x < sh_hi[r.y + y])
                 v = darker(v, sh_map[(r.y + y) * screen.w + r.x + x]);
             if (!sh_off) {
@@ -496,7 +507,7 @@ static rect_t boxes_out(const struct box *t, int n, const bool *over, rect_t cr,
                 present_pointer();
                 cr = cur_drawn;
             }
-            line_from_back(&screen.px[y * screen.stride + x0], line, x1 - x0);
+            line_from_back(shown_at(x0, y), line, x1 - x0);
             line_shadows(x0, x1, y);
             line_frost(x0, x1, y);
             for (int k = 0; k < NOV; k++)

@@ -71,6 +71,7 @@
 #include "toolbox/sound.h"
 #include "ui/balloon.h"
 #include "ui/saver.h"
+#include "ui/welcome.h"
 #include "ui/screenshot.h"
 #include "ui/pet.h"
 #include "ui/eyes.h"
@@ -115,15 +116,15 @@ static uint32_t last_click_when;
 static bool desk_clicked;
 
 enum { MENU_INDIGO = 128, MENU_FILE, MENU_EDIT, MENU_VIEW, MENU_SPECIAL, MENU_HELP };
-enum { I_BALLOONS = 1 };                        /* Help menu */
+enum { I_BALLOONS = 1, I_TOUR = 4 };                     /* Help menu */
 enum { MENU_LABEL = 134, I_LABEL_NONE = 1, I_LABEL_FIRST = 3 };   /* Label (0.72): item - 2 = colour */
 enum { I_NEW_FOLDER = 1, I_OPEN = 2, I_OPEN_VOLUME = 3, I_GET_INFO = 5, I_DUPLICATE = 6, I_MAKE_ALIAS = 7,
        I_FIND = 9, I_FIND_AGAIN = 10, I_MOVE_TO_BIN = 12, I_PUT_AWAY = 13, I_CLOSE = 15 };
 enum { I_AS_ICONS = 1, I_AS_LIST = 2, I_BY_NAME = 4, I_BY_KIND = 7, I_CLEAN_UP = 9, I_PEEK = 10 };
 enum { I_UNDO = 1, I_CUT = 3, I_COPY = 4, I_PASTE = 5, I_SELECT_ALL = 7 };
 enum { I_EMPTY_BIN = 1, I_EJECT = 2, I_PET = 4, I_FISH = 5, I_TALK = 6, I_EYES = 7, I_XMAS = 8, I_CLOCK = 9,
-       I_SLEEP = 11, I_RESTART = 12, I_SHUTDOWN = 13,
-       I_CPU = 15, I_MEMTEST = 16, I_PDEMO = 17, I_QDDEMO = 18 };       /* only with Option held (special_extras) */
+       I_LOCK = 11, I_LOGOUT = 12, I_SLEEP = 13, I_RESTART = 14, I_SHUTDOWN = 15,
+       I_CPU = 17, I_MEMTEST = 18, I_PDEMO = 19, I_QDDEMO = 20 };       /* only with Option held (special_extras) */
 /* dialogs and alerts (tools/mkrom.py: FINDER_ID, in the system's range of IDs) */
 enum { ALRT_RESTART = FINDER_ID, ALRT_SHUTDOWN = FINDER_ID + 1, ALRT_ERROR = FINDER_ID + 2, ALRT_NOTIFY = FINDER_ID + 5, ALRT_SHORT = FINDER_ID + 6,
        DLOG_NEW_FOLDER = FINDER_ID, DLOG_FIND = FINDER_ID + 1, DLOG_WEATHER = FINDER_ID + 2, DLOG_RATE = FINDER_ID + 3 };
@@ -1805,12 +1806,73 @@ static void restart_now(void)
     system_restart();
 }
 
+/* ---- the welcome and the login screen (1.9; welcome.c) ---- */
+static void restart_now(void);
+static void system_shutdown(void);
+static void repaint_all(void);
+static void dispatch(const EventRecord *e);
+static void redraw_everything(void)             /* in the look just chosen */
+{
+    EventRecord e;
+    for (int k = 1; k <= WIN_LAST; k++)
+        refresh(k);
+    repaint_all();
+    while (GetNextEvent(updateMask | activMask, &e))
+        dispatch(&e);
+}
+static int welcome_spots(struct welcome_spot *s, int cap)
+{
+    int n = 0;
+    s[n++] = (struct welcome_spot){ R(2, 0, 34, MENU_H), "This is the Indigo Menu. It's the same\nwherever you are. Settings, little tools\nand the things you opened last." };
+    s[n++] = (struct welcome_spot){ R(38, 0, 230, MENU_H), "These belong to whatever's in front.\nRight now, that's the desktop. And me." };
+    if (icon_volume(SEL_SD))
+        s[n++] = (struct welcome_spot){ icon_rect(SEL_SD), "Your disk. Double-click it, and the\nprograms and games are in Applications.\nCorner Shop in there has more." };
+    if (vfs_volume_count())
+        s[n++] = (struct welcome_spot){ icon_rect(SEL_WEB), "The Web Browser, for the internet.\nThere are a lot of cats on it.\nNone of them as good." };
+    s[n++] = (struct welcome_spot){ icon_rect(SEL_BIN), "The Bin. Drag things here when you've\nfinished with them. I also nap on it,\nso do mind." };
+    if (ctlstrip_shown())
+        s[n++] = (struct welcome_spot){ ctlstrip_rect(), "Sound, Wi-Fi, looks, sleep: the small\nthings, all in one strip." };
+    s[n++] = (struct welcome_spot){ R(screen.w / 2 - 60, screen.h / 2 - 90, 0, 0), "And this is me. Click on me for\nconversation. Fish is under Special.\nThat's the whole tour. You did well." };
+    return MIN(n, cap);
+}
+static const struct welcome_desk welcome_desk = { redraw_everything, welcome_spots };
+
+static void log_in(bool locked)
+{
+    enum login_said w = login_run(locked);
+    if (w == LOGIN_RESTART)
+        restart_now();
+    if (w == LOGIN_SHUTDOWN) {
+        clock_save();
+        install_ready(UPDATE_INSTALL);
+        system_shutdown();
+    }
+}
+static void after_update(void);
+static void begin(void)                         /* once, when the card has been read */
+{
+    if (welcome_due()) {
+        welcome_run(&welcome_desk);
+    } else {
+        if (login_wanted(false))
+            log_in(false);
+        soundpanel_chime();
+    }
+    after_update();
+}
+static void saver_then(bool sleep)              /* and the password after it, if that is wanted */
+{
+    saver_run(sleep);
+    if (login_wanted(true))
+        log_in(true);
+}
+
 static void saver_act(int a)
 {
     if (a == 1)
         refresh(WIN_SAVER);
     if (a == 2)
-        saver_run(false);
+        saver_then(false);
 }
 
 static void update_act(enum update_act a)
@@ -2595,9 +2657,23 @@ static void do_command(int32_t choice)
             break;
         }
         case I_XMAS:     christmas_set_on(!christmas_on()); break;
+        case I_LOCK:
+            HiliteMenu(0);
+            log_in(true);
+            break;
+        case I_LOGOUT:
+            HiliteMenu(0);
+            if (quit_applications("Log Out")) {
+                while (FrontWindow())           /* nobody sees what was open */
+                    close_window(FrontWindow());
+                snd_ui(SND_UI_MENU);
+                log_in(false);
+                soundpanel_chime();
+            }
+            break;
         case I_SLEEP:
             HiliteMenu(0);
-            saver_run(true);
+            saver_then(true);
             break;
         case I_RESTART:
             if (CautionAlert(ALRT_RESTART, NULL) == 1 && quit_applications("Restart")) {
@@ -2614,7 +2690,7 @@ static void do_command(int32_t choice)
             } else if (what == SD_RESTART && quit_applications("Restart")) {
                 restart_now();
             } else if (what == SD_SLEEP) {
-                saver_run(true);
+                saver_then(true);
             }
         }
             break;
@@ -2623,6 +2699,8 @@ static void do_command(int32_t choice)
     case MENU_HELP:
         if (item == I_BALLOONS)
             balloon_set_on(!balloon_on());
+        else if (item == I_TOUR)
+            welcome_tour(&welcome_desk);
         else
             open_kind(WIN_HELP);
         break;
@@ -3888,7 +3966,7 @@ static void strip_click(int tile, const EventRecord *e)
             refresh(WIN_SAVER);
         }
         if (item)
-            saver_run(item == 1);
+            saver_then(item == 1);
         break;
     }
     }
@@ -4339,6 +4417,7 @@ static void do_key(const EventRecord *e)
     }
 }
 
+static bool begin_due;                          /* the card is there: whose is it? */
 static void do_disk(void)
 {
     storage_reap();             /* USB disks pulled out */
@@ -4357,7 +4436,7 @@ static void do_disk(void)
             drawers_load();
             sharing_load();
             nfsafety_load();
-            after_update();
+            begin_due = true;
         }
     }
     repaint_all();          /* new fonts, volume name, desktop picture */
@@ -4373,6 +4452,10 @@ static void open_panel(int panel)
         [kPanelSharing] = WIN_SHARING, [kPanelWiFi] = WIN_WIFI, [kPanelDateTime] = WIN_DATETIME, [kPanelLauncher] = WIN_LAUNCHER,
         [kPanelChooser] = WIN_CHOOSER, [kPanelUpdate] = WIN_UPDATE, [kPanelForceQuit] = WIN_FORCE,
     };
+    if (panel == kPanelLogin) {
+        welcome_account();
+        return;
+    }
     if (panel == kPanelForgetRecent) {
         files_recent_clear();
         return;
@@ -4677,7 +4760,8 @@ static void idle(void)
     padpanel_idle();
     if (wins[WIN_PADS] && padpanel_changed())
         refresh(WIN_PADS);
-    saver_idle();
+    if (saver_idle() && login_wanted(true))
+        log_in(true);
     if (appearance_living() && !mm_bar_hidden())
         living_idle(repaint_part);
     static char said[128];
@@ -5009,6 +5093,10 @@ void desktop_thread(void *arg)
     start_fonts();
     bootscreen_fonts_ready();               /* with the System font, or the built-in one */
     bootscreen_wait_for_storage();          /* the desktop draws over the start-up screen */
+    if (vfs_volume_count()) {
+        welcome_before();
+        gfx_hold(true);                     /* nothing is seen of the desktop before its owner is */
+    }
     desktop_init((uint64_t)(uintptr_t)arg);
     if (!desktop_started)                   /* the system error is on the screen */
         for (;;)
@@ -5019,7 +5107,12 @@ void desktop_thread(void *arg)
     mac68k_hooks.finder_hilite = finder_hilite;
     kprintf("Desktop ready (thread on core %d). Mouse, or serial keys: wasd/arrows move, space click, h press/release, ` typing, ? help.\n",
             this_cpu()->id);
-    soundpanel_chime();
+    EventRecord d;
+    while (GetNextEvent(diskMask, &d))
+        dispatch(&d);
+    gfx_hold(false);
+    if (!begin_due)                         /* no card (yet) */
+        soundpanel_chime();
     for (;;) {
         /* Sleep until an event, the next clock second, or (while the demo
          * runs) the next progress update. */
@@ -5034,6 +5127,10 @@ void desktop_thread(void *arg)
         EventRecord e;
         if (WaitNextEvent(everyEvent, &e, MAX(sleep, 1u), 0))
             dispatch(&e);
+        if (begin_due) {
+            begin_due = false;
+            begin();
+        }
         open_requests();
         idle();
     }
@@ -5052,5 +5149,6 @@ void desktop_system_error(const char *line1, const char *line2)
     gfx_text(r.x + 70, r.y + 42, line1, C_BLACK);
     gfx_text(r.x + 70, r.y + 58, line2, C_BLACK);
     gfx_text(r.x + 70, r.y + 96, "Details were written to the serial console.", C_SHADOW);
+    gfx_hold(false);
     gfx_present();
 }

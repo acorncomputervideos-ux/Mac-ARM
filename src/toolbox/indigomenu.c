@@ -81,7 +81,7 @@ static const struct { const char *name; int panel; } settings[] = {
     { "Appearance", kPanelAppearance }, { "Desktop", kPanelDesktop }, { "Screen Saver", kPanelSaver }, { "-", 0 },
     { "Bluetooth", kPanelBluetooth }, { "Controllers", kPanelControllers }, { "Keyboard", kPanelKeyboard }, { "Sound", kPanelSound }, { "-", 0 },
     { "Network", kPanelNetwork }, { "Sharing", kPanelSharing }, { "Wi-Fi", kPanelWiFi }, { "-", 0 },
-    { "Date & Time", kPanelDateTime },
+    { "Date & Time", kPanelDateTime }, { "Login", kPanelLogin },
 };
 static MenuHandle side[3];
 enum { RECENT = 12 };

@@ -49,7 +49,7 @@ ASFLAGS := $(TARGET) -mcpu=cortex-a72 -Isrc/include -DROM_RSRC='"$(BUILD)/ROM.rs
 LDFLAGS := -nostdlib -T src/arch/aarch64/link.ld --gc-sections
 
 SRCS_S := $(wildcard src/arch/aarch64/*.S src/toolbox/*.S)
-SRCS_C := $(wildcard src/net/*.c src/kernel/*.c src/drivers/*.c src/gfx/*.c src/ui/*.c src/toolbox/*.c src/m68k/*.c src/mac68k/*.c src/sane/*.c src/ppc/*.c src/bluetooth/*.c) src/media/inflate.c src/media/speech.c src/media/zip.c
+SRCS_C := $(wildcard src/net/*.c src/kernel/*.c src/drivers/*.c src/gfx/*.c src/ui/*.c src/toolbox/*.c src/m68k/*.c src/mac68k/*.c src/sane/*.c src/ppc/*.c src/bluetooth/*.c) src/media/inflate.c src/media/mp3.c src/media/speech.c src/media/zip.c
 OBJS   := $(SRCS_S:%.S=$(BUILD)/%.o) $(SRCS_C:%.c=$(BUILD)/%.o)
 DEPS   := $(OBJS:.o=.d)
 
@@ -325,6 +325,10 @@ $(BUILD)/ROM.rsrc: tools/sounds.py tools/mkrom.py tools/mksystem.py tools/rsrc.p
 	python3 tools/mkrom.py $@
 $(BUILD)/src/toolbox/romrsrc.o: $(BUILD)/ROM.rsrc
 $(BUILD)/src/toolbox/themeviews.o: art/themes/views.jpg art/themes/papers.jpg
+
+$(BUILD)/src/toolbox/themeviews.o: art/welcome/welcome.mp3
+$(BUILD)/src/media/mp3.o: CFLAGS += -DMP3_NO_STRING -include src/include/kprintf.h
+$(BUILD)/src/ui/welcome.o: CFLAGS += -Isdk -Iapps/common         # draws with the programs' painter
 
 # The pictures of the themes in Appearance, drawn by the real managers: after
 # a change to a theme, a control or a window's frame.

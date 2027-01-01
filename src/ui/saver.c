@@ -547,7 +547,7 @@ void saver_picture(int kind, uint32_t *px, int w, int h)
     rng = keep;
 }
 
-void saver_idle(void)
+bool saver_idle(void)
 {
     static uint32_t seen;
     static uint64_t since;
@@ -556,12 +556,14 @@ void saver_idle(void)
     if (c != seen || !since) {
         seen = c;
         since = now;
-        return;
+        return false;
     }
     int m = saver_minutes();
     if (m > 0 && now - since >= (uint64_t)m * 60 * 1000000 && !Button()) {
         saver_run(false);
         seen = em_input_count();
         since = timer_us();
+        return true;
     }
+    return false;
 }

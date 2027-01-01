@@ -187,14 +187,15 @@ int main(int argc, char **argv)
     compare_font(argv[2], "ninefold-book-14i.bdf", 2, 14, italic);
     compare_font(argv[2], "ninefold-rounded-12.bdf", 240, 12, normal);
     compare_font(argv[2], "ninefold-pixel-12.bdf", 243, 12, normal);
+    compare_font(argv[2], "ninefold-arcade-12.bdf", 244, 12, normal);
 
     /* The system font choice (0.74): family 0 becomes the chosen one,
      * with its style, for every request, and comes back. */
     {
-        static const int16_t want_fam[] = { systemFont, 21, 2, 240, 241, 242, 243 };
-        static const uint8_t want_style[] = { normal, bold, bold, normal, normal, normal, normal };
-        static const int16_t want_size[] = { 12, 12, 14, 12, 12, 12, 12 };     /* Book one size up (0.75) */
-        CHECK(fm_sysfont_count() == 7 && fm_sysfont_index() == 0, "system font choices: %d", fm_sysfont_count());
+        static const int16_t want_fam[] = { systemFont, 21, 2, 240, 241, 242, 243, 244 };
+        static const uint8_t want_style[] = { normal, bold, bold, normal, normal, normal, normal, normal };
+        static const int16_t want_size[] = { 12, 12, 14, 12, 12, 12, 12, 12 };     /* Book one size up (0.75) */
+        CHECK(fm_sysfont_count() == 8 && fm_sysfont_index() == 0, "system font choices: %d", fm_sysfont_count());
         for (int i = 0; i < fm_sysfont_count(); i++) {
             CHECK(fm_sysfont_choose(i) && fm_sysfont_index() == i, "choose %s", fm_sysfont_name(i));
             CHECK(fm_sysfont_find(fm_sysfont_name(i)) == i, "find %s", fm_sysfont_name(i));
@@ -221,7 +222,7 @@ int main(int argc, char **argv)
                 for (int x = 0; x < bdf[c].w; x++)
                     grey_levels += bdf[c].lv[y][x] != 0 && bdf[c].lv[y][x] != 15;
         CHECK(grey_levels == 0, "Pixel is crisp: %d grey pixels", grey_levels);
-        CHECK(!fm_sysfont_choose(7) && !fm_sysfont_choose(-1) && fm_sysfont_index() == 6, "bad choices change nothing");
+        CHECK(!fm_sysfont_choose(8) && !fm_sysfont_choose(-1) && fm_sysfont_index() == 6, "bad choices change nothing");
         CHECK(fm_sysfont_find("Chicago") == -1, "no such choice");
         CHECK(fm_sysfont_choose(0), "back to Ninefold System");
         struct fm_font g;

@@ -329,7 +329,8 @@ static void attract_(void)
             box(SW / 2 - 126, 134 + i * 5, w, 3, bow[i], 256);
         }
         if (a > 70)
-            words_mid(P_FONT, SW / 2, 160, "takes you out for the day", 0xc8c0e0, 0x0c0820);
+            words_mid(P_FONT, SW / 2, 160, "presents", 0xc8c0e0, 0x0c0820);
+        words_mid(P_FONT, SW / 2, SH - 24, "\x7f 1992 INDIGO COMPUTERS", 0x8880b0, 0x0c0820);
         dim(MIN(256, shut));
         return;
     }
@@ -337,7 +338,7 @@ static void attract_(void)
         int in = MAX(0, 40 - a);
         logo_at(88 - in * in / 4, 20);
         box(0, SH - 17, SW, 17, INK, 150);
-        words_mid(P_FONT, SW / 2, SH - 15, "\x7f 2027 INDIGO COMPUTERS. ALL RIGHTS RESERVED.", 0xe8e0f8, INK);
+        words_mid(P_FONT, SW / 2, SH - 15, "\x7f 1992 INDIGO COMPUTERS. ALL RIGHTS RESERVED.", 0xe8e0f8, INK);
     } else if (s->what == A_BOARD) {
         board_(), y = 232;
     } else if (s->what == A_HOW) {
@@ -365,7 +366,7 @@ static void game_draw(void)
         logo_at(88 - in * in / 4, 20);
         panel(22, 148, 172, 88, INK, 130), choices(front, 4, 44, 156, 19);
         box(0, SH - 17, SW, 17, INK, 150);
-        words(P_FONT, 8, SH - 15, "\x7f 2027 INDIGO COMPUTERS", 0xe8e0f8, INK);
+        words(P_FONT, 8, SH - 15, "\x7f 1992 INDIGO COMPUTERS", 0xe8e0f8, INK);
         const char *v = "Version " VERSION_;
         words(P_FONT, SW - 8 - words_wide(P_FONT, v), SH - 15, v, 0xe8e0f8, INK);
         break;

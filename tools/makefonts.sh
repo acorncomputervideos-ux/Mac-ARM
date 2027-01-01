@@ -33,6 +33,7 @@ sysfont rounded "Ninefold Rounded" $FS/nunito/files/nunito-latin-800-normal.woff
 sysfont casual  "Ninefold Casual"  $FS/comic-neue/files/comic-neue-latin-700-normal.woff 13
 sysfont future  "Ninefold Future"  $FS/exo-2/files/exo-2-latin-700-normal.woff 13
 sysfont pixel   "Ninefold Pixel"   $FS/jersey-10/files/jersey-10-latin-400-normal.woff 16 crisp
+python3 "$(dirname "$0")/arcadefont.py" "$(dirname "$0")/../third_party/fonts/ninefold-arcade-12.bdf"
 
 for s in 9 10 12 14 18 24 30 36; do      # 30 and 36 since 0.63, for headings
     if [ $s -le 12 ]; then

@@ -601,6 +601,10 @@ test: $(TEST_NEEDS)
 	$(BUILD)/tests/test_cue
 	$(HOSTCC) -std=gnu11 -O2 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined -Itests/pretend/cue -I. -Wno-unused -Wno-unused-parameter -Wno-unknown-pragmas tests/host/test_fill.c -o $(BUILD)/tests/test_fill
 	$(BUILD)/tests/test_fill
+	@# The Sunday Run: every way home, every place against the clock, the attract mode, and a cat on the keyboard
+	python3 apps/sundayrun/art.py $(BUILD)/tests/sundayrun
+	$(HOSTCC) -std=gnu11 -O2 -g -Wall -Wextra -Wno-unused-function -Wno-unused-variable -fsanitize=address,undefined -fno-sanitize-recover=undefined -I. tests/host/test_sundayrun.c -lm -o $(BUILD)/tests/test_sundayrun
+	$(BUILD)/tests/test_sundayrun $(BUILD)/tests/sundayrun 0 1
 	python3 apps/skirting/tracks.py $(BUILD)/tests/skirting
 	python3 apps/skirting/art.py $(BUILD)/tests/skirting/art.bin $(BUILD)/tests/skirting/art.h $(BUILD)/tests/skirting
 	cmp $(BUILD)/tests/skirting/art.h apps/skirting/art.gen.h

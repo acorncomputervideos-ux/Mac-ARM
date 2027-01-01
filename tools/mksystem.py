@@ -26,7 +26,8 @@ fonts and names:
     240  Ninefold Rounded     \
     241  Ninefold Casual       | other system fonts to choose in Appearance
     242  Ninefold Future       | (0.74): one 12-point strike each
-    243  Ninefold Pixel       /
+    243  Ninefold Pixel       |
+    244  Ninefold Arcade      /  (2.2.3)
 """
 import glob, os, re, struct, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -60,6 +61,7 @@ FAMILIES = [
     (241, "Ninefold Casual", False, faces("casual")),
     (242, "Ninefold Future", False, faces("future")),
     (243, "Ninefold Pixel", False, faces("pixel")),
+    (244, "Ninefold Arcade", False, faces("arcade")),
 ]
 
 

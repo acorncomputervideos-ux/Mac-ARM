@@ -150,6 +150,7 @@ resource chain, in the formats documented in *Inside Macintosh: Text*.
 | 241 | Ninefold Casual | 12 | Comic Neue Bold | a system font choice |
 | 242 | Ninefold Future | 12 | Exo 2 Bold | a system font choice |
 | 243 | Ninefold Pixel | 12 | Jersey 10 (crisp, no grey) | a system font choice |
+| 244 | Ninefold Arcade | 12 | original, 8 by 8 dots (`apps/common/eightbit.py`) | a system font choice |
 
 The family numbers are the classic ones that applications ask for by
 number, so a program that asks for Times, Helvetica or Courier by number
@@ -174,7 +175,7 @@ turns each into an NFNT (the greymap thresholded) plus an NGRY.
 
 The Appearance control panel has a **System font** list under the themes:
 Ninefold System (the default), Grotesque (Ninefold Grotesque Bold), Book
-(Ninefold Book Bold), Rounded, Casual, Future and Pixel, each shown in
+(Ninefold Book Bold), Rounded, Casual, Future, Pixel and Arcade, each shown in
 its own letters. The choice is saved as `appearance.font` in
 `settings.txt`. `fm_sysfont_choose` makes `fm_get` answer requests for
 family 0 (and so for Chicago and Charcoal, which name it) with the

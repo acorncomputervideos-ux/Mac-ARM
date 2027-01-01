@@ -166,6 +166,7 @@ static const struct { const char *name; int16_t family; uint8_t style, grow; } s
     { "Casual", 241, normal },
     { "Future", 242, normal },
     { "Pixel", 243, normal },
+    { "Arcade", 244, normal },
 };
 static int sysfont;
 static bool sysfont_raw;

@@ -52,7 +52,12 @@ static void kick_idle_cores(int except)
 
 struct thread *thread_create(const char *name, void (*fn)(void *), void *arg, int affinity)
 {
-    void *stack = kmalloc(THREAD_STACK);
+    return thread_create_sized(name, fn, arg, affinity, THREAD_STACK);
+}
+
+struct thread *thread_create_sized(const char *name, void (*fn)(void *), void *arg, int affinity, size_t size)
+{
+    void *stack = kmalloc(size);
     if (!stack)
         return NULL;
 
@@ -77,7 +82,7 @@ struct thread *thread_create(const char *name, void (*fn)(void *), void *arg, in
     t->affinity = affinity;
     t->cpu = -1;
     t->stack = stack;
-    t->ctx.sp = ((uintptr_t)stack + THREAD_STACK) & ~15ul;
+    t->ctx.sp = ((uintptr_t)stack + size) & ~15ul;
     t->ctx.lr = (uintptr_t)thread_trampoline;
     t->ctx.x19 = (uintptr_t)fn;
     t->ctx.x20 = (uintptr_t)arg;
@@ -114,10 +119,14 @@ static void sched(void)
 void thread_yield(void)
 {
     spin_lock(&sched_lock);
-    this_cpu()->current->state = T_RUNNABLE;
+    struct thread *t = this_cpu()->current;
+    t->state = t->doomed ? T_ZOMBIE : T_RUNNABLE;
     sched();
     spin_unlock(&sched_lock);
 }
+
+void thread_doom(struct thread *t) { t->doomed = true; }
+bool thread_gone(const struct thread *t) { return t->state == T_UNUSED || !t->doomed; }
 
 void thread_exit(void)
 {

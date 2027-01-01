@@ -48,6 +48,7 @@
 #include "toolbox/nf3d.h"
 #include "toolbox/nfnet.h"
 #include "toolbox/nfstore.h"
+#include "toolbox/nfhelp.h"
 #include "toolbox/nfdrag.h"
 #include "mac68k/mac68k.h"
 #include "elfload.h"
@@ -726,6 +727,7 @@ static void reap(int p)
     }
     snd_owner_ended((uint32_t)p + 1);           /* its sounds stop before its heap goes */
     nm_drop(p);                                 /* and its notifications go */
+    nfhelp_owner_ended(p);                      /* nobody runs its code on the other cores any more */
     nfsys_owner_ended(p);                       /* pictures it had open */
     nfstore_owner_ended((uint32_t)p + 1);       /* its large files are finished and closed */
     nfnet_owner_ended((uint32_t)p + 1);         /* its connections are closed */
@@ -1937,6 +1939,7 @@ static const char *fault_reason(uint32_t ec)
 
 void proc_fault(uint64_t esr, uint64_t elr, uint64_t far, const struct trap_frame *tf)
 {
+    nfhelp_fault();                             /* (one of its helpers: only that one goes) */
     if (!desk || thread_current() != desk || cur == 0 || this_cpu()->noff != 0)
         return;                                 /* not an application's, or inside a lock */
     struct process *pr = &procs[cur];

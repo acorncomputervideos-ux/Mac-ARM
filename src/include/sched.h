@@ -14,6 +14,7 @@ struct thread {
     char name[16];
     int id;
     int affinity;                  /* -1: any core, else core number   */
+    bool doomed;                   /* to end at its next pause: see thread_doom */
     bool urgent;                   /* goes before the others (the USB thread: the pointer) */
     int cpu;                       /* core it last ran on              */
     struct context ctx;
@@ -28,6 +29,11 @@ void scheduler(void) __attribute__((noreturn));   /* per-core loop */
 void sched_tick(void);                            /* from timer IRQ */
 
 struct thread *thread_create(const char *name, void (*fn)(void *), void *arg, int affinity);
+struct thread *thread_create_sized(const char *name, void (*fn)(void *), void *arg, int affinity, size_t stack);
+/* End another thread the next time the clock interrupts it: only for one that
+ * runs a program's code and holds nothing of the kernel's (nfhelp.c). */
+void thread_doom(struct thread *t);
+bool thread_gone(const struct thread *t);
 void thread_urgent(struct thread *t);
 struct thread *thread_current(void);
 void thread_yield(void);

@@ -26,7 +26,7 @@ ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 LIST = os.path.join(ROOT, "src", "toolbox", "nfapi.h")
 HEADERS = ["memory", "resource", "quickdraw", "fonts", "eventmgr", "windows", "menus",
            "controls", "textedit", "dialogs", "process", "nffiles", "nfaevents", "sound", "nfnet", "nfstore", "nfdrag",
-           "scrap", "picture", "speak", "nfsys", "nf3d", "spell"]
+           "scrap", "picture", "speak", "nfsys", "nfhelp", "nf3d", "spell"]
 
 # Left out: they set up or reset what every application shares, or take
 # native kernel arguments.

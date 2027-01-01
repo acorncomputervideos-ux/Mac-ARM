@@ -172,6 +172,8 @@ were generated from Python's codecs.
 - **Window.** It can be resized and zoomed. The page is laid out again for
   the new width, and form fields keep what was typed in them.
 
+![The Reader, and Find lighting up every place a word is](media/ninefold-browser-reader.png)
+
 ![Two tabs, and a page with a style sheet of its own](media/ninefold-browser-tabs.png)
 
 ![A local page with styles, a list, a table and preformatted text](media/ninefold-browser-page.png)

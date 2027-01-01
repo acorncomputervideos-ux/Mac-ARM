@@ -2919,7 +2919,7 @@ static int down_size(char *out, int cap, uint32_t n)
 static int downs_page(char *h, int cap)
 {
     char t[300], size[40], from[300];
-    int n = ksnprintf(h, (size_t)cap, "<title>Downloads</title><style>body{font-family:sans-serif;font-size:14px}</style><h1>" ICON("disk", "24") "Downloads</h1>");
+    int n = ksnprintf(h, (size_t)cap, "<title>Downloads</title><style>body{font-family:sans-serif;font-size:14px}</style><body><h1>" ICON("disk", "24") "Downloads</h1>");
     bool any = false, done = false;
 #define SAY(...) (n += ksnprintf(h + n, (size_t)(cap - n), __VA_ARGS__))
     for (int k = 0; k < ndowns; k++)

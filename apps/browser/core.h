@@ -71,7 +71,7 @@ enum { BW_BOLD = 1, BW_ITALIC = 2, BW_ULINE = 4 };
 #define BW_FAMILY(s) ((s) >> 6)
 #define BW_FACE(s) (((s) >> 3) & 7)
 #define BW_SIZE_IX(s) ((s) & 7)
-extern const uint8_t bw_sizes[6];       /* points: 9, 10, 12, 14, 18, 24 */
+extern const uint8_t bw_sizes[8];       /* points: 9, 10, 12, 14, 18, 24, 30, 36 */
 
 enum bw_kind { BW_TEXT, BW_RULE, BW_BULLET, BW_FIELD, BW_BUTTON, BW_CHECK,
                BW_MENU,                 /* a <select>: a pop-up menu */
@@ -89,7 +89,9 @@ struct bw_run {
     uint8_t join;             /* text: enum bw_join, how it follows the run before */
     int16_t link;             /* -1: none */
     int16_t input;            /* a form field's index, -1: none */
-    int16_t image;            /* BW_IMAGE: its index, -1: none */
+    int16_t image;            /* BW_IMAGE, and the picture of a BW_FILL: its index, -1: none */
+    int16_t box;              /* how its box is drawn: in boxes, -1: plainly */
+    uint8_t layer;            /* drawn after those with a lower one (1: as most are) */
     uint32_t text;            /* in pool */
     uint32_t at;              /* where in the HTML what it is from stands: its text, or its tag */
     uint16_t len;
@@ -103,7 +105,7 @@ struct bw_input {
     uint8_t type;             /* enum bw_input_type */
     bool checked;
     int16_t noptions, chosen; /* BW_IN_SELECT */
-    uint32_t options;         /* in pool: each one's words, NUL, its value, NUL */
+    uint32_t options;         /* in pool: each one's words, NUL, its value, NUL; a field's: what it says while empty */
     uint32_t at;              /* its tag in the HTML */
     char name[48];
     char value[BW_VALUE_MAX];
@@ -114,6 +116,28 @@ struct bw_image {
     uint32_t src, alt;        /* in pool; alt in Mac Roman */
     int32_t w, h;             /* the place it was given; 0: none yet, its words stand there */
 };
+
+/* What a style sheet says of how a box is drawn. */
+#define BW_STOPS 6
+struct bw_box {
+    uint32_t edge, shade;     /* the colours of its edge and its shadow */
+    uint32_t back;            /* and, of a field or button, of what is in it */
+    uint8_t solid;            /* of 255: how much of the run's own colour there is (BW_FILL); how solid a picture is */
+    uint8_t shade_solid, thick;
+    uint8_t blur;
+    int16_t sx, sy, spread;   /* the shadow's place and how much larger it is */
+    int16_t round[4];         /* corners: top left, top right, bottom right, bottom left */
+    uint8_t fit;              /* BW_FIT_: how its picture fills it */
+    uint8_t repeat;           /* 1: across, 2: down */
+    bool over;                /* the gradient is in front of the picture */
+    bool px_pct, py_pct, w_pct, h_pct;
+    int16_t px, py;           /* where the picture is: pixels, or hundredths of the room left over */
+    int16_t pw, ph;           /* BW_FIT_SIZE: pixels or per cent, 0: as the other one has it */
+    uint8_t nstops, radial;
+    int16_t angle;            /* degrees, 0: upwards */
+    struct { uint32_t rgb; uint8_t solid, at; } stop[BW_STOPS];         /* at: per cent */
+};
+enum { BW_FIT_FILL, BW_FIT_INSIDE, BW_FIT_COVER, BW_FIT_OWN, BW_FIT_SIZE };
 
 struct bw_form {
     uint32_t action;          /* in pool, "" for the page itself */
@@ -131,6 +155,7 @@ struct bw_anchor {
 #define BW_MAX_ANCHORS 512
 #define BW_MAX_IMAGES 300
 #define BW_MAX_SHEETS 24
+#define BW_MAX_BOXES 2000
 #define BW_MAX_CELLS 6000     /* in tables being laid out at one time */
 #define BW_MAX_COLS 40
 #define BW_MAX_NEST 14        /* tables, columns and floats in one another */
@@ -154,6 +179,10 @@ struct bw_doc {
     bool no_sheets;           /* leave the page's style sheets out */
     /* Has the page a link goes to been read? May be NULL. */
     bool (*visited)(void *ctx, const char *href);
+    int tall;                 /* the window's height, 0: not known */
+    /* Pictures in the page itself may be listed: an <svg> or a "data:" one
+     * as "\1kind,hash,from,to,colour,fill" (kind s or d; in the HTML). */
+    bool inside;
     int zoom;                 /* text larger or smaller by so many sizes */
 
     /* the result */
@@ -171,6 +200,9 @@ struct bw_doc {
     int nanchors;
     struct bw_image images[BW_MAX_IMAGES];
     int nimages;
+    struct bw_box boxes[BW_MAX_BOXES];
+    int nboxes;
+    uint8_t layers;           /* those there are, a bit for each */
     uint32_t bg;              /* the page's colour, 0xRRGGBB */
     char title[128];          /* Mac Roman */
     char base[BW_URL_MAX];    /* <base href>, or "" */

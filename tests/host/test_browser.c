@@ -12,6 +12,9 @@
 
 #include "../../apps/browser/core.c"
 #include "../../apps/browser/cookies.c"
+#define ksnprintf snprintf
+#include "../../apps/browser/paint.h"
+#include "../../apps/browser/inside.h"
 
 static int checks, failures;
 #define CHECK(c, ...)                                                       \
@@ -177,7 +180,7 @@ static void test_layout(void)
         if (d->runs[i].link == 0)
             link = i;
     }
-    CHECK(head >= 0 && BW_FAMILY(d->runs[head].style) == BW_HEAD && BW_SIZE_IX(d->runs[head].style) == 5 &&
+    CHECK(head >= 0 && BW_FAMILY(d->runs[head].style) == BW_HEAD && BW_SIZE_IX(d->runs[head].style) == SIZE_30 &&
               (BW_FACE(d->runs[head].style) & BW_BOLD), "h1 style");
     CHECK(link >= 0 && d->runs[link].colour == BW_LINK && (BW_FACE(d->runs[link].style) & BW_ULINE), "link style");
     /* runs go down the page */
@@ -442,7 +445,7 @@ static void test_sheets(void)
     FACE("p{font:italic bold 12px/30px Georgia, serif}", "<p>x", BW_BOLD | BW_ITALIC);
     lay("<style>body{font-family:Arial,sans-serif}.big{font-size:2em}code{font-family:Menlo,monospace}</style><body><p>norm<p class=big>wide<p><code>tele", 600);
     CHECK(BW_FAMILY(with("norm")->style) == BW_SANS && BW_FAMILY(with("tele")->style) == BW_MONO, "families");
-    CHECK(BW_SIZE_IX(with("norm")->style) == SIZE_12 && BW_SIZE_IX(with("wide")->style) == SIZE_24, "sizes");
+    CHECK(BW_SIZE_IX(with("norm")->style) == SIZE_14 && BW_SIZE_IX(with("wide")->style) == SIZE_30, "sizes");
     doc.zoom = 0;
     /* a look ends with its element (it used to go on) */
     FACE("", "<b style='color:red'>y</b> x", 0);
@@ -523,7 +526,7 @@ static void test_sheets(void)
         CHECK(doc.nsheets == (k ? 0 : 2), "%d sheets", doc.nsheets);
         CHECK(with("one")->rgb == (k ? 0u : 0x0000ffu) && with("four")->rgb == (k ? 0u : 0x008000u), "from a file");
         CHECK(with("two")->rgb != with("three")->rgb, "a link read before");
-        CHECK(BW_SIZE_IX(with("one")->style) == SIZE_12 + k, "larger");
+        CHECK(BW_SIZE_IX(with("one")->style) == SIZE_14 + k, "larger");
     }
     /* sheets with everything in them that takes long */
     static char big[600000];
@@ -820,9 +823,135 @@ static void test_columns(void)
     CHECK((clock() - t0) / (double)CLOCKS_PER_SEC < 2, "deep columns take too long");
 }
 
+/* Everything of a page that isn't text, into pixels: for the checks AddressSanitizer makes. */
+#define PW 500
+#define PH 400
+static uint32_t screen[PW * PH];
+static void paint_all(const char *html, size_t n)
+{
+    struct paint p = { screen, PW, PH };
+    static char file[300000];
+    laid_html = html, laid_n = n;
+    for (int i = 0; i < doc.nruns; i++) {
+        const struct bw_run *r = &doc.runs[i];
+        const struct bw_box *b = r->box >= 0 ? &doc.boxes[r->box] : NULL;
+        if (b && (r->y < 3000)) {
+            CHECK(r->box < doc.nboxes, "box %d of %d", r->box, doc.nboxes);
+            int x = r->x - 20, y = r->y - 10, px, py, tw, th;
+            paint_shadow(&p, x, y, r->w, r->h, b);
+            paint_fill(&p, x, y, r->w, r->h, b->round, r->rgb, b->solid, NULL);
+            if (b->nstops)
+                paint_fill(&p, x, y, r->w, r->h, b->round, 0, 0, b);
+            paint_corners(&p, x, y, r->w, r->h, b->round, false);
+            paint_corners(&p, x, y, r->w, r->h, b->round, true);
+            paint_frame(&p, x, y, r->w, r->h, b->round, b->thick, b->edge);
+            paint_place(b, r->w, r->h, 37, 20, &px, &py, &tw, &th);
+            CHECK(tw > 0 && th > 0, "a place %d x %d", tw, th);
+        }
+    }
+    for (int i = 0; i < doc.nimages; i++) {
+        const char *src = doc.pool + doc.images[i].src;
+        if (src[0] == 1) {
+            uint32_t from = hex8(src + 10), to = hex8(src + 18);
+            CHECK(from <= to && to <= n, "a picture in the page: %u to %u of %zu", from, to, n);
+            int k = src[1] == 's' ? drawing_bytes(html + from, (int)(to - from), hex8(src + 26), (int32_t)hex8(src + 34), src + 42, file, (int)sizeof file)
+                                  : data_bytes(html + from, (int)(to - from), file);
+            CHECK(k >= 0 && k <= (int)sizeof file, "%d bytes", k);
+        } else if (!strncmp(src, "data:", 5)) {
+            data_bytes(src, (int)strlen(src), file);
+        }
+    }
+}
+
+static const struct bw_run *kind_of(int kind, int which)
+{
+    for (int i = 0; i < doc.nruns; i++)
+        if (doc.runs[i].kind == kind && !which--)
+            return &doc.runs[i];
+    static const struct bw_run none = { .box = -1, .image = -1 };
+    return &none;
+}
+
+/* A page laid out with everything: its first box's run. */
+static void lay_all(const char *h)
+{
+    memset(&doc, 0, sizeof doc);
+    doc.pool = pool, doc.pool_cap = sizeof pool, doc.runs = runs, doc.runs_cap = 20000;
+    doc.measure = measure, doc.metrics = metrics, doc.picture = picture;
+    doc.inside = true, doc.tall = 400;
+    bw_layout(&doc, h, strlen(h), BW_UTF8, false, 600);
+    paint_all(h, strlen(h));
+}
+
+static void test_boxes(void)
+{
+    const struct bw_run *r;
+    const struct bw_box *b;
+    lay_all("<style>div{background:#123456;border-radius:10px 20px;box-shadow:0 4px 8px 1px rgba(0,0,0,.5);border:3px solid red}</style><div>in</div>");
+    r = kind_of(BW_FILL, 0), b = &doc.boxes[MAX(r->box, 0)];
+    CHECK(r->box >= 0 && r->rgb == 0x123456 && b->solid == 255 && b->round[0] == 10 && b->round[1] == 20 && b->round[2] == 10 && b->round[3] == 20, "corners");
+    CHECK(b->sy == 4 && b->blur == 8 && b->spread == 1 && b->shade_solid > 120 && b->shade_solid < 135, "shadow");
+    r = kind_of(BW_FRAME, 0);
+    CHECK(r->box >= 0 && doc.boxes[r->box].thick == 3 && r->rgb == 0xff0000, "edge");
+    lay_all("<div style='background:linear-gradient(to right,red,#00f 75%)'>in</div>");
+    r = kind_of(BW_FILL, 0), b = &doc.boxes[MAX(r->box, 0)];
+    CHECK(r->box >= 0 && b->nstops == 2 && b->angle == 90 && b->stop[0].rgb == 0xff0000 && b->stop[1].rgb == 0xff && b->stop[1].at == 75 && !b->solid, "gradient");
+    lay_all("<div style='background:url(known.png) center/cover no-repeat'>in</div>");
+    r = kind_of(BW_FILL, 0), b = &doc.boxes[MAX(r->box, 0)];
+    CHECK(r->image >= 0 && b->fit == BW_FIT_COVER && b->repeat == 0 && b->px_pct && b->px == 5000, "a picture behind");
+    lay_all("<div style='position:relative;height:200px'>a<p style='position:absolute;right:10px;bottom:0;width:100px;height:40px;margin:0;background:red'>corner</p></div>");
+    r = kind_of(BW_FILL, 0);
+    CHECK(r->x + r->w == 590 - 10 && r->w == 100 && r->layer >= with("a")->layer && r->y >= 150, "in its corner: %d, %d, %d wide", r->x, r->y, r->w);
+    CHECK(bw_hit(&doc, r->x + 50, r->y + 5) != 0, "in front");
+    lay_all("<input placeholder='Look &amp; see' value=''>");
+    CHECK(doc.inputs[0].noptions == 1 && !strcmp(doc.pool + doc.inputs[0].options, "Look & see"), "a field's hint");
+    lay_all("<div style='min-height:300px;background:red'>a</div>b");
+    CHECK(kind_of(BW_FILL, 0)->h == 300 && with("b")->y > 300, "as tall as it is to be");
+    lay_all("<style>.a{color:red}.a b{color:inherit}a{color:green}.a a{color:inherit}</style><p class=a><b>bold</b> <a href=x>link</a>");
+    CHECK(with("bold")->rgb == 0xff0000 && with("link")->rgb == 0xff0000, "inherit");
+    lay_all("<div style='display:table;width:100%'><div style='display:table-cell'>left</div><div style='display:table-cell;width:20%'>right</div></div>");
+    CHECK(with("left")->y == with("right")->y && with("right")->x > 400, "cells: %d", with("right")->x);
+    lay_all("<div style='padding:0 40px'><div style='margin:0 -30px;background:red'>out</div></div>");
+    CHECK(kind_of(BW_FILL, 0)->x < with("out")->x && with("out")->x < 30, "out over its edges: %d", with("out")->x);
+    static const char svg[] = "<style>.k{fill:#00ff00}</style><svg width=20 height=20 viewBox='0 0 9 9' style='color:#102030'><path class=k d='M0 0h9v9z'/><use href='#far'/></svg><svg width=0><symbol id='far'><path/></symbol></svg>";
+    lay_all(svg);
+    r = kind_of(BW_IMAGE, 0);
+    char out[2000];
+    const char *src = r->image >= 0 ? doc.pool + doc.images[r->image].src : "";
+    int n = src[0] != 1 ? 0 : drawing_bytes(svg + hex8(src + 10), (int)(hex8(src + 18) - hex8(src + 10)), hex8(src + 26), (int32_t)hex8(src + 34), src + 42, out, sizeof out - 1);
+    out[n] = 0;
+    CHECK(r->w == 20 && r->h == 20 && strstr(out, "color=\"#102030\"") && strstr(out, "<path style=\"fill:#00ff00;\" class=k") && strstr(out, "<defs><symbol id='far'>"), "a drawing: %s", out);
+    CHECK(data_bytes("data:;base64,SGVsbG8=", 21, out) == 5 && !memcmp(out, "Hello", 5) && data_bytes("data:,a%20b", 11, out) == 3 && !memcmp(out, "a b", 3), "data:");
+    /* the painter */
+    struct paint p = { screen, PW, PH };
+    int16_t round[4] = { 20, 20, 20, 20 }, none[4] = { 0 };
+    paint_fill(&p, 0, 0, PW, PH, none, 0xffffff, 255, NULL);
+    paint_fill(&p, 100, 100, 100, 80, round, 0xff0000, 255, NULL);
+#define AT(x, y) (screen[(y) * PW + (x)] >> 8)          /* 0xBBGGRR */
+    CHECK(AT(150, 140) == 0xff && AT(100, 100) == 0xffffff && AT(199, 179) == 0xffffff && AT(120, 100) == 0xff && AT(99, 140) == 0xffffff && AT(200, 140) == 0xffffff, "a round box");
+    CHECK(AT(105, 106) != 0xff && AT(106, 105) == AT(105, 106) && AT(105, 106) == AT(194, 106) && AT(105, 173) == AT(194, 173), "the same at each corner");
+    paint_fill(&p, 0, 0, 100, 1, none, 0x000000, 128, NULL);
+    CHECK((AT(50, 0) & 255) > 120 && (AT(50, 0) & 255) < 135, "half of it");
+    struct bw_box g = { .nstops = 2, .angle = 90, .stop = { { 0, 255, 0 }, { 0xffffff, 255, 100 } } };
+    paint_fill(&p, 0, 10, 200, 4, none, 0, 0, &g);
+    CHECK((AT(0, 11) & 255) < 4 && (AT(199, 11) & 255) > 250 && (AT(100, 11) & 255) > 120 && (AT(100, 11) & 255) < 136, "run together: %x %x %x", AT(0, 11), AT(100, 11), AT(199, 11));
+    g.angle = 180;
+    paint_fill(&p, 0, 200, 4, 100, none, 0, 0, &g);
+    CHECK((AT(1, 200) & 255) < 5 && (AT(1, 299) & 255) > 250, "downwards");
+    struct bw_box sh = { .shade_solid = 255, .blur = 10 };
+    paint_fill(&p, 0, 0, PW, PH, none, 0xffffff, 255, NULL);
+    paint_shadow(&p, 100, 100, 100, 100, &sh);
+    CHECK(AT(150, 150) == 0xffffff && (AT(150, 201) & 255) < (AT(150, 206) & 255) && AT(150, 215) == 0xffffff && AT(150, 99) == AT(150, 200) && AT(99, 150) == AT(200, 150), "a soft shadow");
+}
+
 static void test_fuzz(void)
 {
     static const char *const bits[] = {
+        "<style>.r{border-radius:12px 40%;box-shadow:0 4px 9px 2px #0008;background:linear-gradient(33deg,red,#0f08 30%,blue)}.a{position:absolute;right:-5px;bottom:10%;height:50%}</style>",
+        "<style>.t{display:table;width:100%}.c{display:table-cell;vertical-align:middle}.p{position:relative;min-height:90px;margin:-20px -30px;overflow:hidden}svg .s{fill:red;stroke:currentColor}</style>",
+        "<div class=r>", "<div class='p r'>", "<p class=a>", "<div class=t>", "<div class=c>", "<div style='background:url(a.png) 10% 5px/cover no-repeat,radial-gradient(#fff,#000);padding:9px'>",
+        "<svg viewBox='0 0 9 9' class=r><g class=s><path class=s d='M0 0h9v9z'/></g><use href='#k'/></svg>", "<svg id=k width=20 height=20>", "<button class=r><svg viewBox='0 0 9 9'><path/></svg></button>",
+        "<img src='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='>", "<span style='color:inherit;border:1px solid;border-radius:9px;background:#00f4'>",
         "<style>", "</style>", "p{", "}", "color:red;", ".a>", ".a ", "#b", "*", ",", "{", ":root{--x:", "var(--x)", "var(", ")", "@media (min-width:1px){",
         "margin:", "padding:9em 2px;", "border:1px solid red;", "display:flex;", "display:grid;grid-template-columns:repeat(3,1fr);gap:4px;", "grid-template-columns:repeat(auto-fit,minmax(90px,1fr)) [x] 20%", "grid-area:2/3/span 2;", "grid-template-areas:'a b' 'c a';", "grid-column:1/-1;",
         "float:left;", "float:right;width:40%;", "clear:both;", "flex:1 1 0;", "flex-wrap:wrap;", "flex-direction:column;", "align-items:center;", "width:calc(100% - 3em);", "min(", "clamp(1px,", "calc(", "line-height:2;",
@@ -875,16 +1004,19 @@ static void test_fuzz(void)
         doc.measure = measure;
         doc.metrics = metrics;
         doc.picture = picture;
+        doc.inside = round & 2;
+        doc.tall = 400;
         int width = 40 + (int)(seed % 900);
         bw_layout(&doc, in, n, round % 5 == 0 ? BW_LATIN1 : BW_UTF8, round % 7 == 0, width);
         bool ok = doc.pool_n <= doc.pool_cap && doc.nruns <= doc.runs_cap && doc.height >= 0;
         for (int i = 0; i < doc.nruns && ok; i++)
             ok = doc.runs[i].text + doc.runs[i].len < doc.pool_n && doc.runs[i].link < doc.nlinks && doc.runs[i].image < doc.nimages &&
-                 doc.runs[i].input < doc.ninputs && doc.runs[i].h >= 0 && doc.runs[i].y >= 0 && doc.runs[i].y <= doc.height + 40;
+                 doc.runs[i].input < doc.ninputs && doc.runs[i].h >= 0 && doc.runs[i].y > -100000 && doc.runs[i].y <= doc.height + (doc.layers & ~2 ? 9000 : 40);        /* (what is placed freely may be past the end, and cut off) */
         CHECK(ok, "round %d: %d runs, %d high, width %d", round, doc.nruns, doc.height, width);
         for (int i = 0; i < doc.nruns && !ok; i++)
-            if (doc.runs[i].h < 0 || doc.runs[i].y < 0 || doc.runs[i].y > doc.height + 40)
+            if (doc.runs[i].h < 0 || doc.runs[i].y <= -100000 || doc.runs[i].y > doc.height + 40)
                 printf("  kind %d y %d h %d w %d\n", doc.runs[i].kind, doc.runs[i].y, doc.runs[i].h, doc.runs[i].w);
+        paint_all(in, n);
         static char copy[3000];
         struct bw_place a = { 0, 0 }, b = { doc.nruns, 0 };
         bw_find(&doc, "word w", a, &a, &b);
@@ -918,6 +1050,7 @@ int main(void)
     test_columns();
     test_text();
     test_pieces();
+    test_boxes();
     test_speed();
     test_fuzz();
     printf("browser: %d checks, %d failures\n", checks, failures);

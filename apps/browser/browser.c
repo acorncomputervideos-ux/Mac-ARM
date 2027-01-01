@@ -13,6 +13,8 @@
  */
 #include "ninefold.h"
 #include "core.c"
+#include "paint.h"
+#include "inside.h"
 #include "cookies.c"
 #include "fetch.h"
 
@@ -30,6 +32,7 @@ enum { I_ADD = 1, I_SHOW = 2, I_FIRST = 4 };
 #define PAST_URL "about:history"
 #define TIPS_URL "about:tips"
 #define PIC_URL "about:picture/"
+#define INSIDE_URL "about:inside/"
 #define SOURCE "view-source:"
 #define PAGE_TYPES "text/html, text/plain, image/webp, image/png, image/jpeg, image/gif, image/svg+xml, */*;q=0.5"
 
@@ -641,19 +644,90 @@ static const char *option_text(const struct bw_input *in, int i, const char **va
     return p;
 }
 
+static void view_pixels(uint32_t **px)
+{
+    *px = (uint32_t *)(void *)Gn(rd32(rd32(GetGWorldPixMap(view.gw))), (uint32_t)(view.w * view.h * 4));
+}
+
+static bool on_paper;                   /* the page is being printed, not shown */
+
+/* A box of the style sheets': shadow, inside and edge. false: it is for the paper, which gets plain ones. */
+static bool draw_box(const struct bw_box *b, int x, int y, int w, int h, uint32_t back, int solid)
+{
+    struct paint p = { NULL, view.w, view.h };
+    if (on_paper)
+        return false;
+    view_pixels(&p.px);
+    paint_shadow(&p, x, y, w, h, b);
+    if (solid)
+        paint_fill(&p, x, y, w, h, b->round, back, solid, NULL);
+    if (b->nstops)
+        paint_fill(&p, x, y, w, h, b->round, 0, 0, b);
+    paint_frame(&p, x, y, w, h, b->round, b->thick, b->edge);
+    return true;
+}
+
+/* A picture in a place at x, y: whole, cut to fill it or repeated. */
+static bool draw_pic(const struct pic *p, const struct bw_box *b, int x, int y, int w, int h)
+{
+    struct paint to = { NULL, view.w, view.h };
+    int px, py, tw, th, tiles = 0;
+    bool any = false, round = b && (b->round[0] | b->round[1] | b->round[2] | b->round[3]);
+    view_pixels(&to.px);
+    paint_place(b, w, h, p->info.width, p->info.height, &px, &py, &tw, &th);
+    if (round)
+        paint_corners(&to, x, y, w, h, b->round, false);
+    int x0 = MAX(x, 0), y0 = MAX(y, 0), x1 = MIN(x + w, view.w), y1 = MIN(y + h, view.h);
+    bool across = b && b->repeat & 1, down = b && b->repeat & 2;
+    px += x, py += y;
+    if (across)
+        px -= px > x0 ? (px - x0 + tw - 1) / tw * tw : 0, px += px + tw <= x0 ? (x0 - px) / tw * tw : 0;
+    if (down)
+        py -= py > y0 ? (py - y0 + th - 1) / th * th : 0, py += py + th <= y0 ? (y0 - py) / th * th : 0;
+    for (int ty = py; ty < y1; ty += th) {
+        for (int tx = px; tx < x1 && tiles < 3000; tx += tw, tiles++) {
+            int a = MAX(tx, x0), c = MAX(ty, y0), e = MIN(tx + tw, x1), f = MIN(ty + th, y1);
+            if (a < e && c < f)
+                any |= !NFShowPictureOver(p->ref, p->frame, tw, th, a - tx, c - ty, e - a, f - c, to.px + c * view.w + a, view.w);
+            if (!across)
+                break;
+        }
+        if (!down)
+            break;
+    }
+    if (round)
+        paint_corners(&to, x, y, w, h, b->round, true);
+    return any;
+}
+
+static struct pic *pic_at(const struct bw_run *r)
+{
+    struct pic *p = r->image >= 0 && pic_of[r->image] >= 0 ? &pics[pic_of[r->image]] : NULL;
+    return p && p->state == P_HERE ? p : NULL;
+}
+
 static void draw_field(const struct bw_run *r, int ox, int oy)
 {
     Rect b = { (int16_t)(oy + r->y), (int16_t)(ox + r->x), (int16_t)(oy + r->y + r->h),
                (int16_t)(ox + r->x + r->w) };
     const struct bw_input *in = r->input >= 0 ? &doc.inputs[r->input] : NULL;
+    const struct bw_box *box = r->box >= 0 && !on_paper ? &doc.boxes[r->box] : NULL;
+    int up, down, base;
+    metrics(NULL, r->style, &up, &down);
+    base = b.top + (r->h - up - down) / 2 + up;
     use_style(r->style);
     if (r->kind == BW_FIELD) {
-        RGBColor white = { 0xffff, 0xffff, 0xffff };
-        RGBForeColor(&white);
-        PaintRect(&b);
-        grey(r->input == field ? 0 : 0x6666);
-        FrameRect(&b);
-        grey(0);
+        if (box) {
+            draw_box(box, b.left, b.top, r->w, r->h, box->back, box->solid);
+            colour(r->rgb);
+        } else {
+            RGBColor white = { 0xffff, 0xffff, 0xffff };
+            RGBForeColor(&white);
+            PaintRect(&b);
+            grey(r->input == field ? 0 : 0x6666);
+            FrameRect(&b);
+            grey(0);
+        }
         if (in) {
             char shown[BW_VALUE_MAX];
             int n = (int)strlen(in->value);
@@ -665,13 +739,21 @@ static void draw_field(const struct bw_run *r, int ox, int oy)
             clip.right -= 2;
             ClipRect(&clip);
             Rect cc = { 0, 0, (int16_t)view.h, (int16_t)view.w };
-            int w = TextWidth(shown, 0, (int16_t)n), x = b.left + 4;
-            if (r->input == field && x + w > b.right - 6)
-                x = b.right - 6 - w;
-            text_at(x, b.bottom - 5, shown);
+            int pad = box ? MIN(MAX(box->round[0] / 2, 6), 16) : 4, w = TextWidth(shown, 0, (int16_t)n), x = b.left + pad;
+            if (r->input == field && x + w > b.right - 2 - pad)
+                x = b.right - 2 - pad - w;
+            if (!n && in->noptions) {
+                RGBColor pale = { 0x8888, 0x8888, 0x8888 };
+                if (box && light(box->solid > 127 ? box->back : 0xffffff) < 110)
+                    pale.red = pale.green = pale.blue = 0xb4b4;
+                RGBForeColor(&pale);
+                text_at(x, base, doc.pool + in->options);
+                colour(box ? r->rgb : 0);
+            }
+            text_at(x, base, shown);
             if (r->input == field) {
-                MoveTo((int16_t)(x + w + 1), (int16_t)(b.top + 3));
-                LineTo((int16_t)(x + w + 1), (int16_t)(b.bottom - 4));
+                MoveTo((int16_t)(x + w + 1), (int16_t)(base - up));
+                LineTo((int16_t)(x + w + 1), (int16_t)(base + down - 1));
             }
             ClipRect(&cc);
         }
@@ -691,12 +773,23 @@ static void draw_field(const struct bw_run *r, int ox, int oy)
             text_at(b.left + 8, b.bottom - 6, option_text(in, in->chosen, NULL));
         ClipRect(&cc);
     } else if (r->kind == BW_BUTTON) {
-        grey(0xeeee);
-        PaintRoundRect(&b, 8, 8);
-        grey(0x2222);
-        FrameRoundRect(&b, 8, 8);
+        if (box) {
+            draw_box(box, b.left, b.top, r->w, r->h, box->back, box->solid);
+            colour(r->rgb);
+        } else {
+            grey(0xeeee);
+            PaintRoundRect(&b, 8, 8);
+            grey(0x2222);
+            FrameRoundRect(&b, 8, 8);
+        }
+        const struct pic *icon = pic_at(r);
+        if (icon && !on_paper) {
+            int side = doc.images[r->image].w;
+            draw_pic(icon, NULL, (b.left + b.right - side) / 2, (b.top + b.bottom - side) / 2, side, side);
+            return;
+        }
         int w = TextWidth(doc.pool + r->text, 0, (int16_t)r->len);
-        MoveTo((int16_t)((b.left + b.right - w) / 2), (int16_t)(b.bottom - 6));
+        MoveTo((int16_t)((b.left + b.right - w) / 2), (int16_t)base);
         DrawText(doc.pool + r->text, 0, (int16_t)r->len);
     } else {                                    /* a check box or a radio button */
         RGBColor white = { 0xffff, 0xffff, 0xffff };
@@ -727,14 +820,6 @@ static void draw_field(const struct bw_run *r, int ox, int oy)
 
 static bool place_before(struct bw_place a, struct bw_place b) { return a.run < b.run || (a.run == b.run && a.off < b.off); }
 
-static void view_pixels(uint32_t **px)
-{
-    *px = (uint32_t *)(void *)Gn(rd32(rd32(GetGWorldPixMap(view.gw))), (uint32_t)(view.w * view.h * 4));
-}
-
-/* A picture, or the place kept for one. */
-static bool on_paper;                   /* the page is being printed, not shown */
-
 /* A picture for the paper: scaled as finely as is worth it, into the page
  * by CopyBits, as the paper is a recorded picture and not pixels. */
 static bool print_picture(const struct pic *p, const struct bw_run *r, int ox, int oy)
@@ -760,6 +845,27 @@ static bool print_picture(const struct pic *p, const struct bw_run *r, int ox, i
     return ok;
 }
 
+/* A background: its colour, its picture, its gradient. */
+static void draw_back(const struct bw_run *r, int ox, int oy)
+{
+    const struct bw_box *b = &doc.boxes[r->box];
+    const struct pic *p = pic_at(r);
+    struct paint to = { NULL, view.w, view.h };
+    int x = ox + (int)r->x, y = oy + (int)r->y;
+    view_pixels(&to.px);
+    paint_shadow(&to, x, y, r->w, r->h, b);
+    if (b->solid)
+        paint_fill(&to, x, y, r->w, r->h, b->round, r->rgb, b->solid, NULL);
+    for (int i = 0; i < 2; i++)
+        if ((i == 0) == b->over) {              /* whichever is behind comes first */
+            if (p)
+                draw_pic(p, b, x, y, r->w, r->h);
+        } else if (b->nstops) {
+            paint_fill(&to, x, y, r->w, r->h, b->round, 0, 0, b);
+        }
+}
+
+/* A picture, or the place kept for one. */
 static void draw_picture(const struct bw_run *r, int ox, int oy)
 {
     int x0 = MAX(ox + (int)r->x, 0), y0 = MAX(oy + (int)r->y, 0);
@@ -771,11 +877,20 @@ static void draw_picture(const struct bw_run *r, int ox, int oy)
         if (print_picture(p, r, ox, oy))
             return;
     } else if (p && p->state == P_HERE) {
-        uint32_t *px;
-        view_pixels(&px);
-        if (!NFShowPictureOver(p->ref, p->frame, r->w, r->h, x0 - ox - r->x, y0 - oy - r->y, x1 - x0, y1 - y0, px + y0 * view.w + x0, view.w))
+        const struct bw_box *b = r->box >= 0 ? &doc.boxes[r->box] : NULL;
+        struct paint to = { NULL, view.w, view.h };
+        int x = ox + (int)r->x, y = oy + (int)r->y;
+        view_pixels(&to.px);
+        if (b)
+            paint_shadow(&to, x, y, r->w, r->h, b);
+        bool any = draw_pic(p, b, x, y, r->w, r->h);
+        if (b)
+            paint_frame(&to, x, y, r->w, r->h, b->round, b->thick, b->edge);
+        if (any)
             return;
     }
+    if (doc.pool[doc.images[r->image].src] == 1)
+        return;                                 /* (a drawing that can't be drawn: nothing) */
     Rect b = { (int16_t)y0, (int16_t)x0, (int16_t)y1, (int16_t)x1 }, all = { 0, 0, (int16_t)view.h, (int16_t)view.w };
     grey(0xf4f4);
     PaintRect(&b);
@@ -815,6 +930,13 @@ static void draw_selected(int i, int ox, int oy)
     PaintRect(&b);
 }
 
+/* The next run to paint: those of a layer, then those of the one in front. */
+static void next_run(int *run, int *layer)
+{
+    if (++*run >= doc.nruns)
+        *run = 0, ++*layer;
+}
+
 /* Paints the page off the screen. */
 static int print_x, print_y;            /* the paper's edges */
 static void paint_page(void)
@@ -831,9 +953,14 @@ static void paint_page(void)
     }
     int ox = print_x, oy = print_y - (int)scroll;
     int32_t top = scroll - 40, bottom = scroll + view.h + 40;
-    for (int i = 0; i < doc.nruns; i++) {
+    for (int k = 0, layer = 0; layer < 8; next_run(&k, &layer)) {
+        int i = k;
         const struct bw_run *r = &doc.runs[i];
-        if (r->y > bottom || r->y + r->h < top)
+        if (!(doc.layers >> layer & 1) || k >= doc.nruns) {
+            k = doc.nruns;
+            continue;
+        }
+        if (r->layer != layer || r->y > bottom || r->y + r->h < top)
             continue;                           /* (not "that's all": tables go back up) */
         switch (r->kind) {
         case BW_TEXT:
@@ -847,6 +974,16 @@ static void paint_page(void)
         case BW_FRAME: {
             int32_t y0 = MAX(oy + r->y, -10), y1 = MIN(oy + r->y + r->h, print_y + view.h + 10);
             Rect b = { (int16_t)y0, (int16_t)(ox + r->x), (int16_t)y1, (int16_t)(ox + r->x + r->w) };
+            if (r->box >= 0 && !on_paper) {
+                const struct bw_box *box = &doc.boxes[r->box];
+                struct paint to = { NULL, view.w, view.h };
+                view_pixels(&to.px);
+                if (r->kind == BW_FILL)
+                    draw_back(r, ox, oy);
+                else
+                    paint_frame(&to, ox + r->x, oy + r->y, r->w, r->h, box->round, box->thick, r->rgb);
+                break;
+            }
             colour(r->rgb);
             if (r->kind == BW_FILL)
                 PaintRect(&b);
@@ -999,6 +1136,16 @@ static void resolve(const char *ref, char *out, int cap) { bw_url_resolve(doc.ba
 static void picture_url(const char *src, char *out, int cap)
 {
     static char t[BW_URL_MAX];
+    if (src[0] == 1 || bw_starts(src, strlen(src), "data:")) {  /* in the page or a sheet: by what it is, wherever that stands */
+        uint32_t h = 2166136261u;
+        int from = src[0] != 1 ? 0 : (int)strlen(src) > 42 ? 42 : (int)strlen(src);  /* (the shapes' colours) */
+        for (const char *c = src + from; *c; c++)
+            h = (h ^ (uint8_t)*c) * 16777619u;
+        ksnprintf(out, (size_t)cap, INSIDE_URL "%c%08x%08x", src[0] == 1 ? src[1] : 'c', (unsigned)h, (unsigned)strlen(src));
+        if (src[0] == 1)                        /* (what it is, its two colours) */
+            bw_cat(out, cap, src + 2, 8), bw_cat(out, cap, src + 26, 16);
+        return;
+    }
     resolve(src, t, sizeof t);
     if (bw_starts(page_url, strlen(page_url), "https:") && bw_starts(t, strlen(t), "http:"))
         ksnprintf(out, (size_t)cap, "https:%s", t + 5);
@@ -1046,6 +1193,37 @@ static bool picture_size(void *ctx, const char *src, int *w, int *h)
     return true;
 }
 
+/* ---- pictures in the page itself: drawings, and "data:" ---- */
+
+static void open_inside(struct pic *p, const char *src)
+{
+    const char *s = src;
+    int n = (int)strlen(src), len;
+    p->state = P_BAD;
+    if (src[0] == 1) {
+        uint32_t from = hex8(src + 10), to = hex8(src + 18);
+        if (from >= to || to > laid_n)
+            return;
+        s = laid_html + from;
+        n = (int)(to - from);
+    }
+    int32_t cap = n + 100000;
+    Ptr buf = NewPtr(cap);
+    if (!buf)
+        return;
+    char *d = Gn(buf, (uint32_t)cap);
+    len = src[0] == 1 && src[1] == 's' ? drawing_bytes(s, n, hex8(src + 26), (int32_t)hex8(src + 34), src + 42, d, cap) : data_bytes(s, n, d);
+    int32_t ref = 0;
+    while (len > 0 && (ref = NFOpenPictureData(d, len, &p->info)) == memFullErr && drop_oldest())
+        ;
+    DisposePtr(buf);
+    if (ref <= 0)
+        return;
+    p->ref = ref;
+    p->state = P_HERE;
+    p->turn = TickCount() + (uint32_t)NFPictureDelay(ref, 0) * 60 / 1000;
+}
+
 /* After laying out: which pictures the page has, and which to fetch. */
 static void list_pics(void)
 {
@@ -1065,6 +1243,10 @@ static void list_pics(void)
                 if (bw_starts(url, strlen(url), PIC_URL)) {     /* one of the program's own */
                     pics[i].ref = own_picture(url + strlen(PIC_URL), &pics[i].info);
                     pics[i].state = pics[i].ref ? P_HERE : P_BAD;
+                } else if (bw_starts(url, strlen(url), INSIDE_URL)) {
+                    pics[i].used = page_no;     /* (not to be let go of to make room for itself) */
+                    open_inside(&pics[i], doc.pool + doc.images[k].src);
+                    pics_new = pics_new || (pics[i].state == P_HERE && !doc.images[k].w);
                 }
             } else {
                 i = -1;
@@ -1290,6 +1472,9 @@ static void lay_out(void)
     size_t n;
     enum bw_charset cs;
     const char *html = live_source(&n, &cs);
+    laid_html = html, laid_n = n;
+    doc.inside = show_pics;
+    doc.tall = view.h;
     bw_layout(&doc, html, n, cs, body_plain, print_width ? print_width : c.right - c.left);
     if (doc.ninputs == nkeep && (!alive || !live_begun))        /* (a live page's tree has them) */
         for (int i = 0; i < nkeep; i++)
@@ -1652,7 +1837,7 @@ static bool on_screen(int pic, const struct bw_run **run)
 {
     for (int i = 0; i < doc.nruns; i++) {
         const struct bw_run *r = &doc.runs[i];
-        if (r->kind == BW_IMAGE && r->image >= 0 && pic_of[r->image] == pic && r->y < scroll + view.h && r->y + r->h > scroll) {
+        if (r->image >= 0 && pic_of[r->image] == pic && r->y < scroll + view.h && r->y + r->h > scroll) {
             if (run)
                 *run = r;
             return true;
@@ -1665,13 +1850,13 @@ static void redraw_pic(int pic)
 {
     if (!view.gw)
         return;
-    bool clear = pics[pic].state == P_HERE && NFPictureIsClear(pics[pic].ref);
+    bool clear = (pics[pic].state == P_HERE && NFPictureIsClear(pics[pic].ref)) || doc.layers & ~2 || doc.nboxes;
     if (clear)
         paint_page();                           /* what shows through it, too */
     SetPort(view.gw);
     for (int i = 0; i < doc.nruns; i++) {
         const struct bw_run *r = &doc.runs[i];
-        if (r->kind != BW_IMAGE || r->image < 0 || pic_of[r->image] != pic || r->y >= scroll + view.h || r->y + r->h <= scroll)
+        if (r->image < 0 || pic_of[r->image] != pic || r->y >= scroll + view.h || r->y + r->h <= scroll)
             continue;
         SetPort(view.gw);
         if (!clear)

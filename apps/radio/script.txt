@@ -1,0 +1,140 @@
+# Ninefold Radio: everything anybody says (original). id|who|words|caption, if it is spelt another way
+# ros Rosalind Peck, presenter; ger Gerald Ottershaw, news; ter Terry Nibbs, adverts; cor Dame Cordelia Vane, drama
+# ---- hello
+hello1|ros|Hello, and welcome to Ninefold Radio, the only station broadcasting from inside your computer. I'm Rosalind Peck, and it's a bit warm in here.
+hello2|ros|You're listening to Ninefold Radio. We're very small, and we live behind the clock. I'm Rosalind Peck. Make yourself comfortable.
+hello3|ros|Oh! You've switched us on. Nobody told me. Right. Hello! This is Ninefold Radio, I'm Rosalind Peck, and I was absolutely not doing the crossword.
+morning|ros|Good morning! It's early, it's bright, and somebody has to be cheerful about it. Apparently that's my job.
+afternoon|ros|Good afternoon. If you were planning to get something done today, this is roughly when you stop pretending.
+evening|ros|Good evening. Shoes off, lights down, and let somebody else worry about it. We've got the whole evening and no plan at all.
+night|ros|It's very late, isn't it? Don't worry. I won't tell anyone if you don't. It's just you, me, and a cat who thinks it's breakfast.
+# ---- what time it is
+gone1|ros|It's just gone one o'clock.
+gone2|ros|It's just gone two o'clock.
+gone3|ros|It's just gone three o'clock.
+gone4|ros|It's just gone four o'clock.
+gone5|ros|It's just gone five o'clock.
+gone6|ros|It's just gone six o'clock.
+gone7|ros|It's just gone seven o'clock.
+gone8|ros|It's just gone eight o'clock.
+gone9|ros|It's just gone nine o'clock. Our favourite.
+gone10|ros|It's just gone ten o'clock.
+gone11|ros|It's just gone eleven o'clock.
+gone12|ros|It's just gone twelve o'clock.
+# ---- the records: before, and after
+in-kettle|ros|Here's a bit of sunshine for your worktop. These are the Hot Buttered Crumpets, and this is called Kettle On.
+out-kettle|ros|The Hot Buttered Crumpets, and Kettle On. I've now got to go and put the kettle on. It works every time.
+in-lastbus|ros|This one's for anybody looking out of a window at the rain. It's the Night Drivers, with Last Bus to Cowdenbeath.|This one's for anybody looking out of a window at the rain. It's the Night Drivers, with Last Bus to Cowdenbeath.
+out-lastbus|ros|Last Bus to Cowdenbeath. They wrote it at the bus stop. They had time to write four more.
+in-mindcat|ros|Now, some jazz. There's a piano, there's a double bass, and there's somebody asleep on the piano. It's the Edwin Trio, and Mind the Cat.
+out-mindcat|ros|The Edwin Trio. Edwin himself doesn't play anything. He just sits on it, and takes half the money.
+in-tiles|ros|Time to put your big shoulders on. It's nineteen eighty-four, it's raining neon, and this is Platinum, with Nine Coloured Tiles.
+out-tiles|ros|That was Platinum. Nine Coloured Tiles, and about forty cans of hairspray.
+in-seven|ros|Right, you'll need to count for this one. It's in seven. Don't ask me why. They've got capes. It's the Hard Drives, and Defragmentation.
+out-seven|ros|The Hard Drives there. That was the short version. The long one comes with a map.
+in-slowboat|ros|Now, lights down, please. Dame Cordelia Vane has asked for a moment's hush. This is her favourite waltz, A Slow Boat to the Bin.
+out-slowboat|ros|A Slow Boat to the Bin. There's not a dry eye in the folder.
+in-bleep|ros|This next one was made by a robot who was left alone with a keyboard over a bank holiday. It's Bleep, and the song is called Bleep.
+out-bleep|ros|Bleep, by Bleep, from the album, Bleep. I'm told the lyrics are very moving, if you've got the right cable.
+in-skirting|ros|Move the furniture back! It's eleven people in two-tone shoes, and they live behind your sofa. The Skirtings, and One Step Behind the Fridge.
+out-skirting|ros|The Skirtings! They're available for weddings, parties, and anything with a buffet.
+in-closing|ros|And let's slow right down. This is for everybody who should have gone to bed an hour ago. The Lamplighters, and Closing Time at the Finder.
+out-closing|ros|The Lamplighters. Lovely. I think I nodded off on the desk. Is there a mark? There's a mark.
+# ---- in between
+link1|ros|If you've just joined us, you've missed the good bit. If you've been here all along, you'll know there wasn't one.
+link2|ros|We've had a complaint. Somebody says we play too many records by people who don't exist. Well, they seem very real to me, and they want paying.
+link3|ros|Remember, if there's a tune you want, just ask for it. There's a list on the front of the radio. I do actually read it.
+link4|ros|I've been told to say that other stations are available. I've looked. They haven't got a cat.
+link5|ros|Edwin's been in the studio again. He's very professional. He only knocked over the one microphone.
+link6|ros|A quick hello to whoever's sitting at this computer. Yes, you. You're doing very well. Sit up a bit.
+link7|ros|The Hard Drives are in the building today, rehearsing next door. I know that, because my tea is going round in circles.
+link8|ros|Do get in touch. Just say it out loud. We're only behind the glass.
+link9|ros|Coming up in the next hour, some music, some talking, and a bit where I can't find the button.
+# ---- letters
+letter1|ros|A letter now, from Brenda in the Control Strip. She writes, Dear Rosalind, everybody presses my buttons. Well, Brenda. I think that's rather the idea.
+letter2|ros|This one's from a window who doesn't want to be named. He says, I feel I'm always in the background. Darling, just get clicked on. It works wonders.
+letter3|ros|Here's a card from Norman, who lives in the Scrapbook. Dear Rosalind, I was pasted here in nineteen ninety-four. Is anybody coming back for me? I'm sure they are, Norman. I'm sure they are.
+letter4|ros|And a note from the Bin. It just says, feed me. I don't know whether that's from the Bin, actually. There's a paw print on it.
+# ---- the news
+news1|ger|This is the news from Ninefold, read by Gerald Ottershaw.
+news2|ger|Here is the news. I'm Gerald Ottershaw, and I have put on a tie for this.
+news3|ger|Ninefold Radio News, with Gerald Ottershaw. Some of it happened on this very computer.
+newsend1|ger|And that is the news. This is Gerald Ottershaw, still wearing the tie.
+newsend2|ger|That's all from the newsroom. There will be more news when something happens.
+up-new|ger|The computer has been switched on. Witnesses describe a chime, a logo, and a brief moment of hope.
+up-hours|ger|The computer has now been on for several hours. It says it is fine. It would also say that if it were not.
+up-day|ger|The computer has been on for more than a day. Experts recommend a rest. They mean for you.
+bin-empty|ger|The Bin is empty. Residents have called it eerie.
+bin-few|ger|There are some things in the Bin. Nobody is pointing any fingers, but the Bin knows who it was.
+bin-many|ger|Tension is growing in the Bin tonight, as it fills up for another day. The Bin has called for calm, and for a bag.
+fish|ger|A fish has been given to a cat. Edwin, who is black, with a white spot under his chin, has denied that there was ever a fish.
+nofish|ger|There are fears for a local cat, who has not been given a single fish today. Edwin described himself as skin and bone. He had to be helped through the door.
+cross|ger|A cat has walked out of talks. Edwin left the desktop after being prodded repeatedly. He says he will return when somebody says sorry, or opens a tin.
+nap|ger|Edwin the cat is asleep. We take you now, live, to the scene. He is still asleep.
+nocat|ger|There is no cat on the desktop. Mice are said to be cautiously optimistic.
+none|ger|No programs have been opened today. The programs say they are not upset. They would just like to have been asked.
+some|ger|A program has been opened. It opened at the first attempt, to warm applause.
+many|ger|Record numbers of programs have been opened today. The Launcher has asked to lie down.
+app-Dunfermline Manager|ger|Football. The manager of Dunferm-lynn has been back at the desk again today. The board has full confidence. He should be very worried.|Football. The manager of Dunfermline has been back at the desk again today. The board has full confidence. They should be very worried.
+app-Vector|ger|A small robot has been seen jumping off things in four different worlds. He landed on most of them.
+app-murder|ger|There has been a murder. Police want to speak to anybody who was in the library, and to ask them to stop touching the candlesticks.
+app-Web Browser|ger|The internet has been looked at again. It was found to be mostly cats. Edwin has asked for his share.
+app-Jukebox|ger|In business, somebody on this computer has been listening to other music. Ninefold Radio says it is not angry. It is just disappointed.
+app-words|ger|Somebody has been writing. Experts believe there were words, and that some of them were in the right order.
+app-Paintbox|ger|In the arts, a new picture has been painted on this computer. Critics have called it, a picture.
+app-Patience|ger|A game of Patience has been played, during what sources insist was work.
+app-Chess|ger|In chess, a bishop has moved diagonally. He says it was nothing personal.
+app-fight|ger|A fight has broken out in Fife. Both sides have agreed to do it again, best of three.
+app-Tennis|ger|Tennis. Play has been stopped by rain, by bad light, and by a cat with the ball.
+app-snails|ger|Snails have been seen with heavy weapons. The garden centre has been closed as a precaution.
+app-Quiz Night|ger|A quiz has ended in disagreement. The answer was B. It is always B.
+app-Corner Shop|ger|Shoppers have been out in force at the Corner Shop, where everything remains free. Economists are baffled.
+app-money|ger|In finance, somebody has added up a column of numbers. They then closed the window very quickly.
+app-Letterbox|ger|The post has been. It was mostly the post.
+app-NIMBY|ger|In local government, a new road has been approved. It goes through the park, past the school, and straight into a letter of complaint.
+app-Earshot|ger|A podcast has been played on this computer. Two people talked to each other for an hour and a half. They have asked to be rated five stars.
+crash|ger|A program has unexpectedly quit. It leaves behind a window, and several unsaved feelings.
+disk-full|ger|Space on the disk is running low. Residents are being asked to budge up.
+online|ger|The computer remains connected to the internet. The internet has not commented.
+offline|ger|The computer is not connected to the internet. Everybody is being very brave about it.
+backup|ger|Good news from the Safety Net, where copies have been made of everything that matters. And of everything else.
+nobackup|ger|The Safety Net has not been used yet. A spokesman said there is nothing to worry about, and then looked at the floor.
+late|ger|It is the middle of the night. There is no news. Go to bed.
+# ---- the weather
+wx-sun|ger|The weather. It is sunny outside. You will have to take our word for that, as the curtains appear to be closed.
+wx-cloud|ger|The weather. It is cloudy. The clouds are expected to remain up.
+wx-fog|ger|The weather. There is fog. At least, we think it is fog. We can't see it.
+wx-rain|ger|The weather. It is raining. This is a repeat of yesterday's weather, by popular demand.
+wx-snow|ger|The weather. It is snowing! I have been asked to remain calm, and I am not going to.
+wx-storm|ger|The weather. There is thunder about. Cats are advised to get under something, and dogs are advised to ask a cat.
+wx-none|ger|The weather. We have not been told where you live, so here is some weather for everybody. It will be light in the day, and then less so.
+# ---- and finally
+final1|ger|And finally, a man has been found behind a menu. He went in for the Font submenu in nineteen ninety-seven, and says he would do it all again.
+final2|ger|And finally, the clock in the corner of the screen has apologised. It says it was only passing the time.
+final3|ger|And finally, a pointer has been reunited with its arrow, after a long day of being a wristwatch.
+final4|ger|And finally, a cat in Fife has been elected to the council. He won by a whisker. He has already knocked the minutes off the table.
+final5|ger|And finally, scientists have discovered a tenth fold. They have put it back, and are saying nothing.
+# ---- the Desktop Forecast
+forecast1|ger|And now, the Desktop Forecast, issued by the Finder. Menu Bar. Clear. Good. Desktop. Cluttered, becoming severe later. Folders, within folders, within folders. Good, then lost. Windows. Overlapping, five or six. Bin. Filling slowly. Occasionally, cat.
+forecast2|ger|And now, the Desktop Forecast, for all pointers at sea. Control Strip. Steady, in the south west. Icons. Drifting, mainly to the right. Notes. Sticky, increasing sticky, later yellow. Scroll Bar. Falling, more slowly. Printer. Imminent.
+# ---- thoughts, by Edwin
+think|ros|It's time for Thought for the Day. Here to share some gentle wisdom is Edwin the cat. Edwin, over to you.
+thinkend1|ger|For those who do not speak cat, Edwin said, the early bird is delicious.
+thinkend2|ger|For those who do not speak cat, Edwin said, if you love something, sit on it.
+thinkend3|ger|For those who do not speak cat, Edwin said that the food here is terrible, and that there isn't enough of it.
+# ---- the serial
+gate1|cor|The Creaking Gate. Episode one of nine thousand. The wind howled. The candle guttered. And the gate... creaked. Who's there? cried Lady Arabella. There was no reply. It was a gate.
+gate2|cor|The Creaking Gate. Episode two. Lady Arabella crept down the stairs, one at a time, all forty-seven of them. At the bottom stood a stranger. I've come, he said, about the gate.
+gate3|cor|The Creaking Gate. Episode three. The stranger reached slowly inside his long black coat, and drew out... a small can of oil. No! screamed Lady Arabella. Then there will be no more episodes!
+gateend|ros|Dame Cordelia Vane there, in The Creaking Gate. Somebody did offer her some oil. She threw it at them.
+# ---- the adverts
+ad-windows|ter|Tired of your old windows? Come to Nibbs's Second-Hand Windows! We've got big ones, small ones, and some with hardly any scratches in the title bar! They all open! Most of them close! Nibbs's Second-Hand Windows! You'll see right through us!
+ad-folder|ter|Do you have too many folders? Then you need, Bigger Folder! Just put all your folders, in Bigger Folder! Bigger Folder full? Not a problem! Ask about, Even Bigger Folder! May contain folders.
+ad-catoff|ter|Is there a cat on your desktop? Spray it with new Cat-Off! Cat-Off works in seconds! Then the cat comes back, and it sits on the can! New Cat-Off! Nine out of ten cats didn't notice. The tenth one's drinking it.
+ad-pointer|ter|Have you ever lost your pointer? One wrong move, and it's off the edge of the screen! That's why there's Pointer Insurance! For just nine pence a month, we'll send a man round, and he'll go, it's there, look. There! Pointer Insurance! It's there, look!
+ad-silence|ter|Life's very noisy, isn't it? So why not treat yourself to a box of Silence? It's fresh! It's quiet! Listen to this! ... Lovely, isn't it? That's nine ninety-five. Silence! Now also available, in quieter.
+ad-wallpaper|ter|This weekend only, at Wally's Wallpaper! Stripes! Spots! Stripes with spots! Hang it straight, hang it wonky, hang it over the cat! Wally's Wallpaper! Please, somebody, we've only got till Monday!
+ad-crumbs|ter|Love biscuits, but hate all that chewing? Try Mrs Crumb's Crumbs! They're biscuits, and we've already dropped them! Mrs Crumb's Crumbs! Now in keyboard flavour!
+ad-hold|ter|Do you miss waiting on the telephone? Ring the Hold Music Line! You'll never get through! Your call is important to us! You are number, four thousand and six, in the queue! The Hold Music Line! Please hold!
+ad-undo|cor|Regret. We have all felt it. The party. The gentleman. The karaoke. And now, in a bottle, it is as if it never happened. Undo. The new fragrance, by Cordelia Vane. Undo. For women who did.
+ad-hat|cor|When I go out, people say to me, Cordelia, what is that on your head? And I say, darling, it is a lampshade. Lampshades, of Mayfair. Be seen. Be bright. Be careful near the switch.

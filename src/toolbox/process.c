@@ -71,6 +71,8 @@
 
 /* Native programs' menu bars: their Indigo menu (the first) lists the
  * Indigo Menu Items, and choosing one of those opens it (indigomenu.c). */
+static int16_t today_n, today_bad;
+static char today_badly[32];
 static void nf_SetMenuBar(Handle list)
 {
     SetMenuBar(list);
@@ -776,6 +778,8 @@ static void reap(int p)
         ksnprintf(notice, sizeof notice, "The application \"%s\" has unexpectedly quit, because %s.", pr->name,
                   pr->why);
         has_notice = true;
+        today_bad++;
+        ksnprintf(today_badly, sizeof today_badly, "%s", pr->name);
     }
     ends++;
     kprintf("process: \"%s\" ended%s\n", pr->name, pr->crashed ? " (crashed)" : "");
@@ -1492,8 +1496,37 @@ void proc_bring_front(int p)
         }
 }
 
+/* What was opened today, the last one first (1.9: NFToday) */
+static struct { char name[32]; int16_t times; } today[24];
+static void note_today(const char *name)
+{
+    int i = 0, last = (int)(sizeof today / sizeof today[0]) - 1;
+    while (i < last && today[i].times && strcmp(today[i].name, name))
+        i++;
+    int16_t times = today[i].times && !strcmp(today[i].name, name) ? today[i].times : 0;
+    memmove(&today[1], &today[0], (size_t)i * sizeof today[0]);
+    ksnprintf(today[0].name, sizeof today[0].name, "%s", name);
+    today[0].times = (int16_t)(times + 1);
+    today_n++;
+}
+int16_t proc_today(int16_t *bad, char badly[32])
+{
+    *bad = today_bad;
+    ksnprintf(badly, 32, "%s", today_badly);
+    return today_n;
+}
+bool proc_today_name(int i, char name[32], int16_t *times)
+{
+    if (i < 0 || i >= (int)(sizeof today / sizeof today[0]) || !today[i].times)
+        return false;
+    ksnprintf(name, 32, "%s", today[i].name);
+    *times = today[i].times;
+    return true;
+}
+
 static void opened(struct process *pr)          /* a new one: from where */
 {
+    note_today(pr->name);
     static uint32_t serial;
     pr->serial = ++serial;
     pr->opener = front;
@@ -1824,8 +1857,8 @@ int proc_open(const char *path, const char *doc, char *why, int why_cap)
         return E_NOMEM;
     }
     pr->used = true;
-    opened(pr);
     set_names(pr, path);
+    opened(pr);
 
     /* its resource fork joins the chain, the Finder's current file stays */
     int16_t saved = CurResFile();

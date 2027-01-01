@@ -98,6 +98,8 @@ static const struct { const char *app, *line; } busy_with[] = {
     { "VECTOR", "One eye. I'd knock it off a shelf." }, { "Tinker", "It works on MY paws." }, { "Tinker", "Have you tried deleting it?" }, { "Quiz Night", "I know this one. I'm not saying." }, { "Slime and Punishment", "Bigger bang. BIGGER." }, { "New Balls Please", "OUT! Out. That was out." }, { "Square Go", "I'm in this. Be gentle with the others." },
     { "Daybook", "Tomorrow: nothing. Next week: also nothing. Bliss." }, { "Shoebox", "Delete the ones without me in." }, { "Nimby", "This town has no fishmonger. Resign." }, { "Magpie", "I never liked that bird." }, { "Flipside", "Ask them if they've got any purring." },
     { "Skirting Board Grand Prix", "I chase those." }, { "Patience", "I haven't any." }, { "Corner Pocket", "Pot the black. Not me. The BALL." }, { "Night Fair", "Win me a goldfish. Don't ask why." }, { "Tin Cans", "Tell the robot I said hello." },
+    { "Ninefold Radio", "I do my own Thought for the Day. They love me." }, { "Ninefold Radio", "Ask them to play Mind the Cat." }, { "Ninefold Radio", "They've got my fish figures wrong." }, { "Earshot", "Is there one about fish?" }, { "Earshot", "Two people agreeing for an hour. Lovely." },
+    { "Press Room", "I shall sit on the printer. It's warm." }, { "Safety Net", "Back up my good side." },
 };
 
 static int telling, told;                       /* the routine he is in the middle of, from 1, and how far */

@@ -69,6 +69,9 @@ $(eval $(call nf_app,PartyLine,apps/partyline/partyline.c,apps/partyline/resourc
 $(BUILD)/apps/PartyLine.elf: apps/partyline/irc.h apps/letterbox/mime.h apps/common/edit.h apps/common/letters.h apps/common/weblink.h
 $(eval $(call nf_app,PaperRound,apps/paperround/paperround.c,apps/paperround/resources.py))
 $(BUILD)/apps/PaperRound.elf: apps/paperround/feed.h apps/common/app.h apps/common/canvas.h apps/common/letters.h apps/browser/core.c apps/browser/style.c apps/browser/cookies.c apps/browser/core.h apps/browser/fetch.h
+$(eval $(call nf_app,Radio,apps/radio/radio.c,apps/radio/resources.py))
+$(BUILD)/apps/Radio.elf: apps/radio/deck.h apps/radio/show.h apps/radio/script.gen.h src/media/mp3.c src/media/mp3.h
+$(BUILD)/apps/Radio: $(wildcard apps/radio/audio/*)
 $(eval $(call nf_app,Earshot,apps/earshot/earshot.c,apps/earshot/resources.py))
 $(BUILD)/apps/Earshot.elf: apps/earshot/pod.h apps/earshot/play.h apps/paperround/feed.h apps/common/app.h apps/common/canvas.h apps/common/letters.h apps/common/weblink.h apps/browser/core.c apps/browser/cookies.c apps/browser/core.h apps/browser/fetch.h src/media/mp3.c src/media/mp3.h
 $(eval $(call nf_app,Chess,apps/chess/chess.c,apps/chess/resources.py))
@@ -168,6 +171,7 @@ $(BUILD)/apps/Tinker.elf: $(wildcard apps/tinker/*.c apps/tinker/*.h) apps/commo
 $(BUILD)/apps/Tinker: apps/common/jingles.py tools/tinkerings.py
 $(BUILD)/apps/Shoebox: apps/common/jingles.py
 # programs whose names on the card have a space
+TITLE_Radio := Ninefold Radio
 TITLE_NightFair := Night Fair
 TITLE_Dunfermline := Dunfermline Manager
 TITLE_Tessel := Death Keeps Time
@@ -201,7 +205,7 @@ TITLE_TinCans := Tin Cans
 TEST_FOLDER := Applications/Test Programs
 folder = $(if $(filter $(R68_APPS) $(BUILD)/apps68k/Hello68k %/Hello68k %/Stuck,$(1)),$(TEST_FOLDER),Applications)
 title = $(or $(TITLE_$(notdir $(1))),$(notdir $(1)))
-COMMON_APPS := Earshot PressRoom SafetyNet Vector VectorBook SquareGo Innocent NightOut3D Engaged Tennis Slime QuizNight Sleeper Skirting NightOut KnickKnacks CornerShop PartyLine PaperRound Magpie Flipside Tessel Dunfermline Nimby Oompah Galley Foolscap Ledger PaperWings Letterbox Chess Paintbox Patience Parrot Lightbox Daybook Gauges Stuck Unpacker NightFair NineGreens LostCluster TinCans Shoebox Tinker Installer
+COMMON_APPS := Radio Earshot PressRoom SafetyNet Vector VectorBook SquareGo Innocent NightOut3D Engaged Tennis Slime QuizNight Sleeper Skirting NightOut KnickKnacks CornerShop PartyLine PaperRound Magpie Flipside Tessel Dunfermline Nimby Oompah Galley Foolscap Ledger PaperWings Letterbox Chess Paintbox Patience Parrot Lightbox Daybook Gauges Stuck Unpacker NightFair NineGreens LostCluster TinCans Shoebox Tinker Installer
 $(BUILD)/apps/Shoebox.elf: apps/shoebox/core.c apps/shoebox/core.h apps/shoebox/script.c apps/shoebox/art.h apps/common/words.h apps/common/edit.h
 $(BUILD)/apps/Daybook.elf: src/toolbox/agenda.h
 $(BUILD)/apps/LostCluster.elf: apps/lostcluster/story.h
@@ -357,12 +361,13 @@ $(BUILD)/Dictionary: tools/mkwords.py third_party/words/words.txt third_party/wo
 CARD_ADDS = --add $(BUILD)/System.rsrc=ninefold/System.rsrc --add $(BUILD)/Dictionary=ninefold/Dictionary --add third_party/words/COPYRIGHT.txt="ninefold/Dictionary Copyright.txt" --add "$(BUILD)/apps/WebBrowser=Applications/Web Browser" --add "$(BUILD)/apps/._WebBrowser=Applications/._Web Browser" $(DA_ADDS) $(foreach a,$(filter-out %/WebBrowser $(DA_BUILT),$(NF_APPS)) $(M68K_APPS) $(R68_APPS),--add $(a)="$(call folder,$(a))/$(call title,$(a))" --add $(dir $(a))._$(notdir $(a))="$(call folder,$(a))/._$(call title,$(a))") $(foreach a,$(R68_DAS),--add $(a)="ninefold/Indigo Menu Items/$(notdir $(a))" --add $(dir $(a))._$(notdir $(a))="ninefold/Indigo Menu Items/._$(notdir $(a))") $(foreach a,$(PPC_APPS) $(PPC_LIBS),--add $(a)="$(TEST_FOLDER)/PowerPC/$(notdir $(a))" --add $(dir $(a))._$(notdir $(a))="$(TEST_FOLDER)/PowerPC/._$(notdir $(a))")
 $(BUILD)/sd.img: tools/mksdimg.py tools/shoeboxes.py tools/sheets.py tools/papers.py tools/proofs.py boot/config.txt art/wallpapers $(BUILD)/System.rsrc $(BUILD)/Dictionary third_party/words/COPYRIGHT.txt $(NF_APPS) $(M68K_APPS) $(R68_APPS) $(R68_DAS) $(PPC_APPS) $(PPC_LIBS)
 	@mkdir -p $(BUILD)
-	python3 tools/mksdimg.py $@ --size-mb 128 --scheme $(SCHEME) $(if $(filter apm,$(SCHEME)),,--card --add boot/config.txt $(CARD_ADDS))
+	python3 tools/mksdimg.py $@ --size-mb 256 --scheme $(SCHEME) $(if $(filter apm,$(SCHEME)),,--card --add boot/config.txt $(CARD_ADDS))
 
 # A file for Software Update (docs/UPDATE.md): the kernel, the System file
-# and the programs, with what boot/whatsnew.txt says is new
+# and the programs, with what boot/whatsnew.txt says is new. The shops before 1.9
+# take nothing over 64 MB: the radio, which is large, comes from Corner Shop only
 update: $(BUILD)/kernel8.img $(BUILD)/sd.img
-	python3 tools/mkupdate.py $(BUILD)/Ninefold-Update.zip --kernel $(BUILD)/kernel8.img --notes boot/whatsnew.txt $(CARD_ADDS)
+	python3 tools/mkupdate.py $(BUILD)/Ninefold-Update.zip --kernel $(BUILD)/kernel8.img --notes boot/whatsnew.txt --leave-out "Ninefold Radio" $(CARD_ADDS)
 
 # One program for the Installer (docs/INSTALLER.md):
 #   make package APP=Tessel VER=2.0 [NOTES=file]
@@ -717,6 +722,8 @@ test: $(TEST_NEEDS)
 	for i in 1 2 3; do $(BUILD)/tests/test_feed fuzz $$i || exit 1; done
 	$(HOSTCC) -std=gnu11 -O1 -g -Wall -Wextra -Wno-unused-function -fsanitize=address,undefined -fno-sanitize-recover=undefined -I. -Isrc/include tests/host/test_earshot.c -lm -o $(BUILD)/tests/test_earshot
 	$(BUILD)/tests/test_earshot
+	$(HOSTCC) -std=gnu11 -O2 -g -Wall -Wextra -Wno-unused-function -fsanitize=address,undefined -fno-sanitize-recover=undefined -I. -Isrc -Isrc/include tests/host/test_radio.c src/media/mp3.c -lm -o $(BUILD)/tests/test_radio
+	$(BUILD)/tests/test_radio apps/radio/audio 1 1
 	@# Corner Shop's reader, on the real list and on damaged ones (AddressSanitizer + UBSan)
 	$(HOSTCC) -std=gnu11 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined -I. tests/host/test_shelf.c -o $(BUILD)/tests/test_shelf
 	$(BUILD)/tests/test_shelf tests/data/shelf.txt

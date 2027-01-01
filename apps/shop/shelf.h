@@ -23,7 +23,7 @@
  *   file death-keeps-time-2.1.nfapp SIZE SHA-256
  *   * What is new, a line for each
  */
-#define SHELF_FILE_MAX (64u << 20)      /* no package is bigger */
+#define SHELF_FILE_MAX (160u << 20)      /* no package is bigger */
 
 struct shelf_item {
     char name[64], version[16], shelf[20], by[48], needs[16], opens[200], line[100], about[640], notes[900];

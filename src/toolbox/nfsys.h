@@ -187,6 +187,25 @@ int32_t NFSafetyList(const char *day, const char *folder, NFSafetyItem *items, i
 OSErr NFSafetyWhere(const char *day, const char *path, FSSpec *spec);   /* the copy on the stick: only to read */
 OSErr NFSafetyPutBack(const char *day, const char *path);       /* begins; NFSafetyStatus tells how it goes */
 
+/* ---- what has been happening (1.9): for the news on Ninefold Radio ---- */
+enum { kCatAway, kCatAbout, kCatAsleep, kCatOffended };
+typedef struct NFTodayInfo {
+    int32_t up;                         /* seconds since it was switched on */
+    int16_t weather, tenths;            /* 0 clear, 1 cloud, 2 fog, 3 rain, 4 snow, 5 storm, -1 not known; of a degree Celsius */
+    char town[40];                      /* whose weather, or "" */
+    int16_t bin;                        /* things in the Bin */
+    int16_t cat, fish;                  /* kCat...; fish he has been given */
+    int16_t opened;                     /* programs, since it was switched on */
+    int16_t quitBadly;
+    char badly[32];                     /* the last one that did */
+    bool online;
+    uint32_t backup;                    /* seconds since 1904, when Safety Net last was up to date; 0: never, or no stick is in */
+    int32_t freeMB, totalMB;            /* of the card */
+    char user[32];                      /* who it says it belongs to, or "" */
+} NFTodayInfo;
+void  NFToday(NFTodayInfo *info, int32_t size);         /* size: sizeof *info */
+bool  NFTodayOpened(int16_t index, char name[32], int16_t *times);      /* programs opened, from 0; the last one first */
+
 /* ---- native ---- */
 void nfsafety_load(void);
 void nfsys_owner_ended(int process);    /* its pictures are let go */

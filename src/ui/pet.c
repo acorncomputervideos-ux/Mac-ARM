@@ -40,6 +40,8 @@ static struct {
 static struct { int on, x, y, vx, vy, t; } mug;         /* somebody's. on: 1 where it was left, 2 on its way down, 3 in bits; x, y: 1/16 */
 static void mug_gone(void);
 static int on = -1;
+static int fish_given;
+static uint64_t huff;                   /* when he last went off in one */
 static void hush(void);
 static bool shown;
 static uint32_t rng = 0x1d872b41;
@@ -138,6 +140,12 @@ void pet_feed(void)
     if (!pet_on())
         pet_set_on(true);
     pet.fish = true;
+    fish_given++;
+}
+int pet_today(int *fish)                /* (nfsys.h: kCatAway, kCatAbout, kCatAsleep, kCatOffended) */
+{
+    *fish = fish_given;
+    return !pet_on() ? 0 : huff && timer_us() - huff < 20 * 60000000ull ? 3 : pet.st == NAP ? 2 : 1;
 }
 
 void pet_hide(void)
@@ -421,6 +429,7 @@ static void move(rect_t bin)
             say(SAY_FURIOUS, false);
             snd_ui(SND_UI_YOWL);
             pet.cross = 0, pet.to_nap = true;
+            huff = timer_us();
             sit(45);
         } else if (pet.cross > 3 * 260) {
             say(SAY_CROSS, false);

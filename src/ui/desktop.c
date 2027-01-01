@@ -5110,9 +5110,10 @@ void desktop_thread(void *arg)
     EventRecord d;
     while (GetNextEvent(diskMask, &d))
         dispatch(&d);
-    gfx_hold(false);
-    if (!begin_due)                         /* no card (yet) */
+    if (!begin_due) {                       /* no card (yet); else begin() has somebody to ask first */
+        gfx_hold(false);
         soundpanel_chime();
+    }
     for (;;) {
         /* Sleep until an event, the next clock second, or (while the demo
          * runs) the next progress update. */
@@ -5130,6 +5131,7 @@ void desktop_thread(void *arg)
         if (begin_due) {
             begin_due = false;
             begin();
+            gfx_hold(false);
         }
         open_requests();
         idle();

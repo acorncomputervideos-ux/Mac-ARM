@@ -44,6 +44,8 @@ int proc_launch(const char *path, char *why, int why_cap);
  * to the front and gets Open Documents if it takes Apple events (8j); a
  * native one is only brought to the front. */
 int proc_open(const char *path, const char *doc, char *why, int why_cap);
+int16_t proc_today(int16_t *bad, char badly[32]);              /* programs opened since the start; those that quit badly, and the last of them */
+bool proc_today_name(int i, char name[32], int16_t *times);    /* them, from 0, the last one first */
 bool proc_is_application(const char *path);   /* a native or 68k application? */
 /* Any process: asks the Finder to open a file or program (as if it were
  * double-clicked) when it next runs; the Finder takes them in turn. */

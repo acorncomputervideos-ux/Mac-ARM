@@ -50,7 +50,7 @@ int main(int argc, char **argv)
     CHECK(!one("file a%2f.nfapp 10 " SUM));
     CHECK(!one("file a.nfapp 0 " SUM));
     CHECK(!one("file a.nfapp 99999999999999999999 " SUM));
-    CHECK(!one("file a.nfapp 67108865 " SUM));
+    CHECK(!one("file a.nfapp 167772161 " SUM));
     CHECK(!one("file a.nfapp 10 " SUM "0"));
     CHECK(!one("file a.nfapp 10 0011"));
     CHECK(!one("file a.nfapp 10"));

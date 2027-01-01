@@ -14,6 +14,7 @@
 bool pet_on(void);
 void pet_set_on(bool on);
 void pet_feed(void);                    /* a fish: he comes for it from anywhere */
+int pet_today(int *fish);               /* kCat...: what he is up to; how many fish he has had */
 void pet_idle(rect_t bin);              /* call often, from the Finder; bin: the Bin's icon */
 void pet_post(int letters, const char *app);    /* that many have come: he brings them; app: what opens them */
 bool pet_wants(char *app, int cap);     /* he was clicked while he had the post: open this */

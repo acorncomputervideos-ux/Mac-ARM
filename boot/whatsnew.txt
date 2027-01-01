@@ -1,4 +1,13 @@
-VECTOR 1.2 is in Corner Shop, and it wants this update. There is a mine cart. It has no brakes
+Ninefold has a proper welcome now, with music: your name, your picture, a password if you want one, how it should look, and then Edwin shows you round. To see his tour again: Help > Edwin Shows You Round
+And a login screen, if you choose a password. Special > Lock Screen and Log Out are new. Settings > Login changes all of it
+Safety Net keeps a copy of everything on a USB stick, every hour, by itself, and takes you back to any day. Put a stick in and open Safety Net
+Real printing: Press Room finds the printers on your network and prints on paper
+The Indigo Menu is tidier: shorter, the same in every program, with its lists beside it
+Force Quit has its keys: Command-Option-Escape, or Control-Alt-Delete
+New in Corner Shop: Ninefold Radio, a station that lives in your computer, with its own records, silly adverts, and news about what you have been up to. Nobody else hears it
+New in Corner Shop: Earshot, for podcasts. Find them, follow them, keep them, and carry on where you stopped
+Edwin has met them all
+From 1.8.11: VECTOR 1.2 is in Corner Shop, and it wants this update. There is a mine cart. It has no brakes
 Controllers can shake now, in games that ask: VECTOR does, and there is a switch for it in his Options
 From 1.8.10: VECTOR: Beyond the Grid, a 3D platform adventure in four worlds, is in Corner Shop. Controllers work in it straight away
 Edwin has met it

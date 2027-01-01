@@ -35,12 +35,15 @@ def main():
     ap.add_argument("--notes")
     ap.add_argument("--pictures", default=os.path.join(HERE, "../art/wallpapers"))
     ap.add_argument("--add", action="append", default=[], metavar="SRC=DEST")
+    ap.add_argument("--leave-out", action="append", default=[], metavar="NAME", help="a program that only comes from Corner Shop")
     a = ap.parse_args()
     if not a.version:
         a.version = re.search(r'NINEFOLD_VERSION\s+"([^"]+)"', open(os.path.join(HERE, "../src/include/version.h")).read())[1]
     files = {}
     for add in a.add:
         src, dest = add.split("=", 1)
+        if dest.split("/")[-1].removeprefix("._") in a.leave_out:
+            continue
         # The Ninefolds before 1.9 take only the folder's old name; the new ones move its items (ami_setup, src/toolbox/indigomenu.c).
         dest = dest.replace("ninefold/Indigo Menu Items/", "ninefold/Apple Menu Items/")
         files[dest] = open(src, "rb").read()

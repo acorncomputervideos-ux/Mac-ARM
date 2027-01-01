@@ -277,6 +277,7 @@ static bool take_screen(void)
     pet_hide();
     gfx_shadows_show(false);
     gfx_front(shown);
+    gfx_hold(false);                            /* (at the start: until now) */
     key_in = key_out = 0;
     em_tap(told);
     em_deaf(true);

@@ -223,7 +223,8 @@ the SD card. There is no Linux underneath, and it is not SheepShaver.
 > login screen with your name, picture and password ([docs/WELCOME.md](docs/WELCOME.md)).
 > In the Corner Shop since: **Paper Round**, which brings the news from the papers
 > and websites you choose ([docs/PAPERROUND.md](docs/PAPERROUND.md)); **Earshot**, for podcasts
-> ([docs/EARSHOT.md](docs/EARSHOT.md)); **Night Fair 2**,
+> ([docs/EARSHOT.md](docs/EARSHOT.md)); **Ninefold Radio**, a made-up station with its own records, adverts,
+> and news about what has been happening on your computer ([docs/RADIO.md](docs/RADIO.md)); **Night Fair 2**,
 > in the colours of a 16-bit arcade; **Dunfermline Manager 4**, drawn again from the stand to the boots; and **Death Keeps Time 4**
 > (its people lit by the lamps of each room, a panel of lacquer and brass; twelve short cases, an album of cards, cuttings and records, who is who, and a
 > cat to stroke; [docs/TESSEL.md](docs/TESSEL.md)).

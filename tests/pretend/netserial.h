@@ -6,6 +6,7 @@
  * release): make BUILD=build-alt/net EXTRA=-DNET_SERIAL build-alt/net/kernel8.img
  */
 #include "mmio.h"
+#include "rng.h"
 #define NS(r) mmio_read(0x215000 + (r))
 static uint8_t ns_buf[1600];
 static uint32_t ns_have;
@@ -27,6 +28,7 @@ static int ns_transmit(struct netif *n, const void *frame, size_t len)
 static struct netif ns_if = { .name = "serial", .mac = { 0x52, 0x54, 0, 0x4e, 0x46, 9 }, .mtu = 1500, .transmit = ns_transmit };
 static void ns_start(void)
 {
+    rng_bytes(ns_if.mac + 4, 2);        /* two machines on one network must not be the same */
     mmio_write(0x215004, mmio_read(0x215004) | 1);
     mmio_write(0x21504c, 3), mmio_write(0x215048, 6), mmio_write(0x215060, 3);
     net_attach(&ns_if);

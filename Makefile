@@ -160,6 +160,9 @@ $(BUILD)/apps/Slime: $(wildcard apps/slime/*.py) apps/common/pen.py apps/tessel/
 $(foreach a,NightOut Tennis SquareGo Slime QuizNight Skirting Innocent Nimby NightOut3D PaperWings CornerPocket GreenBaize,$(BUILD)/apps/$(a)): apps/common/wordmark.py apps/common/pen.py
 $(foreach a,Nimby Dunfermline Tessel Sleeper,$(BUILD)/apps/$(a).elf): apps/common/owner.gen.h
 $(foreach a,NightOut3D PaperWings CornerPocket GreenBaize,$(BUILD)/apps/$(a).elf): apps/common/nameplate.h
+$(eval $(call nf_app,Fence,apps/fence/fence.c,apps/fence/resources.py))
+$(BUILD)/apps/Fence.elf: apps/fence/link.h apps/fence/street.h apps/common/together.h src/net/crypto.c
+$(foreach a,Tennis SquareGo Skirting Chess,$(BUILD)/apps/$(a).elf): apps/common/together.h src/net/crypto.c
 $(eval $(call nf_app,GamesRoom,apps/gamesroom/gamesroom.c,apps/gamesroom/resources.py))
 $(BUILD)/apps/GamesRoom.elf: apps/common/trophies.h
 $(BUILD)/apps/GamesRoom: $(wildcard apps/gamesroom/covers/*) apps/common/trophies.h
@@ -201,6 +204,7 @@ TITLE_Vector := VECTOR
 TITLE_VectorBook := VECTOR Booklet
 TITLE_Slime := Slime and Punishment
 TITLE_GamesRoom := Games Room
+TITLE_Fence := Over the Fence
 TITLE_NineGreens := Nine Greens
 TITLE_LostCluster := Lost Cluster
 TITLE_TinCans := Tin Cans
@@ -209,7 +213,7 @@ TITLE_TinCans := Tin Cans
 TEST_FOLDER := Applications/Test Programs
 folder = $(if $(filter $(R68_APPS) $(BUILD)/apps68k/Hello68k %/Hello68k %/Stuck,$(1)),$(TEST_FOLDER),Applications)
 title = $(or $(TITLE_$(notdir $(1))),$(notdir $(1)))
-COMMON_APPS := GamesRoom Radio Earshot PressRoom SafetyNet Vector VectorBook SquareGo Innocent NightOut3D Engaged Tennis Slime QuizNight Sleeper Skirting NightOut KnickKnacks CornerShop PartyLine PaperRound Magpie Flipside Tessel Dunfermline Nimby Oompah Galley Foolscap Ledger PaperWings Letterbox Chess Paintbox Patience Parrot Lightbox Daybook Gauges Stuck Unpacker NightFair NineGreens LostCluster TinCans Shoebox Tinker Installer
+COMMON_APPS := Fence GamesRoom Radio Earshot PressRoom SafetyNet Vector VectorBook SquareGo Innocent NightOut3D Engaged Tennis Slime QuizNight Sleeper Skirting NightOut KnickKnacks CornerShop PartyLine PaperRound Magpie Flipside Tessel Dunfermline Nimby Oompah Galley Foolscap Ledger PaperWings Letterbox Chess Paintbox Patience Parrot Lightbox Daybook Gauges Stuck Unpacker NightFair NineGreens LostCluster TinCans Shoebox Tinker Installer
 $(BUILD)/apps/Shoebox.elf: apps/shoebox/core.c apps/shoebox/core.h apps/shoebox/script.c apps/shoebox/art.h apps/common/words.h apps/common/edit.h
 $(BUILD)/apps/Daybook.elf: src/toolbox/agenda.h
 $(BUILD)/apps/LostCluster.elf: apps/lostcluster/story.h
@@ -692,6 +696,9 @@ test: $(TEST_NEEDS)
 	$(BUILD)/tests/test_story
 	$(HOSTCC) -std=gnu11 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined -Isrc/include -Isrc -I. tests/host/test_tls.c src/net/crypto.c src/net/roots.c -o $(BUILD)/tests/test_tls
 	python3 tests/host/test_tls.py $(BUILD)/tests/test_tls
+	@# Over the Fence: three computers on one network, and games in step (AddressSanitizer + UBSan)
+	$(HOSTCC) -std=gnu11 -O1 -g -Wall -Wextra -Wno-unused -Wno-unused-parameter -fsanitize=address,undefined -fno-sanitize-recover=undefined -Isrc/include -Isrc -I. tests/host/test_fence.c -o $(BUILD)/tests/test_fence
+	$(BUILD)/tests/test_fence $(BUILD)/tests/fence
 	$(HOSTCC) -std=gnu11 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined -I. tests/host/test_talk.c -o $(BUILD)/tests/test_talk
 	python3 tests/host/test_talk.py $(BUILD)/tests/test_talk
 	$(HOSTCC) -std=gnu11 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined -Isrc/include -Isrc -I. tests/host/test_wire.c src/net/tls.c src/net/crypto.c src/net/roots.c -o $(BUILD)/tests/test_wire

@@ -1622,6 +1622,22 @@ def letterbox_app():
     return c
 
 
+def fence_app():
+    """Over the Fence: two houses, their windows lit, and the white fence between."""
+    c = Art()
+    for x, wall, wall2, roof, roof2 in ((1.2, (255, 222, 170), (238, 184, 120), (232, 92, 84), (170, 42, 52)), (16.4, (206, 232, 255), (150, 192, 236), (122, 106, 236), (72, 56, 176))):
+        c.rect(x + 9.2, 5.4, x + 12, 12, c8(*roof2), INK, w=0.8)
+        c.rect(x + 1.2, 13.4, x + 13.2, 28.6, lin_v(13, 29, c8(*wall), c8(*wall2)), INK, r=0.8)
+        c.poly([(x - 0.4, 14.8), (x + 7.2, 5.2), (x + 14.8, 14.8)], lin_v(5, 15, c8(*roof), c8(*roof2)), INK, w=1)
+        c.rect(x + 4.8, 15.6, x + 9.6, 20.2, lin_v(15, 21, c8(255, 250, 200), c8(255, 206, 84)), INK, w=0.8)
+        c.line([(x + 7.2, 15.8), (x + 7.2, 20)], c8(150, 110, 50), 0.5)
+    c.rect(0.8, 24.0, 31.2, 25.6, lin_v(24, 26, WHITE, c8(214, 218, 234)), INK, w=0.7)
+    for k in range(6):
+        x = 1.6 + k * 5.1
+        c.poly([(x, 30.8), (x, 22.6), (x + 1.7, 20.6), (x + 3.4, 22.6), (x + 3.4, 30.8)], lin_v(20, 31, WHITE, c8(220, 224, 238)), INK, w=0.8)
+    return c
+
+
 def partyline_app():
     """Party Line: an old telephone's receiver over two balloons of talk."""
     c = Art()

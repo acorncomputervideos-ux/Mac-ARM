@@ -2,7 +2,12 @@
 #include "ui/qr.h"
 #include "kprintf.h"
 
+#if QR_VERSION == 3
+enum { DATA = 55, ECC = 15 };
+#else
 enum { DATA = 34, ECC = 10 };
+#endif
+enum { ALIGN = QR_SIDE - 7 };            /* the middle of the small square */
 
 static uint8_t gf_mul(uint8_t a, uint8_t b)
 {
@@ -68,7 +73,7 @@ static bool mask_at(int k, int y, int x)
 bool qr_make(const char *text, uint8_t m[QR_SIDE][QR_SIDE])
 {
     size_t n = strlen(text);
-    if (n > 32)
+    if (n > QR_MOST)
         return false;
     uint8_t cw[DATA + ECC] = { 0 }, gen[ECC] = { 0 }, fixed[QR_SIDE][QR_SIDE] = { { 0 } }, best[QR_SIDE][QR_SIDE];
     cw[0] = (uint8_t)(0x40 | n >> 4);           /* bytes, how many */
@@ -95,9 +100,9 @@ bool qr_make(const char *text, uint8_t m[QR_SIDE][QR_SIDE])
     finder(m, fixed, 0, 0);
     finder(m, fixed, 0, QR_SIDE - 7);
     finder(m, fixed, QR_SIDE - 7, 0);
-    for (int j = 16; j < 21; j++)               /* alignment, at 18, 18 */
-        for (int i = 16; i < 21; i++) {
-            m[j][i] = MAX(ABS(j - 18), ABS(i - 18)) != 1;
+    for (int j = ALIGN - 2; j < ALIGN + 3; j++) /* alignment */
+        for (int i = ALIGN - 2; i < ALIGN + 3; i++) {
+            m[j][i] = MAX(ABS(j - ALIGN), ABS(i - ALIGN)) != 1;
             fixed[j][i] = 1;
         }
     for (int i = 8; i < QR_SIDE - 8; i++) {     /* timing */

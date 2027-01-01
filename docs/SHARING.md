@@ -1,5 +1,7 @@
 # File sharing (0.86)
 
+For a phone, [Pocket Post](POCKETPOST.md) is easier.
+
 Choose **Sharing…** from the menu at the left of the menu bar and turn it
 on. The window shows an address such as `http://192.168.1.42/` and a
 password such as `fern-4826-lark`. On any computer, phone or tablet in the

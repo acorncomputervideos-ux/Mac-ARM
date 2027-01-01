@@ -771,6 +771,12 @@ and there is no music during play. `tests/host/test_tennis.c` checks the scoring
 point by point, plays the computer's players against one another, and looks at how
 often each sort of point comes up.
 
+## Pocket Post
+
+**Pocket Post** (`apps/pocketpost`) sends photos, files and words to a phone and
+takes them from it: the phone's camera reads a square code, and a page opens.
+[POCKETPOST.md](POCKETPOST.md) says how, and who can get in.
+
 ## Over the Fence (2.0)
 
 **Over the Fence** (`apps/fence`) is a street of the other Ninefolds on the same

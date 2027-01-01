@@ -29,6 +29,9 @@ assembler, with no Linux underneath; and it is not SheepShaver.
 * **Over the Fence**: the other Ninefolds on your network are houses in a street.
   Talk, hand files over, and play tennis, a fight, a race or chess, each on your own
   computer ([docs/FENCE.md](docs/FENCE.md)).
+* **Pocket Post**: point your phone's camera at a square on the screen, and photos,
+  files and words go both ways, with nothing to install on the phone
+  ([docs/POCKETPOST.md](docs/POCKETPOST.md)).
 * **The Games Room**: every game on one big shelf, worked with a controller, with
   trophies and best scores ([docs/GAMESROOM.md](docs/GAMESROOM.md)).
 * **Rescue**: if Ninefold won't start properly, go back a version or to any day that

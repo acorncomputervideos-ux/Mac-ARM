@@ -760,7 +760,13 @@ static void tick(void)
     }
     NetInfo in;
     NetGetInfo(&in);
-    pp_tick(up && in.ready && in.ip);
+    bool can = up && in.ready && in.ip;
+    pp_tick(can);
+    uint32_t done, from = NFMicros();
+    const char *name;
+    bool to;
+    while (can && pp_busy(&done, &name, &to) && NFMicros() - from < 9000)
+        NFRest(400), pp_tick(can);      /* half the time for what is on its way, half for everybody else */
     address();
     bool here = pp_here();
     if (here != was_here) {
@@ -768,9 +774,6 @@ static void tick(void)
         if (here)
             app_sound(S_HELLO);
     }
-    uint32_t done;
-    const char *name;
-    bool to;
     if (pp_change != change || in_front() != was_front || now - drawn > (pp_busy(&done, &name, &to) ? 8u : 60u))
         change = pp_change, was_front = in_front(), drawn = now, app_dirty = true;
     if (pp_change != kept_change && now - keep_at > 120)

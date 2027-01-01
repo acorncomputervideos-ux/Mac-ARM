@@ -2,7 +2,8 @@
 """netserial.py SOCKET: the other end of netserial.h (original code). The
 frames go to and from a second QEMU, which does nothing but be a network
 (its user mode one: the host is 10.0.2.2). Several machines may come to the
-same socket: what each says, the others hear."""
+same socket: what each says, the others hear. FORWARD=8790:8090 in the
+environment: port 8790 here is the first machine's 8090."""
 import os
 import select
 import socket
@@ -22,7 +23,7 @@ free.bind(("127.0.0.1", 0))
 theirs = free.getsockname()
 free.close()
 net = subprocess.Popen(["qemu-system-aarch64", "-M", "none", "-display", "none", "-monitor", "none", "-serial", "none",
-                        "-netdev", "user,id=u", "-netdev", "socket,id=s,udp=127.0.0.1:%d,localaddr=127.0.0.1:%d" % (udp.getsockname()[1], theirs[1]),
+                        "-netdev", "user,id=u" + ("" if not os.environ.get("FORWARD") else ",hostfwd=tcp:127.0.0.1:%s-:%s" % tuple(os.environ["FORWARD"].split(":"))), "-netdev", "socket,id=s,udp=127.0.0.1:%d,localaddr=127.0.0.1:%d" % (udp.getsockname()[1], theirs[1]),
                         "-netdev", "hubport,id=a,hubid=0,netdev=u", "-netdev", "hubport,id=b,hubid=0,netdev=s"])
 lines = {}
 homes = {}                              # who lives on which line (a switch: that network answers letters for others)

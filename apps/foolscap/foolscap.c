@@ -665,7 +665,7 @@ static void draw_tools(void)
 {
     int look = look_now(), p = para_now();
     cv_box(0, 0, W, TOP, 0, 0xf2f2f6, 0xd8d8e0);
-    cv_rect(0, TOP - 1, W, 1, 0x8c8c98);
+    cv_rect(0, TOP - 1, W, 1, 0xc6c8da);
     for (unsigned i = 0; i < ARRAY_SIZE(tools); i++) {
         const struct tool *t = &tools[i];
         int x = t->x, w = t->w, id = t->id, y = 7;
@@ -679,9 +679,9 @@ static void draw_tools(void)
         }
         bool on = id == T_BOLD ? look & FL_BOLD : id == T_ITALIC ? look & FL_ITALIC : id == T_UNDER ? look & FL_UNDER :
                   id >= T_ALIGN && id < T_ALIGN + 4 ? (p & FP_ALIGN) == id - T_ALIGN : id == T_BULLETS ? (p & FP_LIST) == FP_BULLETS : id == T_NUMBERS ? (p & FP_LIST) == FP_NUMBERS : false;
-        cv_box(x, y, w, 22, 5, 0x3a3a44, 0x24242c);
-        cv_box(x + 1, y + 1, w - 2, 20, 4, on ? 0x8a8ab4 : 0xffffff, on ? 0xb4b4dc : 0xb8b8c2);
-        cv_box(x + 2, y + 2, w - 4, 18, 3, on ? 0xa4a4d0 : 0xf0f0f4, on ? 0xb0b0dc : 0xd4d4dc);
+        app_pill(x, y, w, 22, NULL, false, false);
+        if (on)
+            cv_box(x + 1, y + 1, w - 2, 20, 6, 0xc4bbf6, 0xb2a6f0);
         if (id <= T_SIZE) {             /* a pop-up menu */
             char s[24];
             ksnprintf(s, sizeof s, "%s", id == T_STYLE ? style_names[MIN((p & FP_STYLE) >> 10, FS_STYLES - 1)] : font_names[MIN(look & FL_FONT, FF_N - 1)]);
@@ -757,10 +757,10 @@ static void draw(void)
     draw_tools();
     thumb(&at, &len, &track);
     cv_rect(W - BAR, TOP, BAR, track, 0xc6c6d0);
-    cv_box(W - BAR + 2, TOP + at, BAR - 4, len, 5, 0xa9b4e8, 0x7482cc);
+    cv_box(W - BAR + 2, TOP + at, BAR - 4, len, 5, 0xb4b0d8, 0x9a95c4);
     if (finding) {
         cv_box(0, bottom, W, FIND, 0, 0xececf2, 0xd2d2dc);
-        cv_rect(0, bottom, W, 1, 0x8c8c98);
+        cv_rect(0, bottom, W, 1, 0xc6c8da);
         cv_font(kFontSans, 12, 0);
         cv_text(10, bottom + 20, "Find", 0x24242e);
         app_field_draw(&find_f, 42, bottom + 5, 200, 22, finding == 1);
@@ -769,7 +769,7 @@ static void draw(void)
         app_draw_buttons();
     }
     cv_box(0, H - FOOT, W, FOOT, 0, 0xececf2, 0xd2d2dc);
-    cv_rect(0, H - FOOT, W, 1, 0x9c9caa);
+    cv_rect(0, H - FOOT, W, 1, 0xc6c8da);
     cv_font(kFontSans, 10, 0);
     int words = anchor == caret ? fs_words(0, fs.n) : fs_words(lo(), hi());
     ksnprintf(t, sizeof t, "Page %d of %d     %d word%s%s", fs_lines[fs_line_of(caret)].page + 1, fs_pages, words, words == 1 ? "" : "s", anchor == caret ? "" : " selected");

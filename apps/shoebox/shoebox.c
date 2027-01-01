@@ -273,10 +273,8 @@ static void draw_dialog(void)
         int y = dlg.y + dlg.h - 40;
         bool down = dlg.down == i;
         if (i == dlg.nb - 1)
-            cv_box(dlg.bx[i] - 3, y - 3, dlg.bw[i] + 6, 30, 9, 0x4a4a58, 0x33333f);
-        cv_box(dlg.bx[i], y, dlg.bw[i], 24, 6, 0x3a3a44, 0x24242c);
-        cv_box(dlg.bx[i] + 1, y + 1, dlg.bw[i] - 2, 22, 5, down ? 0x9a9aa6 : 0xfafafc, down ? 0xb0b0ba : 0xcfcfd8);
-        cv_centre(dlg.bx[i] + dlg.bw[i] / 2, y + 16, dlg.b[i], 0x1c1c24);
+            cv_box(dlg.bx[i] - 3, y - 3, dlg.bw[i] + 6, 30, 9, 0xb8aef4, 0xa496ee);
+        app_pill(dlg.bx[i], y, dlg.bw[i], 24, dlg.b[i], down, false);
     }
 }
 
@@ -804,7 +802,7 @@ static void draw(void)
     for (int y = 0; y < TOP; y++)
         cv_rect(0, y, W, 1, y == TOP - 1 ? 0x8a8a94 : cv_mix(0xf2f2f6, 0xcfcfd8, y * 256 / TOP));
     cv_rect(0, FOOT, SB_W, H - FOOT, 0xdcdce4);
-    cv_rect(0, FOOT, SB_W, 1, 0x8a8a94);
+    cv_rect(0, FOOT, SB_W, 1, 0xc6c8da);
     char t[140];
     cv_font(kFontSans, 12, 0);
     if (focus == SCRIPT) {
@@ -823,7 +821,7 @@ static void draw(void)
             int x = TOOLX + i * (TOOLW + 4);
             bool on = tool == i;
             cv_box(x, 4, TOOLW, 30, 5, on ? 0x3a4a80 : 0xb4b4be, on ? 0x2c3a68 : 0x9a9aa6);
-            cv_box(x + 1, 5, TOOLW - 2, 28, 4, on ? 0x6a86d0 : 0xfafafc, on ? 0x4a66b0 : 0xdedee6);
+            cv_box(x + 1, 5, TOOLW - 2, 28, 4, on ? 0x8a78ec : 0xfafafc, on ? 0x5f4bd2 : 0xdedee6);
             const uint8_t *b = tool_icon(i);
             uint32_t ink = on ? 0xffffff : 0x2a2a36;
             for (int k = 0; k < 256; k++)
@@ -841,7 +839,7 @@ static void draw(void)
         cv_blit(&page, 0, 0, SB_W, SB_H, 0, TOP, -1);
 
     /* the panel */
-    cv_rect(SB_W, TOP, 1, H - TOP, 0x8a8a94);
+    cv_rect(SB_W, TOP, 1, H - TOP, 0xc6c8da);
     cv_rect(PX, TOP, PW, H - TOP, 0xe9e9ef);
     cv_font(kFontSans, 14, 1);
     if (focus == SCRIPT) {
@@ -859,7 +857,7 @@ static void draw(void)
         for (int k = 0, i = list_from(); k < 22 && i <= box.ncards; k++, i++) {
             int y = TOP + 32 + k * 19;
             if (i == box.at)
-                cv_box(PX + 6, y, PW - 12, 18, 4, 0x4a66b0, 0x3c559a);
+                cv_box(PX + 6, y, PW - 12, 18, 4, 0x8a78ec, 0x5f4bd2);
             card_title(i, t, sizeof t);
             while (t[0] && cv_width(t) > PW - 36)
                 t[strlen(t) - 1] = 0;

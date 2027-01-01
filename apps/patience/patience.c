@@ -144,7 +144,7 @@ static void draw(void)
             draw_card(air[i], held.x, held.y + i * 26);
     }
     /* the bar */
-    cv_rect(0, H - BAR, W, BAR, 0xdddde2);
+    cv_rect(0, H - BAR, W, BAR, 0xeeeef5);
     cv_rect(0, H - BAR, W, 1, 0x55555c);
     cv_rect(0, H - BAR + 1, W, 1, 0xffffff);
     char s[96];

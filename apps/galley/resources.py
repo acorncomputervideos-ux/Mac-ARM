@@ -13,7 +13,7 @@ FONTS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "th
 
 
 def resources(rf, r):
-    appres.standard(rf, r, NAME, CREATOR, "1.1",
+    appres.standard(rf, r, NAME, CREATOR, "1.2",
                     "It shows PDF files: what you print, and other people's.",
                     [("File", ["Open…/O", "-", "About This Document…/I", "-", "Print…/P", "-", "Quit/Q"]),
                      ("Edit", ["Copy/C", "Select All/A", "-", "Find/F", "Find Next/G", "Find Previous"]),

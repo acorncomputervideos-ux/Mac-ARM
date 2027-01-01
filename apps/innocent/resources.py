@@ -163,7 +163,7 @@ def packed(b):
 
 def resources(rf, r):
     art, music = _load("art"), _load("music")
-    appres.standard(rf, r, NAME, CREATOR, "1.1",
+    appres.standard(rf, r, NAME, CREATOR, "1.2",
                     "Three in the morning. You are Edwin, the shelves are full, and the human has work tomorrow. Whatever happens, it was like that when you got here.",
                     [("Game", ["Title", "Begin Again/R", "-", "Pause", "How to Play", "Forget Everything", "-", "Quit/Q"]),
                      ("Edit", ["(Undo/Z", "-", "(Cut/X", "(Copy/C", "(Paste/V"]),

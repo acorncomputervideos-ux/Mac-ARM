@@ -194,7 +194,7 @@ def resources(rf, r):
     import art
     import levels
     import music
-    appres.standard(rf, r, NAME, CREATOR, "1.3",
+    appres.standard(rf, r, NAME, CREATOR, "1.4",
                     "VECTOR: Beyond the Grid. \xa9 2026 Indigo Computers. All rights reserved.",
                     [("Game", ["Title Screen", "Pause", "-", "How to Play\u2026", "Keys\u2026", "-", "Quit/Q"]),
                      ("Edit", ["(Undo/Z", "-", "(Cut/X", "(Copy/C", "(Paste/V"]),

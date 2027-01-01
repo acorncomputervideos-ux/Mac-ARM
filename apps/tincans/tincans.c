@@ -523,7 +523,7 @@ static void draw_list(void)
     char s[140];
     cv_rect(0, 0, LW, H, 0xe6e9f2);
     bar(0, 0, LW, LISTY - 1);
-    cv_rect(0, LISTY - 1, LW, 1, 0x9a9cac);
+    cv_rect(0, LISTY - 1, LW, 1, 0xc6c8da);
     cv_font(20, 18, 0);
     cv_text(14, 28, "Friends", 0x2c2c3c);
     string_line(92, 13, 202, 11, 20);
@@ -534,7 +534,7 @@ static void draw_list(void)
         bool on = f == cur && view != 1;
         if (on)
             for (int i = 0; i < ROW - 1; i++)
-                cv_rect(0, y + i, LW, 1, cv_mix(0x6f8fd0, 0x4668b0, i * 256 / ROW));
+                cv_rect(0, y + i, LW, 1, cv_mix(0x8a78ec, 0x5f4bd2, i * 256 / ROW));
         cv_rect(0, y + ROW - 1, LW, 1, 0xcfd3e0);
         face_of(f, 9, y + 4, 34);
         bool ai = online(), here = ai || (f && f <= FR_COUNT);
@@ -552,7 +552,7 @@ static void draw_list(void)
             cv_disc(198, y + 17, 6, 0xff7a6a, 0xd82a2a);
         y += ROW;
     }
-    cv_rect(LW, 0, 1, H, 0x8c8ea0);
+    cv_rect(LW, 0, 1, H, 0xc6c8da);
 }
 static void draw_talk(void)
 {
@@ -577,7 +577,7 @@ static void draw_talk(void)
         cv_box(W - 10, TOP + 2 + (see - 4 - h) * (whole - see - scroll) / (whole - see), 6, h, 3, 0xb4b8ca, 0x9ca0b6);
     }
     bar(CX, 0, CW, HEAD);
-    cv_rect(CX, HEAD, CW, 1, 0x9a9cac);
+    cv_rect(CX, HEAD, CW, 1, 0xc6c8da);
     face_of(cur, CX + 10, 6, 44);
     cv_font(20, 18, 0);
     ksnprintf(s, sizeof s, "%s", name_of(cur));
@@ -589,7 +589,7 @@ static void draw_talk(void)
                                     : cur && cur <= FR_COUNT ? "Reading from a script: no AI, no network" : "Not here until a service is chosen in Settings");
     cv_text(CX + 64, 44, s, ai ? 0x1c7a30 : 0x8a6410);
     bar(CX, BOTTOM, CW, FOOT);
-    cv_rect(CX, BOTTOM, CW, 1, 0x9a9cac);
+    cv_rect(CX, BOTTOM, CW, 1, 0xc6c8da);
     cv_font(kFontSans, 12, 0);
     app_field_draw(&field[cur], CX + 12, BOTTOM + 14, CW - 24 - 92, 30, FrontWindow() == app_win);
     if (!typed[cur][0])
@@ -660,7 +660,7 @@ static void draw_friend(void)
     label(x, 324, "Tin");
     for (int i = 0; i < TINS; i++) {
         if (i == face_pick)
-            cv_box(x + i * 66 - 4, 332, 60, 60, 12, 0x5a7cc4, 0x3a5aa4);
+            cv_box(x + i * 66 - 4, 332, 60, 60, 12, 0x8a78ec, 0x5f4bd2);
         face(NF, i, x + i * 66, 336, 52);
     }
     small(x, 420, online() ? "The AI you chose in Settings will play them." : "They need a service to play them: choose one in Settings.");

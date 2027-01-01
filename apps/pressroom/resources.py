@@ -24,7 +24,7 @@ def done(t):
 
 
 def resources(rf, r):
-    appres.standard(rf, r, NAME, CREATOR, "1.0",
+    appres.standard(rf, r, NAME, CREATOR, "1.1",
                     "It finds the printers on your network, and prints on them.",
                     [("File", ["Print a File…/O", "Print a Test Page/T", "-", "Close/W", "-", "Quit/Q"]),
                      ("Edit", ["(Undo/Z", "-", "(Cut/X", "(Copy/C", "(Paste/V"]),

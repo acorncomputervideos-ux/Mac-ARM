@@ -425,7 +425,7 @@ static void draw_rows(void)
         if (r->id == R_WORDS) {
             const char *s = typing == R_WORDS ? row_buf : p_str(P.t[sel].text);
             cv_text(r->x, r->y - 5, r->label, 0x4a4a56);
-            cv_rect(r->x, r->y, r->w, r->h, typing == r->id ? 0x3a3a9a : 0x6a6a74);
+            cv_rect(r->x, r->y, r->w, r->h, typing == r->id ? 0x6a54e0 : 0xb8bace);
             cv_rect(r->x + 1, r->y + 1, r->w - 2, r->h - 2, 0xffffff);
             use_font(kFontSans, 12, 0);
             int line = 0, x;
@@ -750,7 +750,7 @@ static void draw_code(void)
     /* the words */
     fill_list();
     int x = PX + 14, w = PANEL - 28;
-    cv_rect(x, LIST_Y, w, LIST_N * LIST_ROW + 2, 0x74747e);
+    cv_rect(x, LIST_Y, w, LIST_N * LIST_ROW + 2, 0xc2c4d6);
     cv_rect(x + 1, LIST_Y + 1, w - 2, LIST_N * LIST_ROW, 0xffffff);
     cv_font(kFontSans, 12, 0);
     for (int i = 0; i < LIST_N && words_top + i < nlist; i++) {
@@ -901,7 +901,7 @@ static void draw(void)
         mono = cv_width("m");
     }
     cv_box(0, 0, W, TOP, 0, 0xf2f2f6, 0xd0d0da);
-    cv_rect(0, TOP - 1, W, 1, 0x7a7a86);
+    cv_rect(0, TOP - 1, W, 1, 0xc6c8da);
     cv_rect(PX, TOP, PANEL, FOOT - TOP, 0xe8e8ee);
     if (mode == DESIGN)
         draw_design();
@@ -909,7 +909,7 @@ static void draw(void)
         draw_code();
     else
         draw_pics();
-    cv_rect(PX, TOP, 1, FOOT - TOP, 0x7a7a86);
+    cv_rect(PX, TOP, 1, FOOT - TOP, 0xc6c8da);
     app_draw_buttons();
     for (int i = 0; i < 3; i++)         /* the one that shows is lit */
         if ((int)mode == i)
@@ -927,7 +927,7 @@ static void draw(void)
         tl_drop(&t.text);
     }
     cv_rect(0, FOOT, W, H - FOOT, code_bad && mode == CODE ? 0xfbe4e0 : 0xdcdce4);
-    cv_rect(0, FOOT, W, 1, 0x7a7a86);
+    cv_rect(0, FOOT, W, 1, 0xc6c8da);
     cv_font(kFontSans, 12, 0);
     const char *s = status;
     if (!s[0])

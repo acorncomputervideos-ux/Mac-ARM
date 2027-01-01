@@ -193,6 +193,13 @@ static void cv_round(int x, int y, int w, int h, int r)
     cv_close();
 }
 
+/* The ground of a window of H lines, or a piece of it: porcelain, a little lighter above. */
+static inline void cv_ground(int x, int y, int w, int h, int H)
+{
+    for (int i = y; i < y + h; i++)
+        cv_rect(x, i, w, 1, cv_mix(0xf7f7fc, 0xe7e8f0, H > 1 ? MIN(MAX(i, 0), H - 1) * 255 / (H - 1) : 0));
+}
+
 static void cv_line(int x0, int y0, int x1, int y1, int width)         /* with round ends */
 {
     int dx = x1 - x0, dy = y1 - y0, len = cv_sqrt((int64_t)dx * dx + (int64_t)dy * dy);

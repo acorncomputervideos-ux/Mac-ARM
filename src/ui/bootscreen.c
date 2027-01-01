@@ -18,6 +18,7 @@
 #include "storage.h"
 #include "timer.h"
 #include "version.h"
+#include "toolbox/quickdraw.h"
 #include "ui/boot_art.h"
 #include "ui/bootscreen.h"
 #include "ui/uidraw.h"
@@ -136,21 +137,33 @@ void bootscreen_about_logo_size(int *w, int *h)
     *h = about_lockup.h;
 }
 
-static void image_over(const struct boot_image *im, int x, int y, uint32_t bg)
+/* At night the window is dark glass: the picture goes on it clear, its
+ * words (from the line `words` down) light where they were dark. */
+static uint32_t night_word(uint32_t c)
+{
+    int r = c >> 16 & 255, g = c >> 8 & 255, b = c & 255, hi = MAX(r, MAX(g, b)), lo = MIN(r, MIN(g, b));
+    return hi - lo < 40 ? 0xf4f2ff - (uint32_t)lo / 2 * 0x10101 : hi < 190 ? mix(c, 0xffffff, 150, 255) : c;
+}
+
+static void image_over(const struct boot_image *im, int x, int y, uint32_t bg, int words)
 {
     static uint32_t row[256];
+    bool night = qd_is_night();
     struct rle_reader c = { im->rle, 0, 0, 0 }, a = { im->alpha, 0, 0, 0 };
     for (int line = 0; line < im->h; line++) {
         for (int i = 0; i < im->w; i++) {
             uint32_t col = im->palette[rle_next(&c)];
             int al = rle_next(&a);
-            row[i] = al ? mix(bg, col, al, 255) : bg;
+            if (night)
+                row[i] = (uint32_t)(255 - al) << 24 | ((line >= words ? night_word(col) : col) & 0xffffff);
+            else
+                row[i] = al ? mix(bg, col, al, 255) : bg;
         }
-        ui_blit(x, y + line, im->w, 1, row, im->w);
+        (night ? ui_blit_keyed : ui_blit)(x, y + line, im->w, 1, row, im->w);
     }
 }
 
-void bootscreen_about_logo(int x, int y, uint32_t bg) { image_over(&about_lockup, x, y, bg); }
+void bootscreen_about_logo(int x, int y, uint32_t bg) { image_over(&about_lockup, x, y, bg, about_lockup.h * 66 / 100); }
 
 void bootscreen_maker_size(int *w, int *h)
 {
@@ -158,7 +171,7 @@ void bootscreen_maker_size(int *w, int *h)
     *h = boot_maker.h;
 }
 
-void bootscreen_maker(int x, int y, uint32_t bg) { image_over(&boot_maker, x, y, bg); }
+void bootscreen_maker(int x, int y, uint32_t bg) { image_over(&boot_maker, x, y, bg, 0); }
 
 /* The logo for the welcome (1.9): BOOT_LOGO_W by BOOT_LOGO_H, 0xAARRGGBB. */
 void bootscreen_logo(uint32_t *px)

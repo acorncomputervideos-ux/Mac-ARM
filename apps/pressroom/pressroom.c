@@ -1059,7 +1059,7 @@ static void printer(int x, int y, int s, int out, bool light, bool grey)
 }
 static void well(int x, int y, int w, int h)
 {
-    cv_rect(x - 1, y - 1, w + 2, h + 2, 0x70707a);
+    cv_rect(x - 1, y - 1, w + 2, h + 2, 0xc2c4d6);
     cv_rect(x, y, w, h, 0xffffff);
 }
 static void draw_printers(void)
@@ -1081,7 +1081,7 @@ static void draw_printers(void)
         int y = TOP + i * 48;
         bool on = i == cur, mine = prefs.chosen && pr_same(prefs.p.id, pr_list[i].id);
         if (on)
-            cv_rect(20, y, LIST - 20, 48, 0x33449c);
+            cv_rect(20, y, LIST - 20, 48, 0x6854dc);
         printer(30, y + 5, 40, 0, pr_ready(&pr_list[i]), !pr_ready(&pr_list[i]));
         cv_font(kFontSans, 12, bold);
         roman(t, sizeof t, pr_list[i].name);
@@ -1171,8 +1171,7 @@ static int popup_w(void) { return W - 20 - (VX + VW + 32) - 92; }
 static void popup(int x, int y, const char *s)
 {
     int w = popup_w();
-    cv_box(x, y, w, 24, 5, 0x3a3a44, 0x24242c);
-    cv_box(x + 1, y + 1, w - 2, 22, 4, 0xffffff, 0xd4d4dc);
+    app_pill(x, y, w, 24, NULL, false, false);
     cv_font(kFontSans, 12, 0);
     clip(x + 10, y + 16, w - 34, s, 0x1c1c24);
     cv_begin();
@@ -1269,7 +1268,7 @@ static void draw_work(void)
 }
 static void draw(void)
 {
-    cv_rect(0, 0, W, H, 0xdddde2);
+    cv_ground(0, 0, W, H, H);
     if (mode == PRINTERS)
         draw_printers();
     else if (mode == JOB)

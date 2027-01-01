@@ -378,7 +378,7 @@ static void draw_list(bool front)
     for (int r = list_top; r < rows && r < list_top + see; r++, y += ROW) {
         const struct im_head *h = &im_head[row_of[r]];
         bool on = h->uid == cur;
-        cv_rect(X, y, wide, ROW, on ? (front ? 0x4a6cb8 : 0xb8bfd0) : r % 2 ? 0xf5f7fc : 0xffffff);
+        cv_rect(X, y, wide, ROW, on ? (front ? 0x6854dc : 0xb8bfd0) : r % 2 ? 0xf5f7fc : 0xffffff);
         uint32_t ink = on && front ? 0xffffff : h->seen ? 0x44465a : 0x10101c;
         if (!h->seen)
             cv_disc(X + 11, y + 10, 4, 0x6aa4ff, 0x2a5ee0);
@@ -403,7 +403,7 @@ static void draw_list(bool front)
         cv_rect(X + wide, BAR + 20, 14, LISTH - 20, 0xeceef4);
         cv_box(X + wide + 2, BAR + 22 + (tall - k) * list_top / (whole - see), 10, k, 4, 0xb8bccc, 0x9a9eb2);
     }
-    cv_rect(X, BAR + LISTH, RW, 1, 0x8c8ea0);
+    cv_rect(X, BAR + LISTH, RW, 1, 0xc6c8da);
 }
 static int older_y(void)                /* where the button for older ones goes, or -1 */
 {
@@ -417,13 +417,13 @@ static void draw_folders(void)
     for (int i = 0; i < im_folders && y < H - FOOT - 46; i++, y += 22) {
         bool on = i == im.want, over = i == over_folder;
         if (on || over)
-            cv_box(5, y, LW - 10, 21, 5, over ? 0xffd27a : 0x7494d4, over ? 0xf0a83a : 0x4a6cb8);
+            cv_box(5, y, LW - 10, 21, 5, over ? 0xffd27a : 0x8a78ec, over ? 0xf0a83a : 0x5f4bd2);
         uint32_t ink = over ? 0x3a2608 : on ? 0xffffff : 0x34364a;
         folder_mark(im_folder[i].kind, 14, y + 5, ink);
         cv_font(kFontSans, 12, on ? bold : 0);
         fit(36, y + 15, LW - 48, im_folder[i].name, ink);
     }
-    cv_rect(LW, BAR, 1, H - BAR, 0x8c8ea0);
+    cv_rect(LW, BAR, 1, H - BAR, 0xc6c8da);
 }
 static int chips(bool draw, int px, int py)    /* the letter's files; the one at px, py, or how many lines they take */
 {
@@ -796,7 +796,7 @@ static void draw(void)
         draw_account(front);
     draw_folders();
     bar(0, 0, W, BAR - 1);
-    cv_rect(0, BAR - 1, W, 1, 0x8c8ea0);
+    cv_rect(0, BAR - 1, W, 1, 0xc6c8da);
     if (view == V_MAIL) {
         cv_font(kFontSans, 12, 0);
         app_field_draw(&find_field, W - 200, 10, 188, 22, front && finding);
@@ -804,7 +804,7 @@ static void draw(void)
             cv_text(W - 190, 25, "Find in this list", 0xa4a6b4);
     }
     bar(0, H - FOOT, W, FOOT);
-    cv_rect(0, H - FOOT, W, 1, 0x9a9cac);
+    cv_rect(0, H - FOOT, W, 1, 0xc6c8da);
     bool on = im.step == IM_READY;
     cv_disc(14, H - 11, 4, on ? 0x66dc6a : im.step ? 0xffd45c : 0xc4c6d0, on ? 0x209a38 : im.step ? 0xe09a18 : 0x9c9eaa);
     cv_font(kFontSans, 11, 0);

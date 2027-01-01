@@ -153,14 +153,14 @@ DITLS = {
     # Standard File (src/toolbox/stdfile.c), with the IDs the Mac used: Open, Save, Replace.
     # Items: 1 Open/Save, 2 Cancel, 3 folder pop-up, 4 list (with its scroll bar), 5 Desktop,
     # 6 the volume's name; Save adds 7 the prompt and 8 the name.
-    -6042: [(BUTTON, (134, 252, 154, 332), "Open"), (BUTTON, (162, 252, 182, 332), "Cancel"),
-            (USER, (6, 12, 24, 232), ""), (USER, (32, 12, 182, 232), ""),
-            (BUTTON, (64, 252, 84, 332), "Desktop"), (STATTEXT | DISABLED, (34, 252, 50, 340), "")],
-    -6043: [(BUTTON, (150, 252, 170, 332), "Save"), (BUTTON, (178, 252, 198, 332), "Cancel"),
-            (USER, (6, 12, 24, 232), ""), (USER, (32, 12, 140, 232), ""),
-            (BUTTON, (64, 252, 84, 332), "Desktop"), (STATTEXT | DISABLED, (34, 252, 50, 340), ""),
-            (STATTEXT | DISABLED, (148, 12, 164, 232), "Save as:"),
-            (EDITTEXT, (174, 15, 190, 229), "")],
+    -6042: [(BUTTON, (200, 322, 220, 406), "Open"), (BUTTON, (228, 322, 248, 406), "Cancel"),
+            (USER, (10, 14, 30, 302), ""), (USER, (38, 14, 248, 302), ""),
+            (BUTTON, (64, 322, 84, 406), "Desktop"), (STATTEXT | DISABLED, (40, 322, 56, 414), "")],
+    -6043: [(BUTTON, (206, 322, 226, 406), "Save"), (BUTTON, (234, 322, 254, 406), "Cancel"),
+            (USER, (10, 14, 30, 302), ""), (USER, (38, 14, 200, 302), ""),
+            (BUTTON, (64, 322, 84, 406), "Desktop"), (STATTEXT | DISABLED, (40, 322, 56, 414), ""),
+            (STATTEXT | DISABLED, (208, 14, 224, 302), "Save as:"),
+            (EDITTEXT, (233, 17, 249, 299), "")],
     # The Print Manager (src/mac68k/printing.inc): Page Setup and Print, with the IDs
     # printer drivers used. Page Setup: 1 OK, 2 Cancel, 4 US Letter, 5 A4, 7 Portrait,
     # 8 Landscape. Print: 1 Print, 2 Cancel, 5 All, 6 From, 7 first page, 9 last page.
@@ -195,7 +195,7 @@ ALERTS = [(FINDER_ID, 98, 400, FINDER_ID), (FINDER_ID + 1, 98, 400, FINDER_ID + 
 MOVABLE_DBOX = 5
 DBOX = 1
 DIALOGS = [(FINDER_ID, 128, 364, MOVABLE_DBOX, "New Folder", FINDER_ID + 3), (FINDER_ID + 1, 128, 364, MOVABLE_DBOX, "Find", FINDER_ID + 6), (FINDER_ID + 2, 178, 364, MOVABLE_DBOX, "Weather", FINDER_ID + 8), (FINDER_ID + 3, 122, 400, MOVABLE_DBOX, "Refresh Rate", FINDER_ID + 9),                  # id, height, width, proc, title, DITL
-           (-6042, 196, 344, DBOX, "", -6042), (-6043, 212, 344, DBOX, "", -6043),
+           (-6042, 262, 420, DBOX, "", -6042), (-6043, 268, 420, DBOX, "", -6043),
            (-8192, 160, 364, MOVABLE_DBOX, "Page Setup", -8192), (-8191, 160, 364, MOVABLE_DBOX, "Print", -8191)]                  # id, height, width, proc, title, DITL
 
 # The shell's windows: ID = 128 + kind (the kind is also the refCon).

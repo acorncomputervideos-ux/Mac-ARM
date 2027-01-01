@@ -15,7 +15,7 @@ HELP2 = ("SUM  AVERAGE  MIN  MAX  COUNT  MEDIAN  IF  AND  OR  NOT  ROUND  INT  A
 
 
 def resources(rf, r):
-    appres.standard(rf, r, NAME, CREATOR, "1.0",
+    appres.standard(rf, r, NAME, CREATOR, "1.1",
                     "A spreadsheet: numbers, words and formulas in rows and columns, with charts.",
                     [("File", ["New/N", "Open…/O", "Save/S", "Save As…", "-", "Save Values as CSV…", "-", "Quit/Q"]),
                      ("Edit", ["Undo/Z", "Redo/Y", "-", "Cut/X", "Copy/C", "Paste/V", "Clear", "-", "Select All/A", "-", "Fill Down/D",

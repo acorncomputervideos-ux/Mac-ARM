@@ -298,5 +298,6 @@ int main(void)
 {
     static struct app a = { .name = "Engaged Tone", .creator = FOUR_CC('N', 'f', 'E', 'T'), .w = DIAL_W, .h = DIAL_H, .period = 1, .background = true, .start = start, .button = button,
                             .tick = tick, .draw = draw, .press = press, .key = key, .menus = menus, .command = command, .close = closing, .release = release, .wheel = wheel };
+    app_period = true;
     return app_run(&a);
 }

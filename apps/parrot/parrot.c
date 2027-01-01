@@ -210,7 +210,7 @@ static void parrot(int cx, int cy)
 
 static void draw(void)
 {
-    cv_rect(0, 0, W, H, 0xdddde2);
+    cv_ground(0, 0, W, H, H);
     cv_box(12, 14, 196, 326, 10, 0x8a8a96, 0x8a8a96);
     cv_box(13, 15, 194, 324, 9, 0xbfe4f6, 0xf6efd8);
     cv_begin();                                         /* a sun, some leaves */
@@ -225,7 +225,7 @@ static void draw(void)
         cv_fill(0x7ac488, 0x3a8a58);
     }
     parrot(104, 160);
-    cv_rect(TX - 1, TY - 1, TW + 2, TH + 2, 0x55555c);
+    cv_rect(TX - 1, TY - 1, TW + 2, TH + 2, 0xc2c4d6);
     cv_font(kFontSans, 12, bold);
     cv_text(TX, 212, "Voice", 0x1c1c24);
     cv_text(TX + 190, 212, "Everywhere", 0x1c1c24);

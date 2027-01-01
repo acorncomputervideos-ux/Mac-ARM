@@ -169,7 +169,7 @@ static void draw(void)
             cv_centre(x + TW / 2, VH + 44, size_of[i] > 0 ? "?" : "", 0x9a9aa8);
         }
     }
-    cv_rect(0, H - BAR, W, BAR, 0xdddde2);
+    cv_rect(0, H - BAR, W, BAR, 0xeeeef5);
     cv_rect(0, H - BAR, W, 1, 0x55555c);
     cv_rect(0, H - BAR + 1, W, 1, 0xffffff);
     if (cur >= 0) {

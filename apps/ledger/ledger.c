@@ -538,7 +538,7 @@ static void draw(void)
         t[n] = ':';
         tl_name(t + n + 1, hi_c(), hi_r());
     }
-    cv_rect(6, ENTRY_Y, 82, 24, 0x8c8c98);
+    cv_rect(6, ENTRY_Y, 82, 24, 0xc2c4d6);
     cv_rect(7, ENTRY_Y + 1, 80, 22, 0xffffff);
     cv_centre(47, ENTRY_Y + 16, t, 0x24242e);
     cv_font(kFontSans, 12, 0);
@@ -597,7 +597,7 @@ static void draw(void)
         int x = col_x(c), w = MIN(width(c), GX + GW - x);
         if (c >= lo_c() && c <= hi_c())
             cv_box(x, HEAD_Y, w, HEAD_H, 0, 0xb8c8f0, 0x94aae0);
-        cv_rect(x + w - 1, HEAD_Y, 1, HEAD_H, 0x9c9caa);
+        cv_rect(x + w - 1, HEAD_Y, 1, HEAD_H, 0xc6c8da);
         t[0] = (char)('A' + c), t[1] = 0;
         cv_centre(x + w / 2, HEAD_Y + 14, t, 0x2a2a36);
     }
@@ -611,20 +611,20 @@ static void draw(void)
         cv_centre(SIDE / 2, y + 14, t, 0x2a2a36);
     }
     clip_to(0, 0, W, H);
-    cv_rect(SIDE - 1, HEAD_Y, 1, HEAD_H + GH, 0x8c8c98);
-    cv_rect(0, GY - 1, W, 1, 0x8c8c98);
+    cv_rect(SIDE - 1, HEAD_Y, 1, HEAD_H + GH, 0xc6c8da);
+    cv_rect(0, GY - 1, W, 1, 0xc6c8da);
     /* scroll bars */
     for (int down = 0; down < 2; down++) {
         int at, len, track, x = down ? GX + GW : GX, y = down ? GY : GY + GH;
         thumb(down, &at, &len, &track);
         cv_rect(x, y, down ? BAR : track, down ? track : BAR, 0xc6c6d0);
-        cv_box(x + (down ? 2 : at), y + (down ? at : 2), down ? BAR - 4 : len, down ? len : BAR - 4, 5, 0xa9b4e8, 0x7482cc);
+        cv_box(x + (down ? 2 : at), y + (down ? at : 2), down ? BAR - 4 : len, down ? len : BAR - 4, 5, 0xb4b0d8, 0x9a95c4);
     }
     cv_rect(0, GY + GH, SIDE, BAR, 0xe2e2ea);
     cv_rect(GX + GW, GY + GH, BAR, BAR, 0xe2e2ea);
     /* what the selection comes to */
     cv_box(0, H - FOOT, W, FOOT, 0, 0xececf2, 0xd2d2dc);
-    cv_rect(0, H - FOOT, W, 1, 0x9c9caa);
+    cv_rect(0, H - FOOT, W, 1, 0xc6c8da);
     int64_t sum = 0, count = 0, mean = 0;
     bool ok = true;
     for (int r = lo_r(); r <= hi_r(); r++)

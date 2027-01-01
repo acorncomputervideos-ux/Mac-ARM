@@ -515,7 +515,7 @@ static void draw(void)
         draw_page(p, bottom);
     cv_use(&app_canvas);
     cv_box(0, 0, W, TOP, 0, 0xf2f2f6, 0xd8d8e0);
-    cv_rect(0, TOP - 1, W, 1, 0x8c8c98);
+    cv_rect(0, TOP - 1, W, 1, 0xc6c8da);
     app_draw_buttons();
     cv_font(kFontSans, 12, 0);
     app_field_draw(&page_f, 72, 7, 44, 22, typing == 1);
@@ -529,14 +529,14 @@ static void draw(void)
     thumb(&at, &len);
     cv_rect(W - BAR, TOP, BAR, view_h(), 0xc6c6d0);
     if (top_of[pd_npages] > view_h())
-        cv_box(W - BAR + 2, TOP + at, BAR - 4, len, 5, 0xa9b4e8, 0x7482cc);
+        cv_box(W - BAR + 2, TOP + at, BAR - 4, len, 5, 0xb4b0d8, 0x9a95c4);
     side(&at, &len);
     if (len) {
         cv_rect(0, bottom - 11, view_w(), 11, 0xc6c6d0);
-        cv_box(at, bottom - 10, len, 9, 4, 0xa9b4e8, 0x7482cc);
+        cv_box(at, bottom - 10, len, 9, 4, 0xb4b0d8, 0x9a95c4);
     }
     cv_box(0, bottom, W, FOOT, 0, 0xececf2, 0xd2d2dc);
-    cv_rect(0, bottom, W, 1, 0x9c9caa);
+    cv_rect(0, bottom, W, 1, 0xc6c8da);
     cv_font(kFontSans, 10, 0);
     if (pd_npages) {
         int p = page_now();

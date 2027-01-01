@@ -11,7 +11,7 @@ NAME = "Unpacker"
 
 
 def resources(rf, r):
-    appres.standard(rf, r, NAME, CREATOR, "1.0",
+    appres.standard(rf, r, NAME, CREATOR, "1.1",
                     "Unpacks .zip archives beside themselves. Double-click an archive in the Finder, or choose Open.",
                     [("File", ["Open…/O", "Close/W", "-", "Quit/Q"]),
                      ("Edit", ["(Undo/Z", "-", "(Cut/X", "(Copy/C", "(Paste/V"])],

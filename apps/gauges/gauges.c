@@ -123,7 +123,7 @@ static void draw(void)
 {
     char s[96], a[24], b[24];
     static int32_t h[NHIST];
-    cv_rect(0, 0, W, H, 0xdddde2);
+    cv_ground(0, 0, W, H, H);
     int sum = 0;
     for (int i = 0; i < now.cores && i < 4; i++)
         sum += now.load[i];
@@ -159,7 +159,7 @@ static void draw(void)
     panel(20 + PANELW, 144, PANELW, 124, "Temperature", s, now.celsius >= 800 ? 0xff6a5a : 0xffb060);
     graph(heat, 30 + PANELW, 176, PANELW - 20, 80, 900, 0xff8a4a, true);        /* up to 90 degrees; the Pi slows down at 80 */
     /* what is running */
-    cv_rect(12, LIST_Y, W - 24, ROW_H * (ROWS + 1) + 2, 0x55555c);
+    cv_rect(12, LIST_Y, W - 24, ROW_H * (ROWS + 1) + 2, 0xc2c4d6);
     cv_rect(13, LIST_Y + 1, W - 26, ROW_H, 0xc8c8d0);
     cv_rect(13, LIST_Y + 1 + ROW_H, W - 26, ROW_H * ROWS, 0xffffff);
     cv_font(kFontSans, 12, bold);
@@ -178,11 +178,11 @@ static void draw(void)
         can = can || (on && r->t.application), stuck = stuck || (on && dead);
         if (dead && !on)
             ink = 0xc02020;
-        cv_rect(13, y, W - 26, ROW_H, on ? 0x4a52b8 : (top + i) % 2 ? 0xf0f0f6 : 0xffffff);
+        cv_rect(13, y, W - 26, ROW_H, on ? 0x6854dc : (top + i) % 2 ? 0xf0f0f6 : 0xffffff);
         cv_text(22, y + 14, r->t.name, ink);
         if (dead)
             cv_text(200, y + 14, "not responding", ink);
-        cv_rect(300, y + 6, 50, 7, on ? 0x363c90 : 0xdcdce6);
+        cv_rect(300, y + 6, 50, 7, on ? 0x4a38b0 : 0xdcdce6);
         cv_rect(300, y + 6, MIN(r->share, 1000) * 50 / 1000, 7, 0x3cb06a);
         ksnprintf(s, sizeof s, "%d.%d%%", r->share / 10, r->share % 10);
         cv_text(360, y + 14, s, ink);

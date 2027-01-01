@@ -208,14 +208,14 @@ static void draw_list(void)
     cv_text(20, 32, "Installed applications", 0x1c1c24);
     cv_font(kFontSans, 12, 0);
     cv_text(20, 51, nhad ? "Those that came from packages. The others are part of Ninefold." : "To add an application, open its package here or in the Finder.", 0x55555f);
-    cv_rect(19, TOP - 1, W - 38, ROWS * ROW + 2, 0x70707a);
+    cv_rect(19, TOP - 1, W - 38, ROWS * ROW + 2, 0xc2c4d6);
     cv_rect(20, TOP, W - 40, ROWS * ROW, 0xffffff);
     if (!nhad)
         cv_centre(W / 2, TOP + ROWS * ROW / 2 + 4, "Nothing has been installed from a package yet.", 0x80808a);
     for (int i = top; i < nhad && i < top + ROWS; i++) {
         int y = TOP + (i - top) * ROW;
         bool on = i == picked;
-        cv_rect(20, y, W - 40, ROW, on ? 0x33449c : i % 2 ? 0xf2f4fa : 0xffffff);
+        cv_rect(20, y, W - 40, ROW, on ? 0x6854dc : i % 2 ? 0xf2f4fa : 0xffffff);
         cv_font(kFontSans, 12, bold);
         clipped(32, y + 15, 300, had[i].name, on ? 0xffffff : 0x1c1c24);
         cv_font(kFontSans, 10, 0);
@@ -238,7 +238,7 @@ static void draw_list(void)
 static void draw(void)
 {
     char s[200], kb[20];
-    cv_rect(0, 0, W, H, 0xdddde2);
+    cv_ground(0, 0, W, H, H);
     if (view == LIST) {
         draw_list();
         app_draw_buttons();
@@ -256,11 +256,11 @@ static void draw(void)
         ksnprintf(s, sizeof s, was[0] ? strcmp(was, pk.version) ? "Takes the place of version %s. %s." : "Version %s is installed already. %s." : there ? "%sTakes the place of the one on the disk. %s." : "%s%s on the disk.", was, kb);
         clipped(122, 80, W - 142, s, 0x44444e);
     }
-    cv_rect(19, 103, W - 38, 174, 0x70707a);
+    cv_rect(19, 103, W - 38, 174, 0xc2c4d6);
     cv_rect(20, 104, W - 40, 172, 0xffffff);
     if (view == ASK) {
         cv_font(kFontSans, 12, bold);
-        cv_text(34, 126, "What's new", 0x33449c);
+        cv_text(34, 126, "What's new", 0x6854dc);
         cv_font(kFontSans, 12, 0);
         wrapped(34, 146, W - 68, 6, pk.notes[0] ? pk.notes : "It doesn't say.", 0x1c1c24);
         cv_font(kFontSans, 10, 0);

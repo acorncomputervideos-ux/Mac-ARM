@@ -13,7 +13,7 @@ NAME = "Corner Shop"
 
 
 def resources(rf, r):
-    appres.standard(rf, r, NAME, CREATOR, "1.3",
+    appres.standard(rf, r, NAME, CREATOR, "1.4",
                     "Games, applications and new versions of them, fetched from Ninefold's own shelf on the Internet.",
                     [("Shop", ["Look Again/R", "Show Updates/U", "-", "Close/W", "-", "Quit/Q"]),
                      ("Edit", ["(Undo/Z", "-", "(Cut/X", "(Copy/C", "(Paste/V"])],

@@ -11,7 +11,7 @@ NAME = "Oompah"
 
 
 def resources(rf, r):
-    appres.standard(rf, r, NAME, CREATOR, "1.0",
+    appres.standard(rf, r, NAME, CREATOR, "1.1",
                     "Makes tunes: notes on a grid, four players, a drummer, and a song put together from parts, for Jukebox to play.",
                     [("File", ["New/N", "Open…/O", "Save/S", "Save As…", "-", "Send to Jukebox/J", "Save as Sound…", "-", "Quit/Q"]),
                      ("Edit", ["Undo/Z", "Redo/Y", "-", "Cut Part/X", "Copy Part/C", "Paste Part/V", "Clear Part", "-", "Add Part to Song/A",

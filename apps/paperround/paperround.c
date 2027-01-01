@@ -1208,15 +1208,15 @@ static void draw_top(void)
     char t[80];
     int y, m, d, wd;
     bar(0, 0, W, TB);
-    cv_rect(0, TB - 1, W, 1, 0x8a8c9e);
+    cv_rect(0, TB - 1, W, 1, 0xc6c8da);
     for (int i = 0; i < T_ALL; i++)
         draw_tool(i);
     cv_font(2, 24, 1);
-    cv_centre(W / 2 + 40, 26, "Paper Round", 0x2a2e48);
+    cv_centre(W / 2 + 40, 24, "Paper Round", 0x2a2e48);
     civil(MAX(now_utc() + set.off, 0), &y, &m, &d, &wd);
     ksnprintf(t, sizeof t, "%s %d %s %d", weekdays[wd], d, months[m - 1], y);
     cv_font(kFontSans, 10, 0);
-    cv_centre(W / 2 + 40, 39, t, 0x6a6e88);
+    cv_centre(W / 2 + 40, 40, t, 0x6a6e88);
     cv_font(kFontSans, 12, 0);
     app_field_draw(&find_field, W - 198, 12, 184, 22, focus == F_FIND);
     if (!find[0] && focus != F_FIND)
@@ -1267,7 +1267,7 @@ static void draw_side(void)
     static const char *const names[] = { "Front Page", "Everything", "Unread", "Saved" };
     build_side();
     cv_rect(0, TB, SIDE, BODY, 0xe4e7f1);
-    cv_rect(SIDE, TB, 1, BODY, 0x9a9cb0);
+    cv_rect(SIDE, TB, 1, BODY, 0xc6c8da);
     bool more = nside > SSEEN;
     int right = SIDE - (more ? SB : 0);
     for (int i = side_top; i < nside && i < side_top + SSEEN; i++) {
@@ -1278,12 +1278,12 @@ static void draw_side(void)
         }
         bool chosen = s == source;
         if (chosen)
-            cv_box(5, y, right - 10, SROW, 5, 0x7f92e0, 0x5268c4);
+            cv_box(5, y, right - 10, SROW, 5, 0x8a78ec, 0x5f4bd2);
         uint32_t c = chosen ? 0xffffff : BLACK;
         if (side[i].kind == 0) {
             uint32_t k = chosen ? 0xffffff : 0x50588a;
             if (s == S_FRONT) {
-                cv_rect(12, cy - 7, 13, 14, k), cv_rect(13, cy - 6, 11, 12, chosen ? 0x6a7cd0 : 0xffffff), cv_rect(15, cy - 4, 7, 2, k), cv_rect(15, cy, 3, 4, k);
+                cv_rect(12, cy - 7, 13, 14, k), cv_rect(13, cy - 6, 11, 12, chosen ? 0x6854dc : 0xffffff), cv_rect(15, cy - 4, 7, 2, k), cv_rect(15, cy, 3, 4, k);
                 cv_rect(19, cy, 3, 1, k), cv_rect(19, cy + 3, 3, 1, k);
             } else if (s == S_ALL) {
                 for (int q = 0; q < 3; q++)
@@ -1330,7 +1330,7 @@ static void draw_side(void)
 static void draw_list(void)
 {
     cv_rect(LX, TB, LW, BODY, 0xffffff);
-    cv_rect(LX + LW, TB, 1, BODY, 0x9a9cb0);
+    cv_rect(LX + LW, TB, 1, BODY, 0xc6c8da);
     if (!nlist) {
         cv_font(kFontSans, 12, 0);
         cv_centre(LX + LW / 2, TB + 120, find[0] ? "Nothing has those words in it." : !npapers ? "No papers yet: press the green cross." : source == S_SAVED ? "Press the star to keep a story here."
@@ -1346,7 +1346,7 @@ static void draw_list(void)
         bool chosen = i == here, unread = !(r->flags & PR_READ);
         if (chosen)
             for (int k = 0; k < ROW; k++)
-                cv_rect(LX, y + k, LW - SB, 1, cv_mix(0x7f92e0, 0x5268c4, k * 256 / ROW));
+                cv_rect(LX, y + k, LW - SB, 1, cv_mix(0x8a78ec, 0x5f4bd2, k * 256 / ROW));
         if (unread)
             cv_disc(LX + 12, y + 15, 4, chosen ? 0xffffff : 0x4a90f0, chosen ? 0xffffff : 0x2f5fd0);
         cv_font(kFontSans, 12, unread);
@@ -1825,7 +1825,7 @@ static void draw(void)
         draw_reader();
     }
     bar(0, H - FOOT, W, FOOT);
-    cv_rect(0, H - FOOT, W, 1, 0x9a9cac);
+    cv_rect(0, H - FOOT, W, 1, 0xc6c8da);
     cv_font(kFontSans, 11, 0);
     char t[300];
     int n = busy();

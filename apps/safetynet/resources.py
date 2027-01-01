@@ -11,7 +11,7 @@ NAME = "Safety Net"
 
 
 def resources(rf, r):
-    appres.standard(rf, r, NAME, CREATOR, "1.0",
+    appres.standard(rf, r, NAME, CREATOR, "1.1",
                     "Keeps a copy of your files on a USB stick, and what they were like before.",
                     [("File", ["Back Up Now/B", "Stop/.", "-", "Close/W", "-", "Quit/Q"]),
                      ("Edit", ["(Undo/Z", "-", "(Cut/X", "(Copy/C", "(Paste/V"]),

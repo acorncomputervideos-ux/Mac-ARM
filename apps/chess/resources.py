@@ -44,7 +44,7 @@ def no(t):
 
 
 def resources(rf, r):
-    appres.standard(rf, r, NAME, CREATOR, "1.1",
+    appres.standard(rf, r, NAME, CREATOR, "1.2",
                     "Play the computer at six strengths, or a friend. Click or drag a man to move it; press H for a hint. "
                     "A click while it thinks hurries it.",
                     [("Game", ["New Game/N", "Open…/O", "Save As…/S", "-", "Hint/H", "Turn Board/T", "-", "First Move", "Back a Move/[",

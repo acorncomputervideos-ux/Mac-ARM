@@ -29,7 +29,7 @@ def resources(rf, r):
     rf.add(b"DITL", 128, r.ditl_res([
         (r.BUTTON, (110, 300, 130, 380), "OK"),
         (r.STATTEXT | r.DISABLED, (10, 74, 100, 384),
-         "Jukebox 1.0, a native Ninefold application: your MP3 and WAV music, playlists, "
+         "Jukebox 1.1, a native Ninefold application: your MP3 and WAV music, playlists, "
          "internet radio and visuals that move with the sound. Original code, in apps/jukebox."),
         (r.ICON | r.DISABLED, (10, 20, 42, 52), 128),
     ]))
@@ -49,7 +49,7 @@ def resources(rf, r):
     rf.add(b"DLOG", 130, r.dlog_res(114, 420, 1, "", 130, visible=False))
     # SIZE -1: isHighLevelEventAware; 8 MB (the library, sound and the visuals' pictures), 6 MB at least
     rf.add(b"SIZE", -1, struct.pack(">HII", 0x0040, 8 * 1024 * 1024, 6 * 1024 * 1024))
-    rf.add(b"vers", 1, bytes([1, 0x00, 0x80, 0, 0, 0]) + r.pstr("1.0") + r.pstr("1.0, a native Ninefold application"))
+    rf.add(b"vers", 1, bytes([1, 0x10, 0x80, 0, 0, 0]) + r.pstr("1.1") + r.pstr("1.1, a native Ninefold application"))
     # the bundle: the application (local ID 0), MP3 files (1) and its library (2)
     rf.add(b"BNDL", 128, struct.pack(">4shh", CREATOR, 0, 1) +
            struct.pack(">4shhhhhhh", b"ICN#", 2, 0, 128, 1, 129, 2, 129) +

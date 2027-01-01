@@ -11,7 +11,7 @@ NAME = "Paintbox"
 
 
 def resources(rf, r):
-    appres.standard(rf, r, NAME, CREATOR, "1.0",
+    appres.standard(rf, r, NAME, CREATOR, "1.1",
                     "Brushes, a spray can, fills, patterns, shapes, stamps, words and effects. Paintings are PNG files.",
                     [("File", ["New/N", "Open…/O", "Save/S", "Save As…", "-", "Use as Desktop Picture", "-", "Quit/Q"]),
                      ("Edit", ["Undo/Z", "Redo/Y", "-", "Cut/X", "Copy/C", "Paste/V", "Clear", "-", "Select All/A", "Let Go/D",

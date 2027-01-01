@@ -264,15 +264,7 @@ static void fmt_mem(char *out, int cap, uint64_t bytes)
 }
 
 /* A 16x16 icon at x, y over white: 0xTTRRGGBB pixels (icon_half's) */
-static void about_icon16(int x, int y, const uint32_t *px)
-{
-    uint32_t row[16];
-    for (int j = 0; j < 16; j++) {
-        for (int i = 0; i < 16; i++)
-            row[i] = icon_over(px[j * 16 + i], C_WHITE);
-        ui_blit(x, y + j, 16, 1, row, 16);
-    }
-}
+static void about_icon16(int x, int y, const uint32_t *px) { ui_blit_keyed(x, y, 16, 16, px, 16); }
 
 /* A disk's size, as its maker counts: thousands of thousands. */
 static void size_text(char *out, int cap, uint64_t bytes)

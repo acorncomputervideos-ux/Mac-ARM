@@ -245,7 +245,7 @@ static void net(int x, int y, bool busy)
 }
 static void well(int x, int y, int w, int h)
 {
-    cv_rect(x - 1, y - 1, w + 2, h + 2, 0x70707a);
+    cv_rect(x - 1, y - 1, w + 2, h + 2, 0xc2c4d6);
     cv_rect(x, y, w, h, 0xffffff);
 }
 static void slider(int x, int y, int h, int first, int shown, int all)
@@ -268,7 +268,7 @@ static void draw_choose(void)
     well(20, TOP, W - 40, h);
     if (!ndisks) {
         cv_font(kFontSans, 14, bold);
-        cv_centre(W / 2, TOP + h / 2 - 16, "Plug in a USB stick", 0x33449c);
+        cv_centre(W / 2, TOP + h / 2 - 16, "Plug in a USB stick", 0x6854dc);
         cv_font(kFontSans, 12, 0);
         cv_centre(W / 2, TOP + h / 2 + 8, "Bigger than your card is best. It must be of the kind called FAT32;", 0x6a6a74);
         cv_centre(W / 2, TOP + h / 2 + 25, "if it doesn't show up here, format it as that on another computer.", 0x6a6a74);
@@ -276,7 +276,7 @@ static void draw_choose(void)
     for (int i = 0; i < ndisks; i++) {
         int y = TOP + i * 44;
         bool on = i == disk_pick;
-        cv_rect(20, y, W - 40, 44, on ? 0x33449c : 0xffffff);
+        cv_rect(20, y, W - 40, 44, on ? 0x6854dc : 0xffffff);
         cv_box(34, y + 10, 36, 24, 4, 0x5a6478, 0x343c4c);
         cv_box(35, y + 11, 34, 22, 3, 0xd8e0ee, 0x98a4ba);
         cv_box(70, y + 15, 12, 14, 1, 0xf4f4f8, 0xa8a8b4);
@@ -344,7 +344,7 @@ static void draw_show(void)
         int y = TOP + (i - dtop) * DROW;
         bool on = i == dpick;
         if (on)
-            cv_rect(20, y, LEFT - 20, DROW, 0x33449c);
+            cv_rect(20, y, LEFT - 20, DROW, 0x6854dc);
         cv_disc(34, y + 12, 5, on ? 0xffffff : i ? 0x8ea0d8 : 0x7ad070, on ? 0xc8d4ff : i ? 0x5a6cb8 : 0x2f9440);
         if (i + 1 < ndays)
             cv_rect(33, y + 20, 2, DROW - 15, on ? 0xa0acec : 0xc4cce8);
@@ -370,14 +370,14 @@ static void draw_show(void)
         cv_font(kFontSans, 12, 0);
         date(day[dpick].when, a, sizeof a), hour(day[dpick].when, b, sizeof b);
         ksnprintf(s, sizeof s, "as it was: %s, %s", a, b);
-        cv_text(W - 20 - cv_width(s), TOP - 12, s, 0x33449c);
+        cv_text(W - 20 - cv_width(s), TOP - 12, s, 0x6854dc);
     }
     well(LEFT + 12, TOP, W - LEFT - 32, h);
     int x = LEFT + 12, w = W - LEFT - 32;
     for (int i = top; i < nitems && i < top + ROWS + 1; i++) {
         int y = TOP + (i - top) * ROW;
         bool on = i == pick;
-        cv_rect(x, y, w, ROW, on ? 0x33449c : i % 2 ? 0xf2f4fa : 0xffffff);
+        cv_rect(x, y, w, ROW, on ? 0x6854dc : i % 2 ? 0xf2f4fa : 0xffffff);
         if (item[i].folder)
             small_folder(x + 8, y + 3);
         else
@@ -394,8 +394,8 @@ static void draw_show(void)
             clip(x + w - 100, y + 14, 90, a, on ? 0xd0d8ff : 0x6a6a74);
         }
     }
-    cv_rect(x - 1, TOP + h, w + 2, 1, 0x70707a);
-    cv_rect(x - 1, TOP + h + 1, w + 2, ROW, 0xdddde2);
+    cv_rect(x - 1, TOP + h, w + 2, 1, 0xc2c4d6);
+    cv_ground(x - 1, TOP + h + 1, w + 2, ROW, H);
     slider(x + w - 7, TOP, h, top, ROWS + 1, nitems);
     if (!nitems) {
         cv_font(kFontSans, 12, 0);
@@ -408,7 +408,7 @@ static void draw_show(void)
 
 static void draw(void)
 {
-    cv_rect(0, 0, W, H, 0xdddde2);
+    cv_ground(0, 0, W, H, H);
     net(26, 18, st.state != kSafetyIdle);
     if (view == CHOOSE)
         draw_choose();

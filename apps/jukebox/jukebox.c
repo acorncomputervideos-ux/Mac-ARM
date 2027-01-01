@@ -2220,7 +2220,7 @@ static void side_icon(int s, int x, int y, bool white)
     case SRC_ALBUMS:                            /* a disc */
         r = rect(y + 1, x, y + 15, x + 14);
         PaintOval(&r);
-        set_rgb(white ? 0x3d6fd9 : 0xe4e8f0);
+        set_rgb(white ? 0x6854dc : 0xe4e8f0);
         r = rect(y + 6, x + 5, y + 10, x + 9);
         PaintOval(&r);
         break;
@@ -2284,12 +2284,12 @@ static void draw_side(void)
         if (on || drop) {
             Rect h = rect(side[i].y, 1, side[i].y + 20, SIDE_W - 1);
             if (drop) {
-                set_rgb(0x3d6fd9);
+                set_rgb(0x6854dc);
                 PenSize(2, 2);
                 FrameRoundRect(&h, 8, 8);
                 PenSize(1, 1);
             } else {
-                gradient(&h, 0x6a90e8, 0x3d6fd9);
+                gradient(&h, 0x8a78ec, 0x6854dc);
             }
         }
         side_icon(side[i].src, 16, side[i].y + 2, on && !drop);
@@ -2439,7 +2439,7 @@ static void draw_list(void)
         Rect row = rect(y, L.left, y + ROW_H > L.bottom ? L.bottom : y + ROW_H, L.right - SB_W);
         bool on = r == sel && r < nrows;
         if (on)
-            gradient(&row, 0x5a86e4, 0x3d6fd9);
+            gradient(&row, 0x8272e8, 0x6854dc);
         else
             fill_rgb(&row, i & 1 ? 0xf1f4fa : 0xffffff);
         if (r >= nrows)
@@ -2457,7 +2457,7 @@ static void draw_list(void)
             if (c == 0) {
                 x += 14;
                 if (playing) {                  /* a speaker by what is playing */
-                    set_rgb(on ? 0xffffff : 0x3d6fd9);
+                    set_rgb(on ? 0xffffff : 0x6854dc);
                     Rect sp = rect(y + 7, cols[0].x + 6, y + 11, cols[0].x + 8);
                     PaintRect(&sp);
                     triangle(cols[0].x + 6, y + 9, 7);

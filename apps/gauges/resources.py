@@ -11,7 +11,7 @@ NAME = "Gauges"
 
 
 def resources(rf, r):
-    appres.standard(rf, r, NAME, CREATOR, "1.0",
+    appres.standard(rf, r, NAME, CREATOR, "1.1",
                     "Shows how busy the processor, memory and network are, how warm the computer is, and what is running.",
                     [("File", ["Close/W", "-", "Quit/Q"]),
                      ("Edit", ["(Undo/Z", "-", "(Cut/X", "(Copy/C", "(Paste/V"]),

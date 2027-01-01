@@ -48,7 +48,7 @@ struct fetch {
 /* Who is asking: its own name, and that it reads today's HTML. ("Mozilla/4.0",
  * as it said before, had sites send pages meant for browsers of 1998.) */
 #ifndef BROWSER_AGENT
-#define BROWSER_AGENT "Mozilla/5.0 (Ninefold; ARM64) NinefoldWebBrowser/3.0"
+#define BROWSER_AGENT "Mozilla/5.0 (Ninefold; ARM64) NinefoldWebBrowser/3.2"
 #endif
 
 static void fetch_hang_up(struct fetch *f)

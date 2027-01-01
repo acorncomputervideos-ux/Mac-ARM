@@ -9,7 +9,7 @@ static volatile uint32_t turns;
 
 static void draw(void)
 {
-    cv_rect(0, 0, W, H, 0xdddde2);
+    cv_ground(0, 0, W, H, H);
     cv_font(kFontSans, 12, 0);
     cv_text(20, 30, "Each button makes this program stop answering for ever.", 0x22222a);
     cv_text(20, 50, "Everything else should go on; Command-Option-Escape", 0x22222a);

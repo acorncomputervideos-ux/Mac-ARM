@@ -77,7 +77,7 @@ small, .none { color: #5c627c; font-size: 12px }
 <table width="100%" cellpadding=8 cellspacing=6><tr>
 <td class=tip bgcolor="#fff8dc"><table width="100%" cellpadding=0><tr><td width=32><img src="about:picture/bulb" width=24 height=24 alt="">
 <td>%TIP%<td width=70 align=right><a href="about:tips">All tips</a></table></table>
-<p align=center><small>Web Browser 3.0, original code and pictures. The sites above belong to their owners.</small></p>
+<p align=center><small>Web Browser 3.2, original code and pictures. The sites above belong to their owners.</small></p>
 </div></body></html>
 """
 
@@ -111,7 +111,7 @@ def resources(rf, r):
     rf.add(b"DITL", 128, r.ditl_res([
         (r.BUTTON, (110, 300, 130, 380), "OK"),
         (r.STATTEXT | r.DISABLED, (10, 74, 100, 384),
-         "Web Browser 3.0, a native Ninefold application. It shows web "
+         "Web Browser 3.2, a native Ninefold application. It shows web "
          "pages with their pictures and style sheets over http and https, "
          "without scripts. Original code, in apps/browser."),
         (r.ICON | r.DISABLED, (10, 20, 42, 52), 128),
@@ -152,7 +152,7 @@ def resources(rf, r):
     # the window's picture and the picture files on their way
     rf.add(b"SIZE", -1, struct.pack(">HII", 0x0040, 12 * 1024 * 1024, 5 * 1024 * 1024))
     rf.add(b"vers", 1, bytes([3, 0x20, 0x80, 0, 0, 0]) + r.pstr("3.2") +
-           r.pstr("3.1, a native Ninefold application"))
+           r.pstr("3.2, a native Ninefold application"))
     rf.add(b"BNDL", 128, struct.pack(">4shh", CREATOR, 0, 1) +
            struct.pack(">4shhh", b"ICN#", 0, 0, 128) +
            struct.pack(">4shhh", b"FREF", 0, 0, 128))

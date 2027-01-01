@@ -11,7 +11,7 @@ NAME = "Daybook"
 
 
 def resources(rf, r):
-    appres.standard(rf, r, NAME, CREATOR, "1.0",
+    appres.standard(rf, r, NAME, CREATOR, "1.1",
                     "A calendar. Double-click a day to add something to it; its reminder comes up whatever program is in front.",
                     [("File", ["New Event/N", "Delete Event", "-", "Close/W", "-", "Quit/Q"]),
                      ("Edit", ["(Undo/Z", "-", "(Cut/X", "(Copy/C", "(Paste/V"]),

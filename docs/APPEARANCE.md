@@ -168,3 +168,11 @@ Finder windows have the disks and the usual folders down the side.
   from `tools/icons.py` and `art/icons/base`, found by the sum of the 32-pixel
   icon they stand for (`src/ui/bigicon.c`). A program's icon the pack doesn't
   know stands on a plain tile; a document's is made larger.
+- **Programs** share their buttons, boxes and ticks (`apps/common/app.h`:
+  `app_pill`, `app_field_draw`), so they match in every one; what is chosen is
+  indigo (0x8a78ec to 0x5f4bd2). A program that should look its age says
+  `app_period = true` first: Engaged Tone does.
+- **Open and Save** (`src/toolbox/stdfile.c`) show a small folder, disk,
+  program or document by each name in the smooth themes; the older themes keep
+  the old black and white ones.
+- The Control Strip's pictures for these two come from `tools/stripart.py`.

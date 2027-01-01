@@ -165,7 +165,7 @@ static void ch_key(int what, int cx, int cy, int r, const struct chrome *c, bool
     int by = down ? 5 : 0;
     ch_button(cx, cy, r, down, lit);
     ch_sign(what, cx, cy, c->playing, 0xffffff, 0xffffff, 8 + by, 170);
-    ch_sign(what, cx, cy, c->playing, down || lit ? 0x2d56a8 : 0x4a4f5c, down || lit ? 0x17336e : 0x1d2028, by, 256);
+    ch_sign(what, cx, cy, c->playing, down || lit ? 0x5a46cc : 0x4a4f5c, down || lit ? 0x3a2a98 : 0x1d2028, by, 256);
 }
 
 /* The whole bar, into px (0x00RRGGBB, stride pixels a row). */
@@ -202,7 +202,7 @@ static void chrome_draw(uint32_t *px, int stride, const struct chrome *c)
     ch_rrect(l * 8, 32 * 8, r * 8, 38 * 8, 24, 0x7d818d, 0xa9adb8, 256);
     ch_rrect(l * 8 + 7, 32 * 8 + 8, r * 8 - 7, 38 * 8 - 6, 17, 0xa4a8b4, 0xc9ccd5, 256);
     if (c->volume > 6)
-        ch_rrect(l * 8 + 7, 32 * 8 + 8, kx, 38 * 8 - 6, 17, 0x3f6fce, 0x86b0f2, 256);
+        ch_rrect(l * 8 + 7, 32 * 8 + 8, kx, 38 * 8 - 6, 17, 0x5f4bd2, 0xa79af2, 256);
     ch_circle(kx, 35 * 8 + 12, 62, 0x60646f, 0x60646f, 70);
     ch_circle(kx, 35 * 8, 60, 0x868a96, 0x595d69, 256);
     ch_circle(kx, 35 * 8, 52, 0xffffff, c->down == CH_VOL ? 0x9fc0f4 : 0xbfc3ce, 256);
@@ -221,8 +221,8 @@ static void chrome_draw(uint32_t *px, int stride, const struct chrome *c)
     /* the search field */
     int sx0 = (c->w - 222) * 8, sx1 = (c->w - 58) * 8;
     if (c->focus) {
-        ch_rrect(sx0 - 22, 25 * 8 - 22, sx1 + 22, 45 * 8 + 22, 102, 0x6f9bea, 0x6f9bea, 90);
-        ch_rrect(sx0 - 12, 25 * 8 - 12, sx1 + 12, 45 * 8 + 12, 92, 0x5b8ae4, 0x5b8ae4, 190);
+        ch_rrect(sx0 - 22, 25 * 8 - 22, sx1 + 22, 45 * 8 + 22, 102, 0xa294f0, 0xa294f0, 90);
+        ch_rrect(sx0 - 12, 25 * 8 - 12, sx1 + 12, 45 * 8 + 12, 92, 0x8a78ec, 0x8a78ec, 190);
     } else {
         ch_rrect(sx0, 25 * 8 + 9, sx1, 45 * 8 + 9, 80, 0xffffff, 0xffffff, 190);
     }
@@ -251,8 +251,8 @@ static void chrome_foot(uint32_t *px, int stride, int w, bool shuffle, bool repe
         bool on = i == 1 ? shuffle : i == 2 && repeat;
         int x0 = at[i][0] * 8, x1 = at[i][1] * 8, y0 = 4 * 8, y1 = 22 * 8;
         ch_rrect(x0, y0 + 9, x1, y1 + 9, 72, 0xffffff, 0xffffff, 170);
-        ch_rrect(x0, y0, x1, y1, 72, on ? 0x2c4f98 : 0x8d919d, on ? 0x24437f : 0x6a6e7a, 256);
-        ch_rrect(x0 + 8, y0 + 8, x1 - 8, y1 - 8, 64, on ? 0x4a78d2 : 0xffffff, on ? 0x86aef0 : 0xd6d9e1, 256);
+        ch_rrect(x0, y0, x1, y1, 72, on ? 0x4a36b4 : 0xbcbed2, on ? 0x3e2ca0 : 0xaeb0c8, 256);
+        ch_rrect(x0 + 8, y0 + 8, x1 - 8, y1 - 8, 64, on ? 0x6854dc : 0xffffff, on ? 0x9484ee : 0xeeeef6, 256);
         if (!on)
             ch_rrect(x0 + 10, y0 + 9, x1 - 10, y0 + 64, 52, 0xffffff, 0xf4f5f8, 200);
     }

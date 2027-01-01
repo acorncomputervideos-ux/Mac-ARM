@@ -318,7 +318,7 @@ static void scroll_mark(int y, int h, int first, int shown, int all)    /* how f
 }
 static void draw_list(void)
 {
-    cv_rect(12, LIST_Y - 1, W - 24, ROW * ROWS + 2, 0x6a6a74);
+    cv_rect(12, LIST_Y - 1, W - 24, ROW * ROWS + 2, 0xc2c4d6);
     cv_rect(13, LIST_Y, W - 26, ROW * ROWS, 0xffffff);
     if (!count()) {
         cv_font(kFontSans, 14, bold);
@@ -566,7 +566,7 @@ static void draw_link(void)
 static void draw(void)
 {
     char s[240];
-    cv_rect(0, 0, W, H, 0xdedee6);
+    cv_ground(0, 0, W, H, H);
     cv_rect(0, 0, W, 1, 0xffffff);
     struct torrent *t = cur >= 0 && tts[cur].state ? &tts[cur] : NULL;
     bool still = t && (t->state == T_PAUSED || t->state == T_ERROR);
@@ -580,7 +580,7 @@ static void draw(void)
     ksnprintf(s, sizeof s, "In %s     Out %s", speed(rd), speed(ru));
     right(W - 16, 30, s, 0x30305c);
     draw_list();
-    cv_rect(12, BOX_Y, W - 24, BOX_H, 0x6a6a74);
+    cv_rect(12, BOX_Y, W - 24, BOX_H, 0xc2c4d6);
     cv_rect(13, BOX_Y + 1, W - 26, BOX_H - 2, 0xffffff);
     top_line = (int)lim(top_line, 0, MAX(lines() - SHOWN, 0));
     if (t && tab == TAB_ABOUT)
@@ -614,9 +614,7 @@ static void draw(void)
         cv_font(kFontSans, 12, 0);
         for (int i = 0; i < 2; i++) {
             bool down = app_down == app_nbuttons - 2 + i;
-            cv_box(keep[i].x, keep[i].y, keep[i].w, keep[i].h, 5, 0x3a3a44, 0x24242c);
-            cv_box(keep[i].x + 1, keep[i].y + 1, keep[i].w - 2, keep[i].h - 2, 4, down ? 0x9a9aa6 : 0xffffff, down ? 0xa6a6b0 : 0xc4c4ce);
-            cv_centre(keep[i].x + keep[i].w / 2, keep[i].y + keep[i].h / 2 + 4, keep[i].label, INK);
+            app_pill(keep[i].x, keep[i].y, keep[i].w, keep[i].h, keep[i].label, down, false);
         }
     } else {
         app_draw_buttons();

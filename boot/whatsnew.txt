@@ -3,6 +3,7 @@ Find Anything: press Command-Space and type a few letters. Programs, files, song
 Over the Fence: the other Ninefolds on your network are houses in a street. Say hello, talk, hand files over, and play tennis, Square Go, the racing or chess with each other, each on your own computer
 The Games Room: all your games on one big shelf, made for the sofa and a controller, with trophies and best scores. The controller's Home button goes there from anywhere
 Rescue: if Ninefold won't start properly it offers to help: back to the version before, or to any day that Safety Net kept. Tapping Shift as it starts asks for it
+Open and Save have more room, and a picture beside each name. New pictures on the Control Strip. Every program has had a tidy: the same buttons, the same boxes, the same indigo
 Edwin has found a fence to sit on
 From 1.9: Ninefold has a proper welcome now, with music: your name, your picture, a password if you want one, how it should look, and then Edwin shows you round. To see his tour again: Help > Edwin Shows You Round
 And a login screen, if you choose a password. Special > Lock Screen and Log Out are new. Settings > Login changes all of it

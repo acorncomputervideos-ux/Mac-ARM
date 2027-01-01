@@ -17,6 +17,7 @@
 #include "toolbox/quickdraw.h"
 #include "toolbox/eventmgr.h"
 #include "toolbox/windows.h"
+#include "toolbox/theme.h"
 #include "toolbox/memory.h"
 #include "vfs.h"
 #include "heap.h"
@@ -41,6 +42,7 @@ static char *str_first(const char *s, char c)
 enum { DLOG_GET = -6042, DLOG_PUT = -6043, ALRT_REPLACE = -3996 };
 enum { I_OK = 1, I_CANCEL = 2, I_POPUP = 3, I_LIST = 4, I_DESKTOP = 5, I_VOLUME = 6, I_PROMPT = 7, I_NAME = 8 };
 enum { ROW = 16, SB = 16, MARK = 22 };
+#define SMOOTH (ROUNDED)                /* looks with soft edges: small pictures in colour, the theme's own selection */
 
 struct row {
     uint8_t name[32];
@@ -137,8 +139,18 @@ static void load(void)
 }
 
 /* ---- drawing ---- */
+/* A small picture in colour, 14 wide from h in a row from v. */
+static void tint_box(int l, int t, int w, int h, int r, uint32_t top, uint32_t foot, uint32_t line)
+{
+    theme_box(l, t, l + w, t + h, r, (struct shade){ top, foot }, line, 0, false);
+}
 static void folder_mark(int16_t h, int16_t v)
 {
+    if (SMOOTH) {
+        tint_box(h, v + 2, 7, 6, 2, 0x9a8cf0, 0x9a8cf0, 0x8272e0);
+        tint_box(h, v + 4, 14, 10, 2, 0xb8adff, 0x8272e8, 0x7666d8);
+        return;
+    }
     Rect r = { (int16_t)(v + 3), h, (int16_t)(v + 13), (int16_t)(h + 14) };
     FrameRect(&r);
     MoveTo(h, (int16_t)(v + 3));
@@ -149,14 +161,30 @@ static void folder_mark(int16_t h, int16_t v)
 
 static void volume_mark(int16_t h, int16_t v)
 {
+    if (SMOOTH) {
+        tint_box(h, v + 4, 14, 9, 2, 0xf2f2fa, 0xb4b6cc, 0x8e90aa);
+        tint_box(h + 9, v + 9, 3, 3, 1, 0x58d070, 0x40b858, 0x40b858);
+        return;
+    }
     Rect r = { (int16_t)(v + 4), h, (int16_t)(v + 12), (int16_t)(h + 14) };
     FrameRect(&r);
     MoveTo((int16_t)(h + 2), (int16_t)(v + 9));
     LineTo((int16_t)(h + 4), (int16_t)(v + 9));
 }
 
-static void doc_mark(int16_t h, int16_t v)
+static void doc_mark(int16_t h, int16_t v, bool program, bool dim)
 {
+    if (SMOOTH && program) {
+        tint_box(h + 1, v + 2, 12, 12, 3, dim ? 0xd4d4de : 0x9c86ff, dim ? 0xc4c4d0 : 0x5a3fd8, dim ? 0xb8b8c6 : 0x5236c8);
+        tint_box(h + 5, v + 6, 4, 4, 2, 0xffffff, 0xffffff, 0xffffff);
+        return;
+    }
+    if (SMOOTH) {
+        tint_box(h + 2, v + 1, 10, 14, 2, 0xffffff, 0xf0f0f8, dim ? 0xc8c8d4 : 0x9a9cb4);
+        for (int i = 0; i < 3; i++)
+            tint_box(h + 4, v + 5 + i * 3, 6, 1, 0, dim ? 0xdcdce4 : 0xb0a8e8, dim ? 0xdcdce4 : 0xb0a8e8, dim ? 0xdcdce4 : 0xb0a8e8);
+        return;
+    }
     h += 2;
     MoveTo(h, (int16_t)(v + 1));
     LineTo((int16_t)(h + 6), (int16_t)(v + 1));
@@ -187,16 +215,21 @@ static void draw_row(int i)
     RGBColor black = { 0, 0, 0 }, grey = { 0x8000, 0x8000, 0x8000 };
     RGBForeColor(w->dim ? &grey : &black);
     int16_t h = (int16_t)(r.left + 4);
+    bool chosen = i == sf.sel && SMOOTH;
+    if (chosen) {                       /* the theme's own colour behind it, and white words */
+        theme_box(r.left + 1, r.top, r.right - 1, r.bottom, PORCELAIN ? 4 : 0, theme_flatshade(C_FILL), C_FILL, 0, false);
+        RGBForeColor(&(RGBColor){ 0xffff, 0xffff, 0xffff });
+    }
     if (w->vol)
         volume_mark(h, r.top);
     else if (w->dir)
         folder_mark(h, r.top);
     else
-        doc_mark(h, r.top);
+        doc_mark(h, r.top, w->type == FOUR_CC('A', 'P', 'P', 'L'), w->dim);
     MoveTo((int16_t)(r.left + MARK), (int16_t)(r.top + 12));
     DrawString(w->name);
     RGBForeColor(&black);
-    if (i == sf.sel)
+    if (i == sf.sel && !chosen)
         InvertRect(&r);
 }
 
@@ -205,7 +238,12 @@ static void draw_list(DialogPtr d, int16_t item)
     (void)d, (void)item;
     Rect f = sf.list;
     f.right = (int16_t)(f.right - SB + 1);
+    if (SMOOTH) {
+        uint32_t c = PORCELAIN ? 0xd4d5e4 : C_PLAT_DK;
+        RGBForeColor(&(RGBColor){ (uint16_t)((c >> 16 & 255) * 257), (uint16_t)((c >> 8 & 255) * 257), (uint16_t)((c & 255) * 257) });
+    }
     FrameRect(&f);
+    RGBForeColor(&(RGBColor){ 0, 0, 0 });
     for (int i = sf.top; i < sf.top + sf.rows; i++)
         draw_row(i);
 }
@@ -226,22 +264,27 @@ static void draw_popup(DialogPtr d, int16_t item)
 {
     (void)d, (void)item;
     Rect r = sf.popup;
-    EraseRect(&r);
-    FrameRect(&r);
-    MoveTo((int16_t)(r.left + 1), r.bottom);
-    LineTo(r.right, r.bottom);
-    LineTo(r.right, (int16_t)(r.top + 1));
+    if (SMOOTH) {
+        theme_box(r.left, r.top, r.right, r.bottom, 6, theme_flatshade(GEL_CLEAR), GEL_LINE, GLASS, true);
+        theme_mark(MARK_DOWN, r.right - 22, (r.top + r.bottom) / 2 - 8, theme_mix(0x000000, C_PLAT, 50));
+    } else {
+        EraseRect(&r);
+        FrameRect(&r);
+        MoveTo((int16_t)(r.left + 1), r.bottom);
+        LineTo(r.right, r.bottom);
+        LineTo(r.right, (int16_t)(r.top + 1));
+    }
     uint8_t nm[32];
     dir_name(nm);
     int16_t h = (int16_t)(r.left + 6);
     if (sf.dir[0] && !str_first(sf.dir + 1, '/'))
-        volume_mark(h, (int16_t)(r.top + 1));
+        volume_mark(h, (int16_t)(r.top + 2));
     else
-        folder_mark(h, (int16_t)(r.top + 1));
-    MoveTo((int16_t)(h + MARK - 2), (int16_t)(r.top + 13));
+        folder_mark(h, (int16_t)(r.top + 2));
+    MoveTo((int16_t)(h + MARK - 2), (int16_t)(r.top + 14));
     DrawString(nm);
-    int16_t ax = (int16_t)(r.right - 16), ay = (int16_t)(r.top + 7);   /* the pop-up's triangle */
-    for (int k = 0; k < 4; k++) {
+    int16_t ax = (int16_t)(r.right - 16), ay = (int16_t)(r.top + 8);   /* the pop-up's triangle */
+    for (int k = 0; k < 4 && !SMOOTH; k++) {
         MoveTo((int16_t)(ax + k), (int16_t)(ay + k));
         LineTo((int16_t)(ax + 8 - k), (int16_t)(ay + k));
     }
@@ -420,13 +463,18 @@ static void popup(void)
             FrameRect(&all);
             for (int i = 0; i < n; i++) {
                 int16_t v = (int16_t)(1 + i * ROW);
+                if (i == hit && SMOOTH) {
+                    theme_box(1, v, wr.right - wr.left - 1, v + ROW, PORCELAIN ? 4 : 0, theme_flatshade(C_FILL), C_FILL, 0, false);
+                    RGBForeColor(&(RGBColor){ 0xffff, 0xffff, 0xffff });
+                }
                 if (i >= n - 2)
                     volume_mark(6, v);
                 else
                     folder_mark(6, v);
                 MoveTo(6 + MARK - 2, (int16_t)(v + 12));
                 DrawString(names[i]);
-                if (i == hit) {
+                RGBForeColor(&(RGBColor){ 0, 0, 0 });
+                if (i == hit && !SMOOTH) {
                     Rect r = { v, 1, (int16_t)(v + ROW), (int16_t)(wr.right - wr.left - 1) };
                     InvertRect(&r);
                 }

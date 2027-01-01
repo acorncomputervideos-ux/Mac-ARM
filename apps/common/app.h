@@ -110,6 +110,7 @@ enum { B_PUSH, B_CHECK, B_RADIO };
 struct app_button { int id, kind, x, y, w, h; const char *label; bool on, off; };     /* off: greyed */
 static struct app_button app_buttons[40];
 static int app_nbuttons, app_down = -1; /* the one held down */
+static bool app_period;                 /* buttons as they were before 2.0: for what should look its age */
 static void app_add_button(int id, int kind, int x, int y, int w, int h, const char *label)
 {
     if (app_nbuttons < (int)ARRAY_SIZE(app_buttons))
@@ -123,6 +124,16 @@ static struct app_button *app_button(int id)
     return &app_buttons[0];
 }
 static void app_put(int id, int x, int y) { struct app_button *b = app_button(id); if (b->id == id) b->x = x, b->y = y; }
+static void app_pill(int x, int y, int w, int h, const char *label, bool down, bool off)
+{
+    int r = MIN(h / 2, 7);
+    if (!off)
+        cv_box(x, y + 1, w, h, r, 0xd2d3e0, 0xc2c3d4);
+    cv_box(x, y, w, h, r, off ? 0xd6d7e2 : 0xbcbed4, off ? 0xd6d7e2 : 0xaeb0c8);
+    cv_box(x + 1, y + 1, w - 2, h - 2, r - 1, down ? 0x7a66e4 : off ? 0xf4f4f9 : 0xffffff, down ? 0x5a46cc : off ? 0xf0f0f6 : 0xeeeef6);
+    if (label)
+        cv_centre(x + w / 2, y + h / 2 + 4, label, down ? 0xffffff : off ? 0xa4a5b6 : 0x1c1c24);
+}
 static void app_draw_buttons(void)
 {
     cv_font(kFontSans, 12, 0);
@@ -131,6 +142,10 @@ static void app_draw_buttons(void)
         bool down = app_down == i;
         uint32_t ink = b->off ? 0x9a9aa2 : 0x1c1c24;
         if (b->kind == B_PUSH) {
+            if (!app_period) {              /* 2.0: as the system's own, white with a fine line */
+                app_pill(b->x, b->y, b->w, b->h, b->label, down, b->off);
+                continue;
+            }
             cv_box(b->x, b->y, b->w, b->h, 5, b->off ? 0xa0a0a8 : 0x3a3a44, b->off ? 0xa0a0a8 : 0x24242c);
             cv_box(b->x + 1, b->y + 1, b->w - 2, b->h - 2, 4, down ? 0x8a8a96 : 0xffffff, down ? 0xb0b0ba : 0xb8b8c2);
             cv_box(b->x + 2, b->y + 2, b->w - 4, b->h - 4, 3, down ? 0x9a9aa6 : 0xf0f0f4, down ? 0xa6a6b0 : 0xd4d4dc);
@@ -138,6 +153,19 @@ static void app_draw_buttons(void)
             continue;
         }
         int y = b->y + b->h / 2 - 6;
+        if (!app_period) {
+            bool lit = b->on && !b->off;
+            uint32_t line = b->off ? 0xd0d1de : lit ? 0x4a36bc : 0x9c9eb8, in = b->off ? 0xf0f0f6 : lit ? 0x7a66e4 : down ? 0xdcd8f6 : 0xffffff;
+            int r = b->kind == B_CHECK ? 3 : 6;
+            uint32_t mark = b->off ? 0xa8a9ba : 0xffffff;
+            cv_box(b->x, y, 13, 13, r, line, line), cv_box(b->x + 1, y + 1, 11, 11, r - 1, in, lit ? 0x5a46cc : in);
+            if (b->on && b->kind == B_CHECK)
+                cv_stroke(b->x + 3, y + 6, b->x + 5, y + 9, 28, mark), cv_stroke(b->x + 5, y + 9, b->x + 10, y + 3, 28, mark);
+            else if (b->on)
+                cv_disc(b->x + 6, y + 6, 2, mark, mark);
+            cv_text(b->x + 19, y + 10, b->label, ink);
+            continue;
+        }
         if (b->kind == B_CHECK) {
             cv_rect(b->x, y, 12, 12, ink);
             cv_rect(b->x + 1, y + 1, 10, 10, down ? 0xb0b0ba : 0xffffff);
@@ -184,8 +212,13 @@ static bool app_field_key(struct app_field *f, int ch) /* true: it was for the f
 /* In the canvas's font; the text slides so that the caret shows. */
 static void app_field_draw(const struct app_field *f, int x, int y, int w, int h, bool active)
 {
-    cv_rect(x, y, w, h, active ? 0x3a3a9a : 0x6a6a74);
-    cv_rect(x + 1, y + 1, w - 2, h - 2, 0xffffff);
+    if (app_period) {
+        cv_rect(x, y, w, h, active ? 0x3a3a9a : 0x6a6a74);
+        cv_rect(x + 1, y + 1, w - 2, h - 2, 0xffffff);
+    } else {
+        cv_box(x, y, w, h, 4, active ? 0x6a54e0 : 0xb4b6cc, active ? 0x6a54e0 : 0xc4c6d8);
+        cv_box(x + 1, y + 1, w - 2, h - 2, 3, 0xffffff, 0xffffff);
+    }
     const char *s = f->s;
     int at = MIN(f->caret, (int)strlen(s));
     while (at > 0 && TextWidth(s, 0, (int16_t)at) > w - 14)

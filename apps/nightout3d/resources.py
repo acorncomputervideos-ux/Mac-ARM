@@ -27,7 +27,7 @@ def resources(rf, r):
     levels = _load("levels3d", os.path.join(HERE, "levels.py"))
     first = _load("nightout_resources", os.path.join(OUT, "resources.py"))
     music = _load("nightout_music", os.path.join(OUT, "music.py"))
-    appres.standard(rf, r, NAME, CREATOR, "1.1",
+    appres.standard(rf, r, NAME, CREATOR, "1.2",
                     "The magpie has the bell again, and this time the town has a front, a back and two sides. Ten places to go, all the way round.",
                     [("Game", ["Title", "Where To?", "Begin Again/R", "-", "Pause", "How to Play\u2026", "Forget Everything", "-", "Quit/Q"]),
                      ("Edit", ["(Undo/Z", "-", "(Cut/X", "(Copy/C", "(Paste/V"]),

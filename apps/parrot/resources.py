@@ -11,7 +11,7 @@ NAME = "Parrot"
 
 
 def resources(rf, r):
-    appres.standard(rf, r, NAME, CREATOR, "1.0",
+    appres.standard(rf, r, NAME, CREATOR, "1.1",
                     "Type something and it says it, in one of six voices. It can also read alerts aloud and "
                     "call out the hour.",
                     [("File", ["Open…/O", "Close/W", "-", "Quit/Q"]),

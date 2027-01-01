@@ -15,7 +15,7 @@ RECORDS = ["Kettle On", "Last Bus to Cowdenbeath", "Mind the Cat", "Nine Coloure
 
 
 def resources(rf, r):
-    appres.standard(rf, r, NAME, CREATOR, "1.0",
+    appres.standard(rf, r, NAME, CREATOR, "1.1",
                     "Records, adverts, and news of what has been happening on your computer, which never leaves it. Everybody in it is made up.",
                     [("File", ["Quit/Q"]),
                      ("Edit", ["(Undo/Z", "-", "(Cut/X", "(Copy/C", "(Paste/V"]),

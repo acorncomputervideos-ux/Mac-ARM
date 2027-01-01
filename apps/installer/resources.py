@@ -11,7 +11,7 @@ NAME = "Installer"
 
 
 def resources(rf, r):
-    appres.standard(rf, r, NAME, CREATOR, "1.0",
+    appres.standard(rf, r, NAME, CREATOR, "1.1",
                     "Adds one application, or a newer version of it, from a package (.nfapp), and takes it away again.",
                     [("File", ["Open Package…/O", "Installed Applications/L", "-", "Close/W", "-", "Quit/Q"]),
                      ("Edit", ["(Undo/Z", "-", "(Cut/X", "(Copy/C", "(Paste/V"])],

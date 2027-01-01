@@ -420,7 +420,7 @@ static void draw_bar(int y, int h, int first, int shown, int all)
 }
 static void frame(int y, int h)
 {
-    cv_rect(12, y, W - 24, h, 0x6a6a74);
+    cv_rect(12, y, W - 24, h, 0xc2c4d6);
     cv_rect(13, y + 1, W - 26, h - 2, 0xffffff);
 }
 static void draw_view(struct view *v, const char *none, const char *none2)
@@ -673,7 +673,7 @@ static void find_people(void)
 #define TALK_H (H - FOOT - 40 - TOP - 8)
 static void pane(int x, int w)
 {
-    cv_rect(x, TOP + 8, w, TALK_H, 0x6a6a74);
+    cv_rect(x, TOP + 8, w, TALK_H, 0xc2c4d6);
     cv_rect(x + 1, TOP + 9, w - 2, TALK_H - 2, 0xffffff);
 }
 static void draw_words(void)
@@ -844,7 +844,7 @@ static void draw_rooms(void)
         y = draw_saying(x, y, w, TOP + 20, a->who, a->text, a->when, a->kind);
     }
     if (room_top) {
-        cv_box(x + w / 2 - 80, TOP + TALK_H - 20, 160, 20, 9, 0x5a62b0, 0x444c98);
+        cv_box(x + w / 2 - 80, TOP + TALK_H - 20, 160, 20, 9, 0x8a78ec, 0x5f4bd2);
         cv_font(kFontSans, 10, bold);
         cv_centre(x + w / 2, TOP + TALK_H - 6, "Scroll down for the latest", 0xffffff);
     }
@@ -924,7 +924,7 @@ static void draw_sign(void)
         "What Flipside does see to: nothing is shared unless you choose it; no file comes that you didn't ask",
         "for; nothing that comes can go anywhere but Downloads/Soulseek; nothing that comes is ever run; and",
         "nobody can make it call the other machines in your home." };
-    cv_box(SX - 2, SY - 2, SW + 4, SH + 4, 8, 0x50505c, 0x34343c);
+    cv_box(SX - 2, SY - 2, SW + 4, SH + 4, 9, 0xb4b6cc, 0x8e90aa);
     cv_box(SX, SY, SW, SH, 7, 0xf4f4f8, 0xdcdce4);
     cv_font(kFontSans, 14, bold);
     cv_text(SX + 20, SY + 28, "Sign in to Soulseek", INK);
@@ -1016,8 +1016,8 @@ static void draw_tabs(void)
     for (int i = 0; i < TABS; i++) {
         int x = 10 + i * TAB_W, w = TAB_W - 4;
         bool on = tab == i;
-        cv_box(x, on ? 9 : 12, w, 50, 7, 0x8a8a98, 0x8a8a98);
-        cv_box(x + 1, on ? 10 : 13, w - 2, 50, 6, on ? 0xffffff : 0xd4d4de, on ? 0xe0e0e8 : 0xb4b4c0);
+        cv_box(x, on ? 9 : 12, w, 50, 7, 0xbcbed2, 0xbcbed2);
+        cv_box(x + 1, on ? 10 : 13, w - 2, 50, 6, on ? 0xffffff : 0xe8e8f2, on ? 0xf4f4fa : 0xd4d5e2);
         cv_font(kFontSans, 12, on ? bold : 0);
         cv_centre(x + w / 2, 31, names[i], on ? INK : 0x3c3c48);
         uint32_t c = i == TAB_WORDS && news ? 0xe05030 : i == TAB_SEARCH && wished ? 0x40a060 : i == TAB_ROOMS && called ? 0xe05030 : i == TAB_ROOMS && unread ? 0x6a78d8 : 0;
@@ -1035,7 +1035,7 @@ static void draw_chips(void)
         bool on = i == so_at;
         char n[16];
         chip_x[i] = x;
-        cv_box(x, y, w - 6, 21, 10, on ? 0x5a62b0 : 0x9a9aa8, on ? 0x5a62b0 : 0x9a9aa8);
+        cv_box(x, y, w - 6, 21, 10, on ? 0x6854dc : 0xa6a8bc, on ? 0x6854dc : 0xa6a8bc);
         cv_box(x + 1, y + 1, w - 8, 19, 9, on ? 0xe8eaff : 0xf6f6fa, on ? 0xc8cef4 : 0xe0e0e8);
         if (h->wish)
             for (int k = 0; k < 7; k++)         /* a star, small */
@@ -1068,13 +1068,13 @@ static void draw(void)
     char s[240];
     int y = H - FOOT - 32;
     show_buttons();
-    cv_rect(0, 0, W, H, 0xdedee6);
+    cv_ground(0, 0, W, H, H);
     cv_rect(0, 0, W, 1, 0xffffff);
-    cv_rect(0, TOP - 1, W, 1, 0xb4b4c0);
+    cv_rect(0, TOP - 1, W, 1, 0xbcbed2);
     cv_rect(0, TOP, W, 1, 0xf4f4f8);
     draw_tabs();
-    cv_rect(10 + tab * TAB_W + 1, TOP - 1, TAB_W - 6, 2, 0xe0e0e8);
-    cv_rect(0, TOP + 1, W, H - TOP - 1, 0xdedee6);
+    cv_rect(10 + tab * TAB_W + 1, TOP - 1, TAB_W - 6, 2, 0xf4f4fa);
+    cv_ground(0, TOP + 1, W, H - TOP - 1, H);
     struct view *v = view();
     bool some = v->cur >= 0 && v->cur < v->l->n;
     cv_font(kFontSans, 12, 0);

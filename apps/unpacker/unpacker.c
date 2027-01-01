@@ -70,7 +70,7 @@ static void tick(void)
 static void draw(void)
 {
     char s[160];
-    cv_rect(0, 0, W, H, 0xdddde2);
+    cv_ground(0, 0, W, H, H);
     /* a box whose flaps open while it works */
     int f = going ? 8 + cv_sin((int)TickCount() * 3) * 5 / 4096 : over ? 14 : 2;
     cv_begin();

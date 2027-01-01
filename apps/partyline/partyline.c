@@ -457,7 +457,7 @@ static void draw_tree(void)
         int y = 8 + (i - tree_top) * TREE;
         bool on = r == cur && view == V_TALK, gone = n->state != IR_ON || (r->kind == R_CHANNEL && !r->joined);
         if (on)
-            cv_box(4, y, LW - 8, TREE, 4, 0x5f6cc0, 0x4450a0);
+            cv_box(4, y, LW - 8, TREE, 4, 0x8a78ec, 0x5f4bd2);
         if (r->kind == R_SERVER) {
             uint32_t a = n->state == IR_ON ? 0x5cd468 : n->state ? 0xffd45c : 0xc4c6d0, b = n->state == IR_ON ? 0x1f9438 : n->state ? 0xd8941c : 0x9c9eaa;
             cv_disc(15, y + 9, 5, on ? 0xffffff : cv_mix(b, 0, 60), on ? 0xffffff : cv_mix(b, 0, 60));
@@ -521,7 +521,7 @@ static void draw_input(bool front)
     int y = BOTTOM, x = X + 8, w = W - X - 16;
     bar(X, y, W - X, INH);
     cv_rect(X, y, W - X, 1, 0xa4a8ba);
-    cv_rect(x, y + 6, w, INH - 12, front && !finding ? 0x3a3a9a : 0x7a7a88);
+    cv_rect(x, y + 6, w, INH - 12, front && !finding ? 0x6a54e0 : 0xb8bace);
     cv_rect(x + 1, y + 7, w - 2, INH - 14, lk->paper);
     if (!in.n) {
         cv_font(kFontSans, 12, 0);
@@ -590,7 +590,7 @@ static void draw_foot(void)
     char t[260];
     const struct ir_net *n = cur ? &ir_net[cur->net] : NULL;
     bar(0, H - FOOT, W, FOOT);
-    cv_rect(0, H - FOOT, W, 1, 0x9a9cac);
+    cv_rect(0, H - FOOT, W, 1, 0xc6c8da);
     cv_font(kFontSans, 11, 0);
     if (status[0])
         ksnprintf(t, sizeof t, "%s", status);
@@ -715,7 +715,7 @@ static void draw_nets(bool front)
         if (!ir_net[i].set.used && i != form_at)
             continue;
         if (i == form_at)
-            cv_box(X + 12, y, 160, 22, 4, 0x5f6cc0, 0x4450a0);
+            cv_box(X + 12, y, 160, 22, 4, 0x8a78ec, 0x5f4bd2);
         cv_font(kFontSans, 12, 1);
         const char *s = i == form_at ? form.name : ir_net[i].set.name;
         fit(X + 22, y + 15, 140, s[0] ? s : "A new one", i == form_at ? 0xffffff : 0x20222e);

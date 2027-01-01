@@ -163,7 +163,7 @@ static void draw(void)
 {
     char s[128];
     int list[40];
-    cv_rect(0, 0, W, H, 0xdddde2);
+    cv_ground(0, 0, W, H, H);
     /* the month */
     cv_font(kFontSans, 24, bold);
     ksnprintf(s, sizeof s, "%s %d", months[month - 1], year);
@@ -175,7 +175,7 @@ static void draw(void)
     }
     int32_t first = ag_day(year, month, 1);
     int32_t d0 = first - ag_weekday(first);
-    cv_rect(GX - 1, GY - 1, CW * 7 + 1, CH * 6 + 1, 0x8a8a96);
+    cv_rect(GX - 1, GY - 1, CW * 7 + 1, CH * 6 + 1, 0xc2c4d6);
     for (int k = 0; k < 42; k++) {
         int x = GX + k % 7 * CW, y = GY + k / 7 * CH, yy, m, d;
         int32_t dd = d0 + k;
@@ -223,7 +223,7 @@ static void draw(void)
     ksnprintf(s, sizeof s, "%d %s %d%s", d1, months[m0 - 1], y0, day == today ? ", today" : day == today + 1 ? ", tomorrow" : "");
     cv_text(X, 58, s, 0x55555f);
     int n = on_day(day, list, 40);
-    cv_rect(X, LISTY, SIDE - 16, ROWH * LISTN + 2, 0x8a8a96);
+    cv_rect(X, LISTY, SIDE - 16, ROWH * LISTN + 2, 0xc2c4d6);
     cv_rect(X + 1, LISTY + 1, SIDE - 18, ROWH * LISTN, 0xffffff);
     int at = 0;
     for (int i = 0; i < n; i++)
@@ -231,7 +231,7 @@ static void draw(void)
             at = i;
     int from = MAX(0, MIN(at - LISTN / 2, n - LISTN));
     if (!n) {
-        cv_centre(X + (SIDE - 16) / 2, LISTY + ROWH * LISTN / 2 + 4, "Nothing on this day", 0x8a8a96);
+        cv_centre(X + (SIDE - 16) / 2, LISTY + ROWH * LISTN / 2 + 4, "Nothing on this day", 0x8a8c9e);
     }
     for (int i = from; i < n && i < from + LISTN; i++) {
         const struct agenda_event *e = &ev[list[i]];

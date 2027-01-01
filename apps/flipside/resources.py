@@ -22,7 +22,7 @@ def word(t):                                    # a tap on a glass
 
 
 def resources(rf, r):
-    appres.standard(rf, r, NAME, CREATOR, "2.0",
+    appres.standard(rf, r, NAME, CREATOR, "2.1",
                     "Finds the music that other people share, fetches it from them, and lets you talk about it (Soulseek).",
                     [("File", ["Sign In…/I", "Sign Out", "Away", "-", "Quit/Q"]),
                      ("Edit", ["(Undo/Z", "-", "(Cut/X", "(Copy/C", "Paste/V", "-", "Keep What Is Said", "Forget What Was Said"]),

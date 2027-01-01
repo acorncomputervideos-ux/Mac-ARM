@@ -36,7 +36,7 @@ def on(t):
 
 
 def resources(rf, r):
-    appres.standard(rf, r, NAME, CREATOR, "1.1",
+    appres.standard(rf, r, NAME, CREATOR, "1.2",
                     "A messenger whose friends are played by an AI service you choose, or read from a script.",
                     [("File", ["Settings…/;", "-", "Save Conversation…/S", "Clear This Conversation/K", "-", "Quit/Q"]),
                      ("Edit", ["(Undo/Z", "-", "Cut/X", "Copy/C", "Paste/V", "-", "Copy the Last Message", "Copy the Whole Conversation"]),

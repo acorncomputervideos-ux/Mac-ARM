@@ -84,9 +84,20 @@ bool ctlstrip_changed(void)
 }
 
 #include "ui/strip_art.h"
+#include "ui/strip_smooth.h"
 
 static void draw_pic(int x, int y, int tile)
 {
+    if (PORCELAIN) {
+        const uint32_t *s = smooth_pics[NIGHT ? 1 : 0][tile];
+        for (int j = 0; j < SMOOTH_H; j++)
+            for (int i = 0; i < SMOOTH_W; i++, s++) {
+                int a = (int)(*s >> 24), px = x - 1 + i, py = y - 1 + j;
+                if (a)
+                    gfx_pixel(px, py, a == 255 ? *s & 0xffffff : theme_mix(gfx_get_pixel(px, py) & 0xffffff, *s & 0xffffff, a * 256 / 255));
+            }
+        return;
+    }
     for (int j = 0; j < PIC_H; j++)
         for (int i = 0; i < PIC_W; i++) {
             char c = pics[tile][j][i];

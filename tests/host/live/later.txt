@@ -1,0 +1,62 @@
+one later-1.js
+inline after one
+three, whenever
+missing
+last undefined
+xhr 1 0
+v 2 undefined true ["k", "other"]
+a=b
+attr n null 1
+connected 1 1
+true my-el
+connected 1 null
+attr n null 2
+gone
+[address https://example.test/other 1]
+/other 1
+[address https://example.test/other#q 1]
+made script true
+true false true 800
+[dialog 1 Sure? ]
+[dialog 2 Name? me]
+false me
+true
+2 <p>x</p><p>y</p>
+micro
+micro 2
+AbortError
+childList null 1 0 null
+attributes id 0 0 a
+characterData null 0 0 null
+attributes id 0 0 z
+childList null 1 1 null
+childList null 1 0 null
+hi
+hash #q
+port 7
+frame number
+seen true
+size 1
+200 true text/plain https://example.test/echo?q=1
+POST https://example.test/echo?q=1
+x-a: b
+content-type: application/x-www-form-urlencoded;charset=UTF-8
+a=1+2
+args 1 2
+{"list":[1,"two"]}
+tick 1
+TypeError Failed to fetch
+tick 2
+404 false
+tick 3
+xhr 2 200
+xhr 3 200
+xhr 4 200
+yes two
+one later-1.js
+s2 loaded
+two interactive
+<html><head></head><body><div id="a"><my-el n="1"><u>mine</u></my-el></div>
+
+
+</body></html>

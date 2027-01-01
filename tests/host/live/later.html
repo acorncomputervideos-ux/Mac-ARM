@@ -1,0 +1,32 @@
+<body><div id=a></div><script src="later-1.js"></script><script>log("inline after one");</script>
+<script defer src="later-2.js"></script><script src="later-3.js" async></script><script type="text/x-template" id=x><b>{{no}}</b></script><script src=missing.js onerror="log('missing')"></script>
+<script>
+log("last", typeof two);
+const t = setTimeout(() => log("never"), 1); clearTimeout(t);
+let n = 0; const i = setInterval(() => { log("tick", ++n); if (n === 3) clearInterval(i); }, 10);
+setTimeout((a, b) => log("args", a, b), 4, 1, 2);
+Promise.resolve().then(() => log("micro")); queueMicrotask(() => log("micro 2"));
+requestAnimationFrame(ts => log("frame", typeof ts));
+fetch("/echo?q=1", { method: "POST", headers: { "X-A": "b" }, body: new URLSearchParams({ a: "1 2" }) }).then(r => { log(r.status, r.ok, r.headers.get("content-type"), r.url); return r.text(); }).then(t => log(t));
+fetch("data.json").then(r => r.json()).then(j => log(JSON.stringify(j)));
+fetch("/dead").catch(e => log(e.name, e.message)); fetch("none").then(r => log(r.status, r.ok));
+fetch("data:text/plain;base64,aGk=").then(r => r.text()).then(log);
+(async () => { const c = new AbortController(), p = fetch("data.json", { signal: c.signal }); c.abort(); try { await p; } catch (e) { log(e.name); } })();
+const x = new XMLHttpRequest(); x.onreadystatechange = () => log("xhr", x.readyState, x.status); x.onload = () => log(x.getResponseHeader("X-Test"), x.response.list[1]); x.open("GET", "data.json"); x.responseType = "json"; x.send();
+localStorage.setItem("k", "v"); localStorage.other = 5; log(localStorage.getItem("k"), localStorage.length, localStorage.nope, "k" in localStorage, Object.keys(localStorage));
+document.cookie = "a=b"; log(document.cookie);
+const mo = new MutationObserver(l => { for (const m of l) log(m.type, m.attributeName, m.addedNodes.length, m.removedNodes.length, m.oldValue); }); const a = document.getElementById("a");
+mo.observe(a, { childList: true, attributes: true, attributeOldValue: true, subtree: true, characterData: true });
+a.textContent = "hi"; a.id = "z"; a.firstChild.data = "ho"; a.id = "a";
+class MyEl extends HTMLElement { static observedAttributes = ["n"]; constructor() { super(); this.k = 1; } connectedCallback() { log("connected", this.k, this.getAttribute("n")); this.innerHTML = "<u>mine</u>"; } disconnectedCallback() { log("gone"); } attributeChangedCallback(n, o, v) { log("attr", n, o, v); } }
+a.innerHTML = "<my-el n=1></my-el>"; customElements.define("my-el", MyEl); const m = document.createElement("my-el"); log(m instanceof MyEl, m.localName); document.body.append(m); m.setAttribute("n", "2"); m.remove();
+new IntersectionObserver((l, o) => { log("seen", l[0].isIntersecting); o.disconnect(); }).observe(a); new ResizeObserver(l => log("size", l.length)).observe(a);
+history.pushState({ p: 1 }, "", "/other"); log(location.pathname, history.state.p); location.hash = "q"; window.onhashchange = e => log("hash", location.hash);
+const s = document.createElement("script"); s.textContent = "log('made script', document.currentScript === made)"; window.made = s; document.head.append(s);
+const s2 = document.createElement("script"); s2.src = "later-1.js"; s2.onload = () => log("s2 loaded"); document.head.append(s2);
+const { port1, port2 } = new MessageChannel(); port2.onmessage = e => log("port", e.data.v); port1.postMessage({ v: 7 });
+log(matchMedia("(min-width: 600px)").matches, matchMedia("(max-width: 600px)").matches, matchMedia("screen and (min-width:10em) and (orientation: landscape)").matches, innerWidth);
+log(confirm("Sure?"), prompt("Name?", "me"));
+const w = document.createTreeWalker(document.body, NodeFilter.SHOW_ELEMENT); let k = 0; while (w.nextNode()) k++; log(k === document.body.querySelectorAll("*").length);
+const doc = new DOMParser().parseFromString("<p>x<p>y", "text/html"); log(doc.querySelectorAll("p").length, doc.body.innerHTML);
+</script>

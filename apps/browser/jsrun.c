@@ -1652,7 +1652,7 @@ static bool top_add(js *J, jsv name, bool konst_)
 
 static jsv make_fn(js *J, struct code *c, struct frame *f)
 {
-    struct obj *o = new_obj(J, O_FUNC, J->proto[PR_function]);
+    struct obj *o = new_obj(J, O_FUNC, J->proto[c->async || c->gen ? PR_fn1 + (c->gen ? 1 + c->async : 0) : PR_function]);
     if (o->h.sub != O_FUNC)
         return no_room(J);
     o->u.f.code = c, o->u.f.self = JS_UNDEF;

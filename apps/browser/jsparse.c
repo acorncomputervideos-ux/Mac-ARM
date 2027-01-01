@@ -706,7 +706,7 @@ static struct node *member(struct parse *P, bool in_class)
         if (!computed)
             f->name = key->v;
         if (in_class && !computed && !(p->fl & NF_STATIC) && key->v == P->J->name[A_constructor])
-            f->ctor = true;
+            f->ctor = true, f->name = P->J->name[A_empty];      /* (the class's name, if it has one) */
         p->b = function(P, f);
         p->fl |= NF_METHOD;
     } else if (p->kind != PK_INIT || f->async || f->gen)

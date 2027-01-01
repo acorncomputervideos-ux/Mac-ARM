@@ -91,6 +91,7 @@ struct bw_run {
     int16_t input;            /* a form field's index, -1: none */
     int16_t image;            /* BW_IMAGE: its index, -1: none */
     uint32_t text;            /* in pool */
+    uint32_t at;              /* where in the HTML what it is from stands: its text, or its tag */
     uint16_t len;
 };
 
@@ -103,6 +104,7 @@ struct bw_input {
     bool checked;
     int16_t noptions, chosen; /* BW_IN_SELECT */
     uint32_t options;         /* in pool: each one's words, NUL, its value, NUL */
+    uint32_t at;              /* its tag in the HTML */
     char name[48];
     char value[BW_VALUE_MAX];
 };

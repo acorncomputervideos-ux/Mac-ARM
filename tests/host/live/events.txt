@@ -1,0 +1,84 @@
+made 5
+window down 1 b
+doc down 1 b
+div down 1 b
+attr click b
+btn down 2 b
+btn up 2 b
+object true false
+div up 3 b
+doc up 3 b
+window up 3 b
+x!
+ready interactive
+load complete
+error Uncaught Error: oh dear
+Uncaught Error: oh dear
+    at (page:18)
+    at safe (live:16)
+    at run (live:969)
+    at (live:982)
+window down 1 b
+doc down 1 b
+div down 1 b
+attr click b
+btn down 2 b
+btn up 2 b
+div up 3 b
+doc up 3 b
+window up 3 b
+click id="b": 0
+window down 1 l
+doc down 1 l
+div down 1 l
+link false
+div up 3 l
+doc up 3 l
+window up 3 l
+click id="l": 1
+window down 1 j
+doc down 1 j
+div down 1 j
+div up 3 j
+doc up 3 j
+window up 3 j
+click id="j": 1
+js link
+enter
+leave
+window down 1 lab
+doc down 1 lab
+doc up 3 lab
+window up 3 lab
+window down 1 c
+doc down 1 c
+doc up 3 c
+window up 3 c
+change true
+click id="lab": 1
+focus q
+input stop
+changed
+blur
+x KeyX 88
+key id="q": 1
+submit stop q=stop&s=one
+focus q
+input go on
+changed
+blur
+picked two 1
+submit go on q=go+on&s=two
+[go 0 https://example.test/send post q=go+on&s=two application/x-www-form-urlencoded]
+window down 1 
+doc down 1 
+doc up 3 
+window up 3 
+click <summary: 1
+open true
+<html><head></head><body><div id="o"><button id="b" type="button" onclick="console.log('attr', event.type, this.id)">Press</button><a id="l" href="/next">Link</a><a id="j" href="javascript:console.log('js link')">JS</a></div>
+<label id="lab">Box <input type="checkbox" id="c" checked></label>
+<form id="f" action="/send" method="post"><input id="q" name="q" value="go on"><select id="s" name="s"><option>one</option><option selected>two</option></select><input type="submit" name="k" value="Send"></form><details id="dt" open=""><summary>More</summary>words</details>
+
+
+</body></html>

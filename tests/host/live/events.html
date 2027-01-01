@@ -1,0 +1,23 @@
+<body><div id=o><button id=b type=button onclick="console.log('attr', event.type, this.id)">Press</button><a id=l href="/next">Link</a><a id=j href="javascript:console.log('js link')">JS</a></div>
+<label id=lab>Box <input type=checkbox id=c></label>
+<form id=f action=/send method=post><input id=q name=q><select id=s name=s><option>one<option>two</select><input type=submit name=k value=Send></form><details id=dt><summary>More</summary>words</details>
+<script>
+const $ = s => document.getElementById(s), log = (...a) => console.log(...a);
+for (const [n, e] of [["window", window], ["doc", document], ["div", $("o")], ["btn", $("b")]]) for (const c of [true, false]) e.addEventListener("click", ev => log(n, c ? "down" : "up", ev.eventPhase, ev.target.id), c);
+$("b").addEventListener("click", { handleEvent(e) { log("object", this !== window, e.isTrusted); } }, { once: true });
+$("l").onclick = e => { log("link", e.defaultPrevented); return false; };
+$("c").onchange = () => log("change", $("c").checked);
+$("q").addEventListener("input", e => log("input", $("q").value)); $("q").onchange = () => log("changed"); $("q").onkeydown = e => { log(e.key, e.code, e.keyCode); if (e.key === "x") e.preventDefault(); };
+$("q").onfocus = () => log("focus", document.activeElement.id); $("q").onblur = () => log("blur");
+$("s").onchange = () => log("picked", $("s").value, $("s").selectedIndex);
+$("f").addEventListener("submit", e => { log("submit", e.submitter && e.submitter.value, new URLSearchParams(new FormData(e.target)).toString()); if ($("q").value === "stop") e.preventDefault(); });
+$("dt").ontoggle = () => log("open", $("dt").open);
+document.addEventListener("made", e => log("made", e.detail.n)); $("b").dispatchEvent(new CustomEvent("made", { bubbles: true, detail: { n: 5 } }));
+window.onload = () => log("load", document.readyState); document.addEventListener("DOMContentLoaded", () => log("ready", document.readyState));
+window.onerror = (m) => log("error", m);
+$("b").click();
+const ac = new AbortController(); $("o").addEventListener("x", () => log("x!"), { signal: ac.signal }); $("o").dispatchEvent(new Event("x")); ac.abort(); $("o").dispatchEvent(new Event("x"));
+$("o").addEventListener("mouseenter", () => log("enter")); $("o").addEventListener("mouseleave", () => log("leave"));
+setTimeout(() => { throw new Error("oh dear"); }, 5);
+</script>
+<!--do: click id="b"~; click id="l"~; click id="j"~; move id="b"~; move id="lab"~; click id="lab"~; type id="q"~stop; key id="q"~x; submit id="q"~; type id="q"~go on; pick id="s"~1; submit id="q"~; click <summary~; -->

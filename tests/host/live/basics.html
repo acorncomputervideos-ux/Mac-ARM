@@ -1,0 +1,34 @@
+<!DOCTYPE html><html lang=en><head><title>One &amp; two</title>
+<script>document.documentElement.className += " js"; console.log(document.readyState, document.body === null);</script>
+<body class="a b"><p id=p1 style="color: red; margin:0">Hello <b>big</b> world<p>Second<ul><li>x<li>y</ul>
+<table id=t><tr><td>1<td>2<tr><td>3</table>
+<form id=f name=ff action="/go"><input name=q value="a b"><input type=checkbox name=c checked><select name=s><option>1<option value=two selected>2</select><textarea name=t>
+hi &lt;you&gt;</textarea><button>Go</button></form>
+<template id=tp><div class=in>T</div></template><noscript>No scripts</noscript>
+<script>
+const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
+console.log(document.title, document.body.className, document.documentElement.className);
+console.log($$("li").map(x => x.textContent.trim()).join(), $("#t").rows.length, $("#t").innerHTML);
+console.log($("#p1").outerHTML);
+console.log($("#p1").style.color, $("#p1").style.getPropertyValue("margin"), $("#p1").style.length);
+$("#p1").style.backgroundColor = "blue"; $("#p1").style.color = ""; console.log($("#p1").getAttribute("style"));
+console.log("transform" in $("#p1").style, "nonsense" in $("#p1").style, $("#p1").style.nonsense);
+console.log($("#p1").previousElementSibling, $("#p1").nextElementSibling.textContent, $("#p1").parentNode === document.body);
+console.log($("#p1") instanceof HTMLParagraphElement, $("#p1") instanceof Node, Object.prototype.toString.call($("#p1")), document instanceof Document);
+const d = document.createElement("div"); d.id = "new"; d.innerHTML = "<i>it</i><script>console.log('never')<\/script>"; document.body.append(d, "words");
+console.log($("#new").innerHTML, d.childNodes.length, d.isConnected);
+d.classList.add("x", "y"); d.classList.toggle("x"); console.log(d.className, d.classList.contains("y"), d.classList.length, [...d.classList]);
+d.dataset.fooBar = "1"; console.log(d.getAttribute("data-foo-bar"), JSON.stringify(d.dataset), Object.keys(d.dataset));
+console.log($("#tp").content.firstElementChild.outerHTML, $(".in"));
+console.log($("#f").elements.length, document.forms[0] === document.forms.ff, $("#f").q.value, $("#f").s.value, JSON.stringify($("#f").t.value), $("#f").c.checked);
+console.log(new URLSearchParams(new FormData($("#f"))).toString());
+console.log($$("td:first-child").length, $$("li:nth-child(2)")[0].textContent.trim(), $$("body > p, ul > li").length, $$("p:not(#p1)").length, $$("ul:has(li + li)").length, $$("[name^=q]").length, $$("option:checked").length);
+try { $("p["); } catch (e) { console.log(e.name, e.message); }
+const live = document.getElementsByTagName("li"); console.log(live.length); $("ul").appendChild(document.createElement("li")); console.log(live.length, live[2].tagName); while (live.length) live[0].remove(); console.log($("ul").outerHTML.trim());
+console.log(new URL("../x/./y?q=1 2#z", location.href).href, new URL("//h.test:443/a", "https://b.test").href, location.pathname, location.search, location.hash);
+document.write("<p id=w>written<script>console.log('from a write', document.currentScript !== null)<\/script>");
+console.log(getComputedStyle($("#p1")).display, getComputedStyle(document.createElement("span")).display);
+console.log([..."caf\u00e9"].length, atob(btoa("hi there!")), new TextDecoder().decode(new TextEncoder().encode("\u00e9\u{1f600}")) === "\u00e9\u{1f600}");
+</script>
+<p id=last>End</p>
+<script>console.log($("#w") && $("#w").textContent, document.scripts.length);</script>

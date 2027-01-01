@@ -951,6 +951,7 @@ struct lay {
     uint32_t text, linkc;       /* the page's own two colours */
     int nels, base;             /* elements it is inside; those before base aren't this reader's to end */
     const struct sty *st;       /* what the style sheets say of the element being opened */
+    uint32_t here;              /* where in the HTML the tag or text being read is */
     int edge_gap;               /* what they say of the space at its edge, -1: nothing */
     bool side;                  /* it goes on in the line */
     int nest;                   /* tables this is in */
@@ -1031,6 +1032,7 @@ static struct bw_run *new_run(struct lay *l)
     r->input = -1;
     r->image = -1;
     r->rgb = cur_rgb(l);
+    r->at = l->here;
     r->join = (uint8_t)(l->line_start == d->nruns - 1 ? l->wrapped : BW_APART);
     return r;
 }
@@ -2037,6 +2039,7 @@ static __attribute__((noinline)) void add_input(struct lay *l, const char *t, in
     struct bw_input *in = &d->inputs[d->ninputs];
     memset(in, 0, sizeof *in);
     in->form = (int16_t)l->form;
+    in->at = l->here;
     in->type = (uint8_t)it;
     attr(t, n, "name", in->name, sizeof in->name);
     if (attr(t, n, "value", v, sizeof v)) {
@@ -4128,6 +4131,7 @@ static void read_html(struct lay *l, const char *h, size_t i, size_t n)
     struct mark m;
     bool look = true;                           /* worth looking for the ends of hidden things */
     while (i < n && !d->truncated) {
+        l->here = (uint32_t)i;
         if (h[i] != '<') {
             size_t j = i;
             while (j < n && h[j] != '<')

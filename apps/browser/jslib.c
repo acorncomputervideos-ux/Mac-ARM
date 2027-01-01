@@ -432,7 +432,8 @@ FN(f_make)                              /* new Function("a", "b", "return a + b"
 {
     struct build b = { .J = J };
     jsv s;
-    b_ascii(&b, "(function anonymous(");
+    static const char *const kinds[] = { "(function anonymous(", "(async function anonymous(", "(function* anonymous(", "(async function* anonymous(" };
+    b_ascii(&b, kinds[IS_NUM(J->callee->u.n.data) ? DATA_OF(J) & 3 : 0]);
     for (int i = 0; i + 1 < argc; i++) {
         TRY(s, to_str(J, argv[i]));
         if (i)

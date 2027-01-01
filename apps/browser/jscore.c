@@ -95,7 +95,8 @@ enum {
 };
 enum { S_iterator, S_asyncIterator, S_hasInstance, S_toPrimitive, S_toStringTag, S_species, S_MANY };
 enum { PR_object, PR_function, PR_array, PR_string, PR_number, PR_boolean, PR_symbol, PR_error, PR_iterator, PR_arrayiter, PR_generator, PR_asyncgen,
-       PR_promise, PR_regexp, PR_date, PR_map, PR_set, PR_weakmap, PR_weakset, PR_buffer, PR_typed, PR_err0, PR_errlast = PR_err0 + 7, PR_bytes0, PR_byteslast = PR_bytes0 + 9, PR_MANY };
+       PR_promise, PR_regexp, PR_date, PR_map, PR_set, PR_weakmap, PR_weakset, PR_buffer, PR_typed, PR_err0, PR_errlast = PR_err0 + 7, PR_bytes0, PR_byteslast = PR_bytes0 + 9,
+       PR_fn1, PR_fnlast = PR_fn1 + 2 /* async functions', generators', both */, PR_MANY };
 
 #define STACK_MAX 48000                 /* values */
 #define KEEP_MAX 4096
@@ -145,6 +146,8 @@ struct js {
     bool (*mget[KINDS])(js *, jsv, jsv, jsv *);
     bool (*mset[KINDS])(js *, jsv, jsv, jsv);
     void (*mgone[KINDS])(js *, void *);
+    void (*mtrace[KINDS])(js *, void *);        /* mark what the browser's object leads to */
+    void (*mroots)(js *);               /* and what it holds in any case */
 
     struct frame *frames;
     uint32_t nframes;
@@ -1020,6 +1023,10 @@ static void mark_kids(js *J, struct hdr *h)
         case O_ITER: mark_v(J, o->u.i.of), mark_v(J, o->u.i.next), mark_v(J, o->u.i.last); break;
         case O_PROXY: mark_v(J, o->u.x.target), mark_v(J, o->u.x.handler); break;
         case O_BYTES: mark_cell(J, o->u.y.buf); break;
+        case O_HOST:
+            if (o->kind < KINDS && J->mtrace[o->kind])
+                J->mtrace[o->kind](J, o->u.data);
+            break;
         default: mark_more(J, h);
         }
         break;
@@ -1138,6 +1145,8 @@ static void collect(js *J)
     if (J->re_last)
         mark_v(J, STR_V(J->re_last));
     mark_roots(J);
+    if (J->mroots)
+        J->mroots(J);
     if (J->c_base)
         mark_c_stack(J);
     drain(J);

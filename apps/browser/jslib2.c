@@ -1466,6 +1466,14 @@ static void lib_objects(js *J)
     static const struct nf fm[] = { { "call", f_call, 1 }, { "apply", f_apply, 2 }, { "bind", f_bind, 1 }, { "toString", f_to_string, 0 } };
     ctor(J, "Function", f_make, 1, fp);
     METHODS(fp, fm);
+    for (int i = 0; i < 3; i++) {
+        static const char *const names[] = { "AsyncFunction", "GeneratorFunction", "AsyncGeneratorFunction" };
+        p = J->proto[PR_fn1 + i];
+        o = new_native(J, atom(J, names[i]), f_make, 1);
+        o->h.flags |= F_CTOR, o->u.n.data = js_num(i + 1);
+        put(J, o, J->name[A_prototype], OBJ_V(p), 0), put(J, p, J->name[A_constructor], OBJ_V(o), P_CONF);
+        tag(J, p, names[i]);
+    }
     put(J, fp, SYM_V(J->well[S_hasInstance]), OBJ_V(new_native(J, J->name[A_empty], f_has_instance, 1)), 0);
 
     static const struct nf as[] = { { "isArray", a_is, 1 }, { "of", a_of, 0 }, { "from", a_from, 1 } };
@@ -1653,6 +1661,8 @@ static void lib_values(js *J)
 }
 static int proto_up(int i)              /* whose prototype each prototype has */
 {
+    if (i >= PR_fn1 && i <= PR_fnlast)
+        return PR_function;
     return i == PR_arrayiter || i == PR_generator ? PR_iterator : i > PR_err0 && i <= PR_errlast ? PR_err0 : i >= PR_bytes0 && i <= PR_byteslast ? PR_typed : PR_object;
 }
 static void library(js *J)

@@ -1,0 +1,33 @@
+loading false
+One & two a b  js
+x,y 2 <tbody><tr><td>1</td><td>2</td></tr><tr><td>3</td></tr></tbody>
+<p id="p1" style="color: red; margin:0">Hello <b>big</b> world</p>
+red 0 2
+margin: 0; background-color: blue;
+true false undefined
+null Second true
+true true [object HTMLParagraphElement] true
+<i>it</i><script>console.log('never')</script> 2 true
+y true 1 ["y"]
+1 {"fooBar":"1"} ["fooBar"]
+<div class="in">T</div> null
+5 true a b two "hi <you>" true
+q=a+b&c=on&s=two&t=hi+%3Cyou%3E
+2 y 5 2 1 1 1
+SyntaxError 'p[' is not a valid selector
+2
+3 LI
+<ul></ul>
+https://example.test/x/y?q=1%202#z https://h.test/a /dir/page.html ?x=1 #top
+block inline
+4 hi there! true
+writtenconsole.log('from a write', document.currentScript !== null) 5
+from a write true
+<html lang="en" class=" js"><head><title>One &amp; two</title></head><body class="a b"><p id="p1" style="margin: 0; background-color: blue;">Hello <b>big</b> world</p><p>Second</p><ul></ul>
+<table id="t"><tbody><tr><td>1</td><td>2</td></tr><tr><td>3</td></tr></tbody></table>
+<form id="f" name="ff" action="/go"><input name="q" value="a b"><input type="checkbox" name="c" checked=""><select name="s"><option>1</option><option value="two" selected="">2</option></select><textarea name="t">hi &lt;you&gt;</textarea><button>Go</button></form>
+
+<p id="w">written</p>
+<p id="last">End</p>
+
+<div id="new" class="y" data-foo-bar="1"><i>it</i></div>words</body></html>

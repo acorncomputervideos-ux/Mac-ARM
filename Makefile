@@ -782,6 +782,12 @@ test: $(TEST_NEEDS)
 	$(HOSTCC) -std=gnu11 -O2 -g -Wall -Wextra -Wno-unused-parameter -DJS_HOST -DJS_STRESS=37 -I$(BUILD)/tests/js -Iapps/browser apps/browser/js.c apps/browser/jsnum.c tests/host/test_js.c -o $(BUILD)/tests/js/test_js_sweep -lm
 	for t in tests/host/js/*.js; do for p in test_js test_js_sweep; do TZ=UTC $(BUILD)/tests/js/$$p $$t > $(BUILD)/tests/js/$$p.out && diff $${t%.js}.txt $(BUILD)/tests/js/$$p.out || exit 1; done; done
 	$(BUILD)/tests/js/test_js -fuzz 1 1500 tests/host/js/*.js
+	@# Its live pages: pages with scripts, as they print and as they end up; the same with memory swept all the time; broken ones
+	python3 tools/jsprelude.py apps/browser/live.js $(BUILD)/tests/js/livelib.h livelib
+	$(HOSTCC) -std=gnu11 -O1 -g -Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers -DJS_HOST -fsanitize=address,undefined -fno-sanitize-recover=undefined -I$(BUILD)/tests/js -Iapps/browser apps/browser/live.c apps/browser/jsnum.c tests/host/test_live.c -o $(BUILD)/tests/js/test_live -lm
+	$(HOSTCC) -std=gnu11 -O2 -g -Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers -DJS_HOST -DJS_STRESS=37 -I$(BUILD)/tests/js -Iapps/browser apps/browser/live.c apps/browser/jsnum.c tests/host/test_live.c -o $(BUILD)/tests/js/test_live_sweep -lm
+	for t in tests/host/live/*.html; do for p in test_live test_live_sweep; do ASAN_OPTIONS=detect_stack_use_after_return=0 $(BUILD)/tests/js/$$p -html $$t > $(BUILD)/tests/js/$$p.out && diff $${t%.html}.txt $(BUILD)/tests/js/$$p.out || exit 1; done; done
+	ASAN_OPTIONS=detect_stack_use_after_return=0 $(BUILD)/tests/js/test_live -fuzz 1 250 tests/host/live/*.html
 	$(HOSTCC) -std=gnu11 -O1 -g -Wall -Wextra -Wno-missing-field-initializers -Wno-unused-function -Wno-format-truncation -fsanitize=address,undefined -fno-sanitize-recover=undefined -I. tests/host/test_tinker.c -o $(BUILD)/tests/test_tinker
 	python3 tools/tinkerings.py $(BUILD)/tests/tinker
 	$(BUILD)/tests/test_tinker 4000 1 $(BUILD)/tests/tinker/*.tinker

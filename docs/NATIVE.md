@@ -543,8 +543,8 @@ Four programs on the shared toolkit, and the services of the system they
 use (`src/toolbox/nfsys.h`), which any native program can call.
 
 **Lightbox** (`apps/lightbox`) opens a picture and, along the bottom,
-the others in its folder. It reads PNG, JPEG, BMP and GIF, and moving
-GIFs move. Double-click for the real size, drag to move about, and
+the others in its folder. It reads PNG, JPEG, BMP, GIF and (since 2.1)
+WebP and SVG, and moving ones move. Double-click for the real size, drag to move about, and
 Return starts a slideshow, five seconds each: since 1.8 the pictures
 melt into each other and drift, Space waits, the arrows go on and back, and
 View > Shuffle the Slideshow mixes them. The Finder opens pictures

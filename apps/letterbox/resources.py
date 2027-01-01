@@ -25,7 +25,7 @@ def sent(t):                                    # paper going away on the wind
 
 
 def resources(rf, r):
-    appres.standard(rf, r, NAME, CREATOR, "1.3",
+    appres.standard(rf, r, NAME, CREATOR, "1.4",
                     "Electronic mail: read with IMAP and sent with SMTP, always over a secure line.",
                     [("File", ["Write a Letter/N", "Get New Mail/G", "-", "Save Attachment…/S", "Save Letter as Text…", "-", "Account…/;", "-", "Quit/Q"]),
                      ("Edit", ["(Undo/Z", "-", "Cut/X", "Copy/C", "Paste/V", "Select All/A", "-", "Find/F", "-", "Check Spelling As You Type"]),

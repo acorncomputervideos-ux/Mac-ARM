@@ -18,7 +18,7 @@ def done(t):                                    # two soft notes, going up
 
 
 def resources(rf, r):
-    appres.standard(rf, r, NAME, CREATOR, "1.2",
+    appres.standard(rf, r, NAME, CREATOR, "1.3",
                     "Fetches files that many people share, a piece from each, and passes the pieces on (BitTorrent).",
                     [("File", ["Open Torrent…/O", "Add Link…/L", "-", "Quit/Q"]),
                      ("Edit", ["(Undo/Z", "-", "(Cut/X", "(Copy/C", "Paste/V"]),

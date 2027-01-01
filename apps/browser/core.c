@@ -2575,6 +2575,7 @@ static __attribute__((noinline)) void add_input(struct lay *l, const char *t, in
         return;
     else
         it = BW_IN_TEXT;
+    bool is_area = bw_eq(type, "textarea");
     if (d->ninputs >= BW_MAX_INPUTS)
         return;
     struct bw_input *in = &d->inputs[d->ninputs];
@@ -2601,8 +2602,16 @@ static __attribute__((noinline)) void add_input(struct lay *l, const char *t, in
         dress_button(l, l->st, it == BW_IN_TEXT || it == BW_IN_PASSWORD);
     if (it == BW_IN_TEXT || it == BW_IN_PASSWORD) {
         char sz[8];
-        int cols = 20;
-        if (attr(t, n, "size", sz, sizeof sz)) {
+        int cols = 20, rows = 2;
+        for (int k = 0; k < 2 && is_area; k++)
+            if (attr(t, n, k ? "rows" : "cols", sz, sizeof sz) && bw_digit(sz[0])) {
+                int v2 = 0;
+                for (char *p = sz; bw_digit(*p) && v2 < 200; p++)
+                    v2 = v2 * 10 + (*p - '0');
+                *(k ? &rows : &cols) = MAX(v2, 1);
+            }
+        in->area = is_area && rows > 1;         /* (one line: a field like any other) */
+        if (!is_area && attr(t, n, "size", sz, sizeof sz)) {
             cols = 0;
             for (char *p = sz; bw_digit(*p) && cols < 200; p++)
                 cols = cols * 10 + (*p - '0');
@@ -2620,7 +2629,14 @@ static __attribute__((noinline)) void add_input(struct lay *l, const char *t, in
             w = room;
         if (w < 60)
             w = 60;
-        r = add_box(l, BW_FIELD, w, a + ds + 2 * l->btn_py);
+        int tall = a + ds + 2 * l->btn_py;
+        if (in->area) {
+            tall += (MIN(rows, 30) - 1) * (a + ds);
+            int set = size_attr(l, t, n, "", C_HEIGHT, &pct);
+            if (set > tall && !pct)
+                tall = MIN(set, 600);
+        }
+        r = add_box(l, BW_FIELD, w, tall);
         if (r && attr(t, n, "placeholder", v, sizeof v) && v[0]) {  /* the grey words while it is empty */
             char hint[80];
             int k = decode(v, strlen(v), BW_UTF8, false, hint, (int)sizeof hint - 1);
@@ -3120,7 +3136,7 @@ static __attribute__((noinline)) void open_tag(struct lay *l, const char *name, 
         else
             bw_copy(l->hint, sizeof l->hint, "Go", -1);
     } else if (IS("textarea")) {
-        add_input(l, t, n, "text", NULL);       /* (the reader puts its text in it) */
+        add_input(l, t, n, "textarea", NULL);   /* (the reader puts its text in it) */
     } else if (IS("table")) {
         block(l, 6);
     } else if (IS("tr")) {
@@ -5300,9 +5316,16 @@ static void read_html(struct lay *l, const char *h, size_t i, size_t n)
                 if (d->ninputs && !d->inputs[d->ninputs - 1].value[0]) {
                     char *v = d->inputs[d->ninputs - 1].value;
                     v[decode(h + i, e - i, l->cs, true, v, BW_VALUE_MAX - 1)] = 0;
+                    char *to = v;
+                    bool lines = d->inputs[d->ninputs - 1].area;
+                    if (v[0] == '\r' && v[1] == '\n')    /* (the line end after the tag doesn't count) */
+                        v += 2;
+                    else if (v[0] == '\n')
+                        v++;
                     for (; *v; v++)
-                        if (bw_space(*v))
-                            *v = ' ';
+                        if (!(v[0] == '\r' && v[1] == '\n'))
+                            *to++ = lines && (*v == '\n' || *v == '\r') ? '\n' : bw_space(*v) ? ' ' : *v;
+                    *to = 0;
                 }
             } else if (bw_eq(m.name, "title") || bw_eq(m.name, "xmp") || bw_eq(m.name, "plaintext")) {
                 text_chunk(l, h + i, e - i);
@@ -5310,6 +5333,38 @@ static void read_html(struct lay *l, const char *h, size_t i, size_t n)
             i = e;
         }
     }
+}
+
+size_t bw_body_gap(const char *h, size_t n)
+{
+    static const char *const head[] = { "html", "head", "title", "style", "script", "meta", "link", "base", "noscript" };
+    size_t at = n;
+    bool sheets = false;
+    struct mark m;
+    for (size_t i = 0; i < n;) {
+        if (h[i] != '<') {
+            if (at == n && !bw_space(h[i]))
+                at = i;
+            i++;
+            continue;
+        }
+        size_t was = i;
+        read_mark(h, n, i, &m);
+        i = m.next > i ? m.next : i + 1;
+        if (m.kind < M_OPEN)
+            continue;
+        if (bw_eq(m.name, "body") || bw_eq(m.name, "frameset"))
+            return n;
+        sheets = sheets || bw_eq(m.name, "style") || bw_eq(m.name, "link");
+        bool in_head = false;
+        for (int k = 0; k < (int)(sizeof head / sizeof head[0]); k++)
+            in_head = in_head || bw_eq(m.name, head[k]);
+        if (!in_head && at == n)
+            at = was;
+        if (m.kind == M_OPEN && is_raw(m.name))
+            i = raw_end(h, n, i, m.name);
+    }
+    return sheets ? at : n;
 }
 
 void bw_layout(struct bw_doc *d, const char *h, size_t n, enum bw_charset cs, bool plain, int width)

@@ -47,7 +47,7 @@ int  NetUDPSend(int u, uint32_t ip, uint16_t port, const void *data, int len);
 int  NetUDPReceive(int u, void *buf, int cap, uint32_t *ip, uint16_t *port);
 void NetUDPClose(int u);
 
-/* Secure connections (0.82; TLS 1.3, docs/TLS.md): the name is looked up,
+/* Secure connections (0.82; TLS 1.3, and since 2.1 TLS 1.2; docs/TLS.md): the name is looked up,
  * the server proves that it is who it says, and all that passes is sealed.
  * NetTLSState: 0 while it is being made, 1 open, 2 ended properly, negative
  * for an error; NetTLSErrorText says it in a sentence. */

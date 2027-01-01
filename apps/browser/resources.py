@@ -12,7 +12,7 @@ NAME = "Ninefold Navigator"
 ART = os.path.join(os.path.dirname(os.path.abspath(icons.__file__)), "..", "art", "browser")
 
 # The start page's places: third-party sites that are mostly words, so they
-# do well without scripts.
+# come quickly and look right.
 PLACES = [
     ("frog", "http://frogfind.com/", "FrogFind", "Search, and simpler pages"),
     ("news", "http://68k.news/", "68k.news", "Headlines from around the world"),
@@ -29,15 +29,20 @@ TIPS = [
     "Places you have been fill themselves in as you type.",
     "Click the star at the top, or press <b>Command-D</b>, to keep a page in your bookmarks.",
     "<b>Command-T</b> opens another tab. Hold Command and click a link to open it in a tab behind this page, to read next.",
-    "<b>Command-F</b> finds words on a page, and <b>Command-G</b> finds them again.",
+    "<b>Command-F</b> lights up every place a word is on the page as you type it; Return goes to the next, Shift-Return to the one before.",
     "The View menu makes the text larger or smaller.",
     "Drag over words to select them, then choose Copy.",
     "Hold Control and click a link or a picture to copy its address or download it.",
+    "When a page is an article, a <b>Reader</b> button appears by its address: one click for just the words, in big type on quiet paper.",
+    "<b>Downloads</b>, in the Go menu, lists the files you have fetched, opens them, and tries again with those that didn't come.",
+    "Closed a tab too soon? <b>Reopen Closed Tab</b> is in the File menu.",
+    "A <b>private tab</b> (Command-N) leaves nothing in the History, and forgets its cookies when you close it.",
+    "<b>Pick Up Where You Left Off</b>, in the Go menu, opens the pages you had last time.",
     "Press Tab to get to the address field, and Escape to stop a page that is loading.",
     "<b>Open File&hellip;</b> in the File menu reads an HTML or text file on your disks.",
     "<b>Use This Page as Home</b>, in the Go menu, makes any page the one you start with.",
     "The space bar goes down a page.",
-    "Google's front page opens, but its results need JavaScript: what you search for there is looked up with your own search engine.",
+    "What you search for at Google is looked up with your own search engine, because Google's results don't always open here. <b>Preferences</b> can turn that off.",
     "<b>Preferences&hellip;</b> in the Edit menu has your home page, the search engine, cookies and more.",
     "<b>View Source</b> shows how a page is written.",
 ]
@@ -72,7 +77,7 @@ small, .none { color: #5c627c; font-size: 12px }
 <tr>""" + "".join(tile(i) for i in range(4)) + "<tr>" + "".join(tile(i) for i in range(4, 8)) + """</table>
 <table width="100%" cellpadding=10 cellspacing=6><tr>
 <td width="50%" class=box bgcolor="#ffffff" valign=top><h3>Your bookmarks</h3><table cellpadding=2>%MARKS%</table>
-<td width="50%" class=box bgcolor="#ffffff" valign=top><h3>Where you left off</h3><table cellpadding=2>%PAST%</table>
+<td width="50%" class=box bgcolor="#ffffff" valign=top><h3>Pages you read lately</h3><table cellpadding=2>%AGAIN%%PAST%</table>
 </table>
 <table width="100%" cellpadding=8 cellspacing=6><tr>
 <td class=tip bgcolor="#fff8dc"><table width="100%" cellpadding=0><tr><td width=32><img src="about:picture/bulb" width=24 height=24 alt="">
@@ -85,25 +90,25 @@ TIPS_PAGE = """<html><head><title>Tips</title></head><body>
 <h1><img src="about:picture/bulb" width=24 height=24 alt=""> Tips</h1>
 <ul>""" + "".join("<li>%s</li>\n" % t for t in TIPS) + """</ul>
 <h3>What it can't do yet</h3>
-<p>There is no JavaScript. Many modern sites are blank or odd without it, style
-sheets are followed only as far as this page layout goes, and secure sites must
-speak TLS 1.3, so <a href="http://frogfind.com/">FrogFind</a> is still the best way in.</p>
+<p>JavaScript runs, but the very largest sites may be slow or come out odd. There is
+no video, and no sites that draw everything themselves (maps and the like). For those,
+<a href="http://frogfind.com/">FrogFind</a> often has a simpler version.</p>
 <p><a href="about:home">Back to the start page</a></p></body></html>
 """
 
 
 def resources(rf, r):
     rf.add(b"MENU", 128, r.menu_res(128, r.APPLE_TITLE, ["About Navigator…"]))
-    rf.add(b"MENU", 129, r.menu_res(129, "File", ["New Tab/T", "Open Location…/L", "Open File…/O", "-",
+    rf.add(b"MENU", 129, r.menu_res(129, "File", ["New Tab/T", "New Private Tab/N", "Reopen Closed Tab", "-", "Open Location…/L", "Open File…/O", "-",
                                                   "Save Page As…/S", "-", "Print…/P", "-", "Close/W", "-", "Quit/Q"]))
     rf.add(b"MENU", 130, r.menu_res(130, "Edit", ["(Undo/Z", "-", "Cut/X", "Copy/C",
                                                   "Paste/V", "Clear", "Select All/A", "-",
                                                   "Find…/F", "Find Again/G", "-", "Preferences…/;"]))
     rf.add(b"MENU", 131, r.menu_res(131, "Go", ["Back/[", "Forward/]", "-", "Reload/R",
                                                 "Stop/.", "-", "Home", "Use This Page as Home", "-",
-                                                "History/Y", "-", "Next Tab"]))
+                                                "History/Y", "Downloads/J", "Pick Up Where You Left Off", "-", "Next Tab"]))
     rf.add(b"MENU", 133, r.menu_res(133, "View", ["Larger Text/+", "Smaller Text/-", "Normal Text", "-", "Show Pictures",
-                                                  "Use Style Sheets", "-", "View Source/U"]))
+                                                  "Use Style Sheets", "-", "Reader/E", "-", "View Source/U"]))
     rf.add(b"MENU", 132, r.menu_res(132, "Bookmarks", ["Add Bookmark/D", "Show All Bookmarks/B"]))
     rf.add(b"MBAR", 128, r.mbar_res([128, 129, 130, 133, 131, 132]))
     # zoomDocProc (8): a grow box and a zoom box
@@ -120,7 +125,7 @@ def resources(rf, r):
     # Preferences: browser.c's P_ numbers are the items' order here
     menus = [(201, ["FrogFind", "DuckDuckGo", "Wikipedia", "Wiby"]), (202, ["The start page", "Your home page", "An empty page"]),
              (203, ["Small", "Normal", "Large", "Larger", "Largest"]),
-             (204, ["Keep them", "Forget them when I quit", "Refuse them"])]
+             (204, ["Keep them", "Forget them when I quit", "Refuse them"]), (205, ["The home page", "The pages from last time"])]
     for id, items in menus:
         rf.add(b"MENU", id, r.menu_res(id, "", items))
     W, LABEL = 500, 130
@@ -133,22 +138,23 @@ def resources(rf, r):
         rf.add(b"CNTL", id, r.cntl_res(0, 0, 20, 20, 160, title))
         return r.RESCTRL | r.DISABLED, (top, 14, bottom, W - 14), id
     rf.add(b"DITL", 129, r.ditl_res([
-        (r.BUTTON, (396, W - 94, 416, W - 14), "OK"), (r.BUTTON, (396, W - 188, 416, W - 108), "Cancel"),
+        (r.BUTTON, (426, W - 94, 446, W - 14), "OK"), (r.BUTTON, (426, W - 188, 446, W - 108), "Cancel"),
         (r.EDITTEXT, (36, 162, 52, W - 32), ""),
         (r.BUTTON, (62, 159, 82, 269), "Use This Page"), (r.BUTTON, (62, 281, 82, 401), "Use Start Page"),
-        popup(202, 92, "New tabs show:", 340),
-        popup(201, 148, "Search with:", 340),
-        (r.CHECKBOX, (174, 156, 192, W - 26), "Also for searches typed at Google"),
-        popup(203, 236, "Text size:", 340),
-        (r.CHECKBOX, (262, 156, 280, 268), "Show pictures"), (r.CHECKBOX, (262, 270, 280, 374), "Style sheets"),
-        popup(204, 324, "Cookies:", 312),
-        (r.CHECKBOX, (350, 156, 368, W - 170), "Remember pages"),
-        (r.BUTTON, (350, W - 144, 370, W - 28), "Forget Pages"), (r.BUTTON, (324, W - 144, 344, W - 28), "Forget Cookies"),
-        (r.CHECKBOX, (262, 376, 280, W - 22), "JavaScript"),
+        popup(202, 122, "New tabs show:", 340),
+        popup(201, 178, "Search with:", 340),
+        (r.CHECKBOX, (204, 156, 222, W - 26), "Also for searches typed at Google"),
+        popup(203, 266, "Text size:", 340),
+        (r.CHECKBOX, (292, 156, 310, 268), "Show pictures"), (r.CHECKBOX, (292, 270, 310, 374), "Style sheets"),
+        popup(204, 354, "Cookies:", 312),
+        (r.CHECKBOX, (380, 156, 398, W - 170), "Remember pages"),
+        (r.BUTTON, (380, W - 144, 400, W - 28), "Forget Pages"), (r.BUTTON, (354, W - 144, 374, W - 28), "Forget Cookies"),
+        (r.CHECKBOX, (292, 376, 310, W - 22), "JavaScript"),
+        popup(205, 92, "Begin with:", 340),
         (r.STATTEXT | r.DISABLED, (36, 28, 52, 156), "Home page:"),
-        (r.STATTEXT | r.DISABLED, (194, 174, 210, W - 26), "(Google's own results need JavaScript.)"),
-        group(210, 10, 122, "Home"), group(211, 128, 216, "Search"), group(212, 222, 290, "Pages"), group(213, 296, 382, "Privacy")]))
-    rf.add(b"DLOG", 129, r.dlog_res(430, W, 5, "Preferences", 129, visible=False))
+        (r.STATTEXT | r.DISABLED, (224, 174, 240, W - 26), "(Google's own results don't always open here.)"),
+        group(210, 10, 152, "Home"), group(211, 158, 246, "Search"), group(212, 252, 320, "Pages"), group(213, 326, 412, "Privacy")]))
+    rf.add(b"DLOG", 129, r.dlog_res(460, W, 5, "Preferences", 129, visible=False))
     # what a page's scripts say and ask
     for id, n in ((130, 1), (131, 2)):
         rf.add(b"DITL", id, r.ditl_res([(r.BUTTON, (118, 320, 138, 400), "OK")] + [(r.BUTTON, (118, 226, 138, 306), "Cancel")] * (n - 1) + [

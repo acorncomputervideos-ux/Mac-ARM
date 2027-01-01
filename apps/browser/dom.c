@@ -833,6 +833,8 @@ static void write_tree(struct out *b, struct dnode *top, bool self, bool shown)
                 w_open(b, n, shown);
                 in = true;
                 if (shown && n->text && is_tag(n, T_textarea, L)) {
+                    if (n->len && n->text[0] == '\n')
+                        wz(b, "\n");            /* (a reader leaves the first out) */
                     w_words(b, n->text, n->len, false);
                     wz(b, "</textarea>");
                     in = false;

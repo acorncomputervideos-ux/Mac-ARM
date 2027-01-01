@@ -11,8 +11,9 @@
  * Understood: elements, .classes, #ids, *, [attributes], descendants,
  * children (>) and the one before (+), :link, :root, :first-child,
  * :nth-child(), :not(), :is() and :where(); @media with widths and media
- * types; @supports and @layer; variables set for the whole page; calc(),
- * min(), max() and clamp(); !important.
+ * types; @import, @supports and @layer; variables; calc(), min(), max() and
+ * clamp(); !important; position, corners, shadows, gradients, background
+ * pictures, translate() and aspect-ratio.
  */
 enum prop { C_COLOUR, C_BACK, C_SIZE, C_WEIGHT, C_ITALIC, C_FAMILY, C_LINE, C_ALIGN, C_VALIGN, C_SHOW, C_FLOAT, C_WIDTH, C_MAXW,
             C_HEIGHT, C_MT, C_MR, C_MB, C_ML, C_PT, C_PR, C_PB, C_PL, C_BULLET, C_WHITE, C_CASE,

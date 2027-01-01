@@ -11,7 +11,7 @@ NAME = "Foolscap"
 
 
 def resources(rf, r):
-    appres.standard(rf, r, NAME, CREATOR, "1.1",
+    appres.standard(rf, r, NAME, CREATOR, "1.2",
                     "A word processor: letters, stories and reports, page by page as they will print.",
                     [("File", ["New/N", "Open…/O", "Save/S", "Save As…", "-", "Save as Plain Text…", "-", "Print/P", "-", "Quit/Q"]),
                      ("Edit", ["Undo/Z", "Redo/Y", "-", "Cut/X", "Copy/C", "Paste/V", "Clear", "-", "Select All/A", "-", "Find and Replace/F",

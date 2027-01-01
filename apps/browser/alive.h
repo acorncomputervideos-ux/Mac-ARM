@@ -79,6 +79,7 @@ static int64_t live_now(void)
 /* ---- what pages keep here (localStorage, sessionStorage) ---- */
 enum { SHELF_MAX = 69000 };
 static struct shelf { char origin[200]; Ptr text; int32_t n; uint32_t used; int32_t tab; } shelves[40];        /* tab 0: kept */
+enum { SECRET_SHELF = -1 };                     /* the private tabs' */
 static uint32_t shelf_clock;
 static bool shelves_changed;
 
@@ -365,6 +366,7 @@ static void ljob_ask(struct ljob *j, bool first)        /* first: ask for leave 
     fetch_ready(&j->f, url, NULL, "*/*");
     page_host(page_url, j->f.from, sizeof j->f.from);
     j->f.part = true;
+    j->f.secret = tabs[cur].secret;
     if (j->asking) {
         ksnprintf(j->extra, sizeof j->extra, "%saccess-control-request-method: %s\r\n%s%s%s", line, m, odd[0] ? "access-control-request-headers: " : "", odd, odd[0] ? "\r\n" : "");
         j->f.method = "OPTIONS";
@@ -597,6 +599,7 @@ static int live_words_for(void *c, int what, const char *in, char *out, int cap)
     if (what == LIVE_COOKIES || what == LIVE_SET_COOKIE) {
         int n = 0;
         for_script = true;
+        for_secret = tabs[cur].secret;
         if (what == LIVE_COOKIES)
             n = cookies_for(&u, false, fetch_now(), out, cap);
         else
@@ -605,7 +608,7 @@ static int live_words_for(void *c, int what, const char *in, char *out, int cap)
         return n;
     }
     origin_of(&u, o, sizeof o);
-    int32_t tab = *in == 's' ? tabs[cur].id + 1 : 0;
+    int32_t tab = *in == 's' ? tabs[cur].id + 1 : tabs[cur].secret ? SECRET_SHELF : 0;
     if (cookie_rule == COOKIES_NONE)
         return 0;
     if (what == LIVE_STORE) {

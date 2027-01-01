@@ -1351,7 +1351,7 @@ static bool pick_file(char *path, int cap)
     NFPictureInfo info;
     int32_t ref = NFOpenPicture(&f, &info);
     if (ref <= 0 || NFSpecToPath(&f, path, cap)) {
-        tell("That isn't a picture Shoebox can show. It knows PNG, JPEG, GIF and BMP.");
+        tell("That isn't a picture Shoebox can show. It knows PNG, JPEG, GIF, WebP, SVG and BMP.");
         return false;
     }
     NFClosePicture(ref);

@@ -116,8 +116,8 @@ shelf = "Internet"
 icon = "web_browser_app"
 picture = "web-browser.jpg"
 line = "Read the web"
-about = """Pages, pictures, forms, tabs and bookmarks, over secure connections. It doesn't run the programs inside pages,
-which makes it quick, quiet and hard to follow about."""
+about = """Modern pages with JavaScript, tabs, private tabs and bookmarks, over secure connections. The Reader shows an
+article and nothing else, in big type. Downloads have a list of their own, and it picks up where you left off."""
 
 [[item]]
 name = "Letterbox"

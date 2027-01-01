@@ -25,7 +25,7 @@ def knock(t):                                   # knuckles on a door, twice
 
 
 def resources(rf, r):
-    appres.standard(rf, r, NAME, CREATOR, "2.1",
+    appres.standard(rf, r, NAME, CREATOR, "2.2",
                     "Internet Relay Chat: rooms full of people, on as many as six networks at once.",
                     [("File", ["Networks…/;", "Connect/K", "Disconnect", "-", "Save Conversation…/S", "-", "Preferences…", "-", "Quit/Q"]),
                      ("Edit", ["(Undo/Z", "-", "Cut/X", "Copy/C", "Paste/V", "Select All/A", "-", "Find/F", "Find Again/G"]),

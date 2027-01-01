@@ -15,6 +15,7 @@
 #define ksnprintf snprintf
 #include "../../apps/browser/paint.h"
 #include "../../apps/browser/inside.h"
+#include "../../apps/browser/reader.h"
 
 static int checks, failures;
 #define CHECK(c, ...)                                                       \
@@ -562,6 +563,22 @@ static const char *jar(const char *from, const char *c1, const char *c2, const c
 
 static void test_cookies(void)
 {
+    {   /* a private tab's cookies and the others don't meet */
+        struct bw_url u;
+        char out[200];
+        bw_url_parse("http://private.example/", &u);
+        ncookies = 0;
+        cookie_set(&u, "who=known", 9, 5);
+        for_secret = true;
+        cookies_changed = false;
+        CHECK(!cookies_for(&u, false, 5, out, sizeof out), "a private tab sends %s", out);
+        cookie_set(&u, "who=nobody; max-age=900", 23, 5);
+        CHECK(cookies_for(&u, false, 5, out, sizeof out) && strstr(out, "nobody") && !strstr(out, "known"), "a private tab sends %s", out);
+        CHECK(!cookies_changed, "a private cookie is to be written down");
+        for_secret = false;
+        CHECK(cookies_for(&u, false, 5, out, sizeof out) && strstr(out, "known") && !strstr(out, "nobody"), "an open tab sends %s", out);
+        ncookies = 0;
+    }
     JAR("http://a.com/", "x=1", "y=2; Path=/", "http://a.com/z", false, "x=1; y=2");
     JAR("http://a.com/", "x=1", "x=2", "http://a.com/z", false, "x=2");
     JAR("http://a.com/", " x = a=b ; HttpOnly", NULL, "http://a.com/", false, "x=a=b");
@@ -662,7 +679,7 @@ static void test_menus(void)
     const char *p = doc.pool + in->options;
     CHECK(!strcmp(p, "One") && !strcmp(p + 4, "1") && !strcmp(p + 6, "Two words") && !strcmp(p + 16, "2") && !strcmp(p + 18, "Three") && !strcmp(p + 24, "Three"), "options");
     CHECK(of_kind(BW_MENU, 0)->input == 0 && !strcmp(text_of(&doc), "x"), "shown");
-    CHECK(!strcmp(doc.inputs[1].value, "some words"), "textarea: %s", doc.inputs[1].value);
+    CHECK(!strcmp(doc.inputs[1].value, "some\nwords") && doc.inputs[1].area, "textarea: %s", doc.inputs[1].value);
 }
 
 static void test_text(void)
@@ -944,6 +961,57 @@ static void test_boxes(void)
     CHECK(AT(150, 150) == 0xffffff && (AT(150, 201) & 255) < (AT(150, 206) & 255) && AT(150, 215) == 0xffffff && AT(150, 99) == AT(150, 200) && AT(99, 150) == AT(200, 150), "a soft shadow");
 }
 
+/* The Reader: the article and nothing else, and none where there is none. */
+static char *reader_room, reader_out[200000];
+static size_t reader(const char *h, size_t n)
+{
+    if (!reader_room)
+        reader_room = malloc(RD_ROOM);
+    bool is = rd_article(h, n, "http://x.org/a/b", RD_PAPER, reader_room, NULL, 0);
+    size_t k = rd_article(h, n, "http://x.org/a/b", RD_PAPER, reader_room, reader_out, sizeof reader_out - 1);
+    CHECK(!is == !k && k < sizeof reader_out, "the Reader says %d, then %zu", is, k);
+    reader_out[k < sizeof reader_out ? k : 0] = 0;
+    return k;
+}
+
+static void test_reader(void)
+{
+    static char h[60000];
+    size_t n = 0;
+#define ADD(...) (n += (size_t)snprintf(h + n, sizeof h - n, __VA_ARGS__))
+    ADD("<title>A lamp</title><body><nav><ul>");
+    for (int i = 0; i < 12; i++)
+        ADD("<li><a href=/n%d>Menu entry %d</a>", i, i);
+    ADD("</ul></nav><div class=main><h1>A lamp on the headland</h1>");
+    for (int i = 0; i < 6; i++)
+        ADD("<p>Paragraph %d says, at some length, that the lamp is lit every evening, that somebody walks out to it along the rocks, and that it has been so for many years. <a href=\"more%d\">More</a>.", i, i);
+    ADD("<div><script>var text = 'a great many words of script that are not read';</script>Advert</div><script>alert('boo')</script>");
+    ADD("</div><div class=sidebar><h3>Most read</h3><ul>");
+    for (int i = 0; i < 12; i++)
+        ADD("<li><a href=/s%d>Sidebar story number %d that you must read</a>", i, i);
+    ADD("</ul></div><footer>All rights reserved</footer>");
+    CHECK(reader(h, n) > 500, "the article was not found");
+    CHECK(strstr(reader_out, "A lamp on the headland") && strstr(reader_out, "Paragraph 0") && strstr(reader_out, "Paragraph 5"), "parts of the article are missing: %s", reader_out);
+    CHECK(!strstr(reader_out, "Menu entry") && !strstr(reader_out, "Sidebar story") && !strstr(reader_out, "boo") && !strstr(reader_out, "rights reserved"), "more than the article is there");
+    CHECK(!strstr(reader_out, "Advert"), "the advert's label is there");
+    CHECK(strstr(reader_out, "http://x.org/a/more3") || strstr(reader_out, "\"more3\""), "the links are gone");
+    n = 0;
+    ADD("<body><h1>News</h1>");
+    for (int i = 0; i < 60; i++)
+        ADD("<div><h3><a href=/s%d>Headline number %d of today</a></h3><p>A short line.</div>", i, i);
+    CHECK(!reader(h, n), "a front page is not an article");
+#undef ADD
+
+    static const struct { const char *in; int at; } gap[] = {
+        { "<title>x</title><style>p{}</style><h1>y", 34 }, { "<html><head><link rel=a></head>\n words", 33 }, { "<h1>no sheets", -1 },
+        { "<style>a{}</style><body><p>x", -1 }, { "<style><body></style>x", 21 }, { "", -1 }, { "<p>a<style>b{}</style>", 0 },
+    };
+    for (size_t i = 0; i < sizeof gap / sizeof gap[0]; i++) {
+        size_t len = strlen(gap[i].in), at = bw_body_gap(gap[i].in, len);
+        CHECK(at == (gap[i].at < 0 ? len : (size_t)gap[i].at), "%s: <body> belongs at %zu", gap[i].in, at);
+    }
+}
+
 static void test_fuzz(void)
 {
     static const char *const bits[] = {
@@ -1017,6 +1085,8 @@ static void test_fuzz(void)
             if (doc.runs[i].h < 0 || doc.runs[i].y <= -100000 || doc.runs[i].y > doc.height + 40)
                 printf("  kind %d y %d h %d w %d\n", doc.runs[i].kind, doc.runs[i].y, doc.runs[i].h, doc.runs[i].w);
         paint_all(in, n);
+        reader(in, n);
+        bw_body_gap(in, n);
         static char copy[3000];
         struct bw_place a = { 0, 0 }, b = { doc.nruns, 0 };
         bw_find(&doc, "word w", a, &a, &b);
@@ -1052,6 +1122,7 @@ int main(void)
     test_pieces();
     test_boxes();
     test_speed();
+    test_reader();
     test_fuzz();
     printf("browser: %d checks, %d failures\n", checks, failures);
     return failures != 0;

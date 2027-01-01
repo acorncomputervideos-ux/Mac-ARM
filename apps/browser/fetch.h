@@ -31,6 +31,7 @@ struct fetch {
     char title[64], why[200];
     char from[128];                     /* the host whose page asked for it; "": the person did */
     bool part;                          /* a part of that page: a picture, a style sheet */
+    bool secret;                        /* for a private tab: its cookies are others */
     bool fresh;                         /* past what servers on the way have kept */
     /* its own */
     const char *accept;
@@ -89,6 +90,7 @@ static bool fetch_cookies(const struct fetch *f) { return !f->part || same_site(
 /* The cookies in the head of a reply. */
 static void fetch_keep_cookies(struct fetch *f, int head_len)
 {
+    for_secret = f->secret;
     for (int i = 0; i < head_len && fetch_cookies(f);) {
         int e = i;
         while (e < head_len && f->head[e] != '\n')
@@ -129,6 +131,7 @@ static void fetch_ask(struct fetch *f)
     static char mine[FETCH_COOKIES];
     bool cross = f->from[0] && !same_site(f->u.host, f->from);
     mine[0] = 0;
+    for_secret = f->secret;
     if (fetch_cookies(f) && !(cross && has_body))     /* (no site sends another's forms in someone's name) */
         cookies_for(&f->u, cross, fetch_now(), mine, sizeof mine);
     f->req_n = ksnprintf(f->req, sizeof f->req,
@@ -163,7 +166,7 @@ static void fetch_ready(struct fetch *f, const char *url, const char *post, cons
     f->accept = accept;
     f->post_type = f->extra = f->method = f->body = NULL;
     f->body_n = 0;
-    f->part = f->fresh = false;
+    f->part = f->fresh = f->secret = false;
     f->from[0] = 0;
     f->redirects = 0;
     f->is_post = post != NULL;

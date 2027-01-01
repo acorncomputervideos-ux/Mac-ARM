@@ -14,7 +14,7 @@ NAME = "Tinker"
 
 def resources(rf, r):
     examples = tinkerings.projects()
-    appres.standard(rf, r, NAME, CREATOR, "1.2",
+    appres.standard(rf, r, NAME, CREATOR, "1.3",
                     "Make your own applications: draw the window, say what things do, press Run, and save it as a program with its own icon.",
                     [("File", ["New/N", "Open…/O", "-", "Save/S", "Save As…", "-", "Save as Application…/B", "-", "Quit/Q"]),
                      ("Edit", ["Undo/Z", "Redo/Y", "-", "Cut/X", "Copy/C", "Paste/V", "Delete", "Select All/A", "-", "Duplicate/D", "-", "Find…/F",

@@ -1,8 +1,8 @@
 # Ninefold Navigator
 
 Ninefold has a small web browser, **Ninefold Navigator** (since 0.49; version 2.0
-came with 0.83, 2.1 with 0.84 and 3.0 with 1.0; 3.1, in the Corner Shop, goes to addresses
-other programs hand it). Its icon is on the
+came with 0.83, 2.1 with 0.84, 3.0 with 1.0 and 4.0 with 2.1; until 4.0 it was called
+Web Browser). Its icon is on the
 desktop, above the Bin. The program is `Applications/Ninefold Navigator` on the
 card.
 
@@ -19,28 +19,44 @@ code is in it. It follows public specifications:
   references it handles.
 - The W3C's CSS specifications for the parts of style sheets it follows,
   and RFC 6265 for cookies.
+- ECMA-262 for JavaScript, and the DOM and HTML standards for what scripts
+  can reach.
+- The WebP container, VP8 and lossless formats, and SVG 1.1.
 
 The character-set tables (Windows-1252 and the Unicode to Mac Roman map)
 were generated from Python's codecs.
 
 ## What it does
 
-- **Pages over HTTP and HTTPS** ([TLS.md](TLS.md); TLS 1.3 only).
+- **Pages over HTTP and HTTPS** ([TLS.md](TLS.md); TLS 1.3, and since 4.0
+  TLS 1.2 for older sites).
   - It speaks HTTP/1.1, reads chunked and plain bodies, and follows up to
     eight redirections.
   - A padlock stands in the address bar for a page that came securely.
     A secure page's pictures are fetched securely too.
   - Text that isn't HTML is shown as it is. A picture's address shows the
     picture. For anything else it offers to save the file.
-- **Pictures:** JPEG, PNG, GIF (moving ones move) and BMP, up to three
+- **Pictures:** JPEG, PNG, GIF and WebP (moving ones move), SVG and BMP, up to three
   fetched at a time while you read. The page keeps their places, and what
   you were reading stays put as they arrive. A picture too wide is made to
   fit. *View > Show Pictures* turns them off.
 - **A start page** (*Home*, `about:home`): a view that follows the time of
   day, a search field, eight places to begin, your newest bookmarks, the
   pages you read last, and a tip. All the tips are one click away. The
-  places are other people's sites, mostly words, so they do well without
-  scripts; the pictures for them are Ninefold's own, not the sites' logos.
+  places are other people's sites, mostly words, so they come
+  quickly and look right; the pictures for them are Ninefold's own, not the sites' logos.
+- **JavaScript** (since 4.0). Its own engine (`apps/browser/js*`), written from
+  the ECMAScript specification, runs the scripts in pages.
+  - Scripts can change the page, answer clicks, typing and timers, fetch more
+    with `fetch` and `XMLHttpRequest`, and keep things in `localStorage`.
+  - They run a slice at a time on a stack and in memory of their own, so a
+    script that goes wrong or never ends can't take the computer with it: Stop
+    stops it.
+  - *Edit > Preferences* turns it off.
+- **The Reader** (since 4.0). When a page is an article a *Reader* button stands
+  at the end of the address bar. It (or Command-E) shows the words and
+  pictures of the article alone, in big type, on paper, white or night. It
+  works the page out on your computer; nothing is sent anywhere.
 - **HTML layout.** Its own engine lays out pages in Ninefold's smooth fonts.
   - Tables are real grids: column widths from their contents and from
     `width`, cells over several columns or rows, alignment, borders,
@@ -68,6 +84,8 @@ were generated from Python's codecs.
     `max()` and `clamp()`, `vw` and `vh`, left borders, labels with a
     background, and selectors by attribute, by position (`:first-child`,
     `:nth-child()`), `:not()`, `:is()`, `:where()` and `+`.
+  - Since 4.0: `position`, rounded corners, shadows, gradients, background
+    pictures, `object-fit`, `aspect-ratio` and `@import`.
   - Rules it can't follow are left out; the rest of the sheet still counts.
     The page shows at once and is laid out again when its sheets are here.
 - **Tabs** (since 2.1). Command-T opens one, Command-W closes it, and
@@ -75,6 +93,14 @@ were generated from Python's codecs.
   use *Open Link in New Tab*, and it loads behind the page you are reading.
   Each tab has its own Back and Forward, and keeps what was typed into its
   forms.
+- **Private tabs** (since 4.0; Command-N). Their pages aren't put in the History,
+  and their cookies and `localStorage` are kept apart from the others' and
+  forgotten when the last private tab closes. The sites, and whoever runs the
+  network, still see the visits.
+- **Reopen Closed Tab**, in the File menu, for the last ten (since 4.0).
+- **Pick Up Where You Left Off** (since 4.0), in the Go menu and on the start
+  page, opens the tabs of last time where you had scrolled to. Preferences can
+  make it do so by itself.
 - **History** (since 2.1). *Go > History* (Command-Y) lists the last 400 pages
   by day. Links to pages you have read have a colour of their own, unless the
   page sets one. The address bar fills in places you have been as you type:
@@ -86,15 +112,15 @@ were generated from Python's codecs.
   forget them all, and the pages too. Both are plain files in
   `ninefold/Preferences`.
 - **Preferences** (since 3.0; *Edit > Preferences*, Command-;): the home page,
-  what new tabs show, the search engine (FrogFind, DuckDuckGo, Wikipedia or
+  what it begins with, what new tabs show, the search engine (FrogFind, DuckDuckGo, Wikipedia or
   Wiby), text size, pictures, style sheets, whether cookies are kept, forgotten
   at Quit or refused, and whether the pages you read are remembered.
-- **Google** (since 3.0). Its front page opens. Its *results* are drawn by
-  JavaScript, for every browser, so a search made there is looked up with the
-  search engine in Preferences, and the status bar says so. A box in
-  Preferences turns that off.
+- **Google** (since 3.0). Its front page opens. Its results don't always open
+  in small browsers, so a search made there is looked up with the search
+  engine in Preferences, and the status bar says so. A box in Preferences
+  turns that off.
 - **It says who it is.** Its `User-Agent` is
-  `Mozilla/5.0 (Ninefold; ARM64) NinefoldWebBrowser/3.0`. Before 3.0 it began
+  `Mozilla/5.0 (Ninefold; ARM64) NinefoldNavigator/4.0`. Before 3.0 it began
   `Mozilla/4.0`, and some sites answered with "update your browser".
 - **Pages that send you on** with `<meta http-equiv="refresh">` within five
   seconds are followed (since 3.0).
@@ -105,12 +131,16 @@ were generated from Python's codecs.
 - **Bookmarks.** Command-D keeps the page in the Bookmarks menu.
   *Show All Bookmarks* lists them, with a link to remove each. They are in
   `ninefold/Preferences/Ninefold Navigator`.
-- **Find** (Command-F, Command-G). The words are typed in the status bar;
-  capitals don't matter, and it finds across line ends.
+- **Find** (Command-F, Command-G). The words are typed in the status bar,
+  and every place they are lights up as you type (since 4.0), with a count.
+  Return goes to the next and Shift-Return to the one before. Capitals don't
+  matter, and it finds across line ends.
 - **Copy.** Drag over text to select it, or double-click a word.
   Cut, Copy and Paste work in the address bar and in forms.
-- **Saving.** Files and pictures are saved where you choose, with progress
-  in the status bar. *Save Page As* keeps a page's HTML.
+- **Downloads** (since 4.0; *Go > Downloads*, Command-J). Files go into the
+  Downloads folder, one after another, while you read on. The list shows how
+  far they are, opens them or their folder, and tries again with those that
+  failed. *Download* in the Control-click menu asks where to put the file. *Save Page As* keeps a page's HTML.
 - **Control-click** (or the right button) on a link or a picture opens it,
   copies its address or downloads it.
 - **Text encoding.** It reads UTF-8, ISO 8859-1 / Windows-1252 and Mac
@@ -119,7 +149,9 @@ were generated from Python's codecs.
   fonts. Characters Mac Roman doesn't have become `?`.
 - **Forms.** It supports text and password fields, pop-up menus, check
   boxes, radio buttons, hidden fields and submit buttons, sent by GET or POST
-  (`application/x-www-form-urlencoded`, UTF-8).
+  (`application/x-www-form-urlencoded`, UTF-8). Since 4.0 a text area is a
+  box of several lines, and the arrow keys and the mouse move the insertion
+  point in every field.
 - **Moving around.**
   - Picture buttons: Back, Forward, Reload/Stop, Home, Bookmark (the star
     is gold on a page you keep; click again to let it go) and History.
@@ -146,21 +178,19 @@ were generated from Python's codecs.
 
 ## What it doesn't do (yet)
 
-- **No JavaScript.** Many modern sites open but show little without it.
-  These links on the start page suit the browser best:
-  - [FrogFind](http://frogfind.com/) turns search results and modern
-    pages into simple HTML.
-  - [68k.news](http://68k.news/) has headlines.
-  - [info.cern.ch](http://info.cern.ch/) is the first web site.
-
-  These are third-party sites, not part of Ninefold.
-- **HTTPS only with TLS 1.3.** Sites that have only TLS 1.2 are refused
-  with a message.
-- **Style sheets only in part.** Nothing is placed freely on the
-  page (`position`), and columns, tables and floats go 14 deep. `@import`,
-  background pictures and animations are left out.
-- **No signing in where a page needs JavaScript** for it, as many do.
-- **No WebP, SVG or proxy settings.**
+- **Not all of JavaScript.** There are no modules (`import`), no shadow DOM, no
+  `canvas` and no workers, so sites that draw themselves, like maps, don't
+  work, and the biggest sites can be slow or come out odd.
+  [FrogFind](http://frogfind.com/) turns many of those into simple HTML; it is
+  a third party's site, not part of Ninefold.
+- **No video or sound** in pages.
+- **Style sheets only in part.** There is no `::before`, no animation, no
+  letter spacing, and boxes that scroll inside are shown whole. Columns, tables
+  and floats go 14 deep.
+- **SVG** without text, masks, filters and patterns.
+- **Secure sites** that have only ciphers older than AES-GCM and ChaCha20 are
+  refused with a message.
+- **No proxy settings.**
 - Pages of up to 2 MB of HTML, 300 pictures of up to 6 MB and 24 style sheets
   of up to 1 MB each.
 
@@ -170,6 +200,8 @@ were generated from Python's codecs.
 |------|------|
 | `apps/browser/core.c`, `core.h` | URLs, HTTP heads and chunked bodies, character sets and references, HTML layout into positioned runs, hit testing. Has no Ninefold calls, so it is tested on the host. |
 | `apps/browser/style.c` | Style sheets: reading them, and which rules count for an element. Part of the core. |
+| `apps/browser/js*`, `dom.c`, `alive.h` | The JavaScript engine, the document that scripts see, and what ties both to the page on show. Tested on the host. |
+| `apps/browser/reader.h` | The Reader: which part of a page is the article, and that part as a page of its own. Tested on the host. |
 | `apps/browser/cookies.c` | The cookies: which to take, and which to send where. Also tested on the host. |
 | `apps/browser/fetch.h` | Fetching one thing from a server, a step at a time: page, pictures and saved files each have their own. Tested on the host against real servers. |
 | `apps/browser/browser.c` | The application: window, toolbar, scroll bar, drawing with QuickDraw, pictures, bookmarks, finding, selecting, saving, tabs, history, forms, files and Apple events. |
@@ -199,7 +231,7 @@ from page to page until their memory is needed.
 
 ## Tests
 
-- `make test` runs `tests/host/test_browser.c` (5,420 checks, under
+- `make test` runs `tests/host/test_browser.c` (about 16,800 checks, under
   AddressSanitizer and UBSan). It covers:
   - every example in RFC 3986 §5.4;
   - HTTP heads and chunked bodies, including damaged ones;
@@ -211,6 +243,8 @@ from page to page until their memory is needed.
     menus, and one made to take as long as it can;
   - cookies: hosts, paths, dates, secure ones, other sites, and 20,000 made-up
     ones;
+  - the Reader: an article found, menus and adverts left out, a front page
+    refused;
   - 3,000 rounds of fuzzing with small buffers.
 - `tests/host/test_fetch.py` runs the fetcher against 30 local servers, good
   and bad: cut off, slow, going round in circles, not secure, not web servers, or
@@ -230,10 +264,12 @@ from page to page until their memory is needed.
     have moved, a page with a style sheet, tabs in front and behind, cookies
     from a sign-in, the History page, filling in addresses, text sizes, View
     Source, the Control-click menus, the star, the start page, and settings kept from one run to the
-    next.
+    next;
+  - for 4.0: the Reader, private tabs, reopening, picking up, downloads, Find
+    and text areas.
 
-  **Not checked yet:** versions 2.0 to 3.0 on a real network, and the start
-  page's eight places among them.
+  **Not checked yet:** 4.0 on a real network, the start page's eight places
+  among them, and TLS 1.2 against real old sites (only against OpenSSL here).
 
   For 3.0, saved copies of seven real pages (Google's front page, Wikipedia,
   GOV.UK, PyPI, Hugging Face, Hacker News) were laid out by the same core on

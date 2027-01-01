@@ -6,7 +6,14 @@ A whole desktop computer in the spirit of Mac OS 9, written from nothing for the
 Raspberry Pi 400. It starts straight from the SD card, in C and a little
 assembler, with no Linux underneath; and it is not SheepShaver.
 
-## What is new in 2.0
+## What is new in 2.1
+
+* **Ninefold Navigator 4.0**, the web browser: a JavaScript engine of its own, pages
+  that look right, older secure sites, a Reader for articles, private tabs, a list of
+  downloads, and it picks up where you left off ([docs/BROWSER.md](docs/BROWSER.md)).
+* **WebP and SVG pictures** in every program that shows pictures.
+
+## What was new in 2.0
 
 * **A new look**, Porcelain by day and Nocturne by night, changing over at sunset
   by itself. Every theme there was is still there ([docs/APPEARANCE.md](docs/APPEARANCE.md)).

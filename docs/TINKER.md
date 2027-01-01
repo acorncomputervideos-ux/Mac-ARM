@@ -82,7 +82,7 @@ menu "Game", "New Game/N", "-", "Help"
 
 A small pixel editor with 47 colours and clear, for pictures from 16 to 64 dots
 a side; Option-click takes a colour from the picture. **From a File** brings in a
-PNG, JPEG, GIF or BMP. The first picture is the app's icon. A picture's name is what
+PNG, JPEG, GIF, WebP, SVG or BMP. The first picture is the app's icon. A picture's name is what
 the code uses: `cat.picture = "edwin"`, `draw_picture "edwin", 10, 10`.
 
 ## Every word

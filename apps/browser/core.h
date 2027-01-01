@@ -99,11 +99,12 @@ struct bw_run {
 
 enum bw_join { BW_APART, BW_WRAPPED, BW_CUT, BW_CELL };  /* a new line or place; the line was full; a word was cut; the next cell of a table */
 
-#define BW_VALUE_MAX 400
+#define BW_VALUE_MAX 4000
 struct bw_input {
     int16_t form;             /* -1: not in a form */
     uint8_t type;             /* enum bw_input_type */
     bool checked;
+    bool area;                /* a <textarea>: lines, with \n between them */
     int16_t noptions, chosen; /* BW_IN_SELECT */
     uint32_t options;         /* in pool: each one's words, NUL, its value, NUL; a field's: what it says while empty */
     uint32_t at;              /* its tag in the HTML */
@@ -214,6 +215,9 @@ struct bw_doc {
 
 /* Lay the page out `width` pixels wide. html: the document's bytes;
  * plain: text/plain (shown as it is, in the fixed-width font). */
+/* Where <body> is left out of a page that has one all the same, for its
+ * sheets to find; n: nowhere. */
+size_t bw_body_gap(const char *h, size_t n);
 void bw_layout(struct bw_doc *d, const char *html, size_t n, enum bw_charset cs, bool plain, int width);
 /* What a <meta charset> or the bytes themselves say, when the response
  * didn't (http_charset may be "" or NULL). */

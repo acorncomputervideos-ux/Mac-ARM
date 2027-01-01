@@ -1,4 +1,10 @@
-Ninefold 2.0. A new look: Porcelain by day, Nocturne by night, and it changes over at sunset by itself. Would you rather have the old one? Indigo Menu > Settings > Appearance has every theme there ever was
+Ninefold 2.1. The Web Browser is Ninefold Navigator 4.0 now, with a lighthouse of its own, and it runs JavaScript, so a great many more sites work and look right
+The Reader: when a page is an article, press Reader by its address for just the words, in big type, on paper, white or night
+Private tabs (Command-N) leave nothing behind. Reopen Closed Tab is in the File menu, and Pick Up Where You Left Off is in Go
+Downloads have a page of their own in the Go menu, and Find lights up every place a word is as you type it
+Older secure sites open too, and so do the web's newer pictures, WebP and SVG, in every program that shows pictures
+Edwin has asked Navigator for fish
+From 2.0: A new look: Porcelain by day, Nocturne by night, and it changes over at sunset by itself. Would you rather have the old one? Indigo Menu > Settings > Appearance has every theme there ever was
 Find Anything: press Command-Space and type a few letters. Programs, files, songs, settings, letters: whatever it is, it is there
 Over the Fence: the other Ninefolds on your network are houses in a street. Say hello, talk, hand files over, and play tennis, Square Go, the racing or chess with each other, each on your own computer
 The Games Room: all your games on one big shelf, made for the sofa and a controller, with trophies and best scores. The controller's Home button goes there from anywhere

@@ -29,7 +29,7 @@ using it.
   anything: go to a card, play a sound, say something aloud, show a message,
   hide. It writes the script for you, and **Script…** shows it.
 - Seventeen pictures are built in. *A Picture File…* at the end of the picture
-  pop-up shows any PNG, JPEG, GIF or BMP from the card. The box keeps the
+  pop-up shows any PNG, JPEG, GIF, WebP, SVG or BMP from the card. The box keeps the
   file's place, not a copy, so the picture has to stay where it is.
 - Undo goes back 24 steps, throwing away a card included.
 

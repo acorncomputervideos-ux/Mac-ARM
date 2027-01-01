@@ -9,6 +9,7 @@ static bool closing;                    /* questions are still asked while it en
 static bool same_site(const char *a, const char *b) { return !strcmp(a, b); }
 static int64_t fetch_now(void) { return NFClockUTC(); }
 /* (an app keeps no cookies) */
+static bool for_secret;
 static void cookie_set(const struct bw_url *u, const char *s, int n, int64_t now) { (void)u, (void)s, (void)n, (void)now; }
 static void cookies_for(const struct bw_url *u, bool cross, int64_t now, char *out, int cap) { (void)u, (void)cross, (void)now, (void)cap; out[0] = 0; }
 #include "apps/browser/fetch.h"

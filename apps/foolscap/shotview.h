@@ -232,7 +232,7 @@ static void put_file(const FSSpec *f)   /* PNG and JPEG go in as they are, other
     NFSetBusy(false);
     app_dirty = true;
     if (file < 0 || !put_shot(file))
-        say(full ? "There is not enough room left in this document for that picture." : "Foolscap can put in JPEG, PNG, GIF and BMP pictures. That file is not one it can read.");
+        say(full ? "There is not enough room left in this document for that picture." : "Foolscap can put in JPEG, PNG, GIF, WebP, SVG and BMP pictures. That file is not one it can read.");
 }
 
 /* ---- changing one ---- */

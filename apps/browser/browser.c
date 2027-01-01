@@ -13,6 +13,7 @@
  */
 #include "ninefold.h"
 #include "core.c"
+#include "reader.h"
 #include "paint.h"
 #include "inside.h"
 #include "cookies.c"
@@ -21,23 +22,25 @@
 enum { MBAR_ID = 128, WIND_ID = 128, ALRT_ABOUT = 128, TEXT_HOME = 128, TEXT_TIPS = 129 };
 enum { M_APPLE = 128, M_FILE = 129, M_EDIT = 130, M_GO = 131, M_MARKS = 132, M_VIEW = 133, M_POPUP = 200 };
 enum { I_ABOUT = 1 };
-enum { I_NEW_TAB = 1, I_OPEN_LOC = 2, I_OPEN_FILE = 3, I_SAVE = 5, I_PRINT = 7, I_CLOSE = 9, I_QUIT = 11 };
+enum { I_NEW_TAB = 1, I_SECRET_TAB = 2, I_REOPEN = 3, I_OPEN_LOC = 5, I_OPEN_FILE = 6, I_SAVE = 8, I_PRINT = 10, I_CLOSE = 12, I_QUIT = 14 };
 enum { I_CUT = 3, I_COPY = 4, I_PASTE = 5, I_CLEAR = 6, I_ALL = 7, I_FIND = 9, I_AGAIN = 10, I_PREFS = 12 };
-enum { I_BACK = 1, I_FORWARD = 2, I_RELOAD = 4, I_STOP = 5, I_HOME = 7, I_SET_HOME = 8, I_HISTORY = 10, I_NEXT_TAB = 12 };
-enum { I_LARGER = 1, I_SMALLER = 2, I_NORMAL = 3, I_PICTURES = 5, I_SHEETS = 6, I_SOURCE = 8 };
+enum { I_BACK = 1, I_FORWARD = 2, I_RELOAD = 4, I_STOP = 5, I_HOME = 7, I_SET_HOME = 8, I_HISTORY = 10, I_DOWNLOADS = 11, I_RESUME = 12, I_NEXT_TAB = 14 };
+enum { I_LARGER = 1, I_SMALLER = 2, I_NORMAL = 3, I_PICTURES = 5, I_SHEETS = 6, I_READER = 8, I_SOURCE = 10 };
 enum { I_ADD = 1, I_SHOW = 2, I_FIRST = 4 };
 
 #define HOME_URL "about:home"
 #define MARKS_URL "about:bookmarks"
 #define PAST_URL "about:history"
+#define DOWN_URL "about:downloads"
 #define TIPS_URL "about:tips"
 #define PIC_URL "about:picture/"
 #define INSIDE_URL "about:inside/"
 #define SOURCE "view-source:"
+#define READER "reader:"
 #define PAGE_TYPES "text/html, text/plain, image/webp, image/png, image/jpeg, image/gif, image/svg+xml, */*;q=0.5"
 
 /* What words in the address bar search with (Preferences: menu 201 has
- * their names, in this order). All of them answer without scripts. */
+ * their names, in this order). All of them answer without much scripting. */
 static const struct { const char *name, *url, *form, *field; } engines[] = {
     { "FrogFind", "http://frogfind.com/?q=", "http://frogfind.com/", "q" },
     { "DuckDuckGo", "https://html.duckduckgo.com/html/?q=", "https://html.duckduckgo.com/html/", "q" },
@@ -49,6 +52,8 @@ static bool for_google = true;          /* Google's own results need scripts: se
 enum { NEW_START, NEW_HOME, NEW_BLANK };
 static int new_tabs = NEW_START;        /* what a new tab shows */
 static bool keep_past = true;           /* remember the pages read */
+static bool resume_first;               /* begin with the pages of last time, not at home */
+static int reader_look = RD_PAPER;
 
 enum { TB_H = 50, ST_H = 16, SB_W = 16, TABS_H = 21, LINE_STEP = 24 };
 enum { BADGE = 44, TURNS = 32 };         /* the lighthouse's side; its pictures, one turn of the beam */
@@ -80,6 +85,7 @@ static int scale = 1;                   /* scroll bar units: pixels per value */
 /* typing */
 static char address[BW_URL_MAX];        /* the address bar, Mac Roman */
 static bool addr_focus, addr_all;       /* typing goes there; all selected (typing replaces it) */
+static int caret;                       /* typing: where in what is typed it goes */
 static int addr_tail;                   /* from here on it was filled in, and is selected; 0: nothing was */
 static char addr_full[BW_URL_MAX];      /* the whole address of what was filled in */
 static int field = -1;                  /* the form field typing goes to, -1: none */
@@ -111,6 +117,8 @@ static struct tab {
     /* ... or one it is to fetch */
     char want[BW_URL_MAX], from[128];
     bool push, fresh, tried;
+    bool secret;                        /* a private one: nothing of it is kept */
+    bool to_read;                       /* its page is to be shown by the Reader */
     int32_t want_scroll;
 } tabs[MAX_TABS] = { { .hpos = -1 } };
 static int ntabs = 1, cur, tab_ids;
@@ -119,7 +127,7 @@ static int ntabs = 1, cur, tab_ids;
 #define hist_pos (tabs[cur].hpos)
 static int nrestore;                    /* fields already in doc.inputs, to be kept */
 static char go_from[128];               /* the host of the page whose link or form it is; "": typed */
-static bool go_fresh, as_source;        /* past the servers' copies; show the text of it */
+static bool go_fresh, as_source, as_reader;     /* past the servers' copies; show the text of it; show the article in it */
 
 /* local files: the folder of the last file opened (links to files beside it work) */
 static int16_t file_vref;
@@ -127,7 +135,7 @@ static int32_t file_dir;
 
 /* loading */
 static struct fetch page_f;
-static struct { int tab; bool push, source, google; int32_t want_scroll; } ld;   /* want_scroll: from the history; -1: the top or the fragment */
+static struct { int tab; bool push, source, reader, google; int32_t want_scroll; } ld;   /* want_scroll: from the history; -1: the top or the fragment */
 static char *recv_buf;                  /* the page on its way */
 static size_t recv_n;
 static bool loading(void) { return F_BUSY(&page_f); }
@@ -153,8 +161,8 @@ static struct pic_job { struct fetch f; bool sheet; int pic; Ptr buf; int32_t n,
 static bool pics_new;                   /* one has come whose size the page didn't know */
 static uint32_t pics_laid;              /* when the page was last laid out for that */
 
-/* a file being saved */
-static struct { struct fetch f; FSSpec spec; int16_t ref; bool bad; uint32_t shown; } sv;
+/* a file being saved: one at a time, the others wait their turn (downs) */
+static struct { struct fetch f; FSSpec spec; int16_t ref; bool bad; uint32_t shown; int at; } sv;
 
 /* bookmarks */
 #define MAX_MARKS 60
@@ -195,9 +203,18 @@ static bool google_words(const struct bw_url *u, char *url, int cap)
     return false;
 }
 
+/* A page's address without what says how it is shown. */
+static const char *plain_url(const char *u)
+{
+    return bw_starts(u, strlen(u), SOURCE) ? u + strlen(SOURCE) : bw_starts(u, strlen(u), READER) ? u + strlen(READER) : u;
+}
+static bool reading(void) { return bw_starts(page_url, strlen(page_url), READER); }
+static const char *shown_url(void) { return reading() ? plain_url(page_url) : page_url; }     /* in the address field */
+
 static void page_host(const char *url, char *out, int cap)
 {
     struct bw_url u;
+    url = plain_url(url);
     ksnprintf(out, (size_t)cap, "%s", bw_url_parse(url, &u) ? u.host : "");
 }
 
@@ -379,6 +396,7 @@ static void draw_glyph(int g, int x, int y, uint32_t on, bool dim)
 /* The one for a page's address. */
 static int glyph_of(const char *url)
 {
+    url = bw_starts(url, strlen(url), READER) ? plain_url(url) : url;
     int n = (int)strlen(url);
     return bw_starts(url, n, "https:") ? G_LOCK : bw_starts(url, n, "http:") ? G_GLOBE : !strcmp(url, HOME_URL) ? G_HOME16
          : !strcmp(url, MARKS_URL) ? G_STAR16 : !strcmp(url, PAST_URL) ? G_PAST16 : G_PAGE;
@@ -386,11 +404,14 @@ static int glyph_of(const char *url)
 
 static bool is_marked(const char *url)
 {
+    url = bw_starts(url, strlen(url), READER) ? plain_url(url) : url;
     for (int i = 0; i < nmarks; i++)
         if (!strcmp(marks[i].url, url))
             return true;
     return false;
 }
+
+static uint32_t bar_colour(void) { return tabs[cur].secret ? 0xcfc6e6 : 0xdddddd; }    /* (lilac: a private tab) */
 
 static int over_button = -1;            /* the one under the pointer */
 
@@ -406,8 +427,8 @@ static void draw_button(int i, bool pressed)
     static const uint8_t glyphs[NBUTTONS] = { G_BACK, G_FORWARD, G_RELOAD, G_HOME, G_STAR, G_PAST };
     int g = i == B_RELOAD && here() ? G_STOP : i == B_MARK && is_marked(page_url) ? G_STARRED : glyphs[i];
     bool raised = on && !pressed && over_button == i;
-    uint32_t face = pressed ? 0xb8b8b8 : raised ? 0xececec : 0xdddddd;
-    colour(0xdddddd);
+    uint32_t face = pressed ? 0xb8b8b8 : raised ? 0xececec : bar_colour();
+    colour(bar_colour());
     PaintRect(&r);
     if (pressed || raised) {
         colour(face);
@@ -422,6 +443,41 @@ static void draw_button(int i, bool pressed)
     int w = TextWidth(label, 0, (int16_t)strlen(label));
     grey(on ? 0x1111 : 0x8888);
     text_at((r.left + r.right - w) / 2, r.bottom - 5, label);
+}
+
+static char *caret_in;                  /* what the caret is a place of */
+static int addr_x;                      /* where the address's first letter was drawn */
+
+/* The caret in s: at its end when typing has just come to it. */
+static int caret_at(const char *s)
+{
+    int n = (int)strlen(s);
+    if (caret_in != s || caret > n || caret < 0)
+        caret_in = (char *)(uintptr_t)s, caret = n;
+    return caret;
+}
+
+/* The letter of a line of text that an x is nearest to. */
+static int letter_at(const char *s, int n, int x)
+{
+    int i = 0, was = 0;
+    for (; i < n; i++) {
+        int w = TextWidth(s, 0, (int16_t)(i + 1));
+        if (x < (was + w) / 2)
+            break;
+        was = w;
+    }
+    return i;
+}
+
+static bool can_read;                   /* there is an article in the page */
+enum { READER_W = 48 };
+static bool has_reader(void) { return (can_read || reading()) && !addr_focus; }
+static Rect reader_rect(void)
+{
+    Rect r = address_rect();
+    Rect b = { (int16_t)(r.top + 3), (int16_t)(r.right - READER_W - 3), (int16_t)(r.bottom - 3), (int16_t)(r.right - 3) };
+    return b;
 }
 
 static void draw_address(void)
@@ -440,13 +496,26 @@ static void draw_address(void)
     TextSize(12);
     TextFace(0);
     /* (a padlock only when the page came over a secure connection) */
-    draw_glyph(!addr_focus && !strcmp(address, page_url) ? glyph_of(address) : G_GLOBE, r.left + 5, r.top + 4, 0xffffff, addr_focus);
-    int left = 22;
-    int x = r.left + left + 3, w = TextWidth(address, 0, (int16_t)strlen(address));
-    Rect clip = { (int16_t)(r.top + 2), (int16_t)(r.left + left), (int16_t)(r.bottom - 2), (int16_t)(r.right - 3) };
+    draw_glyph(!addr_focus && !strcmp(address, shown_url()) ? glyph_of(address) : G_GLOBE, r.left + 5, r.top + 4, 0xffffff, addr_focus);
+    int left = 22, room = has_reader() ? READER_W + 6 : 3, n = (int)strlen(address);
+    int x = r.left + left + 3, w = TextWidth(address, 0, (int16_t)n), at = addr_focus && !addr_all && !addr_tail ? caret_at(address) : n;
+    int upto = at == n ? w : TextWidth(address, 0, (int16_t)at);
+    Rect clip = { (int16_t)(r.top + 2), (int16_t)(r.left + left), (int16_t)(r.bottom - 2), (int16_t)(r.right - room) };
+    if (has_reader()) {                         /* there is an article: the Reader can show it */
+        Rect pill = reader_rect();
+        colour(reading() ? 0x4c46a0 : 0xe6e6f4);
+        PaintRoundRect(&pill, 14, 14);
+        colour(reading() ? 0x38327c : 0x9a98c4);
+        FrameRoundRect(&pill, 14, 14);
+        TextSize(10);
+        colour(reading() ? 0xffffff : 0x38327c);
+        text_at((pill.left + pill.right - TextWidth("Reader", 0, 6)) / 2, pill.top + 12, "Reader");
+        TextSize(12);
+    }
     ClipRect(&clip);
-    if (addr_focus && x + w > r.right - 10)
-        x = r.right - 10 - w;               /* keep the end in view while typing */
+    if (addr_focus && x + upto > r.right - room - 7)
+        x = r.right - room - 7 - upto;          /* keep the place typed at in view */
+    addr_x = x;
     if (addr_focus && (addr_all || addr_tail) && address[0]) {
         int from = addr_all ? 0 : TextWidth(address, 0, (int16_t)addr_tail);
         RGBColor hl = { 0xc000, 0xd000, 0xffff };
@@ -457,8 +526,8 @@ static void draw_address(void)
     grey(0);
     text_at(x, r.top + 16, address);
     if (addr_focus && !addr_all && !addr_tail) {
-        MoveTo((int16_t)(x + w + 1), (int16_t)(r.top + 4));
-        LineTo((int16_t)(x + w + 1), (int16_t)(r.bottom - 5));
+        MoveTo((int16_t)(x + upto), (int16_t)(r.top + 4));
+        LineTo((int16_t)(x + upto), (int16_t)(r.bottom - 5));
     }
     Rect big = { -32000, -32000, 32000, 32000 };
     ClipRect(&big);
@@ -508,7 +577,7 @@ static void draw_toolbar(void)
 {
     Rect p = port_rect();
     Rect tb = { p.top, p.left, (int16_t)(p.top + TB_H), p.right };
-    grey(0xdddd);
+    colour(bar_colour());
     PaintRect(&tb);
     grey(0xffff);
     MoveTo(tb.left, tb.top);
@@ -521,6 +590,11 @@ static void draw_toolbar(void)
     draw_address();
     draw_badge(false);
     grey(0);
+}
+
+static uint32_t tab_face(int i)
+{
+    return tabs[i].secret ? (i == cur ? 0xe9e3f8 : 0xbfb4dc) : i == cur ? 0xf4f4f4 : 0xd0d0d0;
 }
 
 static void draw_tabs(void)
@@ -542,7 +616,7 @@ static void draw_tabs(void)
         bool front = i == cur;
         if (i < ntabs) {
             Rect in = { (int16_t)(b.top + 1), (int16_t)(b.left + 1), (int16_t)(front ? b.bottom : b.bottom - 1), (int16_t)(b.right - 1) };
-            grey(front ? 0xf4f4 : 0xd0d0);
+            colour(tab_face(i));
             PaintRect(&in);
             grey(0x7777);                       /* the edge, open below in front */
             MoveTo(b.left, (int16_t)(b.bottom - 1));
@@ -577,7 +651,7 @@ static void draw_tabs(void)
             name = coming ? "Loading\xc9" : "Untitled";
         grey(coming ? 0x7777 : 0x1111);
         TextFace(coming ? italic : 0);
-        draw_glyph(glyph_of(front ? page_url : t->url), x + 12, b.top + 1, front ? 0xf4f4f4 : 0xd0d0d0, coming);
+        draw_glyph(glyph_of(front ? page_url : t->url), x + 12, b.top + 1, tab_face(i), coming);
         grey(coming ? 0x7777 : 0x1111);
         draw_text_clipped(x + 31, b.top + 12, name, b.right - x - 36);
         TextFace(0);
@@ -613,9 +687,11 @@ static void draw_status(void)
         text_at(x, st.top + 11, "Find:");
         x += TextWidth("Find:", 0, 5) + 6;
         text_at(x, st.top + 11, find_text);
+        int fx = x;
         x += TextWidth(find_text, 0, (int16_t)strlen(find_text)) + 1;
-        MoveTo((int16_t)x, (int16_t)(st.top + 2));
-        LineTo((int16_t)x, (int16_t)(st.top + 12));
+        fx += TextWidth(find_text, 0, (int16_t)caret_at(find_text));
+        MoveTo((int16_t)fx, (int16_t)(st.top + 2));
+        LineTo((int16_t)fx, (int16_t)(st.top + 12));
         x = x + 20 > st.left + 260 ? x + 20 : st.left + 260;
         grey(0x6666);
         draw_text_clipped(x, st.top + 11, status_msg[0] ? status_msg : "Return finds the next one; Escape when you are done.", st.right - x - 6);
@@ -625,6 +701,8 @@ static void draw_status(void)
     }
     if (hover >= 0 && hover < doc.nlinks && !here() && !said) {
         bw_url_resolve(doc.base[0] ? doc.base : page_url, doc.pool + doc.links[hover], t, sizeof t);
+        if (bw_starts(t, (int)strlen(t), "about:"))  /* (ours, with nowhere to name) */
+            t[0] = 0;
         s = t;
     }
     draw_text_clipped(st.left + 6, st.top + 11, s, st.right - st.left - 12);
@@ -706,6 +784,24 @@ static struct pic *pic_at(const struct bw_run *r)
     return p && p->state == P_HERE ? p : NULL;
 }
 
+/* A line of a text area, from i: where it ends; *next: where the next
+ * begins, past the text's end if this is the last. */
+static int area_line(const char *s, int i, int width, int *next)
+{
+    int n = (int)strlen(s), e = i, space = -1;
+    for (; e < n && s[e] != '\n'; e++) {
+        if (s[e] == ' ')
+            space = e;
+        else if (e > i && TextWidth(s + i, 0, (int16_t)(e + 1 - i)) > width) {
+            e = space > i ? space + 1 : e;
+            *next = e;
+            return e;
+        }
+    }
+    *next = e + 1;
+    return e;
+}
+
 static void draw_field(const struct bw_run *r, int ox, int oy)
 {
     Rect b = { (int16_t)(oy + r->y), (int16_t)(ox + r->x), (int16_t)(oy + r->y + r->h),
@@ -729,7 +825,8 @@ static void draw_field(const struct bw_run *r, int ox, int oy)
             grey(0);
         }
         if (in) {
-            char shown[BW_VALUE_MAX];
+            static char shown[BW_VALUE_MAX];
+            bool here_now = r->input == field && !finding && !addr_focus;
             int n = (int)strlen(in->value);
             for (int i = 0; i < n; i++)
                 shown[i] = in->type == BW_IN_PASSWORD ? (char)0xa5 : in->value[i];
@@ -739,21 +836,53 @@ static void draw_field(const struct bw_run *r, int ox, int oy)
             clip.right -= 2;
             ClipRect(&clip);
             Rect cc = { 0, 0, (int16_t)view.h, (int16_t)view.w };
-            int pad = box ? MIN(MAX(box->round[0] / 2, 6), 16) : 4, w = TextWidth(shown, 0, (int16_t)n), x = b.left + pad;
-            if (r->input == field && x + w > b.right - 2 - pad)
-                x = b.right - 2 - pad - w;
+            int pad = box ? MIN(MAX(box->round[0] / 2, 6), 16) : 4, at = here_now ? caret_at(in->value) : 0;
+            if (in->area) {
+                base = b.top + 4 + up;
+                clip.top += 2, clip.bottom -= 2;
+                ClipRect(&clip);
+            }
             if (!n && in->noptions) {
                 RGBColor pale = { 0x8888, 0x8888, 0x8888 };
                 if (box && light(box->solid > 127 ? box->back : 0xffffff) < 110)
                     pale.red = pale.green = pale.blue = 0xb4b4;
                 RGBForeColor(&pale);
-                text_at(x, base, doc.pool + in->options);
+                text_at(b.left + pad, base, doc.pool + in->options);
                 colour(box ? r->rgb : 0);
             }
-            text_at(x, base, shown);
-            if (r->input == field) {
-                MoveTo((int16_t)(x + w + 1), (int16_t)(base - up));
-                LineTo((int16_t)(x + w + 1), (int16_t)(base + down - 1));
+            if (in->area) {
+                int fits = MAX((r->h - 8) / (up + down), 1), line = 0, skip = 0;
+                for (int i = 0, next = 0; here_now && i <= n; i = next, line++) {       /* down to the line typed on */
+                    area_line(shown, i, r->w - 2 * pad - 4, &next);
+                    if (at < next || next > n) {
+                        skip = MAX(line - fits + 1, 0);
+                        break;
+                    }
+                }
+                line = 0;
+                for (int i = 0, next = 0; i <= n; i = next, line++) {
+                    int e = area_line(shown, i, r->w - 2 * pad - 4, &next), y = base + (line - skip) * (up + down);
+                    if (line >= skip) {
+                        MoveTo((int16_t)(b.left + pad), (int16_t)y);
+                        DrawText(shown + i, 0, (int16_t)(e - i));
+                        if (here_now && at >= i && at <= e && (at < next || next > n)) {
+                            int cx = b.left + pad + TextWidth(shown + i, 0, (int16_t)(at - i));
+                            MoveTo((int16_t)cx, (int16_t)(y - up));
+                            LineTo((int16_t)cx, (int16_t)(y + down - 1));
+                        }
+                    }
+                    if (y > b.bottom)
+                        break;
+                }
+            } else {
+                int upto = TextWidth(shown, 0, (int16_t)at), x = b.left + pad;
+                if (here_now && x + upto > b.right - 2 - pad)
+                    x = b.right - 2 - pad - upto;
+                text_at(x, base, shown);
+                if (here_now) {
+                    MoveTo((int16_t)(x + upto), (int16_t)(base - up));
+                    LineTo((int16_t)(x + upto), (int16_t)(base + down - 1));
+                }
             }
             ClipRect(&cc);
         }
@@ -908,11 +1037,11 @@ static void draw_picture(const struct bw_run *r, int ox, int oy)
     }
 }
 
-/* What is selected, behind a run of text. */
-static void draw_selected(int i, int ox, int oy)
+/* A part of the page's text, in a colour, behind a run of it. */
+static void draw_behind(int i, int ox, int oy, struct bw_place sel_a, struct bw_place sel_b, uint32_t rgb)
 {
     const struct bw_run *r = &doc.runs[i];
-    if (!has_sel || i < sel_a.run || i > sel_b.run)
+    if (i < sel_a.run || i > sel_b.run)
         return;
     int from = i == sel_a.run ? sel_a.off : 0, to = i == sel_b.run ? MIN(sel_b.off, (int)r->len) : r->len;
     if (from >= to)
@@ -926,8 +1055,22 @@ static void draw_selected(int i, int ox, int oy)
     metrics(NULL, r->style, &a, &d);
     use_style(r->style);
     Rect b = { (int16_t)(oy + r->y - a), (int16_t)(ox + r->x + x), (int16_t)(oy + r->y + d), (int16_t)(ox + r->x + x + w) };
-    colour(0xb4d0ff);
+    colour(rgb);
     PaintRect(&b);
+}
+
+/* All the places the words looked for are, while Find is open. */
+#define MAX_FOUND 1000
+static struct { struct bw_place a, b; } found[MAX_FOUND];
+static int nfound, found_now = -1;
+
+/* What is selected, and what was found. */
+static void draw_selected(int i, int ox, int oy)
+{
+    for (int k = 0; k < nfound && found[k].a.run <= i; k++)
+        draw_behind(i, ox, oy, found[k].a, found[k].b, k == found_now ? 0xffb347 : 0xfff07a);
+    if (has_sel && (found_now < 0 || !nfound))
+        draw_behind(i, ox, oy, sel_a, sel_b, 0xb4d0ff);
 }
 
 /* The next run to paint: those of a layer, then those of the one in front. */
@@ -1303,6 +1446,7 @@ static int find_past(const char *url)
 
 static void add_past(uint32_t when, const char *title, const char *url)
 {
+    url = plain_url(url);
     if (!keep_past || !bw_starts(url, strlen(url), "http") || strlen(url) >= sizeof past[0].url)
         return;
     int i = find_past(url);
@@ -1448,14 +1592,20 @@ static void list_sheets(void)
 #include "alive.h"
 
 static int print_width;                 /* not 0: laid out for paper, this wide */
+static Ptr keep_copy(const void *d, size_t n);
+static void find_all(void);
+static void tab_leave(void);
+static void tab_enter(int k);
+static void tab_show(int k);
+
 static void lay_out(void)
 {
     need_view();
     has_sel = false;
     /* keep what was typed into the fields */
-    static struct bw_input keep[BW_MAX_INPUTS];
     int nkeep = doc.ninputs;
-    memcpy(keep, doc.inputs, sizeof keep);
+    Ptr kept = nkeep ? keep_copy(doc.inputs, sizeof doc.inputs[0] * (size_t)nkeep) : 0;
+    const struct bw_input *keep = kept ? Gn(kept, (uint32_t)(sizeof doc.inputs[0] * (size_t)nkeep)) : NULL;
     SetPort(win);
     Rect c = content_rect();
     doc.pool = pool;
@@ -1476,13 +1626,17 @@ static void lay_out(void)
     doc.inside = show_pics;
     doc.tall = view.h;
     bw_layout(&doc, html, n, cs, body_plain, print_width ? print_width : c.right - c.left);
-    if (doc.ninputs == nkeep && (!alive || !live_begun))        /* (a live page's tree has them) */
+    if (keep && doc.ninputs == nkeep && (!alive || !live_begun))        /* (a live page's tree has them) */
         for (int i = 0; i < nkeep; i++)
             if (doc.inputs[i].type == keep[i].type && doc.inputs[i].noptions == keep[i].noptions) {
                 memcpy(doc.inputs[i].value, keep[i].value, sizeof keep[i].value);
                 doc.inputs[i].checked = keep[i].checked;
                 doc.inputs[i].chosen = keep[i].chosen;
             }
+    if (kept)
+        DisposePtr(kept);
+    if (finding)
+        find_all();
     list_pics();
     list_sheets();
     TextFont(kFontSans);
@@ -1538,6 +1692,8 @@ static void set_title(void)
         else
             ksnprintf(s, sizeof s, "Ninefold Navigator");
     }
+    if (tabs[cur].secret && strcmp(page_url, "about:private"))
+        ksnprintf(s + strlen(s), sizeof s - strlen(s), " (Private)");
     SetWTitle(win, nf_pstr(t, s));
 }
 
@@ -1580,6 +1736,71 @@ static void push_hist(struct tab *t, const char *url, bool push, int32_t was)
         ksnprintf(t->h[t->hpos].url, sizeof t->h[0].url, "%s", url), t->h[t->hpos].life = 0;
 }
 
+/* ---- the Reader ---- */
+/* The page in front as it was sent, while the Reader shows its article. */
+static struct { Ptr body; size_t n; bool plain; enum bw_charset cs; int32_t scroll; } whole;
+static uint32_t read_look;              /* when to look for an article again (scripts bring some) */
+static int read_looks;
+
+static void whole_forget(void)
+{
+    if (whole.body)
+        DisposePtr(whole.body);
+    whole.body = 0;
+}
+
+/* The article in h[0..n), made into the page in body. false: there is none. */
+static bool make_article(const char *h, size_t n, enum bw_charset cs, const char *url)
+{
+    Ptr room = NewPtr(RD_ROOM), to = NewPtr(BODY_MAX);
+    size_t k = 0;
+    if (room && to) {
+        k = rd_article(h, n, doc.base[0] ? doc.base : url, reader_look, Gn(room, RD_ROOM), Gn(to, BODY_MAX), BODY_MAX);
+        if (k) {
+            memcpy(body, Gn(to, BODY_MAX), k);
+            body_n = k;
+            body_cs = cs;
+            body_plain = false;
+        }
+    }
+    if (room)
+        DisposePtr(room);
+    if (to)
+        DisposePtr(to);
+    return k > 0;
+}
+
+/* Is there an article in the page in front? */
+static void look_for_article(void)
+{
+    struct bw_url u;
+    bool was = can_read;
+    can_read = false;
+    if (reading() || body_plain || !bw_url_parse(page_url, &u) || !(bw_eq(u.scheme, "http") || bw_eq(u.scheme, "https") || bw_eq(u.scheme, "file")) || !strcmp(u.path, "/"))
+        return;                                 /* (the front of a site is no article) */
+    Ptr room = NewPtr(RD_ROOM);
+    if (!room)
+        return;
+    size_t n;
+    enum bw_charset cs;
+    const char *h = live_source(&n, &cs);
+    can_read = rd_article(h, n, "", 0, Gn(room, RD_ROOM), NULL, 0) > 0;
+    DisposePtr(room);
+    if (can_read != was && !addr_focus) {
+        SetPort(win);
+        draw_address();
+    }
+}
+
+static void step_reader(void)           /* a page its scripts fill: look again a few times */
+{
+    if (!alive || can_read || read_looks >= 5 || TickCount() < read_look || here())
+        return;
+    read_looks++;
+    read_look = TickCount() + 60u * (uint32_t)(1 + read_looks);
+    look_for_article();
+}
+
 /* The page in body[] is ready: lay it out and show it. */
 static void page_ready(const char *url, bool push, int32_t want_scroll)
 {
@@ -1589,9 +1810,23 @@ static void page_ready(const char *url, bool push, int32_t want_scroll)
     pics_new = sheets_new = false;
     if (as_source)
         body_plain = true;
-    ksnprintf(page_url, sizeof page_url, "%s%s", as_source ? SOURCE : "", url);
-    as_source = false;
-    ksnprintf(address, sizeof address, "%s", page_url);
+    if (as_reader) {
+        static struct bw_url u;
+        doc.base[0] = 0;
+        whole_forget();
+        whole.body = keep_copy(body, body_n);
+        whole.n = body_n, whole.plain = body_plain, whole.cs = body_cs, whole.scroll = 0;
+        as_reader = !body_plain && bw_url_parse(url, &u) && make_article(body, body_n, body_cs, url);
+        if (!as_reader)
+            ksnprintf(status_msg, sizeof status_msg, "There is no article on this page for the Reader to show.");
+    }
+    ksnprintf(page_url, sizeof page_url, "%s%s", as_source ? SOURCE : as_reader ? READER : "", url);
+    as_source = as_reader = false;
+    if (!reading())
+        whole_forget();
+    finding = false;
+    nfound = 0;
+    ksnprintf(address, sizeof address, "%s", shown_url());
     addr_tail = 0;
     addr_focus = false;
     field = -1;
@@ -1599,6 +1834,12 @@ static void page_ready(const char *url, bool push, int32_t want_scroll)
     doc.ninputs = nrestore;
     bool typed = nrestore > 0;
     nrestore = 0;
+    size_t gap;
+    if (!body_plain && body_n + 6 <= BODY_MAX && (gap = bw_body_gap(body, body_n)) < body_n) {
+        memmove(body + gap + 6, body + gap, body_n - gap);
+        memcpy(body + gap, "<body>", 6);
+        body_n += 6;
+    }
     live_begin(page_url);
     lay_out();
     for (int i = 0; i < doc.ninputs && typed && alive; i++)
@@ -1624,8 +1865,55 @@ static void page_ready(const char *url, bool push, int32_t want_scroll)
         ksnprintf(status_msg, sizeof status_msg, "The page is too big: only its beginning is shown.");
     else if (!status_msg[0])
         ksnprintf(status_msg, sizeof status_msg, "%s", doc.title[0] ? doc.title : "Done");
+    can_read = false;
+    read_looks = 0;
+    read_look = TickCount() + 90;
+    addr_focus = true;                          /* (it is all drawn in a moment) */
+    look_for_article();
+    addr_focus = false;
     SetPort(win);
     draw_all();
+}
+
+/* To the Reader and back: the same place, shown another way. */
+static void toggle_reader(void)
+{
+    static char url[BW_URL_MAX];
+    ksnprintf(url, sizeof url, "%s", plain_url(page_url));
+    if (reading()) {
+        if (!whole.body) {
+            go(url, false, NULL, -1);
+            return;
+        }
+        int32_t at = whole.scroll;
+        memcpy(body, Gn(whole.body, (uint32_t)whole.n), whole.n);
+        body_n = whole.n;
+        body_plain = whole.plain;
+        body_cs = whole.cs;
+        whole_forget();
+        status_msg[0] = 0;
+        page_ready(url, false, at);
+        return;
+    }
+    size_t n;
+    enum bw_charset cs;
+    const char *h = live_source(&n, &cs);
+    whole_forget();
+    whole.body = keep_copy(body, body_n);
+    whole.n = body_n;
+    whole.plain = body_plain;
+    whole.cs = body_cs;
+    whole.scroll = scroll;
+    if (!make_article(h, n, cs, url)) {
+        whole_forget();
+        SysBeep(1);
+        set_status("There is no article on this page for the Reader to show.");
+        return;
+    }
+    static char as[BW_URL_MAX];
+    ksnprintf(as, sizeof as, "%s%s", READER, url);
+    status_msg[0] = 0;
+    page_ready(as, false, 0);
 }
 
 /* An HTML page made here (the start page, errors). */
@@ -1662,7 +1950,7 @@ static void error_page(const char *url, bool push, const char *head, const char 
     html_text(shown, sizeof shown, url);
     ksnprintf(h, sizeof h, "<title>%s</title><h2>%s</h2><p>%s</p><p><small>%s</small></p>"
               "<p><a href=\"about:home\">Go to the start page</a></p>", head, head, detail, shown);
-    as_source = false;
+    as_source = as_reader = false;
     show_html(h, url, push);
     set_status("%s", head);
 }
@@ -1736,39 +2024,144 @@ static bool save_take(struct fetch *f, const char *d, int n)
     return !sv.bad;
 }
 
-static void start_save(const char *url, const char *given)
+/* What has been downloaded, the latest last, and what waits for its turn. */
+enum { D_WAITS, D_COMES, D_DONE, D_FAILED };
+#define MAX_DOWNS 40
+static struct down { int state; bool secret; uint32_t when, size; FSSpec spec; char name[40], from[128], url[BW_URL_MAX], path[200], why[80]; } downs[MAX_DOWNS];
+static int ndowns;
+static bool downs_changed;
+
+static void down_remove(int k)
 {
-    if (F_BUSY(&sv.f)) {
+    memmove(&downs[k], &downs[k + 1], sizeof downs[0] * (size_t)(ndowns - k - 1));
+    ndowns--;
+    if (sv.at > k)
+        sv.at--;
+    downs_changed = true;
+}
+
+static void down_ends(int state, const char *why)
+{
+    if (sv.at < 0 || sv.at >= ndowns)
+        return;
+    struct down *d = &downs[sv.at];
+    d->state = state;
+    d->when = NFClockNow();
+    d->size = sv.f.got;
+    ksnprintf(d->why, sizeof d->why, "%s", why);
+    sv.at = -1;
+    downs_changed = true;
+}
+
+/* The next that waits, when none is coming. */
+static void down_next(void)
+{
+    for (int k = 0; k < ndowns && !F_BUSY(&sv.f); k++) {
+        struct down *d = &downs[k];
+        if (d->state != D_WAITS)
+            continue;
+        d->state = D_COMES;
+        sv.at = k;
+        sv.spec = d->spec;
+        sv.ref = 0;
+        sv.bad = false;
+        sv.f.headed = save_headed;
+        sv.f.take = save_take;
+        fetch_ready(&sv.f, d->url, NULL, "*/*");
+        ksnprintf(sv.f.from, sizeof sv.f.from, "%s", d->from);
+        sv.f.secret = d->secret;
+        fetch_ask(&sv.f);
+        if (!F_BUSY(&sv.f))
+            down_ends(D_FAILED, sv.f.title);
+        downs_changed = true;
+    }
+}
+
+static void down_add(const char *url, const char *from, const FSSpec *spec)
+{
+    for (int k = 0; ndowns == MAX_DOWNS && k < ndowns; k++)
+        if (downs[k].state >= D_DONE)
+            down_remove(k);                     /* the oldest makes room */
+    if (ndowns == MAX_DOWNS) {
         SysBeep(1);
-        set_status("One file at a time: another is still being saved.");
+        set_status("Too many files are waiting already.");
         return;
     }
+    struct down *d = &downs[ndowns++];
+    memset(d, 0, sizeof *d);
+    d->spec = *spec;
+    d->secret = tabs[cur].secret;
+    d->when = NFClockNow();
+    int n = MIN((int)spec->name[0], 31);
+    memcpy(d->name, spec->name + 1, (size_t)n);
+    ksnprintf(d->url, sizeof d->url, "%s", url);
+    ksnprintf(d->from, sizeof d->from, "%s", from);
+    NFSpecToPath(spec, d->path, sizeof d->path);
+    downs_changed = true;
+    if (F_BUSY(&sv.f))
+        set_status("\"%s\" will be next: see Downloads in the Go menu.", d->name);
+    else
+        set_status("Asking for \"%s\"\xc9", d->name);
+    down_next();
+}
+
+/* A new file in the Downloads folder: "name", or "name 2" and so on. */
+static bool down_place(const uint8_t *name, FSSpec *spec)
+{
+    char p[120], n[64], *dot;
+    int32_t dir;
+    memcpy(n, name + 1, name[0]);
+    n[name[0]] = 0;
+    for (dot = n + name[0]; dot > n && *dot != '.'; dot--)
+        ;
+    if (dot == n)
+        dot = n + name[0];
+    if (NFPathToSpec("/boot/Downloads", spec) == fnfErr)
+        FSpDirCreate(spec, smSystemScript, &dir);
+    for (int k = 1; k < 100; k++) {
+        int stem = (int)(dot - n), most = 31 - (int)strlen(dot) - (k > 1 ? 3 : 0);
+        char a[64];
+        bw_copy(a, sizeof a, n, MIN(stem, MAX(most, 1)));
+        if (k > 1)
+            ksnprintf(a + strlen(a), sizeof a - strlen(a), " %d", k);
+        ksnprintf(p, sizeof p, "/boot/Downloads/%s%s", a, dot);
+        OSErr e = NFPathToSpec(p, spec);
+        bool taken = e != fnfErr;
+        for (int i = 0; i < ndowns; i++)        /* (one that waits has no file yet) */
+            taken = taken || (downs[i].state < D_DONE && !strcmp(downs[i].path, p));
+        if (!taken)
+            return true;
+    }
+    return false;
+}
+
+/* ask: where to, and under what name; else it goes into Downloads. */
+static void start_save(const char *url, const char *given, bool asks)
+{
     if (!bw_starts(url, strlen(url), "http")) {
         SysBeep(1);
         set_status("That isn't on the Web, so there is nothing to fetch.");
         return;
     }
     uint8_t name[64], ask[40];
+    char from[128];
     StandardFileReply reply;
     name_of(url, given, name);
-    StandardPutFile(nf_pstr(ask, "Save this file as:"), name, &reply);
-    if (!reply.sfGood)
-        return;
-    sv.spec = reply.sfFile;
-    sv.ref = 0;
-    sv.bad = false;
-    sv.f.headed = save_headed;
-    sv.f.take = save_take;
-    set_status("Asking for the file\xc9");
-    fetch_ready(&sv.f, url, NULL, "*/*");
-    page_host(page_url, sv.f.from, sizeof sv.f.from);
-    fetch_ask(&sv.f);
+    if (asks || !down_place(name, &reply.sfFile)) {
+        StandardPutFile(nf_pstr(ask, "Save this file as:"), name, &reply);
+        if (!reply.sfGood)
+            return;
+    }
+    page_host(page_url, from, sizeof from);
+    down_add(url, from, &reply.sfFile);
 }
 
 static void step_save(void)
 {
-    if (!F_BUSY(&sv.f))
+    if (!F_BUSY(&sv.f)) {
+        down_next();
         return;
+    }
     fetch_step(&sv.f);
     char name[40];
     int nl = MIN((int)sv.spec.name[0], 31);
@@ -1788,15 +2181,20 @@ static void step_save(void)
         FSClose(sv.ref);
         sv.ref = 0;
         if (sv.f.state == F_DONE && !sv.f.cut) {
-            set_status("Saved \"%s\" (%u KB).", name, (unsigned)((sv.f.got + 1023) / 1024));
+            set_status("Saved \"%s\" (%u KB): it is listed in Downloads, in the Go menu.", name, (unsigned)((sv.f.got + 1023) / 1024));
+            down_ends(D_DONE, "");
             return;
         }
         FSpDelete(&sv.spec);                    /* a part of a file is no use to anyone */
         SysBeep(1);
         set_status(sv.bad ? "\"%s\" wasn't saved: the disk is full, or can't be written." : "\"%s\" wasn't saved: the connection ended too soon.", name);
+        down_ends(D_FAILED, sv.bad ? "the disk is full, or can't be written" : "the connection ended too soon");
     } else if (sv.f.state == F_FAILED) {
         SysBeep(1);
         set_status("Nothing was saved: %s. %s", sv.f.title, sv.f.why);
+        down_ends(D_FAILED, sv.f.title);
+    } else {                                    /* (the server had no such file, or the disk no room) */
+        down_ends(D_FAILED, sv.f.h.status >= 400 ? "the server hasn't got it" : "the file couldn't be written");
     }
 }
 
@@ -1894,6 +2292,7 @@ static void job_begin(struct pic_job *j, const char *url, const char *types)
     fetch_ready(&j->f, url, NULL, types);
     page_host(page_url, j->f.from, sizeof j->f.from);
     j->f.part = true;
+    j->f.secret = tabs[cur].secret;
     fetch_ask(&j->f);
 }
 
@@ -2138,14 +2537,14 @@ static void step_load(void)
             return;
         }
         if (page_url[0])
-            ksnprintf(address, sizeof address, "%s", page_url);
+            ksnprintf(address, sizeof address, "%s", shown_url());
         set_status("That is a file, not a page.");
         SetPort(win);
         draw_toolbar();
         if (page_f.is_post)
             set_status("The server answered with a file of type %s, which can't be shown.", page_f.h.ctype);
         else
-            start_save(save_url, save_name);
+            start_save(save_url, save_name, false);
         return;
     }
     memcpy(body, recv_buf, recv_n);
@@ -2156,12 +2555,13 @@ static void step_load(void)
     if (page_f.h.status >= 400)
         ksnprintf(status_msg, sizeof status_msg, "The server answered %d.", page_f.h.status);
     if (ld.google && !status_msg[0])
-        ksnprintf(status_msg, sizeof status_msg, "Searched with %s: Google's own results need JavaScript. (Edit > Preferences)", engines[engine].name);
+        ksnprintf(status_msg, sizeof status_msg, "Searched with %s, not Google: Edit > Preferences can change that.", engines[engine].name);
     as_source = ld.source;
+    as_reader = ld.reader;
     page_ready(page_f.url, ld.push, ld.want_scroll);
     if (!ld.source && doc.next[0])
         send_on();
-    if (!ld.source && page_f.h.status < 400)
+    if (!ld.source && !tabs[cur].secret && page_f.h.status < 400)
         add_past(NFClockNow(), doc.title, page_f.url);
     if (recv_n >= BODY_MAX)
         set_status("The page is bigger than 2 MB: only its beginning is shown.");
@@ -2296,6 +2696,10 @@ static void load_prefs(void)
                 cookie_rule = MIN((int)number(s + 8), COOKIES_NONE);
             else if (bw_starts(s, k, "scripts "))
                 use_scripts = s[8] != '0';
+            else if (bw_starts(s, k, "resume "))
+                resume_first = s[7] != '0';
+            else if (bw_starts(s, k, "reader "))
+                reader_look = MIN((int)number(s + 7), RD_LOOKS - 1);
             else if (bw_starts(s, k, "past "))
                 keep_past = s[5] != '0';
             else if (bw_starts(s, k, "home ") && s[5])
@@ -2307,12 +2711,28 @@ static void load_prefs(void)
         for (at = prefs; next_line(&at, q, 3) > 0;)
             add_past(number(q[0]), q[1] ? q[1] : "", q[2] ? q[2] : "");
     past_changed = false;
+    at = prefs;
+    if (read_prefs(" Downloads") > 0)           /* when, how large, where, name, from, address */
+        for (int n; (n = next_line(&at, q, 6)) > 0 && ndowns < MAX_DOWNS;) {
+            if (n < 6)
+                continue;
+            struct down *d = &downs[ndowns++];
+            memset(d, 0, sizeof *d);
+            d->state = D_DONE;
+            d->when = number(q[0]);
+            d->size = number(q[1]);
+            bw_copy(d->path, sizeof d->path, q[2], -1);
+            bw_copy(d->name, sizeof d->name, q[3], -1);
+            bw_copy(d->from, sizeof d->from, q[4], -1);
+            bw_copy(d->url, sizeof d->url, q[5], -1);
+        }
+    downs_changed = false;
 }
 
 static void save_prefs(void)
 {
-    int n = ksnprintf(prefs, sizeof prefs, "pictures %d\rsheets %d\rtext %d\rsearch %d\rgoogle %d\rnewtab %d\rcookies %d\rscripts %d\rpast %d\rhome %s\r",
-                      show_pics, use_sheets, zoom - LEAST_ZOOM, engine, for_google, new_tabs, cookie_rule, use_scripts, keep_past, home);
+    int n = ksnprintf(prefs, sizeof prefs, "pictures %d\rsheets %d\rtext %d\rsearch %d\rgoogle %d\rnewtab %d\rcookies %d\rscripts %d\rpast %d\rresume %d\rreader %d\rhome %s\r",
+                      show_pics, use_sheets, zoom - LEAST_ZOOM, engine, for_google, new_tabs, cookie_rule, use_scripts, keep_past, resume_first, reader_look, home);
     for (int i = 0; i < nmarks; i++)
         n += ksnprintf(prefs + n, sizeof prefs - (size_t)n, "%s\t%s\r", marks[i].title, marks[i].url);
     if (!write_prefs("", n))
@@ -2360,7 +2780,9 @@ static void load_shelves(void)
     shelves_changed = false;
 }
 
-/* Pages read and cookies, when they have changed: now and then, and at the end. */
+static void save_tabs(void);
+
+/* Pages read, tabs, downloads and cookies, when they have changed: now and then, and at the end. */
 static void save_past(bool now)
 {
     static uint32_t last;
@@ -2374,11 +2796,21 @@ static void save_past(bool now)
         write_prefs(" History", n);
         past_changed = false;
     }
+    save_tabs();
+    if (downs_changed) {
+        int n = 0;
+        for (int i = 0; i < ndowns; i++)
+            if (downs[i].state == D_DONE && !downs[i].secret)
+                n += ksnprintf(prefs + n, sizeof prefs - (size_t)n, "%u\t%u\t%s\t%s\t%s\t%s\r", (unsigned)downs[i].when, (unsigned)downs[i].size, downs[i].path, downs[i].name,
+                               downs[i].from, downs[i].url);
+        write_prefs(" Downloads", n);
+        downs_changed = false;
+    }
     if (cookies_changed) {
         int n = 0;
         for (int i = 0; i < ncookies; i++) {
             const struct cookie *c = &cookies[i];
-            if (c->until && cookie_rule == COOKIES_KEEP)
+            if (c->until && !c->secret && cookie_rule == COOKIES_KEEP)
                 n += ksnprintf(prefs + n, sizeof prefs - (size_t)n, "%s\t%s\t%s%s%s%s-\t%u\t%s\t%s\r", c->domain, c->path, c->only_host ? "h" : "", c->secure ? "s" : "",
                                c->strict ? "c" : "", c->unseen ? "o" : "", (unsigned)MIN(c->until, 0xffffffffLL), c->name, c->value);
         }
@@ -2425,7 +2857,7 @@ static void show_past(const char *url, bool push)
 {
     static char h[300000], a[1000], b[300];
     uint32_t today = NFClockNow() / 86400, day = 0xffffffff;
-    int n = ksnprintf(h, sizeof h, "<title>History</title><h1>" ICON("history", "24") "History</h1>");
+    int n = ksnprintf(h, sizeof h, "<title>History</title><style>body{font-family:sans-serif;font-size:14px}</style><h1>" ICON("history", "24") "History</h1>");
     if (!npast)
         n += ksnprintf(h + n, sizeof h - (size_t)n, "<p>The pages you read will be listed here.</p>");
     for (int i = npast - 1; i >= 0 && n + 3000 < (int)sizeof h; i--) {
@@ -2462,7 +2894,7 @@ static void show_past(const char *url, bool push)
 static void show_marks(const char *url, bool push)
 {
     static char h[MAX_MARKS * 1400 + 600], a[900], b[200];
-    int n = ksnprintf(h, sizeof h, "<title>Bookmarks</title><h1>" ICON("starred", "24") "Bookmarks</h1>");
+    int n = ksnprintf(h, sizeof h, "<title>Bookmarks</title><style>body{font-family:sans-serif;font-size:14px}</style><h1>" ICON("starred", "24") "Bookmarks</h1>");
     if (!nmarks)
         n += ksnprintf(h + n, sizeof h - (size_t)n, "<p>There are none yet. <b>Add Bookmark</b> in the Bookmarks menu keeps the page you are reading.</p>");
     n += ksnprintf(h + n, sizeof h - (size_t)n, "<table width=\"100%%\" cellpadding=4>");
@@ -2474,6 +2906,287 @@ static void show_marks(const char *url, bool push)
     }
     ksnprintf(h + n, sizeof h - (size_t)n, "</table>");
     show_html(h, url, push);
+}
+
+/* ---- the downloads' page ---- */
+static int down_size(char *out, int cap, uint32_t n)
+{
+    if (n < 1024 * 1024)
+        return ksnprintf(out, (size_t)cap, "%u KB", (unsigned)((n + 1023) / 1024));
+    return ksnprintf(out, (size_t)cap, "%u.%u MB", (unsigned)(n >> 20), (unsigned)((n & 0xfffff) * 10 >> 20));
+}
+
+static int downs_page(char *h, int cap)
+{
+    char t[300], size[40], from[300];
+    int n = ksnprintf(h, (size_t)cap, "<title>Downloads</title><style>body{font-family:sans-serif;font-size:14px}</style><h1>" ICON("disk", "24") "Downloads</h1>");
+    bool any = false, done = false;
+#define SAY(...) (n += ksnprintf(h + n, (size_t)(cap - n), __VA_ARGS__))
+    for (int k = 0; k < ndowns; k++)
+        any = any || !downs[k].secret || tabs[cur].secret, done = done || downs[k].state >= D_DONE;
+    if (!any)
+        SAY("<p>There are none yet. Hold Control and click a link or a picture to download what it leads to.</p>");
+    SAY("<table width=\"100%%\" cellpadding=6>");
+    for (int k = ndowns - 1, row = 0; k >= 0 && n + 2500 < cap; k--) {
+        const struct down *d = &downs[k];
+        if (d->secret && !tabs[cur].secret)
+            continue;
+        html_text(t, sizeof t, d->name);
+        html_text(from, sizeof from, d->from[0] ? d->from : "an address typed");
+        SAY("<tr%s><td width=16 valign=top>" ICON("page16", "16") "<td>", row++ & 1 ? "" : " bgcolor=\"#f0f4fa\"");
+        if (d->state == D_DONE)
+            SAY("<a href=\"about:file?open%d\"><b>%s</b></a><br>", k, t);
+        else
+            SAY("<b>%s</b><br>", t);
+        if (d->state == D_COMES) {
+            bool known = sv.f.h.length > 0 && !sv.f.h.chunked && sv.f.state == F_BODY;
+            uint32_t got = sv.f.state == F_BODY ? sv.f.got : 0;
+            int per = known ? (int)((uint64_t)got * 100 / (uint64_t)sv.f.h.length) : 0;
+            if (known) {
+                char all[40];
+                down_size(size, sizeof size, got);
+                down_size(all, sizeof all, (uint32_t)sv.f.h.length);
+                SAY("<table width=320 cellpadding=0 cellspacing=0><tr height=10>");
+                if (per > 0)
+                    SAY("<td width=%d height=10 bgcolor=\"#5a52b8\">", MAX(per * 320 / 100, 2));
+                if (per < 99)
+                    SAY("<td height=10 bgcolor=\"#d4d4e4\">");
+                SAY("</table><small>%s of %s (%d%%), from %s</small>", size, all, per, from);
+            } else {
+                down_size(size, sizeof size, got);
+                SAY("<small>%s%s from %s</small>", got ? size : "Asking for it", got ? " so far," : "", from);
+            }
+            SAY("<td align=right width=150><small><a href=\"about:file?stop%d\">Stop</a></small>", k);
+        } else if (d->state == D_WAITS) {
+            SAY("<small>Waiting its turn, from %s</small><td align=right width=150><small><a href=\"about:file?gone%d\">Remove</a></small>", from, k);
+        } else {
+            uint32_t today = NFClockNow() / 86400, day = d->when / 86400, dd, mm, yy;
+            char when[40];
+            date_of(day, &dd, &mm, &yy);
+            if (day == today || day + 1 == today)
+                ksnprintf(when, sizeof when, "%s at %02u:%02u", day == today ? "today" : "yesterday", (unsigned)(d->when % 86400 / 3600), (unsigned)(d->when % 3600 / 60));
+            else
+                ksnprintf(when, sizeof when, "%u/%u/%u", (unsigned)dd, (unsigned)mm, (unsigned)yy);
+            down_size(size, sizeof size, d->size);
+            if (d->state == D_DONE)
+                SAY("<small>%s, from %s, %s</small><td align=right width=150><small><a href=\"about:file?show%d\">Show Folder</a> &nbsp; ", size, from, when, k);
+            else
+                SAY("<small><font color=\"#a02020\">Not saved: %s</font>, %s</small><td align=right width=150><small><a href=\"about:file?more%d\">Try Again</a> &nbsp; ", d->why, when, k);
+            SAY("<a href=\"about:file?gone%d\">Remove</a></small>", k);
+        }
+    }
+    SAY("</table>");
+    if (done)
+        SAY("<p><small><a href=\"about:file?tidy0\">Clear the list</a> (the files stay where they are)</small></p>");
+#undef SAY
+    return n;
+}
+
+static void show_downs(const char *url, bool push)
+{
+    static char h[120000];
+    downs_page(h, sizeof h);
+    show_html(h, url, push);
+}
+
+/* The list again, as it is now: the page stays where it is. */
+static void downs_again(void)
+{
+    body_n = (size_t)downs_page(body, 120000);
+    lay_out();
+    scroll = MAX(MIN(scroll, max_scroll()), 0);
+    sync_bar();
+    draw_page();
+    DrawControls(win);
+}
+
+static void step_downs(void)
+{
+    static uint32_t last;
+    static bool was;
+    if (strcmp(page_url, DOWN_URL) || StillDown())
+        return;
+    bool busy = F_BUSY(&sv.f) || sv.at >= 0;
+    if ((busy || was) && TickCount() - last > 30) {
+        last = TickCount();
+        was = busy;
+        downs_again();
+    }
+}
+
+static void stop(void);
+
+/* A click in the list: what to do and with which. */
+static void down_click(const char *what)
+{
+    int k = 0;
+    for (const char *p = what + 4; bw_digit(*p) && k < 1000; p++)
+        k = k * 10 + *p - '0';
+    if (bw_starts(what, strlen(what), "tidy")) {
+        for (k = ndowns - 1; k >= 0; k--)
+            if (downs[k].state >= D_DONE)
+                down_remove(k);
+    } else if (k < ndowns) {
+        struct down *d = &downs[k];
+        FSSpec at;
+        if (bw_starts(what, strlen(what), "stop")) {
+            if (k == sv.at)
+                stop();
+        } else if (bw_starts(what, strlen(what), "gone")) {
+            if (d->state != D_COMES)
+                down_remove(k);
+        } else if (bw_starts(what, strlen(what), "more")) {
+            d->state = D_WAITS;
+            down_next();
+        } else {
+            char path[200];
+            ksnprintf(path, sizeof path, "%s", d->path);
+            int n = (int)strlen(path);
+            if (what[0] == 's')
+                while (n > 1 && path[n - 1] != '/')
+                    n--;
+            path[n > 1 && what[0] == 's' ? n - 1 : n] = 0;
+            if (NFPathToSpec(path, &at) != noErr || NFOpenInFinder(&at) != noErr) {
+                SysBeep(1);
+                set_status("\"%s\" isn't there any more.", d->name);
+            }
+            return;
+        }
+    }
+    downs_again();
+}
+
+/* ---- where one left off ---- */
+/* The pages that were open last time, and the tabs closed lately. */
+static struct left { char url[BW_URL_MAX], title[80]; int32_t scroll; } last_pages[MAX_TABS], closed[10];
+static int nlast, last_front, nclosed;
+
+static bool worth_keeping(const char *url)
+{
+    url = plain_url(url);
+    return bw_starts(url, strlen(url), "http") || bw_starts(url, strlen(url), "file:");
+}
+
+static void load_tabs(void)
+{
+    char *at = prefs, *q[4];
+    if (read_prefs(" Tabs") <= 0)
+        return;
+    for (int n; (n = next_line(&at, q, 4)) > 0 && nlast < MAX_TABS;) {
+        if (n < 4 || !worth_keeping(q[2]) || strlen(q[2]) >= BW_URL_MAX)
+            continue;
+        if (q[0][0] == '*')
+            last_front = nlast;
+        struct left *l = &last_pages[nlast++];
+        l->scroll = (int32_t)number(q[1]);
+        ksnprintf(l->url, sizeof l->url, "%s", q[2]);
+        ksnprintf(l->title, sizeof l->title, "%s", q[3]);
+    }
+}
+
+/* The pages open now, if they are others than were written last. */
+static void save_tabs(void)
+{
+    static uint32_t was;
+    uint32_t h = 2166136261u;
+    int n = 0;
+    for (int k = 0; k < ntabs; k++) {
+        const struct tab *t = &tabs[k];
+        const char *url = k == cur ? page_url : t->url[0] ? t->url : t->want;
+        if (t->secret || bw_starts(url, strlen(url), "file:") || !worth_keeping(url))
+            continue;                           /* (a file's folder isn't known next time) */
+        char title[80];
+        ksnprintf(title, sizeof title, "%s", k == cur ? doc.title : t->title);
+        for (char *c = title; *c; c++)
+            *c = (uint8_t)*c < ' ' ? ' ' : *c;
+        n += ksnprintf(prefs + n, sizeof prefs - (size_t)n, "%s\t%d\t%s\t%s\r", k == cur ? "*" : "-", (int)MAX(k == cur ? scroll : t->scroll, 0), url, title);
+    }
+    for (int i = 0; i < n; i++)
+        h = (h ^ (uint8_t)prefs[i]) * 16777619u;
+    if (!n || h == was)                         /* (nothing but pages of its own: last time's are kept) */
+        return;
+    was = h;
+    write_prefs(" Tabs", n);
+}
+
+static int tab_add(void);
+
+/* A page in a tab behind, fetched when there is time. */
+static bool tab_later(const struct left *l)
+{
+    int k = tab_add();
+    if (k < 0)
+        return false;
+    struct tab *t = &tabs[k];
+    ksnprintf(t->want, sizeof t->want, "%s", l->url);
+    ksnprintf(t->title, sizeof t->title, "%s", l->title);
+    t->push = true;
+    t->want_scroll = l->scroll;
+    return true;
+}
+
+static void resume(void)
+{
+    if (!nlast)
+        return;
+    bool fresh = ntabs == 1 && !tabs[cur].secret && (!page_url[0] || !strcmp(page_url, HOME_URL) || !strcmp(page_url, home) || !strcmp(page_url, "about:blank"));
+    int n = nlast, front = cur, had = ntabs;
+    nlast = 0;                                  /* (once) */
+    for (int i = 0; i < n; i++)
+        if (!(fresh && i == last_front) && !tab_later(&last_pages[i]))
+            break;
+    if (fresh)
+        go(last_pages[last_front].url, true, NULL, last_pages[last_front].scroll);
+    else if (had < ntabs)
+        tab_show(front + 1 < ntabs ? had : front);
+    SetPort(win);
+    draw_tabs();
+}
+
+static void reopen(void)
+{
+    if (!nclosed)
+        return;
+    static struct left l;
+    l = closed[nclosed - 1];
+    int k = tab_add();
+    if (k < 0)
+        return;
+    nclosed--;
+    tab_leave();
+    tab_enter(k);
+    go(l.url, true, NULL, l.scroll);
+}
+
+static void remember_closed(const char *url, const char *title, int32_t at)
+{
+    if (!url[0] || !strcmp(url, HOME_URL) || !strcmp(url, "about:blank"))
+        return;
+    if (nclosed == (int)ARRAY_SIZE(closed))
+        memmove(&closed[0], &closed[1], sizeof closed[0] * (size_t)--nclosed);
+    struct left *l = &closed[nclosed++];
+    ksnprintf(l->url, sizeof l->url, "%s", url);
+    ksnprintf(l->title, sizeof l->title, "%s", title);
+    l->scroll = at;
+}
+
+/* ---- private tabs ---- */
+#define SECRET_URL "about:private"
+static const char secret_page[] = "<title>Private Tab</title><style>body{font-family:sans-serif;font-size:14px}</style><body bgcolor=\"#ece7f8\"><center><br><br><table width=560 cellpadding=18><tr><td bgcolor=\"#ffffff\">"
+    "<h1><font color=\"#4c3c90\">A private tab</font></h1><p>The pages you read here are not put in the History, nor typed in for you later. "
+    "Cookies and whatever else sites leave are forgotten when the last private tab closes, and sites you are signed in to elsewhere don't know you here.</p>"
+    "<p>The sites themselves, and whoever runs your network, can still see that you visit them. Files you download and bookmarks you add are yours to keep.</p></table></center>";
+
+/* The last of them has closed: so has all they kept. */
+static void secrets_end(void)
+{
+    for (int k = 0; k < ntabs; k++)
+        if (tabs[k].secret)
+            return;
+    for (int i = ncookies - 1; i >= 0; i--)
+        if (cookies[i].secret)
+            drop_cookie(i);
+    shelves_forget(SECRET_SHELF);
 }
 
 /* ---- the start page ---- */
@@ -2532,8 +3245,11 @@ static int start_part(const char *what, char *out, int cap)
             n = ksnprintf(out, (size_t)cap, "<tr><td class=none>Click the star at the top of the window to keep the page you are reading.");
         return n;
     }
+    if (!strcmp(what, "AGAIN"))                 /* the pages of last time */
+        return !nlast ? 0 : ksnprintf(out, (size_t)cap, "<tr><td width=16><img src=\"about:picture/history16\" width=16 height=16><td><a href=\"about:again\"><b>Pick up where you left off</b></a> "
+                                      "<small>(%d page%s)</small>", nlast, nlast == 1 ? "" : "s");
     if (!strcmp(what, "PAST")) {
-        int rows = 0;
+        int rows = nlast > 0;
         for (int i = npast - 1; i >= 0 && rows < ROWS; i--, rows++)
             n += start_row(out + n, cap - n, past[i].title, past[i].url, "globe16");
         if (!rows)
@@ -2590,6 +3306,7 @@ static void show_start(const char *url, bool push, int32_t want_scroll)
 
 static void mark_page(void)
 {
+    const char *page_url = shown_url();
     for (int i = 0; i < nmarks; i++)
         if (!strcmp(marks[i].url, page_url)) {
             set_status("\"%s\" is in your bookmarks already.", marks[i].title);
@@ -2610,6 +3327,7 @@ static void mark_page(void)
 /* The star in the toolbar. */
 static void toggle_mark(void)
 {
+    const char *page_url = shown_url();
     for (int i = 0; i < nmarks; i++)
         if (!strcmp(marks[i].url, page_url)) {
             memmove(&marks[i], &marks[i + 1], (size_t)(nmarks - i - 1) * sizeof marks[0]);
@@ -2762,12 +3480,11 @@ static void go(const char *typed, bool push, const char *post, int32_t want_scro
     char from[sizeof go_from];
     const char *type = go_type;
     go_type = NULL;
-    bool fresh = go_fresh, source = bw_starts(typed, strlen(typed), SOURCE);
+    bool fresh = go_fresh, source = bw_starts(typed, strlen(typed), SOURCE), to_read = bw_starts(typed, strlen(typed), READER);
     ksnprintf(from, sizeof from, "%s", go_from);
     go_from[0] = 0;
     go_fresh = false;
-    if (source)
-        typed += strlen(SOURCE);
+    typed = plain_url(typed);
     if (bw_starts(typed, strlen(typed), "magnet:?")) {          /* for Magpie, which finds it on the clipboard */
         put_clip(typed, (int)strlen(typed));
         said = true;
@@ -2776,7 +3493,7 @@ static void go(const char *typed, bool push, const char *post, int32_t want_scro
     }
     if (loading() && ld.tab != cur && !page_f.is_post) {        /* one behind can wait */
         struct tab *t = &tabs[ld.tab];
-        ksnprintf(t->want, sizeof t->want, "%s", page_f.url);
+        ksnprintf(t->want, sizeof t->want, "%s%s", ld.source ? SOURCE : ld.reader ? READER : "", page_f.url);
         t->push = ld.push;
         t->want_scroll = ld.want_scroll;
         t->tried = false;
@@ -2801,6 +3518,7 @@ static void go(const char *typed, bool push, const char *post, int32_t want_scro
         return;
     bw_url_format(&u, url, sizeof url);
     as_source = source && (bw_eq(u.scheme, "about") || bw_eq(u.scheme, "file"));
+    as_reader = to_read && bw_eq(u.scheme, "file");
     if (bw_eq(u.scheme, "about")) {
         if (bw_eq(u.path, "home")) {
             show_start(url, push, want_scroll);
@@ -2817,6 +3535,18 @@ static void go(const char *typed, bool push, const char *post, int32_t want_scro
         }
         if (bw_eq(u.path, "history")) {
             show_past(url, push);
+            return;
+        }
+        if (bw_eq(u.path, "downloads")) {
+            show_downs(url, push);
+            return;
+        }
+        if (bw_eq(u.path, "private")) {
+            show_html(secret_page, url, push);
+            return;
+        }
+        if (bw_eq(u.path, "again")) {
+            resume();
             return;
         }
         show_html(bw_eq(u.path, "blank") ? "" : "<h2>No such page</h2>", url, push);
@@ -2845,6 +3575,7 @@ static void go(const char *typed, bool push, const char *post, int32_t want_scro
     ld.tab = cur;
     ld.push = push;
     ld.source = source;
+    ld.reader = to_read;
     ld.want_scroll = want_scroll;
     ld.google = google;
     ksnprintf(address, sizeof address, "%s", url);
@@ -2859,6 +3590,7 @@ static void go(const char *typed, bool push, const char *post, int32_t want_scro
     }
     ksnprintf(page_f.from, sizeof page_f.from, "%s", from);
     page_f.fresh = fresh;
+    page_f.secret = tabs[cur].secret;
     fetch_ask(&page_f);
     if (page_f.state == F_FAILED) {
         error_page(url, push, page_f.title, page_f.why);
@@ -2888,7 +3620,18 @@ static void submit(int form, int pressed)
         bw_url_encode(q, sizeof q, in->name);
         bw_cat(q, sizeof q, "=", 1);
         to_utf8(in->value, v, sizeof v);
-        bw_url_encode(q, sizeof q, v);
+        for (char *p = v, *e; in->area && *p; p = e + (*e == '\n')) {     /* (its lines end in CR LF) */
+            for (e = p; *e && *e != '\n'; e++)
+                ;
+            char end = *e;
+            *e = 0;
+            bw_url_encode(q, sizeof q, p);
+            *e = end;
+            if (end)
+                bw_cat(q, sizeof q, "%0D%0A", 6);
+        }
+        if (!in->area)
+            bw_url_encode(q, sizeof q, v);
     }
     const char *base = doc.base[0] ? doc.base : page_url;
     char action[BW_URL_MAX];
@@ -2953,6 +3696,7 @@ static void reload(void)
 
 static void open_location(void)
 {
+    caret_in = NULL;
     addr_focus = true;
     addr_all = true;
     addr_tail = 0;
@@ -3131,6 +3875,7 @@ static Ptr keep_copy(const void *d, size_t n)
 static void tab_leave(void)
 {
     struct tab *t = &tabs[cur];
+    whole_forget();
     live_end();                                 /* (its scripts begin again when it comes back) */
     stop_pics();
     tab_empty(t);
@@ -3167,7 +3912,9 @@ static void tab_enter(int k)
             memcpy(doc.inputs, Gn(t->fields, (uint32_t)(sizeof doc.inputs[0] * (size_t)nrestore)), sizeof doc.inputs[0] * (size_t)nrestore);
         tab_empty(t);
         static char url[BW_URL_MAX];
-        ksnprintf(url, sizeof url, "%s", t->url);
+        as_reader = t->to_read;
+        t->to_read = false;
+        ksnprintf(url, sizeof url, "%s", as_reader ? plain_url(t->url) : t->url);
         page_ready(url, false, t->scroll);
     } else {
         body_n = 0;
@@ -3228,12 +3975,18 @@ static int tab_add(void)
     return ntabs - 1;
 }
 
-static void tab_new(void)
+static void tab_new(bool secret)
 {
     if (tab_add() < 0)
         return;
     tab_leave();
+    tabs[ntabs - 1].secret = secret;
     tab_enter(ntabs - 1);
+    if (secret) {
+        go(SECRET_URL, true, NULL, -1);
+        open_location();
+        return;
+    }
     go(new_tabs == NEW_HOME ? home : new_tabs == NEW_BLANK ? "about:blank" : HOME_URL, true, NULL, -1);
     if (new_tabs != NEW_HOME || !strcmp(home, HOME_URL))
         open_location();
@@ -3247,6 +4000,7 @@ static void tab_open(const char *url)
         ksnprintf(u, sizeof u, "%s", url);
         int k = tab_add();
         if (k >= 0) {
+            tabs[k].secret = tabs[cur].secret;
             tabs[k].vref = file_vref;
             tabs[k].dir = file_dir;
             tab_leave();
@@ -3262,6 +4016,7 @@ static void tab_open(const char *url)
         return;
     struct tab *t = &tabs[k];
     struct bw_url u;
+    t->secret = tabs[cur].secret;
     static char words[BW_URL_MAX];
     if (for_google && bw_url_parse(url, &u) && google_words(&u, words, sizeof words))
         url = words;
@@ -3286,11 +4041,16 @@ static void tab_close(int k)
         ld.tab--;
     bool front = k == cur;
     if (front)
-        stop_pics();
+        live_end(), stop_pics(), whole_forget();
+    bool secret = tabs[k].secret;
+    if (!secret)
+        remember_closed(front ? page_url : tabs[k].url[0] ? tabs[k].url : tabs[k].want, front ? doc.title : tabs[k].title, front ? scroll : tabs[k].scroll);
     shelves_forget(tabs[k].id + 1);
     tab_empty(&tabs[k]);
     memmove(&tabs[k], &tabs[k + 1], sizeof tabs[0] * (size_t)(ntabs - k - 1));
     ntabs--;
+    if (secret)
+        secrets_end();
     if (front) {
         tab_enter(MIN(k, ntabs - 1));
     } else {
@@ -3334,17 +4094,18 @@ static void tab_came(struct tab *t)
     if (page_f.state == F_DONE)
         t->body = keep_copy(recv_buf, recv_n);
     if (page_f.state != F_DONE || !t->body) {   /* asked for again, and what is wrong shown, when it comes to the front */
-        ksnprintf(t->want, sizeof t->want, "%s", page_f.url);
+        ksnprintf(t->want, sizeof t->want, "%s%s", ld.source ? SOURCE : ld.reader ? READER : "", page_f.url);
         t->tried = true;
     } else {
         t->n = recv_n;
+        t->to_read = ld.reader;
         t->plain = !is_html(&page_f.h) || ld.source;
         t->cs = bw_guess_charset(recv_buf, recv_n, page_f.h.charset);
         t->scroll = ld.want_scroll;
-        ksnprintf(t->url, sizeof t->url, "%s%s", ld.source ? SOURCE : "", page_f.url);
+        ksnprintf(t->url, sizeof t->url, "%s%s", ld.source ? SOURCE : ld.reader ? READER : "", page_f.url);
         push_hist(t, t->url, ld.push, 0);
         quick_title(t, recv_buf, recv_n, t->cs);
-        if (!ld.source && page_f.h.status < 400)
+        if (!ld.source && !t->secret && page_f.h.status < 400)
             add_past(NFClockNow(), t->title, page_f.url);
     }
     SetPort(win);
@@ -3360,10 +4121,13 @@ static void step_tabs(void)
             ld.tab = k;
             ld.push = t->push;
             ld.want_scroll = t->want_scroll;
-            ld.source = ld.google = false;
+            ld.google = false;
+            ld.source = bw_starts(t->want, strlen(t->want), SOURCE);
+            ld.reader = bw_starts(t->want, strlen(t->want), READER);
             page_f.headed = page_headed;
             page_f.take = page_take;
-            fetch_ready(&page_f, t->want, NULL, PAGE_TYPES);
+            fetch_ready(&page_f, plain_url(t->want), NULL, PAGE_TYPES);
+            page_f.secret = t->secret;
             ksnprintf(page_f.from, sizeof page_f.from, "%s", t->from);
             t->want[0] = 0;
             fetch_ask(&page_f);
@@ -3377,7 +4141,7 @@ static void step_tabs(void)
 static void view_source(void)
 {
     static char url[BW_URL_MAX];
-    if (!page_url[0] || bw_starts(page_url, strlen(page_url), SOURCE) || tab_add() < 0)
+    if (!page_url[0] || plain_url(page_url) != page_url || tab_add() < 0)
         return;
     ksnprintf(url, sizeof url, "%s", page_url);
     Ptr text = keep_copy(body, body_n);
@@ -3385,6 +4149,7 @@ static void view_source(void)
     enum bw_charset cs = body_cs;
     if (!text)
         return;
+    tabs[ntabs - 1].secret = tabs[cur].secret;
     tab_leave();
     tabs[ntabs - 1].vref = file_vref;
     tabs[ntabs - 1].dir = file_dir;
@@ -3432,7 +4197,7 @@ static void set_home(void)
 
 /* ---- Preferences ---- */
 enum { DLOG_PREFS = 129, P_OK = 1, P_CANCEL, P_HOME, P_THIS, P_START, P_TAB, P_ENGINE, P_GOOGLE, P_TEXT, P_PICS, P_SHEETS, P_COOKIES,
-       P_PAST, P_FORGET_PAST, P_FORGET_COOKIES, P_SCRIPTS };
+       P_PAST, P_FORGET_PAST, P_FORGET_COOKIES, P_SCRIPTS, P_BEGIN };
 
 static ControlHandle pref(DialogPtr d, int item)
 {
@@ -3459,6 +4224,7 @@ static void preferences(void)
     SetControlValue(pref(d, P_SCRIPTS), use_scripts);
     SetControlValue(pref(d, P_COOKIES), (int16_t)(cookie_rule + 1));
     SetControlValue(pref(d, P_PAST), keep_past);
+    SetControlValue(pref(d, P_BEGIN), resume_first + 1);
     HiliteControl(pref(d, P_THIS), page_url[0] && strlen(page_url) < 255 ? 0 : 255);
     HiliteControl(pref(d, P_FORGET_PAST), npast ? 0 : 255);
     HiliteControl(pref(d, P_FORGET_COOKIES), ncookies || shelf_clock ? 0 : 255);
@@ -3514,6 +4280,7 @@ static void preferences(void)
         scripts = GetControlValue(pref(d, P_SCRIPTS));
         cookie_rule = GetControlValue(pref(d, P_COOKIES)) - 1;
         keep_past = GetControlValue(pref(d, P_PAST));
+        resume_first = GetControlValue(pref(d, P_BEGIN)) == 2;
         if (no_past)
             npast = 0, past_changed = true;
         if (no_cookies || cookie_rule == COOKIES_NONE)
@@ -3558,38 +4325,86 @@ static void select_range(struct bw_place a, struct bw_place b)
     sel_b = b;
 }
 
-static void find_next(void)
+/* Every place the words are, in the page as it is laid out now. */
+static void find_all(void)
 {
-    struct bw_place from = { 0, 0 }, a, b;
-    if (!find_text[0])
-        return;
-    if (has_sel)
-        from = sel_b;
-    bool round = false, ok = bw_find(&doc, find_text, from, &a, &b);
-    if (!ok && has_sel) {
-        from = (struct bw_place){ 0, 0 };
-        round = ok = bw_find(&doc, find_text, from, &a, &b);
-    }
-    if (!ok) {
-        SysBeep(1);
+    struct bw_place from = { 0, 0 };
+    nfound = 0;
+    found_now = -1;
+    while (find_text[0] && nfound < MAX_FOUND && bw_find(&doc, find_text, from, &found[nfound].a, &found[nfound].b))
+        from = found[nfound++].b;
+}
+
+/* To one of them. */
+static void show_found(int k)
+{
+    if (!nfound) {
+        found_now = -1;
         has_sel = false;
         redraw_page();
-        set_status("\"%s\" isn't on this page.", find_text);
+        set_status(find_text[0] ? "\"%s\" isn't on this page." : "", find_text);
         return;
     }
-    select_range(a, b);
-    int32_t y = doc.runs[a.run].y;
+    found_now = k;
+    select_range(found[k].a, found[k].b);
+    int32_t y = doc.runs[found[k].a.run].y;
     if (y < scroll + 30 || y > scroll + view_h() - 20) {
         scroll = MAX(MIN(y - view_h() / 3, max_scroll()), 0);
         sync_bar();
     }
     redraw_page();
-    set_status(round ? "Back at the first one." : "Found.");
+    DrawControls(win);
+    if (nfound == MAX_FOUND)
+        set_status("%d of very many", k + 1);
+    else
+        set_status("%d of %d", k + 1, nfound);
+}
+
+/* The next one, or the one before. */
+static void find_next(bool back)
+{
+    if (!find_text[0])
+        return;
+    int k = finding ? found_now : -1;
+    if (!finding || !nfound)
+        find_all();
+    if (k < 0 && has_sel)                       /* from what is selected */
+        for (k = 0; k < nfound && place_before(found[k].a, sel_a); k++)
+            ;
+    else if (k < 0)
+        k = back ? nfound : -1;
+    if (!nfound)
+        SysBeep(1);
+    else if (has_sel && k < nfound && k >= 0 && place_before(sel_a, found[k].a) && !back)
+        k--;
+    show_found(nfound ? (back ? (k > 0 ? k : nfound) - 1 : (k + 1) % nfound) : 0);
+    if (!finding)                               /* (Find Again alone lights up only the one) */
+        nfound = 0, found_now = -1, redraw_page();
+}
+
+/* As it is typed: the first from the top of the window. */
+static void find_typed(void)
+{
+    find_all();
+    int k = 0;
+    while (k < nfound && doc.runs[found[k].a.run].y < scroll)
+        k++;
+    show_found(k < nfound ? k : 0);
+}
+
+static void end_find(void)
+{
+    finding = false;
+    nfound = 0;
+    found_now = -1;
+    redraw_page();                              /* (the one it was at stays selected, to copy) */
 }
 
 static void start_find(void)
 {
     finding = true;
+    caret_in = NULL;
+    find_all();
     addr_focus = false;
     field = -1;
     status_msg[0] = 0;
@@ -3645,6 +4460,14 @@ static void field_typed(void)
     live_after(true);
 }
 
+/* For the clipboard, where lines end in CR. */
+static void clip_lines(char *out, int cap, const char *s)
+{
+    bw_copy(out, cap, s, -1);
+    for (; *out; out++)
+        *out = *out == '\n' ? '\r' : *out;
+}
+
 static void edit_command(int item)
 {
     static char text[32768];
@@ -3666,7 +4489,8 @@ static void edit_command(int item)
         if (has_sel)
             put_clip(text, bw_copy_text(&doc, sel_a, sel_b, text, sizeof text));
     } else if ((item == I_COPY || item == I_CUT) && t && !secret) {
-        put_clip(t, (int)strlen(t));
+        clip_lines(text, sizeof text, t);
+        put_clip(text, (int)strlen(text));
     }
     if ((item == I_CUT || item == I_CLEAR) && t && !(secret && item == I_CUT)) {
         t[0] = 0;
@@ -3678,14 +4502,17 @@ static void edit_command(int item)
         Handle h = NewHandle(0);
         int32_t n = h ? GetScrap(h, FOUR_CC('T', 'E', 'X', 'T'), &off) : 0;
         const char *p = n > 0 ? (const char *)Gn(deref(h), (uint32_t)n) : NULL;
+        bool lines = !addr_focus && !finding && doc.inputs[field].area;
         for (int32_t i = 0; i < n && i < cap; i++)
-            edit_text(t, cap, (uint8_t)p[i] < ' ' ? ' ' : p[i], addr_focus ? &addr_all : NULL);
+            edit_text(t, cap, lines && (p[i] == '\r' || p[i] == '\n') ? '\n' : (uint8_t)p[i] < ' ' || p[i] == 127 ? ' ' : p[i], addr_focus ? &addr_all : NULL);
         if (addr_focus)                         /* an address has no space at its end */
             for (int k = (int)strlen(t); k && t[k - 1] == ' '; k--)
                 t[k - 1] = 0;
         if (h)
             DisposeHandle(h);
-        show_typing();
+        finding ? find_typed() : show_typing();
+        if (finding)
+            draw_status();
         field_typed();
     }
 }
@@ -3726,7 +4553,11 @@ static void update_menus(void)
     able(v, I_LARGER, zoom < MOST_ZOOM);
     able(v, I_SMALLER, zoom > LEAST_ZOOM);
     able(v, I_NORMAL, zoom != 0);
-    able(v, I_SOURCE, page_url[0] && !bw_starts(page_url, strlen(page_url), SOURCE));
+    able(v, I_SOURCE, page_url[0] && plain_url(page_url) == page_url);
+    able(v, I_READER, can_read || reading());
+    CheckItem(v, I_READER, reading());
+    able(GetMenuHandle(M_FILE), I_REOPEN, nclosed > 0);
+    able(g, I_RESUME, nlast > 0);
     able(g, I_NEXT_TAB, ntabs > 1);
     bool is_home = !strcmp(home, page_url);
     able(g, I_SET_HOME, page_url[0] && (!is_home || strcmp(home, HOME_URL)));
@@ -3758,6 +4589,7 @@ static void stop(void)
             sv.ref = 0;
         }
         set_status("Stopped: the file wasn't saved.");
+        down_ends(D_FAILED, "stopped");
     }
 }
 
@@ -3770,8 +4602,10 @@ static void do_command(int32_t mc)
             Alert(ALRT_ABOUT, NULL);
         break;
     case M_FILE:
-        if (item == I_NEW_TAB)
-            tab_new();
+        if (item == I_NEW_TAB || item == I_SECRET_TAB)
+            tab_new(item == I_SECRET_TAB);
+        else if (item == I_REOPEN)
+            reopen();
         else if (item == I_OPEN_LOC)
             open_location();
         else if (item == I_OPEN_FILE)
@@ -3789,7 +4623,7 @@ static void do_command(int32_t mc)
         if (item == I_FIND)
             start_find();
         else if (item == I_AGAIN)
-            find_next();
+            find_next(false);
         else if (item == I_PREFS)
             preferences();
         else
@@ -3819,6 +4653,10 @@ static void do_command(int32_t mc)
             set_home();
         } else if (item == I_HISTORY) {
             go(PAST_URL, true, NULL, -1);
+        } else if (item == I_DOWNLOADS) {
+            go(DOWN_URL, true, NULL, -1);
+        } else if (item == I_RESUME) {
+            resume();
         } else if (item == I_NEXT_TAB) {
             tab_show((cur + 1) % ntabs);
         }
@@ -3837,6 +4675,8 @@ static void do_command(int32_t mc)
                 use_sheets = !use_sheets;
             stop_pics();
             look_again();
+        } else if (item == I_READER) {
+            toggle_reader();
         } else if (item == I_SOURCE) {
             view_source();
         }
@@ -3864,6 +4704,14 @@ static bool track_button(int i)
     return in;
 }
 
+static int to_hash(const char *u)
+{
+    int n = 0;
+    while (u[n] && u[n] != '#')
+        n++;
+    return n;
+}
+
 static void follow(const char *href)
 {
     static char url[BW_URL_MAX];
@@ -3871,10 +4719,40 @@ static void follow(const char *href)
     resolve(href, url, sizeof url);
     if (live_jump(url))
         return;
+    if (reading() && bw_starts(url, strlen(url), plain_url(page_url)) && url[to_hash(plain_url(page_url))] == '#')
+        href = url + to_hash(url);
     if (href[0] == '#') {                       /* on this page */
         int32_t y = bw_anchor_y(&doc, href + 1);
         if (y >= 0)
             scroll_to(y);
+        return;
+    }
+    if (bw_starts(href, strlen(href), "about:file?")) {
+        static char what[20];
+        ksnprintf(what, sizeof what, "%s", href + 11);
+        if (!strcmp(page_url, DOWN_URL))        /* only our own pages may ask for these */
+            down_click(what);
+        return;
+    }
+    if (bw_starts(href, strlen(href), "about:reader?")) {
+        char c = href[13];
+        if (!reading())
+            return;
+        if (c == 'w' && href[15] == 'o') {
+            toggle_reader();
+        } else {
+            int32_t at = scroll;
+            reader_look = c == 'n' ? RD_NIGHT : c == 'w' ? RD_WHITE : RD_PAPER;
+            save_prefs();
+            if (whole.body) {
+                static char url[BW_URL_MAX];
+                ksnprintf(url, sizeof url, "%s", page_url);
+                if (make_article(Gn(whole.body, (uint32_t)whole.n), whole.n, whole.cs, plain_url(url)))
+                    page_ready(url, false, at);
+            } else {
+                go(page_url, false, NULL, at);
+            }
+        }
         return;
     }
     if (bw_starts(href, strlen(href), "about:forget?")) {
@@ -4000,10 +4878,10 @@ static void pop_context(Point p, int hit)
     case OPEN_TAB: tab_open(link); break;
     case VIEW: view_source(); break;
     case COPY: put_clip(link, (int)strlen(link)); break;
-    case SAVE: start_save(link, ""); break;
+    case SAVE: start_save(link, "", true); break;
     case P_OPEN: go(pic, true, NULL, -1); break;
     case P_COPY: put_clip(pic, (int)strlen(pic)); break;
-    case P_SAVE: start_save(pic, ""); break;
+    case P_SAVE: start_save(pic, "", true); break;
     case BACK: back(); break;
     case FORWARD: forward(); break;
     case RELOAD: reload(); break;
@@ -4062,6 +4940,8 @@ static void select_word(Point p)
     redraw_page();
 }
 
+static void place_caret(int k, int x, int y);
+
 /* The same on a live page: its scripts hear of it first, and may see to it. */
 static void live_click(Point p, int hit, int16_t mods, bool twice)
 {
@@ -4080,8 +4960,11 @@ static void live_click(Point p, int hit, int16_t mods, bool twice)
     has_sel = false;
     if (!no)
         live_to_field(type == BW_IN_TEXT || type == BW_IN_PASSWORD ? k : -1);
-    if (field >= 0)
+    if (field >= 0) {
         finding = false;
+        if (field == k)
+            place_caret(k, p.h - content_rect().left, p.v - content_rect().top + scroll);
+    }
     SetPort(win);
     if (redo || field >= 0) {
         draw_toolbar();
@@ -4166,6 +5049,7 @@ static void click_page(Point p, int16_t mods)
         if (in->type == BW_IN_TEXT || in->type == BW_IN_PASSWORD) {
             field = r->input;
             finding = false;
+            place_caret(field, p.h - c.left, p.v - c.top + scroll);
             draw_status();
         } else if (in->type == BW_IN_CHECK) {
             in->checked = !in->checked;
@@ -4318,7 +5202,7 @@ static void mouse_down(const EventRecord *e)
             if (!PtInRect(p, &r))
                 continue;
             if (i == ntabs)
-                tab_new();
+                tab_new(tabs[cur].secret);
             else if (p.h < r.left + 17)
                 tab_close(i);
             else
@@ -4326,12 +5210,29 @@ static void mouse_down(const EventRecord *e)
             return;
         }
         Rect a = address_rect();
+        if (has_reader() && !here()) {
+            Rect pill = reader_rect();
+            if (PtInRect(p, &pill)) {
+                while (StillDown())
+                    ;
+                GetMouse(&p);
+                if (PtInRect(p, &pill))
+                    toggle_reader();
+                return;
+            }
+        }
         if (PtInRect(p, &a)) {
             if (!addr_focus) {
                 addr_focus = true;
                 addr_all = true;
+                caret_in = NULL;
             } else {
                 addr_all = false;
+                caret_in = address;
+                TextFont(kFontSans);
+                TextSize(12);
+                TextFace(0);
+                caret = letter_at(address, (int)strlen(address), p.h - addr_x);
             }
             addr_tail = 0;
             field = -1;
@@ -4351,24 +5252,118 @@ static void mouse_down(const EventRecord *e)
 /* ---- the keyboard ---- */
 static bool edit_text(char *s, int cap, char ch, bool *all)
 {
-    size_t n = strlen(s);
-    if (all && *all && (ch == 8 || ch == 127 || (uint8_t)ch >= ' ')) {
-        s[0] = 0;
-        n = 0;
+    int n = (int)strlen(s), at = caret_at(s);
+    uint8_t c = (uint8_t)ch;
+    if (all && *all) {
         *all = false;
-        if (ch == 8 || ch == 127)
-            return true;
+        if (c == 0x1c || c == 0x1e || c == 1)
+            return caret = 0, true;
+        if (c == 0x1d || c == 0x1f || c == 4)
+            return caret = n, true;
+        if (ch == 8 || ch == 127 || c >= ' ') {
+            s[0] = 0;
+            n = at = caret = 0;
+            if (ch == 8 || ch == 127)
+                return true;
+        } else {
+            *all = true;
+        }
     }
-    if (ch == 8) {
-        if (n)
-            s[n - 1] = 0;
-    } else if ((uint8_t)ch >= ' ' && ch != 127 && (int)n + 1 < cap) {
-        s[n] = ch;
-        s[n + 1] = 0;
+    if (c == 0x1c || c == 0x1d) {               /* the arrows, Home and End */
+        caret = MAX(MIN(at + (c == 0x1c ? -1 : 1), n), 0);
+    } else if (c == 1 || c == 4) {
+        caret = at = c == 1 ? 0 : n;
+    } else if (ch == 8 || ch == 127) {
+        if (ch == 8 && at)
+            at = --caret;
+        else if (ch == 8 || at == n)
+            return true;
+        memmove(s + at, s + at + 1, (size_t)(n - at));
+    } else if ((c >= ' ' || ch == '\n') && n + 1 < cap) {
+        memmove(s + at + 1, s + at, (size_t)(n - at + 1));
+        s[at] = ch;
+        caret++;
     } else {
         return false;
     }
     return true;
+}
+
+/* The run a field is drawn by. */
+static const struct bw_run *field_run(int k)
+{
+    for (int i = 0; i < doc.nruns; i++)
+        if (doc.runs[i].kind == BW_FIELD && doc.runs[i].input == k)
+            return &doc.runs[i];
+    return NULL;
+}
+static int field_pad(const struct bw_run *r) { return r->box >= 0 ? MIN(MAX(doc.boxes[r->box].round[0] / 2, 6), 16) : 4; }
+
+/* A line up or down in a text area. */
+static void area_move(const char *s, const struct bw_run *r, int by)
+{
+    int at = caret_at(s), n = (int)strlen(s), width = r->w - 2 * field_pad(r) - 4, before = -1, before_end = 0, x = 0;
+    use_style(r->style);
+    for (int i = 0, next = 0; i <= n; i = next) {
+        int e = area_line(s, i, width, &next);
+        if (at < next || next > n) {
+            x = TextWidth(s + i, 0, (int16_t)(at - i));
+            if (by < 0) {
+                caret = before < 0 ? 0 : before + letter_at(s + before, before_end - before, x);
+            } else if (next > n) {
+                caret = n;
+            } else {
+                int from = next;
+                e = area_line(s, from, width, &next);
+                caret = from + letter_at(s + from, e - from, x);
+            }
+            return;
+        }
+        before = i;
+        before_end = e > i && e == next ? e - 1 : e;
+    }
+}
+
+/* A click in a field: typing goes there. */
+static void place_caret(int k, int x, int y)
+{
+    static char shown[BW_VALUE_MAX];
+    const struct bw_run *r = field_run(k);
+    if (!r)
+        return;
+    const struct bw_input *in = &doc.inputs[k];
+    int n = (int)strlen(in->value), pad = field_pad(r), up, down, was = caret_in == in->value ? caret : 0;
+    bool had = caret_in == in->value;
+    for (int i = 0; i <= n; i++)
+        shown[i] = in->type == BW_IN_PASSWORD && i < n ? (char)0xa5 : in->value[i];
+    metrics(NULL, r->style, &up, &down);
+    use_style(r->style);
+    caret_in = (char *)(uintptr_t)in->value;
+    x -= r->x + pad;
+    if (!in->area) {                            /* (it may have been drawn further along) */
+        int upto = had ? TextWidth(shown, 0, (int16_t)MIN(was, n)) : 0;
+        caret = letter_at(shown, n, x + MAX(upto - (r->w - 2 - 2 * pad), 0));
+        return;
+    }
+    int width = r->w - 2 * pad - 4, fits = MAX((r->h - 8) / (up + down), 1), line = 0, skip = 0;
+    for (int i = 0, next = 0; had && i <= n; i = next, line++) {
+        area_line(shown, i, width, &next);
+        if (was < next || next > n) {
+            skip = MAX(line - fits + 1, 0);
+            break;
+        }
+    }
+    int want = MAX(y - r->y - 4, 0) / (up + down) + skip;
+    line = 0;
+    for (int i = 0, next = 0; i <= n; i = next, line++) {
+        int e = area_line(shown, i, width, &next);
+        if (line == want || next > n) {
+            caret = i + letter_at(shown + i, e - i, x);
+            if (caret == e && e == next && e > i)
+                caret--;
+            return;
+        }
+    }
 }
 
 static void key_page(char ch);
@@ -4383,12 +5378,13 @@ static void key(char ch, int16_t mods)
             go(typed, true, NULL, -1);
             draw_toolbar();
         } else if (ch == 27) {                  /* Escape: back to the page's address */
-            ksnprintf(address, sizeof address, "%s", page_url);
+            ksnprintf(address, sizeof address, "%s", shown_url());
             addr_focus = false;
             addr_tail = 0;
             draw_toolbar();
-        } else if (addr_tail && (ch == 0x1d || ch == 0x1c || ch == 9)) {
+        } else if (addr_tail && (ch == 0x1d || ch == 0x1c || ch == 9 || ch == 4 || ch == 0x1f)) {
             addr_tail = 0;                      /* an arrow: what was filled in is right */
+            caret = (int)strlen(address);
             draw_address();
         } else {
             bool tail = addr_tail > 0;
@@ -4397,7 +5393,7 @@ static void key(char ch, int16_t mods)
             if (tail && ch == 8) {              /* only what was filled in goes */
                 draw_address();
             } else if (edit_text(address, sizeof address, ch, &addr_all)) {
-                if ((uint8_t)ch > ' ' && ch != 127)
+                if ((uint8_t)ch > ' ' && ch != 127 && caret == (int)strlen(address))
                     complete();
                 draw_address();
             }
@@ -4405,14 +5401,14 @@ static void key(char ch, int16_t mods)
         return;
     }
     if (finding) {
-        if (ch == '\r' || ch == 3) {
-            find_next();
+        if (ch == '\r' || ch == 3 || ch == 0x1f || ch == 0x1e) {
+            find_next((mods & shiftKey) || ch == 0x1e);
         } else if (ch == 27 || ch == 9) {
-            finding = false;
+            end_find();
             set_status("%s", doc.title);
         } else if (edit_text(find_text, sizeof find_text, ch, NULL)) {
-            status_msg[0] = 0;
-            has_sel = false;
+            if (ch == 8 || ch == 127 || (uint8_t)ch >= ' ')
+                find_typed();
             draw_status();
         }
         return;
@@ -4439,7 +5435,13 @@ static void key_page(char ch)
 {
     if (field >= 0 && field < doc.ninputs) {
         struct bw_input *in = &doc.inputs[field];
-        if ((ch == '\r' || ch == 3) && alive) {
+        const struct bw_run *lines = in->area ? field_run(field) : NULL;
+        if (lines && ch == '\r')
+            ch = '\n';
+        if (lines && (ch == 0x1e || ch == 0x1f)) {
+            area_move(in->value, lines, ch == 0x1e ? -1 : 1);
+            redraw_page();
+        } else if ((ch == '\r' || ch == 3) && alive) {
             if (strcmp(field_was, in->value)) {
                 field_remember();
                 lc.at = (int32_t)in->at;
@@ -4468,7 +5470,7 @@ static void key_page(char ch)
             redraw_page();
         } else if (edit_text(in->value, sizeof in->value, ch, NULL)) {
             redraw_page();
-            if (alive)
+            if (alive && (ch == 8 || ch == 127 || ch == '\n' || (uint8_t)ch >= ' '))
                 live_send_field(field);
         }
         return;
@@ -4605,12 +5607,17 @@ int main(void)
     AEInstallEventHandler(kCoreEventClass, kAEOpenDocuments, do_open_docs, 0, false);
     AEInstallEventHandler(kCoreEventClass, kAEQuitApplication, do_quit, 0, false);
     page_f.conn = sv.f.conn = -1;
+    sv.at = -1;
     load_cookies();
     load_shelves();
     for (int i = 0; i < (int)ARRAY_SIZE(jobs); i++)
         jobs[i].f.conn = -1;
     load_prefs();
-    go(home, true, NULL, -1);
+    load_tabs();
+    if (resume_first && nlast)
+        resume();
+    else
+        go(home, true, NULL, -1);
 
     while (!quitting) {
         EventRecord e;
@@ -4630,6 +5637,8 @@ int main(void)
         step_pics();
         step_badge();
         step_tabs();
+        step_downs();
+        step_reader();
         save_past(false);
         static bool waiting;
         if (here() != waiting)                  /* the hourglass, until the page shows */

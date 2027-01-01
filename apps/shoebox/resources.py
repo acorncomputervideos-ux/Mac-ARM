@@ -12,7 +12,7 @@ NAME = "Shoebox"
 
 
 def resources(rf, r):
-    appres.standard(rf, r, NAME, CREATOR, "1.1",
+    appres.standard(rf, r, NAME, CREATOR, "1.2",
                     "Boxes of cards that you make yourself, with buttons, words, pictures and drawings that do things when they are clicked.",
                     [("File", ["New Box/N", "Open…/O", "-", "Save/S", "Save As…", "-", "Quit/Q"]),
                      ("Edit", ["Undo/Z", "Redo/Y", "-", "Cut/X", "Copy/C", "Paste/V", "Delete", "Select All/A", "-", "Find…/F", "Find Again/G"]),

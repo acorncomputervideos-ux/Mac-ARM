@@ -1650,7 +1650,7 @@ static void import(void)
         return;
     int32_t ref = NFOpenPicture(&r.sfFile, &info);
     if (ref <= 0) {
-        tell("That isn't a picture Tinker can read. It knows PNG, JPEG, GIF and BMP.");
+        tell("That isn't a picture Tinker can read. It knows PNG, JPEG, GIF, WebP, SVG and BMP.");
         return;
     }
     int w = size, h = size;

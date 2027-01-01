@@ -1,4 +1,4 @@
-/* Web Browser's JavaScript: the standard objects, first half: Object,
+/* Navigator's JavaScript: the standard objects, first half: Object,
  * Function, Array, generators, String, RegExp. See js.h. What is called often
  * is in C; the rest is in JavaScript itself (jslib.js, made into jsprelude.h
  * by tools/jsprelude.py). */

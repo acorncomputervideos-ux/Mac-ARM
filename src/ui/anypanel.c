@@ -136,7 +136,7 @@ static const uint32_t *picture(const struct any_hit *h)
     static uint32_t gear[PIC * PIC];
     static bool made;
     static const char *const who[ANY_KINDS] = { [ANY_SONG] = "Applications/Jukebox", [ANY_LETTER] = "Applications/Letterbox", [ANY_DATE] = "Applications/Daybook",
-                                                [ANY_WEB] = "Applications/Web Browser", [ANY_SUM] = "ninefold/Indigo Menu Items/Calculator" };
+                                                [ANY_WEB] = "Applications/Ninefold Navigator", [ANY_SUM] = "ninefold/Indigo Menu Items/Calculator" };
     if (h->kind == ANY_SETTING || h->kind == ANY_ACTION) {
         if (!made)
             cog(gear);
@@ -207,7 +207,7 @@ static int big(int x, int y, const char *s, color_t c)      /* 18 point; the wid
 
 void anypanel_draw(rect_t r)
 {
-    static const char *const kinds[ANY_KINDS] = { "Application", "Setting", "Ninefold", "Folder", "Document", "Song", "Letter", "Diary", "Sum", "Web Browser" };
+    static const char *const kinds[ANY_KINDS] = { "Application", "Setting", "Ninefold", "Folder", "Document", "Song", "Letter", "Diary", "Sum", "Navigator" };
     draw_panel_frame(r, "Find Anything");
     rect_t c = window_content(r), f = field(c);
     ui_well(f, true, true);

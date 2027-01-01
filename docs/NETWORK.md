@@ -12,7 +12,7 @@ and 68k applications through Ninefold's own MacTCP driver (0.55;
 |---|---|---|
 | TCP/IP stack | `src/net/net.c` | done; host test `test_net` (with random damaged packets) |
 | virtio-net, for testing | `tests/net-virt` | `make test-net`: DHCP, DNS, ping and TCP both ways against QEMU's user network |
-| GENET Ethernet (Pi 4 / Pi 400) with its PHY | `src/drivers/genet.c` | **works on a real Pi 400** (0.49.1): DHCP, DNS and the Web Browser over it |
+| GENET Ethernet (Pi 4 / Pi 400) with its PHY | `src/drivers/genet.c` | **works on a real Pi 400** (0.49.1): DHCP, DNS and Ninefold Navigator over it |
 | Pi 3 Ethernet (LAN9514 on USB) | | no driver; the Network panel says so |
 | Kernel network thread: link watching, DHCP or a fixed address from `settings.txt` | `src/kernel/nethost.c` | done |
 | Network control panel: state, hardware address, DHCP or a fixed address, router and DNS, applied at once | `src/ui/ctlpanels.c` | done |
@@ -39,7 +39,7 @@ plays a tone for each reply: the quicker the reply, the higher the tone.
 
 ![Sonar on QEMU's Pi 3, which has no Ethernet driver](media/ninefold-m11-sonar.png)
 
-## Web Browser
+## Ninefold Navigator
 
 `apps/browser` reads web pages over plain HTTP with the same calls
 (`NetLookup`, `NetTCPConnect`, `NetTCPSend`, `NetTCPReceive`). It is on

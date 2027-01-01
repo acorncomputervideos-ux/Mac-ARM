@@ -2,7 +2,7 @@
  * Paper Round - the news, from the papers you choose (1.0; original code;
  * docs/PAPERROUND.md). It fetches RSS and Atom feeds (feed.h), keeps their
  * stories on the disk to be read without a network, and lays a front page
- * out of the newest. A story is drawn by the Web Browser's own page core.
+ * out of the newest. A story is drawn by Navigator's own page core.
  */
 #include "apps/common/app.h"
 #include "apps/common/letters.h"
@@ -959,17 +959,17 @@ static void forget(int p)
 }
 
 /* ---- things to do with a story ---- */
-static void open_url(const char *url)   /* the Web Browser opens a page of ours that sends it there */
+static void open_url(const char *url)   /* Navigator opens a page of ours that sends it there */
 {
     static char u[8300], t[9000];
     FSSpec s;
     if (!url[0])
         return;
     pr_xml(u, sizeof u, url, tk_roman);
-    /* (Web Browser 3.1 goes there by itself; one before it shows this, to be clicked) */
+    /* (version 3.1 goes there by itself; one before it shows this, to be clicked) */
     int n = ksnprintf(t, sizeof t, "<title>Paper Round</title><meta http-equiv=\"refresh\" content=\"0;url=%s\"><h2><a href=\"%s\">Read the story</a></h2>", u, u);
     if (!file_of("Story.html", &s) || app_write(&s, t, n, FOUR_CC('N', 'f', 'W', 'b'), FOUR_CC('T', 'E', 'X', 'T')) || NFOpenInFinder(&s))
-        say("The Web Browser couldn't be opened.");
+        say("Navigator couldn't be opened.");
 }
 static void save_story(void)
 {
@@ -1148,7 +1148,7 @@ static void star(int cx, int cy, int r, uint32_t a, uint32_t b)
 
 /* the buttons at the top */
 enum { T_LOOK, T_ADD, T_DONE, T_SAVE, T_WEB, T_ALOUD, T_ALL };
-static const char *const tool_words[T_ALL] = { "Look for News", "Add a Paper", "Mark All as Read", "Save This Story", "Open in the Web Browser", "Read Aloud" };
+static const char *const tool_words[T_ALL] = { "Look for News", "Add a Paper", "Mark All as Read", "Save This Story", "Open in Navigator", "Read Aloud" };
 static int tool_down = -1, tool_over = -1;
 static int tool_x(int i) { return 10 + i * 38 + (i > 2 ? 12 : 0); }
 static bool tool_on(int i) { return i < T_DONE || (i == T_DONE ? all_unread() > 0 : laid && (i != T_WEB || pr_part(cur_rec(), PS_LINK)[0])); }

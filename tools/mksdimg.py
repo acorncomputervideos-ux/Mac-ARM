@@ -413,7 +413,7 @@ SAMPLE_PAGE = """<!DOCTYPE html>
 <html><head><meta charset="utf-8"><title>A Sample Page</title></head>
 <body>
 <h1>A sample page</h1>
-<p>This page is a file on the card. Web Browser shows <b>bold</b>,
+<p>This page is a file on the card. Ninefold Navigator shows <b>bold</b>,
 <i>italic</i>, <u>underlined</u> and <tt>typewriter</tt> text, and
 characters such as caf\u00e9, na\u00efve, \u00a9 and &euro;.</p>
 <h2>A list and a table</h2>
@@ -466,7 +466,7 @@ def sample_tree():
         "Music": sample_music(),
         "Tunes": sample_tunes(),
         "Towns": sample_towns(),
-        # local pages for the Web Browser (opened from the Finder, or with
+        # local pages for Navigator (opened from the Finder, or with
         # File > Open File...); the first links to the second
         "Web Pages": {
             "Sample Page.html": SAMPLE_PAGE,

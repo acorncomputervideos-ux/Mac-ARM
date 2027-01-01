@@ -1,5 +1,5 @@
 /*
- * Web Browser - cookies (original code): the small notes a site asks the
+ * Ninefold Navigator - cookies (original code): the small notes a site asks the
  * browser to keep and send back, which is how it knows who is signed in.
  * Written from RFC 6265 and what browsers do since: a cookie goes back
  * only to the site it is from, a secure one only over a secure connection,

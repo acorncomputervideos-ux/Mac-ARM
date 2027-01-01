@@ -76,7 +76,7 @@ written as colons: `KeyCaps:Key:Caps`. To add another item, add
   in a window. What it touches is selected. Shift-click adds an icon or takes
   one away; hold Shift while dragging to keep what was selected.
 - **Icons can be dragged** wherever you like, several together: the disks, the
-  Bin and the Web Browser as well as the things you put there. Their places are
+  Bin and Ninefold Navigator as well as the things you put there. Their places are
   kept in `ninefold/positions.txt`. *View > Clean Up*, with no window in front,
   puts them back in their columns.
 - A disk dragged onto the Bin is still put away. The card that Ninefold started
@@ -332,7 +332,7 @@ sounds** in the Sound control panel, saved as `sound.ui=off` in
 
 **Help > Show Balloons** turns on help balloons: as the pointer passes
 over something, a balloon says what it is and what you can do with it.
-They cover desktop icons (the SD card, disks, the Bin, the Web Browser and
+They cover desktop icons (the SD card, disks, the Bin, Ninefold Navigator and
 items on the desktop), the Control Strip's buttons, the menu bar, window
 title bars, close, zoom, collapse and size boxes, the Finder's items (by
 kind: folder, disk, application, document, disk image, alias) and each of
@@ -494,7 +494,7 @@ sand runs through, and it turns over. The artwork is original
 - a program sets the system's watch pointer (`GetCursor(watchCursor)`), as
   classic programs do;
 - a native program asks for it with `NFSetBusy(true)`, while it is in front.
-  The Web Browser does while a page is on its way.
+  Ninefold Navigator does while a page is on its way.
 
 Programs take turns on one thread, so while one is at work nothing else on
 that thread runs, drawing the pointer included. A small thread of its own
@@ -552,7 +552,7 @@ itself has not been tried on a television here.
 Screen size has 1280 x 720 too: everything is bigger on a television, and it
 is exactly the 720p signal's size. It has fewer lines than 1024 x 768, which
 programs' windows were made for, so `app_fit_screen` in `apps/common/app.h`
-(and the Web Browser itself) makes a window that is too tall fit as it opens.
+(and Ninefold Navigator itself) makes a window that is too tall fit as it opens.
 Icons on the desktop that were put lower down than the screen now goes are
 shown at its edge; their own places are kept for a bigger screen.
 

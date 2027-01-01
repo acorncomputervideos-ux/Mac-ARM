@@ -108,10 +108,10 @@ picture = "party-line.jpg"
 line = "Internet Relay Chat"
 about = """Rooms full of people talking about everything, on as many as six networks at once, over secure lines.
 It tells you when your friends are about, remembers what was said, keeps everything said to you in one place, and
-opens links in the Web Browser. In paper, evening or green screen."""
+opens links in Navigator. In paper, evening or green screen."""
 
 [[item]]
-name = "Web Browser"
+name = "Ninefold Navigator"
 shelf = "Internet"
 icon = "web_browser_app"
 picture = "web-browser.jpg"

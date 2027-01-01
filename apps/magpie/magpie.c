@@ -560,7 +560,7 @@ static void draw_link(void)
     cv_font(kFontSans, 14, bold);
     cv_text(x + 18, y + 26, "Add a magnet link", INK);
     cv_font(kFontSans, 12, 0);
-    cv_text(x + 18, y + 48, "Copy the link in the Web Browser and paste it here. It begins with magnet:?", SOFT);
+    cv_text(x + 18, y + 48, "Copy the link in Navigator and paste it here. It begins with magnet:?", SOFT);
     app_field_draw(&link_field, x + 18, y + 60, w - 36, 24, true);
 }
 static void draw(void)

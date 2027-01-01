@@ -1,5 +1,5 @@
 /*
- * Host test for the Web Browser's core (apps/browser/core.c): URLs
+ * Host test for Navigator's core (apps/browser/core.c): URLs
  * against RFC 3986's examples, HTTP heads and chunked bodies, the HTML
  * reader's layout, character sets, forms, and damaged input under ASan.
  */

@@ -1,7 +1,7 @@
 #pragma once
 /*
- * A link opened in the Web Browser: a small page of ours, kept among the
- * preferences, sends it there. (Web Browser 3.1 goes by itself; one before
+ * A link opened in Ninefold Navigator: a small page of ours, kept among the
+ * preferences, sends it there. (Version 3.1 goes by itself; one before
  * it shows the page, to be clicked.) After app.h.
  */
 static bool web_open(const char *program, const char *url)     /* in UTF-8 */

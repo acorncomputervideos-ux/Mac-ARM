@@ -251,6 +251,51 @@ static int now_newer(int unused)
     return 0;
 }
 
+/* A program the newer version does without goes with the older, and comes back with it. */
+static bool has_gone(void)
+{
+    void *b;
+    uint32_t n;
+    if (vfs_read_file("/boot/Applications/Gone", &b, &n, 100))
+        return false;
+    CHECK(n == 4 && !memcmp(b, "gone", 4));
+    return true;
+}
+static int without(int cut)
+{
+    if (cut == -2)
+        CHECK(!vfs_write_file("/boot/Applications/Gone", "gone", 4));
+    left = cut;
+    bool ok = update_keep_gone("Applications/Gone");
+    if (cut >= 0)
+        return 0;                               /* the power is gone: the next start sees to it */
+    CHECK(ok && !has_gone());
+    CHECK(everything("new") && !update_keep_gone("Applications/Never there") && !update_keep_gone("Documents/Mine"));
+    sound();
+    return 0;
+}
+static int add_gone(int unused)
+{
+    (void)unused;
+    CHECK(!vfs_write_file("/boot/Applications/Gone", "gone", 4));
+    return 0;
+}
+static int is_there(int unused) { (void)unused; return has_gone(); }
+static int back_has_it(int unused)
+{
+    (void)unused;
+    char v[16];
+    sound();
+    CHECK(!update_apply(UPDATE_SWITCH, v, sizeof v, NULL) && !strcmp(v, "0.5") && has_gone() && everything("old"));
+    sound();
+    return 0;
+}
+static int gone_is(int there)
+{
+    CHECK(has_gone() == there);
+    return 0;
+}
+
 static int going_back(int n)
 {
     char v[16];
@@ -379,12 +424,32 @@ int main(int argc, char **argv)
     memcpy(img, ready, img_len);
     life(installing, -1);
     life(now_newer, 0);
+    uint8_t *kept_none = malloc(img_len);
+    memcpy(kept_none, img, img_len);
+    life(without, -2);
+    int wtotal = *writes, wagain = 0;
+    for (int n = 0; n < wtotal && !*fails; n++) {
+        memcpy(img, kept_none, img_len);
+        life(add_gone, 0);
+        life(without, n);
+        if (life(is_there, 0))
+            life(without, -1), wagain++;
+        life(back_has_it, 0);
+        if (*fails)
+            fprintf(stderr, "  with the power cut after write %d of %d of putting it away\n", n, wtotal);
+    }
+    CHECK(wagain > 5);
+    memcpy(img, kept_none, img_len);
+    free(kept_none);
+    life(without, -2);
     uint8_t *newer = malloc(img_len);
     memcpy(newer, img, img_len);
     life(going_back, -1);
     int btotal = *writes;
     life(next_back, 0);
+    life(gone_is, 1);
     life(going_again, 0);
+    life(gone_is, 1);                           /* (the newer one puts it away again when it starts) */
     for (int n = 0; n < btotal && !*fails; n++) {
         memcpy(img, newer, img_len);
         life(going_back, n);

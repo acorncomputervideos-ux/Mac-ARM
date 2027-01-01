@@ -1,4 +1,4 @@
-/* Web Browser's JavaScript: running it. See js.h. */
+/* Navigator's JavaScript: running it. See js.h. */
 
 #define FRAMES 2400
 #define LEFT      JS_ODD(6)             /* thrown by a generator's return(): only finally sees it */

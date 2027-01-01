@@ -1228,9 +1228,9 @@ static void button(int id)
     case B_OLDER: im_older(); break;
     case B_OPENLINK:
         if (web_open("Letterbox", look.linktext + look.link[link_at]))
-            say("Opening it in the Web Browser.", false);
+            say("Opening it in Navigator.", false);
         else
-            say("The Web Browser couldn't be opened. Copy the address instead.", true);
+            say("Navigator couldn't be opened. Copy the address instead.", true);
         link_at = -1;
         break;
     case B_COPYLINK: {
@@ -1242,7 +1242,7 @@ static void button(int id)
             ZeroScrap();
             PutScrap(n, FOUR_CC('T', 'E', 'X', 'T'), p);
             DisposePtr(p);
-            say("Copied. Paste it into the Web Browser's address line to go there.", false);
+            say("Copied. Paste it into Navigator's address line to go there.", false);
         }
         link_at = -1;
         break;

@@ -1,6 +1,6 @@
 #pragma once
 /*
- * Web Browser - fetching (0.83; original code): one thing from a web
+ * Ninefold Navigator - fetching (0.83; original code): one thing from a web
  * server, a step at a time, so that nothing else waits. Pages, pictures
  * and saved files each have their own struct fetch, and several go on at
  * once. It uses only the Net... calls and TickCount: tests/host/
@@ -48,7 +48,7 @@ struct fetch {
 /* Who is asking: its own name, and that it reads today's HTML. ("Mozilla/4.0",
  * as it said before, had sites send pages meant for browsers of 1998.) */
 #ifndef BROWSER_AGENT
-#define BROWSER_AGENT "Mozilla/5.0 (Ninefold; ARM64) NinefoldWebBrowser/3.2"
+#define BROWSER_AGENT "Mozilla/5.0 (Ninefold; ARM64) NinefoldNavigator/4.0"
 #endif
 
 static void fetch_hang_up(struct fetch *f)

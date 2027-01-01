@@ -372,6 +372,11 @@ bool files_alias_target(const char *path, char *out, int cap)
         for (const char *c = s + m; *c && *c != '\n' && n < cap - 1; c++)
             out[n++] = *c;
         out[n] = 0;
+        struct vfs_dirent st;
+        static const char was[] = "/Applications/Web Browser";  /* its name until 2.1 */
+        int w = (int)sizeof was - 1;
+        if (n >= w && !strcmp(out + n - w, was) && vfs_stat(out, &st))
+            ksnprintf(out + n - w, (size_t)(cap - n + w), "/Applications/Ninefold Navigator");
     }
     kfree(buf);
     return ok;
@@ -1499,7 +1504,7 @@ static enum win_kind open_ent(const struct ent *e, const char *path)
         launch_doc(app, path, e->d.name);           /* a document of an application here: it opens it */
         return WIN_FILES;
     }
-    /* HTML files from elsewhere open in the Web Browser, when it is on the card */
+    /* HTML files from elsewhere open in Navigator, when it is on the card */
     if (!e->d.dir && e->vol < 0 && (has_ext(e->d.name, "html") || has_ext(e->d.name, "htm")) &&
         dt_get_appl(FOURCC('N', 'f', 'W', 'b'), 0, app, sizeof app) && proc_is_application(app)) {
         launch_doc(app, path, e->d.name);

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Web Browser's pictures (original artwork): the toolbar's and the start
+"""Ninefold Navigator's pictures (original artwork): the toolbar's and the start
 page's icons, and the start page's three banners. Drawn from shapes at
 eight times their size with Pillow, then made smaller.
 
@@ -374,6 +374,127 @@ def lens():
     return p
 
 
+# ---- the badge at the right of the toolbar: a lighthouse whose beam goes round
+BADGE, TURNS = 44, 32
+
+
+def badge(only=None, R=6):
+    """The one at rest and TURNS pictures, side by side; `only` that one, R times as large (the icon)."""
+    W = BADGE * R
+    rnd = random.Random(4)
+    stars = [(rnd.random() * W, rnd.random() * 24 * R, rnd.choice((0.35, 0.35, 0.5, 0.7)) * R, rnd.randint(120, 255), rnd.random()) for _ in range(26)]
+    horizon = 31 * R
+    lx, ly = 29 * R, 12.6 * R           # the lamp
+
+    def light(im, m, colour, how=1.0):  # added, as light is
+        g = ImageChops.multiply(Image.new("RGB", im.size, rgb(colour)), Image.merge("RGB", (m.point(lambda v: round(v * how)),) * 3))
+        return ImageChops.add(im, g)
+
+    def blank():
+        m = Image.new("L", (W, W))
+        return m, ImageDraw.Draw(m)
+
+    strip = Image.new("RGB", (BADGE * TURNS, BADGE))
+    for f in range(TURNS + 1) if only is None else [only]:
+        turn = (f - 1) / TURNS
+        a = 2 * math.pi * turn + math.pi            # from pointing left, towards us, right, away
+        im = Image.new("RGB", (W, W))
+        d = ImageDraw.Draw(im)
+        sky = [(0, "16134a"), (0.45, "3b2a86"), (0.8, "8a55ae"), (1, "f0a08c")]
+        for y in range(horizon):
+            t = y / horizon
+            for (p0, c0), (p1, c1) in zip(sky, sky[1:]):
+                if t <= p1:
+                    u = (t - p0) / (p1 - p0)
+                    d.line([(0, y), (W, y)], fill=tuple(round(i + (j - i) * u) for i, j in zip(rgb(c0), rgb(c1))))
+                    break
+        for x, y, r, v, ph in stars:
+            k = round(v * (0.75 + 0.25 * math.sin(2 * math.pi * (ph + turn * 2)))) if f else v
+            d.ellipse((x - r, y - r, x + r, y + r), fill=(k, k, min(255, k + 20)))
+        for y in range(horizon, W):
+            t = (y - horizon) / (W - horizon)
+            d.line([(0, y), (W, y)], fill=tuple(round(i + (j - i) * min(1, t * 1.6)) for i, j in zip(rgb("a868a0"), rgb("1a1858"))))
+        for row, (base, amp, n, c) in enumerate(((33.2, 0.45, 5, "7c5aae"), (35.8, 0.6, 4, "5a48a4"), (38.8, 0.8, 3, "3c3690"), (42, 1.0, 2, "28266e"))):
+            way = 1 if row % 2 else -1
+            pts = [(x, (base + amp * math.sin(2 * math.pi * (n * x / W + way * (turn if f else 0)) + row * 1.7)) * R) for x in range(0, W + 1, 3)]
+            d.polygon(pts + [(W, W), (0, W)], fill=rgb(c))
+            d.line(pts, fill=tuple(min(255, v + 46) for v in rgb(c)), width=max(1, R // 3))
+        near, side = math.sin(a) * -1, math.cos(a)  # near: 1 is towards us
+        if f and near < 0.15:                       # behind the tower
+            im = beam(im, lx, ly, side, near, R, W, light, blank)
+        # the rock
+        rock = [(14.5, 44), (17, 38.6), (20.5, 36.4), (23, 33.4), (28, 32), (34, 32.6), (37.5, 35.4), (41.5, 37.6), (44, 41), (44, 44)]
+        d = ImageDraw.Draw(im)
+        d.polygon([(x * R, y * R) for x, y in rock], fill=rgb("1c1a42"))
+        d.polygon([(x * R, y * R) for x, y in ((23, 33.4), (28, 32), (34, 32.6), (31, 35), (25, 35.6), (20.5, 36.4))], fill=rgb("4c4488"))
+        # the tower: lit from the left, two bands
+        top, foot, yt, yf = 2.5, 4.3, 16.4, 33.4
+
+        def half(y):
+            return top + (foot - top) * max(0, (y - yt) / (yf - yt)) ** 1.25
+
+        for y in range(round(yt * R), round(yf * R)):
+            yy = y / R
+            h = half(yy)
+            band = 20.2 <= yy < 23.8 or 27.4 <= yy < 31
+            for x in range(round((29 - h) * R), round((29 + h) * R)):
+                u = (x / R - 29 + h) / (2 * h)
+                k = 1.04 - 0.62 * max(0, u - 0.25) ** 1.1
+                c = rgb("e2483c") if band else rgb("fff6e8")
+                im.putpixel((x, y), tuple(min(255, round(v * k)) for v in c))
+        d = ImageDraw.Draw(im)
+        q = lambda *v: tuple(i * R for i in v)
+        d.rectangle(q(27.9, 24.6, 29.1, 26.6), fill=rgb("2a2858"))
+        d.rectangle(q(27.9, 17.4, 29.1, 19.2), fill=rgb("2a2858"))
+        d.rounded_rectangle(q(25.2, 15.2, 32.8, 16.8), 0.5 * R, fill=rgb("2c2a5c"))     # the gallery
+        d.rectangle(q(26.9, 10.4, 31.1, 15.2), fill=rgb("ffe9a0"))
+        for x in (26.9, 28.9, 30.8):
+            d.rectangle(q(x, 10.4, x + 0.35, 15.2), fill=rgb("2c2a5c"))
+        d.pieslice(q(26.2, 7.2, 31.8, 13.4), 180, 360, fill=rgb("c8382e"))
+        d.ellipse(q(28.5, 5.7, 29.5, 7.5), fill=rgb("c8382e"))
+        m, md = blank()                             # the lamp's own glow
+        g = 4.2 if not f else 4.2 + 4.5 * max(0, near) ** 6
+        md.ellipse((lx - g * R, ly - g * R, lx + g * R, ly + g * R), fill=255)
+        im = light(im, m.filter(ImageFilter.GaussianBlur(g * R / 2.2)), "ffd870", 0.75 if not f else 0.7 + 0.3 * max(0, near) ** 6)
+        if f and near >= 0.15:
+            im = beam(im, lx, ly, side, near, R, W, light, blank)
+        if only is not None:
+            return im
+        small = im.resize((BADGE, BADGE), Image.LANCZOS)
+        if f == 0:
+            first = small
+        else:
+            strip.paste(small, ((f - 1) * BADGE, 0))
+    out = Image.new("RGB", (BADGE * (TURNS + 1), BADGE))
+    out.paste(first, (0, 0))
+    out.paste(strip, (BADGE, 0))
+    return out
+
+
+def beam(im, lx, ly, side, near, R, W, light, blank):
+    far = 62 * R
+    ex, ey = lx + side * far, ly + (near * 0.30 + 0.10) * far * (0.5 + abs(near) * 0.5)
+    spread = (5.5 + 6 * max(0, near) + 3 * abs(near)) * R
+    dx, dy = ex - lx, ey - ly
+    n = math.hypot(dx, dy) or 1
+    nx, ny = -dy / n, dx / n
+    m, d = blank()
+    for k, v in ((1.5, 60), (1.0, 110), (0.5, 160)):
+        d.polygon([(lx + nx * R * 0.9, ly + ny * R * 0.9), (ex + nx * spread * k, ey + ny * spread * k),
+                   (ex - nx * spread * k, ey - ny * spread * k), (lx - nx * R * 0.9, ly - ny * R * 0.9)], fill=v)
+    fade = Image.new("L", (W, 1))
+    reach = 40 * R * max(0.35, abs(side))
+    fade.putdata([round(255 * max(0, 1 - abs(x - lx) / reach) ** 0.8) for x in range(W)])
+    m = ImageChops.multiply(m.filter(ImageFilter.GaussianBlur(R * 0.7)), fade.resize((W, W)))
+    im = light(im, m, "ffd478", (1 - 0.35 * max(0, near) ** 3) if near > -0.3 else 0.95 + near * 0.5)
+    if -0.6 < near < 0.6:                     # where it falls on the sea
+        m, d = blank()
+        cx, cy = lx + side * 25 * R, (36.5 + 4 * near) * R
+        d.ellipse((cx - 9 * R, cy - 1.8 * R, cx + 9 * R, cy + 1.8 * R), fill=170)
+        im = light(im, m.filter(ImageFilter.GaussianBlur(R * 1.2)), "ffcc70", 0.6 * (1 - abs(near) / 0.6) ** 0.5)
+    return im
+
+
 # ---- the banners ----
 SKIES = {
     "morning": dict(sky=("5a78c8", "f0b8a8", "ffe6b8"), far=("9a88b8", "c89ab0"), hills=(("7a82b0", "9a90b4"), ("4f7a78", "6a9480"), ("2f5f50", "447a58")),
@@ -505,6 +626,7 @@ def main(argv):
     for name, f in SMALL.items():
         p = f()
         p.small(p.w > 16).save(os.path.join(argv[1], name + ".png"), optimize=True)
+    badge().save(os.path.join(argv[1], "badge.png"), optimize=True)
     for name in SKIES:
         banner(name).save(os.path.join(argv[1], name + ".jpg"), quality=90, subsampling=0, progressive=False)
 

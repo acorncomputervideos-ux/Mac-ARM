@@ -1,4 +1,4 @@
-/* Web Browser's JavaScript, in one piece: see js.h. */
+/* Navigator's JavaScript, in one piece: see js.h. */
 #include <stdarg.h>
 #ifdef JS_HOST
 #include <string.h>

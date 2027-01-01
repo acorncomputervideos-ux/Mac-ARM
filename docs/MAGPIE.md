@@ -11,7 +11,7 @@ other programs.
 ## Using it
 
 - **Open** a `.torrent` file (or double-click one in the Finder), or **Add
-  Link** for a magnet link. Clicking a magnet link in the Web Browser copies
+  Link** for a magnet link. Clicking a magnet link in Ninefold Navigator copies
   it; Add Link then has it ready.
 - What it fetches goes in the card's **Downloads** folder. Its room is taken at
   once, so that it can't run out halfway. If something else there has the name

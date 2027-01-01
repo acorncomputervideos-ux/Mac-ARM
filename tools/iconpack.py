@@ -17,6 +17,7 @@ Original art. Needs Pillow and numpy.
 import re,sys,os,struct,zlib,colorsys,numpy as np
 HERE=os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0,HERE); BASE=os.path.join(HERE,'..','art','icons')
 import icons
+import browserart
 from PIL import Image,ImageDraw,ImageFilter,ImageChops
 from concurrent.futures import ProcessPoolExecutor
 K=8; S=48*K                                   # drawn 8 times as large
@@ -50,11 +51,11 @@ def gloss(t):
 def hue_of(a):
     p=np.asarray(a.resize((40,40))).reshape(-1,4)/255.; w=p[:,3]*(p[:,:3].max(1)-p[:,:3].min(1))+1e-6; c=(p[:,:3]*w[:,None]).sum(0)/w.sum(); return colorsys.rgb_to_hsv(*c)
 GELS={'rose':((255,138,166),(200,34,96)),'sky':((110,188,255),(28,82,214)),'violet':((186,142,255),(98,46,206)),'teal':((104,220,208),(18,122,140)),'gold':((255,204,104),(232,118,26)),'green':((146,228,132),(36,146,76)),'ink':((130,122,190),(50,40,112))}
-HUES=dict(jukebox='rose',web_browser='violet',letterbox='sky',calculator='teal',chess='teal',patience='green',dunfermline='green',shop='sky',installer='gold',paintbox='gold',notes='violet',note_pad='teal',stickies='violet',lightbox='violet',gauges='sky',foolscap='sky',galley='sky',ledger='violet',daybook='teal',partyline='gold',paperround='sky',radio='gold',parrot='violet',pressroom='teal',safetynet='violet',shoebox='teal',tinker='rose',unpacker='teal',tessel='rose',sleeper='rose',magpie='gold',flipside='green',nimby='rose',ninegreens='sky',knickknacks='sky',oompah='violet',quiznight='violet',paperwings='rose',waddlers='sky',lostcluster='rose',mugshot='sky',sketch='teal',engaged='teal',tincans='violet',puzzle='teal',scrapbook='teal',key_caps='violet',sonar='violet',vectorbook='gold')
+HUES=dict(jukebox='rose',letterbox='sky',calculator='teal',chess='teal',patience='green',dunfermline='green',shop='sky',installer='gold',paintbox='gold',notes='violet',note_pad='teal',stickies='violet',lightbox='violet',gauges='sky',foolscap='sky',galley='sky',ledger='violet',daybook='teal',partyline='gold',paperround='sky',radio='gold',parrot='violet',pressroom='teal',safetynet='violet',shoebox='teal',tinker='rose',unpacker='teal',tessel='rose',sleeper='rose',magpie='gold',flipside='green',nimby='rose',ninegreens='sky',knickknacks='sky',oompah='violet',quiznight='violet',paperwings='rose',waddlers='sky',lostcluster='rose',mugshot='sky',sketch='teal',engaged='teal',tincans='violet',puzzle='teal',scrapbook='teal',key_caps='violet',sonar='violet',vectorbook='gold')
 def app(n,night):
-    a=art(n+'_app' if n!='application' else n); t=mask(*T,R); sh=[shadow(t,1.6,1.5,.42 if not night else .6),shadow(t,.5,.5,.25)]
-    if n in FULL or n=='application':
-        bb=a.getchannel('A').getbbox(); c=a.crop(bb); i=round(c.width*(.045 if n not in('telegraph','wire','relay','application') else .05)); c=c.crop((i,i,c.width-i,c.height-i)).resize((round(43*K),round(43*K)),Image.LANCZOS)
+    a=browserart.badge(3,9).convert('RGBA') if n=='web_browser' else art(n+'_app' if n!='application' else n); t=mask(*T,R); sh=[shadow(t,1.6,1.5,.42 if not night else .6),shadow(t,.5,.5,.25)]
+    if n in FULL or n in('application','web_browser'):
+        bb=a.getchannel('A').getbbox(); c=a.crop(bb); i=round(c.width*(0 if n=='web_browser' else .045 if n not in('telegraph','wire','relay','application') else .05)); c=c.crop((i,i,c.width-i,c.height-i)).resize((round(43*K),round(43*K)),Image.LANCZOS)
         # its own corners are rounder or squarer than the tile's: fill them with what is next to them
         bg=Image.new('RGBA',(S,S)); big=c.resize((round(50*K),round(50*K)),Image.BILINEAR); b2=Image.new('RGBA',(S,S)); b2.paste(big,(round(-1*K),round(-2*K)),big); b2=b2.filter(ImageFilter.GaussianBlur(2*K)); b2.putalpha(255)
         bg.alpha_composite(b2); o=Image.new('RGBA',(S,S)); o.paste(c,(round(T[0]*K),round(T[1]*K))); bg.alpha_composite(o); bg.putalpha(t)

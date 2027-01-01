@@ -16,6 +16,6 @@ def resources(rf, r):
                     [("File", ["Add a Paper…/N", "Read a List of Papers…/O", "Save a List of Papers…", "-", "Look for News/R", "-", "Quit/Q"]),
                      ("Edit", ["(Undo/Z", "-", "Cut/X", "Copy/C", "Paste/V", "-", "Find/F", "-", "Preferences…/;"]),
                      ("Paper", ["Details…/I", "Look Again", "Mark All as Read/K", "-", "Open Its Website", "-", "Remove…"]),
-                     ("Story", ["Next/]", "Previous/[", "Next Unread/U", "-", "Open in the Web Browser/B", "What People Say", "Listen", "-", "Save/S", "Mark as Unread/M", "-",
+                     ("Story", ["Next/]", "Previous/[", "Next Unread/U", "-", "Open in Navigator/B", "What People Say", "Listen", "-", "Save/S", "Mark as Unread/M", "-",
                                 "Read Aloud/L", "Copy Address", "-", "Larger Text/+", "Smaller Text/-"])],
                     icons.paperround_app(), (980, 680), 49152)

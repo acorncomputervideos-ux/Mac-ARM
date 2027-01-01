@@ -1,4 +1,4 @@
-/* Web Browser's JavaScript: memory, strings, objects. See js.h. */
+/* Navigator's JavaScript: memory, strings, objects. See js.h. */
 
 /* The C stack is nearly used up. */
 #define deep(J) ((J)->c_base && (size_t)((uint8_t *)(J)->c_base - (uint8_t *)__builtin_frame_address(0)) > (J)->c_max)

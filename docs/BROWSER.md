@@ -1,14 +1,14 @@
-# Web Browser
+# Ninefold Navigator
 
-Ninefold has a small web browser, **Web Browser** (since 0.49; version 2.0
+Ninefold has a small web browser, **Ninefold Navigator** (since 0.49; version 2.0
 came with 0.83, 2.1 with 0.84 and 3.0 with 1.0; 3.1, in the Corner Shop, goes to addresses
 other programs hand it). Its icon is on the
-desktop, above the Bin. The program is `Applications/Web Browser` on the
+desktop, above the Bin. The program is `Applications/Ninefold Navigator` on the
 card.
 
-![Web Browser's start page, in QEMU](media/ninefold-browser-home.png)
+![Ninefold Navigator's start page, in QEMU](media/ninefold-browser-home.png)
 
-**This is not a port.** Web Browser is new code written for Ninefold
+**This is not a port.** Ninefold Navigator is new code written for Ninefold
 (`apps/browser`). It is a native Ninefold application like Sketch, Notes
 and Sonar ([NATIVE.md](NATIVE.md)). No browser engine, library or Apple
 code is in it. It follows public specifications:
@@ -104,7 +104,7 @@ were generated from Python's codecs.
 - **Your own home page:** *Go > Use This Page as Home*.
 - **Bookmarks.** Command-D keeps the page in the Bookmarks menu.
   *Show All Bookmarks* lists them, with a link to remove each. They are in
-  `ninefold/Preferences/Web Browser`.
+  `ninefold/Preferences/Ninefold Navigator`.
 - **Find** (Command-F, Command-G). The words are typed in the status bar;
   capitals don't matter, and it finds across line ends.
 - **Copy.** Drag over text to select it, or double-click a word.

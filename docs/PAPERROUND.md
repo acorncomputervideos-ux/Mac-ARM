@@ -23,7 +23,7 @@ feed is, and Paper Round finds it.
   their folders. A number shows how many are unread.
 - **Space** pages through the story, then goes to the next unread one: you can
   read the whole lot with one key. `J` and `K` go up and down the list, `S`
-  saves a story, `/` finds, Return opens the story in the Web Browser.
+  saves a story, `/` finds, Return opens the story in Ninefold Navigator.
 - **Saved** stories are kept until you let them go, even if the paper goes.
 - **Read Aloud** reads the story to you.
 - **Preferences**: how often to look, pictures, book type or plain, and words
@@ -34,7 +34,7 @@ feed is, and Paper Round finds it.
   programs read, and **Read a List of Papers** reads theirs.
 
 Many papers put only the first lines in their feed: **Read it all where it
-came from** opens the rest in the Web Browser. (Web Browser 3.1 goes straight
+came from** opens the rest in Ninefold Navigator. (Ninefold Navigator 3.1 goes straight
 there; an older one shows a link to click first.)
 
 ## How it works
@@ -44,7 +44,7 @@ there; an older one shows a link to click first.)
   ways to write a date; finding a feed in a web page; OPML; and the store each
   paper's stories are kept in.
 - `apps/paperround/paperround.c` is the program. Stories are laid out by the
-  Web Browser's engine (`apps/browser/core.c`) into the window's own picture.
+  Ninefold Navigator's engine (`apps/browser/core.c`) into the window's own picture.
   Nothing in a story is run, and pictures of a dot or two, there to count
   readers, are not fetched.
 - Three papers are fetched at a time (`apps/browser/fetch.h`). A paper that

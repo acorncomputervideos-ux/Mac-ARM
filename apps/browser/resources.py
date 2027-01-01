@@ -1,4 +1,4 @@
-"""Web Browser's resources (original): its menus, window, About box, icons
+"""Ninefold Navigator's resources (original): its menus, window, About box, icons
 and start page. Run by tools/mkapp.py, which gives it `rf` (a
 ResourceFork) and `r` (the resource helpers from tools/mkrom.py)."""
 import os
@@ -7,7 +7,7 @@ import struct
 import icons
 
 TYPE, CREATOR = b"APPL", b"NfWb"
-NAME = "Web Browser"
+NAME = "Ninefold Navigator"
 
 ART = os.path.join(os.path.dirname(os.path.abspath(icons.__file__)), "..", "art", "browser")
 
@@ -77,7 +77,7 @@ small, .none { color: #5c627c; font-size: 12px }
 <table width="100%" cellpadding=8 cellspacing=6><tr>
 <td class=tip bgcolor="#fff8dc"><table width="100%" cellpadding=0><tr><td width=32><img src="about:picture/bulb" width=24 height=24 alt="">
 <td>%TIP%<td width=70 align=right><a href="about:tips">All tips</a></table></table>
-<p align=center><small>Web Browser 3.2, original code and pictures. The sites above belong to their owners.</small></p>
+<p align=center><small>Ninefold Navigator 4.0, original code and pictures. The sites above belong to their owners.</small></p>
 </div></body></html>
 """
 
@@ -93,7 +93,7 @@ speak TLS 1.3, so <a href="http://frogfind.com/">FrogFind</a> is still the best 
 
 
 def resources(rf, r):
-    rf.add(b"MENU", 128, r.menu_res(128, r.APPLE_TITLE, ["About Web Browser…"]))
+    rf.add(b"MENU", 128, r.menu_res(128, r.APPLE_TITLE, ["About Navigator…"]))
     rf.add(b"MENU", 129, r.menu_res(129, "File", ["New Tab/T", "Open Location…/L", "Open File…/O", "-",
                                                   "Save Page As…/S", "-", "Print…/P", "-", "Close/W", "-", "Quit/Q"]))
     rf.add(b"MENU", 130, r.menu_res(130, "Edit", ["(Undo/Z", "-", "Cut/X", "Copy/C",
@@ -107,11 +107,11 @@ def resources(rf, r):
     rf.add(b"MENU", 132, r.menu_res(132, "Bookmarks", ["Add Bookmark/D", "Show All Bookmarks/B"]))
     rf.add(b"MBAR", 128, r.mbar_res([128, 129, 130, 133, 131, 132]))
     # zoomDocProc (8): a grow box and a zoom box
-    rf.add(b"WIND", 128, r.wind_res(44, 10, 758, 1014, 8, "Web Browser"))
+    rf.add(b"WIND", 128, r.wind_res(44, 10, 758, 1014, 8, "Ninefold Navigator"))
     rf.add(b"DITL", 128, r.ditl_res([
         (r.BUTTON, (110, 300, 130, 380), "OK"),
         (r.STATTEXT | r.DISABLED, (10, 74, 100, 384),
-         "Web Browser 3.2, a native Ninefold application. It shows web "
+         "Ninefold Navigator 4.0, a native Ninefold application. It shows web "
          "pages with their pictures and style sheets over http and https, "
          "without scripts. Original code, in apps/browser."),
         (r.ICON | r.DISABLED, (10, 20, 42, 52), 128),
@@ -151,13 +151,13 @@ def resources(rf, r):
     # isHighLevelEventAware; the page buffers are static: the heap is for
     # the window's picture and the picture files on their way
     rf.add(b"SIZE", -1, struct.pack(">HII", 0x0040, 12 * 1024 * 1024, 5 * 1024 * 1024))
-    rf.add(b"vers", 1, bytes([3, 0x20, 0x80, 0, 0, 0]) + r.pstr("3.2") +
-           r.pstr("3.2, a native Ninefold application"))
+    rf.add(b"vers", 1, bytes([4, 0x00, 0x80, 0, 0, 0]) + r.pstr("4.0") +
+           r.pstr("4.0, a native Ninefold application"))
     rf.add(b"BNDL", 128, struct.pack(">4shh", CREATOR, 0, 1) +
            struct.pack(">4shhh", b"ICN#", 0, 0, 128) +
            struct.pack(">4shhh", b"FREF", 0, 0, 128))
     rf.add(b"FREF", 128, b"APPL" + struct.pack(">h", 0) + b"\0")
-    rf.add(CREATOR, 0, r.pstr("Web Browser, a native Ninefold application"))
+    rf.add(CREATOR, 0, r.pstr("Ninefold Navigator, a native Ninefold application"))
     rf.add(b"TEXT", 128, HOME.encode("mac_roman"))
     rf.add(b"TEXT", 129, TIPS_PAGE.encode("mac_roman"))
     rf.add(b"TEXT", 130, "".join(t + "\n" for t in TIPS).encode("mac_roman"))

@@ -32,7 +32,7 @@ cannot show. It says this rather than failing in a puzzling way.
   sender, the people it went to, or the subject.
 - **Attachments** are along the bottom of a letter: click one to save it.
 - A click on a **link** shows where it really goes, which is not always
-  what its words say. *Open* takes you there in the Web Browser;
+  what its words say. *Open* takes you there in Ninefold Navigator;
   *Copy Address* copies it.
 - **People you have written to** are remembered on the card ("Letterbox People" in
   the preferences): type two letters of a name or an address and Tab puts in the

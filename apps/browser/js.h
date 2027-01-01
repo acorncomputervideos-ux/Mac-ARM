@@ -1,6 +1,6 @@
 #pragma once
 /*
- * Web Browser's JavaScript (original code), written from ECMA-262. Not a
+ * Ninefold Navigator's JavaScript (original code), written from ECMA-262. Not a
  * port of another engine. js.c includes its parts (jscore.c: memory,
  * strings, objects; jsparse.c: source to instructions; jsrun.c: running
  * them; jsre.c: regular expressions; jslib.c: the standard objects) and is

@@ -1,5 +1,5 @@
 /*
- * Web Browser - a native Ninefold application (original code;
+ * Ninefold Navigator - a native Ninefold application (original code;
  * docs/BROWSER.md).
  *
  * A small, plain web browser: it fetches pages and their pictures over
@@ -48,6 +48,7 @@ static int new_tabs = NEW_START;        /* what a new tab shows */
 static bool keep_past = true;           /* remember the pages read */
 
 enum { TB_H = 50, ST_H = 16, SB_W = 16, TABS_H = 21, LINE_STEP = 24 };
+enum { BADGE = 44, TURNS = 32 };         /* the lighthouse's side; its pictures, one turn of the beam */
 enum { B_BACK, B_FORWARD, B_RELOAD, B_HOME, B_MARK, B_PAST, NBUTTONS };
 
 static WindowPtr win;
@@ -269,7 +270,13 @@ static Rect button_rect(int i)
 static Rect address_rect(void)
 {
     Rect p = port_rect();
-    Rect r = { 14, 334, 37, (int16_t)(p.right - 10) };
+    Rect r = { 14, 334, 37, (int16_t)(p.right - BADGE - 12) };
+    return r;
+}
+static Rect badge_rect(void)            /* the lighthouse, as browsers used to have at the right */
+{
+    Rect p = port_rect();
+    Rect r = { 3, (int16_t)(p.right - BADGE - 5), 3 + BADGE, (int16_t)(p.right - 5) };
     return r;
 }
 
@@ -453,6 +460,46 @@ static void draw_address(void)
     ClipRect(&big);
 }
 
+/* The lighthouse: its beam goes round while a page is on its way, and
+ * always finishes the turn. The first of its pictures is the one at rest. */
+static int beam;                        /* 0: at rest; else 1 to TURNS */
+static void draw_badge(bool pressed)
+{
+    static int32_t ref = -1;
+    static GWorldPtr gw;
+    NFPictureInfo info;
+    Rect r = badge_rect(), from = { 0, 0, BADGE, BADGE }, edge = { (int16_t)(r.top - 1), (int16_t)(r.left - 1), (int16_t)(r.bottom + 1), (int16_t)(r.right + 1) };
+    if (ref < 0) {
+        ref = own_picture("badge", &info);
+        gw = NFNewGWorld(BADGE, BADGE);
+    }
+    if (!ref || !gw)
+        return;
+    uint32_t *px = (uint32_t *)(void *)Gn(rd32(rd32(GetGWorldPixMap(gw))), BADGE * BADGE * 4);
+    NFShowPictureOver(ref, 0, BADGE * (TURNS + 1), BADGE, beam * BADGE, 0, BADGE, BADGE, px, BADGE);
+    for (int i = 0; i < BADGE * BADGE && pressed; i++)
+        px[i] = __builtin_bswap32(__builtin_bswap32(px[i]) >> 1 & 0x7f7f7f);
+    RGBColor black = { 0, 0, 0 }, white = { 0xffff, 0xffff, 0xffff };
+    RGBForeColor(&black);
+    RGBBackColor(&white);
+    CopyBits(rd32(GetGWorldPixMap(gw)), win + 2, &from, &r, 0, 0);
+    colour(0x55517c);
+    FrameRect(&edge);
+    grey(0);
+}
+
+static void step_badge(void)
+{
+    static uint32_t next;
+    bool on = here();
+    if ((!on && !beam) || TickCount() < next)
+        return;
+    next = TickCount() + 3;
+    beam = beam < TURNS ? beam + 1 : on ? 1 : 0;
+    SetPort(win);
+    draw_badge(false);
+}
+
 static void draw_toolbar(void)
 {
     Rect p = port_rect();
@@ -468,6 +515,7 @@ static void draw_toolbar(void)
     for (int i = 0; i < NBUTTONS; i++)
         draw_button(i, false);
     draw_address();
+    draw_badge(false);
     grey(0);
 }
 
@@ -1291,7 +1339,7 @@ static void set_title(void)
         else if (bw_url_parse(page_url, &u) && u.host[0])
             ksnprintf(s, sizeof s, "%s", u.host);
         else
-            ksnprintf(s, sizeof s, "Web Browser");
+            ksnprintf(s, sizeof s, "Ninefold Navigator");
     }
     SetWTitle(win, nf_pstr(t, s));
 }
@@ -1912,10 +1960,10 @@ static void step_load(void)
 }
 
 /* ---- what is kept on the card: bookmarks and choices, pages read before, cookies ---- */
-static OSErr prefs_spec(const char *which, FSSpec *spec)
+static OSErr prefs_spec(const char *which, bool old, FSSpec *spec)      /* old: from when this was called Web Browser */
 {
     char path[80];
-    ksnprintf(path, sizeof path, "/boot/ninefold/Preferences/Web Browser%s", which);
+    ksnprintf(path, sizeof path, "/boot/ninefold/Preferences/%s%s", old ? "Web Browser" : "Ninefold Navigator", which);
     OSErr e = NFPathToSpec(path, spec);
     return e == fnfErr ? noErr : e;
 }
@@ -1927,7 +1975,7 @@ static int32_t read_prefs(const char *which)
     FSSpec spec;
     int16_t ref;
     int32_t n = (int32_t)sizeof prefs - 1;
-    if (prefs_spec(which, &spec) || FSpOpenDF(&spec, fsRdPerm, &ref))
+    if ((prefs_spec(which, false, &spec) || FSpOpenDF(&spec, fsRdPerm, &ref)) && (prefs_spec(which, true, &spec) || FSpOpenDF(&spec, fsRdPerm, &ref)))
         return -1;
     if (FSRead(ref, &n, prefs) && n < 0)
         n = 0;
@@ -1940,7 +1988,7 @@ static bool write_prefs(const char *which, int32_t len)
 {
     FSSpec spec;
     int16_t ref;
-    OSErr e = prefs_spec(which, &spec);
+    OSErr e = prefs_spec(which, false, &spec);
     if (!e)
         e = FSpCreate(&spec, FOUR_CC('N', 'f', 'W', 'b'), FOUR_CC('p', 'r', 'e', 'f'), smSystemScript);
     if ((e && e != dupFNErr) || FSpOpenDF(&spec, fsRdWrPerm, &ref))
@@ -1949,6 +1997,8 @@ static bool write_prefs(const char *which, int32_t len)
     if (!e)
         e = SetEOF(ref, len);
     FSClose(ref);
+    if (!e && !prefs_spec(which, true, &spec))
+        FSpDelete(&spec);                       /* (if there is one) */
     return !e;
 }
 
@@ -3861,6 +3911,20 @@ static void mouse_down(const EventRecord *e)
                 return;
             }
         }
+        Rect lamp = badge_rect();
+        if (PtInRect(p, &lamp)) {               /* the lighthouse: home */
+            bool in = true;
+            draw_badge(true);
+            while (StillDown()) {
+                GetMouse(&p);
+                if (PtInRect(p, &lamp) != in)
+                    in = !in, draw_badge(in);
+            }
+            draw_badge(false);
+            if (in)
+                go(home, true, NULL, -1);
+            return;
+        }
         for (int i = 0; i <= ntabs && ntabs > 1; i++) {
             Rect r = tab_rect(i);
             if (!PtInRect(p, &r))
@@ -4109,7 +4173,7 @@ int main(void)
 
     while (!quitting) {
         EventRecord e;
-        bool busy = loading() || F_BUSY(&sv.f), moving = step_frames();
+        bool busy = loading() || beam || F_BUSY(&sv.f), moving = step_frames();
         for (int i = 0; i < (int)ARRAY_SIZE(jobs); i++)
             busy = busy || F_BUSY(&jobs[i].f);
         bool ev = WaitNextEvent(everyEvent, &e, busy ? 1 : moving ? 2 : 6, 0);
@@ -4122,6 +4186,7 @@ int main(void)
             step_load();
         step_save();
         step_pics();
+        step_badge();
         step_tabs();
         save_past(false);
         static bool waiting;

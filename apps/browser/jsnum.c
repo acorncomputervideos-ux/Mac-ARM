@@ -1,5 +1,5 @@
 /*
- * Web Browser's JavaScript - numbers (original code): a double as its
+ * Navigator's JavaScript - numbers (original code): a double as its
  * shortest decimal digits and back, both exact, with big integers, as
  * ECMA-262 (Number::toString, StringToNumber) asks; and the functions of
  * Math. Uses the floating-point unit: compiled apart from the rest of the

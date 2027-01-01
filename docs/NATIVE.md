@@ -6,9 +6,9 @@ sample card, in its `Applications` folder: **Sketch** (draw with the
 mouse) and **Notes** (type notes with TextEdit). Several applications run
 at once alongside the Finder, each with its own menu bar and windows.
 Later ones are written the same way: Sonar ([NETWORK.md](NETWORK.md))
-and Web Browser ([BROWSER.md](BROWSER.md), the biggest so far). Web
+and Ninefold Navigator ([BROWSER.md](BROWSER.md), the biggest so far). Web
 Browser is built as `WebBrowser`, because make doesn't handle spaces in
-file names, and goes on the card as `Applications/Web Browser`.
+file names, and goes on the card as `Applications/Ninefold Navigator`.
 Mugshot (0.71) puts faces together from parts; see [Mugshot](#mugshot-071)
 below.
 
@@ -932,7 +932,7 @@ it: [SPELLING.md](SPELLING.md).
 ## Paper Round (1.4)
 
 **Paper Round** (`apps/paperround`) reads the news: [PAPERROUND.md](PAPERROUND.md).
-It is an example of a program that borrows the Web Browser's engine to lay out
+It is an example of a program that borrows Ninefold Navigator's engine to lay out
 pages in a window of its own, and that asks the browser to open an address: it
 writes a small page that sends its reader on (`<meta http-equiv="refresh">`)
 and opens it with `NFOpenInFinder`.

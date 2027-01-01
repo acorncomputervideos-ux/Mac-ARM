@@ -1718,25 +1718,36 @@ def parrot_app():
 
 
 def web_browser_app():
-    """Web Browser: a blue globe with meridians, with a white page curling
-    in front of it at the lower right."""
+    """Ninefold Navigator: a lighthouse on its rock, its beam over the
+    evening sea, in front of a round sky."""
     import math
     c = Art()
-    c.ellipse(14, 14, 12.5, 12.5, Radial((9.5, 8.5), 16, c8(150, 215, 255), c8(46, 136, 232), c8(18, 64, 156)), c8(10, 36, 100), w=1.1)
-    grid = (1, 1, 1, 0.55)
-    for rx in (5, 9.6):
-        pts = [(14 + rx * math.sin(math.radians(t)), 14 - 11.7 * math.cos(math.radians(t))) for t in range(0, 185, 10)]
-        c.line(pts, grid, 0.8)
-        c.line([(28 - x, y) for x, y in pts], grid, 0.8)
-    c.line([(14, 2.3), (14, 25.7)], grid, 0.8)
-    for y, half in ((8, 9.8), (14, 11.9), (20, 9.8)):
-        c.line([(14 - half, y), (14 + half, y)], grid, 0.8)
-    c.ellipse(9.5, 8, 4.2, 2.8, Radial((9.5, 8), 5, (1, 1, 1, 0.45), (1, 1, 1, 0.0)))
-    page = lin_v(15, 31, c8(255, 255, 255), c8(214, 220, 232))
-    c.poly([(17.5, 15.5), (26, 15.5), (30.5, 20), (30.5, 30.5), (17.5, 30.5)], page, INK, w=1.0)
-    c.poly([(26, 15.5), (26, 20), (30.5, 20)], c8(190, 196, 210), INK, w=0.8)
-    for y in (22.5, 25, 27.5):
-        c.line([(19.8, y), (28.2, y)], c8(46, 110, 220), 1.0)
+    edge = c8(24, 18, 70)
+    c.ellipse(16, 16, 14, 14, lin_v(2, 30, c8(44, 34, 128), c8(214, 128, 176), c8(214, 128, 176)), edge, w=1.1)
+
+    def chord(y, n=24):                         # the part of the disc under y
+        a = math.asin((y - 16) / 13.4)
+        return [(16 + 13.4 * math.cos(a + (math.pi - 2 * a) * i / n), 16 + 13.4 * math.sin(a + (math.pi - 2 * a) * i / n)) for i in range(n + 1)]
+    c.poly(chord(20.5), lin_v(20, 30, c8(108, 90, 196), c8(36, 34, 120)))
+    for y, x0, x1 in ((22.6, 4.6, 11), (25, 6.6, 12.4), (22.4, 24, 27.6)):
+        c.line([(x0, y), (x1, y)], c8(190, 176, 244, 0.75), 0.8)
+    for x, y in ((8, 7.6), (11.6, 4.8), (25, 6.6), (6, 13.8)):
+        c.ellipse(x, y, 0.6, 0.6, (1, 1, 1, 0.9))
+    glow = Linear((20, 9), (2, 11), c8(255, 236, 150, 0.95), c8(255, 226, 130, 0.25))
+    c.poly([(18.6, 7.6), (18.6, 9.8), (2.9, 14.6), (3.6, 9.6)], glow)
+    c.poly([(21, 7.7), (21, 9.7), (28.9, 11.6), (27.6, 8.2)], Linear((20, 9), (30, 10), c8(255, 236, 150, 0.9), c8(255, 226, 130, 0.25)))
+    c.poly([(10.5, 28.2), (13.4, 25.4), (15.8, 24.2), (23.6, 24), (26.2, 25.4), (24.6, 26.9), (20.6, 29), (16, 29.6), (12.6, 29)], lin_v(23, 30, c8(92, 82, 150), c8(34, 28, 80)), edge, w=0.7)
+    wall = Linear((15.6, 16), (24.2, 16), c8(255, 255, 250), c8(190, 180, 204))
+    red = Linear((15.6, 16), (24.2, 16), c8(246, 92, 74), c8(164, 32, 40))
+
+    def half(y):
+        return 2.5 + 1.7 * (y - 11.6) / 12.6
+    c.poly([(19.8 - half(11.6), 11.6), (19.8 + half(11.6), 11.6), (19.8 + half(24.4), 24.4), (19.8 - half(24.4), 24.4)], wall, edge, w=0.9)
+    for y0, y1 in ((14, 17), (20, 22.6)):
+        c.poly([(19.8 - half(y0), y0), (19.8 + half(y0), y0), (19.8 + half(y1), y1), (19.8 - half(y1), y1)], red)
+    c.rect(18.1, 6.6, 21.5, 11, c8(255, 240, 150), edge, r=0.4, w=0.8)
+    c.rect(16.4, 10.4, 23.2, 11.9, c8(70, 62, 140), edge, r=0.5, w=0.6)
+    c.poly([(17.2, 6.8), (19.8, 2.9), (22.4, 6.8)], red, edge, w=0.9)
     return c
 
 

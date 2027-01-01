@@ -1,4 +1,4 @@
-/* Web Browser's JavaScript: the standard objects, second half: numbers,
+/* Navigator's JavaScript: the standard objects, second half: numbers,
  * Math, JSON, Map and Set, Promise, errors, Date, Reflect, typed arrays,
  * addresses, the console; and putting them all in place. See js.h. */
 

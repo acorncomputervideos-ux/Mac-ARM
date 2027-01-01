@@ -1,4 +1,4 @@
-/* Web Browser's JavaScript numbers against the C library's. */
+/* Navigator's JavaScript numbers against the C library's. */
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>

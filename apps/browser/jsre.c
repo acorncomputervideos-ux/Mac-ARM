@@ -1,4 +1,4 @@
-/* Web Browser's JavaScript: regular expressions. See js.h.
+/* Navigator's JavaScript: regular expressions. See js.h.
  * A pattern becomes instructions; matching tries them, and keeps a list of
  * what to go back to. Lookbehind is compiled to run leftwards. */
 

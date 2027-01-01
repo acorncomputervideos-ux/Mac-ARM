@@ -1,5 +1,5 @@
 /*
- * Web Browser - style sheets (original code; included by core.c).
+ * Ninefold Navigator - style sheets (original code; included by core.c).
  *
  * The part of CSS that this browser's layout can use: colours, fonts,
  * alignment, spacing, widths, what is hidden, and lists. Written from

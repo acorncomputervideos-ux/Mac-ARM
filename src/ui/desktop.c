@@ -1171,7 +1171,7 @@ static void scroll_by(int kind, int lines, int pages)
 }
 
 /* ---- Desktop -------------------------------------------------------------------- */
-/* The Web Browser on the card (Applications/Web Browser): its path in
+/* Ninefold Navigator on the card (Applications/Ninefold Navigator): its path in
  * `out`, or false if the card has none. Its desktop icon shows only then. */
 static bool web_browser_path(char *out, int cap)
 {
@@ -1184,13 +1184,36 @@ static bool web_browser_path(char *out, int cap)
         struct vfs_dirent st;
         there = false;
         if (v) {
-            ksnprintf(path, sizeof path, "/%s/Applications/Web Browser", v->name);
-            there = vfs_stat(path, &st) == 0 && !st.dir;
+            static const char *const names[] = { "Ninefold Navigator", "Web Browser" };      /* (its name before 2.1, on a locked card) */
+            for (int i = 0; i < 2 && !there; i++) {
+                ksnprintf(path, sizeof path, "/%s/Applications/%s", v->name, names[i]);
+                there = vfs_stat(path, &st) == 0 && !st.dir;
+            }
         }
     }
     if (there && out)
         ksnprintf(out, (size_t)cap, "%s", path);
     return there;
+}
+
+/* The browser was called Web Browser until 2.1. At start-up: a card's copy
+ * gets its new name, or makes way for the new one that came with an
+ * update; its button in the Launcher goes along. */
+static void navigator_moves_in(void)
+{
+    static const char old[] = "/boot/Applications/Web Browser", new_[] = "/boot/Applications/Ninefold Navigator";
+    struct vfs_dirent st;
+    if (vfs_stat(old, &st) || st.dir)
+        return;
+    if (vfs_stat(new_, &st)) {
+        kprintf("desktop: Web Browser is Ninefold Navigator now: %s\n", vfs_strerror(vfs_rename(old, new_)));
+    } else {
+        update_keep_gone("Applications/._Web Browser");
+        update_keep_gone("Applications/Web Browser");
+        if (!vfs_stat(old, &st))
+            vfs_delete(old);
+    }
+    vfs_rename("/boot/ninefold/Launcher Items/Web Browser alias", "/boot/ninefold/Launcher Items/Ninefold Navigator alias");
 }
 
 static int desk_icons(void) { return SEL_VOL + MIN(MAX(vfs_volume_count() - 1, 0), MAX_DESK_VOLS); }
@@ -1295,7 +1318,7 @@ static void desk_layout(void)
     kfree(placed);
 }
 
-/* The disks, the Bin and the Web Browser can be put anywhere too (0.996):
+/* The disks, the Bin and Navigator can be put anywhere too (0.996):
  * kept with the other icons' places, under names no file has. */
 static struct vfs_volume *icon_volume(int i);
 static bool icon_key(int i, char *out, int cap)
@@ -1303,7 +1326,7 @@ static bool icon_key(int i, char *out, int cap)
     struct vfs_volume *v = icon_volume(i);
     if (i != SEL_BIN && i != SEL_WEB && !v)
         return false;
-    ksnprintf(out, (size_t)cap, "/.desktop/%s%s", v ? "disk " : "", v ? v->name : i == SEL_BIN ? "Bin" : "Web Browser");
+    ksnprintf(out, (size_t)cap, "/.desktop/%s%s", v ? "disk " : "", v ? v->name : i == SEL_BIN ? "Bin" : "Web Browser");       /* (Navigator: its place from before its name) */
     return true;
 }
 
@@ -1384,6 +1407,7 @@ static void draw_rom_icon(int i, int16_t id, const struct pixmap *fallback, cons
 static void desk_label(int i, int cx, int y, const char *label)
 {
     int tw = gfx_text_width(label), h = gfx_font_height() + 2;
+    cx = MAX(tw / 2 + 10, MIN(cx, screen.w - tw / 2 - 10));     /* a long name stays on the screen */
     rect_t lr = R(cx - tw / 2 - 2, y, tw + 4, h);
     if (ROUNDED) {
         bool on = desk_on(i);
@@ -1437,7 +1461,7 @@ static void draw_desktop(void)
                     icon_volume(i)->name);
     if (web_browser_path(NULL, 0)) {
         static struct icon32 *web;
-        draw_icon32(SEL_WEB, rom_icon(IC_WEB, &web), "Web Browser");
+        draw_icon32(SEL_WEB, rom_icon(IC_WEB, &web), "Ninefold Navigator");
     }
     for (int k = 0; k < ndesk; k++) {
         static char label[64];                  /* a long name, shortened to fit its column */
@@ -1838,7 +1862,7 @@ static int welcome_spots(struct welcome_spot *s, int cap)
     if (icon_volume(SEL_SD))
         s[n++] = (struct welcome_spot){ icon_rect(SEL_SD), "Your disk. Double-click it, and the\nprograms and games are in Applications.\nCorner Shop in there has more." };
     if (vfs_volume_count())
-        s[n++] = (struct welcome_spot){ icon_rect(SEL_WEB), "The Web Browser, for the internet.\nThere are a lot of cats on it.\nNone of them as good." };
+        s[n++] = (struct welcome_spot){ icon_rect(SEL_WEB), "Ninefold Navigator, for the internet.\nThere are a lot of cats on it.\nNone of them as good." };
     s[n++] = (struct welcome_spot){ icon_rect(SEL_BIN), "The Bin. Drag things here when you've\nfinished with them. I also nap on it,\nso do mind." };
     if (ctlstrip_shown())
         s[n++] = (struct welcome_spot){ ctlstrip_rect(), "Sound, Wi-Fi, looks, sleep: the small\nthings, all in one strip." };
@@ -2008,7 +2032,7 @@ static void volumes_changed(void)
     desk_rescan();                              /* the boot card may be new */
 }
 
-/* The Web Browser icon, double-clicked. */
+/* Navigator's icon, double-clicked. */
 static void open_web_browser(void)
 {
     char path[96], why[120], msg[200];
@@ -2018,7 +2042,7 @@ static void open_web_browser(void)
         zoom_from(icon_rect(SEL_WEB));
     if (proc_open(path, NULL, why, sizeof why)) {
         zoom_cancel();
-        ksnprintf(msg, sizeof msg, "The Web Browser can't be opened: %s.", why);
+        ksnprintf(msg, sizeof msg, "Ninefold Navigator can't be opened: %s.", why);
         error_alert(msg);
     }
 }
@@ -3990,7 +4014,7 @@ static void strip_click(int tile, const EventRecord *e)
     repaint_strip(R(0, 0, 0, 0));
 }
 
-/* A disk, the Bin or the Web Browser, dragged: put where it is let go,
+/* A disk, the Bin or Navigator, dragged: put where it is let go,
  * or a disk on the Bin: put away. */
 static void drag_fixed_icon(int i, Point start)
 {
@@ -4817,7 +4841,7 @@ static bool help_at(int gx, int gy, char *out, int cap)
                 t = files_bin_count() ? "The Bin holds items you have thrown away. Choose Empty Bin from the Special menu to delete them for good."
                   : "The Bin: drag items here to throw them away, or a disk to put it away.";
             else if (i == SEL_WEB)
-                t = "Web Browser: double-click to browse the web.";
+                t = "Ninefold Navigator: double-click to browse the web.";
             else if (i == SEL_SD)
                 t = "The SD card Ninefold started from. Double-click it to see what is on it.";
             else
@@ -5202,6 +5226,7 @@ static bool start_toolbox(void)
     }
     SetMenuBar(mbar);
     ami_setup();
+    navigator_moves_in();
     files_recent_setup();
     launcher_setup();
     files_set_spring_shown(spring_shown);

@@ -7,7 +7,7 @@ comes as a **package**, a file whose name ends in `.nfapp`.
 
 ## Using it
 
-1. Get the `.nfapp` file onto the Pi: download it in the Web Browser, send it
+1. Get the `.nfapp` file onto the Pi: download it in Ninefold Navigator, send it
    with [Sharing](SHARING.md), or bring it on a USB disk.
 2. Double-click it. The Installer shows what it is, its version and what is new.
 3. Click **Install** (or **Replace**). It is ready at once, in Applications.

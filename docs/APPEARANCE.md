@@ -115,7 +115,7 @@ there, and that the pictures in Appearance are up to date.
 Changing theme changes the open windows at once. A desktop pattern is
 kept in `settings.txt` as `desktop.pattern` (`dots` or `checks`, with
 `desktop.color`). What a program draws for itself inside its windows, such
-as the picture buttons of the Web Browser or Jukebox, or the buttons of
+as the picture buttons of Ninefold Navigator or Jukebox, or the buttons of
 Daybook and Gauges, keeps its own style.
 
 ## Other control panels

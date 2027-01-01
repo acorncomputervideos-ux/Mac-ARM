@@ -190,7 +190,7 @@ TITLE_GreenBaize := Green Baize
 TITLE_PressRoom := Press Room
 TITLE_SafetyNet := Safety Net
 TITLE_CornerShop := Corner Shop
-TITLE_WebBrowser := Web Browser
+TITLE_WebBrowser := Ninefold Navigator
 TITLE_KnickKnacks := Knick-Knacks
 TITLE_QuizNight := Quiz Night
 TITLE_Skirting := Skirting Board Grand Prix
@@ -224,7 +224,7 @@ $(BUILD)/apps/NightFair.elf: apps/nightfair/table.h apps/nightfair/pix.h apps/ni
 $(COMMON_APPS:%=$(BUILD)/apps/%.elf): apps/common/app.h apps/common/canvas.h
 $(COMMON_APPS:%=$(BUILD)/apps/%): apps/common/appres.py tools/sounds.py
 $(BUILD)/apps/Patience.elf: apps/patience/cards.h
-# built as WebBrowser (make and spaces don't mix); on the card it is "Web Browser"
+# built as WebBrowser (make and spaces don't mix); on the card it is "Ninefold Navigator"
 # its JavaScript is compiled apart, with the floating-point unit (docs/BROWSER.md)
 JS_SRC := $(addprefix apps/browser/,js.c js.h jscore.c jsparse.c jsrun.c jsre.c jslib.c jslib2.c jsnum.c jsnum.h)
 $(BUILD)/browser/jsprelude.h: apps/browser/jslib.js tools/jsprelude.py
@@ -377,7 +377,7 @@ $(BUILD)/Dictionary: tools/mkwords.py third_party/words/words.txt third_party/wo
 	python3 tools/mkwords.py pack third_party/words/words.txt $@
 
 # What Ninefold brings to a card, and an update replaces there
-CARD_ADDS = --add $(BUILD)/System.rsrc=ninefold/System.rsrc --add $(BUILD)/Dictionary=ninefold/Dictionary --add third_party/words/COPYRIGHT.txt="ninefold/Dictionary Copyright.txt" --add "$(BUILD)/apps/WebBrowser=Applications/Web Browser" --add "$(BUILD)/apps/._WebBrowser=Applications/._Web Browser" $(DA_ADDS) $(foreach a,$(filter-out %/WebBrowser $(DA_BUILT),$(NF_APPS)) $(M68K_APPS) $(R68_APPS),--add $(a)="$(call folder,$(a))/$(call title,$(a))" --add $(dir $(a))._$(notdir $(a))="$(call folder,$(a))/._$(call title,$(a))") $(foreach a,$(R68_DAS),--add $(a)="ninefold/Indigo Menu Items/$(notdir $(a))" --add $(dir $(a))._$(notdir $(a))="ninefold/Indigo Menu Items/._$(notdir $(a))") $(foreach a,$(PPC_APPS) $(PPC_LIBS),--add $(a)="$(TEST_FOLDER)/PowerPC/$(notdir $(a))" --add $(dir $(a))._$(notdir $(a))="$(TEST_FOLDER)/PowerPC/._$(notdir $(a))")
+CARD_ADDS = --add $(BUILD)/System.rsrc=ninefold/System.rsrc --add $(BUILD)/Dictionary=ninefold/Dictionary --add third_party/words/COPYRIGHT.txt="ninefold/Dictionary Copyright.txt" --add "$(BUILD)/apps/WebBrowser=Applications/Ninefold Navigator" --add "$(BUILD)/apps/._WebBrowser=Applications/._Ninefold Navigator" $(DA_ADDS) $(foreach a,$(filter-out %/WebBrowser $(DA_BUILT),$(NF_APPS)) $(M68K_APPS) $(R68_APPS),--add $(a)="$(call folder,$(a))/$(call title,$(a))" --add $(dir $(a))._$(notdir $(a))="$(call folder,$(a))/._$(call title,$(a))") $(foreach a,$(R68_DAS),--add $(a)="ninefold/Indigo Menu Items/$(notdir $(a))" --add $(dir $(a))._$(notdir $(a))="ninefold/Indigo Menu Items/._$(notdir $(a))") $(foreach a,$(PPC_APPS) $(PPC_LIBS),--add $(a)="$(TEST_FOLDER)/PowerPC/$(notdir $(a))" --add $(dir $(a))._$(notdir $(a))="$(TEST_FOLDER)/PowerPC/._$(notdir $(a))")
 $(BUILD)/sd.img: tools/mksdimg.py tools/shoeboxes.py tools/sheets.py tools/papers.py tools/proofs.py boot/config.txt art/wallpapers $(BUILD)/System.rsrc $(BUILD)/Dictionary third_party/words/COPYRIGHT.txt $(NF_APPS) $(M68K_APPS) $(R68_APPS) $(R68_DAS) $(PPC_APPS) $(PPC_LIBS)
 	@mkdir -p $(BUILD)
 	python3 tools/mksdimg.py $@ --size-mb 256 --scheme $(SCHEME) $(if $(filter apm,$(SCHEME)),,--card --add boot/config.txt $(CARD_ADDS))
@@ -771,7 +771,7 @@ test: $(TEST_NEEDS)
 	@# The speech engine: phonemes, loudness and length, random text (AddressSanitizer + UBSan)
 	$(HOSTCC) -std=gnu11 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined -Isrc/include -Isrc tests/host/test_speech.c src/media/speech.c -o $(BUILD)/tests/test_speech
 	$(BUILD)/tests/test_speech
-	@# Web Browser core: URLs (RFC 3986 examples), HTTP heads, HTML layout, fuzzing
+	@# Navigator's core: URLs (RFC 3986 examples), HTTP heads, HTML layout, fuzzing
 	$(HOSTCC) -std=c11 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined tests/host/test_browser.c -o $(BUILD)/tests/test_browser
 	$(BUILD)/tests/test_browser
 	@# Its JavaScript: numbers; scripts that must print what Node prints; the same with memory swept all the time; broken ones

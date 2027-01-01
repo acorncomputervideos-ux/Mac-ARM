@@ -131,7 +131,7 @@ static void look_round(void)
 }
 static const struct { const char *name; int clip; } stories[] = {
     { "Dunfermline Manager", C_app_Dunfermline_Manager }, { "VECTOR", C_app_Vector }, { "Death Keeps Time", C_app_murder }, { "Death Takes the Sleeper", C_app_murder },
-    { "Web Browser", C_app_Web_Browser }, { "Jukebox", C_app_Jukebox }, { "Foolscap", C_app_words }, { "Notes", C_app_words }, { "Note Pad", C_app_words }, { "Stickies", C_app_words },
+    { "Ninefold Navigator", C_app_Web_Browser }, { "Web Browser", C_app_Web_Browser }, { "Jukebox", C_app_Jukebox }, { "Foolscap", C_app_words }, { "Notes", C_app_words }, { "Note Pad", C_app_words }, { "Stickies", C_app_words },
     { "Paintbox", C_app_Paintbox }, { "Sketch", C_app_Paintbox }, { "Patience", C_app_Patience }, { "Chess", C_app_Chess }, { "Square Go", C_app_fight }, { "New Balls Please", C_app_Tennis },
     { "Slime and Punishment", C_app_snails }, { "Quiz Night", C_app_Quiz_Night }, { "Corner Shop", C_app_Corner_Shop }, { "Ledger", C_app_money }, { "Letterbox", C_app_Letterbox },
     { "Nimby", C_app_NIMBY }, { "Earshot", C_app_Earshot },

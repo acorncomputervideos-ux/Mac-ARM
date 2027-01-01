@@ -4,7 +4,7 @@
  * RSS 0.9x, 1.0 and 2.0 and Atom 1.0 read into articles, the articles kept in
  * a block of memory that is also the file, lists of papers (OPML), and the
  * paper a web page says it has. No Toolbox calls: tests/host/test_feed.c runs
- * all of it on a PC. It stands on the Web Browser's core.c (addresses,
+ * all of it on a PC. It stands on Navigator's core.c (addresses,
  * character references, Mac Roman).
  *
  * Written from the RSS 2.0 and 1.0 specifications, RFC 4287 (Atom), RFC 822

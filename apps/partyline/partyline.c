@@ -1367,9 +1367,9 @@ static void open_link(const char *url)
     u[ml_to_utf8(u, sizeof u - 1, url, (int)strlen(url))] = 0;
     if (!web_open("Party Line", u)) {
         to_clip(url, (int)strlen(url));
-        tell("The Web Browser couldn't be opened, so the address is copied.");
+        tell("Navigator couldn't be opened, so the address is copied.");
     } else
-        tell("Opening it in the Web Browser. (With Option held, a click only copies the address.)");
+        tell("Opening it in Navigator. (With Option held, a click only copies the address.)");
 }
 static void type_to(const char *cmd, const char *who)           /* "/whois", about the person chosen */
 {

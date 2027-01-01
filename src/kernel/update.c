@@ -759,6 +759,89 @@ int update_apply(enum update_what what, char *version, size_t cap, void (*progre
     return r;
 }
 
+/* A program the new version does without is put with what the update
+ * replaced, so that going back a version brings it back too (and going
+ * forward again leaves it alone: its old and new contents are the same).
+ * False if nothing is kept from before this version. */
+static void clear_twin(struct fat_vol *v, const char *a, const char *b)   /* `b`, which a power cut may have left naming `a`'s contents too */
+{
+    if (there(v, b)) {
+        if (there(v, a))
+            fat_exchange(v, a, b, true);
+        fat_unlink(v, b);
+    }
+}
+
+bool update_keep_gone(const char *path)
+{
+    static const char list[] = KEPT "/list.txt", next[] = KEPT "/list.new";
+    struct fat_vol *v = disk();
+    char from[16], to[16], name[16], line[400], a[65], p[80];
+    uint8_t sum[32];
+    uint32_t size, n;
+    if (!v || !there(v, path) || !may_replace(path) || !read_kept(v, KEPT, from, to) || strcmp(to, NINEFOLD_VERSION) || sum_file(v, path, sum, &size))
+        return false;
+    clear_twin(v, list, next);
+    char *t = get_file(v, list, &n, MAX_FILES * 360u), *out = t ? kmalloc(n + 500) : NULL;
+    size_t k = 0;
+    int gone = 0;
+    bool put = false, ok = false;
+    do {                                        /* a name for it that is not in use */
+        ksnprintf(name, sizeof name, "gone%d", gone);
+        ksnprintf(p, sizeof p, KEPT "/%s", name);
+    } while (there(v, p) && ++gone < 100);
+    for (const char *q = t; out && next_line(&q, line, sizeof line);) {
+        const char *w = line;
+        for (int i = 0; i < 4 && *w; w++) {
+            if (i == 3) {
+                size_t m = 0;
+                while (w[m] && w[m] != ' ' && m + 1 < sizeof name)
+                    from[m] = w[m], m++;
+                from[m] = 0;
+            }
+            while (*w && *w != ' ')
+                w++;
+            i++;
+            if (!*w)
+                break;
+        }
+        if (starts(line, "file ") && !strcmp(w, path)) {
+            if (starts(from, "gone")) {         /* begun before, and cut off: its name again */
+                ksnprintf(name, sizeof name, "%s", from);
+                ksnprintf(p, sizeof p, KEPT "/%s", name);
+                clear_twin(v, path, p);
+            }
+            continue;
+        }
+        k += (size_t)ksnprintf(out + k, sizeof line + 1, "%s\n", line);
+    }
+    /* before the other files: the kernel stays last */
+    if (out) {
+        put_sum(a, sum);
+        int m = ksnprintf(line, sizeof line, "file %s %s %s %s\n", a, a, name, path);
+        char *at = out;
+        out[k] = 0;
+        while (*at && !starts(at, "file ")) {
+            while (*at && *at++ != '\n')
+                ;
+        }
+        if (*at) {
+            memmove(at + m, at, k - (size_t)(at - out));
+            memcpy(at, line, (size_t)m);
+            k += (size_t)m;
+            put = true;
+        }
+    }
+    if (put && !there(v, p) && !put_file(v, next, out, (uint32_t)k) && !fat_exchange(v, list, next, false)) {
+        fat_unlink(v, next);
+        ok = !fat_rename(v, path, p);
+    }
+    kfree(t);
+    kfree(out);
+    kprintf("update: %s: %s\n", path, ok ? "kept with the version before" : "not kept");
+    return ok;
+}
+
 bool update_finish(char *version, size_t cap, int *r)
 {
     struct fat_vol *v = disk();

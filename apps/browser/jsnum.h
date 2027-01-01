@@ -1,5 +1,5 @@
 #pragma once
-/* Web Browser's JavaScript: numbers as text, and Math. See jsnum.c. */
+/* Navigator's JavaScript: numbers as text, and Math. See jsnum.c. */
 #include <stdbool.h>
 #include <stdint.h>
 int js_digits(double d, char *out, int *point);                 /* out[18] */

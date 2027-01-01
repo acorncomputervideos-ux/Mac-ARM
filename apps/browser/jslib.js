@@ -1,4 +1,4 @@
-// Web Browser's JavaScript: the part of the library written in itself.
+// Navigator's JavaScript: the part of the library written in itself.
 // tools/jsprelude.py squeezes it into jsprelude.h.
 (function () {
   "use strict";

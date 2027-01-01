@@ -916,7 +916,7 @@ static void press(int x, int y, int clicks, int mods)
         break;
     }
     case DO_BACK: go_view(back_to); break;
-    case DO_SITE: if (!web_open("Earshot", vs.site)) say("The Web Browser couldn't be opened."); break;
+    case DO_SITE: if (!web_open("Earshot", vs.site)) say("Navigator couldn't be opened."); break;
     case DO_TOGGLE: toggle(); break;
     case DO_LESS: skip(-15000); break;
     case DO_MORE: skip(30000); break;

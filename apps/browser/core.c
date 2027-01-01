@@ -1,5 +1,5 @@
 /*
- * Web Browser - the portable core (original code; see core.h).
+ * Ninefold Navigator - the portable core (original code; see core.h).
  */
 #include "core.h"
 

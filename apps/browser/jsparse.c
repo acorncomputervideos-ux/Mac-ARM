@@ -1,4 +1,4 @@
-/* Web Browser's JavaScript: source to instructions. See js.h.
+/* Navigator's JavaScript: source to instructions. See js.h.
  * The parser makes a tree (kept in memory of its own, freed at the end);
  * the compiler walks it once. A variable an inner function uses is only
  * known to be one afterwards, so its instructions are put right at the end

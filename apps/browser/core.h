@@ -1,6 +1,6 @@
 #pragma once
 /*
- * Web Browser - the portable core (original code): URLs, HTTP responses
+ * Ninefold Navigator - the portable core (original code): URLs, HTTP responses
  * and an HTML reader that lays a page out into runs of text, ready to
  * draw. It has no Toolbox calls, so the host test (tests/host/
  * test_browser.c) compiles it as it is; the application (browser.c)

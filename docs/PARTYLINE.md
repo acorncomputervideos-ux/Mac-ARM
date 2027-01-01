@@ -17,7 +17,7 @@ type `/join #room`.
 - **Tab** finishes a name; the up arrow brings back what you typed;
   Page Up and the wheel go back through the talk (500 lines of each room).
 - Click on a `#room` in the talk to go there; on a web address to open it in the
-  Web Browser (with Option held, only to copy it); on a name to choose that
+  Ninefold Navigator (with Option held, only to copy it); on a name to choose that
   person, and twice for a private talk.
 - **For You** (Command-Y): the last hundred things said to you, wherever it was.
   Double-click one to go there.

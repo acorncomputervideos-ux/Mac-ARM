@@ -42,6 +42,9 @@ int update_compare(const char *a, const char *b);
  * done. 0, or an error: then everything is as it was. */
 enum update_what { UPDATE_INSTALL, UPDATE_SWITCH /* to the previous version, or back from it */ };
 int update_apply(enum update_what what, char *version, size_t cap, void (*progress)(int done, int total));
+/* A program ("Applications/...") this version does without: kept with the
+ * version before, so that going back brings it back. False: it wasn't. */
+bool update_keep_gone(const char *path);
 /* At start-up: finish what was cut off. True if there was something, and
  * the computer should start again (*r: how it went). */
 bool update_finish(char *version, size_t cap, int *r);

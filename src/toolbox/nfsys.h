@@ -118,7 +118,8 @@ void NFTell(const char *title, const char *words);
 bool NFRandomBytes(void *to, int32_t n);
 /* A note from one program to another that it is about to open (2.0; docs/FENCE.md):
  * up to 512 bytes, kept in memory and not on the card, given once, to the program of that name only,
- * and for two minutes. NFTakeLeft: how long it was, or 0. */
+ * and for two minutes. NFTakeLeft: how long it was, or 0;
+ * with no place to put it, it stays and only its length is told. */
 bool NFLeaveFor(const char *program, const void *note, int32_t n);
 int32_t NFTakeLeft(void *to, int32_t cap);
 /* This program opens by itself when the computer starts (2.0). It should

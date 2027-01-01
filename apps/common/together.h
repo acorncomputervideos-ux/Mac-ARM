@@ -76,6 +76,7 @@ static void tw_begin_with(const struct tw_note *n)
     if (tw.sock < 0)
         tw.why = "The network is not there";
 }
+static bool tw_asked(void) { return (tw.state == TW_ALONE || tw.state == TW_OVER) && NFTakeLeft(NULL, 0) > 0; }      /* while it is open: is there a note? */
 static bool tw_begin(void)
 {
     struct tw_note n;

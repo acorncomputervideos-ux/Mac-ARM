@@ -31,6 +31,7 @@ enum { BITS = 90, GHOST = 1500 };
 struct bit { int x, y, vx, vy, left, kind; };           /* dust, stars and drops */
 struct eye { int x, y; };                               /* a camera, in 256ths */
 struct trace { int16_t x, y; uint8_t a, up; };
+static int together = -1;                               /* with the house next door: which side is mine (apps/common/sidebyside.h) */
 static struct {
     int screen, age, mode, pick, where, was, was2, players, over, choose[2], shown_lap[2], say_age[2];
     bool paused, ready[2], record_lap, record_race, demo;
@@ -302,6 +303,12 @@ static void to_title(void)
     demo_begin();
     play_music(MU_TITLE);
 }
+static void two_houses(void)                            /* who is who, for two and no others */
+{
+    to_title();
+    G2.mode = M_TWO, G2.players = 2, G2.ready[0] = G2.ready[1] = false;
+    go(S_WHO);
+}
 static void to_card(int where)
 {
     quiet();
@@ -386,6 +393,10 @@ static void game_escape(void)
     play_sound(SO_BACK);
     if (G2.screen == S_TITLE)
         return;
+    if (together >= 0 && (G2.screen != S_RACE || G2.paused)) {     /* there is no title with two houses */
+        two_houses();
+        return;
+    }
     if (G2.screen == S_RACE && !G2.paused) {
         G2.paused = true, quiet();
         return;
@@ -439,7 +450,8 @@ static void race_tick(const int *in)
         G2.say_age[p]++;
         look_at(&G2.eye[p], c, false);
         int v = root((uint32_t)(c->vx * c->vx + c->vy * c->vy)), gear = v / 230;
-        engine(p, c->lost || c->done ? 0 : 60 + v / 11 + (v - gear * 230) / 5 + (c->z ? 40 : 0) + c->who % 3 * 6, c->lost ? 0 : G2.players > 1 ? 34 : 44);
+        if (together < 0 || p == together)
+            engine(together < 0 ? p : 0, c->lost || c->done ? 0 : 60 + v / 11 + (v - gear * 230) / 5 + (c->z ? 40 : 0) + c->who % 3 * 6, c->lost ? 0 : G2.players > 1 ? 34 : 44);
     }
     if (G2.mode == M_CLOCK && r->time > 0) {            /* remember the lap, in case it is a good one */
         const struct car *c = &r->car[0];
@@ -591,7 +603,7 @@ static void hud(int p, int x0, int w)
         if (c->thing)
             blit(P_THING + c->thing, x0 + 9, SH - 27, false, 0, 0);
     }
-    if (G2.players == 1) {                              /* a little map */
+    if (G2.players == 1 || together >= 0) {             /* a little map */
         int mx = SW - 96, my = SH - 72;
         for (int i = 0; i < G2.t.n; i += 2)
             box(mx + G2.t.way[i].x / 16, my + G2.t.way[i].y / 16, 3, 3, 0x141226, 150);
@@ -599,7 +611,7 @@ static void hud(int p, int x0, int w)
             box(mx + G2.t.way[i].x / 16 + 1, my + G2.t.way[i].y / 16 + 1, 1, 1, 0xe8ecff, 200);
         for (int i = r->cars - 1; i >= 0; i--) {
             int x = mx + (r->car[i].x >> 12), y = my + (r->car[i].y >> 12);
-            box(x - (i ? 0 : 1), y - (i ? 0 : 1), i ? 3 : 5, i ? 3 : 5, i ? paint_of[r->car[i].who] : G2.age & 8 ? 0xffffff : paint_of[r->car[i].who], 256);
+            box(x - (i == p), y - (i == p), i != p ? 3 : 5, i != p ? 3 : 5, i != p ? paint_of[r->car[i].who] : G2.age & 8 ? 0xffffff : paint_of[r->car[i].who], 256);
         }
     }
     if (r->time < 0) {
@@ -679,7 +691,7 @@ static void game_draw(void)
         write_mid(SW / 2 - 90, 184, "Up, Down:", PALE);
         for (int i = 0; i < 3; i++)
             write_mid(SW / 2 - 20 + 60 * i, 184, speed_of[i], i == prefs.skill ? YELLOW : 0x7878a8);
-        write_mid(SW / 2, 214, G2.players > 1 ? "WASD and Q, or arrows and Return. When you're ready..." : "Space when you're ready", G2.age / 30 & 1 ? WHITE_ : PALE);
+        write_mid(SW / 2, 214, together >= 0 ? "Left, Right, then Space when you're ready" : G2.players > 1 ? "WASD and Q, or arrows and Return. When you're ready..." : "Space when you're ready", G2.age / 30 & 1 ? WHITE_ : PALE);
         break;
     case S_WHERE:
         backdrop(0x2c7888, 0x246474);
@@ -723,7 +735,10 @@ static void game_draw(void)
         break;
     }
     case S_RACE:
-        if (G2.players > 1) {
+        if (together >= 0) {                            /* a whole screen each */
+            road_draw(&G2.eye[together], 0, SW), hud(together, 0, SW);
+            clip(0, 0, SW, SH);
+        } else if (G2.players > 1) {
             road_draw(&G2.eye[0], 0, 190), road_draw(&G2.eye[1], 194, 190);
             hud(0, 0, 190), hud(1, 194, 190);
             clip(0, 0, SW, SH);

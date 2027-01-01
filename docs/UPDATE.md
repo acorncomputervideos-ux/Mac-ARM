@@ -30,6 +30,8 @@ same update for the rest.
 If a new version should not start at all: put the card in another computer and
 copy `ninefold/Previous System/kernel8.img` over the one at the top level.
 
+If a new version won't start, [Rescue](RESCUE.md) goes back to the one before.
+
 ## How it works
 
 `tools/mkupdate.py` (`make update`) packs the kernel, the System file, the

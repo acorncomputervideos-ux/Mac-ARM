@@ -50,6 +50,7 @@ static const char *const ending[PEOPLE] = {
     "Edwin rules the Kingdom of Fife. He has done nothing about it since, apart from a fish supper in Anstruther and a long sleep on the harbour wall.",
 };
 
+static int together = -1;                               /* with the house next door: which side is mine (apps/common/sidebyside.h) */
 static uint32_t dice = 77;                              /* its own: the fight must not notice */
 static int toss(int n) { dice = dice * 1103515245u + 12345u; return (int)((dice >> 12) % (uint32_t)n); }
 static bool quiet(void) { return ui.screen != U_PLAY; }
@@ -229,7 +230,7 @@ static const char *setting(int r)
     static const char *const rounds[3] = { "One round", "Best of three", "Best of five" };
     return r == V_GAME ? game_name[prefs.game] : r == V_LEVEL ? level_name[prefs.level] : r == V_ROUNDS ? rounds[prefs.rounds] : prefs.game == G_TOUR && prefs.stage ? "On with the tour" : "Choose your fighter";
 }
-static bool row_on(int r) { return r != V_LEVEL || prefs.game != G_TWO; }
+static bool row_on(int r) { return (r != V_LEVEL || prefs.game != G_TWO) && (r != V_GAME || together < 0); }
 static void menu_draw(void)
 {
     static const char *const label[ROWS] = { "", "They are", "", "" };
@@ -287,8 +288,8 @@ static void choose_draw(void)
         }
         write_mid(SW / 2, 193, people[w].na, 0xfff080), write_mid(SW / 2, 206, people[w].nb, 0xfff080), write_mid(SW / 2, 219, people[w].nbig, 0xf88030);
     } else {
-        write_mid(SW / 2, 186, "Left: W A S D, then F      Right: the arrows, then Space", 0xc8c0e8);
-        write_mid(SW / 2, 204, ui.sure[0] && !ui.sure[1] ? "Waiting for the right" : ui.sure[1] && !ui.sure[0] ? "Waiting for the left" : "Or a controller each", 0xfff080);
+        write_mid(SW / 2, 186, together >= 0 ? "The arrows, then Space" : "Left: W A S D, then F      Right: the arrows, then Space", 0xc8c0e8);
+        write_mid(SW / 2, 204, ui.sure[0] && !ui.sure[1] ? "Waiting for the right" : ui.sure[1] && !ui.sure[0] ? "Waiting for the left" : together >= 0 ? "Or your controller" : "Or a controller each", 0xfff080);
     }
 }
 static void versus_draw(void)
@@ -409,7 +410,7 @@ static void escape(void)
 {
     if (ui.screen == U_PLAY && !ui.paused) ui.paused = 1;
     else if (ui.screen == U_CHOOSE && ui.picking) ui.picking = 0, ui.sure[0] = 0;
-    else if (ui.screen == U_MENU) go_to(U_TITLE);
+    else if (ui.screen == U_MENU && together < 0) go_to(U_TITLE);
     else if (ui.screen != U_TITLE) to_menu();
 }
 static void change_row(int by)

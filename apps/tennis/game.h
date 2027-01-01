@@ -24,6 +24,7 @@ static const char *const level_name[LEVELS + 1] = { "", "Gentle", "Keen", "Serio
 static const uint8_t first_to[3] = { 2, 3, 6 };
 static const uint32_t who_col[PEOPLE] = { 0xffa0c0, 0x90d0ff, 0xff8070, 0xd0a8f8, 0xffe050, 0xf0c090, 0x70e8d0, 0xf0f060 };
 
+static int together = -1;                               /* with the house next door: which side is mine (apps/common/sidebyside.h) */
 static uint32_t dice = 77;                              /* its own: the game must not notice */
 static int toss(int n) { dice = dice * 1103515245u + 12345u; return (int)((dice >> 12) % (uint32_t)n); }
 static void tn_sound(int id)
@@ -248,6 +249,7 @@ static void dim(int much)
 }
 static bool row_on(int r)
 {
+    if (together >= 0 && r == R_GAME) return false;
     if (prefs.game == G_CUP) return r == R_GAME || r == R_A || r >= R_GAMES;
     return r != R_LEVEL || prefs.game != G_TWO;
 }
@@ -471,7 +473,7 @@ static void change_row(int by)
 static void escape(void)
 {
     if (ui.screen == U_PLAY && tn.phase != P_OVER && !ui.paused) ui.paused = 1;
-    else if (ui.screen == U_MENU) ui.screen = U_TITLE;
+    else if (ui.screen == U_MENU && together < 0) ui.screen = U_TITLE;
     else if (ui.screen != U_TITLE) to_menu();
 }
 static void go_on(void)                                 /* Space, or a click, where there is only one way */

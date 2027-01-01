@@ -5,6 +5,7 @@
  */
 #define THIS_GAME TG_CHESS
 #include "apps/common/app.h"
+#include "apps/common/together.h"
 #include "apps/chess/engine.h"
 #include "apps/chess/book.h"
 #include "apps/chess/pieces.h"
@@ -35,6 +36,12 @@ static uint32_t go_at;                  /* when the computer starts */
 static bool thinking;
 static int sheet_top = -1;              /* the score sheet's first line, or -1: the end */
 
+/* With the house next door (2.0; docs/FENCE.md): the "computer" is a neighbour,
+ * and a hand in together.h is a move: from, to << 7, queen less the new piece << 14. */
+static struct app me;
+enum { NEW_GAME = 1 | 1 << 7 };         /* (no move goes where it came from) */
+static uint16_t my_hand;
+static int rounds;                      /* the colours change over each game */
 static bool computers(int side) { return prefs.players == ITSELF || (prefs.players == YOU_WHITE && side) || (prefs.players == YOU_BLACK && !side); }
 static bool at_end(void) { return p.n == ngame; }
 
@@ -98,7 +105,9 @@ static void draw_player(int side, int y)
     char t[60];
     bool pc = computers(side);
     int n = side >> 3;
-    if (pc)
+    if (pc && tw_on())
+        ksnprintf(t, sizeof t, "%s", tw.them);
+    else if (pc)
         ksnprintf(t, sizeof t, "Computer (%s)", level_name[prefs.level]);
     else
         ksnprintf(t, sizeof t, "%s", prefs.players == TWO ? side ? "Black" : "White" : "You");
@@ -177,7 +186,9 @@ static void draw_sheet(void)            /* the score sheet: paper on the table *
     const char *s;
     static const char *const how[] = { "", "Checkmate", "Stalemate: a draw", "Drawn: three times the same", "Drawn: fifty quiet moves", "Drawn: too few men" };
     char u[60];
-    if (!at_end())
+    if (tw_on() && tw_words())
+        s = tw_words();
+    else if (!at_end())
         s = "Looking back. End: go on";
     else if (ended == CHECKMATE) {
         ksnprintf(u, sizeof u, "Checkmate: %s wins", p.side ? "White" : "Black");
@@ -189,7 +200,7 @@ static void draw_sheet(void)            /* the score sheet: paper on the table *
     else if (in_check(&p))
         s = "Check!";
     else
-        s = computers(p.side) ? "" : prefs.players == TWO ? p.side ? "Black to move" : "White to move" : "Your move";
+        s = computers(p.side) ? tw_on() ? "Their move" : "" : prefs.players == TWO ? p.side ? "Black to move" : "White to move" : "Your move";
     cv_font(kFontSans, 12, bold);
     cv_rect(PX + 1, SHEET_Y + SHEET_H - 27, PW - 2, 26, 0xf4ebd2);
     cv_centre(PX + PW / 2, y, s, ended && at_end() ? 0xb03020 : 0x5a3a20);
@@ -273,15 +284,18 @@ static void look(void)                  /* the board has changed */
     hint = 0;
     ncan = legal(&p, can);
     app_dirty = true;
-    app_button(BT_BACK)->off = !ngame || prefs.players == ITSELF;
+    app_button(BT_BACK)->off = !ngame || tw_on() || prefs.players == ITSELF;
     if (at_end())
         ended = outcome(&p);
-    app_button(BT_HINT)->off = ended != GOING || !at_end() || computers(p.side);
-    go_at = at_end() && ended == GOING && computers(p.side) ? TickCount() + 12 : 0;
+    app_button(BT_HINT)->off = ended != GOING || !at_end() || tw_on() || computers(p.side);
+    app_button(BT_NEW)->off = tw_on() && tw.state != TW_OVER && (ended == GOING || !at_end());
+    go_at = !tw_on() && at_end() && ended == GOING && computers(p.side) ? TickCount() + 12 : 0;
 }
 
 static void save(void)
 {
+    if (tw_on())
+        return;
     prefs.ngame = MIN(ngame, 600);
     memcpy(prefs.game, game, sizeof(move_t) * (size_t)prefs.ngame);
     app_save("Chess Preferences", &prefs, sizeof prefs);
@@ -313,7 +327,7 @@ static void play(move_t m, bool slide)
         app_sound(prefs.players != TWO && prefs.players != ITSELF && computers(p.side ^ BLACK) ? S_LOST : S_WON);
     else
         app_sound(in_check(&p) ? S_CHECK : taken || m & MV_EP ? S_TAKE : S_KNOCK);
-    if (ended == CHECKMATE && prefs.players != TWO && prefs.players != ITSELF && !computers(p.side ^ BLACK))
+    if (!tw_on() && ended == CHECKMATE && prefs.players != TWO && prefs.players != ITSELF && !computers(p.side ^ BLACK))
         trophy_won(0), trophy_if(prefs.level >= 3, 1), trophy_if(prefs.level >= 4, 2), trophy_if(prefs.level >= 5, 3), trophy_if(ngame <= 40, 4);
     if (ended)
         save();
@@ -341,7 +355,7 @@ static void new_game(void)
 
 static void take_back(void)
 {
-    if (!ngame)
+    if (!ngame || tw_on())
         return;
     show_move(ngame);
     int n = ngame - 1;
@@ -355,6 +369,8 @@ static void take_back(void)
         go_at = TickCount() + 40;
     app_sound(S_KNOCK);
 }
+
+static void look_again(void) { if (!held && promo_from < 0) look(); }
 
 /* ---- the computer's turn ---- */
 static uint32_t until, breathed;
@@ -396,8 +412,54 @@ static move_t choose(int level)
     return m;
 }
 
+static void next_door(void)             /* their moves, and a new game for both */
+{
+    uint16_t a, b;
+    static uint32_t last, said;
+    uint32_t now = TickCount(), what = (uint32_t)tw.state << 8 | (tw_words() != NULL);
+    int n = (int)MIN(now - last, 4u);
+    last = now;
+    tw_idle();
+    if (what != said)
+        said = what, app_dirty = true, look_again();
+    while (n-- > 0 && tw_step(my_hand, &a, &b, 0)) {
+        uint16_t theirs = tw.side ? a : b;
+        my_hand = 0;
+        if (a == NEW_GAME || b == NEW_GAME) {
+            if (ended) {
+                rounds++;
+                prefs.players = (tw.side ^ rounds) & 1 ? YOU_BLACK : YOU_WHITE;
+                new_game();
+            }
+            continue;
+        }
+        if (!theirs)
+            continue;
+        if (!at_end())
+            show_move(ngame);
+        int i = 0;
+        while (i < ncan && (FROM(can[i]) != (theirs & 127) || TO(can[i]) != (theirs >> 7 & 127) || (PROMO(can[i]) ? PROMO(can[i]) != QUEEN - (theirs >> 14) : theirs >> 14)))
+            i++;
+        if (i == ncan || !computers(p.side) || ended) {
+            tw_stop("The two games no longer agree");
+            return;
+        }
+        play(can[i], true);
+        n = 0;
+    }
+}
+static void two_begin(void);
 static void tick(void)
 {
+    if (tw_asked()) {                   /* it was open already when somebody asked */
+        save();
+        if (tw_begin())
+            two_begin();
+    }
+    if (tw_on()) {
+        next_door();
+        return;
+    }
     if (!go_at || TickCount() < go_at || held)
         return;
     go_at = 0;
@@ -412,7 +474,7 @@ static void tick(void)
 
 static void show_hint(void)
 {
-    if (ended != GOING || !at_end() || computers(p.side))
+    if (tw_on() || ended != GOING || !at_end() || computers(p.side))
         return;
     thinking = app_dirty = true;
     app_present();
@@ -423,6 +485,7 @@ static void show_hint(void)
 }
 
 /* ---- the mouse ---- */
+static void mine_is(move_t m) { my_hand = (uint16_t)(FROM(m) | TO(m) << 7 | (PROMO(m) ? (QUEEN - PROMO(m)) << 14 : 0)); }
 static bool try_move(int from, int to, bool slide)
 {
     for (int i = 0; i < ncan; i++)
@@ -434,6 +497,7 @@ static bool try_move(int from, int to, bool slide)
                 held = false;
                 app_dirty = true;
             } else {
+                mine_is(can[i]);
                 play(can[i], slide);
             }
             return true;
@@ -451,6 +515,7 @@ static void press(int x, int y, int clicks, int mods)
         app_dirty = true;
         for (int i = 0; i < ncan && k < 4; i++)
             if (FROM(can[i]) == from && TO(can[i]) == promo_to && PROMO(can[i]) == QUEEN - k) {
+                mine_is(can[i]);
                 play(can[i], true);
                 return;
             }
@@ -465,7 +530,7 @@ static void press(int x, int y, int clicks, int mods)
         return;
     }
     int q = sq_at(x, y);
-    if (q < 0 || !at_end() || ended || computers(p.side))
+    if (q < 0 || !at_end() || ended || (tw_on() && tw.state != TW_PLAYING) || computers(p.side))
         return;
     if (picked >= 0 && q != picked && try_move(picked, q, true))
         return;
@@ -664,7 +729,10 @@ static void menus(void)
     ABLE(g, I_BACK, p.n);
     ABLE(g, I_ON, p.n < ngame);
     ABLE(g, I_LAST, p.n < ngame);
-    ABLE(e, 1, ngame && prefs.players != ITSELF);
+    ABLE(g, I_OPEN, !tw_on());
+    for (int i = 1; i < 7; i++) ABLE(l, (int16_t)i, !tw_on());
+    for (int i = 1; i < 5; i++) ABLE(pl, (int16_t)i, !tw_on());
+    ABLE(e, 1, ngame && !tw_on() && prefs.players != ITSELF);
     CheckItem(g, I_SOUND, !prefs.mute);
     for (int i = 0; i < 6; i++)
         CheckItem(l, (int16_t)(i + 1), i == prefs.level);
@@ -679,8 +747,62 @@ static void turn_board(void)
     app_dirty = true;
 }
 
+static void two_begin(void)
+{
+    prefs.level = 1, prefs.players = tw.side ? YOU_BLACK : YOU_WHITE, rounds = 0, my_hand = 0;
+    me.period = 1, me.background = true;
+    new_game();
+}
+static void load_own(void)              /* the choices, and the game from last time */
+{
+    if (app_load("Chess Preferences", &prefs, sizeof prefs) != sizeof prefs || (unsigned)prefs.level > 5 || (unsigned)prefs.players > ITSELF ||
+        (unsigned)prefs.ngame > 600) {
+        memset(&prefs, 0, sizeof prefs);
+        prefs.level = 1;
+    }
+    app_mute = prefs.mute;
+    prefs.turned = prefs.turned != 0;
+    wood = NULL;
+    pos_set(&p, START_FEN);
+    for (int i = 0; i < prefs.ngame; i++) {     /* the game from last time, each move checked */
+        move_t m[MAX_MOVES];
+        int n = legal(&p, m), k = 0;
+        while (k < n && m[k] != prefs.game[i])
+            k++;
+        if (k == n)
+            break;
+        san(&p, m[k], sans[p.n]);
+        game[p.n] = m[k];
+        make(&p, m[k]);
+    }
+    ngame = p.n;
+    if (ngame && outcome(&p))
+        new_game();
+    look();
+}
+
+static void alone(void)                 /* the neighbour has gone home: back to the game from before */
+{
+    tw_leave();
+    tw.state = TW_ALONE;
+    me.period = 4, me.background = false;
+    load_own();
+}
+static void new_one(void)
+{
+    if (!tw_on())
+        new_game();
+    else if (tw.state == TW_OVER)
+        alone();
+    else if (ended && at_end())
+        my_hand = NEW_GAME;
+    else
+        SysBeep(10);
+}
 static void command(int menu, int item)
 {
+    if (tw_on() && (menu == M_EDIT || menu == M_LEVEL || menu == M_PLAYERS || (menu == M_GAME && item == I_OPEN)))
+        return;
     if (menu == M_EDIT && item == 1)
         take_back();
     else if (menu == M_LEVEL)
@@ -696,7 +818,7 @@ static void command(int menu, int item)
         }
     } else if (menu == M_GAME)
         switch (item) {
-        case I_NEW: new_game(); break;
+        case I_NEW: new_one(); break;
         case I_OPEN: {
             StandardFileReply r;
             StandardGetFile(NULL, -1, NULL, &r);
@@ -723,7 +845,7 @@ static void button(int id)
     case BT_BACK: take_back(); break;
     case BT_HINT: show_hint(); break;
     case BT_TURN: turn_board(); break;
-    case BT_NEW: new_game(); break;
+    case BT_NEW: new_one(); break;
     }
 }
 
@@ -744,6 +866,7 @@ static void key(int ch, int vk, int mods)
 
 static bool closing(void)
 {
+    tw_leave();
     save();
     return true;
 }
@@ -751,13 +874,6 @@ static bool closing(void)
 static void start(void)
 {
     chess_init();
-    if (app_load("Chess Preferences", &prefs, sizeof prefs) != sizeof prefs || (unsigned)prefs.level > 5 || (unsigned)prefs.players > ITSELF ||
-        (unsigned)prefs.ngame > 600) {
-        memset(&prefs, 0, sizeof prefs);
-        prefs.level = 1;
-    }
-    app_mute = prefs.mute;
-    prefs.turned = prefs.turned != 0;
     for (int b = 0; b < 2; b++)
         for (int k = 1; k < 7; k++) {
             paint_man(man_big[b][k], MAN, k, b);
@@ -768,27 +884,16 @@ static void start(void)
     app_add_button(BT_HINT, B_PUSH, PX + 108, y, 100, 24, "Hint");
     app_add_button(BT_TURN, B_PUSH, PX, y + 30, 100, 24, "Turn Board");
     app_add_button(BT_NEW, B_PUSH, PX + 108, y + 30, 100, 24, "New Game");
-    pos_set(&p, START_FEN);
-    for (int i = 0; i < prefs.ngame; i++) {     /* the game from last time, each move checked */
-        move_t m[MAX_MOVES];
-        int n = legal(&p, m), k = 0;
-        while (k < n && m[k] != prefs.game[i])
-            k++;
-        if (k == n)
-            break;
-        san(&p, m[k], sans[p.n]);
-        game[p.n] = m[k];
-        make(&p, m[k]);
+    if (!tw_begin()) {
+        load_own();
+        return;
     }
-    ngame = p.n;
-    if (ngame && outcome(&p))
-        new_game();
-    look();
+    two_begin();
 }
 
+static struct app me = { "Chess", FOUR_CC('N', 'f', 'C', 'h'), W, H, 4, false, start, tick, draw, press, drag, release, key, menus, command,
+                       open_game, closing, button };
 int main(void)
 {
-    static struct app a = { "Chess", FOUR_CC('N', 'f', 'C', 'h'), W, H, 4, false, start, tick, draw, press, drag, release, key, menus, command,
-                            open_game, closing, button };
-    return app_run(&a);
+    return app_run(&me);
 }

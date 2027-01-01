@@ -59,7 +59,9 @@ static void prizes(void)               /* the trophies, by what has been done so
     trophy_if(prefs.crowns > 0, 1), trophy_if(prefs.crowns >= 3, 3);
     trophy_if(ui.screen == U_AFTER && (prefs.game == G_TOUR || prefs.game == G_ONE) && fg.champion == 0, 0);
 }
-static void keep(void) { prizes(), app_save("Square Go", &prefs, sizeof prefs); }
+static void keep(void) { if (together >= 0) return; prizes(), app_save("Square Go", &prefs, sizeof prefs); }
+
+#include "apps/common/sidebyside.h"
 
 /* ---- the small screen, on the large one ---- */
 static void show_on(uint32_t *to, int w, int h)
@@ -80,13 +82,18 @@ static void show_on(uint32_t *to, int w, int h)
         was = sy;
     }
 }
+static void paint(void)
+{
+    game_draw();
+    ss_draw(together ? "You are on the right" : "You are on the left");
+}
 static void draw(void)
 {
     if (!ready) {
         cv_rect(0, 0, W, H, 0x100820);
         return;
     }
-    game_draw();
+    paint();
     show_on(cv_px, W, H);
 }
 static void set_full(bool on)
@@ -108,7 +115,11 @@ static void set_full(bool on)
 
 /* ---- the keys ---- */
 static bool down(const KeyMap k, int code) { return ((const uint8_t *)k)[code >> 3] >> (code & 7) & 1; }
+static uint32_t the_same(void) { return tw_sum(dice ^ ui.t * 31u ^ (uint32_t)ui.screen << 24 ^ (uint32_t)ui.row << 16, &fg, (int)sizeof fg); }
+static void both_wait(void) { if (ui.screen == U_PLAY) ui.paused = !ui.paused; }
+static void both_back(void) { if (ui.paused) to_menu(); else escape(); }
 static int tapped0, tapped1;                      /* pressed and let go again between two looks */
+static void two_begin(void);
 static void tick(void)
 {
     static uint32_t last;
@@ -117,19 +128,29 @@ static void tick(void)
     last = now;
     if (!ready)
         return;
+    if (tw_asked()) {       /* it was open already when somebody asked */
+        keep();
+        if (ss_begin())
+            two_begin();
+    }
     band_tick();
-    if (FrontWindow() != (full ? app_fullwin : app_win)) {
+    if (together < 0 && FrontWindow() != (full ? app_fullwin : app_win)) {
         if (ui.screen == U_PLAY && !ui.paused)
             ui.paused = 1, app_dirty = true;
         return;
     }
     KeyMap k;
     GetKeys(k);
-    if (!down(k, 0x37)) {
+    if (!down(k, 0x37) && FrontWindow() == (full ? app_fullwin : app_win)) {
         in0 = down(k, 0x00) * IN_L | down(k, 0x02) * IN_R | down(k, 0x0d) * IN_U | down(k, 0x01) * IN_D;       /* the left: W A S D; F, G, H and J */
         in0 |= down(k, 0x03) * IN_LIGHT | down(k, 0x05) * IN_HEAVY | down(k, 0x04) * IN_SPECIAL | down(k, 0x26) * IN_HUFF;
         in1 = down(k, 0x7b) * IN_L | down(k, 0x7c) * IN_R | down(k, 0x7e) * IN_U | down(k, 0x7d) * IN_D;       /* the right: the arrows; M (or Space, or Return), comma, full stop and / */
         in1 |= (down(k, 0x2e) || down(k, 0x31) || down(k, 0x24)) * IN_LIGHT | down(k, 0x2b) * IN_HEAVY | down(k, 0x2f) * IN_SPECIAL | down(k, 0x2c) * IN_HUFF;
+    }
+    if (together >= 0) {
+        if (ss_steps(n, in0 | in1 | tapped0 | tapped1, the_same, both_wait, both_back))
+            tapped0 = tapped1 = 0;
+        n = 0;
     }
     for (int i = 0; i < n; i++) {
         game_step(in0 | tapped0, in1 | tapped1);
@@ -139,12 +160,25 @@ static void tick(void)
     }
     if (full) {
         cv_use(&app_full);
-        game_draw();
+        paint();
         show_on(cv_px, app_full.w, app_full.h);
         app_show_full();
     } else {
         app_dirty = true;
     }
+}
+static void two_begin(void)             /* both begin with the very same */
+{
+    bool quiet = prefs.no_music;
+    memset(&prefs, 0, sizeof prefs);
+    game_first();
+    prefs.game = G_TWO, prefs.no_music = quiet, dice = tw.seed;
+    to_title(), to_menu();
+}
+static void alone(void)                 /* its own choices, from the card */
+{
+    if (app_load("Square Go", &prefs, sizeof prefs) != (int32_t)sizeof prefs)
+        prefs.magic = 0;
 }
 static void key(int ch, int vk, int mods)
 {
@@ -156,6 +190,17 @@ static void key(int ch, int vk, int mods)
     if (ch >= 'A' && ch <= 'Z')
         ch += 32;
     bool gone = !down(k, vk);
+    int mine = ss_key(ch, ui.screen <= U_MENU);
+    if (mine == 2)
+        alone(), to_menu();
+    if (mine) {
+        app_dirty = true;
+        return;
+    }
+    if (together >= 0 && ch == 'p') {
+        ss_more |= SS_PAUSE;
+        return;
+    }
     if (ch == 27) {
         if (ui.paused)
             to_menu();
@@ -169,14 +214,16 @@ static void key(int ch, int vk, int mods)
         tapped0 |= ch == 'f' ? IN_LIGHT : ch == 'g' ? IN_HEAVY : ch == 'h' ? IN_SPECIAL : ch == 'j' ? IN_HUFF : ch == 'a' ? IN_L : ch == 'd' ? IN_R : ch == 'w' ? IN_U : ch == 's' ? IN_D : 0;
         tapped1 |= ch == 'm' || ch == ' ' || ch == 13 ? IN_LIGHT : ch == ',' ? IN_HEAVY : ch == '.' ? IN_SPECIAL : ch == '/' ? IN_HUFF : ch == 28 ? IN_L : ch == 29 ? IN_R : ch == 30 ? IN_U : ch == 31 ? IN_D : 0;
     }
-    if (ui.paused && ch == ' ')
+    if (ui.paused && ch == ' ' && together >= 0)
+        ss_more |= SS_PAUSE;
+    else if (ui.paused && ch == ' ')
         ui.paused = 0, tapped1 = 0, ui.held |= IN_LIGHT << 8;
     app_dirty = true;
 }
 static void press(int x, int y, int clicks, int mods)
 {
     (void)clicks, (void)mods;
-    if (ready)
+    if (ready && together < 0)
         game_click(x / Z, y / Z), app_dirty = true;
 }
 static void menus(void)
@@ -197,6 +244,10 @@ static void tell(const char *s)
 }
 static void command(int menu, int item)
 {
+    if (together >= 0 && menu == M_GAME && (item == I_TITLE || item == I_WHO || item == I_PAUSE)) {
+        ss_more |= item == I_PAUSE ? SS_PAUSE : SS_ESCAPE;
+        return;
+    }
     if (menu == M_GAME && ready) {
         switch (item) {
         case I_TITLE: to_title(); break;
@@ -242,7 +293,7 @@ static bool event(const EventRecord *e)         /* full screen has a window of i
         SetPort(app_fullwin);
         GlobalToLocal(&p);
         int x = p.h - (w - fw) / 2, y = p.v - (h - fh) / 2;
-        if (ready && x >= 0 && y >= 0 && x < fw && y < fh)
+        if (ready && together < 0 && x >= 0 && y >= 0 && x < fw && y < fh)
             game_click(x * SW / fw, y * SH / fh);
         return true;
     }
@@ -251,6 +302,8 @@ static bool event(const EventRecord *e)         /* full screen has a window of i
 static bool closing(void)
 {
     set_full(false);
+    if (together >= 0)
+        tw_leave();
     keep();
     if (player)
         SndDisposeChannel(player, true);
@@ -268,15 +321,18 @@ static uint8_t *resource(OSType type, uint32_t *n)
 }
 static void start(void)
 {
-    if (app_load("Square Go", &prefs, sizeof prefs) != (int32_t)sizeof prefs)
-        prefs.magic = 0;
+    alone();
     uint32_t n = 0;
     const uint8_t *a = resource(FOUR_CC('N', 'f', 'N', 'a'), &n);
     dice = NFClockNow() * 2654435761u ^ TickCount();
     ready = a && art_open(a, n);
-    if (ready)
-        game_first();
     app_mute = prefs.no_sound;
+    if (!ready)
+        return;
+    if (ss_begin())
+        two_begin();
+    else
+        game_first();
 }
 
 int main(void)

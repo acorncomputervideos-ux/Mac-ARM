@@ -121,7 +121,9 @@ static void prizes(void)               /* the trophies, by what has been done so
         gold += prefs.cup[i] == 1;
     trophy_if(gold > 0, 1), trophy_if(raced == TRACKS, 2), trophy_if(gold == 3, 3);
 }
-static void keep(void) { prizes(), app_save("Skirting Board Grand Prix", &prefs, sizeof prefs); }
+static void keep(void) { if (together >= 0) return; prizes(), app_save("Skirting Board Grand Prix", &prefs, sizeof prefs); }
+
+#include "apps/common/sidebyside.h"
 
 /* ---- the small screen, on the large one ---- */
 static void show_on(uint32_t *to, int w, int h)
@@ -142,13 +144,18 @@ static void show_on(uint32_t *to, int w, int h)
         was = sy;
     }
 }
+static void paint(void)
+{
+    game_draw();
+    ss_draw(together ? "You are on the right" : "You are on the left");
+}
 static void draw(void)
 {
     if (!ready) {
         cv_rect(0, 0, W, H, 0x140f30);
         return;
     }
-    game_draw();
+    paint();
     show_on(cv_px, W, H);
 }
 static void set_full(bool on)
@@ -170,7 +177,10 @@ static void set_full(bool on)
 
 /* ---- the keys ---- */
 static bool down(const KeyMap k, int code) { return ((const uint8_t *)k)[code >> 3] >> (code & 7) & 1; }
+static uint32_t the_same(void) { return tw_sum(G2.seed ^ G2.r.seed * 31u ^ (uint32_t)G2.age << 8 ^ (uint32_t)G2.screen, G2.r.car, (int)sizeof G2.r.car); }
+static void both_wait(void) { if (G2.screen == S_RACE) G2.paused = !G2.paused, quiet(); }
 static int tapped;                      /* pressed and let go again between two looks */
+static void two_begin(void);
 static void tick(void)
 {
     static uint32_t last;
@@ -179,8 +189,15 @@ static void tick(void)
     last = now;
     if (!ready)
         return;
+    if (tw_asked()) {       /* it was open already when somebody asked */
+        keep();
+        if (ss_begin())
+            two_begin();
+    }
     band_tick();
-    if (FrontWindow() != (full ? app_fullwin : app_win)) {
+    if (together >= 0 && FrontWindow() != (full ? app_fullwin : app_win))
+        quiet();
+    if (together < 0 && FrontWindow() != (full ? app_fullwin : app_win)) {
         engine(0, 0, 0), engine(1, 0, 0);
         if (G2.screen == S_RACE && !G2.paused)
             G2.paused = true, app_dirty = true;
@@ -188,12 +205,17 @@ static void tick(void)
     }
     KeyMap k;
     GetKeys(k);
-    if (!down(k, 0x37)) {
+    if (!down(k, 0x37) && FrontWindow() == (full ? app_fullwin : app_win)) {
         /* on the left WASD, with Q or the left Shift; on the right the arrows, with Return, the right Shift or the full stop */
         left = down(k, 0x00) * IN_L | down(k, 0x02) * IN_R | down(k, 0x0d) * IN_GO | down(k, 0x01) * IN_BACK | (down(k, 0x0c) || down(k, 0x38)) * IN_USE;
         right = down(k, 0x7b) * IN_L | down(k, 0x7c) * IN_R | down(k, 0x7e) * IN_GO | down(k, 0x7d) * IN_BACK | (down(k, 0x24) || down(k, 0x3c) || down(k, 0x2f)) * IN_USE;
         if (down(k, 0x31))
-            right |= G2.players > 1 ? 32 : IN_USE | 32;
+            right |= G2.players > 1 && together < 0 ? 32 : IN_USE | 32;
+    }
+    if (together >= 0) {
+        if (ss_steps(n, left | right | tapped, the_same, both_wait, game_escape))
+            tapped = 0;
+        n = 0;
     }
     for (int i = 0; i < n; i++) {
         game_step(left, right | tapped);
@@ -201,18 +223,41 @@ static void tick(void)
     }
     if (full) {
         cv_use(&app_full);
-        game_draw();
+        paint();
         show_on(cv_px, app_full.w, app_full.h);
         app_show_full();
     } else {
         app_dirty = true;
     }
 }
+static void two_begin(void)             /* both begin with the very same */
+{
+    bool quiet = prefs.no_music;
+    memset(&prefs, 0, sizeof prefs);
+    prefs.magic = SK_MAGIC, prefs.who[1] = 7, prefs.skill = 1, prefs.no_music = quiet, G2.seed = tw.seed;
+    two_houses();
+}
+static void alone(void)                 /* its own choices, from the card */
+{
+    if (app_load("Skirting Board Grand Prix", &prefs, sizeof prefs) != (int32_t)sizeof prefs || prefs.magic != SK_MAGIC || prefs.at >= TRACKS || prefs.who[0] >= DRIVERS || prefs.who[1] >= DRIVERS || prefs.skill > 2)
+        memset(&prefs, 0, sizeof prefs), prefs.magic = SK_MAGIC, prefs.who[1] = 7;
+}
 static void key(int ch, int vk, int mods)
 {
     (void)mods;
     KeyMap k;
     GetKeys(k);
+    int mine = ready ? ss_key(ch, G2.screen == S_WHO) : 0;
+    if (mine == 2)
+        alone(), to_title();
+    if (mine) {
+        app_dirty = true;
+        return;
+    }
+    if (together >= 0 && (ch == 'p' || ch == 'P')) {
+        ss_more |= SS_PAUSE;
+        return;
+    }
     if (ch == 27) {
         if (G2.screen == S_TITLE && full)
             set_full(false);
@@ -232,6 +277,8 @@ static void key(int ch, int vk, int mods)
 static void press(int x, int y, int clicks, int mods)
 {
     (void)clicks, (void)mods;
+    if (together >= 0)
+        return;
     x /= Z, y /= Z;
     if (G2.screen == S_TITLE && x > 118 && x < 266 && y >= 124 && y < 124 + 17 * MODES)
         G2.pick = (y - 124) / 17, tapped |= 32;
@@ -265,6 +312,11 @@ static void tell(const char *s)
 }
 static void command(int menu, int item)
 {
+    if (together >= 0 && menu == M_GAME && (item == I_TITLE || item == I_AGAIN || item == I_PAUSE || item == I_FORGET)) {
+        if (item == I_TITLE || item == I_PAUSE)
+            ss_more |= item == I_PAUSE ? SS_PAUSE : SS_ESCAPE;
+        return;
+    }
     if (menu == M_GAME && ready) {
         switch (item) {
         case I_TITLE: to_title(); break;
@@ -306,7 +358,7 @@ static bool event(const EventRecord *e)         /* full screen has a window of i
         return true;
     }
     if (e->what == mouseDown) {
-        tapped |= G2.screen == S_RACE ? 0 : 32;
+        tapped |= G2.screen == S_RACE || together >= 0 ? 0 : 32;
         return true;
     }
     return false;
@@ -314,6 +366,8 @@ static bool event(const EventRecord *e)         /* full screen has a window of i
 static bool closing(void)
 {
     set_full(false);
+    if (together >= 0)
+        tw_leave();
     keep();
     if (player)
         SndDisposeChannel(player, true);
@@ -334,15 +388,16 @@ static uint8_t *resource(OSType type, uint32_t *n)
 }
 static void start(void)
 {
-    if (app_load("Skirting Board Grand Prix", &prefs, sizeof prefs) != (int32_t)sizeof prefs || prefs.magic != SK_MAGIC || prefs.at >= TRACKS || prefs.who[0] >= DRIVERS || prefs.who[1] >= DRIVERS || prefs.skill > 2)
-        memset(&prefs, 0, sizeof prefs), prefs.magic = SK_MAGIC, prefs.who[1] = 7;
+    alone();
     app_mute = prefs.no_sound;
     prizes();
     G2.seed = TickCount() * 2654435u + 7;
     uint32_t n = 0;
     const uint8_t *a = resource(FOUR_CC('N', 'f', 'S', 'a'), &n);
     ready = a && art_open(a, n);
-    if (ready)
+    if (ready && ss_begin())
+        two_begin();
+    else if (ready)
         to_title();
 }
 

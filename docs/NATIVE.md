@@ -736,6 +736,23 @@ and there is no music during play. `tests/host/test_tennis.c` checks the scoring
 point by point, plays the computer's players against one another, and looks at how
 often each sort of point comes up.
 
+## Over the Fence (2.0)
+
+**Over the Fence** (`apps/fence`) is a street of the other Ninefolds on the same
+network: talk, hand files over, and play tennis, Square Go, the racing or chess
+together, each on their own computer. [FENCE.md](FENCE.md) says how, and how a
+game of yours can join in with `apps/common/together.h`.
+
+What it needed from the system any program can use (`src/toolbox/nfsys.h`):
+
+| | |
+|---|---|
+| `NFTell(title, words)` | a card slides up with a few words, for news while another program is in front |
+| `NFRandomBytes(to, n)` | bytes nobody can guess, or false if there are none to be had yet |
+| `NFLeaveFor(program, note, n)`, `NFTakeLeft(to, cap)` | a note of up to 512 bytes for another program, which can take it once, within two minutes |
+| `NFStartWithComputer(on)`, `NFStartsWithComputer()`, `NFCameWithComputer()` | opening with the computer |
+| `NFHide()` | out of sight, still running |
+
 ## The Games Room (2.0)
 
 **Games Room** (`apps/gamesroom`) is a shelf of every game on the computer for the

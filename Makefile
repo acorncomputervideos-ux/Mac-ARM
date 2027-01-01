@@ -162,7 +162,7 @@ $(foreach a,Nimby Dunfermline Tessel Sleeper,$(BUILD)/apps/$(a).elf): apps/commo
 $(foreach a,NightOut3D PaperWings CornerPocket GreenBaize,$(BUILD)/apps/$(a).elf): apps/common/nameplate.h
 $(eval $(call nf_app,Fence,apps/fence/fence.c,apps/fence/resources.py))
 $(BUILD)/apps/Fence.elf: apps/fence/link.h apps/fence/street.h apps/common/together.h src/net/crypto.c
-$(foreach a,Tennis SquareGo Skirting Chess,$(BUILD)/apps/$(a).elf): apps/common/together.h src/net/crypto.c
+$(foreach a,Tennis SquareGo Skirting Chess,$(BUILD)/apps/$(a).elf): apps/common/together.h apps/common/sidebyside.h src/net/crypto.c
 $(eval $(call nf_app,GamesRoom,apps/gamesroom/gamesroom.c,apps/gamesroom/resources.py))
 $(BUILD)/apps/GamesRoom.elf: apps/common/trophies.h
 $(BUILD)/apps/GamesRoom: $(wildcard apps/gamesroom/covers/*) apps/common/trophies.h

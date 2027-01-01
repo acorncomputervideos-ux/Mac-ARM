@@ -259,7 +259,8 @@ static int alex(int seed)
     UNTIL(opened_game == 3, 8);
     game(seed);
     post(1, "forget");
-    UNTIL(!b->known, 15);               /* they have forgotten me */
+    UNTIL(!b->known, 18);               /* they have forgotten me: found out by ringing, and it may be the other's turn to ring first */
+    post(1, "gone");
     printf("alex: %d checks, %d failed\n", checks, fails);
     return fails != 0;
 }
@@ -307,9 +308,8 @@ static int sam(int seed)
     game(seed);
     CHECK(posted(1, t) && !strcmp(t, "forget"));
     st_forget(a);
-    for (int i = 0; i < 1500; i++)
-        st_tick(), nap();
-    CHECK(!a->ready);
+    CHECK(posted(1, t) && !strcmp(t, "gone"));
+    CHECK(!a->ready && !a->known);
     printf("sam: %d checks, %d failed\n", checks, fails);
     return fails != 0;
 }

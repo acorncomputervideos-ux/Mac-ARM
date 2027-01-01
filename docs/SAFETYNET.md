@@ -43,6 +43,9 @@ What is there now and differs is renamed "Name (replaced)", except in the
 settings came back they count after a restart; until then the ones in memory
 are not saved over them.
 
+If Ninefold won't start at all, [Rescue](RESCUE.md) can put a day back before the
+desktop comes up.
+
 ## Tests
 
 `tests/host/test_backup.c` changes a card at random for some 150 backups,

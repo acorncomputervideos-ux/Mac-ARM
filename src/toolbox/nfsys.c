@@ -544,8 +544,10 @@ int32_t NFTakeLeft(void *to, int32_t cap)
 {
     const char *me = proc_name(proc_current());
     int32_t n = left.n;
-    if (!to || !n || !me || strcmp(me, left.who) || cap < n)
+    if (!n || !me || strcmp(me, left.who) || (to && cap < n))
         return 0;
+    if (!to)                            /* only asking */
+        return n;
     bool late = timer_us() > left.until;
     if (!late)
         memcpy(to, left.note, (size_t)n);

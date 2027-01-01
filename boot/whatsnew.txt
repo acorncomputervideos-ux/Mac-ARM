@@ -1,4 +1,10 @@
-Ninefold has a proper welcome now, with music: your name, your picture, a password if you want one, how it should look, and then Edwin shows you round. To see his tour again: Help > Edwin Shows You Round
+Ninefold 2.0. A new look: Porcelain by day, Nocturne by night, and it changes over at sunset by itself. Would you rather have the old one? Indigo Menu > Settings > Appearance has every theme there ever was
+Find Anything: press Command-Space and type a few letters. Programs, files, songs, settings, letters: whatever it is, it is there
+Over the Fence: the other Ninefolds on your network are houses in a street. Say hello, talk, hand files over, and play tennis, Square Go, the racing or chess with each other, each on your own computer
+The Games Room: all your games on one big shelf, made for the sofa and a controller, with trophies and best scores. The controller's Home button goes there from anywhere
+Rescue: if Ninefold won't start properly it offers to help: back to the version before, or to any day that Safety Net kept. Tapping Shift as it starts asks for it
+Edwin has found a fence to sit on
+From 1.9: Ninefold has a proper welcome now, with music: your name, your picture, a password if you want one, how it should look, and then Edwin shows you round. To see his tour again: Help > Edwin Shows You Round
 And a login screen, if you choose a password. Special > Lock Screen and Log Out are new. Settings > Login changes all of it
 Safety Net keeps a copy of everything on a USB stick, every hour, by itself, and takes you back to any day. Put a stick in and open Safety Net
 Real printing: Press Room finds the printers on your network and prints on paper

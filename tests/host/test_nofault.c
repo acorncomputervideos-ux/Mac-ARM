@@ -38,7 +38,7 @@ static void words(void)
         fits("a letter", letters[i].says, 69, 18);
     fits("a tale", tale_good, 69, 18), fits("a tale", tale_fair, 69, 18), fits("a tale", tale_poor, 69, 18), fits("a tale", tale_broke, 69, 18);
     for (int k = 0; k < 8; k++)
-        CHECK(strlen(howto[k]) <= 75, "how to %d is %zu", k, strlen(howto[k]));
+        CHECK(strlen(howto[k]) <= 73, "how to %d is %zu", k, strlen(howto[k]));
     for (int m = 0; m < MACHINES; m++)
         CHECK(strlen(machines[m].about) < 74, "about %d is %zu", m, strlen(machines[m].about));
     /* every machine with every fault, drawn all the way through */

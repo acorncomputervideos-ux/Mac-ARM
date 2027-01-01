@@ -6,7 +6,7 @@
  * reads the whole list.
  */
 enum { TG_VECTOR, TG_NIGHTOUT3D, TG_INNOCENT, TG_SQUAREGO, TG_SLIME, TG_SKIRTING, TG_TENNIS, TG_NIGHTOUT, TG_TESSEL, TG_SLEEPER, TG_QUIZ, TG_DUNFERMLINE,
-       TG_NIMBY, TG_BAIZE, TG_POCKET, TG_NIGHTFAIR, TG_PAPERWINGS, TG_DOOM, TG_WADDLERS, TG_NINEGREENS, TG_CHESS, TG_PATIENCE, TG_LOST, TG_SUNDAYRUN, TGAMES };
+       TG_NIMBY, TG_BAIZE, TG_POCKET, TG_NIGHTFAIR, TG_PAPERWINGS, TG_DOOM, TG_WADDLERS, TG_NINEGREENS, TG_CHESS, TG_PATIENCE, TG_LOST, TG_SUNDAYRUN, TG_NOFAULT, TGAMES };
 enum { TS_TWO = 1, TS_QUICK = 2, TS_LONG = 4 };         /* for two or more; a quick go; a long evening */
 enum { TU_NONE, TU_POINTS, TU_BREAK, TU_STROKES, TU_TIME, TU_PEOPLE };  /* what its scores are; strokes and times: the fewer the better */
 enum { TROPHIES_EACH = 8 };
@@ -65,6 +65,9 @@ static const struct tg_game tg_games[TGAMES] = {
     [TG_SUNDAYRUN] = { "The Sunday Run", "A borrowed sports car, a cat, and home in time for tea.", TS_QUICK, TU_POINTS, {
         { 0, "Home for Tea", "Get home" }, { 1, "All Roads", "Find all three ways home" }, { 2, "Seen It All", "Drive through every place" }, { 3, "Sorry, Morag", "Beat Morag to ten checkpoints" },
         { 4, "Untouchable", "Shake off ten Wardens" }, { 5, "Gran Would Be Livid", "Score 300,000" }, { 6, "Well Fed", "A thousand tins for Edwin" } } },
+    [TG_NOFAULT] = { "No Fault Found", "A computer repair shop in 1985. Some of them only need plugging in.", TS_LONG, TU_POINTS, {
+        { 0, "It Lives!", "Mend a computer" }, { 1, "No Fault Found", "Say so, honestly, ten times" }, { 2, "Rent's Paid", "Last a week" }, { 3, "Somebody's Lunch", "Find it, where it shouldn't be" },
+        { 4, "Shocking", "Three times. Three!" }, { 5, "Pride of the Parade", "Be as well thought of as can be" }, { 6, "The Good Ending", "Four weeks, and a shop to be proud of" } } },
 };
 static int tg_count(int g) { int n = 0; while (n < TROPHIES_EACH && tg_games[g].t[n].title) n++; return n; }
 static inline bool tg_lowest(int g) { return tg_games[g].unit == TU_STROKES || tg_games[g].unit == TU_TIME; }

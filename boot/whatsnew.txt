@@ -1,5 +1,6 @@
 Ninefold 2.2.3. Ready for The Sunday Run, a new arcade racer in Corner Shop: a borrowed sports car, a cat and home in time for tea
-Its controller buttons, its trophies and its place in the Games Room are all here
+And for No Fault Found: a computer repair shop in 1985, on sixteen colours and a great deal of tea. Also in Corner Shop
+The controller buttons, trophies and Games Room places of both are all here
 Ninefold Arcade: the 8-bit lettering from the game, for all of Ninefold if you like. Settings > Appearance, under the system font
 Edwin would like it known that he did his own stunts
 From 2.2.2: Smoother games: their pictures now go in step with your screen, so they glide where they used to judder

@@ -140,6 +140,9 @@ $(BUILD)/apps/QuizNight: apps/quiznight/questions.txt apps/quiznight/art.py apps
 $(eval $(call nf_app,SundayRun,apps/sundayrun/sundayrun.c,apps/sundayrun/resources.py))
 $(BUILD)/apps/SundayRun.elf: $(wildcard apps/sundayrun/*.h) apps/vector/player.h src/media/inflate.c src/media/mp3.c src/media/mp3.h src/media/mp3tab.h
 $(BUILD)/apps/SundayRun: $(wildcard apps/sundayrun/*.py) $(wildcard apps/sundayrun/music/*.mp3) apps/sundayrun/edition.h apps/common/eightbit.py apps/common/wordmark.py
+$(eval $(call nf_app,NoFault,apps/nofault/nofault.c,apps/nofault/resources.py))
+$(BUILD)/apps/NoFault.elf: $(wildcard apps/nofault/*.h) apps/vector/player.h src/media/inflate.c src/media/mp3.c src/media/mp3.h src/media/mp3tab.h
+$(BUILD)/apps/NoFault: $(wildcard apps/nofault/*.py) $(wildcard apps/nofault/music/*.mp3) apps/nofault/edition.h
 $(eval $(call nf_app,Skirting,apps/skirting/skirting.c,apps/skirting/resources.py))
 $(BUILD)/apps/Skirting.elf: $(wildcard apps/skirting/*.h) apps/common/small.h src/media/inflate.c
 $(BUILD)/apps/Skirting: $(wildcard apps/skirting/*.py) apps/common/pen.py apps/tessel/music.py third_party/fonts/ninefold-pixel-12.bdf
@@ -210,6 +213,7 @@ TITLE_WebBrowser := Ninefold Navigator
 TITLE_KnickKnacks := Knick-Knacks
 TITLE_QuizNight := Quiz Night
 TITLE_SundayRun := The Sunday Run
+TITLE_NoFault := No Fault Found
 TITLE_Skirting := Skirting Board Grand Prix
 TITLE_Innocent := It Was Like That
 TITLE_NightOut := Edwin's Night Out
@@ -231,7 +235,7 @@ TITLE_TinCans := Tin Cans
 TEST_FOLDER := Applications/Test Programs
 folder = $(if $(filter $(R68_APPS) $(BUILD)/apps68k/Hello68k %/Hello68k %/Stuck,$(1)),$(TEST_FOLDER),Applications)
 title = $(or $(TITLE_$(notdir $(1))),$(notdir $(1)))
-COMMON_APPS := Fleapit Fence PocketPost GamesRoom Radio Earshot PressRoom SafetyNet Vector VectorBook SquareGo Innocent NightOut3D Engaged Tennis Slime QuizNight Sleeper SundayRun Skirting NightOut KnickKnacks CornerShop PartyLine PaperRound Magpie Flipside Tessel Dunfermline Nimby Oompah Galley Foolscap Ledger PaperWings Letterbox Chess Paintbox Patience Parrot Lightbox Daybook Gauges Stuck Unpacker NightFair NineGreens LostCluster TinCans Shoebox Tinker Installer
+COMMON_APPS := Fleapit Fence PocketPost GamesRoom Radio Earshot PressRoom SafetyNet Vector VectorBook SquareGo Innocent NightOut3D Engaged Tennis Slime QuizNight Sleeper SundayRun NoFault Skirting NightOut KnickKnacks CornerShop PartyLine PaperRound Magpie Flipside Tessel Dunfermline Nimby Oompah Galley Foolscap Ledger PaperWings Letterbox Chess Paintbox Patience Parrot Lightbox Daybook Gauges Stuck Unpacker NightFair NineGreens LostCluster TinCans Shoebox Tinker Installer
 $(BUILD)/apps/Shoebox.elf: apps/shoebox/core.c apps/shoebox/core.h apps/shoebox/script.c apps/shoebox/art.h apps/common/words.h apps/common/edit.h
 $(BUILD)/apps/Daybook.elf: src/toolbox/agenda.h
 $(BUILD)/apps/LostCluster.elf: apps/lostcluster/story.h
@@ -601,6 +605,10 @@ test: $(TEST_NEEDS)
 	$(BUILD)/tests/test_cue
 	$(HOSTCC) -std=gnu11 -O2 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined -Itests/pretend/cue -I. -Wno-unused -Wno-unused-parameter -Wno-unknown-pragmas tests/host/test_fill.c -o $(BUILD)/tests/test_fill
 	$(BUILD)/tests/test_fill
+	@# No Fault Found: every fault of every computer, six hundred shops for four weeks each, and a cat on the keyboard
+	python3 apps/nofault/art.py $(BUILD)/tests/nofault
+	$(HOSTCC) -std=gnu11 -O2 -g -Wall -Wextra -Wno-unused-function -Wno-format-truncation -fsanitize=address,undefined -fno-sanitize-recover=undefined -I. tests/host/test_nofault.c -lm -o $(BUILD)/tests/test_nofault
+	$(BUILD)/tests/test_nofault $(BUILD)/tests/nofault
 	@# The Sunday Run: every way home, every place against the clock, the attract mode, and a cat on the keyboard
 	python3 apps/sundayrun/art.py $(BUILD)/tests/sundayrun
 	$(HOSTCC) -std=gnu11 -O2 -g -Wall -Wextra -Wno-unused-function -Wno-unused-variable -fsanitize=address,undefined -fno-sanitize-recover=undefined -I. tests/host/test_sundayrun.c -lm -o $(BUILD)/tests/test_sundayrun

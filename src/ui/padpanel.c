@@ -34,6 +34,7 @@ static const struct { const char *name; uint8_t act[PB_ALL]; } usual[] = {
     { "New Balls Please", { K_SPC, K_SLASH, K_SPC, K_DOT, K_DOT, K_SLASH, K_SPC, K_SPC, K_ESC, K('p'), 0, 0, ARROWS, 0, ARROWS, 0, 0, 0, 0 } },
     { "Night Fair", { K_SPC, K_SLASH, K('x'), K('c'), K('z'), K_SLASH, K('z'), K_SLASH, K('p'), K_RET, 0, 0, K_SPC, K_SPC, K('z'), K_SLASH, 0, 0, K_SPC, K('x'), K('c'), 0, 0, 0, 0 } },
     { "Nimby", { PA_CLICK, K_ESC, K_SPC, K_RET, PA_RIGHT_CLICK, PA_CLICK, 0, 0, K_ESC, K_SPC, PA_CLICK, 0, ARROWS, 0, POINTER, ARROWS } },
+    { "No Fault Found", { K_RET, K_ESC, K_SPC, K('o'), K_SPC, K_SPC, 0, 0, K_ESC, K_ESC, 0, K('f'), ARROWS, 0, ARROWS, POINTER } },
     { "Paper Wings", { K_SPC, K('v'), K('v'), K('m'), 0, 0, 0, 0, K('p'), K_RET, 0, 0, ARROWS, 0, ARROWS, 0, 0, 0, 0 } },
     { "Skirting Board Grand Prix", { K_RET, K_DOWN, K_UP, K_RET, K_RET, K_RET, K_DOWN, K_UP, K_ESC, K('p'), 0, 0, ARROWS, 0, ARROWS, 0, 0, 0, 0 } },
     { "Slime and Punishment", { K_SPC, K_RET, K('q'), K('b'), K('n'), K('r'), K_SPC, K_SPC, K_ESC, K('p'), 0, 0, ARROWS, 0, ARROWS, 0, 0, 0, 0 } },

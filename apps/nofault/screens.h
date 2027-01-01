@@ -627,10 +627,10 @@ static void draw_how(void)
     for (int k = 0; k < 8; k++)
         small(22, 30 + k * 18, k < 5 ? WHITE : CYAN, howto[k]);
     text(40, 184, YELLOW, "MOUSE"), text(210, 184, YELLOW, "KEYBOARD"), text(426, 184, YELLOW, "CONTROLLER"), box(22, 202, 590, 1, WHITE);
-    static const char *const row[][3] = { { "Point and click", "Arrows and Return", "Stick and A" }, { "Click a tool", "1 to 5, or Space", "X: the next tool" }, { "The buttons", "Their red letters", "Go to them, then A" }, { "", "Esc: back", "B: back" }, { "", "F: full screen", "Options menu: full screen" } };
+    static const char *const row[][3] = { { "Point and click", "Arrows and Return", "Stick and A" }, { "Click a tool", "1 to 5, or Space", "X: next tool, Y: switch" }, { "The buttons", "Their red letters", "Go to them, then A" }, { "", "Esc: back", "B: back" }, { "", "F: full screen", "Right stick, pressed" } };
     for (int k = 0; k < 5; k++)
         for (int c = 0; c < 3; c++)
-            small((int[]){ 40, 210, 426 - (k == 4) * 24 }[c], 212 + k * 18, WHITE, row[k][c]);
+            small((int[]){ 40, 210, 426 }[c], 212 + k * 18, WHITE, row[k][c]);
     fold(40, 312, LIME, "Edwin sleeps on the counter. He helps by not helping. You may stroke him at any time, and it will cost you a minute, and it will be worth it.", 68, 400, 14);
     if (!G1.demo)
         button(B_BACK, 500, 348, 100, "Right", 'r', true);

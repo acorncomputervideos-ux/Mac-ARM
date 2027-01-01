@@ -35,12 +35,12 @@ static const struct fault { uint8_t part, tool, sign, pic, from; const char *loo
     [N_USER] = { P_KEYS, 9, SY_FINE, 0, 2, "", "", "" },
 };
 static const struct part { const char *name, *what, *fine, *reads; uint8_t price; } parts[SPOTS] = {
-    { "Fuse", "stops the fire being a big one", "The wire's in one piece.", "A good circuit.", 1 },
+    { "Fuse", "keeps the fire small", "The wire's in one piece.", "A good circuit.", 1 },
     { "Power supply", "turns the wall into 5 volts", "Clean, dry, and nobody living in it.", "5.0 volts. 12.0 volts. Textbook.", 24 },
     { "Capacitors", "keep the volts smooth", "Three flat tops. That's how you want them.", "Charging nicely.", 4 },
     { "Processor", "does the thinking", "All forty legs in their holes, and no smell.", "5 volts, and busy.", 18 },
-    { "ROM", "knows what sort of computer it is", "Sitting square, with its sticker on.", "5 volts, and talking sense.", 12 },
-    { "Memory", "eight chips, and it needs all of them", "Eight chips, no holes.", "All eight present.", 9 },
+    { "ROM", "knows what it is", "Sitting square, with its sticker on.", "5 volts, and talking sense.", 12 },
+    { "Memory", "eight chips, and all needed", "Eight chips, no holes.", "All eight present.", 9 },
     { "Picture chip", "draws the picture", "Warm, but not toast.", "Red, green, blue. All there.", 16 },
     { "Crystal", "the heartbeat", "Shiny, and in one piece.", "8 million a second, give or take.", 3 },
     { "Battery", "remembers the date", "Dry as a bone.", "3.6 volts.", 5 },
@@ -65,7 +65,7 @@ static const struct machine { const char *name, *maker, *about; uint8_t wide, fo
 /* ---- what the screens say ---- */
 static const char *const hello[MACHINES] = {
     "||||||||||||||||||(c) 1982 Thistle Research Ltd",
-    "|  **** HADDOCK 64 BASIC V2 ****||64K FITTED  38K FREE  26K SULKING||READY.|",
+    "|  **** HADDOCK 64 BASIC V2 ****||64K FITTED 38K FREE 26K SULKING||READY.|",
     "|Kelso Model 2  32K||Kelso BASIC||>",
     "Mercat PC  BIOS 2.11|(C) 1984 Mercat Business Machines||\1 KB OK||Starting. Please have a seat.||A>",
     "TOURIST LUGGABLE|Gross weight 28 lb. Bend from the knees.||\1 KB OK||A>",
@@ -119,7 +119,7 @@ static const char *const lunch_desk[] = {
     "Unknown media type: JAM|Insert a disk in drive A, and a plate under it.", "Reading drive A...|Track 0: bread|Track 1: butter|Track 2: strawberry||Not a system disk.", "Disk in drive A is soft.|It is not meant to be that soft.", "Drive A: crumbs error at sector 3.|Abort, Retry, Toast?",
 };
 static const char *const date_desk[] = {
-    "Current date is Tue 1-01-1980|Current time is a bit before that|Enter new date:", "Clock error.|It is either 4 o'clock or 1066.|Enter new date:", "Your file LETTER was last changed|in 74 years' time. It is very good.||Enter new date:", "Battery low.|Time is a ill uu us on.|Enter new date:",
+    "Current date is Tue 1-01-1980|Current time is a bit before that|Enter new date:", "Clock error.|It is either 4 o'clock or 1066.|Enter new date:", "Your file LETTER was saved|in 74 years' time.|It is very good.||Enter new date:", "Battery low.|Time is a ill uu us on.|Enter new date:",
 };
 static const char *const mouse_any[] = {
     "|MOUSE FOUND.|||NOT THAT SORT.", "|EEK|||EEK|||SYNTAX ERROR IN EEK", "|SOMETHING IS EATING LINE 40|||SOMETHING IS EATING LIN", "|DEVICE FOUND: SMALL, WARM|||INSTALL A DRIVER? IT MIGHT|LIKE A LITTLE HAT",
@@ -222,7 +222,7 @@ static const char *const strokes[] = { "Edwin allows it.", "Edwin has been fed. 
 static const char *const kettles[] = { "You put the kettle on. It sticks.", "Tea. Nowhere near the keyboards.", "You have a biscuit, and look busy at the window.", "You tidy the drawer of things that might come in. They might.", "You wind up a cable, over and under, the way you were shown." };
 static const char *const zaps[] = { "ZAP! You sit down for half an hour. You can taste pennies.", "ZAP! Your hair says what you're thinking. Half an hour goes by.", "ZAP! The sign said UNPLUG IT FIRST. It said it in red. Half an hour goes by." };
 static const char *const howto[] = {
-    "1  Somebody brings a computer, and tells you what's wrong. They're guessing.",
+    "1  Somebody brings one in, and says what's wrong. They're guessing.",
     "2  On the bench, switch it ON and read its screen. Then open the lid.",
     "3  LOOK at the parts. If they all look fine, switch on and use the METER.",
     "4  PRESS home what's loose, CLEAN what's dirty, SWAP what's dead.",

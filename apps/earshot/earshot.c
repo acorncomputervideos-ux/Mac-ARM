@@ -7,6 +7,7 @@
  * player; the feeds are read by Paper Round's feed.h.
  */
 #include "apps/common/app.h"
+#include "apps/common/playing.h"
 #include "apps/common/letters.h"
 #define MP3_NO_STRING
 #include "media/mp3.c"

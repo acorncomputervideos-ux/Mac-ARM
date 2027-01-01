@@ -81,6 +81,7 @@
 #include "ui/pet.h"
 #include "ui/eyes.h"
 #include "ui/widget.h"
+#include "ui/cards.h"
 #include "ui/christmas.h"
 #include "toolbox/speak.h"
 #include "toolbox/nfsys.h"
@@ -124,6 +125,7 @@ static bool desk_clicked;
 
 enum { MENU_INDIGO = 128, MENU_FILE, MENU_EDIT, MENU_VIEW, MENU_SPECIAL, MENU_HELP };
 enum { I_BALLOONS = 1, I_TOUR = 4 };                     /* Help menu */
+enum { MENU_WIDGETS = 249 };                              /* beside Special > Widgets (2.2) */
 enum { MENU_LABEL = 134, I_LABEL_NONE = 1, I_LABEL_FIRST = 3 };   /* Label (0.72): item - 2 = colour */
 enum { I_NEW_FOLDER = 1, I_OPEN = 2, I_OPEN_VOLUME = 3, I_GET_INFO = 5, I_DUPLICATE = 6, I_MAKE_ALIAS = 7,
        I_FIND = 9, I_FIND_AGAIN = 10, I_MOVE_TO_BIN = 12, I_PUT_AWAY = 13, I_CLOSE = 15 };
@@ -1454,6 +1456,7 @@ static void draw_desktop(void)
 {
     appearance_draw(R(0, MENU_H, screen.w, screen.h - MENU_H));
     widget_draw();
+    cards_draw();
     const char *vn = storage_volume_name();
     draw_rom_icon(SEL_SD, IC_SD_CARD, &sdcard_pm, vn ? vn : (storage.state == STORAGE_PROBING ? "SD Card" : "No Card"));
     for (int i = SEL_VOL; i < desk_icons(); i++)
@@ -2409,7 +2412,9 @@ static void adjust_menus(void)
         CheckItem(sp, I_PET, pet_on());
         CheckItem(sp, I_TALK, pet_on() && pet_talks());
         CheckItem(sp, I_EYES, eyes_on());
-        CheckItem(sp, I_CLOCK, widget_on());
+        MenuHandle side = GetMenuHandle(MENU_WIDGETS);
+        for (int k = -1; side && k < CARDS; k++)
+            CheckItem(side, (int16_t)(k + 2), k < 0 ? widget_on() : card_on(k));
         CheckItem(sp, I_XMAS, christmas_on());
     }
     MenuHandle v = GetMenuHandle(MENU_VIEW);
@@ -2482,6 +2487,24 @@ static void toggle_eyes(void)
 }
 
 /* The clock on the desktop (1.8; src/ui/widget.c): r is where it was, too. */
+static void repaint_widget(rect_t was);
+static void widgets_menu(void)
+{
+    MenuHandle sp = GetMenuHandle(MENU_SPECIAL), m = NewMenu(MENU_WIDGETS, (const uint8_t *)"\001w");
+    if (!sp || !m)
+        return;
+    Str255 t;
+    c2pstr_copy(t, "Clock and Weather");
+    for (int k = 0;; k++) {
+        AppendMenu(m, t);
+        if (k == CARDS)
+            break;
+        c2pstr_copy(t, card_name(k));
+    }
+    InsertMenu(m, -1);
+    SetItemCmd(sp, I_CLOCK, hMenuCmd);
+    SetItemMark(sp, I_CLOCK, MENU_WIDGETS);
+}
 static void repaint_widget(rect_t was)
 {
     rect_t r = widget_rect();
@@ -2653,6 +2676,13 @@ static void do_command(int32_t choice)
             }
         }
         break;
+    case MENU_WIDGETS:
+        if (item == 1)
+            widget_set_on(!widget_on());
+        else if (item - 2 < CARDS)
+            card_set_on(item - 2, !card_on(item - 2));
+        repaint_widget(R(0, MENU_H, screen.w, screen.h - MENU_H));
+        break;
     case MENU_SPECIAL:
         switch (item) {
         case I_EJECT:
@@ -2687,12 +2717,6 @@ static void do_command(int32_t choice)
                 pet_set_talks(!pet_talks());
             break;
         case I_EYES:     toggle_eyes(); break;
-        case I_CLOCK: {
-            rect_t was = widget_rect();
-            widget_set_on(!widget_on());
-            repaint_widget(was);
-            break;
-        }
         case I_XMAS:     christmas_set_on(!christmas_on()); break;
         case I_LOCK:
             HiliteMenu(0);
@@ -4185,6 +4209,64 @@ static void widget_click(Point start)
     repaint_widget(r);
 }
 
+static void repaint_part(rect_t r);
+static void leave_note(const char *name, int32_t n);
+/* The others: dragged, they move too; a click does the useful thing. */
+static void card_click(int k, Point start)
+{
+    rect_t r = card_rect(k);
+    EventRecord e;
+    bool moved = false;
+    while (StillDown()) {
+        Point q = em_mouse();
+        if (moved || ABS(q.h - start.h) > 3 || ABS(q.v - start.v) > 3) {
+            rect_t was = card_rect(k);
+            moved = true;
+            card_move(k, r.x + q.h - start.h, r.y + q.v - start.v);
+            if (card_rect(k).x != was.x || card_rect(k).y != was.y) {
+                rect_t now = card_rect(k);
+                int x = MIN(was.x, now.x), y = MIN(was.y, now.y);
+                bool near = ABS(was.x - now.x) < was.w && ABS(was.y - now.y) < was.h;
+                repaint_part(was);
+                if (near)
+                    repaint_part(R(x, y, was.w + ABS(was.x - now.x), was.h + ABS(was.y - now.y)));
+                else
+                    repaint_part(now);
+            }
+        }
+        WaitNextEvent(0, &e, 1, 0);
+    }
+    if (moved) {
+        cards_save();
+        return;
+    }
+    if (card_cross(k, start.h, start.v)) {
+        card_set_on(k, false);
+        cards_hover(-1);
+        repaint_part(r);
+        return;
+    }
+    switch (k) {
+    case CARD_DIARY:
+        if (card_day())
+            leave_note("Daybook Open", card_day());
+        proc_request_open("/boot/Applications/Daybook");
+        break;
+    case CARD_PLAYING:
+        if (card_player() > 0)
+            NFBringToFront((int16_t)card_player());
+        else
+            proc_request_open("/boot/Applications/Jukebox");
+        break;
+    case CARD_EDWIN:
+        pet_feed();
+        break;
+    case CARD_NOTES:
+        proc_request_open("/boot/ninefold/Indigo Menu Items/Note Pad");
+        break;
+    }
+}
+
 static void desk_click(const EventRecord *e)
 {
     desk_clicked = true;
@@ -4230,6 +4312,10 @@ static void desk_click(const EventRecord *e)
     }
     if (hit == SEL_NONE && !shift && rect_contains(widget_rect(), e->where.h, e->where.v)) {
         widget_click(e->where);
+        return;
+    }
+    if (hit == SEL_NONE && !shift && cards_at(e->where.h, e->where.v) >= 0) {
+        card_click(cards_at(e->where.h, e->where.v), e->where);
         return;
     }
     if (hit == SEL_NONE) {
@@ -4948,6 +5034,14 @@ static void idle(void)
         refresh(WIN_APPEARANCE);
     if (!mm_bar_hidden() && widget_idle())
         repaint_widget(widget_rect());
+    if (!mm_bar_hidden()) {
+        Point at = em_mouse();
+        WindowPtr above;
+        rect_t part;
+        cards_hover(FindWindow(at, &above) == inDesk ? cards_at(at.h, at.v) : -1);
+        if (cards_idle(&part))
+            repaint_part(part);
+    }
     if (shot_at && timer_us() >= shot_at) {
         shot_at = 0;
         shot_screen();
@@ -5225,6 +5319,7 @@ static bool start_toolbox(void)
         return false;
     }
     SetMenuBar(mbar);
+    widgets_menu();
     ami_setup();
     navigator_moves_in();
     files_recent_setup();

@@ -179,8 +179,12 @@ OSErr NFPrintFile(const FSSpec *spec)
     return noErr;
 }
 
+static struct nf_playing playing;
+const struct nf_playing *nf_playing(void) { return &playing; }
 void nfsys_owner_ended(int process)
 {
+    if (playing.owner == process)
+        memset(&playing, 0, sizeof playing);
     if (print_doc && print_owner == process)
         print_drop();
     if (process >= 0 && process < MAX_PROCESSES)
@@ -576,10 +580,28 @@ void NFTell(const char *title, const char *words)
 bool NFRandomBytes(void *to, int32_t n) { return to && n > 0 && rng_bytes(to, (size_t)n); }
 
 static struct { char who[32]; uint8_t note[512]; int32_t n; uint64_t until; } left;
+static void note_playing(const char *s, int32_t n)
+{
+    if (n > 0 && s[0] == '\r' && playing.owner != proc_current())
+        return;                         /* another one is playing by now */
+    char *to = playing.title;
+    int k = 0;
+    memset(&playing, 0, sizeof playing);      /* (Mac Roman, as the widget draws) */
+    playing.owner = proc_current();
+    for (int32_t i = 0; i < n && s[i]; i++)
+        if (s[i] == '\r' && to == playing.title)
+            to = playing.by, k = 0;
+        else if (k < (int)sizeof playing.title - 1)
+            to[k++] = (uint8_t)s[i] < 32 ? ' ' : s[i];
+}
 bool NFLeaveFor(const char *program, const void *note, int32_t n)
 {
     if (!program || !note || n < 1 || n > (int32_t)sizeof left.note)
         return false;
+    if (!strcmp(program, "*Playing")) {
+        note_playing(note, n);
+        return true;
+    }
     ksnprintf(left.who, sizeof left.who, "%s", program);
     memcpy(left.note, note, (size_t)n);
     left.n = n;

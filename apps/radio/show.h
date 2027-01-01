@@ -4,7 +4,7 @@
  * the news, which is put together out of what this computer has been doing
  * (NFToday). Nothing of that leaves the computer.
  */
-enum { TUNES = 9 };
+enum { TUNES = 14, OURS = 9 };                  /* (the first nine are Ninefold Radio's) */
 enum { S_newsbed, S_jolly, S_smooth, S_sailing, S_creak, S_ident1, S_ident2, S_newsting, STINGS };
 static const struct { const char *name, *by; int before, after; uint32_t c0, c1; } tunes[TUNES] = {
     { "Kettle On", "The Hot Buttered Crumpets", C_in_kettle, C_out_kettle, 0xffc24a, 0xf07a3c },
@@ -16,26 +16,51 @@ static const struct { const char *name, *by; int before, after; uint32_t c0, c1;
     { "Bleep", "Bleep", C_in_bleep, C_out_bleep, 0x8fe060, 0x1f9a6a },
     { "One Step Behind the Fridge", "The Skirtings", C_in_skirting, C_out_skirting, 0xffffff, 0xc4c4cc },
     { "Closing Time at the Finder", "The Lamplighters", C_in_closing, C_out_closing, 0x3a2f74, 0x120c34 },
+    { "Ten Past Three", "The Lamplighters", -1, -1, 0x24406c, 0x0c1428 },
+    { "Blue Screen", "Lefty Cursor", -1, -1, 0x3a78ff, 0x0a1e9c },
+    { "Force Nine", "The Bilge", -1, -1, 0x4a7a86, 0x12262e },
+    { "Anchors and Amplifiers", "Salt and Battery", -1, -1, 0xffd23c, 0xe0502a },
+    { "Where Is My Dinner", "Edwin", -1, -1, 0xff9ac0, 0xe0508c },
 };
 struct reel { const uint8_t *data; int len; };
 static struct reel reels[TUNES + STINGS];
 static const uint8_t *voice_data;
 
-enum { SAY, OVER, TUNE, UNTIL, BED, BEDOFF, STING, WAIT, PAGE };       /* OVER: say, and go on a moment before the end */
-enum { PG_HELLO, PG_RECORD, PG_TALK, PG_ADVERT, PG_NEWS, PG_WEATHER, PG_LETTER, PG_FORECAST, PG_THOUGHT, PG_SERIAL };
-static const char *const page_name[] = { "WELCOME", "NOW PLAYING", "ON AIR", "A WORD FROM OUR SPONSORS", "THE NEWS", "THE WEATHER", "YOUR LETTERS", "THE DESKTOP FORECAST", "THOUGHT FOR THE DAY", "THE CREAKING GATE" };
-struct item { int16_t what; int32_t arg; };
-static struct item list[64];
+enum { SAY, OVER, TUNE, UNTIL, BED, BEDOFF, STING, WAIT, PAGE, WORDS };        /* OVER: say, and go on a moment before the end; WORDS: say, with something else to read */
+enum { PG_HELLO, PG_RECORD, PG_TALK, PG_ADVERT, PG_NEWS, PG_WEATHER, PG_LETTER, PG_FORECAST, PG_THOUGHT, PG_SERIAL, PG_NIGHT, PG_SEA, PG_MIND, PG_CAT, PG_ATE, PG_CODE };
+static const char *const page_name[] = { "WELCOME", "NOW PLAYING", "ON AIR", "A WORD FROM OUR SPONSORS", "THE NEWS", "THE WEATHER", "YOUR LETTERS", "THE DESKTOP FORECAST", "THOUGHT FOR THE DAY", "THE CREAKING GATE", "THE SMALL HOURS", "ALL HANDS ON DECK", "THINKING", "EDWIN SAYS", "EDWIN IS EATING", "........" };
+
+/* ---- the stations: where each is on the dial (hundredths of a megahertz), and what it has ---- */
+enum { ST_NIGHT, ST_SEA, ST_US, ST_MIND, ST_CAT, ST_CODE, STATIONS, SEEN = ST_CODE };   /* (the last isn't in the book) */
+static const struct station {
+    int freq;
+    const char *name, *tag;
+    uint32_t tint;
+    int page, hello0, hello1, link0, link1, n;
+    struct { int tune, before; } rec[5];
+} stations[STATIONS] = {
+    { 9030, "The Small Hours", "jazz, rain, and nobody else awake", 0x7ab0ff, PG_NIGHT, C_sh_hello1, C_sh_hello3, C_sh_link1, C_sh_link5, 4,
+      { { 9, C_sh_in_three }, { 10, C_sh_in_blue }, { 2, C_sh_in_cat }, { 8, C_sh_in_closing } } },
+    { 9470, "Radio Barnacle", "loud music, from a small boat", 0x5adcb4, PG_SEA, C_rb_hello1, C_rb_hello3, C_rb_link1, C_rb_ship, 4,
+      { { 11, C_rb_in_force }, { 12, C_rb_in_anchor }, { 4, C_rb_in_seven }, { 7, C_rb_in_skirting } } },
+    { 9990, "Ninefold Radio", "records, adverts, and your own news", 0xffc46a, PG_HELLO, C_hello1, C_hello3, C_link1, C_link9, 0, { { 0, 0 } } },
+    { 10350, "Gravity", "there will be no music", 0xd8cfc0, PG_MIND, C_gr_hello1, C_gr_hello2, C_gr_talk1, C_gr_talk7, 0, { { 0, 0 } } },
+    { 10610, "Edwin FM", "mostly about dinner", 0xff9ac0, PG_CAT, C_ed_ros1, C_ed_ros2, 0, 0, 1, { { 13, C_ed_in_dinner } } },
+    { 10770, "........", "........", 0x8affa0, PG_CODE, C_numbers1, C_numbers2, 0, 0, 0, { { 0, 0 } } },
+};
+static int st = ST_US;                          /* the one that is playing, whether or not it is being received */
+struct item { int16_t what; int32_t arg; const char *words; };
+static struct item list[80];
 static int nlist, listed, waiting;              /* how many; where it is; milliseconds still to wait */
 static bool begun;                              /* the one it is at */
 /* what the front shows */
-static struct { int page, clip, tune; uint32_t since; } now_on = { PG_HELLO, -1, -1, 0 };
+static struct { int page, clip, tune; const char *words; uint32_t since; } now_on = { PG_HELLO, -1, -1, NULL, 0 };
 static int next_tune = -1, asked = -1;
 static uint8_t said[CLIPS];                     /* how often, so that nothing comes round too soon */
-static int breaks, feature, bulletin;
+static int breaks, feature, bulletin, sought;       /* (sought: where in the record to begin, this once) */
 static int last_hour = -1;
 
-static void put(int what, int arg) { if (nlist < (int)ARRAY_SIZE(list)) list[nlist++] = (struct item){ (int16_t)what, arg }; }
+static void put(int what, int arg) { if (nlist < (int)ARRAY_SIZE(list)) list[nlist++] = (struct item){ (int16_t)what, arg, NULL }; }
 static int hour_now(int *minute)
 {
     uint32_t s = NFClockNow();
@@ -55,27 +80,36 @@ static int least(int from, int to)              /* one of these clips that hasn'
     return got;
 }
 static void say_clip(int c) { put(SAY, c); said[c] = (uint8_t)MIN(said[c] + 1, 250); }
+static int record(int i) { return st == ST_US ? i : stations[st].rec[i].tune; }         /* the i'th of this station's */
+static int records_(void) { return st == ST_US ? OURS : stations[st].n; }
 static int pick_tune(int not)
 {
-    static uint8_t bag[TUNES];
-    int n = 0, got = 0;
+    static uint16_t bag[STATIONS];
+    int n = 0, got = 0, most = records_();
+    if (!most)
+        return -1;
     for (int go = 0; go < 2 && !n; go++) {
-        for (int i = 0; i < TUNES; i++)
-            if (!bag[i] && i != not && cv_rand(++n) == 0)
+        for (int i = 0; i < most; i++)
+            if (!(bag[st] >> i & 1) && (record(i) != not || most == 1) && cv_rand(++n) == 0)
                 got = i;
         if (!n)
-            memset(bag, 0, sizeof bag);
+            bag[st] = 0;
     }
-    bag[got] = 1;
-    return got;
+    bag[st] |= (uint16_t)(1 << got);
+    return record(got);
 }
 static void put_tune(int t)                     /* before, it, and after */
 {
+    int before = tunes[t].before, after = tunes[t].after;
+    for (int i = 0; i < stations[st].n; i++)
+        if (stations[st].rec[i].tune == t)
+            before = stations[st].rec[i].before, after = -1;
     put(PAGE, PG_RECORD);
-    put(OVER, tunes[t].before);
+    put(OVER, before), said[before]++;
     put(TUNE, t);
     put(UNTIL, 2600);
-    say_clip(tunes[t].after);
+    if (after >= 0)
+        say_clip(after);
 }
 
 /* ---- the news ---- */
@@ -224,11 +258,79 @@ static void put_hello(void)
     say_clip(h < 5 ? C_night : h < 12 ? C_morning : h < 18 ? C_afternoon : C_evening);
     put(WAIT, 200);
 }
+/* ---- what the others do ---- */
+/* Edwin FM: which noise it was, and what he meant. Nobody else on the air gets so much said in so little time. */
+static const struct { int mew; const char *words; } demands[] = {
+    { 1, "Fish." }, { 2, "Is that a tin I can hear?" }, { 4, "I have never been fed. Not once. Not in my whole life." }, { 1, "The bowl. I can see the bottom of it." },
+    { 3, "You're up! Good. Fish." }, { 5, "Now. Now. Now." }, { 6, "This bowl has been looked at by somebody else. I want another one." }, { 7, "Cheese and onion. Don't pretend you haven't got any." },
+    { 2, "I'll sit on the keyboard. You know I will." }, { 4, "The tin is in the cupboard. The cupboard is behind you. I don't see the problem." }, { 1, "That was first breakfast. This is a different matter." },
+    { 8, "Yes, I love you too. Chicken." }, { 6, "I asked nicely. That was me asking nicely." }, { 7, "It's three in the morning. You weren't busy." }, { 3, "Here is the weather: hungry, with outbreaks of starving." },
+    { 5, "Traffic: there is nothing between you and the fridge." }, { 2, "And now a request, from me, to me. It's fish." }, { 4, "Somebody has moved my bowl. Two inches. I have phoned the police." }, { 1, "The news: no fish. That was the news." },
+    { 8, "I've brought you a present. It's behind the sofa. Fish, please." },
+};
+static uint16_t dreamt[ARRAY_SIZE(demands)];
+static const char *const foods[] = { "Fish", "Chicken", "Cheese and Onion", "Milk", "Your Tea" };
+static const char *const thanks[] = { "Fish! At last. I take back what I said about you. Most of it.", "Chicken. You do love me.", "Cheese and onion! Crunch, crunch. Don't tell the vet.", "Milk. In a saucer, like in the pictures. Very good.", "This was yours? It was very nice. What are you having?" };
+static uint8_t eaten[ARRAY_SIZE(foods)];        /* how long until there is some more of it, in goes of plan_others */
+static void put_words(int clip, const char *words) { put(WORDS, clip); if (nlist) list[nlist - 1].words = words; }
+static void feed(int f) { put(PAGE, PG_ATE), put_words(C_munch, thanks[f]), put(WAIT, 1600), eaten[f] = 6; }
+static void plan_others(void)
+{
+    const struct station *s = &stations[st];
+    bool first = !breaks;
+    breaks++;
+    put(PAGE, s->page);
+    switch (st) {
+    case ST_NIGHT:
+        put(BED, S_smooth), put(WAIT, 1500);
+        say_clip(first || breaks % 4 == 0 ? least(s->hello0, s->hello1) : least(s->link0, s->link1));
+        put(WAIT, 700), put(BEDOFF, 1500), put(WAIT, 500);
+        break;
+    case ST_SEA:
+        say_clip(first || breaks % 4 == 0 ? least(s->hello0, s->hello1) : least(s->link0, s->link1));
+        break;
+    case ST_MIND:
+        if (first || breaks % 5 == 0)
+            say_clip(least(s->hello0, s->hello1)), put(WAIT, 1900);
+        say_clip(least(s->link0, s->link1)), put(WAIT, 2300);
+        if (breaks % 4 == 3)
+            say_clip(least(C_gr_end1, C_gr_end2)), put(WAIT, 2300);
+        return;
+    case ST_CODE:
+        say_clip(least(s->hello0, s->hello1)), put(WAIT, 2400);
+        return;
+    default:
+        if (first || breaks % 8 == 0)
+            say_clip(least(s->hello0, s->hello1)), put(WAIT, 600);
+        for (int go = 0; go < 4; go++) {
+            int b = 0, n = 0;
+            for (int i = 0; i < (int)ARRAY_SIZE(demands); i++)
+                if (dreamt[i] < dreamt[b])
+                    b = i, n = 1;
+                else if (dreamt[i] == dreamt[b] && cv_rand(++n) == 0)
+                    b = i;
+            dreamt[b]++;
+            put_words(C_mew1 + demands[b].mew - 1, demands[b].words), put(WAIT, 2300 + cv_rand(500));
+        }
+        if (breaks % 3 == 0)
+            put(PAGE, PG_ADVERT), put(BED, S_jolly), put(WAIT, 900), say_clip(C_ed_ad), put(WAIT, 700), put(BEDOFF, 900), put(WAIT, 500);
+        if (asked < 0 && breaks % 3 != 1)
+            return;
+    }
+    int t = asked >= 0 ? asked : next_tune >= 0 ? next_tune : pick_tune(-1);
+    asked = -1;
+    next_tune = pick_tune(t);
+    put_tune(t);
+}
 static void plan(void)                          /* some more of it */
 {
     int minute, h = hour_now(&minute);
     nlist = listed = 0, begun = false;
     look_round();
+    if (st != ST_US) {
+        plan_others();
+        return;
+    }
     if (!breaks++) {
         put_hello();
     } else {
@@ -248,6 +350,12 @@ static void plan(void)                          /* some more of it */
     put_tune(t);
 }
 static struct deck *other(void) { live ^= 1; return &music[live]; }
+static void deck_seek(struct deck *d, int part)  /* to so many of its 4096ths: near enough, for a radio */
+{
+    d->at += (int)((int64_t)(d->len - d->at) * part / 4096), d->n = d->k = d->skip = 0;
+    if (d->total != 0x7fffffff)
+        d->left = (int)((int64_t)d->total * (4096 - part) / 4096);
+}
 static void show_step(void)
 {
     for (int guard = 0; guard < 12; guard++) {
@@ -257,14 +365,14 @@ static void show_step(void)
         bool done = true, first = !begun;
         begun = true;
         switch (q->what) {
-        case SAY: case OVER:
+        case SAY: case OVER: case WORDS:
             if (first) {
                 if (voice_data)
                     deck_load(&voice, voice_data + clips[q->arg].at, clips[q->arg].len, false, 4096);
-                now_on.clip = q->arg, now_on.since = TickCount();
+                now_on.clip = q->arg, now_on.words = q->words, now_on.since = TickCount();
                 app_dirty = true;
             }
-            done = q->what == SAY ? !voice.on : deck_left_ms(&voice) < 900;
+            done = q->what != OVER ? !voice.on : deck_left_ms(&voice) < 900;
             break;
         case TUNE: case BED: case STING: {
             bool tune = q->what == TUNE;
@@ -273,6 +381,8 @@ static void show_step(void)
                 deck_fade(&music[live], 400);
             if (r->data)
                 deck_load(other(), r->data, r->len, q->what == BED, tune ? 3800 : q->what == BED ? 2900 : 3700);
+            if (tune && q->words && music[live].on)             /* we came in half way through */
+                deck_seek(&music[live], sought);
             now_on.tune = tune ? q->arg : -1, now_on.since = TickCount();
             app_dirty = true;
             break; }
@@ -284,7 +394,7 @@ static void show_step(void)
             waiting -= 26;
             done = waiting <= 0;
             break;
-        case PAGE: now_on.page = q->arg, now_on.clip = now_on.tune = -1, app_dirty = true; break;
+        case PAGE: now_on.page = q->arg, now_on.clip = now_on.tune = -1, now_on.words = NULL, app_dirty = true; break;
         }
         if (!done)
             return;
@@ -305,15 +415,108 @@ static void ask(int t)                          /* "Coming right up" */
     cut(), asked = t, breaks = MAX(breaks, 1);
     plan();
 }
-static void news_now(void) { cut(); breaks = MAX(breaks, 1); put_news(); next_tune = next_tune >= 0 ? next_tune : pick_tune(-1); put_tune(next_tune), next_tune = pick_tune(next_tune); }
+static void tuned_to(int);
+static void news_now(void)                      /* (Ninefold Radio is the only one with any) */
+{
+    if (st != ST_US)
+        tuned_to(ST_US);
+    cut(), breaks = MAX(breaks, 1), put_news();
+    next_tune = next_tune >= 0 ? next_tune : pick_tune(-1);
+    put_tune(next_tune), next_tune = pick_tune(next_tune);
+}
 static void skip(void)                          /* past this record, or this bit of talking */
 {
     bool tune = now_on.tune >= 0 && music[live].on;
-    if (tune) {
+    int t = tune || !records_() || (st == ST_CAT && cv_rand(3)) ? -1 : next_tune >= 0 ? next_tune : pick_tune(-1);
+    if (t < 0) {
         cut();
         plan();
     } else {
-        int t = next_tune >= 0 ? next_tune : pick_tune(-1);
         ask(t);
     }
+}
+static void give(int f)                         /* something to eat, for Edwin */
+{
+    cut();
+    feed(f);
+}
+
+/* ---- the dial ---- */
+enum { LOW = 8800, HIGH = 10800, CLEAR = 14, LOST = 62 };       /* (how far off is still as clear as can be, and how far is only hiss) */
+static int dial = 9990, dial_to = 9990;         /* where the needle is, and where it is going */
+static struct { int breaks, next, tune, left, total; uint32_t when; bool been; } book[STATIONS];        /* how each was when we left it */
+static int heard(int s) { int d = ABS(dial - stations[s].freq); return d <= CLEAR ? 4096 : d >= LOST ? 0 : 4096 * (LOST - d) / (LOST - CLEAR); }
+static int nearest(void)
+{
+    int b = 0;
+    for (int i = 1; i < STATIONS; i++)
+        if (ABS(dial - stations[i].freq) < ABS(dial - stations[b].freq))
+            b = i;
+    return b;
+}
+static void tuned_to(int s)                     /* they have all been going on without us */
+{
+    int secs;
+    book[st].breaks = breaks, book[st].next = next_tune, book[st].when = TickCount(), book[st].been = true;
+    book[st].tune = now_on.tune >= 0 && music[live].on && music[live].total != 0x7fffffff && !music[live].round ? now_on.tune : -1;
+    book[st].left = music[live].left / 44100, book[st].total = music[live].total / 44100;
+    for (int i = 0; i < MUSIC; i++)
+        music[i].on = false;
+    voice.on = false, nlist = listed = 0, begun = false, ring_in = ring_out, duck = 4096, asked = -1;
+    st = s, breaks = book[s].breaks, next_tune = book[s].next, now_on.page = stations[s].page, now_on.clip = now_on.tune = -1, now_on.words = NULL;
+    secs = book[s].been ? (int)((TickCount() - book[s].when) / 60) : 0;
+    int t = -1, at = 0;
+    if (!book[s].been) {
+        next_tune = -1;
+        if (records_() && s != ST_CAT && s != ST_US)            /* in the middle of something, the first time */
+            t = pick_tune(-1), at = 600 + cv_rand(1800), breaks = 1;
+    } else if (book[s].tune >= 0 && secs < book[s].left - 6 && book[s].total > 0)
+        t = book[s].tune, at = (book[s].total - book[s].left + secs) * 4096 / book[s].total;
+    if (t >= 0) {
+        put(PAGE, PG_RECORD), put(TUNE, t), list[nlist - 1].words = "", put(UNTIL, 2600);
+        sought = at;
+        if (next_tune < 0)
+            next_tune = pick_tune(t);
+    }
+    app_dirty = true;
+}
+/* What comes out: the station as well as it is heard, the hiss, and the whistle that goes up as the needle goes by */
+static void received(int16_t *o, int n)         /* (already the other way round, for the Sound Manager) */
+{
+    static uint32_t noise = 0x2545f491;
+    static int low[2], gain = 4096, whistle;
+    static uint32_t phase;
+    int near_ = nearest(), off = ABS(dial - stations[near_].freq), sweeping = dial != dial_to;
+    int want = sweeping && near_ != st ? 0 : heard(st), sing = MAX(0, 260 - 10 * ABS(off - 40)), pitch = MAX(off - 6, 0) * 7 + 20;
+    for (int i = 0; i < n; i++) {
+        if (!(i & 3))
+            gain += want > gain ? MIN(3, want - gain) : -MIN(6, gain - want), whistle += sing > whistle ? 1 : sing < whistle ? -1 : 0;
+        int fuzz = 4096 - gain, w = 0;
+        if (fuzz > 8 || whistle) {
+            phase += (uint32_t)pitch, w = cv_sin((int)(phase >> 4 & 255)) * MAX(whistle, 0) / 4096 * 9;
+        }
+        for (int c = 0; c < 2; c++) {
+            int v = (int16_t)__builtin_bswap16((uint16_t)o[i * 2 + c]) * gain / 4096;
+            if (fuzz > 8) {
+                noise ^= noise << 13, noise ^= noise >> 17, noise ^= noise << 5;
+                int h = (int)(noise & 0x3fff) - 0x2000;
+                if (!(noise >> 17))             /* a crackle, now and then */
+                    h *= 5;
+                low[c] += (h - low[c]) * 5 / 16;
+                v += low[c] * fuzz / 5200;
+            }
+            v += w;
+            o[i * 2 + c] = (int16_t)__builtin_bswap16((uint16_t)MAX(-32768, MIN(32767, v)));
+        }
+    }
+}
+static void dial_goes(int ticks)                /* the needle, on its way; and who is there when it stops */
+{
+    if (dial != dial_to) {
+        int far = ABS(dial_to - dial), step = MAX(1, MIN(far / 9 + 1, 26)) * ticks;
+        dial += dial_to > dial ? MIN(step, far) : -MIN(step, far), app_dirty = true;
+    }
+    int s = nearest();
+    if (dial == dial_to && s != st && heard(s))
+        tuned_to(s);
 }

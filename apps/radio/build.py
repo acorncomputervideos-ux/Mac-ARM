@@ -18,7 +18,7 @@ sys.path.insert(0, os.path.join(HERE, "..", "..", "tools"))
 import sounds  # noqa: E402
 
 RATE = 22050
-WHO = ("ros", "ger", "ter", "cor", "edw")
+WHO = ("ros", "ger", "ter", "cor", "edw", "sil", "mor", "hug")
 
 
 def script():
@@ -55,6 +55,26 @@ def meow(k):                                    # Edwin, at some length
     return level(np.concatenate(out), -19)
 
 
+def mutter(k):                                  # and on Edwin FM: shorter, and to the point
+    sounds._noise_state[0] = 777 + k
+    s, n = sounds, lambda f, lng, speed=1: np.array([f(i / RATE * speed) for i in range(int(lng / speed * RATE))], np.float32)
+    gap = lambda t: np.zeros(int(t * RATE), np.float32)
+    meow, yowl, mip, prrp, grumble = (s.ui_meow, .78), (s.ui_yowl, 1.15), (s.ui_mip, .2), (s.ui_prrp, .42), (s.ui_grumble, .95)
+    say = (((meow, 1, .1),), ((mip, 1, .12), (meow, .9, .1)), ((prrp, 1, .1), (meow, 1.15, .1)), ((yowl, .9, .1),), ((mip, 1, .1), (mip, 1.1, .1), (mip, 1.2, .1)), ((grumble, 1, .2), (meow, .8, .1)),
+           ((meow, 1.2, .12), (meow, .7, .1)), ((prrp, .9, .1), (prrp, 1.1, .1)))[k]
+    return level(np.concatenate([x for (f, lng), sp, rest in say for x in (n(f, lng, sp), gap(rest))]), -19)
+
+
+def munch(k):                                   # he has been given something
+    rs, out = np.random.RandomState(k), []
+    for i in range(9):
+        m = int(RATE * rs.uniform(.09, .15))
+        out += [np.convolve(rs.randn(m), np.ones(4) / 4, "same") * np.exp(-np.arange(m) / m * 4) * rs.uniform(.6, 1), np.zeros(int(RATE * rs.uniform(.08, .16)))]
+    t = np.arange(int(2.6 * RATE)) / RATE        # and he purrs
+    hum = sum(np.sin(2 * np.pi * 26 * h * t) / h ** .7 for h in range(2, 16)) * (.6 + .4 * np.sin(2 * np.pi * 1.1 * t)) * np.minimum(1, np.minimum(t / .3, (2.6 - t) / .5))
+    return level(np.concatenate(out + [hum * .2]).astype(np.float32), -20)
+
+
 def mp3(a):
     return subprocess.run(["ffmpeg", "-v", "error", "-f", "f32le", "-ar", str(RATE), "-ac", "1", "-i", "-", "-map_metadata", "-1", "-fflags", "+bitexact", "-c:a", "libmp3lame", "-b:a", "40k", "-id3v2_version", "0",
                            "-write_id3v1", "0", "-f", "mp3", "-"], input=a.astype("<f4").tobytes(), capture_output=True, check=True).stdout
@@ -68,6 +88,7 @@ def main():
     pack, lines, names, secs = b"", [], [], 0
     parts = [(n, w, t, lambda n=n: heard(os.path.join(sys.argv[1], n.replace(" ", "_") + ".wav"))) for n, w, t in script()]
     parts += [("meow%d" % (k + 1), "edw", t, lambda k=k: meow(k)) for k, t in enumerate(("Miaow. Miaow! Mrrp. Miaaaow.", "Miaaaow... Mip! Mip!", "Miaow, miaow, miaow. MIAAAAOW. Mip."))]
+    parts += [("mew%d" % (k + 1), "edw", "Miaow.", lambda k=k: mutter(k)) for k in range(8)] + [("munch", "edw", "Om nom nom nom. Prrrrrr.", lambda: munch(3))]
     for n, w, t, f in parts:
         a = f()
         d = mp3(a)

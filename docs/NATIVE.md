@@ -750,6 +750,7 @@ What it needed from the system any program can use (`src/toolbox/nfsys.h`):
 | `NFTell(title, words)` | a card slides up with a few words, for news while another program is in front |
 | `NFRandomBytes(to, n)` | bytes nobody can guess, or false if there are none to be had yet |
 | `NFLeaveFor(program, note, n)`, `NFTakeLeft(to, cap)` | a note of up to 512 bytes for another program, which can take it once, within two minutes |
+| `playing_say(title, by)` in `apps/common/playing.h` (2.2) | what this program is playing, for the widget on the desktop; "" when nothing is |
 | `NFStartWithComputer(on)`, `NFStartsWithComputer()`, `NFCameWithComputer()` | opening with the computer |
 | `NFHide()` | out of sight, still running |
 

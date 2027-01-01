@@ -41,6 +41,7 @@ static struct { int on, x, y, vx, vy, t; } mug;         /* somebody's. on: 1 whe
 static void mug_gone(void);
 static int on = -1;
 static int fish_given;
+static uint32_t fed_at = 1;             /* 1: not looked up yet */
 static uint64_t huff;                   /* when he last went off in one */
 static void hush(void);
 static bool shown;
@@ -141,6 +142,20 @@ void pet_feed(void)
         pet_set_on(true);
     pet.fish = true;
     fish_given++;
+    fed_at = clock_now();
+    char t[16];
+    ksnprintf(t, sizeof t, "%u", fed_at);
+    settings_set("desktop.pet.fed", t);
+    settings_save();
+}
+uint32_t pet_fed(void)
+{
+    if (fed_at == 1) {
+        fed_at = 0;
+        for (const char *s = settings_get("desktop.pet.fed", ""); *s >= '0' && *s <= '9'; s++)
+            fed_at = fed_at * 10 + (uint32_t)(*s - '0');
+    }
+    return fed_at;
 }
 int pet_today(int *fish)                /* (nfsys.h: kCatAway, kCatAbout, kCatAsleep, kCatOffended) */
 {

@@ -563,9 +563,27 @@ windows: a clock face, the date, the weather and up to three cities, whose
 faces are dark while it is night there. Drag it anywhere. A click opens its
 menu: Weather... (the town, as for the Living Desktop; no weather is asked for
 until you name one), Hide the Clock, and every time zone Ninefold knows, to
-tick or untick. Special > Clock and Weather, and Appearance, show and hide
-it. Settings: `desktop.clock = on | off`, `desktop.clock.at = "x y"`,
+tick or untick. Special > Widgets > Clock and Weather, and Appearance, show and
+hide it. Settings: `desktop.clock = on | off`, `desktop.clock.at = "x y"`,
 `desktop.clock.cities = "newyork delhi sydney"` or `none`.
+
+**The other widgets** (2.2, `src/ui/cards.c`) lie under the clock, one below
+another, until one of them is dragged; then they all stay where they are. Each
+is in Special > Widgets, and goes away with the little cross that shows while
+the pointer is over it.
+
+| Widget | Shows | A click |
+| --- | --- | --- |
+| Next in the Diary | the next two things in Daybook, one that has begun until it ends | Daybook, at that day |
+| What's Playing | what Jukebox, Earshot or Ninefold Radio is playing | that program; Jukebox if it is quiet |
+| How Hungry Edwin Is | minutes since his last fish, and his opinion of them | gives him a fish |
+| Notes | the page Note Pad was left at | Note Pad |
+
+The files are read again every four seconds while the desktop is there to be
+seen. A program says what it is playing with `apps/common/playing.h`, which is
+`NFLeaveFor("*Playing", "title\rwho by", n)`; "\r" when it stops. Settings:
+`desktop.widgets = "diary playing edwin notes"` or `none`, `desktop.widget.notes =
+"x y"` and so on, `desktop.pet.fed` (seconds since 1904).
 
 **Appearance** has three leaves. *Themes* is as before. *Desktop Pictures*
 shows the Living Desktop, the pattern and everything in `ninefold/Desktop

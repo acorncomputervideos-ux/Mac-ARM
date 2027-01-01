@@ -138,3 +138,51 @@ ad-crumbs|ter|Love biscuits, but hate all that chewing? Try Mrs Crumb's Crumbs! 
 ad-hold|ter|Do you miss waiting on the telephone? Ring the Hold Music Line! You'll never get through! Your call is important to us! You are number, four thousand and six, in the queue! The Hold Music Line! Please hold!
 ad-undo|cor|Regret. We have all felt it. The party. The gentleman. The karaoke. And now, in a bottle, it is as if it never happened. Undo. The new fragrance, by Cordelia Vane. Undo. For women who did.
 ad-hat|cor|When I go out, people say to me, Cordelia, what is that on your head? And I say, darling, it is a lampshade. Lampshades, of Mayfair. Be seen. Be bright. Be careful near the switch.
+# ================ the other stations
+# ---- The Small Hours, 90.3: Silas Moon, jazz, and nobody else awake
+sh-hello1|sil|You've found The Small Hours. I'm Silas Moon. The coffee's cold, the rain's warm, and the piano's only slightly out of tune. Stay a while.
+sh-hello2|sil|This is The Small Hours. It's always the middle of the night in here. We painted the windows black, and then we lost the key.
+sh-hello3|sil|Silas Moon here, on The Small Hours. If you can hear me, you should be asleep. If you can't hear me, you probably are.
+sh-in-three|sil|Here's one for the night owls. And for one owl in particular, who still owes me ten pounds. The Lamplighters, and Ten Past Three.
+sh-in-blue|sil|He learned the trumpet on a broken computer. Every time it crashed, he wrote another verse. This is Lefty Cursor, with Blue Screen.
+sh-in-cat|sil|A little something from the Edwin Trio. I played with them once. I've still got the scratches.
+sh-in-closing|sil|And this is how we put the chairs up. Closing Time at the Finder. Mind your feet.
+sh-link1|sil|Somewhere out there a screen saver is dancing, and nobody's watching. That's jazz.
+sh-link2|sil|A lady walked in here last night. Tall. Mysterious. She asked me for the time. I said, it's always ten past three, sweetheart. She said, your clock's stopped.
+sh-link3|sil|I once knew a cursor who never stopped blinking. I said, what's wrong? It said, nothing. I'm just waiting for somebody to say something.
+sh-link4|sil|They say you should never go to bed on an argument. So I've been up since nineteen eighty-six.
+sh-link5|sil|The cat's just walked across the piano. He got a round of applause. I've been here thirty years.
+# ---- Radio Barnacle, 94.7: Captain Morag Skerry, rock music, from a boat
+rb-hello1|mor|Ahoy! This is Radio Barnacle, the loudest wee boat on the water! I'm Captain Morag Skerry, and no, we have not got a licence!
+rb-hello2|mor|Radio Barnacle! Broadcasting from somewhere in the Firth of Forth! I'd tell you where, but I dropped the map in the soup!
+rb-hello3|mor|It's Captain Morag! The engine's on fire, the kettle's on the engine, and we have never sounded better! This is Radio Barnacle!
+rb-in-force|mor|Tie down your granny! This is The Bilge, and it's called Force Nine!
+rb-in-anchor|mor|They were banned from every pub in Burntisland, and one in Kinghorn, and it was worth it! It's Salt and Battery, with Anchors and Amplifiers!
+rb-in-seven|mor|This next one's in seven four, so if you're rowing, stop! It's The Hard Drives, and Defragmentation!
+rb-in-skirting|mor|Everybody to the left of the boat! Now everybody to the right! That's it! It's The Skirtings!
+rb-link1|mor|We've sprung a leak! Don't panic! We've put the drummer on it! He's sitting very still!
+rb-link2|mor|A big hello to the coastguard, who listens every night, and who can never, ever, find us! Cooee!
+rb-link3|mor|The seagulls have formed a committee. They want more chips, and less bass. I've told them, it's both, or it's neither!
+rb-link4|mor|Here's the traffic! There's a boat! That's us! That's the traffic!
+rb-link5|mor|If anybody on the shore has a spare bucket, hold it up, and we'll swing by. Actually, make it two.
+rb-ship|mor|And now the shipping news. Ships. There's some. One of them's looking at us. Turn it up!
+# ---- Gravity, 101.1: Professor Hugh Pemberton-Vole thinks about it
+gr-hello1|hug|You are listening to Gravity. I am Professor Hugh Pemberton-Vole. There will be no music. There will be no jokes. There was a joke, in nineteen seventy-one, and we have all regretted it.
+gr-hello2|hug|This is Gravity, the station that takes its time. Our last programme was about patience. It is not finished.
+gr-talk1|hug|Today, we ask, when you scroll down, which way does the page go? It goes up. And so, I put it to you, we have been living a lie.
+gr-talk2|hug|Consider the folder. A folder may contain a folder. And that folder, another. I once followed them, for eleven days. At the bottom there was a text file. It said, turn back.
+gr-talk3|hug|The double click. Why two? One click is a question. Two is a demand. And three, as any scholar will tell you, selects the paragraph.
+gr-talk4|hug|In part nine of our history of the paper clip, we reach the bend. Listeners of a nervous disposition may wish to sit down.
+gr-talk5|hug|I am joined today by an expert on silence. Good evening, doctor. ... Quite. ... No, no. Do go on.
+gr-talk6|hug|Is the Bin truly empty, or is it full of nothing? I asked the philosopher Zeno. He said he would get half way to answering, and then half way again.
+gr-talk7|hug|The cat. Is he on the desktop, or is the desktop under the cat? He has declined to comment. He is, I am told, licking the question.
+gr-end1|hug|Next week, buttons. Are they pushed, or do they let themselves be pushed? Until then, think carefully.
+gr-end2|hug|We must leave it there. Not because we have finished, but because the caretaker would like to go home.
+# ---- Edwin FM, 105.5
+ed-ros1|ros|Hello? This is Rosalind. Edwin's got his own station now. He's locked the door, and he's sitting on the controls. I'm so sorry, everybody.
+ed-ros2|ros|This is Edwin FM. It was going to be a music station. Then he found out that you can ask for things.
+ed-in-dinner|ros|At number one, for the four hundredth week in a row, because he does the counting, it's Edwin, with Where Is My Dinner.
+ed-ad|ter|Edwin FM is brought to you by Fish! It's wet! It's silver! It's gone! Fish!
+# ---- and further along, 107.7, if you look
+numbers1|ger|Seven. Nine. Seven. Nine. Three. Biscuit. Seven. Nine. Seven. Nine. Three. Biscuit. Message ends. Tell nobody about the biscuit.
+numbers2|ger|Four. Four. One. Edwin. Four. Four. One. Edwin. The fish leaves at midnight. I repeat. The fish has left.

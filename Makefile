@@ -70,7 +70,7 @@ $(BUILD)/apps/PartyLine.elf: apps/partyline/irc.h apps/letterbox/mime.h apps/com
 $(eval $(call nf_app,PaperRound,apps/paperround/paperround.c,apps/paperround/resources.py))
 $(BUILD)/apps/PaperRound.elf: apps/paperround/feed.h apps/common/app.h apps/common/canvas.h apps/common/letters.h apps/browser/core.c apps/browser/style.c apps/browser/cookies.c apps/browser/core.h apps/browser/fetch.h
 $(eval $(call nf_app,Radio,apps/radio/radio.c,apps/radio/resources.py))
-$(BUILD)/apps/Radio.elf: apps/radio/deck.h apps/radio/show.h apps/radio/script.gen.h src/media/mp3.c src/media/mp3.h
+$(BUILD)/apps/Radio.elf: apps/radio/deck.h apps/radio/show.h apps/radio/script.gen.h src/media/mp3.c src/media/mp3.h apps/radio/audio/voice.bin
 $(BUILD)/apps/Radio: $(wildcard apps/radio/audio/*)
 $(eval $(call nf_app,Earshot,apps/earshot/earshot.c,apps/earshot/resources.py))
 $(BUILD)/apps/Earshot.elf: apps/earshot/pod.h apps/earshot/play.h apps/paperround/feed.h apps/common/app.h apps/common/canvas.h apps/common/letters.h apps/common/weblink.h apps/browser/core.c apps/browser/cookies.c apps/browser/core.h apps/browser/fetch.h src/media/mp3.c src/media/mp3.h
@@ -766,6 +766,9 @@ test: $(TEST_NEEDS)
 	$(BUILD)/tests/test_earshot
 	$(HOSTCC) -std=gnu11 -O2 -g -Wall -Wextra -Wno-unused-function -fsanitize=address,undefined -fno-sanitize-recover=undefined -I. -Isrc -Isrc/include tests/host/test_radio.c src/media/mp3.c -lm -o $(BUILD)/tests/test_radio
 	$(BUILD)/tests/test_radio apps/radio/audio 1 1
+	OTHERS=-1 $(BUILD)/tests/test_radio apps/radio/audio | tail -1
+	$(HOSTCC) -std=gnu11 -O2 -w -I. -Isrc -Isrc/include tests/host/test_radio.c src/media/mp3.c -lm -o $(BUILD)/tests/test_radio_others
+	OTHERS=20 $(BUILD)/tests/test_radio_others apps/radio/audio
 	@# Corner Shop's reader, on the real list and on damaged ones (AddressSanitizer + UBSan)
 	$(HOSTCC) -std=gnu11 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined -I. tests/host/test_shelf.c -o $(BUILD)/tests/test_shelf
 	$(BUILD)/tests/test_shelf tests/data/shelf.txt

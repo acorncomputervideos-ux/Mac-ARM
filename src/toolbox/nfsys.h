@@ -128,6 +128,10 @@ OSErr NFStartWithComputer(bool on);
 bool NFStartsWithComputer(void);
 bool NFCameWithComputer(void);
 void NFHide(void);                      /* as Hide in the Application menu */
+/* What a program is playing, for the widget on the desktop (2.2): a note
+ * left for the program "*Playing", "title\rwho by", or "\r" when it stops. */
+struct nf_playing { char title[64], by[64]; int owner; };
+const struct nf_playing *nf_playing(void);
 extern void (*nf_post_hook)(int letters);      /* the Finder sets it */
 /* As Restart in the Special menu: every program is asked to quit, this one
  * too, so it returns first (1.9). */

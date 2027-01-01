@@ -20,6 +20,7 @@
  * docs/MUSIC.md describes it.
  */
 #include "ninefold.h"
+#include "../common/playing.h"
 
 #define MP3_NO_STRING
 #include "media/mp3.c"
@@ -3462,6 +3463,12 @@ int main(void)
             rate_changed = false;
             if (radio && f_rate)
                 start_output(f_rate);
+        }
+        {
+            char t[JB_TITLE + 8] = "", sub[2 * JB_TITLE + 8] = "";
+            if (pstate == P_PLAYING)
+                now_title(t, sizeof t, sub, sizeof sub);
+            playing_say(t, sub);
         }
         uint32_t now = TickCount();
         if ((show_vis || fs_win) && now - vis_last >= 2) {      /* 30 pictures a second */

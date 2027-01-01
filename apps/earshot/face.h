@@ -1236,6 +1236,7 @@ static void command(int menu, int item)
 /* ---- time goes by ---- */
 static void tick(void)
 {
+    playing_say(pl.state == P_PLAYING ? cur.e.title : "", cur.show);
     static uint32_t drawn, looked;
     static int was_state;
     uint32_t now = TickCount();

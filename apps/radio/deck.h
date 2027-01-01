@@ -131,6 +131,7 @@ static void desk_ahead(int most)                /* some more, if there is room *
     while (most-- && AHEAD - (ring_in - ring_out) >= 1152)
         desk_make();
 }
+static void received(int16_t *o, int n);        /* (show.h) */
 static void desk_take(int16_t *o, int n)        /* big-endian, as the Sound Manager likes it */
 {
     while ((int)(ring_in - ring_out) < n)
@@ -138,4 +139,5 @@ static void desk_take(int16_t *o, int n)        /* big-endian, as the Sound Mana
     for (int i = 0; i < n * 2; i++)
         o[i] = (int16_t)__builtin_bswap16((uint16_t)ring[(ring_out * 2 + (uint32_t)i) % (AHEAD * 2)]);
     ring_out += (uint32_t)n;
+    received(o, n);
 }

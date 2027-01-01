@@ -12,7 +12,8 @@
 #include "timer.h"
 #include "kprintf.h"
 
-enum { W = 236, FACE = 78, SMALL = 46, TOP = 102, ROW = 88, H = TOP + ROW };
+enum { W = WIDGET_W, FACE = 78, SMALL = 46, TOP = 102, ROW = 88, H = TOP + ROW };
+_Static_assert(H == WIDGET_H, "widget.h");
 static int on = -1, px_x = -1, px_y = -1;
 static int city[WIDGET_CITIES], ncity;
 static uint32_t base[W * H], card[W * H];       /* without the second hand, and with it */
@@ -80,7 +81,7 @@ rect_t widget_rect(void)
 {
     if (!widget_on())
         return R(0, 0, 0, 0);
-    int h = height(), x = px_x >= 0 ? px_x : screen.w - 100 - W, y = px_x >= 0 ? px_y : MENU_H + 16;
+    int h = height(), x = px_x >= 0 ? px_x : screen.w - 130 - W, y = px_x >= 0 ? px_y : MENU_H + 16;
     return R(MAX(MIN(x, screen.w - W), 0), MAX(MIN(y, screen.h - h), MENU_H + 1), W, h);
 }
 
@@ -156,6 +157,7 @@ static void stroke(uint32_t *to, int x0, int y0, int x1, int y1, int r, uint32_t
                 to[y * W + x] = theme_mix(to[y * W + x], c, MIN(in, 16) * 16);
         }
 }
+void widget_stroke(uint32_t *to, int x0, int y0, int x1, int y1, int r, uint32_t c) { stroke(to, x0, y0, x1, y1, r, c); }
 static void disc(int x, int y, int r, uint32_t c) { stroke(base, x, y, x, y, r, c); }
 
 static int turn(int k)                                  /* the sine of k sixtieths of a turn, times 4096 */

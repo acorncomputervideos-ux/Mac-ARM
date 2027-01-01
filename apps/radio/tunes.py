@@ -302,6 +302,157 @@ def creak():                                    # it was a dark and stormy night
     return p.mix(loud=-18, big=3)
 
 
+# ---- and on the other stations ----
+def three():                                    # it is always the same time in there
+    p = Song(20, 4, 69, .33, 71)
+    p.part("bass", who("bass"), 0, .05, .08, .2, 0, eq(38, 1700, ((110, 3, .7),)), (-6, 3, .01, .14), .01)
+    p.part("ride", who("kit"), -17, .3, .15, .3, 0, eq(600, 8000), None, .01), p.part("snare", who("kit"), -16, -.1, .15, .4, 0, eq(180, 7000), None, .012)
+    sits(p, ("piano", "piano", -2, -.25, .35, 70), ("sax", "sax", 1, .08, .45, 110), ("vibes", "vibes", -7, .45, .45, 180), ("violins", "violins", -11, .3, .6, 230))
+    cs = chords("Cm7|Fm7 Bb7|EbM7|AbM7|Fm7|G7|Cm7|G7|Cm7|Fm7 Bb7|EbM7|AbM7|Fm7|G7|Cm7|C7|Fm7|G7|Cm7|Cm2")
+    for i, (b_, d, r, ks) in enumerate(cs[:-2]):
+        lo, to = 28 + (r - 28) % 12, 28 + (cs[i + 1][2] - 28) % 12
+        p.play("bass", lo, b_, d * .7, .8)
+        p.play("bass", to + (1 if i % 2 else -1), b_ + d - .66, .6, .55)
+        for k, m in enumerate(near(r, ks, 58)):
+            p.play("piano", m, b_ + .03 * k, d * .95, .42)
+            if d == 4:
+                p.play("piano", m, b_ + 2.66, 1.1, .3)
+    for b_, d, r, ks in cs[-2:]:
+        p.play("bass", 28 + (r - 28) % 12, b_, 3.8, .7)
+        for k, m in enumerate(near(r, ks, 60) + near(r, ks, 75)):
+            p.play("piano", m, b_ + .12 * k, 4, .4)
+    for bar in range(18):
+        for q, v in ((0, .4), (1, .5), (1.66, .25), (2, .4), (3, .5), (3.66, .25)):
+            p.play("ride", "ride", bar * 4 + q, 0, v)
+        p.play("snare", "tap", bar * 4 + 1, 0, .35), p.play("snare", "tap", bar * 4 + 3, 0, .4)
+    p.tune("piano", "g5:.66 eb5:.34 d5:1 c5:2 | r:.66 c5:.34 eb5:.66 g5:.34 f5:2 | g5:1 bb5:.66 d6:.34 c6:2 | r:4", 0, .6)
+    p.tune("sax", "g4:1.66 bb4:.34 c5:2 | d5:.66 c5:.34 ab4:1 f4:1 ab4:1 | g4:3 r:.66 eb4:.34 | c5:1.66 bb4:.34 ab4:1 g4:1 | ab4:1 c5:.66 eb5:.34 g5:2 | f5:.66 d5:.34 b4:1 g4:2 | eb5:1.66 d5:.34 c5:2 | r:1 g4:1 b4:1 d5:1 | g5:1.66 f5:.34 eb5:1 c5:1 | d5:.66 c5:.34 ab4:1 c5:1 d5:1 | bb4:2.66 g4:.34 bb4:1 | c5:1 eb5:.66 g5:.34 ab5:2 | g5:.66 f5:.34 c5:1 ab4:2 | b4:1 d5:.66 f5:.34 ab5:1 g5:1 | eb5:4", 4, .72, scoop=.6, shake=.18)
+    p.tune("vibes", "r:2 eb6:.66 d6:.34 bb5:1 | r:4 | r:2 g5:.66 bb5:.34 d6:1 | r:2 g5:1 eb5:1 | r:4 | r:4 | r:2 g5:.66 bb5:.34 eb6:1 | r:4", 6, .45)
+    pad(p, "violins", cs[10:], .38, 67)
+    return p.mix(big=2.4, loud=-17)
+
+
+def blue():                                     # it has happened again, and he is not even angry
+    p = Song(36, 4, 116, .33, 72)
+    p.part("bass", who("bass"), 1, .08, .06, .2, 0, eq(40, 1900, ((110, 3, .7),)), (-6, 3, .01, .14), .008)
+    p.part("ride", who("kit"), -15, .3, .1, .3, 0, eq(500, 9000), None, .006), p.part("snare", who("kit"), -12, -.1, .1, .4, 0, eq(160), None, .008), p.part("toms", who("kit"), -8, -.1, .1, .4, 0, eq(65), None, .006), p.part("cymbals", who("kit"), -13, -.2, .2, .2, 0, eq(350), None, .004)
+    sits(p, ("trumpet", "trumpet", 1, .05, .35, 260), ("sax", "sax", -1, -.2, .3, 120), ("piano", "piano", -5, -.3, .25, 100), ("bones", "trombones", -9, .35, .3, 120))
+    a = "Cm7|Cm7|Cm7|C7|Fm7|Fm7|Cm7|Cm7|Ab7|G7|Cm7|G7"
+    cs = chords("|".join((a, a, a)))
+    walk(p, "bass", cs, .82)
+    for bar in range(36):
+        for q, v in ((0, .5), (1, .65), (1.66, .35), (2, .5), (3, .65), (3.66, .35)):
+            p.play("ride", "ride", bar * 4 + q, 0, v)
+        p.play("snare", "tap", bar * 4 + 1.66, 0, .3), p.play("snare", "tap", bar * 4 + 3, 0, .45)
+    for bar in (11, 23, 35):
+        fill(p, bar, 3, .55)
+    stab(p, "piano", cs, (1.66, 3), .5, 62, .3)
+    riff = "r:.66 g4:.34 c5:.66 eb5:.34 f5:.66 f#5:.34 g5:1 | r:1 f5:.66 eb5:.34 c5:2 | r:.66 g4:.34 c5:.66 eb5:.34 f5:.66 f#5:.34 g5:1 | bb5:1 g5:.66 e5:.34 c5:2 | r:.66 c5:.34 f5:.66 ab5:.34 bb5:.66 b5:.34 c6:1 | r:1 ab5:.66 f5:.34 c5:2 | r:.66 g4:.34 c5:.66 eb5:.34 f5:.66 f#5:.34 g5:1 | r:1 f5:.66 eb5:.34 c5:2 | c6:1.66 ab5:.34 gb5:1 eb5:1 | f5:.66 d5:.34 b4:1 g4:2 | c5:1 eb5:.66 f#5:.34 g5:1 c5:1 | "
+    p.tune("trumpet", riff + "r:4", 0, .7, legato=.85, scoop=.5)
+    p.tune("sax", "g5:2.66 f5:.34 eb5:1 | c5:.66 bb4:.34 g4:1 r:2 | eb5:.66 f5:.34 g5:.66 bb5:.34 c6:2 | bb5:.66 g5:.34 e5:1 bb4:1 c5:1 | ab5:2.66 g5:.34 f5:1 | c5:.66 ab4:.34 f4:1 r:1 c5:1 | eb5:1 g5:.66 f5:.34 eb5:.66 c5:.34 bb4:1 | g4:1 c5:.66 d5:.34 eb5:2 | gb5:.66 eb5:.34 c5:.66 ab4:.34 c5:1 eb5:1 | d5:.66 f5:.34 ab5:.66 b5:.34 d6:1 b5:1 | c6:1.66 g5:.34 eb5:1 c5:1 | r:4", 12, .78, legato=.9, scoop=.7, shake=.15)
+    p.tune("bones", "r:3 c4:.5 r:.5 | r:4 | r:3 eb4:.5 r:.5 | r:4 | r:3 f4:.5 r:.5 | r:4 | r:3 eb4:.5 r:.5 | r:4 | ab3:2 c4:2 | b3:2 g3:2 | c4:1 r:3 | r:4", 12, .6)
+    p.tune("trumpet", riff + "c5:1 r:3", 24, .85, legato=.85, scoop=.5), p.tune("sax", riff + "c5:1 r:3", 24, .65, -12, .85, scoop=.4)
+    return p.mix(big=1.6, loud=-15.5)
+
+
+def amps(p, gain=-2):                           # two of them, and a pick bass
+    p.part("bass", who("pick"), 1, 0, .01, .1, 0, eq(40, 5500, ((90, 2, .7), (1400, 4, .8))), (-6, 3, .01, .12), .003, .2, .8)
+    for side, pan in (("L", -.8), ("R", .8)):
+        p.part("loud" + side, who("loud"), gain, pan, .08, .15, 0, eq(110, 7000, ((400, -3, 1),)))
+
+
+def force():                                    # a fiddle, lashed to the mast
+    p = Song(44, 4, 164, 0, 73)
+    rhythm(p, 1), amps(p), small(p, -8)
+    sits(p, ("fiddle", "violin", 2, .1, .2, 260), ("fiddles", "violins", -3, -.3, .3, 240), ("timpani", "timpani", -5, 0, .3, 45), ("horns", "horns", -5, .3, .35, 110))
+    a, b = "Dm|Dm|C|C|Dm|Dm|Am|Dm", "F|F|C|C|Gm|Gm|A|A"
+    cs = chords("|".join((a[:11], a, a, b, a, a)))
+    bass(p, "bass", cs, ((0, .45, 0), (.5, .45, 0), (1, .45, 1), (1.5, .45, 0), (2, .45, 0), (2.5, .45, 2), (3, .45, 1), (3.5, .45, 4)), .85)
+    groove(p, range(4, 44), "X...x.x.X...x.x.", "....X.......X...", "x...x...x...x...", hv=.7), groove(p, range(28, 44), "..x.......x.....", "..............x.", "..x...x...x...x.", hv=.5)
+    for bar in range(4):
+        p.play("timpani", 50, bar * 4, 2, .9), p.play("timpani", 45, bar * 4 + 2, 1, .7), p.play("timpani", 45, bar * 4 + 3, 1, .8)
+    power(p, "loud", cs[:4], ((0, 3.8),), .8), power(p, "loud", cs[4:20], ((0, .4), (1, .4), (1.5, .4), (2.5, .4), (3, .9)), .82), power(p, "loud", cs[20:28], ((0, 3.8),), .85), power(p, "loud", cs[28:], ((0, .9), (1, .4), (1.5, .9), (2.5, .4), (3, .9)), .88)
+    one = "d5:1 f5:.5 a5:.5 d6:1 a5:1 | f5:.5 e5:.5 d5:.5 e5:.5 f5:1 d5:1 | c5:1 e5:.5 g5:.5 c6:1 g5:1 | e5:.5 d5:.5 c5:.5 d5:.5 e5:1 c5:1 | d5:1 f5:.5 a5:.5 d6:1 e6:1 | f6:.5 e6:.5 d6:.5 c6:.5 a5:1 f5:1 | e5:.5 f5:.5 e5:.5 d5:.5 c5:1 e5:1 | d5:1 d5:.5 d5:.5 d5:2"
+    run = "d6:.5 a5:.5 f5:.5 a5:.5 d6:.5 a5:.5 f5:.5 a5:.5 | d6:.5 e6:.5 f6:.5 e6:.5 d6:.5 c6:.5 a5:1 | c6:.5 g5:.5 e5:.5 g5:.5 c6:.5 g5:.5 e5:.5 g5:.5 | c6:.5 d6:.5 e6:.5 d6:.5 c6:.5 a5:.5 g5:1 | d6:.5 a5:.5 f5:.5 a5:.5 d6:.5 e6:.5 f6:.5 g6:.5 | a6:1 f6:1 d6:1 a5:1 | e6:.5 d6:.5 c6:.5 b5:.5 a5:.5 c6:.5 e6:1 | d6:1 d6:.5 d6:.5 d6:2"
+    mid = "a5:2 c6:1 f6:1 | e6:1.5 d6:.5 c6:2 | g5:2 c6:1 e6:1 | d6:1.5 c6:.5 g5:2 | bb5:2 d6:1 g6:1 | f6:1.5 e6:.5 d6:2 | c#6:1 e6:1 a6:2 | g6:1 f6:1 e6:1 c#6:1"
+    p.tune("fiddle", one, 4, .85, legato=.85, scoop=.2), p.tune("fiddle", run, 12, .85, legato=.85), p.tune("fiddles", one, 12, .6, legato=.85)
+    p.tune("fiddle", mid, 20, .9, shake=.15), p.tune("fiddles", mid, 20, .75, -12), p.tune("horns", "f4:4 | a4:4 | e4:4 | g4:4 | d4:4 | g4:4 | e4:4 | c#4:4", 20, .75)
+    p.tune("fiddle", run, 28, .95, legato=.85), p.tune("fiddles", one, 28, .8, legato=.85), p.tune("horns", one, 28, .6, -12, .85)
+    p.tune("fiddle", one, 36, 1, 12, .85), p.tune("fiddles", one, 36, .95, legato=.85), p.tune("horns", one, 36, .75, -12, .85)
+    for bar, how in ((3, 2), (11, 0), (19, 1), (27, 2), (35, 0), (43, 2)):
+        fill(p, bar, how)
+    crash(p, 4, 12, 20, 24, 28, 36, v=.7)
+    return p.mix(loud=-14)
+
+
+def anchor():                                   # they only know four chords, and they are very pleased with all of them
+    p = Song(52, 4, 186, 0, 74)
+    rhythm(p, 1), amps(p), small(p, -8)
+    sits(p, ("trumpets", "trumpets", -4, .35, .2, 230), ("bones", "trombones", -5, -.35, .2, 110), ("bells", "glock", -11, .2, .3, 500))
+    p.part("lead", who("loud"), 0, .05, .25, .1, 0, eq(240, 8000, ((1200, 2, 1),)), None, .004, 0, 0, .2)
+    a, b = "G|D|Em|C|G|D|C|D", "Em|C|G|D|Em|C|D|D"
+    cs = chords("|".join((a[:8], a, a, b, a, b, a, a)).replace("||", "|"))[:52]
+    bass(p, "bass", cs, tuple((k / 2, .45, 0 if k < 6 else 2 if k == 6 else 4) for k in range(8)), .85)
+    groove(p, range(4, 52), "X.....x.X.x.....", "....X.......X...", "x.x.x.x.x.x.x.x.", hv=.6)
+    power(p, "loud", cs[:4], ((0, 1.3), (1.5, 1.3), (3, .9)), .8), power(p, "loud", cs[4:20], tuple((k / 2, .42) for k in range(8)), .74), power(p, "loud", cs[20:28], ((0, 3.8),), .88)
+    power(p, "loud", cs[28:36], tuple((k / 2, .42) for k in range(8)), .78), power(p, "loud", cs[36:44], ((0, 1.9), (2, 1.9)), .88), power(p, "loud", cs[44:], ((0, 1.3), (1.5, 1.3), (3, .9)), .9)
+    one = "b4:1 d5:1 g5:1.5 a5:.5 | f#5:1 d5:1 a4:2 | g5:1 f#5:1 e5:1 b4:1 | c5:1.5 d5:.5 e5:2 | b4:1 d5:1 g5:1.5 a5:.5 | b5:1 a5:1 f#5:1 d5:1 | e5:1 g5:1 c6:1 b5:1 | a5:3 r:1"
+    sing = "g5:1.5 g5:.5 b5:2 | g5:1.5 e5:.5 c5:2 | d5:1.5 g5:.5 b5:1 d6:1 | a5:3 r:1 | g5:1.5 g5:.5 b5:2 | c6:1.5 b5:.5 g5:1 e5:1 | f#5:1 a5:1 d6:1 c6:1 | a5:4"
+    p.tune("lead", one, 4, .85, legato=.9, scoop=.3), p.tune("lead", one, 12, .9, legato=.9, scoop=.3), p.tune("trumpets", third(one, "G A B C D E F#"), 12, .6, legato=.7)
+    p.tune("lead", sing, 20, .95, scoop=.4, shake=.15), p.tune("trumpets", sing, 20, .8, legato=.7), p.tune("bones", sing, 20, .8, -12, .7)
+    p.tune("lead", one, 28, .9, legato=.9, scoop=.3), p.tune("bells", one, 28, .5, 12)
+    p.tune("lead", sing, 36, 1, scoop=.4, shake=.15), p.tune("lead", third(sing, "G A B C D E F#"), 36, .7, scoop=.3), p.tune("trumpets", sing, 36, .85, legato=.7), p.tune("bones", sing, 36, .85, -12, .7)
+    p.tune("lead", one[:one.rindex("|")] + "| g5:4", 44, 1, legato=.9, scoop=.3), p.tune("trumpets", one[:one.rindex("|")] + "| g5:1 r:3", 44, .9, legato=.7), p.tune("bones", one[:one.rindex("|")] + "| g5:1 r:3", 44, .85, -12, .7)
+    for bar, how in ((3, 2), (11, 0), (19, 2), (27, 1), (35, 0), (43, 2)):
+        fill(p, bar, how)
+    crash(p, 4, 12, 20, 24, 28, 36, 40, 44, v=.7)
+    return p.mix(loud=-13.5)
+
+
+class Cat:                                      # Edwin, in tune, more or less (the voice is tools/sounds.py's)
+    def __init__(self):
+        sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../tools"))
+        import sounds
+        self.s, self.had = sounds, {}
+
+    def play(self, m, d, vel, rs, bend=None):
+        k = m, round(d, 3)
+        if k not in self.had:
+            s, f, lng = self.s, 440 * 2 ** ((m - 69) / 12), max(.14, d + .1)
+            far = .07 / lng
+            shape = ((0, .05), (min(.3, far * 3), .5), (.6, 1), (1, .35))
+            n = int(lng * s.RATE)
+            a = np.array([s._cat("sing", i / s.RATE, lng, ((0, f * .8), (min(.5, far), f), (1, f * .97)), shape, 0.02, .5) for i in range(n)], np.float32)
+            a = np.interp(np.arange(int(lng * RATE)) / RATE, np.arange(n) / s.RATE, a).astype(np.float32)
+            self.had[k] = np.stack((a, a), 1)
+        return self.had[k] * vel
+
+
+def dinner():                                   # he wrote it himself
+    p = Song(36, 4, 126, 0, 75)
+    rhythm(p, 0), small(p, -8)
+    p.part("bass", who("bass"), 0, 0, .02, .08, 0, LOW, (-6, 3, .01, .14), .004, .15, .5)
+    p.part("cat", Cat(), 1, 0, .2, .1, 0, eq(200)), p.part("cats", Cat(), -8, .5, .35, .1, 0, eq(300)), p.part("catz", Cat(), -8, -.5, .35, .1, 0, eq(300))
+    sits(p, ("piano", "piano", -4, -.35, .15, 160), ("trumpets", "trumpets", -6, .35, .25, 230), ("bones", "trombones", -6, -.3, .25, 110), ("violins", "violins", -8, .3, .4, 230), ("bells", "glock", -12, .2, .3, 500))
+    a, b = "C|Am|F|G|C|Am|F G|C", "F|G|Em|Am|F|G|C|G7"
+    cs = chords("|".join(("C|Am|F|G", a, a, b, a)))
+    bass(p, "bass", cs, tuple((k / 2, .42, k % 2) for k in range(8)), .8)
+    groove(p, range(4, 36), "X...X...X...X...", "....X.......X..o", "..x...x...x...x.", hv=.6), p.pattern("clap", "clap", range(12, 36), "....X.......X...", .8), shuffle(p, range(36), .45)
+    stab(p, "piano", cs, (.5, 1.5, 2.5, 3.5), .6, 66, .2)
+    one = "e5:1 e5:.5 g5:.5 a5:1 g5:1 | e5:1 c5:1 r:2 | a5:1 a5:.5 g5:.5 f5:1 a5:1 | g5:3 r:1 | e5:1 e5:.5 g5:.5 c6:1 a5:1 | g5:1 e5:1 r:2 | f5:1 a5:1 g5:1 b4:1 | c5:3 r:1"
+    mid = "a5:2 f5:2 | b5:2 g5:2 | g5:1 b5:1 e6:2 | c6:4 | a5:1 c6:1 f6:2 | d6:1 b5:1 g5:2 | e6:4 | r:1 g5:1 a5:1 b5:1"
+    back = "r:4 | r:2 e5:.5 e5:.5 e5:1 | r:4 | r:2 d5:.5 d5:.5 d5:1 | r:4 | r:2 e5:.5 e5:.5 e5:1 | r:4 | r:2 g5:.5 g5:.5 c6:1"
+    p.tune("trumpets", "e5:1 e5:.5 g5:.5 a5:1 g5:1 | e5:1 c5:1 r:2 | a5:1 a5:.5 g5:.5 f5:1 a5:1 | g5:1 g5:1 g5:1 r:1", 0, .7, legato=.7)
+    p.tune("cat", one, 4, .9, legato=.85), p.tune("cats", back, 4, .8, legato=.7), p.tune("catz", third(back, "C D E F G A B"), 4, .8, legato=.7)
+    p.tune("cat", one, 12, .9, legato=.85), p.tune("trumpets", back, 12, .7, legato=.6), p.tune("bones", back, 12, .7, -12, .6), p.tune("catz", third(one, "C D E F G A B"), 12, .7, legato=.85)
+    p.tune("cat", mid, 20, 1), pad(p, "violins", cs[20:28], .55, 69), p.tune("bells", mid, 20, .4, 12)
+    p.tune("cat", one, 28, 1, legato=.85), p.tune("cats", third(one, "C D E F G A B"), 28, .8, legato=.85), p.tune("catz", third(one, "C D E F G A B", 2), 28, .6, legato=.85), p.tune("trumpets", one, 28, .6, legato=.7), p.tune("bones", back, 28, .7, -12, .6)
+    for bar, how in ((3, 2), (11, 0), (19, 1), (27, 2), (35, 3)):
+        fill(p, bar, how)
+    crash(p, 4, 12, 20, 28, v=.55)
+    return p.mix(loud=-15)
+
+
 # ---- and these are over in a moment ----
 def sting(seed, bars, bpm, text, cs_, sets):
     p = Song(bars + 1, 4, bpm, 0, seed)
@@ -329,7 +480,7 @@ def newsting():
     return sting(63, 4, 126, "d5:.5 a5:.5 d6:1 c6:.5 a5:.5 f5:1 | g5:.5 a5:.5 bb5:1 a5:.5 g5:.5 e5:1 | d6:.5 d6:.5 d6:2 r:1 | r:4", "Dm Bb|Gm A7|Dm|Dm|Dm", (("trumpets", 0, .9), ("bones", -12, .85), ("bells", 0, .5)))
 
 
-TUNES = ("kettle", "lastbus", "mindcat", "tiles", "seven", "slowboat", "bleep", "skirting", "closing")
+TUNES = ("kettle", "lastbus", "mindcat", "tiles", "seven", "slowboat", "bleep", "skirting", "closing", "three", "blue", "force", "anchor", "dinner")
 BEDS = ("newsbed", "jolly", "smooth", "sailing", "creak")
 STINGS = ("ident1", "ident2", "newsting")
 

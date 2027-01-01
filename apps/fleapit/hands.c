@@ -76,8 +76,10 @@ static bool sound_step(void)
             n = 1024, memset(t, 0, 1024 * 4);
     } else {
         struct mp3_header mh;
-        if (p->size >= 4 && mp3_header(d, &mh) && mh.bytes <= (int)p->size)
-            n = MAX(mp3_decode(&mp3, d, (int)p->size, t, &mh), 0);
+        if (p->size >= 4 && mp3_header(d, &mh) && mh.bytes <= (int)p->size) {
+            n = mp3_decode(&mp3, d, (int)p->size, t, &mh);      /* (never inside MAX, which would decode it twice) */
+            n = MAX(n, 0);
+        }
     }
     if (off < -60000 || (made == 0 && off < 0))         /* what comes before the place */
         skip = (int)MIN(-off * H->rate / 1000000, n);

@@ -243,7 +243,7 @@ static void ground(const struct view *v)
                 q = mixed(q, lit[2][c], beam_at(w >> 8, z));
             if (h->wet) {                       /* puddles have the sky in them */
                 int pud = (int)(hash2((uint32_t)(w >> 17), (uint32_t)(along >> 9)) & 127);
-                q = mixed(q, scr[mirror][x], MIN(220, h->wet * (90 + pud) / 256));
+                q = mixed(q, scr[mirror][x], MIN(220, h->wet * (110 + pud / 3) / 256));
             }
             row[x] = q;
         }

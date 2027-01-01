@@ -147,7 +147,8 @@ static void tune_fill(int i)
                 continue;
             }
             tune.p += f;
-            tune.n = MAX(mp3_decode(tune.d, tune.p, h.bytes, tune.pcm, &h), 0);
+            int got = mp3_decode(tune.d, tune.p, h.bytes, tune.pcm, &h);    /* (never inside MAX, which would decode it twice) */
+            tune.n = MAX(got, 0);
             tune.p += h.bytes;
             tune.at = MIN(tune.skip, tune.n);
             tune.skip -= tune.at;

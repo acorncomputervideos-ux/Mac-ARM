@@ -54,7 +54,7 @@ def stick(p, a, b, r):
 PAINT, CHROME, TYRE, DARK, LEATHER, LAMP, SKIN, CLOTH, SCARF, CAT, SPOT, GLASS, EYE, WHITE, PAINT2, PLATE, HUB = range(17)
 STUFF = {
     CHROME: ((.62, .66, .74), .85, 90, 0), TYRE: ((.055, .055, .075), .04, 12, 0), DARK: ((.05, .04, .07), .05, 20, 0),
-    LEATHER: ((.50, .27, .13), .08, 24, 0), LAMP: ((.75, .05, .05), .25, 60, .25), SKIN: ((.88, .60, .45), .04, 16, 0),
+    LEATHER: ((.50, .27, .13), .08, 24, 0), LAMP: ((.62, .02, .03), .35, 60, .2), SKIN: ((.88, .60, .45), .04, 16, 0),
     CLOTH: ((.30, .32, .36), .02, 8, 0), SCARF: ((.95, .84, .62), .03, 10, 0), CAT: ((.045, .045, .07), .20, 22, 0),
     SPOT: ((.95, .95, .95), .05, 10, 0), GLASS: ((.35, .45, .55), .75, 120, 0), EYE: ((.9, .8, .1), .1, 50, .2),
     WHITE: ((.93, .92, .88), .15, 40, 0), PLATE: ((.92, .78, .2), .1, 20, .05), HUB: ((.55, .57, .62), .6, 60, 0),
@@ -83,16 +83,16 @@ def roadster(p, lean=0, cat=True):              # the Sunday car: 1962, or there
     for z in (1.25, -1.2):                                              # arches
         b = np.maximum(b, -cyl(q, (.9, .335, z), .40, .32, 0, .02))
     b = np.maximum(b, -rbox(q, (0, .93, -.16), (.50, .28, .50), .14))   # where one sits
-    b = np.maximum(b, .17 - p[..., 1])
-    d(PAINT, b)
+    b = np.maximum(b, .25 - p[..., 1])
+    d(PAINT, np.maximum(b, -(np.abs(rbox(q, (0, .62, -1.62), (.40, .5, .42), .16)) - .006)))    # the lid of the boot, by its shut line
     d(LEATHER, rbox(q, (.25, .60, -.40), (.19, .28, .10), .09))
     d(DARK, rbox(q, (0, .46, -.1), (.50, .1, .5), .05))
-    d(CHROME, np.minimum(ell(q, (.30, .46, -1.97), (.34, .04, .08)), stick(q, (.0, .46, -1.99), (.56, .47, -1.86), .032)))    # bumpers
-    d(LAMP, np.minimum(ell(q, (.515, .635, -1.86), (.085, .085, .10)), ell(q, (.325, .625, -1.93), (.070, .070, .09))))
-    d(CHROME, np.minimum(ring(q, (.515, .635, -1.90), .092, .013, 2), ring(q, (.325, .625, -1.975), .077, .012, 2)))
+    d(CHROME, np.minimum(ell(q, (.44, .40, -1.99), (.20, .045, .09)), stick(q, (.28, .40, -2.04), (.66, .41, -1.84), .036)))    # bumpers
+    d(LAMP, np.minimum(ell(q, (.515, .635, -1.86), (.105, .105, .11)), ell(q, (.285, .625, -1.945), (.085, .085, .09))))
+    d(CHROME, np.minimum(ring(q, (.515, .635, -1.90), .112, .016, 2), ring(q, (.285, .625, -1.985), .092, .015, 2)))
     d(CHROME, np.maximum(cyl(q, (.33, .26, -1.95), .052, .2, 2, .01), -cyl(q, (.33, .26, -2.2), .036, .2, 2, .004)))
     d(CHROME, np.maximum(ring(p, (.25, .86, -.56), .15, .016, 2), .82 - p[..., 1]))
-    d(PLATE, rbox(p, (0, .40, -1.99), (.20, .055, .03), .01))
+    d(PLATE, rbox(q, (0, .475, -2.03), (.20, .062, .03), .01))
     # the windscreen
     s = np.abs(ell(q, (0, .72, .1), (.64, .42, .48))) - .012
     s = np.maximum(np.maximum(s, .32 - p[..., 2]), .78 - p[..., 1])
@@ -179,8 +179,9 @@ def sky(d):
     return np.where(h > 0, a, g * (1 - np.clip(-h * 2, 0, .6)))
 
 
-def photo(solid, paint, paint2=None, w=120, h=72, yaw=0, lean=0, width=2.0, high=1.5, lit=False, y0=-.06, roll=0):
+def photo(solid, paint, paint2=None, w=120, h=72, yaw=0, lean=0, width=2.0, high=1.5, lit=False, y0=-.87, roll=0, more=None, aa=None):
     """from behind and a little above; width: metres across the picture"""
+    AA = aa or 3
     W, H = w * AA, h * AA
     cy, sy = math.cos(yaw), math.sin(yaw)
     eye = V(0, 2.0, -9.0)
@@ -190,7 +191,7 @@ def photo(solid, paint, paint2=None, w=120, h=72, yaw=0, lean=0, width=2.0, high
     up = up if up[1] > 0 else -up
     jj, ii = np.mgrid[0:H, 0:W]
     px = ((ii + .5) / W - .5) * width
-    py = ((H - jj - .5) / H) * (width * h / w) + y0 - .44
+    py = ((H - jj - .5) / H) * (width * h / w) + y0
     at = V(0, .62, 0) + px[..., None] * right + py[..., None] * up
     rd = norm(at - eye).astype(np.float32).reshape(-1, 3)
     ro = np.broadcast_to(eye, rd.shape)
@@ -230,7 +231,9 @@ def photo(solid, paint, paint2=None, w=120, h=72, yaw=0, lean=0, width=2.0, high
     stuff = dict(STUFF)
     stuff[PAINT] = (paint, .20, 70, 0)
     stuff[PAINT2] = (paint2 or paint, .30, 60, 0)
-    c, shine, gloss, own = (np.array([stuff.get(m, stuff[DARK])[k] for m in range(17)], np.float32)[mats] for k in range(4))
+    stuff.update(more or {})
+    top = max(stuff) + 1
+    c, shine, gloss, own = (np.array([stuff.get(m, stuff[DARK])[k] for m in range(top)], np.float32)[mats] for k in range(4))
     # how much of the sky each place sees, and whether the sun does
     ao = np.ones(len(ix), np.float32)
     for k, s in ((.06, 1.5), (.16, .9), (.34, .5)):

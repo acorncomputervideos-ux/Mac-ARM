@@ -1,4 +1,6 @@
-Ninefold 2.2. The Fleapit: a little cinema. Put a USB stick of films in and they are on Tonight's Programme. Click one, and the curtains open
+Ninefold 2.2.1. The welcome's music is music again: it had turned into hiss. Films with MP3 sound would have hissed too
+Edwin says he preferred the hiss. He does a good one himself
+From 2.2: The Fleapit: a little cinema. Put a USB stick of films in and they are on Tonight's Programme. Click one, and the curtains open
 Space stops and starts it, the arrows skip, F is the full screen and S the subtitles. Leave half way and it keeps your place
 It shows MP4, MOV and MKV films, the sort a phone or camera makes. You can double-click one in any folder too
 Widgets: your diary, what is playing, notes, and how hungry Edwin says he is, under the clock on the desktop. Choose them in Special > Widgets

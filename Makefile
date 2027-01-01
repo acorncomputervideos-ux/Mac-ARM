@@ -783,6 +783,7 @@ test: $(TEST_NEEDS)
 	  $(HOSTCC) $$W $$A apps/fleapit/test/words.c -o $(BUILD)/tests/film_words && \
 	  python3 tests/host/test_film.py $(BUILD)/tests $(BUILD)/tests/film; \
 	else echo "test_film: ffmpeg is not here, skipped"; fi
+	python3 tests/host/test_tune.py $(BUILD)/tests
 	$(HOSTCC) -std=gnu11 -O2 -g -Wall -Wextra -Wno-unused-function -fsanitize=address,undefined -fno-sanitize-recover=undefined -I. -Isrc -Isrc/include tests/host/test_radio.c src/media/mp3.c -lm -o $(BUILD)/tests/test_radio
 	$(BUILD)/tests/test_radio apps/radio/audio 1 1
 	OTHERS=-1 $(BUILD)/tests/test_radio apps/radio/audio | tail -1

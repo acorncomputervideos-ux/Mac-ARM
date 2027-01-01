@@ -11,7 +11,7 @@ NAME = "Earshot"
 
 
 def resources(rf, r):
-    appres.standard(rf, r, NAME, CREATOR, "1.2",
+    appres.standard(rf, r, NAME, CREATOR, "1.3",
                     "Podcasts: find shows, follow them, and carry on where you left off. Shows are found with gpodder.net and fyyd.de.",
                     [("File", ["Find Shows/F", "Read a List of Shows…/O", "Save a List of Shows…", "-", "Look for New Episodes/R", "-", "Quit/Q"]),
                      ("Edit", ["(Undo/Z", "-", "Cut/X", "Copy/C", "Paste/V"]),

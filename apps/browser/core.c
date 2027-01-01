@@ -463,7 +463,8 @@ int bw_http_head(const char *buf, size_t n, struct bw_http *h)
         const char *val = buf + v;
         int vl = (int)(le - v);
         if (nl == 8 && bw_starts(name, nl, "location")) {
-            bw_copy(h->location, sizeof h->location, val, vl);
+            h->too_far = vl >= (int)sizeof h->location;
+            bw_copy(h->location, sizeof h->location, val, h->too_far ? 0 : vl);
         } else if (nl == 12 && bw_starts(name, nl, "content-type")) {
             int k = 0;
             while (k < vl && val[k] != ';' && !bw_space(val[k]))

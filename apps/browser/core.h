@@ -16,7 +16,9 @@
  */
 
 /* ---- URLs ---- */
-#define BW_URL_MAX 2048
+#ifndef BW_URL_MAX                      /* (the BBC's podcasts end at addresses of 2,300) */
+#define BW_URL_MAX 4096
+#endif
 
 struct bw_url {
     char scheme[12];          /* lower case: http, https, file, about */
@@ -42,6 +44,7 @@ void bw_url_encode(char *out, int cap, const char *s);
 struct bw_http {
     int status;               /* 200, 301, ... */
     char location[BW_URL_MAX];
+    bool too_far;             /* there is one, but it is longer than that: half an address is none */
     char ctype[64];           /* lower case, without parameters: "text/html" */
     char charset[24];         /* lower case, or "" */
     char filename[64];        /* what Content-Disposition calls it, or "" */

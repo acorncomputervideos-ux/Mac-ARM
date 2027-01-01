@@ -11,6 +11,7 @@
 #include "apps/common/letters.h"
 #define MP3_NO_STRING
 #include "media/mp3.c"
+#define BW_URL_MAX 8192                 /* (each hop of a podcast's advertisers adds to the address) */
 #include "apps/browser/core.c"
 #include "apps/browser/cookies.c"
 #define BROWSER_AGENT "Mozilla/5.0 (Ninefold; ARM64) NinefoldEarshot/1.0"

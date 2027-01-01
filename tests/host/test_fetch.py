@@ -63,6 +63,7 @@ def chunks(b):
 
 
 posted = []
+FAR = b"Signature=" + b"abcdefghij~-_%3D" * 200 + b"__"      # the BBC's are 2,300 letters, and no good without the last
 
 
 def pages(path, body, port, cookie=b""):
@@ -82,6 +83,9 @@ def pages(path, body, port, cookie=b""):
         "/100": [b"HTTP/1.1 100 Continue\r\n\r\n", 0.1, LEN % 2 + b"hi"],
         "/hop": [b"HTTP/1.1 302 Found\r\nLocation: /a/../len?x#y\r\nContent-Length: 0\r\n\r\n"],
         "/safe": [b"HTTP/1.1 301 Moved\r\nLocation: https://site.test/len\r\n\r\n"],
+        "/far": [b"HTTP/1.1 302 Found\r\nLocation: /whole?" + FAR + b"\r\n\r\n"],
+        "/whole": [LEN % len(path) + path.encode()],
+        "/farther": [b"HTTP/1.1 302 Found\r\nLocation: /whole?" + FAR * 3 + b"\r\n\r\n"],
         "/round": [b"HTTP/1.1 302 Found\r\nLocation: " + P + b"/round\r\n\r\n"],
         "/odd": [b"HTTP/1.1 302 Found\r\nLocation: gopher://x/\r\n\r\n"],
         "/404": [b"HTTP/1.1 404 No\r\nContent-Length: 4\r\n\r\nnone"],
@@ -161,6 +165,7 @@ cases = [
     ("/close", None, 6, 200, BIG[:70000], 0, ""), ("/chunks", None, 6, 200, BIG, 0, "image/png"), ("/cut", None, 6, 200, b"abc", 1, ""),
     ("/slow", None, 6, 200, b"abc", 0, ""), ("/empty", None, 6, 200, b"", 0, "text/html"), ("/204", None, 6, 204, b"", 0, ""),
     ("/100", None, 6, 200, b"hi", 0, ""), ("/hop", None, 6, 200, BIG, 0, W + "/len?x"), ("/safe", None, 6, 200, BIG, 0, "https://site.test/len"),
+    ("/far", None, 6, 200, b"/whole?" + FAR, 0, ""), ("/farther", None, 7, 302, None, 0, "too long"),
     ("/round", None, 7, 302, None, 0, "Too many"), ("/odd", None, 7, 302, None, 0, "doesn't work"), ("/404", None, 6, 404, b"none", 0, ""),
     ("/enough", None, 6, 200, None, 1, ""), ("/post", "a=1&b=2", 6, 200, b"a=1&b=2", 0, ""), ("/post303", "a=1", 6, 200, b"got", 0, "/got"),
     ("/post307", "a=1", 6, 200, b"a=1", 0, "/post"), ("/ftp", None, 7, None, None, 0, "isn't a web server"), ("/flood", None, 7, None, None, 0, "isn't a web server"),

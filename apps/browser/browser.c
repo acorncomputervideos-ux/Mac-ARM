@@ -12,6 +12,7 @@
  * before and the cookies are files in ninefold/Preferences.
  */
 #include "ninefold.h"
+#define BW_URL_MAX 3072                 /* (with its tabs' history in them, 4096 is more than a program may have) */
 #include "core.c"
 #include "reader.h"
 #include "paint.h"

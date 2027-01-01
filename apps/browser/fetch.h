@@ -198,6 +198,10 @@ static bool fetch_headed(struct fetch *f, int head_len)
         return f->head_n > 0;
     }
     fetch_keep_cookies(f, head_len);
+    if (f->h.status >= 300 && f->h.status < 400 && f->h.too_far) {
+        fetch_fail(f, "That address is too long", "The server sends the browser to one that it can't read whole.");
+        return false;
+    }
     if (f->h.status >= 300 && f->h.status < 400 && f->h.status != 304 && f->h.location[0]) {
         fetch_hang_up(f);
         if (++f->redirects > 8) {

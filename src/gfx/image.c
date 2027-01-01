@@ -1,9 +1,11 @@
-/* Picture files by their contents: JPEG, PNG, GIF or BMP (original code). */
+/* Picture files by their contents: JPEG, PNG, GIF, WebP, SVG or BMP (original code). */
 #include "gfx/image.h"
 #include "gfx/bmp.h"
 #include "gfx/gif.h"
 #include "gfx/jpeg.h"
 #include "gfx/png.h"
+#include "gfx/svg.h"
+#include "gfx/webp.h"
 #include "errors.h"
 #include "heap.h"
 #include "kprintf.h"
@@ -29,6 +31,33 @@ int image_decode(const uint8_t *data, uint32_t len, uint32_t **px, int *w, int *
         }
         gif_close(g);
         return *px ? 0 : E_NOMEM;
+    }
+    if (webp_is_webp(data, len)) {
+        struct webp *p = webp_open(data, len);
+        const uint32_t *f = p ? webp_frame(p, 0) : NULL;
+        int n;
+        *px = NULL;
+        if (f) {
+            webp_size(p, w, h, &n);
+            size_t all = (size_t)*w * (size_t)*h;
+            *px = kmalloc(all * 4);
+            for (size_t i = 0; *px && i < all; i++)
+                (*px)[i] = f[i] & 0xffffff;
+        }
+        webp_close(p);
+        return *px ? 0 : f ? E_NOMEM : E_INVAL;
+    }
+    if (svg_is_svg(data, len)) {
+        svg_size(data, len, w, h);
+        size_t all = (size_t)*w * (size_t)*h;
+        *px = kmalloc(all * 4);
+        if (!*px || !svg_draw(data, len, *w, *h, *px)) {
+            kfree(*px);
+            return E_NOMEM;
+        }
+        for (size_t i = 0; i < all; i++)
+            (*px)[i] &= 0xffffff;
+        return 0;
     }
     return bmp_decode(data, len, px, w, h);
 }

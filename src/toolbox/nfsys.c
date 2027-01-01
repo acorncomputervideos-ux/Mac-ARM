@@ -13,6 +13,8 @@
 #include "gfx/image.h"
 #include "gfx/jpeg.h"
 #include "gfx/png.h"
+#include "gfx/svg.h"
+#include "gfx/webp.h"
 #include "ui/wm.h"
 #include "board.h"
 #include "clock.h"
@@ -39,8 +41,11 @@ static struct {
     bool used;
     int owner, w, h;
     uint32_t *px;                       /* a still picture's */
-    uint8_t *file;                      /* a GIF's */
+    uint8_t *file;                      /* a GIF's, a WebP's, an SVG's */
+    uint32_t len;
     struct gif *gif;
+    struct webp *webp;
+    bool svg;                           /* drawn afresh at each size it is shown */
     uint32_t *shown;                    /* at the size it is shown, as it goes on the screen */
     int sw, sh, sframe;
     uint32_t clear;                     /* the most clear a pixel of shown is, 0-255 */
@@ -58,6 +63,7 @@ static int64_t pixel_bytes(void)
 static void drop(int i)
 {
     gif_close(pics[i].gif);
+    webp_close(pics[i].webp);
     kfree(pics[i].file);
     kfree(pics[i].px);
     kfree(pics[i].shown);
@@ -210,6 +216,25 @@ static int32_t open_picture(uint8_t *d, uint32_t len, NFPictureInfo *info)
         gif_size(g, &pics[i].w, &pics[i].h, &n);
         info->frames = (int16_t)n;
         info->format = 4;
+    } else if (webp_is_webp(d, len)) {
+        struct webp *g = webp_open(d, len);
+        int n;
+        if (!g || !webp_frame(g, 0)) {
+            webp_close(g);
+            kfree(d);
+            return paramErr;
+        }
+        pics[i].webp = g;
+        pics[i].file = d;
+        webp_size(g, &pics[i].w, &pics[i].h, &n);
+        info->frames = (int16_t)n;
+        info->format = 5;
+    } else if (svg_is_svg(d, len)) {
+        pics[i].svg = true;
+        pics[i].file = d;
+        pics[i].len = len;
+        svg_size(d, len, &pics[i].w, &pics[i].h);
+        info->format = 6;
     } else {
         info->format = jpeg_is_jpeg(d, len) ? 2 : png_is_png(d, len) ? 3 : 1;
         r = png_is_png(d, len) ? png_decode_clear(d, len, &pics[i].px, &pics[i].w, &pics[i].h)
@@ -255,13 +280,26 @@ int32_t NFOpenPictureData(const void *data, int32_t len, NFPictureInfo *info)
 static OSErr copy_picture(int32_t ref, int16_t frame, int16_t turn, int32_t x, int32_t y, int32_t w, int32_t h,
                           uint32_t *to, int32_t row, int32_t toW, int32_t toH, uint32_t *most);
 
+static OSErr draw_svg(int i)
+{
+    uint32_t *px = pics[i].shown;
+    if (!svg_draw(pics[i].file, pics[i].len, pics[i].sw, pics[i].sh, px))
+        return memFullErr;
+    pics[i].clear = 0;
+    for (int64_t k = 0; k < (int64_t)pics[i].sw * pics[i].sh; k++) {
+        pics[i].clear = MAX(pics[i].clear, px[k] >> 24);
+        px[k] = __builtin_bswap32(px[k]);
+    }
+    return noErr;
+}
+
 static OSErr show_picture(int32_t ref, int16_t frame, int32_t showW, int32_t showH, int32_t x, int32_t y, int32_t w, int32_t h,
                           uint32_t *to, int32_t row, bool over)
 {
     int i = pic_of(ref);
     if (i < 0 || showW < 1 || showH < 1 || showW > 4096 || showH > 20000 || x < 0 || y < 0 || w < 1 || h < 1 || x + w > showW || y + h > showH)
         return paramErr;
-    if (!pics[i].shown || pics[i].sw != showW || pics[i].sh != showH || (pics[i].gif && pics[i].sframe != frame)) {
+    if (!pics[i].shown || pics[i].sw != showW || pics[i].sh != showH || ((pics[i].gif || pics[i].webp) && pics[i].sframe != frame)) {
         if (!pics[i].shown || pics[i].sw != showW || pics[i].sh != showH) {
             kfree(pics[i].shown);
             pics[i].shown = pixel_bytes() + (int64_t)showW * showH * 4 > MAX_ALL ? NULL : kmalloc((size_t)showW * (size_t)showH * 4);
@@ -270,7 +308,7 @@ static OSErr show_picture(int32_t ref, int16_t frame, int32_t showW, int32_t sho
             if (!pics[i].shown)
                 return memFullErr;
         }
-        OSErr e = copy_picture(ref, frame, 0, 0, 0, pics[i].w, pics[i].h, pics[i].shown, showW, showW, showH, &pics[i].clear);
+        OSErr e = pics[i].svg ? draw_svg(i) : copy_picture(ref, frame, 0, 0, 0, pics[i].w, pics[i].h, pics[i].shown, showW, showW, showH, &pics[i].clear);
         if (e)
             return e;
         pics[i].sframe = frame;
@@ -326,7 +364,7 @@ void NFClosePicture(int32_t ref)
 int16_t NFPictureDelay(int32_t ref, int16_t frame)
 {
     int i = pic_of(ref);
-    return i >= 0 && pics[i].gif ? (int16_t)MIN(gif_delay(pics[i].gif, frame), 32767) : 0;
+    return i < 0 ? 0 : pics[i].gif ? (int16_t)MIN(gif_delay(pics[i].gif, frame), 32767) : pics[i].webp ? (int16_t)MIN(webp_delay(pics[i].webp, frame), 32767) : 0;
 }
 
 OSErr NFCopyPicture(int32_t ref, int16_t frame, int16_t turn, int32_t x, int32_t y, int32_t w, int32_t h,
@@ -343,8 +381,16 @@ static OSErr copy_picture(int32_t ref, int16_t frame, int16_t turn, int32_t x, i
     int i = pic_of(ref);
     if (i < 0 || toW < 1 || toH < 1 || w < 1 || h < 1)
         return paramErr;
-    const uint32_t *px = pics[i].gif ? gif_frame(pics[i].gif, frame) : pics[i].px;
     int pw = pics[i].w, ph = pics[i].h;
+    if (pics[i].svg && !pics[i].px) {           /* drawn once, as big as it says it is */
+        pics[i].px = kmalloc((size_t)pw * (size_t)ph * 4);
+        if (!pics[i].px)
+            return memFullErr;
+        svg_draw(pics[i].file, pics[i].len, pw, ph, pics[i].px);
+    }
+    const uint32_t *px = pics[i].gif ? gif_frame(pics[i].gif, frame) : pics[i].webp ? webp_frame(pics[i].webp, frame) : pics[i].px;
+    if (!px)
+        return memFullErr;
     turn &= 3;
     int tw = turn & 1 ? ph : pw, th = turn & 1 ? pw : ph;
     if (x < 0 || y < 0 || x + w > tw || y + h > th)

@@ -204,7 +204,7 @@ enum { KIND_OTHER, KIND_MP3, KIND_FLAC, KIND_OGG, KIND_WAV, KIND_M4A, KIND_AIFF,
 static int kind_of(const char *path)
 {
     static const struct { char e[6]; uint8_t k; } t[] = { { "mp3", KIND_MP3 }, { "flac", KIND_FLAC }, { "ogg", KIND_OGG }, { "opus", KIND_OGG }, { "oga", KIND_OGG }, { "wav", KIND_WAV }, { "m4a", KIND_M4A },
-        { "mp4", KIND_M4A }, { "aif", KIND_AIFF }, { "aiff", KIND_AIFF }, { "jpg", KIND_PICTURE }, { "jpeg", KIND_PICTURE }, { "png", KIND_PICTURE }, { "gif", KIND_PICTURE }, { "txt", KIND_TEXT }, { "nfo", KIND_TEXT },
+        { "mp4", KIND_M4A }, { "aif", KIND_AIFF }, { "aiff", KIND_AIFF }, { "jpg", KIND_PICTURE }, { "jpeg", KIND_PICTURE }, { "png", KIND_PICTURE }, { "gif", KIND_PICTURE }, { "webp", KIND_PICTURE }, { "txt", KIND_TEXT }, { "nfo", KIND_TEXT },
         { "cue", KIND_TEXT }, { "log", KIND_TEXT }, { "m3u", KIND_TEXT }, { "exe", KIND_PROGRAM }, { "scr", KIND_PROGRAM }, { "bat", KIND_PROGRAM }, { "cmd", KIND_PROGRAM }, { "com", KIND_PROGRAM }, { "msi", KIND_PROGRAM },
         { "vbs", KIND_PROGRAM }, { "js", KIND_PROGRAM }, { "lnk", KIND_PROGRAM }, { "pif", KIND_PROGRAM }, { "jar", KIND_PROGRAM }, { "ps1", KIND_PROGRAM }, { "elf", KIND_PROGRAM }, { "nfp", KIND_PROGRAM }, { "sh", KIND_PROGRAM } };
     const char *e = ending(leaf(path));

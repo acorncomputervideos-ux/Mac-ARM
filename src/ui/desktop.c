@@ -3682,7 +3682,7 @@ static int picname(void *ctx, const struct vfs_dirent *e)
     while (dot && e->name[dot] != '.')
         dot--;
     const char *x = e->name + dot;
-    if (!dot || (strcmp(x, ".jpg") && strcmp(x, ".JPG") && strcmp(x, ".jpeg") && strcmp(x, ".png") && strcmp(x, ".PNG") && strcmp(x, ".bmp")))
+    if (!dot || (strcmp(x, ".jpg") && strcmp(x, ".JPG") && strcmp(x, ".jpeg") && strcmp(x, ".png") && strcmp(x, ".PNG") && strcmp(x, ".bmp") && strcmp(x, ".webp")))
         return 0;
     int j = p->n++;
     for (; j && strcmp(p->name[j - 1], e->name) > 0; j--) {

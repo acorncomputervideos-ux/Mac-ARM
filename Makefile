@@ -261,6 +261,8 @@ $(BUILD)/%.o: %.S
 	@mkdir -p $(dir $@)
 	$(CC) $(ASFLAGS) -MMD -c $< -o $@
 
+# SVG drawings are made with the floating-point unit, on the programs' thread only (src/gfx/svg.h)
+$(BUILD)/src/gfx/svg.o: CFLAGS := $(filter-out -mgeneral-regs-only,$(CFLAGS)) -fno-math-errno -ffp-contract=off
 $(BUILD)/%.o: %.c
 	@mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) -MMD -ffunction-sections -fdata-sections -c $< -o $@
@@ -564,6 +566,14 @@ test: $(TEST_NEEDS)
 	  $(HOSTCC) -std=gnu11 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined -Isrc/include -Isrc tests/host/test_gif.c src/gfx/gif.c -o $(BUILD)/tests/test_gif && \
 	  $(BUILD)/tests/test_gif $(BUILD)/tests/gif; \
 	else echo "(Pillow missing: the GIF decoder was not tested)"; fi
+	@# WebP pictures, lossy, lossless, clear and moving, the same way
+	if python3 -c "import PIL" 2>/dev/null; then \
+	  rm -rf $(BUILD)/tests/webp && python3 tests/host/mk_webp_tests.py $(BUILD)/tests/webp && \
+	  $(HOSTCC) -std=gnu11 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined -Isrc/include -Isrc tests/host/test_webp.c src/gfx/webp.c -o $(BUILD)/tests/test_webp && \
+	  $(BUILD)/tests/test_webp $(BUILD)/tests/webp; \
+	else echo "(Pillow missing: the WebP decoder was not tested)"; fi
+	@# SVG drawings: pixels that must be what they are, then damaged ones
+	$(HOSTCC) -std=gnu11 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined -Isrc/include -Isrc tests/host/test_svg.c src/gfx/svg.c -o $(BUILD)/tests/test_svg && $(BUILD)/tests/test_svg
 	@# The calendar file, its dates (every day from 1904 to 2039, against the C library) and reminders
 	$(HOSTCC) -std=gnu11 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined -Isrc/include -Isrc tests/host/test_agenda.c -o $(BUILD)/tests/test_agenda
 	$(BUILD)/tests/test_agenda

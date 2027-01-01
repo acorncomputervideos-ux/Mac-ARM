@@ -410,7 +410,7 @@ static int find_path(const char *url, char *path, struct vfs_dirent *d, char *la
 static const char *type_of(const char *name)
 {
     static const char *const t[][2] = {
-        { ".jpg", "image/jpeg" }, { ".jpeg", "image/jpeg" }, { ".png", "image/png" }, { ".gif", "image/gif" },
+        { ".jpg", "image/jpeg" }, { ".jpeg", "image/jpeg" }, { ".png", "image/png" }, { ".gif", "image/gif" }, { ".webp", "image/webp" }, { ".svg", "image/svg+xml" },
         { ".bmp", "image/bmp" }, { ".txt", "text/plain; charset=utf-8" }, { ".pdf", "application/pdf" },
         { ".mp3", "audio/mpeg" }, { ".wav", "audio/wav" }, { ".mp4", "video/mp4" }, { ".mov", "video/quicktime" },
     };

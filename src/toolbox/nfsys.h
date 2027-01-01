@@ -8,11 +8,11 @@
 #include "toolbox/nffiles.h"
 #include "toolbox/picture.h"
 
-/* ---- picture files (BMP, JPEG, PNG, GIF) ---- */
+/* ---- picture files (BMP, JPEG, PNG, GIF, WebP, SVG) ---- */
 typedef struct NFPictureInfo {
     int32_t width, height;
     int16_t frames;                     /* more than one: a moving GIF */
-    int16_t format;                     /* 1 BMP, 2 JPEG, 3 PNG, 4 GIF */
+    int16_t format;                     /* 1 BMP, 2 JPEG, 3 PNG, 4 GIF, 5 WebP, 6 SVG */
 } NFPictureInfo;
 /* Reads a picture file; a number above 0 to know it by, or an error. It
  * is let go when the program quits, or by NFClosePicture. */

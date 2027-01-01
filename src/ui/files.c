@@ -175,7 +175,8 @@ static enum kind kind_of(const struct ent *e)
         if (has_ext(d->name, text[i]))
             return K_TEXT;
     if (d->type == FOURCC('J', 'P', 'E', 'G') || has_ext(d->name, "bmp") || has_ext(d->name, "jpg") ||
-        has_ext(d->name, "jpeg") || has_ext(d->name, "png") || has_ext(d->name, "gif"))
+        has_ext(d->name, "jpeg") || has_ext(d->name, "png") || has_ext(d->name, "gif") ||
+        has_ext(d->name, "webp") || has_ext(d->name, "svg"))
         return K_PICTURE;
     if (has_ext(d->name, "elf") || (has_ext(d->name, "img") && !memcmp(d->name, "kernel", 6)))
         return K_KERNEL;
@@ -1556,7 +1557,7 @@ static enum win_kind open_ent(const struct ent *e, const char *path)
             return WIN_PICTURE;
         }
         if (err == E_INVAL)
-            set_msg(C_ERROR, "\"%s\" can't be opened, because it is not a PNG, JPEG, GIF or BMP picture that Ninefold can read.%s", shown(&e->d), "");
+            set_msg(C_ERROR, "\"%s\" can't be opened, because it is not a PNG, JPEG, GIF, WebP, SVG or BMP picture that Ninefold can read.%s", shown(&e->d), "");
         else
             fail("\"%s\" can't be opened", shown(&e->d), err);
         return WIN_FILES;

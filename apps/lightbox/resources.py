@@ -12,7 +12,7 @@ NAME = "Lightbox"
 
 def resources(rf, r):
     appres.standard(rf, r, NAME, CREATOR, "2.0",
-                    "Looks at PNG, JPEG, GIF and BMP pictures, a folder at a time. Double-click for the real size, "
+                    "Looks at PNG, JPEG, GIF, WebP, SVG and BMP pictures, a folder at a time. Double-click for the real size, "
                     "drag to move about, Return for a slideshow.",
                     [("File", ["Open…/O", "Close/W", "-", "Use as Desktop Picture", "-", "Print…/P", "-", "Quit/Q"]),
                      ("Edit", ["(Undo/Z", "-", "(Cut/X", "(Copy/C", "(Paste/V"]),

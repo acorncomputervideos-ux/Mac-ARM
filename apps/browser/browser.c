@@ -31,7 +31,7 @@ enum { I_ADD = 1, I_SHOW = 2, I_FIRST = 4 };
 #define TIPS_URL "about:tips"
 #define PIC_URL "about:picture/"
 #define SOURCE "view-source:"
-#define PAGE_TYPES "text/html, text/plain, image/png, image/jpeg, image/gif, */*;q=0.5"
+#define PAGE_TYPES "text/html, text/plain, image/webp, image/png, image/jpeg, image/gif, image/svg+xml, */*;q=0.5"
 
 /* What words in the address bar search with (Preferences: menu 201 has
  * their names, in this order). All of them answer without scripts. */
@@ -1781,7 +1781,7 @@ static void step_pics(void)
             j->sheet = false;
             j->pic = next;
             p->state = P_COMING;
-            job_begin(j, p->url, "image/png, image/jpeg, image/gif, image/bmp");
+            job_begin(j, p->url, "image/webp, image/png, image/jpeg, image/gif, image/svg+xml, image/bmp");
             next = -1;                          /* the next one next time */
         }
         if (F_BUSY(&j->f)) {
@@ -2470,7 +2470,7 @@ static void to_utf8(const char *s, char *out, int cap)
 /* ---- local files ---- */
 static bool is_picture(const char *nm, int nl)
 {
-    static const char *const ends[] = { ".png", ".jpg", ".jpeg", ".gif", ".bmp" };
+    static const char *const ends[] = { ".png", ".jpg", ".jpeg", ".gif", ".bmp", ".webp", ".svg" };
     for (unsigned i = 0; i < ARRAY_SIZE(ends); i++) {
         int k = (int)strlen(ends[i]);
         if (nl > k && bw_starts(nm + nl - k, (size_t)k, ends[i]))

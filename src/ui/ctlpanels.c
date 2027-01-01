@@ -701,7 +701,7 @@ static int paper_found(void *ctx, const struct vfs_dirent *e)
 {
     size_t n = strlen(e->name);
     (void)ctx;
-    if (e->dir || e->hidden || e->name[0] == '.' || n >= sizeof paper->name || !(ends(e->name, n, ".jpg") || ends(e->name, n, ".jpeg") || ends(e->name, n, ".png") || ends(e->name, n, ".bmp")))
+    if (e->dir || e->hidden || e->name[0] == '.' || n >= sizeof paper->name || !(ends(e->name, n, ".jpg") || ends(e->name, n, ".jpeg") || ends(e->name, n, ".png") || ends(e->name, n, ".bmp") || ends(e->name, n, ".webp")))
         return 0;
     int j = npaper++;
     for (; j && strcmp(paper[j - 1].name, e->name) > 0; j--)

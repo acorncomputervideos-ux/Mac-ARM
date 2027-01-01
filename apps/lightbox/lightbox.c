@@ -1,6 +1,6 @@
 /*
  * Lightbox - looks at pictures (0.81; original code; docs/NATIVE.md):
- * PNG, JPEG, GIF (moving ones move) and BMP, one folder at a time, with a
+ * PNG, JPEG, GIF and WebP (moving ones move), SVG and BMP, one folder at a time, with a
  * strip of small ones, a slideshow, and Use as Desktop Picture. The files
  * are read and scaled by the system (src/toolbox/nfsys.h).
  */
@@ -45,7 +45,8 @@ static bool ext_is(const uint8_t *p, const char *e)
 static bool is_picture(const NFCatItem *it)
 {
     return !it->isFolder && (it->fdType == FOUR_CC('J', 'P', 'E', 'G') || ext_is(it->spec.name, "png") || ext_is(it->spec.name, "jpg") ||
-                             ext_is(it->spec.name, "jpeg") || ext_is(it->spec.name, "gif") || ext_is(it->spec.name, "bmp"));
+                             ext_is(it->spec.name, "jpeg") || ext_is(it->spec.name, "gif") || ext_is(it->spec.name, "bmp") ||
+                             ext_is(it->spec.name, "webp") || ext_is(it->spec.name, "svg"));
 }
 
 static int pw(void) { return turn & 1 ? info.height : info.width; }
@@ -144,7 +145,7 @@ static void name_of(int i, char *s, int cap)
 
 static void draw(void)
 {
-    static const char *const formats[] = { "", "BMP", "JPEG", "PNG", "GIF" };
+    static const char *const formats[] = { "", "BMP", "JPEG", "PNG", "GIF", "WebP", "SVG" };
     char s[160], nm[70];
     cv_rect(0, 0, W, VH, 0x3a3a42);
     if (cur < 0) {

@@ -5,8 +5,8 @@ library is included. It is what `https://` and Tin Cans use.
 
 | File | What it does |
 | --- | --- |
-| `src/net/crypto.c` | SHA-256/384/512, HMAC, HKDF, ChaCha20-Poly1305, AES-128-GCM, X25519, and the checking of RSA (PKCS #1, PSS) and ECDSA (P-256, P-384) signatures |
-| `src/net/tls.c` | a TLS 1.3 client (RFC 8446) and the checking of certificates (RFC 5280); it touches no network, bytes go in and out |
+| `src/net/crypto.c` | SHA-256/384/512, HMAC, HKDF, ChaCha20-Poly1305, AES-128-GCM, the key exchanges X25519 and P-256, and the checking of RSA (PKCS #1, PSS) and ECDSA (P-256, P-384) signatures |
+| `src/net/tls.c` | a TLS 1.3 client (RFC 8446), with TLS 1.2 (RFC 5246) for servers that have nothing newer (2.1), and the checking of certificates (RFC 5280); it touches no network, bytes go in and out |
 | `src/net/secure.c` | joins it to TCP, looks up the name, asks for the date |
 | `src/net/roots.c` | the authorities that are trusted: 115, made by `tools/mkroots.py` from Debian's `ca-certificates`, which is Mozilla's list |
 | `src/drivers/rng.c` | random numbers from the chip's own generator; without them no connection is made |
@@ -34,12 +34,17 @@ clock is used, and a wrong clock then gives "out of date".
 
 ## What it does not do
 
-- TLS 1.3 only. A server that has only TLS 1.2 is refused, with a message.
-- One key exchange (X25519). A server without it is refused.
+- TLS 1.3 and 1.2 only. Older ones are not safe and are refused, with a message.
+- In TLS 1.2, only the good half of it: a fresh key each time (ECDHE) and
+  sealed records (ChaCha20-Poly1305, AES-128-GCM). No CBC, no RSA key
+  exchange, no SHA-1, no second handshake. If a server that has TLS 1.3 is
+  made to use 1.2 by somebody on the way, that is noticed.
+- Key exchange over X25519 or P-256. P-384 is not offered, so a server that
+  has only TLS 1.2 and a P-384 certificate is refused.
 - No check that a certificate has been revoked.
 - No certificates for bare IP addresses, and no client certificates.
 - It has been tested hard, but nobody outside the project has audited it. The
-  elliptic curve code that handles our own secret (X25519) takes the same
+  elliptic curve code that handles our own secret (X25519, P-256) takes the same
   steps whatever the key; the AES code uses tables, and so is not hardened
   against another program on the same computer timing it.
 
@@ -49,5 +54,6 @@ clock is used, and a wrong clock then gives "out of date".
 `cryptography`, checks the real authorities' own signatures, and talks to
 OpenSSL's server: honest servers that must be believed, dishonest ones that
 must be refused, a machine in the middle that changes a byte, and 60,000
-damaged certificates. `make test-net` does it through Ninefold's own network
+damaged certificates; then TLS 1.2 in the same way, with each cipher, both
+master secrets, and a downgrade. `make test-net` does it through Ninefold's own network
 code in QEMU, with frames lost on the way.

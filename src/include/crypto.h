@@ -4,7 +4,8 @@
  * written from the standards: SHA-256/384/512 (FIPS 180-4), HMAC (RFC
  * 2104), HKDF (RFC 5869), ChaCha20-Poly1305 (RFC 8439), AES-128-GCM (FIPS
  * 197, SP 800-38D), X25519 (RFC 7748), RSA PKCS #1 v1.5 and PSS checking
- * (RFC 8017), ECDSA checking on P-256 and P-384 (FIPS 186-4).
+ * (RFC 8017), ECDSA checking on P-256 and P-384 (FIPS 186-4), and the
+ * key exchange on P-256 (SP 800-56A).
  *
  * No state of its own and no memory taken: everything is the caller's.
  * What handles secrets runs in time that does not depend on them, except
@@ -41,6 +42,10 @@ bool aead_open(const struct aead *a, const uint8_t nonce[12], const void *ad, si
 
 /* out = k * u; false if the result is zero (a bad u). u NULL: the base point. */
 bool x25519(uint8_t out[32], const uint8_t k[32], const uint8_t *u);
+
+/* The same on P-256. Points are 4,X,Y. k: any 32 bytes, big-endian. False if
+ * the point is not on the curve, or the result is nowhere. */
+bool p256(uint8_t out[65], const uint8_t k[32], const uint8_t *point);
 
 /* Signatures over a digest of `bits`. RSA: big-endian modulus of up to
  * 4096 bits. ECDSA: point is 4,X,Y; the signature is DER. */

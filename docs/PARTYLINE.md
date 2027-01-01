@@ -46,7 +46,7 @@ type `/join #room`.
 ## What it doesn't do
 
 - **No direct connections** between people (DCC), so no files.
-- Secure lines need **TLS 1.3** and a certificate from a known authority.
+- Secure lines need **TLS 1.3 or 1.2** and a certificate from a known authority.
   Some old networks have neither: untick Secure and use port 6667. Then
   anybody on the way can read the talk.
 - Letters outside Mac Roman are shown as the nearest there is, or as `?`.

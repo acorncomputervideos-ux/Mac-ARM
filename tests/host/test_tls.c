@@ -49,6 +49,8 @@ static int vectors(const char *path)
         } else if (!strcmp(op, "x25519")) {
             bool ok = x25519(out, a[1], n[2] ? a[2] : NULL);
             got = ok || n[0] ? 32 : 0;
+        } else if (!strcmp(op, "p256")) {
+            got = p256(out, a[1], n[2] ? a[2] : NULL) ? 65 : 0;
         } else if (!strcmp(op, "chacha") || !strcmp(op, "aes")) {
             struct aead k;
             aead_key(&k, *op == 'c' ? AEAD_CHACHA : AEAD_AES128, a[1]);
@@ -149,7 +151,7 @@ static int get(char **v)
         }
         tls_feed(t, buf, (size_t)k);
     }
-    printf("%d %zu %u %s\n", e, total, sum, e < -1 ? tls_error_text(e) : "");
+    printf("%d %zu %u %d %04x %d %s\n", e, total, sum, tls_version(t), t->suite, t->group, e < -1 ? tls_error_text(e) : "");
     tls_goodbye(t);
     tls_free(t);
     free(body);
@@ -196,6 +198,12 @@ static int fuzz(int rounds, char **files, int n)
             struct tls *t = tls_new("www.example.org", 1700000000, rnd);
             uint8_t junk[600];
             t->state = rand() % 6;      /* wherever the talk has got to */
+            if (rand() % 2) {
+                t->old = true;
+                t->state = S_OPEN + rand() % 6;
+                t->suite = rand() % 2 ? 0xc02f : 0xcca9;
+                t->group = rand() % 2 ? 0x17 : 0x1d;
+            }
             for (int j = 0; j < 8 && !tls_error(t); j++) {
                 size_t m = 5 + (size_t)rand() % 500;
                 for (size_t b = 0; b < m; b++)
@@ -204,13 +212,15 @@ static int fuzz(int rounds, char **files, int n)
                 junk[1] = 3;
                 junk[3] = (uint8_t)((m - 5) >> 8);
                 junk[4] = (uint8_t)(m - 5);
-                static const uint8_t type[] = { 2, 8, 11, 15, 20, 4, 24, 13 };
+                static const uint8_t type[] = { 2, 8, 11, 15, 20, 4, 24, 13, 12, 14 };
                 if (m > 60) {
-                    junk[5] = type[rand() % 8];
+                    junk[5] = type[rand() % 10];
                     junk[6] = 0;
                     junk[7] = (uint8_t)((m - 9) >> 8);
                     junk[8] = (uint8_t)(m - 9);
                     junk[9] = junk[10] = 3;
+                    if (junk[5] == 12 && rand() % 2)
+                        junk[10] = 0, junk[11] = 0x1d, junk[12] = 32;
                 }
                 tls_feed(t, junk, m);
                 uint8_t sink[100];

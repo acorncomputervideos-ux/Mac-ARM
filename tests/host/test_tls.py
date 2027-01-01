@@ -76,6 +76,25 @@ def vectors(path):
         out.append(("x25519", a.public_key().public_bytes_raw(), raw, b""))
     out.append(("x25519", b"", R.randbytes(32), bytes(32)))             # nowhere: must be refused
     out.append(("x25519", b"", R.randbytes(32), b"\1" + bytes(31)))
+    order = 0xffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551
+    for i in range(80):
+        a, b = ec.generate_private_key(ec.SECP256R1()), ec.generate_private_key(ec.SECP256R1())
+        if i < 8:                               # small ones, the last ones, and the generator itself
+            a = ec.derive_private_key((1, 2, 3, 16, order - 1, order - 2, order // 2, order // 2 + 1)[i], ec.SECP256R1())
+        if i in (1, 4, 9):
+            b = ec.derive_private_key(1, ec.SECP256R1())
+        k = a.private_numbers().private_value
+        pub = [x.public_key().public_bytes(serialization.Encoding.X962, serialization.PublicFormat.UncompressedPoint) for x in (a, b)]
+        both = ec.derive_private_key(k * b.private_numbers().private_value % order, ec.SECP256R1()).public_key()
+        want = both.public_bytes(serialization.Encoding.X962, serialization.PublicFormat.UncompressedPoint)
+        assert want[1:33] == a.exchange(ec.ECDH(), b.public_key())
+        out.append(("p256", pub[0], k.to_bytes(32, "big"), b""))
+        out.append(("p256", want, k.to_bytes(32, "big"), pub[1]))
+        if k + order < 1 << 256:
+            out.append(("p256", want, (k + order).to_bytes(32, "big"), pub[1]))
+        out.append(("p256", b"", k.to_bytes(32, "big"), pub[1][:-1] + bytes([pub[1][-1] ^ 1])))          # off the curve
+    out += [("p256", b"", k.to_bytes(32, "big"), b"\2" + pub[1][1:]), ("p256", b"", k.to_bytes(32, "big"), b"\4" + bytes(64)),
+            ("p256", b"", bytes(32), pub[1]), ("p256", b"", order.to_bytes(32, "big"), pub[1]), ("p256", b"", k.to_bytes(32, "big"), b"\4" + b"\xff" * 64)]
     for n in list(range(0, 70)) + [255, 256, 1000, 16385]:
         k, no, ad, m = R.randbytes(32), R.randbytes(12), R.randbytes(n % 23), R.randbytes(n)
         out.append(("chacha", ChaCha20Poly1305(k).encrypt(no, m, ad), k, no, ad, m))
@@ -213,6 +232,7 @@ def checksum(b):
 
 
 SUM = checksum(PAGE)
+how = ()
 
 
 def get(port, host, roots, step=20000, more=0, now=STAMP):
@@ -221,12 +241,14 @@ def get(port, host, roots, step=20000, more=0, now=STAMP):
         print(p.stdout, p.stderr[-3000:])
         return (99, 0, 0)
     a = p.stdout.split()
+    global how
+    how = (int(a[3]), a[4], int(a[5]))          # the version, the suite, the exchange
     return int(a[0]), int(a[1]), int(a[2])
 
 
 # (Bytes 1 and 2 of a record in the open are a version that RFC 8446 says to ignore.)
-def meddler(port, at, how):
-    """A machine in the middle that changes one byte of what the server says."""
+def meddler(port, at, flip, ours=False):
+    """A machine in the middle that changes one byte of what the server says (or of what we do)."""
     s = socket.create_server(("127.0.0.1", 0))
 
     def run():
@@ -242,7 +264,7 @@ def meddler(port, at, how):
                         break
                     if meddle and n <= at < n + len(x):
                         i = at - n
-                        x = x[:i] + bytes([x[i] ^ how]) + x[i + 1:]
+                        x = x[:i] + bytes([x[i] ^ flip]) + x[i + 1:]
                     n += len(x)
                     b.sendall(x)
             except OSError:
@@ -252,8 +274,8 @@ def meddler(port, at, how):
                     q.shutdown(socket.SHUT_RDWR)
                 except OSError:
                     pass
-        threading.Thread(target=pipe, args=(c, d, False), daemon=True).start()
-        pipe(d, c, True)
+        threading.Thread(target=pipe, args=(c, d, ours), daemon=True).start()
+        pipe(d, c, not ours)
     threading.Thread(target=run, daemon=True).start()
     return s.getsockname()[1]
 
@@ -353,7 +375,63 @@ def main():
 
     def only12(c):
         c.maximum_version = ssl.TLSVersion.TLSv1_2
-    check(get(Server(tmp, good, keyfile(lk), only12).port, host, roots)[0] == VERSION, "TLS 1.2 only")
+
+    # ---- TLS 1.2, as older servers have it
+    def old(ciphers=None, curve=None, ems=True, who=False):
+        def setup(c):
+            only12(c)
+            if ciphers:
+                c.set_ciphers(ciphers)
+            if curve:
+                c.set_ecdh_curve(curve)
+            if not ems:
+                c.options |= 1                  # SSL_OP_NO_EXTENDED_MASTER_SECRET
+            if who:
+                ask(c)
+        return setup
+    rc = pem(issue("leaf", rsl := rsa2(), "Middle", ik, names=[host]), inter)
+    p3c = pem(issue("leaf", p3l := p384(), "Middle", ik, names=[host]), inter)
+    older = [
+        ("its own choice", good, lk, old(), None),
+        ("ECDSA and ChaCha", good, lk, old("ECDHE-ECDSA-CHACHA20-POLY1305"), "cca9"),
+        ("ECDSA and AES", good, lk, old("ECDHE-ECDSA-AES128-GCM-SHA256"), "c02b"),
+        ("RSA and ChaCha", rc, rsl, old("ECDHE-RSA-CHACHA20-POLY1305"), "cca8"),
+        ("RSA and AES", rc, rsl, old("ECDHE-RSA-AES128-GCM-SHA256"), "c02f"),
+        ("P-256 for the exchange", rc, rsl, old("ECDHE-RSA-AES128-GCM-SHA256", "prime256v1"), "c02f"),
+        ("the older master secret", rc, rsl, old("ECDHE-RSA-AES128-GCM-SHA256", "prime256v1", False), "c02f"),
+        ("the older master secret, ChaCha", good, lk, old("ECDHE-ECDSA-CHACHA20-POLY1305", None, False), "cca9"),
+        ("one that asks who we are", good, lk, old(who=True), None),
+    ]
+    for label, cert, key, setup, want in older:
+        s = Server(tmp, cert, keyfile(key), setup)
+        for step in (20000, 777):
+            got = get(s.port, host, roots, step)
+            check(got == (0, len(PAGE), SUM) and how[0] == 12 and (not want or how[1] == want), "TLS 1.2, %s: %s %s" % (label, got, how))
+            check(how[2] == (23 if "P-256 for" in label else how[2]), "the exchange: %s" % (how,))
+    for cert, key, c in ((good, lk, "ECDHE-ECDSA-CHACHA20-POLY1305"), (rc, rsl, "ECDHE-RSA-AES128-GCM-SHA256")):
+        s = Server(tmp, cert, keyfile(key), old(c))
+        check(get(s.port, host, roots, more=200000) == (0, len(PAGE), SUM) and s.got == 200000, "TLS 1.2: sending 200,000 bytes")
+        check(get(Server(tmp, cert, keyfile(key), old(c), cut=True).port, host, roots)[0] == 1, "TLS 1.2: one cut short")
+        seen = {}
+        for at in [5, 9, 40, 60, 78, 90, 100, 130, 500, 900, 1100, 1300, 1400, 1500, 1600] + [R.randrange(1800, 290000) for _ in range(8)]:
+            e, n, _ = get(meddler(s.port, at, 1 << R.randrange(8)), host, roots)
+            seen[e] = seen.get(e, 0) + 1
+            check(e != 0, "TLS 1.2: a byte changed at %d went unnoticed" % at)
+        print("  TLS 1.2, a byte changed on the way: %s" % ", ".join("%d x %d" % (b, a) for a, b in sorted(seen.items())))
+    for label, cert, key, who, want in bad:
+        got = get(Server(tmp, cert, keyfile(key), only12).port, who, roots)
+        check(got == (want, 0, 0), "TLS 1.2, %s: got %s" % (label, got))
+    for c in ("ECDHE-ECDSA-AES128-SHA256", "ECDHE-ECDSA-AES256-GCM-SHA384"):
+        check(get(Server(tmp, good, keyfile(lk), old(c)).port, host, roots)[0] == VERSION, "an old cipher, " + c)
+    check(get(Server(tmp, p3c, keyfile(p3l), old()).port, host, roots)[0] == VERSION, "TLS 1.2, a P-384 key: that curve is not offered")
+    check(get(Server(tmp, rc, keyfile(rsl), old("AES128-GCM-SHA256")).port, host, roots)[0] == VERSION, "no exchange of keys")
+    s = Server(tmp, good, keyfile(lk), lambda c: c.set_ecdh_curve("prime256v1"))
+    check(get(s.port, host, roots) == (0, len(PAGE), SUM) and how[0] == 13 and how[2] == 23, "TLS 1.3 over P-256: %s" % (how,))
+    # somebody takes TLS 1.3 out of what we offer: the server's 1.2 must not be believed
+    s = Server(tmp, good, keyfile(lk))
+    name_at = 5 + 4 + 2 + 32 + 33 + 2 + 12 + 2 + 2
+    versions = name_at + 9 + len(host)
+    check(get(meddler(s.port, versions + 1, 0x80, True), host, roots)[0] == TAMPERED, "a downgrade: %s" % (how,))
     s = Server(tmp, good, keyfile(lk))
     seen = {}
     spots = [5, 9, 12, 40, 60, 78, 90, 100, 126, 130, 140, 200, 500, 900, 1300, 1500] + [R.randrange(1800, 290000) for _ in range(12)]
@@ -405,7 +483,7 @@ def main():
         with open(ders[-1], "wb") as f:
             f.write(c.public_bytes(serialization.Encoding.DER))
     check(subprocess.run([PROG, "fuzz", "60000"] + ders).returncode == 0, "damaged certificates")
-    print("tls: %s (%d s)" % ("%d FAILED" % fails if fails else "%d honest servers believed, %d dishonest ones refused" % (len(ok) + 6, len(bad) + 1), time.time() - started))
+    print("tls: %s (%d s)" % ("%d FAILED" % fails if fails else "%d honest servers believed, %d dishonest ones refused" % (len(ok) + 7 + len(older), 2 * len(bad) + 4), time.time() - started))
     sys.exit(bool(fails))
 
 

@@ -1,6 +1,7 @@
 #pragma once
 /*
- * Secure connections: a TLS 1.3 client (RFC 8446) with its checking of
+ * Secure connections: a TLS 1.3 client (RFC 8446), which makes do with TLS
+ * 1.2 (RFC 5246) where the server has nothing newer, with its checking of
  * certificates (RFC 5280), in src/net/tls.c; docs/TLS.md. It does no
  * networking: bytes from the other side go in, bytes for it come out.
  *
@@ -10,7 +11,7 @@
  *     tls_ready(t)              the handshake is done and the name is proven
  *     tls_write(t, data, n)     bytes taken; tls_read(t, buf, cap) bytes got
  *
- * Any error is final. Only TLS 1.3, X25519, ChaCha20-Poly1305 and
+ * Any error is final. Only X25519 and P-256, ChaCha20-Poly1305 and
  * AES-128-GCM; no session is resumed; certificates are not looked up in
  * revocation lists.
  */
@@ -18,7 +19,7 @@
 
 enum tls_error {
     T_OK = 0, T_MEMORY = -200, T_PROTOCOL = -201,       /* not TLS, or broken */
-    T_VERSION = -202,                   /* the server has nothing in common with us (no TLS 1.3) */
+    T_VERSION = -202,                   /* the server has nothing in common with us (TLS 1.1, or no cipher of ours) */
     T_REFUSED = -203,                   /* it sent an alert */
     T_TAMPERED = -204,                  /* a seal was broken */
     T_UNTRUSTED = -205,                 /* no root we know vouches for it */
@@ -36,6 +37,7 @@ int  tls_feed(struct tls *t, const uint8_t *data, size_t n);
 size_t tls_out(struct tls *t, const uint8_t **p);
 void tls_sent(struct tls *t, size_t n);
 bool tls_ready(const struct tls *t);
+int  tls_version(const struct tls *t);  /* 13 or 12; 0: not known yet */
 int  tls_error(const struct tls *t);
 bool tls_ended(const struct tls *t);    /* the other side said goodbye, properly */
 size_t tls_unread(const struct tls *t);

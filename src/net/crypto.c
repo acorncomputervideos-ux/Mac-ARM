@@ -940,3 +940,171 @@ bool ecdsa_check(int curve, const uint8_t *point, size_t npoint, const uint8_t *
     mod_mul(&m, t, t, zz);
     return !big_cmp(t, sum.x, n);
 }
+
+/* ---- the key exchange on P-256: this one handles a secret ----
+ * Every step is the same whatever the key. The sums are the complete ones of
+ * Renes, Costello and Batina (2015, algorithm 4), which have no special
+ * cases: points are X : Y : Z, and nowhere is 0 : 1 : 0. */
+typedef uint64_t n256[4];
+struct spot { n256 x, y, z; };
+
+static void s_pick(n256 r, const n256 a, const n256 b, uint64_t yes)            /* yes (all ones): a; 0: b */
+{
+    for (int i = 0; i < 4; i++)
+        r[i] = (a[i] & yes) | (b[i] & ~yes);
+}
+static void s_trim(const struct mod *m, n256 r, const n256 t, uint64_t top)     /* t, or t - p if it is not below */
+{
+    n256 u;
+    uint64_t borrow = big_sub(u, t, m->m, 4);
+    s_pick(r, u, t, 0 - (top | (borrow ^ 1)));
+}
+static void s_add(const struct mod *m, n256 r, const n256 a, const n256 b)
+{
+    n256 t;
+    uint64_t top = big_add(t, a, b, 4);
+    s_trim(m, r, t, top);
+}
+static void s_sub(const struct mod *m, n256 r, const n256 a, const n256 b)
+{
+    n256 t, p;
+    uint64_t low = 0 - big_sub(t, a, b, 4);
+    for (int i = 0; i < 4; i++)
+        p[i] = m->m[i] & low;
+    big_add(r, t, p, 4);
+}
+static void s_mul(const struct mod *m, n256 r, const n256 a, const n256 b)
+{
+    uint64_t t[6] = { 0 };
+    for (int i = 0; i < 4; i++) {
+        u128 x;
+        uint64_t c = 0;
+        for (int j = 0; j < 4; j++) {
+            x = (u128)a[j] * b[i] + t[j] + c;
+            t[j] = (uint64_t)x;
+            c = (uint64_t)(x >> 64);
+        }
+        x = (u128)t[4] + c;
+        t[4] = (uint64_t)x;
+        t[5] = (uint64_t)(x >> 64);
+        uint64_t q = t[0] * m->inv;
+        x = (u128)q * m->m[0] + t[0];
+        c = (uint64_t)(x >> 64);
+        for (int j = 1; j < 4; j++) {
+            x = (u128)q * m->m[j] + t[j] + c;
+            t[j - 1] = (uint64_t)x;
+            c = (uint64_t)(x >> 64);
+        }
+        x = (u128)t[4] + c;
+        t[3] = (uint64_t)x;
+        t[4] = t[5] + (uint64_t)(x >> 64);
+    }
+    s_trim(m, r, t, t[4]);
+}
+static void s_sum(const struct mod *m, const n256 b, struct spot *r, const struct spot *p, const struct spot *q)
+{
+    n256 t0, t1, t2, t3, t4, x, y, z;
+    s_mul(m, t0, p->x, q->x);
+    s_mul(m, t1, p->y, q->y);
+    s_mul(m, t2, p->z, q->z);
+    s_add(m, t3, p->x, p->y);
+    s_add(m, t4, q->x, q->y);
+    s_mul(m, t3, t3, t4);
+    s_add(m, t4, t0, t1);
+    s_sub(m, t3, t3, t4);
+    s_add(m, t4, p->y, p->z);
+    s_add(m, x, q->y, q->z);
+    s_mul(m, t4, t4, x);
+    s_add(m, x, t1, t2);
+    s_sub(m, t4, t4, x);
+    s_add(m, x, p->x, p->z);
+    s_add(m, y, q->x, q->z);
+    s_mul(m, x, x, y);
+    s_add(m, y, t0, t2);
+    s_sub(m, y, x, y);
+    s_mul(m, z, b, t2);
+    s_sub(m, x, y, z);
+    s_add(m, z, x, x);
+    s_add(m, x, x, z);
+    s_sub(m, z, t1, x);
+    s_add(m, x, t1, x);
+    s_mul(m, y, b, y);
+    s_add(m, t1, t2, t2);
+    s_add(m, t2, t1, t2);
+    s_sub(m, y, y, t2);
+    s_sub(m, y, y, t0);
+    s_add(m, t1, y, y);
+    s_add(m, y, t1, y);
+    s_add(m, t1, t0, t0);
+    s_add(m, t0, t1, t0);
+    s_sub(m, t0, t0, t2);
+    s_mul(m, t1, t4, y);
+    s_mul(m, t2, t0, y);
+    s_mul(m, y, x, z);
+    s_add(m, r->y, y, t2);
+    s_mul(m, x, t3, x);
+    s_sub(m, r->x, x, t1);
+    s_mul(m, z, t4, z);
+    s_mul(m, t1, t3, t0);
+    s_add(m, r->z, z, t1);
+}
+bool p256(uint8_t out[65], const uint8_t k[32], const uint8_t *point)
+{
+    struct mod m;
+    struct spot g, sum, more;
+    n256 b, one = { 1 }, left, right, inv, e;
+    const struct curve *c = &curves[0];
+    small_mod(&m, 4, c->p);
+    hex(b, 4, c->b);
+    s_mul(&m, b, b, m.rr);
+    if (point) {
+        if (point[0] != 4 || !big_load(g.x, 4, point + 1, 32) || !big_load(g.y, 4, point + 33, 32) || big_cmp(g.x, m.m, 4) >= 0 || big_cmp(g.y, m.m, 4) >= 0)
+            return false;
+    } else {
+        hex(g.x, 4, c->gx);
+        hex(g.y, 4, c->gy);
+    }
+    s_mul(&m, g.x, g.x, m.rr);
+    s_mul(&m, g.y, g.y, m.rr);
+    s_mul(&m, g.z, one, m.rr);
+    s_mul(&m, left, g.y, g.y);          /* is it on the curve? */
+    s_mul(&m, right, g.x, g.x);
+    s_mul(&m, right, right, g.x);
+    for (int i = 0; i < 3; i++)
+        s_sub(&m, right, right, g.x);
+    s_add(&m, right, right, b);
+    if (big_cmp(left, right, 4))
+        return false;
+    memset(&sum, 0, sizeof sum);
+    memcpy(sum.y, g.z, sizeof sum.y);
+    for (int i = 0; i < 256; i++) {
+        uint64_t bit = 0 - (uint64_t)(k[i / 8] >> (7 - i % 8) & 1);
+        s_sum(&m, b, &sum, &sum, &sum);
+        s_sum(&m, b, &more, &sum, &g);
+        s_pick(sum.x, more.x, sum.x, bit);
+        s_pick(sum.y, more.y, sum.y, bit);
+        s_pick(sum.z, more.z, sum.z, bit);
+    }
+    bool somewhere = !big_zero(sum.z, 4);
+    n256 two = { 2 };
+    big_sub(e, m.m, two, 4);            /* 1/z is z^(p - 2) */
+    memcpy(inv, g.z, sizeof inv);
+    for (int i = 255; i >= 0; i--) {
+        s_mul(&m, inv, inv, inv);
+        if (e[i / 64] >> (i % 64) & 1)
+            s_mul(&m, inv, inv, sum.z);
+    }
+    s_mul(&m, sum.x, sum.x, inv);
+    s_mul(&m, sum.y, sum.y, inv);
+    s_mul(&m, sum.x, sum.x, one);
+    s_mul(&m, sum.y, sum.y, one);
+    out[0] = 4;
+    for (int i = 0; i < 4; i++) {
+        put_be64(out + 1 + 8 * i, sum.x[3 - i]);
+        put_be64(out + 33 + 8 * i, sum.y[3 - i]);
+    }
+    crypto_wipe(&sum, sizeof sum);
+    crypto_wipe(&more, sizeof more);
+    crypto_wipe(inv, sizeof inv);
+    return somewhere;
+}

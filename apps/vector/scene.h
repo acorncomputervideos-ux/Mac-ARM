@@ -490,7 +490,7 @@ static uint32_t dimmed(uint32_t c, int t) { return mixed(0, c, MAX(0, MIN(256, t
 enum { ACT_NONE, ACT_SLEEP, ACT_LOOK, ACT_GIVE, ACT_DOZE };
 enum { NOD = 2050 };                            /* how long he can stand about before he sits down */
 enum { MOOD_CALM, MOOD_HAPPY, MOOD_WIDE, MOOD_HURT, MOOD_CROSS, MOOD_SLEEPY, MOOD_SAD, MOOD_SHUT };
-static struct { int32_t x, y, z, tx, ty, tz; int yaw, pitch, hand, shake, dist, flat, ax, az; bool set; } cam;       /* x..: where it is; t..: what it follows */
+static struct { int32_t x, y, z, tx, ty, tz; int yaw, pitch, hand, shake, dist, flat, ax, az, rate, rise, tip, in; bool set; } cam;       /* x..: where it is; t..: what it follows */
 static int32_t sunk;                            /* how far down the Foreman still is */
 static bool lurking;                            /* it has not come yet */
 static struct { bool on, only; int32_t x, y, z, r; int yaw, pitch, broken, shut; } guest;            /* the Null, when a scene wants it */
@@ -1307,8 +1307,8 @@ static int way_yaw(const struct level *l, const struct world *w)               /
 static void cam_ride(const struct level *l, const struct world *w, int turn, bool first);
 static void cam_start(const struct level *l, const struct world *w)
 {
-    cam.ax = cam.az = 0;
-    cam.set = true, cam.hand = cam.shake = 0, cam.dist = 1500, cam.pitch = -2600, cam.flat = 0;
+    cam.ax = cam.az = cam.rate = cam.rise = cam.tip = 0, cam.in = 256;
+    cam.set = true, cam.hand = cam.shake = 0, cam.dist = 1500, cam.pitch = -3200, cam.flat = 500;
     cam.tx = w->x >> 4, cam.ty = w->y >> 4, cam.tz = w->z >> 4, cam.yaw = w->cyaw;
     cam.yaw = way_yaw(l, w);
     cam.x = cam.tx - (int32_t)((int64_t)cam.dist * fsin(cam.yaw) >> 14), cam.z = cam.tz - (int32_t)((int64_t)cam.dist * fcos(cam.yaw) >> 14), cam.y = cam.ty + 900;
@@ -1319,8 +1319,9 @@ static bool blocked(const struct level *l, const struct world *w, int32_t x, int
     x *= 16, y *= 16, z *= 16;
     for (int i = 0; i < l->nbox; i++) {
         const struct box *b = &l->box[i];
-        if (b->flags & (F_SHOW | F_BREAK) || !b->style || b->style == 16 || b->period || far_off(b, x, z) || gone(l, w, i)) continue;
-        if (over(b, x - b->x, z - b->z, P) && y < b->top + P + MAX(b->rise, 0) && y > b->bot - P) return true;
+        if (b->flags & (F_SHOW | F_BREAK) || !b->style || b->style == 16 || far_off(b, x, z) || gone(l, w, i)) continue;
+        struct at m = b->period || b->flags & F_GATE ? box_at(w, b, w->time) : (struct at){ 0, 0, 0 };
+        if (over(b, x - b->x - m.x, z - b->z - m.z, P) && y < b->top + m.y + P + MAX(b->rise, 0) && y > b->bot + m.y - P) return true;
     }
     return false;
 }
@@ -1341,56 +1342,81 @@ static void cam_ride(const struct level *l, const struct world *w, int turn, boo
     if (first) cam.tx = tx, cam.tz = tz, cam.ty = high;
     cam.tx += (tx - cam.tx) / 4, cam.tz += (tz - cam.tz) / 4;
     if (dy > slack) cam.ty += (dy - slack) / 5; else if (dy < 0) cam.ty += dy / (w->ground ? 5 : 11) + (dy < -260 ? (dy + 260) / 3 : 0);       /* over a drop it goes down with him */
-    int32_t want = w->done ? 1700 : 2700 + MAX(0, w->v - CART) / 2, tall = w->done ? 700 : 1020;
+    int32_t want = w->done ? 1700 : 2700 + MAX(0, w->v - CART) / 2, tall = w->done ? 700 : 1080;
     cam.dist = first ? want : cam.dist + (want - cam.dist) / 24;
     int32_t x = cam.tx - (int32_t)((int64_t)cam.dist * fsin(yaw) >> 14), z = cam.tz - (int32_t)((int64_t)cam.dist * fcos(yaw) >> 14), y = cam.ty + tall;
     cam.x = first ? x : cam.x + (x - cam.x) / 2, cam.y = first ? y : cam.y + (y - cam.y) / 4, cam.z = first ? z : cam.z + (z - cam.z) / 2;
     int32_t gx = cam.tx - cam.x, gz = cam.tz - cam.z;
-    cam.pitch = turn_to(0, fatan(cam.ty + (w->done ? 360 : 440) - cam.y, MAX(1, fsqrt((int64_t)gx * gx + (int64_t)gz * gz))));
+    cam.pitch = turn_to(0, fatan(cam.ty + (w->done ? 360 : 340) - cam.y, MAX(1, fsqrt((int64_t)gx * gx + (int64_t)gz * gz))));
     if (cam.shake) cam.shake--;
 }
+/*
+ * Behind him and well above, so that he can be seen to land. The place it looks
+ * at goes ahead of him when he runs, but only so far; it goes up with a jump
+ * only when the jump is a big one; and it turns as a head does, starting gently
+ * and stopping gently.
+ */
+enum { LEAD = 430, KEEP_UP = 440, KEEP_DOWN = 170, TURN = 300 };
 static void cam_step(const struct level *l, const struct world *w, int turn, bool easy)          /* turn: -256 to 256 */
 {
     if (!cam.set) cam_start(l, w);
     if (l->ride) { cam_ride(l, w, turn, false); return; }
     int32_t vx = w->x >> 4, vy = w->y >> 4, vz = w->z >> 4;
-    if (w->down && !w->cells) vy = cam.ty;
+    bool lost = w->down && !w->cells, boss = l->boss >= 0 && w->boss_on, awake = l->boss >= 0 && w->b.state && w->b.state < 99, deep = w->wet;
+    if (lost) vy = cam.ty;
     int quick = fsqrt((int64_t)w->vx * w->vx + (int64_t)w->vz * w->vz);          /* it looks where he is going, and stands back when he hurries */
-    cam.ax += ((w->vx >> 4) * 11 - cam.ax) / 22, cam.az += ((w->vz >> 4) * 11 - cam.az) / 22;
+    int32_t lx = (w->vx >> 4) * 8, lz = (w->vz >> 4) * 8, lead = fsqrt((int64_t)lx * lx + (int64_t)lz * lz);
+    if (lead > LEAD) lx = (int32_t)((int64_t)lx * LEAD / lead), lz = (int32_t)((int64_t)lz * LEAD / lead);
+    cam.ax += (lx - cam.ax) / 22, cam.az += (lz - cam.az) / 22;
     if (l->boss < 0) vx += cam.ax, vz += cam.az;
-    cam.tx += (vx - cam.tx) / 5, cam.tz += (vz - cam.tz) / 5;
-    int32_t dy = vy - cam.ty, slack = w->ground || w->wet ? 0 : 170;
-    if (dy > slack) cam.ty += (dy - slack) / 6; else if (dy < 0 && (w->ground || w->wet || dy < -200)) cam.ty += dy / (dy < -600 ? 4 : 8);
-    if (turn) cam.yaw = (cam.yaw + turn * 3) & 65535, cam.hand = 110;
+    int lag = ABS(vx - cam.tx) + ABS(vz - cam.tz) > 1000 ? 2 : 5;
+    cam.tx += (vx - cam.tx) / lag, cam.tz += (vz - cam.tz) / lag;
+    /* up and down: a speed of its own, so that it never starts or stops with a bump */
+    int32_t dy = vy - cam.ty, slack = w->ground || deep ? 0 : 150, go = 0;
+    if (dy > slack) go = (dy - slack) / 7; else if (dy < 0) go = w->ground || deep ? dy / 8 : dy < -120 ? (dy + 120) / 5 : 0;
+    cam.rise += (go - cam.rise) / 3;
+    if (ABS(go - cam.rise) < 3) cam.rise = go;
+    cam.ty += cam.rise;
+    if (!lost) cam.ty = MAX(vy - KEEP_UP, MIN(vy + KEEP_DOWN, cam.ty));
+    /* round */
+    int want_rate = 0;
+    if (turn) cam.yaw = (cam.yaw + turn * 3) & 65535, cam.hand = 110, cam.rate = 0;
     else if (cam.hand) cam.hand--;
     else if (!easy) {
-        int to = way_yaw(l, w), slow = 56;
-        bool boss = l->boss >= 0 && w->b.state && w->b.state < 99;
-        if (boss) {
+        int to = way_yaw(l, w), slow = 46;
+        if (awake) {
             V f = beyond(l, 40);
             slow = 24, to = l->foe[l->boss].kind == C_FOREMAN ? fatan(l->foe[l->boss].x + f.x * 16 - w->x, l->foe[l->boss].z + f.z * 16 - w->z) : fatan(w->b.x - w->x, w->b.z - w->z);
         }
-        int d = turn_to(cam.yaw, to), fast = fsqrt((int64_t)w->vx * w->vx + (int64_t)w->vz * w->vz);
-        if (fast > 200 || boss) cam.yaw = (cam.yaw + MAX(-420, MIN(420, d / slow))) & 65535;
+        if (quick > 200 || awake) want_rate = MAX(-TURN, MIN(TURN, turn_to(cam.yaw, to) / slow));
     }
-    bool boss = l->boss >= 0 && w->boss_on, deep = w->wet;
-    int32_t want = boss ? 2500 : deep ? 1900 : 2050, high = boss ? 700 : deep ? 480 : 740, aim = boss ? 640 : 400;
-    if (w->done) want = 1300, high = 420, cam.yaw = (cam.yaw + 160) & 65535;
+    if (w->done) want_rate = 160;
+    cam.rate += MAX(-16, MIN(16, want_rate - cam.rate));
+    cam.yaw = (cam.yaw + cam.rate) & 65535;
+    /* how far off, and how high; over what is lower than here, higher */
+    int32_t want = boss ? 2600 : deep ? 1950 : 2150, high = boss ? 900 : deep ? 640 : 860, aim = boss ? 560 : 330, tip = 0;
+    if (!boss && !w->done && l->npath > 1) {
+        const struct box *b = &l->box[l->path[MIN(w->at + 1, l->npath - 1)]];
+        int32_t up = MAX(-900, MIN(900, ((b->top + b->my) >> 4) - cam.ty));
+        tip = up > 0 ? up / 5 : 0, high -= up < 0 ? up / 3 : 0;
+    }
+    if (w->done) want = 1300, high = 420;
     if (!boss && !w->done && quick > 1000) want += MIN(420, (quick - 1000) * 2 / 3);
+    cam.tip += (tip - cam.tip) / 24;
     cam.dist += (want - cam.dist) / (want > cam.dist ? 12 : 24), cam.flat += (high - cam.flat) / 24;
     int s = fsin(cam.yaw), c = fcos(cam.yaw);
-    const int32_t still = cam.dist;
-    cam.dist += MAX(0, (int32_t)(((int64_t)cam.ax * s + (int64_t)cam.az * c) >> 14));       /* looking ahead of him, not creeping up on him */
-    int32_t d = cam.dist;
-    for (int k = 4; k <= 8; k++) {              /* not through a wall */
-        int32_t q = cam.dist * k / 8;
-        if (blocked(l, w, cam.tx - (int32_t)((int64_t)q * s >> 14), cam.ty + 200 + cam.flat * k / 8, cam.tz - (int32_t)((int64_t)q * c >> 14))) { d = cam.dist * (k - 1) / 8; break; }
+    int32_t back = cam.dist + MAX(0, (int32_t)(((int64_t)cam.ax * s + (int64_t)cam.az * c) >> 14)), clear = 256;       /* looking ahead of him, not creeping up on him */
+    for (int k = 9; k <= 24; k++) {             /* not through a wall: in quickly, and out again slowly */
+        int32_t q = back * k / 24;
+        if (blocked(l, w, cam.tx - (int32_t)((int64_t)q * s >> 14), cam.ty + 200 + cam.flat * k / 24, cam.tz - (int32_t)((int64_t)q * c >> 14))) { clear = 256 * (k - 1) / 24; break; }
     }
-    int32_t x = cam.tx - (int32_t)((int64_t)d * s >> 14), z = cam.tz - (int32_t)((int64_t)d * c >> 14), y = cam.ty + 200 + cam.flat * d / MAX(1, cam.dist) + (cam.dist - d) / 2;
-    cam.dist = still;
-    cam.x += (x - cam.x) / 4, cam.y += (y - cam.y) / 6, cam.z += (z - cam.z) / 4;
-    int32_t gx = cam.tx - cam.x, gy = cam.ty + aim - cam.y, gz = cam.tz - cam.z;
-    cam.pitch = turn_to(0, fatan(gy, MAX(1, fsqrt((int64_t)gx * gx + (int64_t)gz * gz))));
+    cam.in += clear < cam.in ? -MAX(1, (cam.in - clear) / 4) : MIN(3, clear - cam.in);
+    int32_t d = back * cam.in / 256;
+    int32_t x = cam.tx - (int32_t)((int64_t)d * s >> 14), z = cam.tz - (int32_t)((int64_t)d * c >> 14), y = cam.ty + 200 + cam.flat * cam.in / 256 + (back - d) / 3;
+    cam.x += (x - cam.x) / 2, cam.y += (y - cam.y) / 2, cam.z += (z - cam.z) / 2;
+    int32_t gx = cam.tx - cam.x, gy = cam.ty + aim + cam.tip - cam.y, gz = cam.tz - cam.z;
+    int pitch = turn_to(0, fatan(gy, MAX(1, fsqrt((int64_t)gx * gx + (int64_t)gz * gz))));
+    cam.pitch += (MAX(-9000, pitch) - cam.pitch) / 2;
     if (cam.shake) cam.shake--;
 }
 
@@ -1528,6 +1554,12 @@ static void scene_draw(const struct level *l, const struct world *w, int lv)
     eye_look(cam.yaw + (l->ride ? cam.hand : 0), cam.pitch, l->glitch && age % 600 >= 360 ? fsin((age % 600 - 360) * 273) >> 4 : 0);
     draw_sky(l->zone, cam.yaw + (l->ride ? cam.hand : 0), cam.pitch, deep);
     __builtin_memset(zbuf, 0, sizeof zbuf);
+    veil.on = false;
+    V body = to_eye(w->x >> 4, (w->y >> 4) + 250, w->z >> 4);
+    if ((!him.away || veil.test) && body.z > 900 && body.z < U(24)) {
+        veil.on = true, veil.x = SW / 2 + body.x * FOCUS / body.z, veil.y = SH / 2 - body.y * FOCUS / body.z, veil.r = 430 * FOCUS / body.z, veil.foot = veil.y + 235 * FOCUS / body.z;
+        veil.d = (uint32_t)(((uint64_t)1 << 39) / (uint32_t)(body.z - 420));
+    }
     nlamp = 0, lampk = l->zone == 0 && mood_of(0) > 50 ? 90 : l->zone == 2 ? 180 : l->zone == 1 ? 165 : 240;
     if (w->pulse > PULSE_WAIT) lamp_add(w->x >> 4, (w->y >> 4) + 300, w->z >> 4, U(12), 0x6090ff, (w->pulse - PULSE_WAIT) * 12);
     if (!him.away) lamp_add(w->x >> 4, (w->y >> 4) + 340, w->z >> 4, U(5), 0x4090c0, moods[lv > 0 && lv <= 21 ? lv : 0][0] < 50 || deep ? 230 : 70);
@@ -1581,6 +1613,7 @@ static void scene_draw(const struct level *l, const struct world *w, int lv)
         if (o->kind == 1) stand(p.at), plated(0xf4d878, X_BARK, 0), tube(&p, VV(-130, 0, 0), VV(130, 0, 0), 110, 110, 3);
         else lit_up(o->kind == 3 ? 0x70e8ff : o->kind == 2 ? 0xd070ff : 0xff60b0, 330), ball(&p, 0, 0, 0, o->kind == 2 ? 100 : 56);
     }
+    veil.not = true;
     if (!him.away && (!(w->safe % 8 > 4 && !w->down && !w->done) || w->stun)) {
         if (!(w->down && w->y < l->floor)) {
             int k = w->down && !w->cells ? MAX(0, w->down - 10) * 256 / 60 : 256;
@@ -1592,6 +1625,7 @@ static void scene_draw(const struct level *l, const struct world *w, int lv)
             } else if (k > 8) draw_vector(w->x >> 4, w->y >> 4, w->z >> 4, w->yaw + (w->done ? turn_to(w->yaw, cam.yaw + 32768) : 0), w, k);
         }
     }
+    veil.not = false;
     /* and what can be seen through */
     if (!him.away) shade_under(l, w, w->x, w->y, w->z, 210);
     for (int i = 0; i < l->nfoe; i++)

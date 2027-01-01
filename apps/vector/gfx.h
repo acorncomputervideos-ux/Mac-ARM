@@ -17,6 +17,18 @@ static uint32_t zbuf[SW * SH];
 static struct { int32_t x, y, z; int m[3][3]; } eye;            /* right, up, ahead */
 static struct { int r, g, b; int32_t from, to; } fog;
 static int tris;
+/* What stands between the eye and him is thinned out to dots round him, and so is what the eye is nearly touching. */
+static struct { bool on, test, not; int x, y, r, foot; uint32_t d; } veil;       /* where he is on the screen; d: nearer than this (as in the depth buffer) is in front of him */
+enum { TOUCH = (int)(((uint64_t)1 << 39) / 620 >> 20) };         /* from here on it thins, in 2^20ths */
+static int veiled(int x, int y, uint32_t d)     /* 0 to 8: how many of eight dots are left out */
+{
+    int k = (int)(d >> 20) - TOUCH, n = k > 0 ? MIN(8, 1 + k * 9 / TOUCH) : 0;
+    if (veil.on && y < veil.foot && d > veil.d) {
+        int dx = x - veil.x, dy = (y - veil.y) * 4 / 5, q = dx * dx + dy * dy, r = veil.r * veil.r;
+        if (q < r) n = MAX(n, MIN(7, (r - q) * 14 / r + 1));
+    }
+    return n;
+}
 static const uint16_t *textures;                /* TEX x TEX each; 1555, the top bit a hole */
 static const uint16_t *tex_of(int i) { return textures + (size_t)i * TEX * TEX; }
 
@@ -101,6 +113,7 @@ static void raster(const struct sv *p, const struct sv *q, const struct sv *r, c
             uint32_t fr = (uint32_t)(fog.r * fg) >> 8, fgr = (uint32_t)(fog.g * fg) >> 8, fb = (uint32_t)(fog.b * fg) >> 8;
             if (mode == DRAW_ADD) fr = fgr = fb = 0;       /* light fades; it doesn't turn grey */
             int64_t wk = w;
+            bool thin = !veil.not && ((MAX(w, we) >> 20) > TOUCH || (veil.on && y < veil.foot && MAX(w, we) > veil.d && ABS(y - veil.y) * 4 / 5 < veil.r && x < veil.x + veil.r && x + m > veil.x - veil.r));
             for (int i = 0; i < m; i++, wk += wx, u += du, v += dv, col += colx) {
                 uint32_t d = (uint32_t)wk;
                 if (d <= z[i])
@@ -109,6 +122,7 @@ static void raster(const struct sv *p, const struct sv *q, const struct sv *r, c
                 if (t & 0x8000)
                     continue;
                 uint32_t e = dots[(x + i) & 3];
+                if (thin && (int)e < veiled(x + i, y, d)) continue;
                 uint32_t cr = ((t >> 10) * ((uint32_t)(col >> 52) & 511) >> 5) + fr, cg = ((t >> 5 & 31) * ((uint32_t)(col >> 31) & 511) >> 5) + fgr, cb = ((t & 31) * ((uint32_t)col >> 10 & 511) >> 5) + fb;
                 if (mode == DRAW_SOLID) {
                     z[i] = d;

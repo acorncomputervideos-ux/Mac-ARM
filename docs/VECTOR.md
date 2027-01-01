@@ -32,6 +32,13 @@ half of somebody else's railway, and no brakes. The cart goes by itself; jumping
 takes it along (`cart.h` is its rules, `ride.h` draws the line, `mine.py` lays it).
 Feet are heard on what they land on, and a controller with motors in it feels it.
 
+The camera stays behind and well above him, so that he can be seen to land. It
+looks a little ahead of where he is going, follows only the bigger jumps, tips up
+towards what is above and rises over what is below, and turns as a head does.
+What comes between it and him, be it a wall, a crate or a boss, is thinned out to
+a pattern of dots round him (`veil` in `gfx.h`), and so is anything it nearly
+touches.
+
 | To | Keys | Controller |
 |---|---|---|
 | go | arrows, or W A S D | left stick |

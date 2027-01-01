@@ -472,10 +472,22 @@ def signpost(d, z, w, h):
             d.rectangle([(w / 2 + s * (4 + k * 8) + (0 if s > 0 else -6)) * z, (y + 5) * z, (w / 2 + s * (4 + k * 8) + (6 if s > 0 else 0)) * z, (y + 8.5) * z], fill=(30, 30, 44, 255))
 
 
+def tin(d, z, w, h):                            # of fish, for the passenger
+    d.ellipse([1 * z, 10 * z, (w - 1) * z, (h - 1) * z], fill=(126, 134, 152, 255))
+    d.rectangle([1 * z, 9 * z, (w - 1) * z, 17 * z], fill=(44, 112, 196, 255))
+    d.rectangle([1 * z, 15 * z, (w - 1) * z, 17 * z], fill=(250, 206, 70, 255))
+    d.ellipse([1 * z, 1 * z, (w - 1) * z, 18 * z], fill=(206, 214, 228, 255))
+    d.ellipse([4 * z, 3 * z, (w - 4) * z, 16 * z], fill=(246, 248, 252, 255))
+    d.ellipse([11 * z, 6 * z, 27 * z, 13 * z], fill=(44, 112, 196, 255))
+    d.polygon([(25 * z, 9.5 * z), (32 * z, 6 * z), (32 * z, 13 * z)], fill=(44, 112, 196, 255))
+    d.ellipse([14 * z, 8 * z, 16 * z, 10 * z], fill=(246, 248, 252, 255))
+
+
 FLAT = {    # name: what, dots across and up, metres across
     "CHEVRON": (chevron, 72, 52, 3.1), "POLE": (pole, 34, 150, 2.0), "LAMPPOST": (lamppost, 46, 150, 2.6), "SIGNPOST": (signpost, 78, 84, 2.7),
     "CHECK": (gantry("CHECKPOINT", (196, 30, 44)), 330, 150, 14.4), "START": (gantry("THE SUNDAY RUN", (24, 84, 150)), 330, 150, 14.4), "GOAL": (gantry("HOME FOR TEA", (30, 120, 70)), 330, 150, 14.4),
     "NEON1": (neon("CHIPPY/SALT OR SAUCE", (255, 92, 150), (96, 236, 255)), 118, 84, 6.4), "NEON2": (neon("HOTEL/INDIGO", (255, 220, 90), (150, 120, 255)), 96, 104, 5.6), "NEON3": (neon("TEA/24 HOURS", (120, 255, 190), (255, 130, 90)), 104, 84, 5.6),
+    "TIN": (tin, 40, 27, 1.5),
     "TOWER1": (tower(1, (52, 40, 96), (255, 96, 170)), 92, 250, 9.0), "TOWER2": (tower(2, (34, 48, 100), (90, 226, 255)), 110, 210, 10.5), "TOWER3": (tower(3, (66, 36, 84), (255, 190, 80)), 78, 290, 8.0),
 }
 

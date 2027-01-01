@@ -12,15 +12,21 @@ static int ncars;
 static struct puff puffs[MOST_PUFF];
 static struct {
     int32_t pos, v, x, y, vy;           /* v in 256ths of a unit a picture; x in 256ths of a unit; y height */
-    int wheel, slide, yaw, air, shake, squash, spin, pipe;
-    int boost, boosting, combo, combo_t, say_t, gear, revs, drift_got, slip;
-    bool drifting, rough;
+    int wheel, slide, yaw, air, shake, squash, spin;
+    int boost, boosting, combo, combo_t, gear, revs, drift_got, slip, best_combo, tins, passed, spins;
+    bool drifting, rough, braking;
     int32_t score;
     int tick, flash, bg, cam, lean, hor, gy;    /* gy: where the road is under it, on the picture */
     char shout[40];
     int shout_t, shout_c;
 } me;
 static struct hour now_hour;
+static int now_far, far_low;            /* the hills far off, and how much of them is still below the edge */
+static int fork_at = 1 << 30;           /* where the road parts, in pieces */
+enum { FORK = 460, CHOOSE = 155, PART = 7000 };
+enum { SO_DRIFT = 1, SO_BOOST, SO_CLOSE, SO_BUMP, SO_SPIN, SO_TIN, SO_CHECK, SO_LAND, SO_SIREN, SO_FREE, SO_FINE, SO_TICK, SO_MOVE, SO_PICK, SO_MIAOW, SO_COMBO, SO_LAST };
+static void play_sound(int which);
+static void edwin(const char *s);
 
 static void shout(const char *s, int colour)
 {
@@ -43,6 +49,21 @@ static void smoke(int x, int y, int vx, int vy, int r, int life, int kind)
     puffs[next] = (struct puff){ (int16_t)(x * 16), (int16_t)(y * 16), (int16_t)vx, (int16_t)vy, (int16_t)(r * 16), (int16_t)life, (int16_t)life, (int16_t)kind };
     next = (next + 1) % MOST_PUFF;
 }
+static void smoke_drifts(void)
+{
+    for (int i = 0; i < MOST_PUFF; i++) {
+        struct puff *p = &puffs[i];
+        if (p->left <= 0)
+            continue;
+        p->left--, p->x += p->vx, p->y += p->vy, p->vx -= p->vx / 10;
+        if (p->kind == 3)
+            p->vy += 6;
+        else if (p->kind != 2)
+            p->r += 9;
+        else
+            p->vy += 3;
+    }
+}
 static int road_y(int32_t z)                    /* how high the road is, `z` along it */
 {
     int s = z / SEG, f = z % SEG, a = road[s % segs].y, b = road[(s + 1) % segs].y;
@@ -50,19 +71,23 @@ static int road_y(int32_t z)                    /* how high the road is, `z` alo
 }
 static int ease_to(int v, int to, int step) { return v < to ? MIN(v + step, to) : MAX(v - step, to); }
 
-static void drive(uint32_t keys)
+static int mid_at(int32_t z) { int s = z / SEG % segs, f = z % SEG, a = road[s].mid; return a + (road[(s + 1) % segs].mid - a) * f / SEG; }
+static int twin_at(int32_t z) { int s = z / SEG % segs, f = z % SEG, a = road[s].twin; return a + (road[(s + 1) % segs].twin - a) * f / SEG; }
+
+static void drive(uint32_t keys, int steer)             /* steer: how far over, of 256 */
 {
-    int turn = (keys & K_RIGHT ? 1 : 0) - (keys & K_LEFT ? 1 : 0), fast = (int)((int64_t)me.v * 256 / TOP);
+    int turn = steer > 40 ? 1 : steer < -40 ? -1 : 0, fast = (int)((int64_t)me.v * 256 / TOP);
     int32_t car_z = me.pos + CARZ - NEARZ + 200;
     const struct seg *s = &road[car_z / SEG % segs];
     me.tick++;
+    smoke_drifts();
     if (me.spin) {                              /* round and round, and no harm done */
-        me.spin--, me.v -= me.v / 24, turn = 0, keys = 0, me.drifting = false;
+        me.spin--, me.v -= me.v / 24, turn = 0, steer = 0, keys = 0, me.drifting = false;
     }
     /* the engine, and what holds it back */
     me.boosting = me.boosting > 0 ? me.boosting - 1 : 0;
     if ((keys & K_BOOST) && me.boost >= 250 && !me.boosting && !me.air)
-        me.boosting = 80, me.boost -= 250, me.shake = 10, me.flash = 3, shout("Overdrive!", 2);
+        me.boosting = 80, me.boost -= 250, me.shake = 10, me.flash = 3, shout("Overdrive!", 2), play_sound(SO_BOOST);
     int top = me.boosting ? BOOST_TOP : TOP + me.slip * 120;
     if (keys & K_GO && !me.air)
         me.v += me.v < top ? me.boosting ? 760 : (TOP + (TOP >> 2) - MIN(me.v, TOP)) / 190 : 0;
@@ -70,12 +95,13 @@ static void drive(uint32_t keys)
         me.v -= 180 + me.v / 400;
     if (me.v > top)
         me.v -= (me.v - top) / 24 + 40;
+    me.braking = keys & K_BRAKE;
     if (keys & K_BRAKE && !me.drifting && !me.air)
         me.v -= 720;
     /* a dab of brake in a bend, and the back comes round */
     if (!me.drifting && !me.air && turn && keys & K_BRAKE && fast > 130)
-        me.drifting = true, me.slide = turn * 90, me.drift_got = 0;
-    me.wheel = ease_to(me.wheel, turn * 256, me.air ? 6 : turn && (turn > 0) == (me.wheel > 0) ? 17 : 30);
+        me.drifting = true, me.slide = turn * 90, me.drift_got = 0, play_sound(SO_DRIFT);
+    me.wheel = ease_to(me.wheel, steer, me.air ? 6 : turn && (turn > 0) == (me.wheel > 0) ? 17 : 30);
     int grip = MIN(256, fast * 2), push = me.wheel * 15 * grip / 256;       /* in 256ths of a unit */
     if (me.drifting) {
         int side = me.slide > 0 ? 1 : -1;
@@ -98,27 +124,32 @@ static void drive(uint32_t keys)
     int pull = (int)((int64_t)s->bend * (me.v >> 8) * (me.v >> 8) * (me.drifting ? 7 : 11) / 4096 / 8);
     me.x += push * 10 - (me.air ? 0 : pull * 4);
     /* off the road, where it is slower and bumpier */
-    int out = ABS(me.x >> 8);
+    int other = twin_at(car_z), out = other ? MIN(ABS(me.x >> 8), ABS((me.x >> 8) - other)) : ABS(me.x >> 8);
     me.rough = out > HALF - 120 && !me.air;
     if (me.rough) {
-        int slow = (s->left == G_SAND || s->right == G_SEA ? 150 : 175) << 8;
+        int slow = 165 << 8;
         if (me.v > slow)
             me.v -= (me.v - slow) / 40 + 200;
         if (me.v > 30 << 8 && me.tick % 3 == 0)
             smoke(SW / 2 + me.cam + roll(120) - 60, 254, roll(40) - 20, -14 - roll(20), 3 + roll(5), 18, 2), me.shake = MAX(me.shake, 3);
     }
     int edge = (road[car_z / SEG % segs].left == G_SEA && me.x < 0) || (road[car_z / SEG % segs].right == G_SEA && me.x > 0) ? HALF * 5 / 4 : HALF * 4;
-    if (out > edge)
+    if (ABS(me.x >> 8) > edge && !other)
         me.x = (me.x > 0 ? edge : -edge) * 256, me.v -= me.v / 30;
     me.v = MAX(0, MIN(me.v, BOOST_TOP));
     me.pos += me.v >> 8;
+    if (car_z / SEG >= fork_at) { /* where the road parts, one goes with the nearer */
+        int t = twin_at(car_z);
+        if ((me.x >> 8) * 2 > t)
+            me.x += (twin_at(car_z + (me.v >> 8)) - t) * 256;
+    }
     /* up hill, down dale, and off the top of one if fast enough */
     int was = me.y, floor = road_y(car_z + (me.v >> 8));
     if (me.air) {
-        me.vy -= 300, me.y += me.vy >> 8, me.air++;
+        me.vy -= 620, me.y += me.vy >> 8, me.air++;
         if (me.y <= floor) {
             int hard = me.air;
-            me.y = floor, me.air = 0, me.squash = MIN(12, hard / 3), me.shake = MIN(12, hard / 4 + 2);
+            me.y = floor, me.air = 0, me.squash = MIN(12, hard / 3), me.shake = MIN(12, hard / 4 + 2), play_sound(SO_LAND);
             for (int k = 0; k < 8; k++)
                 smoke(SW / 2 + me.cam + roll(140) - 70, 254, (roll(2) ? 1 : -1) * roll(40), -roll(16), 4 + roll(5), 16 + roll(10), 0);
             if (hard > 22)
@@ -127,7 +158,7 @@ static void drive(uint32_t keys)
     } else {
         int rise = (floor - was) * 256;
         if (rise < me.vy - 1500 && me.v > TOP / 2)
-            me.air = 1, me.y += me.vy >> 8;
+            me.air = 1, me.vy = MIN(me.vy, 15500), me.y += me.vy >> 8;
         else
             me.y = floor, me.vy = rise;
     }
@@ -137,28 +168,41 @@ static void drive(uint32_t keys)
     for (int i = 0; i < ncars; i++) {
         struct car *c = &cars[i];
         c->pos += c->v;
-        int want = c->lane == 0 ? -HALF * 2 / 3 : c->lane == 1 ? 0 : HALF * 2 / 3, d = c->pos - car_z, dx = (me.x >> 8) - c->x;
+        if (c->pic < 0)
+            continue;
+        int want = c->lane == 0 ? -HALF * 2 / 3 : c->lane == 1 ? 0 : HALF * 2 / 3, d = c->pos - car_z, dx = (me.x >> 8) - c->x - (c->other ? other : 0);
         c->x = (int16_t)ease_to(c->x, want, 5);
-        if (d < -3000)
-            c->pos += (segs > 2000 ? 1100 : 500) * SEG / 4 * (3 + roll(3)), c->lane = (uint8_t)roll(3), c->near = 0;
+        if (c->kind == 1) {                     /* she is always about, a little ahead or a little behind */
+            int to = d > 60000 ? 300 : d > 20000 ? 350 : d > 0 ? 372 : d > -5000 ? 384 : 420;
+            c->v = (int16_t)ease_to(c->v, me.v > TOP / 3 || d < 0 ? to : 220, 1);
+            if (me.tick % 130 == 0)
+                c->lane = (uint8_t)roll(3);
+            if (d < 0 && d > -900 && !c->near)
+                c->near = 1, me.passed++, scored("Past Morag!", 1000, 120), edwin("Wave at her. Slowly."), play_sound(SO_CLOSE);
+            if (d > 4000)
+                c->near = 0;
+        } else if (d < -3000)
+            c->pos += 700 * SEG / 4 * (3 + roll(3)), c->lane = (uint8_t)roll(3), c->near = 0;
         if (me.spin || me.air > 8)
             continue;
         if (d > 0 && d < 420 && ABS(dx) < 640 && (me.v >> 8) > c->v) {
             me.v = c->v * 200, me.shake = 12, c->v += 40, me.combo = 0, me.drifting = false, c->near = 1;
             for (int k = 0; k < 10; k++)
                 smoke(SW / 2 + me.cam + roll(60) - 30, 200 + roll(30), roll(120) - 60, -roll(70), 2, 14, 3);
+            play_sound(SO_BUMP);
         } else if (d < 0 && d > -900 && !c->near) {
-            c->near = 1;
+            c->near = 1, me.passed++;
             if (ABS(dx) < 1000 && fast > 170)
-                scored(ABS(dx) < 760 ? "By a whisker!" : "Close one", ABS(dx) < 760 ? 300 : 120, ABS(dx) < 760 ? 90 : 45);
+                scored(ABS(dx) < 760 ? "By a whisker!" : "Close one", ABS(dx) < 760 ? 300 : 120, ABS(dx) < 760 ? 90 : 45), play_sound(SO_CLOSE);
         } else if (d > 420 && d < 5200 && ABS(dx) < 520 && fast > 150)
             slip = 256;
-        if (c->v > 190)
+        if (c->v > 190 && !c->kind)
             c->v--;
     }
     if (slip && me.slip > 100 && me.tick % 2)
         me.boost = MIN(1000, me.boost + 1);
     me.slip = ease_to(me.slip, slip, slip ? 4 : 2);
+    me.best_combo = MAX(me.best_combo, me.combo);
     if (me.combo_t && !--me.combo_t)
         me.combo = 0;
     if (me.shout_t)
@@ -166,13 +210,20 @@ static void drive(uint32_t keys)
     if (me.flash)
         me.flash--;
     /* what stands still */
-    if (out > HALF - 200 && !me.air && !me.spin && me.v > 60 << 8)
+    if (!me.spin)
         for (int q = car_z / SEG, i = first_thing[q % segs]; i < first_thing[MIN(q % segs + 3, segs)]; i++) {
-            const struct thing *t = &things[i];
-            int tx = t->x * HALF / 256, half = pic_of(t->pic).wide / 4 + 260;
+            struct thing *t = &things[i];
+            if (t->pic < 0 || (t->pic != P_TIN && (out < HALF - 200 || me.air || me.v < 60 << 8)))
+                continue;
+            int tx = t->x * HALF / 256 + (t->other ? other : 0), half = pic_of(t->pic).wide / 4 + 260;
+            if (t->pic == P_TIN) {
+                if (ABS(tx - (me.x >> 8)) < 620 && me.air < 14)
+                    t->pic = -1, me.tins++, me.boost = MIN(1000, me.boost + 50), me.score += 100 * MAX(1, me.combo), me.combo_t = MAX(me.combo_t, me.combo ? 90 : 0), play_sound(SO_TIN);
+                continue;
+            }
             if (t->solid && ABS(tx - (me.x >> 8)) < half) {
                 me.spin = 54, me.v = me.v * 2 / 5, me.shake = 16, me.combo = 0, me.x -= (tx > 0 ? 1 : -1) * 260 * 256;
-                shout("Oof!", 0);
+                shout("Oof!", 0), play_sound(SO_SPIN), me.spins++, edwin(roll(2) ? "I am telling your gran." : "That was a hedge, that.");
                 break;
             }
         }
@@ -198,7 +249,7 @@ static struct tint lit_at(const struct view *v, int z, int x, int lamp)
     struct tint t = { h->light, h->haze, haze_at(h, z) };
     if (h->dark > 20) {
         if (v->beams) {
-            int b = beam_at(x - v->x, z) * 210 / 256;
+            int b = beam_at(x - v->rx, z) * 210 / 256;
             t.light = mixed(t.light, 0x908874, b * h->dark >> 8), t.much -= t.much * b / 512;
         }
         if (lamp)
@@ -207,6 +258,7 @@ static struct tint lit_at(const struct view *v, int z, int x, int lamp)
     return t;
 }
 static const int16_t yaws[6] = { 0, 40, 86, 138, 196, 264 };
+static void (*also_on)(const struct view *v);   /* who else is on this road, when it is against the clock */
 static void my_car(const struct view *v, bool lights)
 {
     int yaw = me.yaw, k = 0;
@@ -250,13 +302,6 @@ static void draw_puffs(const struct view *v)
         struct puff *p = &puffs[i];
         if (p->left <= 0)
             continue;
-        p->left--, p->x += p->vx, p->y += p->vy, p->vx -= p->vx / 10;
-        if (p->kind == 3)
-            p->vy += 6;
-        else if (p->kind != 2)
-            p->r += 9;
-        else
-            p->vy += 3;
         int r = p->r / 16, cx = p->x / 16, cy = p->y / 16 + me.gy - 254, much = p->left * 130 / p->most;
         uint32_t c = times(p->kind == 2 ? 0x8a6a48 : p->kind == 1 ? 0xf4f8ff : 0xe4e0e6, mixed(v->h.light, 0x808080, 60));
         if (p->kind == 3) {
@@ -297,12 +342,51 @@ static void speed_lines(int much)
     }
 }
 
+static void snow(const struct view *v)
+{
+    int n = -v->h.rain * MOST_RAIN / 256;
+    for (int i = 0; i < n; i++) {               /* out of the middle, and past one */
+        uint32_t r = hash2((uint32_t)i, 31);
+        int t = (int)((r >> 20) + (uint32_t)v->tick * (1 + (uint32_t)(me.v >> 15))) % 128, d = 20 + t * t / 46, a = (int)(r & 255);
+        int x = SW / 2 - me.wheel / 12 + cv_cos(a) * d / 4096 + cv_sin(v->tick + (int)(r >> 9 & 255)) / 900, y = 110 + cv_sin(a) * d * 3 / 4 / 4096 + t / 4, s = 1 + t / 56;
+        box(x, y, s, s, 0xf4f8ff, 110 + t);
+    }
+}
+static void l_tin(int x, int y, int w, int clip) { glow(x, y - w / 3, w, w * 2 / 3, 0xffe890, 70, clip); }
+
+/* ---- the Wardens: they hang in the air, and shine a light on one ---- */
+static struct { int on, z, x, up, heat, t, lost, sway; } wd;
+static void warden_draw(const struct view *v)
+{
+    if (!wd.on)
+        return;
+    int32_t at = v->pos + CARZ - NEARZ + 200 + wd.z;
+    int n = MAX(0, MIN(AHEAD - 1, at / SEG - v->pos / SEG)), z = MAX(600, CARZ + wd.z);
+    const struct proj *p = &proj[n];
+    int x = (p->x + (int)((int64_t)p->hw * wd.x / HALF)) >> 4, y = (p->y >> 4) - wd.up * FOCAL / z, w = pic_of(P_WARDEN0).wide * FOCAL / z, face = (wd.x - v->rx) * 256 / z;
+    int road_ = (p->y >> 4), lit = wd.lost ? 0 : 110 + wd.heat / 3, from = w / 10;
+    uint32_t c = mixed(0x80c8ff, 0xff3030, wd.heat);
+    if (wd.z > 0 && lit)
+        for (int yy = MAX(0, y - w / 8); yy < MIN(road_ + w / 12, SH); yy++) {
+            int half = from + (yy - y) * (w * 42 / 100 - from) / MAX(1, road_ - y), e = MAX(1, half / 4);
+            if (yy > road_)
+                half = half * (road_ + w / 12 - yy) / MAX(1, w / 12);
+            for (int xx = MAX(0, x - half); xx < MIN(SW, x + half); xx++)
+                scr[yy][xx] = added(scr[yy][xx], c, MIN(lit, lit * (half - ABS(xx - x)) / e) * (yy > road_ - 2 ? 3 : 2) / 4);
+        }
+    struct tint t = { mixed(v->h.light, 0x808080, 90), v->h.haze, 0 };
+    sprite(P_WARDEN0 + (ABS(face) > 90 ? 2 : ABS(face) > 34), x, y, w, face > 0, SH, &t);
+    bool flip = wd.t / 9 & 1;
+    glow(x - w / 7, y - w * 40 / 100, w / 4, w / 6, flip ? 0xff3030 : 0x3060ff, 230, SH), glow(x + w / 7, y - w * 40 / 100, w / 4, w / 6, flip ? 0x3060ff : 0xff3030, 230, SH);
+    glow(x, y + 2, w / 2, w / 9, 0x80d0ff, 150, SH);
+}
+
 static void picture(void)
 {
     static struct view v;
     int32_t car_z = me.pos + CARZ - NEARZ + 200;
     int under = road_y(car_z), ahead = road_y(car_z + 14 * SEG) - under;
-    v.pos = me.pos, v.x = me.x >> 8, v.tick = me.tick, v.h = now_hour, v.drift = me.bg, v.beams = now_hour.dark > 90;
+    v.pos = me.pos, v.rx = me.x >> 8, v.x = v.rx + mid_at(car_z), v.tick = me.tick, v.h = now_hour, v.drift = me.bg, v.beams = now_hour.dark > 90;
     me.hor = ease_to(me.hor, 116 * 16 - MAX(-260, MIN(260, ahead / 5)), 7);
     int jolt = me.shake ? (me.tick & 1 ? 1 : -1) * (me.shake + 2) / 3 : 0;
     v.hor = me.hor / 16 + jolt;
@@ -312,10 +396,10 @@ static void picture(void)
     sky(&v);
     struct tint far = { v.h.light, v.h.haze, 90 }, cl = { v.h.cloud, v.h.haze, 20 };
     ribbon(P_CLOUDS, v.drift / 24 + v.tick / 24, v.hor - 112, v.hor, &cl);
-    if (v.far1)
-        ribbon(v.far1, v.drift / 12, v.hor - pic_of(v.far1).h + 2, SH, &far);
-    far.much = 40;
-    (void)far;
+    if (now_far == P_SKYLINE)                   /* a town has lights of its own */
+        far.light = mixed(v.h.light, 0x808080, 190), far.much = 30;
+    if (now_far)
+        ribbon(now_far, v.drift / 12, v.hor - pic_of(now_far).h + 2 + far_low, SH, &far);
     ground(&v);
     int base = me.pos / SEG;
     bool brake = false, mine = false;
@@ -325,10 +409,14 @@ static void picture(void)
         if (q < segs)
             for (int i = first_thing[q]; i < first_thing[q + 1]; i++) {
                 const struct thing *t = &things[i];
-                int w = pic_of(t->pic).wide * FOCAL / a->z, x = (a->x + a->hw * t->x / 256) >> 4, y = (a->y + 15) >> 4;
+                if (t->pic < 0)
+                    continue;
+                int w = pic_of(t->pic).wide * FOCAL / a->z, x = (a->x + (t->other ? a->tw : 0) + a->hw * t->x / 256) >> 4, y = (a->y + 15) >> 4;
+                if (t->pic == P_TIN)
+                    y -= (w / 2) + cv_sin(v.tick * 4 + q * 9) * w / 30000, l_tin(x, y, w, clip);
                 if (x + w / 2 < 0 || x - w / 2 >= SW || (n < 2 && t->x))
                     continue;
-                struct tint l = lit_at(&v, a->z, t->x * HALF / 256, t->lamp);
+                struct tint l = lit_at(&v, a->z, t->x * HALF / 256 + (t->other ? road[q].twin : 0), t->lamp);
                 sprite(t->pic, x, y, w, t->flip, clip, &l);
                 if (v.h.dark > 90 && t->pic == P_LAMPPOST)
                     glow(x + (t->flip ? 1 : -1) * w * 34 / 100, y - w * 150 / 46 * 9 / 10, w * 3 / 2, w * 3 / 2, 0xffc878, 150, clip), glow(x + (t->flip ? 1 : -1) * w, y, w * 3, w / 2, 0xffb060, 90, y > clip + 2 ? clip : SH);
@@ -347,26 +435,28 @@ static void picture(void)
             }
         for (int i = 0; i < ncars; i++) {
             const struct car *c = &cars[i];
-            if (c->pos / SEG != q)
+            if (c->pos / SEG != q || c->pic < 0)
                 continue;
-            int f = c->pos % SEG, z = a->z + f, w = pic_of(c->pic).wide * FOCAL / z, y = (a->y + (b->y - a->y) * f / SEG + 15) >> 4, hw = a->hw + (b->hw - a->hw) * f / SEG, x = (a->x + (b->x - a->x) * f / SEG + (int)((int64_t)hw * c->x / HALF)) >> 4;
-            int side = c->x - v.x, face = side * 256 / MAX(z, 1), k = ABS(face) > 90 ? 2 : ABS(face) > 34 ? 1 : 0;
+            int f = c->pos % SEG, z = a->z + f, w = pic_of(c->pic).wide * FOCAL / z, y = (a->y + (b->y - a->y) * f / SEG + 15) >> 4, hw = a->hw + (b->hw - a->hw) * f / SEG, off = c->other ? road[q].twin : 0, x = (a->x + (b->x - a->x) * f / SEG + (c->other ? a->tw : 0) + (int)((int64_t)hw * c->x / HALF)) >> 4;
+            int side = c->x + off - v.rx, face = side * 256 / MAX(z, 1), k = ABS(face) > 90 ? 2 : ABS(face) > 34 ? 1 : 0;
             for (int r = -MAX(1, w / 26); r <= 0; r++)
                 if (y + r >= 0 && y + r < clip && y + r < SH)
                     for (int xx = MAX(0, x - w * 40 / 100); xx < MIN(SW, x + w * 40 / 100); xx++)
                         scr[y + r][xx] = mixed(scr[y + r][xx], 0x0a0814, 130);
-            struct tint l = lit_at(&v, z, c->x, 0);
+            struct tint l = lit_at(&v, z, c->x + off, 0);
             sprite(c->pic + k, x, y, w, face > 0, clip, &l);
             if (v.h.dark > 60)
                 for (int s = -1; s <= 1; s += 2)
                     glow(x + s * w * 30 / 100, y - w * 22 / 100, MAX(2, w / 9), MAX(2, w / 11), 0xff2c20, 190, clip);
         }
         if (!mine && a->z <= CARZ)
-            mine = true, my_car(&v, brake || me.pipe);
+            mine = true, warden_draw(&v), also_on ? also_on(&v) : (void)0, my_car(&v, brake || me.braking);
     }
     draw_puffs(&v);
-    if (v.h.rain)
+    if (v.h.rain > 0)
         rain(&v);
+    if (v.h.rain < 0)
+        snow(&v);
     if (me.boosting || me.slip > 150)
         speed_lines(me.boosting ? 120 : 50);
 }

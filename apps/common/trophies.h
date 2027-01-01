@@ -6,7 +6,7 @@
  * reads the whole list.
  */
 enum { TG_VECTOR, TG_NIGHTOUT3D, TG_INNOCENT, TG_SQUAREGO, TG_SLIME, TG_SKIRTING, TG_TENNIS, TG_NIGHTOUT, TG_TESSEL, TG_SLEEPER, TG_QUIZ, TG_DUNFERMLINE,
-       TG_NIMBY, TG_BAIZE, TG_POCKET, TG_NIGHTFAIR, TG_PAPERWINGS, TG_DOOM, TG_WADDLERS, TG_NINEGREENS, TG_CHESS, TG_PATIENCE, TG_LOST, TGAMES };
+       TG_NIMBY, TG_BAIZE, TG_POCKET, TG_NIGHTFAIR, TG_PAPERWINGS, TG_DOOM, TG_WADDLERS, TG_NINEGREENS, TG_CHESS, TG_PATIENCE, TG_LOST, TG_SUNDAYRUN, TGAMES };
 enum { TS_TWO = 1, TS_QUICK = 2, TS_LONG = 4 };         /* for two or more; a quick go; a long evening */
 enum { TU_NONE, TU_POINTS, TU_BREAK, TU_STROKES, TU_TIME, TU_PEOPLE };  /* what its scores are; strokes and times: the fewer the better */
 enum { TROPHIES_EACH = 8 };
@@ -62,6 +62,9 @@ static const struct tg_game tg_games[TGAMES] = {
         { 0, "It Came Out", "Win a game" }, { 1, "Ten Out", "Win ten games" }, { 2, "Quick Hands", "Win in under three minutes" }, { 3, "The Hard Way", "Win turning three at a time" }, { 4, "Patience Itself", "Play a hundred games" } } },
     [TG_LOST] = { "Lost Cluster", "You are a very small program, and it is dark in here. All in words.", TS_LONG, TU_POINTS, {
         { 0, "The Last Page", "Come to the end" }, { 1, "Nothing Missed", "100 points of 100" } } },
+    [TG_SUNDAYRUN] = { "The Sunday Run", "A borrowed sports car, a cat, and home in time for tea.", TS_QUICK, TU_POINTS, {
+        { 0, "Home for Tea", "Get home" }, { 1, "All Roads", "Find all three ways home" }, { 2, "Seen It All", "Drive through every place" }, { 3, "Sorry, Morag", "Beat Morag to ten checkpoints" },
+        { 4, "Untouchable", "Shake off ten Wardens" }, { 5, "Gran Would Be Livid", "Score 300,000" }, { 6, "Well Fed", "A thousand tins for Edwin" } } },
 };
 static int tg_count(int g) { int n = 0; while (n < TROPHIES_EACH && tg_games[g].t[n].title) n++; return n; }
 static inline bool tg_lowest(int g) { return tg_games[g].unit == TU_STROKES || tg_games[g].unit == TU_TIME; }

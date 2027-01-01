@@ -27,22 +27,23 @@ static struct hour between(const struct hour *a, const struct hour *b, int t)   
 }
 
 /* ---- the road ---- */
-struct seg { int16_t bend; int32_t y; uint8_t left, right, place, way; };       /* bend: 16ths of a unit */
-struct thing { int32_t at; int16_t x, pic; uint8_t flip, lamp, solid, spin; };  /* at: which piece; x: 256 is the road's edge */
-struct car { int32_t pos; int16_t x, pic, v, turn; uint8_t lit, lane, kind, near; };    /* somebody else's; pos in units */
+/* bend: 16ths of a unit; mid: how far over the road is; twin: how far from it the other one is, where there are two */
+struct seg { int16_t bend; int32_t y; uint8_t left, right; int32_t mid, twin; };
+struct thing { int32_t at; int16_t x, pic; uint8_t flip, lamp, solid, other; }; /* other: by the other road;  at: which piece; x: 256 is the road's edge */
+struct car { int32_t pos; int16_t x, pic, v; uint8_t lane, kind, near, other; };        /* somebody else's; pos in units */
 enum { MOST_SEG = 9000, MOST_THING = 14000 };
 static struct seg road[MOST_SEG];
 static struct thing things[MOST_THING];
 static int32_t first_thing[MOST_SEG + 1];
 static int segs, nthings;
 
-struct line { int32_t z; int32_t cx, hw; int32_t seg; };        /* of the picture: how far, the road's middle and half width (16ths) */
+struct line { int32_t z; int32_t cx, hw, tw; int32_t seg; };        /* of the picture: how far, the road's middle and half width (16ths) */
 static struct line lines[SH];
-struct proj { int32_t x, y, hw, z; int16_t clip; };              /* x, hw in 16ths of a dot */
+struct proj { int32_t x, y, hw, z, tw; int16_t clip; };              /* x, hw in 16ths of a dot */
 static struct proj proj[AHEAD + 2];
 
 struct view {
-    int32_t pos; int x, y;              /* where the eye is: x in units from the middle, y above the sea */
+    int32_t pos; int x, rx, y;          /* rx: from the middle of the road it is on */ /* where the eye is: x in units from the middle, y above the sea */
     int hor, tick, drift;               /* the horizon; the clock; how far round the far hills have gone */
     struct hour h;
     int far1, far2, clouds;             /* the ribbons */
@@ -97,7 +98,8 @@ static void project(const struct view *v)
         struct proj *p = &proj[n];
         int z = n * SEG - frac + NEARZ - 200;
         p->z = z;
-        p->x = (SW / 2 << 4) + (int)((x / 16 - v->x) * FOCAL * 16 / z);
+        p->x = (SW / 2 << 4) + (int)((x / 16 + s->mid - v->x) * FOCAL * 16 / z);
+        p->tw = (int)((int64_t)s->twin * FOCAL * 16 / z);
         p->y = (v->hor << 4) + (int)((int64_t)(v->y - s->y) * FOCAL * 16 / z);
         p->hw = HALF * FOCAL * 16 / z;
         x += dx, dx += s->bend;
@@ -116,6 +118,7 @@ static void project(const struct view *v)
             int t = MAX(0, a->y - (y << 4));                     /* of span, toward b */
             struct line *l = &lines[y];
             l->cx = a->x + (int)((int64_t)(b->x - a->x) * t / span), l->hw = a->hw + (int)((int64_t)(b->hw - a->hw) * t / span);
+            l->tw = a->tw || b->tw ? a->tw + (int)((int64_t)(b->tw - a->tw) * t / span) : 0;
             l->z = (int32_t)((1 << 30) / (ia + (ib - ia) * t / span));
             l->seg = n;
         }
@@ -147,7 +150,7 @@ static void tex_open(int first, int n)
         struct pic p = pic_of(first + i);
         tex_px[i] = p.px;
         for (int c = 0; c < 32; c++)
-            tex_pal[i][c] = c < p.n ? be32(p.pal + 4 * c) : 0;
+            tex_pal[i][c] = c < p.n ? sr32(p.pal + 4 * c) : 0;
     }
 }
 static const uint8_t *tex_level(int t, int m)
@@ -178,6 +181,33 @@ static void sea_line(const struct view *v, int y, int x0, int x1, int z)
         if (h->sun_r > 2 && d > -wide && d < wide && (int)(n >> 8 & 255) > d * d * 200 / (wide * wide) + 50)
             c = mixed(c, h->sun, 190);
         scr[y][x] = mixed(times(c, mixed(h->light, 0x808080, 150)), h->haze, haze / 2);
+    }
+}
+
+struct strip { int y, m, z, along, over; const uint8_t *tex; const uint32_t *pal, *lit; int me, far; };
+/* One line of a road, its middle at cx (16ths): where another runs into it, no lines are painted */
+static void road_line(const struct view *v, uint32_t *row, int cx, int hw, const struct strip *s)
+{
+    const struct hour *h = &v->h;
+    int xl = MAX(0, MIN(SW, (cx - hw * 9 / 8) >> 4)), xr = MAX(0, MIN(SW, (cx + hw * 9 / 8) >> 4)), m = s->m, mask = (TEX >> m) - 1;
+    int lo = SW, hi = 0, wstep = (int)((int64_t)s->z * 256 / FOCAL), w = (int)(-(int64_t)cx * s->z * 16 / FOCAL) + xl * wstep;
+    int ustep = (int)(((int64_t)TEX << 20) / (hw * 9 / 4)), u = (int)((((int64_t)xl << 4) - (cx - hw * 9 / 8)) * ustep >> 4);
+    if (s->over) {                              /* the other's edges, and so where the two are one */
+        int a = MAX(cx, cx + s->over) - hw * 9 / 8, b = MIN(cx, cx + s->over) + hw * 9 / 8;
+        if (a < b)
+            lo = (a >> 4) - 1, hi = (b >> 4) + 1;
+    }
+    int mirror = MAX(0, MIN(v->hor - 1, 2 * v->hor - s->y)), plain = s->tex[(TEX * 3 / 10) >> m] & 31;
+    for (int x = xl; x < xr; x++, u += ustep, w += wstep) {
+        int c = x >= lo && x < hi ? plain : s->tex[MIN((u >> 16) >> m, mask)] & 31;
+        uint32_t q = s->pal[c];
+        if (s->lit)
+            q = mixed(q, s->lit[c], beam_at((w >> 8) - s->me, s->far));
+        if (h->wet) {                           /* puddles have the sky in them */
+            int pud = (int)(hash2((uint32_t)(w >> 17), (uint32_t)(s->along >> 9)) & 127);
+            q = mixed(q, scr[mirror][x], MIN(220, h->wet * (110 + pud / 3) / 256));
+        }
+        row[x] = q;
     }
 }
 
@@ -212,14 +242,15 @@ static void ground(const struct view *v)
         int cx = l->cx, hw = MAX(l->hw, 1);
         int shore = hw * 5 / 4 + hw * (int)(40 + cv_wave(along / 40)) / 400;    /* where the sea begins */
         /* left ground, road, right ground */
-        int xl = MAX(0, MIN(SW, (cx - hw * 9 / 8) >> 4)), xr = MAX(0, MIN(SW, (cx + hw * 9 / 8) >> 4)), sl = MAX(0, MIN(xl, (cx - shore) >> 4)), sr = MAX(xr, MIN(SW, (cx + shore) >> 4));
+        int cl = MIN(cx, cx + l->tw), cr = MAX(cx, cx + l->tw), half = (cl + cr) >> 5;     /* two roads, where it forks */
+        int xl = MAX(0, MIN(SW, l->tw ? half : (cx - hw * 9 / 8) >> 4)), xr = MAX(0, MIN(SW, l->tw ? half : (cx + hw * 9 / 8) >> 4)), sl = MAX(0, MIN(xl, (cl - shore) >> 4)), sr = MAX(xr, MIN(SW, (cr + shore) >> 4));
         int from = 0, to = SW;
         if (s->left == G_SEA)
             sea_line(v, y, 0, sl, l->z), from = sl;
         if (s->right == G_SEA)
             sea_line(v, y, sr, SW, l->z), to = sr;
         uint32_t *row = scr[y];
-        int sh = 7 - m, mask = (TEX >> m) - 1;
+        int mask = (TEX >> m) - 1;
         const uint8_t *road_t = tex_level(6, m) + ((along >> 4 >> m) & mask) * (mask + 1);
         int wstep = (int)((int64_t)l->z * 256 / FOCAL), w0 = (int)(((int64_t)(0 << 4) - cx) * l->z * 16 / FOCAL);     /* units, in 256ths, from the middle */
         for (int side = 0; side < 2; side++) {
@@ -228,25 +259,13 @@ static void ground(const struct view *v)
                 for (int c = 0; c < 32; c++)
                     pal[side][c] = tinted(tex_pal[G_SAND][c], &t), lit[side][c] = pal[side][c];
             const uint8_t *tx = tex_level(kd, m) + ((along >> 5 >> m) & mask) * (mask + 1);
-            int w = w0 + a * wstep;
+            int w = w0 + a * wstep, over = s->mid * 256;
             for (int x = a; x < b; x++, w += wstep) {
-                int c = tx[(w >> 13 >> m) & mask] & 31;
-                row[x] = beams ? mixed(pal[side][c], lit[side][c], beam_at((w >> 8), z)) : pal[side][c];
+                int c = tx[((w + over) >> 13 >> m) & mask] & 31;
+                row[x] = beams ? mixed(pal[side][c], lit[side][c], beam_at((w >> 8) - v->rx, z)) : pal[side][c];
             }
         }
-        int ustep = (int)(((int64_t)TEX << 20) / (hw * 9 / 4)), u = (int)((((int64_t)xl << 4) - (cx - hw * 9 / 8)) * ustep >> 4), w = w0 + xl * wstep;
-        int mirror = MAX(0, MIN(v->hor - 1, 2 * v->hor - y));
-        for (int x = xl; x < xr; x++, u += ustep, w += wstep) {
-            int c = road_t[MIN((u >> 16) >> m, mask)] & 31;
-            uint32_t q = pal[2][c];
-            if (beams)
-                q = mixed(q, lit[2][c], beam_at(w >> 8, z));
-            if (h->wet) {                       /* puddles have the sky in them */
-                int pud = (int)(hash2((uint32_t)(w >> 17), (uint32_t)(along >> 9)) & 127);
-                q = mixed(q, scr[mirror][x], MIN(220, h->wet * (110 + pud / 3) / 256));
-            }
-            row[x] = q;
-        }
-        (void)sh;
+        for (int two = l->tw ? 1 : 0; two >= 0; two--)
+            road_line(v, row, cx + (two ? l->tw : 0), hw, &(struct strip){ y, m, l->z, along, two ? 0 : l->tw, road_t, pal[2], beams ? lit[2] : NULL, v->rx - (two ? road[seg].twin : 0), z });
     }
 }

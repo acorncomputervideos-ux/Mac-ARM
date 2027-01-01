@@ -84,15 +84,19 @@ def roadster(p, lean=0, cat=True):              # the Sunday car: 1962, or there
         b = np.maximum(b, -cyl(q, (.9, .335, z), .40, .32, 0, .02))
     b = np.maximum(b, -rbox(q, (0, .93, -.16), (.50, .28, .50), .14))   # where one sits
     b = np.maximum(b, .25 - p[..., 1])
+    tail = lambda x, y: -1.93 + .32 * x * x + .22 * np.maximum(y - .5, 0)   # cut off short behind, a little round
+    b = -smin(-b, q[..., 2] - tail(q[..., 0], q[..., 1]), .09)
     d(PAINT, np.maximum(b, -(np.abs(rbox(q, (0, .62, -1.62), (.40, .5, .42), .16)) - .006)))    # the lid of the boot, by its shut line
     d(LEATHER, rbox(q, (.25, .60, -.40), (.19, .28, .10), .09))
     d(DARK, rbox(q, (0, .46, -.1), (.50, .1, .5), .05))
-    d(CHROME, np.minimum(ell(q, (.44, .40, -1.99), (.20, .045, .09)), stick(q, (.28, .40, -2.04), (.66, .41, -1.84), .036)))    # bumpers
-    d(LAMP, np.minimum(ell(q, (.515, .635, -1.86), (.105, .105, .11)), ell(q, (.285, .625, -1.945), (.085, .085, .09))))
-    d(CHROME, np.minimum(ring(q, (.515, .635, -1.90), .112, .016, 2), ring(q, (.285, .625, -1.985), .092, .015, 2)))
+    d(CHROME, np.minimum(ell(q, (.47, .385, -1.90), (.21, .042, .09)), stick(q, (.28, .385, -1.95), (.70, .395, -1.74), .034)))    # bumpers
+    for x, y, r in ((.53, .60, .098), (.295, .595, .074)):              # four round lamps, each in its ring
+        z = tail(x, y)
+        d(LAMP, ell(q, (x, y, z), (r, r, .07)))
+        d(CHROME, cyl(q, (x, y, z + .03), r + .022, .045, 2, .012))
     d(CHROME, np.maximum(cyl(q, (.33, .26, -1.95), .052, .2, 2, .01), -cyl(q, (.33, .26, -2.2), .036, .2, 2, .004)))
     d(CHROME, np.maximum(ring(p, (.25, .86, -.56), .15, .016, 2), .82 - p[..., 1]))
-    d(PLATE, rbox(q, (0, .475, -2.03), (.20, .062, .03), .01))
+    d(PLATE, rbox(q, (0, .46, -1.94), (.19, .058, .03), .01))
     # the windscreen
     s = np.abs(ell(q, (0, .72, .1), (.64, .42, .48))) - .012
     s = np.maximum(np.maximum(s, .32 - p[..., 2]), .78 - p[..., 1])

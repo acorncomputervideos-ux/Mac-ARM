@@ -10,14 +10,14 @@
 enum { SW = 480, SH = 270 };
 static uint32_t scr[SH][SW];
 static const uint8_t *art_data;
-static inline uint32_t be32(const uint8_t *p) { return (uint32_t)p[0] << 24 | (uint32_t)p[1] << 16 | (uint32_t)p[2] << 8 | p[3]; }
-static inline int be16(const uint8_t *p) { return (int16_t)(p[0] << 8 | p[1]); }
+static inline uint32_t sr32(const uint8_t *p) { return (uint32_t)p[0] << 24 | (uint32_t)p[1] << 16 | (uint32_t)p[2] << 8 | p[3]; }
+static inline int sr16(const uint8_t *p) { return (int16_t)(p[0] << 8 | p[1]); }
 /* w, h, colours, smaller copies, how wide it is in the world, where its foot is */
 struct pic { int w, h, n, mips, wide, foot; const uint8_t *pal, *px; };
 static struct pic pic_of(int i)
 {
-    const uint8_t *p = art_data + be32(art_data + 4 + 4 * i);
-    return (struct pic){ be16(p), be16(p + 2), be16(p + 4), be16(p + 6), be16(p + 8), be16(p + 10), p + 12, p + 12 + 4 * be16(p + 4) };
+    const uint8_t *p = art_data + sr32(art_data + 4 + 4 * i);
+    return (struct pic){ sr16(p), sr16(p + 2), sr16(p + 4), sr16(p + 6), sr16(p + 8), sr16(p + 10), p + 12, p + 12 + 4 * sr16(p + 4) };
 }
 static inline uint32_t mixed(uint32_t a, uint32_t b, int t)     /* t of 256 of b */
 {
@@ -59,7 +59,7 @@ static void sprite(int i, int x, int y, int dw, bool flip, int floor, const stru
         return;
     uint32_t pal[256];
     for (int c = 1; c < p.n; c++)
-        pal[c] = tinted(be32(p.pal + 4 * c), t);
+        pal[c] = tinted(sr32(p.pal + 4 * c), t);
     int step = (w << 16) / dw, vs = (h << 16) / dh, v = (sy0 - y0) * vs + vs / 2;
     for (int r = sy0; r < sy1; r++, v += vs) {
         const uint8_t *from = px + MIN(v >> 16, h - 1) * w;
@@ -78,7 +78,7 @@ static void ribbon(int i, int off, int y, int low, const struct tint *t)
     struct pic p = pic_of(i);
     uint32_t pal[256];
     for (int c = 1; c < p.n; c++)
-        pal[c] = tinted(be32(p.pal + 4 * c), t);
+        pal[c] = tinted(sr32(p.pal + 4 * c), t);
     off = (off % p.w + p.w) % p.w;
     for (int r = y < 0 ? -y : 0; r < p.h && y + r < low && y + r < SH; r++) {
         const uint8_t *from = p.px + r * p.w;
@@ -115,15 +115,6 @@ static void glow(int x, int y, int rx, int ry, uint32_t c, int much, int floor)
 }
 
 /* ---- words ---- */
-static int letter(int font, int ch) { return font + ch - 32; }
-static int words_wide(int font, const char *s)
-{
-    int w = 0;
-    for (; *s; s++)
-        if (*s >= 32 && *s < 127)
-            w += pic_of(letter(font, *s)).w;
-    return w;
-}
 static void stamp(int i, int x, int y, uint32_t c, bool own)    /* as it is, its top left at x, y */
 {
     struct pic p = pic_of(i);
@@ -131,24 +122,6 @@ static void stamp(int i, int x, int y, uint32_t c, bool own)    /* as it is, its
         for (int q = MAX(0, -x); q < p.w && x + q < SW; q++) {
             int v = p.px[r * p.w + q];
             if (v)
-                scr[y + r][x + q] = own ? be32(p.pal + 4 * v) : c;
+                scr[y + r][x + q] = own ? sr32(p.pal + 4 * v) : c;
         }
 }
-static void words(int font, int x, int y, const char *s, uint32_t c, uint32_t edge)
-{
-    for (int pass = 0; pass < 2; pass++) {
-        int at = x;
-        for (const char *q = s; *q; q++)
-            if (*q >= 32 && *q < 127) {
-                int g = letter(font, *q);
-                if (pass)
-                    stamp(g, at, y, c, false);
-                else
-                    for (int d = 0; d < 9; d++)
-                        if (d != 4)
-                            stamp(g, at + d % 3 - 1, y + d / 3 - 1, edge, false);
-                at += pic_of(g).w;
-            }
-    }
-}
-static void words_mid(int font, int x, int y, const char *s, uint32_t c, uint32_t edge) { words(font, x - words_wide(font, s) / 2, y, s, c, edge); }

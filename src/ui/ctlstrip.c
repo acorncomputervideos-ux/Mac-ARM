@@ -164,6 +164,10 @@ void ctlstrip_draw(void)
                     gfx_pixel(x, y - j, j == h ? 0xa0f090 : j > 6 ? 0xe05048 : 0x2f7a44);
             }
         }
+        if (PORCELAIN) {
+            gfx_vline(k.x + k.w - 1, k.y + 6, k.h - 12, NIGHT ? 0x5a4f96 : 0xd4d4e2);
+            continue;
+        }
         gfx_vline(k.x + k.w - 1, k.y + 3, k.h - 6, NIGHT ? 0x4a3f86 : ROUNDED ? theme_mix(C_PLAT_DK, C_PLAT, 130) : C_PLAT_DK);  /* between the buttons */
         gfx_vline(k.x + k.w, k.y + 3, k.h - 6, C_WHITE);
     }
@@ -172,7 +176,7 @@ void ctlstrip_draw(void)
         gfx_fill(R(tab.x + 1, tab.y + 2, tab.w - 3, tab.h - 4), C_PRESSED);
     int cx = tab.x + tab.w / 2, cy = tab.y + tab.h / 2;
     for (int i = 0; i < 4; i++)
-        gfx_vline(folded ? cx - 2 + i : cx + 1 - i, cy - i, 2 * i + 1, C_BLACK);
+        gfx_vline(folded ? cx - 2 + i : cx + 1 - i, cy - i, 2 * i + 1, BAR_INK);
 }
 
 int ctlstrip_hit(int x, int y)

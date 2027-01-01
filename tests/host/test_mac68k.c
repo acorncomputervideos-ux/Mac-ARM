@@ -1773,7 +1773,7 @@ static void test_scribble(const char *poster, const char *scribble, bool ppc)
         InsertMenu(m, 0);
         ami_extend(m);
         int16_t n = CountMenuItems(m);
-        CHECK(n == 11, "the item, then ours (%d)", n);
+        CHECK(n == 12, "the item, then ours (%d)", n);
         ami_setup();
         MenuHandle da = mm_hooks.submenu(242, true);
         uint8_t first[256] = { 0 };
@@ -1783,13 +1783,13 @@ static void test_scribble(const char *poster, const char *scribble, bool ppc)
         asked_open[0] = 0;
         CHECK(!ami_choose(900 << 16 | 1) && !asked_open[0], "the program's own item is its own");
         CHECK(ami_choose(242 << 16 | 1) && strstr(asked_open, "Toy"), "Toy is asked for (%s)", asked_open);
-        CHECK(ami_choose(900 << 16 | 7) && asked_open[0] == 1, "Launcher is asked for");
-        SetMenuItemText(m, 7, (memcpy(t, "\4Quit", 5), t));
+        CHECK(ami_choose(900 << 16 | 8) && asked_open[0] == 1, "Launcher is asked for");
+        SetMenuItemText(m, 8, (memcpy(t, "\4Quit", 5), t));
         asked_open[0] = 0;
-        CHECK(!ami_choose(900 << 16 | 7) && !asked_open[0], "another menu at the same place: its Quit is its own");
-        SetMenuItemText(m, 7, (memcpy(t, "\10Launcher", 9), t));
+        CHECK(!ami_choose(900 << 16 | 8) && !asked_open[0], "another menu at the same place: its Quit is its own");
+        SetMenuItemText(m, 8, (memcpy(t, "\10Launcher", 9), t));
         ami_forget(m, m + 4);
-        CHECK(!ami_choose(900 << 16 | 7), "a program's menus are forgotten with it");
+        CHECK(!ami_choose(900 << 16 | 8), "a program's menus are forgotten with it");
         DeleteMenu(900);
         DisposeMenu(m);
         SetMenuBar(bar);

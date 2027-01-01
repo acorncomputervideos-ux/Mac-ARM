@@ -20,7 +20,7 @@ enum win_kind { WIN_NONE, WIN_ABOUT, WIN_HELP, WIN_VOLUME, WIN_CPU, WIN_DEMO,
                 WIN_FILES, WIN_TEXT, WIN_PICTURE, WIN_DESKSET, WIN_QD,
                 WIN_KEYBOARD, WIN_DATETIME, WIN_APPEARANCE, WIN_SOUND, WIN_NETWORK,
                 WIN_WIFI, WIN_LAUNCHER, WIN_CHOOSER, WIN_DRAWER, WIN_SHARING, WIN_FORCE,
-                WIN_UPDATE, WIN_SAVER, WIN_BLUETOOTH, WIN_PADS, WIN_FOUND, WIN_LAST = WIN_FOUND };
+                WIN_UPDATE, WIN_SAVER, WIN_BLUETOOTH, WIN_PADS, WIN_FOUND, WIN_ANYTHING, WIN_LAST = WIN_ANYTHING };
 
 /* Erase a window's content area to white (the title is the Window
  * Manager's: see SetWTitle). */
@@ -154,6 +154,17 @@ void files_find_all(const char *text, bool (*each)(const char *path));
 bool files_about(const char *path, struct icon32 *icon, char *kind, size_t cap);
 void files_show(rect_t r, const char *path);
 
+/* anypanel.c: Find Anything (2.0). key and click: 1 draw again, 2 open the one chosen, 3 show where it is, 4 close */
+enum { ANY_DO_SLEEP = 1, ANY_DO_RESTART, ANY_DO_SHUTDOWN, ANY_DO_BIN, ANY_DO_FOLDER, ANY_DO_ABOUT, ANY_DO_HELP, ANY_DO_RESCUE };
+struct any_hit;
+void anypanel_opening(void);
+bool anypanel_changed(void);
+const struct any_hit *anypanel_chosen(void);
+const char *anypanel_text(void);
+void anypanel_draw(rect_t r);
+int anypanel_key(int ch, bool command);
+int anypanel_click(rect_t r, int x, int y);
+bool anypanel_wheel(int by);
 /* findpanel.c: what Find found (1.8). click and key: 1 draw it again, 2 open the one chosen, 3 show it in its folder */
 int findpanel_look(const char *text);
 const char *findpanel_path(void);

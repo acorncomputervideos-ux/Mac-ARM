@@ -8,6 +8,7 @@ commands from `make -n test` and runs several at a time. A command waits
 for every earlier one that names the same file or folder in build/tests,
 so each test still follows its own build and test data. Every command is
 run, also after a failure; the exit status is 1 if any failed.
+ONLY=test_menus,test_fat in the environment: just the steps that name these.
 """
 import concurrent.futures as cf
 import os
@@ -36,6 +37,9 @@ if r.returncode:
     print(r.stdout[-3000:])
     sys.exit("parallel: can't build what the tests need")
 cmds = logical(subprocess.run(["make", "-n", "test"] + args, capture_output=True, text=True, check=True).stdout)
+only = [w for w in os.environ.get("ONLY", "").split(",") if w]
+if only:
+    cmds = [c for c in cmds if any(re.search(r"\b%s\b" % re.escape(w), c) for w in only)]
 
 
 def names(c):

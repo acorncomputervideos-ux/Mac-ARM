@@ -29,6 +29,8 @@ import sounds
 
 ROM_FONTS = [
     (0, "Ninefold System", False, [("ninefold-system-12.bdf", 12, 0)]),
+    # for Rescue, which comes before the System file is opened (it has these too)
+    (3, "Ninefold Sans", False, [("ninefold-sans-12.bdf", 12, 0), ("ninefold-sans-14.bdf", 14, 0), ("ninefold-sans-14b.bdf", 14, mksystem.BOLD), ("ninefold-sans-24b.bdf", 24, mksystem.BOLD)]),
     (4, "Ninefold Mono", True, [("ninefold-mono-10.bdf", 10, 0)]),
 ]
 
@@ -225,6 +227,7 @@ WINDOWS = [
     (24, "Bluetooth", (121, 252, 443, 772)),
     (25, "Controllers", (81, 232, 505, 792)),
     (26, "Found Items", (101, 162, 473, 822)),
+    (27, "Find Anything", (121, 212, 541, 812)),
 ]
 
 

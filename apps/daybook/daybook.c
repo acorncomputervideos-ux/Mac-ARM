@@ -432,8 +432,28 @@ static void command(int menu, int item)
     app_dirty = true;
 }
 
+/* Find Anything (2.0) asked for a day */
+static void asked_for(void)
+{
+    static bool front;
+    bool f = FrontWindow() == app_win;
+    if (f == front)
+        return;
+    front = f;
+    char t[16];
+    int32_t n = app_load("Daybook Open", t, sizeof t - 1), d = 0;
+    if (!f || n <= 0)
+        return;
+    app_save("Daybook Open", t, 0);
+    for (int i = 0; i < n && t[i] >= '0' && t[i] <= '9' && i < 7; i++)
+        d = d * 10 + t[i] - '0';
+    if (d)
+        choose_day(d);
+}
+
 static void tick(void)
 {
+    asked_for();
     uint32_t now = NFClockNow();
     if ((int32_t)(now / 86400) != today) {
         today = (int32_t)(now / 86400);

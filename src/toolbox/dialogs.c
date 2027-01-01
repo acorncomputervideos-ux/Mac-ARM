@@ -216,7 +216,7 @@ static void draw_item(DialogPtr d, int n)
         fill(f.left + 1, f.bottom - 1, f.right, f.bottom, 0xffffff);
         fill(f.right - 1, f.top + 1, f.right, f.bottom, 0xffffff);
         InsetRect(&f, 1, 1);
-        color(0x000000);
+        color(PORCELAIN ? n == cur_field(d) ? C_HILITE : GEL_LINE : 0x000000);
         FrameRect(&f);
         InsetRect(&f, 1, 1);
         fill(f.left, f.top, f.right, f.bottom, 0xffffff);

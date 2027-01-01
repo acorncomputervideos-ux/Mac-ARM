@@ -89,7 +89,14 @@ static uint16_t mac_mods(uint32_t usb)
     return m;
 }
 
+static bool anything;                   /* Command-Space */
 static int force_quit;                  /* 1: its window; 2: the program in front goes at once */
+bool eventsrc_take_anything(void)
+{
+    bool r = anything;
+    anything = false;
+    return r;
+}
 int eventsrc_take_force_quit(void)
 {
     int r = force_quit;
@@ -166,6 +173,10 @@ static void serial_char(uint8_t c)
     if (serial_cmd) {                            /* '^' then a key: that key with Command */
         serial_cmd = false;
         uint8_t k = key_of_char(c);
+        if (c == ' ') {
+            anything = true;
+            return;
+        }
         if (c == '#' || c == '$') {             /* Shift-3, Shift-4 */
             shot_key(k, cmdKey | shiftKey, true);
             shot_key(k, 0, false);
@@ -307,6 +318,11 @@ static void feed(const struct event *e)
         if (e->what == EV_KEY_DOWN && events_force_quit_at() && events_force_keys(e->message)) {
             events_force_quit_taken();                 /* Command-Option-Escape: the Finder's */
             force_quit = events_force_keys(e->message);
+            break;
+        }
+        if (usage == 0x2c && (e->message >> 16 & (MOD_CMD | MOD_CTRL | MOD_OPTION)) == (e->message >> 16 & MOD_CMD) && (e->message >> 16 & MOD_CMD)) {
+            if (e->what == EV_KEY_DOWN && !(e->message & KEY_REPEAT))
+                anything = true;               /* Command-Space: Find Anything, the Finder's too */
             break;
         }
         if (!usage) {                                  /* the serial console */

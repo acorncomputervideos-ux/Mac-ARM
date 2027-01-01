@@ -63,6 +63,8 @@
 #include "ui/padpanel.h"
 #include "ui/wm.h"
 #include "ui/bigicon.h"
+#include "anything.h"
+#include "toolbox/scrap.h"
 #include "ui/uidraw.h"
 #include "vfs.h"
 #include "settings.h"
@@ -828,6 +830,7 @@ static void draw_content(int kind, rect_t r)
     case WIN_BLUETOOTH: btpanel_draw(r); break;
     case WIN_PADS: padpanel_draw(r); break;
     case WIN_FOUND: findpanel_draw(r); break;
+    case WIN_ANYTHING: anypanel_draw(r); break;
     case WIN_SHARING: sharepanel_draw(r); break;
     case WIN_LAUNCHER: launcher_draw(r); break;
     case WIN_CHOOSER: chooser_draw(r); break;
@@ -1705,6 +1708,7 @@ static void demo_progress(void)
 /* ---- Actions ------------------------------------------------------------------ */
 static void system_restart(void)
 {
+    rescue_leaving();
     kprintf("Restarting via watchdog...\n");
     const uint32_t PM = 0x100000, RSTC = PM + 0x1c, WDOG = PM + 0x24, PASS = 0x5a000000;
     mmio_write(WDOG, PASS | 10);
@@ -1716,6 +1720,7 @@ static void system_restart(void)
 static void system_shutdown(void) __attribute__((noreturn));
 static void system_shutdown(void)
 {
+    rescue_leaving();
     bootscreen_goodbye();
 }
 
@@ -2116,6 +2121,7 @@ static void find(bool ask)
 }
 
 /* Something was clicked or typed in Found Items. */
+static void any_act(int what);
 static void found_act(int what)
 {
     char path[800];
@@ -3019,6 +3025,9 @@ static void content_click(WindowPtr w, Point p, uint32_t when)
         found_act(findpanel_click(r, p.h, p.v, twice));
         break;
     }
+    case WIN_ANYTHING:
+        any_act(anypanel_click(r, p.h, p.v));
+        break;
     case WIN_BLUETOOTH: {
         static uint32_t before;
         uint32_t t = TickCount();
@@ -4319,6 +4328,10 @@ static void do_key(const EventRecord *e)
         }
         return;
     }
+    if (kind_of(FrontWindow()) == WIN_ANYTHING && (!(e->modifiers & cmdKey) || c == '\r' || c == 3 || c == 8 || c == 0x1c || c == 0x1d)) {
+        any_act(anypanel_key(arrow >= 0 ? 0x1c + arrow : c, e->modifiers & cmdKey));
+        return;
+    }
     if (e->modifiers & cmdKey) {
         adjust_menus();
         do_command(MenuKey((int16_t)c));
@@ -4457,6 +4470,7 @@ static void do_disk(void)
 
 /* Files and programs another program asked to have opened: an Apple
  * menu item chosen in its menu bar (indigomenu.c) */
+static void open_anything(void);
 static void open_panel(int panel)
 {
     static const uint8_t win[] = {
@@ -4473,6 +4487,10 @@ static void open_panel(int panel)
         files_recent_clear();
         return;
     }
+    if (panel == kPanelAnything) {
+        open_anything();
+        return;
+    }
     if (panel < 1 || panel >= (int)ARRAY_SIZE(win))
         return;
     if (panel == kPanelLauncher)
@@ -4484,6 +4502,105 @@ static void open_panel(int panel)
     if (proc_front() != 0)
         proc_bring_front(0);
     open_kind(win[panel]);
+}
+
+static int any_from;                            /* the program in front when Find Anything was asked for */
+static void open_anything(void)
+{
+    if (wins[WIN_ANYTHING] && wm_is_visible(wins[WIN_ANYTHING]) && FrontWindow() == wins[WIN_ANYTHING] && !proc_front()) {
+        any_act(4);                             /* the same keys again */
+        return;
+    }
+    any_from = proc_front();
+    anypanel_opening();
+    proc_bring_front(0);
+    open_kind(WIN_ANYTHING);
+}
+
+/* A word for a program, in a file among the preferences: it looks when it comes to the front. */
+static void leave_note(const char *name, int32_t n)
+{
+    char path[80], t[16];
+    ksnprintf(path, sizeof path, "/boot/ninefold/Preferences/%s", name);
+    vfs_write_file(path, t, (uint32_t)ksnprintf(t, sizeof t, "%d\n", n));
+}
+
+static void any_act(int what)
+{
+    const struct any_hit *h = anypanel_chosen();
+    if (what == 1)
+        refresh(WIN_ANYTHING);
+    if (what < 2 || (what < 4 && !h))
+        return;
+    struct any_hit c = h ? *h : (struct any_hit){ 0 };
+    char path[520], t[1400];
+    ksnprintf(path, sizeof path, "%s", h ? c.path : "");
+    close_window(wins[WIN_ANYTHING]);
+    if (what == 4) {
+        if (any_from > 0 && proc_name(any_from))
+            proc_bring_front(any_from);
+        return;
+    }
+    switch (c.kind) {
+    case ANY_SUM:
+        ZeroScrap();
+        scrap_put_text(c.name, (int32_t)strlen(c.name));
+        if (any_from > 0 && proc_name(any_from))
+            proc_bring_front(any_from);
+        return;
+    case ANY_SETTING:
+        open_panel(c.ref);
+        return;
+    case ANY_ACTION: {
+        static const int32_t does[] = {
+            [ANY_DO_SLEEP] = MENU_SPECIAL << 16 | I_SLEEP, [ANY_DO_RESTART] = MENU_SPECIAL << 16 | I_RESTART, [ANY_DO_SHUTDOWN] = MENU_SPECIAL << 16 | I_SHUTDOWN,
+            [ANY_DO_BIN] = MENU_SPECIAL << 16 | I_EMPTY_BIN, [ANY_DO_FOLDER] = MENU_FILE << 16 | I_NEW_FOLDER, [ANY_DO_ABOUT] = MENU_INDIGO << 16 | 1,
+        };
+        if (c.ref == ANY_DO_HELP)
+            open_kind(WIN_HELP);
+        else if (c.ref == ANY_DO_RESCUE)
+            rescue_next_time(), do_command(does[ANY_DO_RESTART]);
+        else
+            do_command(does[c.ref]);
+        return;
+    }
+    case ANY_LETTER:
+        leave_note("Letterbox Open", c.ref);
+        proc_request_open("/boot/Applications/Letterbox");
+        return;
+    case ANY_DATE:
+        leave_note("Daybook Open", c.ref);
+        proc_request_open("/boot/Applications/Daybook");
+        return;
+    case ANY_WEB: {                             /* a page that sends the browser on, as apps/common/weblink.h */
+        char q[620];
+        int k = 0;
+        for (const char *s = anypanel_text(); *s && k < (int)sizeof q - 4; s++)
+            k += ksnprintf(q + k, 4, "%%%02X", (uint8_t)*s);
+        q[k] = 0;
+        int n = ksnprintf(t, sizeof t, "<title>Find Anything</title><meta http-equiv=\"refresh\" content=\"0;url=https://html.duckduckgo.com/html/?q=%s\"><h2><a href=\"https://html.duckduckgo.com/html/?q=%s\">Look for it</a></h2>", q, q);
+        vfs_write_file("/boot/ninefold/Preferences/Find Anything Link.html", t, (uint32_t)n);
+        proc_request_open("/boot/ninefold/Preferences/Find Anything Link.html");
+        return;
+    }
+    default:
+        break;
+    }
+    if (what == 2) {
+        proc_request_open(path);
+        return;
+    }
+    if (!wm_is_visible(wins[WIN_FILES]))        /* where it is */
+        open_volume();
+    if (!wins[WIN_FILES])
+        return;
+    GrafPtr save;
+    GetPort(&save);
+    SetPort(wins[WIN_FILES]);
+    files_show(outer_of(wins[WIN_FILES]), path);
+    SetPort(save);
+    files_opened(WIN_FILES);
+    open_kind(WIN_FILES);
 }
 
 static void open_requests(void)
@@ -4599,6 +4716,8 @@ static void wheel_turned(void)
     int n = NFTakeWheel(&w), kind = n ? kind_of(w) : 0;
     if (kind == WIN_FOUND && findpanel_wheel(n * 3))
         refresh(WIN_FOUND);
+    if (kind == WIN_ANYTHING && anypanel_wheel(-n * 2))
+        refresh(WIN_ANYTHING);
     if (kind == WIN_FILES || kind == WIN_TEXT)
         scroll_by(kind, kind == WIN_FILES && files_get_view() == FILES_ICONS ? n : n * 3, 0);
 }
@@ -4621,6 +4740,7 @@ static const char *const win_help[WIN_LAST + 1] = {
     [WIN_NETWORK] = "Network: how this computer connects to a network.",
     [WIN_SHARING] = "Sharing: let other computers and phones in the house fetch and send files with a web browser.",
     [WIN_FOUND] = "Found Items: everything Find found. Double-click an item to open it.",
+    [WIN_ANYTHING] = "Find Anything: type a few letters, and press Return to open what you meant. Command-Space brings it from anywhere.",
     [WIN_PADS] = "Controllers: what a game controller's buttons and sticks do, in each program.",
     [WIN_BLUETOOTH] = "Bluetooth: send this computer's sound to wireless headphones or a speaker.",
     [WIN_WIFI] = "Wi-Fi: choose a wireless network to join.",
@@ -4770,6 +4890,7 @@ static void repaint_part(rect_t r)              /* of the desktop, where it show
 
 static void idle(void)
 {
+    rescue_alive();
     padpanel_idle();
     if (wins[WIN_PADS] && padpanel_changed())
         refresh(WIN_PADS);
@@ -4817,6 +4938,10 @@ static void idle(void)
         proc_force_quit(proc_front());
         force = 0;
     }
+    if (eventsrc_take_anything() && !mm_bar_hidden())
+        open_anything();
+    if (wins[WIN_ANYTHING] && wm_is_visible(wins[WIN_ANYTHING]) && anypanel_changed())
+        refresh(WIN_ANYTHING);
     if (force) {
         forcequit_opening();
         proc_bring_front(0);
@@ -5082,6 +5207,17 @@ static bool start_toolbox(void)
 }
 
 static bool desktop_started;
+static void rescue(void)
+{
+    switch (rescue_run()) {
+    case RESCUE_GO:      return;
+    case RESCUE_BACK:    put_in_place(UPDATE_SWITCH); break;
+    case RESCUE_INSTALL: put_in_place(UPDATE_INSTALL); break;
+    case RESCUE_RESTART: bootscreen_restarting(); break;
+    case RESCUE_OFF:     system_shutdown();
+    }
+    system_restart();
+}
 
 void desktop_init(uint64_t boot_el)
 {
@@ -5116,11 +5252,14 @@ void desktop_thread(void *arg)
     if (vfs_volume_count()) {
         welcome_before();
         gfx_hold(true);                     /* nothing is seen of the desktop before its owner is */
+        rescue_note();
     }
     desktop_init((uint64_t)(uintptr_t)arg);
     if (!desktop_started)                   /* the system error is on the screen */
         for (;;)
             thread_sleep_ms(1000);
+    if (vfs_volume_count() && rescue_wanted())
+        rescue();
     mac68k_hooks.finder_folder = finder_folder;
     nf_post_hook = post_arrived;
     mac68k_hooks.finder_drop = finder_drop;

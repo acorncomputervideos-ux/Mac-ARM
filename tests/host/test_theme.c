@@ -45,7 +45,7 @@ int main(int argc, char **argv)
         CHECK(contrast(0x000000, t->plat) >= 7, "%s: black on its panels: %.2f", t->name, contrast(0x000000, t->plat));
         CHECK((LOOK == LOOK_DRESS) == (t->dress != NULL), "%s: dressed or not", t->name);
         for (int y = 0; y < 18; y++)
-            CHECK(contrast(BAR_INK, theme_bar(y, 18)) >= 4.5, "%s: the menu bar's words, line %d", t->name, y);
+            CHECK(contrast(BAR_INK, NIGHT ? GLASS_TINT : theme_bar(y, 18)) >= 4.5, "%s: the menu bar's words, line %d", t->name, y);
         if (DRESS) {
             CHECK(contrast(DRESS->ink, DRESS->title.top) >= 4.5 && contrast(DRESS->ink, DRESS->title.foot) >= 4.5, "%s: its titles", t->name);
             CHECK(contrast(0xffffff, theme_mix(DRESS->chosen.top, DRESS->chosen.foot, 128)) >= 4.5, "%s: the chosen menu item", t->name);

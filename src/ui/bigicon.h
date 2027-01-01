@@ -8,3 +8,4 @@
 int icon_side(void);                                            /* 32 or 48 */
 const uint32_t *icon_face(const struct icon32 *ic, bool chosen);  /* icon_side() squared, 0xTTRRGGBB; until the next call */
 void icon_little(const struct icon32 *ic, uint32_t out[16 * 16], bool chosen);
+void icon_sized(const struct icon32 *ic, uint32_t *out, int n);  /* n x n, n no more than icon_side() */

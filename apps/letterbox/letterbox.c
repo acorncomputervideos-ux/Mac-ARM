@@ -1541,6 +1541,62 @@ static void command(int menu, int item)
     app_dirty = true;
 }
 
+/* ---- for Find Anything (2.0): the inbox's letters, a line each; and the one it was asked for ---- */
+static void list_kept(void)
+{
+    static char t[IM_MAX * 260];
+    static uint32_t was;
+    if (im.step != IM_READY || im_busy() || im.want || !set.keep)  /* (only of an account that is kept) */
+        return;
+    uint32_t sum = (uint32_t)im_heads;
+    for (int i = 0; i < im_heads; i++)
+        sum = sum * 31 + im_head[i].uid;
+    if (sum == was)
+        return;
+    was = sum;
+    int n = 0;
+    for (int i = im_heads - 1; i >= 0 && n < (int)sizeof t - 260; i--) {
+        const struct im_head *h = &im_head[i];
+        int from = n;
+        n += ksnprintf(t + n, 256, "%u\t%s\t%s", h->uid, h->from[0] ? h->from : h->addr, h->subject);
+        for (int k = from, tabs = 0; k < n; k++)
+            if ((uint8_t)t[k] < ' ' && !(t[k] == '\t' && tabs++ < 2))
+                t[k] = ' ';
+        t[n++] = '\n';
+    }
+    app_save("Letterbox List", t, n);
+}
+static uint32_t wanted;
+static void asked_for(void)
+{
+    char t[16];
+    int32_t n = app_load("Letterbox Open", t, sizeof t - 1);
+    if (n <= 0)
+        return;
+    app_save("Letterbox Open", t, 0);
+    wanted = 0;
+    for (int i = 0; i < n && t[i] >= '0' && t[i] <= '9'; i++)
+        wanted = wanted * 10 + (uint32_t)(t[i] - '0');
+}
+static void show_wanted(void)
+{
+    if (!wanted || view != V_MAIL || im.step != IM_READY || im_busy())
+        return;
+    if (im.want) {
+        uint32_t w = wanted;
+        go_folder(0);
+        wanted = w;
+        return;
+    }
+    find[0] = 0;
+    lay_rows();
+    if (im_find(wanted))
+        choose(wanted);
+    else
+        say("That letter isn't in the inbox any more.", true);
+    wanted = 0;
+}
+
 static void tick(void)
 {
     static uint32_t before;
@@ -1570,7 +1626,9 @@ static void tick(void)
             status[0] = 0;
     }
     if (was_front != (FrontWindow() == app_win))
-        was_front = !was_front, app_dirty = true;
+        was_front = !was_front, app_dirty = true, asked_for();
+    list_kept();
+    show_wanted();
     if (im.step == IM_OFF && has_account() && tried && trouble && TickCount() - tried > 3 * 3600 && !holds(status, "password"))
         connect();                      /* the line went: try again after three minutes */
     if (sending_seen != sm.step)

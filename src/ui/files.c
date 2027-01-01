@@ -3709,7 +3709,7 @@ static void ren_draw(const struct layout *L)
     ren_clip(true);
     TEUpdate(&v, ren_te);
     ren_clip(false);
-    ui_frame(R(v.left - 3, v.top - 2, v.right - v.left + 6, v.bottom - v.top + 4), C_BLACK);
+    ui_frame(R(v.left - 3, v.top - 2, v.right - v.left + 6, v.bottom - v.top + 4), PORCELAIN ? C_HILITE : C_BLACK);
 }
 
 bool files_renaming(void) { return ren_te != 0; }

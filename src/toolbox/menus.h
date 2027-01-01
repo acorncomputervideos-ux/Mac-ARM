@@ -23,6 +23,7 @@ typedef Handle MenuHandle;
 
 #define checkMark   0x12            /* markChar for a check mark */
 #define noMark      0
+#define kFindAnythingCmd 0x1f       /* and the space bar with Command */
 #define kForceQuitCmd 0x1e          /* Ninefold's own: Option-Command-esc is shown at the item's end (the keys are events.c's) */
 #define hMenuCmd    0x1b            /* an item's command: a menu opens beside it, whose ID is the item's mark */
 #define kApplicationMenuID (-16489)  /* the Process Manager's menu at the right */

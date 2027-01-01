@@ -207,10 +207,10 @@ int main(int argc, char **argv)
     /* AppendResMenu: names of 'WIND' resources, sorted */
     MenuHandle wm = NewMenu(201, (pstr(d, "Windows"), d));
     AppendResMenu(wm, FOUR_CC('W', 'I', 'N', 'D'));
-    CHECK(CountMenuItems(wm) == 25, "25 WIND names: %d", CountMenuItems(wm));
+    CHECK(CountMenuItems(wm) == 26, "26 WIND names: %d", CountMenuItems(wm));
     GetMenuItemText(wm, 1, t);
     uint8_t t2[256];
-    GetMenuItemText(wm, 24, t2);
+    GetMenuItemText(wm, 25, t2);
     CHECK(t[0] == 19 && !memcmp(t + 1, "About This Computer", 19) && t2[0] == 4 && !memcmp(t2 + 1, "Text", 4), "sorted");
     DisposeMenu(wm);
 

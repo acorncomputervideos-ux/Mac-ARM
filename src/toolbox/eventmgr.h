@@ -113,6 +113,7 @@ bool em_button(void);                       /* down, as last seen; no pumping */
 /* Is an event (not a null event) waiting for the process asking? Does not
  * collect new input. */
 bool em_pending(void);
+bool em_shift_seen(void);                   /* since the computer was started */
 uint16_t em_modifiers(void);                /* including btnState */
 uint32_t em_input_count(void);              /* goes up with each move, click or key (0.72) */
 void em_deaf(bool on);                      /* input is counted, but is nobody's event (1.8.4) */

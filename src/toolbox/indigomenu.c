@@ -176,8 +176,9 @@ static MenuHandle submenu(int16_t id, bool fresh)
 }
 
 /* ---- the menu itself ---- */
-enum { K_LINE, K_SETTINGS, K_ITEMS, K_RECENT, K_LINE2, K_LAUNCHER, K_CHOOSER, K_UPDATE, K_LINE3, K_FORCE, K_COUNT };
+enum { K_FIND, K_LINE, K_SETTINGS, K_ITEMS, K_RECENT, K_LINE2, K_LAUNCHER, K_CHOOSER, K_UPDATE, K_LINE3, K_FORCE, K_COUNT };
 static const struct { const char *name; int opens, panel; } ours[K_COUNT] = {
+    [K_FIND] = { "Find Anything\xc9", 0, kPanelAnything },
     [K_LINE] = { "-", 0, 0 },
     [K_SETTINGS] = { "Settings", SIDE_SETTINGS, 0 }, [K_ITEMS] = { "Desk Accessories", SIDE_ITEMS, 0 }, [K_RECENT] = { "Recent Items", SIDE_RECENT, 0 },
     [K_LINE2] = { "-", 0, 0 },
@@ -225,6 +226,7 @@ void ami_extend(MenuHandle m)
     for (int k = 0; k < K_COUNT; k++)
         add(m, ours[k].name, ours[k].opens);
     SetItemCmd(m, CountMenuItems(m), kForceQuitCmd);
+    SetItemCmd(m, f, kFindAnythingCmd);
     unsigned slot = 0;
     for (unsigned i = 0; i < ARRAY_SIZE(ext); i++)
         if (ext[i].m == m || !ext[i].m) {

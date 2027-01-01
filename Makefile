@@ -466,6 +466,10 @@ test: $(TEST_NEEDS)
 	@mkdir -p $(BUILD)/tests/backup
 	$(HOSTCC) -std=gnu11 -DHOST_TEST -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined -Isrc/include tests/host/test_backup.c src/kernel/backup.c src/kernel/vfs.c src/kernel/fat.c src/kernel/hfs.c src/kernel/partition.c src/kernel/macfile.c src/kernel/macroman.c -o $(BUILD)/tests/backup/test_backup
 	sh tests/host/backup.sh $(BUILD)/tests/backup 1 2 3
+	@# Find Anything
+	python3 tools/mksdimg.py $(BUILD)/tests/any.img --sample > /dev/null
+	$(HOSTCC) -std=gnu11 -O1 -g -Wall -Wextra -DHOST_TEST -fsanitize=address,undefined -fno-sanitize-recover=undefined -Isrc/include -Isrc tests/host/test_anything.c src/kernel/anything.c src/kernel/vfs.c src/kernel/fat.c src/kernel/hfs.c src/kernel/partition.c src/kernel/macfile.c src/kernel/macroman.c -o $(BUILD)/tests/test_anything
+	$(BUILD)/tests/test_anything $(BUILD)/tests/any.img | grep -v '^vfs:'
 	@# File Manager (the Mac's file calls) on a sample card with an HFS Plus image on it
 	python3 tools/mksdimg.py $(BUILD)/tests/fm.img --sample > /dev/null
 	$(HOSTCC) -std=c11 -O1 -Wall -Wextra -DHOST_TEST -Isrc/include -Isrc tests/host/test_filemgr.c src/toolbox/filemgr.c src/toolbox/memory.c src/kernel/vfs.c src/kernel/fat.c src/kernel/hfs.c src/kernel/partition.c src/kernel/macfile.c src/kernel/macroman.c -o $(BUILD)/tests/test_filemgr

@@ -290,7 +290,7 @@ static void give_back(void)
     while (Button())
         EventAvail(everyEvent, &e);
     em_deaf(false);
-    FlushEvents(everyEvent & ~(updateMask | activMask), 0);
+    FlushEvents(everyEvent & ~(updateMask | activMask | diskMask), 0);
     gfx_shadows_show(true);
     gfx_front(NULL);
     gfx_present();
@@ -300,6 +300,7 @@ static void give_back(void)
 /* Shows what there is, and lets the others have a turn. */
 static void rest(uint64_t began)
 {
+    rescue_alive();
     EventRecord e;
     gfx_present();
     SetPort(their_port);
@@ -1503,3 +1504,5 @@ enum login_said login_run(bool locked)
     give_back();
     return said;
 }
+
+#include "rescue.inc"

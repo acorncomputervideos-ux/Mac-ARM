@@ -194,7 +194,7 @@ void CalcMenuSize(MenuHandle m)
         uint8_t t[256];
         GetMenuItemText(m, (int16_t)i, t);
         w = MAX(w, StringWidth(t));
-        cmds = MAX(cmds, cmd > 0x20 ? 36 : cmd == kForceQuitCmd ? 58 : 0);     /* a key; 0x1B-0x1F are special */
+        cmds = MAX(cmds, cmd > 0x20 ? 36 : cmd == kForceQuitCmd ? 58 : cmd == kFindAnythingCmd ? 60 : 0);     /* a key; 0x1B-0x1F are special */
     }
     TextFace(0);
     w += 16 + 22 + cmds;
@@ -862,6 +862,12 @@ static void draw_item(MenuHandle m, int item, bool hi)
         color(ink);
         MoveTo((int16_t)(r.right - 29), (int16_t)(y + 14));
         DrawString((const uint8_t *)"\x03" "esc");
+    }
+    if (cmd == kFindAnythingCmd) {
+        glyph(0, r.right - 54, y + 4, ink);
+        color(ink);
+        MoveTo((int16_t)(r.right - 42), (int16_t)(y + 14));
+        DrawString((const uint8_t *)"\x05" "space");
     }
     if (cmd > 0x20) {
         glyph(0, r.right - 32, y + 4, ink);

@@ -11,7 +11,9 @@ colours they use:
 - progress bars
 - selected text
 
-There are twenty-two. **Platinum** is the default and the classic one.
+There are twenty-four. **Porcelain** is the default since 2.0, and turns into
+**Nocturne** at sunset: see [Porcelain and Nocturne](#porcelain-and-nocturne-20).
+**Platinum** is the classic one.
 **Glass** and nine more in other colours (Graphite, Sage, Sand, Lavender,
 Ocean, Dusk, Mist, Aurora and Midnight) are smooth: see
 [Glass](#glass-13). A theme applies everywhere: in the Finder, in native
@@ -29,9 +31,10 @@ redrawn in 0.91), kept on the card in `ninefold/Desktop Pictures`:
 | Sage | Autumn Woodland | Mist | Mountain Mist |
 | Sand | Desert Light | Aurora | Aurora Night |
 | Lavender | Lavender Flow | Midnight | Midnight Water |
-| Glass | Blue Current | | |
+| Glass | Blue Current | Porcelain | Porcelain |
+| Nocturne | Nocturne | | |
 
-Platinum, the default, has "Ninefold": the Ninefold OS logo over sheets of
+Platinum has "Ninefold": the Ninefold OS logo over sheets of
 satin. "Platinum Arc", "Blue Horizons" and "Flower Power" are there too,
 for no theme.
 
@@ -145,3 +148,23 @@ palettes came in 0.52 (see
 [MAC68K.md](MAC68K.md#colour-quickdraw-devices-and-printing-052)). The Time Manager, the Notification Manager and desk
 accessories are still missing. A program that calls one of them stops
 with a message naming the call.
+
+## Porcelain and Nocturne (2.0)
+
+One look for the day and one for the night. Windows have round corners and a
+soft shadow; the menu bar, menus, panels and the sides of Finder windows are
+frosted glass (`src/ui/glass.c`: the desktop behind, blurred and tinted).
+Finder windows have the disks and the usual folders down the side.
+
+- "Porcelain by day, Nocturne by night" in Appearance (setting
+  `appearance.sun`) changes them by the sun, as the living desktop's sky does
+  (`sky_sun`). Choosing another theme turns it off. It is on from the first
+  start of 2.0; whatever theme there was before is one click away.
+- **Night.** The colours are turned over where they are drawn (`qd_night` in
+  `src/toolbox/quickdraw.c`), only in the system's own windows, dialogs, menus
+  and frames (`at_night` in `src/ui/desktop.c`). What a program draws in its
+  window stays as the program meant it.
+- **Icons** are 48 pixels across: `art/icons/pack.bin`, made by `make iconpack`
+  from `tools/icons.py` and `art/icons/base`, found by the sum of the 32-pixel
+  icon they stand for (`src/ui/bigicon.c`). A program's icon the pack doesn't
+  know stands on a plain tile; a document's is made larger.

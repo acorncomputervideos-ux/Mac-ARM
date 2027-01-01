@@ -3,7 +3,7 @@
 #include "heap.h"
 #include "kprintf.h"
 
-#define MAX_LINES 64
+#define MAX_LINES 200
 #define LINE_LEN 128
 
 static char lines[MAX_LINES][LINE_LEN];
@@ -51,7 +51,7 @@ int settings_load(void)
     char *buf;
     uint32_t len;
     nlines = 0;
-    int r = vfs_read_file(SETTINGS_PATH, (void **)&buf, &len, 16384);
+    int r = vfs_read_file(SETTINGS_PATH, (void **)&buf, &len, 65536);
     if (r) {
         kprintf("settings: %s: %s, using defaults\n", SETTINGS_PATH, vfs_strerror(r));
         return r;
@@ -110,6 +110,21 @@ void settings_set(const char *key, const char *value)
         i = nlines++;
     }
     ksnprintf(lines[i], LINE_LEN, "%s = %s", key, value);
+}
+
+void settings_only(const char *const *starts, int n)
+{
+    int to = 0;
+    for (int i = 0; i < nlines; i++) {
+        const char *s = skip_ws(lines[i]);
+        bool stays = false;
+        for (int k = 0; k < n; k++)
+            stays |= !memcmp(s, starts[k], strlen(starts[k]));
+        if (stays && to != i)
+            memcpy(lines[to], lines[i], LINE_LEN);
+        to += stays;
+    }
+    nlines = to;
 }
 
 static bool held;

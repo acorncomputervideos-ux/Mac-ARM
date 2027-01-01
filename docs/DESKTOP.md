@@ -149,6 +149,27 @@ renaming the original breaks the alias. An alias that leads to another
 alias is followed, up to four steps. See `files_alias_target` in
 `src/ui/files.c`.
 
+## Find Anything (2.0)
+
+Command-Space, in whatever program, or the first of the system's items in the
+Indigo Menu. A few letters bring the best matches as they are typed:
+programs ("dkt" will do for Death Keeps Time), settings (by other words too:
+"dark", "volume"), folders and documents, the words inside text and RTF
+documents (up to 32 KB each), songs in the Jukebox's library, letters in
+Letterbox's inbox, Daybook's entries, things like Sleep and Empty Bin, and
+sums ("15% of 80"). Return or a click opens the one chosen, Command-Return
+shows where a file is, Escape (or Command-Space again) goes back to the
+program one came from.
+
+`src/kernel/anything.c` lists what there is, in a thread of its own each time
+the window opens; until it is done the last list is used. The system's folder
+is left out, but for the desk accessories. Songs come from `Preferences/Jukebox
+Library`. Letterbox keeps `Letterbox List` (number, sender and subject of the
+letters in the inbox, and only if its password is kept too). To open a letter
+or a day, the Finder leaves its number in `Letterbox Open` or `Daybook Open`,
+and the program looks there when it comes to the front.
+`tests/host/test_anything.c` tries the matching, the sums and nonsense.
+
 ## Find and Find Again
 
 File > Find… (Command-F) asks for some text and lists the items whose name

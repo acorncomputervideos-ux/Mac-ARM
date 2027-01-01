@@ -7,7 +7,7 @@
  * and the number (src/ui/desktop.c opens them). */
 #define AMI_PANEL "\x01"
 enum { kPanelAppearance = 1, kPanelDesktop, kPanelSaver, kPanelBluetooth, kPanelControllers, kPanelKeyboard, kPanelSound, kPanelNetwork,
-       kPanelSharing, kPanelWiFi, kPanelDateTime, kPanelLauncher, kPanelChooser, kPanelUpdate, kPanelForceQuit, kPanelForgetRecent, kPanelLogin };
+       kPanelSharing, kPanelWiFi, kPanelDateTime, kPanelLauncher, kPanelChooser, kPanelUpdate, kPanelForceQuit, kPanelForgetRecent, kPanelLogin, kPanelAnything };
 
 /* At the start, when the disk is there */
 void ami_setup(void);

@@ -119,14 +119,24 @@ void icon_little(const struct icon32 *ic, uint32_t out[16 * 16], bool chosen)
         icon_half(ic, out, chosen);
         return;
     }
-    const uint32_t *px = icon_face(ic, false);          /* on a coloured row it stays itself */
-    for (int y = 0; y < 16; y++)
-        for (int x = 0; x < 16; x++) {
-            uint32_t a = 0, s[3] = { 0, 0, 0 };
-            for (int k = 0; k < 9; k++) {
-                uint32_t c = px[(y * 3 + k / 3) * B + x * 3 + k % 3], w = 255 - (c >> 24);
-                a += w, s[0] += (c >> 16 & 255) * w, s[1] += (c >> 8 & 255) * w, s[2] += (c & 255) * w;
-            }
-            out[y * 16 + x] = !a ? ICON_CLEAR : (255 - a / 9) << 24 | s[0] / a << 16 | s[1] / a << 8 | s[2] / a;
+    icon_sized(ic, out, 16);                            /* on a coloured row it stays itself */
+}
+
+void icon_sized(const struct icon32 *ic, uint32_t *out, int n)
+{
+    int side = icon_side();
+    const uint32_t *px = icon_face(ic, false);
+    for (int y = 0; y < n; y++)
+        for (int x = 0; x < n; x++) {           /* each pixel is a square of side/n, its edge pixels in part */
+            uint32_t a = 0, all = 0, s[3] = { 0, 0, 0 };
+            for (int v = y * side / n; v * n < (y + 1) * side; v++)
+                for (int u = x * side / n; u * n < (x + 1) * side; u++) {
+                    int w = MIN((u + 1) * n, (x + 1) * side) - MAX(u * n, x * side), h = MIN((v + 1) * n, (y + 1) * side) - MAX(v * n, y * side);
+                    uint32_t c = px[v * side + u], k = (uint32_t)(w * h), t = (255 - (c >> 24)) * k;
+                    all += k, a += t;
+                    s[0] += (c >> 16 & 255) * (t >> 4), s[1] += (c >> 8 & 255) * (t >> 4), s[2] += (c & 255) * (t >> 4);
+                }
+            uint32_t d = MAX(a >> 4, 1);
+            out[y * n + x] = a < 16 ? ICON_CLEAR : (255 - a / all) << 24 | MIN(s[0] / d, 255) << 16 | MIN(s[1] / d, 255) << 8 | MIN(s[2] / d, 255);
         }
 }

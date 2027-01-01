@@ -116,23 +116,32 @@ static void prizes(void)               /* the trophies, by what has been done so
 static void keep(void) { prizes(), dirty = false, app_save("VECTOR", &prefs, sizeof prefs); }
 
 /* ---- the small screen, on the large one ---- */
-static void show_on(uint32_t *to, int w, int h)
+static struct { uint32_t *to; int w, fw, fh, x0, y0; int16_t from[1920]; } shown_on;
+enum { PIECES = 24 };
+static void show_piece(int k)
 {
-    int fw = MIN(w, h * SW / SH), fh = fw * SH / SW, x0 = (w - fw) / 2, y0 = (h - fh) / 2, was = -1;
-    static int16_t from[1920];
-    fw = MIN(fw, (int)ARRAY_SIZE(from));
-    for (int x = 0; x < fw; x++)
-        from[x] = (int16_t)(x * SW / fw);
-    for (int y = 0; y < fh; y++) {
-        uint32_t *row = to + (size_t)((y0 + y) * w + x0);
+    int was = -1, w = shown_on.w, fw = shown_on.fw, fh = shown_on.fh;
+    for (int y = fh * k / PIECES; y < fh * (k + 1) / PIECES; y++) {
+        uint32_t *row = shown_on.to + (size_t)((shown_on.y0 + y) * w + shown_on.x0);
         int sy = y * SH / fh;
         if (sy == was)
             memcpy(row, row - w, (size_t)fw * 4);
         else
             for (int x = 0; x < fw; x++)
-                row[x] = __builtin_bswap32(scr[sy][from[x]]);
+                row[x] = __builtin_bswap32(scr[sy][shown_on.from[x]]);
         was = sy;
     }
+}
+static void show_on(uint32_t *to, int w, int h)
+{
+    int fw = MIN(w, h * SW / SH), fh = fw * SH / SW;
+    shown_on.x0 = (w - fw) / 2, shown_on.y0 = (h - fh) / 2;
+    fw = MIN(fw, (int)ARRAY_SIZE(shown_on.from));
+    shown_on.to = to, shown_on.w = w, shown_on.fw = fw, shown_on.fh = fh;
+    for (int x = 0; x < fw; x++)
+        shown_on.from[x] = (int16_t)(x * SW / fw);
+    in_pieces(PIECES, show_piece);
+    __atomic_store_n(&crew_open, false, __ATOMIC_RELEASE);      /* nothing more until the next picture */
 }
 static void draw(void)
 {
@@ -167,8 +176,19 @@ static void tick(void)
     static uint32_t last;
     static int was;
     uint32_t now = TickCount();
+    /* One step to a picture, sixty times a second. Where that can't be kept
+     * up, two to every picture is smoother than now one and now two: so it
+     * stays at that until there is clearly time enough again. */
+    static int late, easy, pace = 1;
+    static int64_t began;
+    if (pace == 2 && now - last < 2)
+        return;
     int n = (int)MIN(now - last, 4u), in = 0;
     last = now;
+    late = MAX(0, MIN(90, late + (n > pace ? 6 : -1)));
+    if (pace == 1 && late >= 60) pace = 2, easy = late = 0;
+    if (pace == 2 && easy >= 180) pace = 1, easy = late = 0;
+    began = NFMicros();
     if (!ready)
         return;
     app_mute = prefs.no_sound;
@@ -190,6 +210,9 @@ static void tick(void)
             if (down(k, on[i].code)) in |= on[i].what;
     }
     int press = (in & ~was) | tapped;
+    int16_t lean[4];
+    NFSticks(lean), stick_read(lean);
+    __atomic_store_n(&crew_open, true, __ATOMIC_RELEASE);
     for (int i = 0; i < n; i++) {
         game_step(in, press);
         press = 0, was = in, tapped = 0;
@@ -199,8 +222,9 @@ static void tick(void)
         game_draw();
         show_on(cv_px, app_full.w, app_full.h);
         app_show_full();
+        easy = NFMicros() - began < 11000 ? easy + 1 : 0;
     } else {
-        app_dirty = true;
+        pace = 1, late = 0, app_dirty = true;
     }
 }
 static void key(int ch, int vk, int mods)
@@ -298,6 +322,7 @@ static bool closing(void)
     set_full(false);
     keep();
     band_stop();
+    NFHelpersStop(), crew = 0;
     return true;
 }
 
@@ -310,6 +335,7 @@ static uint8_t *resource(OSType type, uint32_t *n)
     *n = (uint32_t)GetHandleSize(h);
     return Gn(rd32(h), *n);
 }
+static int crew_now(void) { return NFHelpers(); }
 static void start(void)
 {
     prefs_read(app_load("VECTOR", &prefs, sizeof prefs));
@@ -320,7 +346,7 @@ static void start(void)
     fl_seed = NFClockNow() * 2654435761u ^ TickCount();
     ready = a && l && art_split(a, n) && levels_open(l, m);
     if (ready)
-        game_first();
+        game_first(), crew_count = crew_now, crew = NFHelpersStart(crew_step, 0, 3);
     app_mute = prefs.no_sound;
 }
 

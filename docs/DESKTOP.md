@@ -78,7 +78,9 @@ written as colons: `KeyCaps:Key:Caps`. To add another item, add
 - **Icons can be dragged** wherever you like, several together: the disks, the
   Bin and Ninefold Navigator as well as the things you put there. Their places are
   kept in `ninefold/positions.txt`. *View > Clean Up*, with no window in front,
-  puts them back in their columns.
+  puts them back in their columns. In a window, *Clean Up* moves each icon to
+  the nearest place on the grid, and *View > by Name* (or by Date, Size or Kind)
+  sets them all out again in that order with no gaps, those you had moved as well.
 - A disk dragged onto the Bin is still put away. The card that Ninefold started
   from can't be.
 

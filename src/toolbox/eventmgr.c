@@ -21,7 +21,13 @@ static int cursor_level;                    /* 0: visible, < 0: hidden */
 static bool obscured;
 
 static uint64_t now_us(void) { return em_hooks.now_us ? em_hooks.now_us() : 0; }
-uint32_t TickCount(void) { return (uint32_t)(now_us() * 60 / 1000000); }
+static uint32_t tick_of(uint64_t us) { return em_hooks.tick ? em_hooks.tick(us) : (uint32_t)(us * 60 / 1000000); }
+uint32_t TickCount(void)
+{
+    static uint32_t last;
+    uint32_t t = tick_of(now_us());
+    return last = last - t == 1 ? last : t;     /* (never back, when the display's time is put right by a hair) */
+}
 uint32_t GetDblTime(void) { return 30; }
 uint32_t GetCaretTime(void) { return 32; }
 
@@ -258,7 +264,14 @@ bool EventAvail(uint16_t mask, EventRecord *e)
 
 bool WaitNextEvent(uint16_t mask, EventRecord *e, uint32_t sleep, RgnHandle mouseRgn)
 {
-    uint64_t end = now_us() + (uint64_t)sleep * 1000000 / 60;
+    /* Until so many ticks have begun, as on a Macintosh: a game that takes
+     * ten milliseconds over a picture waits for the other six (2.2.2; it
+     * was a whole tick more, and three pictures in ten were missed). */
+    uint64_t start = now_us(), end = start + (uint64_t)sleep * 1000000 / 60;
+    if (sleep && sleep < 600) {
+        uint64_t tick = tick_of(start) + (uint64_t)sleep;
+        end = em_hooks.tick_at ? em_hooks.tick_at(tick) : (tick * 1000000 + 59) / 60;
+    }
     for (;;) {
         pump();
         if (next(mask, e, true))

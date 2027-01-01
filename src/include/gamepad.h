@@ -56,6 +56,9 @@ void gamepad_tick(uint64_t now_us);             /* often: the pointer, the wheel
 
 /* What its two motors should be doing now, 0 to 255: the heavy one and the light one. The driver tells it when that changes. */
 void gamepad_motors(int pad, uint8_t *strong, uint8_t *weak);
+/* The sticks of the one that was used last: left x and y, right x and y, as in pad_state. A stick that has
+ * been given something other than keys (the pointer, or nothing) is at 0. False: it was the keyboard. */
+bool gamepad_sticks(int16_t stick[4]);
 void gamepad_typed(void);                       /* somebody used the keyboard */
 
 /* ---- the desktop ---- */

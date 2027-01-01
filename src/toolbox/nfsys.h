@@ -100,6 +100,11 @@ void NFRumble(int16_t strong, int16_t weak, int16_t ms);
 /* What was used last (1.8.11): 0 the keyboard, 1 a controller, 2 a
  * controller with a cross, a circle, a square and a triangle on it. */
 int16_t NFLastInput(void);
+/* How far the sticks of that controller are pushed (2.2.2): the left one's
+ * x and y, the right one's x and y, -32767 to 32767, right and down above 0.
+ * (A stick is also the keys it stands for, pushed half way or more.) False,
+ * and all 0, if the keyboard was used last. The middle is seldom quite 0. */
+bool NFSticks(int16_t stick[4]);
 /* The Games Room (2.0; docs/GAMESROOM.md). A trophy, number n of this game's,
  * has been won: a cup slides up over the screen, and it is remembered. True
  * the first time; after that nothing happens, so a game may say it as often

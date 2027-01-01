@@ -30,6 +30,10 @@ int main(int argc, char **argv)
     /* no file yet: nothing known */
     CHECK(iconpos_count() == 0 && !iconpos_get("/MACFILES/Read Me", &h, &v));
     CHECK(iconpos_save() == 0);                                     /* nothing to write */
+    iconpos_set("/MACFILES/F", 1, 2), iconpos_set("/MACFILES/F/in", 3, 4), iconpos_drop("/MACFILES/F"), iconpos_drop("/MACFILES/none");
+    CHECK(!iconpos_get("/MACFILES/F", &h, &v) && iconpos_get("/MACFILES/F/in", &h, &v) && h == 3);
+    iconpos_drop("/MACFILES/F/in");
+    CHECK(iconpos_count() == 0);
     CHECK(vfs_stat(ICONPOS_FILE, &(struct vfs_dirent){ 0 }) == E_NOENT);
 
     iconpos_set("/MACFILES/Read Me", 10, 20);

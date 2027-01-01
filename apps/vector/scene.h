@@ -490,7 +490,7 @@ static uint32_t dimmed(uint32_t c, int t) { return mixed(0, c, MAX(0, MIN(256, t
 enum { ACT_NONE, ACT_SLEEP, ACT_LOOK, ACT_GIVE, ACT_DOZE };
 enum { NOD = 2050 };                            /* how long he can stand about before he sits down */
 enum { MOOD_CALM, MOOD_HAPPY, MOOD_WIDE, MOOD_HURT, MOOD_CROSS, MOOD_SLEEPY, MOOD_SAD, MOOD_SHUT };
-static struct { int32_t x, y, z, tx, ty, tz; int yaw, pitch, hand, shake, dist, flat, ax, az, rate, rise, tip, in; bool set; } cam;       /* x..: where it is; t..: what it follows */
+static struct { int32_t x, y, z, tx, ty, tz; int yaw, pitch, hand, shake, dist, flat, ax, az, rate, rise, tip, in, pull, free, base, nod; bool set; } cam;       /* x..: where it is; t..: what it follows */
 static int32_t sunk;                            /* how far down the Foreman still is */
 static bool lurking;                            /* it has not come yet */
 static struct { bool on, only; int32_t x, y, z, r; int yaw, pitch, broken, shut; } guest;            /* the Null, when a scene wants it */
@@ -1294,20 +1294,26 @@ static void draw_prop(const struct level *l, const struct prop *g, int i, int ag
 
 #include "apps/vector/ride.h"
 /* ---- the eye ---- */
-static int way_yaw(const struct level *l, const struct world *w)               /* the way from here */
+/* The way from here: to a place so far along the path, which slides round a
+ * corner as he comes to it. (To the middle of the next piece, as it was, it
+ * swung about whenever the piece changed.) */
+enum { SEE = 10 * P };
+static int way_yaw(const struct level *l, const struct world *w)
 {
-    int k = MIN(w->at, l->npath - 1), n = MIN(k + 1, l->npath - 1);
-    if (n + 1 < l->npath && near_to(l->box[l->path[n]].x - w->x, 0, l->box[l->path[n]].z - w->z, 6 * P)) n++;
-    const struct box *b = &l->box[l->path[n]];
-    int32_t dx = b->x - w->x, dz = b->z - w->z;
-    if (n == k || near_to(dx, 0, dz, 3 * P))
-        return cam.yaw;
-    return fatan(dx, dz);
+    int n = MIN(w->at + 1, l->npath - 1);
+    int32_t x = w->x, z = w->z, left = SEE;
+    for (; n < l->npath; n++) {
+        const struct box *b = &l->box[l->path[n]];
+        int32_t dx = b->x - x, dz = b->z - z, d = fsqrt((int64_t)dx * dx + (int64_t)dz * dz);
+        if (d >= left) { x += (int32_t)((int64_t)dx * left / d), z += (int32_t)((int64_t)dz * left / d); break; }
+        x = b->x, z = b->z, left -= d;
+    }
+    return near_to(x - w->x, 0, z - w->z, 3 * P) ? cam.yaw : fatan(x - w->x, z - w->z);
 }
 static void cam_ride(const struct level *l, const struct world *w, int turn, bool first);
 static void cam_start(const struct level *l, const struct world *w)
 {
-    cam.ax = cam.az = cam.rate = cam.rise = cam.tip = 0, cam.in = 256;
+    cam.ax = cam.az = cam.rate = cam.rise = cam.tip = cam.pull = cam.free = cam.nod = 0, cam.in = 256 << 4, cam.base = w->y >> 4;
     cam.set = true, cam.hand = cam.shake = 0, cam.dist = 1500, cam.pitch = -3200, cam.flat = 500;
     cam.tx = w->x >> 4, cam.ty = w->y >> 4, cam.tz = w->z >> 4, cam.yaw = w->cyaw;
     cam.yaw = way_yaw(l, w);
@@ -1321,7 +1327,7 @@ static bool blocked(const struct level *l, const struct world *w, int32_t x, int
         const struct box *b = &l->box[i];
         if (b->flags & (F_SHOW | F_BREAK) || !b->style || b->style == 16 || far_off(b, x, z) || gone(l, w, i)) continue;
         struct at m = b->period || b->flags & F_GATE ? box_at(w, b, w->time) : (struct at){ 0, 0, 0 };
-        if (over(b, x - b->x - m.x, z - b->z - m.z, P) && y < b->top + m.y + P + MAX(b->rise, 0) && y > b->bot + m.y - P) return true;
+        if (over(b, x - b->x - m.x, z - b->z - m.z, P * 5 / 8) && y < b->top + m.y + P + MAX(b->rise, 0) && y > b->bot + m.y - P) return true;
     }
     return false;
 }
@@ -1341,13 +1347,17 @@ static void cam_ride(const struct level *l, const struct world *w, int turn, boo
     int32_t dy = high - cam.ty, slack = w->ground ? 0 : 200;
     if (first) cam.tx = tx, cam.tz = tz, cam.ty = high;
     cam.tx += (tx - cam.tx) / 4, cam.tz += (tz - cam.tz) / 4;
-    if (dy > slack) cam.ty += (dy - slack) / 5; else if (dy < 0) cam.ty += dy / (w->ground ? 5 : 11) + (dy < -260 ? (dy + 260) / 3 : 0);       /* over a drop it goes down with him */
+    int32_t up = dy > slack ? (dy - slack) / 5 + MAX(0, dy - 500) / 5 : dy < 0 ? dy / (w->ground ? 5 : 11) + (dy < -260 ? (dy + 260) / 3 : 0) : 0;       /* over a drop it goes down with him */
+    if (first) up = cam.rise = cam.nod = 0;
+    cam.rise += MAX(-40, MIN(40, (up - cam.rise) / 2)), cam.ty += cam.rise;
     int32_t want = w->done ? 1700 : 2700 + MAX(0, w->v - CART) / 2, tall = w->done ? 700 : 1080;
     cam.dist = first ? want : cam.dist + (want - cam.dist) / 24;
     int32_t x = cam.tx - (int32_t)((int64_t)cam.dist * fsin(yaw) >> 14), z = cam.tz - (int32_t)((int64_t)cam.dist * fcos(yaw) >> 14), y = cam.ty + tall;
     cam.x = first ? x : cam.x + (x - cam.x) / 2, cam.y = first ? y : cam.y + (y - cam.y) / 4, cam.z = first ? z : cam.z + (z - cam.z) / 2;
     int32_t gx = cam.tx - cam.x, gz = cam.tz - cam.z;
-    cam.pitch = turn_to(0, fatan(cam.ty + (w->done ? 360 : 340) - cam.y, MAX(1, fsqrt((int64_t)gx * gx + (int64_t)gz * gz))));
+    int pitch = turn_to(0, fatan(cam.ty + (w->done ? 360 : 340) - cam.y, MAX(1, fsqrt((int64_t)gx * gx + (int64_t)gz * gz))));
+    if (first) cam.pitch = pitch;
+    cam.nod += MAX(-60, MIN(60, ((pitch - cam.pitch) / 4 - cam.nod) / 2)), cam.pitch += cam.nod;
     if (cam.shake) cam.shake--;
 }
 /*
@@ -1356,7 +1366,7 @@ static void cam_ride(const struct level *l, const struct world *w, int turn, boo
  * only when the jump is a big one; and it turns as a head does, starting gently
  * and stopping gently.
  */
-enum { LEAD = 430, KEEP_UP = 440, KEEP_DOWN = 170, TURN = 300 };
+enum { LEAD = 430, KEEP_UP = 200, KEEP_DOWN = 0, TURN = 300, PULL = 20 };
 static void cam_step(const struct level *l, const struct world *w, int turn, bool easy)          /* turn: -256 to 256 */
 {
     if (!cam.set) cam_start(l, w);
@@ -1369,29 +1379,32 @@ static void cam_step(const struct level *l, const struct world *w, int turn, boo
     if (lead > LEAD) lx = (int32_t)((int64_t)lx * LEAD / lead), lz = (int32_t)((int64_t)lz * LEAD / lead);
     cam.ax += (lx - cam.ax) / 22, cam.az += (lz - cam.az) / 22;
     if (l->boss < 0) vx += cam.ax, vz += cam.az;
-    int lag = ABS(vx - cam.tx) + ABS(vz - cam.tz) > 1000 ? 2 : 5;
-    cam.tx += (vx - cam.tx) / lag, cam.tz += (vz - cam.tz) / lag;
-    /* up and down: a speed of its own, so that it never starts or stops with a bump */
-    int32_t dy = vy - cam.ty, slack = w->ground || deep ? 0 : 150, go = 0;
-    if (dy > slack) go = (dy - slack) / 7; else if (dy < 0) go = w->ground || deep ? dy / 8 : dy < -120 ? (dy + 120) / 5 : 0;
-    cam.rise += (go - cam.rise) / 3;
-    if (ABS(go - cam.rise) < 3) cam.rise = go;
+    int32_t ox = vx - cam.tx, oz = vz - cam.tz, off = fsqrt((int64_t)ox * ox + (int64_t)oz * oz), near = off / 5 + MAX(0, off - 600) / 2;       /* the further, the faster; no step in it */
+    if (off) cam.tx += (int32_t)((int64_t)ox * near / off), cam.tz += (int32_t)((int64_t)oz * near / off);
+    /* up and down: after the ground he left, not after every hop; with a speed of its own that never jumps */
+    int32_t was = cam.base, room = 100 + (KEEP_UP * cam.in >> 12);
+    if (w->ground || deep) cam.base = vy;
+    else cam.base = MAX(vy - room, MIN(vy + KEEP_DOWN, cam.base));
+    int32_t far = ABS(cam.base - cam.ty), pull_y = PULL + far * far / 8000;            /* gently; but he is not left behind */
+    cam.rise += MAX(-pull_y, MIN(pull_y, ((cam.base - cam.ty) / 6 + MAX(-200, MIN(200, cam.base - was)) * 5 / 8 - cam.rise) / 3));
+    if (ABS(cam.base - cam.ty) < 6 && ABS(cam.rise) < 6) cam.rise = cam.base - cam.ty;
     cam.ty += cam.rise;
-    if (!lost) cam.ty = MAX(vy - KEEP_UP, MIN(vy + KEEP_DOWN, cam.ty));
     /* round */
-    int want_rate = 0;
-    if (turn) cam.yaw = (cam.yaw + turn * 3) & 65535, cam.hand = 110, cam.rate = 0;
-    else if (cam.hand) cam.hand--;
+    int want_rate = 0, force = 16;
+    if (turn) want_rate = turn * 3, cam.hand = 110, force = 44;
+    else if (cam.hand) cam.hand--, force = 60;
     else if (!easy) {
-        int to = way_yaw(l, w), slow = 46;
+        int to = way_yaw(l, w), slow = 40, will = 256;
         if (awake) {
             V f = beyond(l, 40);
             slow = 24, to = l->foe[l->boss].kind == C_FOREMAN ? fatan(l->foe[l->boss].x + f.x * 16 - w->x, l->foe[l->boss].z + f.z * 16 - w->z) : fatan(w->b.x - w->x, w->b.z - w->z);
-        }
-        if (quick > 200 || awake) want_rate = MAX(-TURN, MIN(TURN, turn_to(cam.yaw, to) / slow));
+        } else if (quick > 0)                   /* it comes round when he goes that way, and leaves him alone when he does not */
+            will = MAX(0, 128 + (int)(((int64_t)w->vx * fsin(to) + (int64_t)w->vz * fcos(to)) / quick * 128 >> 14)) * MIN(quick, 800) / 800;
+        else will = 0;
+        want_rate = MAX(-TURN, MIN(TURN, turn_to(cam.yaw, to) / slow)) * will / 256;
     }
     if (w->done) want_rate = 160;
-    cam.rate += MAX(-16, MIN(16, want_rate - cam.rate));
+    cam.rate += MAX(-force, MIN(force, want_rate - cam.rate));
     cam.yaw = (cam.yaw + cam.rate) & 65535;
     /* how far off, and how high; over what is lower than here, higher */
     int32_t want = boss ? 2600 : deep ? 1950 : 2150, high = boss ? 900 : deep ? 640 : 860, aim = boss ? 560 : 330, tip = 0;
@@ -1410,13 +1423,18 @@ static void cam_step(const struct level *l, const struct world *w, int turn, boo
         int32_t q = back * k / 24;
         if (blocked(l, w, cam.tx - (int32_t)((int64_t)q * s >> 14), cam.ty + 200 + cam.flat * k / 24, cam.tz - (int32_t)((int64_t)q * c >> 14))) { clear = 256 * (k - 1) / 24; break; }
     }
-    cam.in += clear < cam.in ? -MAX(1, (cam.in - clear) / 4) : MIN(3, clear - cam.in);
-    int32_t d = back * cam.in / 256;
-    int32_t x = cam.tx - (int32_t)((int64_t)d * s >> 14), z = cam.tz - (int32_t)((int64_t)d * c >> 14), y = cam.ty + 200 + cam.flat * cam.in / 256 + (back - d) / 3;
+    clear <<= 4;
+    if (clear < cam.in) cam.free = 30; else if (cam.free) cam.free--;       /* not out at every gap between two things */
+    int pull = clear < cam.in ? (clear - cam.in) / 6 : cam.free ? 0 : MIN(50, (clear - cam.in) / 12 + (clear > cam.in));
+    cam.pull += MAX(-60, MIN(cam.pull < 0 ? 60 : 12, pull - cam.pull)), pull = cam.in, cam.in += cam.pull;
+    if (pull >= clear ? cam.in < clear : cam.in > clear) cam.in = clear, cam.pull = 0;       /* there, and no further */
+    cam.in = MAX(5 * 256, cam.in);
+    int32_t d = back * cam.in >> 12;
+    int32_t x = cam.tx - (int32_t)((int64_t)d * s >> 14), z = cam.tz - (int32_t)((int64_t)d * c >> 14), y = cam.ty + 200 + (cam.flat * cam.in >> 12) + (back - d) / 3;
     cam.x += (x - cam.x) / 2, cam.y += (y - cam.y) / 2, cam.z += (z - cam.z) / 2;
     int32_t gx = cam.tx - cam.x, gy = cam.ty + aim + cam.tip - cam.y, gz = cam.tz - cam.z;
     int pitch = turn_to(0, fatan(gy, MAX(1, fsqrt((int64_t)gx * gx + (int64_t)gz * gz))));
-    cam.pitch += (MAX(-9000, pitch) - cam.pitch) / 2;
+    cam.nod += MAX(-70, MIN(70, ((MAX(-9000, pitch) - cam.pitch) / 4 - cam.nod) / 2)), cam.pitch += cam.nod;
     if (cam.shake) cam.shake--;
 }
 
@@ -1542,7 +1560,8 @@ static void wobble(void)                        /* seen through water */
 }
 static void scene_draw(const struct level *l, const struct world *w, int lv)
 {
-    now = w->time, tris = 0;
+    now = w->time;
+    __atomic_store_n(&crew_open, true, __ATOMIC_RELEASE);
     int age = (int)w->time;
     eye.x = cam.x, eye.y = cam.y, eye.z = cam.z;
     eyes_on = VV(w->x >> 4, (w->y >> 4) + 240, w->z >> 4);
@@ -1553,6 +1572,7 @@ static void scene_draw(const struct level *l, const struct world *w, int lv)
     air_of(l->zone, lv, deep);
     eye_look(cam.yaw + (l->ride ? cam.hand : 0), cam.pitch, l->glitch && age % 600 >= 360 ? fsin((age % 600 - 360) * 273) >> 4 : 0);
     draw_sky(l->zone, cam.yaw + (l->ride ? cam.hand : 0), cam.pitch, deep);
+    paint_all();
     __builtin_memset(zbuf, 0, sizeof zbuf);
     veil.on = false;
     V body = to_eye(w->x >> 4, (w->y >> 4) + 250, w->z >> 4);
@@ -1707,5 +1727,6 @@ static void scene_draw(const struct level *l, const struct world *w, int lv)
     }
     if (w->dash) for (int k = 1; k < 4; k++) halo((w->x >> 4) - (w->vx * k >> 3), (w->y >> 4) + 240, (w->z >> 4) - (w->vz * k >> 3), 260 - k * 40, 0x40a0ff, 150 - k * 34);
     bits_draw(), motes(l, deep);
+    paint_all();
     if (deep) wobble();
 }

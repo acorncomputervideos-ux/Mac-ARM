@@ -371,6 +371,20 @@ giving them heaps of their own is R3.
 
 ![Eleven applications at once, in the Application menu](media/ninefold-r2-many-apps.png)
 
+## Smooth pictures, and the sticks (2.2.2)
+
+`TickCount` goes by the display: where it can be asked, and shows 30, 60 or
+120 pictures a second, a tick begins as a picture does. `WaitNextEvent` with a
+sleep of 1 comes back at the next tick, not a sixtieth of a second from when it
+was called, so a game that does one step to a tick makes one step to a picture.
+Large changes that come one after another, as a game's do, are put on the screen
+between two pictures, so that they don't tear (`src/kernel/vblank.c`,
+`src/toolbox/eventsrc.c`). With an interlaced mode, or a display that gives no
+answer, all goes by the clock as it did.
+
+`NFSticks(stick)` says how far the sticks of the controller used last are
+pushed: x and y of the left one, then of the right one, -32767 to 32767.
+
 ## Helpers on the other cores (2.2)
 
 A program runs on the first core, with the desktop and everybody else. One

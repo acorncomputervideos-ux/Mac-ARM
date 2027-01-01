@@ -171,7 +171,16 @@ static void motors(void)
     pass(20), gamepad_motors(b, &s, &w), CHECK(!s);
     gamepad_rumble(10, 20, 60000), pass(1990), gamepad_motors(b, &s, &w), CHECK(s == 10 && w == 20);
     pass(20), gamepad_motors(b, &s, &w), CHECK(!s && !w);
-    gamepad_typed(), CHECK(gamepad_last() == 0);
+    {
+        int16_t k[4];
+        struct pad_map keys = { 0 };
+        struct pad_state half = { 0, 9000, -12000, 300, -32767, 0, 0 }, rest = { 0 };
+        keys.act[0][PB_LUP] = keys.act[1][PB_LUP] = 0x52, keys.act[0][PB_RUP] = keys.act[1][PB_RUP] = PA_POINTER;
+        gamepad_use(&keys), gamepad_input(b, &rest), gamepad_input(b, &half);
+        CHECK(gamepad_sticks(k) && k[0] == 9000 && k[1] == -12000 && !k[2] && !k[3]);     /* the one that moves the pointer is not the game's */
+        gamepad_typed(), CHECK(!gamepad_sticks(k) && !k[0] && !k[1]);
+        gamepad_input(b, &rest), gamepad_use(NULL);
+    }
     gamepad_input(b, &off), gamepad_input(b, &on), gamepad_remove(b), CHECK(gamepad_last() == 0);
     gamepad_rumble(1, 1, 1), gamepad_remove(a);
     gamepad_motors(-1, &s, &w), gamepad_motors(99, &s, &w), CHECK(!s && !w);

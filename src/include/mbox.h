@@ -30,6 +30,12 @@
 #define TAG_FB_SET_PIXEL_ORDER 0x00048006
 #define TAG_FB_SET_VIRT_OFFSET 0x00048009
 
+#define TAG_FB_WAIT_VSYNC      0x0004800E
+
+/* Answered when the display begins its next picture; false: not within
+ * 50 ms, or not by this firmware. Not to be asked again after that. */
+bool mbox_wait_vsync(void);
+
 #define CLOCK_UART 2
 #define CLOCK_ARM  3
 #define CLOCK_CORE 4

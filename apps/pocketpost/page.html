@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-title" content="Pocket Post"><meta name="theme-color" content="#5b4bd0">
+<title>Pocket Post</title>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html{-webkit-text-size-adjust:100%;background:#fbeff2}
+body{margin:0;font:17px/1.4 -apple-system,BlinkMacSystemFont,system-ui,Roboto,sans-serif;color:#22243a;background:linear-gradient(#e7e6fb,#f4f2f8 420px,#fbeff2) fixed;padding-bottom:env(safe-area-inset-bottom)}
+header{background:linear-gradient(#7a69ee,#4f40c2);color:#fff;padding:calc(env(safe-area-inset-top) + 16px) 18px 50px;text-align:center}
+h1{font-size:25px;margin:0;letter-spacing:-.3px}
+#with{opacity:.86;font-size:15px;min-height:1.4em}
+main{max-width:560px;margin:-36px auto 0;padding:0 14px 40px}
+.card{background:#fff;border-radius:20px;box-shadow:0 1px 2px #1e1a5024,0 10px 28px #1e1a501c;padding:14px}
+.two{display:flex;gap:10px}
+.two label{flex:1;display:flex;flex-direction:column;align-items:center;gap:6px;padding:16px 6px 13px;border-radius:15px;font-weight:600;background:#f0eefe;color:#4335ae}
+.two label:active{background:#e0dcfb}
+.two svg{width:38px;height:38px}
+input[type=file]{position:absolute;width:1px;height:1px;opacity:0}
+form{display:flex;gap:8px;margin-top:12px;align-items:flex-end}
+textarea{flex:1;font:inherit;border:1.5px solid #d5d5e6;border-radius:15px;padding:10px 13px;resize:none;height:47px;max-height:170px;background:#fafaff;color:inherit;outline:0}
+textarea:focus{border-color:#7a69ee}
+button{font:inherit;font-weight:600;border:0;border-radius:15px;padding:11px 18px;background:#5b4bd0;color:#fff}
+button:active{background:#43349f}
+h2{font-size:15px;color:#72759a;margin:24px 6px 8px}
+.it{display:flex;flex-direction:column;margin:0 0 11px;max-width:86%}
+.it.me{margin-left:auto;align-items:flex-end}
+.b{border-radius:19px;padding:10px 14px;background:#fff;box-shadow:0 1px 2px #1e1a5024;overflow-wrap:anywhere;white-space:pre-wrap;user-select:text;-webkit-user-select:text}
+.me .b{background:#5b4bd0;color:#fff}
+.b a{color:inherit}
+.b.pic{padding:5px}
+.pic img{display:block;max-width:100%;max-height:330px;border-radius:14px;background:#eceaf7;min-height:60px}
+.f{display:flex;gap:11px;align-items:center;white-space:normal}
+.f svg{width:30px;height:36px;flex:none}
+small{color:#8488a6;font-size:13px;margin:4px 8px 0}
+.row{display:flex;gap:8px;margin-top:7px}
+.row a,.row button{background:#e9e6fd;color:#4335ae;font-size:15px;font-weight:600;padding:7px 14px;border-radius:12px;text-decoration:none}
+.up{margin-top:12px}
+.up div{height:8px;border-radius:4px;background:#e4e3f2;overflow:hidden;margin-top:5px}
+.up i{display:block;height:100%;width:0;background:linear-gradient(90deg,#8c7cf6,#5b4bd0);transition:width .15s}
+.up span{font-size:14px;color:#5c5f80;overflow-wrap:anywhere}
+.up.bad span{color:#b3261e}
+#none{text-align:center;color:#8488a6;padding:22px 20px}
+#gone{display:none;background:#fff4d6;color:#6a5213;border-radius:15px;padding:11px 15px;margin-top:12px;font-size:15px}
+footer{text-align:center;color:#9a9db8;font-size:13px;padding:14px}
+</style></head><body>
+<header><h1>Pocket Post</h1><div id="with">&nbsp;</div></header>
+<main>
+<div class="card">
+<div class="two">
+<label><svg viewBox="0 0 38 38" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"><rect x="4" y="7" width="30" height="24" rx="5"/><circle cx="13" cy="15" r="2.6"/><path d="M5 27l9-7 6 5 6-7 8 8"/></svg>Photos<input type="file" id="p" accept="image/*,video/*" multiple></label>
+<label><svg viewBox="0 0 38 38" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"><path d="M9 4h13l8 8v22H9zM22 4v8h8M19.500 28V18M15 22l4.500-4.500L24 22"/></svg>Files<input type="file" id="f" multiple></label>
+</div>
+<form id="w"><textarea id="t" rows="1" placeholder="Type or paste something" maxlength="3900"></textarea><button>Send</button></form>
+<div id="ups"></div>
+<div id="gone">Your Ninefold isn't answering. Is Pocket Post open on it, and is this phone on the same Wi-Fi?</div>
+</div>
+<h2 id="h" hidden>Sent and received</h2>
+<div id="l"></div>
+<div id="none">What you send goes straight to your Ninefold over your own Wi-Fi. What it sends you turns up here.</div>
+<footer>© Indigo Computers 2027 · Edwin has sat on every parcel</footer>
+</main>
+<script>
+'use strict';
+var base=location.pathname.replace(/\/+$/,''),$=function(i){return document.getElementById(i)},change=0,bad=0,queue=[],busy=0;
+function el(t,c,x){var e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e}
+function big(n){return n<1e3?n+' bytes':n<1e6?Math.round(n/1e3)+' KB':n<1e9?(n/1e6).toFixed(1)+' MB':(n/1e9).toFixed(2)+' GB'}
+function copy(s,b){ /* the newer way is only for pages with a padlock */
+  function ok(y){b.textContent=y?'Copied':'Hold it to copy';setTimeout(function(){b.textContent='Copy'},1500)}
+  var t=el('textarea');t.value=s;t.readOnly=true;t.style.cssText='position:fixed;top:0;opacity:0;font-size:16px';document.body.appendChild(t);
+  t.select();t.setSelectionRange(0,s.length);var y=false;try{y=document.execCommand('copy')}catch(e){}t.remove();ok(y)}
+function words(to,s){ /* with its links */
+  s.split(/(https?:\/\/[^\s<>"]+)/).forEach(function(p,i){if(i%2){var a=el('a','',p);a.href=p;a.target='_blank';a.rel='noopener noreferrer';to.appendChild(a)}else if(p)to.appendChild(document.createTextNode(p))})}
+function show(d){
+  var l=$('l');$('with').textContent='With '+d.who;
+  $('h').hidden=!d.items.length;$('none').style.display=d.items.length?'none':'';
+  var old={};[].slice.call(l.children).forEach(function(e){old[e.dataset.k]=e});
+  d.items.forEach(function(i){
+    var k=i.id+'.'+i.gone,e=old[k];
+    if(e){delete old[k];l.appendChild(e);return}
+    e=el('div','it'+(i.mine?'':' me'));e.dataset.k=k;
+    var url=base+'/get/'+i.id,b=el('div','b'),r=el('div','row');
+    if(i.kind==1){words(b,i.text);if(i.mine){var c=el('button','','Copy');c.type='button';c.onclick=function(){copy(i.text,c)};r.appendChild(c)}}
+    else if(i.kind==3&&i.mine&&!i.gone){b.className='b pic';var a=el('a'),m=el('img');m.loading='lazy';m.alt=i.name;m.src=url;a.href=url;a.appendChild(m);b.appendChild(a)}
+    else{b.className='b f';b.innerHTML='<svg viewBox="0 0 30 36" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M3 2h16l8 8v24H3zM19 2v8h8"/></svg>';b.appendChild(el('span','',i.name))}
+    if(i.mine&&i.kind>1&&!i.gone){var s=el('a','','Save');s.href=url+'?';s.setAttribute('download',i.name);r.appendChild(s)}
+    e.appendChild(b);if(r.children.length)e.appendChild(r);
+    e.appendChild(el('small','',i.at+(i.kind>1?' · '+big(i.size):'')+(i.gone?' · no longer there':i.kind==3&&i.mine?' · hold the picture to keep it in Photos':'')));
+    l.appendChild(e)});
+  for(var k in old)old[k].remove()}
+function listen(){
+  var x=new XMLHttpRequest();x.open('GET',base+'/list?'+change);x.timeout=40000;
+  x.onload=function(){try{var d=JSON.parse(x.responseText)}catch(e){return lost()}bad=0;$('gone').style.display='';change=d.change;show(d);setTimeout(listen,50)};
+  x.onerror=x.ontimeout=lost;x.send()}
+function lost(){if(++bad>2)$('gone').style.display='block';change=0;setTimeout(listen,Math.min(1e3*bad,5e3))}
+function add(files){[].slice.call(files).forEach(function(f){var u=el('div','up');u.appendChild(el('span','',f.name+' · waiting'));var d=el('div'),i=el('i');d.appendChild(i);u.appendChild(d);$('ups').appendChild(u);queue.push({f:f,u:u,i:i})});next()}
+function jpeg(f,done){ /* pictures in Apple's newer kind become the kind everybody reads, if this phone can do it */
+  if(!/\.hei[cf]$/i.test(f.name)&&!/hei[cf]/.test(f.type))return done(f,f.name);
+  var m=new Image(),u=URL.createObjectURL(f),no=function(){URL.revokeObjectURL(u);done(f,f.name)};m.onerror=no;
+  m.onload=function(){try{var c=document.createElement('canvas');c.width=m.naturalWidth;c.height=m.naturalHeight;c.getContext('2d').drawImage(m,0,0);URL.revokeObjectURL(u);c.toBlob(function(b){b?done(b,f.name.replace(/\.hei[cf]$/i,'')+'.jpg'):done(f,f.name)},'image/jpeg',.92)}catch(e){no()}};m.src=u}
+function next(){
+  if(busy||!queue.length)return;busy=1;var q=queue.shift(),s=q.u.firstChild;
+  jpeg(q.f,function(body,name){
+    var x=new XMLHttpRequest();x.open('POST',base+'/file?'+encodeURIComponent(name));
+    x.upload.onprogress=function(e){if(e.lengthComputable){q.i.style.width=100*e.loaded/e.total+'%';s.textContent=name+' · '+big(e.loaded)+' of '+big(e.total)}};
+    function end(ok,why){busy=0;if(ok){s.textContent=name+' · there';q.i.style.width='100%';setTimeout(function(){q.u.remove()},1400)}else{q.u.className='up bad';s.textContent=name+' · '+why;setTimeout(function(){q.u.remove()},9e3)}next()}
+    x.onload=function(){end(x.status==200,x.status==507?"there isn't room on the disk":'it was not taken')};x.onerror=function(){end(0,"it didn't get there")};
+    s.textContent=name+' · on its way';x.send(body)})}
+['p','f'].forEach(function(i){$(i).onchange=function(){add(this.files);this.value=''}});
+var t=$('t');t.oninput=function(){t.style.height='47px';t.style.height=Math.min(t.scrollHeight+3,170)+'px'};
+$('w').onsubmit=function(e){e.preventDefault();var v=t.value;if(!v.trim())return;var x=new XMLHttpRequest();x.open('POST',base+'/text');x.onload=function(){if(x.status==200&&t.value==v){t.value='';t.oninput()}else if(x.status!=200)alert('That was too long for one note.')};x.onerror=lost;x.send(v)};
+document.addEventListener('visibilitychange',function(){if(!document.hidden&&bad)bad=0});
+var ic=el('link');ic.rel='apple-touch-icon';ic.href=base+'/icon.png';document.head.appendChild(ic);
+listen();
+</script></body></html>

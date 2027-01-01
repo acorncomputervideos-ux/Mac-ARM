@@ -15,6 +15,7 @@ bool vblank_learn(uint32_t pixels, uint32_t khz, bool (*wait)(void), uint64_t (*
 void vblank_seen(uint64_t at_us);
 bool vblank_on(void);
 uint64_t vblank_next(uint64_t now_us);          /* the first that begins at that time or after it */
+uint64_t vblank_last(uint64_t now_us);          /* and the one before that, or at it */
 bool vblank_ticks(void);                        /* the display's rate is such that a tick can be a picture */
 uint32_t vblank_tick(uint64_t us);              /* TickCount then; without vblank_ticks, by the clock */
 uint64_t vblank_tick_at(uint64_t tick);         /* when that tick begins */

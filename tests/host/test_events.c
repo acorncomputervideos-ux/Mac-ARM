@@ -133,6 +133,9 @@ int main(void)
     CHECK(WaitNextEvent(everyEvent, &e, 60, 0) && e.what == keyDown && e.message == ('k' | 0x0c00) && clock_us == 2500000,
           "WaitNextEvent wakes for input at %llu", (unsigned long long)clock_us);
     CHECK(!WaitNextEvent(everyEvent, &e, 30, 0) && e.what == nullEvent && clock_us == 3000000, "times out after 30 ticks");
+    clock_us = 3000000 + 11000;                 /* part of the way through a tick: to the next one, not a whole one from now (2.2.2) */
+    CHECK(!WaitNextEvent(everyEvent, &e, 1, 0) && clock_us >= 3016000 && clock_us <= 3017000, "to the next tick: %llu", (unsigned long long)clock_us);
+    clock_us = 3000000;
 
     /* mouse-moved osEvt when leaving mouseRgn */
     RgnHandle r = NewRgn();

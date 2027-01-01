@@ -33,8 +33,11 @@ takes it along (`cart.h` is its rules, `ride.h` draws the line, `mine.py` lays i
 Feet are heard on what they land on, and a controller with motors in it feels it.
 
 The camera stays behind and well above him, so that he can be seen to land. It
-looks a little ahead of where he is going, follows only the bigger jumps, tips up
-towards what is above and rises over what is below, and turns as a head does.
+looks a little ahead of where he is going, follows the ground he left and not
+every hop, tips up towards what is above and rises over what is below, and turns
+as a head does. It comes round towards the way on when he goes that way, and
+leaves him alone when he doesn't. Since 1.6 every part of it has a speed that
+builds up and dies away, so that it never starts or stops with a jolt.
 What comes between it and him, be it a wall, a crate or a boss, is thinned out to
 a pattern of dots round him (`veil` in `gfx.h`), and so is anything it nearly
 touches.
@@ -50,6 +53,9 @@ touches.
 | look round | Q and E | bumpers, or the right stick |
 | wait | P | Start |
 
+With a controller he goes exactly where the stick is leaned, and as fast as it is
+pushed; the right stick turns the camera slowly or quickly in the same way (1.6).
+
 Command-F fills the screen.
 
 A jump out of a dash is a long one: he keeps the speed until he lands. Machines
@@ -64,7 +70,8 @@ takes the next with it. Crystals picked up one after another go up the scale.
   title screen works (`demo.bin`).
 - `gfx.h` draws triangles into a picture of 384 by 240: texture mapped with 256
   colours and no smoothing, light by the corner, fog into the sky. It is drawn by
-  the processor, so it needs no 3D chip. `scene.h` puts the worlds together.
+  the processor, so it needs no 3D chip: the triangles go in a list, and all four
+  cores paint it in bands while it is still being made (1.6). `scene.h` puts the worlds together.
 - `game.h` is all the screens, the story, the saves and the ranks; `words.h` is
   every word in it. `film.h` is the film, the entrances and the slow last blow: the
   world waits meanwhile, so the rules never hear of it. The runs in the film are
@@ -88,3 +95,6 @@ than VECTOR has been given by then: it must reach the end, every record and ever
 crystal, and beat each boss. `tests/host/test_vectorgame.c` goes from the first
 screen to all three endings by the keys alone, does those runs again with
 everything drawn, and then lets a cat loose on the keyboard.
+`tests/host/test_vectordraw.c` has one core and then several draw the same
+pictures, which must come out alike dot for dot, and measures how the camera moves
+on those runs: no jolts, and VECTOR in the picture.

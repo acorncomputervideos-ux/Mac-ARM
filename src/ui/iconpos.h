@@ -19,6 +19,8 @@ bool iconpos_get(const char *path, int16_t *h, int16_t *v);
 void iconpos_set(const char *path, int16_t h, int16_t v);
 /* `path` was deleted: forget it and everything inside it. */
 void iconpos_forget(const char *path);
+/* Its own place only, not those inside it: it was asked to fall in line. */
+void iconpos_drop(const char *path);
 /* `from` was moved to `to`: what is inside it keeps its place; it gets a
  * new one in its new folder. */
 void iconpos_moved(const char *from, const char *to);

@@ -636,6 +636,10 @@ test: $(TEST_NEEDS)
 	seq 1 21 | xargs -P4 -I{} $(BUILD)/tests/test_vector $(BUILD)/tests/vector.bin $(BUILD)/tests/vector_routes.bin {} $(BUILD)/tests/vector_run{}
 	$(HOSTCC) -std=gnu11 -O2 -g -Wall -Wextra -Wno-unused-function -fsanitize=address,undefined -fno-sanitize-recover=undefined -I. tests/host/test_vectorgame.c -o $(BUILD)/tests/test_vectorgame
 	$(BUILD)/tests/test_vectorgame $(BUILD)/tests/vector_art.bin $(BUILD)/tests/vector.bin apps/vector/demo.bin apps/vector/film.bin - $(BUILD)/tests/vector_run
+	$(HOSTCC) -std=gnu11 -O2 -g -Wall -Wextra -Wno-unused-function -pthread -I. tests/host/test_vectordraw.c -o $(BUILD)/tests/test_vectordraw
+	for h in 0 1 3; do $(BUILD)/tests/test_vectordraw $(BUILD)/tests/vector_art.bin $(BUILD)/tests/vector.bin apps/vector/demo.bin apps/vector/film.bin $$h $(BUILD)/tests/vector_run > $(BUILD)/tests/vector_draw$$h || { cat $(BUILD)/tests/vector_draw$$h; exit 1; }; done
+	cmp $(BUILD)/tests/vector_draw0 $(BUILD)/tests/vector_draw1
+	cmp $(BUILD)/tests/vector_draw0 $(BUILD)/tests/vector_draw3
 	$(HOSTCC) -std=gnu11 -O2 -g -Wall -Wextra -Wno-unused-function -fsanitize=address,undefined -fno-sanitize-recover=undefined -I. -Isrc/include -Isrc tests/host/test_vectorband.c -o $(BUILD)/tests/test_vectorband
 	ls apps/vector/music/*.mp3 | grep -v '[23].mp3' | xargs -P4 -n1 $(BUILD)/tests/test_vectorband
 	python3 apps/squarego/art.py $(BUILD)/tests/squarego_art.bin $(BUILD)/tests/squarego_art.h
@@ -859,6 +863,8 @@ test: $(TEST_NEEDS)
 	@# Toolbox: Event Manager (scripted input, fake clock)
 	$(HOSTCC) -std=c11 -O1 -Wall -Wextra -Isrc/include -Isrc tests/host/test_events.c src/toolbox/eventmgr.c $(TB_QD) -o $(BUILD)/tests/test_events
 	$(BUILD)/tests/test_events
+	$(HOSTCC) -std=gnu11 -O2 -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined -Isrc/include tests/host/test_vblank.c src/kernel/vblank.c -o $(BUILD)/tests/test_vblank
+	$(BUILD)/tests/test_vblank
 	@# Toolbox: Menu Manager (the shell's MENU/MBAR resources, MenuSelect tracking)
 	$(HOSTCC) -std=c11 -O1 -g -fsanitize=address,undefined -Wall -Wextra -Isrc/include tests/host/test_hidreport.c src/kernel/hidreport.c -o $(BUILD)/tests/test_hidreport
 	$(BUILD)/tests/test_hidreport

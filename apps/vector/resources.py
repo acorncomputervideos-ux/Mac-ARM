@@ -194,7 +194,9 @@ def resources(rf, r):
     import art
     import levels
     import music
-    appres.standard(rf, r, NAME, CREATOR, "1.5",
+    import re
+    version = re.search(r'VECTOR_VERSION "([0-9.]+)"', open(os.path.join(HERE, "edition.h")).read()).group(1)
+    appres.standard(rf, r, NAME, CREATOR, version,
                     "VECTOR: Beyond the Grid. \xa9 2026 Indigo Computers. All rights reserved.",
                     [("Game", ["Title Screen", "Pause", "-", "How to Play\u2026", "Keys\u2026", "-", "Quit/Q"]),
                      ("Edit", ["(Undo/Z", "-", "(Cut/X", "(Copy/C", "(Paste/V"]),

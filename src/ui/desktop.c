@@ -2663,7 +2663,7 @@ static void do_command(int32_t choice)
             }
             repaint_desktop();
         } else if (item >= I_BY_NAME && item <= I_BY_KIND) {
-            files_set_sort((enum files_sort)(item - I_BY_NAME));
+            files_arrange((enum files_sort)(item - I_BY_NAME));
             if (wins[WIN_FILES]) {
                 sync_controls(WIN_FILES);
                 refresh(WIN_FILES);

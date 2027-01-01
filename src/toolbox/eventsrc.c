@@ -22,6 +22,9 @@
 #include "toolbox/eventmgr.h"
 #include "toolbox/kchr.h"
 #include "gfx/gfx.h"
+#include "fb.h"
+#include "sched.h"
+#include "vblank.h"
 #include "ui/busy.h"
 #include "ui/screenshot.h"
 #include "events.h"
@@ -356,6 +359,46 @@ static void feed(const struct event *e)
     }
 }
 
+/* ---- keeping step with the display (2.2.2; vblank.h) ----
+ * Something large that moves goes to the display as it begins a picture,
+ * and all of it is there before the picture reaches it: nothing is torn,
+ * and every picture is shown for the same time. What changes now and then
+ * goes at once, as ever. */
+enum { IN_TIME = 2200, MOVING = 60000, LOOK_EVERY = 20000000 };     /* microseconds */
+static uint64_t look_at;
+static void until(uint64_t us)              /* threads sleep in steps of 2 ms: the rest is waited for here */
+{
+    for (uint64_t now = timer_us(); now < us; now = timer_us())
+        if (us - now > 2600)
+            thread_sleep_ms((us - now - 2200) / 1000 + 1);
+        else
+            __asm__ volatile("yield");
+}
+static void look_again(uint64_t next)       /* does it still begin them when it is thought to? */
+{
+    until(next - 900);
+    bool ok = fb_wait_picture();
+    vblank_seen(ok ? timer_us() : next + 5000);
+    look_at = timer_us() + LOOK_EVERY;
+}
+static void in_step(void)
+{
+    static uint64_t large;
+    if (!vblank_on() || gfx_changed() < screen_w * screen_h / 12)
+        return;
+    uint64_t now = timer_us(), was = large;
+    large = now;
+    if (now - was > MOVING)
+        return;
+    uint64_t next = vblank_next(now), late = now - MIN(now, vblank_last(now));
+    if (late > IN_TIME) {
+        if (now >= look_at)
+            look_again(next);
+        until(next);
+        large = timer_us();
+    }
+}
+
 /* Before sleeping, show what has been drawn: this keeps the display up to
  * date in the application's event loop and in every Toolbox tracking
  * loop (menus, window dragging) alike. */
@@ -365,8 +408,11 @@ static void wait(uint64_t timeout_us)
     busy_rest(true);
     speak_idle();
     snd_idle();                             /* sound callbacks for the running program */
-    shot_present();
     uint64_t deadline = timer_us() + timeout_us;
+    in_step();
+    shot_present();
+    if (vblank_on() && timeout_us > 60000 && timer_us() >= look_at)     /* nothing moves: a good time */
+        look_again(vblank_next(timer_us() + 1000));
     while (event_wait(&e, deadline)) {
         feed(&e);
         deadline = timer_us();              /* got one: drain the rest, then return */
@@ -380,6 +426,13 @@ void eventsrc_init(int sw, int sh)
 {
     em_hooks.wait = wait;
     em_hooks.now_us = now;
+    if (vblank_learn(fb_signal.pixels, fb_signal.khz, fb_wait_picture, timer_us)) {
+        em_hooks.tick = vblank_tick;
+        em_hooks.tick_at = vblank_tick_at;
+        look_at = timer_us() + LOOK_EVERY;
+    }
+    if (fb_signal.khz)
+        kprintf("display: %s\n", !vblank_on() ? "doesn't say when its pictures begin" : vblank_ticks() ? "a tick is a picture" : "pictures in step");
     em_hooks.cursor_image = gfx_cursor_set;
     em_hooks.cursor_moved = cursor_moved;
     em_hooks.cursor_visible = gfx_cursor_show;

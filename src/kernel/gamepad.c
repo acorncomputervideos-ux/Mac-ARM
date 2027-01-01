@@ -376,4 +376,19 @@ int gamepad_last(void)
     int n = last_pad;
     return n < 0 || !pads[n].i.here ? 0 : pads[n].i.vendor == 0x054c ? 2 : 1;
 }
+bool gamepad_sticks(int16_t stick[4])
+{
+    stick[0] = stick[1] = stick[2] = stick[3] = 0;
+    spin_lock(&lock);
+    int n = last_pad;
+    bool on = n >= 0 && pads[n].i.here && !held;
+    if (on) {
+        const uint8_t *a = acts(n);
+        const struct pad_state *s = &pads[n].i.now;
+        if (a[PB_LUP] && a[PB_LUP] != PA_POINTER) stick[0] = s->lx, stick[1] = s->ly;
+        if ((a[PB_RUP] || a[PB_RLEFT]) && a[PB_RUP] != PA_POINTER) stick[2] = s->rx, stick[3] = s->ry;
+    }
+    spin_unlock(&lock);
+    return on;
+}
 uint32_t gamepad_news(void) { return news; }

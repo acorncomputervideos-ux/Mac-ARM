@@ -44,6 +44,7 @@ enum files_view { FILES_ICONS, FILES_LIST };
 enum files_sort { SORT_NAME, SORT_DATE, SORT_SIZE, SORT_KIND };   /* saved in settings.txt */
 enum files_sort files_get_sort(void);
 void files_set_sort(enum files_sort by);
+void files_arrange(enum files_sort by);          /* and every icon into line */
 /* Keys (R1d): an arrow (0 left, 1 right, 2 up, 3 down) moves the
  * selection; typed letters select the first item whose name starts
  * with them, or the one after; Command-Up opens the enclosing folder. */

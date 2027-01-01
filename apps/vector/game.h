@@ -7,6 +7,7 @@
 #include "apps/vector/art.gen.h"
 #define BADGES
 #include "apps/common/small.h"
+#include "apps/vector/edition.h"
 #include "apps/vector/world.h"
 #include "apps/vector/scene.h"
 #include "apps/vector/words.h"
@@ -443,7 +444,22 @@ static void remarks(void)                       /* the Null, unable to say nothi
     else if (e & E_CHECK && fl_rand(3) == 0) say(ONE_OF(it_check));
     else if (him.idle == 900) say(ONE_OF(it_idle));
 }
-static int turning(int held) { int t = !!(held & K_CR) - !!(held & K_CL); return (prefs.back ? -t : t) * 110; }
+/* A controller's sticks, when there is one: -256 to 256 from side to side and
+ * from up to down, the slack in the middle taken out. tick() fills them in. */
+static struct { int x, y, turn; } stick;
+static void stick_read(const int16_t k[4])
+{
+    enum { SLACK = 6000, FULL = 30000 };
+    int far = fsqrt((int64_t)k[0] * k[0] + (int64_t)k[1] * k[1]), much = MIN(256, MAX(0, far - SLACK) * 256 / (FULL - SLACK));
+    stick.x = much ? k[0] * much / far : 0, stick.y = much ? k[1] * much / far : 0;
+    int t = MIN(256, MAX(0, ABS(k[2]) - SLACK) * 256 / (FULL - SLACK));
+    t = (t * t / 256 + t) / 2, stick.turn = k[2] < 0 ? -t : t;      /* finely near the middle */
+}
+static int turning(int held)
+{
+    int t = stick.turn ? stick.turn * 120 / 256 : (!!(held & K_CR) - !!(held & K_CL)) * 110;
+    return prefs.back ? -t : t;
+}
 static void play_step(int held, int press)
 {
     struct world *w = &wld;
@@ -453,6 +469,8 @@ static void play_step(int held, int press)
     press |= scene.pend, scene.pend = 0;
     int dx = !!(held & K_R) - !!(held & K_L), dz = !!(held & K_U) - !!(held & K_D);
     if (dx || dz) in.ang = (fatan(dx, dz) + cam.yaw) & 65535, in.go = 256;
+    if (stick.x || stick.y)                     /* any way at all, and as fast as it is pushed */
+        in.ang = (fatan(stick.x, -stick.y) + cam.yaw) & 65535, in.go = MIN(256, 64 + fsqrt((int64_t)stick.x * stick.x + (int64_t)stick.y * stick.y) * 7 / 8);
     held |= press;
     in.keys = !!(held & K_JUMP) * IN_JUMP | !!(held & K_SPIN) * IN_SPIN | !!(held & K_DASH) * IN_DASH | !!(held & K_POUND) * IN_POUND | !!(held & K_PULSE) * IN_PULSE;
     if (ui.screen == U_DEMO) {
@@ -1045,7 +1063,7 @@ static void game_draw(void)
             static const char *const law[2] = { "VECTOR, the Null, and all other characters, names, places and music in this game are the property of Indigo Computers. Unauthorised copying, hiring, lending, broadcasting or public performance is prohibited.",
                                                 "All characters are fictitious. Any resemblance to actual robots, working or otherwise, is purely coincidental." };
             paragraph(37, 88, 310, law[0], GREY, true, true), paragraph(37, 148, 310, law[1], GREY, true, true);
-            small_mid(SW / 2, 192, "A Ninefold OS original game.  Version 1.2", GREY);
+            small_mid(SW / 2, 192, "A Ninefold OS original game.  Version " VECTOR_VERSION, GREY);
         }
         if (dim) box(0, 0, SW, SH, 0x000000, dim);
         break;

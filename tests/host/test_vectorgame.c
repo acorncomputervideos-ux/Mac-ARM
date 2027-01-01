@@ -186,6 +186,19 @@ int main(int c, char **v)
     ui.lv = 7, enter(U_LEVELS, 7), run(30, 0), press(K_DASH), CHECK(ui.trial, "against the clock"), reach(U_BRIEF), press(K_OK), reach(U_PLAY), run(200, 0), picture("trial");
     finish(3, 0), reach(U_DONE), run(200, 0), picture("trialdone"), CHECK(me()->medal[6] == 3, "a gold medal");
     CHECK(tunes == (1 << TUNES) - 2 + 1, "every tune is played somewhere (%x)", tunes);
+    {                                           /* a controller's stick: nothing, a little, all the way, and askew */
+        static const int16_t lean[4][4] = { { 3000, -4000, 2000, 0 }, { 0, -14000, 0, 0 }, { 0, -32767, 0, 0 }, { 32767, 32767, -32767, 0 } };
+        int fast[4], way[4];
+        for (int i = 0; i < 4; i++) {
+            ui.lv = 2, ui.trial = 0, enter(U_PLAY, 0), run(60, 0), stick_read(lean[i]);
+            int was = cam.yaw;
+            run(14, 0), fast[i] = fsqrt((int64_t)wld.vx * wld.vx + (int64_t)wld.vz * wld.vz), way[i] = turn_to(was, cam.yaw);
+        }
+        CHECK(!fast[0] && fast[1] > 100 && fast[2] > fast[1] * 3 / 2 && fast[3] > fast[1], "the stick: %d %d %d %d", fast[0], fast[1], fast[2], fast[3]);
+        CHECK(way[3] < -1000 && !way[0], "the other stick: %d %d", way[0], way[3]);
+        static const int16_t rest[4];
+        stick_read(rest), ui.wipe = 0;
+    }
     enter(U_MENU, 0), press(K_OK), press(K_SPIN), picture("slots2"), press(K_OK), CHECK(!prefs.s[0].used, "forgotten");
     CHECK(shaken > 5, "it is felt");
     if (!dir) {

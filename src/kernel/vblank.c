@@ -24,6 +24,10 @@ uint64_t vblank_next(uint64_t us)
     uint64_t k = whole(us, period);
     return begun(k, period) == us ? us : begun(k + 1, period);
 }
+uint64_t vblank_last(uint64_t us)
+{
+    return !on || us <= origin ? us : begun(whole(us, period), period);
+}
 uint32_t vblank_tick(uint64_t us) { return (uint32_t)(vblank_ticks() && us >= origin ? base + whole(us, tick) : by_clock(us)); }
 uint64_t vblank_tick_at(uint64_t n)
 {

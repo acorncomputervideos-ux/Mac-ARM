@@ -62,6 +62,13 @@ static bool clip_to(rect_t *r, int x0, int y0, int x1, int y1)
 }
 
 static void dirty_reset(void) { nboxes = 0; }
+int gfx_changed(void)
+{
+    int n = 0;
+    for (int i = 0; i < nboxes; i++)
+        n += box_area(&boxes[i]);
+    return n;
+}
 
 bool gfx_init_screen(void *buf)
 {

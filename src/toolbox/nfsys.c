@@ -690,6 +690,7 @@ void nfsys_start_programs(void)
 }
 bool NFCameWithComputer(void) { return came >> proc_current() & 1; }
 void NFHide(void) { proc_hide(proc_current()); }
+bool NFSticks(int16_t stick[4]) { return gamepad_sticks(stick); }
 int16_t NFLastInput(void) { return (int16_t)gamepad_last(); }
 bool nf_restart_wanted;
 void NFRestart(void) { nf_restart_wanted = true; }

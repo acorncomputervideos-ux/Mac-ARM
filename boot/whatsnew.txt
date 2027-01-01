@@ -1,4 +1,9 @@
-Ninefold 2.2.1. The welcome's music is music again: it had turned into hiss. Films with MP3 sound would have hissed too
+Ninefold 2.2.2. Smoother games: their pictures now go in step with your screen, so they glide where they used to judder
+VECTOR 1.6: all four of the computer's cores draw it now, the camera follows without jolting, and a controller's stick goes exactly where you lean it, at a stroll or a run
+View > by Name lines up every icon in a window and closes any gaps, even round icons you moved by hand
+Ninefold Navigator and Earshot manage very long addresses, which is what stopped some BBC podcasts. (For Earshot, get 1.3 from Corner Shop)
+Edwin leaves gaps on purpose. They are for sitting in
+From 2.2.1: The welcome's music is music again: it had turned into hiss. Films with MP3 sound would have hissed too
 Edwin says he preferred the hiss. He does a good one himself
 From 2.2: The Fleapit: a little cinema. Put a USB stick of films in and they are on Tonight's Programme. Click one, and the curtains open
 Space stops and starts it, the arrows skip, F is the full screen and S the subtitles. Leave half way and it keeps your place

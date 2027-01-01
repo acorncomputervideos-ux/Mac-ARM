@@ -93,6 +93,10 @@ struct em_hooks {
     /* Something that isn't an event waits for the process asking (the
      * mouse's wheel, 1.0): its WaitNextEvent returns early, once. */
     bool (*nudged)(bool take);
+    /* Ticks that keep step with the display (2.2.2): the tick it is at
+     * that time, and when one begins. NULL: by the clock. */
+    uint32_t (*tick)(uint64_t us);
+    uint64_t (*tick_at)(uint64_t tick);
     void (*cursor_watch)(bool on);              /* the pointer set is (not) the system's watch */
 };
 extern struct em_hooks em_hooks;

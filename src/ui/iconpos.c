@@ -154,6 +154,16 @@ void iconpos_forget(const char *path)
         }
 }
 
+void iconpos_drop(const char *path)
+{
+    load();
+    int i = find(path);
+    if (i >= 0) {
+        drop(i);
+        dirty = true;
+    }
+}
+
 void iconpos_moved(const char *from, const char *to)
 {
     load();

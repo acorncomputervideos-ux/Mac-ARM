@@ -16,7 +16,6 @@ enum { DRAW_SOLID, DRAW_HALF, DRAW_ADD, DRAW_DARK };
 static uint32_t zbuf[SW * SH];
 static struct { int32_t x, y, z; int m[3][3]; } eye;            /* right, up, ahead */
 static struct { int r, g, b; int32_t from, to; } fog;
-static int tris;
 /* What stands between the eye and him is thinned out to dots round him, and so is what the eye is nearly touching. */
 static struct { bool on, test, not; int x, y, r, foot; uint32_t d; } veil;       /* where he is on the screen; d: nearer than this (as in the depth buffer) is in front of him */
 enum { TOUCH = (int)(((uint64_t)1 << 39) / 620 >> 20) };         /* from here on it thins, in 2^20ths */
@@ -55,21 +54,115 @@ struct sv { int32_t x, y; int64_t w, uw, vw; int32_t c[4]; };   /* on the screen
 static const uint8_t bayer[4][4] = { { 0, 4, 1, 5 }, { 6, 2, 7, 3 }, { 1, 5, 0, 4 }, { 7, 3, 6, 2 } };
 #define LANES(r, g, b) ((uint64_t)(int64_t)(r) * ((uint64_t)1 << 42) + (uint64_t)(int64_t)(g) * (1u << 21) + (uint64_t)(int64_t)(b))
 
-static void raster(const struct sv *p, const struct sv *q, const struct sv *r, const uint16_t *tex, int mode)
+/* ---- who paints it ----
+ * Triangles are put in a list, and painted from it in bands across the
+ * screen, each band by one core at a time and in the list's order, while
+ * the rest are still being worked out: the picture is the same, dot for
+ * dot, as when one does it all (1.6). crew_step is what a helper does;
+ * with none, paint_all does everything. */
+enum { JOBS = 6000, BAND = 16, BANDS = (SH + BAND - 1) / BAND };
+struct job { struct sv p, q, r; const uint16_t *tex; int16_t y0, y1; uint8_t mode, not; };
+static struct job jobs[JOBS];
+static int njob, drawn[BANDS];                  /* in the list; of those, looked at by each band */
+static bool taken[BANDS];
+static struct { void (*go)(int); int done; uint64_t state; } chore;              /* anything else that comes in pieces: how many << 32, and the next */
+static int crew;                                /* helpers there are */
+static int (*crew_count)(void);
+static void raster(const struct job *j, int top, int end);
+static bool band_work(int b)                    /* false: nothing to do there, or somebody is at it */
 {
-    const struct sv *s;
+    if (__atomic_load_n(&drawn[b], __ATOMIC_RELAXED) >= __atomic_load_n(&njob, __ATOMIC_ACQUIRE) || __atomic_exchange_n(&taken[b], true, __ATOMIC_ACQUIRE))
+        return false;
+    int k = __atomic_load_n(&drawn[b], __ATOMIC_RELAXED), n = __atomic_load_n(&njob, __ATOMIC_ACQUIRE), top = b * BAND, end = MIN(top + BAND, SH);
+    for (; k < n; k++)
+        if (jobs[k].y0 < end && jobs[k].y1 > top) raster(&jobs[k], top, end);
+    __atomic_store_n(&drawn[b], n, __ATOMIC_RELEASE);
+    __atomic_store_n(&taken[b], false, __ATOMIC_RELEASE);
+    return true;
+}
+static bool chore_work(void)
+{
+    uint64_t s = __atomic_load_n(&chore.state, __ATOMIC_ACQUIRE);
+    if ((uint32_t)s >= s >> 32) return false;
+    s = __atomic_fetch_add(&chore.state, 1, __ATOMIC_ACQ_REL);
+    if ((uint32_t)s >= s >> 32) return false;
+    chore.go((int)(uint32_t)s);
+    __atomic_add_fetch(&chore.done, 1, __ATOMIC_RELEASE);
+    return true;
+}
+static bool crew_open;                          /* a picture is being made */
+static bool crew_step(void *about, int16_t me)
+{
+    (void)about;
+    if (!__atomic_load_n(&crew_open, __ATOMIC_ACQUIRE)) return false;
+    if (chore_work()) return true;
+    for (int i = 0; i < BANDS; i++)
+        if (band_work((i + me * BANDS / 3) % BANDS)) return true;
+    for (int i = 0; i < 200; i++) __atomic_signal_fence(__ATOMIC_SEQ_CST);
+    return true;
+}
+/* One that never comes back from a band has come to grief: the band is taken from it, and from then on there are no helpers. */
+static bool given_up(uint32_t *spun)
+{
+    if (++*spun % 4000000) return false;
+    if (crew_count && crew_count() >= crew && *spun < 400000000u) return false;
+    crew = 0;
+    return true;
+}
+static void paint_all(void)                     /* until all that is in the list is on the screen */
+{
+    uint32_t spun = 0;
+    for (;;) {
+        bool all = true;
+        for (int b = 0; b < BANDS; b++) {
+            while (band_work(b)) ;
+            if (__atomic_load_n(&drawn[b], __ATOMIC_ACQUIRE) < njob) all = false;
+        }
+        if (all) break;
+        if (given_up(&spun)) __builtin_memset(taken, 0, sizeof taken);
+    }
+    __atomic_store_n(&njob, 0, __ATOMIC_RELEASE);
+    for (int b = 0; b < BANDS; b++) {           /* (a helper may be just looking: it has seen the old list, or the empty one) */
+        while (__atomic_exchange_n(&taken[b], true, __ATOMIC_ACQUIRE))
+            if (given_up(&spun)) break;
+        __atomic_store_n(&drawn[b], 0, __ATOMIC_RELEASE);
+        __atomic_store_n(&taken[b], false, __ATOMIC_RELEASE);
+    }
+}
+static void in_pieces(int n, void (*go)(int))   /* go(0) to go(n - 1), in any order */
+{
+    uint32_t spun = 0;
+    chore.go = go, chore.done = 0;
+    __atomic_store_n(&chore.state, (uint64_t)n << 32, __ATOMIC_RELEASE);
+    while (chore_work()) ;
+    while (__atomic_load_n(&chore.done, __ATOMIC_ACQUIRE) < n)
+        if (given_up(&spun)) { for (int k = 0; k < n; k++) go(k); break; }
+}
+static void list_tri(const struct sv *p, const struct sv *q, const struct sv *r, const uint16_t *tex, int mode)
+{
+    int32_t lo = MIN(MIN(p->y, q->y), r->y), hi = MAX(MAX(p->y, q->y), r->y);
+    if (hi <= 0 || lo >= SH * 16 || MAX(MAX(p->x, q->x), r->x) <= 0 || MIN(MIN(p->x, q->x), r->x) >= SW * 16) return;
+    int y0 = MAX((lo + 7) >> 4, 0), y1 = MIN((hi + 7) >> 4, SH);
+    if (y0 >= y1) return;
+    if (njob == JOBS) paint_all();
+    jobs[njob] = (struct job){ *p, *q, *r, tex, (int16_t)y0, (int16_t)y1, (uint8_t)mode, veil.not };
+    __atomic_store_n(&njob, njob + 1, __ATOMIC_RELEASE);
+}
+static void raster(const struct job *j, int top, int end)
+{
+    const struct sv *p = &j->p, *q = &j->q, *r = &j->r, *s;
+    const uint16_t *tex = j->tex;
+    int mode = j->mode;
+    bool not = j->not;
     if (q->y < p->y) s = p, p = q, q = s;
     if (r->y < p->y) s = p, p = r, r = s;
     if (r->y < q->y) s = q, q = r, r = s;
-    if (r->y <= 0 || p->y >= SH * 16 || MAX(MAX(p->x, q->x), r->x) <= 0 || MIN(MIN(p->x, q->x), r->x) >= SW * 16)
-        return;
     int64_t ax = q->x - p->x, ay = q->y - p->y, bx = r->x - p->x, by = r->y - p->y, area = ax * by - bx * ay;
     if (!area)
         return;
-    int y0 = (int)MAX((p->y + 7) >> 4, 0), y1 = (int)MIN((r->y + 7) >> 4, SH);
+    int y0 = MAX(j->y0, top), y1 = MIN(j->y1, end);
     if (y0 >= y1)
         return;
-    tris++;
 #define GRADX(f, k) (((q->f - p->f) * by - (r->f - p->f) * ay) * (k) / area)
 #define GRADY(f, k) (((r->f - p->f) * ax - (q->f - p->f) * bx) * (k) / area)
     int64_t wx = GRADX(w, 16), wy = GRADY(w, 1), ux = GRADX(uw, 16), uy = GRADY(uw, 1), vx = GRADX(vw, 16), vy = GRADY(vw, 1);
@@ -113,7 +206,7 @@ static void raster(const struct sv *p, const struct sv *q, const struct sv *r, c
             uint32_t fr = (uint32_t)(fog.r * fg) >> 8, fgr = (uint32_t)(fog.g * fg) >> 8, fb = (uint32_t)(fog.b * fg) >> 8;
             if (mode == DRAW_ADD) fr = fgr = fb = 0;       /* light fades; it doesn't turn grey */
             int64_t wk = w;
-            bool thin = !veil.not && ((MAX(w, we) >> 20) > TOUCH || (veil.on && y < veil.foot && MAX(w, we) > veil.d && ABS(y - veil.y) * 4 / 5 < veil.r && x < veil.x + veil.r && x + m > veil.x - veil.r));
+            bool thin = !not && ((MAX(w, we) >> 20) > TOUCH || (veil.on && y < veil.foot && MAX(w, we) > veil.d && ABS(y - veil.y) * 4 / 5 < veil.r && x < veil.x + veil.r && x + m > veil.x - veil.r));
             for (int i = 0; i < m; i++, wk += wx, u += du, v += dv, col += colx) {
                 uint32_t d = (uint32_t)wk;
                 if (d <= z[i])
@@ -170,7 +263,7 @@ static void tri(const struct vtx *a, const struct vtx *b, const struct vtx *c, i
     const uint16_t *t = tex_of(tex);
     if (!out) {
         struct sv p = project(a, foggy), q = project(b, foggy), r = project(c, foggy);
-        raster(&p, &q, &r, t, mode);
+        list_tri(&p, &q, &r, t, mode);
         return;
     }
     struct vtx buf[2][10];
@@ -206,7 +299,7 @@ static void tri(const struct vtx *a, const struct vtx *b, const struct vtx *c, i
     for (int i = 0; i < n; i++)
         s[i] = project(&buf[at][i], foggy);
     for (int i = 2; i < n; i++)
-        raster(&s[0], &s[i - 1], &s[i], t, mode);
+        list_tri(&s[0], &s[i - 1], &s[i], t, mode);
 }
 static void quad(const struct vtx *a, const struct vtx *b, const struct vtx *c, const struct vtx *d, int tex, int mode) { tri(a, b, c, tex, mode), tri(a, c, d, tex, mode); }
 

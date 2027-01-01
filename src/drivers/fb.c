@@ -79,10 +79,15 @@ static void read_signal(void)
             fb_signal.w = across;
             fb_signal.h = down;
             fb_signal.mhz = (uint32_t)((uint64_t)khz * 1000000 / (total * lines));
+            fb_signal.pixels = total * lines;
+            fb_signal.khz = khz;
             fb_signal.interlaced = mbox[13] >> 2 & 1;
         }
     }
     mbox_end();
+#ifdef VBLANK_PRETEND
+    fb_signal.pixels = 2200 * 1125, fb_signal.khz = 148500;
+#endif
     if (fb_signal.w)
         kprintf("fb: the display is sent %ux%u%s at %u.%02u Hz\n", fb_signal.w, fb_signal.h, fb_signal.interlaced ? " interlaced" : "",
                 fb_signal.mhz / 1000, fb_signal.mhz % 1000 / 10);
@@ -107,3 +112,16 @@ bool fb_init(uint32_t width, uint32_t height)
     }
     return false;
 }
+
+#ifdef VBLANK_PRETEND                   /* tests: a display with a clock of its own */
+#include "timer.h"
+bool fb_wait_picture(void)
+{
+    uint64_t n = (timer_us() - 4321) * 60 / 1000000 + 1;
+    while ((timer_us() - 4321) * 60 / 1000000 < n)
+        ;
+    return true;
+}
+#else
+bool fb_wait_picture(void) { return !fb_signal.interlaced && mbox_wait_vsync(); }
+#endif

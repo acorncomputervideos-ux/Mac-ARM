@@ -760,6 +760,24 @@ static void sort_ents(void)
     }
 }
 
+static void save_positions(void);
+/* View > by Name and so on, in a window of icons: all of them in that order
+ * and no gaps, those that had been put somewhere by hand as well (2.2.2). */
+void files_arrange(enum files_sort by)
+{
+    files_set_sort(by);
+    if (view != FILES_ICONS || at_top() || !cwd[0])
+        return;
+    char path[sizeof cwd + 260];
+    for (int i = 0; i < nents; i++) {
+        item_path(&ents[i], path, sizeof path);
+        iconpos_drop(path);
+        ents[i].placed = PLACE_AUTO;
+    }
+    placed_cols = -1;
+    save_positions();
+}
+
 /* Where each icon goes: the user's place, else the Finder info's (if it
  * is a sensible one), else found later by place_icons. */
 static void load_positions(void)

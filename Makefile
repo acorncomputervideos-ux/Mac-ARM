@@ -225,7 +225,14 @@ $(COMMON_APPS:%=$(BUILD)/apps/%.elf): apps/common/app.h apps/common/canvas.h
 $(COMMON_APPS:%=$(BUILD)/apps/%): apps/common/appres.py tools/sounds.py
 $(BUILD)/apps/Patience.elf: apps/patience/cards.h
 # built as WebBrowser (make and spaces don't mix); on the card it is "Web Browser"
-$(eval $(call nf_app,WebBrowser,apps/browser/browser.c,apps/browser/resources.py))
+# its JavaScript is compiled apart, with the floating-point unit (docs/BROWSER.md)
+JS_SRC := $(addprefix apps/browser/,js.c js.h jscore.c jsparse.c jsrun.c jsre.c jslib.c jslib2.c jsnum.c jsnum.h)
+$(BUILD)/browser/jsprelude.h: apps/browser/jslib.js tools/jsprelude.py
+	@mkdir -p $(@D)
+	python3 tools/jsprelude.py $< $@
+$(BUILD)/browser/%.o: apps/browser/%.c $(JS_SRC) $(BUILD)/browser/jsprelude.h sdk/ninefold.h
+	$(CC) $(filter-out -mgeneral-regs-only,$(NF_CFLAGS)) -I$(BUILD)/browser -ffunction-sections -fdata-sections -c $< -o $@
+$(eval $(call nf_app,WebBrowser,apps/browser/browser.c,apps/browser/resources.py,$(BUILD)/browser/js.o $(BUILD)/browser/jsnum.o))
 $(BUILD)/apps/WebBrowser: $(wildcard art/browser/*)
 $(BUILD)/apps/WebBrowser.elf: apps/browser/core.c apps/browser/style.c apps/browser/cookies.c apps/browser/core.h apps/browser/fetch.h
 $(eval $(call nf_app,Jukebox,apps/jukebox/jukebox.c,apps/jukebox/resources.py))
@@ -767,6 +774,14 @@ test: $(TEST_NEEDS)
 	@# Web Browser core: URLs (RFC 3986 examples), HTTP heads, HTML layout, fuzzing
 	$(HOSTCC) -std=c11 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined tests/host/test_browser.c -o $(BUILD)/tests/test_browser
 	$(BUILD)/tests/test_browser
+	@# Its JavaScript: numbers; scripts that must print what Node prints; the same with memory swept all the time; broken ones
+	$(HOSTCC) -std=gnu11 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined -Iapps/browser tests/host/test_jsnum.c -o $(BUILD)/tests/test_jsnum -lm
+	$(BUILD)/tests/test_jsnum
+	mkdir -p $(BUILD)/tests/js && python3 tools/jsprelude.py apps/browser/jslib.js $(BUILD)/tests/js/jsprelude.h
+	$(HOSTCC) -std=gnu11 -O1 -g -Wall -Wextra -Wno-unused-parameter -DJS_HOST -fsanitize=address,undefined -fno-sanitize-recover=undefined -I$(BUILD)/tests/js -Iapps/browser apps/browser/js.c apps/browser/jsnum.c tests/host/test_js.c -o $(BUILD)/tests/js/test_js -lm
+	$(HOSTCC) -std=gnu11 -O2 -g -Wall -Wextra -Wno-unused-parameter -DJS_HOST -DJS_STRESS=37 -I$(BUILD)/tests/js -Iapps/browser apps/browser/js.c apps/browser/jsnum.c tests/host/test_js.c -o $(BUILD)/tests/js/test_js_sweep -lm
+	for t in tests/host/js/*.js; do for p in test_js test_js_sweep; do TZ=UTC $(BUILD)/tests/js/$$p $$t > $(BUILD)/tests/js/$$p.out && diff $${t%.js}.txt $(BUILD)/tests/js/$$p.out || exit 1; done; done
+	$(BUILD)/tests/js/test_js -fuzz 1 1500 tests/host/js/*.js
 	$(HOSTCC) -std=gnu11 -O1 -g -Wall -Wextra -Wno-missing-field-initializers -Wno-unused-function -Wno-format-truncation -fsanitize=address,undefined -fno-sanitize-recover=undefined -I. tests/host/test_tinker.c -o $(BUILD)/tests/test_tinker
 	python3 tools/tinkerings.py $(BUILD)/tests/tinker
 	$(BUILD)/tests/test_tinker 4000 1 $(BUILD)/tests/tinker/*.tinker

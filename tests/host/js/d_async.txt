@@ -1,0 +1,56 @@
+{"value":1,"done":false}
+got 5
+{"value":10,"done":false}
+caught boo
+{"value":"c","done":false}
+fin
+{"value":9,"done":true}
+{"done":true}
+0,1,1,2,3,5,8,13,21,34
+r ret
+1,2,3,4
+0 1
+{"value":4,"done":true} {"done":true}
+1
+cleanup
+1,2,3 3 2,4,6
+1
+sync 1
+async start
+sync 2
+then 1
+awaited 5
+micro
+only 1
+RangeError
+empty 0
+wr ok
+arrow e
+undefined
+5
+then 2
+c TypeError
+[{"status":"fulfilled","value":1},{"status":"rejected","reason":"no"}]
+any
+AggregateError 1
+race
+all bad
+m 5
+afin
+thenable
+thenable
+catch x
+done
+all 1,2,3
+ag 0
+try
+2,4,6
+finally
+ag 1
+after undefined
+ag 2
+[{"value":0,"done":false},{"value":1,"done":false},{"value":2,"done":false},{"done":true}]
+slept
+deep
+fa1
+fa2

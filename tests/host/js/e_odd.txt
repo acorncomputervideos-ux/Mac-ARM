@@ -1,0 +1,12 @@
+1 z number undefined true
+5 page zz
+3 10 6
+6
+1
+12
+12 cd true 12-cd
+undefined
+function
+undefined
+{"n":2,"l":[1],"m":3} n,m
+5 7

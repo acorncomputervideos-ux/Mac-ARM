@@ -6,10 +6,10 @@
 static int bad, checks;
 #define CHECK(c, ...) ({ checks++; if (!(c)) { if (bad++ < 12) { printf("FAIL line %d: ", __LINE__); printf(__VA_ARGS__); printf("\n"); } } })
 #include "apps/routeone/soccer.h"
-static long said[32], chips[2], firm[2], wobbled, pens_in[2], pens_out[2], pen_kicks;
+static long said[32], chips[2], firm[2], first[2], wobbled, pens_in[2], pens_out[2], pen_kicks;
 static struct { int x, y; } was[MEN];
 static void so_sound(int id) { CHECK(id >= SO_WHISTLE && id <= SO_MEOW, "sound %d", id); }
-static void so_said(int what, int side, int who) { CHECK(what > 0 && what < 32 && side >= -1 && side < 2 && who >= -1 && who < MEN, "said %d %d %d", what, side, who); said[what]++; if (what == SAY_IN || what == SAY_MISSED) { if (so.chip) chips[what == SAY_MISSED]++; else firm[what == SAY_MISSED]++; } if (what == SAY_LEGS) wobbled++; if (what == SAY_IN) pens_in[side]++; if (what == SAY_MISSED) pens_out[side]++; }
+static void so_said(int what, int side, int who) { CHECK(what > 0 && what < 32 && side >= -1 && side < 2 && who >= -1 && who < MEN, "said %d %d %d", what, side, who); said[what]++; if (what == SAY_IN || what == SAY_MISSED) { if (so.chip) { chips[what == SAY_MISSED]++; if (so.cheek[side] == 1 && so.s[side].pad >= 0) first[what == SAY_MISSED]++; } else firm[what == SAY_MISSED]++; } if (what == SAY_LEGS) wobbled++; if (what == SAY_IN) pens_in[side]++; if (what == SAY_MISSED) pens_out[side]++; }
 static void holds(void)
 {
     int off = 0;
@@ -34,6 +34,7 @@ static void penalty(void)
         pen_kicks++;
         CHECK(team_of(so.taker) == so.turn && so.taker_side == so.turn, "man %d takes a penalty for side %d", so.taker, so.turn);
         CHECK(so_abs(so.s[0].pens - so.s[1].pens) <= 1, "out of turn");
+        CHECK(k->act == A_MOVE || k->act == A_DIVE_L || k->act == A_DIVE_R || k->act == A_WOBBLE, "the keeper is busy: act %d", k->act);
         CHECK(so.b.vx > 0, "side %d kicks its penalty away from the goal", so.taker_side);
         CHECK(k->x > PL - 200 * Q && so_abs(k->y - MID) < GOAL_W, "no keeper for side %d's penalty: %d %d", so.taker_side, k->x / Q, k->y / Q);
     }
@@ -90,6 +91,7 @@ int main(int argc, char **argv)
         }
         printf("a person %s: all pens in %ld out %ld; chips in %ld out %ld; the other side in %ld out %ld\n", mode == 1 ? "chips" : mode == 2 ? "wobbles" : "shoots", chips[0] + firm[0] - a, chips[1] + firm[1] - b, chips[0] - c0, chips[1] - c1, pens_in[1] - t0, pens_out[1] - t1);
         if (mode == 1) CHECK(chips[0] - c0 > 60 && chips[1] - c1 > 40, "a chip should be a gamble");
+        if (mode == 1) CHECK(first[0] > 40 && first[1] > 3, "the first chip: %ld in, %ld out", first[0], first[1]);
     }
     CHECK(wobbled > 20, "nobody's legs wobble");
     int k = games / 2 ? games / 2 : 1;

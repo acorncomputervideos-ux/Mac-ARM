@@ -61,7 +61,12 @@ static int so_abs(int v) { return v < 0 ? -v : v; }
 static int so_min(int a, int b) { return a < b ? a : b; }
 static int so_max(int a, int b) { return a > b ? a : b; }
 static int so_clip(int v, int lo, int hi) { return v < lo ? lo : v > hi ? hi : v; }
-static int so_rand(int n) { so.seed = so.seed * 1103515245u + 12345u; return n > 0 ? (int)((so.seed >> 11) % (uint32_t)n) : 0; }
+static int so_rand(int n)
+{
+    uint32_t v = so.seed = so.seed * 1103515245u + 12345u;
+    v = (v ^ v >> 16) * 0x45d9f3bu, v ^= v >> 15;       /* (the plain sum repeats itself when it is asked at regular times) */
+    return n > 0 ? (int)(v % (uint32_t)n) : 0;
+}
 static int so_sin(int a)                        /* 256 to the round, 4096 high */
 {
     int x = a & 127, v = x * (128 - x);
@@ -296,8 +301,8 @@ static void kick_shot(int i, int power, int aim)        /* aim: -1, 0, 1 across 
 
 static void kick_chip(int i)                    /* a penalty, for the brave: over where the keeper was */
 {
-    int s = team_of(i), gx = goal_x(s), v = 300, t = so_far(gx - so.b.x, 0) / v;
-    int y = MID + (so_rand(101) - 50) * Q, h = 120 + so_rand(70) + so_clip(so.nerves, 0, 60) * so_rand(3) / 3;
+    int s = team_of(i), gx = goal_x(s), v = 450, t = so_far(gx - so.b.x, 0) * 21 / 20 / v - 1;      /* (the air is thick in Fife) */
+    int y = MID + (so_rand(101) - 50) * Q, h = 90 + so_rand(70) + so_clip(so.nerves, 0, 60) * so_rand(3) / 3;
     ball_go(i, so_angle(gx - so.b.x, y - so.b.y), v, h * Q / t + GRAVITY * t / 2, 0);
     so.s[s].shots++;
     so.kicked = 90, so.target = -1, so.chip = 1;
@@ -351,7 +356,10 @@ static void stop_for(int phase, int side, int x, int y, int wait)
     so.phase = (uint8_t)phase, so.taker_side = (uint8_t)side, so.sx = x, so.sy = y, so.wait = (int16_t)wait, so.dead = 0;
     so.taker = -1, so.b.owner = -1, so.target = -1, so.charge[0] = so.charge[1] = 0, so.nerves = 0, so.chip = 0;
     so.offs = 0, so.offside_of = -1;
-    for (int i = 0; i < MEN; i++) so.m[i].plan = 0, so.m[i].chase = 0;
+    for (int i = 0; i < MEN; i++) {
+        so.m[i].plan = 0, so.m[i].chase = 0;
+        if (so.m[i].act == A_HOLD) so.m[i].act = A_MOVE;        /* he has not got it any more */
+    }
 }
 static int nearest(int side, int x, int y, bool keeper)
 {

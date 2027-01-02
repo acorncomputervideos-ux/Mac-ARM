@@ -54,7 +54,9 @@ int main(int c, char **v)
         now = i;
         int key = 0;
         for (const char *k = getenv("KEYS"); k && *k; k = strchr(k, ',') ? strchr(k, ',') + 1 : NULL) if (atoi(k) == i && strchr(k, ':')) key = atoi(strchr(k, ':') + 1);
-        game_step(0, 0, key);
+        int hold = 0, h0, h1, hb;               /* HOLD=from-to:bits,... : a person's hand, over and over within a penalty */
+        for (const char *k = getenv("HOLD"); k && *k; k = strchr(k, ',') ? strchr(k, ',') + 1 : NULL) if (sscanf(k, "%d-%d:%d", &h0, &h1, &hb) == 3 && i >= h0 && i < h1) hold |= hb;
+        game_step(hold, 0, key);
         if (getenv("TELL") && so.phase != ph) fprintf(stderr, "%d: %d to %d, act %d, %d-%d, %s\n", i, ph, so.phase, so.scorer >= 0 ? so.m[so.scorer].act : -1, so.s[0].score, so.s[1].score, so.b.last >= 0 ? teams[sides_team[so.b.last / 11]].men[so.b.last % 11] : "");
         bool show = i >= from && (i - from) % every == 0;
         if (show || GM.photo_t) game_draw();

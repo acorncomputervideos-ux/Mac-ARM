@@ -42,7 +42,7 @@ After a shot, pushing the stick bends the ball a little.
 the middle: in if the keeper dives, and very silly if he does not. Four keepers in
 five dive at a side's first chip; after that they wait for it. In goal, hold the way
 to dive; hold pass as well and his legs wobble, which puts the taker off (computer
-players miss about one more in eight) and shortens the dive a little. The
+players miss about one more in seven) and shortens the dive a little. The
 computer's keepers do it too, now and then: the power bar goes up faster then.
 
 ## How it is made

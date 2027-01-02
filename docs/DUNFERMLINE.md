@@ -7,6 +7,7 @@ program, its pictures, words and sounds are Ninefold's own. It is not connected
 with any club, league, player or other game.
 
 ![The title](media/dunfermline.png)
+![The team](media/dunfermline-team.png)
 ![A match](media/dunfermline-match.png)
 
 ## Playing

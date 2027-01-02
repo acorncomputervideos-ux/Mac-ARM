@@ -482,7 +482,7 @@ static void draw_team(void)
                 else if (told == 2)
                     arrow_to(cx, 2 * y + 70, cx, MIN(2 * y + 124, 2 * (py + ph) - 8), 0x78dcff);
                 else if (told == 3)
-                    arrow_to(cx + side * 20, 2 * y + 2, lim(cx + side * 78, 2 * px + 8, 2 * (px + pw) - 8), 2 * y - 46, 0xffa040), arrow_to(cx - side * 20, 2 * y + 2, lim(cx - side * 78, 2 * px + 8, 2 * (px + pw) - 8), 2 * y - 46, 0xffa040);
+                    arrow_to(cx + side * 20, 2 * y + 2, lim(cx + side * 78, 2 * px + 8, 2 * (px + pw) - 8), MAX(2 * y - 46, 2 * py + 8), 0xffa040), arrow_to(cx - side * 20, 2 * y + 2, lim(cx - side * 78, 2 * px + 8, 2 * (px + pw) - 8), MAX(2 * y - 46, 2 * py + 8), 0xffa040);
                 continue;
             }
             bool lit = see.spot == i || (see.spot >= 100 && see.spot - 100 == m), wrong = m < MEN && !(W.man[m].pos >> q->role & 1);
@@ -2146,7 +2146,10 @@ static void draw_live(void)
     lean = lim(lean / 5, -50, 50);
     int from = 76, all = PW - 8 - from, l = all * (55 + lean) / 110;
     glyphs(12, 566, "On top", pal_[GOLD], 0, 0), fill(from - 1, 553, all + 2, 15, INK);
-    plate(from, 554, l, 13, pal_[kit(field.kits[0].c1, 1)], false), plate(from + l + 2, 554, all - l - 2, 13, pal_[kit(field.kits[1].c1, 1)], false);
+    for (int e = 0; e < 2; e++) {
+        int c1 = field.kits[e].c1;
+        plate(e ? from + l + 2 : from, 554, e ? all - l - 2 : l, 13, mix(pal_[kit(c1, 1)], 0xffffff, c1 == 5 ? 70 : 0), false);
+    }
     fill(from + all / 2, 551, 2, 3, GOLD), fill(from + all / 2, 567, 2, 3, GOLD);
     for (int i = 0; i < MIDDLES; i++)
         push(I_SHOW, i, 4 + i * 54, 286, 53, 17, vn[i], see.view == i ? LIT : PLAIN);

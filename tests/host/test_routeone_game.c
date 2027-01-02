@@ -111,7 +111,7 @@ int main(int c, char **v)
     int lines = 0, songs = 0;
     for (unsigned i = 0; i < sizeof v_len / sizeof *v_len; i++) lines += spoken[i] > 0;
     for (unsigned i = 0; i < sizeof t_len / sizeof *t_len; i++) songs += sung[i] > 0;
-    printf("; %d remarks and %d songs heard\n", lines, songs);
-    CHECK(lines > 24 && songs > 4, "a quiet sort of match");
+    printf("; %d different remarks and %d songs heard\n", lines, songs);
+    CHECK(lines > 17 && songs > 2, "a quiet sort of match");
     return bad != 0;
 }

@@ -55,20 +55,20 @@ static void words(void)
 static void step(int a, int b, int draw)
 {
     game_step(a, b, 0);
-    if (draw || G.photo_t) game_draw();
-    CHECK(G.screen >= S_TITLE && G.screen <= S_HOW && G.home < TEAMS && G.away < TEAMS && cam.x >= 0 && cam.y >= 0 && cam.x <= (GROUND_W - vw) * 16 && cam.y <= (GROUND_H - vh) * 16, "lost: screen %d", G.screen);
+    if (draw || GM.photo_t) game_draw();
+    CHECK(GM.screen >= S_TITLE && GM.screen <= S_HOW && GM.home < TEAMS && GM.away < TEAMS && cam.x >= 0 && cam.y >= 0 && cam.x <= (GROUND_W - vw) * 16 && cam.y <= (GROUND_H - vh) * 16, "lost: screen %d", GM.screen);
 }
 static void tap(int b) { step(0, 0, 0), step(b, 0, 1), step(0, 0, 0); }
 static void tournament(int mine)
 {
     memset(&prefs, 0, sizeof prefs), prefs.magic = ROUTE_MAGIC, prefs.weather = 3;
-    cup_new(mine), G.kind = G_CUP_, G.screen = S_TABLES, G.t = 0;
+    cup_new(mine), GM.kind = G_CUP_, GM.screen = S_TABLES, GM.t = 0;
     int played = 0, was = 0;
     for (long n = 0; n < 900000 && prefs.cup_on; n++) {
-        if (G.screen == S_PLAY) { so.s[0].pad = -1; step(0, 0, n % 97 == 0); was = 1; continue; }
-        if (was && G.screen == S_PAPER) played++, was = 0;
+        if (GM.screen == S_PLAY) { so.s[0].pad = -1; step(0, 0, n % 97 == 0); was = 1; continue; }
+        if (was && GM.screen == S_PAPER) played++, was = 0;
         step(n % 40 == 0 ? IN_PASS : 0, 0, n % 40 == 1);
-        if (G.screen == S_MENU) break;
+        if (GM.screen == S_MENU) break;
     }
     CHECK(!prefs.cup_on && prefs.stage == 6, "the tournament stops at stage %d", prefs.stage);
     CHECK(played >= 3 && played <= 6, "%d matches", played);
@@ -82,7 +82,7 @@ static void cat(int n)                          /* on the keyboard */
     for (int i = 0; i < n; i++) {
         if (rand() % 9 == 0) a = rand() & 1023 & rand();
         if (rand() % 9 == 0) b = rand() & 255 & rand();
-        if (G.screen == S_PLAY && rand() % 40) a &= 255;
+        if (GM.screen == S_PLAY && rand() % 40) a &= 255;
         step(a, b, i % 53 == 0);
     }
 }
@@ -95,7 +95,7 @@ int main(int c, char **v)
     static const int size[5][2] = { { 480, 270 }, { 426, 240 }, { 320, 256 }, { 341, 256 }, { 320, 240 } };
     vw = size[seed % 5][0], vh = size[seed % 5][1];
     tap(IN_PASS);
-    CHECK(G.screen == S_MENU, "no menu");
+    CHECK(GM.screen == S_MENU, "no menu");
     tournament(seed % TEAMS);
     for (int i = 0; i < 4; i++) { to_title(); cat(60000); }
     to_title();

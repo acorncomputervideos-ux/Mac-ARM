@@ -778,6 +778,32 @@ def quiznight_app():
     return c
 
 
+def routeone_app():
+    """Route One: a football on its way up, off the grass."""
+    c = Art()
+    c.rect(0.5, 0.5, 31.5, 31.5, lin_v(1, 24, c8(36, 82, 190), c8(126, 190, 250)), INK, r=5)
+    c.poly([(1.2, 21.5), (30.8, 17.5), (30.8, 28.2), (28.2, 30.8), (3.8, 30.8), (1.2, 28.2)], lin_v(18, 31, c8(64, 176, 64), c8(16, 104, 36)))
+    c.line([(1.4, 27.4), (30.6, 23.2)], WHITE, 1.1)
+    c.ellipse(11.5, 27.6, 7, 1.7, c8(6, 50, 16, 0.5))
+    for k, w in ((0, 2.2), (1, 1.6), (2, 1.0)):
+        c.line([(5.4 + 2.2 * k, 24.6 - 3.2 * k - k), (8 + 2.2 * k, 21.4 - 3.2 * k - k)], c8(255, 214, 60), w)
+    c.ellipse(18.6, 12.4, 9.2, 9.2, lin_v(3, 22, WHITE, c8(198, 206, 222)), INK, w=1)
+    import math
+    K = c8(26, 26, 36)
+    def pent(x, y, r, turn, sx=1., sy=1.):
+        return [(x + sx * r * math.sin(turn + k * math.tau / 5), y - sy * r * math.cos(turn + k * math.tau / 5)) for k in range(5)]
+    mid = pent(18.2, 12.2, 3.4, .2)
+    c.poly(mid, K)
+    for k, (x, y) in enumerate(mid):
+        dx, dy = x - 18.2, y - 12.2
+        c.line([(x, y), (18.2 + dx * 1.85, 12.2 + dy * 1.85)], K, .9)
+        a = .2 + k * math.tau / 5
+        q = [(18.4 + 8.7 * math.sin(a + d), 12.3 - 8.7 * math.cos(a + d)) for d in (-.3, 0, .3)] + [(18.3 + 6.4 * math.sin(a + d), 12.25 - 6.4 * math.cos(a + d)) for d in (.16, -.16)]
+        c.poly(q, K)
+    c.ellipse(18.6, 12.4, 9.2, 9.2, None, INK, w=1)
+    return c
+
+
 def sundayrun_app():
     """The Sunday Run: a red sports car, a striped sun, and the road to it."""
     c = Art()

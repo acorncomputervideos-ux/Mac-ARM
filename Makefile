@@ -137,6 +137,9 @@ $(BUILD)/apps/KnickKnacks.elf: apps/knickknacks/toys.h apps/knickknacks/shelf.h
 $(eval $(call nf_app,QuizNight,apps/quiznight/quiznight.c,apps/quiznight/resources.py))
 $(BUILD)/apps/QuizNight.elf: $(wildcard apps/quiznight/*.h) apps/common/small.h src/ui/edwin.h
 $(BUILD)/apps/QuizNight: apps/quiznight/questions.txt apps/quiznight/art.py apps/common/pen.py third_party/fonts/ninefold-pixel-12.bdf apps/common/jingles.py
+$(eval $(call nf_app,RouteOne,apps/routeone/routeone.c,apps/routeone/resources.py))
+$(BUILD)/apps/RouteOne.elf: $(wildcard apps/routeone/*.h) apps/common/small.h apps/vector/player.h src/media/inflate.c src/media/mp3.c src/media/mp3.h src/media/mp3tab.h
+$(BUILD)/apps/RouteOne: $(wildcard apps/routeone/*.py) $(wildcard apps/routeone/music/*.mp3) apps/routeone/edition.h apps/common/wordmark.py apps/common/pen.py
 $(eval $(call nf_app,SundayRun,apps/sundayrun/sundayrun.c,apps/sundayrun/resources.py))
 $(BUILD)/apps/SundayRun.elf: $(wildcard apps/sundayrun/*.h) apps/vector/player.h src/media/inflate.c src/media/mp3.c src/media/mp3.h src/media/mp3tab.h
 $(BUILD)/apps/SundayRun: $(wildcard apps/sundayrun/*.py) $(wildcard apps/sundayrun/music/*.mp3) apps/sundayrun/edition.h apps/common/eightbit.py apps/common/wordmark.py
@@ -218,6 +221,7 @@ TITLE_CornerShop := Corner Shop
 TITLE_WebBrowser := Ninefold Navigator
 TITLE_KnickKnacks := Knick-Knacks
 TITLE_QuizNight := Quiz Night
+TITLE_RouteOne := Route One
 TITLE_SundayRun := The Sunday Run
 TITLE_NoFault := No Fault Found
 TITLE_Bedpan := Bedpan Alley
@@ -243,7 +247,7 @@ TITLE_TinCans := Tin Cans
 TEST_FOLDER := Applications/Test Programs
 folder = $(if $(filter $(R68_APPS) $(BUILD)/apps68k/Hello68k %/Hello68k %/Stuck,$(1)),$(TEST_FOLDER),Applications)
 title = $(or $(TITLE_$(notdir $(1))),$(notdir $(1)))
-COMMON_APPS := Fleapit Fence PocketPost GamesRoom Radio Earshot PressRoom SafetyNet Vector VectorBook SquareGo Innocent NightOut3D Engaged Tennis Slime QuizNight Sleeper SundayRun NoFault Bedpan Tall Skirting NightOut KnickKnacks CornerShop PartyLine PaperRound Magpie Flipside Tessel Dunfermline Nimby Oompah Galley Foolscap Ledger PaperWings Letterbox Chess Paintbox Patience Parrot Lightbox Daybook Gauges Stuck Unpacker NightFair NineGreens LostCluster TinCans Shoebox Tinker Installer
+COMMON_APPS := Fleapit Fence PocketPost GamesRoom Radio Earshot PressRoom SafetyNet Vector VectorBook SquareGo Innocent NightOut3D Engaged Tennis Slime QuizNight Sleeper RouteOne SundayRun NoFault Bedpan Tall Skirting NightOut KnickKnacks CornerShop PartyLine PaperRound Magpie Flipside Tessel Dunfermline Nimby Oompah Galley Foolscap Ledger PaperWings Letterbox Chess Paintbox Patience Parrot Lightbox Daybook Gauges Stuck Unpacker NightFair NineGreens LostCluster TinCans Shoebox Tinker Installer
 $(BUILD)/apps/Shoebox.elf: apps/shoebox/core.c apps/shoebox/core.h apps/shoebox/script.c apps/shoebox/art.h apps/common/words.h apps/common/edit.h
 $(BUILD)/apps/Daybook.elf: src/toolbox/agenda.h
 $(BUILD)/apps/LostCluster.elf: apps/lostcluster/story.h
@@ -629,6 +633,12 @@ test: $(TEST_NEEDS)
 	python3 -c "import zlib; open('$(BUILD)/tests/tall.pics','wb').write(zlib.decompress(open('art/tall/pics.bin','rb').read()))"
 	$(HOSTCC) -std=gnu11 -O2 -g -Wall -Wextra -Wno-unused-function -Wno-format-truncation -fsanitize=address,undefined -fno-sanitize-recover=undefined -I. tests/host/tall_look.c -lm -o $(BUILD)/tests/tall_look
 	$(BUILD)/tests/tall_look $(BUILD)/tests/tall.pics $(BUILD)/tests monkey:9000
+	@# Route One: matches played by nobody, a tournament to its end, every name with room for it, and a cat on the keyboard
+	python3 apps/routeone/art.py $(BUILD)/tests/routeone
+	$(HOSTCC) -std=gnu11 -O2 -g -Wall -Wextra -Wno-unused-function -I. tests/host/test_routeone.c -o $(BUILD)/tests/test_routeone
+	$(HOSTCC) -std=gnu11 -O2 -g -Wall -Wextra -Wno-unused-function -fsanitize=address,undefined -fno-sanitize-recover=undefined -I. tests/host/test_routeone_game.c -o $(BUILD)/tests/test_routeone_game
+	$(BUILD)/tests/test_routeone 12 1
+	$(BUILD)/tests/test_routeone_game $(BUILD)/tests/routeone 1
 	@# The Sunday Run: every way home, every place against the clock, the attract mode, and a cat on the keyboard
 	python3 apps/sundayrun/art.py $(BUILD)/tests/sundayrun
 	$(HOSTCC) -std=gnu11 -O2 -g -Wall -Wextra -Wno-unused-function -Wno-unused-variable -fsanitize=address,undefined -fno-sanitize-recover=undefined -I. tests/host/test_sundayrun.c -lm -o $(BUILD)/tests/test_sundayrun

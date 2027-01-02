@@ -1,4 +1,7 @@
-Ninefold 2.3. Hop between programs: hold the raspberry key (or Alt) and tap Tab, and everything that is open pops up as big icons. Let go to switch. Q quits the one that is chosen
+Ninefold 2.3.1. Ready for Route One, new in Corner Shop: football as it was in 1994, with a summer tournament and a cat on the pitch
+Its controller buttons, trophies and place in the Games Room are all here, for one player or two
+Edwin was onside. He has asked for that to be written down
+From 2.3: Hop between programs: hold the raspberry key (or Alt) and tap Tab, and everything that is open pops up as big icons. Let go to switch. Q quits the one that is chosen
 If a program stops by itself, Ninefold says why in plain words, offers to open it again, and keeps a short report
 A quicker start. The Applications folder no longer stops to think before it shows its icons
 Notes scrolls now, which a notepad probably should. Opening and saving begin in Documents, not among your programs

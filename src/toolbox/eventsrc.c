@@ -16,6 +16,7 @@
  *   ?                 help           !         test exception (debug)
  */
 #include "accel.h"
+#include "toolbox/tabkeys.h"
 #include "toolbox/eventsrc.h"
 #include "toolbox/sound.h"
 #include "toolbox/speak.h"
@@ -160,6 +161,15 @@ static void serial_click(void)
 
 static void serial_char(uint8_t c)
 {
+    if (tab_held() && c != '^' && !serial_cmd) {
+        if (c == 27)
+            tab_key(0x29, MOD_CMD, true);
+        else if (c == 'q')
+            tab_key(0x14, MOD_CMD, true);
+        else
+            tab_mods(0);
+        return;
+    }
     if (c == '`') {
         serial_typing = !serial_typing;
         kprintf("serial console: %s\n", serial_typing ? "typing (` for the pointer)" : "pointer (` for typing)");
@@ -176,6 +186,11 @@ static void serial_char(uint8_t c)
     if (serial_cmd) {                            /* '^' then a key: that key with Command */
         serial_cmd = false;
         uint8_t k = key_of_char(c);
+        if (c == '\t') {                         /* held until any other key, which lets go */
+            tab_key(0x2b, MOD_CMD, true);
+            tab_key(0x2b, MOD_CMD, false);
+            return;
+        }
         if (c == ' ') {
             anything = true;
             return;
@@ -313,6 +328,7 @@ static void feed(const struct event *e)
         special_key = (int)e->message;
         break;
     case EV_MODIFIERS:
+        tab_mods(e->message);
         em_input_modifiers(mac_mods(e->message));
         break;
     case EV_KEY_DOWN:
@@ -328,6 +344,8 @@ static void feed(const struct event *e)
                 anything = true;               /* Command-Space: Find Anything, the Finder's too */
             break;
         }
+        if (usage && tab_key(usage, e->message >> 16 & 0xff, e->what == EV_KEY_DOWN))
+            break;                                     /* Command-Tab: the switcher's, in the Finder */
         if (!usage) {                                  /* the serial console */
             if (e->what == EV_KEY_DOWN)
                 serial_char(c);

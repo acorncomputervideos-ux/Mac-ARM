@@ -7,14 +7,16 @@
  * Written from the SD Physical Layer Simplified Specification and the SD
  * Host Controller Simplified Specification (both public, sdcard.org).
  *
- * Milestone 3 scope: 3.3 V default-speed (25 MHz), 4-bit bus, PIO data
- * transfers with polling, single/multi-block read and write. High-speed
- * mode, DMA (ADMA2) and interrupt-driven completion come later.
+ * 3.3 V, 4-bit bus, PIO data transfers with polling, single/multi-block
+ * read and write. Since 2.3 a card that knows High Speed (50 MHz; all but
+ * the oldest do) is asked for it, and goes back to 25 MHz by itself if that
+ * doesn't read true. DMA (ADMA2) and interrupts are not used.
  * Only 32-bit register accesses are used: the BCM2835-family hosts don't
  * handle 8/16-bit writes reliably.
  */
 #include "sdhci.h"
 #include "board.h"
+#include "heap.h"
 #include "kprintf.h"
 #include "mbox.h"
 #include "mmio.h"
@@ -47,6 +49,7 @@
 
 /* CONTROL0 */
 #define C0_DATA_4BIT    (1u << 1)
+#define C0_HIGH_SPEED   (1u << 2)
 #define C0_POWER_33V    (0xFu << 8)    /* bus power on, 3.3 V */
 
 /* CONTROL1 */
@@ -160,7 +163,7 @@ static int set_clock(uint32_t hz)
     wr(CONTROL1, c1 & ~C1_CLK_EN);
     uint32_t div;     /* SDCLK = base / (2 * div), div 0 = base */
     if (sd_info.host_version >= 2) {              /* SDHCI 3.0: 10-bit divider */
-        div = (sd_info.base_clock_hz + 2 * hz - 1) / (2 * hz);
+        div = sd_info.base_clock_hz <= hz ? 0 : (sd_info.base_clock_hz + 2 * hz - 1) / (2 * hz);
         if (div > 0x3FF) div = 0x3FF;
     } else {                                      /* SDHCI 1/2: power of two */
         div = 1;
@@ -197,6 +200,33 @@ static uint32_t bits128(const uint32_t r[4], int hi, int lo)
     return v;
 }
 
+/* ---- High Speed (2.3; SD Physical Layer spec 4.3.10, Switch Function) ---- */
+static bool high_speed;
+
+/* CMD6: 64 bytes of status come back on the data lines. set: change over;
+ * otherwise only ask. fn: of group 1, 0 default speed, 1 high speed. */
+static int switch_fn(bool set, uint32_t fn, uint8_t out[64])
+{
+    wr(BLKSIZECNT, 1u << 16 | 64);
+    int r = send_cmd(6, R1 | CMD_DATA, (set ? 0x80000000u : 0) | 0x00FFFFF0u | fn, TM_DAT_READ);
+    if (!r)
+        r = wait_int(INT_READ_RDY, 500000);
+    for (int i = 0; !r && i < 16; i++) {
+        uint32_t w = rd(DATA);
+        memcpy(out + i * 4, &w, 4);
+    }
+    return r ? r : wait_int(INT_DATA_DONE, 500000);
+}
+
+static void slow_down(void)             /* to the 25 MHz that every card has */
+{
+    uint8_t st[64];
+    high_speed = false;
+    wr(CONTROL0, rd(CONTROL0) & ~C0_HIGH_SPEED);
+    set_clock(25000000);
+    switch_fn(true, 0, st);
+}
+
 static int xfer(uint64_t lba, uint32_t count, void *buf, bool write)
 {
     uint32_t *p = buf;
@@ -222,7 +252,7 @@ static int xfer(uint64_t lba, uint32_t count, void *buf, bool write)
     return wait_int(INT_DATA_DONE, write ? 2000000 : 500000);
 }
 
-#define MAX_XFER 64       /* blocks per command (32 KiB) */
+#define MAX_XFER 256      /* blocks per command (128 KiB) */
 
 /* One hiccup on the bus is no reason to fail a program's read: up to
  * three goes. After a failure the card may still be sending or waiting
@@ -238,8 +268,47 @@ static int xfer_surely(uint64_t lba, uint32_t count, void *buf, bool write)
         send_cmd(12, R1b, 0, 0);
         reset_lines(C1_SRST_CMD | C1_SRST_DATA);
         delay_us(1000);
+        if (high_speed) {
+            slow_down();
+            kprintf("sd: at 25 MHz from now on\n");
+        }
     }
     return r;
+}
+
+/* Ask for it, and see that the card's first blocks read the same as they
+ * did, several times over. */
+static void speed_up(void)
+{
+    enum { N = 64, TIMES = 6 };
+    uint8_t st[64];
+    if (bits128(sd_info.csd, 127, 126) > 1 || !(bits128(sd_info.csd, 95, 84) & 1 << 10) || sd_info.blocks < N || sd_info.bus_width != 4)
+        return;                         /* (command class 10 is the one with CMD6) */
+    if (switch_fn(false, 1, st)) {
+        reset_lines(C1_SRST_CMD | C1_SRST_DATA);
+        return;
+    }
+    if (!(st[13] & 2) || (st[16] & 15) != 1)        /* group 1: knows function 1, and would change to it */
+        return;
+    uint8_t *was = kmalloc(N * BLOCK_SIZE), *now = kmalloc(N * BLOCK_SIZE);
+    bool ok = was && now && !xfer(0, N, was, false) && !switch_fn(true, 1, st) && (st[16] & 15) == 1;
+    if (ok) {
+        delay_us(1000);
+        wr(CONTROL0, rd(CONTROL0) | C0_HIGH_SPEED);
+        high_speed = true;
+        ok = !set_clock(50000000);
+        for (int i = 0; ok && i < TIMES; i++)
+            ok = !xfer(0, N, now, false) && !memcmp(was, now, N * BLOCK_SIZE);
+        if (!ok) {
+            kprintf("sd: does not read true at 50 MHz; at 25 as before\n");
+            reset_lines(C1_SRST_CMD | C1_SRST_DATA);
+            send_cmd(12, R1b, 0, 0);
+            reset_lines(C1_SRST_CMD | C1_SRST_DATA);
+            slow_down();
+        }
+    }
+    kfree(was);
+    kfree(now);
 }
 
 static int sd_read(struct blockdev *d, uint64_t lba, uint32_t count, void *buf)
@@ -382,6 +451,7 @@ int sdhci_init(struct blockdev **out)
     }
     if ((r = send_cmd(16, R1, BLOCK_SIZE, 0)))              /* SET_BLOCKLEN */
         return r;
+    speed_up();
 
     sd_info.present = true;
     memcpy(sd_dev.name, "sd0", 4);

@@ -22,6 +22,7 @@ struct thread {
     const void *chan;              /* wait channel while T_SLEEPING    */
     uint64_t wake_at_us;           /* timeout while sleeping (0: none) */
     uint64_t run_ticks;            /* ticks spent running              */
+    void *held[4];                 /* mutexes it has (mutex.c)         */
 };
 
 void sched_init(void);

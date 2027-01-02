@@ -111,6 +111,7 @@ void gfx_menu_set(uint32_t *px, rect_t r);
 void gfx_fly_set(uint32_t *px, rect_t r);
 void gfx_say_set(uint32_t *px, rect_t r);     /* what the pet says: the caller keeps the pixels (1.8.3) */
 void gfx_toast_set(uint32_t *px, rect_t r);   /* "a trophy!", over everything: the caller keeps the pixels (2.0) */
+void gfx_switch_set(uint32_t *px, rect_t r);     /* the same for the switcher, above everything (2.3) */
 void gfx_pet_set(const uint32_t *px, int w, int h, int x, int y);     /* another, below that one, up to 80 x 72 (0.80) */
 
 /* Character-art bitmaps: each char picks a colour from a palette string

@@ -919,6 +919,14 @@ test: $(TEST_NEEDS)
 	$(BUILD)/tests/test_hdmitext
 	$(HOSTCC) -std=c11 -O1 -Wall -Wextra -Isrc/include tests/host/test_accel.c -o $(BUILD)/tests/test_accel
 	$(BUILD)/tests/test_accel
+	$(HOSTCC) -std=gnu11 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined -Isrc/include -Isrc tests/host/test_tabkeys.c src/toolbox/tabkeys.c -o $(BUILD)/tests/test_tabkeys
+	$(BUILD)/tests/test_tabkeys
+	$(HOSTCC) -std=gnu11 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined -Isrc/include -Isrc tests/host/test_report.c src/kernel/report.c -o $(BUILD)/tests/test_report
+	$(BUILD)/tests/test_report
+	$(HOSTCC) -std=gnu11 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined -Isrc/include tests/host/test_blockdev.c src/kernel/blockdev.c src/kernel/fat.c -lpthread -o $(BUILD)/tests/test_blockdev
+	@rm -f $(BUILD)/tests/bdfat.img; truncate -s 35M $(BUILD)/tests/bdfat.img; mkfs.fat -F 32 -s 1 -S 512 $(BUILD)/tests/bdfat.img > /dev/null
+	ASAN_OPTIONS=detect_leaks=0 $(BUILD)/tests/test_blockdev $(BUILD)/tests/bdfat.img
+	fsck.fat -n $(BUILD)/tests/bdfat.img > $(BUILD)/tests/bdfat.log || { cat $(BUILD)/tests/bdfat.log; exit 1; }
 	$(HOSTCC) -std=c11 -O1 -Wall -Wextra -Isrc/include -Isrc tests/host/test_menus.c src/toolbox/menus.c src/toolbox/eventmgr.c $(TB_QD) -o $(BUILD)/tests/test_menus
 	$(BUILD)/tests/test_menus $(BUILD)/ROM.rsrc $(BUILD)/System.rsrc
 	@# Toolbox: Window Manager, against a model of the screen

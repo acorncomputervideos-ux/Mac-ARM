@@ -150,6 +150,9 @@ DITLS = {
            "Its name and rough place are sent to open-meteo.com, a free weather service, and to nobody else.")],
     -16291: [(BUTTON, (90, 290, 110, 380), "Go Back"), (BUTTON, (90, 190, 110, 280), "Keep It"),
           (STATTEXT | DISABLED, (14, 20, 80, 384), "^0")],
+    # A program quit badly (2.3): 1 Open Again, 2 OK, 4 Show Report.
+    -16290: [(BUTTON, (90, 290, 110, 380), "Open Again"), (BUTTON, (90, 206, 110, 280), "OK"),
+          (STATTEXT | DISABLED, (10, 74, 80, 384), "^0"), (BUTTON, (90, 20, 110, 124), "Show Report")],
     # Standard File (src/toolbox/stdfile.c), with the IDs the Mac used: Open, Save, Replace.
     # Items: 1 Open/Save, 2 Cancel, 3 folder pop-up, 4 list (with its scroll bar), 5 Desktop,
     # 6 the volume's name; Save adds 7 the prompt and 8 the name.
@@ -188,7 +191,7 @@ DITLS = {
 # an ALRT 128 it lacks finds none, as on a Mac (0.72: csend did, and got
 # the Finder's Restart alert with its own items).
 FINDER_ID = -16300
-ALERTS = [(FINDER_ID, 98, 400, FINDER_ID), (FINDER_ID + 1, 98, 400, FINDER_ID + 1), (FINDER_ID + 6, 98, 400, FINDER_ID + 7),
+ALERTS = [(FINDER_ID, 98, 400, FINDER_ID), (FINDER_ID + 1, 98, 400, FINDER_ID + 1), (FINDER_ID + 6, 98, 400, FINDER_ID + 7), (FINDER_ID + 7, 122, 400, FINDER_ID + 10),
           (FINDER_ID + 2, 122, 400, FINDER_ID + 2), (FINDER_ID + 3, 122, 400, FINDER_ID + 4),
           (FINDER_ID + 4, 122, 400, FINDER_ID + 5), (-3996, 122, 400, -3996),
           (FINDER_ID + 5, 122, 400, FINDER_ID + 2)]                     # +5: a notification (note)

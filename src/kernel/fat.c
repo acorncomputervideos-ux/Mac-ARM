@@ -167,13 +167,49 @@ static int clus_alloc(struct fat_vol *v, uint32_t prev, bool zero, uint32_t *out
     return E_NOSPC;
 }
 
+/* One sector of the FAT, being changed: written to every copy at once. */
+struct fatsec { uint32_t s; bool dirty; uint8_t b[BLOCK_SIZE]; };
+
+static int fatsec_flush(struct fat_vol *v, struct fatsec *t)
+{
+    int r = 0;
+    for (uint32_t k = 0; t->dirty && k < v->nfats && !r; k++)
+        r = blk_write(v->dev, v->reserved + k * v->fat_sz + t->s, 1, t->b);
+    t->dirty = false;
+    return r;
+}
+
+static int fatsec_at(struct fat_vol *v, struct fatsec *t, uint32_t c)
+{
+    uint32_t s = c * 4 / BLOCK_SIZE;
+    if (t->s == s)
+        return 0;
+    int r = fatsec_flush(v, t);
+    t->s = 0xFFFFFFFF;
+    if (!r)
+        r = blk_read(v->dev, v->reserved + s, 1, t->b);
+    if (!r)
+        t->s = s;
+    return r;
+}
+
+/* A sector of the FAT is read and written once, however many of the
+ * chain's clusters are in it (2.3). */
 static int chain_free(struct fat_vol *v, uint32_t c)
 {
-    while (clus_ok(v, c)) {
-        uint32_t next;
-        int r = fat_get(v, c, &next);
-        if (r || (r = fat_set(v, c, 0)))
-            return r;
+    struct fatsec *t = kmalloc(sizeof *t);
+    if (!t)
+        return E_NOMEM;
+    t->s = 0xFFFFFFFF;
+    t->dirty = false;
+    int r = 0;
+    while (clus_ok(v, c) && !(r = fatsec_at(v, t, c))) {
+        uint8_t *e = t->b + c * 4 % BLOCK_SIZE;
+        uint32_t next = rd32(e) & 0x0FFFFFFF;
+        if (!next)
+            break;                      /* free already: a chain that runs into itself */
+        wr32(e, rd32(e) & 0xF0000000);
+        t->dirty = true;
         if (v->free_count != 0xFFFFFFFF)
             v->free_count++;
         if (c < v->next_free)
@@ -181,7 +217,9 @@ static int chain_free(struct fat_vol *v, uint32_t c)
         v->fsinfo_dirty = true;
         c = next;
     }
-    return 0;
+    int w = fatsec_flush(v, t);
+    kfree(t);
+    return r ? r : w;
 }
 
 static int fsinfo_flush(struct fat_vol *v)
@@ -1031,8 +1069,11 @@ static int file_io(struct fat_file *f, uint8_t *buf, uint32_t n, bool wr)
         uint32_t sec = clus_sec(v, c) + off / BLOCK_SIZE, soff = off % BLOCK_SIZE;
         uint32_t left = n - done;
         if (soff == 0 && left >= BLOCK_SIZE) {
-            /* Whole sectors, up to the end of this cluster. */
-            uint32_t ns = MIN(left / BLOCK_SIZE, (cb - off) / BLOCK_SIZE);
+            /* Whole sectors, up to the end of this cluster, and on through
+             * those that lie right behind it (2.3): one request. */
+            uint32_t want = MIN(left / BLOCK_SIZE, 2048u), ns = MIN(want, (cb - off) / BLOCK_SIZE), c2;
+            while (ns < want && !file_clus(f, f->pos + ns * BLOCK_SIZE, wr, &c2) && clus_sec(v, c2) == sec + ns)
+                ns = MIN(want, ns + v->spc);
             r = wr ? blk_write(v->dev, sec, ns, buf + done) : blk_read(v->dev, sec, ns, buf + done);
             if (r)
                 break;
@@ -1068,6 +1109,24 @@ int fat_read(struct fat_file *f, void *buf, uint32_t n)
     return r;
 }
 
+static int chain_grow(struct fat_vol *v, uint32_t last, uint32_t want, uint32_t *first);
+
+/* The clusters that n more bytes at f->pos will need, taken together
+ * (2.3) rather than each as the writing gets to it. If that can't be done,
+ * the writing does it as far as it goes. */
+static void make_room(struct fat_file *f, uint32_t n)
+{
+    struct fat_vol *v = f->v;
+    uint32_t cb = cbytes(v), have = f->size / cb + (f->size % cb != 0), last = 0, next, head;
+    uint32_t need = (uint32_t)(((uint64_t)f->pos + n + cb - 1) / cb);
+    if (need < have + 2 || (!have && f->first))
+        return;
+    if (have && (file_clus(f, f->size - 1, false, &last) || fat_get(v, last, &next) || next < EOC))
+        return;
+    if (!chain_grow(v, last, need - have, &head) && !have)
+        f->first = f->cur_clus = head, f->cur_n = 0;
+}
+
 int fat_write(struct fat_file *f, const void *buf, uint32_t n)
 {
     struct fat_vol *v = f->v;
@@ -1088,6 +1147,7 @@ int fat_write(struct fat_file *f, const void *buf, uint32_t n)
         r = n ? file_io(f, (uint8_t *)buf, n, true) : E_RANGE;
         goto out;
     }
+    make_room(f, n);
     r = file_io(f, (uint8_t *)buf, n, true);
     if (r > 0 || n == 0) {
         if (f->pos > f->size)
@@ -1128,32 +1188,6 @@ void fat_close(struct fat_file *f)
         kfree(f->run);
     }
     kfree(f);
-}
-
-/* One sector of the FAT, being changed: written to every copy at once. */
-struct fatsec { uint32_t s; bool dirty; uint8_t b[BLOCK_SIZE]; };
-
-static int fatsec_flush(struct fat_vol *v, struct fatsec *t)
-{
-    int r = 0;
-    for (uint32_t k = 0; t->dirty && k < v->nfats && !r; k++)
-        r = blk_write(v->dev, v->reserved + k * v->fat_sz + t->s, 1, t->b);
-    t->dirty = false;
-    return r;
-}
-
-static int fatsec_at(struct fat_vol *v, struct fatsec *t, uint32_t c)
-{
-    uint32_t s = c * 4 / BLOCK_SIZE;
-    if (t->s == s)
-        return 0;
-    int r = fatsec_flush(v, t);
-    t->s = 0xFFFFFFFF;
-    if (!r)
-        r = blk_read(v->dev, v->reserved + s, 1, t->b);
-    if (!r)
-        t->s = s;
-    return r;
 }
 
 /* `want` more clusters after `last` (0: a new chain, from *first). A

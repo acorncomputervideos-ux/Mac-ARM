@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Ninefold's brand artwork, as C data for the kernel.
 
-    bootart.py ART_DIR OUT_DIR       writes OUT_DIR/boot_art.h and OUT_DIR/brand_icons.h
+    bootart.py ART_DIR OUT_DIR       writes OUT_DIR/boot_art.h, brand_icons.h and brand48.h
 
 ART_DIR is art/brand (see its README): PNGs supplied by the project's
 owner. Needs Pillow (pip install pillow); only to remake the headers, not
@@ -108,13 +108,14 @@ ICONS = [
     ("brand_icon16", "Ninefold_Icon_transparent_16px.png", 16, None),         # alpha kept
     ("brand_icon32", "Ninefold_Icon_transparent_32px.png", 32, (0xFF, 0xFF, 0xFF)),
 ]
+LARGE = [("brand_icon48", "Ninefold_Icon_transparent_1024px.png", 48, None)]      # the switcher's (2.3)
 
 
-def icons(art_dir, out_path):
+def icons(art_dir, out_path, which=ICONS):
     parts = ["/* The Ninefold icon, made by tools/bootart.py from art/brand (supplied by the\n"
              " * project's owner; see art/brand/README.md). Do not edit. */\n",
              "#pragma once\n#include <stdint.h>\n\n"]
-    for name, fname, size, bg in ICONS:
+    for name, fname, size, bg in which:
         im = Image.open("%s/%s" % (art_dir, fname)).convert("RGBA")
         if im.size != (size, size):
             im = im.resize((size, size), Image.LANCZOS)
@@ -143,6 +144,7 @@ def main(argv):
         sys.exit(__doc__)
     art_dir, out_dir = argv[1], argv[2]
     icons(art_dir, out_dir + "/brand_icons.h")
+    icons(art_dir, out_dir + "/brand48.h", LARGE)
     out_path = out_dir + "/boot_art.h"
     parts = ["/* The start-up screen's artwork, made by tools/bootart.py from art/brand\n"
              " * (supplied by the project's owner; see art/brand/README.md). Do not edit. */\n",

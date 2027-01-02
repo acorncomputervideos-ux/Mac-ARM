@@ -54,8 +54,10 @@ static void forget(int i)
     generation++;
 }
 
+static void forget_list(void);
 void dt_reset(void)
 {
+    forget_list();
     while (napps)
         forget(napps - 1);
     while (qhead) {
@@ -238,63 +240,93 @@ static int collect(void *ctx, const struct vfs_dirent *d)
     return 0;
 }
 
-static void scan(struct folder *f)
+/* A folder is read at once, and then what is in it looked at one by one
+ * (2.3): there may be a hundred programs, and the Finder has other things
+ * to do in between. */
+static struct folder *at;               /* the one being looked at; NULL: none */
+static struct listing list;
+
+static void forget_list(void)
 {
-    struct listing l = { NULL, 0 };
-    vfs_list(f->path, collect, &l);       /* an unreadable folder is skipped */
-    if (l.n >= DT_MAX_ENTRIES)
-        skipped++;
-    folders_done[f->vol]++;
-    char *path = kmalloc(DT_PATH);
-    while (l.items) {
-        struct item *it = l.items;
-        l.items = it->next;
-        int n = path ? ksnprintf(path, DT_PATH, "%s/%s", f->path, it->d.name) : DT_PATH;
-        if (n >= DT_PATH) {
-            skipped++;
-        } else if (!it->d.dir) {
-            dt_add_appl(path, &it->d);
-        } else if (f->depth >= DT_MAX_DEPTH || folders_done[f->vol] + waiting[f->vol] >= DT_MAX_FOLDERS) {
-            skipped++;
-        } else {
-            enqueue(f->vol, f->depth + 1, path);
-        }
+    while (list.items) {
+        struct item *it = list.items;
+        list.items = it->next;
         kfree(it);
     }
+    kfree(at);
+    at = NULL;
+}
+
+static void look(const struct vfs_dirent *d)
+{
+    char *path = kmalloc(DT_PATH);
+    int n = path ? ksnprintf(path, DT_PATH, "%s/%s", at->path, d->name) : DT_PATH;
+    if (n >= DT_PATH)
+        skipped++;
+    else if (!d->dir)
+        dt_add_appl(path, d);
+    else if (at->depth >= DT_MAX_DEPTH || folders_done[at->vol] + waiting[at->vol] >= DT_MAX_FOLDERS)
+        skipped++;
+    else
+        enqueue(at->vol, at->depth + 1, path);
     kfree(path);
 }
 
-int dt_step(int folders)
+static void finished(int vol)
+{
+    volumes_done++;
+    int n = 0;
+    for (int i = 0; i < napps; i++)
+        n += apps[i].vol == vol;
+    kprintf("desktop: /%s: %d folder%s, %d application%s\n", vfs_volume(vol) ? vfs_volume(vol)->name : "?",
+            folders_done[vol], folders_done[vol] == 1 ? "" : "s", n, n == 1 ? "" : "s");
+}
+
+bool dt_some(void)
 {
     while (queued_vols < vfs_volume_count()) {
         char root[40];
         ksnprintf(root, sizeof root, "/%s", vfs_volume(queued_vols)->name);
         enqueue(queued_vols++, 0, root);
     }
-    int done = 0;
-    while (qhead && done < folders) {
-        struct folder *f = qhead;
-        qhead = f->next;
+    if (!at) {
+        if (!(at = qhead))
+            return false;
+        qhead = at->next;
         if (!qhead)
             qtail = NULL;
         pending--;
-        waiting[f->vol]--;
-        scan(f);
-        done++;
-        if (!waiting[f->vol]) {                        /* that volume is finished */
-            volumes_done++;
-            int n = 0;
-            for (int i = 0; i < napps; i++)
-                n += apps[i].vol == f->vol;
-            kprintf("desktop: /%s: %d folder%s, %d application%s\n", vfs_volume(f->vol)->name,
-                    folders_done[f->vol], folders_done[f->vol] == 1 ? "" : "s", n, n == 1 ? "" : "s");
-        }
-        kfree(f);
+        waiting[at->vol]--;
+        list = (struct listing){ NULL, 0 };
+        vfs_list(at->path, collect, &list);     /* an unreadable folder is skipped */
+        if (list.n >= DT_MAX_ENTRIES)
+            skipped++;
+        folders_done[at->vol]++;
+    } else if (list.items) {
+        struct item *it = list.items;
+        list.items = it->next;
+        look(&it->d);
+        kfree(it);
     }
+    if (!list.items) {
+        int vol = at->vol;
+        kfree(at);
+        at = NULL;
+        if (!waiting[vol])                      /* that volume is finished */
+            finished(vol);
+    }
+    return true;
+}
+
+int dt_step(int folders)
+{
+    int done = 0;
+    while (done < folders && dt_some())
+        done += !at;
     return done;
 }
 
-bool dt_scanning(void) { return qhead || queued_vols < vfs_volume_count(); }
+bool dt_scanning(void) { return at || qhead || queued_vols < vfs_volume_count(); }
 uint32_t dt_generation(void) { return generation; }
 
 void dt_stats(struct dt_stats *s)

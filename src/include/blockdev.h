@@ -33,8 +33,8 @@ struct blockdev *blockdev_root(struct blockdev *d);
 struct blockdev *blockdev_get(int i);
 int  blockdev_count(void);
 
-/* Cached access. Single blocks go through a 256-entry LRU cache
- * (write-through); larger requests go straight to the device. */
+/* Cached access. Single blocks go through a 2 MB cache
+ * (write-through, eight blocks read at a time); larger requests go straight to the device. */
 int blk_read(struct blockdev *d, uint64_t lba, uint32_t count, void *buf);
 int blk_write(struct blockdev *d, uint64_t lba, uint32_t count, const void *buf);
 
@@ -42,6 +42,8 @@ int blk_write(struct blockdev *d, uint64_t lba, uint32_t count, const void *buf)
 struct blockdev *blockdev_partition(struct blockdev *disk, const char *name,
                                     uint64_t first, uint64_t count);
 
+/* Since the start: requests to the disks, and the blocks they moved. */
+void blk_work(uint64_t *requests, uint64_t *blocks);
 void bcache_stats(uint64_t *hits, uint64_t *misses);
 /* Drop a whole disk's cached blocks (before freeing the device). */
 void bcache_forget(struct blockdev *disk);

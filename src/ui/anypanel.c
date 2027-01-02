@@ -77,6 +77,7 @@ static void tell(void)
         { "Shut Down", ANY_DO_SHUTDOWN, "off power turn switch" }, { "Empty Bin", ANY_DO_BIN, "trash rubbish delete throw" },
         { "New Folder", ANY_DO_FOLDER, "make create" }, { "About This Computer", ANY_DO_ABOUT, "version memory ram ninefold" },
         { "Ninefold Help", ANY_DO_HELP, "how manual guide" }, { "Restart in Rescue", ANY_DO_RESCUE, "repair mend fix broken recover go back version trouble" },
+        { "Crash Reports", ANY_DO_REPORTS, "what went wrong error bug quit unexpectedly program crashed" },
     };
     for (int i = 0; i < (int)ARRAY_SIZE(set); i++)
         any_known(ANY_SETTING, set[i].name, set[i].words, set[i].panel);

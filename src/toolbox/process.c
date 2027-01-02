@@ -21,6 +21,7 @@
  *     has an event waiting or whose time has come, and only then sleeps
  *     the thread until input arrives or the next application is due.
  */
+#include "toolbox/tabkeys.h"
 #include "toolbox/process.h"
 #include "toolbox/indigomenu.h"
 #include "toolbox/scrap.h"
@@ -57,6 +58,8 @@
 #include "kprintf.h"
 #include "timer.h"
 #include "sched.h"
+#include "mutex.h"
+#include "report.h"
 #include "events.h"
 #include "percpu.h"
 #include "cache.h"
@@ -140,11 +143,17 @@ struct process {
     struct nf_ae ae;                    /* a native application's Apple events */
     char why[120];                      /* how it crashed */
     uint64_t run_ticks;                 /* the desktop thread's, while it was running */
+    uint32_t used_at;                   /* when it last came to the front, counted */
     bool bar_hidden;                    /* a native application hid the menu bar (HideMenuBar) */
     bool hung;                          /* it has not asked for an event for HUNG_US: the others run in between */
     int opener;                         /* the program in front when it was started */
     uint32_t serial, opener_serial;     /* (a place in the table is used again) */
     volatile bool kill;                 /* Force Quit: gone at the Finder's next turn */
+    uint64_t started_us;
+    uint64_t at[3];                     /* where it was when it crashed, or was last stopped: PC, x30, x29 (2.3) */
+    uint32_t esr;
+    uint64_t far;
+    bool stuck;                         /* it was not answering when it was told to go */
 };
 
 static struct process procs[MAX_PROCESSES];
@@ -155,6 +164,7 @@ static void (*hw_wait)(uint64_t timeout_us);
 static uint64_t resumed_us;
 static char notice[200];
 static bool has_notice;
+static struct proc_ended bad_end;       /* the one the notice is about */
 static unsigned ends;                   /* applications ended so far */
 
 static struct { WindowPtr w; uint8_t p; } owned[MAX_OWNED];
@@ -277,6 +287,8 @@ static void set_front(int p)
     procs[front].mbar = GetMenuBar();
     SetZone(z);
     front = p;
+    static uint32_t times;
+    procs[p].used_at = ++times;
     mm_hide_bar(procs[p].m68k ? procs[p].m68k->mbar_hidden : procs[p].bar_hidden);
     if (procs[p].mbar) {
         SetMenuBar(procs[p].mbar);
@@ -715,10 +727,44 @@ const uint8_t *proc_nm_icon(void)
  * under it would leave bits of it behind. One that plays music goes on. */
 static int outliner = -1;
 
+/* What went wrong with it goes on the card (2.3; src/kernel/report.c). */
+static uint64_t peek(uintptr_t a) { return *(const uint64_t *)a; }
+static void report(struct process *pr)
+{
+    struct report *r = kzalloc(sizeof *r);
+    bad_end.path[0] = bad_end.report[0] = 0;
+    if (!r)
+        return;
+    ksnprintf(r->name, sizeof r->name, "%s", pr->name);
+    ksnprintf(r->path, sizeof r->path, "%s", pr->path);
+    ksnprintf(r->why, sizeof r->why, "%s", pr->why);
+    r->stuck = !pr->crashed;
+    r->ran_s = (uint32_t)((timer_us() - pr->started_us) / 1000000);
+    r->kind = !pr->m68k ? 'n' : pr->m68k->ppc ? 'p' : '6';
+    r->pc = pr->m68k ? pr->m68k->cpu.insn_pc : pr->at[0];
+    if (!pr->m68k && pr->at[0]) {
+        uintptr_t b = (uintptr_t)pr->img.base;
+        r->size = (uint32_t)pr->img.size;
+        r->code = pr->esr;
+        r->far = pr->far;
+        if ((r->inside = r->pc >= b && r->pc < b + r->size))
+            r->pc -= b;
+        report_walk(r, pr->at[2], pr->at[1], (uintptr_t)pr->stack, (uintptr_t)pr->stack + APP_STACK, b, peek);
+    }
+    if (report_save(r, bad_end.report, sizeof bad_end.report))
+        bad_end.report[0] = 0;
+    ksnprintf(bad_end.path, sizeof bad_end.path, "%s", pr->path);
+    ksnprintf(bad_end.name, sizeof bad_end.name, "%s", pr->name);
+    bad_end.ran_s = r->ran_s;
+    kfree(r);
+}
+
 static void wheel_ended(int p);
 static void reap(int p)
 {
     struct process *pr = &procs[p];
+    if (pr->crashed || pr->stuck)
+        report(pr);
     wheel_ended(p);
     if (outliner == p) {                        /* it went while dragging */
         wm_outlining = 0;
@@ -921,8 +967,13 @@ static bool turn_over(void)
            timer_us() - resumed_us > (procs[cur].hung ? HUNG_SLICE_US : HUNG_US);
 }
 
-static void end_turn(void)
+static void end_turn(const struct trap_frame *tf)
 {
+    if (tf) {
+        procs[cur].at[0] = tf->elr;
+        procs[cur].at[1] = tf->x[30];
+        procs[cur].at[2] = tf->x[29];
+    }
     if (!procs[cur].hung)
         kprintf("process: \"%s\" is not responding; the others go on\n", procs[cur].name);
     procs[cur].hung = true;
@@ -944,14 +995,18 @@ void proc_tick(const struct trap_frame *tf)
          * everything. The key is still to be read, and opens the
          * window that shows what is left. */
         kprintf("process: \"%s\" was stuck in the system; ended\n", pr->name);
-        pr->done = pr->kill = true;
+        pr->done = pr->kill = pr->stuck = true;
+        pr->at[0] = tf->elr;
+        pr->at[1] = tf->x[30];
+        pr->at[2] = tf->x[29];
         borrowed = 0;
+        mutex_drop_all();
         switch_to(0);                           /* never resumed */
     }
     uintptr_t b = (uintptr_t)pr->img.base;
     if (pr->m68k || tf->elr < b || tf->elr >= b + pr->img.size || !turn_over())
         return;
-    end_turn();
+    end_turn(tf);
     irq_off();                                  /* as an interrupt handler's end has it */
 }
 
@@ -960,7 +1015,7 @@ static bool m68k_breathe(void)
 {
     if (!turn_over())
         return false;
-    end_turn();
+    end_turn(NULL);
     return true;
 }
 
@@ -972,6 +1027,7 @@ bool proc_force_quit(int p)
         return false;
     kprintf("process: \"%s\": Force Quit\n", procs[p].name);
     procs[p].kill = true;
+    procs[p].stuck = procs[p].hung;
     return true;
 }
 
@@ -1329,6 +1385,12 @@ static bool nudged(bool take)
 {
     int p = asker();
     bool r = wheel[p].nudge;
+    static bool told;                           /* once for each key: the Finder must sleep sometimes */
+    bool tab = tab_fresh();
+    if (p == 0 && tab && !told)
+        r = true;
+    if (p == 0 && take)
+        told = tab;
     if (take)
         wheel[p].nudge = false;
     return r;
@@ -1471,6 +1533,8 @@ void ShowMenuBar(void)
 
 bool IsMenuBarVisible(void) { return !mm_bar_hidden(); }
 int proc_front(void) { return front; }
+uint32_t proc_used(int p) { return p == front ? 0xffffffffu : p >= 0 && p < MAX_PROCESSES ? procs[p].used_at : 0; }
+bool proc_full_screen(int p) { return p > 0 && p < MAX_PROCESSES && procs[p].used && (procs[p].m68k ? procs[p].m68k->mbar_hidden : procs[p].bar_hidden); }
 const char *proc_name(int p) { return p >= 0 && p < MAX_PROCESSES && procs[p].used ? procs[p].name : NULL; }
 const char *proc_path(int p) { return p > 0 && p < MAX_PROCESSES && procs[p].used ? procs[p].path : NULL; }
 
@@ -1492,6 +1556,8 @@ bool proc_take_notice(char *buf, int cap)
     has_notice = false;
     return true;
 }
+
+const struct proc_ended *proc_bad_end(void) { return &bad_end; }
 
 void proc_bring_front(int p)
 {
@@ -1710,6 +1776,7 @@ static void start_context(struct process *pr, int p)
     pr->ctx.sp = ((uintptr_t)pr->stack + APP_STACK) & ~(uintptr_t)15;
     pr->ctx.lr = (uintptr_t)proc_trampoline;
     pr->ctx.x19 = (uint64_t)p;
+    pr->started_us = timer_us();
 }
 
 static int launch_68k(int p, const char *path, const char *doc, char *why, int why_cap)
@@ -1949,7 +2016,13 @@ void proc_fault(uint64_t esr, uint64_t elr, uint64_t far, const struct trap_fram
     kprintf("process: \"%s\" crashed: %s (ESR %08lx, PC %016lx = image + %lx, FAR %016lx)\n", pr->name,
             pr->why, (unsigned long)esr, (unsigned long)elr,
             (unsigned long)(elr >= b && elr < b + pr->img.size ? elr - b : 0), (unsigned long)far);
+    pr->esr = (uint32_t)esr;
+    pr->far = far;
+    pr->at[0] = elr;
+    mutex_drop_all();                           /* it may have been in the middle of reading a file */
     if (tf) {                                   /* where it came from: the return address */
+        pr->at[1] = tf->x[30];
+        pr->at[2] = tf->x[29];
         uint64_t lr = tf->x[30];
         kprintf("process: \"%s\": x30 %016lx = image + %lx, x29 %016lx\n", pr->name, (unsigned long)lr,
                 (unsigned long)(lr >= b && lr < b + pr->img.size ? lr - b : 0), (unsigned long)tf->x[29]);

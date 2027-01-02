@@ -156,7 +156,7 @@ bool files_about(const char *path, struct icon32 *icon, char *kind, size_t cap);
 void files_show(rect_t r, const char *path);
 
 /* anypanel.c: Find Anything (2.0). key and click: 1 draw again, 2 open the one chosen, 3 show where it is, 4 close */
-enum { ANY_DO_SLEEP = 1, ANY_DO_RESTART, ANY_DO_SHUTDOWN, ANY_DO_BIN, ANY_DO_FOLDER, ANY_DO_ABOUT, ANY_DO_HELP, ANY_DO_RESCUE };
+enum { ANY_DO_SLEEP = 1, ANY_DO_RESTART, ANY_DO_SHUTDOWN, ANY_DO_BIN, ANY_DO_FOLDER, ANY_DO_ABOUT, ANY_DO_HELP, ANY_DO_RESCUE, ANY_DO_REPORTS };
 struct any_hit;
 void anypanel_opening(void);
 bool anypanel_changed(void);
@@ -298,3 +298,7 @@ bool updatepanel_changed(void);
 void updatepanel_draw(rect_t r);
 enum update_act updatepanel_click(rect_t r, int x, int y);
 enum update_act updatepanel_key(int ch);
+
+/* switcher.c: what is open, in a row, while Command and Tab say so (2.3) */
+void switcher_idle(void);
+bool switcher_on(void);

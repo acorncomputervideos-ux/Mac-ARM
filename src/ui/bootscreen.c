@@ -33,7 +33,7 @@
 #define ICON 32
 #define ICON_GAP 10
 
-#define MIN_SHOWN_US  1200000       /* long enough to be seen on a fast start */
+#define MIN_SHOWN_US  500000       /* long enough to be seen on a fast start */
 #define STORAGE_WAIT_US 8000000     /* then the desktop starts anyway */
 
 static int bar_x, bar_y, text_y, pct = -1;
@@ -384,13 +384,13 @@ static void hello(void)
     gfx_fill(R(0, 0, w, h), HELLO_GREY);
     hello_draw(x0, y0, s, false);
     gfx_present();
-    hello_wait(700000);
+    hello_wait(450000);
     hello_draw(x0, y0, s, true);            /* a wink of both eyes */
     gfx_present();
     hello_wait(140000);
     hello_draw(x0, y0, s, false);
     gfx_present();
-    hello_wait(600000);
+    hello_wait(300000);
 }
 
 void bootscreen_begin(void)
@@ -616,7 +616,7 @@ static void goodbye_logo(const char *what)
 void bootscreen_restarting(void)
 {
     goodbye_logo("Restarting...");
-    hello_wait(700000);
+    hello_wait(450000);
 }
 
 /* An update is being put in place: a bar under the logo. */

@@ -45,6 +45,8 @@
 #include "timer.h"
 #include "events.h"
 #include "hidreport.h"
+#include "toolbox/tabkeys.h"
+#include "report.h"
 #include "toolbox/desktopdb.h"
 #include "package.h"
 #include "toolbox/toolbox.h"
@@ -135,7 +137,7 @@ enum { I_EMPTY_BIN = 1, I_EJECT = 2, I_PET = 4, I_FISH = 5, I_TALK = 6, I_EYES =
        I_LOCK = 11, I_LOGOUT = 12, I_SLEEP = 13, I_RESTART = 14, I_SHUTDOWN = 15,
        I_CPU = 17, I_MEMTEST = 18, I_PDEMO = 19, I_QDDEMO = 20 };       /* only with Option held (special_extras) */
 /* dialogs and alerts (tools/mkrom.py: FINDER_ID, in the system's range of IDs) */
-enum { ALRT_RESTART = FINDER_ID, ALRT_SHUTDOWN = FINDER_ID + 1, ALRT_ERROR = FINDER_ID + 2, ALRT_NOTIFY = FINDER_ID + 5, ALRT_SHORT = FINDER_ID + 6,
+enum { ALRT_RESTART = FINDER_ID, ALRT_SHUTDOWN = FINDER_ID + 1, ALRT_ERROR = FINDER_ID + 2, ALRT_NOTIFY = FINDER_ID + 5, ALRT_SHORT = FINDER_ID + 6, ALRT_CRASHED = FINDER_ID + 7,
        DLOG_NEW_FOLDER = FINDER_ID, DLOG_FIND = FINDER_ID + 1, DLOG_WEATHER = FINDER_ID + 2, DLOG_RATE = FINDER_ID + 3 };
 enum { SD_SHUT_DOWN = 1, SD_CANCEL = 2, SD_RESTART = 4, SD_SLEEP = 5 };       /* the Shut Down alert's buttons */
 enum { NF_CREATE = 1, NF_CANCEL = 2, NF_NAME = 4 };
@@ -1877,6 +1879,8 @@ static const struct welcome_desk welcome_desk = { redraw_everything, welcome_spo
 static void log_in(bool locked)
 {
     enum login_said w = login_run(locked);
+    tab_forget();                           /* what was pressed there stays there */
+    eventsrc_take_anything();
     if (w == LOGIN_RESTART)
         restart_now();
     if (w == LOGIN_SHUTDOWN) {
@@ -4664,6 +4668,8 @@ static void any_act(int what)
             open_kind(WIN_HELP);
         else if (c.ref == ANY_DO_RESCUE)
             rescue_next_time(), do_command(does[ANY_DO_RESTART]);
+        else if (c.ref == ANY_DO_REPORTS)
+            vfs_mkdir(REPORTS), proc_request_open(REPORTS);
         else
             do_command(does[c.ref]);
         return;
@@ -5004,9 +5010,40 @@ static void home_button(void)
         proc_request_open(GAMES_ROOM);
 }
 
+/* A program crashed: open it again, or read what is known about it (2.3).
+ * One that does so twice as soon as it opens is not offered again. */
+static void quit_badly(const char *what)
+{
+    static char last[256];
+    static bool soon;
+    struct proc_ended e = *proc_bad_end();
+    bool again = soon && e.ran_s < 20 && !strcmp(last, e.path);
+    soon = e.ran_s < 20;
+    ksnprintf(last, sizeof last, "%s", e.path);
+    proc_notice_up(true);
+    int a = 0;
+    if (e.report[0] && !again) {
+        Str255 t;
+        c2pstr_copy(t, what);
+        ParamText(t, NULL, NULL, NULL);
+        a = StopAlert(ALRT_CRASHED, NULL);
+    } else {
+        char m[256];
+        if (again)
+            ksnprintf(m, sizeof m, "\"%s\" quit again as soon as it was opened. Corner Shop may have a newer one. What is known is in the Reports folder (find \"Crash Reports\").", e.name);
+        error_alert(again ? m : what);
+    }
+    proc_notice_up(false);
+    if (a == 1)
+        proc_request_open(e.path);
+    else if (a == 4)
+        proc_request_open(e.report);
+}
+
 static void idle(void)
 {
     toast_idle();
+    switcher_idle();
     if (gamepad_home())
         home_button();
     rescue_alive();
@@ -5088,8 +5125,9 @@ static void idle(void)
         refresh(WIN_UPDATE);
     static uint64_t last_s;
     char notice[256];
-    if (proc_take_notice(notice, sizeof notice) ||      /* an application crashed */
-        shot_take_error(notice, sizeof notice)) {
+    if (proc_take_notice(notice, sizeof notice))        /* an application crashed */
+        quit_badly(notice);
+    if (shot_take_error(notice, sizeof notice)) {
         proc_notice_up(true);
         error_alert(notice);
         proc_notice_up(false);
@@ -5130,7 +5168,7 @@ static void idle(void)
     demo_progress();
     if (dt_scanning()) {
         uint64_t t0 = timer_us();
-        while (dt_step(1) && timer_us() - t0 < 10000) { }
+        while (dt_some() && timer_us() - t0 < 10000) { }
         if (!dt_scanning())
             refresh(WIN_VOLUME);
     }
@@ -5373,11 +5411,20 @@ void desktop_init(uint64_t boot_el)
     kprintf("desktop: drawn in %lu us, presented in %lu us\n", t1 - t0, timer_us() - t1);
 }
 
+/* How long starting took, for log.txt: on the user's own card that is the only way to know (2.3). */
+static void started(const char *what)
+{
+    uint64_t asked, blocks;
+    blk_work(&asked, &blocks);
+    kprintf("start: %s at %u ms; the disks were asked %u times, for %u KB\n", what, (unsigned)(timer_us() / 1000), (unsigned)asked, (unsigned)(blocks / 2));
+}
+
 void desktop_thread(void *arg)
 {
     start_fonts();
     bootscreen_fonts_ready();               /* with the System font, or the built-in one */
     bootscreen_wait_for_storage();          /* the desktop draws over the start-up screen */
+    started("card ready");
     if (vfs_volume_count()) {
         welcome_before();
         gfx_hold(true);                     /* nothing is seen of the desktop before its owner is */
@@ -5411,6 +5458,8 @@ void desktop_thread(void *arg)
             sleep = MIN(sleep, 6u);
         if (pet_on() || eyes_on() || appearance_living() || christmas_on())
             sleep = MIN(sleep, 3u);
+        if (switcher_on())
+            sleep = MIN(sleep, 2u);
         if (dt_scanning())
             sleep = 1;
         EventRecord e;
@@ -5420,7 +5469,13 @@ void desktop_thread(void *arg)
             begin_due = false;
             begin();
             gfx_hold(false);
+            started("desktop shown");
             nfsys_start_programs();
+        }
+        static bool all;
+        if (!all && !begin_due && !dt_scanning()) {
+            all = true;
+            started("folders read");
         }
         open_requests();
         idle();
@@ -5439,7 +5494,8 @@ void desktop_system_error(const char *line1, const char *line2)
     gfx_text(r.x + 70, r.y + 20, "Sorry, a system error occurred.", C_BLACK);
     gfx_text(r.x + 70, r.y + 42, line1, C_BLACK);
     gfx_text(r.x + 70, r.y + 58, line2, C_BLACK);
-    gfx_text(r.x + 70, r.y + 96, "Details were written to the serial console.", C_SHADOW);
+    gfx_text(r.x + 70, r.y + 82, "Ninefold " NINEFOLD_VERSION ". What was saved is safe. Switch off and on again;", C_SHADOW);
+    gfx_text(r.x + 70, r.y + 98, "a photograph of this box helps to find out why it happened.", C_SHADOW);
     gfx_hold(false);
     gfx_present();
 }

@@ -194,8 +194,8 @@ static rect_t cursor_rect(void) { return busy.on ? R(cur_x - busy.hx, cur_y - bu
  * never in the back buffer. In drawing order: what is flying about (1.8:
  * src/ui/zoom.c keeps its pixels), the desktop pet (0.80), what it says (1.8.3), an
  * open menu (0.994; its pixels are kept by src/ui/menulayer.c), then help
- * balloons (0.72), and a trophy (2.0: src/ui/toast.c). */
-enum { OV_FLY, OV_PET, OV_SAY, OV_MENU, OV_BALLOON, OV_TOAST, NOV };
+ * balloons (0.72), a trophy (2.0: src/ui/toast.c), and the switcher (2.3: src/ui/switcher.c). */
+enum { OV_FLY, OV_PET, OV_SAY, OV_MENU, OV_BALLOON, OV_TOAST, OV_SWITCH, NOV };
 #define OV_MAXW 420
 #define OV_MAXH 220
 #define PET_MAXW 80
@@ -208,6 +208,7 @@ static struct overlay { uint32_t *px; int maxw, maxh; rect_t r, drawn; bool chan
     { NULL, 0, 0, { 0, 0, 0, 0 }, { 0, 0, 0, 0 }, false },
     { NULL, 0, 0, { 0, 0, 0, 0 }, { 0, 0, 0, 0 }, false },
     { ov_px, OV_MAXW, OV_MAXH, { 0, 0, 0, 0 }, { 0, 0, 0, 0 }, false },
+    { NULL, 0, 0, { 0, 0, 0, 0 }, { 0, 0, 0, 0 }, false },
     { NULL, 0, 0, { 0, 0, 0, 0 }, { 0, 0, 0, 0 }, false },
 };
 
@@ -241,6 +242,7 @@ static void borrowed_set(struct overlay *o, uint32_t *px, rect_t r)
 void gfx_menu_set(uint32_t *px, rect_t r) { borrowed_set(&overlays[OV_MENU], px, r); }
 void gfx_say_set(uint32_t *px, rect_t r) { borrowed_set(&overlays[OV_SAY], px, r); }
 void gfx_toast_set(uint32_t *px, rect_t r) { borrowed_set(&overlays[OV_TOAST], px, r); }
+void gfx_switch_set(uint32_t *px, rect_t r) { borrowed_set(&overlays[OV_SWITCH], px, r); }
 void gfx_fly_set(uint32_t *px, rect_t r) { borrowed_set(&overlays[OV_FLY], px, r); }
 
 /* ---- soft shadows and see-through pixels (1.3) ---- */

@@ -28,6 +28,7 @@ void dt_reset(void);
 /* Scan up to `folders` folders. Returns the number scanned: 0 when there
  * is nothing left to do. Notices newly mounted volumes by itself. */
 int dt_step(int folders);
+bool dt_some(void);             /* a little of it: one folder read, or one thing in it looked at; false: there is no more */
 bool dt_scanning(void);
 
 /* Changes each time the database learns an application, so a window can

@@ -13,3 +13,6 @@ typedef struct {
 
 void mutex_lock(mutex_t *m);
 void mutex_unlock(mutex_t *m);
+/* Every one the running thread has: a program ended in the middle of a
+ * call, and whoever wants them next would wait for ever (2.3). */
+void mutex_drop_all(void);

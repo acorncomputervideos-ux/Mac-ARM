@@ -61,6 +61,8 @@ bool proc_running(const char *path);     /* the application at `path`? */
 const char *proc_path(int p);            /* its application file; NULL: the Finder, or none */
 bool proc_opened_by(int p, const char *name);     /* by the program of that name, which still runs (2.0) */
 void proc_bring_front(int p);
+uint32_t proc_used(int p);                /* the higher, the later it was last in front (2.3) */
+bool proc_full_screen(int p);            /* it has put the menu bar away */
 void proc_hide(int p);                   /* as with the Application menu */
 bool proc_hidden(int p);
 /* About This Computer: the memory process p (1..) was given (its heap,
@@ -73,6 +75,10 @@ const struct icon32 *proc_icon(int p);      /* its icon (32x32); NULL: the Finde
  * alert ("The application "Sketch" has unexpectedly quit..."); false if
  * none. The desktop asks between events. */
 bool proc_take_notice(char *buf, int cap);
+/* The one it is about (2.3): its file, how long it ran, and the page
+ * about it on the card ("": none could be written). */
+struct proc_ended { char name[64], path[256], report[256]; uint32_t ran_s; };
+const struct proc_ended *proc_bad_end(void);
 /* Notification Manager requests (IM Processes ch. 5) that applications
  * posted: the next alert text not yet shown, with its request's id; then
  * proc_nm_alert_done(id) once the user has dismissed it. proc_nm_icon:

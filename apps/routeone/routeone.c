@@ -164,7 +164,7 @@ static void tape_tick(struct tape_ *p, int vol, int steps)
 static void speak(int v)
 {
     if (v < 0 || prefs.no_sound || prefs.no_talk) tape_stop(&mic);
-    else tape_play(&mic, 200 + v, v_len[v], 235);
+    else tape_play(&mic, 200 + v, v_len[v], 256);
 }
 static void sing(int t)
 {
@@ -174,13 +174,20 @@ static void sing(int t)
 static int sing_loud(void) { return (40 + noise_ * 2 / 5) * (mic.c ? 2 : 4) / 4 / (GM.kind == G_DEMO ? 2 : 1); }
 
 /* ---- thirty thousand people, round and round ---- */
-static SndChannelPtr stands;
+static SndChannelPtr stands, was_[4];
+static int under_[4];
 static void crowd_tick(void)
 {
     static int now = -1;
     static Handle h;
     bool on = here() && !prefs.no_sound && GM.screen == S_PLAY && !GM.paused;
-    int to = !on ? 0 : (22 + noise_ / 2) * (mic.c ? 3 : 4) / 4 / (GM.kind == G_DEMO ? 2 : 1);
+    static int under = 256;                     /* everything else makes room while he talks, the roar too */
+    int room = mic.c && on ? 154 : 256;
+    under += under < room ? MIN(4, room - under) : -MIN(12, under - room);
+    for (int i = 0; i < 4; i++)
+        if (app_chan[i] && (under_[i] != under || app_chan[i] != was_[i]))
+            chan_loud(app_chan[i], under_[i] = under), was_[i] = app_chan[i];
+    int to = !on ? 0 : (22 + noise_ / 2) * (mic.c ? 7 : 16) / 16 / (GM.kind == G_DEMO ? 2 : 1);
     if (to && !stands) {
         if (!h && (h = GetResource(FOUR_CC('N', 'f', 'T', 'm'), 160)) != 0)
             HLock(h);
@@ -195,7 +202,7 @@ static void crowd_tick(void)
     }
     if (!stands || now == to)
         return;
-    now += now < to ? MIN(5, to - now) : -MIN(3, now - to);
+    now += now < to ? MIN(5, to - now) : -MIN(mic.c ? 8 : 3, now - to);
     chan_loud(stands, now);
 }
 
@@ -291,7 +298,7 @@ static void tick(void)
     app_mute = prefs.no_sound;
     band_tick(), crowd_tick();
     bool on = here() && !GM.paused;             /* (a pause is only a hush: what is being said is said) */
-    tape_tick(&mic, on && !prefs.no_sound && !prefs.no_talk ? 235 : 0, n), tape_tick(&choir, on && !prefs.no_sound ? sing_loud() : 0, n);
+    tape_tick(&mic, on && !prefs.no_sound && !prefs.no_talk ? 256 : 0, n), tape_tick(&choir, on && !prefs.no_sound ? sing_loud() : 0, n);
     if (!here()) {
         if (GM.screen == S_PLAY && GM.kind != G_DEMO && !GM.paused)
             GM.paused = 1, GM.pausepick = 0, app_dirty = true;

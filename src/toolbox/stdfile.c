@@ -77,7 +77,7 @@ static void path_of(int i, char *out, int cap)
 static bool type_ok(uint32_t type)
 {
     if (sf.rq->ntypes < 0)
-        return true;
+        return !sf.rq->documents || type != FOUR_CC('A', 'P', 'P', 'L');
     for (int i = 0; i < sf.rq->ntypes; i++)
         if (sf.rq->types[i] == type)
             return true;
@@ -631,6 +631,18 @@ static void start_dir(struct fm_proc *p)
     if ((p->sf_vref && !fm_path(p, p->sf_vref, (int32_t)p->sf_dir, NULL, path, sizeof path)) ||
         !fm_path(p, 0, 0, NULL, path, sizeof path)) {
         ksnprintf(sf.dir, sizeof sf.dir, "%s", path);
+        struct vfs_dirent d;
+        const char *slash = sf.dir + 1;
+        while (*slash && *slash != '/')
+            slash++;
+        if (!p->sf_vref && sf.rq->documents && *slash) {     /* the first time: Documents, on the same disk */
+            ksnprintf(path, sizeof path, "%s", sf.dir);
+            path[slash - sf.dir] = 0;
+            size_t n = strlen(path);
+            ksnprintf(path + n, sizeof path - n, "/Documents");
+            if (!vfs_stat(path, &d) && d.dir)
+                ksnprintf(sf.dir, sizeof sf.dir, "%s", path);
+        }
         return;
     }
     sf.dir[0] = 0;

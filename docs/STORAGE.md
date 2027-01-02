@@ -14,9 +14,10 @@ Card bring-up: host reset → 400 kHz → CMD0 → CMD8 (v2 check) → ACMD41
 CMD7 (select) → 25 MHz → ACMD6 (4-bit bus) → CMD16.
 
 Data moves by **PIO with polling**: CMD17/18 read, CMD24/25 write, auto-CMD12,
-at most 64 blocks (32 KiB) per command. Supported: SDSC (byte addressing,
-CSD v1) and SDHC/SDXC (block addressing, CSD v2). Still to come:
-high-speed 50 MHz (CMD6), ADMA2 DMA, interrupt-driven completion, and
+at most 256 blocks (128 KiB) per command. Supported: SDSC (byte addressing,
+CSD v1) and SDHC/SDXC (block addressing, CSD v2). Since 2.3 a card that says
+it can (CMD6) is run at 50 MHz; if its first blocks don't read the same as
+before, or a read fails later, it goes back to 25 MHz by itself. Still to come: ADMA2 DMA, interrupt-driven completion, and
 UHS-I 1.8 V modes.
 
 Only 32-bit register accesses are used, because BCM283x hosts don't handle
@@ -27,8 +28,9 @@ Only 32-bit register accesses are used, because BCM283x hosts don't handle
   point at their disk.
 * Each disk has a **mutex**, a sleeping lock, so other threads and cores
   keep running during slow I/O.
-* **Block cache**: 256 × 512-byte LRU, write-through. Single-block reads
-  go through it; larger reads go straight to the device.
+* **Block cache** (2.3): 2 MB in lines of eight blocks, four to a set,
+  write-through. Single-block reads go through it and bring their seven
+  neighbours along; larger reads go straight to the device.
 
 ## Partition maps
 `src/kernel/partition.c` (host-tested by `make test`):

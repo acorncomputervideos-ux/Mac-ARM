@@ -133,6 +133,26 @@ window; [NATIVE.md](NATIVE.md#how-applications-run) says how a program that
 never asks for an event is kept from holding up the rest. The program *Stuck*,
 in Test Programs, stops answering on purpose, to try it with.
 
+## Changing programs (2.3)
+
+Hold Command (the raspberry key) or Alt and press Tab: the programs that are
+open appear in a row of big icons, the last used first, over full-screen games
+too. Tab again or the arrows move along, Shift-Tab goes back, and letting go
+changes to the one that is lit. Q asks it to quit, or, when it has stopped
+answering, opens Force Quit. Escape changes nothing. A quick tap changes
+between the last two without the picture. `src/toolbox/tabkeys.c` listens to
+the keys and `src/ui/switcher.c` draws.
+
+## When a program stops by itself (2.3)
+
+An alert says why in plain words and offers **Open Again**, which is the
+default, and **Show Report**. The report is a text file in `ninefold/Reports`
+(the twenty newest are kept): what happened, when, and for whoever wrote the
+program where it was. Find Anything opens the folder as *Crash Reports*.
+A program that quits again straight after it was opened is not offered a
+third time. A program ended from Force Quit while it was stuck leaves a report
+too. `src/kernel/report.c` writes them; nothing is sent anywhere.
+
 ## Aliases
 
 File > Make Alias (Command-M) makes "<name> alias" beside each selected

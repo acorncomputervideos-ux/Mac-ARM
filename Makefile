@@ -31,7 +31,7 @@ BUILD   := build
 TARGET  := --target=aarch64-none-elf
 
 # Serial loader: how long each boot waits for tools/sendkernel.py (0 = off).
-LOADER_WAIT_MS ?= 1000
+LOADER_WAIT_MS ?= 200
 
 # Framebuffer size requested from the firmware.
 FB_WIDTH  ?= 1024

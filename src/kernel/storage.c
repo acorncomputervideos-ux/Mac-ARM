@@ -83,7 +83,7 @@ out:
 
 static uint32_t benchmark(struct blockdev *d)
 {
-    const uint32_t chunk = 64, total = 2048;     /* 32 KiB x 32 = 1 MiB */
+    const uint32_t chunk = 64, total = 512;      /* 32 KiB x 8 */
     uint8_t *buf = kmalloc(chunk * BLOCK_SIZE);
     if (!buf || d->nblocks < total)
         return 0;

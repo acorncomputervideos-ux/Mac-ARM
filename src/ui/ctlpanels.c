@@ -2254,9 +2254,8 @@ void sharepanel_draw(rect_t r)
     }
     const char *pw = settings_get("share.password", "");
     if (!on) {
-        ui_text(c.x + 20, c.y + 54, "Turn this on to get files on and off this", C_BLACK);
-        ui_text(c.x + 20, c.y + 72, "computer from any other computer or phone", C_BLACK);
-        ui_text(c.x + 20, c.y + 90, "in the house, with its web browser.", C_BLACK);
+        ui_text(c.x + 20, c.y + 54, "Turn this on to get files on and off this computer from any other", C_BLACK);
+        ui_text(c.x + 20, c.y + 72, "computer or phone in the house, with its web browser.", C_BLACK);
     } else if (!url[0]) {
         ui_text(c.x + 20, c.y + 54, "Waiting for the network:", C_BLACK);
         ui_text_clipped(c.x + 20, c.y + 72, net_status, 300, C_SHADOW);

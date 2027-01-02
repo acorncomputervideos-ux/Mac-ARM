@@ -1680,10 +1680,12 @@ void DrawGrowIcon(WindowPtr w)
     GrafPtr save;
     with_wport_clip(v, &save);
     int l = c.right - GROW, t = c.bottom - GROW;
-    uint32_t edge = ROUNDED ? theme_mix(C_PLAT_DK, C_PLAT, 60) : 0x000000;
+    bool page = NIGHT, night = qd_night;                /* at night a program's page is still white, so its corner is too */
+    qd_night = false;
+    uint32_t edge = page ? 0xd4d4e2 : ROUNDED ? theme_mix(C_PLAT_DK, C_PLAT, 60) : 0x000000;
     fill(l - 1, c.top, l, c.bottom, edge);              /* scroll bar edges */
     fill(c.left, t - 1, c.right, t, edge);
-    fill(l, t, c.right, c.bottom, C_PLAT);
+    fill(l, t, c.right, c.bottom, page ? 0xf4f4fa : C_PLAT);
     if (is_hilited(w) && (LOOK == LOOK_SEVEN || LOOK == LOOK_MONO)) {  /* one square in front of another */
         fill(l + 5, t + 5, l + 13, t + 13, 0x000000);
         fill(l + 6, t + 6, l + 12, t + 12, 0xffffff);
@@ -1702,6 +1704,7 @@ void DrawGrowIcon(WindowPtr w)
             fill(x, y, x + 1, c.bottom - 3, C_SHADOW);
         }
     }
+    qd_night = night;
     end_wport(save);
     DisposeRgn(v);
 }

@@ -14,6 +14,11 @@ static mutex_t table_lock = MUTEX_INIT("vfs-volumes");
 
 uint32_t vfs_generation(void) { return generation; }
 
+/* Counts what may have given a program other resources (its icon), so that
+ * the desktop database knows when to read them again. */
+static uint32_t programs_changed;
+uint32_t vfs_programs_generation(void) { return programs_changed; }
+
 static bool ieq_n(const char *a, const char *b, int n)
 {
     for (int i = 0; i < n; i++) {
@@ -549,6 +554,7 @@ int vfs_rename(const char *from, const char *to)
     struct fat_dirent d;
     if (sidecar_path(rel, sc, sizeof sc) && sidecar_path(rel2, sc2, sizeof sc2) && !fat_stat(v->fat, sc, &d)) {
         int s = fat_rename(v->fat, sc, sc2);
+        programs_changed++;
         if (s == E_EXIST && !fat_unlink(v->fat, sc2))
             s = fat_rename(v->fat, sc, sc2);
         if (s)
@@ -559,6 +565,7 @@ int vfs_rename(const char *from, const char *to)
 
 int vfs_unlink(const char *path)
 {
+    programs_changed++;
     struct vfs_volume *v;
     const char *rel;
     int r = vfs_resolve(path, &v, &rel);
@@ -876,6 +883,12 @@ int vfs_read_file(const char *path, void **buf, uint32_t *len, uint32_t max)
 
 int vfs_write_file(const char *path, const void *buf, uint32_t len)
 {
+    const char *name = path, *end = path;
+    for (; *end; end++)
+        if (*end == '/')
+            name = end + 1;
+    if ((name[0] == '.' && name[1] == '_') || (end - name > 4 && !strcmp(end - 4, ".bin")))
+        programs_changed++;                         /* the Mac parts of a file, or a MacBinary one */
     struct vfs_volume *v;
     const char *rel;
     int r = vfs_resolve(path, &v, &rel);
@@ -902,6 +915,8 @@ static int put_sidecar(struct vfs_volume *v, const char *rel, uint32_t type, uin
     if (!sc)
         return E_NOMEM;
     int r = E_INVAL;
+    if (type == 0x4150504c)                         /* 'APPL' */
+        programs_changed++;
     if (sidecar_path(rel, sc, (int)n)) {
         if (!type && !creator && !flags && !loc_v && !loc_h && !rlen) {
             struct fat_dirent fd;
@@ -1277,6 +1292,7 @@ int vfs_delete(const char *path)
 int vfs_copy(const char *from, const char *to_dir, const char *as, char *made, int made_cap, vfs_progress progress,
              void *ctx)
 {
+    programs_changed++;
     struct vfs_volume *sv, *dv;
     const char *srel, *drel;
     int r = vfs_resolve(from, &sv, &srel);

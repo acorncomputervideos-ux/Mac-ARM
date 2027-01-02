@@ -24,6 +24,7 @@ assembler, with no Linux underneath; and it is not SheepShaver.
 
 * **A new look**, Porcelain by day and Nocturne by night, changing over at sunset
   by itself. Every theme there was is still there ([docs/APPEARANCE.md](docs/APPEARANCE.md)).
+* **Changing programs**: hold Command (the raspberry key) or Alt and tap Tab.
 * **Find Anything**: press Command-Space and type a few letters, for a program, a
   file, a song, a setting or a letter ([docs/DESKTOP.md](docs/DESKTOP.md)).
 * **Over the Fence**: the other Ninefolds on your network are houses in a street.

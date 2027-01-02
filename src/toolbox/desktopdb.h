@@ -40,6 +40,12 @@ uint32_t dt_generation(void);
  * application first. Returns its signature, or 0 if it has no bundle. */
 uint32_t dt_add_appl(const char *path, const struct vfs_dirent *d);
 
+/* The application's own icon (or the custom one it was given), kept since
+ * it was recorded, so that a window full of programs opens at once. It is
+ * recorded first if it must be. *ic: NULL if it has none; good until the
+ * next call. False: it could not be recorded (no signature, or too many). */
+bool dt_appl_icon(const char *path, const struct vfs_dirent *d, const struct icon32 **ic);
+
 /* The application with signature `creator`: its path, preferring one on
  * the volume `prefer` (a vfs volume index; -1 for any). An application no
  * longer where it was recorded is forgotten. */

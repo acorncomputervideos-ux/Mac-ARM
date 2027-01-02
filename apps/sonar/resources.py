@@ -20,9 +20,8 @@ def resources(rf, r):
     rf.add(b"DITL", 128, r.ditl_res([
         (r.BUTTON, (100, 300, 120, 380), "OK"),
         (r.STATTEXT | r.DISABLED, (10, 74, 90, 384),
-         "Sonar 1.0, a native Ninefold application. Type a host name or "
-         "address and press Return: it pings four times and sounds a tone "
-         "for each reply. Original code, in apps/sonar."),
+         "Sonar 1.0\r\rType a computer's name or address and press Return: it "
+         "calls four times, with a tone for each reply.\r© 2026 Indigo Computers"),
         (r.ICON | r.DISABLED, (10, 20, 42, 52), 128),
     ]))
     rf.add(b"ALRT", 128, r.alrt_res(132, 400, 128))

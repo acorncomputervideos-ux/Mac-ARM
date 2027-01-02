@@ -16,6 +16,10 @@ struct appl {
     int ntypes;
     uint32_t types[DT_MAX_TYPES];
     int16_t ids[DT_MAX_TYPES];
+    struct icon32 *own;                   /* its icon; NULL: none */
+    uint64_t size, rsrc_size;             /* what it was like when it was read */
+    uint32_t day, programs;
+    uint16_t flags;
 };
 
 static struct appl apps[DT_MAX_APPS];
@@ -50,6 +54,7 @@ static char *dup_str(const char *s)
 static void forget(int i)
 {
     kfree(apps[i].path);
+    kfree(apps[i].own);
     apps[i] = apps[--napps];
     generation++;
 }
@@ -86,39 +91,81 @@ static int vol_of(const char *path)
     return -1;
 }
 
+static struct appl *known(const char *path)
+{
+    for (int i = 0; i < napps; i++)
+        if (!strcmp(apps[i].path, path))
+            return &apps[i];
+    return NULL;
+}
+
+/* Is it as it was when it was read? */
+static bool same_still(const struct appl *a, const struct appl *b)
+{
+    return a->size == b->size && a->rsrc_size == b->rsrc_size && a->day == b->day && a->flags == b->flags &&
+           a->programs == b->programs;
+}
+
 uint32_t dt_add_appl(const char *path, const struct vfs_dirent *d)
 {
     if (d->dir || d->type != APPL)
         return 0;
-    struct appl a = { 0 };
+    struct appl a = { 0 }, *was = known(path);
+    a.size = d->size;
+    a.rsrc_size = d->rsrc_size;
+    a.day = (uint32_t)d->year << 16 | (uint32_t)d->month << 8 | d->day;
+    a.flags = d->finder_flags & kHasCustomIcon;
+    a.programs = vfs_programs_generation();
+    if (was && same_still(was, &a) && (!d->creator || d->creator == was->sig))
+        return was->sig;
     int16_t saved = CurResFile(), ref = d->rsrc_size ? OpenResFilePath(path) : -1;
     uint32_t bundle_sig = 0;
     if (ref >= 0) {
         a.ntypes = icon_bundle_map(&bundle_sig, a.types, a.ids, DT_MAX_TYPES);
+        int16_t id = a.flags ? kCustomIconResource : icon_bundle_id(APPL, NULL);
+        a.own = id ? kmalloc(sizeof *a.own) : NULL;
+        if (a.own && icon_get_family(id, true, a.own)) {
+            a.own->app = true;
+        } else {
+            kfree(a.own);
+            a.own = NULL;
+        }
         CloseResFile(ref);
     }
     UseResFile(saved);
     /* The Finder knows an application by its creator; the bundle's owner
      * should be the same, and stands in when the creator is blank. */
     a.sig = d->creator ? d->creator : bundle_sig;
-    if (!a.sig)
+    if (!a.sig) {
+        kfree(a.own);
         return 0;
+    }
     a.vol = vol_of(path);
-    for (int i = 0; i < napps; i++)
-        if (!strcmp(apps[i].path, path)) {           /* known: refresh it */
-            a.path = apps[i].path;
-            bool same = apps[i].sig == a.sig && apps[i].ntypes == a.ntypes &&
-                        !memcmp(apps[i].types, a.types, sizeof a.types) && !memcmp(apps[i].ids, a.ids, sizeof a.ids);
-            apps[i] = a;
-            if (!same)
-                generation++;
-            return a.sig;
-        }
-    if (napps >= DT_MAX_APPS || !(a.path = dup_str(path)))
+    if (was) {                                      /* known: refresh it */
+        a.path = was->path;
+        bool same = was->sig == a.sig && was->ntypes == a.ntypes &&
+                    !memcmp(was->types, a.types, sizeof a.types) && !memcmp(was->ids, a.ids, sizeof a.ids);
+        kfree(was->own);
+        *was = a;
+        if (!same)
+            generation++;
         return a.sig;
+    }
+    if (napps >= DT_MAX_APPS || !(a.path = dup_str(path))) {
+        kfree(a.own);
+        return a.sig;
+    }
     apps[napps++] = a;
     generation++;
     return a.sig;
+}
+
+bool dt_appl_icon(const char *path, const struct vfs_dirent *d, const struct icon32 **ic)
+{
+    dt_add_appl(path, d);
+    const struct appl *a = known(path);
+    *ic = a ? a->own : NULL;
+    return a != NULL;
 }
 
 /* Is the application still there? */

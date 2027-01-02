@@ -630,7 +630,7 @@ static void hand_over(void)
     StandardFileReply r;
     if (!chosen() || !chosen()->known)
         return;
-    StandardGetFile(NULL, -1, NULL, &r);
+    StandardGetFile(NULL, -2, NULL, &r);
     if (r.sfGood)
         hand(&r.sfFile);
 }

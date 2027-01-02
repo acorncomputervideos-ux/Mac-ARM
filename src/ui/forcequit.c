@@ -107,7 +107,12 @@ void forcequit_draw(rect_t r)
         if (stuck[i])
             ui_text(row.x + row.w - 8 - ui_text_width("not responding"), row.y + 4, "not responding", on ? C_WHITE : C_ERROR);
     }
-    ui_text_clipped(c.x + 14, l.y + l.h + 6, "What it had not saved will be lost.", c.w - 28, C_SHADOW);
+    ui_text_clipped(c.x + 14, l.y + l.h + 6, n ? "What it had not saved will be lost." : "", c.w - 28, C_SHADOW);
+    if (chosen_row() < 0) {
+        ui_button_off(show_button(c), "Show");
+        ui_button_off(quit_button(c), "Force Quit");
+        return;
+    }
     ui_button(show_button(c), "Show", false);
     ui_button(quit_button(c), "Force Quit", true);
 }

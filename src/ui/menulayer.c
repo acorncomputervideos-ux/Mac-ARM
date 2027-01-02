@@ -176,7 +176,7 @@ static bool layer(enum mm_layer what, const Rect *r)
         if (PORCELAIN && (sh->pane = kmalloc((size_t)at.w * (size_t)at.h * 4))) {
             for (int i = 0; i < at.w * at.h; i++)
                 sh->pane[i] = __builtin_bswap32(under[i]) & 0xffffff;
-            if (!glass_make(sh->pane, sh->pane, at.w, at.w, at.h, 6, GLASS_TINT, NIGHT ? 168 : 190)) {
+            if (!glass_make(sh->pane, sh->pane, at.w, at.w, at.h, 6, GLASS_TINT, NIGHT ? 168 : 222)) {
                 kfree(sh->pane);
                 sh->pane = NULL;
             }

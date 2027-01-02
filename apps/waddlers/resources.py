@@ -22,10 +22,9 @@ def resources(rf, r):
     rf.add(b"DITL", 128, r.ditl_res([
         (r.BUTTON, (120, 300, 140, 380), "OK"),
         (r.STATTEXT | r.DISABLED, (10, 74, 110, 384),
-         "Waddlers 1.2, a native Ninefold game. Little builders drop from "
-         "a hatch: give them jobs (keys 1-5 pick one, then click a walker) "
-         "so enough of them reach the hut. Original code and pictures, in "
-         "apps/waddlers."),
+         "Waddlers 1.2\r\rLittle builders drop from a hatch. Give them jobs "
+         "(keys 1-5 pick one, then click a walker) so that enough of them "
+         "reach the hut.\r© 2026 Indigo Computers"),
         (r.ICON | r.DISABLED, (10, 20, 42, 52), 128),
     ]))
     rf.add(b"ALRT", 128, r.alrt_res(152, 400, 128))

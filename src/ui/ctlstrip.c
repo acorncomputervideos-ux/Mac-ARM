@@ -106,9 +106,15 @@ static void draw_pic(int x, int y, int tile)
         }
 }
 
+void desk_box(rect_t r, int radius, struct shade s, int a);
 static void light(rect_t k, color_t c)
 {
     rect_t l = R(k.x + k.w - 9, k.y + 3, 6, 6);
+    if (PORCELAIN) {                            /* a small round lamp, with a clear edge round it */
+        desk_box(R(l.x - 2, l.y - 1, 9, 9), 4, theme_flatshade(NIGHT ? 0x2a2450 : 0xf4f4fa), 256);
+        desk_box(R(l.x - 1, l.y, 7, 7), 3, theme_flatshade(c), 256);
+        return;
+    }
     gfx_fill(l, c);
     gfx_frame(l, 0x1a1c2c);
     gfx_pixel(l.x + 1, l.y + 1, C_WHITE);
@@ -158,10 +164,20 @@ void ctlstrip_draw(void)
         draw_pic(k.x + 3, k.y + 5, t);
         {                                /* a menu: the small arrow */
             int ax = k.x + k.w - 6, ay = k.y + k.h - 8;
+            if (PORCELAIN) {                    /* soft edges */
+                uint32_t bg = gfx_get_pixel(ax, ay + 4) & 0xffffff;
+                for (int j = 0; j < 4; j++)
+                    for (int i = -3; i <= 3; i++) {
+                        int d = 256 * 3 - 300 * (i < 0 ? -i : i) - 230 * j, a = MAX(0, MIN(256, d));
+                        gfx_pixel(ax + i, ay + j, theme_mix(bg, NIGHT ? 0xc8c0f0 : 0x6a6884, a));
+                    }
+                goto arrowed;
+            }
             gfx_hline(ax - 2, ay, 5, BAR_INK);
             gfx_hline(ax - 1, ay + 1, 3, BAR_INK);
             gfx_pixel(ax, ay + 2, BAR_INK);
         }
+arrowed:
         if (t == STRIP_NETWORK) {
             light_drawn = net_light();
             light(k, light_drawn ? 0x40d050 : 0x909090);

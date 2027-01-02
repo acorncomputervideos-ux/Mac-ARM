@@ -55,6 +55,9 @@ struct vfs_dirent {
 
 struct vfs_file;
 
+/* Changes when a program's resources may have. */
+uint32_t vfs_programs_generation(void);
+
 /* One of the files at the top of the card that the Raspberry Pi starts from. */
 bool vfs_startup_name(const char *name);
 /* The owner of a disk says that it may be written to: it is told so for good

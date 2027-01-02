@@ -106,6 +106,8 @@ void files_move_to_bin(void);             /* the selection */
 void files_bin_paths(char (*paths)[256], int n);   /* these files, from a program's drag (0.68) */
 struct vfs_dirent;
 bool files_icon_for(const char *path, const struct vfs_dirent *d, struct icon32 *out);  /* the desktop's items */
+/* Where a name too wide for `w` breaks in two: where the second line begins (0: it fits), and the first line. */
+int files_name_break(const char *name, char *first, int cap, int w);
 const char *files_shown_name(const struct vfs_dirent *d);   /* a name as the Finder shows it: no ".hqx", ".bin", ".as" */
 void files_put_away(void);                /* the selection in a Bin: back where it came from */
 int files_empty_bin(void);                /* 0 or the first error */
@@ -191,7 +193,8 @@ void viewer_close(void);
 const char *viewer_title(void);              /* leaf name of the open file */
 
 /* panel.c: desktop appearance and the Desktop Settings control panel. */
-void appearance_load(void);                  /* after the boot volume mounts */
+void appearance_load(void);
+void appearance_load_picture(void);                  /* after the boot volume mounts */
 void appearance_draw(rect_t r);              /* desktop background */
 bool appearance_set_picture(const char *path, const char **msg);
 #define DESKTOP_PICTURES "ninefold/Desktop Pictures"   /* on the boot volume */

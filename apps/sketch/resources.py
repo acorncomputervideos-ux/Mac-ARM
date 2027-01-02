@@ -20,8 +20,8 @@ def resources(rf, r):
     rf.add(b"DITL", 128, r.ditl_res([
         (r.BUTTON, (90, 300, 110, 380), "OK"),
         (r.STATTEXT | r.DISABLED, (10, 74, 80, 384),
-         "Sketch 1.0, a native Ninefold application. Draw with the mouse; "
-         "the Pen menu changes the pen. Original code, in apps/sketch."),
+         "Sketch 1.0\r\rDraw with the mouse. The Pen menu changes the pen.\r"
+         "© 2026 Indigo Computers"),
         (r.ICON | r.DISABLED, (10, 20, 42, 52), 128),
     ]))
     rf.add(b"ALRT", 128, r.alrt_res(122, 400, 128))

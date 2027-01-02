@@ -206,7 +206,7 @@ DIALOGS = [(FINDER_ID, 128, 364, MOVABLE_DBOX, "New Folder", FINDER_ID + 3), (FI
 ZOOM_NO_GROW = 12
 WINDOWS = [
     (1, "About This Computer", (66, 250, 540, 774)),
-    (2, "Ninefold Help", (92, 262, 502, 762)),
+    (2, "Ninefold Help", (66, 250, 576, 774)),
     (3, "Info", (121, 300, 431, 720)),
     (4, "CPU Monitor", (90, 226, 520, 798)),
     (5, "Parallel Demo", (81, 298, 434, 726)),

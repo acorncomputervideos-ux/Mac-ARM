@@ -113,8 +113,13 @@ void appearance_load(void)
     for (int i = 0; i < N_MODES; i++)
         if (!strcmp(m, mode_keys[i]))
             mode = (enum pic_mode)i;
+}
+
+/* The picture, once the theme has had its say: one of its own may take its place (2.3). */
+void appearance_load_picture(void)
+{
     const char *p = settings_get("desktop.picture", "");
-    if (p[0]) {
+    if (p[0] && !pic) {
         int r = load_picture(p);
         kprintf("desktop: picture %s: %s", p, r ? vfs_strerror(r) : "ok");
         if (!r)

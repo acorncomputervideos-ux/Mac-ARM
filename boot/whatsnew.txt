@@ -1,4 +1,10 @@
-Ninefold 2.2.5. Ready for Must Be This Tall, new in Corner Shop: a seaside funfair of your own, and roller coasters you build a piece at a time
+Ninefold 2.3. Hop between programs: hold the raspberry key (or Alt) and tap Tab, and everything that is open pops up as big icons. Let go to switch. Q quits the one that is chosen
+If a program stops by itself, Ninefold says why in plain words, offers to open it again, and keeps a short report
+A quicker start. The Applications folder no longer stops to think before it shows its icons
+Notes scrolls now, which a notepad probably should. Opening and saving begin in Documents, not among your programs
+Dozens of rough edges sanded off: long names in the Launcher, grey corners at night, and menus that stay bright over dark things
+Edwin was tested for rough edges too. Two scratches, one bite. Working as intended
+From 2.2.5: Ready for Must Be This Tall, new in Corner Shop: a seaside funfair of your own, and roller coasters you build a piece at a time
 Its controller buttons, trophies and place in the Games Room are all here
 Edwin is exactly this tall, and would like it put in writing
 From 2.2.4. Ready for Bedpan Alley, new in Corner Shop: run a hospital, cure Kettle Knees, and keep the goose out

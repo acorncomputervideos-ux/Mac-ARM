@@ -596,6 +596,13 @@ MOV and MKV files, worked out on the three cores the desktop doesn't use
 ([docs/FLEAPIT.md](FLEAPIT.md)). The same version has widgets on the
 desktop ([docs/DESKTOP.md](DESKTOP.md)).
 
+**2.3** lets you change programs from the keyboard (Command-Tab) and says why
+when a program stops by itself ([docs/DESKTOP.md](DESKTOP.md)). The card is
+read faster ([docs/STORAGE.md](STORAGE.md)), and the desktop database
+remembers each program's icon, so the Applications folder opens at once. Open
+and Save windows of native programs begin in Documents. The speeds were only
+measured in the emulator.
+
 **About This Computer** (Indigo menu) was redrawn for 1.0. It
 shows the version, built-in and unused memory and the processor, then a
 row for Ninefold and each open program with its icon, its memory and a

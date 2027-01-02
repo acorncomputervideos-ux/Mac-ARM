@@ -275,7 +275,7 @@ are there too. What is Ninefold's own: the idle and filter procedures of
 `AESend` are not called (the others run while it waits), and the send
 priority is not used.
 
-**Notes 1.4** uses it: File > Send to Courier sends the selection (or the
+**Notes 1.4** used it (the item went in 1.5): File > Send to Courier sent the selection (or the
 start of the note) to Courier, the 68k sample, as `'NfCo'`/`'note'`,
 waiting for the reply; Courier shows it with the sender's name, and Notes
 says whether it was taken, or that Courier isn't running.

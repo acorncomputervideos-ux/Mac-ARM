@@ -678,7 +678,7 @@ static void field_draw(int i, int x, int y, int w)
     cv_font(kFontSans, 15, 0);
     if (!n) {
         if (f->what)
-            cv_text(at, y + 21, f->what, 0xa49cb8);
+            cv_text(at + (on ? 5 : 0), y + 21, f->what, 0xa49cb8);
     } else if (f->secret) {
         int from = MAX(n * 13 - (w - 30), 0) / 13;
         for (int k = from; k < n; k++, at += 13)

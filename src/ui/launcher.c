@@ -16,7 +16,8 @@
 #define LAUNCH_DIR "/boot/ninefold/Launcher Items"
 #define LAUNCH_MAX 24
 #define BTN_W 88
-#define BTN_H (38 + icon_side())
+#define BTN_H (38 + icon_side() + (long_names ? ui_font_height() : 0))
+static bool long_names;                      /* some name needs two lines */
 
 struct item {
     char name[VFS_MAX_NAME];
@@ -112,6 +113,10 @@ void launcher_draw(rect_t r)
         ui_text(c.x + 16, c.y + 34, "ninefold/Launcher Items.", C_BLACK);
         return;
     }
+    char first[sizeof items->name];
+    long_names = false;
+    for (int i = 0; i < nitems; i++)
+        long_names |= ui_text_width(items[i].name) > BTN_W - 10;
     for (int i = 0; i < nitems; i++) {
         rect_t b = button(c, i);
         if (b.y + b.h > c.y + c.h)
@@ -129,11 +134,15 @@ void launcher_draw(rect_t r)
             int n = icon_side();
             ui_blit_keyed(b.x + (b.w - n) / 2, b.y + (n > 32 ? 5 : 8), n, n, icon_face(&items[i].ic, down), n);
         }
-        int tw = ui_text_width(items[i].name);
-        if (tw > b.w - 6)
-            ui_text_clipped(b.x + 3, b.y + icon_side() + 14, items[i].name, b.w - 6, C_BLACK);
-        else
-            ui_text(b.x + (b.w - tw) / 2, b.y + icon_side() + 14, items[i].name, C_BLACK);
+        int at = files_name_break(items[i].name, first, sizeof first, b.w - 6), y = b.y + icon_side() + 14;
+        if (at) {                               /* two lines, as in a window */
+            ui_text(b.x + (b.w - ui_text_width(first)) / 2, y, first, C_BLACK);
+            y += ui_font_height();
+        } else if (long_names) {
+            y += ui_font_height() / 2;
+        }
+        const char *s = items[i].name + at;
+        ui_text_clipped(b.x + MAX(3, (b.w - ui_text_width(s)) / 2), y, s, b.w - 6, C_BLACK);
     }
 }
 

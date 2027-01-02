@@ -191,6 +191,11 @@ static void serial_char(uint8_t c)
             tab_key(0x2b, MOD_CMD, false);
             return;
         }
+        if (c == 'q' && tab_held()) {
+            tab_key(0x14, MOD_CMD, true);
+            tab_key(0x14, MOD_CMD, false);
+            return;
+        }
         if (c == ' ') {
             anything = true;
             return;

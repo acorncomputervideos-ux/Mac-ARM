@@ -25,6 +25,9 @@ struct sf_request {
     /* Open: true hides a file (an application's file filter); may be NULL */
     bool (*hide)(void *ctx, const char *path);
     void *ctx;
+    /* A program of Ninefold's own: it opens in Documents, not in the folder the
+     * program is in, and "every type" leaves out the programs. */
+    bool documents;
 };
 
 struct sf_reply {

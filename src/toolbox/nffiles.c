@@ -267,6 +267,7 @@ void StandardGetFile(void *fileFilter, int16_t numTypes, const OSType *typeList,
     struct sf_request rq = { 0 };
     rq.ntypes = numTypes < 0 || !typeList ? -1 : numTypes;
     rq.types = typeList;
+    rq.documents = numTypes >= -1;              /* -2: programs too (to send one to another computer) */
     sf_run(proc_fm(), &rq, &out);
     reply_from(&out, reply);
 }
@@ -278,6 +279,7 @@ void StandardPutFile(const uint8_t *prompt, const uint8_t *defaultName, Standard
     rq.put = true;
     rq.prompt = prompt;
     rq.name = defaultName;
+    rq.documents = true;
     sf_run(proc_fm(), &rq, &out);
     reply_from(&out, reply);
 }

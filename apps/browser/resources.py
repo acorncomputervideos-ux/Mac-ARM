@@ -116,9 +116,8 @@ def resources(rf, r):
     rf.add(b"DITL", 128, r.ditl_res([
         (r.BUTTON, (110, 300, 130, 380), "OK"),
         (r.STATTEXT | r.DISABLED, (10, 74, 100, 384),
-         "Ninefold Navigator 4.0.1, a native Ninefold application. It shows web "
-         "pages with their pictures, style sheets and JavaScript over http "
-         "and https. Original code, in apps/browser."),
+         "Ninefold Navigator 4.0.1\r\rThe web, with its pictures, its looks and its "
+         "JavaScript, over secure lines too.\r© 2026 Indigo Computers"),
         (r.ICON | r.DISABLED, (10, 20, 42, 52), 128),
     ]))
     rf.add(b"ALRT", 128, r.alrt_res(142, 400, 128))

@@ -526,8 +526,12 @@ static void draw_help(rect_t r)
                              "Special > Empty Bin removes what is in the Bin for good." } },
         { "Finding out", { "File > Find looks for items by name. File > Get Info tells you an item's",
                            "size, kind and place. Help > Show Balloons explains what you point at." } },
-        { "If a program stops answering", { "Press Command-Option-Escape (or Ctrl-Alt-Delete), choose the program and click Force Quit.",
-                                            "The rest of Ninefold carries on." } },
+        { "If a program stops answering", { "Press Command-Option-Escape (or Ctrl-Alt-Delete), choose the program and",
+                                            "click Force Quit. The rest of Ninefold carries on." } },
+        { "If a program stops by itself", { "Ninefold says so, offers to open it again, and writes down what happened.",
+                                            "Find Anything > \"Crash Reports\" shows what it wrote." } },
+        { "Changing programs", { "Hold down Command (or Alt) and tap Tab until the one you want is chosen, then",
+                                 "let go. Q quits the chosen one. Command-Space finds anything." } },
         { "Keys", { "Command is the key with the Raspberry (or Windows) on it; Option is Alt." } },
     };
     draw_window_frame(r, "Ninefold Help");
@@ -4560,13 +4564,14 @@ static void do_disk(void)
     if (vfs_volume_count()) {
         if (toolbox_open_system())
             uifonts_load();
-        appearance_load();
         weather_load();
         static bool kbd_done;
         if (!kbd_done) {                    /* the layout and other settings in settings.txt */
             kbd_done = true;
+            appearance_load();
             kbd_load_setting();
             prefs_load();
+            appearance_load_picture();
             drawers_load();
             sharing_load();
             nfsafety_load();
@@ -4685,8 +4690,13 @@ static void any_act(int what)
     case ANY_WEB: {                             /* a page that sends the browser on, as apps/common/weblink.h */
         char q[620];
         int k = 0;
-        for (const char *s = anypanel_text(); *s && k < (int)sizeof q - 4; s++)
-            k += ksnprintf(q + k, 4, "%%%02X", (uint8_t)*s);
+        for (const char *s = anypanel_text(); *s && k < (int)sizeof q - 4; s++) {
+            char c = *s, l = c | 32;
+            if ((l >= 'a' && l <= 'z') || (c >= '0' && c <= '9') || c == ' ')
+                q[k++] = c == ' ' ? '+' : c;
+            else
+                k += ksnprintf(q + k, 4, "%%%02X", (uint8_t)c);
+        }
         q[k] = 0;
         int n = ksnprintf(t, sizeof t, "<title>Find Anything</title><meta http-equiv=\"refresh\" content=\"0;url=https://html.duckduckgo.com/html/?q=%s\"><h2><a href=\"https://html.duckduckgo.com/html/?q=%s\">Look for it</a></h2>", q, q);
         vfs_write_file("/boot/ninefold/Preferences/Find Anything Link.html", t, (uint32_t)n);

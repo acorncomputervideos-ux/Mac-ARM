@@ -15,27 +15,25 @@
  * go in where they are dropped; selected text dragged out of a note goes
  * to another note, another program, or the Finder as a clipping; dragged
  * within its note, it moves.
- * Since 0.70 it sends Apple events as well: File > Send to Courier sends
- * the selection (or the start of the note) to Courier, the 68k sample
- * ('NfCo'/'note', waiting for the reply), which shows it.
+ * Since 1.5 a note longer than its window scrolls, with a scroll bar.
  */
 #include "ninefold.h"
 #include "../common/grow.h"
 
-enum { MBAR_ID = 128, WIND_ID = 128, ALRT_ABOUT = 128, ALRT_SAVE = 129, ALRT_SENT = 130 };
+enum { MBAR_ID = 128, WIND_ID = 128, ALRT_ABOUT = 128, ALRT_SAVE = 129, ALRT_SORRY = 130 };
 enum { SAVE_SAVE = 1, SAVE_CANCEL = 2, SAVE_DONT = 3 };
 enum { M_APPLE = 128, M_FILE = 129, M_EDIT = 130, M_FONT = 131, M_SIZE = 132 };
 enum { NOTE_FONT = 3, NOTE_SIZE = 12 };     /* Ninefold Sans 12, the application font */
 static const int16_t sizes[] = { 9, 10, 12, 14, 18, 24 };
 enum { I_ABOUT = 1 };
-enum { I_NEW = 1, I_OPEN = 2, I_CLOSE = 4, I_SAVE = 5, I_SAVE_AS = 6, I_SEND = 7, I_QUIT = 9 };
+enum { I_NEW = 1, I_OPEN = 2, I_CLOSE = 4, I_SAVE = 5, I_SAVE_AS = 6, I_QUIT = 8 };
 enum { MAX_TEXT = 32000 };                  /* TextEdit's limit */
 #define TEXT_TYPE 0x54455854u               /* 'TEXT' */
 #define NOTES_SIG 0x4e664e74u               /* 'NfNt' */
 
 /* Each note window's file, if it has one. */
 #define MAX_NOTES 32
-static struct note { WindowPtr w; bool has_file, changed; FSSpec spec; } notes[MAX_NOTES];
+static struct note { WindowPtr w; bool has_file, changed; FSSpec spec; ControlHandle bar; } notes[MAX_NOTES];
 
 static struct note *note_of(WindowPtr w)
 {
@@ -51,15 +49,83 @@ static int untitled = 1;
 
 static TEHandle te_of(WindowPtr w) { return w ? (TEHandle)GetWRefCon(w) : 0; }
 
-static const char welcome[] =
-    "This is Notes, a native Ninefold application.\r\r"
-    "Type here. Cut, Copy and Paste are in the Edit menu, with their usual "
-    "keys. Each note is a window of its own; File > New makes another.";
-
 static void text_rect(Rect *r)
 {
     GetPortRect(r);
-    InsetRect(r, 6, 4);
+    InsetRect(r, 8, 6);
+    r->right = (int16_t)(r->right - 15);        /* the scroll bar */
+}
+
+/* ---- scrolling (1.5) ---- */
+/* Where the text and the window through which it shows begin and end, down the page. */
+static void heights(TEHandle te, int *dest, int *top, int *bottom, int *all)
+{
+    uint32_t b = deref(te);
+    *dest = (int16_t)rd16(b + teDestRect);
+    *top = (int16_t)rd16(b + teViewRect), *bottom = (int16_t)rd16(b + teViewRect + 4);
+    int n = (int16_t)rd16(b + teNLines), len = (int16_t)rd16(b + teLength);
+    if (len && *((const uint8_t *)G(deref(TEGetText(te))) + len - 1) == '\r')
+        n++;                                    /* the empty line after the last Return */
+    *all = n * (int16_t)rd16(b + teLineHeight);
+}
+
+/* Scroll the text to begin `to` pixels down, as far as it goes. */
+static void scroll_to(WindowPtr w, int to)
+{
+    TEHandle te = te_of(w);
+    int dest, top, bottom, all;
+    heights(te, &dest, &top, &bottom, &all);
+    int lh = (int16_t)rd16(deref(te) + teLineHeight), most = MAX(0, all - (bottom - top));
+    most = (most + lh - 1) / lh * lh;           /* whole lines */
+    to = MAX(0, MIN(to, most));
+    if (top - dest != to)
+        TEScroll(0, (int16_t)(top - dest - to), te);
+    struct note *n = note_of(w);
+    if (n && n->bar) {
+        if (GetControlMaximum(n->bar) != most)
+            SetControlMaximum(n->bar, (int16_t)most);
+        if (GetControlValue(n->bar) != to)
+            SetControlValue(n->bar, (int16_t)to);
+    }
+}
+
+/* After an edit: the insertion point stays in sight. */
+static void follow(WindowPtr w)
+{
+    TEHandle te = te_of(w);
+    if (!te)
+        return;
+    int dest, top, bottom, all;
+    heights(te, &dest, &top, &bottom, &all);
+    int lh = (int16_t)rd16(deref(te) + teLineHeight), asc = (int16_t)rd16(deref(te) + teFontAscent);
+    Point p = TEGetPoint((int16_t)rd16(deref(te) + teSelEnd), te);
+    int line = p.v - asc, at = top - dest;      /* the top of its line; how far down we are */
+    if (line < top)
+        at -= top - line;
+    else if (line + lh > bottom)
+        at += (line + lh - bottom + lh - 1) / lh * lh;
+    scroll_to(w, at);
+}
+
+static void bar_moved(ControlHandle c, int16_t part)
+{
+    WindowPtr w = FrontWindow();
+    TEHandle te = te_of(w);
+    if (!te || !part)
+        return;
+    int dest, top, bottom, all, lh = (int16_t)rd16(deref(te) + teLineHeight);
+    heights(te, &dest, &top, &bottom, &all);
+    int page = MAX(lh, (bottom - top) / lh * lh - lh), at = top - dest;
+    (void)c;
+    scroll_to(w, part == inUpButton ? at - lh : part == inDownButton ? at + lh : part == inPageUp ? at - page :
+                 part == inPageDown ? at + page : at);
+}
+
+/* The scroll bar down the right-hand side, above the corner that sizes the window. */
+static void bar_rect(Rect *r)
+{
+    GetPortRect(r);
+    SetRect(r, (int16_t)(r->right - 15), (int16_t)(r->top - 1), (int16_t)(r->right + 1), (int16_t)(r->bottom - 14));
 }
 
 static WindowPtr new_note(void)
@@ -87,10 +153,9 @@ static WindowPtr new_note(void)
     SetWRefCon(w, (int32_t)te);
     memset(n, 0, sizeof *n);
     n->w = w;
-    if (untitled == 1) {
-        TESetText(welcome, (int32_t)strlen(welcome), te);
-        TESetSelect(32767, 32767, te);
-    } else {
+    bar_rect(&r);
+    n->bar = NewControl(w, &r, (const uint8_t *)"", true, 0, 0, 0, scrollBarProc, 0);
+    if (untitled > 1) {
         char t[32];
         uint8_t pt[33];
         ksnprintf(t, sizeof t, "Note %d", untitled);
@@ -123,7 +188,13 @@ static void mark_changed(WindowPtr w)
 static void file_error(const char *what, OSErr e)
 {
     kprintf("Notes: can't %s (error %d)\n", what, e);
+    char msg[120];
+    ksnprintf(msg + 1, sizeof msg - 1, "Notes couldn't %s. %s", what, e == dskFulErr ? "The disk is full." :
+              e == wPrErr || e == vLckdErr || e == fLckdErr || e == wrPermErr ? "It can't be written to." : "");
+    msg[0] = (char)strlen(msg + 1);
+    ParamText((const uint8_t *)msg, NULL, NULL, NULL);
     SysBeep(1);
+    Alert(ALRT_SORRY, NULL);
 }
 
 /* Write the note's text to its file: the data fork, a 'TEXT' file of
@@ -231,6 +302,7 @@ static void open_spec(const FSSpec *spec)
         TEHandle te = te_of(w);
         TESetText(G(buf), len, te);
         TESetSelect(0, 0, te);
+        scroll_to(w, 0);
         n->spec = *spec;
         n->has_file = true;
         SetWTitle(w, n->spec.name);
@@ -343,8 +415,10 @@ static void set_font(WindowPtr w, int16_t family, int16_t size)
     wr16(b + teLineHeight, (uint16_t)(fi.ascent + fi.descent + fi.leading));
     wr16(b + teFontAscent, (uint16_t)fi.ascent);
     TECalText(te);
+    follow(w);
     Rect r;
-    GetPortRect(&r);
+    text_rect(&r);
+    InsetRect(&r, -8, -6);
     EraseRect(&r);
     InvalRect(&r);
 }
@@ -369,55 +443,6 @@ static void mark_fonts(void)
         CheckItem(sm, (int16_t)(i + 1), w && sizes[i] == size);
 }
 
-/* File > Send to Courier: the selection, or the start of the note, as an
- * Apple event to Courier (the 68k sample, 'NfCo'), which shows it; the
- * reply says it came. */
-static void send_to_courier(TEHandle te)
-{
-    int32_t start = (int16_t)rd16(deref(te) + teSelStart), end = (int16_t)rd16(deref(te) + teSelEnd);
-    if (start == end)
-        start = 0, end = (int16_t)rd16(deref(te) + teLength);
-    char text[60];
-    int n = 0;
-    const char *t = (const char *)G(deref(TEGetText(te))) + start;
-    while (n < end - start && n < (int)sizeof text)
-        text[n] = t[n] == '\r' ? ' ' : t[n], n++;
-    static const uint8_t sig[4] = { 'N', 'f', 'C', 'o' };
-    AEAddressDesc addr;
-    AppleEvent ev, reply;
-    OSErr e = AECreateDesc(typeApplSignature, sig, 4, &addr);
-    if (!e) {
-        e = AECreateAppleEvent(0x4E66436F /* 'NfCo' */, 0x6E6F7465 /* 'note' */, &addr, kAutoGenerateReturnID,
-                               kAnyTransactionID, &ev);
-        AEDisposeDesc(&addr);
-    }
-    if (!e) {
-        e = AEPutParamPtr(&ev, keyDirectObject, typeChar, text, n);
-        if (!e)
-            e = AESend(&ev, &reply, kAEWaitReply, kAENormalPriority, 5 * 60, NULL, NULL);
-        AEDisposeDesc(&ev);
-    }
-    if (!e) {
-        int16_t err = 0;
-        DescType type;
-        int32_t size;
-        if (AEGetParamPtr(&reply, keyErrorNumber, typeShortInteger, &type, &err, 2, &size) == noErr)
-            e = (OSErr)(int16_t)((uint16_t)err >> 8 | (uint16_t)err << 8);   /* big-endian in the event */
-        AEDisposeDesc(&reply);
-    }
-    char msg[120];
-    if (!e)
-        ksnprintf(msg + 1, sizeof msg - 1, "Courier took the note.");
-    else if (e == procNotFound)
-        ksnprintf(msg + 1, sizeof msg - 1, "Courier isn't running. Open it from the Applications folder, then "
-                                           "try again.");
-    else
-        ksnprintf(msg + 1, sizeof msg - 1, "Courier didn't take the note (error %d).", e);
-    msg[0] = (char)strlen(msg + 1);
-    ParamText((const uint8_t *)msg, NULL, NULL, NULL);
-    Alert(ALRT_SENT, NULL);
-}
-
 static void update_menus(void)
 {
     mark_fonts();
@@ -428,12 +453,10 @@ static void update_menus(void)
         EnableItem(f, I_CLOSE);
         EnableItem(f, I_SAVE);
         EnableItem(f, I_SAVE_AS);
-        EnableItem(f, I_SEND);
     } else {
         DisableItem(f, I_CLOSE);
         DisableItem(f, I_SAVE);
         DisableItem(f, I_SAVE_AS);
-        DisableItem(f, I_SEND);
     }
     for (unsigned i = 0; i < sizeof items / sizeof items[0]; i++) {
         if (any)
@@ -464,8 +487,6 @@ static void do_command(int32_t mc)
             save(w);
         else if (item == I_SAVE_AS && w)
             save_as(w);
-        else if (item == I_SEND && te)
-            send_to_courier(te);
         else if (item == I_CLOSE && w)
             close_note(w, false);
         else if (item == I_QUIT)
@@ -486,6 +507,8 @@ static void do_command(int32_t mc)
             TEDelete(te);
         else if (item == I_SELECT_ALL)
             TESetSelect(0, 32767, te);
+        if (item == I_CUT || item == I_PASTE || item == I_CLEAR)
+            follow(w);
         break;
     case M_FONT:
         if (te) {
@@ -629,6 +652,7 @@ static OSErr receive_note(WindowPtr w, void *refcon, DragRef drag)
     TESetSelect(at, at, te);
     TEInsert(buf, len, te);
     TESetSelect(at, at + len, te);
+    follow(w);
     mark_changed(w);
     return noErr;
 }
@@ -696,6 +720,13 @@ static void mouse_down(const EventRecord *e)
                 wr16(at + 4, (uint16_t)r.bottom), wr16(at + 6, (uint16_t)r.right);
             }
             TECalText(te);
+            struct note *n = note_of(w);
+            if (n && n->bar) {
+                bar_rect(&r);
+                MoveControl(n->bar, r.left, r.top);
+                SizeControl(n->bar, (int16_t)(r.right - r.left), (int16_t)(r.bottom - r.top));
+            }
+            follow(w);
         }
         break;
     case inGoAway:
@@ -709,6 +740,17 @@ static void mouse_down(const EventRecord *e)
             Point p = e->where;
             SetPort(w);
             GlobalToLocal(&p);
+            ControlHandle c;
+            int16_t at = FindControl(p, w, &c);
+            if (at) {
+                if (at == inThumb) {
+                    if (TrackControl(c, p, NULL))
+                        scroll_to(w, GetControlValue(c));
+                } else {
+                    TrackControl(c, p, bar_moved);
+                }
+                break;
+            }
             TEHandle te = te_of(w);
             int16_t s0 = (int16_t)rd16(deref(te) + teSelStart), s1 = (int16_t)rd16(deref(te) + teSelEnd);
             int16_t off = TEGetOffset(p, te);
@@ -736,6 +778,7 @@ static void key_down(const EventRecord *e)
         if (c < 0x1c || c > 0x1f)               /* the arrow keys only move */
             mark_changed(w);
         TEKey(c, te_of(w));
+        follow(w);
     }
 }
 
@@ -747,7 +790,14 @@ static void update(WindowPtr w)
     GetPortRect(&r);
     EraseRect(&r);
     TEUpdate(&r, te_of(w));
+    DrawControls(w);
+    SetRect(&r, (int16_t)(r.right - 15), (int16_t)(r.bottom - 15), r.right, r.bottom);
+    RgnHandle all = NewRgn();                   /* the corner only, not its lines across the page */
+    GetClip(all);
+    ClipRect(&r);
     DrawGrowIcon(w);
+    SetClip(all);
+    DisposeRgn(all);
     EndUpdate(w);
 }
 

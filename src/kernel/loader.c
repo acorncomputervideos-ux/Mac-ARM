@@ -4,7 +4,7 @@
 #include "uart.h"
 
 #ifndef LOADER_WAIT_MS
-#define LOADER_WAIT_MS 1000
+#define LOADER_WAIT_MS 200
 #endif
 
 #define LOADER_MAX  (16u << 20)            /* largest kernel accepted */

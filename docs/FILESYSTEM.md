@@ -591,7 +591,7 @@ in `ninefold/Desktop Pictures` ([APPEARANCE.md](APPEARANCE.md)).
 
 ## Serial kernel loader
 Every boot prints `NINEFOLD-LOADER-READY` on the serial port and listens
-for one second. `tools/sendkernel.py` answers with a new kernel, which
+for a fifth of a second. `tools/sendkernel.py` answers with a new kernel, which
 replaces the running one **for that boot only** (the SD card is not
 touched). The tool then stays on as a serial console, and your keys drive
 the desktop. Quit with Ctrl-].

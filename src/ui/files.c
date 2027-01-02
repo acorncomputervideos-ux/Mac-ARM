@@ -508,6 +508,19 @@ static bool document_icons(void)
     return changed;
 }
 
+/* A program's icon, from the desktop database. False: it doesn't know it. */
+static bool appl_icon(const char *path, struct ent *e)
+{
+    const struct icon32 *ic;
+    if (!dt_appl_icon(path, &e->d, &ic))
+        return false;
+    kfree(e->own);
+    e->own = ic ? kmalloc(sizeof *ic) : NULL;
+    if (e->own)
+        *e->own = *ic;
+    return true;
+}
+
 static void assign_icons(void)
 {
     char *path = kmalloc(sizeof cwd + 260);
@@ -533,8 +546,8 @@ static void assign_icons(void)
         if (!custom && !app)
             continue;
         item_path(e, path, sizeof cwd + 260);
-        if (app)
-            dt_add_appl(path, &e->d);       /* the database learns it now, before its scan gets here */
+        if (app && appl_icon(path, e))      /* the database learns it now, before its scan gets here */
+            continue;
         int16_t ref = OpenResFilePath(path);
         if (ref < 0)
             continue;
@@ -586,9 +599,7 @@ bool files_icon_for(const char *path, const struct vfs_dirent *d, struct icon32 
     e.icon = generic_for(&e);
     bool app = !d->dir && kind_of(&e) == K_APP, custom = !d->dir && (d->finder_flags & kHasCustomIcon);
     if (d->rsrc_size && (app || custom)) {
-        if (app)
-            dt_add_appl(path, d);
-        int16_t saved = CurResFile(), ref = OpenResFilePath(path);
+        int16_t saved = CurResFile(), ref = app && appl_icon(path, &e) ? -1 : OpenResFilePath(path);
         if (ref >= 0) {
             take_family(&e, custom ? kCustomIconResource : icon_bundle_id(FOURCC('A', 'P', 'P', 'L'), NULL));
             CloseResFile(ref);
@@ -1198,9 +1209,9 @@ static const char *name_of(int idx) { return idx == UP_ITEM ? up_label() : shown
 
 /* A name that is too wide for its cell goes on two lines, broken at a
  * space if there is one: where the second begins, or 0 for one line. */
-static int name_break(const char *name, char *first, int cap)
+int files_name_break(const char *name, char *first, int cap, int w)
 {
-    if (ui_text_width(name) <= CELL_W - 6)
+    if (ui_text_width(name) <= w)
         return 0;
     int fit = 0, space = 0;
     for (int i = 0; name[i] && i < cap - 1; i++) {
@@ -1208,7 +1219,7 @@ static int name_break(const char *name, char *first, int cap)
         if ((name[i + 1] & 0xC0) == 0x80)       /* inside a character */
             continue;
         first[i + 1] = 0;
-        if (ui_text_width(first) > CELL_W - 6)
+        if (ui_text_width(first) > w)
             break;
         fit = i + 1;
         if (name[i + 1] == ' ')
@@ -1220,6 +1231,8 @@ static int name_break(const char *name, char *first, int cap)
     first[at] = 0;
     return name[at] == ' ' ? at + 1 : at;
 }
+
+static int name_break(const char *name, char *first, int cap) { return files_name_break(name, first, cap, CELL_W - 6); }
 
 static rect_t label_box(int x, int y, const char *name)
 {

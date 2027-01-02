@@ -9,7 +9,11 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-enum { SW = 384, SH = 240 };
+#ifndef SMALL_W                                 /* (Route One's is 480 x 270 at most) */
+#define SMALL_W 384
+#define SMALL_H 240
+#endif
+enum { SW = SMALL_W, SH = SMALL_H };
 static uint32_t scr[SH][SW];
 static int clip_x0, clip_y0, clip_x1 = SW, clip_y1 = SH;        /* nothing is painted outside this */
 static void clip(int x, int y, int w, int h) { clip_x0 = x, clip_y0 = y, clip_x1 = x + w, clip_y1 = y + h; }

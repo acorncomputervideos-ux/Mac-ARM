@@ -83,7 +83,7 @@ def balls():
     return out
 
 
-SW, SH = 426, 240                               # the widest it gets; a square television has the middle 320
+SW, SH = 480, 270                               # as large as it gets; a square television has the middle of it
 
 
 def dither(v, n):
@@ -92,13 +92,28 @@ def dither(v, n):
     return np.clip(np.floor(v * (n - 1) + .5 + np.tile(BAYER, (h // 4 + 1, w // 4 + 1))[:h, :w] * .9), 0, n - 1).astype(int)
 
 
+O_ = [(1.5, 0), (4.5, 0), (6, 1.5), (6, 8.5), (4.5, 10), (1.5, 10), (0, 8.5), (0, 1.5), (1.5, 0), (4.5, 0)]
 GLYPH = {                                       # the letters, as strokes with their corners cut off, on a grid of 6 by 10
-    "R": [[(0, 10), (0, 0), (4.6, 0), (6, 1.4), (6, 4), (4.8, 5.3), (0, 5.3)], [(3.2, 5.3), (6, 10)]],
-    "O": [[(1.5, 0), (4.5, 0), (6, 1.5), (6, 8.5), (4.5, 10), (1.5, 10), (0, 8.5), (0, 1.5), (1.5, 0), (4.5, 0)]],
-    "U": [[(0, 0), (0, 8.5), (1.5, 10), (4.5, 10), (6, 8.5), (6, 0)]],
-    "T": [[(0, 0), (6, 0)], [(3, 0), (3, 10)]],
+    "A": [[(0, 10), (0, 1.5), (1.5, 0), (4.5, 0), (6, 1.5), (6, 10)], [(0, 6), (6, 6)]],
+    "B": [[(0, 5), (4.6, 5), (6, 6.4), (6, 8.6), (4.6, 10), (0, 10), (0, 0), (4.2, 0), (5.6, 1.3), (5.6, 3.7), (4.4, 5)]],
+    "C": [[(6, 1.8), (4.5, 0), (1.5, 0), (0, 1.5), (0, 8.5), (1.5, 10), (4.5, 10), (6, 8.2)]],
+    "D": [[(0, 0), (4.3, 0), (6, 1.7), (6, 8.3), (4.3, 10), (0, 10), (0, 0)]],
     "E": [[(6, 0), (0, 0), (0, 10), (6, 10)], [(0, 5), (4.6, 5)]],
-    "N": [[(0, 10), (0, 0), (6, 10), (6, 0)]]}
+    "F": [[(6, 0), (0, 0), (0, 10)], [(0, 5), (4.6, 5)]],
+    "G": [[(6, 1.6), (4.5, 0), (1.5, 0), (0, 1.5), (0, 8.5), (1.5, 10), (4.5, 10), (6, 8.5), (6, 5.4), (3.4, 5.4)]],
+    "H": [[(0, 0), (0, 10)], [(6, 0), (6, 10)], [(0, 5), (6, 5)]], "I": [[(3, 0), (3, 10)]], "J": [[(6, 0), (6, 8.5), (4.5, 10), (1.5, 10), (0, 8.5), (0, 7)]],
+    "K": [[(0, 0), (0, 10)], [(6, 0), (1, 5), (6, 10)]], "L": [[(0, 0), (0, 10), (6, 10)]], "M": [[(0, 10), (0, 0), (3, 4.4), (6, 0), (6, 10)]], "N": [[(0, 10), (0, 0), (6, 10), (6, 0)]],
+    "O": [O_], "P": [[(0, 10), (0, 0), (4.6, 0), (6, 1.4), (6, 4.3), (4.7, 5.7), (0, 5.7)]], "Q": [O_, [(3.6, 7), (6, 10.4)]],
+    "R": [[(0, 10), (0, 0), (4.6, 0), (6, 1.4), (6, 4), (4.8, 5.3), (0, 5.3)], [(3.2, 5.3), (6, 10)]],
+    "S": [[(6, 1.5), (4.5, 0), (1.5, 0), (0, 1.5), (0, 3.7), (1.3, 5), (4.7, 5), (6, 6.3), (6, 8.5), (4.5, 10), (1.5, 10), (0, 8.5)]],
+    "T": [[(0, 0), (6, 0)], [(3, 0), (3, 10)]], "U": [[(0, 0), (0, 8.5), (1.5, 10), (4.5, 10), (6, 8.5), (6, 0)]], "V": [[(0, 0), (0, 5), (3, 10), (6, 5), (6, 0)]],
+    "W": [[(0, 0), (0, 10), (3, 5.6), (6, 10), (6, 0)]], "X": [[(0, 0), (6, 10)], [(6, 0), (0, 10)]], "Y": [[(0, 0), (0, 2), (3, 5.2), (6, 2), (6, 0)], [(3, 5.2), (3, 10)]], "Z": [[(0, 0), (6, 0), (0, 10), (6, 10)]],
+    "0": [O_], "1": [[(1.4, 1.6), (3.4, 0), (3.4, 10)]], "2": [[(0, 1.5), (1.5, 0), (4.5, 0), (6, 1.5), (6, 3.8), (0, 10), (6, 10)]], "3": [[(0, 0), (6, 0), (3, 4.2), (4.5, 4.2), (6, 5.7), (6, 8.5), (4.5, 10), (1.5, 10), (0, 8.5)]],
+    "4": [[(4.6, 10), (4.6, 0), (0, 6.8), (6.4, 6.8)]], "5": [[(6, 0), (0, 0), (0, 4.2), (4.6, 4.2), (6, 5.6), (6, 8.5), (4.5, 10), (0, 10)]], "6": [[(5.4, 0), (1.5, 0), (0, 1.5), (0, 8.5), (1.5, 10), (4.5, 10), (6, 8.5), (6, 5.9), (4.6, 4.5), (0, 4.5)]],
+    "7": [[(0, 0), (6, 0), (2, 10)]], "8": [[(1.4, 4.8), (.2, 3.5), (.2, 1.4), (1.5, 0), (4.5, 0), (5.8, 1.4), (5.8, 3.5), (4.6, 4.8), (1.4, 4.8), (0, 6.2), (0, 8.5), (1.5, 10), (4.5, 10), (6, 8.5), (6, 6.2), (4.6, 4.8)]],
+    "9": [[(6, 5.5), (1.4, 5.5), (0, 4.1), (0, 1.5), (1.5, 0), (4.5, 0), (6, 1.5), (6, 8.5), (4.5, 10), (.6, 10)]],
+    "!": [[(3, 0), (3, 6)], [(3, 9.9), (3, 10.1)]], "-": [[(1, 5), (5, 5)]], ".": [[(3, 9.9), (3, 10.1)]], "'": [[(3, 0), (3, 1.6)]], ":": [[(3, 2.9), (3, 3.1)], [(3, 7.9), (3, 8.1)]], "&": [[(6, 10), (1, 2.6), (1, 1), (2, 0), (3.6, 0), (4.4, 1), (4.4, 2.4), (0, 6.4), (0, 8.5), (1.5, 10), (3.6, 10), (6, 6.6)]]}
+BIG = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789!-.':&"
 
 
 def letters(text, wide, high, thick, gap, lean):
@@ -142,6 +157,26 @@ def chess(v, cols):
     """v from 0 to 1 over the colours, two of them in squares wherever it is between"""
     y, x = np.mgrid[0:v.shape[0], 0:v.shape[1]]
     return np.array(cols, np.uint8)[np.clip(np.floor(v * len(cols) + ((x + y) & 1) * .5 - .25), 0, len(cols) - 1).astype(int)]
+
+
+def big(c, wide=8, high=13, thick=3):
+    """one of the letters for headings: gold, with black round it"""
+    m = letters(c, wide if c not in "I!.':1" else 3, high, thick, 2, .14)
+    h, w = m.shape
+    out = np.zeros_like(m)
+    for dy in range(-1, 2):
+        for dx in range(-1, 2):
+            out |= np.roll(m, (dy, dx), (0, 1))
+    out |= np.roll(out, (1, 1), (0, 1))
+    a = np.zeros((h, w, 4), np.uint8)
+    a[out] = (0, 0, 0, 255)
+    y = np.mgrid[0:h, 0:w][0]
+    g = chess(np.clip((y - 10) / (high + thick), 0, .999), [(255, 255, 219), (255, 219, 73), (255, 182, 0), (219, 109, 0), (255, 255, 182), (255, 219, 73), (219, 146, 0)])
+    a[m, :3] = g[m]
+    xs = np.where(m.any(0))[0]
+    lean = .14 * (high + thick)
+    x0 = int(xs[0]) - 1
+    return a[7:10 + high + thick + 3, x0:int(round(xs[-1] - lean)) + 3 + int(lean)]
 
 
 def logo():
@@ -207,7 +242,13 @@ def plate():
     return a
 
 
-def title(where):
+def behind(a):
+    """the same, gone blue, for the menus to stand in front of"""
+    l = a.astype(float) @ (.3, .59, .11) / 255
+    return chess(np.clip(l * .95, 0, .999), [(0, 0, 36), (0, 0, 73), (0, 36, 73), (0, 36, 109), (36, 73, 146), (73, 109, 182)])
+
+
+def title(where, whole=False):
     """the ground on a good day, out of a brochure: a scan, in the colours there were to spare"""
     data = open(os.path.join(where, "ground.bin"), "rb").read()
     im, n = np.frombuffer(data[1024:], np.uint8).reshape(ground.H, ground.W), struct.unpack(">H", data[8:10])[0]
@@ -216,7 +257,7 @@ def title(where):
         pal[ground.CROWD + i] = ground.CLOTHES[data[10 + 4 * ground.CROWD + 3 * i]]
     full = np.array(pal, np.uint8)[im].astype(float)
     # the corner by the far goal, people and all, at half its size
-    k, x0, y0 = 2, 1180, 40
+    k, x0, y0 = 2, 1126, 24
     a = full[y0:y0 + SH * k, x0:x0 + SW * k].reshape(SH, k, SW, k, 3).mean((1, 3))
     y, x = np.mgrid[0:SH, 0:SW]
     lum = a @ (.3, .59, .11)
@@ -227,7 +268,9 @@ def title(where):
     warm = [(0, 0, 0), (36, 36, 36), (73, 36, 36), (109, 73, 73), (146, 109, 109), (219, 146, 146), (255, 219, 219)]
     green = [(0, 36, 0), (36, 73, 0), (36, 109, 0), (73, 146, 36), (182, 219, 146)]
     out = np.where(grass[:, :, None], chess(np.clip(lum * 1.15 + .04, 0, .999), green), chess(np.clip(lum * 1.05 + .1, 0, .999), warm))
-    dark = np.clip((y - 150) / 46, 0, 1)        # it goes to black, where the words are
+    if whole:
+        return out.astype(np.uint8)
+    dark = np.clip((y - 168) / 50, 0, 1)        # it goes to black, where the words are
     b = np.tile(BAYER, (SH // 4 + 1, SW // 4 + 1))[:SH, :SW] + .47
     out[dark > b] = 0
     return out.astype(np.uint8)
@@ -262,8 +305,8 @@ def cup():
 
 
 def everything(where):
-    f = [("FLAG", [rgba(teams.flag(t[1])) for t in teams.TEAMS]), ("BALL", balls()), ("LOGO", [logo()]), ("TITLE", [rgba(title(where))]), ("PLATE", [plate()]), ("CUP", [cup()]),
-         ("OWNER", [wordmark.owner("\xa9 1994 Indigo Computers", 0xffffff, 0x120c20).a]), ("FONT", pen.font(True))]
+    f = [("FLAG", [rgba(teams.flag(t[1])) for t in teams.TEAMS]), ("BALL", balls()), ("LOGO", [logo()]), ("TITLE", [rgba(title(where))]), ("BEHIND", [rgba(behind(title(where, True)))]), ("PLATE", [plate()]), ("BIG", [big(c) for c in BIG]), ("CUP", [cup()]),
+         ("OWNER", [wordmark.owner("\xa9 1994 Indigo Computers", 0xffffff, 0).a]), ("FONT", pen.font(True))]
     return pen.bundle(f)
 
 
@@ -302,6 +345,7 @@ def make(where):
     o = ["/* made by apps/routeone/art.py */", "enum { " + ", ".join("P_%s = %d" % n for n in names) + ", P_COUNT = %d };" % count,
          "enum { " + ", ".join("F_%s = %d, N_%s = %d" % (n, k, n, c) for n, k, c in first) + " };",
          "enum { MATS = %d, SHADES = %d, CROWD = %d, GROUND_W = %d, GROUND_H = %d };" % (len(people.MATS), people.SHADES, ground.CROWD, ground.W, ground.H),
+         "enum { ACROSS = %d, DOWN = %d, UPWARD = %d };     /* dots to a sixteenth of a centimetre, 22 bits of fraction */" % tuple(round(v / 1600 * (1 << 22)) for v in (ground.K, ground.K * ground.TILT, ground.UP)),
          "enum { " + ", ".join("MAT_%s" % m.upper() for m in people.MATS) + " };"]
     text = "\n".join(o) + "\n"
     path = os.path.join(HERE, "art.gen.h")
@@ -313,11 +357,19 @@ if __name__ == "__main__":
     if len(sys.argv) > 2:
         from PIL import Image
         make(sys.argv[1])
-        t = rgba(title(sys.argv[1]))[:, 53:373]
+        t = rgba(title(sys.argv[1]))[15:255, 80:400]
         l = logo()
         for p, x, y in ((l, (320 - l.shape[1]) // 2, 74), (plate(), 14, 12), (cup(), 250, 8), (wordmark.owner("\xa9 1994 Indigo Computers", 0xffffff, 0).a, 92, 150)):
             m = p[:, :, 3] > 0
             t[y:y + p.shape[0], x:x + p.shape[1]][m] = p[m]
+        x, y = 4, 168
+        for c in BIG:
+            g = big(c)
+            if x + g.shape[1] > 318:
+                x, y = 4, y + 22
+            m = g[:, :, 3] > 0
+            t[y:y + g.shape[0], x:x + g.shape[1]][m] = g[m]
+            x += g.shape[1] - 2
         print(l.shape)
         Image.fromarray(t[:, :, :3]).resize((960, 720), 0).save(os.path.join(sys.argv[1], "title.png"))
     else:

@@ -336,7 +336,7 @@ def make():
             for j in range(15):
                 c = RUN + 5 if j == 0 else RUN + 45 if i % 60 else RUN + 42
                 put(px, py - 15 + j, c)
-    used = (a0 >= 0) | (a1 >= 0)
+    used = (a0 >= 0) | (near & (a1 >= 0))
     a0[used & (a0 < 0)] = a1[used & (a1 < 0)] = 1       # an arm came up: there was only step there before
     pairs = a0 * 1000 + a1 * 10 + third
     pairs[used & (a0 == a1)] = (a0 * 1000 + a1 * 10)[used & (a0 == a1)]

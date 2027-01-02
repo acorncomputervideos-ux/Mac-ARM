@@ -7,6 +7,7 @@ static int bad, checks;
 #define CHECK(c, ...) ({ checks++; if (!(c)) { if (bad++ < 12) { printf("FAIL line %d: ", __LINE__); printf(__VA_ARGS__); printf("\n"); } } })
 #include "apps/routeone/soccer.h"
 static long said[32];
+static struct { int x, y; } was[MEN];
 static void so_sound(int id) { CHECK(id >= SO_WHISTLE && id <= SO_MEOW, "sound %d", id); }
 static void so_said(int what, int side, int who) { CHECK(what > 0 && what < 32 && side >= -1 && side < 2 && who >= -1 && who < MEN, "said %d %d %d", what, side, who); said[what]++; }
 static void holds(void)
@@ -14,6 +15,10 @@ static void holds(void)
     int off = 0;
     for (int i = 0; i < MEN; i++) {
         struct man *m = &so.m[i];
+        int in = m->x > PL ? m->x - PL : -m->x, before = was[i].x > PL ? was[i].x - PL : -was[i].x;
+        bool inside = in > 20 * Q && in < 200 * Q && so_abs(m->y - MID) < GOAL_W, outside = before > 20 * Q && !(before < 200 * Q && so_abs(was[i].y - MID) < GOAL_W);
+        CHECK(!(inside && outside && so_far(m->x - was[i].x, m->y - was[i].y) < 300 * Q), "man %d went through the net", i);
+        was[i].x = m->x, was[i].y = m->y;
         off += m->off;
         CHECK(m->x >= -400 * Q && m->x <= PL + 400 * Q && m->y >= -400 * Q && m->y <= PW + 400 * Q && m->z >= 0 && m->z < 400 * Q, "man %d at %d %d %d", i, m->x / Q, m->y / Q, m->z / Q);
         CHECK(so_abs(m->vx) < 500 && so_abs(m->vy) < 500, "speed");

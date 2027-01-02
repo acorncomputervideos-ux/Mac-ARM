@@ -500,7 +500,7 @@ static void body_step(struct man *m, int i)
         if (m->z <= 0) m->z = m->vz = 0;
     }
     int v = so_far(m->vx, m->vy);
-    m->legs = (uint16_t)(m->legs + v);
+    m->legs = (uint16_t)(m->legs + v * 3 / 4);  /* 4096: two strides at a run, or twice two at a trot */
     if (m->act == A_MOVE) {
         if (v > 20) turn_to(m, so_angle(m->vx, m->vy), v > 110 ? 12 : 16);
         if (v > 175) m->tired = (int16_t)so_min(m->tired + 1, 6000);
@@ -574,14 +574,14 @@ static void keeper(int i)
                 return;
             }
             if (m->think) { m->vx = m->vx * 3 / 4, m->vy = m->vy * 3 / 4; return; }
-            int react = 34 + so.s[s].keeper * 5 + (human(s) ? 12 : so.level * 5);                       /* does it see it in time? */
+            int react = 25 + so.s[s].keeper * 5 + (human(s) ? 12 : so.level * 5);                       /* does it see it in time? */
             if (so_rand(100) > react) { m->think = (int16_t)(4 + so_rand(8)); return; }
             if (far < 75 * Q) {
                 act(i, z > 190 * Q ? A_UP : z < 60 * Q ? A_LOW : A_UP);
                 if (z > 190 * Q) m->vz = 230;
                 m->vx = m->vy = 0;
             } else {
-                int reach = so_min(far, (225 + so.s[s].keeper * 9) * Q), t = so_max(n, 8);
+                int reach = so_min(far, (204 + so.s[s].keeper * 9) * Q), t = so_max(n, 8);
                 m->vy = so_clip((off > 0 ? 1 : -1) * (reach - 90 * Q) / t, -235, 235);
                 m->vx = 0, m->vz = so_clip(z / so_max(t, 6) / 2, 30, 190);
                 m->face = w > 0 ? 0 : 128;
@@ -911,7 +911,7 @@ static void ball_step(void)
             so.b.vx = m->vx, so.b.vy = m->vy, so.b.vz = 0;
             return;
         }
-        int v = so_far(m->vx, m->vy), beat = so_sin(m->legs / 20), lead = (34 + v * 20 / 100) * Q + (v > 60 ? (beat + 4096) * v / 4096 * Q / 20 : 0);
+        int v = so_far(m->vx, m->vy), beat = so_sin(m->legs / 16), lead = (34 + v * 20 / 100) * Q + (v > 60 ? (beat + 4096) * v / 4096 * Q / 20 : 0);
         int x = m->x + so_cos(m->face) * lead / 4096, y = m->y + so_sin(m->face) * lead / 4096;
         so.b.vx = (x - so.b.x) * 5 / 16, so.b.vy = (y - so.b.y) * 5 / 16;
         int q = so_far(so.b.vx, so.b.vy);
@@ -1324,8 +1324,24 @@ static void cat_step(void)                      /* he has every right to be here
     if (so.cat_y > PW + 600 * Q) so.cat_t = 0;
 }
 
+static void no_ghosts(struct man *m, int ox, int oy)    /* nobody goes through a net: round it, or into it by the front */
+{
+    for (int e = 0; e < 2; e++) {
+        int w = e ? 1 : -1, gx = e ? PL : 0, in = (m->x - gx) * w, was = (ox - gx) * w, dy = m->y - MID, wasy = oy - MID, side = GOAL_W + 24 * Q;
+        if (in <= 0 || in >= 230 * Q || so_abs(dy) >= side) continue;
+        if (was > 0 && was < 230 * Q && so_abs(wasy) >= side) m->y = MID + (wasy > 0 ? side : -side);          /* from the side */
+        else if (was >= 230 * Q) m->x = gx + w * 230 * Q;                       /* from behind */
+        else if (was <= 0 && so_abs(dy) > GOAL_W - 30 * Q) m->x = gx;           /* a post */
+        else {
+            m->y = MID + so_clip(dy, -GOAL_W + 30 * Q, GOAL_W - 30 * Q);
+            if (in > 140 * Q) m->x = gx + w * 140 * Q;
+        }
+    }
+}
 static void so_step(int in0, int in1)
 {
+    int32_t from[MEN][2];
+    for (int i = 0; i < MEN; i++) from[i][0] = so.m[i].x, from[i][1] = so.m[i].y;
     so.t++;
     if (so.net_t) so.net_t--;
     switch (so.phase) {
@@ -1399,6 +1415,7 @@ static void so_step(int in0, int in1)
             int d = so_far(dx, dy);
             if (d < 48 * Q && d > 0) { int p = (48 * Q - d) / 4; a->x -= dx * p / d, a->y -= dy * p / d, b->x += dx * p / d, b->y += dy * p / d; }
         }
+    for (int i = 0; i < MEN; i++) no_ghosts(&so.m[i], from[i][0], from[i][1]);
     ref_step();
     cat_step();
 }

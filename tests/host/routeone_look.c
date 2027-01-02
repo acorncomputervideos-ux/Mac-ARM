@@ -2,7 +2,7 @@
  *     look ART W H SCREEN STEPS EVERY [FROM] [HOME AWAY WEATHER] > raw BGR0 pictures, W x H
  * SCREEN: title menu teams lineup demo play pens paper tables knock cup options how0-2 pause half
  * Environment: DICE=n, HAND=1 (the left side waits for a person), TELL=1 and HEAR=1 (what happened, what would be heard),
- * KEYS=step:bits,... (buttons pressed), LOGO=1 (the name across the top) */
+ * KEYS=step:bits,... (buttons pressed), LOGO=1 (the name across it), CAP=words (said in big letters) */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -57,6 +57,7 @@ int main(int c, char **v)
         bool show = i >= from && (i - from) % every == 0;
         if (show || GM.photo_t) game_draw();
         if (show && getenv("LOGO")) draw_match(), blit(P_LOGO, vw / 2 - pic_of(P_LOGO).w / 2, vh - 66, false, 0, 0);
+        if (show && getenv("CAP")) big_mid(vw / 2, 34, getenv("CAP"));
         if (show && getenv("HEAR")) fprintf(stderr, "N %d %d\n", i, noise_);
         if (show) for (int y = 0; y < vh; y++) fwrite(scr[y], 4, (size_t)vw, stdout);
     }

@@ -62,6 +62,7 @@ struct world {
     int16_t famous, goose, inspect, dark;                       /* who, or how long */
     uint8_t had, cat_x, cat_y, pad;
     int16_t graph[3][48], ngraph;                               /* month by month: money in hundreds, liked, cured */
+    uint8_t demo, met[ILLS];                                    /* met: complaints seen here, and how many were cured */
     uint32_t sum;
 };
 static struct world W;
@@ -183,7 +184,7 @@ static void spread(uint16_t *f, int gx, int gy)                 /* how far every
             if (!(can[c] >> k & 1))
                 continue;
             int n = AT(x + way_x[k], y + way_y[k]);
-            if (f[n] != FAR)
+            if (f[n] != FAR || !W.ground[n])
                 continue;
             f[n] = (uint16_t)(f[c] + 1);
             if (!block[n])                                      /* a thing may be got up from, but not walked through */

@@ -186,6 +186,8 @@ static struct act *add_act(int kind, int side, int who, int x, int y, int z, int
 }
 static void pass_to(int k, int i, int x, int y, int z, int arc)
 {
+    if (!field.nact && (field.bx < 0 || field.bx > 1000 * U) && ABS(field.by - 500 * U) < 116 * U)      /* it lies behind a goal: round the net, not through it */
+        add_act(A_PASS, k, -1, field.bx < 0 ? 6 : 994, field.by < 500 * U ? 384 : 616, 0, 12, 0);
     int fx = field.bx / U, fy = field.by / U, all = 0, mx = field.man[k][MAX(i, 0)].x / U, my = field.man[k][MAX(i, 0)].y / U, from = 0, holder = field.who, side = field.side;
     for (int n = field.at; n < field.nact; n++) {
         const struct act *a = &field.act[n];
@@ -220,6 +222,14 @@ static void field_idle(const struct play *g)    /* the ball goes about; field.wa
     field.nact = field.at = field.t = 0;
     int k = field.side, h = field.who;
     if (h < 0 || !is_on(g, k, h) || !f_on(&g->s[k].p[h])) {     /* nobody's: the nearest */
+        bool out = field.bx < 10 * U || field.bx > 990 * U;
+        if (out) {                      /* a goal kick: the keeper of that end has it back, and kicks it to whose turn it is */
+            k = (field.bx < 500 * U) == (way(0) > 0) ? 0 : 1, h = f_keeper(&g->s[k]);
+            if (h >= 0 && is_on(g, k, h)) {
+                pass_to(k, h, fwd(k, 45), field.by < 500 * U ? 425 : 575, 0, 20);
+                return;
+            }
+        }
         k = field.want, h = nearest(g, k, field.bx, field.by, -1);
         if (h >= 0)
             pass_to(k, h, lim((field.bx + field.man[k][h].x) / 2 / U, 20, 980), lim((field.by + field.man[k][h].y) / 2 / U, 20, 980), 0, 0);
@@ -321,9 +331,8 @@ static void field_move(const struct play *g, const struct event *e)     /* a mov
         field.who = nearest(g, field.side, field.bx, field.by, -1);
     if (pen) {
         field.dead = true, field.who = who, field.side = k;
-        field.bx = X_(890) * U, field.by = 500 * U, field.bz = 0;
         if (field.one_way)                /* he has walked up already */
-            stand(&field.man[k][who], X_(800), 500), keep_still(g);
+            field.bx = X_(890) * U, field.by = 500 * U, field.bz = 0, stand(&field.man[k][who], X_(800), 500), keep_still(g);
         add_act(A_SET, k, who, X_(890), 500, 0, field.one_way ? 24 : 40, 0)->set = SET_PEN;
         add_act(A_RUN, k, who, X_(882), 505, 0, 10, 0);
         sx = 890, sy = 500;
@@ -420,8 +429,11 @@ static void field_move(const struct play *g, const struct event *e)     /* a mov
     } else {
         bool over = vr(2);
         add_act(A_SHOT, k, who, goal + out * 46, over ? 470 + vr(60) : vr(2) ? 370 + vr(50) : 580 + vr(50), over ? 38 + vr(20) : 3, fr + 2, 0);
+        int by = field.act[field.nact - 1].y;
         add_act(A_WAIT, !k, -1, goal + out * 46, 500, 0, 24, 0)->set = 7;
-        add_act(A_PASS, !k, f_keeper(&g->s[!k]), X_(955), 520, 0, 16, 20);      /* thrown back for the goal kick */
+        by = (over ? vr(2) : by < 500) ? 384 : 616;     /* a boy behind the goal rolls it round the side of the net */
+        add_act(A_PASS, !k, -1, goal - out * 6, by, 0, over ? 18 : 10, 0);
+        add_act(A_PASS, !k, f_keeper(&g->s[!k]), X_(955), by < 500 ? 425 : 575, 0, 16, 20);      /* and it is thrown back for the goal kick */
     }
 #undef X_
 }
@@ -517,6 +529,23 @@ static void moved(struct sprite *s)
     else if (v < 12 && field.frame % 3 == 0 && far_(field.bx - s->x, field.by - s->y) > 20 * U)
         turn(s, dir_of(field.bx - s->x, field.by - s->y, s->dir));      /* he watches the ball */
 }
+/* the nets are not to be run through: nobody gets over the line between the posts, nor in from the side or the back */
+enum { POST_A = 436, POST_B = 564, NET_DEEP = 42 };
+static bool in_net(const struct sprite *s)
+{
+    return s->y > POST_A * U && s->y < POST_B * U && ((s->x < 4 * U && s->x > -NET_DEEP * U) || (s->x > 996 * U && s->x < (1000 + NET_DEEP) * U));
+}
+static void kept_out(struct sprite *s, int wasx, int wasy)
+{
+    if (!in_net(s))
+        return;
+    if (wasx >= 4 * U && wasx <= 996 * U)
+        s->x = s->x < 500 * U ? 4 * U : 996 * U, s->vx = 0;
+    else if (wasy <= POST_A * U || wasy >= POST_B * U)
+        s->y = wasy, s->vy = 0;
+    else
+        s->x = wasx, s->vx = 0;
+}
 /* what is to be seen of him */
 static struct spot pictured(const struct sprite *s, int i, bool keeper, bool has)
 {
@@ -600,7 +629,7 @@ static void begin(const struct play *g, struct act *a)
     } else if (a->kind == A_SHOW) {
         field.party = true, field.party_side = a->side, field.goal_at = field.npast;
     } else if (a->kind == A_SET) {
-        field.dead = true, field.side = a->side, field.who = a->who, field.bx = a->x * U, field.by = a->y * U, field.bz = 0;
+        field.dead = true, field.side = a->side, field.who = a->who;
         arrange(g, a);
     } else if (a->kind == A_FOUL) {
         struct sprite *v = &field.man[a->side][a->who];
@@ -660,6 +689,12 @@ static void field_step(const struct play *g)
             field.bx = field.fx + (dx - field.fx) / 16 * p / 16, field.by = field.fy + (dy - field.fy) / 16 * p / 16;
             field.bz = (field.fz * (n - t) + a->z * U * t) / n + a->arc * U * 4 * t / n * (n - t) / n;
         }
+        if (a->kind == A_SET) {         /* it is rolled to the spot */
+            int p = MIN(t * 16, 256);
+            field.bx = field.fx + (a->x * U - field.fx) / 16 * p / 16, field.by = field.fy + (a->y * U - field.fy) / 16 * p / 16, field.bz = field.fz * (256 - p) / 256;
+            if (p == 256)
+                field.bx = a->x * U, field.by = a->y * U;
+        }
         bool there = true;
         if (a->kind == A_SET && a->who >= 0) {
             const struct sprite *s = &field.man[a->side][a->who];
@@ -690,7 +725,7 @@ static void field_step(const struct play *g)
             struct sprite *s = &field.man[k][i];
             if (!is_on(g, k, i))
                 continue;
-            int left = -field.t, duty = -1;
+            int left = -field.t, duty = -1, wasx = s->x, wasy = s->y;
             for (int n = field.at; n < field.nact && duty < 0; n++) {   /* the next thing he has to do, and when */
                 const struct act *q = &field.act[n];
                 left += q->frames;
@@ -738,8 +773,8 @@ static void field_step(const struct play *g)
                 s->vx = lim((s->tx - s->x) / T, -9 * U, 9 * U), s->vy = lim((s->ty - s->y) / T, -12 * U, 12 * U);
             } else if (s->placed) {
                 towards(s, s->tx, s->ty, (field.dead ? 5 : 6) * U);
-            } else if (i == field.chaser[k] && !field.dead && shown != A_SHOT) {        /* he closes in, goal side */
-                towards(s, field.bx - way(k) * 26 * U, field.by + 8 * U, 4 * U + 20);
+            } else if (i == field.chaser[k] && !field.dead && shown != A_SHOT && field.bx > 0 && field.bx < 1000 * U) {  /* he closes in, goal side; once it is out he lets it go */
+                towards(s, lim(field.bx - way(k) * 26 * U, 14 * U, 986 * U), field.by + 8 * U, 4 * U + 20);
             } else if (!(k == field.side && i == field.who)) {
                 int x, y;
                 home_of(g, k, i, &x, &y);
@@ -756,7 +791,7 @@ static void field_step(const struct play *g)
                         continue;
                     s->x += dx > 0 || (!dx && i & 1) ? U / 2 : -U / 2, s->y += dy > 0 || (!dy && i & 1) ? U : -U;
                 }
-            moved(s);
+            moved(s), kept_out(s, wasx, wasy);
         }
     struct sprite *r = field.ref;
     if (r[0].pose == P_RUN)

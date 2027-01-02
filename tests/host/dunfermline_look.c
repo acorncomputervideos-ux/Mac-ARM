@@ -22,6 +22,11 @@ static void v_sound(int id) { if (id >= V_SOUNDS) abort(); }
 int64_t inflate_zlib(const uint8_t *in, size_t len, uint8_t *out, size_t cap);          /* src/media/inflate.c */
 static bool unpack(const uint8_t *from, int len, uint8_t *to, int room) { return inflate_zlib(from, (size_t)len, to, (size_t)room) == room ? true : (puts("a picture is spoilt"), exit(1), false); }
 
+#ifndef MATCHES
+#define MATCHES 6
+#endif
+#define STR(x) STR_(x)
+#define STR_(x) #x
 int main(int argc, char **argv)
 {
     static uint8_t all[1 << 21];
@@ -66,7 +71,7 @@ int main(int argc, char **argv)
             return puts("the game is spoilt"), 1;
         /* and a match runs smoothly: nobody jumps, but for a cut or a man coming on, nor does the ball */
         long steps = 0, moves = 0;
-        for (int match = 0; match < 4; match++) {
+        for (int match = 0; match < MATCHES; match++) {
             f_new(20261996u + (unsigned)match, 40, "Alex", "Marshall"), settle();
             see.view = M_PITCH, see.speed = 1;
             while (see.screen != S_LIVE) {
@@ -87,6 +92,17 @@ int main(int argc, char **argv)
                 const struct still_ *q = &field.past[field.npast - 1];
                 if (cut || see.panel || field.wipe || field.replay || live.half == SHOOTOUT)
                     continue;
+                for (int k = 0; k < 2; k++)     /* nobody in the net, and the ball does not come back out through it */
+                    for (int i = 0; i < 16; i++) {
+                        int x = q->man[k][i].x / 16, y = q->man[k][i].y / 16;
+                        if (q->man[k][i].on && (x < 0 || x > 1000) && y > 438 && y < 562)
+                            return printf("man %d of side %d is in the net at step %ld, minute %d (%d, %d)\n", i, k, steps, live.minute, x, y), 1;
+                    }
+                for (int e = 0; e < 2; e++) {
+                    int from = e ? was.bx / 16 - 1000 : -was.bx / 16, to = e ? q->bx / 16 - 1000 : -q->bx / 16, y = (q->by + was.by) / 32;
+                    if (from > 2 && to <= 2 && y > 446 && y < 554 && q->bz / 16 < 24)
+                        return printf("the ball comes back through the net at step %ld, minute %d\n", steps, live.minute), 1;
+                }
                 if (far_(q->bx - was.bx, q->by - was.by) / 16 > 90)
                     return printf("the ball jumps at step %ld, minute %d\n", steps, live.minute), 1;
                 for (int k = 0; k < 2; k++)
@@ -95,7 +111,7 @@ int main(int argc, char **argv)
                             return printf("man %d of side %d jumps at step %ld, minute %d\n", i, k, steps, live.minute), 1;
             }
         }
-        printf("dunfermline: %ld steps of four matches, %ld moves, all smooth\n", steps, moves);
+        printf("dunfermline: %ld steps of " STR(MATCHES) " matches, %ld moves, all smooth\n", steps, moves);
         printf("dunfermline: %ld things pressed, %ld summers\n", presses, seasons);
         return 0;
     }

@@ -1029,7 +1029,7 @@ static void draw_books(void)
             best = MAX(best, W.track[i].thrill);
     board_(8, 8, 420, 302, "The Books", true);
     text(18, 30, p->name, HEAD);
-    static const char *const what[] = { "Through the gate", "How much we are liked", "In the bank, less the loan", "A coaster with a thrill of" };
+    static const char *const what[] = { "Through the gate", "How much we are liked", "In the bank, and ours", "A coaster with a thrill of" };
     for (int i = 0; i < 3 + (p->ride > 0); i++) {
         int y = 46 + i * 14, v = i == 0 ? (int)W.came : i == 1 ? W.liked / 10 : i == 2 ? (W.cash - W.loan) / 100 : best, w = i == 0 ? p->came : i == 1 ? p->liked / 10 : i == 2 ? p->bank : p->ride;
         bool ok = goal_met(i);

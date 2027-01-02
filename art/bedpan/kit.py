@@ -22,11 +22,12 @@ RAMPS = dict(
     GREY="34344a 50546c 707890 949eb0 b8c2cc dce2e6", MOSS="28341c 445424 687830 8c9c44 b4c064 dce098",
     FLOOR="6c7890 8490a4 9cabb8 b2c0c8 c6d2d6 dae2e2", LINO="5c7c78 74988e 8cb0a2 a2c4b2 b8d4c2 d0e4d4",
     GRASS="1e4c34 2c6438 3c7c3c 509444 68ac4c 88c45c", STONE="58506c 746c84 9088 9c a8a4b0 c2c0c6 dcdcdc".replace("9088 9c", "90889c"),
-    TILE="5880a0 7ca4bc a0c4d4 c0dce4 dcf0f2 f6ffff", ROSE="84586c a47484 c4949c dcb2b2 eccccc f8e4e0")
+    TILE="5880a0 7ca4bc a0c4d4 c0dce4 dcf0f2 f6ffff", ROSE="84586c a47484 c4949c dcb2b2 eccccc f8e4e0",
+    SKIN1="74404c b0685c dc9478 f4b898 fcd4b8 fff0dc", SKIN2="3c2028 64342c 8c5038 b07048 cc9060 e4b484", SKIN3="241820 402824 603c30 805440 a07054 c09074", BLOND="5c3c2c 8c6030 bc8c3c dcb450 f4d878 fcf0b0", GINGER="501c1c 80301c b04c20 d46c2c ec9448 f8bc78")
 NAMES = list(RAMPS)
 C = {n: 1 + 6 * i for i, n in enumerate(NAMES)}             # the darkest shade of each
 PAL = [(0, 0, 0)] + [tuple(int(h[i:i + 2], 16) for i in (0, 2, 4)) for n in NAMES for h in RAMPS[n].split()]
-assert len(PAL) < 200, len(PAL)
+assert len(PAL) < 236, len(PAL)
 LIGHT = np.array([.22, .50, .84]) / np.linalg.norm([.22, .50, .84])
 STEP = 1 / (22.6 * SS)
 
@@ -89,7 +90,7 @@ class Model:
         r1 = r if r1 is None else r1
         ax = b - a
         L = np.linalg.norm(ax)
-        ax = ax / max(L, 1e-9)
+        ax = ax / L if L > 1e-6 else V(0, 0, 1)
         u = np.cross(ax, V(0, 0, 1) if abs(ax[2]) < .9 else V(1, 0, 0))
         u /= np.linalg.norm(u)
         v = np.cross(ax, u)
@@ -137,6 +138,13 @@ class Model:
     def move(self, *v):
         self.p = [p + V(*v) for p in self.p]
         self.stamps = [(p + V(*v), c, q) for p, c, q in self.stamps]
+        return self
+
+    def swap(self):
+        """turned so that its back is to the other far wall"""
+        f = lambda p: p[..., [1, 0, 2]]
+        self.p, self.n = [f(p) for p in self.p], [f(np.array(n)) for n in self.n]
+        self.stamps = [(f(p), c, q) for p, c, q in self.stamps]
         return self
 
     def put(self, o):

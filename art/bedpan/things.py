@@ -28,7 +28,7 @@ def desk(t, on):
     """the front desk: whoever works there sits behind it, at y 0 to 1"""
     m = Model()
     m.box(.06, 1.25, 0, 1.88, .5, .62, bands("WOOD", "PINE", 0, .47, .9), "PINE", "WOOD"), m.box(0, 1.2, .62, 2, .6, .06, "CREAM", right="PINE")
-    m.box(.75, 1.752, .2, .5, .01, .3, "WHITE"), m.quad(V(.94, 1.765, .24), (.12, 0, 0), (0, 0, .22), (0, 1, 0), "RED"), m.quad(V(.88, 1.767, .3), (.24, 0, 0), (0, 0, .1), (0, 1, 0), "RED")
+    m.box(.75, 1.752, .2, .5, .01, .3, "WHITE"), m.ball(.94, 1.77, .39, .075, "RED", .075, .01), m.ball(1.06, 1.77, .39, .075, "RED", .075, .01), m.rod((1, 1.77, .38), (1, 1.77, .28), .07, "RED", .01)
     m.box(.2, 1.35, .68, .36, .24, .24, "CREAM", right="DARK"), m.box(.16, 1.62, .68, .42, .12, .03, "GREY")
     m.ball(1.25, 1.45, .7, .07, "YELLOW", .06), m.dot(1.25, 1.45, .79, "YELLOW", 5)
     for i in range(3):
@@ -78,8 +78,11 @@ def ear(t, on):
     for i in range(14):
         k = i / 13
         m.rod(a + (b - a) * k + V(0, 0, .12 * math.sin(k * 3)), a + (b - a) * min(k + .08, 1) + V(0, 0, .12 * math.sin(k * 3)), .07 + (.42 + w) * k ** 2.2, "YELLOW" if i % 4 else "ORANGE")
-    c = b + V(.0, .42, .05)
-    m.ball(*c, .3, "ORANGE", .3, .05), m.ball(*(c + V(0, .05, 0)), .18, "WOOD", .18, .04)
+    c = b + V(-.04, .3, .02)
+    for i in range(18):                          # the mouth of it
+        q = i * math.pi / 9
+        m.rod(c + V(.5 * math.cos(q), .02, .5 * math.sin(q)), c + V(.5 * math.cos(q + .36), .02, .5 * math.sin(q + .36)), .05 + w / 2, "YELLOW")
+    m.ball(*(c + V(0, .05, 0)), .46, "ORANGE", .46, .14), m.ball(*(c + V(.03, .2, 0)), .3, "WOOD", .3, .04), m.ball(*(c + V(.05, .24, 0)), .15, "INK", .15, .03)
     m.drum(1.35, .4, .66, .2, .05, "INK"), m.dot(.5, .805, .35, "GREEN", 4), m.dot(.65, .805, .35, "YELLOW", 4)
     for i in range(3):
         m.ball(1.0 + i * .18, .8, .35, .05, "CREAM", .05, .03)
@@ -163,9 +166,9 @@ def pond(t, on):
 
 def magnet(t, on):
     m = Model()
-    m.rod((1.3, .2, 0), (1.3, .2, 1.95), .06, "STEEL"), m.box(1.05, .05, 0, .6, .5, .5, "DARK", "STEEL")
-    m.rod((1.3, .2, 1.95), (.55, .6, 2.0), .05, "STEEL")
-    c, w = V(.55, .75, 1.55), .02 * ((t & 1) * 2 - 1) * on
+    m.rod((1.3, .2, 0), (1.3, .2, 2.5), .06, "STEEL"), m.box(1.05, .05, 0, .6, .5, .5, "DARK", "STEEL")
+    m.rod((1.3, .2, 2.5), (.55, .6, 2.55), .05, "STEEL")
+    c, w = V(.55, .75, 2.1), .02 * ((t & 1) * 2 - 1) * on
     for i in range(13):
         a, b = math.pi * i / 13, math.pi * (i + 1) / 13
         p = lambda q: c + V(.34 * math.cos(q) + w, 0, .28 * math.sin(q) + .05)
@@ -210,15 +213,15 @@ def toast(t, on):
 
 def weather(t, on):
     m = Model()
-    m.box(.2, .1, 0, 1.6, .5, .3, "GREY", "GREY"), m.rod((.6, .35, .3), (.6, .35, 2.1), .045, "WHITE")
+    m.box(.2, .1, 0, 1.6, .5, .3, "GREY", "GREY"), m.rod((1.5, .35, .3), (1.5, .35, 2.1), .045, "WHITE")
     for z in (.7, 1.1, 1.5):
-        m.rod((.6, .35, z), (.6, .35, z + .18), .05, "RED")
+        m.rod((1.5, .35, z), (1.5, .35, z + .18), .05, "RED")
     a = t * math.pi / 6 if on else .4
     for i in range(3):
         q = a + i * 2 * math.pi / 3
-        m.rod((.6, .35, 2.1), (.6 + .32 * math.cos(q), .35 + .32 * math.sin(q), 2.1), .02, "STEEL"), m.ball(.6 + .34 * math.cos(q), .35 + .34 * math.sin(q), 2.1, .08, "RED")
-    c = V(1.4, .55, .95)                         # and a fan
-    m.rod((1.4, .4, .3), c, .05, "STEEL"), m.ball(*c, .42, "DARK", .42, .1)
+        m.rod((1.5, .35, 2.1), (1.5 + .32 * math.cos(q), .35 + .32 * math.sin(q), 2.1), .02, "STEEL"), m.ball(1.5 + .34 * math.cos(q), .35 + .34 * math.sin(q), 2.1, .08, "RED")
+    c = V(.5, .55, .95)                         # and a fan
+    m.rod((.5, .4, .3), c, .05, "STEEL"), m.ball(*c, .42, "DARK", .42, .1)
     for i in range(4):
         q = t * math.pi / 8 * on + i * math.pi / 2
         for k in (.12, .2, .28):
@@ -226,7 +229,7 @@ def weather(t, on):
     m.ball(c[0], c[1] + .13, c[2], .07, "RED")
     if on:
         for i in range(4):
-            x = .9 + .25 * i
+            x = .1 + .25 * i
             m.line((x, 1.1 + .15 * ((t + i) % 4), .8 + .15 * (i % 2)), (x, 1.4 + .15 * ((t + i) % 4), .8 + .15 * (i % 2)), "WHITE", 5, 2)
     return m
 
@@ -421,6 +424,56 @@ def skeleton(t, on):
         m.rod((.38, .52, z), (.62, .52, z), .022, c)
     m.rod((.5, .5, .6), (.5, .5, 1.1), .03, c), m.ball(.5, .5, 1.22, .14, c, .15)
     m.dot(.5, .68, 1.24, "INK"), m.dot(.62, .58, 1.24, "INK"), m.dot(.56, .62, 1.14, "INK"), m.drum(.5, .48, 1.33, .24, .02, "INK"), m.drum(.5, .48, 1.34, .15, .2, "INK", r1=.14), m.drum(.5, .48, 1.36, .158, .05, "RED")
+    return m
+
+
+def leaves(m, r, z, n, seed, c="GREEN"):
+    """many small leaves on a round crown, so that it is rough and not a heap of balls"""
+    q = np.random.RandomState(seed)
+    k = np.arange(n) + .5
+    ph, th = np.arccos(1 - 2 * k / n), math.pi * (1 + 5 ** .5) * k
+    d = np.stack([np.cos(th) * np.sin(ph), np.sin(th) * np.sin(ph), np.cos(ph)], 1)
+    for e in d:
+        g = r * (.9 + .22 * q.rand())
+        p = np.random.RandomState(q.randint(1 << 30)).normal(size=(26, 3)) * .05 * (.6 + r)
+        m.add(V(0, 0, z) + e * V(g, g, g * .85) + p, e + q.normal(size=3) * .22, c)
+    m.ball(0, 0, z, r * .88, c, r * .76)
+
+
+def tree(k):
+    m = Model()
+    m.rod((0, 0, 0), (0, 0, 1.3), .1, "WOOD", .07)
+    if k:
+        leaves(m, .78, 1.9, 420, 3)
+    else:                                        # a tall one
+        for i in range(4):
+            leaves(m, .68 - .14 * i, 1.15 + .48 * i, 200 - 30 * i, 5 + i, "MOSS")
+    return m
+
+
+def bush(k):
+    m = Model()
+    leaves(m, .36, .26, 150, 9 + k)
+    for i in range(9 if k else 0):
+        a = i * 2.4
+        m.dot(.33 * math.cos(a), .33 * math.sin(a), .3 + .05 * (i % 4), ("RED", "YELLOW", "PINK")[k % 3], 4, .6)
+    return m
+
+
+def lamp():
+    m = Model()
+    m.drum(0, 0, 0, .13, .15, "INK"), m.rod((0, 0, 0), (0, 0, 1.9), .04, "INK"), m.drum(0, 0, 1.9, .1, .25, "YELLOW", r1=.15), m.drum(0, 0, 2.15, .18, .1, "INK", r1=.03)
+    return m
+
+
+def ambulance():
+    m = Model()
+    for x in (.45, 2.0):
+        m.ball(x, 1.02, .2, .2, "INK", .2, .06), m.ball(x, 1.07, .2, .09, "STEEL", .09, .04)
+    m.box(0, 0, .18, 1.75, 1, 1.15, lambda p: np.where((p[:, 2] > .5) & (p[:, 2] < .66), C["GREEN"], C["CREAM"]), "WHITE", "CREAM")
+    m.box(1.75, 0, .18, .75, 1, .5, lambda p: np.where((p[:, 2] > .5) & (p[:, 2] < .66), C["GREEN"], C["CREAM"]), "CREAM", "CREAM"), m.box(1.75, .06, .68, .4, .88, .5, "AQUA", "WHITE", "AQUA")
+    m.ball(1.6, .5, 1.4, .1, "BLUE", .09), m.dot(2.52, .2, .45, "YELLOW", 5), m.dot(2.52, .8, .45, "YELLOW", 5), m.box(2.5, .25, .25, .02, .5, .15, "STEEL")
+    m.ball(.8, 1.0, .98, .11, "RED", .11, .01), m.ball(.97, 1.0, .98, .11, "RED", .11, .01), m.rod((.885, 1.0, .95), (.885, 1.0, .8), .09, "RED", .01)
     return m
 
 

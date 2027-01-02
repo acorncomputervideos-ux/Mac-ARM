@@ -209,7 +209,7 @@ static void rail_line(const int *a, const int *b, int col)      /* each is x, y 
         rail_dot(x, y, z, col);
     }
 }
-static const uint8_t rail_col[CARS] = { K_GREEN, K_RED, K_BLUE };
+static const uint8_t rail_col[CARS] = { K_ORANGE, K_RED, K_BLUE };
 static void rail_at(const struct smp *s, int side, int *o)
 {
     int cx = -sine(s->yaw) * side / 4096, cy = sine(s->yaw + 64) * side / 4096, x = s->x + cx, y = s->y + cy;
@@ -326,6 +326,21 @@ static void draw_train(int s, int id)                           /* four cars, as
     }
 }
 
+/* ---- what is over their heads ---- */
+static struct { int16_t x, y; uint8_t what; } over_head[256];   /* drawn when it is already dark, so as to be seen */
+static int nover;
+static void bubble_at(int x, int y, int what)
+{
+    if (nover < (int)ARRAY_SIZE(over_head))
+        over_head[nover].x = (int16_t)x, over_head[nover].y = (int16_t)y, over_head[nover++].what = (uint8_t)what;
+}
+static void draw_bubbles(void)
+{
+    for (int i = 0; i < nover; i++)
+        blit(P_BUBBLE, over_head[i].x, over_head[i].y, -1, false, plain), blit(P_ICON + over_head[i].what, over_head[i].x - 3, over_head[i].y - 12, -1, false, plain);
+    nover = 0;
+}
+
 /* ---- rides, stalls and ornaments ---- */
 static const uint8_t slow_of[] = { 0, 3, 2, 2, 5, 2, 2, 3, 2, 3, 2, 3, 3, 3 };      /* steps to a frame */
 static void base_shade(const struct thing *t, int sx, int sy)   /* what it stands on is darker */
@@ -369,7 +384,7 @@ static void draw_thing(int i)
     }
     if (o && o->shut) {
         int by = sy + (w + h) * 4 - (k < T_COASTER ? 74 : 44), bx = sx + (w - h) * 8, q = tick_ / 4 % 12;
-        blit(P_BUBBLE, bx, by, 4000, false, plain), blit(P_ICON + (o->shut == 2 ? B_BROKEN : B_CROSS), bx - 3, by - 12 - (q > 9), 4000, false, plain);
+        bubble_at(bx, by - (q > 9), o->shut == 2 ? B_BROKEN : B_CROSS);
     }
 }
 
@@ -458,14 +473,14 @@ static void draw_folk(int i)
             high = 32;
     }
     if (p->bubble && p->bt)
-        blit(P_BUBBLE, sx, sy - high - (p->hold & HOLD_HAT ? 6 : 0), 4000 + z, false, plain), blit(P_ICON + p->bubble, sx - 3, sy - high - (p->hold & HOLD_HAT ? 6 : 0) - 12, 4000 + z, false, plain);
+        bubble_at(sx, sy - high - (p->hold & HOLD_HAT ? 6 : 0), p->bubble);
 }
 
 /* ---- when it gets dark ---- */
 static uint8_t night[5][256], glow[VW * VH];
 static void night_init(void)
 {
-    static const uint8_t by[5][3] = { { 100, 100, 100 }, { 97, 86, 86 }, { 86, 66, 76 }, { 60, 52, 74 }, { 40, 42, 66 } };
+    static const uint8_t by[5][3] = { { 100, 100, 100 }, { 97, 90, 88 }, { 84, 74, 82 }, { 60, 52, 74 }, { 40, 42, 66 } };
     for (int i = 0; i < 256; i++) {
         for (int l = 0; l < 5; l++) {
             night[l][i] = (uint8_t)i;
@@ -603,5 +618,5 @@ static void draw_world(void)
     EACH(i)
         if (W.folk[i].state != ST_HELD)
             draw_folk(i);
-    draw_gulls(), draw_dark(), draw_rain();
+    draw_gulls(), draw_dark(), draw_bubbles(), draw_rain();
 }

@@ -143,6 +143,9 @@ $(BUILD)/apps/SundayRun: $(wildcard apps/sundayrun/*.py) $(wildcard apps/sundayr
 $(eval $(call nf_app,NoFault,apps/nofault/nofault.c,apps/nofault/resources.py))
 $(BUILD)/apps/NoFault.elf: $(wildcard apps/nofault/*.h) apps/vector/player.h src/media/inflate.c src/media/mp3.c src/media/mp3.h src/media/mp3tab.h
 $(BUILD)/apps/NoFault: $(wildcard apps/nofault/*.py) $(wildcard apps/nofault/music/*.mp3) apps/nofault/edition.h
+$(eval $(call nf_app,Tall,apps/tall/tall.c,apps/tall/resources.py))
+$(BUILD)/apps/Tall.elf: $(wildcard apps/tall/*.h) apps/vector/player.h src/media/inflate.c src/media/mp3.c src/media/mp3.h src/media/mp3tab.h
+$(BUILD)/apps/Tall: $(wildcard apps/tall/*.py) $(wildcard apps/tall/music/*.mp3) apps/tall/edition.h art/tall/pics.bin
 $(eval $(call nf_app,Bedpan,apps/bedpan/bedpan.c,apps/bedpan/resources.py))
 $(BUILD)/apps/Bedpan.elf: $(wildcard apps/bedpan/*.h) apps/vector/player.h src/media/inflate.c src/media/mp3.c src/media/mp3.h src/media/mp3tab.h
 $(BUILD)/apps/Bedpan: $(wildcard apps/bedpan/*.py) $(wildcard apps/bedpan/music/*.mp3) apps/bedpan/edition.h art/bedpan/pics.bin
@@ -218,6 +221,7 @@ TITLE_QuizNight := Quiz Night
 TITLE_SundayRun := The Sunday Run
 TITLE_NoFault := No Fault Found
 TITLE_Bedpan := Bedpan Alley
+TITLE_Tall := Must Be This Tall
 TITLE_Skirting := Skirting Board Grand Prix
 TITLE_Innocent := It Was Like That
 TITLE_NightOut := Edwin's Night Out
@@ -239,7 +243,7 @@ TITLE_TinCans := Tin Cans
 TEST_FOLDER := Applications/Test Programs
 folder = $(if $(filter $(R68_APPS) $(BUILD)/apps68k/Hello68k %/Hello68k %/Stuck,$(1)),$(TEST_FOLDER),Applications)
 title = $(or $(TITLE_$(notdir $(1))),$(notdir $(1)))
-COMMON_APPS := Fleapit Fence PocketPost GamesRoom Radio Earshot PressRoom SafetyNet Vector VectorBook SquareGo Innocent NightOut3D Engaged Tennis Slime QuizNight Sleeper SundayRun NoFault Bedpan Skirting NightOut KnickKnacks CornerShop PartyLine PaperRound Magpie Flipside Tessel Dunfermline Nimby Oompah Galley Foolscap Ledger PaperWings Letterbox Chess Paintbox Patience Parrot Lightbox Daybook Gauges Stuck Unpacker NightFair NineGreens LostCluster TinCans Shoebox Tinker Installer
+COMMON_APPS := Fleapit Fence PocketPost GamesRoom Radio Earshot PressRoom SafetyNet Vector VectorBook SquareGo Innocent NightOut3D Engaged Tennis Slime QuizNight Sleeper SundayRun NoFault Bedpan Tall Skirting NightOut KnickKnacks CornerShop PartyLine PaperRound Magpie Flipside Tessel Dunfermline Nimby Oompah Galley Foolscap Ledger PaperWings Letterbox Chess Paintbox Patience Parrot Lightbox Daybook Gauges Stuck Unpacker NightFair NineGreens LostCluster TinCans Shoebox Tinker Installer
 $(BUILD)/apps/Shoebox.elf: apps/shoebox/core.c apps/shoebox/core.h apps/shoebox/script.c apps/shoebox/art.h apps/common/words.h apps/common/edit.h
 $(BUILD)/apps/Daybook.elf: src/toolbox/agenda.h
 $(BUILD)/apps/LostCluster.elf: apps/lostcluster/story.h
@@ -619,6 +623,12 @@ test: $(TEST_NEEDS)
 	python3 -c "import zlib; open('$(BUILD)/tests/bedpan.pics','wb').write(zlib.decompress(open('art/bedpan/pics.bin','rb').read()))"
 	$(HOSTCC) -std=gnu11 -O2 -g -Wall -Wextra -Wno-unused-function -Wno-format-truncation -fsanitize=address,undefined -fno-sanitize-recover=undefined -I. tests/host/bedpan_look.c -lm -o $(BUILD)/tests/bedpan_look
 	$(BUILD)/tests/bedpan_look $(BUILD)/tests/bedpan.pics $(BUILD)/tests monkey:9000
+	@# Must Be This Tall: every roller coaster goes round, all eight parks are run for years, and a cat is let loose in the office
+	$(HOSTCC) -std=gnu11 -O2 -g -Wall -Wextra -Wno-unused-function -fsanitize=address,undefined -fno-sanitize-recover=undefined -I. tests/host/test_tall.c -o $(BUILD)/tests/test_tall
+	$(BUILD)/tests/test_tall 1 0 3 & a=$$!; $(BUILD)/tests/test_tall 1 1 3 & b=$$!; $(BUILD)/tests/test_tall 1 2 3 && wait $$a && wait $$b
+	python3 -c "import zlib; open('$(BUILD)/tests/tall.pics','wb').write(zlib.decompress(open('art/tall/pics.bin','rb').read()))"
+	$(HOSTCC) -std=gnu11 -O2 -g -Wall -Wextra -Wno-unused-function -Wno-format-truncation -fsanitize=address,undefined -fno-sanitize-recover=undefined -I. tests/host/tall_look.c -lm -o $(BUILD)/tests/tall_look
+	$(BUILD)/tests/tall_look $(BUILD)/tests/tall.pics $(BUILD)/tests monkey:9000
 	@# The Sunday Run: every way home, every place against the clock, the attract mode, and a cat on the keyboard
 	python3 apps/sundayrun/art.py $(BUILD)/tests/sundayrun
 	$(HOSTCC) -std=gnu11 -O2 -g -Wall -Wextra -Wno-unused-function -Wno-unused-variable -fsanitize=address,undefined -fno-sanitize-recover=undefined -I. tests/host/test_sundayrun.c -lm -o $(BUILD)/tests/test_sundayrun

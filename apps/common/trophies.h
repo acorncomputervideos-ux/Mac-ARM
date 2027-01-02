@@ -6,7 +6,7 @@
  * reads the whole list.
  */
 enum { TG_VECTOR, TG_NIGHTOUT3D, TG_INNOCENT, TG_SQUAREGO, TG_SLIME, TG_SKIRTING, TG_TENNIS, TG_NIGHTOUT, TG_TESSEL, TG_SLEEPER, TG_QUIZ, TG_DUNFERMLINE,
-       TG_NIMBY, TG_BAIZE, TG_POCKET, TG_NIGHTFAIR, TG_PAPERWINGS, TG_DOOM, TG_WADDLERS, TG_NINEGREENS, TG_CHESS, TG_PATIENCE, TG_LOST, TG_SUNDAYRUN, TG_NOFAULT, TG_BEDPAN, TGAMES };
+       TG_NIMBY, TG_BAIZE, TG_POCKET, TG_NIGHTFAIR, TG_PAPERWINGS, TG_DOOM, TG_WADDLERS, TG_NINEGREENS, TG_CHESS, TG_PATIENCE, TG_LOST, TG_SUNDAYRUN, TG_NOFAULT, TG_BEDPAN, TG_TALL, TGAMES };
 enum { TS_TWO = 1, TS_QUICK = 2, TS_LONG = 4 };         /* for two or more; a quick go; a long evening */
 enum { TU_NONE, TU_POINTS, TU_BREAK, TU_STROKES, TU_TIME, TU_PEOPLE };  /* what its scores are; strokes and times: the fewer the better */
 enum { TROPHIES_EACH = 8 };
@@ -71,6 +71,9 @@ static const struct tg_game tg_games[TGAMES] = {
     [TG_BEDPAN] = { "Bedpan Alley", "Run a hospital. There is a goose in it.", TS_LONG, TU_PEOPLE, {
         { 0, "All Better", "Cure somebody" }, { 1, "Good Bedside Manner", "Meet every goal of a hospital" }, { 2, "Consultant", "Four hospitals" }, { 3, "Grapes From Everybody", "Be liked 90%" },
         { 4, "New Wing", "Fifty thousand in the bank" }, { 5, "Harley Alley", "All eight hospitals" }, { 6, "Twenty-four Stars", "Three stars in every one" } } },
+    [TG_TALL] = { "Must Be This Tall", "A seaside park of your own. Hold on to your hat.", TS_LONG, TU_PEOPLE, {
+        { 0, "Roll Up", "A hundred people through the gate" }, { 1, "Tall Enough", "Meet every goal of a park" }, { 2, "Hands In The Air", "A roller coaster with a thrill of 75" }, { 3, "Twice Round", "One with two loops" },
+        { 4, "Candy Floss For All", "Be liked 90%" }, { 5, "Twenty Thousand Pounds", "In the bank, and ours" }, { 6, "The Whole Coast", "All eight parks" }, { 7, "Exactly This Tall", "Three stars in every one" } } },
 };
 static int tg_count(int g) { int n = 0; while (n < TROPHIES_EACH && tg_games[g].t[n].title) n++; return n; }
 static inline bool tg_lowest(int g) { return tg_games[g].unit == TU_STROKES || tg_games[g].unit == TU_TIME; }

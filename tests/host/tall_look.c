@@ -60,11 +60,13 @@ int main(int n, char **a)
         else if (!strncmp(s, "place", 5)) begin(x);
         else if (!strncmp(s, "cash", 4)) W.cash += x;
         else if (!strncmp(s, "months", 6)) { robot_new(); for (int k = 0; k < x * MONTH; k++) { sim_step(), robot(), nev = 0; if (W.nletter && k % 400 == 0) letter_answer(0, 1); } }
-        else if (!strncmp(s, "hour", 4)) { int z = G.speed; G.speed = 1; while ((int)(W.steps % DAY) != x) game_step(0); G.speed = z; }
+        else if (!strncmp(s, "hour", 4)) { for (int k = 0; k < DAY && (int)(W.steps % DAY) != x % DAY; k++) sim_step(), nev = 0; }
         else if (!strncmp(s, "look", 4)) look_at(x, y);
         else if (!strncmp(s, "rain", 4)) W.sky = (int16_t)x, W.wet = 2;
         else if (!strcmp(s, "know")) W.know = ~0u;
+        else if (!strncmp(s, "bare", 4)) view_h = VH, draw_world(), blit(P_LOGO, VW / 2, x, -1, false, plain), shot(a[2], "bare");
         else if (!strcmp(s, "rockets")) G.rockets = 1000;
+        else if (!strcmp(s, "coaster")) { for (int k = 0; k < TRACKS; k++) if (W.track[k].used) { const struct thing *t = &W.thing[W.track[k].thing]; look_at(t->x + 2, t->y - 2); printf("coaster %d at %d,%d, %d pieces\n", k, t->x, t->y, W.track[k].n); break; } }
         else if (!strncmp(s, "save", 4)) {                      /* what the program itself would keep */
             prefs.magic = TALL_MAGIC, prefs.saved = 1, W.sum = world_sum(), memcpy(&prefs.kept, &W, sizeof W);
             FILE *o = fopen(v + 1, "wb");

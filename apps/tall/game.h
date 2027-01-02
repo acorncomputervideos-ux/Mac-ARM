@@ -322,7 +322,7 @@ static int thing_at(int sx, int sy)                             /* what stands t
         best = W.track[over_by[AT(G.cx, G.cy)] - 1].thing;      /* any bit of a coaster will do */
     return best;
 }
-static void open_(int panel) { drop_tool(), G.panel = panel, play_sound(SO_CLICK); }
+static void open_(int panel) { drop_tool(), G.note_t = 0, G.panel = panel, play_sound(SO_CLICK); }
 static void look_over(int i)                                    /* the board for a thing */
 {
     int id = (G.sel = i, track_here());
@@ -418,7 +418,8 @@ static void do_button(int id, int arg)
 {
     struct shop *o = G.sel >= 0 && G.sel < THINGS && (G.panel == PN_THING || G.panel == PN_TRACK) ? shop_of(G.sel) : 0;
     int k = track_here();
-    play_sound(id == ID_PIECE ? 0 : SO_CLICK);
+    if (id != ID_PIECE)
+        play_sound(SO_CLICK);
     switch (id) {
     case ID_PANEL: open_(G.panel == arg ? PN_NONE : arg); break;
     case ID_SPEED: G.speed = arg == 0 && !G.speed ? MAX(G.was, 1) : arg, G.was = G.speed ? G.speed : G.was; break;
@@ -657,7 +658,7 @@ static void game_step(int held)                                 /* IN_ bits: loo
     if (G.screen == S_PLAY && G.panel != PN_MENU && G.panel != PN_WON && G.panel != PN_LOST)
         n = G.speed == 1 ? G.t & 1 : G.speed == 2 ? 1 : G.speed == 3 ? 3 : 0, G.half = G.speed == 1 && (G.t & 1);
     else if (G.screen != S_PLAY && !(G.screen == S_HOW && G.back == S_PLAY))
-        n = G.quick > 0 ? 60 : G.t & 1, G.half = G.quick <= 0 && (G.t & 1);
+        n = G.quick > 0 ? 90 : G.t & 1, G.half = G.quick <= 0 && (G.t & 1);
     if (n)
         EACH(i)
             was_x[i] = W.folk[i].x, was_y[i] = W.folk[i].y;
@@ -690,7 +691,7 @@ static void game_step(int held)                                 /* IN_ bits: loo
             if (W.track[i].used && W.track[i].done && !W.track[i].fail)
                 prefs.thrill = (uint8_t)MAX(prefs.thrill, W.track[i].thrill), prefs.loops = (uint8_t)MAX(prefs.loops, W.track[i].loops);
         if (W.won == 1 && !G.won_told) {
-            int m = W.year * 12 + W.month - 2, s = 1 + (W.liked >= place[W.where].liked + 100) + (m <= 20 + W.where * 6);
+            int m = W.year * 12 + W.month - 2, s = 1 + (W.liked >= place[W.where].liked + 100) + (m <= 30 + W.where * 6);
             G.won_told = true, drop_tool(), G.panel = PN_WON, G.rockets = 1200, play_sound(SO_WIN);
             G.got = s;
             if (s > prefs.stars[W.where])
@@ -880,7 +881,7 @@ static void draw_post(void)                                     /* the first let
     char b[200];
     const struct letter *l = &W.letter[0];
     letter_text(l, b, sizeof b);
-    int x = VW - 206, y = 8, two = letter_asks(l->kind) == 2, h = 30 + (text_w(b) / 162 + 1) * 12 + 18;
+    int x = VW - 206, y = 8, two = letter_asks(l->kind) == 2, h = para(0, -900, 178, b, INK_) + 900 + 34;
     shadow_box(x + 3, y + 3, 198, h);
     plate(x, y, 198, h, K_WHITE + 4, WHITE_, K_WHITE + 2);
     for (int i = 0; i < 198 - 4; i++)
@@ -1061,7 +1062,7 @@ static void draw_books(void)
         text_mid(18, 252, 162, "Nothing to draw until next month", K_GREY + 2);
     text(18, 252, "To get in", HEAD);
     button(84, 250, 20, 17, "-", ID_GATE, -1, 0), text_mid(104, 52, 253, W.gate_price ? pence(W.gate_price) : "nothing", INK_), button(156, 250, 20, 17, "+", ID_GATE, 1, 0);
-    text(184, 253, W.gate_price > 60 + worth_it() * 7 ? "More than it's worth" : "Fair enough", W.gate_price > 60 + worth_it() * 7 ? RED_ : DIM);
+    text(184, 253, W.gate_price > 60 + worth_it() * 7 ? "Too dear" : "Fair enough", W.gate_price > 60 + worth_it() * 7 ? RED_ : DIM);
     text(18, 274, "Ideas", HEAD);
     static const char *const th[] = { "None", "Some", "More", "Lots" };
     for (int i = 0; i < 4; i++)
@@ -1163,7 +1164,7 @@ static void draw_thing_card(void)
     int id = track_here(), y = 32;
     char b[96];
     bool ride = k->group == G_RIDE;
-    board_(8, 8, 212, !o ? 92 : ride ? 226 : 150, id >= 0 ? car_name[W.track[id].car % CARS] : k->name, true);
+    board_(8, 8, 212, !o ? 92 : ride ? 214 : 124, id >= 0 ? car_name[W.track[id].car % CARS] : k->name, true);
     if (!o) {
         para(18, 32, 190, k->about, DIM);
         SPRINT(b, "Sell it for %s", pounds(k->cost / 2));
@@ -1177,7 +1178,7 @@ static void draw_thing_card(void)
     else if (ride && to_cell(gate().x, gate().y)[AT(q_end(t->shop).x, q_end(t->shop).y)] == FAR)
         text(18, y, "Nobody can get to it! Lay a path.", RED_), y += 15;
     else
-        SPRINT(b, "%d waiting.  %d %s.", o->nq, o->nin, t->kind == T_LOOS || t->kind == T_TENT ? "inside" : "on it"), text(18, y, b, INK_), y += 15;
+        SPRINT(b, k->group == G_STALL ? "%d in front of it." : t->kind == T_BENCH ? "%d waiting.  %d on it." : t->kind == T_LOOS || t->kind == T_TENT ? "%d waiting.  %d inside." : "%d waiting.  %d on it.", o->nq + (k->group == G_STALL ? o->nin : 0), o->nin), text(18, y, b, INK_), y += 15;
     if (ride) {
         text(18, y, "Thrill", INK_), bar(70, y + 2, 120, o->thrill, 100, K_RED), SPRINT(b, "%d", o->thrill), text(194, y, b, INK_), y += 13;
         text(18, y, "Queasy", INK_), bar(70, y + 2, 120, o->queasy, 100, K_LIME), SPRINT(b, "%d", o->queasy), text(194, y, b, INK_), y += 13;
@@ -1199,7 +1200,7 @@ static void draw_thing_card(void)
     SPRINT(b, "Sell: %s", pounds(k->cost / 2 + (id >= 0 ? W.track[id].n * 20 : 0)));
     button(118, y, 92, 18, b, ID_SELL, 0, 0), y += 22;
     if (id >= 0)
-        button(18, y, 92, 18, "Change the track", ID_EDIT, 0, 0), button(118, y, 92, 18, "Other cars", ID_CAR, 0, 0);
+        button(18, y, 92, 18, "Change it", ID_EDIT, 0, 0), button(118, y, 92, 18, "Other cars", ID_CAR, 0, 0);
 }
 static void draw_shelf(void)
 {
@@ -1235,8 +1236,8 @@ static void draw_shelf(void)
     for (int i = 1; i < n; i++)
         line_(ox + px[i - 1], oy + py[i - 1] + 2, ox + px[i], oy + py[i] + 2, K_GREEN), line_(ox + px[i - 1], oy + py[i - 1], ox + px[i], oy + py[i], rail_col[ready_made[last].car] + 3);
     rect(ox + px[at] - 2, oy + py[at] - 4, 6, 5, K_INK), rect(ox + px[at] - 1, oy + py[at] - 3, 4, 3, K_YELLOW + 4);
-    text(218, 158, ready_made[last].name, HEAD), text(418 - text_w(car_name[ready_made[last].car]), 158, car_name[ready_made[last].car], DIM);
-    para(218, 174, 200, ready_made[last].about, INK_);
+    text(218, 158, ready_made[last].name, HEAD), text(218, 171, car_name[ready_made[last].car], DIM);
+    para(218, 188, 200, ready_made[last].about, INK_);
 }
 static void glyph(int k, int x, int y)                          /* what a piece does, in a few strokes; 20 by 16 */
 {
@@ -1298,7 +1299,7 @@ static void draw_end(bool won)
         for (int i = 0; i < 3; i++)
             star(272 + i * 38, 118, G.got > i);
         static const char *const why[] = { "All the goals", "Well liked, and then some", "Quickly, too" };
-        int q = 20 + W.where * 6, m = W.year * 12 + W.month - 2;
+        int q = 30 + W.where * 6, m = W.year * 12 + W.month - 2;
         bool ok[] = { true, W.liked >= place[W.where].liked + 100, m <= q };
         for (int i = 0; i < 3; i++)
             text_mid(180, 280, 142 + i * 13, why[i], ok[i] ? INK_ : K_CREAM + 2);
@@ -1353,7 +1354,7 @@ static void draw_play(void)
         draw_bar();
     }
     if (G.note_t) {
-        int w = text_w(G.note) + 20, x = (VW - w) / 2, y = G.panel || W.nletter ? view_h - 40 : 10;
+        int w = text_w(G.note) + 20, x = G.panel ? VW - w - 8 : (VW - w) / 2, y = G.panel || W.nletter ? view_h - 30 : 10;
         plate(x, y, w, 20, K_YELLOW + 4, K_YELLOW + 5, K_YELLOW + 2), text(x + 10, y + 5, G.note, INK_);
     }
 }
@@ -1441,7 +1442,21 @@ static void draw_how(void)
     board_(90, 50, 460, 250, how[G.page].head, false);
     para(110, 80, 420, how[G.page].text, INK_);
     SPRINT(b, "%d of %d", G.page + 1, (int)ARRAY_SIZE(how)), text_mid(90, 460, 276, b, DIM);
-    button(104, 270, 90, 20, "Back", ID_PAGE, -1, G.page ? 0 : 2);
+    int f = G.t / 5;                                            /* somebody to look at */
+    for (int i = 0; i < 7 && G.page != 2; i++) {
+        struct folk p = { .what = (uint8_t)(MAN + i % 4), .look = (uint8_t)(i * 29 + G.page * 7), .first = (uint8_t)i };
+        if (G.page == 3 && i % 2)
+            p.what = (uint8_t)(i == 1 ? FIXER : i == 3 ? GOOSEY : SWEEPER);
+        blit(crowd_pic(p.what, false, A_WALK + (f + i * 3) % 8), 110 + (i * 62 + G.t / 2) % 420, 258, -1, true, dyed(&p));
+    }
+    if (G.page == 0)
+        blit(ride_pic[T_CUDDIES] + 1 + f % ride_frames[T_CUDDIES], 240, 184, -1, false, plain), blit(P_STALL, 380, 212, -1, false, plain);
+    else if (G.page == 1)
+        blit(ride_pic[T_COSIES] + 1 + f % ride_frames[T_COSIES], 260, 186, -1, false, plain), blit(P_DECOR + D_BOOTH, 380, 200, -1, false, plain), blit(P_DECOR + D_HAND, 380, 200, -1, false, plain);
+    else if (G.page == 2)
+        for (int i = 0; i < 9; i++)
+            blit(i % 3 ? P_LOOPER + 2 * 32 * 0 + (i / 3 * 2 + 1) * 64 + 16 * (i % 3) + f % 16 : P_CAR + (i / 3 * 2 + 1) * 80 + f % 16 * 5 + 2, 150 + i * 42, 246, -1, false, plain);
+    button(104, 270, 90, 20, "Back", G.page ? ID_PAGE : ID_BACK, -1, 0);
     if (G.page < (int)ARRAY_SIZE(how) - 1)
         button(446, 270, 90, 20, "Next", ID_PAGE, 1, 0);
     else

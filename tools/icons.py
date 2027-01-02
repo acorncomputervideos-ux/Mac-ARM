@@ -825,6 +825,30 @@ def bedpan_app():
     return c
 
 
+def tall_app():
+    """Must Be This Tall: the stick, its arm, and somebody who nearly is."""
+    c = Art()
+    c.rect(0.5, 0.5, 31.5, 31.5, lin_v(1, 31, c8(110, 196, 255), c8(206, 238, 255)), INK, r=5)
+    c.poly([(1, 25), (31, 25), (31, 28), (28.4, 31), (3.6, 31), (1, 28)], lin_v(25, 31, c8(120, 204, 96), c8(54, 140, 70)))
+    for a, b in ((24.6, 5.4), (20.6, 7)):
+        c.ellipse(a, b, 2.6, 1.7, c8(255, 255, 255, 0.85))
+    c.rect(3.2, 3, 10, 29, lin_h(3, 10, c8(255, 250, 232), c8(224, 210, 172)), INK, r=1)
+    for k in range(7):
+        c.line([(4, 6 + k * 3.2), (7.6 if k % 2 else 6, 6 + k * 3.2)], INK, .9)
+    R = lin_v(8, 13, c8(255, 104, 88), c8(190, 24, 44))
+    c.rect(1.8, 8.4, 29.6, 12.8, R, INK, r=1)
+    c.ellipse(6.4, 10.6, 1, 1, c8(255, 240, 200))
+    c.ellipse(20.4, 29, 6, 1.4, c8(20, 70, 40, 0.4))
+    c.rect(17, 25, 19.8, 29, c8(50, 70, 150), INK, r=.8), c.rect(21, 25, 23.8, 29, c8(50, 70, 150), INK, r=.8)
+    c.poly([(16.4, 21.4), (24.4, 21.4), (25, 26.4), (15.8, 26.4)], c8(255, 200, 60), INK, w=.9)
+    c.ellipse(20.4, 18.4, 4.5, 4.3, c8(250, 206, 168), INK, w=.9)
+    c.poly([(15.9, 17.6), (16.6, 14.8), (19, 13.7), (22.4, 13.8), (24.4, 15.2), (24.9, 17.6), (22.6, 16.2), (19, 16.6)], c8(226, 110, 40), INK, w=.6)
+    for x in (18.8, 22):
+        c.ellipse(x, 18.8, .7, 1, INK)
+    c.line([(19, 20.8), (20.4, 21.3), (21.8, 20.8)], INK, .8)
+    return c
+
+
 def nofault_app():
     """No Fault Found: an old monitor with a plaster on it, smiling, and a screwdriver."""
     c = Art()

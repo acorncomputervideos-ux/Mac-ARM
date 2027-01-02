@@ -83,10 +83,10 @@ static const struct place place[PLACES] = {
     { "Skelpie Sands", "A beach, a breeze and a car park. They come for the sea and stay because the bus has gone.", 10000, 2000, 350, 540, 3000, 0, LAND_BEACH, 20, 3 },
     { "Puddock Loch", "Half of it is water. The frogs were here first and have sent a letter.", 10000, 3000, 420, 550, 5000, 45, LAND_POND, 24, 3 },
     { "The Auld Quarry", "All holes and boulders. A roller coaster would hide most of it.", 14000, 6000, 480, 560, 6500, 55, LAND_QUARRY, 18, 4 },
-    { "Midgie Wood", "It is a lovely wood from April to May. After that bring a hat.", 11000, 5000, 550, 600, 7000, 0, LAND_WOOD, 30, 4 },
-    { "Drookit Glen", "It has rained here since 1971. Think about roofs.", 12000, 6000, 600, 580, 7500, 50, LAND_BURN, 62, 5 },
-    { "Inchfankle", "An island. The ferry has a bar, so they arrive cheerful.", 15000, 8000, 700, 620, 9500, 60, LAND_ISLAND, 26, 5 },
-    { "The Thirteenth Hole", "A golf club that ran out of members. Three of them are still out there. Show them what fun is.", 16000, 10000, 850, 680, 12000, 70, LAND_LINKS, 22, 6 },
+    { "Midgie Wood", "It is a lovely wood from April to May. After that bring a hat.", 11000, 5000, 550, 600, 4000, 0, LAND_WOOD, 30, 4 },
+    { "Drookit Glen", "It has rained here since 1971. Think about roofs.", 12000, 6000, 600, 580, 5000, 50, LAND_BURN, 62, 5 },
+    { "Inchfankle", "An island. The ferry has a bar, so they arrive cheerful.", 15000, 8000, 700, 620, 6000, 60, LAND_ISLAND, 26, 5 },
+    { "The Thirteenth Hole", "A golf club that ran out of members. Three of them are still out there. Show them what fun is.", 16000, 10000, 850, 680, 7500, 70, LAND_LINKS, 22, 6 },
 };
 enum { ROLES = 3, FIXER = 0, SWEEPER, GOOSEY, MAN, WOMAN, BOY, GIRL, GOOSE, CAT, INSPECTOR, GONE = 255 };
 static const uint16_t wage_of[ROLES] = { 45, 24, 32 };

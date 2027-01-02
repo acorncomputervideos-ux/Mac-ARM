@@ -59,6 +59,7 @@ PLAYERS = dict(
     tuba=lambda: Sampled(O + "/Brass/Tuba/stac", "", "held", .06),
     flute=lambda: Sampled(O + "/Woodwinds/Flute/susvib", "", "held", .09),
     clarinet=lambda: Sampled(O + "/Woodwinds/Clarinet/susLong", "", "held", .08),
+    organ=lambda: Sampled(V + "/Aerophones/Edge-blown Aerophones/Renaissance Organ/Full", "", "held", .05, 2),    # the small one, with everything pulled out
     oboe=lambda: Sampled(O + "/Woodwinds/Oboe/Vib", "", "held", .09),
     bassoon=lambda: Sampled(O + "/Woodwinds/Bassoon/stac", "", "held", .06),
     # and what has a plug

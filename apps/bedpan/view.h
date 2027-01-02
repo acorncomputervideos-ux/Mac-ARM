@@ -129,6 +129,11 @@ static bool on_path(int x, int y)
     struct spot g = gate();
     return !ground_at(x, y) && ((y > g.y && (x == g.x || x == g.x + 1)) || (y >= GH - 1 && y <= GH + 1));
 }
+/* every square in the picture, and some above and below it: the grass goes on for ever. p is x + y, q is x - y */
+#define IN_SIGHT(above, below) \
+    for (int p = (cam_y >> 3) - (above), p1_ = ((cam_y + VH) >> 3) + (below); p <= p1_; p++) \
+        for (int q = (cam_x >> 4) - 2, q1_ = ((cam_x + VW) >> 4) + 2; q <= q1_; q++) \
+            if (!((p + q) & 1))
 static void draw_floor(int x, int y)
 {
     int sx = at_x(x * ONE, y * ONE), sy = at_y(x * ONE, y * ONE), kind, v = 0;
@@ -327,8 +332,8 @@ static void draw_folk(int i)
 static void draw_decor(void)
 {
     struct spot g = gate();
-    for (int y = -14; y < GH + 14; y++)
-        for (int x = -14; x < GW + 14; x++) {
+    IN_SIGHT(4, 12) {
+            int x = (p + q) >> 1, y = (p - q) >> 1;
             int h = hash2(x + 77, y + 31), k = -1;
             if (ground_at(x, y) || on_path(x, y) || on_path(x + 1, y) || on_path(x, y + 1) || on_path(x - 1, y) || on_path(x, y - 1))
                 continue;
@@ -356,12 +361,7 @@ static void draw_decor(void)
 static void draw_world(void)
 {
     memset(zb, 0, sizeof zb);
-    int x0, y0, x1, y1, x2, y2, x3, y3;                         /* only the squares that can be in the picture */
-    square_at(0, 0, &x0, &y0), square_at(VW, 0, &x1, &y1), square_at(0, view_h + 60, &x2, &y2), square_at(VW, view_h + 60, &x3, &y3);
-    (void)x1, (void)y2, (void)x2, (void)y1, (void)x0, (void)y0, (void)x3, (void)y3;
-    for (int y = -16; y < GH + 16; y++)
-        for (int x = -16; x < GW + 16; x++)
-            draw_floor(x, y);
+    IN_SIGHT(2, 2) draw_floor((p + q) >> 1, (p - q) >> 1);
     for (int y = 0; y <= GH; y++)
         for (int x = 0; x <= GW; x++) {
             draw_walls(x, y);

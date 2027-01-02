@@ -167,7 +167,7 @@ static void begin(int where)
     world_new(where, 0x9e3779b9u ^ ((uint32_t)G.t * 2654435u + (uint32_t)where + 1));
     G.screen = S_PLAY, G.panel = P_NONE, G.tool = TL_NONE, G.speed = 1, G.won_told = false, npuff = 0, view_h = VH - BAR, G.say_t = 900;
     struct spot g = gate();
-    look_at(g.x, g.y - 4), play_music(2), play_sound(SO_POST);
+    look_at(g.x, g.y - 7), play_music(2), play_sound(SO_POST);
     note("Start with a Front Desk. It is under Things.");
 }
 static bool go_on(void)
@@ -183,7 +183,7 @@ static bool go_on(void)
     w_map();
     G.screen = S_PLAY, G.panel = P_NONE, G.tool = TL_NONE, G.speed = 0, G.won_told = W.won == 1, npuff = 0, view_h = VH - BAR, G.say_t = 900;
     struct spot g = gate();
-    look_at(g.x, g.y - 4), play_music(2);
+    look_at(g.x, g.y - 7), play_music(2);
     note("The clock is stopped. Press Space when you are ready.");
     return true;
 }
@@ -204,8 +204,12 @@ static void room_drawn(void)
 {
     int x, y, w, h;
     room_rect(&x, &y, &w, &h);
+    bool door = false;
+    for (int b = 0; b < h; b++)
+        for (int a = 0; a < w; a++)
+            door |= inside(x + a, y + b) && door_way(x + a, y + b);
     if (!floor_free(x, y, w, h))
-        note(no_why[NO_ROOM_HERE]), G.drag = 0, play_sound(SO_NO);
+        note(door ? "That would be in front of a door." : no_why[NO_ROOM_HERE]), G.drag = 0, play_sound(SO_NO);
     else if (W.cash < room_cost(G.kind, w, h))
         note(no_why[NO_MONEY]), G.drag = 0, play_sound(SO_NO);
     else if (!room_door(G.kind, x, y, w, h, &G.dx, &G.dy, &G.dway))
@@ -764,7 +768,7 @@ static void draw_post(void)                                     /* the first let
         button(x + 10, e, 84, 17, l->kind == L_BUS ? "Let them in" : "Oh, all right", ID_LETTER, 1, 0), button(x + 104, e, 84, 17, l->kind == L_BUS ? "We are full" : "No", ID_LETTER, 0, 0);
     else
         button(x + 130, e, 58, 17, "Right", ID_LETTER, 0, 0);
-    if (W.nletter > 1)
+    if (W.nletter > 1 && !two)
         SPRINT(b, "%d more", W.nletter - 1), text(x + 10, e + 3, b, K_GREY + 1);
 }
 static void draw_rooms(void)
@@ -806,7 +810,7 @@ static void draw_rooms(void)
     SPRINT(b, "%d by %d or more", k->w, k->h), text(420 - text_w(b), y, b, K_CREAM), y += 14;
     if (k->staff[0] >= 0) {
         SPRINT(b, "Needs a %s%s", k->staff[0] == DOCTOR ? "doctor" : k->staff[0] == NURSE ? "nurse" : "receptionist", k->staff[1] == NURSE ? " and a nurse" : "");
-        text(286, y, b, INK_), y += 14;
+        y = para(286, y, 132, b, INK_) + 2;
     }
     if (k->fee)
         SPRINT(b, "Each visit pays %s", pounds(fee_of(last))), text(286, y, b, INK_);
@@ -878,7 +882,7 @@ static void draw_staff(void)
         SPRINT(b, "%s a month", pounds(o->wage)), text(352 - text_w(b), y + 5, b, INK_);
         button(282, y + 26, 70, 18, "Hire", ID_HIRE, i, W.cash < o->wage ? 2 : 0);
     }
-    SPRINT(b, "%d %s here now. Wages for everybody: %s a month.", count(G.tab), G.tab == DOCTOR ? "doctors" : G.tab == NURSE ? "nurses" : G.tab == PORTER ? "porters" : "receptionists", pounds(wages()));
+    SPRINT(b, "%d %s here. All the wages: %s a month.", count(G.tab), G.tab == DOCTOR ? "doctors" : G.tab == NURSE ? "nurses" : G.tab == PORTER ? "porters" : "receptionists", pounds(wages()));
     text(18, 266, b, INK_);
     text(18, 281, "They find their own work. Press on one to move them.", K_CREAM);
 }

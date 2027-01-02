@@ -105,6 +105,8 @@ static void robot(void)
     else if (W.loan && W.cash > pay * 3 + 5000)
         borrow(-2500);
     int keep = pay + 800;
+    if (rooms_of(R_LOOK) < 2 + (W.where > 3) && W.cash > pay + 1200 && robot_room(R_LOOK) >= 0)     /* everybody goes there first */
+        return;
     for (int i = 0; i < ILLS; i++)                              /* what people have come with */
         if (W.cash > keep + room_kind[ill[i].room].cost && (place[W.where].ills >> i & 1)) {
             int k = ill[i].room;
@@ -133,7 +135,7 @@ static void robot(void)
     if (W.cash > keep && bin * 3 < rooms) { robot_thing(T_BIN, -1, g.x, g.y - 6, 10); return; }
     int busy = -1, n = 3;
     for (int r = 0; r < ROOMS; r++)
-        if (W.room[r].kind && !W.room[r].shut && W.room[r].nq > n && rooms_of(W.room[r].kind) < 5 && (W.room[r].kind != R_LOOK || rooms_of(R_LOOK) <= rooms_of(R_PROD)))
+        if (W.room[r].kind && !W.room[r].shut && W.room[r].nq > n && rooms_of(W.room[r].kind) < 5 && (W.room[r].kind != R_LOOK || rooms_of(R_LOOK) < 4))
             n = W.room[r].nq, busy = W.room[r].kind;
     if (busy == R_DESK && W.cash > keep) { robot_thing(T_DESK, -1, g.x, g.y - 4, 5); return; }
     if (busy > 0 && W.cash > keep + room_kind[busy].cost) { robot_room(busy); return; }

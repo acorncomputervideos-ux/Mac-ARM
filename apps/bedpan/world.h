@@ -444,14 +444,17 @@ static bool room_door(int kind, int x, int y, int w, int h, int *dx, int *dy, in
     struct spot g = gate();
     int best = 1 << 20;
     bool any = false;
-    for (int k = 0; k < 4; k++)
+    for (int k = 0; k < 4; k++) {
+        int px = k == E_ ? x - 1 : k == W_ ? x + w : x + w / 2, py = k == S_ ? y - 1 : k == N_ ? y + h : y + h / 2;
+        bool backed_ = !inside(px, py) || !W.ground[AT(px, py)];    /* across from the outside wall: there can be another room next door */
         for (int i = 0; i < (k & 1 ? h : w); i++) {
             int cx = k == W_ ? x : k == E_ ? x + w - 1 : x + i, cy = k == N_ ? y : k == S_ ? y + h - 1 : y + i, ox = cx + way_x[k], oy = cy + way_y[k];
             if (!inside(ox, oy) || !W.ground[AT(ox, oy)] || W.in[AT(ox, oy)] || block[AT(ox, oy)])
                 continue;
-            int q = (ABS(ox - g.x) + ABS(oy - g.y)) * 2 + ABS(i * 2 - (k & 1 ? h : w) + 1) + (k == N_ || k == W_ ? 7 : 0);
+            int q = (ABS(ox - g.x) + ABS(oy - g.y)) * 2 + ABS(i * 2 - (k & 1 ? h : w) + 1) + (k == N_ || k == W_ ? 7 : 0) - backed_ * 30;
             if (q < best && room_put(kind, x, y, w, h, cx, cy, k, true) >= 0)
                 best = q, any = true, *dx = cx, *dy = cy, *way = k;
         }
+    }
     return any;
 }

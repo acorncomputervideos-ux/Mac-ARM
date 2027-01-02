@@ -1,6 +1,6 @@
 /* Bedpan Alley's screens without a window: a script of presses and keys, and
  * pictures of what is there. bedpan_look PICS OUTDIR ACTION...
- *   steps:N  go:X,Y  down  up  click:X,Y  key:C  esc  ret  shot:NAME  place:N  months:N (the robot runs it)  cash:N  monkey:N */
+ *   steps:N  cell:X,Y (to a square of the floor)  go:X,Y  down  up  click:X,Y  key:C  esc  ret  shot:NAME  place:N  months:N (the robot runs it)  cash:N  monkey:N  save:FILE */
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -49,6 +49,7 @@ int main(int n, char **a)
         const char *s = a[i], *v = strchr(s, ':');
         int x = v ? atoi(v + 1) : 0, y = v && strchr(v, ',') ? atoi(strchr(v, ',') + 1) : 0;
         if (!strncmp(s, "steps", 5)) for (int k = 0; k < x; k++) { game_step(0); if (k % 50 == 0) game_draw(); }
+        else if (!strncmp(s, "cell", 4)) printf("cell %d,%d is at %d,%d\n", x, y, at_x(x * ONE + ONE / 2, y * ONE + ONE / 2), at_y(x * ONE + ONE / 2, y * ONE + ONE / 2)), ptr_move(at_x(x * ONE + ONE / 2, y * ONE + ONE / 2), at_y(x * ONE + ONE / 2, y * ONE + ONE / 2));
         else if (!strncmp(s, "go", 2)) ptr_move(x, y);
         else if (!strcmp(s, "down")) ptr_down(G.px, G.py);
         else if (!strcmp(s, "up")) ptr_up(G.px, G.py);
@@ -59,7 +60,11 @@ int main(int n, char **a)
         else if (!strncmp(s, "place", 5)) begin(x);
         else if (!strncmp(s, "cash", 4)) W.cash += x;
         else if (!strncmp(s, "months", 6)) { robot_new(); for (int k = 0; k < x * MONTH; k++) { sim_step(), robot(), nev = 0; if (W.nletter && k % 400 == 0) letter_answer(0, 1); } }
-        else if (!strncmp(s, "shot", 4)) game_draw(), shot(a[2], v + 1);
+        else if (!strncmp(s, "save", 4)) {                      /* what the program itself would keep */
+            prefs.magic = BED_MAGIC, prefs.saved = 1, W.sum = world_sum(), memcpy(&prefs.kept, &W, sizeof W);
+            FILE *o = fopen(v + 1, "wb");
+            if (o) fwrite(&prefs, 1, sizeof prefs, o), fclose(o);
+        } else if (!strncmp(s, "shot", 4)) game_draw(), shot(a[2], v + 1);
         else if (!strncmp(s, "monkey", 6)) {
             srand((unsigned)x + 1);
             for (int k = 0; k < x; k++) {

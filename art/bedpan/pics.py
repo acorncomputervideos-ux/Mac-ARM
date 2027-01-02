@@ -236,8 +236,17 @@ def press(k):
         for i in range(4):
             m.line((.14, .2, .75 - .17 * i), (.14, .75 - .2 * (i & 1), .75 - .17 * i), "GREY", 1)
         return m.draw()
-    m.box(0, 0, 0, 1.0, .7, .62, "RED", "RED"), m.rod((.2, .35, .62), (.8, .35, .62), .05, "INK"), m.line((.5, .71, .4), (.5, .71, .2), "WHITE", 5), m.line((.35, .71, .3), (.65, .71, .3), "WHITE", 5)
-    return m.draw()
+    m.box(0, 0, 0, 1.0, .7, .62, "RED", "RED"), m.rod((.2, .35, .62), (.8, .35, .62), .05, "INK")
+    plain = m.draw()
+    m.line((.5, .71, .32), (.5, .71, .3), "WHITE", 5)
+    pic, dep, ox, oy = m.draw()
+    y, x = (int(round(v.mean())) for v in np.nonzero(pic != plain[0]))     # the middle of its front
+    pic = plain[0].copy()
+    for b, row in enumerate((".w.w.", "wwwww", "wwwww", ".www.", "..w..")):
+        for a, q in enumerate(row):
+            if q == "w":
+                pic[y - 2 + b, x - 2 + a] = C["WHITE"] + 5
+    return pic, dep, ox, oy
 
 
 def near(a):
@@ -346,8 +355,12 @@ def main():
         pics = p.map(job, L, 24)
     from pen import font
     at["FONT"] = len(pics)
-    for g in font(True):
+    letters = font(True)
+    for g in letters:
         a = (g[:, :, 3] > 0).astype(np.uint8)
+        if len(pics) - at["FONT"] == ord(",") - 32:     # the tail of the semicolon is the neater
+            a = (letters[ord(";") - 32][:, :, 3] > 0).astype(np.uint8)
+            a[:7] = 0
         if len(pics) - at["FONT"] == 64:        # ` is a pound sign here
             a = np.zeros((14, 7), np.uint8)
             for y, row in enumerate(("..###.", ".##.##", ".##...", "#####.", "#####.", ".##...", ".##...", "######", "######")):

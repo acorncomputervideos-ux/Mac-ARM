@@ -299,6 +299,10 @@ def actions():
         ("KLOW", [P(52, hip=(70, 40), knee=(96, 92), arm=(50, 50), bend=(16, 16), wide=(6, 6), inward=(14, 14), head=-20, held=1)], 1),
         ("KUP", [P(-4, hip=(20, -10), knee=(50, 30), arm=(150, 150), bend=(16, 16), wide=(8, 8), inward=(14, 14), head=-14, lift=.3, held=1)], 1),
         ("KTHROW", [P(-10, twist=30, hip=(30, -20), knee=(30, 20), arm=(50, -60), bend=(20, 20), wide=(20, 60), held=2), P(16, twist=-26, hip=(40, -30), knee=(30, 30), arm=(-20, 130), bend=(20, 8), wide=(20, 14))], 1),
+        ("KWOB", [P(12, side=-9, hip=(34, 20), knee=(58, 34), out=(30, -20), arm=(70, 30), bend=(30, 50), wide=(80, 40), head=-6, look=18),
+                  P(10, hip=(40, 40), knee=(74, 74), out=(-18, -18), arm=(50, 50), bend=(40, 40), wide=(66, 66), head=-8),
+                  P(12, side=9, hip=(20, 34), knee=(34, 58), out=(-20, 30), arm=(30, 70), bend=(50, 30), wide=(40, 80), head=-6, look=-18),
+                  P(8, hip=(46, 46), knee=(80, 80), out=(34, 34), arm=(60, 60), bend=(30, 30), wide=(84, 84), head=-8, lift=-.02)], 1),
     ]
 
 

@@ -12,10 +12,10 @@
 
 enum { Q = 16, PL = 10500 * Q, PW = 6800 * Q, MID = PW / 2, GOAL_W = 366 * Q, GOAL_H = 244 * Q, BOX_L = 1650 * Q, BOX_W = 2016 * Q, SPOT = 1100 * Q, GRAVITY = 44 };
 enum { IN_L = 1, IN_R = 2, IN_U = 4, IN_D = 8, IN_PASS = 16, IN_SHOOT = 32, IN_LOB = 64, IN_SPRINT = 128 };
-enum { A_MOVE, A_KICK, A_SLIDE, A_HEAD, A_THROW, A_FALL, A_HURT, A_CHEER, A_KNEES, A_PLANE, A_SAD, A_OVER, A_CARD, A_DIVE_L, A_DIVE_R, A_HOLD, A_LOW, A_UP, A_BOWL };
+enum { A_MOVE, A_KICK, A_SLIDE, A_HEAD, A_THROW, A_FALL, A_HURT, A_CHEER, A_KNEES, A_PLANE, A_SAD, A_OVER, A_CARD, A_DIVE_L, A_DIVE_R, A_HOLD, A_LOW, A_UP, A_BOWL, A_WOBBLE };
 enum { PH_KICKOFF, PH_PLAY, PH_THROW, PH_CORNER, PH_GOALKICK, PH_FREE, PH_PEN, PH_GOAL, PH_HALF, PH_SHOOTOUT, PH_OVER, PH_CAT };
 enum { SO_WHISTLE = 200, SO_LONG, SO_KICK, SO_HARD, SO_BOUNCE, SO_POST, SO_NET, SO_SAVE, SO_TACKLE, SO_HEAD, SO_ROAR, SO_OOH, SO_BOO, SO_CLAP, SO_MEOW };
-enum { SAY_NONE, SAY_GOAL, SAY_OWN, SAY_CORNER, SAY_THROW, SAY_GOALKICK, SAY_FOUL, SAY_YELLOW, SAY_RED, SAY_PEN, SAY_OFFSIDE, SAY_SAVE, SAY_POST, SAY_WIDE, SAY_HALF, SAY_FULL, SAY_KICKOFF, SAY_EXTRA, SAY_SHOOTOUT, SAY_IN, SAY_MISSED, SAY_CAT, SAY_TACKLE, SAY_ADDED };
+enum { SAY_NONE, SAY_GOAL, SAY_OWN, SAY_CORNER, SAY_THROW, SAY_GOALKICK, SAY_FOUL, SAY_YELLOW, SAY_RED, SAY_PEN, SAY_OFFSIDE, SAY_SAVE, SAY_POST, SAY_WIDE, SAY_HALF, SAY_FULL, SAY_KICKOFF, SAY_EXTRA, SAY_SHOOTOUT, SAY_IN, SAY_MISSED, SAY_CAT, SAY_TACKLE, SAY_ADDED, SAY_CHIP, SAY_CHIPPED, SAY_LEGS, SAY_CHANCE, SAY_OVER, SAY_AGAIN, SAY_STOPPED, SAY_CUP };
 enum { SHAPES = 6, LEVELS = 4, MEN = 22, KICK_AT = 5 };
 
 struct man {
@@ -50,6 +50,8 @@ static struct {
     uint8_t ngoals, catpaws;
     int32_t cat_x, cat_y; int16_t cat_dx, cat_dy; int16_t cat_t;
     uint8_t pressed[2], were[2];
+    int16_t nerves;                             /* how long the keeper has wobbled at this penalty; -1: he is not the sort */
+    uint8_t chip, cheek[2];                     /* this penalty went gently down the middle; how many of each side's have */
 } so;
 static void so_sound(int id);
 static void so_said(int what, int side, int who);
@@ -275,7 +277,7 @@ static void kick_shot(int i, int power, int aim)        /* aim: -1, 0, 1 across 
 {
     struct man *me = &so.m[i];
     int s = team_of(i), gx = goal_x(s), d = so_far(gx - me->x, MID - me->y), close = d / Q;
-    int wide = 40 + so_max(0, 10 - so.s[s].shot) * 14 + so_max(0, power - 78) * 5 + close / 11;
+    int wide = 40 + so_max(0, 10 - so.s[s].shot) * 14 + so_max(0, power - 78) * 5 + close / 11 + so_clip(so.nerves, 0, 60) * 2;
     int y = MID + aim * 262 * Q + (so_rand(2 * wide + 1) - wide) * Q, v = 440 + power * 36 / 10, t, h;
     int near = 1 << 30;
     for (int k = 0; k < 11; k++) near = so_min(near, dist((!s) * 11 + k, me->x, me->y));
@@ -285,12 +287,22 @@ static void kick_shot(int i, int power, int aim)        /* aim: -1, 0, 1 across 
     if (close > 2800) h += (close - 2800) / 14;
     int up = so_clip(h * Q / t + GRAVITY * t / 2, 0, 560);
     if (power < 20) up = so_min(up, 90);
+    if (so.nerves >= 30 && so_rand(100) < (human(s) ? 8 : 17)) up = GRAVITY * t / 2 + (400 + so_rand(200)) * Q / t;        /* his own legs went: into the car park */
     ball_go(i, so_angle(gx - so.b.x, y - so.b.y), v, up, 0);
     so.s[s].shots++;
     so.kicked = 90, so.target = -1;
     so_sound(SO_HARD);
 }
 
+static void kick_chip(int i)                    /* a penalty, for the brave: over where the keeper was */
+{
+    int s = team_of(i), gx = goal_x(s), v = 300, t = so_far(gx - so.b.x, 0) / v;
+    int y = MID + (so_rand(101) - 50) * Q, h = 120 + so_rand(70) + so_clip(so.nerves, 0, 60) * so_rand(3) / 3;
+    ball_go(i, so_angle(gx - so.b.x, y - so.b.y), v, h * Q / t + GRAVITY * t / 2, 0);
+    so.s[s].shots++;
+    so.kicked = 90, so.target = -1, so.chip = 1;
+    so_sound(SO_KICK);
+}
 static void act(int i, int what) { so.m[i].act = (uint8_t)what, so.m[i].t = 0; }
 static void have(int i)                         /* it is this one's ball now */
 {
@@ -337,7 +349,7 @@ static void do_plan(int i)
 static void stop_for(int phase, int side, int x, int y, int wait)
 {
     so.phase = (uint8_t)phase, so.taker_side = (uint8_t)side, so.sx = x, so.sy = y, so.wait = (int16_t)wait, so.dead = 0;
-    so.taker = -1, so.b.owner = -1, so.target = -1, so.charge[0] = so.charge[1] = 0;
+    so.taker = -1, so.b.owner = -1, so.target = -1, so.charge[0] = so.charge[1] = 0, so.nerves = 0, so.chip = 0;
     so.offs = 0, so.offside_of = -1;
     for (int i = 0; i < MEN; i++) so.m[i].plan = 0, so.m[i].chase = 0;
 }
@@ -505,7 +517,7 @@ static void move_to(int i, int x, int y, bool fast)
 static void turn_to(struct man *m, int a, int most) { int d = so_turn(m->face, a); m->face = (uint8_t)(m->face + so_clip(d, -most, most)); }
 static int lasts(int i)                         /* how many steps an act goes on for; 0: until told */
 {
-    static const uint8_t n[] = { 0, 20, 46, 34, 26, 62, 0, 90, 130, 150, 120, 62, 90, 66, 66, 0, 26, 30, 30 };
+    static const uint8_t n[] = { 0, 20, 46, 34, 26, 62, 0, 90, 130, 150, 120, 62, 90, 66, 66, 0, 26, 30, 30, 0 };
     int a = so.m[i].act;
     return a == A_HURT ? 150 : a == A_DIVE_L || a == A_DIVE_R ? 66 : n[a];
 }
@@ -1192,6 +1204,17 @@ static void restart(int in0, int in1)
     if (so.wait > 0) { so.were[0] = (uint8_t)in0, so.were[1] = (uint8_t)in1; return; }
     if (so.phase == PH_KICKOFF && so.dead < 60) return;
 
+    if (ph == PH_PEN || ph == PH_SHOOTOUT) {    /* the keeper may put him off: he cannot spring so far while he does */
+        struct man *g = &so.m[!s * 11];
+        bool more = human(!s) ? (s ? in0 : in1) & IN_PASS : so.nerves > 0;
+        if (!so.nerves) so.nerves = (int16_t)(human(!s) ? more : so_rand(100) < 30 ? 1 : -1), more = so.nerves > 0;
+        if (more && !g->off && (g->act == A_MOVE || g->act == A_WOBBLE)) {
+            if (g->act == A_MOVE) act(!s * 11, A_WOBBLE);
+            g->vx = g->vy = 0, g->face = way_of(!s) > 0 ? 0 : 128;
+            so.nerves = (int16_t)so_min(so.nerves + 1, 600);
+            if (so.nerves == 30) so_said(SAY_LEGS, !s, !s * 11);
+        } else if (g->act == A_WOBBLE) act(!s * 11, A_MOVE);
+    }
     int in = human(s) ? (s ? in1 : in0) : 0, hit = in & ~so.were[s], let = so.were[s] & ~in, way = pushed(in), go = 0, power = 50;
     so.were[0] = (uint8_t)in0, so.were[1] = (uint8_t)in1;
     bool pen = ph == PH_PEN || ph == PH_SHOOTOUT, shot = pen || (ph == PH_FREE && so_far(goal_x(s) - so.sx, MID - so.sy) < 3100 * Q);
@@ -1199,10 +1222,10 @@ static void restart(int in0, int in1)
         if (human(s) && so.dead < 1200) {
             if (ph == PH_KICKOFF) { if (hit & (IN_PASS | IN_SHOOT | IN_LOB) || so.dead > 400) go = IN_PASS; }
             else if (shot || ph == PH_GOALKICK || ph == PH_FREE) {
-                if (in & IN_SHOOT) so.charge[s] = (int16_t)so_min(so.charge[s] + 2, 100);
+                if (in & IN_SHOOT) so.charge[s] = (int16_t)so_min(so.charge[s] + (pen && so.m[!s * 11].act == A_WOBBLE ? 3 : 2), 100);
                 if (so.charge[s] && ((let & IN_SHOOT) || so.charge[s] >= 100)) go = IN_SHOOT, power = so_max(so.charge[s], 20), so.charge[s] = 0;
                 else if (!pen && hit & IN_PASS) go = IN_PASS;
-                else if (hit & IN_LOB) go = pen ? IN_SHOOT : IN_LOB;
+                else if (hit & IN_LOB) go = IN_LOB;
                 else if (pen && hit & IN_PASS) go = IN_SHOOT, power = 45;
                 if (ph == PH_GOALKICK && go == IN_SHOOT) go = IN_LOB;
             } else if (hit & (IN_PASS | IN_LOB | IN_SHOOT)) go = hit & IN_PASS ? IN_PASS : IN_LOB;
@@ -1210,7 +1233,7 @@ static void restart(int in0, int in1)
             way = -1;
             if (ph == PH_KICKOFF || ph == PH_THROW) go = IN_PASS;
             else if (ph == PH_CORNER) go = IN_LOB;
-            else if (shot) go = IN_SHOOT, way = so_rand(5) == 0 ? (w > 0 ? 0 : 128) : so_rand(2) ? 64 : 192, power = 36 + so_rand(38);
+            else if (shot) go = IN_SHOOT, way = so_rand(5) == 0 ? (w > 0 ? 0 : 128) : so_rand(2) ? 64 : 192, power = 36 + so_rand(38), go = pen && so_rand(9) == 0 ? IN_LOB : go;
             else go = so_rand(3) ? IN_LOB : IN_PASS;
         }
         if (!go) return;
@@ -1239,14 +1262,18 @@ static void restart(int in0, int in1)
     if (ph == PH_SHOOTOUT || ph == PH_PEN) {
         int aim = m->way == (w > 0 ? 0 : 128) ? 0 : aim_of(i), k = (!s) * 11, pw = m->power;
         if (ph == PH_SHOOTOUT) so.phase = PH_SHOOTOUT, so.wait = -1, so.dead = 0;
-        kick_shot(i, pw, aim);
+        if (button == IN_LOB) kick_chip(i), aim = 0;
+        else kick_shot(i, pw, aim);
         m->plan = 0, so.kicked = 90;
         int guess = so_rand(3) - 1;
+        if (so.chip) guess = so_rand(100) < so_min(20 + so.cheek[s] * 35, 85) ? 0 : so_rand(2) * 2 - 1, so.cheek[s]++;     /* once is cheek; twice is a habit */
         if (human(!s)) { int q = pushed(s ? in0 : in1); guess = q < 0 ? 0 : so_sin(q) > 1400 ? 1 : so_sin(q) < -1400 ? -1 : 0; }
-        else if (so_rand(100) < so.level * 7 + so.s[!s].keeper * 2) guess = aim;
+        else if (!so.chip && so_rand(100) < so.level * 7 + so.s[!s].keeper * 2) guess = aim;
         struct man *g = &so.m[k];
+        bool legs = g->act == A_WOBBLE;
         g->vx = 0, g->face = way_of(!s) > 0 ? 0 : 128;
-        if (guess) g->vy = guess * 175, g->vz = 100 + so_rand(70), act(k, (guess > 0) == (way_of(!s) > 0) ? A_DIVE_R : A_DIVE_L);
+        if (legs) act(k, A_MOVE);
+        if (guess) g->vy = guess * (legs ? 168 : 175), g->vz = 100 + so_rand(70), act(k, (guess > 0) == (way_of(!s) > 0) ? A_DIVE_R : A_DIVE_L);
         else g->think = 1;
         return;
     }

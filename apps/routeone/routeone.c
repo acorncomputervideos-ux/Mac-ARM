@@ -22,7 +22,7 @@
 enum { Z = 2, W = 426 * Z, H = 240 * Z };
 enum { M_GAME = 129, M_EDIT = 130, M_OPTIONS = 131 };
 enum { I_TITLE = 1, I_PAUSE, I_HOW = 4, I_FORGET, I_QUIT = 7 };
-enum { O_FULL = 1, O_MUSIC = 3, O_SOUND };
+enum { O_FULL = 1, O_MUSIC = 3, O_SOUND, O_TALK };
 #define NAME "Route One"
 
 static bool full, ready;
@@ -105,6 +105,74 @@ static void play_music(int id) { wanted = id; }
 static void play_sound(int id) { if (GM.kind != G_DEMO || GM.screen != S_PLAY || id == SO_ROAR || id == SO_OOH || id == SO_WHISTLE) app_sound(id); }
 static void rumble(int much, int time) { if (GM.kind != G_DEMO) NFRumble((int16_t)MIN(255, much), (int16_t)(much / 2), (int16_t)(time * 17)); }
 
+/* ---- a voice, or a song: an MP3 read out into the memory it is being played from ---- */
+static struct tape_ { SndChannelPtr c; Handle h; Ptr to; int n, room, left, vol; struct reel r; } mic, choir;
+enum { HEADER = 64, MP3_RATE = 32000, MOST = 24 * MP3_RATE };
+static void tape_stop(struct tape_ *p)
+{
+    if (p->c)
+        SndDisposeChannel(p->c, true);
+    if (p->h)
+        HUnlock(p->h), ReleaseResource(p->h);
+    if (p->to)
+        DisposePtr(p->to);
+    p->c = 0, p->h = 0, p->to = 0, p->left = 0;
+}
+static void tape_more(struct tape_ *p, int frames)      /* (much faster than it is heard) */
+{
+    while (p->to && frames-- > 0 && p->n < p->room && reel_more(&p->r)) {
+        int many = MIN(p->r.n - p->r.k, p->room - p->n);
+        uint8_t *to = Gn(p->to + HEADER + p->n * 2, (uint32_t)many * 2);
+        for (int i = 0; i < many; i++) {
+            int v = p->r.pcm[(p->r.k + i) * 2];
+            to[i * 2] = (uint8_t)(v >> 8), to[i * 2 + 1] = (uint8_t)v;
+        }
+        p->n += many;
+    }
+}
+static void tape_play(struct tape_ *p, int id, int sixtieths, int vol)
+{
+    tape_stop(p);
+    p->room = MIN(MOST, sixtieths * MP3_RATE / 60), p->n = 0;
+    p->h = GetResource(FOUR_CC('N', 'f', 'T', 'm'), (int16_t)id);
+    p->to = NewPtrClear(HEADER + p->room * 2);
+    if (!p->h || !p->to || SndNewChannel(&p->c, sampledSynth, 0, 0) != noErr) {
+        tape_stop(p);
+        return;
+    }
+    HLock(p->h);
+    p->r.len = (int)GetHandleSize(p->h), p->r.data = Gn(rd32(p->h), (uint32_t)p->r.len);
+    reel_back(&p->r);
+    wr32(p->to + 4, 1), wr32(p->to + 8, (uint32_t)MP3_RATE << 16);              /* an extended header: one channel, sixteen bits */
+    wr8(p->to + 20, 0xff), wr8(p->to + 21, 60), wr32(p->to + 22, (uint32_t)p->room), wr16(p->to + 48, 16);
+    tape_more(p, 8);
+    p->vol = vol, p->left = sixtieths + 30;
+    chan_loud(p->c, vol);
+    SndCommand go = { bufferCmd, 0, (int32_t)p->to };
+    SndDoImmediate(p->c, &go);
+}
+static void tape_tick(struct tape_ *p, int vol, int steps)
+{
+    if (!p->c)
+        return;
+    tape_more(p, 6);
+    if (p->vol != vol)
+        p->vol += p->vol < vol ? MIN(6, vol - p->vol) : -MIN(6, p->vol - vol), chan_loud(p->c, p->vol);
+    if ((p->left -= steps) <= 0)
+        tape_stop(p);
+}
+static void speak(int v)
+{
+    if (v < 0 || prefs.no_sound || prefs.no_talk) tape_stop(&mic);
+    else tape_play(&mic, 200 + v, v_len[v], 235);
+}
+static void sing(int t)
+{
+    if (t < 0 || prefs.no_sound) tape_stop(&choir);
+    else tape_play(&choir, 300 + t, t_len[t], 0);
+}
+static int sing_loud(void) { return (40 + noise_ * 2 / 5) * (mic.c ? 2 : 4) / 4 / (GM.kind == G_DEMO ? 2 : 1); }
+
 /* ---- thirty thousand people, round and round ---- */
 static SndChannelPtr stands;
 static void crowd_tick(void)
@@ -112,7 +180,7 @@ static void crowd_tick(void)
     static int now = -1;
     static Handle h;
     bool on = here() && !prefs.no_sound && GM.screen == S_PLAY && !GM.paused;
-    int to = !on ? 0 : (20 + noise_ / 3) / (GM.kind == G_DEMO ? 2 : 1);
+    int to = !on ? 0 : (22 + noise_ / 2) * (mic.c ? 3 : 4) / 4 / (GM.kind == G_DEMO ? 2 : 1);
     if (to && !stands) {
         if (!h && (h = GetResource(FOUR_CC('N', 'f', 'T', 'm'), 160)) != 0)
             HLock(h);
@@ -222,6 +290,8 @@ static void tick(void)
         return;
     app_mute = prefs.no_sound;
     band_tick(), crowd_tick();
+    bool on = here() && !GM.paused;             /* (a pause is only a hush: what is being said is said) */
+    tape_tick(&mic, on && !prefs.no_sound && !prefs.no_talk ? 235 : 0, n), tape_tick(&choir, on && !prefs.no_sound ? sing_loud() : 0, n);
     if (!here()) {
         if (GM.screen == S_PLAY && GM.kind != G_DEMO && !GM.paused)
             GM.paused = 1, GM.pausepick = 0, app_dirty = true;
@@ -268,9 +338,9 @@ static void press(int x, int y, int clicks, int mods)   /* the mouse: for the me
 {
     (void)clicks, (void)mods;
     x /= Z, y /= Z;
-    int i = (y - oy - 46) / 24;
+    int i = (y - oy - 46) / (GM.screen == S_OPTIONS ? OPT_GAP : 24);
     if (GM.screen == S_MENU || GM.screen == S_OPTIONS) {
-        if (y < oy + 46 || i > 5 || x < vw / 2 - 130 || x > vw / 2 + 130)
+        if (y < oy + 46 || i > (GM.screen == S_OPTIONS ? OPTS - 1 : 5) || x < vw / 2 - 130 || x > vw / 2 + 130)
             return;
         GM.pick = i;
     } else if (GM.screen == S_TEAMS) {
@@ -299,7 +369,7 @@ static void menus(void)
     if (GM.screen == S_PLAY && GM.kind != G_DEMO) EnableItem(g, I_PAUSE);
     else DisableItem(g, I_PAUSE);
     CheckItem(g, I_PAUSE, GM.paused);
-    CheckItem(o, O_MUSIC, !prefs.no_music), CheckItem(o, O_SOUND, !prefs.no_sound);
+    CheckItem(o, O_MUSIC, !prefs.no_music), CheckItem(o, O_SOUND, !prefs.no_sound), CheckItem(o, O_TALK, !prefs.no_talk);
 }
 static void command(int menu, int item)
 {
@@ -311,9 +381,9 @@ static void command(int menu, int item)
         case I_PAUSE: GM.paused = !GM.paused, GM.pausepick = 0; break;
         case I_HOW: to_title(), GM.screen = S_HOW, GM.how_page = 0, play_music(MUSIC_MENU); break;
         case I_FORGET: {
-            bool m = prefs.no_music, s = prefs.no_sound;
+            bool m = prefs.no_music, s = prefs.no_sound, t = prefs.no_talk;
             prefs_new();
-            prefs.no_music = m, prefs.no_sound = s;
+            prefs.no_music = m, prefs.no_sound = s, prefs.no_talk = t;
             keep(), to_title();
             break;
         }
@@ -323,6 +393,7 @@ static void command(int menu, int item)
         case O_FULL: set_full(!full); break;
         case O_MUSIC: prefs.no_music = !prefs.no_music; break;
         case O_SOUND: prefs.no_sound = !prefs.no_sound; break;
+        case O_TALK: prefs.no_talk = !prefs.no_talk; break;
         }
         keep();
     }
@@ -350,7 +421,7 @@ static bool closing(void)
 {
     set_full(false);
     keep();
-    band_stop();
+    band_stop(), tape_stop(&mic), tape_stop(&choir);
     if (stands)
         SndDisposeChannel(stands, true);
     stands = 0;

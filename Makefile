@@ -139,7 +139,7 @@ $(BUILD)/apps/QuizNight.elf: $(wildcard apps/quiznight/*.h) apps/common/small.h 
 $(BUILD)/apps/QuizNight: apps/quiznight/questions.txt apps/quiznight/art.py apps/common/pen.py third_party/fonts/ninefold-pixel-12.bdf apps/common/jingles.py
 $(eval $(call nf_app,RouteOne,apps/routeone/routeone.c,apps/routeone/resources.py))
 $(BUILD)/apps/RouteOne.elf: $(wildcard apps/routeone/*.h) apps/common/small.h apps/vector/player.h src/media/inflate.c src/media/mp3.c src/media/mp3.h src/media/mp3tab.h
-$(BUILD)/apps/RouteOne: $(wildcard apps/routeone/*.py) $(wildcard apps/routeone/music/*.mp3) apps/routeone/edition.h apps/common/wordmark.py apps/common/pen.py
+$(BUILD)/apps/RouteOne: $(wildcard apps/routeone/*.py) $(wildcard apps/routeone/music/*.mp3 apps/routeone/voice/*.mp3 apps/routeone/songs/*.mp3) apps/routeone/edition.h apps/common/wordmark.py apps/common/pen.py
 $(eval $(call nf_app,SundayRun,apps/sundayrun/sundayrun.c,apps/sundayrun/resources.py))
 $(BUILD)/apps/SundayRun.elf: $(wildcard apps/sundayrun/*.h) apps/vector/player.h src/media/inflate.c src/media/mp3.c src/media/mp3.h src/media/mp3tab.h
 $(BUILD)/apps/SundayRun: $(wildcard apps/sundayrun/*.py) $(wildcard apps/sundayrun/music/*.mp3) apps/sundayrun/edition.h apps/common/eightbit.py apps/common/wordmark.py

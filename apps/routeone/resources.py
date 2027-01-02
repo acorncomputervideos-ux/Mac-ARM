@@ -151,10 +151,16 @@ def resources(rf, r):
                     "Football as it was: kick it, chase it, blame somebody. \xa9 1994, 2027 Indigo Computers. All rights reserved.",
                     [("Game", ["Title Screen", "Pause", "-", "How to Play", "Forget Everything", "-", "Quit/Q"]),
                      ("Edit", ["(Undo/Z", "-", "(Cut/X", "(Copy/C", "(Paste/V"]),
-                     ("Options", ["Full Screen/F", "-", "Music/M", "Sounds"])],
+                     ("Options", ["Full Screen/F", "-", "Music/M", "Sounds", "Commentary"])],
                     icons.routeone_app(), (852, 480), 24576, snds=SOUNDS)
     for k, n in enumerate(("men", "ground", "pics")):
         rf.add(b"NfSa", 128 + k, zlib.compress(open(os.path.join(where, n + ".bin"), "rb").read(), 9))
     for k, n in enumerate(music.NAMES):
         rf.add(b"NfTm", 128 + k, open(os.path.join(HERE, "music", n + ".mp3"), "rb").read())
     rf.add(b"NfTm", 160, murmur())
+    names = lambda x: re.search(r"/\* %s: (.*?) \*/" % x, open(os.path.join(HERE, "voices.gen.h")).read()).group(1).split()
+    for first, where_ in ((200, "voice"), (300, "songs")):
+        for k, n in enumerate(names(where_)):
+            f = os.path.join(HERE, where_, n + ".mp3")
+            if os.path.exists(f):               # (one that is not recorded yet is not heard)
+                rf.add(b"NfTm", first + k, open(f, "rb").read())

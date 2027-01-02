@@ -12,7 +12,11 @@ badges or sponsors in it, and how good each team is was decided here.
 - **Two Players**: on one keyboard, or with two controllers, or one of each.
 - **Penalty Shoot-Out**: five each, and then until somebody cracks.
 - **Options**: four strengths of opponent, matches of two to eight minutes, sun,
-  rain or snow (with the orange ball), and offside on or off.
+  rain or snow (with the orange ball), offside on or off, and the commentator.
+- **The commentator** says what has just happened, interrupts himself for a goal,
+  and is quiet while anybody has the sense to be. What he says is written under it.
+- **The crowd** sings, claps, asks for pies and gets louder the nearer the ball is
+  to a goal. Dunfermline's sing for Dunfermline.
 - Every goal is shown again slowly (pass: skip it), and the paper has its say
   afterwards, with a photograph.
 - **Left alone** it plays a match by itself.
@@ -34,6 +38,13 @@ to sprint, or the second controller.
 With the ball in the air, shoot is a header, a volley or an overhead kick.
 After a shot, pushing the stick bends the ball a little.
 
+**Penalties.** Push a way, hold shoot, let go. Or press lob for a chip, gently down
+the middle: in if the keeper dives, and very silly if he does not. Four keepers in
+five dive at a side's first chip; after that they wait for it. In goal, hold the way
+to dive; hold pass as well and his legs wobble, which puts the taker off (computer
+players miss about one more in eight) and shortens the dive a little. The
+computer's keepers do it too, now and then: the power bar goes up faster then.
+
 ## How it is made
 
 `soccer.h` is the whole match, in whole numbers: twenty-two players, a referee,
@@ -47,7 +58,11 @@ The pictures are made by `people.py` (the players, modelled and rendered small
 from sixteen sides), `ground.py` (the stadium) and `art.py` (the lettering and
 the title), held to the eight steps of each colour a console of the time had.
 `teams.py` is the teams. `music.py` is written for VECTOR's band (docs/VECTOR.md
-names the recordings); the crowd, the whistle and the boots are arithmetic.
+names the recordings); the crowd, the whistle and the boots are arithmetic, and so is
+the singing (`songs.py`: sixty-odd throats, a tune and a tin roof). The tunes are
+original or a hundred years old. The commentator (`voice/`) and the few shouted lines
+were made with an open speech model (Qwen3-TTS) from a description of a
+voice: he is nobody in particular. `voices.gen.h` has how long each one lasts.
 
 `tests/host/test_routeone.c` plays matches with nobody at the controls and
 checks that nobody walks through a net; `test_routeone_game.c` sees that every

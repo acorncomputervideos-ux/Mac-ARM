@@ -6,10 +6,12 @@
 #include <string.h>
 #include "apps/routeone/art.gen.h"
 #include "apps/routeone/game.h"
-static int bad, checks, won_[16];
+static int bad, checks, won_[16], spoken[64], sung[16];
 #define CHECK(x, ...) do { checks++; if (!(x) && bad++ < 20) printf("BAD: " __VA_ARGS__), putchar('\n'); } while (0)
 static void play_sound(int id) { CHECK((id >= 200 && id <= 214) || (id >= 220 && id <= 224), "sound %d", id); }
 static void play_music(int id) { CHECK(id >= 0 && id <= 3, "music %d", id); }
+static void speak(int v) { CHECK(v >= -1 && v < (int)(sizeof v_len / sizeof *v_len), "voice %d", v); if (v >= 0) spoken[v]++; }
+static void sing(int t) { CHECK(t >= -1 && t < (int)(sizeof t_len / sizeof *t_len), "song %d", t); if (t >= 0) sung[t]++; }
 static void rumble(int a, int b) { (void)a, (void)b; }
 static void keep(void) {}
 static void prize(int n) { won_[n]++; }
@@ -41,6 +43,10 @@ static void words(void)
             for (unsigned i = 0; i < sizeof lines_ / sizeof *lines_; i++) {
                 fill_in(t, sizeof t, lines_[i].line, who, k->name, k->name);
                 CHECK(strlen(t) < sizeof caption - 1 && (words_wide(t) <= 300 || lines_of(t, 290) <= 2), "too long to say: %s", t);
+            }
+            for (unsigned i = 0; i < sizeof clips_ / sizeof *clips_; i++) if (clips_[i].line) {
+                fill_in(t, sizeof t, clips_[i].line, who, k->name, k->name);
+                CHECK(strlen(t) < sizeof caption - 1 && (words_wide(t) <= 300 || lines_of(t, 290) <= 2), "too long to write: %s", t);
             }
         }
     }
@@ -102,6 +108,10 @@ int main(int c, char **v)
     for (int i = 0; i < 60 * 80; i++) step(0, 0, i % 31 == 0);          /* nobody there: it plays by itself */
     printf("routeone's game: %d checks, %d bad; trophies", checks, bad);
     for (int i = 0; i < 7; i++) printf(" %d", won_[i]);
-    putchar('\n');
+    int lines = 0, songs = 0;
+    for (unsigned i = 0; i < sizeof v_len / sizeof *v_len; i++) lines += spoken[i] > 0;
+    for (unsigned i = 0; i < sizeof t_len / sizeof *t_len; i++) songs += sung[i] > 0;
+    printf("; %d remarks and %d songs heard\n", lines, songs);
+    CHECK(lines > 24 && songs > 4, "a quiet sort of match");
     return bad != 0;
 }

@@ -13,6 +13,8 @@ static void play_sound(int id) { if (getenv("HEAR")) fprintf(stderr, "S %d %d\n"
 static void play_music(int id) { (void)id; }
 static void rumble(int a, int b) { (void)a, (void)b; }
 static void keep(void) {}
+static void speak(int v) { if (getenv("HEAR")) fprintf(stderr, "V %d %d\n", now, v); }
+static void sing(int t) { if (getenv("HEAR")) fprintf(stderr, "T %d %d\n", now, t); }
 static void prize(int n) { fprintf(stderr, "prize %d\n", n); }
 static uint8_t *load(const char *d, const char *n)
 {

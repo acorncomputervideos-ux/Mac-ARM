@@ -6,6 +6,7 @@
  * those, and the test does without.
  */
 #include "apps/routeone/view.h"
+#include "apps/routeone/voices.gen.h"
 #include "apps/routeone/words.h"
 
 enum { IN_BACK = 256, IN_PAUSE = 512, IN_OK = IN_PASS | IN_SHOOT };
@@ -17,7 +18,7 @@ enum { MUSIC_NONE, MUSIC_TITLE, MUSIC_MENU, MUSIC_CUP };
 static struct prefs {
     uint32_t magic;
     uint8_t level, length, weather, no_offside, no_music, no_sound, team, other;
-    uint8_t cup_on, stage, field[16], dates, cups, spare;
+    uint8_t cup_on, stage, field[16], dates, cups, no_talk;
     int8_t res[24][2], ko[7][2], kp[7][2];      /* -1: not played yet; penalties, or -1 */
     uint16_t won, lost, drawn, scored;
 } prefs;
@@ -37,6 +38,8 @@ static void play_music(int id);
 static void rumble(int much, int time);
 static void keep(void);
 static void prize(int n);
+static void speak(int clip);                    /* the man with the microphone: a V_, at once; -1: hush */
+static void sing(int song);                     /* the terraces: a T_, at once; -1: stop */
 
 /* ---- the picture for the paper, and the goal once more ---- */
 enum { PHOTO_W = 132, PHOTO_H = 88, TAPE = 300 };
@@ -78,22 +81,84 @@ static void fill_in(char *t, int room, const char *s, const char *who, const cha
         add_to(t, *s == '$' ? who : *s == '@' ? us : *s == '#' ? them : one, room);
     }
 }
+
+/* ---- the man with the microphone, and the terraces ---- */
+static struct { int t, rank, next, next_rank, wait, last[2], sung, gap, song, quiet; } hear_;
+static void hush(void) { if (hear_.t > 0) speak(-1); if (hear_.sung > 0) sing(-1); memset(&hear_, 0, sizeof hear_); hear_.next = hear_.song = hear_.last[0] = hear_.last[1] = -1, hear_.gap = 300; }
+static const struct clip *remark(int what, int side, int wait)  /* something to say about it, or 0 */
+{
+    const struct clip *pick = 0;
+    int n = 0;
+    if (prefs.no_talk || prefs.no_sound || GM.kind == G_DEMO) return 0;
+    for (unsigned i = 0; i < sizeof clips_ / sizeof *clips_; i++) {
+        const struct clip *c = &clips_[i];
+        if (c->what != what || (c->whose == DUN && (side < 0 || sides_team[side]))) continue;
+        int w = c->v == hear_.last[0] || c->v == hear_.last[1] ? 1 : c->whose == DUN ? 16 : 8;
+        n += w;
+        if (roll(n) < w) pick = c;
+    }
+    if (!pick || (hear_.t > 20 && hear_.rank >= pick->rank) || (hear_.next >= 0 && hear_.next_rank >= pick->rank)) return 0;
+    hear_.next = pick->v, hear_.next_rank = pick->rank, hear_.wait = wait;
+    return pick;
+}
+static void song(int i)
+{
+    static const char *const words_[] = { 0, 0, 0, 0, "\"Dunferm-line! Dunferm-line!\"", "\"We want pies! We want pies!\"", "\"Are you blind, ref?\"" };
+    hear_.song = i, hear_.sung = t_len[i], sing(i);
+    if (words_[i] && caption_t <= 0 && GM.kind != G_DEMO) copy_to(caption, words_[i], sizeof caption), caption_t = 150;
+}
+static void hear_step(void)                     /* sixty times a second while there is a match */
+{
+    if (hear_.t > 0) hear_.t--; else hear_.rank = 0;
+    if (hear_.next >= 0 && --hear_.wait <= 0) {
+        int v = hear_.next;
+        hear_.last[1] = hear_.last[0], hear_.last[0] = v;
+        hear_.rank = hear_.next_rank, hear_.t = v_len[v] + 12, hear_.next = -1;
+        speak(v);
+    }
+    if (hear_.quiet > 0) hear_.quiet--;
+    if (hear_.sung > 0) { if (!--hear_.sung) hear_.gap = 420 + roll(900), hear_.song = -1; return; }
+    if (so.phase == PH_GOAL || so.phase == PH_OVER || so.phase == PH_CAT || so.phase == PH_SHOOTOUT || GM.again || --hear_.gap > 0) return;
+    int pool[10], n = 0, ahead_ = so.s[0].score - so.s[1].score;
+    bool dun = !sides_team[0] || !sides_team[1];
+    static int was = -1;
+    pool[n++] = T_SAINTS, pool[n++] = T_OHS, pool[n++] = T_CLAPS, pool[n++] = T_PIES;
+    if (dun) pool[n++] = T_STRIPES, pool[n++] = T_STRIPES;
+    if (so.half & 1 && so.clock > so.half_len * 2 / 3 && ahead_) pool[n++] = T_SYNE, pool[n++] = T_SYNE;    /* it is in the bag */
+    int k = pool[roll(n)];
+    if (k == was) k = pool[roll(n)];
+    was = k, song(k);
+}
+static void said_so(int what, int side, int who);
 static void so_said(int what, int side, int who)
 {
-    int n = 0, want;
     if (GM.again) return;
+    if (so.chip && (what == SAY_GOAL || what == SAY_IN)) so.chip = 0, said_so(what, side, who), what = SAY_CHIP;
+    else if (so.chip && (what == SAY_MISSED || (what == SAY_SAVE && so.phase != PH_SHOOTOUT))) so.chip = 0, said_so(what, side, who), who = so.taker >= 0 ? so.taker : who, side = team_of(who), what = SAY_CHIPPED;
+    else if (what == SAY_SAVE && so.phase == PH_SHOOTOUT) { hear_.quiet = 90; return; }      /* (its result says so) */
+    else if (what == SAY_MISSED && hear_.quiet) said_so(SAY_MISSED, side, who), what = SAY_STOPPED, side = !side, who = side * 11;
+    said_so(what, side, who);
+}
+static void said_so(int what, int side, int who)
+{
+    int n = 0, want;
     if (what == SAY_TACKLE && (roll(5) || caption_t > 0)) return;
     if (what == SAY_CAT) GM.met_cat = 1, prize(6);
     shout = what == SAY_GOAL ? "GOAL!" : what == SAY_OWN ? "OWN GOAL!" : what == SAY_PEN ? "PENALTY!" : what == SAY_RED ? "RED CARD!" : what == SAY_HALF ? "HALF TIME" : what == SAY_FULL ? "FULL TIME" : what == SAY_EXTRA ? "EXTRA TIME" : what == SAY_SHOOTOUT ? "SHOOT-OUT" : what == SAY_IN ? "SCORED!" : what == SAY_MISSED ? "MISSED!" : what == SAY_OFFSIDE ? "OFFSIDE" : 0;
     if (shout) shout_t = what == SAY_GOAL || what == SAY_OWN ? 190 : 100;
     if (what == SAY_GOAL && side == 0 && GM.kind != G_DEMO && human(0)) { prize(0); prefs.scored++; if (so.s[0].score >= 5) prize(4); }
+    if (what == SAY_GOAL || what == SAY_OWN || what == SAY_PEN || what == SAY_HALF || what == SAY_FULL || what == SAY_EXTRA || what == SAY_SHOOTOUT) { if (hear_.sung > 0) sing(-1); hear_.sung = 0, hear_.song = -1, hear_.gap = 150 + roll(200); }
+    else if ((what == SAY_FOUL || what == SAY_YELLOW || what == SAY_OFFSIDE) && hear_.sung <= 0 && GM.kind != G_DEMO && !roll(3)) hear_.gap = 1 << 20, song(T_REF);
+    const struct clip *c = remark(what == SAY_WIDE && so.b.z > GOAL_H && so_abs(so.b.y - MID) < GOAL_W + 200 * Q ? SAY_OVER : what, side, what == SAY_GOAL || what == SAY_OWN ? 26 : 14);
+    const char *line = c ? c->line : 0;
     for (unsigned i = 0; i < sizeof lines_ / sizeof *lines_; i++) n += lines_[i].what == what;
+    if (line) n = 1;
     if (!n) return;
     want = roll(n);
     for (unsigned i = 0; i < sizeof lines_ / sizeof *lines_; i++) {
-        if (lines_[i].what != what || want--) continue;
+        if (!line && (lines_[i].what != what || want--)) continue;
         int s = side < 0 ? 0 : side;
-        fill_in(caption, sizeof caption, lines_[i].line, who < 0 ? "" : teams[sides_team[team_of(who)]].men[who % 11], teams[sides_team[s]].name, teams[sides_team[!s]].name);
+        fill_in(caption, sizeof caption, line ? line : lines_[i].line, who < 0 ? "" : teams[sides_team[team_of(who)]].men[who % 11], teams[sides_team[s]].name, teams[sides_team[!s]].name);
         caption_t = 200;
         return;
     }
@@ -119,10 +184,12 @@ static void begin_match(void)
     dress_all(GM.home, GM.away);
     linesman[0].x = linesman[1].x = 0;
     if (pens) so.turn = (uint8_t)roll(2), next_penalty();
+    hush();
     noise_ = 120, caption_t = shout_t = 0, photo_ready = false, tape_n = tape_at = 0, held_[0] = held_[1] = IN_PASS | IN_SHOOT | IN_LOB;
     so.were[0] = so.were[1] = 255;
     GM.screen = S_PLAY, GM.paused = 0, GM.t = 0, GM.ended = 0, GM.met_cat = 0;
     follow(true);
+    if (!pens) remark(SAY_KICKOFF, -1, 50);
     if (!demo) music_off();
     play_sound(SO_WHISTLE);
 }
@@ -233,13 +300,13 @@ static void after_match(void)
     if (r[0] == r[1] && so.s[0].pens) p[0] = (int8_t)so.s[0].held10, p[1] = (int8_t)so.s[1].held10;
     bool final = prefs.stage == 5, group = prefs.stage < 3;
     cup_round(r, p);
-    if (final && so.champion == 0) { prefs.cups++, prize(2); if (!prefs.team) prize(3); keep(); GM.screen = S_CUP, GM.t = 0, play_music(MUSIC_CUP), play_sound(SO_ROAR); return; }
+    if (final && so.champion == 0) { prefs.cups++, prize(2); if (!prefs.team) prize(3); keep(); GM.screen = S_CUP, GM.t = 0, play_music(MUSIC_CUP), play_sound(SO_ROAR); const struct clip *c = remark(SAY_CUP, 0, 0); if (c) hear_.next = -1, speak(c->v); return; }
     GM.screen = group ? S_TABLES : S_KNOCK, GM.t = 0;
     play_music(MUSIC_MENU);
 }
 
 /* ---- one sixtieth of a second ---- */
-static void to_title(void) { GM.screen = S_TITLE, GM.t = GM.idle = GM.paused = 0, GM.kind = G_FRIENDLY, play_music(MUSIC_TITLE); }
+static void to_title(void) { hush(); GM.screen = S_TITLE, GM.t = GM.idle = GM.paused = 0, GM.kind = G_FRIENDLY, play_music(MUSIC_TITLE); }
 static void demo(void)
 {
     GM.kind = G_DEMO, GM.home = GM.demo_big++ % 2 ? roll(TEAMS) : 0;
@@ -260,6 +327,7 @@ static void play_step(int in0, int in1, int hit)
     } else if (hit & (IN_PAUSE | IN_BACK) && !GM.again && so.phase != PH_OVER) { GM.paused = 1, GM.pausepick = 0, play_sound(UI_OK); return; }
     if (caption_t > 0) caption_t--;
     if (shout_t > 0) shout_t--;
+    hear_step();
     if (GM.again) {                              /* once more, at half the pace */
         if (hit & (IN_OK | IN_BACK | IN_PAUSE)) { again_end(); return; }
         if (++slow & 1) return;
@@ -271,14 +339,20 @@ static void play_step(int in0, int in1, int hit)
     so_step(in0 & 255, in1 & 255);
     line_step();
     follow(false);
-    int near = so_min(so.b.x, PL - so.b.x) / (100 * Q), to = so.phase == PH_PLAY ? near < 22 ? 170 : near < 34 ? 110 : 70 : so.phase == PH_GOAL ? 256 : 80;
+    int near = so_min(so.b.x, PL - so.b.x) / (100 * Q), to = so.phase == PH_PLAY ? near < 20 ? 225 : near < 30 ? 170 : near < 40 ? 115 : 70 : so.phase == PH_GOAL ? 256 : 80;
     noise_ += (to > noise_) - (to < noise_ && !(GM.t & 1));
+    int o = so.b.owner;
+    if (so.phase == PH_PLAY && o >= 0 && !is_keeper(o) && !hear_.quiet && ahead(team_of(o), so.b.x) > PL - 1900 * Q && so_abs(so.b.y - MID) < 1100 * Q) {
+        hear_.quiet = 60 * 9;                   /* one of these is plenty */
+        if (!roll(3)) remark(SAY_CHANCE, team_of(o), 1);
+    }
     if (so.phase == PH_PLAY || so.phase == PH_GOAL) {
         memcpy(tape[tape_at % TAPE], &so, sizeof so), tape_at++, tape_n = so_min(tape_n + 1, TAPE);
         if (so.phase == PH_GOAL && so.wait == 96 && tape_n > 260 && GM.kind != G_DEMO) {
             memcpy(now_, &so, sizeof so);
             play_to = tape_at - 1 - 130, play_at = tape_at - tape_n + 20, slow = 0;     /* until a little after it went in */
             GM.again = 1;
+            if (!roll(3)) remark(SAY_AGAIN, -1, 40);
             memcpy(&so, tape[play_at % TAPE], sizeof so), follow(true);
             return;
         }
@@ -297,6 +371,7 @@ static void play_step(int in0, int in1, int hit)
     if (GM.ended && (GM.ended > 420 || (GM.ended > 70 && hit & (IN_OK | IN_BACK | IN_PAUSE)))) {
         if (GM.kind == G_DEMO) { to_title(); return; }
         if (!photo_ready) take_photo();
+        hush();
         GM.screen = S_PAPER, GM.t = 0, GM.paper = roll(1 << 12), play_music(MUSIC_MENU);
     }
 }
@@ -321,6 +396,7 @@ static void menu_do(int i)
 }
 static const char *const level_name[4] = { "Sunday League", "Semi-Pro", "Proper Football", "Brazil in the Sun" };
 static const char *const weather_name[4] = { "Sunny, somehow", "Rain", "Snow, orange ball", "Whatever comes" };
+enum { OPTS = 7, OPT_GAP = 22 };
 static void option(int i, int way)
 {
     play_sound(UI_MOVE);
@@ -330,6 +406,7 @@ static void option(int i, int way)
     else if (i == 3) prefs.no_offside = !prefs.no_offside;
     else if (i == 4) prefs.no_music = !prefs.no_music;
     else if (i == 5) prefs.no_sound = !prefs.no_sound;
+    else if (i == 6) prefs.no_talk = !prefs.no_talk;
     keep();
 }
 static void next_cup_match(void)
@@ -403,12 +480,12 @@ static void game_step(int in0, int in1, int tapped)
         break;
     case S_CUP: if ((yes || no) && GM.t > 90) { ok(); prefs.cup_on = 0, keep(); to_title(); } break;
     case S_OPTIONS:
-        if (dy) GM.pick = (GM.pick + 6 + dy) % 6, play_sound(UI_MOVE);
+        if (dy) GM.pick = (GM.pick + OPTS + dy) % OPTS, play_sound(UI_MOVE);
         if (dx || yes) option(GM.pick, dx ? dx : 1);
         else if (no) play_sound(UI_BACK), GM.screen = S_MENU, GM.pick = 4;
         break;
     case S_HOW:
-        if (dx || yes) { play_sound(UI_MOVE); if (yes && GM.how_page == 2) GM.screen = S_MENU, GM.pick = 5; else GM.how_page = (GM.how_page + 3 + (dx ? dx : 1)) % 3; }
+        if (dx || yes) { play_sound(UI_MOVE); if (yes && GM.how_page == 3) GM.screen = S_MENU, GM.pick = 5; else GM.how_page = (GM.how_page + 4 + (dx ? dx : 1)) % 4; }
         else if (no) play_sound(UI_BACK), GM.screen = S_MENU, GM.pick = 5;
         break;
     }
@@ -546,8 +623,8 @@ static void draw_play(void)
     }
     if (GM.kind == G_DEMO && clock_ / 32 & 1) big_mid(vw / 2, 32, "DEMONSTRATION");
     if (so.phase == PH_KICKOFF && human(so.taker_side) && so.dead > 100 && clock_ / 20 & 1) plain_mid(vw / 2, 34, "Pass to kick off", 0xffff6d);
-    if (so.phase == PH_SHOOTOUT && so.wait <= 0 && so.dead > 30 && human(so.turn) && so.wait == 0) plain_mid(vw / 2, 46, "Push a way, hold shoot, let go", 0xffff6d);
-    else if (so.phase == PH_SHOOTOUT && so.wait == 0 && human(!so.turn)) plain_mid(vw / 2, 46, "Hold the way you will dive", 0xffff6d);
+    if (so.phase == PH_SHOOTOUT && so.wait <= 0 && so.dead > 30 && human(so.turn) && so.wait == 0) plain_mid(vw / 2, 46, "Push a way, hold shoot, let go.  Lob: a cheeky chip", 0xffff6d);
+    else if (so.phase == PH_SHOOTOUT && so.wait == 0 && human(!so.turn)) plain_mid(vw / 2, 46, "Hold the way you will dive.  Pass: wobbly legs", 0xffff6d);
     if (GM.paused) {
         static const char *const n[4] = { "Carry On", "Shape", "Start Again", "Give Up" };
         box(0, 0, vw, vh, 0, 110);
@@ -703,8 +780,9 @@ static void draw_how(void)
     if (GM.how_page < 2) {
         for (int i = 0; i < 9 && key_[GM.how_page][i][0]; i++) for (int k = 0; k < 3; k++) plain(ox + 16 + (k ? 86 + (k - 1) * 110 : 0), oy + 40 + i * 17, key_[GM.how_page][i][k], !i ? 0xffff6d : k ? 0xffffff : 0x92b6ff);
     } else {
-        static const char *const s[7] = { "Without the ball: pass takes the nearest man, shoot slides in.", "Ball in the air? Press shoot for a header, a volley, or something for the cameras.", "After a shot, push the stick and the ball will bend. A bit.", "Never slide from behind. You will anyway.", "A wide lob near the corner is a cross.", "A small cross on the grass is where a high ball will land.", "Edwin is allowed on the pitch. Nobody knows why." };
-        for (int i = 0, y = oy + 40; i < 7; i++) { ink(ox + 14, y, "-", 0xffff6d); y += 12 * ink_lines(ox + 24, y, 284, s[i], 0xffffff, 3) + 4; }
+        static const char *const s[2][7] = { { "Without the ball: pass takes the nearest man, shoot slides in.", "Ball in the air? Press shoot for a header, a volley, or something for the cameras.", "After a shot, push the stick and the ball will bend. A bit.", "Never slide from behind. You will anyway.", "A wide lob near the corner is a cross.", "A small cross on the grass is where a high ball will land.", "Edwin is allowed on the pitch. Nobody knows why." },
+            { "Penalties: push a way, hold shoot, let go. Flat out often goes wide.", "Or lob: a cheeky chip, straight down the middle. Lovely, if the keeper dives.", "Chip twice and he will be standing there.", "In goal, hold the way you will dive.", "Hold pass too and your legs wobble. It puts him off, but you dive less far.", "His legs wobble? Your power goes up faster.", "The commentator can be told to hush, in Options." } };
+        for (int i = 0, y = oy + 40; i < 7; i++) { ink(ox + 14, y, "-", 0xffff6d); y += 12 * ink_lines(ox + 24, y, 284, s[GM.how_page - 2][i], 0xffffff, 3) + 4; }
     }
     foot("Controllers work straight away.  Left and right: more");
 }
@@ -738,9 +816,9 @@ static void game_draw(void)
     case S_KNOCK: draw_knock(); break;
     case S_CUP: draw_cup(); break;
     case S_OPTIONS: {
-        static const char *const n[6] = { "How good they are", "A match", "Weather", "Offside", "Music", "Sounds" };
+        static const char *const n[OPTS] = { "How good they are", "A match", "Weather", "Offside", "Music", "Sounds", "Commentary" };
         heading("OPTIONS");
-        for (int i = 0; i < 6; i++) row_(vw / 2 - 130, oy + 46 + i * 24, 260, n[i], i == 0 ? level_name[prefs.level & 3] : i == 1 ? half_name[prefs.length & 3] : i == 2 ? weather_name[prefs.weather & 3] : (i == 3 ? prefs.no_offside : i == 4 ? prefs.no_music : prefs.no_sound) ? "Off" : "On", i == GM.pick);
+        for (int i = 0; i < OPTS; i++) row_(vw / 2 - 130, oy + 46 + i * OPT_GAP, 260, n[i], i == 0 ? level_name[prefs.level & 3] : i == 1 ? half_name[prefs.length & 3] : i == 2 ? weather_name[prefs.weather & 3] : (i == 3 ? prefs.no_offside : i == 4 ? prefs.no_music : i == 5 ? prefs.no_sound : prefs.no_talk) ? "Off" : "On", i == GM.pick);
         foot("Left and right to change.  Escape: back");
         break; }
     case S_HOW: draw_how(); break;

@@ -180,6 +180,7 @@ static int frame_of(const struct man *m, int i)
     case A_LOW: return F_KLOW;
     case A_UP: return F_KUP;
     case A_BOWL: return F_KTHROW + (t > 13);
+    case A_WOBBLE: return k ? F_KWOB + (t / 5 & 3) : F_STAND;
     }
     return F_STAND;
 }

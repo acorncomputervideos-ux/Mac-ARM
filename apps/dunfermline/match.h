@@ -65,7 +65,8 @@ static void f_weigh(struct play *g, int k)      /* the side's strength, from who
             s->gk = v;
             continue;
         }
-        d += v * wd[p->role], m += v * wm[p->role], a += v * wa[p->role];
+        int told = s->human ? d_told(p->slot) : 0;      /* forward, back, or wherever he likes */
+        d += v * wd[p->role] * (told == 1 ? 84 : told == 2 ? 112 : told == 3 ? 93 : 100) / 100, m += v * wm[p->role] * (told == 3 ? 109 : 100) / 100, a += v * wa[p->role] * (told == 1 ? 122 : told == 2 ? 78 : told == 3 ? 102 : 100) / 100;
         const struct man *q = f_man(p);
         n++, pass += q->sk[PASS], pace += q->sk[PACE], air += p->role == R_FC ? q->sk[HEAD] : 0;
     }
@@ -264,7 +265,7 @@ static void f_chance(struct play *g, int k)
             return;
         f_event(g, k, EV_PEN, how, who, -1);
         s->shots++;
-        int nerve = f_man(&s->p[who])->sk[SHOT] + f_man(&s->p[who])->steady / 3;
+        int nerve = f_man(&s->p[who])->sk[SHOT] + f_man(&s->p[who])->steady / 6 + d_able(f_man(&s->p[who]), AB_NERVE) * 3 / 2;
         if ((int)rnd(1000) < lim(690 + nerve - o->gk / 12, 560, 860))
             s->target++, f_scored(g, k, who, -1, EV_PEN_GOAL, how);
         else
@@ -357,7 +358,7 @@ static void f_tire(struct side *s, int heavy)
         struct player *p = &s->p[i];
         if (!f_on(p))
             continue;
-        int cost = p->role == R_GK ? 10 : 52 - f_man(p)->sk[STAM] * 28 / 100 + (s->style == 4 ? 9 : 0) + heavy;
+        int cost = p->role == R_GK ? 10 : (s->human && d_told(p->slot) % 2 ? 56 : 52) - f_man(p)->sk[STAM] * 28 / 100 + (s->style == 4 ? 9 : 0) + heavy;
         p->puff = (int16_t)MAX(p->puff - cost / 10 - ((int)rnd(10) < cost % 10), 150);
     }
 }
@@ -477,6 +478,7 @@ static bool f_side(struct side *s, int c, bool rest)
         f_best_team(c, k->shape, pick, rest);
     }
     bool ok = true;
+    int lead = c == W.me && s->captain >= 0 && from[s->captain] < MEN ? (d_able(&W.man[from[s->captain]], AB_LEAD) - 10) / 2 : 0;      /* a good captain lifts them all */
     s->n = (uint8_t)(11 + f_bench(c));
     for (int i = 0; i < 16; i++) {
         int m = from[i];
@@ -492,7 +494,7 @@ static bool f_side(struct side *s, int c, bool rest)
         }
         const struct man *q = &W.man[m];
         s->p[i].puff = (int16_t)(q->fit * 10);
-        s->p[i].mark = (int16_t)(bell(14 + (100 - q->steady) / 2) + (i == s->captain ? 4 : 0));  /* some days are better than others */
+        s->p[i].mark = (int16_t)(bell(14 + (100 - q->steady) / 2) + (i == s->captain ? 4 : 0) + lead);  /* some days are better than others */
     }
     return ok;
 }

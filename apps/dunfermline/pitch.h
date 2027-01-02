@@ -448,8 +448,8 @@ static void field_change(const struct play *g, int k, int on, int off)  /* one o
     if (!(field.on[k] >> on & 1))
         stand(&field.man[k][on], k ? 515 : 485, -18), field.man[k][on].dir = D_NEAR;
     field.on[k] = (uint16_t)((field.on[k] | 1 << on) & ~(1 << off));
-    if (field.side == k && field.who == off)
-        field.who = on;
+    if (field.side == k && field.who == off)    /* he leaves it where it is, for the nearest */
+        field.who = -1, field.want = k, field.hands = false, field.nact = field.at = field.t = 0;
 }
 
 /* ---- a twentieth of a second ---- */

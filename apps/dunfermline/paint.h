@@ -6,7 +6,7 @@
  * were: hard edges, solid colours, bevels, letters of whole dots with a
  * shadow (art.py packs them from third_party/fonts), and pictures dithered
  * into a few colours. What is drawn in NAVY or NAVY2 only darkens the
- * page's backdrop. Then shirts
+ * page's picture. Then shirts
  * in any club's colours, buttons, and what is under the pointer.
  */
 enum { SW_ = 476, SH_ = 308, PW = 2 * SW_, PH = 2 * SH_ };
@@ -28,7 +28,8 @@ static uint32_t mix(uint32_t a, uint32_t b, unsigned t)         /* t of 256 of b
     uint32_t rb = ((a & 0xff00ff) * (256 - t) + (b & 0xff00ff) * t) >> 8 & 0xff00ff, g = ((a & 0xff00) * (256 - t) + (b & 0xff00) * t) >> 8 & 0xff00;
     return rb | g;
 }
-static unsigned glass(int c) { return c == NAVY ? 212 : c == NAVY2 ? 216 : 0; }
+static bool solid;                      /* over a dialog: no picture shows through */
+static unsigned glass(int c) { return solid ? 0 : c == NAVY ? 150 : c == NAVY2 ? 178 : 0; }
 static void fill(int x, int y, int w, int h, int c)     /* in dots */
 {
     int x0 = MAX(x, cx0), x1 = MIN(x + w, cx1);
@@ -85,7 +86,7 @@ static void plate(int x, int y, int w, int h, uint32_t v, bool in)      /* solid
     }
 }
 
-/* ---- letters: three sizes, 14, 24 and 36 dots; each letter's place, size and step, then its dots, sixteen depths, of which only the half is drawn ---- */
+/* ---- letters: four sizes, 14, 24, 36 and 18 dots; each letter's place, size and step, then its dots, sixteen depths, of which only the half is drawn ---- */
 static int le32(const uint8_t *p) { return p[0] | p[1] << 8 | p[2] << 16 | p[3] << 24; }
 static const uint8_t *letter(int f, int ch) { return letters + le32(letters + 4 + 4 * f) + 8 * ((ch < 32 || ch > 126 ? '?' : ch) - 32); }
 static int broad(const char *s, int f)          /* in dots */
@@ -132,13 +133,33 @@ static int text_in(int x, int y, int w, const char *s, int c)   /* as much of it
 static void centre(int x, int y, const char *s, int c) { glyphs(2 * x - broad(s, 0) / 2, 2 * y + 13, s, pal_[c], 0, 0); }
 static void right(int x, int y, const char *s, int c) { glyphs(2 * x - broad(s, 0), 2 * y + 13, s, pal_[c], 0, 0); }
 static void shadowed(int x, int y, const char *s, int c) { glyphs(2 * x + 1, 2 * y + 14, s, pal_[INK], 0, 0), text(x, y, s, c); }
+/* in rows eleven high, eighteen dots and a shadow; y: the row's top */
+enum { RH = 11 };
+static int put(int x, int y, const char *s, int c) { glyphs(2 * x + 1, 2 * y + 18, s, 0x05070c, 3, 0); return (glyphs(2 * x, 2 * y + 17, s, pal_[c], 3, 0) + 1) / 2; }
+static void put_right(int x, int y, const char *s, int c) { put(x - (broad(s, 3) + 1) / 2, y, s, c); }
+static void put_mid(int x, int y, const char *s, int c) { put(x - broad(s, 3) / 4, y, s, c); }
+static void put_in(int x, int y, int w, const char *s, int c)  /* as much of it as goes in w; in the smaller letters if that is all of it */
+{
+    if (broad(s, 3) > 2 * w && broad(s, 0) <= 2 * w) {
+        shadowed(x, y + 2, s, c);
+        return;
+    }
+    char t[64];
+    int n = 0;
+    for (; s[n] && n < 63; n++) {
+        t[n] = s[n], t[n + 1] = 0;
+        if (broad(t, 3) > 2 * w)
+            break;
+    }
+    t[n] = 0, put(x, y, t, c);
+}
 static int wide(const char *s, int k) { return ((k < 3 ? broad(s, 1) : broad(s, 2) * (k < 4 ? 1 : 2)) + 1) / 2; }      /* how much big() takes */
 static void big(int x, int y, const char *s, int c, int k)      /* 2, 3 or more: larger letters, 7k high with the space round them */
 {
     int f = k < 3 ? 1 : 2, cap = k < 3 ? 17 : k < 4 ? 25 : 50, base = 2 * y + 7 * k + cap / 2;
     glyphs(2 * x + 2, base + 2, s, pal_[INK], f, k > 3), glyphs(2 * x, base, s, pal_[c], f, k > 3);
 }
-static int wrapped(int x, int y, int w, const char *s, int c)   /* gives the y below it */
+static int wrapped_in(int x, int y, int w, const char *s, uint32_t v, int f, int step)   /* in letters of size f; gives the y below it */
 {
     char line[160];
     while (*s) {
@@ -149,7 +170,7 @@ static int wrapped(int x, int y, int w, const char *s, int c)   /* gives the y b
         }
         while (s[n] && s[n] != '\n' && n < 158) {
             line[n] = s[n], line[n + 1] = 0;
-            if (width(line) > w)
+            if (broad(line, f) > 2 * w)
                 break;
             n++;
             if (s[n] == ' ' || !s[n] || s[n] == '\n')
@@ -158,7 +179,7 @@ static int wrapped(int x, int y, int w, const char *s, int c)   /* gives the y b
         if (!last)
             last = MAX(n, 1);
         memcpy(line, s, (size_t)last), line[last] = 0;
-        text(x, y, line, c), y += 10;
+        glyphs(2 * x, 2 * y + 13 + (f == 1 ? 7 : f == 3 ? 3 : 0), line, v, f, 0), y += step;
         s += last;
         while (*s == ' ')
             s++;
@@ -167,6 +188,7 @@ static int wrapped(int x, int y, int w, const char *s, int c)   /* gives the y b
     }
     return y;
 }
+static int wrapped(int x, int y, int w, const char *s, int c) { return wrapped_in(x, y, w, s, pal_[c], 0, 10); }
 static const char *num(int64_t v)       /* 1,234,567; four at a time may be in use */
 {
     static char t4[4][32];
@@ -231,31 +253,30 @@ static void slab(int x, int y, int w, int h, int c, bool in)    /* a button's bo
     fill(2 * x, 2 * y, 2 * w, 2 * h, INK), plate(2 * x + 1, 2 * y + 1, 2 * w - 2, 2 * h - 2, in ? mix(pal_[c], 0, 90) : pal_[c], in);
 }
 enum { PLAIN, GO, STOP, LIT, FAINT };
-static void push(int id, int arg, int x, int y, int w, int h, const char *s, int look)
+static void push2(int id, int arg, int x, int y, int w, int h, const char *s, const char *under, int look)      /* grey and bevelled; with a second line under the first */
 {
-    static const uint8_t body[5] = { SEA, GREEN2, RED2, GOLD, SLATE }, ink[5] = { WHITE, WHITE, WHITE, INK, GREY2 };
-    bool in = down_id == id && down_arg == arg && look != FAINT, over = over_id == id && over_arg == arg && look != FAINT;
-    slab(x, y, w, h, over && look == PLAIN ? BLUE : body[look], in);
-    if (!in) {                          /* light on its upper half, in two steps */
-        uint32_t v = pal_[over && look == PLAIN ? BLUE : body[look]];
-        fade(2 * x + 3, 2 * y + 3, 2 * w - 6, h - 3, mix(v, 0xffffff, look == FAINT ? 10 : 30), mix(v, 0xffffff, look == FAINT ? 10 : 30));
-        fade(2 * x + 3, 2 * y + 3, 2 * w - 6, (h - 3) / 2, mix(v, 0xffffff, look == FAINT ? 16 : 52), mix(v, 0xffffff, look == FAINT ? 16 : 52));
+    static const uint32_t body[5] = { 0x85858e, 0x4f7f5a, 0x955052, 0x474750, 0x5d5d66 }, ink[5] = { 0xffffff, 0xffffff, 0xffffff, 0xffe63c, 0x93939c };
+    bool in = (down_id == id && down_arg == arg && look != FAINT) || look == LIT, over = over_id == id && over_arg == arg && look != FAINT;
+    uint32_t v = over && look != LIT ? mix(body[look], 0xffffff, 44) : body[look];
+    fill(2 * x, 2 * y, 2 * w, 2 * h, INK), plate(2 * x + 1, 2 * y + 1, 2 * w - 2, 2 * h - 2, v, in);
+    int f = h >= 20 && !under ? 1 : 0, at = 2 * x + w - broad(s, f) / 2 + in, base = under ? 2 * y + 15 + in : f ? 2 * y + h + 8 + in : 2 * (y + (h - 7) / 2) + 13 + in;
+    clip(x + 1, y, w - 2, h);
+    glyphs(at + 1, base + 1, s, 0x101014, f, 0), glyphs(at, base, s, ink[look], f, 0);
+    if (under) {
+        at = 2 * x + w - broad(under, 0) / 2 + in, base += 14;
+        glyphs(at + 1, base + 1, under, 0x101014, 0, 0), glyphs(at, base, under, look == LIT ? 0xe8d890 : look == FAINT ? 0x84848c : 0xdce6ff, 0, 0);
     }
-    int at = 2 * x + w - broad(s, 0) / 2 + in, base = 2 * (y + (h - 7) / 2) + 13 + in;
-    if (look != LIT)
-        glyphs(at + 1, base + 1, s, pal_[INK], 0, 0);
-    glyphs(at, base, s, pal_[over && look != LIT ? GOLD : ink[look]], 0, 0);
+    unclip();
     if (look != FAINT)
         button_at(id, arg, x, y, w, h);
 }
+static void push(int id, int arg, int x, int y, int w, int h, const char *s, int look) { push2(id, arg, x, y, w, h, s, 0, look); }
 static void meter(int x, int y, int w, int v, int most, int c)
 {
-    int in = (2 * w - 2) * lim(v, 0, most) / MAX(most, 1);
-    fill(2 * x, 2 * y, 2 * w, 10, INK);
-    for (int i = 0; i < 2 * w - 3; i += 4) {    /* in little blocks, those that are not lit just to be seen */
-        uint32_t u = i < in ? pal_[c] : 0x1c2844;
-        fade(2 * x + 1 + i, 2 * y + 1, 3, 8, u, u), fade(2 * x + 1 + i, 2 * y + 1, 3, 2, mix(u, 0xffffff, i < in ? 110 : 20), mix(u, 0xffffff, i < in ? 110 : 20)), fade(2 * x + 1 + i, 2 * y + 7, 3, 2, mix(u, 0, 110), mix(u, 0, 110));
-    }
+    int in = (2 * w - 4) * lim(v, 0, most) / MAX(most, 1);
+    uint32_t u = pal_[c];
+    plate(2 * x, 2 * y - 1, 2 * w, 11, 0x0c1028, true);
+    fade(2 * x + 2, 2 * y + 1, in, 7, mix(u, 0xffffff, 70), mix(u, 0, 90));
 }
 static int good_colour(int v) { return v >= 80 ? GOLD : v >= 60 ? GREEN : v >= 40 ? SKY : v >= 25 ? GREY3 : GREY2; }
 

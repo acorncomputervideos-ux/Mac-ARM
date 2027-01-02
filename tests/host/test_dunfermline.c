@@ -257,6 +257,23 @@ int main(int argc, char **argv)
         OK(!x_read(sizeof W + 5), "half a file was taken");
         OK(f_sound() && x_read(sizeof W) && !XT.run && !XT.nown, "one from before is not read");
         memcpy(&all_, &keep, sizeof all_);
+        XD.goals[9] ^= 1;
+        OK(!x_read(sizeof all_), "a spoilt third part was taken");
+        OK(x_read((int)__builtin_offsetof(__typeof__(all_), d)) && !XD.goals[9] && !XD.was[9][0].year, "one from version 4 is not read");
+        memcpy(&all_, &keep, sizeof all_);
+        int with = 0;
+        for (int i = 0; i < MEN; i++) {
+            if (!W.man[i].last)
+                continue;
+            with += XD.was[i][0].year != 0;
+            for (int k = 0; k < ABLES; k++) {
+                int v = d_able(&W.man[i], k);
+                OK(v >= 1 && v <= 20, "an ability out of twenty is not");
+            }
+            for (int k = 1; k < YEARS; k++)
+                OK(!XD.was[i][k].year || XD.was[i][k - 1].year >= XD.was[i][k].year, "his years are out of order");
+        }
+        OK(with > 1500, "hardly anybody has a past");
         f_index();
     }
     /* the challenges: each begins as its story says, and ends one way or the other */

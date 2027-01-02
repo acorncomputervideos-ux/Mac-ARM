@@ -22,7 +22,7 @@ static uint32_t x_sum(void)
         s = (s ^ b[i]) * 16777619u;
     return s;
 }
-static void x_seal(void) { XT.sum = x_sum(); }
+static void x_seal(void) { XT.sum = x_sum(), XD.sum = d_sum(); }
 static bool x_sound(void)               /* what was read is whole, and points nowhere it should not */
 {
     if (memcmp(XT.magic, "DfX1", 4) || XT.sum != x_sum() || XT.nown > OWNS || XT.scen > CHALLENGES || XT.scen_state > 3 || (XT.scen_club != FREE && XT.scen_club >= BRITISH))
@@ -43,10 +43,14 @@ static bool x_sound(void)               /* what was read is whole, and points no
 static bool x_read(int got)             /* W has been read and is sound; got: bytes in all. A file from before has no more */
 {
     if (got == (int)sizeof W) {
-        x_fresh();
+        x_fresh(), d_fresh();
         return true;
     }
-    return got == (int)sizeof all_ && x_sound();
+    if (got == (int)__builtin_offsetof(__typeof__(all_), d)) {
+        d_fresh();
+        return x_sound();
+    }
+    return got == (int)sizeof all_ && x_sound() && d_sound();
 }
 
 /* ---- those who have played for the user ---- */

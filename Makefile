@@ -99,8 +99,8 @@ $(eval $(call nf_app,Nimby,apps/nimby/nimby.c,apps/nimby/resources.py))
 $(BUILD)/apps/Nimby.elf: apps/nimby/city.h apps/nimby/view.h
 $(BUILD)/apps/Nimby: apps/nimby/art.py $(wildcard art/towns/*.nim)
 $(eval $(call nf_app,Dunfermline,apps/dunfermline/dunfermline.c,apps/dunfermline/resources.py))
-$(BUILD)/apps/Dunfermline.elf: $(wildcard apps/dunfermline/*.h)
-$(BUILD)/apps/Dunfermline: apps/dunfermline/art.py apps/dunfermline/data.py $(wildcard art/football/*.txt) $(wildcard third_party/fonts/ninefold-grotesque-*b.bdf)
+$(BUILD)/apps/Dunfermline.elf: $(wildcard apps/dunfermline/*.h) src/media/inflate.c
+$(BUILD)/apps/Dunfermline: apps/dunfermline/art.py apps/dunfermline/data.py $(wildcard art/football/*.txt) $(wildcard art/football/scenes/*.png) $(wildcard third_party/fonts/ninefold-grotesque-*b.bdf)
 $(eval $(call nf_app,Tessel,apps/tessel/tessel.c,apps/tessel/resources.py))
 $(BUILD)/apps/Tessel.elf: apps/tessel/play.h apps/tessel/parlour.h apps/tessel/extras.h apps/tessel/people.h apps/tessel/voice.h apps/tessel/cat.h
 $(eval $(call nf_app,Sleeper,apps/sleeper/sleeper.c,apps/sleeper/resources.py))
@@ -717,8 +717,8 @@ test: $(TEST_NEEDS)
 	$(HOSTCC) -std=gnu11 -O2 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined -I. tests/host/test_dunfermline.c -o $(BUILD)/tests/test_dunfermline
 	$(BUILD)/tests/test_dunfermline $(BUILD)/tests/dunfermline_data.bin 4 3
 	python3 apps/dunfermline/art.py $(BUILD)/tests/dunfermline.bin
-	$(HOSTCC) -std=gnu11 -O2 -g -Wall -Wextra -Wno-parentheses -fsanitize=address,undefined -fno-sanitize-recover=undefined -I. tests/host/dunfermline_look.c -o $(BUILD)/tests/dunfermline_look
-	PRESSES=3000 $(BUILD)/tests/dunfermline_look $(BUILD)/tests/dunfermline.bin
+	$(HOSTCC) -std=gnu11 -O2 -g -Wall -Wextra -Wno-parentheses -fsanitize=address,undefined -fno-sanitize-recover=undefined -I. -Isrc -Isrc/include tests/host/dunfermline_look.c src/media/inflate.c -o $(BUILD)/tests/dunfermline_look
+	SEED=6 PRESSES=1500 $(BUILD)/tests/dunfermline_look $(BUILD)/tests/dunfermline.bin & other=$$!; SEED=5 PRESSES=1500 $(BUILD)/tests/dunfermline_look $(BUILD)/tests/dunfermline.bin && wait $$other
 	@# Death Keeps Time: every verb tried on every thing until the murderer is caught; saved, damaged, pressed at random
 	python3 apps/tessel/story.py $(BUILD)/tests/tessel_story.bin
 	python3 apps/tessel/art.py $(BUILD)/tests/tessel_art.bin

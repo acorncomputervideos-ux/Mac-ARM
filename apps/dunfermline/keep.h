@@ -21,3 +21,13 @@ struct more {
     uint8_t room[64];
     uint32_t sum;
 };
+
+/* and about each player (5), after that again: his last seasons, the newest first, what of this one was for a club he has left, and the orders */
+enum { YEARS = 6, RUNS = 4 };
+struct season { uint8_t year, club, apps, goals, helps, mark; };        /* year 0: nothing; mark: in tenths */
+struct deep {
+    char magic[4];
+    struct season was[MEN][YEARS];
+    uint8_t apps[MEN], goals[MEN], helps[MEN], run[12];
+    uint32_t sum;
+};

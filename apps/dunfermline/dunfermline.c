@@ -6,8 +6,12 @@
  */
 #define THIS_GAME TG_DUNFERMLINE
 #include "apps/common/app.h"
+#define put inflate_put
+#include "src/media/inflate.c"
+#undef put
 #include "apps/dunfermline/game.h"
 #include "apps/dunfermline/view.h"
+static bool unpack(const uint8_t *from, int len, uint8_t *to, int room) { return inflate_zlib(from, (size_t)len, to, (size_t)room) == room; }
 
 enum { MN_FILE = 129, MN_PAGE, MN_MATCH };
 enum { F_NEW = 1, F_OPEN, F_SAVE = 4, F_SAVE_AS, F_QUIT = 7 };

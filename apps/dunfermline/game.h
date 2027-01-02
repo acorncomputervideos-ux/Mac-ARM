@@ -125,9 +125,10 @@ struct world {
     uint32_t sum;                       /* of all before it, in a file */
 };
 #include "apps/dunfermline/keep.h"
-static struct { struct world w; struct more x; } all_;          /* a file is both, one after the other */
+static struct { struct world w; struct more x; struct deep d; } all_;    /* a file is all three, one after the other */
 #define W all_.w
 #define XT all_.x
+#define XD all_.d
 
 /* ---- what never changes: the blob ---- */
 static const uint8_t *fd, *fd_men, *fd_land, *fd_names;
@@ -240,6 +241,7 @@ static int f_good(const struct man *m) { return f_raw(m, f_main(m)); }
 static int f_avg(const struct man *m) { int n = m->apps + m->subs; return n ? (m->marks + n / 2) / n : 0; }     /* in tenths */
 static int f_line(int role) { return role == R_GK ? 0 : role <= R_DC ? 1 : role <= R_MC ? 2 : 3; }
 static bool f_able(const struct man *m) { return !m->hurt && !m->ban; }
+#include "apps/dunfermline/deep.h"
 static int f_next(uint32_t *h, int n) { *h = *h * 1664525u + 1013904223u; return (int)((*h >> 12) % (unsigned)n); }
 static void f_make_skills(struct man *m, int good, int rate, uint32_t h)       /* rate: goals in 100 games, or 255 */
 {
@@ -350,7 +352,7 @@ static int f_new_man(int c, int role, int good, int age, int nation)
     if (i < 0)
         return -1;
     struct man *m = &W.man[i];
-    memset(m, 0, sizeof *m);
+    memset(m, 0, sizeof *m), d_forget(i);
     int n = nation < 4 ? nation : 0;
     if (nation < 4) {
         m->first = (uint16_t)f_16(fd_first[n].at + 2 * rnd((unsigned)fd_first[n].n)), m->last = (uint16_t)f_16(fd_last[n].at + 2 * rnd((unsigned)fd_last[n].n));
@@ -371,7 +373,7 @@ static int f_new_man(int c, int role, int good, int age, int nation)
     m->wage = (uint16_t)f_wage(f_good(m), age), m->until = (uint8_t)(W.year - 90 + 1 + (int)rnd(3)), m->joined = W.year;
     return i;
 }
-static void f_free(int i) { x_left(i), memset(&W.man[i], 0, sizeof(struct man)); }
+static void f_free(int i) { x_left(i), d_forget(i), memset(&W.man[i], 0, sizeof(struct man)); }
 
 /* ---- news ---- */
 static void f_tell(int kind, int man, int club, int x, int32_t v, bool answer)

@@ -30,6 +30,7 @@ static void f_move(int i, int to, int32_t fee)
 {
     struct man *m = &W.man[i];
     int from = m->club;
+    d_keep(i, false);
     if (from < CLUBS)
         W.club[from].money += fee;
     if (to < CLUBS)
@@ -947,6 +948,7 @@ static void f_summer(void)              /* July: everybody is a year older */
             continue;
         if (m->lender != FREE)
             f_go_back(i);
+        d_keep(i, true);
         int age = f_age(m) - (m->pos == 1 ? 3 : 0), c = m->club, good = f_good(m);
         if (age > 32 && (int)rnd(100) < (age - 32) * 16 + (c == FREE ? 35 : 0) + (good < 40 ? 10 : 0)) {
             if (c == W.me && c != FREE)
@@ -1069,7 +1071,7 @@ static void f_season_begins(void)
 /* ---- a new game ---- */
 static void f_new(uint32_t seed, int me, const char *first, const char *last)
 {
-    memset(&W, 0, sizeof W), x_fresh();
+    memset(&W, 0, sizeof W), x_fresh(), d_fresh();
     W.rng = seed ? seed : 1, W.year = 96, W.me = FREE, W.offer = FREE;
     ksnprintf(W.name[0], sizeof W.name[0], "%s", first), ksnprintf(W.name[1], sizeof W.name[1], "%s", last);
     memset(W.jobs, FREE, sizeof W.jobs), memset(W.champs, FREE, sizeof W.champs);

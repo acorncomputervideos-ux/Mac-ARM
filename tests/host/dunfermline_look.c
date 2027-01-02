@@ -19,17 +19,20 @@
 #include "apps/dunfermline/game.h"
 #include "apps/dunfermline/view.h"
 static void v_sound(int id) { if (id >= V_SOUNDS) abort(); }
+int64_t inflate_zlib(const uint8_t *in, size_t len, uint8_t *out, size_t cap);          /* src/media/inflate.c */
+static bool unpack(const uint8_t *from, int len, uint8_t *to, int room) { return inflate_zlib(from, (size_t)len, to, (size_t)room) == room ? true : (puts("a picture is spoilt"), exit(1), false); }
 
 int main(int argc, char **argv)
 {
-    static uint8_t all[1 << 19];
+    static uint8_t all[1 << 21];
     FILE *f = argc > 1 ? fopen(argv[1], "rb") : 0;
     int n = f ? (int)fread(all, 1, sizeof all, f) : 0;
     if (n < 1000 || !f_data(all + le32(all), n - le32(all)))        /* the letters, then the clubs */
         return puts("no data"), 1;
     letters = all;
     if (argc < 3) {
-        srand(5);
+        srand(getenv("SEED") ? (unsigned)atoi(getenv("SEED")) : 5);
+        int nav = 0;
         long presses = 0, seasons = 0, times[SCREENS] = { 0 };
         draw_all();
         for (int i = 0; i < (getenv("PRESSES") ? atoi(getenv("PRESSES")) : 6000); i++) {
@@ -43,7 +46,9 @@ int main(int argc, char **argv)
             if (!nhot)
                 return printf("nothing to press on page %d\n", see.screen), 1;
             int h = rand() % nhot, year = W.year;
-            if (rand() % 40 == 0 && see.screen < NAVS && !see.deal)
+            if (see.screen < NAVS && !see.deal && rand() % 25 == 0)     /* only some pages have a button at a time */
+                act(I_NAV, nav++ % NAVS);
+            else if (rand() % 40 == 0 && see.screen < NAVS && !see.deal)
                 act(I_GO, 0);
             else if (hot[h].id == I_GO && see.screen < NAVS ? rand() % 9 == 0 : see.screen > S_AFTER || hot[h].id != I_NAV || rand() % 3 == 0)
                 act(hot[h].id, hot[h].arg);
@@ -105,6 +110,10 @@ int main(int argc, char **argv)
         draw_all();
         if (!strcmp(argv[i], "go"))
             act(I_GO, 0);
+        else if (!strcmp(argv[i], "quiet"))
+            see.hint_for = 0;
+        else if (!strcmp(argv[i], "man"))       /* the page of our third man */
+            show_man(f_squad[W.me][2]);
         else if (!strcmp(argv[i], "title"))
             see.screen = S_TITLE;
         else if (!strcmp(argv[i], "match")) {

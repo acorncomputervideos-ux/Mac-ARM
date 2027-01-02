@@ -1,57 +1,32 @@
 #pragma once
 /*
- * The furniture of Dunfermline Manager's pages (4; docs/DUNFERMLINE.md):
- * a small picture for each page, a coloured tag for where a man plays, a tile
- * for how good he is, shirts with numbers, grass with its lines, the ground
+ * The furniture of Dunfermline Manager's pages (5; docs/DUNFERMLINE.md):
+ * a small plate for where a man plays, a blue box for how good he is, shirts
+ * with numbers, grass with its lines and arrows, the ground
  * seen from the gantry, and the evening paper with its photograph.
  */
-/* ---- the pages' own pictures, 11 by 10: k ink, w white, g grey, y gold, r red, b blue, n green, o brown, s skin, d dark ---- */
-static const char *const page_icon[15][10] = {
-    { "...........", "wwwwwwwww..", "wkkkkkkkww.", "wwwwwwwwwg.", "wkkkwdddwg.", "wwwwwdddwg.", "wkkkwdddwg.", "wwwwwwwwwg.", ".gggggggg..", "..........." },   /* news */
-    { "nnnnnnnnnnn", "nwwwwwwwwwn", "nwn.www.nwn", "nwnnnwnnnwn", "nwnnwwwnnwn", "nwnnwwwnnwn", "nwnnnwnnnwn", "nwn.www.nwn", "nwwwwwwwwwn", "nnnnnnnnnnn" },   /* team */
-    { "...........", ".wkw...wkw.", "wwkwkwkwkww", "wwkwkwkwkww", "ggkwkwkwkgg", "..kwkwkwk..", "..kwkwkwk..", "..kwkwkwk..", "..kwkwkwk..", "..........." },   /* squad */
-    { "...........", "....y......", "...yyy.....", "...yyy...w.", "..yyyyy.wkw", "..wwwww..w.", ".yyyyyyy...", ".yyyyyyy...", "ooooooooo..", "..........." },   /* training */
-    { "..k.....k..", "rrkrrrrrkrr", "rrkrrrrrkrr", "wwwwwwwwwww", "wkwkwkwkwkw", "wwwwwwwwwww", "wkwkwrwkwkw", "wwwwwwwwwww", "wkwkwkwwwww", "ggggggggggg" },   /* games */
-    { "...........", ".....yy....", ".....yy....", "..www.yy...", "..ww.yyy...", "..ww.yyyooo", "..ww.yyyoo.", "..ww.yyyoo.", "gggggggggg.", "..........." },   /* tables */
-    { "..yyyyyyy..", "yyyywyyyyyy", "y.yywyyyy.y", "y.yywyyyy.y", ".yyywyyyyy.", "...yyyyy...", "....yyy....", ".....y.....", "....yyy....", "...ooooo..." },   /* cups */
-    { "...........", "w.......r..", "w......r...", "w.r...r....", "wr.r.r.....", "w...r......", "w..........", "w..........", "wwwwwwwwww.", "..........." },   /* statistics */
-    { "...........", "...n...n...", "..nn...nn..", ".nnnnnnnnn.", "..nn...nn..", "...n...n...", ".yyyyyyyyy.", ".ykkykkyky.", ".yyyyyyyyy.", "..........." },   /* market */
-    { "...........", "..ss...ss..", "..ss...ss..", "...........", ".bbbb.rrrr.", ".bbbb.rrrr.", ".bbwb.rrwr.", ".bbbb.rrrr.", ".bbbb.rrrr.", "..........." },   /* staff */
-    { "...........", "......yyyy.", ".....yoooy.", "......yyyy.", ".yyyy.yyyy.", "yoooy.yyyy.", ".yyyy.yyyy.", ".yyyy.yyyy.", ".yyyy.yyyy.", "..........." },   /* money */
-    { "yy.......yy", "yy.......yy", ".g.ggggg.g.", ".ggwbwbwgg.", ".gbwbwbwbg.", ".wbwbwbwbw.", ".nnnnnnnnn.", "nnnnnwnnnnn", "nnnnnnnnnnn", "..........." },   /* ground */
-    { "...........", ".rr.....bb.", "rrrr...bbbb", "rrrr...bbbb", ".rr.....bb.", "...yy.nn...", "..yyyynnnn.", "..yyyynnnn.", "...yy..nn..", "..........." },   /* clubs */
-    { "....ooo....", "...ooooo...", "...osssk...", "....sss....", "..kkwrwkk..", ".kkkwrwkkk.", ".kkkkrkkkk.", ".kkkkrkkkk.", ".kkkkkkkkk.", "..........." },   /* manager */
-    { "...........", "....rrrr...", "..rrrrrrrr.", "..rr.gg.rr.", "....rrrr...", "...rrwwrr..", "...rwkkwr..", "...rrwwrr..", "...rrrrrr..", "..........." },   /* office */
-};
-static void picture_at(int x, int y, const char *const *d, int n, bool dim)     /* in dots; each of its own is two across */
-{
-    static const char key[11] = "kwgyrbnosd";
-    static const uint32_t with[10] = { 0x0a0a10, 0xf2f4f8, 0x8c98ac, 0xf4c830, 0xe04038, 0x5c8cf0, 0x3cb054, 0x8a5a30, 0xf0c49c, 0x5c6880 };
-    for (int j = 0; j < n; j++)
-        for (int i = 0; d[j][i]; i++)
-            for (int k = 0; k < 10 && d[j][i] != '.'; k++)
-                if (key[k] == d[j][i]) {
-                    uint32_t v = dim ? mix(with[k], 0x101a30, 40) : with[k];
-                    fade(x + 2 * i, y + 2 * j, 2, 2, v, v);
-                }
-}
-
 /* ---- tags and tiles ---- */
 static const uint32_t line_colour[4] = { 0xd8a820, 0x3468c8, 0x289048, 0xc03838 };      /* in goal, at the back, in the middle, up front */
-static void tag(int x, int y, const char *s, uint32_t v)        /* 15 by 9, in a row of ten */
+static void tag(int x, int y, const char *s, uint32_t v)        /* 15 by 9, in a row of ten: a small grey plate, yellow letters; v: a line of colour under them */
 {
-    fade(2 * x, 2 * y + 1, 30, 17, v, v), fade(2 * x, 2 * y + 1, 30, 2, mix(v, 0xffffff, 80), mix(v, 0xffffff, 80)), fade(2 * x, 2 * y + 16, 30, 2, mix(v, 0, 110), mix(v, 0, 110));
+    plate(2 * x, 2 * y + 1, 30, 18, 0x50505a, false), fade(2 * x + 2, 2 * y + 15, 26, 2, v, v);
     int at = 2 * x + 15 - broad(s, 0) / 2;
-    glyphs(at + 1, 2 * y + 15, s, mix(v, 0, 170), 0, 0), glyphs(at, 2 * y + 14, s, 0xffffff, 0, 0);
+    glyphs(at + 1, 2 * y + 14, s, 0, 0, 0), glyphs(at, 2 * y + 13, s, 0xffe63c, 0, 0);
+}
+static void note_tag(int x, int y, const char *s, int c)        /* how he is, if there is something to say: red, or grey with its colour; x: its right */
+{
+    int w = broad(s, 0) + 10;
+    if (!*s)
+        return;
+    plate(2 * x - w, 2 * y + 1, w, 18, c == RED ? 0xb02024 : 0x50505a, false), glyphs(2 * x - w + 6, 2 * y + 15, s, 0, 0, 0), glyphs(2 * x - w + 5, 2 * y + 14, s, c == RED ? 0xffffff : pal_[c], 0, 0);
 }
 static void role_tag(int x, int y, int role) { tag(x, y, f_role[role], line_colour[f_line(role)]); }
-static uint32_t good_tile(int v) { return v >= 80 ? 0xb88410 : v >= 65 ? 0x1c7c38 : v >= 50 ? 0x1c5c6c : v >= 35 ? 0x283c64 : 0x1c2338; }
-static void tile(int x, int y, int w, const char *s, int v)     /* how good, on the colour of it: gold, green, teal, blue, dark */
+static uint32_t good_tile(int v) { return v >= 80 ? 0xffe63c : v >= 65 ? 0x8cf09c : v >= 45 ? 0xffffff : v >= 25 ? 0xb4c4f0 : 0x7c90cc; }
+static void tile(int x, int y, int w, const char *s, int v)     /* a number in a blue box, its letters by how good it is */
 {
-    uint32_t c = good_tile(v);
-    fade(2 * x, 2 * y + 1, 2 * w, 17, c, c), fade(2 * x, 2 * y + 1, 2 * w, 1, mix(c, 0xffffff, 60), mix(c, 0xffffff, 60));
+    plate(2 * x, 2 * y + 1, 2 * w, 18, 0x1c3a9c, true);
     int at = 2 * x + w - broad(s, 0) / 2;
-    glyphs(at + 1, 2 * y + 15, s, mix(c, 0, 170), 0, 0), glyphs(at, 2 * y + 14, s, v >= 35 ? 0xffffff : 0x8c98ac, 0, 0);
+    glyphs(at + 1, 2 * y + 16, s, 0x05070c, 0, 0), glyphs(at, 2 * y + 15, s, good_tile(v), 0, 0);
 }
 
 /* ---- a shirt to look at: 25 by 23, with a number or without ---- */
@@ -99,31 +74,41 @@ static void ring_(int x, int y, int r, int y0, int y1, uint32_t v)      /* a cir
         }
 }
 static void line_box(int x, int y, int w, int h, uint32_t v) { fade(x, y, w, 2, v, v), fade(x, y + h - 2, w, 2, v, v), fade(x, y, 2, h, v, v), fade(x + w - 2, y, 2, h, v, v); }
-static void lawn(int x, int y, int w, int h)    /* in dots */
+static void lawn(int x, int y, int w, int h)    /* dark, as on a blackboard; in dots */
 {
     for (int j = 0; j < h; j++)
         for (int i = 0; i < w; i++) {
             unsigned p = speck(i / 2, j / 2 + 40);
-            uint32_t v = (j * 12 / h & 1) ? 0x1c6a34 : 0x267f40;
-            v = mix(v, 0x0c3018, (unsigned)(ABS(i - w / 2) * 80 / w));
-            if (p % 7 == 0)
-                v = mix(v, p & 256 ? 0x7cc060 : 0x0a2c14, 46);
+            uint32_t v = (j * 12 / h & 1) ? 0x0e3d1e : 0x12481f;
+            v = mix(v, 0x061c0c, (unsigned)(ABS(i - w / 2) * 90 / w));
+            if (p % 9 == 0)
+                v = mix(v, p & 256 ? 0x3c7c3c : 0x04140a, 40);
             scr[y + j][x + i] = v;
         }
-    uint32_t c = 0xa8d0a8;
+    uint32_t c = 0x6c9c74;
     int m = 10, cx = x + w / 2, bw = w * 26 / 100, gw = w * 13 / 100;
     line_box(x + m, y + m, w - 2 * m, h - 2 * m, c), fade(x + m, y + h / 2 - 1, w - 2 * m, 2, c, c);
     ring_(cx, y + h / 2, 44, 0, PH, c), fade(cx - 2, y + h / 2 - 2, 5, 5, c, c);
     for (int e = 0; e < 2; e++) {
-        int in = h * 17 / 100, six = h * 6 / 100, top = e ? y + h - m - in : y + m;
+        int in = h * 15 / 100, six = h * 5 / 100, top = e ? y + h - m - in : y + m;
         line_box(cx - bw, top, 2 * bw, in, c), line_box(cx - gw, e ? y + h - m - six : y + m, 2 * gw, six, c);
         int spot = e ? y + h - m - in * 2 / 3 : y + m + in * 2 / 3;
         fade(cx - 1, spot - 1, 4, 4, c, c);
         ring_(cx, spot, 40, e ? 0 : top + in, e ? top : PH, c);
-        for (int k = 0; k < 2; k++)     /* the corners */
-            ring_(k ? x + w - m - 1 : x + m, e ? y + h - m - 1 : y + m, 9, e ? 0 : y + m, e ? y + h - m : PH, c);
     }
-    line_box(x, y, w, h, 0x06180c);
+    line_box(x, y, w, h, 0x030c05);
+}
+static void arrow_to(int x0, int y0, int x1, int y1, uint32_t v)        /* dashed, with a head: where he runs; in dots */
+{
+    int n = MAX(ABS(x1 - x0), ABS(y1 - y0));
+    for (int t = 0; t <= n; t++)
+        if (t % 13 < 8)
+            fade(x0 + (x1 - x0) * t / MAX(n, 1) - 1, y0 + (y1 - y0) * t / MAX(n, 1) - 1, 3, 3, v, v);
+    for (int k = 0; k < 9; k++)
+        for (int s = -1; s < 2; s += 2) {       /* back along the line, and out to the side */
+            int ax = (x0 - x1) * k / MAX(n, 1), ay = (y0 - y1) * k / MAX(n, 1);
+            fade(x1 + ax - s * ay - 1, y1 + ay + s * ax - 1, 3, 3, v, v);
+        }
 }
 
 /* ---- the ground, from high on the south side ---- */

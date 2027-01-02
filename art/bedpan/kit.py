@@ -147,6 +147,11 @@ class Model:
         self.stamps = [(f(p), c, q) for p, c, q in self.stamps]
         return self
 
+    def scale(self, k):
+        self.p = [p * k for p in self.p]
+        self.stamps = [(p * k, c, q) for p, c, q in self.stamps]
+        return self
+
     def put(self, o):
         self.p += o.p
         self.n += o.n

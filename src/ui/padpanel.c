@@ -27,6 +27,7 @@ static const struct { const char *name; uint8_t act[PB_ALL]; } usual[] = {
     { "Corner Pocket", { K_SPC, PA_CLICK, 0, 0, PA_CLICK, PA_CLICK, 0, K_SPC, K_ESC, K_RET, 0, PA_CLICK, WASD, 0, ARROWS, POINTER } },
     { "Doom", { K_RET, K_SPC, K_SPC, K_TAB, K_COMMA, K_CTRL, K_SHIFT, K_CTRL, K_TAB, K_ESC, K_SHIFT, 0, ARROWS, 0, K_UP, K_DOWN, K_COMMA, K_DOT, 0, 0, K_LEFT, K_RIGHT } },
     { "Edwin's Night Out", { K_SPC, K('x'), K('x'), K_SPC, K('x'), K('x'), 0, 0, K_ESC, K('p'), 0, 0, ARROWS, 0, ARROWS, 0, 0, 0, 0 } },
+    { "Bedpan Alley", { PA_CLICK, K_ESC, K_SPC, K('r'), K('t'), K('s'), PA_RIGHT_CLICK, 0, K_ESC, K_ESC, PA_CLICK, K('f'), ARROWS, 0, POINTER, ARROWS } },
     { "Edwin's Night Out 3D", { K_SPC, K('x'), K('x'), K_SPC, K('q'), K('e'), K('q'), K('e'), K_ESC, K('p'), 0, 0, ARROWS, 0, ARROWS, 0, 0, K('q'), K('e') } },
     { "Games Room", { K_RET, K_ESC, K('t'), K('t'), K_COMMA, K_DOT, K_COMMA, K_DOT, K_ESC, K_RET, 0, 0, ARROWS, 0, ARROWS, 0, 0, 0, 0 } },
     { "Green Baize", { K_SPC, PA_CLICK, 0, 0, PA_CLICK, PA_CLICK, 0, K_SPC, K_ESC, K_RET, 0, PA_CLICK, WASD, 0, ARROWS, POINTER } },

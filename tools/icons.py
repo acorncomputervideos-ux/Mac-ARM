@@ -801,6 +801,30 @@ def sundayrun_app():
     return c
 
 
+def bedpan_app():
+    """Bedpan Alley: an enamel bedpan with a thermometer in it, looking sorry for itself."""
+    c = Art()
+    c.rect(0.5, 0.5, 31.5, 31.5, lin_v(1, 31, c8(150, 226, 204), c8(40, 146, 132)), INK, r=5)
+    for k in range(4):
+        c.rect(1 + 8 * k, 21 + (k & 1) * 0, 5 + 8 * k, 26, c8(255, 255, 255, 0.22))
+        c.rect(5 + 8 * k, 26, 9 + 8 * k if k < 3 else 31, 31, c8(255, 255, 255, 0.22))
+    c.ellipse(16, 27.2, 12.6, 2.6, c8(10, 60, 60, 0.35))
+    E = lin_v(9, 27, c8(255, 255, 255), c8(206, 214, 226))
+    c.poly([(3.2, 14), (28.8, 14), (26.4, 23), (22.4, 26.8), (9.6, 26.8), (5.6, 23)], E, INK, w=1)
+    c.ellipse(16, 13.6, 13.4, 4.6, E, c8(30, 60, 150), w=1.5)
+    c.ellipse(16, 13.8, 9.6, 2.7, c8(120, 134, 160), c8(70, 80, 110), w=.6)
+    c.line([(20.6, 14), (25.4, 3.2)], INK, 3.6)
+    c.line([(20.6, 14), (25.4, 3.2)], WHITE, 2.2)
+    c.line([(20.8, 13.6), (23.6, 7.2)], c8(226, 30, 50), 1.0)
+    for x in (11.8, 20.2):
+        c.ellipse(x, 20, 1.3, 1.7, INK)
+        c.ellipse(x - .4, 19.4, .5, .5, WHITE)
+    c.line([(13.2, 24.2), (14.4, 23.3), (16, 23), (17.6, 23.3), (18.8, 24.2)], INK, 1.1)
+    for x in (8.6, 23.4):
+        c.ellipse(x, 22.4, 1.6, 1, c8(250, 120, 130, 0.7))
+    return c
+
+
 def nofault_app():
     """No Fault Found: an old monitor with a plaster on it, smiling, and a screwdriver."""
     c = Art()

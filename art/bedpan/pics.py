@@ -217,6 +217,53 @@ def litter(k):
     return m
 
 
+def press(k):
+    """what is on the buttons"""
+    from things import bands
+    m = Model()
+    if k == 0:
+        return wall(3, 1.4, 0).put(door(0).move(.7, 0, 0)).scale(.62).draw()
+    if k == 1:
+        return things.plant(0, 0).scale(.95).draw()
+    if k == 2:
+        pic, dep, ox, oy = folk.figure(folk.NURSE, folk.STAND, 0).draw()
+        return pic[:21], None, pic.shape[1] // 2, 21
+    if k == 3:
+        m.box(0, 0, 0, 1.1, .85, .16, "WHITE", "RED", "WHITE"), m.box(.0, .0, .16, 1.1, .85, .05, "RED"), m.box(.3, .25, .215, .5, .3, .01, "YELLOW")
+        return m.put(Model().box(.1, .1, .25, .9, .7, .16, "WHITE", "GREEN", "WHITE")).draw()
+    if k == 4:
+        m.box(0, 0, 0, .1, 1.0, 1.05, "WOOD", "PINE", "WOOD"), m.box(.1, .1, .05, .02, .8, .85, "WHITE", "WHITE", "WHITE"), m.box(.1, .35, .9, .06, .3, .16, "STEEL")
+        for i in range(4):
+            m.line((.14, .2, .75 - .17 * i), (.14, .75 - .2 * (i & 1), .75 - .17 * i), "GREY", 1)
+        return m.draw()
+    m.box(0, 0, 0, 1.0, .7, .62, "RED", "RED"), m.rod((.2, .35, .62), (.8, .35, .62), .05, "INK"), m.line((.5, .71, .4), (.5, .71, .2), "WHITE", 5), m.line((.35, .71, .3), (.65, .71, .3), "WHITE", 5)
+    return m.draw()
+
+
+def near(a):
+    """colours, as the closest of ours"""
+    pal = np.array(PAL[1:], int)
+    out = np.zeros(a.shape[:2], np.uint8)
+    for y, x in zip(*np.nonzero(a[:, :, 3])):
+        d = pal - a[y, x, :3].astype(int)
+        out[y, x] = 1 + int((d * d * (2, 4, 3)).sum(1).argmin())
+    return out
+
+
+def logo():
+    from wordmark import Board, mask
+    col = lambda n, k: int("%02x%02x%02x" % PAL[C[n] + k], 16)
+    b = Board(330, 106)
+    b.word(mask("BEDPAN", "sans", 47, 1.06, 2.2, 1.2), None, 4, col("CREAM", 5), col("INK", 0), 3, 5, col("RED", 2))
+    p = b.p                                     # the second half is the name of the street
+    for q, c in ((0, ("INK", 0)), (2, ("WHITE", 4)), (4, ("GREEN", 1))):
+        p.box(col(*c), 84 + q, 62 + q, 162 - 2 * q, 38 - 2 * q)
+    b.word(mask("ALLEY", "sans", 20, 1.25, .6, 5), None, 71, col("WHITE", 5))
+    for x in (92, 237):
+        p.box(col("STEEL", 4), x, 80, 2, 2)
+    return near(p.a), None, 165, 0
+
+
 def job(j):
     what, a = j[0], j[1:]
     if what == "tile":
@@ -244,6 +291,15 @@ def job(j):
         m = front()
     elif what == "litter":
         m = litter(a[0])
+    elif what == "press":
+        pic, dep, ox, oy = press(a[0])
+        return pic, None, pic.shape[1] // 2, pic.shape[0]
+    elif what == "logo":
+        return logo()
+    elif what == "owner":
+        from wordmark import owner
+        g = near(owner("\xa9 1992 Indigo Computers", 0xffffff, 0x14101c).a)
+        return g, None, g.shape[1] // 2, 0
     elif what == "bubble":
         return bubble()
     elif what == "icon":
@@ -276,6 +332,9 @@ def jobs():
     group("FRONT", [("front",)])
     group("LITTER", [("litter", k) for k in range(3)])
     group("DECOR", [("decor", k) for k in range(7)])
+    group("PRESS", [("press", k) for k in range(6)])
+    group("LOGO", [("logo",)])
+    group("OWNER", [("owner",)])
     group("BUBBLE", [("bubble",)])
     group("ICON", [("none",)] + [("icon", k) for k in ICONS])
     return L, at
@@ -289,6 +348,11 @@ def main():
     at["FONT"] = len(pics)
     for g in font(True):
         a = (g[:, :, 3] > 0).astype(np.uint8)
+        if len(pics) - at["FONT"] == 64:        # ` is a pound sign here
+            a = np.zeros((14, 7), np.uint8)
+            for y, row in enumerate(("..###.", ".##.##", ".##...", "#####.", "#####.", ".##...", ".##...", "######", "######")):
+                for x, c in enumerate(row):
+                    a[1 + y, x] = c == "#"
         pics.append((a, None, 0, 0))
     head, body, start = b"", b"", 4 + 4 * len(pics)
     for p in pics:

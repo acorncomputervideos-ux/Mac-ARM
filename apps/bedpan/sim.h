@@ -41,7 +41,7 @@ static int pace(const struct folk *p)
         v -= 7;
     if (p->what == PATIENT && p->ill == C_FLAT && !p->cured)
         v = 8;
-    if (p->what == PATIENT && (p->state == ST_LOO || p->state == ST_LEAVE))
+    if (p->what == PATIENT && (p->state == ST_LOO || p->state == ST_CALLED || p->state == ST_LEAVE))
         v += 6;
     return v;
 }
@@ -541,10 +541,17 @@ static void room_step(int r)
             o->in = -1, seen_to(r, p);
         return;
     }
-    for (int i = 0; i < o->nq; i++) {                           /* next, please */
-        struct folk *p = &W.folk[o->queue[i]];
+    int i = -1, near = 1 << 20;
+    for (int j = 0, n = 0; j < o->nq && n < 4; j++) {           /* next, please: the first, or one not far behind who is nearer */
+        const struct folk *p = &W.folk[o->queue[j]];
         if (p->state != ST_QUEUE && p->state != ST_SEATED)
             continue;
+        int d = ABS(p->cx - o->dx) + ABS(p->cy - o->dy) + n++ * 4;
+        if (d < near)
+            near = d, i = j;
+    }
+    if (i >= 0) {
+        struct folk *p = &W.folk[o->queue[i]];
         int me = o->queue[i];
         if (o->kind == R_WARD) {
             if (!take_seat(p, T_BED, r, 400, o->dx, o->dy))
@@ -555,7 +562,6 @@ static void room_step(int r)
             get_up(p), p->state = ST_CALLED, go_to(p, s.x, s.y), o->in = (int16_t)me, o->t = 0;
         }
         memmove(o->queue + i, o->queue + i + 1, sizeof *o->queue * (size_t)(o->nq - i - 1)), o->nq--;
-        return;
     }
 }
 static int lying(int r)                                         /* how many are in bed */

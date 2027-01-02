@@ -146,6 +146,6 @@ static const struct place place[PLACES] = {
     { "Auchtermuddle", "Everybody here is called Ogilvie. It makes the filing a nightmare.", 16000, { { 5, 5, 30, 20 } }, { 20, 24 }, EASY | ILL(PINS) | ILL(MARBLES) | ILL(BEES) | ILL(LEFT) | ILL(MONDAY) | ILL(FLAT), 85, 600, 15000, 7, 8 },
     { "Grumbly-on-Sea", "Retired colonels, as far as the eye can see.", 17000, { { 3, 8, 12, 16 }, { 15, 14, 12, 10 }, { 27, 8, 12, 16 } }, { 21, 23 }, EASY | ILL(SMILE) | ILL(CHIP) | ILL(LIP) | ILL(KNEES) | ILL(BEES) | ILL(HEART) | ILL(STATIC), 110, 640, 18000, 6, 10 },
     { "Castle Groan", "A real castle, with real draughts. His Lordship lives upstairs and bangs on the floor.", 19000, { { 4, 4, 34, 8 }, { 4, 12, 8, 15 }, { 30, 12, 8, 15 }, { 12, 19, 18, 8 } }, { 21, 26 },
-      EASY | ILL(FEET) | ILL(FLAT) | ILL(CLOUDS) | ILL(MARBLES) | ILL(PINS) | ILL(HEART) | ILL(LEFT), 140, 680, 22000, 6, 14 },
-    { "Harley Alley", "The great city, where the floors are marble and so are the patients' problems.", 24000, { { 3, 3, 38, 25 } }, { 22, 27 }, (1u << ILLS) - 1, 200, 720, 30000, 5, 18 },
+      EASY | ILL(FEET) | ILL(FLAT) | ILL(CLOUDS) | ILL(MARBLES) | ILL(PINS) | ILL(HEART) | ILL(LEFT), 140, 640, 22000, 6, 14 },
+    { "Harley Alley", "The great city, where the floors are marble and so are the patients' problems.", 24000, { { 3, 3, 38, 25 } }, { 22, 27 }, (1u << ILLS) - 1, 200, 600, 30000, 5, 18 },
 };

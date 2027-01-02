@@ -93,7 +93,8 @@ static void robot(void)
             if (W.room[r].kind && W.room[r].kind != R_SHED)
                 wantd += room_kind[W.room[r].kind].staff[k] == DOCTOR, wantn += room_kind[W.room[r].kind].staff[k] == NURSE, rooms++;
     rooms /= 2;
-    wantd = (wantd * 3 + 3) / 4 + (rooms_of(R_SHED) > 0), wantn = (wantn * 3 + 3) / 4;
+    wantd = (wantd * 3 + 3) / 4, wantn = (wantn * 3 + 3) / 4;   /* they take turns */
+    wantd += (rooms_of(R_SHED) > 0);
     int pay = wages();
     if (count(CLERK) < rooms_of(R_DESK) + (W.month + W.year * 12 > 2)) { robot_hire(CLERK); return; }
     if (count(DOCTOR) < wantd && W.cash > pay) { robot_hire(DOCTOR); return; }
@@ -130,9 +131,9 @@ static void robot(void)
     if (W.cash > keep && tea * 9 < rooms) { robot_thing(T_TEA, -1, g.x, g.y - 6, 10); return; }
     if (W.cash > keep && plant < rooms) { robot_thing(T_PLANT, -1, g.x, g.y - 6, 10); return; }
     if (W.cash > keep && bin * 3 < rooms) { robot_thing(T_BIN, -1, g.x, g.y - 6, 10); return; }
-    int busy = -1, n = 4;
+    int busy = -1, n = 3;
     for (int r = 0; r < ROOMS; r++)
-        if (W.room[r].kind && !W.room[r].shut && W.room[r].nq > n && rooms_of(W.room[r].kind) < 4)
+        if (W.room[r].kind && !W.room[r].shut && W.room[r].nq > n && rooms_of(W.room[r].kind) < 5 && (W.room[r].kind != R_LOOK || rooms_of(R_LOOK) <= rooms_of(R_PROD)))
             n = W.room[r].nq, busy = W.room[r].kind;
     if (busy == R_DESK && W.cash > keep) { robot_thing(T_DESK, -1, g.x, g.y - 4, 5); return; }
     if (busy > 0 && W.cash > keep + room_kind[busy].cost) { robot_room(busy); return; }

@@ -243,11 +243,15 @@ static const uint8_t *dyed(const struct folk *p)
     return dye;
 }
 static bool lady(const struct folk *p) { return !(p->first == 2 || p->first == 4 || p->first == 6 || p->first == 8 || p->first == 9 || p->first == 11 || p->first == 13 || p->first == 15 || p->first == 17 || p->first == 19 || p->first == 21 || p->first == 25 || p->first == 27 || p->first == 29 || p->first == 31); }
+static int16_t was_x[FOLK], was_y[FOLK];                         /* where they were a step ago, for the picture between two */
+static bool halfway;
 static int held_x, held_y;                                      /* where the pointer is, for whoever it has hold of */
 static void draw_folk(int i)
 {
     const struct folk *p = &W.folk[i];
     int x = p->x, y = p->y, up = 0, way = p->way & 3, pose = A_STAND + ((tick_ / 20 + i) % 5 == 0), bias = 6;
+    if (halfway && ABS(was_x[i] - x) < ONE && ABS(was_y[i] - y) < ONE)
+        x = (x + was_x[i]) / 2, y = (y + was_y[i]) / 2;
     bool sit = p->seat >= 0 && p->thing >= 0 && !p->walking;
     const struct thing *t = p->thing >= 0 && p->thing < THINGS ? &W.thing[p->thing] : 0;
     if (p->state == ST_HELD) {
@@ -374,5 +378,6 @@ static void draw_world(void)
     int wx = at_x(gx - 282, gy + 64), wy = at_y(gx - 282, gy + 64) - 50;
     text_on_wall(wx + 5, wy - ((wx + 5) >> 1) + 2, near_of(gx, gy) + 70, "HOSPITAL", K_RED + 1);
     EACH(i)
-        draw_folk(i);
+        if (W.folk[i].state != ST_HELD)
+            draw_folk(i);
 }

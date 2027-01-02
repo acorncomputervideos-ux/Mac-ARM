@@ -492,7 +492,7 @@ static void draw_lineup(void)
         draw_shape(s, x + SHAPE_X, oy + 92, 31, 66);
         plain_mid(x + 133, oy + 160, shape_name[so.s[s].shape], 0xffffff);
         if ((!s || GM.kind == G_TWO) && clock_ / 20 & 1) plain(x + 115, oy + 78, "<", 0xffdb00), plain(x + 145, oy + 78, ">", 0xffdb00);
-        man_in(t, x + 133, oy + 89, s ? 3 : 1, F_STAND + (clock_ / 40 & 1));
+        shade(x + 136, oy + 89, 9, 2), sprite_man(F_STAND + (clock_ / 40 & 1), s ? 3 : 1, x + 133, oy + 89, man_pal[s * 11 + 9]);     /* in what they will wear today */
     }
     foot("Left and right: shape.  Pass: kick off");
 }

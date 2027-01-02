@@ -1,6 +1,8 @@
 /* On the workbench: Route One's pictures without a Ninefold (original).
  *     look ART W H SCREEN STEPS EVERY [FROM] [HOME AWAY WEATHER] > raw BGR0 pictures, W x H
- * SCREEN: title menu teams lineup demo play pens paper tables knock cup options how0-2 pause half */
+ * SCREEN: title menu teams lineup demo play pens paper tables knock cup options how0-2 pause half
+ * Environment: DICE=n, HAND=1 (the left side waits for a person), TELL=1 and HEAR=1 (what happened, what would be heard),
+ * KEYS=step:bits,... (buttons pressed), LOGO=1 (the name across the top) */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -48,10 +50,13 @@ int main(int c, char **v)
     for (int i = 0; i < n; i++) {
         int ph = so.phase;
         now = i;
-        game_step(0, 0, 0);
-        if (getenv("TELL") && so.phase != ph) fprintf(stderr, "%d: %d to %d\n", i, ph, so.phase);
+        int key = 0;
+        for (const char *k = getenv("KEYS"); k && *k; k = strchr(k, ',') ? strchr(k, ',') + 1 : NULL) if (atoi(k) == i && strchr(k, ':')) key = atoi(strchr(k, ':') + 1);
+        game_step(0, 0, key);
+        if (getenv("TELL") && so.phase != ph) fprintf(stderr, "%d: %d to %d, act %d, %d-%d, %s\n", i, ph, so.phase, so.scorer >= 0 ? so.m[so.scorer].act : -1, so.s[0].score, so.s[1].score, so.b.last >= 0 ? teams[sides_team[so.b.last / 11]].men[so.b.last % 11] : "");
         bool show = i >= from && (i - from) % every == 0;
         if (show || GM.photo_t) game_draw();
+        if (show && getenv("LOGO")) draw_match(), blit(P_LOGO, vw / 2 - pic_of(P_LOGO).w / 2, vh - 66, false, 0, 0);
         if (show && getenv("HEAR")) fprintf(stderr, "N %d %d\n", i, noise_);
         if (show) for (int y = 0; y < vh; y++) fwrite(scr[y], 4, (size_t)vw, stdout);
     }

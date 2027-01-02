@@ -469,7 +469,9 @@ static void who_has_it(void)
 {
     for (int s = 0; s < 2; s++) {
         int i = so.cur[s], o = so.b.owner >= 0 ? so.b.owner : so.b.last;
-        if (!human(s)) { if (o < 0 || team_of(o) != s) continue; i = o; }
+        bool pen = so.phase == PH_PEN || so.phase == PH_SHOOTOUT;
+        if (pen && so.taker >= 0) i = s == so.taker_side ? so.taker : s * 11;        /* the one with the ball, and the one in the goal */
+        else if (!human(s)) { if (o < 0 || team_of(o) != s) continue; i = o; }
         const char *name = teams[sides_team[s]].men[i % 11];
         char t[24];
         int n = number(t, i % 11 + 1);

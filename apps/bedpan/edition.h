@@ -1,1 +1,1 @@
-#define VERSION_ "1.0"
+#define VERSION_ "1.1"

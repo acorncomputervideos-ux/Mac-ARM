@@ -14,6 +14,15 @@ static int robot_line(int x, int y, int dx, int dy, int n)      /* path, until s
     return k;
 }
 static bool beside(int x, int y) { for (int k = 0; k < 4; k++) if (inside(x + way_x[k], y + way_y[k]) && W.path[AT(x + way_x[k], y + way_y[k])] == PA_PATH) return true; return false; }
+static int squeeze(int kind, int x, int y, int face)           /* how many squares round it have something in them already */
+{
+    int w, h, n = 0;
+    size_of(kind, face, &w, &h);
+    for (int b = -1; b <= h; b++)
+        for (int a = -1; a <= w; a++)
+            n += inside(x + a, y + b) && taken[AT(x + a, y + b)];
+    return n;
+}
 static int robot_put(int kind)                                  /* as near to the gate as its door will go */
 {
     struct spot g = gate();
@@ -39,6 +48,7 @@ static int robot_put(int kind)                                  /* as near to th
                 int q = near * 4 + rnd(10);
                 if (near >= 999 || q >= best || thing_may(kind, x, y, face))
                     continue;
+                q += squeeze(kind, x, y, face) * (thing_kind[kind].group == G_RIDE ? 9 : 5);      /* leave some grass */
                 bool clear = true;
                 for (int i = 0; i < line && clear; i++)
                     clear = !W.path[AT(d.x + ox * i, d.y + oy * i)] && !cell_may(d.x + ox * i, d.y + oy * i);
@@ -100,7 +110,7 @@ static void robot(void)
         if (kind_of(s) == T_BROLLIES)
             W.shop[s].price = W.sky > 0 ? 300 : 200;
     }
-    W.gate_price = (int16_t)(lim(worth_it() * 3, 60, 500) / 10 * 10);
+    W.gate_price = (int16_t)(lim(worth_it() * 7, 60, 900) / 10 * 10);
     W.think = W.cash > 600000 ? 3 : W.cash > 250000 ? 2 : rides < 5 ? 0 : 1;
     if (W.loan && W.cash > 1200000 && !W.demo)
         borrow(-1000);
@@ -131,7 +141,7 @@ static void robot(void)
         int n = 0, k = small[rnd((int)sizeof small)];
         for (int i = 0; i < THINGS; i++)
             n += W.thing[i].kind == k;
-        if (n < 4 + here / 12 && knows(k) && W.cash > 180000)
+        if (n < 3 + here / 24 && knows(k) && W.cash > 180000)
             want = k;
     }
     if (!want && !W.track[0].used && knows(T_COASTER) && W.cash > 400000) {
@@ -144,7 +154,7 @@ static void robot(void)
             if (k != T_COASTER && knows(k) && !shops_of(k) && has_door(k) && thing_kind[k].cost > most && W.cash > thing_kind[k].cost * 100 + left)
                 most = thing_kind[k].cost, want = k;
     }
-    if (!want && W.cash > 1500000 && place[W.where].bank * 100 < W.cash - W.loan - 500000)
+    if (!want && rides < 15 && W.cash > 1500000 && place[W.where].bank * 100 < W.cash - W.loan - 500000)
         want = idea_order[rnd((int)sizeof idea_order)];
     if (want && knows(want) && want != T_COASTER && W.cash > thing_kind[want].cost * 100 + 30000 && robot_put(want) < 0)
         Z.fail++;

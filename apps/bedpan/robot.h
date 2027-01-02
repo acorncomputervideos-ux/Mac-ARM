@@ -131,7 +131,7 @@ static void robot(void)
     for (int i = 0; i < THINGS; i++)
         tea += W.thing[i].kind == T_TEA, plant += W.thing[i].kind == T_PLANT, bin += W.thing[i].kind == T_BIN;
     if (W.cash > keep && tea * 9 < rooms) { robot_thing(T_TEA, -1, g.x, g.y - 6, 10); return; }
-    if (W.cash > keep && plant < rooms) { robot_thing(T_PLANT, -1, g.x, g.y - 6, 10); return; }
+    if (W.cash > keep && plant * 3 < rooms * 2) { robot_thing(T_PLANT, -1, g.x, g.y - 6, 10); return; }
     if (W.cash > keep && bin * 3 < rooms) { robot_thing(T_BIN, -1, g.x, g.y - 6, 10); return; }
     int busy = -1, n = 3;
     for (int r = 0; r < ROOMS; r++)

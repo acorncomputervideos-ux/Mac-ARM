@@ -296,7 +296,7 @@ static void next_for(struct folk *p)
     p->room = (int16_t)best, W.room[best].queue[W.room[best].nq++] = (int16_t)index_of(p);
     wait_here(p);
 }
-static int fee_of(int kind) { return room_kind[kind].fee * W.price / 100; }
+static int fee_of(int kind) { return room_kind[kind].fee * W.price / 400 * 5; }
 static void pays(struct folk *p, int kind)
 {
     int n = fee_of(kind);
@@ -1153,7 +1153,7 @@ static void sim_step(void)
         W.bus_left = 1;
     }
     if (--W.next_in <= 0) {
-        int age = MIN(W.year * 12 + W.month, 18), gap = place[W.where].rush * SEC * (150 - age * 4) / 100 * 900 / (450 + W.liked);
+        int age = MIN(W.year * 12 + W.month, 18), gap = place[W.where].rush * SEC * (156 - age * 2) / 100 * 900 / (450 + W.liked);
         if (have(R_DESK))
             patient_in(-1);
         W.next_in = (int16_t)(gap * (70 + rnd(60)) / 100);

@@ -57,7 +57,7 @@ static int guest_new(void)
     struct folk *p = &W.folk[i];
     bool wee = p->what >= BOY;
     p->tall = (uint8_t)(wee ? 88 + rnd(58) : 150 + rnd(42)), p->brave = (uint8_t)(10 + rnd(50) + rnd(40)), p->belly = (uint8_t)(20 + rnd(70)), p->hue = (uint8_t)rnd(7);
-    p->purse = (int16_t)(wee ? 110 + rnd(160) : 190 + rnd(400)), p->food = (int16_t)rnd(450), p->drink = (int16_t)rnd(450), p->wee = (int16_t)rnd(300), p->happy = (int16_t)(560 + rnd(160));
+    p->purse = (int16_t)(wee ? 170 + rnd(240) : 290 + rnd(600)), p->food = (int16_t)rnd(450), p->drink = (int16_t)rnd(450), p->wee = (int16_t)rnd(300), p->happy = (int16_t)(560 + rnd(160));
     p->state = ST_WALK, p->seat = 0;
     if (W.sky > 0 && rnd(3) == 0)
         p->hold |= HOLD_BROLLY;
@@ -230,7 +230,7 @@ static int ride_wanted(struct folk *p)                          /* the one they 
         score += p->been >> k & 1 ? -12 : 14;
         score -= p->last_shop == s ? 22 : 0;
         score -= W.sky > 0 && !thing_kind[k].dry && !(p->hold & HOLD_BROLLY) ? 22 : 0;
-        int fair = thing_kind[k].price + (o->thrill - thing_kind[k].thrill) * 6;
+        int fair = thing_kind[k].price + (o->thrill - thing_kind[k].thrill) * 9;
         score -= (o->price - fair) * 46 / MAX(fair, 40);
         score -= o->queasy > p->belly + 20 && p->been >> k & 1 ? 20 : 0;
         if (o->price > p->purse * 10) {
@@ -879,15 +879,17 @@ static void judge(void)                                         /* what people a
     int to = sum / n * 68 / 100 + MIN(kinds, 18) * 11 + pretty * 7 / MAX(paths, 1) - MIN(dirt * 220 / MAX(paths, 30), 160) - MIN(broke * 25, 100);
     W.liked = (int16_t)lim(W.liked + (to > W.liked ? 1 : -1) * (1 + ABS(to - W.liked) / 24), 0, 1000);
 }
+static int fair_gate(void) { return 60 + worth_it() * 12; }       /* pence: what it is worth to get in */
 static void arrive(void)
 {
     static const uint8_t season[12] = { 76, 78, 86, 94, 102, 112, 122, 120, 104, 94, 82, 90 };
-    int v = worth_it(), fair = 60 + v * 7, want = v * (200 + W.liked) / 620;
+    int v = worth_it(), fair = fair_gate(), want = v * (200 + W.liked) / 620;
     want = want * season[W.month] / 100 * (W.sky > 0 ? 65 : 100) / 100 * (light() >= 4 ? 70 : 100) / 100;
     if (W.gate_price > fair)
         want = want * fair / W.gate_price;
     want += W.famous > 0 ? 25 : 0;
-    W.want = (int16_t)MIN(want, FOLK - 40);
+    want = want > 40 ? 40 + (want - 40) * 2 / 5 : want;         /* a good crowd, and still room to see the rides */
+    W.want = (int16_t)MIN(want, 125);
     if (v && W.here < W.want && rnd(1 + 150 / MAX(W.want - W.here, 1)) < 3)
         for (int k = 1 + rnd(3); k > 0; k--)
             guest_new(), W.here++;
@@ -1175,7 +1177,7 @@ static int track_add(int id, char c, bool spend_it)             /* 0, or why not
         struct shop *o = shop_of(t->thing);
         if (!t->fail && o) {
             o->thrill = (uint8_t)t->thrill, o->queasy = (uint8_t)t->queasy, o->shut = 0;
-            o->price = (int16_t)lim((200 + t->thrill * 6) / 10 * 10, 100, 900);
+            o->price = (int16_t)lim((290 + t->thrill * 9) / 10 * 10, 100, 1500);
             tell(EV_WIN, W.thing[t->thing].x, W.thing[t->thing].y, 1);
             if (rails[id].n)
                 o->busy = 1, o->t = 0, o->nin = 0;              /* once round with nobody in it, to be on the safe side */

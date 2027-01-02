@@ -1062,7 +1062,7 @@ static void draw_books(void)
         text_mid(18, 252, 162, "Nothing to draw until next month", K_GREY + 2);
     text(18, 252, "To get in", HEAD);
     button(84, 250, 20, 17, "-", ID_GATE, -1, 0), text_mid(104, 52, 253, W.gate_price ? pence(W.gate_price) : "nothing", INK_), button(156, 250, 20, 17, "+", ID_GATE, 1, 0);
-    text(184, 253, W.gate_price > 60 + worth_it() * 7 ? "Too dear" : "Fair enough", W.gate_price > 60 + worth_it() * 7 ? RED_ : DIM);
+    text(184, 253, W.gate_price > fair_gate() ? "Too dear" : "Fair enough", W.gate_price > fair_gate() ? RED_ : DIM);
     text(18, 274, "Ideas", HEAD);
     static const char *const th[] = { "None", "Some", "More", "Lots" };
     for (int i = 0; i < 4; i++)
@@ -1190,7 +1190,7 @@ static void draw_thing_card(void)
     } else if (k->tall)
         SPRINT(b, "Must be this tall: %d cm", k->tall), text(18, y, b, DIM), y += 15;
     if (t->kind != T_BENCH && t->kind != T_TENT) {
-        int fair = k->price + (o->thrill - k->thrill) * 6;
+        int fair = k->price + (o->thrill - k->thrill) * 9;
         text(18, y + 3, "Price", INK_), button(70, y, 20, 17, "-", ID_PRICE, -1, 0), text_mid(90, 50, y + 3, o->price ? pence(o->price) : "free", INK_), button(140, y, 20, 17, "+", ID_PRICE, 1, 0);
         text(166, y + 3, o->price > fair * 3 / 2 ? "Robbery" : o->price > fair * 6 / 5 ? "Dear" : o->price < fair * 3 / 4 ? "Cheap" : "Fair", o->price > fair * 6 / 5 ? RED_ : DIM), y += 22;
         SPRINT(b, "Took %s last month, %s so far", pounds(o->took_was / 100), pounds(o->took / 100)), text(18, y, b, INK_), y += 16;

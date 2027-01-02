@@ -6,10 +6,10 @@
 static int bad, checks;
 #define CHECK(c, ...) ({ checks++; if (!(c)) { if (bad++ < 12) { printf("FAIL line %d: ", __LINE__); printf(__VA_ARGS__); printf("\n"); } } })
 #include "apps/routeone/soccer.h"
-static long said[32];
+static long said[32], pens_in[2], pens_out[2], pen_kicks;
 static struct { int x, y; } was[MEN];
 static void so_sound(int id) { CHECK(id >= SO_WHISTLE && id <= SO_MEOW, "sound %d", id); }
-static void so_said(int what, int side, int who) { CHECK(what > 0 && what < 32 && side >= -1 && side < 2 && who >= -1 && who < MEN, "said %d %d %d", what, side, who); said[what]++; }
+static void so_said(int what, int side, int who) { CHECK(what > 0 && what < 32 && side >= -1 && side < 2 && who >= -1 && who < MEN, "said %d %d %d", what, side, who); said[what]++; if (what == SAY_IN) pens_in[side]++; if (what == SAY_MISSED) pens_out[side]++; }
 static void holds(void)
 {
     int off = 0;
@@ -26,6 +26,17 @@ static void holds(void)
     CHECK(off <= 6, "sent off");
     CHECK(so.b.x > -600 * Q && so.b.x < PL + 600 * Q && so.b.y > -600 * Q && so.b.y < PW + 600 * Q && so.b.z >= 0 && so.b.z < 9000 * Q, "ball %d %d %d", so.b.x / Q, so.b.y / Q, so.b.z / Q);
     CHECK(so.b.owner >= -1 && so.b.owner < MEN && so.cur[0] >= 0 && so.cur[0] < 11 && so.cur[1] >= 11 && so.cur[1] < 22, "who");
+}
+static void penalty(void)
+{
+    if (so.phase == PH_SHOOTOUT && so.kicked == 90) {                   /* both sides: at the right-hand goal, with a keeper in it */
+        struct man *k = &so.m[!so.taker_side * 11];
+        pen_kicks++;
+        CHECK(team_of(so.taker) == so.turn && so.taker_side == so.turn, "man %d takes a penalty for side %d", so.taker, so.turn);
+        CHECK(so_abs(so.s[0].pens - so.s[1].pens) <= 1, "out of turn");
+        CHECK(so.b.vx > 0, "side %d kicks its penalty away from the goal", so.taker_side);
+        CHECK(k->x > PL - 200 * Q && so_abs(k->y - MID) < GOAL_W, "no keeper for side %d's penalty: %d %d", so.taker_side, k->x / Q, k->y / Q);
+    }
 }
 static void team(int s, int r, int pad) { so.s[s] = (struct side_of){ .pace = (uint8_t)r, .skill = (uint8_t)r, .shot = (uint8_t)r, .tackle = (uint8_t)r, .keeper = (uint8_t)r, .shape = (uint8_t)(rand() % SHAPES), .pad = (int8_t)pad }; }
 int main(int argc, char **argv)
@@ -45,6 +56,7 @@ int main(int argc, char **argv)
             so_step(in0, in1);
             if (so.phase != PH_PLAY) dead++;
             if (n % 8 == 0) holds();
+            penalty();
         }
         steps += n;
         CHECK(so.phase == PH_OVER, "game %d never over: phase %d", g, so.phase);
@@ -53,9 +65,19 @@ int main(int argc, char **argv)
         if (kind == 1) strong += so.champion == 0, weak += so.champion == 1, drawn += so.champion < 0;
         if (argc > 3 && kind < 2) printf("%d-%d  shots %d-%d on %d-%d corners %d-%d fouls %d-%d had %u%%\n", so.s[0].score, so.s[1].score, so.s[0].shots, so.s[1].shots, so.s[0].on, so.s[1].on, so.s[0].corners, so.s[1].corners, so.s[0].fouls, so.s[1].fouls, 100 * so.s[0].had / (so.s[0].had + so.s[1].had + 1));
     }
+    for (int g = 0; g < 12; g++) {              /* nothing but penalties */
+        team(0, 6, -1), team(1, 6, -1);
+        so_new((uint32_t)(g + 77 + from * 1000), 150, g % 4, true, false);
+        for (int n = g * 20; n > 0; n--) so_step(0, 0);
+        so.half = 3, so.turn = g & 1, next_penalty();
+        for (int n = 0; so.phase != PH_OVER && n < 60 * 60 * 6; n++) { so_step(0, 0); penalty(); if (n % 8 == 0) holds(); }
+        CHECK(so.phase == PH_OVER && so.champion >= 0, "penalties %d: no winner", g);
+    }
     int k = games / 2 ? games / 2 : 1;
     printf("routeone: %d checks, %d bad; a match: %.1f goals, %.1f shots, %.1f on target, %.1f corners, %.1f fouls, %.2f cards; stopped %ld%%; stronger wins %ld, loses %ld, draws %ld\n", checks, bad, (double)goals / k, (double)shots / k, (double)on / k, (double)corners / k, (double)fouls / k, (double)cards / k, 100 * dead / steps, strong, weak, drawn);
     printf("said: goal %ld own %ld throw %ld offside %ld save %ld post %ld wide %ld pen %ld tackle %ld red %ld shootout %ld in %ld missed %ld cat %ld\n", said[SAY_GOAL], said[SAY_OWN], said[SAY_THROW], said[SAY_OFFSIDE], said[SAY_SAVE], said[SAY_POST], said[SAY_WIDE], said[SAY_PEN], said[SAY_TACKLE], said[SAY_RED], said[SAY_SHOOTOUT], said[SAY_IN], said[SAY_MISSED], said[SAY_CAT]);
+    printf("shoot-out kicks %ld: side 0 %ld in %ld out, side 1 %ld in %ld out\n", pen_kicks, pens_in[0], pens_out[0], pens_in[1], pens_out[1]);
+    if (pen_kicks > 60) CHECK(pens_in[0] * 4 > pens_out[0] && pens_in[1] * 4 > pens_out[1], "one side cannot score its penalties");
     (void)mine;
     return bad != 0;
 }

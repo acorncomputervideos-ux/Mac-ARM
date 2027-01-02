@@ -93,7 +93,11 @@ static int so_turn(int from, int to) { return (int8_t)(uint8_t)(to - from); }
 
 static int team_of(int i) { return i >= 11; }
 static bool is_keeper(int i) { return i % 11 == 0; }
-static int way_of(int side) { return (side ^ (so.half & 1)) ? -1 : 1; }     /* +1: shoots at the right-hand goal */
+static int way_of(int side)                     /* +1: shoots at the right-hand goal */
+{
+    if (so.phase == PH_SHOOTOUT) return side == so.taker_side ? 1 : -1;         /* one goal for everybody */
+    return (side ^ (so.half & 1)) ? -1 : 1;
+}
 static int goal_x(int side) { return way_of(side) > 0 ? PL : 0; }           /* the one it shoots at */
 static int own_x(int side) { return way_of(side) > 0 ? 0 : PL; }
 static int ahead(int side, int x) { return way_of(side) > 0 ? x : PL - x; } /* from its own line */
@@ -376,11 +380,24 @@ static void goal(int side)
     }
 }
 static int shoot_order(int side) { int n = so.s[side].pens % 10, i = side * 11 + 10 - n; for (int k = 0; k < 10 && so.m[i].off; k++) i = i % 11 > 1 ? i - 1 : side * 11 + 10; return i; }
+static void pen_place(int i, int *x, int *y)    /* in a shoot-out: who stands where */
+{
+    int t = team_of(i), k = i % 11;
+    if (k) *x = PL / 2 + (t ? -180 : 180) * Q, *y = MID + (k * 110 - 600 + (t ? 0 : 50)) * Q;
+    else if (t != so.taker_side) *x = PL - 20 * Q, *y = MID;
+    else *x = PL - 60 * Q, *y = MID + 800 * Q;  /* the other keeper waits beside the goal */
+}
 static void next_penalty(void)
 {
     so.half = 2;                                /* all of them at one end: +1 for side 0 */
     stop_for(PH_SHOOTOUT, so.turn, 0, 0, 70);
     so.sx = PL - SPOT, so.sy = MID, so.taker = (int8_t)shoot_order(so.turn);
+    if (so.s[0].pens + so.s[1].pens == 0)       /* the first one: everybody is there already */
+        for (int i = 0; i < MEN; i++) {
+            struct man *m = &so.m[i];
+            if (!m->off) pen_place(i, &m->x, &m->y), m->vx = m->vy = m->z = m->vz = 0, m->act = A_MOVE;
+        }
+    so.m[so.taker].x = PL - SPOT - 900 * Q, so.m[so.taker].y = MID;
 }
 static void finish(void)
 {
@@ -1116,7 +1133,7 @@ static void places(void)                        /* everybody goes where they sho
             if (!k && t != s) { }
         } else if (so.phase == PH_PEN || so.phase == PH_SHOOTOUT) {
             if (!k && t != s) x = own_x(t) + way_of(t) * 20 * Q, y = MID;
-            else if (so.phase == PH_SHOOTOUT) x = k ? PL / 2 + (t ? -180 : 180) * Q : PL - 200 * Q, y = k ? MID + (k * 110 - 600 + (t ? 0 : 50)) * Q : MID + (t == s ? 1600 * Q : 0);
+            else if (so.phase == PH_SHOOTOUT) pen_place(i, &x, &y);
             else if (k && ahead(s, x) > PL - 2150 * Q) x = goal_x(s) - w * (2150 + (k % 3) * 120) * Q, y = MID + (k * 260 - 1400) * Q;
         } else if (so.phase == PH_FREE) {
             int d = so_far(goal_x(s) - so.sx, MID - so.sy);
@@ -1146,6 +1163,11 @@ static void restart(int in0, int in1)
     so.dead++;
     if (so.wait > 0) {
         so.wait--;
+        struct man *g = &so.m[!s * 11];
+        if ((ph == PH_PEN || ph == PH_SHOOTOUT) && so.wait == 26 && !g->off && so_far(own_x(!s) + way_of(!s) * 20 * Q - g->x, MID - g->y) > 60 * Q) {
+            if (so.dead < 480) so.wait = 27;    /* nobody kicks until there is a keeper */
+            else g->x = own_x(!s) + way_of(!s) * 20 * Q, g->y = MID, g->vx = g->vy = 0;
+        }
         if (so.b.x > -470 * Q && so.wait > 26) so.b.vx = so.b.vx * 248 / 256, so.b.vy = so.b.vy * 248 / 256, ball_step();
     }
     bool hands = ph == PH_THROW;
@@ -1246,7 +1268,7 @@ static void penalty_done(bool in)
     if (in) act(so.taker, A_CHEER); else act(so.taker, A_SAD);
     if (over) { finish(); return; }
     so.turn = (uint8_t)!so.turn;
-    so.dead = -130;
+    so.dead = -130, so.wait = -1;            /* (a keeper who catches it sets the wait to nothing) */
 }
 static void shootout(int in0, int in1)
 {

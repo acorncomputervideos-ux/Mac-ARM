@@ -48,7 +48,7 @@ static struct {
     int32_t net_x, net_y, net_z; int16_t net_t;
     struct { uint8_t side, who, minute, own; } goals[24];
     uint8_t ngoals, catpaws;
-    int32_t cat_x, cat_y; int8_t cat_dx, cat_dy; int16_t cat_t;
+    int32_t cat_x, cat_y; int16_t cat_dx, cat_dy; int16_t cat_t;
     uint8_t pressed[2], were[2];
 } so;
 static void so_sound(int id);
@@ -1313,13 +1313,14 @@ static void ref_step(void)
 static void cat_step(void)                      /* he has every right to be here */
 {
     if (so.cat_t == 1 && so.phase == PH_PLAY && so.clock > so.half_len / 4 && so.half == 1 && so_rand(1500) == 0)
-        so.cat_t = 2, so.cat_x = so.b.x - 1800 * Q, so.cat_y = -330 * Q, so_said(SAY_CAT, -1, -1), so_sound(SO_MEOW);
+        so.cat_t = 2, so.cat_x = so.b.x - 700 * Q, so.cat_y = so.b.y < MID ? -330 * Q : PW + 330 * Q;
     if (so.cat_t < 2) return;
-    so.cat_t++;
-    int x = so.b.x - 260 * Q, y = so.b.y;
-    if (so.cat_t > 620) x = so.cat_x, y = PW + 900 * Q;
-    int d = so_far(x - so.cat_x, y - so.cat_y), a = so_angle(x - so.cat_x, y - so.cat_y), v = d < 140 * Q ? 0 : 128;
-    so.cat_dx = (int8_t)(so_cos(a) * v / 4096), so.cat_dy = (int8_t)(so_sin(a) * v / 4096);
+    int x = so.b.x - 260 * Q, y = so.b.y, d = so_far(x - so.cat_x, y - so.cat_y);
+    if (so.cat_t > 2) so.cat_t++;
+    else if (d < 900 * Q) so.cat_t = 3, so_said(SAY_CAT, -1, -1), so_sound(SO_MEOW);      /* nobody mentions him until he can be seen */
+    if (so.cat_t > 620) x = so.cat_x, y = PW + 900 * Q, d = so_far(x - so.cat_x, y - so.cat_y);
+    int a = so_angle(x - so.cat_x, y - so.cat_y), v = d < 140 * Q ? 0 : d > 700 * Q && so.cat_t < 620 ? 240 : 128;
+    so.cat_dx = (int16_t)(so_cos(a) * v / 4096), so.cat_dy = (int16_t)(so_sin(a) * v / 4096);
     so.cat_x += so.cat_dx, so.cat_y += so.cat_dy;
     if (so.cat_y > PW + 600 * Q) so.cat_t = 0;
 }

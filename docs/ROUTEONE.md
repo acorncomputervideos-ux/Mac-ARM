@@ -1,7 +1,7 @@
 # Route One
 
 Football for Ninefold, looking and playing as console football did in 1994
-(original code, pictures, sounds and music). Needs Ninefold 2.3.1. Every team
+(original code, pictures, sounds and music). Needs Ninefold 2.3 (2.3.1 knows its controller buttons and trophies). Every team
 is made up of people who do not exist: Dunfermline and twenty-four countries,
 with names off a menu, a road sign or a toolbox. There are no real players,
 badges or sponsors in it, and how good each team is was decided here.

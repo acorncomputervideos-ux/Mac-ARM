@@ -882,7 +882,8 @@ static void draw_staff(void)
         SPRINT(b, "%s a month", pounds(o->wage)), text(352 - text_w(b), y + 5, b, INK_);
         button(282, y + 26, 70, 18, "Hire", ID_HIRE, i, W.cash < o->wage ? 2 : 0);
     }
-    SPRINT(b, "%d %s here. All the wages: %s a month.", count(G.tab), G.tab == DOCTOR ? "doctors" : G.tab == NURSE ? "nurses" : G.tab == PORTER ? "porters" : "receptionists", pounds(wages()));
+    int many = count(G.tab);
+    SPRINT(b, "%d %s%s here. All the wages: %s a month.", many, G.tab == DOCTOR ? "doctor" : G.tab == NURSE ? "nurse" : G.tab == PORTER ? "porter" : "receptionist", many == 1 ? "" : "s", pounds(wages()));
     text(18, 266, b, INK_);
     text(18, 281, "They find their own work. Press on one to move them.", K_CREAM);
 }
@@ -1122,10 +1123,10 @@ static void draw_play(void)
         char b[96];
         int x, y, w, h;
         room_rect(&x, &y, &w, &h);
-        board_(8, view_h - 48, 330, 42, room_kind[G.kind].name, false);
+        board_(8, view_h - 48, 348, 42, room_kind[G.kind].name, false);
         if (G.drag == 2) {
             SPRINT(b, "%s. Press a wall to move the door.", pounds(room_cost(G.kind, w, h))), text(18, view_h - 24, b, INK_);
-            button(216, view_h - 28, 56, 18, "Build it", ID_BUILD, 0, 0), button(276, view_h - 28, 54, 18, "No", ID_UNDO, 0, 0);
+            button(230, view_h - 28, 60, 18, "Build it", ID_BUILD, 0, 0), button(294, view_h - 28, 54, 18, "No", ID_UNDO, 0, 0);
         } else {
             if (G.drag)
                 SPRINT(b, "%d by %d: %s", w, h, pounds(room_cost(G.kind, w, h)));

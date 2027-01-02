@@ -32,7 +32,8 @@ something happens. What you do in between is on the pages, in four lots along th
 The match is played by 22 men, a referee and two linesmen: passes, runs,
 tackles, fouls, cards, corners, free kicks with a wall, penalties and
 shoot-outs, by day, under lights, in rain or in snow (with an orange ball).
-Goals are shown again. Click the pitch, or press `C`, to follow the ball or see
+The goals have nets that stop a man as well as a ball: players go round them, and a ball that runs wide is a goal
+kick or a corner. Goals are shown again. Click the pitch, or press `C`, to follow the ball or see
 the whole pitch. At half-time you say something to the team, and it matters:
 choose with `1` to `4`. Statistics shows who was on top minute by minute, and
 the man of the match is named at the end. **Follow the Ball** and **Goal

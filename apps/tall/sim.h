@@ -57,7 +57,7 @@ static int guest_new(void)
     struct folk *p = &W.folk[i];
     bool wee = p->what >= BOY;
     p->tall = (uint8_t)(wee ? 88 + rnd(58) : 150 + rnd(42)), p->brave = (uint8_t)(10 + rnd(50) + rnd(40)), p->belly = (uint8_t)(20 + rnd(70)), p->hue = (uint8_t)rnd(7);
-    p->purse = (int16_t)(wee ? 60 + rnd(90) : 110 + rnd(230)), p->food = (int16_t)rnd(450), p->drink = (int16_t)rnd(450), p->wee = (int16_t)rnd(300), p->happy = (int16_t)(560 + rnd(160));
+    p->purse = (int16_t)(wee ? 110 + rnd(160) : 190 + rnd(400)), p->food = (int16_t)rnd(450), p->drink = (int16_t)rnd(450), p->wee = (int16_t)rnd(300), p->happy = (int16_t)(560 + rnd(160));
     p->state = ST_WALK, p->seat = 0;
     if (W.sky > 0 && rnd(3) == 0)
         p->hold |= HOLD_BROLLY;
@@ -230,7 +230,7 @@ static int ride_wanted(struct folk *p)                          /* the one they 
         score += p->been >> k & 1 ? -12 : 14;
         score -= p->last_shop == s ? 22 : 0;
         score -= W.sky > 0 && !thing_kind[k].dry && !(p->hold & HOLD_BROLLY) ? 22 : 0;
-        int fair = thing_kind[k].price + (o->thrill - thing_kind[k].thrill) * 4;
+        int fair = thing_kind[k].price + (o->thrill - thing_kind[k].thrill) * 6;
         score -= (o->price - fair) * 46 / MAX(fair, 40);
         score -= o->queasy > p->belly + 20 && p->been >> k & 1 ? 20 : 0;
         if (o->price > p->purse * 10) {
@@ -393,8 +393,9 @@ static void pay(struct folk *p, int s)
     if (!o->price)
         return;
     struct spot d = door_of(&W.thing[o->thing]);
-    p->purse = (int16_t)(p->purse - o->price / 10), p->spent = (int16_t)(p->spent + o->price / 10), o->took += o->price;
-    earn(o->price, d.x, d.y);
+    int n = MIN(o->price / 10, p->purse);                       /* it may have gone up while they stood there */
+    p->purse = (int16_t)(p->purse - n), p->spent = (int16_t)(p->spent + n), o->took += n * 10;
+    earn(n * 10, d.x, d.y);
 }
 static void guest_step(int i)
 {
@@ -673,7 +674,7 @@ static void shop_step(int s)
     int ready = 0;
     for (int i = 0; i < o->nq && i < seats; i++)
         ready += !W.folk[o->q[i]].walking;
-    if (ready && (ready >= seats || ++o->t > 210)) {
+    if (ready && (ready >= seats || ++o->t > 110)) {
         o->t = 0, o->busy = 1, o->nin = 0;
         for (int i = 0, left = o->nq; i < left && o->nin < seats; i++) {
             int n = o->q[0];
@@ -880,14 +881,14 @@ static void judge(void)                                         /* what people a
 }
 static void arrive(void)
 {
-    static const uint8_t season[12] = { 62, 66, 78, 92, 104, 118, 130, 128, 106, 92, 74, 84 };
+    static const uint8_t season[12] = { 76, 78, 86, 94, 102, 112, 122, 120, 104, 94, 82, 90 };
     int v = worth_it(), fair = 60 + v * 7, want = v * (200 + W.liked) / 620;
     want = want * season[W.month] / 100 * (W.sky > 0 ? 65 : 100) / 100 * (light() >= 4 ? 70 : 100) / 100;
     if (W.gate_price > fair)
         want = want * fair / W.gate_price;
     want += W.famous > 0 ? 25 : 0;
     W.want = (int16_t)MIN(want, FOLK - 40);
-    if (v && W.here < W.want && rnd(1 + 360 / MAX(W.want - W.here, 1)) < 3)
+    if (v && W.here < W.want && rnd(1 + 150 / MAX(W.want - W.here, 1)) < 3)
         for (int k = 1 + rnd(3); k > 0; k--)
             guest_new(), W.here++;
 }
@@ -944,7 +945,7 @@ static bool goal_met(int k)
 }
 static int wages(void) { int n = 0; for (int r = 0; r < ROLES; r++) n += count(r) * wage_of[r]; return n; }
 static int upkeep(void) { int n = 0; for (int s = 0; s < SHOPS; s++) n += thing_kind[kind_of(s)].upkeep; return n; }
-static const uint16_t think_cost[4] = { 0, 100, 250, 500 };
+static const uint16_t think_cost[4] = { 0, 60, 150, 320 };
 static void idea_next(void)
 {
     W.idea_for = 0;
@@ -1143,7 +1144,7 @@ static bool knock(int x, int y)                                 /* whatever is t
 }
 
 /* ---- building a coaster ---- */
-enum { PIECE_COST = 3500, LOOP_COST = 25000 };
+enum { PIECE_COST = 2500, LOOP_COST = 15000 };
 static int piece_cost(char c) { return c == 'O' ? LOOP_COST : PIECE_COST; }
 static int track_add(int id, char c, bool spend_it)             /* 0, or why not (piece_why), 8 no money, 9 no more */
 {
@@ -1174,7 +1175,7 @@ static int track_add(int id, char c, bool spend_it)             /* 0, or why not
         struct shop *o = shop_of(t->thing);
         if (!t->fail && o) {
             o->thrill = (uint8_t)t->thrill, o->queasy = (uint8_t)t->queasy, o->shut = 0;
-            o->price = (int16_t)lim((120 + t->thrill * 4) / 10 * 10, 100, 900);
+            o->price = (int16_t)lim((200 + t->thrill * 6) / 10 * 10, 100, 900);
             tell(EV_WIN, W.thing[t->thing].x, W.thing[t->thing].y, 1);
         }
     } else
@@ -1195,24 +1196,27 @@ static void track_undo(int id)
     over_all();
 }
 /* The shortest way back to the station from wherever it has got to: for those who have had enough. */
-static int track_finish(int id)
+static int track_back(int id, int try_)
 {
     static uint8_t came[GW * GH * (TOP + 1) * 4];               /* the piece that got there, and one more */
-    static uint16_t cost[GW * GH * (TOP + 1) * 4];
-    static int32_t heap[16384];
-    static const char parts[] = "sudlrDjkmn";
+    static int32_t heap[GW * GH * (TOP + 1) * 4];
+    static uint8_t bucket_d[GW * GH * (TOP + 1) * 4];
+    char parts[] = "sudlrDjkmn";
     struct track *t = &W.track[id];
     const struct thing *o = &W.thing[t->thing];
     int n = 0, goal = -1;
 #define ST(j) (((j.h * 4 + j.way) * GH + j.y) * GW + j.x)
     struct joint a = track_end(t);
     struct spot s[3];
-    memset(came, 0, sizeof came), memset(cost, 0xff, sizeof cost);
-    cost[ST(a)] = 0, came[ST(a)] = 255, heap[n++] = ST(a);
-    static uint8_t bucket_d[GW * GH * (TOP + 1) * 4];
-    memset(bucket_d, 0, sizeof bucket_d);
+    memset(came, 0, sizeof came);
+    for (int i = 9; i > 0 && try_; i--) {                       /* another way about it each time */
+        int k = rnd(i + 1);
+        char c = parts[i];
+        parts[i] = parts[k], parts[k] = c;
+    }
+    came[ST(a)] = 255, heap[n++] = ST(a);
     bucket_d[ST(a)] = (uint8_t)(a.d + 2);
-    for (int at = 0; at != n && goal < 0; at = (at + 1) % 16384) {      /* a plain flood: every piece counts the same */
+    for (int at = 0; at < n && goal < 0; at++) {      /* a plain flood: every piece counts the same */
         int c = heap[at];
         struct joint j = { (int16_t)(c % GW), (int16_t)(c / GW % GH), (int8_t)(c / (GW * GH) % 4), (int8_t)(c / (GW * GH * 4)), (int8_t)(bucket_d[c] - 2) }, e;
         if (j.x == o->x && j.y == o->y && !j.h && j.way == (o->face ? S_ : E_) && c != ST(a)) {
@@ -1228,13 +1232,12 @@ static int track_finish(int id)
             int q = ST(e);
             if (came[q])
                 continue;
-            came[q] = (uint8_t)(k + 1), cost[q] = (uint16_t)(c % 65521), bucket_d[q] = (uint8_t)(e.d + 2);
-            if ((n + 1) % 16384 != at)
-                heap[n] = q, n = (n + 1) % 16384;
+            came[q] = (uint8_t)(k + 1), bucket_d[q] = (uint8_t)(e.d + 2);
+            heap[n++] = q;
         }
     }
     if (goal < 0)
-        return -1;
+        return -2;                                              /* there is no way at all */
     /* back along it: each piece is undone by trying where it could have begun */
     char way[PIECES];
     int m = 0, c = goal;
@@ -1258,6 +1261,13 @@ static int track_finish(int id)
         added++;
     }
     return added;
+}
+static int track_finish(int id)
+{
+    int got = -1;
+    for (int k = 0; k < 14 && got == -1; k++)
+        got = track_back(id, k);
+    return got < 0 ? -1 : got;
 }
 static int ready_cost(int n) { int c = thing_kind[T_COASTER].cost * 100; for (const char *s = ready_made[n].way; *s; s++) c += piece_cost(*s); return c; }
 static int ready_may(int n, int x, int y, int face)             /* the whole of it, there */

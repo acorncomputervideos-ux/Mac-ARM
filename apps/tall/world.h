@@ -438,6 +438,11 @@ static int thing_may(int kind, int x, int y, int face)          /* 0, or why not
         struct spot d = door_of(&t);
         if (!inside(d.x, d.y) || taken[AT(d.x, d.y)] || (!W.path[AT(d.x, d.y)] && cell_may(d.x, d.y)))
             return NO_DOOR;
+        if (kind == T_COASTER) {                                /* and room to go out of it, and come back */
+            struct spot a = turned(&t, 4, 0), b = turned(&t, -1, 0);
+            if (cell_may(a.x, a.y) || cell_may(b.x, b.y))
+                return NO_HERE;
+        }
     }
     return 0;
 }

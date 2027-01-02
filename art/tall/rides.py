@@ -449,5 +449,5 @@ def paddock(u, full, t=0):
 
 
 # name, squares, frames, can it be turned
-RIDES = [("CUDDIES", cuddies, 3, 3, 14, 0), ("COSIES", cosies, 3, 3, 15, 0), ("SLIDEY", slidey, 2, 2, 12, 0), ("WHEEL", wheel, 4, 2, 10, 1), ("WASHING", washing, 3, 3, 12, 0), ("BATH", bath, 4, 2, 16, 1),
-         ("TOASTER", toaster, 3, 2, 16, 1), ("DRUM", drum_, 3, 2, 10, 1), ("LIFT", lift, 2, 2, 20, 0), ("HAGGIS", haggis, 3, 3, 12, 0), ("GRANNY", granny, 4, 3, 16, 1), ("TROLLEYS", trolleys, 4, 4, 24, 0), ("PADDOCK", paddock, 3, 3, 16, 0)]
+RIDES = [("CUDDIES", cuddies, 3, 3, 28, 0), ("COSIES", cosies, 3, 3, 30, 0), ("SLIDEY", slidey, 2, 2, 24, 0), ("WHEEL", wheel, 4, 2, 20, 1), ("WASHING", washing, 3, 3, 24, 0), ("BATH", bath, 4, 2, 32, 1),
+         ("TOASTER", toaster, 3, 2, 32, 1), ("DRUM", drum_, 3, 2, 20, 1), ("LIFT", lift, 2, 2, 30, 0), ("HAGGIS", haggis, 3, 3, 24, 0), ("GRANNY", granny, 4, 3, 32, 1), ("TROLLEYS", trolleys, 4, 4, 36, 0), ("PADDOCK", paddock, 3, 3, 32, 0)]

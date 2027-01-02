@@ -12,8 +12,8 @@
 #include "apps/dunfermline/pitch.h"
 #include "apps/dunfermline/style.h"
 
-enum { S_NEWS, S_TEAM, S_SQUAD, S_TRAIN, S_GAMES, S_TABLES, S_CUPS, S_STATS, S_MARKET, S_STAFF, S_MONEY, S_GROUND, S_CLUB, S_BOSS, S_OFFICE, NAVS, S_MAN = NAVS, S_LIVE, S_AFTER, S_TITLE, S_NEW, SCREENS };
-static const char *const nav_name[NAVS] = { "News", "Team", "Squad", "Training", "Games", "Tables", "Cups", "Statistics", "Market", "Staff", "Money", "Ground", "Clubs", "Manager", "Office" };
+enum { S_NEWS, S_TEAM, S_SQUAD, S_TRAIN, S_GAMES, S_TABLES, S_CUPS, S_STATS, S_MARKET, S_STAFF, S_MONEY, S_GROUND, S_CLUB, S_BOSS, S_OFFICE, S_TODAY, NAVS, S_MAN = NAVS, S_LIVE, S_AFTER, S_TITLE, S_NEW, SCREENS };
+static const char *const nav_name[NAVS] = { "News", "Team", "Squad", "Training", "Games", "Tables", "Cups", "Statistics", "Market", "Staff", "Money", "Ground", "Clubs", "Manager", "Office", "Today" };
 enum { I_NONE, I_NAV, I_GO, I_MAN, I_CLUB, I_SCROLL, I_TAB, I_SORT, I_DIV, I_COMP, I_ROUND, I_DAY, I_STORY, I_ANSWER, I_SPOT, I_PICKMAN, I_SET, I_TRAIN, I_EFFORT, I_SKILL, I_FILTER, I_JOB, I_HIRE, I_SEND, I_TICKET, I_BANK, I_BUILD, I_BETTER,
        I_APPLY, I_RESIGN, I_DOMAN, I_DEAL, I_BACK, I_KICK, I_SPEED, I_SHOW, I_PANEL, I_LIVESET, I_LIVEMAN, I_SUB, I_NEWGAME, I_OPEN, I_CHOOSE, I_BEGIN, I_NAME, I_PANELBACK, I_SKIP, I_TALK, I_CAMERA, I_FRIENDLY, I_HOLIDAY, I_PLAN, I_SCEN, I_LOT, I_RUN, I_WITH };
 enum { BX = 4, BY = 50, BW = 468, BH = 237 };
@@ -157,6 +157,25 @@ static const char *state_of(const struct man *m, int *c)        /* hurt, banned,
         ksnprintf(t, 12, "For loan"), *c = GOLD;
     return t;
 }
+static void wrapped_mid(int x, int y, int w, const char *s, int c)     /* about x, over as many lines as it takes */
+{
+    char t[90];
+    int n = 0, cut = 0;
+    while (*s) {
+        for (n = cut = 0; s[n] && n < 89; n++) {
+            if (s[n] == ' ')
+                cut = n;
+            t[n] = s[n], t[n + 1] = 0;
+            if (width(t) > w && cut)
+                break;
+        }
+        if (!s[n])
+            cut = n;
+        cut = cut ? cut : n, t[cut] = 0, centre(x, y, t, c), y += 11, s += cut;
+        while (*s == ' ')
+            s++;
+    }
+}
 static void state_tag(int x, int y, const struct man *m) { int c = WHITE; const char *s = state_of(m, &c); note_tag(x, y, s, c); }
 static void stars(int x, int y, int v, int most)
 {
@@ -203,19 +222,21 @@ static void page_name(char *t, int n)
     else
         ksnprintf(t, (size_t)n, "%s", who);
 }
-static const uint8_t nav_order[NAVS] = { S_NEWS, S_OFFICE, S_BOSS, S_TEAM, S_SQUAD, S_TRAIN, S_GAMES, S_TABLES, S_CUPS, S_STATS, S_CLUB, S_MARKET, S_STAFF, S_MONEY, S_GROUND };
+static const uint8_t nav_order[NAVS] = { S_TODAY, S_NEWS, S_OFFICE, S_BOSS, S_TEAM, S_SQUAD, S_TRAIN, S_GAMES, S_TABLES, S_CUPS, S_STATS, S_CLUB, S_MARKET, S_STAFF, S_MONEY, S_GROUND };
 static int nav_next(int from, int by)           /* the page below that one, or above it */
 {
     for (int i = 0; i < NAVS; i++)
         if (nav_order[i] == from)
             return nav_order[(i + by + NAVS) % NAVS];
-    return S_NEWS;
+    return S_TODAY;
 }
 static void page_info(int p, char *t, int n)    /* the second line of its button: what there is to know there */
 {
     int c = W.me, g;
     t[0] = 0;
-    if (p == S_NEWS)
+    if (p == S_TODAY)
+        ksnprintf(t, (size_t)n, "Season %d-%02d", 1900 + W.year, (W.year + 1) % 100);
+    else if (p == S_NEWS)
         g = unread(), ksnprintf(t, (size_t)n, g ? "%d not read" : "All read", g);
     else if (p == S_OFFICE)
         ksnprintf(t, (size_t)n, "%d of %d medals", x_medal_count(), MEDALS);
@@ -250,7 +271,7 @@ static void page_info(int p, char *t, int n)    /* the second line of its button
 }
 /* the pages, in four lots */
 static const char *const lot_name[4] = { "You", "The team", "The season", "The club" };
-static const uint8_t lot_from[5] = { 0, 3, 6, 11, 15 };
+static const uint8_t lot_from[5] = { 0, 4, 7, 12, 16 };
 static int lot_of(int p)
 {
     for (int i = 0; i < NAVS; i++)
@@ -261,13 +282,14 @@ static int lot_of(int p)
     return p == S_MAN ? 1 : 0;
 }
 static void man_acts(void);
+enum { GILT = 99 };                     /* a bar that is no club's: yellow letters */
 static void name_bar(const char *s, struct kit k)       /* across the top, in a club's colours, as large as it will go, with a hard shadow */
 {
-    uint32_t base = pal_[kit(k.c1, 1)], edge = pal_[kit(k.c2, 1)];
+    uint32_t base = k.pattern == GILT ? mix(pal_[kit(k.c1, 1)], 0, 90) : pal_[kit(k.c1, 1)], edge = pal_[kit(k.c2, 1)];
     fade(0, 0, PW, 54, mix(base, 0xffffff, 24), mix(base, 0, 50)), fade(0, 0, PW, 2, mix(base, 0xffffff, 120), mix(base, 0xffffff, 120));
     fade(0, 47, PW, 5, edge, mix(edge, 0, 60)), fill(0, 52, PW, 2, INK);
     int f = broad(s, 2) < 644 ? 2 : 1, at = PW / 2 - broad(s, f) / 2, by = f == 2 ? 37 : 33;
-    uint32_t v = near_(k.c1, k.c2) < 5 ? edge : pal_[over_kit(k.c1)], sh = k.c1 == 3 || k.c1 == 4 || v == pal_[INK] ? mix(base, v == pal_[INK] ? 0xffffff : 0, 150) : 0x05070c;
+    uint32_t v = k.pattern == GILT ? pal_[GOLD] : near_(k.c1, k.c2) < 5 ? edge : pal_[over_kit(k.c1)], sh = k.c1 == 3 || k.c1 == 4 || v == pal_[INK] ? mix(base, v == pal_[INK] ? 0xffffff : 0, 150) : 0x05070c;
     if (v == pal_[INK] || (k.c1 == 5 && v == pal_[INK]))
         sh = 0x8c8c94;
     for (int d = 3; d > 0; d--)
@@ -276,7 +298,7 @@ static void name_bar(const char *s, struct kit k)       /* across the top, in a 
 }
 static void frame_all(void)             /* the name along the top; the lot's pages under it; the lots, and on, along the foot */
 {
-    static const uint8_t scene_of[NAVS + 1] = { B_DESK, B_TUNNEL, B_BOOTS, B_BOOTS, B_NET, B_RAIN, B_CUP, B_NET, B_DESK, B_BOOTS, B_DESK, B_RAIN, B_TUNNEL, B_CUP, B_DESK, B_NET };
+    static const uint8_t scene_of[NAVS + 1] = { B_DESK, B_TUNNEL, B_BOOTS, B_BOOTS, B_NET, B_RAIN, B_CUP, B_NET, B_DESK, B_BOOTS, B_DESK, B_RAIN, B_TUNNEL, B_CUP, B_DESK, B_TUNNEL, B_NET };
     int own = W.me != FREE ? W.me : FREE, whose = see.screen == S_CLUB ? lim(see.club, 0, CLUBS - 1) : see.screen == S_MAN ? W.man[lim(see.man, 0, MEN - 1)].club : own;
     char s[80];
     int scene = scene_of[lim(see.screen, 0, NAVS)];
@@ -284,7 +306,9 @@ static void frame_all(void)             /* the name along the top; the lot's pag
         scene = (const uint8_t[4]){ B_NET, B_RAIN, B_TUNNEL, B_BOOTS }[f_line(f_main(&W.man[lim(see.man, 0, MEN - 1)]))];
     backdrop(scene);
     page_name(s, sizeof s);
-    name_bar(s, whose < CLUBS ? kit_of(whose) : (struct kit){ 0, 3, 4, 4, 0 });
+    static const uint8_t own_bar[NAVS] = { [S_TABLES] = 3, [S_CUPS] = 3, [S_STATS] = 3, [S_MARKET] = 9, [S_BOSS] = 8, [S_OFFICE] = 8 };  /* navy, claret, green */
+    int bar = see.screen < NAVS ? own_bar[see.screen] : 0;
+    name_bar(s, bar ? (struct kit){ GILT, (uint8_t)bar, 6, 6, 0 } : whose < CLUBS ? kit_of(whose) : (struct kit){ 0, 3, 4, 4, 0 });
     /* the day and the bank */
     plate(PW - 142, 8, 134, 32, 0xa4a4ac, false), glyphs(PW - 75 - broad(date_of(f_today(), true), 0) / 2, 29, date_of(f_today(), true), 0x101014, 0, 0);
     if (W.me != FREE)
@@ -312,10 +336,10 @@ static bool waits(const struct news *n)         /* its answer is still wanted */
 {
     return n->kind == N_BID ? n->man < MEN && f_ask_of(n->man) != 0 : n->kind == N_PRESS ? x_asked(n) : n->kind == N_OFFER && W.offer == n->club;
 }
-static void draw_news(void)
+static void draw_match(int y)            /* who it is next, in both sides' colours */
 {
-    char h[90], s[600];
-    int g = next_game(), y = BY;
+    char s[90];
+    int g = next_game();
     panel_(BX, y, BW, 38, 0);
     if (g >= 0) {
         const struct game *q = &W.game[g];
@@ -338,7 +362,11 @@ static void draw_news(void)
         put(BX + 6, y + 6, W.me == FREE ? "You have no club. The Manager page lists those that need one." : "No more games this season.", WHITE);
         text(BX + 6, y + 23, W.me == FREE ? "Continue goes on to the next day; the telephone may ring." : "Continue goes on towards the summer.", GREY4);
     }
-    y += 41;
+}
+static void draw_news(void)
+{
+    char h[90], s[600];
+    int y = BY;
     int n = 0, lw = 212, hh = BY + BH - y, rows = (hh - 12) / RH;
     while (n < NEWS_ && f_news_at(n))
         n++;
@@ -1112,8 +1140,8 @@ static int list_at(int x, int y, int w, int rows, const uint16_t *g, int n, bool
         if (ours) {
             bool home = h == W.me;
             shadowed(x + 4, yy + 2, date_of(f_slot_day(q->slot), false), GREY4);
-            text_in(x + 68, yy + 2, 116, q->comp == C_LEAGUE ? "League" : comp_of(q), q->comp == C_LEAGUE ? GREY3 : SKY);
-            little_shirt(x + 188, yy + 2, kit_of(home ? a : h)), put_in(x + 201, yy, 116, cl(home ? a : h), WHITE);
+            text_in(x + 60, yy + 2, 142, q->comp == C_LEAGUE ? "League" : comp_of(q), q->comp == C_LEAGUE ? GREY3 : SKY);
+            little_shirt(x + 204, yy + 2, kit_of(home ? a : h)), put_in(x + 217, yy, 100, cl(home ? a : h), WHITE);
             tag(x + 320, yy, q->flags & G_NEUTRAL ? "N" : home ? "H" : "A", home ? 0xffe63c : 0x70788c);
             if (q->flags & G_DONE) {
                 int us = home ? q->h : q->a, th = home ? q->a : q->h, up = home ? q->ph : q->pa, tp = home ? q->pa : q->ph;
@@ -1227,6 +1255,10 @@ static void draw_tables(void)
         form_(x + 394, yy + up_, W.club[c].form);
         button_at(I_CLUB, c, x, yy, BW, rh);
     }
+    const int after[4] = { up[d], po[d], n - down[d], d == E1 ? 5 : d == S1 ? 3 : 0 };
+    for (int k = 0; k < 4; k++)         /* a broken line where it matters */
+        for (int i = 0; after[k] > 0 && after[k] < n && i < BW - 4; i += 7)
+            fill(2 * (x + 3 + i), 2 * (y + 13 + after[k] * rh) - 2, 8, 2, k == 0 ? GREEN : k == 1 ? GOLD : k == 2 ? RED : SKY);
     if (n <= 20)
         shadowed(x + 4, y + 15 + n * rh, d == E1 || d == S1 ? "Blue plays in Europe, red goes down." : "Green goes up, yellow plays off, red goes down.", GREY4);
     else
@@ -2104,10 +2136,18 @@ static void draw_live(void)
     struct kit k = bar_side < 2 ? field.kits[bar_side] : (struct kit){ 0, 5, 6, 6, 0 };
     if (bar_flash / 4 % 2)
         k = (struct kit){ k.pattern, k.c2 == k.c1 ? 4 : k.c2, k.c1, k.shorts, k.socks };
-    club_bar(8, 500, PW - 16, 60, k);
+    club_bar(8, 500, PW - 16, 48, k);
     const char *b = !kicked ? (live.derby ? "The teams are out, and the noise is terrific: it's the derby!" : "The teams are out.") : bar_[0] ? bar_ : "And they are off.";
     int f = broad(b, 1) < PW - 40 ? 1 : 0;
-    glyphs(PW / 2 - broad(b, f) / 2, f ? 538 : 534, b, pal_[over_kit(k.c1)], f, 0);
+    glyphs(PW / 2 - broad(b, f) / 2, f ? 531 : 528, b, pal_[over_kit(k.c1)], f, 0);
+    int lean = 0;                       /* who has been on top these last minutes */
+    for (int i = MAX(ntrend - 5, 0); i < ntrend; i++)
+        lean += trend[i];
+    lean = lim(lean / 5, -50, 50);
+    int from = 76, all = PW - 8 - from, l = all * (55 + lean) / 110;
+    glyphs(12, 566, "On top", pal_[GOLD], 0, 0), fill(from - 1, 553, all + 2, 15, INK);
+    plate(from, 554, l, 13, pal_[kit(field.kits[0].c1, 1)], false), plate(from + l + 2, 554, all - l - 2, 13, pal_[kit(field.kits[1].c1, 1)], false);
+    fill(from + all / 2, 551, 2, 3, GOLD), fill(from + all / 2, 567, 2, 3, GOLD);
     for (int i = 0; i < MIDDLES; i++)
         push(I_SHOW, i, 4 + i * 54, 286, 53, 17, vn[i], see.view == i ? LIT : PLAIN);
     fade(557, 574, 1, 30, 0x5c6880, 0x5c6880);
@@ -2301,6 +2341,53 @@ static void draw_new(void)
     great_shirt(438, 72, kit_of(see.begin_club), 0);
 }
 
+/* ---- today: all of it at a glance, in eight panes ---- */
+static void draw_today(void)
+{
+    static const uint8_t go[8] = { S_NEWS, S_TEAM, S_SQUAD, S_TABLES, S_MARKET, S_MONEY, S_BOSS, S_OFFICE };
+    static const char *const big[8] = { "The papers", "The eleven", "The squad", "The league", "Transfers", "The bank", "The board", "Your office" };
+    char a[90], b[90], h[90], long_[600];
+    int me = W.me, hurt = 0, ban = 0, sour = 0, w = (BW + 3) / 4;
+    draw_match(BY);
+    for (int i = 0; me != FREE && i < f_nsquad[me]; i++) {
+        const struct man *m = &W.man[f_squad[me][i]];
+        hurt += m->hurt != 0, ban += m->ban != 0, sour += (m->flags & T_UNHAPPY) != 0;
+    }
+    for (int i = 0; i < 8; i++) {
+        int p = go[i], x = BX + i % 4 * w, y = BY + 42 + i / 4 * 98, mid = x + w / 2 - 1, c1 = SKY, c2 = GREY4;
+        box(x, y, w - 3, 95, NAVY), line_box(2 * x, 2 * y, 2 * (w - 3), 190, 0x2c4cc4), line_box(2 * x - 1, 2 * y - 1, 2 * (w - 3) + 2, 192, 0x05070c);
+        glyphs(2 * mid + 2 - broad(big[i], 1) / 2, 2 * y + 42, big[i], 0x05070c, 1, 0), glyphs(2 * mid - broad(big[i], 1) / 2, 2 * y + 40, big[i], 0xffffff, 1, 0), button_at(I_NAV, p, x, y, w - 3, 95);
+        page_info(p, a, sizeof a), b[0] = 0;
+        if (p == S_NEWS) {
+            if (unread())
+                c1 = GOLD;
+            if (f_news_at(0))
+                f_news(f_news_at(0), h, sizeof h, long_, sizeof long_), wrapped_mid(mid, y + 52, w - 14, h, GREY4);
+        } else if (p == S_TEAM && me != FREE) {
+            c1 = f_trouble() ? RED : SKY;
+            ksnprintf(b, sizeof b, "Training: %s", f_training[W.training % TRAININGS]);
+        } else if (p == S_SQUAD && me != FREE) {
+            c2 = hurt + ban ? RED : GREEN;
+            hurt + ban + sour ? ksnprintf(b, sizeof b, "%d hurt, %d banned, %d unhappy", hurt, ban, sour) : ksnprintf(b, sizeof b, "All fit and happy");
+        } else if (p == S_TABLES && me != FREE) {
+            form_(mid - 27, y + 54, W.club[me].form);
+            ksnprintf(h, sizeof h, "%s", f_div[W.club[me].div % DIVS]), centre(mid, y + 72, h, GREY4);
+        } else if (p == S_MARKET) {
+            ksnprintf(b, sizeof b, f_window() ? "Buying and selling go on until March" : "No more signings this season");
+        } else if (p == S_MONEY && me != FREE) {
+            c1 = W.club[me].money < 0 ? RED : GREEN, ksnprintf(b, sizeof b, "Wages are %s a week", cash(f_wage_bill(me)));
+        } else if (p == S_BOSS && me != FREE) {
+            meter(x + 12, y + 56, w - 27, W.board, 100, W.board > 50 ? GREEN : W.board > 25 ? GOLD : RED);
+            centre(mid, y + 72, W.club[me].mood > 60 ? "The crowd sing your name" : W.club[me].mood > 35 ? "The crowd will wait" : "The crowd are restless", GREY4);
+        } else if (p == S_OFFICE) {
+            ksnprintf(b, sizeof b, "What your assistant thinks");
+        }
+        centre(mid, y + 36, a[0] ? a : "-", c1);
+        if (b[0])
+            wrapped_mid(mid, y + 52, w - 14, b, c2);
+    }
+}
+
 /* ---- all of it ---- */
 static void draw_all(void)
 {
@@ -2317,7 +2404,7 @@ static void draw_all(void)
     default: break;
     }
     frame_all();
-    static void (*const page[])(void) = { draw_news, draw_team, draw_squad, draw_train, draw_games, draw_tables, draw_cups, draw_stats, draw_market, draw_staff, draw_money, draw_ground, draw_club, draw_boss, draw_office, draw_man };
+    static void (*const page[])(void) = { draw_news, draw_team, draw_squad, draw_train, draw_games, draw_tables, draw_cups, draw_stats, draw_market, draw_staff, draw_money, draw_ground, draw_club, draw_boss, draw_office, draw_today, draw_man };
     page[see.screen]();
     if (see.hint_for) {
         int w = (broad(see.hint, 3) + 1) / 2 + 20, x = SW_ / 2 - w / 2;
@@ -2331,7 +2418,7 @@ static void draw_all(void)
 static void settle(void)                /* another game is in W */
 {
     memset(see.back, 0, sizeof see.back), see.nback = 0;
-    see.screen = S_NEWS, see.top = see.tab = see.story = 0, see.deal = DEAL_NONE, see.spot = -1, see.going = true, playing = false;
+    see.screen = S_TODAY, see.top = see.tab = see.story = 0, see.deal = DEAL_NONE, see.spot = -1, see.going = true, playing = false;
     see.club = W.me != FREE ? W.me : 0, see.div = W.club[see.club].div, see.comp = f_scot(see.div) ? C_SC : C_FA, see.round = 0, see.day = W.slot, see.job = J_COACH;
     if (W.find_most < 10000)
         W.find_most = 100000;
@@ -2382,6 +2469,8 @@ static void go_on(void)
         }
     if (W.nnews != before)
         v_sound(V_PAPER);
+    else
+        see.screen = S_TODAY;
 }
 static void act(int id, int arg)        /* a click on something */
 {
@@ -2580,7 +2669,7 @@ static void act(int id, int arg)        /* a click on something */
         if (arg || !see.going)
             see.screen = S_TITLE;
         else
-            see.screen = S_NEWS;
+            see.screen = S_TODAY;
         break;
     default: break;
     }

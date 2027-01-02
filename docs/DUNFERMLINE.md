@@ -1,4 +1,4 @@
-# Dunfermline Manager (version 4)
+# Dunfermline Manager (version 5)
 
 **Dunfermline Manager** (`apps/dunfermline`, creator `NfDf`) is a football
 manager's game set in the season of 1996-97, drawn as the last games for DOS
@@ -13,12 +13,14 @@ with any club, league, player or other game.
 
 **New game** asks your name and which of 154 clubs you will run; Dunfermline
 is chosen already. **Continue** (or Return) goes on to the next day on which
-something happens. What you do in between is on the pages at the left:
+something happens. What you do in between is on the pages, in four lots along the foot
+(**You**, **The team**, **The season**, **The club**), each with its own row at the top:
 
 | Page | What it is for |
 |---|---|
-| News | the next match, the papers, and offers that want an answer |
-| Team | who plays where: click one, then another, and they change places. Shape, style, captain, who takes what |
+| Today | all of it at a glance: the next match, and eight panes to go anywhere from |
+| News | the papers, and offers that want an answer |
+| Team | who plays where: click one, then another, and they change places. Orders for one man. Shape, style, captain, who takes what |
 | Squad, Training | everybody's form; what the week is spent on, and extra work for one |
 | Games, Tables, Cups, Statistics | every division and cup, not only yours |
 | Market, Staff | find and buy players, send the scout, hire coaches |
@@ -45,6 +47,33 @@ Players grow, tire, sulk, get hurt and booked, retire; boys come through; other
 clubs buy, sell and change their managers. A board that loses patience will
 dismiss you, and another club may ask for you. The records keep the last 40 seasons.
 
+## New in version 5
+
+- **Every page is drawn again**, after the management games of the late 1990s:
+  a name right across the top in the club's own colours, grey buttons that say
+  what is behind them, numbers in blue boxes, and a darkened picture behind it
+  all. The six pictures (a tunnel, a net, boots on a bench, a trophy, wet
+  terraces, a desk at night) are our own, made by `art/football/scenes.py`.
+- **Today**, a front page with everything on it.
+- **24 abilities** for each player, out of 20: on the ball, winning it back,
+  body and mind; a goalkeeper has his own. They are worked out from the eight
+  ratings, his build and his character, so they are **estimates** too, and a
+  few of them count in the match: nerve at a penalty, a captain's leadership.
+- **Season by season**: what each player did, for whom, for six years back,
+  from the day your game begins.
+- **What the coaches see**: his best, his worst, and what he would be good for.
+- **Orders** for one man: keep his place, get forward, stay back or roam. They
+  are shown as broken arrows on the pitch, and they tire him differently.
+- **Compare** any player with one of yours, ability by ability.
+- **The best eleven** of each division, in Statistics.
+- **On top**: a bar under the match shows who has had the better of it lately.
+- **Tables** have broken lines where going up, Europe and going down begin.
+- Fixed: the ball no longer flies to the touchline when the player who has it
+  is taken off.
+
+Games saved with versions 2 to 4 open. Older versions cannot open those of
+version 5.
+
 ## New in version 4
 
 The same look, drawn much better:
@@ -64,7 +93,7 @@ The same look, drawn much better:
 - **Lists** have coloured tags for positions, tiles for skills, and a little shirt
   for each club. The pictures behind the pages no longer fight with the words.
 
-`style.h` has the icons, shirts, tiles, ground and newspaper.
+`style.h` has the shirts, tiles, tags, ground and newspaper.
 
 ## New in version 3
 
@@ -141,6 +170,8 @@ is played to its end first.
 - `paint.h`, `scene.h`, `pitch.h`, `view.h`: the 952 x 616 picture and what
   its buttons do. The match engine decides what happened; `pitch.h` then makes
   up a move that ends that way.
+- `deep.h`: the 24 abilities, the years gone by and the orders; the third part of
+  a saved game.
 - `dunfermline.c`: the window, keys, menus and files.
 - `data.py` and `art.py` pack the text files and the letters.
 - `tests/host/test_dunfermline.c` plays whole seasons doing everything at

@@ -124,7 +124,7 @@ int main(int argc, char **argv)
             }
             act(I_KICK, 0);
         } else if (!strncmp(argv[i], "weeks", 5)) {
-            for (int k = 0; k < atoi(argv[i] + 5) || see.screen != S_NEWS; k++) {
+            for (int k = 0; k < atoi(argv[i] + 5) || (see.screen != S_NEWS && see.screen != S_TODAY); k++) {
                 act(I_GO, 0);
                 if (see.screen == S_LIVE)
                     live_skip();

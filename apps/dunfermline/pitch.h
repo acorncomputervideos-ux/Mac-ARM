@@ -14,9 +14,12 @@ static uint32_t v_seed = 12345;
 static int vr(int n) { v_seed = v_seed * 1664525u + 1013904223u; return n > 0 ? (int)((v_seed >> 10) % (unsigned)n) : 0; }
 
 enum { U = 64, REFS = 3, STILLS = 200 };  /* U: a man's place is in 64ths; STILLS: so many are kept */
-enum { P_RUN, P_KICK, P_HEAD, P_SLIDE, P_DOWN, P_DIVE, P_UP, P_CARD, P_FLAG, P_HOLD, P_ALAS };
-enum { D_RIGHT, D_LEFT, D_AWAY, D_NEAR };
-struct sprite { int x, y, vx, vy, tx, ty; uint8_t pose, left, step, dir, placed, slow; };  /* left: how long the pose lasts; placed: he goes to tx, ty and waits */
+enum { P_RUN, P_KICK, P_HEAD, P_SLIDE, P_DOWN, P_DIVE, P_UP, P_CARD, P_FLAG, P_HOLD, P_ALAS, P_KNEES };
+enum { D_RIGHT = 0, D_NEAR = 2, D_LEFT = 4, D_AWAY = 6 };      /* eighths of a turn; the odd ones are between */
+/* the pictures of them, in men.py's order; what is seen of a man is one of these, and how far through it he is */
+enum { M_STAND, M_WALK, M_JOG, M_RUN, M_KICK, M_HEAD, M_SLIDE, M_DOWN, M_DIVE, M_READY, M_CARRY, M_UP, M_GLAD, M_WINGS, M_KNEES, M_ALAS, M_CARD, M_FLAG, M_SETS };
+#define CYCLE(m) (((m) >= M_WALK && (m) <= M_RUN) || (m) == M_UP || (m) == M_WINGS)
+struct sprite { int x, y, vx, vy, tx, ty; uint8_t pose, left, step, dir, placed, slow, all, gait, right; };      /* left: how long the pose lasts, of all; placed: he goes to tx, ty and waits; right: a keeper's dive is to that hand */
 struct spot { int16_t x, y; uint8_t pose, step, dir, on; };    /* x, y in 16ths */
 struct still_ { struct spot man[2][16], ref[REFS]; int16_t bx, by, bz; int8_t side, who; };
 enum { A_PASS, A_RUN, A_SHOT, A_WAIT, A_SHOW, A_SET, A_FOUL, A_CARD };
@@ -25,7 +28,7 @@ struct act { uint8_t kind, side, set, arc; int8_t who; int16_t x, y, z, frames; 
 static struct {
     struct sprite man[2][16], ref[REFS];
     int bx, by, bz, fx, fy, fz;         /* the ball, and whence it was kicked */
-    int lx, ly, tide;                   /* where play has been of late; tide: -64 to 64, who has had it */
+    int lx, ly, tide, fall;              /* where play has been of late; tide: -64 to 64, who has had it; fall: how long the ball has been falling */
     int side, who;                      /* whose it is; who: -1 on its way */
     struct act act[16]; int nact, at, t, tell;          /* tell: what happened may be said once this act begins */
     bool ends, party, dead, hold, hands;        /* ends: they have changed over; dead: the ball waits for a kick; hold: no new pass is begun; hands: a keeper has it; one_way: a shoot-out, all at the same goal */
@@ -69,7 +72,33 @@ static void home_of(const struct play *g, int k, int i, int *x, int *y) /* where
 }
 static void stand(struct sprite *s, int x, int y) { s->x = s->tx = x * U, s->y = s->ty = y * U, s->vx = s->vy = 0, s->pose = P_RUN, s->left = 0; }
 static void place(struct sprite *s, int x, int y) { s->tx = x * U, s->ty = y * U, s->placed = 1; }
-static void strike(struct sprite *s, int pose, int frames) { s->pose = (uint8_t)pose, s->left = (uint8_t)frames; }
+static void strike(struct sprite *s, int pose, int frames) { s->pose = (uint8_t)pose, s->left = s->all = (uint8_t)frames; }
+static const int16_t dir_x[8] = { 256, 181, 0, -181, -256, -181, 0, 181 }, dir_y[8] = { 0, 181, 256, 181, 0, -181, -256, -181 };
+static int dir_of(int dx, int dy, int now)      /* which eighth that is, in yards and not in parts of the pitch; he stays at now if there is not much in it */
+{
+    int best = now, much = INT32_MIN;
+    dx = dx / 4 * 105, dy = dy / 4 * 68;
+    for (int k = 0; k < 8; k++) {
+        int v = dx / 256 * dir_x[k] + dy / 256 * dir_y[k];
+        v += k == now ? ABS(v) / 14 : 0;
+        if (v > much)
+            much = v, best = k;
+    }
+    return best;
+}
+static void turn(struct sprite *s, int to)      /* an eighth at a time */
+{
+    int d = (to - s->dir) & 7;
+    if (d)
+        s->dir = (uint8_t)((s->dir + (d <= 4 ? 1 : 7)) & 7);
+}
+static void face(struct sprite *s, int x, int y) { s->dir = (uint8_t)dir_of(x - s->x, y - s->y, s->dir); }
+static void boot(struct sprite *s, bool head)   /* he is at it already, or starts where foot and ball meet */
+{
+    int pose = head ? P_HEAD : P_KICK;
+    if (s->pose != pose)
+        strike(s, pose, 10), s->left = 7;
+}
 static void keep_still(const struct play *g);
 static void line_up(const struct play *g, int first)    /* for the kick-off, which is side first's */
 {
@@ -477,17 +506,43 @@ static void moved(struct sprite *s)
     if (s->pose == P_DOWN || s->pose == P_SLIDE)
         s->vx = s->vx * 13 / 16, s->vy = s->vy * 13 / 16;
     s->x += s->vx, s->y += s->vy;
-    int v = far_(s->vx, s->vy);
-    s->step = v < 12 ? 0 : (uint8_t)(s->step + v * 256 / (30 * U));
-    if (v > 50 && s->pose != P_DOWN) {
-        int ax = ABS(s->vx), ay = ABS(s->vy) / 3;
-        if (ax * 4 > ay * 5)
-            s->dir = s->vx > 0 ? D_RIGHT : D_LEFT;
-        else if (ay * 4 > ax * 5)
-            s->dir = s->vy > 0 ? D_NEAR : D_AWAY;
-    } else if (v < 12 && s->pose == P_RUN && field.frame % 9 == 0 && ABS(field.bx - s->x) > 20 * U) {
-        s->dir = field.bx > s->x ? D_RIGHT : D_LEFT;    /* he watches the ball */
+    static const uint8_t pace[4] = { 20, 20, 27, 36 };  /* how far two steps take him */
+    int v = far_(s->vx, s->vy), g = s->gait;
+    s->gait = (uint8_t)(v < 12 ? 0 : v < (g > 1 ? 88 : 104) ? 1 : v < (g > 2 ? 230 : 262) ? 2 : 3);
+    s->step = v < 12 ? 0 : (uint8_t)(s->step + v * 256 / (pace[s->gait] * U));
+    if (s->pose != P_RUN && s->pose != P_UP)
+        return;
+    if (v > 40)
+        turn(s, dir_of(s->vx * 16, s->vy * 16, s->dir));
+    else if (v < 12 && field.frame % 3 == 0 && far_(field.bx - s->x, field.by - s->y) > 20 * U)
+        turn(s, dir_of(field.bx - s->x, field.by - s->y, s->dir));      /* he watches the ball */
+}
+/* what is to be seen of him */
+static struct spot pictured(const struct sprite *s, int i, bool keeper, bool has)
+{
+    struct spot q = { (int16_t)(s->x / 4), (int16_t)(s->y / 4), M_STAND, 0, s->dir, 1 };
+    int part = s->all ? 255 - s->left * 255 / s->all : 255;
+    switch (s->pose) {
+    case P_KICK: q.pose = M_KICK; break;
+    case P_HEAD: q.pose = M_HEAD; break;
+    case P_SLIDE: q.pose = M_SLIDE; break;
+    case P_DOWN: q.pose = M_DOWN; break;
+    case P_DIVE: q.pose = s->left > 4 ? M_DIVE : M_DOWN, part = MIN(part * 2, 255); break;        /* and up again */
+    case P_KNEES: q.pose = M_KNEES, part = MIN(part * 4, 255); break;
+    case P_ALAS: q.pose = M_ALAS, part = MIN(part * 4, 255); break;
+    case P_CARD: q.pose = M_CARD; break;
+    case P_FLAG: q.pose = M_FLAG, part = MIN(part * 4, 255); break;
+    case P_HOLD: q.pose = part < 150 ? M_READY : M_CARRY; break;
+    case P_UP:
+        q.pose = s->gait ? has ? M_WINGS : M_UP : M_GLAD, part = s->gait ? s->step : (field.frame * 20 + i * 50) & 255;
+        break;
+    default:
+        q.pose = s->gait ? M_STAND + s->gait : M_STAND, part = s->gait ? s->step : (field.frame * 5 + i * 37) & 255;
+        if (keeper && !s->gait)
+            q.pose = has && field.hands ? M_CARRY : M_READY;
     }
+    q.step = (uint8_t)part;
+    return q;
 }
 static void keep_still(const struct play *g)
 {
@@ -497,10 +552,11 @@ static void keep_still(const struct play *g)
     for (int k = 0; k < 2; k++)
         for (int i = 0; i < 16; i++) {
             const struct sprite *s = &field.man[k][i];
-            q->man[k][i] = (struct spot){ (int16_t)(s->x / 4), (int16_t)(s->y / 4), s->pose, s->step, s->dir, is_on(g, k, i) };
+            q->man[k][i] = pictured(s, i, is_keeper(g, k, i), field.party ? field.nact && field.act[field.nact - 1].who == i : field.who == i && field.side == k);
+            q->man[k][i].on = is_on(g, k, i) ? 1 | s->right << 1 : 0;
         }
     for (int i = 0; i < REFS; i++)
-        q->ref[i] = (struct spot){ (int16_t)(field.ref[i].x / 4), (int16_t)(field.ref[i].y / 4), field.ref[i].pose, field.ref[i].step, field.ref[i].dir, 1 };
+        q->ref[i] = pictured(&field.ref[i], i, false, false);
     q->bx = (int16_t)(field.bx / 4), q->by = (int16_t)(field.by / 4), q->bz = (int16_t)(field.bz / 4), q->side = (int8_t)field.side, q->who = (int8_t)(field.party ? -1 : field.who);
 }
 static void begin(const struct play *g, struct act *a)
@@ -511,9 +567,9 @@ static void begin(const struct play *g, struct act *a)
         if (had >= 0 && !(had == a->who && had_side == a->side)) {
             struct sprite *s = &field.man[had_side][had];
             if (a->set == 1 && a->who >= 0)     /* it is taken off him */
-                strike(&field.man[a->side][a->who], P_SLIDE, 11);
+                strike(&field.man[a->side][a->who], P_SLIDE, 11), face(&field.man[a->side][a->who], s->x, s->y);
             else
-                strike(s, P_KICK, 6), s->dir = a->x * U > s->x ? D_RIGHT : D_LEFT;
+                boot(s, field.bz > 12 * U), face(s, a->x * U, a->y * U);
             if (a->arc > 60)
                 v_sound(V_KICK);
         }
@@ -525,21 +581,22 @@ static void begin(const struct play *g, struct act *a)
         v_sound(V_KICK);
         if (a->who >= 0) {
             struct sprite *s = &field.man[a->side][a->who];
-            strike(s, field.bz > 12 * U ? P_HEAD : P_KICK, 8), s->dir = a->x * U > s->x ? D_RIGHT : D_LEFT;
+            boot(s, field.bz > 12 * U), face(s, a->x * U, a->y * U);
             int kp = f_keeper(&g->s[!a->side]);
             if (kp >= 0 && is_on(g, !a->side, kp)) {
                 bool in = field.at + 1 < field.nact && field.act[field.at + 1].kind == A_SHOW;
-                int y = in ? vr(3) ? 500 + (a->y - 500) * 45 / 100 : 1000 - a->y : field.saved ? a->y : lim(a->y, 455, 545);
+                int y = in ? vr(3) ? 500 + (a->y - 500) * 72 / 100 : 1000 - a->y : field.saved ? a->y : lim(a->y, 455, 545);
                 struct sprite *q = &field.man[!a->side][kp];
                 place(q, a->x > 500 ? 988 : 12, y);
-                if (ABS(q->y - y * U) > 20 * U)
-                    strike(q, P_DIVE, a->frames + (field.saved ? 6 : 14));
+                q->dir = a->x > 500 ? D_LEFT : D_RIGHT, q->right = (y * U > q->y) == (a->x <= 500);
+                if (ABS(q->y - y * U) > 9 * U)
+                    strike(q, P_DIVE, a->frames + (field.saved ? 10 : 18));
                 else
                     strike(q, P_HOLD, a->frames + 6);
             }
         }
         if (a->set)                     /* somebody throws himself at it */
-            strike(&field.man[!a->side][a->set - 1], P_SLIDE, 14);
+            strike(&field.man[!a->side][a->set - 1], P_SLIDE, 14), face(&field.man[!a->side][a->set - 1], field.bx, field.by);
     } else if (a->kind == A_SHOW) {
         field.party = true, field.party_side = a->side, field.goal_at = field.npast;
     } else if (a->kind == A_SET) {
@@ -552,7 +609,7 @@ static void begin(const struct play *g, struct act *a)
         v_sound(V_WHISTLE);
         if (i >= 0) {
             struct sprite *q = &field.man[!a->side][i];
-            strike(q, P_SLIDE, 14), q->dir = v->x > q->x ? D_RIGHT : D_LEFT;
+            strike(q, P_SLIDE, 14), face(q, v->x, v->y);
         }
         place(&field.ref[0], a->x - 40, lim(a->y + 60, 40, 960));
     } else if (a->kind == A_CARD) {
@@ -583,6 +640,12 @@ static void field_step(const struct play *g)
     if (a && field.t == 0)
         begin(g, a);
     int shown = a ? a->kind : -1;
+    if (a && field.who >= 0 && field.at + 1 < field.nact && (a->kind == A_RUN || a->kind == A_WAIT || a->kind == A_SET || a->kind == A_PASS) && a->frames - field.t == 3) {  /* he draws his foot back */
+        const struct act *n = &field.act[field.at + 1];
+        struct sprite *s = &field.man[field.side][field.who];
+        if ((n->kind == A_SHOT || n->kind == A_PASS) && a->kind != A_PASS && n->set != 1 && s->pose == P_RUN && !field.hands)
+            strike(s, P_KICK, 10), face(s, n->x * U, n->y * U);
+    }
     if (a) {
         field.t++;
         int t = field.t, n = a->frames;
@@ -608,12 +671,14 @@ static void field_step(const struct play *g)
             field.t = 0, field.at++;
         }
     }
-    if (field.party && field.bz > 0)    /* it drops in the net */
-        field.bz = MAX(field.bz - 3 * U, 0);
+    if ((field.party || field.who < 0) && shown != A_PASS && shown != A_SHOT && field.bz > 0)   /* nobody has it: it drops, in the net or behind it */
+        field.fall = MIN(field.fall + 2, 9), field.bz = MAX(field.bz - field.fall * U, 0);
+    else
+        field.fall = 0;
     if (field.who >= 0 && !field.dead && !(shown == A_PASS || shown == A_SHOT || shown == A_SHOW)) {   /* at his feet, or in his hands */
         const struct sprite *s = &field.man[field.side][field.who];
-        int d = field.hands ? 5 : 10, x = s->x + (s->dir == D_RIGHT ? d : s->dir == D_LEFT ? -d : 0) * U + s->vx, y = s->y + (s->dir == D_NEAR ? 14 : s->dir == D_AWAY ? -14 : 5) * U + s->vy;
-        field.bx += (x - field.bx) / 2, field.by += (y - field.by) / 2, field.bz += ((field.hands ? 9 * U : 0) - field.bz) / 2;
+        int d = field.hands ? 3 : s->gait && (s->step & 127) < 50 ? 10 : 6, x = s->x + dir_x[s->dir] * d * U / 256 + s->vx, y = s->y + (dir_y[s->dir] * d * 3 / 2 / 256 + 2) * U + s->vy;     /* a touch at every other step */
+        field.bx += (x - field.bx) / 2, field.by += (y - field.by) / 2, field.bz += ((field.hands ? 13 * U : 0) - field.bz) / 2;
     }
     field.lx += (field.bx - field.lx) / 14, field.ly += (field.by - field.ly) / 14;
     field.tide = lim(field.tide + (field.side ? -2 : 2), -64, 64);
@@ -644,8 +709,13 @@ static void field_step(const struct play *g)
                         towards(s, cx * U, cy * U, 7 * U / 2 + 60);
                     else
                         towards(s, h->x + ((i * 37) % 9 - 4) * 13 * U, h->y + ((i * 53) % 9 - 4) * 16 * U, 5 * U);
-                    if (scorer || far_(s->x - h->x, s->y - h->y) < 90 * U)
+                    if (scorer && (s->pose == P_KNEES || far_(s->x - cx * U, s->y - cy * U) < 60 * U)) {        /* the last of it on his knees */
+                        if (s->pose != P_KNEES)
+                            strike(s, P_KNEES, 90);
+                        s->vx = s->vx * 15 / 16, s->vy = s->vy * 15 / 16;
+                    } else if (scorer || far_(s->x - h->x, s->y - h->y) < 90 * U) {
                         s->pose = P_UP, s->left = 3;
+                    }
                 } else {
                     towards(s, s->x + way(k) * -U, s->y, 0);
                     if (is_keeper(g, k, i) && k != field.party_side && s->pose == P_RUN)
@@ -841,7 +911,7 @@ static void paint_ground(int ox, int oy, int u)         /* so that its corner is
         chalk(E_(0), 205, E_(157), 205), chalk(E_(0), 795, E_(157), 795), chalk(E_(157), 205, E_(157), 795);
         chalk(E_(0), 365, E_(52), 365), chalk(E_(0), 635, E_(52), 635), chalk(E_(52), 365, E_(52), 635);
         seen(E_(110) * 16, 8000, u, &sx, &sy), fill(ox + sx / 16 - 1, oy + sy / 16 - 1, 3, 3, GREY4);
-        int ax, ay, bx, by, out = e ? 1 : -1, H = 20 * u;       /* the goal: net, posts and bar */
+        int ax, ay, bx, by, out = e ? 1 : -1, H = 15 * u;       /* the goal: net, posts and bar */
         seen(E_(0) * 16, 446 * 16, u, &ax, &ay), seen(E_(0) * 16, 554 * 16, u, &bx, &by);
         ax = ox + ax / 16, ay = oy + ay / 16, bx = ox + bx / 16, by = oy + by / 16;
         for (int i = 0; i <= 6; i++) {
@@ -903,11 +973,11 @@ static const char l_stand[7] ROW13 = { "....bbbbb....", "....bb.bb....", "....ss
                   l_jump[7] ROW13 = { "....bbbb.....", "....bbbb.....", "...sssss.....", "..ss..ss.....", "..kk..kk.....", "..oo..kk.....", "......oo....." };
 static const char flat_slide[7][19] = { "...hh.............", "..hhss............", "...ssllc..........", "..s.cccccbb.......", ".s...ccccbbbsskk..", "........bbbssskkoo", ".........sskko...." },
                   flat_down[4][19] = { ".....s....s.......", "hhs.lcccbb.sskk...", "hsslccccbbbsskkoo.", ".s..lcccbb.sskkoo." }, flat_dive[5][19] = { "............hhh...", "kk....bbccccchhs.s", "okksssbbccccclssss", "o..ss.bbcccccll...", "..kko............." };
-static void man_at(int x, int y, int u, const struct spot *p, struct kit k, int skin, int hair, int extra)     /* x, y: his feet, in 16ths of a dot; extra: a card's or a flag's colour */
+static void man_at(int x, int y, int u, const struct spot *p, struct kit k, int skin, int hair, int extra)     /* in the paper, in large dots; x, y: his feet, in 16ths of a dot; extra: a card's or a flag's colour */
 {
     static uint8_t d[18][22];
     memset(d, 0, sizeof d);
-    bool side = p->dir <= D_LEFT, flip = p->dir == D_LEFT;
+    bool side = !(p->dir & 2), flip = p->dir == D_LEFT;
     int w = 13, h = 16, lift = 0, run = p->step >> 6 & 3;
     if (p->pose == P_SLIDE || p->pose == P_DOWN || p->pose == P_DIVE) {
         w = 18, h = p->pose == P_SLIDE ? 7 : p->pose == P_DOWN ? 4 : 5;
@@ -998,16 +1068,118 @@ static void man_at(int x, int y, int u, const struct spot *p, struct kit k, int 
     if (extra)
         fill(left + (flip ? 1 : 10) * u, top - 4 * u, (p->pose == P_FLAG ? 5 : 3) * u, 4 * u, extra);
 }
+/* ---- the men on the pitch: art/football/men.py's pictures of them, which say of each dot what it is and how well lit ---- */
+enum { Z_OUT = 1, Z_HAIR, Z_SKIN, Z_BOOT, Z_SHORTS, Z_SOCK, Z_TOP, Z_GLOVE, Z_SLEEVE, Z_SHIRT, Z_ALL = Z_SHIRT + 16 };
+static uint8_t men_raw[700000];
+static bool men_there(void)
+{
+    static int8_t is;
+    if (!is) {
+        int at = le32(letters + 44), end = le32(letters);
+        is = unpack(letters + at, end - at, men_raw, (int)sizeof men_raw) ? 1 : -1;
+    }
+    return is > 0;
+}
+static const uint8_t *man_pic(int set, int part, int dir, int far_one)  /* x, y, wide, high, and where its dots are */
+{
+    int sets = men_raw[0], all = 0, first = 0, n = men_raw[2 + set];
+    for (int i = 0; i < sets; i++) {
+        if (i == set)
+            first = all;
+        all += men_raw[2 + i];
+    }
+    static const uint8_t fall[16] = { 0, 0, 1, 2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 5, 5 };
+    int i = set == M_DOWN ? fall[part >> 4] : CYCLE(set) ? part * n >> 8 : MIN(part * n / 255, n - 1);
+    return men_raw + 2 + sets + 8 * ((far_one ? all * 8 : 0) + (first + i) * 8 + dir);
+}
+static int bright(uint32_t c) { return (int)((c >> 16 & 255) + (c >> 8 & 255) + (c & 255)); }
+static void figure(int x, int y, int u, const struct spot *p, struct kit k, int skin, int hair, int extra, bool keeper)      /* x, y: his feet, in 16ths of a dot */
+{
+    if (!men_there())
+        return;
+    bool flip = false;
+    int dir = p->dir & 7;
+    if (p->pose == M_DIVE && (p->on & 2))       /* the other way: the same in a mirror */
+        flip = true, dir = (4 - dir) & 7;
+    const uint8_t *h = man_pic(p->pose, p->step, dir, u == 2);
+    int all = 0;
+    for (int i = 0; i < men_raw[0]; i++)
+        all += men_raw[2 + i];
+    const uint8_t *px = men_raw + 2 + men_raw[0] + 8 * 8 * all * men_raw[1] + le32(h);
+    int w = h[6], hh = h[7], left = (int8_t)h[4], top = (int8_t)h[5];
+    x = (x + 8) >> 4, y = (y + 8) >> 4;
+    if (flip)
+        left = -left - w + 1;
+    int lo = x + left, hi = lo + w, low = top + hh > 0 && w > hh ? 1 : 0;
+    int wide = low ? w / 2 : u * 5 / 2 + 1, mid = low ? (lo + hi) / 2 : x, deep = u + (u > 2);
+    for (int j = -deep; j <= deep; j++) {       /* his shadow */
+        int half = wide * root((deep * deep + 1 - j * j) * 64) / (8 * deep);
+        for (int i = mid - half; i < mid + half; i++)
+            if (i >= cx0 && i < cx1 && y + j >= cy0 && y + j < cy1)
+                scr[y + j][i] = mix(scr[y + j][i], 0x04140a, 100);
+    }
+    if (field.sky == SKY_NIGHT || field.sky == SKY_DAY)         /* by lamplight two more, and by day a long one: himself, laid along the grass */
+        for (int s = field.sky == SKY_DAY; s < 2; s++)
+            for (int j = 0; j < hh; j++) {
+                int up = -(top + j), yy = y - up / 4;
+                if (up < 0 || yy < cy0 || yy >= cy1 || (up & 3))
+                    continue;
+                for (int i = 0; i < w; i++) {
+                    int a = x + (left + (flip ? w - 1 - i : i)) + (s ? 1 : -1) * up * 3 / 4;
+                    if (px[j * w + i] >> 2 > Z_OUT && a >= cx0 && a < cx1)
+                        scr[yy][a] = mix(scr[yy][a], 0x04140a, field.sky == SKY_DAY ? 56 : 34);
+                }
+            }
+    uint32_t col[Z_ALL][4];
+    for (int c = Z_HAIR; c < Z_ALL; c++) {
+        int v = hair, q = c - Z_SHIRT;
+        switch (c) {
+        case Z_HAIR: break;
+        case Z_SKIN: v = skin; break;
+        case Z_BOOT: v = INK; break;
+        case Z_SHORTS: v = kit(k.shorts, 1); break;
+        case Z_SOCK: v = kit(k.socks ? k.socks - 1 : k.c1, 1); break;
+        case Z_TOP: v = kit(k.c2, 1); break;
+        case Z_GLOVE: v = keeper ? WHITE : skin; break;
+        case Z_SLEEVE: v = k.pattern == 3 || (k.pattern == 1 && bright(pal_[kit(k.c2, 1)]) > bright(pal_[kit(k.c1, 1)])) ? kit(k.c2, 1) : kit(k.c1, 1); break;  /* stripes: the lighter, or from the side he is all one colour */
+        default: v = kit((k.pattern == 1 ? q & 1 : k.pattern == 2 ? q >> 1 & 1 : k.pattern == 4 ? q >> 2 & 1 : k.pattern == 5 ? q >> 3 & 1 : 0) ? k.c2 : k.c1, 1);
+        }
+        uint32_t rgb = pal_[v];
+        bool dark = bright(rgb) < 130;
+        col[c][0] = mix(rgb, 0x0a1024, 104), col[c][1] = mix(rgb, 0x0a1024, 52), col[c][2] = dark ? mix(rgb, 0x8090b0, 22) : rgb, col[c][3] = mix(rgb, 0xffffff, dark ? 44 : 40);
+    }
+    for (int j = MAX(0, cy0 - y - top); j < hh && y + top + j < cy1; j++) {
+        uint32_t *row = scr[y + top + j];
+        const uint8_t *q = px + j * w;
+        for (int i = 0; i < w; i++) {
+            int c = q[flip ? w - 1 - i : i], a = lo + i;
+            if (!c || a < cx0 || a >= cx1)
+                continue;
+            row[a] = c >> 2 == Z_OUT ? mix(row[a], 0x06120c, 165) : col[MIN(c >> 2, Z_ALL - 1)][c & 3];
+        }
+    }
+    if (extra) {                        /* in the hand that is up */
+        int hx = lo + w / 2, hy = y + top;
+        for (int i = 0; i < w; i++)
+            if (px[(flip ? w - 1 - i : i)] >> 2 == Z_OUT) {
+                hx = lo + i;
+                break;
+            }
+        fill(hx, hy - (u > 2 ? 4 : 3), p->pose == M_FLAG ? 2 * u : u + 1, u + 2, extra);
+    }
+}
 static int between(int a, int b, int f) { return a + (b - a) * f / 256; }
 static struct spot halfway(const struct spot *a, const struct spot *b, int f)
 {
     struct spot s = *b;
     if (ABS(a->x - b->x) < 800 && ABS(a->y - b->y) < 1200)      /* not if he was put somewhere else */
         s.x = (int16_t)between(a->x, b->x, f), s.y = (int16_t)between(a->y, b->y, f);
-    if (a->step && b->step)
+    if (CYCLE(a->pose) && CYCLE(b->pose))
         s.step = (uint8_t)(a->step + (uint8_t)(b->step - a->step) * f / 256);
-    if (b->step && !s.step)
-        s.step = 1;
+    else if (a->pose == b->pose && b->step > a->step)
+        s.step = (uint8_t)(a->step + (b->step - a->step) * f / 256);
+    if (f < 128)
+        s.dir = a->dir;
     return s;
 }
 static void draw_field(const struct play *g, int f, int u)      /* f of 256 of the way from the last still but one to the last; u: 2 the whole pitch, 3 nearer */
@@ -1059,7 +1231,7 @@ static void draw_field(const struct play *g, int f, int u)      /* f of 256 of t
         if (k == 3) {
             seen(bx, by, u, &x, &y);
             x = ox + ((x + 8) >> 4), y = oy + ((y + 8) >> 4);
-            int z = bz * u * 83 / 1600, r = (u == 2 ? 5 : 7) + (bz > 30 * 16);
+            int z = bz * u * 62 / 1600, r = (u == 2 ? 4 : 6) + (bz > 30 * 16);
             for (int j = 0; j < 3; j++)
                 for (int m = -r / 2 - (j == 1); m <= r / 2 + (j == 1); m++)
                     if (x + m >= cx0 && x + m < cx1 && y - 1 + j >= cy0 && y - 1 + j < cy1)
@@ -1074,15 +1246,15 @@ static void draw_field(const struct play *g, int f, int u)      /* f of 256 of t
         seen(s->x, s->y, u, &x, &y);
         x += ox * 16, y += oy * 16;
         if (k == 2) {
-            man_at(x, y, u, s, (struct kit){ 0, 5, 4, 5, 0 }, SKIN2, i ? BROWN2 : GREY2, s->pose == P_CARD ? (field.fouled == 2 ? RED : GOLD) : s->pose == P_FLAG ? RED : 0);
+            figure(x, y, u, s, (struct kit){ 0, 5, 4, 5, 0 }, SKIN2, i ? BROWN2 : GREY2, s->pose == M_CARD ? (field.fouled == 2 ? RED : GOLD) : s->pose == M_FLAG ? RED : 0, false);
             continue;
         }
         static const uint8_t hair[5] = { BROWN2, INK, BROWN, GOLD2, BROWN2 };
         const struct man *m = f_man(&g->s[k].p[i]);
-        man_at(x, y, u, s, is_keeper(g, k, i) ? field.keeper[k] : field.kits[k], SKIN1, hair[(m->first + i) % 5], 0);
+        figure(x, y, u, s, is_keeper(g, k, i) ? field.keeper[k] : field.kits[k], SKIN1, hair[(m->first + i) % 5], 0, is_keeper(g, k, i));
         if (b->who == i && b->side == k && !field.replay) {
             const char *nm = f_last(m);
-            int wide_ = broad(nm, 0), tx = lim((x >> 4) - wide_ / 2, 4, PW - wide_ - 4), ty = (y >> 4) - 19 * u - 4;
+            int wide_ = broad(nm, 0), tx = lim((x >> 4) - wide_ / 2, 4, PW - wide_ - 4), ty = (y >> 4) - 13 * u - 8;
             glyphs(tx + 1, ty + 1, nm, pal_[INK], 0, 0), glyphs(tx, ty, nm, pal_[WHITE], 0, 0);
         }
     }

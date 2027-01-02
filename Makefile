@@ -100,7 +100,7 @@ $(BUILD)/apps/Nimby.elf: apps/nimby/city.h apps/nimby/view.h
 $(BUILD)/apps/Nimby: apps/nimby/art.py $(wildcard art/towns/*.nim)
 $(eval $(call nf_app,Dunfermline,apps/dunfermline/dunfermline.c,apps/dunfermline/resources.py))
 $(BUILD)/apps/Dunfermline.elf: $(wildcard apps/dunfermline/*.h) src/media/inflate.c
-$(BUILD)/apps/Dunfermline: apps/dunfermline/art.py apps/dunfermline/data.py $(wildcard art/football/*.txt) $(wildcard art/football/scenes/*.png) $(wildcard third_party/fonts/ninefold-grotesque-*b.bdf)
+$(BUILD)/apps/Dunfermline: apps/dunfermline/art.py apps/dunfermline/data.py $(wildcard art/football/*.txt) $(wildcard art/football/scenes/*.png) art/football/men.bin $(wildcard third_party/fonts/ninefold-grotesque-*b.bdf)
 $(eval $(call nf_app,Tessel,apps/tessel/tessel.c,apps/tessel/resources.py))
 $(BUILD)/apps/Tessel.elf: apps/tessel/play.h apps/tessel/parlour.h apps/tessel/extras.h apps/tessel/people.h apps/tessel/voice.h apps/tessel/cat.h
 $(eval $(call nf_app,Sleeper,apps/sleeper/sleeper.c,apps/sleeper/resources.py))

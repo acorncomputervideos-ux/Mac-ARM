@@ -98,6 +98,7 @@ def letters():
             dots += b"".join(r[:(w + 1) // 2] for r in rows)
         sizes.append(bytes(head + dots))
     sizes += [scene(n) for n in SCENES]
+    sizes.append(open(os.path.join(HERE, "..", "..", "art", "football", "men.bin"), "rb").read())        # the men on the pitch: art/football/men.py
     out, at = b"", 4 + 4 * len(sizes)
     for s in sizes:
         out, at = out + at.to_bytes(4, "little"), at + len(s)

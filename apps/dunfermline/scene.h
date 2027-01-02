@@ -43,7 +43,7 @@ static void backdrop(int what)
     static int is = -1;
     static uint8_t raw[PH * (PW + 1)];
     if (what != is) {
-        int n = what == B_TITLE ? B_TUNNEL : what, at = le32(letters + 20 + 4 * n), end = n < B_DESK ? le32(letters + 24 + 4 * n) : le32(letters);
+        int n = what == B_TITLE ? B_TUNNEL : what, at = le32(letters + 20 + 4 * n), end = le32(letters + 24 + 4 * n);
         const uint8_t *c = letters + at;
         unsigned level = what == B_TITLE ? 256 : what == B_TUNNEL || what == B_DESK ? 190 : 132;
         is = what;

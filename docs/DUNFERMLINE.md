@@ -55,6 +55,12 @@ dismiss you, and another club may ask for you. The records keep the last 40 seas
   what is behind them, numbers in blue boxes, and a darkened picture behind it
   all. The six pictures (a tunnel, a net, boots on a bench, a trophy, wet
   terraces, a desk at night) are our own, made by `art/football/scenes.py`.
+- **The footballers** are ours too: `art/football/men.py` poses a jointed figure
+  and turns it into dots, 86 pictures of him from eight sides in two sizes,
+  kept in `men.bin`. No dot has a colour, only what it is (shirt, sleeve, sock,
+  skin) and how well lit, so every club's kit fits every man. They walk, jog and
+  run, turn a step at a time, draw a foot back before a kick, jump for headers,
+  slide, fall and get up, and keepers dive along the line.
 - **Today**, a front page with everything on it.
 - **24 abilities** for each player, out of 20: on the ball, winning it back,
   body and mind; a goalkeeper has his own. They are worked out from the eight

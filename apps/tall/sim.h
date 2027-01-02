@@ -1177,6 +1177,8 @@ static int track_add(int id, char c, bool spend_it)             /* 0, or why not
             o->thrill = (uint8_t)t->thrill, o->queasy = (uint8_t)t->queasy, o->shut = 0;
             o->price = (int16_t)lim((200 + t->thrill * 6) / 10 * 10, 100, 900);
             tell(EV_WIN, W.thing[t->thing].x, W.thing[t->thing].y, 1);
+            if (rails[id].n)
+                o->busy = 1, o->t = 0, o->nin = 0;              /* once round with nobody in it, to be on the safe side */
         }
     } else
         rails[id].n = 0;

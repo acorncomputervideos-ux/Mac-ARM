@@ -3,7 +3,7 @@
 #define NAME_OF(p) first_name[(p)->first], last_name[(p)->last]
 static const char *const star_name[4] = { "Jackie Bawbee, off the variety", "The Singing Plumber", "Dame Nettie Thrapple", "That man who does the weather" };
 static const char *const bus_from[4] = { "Cowdenbeath", "Kirkcaldy", "Lochgelly", "Anstruther" };
-static const char *const child_name[4] = { "Wee Struan", "A small girl called Morven", "Somebody's twins", "A boy in one shoe" };
+static const char *const child_name[4] = { "Wee Struan", "a small girl called Morven", "somebody's twins", "a boy in one shoe" };
 static void letter_text(const struct letter *l, char *b, int n)
 {
     const char *it = thing_kind[l->a < THINGS_ ? l->a : 0].name;
@@ -12,7 +12,7 @@ static void letter_text(const struct letter *l, char *b, int n)
     case L_GOOSE: SPRINT_N(b, n, l->a ? "The geese are out! Somebody left the gate open. One of the geese, we think." : "A goose has walked in without paying. It is going round the queues, asking questions."); break;
     case L_GOOSE_IN: SPRINT_N(b, n, "The goose has been seen off. It took a sandwich, and a shoe."); break;
     case L_GULLS: SPRINT_N(b, n, "Seagulls! Everybody hold on to your chips."); break;
-    case L_CHILD: SPRINT_N(b, n, "%s was found at the gate, eating somebody's ice cream. The somebody has been found as well.", child_name[l->a & 3]); break;
+    case L_CHILD: SPRINT_N(b, n, "Found at the gate, eating somebody's ice cream: %s. The somebody has been found as well.", child_name[l->a & 3]); break;
     case L_INSPECT: SPRINT_N(b, n, "The Safety Inspector has come. He has a clipboard, and a hat he was not born in. Is everything mended?"); break;
     case L_INSPECTED: SPRINT_N(b, n, l->a ? "The inspector has found things. He has written them all down, and it comes to `%d." : "The inspector could find nothing at all. He looked quite upset. He had a shot on the donkeys.", l->n); break;
     case L_CUT: SPRINT_N(b, n, "The electric has gone off. The rides have all stopped. The geese, the slide and the haggis still work."); break;

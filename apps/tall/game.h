@@ -1182,7 +1182,7 @@ static void draw_thing_card(void)
     if (ride) {
         text(18, y, "Thrill", INK_), bar(70, y + 2, 120, o->thrill, 100, K_RED), SPRINT(b, "%d", o->thrill), text(194, y, b, INK_), y += 13;
         text(18, y, "Queasy", INK_), bar(70, y + 2, 120, o->queasy, 100, K_LIME), SPRINT(b, "%d", o->queasy), text(194, y, b, INK_), y += 13;
-        text(18, y, "Condition", INK_), bar(70, y + 2, 120, o->cond, 100, o->cond < 40 ? K_RED : K_GREEN), y += 15;
+        text(18, y, "State", INK_), bar(70, y + 2, 120, o->cond, 100, o->cond < 40 ? K_RED : K_GREEN), y += 15;
     }
     if (id >= 0) {
         const struct track *r = &W.track[id];

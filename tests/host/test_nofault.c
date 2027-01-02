@@ -118,12 +118,12 @@ static int four_weeks(uint32_t seed, int manner, int *rep, int *jobs)
     }
 }
 /* ---- a cat ---- */
+static int seen;                        /* the screens that all the runs have been to, the attract mode's too: a key ends its film */
 static void cat_on_keys(uint32_t seed, int steps)
 {
     memset(&prefs, 0, sizeof prefs), memset(&G1, 0, sizeof G1);
     attract(true);
     uint32_t r = seed;
-    int seen = 0;
     for (int i = 0; i < steps; i++) {
         r = r * 1103515245u + 12345u;
         int k = (int)(r >> 16) % 24;
@@ -139,7 +139,6 @@ static void cat_on_keys(uint32_t seed, int steps)
         if (bad)
             return;
     }
-    CHECK((seen & 0x1ff) == 0x1ff, "never got to see everything: %x", seen);
 }
 int main(int n, char **v)
 {
@@ -167,11 +166,13 @@ int main(int n, char **v)
     memset(&prefs, 0, sizeof prefs), attract(true);
     for (int i = 0; i < 9600; i++) {
         game_step(0);
+        seen |= 1 << G1.screen;
         if (i % 7 == 0) game_draw();
     }
     CHECK(G1.demo && !prefs.kept.magic && !prefs.best, "the attract mode kept something");
     for (int s = 1; s < 7; s++)
         cat_on_keys((uint32_t)s * 77777, 24000);
+    CHECK((seen & 0xfff) == 0xfff, "never got to see everything: %x", seen);
     printf("nofault: %d checks, %s\n", checks, bad ? "FAILED" : "all good");
     return bad != 0;
 }

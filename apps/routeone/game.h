@@ -478,6 +478,7 @@ static void draw_shape(int s, int x, int y, int w, int h)
         box(px - 2, py - 2, 5, 5, 0, 256), box(px - 1, py - 1, 3, 3, k ? shirt_of[s] : 0xffdb00, 256);
     }
 }
+enum { NAMES_X = 18, SHAPE_X = 117, TABLE_X = 32, TABLE_P = 104 };     /* the test sees to it that every name has room */
 static void draw_lineup(void)
 {
     heading(G.kind == G_CUP_ ? stage_name() : G.kind == G_PENS ? "PENALTIES" : "TODAY'S MATCH");
@@ -487,11 +488,11 @@ static void draw_lineup(void)
         char b[24];
         plate(x, oy + 34, 152, 168, 0x24366d);
         blit(P_FLAG + t, x + 6, oy + 39, false, 0, 0), plain(x + 35, oy + 40, teams[t].name, 0xffff6d);
-        for (int k = 0; k < 11; k++) { number(b, k + 1); plain(x + 17 - words_wide(b), oy + 58 + k * 13, b, 0x92b6ff), plain(x + 20, oy + 58 + k * 13, teams[t].men[k], 0xffffff); }
-        draw_shape(s, x + 112, oy + 92, 36, 66);
-        plain_mid(x + 130, oy + 160, shape_name[so.s[s].shape], 0xffffff);
-        if ((!s || G.kind == G_TWO) && clock_ / 20 & 1) plain(x + 107, oy + 78, "<", 0xffdb00), plain(x + 143, oy + 78, ">", 0xffdb00);
-        man_in(t, x + 130, oy + 89, s ? 3 : 1, F_STAND + (clock_ / 40 & 1));
+        for (int k = 0; k < 11; k++) { number(b, k + 1); plain(x + 15 - words_wide(b), oy + 58 + k * 13, b, 0x92b6ff), plain(x + NAMES_X, oy + 58 + k * 13, teams[t].men[k], 0xffffff); }
+        draw_shape(s, x + SHAPE_X, oy + 92, 31, 66);
+        plain_mid(x + 133, oy + 160, shape_name[so.s[s].shape], 0xffffff);
+        if ((!s || G.kind == G_TWO) && clock_ / 20 & 1) plain(x + 115, oy + 78, "<", 0xffdb00), plain(x + 145, oy + 78, ">", 0xffdb00);
+        man_in(t, x + 133, oy + 89, s ? 3 : 1, F_STAND + (clock_ / 40 & 1));
     }
     foot("Left and right: shape.  Pass: kick off");
 }
@@ -585,6 +586,12 @@ static void headline_at(int cx, int y, const char *s)   /* the large letters in 
         x += p.w - 3;
     }
 }
+static void goal_line(char *t, int room, int i)
+{
+    char n[8];
+    int w = so.goals[i].who;
+    t[0] = 0, add_to(t, teams[sides_team[team_of(w)]].men[w % 11], room), add_to(t, so.goals[i].own ? " (og) " : " ", room), number(n, so.goals[i].minute), add_to(t, n, room);
+}
 static void draw_paper(void)
 {
     static const uint8_t b4[4][4] = { { 0, 8, 2, 10 }, { 12, 4, 14, 6 }, { 3, 11, 1, 9 }, { 15, 7, 13, 5 } };
@@ -608,10 +615,11 @@ static void draw_paper(void)
     ink_lines(x + 10, y + 175, PHOTO_W, G.met_cat ? "The cat was not available for comment." : so.ngoals ? "It went in. We have a picture of it." : "Nothing happened, in black and white.", 0x494949, 2);
     fill_in(t, sizeof t, report[k][v / 24 % 3], "", teams[G.home].name, teams[G.away].name);
     int ly = y + 84 + 12 * ink_lines(x + 152, y + 84, 138, t, black, 8) + 4;
-    for (int i = 0, m = 0; i < so.ngoals && m < (y + 190 - ly) / 12; i++, m++) {
-        int w = so.goals[i].who;
-        t[0] = 0, add_to(t, teams[sides_team[team_of(w)]].men[w % 11], sizeof t), add_to(t, so.goals[i].own ? " (o.g.) " : " ", sizeof t), number(n, so.goals[i].minute), add_to(t, n, sizeof t);
-        ink(x + 152, ly + m * 12, t, 0x920000);
+    int room = (y + 188 - ly) / 12;
+    for (int i = 0; i < so.ngoals; i++) {
+        if (i == room - 1 && so.ngoals > room) { number(n, so.ngoals - i), t[0] = 0, add_to(t, "and ", sizeof t), add_to(t, n, sizeof t), add_to(t, " more", sizeof t), ink(x + 152, ly + i * 12, t, 0x920000); break; }
+        goal_line(t, sizeof t, i);
+        ink(x + 152, ly + i * 12, t, 0x920000);
     }
     t[0] = 0, add_to(t, "Crowd: ", sizeof t), number(n, 2 + v % 30), add_to(t, n, sizeof t), add_to(t, ",", sizeof t), number(n, 100 + v % 899), add_to(t, n, sizeof t), add_to(t, G.met_cat ? " and a cat" : " and a dog", sizeof t);
     ink(x + 152, y + 189, t, 0x494949);
@@ -627,16 +635,16 @@ static void draw_tables(void)
         b[6] = (char)('A' + g);
         table(g, r);
         plate(x, y, 153, 82, 0x24366d);
-        plain(x + 6, y + 3, b, 0xffff6d), plain(x + 92, y + 3, "P", 0x92b6ff), plain(x + 111, y + 3, "GD", 0x92b6ff), plain(x + 133, y + 3, "Pts", 0x92b6ff);
+        plain(x + 6, y + 3, b, 0xffff6d), plain(x + TABLE_P, y + 3, "P", 0x92b6ff), plain(x + 128 - words_wide("GD"), y + 3, "GD", 0x92b6ff), plain(x + 149 - words_wide("Pts"), y + 3, "Pts", 0x92b6ff);
         for (int i = 0; i < 4; i++) {
             int w = prefs.field[g * 4 + r[i].who], q = y + 17 + i * 16, d = r[i].scored - r[i].let;
             bool mine = w == prefs.team;
             if (i < 2) box(x + 3, q - 1, 147, 15, 0x366d92, 256);
             blit(P_FLAG + w, x + 5, q - 1, false, 0, 0);
-            plain(x + 33, q, w == 0 ? "D'fermline" : teams[w].name, mine ? clock_ / 16 & 1 ? 0xffff6d : 0xffdb00 : 0xffffff);
-            number(b, r[i].played), plain(x + 93, q, b, 0xffffff);
-            b[0] = d < 0 ? '-' : '+', number(b + 1, so_abs(d)), plain(x + 124 - words_wide(d ? b : b + 1), q, d ? b : b + 1, 0xffffff);
-            number(b, r[i].points), plain(x + 146 - words_wide(b), q, b, 0xffff6d);
+            plain(x + TABLE_X, q, teams[w].name, mine ? clock_ / 16 & 1 ? 0xffff6d : 0xffdb00 : 0xffffff);
+            number(b, r[i].played), plain(x + TABLE_P, q, b, 0xffffff);
+            b[0] = d < 0 ? '-' : '+', number(b + 1, so_abs(d)), plain(x + 128 - words_wide(d ? b : b + 1), q, d ? b : b + 1, 0xffffff);
+            number(b, r[i].points), plain(x + 149 - words_wide(b), q, b, 0xffff6d);
         }
     }
     foot(prefs.stage < 3 ? "Two go through.  Pass: next match" : "Pass: the last eight");

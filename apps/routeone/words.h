@@ -32,4 +32,4 @@ static const char *const report[7][3] = {
     { "It came down to eleven yards and a deep breath. @ had the breath. Somebody faint has been given tea.", "@ went through on penalties, which they will now say was the plan.", "Nobody in the ground could watch, which is a shame, as @ were excellent at it." },
     { "@ are out on penalties. There will be a national conversation about it, and then a song.", "Eleven yards. One goalkeeper. @ will be thinking about it for years.", "@ lost the shoot-out. Practice has been suggested. It always is." },
 };
-static const char *const small_ads[] = { "LOST: one football, in the Forth. Answers to Size Five.", "FOR SALE: goalkeeper's gloves. Hardly touched anything.", "WANTED: left back. Any left back.", "PIES. Just pies. Kiosk 4.", "FOUND: black cat, white spot, asleep in the net." };
+static const char *const small_ads[] = { "LOST: football, in the Forth. Answers to Size 5.", "FOR SALE: goalie gloves. Hardly touched a thing.", "WANTED: left back. Any left back.", "PIES. Just pies. Kiosk 4.", "FOUND: black cat, white spot, asleep in the net." };

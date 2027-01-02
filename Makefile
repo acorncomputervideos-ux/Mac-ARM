@@ -639,6 +639,7 @@ test: $(TEST_NEEDS)
 	$(HOSTCC) -std=gnu11 -O2 -g -Wall -Wextra -Wno-unused-function -fsanitize=address,undefined -fno-sanitize-recover=undefined -I. tests/host/test_routeone_game.c -o $(BUILD)/tests/test_routeone_game
 	$(BUILD)/tests/test_routeone 12 1
 	$(BUILD)/tests/test_routeone_game $(BUILD)/tests/routeone 1
+	python3 tests/routeone_tape.py
 	@# The Sunday Run: every way home, every place against the clock, the attract mode, and a cat on the keyboard
 	python3 apps/sundayrun/art.py $(BUILD)/tests/sundayrun
 	$(HOSTCC) -std=gnu11 -O2 -g -Wall -Wextra -Wno-unused-function -Wno-unused-variable -fsanitize=address,undefined -fno-sanitize-recover=undefined -I. tests/host/test_sundayrun.c -lm -o $(BUILD)/tests/test_sundayrun
